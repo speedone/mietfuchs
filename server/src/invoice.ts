@@ -192,6 +192,20 @@ export function invoiceContentKey(charge: StatementCharge, lines: readonly Invoi
   ])
 }
 
+// Entspricht der Stand `st` der Rechnung `model` im Inhalt (R2)?
+export const matchesInvoice = (model: Pick<InvoiceModel, 'charge' | 'lines'>, st: Statement): boolean =>
+  invoiceContentKey(model.charge, model.lines) === invoiceContentKey(chargeOf(st), linesOf(st))
+
+// Der Stand mit der geltenden Rechnung aus dem Archiv (R2): `invoice` nur bei gleichem Inhalt, sonst `invoiceStanding`
+// (das Papier ist keine Rechnung, die Rechnung aus dem Archiv bleibt maßgeblich). Ohne Rechnung im Archiv unverändert.
+export function withArchivedInvoice(st: Statement, archived: ArchivedInvoice | undefined): Statement {
+  if (!archived) return st
+  const { invoice: _invoice, invoiceStanding: _standing, ...rest } = st
+  return matchesInvoice(archived.model, st)
+    ? { ...rest, invoice: archived.invoice }
+    : { ...rest, invoiceStanding: { number: archived.invoice.number, issuedOn: archived.model.issuedOn } }
+}
+
 function monthsBetween(start: string, end: string): string[] {
   const out: string[] = []
   let [y, m] = [Number(start.slice(0, 4)), Number(start.slice(5, 7))]
@@ -585,7 +599,7 @@ export async function issueForSettlement(db: Executor, o: IssueScope): Promise<I
     const wanted = have ? plan?.action === 'issue' : isVatInvoice(st)
     if (plan?.action === 'blocked') pending.push({ tenancyId: st.tenancyId, tenantName: st.tenantName, notices: plan.notices })
     if (!wanted || (o.only !== undefined && !o.only.includes(st.tenancyId))) {
-      statements.push(have ? { ...st, invoice: have.invoice } : st)
+      statements.push(withArchivedInvoice(st, have))
       continue
     }
     const r = await issueInvoice(db, {
@@ -595,10 +609,11 @@ export async function issueForSettlement(db: Executor, o: IssueScope): Promise<I
     })
     if ('blockers' in r) {
       pending.push({ tenancyId: st.tenancyId, tenantName: st.tenantName, notices: r.blockers })
-      statements.push(have ? { ...st, invoice: have.invoice } : st)
+      statements.push(withArchivedInvoice(st, have))
     } else {
       issued.push(r.number)
-      statements.push({ ...st, invoice: r.invoice })
+      const { invoiceStanding: _standing, ...rest } = st
+      statements.push({ ...rest, invoice: r.invoice })
     }
   }
   return { statements, issued, pending }

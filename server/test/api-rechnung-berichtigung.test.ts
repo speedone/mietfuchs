@@ -157,7 +157,9 @@ test('G4 Rücknahme der Option: Warnung am Stand, Wiederöffnen erlaubt, W1 korr
     assert.equal(body.invoices.pending.find((p) => p.tenancyId === shop.id)?.notices[0]?.code, 'vat.option-withdrawn')
     assert.deepEqual((await archive(s)).map((r) => r.number), [first], 'Archiv unverändert')
     const after = await s.api<Closed>('/api/settlement/2025')
-    assert.equal(statementOf(after, shop.id).invoice?.number, first, 'die alte Rechnung bleibt maßgeblich')
+    // R2: Der Stand weicht ab (ohne Steuer), trägt also nicht die Nummer; die alte Rechnung bleibt maßgeblich.
+    assert.equal(statementOf(after, shop.id).invoice, undefined)
+    assert.equal(statementOf(after, shop.id).invoiceStanding?.number, first, 'die alte Rechnung bleibt maßgeblich')
     assert.notEqual(statementOf(after, w1.id).totalShareCents, 0)
     assert.equal(after.invoicePending?.find((p) => p.tenancyId === shop.id)?.notices[0]?.code, 'vat.option-withdrawn')
     // Zustimmung eingetragen, neu abgeschlossen: Berichtigung ohne Steuer
@@ -263,5 +265,23 @@ test('R1 Ende ohne Grund stand schon in der Rechnung: eine geänderte Position b
     const [k] = (await close(s)).invoices.issued
     const row = (await archive(s)).find((r) => r.number === k) ?? assert.fail('K fehlt')
     assert.deepEqual([row.kind, row.corrects, row.reason], ['K', first, 'reopen'])
+  })
+})
+
+// Durchsicht Recht S1-7, R2 (Probe 3): Rücknahme ab 07/2025 ohne Zustimmung; neu abgeschlossen ergibt der Stand 2.620,50 €
+// mit 218,50 € Steuer, die Rechnung B 2.737,00 € mit 437,00 €. Der Stand trägt dann nicht die Nummer von B.
+test('R2 Stand weicht von der geltenden Rechnung ab: kein `invoice`, Vermerk mit der maßgeblichen Rechnung', async () => {
+  await withServer(async (s) => {
+    const { shop } = await caseC1(s)
+    const [first] = (await close(s)).invoices.issued
+    await setVat(s, shop, [{ ...OPTED, amountsBasis: 'net' }, { from: '2025-07', treatment: 'exempt', onTop: 'no', amountsBasis: 'net', optedAreaM2: null, endReason: 'withdrawn', consentOn: null }])
+    await reopen(s)
+    assert.deepEqual((await close(s)).invoices.issued, [])
+    const st = statementOf(await s.api<Settlement>('/api/settlement/2025'), shop.id)
+    assert.deepEqual([st.charge?.costsCents, st.charge?.outputVatCents], [262050, 21850])
+    assert.equal(st.invoice, undefined, 'keine Rechnungsnummer am abweichenden Stand')
+    assert.equal(st.invoiceStanding?.number, first)
+    const b = (await archive(s)).find((r) => r.number === first) ?? assert.fail('B fehlt')
+    assert.deepEqual([(JSON.parse(b.model) as { charge: { costsCents: number; outputVatCents: number } }).charge.costsCents, (JSON.parse(b.model) as { charge: { outputVatCents: number } }).charge.outputVatCents], [273700, 43700])
   })
 })

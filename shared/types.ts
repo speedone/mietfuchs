@@ -1660,8 +1660,12 @@ export type Statement = {
   // Was der Mieter trägt, netto, steuerfrei und mit Steuer (#316, Spezifikation 5.5). Noch ohne Erzeuger (ab Plan S1-5);
   // Leser nehmen `chargeOf` aus shared/vat.ts, das für einen Stand ohne das Feld aus den alten Feldern liest.
   charge?: StatementCharge
-  // Die ausgestellte Rechnung zu dieser Abrechnung (#316, 5.6, 5.7). Noch ohne Erzeuger (ab Plan S1-7).
+  // Die ausgestellte Rechnung zu dieser Abrechnung (#316, 5.6, 5.7): nur, wenn der Stand ihrem Inhalt entspricht
+  // (server/src/invoice.ts, `withArchivedInvoice`).
   invoice?: StatementInvoice
+  // Weicht der Stand von der geltenden Rechnung ab (Rücknahme ohne Zustimmung, Berichtigung wartet; Durchsicht Recht
+  // S1-7, R2), ist das Papier keine Rechnung: die Rechnung, die maßgeblich bleibt. Nie zusammen mit `invoice`.
+  invoiceStanding?: { number: string; issuedOn: string }
   persons: number
   days: number
   // Personentage des Zeitraums: die Rechengrundlage des Personenschlüssels. `basisText` der

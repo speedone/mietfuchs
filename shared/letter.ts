@@ -944,8 +944,13 @@ export function invoiceNotes(st: Pick<Statement, 'charge' | 'rows'>): string[] {
 // Rechnung im Sinne des § 14 UStG (Abs. 4 Nr. 4 verlangt die Nummer). Mit Nummer kein Vermerk, dann gilt der Fußsatz.
 export const INVOICE_DRAFT_MARK = 'Entwurf, keine Rechnung'
 export const INVOICE_NO_NUMBER_MARK = 'Keine Rechnung im Sinne des § 14 UStG (Rechnungsnummer fehlt)'
-export const invoiceMark = (st: Pick<Statement, 'charge' | 'invoice'>, closed: boolean): string | null =>
-  !isVatInvoice(st) || st.invoice ? null : closed ? INVOICE_NO_NUMBER_MARK : INVOICE_DRAFT_MARK
+// Weicht der Stand von der geltenden Rechnung ab (R2), sagt der Vermerk, dass das Papier keine Rechnung ist und welche
+// maßgeblich bleibt; sonst wirkte es wie eine zweite Rechnung über dieselbe Leistung (§ 14c Abs. 1 UStG, UStAE 14c.1 Abs. 4).
+export const invoiceStandingMark = (s: { number: string; issuedOn: string }): string =>
+  `Keine Rechnung: Diese Abrechnung weicht von der Rechnung Nr. ${s.number} vom ${s.issuedOn.slice(8, 10)}.${s.issuedOn.slice(5, 7)}.${s.issuedOn.slice(0, 4)} ab. Maßgeblich bleibt diese Rechnung, bis sie berichtigt ist.`
+export const invoiceMark = (st: Pick<Statement, 'charge' | 'invoice' | 'invoiceStanding'>, closed: boolean): string | null =>
+  st.invoiceStanding && !st.invoice ? invoiceStandingMark(st.invoiceStanding)
+    : !isVatInvoice(st) || st.invoice ? null : closed ? INVOICE_NO_NUMBER_MARK : INVOICE_DRAFT_MARK
 
 // Der Fußsatz der Rechnung, wörtlich aus Abschnitt 4: mit E-Rechnung verweist er auf sie als maßgebliche Fassung, sonst
 // § 14 UStG. Ohne ausgestellte Rechnung (vor S1-7 immer) leer.

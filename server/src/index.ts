@@ -21,7 +21,7 @@ import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
 import { followInvoiceDate, forgetAssessment, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
 import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAssessments, viewRecord } from './db/booking.ts'
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
-import { archivedInvoices, tenancyInvoices, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
+import { archivedInvoices, tenancyInvoices, withArchivedInvoice, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
 import { readIssuedInvoices, type IssuedInvoiceRow } from './db/issuedInvoices.ts'
 import type { Statement } from '../../shared/types.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
@@ -2505,7 +2505,7 @@ app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
     // #316 (S1-7.3, E27): die Rechnung H und ihre Berichtigungen aus dem Archiv über den Stand, wie bei der Abrechnung.
     const archive = await readData((db) => archivedInvoices(db, target.plant.propertyId, target.period.key, target.plant.id))
     const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
-    const statements = Array.isArray(frozenStatements) ? (frozenStatements as Statement[]).map((st) => { const a = archive.get(st.tenancyId); return a ? { ...st, invoice: a.invoice } : st }) : frozenStatements
+    const statements = Array.isArray(frozenStatements) ? (frozenStatements as Statement[]).map((st) => withArchivedInvoice(st, archive.get(st.tenancyId))) : frozenStatements
     const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, target.plant.propertyId, target.period, statements, archive, today(), { closed: true, heating: true }) : []
     return res.json({ selfUsedShareCents: 0, ...stand, ...(Array.isArray(statements) ? { statements } : {}), ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters, invoicePending })
   }
@@ -2654,7 +2654,7 @@ app.get('/api/settlement/:period', async (req, res) => {
     // Abschluss wartete) kommt so in die Abrechnung. Dazu, was beim Ausstellen noch fehlt.
     const archive = await readData((db) => archivedInvoices(db, property, period.key))
     const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
-    const statements = Array.isArray(frozenStatements) ? (frozenStatements as Statement[]).map((st) => { const a = archive.get(st.tenancyId); return a ? { ...st, invoice: a.invoice } : st }) : frozenStatements
+    const statements = Array.isArray(frozenStatements) ? (frozenStatements as Statement[]).map((st) => withArchivedInvoice(st, archive.get(st.tenancyId))) : frozenStatements
     const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, property, period, statements, archive, today(), { closed: true }) : []
     return res.json({ selfUsedShareCents: 0, ...stand, ...(statements === undefined ? {} : { statements }), ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters, invoicePending })
   }
