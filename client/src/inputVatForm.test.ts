@@ -40,6 +40,33 @@ describe('inputVatOf', () => {
   it('Gutschrift trägt die Steuer mit Vorzeichen', () => {
     expect(inputVatOf(form({ choice: 'rate', rate: 19 }), -11900)).toMatchObject({ inputVatCents: -1900 })
   })
+  it('Gutschrift aus Teilbeträgen rundet kaufmännisch: netto -0,50 € mit 19 % ergibt -0,10 €', () => {
+    expect(inputVatOf(form({ choice: 'parts', parts: [{ rate: 19, net: '-0,50' }] }), -60)).toEqual({ inputVatCents: -10, inputVatByRate: [{ rate: 19, included: false, netCents: -50, vatCents: -10 }] })
+  })
+})
+
+// I8 (Durchsicht S1-4): Die Teile einer aufgeteilten Rechnung tragen ihren Anteil der Steuer (`splitInputVatParts`), der
+// nicht immer aus dem Betrag des Teils neu entsteht. Unverändert gespeichert bleibt die Steuer, wie sie steht.
+describe('gespeicherte Steuer der Teile bleibt beim Speichern', () => {
+  // Werte aus splitInputVatParts (server/src/serviceSplit.ts): 1.000,01 € mit 19 % (159,67 €) auf 500,00 und 500,01 €;
+  // 10,00 € aus Teilbeträgen (8,40 € netto, 1,60 € Steuer) auf 3,33 und 6,67 €.
+  const parts: Pick<CostItem, 'amountCents' | 'inputVatCents' | 'inputVatByRate'>[] = [
+    { amountCents: 50000, inputVatCents: 7983, inputVatByRate: [{ rate: 19, included: true, netCents: 42017, vatCents: 7983 }] },
+    { amountCents: 50001, inputVatCents: 7984, inputVatByRate: [{ rate: 19, included: true, netCents: 42017, vatCents: 7984 }] },
+    { amountCents: 333, inputVatCents: 53, inputVatByRate: [{ rate: 19, included: false, netCents: 280, vatCents: 53 }] },
+    { amountCents: 667, inputVatCents: 107, inputVatByRate: [{ rate: 19, included: false, netCents: 560, vatCents: 107 }] },
+  ]
+  it.each(parts)('Teil über $amountCents ct behält $inputVatCents ct', (item) => {
+    expect(inputVatOf(inputVatFormOf(item), item.amountCents)).toEqual({ inputVatCents: item.inputVatCents, inputVatByRate: item.inputVatByRate })
+  })
+  it('geänderter Betrag oder geänderte Auswahl rechnen neu', () => {
+    const item = parts[1]
+    if (item === undefined) return expect.fail('Teil fehlt')
+    expect(inputVatOf(inputVatFormOf(item), 50002)).toMatchObject({ inputVatCents: 7984 })
+    expect(inputVatOf(inputVatFormOf(item), 60000)).toMatchObject({ inputVatCents: 9580 })
+    expect(inputVatOf({ ...inputVatFormOf(item), rate: 7 }, item.amountCents)).toMatchObject({ inputVatCents: 3271 })
+    expect(inputVatOf({ ...inputVatFormOf(item), choice: 'none' }, item.amountCents)).toEqual({ inputVatCents: 0, inputVatByRate: null })
+  })
 })
 
 describe('Knöpfe und Vorbelegung', () => {

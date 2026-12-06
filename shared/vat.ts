@@ -199,7 +199,7 @@ export function monthWeights(t: { start: string; end: string | null }, from: str
 // ---------- Teilung der Kosten eines Mieters (Spezifikation 6.1 Nr. 3 und 3a, siebte Fassung; Plan E21, E24) ----------
 
 // Kaufmännisch gerundet, für negative Beträge spiegelbildlich (wie `vatOfRate`).
-const roundHalfAway = (x: number): number => Math.sign(x) * Math.round(Math.abs(x)) + 0
+export const roundHalfAway = (x: number): number => Math.sign(x) * Math.round(Math.abs(x)) + 0
 
 // Eine Zeile der Abrechnung: Anteil brutto und die Steuer darin (`distributeWithinShares`).
 export type ChargeRow = { shareCents: number; inputVatCents: number }

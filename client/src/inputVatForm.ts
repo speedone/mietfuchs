@@ -10,12 +10,17 @@ import type { CostItem, CostKey, Tenancy, Unit, VatByRate } from './types'
 import { fmtEuro, parseEuro } from './api'
 import { valueAt } from '../../shared/law/register.ts'
 import { ustgReducedRate, ustgStandardRate } from '../../shared/law/ustg.ts'
-import { hasVatTenancyIn } from '../../shared/vat.ts'
+import { hasVatTenancyIn, roundHalfAway } from '../../shared/vat.ts'
 
 export type InputVatChoice = '' | 'amount' | 'rate' | 'none' | 'parts'
 export type InputVatPartForm = { rate: number; net: string }
-export type InputVatForm = { choice: InputVatChoice; amount: string; rate: number | null; parts: InputVatPartForm[]; invoiceDate: string }
+// `saved` (Durchsicht S1-4, I8): die gespeicherte Steuer mit dem Betrag, zu dem sie gehört. Solange Betrag und Auswahl
+// unverändert sind, gibt `inputVatOf` sie zurück, wie sie steht: Ein Teil einer aufgeteilten Rechnung trägt seinen Anteil
+// (`splitInputVatParts`), der aus dem Betrag des Teils neu gerechnet um einen Cent abwiche oder die Probe der Teilbeträge
+// nicht bestünde.
+export type InputVatForm = { choice: InputVatChoice; amount: string; rate: number | null; parts: InputVatPartForm[]; invoiceDate: string; saved?: InputVatSaved }
 export type InputVat = { inputVatCents: number | null; inputVatByRate: VatByRate[] | null }
+export type InputVatSaved = InputVat & { amountCents: number }
 
 export const EMPTY_INPUT_VAT_FORM: InputVatForm = { choice: '', amount: '', rate: null, parts: [], invoiceDate: '' }
 export const INPUT_VAT_LABEL = 'Darin enthaltene Umsatzsteuer'
@@ -63,7 +68,15 @@ export function rateButtons(category: string, at: { invoiceDate: string; service
 
 const euroText = (cents: number): string => (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-export function inputVatFormOf(stored: Partial<Pick<CostItem, 'inputVatCents' | 'inputVatByRate' | 'invoiceDate'>>): InputVatForm {
+// Mit `amountCents` merkt sich das Formular die gespeicherte Steuer (`saved`).
+export function inputVatFormOf(stored: Partial<Pick<CostItem, 'inputVatCents' | 'inputVatByRate' | 'invoiceDate' | 'amountCents'>>): InputVatForm {
+  const form = choiceOf(stored)
+  const cents = stored.inputVatCents ?? null
+  if (cents === null || typeof stored.amountCents !== 'number') return form
+  return { ...form, saved: { amountCents: stored.amountCents, inputVatCents: cents, inputVatByRate: stored.inputVatByRate ?? null } }
+}
+
+function choiceOf(stored: Partial<Pick<CostItem, 'inputVatCents' | 'inputVatByRate' | 'invoiceDate'>>): InputVatForm {
   const invoiceDate = stored.invoiceDate ?? ''
   const cents = stored.inputVatCents ?? null
   const rates = stored.inputVatByRate ?? null
@@ -79,7 +92,17 @@ export function inputVatFormOf(stored: Partial<Pick<CostItem, 'inputVatCents' | 
 
 const outOfRange = (vat: number, amount: number): boolean => (amount >= 0 ? vat < 0 || vat > amount : vat > 0 || vat < amount)
 
+// Die Auswahl ohne Rechnungsdatum: Das Datum ändert die Steuer nicht.
+const choiceKey = (f: InputVatForm): string => JSON.stringify([f.choice, f.amount, f.rate, f.parts.map((p) => [p.rate, p.net])])
+const unchanged = (f: InputVatForm, amountCents: number): InputVat | null => {
+  const s = f.saved
+  if (s === undefined || s.amountCents !== amountCents || choiceKey(f) !== choiceKey(choiceOf(s))) return null
+  return { inputVatCents: s.inputVatCents, inputVatByRate: s.inputVatByRate }
+}
+
 export function inputVatOf(f: InputVatForm, amountCents: number): InputVat | { problem: string } {
+  const kept = unchanged(f, amountCents)
+  if (kept !== null) return kept
   switch (f.choice) {
     case '':
       return { inputVatCents: null, inputVatByRate: null }
@@ -87,7 +110,7 @@ export function inputVatOf(f: InputVatForm, amountCents: number): InputVat | { p
       return { inputVatCents: 0, inputVatByRate: null }
     case 'rate': {
       if (f.rate === null) return { problem: 'Umsatzsteuer: Wählen Sie den Satz, mit dem die Steuer herausgerechnet wird.' }
-      const vat = Math.round((amountCents * f.rate) / (100 + f.rate)) || 0
+      const vat = roundHalfAway((amountCents * f.rate) / (100 + f.rate))
       return { inputVatCents: vat, inputVatByRate: [{ rate: f.rate, included: true, netCents: amountCents - vat, vatCents: vat }] }
     }
     case 'amount': {
@@ -102,7 +125,7 @@ export function inputVatOf(f: InputVatForm, amountCents: number): InputVat | { p
       for (const p of f.parts) {
         const net = parseEuro(p.net)
         if (net === null) return { problem: `Umsatzsteuer: Geben Sie das Netto zu ${p.rate} % in Euro an.` }
-        rows.push({ rate: p.rate, included: false, netCents: net, vatCents: Math.round((net * p.rate) / 100) || 0 })
+        rows.push({ rate: p.rate, included: false, netCents: net, vatCents: roundHalfAway((net * p.rate) / 100) })
       }
       if (rows.length === 0) return { problem: 'Umsatzsteuer: Tragen Sie mindestens einen Teilbetrag ein.' }
       const gross = rows.reduce((s, r) => s + r.netCents + r.vatCents, 0)

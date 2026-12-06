@@ -1910,6 +1910,16 @@ describe('Umsatzsteuer an der Kostenposition', () => {
     if (!('body' in built)) throw new Error(built.error)
     expect(built.body).toMatchObject({ inputVatCents: null, inputVatByRate: null, invoiceDate: null })
   })
+  test('I8: Teil einer aufgeteilten Rechnung nur mit neuer Beschreibung behält seine Steuer', () => {
+    const part: CostItemOf = { ...item, amountCents: 50001, inputVatCents: 7984, inputVatByRate: [{ rate: 19, included: true, netCents: 42017, vatCents: 7984 }] }
+    const built = buildBody({ ...itemToFormOf(part), description: 'Hauswart Teil 2' }, units, 2026)
+    if (!('body' in built)) throw new Error(built.error)
+    expect(built.body).toMatchObject({ inputVatCents: 7984, inputVatByRate: part.inputVatByRate })
+    const parts: CostItemOf = { ...item, amountCents: 667, inputVatCents: 107, inputVatByRate: [{ rate: 19, included: false, netCents: 560, vatCents: 107 }] }
+    const kept = buildBody(itemToFormOf(parts), units, 2026)
+    if (!('body' in kept)) throw new Error(kept.error)
+    expect(kept.body).toMatchObject({ inputVatCents: 107, inputVatByRate: parts.inputVatByRate })
+  })
   test('Teilbeträge, die den Betrag nicht treffen, sind eine Meldung am Feld', () => {
     const form = { ...itemToFormOf(item), inputVat: { choice: 'parts' as const, amount: '', rate: null, parts: [{ rate: 19, net: '100,00' }], invoiceDate: '' } }
     const built = buildBody(form, units, 2026)
