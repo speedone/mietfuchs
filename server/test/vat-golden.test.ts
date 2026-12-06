@@ -354,6 +354,24 @@ test('vat.staffel-convert: „zuzüglich“ gesetzt, Umstieg nicht bestätigt: f
   assert.deepEqual(noticesOf(s, 'vat.on-top-unknown'), [])
 })
 
+// Geldprüfung S1-6a, K3: „Weiß ich nicht“ und ein nicht bestätigter Umstieg verlangen beide eine Handlung (Mietvertrag
+// prüfen, Beträge umstellen). Kommen beide im Zeitraum vor, stehen beide da, je beziffert mit der Steuer ihrer Monate; das
+// Cockpit blendet `vat.staffel-convert` aus, „Mietvertrag prüfen“ stünde sonst nirgends.
+test('K3: „Weiß ich nicht“ und nicht umgestellt im selben Zeitraum: beide Hinweise, je mit der Steuer ihrer Monate', () => {
+  const vat = [...optedFrom('2020-01', { onTop: 'unknown', amountsBasis: 'gross' }), ...optedFrom('2025-07', { onTop: 'yes', amountsBasis: 'gross' })]
+  const s = settleOption({ vat })
+  const [unknown, ...moreUnknown] = noticesOf(s, 'vat.on-top-unknown')
+  const [convert, ...moreConvert] = noticesOf(s, 'vat.staffel-convert')
+  assert.ok(unknown && convert, JSON.stringify(s.notices.map((n) => n.code)))
+  assert.equal(moreUnknown.length + moreConvert.length, 0)
+  assert.deepEqual(noticesOf(s, 'vat.not-agreed'), [])
+  const euro = (text: string): number => Math.round(Number((/von ([\d.]+,\d\d) €/.exec(text)?.[1] ?? assert.fail(text)).replace(/\./g, '').replace(',', '.')) * 100)
+  const a = euro(unknown.text)
+  const b = euro(convert.text)
+  assert.ok(a > 0 && b > 0, `${a} ${b}`)
+  assert.ok(Math.abs(a + b - 39980) <= 1, `Summe ${a + b} statt 399,80 €`)
+})
+
 test('vat.not-agreed fehlt bei vereinbartem Zuschlag (C1) und bei Wohnungen', () => {
   for (const code of ['vat.not-agreed', 'vat.on-top-unknown', 'vat.staffel-convert']) assert.deepEqual(noticesOf(settleOption(), code), [], code)
 })

@@ -382,7 +382,8 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   oben nichts, trägt „Hinweise“ das Sprungziel `checks`; sonst `hints` (`HINTS_TARGET`), wohin Cockpit und Heizkosten springen, wenn sie nur Hinweise
   meinen (`TodoStep.hints`). **Ein Hinweis, eine Stelle im Cockpit** (#316, K3): `vat.staffel-convert` eines
   Mietverhältnisses, das die eigene Zeile `STAFFEL_CONVERT_CHECK` nennt, fällt aus „Hinweise der Berechnung“ heraus
-  (`withoutCovered` in cockpitChecklist.ts); die Zeile trägt den Weg („Beträge umstellen“). **Gleiche Hinweise mehrerer Mieter stehen
+  (`withoutCovered` in cockpitChecklist.ts, nach Mietverhältnis, nie nach Text); die Zeile trägt den Weg („Beträge
+  umstellen“) und färbt wie der Hinweis vorher. `vat.on-top-unknown` steht daneben, wenn beide Fälle im Zeitraum vorkommen. **Gleiche Hinweise mehrerer Mieter stehen
   in einem Kasten** (`groupNotices` in [noticeGroups.ts](src/noticeGroups.ts), `CalcNoticeGroup`): nur bei gleichem
   Code, Stufe, Titel und Bezug auf ein Mietverhältnis der Abrechnung, wenn der Text nach Abzug von Name, Wohnung und
   Zahlen gleich ist; Sätze, die bei allen wörtlich gleich sind und nichts aus `PROTECTED` tragen, stehen einmal, jeder
@@ -1158,7 +1159,8 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   die nicht aufgeht; `skipped`: Monate ohne Umsatzsteuer mit Grund, `refused` ohne „Speichern“, wenn keiner umstellbar
   ist; `context` aus Stammdaten mit `conversionContext` wie in der Route), Primärknopf „Speichern“ (S16 verbietet „Umstellen“), `PUT …/vat-convert` mit dem Monat, danach
   `reload`. Das Feld „Kommt die Umsatzsteuer … hinzu?“ nennt den Weg (`onTopHint`), das Cockpit zeigt
-  `staffelConvertCheck` (Hilfe, zählt nie). Tests: vatConvert.test.ts, vatForm.test.ts, pages/Stammdaten.vat.test.tsx.
+  `staffelConvertCheck` (offener Punkt, zählt zum Fortschritt und ändert offen eine Zahl, `changesNumbers`; nach dem
+  Abschluss nur Hilfe; Geldprüfung S1-6a, K3: bis zum Umstieg trägt der Vermieter die Steuer aus dem vereinbarten Betrag). Tests: vatConvert.test.ts, vatForm.test.ts, pages/Stammdaten.vat.test.tsx.
 - **Die Einstellungen schicken nur die Schlüssel ihrer Karte mit** ([settingsSeen.ts](src/settingsSeen.ts)): „Vermieter &
   Zahlung“, die Druckeinstellungen der Seite Abrechnung und die KI-Belegauswertung (ohne `consent`) hängen
   `ifUnchanged(seenPart(…))` an `PUT /api/settings`. **Gesehen ist, was der Server geliefert hat, nicht was das Formular

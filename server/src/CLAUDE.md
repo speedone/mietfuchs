@@ -602,7 +602,8 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     wird (beziffert, Durchsicht Geld S1-5, S3): `vat.not-agreed` bei bewusst „enthalten“ (Auskunft in `INFORMATIONAL`,
     färbt nicht), `vat.on-top-unknown` bei „Weiß ich nicht“ und `vat.staffel-convert` bei „zuzüglich“ mit Beträgen noch
     brutto (beide färben; derselbe Code wie die Zeile im Cockpit, Spezifikation 6.6); gilt im Zeitraum mehr als einer,
-    steht der, der eine Handlung verlangt. Dazu `vat.prepayment-unpaid` (nur mit Rechnung über die Vorauszahlungen und
+    stehen die, die eine Handlung verlangen, bei beiden je beziffert mit der Steuer ihrer Monate (Geldprüfung S1-6a, K3),
+    die Auskunft nur ohne sie. Dazu `vat.prepayment-unpaid` (nur mit Rechnung über die Vorauszahlungen und
     offenem Soll, Gegenstand Mietkonto). Alle entstehen nach `charge`, `warnings` wird danach neu gebildet. **Rückfälle
     und Wechsel** (S1-6a.2, Spezifikation 5.3, 6.6): je Rückfall der Auflösung im Zeitraum eine Warnung am Mietverhältnis
     (`vat.status-missing`, `vat.option-small-business`, `vat.option-on-home`, `vat.option-refused`, aus einem Backup auch

@@ -12113,15 +12113,31 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const included = c.byRate.filter((b) => b.included).reduce((a, b) => a + b.vatCents, 0)
     if (included !== 0) {
       // Drei Fälle mit eigenem Code (Durchsicht Geld S1-5, S3): „zuzüglich“ gespeichert, die Beträge aber noch brutto
-      // (Umstieg nicht bestätigt, 15.11), „Weiß ich nicht“, oder bewusst „enthalten“ (Auskunft). Gilt im Zeitraum mehr als
-      // einer, nennt der Hinweis den, der eine Handlung verlangt.
+      // (Umstieg nicht bestätigt, 15.11), „Weiß ich nicht“, oder bewusst „enthalten“ (Auskunft). Die beiden ersten verlangen
+      // eine Handlung (Beträge umstellen, Mietvertrag prüfen); kommen beide im Zeitraum vor, stehen beide da, je beziffert
+      // mit der Steuer ihrer Monate (Geldprüfung S1-6a, K3: das Cockpit nennt den Umstieg in eigener Zeile und blendet
+      // `vat.staffel-convert` aus, „Mietvertrag prüfen“ stünde sonst nirgends). Die Auskunft nur ohne beide.
       const steps = periodMonths(period).map((m) => vatStepAt(t.vat, m)).filter((v): v is TenancyVatStep => v !== null && v.treatment !== 'exempt')
+      const isConvert = (v: TenancyVatStep): boolean => v.onTop === 'yes' && v.amountsBasis === 'gross'
+      const isUnknown = (v: TenancyVatStep): boolean => v.onTop === 'unknown'
+      const convert = steps.some(isConvert)
+      const unknown = steps.some(isUnknown)
+      // Die herausgerechnete Steuer nur der Monate eines Falls: dieselbe Teilung, die übrigen Monate steuerfrei gestellt.
+      const includedIn = (pick: (v: TenancyVatStep) => boolean): number => splitCharge(chargeRows(st), chargeMonths(t).map((m) => {
+        const step = vatStepAt(t.vat, m.vat.month)
+        return step !== null && pick(step) ? m : { ...m, vat: { ...m.vat, taxable: false, rate: 0, share: 0 } }
+      })).byRate.filter((b) => b.included).reduce((a, b) => a + b.vatCents, 0)
+      const both = convert && unknown
       const amount = fmtCents(included)
-      if (steps.some((v) => v.onTop === 'yes' && v.amountsBasis === 'gross')) {
-        warn('vat.staffel-convert', `${st.tenantName}: Laut Ihrer Angabe kommt die Umsatzsteuer hinzu, die Beträge stehen aber noch brutto in den Staffeln. Bis Sie den Umstieg mit „Beträge auf netto umstellen …“ bestätigen, kommt keine Steuer hinzu: Mietfuchs rechnet die Umsatzsteuer von ${amount} aus den Kosten heraus (BGH XII ZR 29/24; UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag.`, subject)
-      } else if (steps.some((v) => v.onTop === 'unknown')) {
-        warn('vat.on-top-unknown', `${st.tenantName}: Laut Ihrer Angabe wissen Sie nicht, ob im Vertrag vereinbart ist, dass die Umsatzsteuer zu den Nebenkosten hinzukommt. Ohne Vereinbarung kommt keine Steuer hinzu (BGH XII ZR 29/24): Mietfuchs rechnet die Umsatzsteuer von ${amount} aus den Kosten heraus (UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag. Sehen Sie im Mietvertrag nach und tragen Sie die Antwort am Mietverhältnis ein.`, subject)
-      } else {
+      if (convert) {
+        const value = both ? fmtCents(includedIn(isConvert)) : amount
+        warn('vat.staffel-convert', `${st.tenantName}: Laut Ihrer Angabe kommt die Umsatzsteuer hinzu, die Beträge stehen aber noch brutto in den Staffeln. Bis Sie den Umstieg mit „Beträge auf netto umstellen …“ bestätigen, kommt keine Steuer hinzu: Mietfuchs rechnet die Umsatzsteuer von ${value} aus den Kosten heraus (BGH XII ZR 29/24; UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag.`, subject)
+      }
+      if (unknown) {
+        const value = both ? fmtCents(includedIn(isUnknown)) : amount
+        warn('vat.on-top-unknown', `${st.tenantName}: Laut Ihrer Angabe wissen Sie nicht, ob im Vertrag vereinbart ist, dass die Umsatzsteuer zu den Nebenkosten hinzukommt. Ohne Vereinbarung kommt keine Steuer hinzu (BGH XII ZR 29/24): Mietfuchs rechnet die Umsatzsteuer von ${value} aus den Kosten heraus (UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag. Sehen Sie im Mietvertrag nach und tragen Sie die Antwort am Mietverhältnis ein.`, subject)
+      }
+      if (!convert && !unknown) {
         warn('vat.not-agreed', `${st.tenantName}: Laut Ihrer Angabe ist im Vertrag nicht vereinbart, dass die Umsatzsteuer zu den Nebenkosten hinzukommt. Ohne Vereinbarung kommt keine Steuer hinzu (BGH XII ZR 29/24): Mietfuchs rechnet die Umsatzsteuer von ${amount} aus den Kosten heraus (UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag.`, subject)
       }
     }

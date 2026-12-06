@@ -53,14 +53,23 @@ export type Check = {
   followUp?: true
 }
 
-// Die Hinweise der Berechnung ohne `vat.staffel-convert` der Mietverhältnisse in `covered` (K3), Texte wie Hinweise.
+// Die Hinweise der Berechnung ohne `vat.staffel-convert` der Mietverhältnisse in `covered` (K3). Ausgeblendet wird nach
+// Mietverhältnis, nie nach Text (Geldprüfung S1-6a, K3): Ein beendetes und ein laufendes mit gleichem Namen und Betrag haben
+// denselben Text. Aus `warnings` fällt deshalb je ausgeblendetem Hinweis genau ein Eintrag mit seinem Text.
 function withoutCovered(settlement: Pick<Settlement, 'notices' | 'warnings'>, covered: ReadonlySet<string>): Pick<Settlement, 'notices' | 'warnings'> {
   const notices = settlement.notices
   if (!notices || covered.size === 0) return settlement
   const hidden = notices.filter((n) => n.code === 'vat.staffel-convert' && n.subject?.kind === 'tenancy' && covered.has(n.subject.id))
   if (hidden.length === 0) return settlement
-  const texts = new Set(hidden.map((n) => n.text))
-  return { notices: notices.filter((n) => !hidden.includes(n)), warnings: settlement.warnings.filter((t) => !texts.has(t)) }
+  const drop = new Map<string, number>()
+  for (const n of hidden) drop.set(n.text, (drop.get(n.text) ?? 0) + 1)
+  const warnings = settlement.warnings.filter((t) => {
+    const left = drop.get(t) ?? 0
+    if (left === 0) return true
+    drop.set(t, left - 1)
+    return false
+  })
+  return { notices: notices.filter((n) => !hidden.includes(n)), warnings }
 }
 
 // Ab dieser Abweichung zum Vorjahr gilt eine Kostenart als auffällig (wie in der Übersicht).
@@ -138,7 +147,10 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
   const staffelConvert = staffelConvertCheck(tenancies, today)
   if (staffelConvert) {
     const { tenancyIds: _convertIds, ...convertCheck } = staffelConvert
-    list.push({ title: STAFFEL_CONVERT_CHECK, ...convertCheck, tab: 'stammdaten', focus: TENANCIES_TARGET })
+    // Geldprüfung S1-6a, K3: ein offener Punkt, keine Hilfe (#409): Der Vermieter erledigt ihn mit dem Umstieg, und bis dahin
+    // trägt er die Steuer aus dem vereinbarten Betrag. Offen ändert er eine Zahl der Abrechnung; nach dem Abschluss macht er
+    // den Zeitraum nicht wieder unfertig (#762), dann nur eine Hilfe.
+    list.push({ title: STAFFEL_CONVERT_CHECK, ...convertCheck, tab: 'stammdaten', focus: TENANCIES_TARGET, ...(settlement.closed ? { hint: true as const } : { changesNumbers: true as const }) })
   }
 
   // 1. Mietverhältnisse & Flächen
