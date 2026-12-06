@@ -151,7 +151,7 @@ test('Berichtigung bezieht sich auf H: Wiederöffnen der Heizkostenabrechnung, g
     // Das Anschreiben der getrennten Heizkostenabrechnung nennt die Berichtigung wie das der Abrechnung (G4).
     const view = await c.s.api<Settlement & { letters?: Record<string, StatementLetter> }>(`/api/heating-settlement/${c.plant.id}/2024-05`)
     const hModel = JSON.parse((await archive(c.s)).find((r) => r.number === h)?.model ?? assert.fail('H fehlt')) as InvoiceModel
-    assert.deepEqual(view.letters?.[c.shop.id]?.correction, { number: k, corrects: h, correctsOn: hModel.issuedOn, reason: 'reopen', previousBalanceCents: hModel.charge.balance.grossCents, prepaymentVatRefundCents: 0 })
+    assert.deepEqual(view.letters?.[c.shop.id]?.correction, { number: k, corrects: h, correctsOn: hModel.issuedOn, reason: 'reopen', previousBalanceCents: hModel.charge.balance.grossCents, prepaymentVatRefundCents: 0, issuedOn: (JSON.parse(row.model) as InvoiceModel).issuedOn })
     assert.equal(view.letters?.[c.flat.id]?.correction, undefined)
   })
 })

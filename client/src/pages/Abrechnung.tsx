@@ -81,7 +81,7 @@ import { suggestionWithoutHeating } from '../heatingSettlementView'
 import LetterDrawer, { type LetterSave } from '../components/LetterDrawer'
 import PrepaymentStepsCard from '../components/PrepaymentStepsCard'
 import { announcedBefore, sentMonthLines, takenConflictNotice } from '../prepaymentSteps'
-import { asTemplates, balanceLabel, correctionLine, footnoteText, infoRows, labor35aTable, labor35aNotApplicable, letterOf, letterParagraphs, RETURN_LINE_MAX, resultRows, statementParagraphs, returnLineTooLong, IBAN_MISSING_CLOSED_TEXT, IBAN_MISSING_TEXT, IBAN_MISSING_TITLE, ibanMissing, SENDER_MISSING_CLOSED_TEXT, SENDER_MISSING_TEXT, senderMissing, statementHeadRows, printsAsInvoice } from '../letterView'
+import { asTemplates, balanceLabel, correctionLine, footnoteText, letterDateOf, infoRows, labor35aTable, labor35aNotApplicable, letterOf, letterParagraphs, RETURN_LINE_MAX, resultRows, statementParagraphs, returnLineTooLong, IBAN_MISSING_CLOSED_TEXT, IBAN_MISSING_TEXT, IBAN_MISSING_TITLE, ibanMissing, SENDER_MISSING_CLOSED_TEXT, SENDER_MISSING_TEXT, senderMissing, statementHeadRows, printsAsInvoice } from '../letterView'
 
 type Props = {
   settings: Settings | null
@@ -734,7 +734,6 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   // Alles, was eine Mieterabrechnung zum Drucken braucht, einmal je Mieter: für die Abrechnung selbst, für das Fenster
   // „Drucken“ (was vor dem Druck zu prüfen ist) und für „Zu prüfen“.
   function viewOf(data: Settlement, st: Statement) {
-              const letterDate = data.closed?.sentAt ?? localToday()
               const draftMark = showsDraftMark(noticesOf(data), !!data.closed)
               // #760: Kosten, die ein Fehler aus der Verteilung nimmt; dann druckt der Brief den vorläufigen Stand.
               const undistributed = undistributedOf(data, st.tenancyId)
@@ -756,6 +755,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                 else groups.push({ category: categoryLabelOf(r), rows: [r] })
               }
               const letter = legacy ? null : letterOf(data, st, { settings, property, tenancies })
+              // Durchsicht F3: mit Absatz zur Berichtigung nie vor dem Tag der K.
+              const letterDate = letterDateOf(data.closed?.sentAt, letter, localToday())
               const attachmentCount = printAttachments ? stFiles.length : 0
               const paragraphs = letter ? letterParagraphs(letter, st.balanceCents, { date: letterDate, attachments: attachmentCount }, undistributed) : []
               // Abgeschlossen gilt die eingefrorene Frist, nicht die heutige Einstellung (Durchsicht S2).
@@ -1828,7 +1829,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             own={own?.texts ?? {}}
             ended={!!letter.ended}
             vatFields={letterVatFieldsFor(tenancies)}
-            values={{ ...letter.values, Datum: fmtDate(data.closed?.sentAt ?? localToday()) }}
+            values={{ ...letter.values, Datum: fmtDate(letterDateOf(data.closed?.sentAt, letter, localToday())) }}
             adjust={{ mode: own?.adjustment?.mode ?? letter.adjustment.mode, cents: own?.adjustment?.cents ?? null, suggestedCents: st.suggestedMonthlyCents, own: !!own?.adjustment, defaultMode: templates.adjustDefault, from: own?.adjustment?.from ?? null, defaultFrom: adjustFromFor(localToday(), data.period.to), currentAt: (month) => currentPrepaymentAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month), beforeAt: (month, target) => prepaymentBeforeAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month, target), end: tenancies.find((t) => t.id === st.tenancyId)?.end ?? null, periodTo: data.period.to, split: { suggestedHeatingCents: st.suggestedHeatingMonthlyCents ?? null, heatingCents: own?.adjustment?.heatingCents ?? null, coversWater: st.secondPrepaymentCoversWater === true, at: (month) => currentSplitAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month) } }}
             shown={letterParagraphs(letter, st.balanceCents, { date: localToday(), attachments: 0 }).flatMap((p) => (p.block === 'provisional' || p.block === 'correction' ? [] : [p.block]))}
             salutations={{

@@ -726,7 +726,7 @@ test('F1: Rücknahme ab Juli: BT-22 und Brief nennen die Vorauszahlungen ab Juli
   const note = cii.notes.find((n) => n.includes('§ 14c Abs. 1 UStG') && n.includes('Vorauszahlungen')) ?? assert.fail(cii.notes.join(' | '))
   assert.match(note, /in den Vorauszahlungen ab Juli 2025 ausgewiesene/)
   assert.doesNotMatch(note, /01\.01\.2025 bis 31\.12\.2025/)
-  const paragraph = correctionParagraph({ number: k.number, corrects: prev.number, correctsOn: prev.issuedOn, reason: 'withdrawn', previousBalanceCents: 11900, prepaymentVatRefundCents: refund, prepaymentVatRefundSpan: refundSpanOf(k) }, st.balanceCents)
+  const paragraph = correctionParagraph({ number: k.number, corrects: prev.number, correctsOn: prev.issuedOn, issuedOn: k.issuedOn, reason: 'withdrawn', previousBalanceCents: 11900, prepaymentVatRefundCents: refund, prepaymentVatRefundSpan: refundSpanOf(k) }, st.balanceCents)
   assert.match(paragraph, /Ihre Vorauszahlungen ab Juli 2025 sind deshalb ohne Umsatzsteuer abgesetzt/)
   // Ohne verbleibende Steuer in den Vorauszahlungen: wie bisher, ohne Monate.
   const full = invoiceModelOf(statementOf(settleOption({ vat: withdrawnFrom('2027-09-01') }), 't-laden'), G4_CTX, 'HS4K-K-2025-M7K3-20270915093013', '2027-09-15', { number: prev.number, date: prev.issuedOn }, 'K', { reason: 'withdrawn', eInvoice: true, prev, taxMonths: [] })

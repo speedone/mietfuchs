@@ -770,7 +770,7 @@ export function letterCorrectionOf(st: Pick<Statement, 'invoice'>, archived: Arc
   const corrects = archived?.model.corrects
   if (!archived || !corrects || archived.invoice.kind !== 'K' || st.invoice?.number !== archived.invoice.number || archived.previousBalanceCents === undefined) return null
   return {
-    number: archived.invoice.number, corrects: corrects.number, correctsOn: corrects.date, reason: archived.model.reason ?? null,
+    number: archived.invoice.number, corrects: corrects.number, correctsOn: corrects.date, issuedOn: archived.model.issuedOn, reason: archived.model.reason ?? null,
     previousBalanceCents: archived.previousBalanceCents, prepaymentVatRefundCents: archived.model.prepaymentVatRefundCents ?? 0,
     ...(archived.model.prepaymentVatRefundMonths !== undefined ? { prepaymentVatRefundSpan: refundSpanOf(archived.model) } : {}),
   }

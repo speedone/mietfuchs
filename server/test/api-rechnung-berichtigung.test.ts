@@ -207,7 +207,9 @@ test('G4 Anschreiben der Berichtigung: Absatz mit berichtigter Rechnung, Grund, 
     const issuedOn = (JSON.parse(prev.model) as { issuedOn: string }).issuedOn
     const after = await s.api<WithLetters>('/api/settlement/2025')
     const letter = after.letters?.[shop.id] ?? assert.fail('Anschreiben fehlt')
-    assert.deepEqual(letter.correction, { number: k, corrects: first, correctsOn: issuedOn, reason: 'withdrawn', previousBalanceCents: 11900, prepaymentVatRefundCents: 45600 })
+    const kOn = (JSON.parse(((await archive(s)).find((r) => r.number === k) ?? assert.fail('K fehlt')).model) as { issuedOn: string }).issuedOn
+    // Durchsicht F3: der Tag der K, damit das Anschreiben nicht vor ihr datiert (letterDateOf im Client).
+    assert.deepEqual(letter.correction, { number: k, corrects: first, correctsOn: issuedOn, reason: 'withdrawn', previousBalanceCents: 11900, prepaymentVatRefundCents: 45600, issuedOn: kOn })
     assert.equal(statementOf(after, shop.id).balanceCents, -10400)
     const day = `${issuedOn.slice(8, 10)}.${issuedOn.slice(5, 7)}.${issuedOn.slice(0, 4)}`
     assert.equal(correctionParagraph(letter.correction ?? assert.fail('kein Absatz'), -10400),

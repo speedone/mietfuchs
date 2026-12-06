@@ -35,6 +35,15 @@ export function letterOf(
   return letter
 }
 
+// Durchsicht F3: Das Datum des Anschreibens: der Tag der Zustellung, sonst heute; trägt der Brief den Absatz zur Berichtigung,
+// nie vor dem Tag der K (nachträglich über „Rechnung ausstellen“ ausgestellt, läge sonst der Brief vor der Rechnung, die er
+// nennt). Eine Stelle für Druck, Seite und Fenster des Anschreibens; ohne Berichtigung wie bisher.
+export function letterDateOf(sentAt: string | null | undefined, letter: Pick<StatementLetter, 'correction'> | null | undefined, today: string): string {
+  const base = sentAt ?? today
+  const issued = letter?.correction?.issuedOn
+  return issued !== undefined && issued > base ? issued : base
+}
+
 export function letterParagraphs(letter: StatementLetter, balanceCents: number, print: { date: string, attachments: number }, undistributed: Undistributed | null = null): LetterParagraph[] {
   return provisionalOf(chooseLetterBlocks(letter, balanceCents, print.attachments), letter, print, undistributed, balanceCents)
 }

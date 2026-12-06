@@ -2375,7 +2375,9 @@ export type InvoiceReason = 'withdrawn' | 'usageLeft' | 'misentered' | 'reopen'
 // Was das Anschreiben einer Berichtigung (Art K) dem Mieter dazu sagt (`correctionParagraph` in shared/letter.ts): die eigene
 // Nummer, die berichtigte Rechnung mit Tag, der Grund, das Ergebnis der berichtigten Rechnung (wie `balanceCents`: positiv
 // Guthaben) und die Steuer aus den Vorauszahlungen, die zurückgeht (`prepaymentVatRefundCents` des Modells, sonst 0).
-export type LetterCorrection = { number: string; corrects: string; correctsOn: string; reason: InvoiceReason | null; previousBalanceCents: number; prepaymentVatRefundCents: number
+export type LetterCorrection = { number: string; corrects: string; correctsOn: string
+  // Durchsicht F3: Tag der Berichtigung; das Anschreiben datiert nicht davor (`letterDateOf` im Client).
+  issuedOn: string; reason: InvoiceReason | null; previousBalanceCents: number; prepaymentVatRefundCents: number
   // Durchsicht F1: Trägt die Berichtigung in den Vorauszahlungen weiter Steuer, die Monate der Erstattung („ab Juli 2025“).
   prepaymentVatRefundSpan?: string | null }
 
