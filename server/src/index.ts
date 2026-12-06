@@ -21,12 +21,12 @@ import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
 import { followInvoiceDate, forgetAssessment, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
 import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAssessments, viewRecord } from './db/booking.ts'
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
-import { archivedInvoices, tenancyInvoices, withArchivedInvoice, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
+import { archivedInvoices, invoiceDatesOf, tenancyInvoices, withArchivedInvoice, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
 import { readIssuedInvoices, type IssuedInvoiceRow } from './db/issuedInvoices.ts'
-import type { Statement } from '../../shared/types.ts'
+import type { Statement, StatementCharge } from '../../shared/types.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
 import { compareWithFrozen } from './settlementDiff.ts'
-import { computeSettlement, consumptionOverview, rentLedger, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement } from './calc.ts'
+import { computeSettlement, consumptionOverview, rentLedger, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
 import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMarkPaid, type LedgerView, type MarkPaidRequest } from './markPaid.ts'
 import { taxOverview } from './taxOverview.ts'
 import { ledgerStatementsFor } from './ledgerStatements.ts'
@@ -2352,10 +2352,10 @@ async function heatingTargetOf(db: Database, req: Request): Promise<{ plant: Hea
   return { plant, period }
 }
 
-function computeHeating(stock: Stock, plant: HeatingPlant, period: BillingPeriod): ComputedSettlement {
+function computeHeating(stock: Stock, plant: HeatingPlant, period: BillingPeriod, invoice?: Pick<SettlementOptions, 'invoiceReceiptsUntil' | 'onInvoiceCharge'>): ComputedSettlement {
   const snapshot = heatingSnapshotFor(stock, plant.propertyId, plant.id, period)
   if (!snapshot) throw new RouteProblem(404, PLANT_GONE_TEXT)
-  return computeSettlement(snapshot, { asOf: today() })
+  return computeSettlement(snapshot, { asOf: today(), ...invoice })
 }
 
 // „Demnächst fällig“ im Cockpit (#190): Fristen und Erinnerungen des Objekts aus den Daten (upcomingDeadlines.ts).
@@ -2526,6 +2526,7 @@ app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
   if (despiteErrors === false) return res.status(400).json({ error: DESPITE_ERRORS_INVALID })
   // Rechnen und Einfrieren im selben Vorgang, wie bei der Abrechnung des Objekts.
   const invoiceRun: { outcome: IssueOutcome | null } = { outcome: null }
+  const invoiceCharges = new Map<string, StatementCharge>()
   const ergebnis = await writeData(async (db) => {
     const target = await heatingTargetOf(db, req)
     const label = periodLabel(target.period)
@@ -2535,12 +2536,16 @@ app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
       db,
       answer,
       despiteErrors,
-      async (tx) => computeHeating(await readStock(tx), target.plant, target.period),
+      async (tx) => {
+        // R3: Die Berichtigung zählt die Vorauszahlungen zum Tag der Rechnung, die sie berichtigt.
+        const until = invoiceDatesOf(await archivedInvoices(tx, target.plant.propertyId, target.period.key, target.plant.id))
+        return computeHeating(await readStock(tx), target.plant, target.period, { invoiceReceiptsUntil: until, onInvoiceCharge: (id, c) => invoiceCharges.set(id, c) })
+      },
       async (tx, computed) => {
         // #316 (S1-7.3, E27): die getrennte Heizkostenabrechnung ist eine eigene Rechnung (Art H, Frage 10 für die
         // Heizvorauszahlung), ausgestellt im selben Vorgang wie der Abschluss.
         const closedAt = new Date().toISOString()
-        const outcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: target.plant.propertyId, period: target.period, statements: computed.statements, at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, plantId: target.plant.id })
+        const outcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: target.plant.propertyId, period: target.period, statements: computed.statements, at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, plantId: target.plant.id, invoiceCharges })
         invoiceRun.outcome = outcome
         const settlement = { ...computed, statements: outcome.statements }
         await closeHeatingSettlement(tx, {
@@ -3556,6 +3561,7 @@ app.post('/api/settlement/:period/close', async (req, res) => {
   // Rechnen und Einfrieren im selben Vorgang: Käme dazwischen eine Änderung an einer
   // Kostenposition durch, fröre Mietfuchs einen Stand ein, den es so nie gegeben hat.
   const invoiceRun: { outcome: IssueOutcome | null } = { outcome: null }
+  const invoiceCharges = new Map<string, StatementCharge>()
   const ergebnis = await writeData(async (db) => {
     const property = await propertyOf(db, req)
     const period = await periodOf(db, req, property)
@@ -3566,13 +3572,17 @@ app.post('/api/settlement/:period/close', async (req, res) => {
       db,
       answer,
       despiteErrors,
-      async (tx) => computeSettlement(snapshotFor(await readStock(tx), property, period), { asOf: today() }),
+      async (tx) => {
+        // R3: Die Berichtigung zählt die Vorauszahlungen zum Tag der Rechnung, die sie berichtigt.
+        const until = invoiceDatesOf(await archivedInvoices(tx, property, period.key))
+        return computeSettlement(snapshotFor(await readStock(tx), property, period), { asOf: today(), invoiceReceiptsUntil: until, onInvoiceCharge: (id, c) => invoiceCharges.set(id, c) })
+      },
       // Mit den Zahlen friert das Anschreiben ein (#415), wie die Seite es gerade zeigt.
       async (tx, computed) => {
         // #316 (S1-7.1, Spezifikation 6.3 Nr. 3): Rechnungen im selben Vorgang wie der Abschluss; was fehlt, hält nur die
         // Rechnung auf (6.3 Nr. 2). Die Nummer steht dann im eingefrorenen Stand und im Anschreiben.
         const closedAt = new Date().toISOString()
-        const invoiceOutcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: property, period, statements: computed.statements, at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId })
+        const invoiceOutcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: property, period, statements: computed.statements, at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, invoiceCharges })
         invoiceRun.outcome = invoiceOutcome
         const settlement = { ...computed, statements: invoiceOutcome.statements }
         await closeSettlement(tx, {

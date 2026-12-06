@@ -182,12 +182,16 @@ type VatOfTenancy = Pick<Tenancy, 'vat' | 'vatConfirmations'>
 export type CorrectionPlan = { action: 'keep' } | { action: 'issue'; reason: InvoiceReason } | { action: 'blocked'; notices: Notice[] }
 
 // Der Inhalt einer Rechnung, an dem eine Berichtigung hängt: Beträge und Zeilen, nicht Nummer, Datum oder Anschrift.
+// Von den Vorauszahlungen zählt das Soll (vereinnahmt und offen, je mit Steuer) und die Antwort auf Frage 10, nicht, wie
+// viel davon vereinnahmt ist (Durchsicht Recht S1-7, R3): Eine Zahlung nach dem Ausstellen ist keine Berichtigung (UStAE
+// 14.11 Abs. 4), und die Rechnung setzt die bis zu ihrem Tag vereinnahmten Teilentgelte ab (§ 14 Abs. 5 Satz 2 UStG).
 export function invoiceContentKey(charge: StatementCharge, lines: readonly InvoiceLine[]): string {
   const c = charge
+  const p = c.prepayment
   return JSON.stringify([
     c.costsCents, c.netCents, c.exemptCents, c.outputVatCents, c.assignedInputVatCents,
     c.byRate.map((r) => [r.rate, r.netCents, r.vatCents, r.included === true]),
-    [c.prepayment.grossCents, c.prepayment.netCents, c.prepayment.vatCents, c.prepayment.invoiced, c.prepayment.openGrossCents],
+    [p.grossCents + p.openGrossCents, p.vatCents + p.openVatCents, p.invoiced],
     lines.map((l) => [l.label, l.grossCents, l.vatInCents]),
   ])
 }
@@ -550,6 +554,9 @@ export async function archivedInvoices(db: Executor, propertyId: string, periodK
   }
   return out
 }
+// Je Mietverhältnis der Tag der geltenden Rechnung (R3, für `SettlementOptions.invoiceReceiptsUntil`).
+export const invoiceDatesOf = (archive: ReadonlyMap<string, ArchivedInvoice>): Map<string, string> =>
+  new Map([...archive].map(([id, a]) => [id, a.model.issuedOn]))
 export async function invoicesOfPeriod(db: Executor, propertyId: string, periodKey: string, plantId: string | null = null): Promise<Map<string, StatementInvoice>> {
   return new Map([...(await archivedInvoices(db, propertyId, periodKey, plantId))].map(([k, v]) => [k, v.invoice]))
 }
@@ -581,7 +588,10 @@ const isCalendar = (p: BillingPeriod): boolean => p.from.slice(5) === '01-01' &&
 
 export type { PendingInvoice }
 export type IssueOutcome = { statements: Statement[]; issued: string[]; pending: PendingInvoice[] }
-export type IssueScope = { stock: ContextStock; propertyId: string; period: BillingPeriod; statements: readonly Statement[]; at: string; issuedOn: string; dataDir: string; newId: () => string; only?: readonly string[]; plantId?: string | null }
+// `invoiceCharges`: je Mietverhältnis mit Rechnung im Archiv `charge` mit den Vorauszahlungen zum Tag dieser Rechnung
+// (`SettlementOptions.invoiceReceiptsUntil`, R3); die Berichtigung nimmt sie statt der des Stands. Fehlt sie (Ausstellen
+// aus dem eingefrorenen Stand), gilt `charge` des Stands, also die Zahlungen bis zum Abschluss.
+export type IssueScope = { stock: ContextStock; propertyId: string; period: BillingPeriod; statements: readonly Statement[]; at: string; issuedOn: string; dataDir: string; newId: () => string; only?: readonly string[]; plantId?: string | null; invoiceCharges?: ReadonlyMap<string, StatementCharge> }
 
 // Stellt je Mieter aus, was das Archiv verlangt (S1-7.2): ohne Rechnung im Archiv die erste (nur mit Steuer,
 // `isVatInvoice`), mit Rechnung im Archiv eine Berichtigung, wenn sich ihr Inhalt geändert hat (`correctionPlan`); nach
@@ -602,8 +612,9 @@ export async function issueForSettlement(db: Executor, o: IssueScope): Promise<I
       statements.push(withArchivedInvoice(st, have))
       continue
     }
+    const asOfPrev = have ? o.invoiceCharges?.get(st.tenancyId) : undefined
     const r = await issueInvoice(db, {
-      statement: st, ctx: invoiceContextOf(o.stock, o.propertyId, o.period, st, o.issuedOn, plantId !== null), at: o.at, issuedOn: o.issuedOn,
+      statement: asOfPrev ? { ...st, charge: asOfPrev } : st, ctx: invoiceContextOf(o.stock, o.propertyId, o.period, st, o.issuedOn, plantId !== null), at: o.at, issuedOn: o.issuedOn,
       propertyId: o.propertyId, periodKey: o.period.key, calendar: isCalendar(o.period), dataDir: o.dataDir, newId: o.newId, plantId,
       correction: have && plan?.action === 'issue' ? { prev: have.model, reason: plan.reason } : null,
     })

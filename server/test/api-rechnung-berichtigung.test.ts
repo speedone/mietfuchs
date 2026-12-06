@@ -1,12 +1,13 @@
 // Berichtigung, Rücknahme, Wegfall (#316, Plan S1-7.2; Spezifikation 5.6, 6.3 Nr. 2, 15.16, Plan E10): Das Archiv
 // entscheidet, nicht der Verlauf. Laden aus Fall C (2025) mit Option ab 2024 und zwei Wohnungen, über die Routen gebaut.
 import { test } from 'node:test'
+import { once } from 'node:events'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { sql } from 'drizzle-orm'
-import type { CostItem, Property, Settlement, Statement, Tenancy, TenancyVatStep, Unit, VatConfirmation } from '../../shared/types.ts'
+import type { CostItem, Property, Settlement, Statement, StatementCharge, Tenancy, TenancyVatStep, Unit, VatConfirmation } from '../../shared/types.ts'
 import { type Server, inDatabase, jsonOf, removeDataDir, startServerIn } from '../testing/api.ts'
 import { documents, issuedInvoices } from '../src/db/schema.ts'
 import { documentPath } from '../src/documents.ts'
@@ -61,8 +62,13 @@ async function caseC1(s: Server): Promise<CaseC> {
   await item('Sonstige Betriebskosten', 23800, 'direct', 3800, { directUnitId: laden.id })
   return { shop, w1, hauswart }
 }
+// Mit Mietkonto fragt der Abschluss bei offenen Vorauszahlungen nach (#790); die Tests nehmen die vereinbarten.
 const close = async (s: Server): Promise<CloseBody> => {
-  const res = await send(s, 'POST', '/api/settlement/2025/close', {})
+  let res = await send(s, 'POST', '/api/settlement/2025/close', {})
+  if (res.status === 409) {
+    const q = await res.clone().json() as { prepaymentArrears?: { tenancyId: string }[]; prepaymentToken?: string }
+    if (q.prepaymentArrears) res = await send(s, 'POST', '/api/settlement/2025/close', { prepaymentChoice: { token: q.prepaymentToken, choices: Object.fromEntries(q.prepaymentArrears.map((a) => [a.tenancyId, 'agreed'])) } })
+  }
   assert.equal(res.status, 201, await res.clone().text())
   return jsonOf<CloseBody>(res)
 }
@@ -285,3 +291,46 @@ test('R2 Stand weicht von der geltenden Rechnung ab: kein `invoice`, Vermerk mit
     assert.deepEqual([(JSON.parse(b.model) as { charge: { costsCents: number; outputVatCents: number } }).charge.costsCents, (JSON.parse(b.model) as { charge: { outputVatCents: number } }).charge.outputVatCents], [273700, 43700])
   })
 })
+
+// Durchsicht Recht S1-7, R3 (Probe 2): Eine Zahlung nach dem Ausstellen ist keine Berichtigung (UStAE 14.11 Abs. 4); die
+// Endrechnung setzt die vor ihr vereinnahmten Teilentgelte ab (§ 14 Abs. 5 Satz 2 UStG). Ändert sich sonst etwas, zählt
+// die Berichtigung die Vorauszahlungen zum Tag der Rechnung, die sie berichtigt; die Abrechnung selbst rechnet wie bisher.
+const payShop = async (s: Server, shop: Tenancy, date: string) => {
+  const r = await send(s, 'POST', '/api/payments', { tenancyId: shop.id, date, amountCents: 23800, kind: 'rent' })
+  assert.equal(r.status, 201, await r.clone().text())
+}
+const modelPrepayment = (row: { model: string }) => (JSON.parse(row.model) as { charge: StatementCharge }).charge.prepayment
+for (const changed of [false, true]) {
+  test(`R3 Zahlung nach dem Ausstellen${changed ? ', dazu geänderte Kosten: K mit den Vorauszahlungen zum Tag von B' : ': keine Berichtigung, B bleibt am Stand'}`, async () => {
+    // B am 01.10.2027, die Zahlung am 10.10.2027, Wiederöffnen und Abschluss am 15.10.2027 (Server neu gestartet).
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-berichtigung-'))
+    let s = await startServerIn(dir, { NKA_TEST_TODAY: TODAY })
+    try {
+      const { shop, hauswart } = await caseC1(s)
+      for (let m = 1; m <= 11; m++) await payShop(s, shop, `2025-${String(m).padStart(2, '0')}-02`)
+      const [first] = (await close(s)).invoices.issued
+      // `stop` räumte den Ordner, deshalb nur den Prozess beenden.
+      const exited = once(s.child, 'exit')
+      s.child.kill()
+      await exited
+      s = await startServerIn(dir, { NKA_TEST_TODAY: '2027-10-15' })
+      await payShop(s, shop, '2027-10-10')
+      if (changed) assert.equal((await send(s, 'PUT', `/api/costItems/${hauswart.id}`, { ...hauswart, amountCents: 200000, inputVatCents: 31933 })).status, 200)
+      await reopen(s)
+      const issued = (await close(s)).invoices.issued
+      const st = statementOf(await s.api<Settlement>('/api/settlement/2025'), shop.id)
+      assert.equal(st.charge?.prepayment.grossCents, 285600, 'die Abrechnung zählt die spätere Zahlung wie bisher')
+      if (!changed) {
+        assert.deepEqual(issued, [])
+        assert.equal(st.invoice?.number, first, 'B bleibt die Rechnung des Stands')
+        assert.equal(st.invoiceStanding, undefined)
+        return
+      }
+      assert.equal(issued.length, 1)
+      const k = (await archive(s)).find((r) => r.number === issued[0]) ?? assert.fail('K fehlt')
+      assert.equal(k.kind, 'K')
+      assert.deepEqual([modelPrepayment(k).grossCents, modelPrepayment(k).openGrossCents], [261800, 23800])
+      assert.equal(st.invoice?.number, issued[0])
+    } finally { s.stop(); removeDataDir(dir) }
+  })
+}
