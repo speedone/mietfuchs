@@ -269,20 +269,21 @@ export function editSavedText(body: { date?: string }, shownYear: number): strin
 // geöffnet), steht trotzdem darin, damit der angezeigte Wert dem gespeicherten entspricht.
 export const NO_SETTLEMENT_DESIGNATION = 'nach der gesetzlichen Reihenfolge (die älteste zuerst)'
 export function settlementDesignationOptions(
-  claims: readonly Pick<SettlementClaim, 'tenancyId' | 'designation' | 'label' | 'openCents' | 'dueCents'>[],
+  claims: readonly (Pick<SettlementClaim, 'tenancyId' | 'designation' | 'label' | 'openCents' | 'dueCents'> & Partial<Pick<SettlementClaim, 'designatedPayment'>>)[],
   tenancyId: string,
   selected: string,
 ): { value: string; label: string }[] {
   // Ein Posten ohne eigenes Ergebnis (nur nachgezahlte Vorauszahlungen, #790) lässt sich nicht bestimmen (der Server lehnt ab).
-  // Zeigt eine gespeicherte Zuordnung schon auf ihn (Ergebnis 0 nach dem Wiederöffnen, Durchsicht B4), steht er mit seinem
-  // Namen da; sonst zeigte das Feld „nicht mehr abgeschlossen“.
+  // Zeigt eine Zahlung schon auf ihn (Ergebnis 0 nach dem Wiederöffnen, Durchsicht B4), steht er mit seinem Namen da und
+  // lässt sich auch für eine weitere wählen (zweite Durchsicht, 1: die Rückzahlung); sonst zeigte das Feld „nicht mehr
+  // abgeschlossen“.
   // Der Rest kann gegen das Ergebnis stehen (zugeordnete Zahlung, Durchsicht B1): dann zurückzufordern bzw. zu erstatten.
   const state = (c: (typeof claims)[number]): string => {
     if (c.openCents === 0) return c.dueCents < 0 ? 'erstattet' : 'beglichen'
     const against = c.dueCents === 0 || Math.sign(c.openCents) !== Math.sign(c.dueCents)
     return `${!against ? 'offen' : c.openCents > 0 ? 'zurückzufordern' : 'zu erstatten'} ${fmtEuro(Math.abs(c.openCents))}`
   }
-  const own = claims.filter((c) => c.tenancyId === tenancyId && (c.dueCents !== 0 || (selected !== '' && c.designation === selected))).map((c) => ({
+  const own = claims.filter((c) => c.tenancyId === tenancyId && (c.dueCents !== 0 || c.designatedPayment === true || (selected !== '' && c.designation === selected))).map((c) => ({
     value: c.designation,
     label: `${c.label} (${state(c)})`,
   }))

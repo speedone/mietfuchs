@@ -565,6 +565,14 @@ test('#308: Miete und Nachzahlung in einer Überweisung ergeben die Aufteilung',
   assert.equal(suggest(tx('2026-03-02', 110000), settled([{}], { ...UNPAID_MONTH, month: null }))?.parts, undefined, 'Monat unbekannt')
 })
 
+// Zweite Durchsicht 1: Ein Posten mit Ergebnis 0 heißt nicht Guthaben; bestimmt wird er, wenn eine Zahlung auf ihn zeigt.
+test('Zweite Durchsicht 1: Erstattung bei Ergebnis 0 heißt nicht „Guthaben“ und bestimmt den Posten, auf den eine Zahlung zeigt', () => {
+  const s = suggest(tx('2026-03-10', -10000), settled([{ dueCents: 0, openCents: -10000, designatedPayment: true }], null))
+  assert.deepEqual([s?.target, s?.reason], [{ type: 'newPayment', kind: 'settlement', designatedSettlement: 'h|2025-01' }, 'Betrag wie der zu erstattende Betrag aus der Abrechnung 2025 (zu viel gezahlt)'])
+  const without = suggest(tx('2026-03-10', -10000), settled([{ dueCents: 0, openCents: -10000 }], null))
+  assert.deepEqual(without?.target, { type: 'newPayment', kind: 'settlement' })
+})
+
 test('#308: Auszahlung eines offenen Guthabens an den Mieter, auch nach dem Auszug mit Kaution', () => {
   const s = suggest(tx('2026-03-10', -12000), settled([{ dueCents: -12000 }], null))
   assert.deepEqual(s, { tenancyId: 't1', target: { type: 'newPayment', kind: 'settlement', designatedSettlement: 'h|2025-01' }, light: 'yellow', reason: 'Betrag wie das offene Guthaben aus der Abrechnung 2025' })

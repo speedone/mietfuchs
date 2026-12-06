@@ -296,3 +296,24 @@ test('#790: nach „Gezahlte ansetzen“ tilgt eine Miete ohne Monat nicht die V
     s.stop()
   }
 })
+
+// Zweite Durchsicht, 1: Ergebnis 0 nach dem Wiederöffnen, der Posten besteht nur durch die zugeordnete Auszahlung. Die
+// Rückzahlung lässt sich ihm zuordnen; ohne Zuordnung tilgte sie die ältere Nachzahlung aus 2024.
+test('Zweite Durchsicht 1: Rückzahlung lässt sich einem Posten mit Ergebnis 0 zuordnen, die ältere Nachzahlung bleibt offen', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+  const a = await tenancy(s, 'EG', { start: '2024-01-01', prepayments: [{ from: '2024-01', monthlyCents: 15000 }], baseRents: [{ from: '2024-01', monthlyCents: 70000 }] })
+  await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2024-01', category: 'Grundsteuer', description: 'Grundsteuer 2024', amountCents: 190000, key: 'area' }) })
+  assert.equal((await json(s, 'POST', '/api/settlement/2024-01/close', {})).status, 201)
+  assert.equal((await json(s, 'PUT', '/api/settlement/2024-01/close', { sentAt: '2025-02-20' })).status, 200)
+  await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer 2025', amountCents: 168100, key: 'area' }) })
+  await close(s, '2026-02-20')
+  const credit = (await claims(s)).claims.find((c) => c.dueCents === -11900) ?? assert.fail('Posten 2025 fehlt')
+  await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: a.id, date: '2026-03-01', amountCents: -11900, kind: 'settlement', designatedSettlement: credit.designation }) })
+  assert.equal((await json(s, 'DELETE', '/api/settlement/2025-01/close')).status, 200)
+  await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Müllabfuhr', description: 'Müll', amountCents: 11900, key: 'area' }) })
+  await close(s, '2026-05-02')
+  const before = await claims(s)
+  assert.deepEqual(before.claims.map((c) => [c.label, c.dueCents, c.openCents, c.designatedPayment ?? false]), [['Abrechnung 2025', 0, 11900, true], ['Abrechnung 2024', 10000, 10000, false]])
+  const res = await json(s, 'POST', '/api/payments', { tenancyId: a.id, date: '2026-05-10', amountCents: 11900, kind: 'settlement', designatedSettlement: credit.designation })
+  assert.equal(res.status, 201, await res.clone().text())
+  assert.deepEqual((await claims(s)).claims.map((c) => [c.label, c.openCents]), [['Abrechnung 2025', 0], ['Abrechnung 2024', 10000]])
+}))

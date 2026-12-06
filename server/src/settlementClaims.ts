@@ -56,6 +56,9 @@ export type ClosedBalance = {
   dueCents: number
   // Regel 3: gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet (positiv, sonst fehlend).
   laterPrepaymentCents?: number
+  // Eine Zahlung ist diesem Posten zugeordnet (`designationKeysOf`). Dann lässt er sich auch mit Ergebnis 0 bestimmen
+  // (zweite Durchsicht, 1: die Rückzahlung einer Auszahlung, die nach dem Wiederöffnen nicht mehr zustand). Sonst fehlend.
+  designatedPayment?: true
 }
 
 // Woher der Abschluss stammt: Abrechnung des Objekts oder getrennte Heizkostenabrechnung einer Anlage (Weg d).
@@ -141,6 +144,7 @@ export function closedBalancesOf(input: {
       out.push({
         key, tenancyId, label, periodTo: p.to, sentAt: c.sentAt, closedOn: c.closedAt.slice(0, 10), dueCents: cents === 0 ? 0 : -cents, source,
         ...(later > 0 ? { laterPrepaymentCents: later } : {}),
+        ...(input.designated?.has(key) ? { designatedPayment: true as const } : {}),
       })
     }
   }
@@ -303,6 +307,7 @@ export function settlementClaimsView(stock: Parameters<typeof claimsOfStock>[0] 
       key: o.key, designation: designationOf(o), tenancyId: o.tenancyId, tenantName: n.tenantName, unitName: n.unitName, tenancyEnd: n.tenancyEnd, label: o.label,
       source: o.source, periodTo: o.periodTo, sentAt: o.sentAt, closedOn: o.closedOn, dueCents: o.dueCents,
       ...(o.laterPrepaymentCents !== undefined ? { laterPrepaymentCents: o.laterPrepaymentCents } : {}), openCents: o.openCents, payments: o.payments,
+      ...(o.designatedPayment ? { designatedPayment: true as const } : {}),
     }
   }).sort((a, b) => compareText(b.periodTo, a.periodTo) || compareText(a.unitName, b.unitName) || compareText(a.tenantName, b.tenantName) || compareText(a.key, b.key))
   // #790, vierte Durchsicht S3: der Ausgleich mit dem Rückstand im Mietkonto (`withArrearsOffsets`).

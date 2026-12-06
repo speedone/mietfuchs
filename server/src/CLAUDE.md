@@ -2496,7 +2496,9 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   unbestimmten (nur in ihrer Richtung, nur in dem, was die bestimmten je Seite übrig lassen; ihr Überschuss allein steht
   in `unassigned`); eine Bestimmung ohne Posten gilt als keine (`staleDesignations`). Der Client fragt vor einer
   Zuordnung gegen den offenen Rest (`designationDirectionQuestion`). Gesetzt nur über `guardSettlementDesignation` (repository.ts): Art „Abrechnung“, abgeschlossene Abrechnung des Objekts
-  bzw. einer seiner Anlagen, und das Mietverhältnis hat dort ein Ergebnis (gelesen mit `balancesIn`), sonst 400 mit Satz. Es lesen der Kontoauszug (`bankLedgerOf`), `GET
+  bzw. einer seiner Anlagen, und das Mietverhältnis hat dort ein Ergebnis (gelesen mit `balancesIn`) oder eine Zahlung zeigt
+  schon darauf (Ergebnis 0 nach dem Wiederöffnen, `designatedPayment` am Posten; Client und Kontoauszug bestimmen dann
+  ebenso), sonst 400 mit Satz. Es lesen der Kontoauszug (`bankLedgerOf`), `GET
   /api/settlement-claims?property=` (Mietkonto, Cockpit, Zahlungserinnerung) und die Übersicht „Ergebnis je Mieter“
   (`openBalanceCents`, nur JSON). Die Tilgung der Miete nach § 366 BGB berührt es nicht. Entscheidungen und Invarianten:
   docs/superpowers/specs/2026-10-30-mietkonto-uebertrag-design.md, „Offene Posten aus der Abrechnung“.

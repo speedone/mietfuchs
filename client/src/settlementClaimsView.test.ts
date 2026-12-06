@@ -90,6 +90,12 @@ test('B1: Rest gegen die Richtung des Ergebnisses: zurückzufordern bzw. zu erst
   expect(claimPaymentForm(back, '2026-05-01')).toMatchObject({ amount: '-200,00', designatedSettlement: 'objekt:h|2025-01' })
 })
 
+// Zweite Durchsicht 1: Ergebnis 0 und eine zugeordnete Auszahlung: Der Server nimmt die Bestimmung an, das Formular setzt sie.
+test('Zweite Durchsicht 1: „Zahlung erfassen“ bestimmt einen Posten mit Ergebnis 0, auf den eine Zahlung zeigt', () => {
+  const zero = claim({ dueCents: 0, openCents: 11900, designatedPayment: true, payments: [{ paymentId: 'a', date: '2026-03-01', cents: -11900 }] })
+  expect(claimPaymentForm(zero, '2026-05-01')).toMatchObject({ amount: '119,00', designatedSettlement: 'objekt:h|2025-01' })
+})
+
 test('B1: Ausgleich zweier Posten nennt einen zurückzufordernden Betrag nicht Nachzahlung', async () => {
   const { offsetHints } = await import('./settlementClaimsView')
   const over = claim({ dueCents: -5000, openCents: 6900, payments: [{ paymentId: 'a', date: '2026-03-01', cents: -11900 }] })

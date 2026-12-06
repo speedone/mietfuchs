@@ -228,13 +228,15 @@ test('#790 dritte Durchsicht S3: ein Posten ohne eigenes Ergebnis steht nicht in
 })
 
 // Durchsicht des Zweigs, B4: Ergebnis 0 nach dem Wiederöffnen. Der Posten bleibt, solange eine zugeordnete Zahlung auf
-// ihn zeigt; das Auswahlfeld zeigt ihn dann, statt „nicht mehr abgeschlossen“ zu behaupten. Neu wählen lässt er sich nicht.
+// ihn zeigt; das Auswahlfeld zeigt ihn dann, statt „nicht mehr abgeschlossen“ zu behaupten.
 test('B4: eine gespeicherte Zuordnung zu einem Posten mit Ergebnis 0 steht mit ihrem Namen da', async () => {
   const { settlementDesignationOptions, NO_SETTLEMENT_DESIGNATION } = await import('./paymentForm')
   const claims = [{ tenancyId: 't1', designation: 'objekt:h|2025-01', label: 'Abrechnung 2025', openCents: 11900, dueCents: 0 }]
   expect(settlementDesignationOptions(claims, 't1', 'objekt:h|2025-01').map((o) => [o.value, o.label.replace(/[\u00a0\u202f]/g, ' ')]))
     .toEqual([['', NO_SETTLEMENT_DESIGNATION], ['objekt:h|2025-01', 'Abrechnung 2025 (zurückzufordern 119,00 €)']])
   expect(settlementDesignationOptions(claims, 't1', '').map((o) => o.value)).toEqual([''])
+  // Zweite Durchsicht 1: Zeigt eine Zahlung auf den Posten, lässt er sich auch neu wählen.
+  expect(settlementDesignationOptions([{ tenancyId: 't1', designation: 'objekt:h|2025-01', label: 'Abrechnung 2025', openCents: 11900, dueCents: 0, designatedPayment: true }], 't1', '').map((o) => o.value)).toEqual(['', 'objekt:h|2025-01'])
 })
 
 test('B1: die Auswahl nennt einen Rest gegen das Ergebnis zurückzufordern bzw. zu erstatten', async () => {

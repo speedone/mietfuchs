@@ -113,8 +113,9 @@ export function claimPaymentForm(c: SettlementClaim, date: string): PaymentForm 
     kind: 'settlement',
     designatedMonth: '',
     // § 366 Abs. 1 BGB: Wer in der Zeile dieser Abrechnung erfasst, meint diese (#763, Durchsicht M1). Ohne eigenes Ergebnis
-    // (nur nachgezahlte Vorauszahlungen, #790) nimmt der Server keine Bestimmung an; dann tilgt die Zahlung ohne sie.
-    designatedSettlement: c.dueCents !== 0 ? c.designation : '',
+    // (nur nachgezahlte Vorauszahlungen, #790) nimmt der Server keine Bestimmung an; dann tilgt die Zahlung ohne sie. Zeigt
+    // schon eine Zahlung auf den Posten (Ergebnis 0 nach dem Wiederöffnen), nimmt er sie an (zweite Durchsicht, 1).
+    designatedSettlement: c.dueCents !== 0 || c.designatedPayment ? c.designation : '',
   }
 }
 

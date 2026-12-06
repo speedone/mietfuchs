@@ -681,6 +681,9 @@ export type SettlementClaim = {
   // Rückstand im Mietkonto desselben Mietverhältnisses ausgleicht (höchstens dessen Höhe, je Mietverhältnis einmal
   // verteilt, die jüngste Abrechnung zuerst). Auszuzahlen ist nur der Rest. Fehlt ohne Rückstand oder ohne Guthaben.
   rentArrearsOffsetCents?: number
+  // Eine Zahlung ist diesem Posten zugeordnet. Ein Posten lässt sich bestimmen, wenn er ein Ergebnis hat oder dies gilt
+  // (Ergebnis 0 nach dem Wiederöffnen, zweite Durchsicht 1). Fehlt sonst.
+  designatedPayment?: true
 }
 
 // Teile von Zahlungen der Art „Abrechnung“, die keiner abgeschlossenen Abrechnung zuzuordnen sind (die Abrechnung ist

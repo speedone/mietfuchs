@@ -95,8 +95,10 @@ function owedText(s: { label: string; dueCents: number }, form: 'wie' | 'auf' | 
   const noun = form === 'wie' ? 'der zurückzuzahlende Betrag' : form === 'auf' ? 'den zurückzuzahlenden Betrag' : 'zurückzuzahlender Betrag'
   return `${noun} aus der ${s.label} (${why})`
 }
-// Bestimmt wird nur eine Abrechnung mit eigenem Ergebnis; `guardPayment` nimmt sonst keine Bestimmung an (wie oben).
-const designatedFor = (s: Pick<ClosedBalance, 'key' | 'tenancyId' | 'dueCents'>): { designatedSettlement?: string } => (s.dueCents !== 0 ? { designatedSettlement: designationOf(s) } : {})
+// Bestimmt wird nur eine Abrechnung mit eigenem Ergebnis oder eine, auf die schon eine Zahlung zeigt (Ergebnis 0 nach dem
+// Wiederöffnen, zweite Durchsicht 1); `guardPayment` nimmt sonst keine Bestimmung an (wie oben).
+const designatedFor = (s: Pick<ClosedBalance, 'key' | 'tenancyId' | 'dueCents' | 'designatedPayment'>): { designatedSettlement?: string } =>
+  (s.dueCents !== 0 || s.designatedPayment ? { designatedSettlement: designationOf(s) } : {})
 const dayNumber = (d: string): number => Date.parse(`${d}T00:00:00Z`) / 86_400_000
 const nextMonth = (d: string): string => {
   const [y, m] = d.slice(0, 7).split('-').map(Number) as [number, number]
@@ -485,9 +487,10 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
       // Bestimmung an; die Zahlung tilgt dann ohne sie (wie `claimPaymentForm` im Client).
       const s = payout.settlement
       const later = (s.laterPrepaymentCents ?? 0) > 0
-      return yellow({ type: 'newPayment', kind: 'settlement', ...(s.dueCents !== 0 ? { designatedSettlement: designationOf(s) } : {}) },
+      return yellow({ type: 'newPayment', kind: 'settlement', ...designatedFor(s) },
         later ? `Betrag wie der offene Betrag zugunsten des Mieters aus der ${s.label} (darin nachgezahlte Vorauszahlungen)`
-          : s.dueCents > 0 ? `Betrag wie der zu erstattende Betrag aus der ${s.label} (Nachzahlung zu viel gezahlt)` : `Betrag wie das offene Guthaben aus der ${s.label}`)
+          : s.dueCents > 0 ? `Betrag wie der zu erstattende Betrag aus der ${s.label} (Nachzahlung zu viel gezahlt)`
+            : s.dueCents === 0 ? `Betrag wie der zu erstattende Betrag aus der ${s.label} (zu viel gezahlt)` : `Betrag wie das offene Guthaben aus der ${s.label}`)
     }
     if (t.end !== null && tx.bookingDate > t.end && balance > 0) return yellow({ type: 'deposit', kind: 'refunded' }, 'Auszahlung nach dem Auszug, die Kaution liegt noch bei Ihnen')
     // Nennt der Zweck die Kaution, ist der Ausgang kein Guthaben der Abrechnung (Systemprüfung): auch ohne Buchung, wenn nur
