@@ -4,7 +4,7 @@
 // Abrechnungen bleiben eingefroren.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { MonthVat, Tenancy, TenancyVatStep, Unit } from '../../shared/types.ts'
+import type { MonthVat, RentLedger, Tenancy, TenancyVatStep, Unit } from '../../shared/types.ts'
 import { monthSollWithVat } from '../../shared/monthRate.ts'
 import { vatTreatmentAt } from '../../shared/vat.ts'
 import { startServer, type Server } from '../testing/api.ts'
@@ -146,6 +146,30 @@ test('netto nur aus dem Umstieg: die Option vorgezogen trägt brutto, sonst lehn
     assert.equal((await send(s, 'PUT', `/api/tenancies/${ended.id}/vat-convert`, { from: '2026-07' })).status, 200)
     assert.equal((await send(s, 'PUT', `/api/tenancies/${ended.id}`, { vat: [step('2026-07', { amountsBasis: 'net' })] })).status, 400)
     assert.equal((await send(s, 'PUT', `/api/tenancies/${ended.id}`, { vat: [step('2026-07', { amountsBasis: 'net' }), step('2027-01', { treatment: 'exempt', onTop: 'no', amountsBasis: 'net', endReason: 'contractEnd' })] })).status, 400)
+  } finally {
+    s.stop()
+  }
+})
+
+// Plan S1-4.4, Review Focus 1: Der Umstieg ändert, wie die Beträge erfasst sind, nicht, was der Mieter schuldet. Vor und
+// nach dem Umstieg zeigt das Mietkonto je Monat dasselbe Soll, Gezahlte und Offene. Rot, bis das Mietkonto die Steuer der
+// Monate kennt (`vatMonths`, S1-5): bis dahin sieht es nur die Nettobeträge.
+test('Umstieg der Staffeln lässt Salden des Mietkontos gleich', { todo: 'wird mit S1-5 grün; dann todo entfernen' }, async () => {
+  const s = await startServer()
+  try {
+    const t = await shop(s, [step('2026-01')])
+    // Volle Zahlungen im Januar und Februar, im März ein Teil, April offen.
+    for (const [date, amountCents] of [['2026-01-03', 273700], ['2026-02-03', 273700], ['2026-03-03', 100000]] as const) {
+      await post(s, '/api/payments', { tenancyId: t.id, date, amountCents })
+    }
+    const balances = async () => {
+      const ledger = await s.api<RentLedger>('/api/rentledger/2026')
+      const row = ledger.rows.find((r) => r.tenancyId === t.id) ?? assert.fail('Zeile des Mietkontos fehlt')
+      return row.months.map((m) => [m.month, m.sollCents, m.paidCents, m.openPrepaymentCents + m.openRentCents, m.status])
+    }
+    const before = await balances()
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${t.id}/vat-convert`, { from: '2026-01' })).status, 200)
+    assert.deepEqual(await balances(), before)
   } finally {
     s.stop()
   }
