@@ -1658,6 +1658,14 @@ export function categoryChoices(units: readonly (Pick<Unit, 'id'> & Partial<Pick
   return CATEGORIES.filter((c) => c !== GEWERBE_ONLY_CATEGORY || gewerbe || stored === c)
 }
 
+// Das Feld „darin Umsatzsteuer“ je Mieter bei Einzelbeträgen (#316, S1-6d): bei einem Mietverhältnis mit einer Stufe
+// außer steuerfrei, und solange ein Wert drinsteht (Durchsicht D3). Sonst bliebe ein gespeicherter Wert nach dem Ende der
+// Option unsichtbar, ginge beim Speichern mit und minderte den Rest, den die übrigen Mieter teilen. Ein sichtbarer Wert
+// lässt sich löschen; ohne Wert verschwindet das Feld.
+export function showsAmountsVat(t: Pick<Tenancy, 'id' | 'vat'>, form: Pick<ItemForm, 'tenancyAmountsVat'>): boolean {
+  return (t.vat ?? []).some((v) => v.treatment !== 'exempt') || (form.tenancyAmountsVat[t.id] ?? '').trim() !== ''
+}
+
 // Durchsicht Geld K-b (#316): Ein anderer Schlüssel als „Einzelbeträge“ nimmt die Steuer je Mieter nicht mit (sie gilt
 // nur zum Einzelbetrag). Solange eine eingetragen ist, sagt es ein Satz am Feld „Umlageschlüssel“.
 export function amountsVatKeyHint(form: Pick<ItemForm, 'key' | 'tenancyAmountsVat'>): string | null {

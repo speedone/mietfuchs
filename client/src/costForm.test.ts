@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { caretakerTenancies, doneByCaretakerHint, showsDoneByCaretaker } from './costForm'
 import type { Tenancy } from './types'
 import { settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo } from './costForm'
-import { amountsVatKeyHint } from './costForm'
+import { amountsVatKeyHint, showsAmountsVat } from './costForm'
 import { OPERATING_PART_LABEL, OPERATING_POWER_KEPT } from '../../shared/operatingPower.ts'
 import { categoryChoices } from './costForm'
 import { CATEGORIES } from './types'
@@ -1945,5 +1945,26 @@ describe('Umsatzsteuer an der Kostenposition', () => {
     const form = { ...itemToFormOf(item), inputVat: { choice: 'parts' as const, amount: '', rate: null, parts: [{ rate: 19, net: '100,00' }], invoiceDate: '' } }
     const built = buildBody(form, units, 2026)
     expect('problems' in built && built.problems.map((p) => p.field)).toEqual(['inputVat'])
+  })
+})
+
+// Durchsicht D3 (#316): Hat ein Mietverhältnis keine steuerpflichtige Stufe mehr, blieb das Feld „darin Umsatzsteuer“
+// verborgen, der gespeicherte Wert ging aber weiter mit und wirkte (er mindert den Rest, den die übrigen Mieter teilen).
+// Das Formular zeigt, was gespeichert wird: Das Feld bleibt sichtbar, solange ein Wert drinsteht, damit man ihn löschen kann.
+describe('Einzelbeträge: Feld der Umsatzsteuer je Mieter', () => {
+  const mieter = (over: Partial<Tenancy> = {}): Tenancy => ({
+    id: 't1', unitId: 'u1', tenantName: 'Laden', persons: 1, personHistory: [{ from: '2025-01-01', persons: 1 }], start: '2025-01-01', end: null,
+    prepayments: [], prepaymentOverrides: {}, baseRents: [], ...over,
+  })
+  const step = (treatment: 'opted' | 'exempt') => ({ from: '2025-01', treatment, onTop: 'yes' as const, amountsBasis: 'net' as const, optedAreaM2: null, endReason: null, consentOn: null })
+  test('sichtbar mit steuerpflichtiger Stufe oder mit eingetragenem Wert, sonst nicht', () => {
+    expect(showsAmountsVat(mieter({ vat: [step('opted')] }), form({ key: 'amounts' }))).toBe(true)
+    expect(showsAmountsVat(mieter({ vat: [step('exempt')] }), form({ key: 'amounts' }))).toBe(false)
+    expect(showsAmountsVat(mieter(), form({ key: 'amounts' }))).toBe(false)
+    // Nur noch steuerfrei, aber ein Wert gespeichert: sichtbar, und er geht mit, wie er dasteht.
+    const stale = form({ key: 'amounts', amount: '900,00', tenancyAmounts: { t1: '487,90' }, tenancyAmountsVat: { t1: '77,90' } })
+    expect(showsAmountsVat(mieter({ vat: [step('exempt')] }), stale)).toBe(true)
+    expect(buildCostItemBody(stale, UNITS, 2025)).toMatchObject({ body: { tenancyAmountsVat: { t1: 7790 } } })
+    expect(showsAmountsVat(mieter(), form({ key: 'amounts', tenancyAmountsVat: { t1: ' ' } }))).toBe(false)
   })
 })

@@ -21,6 +21,7 @@ import {
   meterTypeOptions,
   waterMeterHint,
   amountsVatKeyHint,
+  showsAmountsVat,
   chimneySweepPlants,
   chimneySweepQuestion,
   notAgreedDroppedText,
@@ -1603,8 +1604,9 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
                             inputMode="decimal"
                           />
                         </label>
-                        {/* #316 (S1-6d, Spezifikation 6.5): Weist der Messdienst je Nutzer netto und Steuer aus, steht die Steuer hier. */}
-                        {(t.vat ?? []).some((v) => v.treatment !== 'exempt') && (
+                        {/* #316 (S1-6d, Spezifikation 6.5): Weist der Messdienst je Nutzer netto und Steuer aus, steht die Steuer hier.
+                            Sichtbar auch, solange ein Wert drinsteht (Durchsicht D3, `showsAmountsVat`). */}
+                        {showsAmountsVat(t, form) && (
                           <label className="field">
                             darin Umsatzsteuer ({t.tenantName})
                             <input

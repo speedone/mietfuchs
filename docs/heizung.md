@@ -1126,7 +1126,12 @@ die Heizung netto. Ohne einen solchen Mieter ändert sich keine Zahl (vat-neutra
   Anteilen nicht tragen können, sperrt `vat.amounts-vat-rest` (beziffert, nie still beim Vermieter); liegt eine Angabe über 19/119 ihres
   Einzelbetrags, warnt `vat.amounts-vat-high` mit dem Betrag. Fehlt die Steuer der Position, sperrt `vat.input-unknown`,
   aber nur, wenn an der Position ein Mieter mit Umsatzsteuer hängt. Im Formular geht die Steuer nur zu einem
-  sichtbaren Einzelbetrag mit; wer den Schlüssel wechselt, verliert sie, das sagt ein Satz am Feld.
+  sichtbaren Einzelbetrag mit; wer den Schlüssel wechselt, verliert sie, das sagt ein Satz am Feld. Das Feld steht bei
+  einem Mieter mit einer Stufe außer steuerfrei und **bleibt sichtbar, solange ein Wert drinsteht** (`showsAmountsVat`,
+  Durchsicht D3): Endet die Option, wirkt ein gespeicherter Wert weiter (er mindert den Rest, den die übrigen Mieter
+  teilen, und kann `vat.amounts-vat-exceeds` auslösen). Verborgen, aber gespeichert, wirkte er unsichtbar; still beim
+  Speichern verworfen, verlöre eine richtige Angabe des Messdienstes ihre Wirkung auf die Steuer der übrigen. Sichtbar
+  entscheidet der Vermieter: stehen lassen oder leeren.
 - **Vorrat** (`layerVat` in server/src/fuelStock.ts): Jede Schicht trägt die Steuer in ihrem Wert (`vatCents`), im
   Verhältnis ihres Werts zur Lieferung; der Rest-Cent je Lieferung bleibt beim verbrauchten Teil. Die Steuer einer
   Lieferung ist die Summe der Steuer ihrer Positionen (alle mit Angabe, sonst unbekannt); eine eigene Spalte an der
