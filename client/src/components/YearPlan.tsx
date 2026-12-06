@@ -112,7 +112,7 @@ export default function YearPlan({ groups, works, today, propertyName = '', onDo
         : narrow
           ? (
             <>
-              {QUARTERS.map((months, i) => table(months, `Jahresplan ${year}, ${i + 1}. Quartal`, 'no-print'))}
+              {QUARTERS.map((months, i) => table(months, `Jahresplan ${year}, ${i + 1}. Quartal`, 'no-print year-plan-quarter'))}
               {table(QUARTERS.flat(), `Jahresplan ${year}`, 'print-only')}
             </>
           )

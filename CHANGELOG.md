@@ -18,7 +18,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   oder Büro“ zeigt den heutigen Weg für ein gemischt genutztes Haus. Mietfuchs stellt weiterhin keine Rechnung mit
   Umsatzsteuer und keine E-Rechnung aus; das steht dort ausdrücklich.
 - Ausstattung ([#801](https://github.com/speedone/mietfuchs/issues/801)): Neue Seite „Ausstattung & Wartung“ unter
-  „Einrichten“ mit drei Reitern: „Anstehend“, „Geräte“ und „Erledigt & Schäden“. Im Reiter „Geräte“ steht je Bereich (ganzes Haus, bei einer Eigentumswohnung „Gemeinschaftseigentum“, jede Wohnung) steht, was
+  „Einrichten“ mit drei Reitern: „Anstehend“, „Geräte“ und „Erledigt & Schäden“. Im Reiter „Geräte“ steht je Bereich (ganzes Haus, bei einer Eigentumswohnung „Gemeinschaftseigentum“, jede Wohnung), was
   eingebaut ist: Art (darunter „Bad/Sanitär“, „Küche“, „Feuerstätte/Ofen“), Anzahl, „Eingebaut seit“ (ein Jahr genügt), Hersteller, Modell, Zustand, Eigentum (gekauft, gemietet, vom Mieter eingebaut), Zuständigkeit und bei Heizung,
   Therme und Wärmepumpe die Heizanlage. „Erneuern“ legt das neue Gerät an und hält das alte als ausgebaut fest, die Zeile
   nennt den Verlauf („seit 2016, erneuert 01.03.2025“); Ausgebautes steht erst auf Wunsch da. „+ Rauchwarnmelder für alle
@@ -59,9 +59,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Wohnung nur, was allein sie betrifft; nichts wird nach Fläche verteilt.
 - Jahresplan und Steckbrief je Wohnung ([#801](https://github.com/speedone/mietfuchs/issues/801)): Im Reiter
   „Anstehend“ schaltet „Liste | Jahresplan“ auf einen Plan mit denselben Zeilen und den zwölf Monaten als Spalten:
-  ein Punkt für fällig (rot, wenn überfällig), ein Haken für eine eingetragene Arbeit. Ein Klick auf den Punkt öffnet
+  ein Punkt für fällig, ein Dreieck für überfällig (Farben wie in der Liste), ein Haken für eine eingetragene Arbeit. Ein Klick auf den Punkt öffnet
   „Erledigt eintragen“, auf den Haken die Arbeit; das Jahr blättert mit ‹ ›, und „Jahresplan drucken“ druckt den Plan
-  auf eine A4-Seite quer. Die Wahl bleibt gespeichert, Voreinstellung ist die Liste. Im Reiter „Geräte“ klappt
+  auf eine A4-Seite quer, mit Objekt und Jahr. Die Wahl bleibt gespeichert, Voreinstellung ist die Liste. Im Reiter „Geräte“ klappt
   „Steckbrief“ an jeder Wohnung auf, was dort eingebaut ist, was als Nächstes ansteht (auch die Eichfrist der Zähler),
   die letzten Arbeiten und Schäden mit Kosten und „Zum Ordner der Wohnung“ in den Unterlagen.
 - Umlageschlüssel „nach Anzahl der Geräte“ ([#801](https://github.com/speedone/mietfuchs/issues/801)): Sind unter

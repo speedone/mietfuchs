@@ -202,11 +202,12 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   geraete, arbeiten und schaeden → erledigt, kosten → Karte im Kostenvergleich). **Steckbrief je Wohnung** (9.4,
   [unitProfile.ts](src/unitProfile.ts), [UnitProfile.tsx](src/components/UnitProfile.tsx)): in der Karte jeder Wohnung
   „Steckbrief: <Wohnung>“ (`DisclosureButton`, kein Seitenfenster: nur Anzeige) mit Ausstattung samt Stückzahl, als
-  Nächstes (Termine der Pflichten der Wohnung samt Eichfrist ihrer Zähler, ohne Ausgeschaltetes und ohne Termin aus
-  fehlendem Datum; lädt `GET /api/duties` selbst), zuletzt (Arbeiten und Schäden der Wohnung und ihrer Geräte, Kosten der
-  verknüpften Positionen, ohne Position kein Betrag) und „Zum Ordner der Wohnung“: der Knoten aus `buildArchiveTree`
-  (bei einer vermieteten Eigentumswohnung der des Objekts), `showInArchive` schreibt den Zustand der Unterlagen
-  (gewählt, Pfad aufgeklappt), dann `navigate('unterlagen')`. Tests: unitProfile.test.ts, pages/wartungSteckbrief.test.tsx.
+  Nächstes (Termine der Pflichten der Wohnung samt Eichfrist ihrer Zähler, nach den Regeln des Plans; lädt
+  `GET /api/duties` selbst, neu mit `stamp`), zuletzt (Arbeiten und Schäden der Wohnung und ihrer Geräte samt
+  Sammelarbeiten über `dutyEquipmentIds`, Kosten der verknüpften Positionen, ohne Position kein Betrag, eine Sammelarbeit
+  über die Wohnung hinaus „für n Geräte“ ohne Betrag) und „Zum Ordner der Wohnung“: Knoten und Pfad aus
+  `buildArchiveTree` (bei einer vermieteten Eigentumswohnung der des Objekts, archiviert unter „Archivierte Objekte“),
+  `showInArchive` schreibt den Zustand der Unterlagen (gewählt, Pfad aufgeklappt), dann `navigate('unterlagen')`. Tests: unitProfile.test.ts, pages/wartungSteckbrief.test.tsx.
   **Reiter „Anstehend“**
   (früher „Prüfungen“, [pages/WartungPruefungen.tsx](src/pages/WartungPruefungen.tsx), Gruppen und Texte in [dutyView.ts](src/dutyView.ts),
   Formulare in [dutyForm.ts](src/dutyForm.ts)): oben nur, was in den nächsten 90 Tagen ansteht, und jede offene Angabe;
@@ -214,13 +215,17 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   data-duty-fold>`, ein Sprung zur Gruppe klappt auf). **„Liste | Jahresplan“** (9.3, [yearPlan.ts](src/yearPlan.ts),
   [YearPlan.tsx](src/components/YearPlan.tsx)): Umschalter mit `aria-pressed`, gemerkt je Browser
   (`mietfuchs.wartung.ansicht`, Voreinstellung Liste). Der Plan hat dieselben Zeilen (`DutyBundle`), die zwölf Monate
-  als Spalten: fällig ist `nextDue` und jeder weitere Termin im festen Abstand (rot überfällig, sonst gelb), erledigt
-  eine Arbeit mit derselben Pflicht an einem Gerät der Zeile (geht im Monat vor); ohne Datum der letzten Prüfung oder
-  mit offener Frage steht die Zeile ohne Termin mit Grund, Ausgeschaltetes fehlt, eigene Termine stehen nur in der
-  Liste. Ein Punkt öffnet „Erledigt eintragen“ wie die Liste (`dutyDoneByWork`), ein Haken die Arbeit. Jahr mit ‹ ›
+  als Spalten: fällig ist `nextDue` und jeder weitere Termin im festen Abstand, Farbe aus `dutyLevelAt` wie in der
+  Liste (rot nur eine gesetzliche Frist; Punkt fällig, Dreieck überfällig, `PLAN_SYMBOLS`); ein überfälliger Termin
+  rechnet nicht weiter, aus einem Vorjahr steht er im laufenden Jahr im Monat von heute mit „überfällig seit MM/JJJJ“.
+  Erledigt ist eine Arbeit mit derselben Pflicht an einem Gerät der Zeile (geht im Monat vor); ohne Datum der letzten
+  Prüfung, mit offener Frage, bei Mieter, Gemeinschaft und Information steht die Zeile ohne Punkt mit Grund,
+  Ausgeschaltetes fehlt, eigene Termine stehen nur in der Liste. Zellen sind `plan-cell`, die Monatsspalten gleich
+  breit (`year-plan-table`, beides in tw.css). Ein Sprung zur Gruppe zeigt die Liste, ohne die gemerkte Wahl zu ändern. Ein Punkt öffnet „Erledigt eintragen“ wie die Liste (`dutyDoneByWork`), ein Haken die Arbeit. Jahr mit ‹ ›
   (kein Auswahlfeld, S18); unter 640 px vier Quartalstabellen nach `useMediaQuery`. „Jahresplan drucken“ ruft
   `startPrint` mit `pageCss` (`YEAR_PLAN_PRINT_CSS`: A4 quer, im Druck fällt alles weg, was den Plan weder ist noch
-  enthält, über `:has`; bis zur nächsten Bedienung). Druckbreite: Fall `jahresplan`. Tests: yearPlan.test.ts,
+  enthält, über `:has`; bis zur nächsten Bedienung), mit Druckzeile „Objekt: Jahresplan JJJJ“ und immer der breiten
+  Tabelle; die Notbremse misst bei `size: landscape` gegen 297 mm (`pageContentWidthPx`). Druckbreite: Fall `jahresplan`. Tests: yearPlan.test.ts,
   pages/wartungJahresplan.test.tsx. Pflichten in
   Gruppen (überfällig, jetzt oder die nächsten 90 Tage, empfohlen in den nächsten 90 Tagen, später, ohne Termin, „Datum der
   letzten Prüfung fehlt“ (`lastDoneMissing`, ruhig; das Cockpit springt mit `{ kind: 'duties', group: 'missingDate' }`
