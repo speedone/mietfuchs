@@ -1,0 +1,113 @@
+// Rechnung und E-Rechnung aus der Abrechnung (#316, Plan S1-7.1): Modell, CII, Sperren, Anschrift.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { computeSettlement } from '../src/calc.ts'
+import { snapshotOf } from '../src/snapshot.ts'
+import { caseCOption, VAT_CASE_YEAR, type OptionVariant } from '../testing/vatCases.ts'
+import { en16931Violations, writeCii } from '../src/eInvoice/write.ts'
+import { readModel } from '../src/eInvoice/read.ts'
+import { invoiceBlockers, invoiceModelOf, PREPAYMENT_UNKNOWN_SENTENCE, splitAddress, toCii, type InvoiceContext } from '../src/invoice.ts'
+import type { Statement, TenancyVatStep } from '../../shared/types.ts'
+
+const settleOption = (o: OptionVariant = {}) => computeSettlement(snapshotOf(caseCOption(o), o.year ?? VAT_CASE_YEAR))
+const shopOf = (o: OptionVariant = {}): Statement => settleOption(o).statements.find((st) => st.tenancyId === 't-laden') ?? assert.fail('Laden fehlt')
+const optedFrom = (from: string): TenancyVatStep[] =>
+  [{ from, treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }]
+
+const ctxOf = (over: Partial<InvoiceContext> = {}, landlord: Partial<InvoiceContext['landlord']> = {}): InvoiceContext => ({
+  landlord: { name: 'Erna Eigen', address: 'Lindenweg 2, 12345 Musterstadt', taxNumber: '12/345/67890', vatId: null, iban: 'DE02120300000000202051', smallBusiness: false, paymentDeadlineDays: 30, ...landlord },
+  buyer: { name: 'Laden GmbH', address: 'Hauptstr. 5, 12345 Musterstadt' },
+  premises: 'Laden, Hauptstr. 5, 12345 Musterstadt',
+  periodStart: `${VAT_CASE_YEAR}-01-01`, periodEnd: `${VAT_CASE_YEAR}-12-31`,
+  prepaymentAnswer: 'yes', propertyCode: 'HS4K',
+  ...over,
+})
+const modelOf = (st: Statement, ctx = ctxOf()) => invoiceModelOf(st, ctx, 'HS4K-B-2025-M7K3-20260115093012', '2026-01-15', null)
+
+test('C1: E-Rechnung zurückgelesen mit 2.737,00, Vorauszahlung 2.856,00, Guthaben 119,00 und BT-22 mit netto und Steuer', () => {
+  const m = modelOf(shopOf())
+  assert.equal(m.eInvoice, true)
+  const cii = toCii(m)
+  assert.deepEqual(en16931Violations(cii), [])
+  const back = readModel(writeCii(cii), 'cii')
+  assert.equal(back.totals.taxInclusive, 273700)
+  assert.equal(back.totals.prepaid, 285600)
+  assert.equal(back.totals.payable, -11900)
+  assert.ok(cii.notes.some((n) => n.includes('Vorauszahlungen netto 2.400,00 €, Umsatzsteuer 456,00 €')), cii.notes.join(' | '))
+  assert.equal(cii.typeCode, '380')
+})
+
+test('C1b: BT-22 ohne Steuer der Vorauszahlungen, BG-23 mit 437,00', () => {
+  const cii = toCii(modelOf(shopOf({ invoiced: false }), ctxOf({ prepaymentAnswer: 'no' })))
+  assert.deepEqual(en16931Violations(cii), [])
+  assert.equal(cii.vatGroups.reduce((a, g) => a + g.taxCents, 0), 43700)
+  assert.ok(cii.notes.every((n) => !n.includes('Umsatzsteuer 456,00')))
+  assert.ok(cii.notes.some((n) => n.includes('2.856,00 €')))
+})
+
+test('Ja führt zur Endrechnung, nie zur Restrechnung (E17): voller Betrag, Vorauszahlungen abgesetzt', () => {
+  const cii = toCii(modelOf(shopOf()))
+  assert.equal(cii.totals.taxInclusive, 273700, 'die ganze Leistung, nicht nur der Unterschied')
+  assert.equal(cii.totals.tax, 43700)
+  assert.equal(cii.totals.prepaid, 285600)
+})
+
+test('Geschäftsregeln aus echten Fällen: G1 (steuerfrei und steuerpflichtig) und G3 (zwei Sätze)', () => {
+  const g1 = toCii(modelOf(shopOf({ vat: optedFrom('2025-07') })))
+  assert.deepEqual(en16931Violations(g1), [])
+  assert.deepEqual(g1.vatGroups.map((g) => [g.category, g.rateBasisPoints, g.basisCents, g.taxCents]), [['S', 1900, 115000, 21850], ['E', 0, 125200, 0]])
+  assert.equal(g1.vatGroups[1].exemptionReason, 'Steuerfrei nach § 4 Nr. 12 UStG')
+  assert.equal(g1.totals.taxInclusive, 262050)
+  const g3 = toCii(modelOf(shopOf({ year: 2020 }), ctxOf({ periodStart: '2020-01-01', periodEnd: '2020-12-31' })))
+  assert.deepEqual(en16931Violations(g3), [])
+  assert.deepEqual(g3.vatGroups.map((g) => [g.rateBasisPoints, g.basisCents, g.taxCents]), [[1600, 115000, 18400], [1900, 115000, 21850]])
+})
+
+test('Rechnung nur mit Steuernummer: seller.id ist die Steuernummer, keine Verletzung (E28)', () => {
+  const cii = toCii(modelOf(shopOf()))
+  assert.equal(cii.seller.id, '12/345/67890')
+  assert.equal(cii.seller.taxNumber, '12/345/67890')
+  assert.equal(cii.seller.vatId, null)
+  assert.deepEqual(en16931Violations(cii), [])
+  const withVatId = toCii(modelOf(shopOf(), ctxOf({}, { taxNumber: null, vatId: 'DE123456789' })))
+  assert.equal(withVatId.seller.vatId, 'DE123456789')
+  assert.deepEqual(en16931Violations(withVatId), [])
+})
+
+test('Anschrift zerlegt', () => {
+  assert.deepEqual(splitAddress('Hauptstr. 5, 12345 Musterstadt'), { lines: ['Hauptstr. 5'], postcode: '12345', city: 'Musterstadt', country: 'DE' })
+  assert.deepEqual(splitAddress('Firma X\nHof 2\n01234 Ort an der Elbe'), { lines: ['Firma X', 'Hof 2'], postcode: '01234', city: 'Ort an der Elbe', country: 'DE' })
+})
+
+test('fehlende Steuernummer: Rechnung wartet, der Hinweis nennt sie', () => {
+  const st = shopOf()
+  const [n, ...more] = invoiceBlockers(st, ctxOf({}, { taxNumber: null, vatId: null }))
+  assert.equal(more.length, 0)
+  assert.equal(n.code, 'vat.invoice-data-missing')
+  assert.match(n.text, /Steuernummer oder USt-IdNr\./)
+  assert.match(n.text, /Rechnung noch nicht ausgestellt/)
+  assert.deepEqual(invoiceBlockers(st, ctxOf()), [])
+})
+
+test('Frage 10 „Weiß ich nicht“ oder ohne Antwort: keine Rechnung, mit dem Satz zum Mietvertrag', () => {
+  for (const answer of ['unknown', null] as const) {
+    const [n] = invoiceBlockers(shopOf(), ctxOf({ prepaymentAnswer: answer }))
+    assert.equal(n?.code, 'vat.prepayment-invoice-unknown')
+    assert.ok(n.text.includes(PREPAYMENT_UNKNOWN_SENTENCE))
+    assert.equal(PREPAYMENT_UNKNOWN_SENTENCE, 'Bitte sehen Sie im Mietvertrag nach oder fragen Sie Ihren Steuerberater.')
+  }
+  assert.deepEqual(invoiceBlockers(shopOf({ invoiced: false }), ctxOf({ prepaymentAnswer: 'no' })), [])
+})
+
+test('Wohnungsmieter bekommen keine Rechnung', () => {
+  const w1 = settleOption().statements.find((st) => st.tenancyId === 't-w1') ?? assert.fail('W1 fehlt')
+  assert.deepEqual(invoiceBlockers(w1, ctxOf({}, { taxNumber: null })), [])
+})
+
+test('Kleinbetrag bis 250,00 € ohne E-Rechnung, darüber mit', () => {
+  const st = shopOf()
+  const small = { ...st, charge: { ...(st.charge ?? assert.fail('charge')), costsCents: 25000 } }
+  assert.equal(modelOf(small).eInvoice, false)
+  assert.equal(modelOf({ ...small, charge: { ...small.charge, costsCents: 25001 } }).eInvoice, true)
+  assert.equal(modelOf(st, ctxOf({}, { smallBusiness: true })).eInvoice, false)
+})
