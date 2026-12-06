@@ -139,8 +139,9 @@ bleibt immer gleich. Beträge sind Cent als ganze Zahlen, Datumsangaben `JJJJ-MM
   Changelog nennt die Änderung.
 - **Fassung 2 (ab 0.22.0)**: Für einen Mieter mit Umsatzsteuer gilt `balanceCents = prepaymentCents −
   charge.costsCents`; `totalShareCents` bleibt die Summe der Anteile der Zeilen. In Fassung 1 war es
-  `prepaymentCents − totalShareCents`. Betroffen sind nur Objekte mit einem Mieter mit Umsatzsteuer; für
-  alle anderen bleibt jeder Wert gleich, es kommen nur Felder dazu (`charge`, `invoice`, `inputVatCents`).
+  `prepaymentCents − totalShareCents`. `version` ist ab jetzt in jeder Datei `2`; ohne Umsatzsteuer kommen
+  nur Felder dazu (`charge` mit denselben Beträgen, `invoice: null`, `inputVatCents: null`), jeder übrige
+  Wert bleibt gleich.
 - **Texte in Feldern sind Anzeige** und nicht Teil der Zusage: etwa `basisText`, `keyLabel`,
   `prepaymentNote`, `title` eines Fehlers und die Sätze in `heating`. Ihr Wortlaut kann sich ändern;
   rechne mit den Zahlen, nicht mit den Sätzen.

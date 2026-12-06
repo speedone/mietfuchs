@@ -208,11 +208,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
-- JSON-Export der Abrechnung, Fassung 2 ([#316](https://github.com/speedone/mietfuchs/issues/316)): `version` ist jetzt
-  `2`. Neu je Mieter `charge` (Kosten, Netto, Umsatzsteuer, Vorauszahlungen und Ergebnis netto und Steuer) und `invoice`,
+- JSON-Export der Abrechnung, Fassung 2 ([#316](https://github.com/speedone/mietfuchs/issues/316)): Neu je Mieter
+  `charge` (Kosten, Netto, Umsatzsteuer, Vorauszahlungen und Ergebnis netto und Steuer) und `invoice`,
   je Zeile `inputVatCents`. Bei einem Mieter mit Umsatzsteuer gilt `balanceCents = prepaymentCents − charge.costsCents`
-  statt `prepaymentCents − totalShareCents`. Betroffen sind nur Objekte mit einem Mieter mit Umsatzsteuer; für alle
-  anderen bleibt jeder Wert gleich.
+  statt `prepaymentCents − totalShareCents`. `version` ist ab jetzt in jeder Datei `2`; ohne Umsatzsteuer kommen nur
+  Felder dazu (`charge` mit denselben Beträgen, `invoice: null`, `inputVatCents: null`), jeder übrige Wert bleibt gleich.
 - Abgeschlossene Abrechnungen speichern ihren Stand im Format 2: Bei einem Mieter mit Umsatzsteuer stehen darin die
   Steuer und die Rechnung. Ältere Stände lesen sich unverändert.
 
