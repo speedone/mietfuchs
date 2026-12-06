@@ -2,10 +2,12 @@
    „Demnächst fällig“ und der Checkliste des Cockpits, `small.muted` unter einem Feld oder in einer Karte) enden nach
    rund 72 Zeichen, auch wenn main (`--page-max`) breiter ist; Tabellen, Karten und Raster nutzen die ganze Breite. In der
    Schicht `base`, also unter index.css: Eine Regel dort mit eigener Breite (`.update-consent p`, 64ch) oder eigener
-   Ausrichtung geht vor, ebenso jede Utility. Ein zentrierter Absatz (Leerzustand, `text-center`) bleibt mittig. Nur am
+   Ausrichtung geht vor, ebenso jede Utility. Ein zentrierter Absatz (Leerzustand, `text-center`) bleibt mittig. Nicht
+   gemeint sind Zeilen mit Text links und Betrag rechts (`p.flex`, Summenzeile der Steuer) und der Brief in der Vorschau
+   (`.letter`, eigene Breite in letter.css). Nur am
    Bildschirm, der Druck bleibt, wie er ist (Druckbreite, scripts/print-width-check.mjs). */
 @media screen {
-  main :is(p, div.muted:not(.flex, .align-right), small.muted, .notice-item > div:not(.flex, .notice-head, .notice-list)) {
+  main :is(p:not(.flex, .letter p), div.muted:not(.flex, .align-right), small.muted, .notice-item > div:not(.flex, .notice-head, .notice-list)) {
     max-width: 72ch;
   }
   main :is(.empty p, p.text-center) {
