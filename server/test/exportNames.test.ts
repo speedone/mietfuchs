@@ -47,7 +47,7 @@ test('Exportname: zwei gleiche Titel am selben Tag unterscheiden sich nur in der
 test('Inhaltsverzeichnis: Spalten nach dem Entwurf', () => {
   const rows = inventoryRows([{ entry: entry({ permanent: false }), subject: 'Haus', place: 'Musterstr. 5 › Haus allgemein' }])
   assert.deepEqual(rows[0], [...INVENTORY_HEADER])
-  assert.deepEqual(rows[1], ['0142', '2025-01-14', 'Rechnung', 'Haus', 'Stadtwerke Wasser 2025', '412,30 €', 'Wasser', 'ja', 'nein', 'wasser.pdf', 'Musterstr. 5 › Haus allgemein'])
+  assert.deepEqual(rows[1], ['0142', '2025-01-14', 'Rechnung', 'Haus', 'Stadtwerke Wasser 2025', '412,30', 'Wasser', 'ja', 'nein', 'wasser.pdf', 'Musterstr. 5 › Haus allgemein'])
 })
 
 // Durchsicht Daten D3: Tief verschachtelte eigene Ordner kürzen die Ordnerteile, und der Zusatz „ (n)“ für gleiche Namen

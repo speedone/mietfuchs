@@ -9,11 +9,12 @@ import os from 'node:os'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
 import type { Unit } from '../../shared/types.ts'
-import { type ClientSettings, type HealthReport, databaseOfV080, errorFrom, jsonOf, postJson, startServerIn, uploadBelegFile, waitForExit } from '../testing/api.ts'
+import { besideServer, type ClientSettings, type HealthReport, databaseOfV080, errorFrom, jsonOf, postJson, startServerIn, uploadBelegFile, waitForExit } from '../testing/api.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { units } from '../src/db/schema.ts'
 import { connect } from '../src/db/client.ts'
 import { PRIOR_DIR, priorVersionName } from '../src/db/priorVersions.ts'
+import { PRE_DOCUMENTS_RECEIPT, preDocumentsStock } from '../testing/preDocumentsStock.ts'
 
 type Listed = { name: string, createdAt: string, size: number }
 
@@ -273,5 +274,34 @@ test('Vorversionen: nach dem Einspielen vergibt Mietfuchs keine Belegnummer zwei
     assert.equal(await note('drei'), 3)
   } finally {
     s.stop()
+  }
+})
+
+// Integrationsdurchsicht 0.22: Eine Vorversion von vor 0.22 bekommt ihre Belegnummern erst beim Einspielen (Schritt 0124);
+// sie rücken hinter die schon vergebenen.
+test('Vorversionen: eine Vorversion von vor 0.22 vergibt keine Belegnummer ein zweites Mal', async () => {
+  const old = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  await preDocumentsStock(old)
+  const dir = await dataDirWithStock()
+  fs.mkdirSync(path.join(dir, 'uploads'), { recursive: true })
+  fs.copyFileSync(path.join(old, 'uploads', PRE_DOCUMENTS_RECEIPT), path.join(dir, 'uploads', PRE_DOCUMENTS_RECEIPT))
+  const name = priorVersionName(new Date(Date.now() - DAY))
+  placeCopy(dir, name, path.join(old, 'mietfuchs.sqlite'))
+  const s = await startServerIn(dir)
+  try {
+    const note = await s.api<{ serial: number }>('/api/documents', { method: 'POST', body: JSON.stringify({ kind: 'notiz', date: '2025-01-01', title: 'eins', text: 'eins' }) })
+    assert.equal(note.serial, 1)
+    const res = await restoreWithToken(s, name)
+    assert.equal(res.status, 200, await res.clone().text())
+    const db = await besideServer(s.dataDir)
+    try {
+      const [row] = db.rows(`SELECT serial FROM uploads WHERE file = '${PRE_DOCUMENTS_RECEIPT}'`)
+      assert.equal(Number((row ?? assert.fail('Beleg fehlt'))[0]), 2)
+    } finally {
+      db.close()
+    }
+  } finally {
+    s.stop()
+    fs.rmSync(old, { recursive: true, force: true })
   }
 })

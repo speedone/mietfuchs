@@ -122,7 +122,7 @@ const SOURCE_WORDS: Record<DatabaseSource, { inThis: string, another: string, ne
 // `serialFloor`: die nächste freie Belegnummer der Installation vor dem Einspielen (`serialFloor` in serials.ts). Bringt
 // erst diese Prüfung das Archiv über den Schritt 0124 (ein Stand von vor 0.22), rücken seine Nummern danach um
 // `serialFloor - 1` (Integrationsdurchsicht 0.22): Sonst vergäbe der Datenschritt Nummern, die die Installation schon
-// vergeben hatte. Ohne Angabe (Vorschau, Umzug in einen leeren Ordner) rückt nichts.
+// vergeben hatte. Das gilt für Backup, Vorversion und Umzug (auch mit eigenem Bestand); ohne Angabe (Vorschau) rückt nichts.
 export async function archiveDatabaseProblem(file: string, source: DatabaseSource = 'archive', serialFloor = 1): Promise<string | null> {
   const w = SOURCE_WORDS[source]
   const damaged = (befund: string): string =>

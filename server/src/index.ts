@@ -6284,7 +6284,9 @@ async function adoptFolder(folder: string, staging: string, stagedDatabase: stri
   }
   await copied(sourceSize)
   adoptProgress = { ...adoptProgress, phase: 'check' }
-  const problem = await archiveDatabaseProblem(stagedDatabase, 'move')
+  // Auch ein Umzug mit eigenem Bestand (replace, „Neueren Stand übernehmen“) bringt einen Stand von vor 0.22 über den
+  // Schritt 0124; seine Belegnummern rücken hinter die hier schon vergebenen (in einem leeren Ordner ist das 1).
+  const problem = await archiveDatabaseProblem(stagedDatabase, 'move', await serialNow())
   if (problem) throw new AdoptRefusal(problem)
 
   // Mit dem Original vergleichen, erst dann umschalten

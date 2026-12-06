@@ -13,7 +13,8 @@ import type { Settings, Tenancy } from '../../shared/types.ts'
 import type { Db } from '../src/store.ts'
 import { straightenForDatabase } from '../src/legacy/migrate.ts'
 import { openDatabaseWithStock } from '../testing/database.ts'
-import { listening, portOf, startServerIn } from '../testing/api.ts'
+import { besideServer, listening, portOf, startServerIn } from '../testing/api.ts'
+import { PRE_DOCUMENTS_RECEIPT, preDocumentsStock } from '../testing/preDocumentsStock.ts'
 import { ensureCertificate, readCertificate } from '../src/tls.ts'
 
 const tempDir = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-umzug-'))
@@ -938,6 +939,33 @@ test('Backup einspielen: was kein ZIP ist, nennt ohne eigenen Bestand keine bish
     const own = await post(s.base, '/api/relocation/restore-backup', { id, replace: true })
     assert.equal(own.status, 400)
     assert.match(String(own.body.error), /Ihre bisherigen Daten sind unverändert/)
+  } finally {
+    s.stop()
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
+// Integrationsdurchsicht 0.22: Auch ein Umzug mit eigenem Bestand (replace, „Neueren Stand übernehmen“) bringt einen Stand
+// von vor 0.22 über den Schritt 0124. Dessen Nummern rücken hinter die schon vergebenen, sonst trüge ein Beleg die Nummer
+// einer Notiz, die hier schon angelegt war.
+test('Umzug mit eigenem Bestand: ein Ordner von vor 0.22 vergibt keine Belegnummer ein zweites Mal', async () => {
+  const home = tempDir()
+  const data = path.join(home, 'Downloads', 'mietfuchs-0.21', 'data')
+  await preDocumentsStock(data)
+  fs.writeFileSync(path.join(home, 'Downloads', 'mietfuchs-0.21', programName), 'Programmdatei')
+  const s = await startServerIn(tempDir(), desktopEnv(home))
+  try {
+    const note = await s.api<{ serial: number }>('/api/documents', { method: 'POST', body: JSON.stringify({ kind: 'notiz', date: '2025-01-01', title: 'eins', text: 'eins' }) })
+    assert.equal(note.serial, 1)
+    const r = await adopt(s.base, data, { replace: true })
+    assert.equal(r.status, 200, JSON.stringify(r.body))
+    const db = await besideServer(s.dataDir)
+    try {
+      const [row] = db.rows(`SELECT serial FROM uploads WHERE file = '${PRE_DOCUMENTS_RECEIPT}'`)
+      assert.equal(Number((row ?? assert.fail('Beleg fehlt'))[0]), 2)
+    } finally {
+      db.close()
+    }
   } finally {
     s.stop()
     fs.rmSync(home, { recursive: true, force: true })
