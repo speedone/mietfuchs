@@ -31,6 +31,9 @@ import { incomeCsv, planTaxArchive, type TaxSplitOfItem } from '../src/taxReceip
 import { CSV_ABRECHNUNG, CSV_ANPASSUNG, CSV_E_RECHNUNG, CSV_STAND, CSV_UMFASST, OVERVIEW_CSV_HEADER, overviewCsv, overviewOf } from '../src/tenantOverview.ts'
 import { OVERVIEW_REASON_CODES } from '../../shared/tenantOverview.ts'
 import { selfSnapshot } from '../testing/selfHeating.ts'
+import { caseCOption, VAT_CASE_YEAR } from '../testing/vatCases.ts'
+import { snapshotOf } from '../src/snapshot.ts'
+import { lettersOf } from '../../shared/letter.ts'
 import { PERMANENT_FOLDER, OTHER_DOCUMENTS_FOLDER, planTaxDocuments } from '../src/taxDocuments.ts'
 import { COSTS_BY_UNIT_HEADER, costsByUnitCsv } from '../src/costsByUnit.ts'
 
@@ -87,11 +90,10 @@ const ADDED = (n: number): string =>
   `Der JSON-Export der Abrechnung hat ${n} neue Felder. Das ist additiv und erlaubt (wer den Export liest, ignoriert unbekannte Felder), \`version\` bleibt ${EXPORT_VERSION}: ` +
   `die Fixture neu erzeugen mit ${REGENERATE}, die .actual.json als abrechnung-v${EXPORT_VERSION}.json übernehmen, die neuen Felder im CHANGELOG nennen und in docs/daten-backup.md nachtragen.`
 
-test('JSON-Export der Abrechnung: Form und Zahlen eines festen Bestands wie in der eingecheckten Fassung', () => {
-  const computed = computeSettlement(selfSnapshot())
-  const actual = `${JSON.stringify(settlementExportJson({ ...computed, closed: null }, { id: 'objekt-1', name: 'Beispiel A' }), null, 2)}\n`
-  const file = path.join(DIR, `abrechnung-v${EXPORT_VERSION}.json`)
-  if (process.env.GOLDEN === 'diff') fs.writeFileSync(path.join(DIR, `abrechnung-v${EXPORT_VERSION}.actual.json`), actual, 'utf8')
+// Vergleicht einen Export mit der eingecheckten Fassung `<name>.json`; mit GOLDEN=diff entsteht daneben `<name>.actual.json`.
+function goldenExport(name: string, actual: string): void {
+  const file = path.join(DIR, `${name}.json`)
+  if (process.env.GOLDEN === 'diff') fs.writeFileSync(path.join(DIR, `${name}.actual.json`), actual, 'utf8')
   assert.ok(fs.existsSync(file), `Zur Fassung ${EXPORT_VERSION} des JSON-Exports fehlt die Datei ${path.basename(file)}. Erzeugen mit ${REGENERATE}, dann die .actual.json unter diesem Namen einchecken.`)
   const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf8'))
   const now: unknown = JSON.parse(actual)
@@ -100,6 +102,32 @@ test('JSON-Export der Abrechnung: Form und Zahlen eines festen Bestands wie in d
   assert.deepEqual(diff.broken.slice(0, 30), [], BREAK(diff.broken.length))
   assert.deepEqual(diff.changed.slice(0, 30), [], CALC(diff.changed.length))
   assert.deepEqual(diff.added.slice(0, 30), [], ADDED(diff.added.length))
+}
+
+test('JSON-Export der Abrechnung: Form und Zahlen eines festen Bestands wie in der eingecheckten Fassung', () => {
+  const computed = computeSettlement(selfSnapshot())
+  goldenExport(`abrechnung-v${EXPORT_VERSION}`, `${JSON.stringify(settlementExportJson({ ...computed, closed: null }, { id: 'objekt-1', name: 'Beispiel A' }), null, 2)}\n`)
+})
+
+// Durchsicht S1 (#316, S1-6c): Beispiel A hat keinen Mieter mit Umsatzsteuer. Fall C1 (Laden mit Option, zuzüglich, netto
+// geführte Staffel) bindet die Felder, die nur dort Werte tragen: `charge.byRate[]`, `prepaymentBasis`,
+// `adjustment.basis` und `invoice` (noch null). Eigene Datei neben abrechnung-v2.json, damit Beispiel A und der Vergleich der
+// Fassungen bleiben, wie sie sind.
+test('JSON-Export der Abrechnung: Fall C1 mit Umsatzsteuer wie in der eingecheckten Fassung', () => {
+  const src = caseCOption()
+  const computed = computeSettlement(snapshotOf(src, VAT_CASE_YEAR))
+  const letters = lettersOf(computed, {
+    settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 }, property: null,
+    tenancies: src.tenancies.map((t) => ({ id: t.id, end: t.end, prepayments: t.prepayments, correspondenceAddress: '' })),
+    installation: {}, propertyTexts: {}, own: {}, asOf: '2026-03-01',
+  })
+  const json = settlementExportJson({ ...computed, closed: null, letters }, { id: 'objekt-c', name: 'Fall C' })
+  const laden = json.statements.find((st) => st.tenancyId === 't-laden') ?? assert.fail('kein Laden')
+  assert.ok(laden.charge.byRate.length > 0)
+  assert.equal(laden.prepaymentBasis, 'net')
+  assert.equal(laden.adjustment?.basis, 'net')
+  assert.equal(laden.invoice, null)
+  goldenExport(`abrechnung-v${EXPORT_VERSION}-ust`, `${JSON.stringify(json, null, 2)}\n`)
 })
 
 // Fassung 2 (#316, S1-6c): Die Fassung 1 bleibt als Beleg liegen. Gegenüber ihr kommen nur Felder hinzu (`charge`,
