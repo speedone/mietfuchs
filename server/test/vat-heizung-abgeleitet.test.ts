@@ -6,11 +6,12 @@
 // einmal je Satz auf das Netto.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { computeSettlement } from '../src/calc.ts'
-import { snapshotOf } from '../src/snapshot.ts'
+import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'
+import { frozenSettlementOf, snapshotFor, snapshotOf } from '../src/snapshot.ts'
+import { stampFrozen } from '../src/frozenStand.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
-import { calendarYearPeriod } from '../../shared/period.ts'
-import type { TenancyVatStep } from '../../shared/types.ts'
+import { calendarYearPeriod, periodKey, periodOfKey } from '../../shared/period.ts'
+import type { BillingPeriod, FuelDelivery, PeriodRules, SettlementRow, TenancyVatStep } from '../../shared/types.ts'
 import { vatMonthsFor } from '../testing/vatCases.ts'
 import { CLOSE_BLOCKS } from '../../shared/notices.ts'
 import type { StockDeliveryInput, StockPeriodInput } from '../src/fuelStock.ts'
@@ -288,3 +289,74 @@ test('S1 Messdienst: Rest, den die übrigen tragen können, ergibt keinen Fehler
   const r = mess({ amountCents: 90000, tenancyAmounts: amounts, inputVatCents: 14370, tenancyAmountsVat: { ta: 7790 } })
   assert.deepEqual(r.res.notices.filter((n) => n.code === 'vat.amounts-vat-rest'), [])
 })
+
+// ---------- Golden (Umbau nach S1-6e, Commit 12): Übertrag mit Steuer über zwei Heizperioden ----------
+// Gasrechnung 1.190,00 € mit 190,00 € Steuer, 400 ‰ in der Vorperiode 2024/2025 (eingetragener Anteil 600 ‰ für die
+// Heizperiode der Rechnung): Übertrag −476,00 € mit −76,00 € Steuer,
+// Gegenbuchung +76,00 €. Die Vorperiode wird abgeschlossen (+476,00 € mit 76,00 €). Gilt in der Heizperiode der Rechnung der
+// eingefrorene Betrag, gilt auch die eingefrorene Steuer (`heating[].fuel.carries[].inputVatCents` des Stands); fehlt sie
+// im Stand, wird sie wie bisher aus der Position abgeleitet. Ein Ausgleich für eine nach dem Abschluss geänderte Steuer
+// gehört zu „zu groß für jetzt“.
+{
+  const MAI2: PeriodRules = { startMonth: 5, changes: [] }
+  const P2 = (key: string): BillingPeriod => periodOfKey(MAI2, periodKey(key)) ?? assert.fail(`kein Zeitraum ${key}`)
+  const delivery: FuelDelivery = {
+    id: 'g', plantId: 'hp', label: 'Gas', invoiceDate: null, deliveredAt: null, invoiceFrom: '2025-01-01', invoiceTo: '2025-08-31', unitId: null,
+    amountCents: null, quantity: null, quantityUnit: null, energyKwh: null, gasBasis: null, heatingValue: null, fuelGrade: null, emissionsKg: null, co2CostCents: null,
+    emissionFactor: null, gridFeeCents: null, bioCostCents: null, sharePermille: 600, fixedCents: null, estimated: false, usedByService: true, parts: [], creditNoteKind: null,
+  }
+  const source = (vat: number, over: Record<string, unknown> = {}) => ({
+    properties: [{ id: 'objekt-1', kind: 'mfh', cableBuiltBeforeDec2021: null, periodRules: MAI2 }],
+    units: [
+      { id: 'a', name: 'A', areaM2: 60, participates: true, propertyId: 'objekt-1' },
+      { id: 'b', name: 'B', areaM2: 40, participates: true, propertyId: 'objekt-1' },
+    ],
+    tenancies: ['a', 'b'].map((u) => ({ id: `t${u}`, unitId: u, tenantName: u, persons: 1, personHistory: [], start: '2020-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [] })),
+    costItems: [{ id: 'gas', propertyId: 'objekt-1', period: periodKey('2025-05'), category: HEATING_CATEGORY, description: 'Gas', amountCents: 119000, key: 'area', heatingPlantId: 'hp', fuelDeliveryId: 'g', inputVatCents: vat }],
+    meters: [], readings: [], payments: [], closedSettlements: [],
+    heatingPlants: [{ id: 'hp', name: 'Gas', energy: 'gas', method: 'manual', source: 'building', devicesRemote: 'unknown', devicesInstalledAfter2021: 'unknown', newDevicesInstall: null, units: null, propertyId: 'objekt-1' }],
+    fuelDeliveries: [delivery],
+    ...over,
+  })
+  const all = (r: unknown): { cents: number; vat: number } => {
+    const rows = [...(Reflect.get(Object(r), 'statements') as { rows: SettlementRow[] }[]).flatMap((st) => st.rows), ...(Reflect.get(Object(Reflect.get(Object(r), 'landlord')), 'rows') as SettlementRow[])]
+    return { cents: rows.reduce((a, x) => a + x.shareCents, 0), vat: rows.reduce((a, x) => a + (x.inputVatCents ?? 0), 0) }
+  }
+  const rowsOf2 = (r: ComputedSettlement, prefix: string) => [...r.statements.flatMap((st) => st.rows), ...r.landlord.rows].filter((x) => x.costItemId.startsWith(prefix))
+  const closeFirst = (vat: number, dropVat = false) => {
+    const first = computeSettlement(snapshotFor(source(vat) as never, 'objekt-1', P2('2024-05')))
+    const stand: unknown = JSON.parse(JSON.stringify(stampFrozen(first, 'test')))
+    if (dropVat) for (const h of Reflect.get(Object(stand), 'heating') ?? []) for (const c of Reflect.get(Object(Reflect.get(Object(h), 'fuel')), 'carries') ?? []) Reflect.deleteProperty(Object(c), 'inputVatCents')
+    const carries = (first.heating ?? []).flatMap((h) => (h.fuel ? [...new Set(h.fuel.carries.map((c) => c.deliveryId))].map((deliveryId) => ({
+      deliveryId, plantId: h.plantId, period: h.period, emissionsKg: 0, co2Cents: 0, cents: (h.fuel?.carries ?? []).filter((c) => c.deliveryId === deliveryId).reduce((a, c) => a + c.cents, 0),
+    })) : []))
+    return { first, stand, over: { closedSettlements: [{ period: periodKey('2024-05'), propertyId: 'objekt-1', closedAt: '2026-01-15T10:00:00.000Z', ...frozenSettlementOf(stand) }], fuelCarryFrozen: carries } }
+  }
+
+  test('Golden 2.7: Übertrag −476,00 € mit −76,00 € Steuer, Gegenbuchung +76,00 €; die Vorperiode +476,00 € mit 76,00 €', () => {
+    const second = computeSettlement(snapshotFor(source(19000) as never, 'objekt-1', P2('2025-05')))
+    const out = rowsOf2(second, 'fuel:g:2025-05:2024-05:')
+    assert.deepEqual([out.reduce((a, x) => a + x.shareCents, 0), out.reduce((a, x) => a + (x.inputVatCents ?? 0), 0)], [-47600, -7600])
+    assert.equal(rowsOf2(second, 'fuel:g:2025-05:2024-05').find((x) => x.costItemId === 'fuel:g:2025-05:2024-05')?.inputVatCents, 7600)
+    const { first, stand, over } = closeFirst(19000)
+    const into = rowsOf2(first, 'fuel:g:2024-05:2025-05:')
+    assert.deepEqual([into.reduce((a, x) => a + x.shareCents, 0), into.reduce((a, x) => a + (x.inputVatCents ?? 0), 0)], [47600, 7600])
+    const closed = computeSettlement(snapshotFor(source(19000, over) as never, 'objekt-1', P2('2025-05')))
+    assert.deepEqual(all(stand).vat + all(closed).vat, 19000)
+    assert.deepEqual(all(stand).cents + all(closed).cents, 119000)
+  })
+
+  test('Golden 2.7: Steuer der Position nach dem Abschluss geändert, die Heizperiode der Rechnung nimmt die eingefrorene Steuer des Übertrags', () => {
+    const { stand, over } = closeFirst(19000)
+    const second = computeSettlement(snapshotFor(source(17100, over) as never, 'objekt-1', P2('2025-05')))
+    const out = rowsOf2(second, 'fuel:g:2025-05:2024-05:')
+    assert.equal(out.reduce((a, x) => a + (x.inputVatCents ?? 0), 0), -7600, 'eingefroren, nicht −68,40 € aus der geänderten Position')
+    assert.equal(all(stand).vat + all(second).vat, 17100, 'über beide Heizperioden die Steuer der Position von heute')
+  })
+
+  test('Golden 2.7: alter Stand ohne Steuer des Übertrags, abgeleitet aus der Position von heute', () => {
+    const { over } = closeFirst(19000, true)
+    const second = computeSettlement(snapshotFor(source(17100, over) as never, 'objekt-1', P2('2025-05')))
+    assert.equal(rowsOf2(second, 'fuel:g:2025-05:2024-05:').reduce((a, x) => a + (x.inputVatCents ?? 0), 0), -6840)
+  })
+}

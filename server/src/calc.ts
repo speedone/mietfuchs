@@ -5132,6 +5132,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // Umsatzsteuer (#316, S1-6d): je Zeile im Verhältnis zu ihrer Vorlage (Steuer/Betrag der Position), als eine Summe
         // gerundet und mit Restcent verteilt; ohne Angabe an einer Vorlage mit Betrag unbekannt.
         const carryVat: (number | null)[] = (() => {
+          // Eingefroren (#316, Umbau nach S1-6e): Gilt der eingefrorene Betrag der anderen Heizperiode, gilt auch ihre Steuer;
+          // je Zeile im Verhältnis der Beträge, Restcent nach Kennung.
+          if (carry.frozenVatCents !== undefined) {
+            const total = carry.frozenVatCents
+            const sum = shares.reduce((a, v) => a + v, 0)
+            if (sum !== 0) return largestRemainder(Math.abs(total), shares.map((v) => (Math.abs(total) * v) / sum), carry.templates.map((t) => t.itemId)).map((v) => Math.sign(total) * v)
+          }
           const raws = carry.templates.map((t, k) => {
             const tpl = fuel.items.find((c) => c.id === t.itemId)
             if (!tpl || tpl.amountCents === 0) return 0
