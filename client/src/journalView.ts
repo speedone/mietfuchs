@@ -166,6 +166,8 @@ const FIELD_LABELS: Record<string, string> = {
   own_vat_entity: 'Eigener Status zur Umsatzsteuer',
   input_vat_cents: 'Enthaltene Umsatzsteuer',
   input_vat_by_rate: 'Umsatzsteuer je Satz',
+  vat_cents: 'Darin Umsatzsteuer',
+  opening_vat_cents: 'Umsatzsteuer des Anfangsbestands',
   treatment: 'Behandlung',
   on_top: 'Umsatzsteuer zuzüglich',
   amounts_basis: 'Beträge erfasst',

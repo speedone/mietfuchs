@@ -600,7 +600,7 @@ test('Die Verschmelzung erreicht auch jede Spalte der Untertabellen', async () =
       [prepaymentOverrides, ['tenancyId', 'period', 'amountCents']],
       [costItemShares, ['costItemId', 'unitId', 'percent']],
       [costItemParticipants, ['costItemId', 'unitId']],
-      [costItemAmounts, ['costItemId', 'tenancyId', 'amountCents']],
+      [costItemAmounts, ['costItemId', 'tenancyId', 'amountCents', 'vatCents']],
     ] as const) {
       assert.deepEqual(Object.keys(getTableColumns(table)).sort(), [...erwartet].sort())
     }

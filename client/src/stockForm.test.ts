@@ -5,7 +5,7 @@ import { periodKey } from '../../shared/period.ts'
 import type { HeatingStockStatement, StockView } from './types'
 
 const leer: StockView = {
-  row: { stockUnit: null, openingQuantity: null, openingCostCents: null, openingEmissionsKg: null, openingCo2Cents: null, openingInvoicedBefore2023: null, openingAlreadySettled: null, closingQuantity: null, closingMeasuredOn: null },
+  row: { stockUnit: null, openingQuantity: null, openingCostCents: null, openingEmissionsKg: null, openingCo2Cents: null, openingInvoicedBefore2023: null, openingAlreadySettled: null, openingVatCents: null, closingQuantity: null, closingMeasuredOn: null },
   derived: null, closingLockedBy: null, askAlreadySettled: false, defaultAlreadySettled: null, statement: null, frozen: null, problem: 'Für die Bestandsrechnung (Heizperiode 2025) fehlt: die Einheit des Vorrats, der Anfangsbestand und der Endbestand.',
 }
 const BESTAND: HeatingStockStatement = {
@@ -33,6 +33,17 @@ test('Erste Heizperiode: Anfangsbestand mit Wert, kg, CO₂-Kosten und Frage nac
     },
   })
   expect(stockBody({ ...f, openingQuantity: 'viel' }, leer)).toEqual({ error: 'Bitte prüfen Sie „Anfangsbestand“: keine Zahl ab 0.' })
+})
+
+// #316 S1-6d: Mit einem Mieter mit Umsatzsteuer fragt die Karte die im Wert des Anfangsbestands enthaltene Steuer; ohne
+// ihn gibt es das Feld nicht, und nichts wird geschickt.
+test('Anfangsbestand: enthaltene Umsatzsteuer nur mit Mieter mit Umsatzsteuer, höchstens der Wert', () => {
+  const f = { ...stockToForm(leer), unit: 'l' as const, openingQuantity: '1000', openingCost: '1.190,00', openingVat: '190,00' }
+  expect(stockBody(f, leer, true)).toMatchObject({ body: { openingCostCents: 119000, openingVatCents: 19000 } })
+  expect(stockBody({ ...f, openingVat: '' }, leer, true)).toMatchObject({ body: { openingVatCents: null } })
+  expect(stockBody(f, leer)).not.toHaveProperty('body.openingVatCents')
+  expect(stockBody({ ...f, openingVat: '1.200,00' }, leer, true)).toEqual({ error: 'Die Umsatzsteuer des Anfangsbestands kann nicht höher sein als sein Wert.' })
+  expect(stockToForm({ ...leer, row: { ...leer.row, openingVatCents: 19000 } }).openingVat).toBe('190,00')
 })
 
 test('Folgeperiode: Der Anfangsbestand kommt aus der Vorperiode und wird nicht geschickt', () => {

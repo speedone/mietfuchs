@@ -1,0 +1,1 @@
+ALTER TABLE `cost_item_amounts` ADD `vat_cents` integer;

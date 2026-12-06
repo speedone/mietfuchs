@@ -808,10 +808,6 @@
   "text": "„Allgemeinstrom“: Die darin enthaltene Umsatzsteuer ist nicht angegeben. Die Position wird auch auf t-laden verteilt, der mit Umsatzsteuer abgerechnet wird; ihm werden die Kosten ohne die darin enthaltene Steuer umgelegt (BGH XII ZR 29/24 Rn. 19), und ohne die Angabe lässt sich dieser Betrag nicht rechnen. Tragen Sie an der Position unter „Darin enthaltene Umsatzsteuer“ den Betrag ein, auch „keine“. Bis dahin lässt sich die Abrechnung nicht abschließen."
  },
  {
-  "code": "vat.heating-separate-open",
-  "text": "Bäckerei Korn: Die getrennte Heizkostenabrechnung rechnet die Umsatzsteuer für diesen Mieter noch nicht; sie zöge die Heizvorauszahlung ohne ihre Steuer ab, und das Ergebnis wäre falsch. Rechnen Sie die Heizkosten mit der Abrechnung des Objekts ab oder warten Sie mit dem Abschluss auf die nächste Version von Mietfuchs. Bis dahin lässt sich diese Heizkostenabrechnung nicht abschließen."
- },
- {
   "code": "vat.status-missing",
   "text": "t-laden: Laut Ihrer Angabe am Mietverhältnis ist die Miete umsatzsteuerpflichtig, für Januar bis Dezember 2025 ist bei Ihnen aber kein Status zur Umsatzsteuer eingetragen. Mietfuchs rechnet diese Monate ohne Umsatzsteuer; mit Ihrer Angabe wären es 437,00 € Umsatzsteuer. Tragen Sie in den Einstellungen ein, ob Sie Umsatzsteuer an das Finanzamt zahlen oder Kleinunternehmer sind (§ 19 UStG). Bis dahin lässt sich die Abrechnung nicht abschließen."
  },

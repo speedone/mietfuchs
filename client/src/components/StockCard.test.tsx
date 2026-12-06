@@ -10,7 +10,7 @@ import type { HeatingPeriodView, StockView } from '../types'
 import { noInfoView } from '../testing/heatingView'
 
 const STOCK: StockView = {
-  row: { stockUnit: 'kg', openingQuantity: 1000, openingCostCents: 30000, openingEmissionsKg: null, openingCo2Cents: null, openingInvoicedBefore2023: null, openingAlreadySettled: null, closingQuantity: 400, closingMeasuredOn: null },
+  row: { stockUnit: 'kg', openingQuantity: 1000, openingCostCents: 30000, openingEmissionsKg: null, openingCo2Cents: null, openingInvoicedBefore2023: null, openingAlreadySettled: null, openingVatCents: null, closingQuantity: 400, closingMeasuredOn: null },
   derived: null, closingLockedBy: null, askAlreadySettled: false, defaultAlreadySettled: null, statement: null, frozen: null, problem: null,
 }
 const view = (stock: StockView): HeatingPeriodView => ({

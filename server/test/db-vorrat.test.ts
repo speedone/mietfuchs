@@ -153,7 +153,7 @@ test('Vorrat entfernen: die Felder des Vorrats werden leer', async () => {
     const [ansicht] = await opened.read((db) => heatingPeriodViews(db, 'hp', '2025')) ?? assert.fail('keine Anlage')
     assert.deepEqual(ansicht?.stock?.row, {
       stockUnit: null, openingQuantity: null, openingCostCents: null, openingEmissionsKg: null, openingCo2Cents: null,
-      openingInvoicedBefore2023: null, openingAlreadySettled: null, closingQuantity: null, closingMeasuredOn: null,
+      openingInvoicedBefore2023: null, openingAlreadySettled: null, openingVatCents: null, closingQuantity: null, closingMeasuredOn: null,
     })
     assert.equal(await opened.write((db) => removeStock(db, 'hp', '2025-01')), false)
     assert.equal(await opened.write((db) => removeStock(db, 'gibt-es-nicht', '2025-01')), null)
