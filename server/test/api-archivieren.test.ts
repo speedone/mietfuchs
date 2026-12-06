@@ -219,9 +219,11 @@ test('Rückfrage: ohne erfasste Mietzahlung kein Rückstand im Mietkonto', async
   }
 })
 
-// Durchsicht #802, Befund 3: Die Kaution geht mit dem Erwerber über (§ 566a BGB). Ein Mietende am oder nach dem Übergang
-// eines verkauften oder übertragenen Objekts fordert im Cockpit keine Kautionsabrechnung; ohne Archivieren schon.
-test('Verkauft, Mietende am Übergang: kein „Kaution abrechnen“ in Demnächst fällig', async () => {
+// Durchsicht #802, Befund 3, nach der rechtlichen Nachprüfung (M1): Ob die Kaution übergeht (§ 566a BGB) oder beim
+// Veräußerer bleibt, hängt am Auszug vor der Eintragung (BGH VIII ZR 219/06, Leitsatz a); beides kennt Mietfuchs nicht.
+// Ein Mietende am oder nach dem Übergang eines verkauften oder übertragenen Objekts bleibt deshalb in Demnächst fällig,
+// gekennzeichnet (`acquirer`), statt zu verschwinden.
+test('Verkauft, Mietende am Übergang: Kaution bleibt in Demnächst fällig, gekennzeichnet', async () => {
   const { s, p, t } = await setup()
   try {
     await post(s, '/api/deposit-entries', { tenancyId: t.id, date: '2024-01-01', kind: 'received', amountCents: 150000 })
@@ -234,11 +236,16 @@ test('Verkauft, Mietende am Übergang: kein „Kaution abrechnen“ in Demnächs
     await send(s, 'PUT', `/api/properties/${p.id}/archive`, { archivedOn: null })
     await send(s, 'PUT', `/api/properties/${p.id}/archive`, { archivedOn: '2026-06-30', reason: 'verkauft' })
     const sold = await s.api<UpcomingDeadlines>(`/api/upcoming?property=${p.id}`)
-    assert.ok(!sold.items.some((i) => i.kind === 'deposit'), JSON.stringify(sold.items))
-    // Ausgezogen vor dem Übergang: bleibt beim Veräußerer (BGH VIII ZR 219/06, Leitsatz a)
+    const soldDeposit = sold.items.find((i) => i.kind === 'deposit')
+    if (soldDeposit?.kind !== 'deposit') return assert.fail(JSON.stringify(sold.items))
+    assert.equal(soldDeposit.acquirer, true)
+    for (const i of [...plain.items, ...own.items]) if (i.kind === 'deposit') assert.equal(i.acquirer, undefined, JSON.stringify(i))
+    // Ende vor dem Übergang: ein Auszug beim Veräußerer, ohne Kennzeichen (BGH VIII ZR 219/06, Leitsatz a)
     await s.api(`/api/tenancies/${t.id}?property=${p.id}`, { method: 'PUT', body: JSON.stringify({ end: '2026-06-29' }) })
     const before = await s.api<UpcomingDeadlines>(`/api/upcoming?property=${p.id}`)
-    assert.ok(before.items.some((i) => i.kind === 'deposit'), JSON.stringify(before.items))
+    const beforeDeposit = before.items.find((i) => i.kind === 'deposit')
+    if (beforeDeposit?.kind !== 'deposit') return assert.fail(JSON.stringify(before.items))
+    assert.equal(beforeDeposit.acquirer, undefined)
     // Der Satz zum Mietverhältnis nennt die Übergabe der Kaution
     await s.api(`/api/tenancies/${t.id}?property=${p.id}`, { method: 'PUT', body: JSON.stringify({ end: null }) })
     const check = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check`)

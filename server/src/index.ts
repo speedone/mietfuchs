@@ -2580,7 +2580,7 @@ async function upcomingOf(db: Database, stock: Stock, propertyId: string, horizo
     reminders: await listReminders(db, propertyId),
     // Archiviert (#802, Entwurf 15): Erinnerungen nach dem Übergang entfallen
     archivedOn: property?.archivedOn ?? null,
-    // Grund nur für die Kaution nach einem Mietende am Übergang (#802, `depositPassesToAcquirer`)
+    // Grund nur für die Kaution nach einem Mietende am Übergang (#802, `depositMayPassToAcquirer`)
     archiveReason: property?.archiveReason ?? null,
   }, today(), horizonDays)
 }

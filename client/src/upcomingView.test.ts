@@ -60,6 +60,17 @@ test('Kaution nach Auszug: ohne behauptete Frist, Sprung ins Seitenfenster der K
   expect(row?.detail).not.toMatch(/sechs Monate|6 Monate/)
 })
 
+// Rechtliche Nachprüfung #802 (M1): Mietende am oder nach dem Übergang eines verkauften oder übertragenen Objekts. Ob der
+// Mieter vor der Eintragung des Erwerbers auszog, kennt Mietfuchs nicht; der Eintrag nennt beide Wege.
+test('Kaution nach Übergang an einen Erwerber: abrechnen oder übergeben, mit Fundstelle', () => {
+  const [row] = upcomingRows(list({ kind: 'deposit', id: 'deposit:t1', date: '2026-06-30', tenancyId: 't1', tenantName: 'Erika Mustermann', balanceCents: 160000, acquirer: true }))
+  expect(row?.level).toBe('open')
+  expect(row?.title).toBe('Kaution abrechnen oder dem Erwerber übergeben')
+  expect(row?.when).toBe('Mietende am 30.06.2026')
+  expect(plain(row?.detail ?? '')).toBe('Bei Ihnen liegen noch 1.600,00 € von Erika Mustermann. Ist der Mieter tatsächlich ausgezogen, bevor der Erwerber im Grundbuch eingetragen wurde, rechnen Sie die Kaution selbst ab. Wohnt er weiter, übergeben Sie sie dem Erwerber und belegen Sie die Übergabe; erhält der Mieter sie von ihm nicht, haften Sie weiter (§ 566a BGB; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Leitsatz a).')
+  expect(row?.action).toEqual({ label: 'Kaution öffnen', tab: 'stammdaten', focus: { kind: 'deposit', tenancyId: 't1' } })
+})
+
 test('Eichfrist: kommend und abgelaufen, Sprung zum Zähler', () => {
   const [soon, past] = upcomingRows(list(
     { kind: 'calibration', id: 'calibration:m1', date: '2026-12-31', meterId: 'm1', meterName: 'Kaltwasser EG' },

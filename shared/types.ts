@@ -573,8 +573,10 @@ export type UpcomingDeadline =
   | { kind: 'settlement'; id: string; date: string; period: PeriodKey; label: string; closed: boolean }
   // Einwendungsfrist des Mieters (§ 556 Abs. 3 Satz 5 BGB), gerechnet ab dem Versanddatum statt ab dem Zugang.
   | { kind: 'objection'; id: string; date: string; period: PeriodKey; label: string; sentAt: string }
-  // Kaution nach Auszug, solange laut den Buchungen noch Geld beim Vermieter liegt; `date` ist das Mietende.
-  | { kind: 'deposit'; id: string; date: string; tenancyId: string; tenantName: string; balanceCents: number }
+  // Kaution nach Auszug, solange laut den Buchungen noch Geld beim Vermieter liegt; `date` ist das Mietende. `acquirer`:
+  // Mietende am oder nach dem Übergang eines verkauften oder übertragenen Objekts (#802, `depositMayPassToAcquirer`);
+  // abrechnen oder dem Erwerber übergeben, je nachdem, ob der Mieter vor der Eintragung auszog.
+  | { kind: 'deposit'; id: string; date: string; tenancyId: string; tenantName: string; balanceCents: number; acquirer?: true }
   // Ende der Eichfrist eines Zählers (§ 34 Abs. 2 MessEV), der 31.12. des eingetragenen Jahres.
   | { kind: 'calibration'; id: string; date: string; meterId: string; meterName: string }
   // Mieterhöhung (#191, PR 4). Je Mietverhältnis mit der Wohnung (`unitName`, für den Titel) und dem Mieter (nur im Text).

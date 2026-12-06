@@ -1308,19 +1308,24 @@ components/TenancyFileDrawer.tsx (Akte).
     `?reason=` aus dem Fenster) jedes Mietverhältnis ohne Ende bis zum Übergang (`tenancy`, mit `tenancyId` für
     „Mietverhältnis öffnen“; der Satz nennt die Übergabe der Kaution), jedes, das erst nach dem Übergang beginnt (`tenancy`
     mit eigenem Satz: gehört zum Erwerber, löschen, kein Auszug), und eine Vergütung für Hauswarttätigkeiten im Monat danach
-    (`caretaker`, Betrag der Staffel). Der Satz zum Rückstand bindet an den Übergang (§ 446 Satz 2 BGB beim Kauf) und
+    (`caretaker`, Betrag der Staffel). Der Satz zum Rückstand bindet an den Übergang (beim Kauf § 446 Satz 2 mit § 101 Nr. 2 BGB,
+    zeitanteilig, sofern der Kaufvertrag nichts anderes regelt; bei einer Übertragung „in der Regel“ nach Vereinbarung) und
     nennt den Eigentumswechsel (Eintragung) getrennt (BGH); bei „selbst genutzt“ und „sonstiges“ ein neutraler Satz ohne
     Fundstelle. Wächter: archive.test.ts („kein Punkt nennt den Übergang als Wechsel“). **Wie die Sollstellung des Veräußerers
     endet** (Entscheidung): durch das Mietende, das der Vermieter selbst einträgt, nie durch den Schalter. Für den
     Veräußerer endet die Stellung als Vermieter mit dem Eigentumswechsel (§ 566 Abs. 1 BGB), im Verhältnis zum Erwerber
-    gebühren die Nutzungen ab dem Übergang ihm (§ 446 Satz 2 BGB beim Kauf). Das Mietende wirkt in Mietkonto (Soll und
+    gebühren die Nutzungen ab dem Übergang ihm (beim Kauf § 446 Satz 2 BGB, sofern der Kaufvertrag nichts anderes
+    regelt). Das Mietende wirkt in Mietkonto (Soll und
     Hauswart-Verrechnung bis `end`, `caretakerOffsets`), Steuer (Soll, `costModels.tenancies`, damit keine Anlage V im
     Jahr danach ohne Einnahmen) und Abrechnung (Vermieteranteil danach) richtig. **Nicht von selbst gesetzt** (Weg b der
     Durchsicht, nicht a): Mietfuchs kennt kein Ende „Vermieterwechsel“, und ein Ende wirkt in Texten wie ein Auszug:
     `creditMovedOut` druckt „Da Ihr Mietverhältnis beendet ist“, die Kautionsaufstellung „Aufstellung zum Auszug … endete
-    am“, die Seite Abrechnung warnt „Anschrift nach dem Auszug fehlt“. „Kaution abrechnen“ in „Demnächst fällig“ entfällt
-    dagegen bei einem Ende am oder nach dem Übergang eines verkauften oder übertragenen Objekts (`depositPassesToAcquirer`,
-    § 566a BGB; endete es davor, bleibt sie beim Veräußerer, VIII ZR 219/06 Leitsatz a); ein Hinweis, keine Zahl. Der Satz der
+    am“, die Seite Abrechnung warnt „Anschrift nach dem Auszug fehlt“. Die Kaution in „Demnächst fällig“ bleibt auch bei
+    einem Ende am oder nach dem Übergang eines verkauften oder übertragenen Objekts stehen, mit Kennzeichen `acquirer`
+    (`depositMayPassToAcquirer`) und dem Satz „abrechnen oder dem Erwerber übergeben“ (rechtliche Nachprüfung, M1): Ist
+    der Mieter vor der Eintragung des Erwerbers ausgezogen, rechnet der Veräußerer ab (BGH VIII ZR 219/06, Leitsatz a),
+    sonst geht sie über und er haftet weiter (§ 566a BGB). Den Tag der Eintragung kennt Mietfuchs nicht, auch nicht, ob ein
+    Ende ein Auszug ist; der Übergang ist nicht der Eigentumswechsel, deshalb wird nichts unterdrückt. Ein Hinweis, keine Zahl. Der Satz der
     Rückfrage sagt das zum Guthaben; ein eigenes Ende mit Grund wäre ein neues Datenmodell (offen). Geprüft in
     api-archivieren.test.ts („Verkauft mit laufenden Mietverhältnissen“). **Harte Regel**: Abrechnung, Mietkonto, Steuer, Schnappschuss und Steuer-ZIP lesen die
     Spalten nie (archive-invariant.test.ts, 50 Bestände und Wächter am Quelltext); `upcomingDeadlines` lässt `duty`,
