@@ -43,9 +43,12 @@ export type SettlementTotals = {
   // getrennt (Nachprüfung K-c).
   stockCarryCents: number
   otherCarryCents: number
+  // Umsatzsteuer (#316, S1-6b): die Ausgangssteuer aller Mieter mit Umsatzsteuer (`charge.outputVatCents`), für die Kachel
+  // „Umsatzsteuer berechnet“. Fehlt, wenn kein Mieter Steuer trägt; „auf Mieter umgelegt“ bleibt die Summe der Bruttoanteile.
+  vatCents?: number
 }
 
-export function settlementTotals(s: Pick<Settlement, 'totalCostsCents' | 'landlord'>): SettlementTotals {
+export function settlementTotals(s: Pick<Settlement, 'totalCostsCents' | 'landlord'> & Partial<Pick<Settlement, 'statements'>>): SettlementTotals {
   let counter = 0
   let stockCounter = 0
   for (const r of s.landlord.rows) {
@@ -55,7 +58,10 @@ export function settlementTotals(s: Pick<Settlement, 'totalCostsCents' | 'landlo
       if (r.costItemId.startsWith('stock:')) stockCounter += p.cents
     }
   }
+  const taxed = (s.statements ?? []).filter((st) => (st.charge?.byRate.length ?? 0) > 0)
+  const vatCents = taxed.reduce((a, st) => a + (st.charge?.outputVatCents ?? 0), 0)
   return {
+    ...(taxed.length > 0 ? { vatCents } : {}),
     totalCents: s.totalCostsCents - counter,
     tenantsCents: s.totalCostsCents - s.landlord.totalCents,
     landlordCents: s.landlord.totalCents - counter,

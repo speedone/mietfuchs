@@ -557,3 +557,14 @@ test('jeder Hinweis der Umsatzsteuer trägt seine Fundstelle (Spezifikation 6.6,
   ]
   for (const [code, variant, norm] of table) assert.match(one(settleOption(variant), code).text, norm, code)
 })
+
+// ---------- Rechenweg (#316, S1-6b) ----------
+test('Rechenweg C3: Zeile des Ladens nennt darin Umsatzsteuer 21,29 € von 53,22 € und netto 112,04 €; Wohnung ohne', () => {
+  const item: SnapshotCostItem = { id: 'strom', period: calendarPeriod(VAT_CASE_YEAR), category: 'Allgemeinstrom', description: 'strom', amountCents: 33333, key: 'area', inputVatCents: 5322 }
+  const s = settleOption({ items: [item] })
+  const row = statementOf(s, 't-laden').rows.find((r) => r.costItemId === 'strom') ?? assert.fail('Zeile fehlt')
+  const tail = (row.steps ?? []).slice(-2).map((x) => [x.label, x.value.replace(/ /g, ' ')])
+  assert.deepEqual(tail, [['darin Umsatzsteuer', '21,29 € (von 53,22 € auf der Rechnung, im Verhältnis Ihres Anteils)'], ['Ihr Anteil netto', '112,04 €']])
+  const w1 = statementOf(s, 't-w1').rows.find((r) => r.costItemId === 'strom') ?? assert.fail('Zeile fehlt')
+  assert.ok(!(w1.steps ?? []).some((x) => x.label === 'darin Umsatzsteuer'))
+})
