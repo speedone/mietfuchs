@@ -78,7 +78,8 @@ export function inventoryRows(items: { entry: ArchiveEntry, subject: string, pla
       kindLabel(entry),
       subject,
       entry.title,
-      entry.amountCents !== null ? euroText(entry.amountCents) : '',
+      // Als Zahl wie in Übersicht.csv (`euro` in taxReceipts.ts), damit eine Tabellenkalkulation summieren kann.
+      entry.amountCents !== null ? (entry.amountCents / 100).toFixed(2).replace('.', ',') : '',
       entry.category ?? '',
       entry.allocable === null ? '' : entry.allocable ? 'ja' : 'nein',
       entry.permanent ? 'ja' : 'nein',

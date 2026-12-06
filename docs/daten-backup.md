@@ -284,7 +284,7 @@ einem Beleg mit dem Betrag vor der Nummer; eine Notiz kommt als `.txt`. Gleiche 
 | `Nummer` | Die Belegnummer, vierstellig (`0042`); leer bei einem Beleg ohne Nummer. |
 | `Datum` | Datum des Dokuments bzw. des Belegs, `JJJJ-MM-TT`. |
 | `Art`, `Bezug`, `Titel` | Art in Worten, Bezug (Objekt, Wohnung oder Mietverhältnis, beim Mietverhältnis mit Nachnamen), Titel. |
-| `Betrag` | Nur bei Belegen: Summe der Positionen, an denen der Beleg hängt, als `1.234,56 €` (mit Tausenderpunkt und Eurozeichen, anders als die übrigen CSV-Dateien). |
+| `Betrag` | Nur bei Belegen: Summe der Positionen, an denen der Beleg hängt, als Zahl wie in den übrigen CSV-Dateien (`1234,56`, ohne Tausenderpunkt und Eurozeichen). |
 | `Kostenart`, `Umlagefähig` | Nur bei Belegen: Kostenart der ersten Position und `ja` oder `nein`. |
 | `Dauerunterlage` | `ja` bei „gilt dauerhaft“, sonst `nein`. |
 | `Originalname` | Name der Datei beim Ablegen. |
