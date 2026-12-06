@@ -26,13 +26,14 @@ import { en16931Violations, writeCii, type CiiInvoice, type CiiLine, type CiiVat
 import { viewEInvoice } from './eInvoice/index.ts'
 import { largestRemainder, compareText } from '../../shared/apportion.ts'
 import { newCode, nextFreeNumber } from '../../shared/invoiceNumber.ts'
-import { eInvoiceDue, invoicePayableCents, landlordStatusAt } from '../../shared/vat.ts'
+import { chargeOf, eInvoiceDue, invoicePayableCents, landlordStatusAt, vatStepAt } from '../../shared/vat.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
 import { isVatInvoice } from '../../shared/letter.ts'
 import { defaultPermanent } from '../../shared/documents.ts'
-import type { BillingPeriod, EInvoiceAddress, EInvoiceView, PendingInvoice, InvoiceKind, LandlordVatStep, Property, Settings, Tenancy, Notice, PrepaymentInvoicedStep, Statement, StatementCharge, StatementInvoice } from '../../shared/types.ts'
+import type { BillingPeriod, EInvoiceAddress, EInvoiceView, PendingInvoice, InvoiceKind, LandlordVatStep, Property, Settings, Tenancy, Notice, PrepaymentInvoicedStep, Statement, StatementCharge, StatementInvoice, TenancyVatStep } from '../../shared/types.ts'
 
-// Grund einer Berichtigung (S1-7.2); in S1-7.1 immer `null`.
+// Grund einer Berichtigung (S1-7.2, Spezifikation 5.6): Rücknahme der Option (§ 14c Abs. 1 Satz 3 UStG), Wegfall der
+// Voraussetzungen beim Mieter (Satz 2) oder eine andere Änderung nach dem Wiederöffnen. Die erste Rechnung trägt `null`.
 export type InvoiceReason = 'withdrawn' | 'usageLeft' | 'reopen'
 
 export type InvoiceLine = { costItemId: string; label: string; grossCents: number; vatInCents: number; netCents: number }
@@ -54,6 +55,8 @@ export type InvoiceModel = {
   eInvoice: boolean
   iban: string | null
   paymentDeadlineDays: number
+  // Getrennte Heizkostenabrechnung (Weg d, E27): Art `H` und ihre Berichtigung. Fehlt in Modellen vor S1-7.3.
+  heating?: boolean
 }
 
 // Was die Rechnung außer der Abrechnung braucht. Vermieter nach Objekt vor Einstellungen (`effectiveLandlord`),
@@ -112,8 +115,10 @@ const missingNotice = (st: Statement, missing: string[]): Notice => ({
 
 // Was das Ausstellen sperrt (6.3 Nr. 2), nie den Abschluss. Leer für einen Mieter ohne Rechnung (Wohnung, ohne
 // steuerpflichtigen Monat).
-export function invoiceBlockers(st: Statement, ctx: InvoiceContext): Notice[] {
-  if (!isVatInvoice(st)) return []
+// `correction`: eine Berichtigung (Art K). Auch ohne Steuer braucht sie die Angaben einer Rechnung; die Frage nach der
+// Rechnung über die Vorauszahlungen nur, wenn sie Steuer ausweist.
+export function invoiceBlockers(st: Statement, ctx: InvoiceContext, correction = false): Notice[] {
+  if (!isVatInvoice(st) && !correction) return []
   const out: Notice[] = []
   const missing: string[] = []
   if (!filled(ctx.landlord.name)) missing.push('Ihr Name als Vermieter')
@@ -124,7 +129,7 @@ export function invoiceBlockers(st: Statement, ctx: InvoiceContext): Notice[] {
   const buyer = splitAddress(ctx.buyer.address)
   if (!filled(ctx.buyer.address) || buyer.postcode === '' || buyer.lines.length === 0) missing.push('die vollständige Anschrift des Mieters (Anschrift des Objekts oder abweichende Anschrift am Mietverhältnis)')
   if (missing.length > 0) out.push(missingNotice(st, missing))
-  if (ctx.prepaymentAnswer === null || ctx.prepaymentAnswer === 'unknown') {
+  if (isVatInvoice(st) && (ctx.prepaymentAnswer === null || ctx.prepaymentAnswer === 'unknown')) {
     out.push({
       code: 'vat.prepayment-invoice-unknown', level: 'warning', title: 'Rechnung noch nicht ausgestellt',
       text: `${st.tenantName}: Rechnung noch nicht ausgestellt: Ob die Vorauszahlungen schon mit Umsatzsteuer in Rechnung gestellt sind (etwa im Mietvertrag mit festem Betrag und ausgewiesener Steuer), ist ${ctx.prepaymentAnswer === null ? 'nicht beantwortet' : 'mit „Weiß ich nicht“ beantwortet'}. Davon hängt ab, wie die Rechnung die Vorauszahlungen absetzt (§ 14 Abs. 5 Satz 2 UStG). ${PREPAYMENT_UNKNOWN_SENTENCE}`,
@@ -134,25 +139,140 @@ export function invoiceBlockers(st: Statement, ctx: InvoiceContext): Notice[] {
   return out
 }
 
+function linesOf(st: Pick<Statement, 'rows'>): InvoiceLine[] {
+  return st.rows.filter((r) => r.shareCents !== 0).map((r) => {
+    const vatInCents = r.inputVatCents ?? 0
+    return { costItemId: r.costItemId, label: r.description && r.description !== r.category ? `${r.category}: ${r.description}` : r.category, grossCents: r.shareCents, vatInCents, netCents: r.shareCents - vatInCents }
+  })
+}
+
 // Das Modell zur Abrechnung `st`; `number` und `issuedOn` vergibt `issueInvoice`.
-export function invoiceModelOf(st: Statement, ctx: InvoiceContext, number: string, issuedOn: string, corrects: InvoiceModel['corrects'], kind: InvoiceKind = 'B'): InvoiceModel {
-  const charge = st.charge ?? (() => { throw new Error('Rechnung ohne Umsatzsteuer') })()
+// Eine Berichtigung (`kind 'K'`) nennt ihren Grund; ist die berichtigte Rechnung eine E-Rechnung, ist es die Berichtigung
+// auch (`eInvoice: true`), selbst wenn sie keine Steuer mehr ausweist (vorsichtige Auslegung: dieselbe Form wie die
+// Rechnung, auf die sie sich bezieht, § 31 Abs. 5 UStDV).
+export type ModelExtra = { reason?: InvoiceReason | null; eInvoice?: boolean; heating?: boolean }
+export function invoiceModelOf(st: Statement, ctx: InvoiceContext, number: string, issuedOn: string, corrects: InvoiceModel['corrects'], kind: InvoiceKind = 'B', extra: ModelExtra = {}): InvoiceModel {
+  if (!st.charge && corrects === null) throw new Error('Rechnung ohne Umsatzsteuer')
+  const charge = chargeOf(st)
   const taxNumber = clean(ctx.landlord.taxNumber)
   const vatId = clean(ctx.landlord.vatId)
   return {
-    number, kind, issuedOn, corrects, reason: null,
+    number, kind, issuedOn, corrects, reason: extra.reason ?? null,
     seller: { name: ctx.landlord.name.trim(), address: splitAddress(ctx.landlord.address), id: taxNumber ?? (vatId === null ? ctx.propertyCode : null), vatId, taxNumber },
     buyer: { name: ctx.buyer.name.trim(), address: splitAddress(ctx.buyer.address) },
     periodStart: ctx.periodStart, periodEnd: ctx.periodEnd, premises: ctx.premises, tenantName: st.tenantName,
-    lines: st.rows.filter((r) => r.shareCents !== 0).map((r) => {
-      const vatInCents = r.inputVatCents ?? 0
-      return { costItemId: r.costItemId, label: r.description && r.description !== r.category ? `${r.category}: ${r.description}` : r.category, grossCents: r.shareCents, vatInCents, netCents: r.shareCents - vatInCents }
-    }),
+    lines: linesOf(st),
     charge,
-    eInvoice: eInvoiceDue(charge, { taxable: charge.byRate.length > 0, smallBusiness: ctx.landlord.smallBusiness, recipientIsBusiness: true, issuedOn }),
+    eInvoice: extra.eInvoice === true || eInvoiceDue(charge, { taxable: charge.byRate.length > 0, smallBusiness: ctx.landlord.smallBusiness, recipientIsBusiness: true, issuedOn }),
     iban: clean(ctx.landlord.iban),
     paymentDeadlineDays: ctx.landlord.paymentDeadlineDays || 30,
+    ...(kind === 'H' || extra.heating === true ? { heating: true } : {}),
   }
+}
+
+// ---------- Berichtigung, Rücknahme, Wegfall (S1-7.2, Spezifikation 5.6, 15.16, Plan E10) ----------
+//
+// Ob eine neue Rechnung entsteht, entscheidet das Archiv, nicht der Verlauf: Gibt es für Mieter und Zeitraum schon eine
+// Rechnung, ist jede neue Fassung eine Berichtigung (Art K) mit Bezug auf die geltende (UStAE 14.11 Abs. 1). Eine neue
+// Fassung entsteht nur, wenn sich der Inhalt der Rechnung ändert (Beträge, Zeilen); ein Abschluss mit denselben Zahlen
+// lässt die Rechnung gelten (eine zweite Rechnung über dieselbe Leistung wäre überflüssig). Guthaben oder Zahlungen nach
+// dem Abschluss ändern die Abrechnung nicht und sind keine Berichtigung (UStAE 14.11 Abs. 4).
+
+type VatOfTenancy = Pick<Tenancy, 'vat' | 'vatConfirmations'>
+export type CorrectionPlan = { action: 'keep' } | { action: 'issue'; reason: InvoiceReason } | { action: 'blocked'; notices: Notice[] }
+
+// Der Inhalt einer Rechnung, an dem eine Berichtigung hängt: Beträge und Zeilen, nicht Nummer, Datum oder Anschrift.
+export function invoiceContentKey(charge: StatementCharge, lines: readonly InvoiceLine[]): string {
+  const c = charge
+  return JSON.stringify([
+    c.costsCents, c.netCents, c.exemptCents, c.outputVatCents, c.assignedInputVatCents,
+    c.byRate.map((r) => [r.rate, r.netCents, r.vatCents, r.included === true]),
+    [c.prepayment.grossCents, c.prepayment.netCents, c.prepayment.vatCents, c.prepayment.invoiced, c.prepayment.openGrossCents],
+    lines.map((l) => [l.label, l.grossCents, l.vatInCents]),
+  ])
+}
+
+function monthsBetween(start: string, end: string): string[] {
+  const out: string[] = []
+  let [y, m] = [Number(start.slice(0, 4)), Number(start.slice(5, 7))]
+  const last = end.slice(0, 7)
+  for (;;) {
+    const key = `${y}-${String(m).padStart(2, '0')}`
+    if (key > last) return out
+    out.push(key)
+    m += 1
+    if (m > 12) { m = 1; y += 1 }
+  }
+}
+
+// Die Stufen „Ende der Umsatzsteuer“ mit Grund, die in einem Monat des Zeitraums gelten.
+export function endStepsIn(steps: readonly TenancyVatStep[] | undefined, periodStart: string, periodEnd: string): TenancyVatStep[] {
+  const out: TenancyVatStep[] = []
+  for (const month of monthsBetween(periodStart, periodEnd)) {
+    const step = vatStepAt(steps, month)
+    if (step && step.treatment === 'exempt' && step.endReason !== null && !out.includes(step)) out.push(step)
+  }
+  return out
+}
+
+// Hat der Mieter für ein Jahr des Zeitraums verneint, dass er die Räume nur für Umsätze mit Vorsteuerabzug nutzt (Frage 3)?
+const refusedIn = (t: VatOfTenancy | null, periodStart: string, periodEnd: string): boolean =>
+  (t?.vatConfirmations ?? []).some((c) => c.answer === 'no' && c.year >= Number(periodStart.slice(0, 4)) && c.year <= Number(periodEnd.slice(0, 4)))
+
+const STEUERBERATUNG = 'Mietfuchs rechnet mit Ihren Angaben und ersetzt keine Steuerberatung.'
+
+// `vat.option-withdrawn` (Spezifikation 6.6, 15.16): Option zurückgenommen, die Rechnung weist Steuer aus, die Zustimmung
+// des Finanzamts fehlt. Die Steuer bleibt geschuldet (§ 14c Abs. 1 Satz 3 mit Abs. 2 Sätze 3 bis 5 UStG).
+function withdrawnNotice(prev: InvoiceModel, tenantName: string, tenancyId: string): Notice {
+  return {
+    code: 'vat.option-withdrawn', level: 'warning', title: 'Option zurückgenommen: Berichtigung erst nach Zustimmung des Finanzamts',
+    text: `${tenantName}: Sie haben die Option zur Umsatzsteuer zurückgenommen. Die Rechnung Nr. ${prev.number} vom ${day(prev.issuedOn)} weist ${euro(prev.charge.outputVatCents)} Umsatzsteuer aus; diese schulden Sie weiter, bis das Finanzamt der Berichtigung zugestimmt hat (§ 14c Abs. 1 Satz 3, Abs. 2 Sätze 3 bis 5 UStG). Dafür muss erstens der Mieter die Vorsteuer daraus nicht abgezogen oder an das Finanzamt zurückgezahlt haben, zweitens beantragen Sie die Berichtigung schriftlich beim Finanzamt, drittens stimmt das Finanzamt zu. Tragen Sie dann am Mietverhältnis den Tag der Zustimmung ein; beim nächsten Abschluss stellt Mietfuchs die Berichtigung aus. Bis dahin bleibt die Rechnung maßgeblich, auch wenn Sie die Abrechnung wieder öffnen und neu abschließen. ${STEUERBERATUNG}`,
+    subject: { kind: 'tenancy', id: tenancyId },
+  }
+}
+
+// Was beim nächsten Abschluss mit der geltenden Rechnung `prev` geschieht, wenn die Abrechnung jetzt `st` ergibt.
+export function correctionPlan(prev: InvoiceModel, st: Statement, tenancy: VatOfTenancy | null): CorrectionPlan {
+  const charge = chargeOf(st)
+  if (invoiceContentKey(prev.charge, prev.lines) === invoiceContentKey(charge, linesOf(st))) return { action: 'keep' }
+  const taxDown = charge.outputVatCents < prev.charge.outputVatCents
+  const ends = endStepsIn(tenancy?.vat, prev.periodStart, prev.periodEnd)
+  const withdrawn = ends.find((e) => e.endReason === 'withdrawn')
+  if (taxDown && withdrawn) {
+    // Plan E10: Wiederöffnen geht, die Berichtigung erst mit dem Tag der Zustimmung.
+    if (withdrawn.consentOn === null) return { action: 'blocked', notices: [withdrawnNotice(prev, st.tenantName, st.tenancyId)] }
+    return { action: 'issue', reason: 'withdrawn' }
+  }
+  if (taxDown && (ends.some((e) => e.endReason === 'usageLeft') || refusedIn(tenancy, prev.periodStart, prev.periodEnd))) return { action: 'issue', reason: 'usageLeft' }
+  return { action: 'issue', reason: 'reopen' }
+}
+
+// Hinweise zu einer geltenden Rechnung im abgeschlossenen Stand `st`, ohne dass neu abgeschlossen wird: die Warnung zur
+// Rücknahme ohne Zustimmung, und das Angebot der Berichtigung, wenn die Option unwirksam geworden ist (Wegfall, § 14c
+// Abs. 1 Satz 2 UStG, ohne Zustimmung) oder das Finanzamt der Rücknahme zugestimmt hat.
+export function standingNotices(prev: InvoiceModel, st: Statement, tenancy: VatOfTenancy | null): Notice[] {
+  if (prev.charge.outputVatCents <= 0) return []
+  const ends = endStepsIn(tenancy?.vat, prev.periodStart, prev.periodEnd)
+  const withdrawn = ends.find((e) => e.endReason === 'withdrawn')
+  const plan = correctionPlan(prev, st, tenancy)
+  if (withdrawn && withdrawn.consentOn === null) return [withdrawnNotice(prev, st.tenantName, st.tenancyId)]
+  const reopen = 'Öffnen Sie die Abrechnung wieder und schließen Sie sie neu ab: Mietfuchs stellt dann die Berichtigung aus.'
+  if (plan.action === 'issue') return []
+  if (withdrawn) {
+    return [{
+      code: 'vat.option-withdrawn', level: 'hint', title: 'Berichtigung nach Zustimmung des Finanzamts möglich',
+      text: `${st.tenantName}: Das Finanzamt hat der Berichtigung der Rechnung Nr. ${prev.number} am ${day(withdrawn.consentOn ?? prev.issuedOn)} zugestimmt (§ 14c Abs. 1 Satz 3, Abs. 2 Satz 5 UStG). ${reopen} ${STEUERBERATUNG}`,
+      subject: { kind: 'tenancy', id: st.tenancyId },
+    }]
+  }
+  if (ends.some((e) => e.endReason === 'usageLeft') || refusedIn(tenancy, prev.periodStart, prev.periodEnd)) {
+    return [{
+      code: 'vat.option-refused', level: 'warning', title: 'Rechnung mit Umsatzsteuer berichtigen',
+      text: `${st.tenantName}: Laut Ihren Angaben ist die Option zur Umsatzsteuer für diesen Zeitraum nicht mehr wirksam (§ 9 Abs. 2 UStG). Die Rechnung Nr. ${prev.number} vom ${day(prev.issuedOn)} weist ${euro(prev.charge.outputVatCents)} Umsatzsteuer aus, die Sie schulden, bis Sie die Rechnung berichtigen; einer Zustimmung des Finanzamts bedarf es dafür nicht (§ 14c Abs. 1 Satz 2, § 17 Abs. 1 UStG). ${reopen} ${STEUERBERATUNG}`,
+      subject: { kind: 'tenancy', id: st.tenancyId },
+    }]
+  }
+  return []
 }
 
 // Der Text über die Vorauszahlungen (BT-22). Mit Rechnung über die Vorauszahlungen werden Entgelt und Steuer abgesetzt
@@ -171,6 +291,18 @@ function spread(totalCents: number, lines: InvoiceLine[]): number[] {
   if (lines.length === 0) return []
   if (sum === 0) return lines.map((_, i) => (i === 0 ? totalCents : 0))
   return largestRemainder(totalCents, weights.map((w) => (totalCents * w) / sum), lines.map((l, i) => `${String(i).padStart(4, '0')}:${l.costItemId}`))
+}
+
+// Der Bezug der Berichtigung (§ 31 Abs. 5 UStDV, UStAE 14.11 Abs. 1): Nummer und Datum der berichtigten Rechnung, dazu
+// der Grund, wo das Gesetz einen eigenen Weg vorsieht (§ 14c Abs. 1 UStG).
+export function correctionNote(m: Pick<InvoiceModel, 'corrects' | 'reason'>): string {
+  const ref = m.corrects ? `Berichtigung der Rechnung Nr. ${m.corrects.number} vom ${day(m.corrects.date)}.` : ''
+  const why = m.reason === 'withdrawn'
+    ? ' Die Option zur Umsatzsteuer ist zurückgenommen; das Finanzamt hat der Berichtigung zugestimmt (§ 14c Abs. 1 Satz 3, Abs. 2 Satz 5 UStG).'
+    : m.reason === 'usageLeft'
+      ? ' Die Voraussetzungen des Verzichts auf die Steuerbefreiung (§ 9 Abs. 2 UStG) sind entfallen; die Umsatzsteuer wird berichtigt (§ 14c Abs. 1 Satz 2, § 17 Abs. 1 UStG).'
+      : ''
+  return `${ref}${why} Diese Rechnung ersetzt die berichtigte.`
 }
 
 const percent = (rate: number): string => `${String(rate).replace('.', ',')} %`
@@ -210,11 +342,12 @@ export function toCii(m: InvoiceModel): CiiInvoice {
   const lineNet = lines.reduce((a, l) => a + l.netCents, 0)
   const payable = invoicePayableCents(c)
   const notes = [
-    `Umlage der Betriebskosten für ${m.premises}, Abrechnungszeitraum ${day(m.periodStart)} bis ${day(m.periodEnd)}.${c.byRate.length > 0 ? ' Steuerpflichtig durch Verzicht auf die Steuerbefreiung (§ 9 Abs. 1 UStG).' : ''}`,
+    ...(m.corrects ? [correctionNote(m)] : []),
+    `Umlage der ${m.kind === 'H' || m.heating ? 'Heizkosten' : 'Betriebskosten'} für ${m.premises}, Abrechnungszeitraum ${day(m.periodStart)} bis ${day(m.periodEnd)}.${c.byRate.length > 0 ? ' Steuerpflichtig durch Verzicht auf die Steuerbefreiung (§ 9 Abs. 1 UStG).' : ''}`,
     prepaymentNote(c),
     // Hinweis auf die Steuerbefreiung im Text (§ 14 Abs. 4 Satz 1 Nr. 8 UStG, § 33 Satz 1 Nr. 4 UStDV): Die Rechnung ohne
     // E-Rechnung und die lesbare Fassung zeigen BT-120 nicht, nur die Bemerkungen.
-    ...(c.exemptCents !== 0 ? [`Der übrige Teil (${euro(c.exemptCents)}) ist steuerfrei nach § 4 Nr. 12 UStG.`] : []),
+    ...(c.exemptCents !== 0 ? [c.byRate.length > 0 ? `Der übrige Teil (${euro(c.exemptCents)}) ist steuerfrei nach § 4 Nr. 12 UStG.` : 'Die Leistung ist steuerfrei nach § 4 Nr. 12 UStG.'] : []),
   ]
   return {
     typeCode: m.corrects ? '384' : '380',
@@ -271,6 +404,10 @@ export type IssueInput = {
   dataDir: string
   newId: () => string
   random?: () => number
+  // Getrennte Heizkostenabrechnung (Weg d, E27): die Anlage; Art `H` statt `B`.
+  plantId?: string | null
+  // Berichtigung (S1-7.2): die geltende Rechnung aus dem Archiv und der Grund; Art `K`.
+  correction?: { prev: InvoiceModel; reason: InvoiceReason } | null
 }
 export type IssueResult = { number: string; invoice: StatementInvoice } | { blockers: Notice[] }
 
@@ -280,12 +417,18 @@ export type IssueResult = { number: string; invoice: StatementInvoice } | { bloc
 // Eintrag geschrieben: Rollt der Vorgang zurück, bleibt sie ohne Zeile liegen (harmlos, wie in db/CLAUDE.md).
 export async function issueInvoice(db: Executor, input: IssueInput): Promise<IssueResult> {
   const st = input.statement
-  const blockers = invoiceBlockers(st, input.ctx)
+  const correction = input.correction ?? null
+  const heating = (input.plantId ?? null) !== null
+  const blockers = invoiceBlockers(st, input.ctx, correction !== null)
   if (blockers.length > 0) return { blockers }
+  const kind: InvoiceKind = correction ? 'K' : heating ? 'H' : 'B'
   const { propertyCode, tenancyCode } = await codesFor(db, input.propertyId, st.tenancyId, input.random ?? (() => randomInt(0, 1_000_000) / 1_000_000))
   const taken = new Set((await db.select({ number: issuedInvoices.number }).from(issuedInvoices)).map((r) => r.number))
-  const number = nextFreeNumber({ propertyCode, kind: 'B', period: invoicePeriodPart(input.periodKey, input.calendar), tenancyCode, at: input.at }, taken)
-  const model = invoiceModelOf(st, { ...input.ctx, propertyCode }, number, input.issuedOn, null)
+  const number = nextFreeNumber({ propertyCode, kind, period: invoicePeriodPart(input.periodKey, input.calendar), tenancyCode, at: input.at }, taken)
+  const corrects = correction ? { number: correction.prev.number, date: correction.prev.issuedOn } : null
+  const model = invoiceModelOf(st, { ...input.ctx, propertyCode }, number, input.issuedOn, corrects, kind, {
+    reason: correction?.reason ?? null, eInvoice: correction?.prev.eInvoice === true, heating,
+  })
   const cii = toCii(model)
   const violations = en16931Violations(cii)
   if (violations.length > 0) {
@@ -293,8 +436,8 @@ export async function issueInvoice(db: Executor, input: IssueInput): Promise<Iss
   }
   const json = JSON.stringify(model)
   await appendIssuedInvoice(db, {
-    number, kind: 'B', propertyId: input.propertyId, tenancyId: st.tenancyId, period: input.periodKey, plantId: null,
-    issuedAt: input.at, corrects: null, reason: null, fingerprint: modelFingerprint(json), model: json, eInvoice: model.eInvoice,
+    number, kind, propertyId: input.propertyId, tenancyId: st.tenancyId, period: input.periodKey, plantId: input.plantId ?? null,
+    issuedAt: input.at, corrects: corrects?.number ?? null, reason: model.reason, fingerprint: modelFingerprint(json), model: json, eInvoice: model.eInvoice,
   })
   let eInvoiceFile: string | null = null
   if (model.eInvoice) {
@@ -305,7 +448,7 @@ export async function issueInvoice(db: Executor, input: IssueInput): Promise<Iss
     fs.writeFileSync(path.join(documentsDir(input.dataDir), eInvoiceFile), xml)
     await insertInvoiceDocument(db, { id, kind: 'e-rechnung', file: eInvoiceFile, content: Buffer.from(xml), mimeType: 'application/xml', number, st, propertyId: input.propertyId, issuedOn: input.issuedOn, at: input.at, title: `E-Rechnung ${number}` })
   }
-  return { number, invoice: { number, kind: 'B', issuedAt: input.at, corrects: null, eInvoiceFile } }
+  return { number, invoice: { number, kind, issuedAt: input.at, corrects: corrects?.number ?? null, eInvoiceFile } }
 }
 
 // Ein Dokument zur Rechnung (`e-rechnung` oder `rechnung`), gesperrt wie die Archivzeile.
@@ -322,22 +465,33 @@ export async function insertInvoiceDocument(db: Executor, d: { id: string; kind:
 }
 
 // Die geltende Rechnung je Mietverhältnis eines Zeitraums aus dem Archiv (das Archiv ist die Wahrheit, nicht der
-// eingefrorene Stand): die jüngste Zeile der Art B oder K, samt Datei der E-Rechnung.
-export async function invoicesOfPeriod(db: Executor, propertyId: string, periodKey: string): Promise<Map<string, StatementInvoice>> {
-  const rows = (await readIssuedInvoices(db)).filter((r) => r.propertyId === propertyId && r.period === periodKey && r.plantId === null && (r.kind === 'B' || r.kind === 'K'))
+// eingefrorene Stand): die jüngste Zeile, samt Modell und Datei der E-Rechnung. Betriebskosten (`plantId` null: Art B
+// und ihre Berichtigungen) und je Anlage die getrennte Heizkostenabrechnung (Art H und ihre Berichtigungen) getrennt.
+export type ArchivedInvoice = { invoice: StatementInvoice; model: InvoiceModel }
+export async function archivedInvoices(db: Executor, propertyId: string, periodKey: string, plantId: string | null = null): Promise<Map<string, ArchivedInvoice>> {
+  const rows = (await readIssuedInvoices(db)).filter((r) => r.propertyId === propertyId && r.period === periodKey && r.plantId === plantId && r.kind !== 'D')
   const files = await db.select({ number: documents.issuedInvoiceNumber, file: documents.file }).from(documents).where(and(eq(documents.kind, 'e-rechnung'), isNotNull(documents.issuedInvoiceNumber)))
   const fileOf = new Map(files.map((f) => [f.number ?? '', f.file]))
-  const out = new Map<string, StatementInvoice>()
-  for (const r of rows) out.set(r.tenancyId, { number: r.number, kind: r.kind, issuedAt: r.issuedAt, corrects: r.corrects, eInvoiceFile: fileOf.get(r.number) ?? null })
+  const out = new Map<string, ArchivedInvoice>()
+  for (const r of rows) {
+    out.set(r.tenancyId, {
+      invoice: { number: r.number, kind: r.kind, issuedAt: r.issuedAt, corrects: r.corrects, eInvoiceFile: fileOf.get(r.number) ?? null },
+      model: JSON.parse(r.model) as InvoiceModel,
+    })
+  }
   return out
+}
+export async function invoicesOfPeriod(db: Executor, propertyId: string, periodKey: string, plantId: string | null = null): Promise<Map<string, StatementInvoice>> {
+  return new Map([...(await archivedInvoices(db, propertyId, periodKey, plantId))].map(([k, v]) => [k, v.invoice]))
 }
 
 // ---------- Ausstellen beim Abschluss und mit „Rechnung ausstellen“ ----------
 
 export type ContextStock = { settings: Settings; properties: readonly Property[]; tenancies: readonly Tenancy[]; landlordVatStatus?: readonly LandlordVatStep[] }
 
-// Was eine Rechnung an `st` außer der Abrechnung braucht, aus dem Bestand (Spezifikation 5.6, E14, E28).
-export function invoiceContextOf(stock: ContextStock, propertyId: string, period: BillingPeriod, st: Pick<Statement, 'tenancyId' | 'tenantName' | 'unitName'>, issuedOn: string): InvoiceContext {
+// Was eine Rechnung an `st` außer der Abrechnung braucht, aus dem Bestand (Spezifikation 5.6, E14, E28). `heating`: die
+// getrennte Heizkostenabrechnung, Frage 10 dann für die Heizvorauszahlung (E27).
+export function invoiceContextOf(stock: ContextStock, propertyId: string, period: BillingPeriod, st: Pick<Statement, 'tenancyId' | 'tenantName' | 'unitName'>, issuedOn: string, heating = false): InvoiceContext {
   const property = stock.properties.find((p) => p.id === propertyId) ?? null
   const tenancy = stock.tenancies.find((t) => t.id === st.tenancyId) ?? null
   const landlord = effectiveLandlord(property, stock.settings)
@@ -349,7 +503,7 @@ export function invoiceContextOf(stock: ContextStock, propertyId: string, period
     buyer: { name: tenancy?.tenantName ?? st.tenantName, address: clean(tenancy?.correspondenceAddress) ?? property?.address ?? '' },
     premises: [st.unitName, property?.address].filter(filled).join(', '),
     periodStart: period.from, periodEnd: period.to,
-    prepaymentAnswer: prepaymentAnswerAt(tenancy?.prepaymentInvoiced, period.to),
+    prepaymentAnswer: prepaymentAnswerAt(tenancy?.prepaymentInvoiced, period.to, heating ? 'heating' : 'operating'),
     propertyCode: property?.code ?? null,
   }
 }
@@ -358,27 +512,35 @@ const isCalendar = (p: BillingPeriod): boolean => p.from.slice(5) === '01-01' &&
 
 export type { PendingInvoice }
 export type IssueOutcome = { statements: Statement[]; issued: string[]; pending: PendingInvoice[] }
+export type IssueScope = { stock: ContextStock; propertyId: string; period: BillingPeriod; statements: readonly Statement[]; at: string; issuedOn: string; dataDir: string; newId: () => string; only?: readonly string[]; plantId?: string | null }
 
-// Stellt je Mieter mit Rechnung (`isVatInvoice`) aus, der im Archiv für diesen Zeitraum noch keine hat; eine vorhandene
-// gilt weiter (Berichtigung erst S1-7.2). Gibt die Abrechnungen mit `invoice` zurück, wie sie einfrieren.
-export async function issueForSettlement(db: Executor, o: { stock: ContextStock; propertyId: string; period: BillingPeriod; statements: readonly Statement[]; at: string; issuedOn: string; dataDir: string; newId: () => string; only?: readonly string[] }): Promise<IssueOutcome> {
-  const existing = await invoicesOfPeriod(db, o.propertyId, o.period.key)
+// Stellt je Mieter aus, was das Archiv verlangt (S1-7.2): ohne Rechnung im Archiv die erste (nur mit Steuer,
+// `isVatInvoice`), mit Rechnung im Archiv eine Berichtigung, wenn sich ihr Inhalt geändert hat (`correctionPlan`); nach
+// Rücknahme der Option ohne Zustimmung keine (E10). Gibt die Abrechnungen mit `invoice` zurück, wie sie einfrieren.
+export async function issueForSettlement(db: Executor, o: IssueScope): Promise<IssueOutcome> {
+  const plantId = o.plantId ?? null
+  const existing = await archivedInvoices(db, o.propertyId, o.period.key, plantId)
   const issued: string[] = []
   const pending: PendingInvoice[] = []
   const statements: Statement[] = []
   for (const st of o.statements) {
     const have = existing.get(st.tenancyId)
-    if (!isVatInvoice(st) || have || (o.only !== undefined && !o.only.includes(st.tenancyId))) {
-      statements.push(have && isVatInvoice(st) ? { ...st, invoice: have } : st)
+    const tenancy = o.stock.tenancies.find((t) => t.id === st.tenancyId) ?? null
+    const plan: CorrectionPlan | null = have ? correctionPlan(have.model, st, tenancy) : null
+    const wanted = have ? plan?.action === 'issue' : isVatInvoice(st)
+    if (plan?.action === 'blocked') pending.push({ tenancyId: st.tenancyId, tenantName: st.tenantName, notices: plan.notices })
+    if (!wanted || (o.only !== undefined && !o.only.includes(st.tenancyId))) {
+      statements.push(have ? { ...st, invoice: have.invoice } : st)
       continue
     }
     const r = await issueInvoice(db, {
-      statement: st, ctx: invoiceContextOf(o.stock, o.propertyId, o.period, st, o.issuedOn), at: o.at, issuedOn: o.issuedOn,
-      propertyId: o.propertyId, periodKey: o.period.key, calendar: isCalendar(o.period), dataDir: o.dataDir, newId: o.newId,
+      statement: st, ctx: invoiceContextOf(o.stock, o.propertyId, o.period, st, o.issuedOn, plantId !== null), at: o.at, issuedOn: o.issuedOn,
+      propertyId: o.propertyId, periodKey: o.period.key, calendar: isCalendar(o.period), dataDir: o.dataDir, newId: o.newId, plantId,
+      correction: have && plan?.action === 'issue' ? { prev: have.model, reason: plan.reason } : null,
     })
     if ('blockers' in r) {
       pending.push({ tenancyId: st.tenancyId, tenantName: st.tenantName, notices: r.blockers })
-      statements.push(st)
+      statements.push(have ? { ...st, invoice: have.invoice } : st)
     } else {
       issued.push(r.number)
       statements.push({ ...st, invoice: r.invoice })
@@ -387,11 +549,35 @@ export async function issueForSettlement(db: Executor, o: { stock: ContextStock;
   return { statements, issued, pending }
 }
 
-// Was beim Lesen einer abgeschlossenen Abrechnung noch fehlt: Mieter mit Rechnung ohne Eintrag im Archiv und ihre Sperren.
-export function pendingInvoices(stock: ContextStock, propertyId: string, period: BillingPeriod, statements: readonly Statement[], invoices: ReadonlyMap<string, StatementInvoice>, issuedOn: string): PendingInvoice[] {
-  return statements.filter((st) => isVatInvoice(st) && !invoices.has(st.tenancyId)).map((st) => ({
-    tenancyId: st.tenancyId, tenantName: st.tenantName, notices: invoiceBlockers(st, invoiceContextOf(stock, propertyId, period, st, issuedOn)),
-  }))
+// Was beim Lesen einer Abrechnung zur Rechnung zu sagen ist (6.3 Nr. 2, 4): ohne Rechnung im Archiv, was das Ausstellen
+// sperrt (offen: was beim Abschluss warten würde, nur wenn etwas fehlt); mit Rechnung im Archiv die Sperre der
+// Berichtigung (`vat.option-withdrawn`), das Angebot der Berichtigung (`vat.option-refused`) oder, abgeschlossen mit
+// geändertem Inhalt, dass „Rechnung ausstellen“ die Berichtigung ausstellt.
+export function pendingInvoices(stock: ContextStock, propertyId: string, period: BillingPeriod, statements: readonly Statement[], archive: ReadonlyMap<string, ArchivedInvoice>, issuedOn: string, o: { closed: boolean; heating?: boolean }): PendingInvoice[] {
+  const out: PendingInvoice[] = []
+  for (const st of statements) {
+    const have = archive.get(st.tenancyId)
+    const tenancy = stock.tenancies.find((t) => t.id === st.tenancyId) ?? null
+    let notices: Notice[]
+    if (!have) {
+      if (!isVatInvoice(st)) continue
+      notices = invoiceBlockers(st, invoiceContextOf(stock, propertyId, period, st, issuedOn, o.heating === true))
+      if (!o.closed && notices.length === 0) continue
+    } else {
+      const plan = correctionPlan(have.model, st, tenancy)
+      if (plan.action === 'blocked') notices = plan.notices
+      else if (plan.action === 'issue' && o.closed) {
+        notices = [{
+          code: 'vat.invoice-correction-due', level: 'warning', title: 'Berichtigung noch nicht ausgestellt',
+          text: `${st.tenantName}: Die Abrechnung weicht von der Rechnung Nr. ${have.invoice.number} ab; die Berichtigung (UStAE 14.11 Abs. 1) ist noch nicht ausgestellt. ${invoiceBlockers(st, invoiceContextOf(stock, propertyId, period, st, issuedOn, o.heating === true), true).map((n) => n.text).join(' ')}`.trim(),
+          subject: { kind: 'tenancy', id: st.tenancyId },
+        }]
+      } else notices = o.closed ? standingNotices(have.model, st, tenancy) : []
+      if (notices.length === 0) continue
+    }
+    out.push({ tenancyId: st.tenancyId, tenantName: st.tenantName, notices })
+  }
+  return out
 }
 
 // Die Dokumente einer Rechnung (E-Rechnung und lesbare Fassung).

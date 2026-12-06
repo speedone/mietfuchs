@@ -1,0 +1,204 @@
+// Berichtigung, Rücknahme, Wegfall (#316, Plan S1-7.2; Spezifikation 5.6, 6.3 Nr. 2, 15.16, Plan E10): Das Archiv
+// entscheidet, nicht der Verlauf. Laden aus Fall C (2025) mit Option ab 2024 und zwei Wohnungen, über die Routen gebaut.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { sql } from 'drizzle-orm'
+import type { CostItem, Property, Settlement, Statement, Tenancy, TenancyVatStep, Unit, VatConfirmation } from '../../shared/types.ts'
+import { type Server, inDatabase, jsonOf, removeDataDir, startServerIn } from '../testing/api.ts'
+import { documents, issuedInvoices } from '../src/db/schema.ts'
+import { documentPath } from '../src/documents.ts'
+import { readModel } from '../src/eInvoice/read.ts'
+import { PRIOR_DIR, priorVersionName } from '../src/db/priorVersions.ts'
+import { restoreSnapshot } from '../testing/revert.ts'
+
+const TODAY = '2027-10-01'
+type Pending = { tenancyId: string; notices: { code: string; level: string; text: string }[] }
+type Closed = Settlement & { invoicePending?: Pending[] }
+type CloseBody = { invoices: { issued: string[]; pending: Pending[] } }
+
+const send = (s: Server, method: string, url: string, body?: unknown) =>
+  fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+const OPTED: TenancyVatStep = { from: '2024-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'gross', optedAreaM2: null, endReason: null, consentOn: null }
+
+async function withServer(fn: (s: Server) => Promise<void>): Promise<void> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-berichtigung-'))
+  const s = await startServerIn(dir, { NKA_TEST_TODAY: TODAY })
+  try { await fn(s) } finally { s.stop(); removeDataDir(dir) }
+}
+
+type CaseC = { shop: Tenancy; w1: Tenancy; hauswart: CostItem }
+// Fall C1 (Spezifikation 3): Laden 100 m², W1 80 m², W2 70 m²; Laden netto 2.300,00, Steuer 437,00.
+async function caseC1(s: Server): Promise<CaseC> {
+  const settings = { vatStatus: [{ from: '2024-01-01', status: 'regular' }], landlordName: 'Erna Eigen', landlordAddress: 'Lindenweg 2, 12345 Musterstadt', taxNumber: '12/345/67890' }
+  assert.equal((await send(s, 'PUT', '/api/settings', settings)).status, 200)
+  const [property] = await s.api<Property[]>('/api/properties')
+  assert.equal((await send(s, 'PUT', `/api/properties/${property.id}`, { ...property, address: 'Hauptstr. 5, 12345 Musterstadt' })).status, 200)
+  const unit = (name: string, areaM2: number, kind: string) => s.api<Unit>('/api/units', { method: 'POST', body: JSON.stringify({ name, areaM2, participates: true, kind }) })
+  const laden = await unit('Laden', 100, 'gewerbe')
+  const u1 = await unit('W1', 80, 'wohnung')
+  const u2 = await unit('W2', 70, 'wohnung')
+  const shop = await s.api<Tenancy>('/api/tenancies', { method: 'POST', body: JSON.stringify({
+    unitId: laden.id, tenantName: 'Bäckerei Korn GmbH', persons: 0, start: '2024-01-01', end: null,
+    prepayments: [{ from: '2024-01', monthlyCents: 23800 }], prepaymentOverrides: {}, baseRents: [], vat: [OPTED],
+    prepaymentInvoiced: [{ from: '2024-01', answer: 'yes' }],
+  }) })
+  assert.equal((await send(s, 'PUT', `/api/tenancies/${shop.id}/vat-convert`, { from: '2024-01' })).status, 200)
+  const flat = (unitId: string, tenantName: string, persons: number, monthlyCents: number) => s.api<Tenancy>('/api/tenancies', { method: 'POST', body: JSON.stringify({
+    unitId, tenantName, persons, start: '2024-01-01', end: null, prepayments: [{ from: '2024-01', monthlyCents }], prepaymentOverrides: {}, baseRents: [],
+  }) })
+  const w1 = await flat(u1.id, 'W1 Muster', 2, 15000)
+  await flat(u2.id, 'W2 Muster', 1, 14000)
+  const item = (category: string, amountCents: number, key: string, inputVatCents: number, over: Record<string, unknown> = {}) =>
+    s.api<CostItem>('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category, description: category, amountCents, key, inputVatCents, ...over }) })
+  await item('Grundsteuer', 125000, 'area', 0)
+  await item('Sach- und Haftpflichtversicherung', 100000, 'area', 0)
+  const hauswart = await item('Hauswart', 238000, 'area', 38000)
+  await item('Wasser/Abwasser', 53500, 'area', 3500)
+  await item('Müllabfuhr', 60000, 'units', 0)
+  await item('Sonstige Betriebskosten', 23800, 'direct', 3800, { directUnitId: laden.id })
+  return { shop, w1, hauswart }
+}
+const close = async (s: Server): Promise<CloseBody> => {
+  const res = await send(s, 'POST', '/api/settlement/2025/close', {})
+  assert.equal(res.status, 201, await res.clone().text())
+  return jsonOf<CloseBody>(res)
+}
+const reopen = async (s: Server): Promise<void> => {
+  const res = await send(s, 'DELETE', '/api/settlement/2025/close')
+  assert.equal(res.status, 200, await res.clone().text())
+}
+const statementOf = (st: Settlement, id: string): Statement => st.statements.find((x) => x.tenancyId === id) ?? assert.fail(`Statement ${id} fehlt`)
+const archive = (s: Server) => inDatabase(s, (db) => db.select().from(issuedInvoices))
+const setVat = async (s: Server, t: Tenancy, vat: TenancyVatStep[], vatConfirmations?: VatConfirmation[]) => {
+  const res = await send(s, 'PUT', `/api/tenancies/${t.id}`, { vat, ...(vatConfirmations ? { vatConfirmations } : {}) })
+  assert.equal(res.status, 200, await res.clone().text())
+}
+const withdrawn = (consentOn: string | null): TenancyVatStep[] =>
+  [{ ...OPTED, amountsBasis: 'net' }, { from: '2025-01', treatment: 'exempt', onTop: 'no', amountsBasis: 'net', optedAreaM2: null, endReason: 'withdrawn', consentOn }]
+
+test('C1 über die Routen: Laden 2.737,00 mit 437,00 Steuer, Rechnung B', async () => {
+  await withServer(async (s) => {
+    const { shop } = await caseC1(s)
+    const [number] = (await close(s)).invoices.issued
+    const st = statementOf(await s.api<Settlement>('/api/settlement/2025'), shop.id)
+    assert.deepEqual([st.charge?.costsCents, st.charge?.outputVatCents, st.invoice?.number, st.invoice?.kind], [273700, 43700, number, 'B'])
+  })
+})
+
+test('Wiederöffnen und Abschließen ist Berichtigung: zweite Archivzeile K mit corrects, XML 384 mit vorheriger Rechnung', async () => {
+  await withServer(async (s) => {
+    const { shop, hauswart } = await caseC1(s)
+    const [first] = (await close(s)).invoices.issued
+    await reopen(s)
+    // ohne Änderung bleibt die Rechnung, eine zweite entsteht nicht
+    assert.deepEqual((await close(s)).invoices.issued, [])
+    assert.equal((await archive(s)).length, 1)
+    await reopen(s)
+    assert.equal((await send(s, 'PUT', `/api/costItems/${hauswart.id}`, { amountCents: 250000, inputVatCents: 39916 })).status, 200)
+    const body = await close(s)
+    assert.equal(body.invoices.issued.length, 1)
+    const [k] = body.invoices.issued
+    assert.match(k, /^[A-Z2-9]{4}-K-2025-[A-Z2-9]{4}-\d{14}$/)
+    const rows = await archive(s)
+    assert.equal(rows.length, 2)
+    const row = rows.find((r) => r.number === k) ?? assert.fail('K fehlt')
+    const firstRow = rows.find((r) => r.number === first) ?? assert.fail('B fehlt')
+    assert.deepEqual([row.kind, row.corrects, row.reason, row.tenancyId], ['K', first, 'reopen', shop.id])
+    const st = statementOf(await s.api<Settlement>('/api/settlement/2025'), shop.id)
+    assert.deepEqual([st.invoice?.number, st.invoice?.kind, st.invoice?.corrects], [k, 'K', first])
+    const doc = (await inDatabase(s, (db) => db.select().from(documents))).find((d) => d.issuedInvoiceNumber === k && d.kind === 'e-rechnung') ?? assert.fail('E-Rechnung fehlt')
+    const back = readModel(fs.readFileSync(documentPath(s.dataDir, doc.file ?? '') ?? assert.fail('Pfad'), 'utf8'), 'cii')
+    assert.equal(back.typeCode, '384')
+    assert.deepEqual(back.precedingInvoice, { number: first, date: firstRow.issuedAt.slice(0, 10) })
+  })
+})
+
+test('Rücksprung über den Abschluss (Sicherung von vorher), dann Abschluss: wieder Berichtigung; die Vorschau nennt das Archiv', async () => {
+  await withServer(async (s) => {
+    const { shop, hauswart } = await caseC1(s)
+    const name = priorVersionName(new Date(Date.now() - 24 * 60 * 60 * 1000))
+    fs.mkdirSync(path.join(s.dataDir, PRIOR_DIR), { recursive: true })
+    const target = path.join(s.dataDir, PRIOR_DIR, name)
+    await inDatabase(s, (db) => db.run(sql.raw(`VACUUM INTO '${target.replaceAll("'", "''")}'`)))
+    const [first] = (await close(s)).invoices.issued
+    const { preview } = await restoreSnapshot(s, name)
+    assert.ok(preview.notes.some((n) => n.includes('Rechnung ausgestellt') && n.includes('§ 14b UStG') && n.includes('Berichtigung')), preview.notes.join(' | '))
+    assert.equal((await s.api<Closed>('/api/settlement/2025')).closed, null, 'der Abschluss ist mit der Sicherung weg')
+    assert.deepEqual((await archive(s)).map((r) => r.number), [first], 'das Archiv nicht')
+    // dieselben Zahlen: die Rechnung des Archivs gilt
+    assert.deepEqual((await close(s)).invoices.issued, [])
+    assert.equal(statementOf(await s.api<Settlement>('/api/settlement/2025'), shop.id).invoice?.number, first)
+    await reopen(s)
+    assert.equal((await send(s, 'PUT', `/api/costItems/${hauswart.id}`, { amountCents: 250000, inputVatCents: 39916 })).status, 200)
+    const [k] = (await close(s)).invoices.issued
+    assert.equal((await archive(s)).find((r) => r.number === k)?.corrects, first)
+  })
+})
+
+test('G4 Rücknahme der Option: Warnung am Stand, Wiederöffnen erlaubt, W1 korrigierbar, keine K für den Laden; nach Zustimmung K ohne Steuer', async () => {
+  await withServer(async (s) => {
+    const { shop, w1, hauswart } = await caseC1(s)
+    const [first] = (await close(s)).invoices.issued
+    await setVat(s, shop, withdrawn(null))
+    const closed = await s.api<Closed>('/api/settlement/2025')
+    const warn = closed.invoicePending?.find((p) => p.tenancyId === shop.id)?.notices[0] ?? assert.fail('keine Warnung')
+    assert.equal(warn.code, 'vat.option-withdrawn')
+    assert.match(warn.text, /437,00 €/)
+    // Wiederöffnen geht (E10); W1 korrigieren
+    await reopen(s)
+    const open = await s.api<Closed>('/api/settlement/2025')
+    assert.equal(open.invoicePending?.find((p) => p.tenancyId === shop.id)?.notices[0]?.code, 'vat.option-withdrawn', 'schon vor dem Abschluss zu sehen')
+    assert.equal((await send(s, 'PUT', `/api/costItems/${hauswart.id}`, { amountCents: 250000, inputVatCents: 39916 })).status, 200)
+    const body = await close(s)
+    assert.deepEqual(body.invoices.issued, [], 'für den Laden keine Zeile K')
+    assert.equal(body.invoices.pending.find((p) => p.tenancyId === shop.id)?.notices[0]?.code, 'vat.option-withdrawn')
+    assert.deepEqual((await archive(s)).map((r) => r.number), [first], 'Archiv unverändert')
+    const after = await s.api<Closed>('/api/settlement/2025')
+    assert.equal(statementOf(after, shop.id).invoice?.number, first, 'die alte Rechnung bleibt maßgeblich')
+    assert.notEqual(statementOf(after, w1.id).totalShareCents, 0)
+    assert.equal(after.invoicePending?.find((p) => p.tenancyId === shop.id)?.notices[0]?.code, 'vat.option-withdrawn')
+    // Zustimmung eingetragen, neu abgeschlossen: Berichtigung ohne Steuer
+    await setVat(s, shop, withdrawn('2027-09-01'))
+    await reopen(s)
+    const [k] = (await close(s)).invoices.issued
+    assert.ok(k, 'Berichtigung ausgestellt')
+    const row = (await archive(s)).find((r) => r.number === k) ?? assert.fail('K fehlt')
+    assert.deepEqual([row.kind, row.corrects, row.reason], ['K', first, 'withdrawn'])
+    const model = JSON.parse(row.model) as { charge: { costsCents: number; outputVatCents: number } }
+    assert.deepEqual([model.charge.costsCents, model.charge.outputVatCents], [250400 + 4800, 0])
+  })
+})
+
+test('G4b Wegfall beim Mieter: Antwort „Nein“, Berichtigung sofort angeboten und beim neuen Abschluss ausgestellt (usageLeft)', async () => {
+  await withServer(async (s) => {
+    const { shop } = await caseC1(s)
+    const [first] = (await close(s)).invoices.issued
+    await setVat(s, shop, [OPTED], [{ year: 2025, answer: 'no', areaM2: null, confirmedOn: '2027-05-02' }])
+    const offer = (await s.api<Closed>('/api/settlement/2025')).invoicePending?.find((p) => p.tenancyId === shop.id)?.notices[0] ?? assert.fail('kein Angebot')
+    assert.equal(offer.code, 'vat.option-refused')
+    assert.match(offer.text, /§ 14c Abs\. 1 Satz 2/)
+    await reopen(s)
+    const [k] = (await close(s)).invoices.issued
+    const row = (await archive(s)).find((r) => r.number === k) ?? assert.fail('K fehlt')
+    assert.deepEqual([row.kind, row.corrects, row.reason], ['K', first, 'usageLeft'])
+    assert.equal((JSON.parse(row.model) as { charge: { costsCents: number } }).charge.costsCents, 250400)
+    assert.deepEqual((await s.api<Closed>('/api/settlement/2025')).invoicePending ?? [], [])
+  })
+})
+
+test('Guthaben nach Abschluss ist keine Berichtigung: die Zahlung ändert nichts am Archiv', async () => {
+  await withServer(async (s) => {
+    const { shop } = await caseC1(s)
+    await close(s)
+    const res = await send(s, 'POST', '/api/payments', { tenancyId: shop.id, date: '2027-04-01', amountCents: -11900, kind: 'settlement', note: 'Guthaben ausgezahlt' })
+    assert.equal(res.status, 201, await res.clone().text())
+    assert.deepEqual((await s.api<Closed>('/api/settlement/2025')).invoicePending ?? [], [])
+    const again = await send(s, 'POST', '/api/settlement/2025/invoices')
+    assert.equal(again.status, 200)
+    assert.deepEqual((await jsonOf<{ issued: string[] }>(again)).issued, [])
+    assert.equal((await archive(s)).length, 1)
+  })
+})

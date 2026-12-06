@@ -11,6 +11,8 @@ import type { SnapshotCostItem, SnapshotUnit } from '../src/snapshot.ts'
 import { calendarPeriod } from '../../shared/period.ts'
 import { chargeInvariantProblems, invoicePayableCents, splitCharge } from '../../shared/vat.ts'
 import { INFORMATIONAL } from '../../shared/notices.ts'
+import { correctionPlan, invoiceModelOf, standingNotices, toCii } from '../src/invoice.ts'
+import { en16931Violations } from '../src/eInvoice/write.ts'
 import type { MonthVat, TenancyVatStep } from '../../shared/types.ts'
 
 const settle = (c5 = false) => computeSettlement(snapshotOf(caseC({ option: false, c5 }), VAT_CASE_YEAR))
@@ -567,4 +569,75 @@ test('Rechenweg C3: Zeile des Ladens nennt darin Umsatzsteuer 21,29 € von 53,2
   assert.deepEqual(tail, [['darin Umsatzsteuer', '21,29 € (von 53,22 € auf der Rechnung, im Verhältnis Ihres Anteils)'], ['Ihr Anteil netto', '112,04 €']])
   const w1 = statementOf(s, 't-w1').rows.find((r) => r.costItemId === 'strom') ?? assert.fail('Zeile fehlt')
   assert.ok(!(w1.steps ?? []).some((x) => x.label === 'darin Umsatzsteuer'))
+})
+
+// ---------- G4 und G4b: Ende der Umsatzsteuer nach ausgestellter Rechnung (Plan S1-7.2, E10; Spezifikation 3, 5.6, 15.16) ----------
+
+const G4_CTX = {
+  landlord: { name: 'Erna Eigen', address: 'Lindenweg 2, 12345 Musterstadt', taxNumber: '12/345/67890', vatId: null, iban: null, smallBusiness: false, paymentDeadlineDays: 30 },
+  buyer: { name: 'Laden GmbH', address: 'Hauptstr. 5, 12345 Musterstadt' },
+  premises: 'Laden, Hauptstr. 5, 12345 Musterstadt',
+  periodStart: `${VAT_CASE_YEAR}-01-01`, periodEnd: `${VAT_CASE_YEAR}-12-31`,
+  prepaymentAnswer: 'yes' as const, propertyCode: 'HS4K',
+}
+const OPTED: TenancyVatStep = { from: '2020-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }
+const withdrawnFrom = (consentOn: string | null): TenancyVatStep[] =>
+  [OPTED, { from: `${VAT_CASE_YEAR}-01`, treatment: 'exempt', onTop: 'no', amountsBasis: 'net', optedAreaM2: null, endReason: 'withdrawn', consentOn }]
+// Die Rechnung aus C1, wie sie am 15.03. des Folgejahres ausgestellt wurde.
+const issuedC1 = () => invoiceModelOf(statementOf(settleOption(), 't-laden'), G4_CTX, 'HS4K-B-2025-M7K3-20260315093012', '2026-03-15', null)
+
+test('G4 Rücknahme der Option nach ausgestellter Rechnung: ohne Zustimmung keine Berichtigung, vat.option-withdrawn nennt 437,00 und die drei Schritte', () => {
+  const prev = issuedC1()
+  assert.equal(prev.charge.outputVatCents, 43700)
+  const vat = withdrawnFrom(null)
+  const st = statementOf(settleOption({ vat }), 't-laden')
+  assert.equal(chargeOfShop(settleOption({ vat })).costsCents, 250400, 'ohne Option trägt der Laden brutto wie in D')
+  const plan = correctionPlan(prev, st, { vat, vatConfirmations: [] })
+  assert.equal(plan.action, 'blocked')
+  const notice = plan.action === 'blocked' ? plan.notices[0] : assert.fail('keine Sperre')
+  assert.equal(notice.code, 'vat.option-withdrawn')
+  assert.equal(notice.level, 'warning')
+  assert.match(notice.text, /437,00 €/)
+  assert.match(notice.text, /HS4K-B-2025-M7K3-20260315093012/)
+  assert.match(notice.text, /§ 14c Abs\. 1 Satz 3/)
+  assert.match(notice.text, /Vorsteuer/)
+  assert.match(notice.text, /schriftlich/)
+  assert.match(notice.text, /Zustimmung/)
+  assert.deepEqual(standingNotices(prev, st, { vat, vatConfirmations: [] }).map((n) => n.code), ['vat.option-withdrawn'])
+})
+
+test('G4: W1 korrigierbar, für den Laden keine Berichtigung, solange die Zustimmung fehlt; unverändert bleibt die Rechnung', () => {
+  const prev = issuedC1()
+  // W1 ändert sich, der Laden nicht: keine neue Rechnung für ihn
+  assert.deepEqual(correctionPlan(prev, statementOf(settleOption(), 't-laden'), { vat: [OPTED], vatConfirmations: [] }), { action: 'keep' })
+})
+
+test('G4 nach Zustimmung (consentOn 2027-09-01): Berichtigung K ohne Steuer, costsCents 250400, reason withdrawn, EN 16931 ohne Verletzung', () => {
+  const prev = issuedC1()
+  const vat = withdrawnFrom('2027-09-01')
+  const st = statementOf(settleOption({ vat }), 't-laden')
+  const plan = correctionPlan(prev, st, { vat, vatConfirmations: [] })
+  assert.deepEqual(plan, { action: 'issue', reason: 'withdrawn' })
+  const k = invoiceModelOf(st, G4_CTX, 'HS4K-K-2025-M7K3-20270915093012', '2027-09-15', { number: prev.number, date: prev.issuedOn }, 'K', { reason: 'withdrawn', eInvoice: prev.eInvoice })
+  assert.deepEqual([k.kind, k.reason, k.charge.costsCents, k.charge.outputVatCents, k.eInvoice], ['K', 'withdrawn', 250400, 0, true])
+  const cii = toCii(k)
+  assert.equal(cii.typeCode, '384')
+  assert.deepEqual(cii.precedingInvoice, { number: prev.number, date: '2026-03-15' })
+  assert.deepEqual(en16931Violations(cii), [])
+  assert.ok(cii.notes.some((n) => n.includes(`Berichtigung der Rechnung Nr. ${prev.number} vom 15.03.2026`)), cii.notes.join(' | '))
+  assert.deepEqual(standingNotices(prev, st, { vat, vatConfirmations: [] }).map((n) => n.code), [], 'mit Zustimmung keine Warnung mehr')
+})
+
+test('G4b Wegfall beim Mieter: Antwort „Nein“ für das Jahr, Berichtigung sofort angeboten (reason usageLeft)', () => {
+  const prev = issuedC1()
+  const confirmations = [{ year: VAT_CASE_YEAR, answer: 'no' as const, areaM2: null, confirmedOn: '2026-05-02' }]
+  const st = statementOf(settleOption({ confirmations }), 't-laden')
+  assert.equal(st.charge?.outputVatCents, 0)
+  assert.ok(settleOption({ confirmations }).notices.some((n) => n.code === 'vat.option-refused'))
+  assert.deepEqual(correctionPlan(prev, st, { vat: [OPTED], vatConfirmations: confirmations }), { action: 'issue', reason: 'usageLeft' })
+  // Der abgeschlossene Stand trägt noch die Steuer: angeboten wird die Berichtigung, ohne Zustimmung
+  const offer = standingNotices(prev, statementOf(settleOption(), 't-laden'), { vat: [OPTED], vatConfirmations: confirmations })
+  assert.deepEqual(offer.map((n) => n.code), ['vat.option-refused'])
+  assert.match(offer[0].text, /§ 14c Abs\. 1 Satz 2/)
+  assert.match(offer[0].text, /wieder und schließen Sie sie neu ab/)
 })
