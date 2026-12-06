@@ -2,12 +2,15 @@
 // Jahresplan im Reiter „Anstehend“ (#801, Entwurf 2026-12-05 9.3): Umschalter „Liste | Jahresplan“, gemerkt im Browser
 // (Voreinstellung Liste), Jahr blättern mit ‹ ›, ein fälliger Punkt öffnet „Erledigt eintragen“ vorbelegt, ein Haken die Arbeit.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { UIProvider } from '../components/feedback'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import type { CustomReminder, Equipment, WorkEntry } from '../../../shared/types.ts'
 import type { Unit } from '../types'
 import Wartung from './Wartung'
+import YearPlan from '../components/YearPlan'
+import { dutyGroups } from '../dutyView'
+import { YEAR_PLAN_VIEW_KEY } from '../yearPlan'
 
 const works: WorkEntry[] = [{
   id: 'w1', propertyId: 'p1', unitId: null, equipmentId: 'lift', dutyKey: 'elevator.main', kind: 'inspection', contractor: 'Prüfstelle',
@@ -96,4 +99,36 @@ test('die gewählte Ansicht bleibt nach dem Neuladen', async () => {
   page()
   expect((await screen.findByRole('button', { name: 'Jahresplan' })).getAttribute('aria-pressed')).toBe('true')
   expect(screen.getByRole('table', { name: 'Jahresplan 2026' })).toBeTruthy()
+})
+
+// Durchsicht M3: Ein Sprung zur Gruppe zeigt die Liste, ohne die gemerkte Wahl zu ändern, und fokussiert nach dem Zeichnen.
+test('Sprung zur Gruppe bei gemerktem Jahresplan: Liste, Fokus auf der Überschrift, Wahl bleibt', async () => {
+  localStorage.setItem(YEAR_PLAN_VIEW_KEY, 'plan')
+  render(<UIProvider><Wartung units={units} tenancies={[]} focus={{ kind: 'duties', group: 'missingDate' }} onFocusDone={() => {}} /></UIProvider>)
+  await waitFor(() => expect(document.activeElement?.textContent).toBe('Datum der letzten Prüfung fehlt'))
+  expect(localStorage.getItem(YEAR_PLAN_VIEW_KEY)).toBe('plan')
+  expect(screen.getByRole('button', { name: 'Liste' }).getAttribute('aria-pressed')).toBe('true')
+})
+
+// Durchsicht S4/S5: Zellen ohne Knopfrahmen, überfällig mit eigenem Zeichen, im Druck mit dem Objekt.
+test('Zellen: eigener Knopf, überfällig mit anderem Zeichen als fällig, Legende mit beiden; Druckzeile nennt das Objekt', () => {
+  const today = '2026-12-05'
+  const items = [
+    { id: 'a:x', equipmentId: 'a', dutyKey: 'elevator.main', title: 'Hauptprüfung', rank: 'due' as const, lawParam: 'x', applies: 'yes' as const,
+      intervalMonths: 24, calendarYears: false, lastDoneOn: '2024-10-01', nextDue: '2026-10-01', latestDue: null, responsible: 'landlord' as const,
+      costCategory: null, note: null, lastDoneMissing: false, equipmentLabel: 'Aufzug', kindLabel: 'Aufzug', unitId: null, unitName: null, meterId: null, norm: 'x', setting: null },
+    { id: 'b:x', equipmentId: 'b', dutyKey: 'elevator.interim', title: 'Zwischenprüfung', rank: 'due' as const, lawParam: 'x', applies: 'yes' as const,
+      intervalMonths: 24, calendarYears: false, lastDoneOn: '2025-12-20', nextDue: '2026-12-20', latestDue: null, responsible: 'landlord' as const,
+      costCategory: null, note: null, lastDoneMissing: false, equipmentLabel: 'Aufzug', kindLabel: 'Aufzug', unitId: null, unitName: null, meterId: null, norm: 'x', setting: null },
+  ] satisfies DutyListItem[]
+  render(<YearPlan groups={dutyGroups(items, today)} works={[]} today={today} propertyName="Lindenweg 12" onDone={() => {}} />)
+  const overdue = screen.getByRole('button', { name: /Hauptprüfung, Aufzug: überfällig seit Oktober 2026/ })
+  const due = screen.getByRole('button', { name: /Zwischenprüfung, Aufzug: fällig im Dezember 2026/ })
+  expect(overdue.classList.contains('btn')).toBe(false)
+  expect(overdue.classList.contains('plan-cell')).toBe(true)
+  expect(overdue.textContent).not.toBe(due.textContent)
+  const legend = screen.getByText(/fällig/, { selector: 'p[data-year-plan-legend]' })
+  expect(legend.textContent).toContain(`${overdue.textContent} überfällig`)
+  expect(legend.textContent).toContain(`${due.textContent} fällig`)
+  expect(screen.getByText('Lindenweg 12: Jahresplan 2026', { selector: '.print-only' })).toBeTruthy()
 })

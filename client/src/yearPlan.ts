@@ -3,17 +3,24 @@
 // `DutyBundle`), Monate eines Jahres als Spalten.
 //
 // - **Fällig** ist der nächste Termin des Servers (`nextDue`) und, mit festem Abstand, jeder weitere Termin danach; ein
-//   Jahr vor dem nächsten Termin zeigt keinen. Vor heute heißt er überfällig (Farbe wie die Liste).
+//   Jahr vor dem nächsten Termin zeigt keinen. Die Farbe rechnet dieselbe Regel wie die Liste (`dutyLevelAt`): rot
+//   (`overdue`) nur eine gesetzliche Frist, die vorbei ist; eine Empfehlung erst nach ihrem spätesten Tag gelb.
+// - **Überfällig** rechnet nicht weiter: Den nächsten Termin setzt erst die erledigte Arbeit. Im Jahr des Termins steht er
+//   in seinem Monat; liegt er in einem Vorjahr, steht die Marke im laufenden Jahr im Monat von heute, und die Zeile sagt
+//   „überfällig seit MM/JJJJ“ (`overdueSince`). Spätere Jahre zeigen nichts.
 // - **Erledigt** ist eine eingetragene Arbeit mit derselben Pflicht an einem Gerät der Zeile; sie geht im selben Monat vor.
 // - **Nie rot wegen eines unbekannten Datums**: Fehlt das Datum der letzten Prüfung oder ist eine Frage offen, steht die
-//   Zeile ohne Termin mit dem Grund da (`missing`); Ausgeschaltetes steht nicht im Plan.
+//   Zeile ohne Termin mit dem Grund da (`missing`); ebenso, was die Gemeinschaft oder der Mieter veranlasst und was nur
+//   zur Information dient (Zuständigkeit als Grund, ohne Punkt). Ausgeschaltetes steht nicht im Plan.
 // - Eigene Termine stehen nur in der Liste darunter, nicht im Plan.
-import { DUTY_GROUP_TITLES, type DutyBundle, type DutyGroup } from './dutyView'
+import { DUTY_GROUP_TITLES, dutyLevelAt, type DutyBundle, type DutyGroup, type DutyLevel } from './dutyView'
 import type { WorkEntry } from '../../shared/types.ts'
 
 export type YearPlanState = 'due' | 'overdue' | 'done'
-export type YearPlanCell = { month: number; state: YearPlanState; ref: { kind: 'duty' | 'work'; id: string } }
-export type YearPlanRow = { key: string; label: string; where: string; missing: string | null; bundle: DutyBundle; months: YearPlanCell[] }
+export type YearPlanCell = { month: number; state: YearPlanState; level: DutyLevel; ref: { kind: 'duty' | 'work'; id: string } }
+export type YearPlanRow = {
+  key: string; label: string; where: string; missing: string | null; overdueSince: string | null; bundle: DutyBundle; months: YearPlanCell[]
+}
 
 const addMonthsIso = (iso: string, n: number): string => {
   const [y, m, d] = iso.split('-').map(Number) as [number, number, number]
@@ -41,6 +48,9 @@ const MISSING: Readonly<Partial<Record<DutyGroup['key'], string>>> = {
   missingDate: 'Datum fehlt',
   unknown: 'Angabe fehlt',
   noDate: DUTY_GROUP_TITLES.noDate,
+  community: DUTY_GROUP_TITLES.community,
+  tenant: DUTY_GROUP_TITLES.tenant,
+  info: DUTY_GROUP_TITLES.info,
 }
 
 export function yearPlan(groups: readonly DutyGroup[], works: readonly WorkEntry[], year: number, today: string): YearPlanRow[] {
@@ -51,10 +61,21 @@ export function yearPlan(groups: readonly DutyGroup[], works: readonly WorkEntry
     for (const bundle of group.bundles) {
       const cells = new Map<number, YearPlanCell>()
       const first = bundle.rows[0]?.item
-      if (first && missing === null && first.nextDue) {
-        for (const due of dueDates(first.nextDue, first.intervalMonths, year)) {
-          const month = Number(due.slice(5, 7))
-          cells.set(month, { month, state: due < today ? 'overdue' : 'due', ref: { kind: 'duty', id: bundle.id } })
+      let overdueSince: string | null = null
+      if (first && missing === null && first.nextDue && first.rank !== 'info') {
+        const { rank, nextDue, latestDue } = first
+        const put = (date: string, month: number) => {
+          const level = dutyLevelAt({ rank, nextDue: date, latestDue: date === nextDue ? latestDue : null }, today)
+          cells.set(month, { month, state: level === 'overdue' ? 'overdue' : 'due', level, ref: { kind: 'duty', id: bundle.id } })
+        }
+        if (nextDue < today) {
+          if (Number(nextDue.slice(0, 4)) === year) put(nextDue, Number(nextDue.slice(5, 7)))
+          else if (Number(today.slice(0, 4)) === year) {
+            put(nextDue, Number(today.slice(5, 7)))
+            overdueSince = `${nextDue.slice(5, 7)}/${nextDue.slice(0, 4)}`
+          }
+        } else {
+          for (const due of dueDates(nextDue, first.intervalMonths, year)) put(due, Number(due.slice(5, 7)))
         }
       }
       // Erledigt: dieselbe Pflicht an einem Gerät der Zeile, im gewählten Jahr; die jüngste Arbeit des Monats zählt.
@@ -65,10 +86,10 @@ export function yearPlan(groups: readonly DutyGroup[], works: readonly WorkEntry
         .sort((a, b) => (a.doneOn < b.doneOn ? -1 : a.doneOn > b.doneOn ? 1 : a.id < b.id ? -1 : 1))
       for (const w of done) {
         const month = Number(w.doneOn.slice(5, 7))
-        cells.set(month, { month, state: 'done', ref: { kind: 'work', id: w.id } })
+        cells.set(month, { month, state: 'done', level: 'neutral', ref: { kind: 'work', id: w.id } })
       }
       rows.push({
-        key: bundle.id, label: bundle.title, where: bundle.where, missing, bundle,
+        key: bundle.id, label: bundle.title, where: bundle.where, missing, overdueSince, bundle,
         months: [...cells.values()].sort((a, b) => a.month - b.month),
       })
     }

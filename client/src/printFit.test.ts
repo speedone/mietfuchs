@@ -55,6 +55,13 @@ describe('Breite des Satzspiegels', () => {
     expect(pageContentWidthPx(null, null)).toBeCloseTo(702.99, 1)
   })
 
+  // Jahresplan (#801): `@page { size: A4 landscape }` misst gegen 297 mm Breite, nicht gegen das Hochformat.
+  it('A4 quer: die Breite des Satzspiegels aus `size`', () => {
+    expect(pageContentWidthPx('12mm', '12mm', 'A4 landscape')).toBeCloseTo(1031.81, 1)
+    expect(pageContentWidthPx('12mm', '12mm', 'landscape')).toBeCloseTo(1031.81, 1)
+    expect(pageContentWidthPx('12mm', '12mm', 'A4')).toBeCloseTo(702.99, 1)
+  })
+
   // #735: In Firefox druckt die Seite ohne Rand, die 12 mm hält der Innenabstand von body frei. Gemessen wird dann gegen
   // die Seite abzüglich dieses Abstands, sonst fiele erst über 210 mm auf, was über 198 mm hinausragt.
   it('ohne Seitenrand zählt der Innenabstand von body', () => {

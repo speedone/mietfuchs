@@ -61,7 +61,12 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   onOpenWork?: (work: WorkEntry) => void
 }) {
   const [planView, setPlanViewState] = useState<YearPlanView>(storedPlanView)
+  // Ein Sprung zur Gruppe zeigt die Liste, ohne die gemerkte Wahl zu ändern (Durchsicht M3); erst die nächste Wahl gilt.
+  const [listForJump, setListForJump] = useState(false)
+  const shownView: YearPlanView = listForJump ? 'list' : planView
+  const [groupJump, setGroupJump] = useState<DutyGroupKey | null>(null)
   const setPlanView = (v: YearPlanView) => {
+    setListForJump(false)
     setPlanViewState(v)
     try { localStorage.setItem(YEAR_PLAN_VIEW_KEY, v) } catch { /* ohne Speicher gilt die Wahl, solange die Seite offen ist */ }
   }
@@ -88,16 +93,9 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   useEffect(() => {
     if (!focus || !duties || !reminders) return
     if (focus.kind === 'group') {
-      // Sammelzeile des Cockpits (Durchsicht S1): zur Überschrift der Gruppe; gibt es sie nicht mehr, bleibt der Reiter oben.
-      // Eine eingeklappte Gruppe klappt vorher auf.
-      const fold = document.querySelector<HTMLDetailsElement>(`details[data-duty-fold="${focus.key}"]`)
-      if (fold) fold.open = true
-      const heading = document.querySelector<HTMLElement>(`[data-duty-group="${focus.key}"] h2, [data-duty-group="${focus.key}"] h3`)
-      if (heading) {
-        heading.setAttribute('tabindex', '-1')
-        heading.scrollIntoView?.({ block: 'start' })
-        heading.focus()
-      }
+      // Sammelzeile des Cockpits (Durchsicht S1): zur Überschrift der Gruppe, in der Liste; der Fokus folgt nach dem Zeichnen.
+      setListForJump(true)
+      setGroupJump(focus.key)
     } else if (focus.kind === 'done') {
       // „Erledigt eintragen“ aus dem Cockpit: die Arbeit für die Prüfungen, die es noch gibt.
       const items = duties.items.filter((i) => i.equipmentId !== null && focus.ids.includes(i.id))
@@ -114,6 +112,21 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
     }
     onFocusDone()
   }, [focus, duties, reminders, onFocusDone, onDone])
+
+  // Nach dem Zeichnen der Liste: zur Überschrift der Gruppe; gibt es sie nicht mehr, bleibt der Reiter oben. Eine
+  // eingeklappte Gruppe klappt vorher auf.
+  useEffect(() => {
+    if (groupJump === null || shownView !== 'list') return
+    const fold = document.querySelector<HTMLDetailsElement>(`details[data-duty-fold="${groupJump}"]`)
+    if (fold) fold.open = true
+    const heading = document.querySelector<HTMLElement>(`[data-duty-group="${groupJump}"] h2, [data-duty-group="${groupJump}"] h3`)
+    if (heading) {
+      heading.setAttribute('tabindex', '-1')
+      heading.scrollIntoView?.({ block: 'start' })
+      heading.focus()
+    }
+    setGroupJump(null)
+  }, [groupJump, shownView])
 
   const today = duties?.today ?? ''
   const groups = duties ? dutyGroups(duties.items, today) : []
@@ -136,14 +149,14 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
         {groups.length > 0 && (
           <div role="group" aria-label="Ansicht" className="flex gap-2 mb-4 no-print">
             {(['list', 'plan'] as const).map((v) => (
-              <button key={v} type="button" className={planView === v ? 'btn small' : 'btn small secondary'} aria-pressed={planView === v}
+              <button key={v} type="button" className={shownView === v ? 'btn small' : 'btn small secondary'} aria-pressed={shownView === v}
                 onClick={() => setPlanView(v)}>{VIEW_LABELS[v]}</button>
             ))}
           </div>
         )}
-        {groups.length > 0 && planView === 'plan' && (
+        {groups.length > 0 && shownView === 'plan' && (
           <Card title="Jahresplan">
-            <YearPlan groups={groups} works={works} today={today} onDone={onDone} onOpenWork={onOpenWork} />
+            <YearPlan groups={groups} works={works} today={today} propertyName={propertyName} onDone={onDone} onOpenWork={onOpenWork} />
           </Card>
         )}
         {groups.length === 0
@@ -152,9 +165,9 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
               Noch keine Prüfungen. Sie ergeben sich aus der Ausstattung, etwa Rauchwarnmeldern, Heizung oder Aufzug.
             </EmptyState>
           )
-          : planView === 'list' && top.length === 0 && <p>{`In den nächsten ${DUTY_SOON_DAYS} Tagen steht keine Prüfung an, und keine Angabe fehlt.`}</p>}
-        {planView === 'list' && top.map((g) => <DutyGroupCard key={g.key} group={g} onSet={(item) => setEditing({ kind: 'duty', item })} onWork={onWork} onDocument={onDocument} onDone={onDone} />)}
-        {planView === 'list' && folded.map(({ group: g, label }) => (
+          : shownView === 'list' && top.length === 0 && <p>{`In den nächsten ${DUTY_SOON_DAYS} Tagen steht keine Prüfung an, und keine Angabe fehlt.`}</p>}
+        {shownView === 'list' && top.map((g) => <DutyGroupCard key={g.key} group={g} onSet={(item) => setEditing({ kind: 'duty', item })} onWork={onWork} onDocument={onDocument} onDone={onDone} />)}
+        {shownView === 'list' && folded.map(({ group: g, label }) => (
           <details key={g.key} data-duty-fold={g.key} className="mb-4">
             <summary>{label}</summary>
             <DutyGroupCard group={g} onSet={(item) => setEditing({ kind: 'duty', item })} onWork={onWork} onDocument={onDocument} onDone={onDone} />

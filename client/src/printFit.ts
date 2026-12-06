@@ -16,6 +16,7 @@
 // nie (print-width-check.mjs prüft das in jedem Fall).
 const MM = 96 / 25.4
 const A4_WIDTH_MM = 210
+const A4_HEIGHT_MM = 297
 const DEFAULT_MARGIN = '12mm' // letter.css
 const REM = 16
 export const PRINT_FIT = 'print-fit'
@@ -33,9 +34,11 @@ export function lengthPx(value: string | null | undefined): number | null {
 }
 
 // Breite des Satzspiegels auf A4. Letter ist breiter; A4 ist die strengere Annahme.
-export function pageContentWidthPx(marginLeft: string | null, marginRight: string | null): number {
+// `size` aus `@page`: quer (Jahresplan, #801, `pageCss` von startPrint) ist die Seite 297 mm breit, sonst A4 hoch.
+export function pageContentWidthPx(marginLeft: string | null, marginRight: string | null, size: string | null = null): number {
   const fallback = lengthPx(DEFAULT_MARGIN) ?? 0
-  return A4_WIDTH_MM * MM - (lengthPx(marginLeft) ?? fallback) - (lengthPx(marginRight) ?? fallback)
+  const paper = size !== null && /\blandscape\b/.test(size) ? A4_HEIGHT_MM : A4_WIDTH_MM
+  return paper * MM - (lengthPx(marginLeft) ?? fallback) - (lengthPx(marginRight) ?? fallback)
 }
 
 // Wie weit der Druck reichen darf: der Satzspiegel abzüglich des Innenabstands von body. Den gibt es nur, wo die Seite
@@ -122,14 +125,17 @@ function readRules(doc: Document): { media: CSSMediaRule[]; pages: CSSPageRule[]
 function pageWidth(pages: CSSPageRule[]): number {
   let left: string | null = null
   let right: string | null = null
+  let size: string | null = null
   for (const page of pages) {
     if (page.selectorText.trim() !== '') continue
     const l = page.style.getPropertyValue('margin-left')
     const r = page.style.getPropertyValue('margin-right')
+    const z = page.style.getPropertyValue('size')
     if (l) left = l
     if (r) right = r
+    if (z) size = z
   }
-  return pageContentWidthPx(left, right)
+  return pageContentWidthPx(left, right, size)
 }
 
 type Reach = { left: number; right: number }
