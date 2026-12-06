@@ -308,3 +308,12 @@ test('Frist der Rechnung (#316): bis 30.06.2027, ab 31.05.2027 offen, danach abg
   expect(at('2027-05-31', true).level).toBe('open')
   expect(at('2027-07-01', true).level).toBe('overdue')
 })
+
+test('Frist der Rechnung H (#316, R4): Titel nennt Heizkosten und Anlage, Sprung ohne Abrechnungszeitraum', () => {
+  const item: UpcomingDeadline = { kind: 'invoiceDue', id: 'vat.invoice-due:heating:p1:2025-07:laden', date: '2026-12-31', period: calendarPeriod(2025), label: '2025/2026', tenancyId: 'laden', tenantName: 'Bäckerei Korn', plantId: 'p1', plantName: 'Gaskessel', warning: true }
+  const row = upcomingRows({ today: '2026-12-10', until: '2027-03-31', items: [item] })[0]
+  expect(row.title).toBe('Rechnung Heizkosten 2025/2026 ausstellen (Gaskessel)')
+  expect(plain(row.detail)).toContain('getrennte Heizkostenabrechnung')
+  expect(plain(row.detail)).toContain('§ 26a Abs. 2 Nr. 1 UStG')
+  expect(row.action).toEqual({ label: 'Zur Abrechnung', tab: 'abrechnung' })
+})

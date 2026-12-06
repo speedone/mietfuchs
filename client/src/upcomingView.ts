@@ -105,6 +105,14 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
       })
     case 'invoiceDue':
       // #316 (S1-7.1): § 14 Abs. 2 Satz 2, § 26a Abs. 2 Nr. 1 UStG; ab 30 Tagen vor dem Ende offen (Server, `warning`).
+      // R4: die Rechnung H der getrennten Heizkostenabrechnung je Anlage und Heizperiode; der Sprung geht auf die Seite
+      // Abrechnung, die Heizperiode wählt der Nutzer dort (`period` ist die Heizperiode, kein Abrechnungszeitraum).
+      if (item.plantName !== undefined) return row(overdue ? 'overdue' : item.warning ? 'open' : 'info', {
+        title: `Rechnung Heizkosten ${item.label} ausstellen (${item.plantName})`,
+        when: overdue ? `am ${date} abgelaufen` : `bis ${date} (${dueText(item.date, today)})`,
+        detail: `Für ${item.tenantName} steht noch keine Rechnung über die getrennte Heizkostenabrechnung im Archiv. ${INVOICE_DUE_SENTENCE}`,
+        action: { label: 'Zur Abrechnung', tab: 'abrechnung' },
+      })
       return row(overdue ? 'overdue' : item.warning ? 'open' : 'info', {
         title: `Rechnung ${item.label} ausstellen`,
         when: overdue ? `am ${date} abgelaufen` : `bis ${date} (${dueText(item.date, today)})`,

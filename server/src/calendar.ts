@@ -98,7 +98,7 @@ function wordingOf(item: UpcomingDeadline): Wording | null {
       }
     case 'invoiceDue':
       return {
-        title: `Rechnung ${item.label} ausstellen (Frist)`,
+        title: item.plantName !== undefined ? `Rechnung Heizkosten ${item.label} ausstellen, ${item.plantName} (Frist)` : `Rechnung ${item.label} ausstellen (Frist)`,
         details: [INVOICE_DUE_SENTENCE],
         personal: [`Mieter: ${item.tenantName}`],
       }
