@@ -192,4 +192,20 @@ describe('lostTaxOf und Frage 11 ohne Ende (N2)', () => {
     if (!('body' in r)) throw new Error('Rumpf erwartet')
     expect(r.body.vat?.map((s) => [s.from, s.treatment])).toEqual([['2025-01', 'opted']])
   })
+  // Durchsicht B2: Ohne geladenes Archiv (noch nicht da, Fehler) oder nach der Berichtigung ist `lostFrom` null; die
+  // gespeicherte Stufe mit Grund und Tag der Zustimmung ging beim Speichern verloren.
+  it('behält die gespeicherte Stufe mit Grund, auch wenn das Archiv nicht geladen ist', () => {
+    const stored = [{ ...opted('2025-01'), treatment: 'exempt' as const, onTop: 'no' as const, endReason: 'misentered' as const, consentOn: '2027-09-15' }, opted('2025-07')]
+    const r = vatBody(vatFormOf({ vat: stored }, 2025), '2024-01-01', '2027-10-01', null)
+    if (!('body' in r)) throw new Error('Rumpf erwartet')
+    expect(r.body.vat?.map((s) => [s.from, s.treatment, s.endReason, s.consentOn])).toEqual([['2025-01', 'exempt', 'misentered', '2027-09-15'], ['2025-07', 'opted', null, null]])
+    const onlyLost = [{ ...opted('2025-01'), treatment: 'exempt' as const, onTop: 'no' as const, endReason: 'usageLeft' as const }]
+    const n = vatBody(vatFormOf({ vat: onlyLost }, 2025), '2024-01-01', '2027-10-01', null)
+    if (!('body' in n)) throw new Error('Rumpf erwartet')
+    expect(n.body.vat?.map((s) => [s.from, s.treatment, s.endReason])).toEqual([['2025-01', 'exempt', 'usageLeft']])
+    // Entfernt nur, wer den Grund selbst zurücksetzt.
+    const gone = vatBody({ ...vatFormOf({ vat: stored }, 2025), lostReason: '' }, '2024-01-01', '2027-10-01', null)
+    if (!('body' in gone)) throw new Error('Rumpf erwartet')
+    expect(gone.body.vat?.map((s) => [s.from, s.treatment])).toEqual([['2025-07', 'opted']])
+  })
 })

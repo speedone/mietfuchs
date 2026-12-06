@@ -37,6 +37,9 @@ export type VatForm = {
   // später, Option entfernt). Gespeichert als Stufe „steuerfrei“ ab dem ersten solchen Monat (`lostTaxOf`), vor der Option.
   lostReason: '' | VatEndReason
   lostConsentOn: string
+  // Der Monat der gespeicherten Stufe mit diesem Grund (Durchsicht B2): Sie bleibt beim Speichern erhalten, auch wenn das
+  // Archiv nicht geladen ist oder nach der Berichtigung keine Monate mehr fehlen; nur ein zurückgesetzter Grund entfernt sie.
+  storedLostFrom?: string
   // Frage 10; gefragt erst bei der ersten Rechnung (S1-7), hier nur, wenn schon beantwortet.
   prepaymentInvoiced: VatInvoicedAnswer
   had: boolean
@@ -141,6 +144,7 @@ export function vatFormOf(t: Pick<Tenancy, 'vat' | 'vatConfirmations' | 'prepaym
     consentOn: end?.consentOn ?? '',
     lostReason: lost?.endReason ?? '',
     lostConsentOn: lost?.consentOn ?? '',
+    storedLostFrom: lost?.from ?? '',
     prepaymentInvoiced: invoiced?.answer ?? '',
     had: (t.vat?.length ?? 0) + (t.vatConfirmations?.length ?? 0) + (t.prepaymentInvoiced?.length ?? 0) > 0,
     storedVat: steps,
@@ -199,8 +203,10 @@ export type VatBody = { vat?: TenancyVatStep[] | null; vatConfirmations?: VatCon
 
 // Der Rumpf: die drei Listen ganz, wie jede Staffel. Ohne Option und ohne Gespeichertes geht nichts mit, sodass ein
 // Mietverhältnis ohne Umsatzsteuer gespeichert wird wie bisher. `today` gilt als Tag einer neuen Antwort „Nein oder weiß nicht“.
-// `lostFrom` (N2): erster Monat aus `lostTaxOf`; mit Grund geht dort eine Stufe „steuerfrei“ mit, sonst nichts.
-export function vatBody(f: VatForm, start: string, today: string, lostFrom: string | null = null): { body: VatBody } | { problems: Problem<VatField>[] } {
+// `lostFromArchive` (N2): erster Monat aus `lostTaxOf`; mit Grund geht dort eine Stufe „steuerfrei“ mit, sonst nichts. Ohne
+// ihn (Archiv nicht geladen, nichts mehr verloren) gilt der Monat der gespeicherten Stufe (Durchsicht B2).
+export function vatBody(f: VatForm, start: string, today: string, lostFromArchive: string | null = null): { body: VatBody } | { problems: Problem<VatField>[] } {
+  const lostFrom = lostFromArchive ?? ((f.storedLostFrom ?? '') !== '' ? f.storedLostFrom ?? null : null)
   const keepEmpty = f.keep.vat.length + f.keep.confirmations.length + f.keep.invoiced.length === 0
   if (f.agreed === 'no' && !f.had && keepEmpty) return { body: {} }
   const listOrNull = <T>(xs: T[]): T[] | null => (xs.length > 0 ? xs : null)
