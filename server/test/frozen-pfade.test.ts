@@ -33,6 +33,14 @@ function valuesAt(v: unknown, parts: readonly string[]): unknown[] {
 }
 const filled = (x: unknown): boolean => x !== undefined && x !== null && !(Array.isArray(x) && x.length === 0)
 
+
+// Pfade des Formats 2, die der Abschluss noch nicht schreibt, mit Grund. Der Leser (Übersicht, offene Posten, Vergleich)
+// steht schon; gefüllt werden sie erst mit S1-7 (#316: Rechnungsnummer beim Abschluss, E-Rechnung).
+const NOT_YET_WRITTEN: Record<string, string> = {
+  'statements[].invoice': 'die Rechnung legt erst der Abschluss ab #316 S1-7 an',
+  'statements[].invoice.number': 'die Rechnungsnummer vergibt erst der Abschluss ab #316 S1-7',
+  'statements[].invoice.eInvoiceFile': 'die E-Rechnung entsteht erst ab #316 S1-7',
+}
 test('Jeder Pfad des Speicherformats kommt in einem frisch abgeschlossenen Stand vor (#759)', { timeout: 240000 }, async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-pfade-'))
   const s = await startServerIn(dataDir, { NKA_TEST_TODAY: '2026-10-27' })
@@ -108,7 +116,10 @@ test('Jeder Pfad des Speicherformats kommt in einem frisch abgeschlossenen Stand
       beside.close()
     }
     assert.ok(stands.length >= 6, `nur ${stands.length} Stände`)
-    const missing = FROZEN_EXTRACT_PATHS.filter((p) => !stands.some((st) => valuesAt(st, p.split('.')).some(filled)))
+    // Eine Ausnahme, die die Berechnung inzwischen füllt, fällt weg (sonst prüfte niemand den Pfad).
+    const nowWritten = Object.keys(NOT_YET_WRITTEN).filter((p) => stands.some((st) => valuesAt(st, p.split('.')).some(filled)))
+    assert.deepEqual(nowWritten, [], 'Diese Pfade füllt die Berechnung inzwischen; die Ausnahme in NOT_YET_WRITTEN entfällt.')
+    const missing = FROZEN_EXTRACT_PATHS.filter((p) => !(p in NOT_YET_WRITTEN) && !stands.some((st) => valuesAt(st, p.split('.')).some(filled)))
     assert.deepEqual(missing, [], 'Diese Pfade des Speicherformats füllt die Berechnung in keinem Stand; benennt sie ein Feld um oder lässt es weg, läse das Folgejahr still nichts.')
   } finally {
     s.stop()

@@ -7,7 +7,7 @@
 // Abrechnung, flach, ohne Summenzeilen, damit sich filtern und summieren lässt. Wie die übrigen CSV-Dateien (taxReceipts.ts):
 // UTF-8 mit Byte-Order-Mark, Semikolon, CRLF, Beträge in Euro mit Komma ohne Tausenderpunkt, Datum `TT.MM.JJJJ`. **Die
 // Kopfzeile fällt unter die Kompatibilitätszusage** (export-zusage.test.ts): Spalten kommen nur ans Ende.
-import type { LetterBlock, NotSettled, Statement, StatementLetter } from '../../shared/types.ts'
+import type { LetterBlock, NotSettled, Statement, StatementCharge, StatementInvoice, StatementLetter } from '../../shared/types.ts'
 import {
   type OverviewAdjustment, type OverviewKind, type OverviewPart, type OverviewPrepaymentScope, type OverviewReasonCode, type OverviewRow,
   type OverviewSettledRow, type OverviewSplitSums, type OverviewState, type OverviewSums, type SettlementOverview, UNDISTRIBUTED_NOTE,
@@ -22,7 +22,13 @@ import { NewerFrozenFormat, openFrozen } from './frozenStand.ts'
 
 // ---------- Zeilen ----------
 
+// Umsatzsteuer (#316): von `charge` und `invoice` nur, was die Übersicht liest (so steht es auch im eingefrorenen Auszug,
+// `FrozenExtract`).
+export type OverviewCharge = Pick<StatementCharge, 'costsCents' | 'netCents' | 'exemptCents' | 'outputVatCents'> & {
+  prepayment: Pick<StatementCharge['prepayment'], 'vatCents' | 'openVatCents'>; balance: Pick<StatementCharge['balance'], 'netCents' | 'vatCents'>
+}
 export type StatementFields = Pick<Statement, 'tenancyId' | 'tenantName' | 'unitName' | 'periodStart' | 'periodEnd' | 'totalShareCents' | 'prepaymentCents' | 'balanceCents'>
+  & { charge?: OverviewCharge; invoice?: Pick<StatementInvoice, 'number' | 'eInvoiceFile'> }
 export type LetterFields = Pick<StatementLetter, 'adjustment' | 'texts'> & Partial<Pick<StatementLetter, 'ended'>>
 export type NotSettledFields = Pick<NotSettled, 'tenancyId' | 'tenantName' | 'unitName' | 'costModel' | 'heatingModel' | 'usageConflict'>
 
@@ -62,11 +68,23 @@ function endNoteOf(letter: LetterFields, ctx: Pick<RowContext, 'state'>, end: Te
   return end.from !== null && endsBefore(end.end, end.from) ? { end: end.end, before: end.from } : undefined
 }
 
+// Die Spalten der Umsatzsteuer einer Zeile (#316, S1-6c).
+function vatOfRow(c: OverviewCharge, prepaymentCents: number, invoice: StatementFields['invoice']): NonNullable<OverviewSettledRow['vat']> {
+  const prepaymentVatCents = c.prepayment.vatCents + c.prepayment.openVatCents
+  return {
+    netCents: c.netCents, exemptCents: c.exemptCents, outputVatCents: c.outputVatCents,
+    prepaymentNetCents: prepaymentCents - prepaymentVatCents, prepaymentVatCents,
+    balanceNetCents: c.balance.netCents, balanceVatCents: c.balance.vatCents,
+    invoiceNumber: invoice?.number ?? null, eInvoice: invoice ? invoice.eInvoiceFile !== null : null,
+  }
+}
+
 export function settledRow(st: StatementFields, letter: LetterFields | undefined, ctx: RowContext, end?: TenancyEnd): OverviewSettledRow {
   const base = {
     settled: true as const, kind: ctx.kind, tenancyId: st.tenancyId, tenantName: st.tenantName, unitName: st.unitName, plantName: ctx.plantName,
     periodLabel: ctx.periodLabel, periodFrom: st.periodStart, periodTo: st.periodEnd, state: ctx.state, caveat: openCaveat(ctx, st),
-    costsCents: st.totalShareCents, prepaymentCents: st.prepaymentCents, balanceCents: st.balanceCents, prepaymentScope: ctx.scope,
+    costsCents: st.charge?.costsCents ?? st.totalShareCents, prepaymentCents: st.prepaymentCents, balanceCents: st.balanceCents, prepaymentScope: ctx.scope,
+    ...(st.charge ? { vat: vatOfRow(st.charge, st.prepaymentCents, st.invoice) } : {}),
   }
   const none = { beforeMonthlyCents: null, beforeMissing: false, newMonthlyCents: null, changeMonthlyCents: null, fromMonth: null, heatingBeforeCents: null, heatingNewCents: null, heatingLabel: null }
   if (!letter) return { ...base, adjustment: 'noLetter', ended: false, ...none }
@@ -174,7 +192,19 @@ function statementOf(v: unknown): StatementFields | null {
   if (!isRecord(v)) return null
   const { tenancyId, tenantName, unitName, periodStart, periodEnd, totalShareCents, prepaymentCents, balanceCents } = v
   if (!text(tenancyId) || !text(tenantName) || !text(unitName) || !text(periodStart) || !text(periodEnd) || !num(totalShareCents) || !num(prepaymentCents) || !num(balanceCents)) return null
-  return { tenancyId, tenantName, unitName, periodStart, periodEnd, totalShareCents, prepaymentCents, balanceCents }
+  const charge = chargeOfStand(v.charge)
+  const invoice = isRecord(v.invoice) && text(v.invoice.number) ? { number: v.invoice.number, eInvoiceFile: text(v.invoice.eInvoiceFile) ? v.invoice.eInvoiceFile : null } : null
+  return { tenancyId, tenantName, unitName, periodStart, periodEnd, totalShareCents, prepaymentCents, balanceCents, ...(charge ? { charge } : {}), ...(invoice ? { invoice } : {}) }
+}
+
+// `charge` aus einem Stand des Formats 2 (#316), nur ganz lesbar; sonst gilt der Mieter als ohne Umsatzsteuer.
+function chargeOfStand(v: unknown): OverviewCharge | null {
+  if (!isRecord(v) || !isRecord(v.prepayment) || !isRecord(v.balance)) return null
+  const { costsCents, netCents, exemptCents, outputVatCents } = v
+  const { vatCents, openVatCents } = v.prepayment
+  const { netCents: balanceNet, vatCents: balanceVat } = v.balance
+  if (!num(costsCents) || !num(netCents) || !num(exemptCents) || !num(outputVatCents) || !num(vatCents) || !num(openVatCents) || !num(balanceNet) || !num(balanceVat)) return null
+  return { costsCents, netCents, exemptCents, outputVatCents, prepayment: { vatCents, openVatCents }, balance: { netCents: balanceNet, vatCents: balanceVat } }
 }
 
 // Das Anschreiben nur, soweit die Übersicht es braucht: die Anpassung und ob ihr Baustein im Brief steht. Fehlt es oder ist
@@ -241,13 +271,20 @@ export const OVERVIEW_CSV_HEADER = [
   'Kosten (EUR)', 'Vorauszahlungen (EUR)', 'Ergebnis (EUR)', 'Guthaben (EUR)', 'Nachzahlung (EUR)',
   'Anpassung', 'Vorauszahlung umfasst', 'Vorauszahlung bisher je Monat (EUR)', 'Vorauszahlung neu je Monat (EUR)', 'Änderung je Monat (EUR)', 'neu ab',
   'davon Heizung bisher je Monat (EUR)', 'davon Heizung neu je Monat (EUR)', 'Bezeichnung des Heizteils', 'Hinweis',
+  // Umsatzsteuer (#316, S1-6c, Spezifikation 5.8 Nr. 4): am Ende, ohne Umsatzsteuer leer
+  'Kosten netto (EUR)', 'steuerfrei (EUR)', 'Umsatzsteuer auf Kosten (EUR)', 'Vorauszahlungen netto (EUR)', 'Umsatzsteuer auf Vorauszahlungen (EUR)',
+  'Ergebnis netto (EUR)', 'Umsatzsteuer im Ergebnis (EUR)', 'Rechnungsnummer', 'E-Rechnung',
 ] as const
+// Die Spalten der Umsatzsteuer am Ende (für die Zeilen ohne Abrechnung und die Sätze zu einem Objekt)
+const VAT_COLUMNS = 9
 
 // Die festen Werte der Spalten (docs/daten-backup.md, export-zusage.test.ts): Sie ändern sich in 1.x nicht.
 export const CSV_ABRECHNUNG: Record<OverviewKind, string> = { operating: 'Betriebskosten', heating: 'Heizkosten' }
 export const CSV_STAND: Record<OverviewState['kind'], string> = { draft: 'Entwurf', closed: 'abgeschlossen', sent: 'versendet' }
 export const CSV_ANPASSUNG: Record<OverviewAdjustment, string> = { announced: 'angekündigt', none: 'keine', noLetter: 'kein Anschreiben' }
 export const CSV_UMFASST: Record<OverviewPrepaymentScope, string> = { all: 'alle Nebenkosten', withoutHeating: 'ohne Heizung', heating: 'Heizung' }
+// Spalte „E-Rechnung“ (#316): ja, nein, leer ohne Rechnung
+export const CSV_E_RECHNUNG: Record<'true' | 'false', string> = { true: 'ja', false: 'nein' }
 
 const day = (iso: string): string => iso.split('-').reverse().join('.')
 const money = (cents: number | null): string => (cents === null ? '' : csvField(euro(cents)))
@@ -270,6 +307,15 @@ function noteOf(r: OverviewSettledRow): string {
   return notes.join('; ')
 }
 
+// Die Spalten der Umsatzsteuer: leer ohne Umsatzsteuer; ohne Ergebnis nur Rechnungsnummer und E-Rechnung.
+function vatCells(r: OverviewSettledRow): string[] {
+  const v = r.vat
+  if (!v) return Array<string>(VAT_COLUMNS).fill('')
+  const invoice = [textField(v.invoiceNumber ?? ''), v.eInvoice === null ? '' : CSV_E_RECHNUNG[v.eInvoice ? 'true' : 'false']]
+  if (noResult(r)) return [...Array<string>(VAT_COLUMNS - 2).fill(''), ...invoice]
+  return [money(v.netCents), money(v.exemptCents), money(v.outputVatCents), money(v.prepaymentNetCents), money(v.prepaymentVatCents), money(v.balanceNetCents), money(v.balanceVatCents), ...invoice]
+}
+
 const noResult = (r: OverviewSettledRow): boolean => r.caveat === 'running' || r.caveat === 'noCosts' || r.caveat === 'undistributed'
 
 function partLines(part: OverviewPart): string[] {
@@ -279,7 +325,7 @@ function partLines(part: OverviewPart): string[] {
     const head = [...who, textField(r.tenancyId), textField(r.tenantName), textField(r.unitName)]
     if (!r.settled) {
       // Das Wort der Spalte `Abrechnung` ist der Grund; Zeitraum und Stand sind die der Betriebskostenabrechnung des Objekts.
-      return [...head, r.reasonCode, period ? textField(period.label) : '', period ? day(period.from) : '', period ? day(period.to) : '', ...stateCells(part.state), ...Array<string>(14).fill(''), textField(`ohne Abrechnung: ${r.reason}`)].join(';')
+      return [...head, r.reasonCode, period ? textField(period.label) : '', period ? day(period.from) : '', period ? day(period.to) : '', ...stateCells(part.state), ...Array<string>(14).fill(''), textField(`ohne Abrechnung: ${r.reason}`), ...Array<string>(VAT_COLUMNS).fill('')].join(';')
     }
     return [
       ...head, CSV_ABRECHNUNG[r.kind], textField(r.periodLabel), day(r.periodFrom), day(r.periodTo), ...stateCells(r.state),
@@ -290,10 +336,11 @@ function partLines(part: OverviewPart): string[] {
         ? [money(r.beforeMonthlyCents), money(r.newMonthlyCents), money(r.changeMonthlyCents), r.fromMonth === null ? '' : `01.${r.fromMonth.slice(5, 7)}.${r.fromMonth.slice(0, 4)}`, money(r.heatingBeforeCents), money(r.heatingNewCents), textField(r.heatingLabel ?? '')]
         : Array<string>(7).fill('')),
       textField(noteOf(r)),
+      ...vatCells(r),
     ].join(';')
   })
   // Was an einem Objekt nicht zu lesen war, steht als Zeile mit nur dem Objekt und dem Satz im Hinweis.
-  const problems = part.problems.map((p) => [...who, ...Array<string>(OVERVIEW_CSV_HEADER.length - 3).fill(''), textField(p)].join(';'))
+  const problems = part.problems.map((p) => [...who, ...Array<string>(OVERVIEW_CSV_HEADER.length - 3 - VAT_COLUMNS).fill(''), textField(p), ...Array<string>(VAT_COLUMNS).fill('')].join(';'))
   return [...rows, ...problems]
 }
 

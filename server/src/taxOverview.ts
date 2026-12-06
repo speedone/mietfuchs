@@ -78,9 +78,9 @@ function add(a: TaxOverviewSums, b: TaxOverviewSums): TaxOverviewSums {
 
 // `properties` in der Reihenfolge der Objekte (`listProperties`). `reportOf` ist die Naht für den Test eines Objekts mit
 // Fehler; sonst immer `taxReportFor`.
-export function taxOverview(
-  source: Parameters<typeof taxReportFor>[0], properties: readonly Pick<Property, 'id' | 'name' | 'kind' | 'archivedOn'>[], year: number,
-  reportOf: typeof taxReportFor = taxReportFor,
+export function taxOverview<S extends Parameters<typeof taxReportFor>[0]>(
+  source: S, properties: readonly Pick<Property, 'id' | 'name' | 'kind' | 'archivedOn'>[], year: number,
+  reportOf: (source: S, propertyId: string, year: number) => TaxReport = taxReportFor,
 ): TaxOverview {
   let number = 0
   let failed = false

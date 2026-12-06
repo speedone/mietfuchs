@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Statement, StatementCharge } from '../../shared/types.ts'
 import { chargeOf } from '../../shared/vat.ts'
-import { neutralProjection, neutralStocks, readNeutralFixture, stripVatPaths } from '../testing/vatNeutral.ts'
+import { neutralProjection, neutralStocks, OVERVIEW_VAT_COLUMNS, readNeutralFixture, stripVatPaths, withoutVatColumns } from '../testing/vatNeutral.ts'
 
 const stocks = neutralStocks()
 assert.ok(stocks.length > 10, 'zu wenige Bestände - der Wächter wäre wirkungslos')
@@ -57,4 +57,43 @@ test('vat-neutral: neue Pfade der Umsatzsteuer und die Fassung stören nicht', (
   const stand = r.stand as { mietfuchsFormat: number }
   stand.mietfuchsFormat = 2
   assert.deepStrictEqual(stripVatPaths(r, fixture), fixture)
+})
+
+// Durchsicht M3: Die Übersichts-CSV weicht von `main` nur um die neun leeren Spalten am Ende ab (Kopf mit ihren Namen).
+test('vat-neutral: Übersichts-CSV wie main bis auf genau neun leere Spalten der Umsatzsteuer am Ende', () => {
+  let lines = 0
+  for (const stock of stocks) {
+    const fixture = readNeutralFixture(stock)
+    const pairs: [unknown, unknown][] = []
+    const walk = (now: unknown, old: unknown, key = ''): void => {
+      if (key === 'overviewCsv') { pairs.push([now, old]); return }
+      if (now === null || typeof now !== 'object' || old === null || typeof old !== 'object') return
+      for (const [k, v] of Object.entries(now)) walk(v, Reflect.get(old, k), k)
+    }
+    walk(neutralProjection(stock), fixture)
+    assert.ok(pairs.length > 0, `${stock}: keine Übersicht`)
+    for (const [now, old] of pairs) {
+      for (const which of ['open', 'closed']) {
+        const a = String(Reflect.get(now as object, which)).split('\r\n')
+        const b = String(Reflect.get(old as object, which)).split('\r\n')
+        assert.equal(a.length, b.length, stock)
+        a.forEach((line, i) => {
+          if (line === '') return
+          const cells = line.split(';')
+          assert.equal(cells.length, (b[i] ?? '').split(';').length + OVERVIEW_VAT_COLUMNS.length, `${stock} ${which} Zeile ${i}`)
+          assert.equal(cells.slice(0, -OVERVIEW_VAT_COLUMNS.length).join(';'), b[i], `${stock} ${which} Zeile ${i}`)
+          assert.deepEqual(cells.slice(-OVERVIEW_VAT_COLUMNS.length), i === 0 ? OVERVIEW_VAT_COLUMNS : OVERVIEW_VAT_COLUMNS.map(() => ''), `${stock} ${which} Zeile ${i}`)
+          lines++
+        })
+      }
+    }
+  }
+  assert.ok(lines > 50, 'zu wenige Zeilen geprüft')
+})
+
+test('vat-neutral: ein Wert in den Spalten der Umsatzsteuer fällt auf', () => {
+  const head = ['A', ...OVERVIEW_VAT_COLUMNS].join(';')
+  assert.equal(withoutVatColumns(`${head}\r\nx;;;;;;;;;\r\n`), 'A\r\nx\r\n')
+  const filled = `${head}\r\nx;;;;;;;;;R-1\r\n`
+  assert.equal(withoutVatColumns(filled), filled)
 })

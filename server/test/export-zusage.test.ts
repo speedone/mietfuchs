@@ -28,9 +28,12 @@ import { periodKey } from '../../shared/period.ts'
 import { computeSettlement, taxReport } from '../src/calc.ts'
 import { EXPORT_FORMAT, EXPORT_VERSION, settlementExportCsv, settlementExportJson, type ExportableSettlement } from '../src/settlementExport.ts'
 import { incomeCsv, planTaxArchive, type TaxSplitOfItem } from '../src/taxReceipts.ts'
-import { CSV_ABRECHNUNG, CSV_ANPASSUNG, CSV_STAND, CSV_UMFASST, OVERVIEW_CSV_HEADER, overviewCsv, overviewOf } from '../src/tenantOverview.ts'
+import { CSV_ABRECHNUNG, CSV_ANPASSUNG, CSV_E_RECHNUNG, CSV_STAND, CSV_UMFASST, OVERVIEW_CSV_HEADER, overviewCsv, overviewOf } from '../src/tenantOverview.ts'
 import { OVERVIEW_REASON_CODES } from '../../shared/tenantOverview.ts'
 import { selfSnapshot } from '../testing/selfHeating.ts'
+import { caseCOption, VAT_CASE_YEAR } from '../testing/vatCases.ts'
+import { snapshotOf } from '../src/snapshot.ts'
+import { lettersOf } from '../../shared/letter.ts'
 import { PERMANENT_FOLDER, OTHER_DOCUMENTS_FOLDER, planTaxDocuments } from '../src/taxDocuments.ts'
 import { COSTS_BY_UNIT_HEADER, costsByUnitCsv } from '../src/costsByUnit.ts'
 
@@ -87,11 +90,10 @@ const ADDED = (n: number): string =>
   `Der JSON-Export der Abrechnung hat ${n} neue Felder. Das ist additiv und erlaubt (wer den Export liest, ignoriert unbekannte Felder), \`version\` bleibt ${EXPORT_VERSION}: ` +
   `die Fixture neu erzeugen mit ${REGENERATE}, die .actual.json als abrechnung-v${EXPORT_VERSION}.json übernehmen, die neuen Felder im CHANGELOG nennen und in docs/daten-backup.md nachtragen.`
 
-test('JSON-Export der Abrechnung: Form und Zahlen eines festen Bestands wie in der eingecheckten Fassung', () => {
-  const computed = computeSettlement(selfSnapshot())
-  const actual = `${JSON.stringify(settlementExportJson({ ...computed, closed: null }, { id: 'objekt-1', name: 'Beispiel A' }), null, 2)}\n`
-  const file = path.join(DIR, `abrechnung-v${EXPORT_VERSION}.json`)
-  if (process.env.GOLDEN === 'diff') fs.writeFileSync(path.join(DIR, `abrechnung-v${EXPORT_VERSION}.actual.json`), actual, 'utf8')
+// Vergleicht einen Export mit der eingecheckten Fassung `<name>.json`; mit GOLDEN=diff entsteht daneben `<name>.actual.json`.
+function goldenExport(name: string, actual: string): void {
+  const file = path.join(DIR, `${name}.json`)
+  if (process.env.GOLDEN === 'diff') fs.writeFileSync(path.join(DIR, `${name}.actual.json`), actual, 'utf8')
   assert.ok(fs.existsSync(file), `Zur Fassung ${EXPORT_VERSION} des JSON-Exports fehlt die Datei ${path.basename(file)}. Erzeugen mit ${REGENERATE}, dann die .actual.json unter diesem Namen einchecken.`)
   const stored: unknown = JSON.parse(fs.readFileSync(file, 'utf8'))
   const now: unknown = JSON.parse(actual)
@@ -100,6 +102,45 @@ test('JSON-Export der Abrechnung: Form und Zahlen eines festen Bestands wie in d
   assert.deepEqual(diff.broken.slice(0, 30), [], BREAK(diff.broken.length))
   assert.deepEqual(diff.changed.slice(0, 30), [], CALC(diff.changed.length))
   assert.deepEqual(diff.added.slice(0, 30), [], ADDED(diff.added.length))
+}
+
+test('JSON-Export der Abrechnung: Form und Zahlen eines festen Bestands wie in der eingecheckten Fassung', () => {
+  const computed = computeSettlement(selfSnapshot())
+  goldenExport(`abrechnung-v${EXPORT_VERSION}`, `${JSON.stringify(settlementExportJson({ ...computed, closed: null }, { id: 'objekt-1', name: 'Beispiel A' }), null, 2)}\n`)
+})
+
+// Durchsicht S1 (#316, S1-6c): Beispiel A hat keinen Mieter mit Umsatzsteuer. Fall C1 (Laden mit Option, zuzüglich, netto
+// geführte Staffel) bindet die Felder, die nur dort Werte tragen: `charge.byRate[]`, `prepaymentBasis`,
+// `adjustment.basis` und `invoice` (noch null). Eigene Datei neben abrechnung-v2.json, damit Beispiel A und der Vergleich der
+// Fassungen bleiben, wie sie sind.
+test('JSON-Export der Abrechnung: Fall C1 mit Umsatzsteuer wie in der eingecheckten Fassung', () => {
+  const src = caseCOption()
+  const computed = computeSettlement(snapshotOf(src, VAT_CASE_YEAR))
+  const letters = lettersOf(computed, {
+    settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 }, property: null,
+    tenancies: src.tenancies.map((t) => ({ id: t.id, end: t.end, prepayments: t.prepayments, correspondenceAddress: '' })),
+    installation: {}, propertyTexts: {}, own: {}, asOf: '2026-03-01',
+  })
+  const json = settlementExportJson({ ...computed, closed: null, letters }, { id: 'objekt-c', name: 'Fall C' })
+  const laden = json.statements.find((st) => st.tenancyId === 't-laden') ?? assert.fail('kein Laden')
+  assert.ok(laden.charge.byRate.length > 0)
+  assert.equal(laden.prepaymentBasis, 'net')
+  assert.equal(laden.adjustment?.basis, 'net')
+  assert.equal(laden.invoice, null)
+  goldenExport(`abrechnung-v${EXPORT_VERSION}-ust`, `${JSON.stringify(json, null, 2)}\n`)
+})
+
+// Fassung 2 (#316, S1-6c): Die Fassung 1 bleibt als Beleg liegen. Gegenüber ihr kommen nur Felder hinzu (`charge`,
+// `invoice` je Mieter, `inputVatCents` je Zeile); geändert ist nur `version`, gebrochen nichts. Was die Fassung bricht,
+// ist die Beziehung `balanceCents = prepaymentCents − totalShareCents` bei einem Mieter mit Umsatzsteuer
+// (vat-exporte.test.ts), nicht die Form.
+test('JSON-Export der Abrechnung: Fassung 2 ergänzt Fassung 1 nur', () => {
+  const read = (v: number): unknown => JSON.parse(fs.readFileSync(path.join(DIR, `abrechnung-v${v}.json`), 'utf8'))
+  const diff = formDiff(read(1), read(2))
+  assert.deepEqual(diff.broken, [])
+  assert.deepEqual(diff.changed, ['.version: 1 wurde 2'])
+  const added = new Set(diff.added.map((a) => a.replace(/\[\d+\]/g, '[]')))
+  assert.deepEqual([...added].sort(), ['.landlord.rows[].inputVatCents', '.statements[].charge', '.statements[].invoice', '.statements[].rows[].inputVatCents'])
 })
 
 test('JSON-Export der Abrechnung: der Formvergleich unterscheidet Bruch, neues Feld, andere Zahl und Anzeigetext', () => {
@@ -158,11 +199,26 @@ test('CSV-Export der Abrechnung: die Werte der Spalte „Zeile“ für Positione
   assert.deepEqual(kinds(settlement), ['Position', 'Summe Ihrer Kosten', 'Geleistete Vorauszahlungen', 'Guthaben'], CHANGED)
   assert.equal(kinds({ ...settlement, statements: [{ ...statement, balanceCents: -100 }] }).at(-1), 'Nachzahlung', CHANGED)
   assert.equal(kinds({ ...settlement, statements: [{ ...statement, balanceCents: 0 }] }).at(-1), 'Ausgeglichen', CHANGED)
+  // Umsatzsteuer (#316, S1-6c): nur bei einem Mieter, dessen Aufstellung eine Rechnung ist
+  const charge = {
+    costsCents: 30000, netCents: 25210, exemptCents: 0, outputVatCents: 4790, assignedInputVatCents: 0,
+    byRate: [{ rate: 19, included: true, netCents: 25210, vatCents: 4790 }],
+    prepayment: { grossCents: 48000, netCents: 40336, vatCents: 7664, invoiced: true, openGrossCents: 0, openVatCents: 0 },
+    balance: { grossCents: 18000, netCents: 15126, vatCents: 2874 },
+  }
+  assert.deepEqual(kinds({ ...settlement, statements: [{ ...statement, charge }] }), ['Position', 'Summe Ihrer Kosten', 'Summe netto', 'Umsatzsteuer 19 %', 'Summe brutto',
+    'Geleistete Vorauszahlungen', 'Vorauszahlungen netto', 'Umsatzsteuer auf Vorauszahlungen', 'Guthaben'], CHANGED)
+  const mixed = { ...charge, exemptCents: 100, byRate: [{ rate: 7, included: false, netCents: 25110, vatCents: 4790 }] }
+  assert.ok(kinds({ ...settlement, statements: [{ ...statement, charge: mixed }] }).includes('steuerfrei nach § 4 Nr. 12 UStG'), CHANGED)
+  assert.ok(kinds({ ...settlement, statements: [{ ...statement, charge: mixed }] }).includes('Umsatzsteuer 7 %'), CHANGED)
 })
 
 const OVERVIEW_HEAD = 'Objekt;Objekt-Kennung;Mietverhältnis-Kennung;Mieter;Wohnung;Abrechnung;Abrechnungszeitraum;Zeitraum von;Zeitraum bis;Stand;abgeschlossen am;versendet am;' +
   'Kosten (EUR);Vorauszahlungen (EUR);Ergebnis (EUR);Guthaben (EUR);Nachzahlung (EUR);Anpassung;Vorauszahlung umfasst;Vorauszahlung bisher je Monat (EUR);' +
-  'Vorauszahlung neu je Monat (EUR);Änderung je Monat (EUR);neu ab;davon Heizung bisher je Monat (EUR);davon Heizung neu je Monat (EUR);Bezeichnung des Heizteils;Hinweis'
+  'Vorauszahlung neu je Monat (EUR);Änderung je Monat (EUR);neu ab;davon Heizung bisher je Monat (EUR);davon Heizung neu je Monat (EUR);Bezeichnung des Heizteils;Hinweis;' +
+  // Umsatzsteuer (#316, S1-6c), am Ende
+  'Kosten netto (EUR);steuerfrei (EUR);Umsatzsteuer auf Kosten (EUR);Vorauszahlungen netto (EUR);Umsatzsteuer auf Vorauszahlungen (EUR);' +
+  'Ergebnis netto (EUR);Umsatzsteuer im Ergebnis (EUR);Rechnungsnummer;E-Rechnung'
 test('CSV „Ergebnis je Mieter“ (#773): Kopfzeile wortgleich, neue Spalten nur am Ende', () => {
   assert.equal(firstLine(overviewCsv(overviewOf('all', 2025, []))), OVERVIEW_HEAD, CHANGED)
   assert.equal(OVERVIEW_CSV_HEADER.join(';'), OVERVIEW_HEAD, CHANGED)
@@ -182,6 +238,7 @@ test('CSV „Ergebnis je Mieter“ (#773): die festen Werte der Spalten Abrechnu
   assert.deepEqual(Object.values(CSV_STAND), ['Entwurf', 'abgeschlossen', 'versendet'], CHANGED)
   assert.deepEqual(Object.values(CSV_ANPASSUNG), ['angekündigt', 'keine', 'kein Anschreiben'], CHANGED)
   assert.deepEqual(Object.values(CSV_UMFASST), ['alle Nebenkosten', 'ohne Heizung', 'Heizung'], CHANGED)
+  assert.deepEqual(Object.values(CSV_E_RECHNUNG), ['ja', 'nein'], CHANGED)
 })
 
 // Die Übersicht.csv des Steuer-ZIP hat vier Spielarten: Die Spalten „unentgeltlich“ (#257) und „verteilt“ (#262) stehen

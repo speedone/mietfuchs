@@ -20,6 +20,11 @@ export type DeviationSum = {
   totalCents: number
   // Mietverhältnisse nur auf einer Seite (nach dem Abschluss hinzugekommen oder weggefallen): ohne Betrag genannt
   oneSided: string[]
+  // Umsatzsteuer (#316, S1-6c): Mieter, bei denen sich die Steuer im Ergebnis geändert hat (auch bei gleichem Betrag)
+  // `frozenBalanceCents`/`currentBalanceCents`: der Saldo beider Stände (über null Guthaben), für das Wort der Richtung.
+  vat: { name: string; frozenVatCents: number; currentVatCents: number; sameAmount: boolean; frozenBalanceCents: number | null; currentBalanceCents: number | null }[]
+  // Nummern der ausgestellten Rechnungen der abweichenden Mieter: Eine neue Fassung ist eine Berichtigung.
+  invoiceNumbers: string[]
 }
 
 // Die Abweichung zusammengezählt. **Invariante**: `totalCents` ist die Summe von `differenceCents` der Zeilen (closedStand.test.ts).
@@ -32,9 +37,13 @@ export function deviationSum(cmp: SettlementComparison | undefined): DeviationSu
   const twice = new Set(cmp.deviations.map(nameOf).filter((n, i, all) => all.indexOf(n) !== i))
   const label = (d: { tenantName: string; unitName: string }) => (twice.has(nameOf(d)) && d.unitName ? `${nameOf(d)} (${d.unitName})` : nameOf(d))
   return {
-    lines: both.map((d) => ({ tenancyId: d.tenancyId, name: label(d), differenceCents: d.differenceCents })),
+    lines: both.filter((d) => d.differenceCents !== 0).map((d) => ({ tenancyId: d.tenancyId, name: label(d), differenceCents: d.differenceCents })),
     totalCents: both.reduce((sum, d) => sum + d.differenceCents, 0),
     oneSided: cmp.deviations.filter((d) => d.direction === 'added' || d.direction === 'removed').map(label),
+    vat: both.flatMap((d) => (d.vat && d.vat.frozenVatCents !== d.vat.currentVatCents
+      ? [{ name: label(d), frozenVatCents: d.vat.frozenVatCents, currentVatCents: d.vat.currentVatCents, sameAmount: d.differenceCents === 0, frozenBalanceCents: d.frozenBalanceCents, currentBalanceCents: d.currentBalanceCents }]
+      : [])),
+    invoiceNumbers: [...new Set(cmp.deviations.flatMap((d) => (d.invoiceNumber ? [d.invoiceNumber] : [])))],
   }
 }
 
@@ -45,7 +54,7 @@ export function deviationSentence(cmp: SettlementComparison | undefined): string
   if (cmp && !cmp.comparable) return 'Ob die heutige Rechnung abweicht, lässt sich nicht vergleichen (abgeschlossen mit einer älteren Version, oder die heutige Rechnung ist nicht möglich).'
   const sum = deviationSum(cmp)
   if (sum === null) return ''
-  if (sum.lines.length === 0 && sum.oneSided.length === 0) return 'Die heutige Rechnung ergibt dieselben Beträge wie der abgeschlossene Stand.'
+  if (sum.lines.length === 0 && sum.oneSided.length === 0 && sum.vat.length === 0) return 'Die heutige Rechnung ergibt dieselben Beträge wie der abgeschlossene Stand.'
   const parts: string[] = []
   if (sum.lines.length > 0) {
     // Bei vielen Mietern die drei größten Unterschiede und die Zahl der übrigen (Durchsicht K4); die Summe steht immer da.
@@ -58,6 +67,23 @@ export function deviationSentence(cmp: SettlementComparison | undefined): string
     parts.push(`Heute ergäbe die Rechnung andere Beträge: ${andList(each)}${total}.`)
   }
   if (sum.oneSided.length > 0) parts.push(`${andList(sum.oneSided)} ${sum.oneSided.length === 1 ? 'steht' : 'stehen'} nur in einem der beiden Stände.`)
+  // Umsatzsteuer (#316, S1-6c, Spezifikation 5.6): auch eine geänderte Steuer bei gleichem Betrag ist eine Abweichung.
+  // Ohne Vorzeichen, mit dem Wort der Richtung (Durchsicht S4), wenn Saldo und Steuer beider Stände dieselbe Richtung haben;
+  // sonst „im Ergebnis“ mit Vorzeichen (Nachzahlung negativ wie der Saldo).
+  for (const v of sum.vat) {
+    const dir = Math.sign(v.currentBalanceCents ?? 0)
+    const oneWay = dir !== 0 && Math.sign(v.frozenBalanceCents ?? 0) === dir &&
+      [v.currentVatCents, v.frozenVatCents].every((c) => c === 0 || Math.sign(c) === dir)
+    const tail = v.sameAmount ? '; der Betrag bleibt gleich' : ''
+    parts.push(oneWay
+      ? `${dir > 0 ? 'Im Guthaben' : 'In der Nachzahlung'} von ${v.name} stecken heute ${fmtEuro(Math.abs(v.currentVatCents))} Umsatzsteuer statt ${fmtEuro(Math.abs(v.frozenVatCents))}${tail}.`
+      : `${v.name}: Umsatzsteuer im Ergebnis heute ${fmtEuro(v.currentVatCents)} statt ${fmtEuro(v.frozenVatCents)}${tail}.`)
+  }
+  if (sum.invoiceNumbers.length > 0) {
+    parts.push(sum.invoiceNumbers.length === 1
+      ? `Schließen Sie neu ab, ist die Rechnung Nr. ${sum.invoiceNumbers[0] ?? ''} zu berichtigen.`
+      : `Schließen Sie neu ab, sind die Rechnungen Nr. ${andList(sum.invoiceNumbers)} zu berichtigen.`)
+  }
   return parts.join(' ')
 }
 
@@ -86,7 +112,7 @@ export type ClosedStandView = { title: string; text: string; deviation: string; 
 export function closedStandView(page: ClosedStandPage, label: string, s: Pick<Settlement, 'closed' | 'deviation'> | null | undefined): ClosedStandView | null {
   if (!s?.closed) return null
   const sum = deviationSum(s.deviation)
-  const differs = (s.deviation !== undefined && !s.deviation.comparable) || (sum !== null && (sum.lines.length > 0 || sum.oneSided.length > 0))
+  const differs = (s.deviation !== undefined && !s.deviation.comparable) || (sum !== null && (sum.lines.length > 0 || sum.oneSided.length > 0 || sum.vat.length > 0))
   return {
     title: standTitle(label, s.closed, page === 'heizkosten' ? 'Heizkostenabrechnung' : 'Abrechnung'),
     text: PAGE_TEXT[page],

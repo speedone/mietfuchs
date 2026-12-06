@@ -1,0 +1,397 @@
+{
+  "format": "mietfuchs-abrechnung",
+  "version": 2,
+  "property": {
+    "id": "objekt-c",
+    "name": "Fall C"
+  },
+  "period": {
+    "key": "2025-01",
+    "from": "2025-01-01",
+    "to": "2025-12-31",
+    "short": false,
+    "label": "2025"
+  },
+  "deadline": "2026-12-31",
+  "closed": null,
+  "draft": false,
+  "errors": [],
+  "totalCostsCents": 600300,
+  "statements": [
+    {
+      "tenancyId": "t-laden",
+      "unitId": "laden",
+      "unitName": "laden",
+      "tenantName": "t-laden",
+      "persons": 0,
+      "days": 365,
+      "periodStart": "2025-01-01",
+      "periodEnd": "2025-12-31",
+      "rows": [
+        {
+          "costItemId": "grundsteuer",
+          "category": "Grundsteuer",
+          "description": "grundsteuer",
+          "totalCents": 125000,
+          "kind": null,
+          "key": "area",
+          "keyLabel": "Wohnfläche",
+          "basisText": "100 von 250 m²",
+          "shareCents": 50000,
+          "labor35aCents": 0,
+          "inputVatCents": null
+        },
+        {
+          "costItemId": "versicherung",
+          "category": "Sach- und Haftpflichtversicherung",
+          "description": "versicherung",
+          "totalCents": 100000,
+          "kind": null,
+          "key": "area",
+          "keyLabel": "Wohnfläche",
+          "basisText": "100 von 250 m²",
+          "shareCents": 40000,
+          "labor35aCents": 0,
+          "inputVatCents": null
+        },
+        {
+          "costItemId": "hauswart",
+          "category": "Hauswart",
+          "description": "hauswart",
+          "totalCents": 238000,
+          "kind": null,
+          "key": "area",
+          "keyLabel": "Wohnfläche",
+          "basisText": "100 von 250 m²",
+          "shareCents": 95200,
+          "labor35aCents": 0,
+          "inputVatCents": 15200
+        },
+        {
+          "costItemId": "wasser",
+          "category": "Wasser/Abwasser",
+          "description": "wasser",
+          "totalCents": 53500,
+          "kind": null,
+          "key": "area",
+          "keyLabel": "Wohnfläche",
+          "basisText": "100 von 250 m²",
+          "shareCents": 21400,
+          "labor35aCents": 0,
+          "inputVatCents": 1400
+        },
+        {
+          "costItemId": "muell",
+          "category": "Müllabfuhr",
+          "description": "muell",
+          "totalCents": 60000,
+          "kind": null,
+          "key": "units",
+          "keyLabel": "Wohneinheiten",
+          "basisText": "1 von 3 Einheiten",
+          "shareCents": 20000,
+          "labor35aCents": 0,
+          "inputVatCents": null
+        },
+        {
+          "costItemId": "fettabscheider",
+          "category": "Sonstige Betriebskosten",
+          "description": "fettabscheider",
+          "totalCents": 23800,
+          "kind": null,
+          "key": "direct",
+          "keyLabel": "Direktzuordnung",
+          "basisText": "Direktzuordnung laden",
+          "shareCents": 23800,
+          "labor35aCents": 0,
+          "inputVatCents": 3800
+        }
+      ],
+      "totalShareCents": 250400,
+      "total35aCents": 0,
+      "prepaymentCents": 285600,
+      "balanceCents": 11900,
+      "prepaymentOverridden": false,
+      "suggestedMonthlyCents": 19200,
+      "heatingPrepaymentCents": null,
+      "prepaymentNote": null,
+      "scope": "all",
+      "heatingOnly": false,
+      "recommendedDeadline": null,
+      "adjustment": {
+        "mode": "suggestion",
+        "newCents": 19200,
+        "from": "2026-05",
+        "beforeCents": 20000,
+        "basis": "net"
+      },
+      "charge": {
+        "costsCents": 273700,
+        "netCents": 230000,
+        "exemptCents": 0,
+        "outputVatCents": 43700,
+        "assignedInputVatCents": 20400,
+        "byRate": [
+          {
+            "rate": 19,
+            "included": false,
+            "netCents": 230000,
+            "vatCents": 43700
+          }
+        ],
+        "prepayment": {
+          "grossCents": 285600,
+          "netCents": 240000,
+          "vatCents": 45600,
+          "invoiced": true,
+          "openGrossCents": 0,
+          "openVatCents": 0
+        },
+        "balance": {
+          "grossCents": 11900,
+          "netCents": 10000,
+          "vatCents": 1900
+        }
+      },
+      "invoice": null,
+      "prepaymentBasis": "net"
+    },
+    {
+      "tenancyId": "t-w1",
+      "unitId": "w1",
+      "unitName": "w1",
+      "tenantName": "t-w1",
+      "persons": 2,
+      "days": 365,
+      "periodStart": "2025-01-01",
+      "periodEnd": "2025-12-31",
+      "rows": [
+        {
+          "costItemId": "grundsteuer",
+          "category": "Grundsteuer",
+          "description": "grundsteuer",
+          "totalCents": 125000,
+          "kind": null,
+          "key": "area",
+          "keyLabel": "Wohnfläche",
+          "basisText": "80 von 250 m²",
+          "shareCents": 40000,
+          "labor35aCents": 0,
+          "inputVatCents": null
+        },
+        {
+          "costItemId": "versicherung",
+          "category": "Sach- und Haftpflichtversicherung",
+          "description": "versicherung",
+          "totalCents": 100000,
+          "kind": null,
+          "key": "area",
+          "keyLabel": "Wohnfläche",
+          "basisText": "80 von 250 m²",
+          "shareCents": 32000,
+          "labor35aCents": 0,
+          "inputVatCents": null
+        },
+        {
+          "costItemId": "hauswart",
+          "category": "Hauswart",
+          "description": "hauswart",
+          "totalCents": 238000,
+          "kind": null,
+          "key": "area",
+          "keyLabel": "Wohnfläche",
+          "basisText": "80 von 250 m²",
+          "shareCents": 76160,
+          "labor35aCents": 0,
+          "inputVatCents": 12160
+        },
+        {
+          "costItemId": "wasser",
+          "category": "Wasser/Abwasser",
+          "description": "wasser",
+          "totalCents": 53500,
+          "kind": null,
+          "key": "area",
+          "keyLabel": "Wohnfläche",
+          "basisText": "80 von 250 m²",
+          "shareCents": 17120,
+          "labor35aCents": 0,
+          "inputVatCents": 1120
+        },
+        {
+          "costItemId": "muell",
+          "category": "Müllabfuhr",
+          "description": "muell",
+          "totalCents": 60000,
+          "kind": null,
+          "key": "units",
+          "keyLabel": "Wohneinheiten",
+          "basisText": "1 von 3 Einheiten",
+          "shareCents": 20000,
+          "labor35aCents": 0,
+          "inputVatCents": null
+        }
+      ],
+      "totalShareCents": 185280,
+      "total35aCents": 0,
+      "prepaymentCents": 180000,
+      "balanceCents": -5280,
+      "prepaymentOverridden": false,
+      "suggestedMonthlyCents": 15400,
+      "heatingPrepaymentCents": null,
+      "prepaymentNote": null,
+      "scope": "all",
+      "heatingOnly": false,
+      "recommendedDeadline": null,
+      "adjustment": {
+        "mode": "suggestion",
+        "newCents": 15400,
+        "from": "2026-05",
+        "beforeCents": 15000
+      },
+      "charge": {
+        "costsCents": 185280,
+        "netCents": 0,
+        "exemptCents": 185280,
+        "outputVatCents": 0,
+        "assignedInputVatCents": 0,
+        "byRate": [],
+        "prepayment": {
+          "grossCents": 180000,
+          "netCents": 180000,
+          "vatCents": 0,
+          "invoiced": false,
+          "openGrossCents": 0,
+          "openVatCents": 0
+        },
+        "balance": {
+          "grossCents": -5280,
+          "netCents": -5280,
+          "vatCents": 0
+        }
+      },
+      "invoice": null
+    },
+    {
+      "tenancyId": "t-w2",
+      "unitId": "w2",
+      "unitName": "w2",
+      "tenantName": "t-w2",
+      "persons": 1,
+      "days": 365,
+      "periodStart": "2025-01-01",
+      "periodEnd": "2025-12-31",
+      "rows": [
+        {
+          "costItemId": "grundsteuer",
+          "category": "Grundsteuer",
+          "description": "grundsteuer",
+          "totalCents": 125000,
+          "kind": null,
+          "key": "area",
+          "keyLabel": "Wohnfläche",
+          "basisText": "70 von 250 m²",
+          "shareCents": 35000,
+          "labor35aCents": 0,
+          "inputVatCents": null
+        },
+        {
+          "costItemId": "versicherung",
+          "category": "Sach- und Haftpflichtversicherung",
+          "description": "versicherung",
+          "totalCents": 100000,
+          "kind": null,
+          "key": "area",
+          "keyLabel": "Wohnfläche",
+          "basisText": "70 von 250 m²",
+          "shareCents": 28000,
+          "labor35aCents": 0,
+          "inputVatCents": null
+        },
+        {
+          "costItemId": "hauswart",
+          "category": "Hauswart",
+          "description": "hauswart",
+          "totalCents": 238000,
+          "kind": null,
+          "key": "area",
+          "keyLabel": "Wohnfläche",
+          "basisText": "70 von 250 m²",
+          "shareCents": 66640,
+          "labor35aCents": 0,
+          "inputVatCents": 10640
+        },
+        {
+          "costItemId": "wasser",
+          "category": "Wasser/Abwasser",
+          "description": "wasser",
+          "totalCents": 53500,
+          "kind": null,
+          "key": "area",
+          "keyLabel": "Wohnfläche",
+          "basisText": "70 von 250 m²",
+          "shareCents": 14980,
+          "labor35aCents": 0,
+          "inputVatCents": 980
+        },
+        {
+          "costItemId": "muell",
+          "category": "Müllabfuhr",
+          "description": "muell",
+          "totalCents": 60000,
+          "kind": null,
+          "key": "units",
+          "keyLabel": "Wohneinheiten",
+          "basisText": "1 von 3 Einheiten",
+          "shareCents": 20000,
+          "labor35aCents": 0,
+          "inputVatCents": null
+        }
+      ],
+      "totalShareCents": 164620,
+      "total35aCents": 0,
+      "prepaymentCents": 168000,
+      "balanceCents": 3380,
+      "prepaymentOverridden": false,
+      "suggestedMonthlyCents": 13700,
+      "heatingPrepaymentCents": null,
+      "prepaymentNote": null,
+      "scope": "all",
+      "heatingOnly": false,
+      "recommendedDeadline": null,
+      "adjustment": {
+        "mode": "suggestion",
+        "newCents": 13700,
+        "from": "2026-05",
+        "beforeCents": 14000
+      },
+      "charge": {
+        "costsCents": 164620,
+        "netCents": 0,
+        "exemptCents": 164620,
+        "outputVatCents": 0,
+        "assignedInputVatCents": 0,
+        "byRate": [],
+        "prepayment": {
+          "grossCents": 168000,
+          "netCents": 168000,
+          "vatCents": 0,
+          "invoiced": false,
+          "openGrossCents": 0,
+          "openVatCents": 0
+        },
+        "balance": {
+          "grossCents": 3380,
+          "netCents": 3380,
+          "vatCents": 0
+        }
+      },
+      "invoice": null
+    }
+  ],
+  "landlord": {
+    "totalCents": 0,
+    "rows": []
+  },
+  "heating": []
+}

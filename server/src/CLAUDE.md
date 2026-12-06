@@ -488,11 +488,13 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
   - **Noch nicht für Gewerbe angepasst**: die Hinweise zur Umlagevereinbarung nach BetrKV (#258) bleiben auch bei
     Gewerbeeinheiten an, bis S1-9 sie ersetzt.
   - **Wächter vat-neutral** (vat-neutral.test.ts, server/testing/vatNeutral.ts): Ein Bestand ohne Umsatzsteuer rechnet wie
-    `main`, verglichen werden Abrechnung, Anschreiben mit den Vorgaben, beide Exporte, gestempelter Stand, Mietkonto,
+    `main`, verglichen werden Abrechnung, Anschreiben mit den Vorgaben, beide Exporte, gestempelter Stand, der Vergleich mit
+    ihm (`compareWithFrozen`, unverändert und mit verschobenem Saldo), die Übersichts-CSV offen und aus dem Stand, Mietkonto,
     Steuerübersicht und „Demnächst fällig“. Die Fixture wird nur in einem Worktree von `main` erzeugt
-    (server/scripts/vat-neutral-fixture.mjs), bei jedem Umstellen auf `main`. **Noch nicht in der Projektion, aufzunehmen
-    vor dem PR, der den Leser ändert**: `suggestWithSettlement`, `compareWithFrozen`, die Übersichts-CSV, die
-    Forderungen, der Bestand des Praxislaufs und die Mieterhöhung. Goldens der Umsatzsteuer: vat-golden.test.ts
+    (server/scripts/vat-neutral-fixture.mjs), bei jedem Umstellen auf `main`. Die Übersichts-CSV darf nur um die neun
+    Spalten am Ende abweichen (`withoutVatColumns`: Kopf mit genau diesen Namen, jede Zeile dort leer; eigener Test). **Noch
+    nicht in der Projektion, aufzunehmen vor dem PR, der den Leser ändert**: `suggestWithSettlement`, die Forderungen, der
+    Bestand des Praxislaufs und die Mieterhöhung. Goldens der Umsatzsteuer: vat-golden.test.ts
     (server/testing/vatCases.ts).
   - **Regeln der Umsatzsteuer in shared/** (#316, S1-3, noch ohne Aufrufer in der Abrechnung): Sätze im Register
     (`ustg.standard-rate` rechnet jetzt und ist kein `checkOnly` mehr, `ustg.reduced-rate`, `ustdv.small-invoice-limit`;
@@ -631,7 +633,8 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Geld S1-5, M1): brutto 209,00 in eine netto geführte Staffel ergäbe ein Soll von 248,71. **Im Rückfall** (Monat nur
     durch Status fehlt, Kleinunternehmer, keine Gewerbeeinheit oder Antwort „Nein“ steuerfrei) sperrt sie bei netto
     geführter Staffel in jeder Art (Geldprüfung S1-6a, S4): brutto übernommen gälten nach dem Beheben 248,71, netto fehlte
-    bis dahin die Steuer; der Vorschlag darf dort brutto sein. Das Ende der Option (Stufe `exempt`, netto geerbt) ist kein
+    bis dahin die Steuer; der Vorschlag darf dort brutto sein. Ebenso ein Stellplatz beim Kleinunternehmer (zulässig, kein
+    Rückfall, steuerfrei nur durch den Status; `exemptOnlyByStatus` in shared/vat.ts). Das Ende der Option (Stufe `exempt`, netto geerbt) ist kein
     Rückfall, brutto angekündigt wird übernommen.
     Umgerechnet wird nicht, der Vermieter trägt die Stufe selbst ein. Noch nicht: Heizvorauszahlung nach Weg d (S1-6d).
   - **Druck und Leser** (S1-6b, Spezifikation Abschnitt 4 „Was wo steht“): Bei `basis 'net'` stehen `{VorauszahlungNeu}`
@@ -657,6 +660,17 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     (`paymentVat`, kumulativ gerundet, Plan E16), Erinnerung und QR-Zweck mit Rechnungsnummer. Wohnungsmieter drucken
     wie bisher; eingefrorene Stände ändern sich nicht. Tests vat-golden.test.ts,
     invariant-vat.test.ts, prepayment-steps.test.ts.
+  - **Exporte, Stand, Vergleich, Steuerseite** (S1-6c, Spezifikation 5.7, 5.8): Format 2 des eingefrorenen Stands
+    (`FrozenExtract` mit `charge` und `invoice`, db/CLAUDE.md), JSON-Export Fassung 2, Zeilen der Steuer in der
+    Abrechnungs-CSV, neun Spalten am Ende der Übersichts-CSV (`vat` an `OverviewSettledRow`, `Kosten (EUR)` ist
+    `charge.costsCents`). `compareWithFrozen` meldet auch eine geänderte Steuer im Saldo bei gleichem Betrag
+    (`SettlementDeviation.vat`, `differenceCents` 0) und nennt die Rechnungsnummer des Stands (`invoiceNumber`);
+    client/src/closedStand.ts nennt die Steuer ohne Vorzeichen in „Nachzahlung“ bzw. „Guthaben“ und sagt „Schließen Sie neu ab, ist die Rechnung Nr. … zu berichtigen.“ `taxReport.vatNotYet`
+    speist den Hinweis der Steuerseite (`vatNotYetText`, je Grundlage), bis Stufe 2 die Steuer aus den Einnahmen nimmt:
+    `vatCents` aus denselben Teilen wie die Einnahmen (`receivedIncome` mit `vatSink`: Tag des Eingangs, Zehn-Tage-Regel,
+    Monate früherer Jahre; Steuer je Teil `sliceVatsOf` wie im Mietkonto) plus die Steuer der Zahlungen aus der Abrechnung
+    im Jahr (`settlementVat`, in index.ts aus `claimsOfStock` über `settlementVatInYear`, je Zahlung `paymentVat`),
+    `sollVatCents` aus dem Soll des Mietkontos (Durchsicht M2). Tests vat-exporte.test.ts.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).
   **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses**; bei mehreren 400 statt still
@@ -1210,10 +1224,10 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
 - **Export als Daten** (#415 Teil 3, [settlementExport.ts](settlementExport.ts)): `GET /api/settlement/:period/export?format=json|csv`
   (`?property=` und Zeitraum wie die Abrechnung). Eine Stelle baut die Form; bei Abschluss gilt nur der eingefrorene
   Stand plus Rahmen (`frozenExportable`, nichts wird neu gerechnet; fehlen Pflichtfelder: 409). JSON: `format:
-  'mietfuchs-abrechnung'`, `version: 1`, Beträge in Cent, je Mieter alle gedruckten Angaben (auch `prepaymentNote`,
+  'mietfuchs-abrechnung'`, `version: 2` (#316: je Mieter `charge` über `chargeOf` und `invoice`, je Zeile `inputVatCents`; `balanceCents = prepaymentCents − charge.costsCents`), Beträge in Cent, je Mieter alle gedruckten Angaben (auch `prepaymentNote`,
   `heatingOnly`, `recommendedDeadline`, gewählte `adjustment`), je Zeile `kind`, dazu `heating` (die Blöcke wie die
   API sie liefert) und `draft`/`errors` bei einer offenen Abrechnung mit Fehlern (`blockingErrors`). CSV: Zeilen und
-  Summen, die Art einer Sonderzeile statt „Position“, der Kopf „Gesamtkosten bzw. Anteil an der Gemeinschaft“ wie auf
+  Summen (bei `isVatInvoice` dazu Netto, Steuer je Satz, steuerfrei, brutto und die Vorauszahlungen netto und Steuer), die Art einer Sonderzeile statt „Position“, der Kopf „Gesamtkosten bzw. Anteil an der Gemeinschaft“ wie auf
   der Seite, vorweg eine Hinweiszeile bei Entwurf und eine, dass die Angaben der Heizkostenabrechnung nur im JSON
   stehen; Helfer aus taxReceipts.ts (BOM, Semikolon, deutsche Euro, Apostroph vor = + - @, auch nach Leerraum).
   Nur Zahlen und Namen wie auf der Abrechnung, keine Anschrift, Bank oder Anschreibentexte. Nicht für die

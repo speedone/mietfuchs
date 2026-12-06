@@ -4,7 +4,7 @@
 // Wiederöffnen bleibt nach einer Rücknahme der Option möglich (E10).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { HeatingPlant, Notice, Settlement, Tenancy, TenancyVatStep, Unit } from '../../shared/types.ts'
+import type { HeatingPlant, Notice, Settlement, SettlementClaims, TaxReport, Tenancy, TenancyVatStep, Unit } from '../../shared/types.ts'
 import { type Server, jsonOf, startServer } from '../testing/api.ts'
 import { errorToken } from '../src/closeQuestion.ts'
 
@@ -218,6 +218,28 @@ test('E10: Wiederöffnen nach Rücknahme der Option ohne Datum der Zustimmung is
     const reopened = await send('/api/settlement/2025/close', 'DELETE')
     assert.equal(reopened.status, 200, await reopened.text())
     assert.equal((await s.api<Settlement>('/api/settlement/2025')).closed, null)
+  } finally {
+    s.stop()
+  }
+})
+
+test('M2: Steuerseite zählt die Steuer des ausgezahlten Guthabens mit dem Tag der Auszahlung zur vereinnahmten Steuer', async () => {
+  const s = await startServer()
+  try {
+    const send = sender(s)
+    const { shop } = await shopAndFlat(s)
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify(item({ inputVatCents: 7983 })) })
+    assert.equal((await send('/api/settlement/2025/close', 'POST', {})).status, 201)
+    const { claims } = await s.api<SettlementClaims>('/api/settlement-claims')
+    const claim = claims.find((c) => c.tenancyId === shop.id) ?? assert.fail('kein Posten des Ladens')
+    const dueVat = claim.dueVatCents ?? assert.fail('Posten ohne Steuer')
+    assert.ok(claim.dueCents < 0 && dueVat < 0, 'Guthaben mit Steuer')
+    const before = await s.api<TaxReport>('/api/taxreport/2026')
+    const entry = (r: TaxReport) => r.vatNotYet?.find((e) => e.tenancyId === shop.id) ?? assert.fail('kein Eintrag des Ladens')
+    assert.equal(entry(before).vatCents, 0)
+    await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: shop.id, date: '2026-03-02', amountCents: claim.dueCents, kind: 'settlement' }) })
+    assert.equal(entry(await s.api<TaxReport>('/api/taxreport/2026')).vatCents, dueVat)
+    assert.equal(entry(await s.api<TaxReport>('/api/taxreport/2025')).vatCents, 0, 'im Jahr der Abrechnung nichts')
   } finally {
     s.stop()
   }
