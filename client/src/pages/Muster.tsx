@@ -222,9 +222,11 @@ export default function Muster() {
       <Card title="Steckbrief: EG links">
         <UnitProfileView unitName="EG links" onDocuments={() => toast('Ordner der Wohnung geöffnet.')} profile={{
           equipment: ['Rauchwarnmelder (3)', 'Gastherme'],
-          next: [{ label: 'Eichfrist: Wasserzähler Bad', due: '2026-12-31' }, { label: 'Inspektion und Wartung der Rauchwarnmelder: Rauchwarnmelder', due: '2027-03-01' }],
+          next: [{ label: 'Eichfrist: Wasserzähler Bad', due: '2026-12-31', note: null }, { label: 'Inspektion und Wartung der Rauchwarnmelder: Rauchwarnmelder', due: '2027-03-01', note: null },
+            { label: 'Wartung: Gastherme', due: '2027-04-15', note: 'Durch den Mieter' }],
           recent: [{ label: 'Schaden: Wasserfleck an der Decke', date: '2026-10-02', cents: null }, { label: 'Reparatur: Silikonfuge erneuert', date: '2026-09-14', cents: 18000 }],
           documentsNodeId: 'unit:u1',
+          documentsPath: ['property:p1', 'unit:u1'],
         }} />
       </Card>
       {/* Kalenderdatei (#801, PR 8): ab Werk alle Objekte, ohne Namen */}

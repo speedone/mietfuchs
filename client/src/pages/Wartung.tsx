@@ -341,9 +341,9 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
                       const unit = ownUnits.find((u) => u.id === unitId)
                       const open = profiles.has(unitId)
                       const name = unit?.name ?? area.title
-                      const toFolder = (nodeId: string) => {
-                        // Der Pfad bis zum Ordner: Objekt, bei einem Zimmer dazu die Wohnung, in der es liegt.
-                        showInArchive(nodeId, [`property:${property.id}`, ...(unit?.parentUnitId ? [`unit:${unit.parentUnitId}`] : [])])
+                      const toFolder = (nodeId: string, path: readonly string[]) => {
+                        // Der Pfad bis zum Ordner aus dem Baum (bei einem archivierten Objekt unter „Archivierte Objekte“).
+                        showInArchive(nodeId, path.slice(0, -1))
                         onNavigate?.('unterlagen')
                       }
                       return (
@@ -352,7 +352,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
                             openLabel="Steckbrief schließen" controls={`steckbrief-${unitId}`} />
                           {open && (
                             <div id={`steckbrief-${unitId}`} className="mt-2">
-                              <UnitProfile unitId={unitId} unitName={name}
+                              <UnitProfile unitId={unitId} unitName={name} stamp={stamp}
                                 input={{ property, units: ownUnits, equipment: all, works, damages, costItems, today }}
                                 onDocuments={onNavigate ? toFolder : undefined} />
                             </div>

@@ -2,7 +2,7 @@
 // Steckbrief je Wohnung im Reiter „Geräte“ (#801, Entwurf 2026-12-05 9.4): aufgeklappt in der Karte der Wohnung,
 // Ausstattung, als Nächstes, zuletzt mit Kosten, und „Zum Ordner der Wohnung“ springt in die Unterlagen auf ihren Ordner.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { UIProvider } from '../components/feedback'
 import { PropertyProvider } from '../property'
 import { readUnterlagenState } from '../unterlagenView'
@@ -10,6 +10,7 @@ import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import type { CostItem, Damage, Equipment, Property, WorkEntry } from '../../../shared/types.ts'
 import type { Unit } from '../types'
 import Wartung from './Wartung'
+import UnitProfile from '../components/UnitProfile'
 
 const property: Property = { id: 'p1', name: 'Lindenweg 12', kind: 'mfh', address: 'Lindenweg 12', landlordName: null, iban: null, paymentDeadlineDays: null }
 const units: Unit[] = [{ id: 'u1', propertyId: 'p1', name: 'EG', areaM2: 60, participates: true }]
@@ -65,4 +66,19 @@ test('Steckbrief der Wohnung: Ausstattung, Eichfrist, Arbeit mit Kosten und Scha
   expect(state.view).toBe('tree')
   fireEvent.click(screen.getByRole('button', { name: 'Steckbrief schließen' }))
   expect(screen.queryByText('Rauchwarnmelder (3)')).toBeNull()
+})
+
+// Durchsicht S7: Der Steckbrief lädt die Pflichten neu, wenn sich die Ausstattung geändert hat (`stamp`).
+test('Steckbrief lädt nach einer Änderung der Ausstattung neu', async () => {
+  const calls: string[] = []
+  vi.stubGlobal('fetch', async (url: string) => {
+    calls.push(url)
+    return new Response(JSON.stringify({ today: '2026-12-05', items }), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+  const input = { property, units, equipment, works: [], damages: [], costItems: [], today: '2026-12-05' }
+  const view = render(<UnitProfile unitId="u1" unitName="EG" input={input} stamp={0} />)
+  await screen.findByText('31.12.2026 Eichfrist: Wasserzähler Bad')
+  expect(calls.filter((u) => u.startsWith('/api/duties'))).toHaveLength(1)
+  view.rerender(<UnitProfile unitId="u1" unitName="EG" input={input} stamp={1} />)
+  await waitFor(() => expect(calls.filter((u) => u.startsWith('/api/duties'))).toHaveLength(2))
 })

@@ -52,20 +52,52 @@ test('Steckbrief: drei Rauchwarnmelder, Eichfrist des Wasserzählers, Reparatur 
   })
   expect(profile.equipment).toEqual(['Rauchwarnmelder (3)'])
   expect(profile.next).toEqual([
-    { label: 'Eichfrist: Wasserzähler Bad', due: '2026-12-31' },
-    { label: 'Rauchwarnmelder prüfen: Rauchwarnmelder', due: '2027-03-01' },
+    { label: 'Eichfrist: Wasserzähler Bad', due: '2026-12-31', note: null },
+    { label: 'Rauchwarnmelder prüfen: Rauchwarnmelder', due: '2027-03-01', note: null },
+    { label: 'Ohne Datum: Rauchwarnmelder', due: null, note: 'Datum fehlt' },
   ])
   expect(profile.recent).toEqual([
-    { label: 'Reparatur', date: '2026-10-05', cents: null },
+    { label: 'Reparatur (im Schaden enthalten)', date: '2026-10-05', cents: null },
     { label: 'Schaden: Wasserfleck an der Decke', date: '2026-10-02', cents: null },
     { label: 'Reparatur: Silikonfuge erneuert', date: '2026-09-14', cents: 22000 },
   ])
   expect(profile.documentsNodeId).toBe('unit:u1')
+  expect(profile.documentsPath).toEqual(['property:p1', 'unit:u1'])
+})
+
+// Durchsicht S6, S8, K12: Sammelarbeit über `dutyEquipmentIds`, offene Fragen und Zuständigkeit wie im Plan.
+test('Sammelarbeit an den Rauchwarnmeldern zählt bei der Wohnung, ihr Betrag nur mit Zahl der Geräte; offene Frage und Mieter ohne Datum', () => {
+  const profile = unitProfile('u1', {
+    property, units,
+    equipment: [equipment({ id: 'rm1' }), equipment({ id: 'rm2', unitId: 'u2' })],
+    duties: [
+      duty({ id: 'q:x', applies: 'unknown', title: 'Offene Frage', nextDue: '2026-12-20' }),
+      duty({ id: 't:x', responsible: 'tenant', title: 'Gastherme warten', equipmentLabel: 'Gastherme', nextDue: '2026-12-15' }),
+      duty({ id: 'c:x', responsible: 'community', title: 'Gemeinschaft', nextDue: '2026-12-16' }),
+      duty({ id: 'i:x', rank: 'info', title: 'Hinweis', nextDue: '2026-12-17' }),
+    ],
+    works: [work({ id: 'w9', unitId: null, kind: 'maintenance', dutyKey: 'smokeAlarm.inspection', dutyEquipmentIds: ['rm1', 'rm2'], doneOn: '2026-11-03', costItemIds: ['c9'] })],
+    damages: [], costItems: [cost('c9', 9000)], today: '2026-12-05',
+  })
+  expect(profile.recent).toEqual([{ label: 'Wartung (für 2 Geräte)', date: '2026-11-03', cents: null }])
+  expect(profile.next).toEqual([
+    { label: 'Gastherme warten: Gastherme', due: '2026-12-15', note: 'Durch den Mieter' },
+    { label: 'Gemeinschaft: Rauchwarnmelder', due: '2026-12-16', note: 'Durch die Gemeinschaft' },
+    { label: 'Offene Frage: Rauchwarnmelder', due: null, note: 'Angabe fehlt' },
+  ])
+})
+
+// Durchsicht S9: Der Pfad kommt aus dem Baum, bei einem archivierten Objekt unter „Archivierte Objekte“.
+test('archiviertes Objekt: Pfad zum Ordner der Wohnung über „Archivierte Objekte“', () => {
+  const profile = unitProfile('u1', {
+    property: { ...property, archivedOn: '2026-06-30' }, units, equipment: [], duties: [], works: [], damages: [], costItems: [], today: '2026-12-05',
+  })
+  expect(profile.documentsPath).toEqual(['archived', 'property:p1', 'unit:u1'])
 })
 
 test('vermietete Eigentumswohnung: der Ordner der Wohnung ist der des Objekts', () => {
   const profile = unitProfile('u1', {
     property: { ...property, kind: 'etw' }, units: [unit('u1', 'Wohnung')], equipment: [], duties: [], works: [], damages: [], costItems: [], today: '2026-12-05',
   })
-  expect(profile).toEqual({ equipment: [], next: [], recent: [], documentsNodeId: 'property:p1' })
+  expect(profile).toEqual({ equipment: [], next: [], recent: [], documentsNodeId: 'property:p1', documentsPath: ['property:p1'] })
 })
