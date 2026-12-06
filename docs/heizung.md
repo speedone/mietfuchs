@@ -1102,3 +1102,26 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   **Steuer**: verrechnet über Saldo; ausgezahlt (`paidOutOn`) als Werbungskosten im Jahr der
   Auszahlung, **nie als negative Zahlung im Mietkonto** (die läse `rentLedger` als Rücklastschrift).
   Der Vorschlag nach § 560 Abs. 4 BGB rechnet ohne Erstattungen (`recurringShareCents`).
+
+## Umsatzsteuer (#316, S1-6d)
+
+Für einen Mieter mit Umsatzsteuer (Gewerbe mit Option, server/src/CLAUDE.md „Abrechnung mit Umsatzsteuer“) rechnet auch
+die Heizung netto. Ohne einen solchen Mieter ändert sich keine Zahl (vat-neutral, Heiz-Golden-Tests unverändert).
+
+- **Getrennte Heizkostenabrechnung (Weg d)**: `statementCharge` rechnet mit `scope 'heating'` ein eigenes `charge`. Die
+  Vorauszahlung ist nur die Heizstaffel der Monate, die diese Heizperiode anrechnet (`separateOwner`), brutto mit der
+  Steuer des Monats (`heatingPrepaymentCents` über `grossOf`); Frage 10 mit `scope: 'heating'` (E27). Die frühere Sperre
+  `vat.heating-separate-open` ist entfallen. Golden-Fall (api-abschluss-ust.test.ts): Laden 100 m² neben Wohnung 80 m²,
+  Messdienst 1.190,00 € mit 190,00 € Steuer, Heizstaffel 42,02 € netto (50,00 € brutto): Anteil 661,11 €, darin
+  105,56 € Steuer, Entgelt 555,55 €, Steuer darauf 105,55 €, Kosten 661,10 €; Vorauszahlung 12 × 50,00 € = 600,00 €
+  (Steuer 95,76 €); Nachzahlung 61,10 € (vorher fror 156,87 € ein: brutto gegen die netto gerechnete Vorauszahlung).
+- **Überschriebene Vorauszahlung**: Die Steuer verteilt sich nur über die Bestandteile dieser Abrechnung (Durchsicht
+  Geld S1-5, K1): in der Abrechnung des Objekts ohne die Heizstaffel der Monate, die eine getrennte
+  Heizkostenabrechnung führt.
+- **Messdienst je Nutzer** (Spezifikation 6.5): Bei Einzelbeträgen trägt der Vermieter je Mieter mit Umsatzsteuer die
+  darin enthaltene Steuer ein (`tenancyAmountsVat`, etwa 487,90 € mit 77,90 €); ohne sie teilt Mietfuchs die Steuer der
+  Position nach den Beträgen. Fehlt beides, sperrt `vat.input-unknown`, aber nur, wenn an der Position ein Mieter mit
+  Umsatzsteuer hängt.
+- **Noch nicht** (offen in S1-6d): Steuer der Brennstofflieferungen und des Vorrats je Schicht (`layerVat`, Rest-Cent je
+  Lieferung), Überträge aus einer anderen Heizperiode, Abzug des Betriebsstroms, CO₂-Zeilen, § 5a, Contracting und die
+  CO₂-Erstattung mit abgeleiteter Steuer. Überträge (`fuelCarry`) tragen bis dahin keine Steuer.
