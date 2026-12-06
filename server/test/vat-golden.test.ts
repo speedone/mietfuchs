@@ -628,6 +628,34 @@ test('G4 nach Zustimmung (consentOn 2027-09-01): Berichtigung K ohne Steuer, cos
   assert.deepEqual(standingNotices(prev, st, { vat, vatConfirmations: [] }).map((n) => n.code), [], 'mit Zustimmung keine Warnung mehr')
 })
 
+// V2: Die Berichtigung K setzt die Vorauszahlungen mit dem Entgelt ohne Steuer ab (2.400,00 €, zahlbar 104,00 €); die
+// 456,00 € Steuer aus den Vorauszahlungen gehen über das Mietkonto als Guthaben zurück (Soll ohne Steuer). Weil die
+// Steuerschuld nur entfällt, wenn auch die Rechnung über die Vorauszahlungen berichtigt wird (UStAE 9.1 Abs. 4 Satz 2,
+// 14c.1 Abs. 11; Mietvertrag als Dauerrechnung), nennt BT-22 diesen Ausweis und die Erstattung (UStAE 14c.1 Abs. 5
+// Satz 4, Abs. 7 Satz 3).
+test('G4 V2: Berichtigung K setzt 2.400,00 € ohne Steuer ab, zahlbar 104,00 €; BT-22 berichtigt die 456,00 € aus den Vorauszahlungen', () => {
+  const prev = issuedC1()
+  assert.deepEqual([prev.charge.prepayment.grossCents, prev.charge.prepayment.vatCents], [285600, 45600])
+  assert.ok(!toCii(prev).notes.some((n) => n.includes('erstattet')), 'die Rechnung B erstattet nichts')
+  const vat = withdrawnFrom('2027-09-01')
+  const st = statementOf(settleOption({ vat }), 't-laden')
+  const k = invoiceModelOf(st, G4_CTX, 'HS4K-K-2025-M7K3-20270915093012', '2027-09-15', { number: prev.number, date: prev.issuedOn }, 'K', { reason: 'withdrawn', eInvoice: prev.eInvoice, prev })
+  const cii = toCii(k)
+  assert.deepEqual([cii.totals.prepaid, cii.totals.payable, cii.totals.tax], [240000, 10400, 0])
+  const note = cii.notes.find((n) => n.includes('456,00 €')) ?? assert.fail(cii.notes.join(' | '))
+  assert.match(note, /Vorauszahlungen/)
+  assert.match(note, /berichtigt/)
+  assert.match(note, /erstattet bzw\. im Mietkonto gutgeschrieben/)
+  assert.match(note, /§ 14c Abs\. 1 UStG/)
+  assert.deepEqual(en16931Violations(cii), [])
+  // Wegfall beim Mieter ebenso; eine Berichtigung ohne geänderte Steuer der Vorauszahlungen nennt nichts.
+  const confirmations = [{ year: VAT_CASE_YEAR, answer: 'no' as const, areaM2: null, confirmedOn: '2026-05-02' }]
+  const kb = invoiceModelOf(statementOf(settleOption({ confirmations }), 't-laden'), G4_CTX, 'HS4K-K-2025-M7K3-20260601093012', '2026-06-01', { number: prev.number, date: prev.issuedOn }, 'K', { reason: 'usageLeft', eInvoice: true, prev })
+  assert.ok(toCii(kb).notes.some((n) => n.includes('456,00 €') && n.includes('erstattet')), toCii(kb).notes.join(' | '))
+  const kr = invoiceModelOf(statementOf(settleOption(), 't-laden'), G4_CTX, 'HS4K-K-2025-M7K3-20260601093012', '2026-06-01', { number: prev.number, date: prev.issuedOn }, 'K', { reason: 'reopen', eInvoice: true, prev })
+  assert.ok(!toCii(kr).notes.some((n) => n.includes('erstattet')), toCii(kr).notes.join(' | '))
+})
+
 test('G4b Wegfall beim Mieter: Antwort „Nein“ für das Jahr, Berichtigung sofort angeboten (reason usageLeft)', () => {
   const prev = issuedC1()
   const confirmations = [{ year: VAT_CASE_YEAR, answer: 'no' as const, areaM2: null, confirmedOn: '2026-05-02' }]

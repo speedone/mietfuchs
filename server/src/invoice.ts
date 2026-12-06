@@ -57,6 +57,9 @@ export type InvoiceModel = {
   paymentDeadlineDays: number
   // Getrennte Heizkostenabrechnung (Weg d, E27): Art `H` und ihre Berichtigung. Fehlt in Modellen vor S1-7.3.
   heating?: boolean
+  // V2: Steuer aus den Vorauszahlungen, die eine Berichtigung wegen Rücknahme oder Wegfall der Option nicht mehr absetzt
+  // (in der berichtigten Rechnung abgesetzt, hier nicht). Fehlt in älteren Modellen und ohne solche Steuer.
+  prepaymentVatRefundCents?: number
 }
 
 // Was die Rechnung außer der Abrechnung braucht. Vermieter nach Objekt vor Einstellungen (`effectiveLandlord`),
@@ -169,12 +172,16 @@ function linesOf(st: Pick<Statement, 'rows'>): InvoiceLine[] {
 // Eine Berichtigung (`kind 'K'`) nennt ihren Grund; ist die berichtigte Rechnung eine E-Rechnung, ist es die Berichtigung
 // auch (`eInvoice: true`), selbst wenn sie keine Steuer mehr ausweist (vorsichtige Auslegung: dieselbe Form wie die
 // Rechnung, auf die sie sich bezieht, § 31 Abs. 5 UStDV).
-export type ModelExtra = { reason?: InvoiceReason | null; eInvoice?: boolean; heating?: boolean }
+// `prev` ist die berichtigte Rechnung: Ihre abgesetzte Steuer aus den Vorauszahlungen gegen die neue ergibt
+// `prepaymentVatRefundCents`.
+export type ModelExtra = { reason?: InvoiceReason | null; eInvoice?: boolean; heating?: boolean; prev?: Pick<InvoiceModel, 'charge'> }
 export function invoiceModelOf(st: Statement, ctx: InvoiceContext, number: string, issuedOn: string, corrects: InvoiceModel['corrects'], kind: InvoiceKind = 'B', extra: ModelExtra = {}): InvoiceModel {
   if (!st.charge && corrects === null) throw new Error('Rechnung ohne Umsatzsteuer')
   const charge = chargeOf(st)
   const taxNumber = clean(ctx.landlord.taxNumber)
   const vatId = clean(ctx.landlord.vatId)
+  const reason = extra.reason ?? null
+  const refund = extra.prev && (reason === 'withdrawn' || reason === 'usageLeft') ? extra.prev.charge.prepayment.vatCents - charge.prepayment.vatCents : 0
   return {
     number, kind, issuedOn, corrects, reason: extra.reason ?? null,
     seller: { name: ctx.landlord.name.trim(), address: splitAddress(ctx.landlord.address), id: taxNumber ?? (vatId === null ? ctx.propertyCode : null), vatId, taxNumber },
@@ -186,6 +193,7 @@ export function invoiceModelOf(st: Statement, ctx: InvoiceContext, number: strin
     iban: clean(ctx.landlord.iban),
     paymentDeadlineDays: ctx.landlord.paymentDeadlineDays || 30,
     ...(kind === 'H' || extra.heating === true ? { heating: true } : {}),
+    ...(refund > 0 ? { prepaymentVatRefundCents: refund } : {}),
   }
 }
 
@@ -395,6 +403,18 @@ export function prepaymentNote(c: StatementCharge): string {
     : `Abgesetzt sind die gezahlten Vorauszahlungen von ${euro(p.grossCents)}.`
 }
 
+// V2: Endet die Option für den Zeitraum (Rücknahme oder Wegfall), war auch die Steuer in den Vorauszahlungen unrichtig
+// ausgewiesen (Mietvertrag oder Rechnung über die Vorauszahlungen). Die Steuerschuld entfällt nur, wenn auch dieser
+// Ausweis berichtigt wird (§ 14c Abs. 1 Satz 3 UStG, UStAE 9.1 Abs. 4 Satz 2, 14c.1 Abs. 11), und die Berichtigung kann
+// mehrere Ausweise zusammenfassen, wenn erkennbar ist, welche Beträge sie betrifft (UStAE 14c.1 Abs. 7 Satz 3). Den
+// Betrag schuldet der Mieter nicht mehr: Er geht zurück (UStAE 14c.1 Abs. 5 Satz 4), in Mietfuchs als Guthaben im
+// Mietkonto, dessen Soll ohne Steuer rechnet. Die Berichtigung setzt deshalb nur das Entgelt der Vorauszahlungen ab.
+export function prepaymentRefundNote(m: Pick<InvoiceModel, 'prepaymentVatRefundCents' | 'periodStart' | 'periodEnd'>): string | null {
+  const cents = m.prepaymentVatRefundCents ?? 0
+  if (cents <= 0) return null
+  return `Die in den Vorauszahlungen für ${day(m.periodStart)} bis ${day(m.periodEnd)} ausgewiesene und gezahlte Umsatzsteuer von ${euro(cents)} wird hiermit ebenfalls berichtigt (§ 14c Abs. 1 UStG); abgesetzt sind nur die Vorauszahlungen ohne Steuer. Der Betrag wird Ihnen erstattet bzw. im Mietkonto gutgeschrieben.`
+}
+
 // Die Netto-Zeilen einer Gruppe: der Betrag der Gruppe nach den Zeilenbeträgen geteilt (Restcent nach Kennung).
 function spread(totalCents: number, lines: InvoiceLine[]): number[] {
   const weights = lines.map((l) => l.grossCents)
@@ -456,6 +476,7 @@ export function toCii(m: InvoiceModel): CiiInvoice {
     ...(m.corrects ? [correctionNote(m)] : []),
     `Umlage der ${m.kind === 'H' || m.heating ? 'Heizkosten' : 'Betriebskosten'} für ${m.premises}, Abrechnungszeitraum ${day(m.periodStart)} bis ${day(m.periodEnd)}.${c.byRate.length > 0 ? ' Steuerpflichtig durch Verzicht auf die Steuerbefreiung (§ 9 Abs. 1 UStG).' : ''}`,
     prepaymentNote(c),
+    ...[prepaymentRefundNote(m)].filter((n): n is string => n !== null),
     // Hinweis auf die Steuerbefreiung im Text (§ 14 Abs. 4 Satz 1 Nr. 8 UStG, § 33 Satz 1 Nr. 4 UStDV): Die Rechnung ohne
     // E-Rechnung und die lesbare Fassung zeigen BT-120 nicht, nur die Bemerkungen.
     ...(c.exemptCents !== 0 ? [c.byRate.length > 0 ? `Der übrige Teil (${euro(c.exemptCents)}) ist steuerfrei nach § 4 Nr. 12 UStG.` : 'Die Leistung ist steuerfrei nach § 4 Nr. 12 UStG.'] : []),
@@ -558,7 +579,7 @@ export async function issueInvoice(db: Executor, input: IssueInput): Promise<Iss
   const number = nextFreeNumber({ propertyCode, kind, period: invoicePeriodPart(input.periodKey, input.calendar), tenancyCode, at: input.at }, taken)
   const corrects = correction ? { number: correction.prev.number, date: correction.prev.issuedOn } : null
   const model = invoiceModelOf(st, { ...input.ctx, propertyCode }, number, input.issuedOn, corrects, kind, {
-    reason: correction?.reason ?? null, eInvoice: correction?.prev.eInvoice === true, heating,
+    reason: correction?.reason ?? null, eInvoice: correction?.prev.eInvoice === true, heating, ...(correction ? { prev: correction.prev } : {}),
   })
   const cii = toCii(model)
   const violations = en16931Violations(cii)

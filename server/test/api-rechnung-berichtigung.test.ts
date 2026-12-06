@@ -175,8 +175,16 @@ test('G4 Rücknahme der Option: Warnung am Stand, Wiederöffnen erlaubt, W1 korr
     assert.ok(k, 'Berichtigung ausgestellt')
     const row = (await archive(s)).find((r) => r.number === k) ?? assert.fail('K fehlt')
     assert.deepEqual([row.kind, row.corrects, row.reason], ['K', first, 'withdrawn'])
-    const model = JSON.parse(row.model) as { charge: { costsCents: number; outputVatCents: number } }
+    const model = JSON.parse(row.model) as { charge: { costsCents: number; outputVatCents: number; prepayment: { vatCents: number } }; prepaymentVatRefundCents?: number }
     assert.deepEqual([model.charge.costsCents, model.charge.outputVatCents], [250400 + 4800, 0])
+    // V2: Die Steuer aus den Vorauszahlungen der Rechnung B geht zurück; die XML nennt sie in BT-22.
+    const prevModel = JSON.parse((await archive(s)).find((r) => r.number === first)?.model ?? assert.fail('B fehlt')) as { charge: { prepayment: { vatCents: number } } }
+    assert.ok(prevModel.charge.prepayment.vatCents > 0, 'B setzt Steuer aus den Vorauszahlungen ab')
+    assert.deepEqual([model.charge.prepayment.vatCents, model.prepaymentVatRefundCents], [0, prevModel.charge.prepayment.vatCents])
+    const doc = (await inDatabase(s, (db) => db.select().from(documents))).find((d) => d.issuedInvoiceNumber === k && d.kind === 'e-rechnung') ?? assert.fail('E-Rechnung fehlt')
+    const back = readModel(fs.readFileSync(documentPath(s.dataDir, doc.file ?? '') ?? assert.fail('Pfad'), 'utf8'), 'cii')
+    const euros = (prevModel.charge.prepayment.vatCents / 100).toFixed(2).replace('.', ',')
+    assert.ok(back.notes.some((n) => n.includes(`Umsatzsteuer von ${euros} €`) && n.includes('erstattet bzw. im Mietkonto gutgeschrieben')), back.notes.join(' | '))
   })
 })
 
