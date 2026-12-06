@@ -15,6 +15,7 @@ import { formatIban, normalizeIban } from '../../shared/iban.ts'
 import { salutationOf } from '../../shared/letter.ts'
 import { fmtDate, fmtEuro } from './api'
 import { infoRows, type LabeledRow } from './letterView'
+import { vatSplit } from './settlementClaimsView'
 import type { Property, SettlementClaim, Tenancy } from './types'
 
 export type ReminderView = {
@@ -69,7 +70,9 @@ export function reminderView(i: {
   // #316, S1-6b: Mit Umsatzsteuer nennt der Brief die Steuer der Nachzahlung und, sobald ausgestellt, die Rechnung; die
   // Rechnungsnummer ist dann der Verwendungszweck. Ohne beides wortgleich wie bisher.
   const invoice = c.invoiceNumber ? ` (Rechnung Nr. ${c.invoiceNumber})` : ''
-  const vat = c.dueVatCents ? ` (darin ${fmtEuro(Math.abs(c.dueVatCents))} Umsatzsteuer)` : ''
+  // Nachprüfung S1-6b, S4: „darin“ nur in Richtung der Nachzahlung und nicht größer als sie, sonst beide Teile (`vatSplit`).
+  const vatText = vatSplit(c.dueCents, c.dueVatCents ?? 0, 'darin')
+  const vat = vatText === '' ? '' : ` (${vatText})`
   const purpose = c.invoiceNumber ? `Rechnung Nr. ${c.invoiceNumber}, ${c.unitName}` : `${c.label}, ${c.unitName}`
   const account = iban !== '' ? ` auf das Konto mit der IBAN ${formatIban(iban)}${name ? ` (${name})` : ''}` : ''
   return {

@@ -159,6 +159,6 @@ test('Durchsicht M1: Kontrollansicht ohne Spalten der Vorsteuer bei „enthalten
   const shop = statement('l', 'Laden GmbH', [row('strom', 13333, { inputVatCents: 2129 }), row('gs', 6667, { inputVatCents: 0 })], 20000)
   const v = controlView(settle([{ ...shop, charge: included }], []))
   expect(v.vat[0]?.columns).toBe(false)
-  expect(v.vat[0]?.summary[0]).toEqual({ label: 'Summe Ihrer Kosten (brutto)', cents: 20000, strong: true })
+  expect(v.vat[0]?.summary[0]).toEqual({ label: 'Summe Ihrer Kosten (brutto)', cents: 20000, strong: true, costs: true })
   expect(v.vat[0]?.notes).toEqual([])
 })

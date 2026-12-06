@@ -48,7 +48,7 @@ const paidLine = (c: SettlementClaim): string | null => {
     const list = c.payments.filter((p) => Math.sign(p.cents) === sign)
     const cents = Math.abs(list.reduce((a, p) => a + p.cents, 0))
     // #316, S1-6b (Plan E16): je Zahlung „davon … Umsatzsteuer“ mit ihrem Datum, nur bei einem Posten mit Steuer.
-    const when = (p: SettlementClaim['payments'][number]): string => p.vatCents === undefined || p.vatCents === 0 ? fmtDate(p.date) : `${fmtDate(p.date)}, davon ${fmtEuro(Math.abs(p.vatCents))} Umsatzsteuer`
+    const when = (p: SettlementClaim['payments'][number]): string => p.vatCents === undefined || p.vatCents === 0 ? fmtDate(p.date) : `${fmtDate(p.date)}, ${vatSplit(p.cents, p.vatCents, 'davon')}`
     return cents === 0 ? null : `${word} ${fmtEuro(cents)} (${list.map(when).join(list.some((p) => (p.vatCents ?? 0) !== 0) ? '; ' : ', ')})`
   }
   const parts = [part(1, 'gezahlt'), part(-1, 'erstattet oder verrechnet')].filter((x): x is string => x !== null)
@@ -62,14 +62,18 @@ export const offsetText = (offset: number, payout: number): string => payout ===
   : `${fmtEuro(offset)} davon gleichen sich mit dem Rückstand im Mietkonto aus; auszuzahlen bleiben ${fmtEuro(payout)}, solange der Rückstand besteht.`
 
 // #316, S1-6b: die Steuer im Ergebnis eines Postens mit Umsatzsteuer; ohne sie leer.
-// Durchsicht S4: „darin“ nur, wenn die Steuer in Richtung des Ergebnisses liegt und nicht größer ist; sonst (G1: Guthaben
-// 7,50 aus netto −2,00 und Steuer 9,50) beide Teile mit eigenem Wort, wie auf der Rechnung. Positiv ist hier die Nachzahlung.
+// Durchsicht S4 und Nachprüfung: „darin“/„davon“ nur, wenn die Steuer in Richtung des Betrags liegt und nicht größer ist;
+// sonst (G1: Guthaben 7,50 aus netto −2,00 und Steuer 9,50) beide Teile mit eigenem Wort, wie auf der Rechnung. Positiv ist
+// hier, was der Mieter zahlt. Am Posten (Ergebnis), je Zahlung und in der Erinnerung dieselbe Regel.
+export function vatSplit(totalCents: number, vatCents: number, word: 'darin' | 'davon'): string {
+  if (vatCents === 0) return ''
+  if (Math.sign(vatCents) === Math.sign(totalCents) && Math.abs(vatCents) <= Math.abs(totalCents)) return `${word} ${fmtEuro(Math.abs(vatCents))} Umsatzsteuer`
+  const net = totalCents - vatCents
+  return `${net > 0 ? 'Nachzahlung' : 'Guthaben'} netto ${fmtEuro(Math.abs(net))}, ${vatCents > 0 ? 'Nachzahlung' : 'Erstattung'} Umsatzsteuer ${fmtEuro(Math.abs(vatCents))}`
+}
 const vatPart = (c: Pick<SettlementClaim, 'dueCents' | 'dueVatCents'>): string => {
-  const vat = c.dueVatCents ?? 0
-  if (vat === 0) return ''
-  if (Math.sign(vat) === Math.sign(c.dueCents) && Math.abs(vat) <= Math.abs(c.dueCents)) return `, darin ${fmtEuro(Math.abs(vat))} Umsatzsteuer`
-  const net = c.dueCents - vat
-  return ` (${net > 0 ? 'Nachzahlung' : 'Guthaben'} netto ${fmtEuro(Math.abs(net))}, ${vat > 0 ? 'Nachzahlung' : 'Erstattung'} Umsatzsteuer ${fmtEuro(Math.abs(vat))})`
+  const text = vatSplit(c.dueCents, c.dueVatCents ?? 0, 'darin')
+  return text === '' ? '' : text.startsWith('darin') ? `, ${text}` : ` (${text})`
 }
 
 export function claimView(c: SettlementClaim): ClaimView {

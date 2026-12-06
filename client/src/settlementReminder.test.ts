@@ -94,3 +94,12 @@ test('USt: ohne Rechnungsnummer und ohne Steuer bleibt die Erinnerung wortgleich
   expect(view().paragraphs).toEqual(view({ dueVatCents: undefined }).paragraphs)
   expect(plain(view().paragraphs[0] ?? '')).not.toContain('Umsatzsteuer')
 })
+
+// Nachprüfung S1-6b, S4-Rest: „darin“ nur in Richtung der Nachzahlung und nicht größer als sie.
+test('Nachprüfung S4: Erinnerung zur Nachzahlung 5,00 aus netto 10,00 und Steuer −5,00 nennt beide Teile getrennt', () => {
+  const first = plain(view({ dueCents: 500, dueVatCents: -500, openCents: 500, payments: [] }).paragraphs[0] ?? '')
+  expect(first).toContain('eine Nachzahlung von 5,00 € (Nachzahlung netto 10,00 €, Erstattung Umsatzsteuer 5,00 €)')
+  expect(first).not.toContain('darin')
+  const big = plain(view({ dueCents: 500, dueVatCents: 800, openCents: 500, payments: [] }).paragraphs[0] ?? '')
+  expect(big).toContain('(Guthaben netto 3,00 €, Nachzahlung Umsatzsteuer 8,00 €)')
+})

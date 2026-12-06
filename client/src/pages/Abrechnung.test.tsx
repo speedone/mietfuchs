@@ -1375,7 +1375,7 @@ test('Durchsicht M1: Laden mit enthaltener Umsatzsteuer druckt ohne Spalten der 
   settlement = { ...settlement, statements: [shop, STATEMENT] }
   show()
   const plainText = (s: string | null | undefined) => (s ?? '').replace(/[  ]/g, ' ')
-  const line = await screen.findByText('Summe Ihrer Kosten (brutto)', {}, SLOW)
+  const line = await screen.findByText('darin Umsatzsteuer 19 %', {}, SLOW)
   const sheet = line.closest('.card.statement') as HTMLElement
   const heads = [...sheet.querySelectorAll('thead th')].map((th) => th.textContent)
   expect(heads).not.toContain('abzüglich Vorsteuer aus den Rechnungen')
@@ -1385,4 +1385,31 @@ test('Durchsicht M1: Laden mit enthaltener Umsatzsteuer druckt ohne Spalten der 
   expect(text).toContain('Entgelt netto2.104,20 €')
   expect(text).not.toContain('2.300,00')
   expect(text).toContain('Umsatzsteuer in der Nachzahlung16,64 €')
+  // Nachprüfung, Kann 5: „Summe Ihrer Kosten (brutto)“ wiederholte die Summe der Tabelle mit demselben Betrag.
+  expect(text).not.toContain('Summe Ihrer Kosten (brutto)')
+})
+
+// Nachprüfung von S1-6b, M3: offene Vorauszahlung mit Rechenweg und Richtung (Vorzeichen vor dem Betrag).
+test('Nachprüfung M3: Dezember offen druckt abzüglich gezahlte Vorauszahlungen mit Minus und das Ergebnis wie im Brief', async () => {
+  const shop: Statement = {
+    ...STATEMENT, tenancyId: 't-laden', tenantName: 'Laden GmbH', unitName: 'Laden',
+    rows: [{ costItemId: 'k1', category: 'Grundsteuer', description: 'Grundsteuer', totalCents: 250400, keyLabel: 'Wohnfläche', shareCents: 250400, inputVatCents: 20400 }],
+    totalShareCents: 250400, prepaymentCents: 285600, prepaymentOverridden: false, balanceCents: 11900,
+    charge: {
+      costsCents: 273700, netCents: 230000, exemptCents: 0, outputVatCents: 43700, assignedInputVatCents: 20400, byRate: [{ rate: 19, included: false, netCents: 230000, vatCents: 43700 }],
+      prepayment: { grossCents: 261800, netCents: 220000, vatCents: 41800, invoiced: true, openGrossCents: 23800, openVatCents: 3800 },
+      balance: { grossCents: 11900, netCents: 10000, vatCents: 1900 },
+    },
+  }
+  settlement = { ...settlement, statements: [shop, STATEMENT] }
+  show()
+  const plainText = (s: string | null | undefined) => (s ?? '').replace(/[\u00a0\u202f]/g, ' ')
+  const line = await screen.findByText('abzüglich gezahlte Vorauszahlungen', {}, SLOW)
+  expect(plainText(line.closest('tr')?.textContent)).toContain('− 2.618,00 €')
+  const sheet = line.closest('.card.statement') as HTMLElement
+  const text = plainText(sheet.textContent)
+  expect(text).toContain('noch zu zahlen laut Rechnung119,00 €')
+  expect(text).toContain('− 238,00 €')
+  expect(text).toContain('Ergebnis der Abrechnung: Guthaben119,00 €')
+  expect(text).toContain('mit dem Guthaben verrechnet bleiben 119,00 € zu zahlen.')
 })

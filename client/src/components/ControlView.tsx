@@ -135,7 +135,7 @@ export default function ControlView({ data, embedded = false }: { data: Pick<Set
                     {t.summary.map((r) => (
                       <tr key={r.label}>
                         <th scope="row" colSpan={t.columns ? 3 : 1}>{r.label}</th>
-                        <td className="num">{fmtEuro(r.cents)}</td>
+                        <td className="num">{r.sign ? `${r.sign} ${fmtEuro(r.cents)}` : fmtEuro(r.cents)}</td>
                       </tr>
                     ))}
                   </tfoot>

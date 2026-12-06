@@ -833,6 +833,7 @@ test('Durchsicht M2, S1: G1 (Option ab Juli): Teile mit eigenem Wort, steuerfrei
     ['abzüglich Vorsteuer aus den Rechnungen, anteilig', 10200],
     ['Entgelt (Summe netto)', 115000],
     ['Umsatzsteuer 19 % auf 1.150,00 €', 21850],
+    ['zuzüglich steuerfreier Teil', 125200],
     ['Rechnungsbetrag brutto', 262050],
     ['Vorauszahlungen netto', 240000],
     ['Umsatzsteuer auf die Vorauszahlungen', 22800],
@@ -841,7 +842,7 @@ test('Durchsicht M2, S1: G1 (Option ab Juli): Teile mit eigenem Wort, steuerfrei
     ['Erstattung Umsatzsteuer', 950],
     ['Guthaben', 750],
   ])
-  assert.deepEqual(invoiceNotes(st).map(plain), ['Der Rechnungsbetrag ist der steuerfreie Teil zuzüglich Entgelt und Umsatzsteuer.'])
+  assert.deepEqual(invoiceNotes(st), [], 'Nachprüfung: die Zeile „zuzüglich steuerfreier Teil“ ersetzt den Satz')
 })
 
 test('Durchsicht M2: Platzhalter des Briefs bei G1 tragen je ihr Wort, bei gleichem Vorzeichen nur den Betrag', () => {
@@ -869,23 +870,72 @@ test('Durchsicht S2: „Umsatzsteuer im Guthaben“, „in der Nachzahlung“, �
   assert.deepEqual(tail(-950, 950), [['Nachzahlung netto', 950], ['Erstattung Umsatzsteuer', 950], ['Ergebnis', 0]])
 })
 
-test('Durchsicht M3: Dezember offen (C1): letzte Zeile wie im Brief, Zahlbetrag eigens, Satz zum offenen Betrag', () => {
+const signed = (st: Parameters<typeof invoiceSummary>[0]) => invoiceSummary(st).map((r) => [plain(r.label), r.sign ?? '', r.cents, r.strong === true] as const)
+
+test('Nachprüfung M3: Dezember offen (C1): Rechenweg mit Richtung bis zum Ergebnis wie im Brief', () => {
   const { s, letters } = vatLetters({ unpaid: ['2025-12'] })
   const st = stOf(s, 't-laden')
-  const rows = invoiceSummary(st).map((r) => [plain(r.label), r.cents, r.strong === true] as const)
-  assert.deepEqual(rows.slice(3), [
-    ['gezahlte Vorauszahlungen netto', 220000, false],
-    ['Umsatzsteuer auf die gezahlten Vorauszahlungen', 41800, false],
-    ['gezahlte Vorauszahlungen brutto', 261800, false],
-    ['Rechnungsbetrag abzüglich gezahlter Vorauszahlungen', 11900, false],
-    ['Vorauszahlungen, noch nicht gezahlt (im Mietkonto offen)', 23800, false],
-    ['Guthaben', 11900, true],
+  assert.deepEqual(signed(st).slice(2), [
+    ['Rechnungsbetrag brutto', '', 273700, true],
+    ['abzüglich gezahlte Vorauszahlungen', '−', 261800, false],
+    ['davon netto', '', 220000, false],
+    ['davon Umsatzsteuer', '', 41800, false],
+    ['noch zu zahlen laut Rechnung', '', 11900, false],
+    ['abzüglich vereinbarte, noch nicht gezahlte Vorauszahlungen (im Mietkonto offen)', '−', 23800, false],
+    ['Ergebnis der Abrechnung: Guthaben', '', 11900, true],
   ])
-  const l = letters['t-laden'] ?? assert.fail('kein Anschreiben')
-  assert.equal(st.balanceCents > 0, true, 'der Brief nennt ein Guthaben')
-  assert.equal(plain(l.values.Betrag), '119,00 €')
-  assert.deepEqual(invoiceNotes(st).map(plain), ['Abgesetzt sind nur gezahlte Vorauszahlungen (§ 14 Abs. 5 Satz 2 UStG); 238,00 € bleiben im Mietkonto offen. Das Ergebnis rechnet mit den vereinbarten Vorauszahlungen.'])
-  assert.ok(!rows.some(([lab]) => lab === 'Nachzahlung'), 'kein Widerspruch zum Brief')
+  assert.equal(plain((letters['t-laden'] ?? assert.fail('kein Anschreiben')).values.Betrag), '119,00 €')
+  assert.deepEqual(invoiceNotes(st).map(plain), [
+    'Abgesetzt sind die gezahlten Vorauszahlungen mit ihrer Umsatzsteuer (§ 14 Abs. 5 Satz 2 UStG).',
+    'Die Vorauszahlungen über 238,00 € sind noch offen; mit dem Guthaben verrechnet bleiben 119,00 € zu zahlen.',
+  ])
+})
+
+test('Nachprüfung M3: C6 mit offenem Dezember: zu zahlen 304,00, abzüglich offen 200,00, Nachzahlung 104,00', () => {
+  const st = stOf(vatLetters({ vat: optedStep('2020-01', { onTop: 'no', amountsBasis: 'gross' }), unpaid: ['2025-12'] }).s, 't-laden')
+  assert.deepEqual(signed(st).slice(-6), [
+    ['abzüglich gezahlte Vorauszahlungen', '−', 220000, false],
+    ['davon netto', '', 184877, false],
+    ['davon Umsatzsteuer', '', 35123, false],
+    ['noch zu zahlen laut Rechnung', '', 30400, false],
+    ['abzüglich vereinbarte, noch nicht gezahlte Vorauszahlungen (im Mietkonto offen)', '−', 20000, false],
+    ['Ergebnis der Abrechnung: Nachzahlung', '', 10400, true],
+  ])
+  assert.equal(plain(invoiceNotes(st)[1]), 'Die Vorauszahlungen über 200,00 € sind noch offen; zusammen mit der Nachzahlung sind 304,00 € zu zahlen.')
+})
+
+test('Nachprüfung M3: Richtungswörter über alle Lagen (erstatten, ausgeglichen, zuzüglich)', () => {
+  const st = stOf(vatLetters({ unpaid: ['2025-12'] }).s, 't-laden')
+  const c = st.charge ?? assert.fail('kein charge')
+  // Gezahlt, offen und Kosten nachgestellt; Saldo = gezahlt + offen − Kosten.
+  const at = (paid: number, open: number) => {
+    const charge = { ...c, prepayment: { ...c.prepayment, grossCents: paid, openGrossCents: open }, balance: { ...c.balance, grossCents: paid + open - c.costsCents } }
+    const x = { ...st, charge }
+    return { rows: signed(x).slice(-3).map(([l, sg, cents]) => [l, sg, cents]), note: plain(invoiceNotes(x).at(-1)) }
+  }
+  // Gezahlt über den Kosten: zu erstatten, das Offene kommt hinzu.
+  assert.deepEqual(at(283700, 23800), {
+    rows: [['zu erstatten laut Rechnung', '', 10000], ['zuzüglich vereinbarte, noch nicht gezahlte Vorauszahlungen (im Mietkonto offen)', '+', 23800], ['Ergebnis der Abrechnung: Guthaben', '', 33800]],
+    note: 'Die Vorauszahlungen über 238,00 € sind noch offen; mit dem Guthaben verrechnet bleiben 100,00 € zu erstatten.',
+  })
+  // Gezahlt genau die Kosten.
+  assert.deepEqual(at(273700, 23800).rows[0], ['laut Rechnung ausgeglichen', '', 0])
+  assert.equal(at(273700, 23800).note, 'Die Vorauszahlungen über 238,00 € sind noch offen; mit dem Guthaben verrechnet ist nichts mehr zu zahlen.')
+  // Ergebnis ausgeglichen: das Offene ist genau zu zahlen.
+  assert.deepEqual(at(249900, 23800).rows[2], ['Ergebnis der Abrechnung: ausgeglichen', '', 0])
+  assert.equal(at(249900, 23800).note, 'Die Vorauszahlungen über 238,00 € sind noch offen und zu zahlen.')
+})
+
+test('Nachprüfung N1: Fundstelle § 14 Abs. 5 Satz 2 UStG nur mit Rechnung über die Vorauszahlungen', () => {
+  const st = stOf(vatLetters({ unpaid: ['2025-12'] }).s, 't-laden')
+  assert.match(invoiceNotes(st)[0] ?? '', /§ 14 Abs\. 5 Satz 2 UStG/)
+  const c1b = stOf(vatLetters({ unpaid: ['2025-12'], invoiced: false }).s, 't-laden')
+  assert.ok(!invoiceNotes(c1b).some((n) => n.includes('§ 14')), 'C1b ohne Fundstelle')
+  // Auch nachgestellt mit offenem Betrag ohne `invoiced`: keine Fundstelle, „bereits gezahlt“ statt netto und Steuer.
+  const c = st.charge ?? assert.fail('kein charge')
+  const plainC1b = { ...st, charge: { ...c, prepayment: { ...c.prepayment, invoiced: false } } }
+  assert.ok(!invoiceNotes(plainC1b).some((n) => n.includes('§ 14')))
+  assert.deepEqual(signed(plainC1b).slice(3, 5).map(([l, sg]) => [l, sg]), [['abzüglich bereits gezahlt', '−'], ['noch zu zahlen laut Rechnung', '']])
 })
 
 test('Durchsicht M4: offen „Entwurf, keine Rechnung“, abgeschlossen ohne Nummer „Keine Rechnung … (Rechnungsnummer fehlt)“, mit Nummer nichts', () => {

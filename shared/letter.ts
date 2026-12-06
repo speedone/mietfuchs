@@ -845,17 +845,23 @@ function resultValues(b: StatementCharge['balance']): { net: string; vat: string
 // - Kosten: bei „zuzüglich“ mit Spalten (`invoiceColumns`) „Entgelt (Summe netto)“, Steuer je Satz „auf“, „Rechnungsbetrag
 //   brutto“; bei „enthalten“ (alle Sätze) „Summe Ihrer Kosten (brutto)“, „darin Umsatzsteuer“ je Satz, „Entgelt netto“;
 //   sonst (steuerfreier Teil, Mischung der Arten) hergeleitet aus den Kosten brutto: steuerfrei, steuerpflichtig, Vorsteuer
-//   anteilig (nur ohne „enthalten“), Entgelt, Steuer je Satz in ihrer Art, Rechnungsbetrag.
+//   anteilig (nur ohne „enthalten“), Entgelt, Steuer je Satz in ihrer Art, „zuzüglich steuerfreier Teil“, Rechnungsbetrag.
 // - Vorauszahlungen netto, Steuer, brutto, wenn über sie Rechnungen bestehen (`prepayment.invoiced`, § 14 Abs. 5 Satz 2
 //   UStG), sonst nur „bereits gezahlt“ brutto (C1b). Abgesetzt ist nur das Gezahlte (E22).
-// - Ergebnis: die letzte Zeile ist immer der Saldo wie im Anschreiben (`charge.balance`). Ist eine Vorauszahlung offen,
-//   steht der Zahlbetrag der Rechnung (`invoicePayableCents`) mit eigenem Wort davor, dazu das offene Soll; das Ergebnis
-//   dann nur brutto. Netto und Steuer des Ergebnisses je mit Wort (`resultLines`).
+// - Ergebnis: die letzte Zeile ist immer der Saldo wie im Anschreiben (`charge.balance`). Ist eine Vorauszahlung offen, ein
+//   Rechenweg mit Richtung: abzüglich gezahlte Vorauszahlungen (davon netto und Steuer), „noch zu zahlen“ bzw. „zu
+//   erstatten laut Rechnung“ (`invoicePayableCents`), ab- bzw. zuzüglich das offene Soll, „Ergebnis der Abrechnung: …“
+//   nur brutto. Sonst netto und Steuer des Ergebnisses je mit Wort (`resultLines`).
 // Ohne Rechnung leer.
-export function invoiceSummary(st: Pick<Statement, 'charge' | 'rows'>): { label: string; cents: number; strong?: boolean }[] {
+//
+// Eine Zeile der Zusammenfassung. `sign` steht vor dem Betrag, wo eine Zeile abgezogen oder hinzugezählt wird (Rechenweg mit
+// Richtung, Nachprüfung M3); `costs` markiert die erste Zeile der Kosten brutto, die die Seite weglässt, wenn die Tabelle
+// denselben Betrag schon als Summe zeigt (Nachprüfung, Kann 5).
+export type InvoiceSummaryLine = { label: string; cents: number; strong?: boolean; sign?: '−' | '+'; costs?: true }
+export function invoiceSummary(st: Pick<Statement, 'charge' | 'rows'>): InvoiceSummaryLine[] {
   const c = st.charge
   if (c === undefined || c.byRate.length === 0) return []
-  const out: { label: string; cents: number; strong?: boolean }[] = []
+  const out: InvoiceSummaryLine[] = []
   const onTop = c.byRate.filter((r) => !r.included)
   const allIncluded = onTop.length === 0
   const taxLine = (r: StatementCharge['byRate'][number], plainIncluded: boolean): { label: string; cents: number } => r.included
@@ -865,52 +871,70 @@ export function invoiceSummary(st: Pick<Statement, 'charge' | 'rows'>): { label:
     out.push({ label: 'Entgelt (Summe netto)', cents: c.netCents }, ...c.byRate.map((r) => taxLine(r, false)), { label: 'Rechnungsbetrag brutto', cents: c.costsCents, strong: true })
   } else if (allIncluded && c.exemptCents === 0) {
     const one = c.byRate.length === 1
-    out.push({ label: 'Summe Ihrer Kosten (brutto)', cents: c.costsCents, strong: true }, ...c.byRate.map((r) => taxLine(r, one)), { label: 'Entgelt netto', cents: c.netCents })
+    out.push({ label: 'Summe Ihrer Kosten (brutto)', cents: c.costsCents, strong: true, costs: true }, ...c.byRate.map((r) => taxLine(r, one)), { label: 'Entgelt netto', cents: c.netCents })
   } else {
     const taxable = c.byRate.reduce((a, r) => a + (r.included ? r.netCents + r.vatCents : r.netCents), 0) + (allIncluded ? 0 : c.assignedInputVatCents)
-    out.push({ label: 'Ihre Kosten (brutto)', cents: c.exemptCents + taxable })
+    out.push({ label: 'Ihre Kosten (brutto)', cents: c.exemptCents + taxable, costs: true })
     if (c.exemptCents !== 0) out.push({ label: 'davon steuerfrei nach § 4 Nr. 12 UStG', cents: c.exemptCents }, { label: 'davon steuerpflichtig', cents: taxable })
     if (onTop.length === c.byRate.length) out.push({ label: 'abzüglich Vorsteuer aus den Rechnungen, anteilig', cents: c.assignedInputVatCents })
-    out.push({ label: 'Entgelt (Summe netto)', cents: c.netCents }, ...c.byRate.map((r) => taxLine(r, false)), { label: 'Rechnungsbetrag brutto', cents: c.costsCents, strong: true })
+    // Nachprüfung, G1: Der steuerfreie Teil kommt als eigene Zeile wieder hinzu, so geht der Rechnungsbetrag auf.
+    out.push({ label: 'Entgelt (Summe netto)', cents: c.netCents }, ...c.byRate.map((r) => taxLine(r, false)))
+    if (c.exemptCents !== 0) out.push({ label: 'zuzüglich steuerfreier Teil', cents: c.exemptCents })
+    out.push({ label: 'Rechnungsbetrag brutto', cents: c.costsCents, strong: true })
   }
   const p = c.prepayment
-  const open = p.openGrossCents !== 0
-  if (p.invoiced) {
-    const paid = open ? 'gezahlten ' : ''
-    out.push(
-      { label: `${open ? 'gezahlte Vorauszahlungen' : 'Vorauszahlungen'} netto`, cents: p.netCents },
-      { label: allIncluded ? `Umsatzsteuer in den ${paid}Vorauszahlungen` : `Umsatzsteuer auf die ${paid}Vorauszahlungen`, cents: p.vatCents },
-      { label: `${open ? 'gezahlte Vorauszahlungen' : 'Vorauszahlungen'} brutto`, cents: p.grossCents },
-    )
-  } else {
-    out.push({ label: 'bereits gezahlt', cents: p.grossCents })
-  }
-  if (open) {
+  if (p.openGrossCents !== 0) {
+    // Nachprüfung M3: Rechenweg mit Richtung. Vom Rechnungsbetrag gehen die gezahlten Vorauszahlungen ab (E22, nur das
+    // Vereinnahmte), es bleibt der Zahlbetrag der Rechnung; die vereinbarten, noch offenen gehen davon ab (oder kommen zu
+    // einer Erstattung hinzu), es bleibt das Ergebnis der Abrechnung wie im Brief (`balance`).
     const payable = c.costsCents - p.grossCents
+    out.push({ label: p.invoiced ? 'abzüglich gezahlte Vorauszahlungen' : 'abzüglich bereits gezahlt', cents: p.grossCents, sign: '−' })
+    if (p.invoiced) out.push({ label: 'davon netto', cents: p.netCents }, { label: 'davon Umsatzsteuer', cents: p.vatCents })
     out.push(
-      { label: payable >= 0 ? 'Rechnungsbetrag abzüglich gezahlter Vorauszahlungen' : 'Gezahlte Vorauszahlungen über dem Rechnungsbetrag', cents: Math.abs(payable) },
-      { label: 'Vorauszahlungen, noch nicht gezahlt (im Mietkonto offen)', cents: p.openGrossCents },
-      { label: resultWord(c.balance.grossCents), cents: Math.abs(c.balance.grossCents), strong: true },
+      { label: payable > 0 ? 'noch zu zahlen laut Rechnung' : payable < 0 ? 'zu erstatten laut Rechnung' : 'laut Rechnung ausgeglichen', cents: Math.abs(payable) },
+      payable >= 0
+        ? { label: 'abzüglich vereinbarte, noch nicht gezahlte Vorauszahlungen (im Mietkonto offen)', cents: p.openGrossCents, sign: '−' }
+        : { label: 'zuzüglich vereinbarte, noch nicht gezahlte Vorauszahlungen (im Mietkonto offen)', cents: p.openGrossCents, sign: '+' },
+      { label: `Ergebnis der Abrechnung: ${c.balance.grossCents === 0 ? 'ausgeglichen' : resultWord(c.balance.grossCents)}`, cents: Math.abs(c.balance.grossCents), strong: true },
     )
-  } else if (p.invoiced) {
-    out.push(...resultLines(c.balance))
+    return out
+  }
+  if (p.invoiced) {
+    out.push(
+      { label: 'Vorauszahlungen netto', cents: p.netCents },
+      { label: allIncluded ? 'Umsatzsteuer in den Vorauszahlungen' : 'Umsatzsteuer auf die Vorauszahlungen', cents: p.vatCents },
+      { label: 'Vorauszahlungen brutto', cents: p.grossCents },
+      ...resultLines(c.balance),
+    )
   } else {
-    out.push({ label: resultWord(c.balance.grossCents), cents: Math.abs(c.balance.grossCents), strong: true })
+    out.push({ label: 'bereits gezahlt', cents: p.grossCents }, { label: resultWord(c.balance.grossCents), cents: Math.abs(c.balance.grossCents), strong: true })
   }
   return out
 }
 
-// Sätze unter der Zusammenfassung (Durchsicht S1, M3): Wie der Rechnungsbetrag mit steuerfreiem Teil entsteht, und dass
-// eine offene Vorauszahlung nicht abgesetzt ist, sondern im Mietkonto offen bleibt (Spezifikation 6.1 Nr. 5, E22).
+// Sätze unter der Zusammenfassung, nur bei offener Vorauszahlung (Nachprüfung M3, N1; Spezifikation 6.1 Nr. 5, E22): mit
+// Rechnung über die Vorauszahlungen die Fundstelle, dann was offen ist und was nach dem Verrechnen mit dem Ergebnis bleibt.
 export function invoiceNotes(st: Pick<Statement, 'charge' | 'rows'>): string[] {
   const c = st.charge
-  if (c === undefined || c.byRate.length === 0) return []
-  const out: string[] = []
-  if (c.exemptCents !== 0) out.push('Der Rechnungsbetrag ist der steuerfreie Teil zuzüglich Entgelt und Umsatzsteuer.')
-  if (c.prepayment.openGrossCents !== 0) {
-    out.push(`Abgesetzt sind nur gezahlte Vorauszahlungen (§ 14 Abs. 5 Satz 2 UStG); ${euro(c.prepayment.openGrossCents)} bleiben im Mietkonto offen. Das Ergebnis rechnet mit den vereinbarten Vorauszahlungen.`)
-  }
-  return out
+  if (c === undefined || c.byRate.length === 0 || c.prepayment.openGrossCents === 0) return []
+  const open = c.prepayment.openGrossCents
+  // Was nach dem Verrechnen mit dem Ergebnis zu zahlen bleibt, ist der Zahlbetrag der Rechnung (offen − Saldo).
+  const payable = open - c.balance.grossCents
+  const b = c.balance.grossCents
+  const rest = b < 0
+    ? `; zusammen mit der Nachzahlung sind ${euro(payable)} zu zahlen.`
+    : b === 0
+      ? ' und zu zahlen.'
+      : payable > 0
+        ? `; mit dem Guthaben verrechnet bleiben ${euro(payable)} zu zahlen.`
+        : payable < 0
+          ? `; mit dem Guthaben verrechnet bleiben ${euro(-payable)} zu erstatten.`
+          : '; mit dem Guthaben verrechnet ist nichts mehr zu zahlen.'
+  return [
+    // Nachprüfung N1: die Fundstelle nur, wo über die Vorauszahlungen Rechnungen bestehen (C1b nicht).
+    ...(c.prepayment.invoiced ? ['Abgesetzt sind die gezahlten Vorauszahlungen mit ihrer Umsatzsteuer (§ 14 Abs. 5 Satz 2 UStG).'] : []),
+    `Die Vorauszahlungen über ${euro(open)} sind noch offen${rest}`,
+  ]
 }
 
 // Vermerk über der Rechnung (Durchsicht M4): Er hängt an der ausgestellten Rechnung, nicht am Abschluss. Offen ist die

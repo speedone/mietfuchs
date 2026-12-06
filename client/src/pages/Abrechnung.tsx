@@ -1436,10 +1436,12 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                     </tr>
                     {/* #316 (S1-6b): die Abrechnung als Rechnung (Spezifikation Abschnitt 4): netto, Steuer je Satz, brutto,
                         Vorauszahlungen und Ergebnis aus `charge`, statt der Zeilen darunter. */}
-                    {vatInvoice && invoiceSummary(st).map((line) => (
+                    {/* Nachprüfung: Die erste Zeile der Kosten brutto entfällt, wenn sie nur die Summe darüber wiederholt; abgezogene
+                        und hinzugezählte Zeilen tragen ihr Zeichen vor dem Betrag (Rechenweg mit Richtung). */}
+                    {vatInvoice && invoiceSummary(st).filter((line) => !(line.costs && line.cents === st.totalShareCents)).map((line) => (
                       <tr key={line.label}>
                         <td colSpan={span} style={line.strong ? undefined : { fontWeight: 400 }}>{line.label}</td>
-                        <td className="num" style={line.strong ? undefined : { fontWeight: 400 }}>{fmtEuro(line.cents)}</td>
+                        <td className="num" style={line.strong ? undefined : { fontWeight: 400 }}>{line.sign ? `${line.sign} ${fmtEuro(line.cents)}` : fmtEuro(line.cents)}</td>
                       </tr>
                     ))}
                     <tr className={vatInvoice ? 'no-print' : undefined}>
