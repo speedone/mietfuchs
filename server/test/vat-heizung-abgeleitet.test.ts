@@ -227,3 +227,37 @@ test('S1 Invariante: Einzelbeträge mit Angaben je Nutzer, Σ Steuer der Zeilen 
     assert.equal(r.ta + r.tb + r.tc + r.landlord, vat, `Fall ${i}`)
   }
 })
+
+// Umbau nach S1-6e (Commit 6): Die Zeile des Vermieters zum CO₂-Topf und die Gegenzeile der Erstattung trugen keine Steuer;
+// Σ Steuer über die Zeilen eines Topfs bzw. einer Erstattung ging nicht auf 0.
+const rowsOf = (res: ReturnType<typeof computeSettlement>, id: string) =>
+  [...res.statements.flatMap((s) => s.rows), ...res.landlord.rows].filter((r) => r.costItemId === id)
+
+test('CO₂-Topf mit Steuer: die Zeile des Vermieters trägt die Steuer der Abzüge mit anderem Vorzeichen, Σ = 0', () => {
+  const res = settle([MESS(91807)], OEL, 'service', [co2({})])
+  const key = shop(res).rows.find((r) => r.kind === 'co2Relief')?.costItemId ?? assert.fail('keine Abzugszeile')
+  const landlord = res.landlord.rows.find((r) => r.costItemId === key) ?? assert.fail('keine Zeile des Vermieters')
+  // Jeder Abzug trägt Steuer im Verhältnis seiner Zeilen des Topfs (der Laden −33,11); der Vermieter die Summe mit anderem Vorzeichen.
+  const reliefs = res.statements.flatMap((s) => s.rows).filter((r) => r.costItemId === key).reduce((a, r) => a + (r.inputVatCents ?? 0), 0)
+  assert.ok(reliefs < -3311)
+  assert.equal(landlord.inputVatCents, -reliefs)
+  assert.equal(rowsOf(res, key).reduce((a, r) => a + (r.inputVatCents ?? 0), 0), 0)
+})
+
+test('CO₂-Erstattung mit Steuer: Gegenzeile beim Vermieter +19,00, Σ = 0', () => {
+  const src = {
+    units: [{ id: 'w', name: 'Laden', areaM2: 80, participates: true, kind: 'gewerbe' }],
+    tenancies: [{ ...ten('t', 'w', true), heatingModel: 'selfSupply' }],
+    costItems: [{ id: 'gs', period: P.key, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 60000, key: 'area' }],
+    meters: [], readings: [], payments: [], closedSettlements: [],
+  }
+  const refund = {
+    id: 'e1', tenancyId: 't', supplierBilledAt: '2025-01-20', claimedAt: '2025-03-01', amountCents: 11900, settlePeriod: P.key, paidOutOn: null,
+    billedFrom: '2025-01-01', billedTo: '2025-12-31', emissionsKg: null, co2CostCents: null, areaM2: null, ownAppliances: false, commercialUse: false,
+    commercialMetered: false, nonResidential: false, restriction: 'none', halfSplitFrom: null, gridFeeCents: null, bioCostCents: null,
+  }
+  const res = computeSettlement({ ...snapshotOf(src as never, 2025), co2Refunds: [refund], settlementsSent: [] } as never)
+  const rows = rowsOf(res, 'co2refund:e1')
+  assert.equal(res.landlord.rows.find((r) => r.costItemId === 'co2refund:e1')?.inputVatCents, 1900)
+  assert.equal(rows.reduce((a, r) => a + (r.inputVatCents ?? 0), 0), 0)
+})

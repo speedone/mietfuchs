@@ -143,7 +143,7 @@ import { FUEL_GRADE_LABELS, HEATING_VALUE_UNIT_TEXT } from '../../shared/fuelGra
 import { heatingKindOf } from '../../shared/heatingKind.ts'
 import { calibrationOverdue, readingsUsedFor } from './calibration.ts'
 import { estimatedReadingsUsed, estimatedSuffix } from './readingEstimate.ts'
-import { adoptRows, createVatLedger, expectVat, itemVat, linkVat, makeRow, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatSource } from './rowVat.ts'
+import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatSource } from './rowVat.ts'
 import type { FrozenItemSelfUse, Snapshot, SnapshotCostItem, SnapshotHeatingPart, SnapshotHeatingPlant, SnapshotMeter, SnapshotPayment, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 
 // Sparten mit Bezugszähler und verteiltem Rest (#98); dieselbe Liste prüft der Server beim Speichern (db/meterRest.ts).
@@ -9024,6 +9024,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const art: ReliefAs = as ?? { kind: 'co2Relief', key: pot.reliefKey, label: CO2_RELIEF_LABEL, keyLabel: 'CO₂-Kostenaufteilung', reason: 'co2Share' }
     const total = Math.round(raws.reduce((a, x) => a + x.raw, 0))
     const cents = distributeCents(total, raws.map((x) => ({ key: x.tenancyId, landlord: false, raw: x.raw })))
+    // Umsatzsteuer je Topf (Quelle `pot`, Erwartung 0): Die Zeile des Vermieters trägt die Steuer der Abzüge mit anderem
+    // Vorzeichen; ist eine davon unbekannt, ist es auch ihre.
+    const potSource: VatSource = { kind: 'pot', key: art.key }
+    expectVat(vat, potSource, 0)
+    const reliefVats: RowVat[] = []
     raws.forEach((x, k) => {
       const c = cents[k] ?? 0
       const target = statements.get(x.tenancyId)
@@ -9043,7 +9048,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         if (vat.gaps.has(r)) srcUnknown = true
       }
       const reliefVat = srcUnknown || srcShare === 0 ? 0 : roundSym(-c * srcVat / srcShare)
-      const row: SettlementRow = {
+      const reliefRowVat: RowVat = srcUnknown ? { kind: 'unknown', gap: heatingGap(pot.plantId, art.label, 'plant') } : { kind: 'derived', cents: reliefVat, from: [potSource] }
+      reliefVats.push(reliefRowVat)
+      target.rows.push(makeRow({
         costItemId: art.key,
         kind: art.kind,
         category: HEATING_CATEGORY,
@@ -9054,10 +9061,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         shareCents: -c,
         labor35aCents: 0,
         steps: text.steps(x, c, share),
-        ...(reliefVat !== 0 ? { inputVatCents: reliefVat } : {}),
-      }
-      target.rows.push(row)
-      if (srcUnknown) vat.gaps.set(row, heatingGap(pot.plantId, art.label, 'plant'))
+      }, reliefRowVat, { ledger: vat, source: potSource, side: 'tenant', tenancyId: x.tenancyId, show: 'nonZero' }))
       target.totalShareCents -= c
       printed.set(x.tenancyId, { cents: c, approximated: x.approximated })
     })
@@ -9065,8 +9069,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       landlordRows.push(makeRow({
         costItemId: art.key, category: HEATING_CATEGORY, description: art.label, totalCents: total,
         keyLabel: art.keyLabel, shareCents: total, landlordParts: [{ reason: art.reason, cents: total }],
-      }, { kind: 'unknown', gap: heatingGap(pot.plantId, art.label, 'plant') },
-      { ledger: vat, source: { kind: 'pot', key: art.key }, side: 'landlord', tenancyId: null, show: 'nonZero', before: 'landlordParts' }))
+      }, deriveVat(reliefVats, (v) => -v.reduce((a, b) => a + b, 0), [potSource]),
+      { ledger: vat, source: potSource, side: 'landlord', tenancyId: null, show: 'nonZero', before: 'landlordParts' }))
     }
     return total
   }
@@ -11992,17 +11996,19 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // brutto, darin die Steuer nach dem Satz des letzten steuerpflichtigen Monats des Zeitraums. Ohne Umsatzsteuer kein Feld.
         const taxedMonth = periodMonths(period).map((m) => vatMonthOf(t, m)).filter((v): v is MonthVat => v !== null && v.taxable && v.rate !== 0).at(-1)
         const refundVat = taxedMonth ? roundSym(-r.amountCents * taxedMonth.rate / (100 + taxedMonth.rate)) : 0
-        st.rows.push({
+        // Quelle `refund`, Erwartung 0: Die Gegenzeile beim Vermieter trägt die Steuer der Erstattung mit anderem Vorzeichen.
+        const refundSource: VatSource = { kind: 'refund', id: r.id }
+        expectVat(vat, refundSource, 0)
+        st.rows.push(makeRow({
           costItemId: `co2refund:${r.id}`, kind: 'co2Refund', category: CO2_REFUND_CATEGORY, description: CO2_REFUND_LABEL, totalCents: -r.amountCents,
           keyLabel: 'Erstattung', basisText: `Anzeige vom ${fmtDay(r.claimedAt)}`, shareCents: -r.amountCents, labor35aCents: 0, steps,
-          ...(refundVat !== 0 ? { inputVatCents: refundVat } : {}),
-        })
+        }, { kind: 'derived', cents: refundVat, from: [refundSource] }, { ledger: vat, source: refundSource, side: 'tenant', tenancyId: r.tenancyId, show: 'nonZero' }))
         st.totalShareCents -= r.amountCents
         landlordRows.push(makeRow({
           costItemId: `co2refund:${r.id}`, category: CO2_REFUND_CATEGORY, description: CO2_REFUND_LABEL, totalCents: 0,
           keyLabel: 'Erstattung', shareCents: r.amountCents, landlordParts: [{ reason: 'co2Refund', cents: r.amountCents }],
-        }, { kind: 'unknown', gap: { subject: tenancySubject, label: CO2_REFUND_LABEL, fix: 'plant' } },
-        { ledger: vat, source: { kind: 'refund', id: r.id }, side: 'landlord', tenancyId: null, show: 'nonZero', before: 'landlordParts' }))
+        }, { kind: 'derived', cents: -refundVat, from: [refundSource] },
+        { ledger: vat, source: refundSource, side: 'landlord', tenancyId: null, show: 'nonZero', before: 'landlordParts' }))
         // Geschuldet ist der Anteil nach § 6 Abs. 2 Satz 1; gebucht ist der eingetragene Betrag.
         if (proposal && proposal.excluded !== 'overYear' && proposal.cents !== r.amountCents) {
           warn('co2.refund-differs',

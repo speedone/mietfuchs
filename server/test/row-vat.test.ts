@@ -107,9 +107,8 @@ test('Spur: Teilquellen zählen mit ihrer Erwartung; Weg b hält die Spuren der 
 // Erlaubt sind nur die Stellen dieser Liste; sie wird kürzer, bis nur bleibt, was keine Zeile einer Abrechnung ist.
 const ALLOWED_PUSH: Record<string, number> = {
   'cutOf.rows': 1, //  Kürzung nach § 12 HeizkostenV, keine Zeile einer Abrechnung
-  'st.rows': 1, //     CO₂-Erstattung (bis Commit 6)
 }
-const ALLOWED_LITERAL = 1 // Abzugszeile des CO₂-Topfs (bis Commit 6)
+const ALLOWED_LITERAL = 0
 
 test('Wächter: Zeilen einer Abrechnung entstehen in calc.ts nur über makeRow', () => {
   const { code } = scan(readFileSync(new URL('../src/calc.ts', import.meta.url), 'utf8'))
