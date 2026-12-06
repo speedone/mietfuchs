@@ -112,9 +112,10 @@ export type FrozenExtract = {
   notSettled?: { tenancyId: string; tenantName: string; unitName: string; costModel: string; heatingModel: string; usageConflict?: { prepaymentCents: number } }[]
   // Je Mietverhältnis die Anpassung, die das Anschreiben ankündigt (#317, #704, #712), mit der Vorauszahlung vor ihr (#773:
   // `beforeCents`, `heatingBeforeCents`, nur additiv). `texts`: ob der Baustein der Anpassung im Brief steht (die Übersicht
-  // nennt die Anpassung nur dann, wie die Seite Abrechnung); `ended`: das Mietverhältnis ist beendet.
+  // nennt die Anpassung nur dann, wie die Seite Abrechnung); `ended`: das Mietverhältnis ist beendet. `basis` (#316, Stelle
+  // 13, nur additiv): netto oder brutto wie die Staffel; die Übernahme in die Staffel sperrt bei der anderen Art.
   letters?: Record<string, {
-    adjustment: { newCents: number | null; from?: string | null; heatingCents?: number | null; coversWater?: boolean; beforeCents?: number | null; heatingBeforeCents?: number | null }
+    adjustment: { newCents: number | null; from?: string | null; heatingCents?: number | null; coversWater?: boolean; beforeCents?: number | null; heatingBeforeCents?: number | null; basis?: 'net' | 'gross' }
     texts: { adjustSuggestion: string; adjustCustom: string }
     ended?: true
   }>
@@ -182,7 +183,7 @@ export const FROZEN_EXTRACT_PATHS = [
   'legalBasis', 'legalBasis.values', 'legalBasis.values[].id', 'legalBasis.values[].title', 'legalBasis.values[].text', 'legalBasis.values[].value', 'legalBasis.values[].validFrom',
   'notSettled', 'notSettled[].tenancyId', 'notSettled[].tenantName', 'notSettled[].unitName', 'notSettled[].costModel', 'notSettled[].heatingModel', 'notSettled[].usageConflict', 'notSettled[].usageConflict.prepaymentCents',
   'letters', 'letters.*', 'letters.*.adjustment', 'letters.*.adjustment.newCents', 'letters.*.adjustment.from', 'letters.*.adjustment.heatingCents', 'letters.*.adjustment.coversWater',
-  'letters.*.adjustment.beforeCents', 'letters.*.adjustment.heatingBeforeCents', 'letters.*.texts', 'letters.*.texts.adjustSuggestion', 'letters.*.texts.adjustCustom', 'letters.*.ended',
+  'letters.*.adjustment.beforeCents', 'letters.*.adjustment.heatingBeforeCents', 'letters.*.adjustment.basis', 'letters.*.texts', 'letters.*.texts.adjustSuggestion', 'letters.*.texts.adjustCustom', 'letters.*.ended',
 ] as const satisfies readonly FrozenExtractPath[]
 export const FROZEN_EXTRACT_PATHS_COMPLETE: [Exclude<FrozenExtractPath, (typeof FROZEN_EXTRACT_PATHS)[number]>] extends [never] ? true : Exclude<FrozenExtractPath, (typeof FROZEN_EXTRACT_PATHS)[number]> = true
 

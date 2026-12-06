@@ -600,9 +600,11 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Rechnung über die Vorauszahlungen und offenem Soll, Gegenstand Mietkonto); beide entstehen nach `charge`, `warnings`
     wird danach neu gebildet. **Vorschlag in Staffelart** (Stelle 13): `Statement.prepaymentBasis` aus `amountsBasisAt`
     im Monat nach dem Zeitraum, nur mit `charge`; bei `'net'` rechnet der Vorschlag je Zeile ohne `inputVatCents`. Das
-    Anschreiben trägt `adjustment.basis`, die Übernahme schreibt den Betrag wie bisher in die Staffel. Noch nicht: `basis`
-    im eingefrorenen Auszug und eine Sperre der Übernahme, wenn die Staffel inzwischen in der anderen Art steht (S1-6c),
-    Druck „zuzüglich Umsatzsteuer“ am Betrag (S1-6b), Heizvorauszahlung nach Weg d (S1-6d). Tests vat-golden.test.ts,
+    Anschreiben trägt `adjustment.basis` (im eingefrorenen Auszug `letters.*.adjustment.basis`, gelesen von
+    `frozenStepLetters`). Die Übernahme in die Staffel schreibt den Betrag wie bisher, **sperrt aber bei einem Mieter mit
+    Steuerstaffel**, wenn `basis` (ohne Angabe brutto) nicht der Art der Staffel im Monat der Stufe entspricht
+    (`amountsBasisAt`; Durchsicht Geld S1-5, M1): brutto 209,00 in eine netto geführte Staffel ergäbe ein Soll von 248,71.
+    Umgerechnet wird nicht, der Vermieter trägt die Stufe selbst ein. Noch nicht: Druck „zuzüglich Umsatzsteuer“ am Betrag (S1-6b), Heizvorauszahlung nach Weg d (S1-6d). Tests vat-golden.test.ts,
     invariant-vat.test.ts, prepayment-steps.test.ts.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).

@@ -11,12 +11,14 @@ import { rateAtMonth } from '../../shared/monthRate.ts'
 import { addMonths, monthName } from '../../shared/monthlyInfo.ts'
 import { adjustFromFor, endsBefore, isMonthKey } from '../../shared/letter.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
+import { amountsBasisAt } from '../../shared/vatConvert.ts'
 import { compareText } from './apportion.ts'
 import { openFrozen } from './frozenStand.ts'
 
 // `heatingCents` (#704): der Teil für Heizung und Warmwasser, wenn das Schreiben die Anpassung je Teil nennt.
 // `coversWater` (#712): Die zweite Vorauszahlung gilt laut dem abgeschlossenen Stand auch Wasser/Abwasser.
-export type StepLetter = { tenancyId: string, tenantName: string, unitName: string, cents: number, from: string | null, heatingCents?: number | null, coversWater?: boolean }
+// `basis` (#316, Stelle 13): netto oder brutto wie die Staffel bei der Abrechnung; fehlt es, ist der Betrag brutto.
+export type StepLetter = { tenancyId: string, tenantName: string, unitName: string, cents: number, from: string | null, heatingCents?: number | null, coversWater?: boolean, basis?: 'net' | 'gross' }
 export type StepInput = {
   // `heating`: die Heizkostenabrechnung nach Weg d; ihre Anpassung gilt der Heizstaffel.
   scope: 'all' | 'heating'
@@ -28,7 +30,7 @@ export type StepInput = {
   today: string
   errors: string[]
   letters: readonly StepLetter[]
-  tenancies: readonly Pick<Tenancy, 'id' | 'end' | 'prepayments' | 'heatingPrepayments'>[]
+  tenancies: readonly (Pick<Tenancy, 'id' | 'end' | 'prepayments' | 'heatingPrepayments'> & Partial<Pick<Tenancy, 'vat'>>)[]
   // Ein bei der Übernahme geänderter Monat je Mietverhältnis.
   months: Readonly<Record<string, string>>
   // Wird die Heizung im Monat noch getrennt abgerechnet (Weg d)? Ohne Angabe gilt `separate`. Mit `tenancyId` für die
@@ -109,6 +111,18 @@ export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'tok
     if (from <= i.periodTo.slice(0, 7)) return { ...blocked(`${monthName(from)} liegt im abgerechneten Zeitraum. Wählen Sie unter „Ab Monat“ einen Monat danach.`), fixMonth: true }
     // #762: dieselbe Regel wie das Anschreiben, das dann nichts ankündigt (eingefrorene ältere können es noch)
     if (t.end !== null && endsBefore(t.end, from)) return blocked(`Das Mietverhältnis endet am ${de(t.end)}, vor ${monthName(from)}.`)
+    // #316, Durchsicht Geld S1-5 (M1): Der Betrag steht in der Art, in der die Staffel bei der Abrechnung geführt war
+    // (`adjustment.basis`, ohne Angabe brutto). Führt sie die Beträge ab dem Monat in der anderen Art, käme die Steuer ein
+    // zweites Mal hinzu (brutto in eine netto geführte Staffel) oder fiele weg; umgerechnet wird hier nicht.
+    if ((t.vat?.length ?? 0) > 0) {
+      const letterBasis = l.basis ?? 'gross'
+      const scheduleBasis = amountsBasisAt(t.vat, from)
+      if (letterBasis !== scheduleBasis) {
+        return blocked(letterBasis === 'gross'
+          ? `Das Schreiben nennt den Betrag einschließlich Umsatzsteuer, die Staffel führt die Beträge ab ${monthName(from)} netto; übernommen, käme die Umsatzsteuer ein zweites Mal hinzu. Tragen Sie die Stufe bitte selbst in den Stammdaten ein.`
+          : `Das Schreiben nennt den Betrag ohne Umsatzsteuer, die Staffel führt die Beträge ab ${monthName(from)} brutto; übernommen, fehlte die Umsatzsteuer im Betrag. Tragen Sie die Stufe bitte selbst in den Stammdaten ein.`)
+      }
+    }
     // Der Vorschlag einer Gesamtabrechnung gilt der ganzen Vorauszahlung. Führt das Mietverhältnis die Heizung in einer
     // eigenen Staffel, ließe sich der neue Betrag nur geraten auf beide verteilen.
     if (schedule === 'prepayments' && !i.separate && rateAtMonth(t.heatingPrepayments ?? [], from) > 0) {
@@ -205,6 +219,12 @@ export function frozenStepLetters(raw: unknown): StepLetter[] {
     const heating: unknown = Reflect.get(adjustment, 'heatingCents')
     // #712: wofür die zweite Vorauszahlung laut dem eingefrorenen Stand gilt (am Schreiben neben dem Teil, sonst an der Aufstellung)
     const coversWater = Reflect.get(adjustment, 'coversWater') === true || Reflect.get(st, 'secondPrepaymentCoversWater') === true
-    return [{ tenancyId, tenantName: text('tenantName'), unitName: text('unitName'), cents, from: isMonthKey(from) ? from : null, heatingCents: typeof heating === 'number' && Number.isInteger(heating) ? heating : null, ...(coversWater ? { coversWater: true } : {}) }]
+    // #316 (Stelle 13): netto oder brutto wie die Staffel; ein Anschreiben ohne Angabe nennt den Betrag brutto
+    const basis: unknown = Reflect.get(adjustment, 'basis')
+    return [{
+      tenancyId, tenantName: text('tenantName'), unitName: text('unitName'), cents, from: isMonthKey(from) ? from : null,
+      heatingCents: typeof heating === 'number' && Number.isInteger(heating) ? heating : null, ...(coversWater ? { coversWater: true } : {}),
+      ...(basis === 'net' || basis === 'gross' ? { basis } : {}),
+    }]
   })
 }

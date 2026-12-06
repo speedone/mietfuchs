@@ -75,6 +75,12 @@ test('Jeder Pfad des Speicherformats kommt in einem frisch abgeschlossenen Stand
     await rent(await unitOf('EG'), 'Ausgezogen Anton', { end: '2025-06-30', prepayments: [{ from: '2024-01', monthlyCents: 5000 }] })
     await rent(await unitOf('OG'), 'Pauschal Paula', { costModel: 'flatRate', heatingModel: 'flatRate', flatRates: [{ from: '2024-01', monthlyCents: 15000 }], prepayments: [] })
     await rent(await unitOf('DG', { usageChanges: [{ from: '2025-03-01', usage: 'eigen' }] }), 'Nutzungswechsel Nora', { start: '2025-03-01', prepayments: [{ from: '2025-03', monthlyCents: 10000 }] })
+    // Ein Laden mit Umsatzsteuer, Zuschlag nicht vereinbart (#316): Das Anschreiben nennt die Art des Vorschlags
+    // (`letters.*.adjustment.basis`).
+    await rent(await unitOf('Laden', { kind: 'gewerbe' }), 'Laden Lotte', {
+      prepayments: [{ from: '2024-01', monthlyCents: 8000 }],
+      vat: [{ from: '2024-01', treatment: 'opted', onTop: 'no', amountsBasis: 'gross', optedAreaM2: null, endReason: null, consentOn: null }],
+    })
     await api.post(`/api/costItems${q}`, { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 120000, key: 'area' })
     {
       const res = await fetch(`${s.base}/api/settlement/2025/close${q}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sentAt: '2026-03-20' }) })
