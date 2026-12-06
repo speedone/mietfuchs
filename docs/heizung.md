@@ -108,7 +108,14 @@ ihres Objekts (`period_start_month` NULL) oder in eigenen Heizperioden (`period_
   Antwort. Ein- und Ausschalten mit Vorschau ([db/separateSettlement.ts](../server/src/db/separateSettlement.ts)).
   P lässt die Heizperiode weg; sie hat eigene Abrechnung (`scope: 'heating'`, `heatingSnapshotFor`),
   Frist und Abschluss (`closed_heating_settlements` samt Verlauf). Bei H = P eine Gesamtabrechnung mit
-  getrennt ausgewiesenen Vorauszahlungen.
+  getrennt ausgewiesenen Vorauszahlungen. **Rechnung H** (#316, S1-7.3, E27): Der Abschluss einer getrennten
+  Heizkostenabrechnung stellt für jeden Mieter mit Umsatzsteuer eine eigene Rechnung aus (Art `H`, Archivzeile mit
+  `plantId`, Nummer `…-H-<Heizperiode>-…`, eigene E-Rechnung, Leistung „Umlage der Heizkosten“), Frage 10 aus
+  `prepaymentInvoiced` mit `scope: 'heating'`. Die Rechnung B der Betriebskosten zählt dafür nicht als vorhanden und
+  umgekehrt (`archivedInvoices` je `plantId`). Wiederöffnen und mit anderen Zahlen neu abschließen ergibt eine
+  Berichtigung `K` mit Bezug auf die H (server/src/CLAUDE.md, „Berichtigung“). GET der Heizkostenabrechnung trägt
+  `invoicePending` wie die Abrechnung, „Rechnung ausstellen“ ist `POST /api/heating-settlement/:plant/:period/invoices`.
+  Nicht für Weg b (Teilabrechnung ohne Vorauszahlungen, P stellt die Rechnung aus).
 - **H = P: nur die Vorauszahlung aufteilen** (#704): Rechnet die Anlage im Zeitraum des Objekts ab, gibt es keine
   getrennte Abrechnung, nur zwei Staffeln in einer Abrechnung (`way: 'samePeriod'`, ohne Spanne). Ohne gewählten Monat
   schlägt `planOn` dabei den Beginn des Zeitraums vor dem laufenden vor, solange er nicht abgeschlossen ist und es darin

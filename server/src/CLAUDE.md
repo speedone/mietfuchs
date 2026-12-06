@@ -724,7 +724,24 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     XML-Datei.“. **Frist** `invoiceDue` in „Demnächst fällig“ und im Kalender: sechs Monate nach Ende des Zeitraums
     (`ustg.invoice-due-months`, § 14 Abs. 2 Satz 2 UStG), ab 30 Tagen vorher offen, der Satz nennt § 26a Abs. 2 Nr. 1
     UStG; je Mieter mit Steuerstufe ohne Rechnung im Archiv. Tests invoice.test.ts, api-rechnung.test.ts,
-    fristen-cockpit.test.ts.
+    fristen-cockpit.test.ts. Getrennte Heizkostenabrechnung als eigene Rechnung H: docs/heizung.md (Weg d).
+  - **Berichtigung, Rücknahme, Wegfall** (S1-7.2, Spezifikation 5.6, 15.16, Plan E10; `correctionPlan`, `standingNotices`
+    in [invoice.ts](invoice.ts)): **Das Archiv entscheidet, nicht der Verlauf.** Gilt für Mieter und Zeitraum (und Anlage,
+    `archivedInvoices`) schon eine Rechnung, ist jede neue Fassung eine Berichtigung (Art `K`, `corrects` = die geltende
+    Nummer, `typeCode 384`, BG-3 mit Nummer und Tag, Satz „Berichtigung der Rechnung Nr. … vom …“, § 31 Abs. 5 UStDV);
+    sie entsteht nur, wenn sich der Inhalt ändert (`invoiceContentKey`: Beträge, Steuer je Satz, Vorauszahlungen, Zeilen),
+    sonst gilt die Rechnung weiter (Wiederöffnen ohne Änderung, Rücksprung oder Sicherung über den Abschluss mit denselben
+    Zahlen). Eine E-Rechnung wird als E-Rechnung berichtigt, auch ohne Steuer (vorsichtige Auslegung). Grund `reason`:
+    `withdrawn` (Stufe `exempt` mit `endReason 'withdrawn'` im Zeitraum, Steuer sinkt): ohne `consentOn` keine
+    Berichtigung, `vat.option-withdrawn` an Abrechnung, Abschluss und im Cockpit, die Rechnung bleibt maßgeblich (§ 14c
+    Abs. 1 Satz 3 mit Abs. 2 Sätze 3 bis 5 UStG); mit `consentOn` Berichtigung beim nächsten Abschluss. `usageLeft` (Stufe
+    mit `endReason 'usageLeft'` oder Bestätigung „no“ im Zeitraum): sofort, ohne Zustimmung (§ 14c Abs. 1 Satz 2, § 17
+    Abs. 1 UStG); solange die abgeschlossene Abrechnung noch Steuer trägt, bietet `vat.option-refused` das Wiederöffnen an.
+    Sonst `reopen`. Zahlungen nach dem Abschluss ändern die Abrechnung nicht und sind keine Berichtigung (UStAE 14.11
+    Abs. 4). Abgeschlossen mit abweichendem Inhalt und ohne K nennt `vat.invoice-correction-due`, „Rechnung ausstellen“
+    stellt die Berichtigung aus. Die Vorschau einer Sicherung nennt Rechnungen, die seitdem ausgestellt wurden
+    (`invoiceArchiveNote` in db/snapshotPreview.ts): Sie bleiben (`keepLockedRows`), die Abrechnungen kommen aus der
+    Sicherung. Tests vat-golden.test.ts (G4, G4b), api-rechnung-berichtigung.test.ts, api-rechnung-heizung.test.ts.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).
   **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses**; bei mehreren 400 statt still

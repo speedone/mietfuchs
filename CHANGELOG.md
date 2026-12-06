@@ -13,7 +13,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   über 250 € als E-Rechnung (XML) mit einer lesbaren PDF dazu, und legt beide unveränderbar unter den Dokumenten ab.
   Fehlt eine Angabe wie die Steuernummer oder ist offen, ob der Mietvertrag schon eine Rechnung über
   die Vorauszahlungen ist, läuft der Abschluss trotzdem, die Seite Abrechnung nennt den Grund und bietet „Rechnung
-  ausstellen“. „Demnächst fällig“ und der Kalender erinnern an die Frist von sechs Monaten.
+  ausstellen“. „Demnächst fällig“ und der Kalender erinnern an die Frist von sechs Monaten. Schon vor dem Abschluss sagt
+  die Seite, wenn die Rechnung warten würde; jede ausgestellte Rechnung lässt sich als ZIP herunterladen. Eine getrennte
+  Heizkostenabrechnung ist eine eigene Rechnung, mit eigener Antwort auf die Frage nach der Rechnung über die
+  Heizvorauszahlungen. Wird eine Abrechnung mit anderen Zahlen neu abgeschlossen, stellt Mietfuchs eine Berichtigung
+  mit Bezug auf die ausgestellte Rechnung aus; nach Rücknahme der Option erst, wenn der Tag der Zustimmung des
+  Finanzamts eingetragen ist (bis dahin eine Warnung, auch im Cockpit), beim Wegfall der Voraussetzungen beim Mieter
+  sofort.
 - Art der Einheit ([#316](https://github.com/speedone/mietfuchs/issues/316),
   [#697](https://github.com/speedone/mietfuchs/issues/697)): An jeder Einheit lässt sich angeben, ob sie Wohnung, Gewerbe
   (Laden, Praxis, Büro), Stellplatz oder Garage oder Lager oder Keller ist, bei einem Umbau ab einem Tag. Ohne Angabe
