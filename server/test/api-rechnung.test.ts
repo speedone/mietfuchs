@@ -201,3 +201,23 @@ test('D2: ZIP einer Rechnung bis 250,00 € ohne abgelegte PDF: 409 mit Satz sta
     assert.deepEqual(await zipNames(s, number), [`Rechnung ${number}.pdf`])
   })
 })
+
+test('D3: nach dem Abschluss ausgestellt: Nummer im Anschreiben, im Export, in der Übersicht und in der Abweichung', async () => {
+  await withServer(async (s) => {
+    const { shop } = await shopAndFlat(s, { taxNumber: null })
+    await close(s)
+    assert.equal((await send(s, 'PUT', '/api/settings', { taxNumber: '12/345/67890' })).status, 200)
+    const [number] = (await jsonOf<{ issued: string[] }>(await send(s, 'POST', '/api/settlement/2025/invoices'))).issued
+    assert.ok(number)
+    const st = await s.api<Closed & { letters: Record<string, { values: Record<string, string> }> }>('/api/settlement/2025')
+    assert.equal(st.letters[shop.id]?.values.Rechnungsnummer, number, 'Anschreiben und Zweck des QR-Codes')
+    const ex = await jsonOf<{ statements: { tenancyId: string; invoice?: { number: string } | null }[] }>(await fetch(`${s.base}/api/settlement/2025/export?format=json`))
+    assert.equal(ex.statements.find((x) => x.tenancyId === shop.id)?.invoice?.number, number)
+    const csv = await (await fetch(`${s.base}/api/settlement-overview?scope=property&period=2025&format=csv`)).text()
+    assert.ok(csv.includes(number), 'Übersichts-CSV nennt die Nummer')
+    // Abweichung: neue Kosten nach dem Abschluss; die Seite nennt die zu berichtigende Rechnung.
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Gartenpflege', description: 'Garten', amountCents: 11900, key: 'area', inputVatCents: 1900 }) })
+    const later = await s.api<Closed & { deviation: { deviations: { tenancyId: string; invoiceNumber?: string }[] } }>('/api/settlement/2025')
+    assert.equal(later.deviation.deviations.find((d) => d.tenancyId === shop.id)?.invoiceNumber, number)
+  })
+})

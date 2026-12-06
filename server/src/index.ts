@@ -21,7 +21,7 @@ import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
 import { followInvoiceDate, forgetAssessment, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
 import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAssessments, viewRecord } from './db/booking.ts'
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
-import { archivedInvoices, invoiceDatesOf, tenancyInvoices, withArchivedInvoice, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
+import { archivedInvoiceMaps, archivedInvoices, invoiceDatesOf, withArchivedInvoices, withArchivedLetters, type ArchivedInvoice, tenancyInvoices, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
 import { readIssuedInvoices, type IssuedInvoiceRow } from './db/issuedInvoices.ts'
 import type { Statement, StatementCharge } from '../../shared/types.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
@@ -2502,12 +2502,13 @@ app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
   }
   if (closed) {
     const stand = openFrozen(closed.settlement) ?? {}
-    const deviation = compareWithFrozen(closed.settlement, () => computeHeating(stock, target.plant, target.period), frame.deadline, today())
-    const letters = frozenLetters(stand)
-    // #316 (S1-7.3, E27): die Rechnung H und ihre Berichtigungen aus dem Archiv über den Stand, wie bei der Abrechnung.
+    // #316 (S1-7.3, E27): die Rechnung H und ihre Berichtigungen aus dem Archiv über den Stand, wie bei der Abrechnung,
+    // auch im Anschreiben und in der Abweichung (D3).
     const archive = await readData((db) => archivedInvoices(db, target.plant.propertyId, target.period.key, target.plant.id))
     const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
-    const statements = Array.isArray(frozenStatements) ? (frozenStatements as Statement[]).map((st) => withArchivedInvoice(st, archive.get(st.tenancyId))) : frozenStatements
+    const statements = withArchivedInvoices(frozenStatements, archive)
+    const deviation = compareWithFrozen(closed.settlement, () => computeHeating(stock, target.plant, target.period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers)
+    const letters = withArchivedLetters(frozenLetters(stand), statements, archive)
     const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, target.plant.propertyId, target.period, statements, archive, today(), { closed: true, heating: true }) : []
     return res.json({ selfUsedShareCents: 0, ...stand, ...(Array.isArray(statements) ? { statements } : {}), ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters, invoicePending })
   }
@@ -2655,13 +2656,14 @@ app.get('/api/settlement/:period', async (req, res) => {
     const stand = openFrozen(closed.settlement) ?? {}
     // Daneben die heutige Berechnung, nur zum Vergleich (#56): Der eingefrorene Stand bleibt das
     // Dokument, das der Mieter hat; weicht die heutige Rechnung ab, erfährt es der Vermieter.
-    const deviation = compareWithFrozen(closed.settlement, () => settlementOf(stock, property, period), frame.deadline, today())
-    const letters = frozenLetters(stand)
     // #316 (S1-7.1): Die Rechnung steht im Archiv, nicht nur im Stand; eine später ausgestellte (oder eine, die beim
-    // Abschluss wartete) kommt so in die Abrechnung. Dazu, was beim Ausstellen noch fehlt.
+    // Abschluss wartete) kommt so in die Abrechnung, ins Anschreiben und in die Abweichung (D3). Dazu, was beim
+    // Ausstellen noch fehlt.
     const archive = await readData((db) => archivedInvoices(db, property, period.key))
     const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
-    const statements = Array.isArray(frozenStatements) ? (frozenStatements as Statement[]).map((st) => withArchivedInvoice(st, archive.get(st.tenancyId))) : frozenStatements
+    const statements = withArchivedInvoices(frozenStatements, archive)
+    const deviation = compareWithFrozen(closed.settlement, () => settlementOf(stock, property, period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers)
+    const letters = withArchivedLetters(frozenLetters(stand), statements, archive)
     const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, property, period, statements, archive, today(), { closed: true }) : []
     return res.json({ selfUsedShareCents: 0, ...stand, ...(statements === undefined ? {} : { statements }), ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters, invoicePending })
   }
@@ -2692,7 +2694,10 @@ app.get('/api/settlement/:period/export', async (req, res) => {
     // Nur der eingefrorene Stand und der Rahmen, wie GET /api/settlement/:period; nichts wird neu gerechnet.
     const stand = frozenExportable(closed.settlement)
     if (!stand) return res.status(409).json({ error: 'Der eingefrorene Stand dieser Abrechnung lässt sich nicht als Daten ausgeben. Öffnen Sie die Abrechnung wieder und schließen Sie sie neu ab.' })
-    data = { ...stand, ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt } }
+    // D3: die geltende Rechnung aus dem Archiv, wie GET /api/settlement/:period
+    const archive = await readData((db) => archivedInvoices(db, property, period.key))
+    const statements = withArchivedInvoices(stand.statements, archive) as typeof stand.statements
+    data = { ...stand, statements, ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt } }
   } else {
     const computed = settlementOf(stock, property, period)
     data = { ...computed, closed: null, letters: await readData((db) => openLetters(db, computed, { propertyId: property, period: period.key })) }
@@ -2789,9 +2794,10 @@ app.get('/api/settlement-overview', async (req, res) => {
       const ctx: RowContext = { kind: 'operating', plantName: null, periodLabel: label.label, state, scope: 'all', today: day, periodEnd: period.to }
       let operating: OverviewRow[] = []
       if (closed) {
-        const stand = frozenOverviewOf(closed.settlement)
-        if ('problem' in stand) problems.push(`Abrechnung „${property.name}“ (${label.label}): ${stand.problem}`)
+        const frozen = frozenOverviewOf(closed.settlement)
+        if ('problem' in frozen) problems.push(`Abrechnung „${property.name}“ (${label.label}): ${frozen.problem}`)
         else {
+          const stand = withOverviewInvoices(frozen, openFrozen(closed.settlement), await archivedInvoices(db, property.id, period.key))
           operating = withOpen(operatingRows(stand, { ...ctx, scope: stand.withoutHeating ? 'withoutHeating' : 'all' }, await tenancyEndsOf(db, stock.tenancies, stand.statements, null)), `objekt:${property.id}`, period.key)
           const changed = await guarded(`Abrechnung „${property.name}“ (${label.label})`, () => compareWithFrozen(closed.settlement, () => settlementOf(stock, property.id, period), settlementDeadline(period), day))
           if (changed && changed.comparable && changed.deviations.length > 0) {
@@ -2817,9 +2823,12 @@ app.get('/api/settlement-overview', async (req, res) => {
         const hState: OverviewState = !hClosed ? { kind: 'draft' } : hClosed.sentAt ? { kind: 'sent', closedAt: hClosed.closedAt, sentAt: hClosed.sentAt } : { kind: 'closed', closedAt: hClosed.closedAt }
         const hCtx: RowContext = { kind: 'heating', plantName: h.plantName, periodLabel: h.period.label, state: hState, scope: 'heating', today: day, periodEnd: h.period.to }
         if (hClosed) {
-          const stand = frozenOverviewOf(hClosed.settlement)
-          if ('problem' in stand) problems.push(`${what}: ${stand.problem}`)
-          else heating.push(...withOpen(heatingRows(stand, hCtx, await tenancyEndsOf(db, stock.tenancies, stand.statements, null)), `anlage:${h.plantId}`, h.period.key))
+          const frozen = frozenOverviewOf(hClosed.settlement)
+          if ('problem' in frozen) problems.push(`${what}: ${frozen.problem}`)
+          else {
+            const stand = withOverviewInvoices(frozen, openFrozen(hClosed.settlement), await archivedInvoices(db, property.id, h.period.key, h.plantId))
+            heating.push(...withOpen(heatingRows(stand, hCtx, await tenancyEndsOf(db, stock.tenancies, stand.statements, null)), `anlage:${h.plantId}`, h.period.key))
+          }
         } else {
           const computed = await guarded(what, async () => {
             const c = computeHeating(stock, plant, h.period)
@@ -2863,6 +2872,19 @@ async function openLetters(db: Executor, s: Parameters<typeof lettersOf>[0], tar
 // Das Anschreiben einer abgeschlossenen Abrechnung ist das eingefrorene. Wurde sie vor #415
 // abgeschlossen, hat sie keines, und es entsteht auch keines (Durchsicht S1): Was zugestellt wurde,
 // ändert eine Programmänderung nicht rückwirkend. Die Seite druckt sie dann im bisherigen Aufbau.
+// D3: die Übersicht liest verkürzte Zeilen; die geltende Rechnung kommt aus dem Archiv, geprüft am vollen Stand.
+function withOverviewInvoices<T extends { statements: readonly { tenancyId: string; invoice?: { number: string; eInvoiceFile: string | null } }[] }>(stand: T, opened: object | null, archive: ReadonlyMap<string, ArchivedInvoice>): T {
+  if (archive.size === 0) return stand
+  const full: unknown = Reflect.get(opened ?? {}, 'statements')
+  const { invoices } = archivedInvoiceMaps(full, archive)
+  return { ...stand, statements: stand.statements.map((st) => {
+    if (!invoices.has(st.tenancyId)) return st
+    const { invoice: _old, ...rest } = st
+    const now = invoices.get(st.tenancyId)
+    return now ? { ...rest, invoice: { number: now.number, eInvoiceFile: now.eInvoiceFile } } : rest
+  }) }
+}
+
 function frozenLetters(stand: object): unknown {
   const own: unknown = Reflect.get(stand, 'letters')
   return own !== null && typeof own === 'object' ? own : undefined

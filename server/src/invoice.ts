@@ -229,6 +229,41 @@ export function withArchivedInvoice(st: Statement, archived: ArchivedInvoice | u
     : { ...rest, invoiceStanding: { number: archived.invoice.number, issuedOn: archived.model.issuedOn } }
 }
 
+// D3: Jeder Leser eines eingefrorenen Stands nimmt die geltende Rechnung aus dem Archiv, nur bei gleichem Inhalt (dieselbe
+// Regel wie `withArchivedInvoice`): Abrechnung, Anschreiben (`{Rechnungsnummer}`, Zweck des QR-Codes), Export, Übersicht.
+// Ein Mieter ohne Zeile im Archiv behält, was eingefroren ist.
+export function withArchivedInvoices(statements: unknown, archive: ReadonlyMap<string, ArchivedInvoice>): unknown {
+  return Array.isArray(statements) ? (statements as Statement[]).map((st) => withArchivedInvoice(st, archive.get(st.tenancyId))) : statements
+}
+// Die Nummer im Anschreiben folgt der geltenden Rechnung; ohne passende Rechnung leer (der Druck trägt dann den Vermerk).
+export function withArchivedLetters(letters: unknown, statements: unknown, archive: ReadonlyMap<string, ArchivedInvoice>): unknown {
+  if (letters === null || typeof letters !== 'object' || !Array.isArray(statements)) return letters
+  const out: Record<string, unknown> = { ...(letters as Record<string, unknown>) }
+  for (const st of statements as Statement[]) {
+    const letter = out[st.tenancyId]
+    if (!archive.has(st.tenancyId) || letter === null || typeof letter !== 'object') continue
+    const values: unknown = Reflect.get(letter, 'values')
+    if (values === null || typeof values !== 'object') continue
+    out[st.tenancyId] = { ...letter, values: { ...values, Rechnungsnummer: st.invoice?.number ?? '' } }
+  }
+  return out
+}
+// Je Mieter mit Zeile im Archiv die geltende Rechnung zum eingefrorenen Stand (`null`: sie passt nicht, R2), für Leser
+// mit verkürzten Zeilen (Übersicht), und die Nummer, die eine Abweichung zu berichtigen hätte (auch die nicht passende).
+export function archivedInvoiceMaps(statements: unknown, archive: ReadonlyMap<string, ArchivedInvoice>): { invoices: Map<string, StatementInvoice | null>; numbers: Map<string, string> } {
+  const invoices = new Map<string, StatementInvoice | null>()
+  const numbers = new Map<string, string>()
+  const overlaid = withArchivedInvoices(statements, archive)
+  if (!Array.isArray(overlaid)) return { invoices, numbers }
+  for (const st of overlaid as Statement[]) {
+    if (!archive.has(st.tenancyId)) continue
+    invoices.set(st.tenancyId, st.invoice ?? null)
+    const n = st.invoice?.number ?? st.invoiceStanding?.number
+    if (n) numbers.set(st.tenancyId, n)
+  }
+  return { invoices, numbers }
+}
+
 function monthsBetween(start: string, end: string): string[] {
   const out: string[] = []
   let [y, m] = [Number(start.slice(0, 4)), Number(start.slice(5, 7))]
