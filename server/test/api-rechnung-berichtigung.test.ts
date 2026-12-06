@@ -383,6 +383,31 @@ test('R2 Stand weicht von der geltenden Rechnung ab: kein `invoice`, Vermerk mit
   })
 })
 
+// Durchsicht nach R1-D6, N4: Die offenen Posten (Zahlungserinnerung, Mietkonto, Kontoauszug) nennen die geltende Rechnung
+// aus dem Archiv, nicht die Nummer im eingefrorenen Stand, und nur bei gleichen Beträgen (N3). Hier trägt der Stand nach
+// dem Abschluss ohne Zustimmung den Vermerk zu B; nach der Zustimmung stellt „Rechnung ausstellen“ die K aus, die zum
+// Stand passt. Der Stand selbst wird dabei nicht neu eingefroren.
+test('N4 offene Posten nennen die geltende Rechnung des Archivs (K nach „Rechnung ausstellen“), nicht die Nummer des Stands', async () => {
+  await withServer(async (s) => {
+    const { shop } = await caseC1(s)
+    const [first] = (await close(s)).invoices.issued
+    type Claims = { claims: { tenancyId: string; invoiceNumber?: string }[] }
+    const claimOf = async () => (await s.api<Claims>('/api/settlement-claims')).claims.find((c) => c.tenancyId === shop.id)
+    assert.equal((await claimOf())?.invoiceNumber, first, 'B am Posten')
+    await setVat(s, shop, withdrawn(null))
+    await reopen(s)
+    assert.deepEqual((await close(s)).invoices.issued, [])
+    assert.equal((await claimOf())?.invoiceNumber, undefined, 'der Stand ist nicht B (R2), der Posten nennt keine Nummer')
+    await setVat(s, shop, withdrawn('2027-09-15'))
+    const res = await send(s, 'POST', '/api/settlement/2025/invoices', {})
+    assert.equal(res.status, 201, await res.clone().text())
+    const { issued } = await jsonOf<{ issued: string[] }>(res)
+    assert.equal(issued.length, 1)
+    assert.equal(statementOf(await s.api<Settlement>('/api/settlement/2025'), shop.id).invoice?.number, issued[0], 'die Abrechnung nennt die K')
+    assert.equal((await claimOf())?.invoiceNumber, issued[0], 'der Posten nennt die K wie die Abrechnung')
+  })
+})
+
 // Durchsicht Recht S1-7, R3 (Probe 2): Eine Zahlung nach dem Ausstellen ist keine Berichtigung (UStAE 14.11 Abs. 4); die
 // Endrechnung setzt die vor ihr vereinnahmten Teilentgelte ab (§ 14 Abs. 5 Satz 2 UStG). Ändert sich sonst etwas, zählt
 // die Berichtigung die Vorauszahlungen zum Tag der Rechnung, die sie berichtigt; die Abrechnung selbst rechnet wie bisher.

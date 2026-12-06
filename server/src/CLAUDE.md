@@ -728,7 +728,8 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Mietverhältnisses (`tenancyInvoices`: Zeitraum, ausgewiesene Steuer) für Frage 11 in den Stammdaten. **Jeder Leser
     eines Stands nimmt die geltende Rechnung aus dem Archiv** (D3), nur bei gleichem Inhalt: Abrechnung
     (`withArchivedInvoices`), Anschreiben und Zweck des QR-Codes (`withArchivedLetters`, `{Rechnungsnummer}`),
-    JSON-Export, Übersicht und `compareWithFrozen` (`archivedInvoiceMaps`). Passt der Stand nicht zur Rechnung (R2), trägt
+    JSON-Export, Übersicht und `compareWithFrozen` (`archivedInvoiceMaps`), dazu die offenen Posten (N4: `invoiceFactsIn` in
+    `closedBalancesOf` über `Stock.issuedInvoices` und `archiveFromRows`; Zahlungserinnerung, Mietkonto, Kontoauszug, `/api/settlement-claims`). Passt der Stand nicht zur Rechnung (R2), trägt
     die Zeile statt `invoice` `invoiceStanding` (Nummer und Tag der maßgeblichen Rechnung, der Vermerk nennt sie).
     **Zwei Fragen, zwei Schlüssel** (N3): Ob berichtigt wird, entscheidet `invoiceContentKey` über das **Soll** der
     Vorauszahlungen (vereinnahmt und offen, je mit Steuer) samt Antwort auf Frage 10, nicht über das Vereinnahmte (R3:

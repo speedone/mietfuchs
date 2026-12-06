@@ -718,6 +718,15 @@ export async function tenancyInvoices(db: Executor, tenancyId: string): Promise<
     return { number: r.number, kind: r.kind, periodStart: m.periodStart, periodEnd: m.periodEnd, outputVatCents: m.charge.outputVatCents, ...(m.taxMonths ? { taxMonths: m.taxMonths } : {}) }
   })
 }
+// Dieselbe Auswahl ohne Datenbank, aus den Zeilen des Archivs (N4, `closedBalancesOf`); ohne Namen der Dateien.
+export type ArchiveRow = Pick<IssuedInvoiceRow, 'number' | 'kind' | 'propertyId' | 'tenancyId' | 'period' | 'plantId' | 'issuedAt' | 'corrects' | 'model'>
+export function archiveFromRows(all: readonly ArchiveRow[], propertyId: string, periodKey: string, plantId: string | null): Map<string, ArchivedInvoice> {
+  const out = new Map<string, ArchivedInvoice>()
+  for (const r of currentInvoiceRows(all.filter((r) => r.propertyId === propertyId && r.period === periodKey && r.plantId === plantId && r.kind !== 'D'))) {
+    out.set(r.tenancyId, { invoice: { number: r.number, kind: r.kind, issuedAt: r.issuedAt, corrects: r.corrects, eInvoiceFile: null }, model: JSON.parse(r.model) as InvoiceModel })
+  }
+  return out
+}
 export async function archivedInvoices(db: Executor, propertyId: string, periodKey: string, plantId: string | null = null): Promise<Map<string, ArchivedInvoice>> {
   // D6: geltend ist je Mietverhältnis die Rechnung, die keine andere berichtigt (`currentInvoiceRows`), nicht die mit dem
   // spätesten Zeitpunkt; nach einem Zurückstellen der Uhr kann eine Berichtigung früher datiert sein als ihre Vorgängerin.
