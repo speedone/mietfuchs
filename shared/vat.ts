@@ -94,14 +94,16 @@ export function chargedBasis(v: MonthVat | null): 'gross' | 'net' {
 
 // Positionen, die ohne Angabe zur enthaltenen Umsatzsteuer als „keine“ gelten (Spezifikation 6.1, 15.1; Plan E13):
 // Grundsteuer (keine Leistung gegen Entgelt), Sach- und Haftpflichtversicherung (§ 4 Nr. 10 Buchst. a UStG) und der
-// Schlüssel „laut Gemeinschaftsabrechnung“ (BGH XII ZR 29/24 Leitsatz 3). Eine Gebühr (Müll, Straßenreinigung,
-// Niederschlagswasser, Wasser/Abwasser) nie: Dort entscheidet der Aussteller (`vat.municipal-ask`). Das Formular belegt
-// danach „keine“ vor (client/src/inputVatForm.ts), die Abrechnung meldet alle übrigen ohne Angabe (`vat.input-unknown`).
+// Schlüssel „laut Gemeinschaftsabrechnung“ (BGH XII ZR 29/24 Leitsatz 3), dieser ohne Einschränkung, auch bei einer
+// Gebühr (Geldprüfung S1-6a, S3). Eine Gebühr (Müll, Straßenreinigung, Niederschlagswasser, Wasser/Abwasser) mit eigenem
+// Schlüssel nie: Dort entscheidet der Aussteller (`vat.municipal-ask`). Das Formular belegt danach „keine“ vor
+// (client/src/inputVatForm.ts), die Abrechnung meldet alle übrigen ohne Angabe (`vat.input-unknown`).
 const MUNICIPAL_CATEGORIES: ReadonlySet<string> = new Set(['Müllabfuhr', 'Straßenreinigung', 'Niederschlagswasser', 'Wasser/Abwasser'])
 export const isMunicipalCategory = (category: string): boolean => MUNICIPAL_CATEGORIES.has(category)
 export function inputVatAssumedNone(item: { category: string; key: string }): boolean {
+  if (item.key === 'external') return true
   if (isMunicipalCategory(item.category)) return false
-  return item.category === 'Grundsteuer' || item.category === 'Sach- und Haftpflichtversicherung' || item.key === 'external'
+  return item.category === 'Grundsteuer' || item.category === 'Sach- und Haftpflichtversicherung'
 }
 
 // Der Status des Vermieters an einem Tag (JJJJ-MM-TT): die Stufe mit dem spätesten Beginn bis dahin, ohne Stufe `none`.

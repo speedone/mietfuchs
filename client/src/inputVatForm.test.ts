@@ -85,11 +85,12 @@ describe('Knöpfe und Vorbelegung', () => {
     expect(municipalAsk('Niederschlagswasser')).toBe(true)
     expect(municipalAsk('Grundsteuer')).toBe(false)
   })
-  it('Grundsteuer, Versicherung und Gemeinschaftsabrechnung: „keine“ vorbelegt, Gebühren nie', () => {
+  it('Grundsteuer, Versicherung und Gemeinschaftsabrechnung: „keine“ vorbelegt, Gebühren nur laut Gemeinschaftsabrechnung', () => {
     expect(presetNone({ category: 'Grundsteuer', key: 'area' })).toBe(true)
     expect(presetNone({ category: 'Sach- und Haftpflichtversicherung', key: 'area' })).toBe(true)
     expect(presetNone({ category: 'Hausreinigung', key: 'external' })).toBe(true)
-    expect(presetNone({ category: 'Müllabfuhr', key: 'external' })).toBe(false)
+    expect(presetNone({ category: 'Müllabfuhr', key: 'external' })).toBe(true)
+    expect(presetNone({ category: 'Müllabfuhr', key: 'area' })).toBe(false)
     expect(presetNone({ category: 'Hauswart', key: 'area' })).toBe(false)
   })
   it('jede gespeicherte Angabe steht in den Optionen und wird wieder dieselbe', () => {

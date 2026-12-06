@@ -613,8 +613,9 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     `endReason 'contractEnd'`, oder Rückfall wegen Umbau oder Antwort „Nein“). **Position ohne Angabe**
     (`vat.input-unknown`, `error` an der Position, nennt die Mieter): `inputVatCents` fehlt, die Zeile eines Mieters mit
     mindestens einem steuerpflichtigen Monat im Zeitraum ist nicht 0, und die Position gilt nicht ohne Angabe als „keine“
-    (`inputVatAssumedNone` in shared/vat.ts: Grundsteuer, Versicherung, „laut Gemeinschaftsabrechnung“, nie eine Gebühr;
-    dieselbe Regel belegt das Formular vor). In jeder Abrechnung, auch der getrennten Heizkostenabrechnung; Brennstoff,
+    (`inputVatAssumedNone` in shared/vat.ts: Grundsteuer, Versicherung, „laut Gemeinschaftsabrechnung“ ohne
+    Einschränkung, also auch eine Gebühr (Geldprüfung S1-6a, S3), sonst nie eine Gebühr; dieselbe Regel belegt das
+    Formular vor). In jeder Abrechnung, auch der getrennten Heizkostenabrechnung; Brennstoff,
     Vorrat und Übertrag kommen mit S1-6d. `vat.reverse-charge` fehlt noch: Die Kategorie `AE` einer E-Rechnung kommt nicht
     bis an die Position. **Vorschlag in Staffelart** (Stelle 13): `Statement.prepaymentBasis` im Monat nach dem Zeitraum,
     nur mit `charge`: `'net'` nur, wenn der Monat steuerpflichtig ist und die Steuer hinzukommt (`chargedBasis` in

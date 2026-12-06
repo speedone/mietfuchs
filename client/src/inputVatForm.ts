@@ -40,8 +40,8 @@ export const INPUT_VAT_CHOICE_OPTIONS: readonly { value: InputVatChoice; label: 
 // stattdessen die Frage nach dem Bescheid (`vat.municipal-ask`).
 export const municipalAsk = (category: string): boolean => isMunicipalCategory(category)
 
-// „keine“ vorbelegt (6.1, 15.1): Grundsteuer, Versicherung und Schlüssel „laut Gemeinschaftsabrechnung“, außer bei einer
-// Gebühr. Dieselbe Regel, nach der die Abrechnung eine Position ohne Angabe nicht meldet (shared/vat.ts).
+// „keine“ vorbelegt (6.1, 15.1): Grundsteuer, Versicherung und Schlüssel „laut Gemeinschaftsabrechnung“ (dieser auch bei
+// einer Gebühr). Dieselbe Regel, nach der die Abrechnung eine Position ohne Angabe nicht meldet (shared/vat.ts).
 export const presetNone = (item: { category: string; key: CostKey | '' }): boolean => inputVatAssumedNone(item)
 
 const rateOn = (param: typeof ustgStandardRate, day: string, fallback: number): number => {
