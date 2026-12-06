@@ -51,7 +51,7 @@ describe('convertPreview und Hinweis vat.staffel-convert', () => {
   })
   it('Cockpit: Hinweis, solange zuzüglich gesetzt und nicht umgestellt ist', () => {
     const check = staffelConvertCheck([shop([step('2026-01')])])
-    expect(check?.hint).toBe(true)
+    expect(check && 'hint' in check).toBe(false)
     expect(check?.tenancyIds).toEqual(['t1'])
     expect(check?.detail).toContain('„Bäckerei Korn“')
     expect(check?.detail).toContain(STAFFEL_CONVERT_NOTE)

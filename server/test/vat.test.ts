@@ -4,7 +4,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chargeInvariantProblems, chargeOf, eInvoiceDue, invoicePayableCents, monthWeights, splitCharge, vatInPaid, vatStepAt, vatTreatmentAt, type ChargeRow, type PaidSlice } from '../../shared/vat.ts'
+import { chargeInvariantProblems, chargeOf, eInvoiceDue, inputVatAssumedNone, invoicePayableCents, monthWeights, splitCharge, vatInPaid, vatStepAt, vatTreatmentAt, type ChargeRow, type PaidSlice } from '../../shared/vat.ts'
 import { monthSollWithVat } from '../../shared/monthRate.ts'
 import type { MonthVat, StatementCharge, TenancyVatStep, VatConfirmation } from '../../shared/types.ts'
 
@@ -385,4 +385,15 @@ test('Teilung, Zufallsbestände: nichts negativ, Summen der Sätze stimmen, I2 b
     // Gutschrift spiegelbildlich (S3)
     assert.deepEqual(splitCharge(rows.map((x) => ({ shareCents: -x.shareCents, inputVatCents: -x.inputVatCents })), months), negated(r), tag)
   }
+})
+
+// Geldprüfung S1-6a, S3 (Plan E13, Spezifikation 6.1): „Laut Gemeinschaftsabrechnung“ gilt ohne Angabe ohne Einschränkung
+// als „keine“ (BGH XII ZR 29/24 Leitsatz 3), auch bei einer Gebühr. Nur eine Gebühr mit eigenem Schlüssel fragt nach dem
+// Bescheid und sperrt ohne Angabe.
+test('E13: Müllabfuhr „laut Gemeinschaftsabrechnung“ gilt ohne Angabe als keine Umsatzsteuer, mit eigenem Schlüssel nicht', () => {
+  assert.equal(inputVatAssumedNone({ category: 'Müllabfuhr', key: 'external' }), true)
+  assert.equal(inputVatAssumedNone({ category: 'Wasser/Abwasser', key: 'external' }), true)
+  assert.equal(inputVatAssumedNone({ category: 'Müllabfuhr', key: 'area' }), false)
+  assert.equal(inputVatAssumedNone({ category: 'Grundsteuer', key: 'area' }), true)
+  assert.equal(inputVatAssumedNone({ category: 'Hauswart', key: 'area' }), false)
 })

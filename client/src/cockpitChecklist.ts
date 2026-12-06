@@ -53,6 +53,25 @@ export type Check = {
   followUp?: true
 }
 
+// Die Hinweise der Berechnung ohne `vat.staffel-convert` der Mietverhältnisse in `covered` (K3). Ausgeblendet wird nach
+// Mietverhältnis, nie nach Text (Geldprüfung S1-6a, K3): Ein beendetes und ein laufendes mit gleichem Namen und Betrag haben
+// denselben Text. Aus `warnings` fällt deshalb je ausgeblendetem Hinweis genau ein Eintrag mit seinem Text.
+function withoutCovered(settlement: Pick<Settlement, 'notices' | 'warnings'>, covered: ReadonlySet<string>): Pick<Settlement, 'notices' | 'warnings'> {
+  const notices = settlement.notices
+  if (!notices || covered.size === 0) return settlement
+  const hidden = notices.filter((n) => n.code === 'vat.staffel-convert' && n.subject?.kind === 'tenancy' && covered.has(n.subject.id))
+  if (hidden.length === 0) return settlement
+  const drop = new Map<string, number>()
+  for (const n of hidden) drop.set(n.text, (drop.get(n.text) ?? 0) + 1)
+  const warnings = settlement.warnings.filter((t) => {
+    const left = drop.get(t) ?? 0
+    if (left === 0) return true
+    drop.set(t, left - 1)
+    return false
+  })
+  return { notices: notices.filter((n) => !hidden.includes(n)), warnings }
+}
+
 // Ab dieser Abweichung zum Vorjahr gilt eine Kostenart als auffällig (wie in der Übersicht).
 const NOTABLE_CHANGE_PCT = 25
 
@@ -128,7 +147,10 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
   const staffelConvert = staffelConvertCheck(tenancies, today)
   if (staffelConvert) {
     const { tenancyIds: _convertIds, ...convertCheck } = staffelConvert
-    list.push({ title: STAFFEL_CONVERT_CHECK, ...convertCheck, tab: 'stammdaten', focus: TENANCIES_TARGET })
+    // Geldprüfung S1-6a, K3: ein offener Punkt, keine Hilfe (#409): Der Vermieter erledigt ihn mit dem Umstieg, und bis dahin
+    // trägt er die Steuer aus dem vereinbarten Betrag. Offen ändert er eine Zahl der Abrechnung; nach dem Abschluss macht er
+    // den Zeitraum nicht wieder unfertig (#762), dann nur eine Hilfe.
+    list.push({ title: STAFFEL_CONVERT_CHECK, ...convertCheck, tab: 'stammdaten', focus: TENANCIES_TARGET, ...(settlement.closed ? { hint: true as const } : { changesNumbers: true as const }) })
   }
 
   // 1. Mietverhältnisse & Flächen
@@ -284,19 +306,23 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
   }
 
   // 6. Hinweise der Berechnung (z. B. negativer Verbrauch)
-  if (settlement.warnings.length > 0) {
-    const lines = attentionLines(settlement)
+  // Geldprüfung S1-6a, K3: `vat.staffel-convert` eines Mietverhältnisses, das die Zeile zum Umstieg schon nennt, steht nicht
+  // noch einmal hier. Die Zeile trägt den Weg („Beträge umstellen“ in die Stammdaten) und gilt unabhängig vom Zeitraum; die
+  // Seite Abrechnung nennt den Hinweis beziffert. Ein beendetes Mietverhältnis nennt die Zeile nicht, sein Hinweis bleibt.
+  const calc = withoutCovered(settlement, new Set(staffelConvert?.tenancyIds ?? []))
+  if (calc.warnings.length > 0) {
+    const lines = attentionLines(calc)
     // Bei abgeschlossener Abrechnung stehen die Hinweise des eingefrorenen Stands da: Beheben ließe sich nichts, ohne sie wieder zu
     // öffnen, also nur ein Hinweis (nicht im nächsten Schritt), solange keiner ein Fehler ist (#755).
     // #762: auch ein Fehler im eingefrorenen Stand (beim Abschließen bestätigt) macht den Zeitraum nicht wieder unfertig.
     const frozen = settlement.closed ? { hint: true as const } : {}
     // #765: nur Hinweise stehen auf der Seite Abrechnung in der Karte „Hinweise“, Fehler und Warnungen unter „Zu prüfen“.
-    const onlyHints = !(settlement.notices ?? []).some((n) => n.level === 'error' || n.level === 'warning')
+    const onlyHints = !(calc.notices ?? []).some((n) => n.level === 'error' || n.level === 'warning')
     // #765 Punkt 8: Eine Warnung heißt, Geld landet vermutlich anders als gewollt; offen ändert ihr Beheben eine Zahl der
     // Abrechnung und geht im nächsten Schritt vor „Belege nachreichen“. Ein Hinweis (prüfen ohne sicheren Fehler) nicht.
-    const numbers = !settlement.closed && attentionLevel(settlement) === 'gelb' && noticesOf(settlement).some((n) => n.level === 'warning' && !INFORMATIONAL.has(n.code)) ? { changesNumbers: true as const } : {}
-    list.push({ title: 'Hinweise der Berechnung', level: attentionLevel(settlement), tab: 'abrechnung', focus: onlyHints ? HINTS_TARGET : CHECKS_TARGET, cta: 'Abrechnung ansehen', ...frozen, ...numbers,
-      detail: lines.length > 0 ? '' : attentionDetail(settlement), lines })
+    const numbers = !settlement.closed && attentionLevel(calc) === 'gelb' && noticesOf(calc).some((n) => n.level === 'warning' && !INFORMATIONAL.has(n.code)) ? { changesNumbers: true as const } : {}
+    list.push({ title: 'Hinweise der Berechnung', level: attentionLevel(calc), tab: 'abrechnung', focus: onlyHints ? HINTS_TARGET : CHECKS_TARGET, cta: 'Abrechnung ansehen', ...frozen, ...numbers,
+      detail: lines.length > 0 ? '' : attentionDetail(calc), lines })
   }
 
   // 6b. Anschrift vor dem Versand (#229): Ist ein Mieter ausgezogen und fehlt die neue Anschrift, ginge die Abrechnung

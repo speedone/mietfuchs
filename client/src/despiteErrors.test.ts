@@ -116,3 +116,30 @@ test('#791: der Fristsatz steht beim Abschließen einmal, nicht noch als Titel d
   // Ohne Frist im Satz bleibt die Warnung in der Aufzählung.
   expect(closeErrorsQuestion('Abrechnung 2025 abschließen?', [FEHLER, frist], completenessQuestion('2025', 'mfh'), null, 1)?.message).toContain('„Abrechnungsfrist und nicht verteilte Kosten“')
 })
+
+// #316 (S1-6a.3, Spezifikation 6.3 Nr. 1): Eine Position ohne Angabe zur enthaltenen Umsatzsteuer oder der fehlende Status
+// sperrt den Abschluss; die Rückfrage bietet kein „Trotzdem abschließen“, sondern führt zur Angabe.
+test('Knopf „Trotzdem abschließen“ fehlt bei der Steuersperre', () => {
+  const sperre: Notice = { code: 'vat.input-unknown', level: 'error', title: 'Enthaltene Umsatzsteuer nicht angegeben', text: '„Strom“: …', subject: { kind: 'costItem', id: 'c1' } }
+  const status: Notice = { code: 'vat.status-missing', level: 'warning', title: 'Status zur Umsatzsteuer fehlt', text: 'Laden: …', subject: { kind: 'tenancy', id: 't1' } }
+  for (const notices of [[sperre, FEHLER], [status]]) {
+    const q = closeErrorsQuestion('Abrechnung 2025 abschließen?', notices, completenessQuestion('2025', 'mfh')) ?? expect.unreachable('keine Rückfrage')
+    expect(q.blocked).toBe(true)
+    expect(q.confirmLabel).not.toMatch(/abschließen/i)
+    expect(q.errors.map((n) => n.code)).toEqual(notices.filter((n) => n.code.startsWith('vat.')).map((n) => n.code))
+    expect(q.message).toMatch(/lässt sich noch nicht abschließen/)
+  }
+  // Ohne Sperre wie bisher
+  expect(closeErrorsQuestion('Abrechnung 2025 abschließen?', [FEHLER], completenessQuestion('2025', 'mfh'))?.blocked).toBeUndefined()
+})
+
+// Geldprüfung S1-6a, M1: Die getrennte Heizkostenabrechnung rechnet die Umsatzsteuer noch nicht. Dann fehlt keine Angabe;
+// die Rückfrage sagt, warum nicht abgeschlossen wird und welche Wege es gibt.
+test('Steuersperre nach Weg d: Rückfrage nennt den Grund statt einer fehlenden Angabe', () => {
+  const weg: Notice = { code: 'vat.heating-separate-open', level: 'error', title: 'Umsatzsteuer in der getrennten Heizkostenabrechnung noch nicht gerechnet', text: 'Laden: …', subject: { kind: 'tenancy', id: 't1' } }
+  const q = closeErrorsQuestion('Heizkostenabrechnung abschließen?', [weg], completenessQuestion('2025/26', 'mfh', true)) ?? expect.unreachable('keine Rückfrage')
+  expect(q.blocked).toBe(true)
+  expect(q.message).not.toMatch(/fehlt eine Angabe/)
+  expect(q.message).toMatch(/rechnet die Umsatzsteuer .* noch nicht/)
+  expect(q.message).toMatch(/Abrechnung des Objekts/)
+})

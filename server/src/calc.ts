@@ -75,8 +75,7 @@ import { gmodgHeating43 } from '../../shared/law/gmodg.ts'
 // rangeOverlapDays: Überlappung zweier Zeiträume in Tagen, eine Stelle mit der Monatsregel.
 import { compareText, largestRemainder } from './apportion.ts'
 import { monthShare, monthSoll, monthSollWithVat, overlapDays as rangeOverlapDays, rateAtMonth, rateInMonth, vatMonthOf, vatOfRate, type MonthlySchedule, type MonthSollVat, type SollComponent } from '../../shared/monthRate.ts'
-import { monthWeights, roundHalfAway as roundVat, splitCharge, vatInPaid, vatStepAt } from '../../shared/vat.ts'
-import { amountsBasisAt } from '../../shared/vatConvert.ts'
+import { chargedBasis, inputVatAssumedNone, monthWeights, roundHalfAway as roundVat, splitCharge, vatInPaid, vatStepAt } from '../../shared/vat.ts'
 import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth } from './caretaker.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
 import { allocateRentPayments, ledgerStartOf, ledgerTenancy, monthCoverage, recordingStart, openingBalance, type AllocationSlice, type MonthCoverage } from './rentAllocation.ts'
@@ -94,7 +93,7 @@ import { cheapRentOf } from './cheapRent.ts'
 import { hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvCutNotByConsumption, hkvCutRemoteReading, hkvDegreeDays, hkvEstimateThreshold, hkvExemptions, hkvGenerationPower, hkvInfoDistrict, hkvMonthlyInfo, hkvHeatPumpCapture, hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit, hkvRenewableExemption, hkvSettlementInfo, type DegreeDayTable } from '../../shared/law/heizkostenv.ts'
 import { plantDevices, remoteReadingVerdict, servedUnitIds } from './remoteReading.ts'
 import { monthlyInfoMonths, openMonths } from './monthlyInfo.ts'
-import { MONTHLY_INFO_GAP_TEXT, monthRanges } from '../../shared/monthlyInfo.ts'
+import { MONTHLY_INFO_GAP_TEXT, monthName, monthRanges } from '../../shared/monthlyInfo.ts'
 import { heatingInfoOf, heatingRulesOf, planByConsumption, type RuleRow } from './heatingInfo.ts'
 import { co2ExemptionOf, co2OffByExemptionOf, exemptionScopeFor, exemptionText as exemptionTextOf } from './co2Exemption.ts'
 import { AGREED_FIXED_SELF_TEXT, INFO_CONTACTS, INFO_CONTACTS_CHECKED } from '../../shared/heatingInfo.ts'
@@ -113,7 +112,7 @@ import { invoicesOf, possibleDuplicates, receiptedSources, separateService } fro
 import { commonPeriod, tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
 import { daysOfKind, garageLike, isNonResidential, kindAt } from '../../shared/unitKind.ts'
 import { baseUsage, leavesRentalWithin, unitAsOf, usageChangesWithin, usageDays, usageFlags, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
-import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, StatementCharge, RentDueInfo, RentDueRule, TaxSpread, TenancyVatStep, UndistributedItem, UnitKind, UnitUsage } from '../../shared/types.ts'
+import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, StatementCharge, MonthVat, VatFallback, RentDueInfo, RentDueRule, TaxSpread, TenancyVatStep, UndistributedItem, UnitKind, UnitUsage } from '../../shared/types.ts'
 import { countsForDeviceKey, deviceDative, devicePlural, deviceSpan } from '../../shared/deviceKey.ts'
 import { effectiveRentDue, FIRST_YEAR, holidaysCheckedOn, monthDue, rentDueOn, type MonthDue } from '../../shared/rentDue.ts'
 import { knownUnit, metersByUnitText, unitLabel, unitScale, type UnitScale } from '../../shared/meterUnits.ts'
@@ -371,6 +370,22 @@ const noticeKinds = {
   // #316 (Durchsicht Geld S1-5, S4): Ohne geführtes Mietkonto gilt die Vorauszahlung als vereinnahmt, und die Rechnung über
   // die Vorauszahlungen setzt sie ab (§ 14 Abs. 5 Satz 2 UStG). Eine Auskunft (INFORMATIONAL), beziffert.
   'vat.prepayment-assumed': { level: 'hint', title: 'Vorauszahlungen mit Umsatzsteuer als gezahlt angenommen', terms: ['prepayment', 'eInvoice2026'] },
+  // #316 (S1-6a.2, Spezifikation 6.1, 6.3 Nr. 1, 6.6): eine Position ohne Angabe zur enthaltenen Steuer, verteilt auf einen
+  // Mieter mit Umsatzsteuer. Ohne sie ist dessen Netto falsch; sie sperrt den Abschluss ohne „trotzdem“ (shared/notices.ts).
+  'vat.input-unknown': { level: 'error', title: 'Enthaltene Umsatzsteuer nicht angegeben', terms: ['eInvoice2026'] },
+  // #316 (Spezifikation 5.3, 6.6): Rückfälle der Auflösung, je beziffert mit der Steuer, die ohne Rückfall angefallen wäre.
+  // `vat.status-missing` sperrt den Abschluss (6.3 Nr. 1), die übrigen nicht.
+  'vat.status-missing': { level: 'warning', title: 'Status zur Umsatzsteuer fehlt', terms: ['eInvoice2026'] },
+  'vat.option-small-business': { level: 'warning', title: 'Option zur Umsatzsteuer beim Kleinunternehmer', terms: ['eInvoice2026'] },
+  'vat.option-on-home': { level: 'warning', title: 'Option zur Umsatzsteuer an einer Einheit, die kein Gewerbe ist', terms: ['eInvoice2026'] },
+  'vat.option-refused': { level: 'warning', title: 'Option zur Umsatzsteuer laut Antwort nicht zulässig', terms: ['eInvoice2026', 'optionEnd'] },
+  'vat.option-partial': { level: 'warning', title: 'Option nur für einen Teil der Räume', terms: ['eInvoice2026'] },
+  // #316 (Geldprüfung S1-6a, M1): Die getrennte Heizkostenabrechnung (Weg d) rechnet für einen Mieter mit Umsatzsteuer noch
+  // kein `charge` (S1-6d); ihr Ergebnis wäre falsch und sperrt deshalb den Abschluss ohne „trotzdem“ (shared/notices.ts).
+  'vat.heating-separate-open': { level: 'error', title: 'Umsatzsteuer in der getrennten Heizkostenabrechnung noch nicht gerechnet', terms: ['separateHeatingSettlement', 'eInvoice2026'] },
+  // #316 (Spezifikation 6.6, 2.3): Auskünfte ohne Handlungsbedarf in Mietfuchs (INFORMATIONAL), die Zahl ist richtig.
+  'vat.treatment-changed': { level: 'hint', title: 'Umsatzsteuer wechselt im Zeitraum', terms: ['eInvoice2026'] },
+  'vat.usage-left-option': { level: 'hint', title: 'Umsatzsteuer der Miete endet: Vorsteuer prüfen', terms: ['optionEnd'] },
   'external.value-missing': { level: 'warning', title: 'Miteigentumsanteil oder Wohnfläche fehlt', terms: ['mea', 'homeownersStatement'] },
   'external.amount-mismatch': { level: 'hint', title: 'Betrag passt nicht zum Anteil', terms: ['homeownersStatement', 'mea'] },
   'amounts.exceed': { level: 'error', title: 'Einzelbeträge über dem Rechnungsbetrag', terms: ['individualAmounts'] },
@@ -12029,12 +12044,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Scheiben wie Mietkonto und Voranmeldung (Spezifikation 5.4, 6.1 Nr. 5; Durchsicht Geld S1-5, S1: im Jahr einmal
   // herausgerechnet wich C6 um 3 Cent vom Mietkonto ab). Eine Jahreskorrektur gilt als vereinnahmt, die Steuer darin im
   // Verhältnis Steuer/Brutto des Solls.
+  const chargeMonths = (t: TenancyWithUnit): { weight: number, vat: MonthVat }[] => monthWeights(t, period.from, period.to).map((m) => ({
+    weight: m.weight,
+    vat: vatMonthOf(t, m.month) ?? { month: m.month, taxable: false, rate: 0, share: 0, onTop: 'no' as const, fallback: null, wouldBeRate: 0 },
+  }))
+  const chargeRows = (st: Statement) => st.rows.map((r) => ({ shareCents: r.shareCents, inputVatCents: r.inputVatCents ?? 0 }))
   const statementCharge = (st: Statement, t: TenancyWithUnit): StatementCharge => {
-    const months = monthWeights(t, period.from, period.to).map((m) => ({
-      weight: m.weight,
-      vat: vatMonthOf(t, m.month) ?? { month: m.month, taxable: false, rate: 0, share: 0, onTop: 'no' as const, fallback: null, wouldBeRate: 0 },
-    }))
-    const split = splitCharge(st.rows.map((r) => ({ shareCents: r.shareCents, inputVatCents: r.inputVatCents ?? 0 })), months)
+    const months = chargeMonths(t)
+    const split = splitCharge(chargeRows(st), months)
     const plant = plants.find((p) => servesUnit(p, t.unit))
     const way = plant ? wayOf(plant) : null
     const heatingHere = (m: string): boolean => way === null || separateOwner(way, objectRules, m) === null
@@ -12096,15 +12113,31 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const included = c.byRate.filter((b) => b.included).reduce((a, b) => a + b.vatCents, 0)
     if (included !== 0) {
       // Drei Fälle mit eigenem Code (Durchsicht Geld S1-5, S3): „zuzüglich“ gespeichert, die Beträge aber noch brutto
-      // (Umstieg nicht bestätigt, 15.11), „Weiß ich nicht“, oder bewusst „enthalten“ (Auskunft). Gilt im Zeitraum mehr als
-      // einer, nennt der Hinweis den, der eine Handlung verlangt.
+      // (Umstieg nicht bestätigt, 15.11), „Weiß ich nicht“, oder bewusst „enthalten“ (Auskunft). Die beiden ersten verlangen
+      // eine Handlung (Beträge umstellen, Mietvertrag prüfen); kommen beide im Zeitraum vor, stehen beide da, je beziffert
+      // mit der Steuer ihrer Monate (Geldprüfung S1-6a, K3: das Cockpit nennt den Umstieg in eigener Zeile und blendet
+      // `vat.staffel-convert` aus, „Mietvertrag prüfen“ stünde sonst nirgends). Die Auskunft nur ohne beide.
       const steps = periodMonths(period).map((m) => vatStepAt(t.vat, m)).filter((v): v is TenancyVatStep => v !== null && v.treatment !== 'exempt')
+      const isConvert = (v: TenancyVatStep): boolean => v.onTop === 'yes' && v.amountsBasis === 'gross'
+      const isUnknown = (v: TenancyVatStep): boolean => v.onTop === 'unknown'
+      const convert = steps.some(isConvert)
+      const unknown = steps.some(isUnknown)
+      // Die herausgerechnete Steuer nur der Monate eines Falls: dieselbe Teilung, die übrigen Monate steuerfrei gestellt.
+      const includedIn = (pick: (v: TenancyVatStep) => boolean): number => splitCharge(chargeRows(st), chargeMonths(t).map((m) => {
+        const step = vatStepAt(t.vat, m.vat.month)
+        return step !== null && pick(step) ? m : { ...m, vat: { ...m.vat, taxable: false, rate: 0, share: 0 } }
+      })).byRate.filter((b) => b.included).reduce((a, b) => a + b.vatCents, 0)
+      const both = convert && unknown
       const amount = fmtCents(included)
-      if (steps.some((v) => v.onTop === 'yes' && v.amountsBasis === 'gross')) {
-        warn('vat.staffel-convert', `${st.tenantName}: Laut Ihrer Angabe kommt die Umsatzsteuer hinzu, die Beträge stehen aber noch brutto in den Staffeln. Bis Sie den Umstieg mit „Beträge auf netto umstellen …“ bestätigen, kommt keine Steuer hinzu: Mietfuchs rechnet die Umsatzsteuer von ${amount} aus den Kosten heraus (BGH XII ZR 29/24; UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag.`, subject)
-      } else if (steps.some((v) => v.onTop === 'unknown')) {
-        warn('vat.on-top-unknown', `${st.tenantName}: Laut Ihrer Angabe wissen Sie nicht, ob im Vertrag vereinbart ist, dass die Umsatzsteuer zu den Nebenkosten hinzukommt. Ohne Vereinbarung kommt keine Steuer hinzu (BGH XII ZR 29/24): Mietfuchs rechnet die Umsatzsteuer von ${amount} aus den Kosten heraus (UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag. Sehen Sie im Mietvertrag nach und tragen Sie die Antwort am Mietverhältnis ein.`, subject)
-      } else {
+      if (convert) {
+        const value = both ? fmtCents(includedIn(isConvert)) : amount
+        warn('vat.staffel-convert', `${st.tenantName}: Laut Ihrer Angabe kommt die Umsatzsteuer hinzu, die Beträge stehen aber noch brutto in den Staffeln. Bis Sie den Umstieg mit „Beträge auf netto umstellen …“ bestätigen, kommt keine Steuer hinzu: Mietfuchs rechnet die Umsatzsteuer von ${value} aus den Kosten heraus (BGH XII ZR 29/24; UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag.`, subject)
+      }
+      if (unknown) {
+        const value = both ? fmtCents(includedIn(isUnknown)) : amount
+        warn('vat.on-top-unknown', `${st.tenantName}: Laut Ihrer Angabe wissen Sie nicht, ob im Vertrag vereinbart ist, dass die Umsatzsteuer zu den Nebenkosten hinzukommt. Ohne Vereinbarung kommt keine Steuer hinzu (BGH XII ZR 29/24): Mietfuchs rechnet die Umsatzsteuer von ${value} aus den Kosten heraus (UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag. Sehen Sie im Mietvertrag nach und tragen Sie die Antwort am Mietverhältnis ein.`, subject)
+      }
+      if (!convert && !unknown) {
         warn('vat.not-agreed', `${st.tenantName}: Laut Ihrer Angabe ist im Vertrag nicht vereinbart, dass die Umsatzsteuer zu den Nebenkosten hinzukommt. Ohne Vereinbarung kommt keine Steuer hinzu (BGH XII ZR 29/24): Mietfuchs rechnet die Umsatzsteuer von ${amount} aus den Kosten heraus (UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag.`, subject)
       }
     }
@@ -12112,8 +12145,120 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (c.prepayment.invoiced && !st.prepaymentOverridden && !ledgerInUse && c.prepayment.grossCents > 0) {
       warn('vat.prepayment-assumed', `${st.tenantName}: Mietfuchs nimmt an, dass die Vorauszahlungen von ${fmtCents(c.prepayment.grossCents)} (darin ${fmtCents(c.prepayment.vatCents)} Umsatzsteuer) gezahlt sind, weil im Mietkonto des Objekts für dieses Jahr keine Mietzahlung erfasst ist, und setzt sie in der Rechnung ab (§ 14 Abs. 5 Satz 2 UStG). Sind sie nicht gezahlt, erfassen Sie die Zahlungen im Mietkonto.`, { kind: 'rentLedger', id: t.id })
     }
+    fallbackNotices(st, t)
+    treatmentNotices(st, t)
     if (c.prepayment.invoiced && c.prepayment.openGrossCents > 0) {
       warn('vat.prepayment-unpaid', `${st.tenantName}: Von den Vorauszahlungen sind ${fmtCents(c.prepayment.openGrossCents)} (darin ${fmtCents(c.prepayment.openVatCents)} Umsatzsteuer) nicht gezahlt. Die Rechnung setzt nur Vorauszahlungen ab, die Sie vereinnahmt haben (§ 14 Abs. 5 Satz 2 UStG); der offene Betrag bleibt Ihre Forderung und steht in der Rechnung als noch zu zahlen.`, { kind: 'rentLedger', id: t.id })
+    }
+  }
+  // Rückfälle der Auflösung (Spezifikation 5.3, 6.6): Die Staffel will steuerpflichtig vermieten, ein Monat bleibt aber
+  // steuerfrei. Beziffert mit der Steuer, die der Satz ohne Rückfall (`wouldBeRate`) in diesen Monaten ergeben hätte: dieselbe
+  // Teilung (`splitCharge`) einmal mit diesen Monaten steuerpflichtig, die Differenz der Ausgangssteuer. Vor 2007 kennt das
+  // Register keinen Satz (`before-register`), dann gibt es nichts zu beziffern und keinen Hinweis.
+  const FALLBACK_CODES = {
+    'status-missing': 'vat.status-missing', 'option-small-business': 'vat.option-small-business', 'option-on-home': 'vat.option-on-home',
+    'option-refused': 'vat.option-refused', 'option-partial': 'vat.option-partial',
+  } as const satisfies Partial<Record<VatFallback, NoticeCode>>
+  const fallbackNotices = (st: Statement, t: TenancyWithUnit): void => {
+    const months = chargeMonths(t)
+    const rows = chargeRows(st)
+    const actual = splitCharge(rows, months).outputVatCents
+    for (const [fallback, code] of Object.entries(FALLBACK_CODES) as [keyof typeof FALLBACK_CODES, NoticeCode][]) {
+      const hit = months.filter((m) => m.vat.fallback === fallback && m.vat.wouldBeRate > 0)
+      if (hit.length === 0) continue
+      const would = splitCharge(rows, months.map((m) => (m.vat.fallback === fallback && m.vat.wouldBeRate > 0 ? { ...m, vat: { ...m.vat, taxable: true, rate: m.vat.wouldBeRate, share: 1 } } : m))).outputVatCents
+      const amount = fmtCents(would - actual)
+      const when = monthRanges(hit.map((m) => m.vat.month))
+      const name = st.tenantName
+      const subject: NoticeSubject = { kind: 'tenancy', id: t.id }
+      switch (fallback) {
+        case 'status-missing':
+          warn(code, `${name}: Laut Ihrer Angabe am Mietverhältnis ist die Miete umsatzsteuerpflichtig, für ${when} ist bei Ihnen aber kein Status zur Umsatzsteuer eingetragen. Mietfuchs rechnet diese Monate ohne Umsatzsteuer; mit Ihrer Angabe wären es ${amount} Umsatzsteuer. Tragen Sie in den Einstellungen ein, ob Sie Umsatzsteuer an das Finanzamt zahlen oder Kleinunternehmer sind (§ 19 UStG). Bis dahin lässt sich die Abrechnung nicht abschließen.`, subject)
+          break
+        case 'option-small-business':
+          warn(code, `${name}: Für ${when} sind Sie als Kleinunternehmer eingetragen, am Mietverhältnis steht aber eine Option zur Umsatzsteuer. Mit einer Option sind Sie kein Kleinunternehmer (§ 19 Abs. 1 Satz 2 UStG); Mietfuchs rechnet diese Monate deshalb ohne Umsatzsteuer, mit der Option wären es ${amount}. Prüfen Sie Ihren Status in den Einstellungen und die Angabe am Mietverhältnis. Weist eine Rechnung die Steuer trotzdem aus, schulden Sie sie (§ 14c Abs. 2 UStG).`, subject)
+          break
+        case 'option-on-home':
+          warn(code, `${name}: Am Mietverhältnis steht eine Option zur Umsatzsteuer, die Einheit ist für ${when} aber nicht als Gewerbe eingetragen. Verzichten lässt sich auf die Steuerfreiheit nur, wenn der Mieter die Räume für Umsätze nutzt, die den Vorsteuerabzug nicht ausschließen (§ 9 Abs. 2 UStG); Mietfuchs rechnet diese Monate deshalb ohne Umsatzsteuer, mit der Option wären es ${amount}. Prüfen Sie die Art der Einheit und die Angabe am Mietverhältnis.`, subject)
+          break
+        case 'option-refused':
+          warn(code, `${name}: Laut Ihrer Antwort nutzt der Mieter die Räume für ${when} nicht nur für Umsätze, die den Vorsteuerabzug nicht ausschließen; die Option ist dann nicht zulässig (§ 9 Abs. 2 UStG). Mietfuchs rechnet diese Monate ohne Umsatzsteuer, mit der Option wären es ${amount}. Haben Sie für diese Zeit schon Rechnungen mit Umsatzsteuer ausgestellt, schulden Sie die ausgewiesene Steuer, bis Sie die Rechnungen berichtigen (§ 14c Abs. 1 UStG).`, subject)
+          break
+        case 'option-partial':
+          warn(code, `${name}: Laut Ihrer Antwort nutzt der Mieter für ${when} nur einen Teil der Räume für Umsätze mit Vorsteuerabzug. Eine Option nur für einen Teil der Räume (UStAE 9.1 Abs. 6) rechnet Mietfuchs noch nicht; diese Monate stehen ohne Umsatzsteuer, für die ganze Fläche wären es ${amount}. Klären Sie diese Monate bitte mit Ihrem Steuerberater.`, subject)
+          break
+      }
+    }
+  }
+  // Wechsel im Zeitraum (Spezifikation 6.6, 2.3, 15.7): Behandlung oder Satz eines Monats ändern sich (G1, G3), und das Ende
+  // einer Option oder ein Umbau weg vom Gewerbe (§ 15a). Beides Auskünfte (INFORMATIONAL), die Zahl ist richtig.
+  const treatmentNotices = (st: Statement, t: TenancyWithUnit): void => {
+    const months = chargeMonths(t).map((m) => m.vat)
+    const label = (v: MonthVat): string => (v.taxable && v.rate !== 0 ? `mit ${v.rate} %` : 'ohne Umsatzsteuer')
+    const runs: { label: string, months: string[] }[] = []
+    for (const v of months) {
+      const last = runs.at(-1)
+      if (last && last.label === label(v)) last.months.push(v.month)
+      else runs.push({ label: label(v), months: [v.month] })
+    }
+    const subject: NoticeSubject = { kind: 'tenancy', id: t.id }
+    if (runs.length > 1) {
+      warn('vat.treatment-changed', `${st.tenantName}: Die Umsatzsteuer der Miete wechselt im Zeitraum: ${runs.map((r) => `${monthRanges(r.months)} ${r.label}`).join(', ')}. Mietfuchs ordnet die Nebenkosten den Monaten zu und rechnet jeden Monat mit der Behandlung und dem Satz der Miete dieses Monats (BMF-Schreiben vom 30.06.2020, Rz. 24).`, subject)
+    }
+    // Endet im Zeitraum eine Option: ein Monat steuerpflichtig mit Option, ein späterer nicht mehr, weil die Staffel endet
+    // (außer am Ende des Mietvertrags) oder die Option nicht mehr trägt (Umbau, Antwort „Nein“). 15.7 wörtlich.
+    const optedTaxable = (v: MonthVat): boolean => v.taxable && vatStepAt(t.vat, v.month)?.treatment === 'opted'
+    const first = months.findIndex(optedTaxable)
+    const stop = first < 0 ? undefined : months.slice(first + 1).find((v) => {
+      if (v.taxable) return false
+      const step = vatStepAt(t.vat, v.month)
+      if (step === null) return false
+      if (step.treatment === 'exempt') return step.endReason !== 'contractEnd'
+      return v.fallback === 'option-on-home' || v.fallback === 'option-refused' || v.fallback === 'option-partial'
+    })
+    if (stop) {
+      warn('vat.usage-left-option', `${st.tenantName}: Die Umsatzsteuer der Miete endet ab ${monthName(stop.month)}. Haben Sie für dieses Gebäude Vorsteuer aus Bau, Kauf oder größeren Arbeiten abgezogen, kann sie für zehn Jahre zu berichtigen sein (§ 15a UStG). Mietfuchs rechnet das nicht; bitte klären Sie es mit Ihrem Steuerberater.`, subject)
+    }
+  }
+  // Position ohne Angabe zur enthaltenen Steuer, verteilt auf einen Mieter mit Umsatzsteuer (Spezifikation 6.1, 6.3 Nr. 1,
+  // 6.6; E13): ein Fehler an der Position, der alle betroffenen Mieter nennt, in jeder Abrechnung (auch der getrennten
+  // Heizkostenabrechnung). „Mit Umsatzsteuer“ heißt: mindestens ein Monat des Zeitraums steuerpflichtig; ein Mieter, der nur
+  // zurückfällt, hat kein Netto, das falsch würde. Grundsteuer, Versicherung und „laut Gemeinschaftsabrechnung“ gelten ohne
+  // Angabe als „keine“ (`inputVatAssumedNone`). Brennstoff, Vorrat und Übertrag aus einer anderen Heizperiode kommen mit der
+  // Heizung (S1-6d); hier nur Positionen der Liste.
+  const inputUnknownNotices = (): void => {
+    const hits = new Map<string, string[]>()
+    for (const st of result.statements) {
+      const t = partTenancies.find((x) => x.id === st.tenancyId)
+      if (!t || !chargeMonths(t).some((m) => m.vat.taxable && m.vat.rate !== 0)) continue
+      for (const row of st.rows) {
+        if (row.kind !== undefined || row.shareCents === 0) continue
+        const item = itemById.get(row.costItemId)
+        if (!item || item.inputVatCents != null || inputVatAssumedNone(item)) continue
+        const names = hits.get(item.id) ?? []
+        if (!names.includes(st.tenantName)) names.push(st.tenantName)
+        hits.set(item.id, names)
+      }
+    }
+    for (const [id, names] of hits) {
+      const item = itemById.get(id)
+      if (!item) continue
+      const one = names.length === 1
+      warn('vat.input-unknown', `„${item.description}“: Die darin enthaltene Umsatzsteuer ist nicht angegeben. Die Position wird auch auf ${andList(names)} verteilt, ${one ? 'der' : 'die'} mit Umsatzsteuer abgerechnet ${one ? 'wird' : 'werden'}; ${one ? 'ihm' : 'ihnen'} werden die Kosten ohne die darin enthaltene Steuer umgelegt (BGH XII ZR 29/24 Rn. 19), und ohne die Angabe lässt sich dieser Betrag nicht rechnen. Tragen Sie an der Position unter „Darin enthaltene Umsatzsteuer“ den Betrag ein, auch „keine“. Bis dahin lässt sich die Abrechnung nicht abschließen.`, itemSubject(item))
+    }
+  }
+  inputUnknownNotices()
+  // Getrennte Heizkostenabrechnung (Weg d, Geldprüfung S1-6a, M1 und S1): `charge` gibt es nur in der Abrechnung des
+  // Objekts, die Heizvorauszahlung stünde hier ohne ihre Steuer, die Kosten brutto. Bis S1-6d sperrt deshalb jeder Mieter mit
+  // einem steuerpflichtigen Monat im Zeitraum den Abschluss (`vat.heating-separate-open`). Die Rückfälle (`fallbackNotices`)
+  // gelten wie in der Abrechnung des Objekts, damit `vat.status-missing` an beiden Routen sperrt (Spezifikation 6.3 Nr. 1).
+  if (scope === 'heating') {
+    for (const st of result.statements) {
+      const t = partTenancies.find((x) => x.id === st.tenancyId)
+      if (!t || (t.vatMonths?.length ?? 0) === 0) continue
+      fallbackNotices(st, t)
+      if (!chargeMonths(t).some((m) => m.vat.taxable && m.vat.rate !== 0)) continue
+      warn('vat.heating-separate-open', `${st.tenantName}: Die getrennte Heizkostenabrechnung rechnet die Umsatzsteuer für diesen Mieter noch nicht; sie zöge die Heizvorauszahlung ohne ihre Steuer ab, und das Ergebnis wäre falsch. Rechnen Sie die Heizkosten mit der Abrechnung des Objekts ab oder warten Sie mit dem Abschluss auf die nächste Version von Mietfuchs. Bis dahin lässt sich diese Heizkostenabrechnung nicht abschließen.`, { kind: 'tenancy', id: t.id })
     }
   }
   const heatingRow = (row: SettlementRow, withWater: boolean): boolean => {
@@ -12144,8 +12289,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Netto nur, wenn der Monat steuerpflichtig ist und die Steuer hinzukommt (Durchsicht Geld S1-5, S2): Eine Stufe am
     // Ende der Option erbt `amountsBasis 'net'`, ab dann kommt aber keine Steuer mehr hinzu.
     if (st.charge && vatTenancy) {
-      const next = vatMonthOf(vatTenancy, nextMonth)
-      st.prepaymentBasis = next !== null && next.taxable && next.onTop === 'yes' && amountsBasisAt(vatTenancy.vat, nextMonth) === 'net' ? 'net' : 'gross'
+      st.prepaymentBasis = chargedBasis(vatMonthOf(vatTenancy, nextMonth))
     }
     if (st.charge && vatTenancy) vatNotices(st, st.charge, vatTenancy)
     const netBasis = st.prepaymentBasis === 'net'

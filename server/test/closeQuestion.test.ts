@@ -162,3 +162,24 @@ test('#790: Rückstand und Fehler in einer Rückfrage', async () => {
     errorNotices: [overlap], errorToken: errorToken([overlap]), prepaymentArrears: [anna], prepaymentToken: prepaymentToken([anna]),
   })
 })
+
+// #316 (S1-6a.3, Spezifikation 6.3 Nr. 1): Was die Zahlen eines Mieters mit Umsatzsteuer falsch einfröre, sperrt den
+// Abschluss ohne „trotzdem“. Weder eine Marke noch eine Antwort zur Lücke hebt das auf; nichts wird angelegt oder geschlossen.
+const ohneAngabe: Notice = { code: 'vat.input-unknown', level: 'error', title: 'Enthaltene Umsatzsteuer nicht angegeben', text: 'Strom', subject: { kind: 'costItem', id: 'c1' } }
+const ohneStatus: Notice = { code: 'vat.status-missing', level: 'warning', title: 'Status zur Umsatzsteuer fehlt', text: 'Laden', subject: { kind: 'tenancy', id: 't1' } }
+
+test('Steuersperre: vat.input-unknown sperrt auch mit passender Marke, die Antwort nennt sie ohne Marke', async () => {
+  const b = bestand({ gaps: [], notices: [ohneAngabe, overlap] }, { gaps: [], notices: [] })
+  const q = await b.run(null, errorToken([ohneAngabe, overlap]))
+  assert.deepEqual(q, { vatBlocked: [ohneAngabe] })
+  assert.equal(b.log.includes('abschließen'), false)
+  assert.equal(await b.run(null, errorToken([overlap])).then((x) => x?.vatBlocked?.length), 1)
+})
+
+test('Steuersperre: vat.status-missing (Stufe warning) sperrt ebenso; eine Schätzung fällt zurück', async () => {
+  const b = bestand({ gaps: [luecke], notices: [ohneStatus] }, { gaps: [], notices: [ohneStatus] })
+  const q = await b.run('estimate', null)
+  assert.deepEqual(q, { vatBlocked: [ohneStatus] })
+  assert.equal(b.log.includes('abschließen'), false)
+  assert.equal(b.log.at(-1), 'zurück')
+})

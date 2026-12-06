@@ -12,11 +12,12 @@ import { addMonths } from './rentStock.ts'
 // `snapshotOf` rechnen (der Eingang im Kalenderjahr kennt weder Einstellungen noch Status).
 export function vatMonthsFor(
   vat: readonly TenancyVatStep[], from: string, to: string,
-  o: { kind?: UnitKind | null; status?: LandlordVatStatus; confirmations?: readonly VatConfirmation[] } = {},
+  o: { kind?: UnitKind | null; status?: LandlordVatStatus; confirmations?: readonly VatConfirmation[]; kindFrom?: { month: string; kind: UnitKind } } = {},
 ): MonthVat[] {
   const out: MonthVat[] = []
   for (let m = from; m <= to; m = addMonths(m, 1)) {
-    out.push(vatTreatmentAt({ vat, vatConfirmations: o.confirmations ?? [] }, o.kind === undefined ? 'gewerbe' : o.kind, o.status ?? 'regular', m))
+    const kind = o.kindFrom !== undefined && m >= o.kindFrom.month ? o.kindFrom.kind : o.kind === undefined ? 'gewerbe' : o.kind
+    out.push(vatTreatmentAt({ vat, vatConfirmations: o.confirmations ?? [] }, kind, o.status ?? 'regular', m))
   }
   return out
 }
@@ -54,22 +55,28 @@ export function caseC({ option, c5 = false, c5Item = {}, year = VAT_CASE_YEAR }:
 
 // Fall C mit Option (S1-6a, Spezifikation 3): der Laden zur Umsatzsteuer optiert, die Vorauszahlung 200,00 zuzüglich
 // 38,00 je Monat, jeder Monat gezahlt (außer `unpaid`), die enthaltene Steuer an Hauswart (380,00), Wasser (35,00, 7 %)
-// und Fettabscheider (38,00). `vat` ersetzt die Staffel der Umsatzsteuer, `items` kommen hinzu.
+// und Fettabscheider (38,00); die Müllabfuhr ohne Steuer (Bescheid der Gemeinde, „keine“). `vat` ersetzt die Staffel der
+// Umsatzsteuer, `items` kommen hinzu. `status`, `kind`, `kindFrom` und `confirmations` gehen in die Auflösung je Monat
+// (Rückfälle, S1-6a.2).
 export type OptionVariant = {
   year?: number; vat?: TenancyVatStep[]; c5?: boolean; invoiced?: boolean; unpaid?: string[]; prepaymentCents?: number
   override?: number; items?: SnapshotCostItem[]
+  status?: LandlordVatStatus; kind?: UnitKind | null; kindFrom?: { month: string; kind: UnitKind }; confirmations?: VatConfirmation[]
 }
 export function caseCOption(o: OptionVariant = {}): SnapshotSource {
   const year = o.year ?? VAT_CASE_YEAR
   const base = caseC({ option: false, c5: o.c5 ?? false, year })
   const vat = o.vat ?? [{ from: '2020-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }]
-  const inputVat: Record<string, number> = { hauswart: 38000, wasser: 3500, fettabscheider: 3800, verwaltung: 19000 }
+  const inputVat: Record<string, number> = { hauswart: 38000, wasser: 3500, muell: 0, fettabscheider: 3800, verwaltung: 19000 }
   const monthly = o.prepaymentCents ?? 20000
   const periodKey = calendarPeriod(year)
   const laden: SnapshotTenancy = {
     ...(base.tenancies.find((t) => t.id === 't-laden') ?? base.tenancies[0] as SnapshotTenancy),
     prepayments: [{ from: '2020-01', monthlyCents: monthly }],
-    vat, vatMonths: vatMonthsFor(vat, '2020-01', `${year + 1}-12`),
+    vat, vatMonths: vatMonthsFor(vat, '2020-01', `${year + 1}-12`, {
+      ...(o.status !== undefined ? { status: o.status } : {}), ...(o.kind !== undefined ? { kind: o.kind } : {}),
+      ...(o.kindFrom !== undefined ? { kindFrom: o.kindFrom } : {}), ...(o.confirmations !== undefined ? { confirmations: o.confirmations } : {}),
+    }),
     ...(o.invoiced === false ? {} : { prepaymentInvoiced: [{ from: '2020-01', answer: 'yes' as const }] }),
     ...(o.override !== undefined ? { prepaymentOverrides: { [periodKey]: o.override } } : {}),
   }

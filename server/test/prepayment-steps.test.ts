@@ -8,12 +8,19 @@ import { snapshotOf } from '../src/snapshot.ts'
 import { lettersOf } from '../../shared/letter.ts'
 import { amountsBasisAt } from '../../shared/vatConvert.ts'
 import { caseCOption, VAT_CASE_YEAR } from '../testing/vatCases.ts'
+import { vatTreatmentAt } from '../../shared/vat.ts'
+import type { LandlordVatStatus, MonthVat } from '../../shared/types.ts'
 
 const tenancy = { id: 't1', end: null, prepayments: [{ from: '2024-01', monthlyCents: 4000 }] }
+// Die Behandlung je Monat wie im Server (`stepInputOf`): hier eine Gewerbeeinheit mit Vermieter, der Umsatzsteuer abführt.
+const vatAtFor = (tenancies: StepInput['tenancies'], status: LandlordVatStatus = 'regular') => (id: string, month: string): MonthVat | null => {
+  const t = tenancies.find((x) => x.id === id)
+  return t ? vatTreatmentAt(t, 'gewerbe', status, month) : null
+}
 const input = (over: Partial<StepInput> = {}): StepInput => ({
   scope: 'all', separate: false, periodTo: '2025-12-31', closedAt: '2026-03-02T10:00:00.000Z', sentAt: '2026-03-03', today: '2026-03-10',
   errors: [], letters: [{ tenancyId: 't1', tenantName: 'Erika', unitName: 'EG', cents: 5000, from: '2026-05' }],
-  tenancies: [tenancy], months: {}, ...over,
+  tenancies: [tenancy], months: {}, vatAt: vatAtFor(over.tenancies ?? [tenancy]), ...over,
 })
 const one = (over: Partial<StepInput> = {}) => planPrepaymentSteps(input(over)).items[0] ?? assert.fail('kein Eintrag')
 
@@ -271,4 +278,33 @@ test('#316 M1: frozenStepLetters liest basis aus dem Anschreiben, ohne Angabe fe
   const old = frozenStepLetters(stand({ newCents: 20900, from: '2026-05' }))[0] ?? assert.fail('kein Schreiben')
   assert.equal('basis' in old, false)
   assert.equal(frozenStepLetters(stand({ newCents: 20900, from: '2026-05', basis: 'x' }))[0]?.basis, undefined)
+})
+
+// Geldprüfung S1-6a, K1 und S4: Fällt der Monat zurück (Status fehlt, Kleinunternehmer, keine Gewerbeeinheit, Antwort
+// „Nein“), ist er nur durch den Rückfall steuerfrei. Führt die Staffel die Beträge netto, sperrt die Übernahme in jeder Art:
+// brutto 209,00 übernommen ergäbe nach dem Beheben des Rückfalls 209,00 + 19 % = 248,71, netto angekündigt fehlte bis dahin
+// die Steuer im Betrag. Der Vorschlag der Abrechnung darf im Rückfall brutto sein; die Übernahme klärt erst die Angaben.
+test('S4: Rückfall im Monat bei netto geführter Staffel: Übernahme gesperrt, brutto wie netto angekündigt', () => {
+  const tenancies = [{ ...tenancy, vat: [vatStep('2020-01', 'net')] }]
+  for (const status of ['none', 'smallBusiness'] as const) {
+    for (const basis of ['gross', 'net'] as const) {
+      const plan = planPrepaymentSteps(input({ letters: [shopLetter(basis)], tenancies, vatAt: vatAtFor(tenancies, status) }))
+      const it = plan.items[0] ?? assert.fail('kein Eintrag')
+      assert.equal(it.state, 'blocked', `${status} ${basis}`)
+      assert.match(it.blocked ?? '', /fällt laut Ihren Angaben keine Umsatzsteuer an/)
+      assert.match(it.blocked ?? '', /Klären Sie zuerst die Angaben zur Umsatzsteuer/)
+      assert.deepEqual(stepWrites(plan, tenancies, ['t1']), [])
+    }
+  }
+  // Keine Gewerbeeinheit: derselbe Rückfall (option-on-home)
+  const home = (id: string, month: string): MonthVat | null => { const t = tenancies.find((x) => x.id === id); return t ? vatTreatmentAt(t, 'wohnung', 'regular', month) : null }
+  assert.equal(planPrepaymentSteps(input({ letters: [shopLetter('gross')], tenancies, vatAt: home })).items[0]?.state, 'blocked')
+  // Ohne Rückfall wie bisher: netto übernommen, brutto gesperrt mit dem Satz zur doppelten Steuer
+  assert.equal(planPrepaymentSteps(input({ letters: [shopLetter('net')], tenancies })).items[0]?.state, 'pending')
+  assert.match(planPrepaymentSteps(input({ letters: [shopLetter('gross')], tenancies })).items[0]?.blocked ?? '', /zweites Mal/)
+})
+
+test('S4: Rückfall bei brutto geführter Staffel sperrt nicht', () => {
+  const tenancies = [{ ...tenancy, vat: [vatStep('2020-01', 'gross')] }]
+  assert.equal(planPrepaymentSteps(input({ letters: [shopLetter('gross')], tenancies, vatAt: vatAtFor(tenancies, 'none') })).items[0]?.state, 'pending')
 })
