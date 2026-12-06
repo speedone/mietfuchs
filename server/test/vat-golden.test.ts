@@ -688,3 +688,24 @@ test('B4: Einzug von Januar auf März berichtigt (Steuerbeginn mitgezogen): Janu
   const out = correctionPlan(issuedWithMonths(), changed(), { vat: [OPTED, { ...OPTED, from: `${VAT_CASE_YEAR}-11`, treatment: 'exempt', onTop: 'no', endReason: null }], vatConfirmations: [], start: '2020-01-01', end: `${VAT_CASE_YEAR}-10-31` }, new Set(YEAR_MONTHS.slice(0, 10)))
   assert.deepEqual(out, { action: 'issue', reason: 'reopen' })
 })
+
+// Durchsicht B5: Die Antwort „Nein“ gilt wie in `vatTreatmentAt` auch für spätere Jahre ohne eigene Antwort
+// (`confirmationFor`). „Teilweise“ (§ 9 Abs. 2 Satz 1 UStG: Verzicht nur, „soweit“ der Mieter die Räume für Umsätze mit
+// Vorsteuerabzug nutzt; Teiloption, UStAE 9.1 Abs. 6) heißt Wegfall nur für einen Anteil; Stufe 1 rechnet den Anteil nicht
+// (der Monat fällt ganz auf steuerfrei zurück, `option-partial`). Eine Berichtigung auf 0 € Steuer wiese zu wenig aus;
+// Mietfuchs berichtigt deshalb nicht und sagt es.
+test('B5: „Nein“ aus dem Vorjahr gilt weiter (usageLeft); „teilweise“ sperrt die Berichtigung mit Satz', () => {
+  const prev = issuedWithMonths()
+  const noBefore = [{ year: VAT_CASE_YEAR - 1, answer: 'no' as const, areaM2: null, confirmedOn: '2025-01-10' }]
+  assert.deepEqual(correctionPlan(prev, changed(), { vat: [OPTED], vatConfirmations: noBefore, start: '2020-01-01', end: null }, new Set()), { action: 'issue', reason: 'usageLeft' })
+  const partial = [{ year: VAT_CASE_YEAR, answer: 'partial' as const, areaM2: 40, confirmedOn: '2026-05-02' }]
+  const plan = correctionPlan(prev, changed(), { vat: [OPTED], vatConfirmations: partial, start: '2020-01-01', end: null }, new Set())
+  const notice = plan.action === 'blocked' ? plan.notices[0] : assert.fail(`keine Sperre: ${JSON.stringify(plan)}`)
+  assert.equal(notice.code, 'vat.option-partial-correction')
+  assert.match(notice.text, /HS4K-B-2025-M7K3-20260315093012/)
+  assert.match(notice.text, /§ 9 Abs\. 2/)
+  assert.match(notice.text, /§ 14c Abs\. 1 Satz 2/)
+  assert.deepEqual(standingNotices(prev, statementOf(settleOption(), 't-laden'), { vat: [OPTED], vatConfirmations: partial }).map((n) => n.code), ['vat.option-partial-correction'])
+  // „Nein“ aus dem Vorjahr bietet die Berichtigung auch im abgeschlossenen Stand an (wie `vatTreatmentAt`).
+  assert.deepEqual(standingNotices(prev, statementOf(settleOption(), 't-laden'), { vat: [OPTED], vatConfirmations: noBefore }).map((n) => n.code), ['vat.option-refused'])
+})

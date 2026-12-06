@@ -26,7 +26,7 @@ import { en16931Violations, writeCii, type CiiInvoice, type CiiLine, type CiiVat
 import { viewEInvoice } from './eInvoice/index.ts'
 import { largestRemainder, compareText } from '../../shared/apportion.ts'
 import { newCode, nextFreeNumber } from '../../shared/invoiceNumber.ts'
-import { chargeOf, eInvoiceDue, invoicePayableCents, landlordStatusAt, prepaymentInvoicedAt, vatStepAt, vatTreatmentAt } from '../../shared/vat.ts'
+import { chargeOf, eInvoiceDue, invoicePayableCents, confirmationFor, landlordStatusAt, prepaymentInvoicedAt, vatStepAt, vatTreatmentAt } from '../../shared/vat.ts'
 import { kindAt } from '../../shared/unitKind.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
 import { isVatInvoice } from '../../shared/letter.ts'
@@ -314,9 +314,15 @@ export function endStepsIn(steps: readonly TenancyVatStep[] | undefined, periodS
   return out
 }
 
-// Hat der Mieter für ein Jahr des Zeitraums verneint, dass er die Räume nur für Umsätze mit Vorsteuerabzug nutzt (Frage 3)?
-const refusedIn = (t: VatOfTenancy | null, periodStart: string, periodEnd: string): boolean =>
-  (t?.vatConfirmations ?? []).some((c) => c.answer === 'no' && c.year >= Number(periodStart.slice(0, 4)) && c.year <= Number(periodEnd.slice(0, 4)))
+// Was der Mieter für ein Jahr des Zeitraums zu Frage 3 (Räume nur für Umsätze mit Vorsteuerabzug?) geantwortet hat; je Jahr
+// die Bestätigung, die auch `vatTreatmentAt` nimmt (die des Jahres, sonst die letzte frühere; Durchsicht B5).
+const answeredIn = (t: VatOfTenancy | null, periodStart: string, periodEnd: string, answer: 'no' | 'partial'): boolean => {
+  for (let y = Number(periodStart.slice(0, 4)); y <= Number(periodEnd.slice(0, 4)); y++) {
+    if (confirmationFor(t?.vatConfirmations, y)?.answer === answer) return true
+  }
+  return false
+}
+const refusedIn = (t: VatOfTenancy | null, periodStart: string, periodEnd: string): boolean => answeredIn(t, periodStart, periodEnd, 'no')
 
 const STEUERBERATUNG = 'Mietfuchs rechnet mit Ihren Angaben und ersetzt keine Steuerberatung.'
 
@@ -339,6 +345,19 @@ function misenteredNotice(prev: InvoiceModel, tenantName: string, tenancyId: str
   return {
     code: 'vat.option-withdrawn', level: 'warning', title: 'Falsch eingetragen: Berichtigung erst nach Zustimmung des Finanzamts',
     text: `${tenantName}: Laut Ihren Angaben bestand die Option zur Umsatzsteuer für Monate der Rechnung Nr. ${prev.number} vom ${day(prev.issuedOn)} nicht. Die Rechnung weist dafür aber Umsatzsteuer gesondert aus, und das gilt gegenüber dem Finanzamt als Ausübung der Option (UStAE 9.1 Abs. 3 Sätze 6 und 7). Die Berichtigung macht sie rückgängig: Die ausgewiesene Steuer (insgesamt ${euro(prev.charge.outputVatCents)}) schulden Sie weiter, bis das Finanzamt der Berichtigung zugestimmt hat (§ 14c Abs. 1 Satz 3, Abs. 2 Sätze 3 bis 5 UStG, UStAE 9.1 Abs. 4 Satz 2). Tragen Sie dann am Mietverhältnis den Tag der Zustimmung ein; beim nächsten Abschluss stellt Mietfuchs die Berichtigung aus. Nutzt der Mieter die Räume nicht für Umsätze mit Vorsteuerabzug, war die Option nicht zulässig; wählen Sie dann „Nutzung ohne Vorsteuerabzug“ (§ 14c Abs. 1 Satz 2 UStG, ohne Zustimmung). ${STEUERBERATUNG}`,
+    subject: { kind: 'tenancy', id: tenancyId },
+  }
+}
+
+// `vat.option-partial-correction` (Durchsicht B5): Der Mieter nutzt die Räume nur teilweise für Umsätze mit Vorsteuerabzug.
+// Der Verzicht gilt nur, „soweit“ er sie so nutzt (§ 9 Abs. 2 Satz 1 UStG; Teiloption, UStAE 9.1 Abs. 6); für den übrigen
+// Anteil ist die Steuer unrichtig ausgewiesen und ohne Zustimmung zu berichtigen (§ 14c Abs. 1 Satz 2 UStG), für den Rest
+// bleibt sie geschuldet. Stufe 1 rechnet den Anteil nicht (der Monat fällt ganz auf steuerfrei zurück, `option-partial`);
+// eine Berichtigung auf 0 € Steuer wiese zu wenig aus. Deshalb keine Berichtigung, die Rechnung bleibt maßgeblich.
+function partialNotice(prev: InvoiceModel, tenantName: string, tenancyId: string): Notice {
+  return {
+    code: 'vat.option-partial-correction', level: 'warning', title: 'Teilweise Nutzung: Berichtigung von Hand',
+    text: `${tenantName}: Laut Ihren Angaben nutzt der Mieter die Räume nur teilweise für Umsätze mit Vorsteuerabzug. Die Option gilt dann nur für diesen Teil (§ 9 Abs. 2 UStG); für den übrigen Teil weist die Rechnung Nr. ${prev.number} vom ${day(prev.issuedOn)} die Umsatzsteuer unrichtig aus und ist ohne Zustimmung des Finanzamts zu berichtigen (§ 14c Abs. 1 Satz 2 UStG). Den Anteil kann Mietfuchs noch nicht rechnen und berichtigt deshalb nicht; die Rechnung bleibt maßgeblich. Bitte berichtigen Sie sie mit Ihrem Steuerberater. ${STEUERBERATUNG}`,
     subject: { kind: 'tenancy', id: tenancyId },
   }
 }
@@ -378,7 +397,7 @@ function endsWithoutReason(prev: InvoiceModel, charge: StatementCharge, lines: r
 // Warum ein Monat, der in der Rechnung Steuer trug, sie jetzt nicht mehr trägt (N1): nach der Stufe der Staffel in diesem
 // Monat. `missing`: kein Grund (Stufe steuerfrei ohne `endReason`, keine Stufe, Staffel entfernt); `other`: ein Grund, der
 // keinen eigenen Weg hat (Ende des Mietverhältnisses, Status, Art der Einheit), berichtigt wie nach dem Wiederöffnen.
-type LostCause = 'withdrawn' | 'usageLeft' | 'misentered' | 'missing' | 'other'
+type LostCause = 'withdrawn' | 'usageLeft' | 'misentered' | 'partial' | 'missing' | 'other'
 function lostCause(tenancy: VatOfTenancy | null, month: string): { cause: LostCause; step: TenancyVatStep | null } {
   const step = vatStepAt(tenancy?.vat ?? [], month)
   // Durchsicht B4: Vor dem Beginn oder nach dem Ende des Mietverhältnisses (korrigierter Einzug, Steuerbeginn mitgezogen)
@@ -392,7 +411,10 @@ function lostCause(tenancy: VatOfTenancy | null, month: string): { cause: LostCa
     if (step.endReason === null) return { cause: 'missing', step }
     return { cause: 'other', step }
   }
-  if ((tenancy?.vatConfirmations ?? []).some((c) => c.answer === 'no' && c.year === Number(month.slice(0, 4)))) return { cause: 'usageLeft', step }
+  // Durchsicht B5: dieselbe Bestätigung wie `vatTreatmentAt` (die des Jahres, sonst die letzte frühere).
+  const answer = step.treatment === 'opted' ? confirmationFor(tenancy?.vatConfirmations, Number(month.slice(0, 4)))?.answer : undefined
+  if (answer === 'no') return { cause: 'usageLeft', step }
+  if (answer === 'partial') return { cause: 'partial', step }
   return { cause: 'other', step }
 }
 
@@ -410,6 +432,7 @@ export function correctionPlan(prev: InvoiceModel, st: Statement, tenancy: VatOf
     if (lost.some((l) => l.cause === 'missing')) notices.push(endReasonNotice(prev, st.tenantName, st.tenancyId))
     if (lost.some((l) => l.cause === 'withdrawn' && (l.step?.consentOn ?? null) === null)) notices.push(withdrawnNotice(prev, st.tenantName, st.tenancyId))
     if (lost.some((l) => l.cause === 'misentered' && (l.step?.consentOn ?? null) === null)) notices.push(misenteredNotice(prev, st.tenantName, st.tenancyId))
+    if (lost.some((l) => l.cause === 'partial')) notices.push(partialNotice(prev, st.tenantName, st.tenancyId))
     if (notices.length > 0) return { action: 'blocked', notices }
     if (lost.some((l) => l.cause === 'withdrawn')) return { action: 'issue', reason: 'withdrawn' }
     if (lost.some((l) => l.cause === 'misentered')) return { action: 'issue', reason: 'misentered' }
@@ -460,6 +483,7 @@ export function standingNotices(prev: InvoiceModel, st: Statement, tenancy: VatO
       subject: { kind: 'tenancy', id: st.tenancyId },
     }]
   }
+  if (answeredIn(tenancy, prev.periodStart, prev.periodEnd, 'partial')) return [partialNotice(prev, st.tenantName, st.tenancyId)]
   return []
 }
 

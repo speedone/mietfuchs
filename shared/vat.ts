@@ -49,7 +49,9 @@ export function vatStepAt(steps: readonly TenancyVatStep[] | undefined, month: s
 }
 
 // Die Bestätigung, die für ein Jahr gilt: die des Jahres, sonst die letzte frühere. Eine spätere gilt nicht zurück.
-function confirmationFor(confirmations: readonly VatConfirmation[] | undefined, year: number): VatConfirmation | null {
+// Die Bestätigung, die für das Jahr gilt: die des Jahres, sonst die letzte frühere. Eine Stelle für die Behandlung des Monats
+// (`vatTreatmentAt`) und den Grund einer Berichtigung (`lostCause` in server/src/invoice.ts, Durchsicht B5).
+export function confirmationFor(confirmations: readonly VatConfirmation[] | undefined, year: number): VatConfirmation | null {
   let found: VatConfirmation | null = null
   for (const c of confirmations ?? []) {
     if (c.year <= year && (found === null || c.year > found.year)) found = c
