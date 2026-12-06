@@ -802,5 +802,61 @@
  {
   "code": "devices.none",
   "text": "„Wartung Rauchwarnmelder“: Für den Schlüssel „Anzahl der Geräte (Fenster)“ sind in den beteiligten Wohnungen im Zeitraum keine Fenster eingetragen, die zählen. Die Position wird nicht verteilt, der Betrag geht an den Vermieter. Tragen Sie die Geräte unter Ausstattung & Wartung ein."
+ },
+ {
+  "code": "vat.input-unknown",
+  "text": "„Allgemeinstrom“: Die darin enthaltene Umsatzsteuer ist nicht angegeben. Die Position wird auch auf t-laden verteilt, der mit Umsatzsteuer abgerechnet wird; ihm werden die Kosten ohne die darin enthaltene Steuer umgelegt (BGH XII ZR 29/24 Rn. 19), und ohne die Angabe lässt sich dieser Betrag nicht rechnen. Tragen Sie an der Position unter „Darin enthaltene Umsatzsteuer“ den Betrag ein, auch „keine“. Bis dahin lässt sich die Abrechnung nicht abschließen."
+ },
+ {
+  "code": "vat.heating-separate-open",
+  "text": "Bäckerei Korn: Die getrennte Heizkostenabrechnung rechnet die Umsatzsteuer für diesen Mieter noch nicht; sie zöge die Heizvorauszahlung ohne ihre Steuer ab, und das Ergebnis wäre falsch. Rechnen Sie die Heizkosten mit der Abrechnung des Objekts ab oder warten Sie mit dem Abschluss auf die nächste Version von Mietfuchs. Bis dahin lässt sich diese Heizkostenabrechnung nicht abschließen."
+ },
+ {
+  "code": "vat.status-missing",
+  "text": "t-laden: Laut Ihrer Angabe am Mietverhältnis ist die Miete umsatzsteuerpflichtig, für Januar bis Dezember 2025 ist bei Ihnen aber kein Status zur Umsatzsteuer eingetragen. Mietfuchs rechnet diese Monate ohne Umsatzsteuer; mit Ihrer Angabe wären es 437,00 € Umsatzsteuer. Tragen Sie in den Einstellungen ein, ob Sie Umsatzsteuer an das Finanzamt zahlen oder Kleinunternehmer sind (§ 19 UStG). Bis dahin lässt sich die Abrechnung nicht abschließen."
+ },
+ {
+  "code": "vat.option-small-business",
+  "text": "t-laden: Für Januar bis Dezember 2025 sind Sie als Kleinunternehmer eingetragen, am Mietverhältnis steht aber eine Option zur Umsatzsteuer. Mit einer Option sind Sie kein Kleinunternehmer (§ 19 Abs. 1 Satz 2 UStG); Mietfuchs rechnet diese Monate deshalb ohne Umsatzsteuer, mit der Option wären es 437,00 €. Prüfen Sie Ihren Status in den Einstellungen und die Angabe am Mietverhältnis. Weist eine Rechnung die Steuer trotzdem aus, schulden Sie sie (§ 14c Abs. 2 UStG)."
+ },
+ {
+  "code": "vat.option-on-home",
+  "text": "t-laden: Am Mietverhältnis steht eine Option zur Umsatzsteuer, die Einheit ist für Januar bis Dezember 2025 aber nicht als Gewerbe eingetragen. Verzichten lässt sich auf die Steuerfreiheit nur, wenn der Mieter die Räume für Umsätze nutzt, die den Vorsteuerabzug nicht ausschließen (§ 9 Abs. 2 UStG); Mietfuchs rechnet diese Monate deshalb ohne Umsatzsteuer, mit der Option wären es 437,00 €. Prüfen Sie die Art der Einheit und die Angabe am Mietverhältnis."
+ },
+ {
+  "code": "vat.option-refused",
+  "text": "t-laden: Laut Ihrer Antwort nutzt der Mieter die Räume für Januar bis Dezember 2025 nicht nur für Umsätze, die den Vorsteuerabzug nicht ausschließen; die Option ist dann nicht zulässig (§ 9 Abs. 2 UStG). Mietfuchs rechnet diese Monate ohne Umsatzsteuer, mit der Option wären es 437,00 €. Haben Sie für diese Zeit schon Rechnungen mit Umsatzsteuer ausgestellt, schulden Sie die ausgewiesene Steuer, bis Sie die Rechnungen berichtigen (§ 14c Abs. 1 UStG)."
+ },
+ {
+  "code": "vat.option-partial",
+  "text": "t-laden: Laut Ihrer Antwort nutzt der Mieter für Januar bis Dezember 2025 nur einen Teil der Räume für Umsätze mit Vorsteuerabzug. Eine Option nur für einen Teil der Räume (UStAE 9.1 Abs. 6) rechnet Mietfuchs noch nicht; diese Monate stehen ohne Umsatzsteuer, für die ganze Fläche wären es 437,00 €. Klären Sie diese Monate bitte mit Ihrem Steuerberater."
+ },
+ {
+  "code": "vat.treatment-changed",
+  "text": "t-laden: Die Umsatzsteuer der Miete wechselt im Zeitraum: Januar bis Juni 2025 ohne Umsatzsteuer, Juli bis Dezember 2025 mit 19 %. Mietfuchs ordnet die Nebenkosten den Monaten zu und rechnet jeden Monat mit der Behandlung und dem Satz der Miete dieses Monats (BMF-Schreiben vom 30.06.2020, Rz. 24)."
+ },
+ {
+  "code": "vat.usage-left-option",
+  "text": "t-laden: Die Umsatzsteuer der Miete endet ab Juli 2025. Haben Sie für dieses Gebäude Vorsteuer aus Bau, Kauf oder größeren Arbeiten abgezogen, kann sie für zehn Jahre zu berichtigen sein (§ 15a UStG). Mietfuchs rechnet das nicht; bitte klären Sie es mit Ihrem Steuerberater."
+ },
+ {
+  "code": "vat.not-agreed",
+  "text": "t-laden: Laut Ihrer Angabe ist im Vertrag nicht vereinbart, dass die Umsatzsteuer zu den Nebenkosten hinzukommt. Ohne Vereinbarung kommt keine Steuer hinzu (BGH XII ZR 29/24): Mietfuchs rechnet die Umsatzsteuer von 399,80 € aus den Kosten heraus (UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag."
+ },
+ {
+  "code": "vat.on-top-unknown",
+  "text": "t-laden: Laut Ihrer Angabe wissen Sie nicht, ob im Vertrag vereinbart ist, dass die Umsatzsteuer zu den Nebenkosten hinzukommt. Ohne Vereinbarung kommt keine Steuer hinzu (BGH XII ZR 29/24): Mietfuchs rechnet die Umsatzsteuer von 399,80 € aus den Kosten heraus (UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag. Sehen Sie im Mietvertrag nach und tragen Sie die Antwort am Mietverhältnis ein."
+ },
+ {
+  "code": "vat.staffel-convert",
+  "text": "t-laden: Laut Ihrer Angabe kommt die Umsatzsteuer hinzu, die Beträge stehen aber noch brutto in den Staffeln. Bis Sie den Umstieg mit „Beträge auf netto umstellen …“ bestätigen, kommt keine Steuer hinzu: Mietfuchs rechnet die Umsatzsteuer von 399,80 € aus den Kosten heraus (BGH XII ZR 29/24; UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag."
+ },
+ {
+  "code": "vat.prepayment-unpaid",
+  "text": "t-laden: Von den Vorauszahlungen sind 238,00 € (darin 38,00 € Umsatzsteuer) nicht gezahlt. Die Rechnung setzt nur Vorauszahlungen ab, die Sie vereinnahmt haben (§ 14 Abs. 5 Satz 2 UStG); der offene Betrag bleibt Ihre Forderung und steht in der Rechnung als noch zu zahlen."
+ },
+ {
+  "code": "vat.prepayment-assumed",
+  "text": "t-laden: Mietfuchs nimmt an, dass die Vorauszahlungen von 2.856,00 € (darin 456,00 € Umsatzsteuer) gezahlt sind, weil im Mietkonto des Objekts für dieses Jahr keine Mietzahlung erfasst ist, und setzt sie in der Rechnung ab (§ 14 Abs. 5 Satz 2 UStG). Sind sie nicht gezahlt, erfassen Sie die Zahlungen im Mietkonto."
  }
 ]

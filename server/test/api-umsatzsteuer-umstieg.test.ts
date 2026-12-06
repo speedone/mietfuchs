@@ -93,7 +93,8 @@ test('Umstieg: eine abgeschlossene Abrechnung bleibt eingefroren', async () => {
   const s = await startServer()
   try {
     const t = await shop(s, [step('2026-01')])
-    await post(s, '/api/costItems', { period: '2026-01', category: 'Hauswart', description: 'Hauswart', amountCents: 120000, key: 'area' })
+    // Ohne enthaltene Umsatzsteuer (eigener Hauswart); ohne Angabe sperrte `vat.input-unknown` den Abschluss (S1-6a.3).
+    await post(s, '/api/costItems', { period: '2026-01', category: 'Hauswart', description: 'Hauswart', amountCents: 120000, key: 'area', inputVatCents: 0 })
     assert.equal((await send(s, 'POST', '/api/settlement/2026-01/close', { despiteWarnings: true })).status, 201)
     // Der eingefrorene Stand bleibt. `deviation` vergleicht mit der heutigen Rechnung: Das Soll der Vorauszahlung ist vor
     // und nach dem Umstieg gleich (S1-5), aber die Steuer auf die Kosten kommt jetzt hinzu (vorher „enthalten“, E21):

@@ -16,7 +16,7 @@
 // Mietverhältnis und beide Beträge. `paid` setzt in derselben Transaktion die Jahreskorrektur auf das Gezahlte
 // (`setPaid`), danach wird neu gerechnet und erst dann auf Fehler geprüft.
 import { createHash } from 'node:crypto'
-import { blockingErrors } from '../../shared/notices.ts'
+import { blockingErrors, closeBlocks } from '../../shared/notices.ts'
 import type { FuelGapQuestion, Notice, PrepaymentArrear, PrepaymentChoice } from '../../shared/types.ts'
 
 export type FuelAnswer = 'estimate' | 'none'
@@ -28,6 +28,8 @@ export type CloseQuestion = {
   errorToken?: string
   prepaymentArrears?: PrepaymentArrear[]
   prepaymentToken?: string
+  // #316 (S1-6a.3): Sperre ohne „trotzdem“ (`CLOSE_BLOCKS`); steht sie da, fragt der Abschluss nichts anderes.
+  vatBlocked?: Notice[]
 }
 
 export type CloseSteps<Tx, S> = {
@@ -101,6 +103,10 @@ export async function closeWithQuestions<Tx, S>(
           settlement = await steps.compute(tx)
         }
       }
+      // #316 (S1-6a.3): Eine Sperre der Umsatzsteuer kennt keine Bestätigung. Geprüft am Stand, der eingefroren würde;
+      // eine Schätzung oder die Wahl bei den Vorauszahlungen fällt mit der Rückfrage zurück.
+      const blocked = closeBlocks(steps.noticesOf(settlement))
+      if (blocked.length > 0) throw new Question({ vatBlocked: blocked })
       const errors = blockingErrors(steps.noticesOf(settlement))
       const token = errors.length > 0 ? errorToken(errors) : null
       const askErrors = token !== null && token !== confirmed

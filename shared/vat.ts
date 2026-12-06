@@ -82,6 +82,31 @@ export function vatTreatmentAt(t: VatTenancyInput, unitKind: UnitKind | null, st
   return { month, taxable: true, rate: standard, share: 1, onTop: agreedOnTop(step), fallback: null, wouldBeRate: standard }
 }
 
+// In welcher Art die Beträge eines Monats geführt werden, auf die Umsatzsteuer hinzukommt (#316, Stelle 13; Durchsicht Geld
+// S1-5, M1 und K1): netto nur, wenn der Monat steuerpflichtig ist und die Steuer hinzukommt. `onTop: 'yes'` setzt dabei schon
+// den bestätigten Umstieg voraus (`agreedOnTop`). Jeder Rückfall (Status fehlt, Kleinunternehmer, keine Gewerbeeinheit,
+// Antwort „Nein“) und das Ende der Option heißen brutto: Dort kommt keine Steuer hinzu, der Betrag gilt, wie er steht. Der
+// Vorschlag der Abrechnung (`Statement.prepaymentBasis`) und die Übernahme eines angekündigten Betrags in die Staffel
+// (server/src/prepaymentSteps.ts) lesen beide diese eine Regel; die Übernahme sperrt zusätzlich im Rückfall bei netto
+// geführter Staffel (Geldprüfung S1-6a, S4).
+export function chargedBasis(v: MonthVat | null): 'gross' | 'net' {
+  return v !== null && v.taxable && v.rate !== 0 && v.onTop === 'yes' ? 'net' : 'gross'
+}
+
+// Positionen, die ohne Angabe zur enthaltenen Umsatzsteuer als „keine“ gelten (Spezifikation 6.1, 15.1; Plan E13):
+// Grundsteuer (keine Leistung gegen Entgelt), Sach- und Haftpflichtversicherung (§ 4 Nr. 10 Buchst. a UStG) und der
+// Schlüssel „laut Gemeinschaftsabrechnung“ (BGH XII ZR 29/24 Leitsatz 3), dieser ohne Einschränkung, auch bei einer
+// Gebühr (Geldprüfung S1-6a, S3). Eine Gebühr (Müll, Straßenreinigung, Niederschlagswasser, Wasser/Abwasser) mit eigenem
+// Schlüssel nie: Dort entscheidet der Aussteller (`vat.municipal-ask`). Das Formular belegt danach „keine“ vor
+// (client/src/inputVatForm.ts), die Abrechnung meldet alle übrigen ohne Angabe (`vat.input-unknown`).
+const MUNICIPAL_CATEGORIES: ReadonlySet<string> = new Set(['Müllabfuhr', 'Straßenreinigung', 'Niederschlagswasser', 'Wasser/Abwasser'])
+export const isMunicipalCategory = (category: string): boolean => MUNICIPAL_CATEGORIES.has(category)
+export function inputVatAssumedNone(item: { category: string; key: string }): boolean {
+  if (item.key === 'external') return true
+  if (isMunicipalCategory(item.category)) return false
+  return item.category === 'Grundsteuer' || item.category === 'Sach- und Haftpflichtversicherung'
+}
+
 // Der Status des Vermieters an einem Tag (JJJJ-MM-TT): die Stufe mit dem spätesten Beginn bis dahin, ohne Stufe `none`.
 export function landlordStatusAt(steps: readonly LandlordVatStep[] | undefined, day: string): LandlordVatStatus {
   let status: LandlordVatStatus = 'none'

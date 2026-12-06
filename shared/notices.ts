@@ -57,7 +57,11 @@ export const INFORMATIONAL: ReadonlySet<string> = new Set(['basis.unit-zero', 'b
   'vat.not-agreed',
   // #316 (Durchsicht Geld S1-5, S4): Ohne geführtes Mietkonto gelten die Vorauszahlungen als gezahlt; wer kein Mietkonto
   // führt, hat nichts zu beheben, der Hinweis nennt nur die Annahme und den Betrag.
-  'vat.prepayment-assumed'])
+  'vat.prepayment-assumed',
+  // #316 (S1-6a.2, Spezifikation 6.6, 15.7): Wechsel von Behandlung oder Satz im Zeitraum, und das Ende einer Option mit dem
+  // Satz zu § 15a. Die Zahl ist richtig, in Mietfuchs ist nichts zu beheben; das eine klärt der Vermieter mit dem
+  // Steuerberater, das andere ist nur gesagt.
+  'vat.treatment-changed', 'vat.usage-left-option'])
 
 // Die Hinweise, die das Abschließen einer Abrechnung absichern (#319): Stufe `error`, also Angaben,
 // die sich widersprechen (eine Position wird nicht verteilt, Mietverhältnisse überschneiden sich).
@@ -65,4 +69,17 @@ export const INFORMATIONAL: ReadonlySet<string> = new Set(['basis.unit-zero', 'b
 // fragen nicht nach, und eine Auskunft aus INFORMATIONAL nie, auch wenn sie einmal die Stufe wechselte.
 export function blockingErrors(notices: readonly Notice[]): Notice[] {
   return notices.filter((n) => n.level === 'error' && !INFORMATIONAL.has(n.code))
+}
+
+// #316 (S1-6a.3, Spezifikation 6.3 Nr. 1): Was die Zahlen eines Mieters mit Umsatzsteuer falsch einfröre, sperrt den
+// Abschluss des ganzen Zeitraums, und „Trotzdem abschließen“ hebt das nicht auf: eine Position ohne Angabe zur enthaltenen
+// Steuer und der fehlende Status bei einer Staffel mit Umsatzsteuer. Ein eingefrorener Stand mit falscher Bemessung wäre ein
+// Archivstück mit falscher Steuer, und keine Kürzung heilt das. Behoben wird es mit einer Angabe. Beide Routen des
+// Abschlusses (Objekt und getrennte Heizkostenabrechnung) und die Oberfläche lesen diese Liste.
+// Dazu bis S1-6d die getrennte Heizkostenabrechnung mit einem Mieter mit Umsatzsteuer (`vat.heating-separate-open`,
+// Geldprüfung S1-6a, M1): Sie rechnet dessen Steuer noch nicht, behoben wird es mit S1-6d oder dem Weg über das Objekt.
+export const CLOSE_BLOCKS: ReadonlySet<string> = new Set(['vat.input-unknown', 'vat.status-missing', 'vat.heating-separate-open'])
+
+export function closeBlocks(notices: readonly Notice[]): Notice[] {
+  return notices.filter((n) => CLOSE_BLOCKS.has(n.code))
 }

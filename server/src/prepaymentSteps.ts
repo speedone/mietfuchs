@@ -6,12 +6,13 @@
 // Rein und ohne Datenbank: Der Plan sagt je Mieter, in welche Staffel die Stufe gehört, ob sie dort schon steht und was
 // vorher zu fragen ist; die Route (index.ts) liest den eingefrorenen Stand und schreibt mit der Marke des Plans.
 import { createHash } from 'node:crypto'
-import type { PrepaymentEntry, PrepaymentStepItem, PrepaymentStepPlan, PrepaymentStepSchedule, Tenancy } from '../../shared/types.ts'
+import type { PrepaymentEntry, PrepaymentStepItem, PrepaymentStepPlan, PrepaymentStepSchedule, MonthVat, Tenancy } from '../../shared/types.ts'
 import { rateAtMonth } from '../../shared/monthRate.ts'
 import { addMonths, monthName } from '../../shared/monthlyInfo.ts'
 import { adjustFromFor, endsBefore, isMonthKey } from '../../shared/letter.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
-import { chargedBasisAt } from '../../shared/vatConvert.ts'
+import { chargedBasis } from '../../shared/vat.ts'
+import { amountsBasisAt } from '../../shared/vatConvert.ts'
 import { compareText } from './apportion.ts'
 import { openFrozen } from './frozenStand.ts'
 
@@ -33,6 +34,9 @@ export type StepInput = {
   tenancies: readonly (Pick<Tenancy, 'id' | 'end' | 'prepayments' | 'heatingPrepayments'> & Partial<Pick<Tenancy, 'vat'>>)[]
   // Ein bei der Übernahme geänderter Monat je Mietverhältnis.
   months: Readonly<Record<string, string>>
+  // #316 (Geldprüfung S1-6a, K1): die Behandlung der Umsatzsteuer eines Monats je Mietverhältnis, aufgelöst wie im
+  // Schnappschuss (Art der Einheit, Status des Vermieters, Antwort des Jahres; `vatTreatmentAt`). `null`: keine Staffel.
+  vatAt: (tenancyId: string, month: string) => MonthVat | null
   // Wird die Heizung im Monat noch getrennt abgerechnet (Weg d)? Ohne Angabe gilt `separate`. Mit `tenancyId` für die
   // Anlage, die die Wohnung dieses Mietverhältnisses versorgt: Ein Objekt kann zwei Anlagen haben, von denen nur eine
   // getrennt abrechnet (Integrationsdurchsicht Geld zu #704, M1).
@@ -114,10 +118,19 @@ export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'tok
     // #316, Durchsicht Geld S1-5 (M1): Der Betrag steht in der Art, in der die Staffel bei der Abrechnung geführt war
     // (`adjustment.basis`, ohne Angabe brutto). Führt sie die Beträge ab dem Monat in der anderen Art, käme die Steuer ein
     // zweites Mal hinzu (brutto in eine netto geführte Staffel) oder fiele weg; umgerechnet wird hier nicht. Am Ende der
-    // Option kommt keine Steuer hinzu, die Staffel gilt dort als brutto (`chargedBasisAt`).
+    // Option und bei jedem Rückfall (Status fehlt, Kleinunternehmer, keine Gewerbeeinheit, Antwort „Nein“) kommt keine
+    // Steuer hinzu, die Staffel gilt dort als brutto: dieselbe Regel wie der Vorschlag der Abrechnung (`chargedBasis`).
+    // Geldprüfung S1-6a, S4: Ist der Monat nur durch einen Rückfall steuerfrei und führt die Staffel die Beträge netto,
+    // sperrt die Übernahme in jeder Art. Brutto übernommen käme die Steuer nach dem Beheben des Rückfalls ein zweites Mal
+    // hinzu (209,00 + 19 % = 248,71), netto fehlte sie bis dahin. Der Vorschlag der Abrechnung darf dort brutto sein. Das
+    // Ende der Option (Stufe steuerfrei, die netto geerbt hat) ist kein Rückfall und folgt der Regel darunter.
     if ((t.vat?.length ?? 0) > 0) {
+      const month = i.vatAt(t.id, from)
+      if (month !== null && !month.taxable && month.fallback !== null && amountsBasisAt(t.vat, from) === 'net') {
+        return blocked(`Für ${monthName(from)} fällt laut Ihren Angaben keine Umsatzsteuer an, die Staffel führt die Beträge aber netto. Klären Sie zuerst die Angaben zur Umsatzsteuer oder tragen Sie die Stufe bitte selbst in den Stammdaten ein.`)
+      }
       const letterBasis = l.basis ?? 'gross'
-      const scheduleBasis = chargedBasisAt(t.vat, from)
+      const scheduleBasis = chargedBasis(month)
       if (letterBasis !== scheduleBasis) {
         return blocked(letterBasis === 'gross'
           ? `Das Schreiben nennt den Betrag einschließlich Umsatzsteuer, die Staffel führt die Beträge ab ${monthName(from)} netto; übernommen, käme die Umsatzsteuer ein zweites Mal hinzu. Tragen Sie die Stufe bitte selbst in den Stammdaten ein.`
