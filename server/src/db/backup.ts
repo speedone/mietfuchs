@@ -25,6 +25,7 @@ import { crossPropertyViolations, orphanPeriodKeys } from './repository.ts'
 import { roomViolations } from './rooms.ts'
 import { heatingPlantViolations, straightenHeatingPlants } from './heating.ts'
 import { clearJournal } from './journal.ts'
+import { SERIAL_STEP, shiftSerials } from './serials.ts'
 import { germanDate, integrityProblem, messageOf, unknownSteps, type OpenedDatabase } from './open.ts'
 
 // Die Namen im Archiv. Die Datenbank heißt darin wie im Datenordner, damit jemand, der das ZIP
@@ -105,6 +106,12 @@ export function originText(raw: unknown): string {
 // Aufrufer, damit eine neue Meldung nicht still „Archiv“ zu einer Vorversion sagt (Durchsicht S3);
 // ein Wächter in prior-versions.test.ts liest dafür den Rumpf unten.
 // Beim Umzug ins Programmfenster (#517, `move`) ist es die Kopie des alten Datenordners.
+// Die Marken der Schritte, die in der Datei schon gelaufen sind (leer ohne Buchführung, etwa vor der Datenbank).
+function appliedSteps(connection: Awaited<ReturnType<typeof connect>>): Set<string> {
+  const kept = connection.rows("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '__drizzle_migrations'").length > 0
+  return new Set(kept ? connection.rows('SELECT hash FROM __drizzle_migrations').map((row) => String(row[0])) : [])
+}
+
 export type DatabaseSource = 'archive' | 'priorVersion' | 'move'
 const SOURCE_WORDS: Record<DatabaseSource, { inThis: string, another: string, newer: string }> = {
   archive: { inThis: 'in diesem Archiv', another: 'ein anderes Backup', newer: 'Bitte spielen Sie dieses Backup mit der neueren Fassung von Mietfuchs ein.' },
@@ -112,7 +119,11 @@ const SOURCE_WORDS: Record<DatabaseSource, { inThis: string, another: string, ne
   move: { inThis: 'im alten Datenordner', another: 'ein Backup aus dem alten Mietfuchs', newer: 'Bitte aktualisieren Sie zuerst dieses Mietfuchs und übernehmen Sie die Daten danach.' },
 }
 
-export async function archiveDatabaseProblem(file: string, source: DatabaseSource = 'archive'): Promise<string | null> {
+// `serialFloor`: die nächste freie Belegnummer der Installation vor dem Einspielen (`serialFloor` in serials.ts). Bringt
+// erst diese Prüfung das Archiv über den Schritt 0124 (ein Stand von vor 0.22), rücken seine Nummern danach um
+// `serialFloor - 1` (Integrationsdurchsicht 0.22): Sonst vergäbe der Datenschritt Nummern, die die Installation schon
+// vergeben hatte. Das gilt für Backup, Vorversion und Umzug (auch mit eigenem Bestand); ohne Angabe (Vorschau) rückt nichts.
+export async function archiveDatabaseProblem(file: string, source: DatabaseSource = 'archive', serialFloor = 1): Promise<string | null> {
   const w = SOURCE_WORDS[source]
   const damaged = (befund: string): string =>
     `Die Datenbank ${w.inThis} ist beschädigt, deshalb wurde nichts davon übernommen. Ihre ` +
@@ -150,7 +161,11 @@ export async function archiveDatabaseProblem(file: string, source: DatabaseSourc
     // sein Objekt 1, und die Prüfung darunter hat einen Aufbau, den sie fragen kann. Scheitert
     // das, ist an den bisherigen Daten nichts geschehen.
     try {
-      applyMigrations(connection, await loadMigrations())
+      const migrations = await loadMigrations()
+      const serialStep = migrations.find((m) => m.tag === SERIAL_STEP)
+      const numbersNow = serialStep !== undefined && !appliedSteps(connection).has(serialStep.hash)
+      applyMigrations(connection, migrations)
+      if (numbersNow) await shiftSerials(connection.db, serialFloor - 1)
     } catch (err) {
       return (
         `Die Datenbank ${w.inThis} ließ sich nicht auf den Stand dieser Version bringen, ` +

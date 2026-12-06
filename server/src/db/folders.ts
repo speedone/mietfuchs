@@ -248,6 +248,28 @@ export async function uploadFolderOf(db: Executor, file: string, raw: unknown): 
   return folderId
 }
 
+// ---------- Löschen eines Objekts ----------
+
+// Die eigenen Ordner eines Objekts (Integrationsdurchsicht 0.22): `filled` zählt die Ordner, in denen oder in deren
+// Unterordnern ein Dokument oder ein Beleg liegt (sie sperren das Löschen, `propertyContents`), `empty` nennt die
+// übrigen. Leere gehen mit dem Objekt wie der leere Ordner „(gelöscht)“ einer Wohnung (`keepDocumentsOfUnit`).
+export async function foldersOfProperty(db: Executor, propertyId: string): Promise<{ filled: number, empty: string[] }> {
+  const own = await db.select({ id: documentFolders.id, parent: documentFolders.parentFolderId }).from(documentFolders).where(eq(documentFolders.propertyId, propertyId))
+  if (own.length === 0) return { filled: 0, empty: [] }
+  const ids = own.map((f) => f.id)
+  const holding = new Set([
+    ...(await db.select({ f: documents.folderId }).from(documents).where(inArray(documents.folderId, ids))).map((r) => r.f),
+    ...(await db.select({ f: uploads.folderId }).from(uploads).where(inArray(uploads.folderId, ids))).map((r) => r.f),
+  ])
+  // Ein Ordner mit Inhalt macht jeden darüber zu einem mit Inhalt.
+  const parentOf = new Map(own.map((f) => [f.id, f.parent]))
+  const filled = new Set<string>()
+  for (const start of holding) {
+    for (let f: string | null | undefined = start; f && !filled.has(f); f = parentOf.get(f)) filled.add(f)
+  }
+  return { filled: filled.size, empty: ids.filter((id) => !filled.has(id)) }
+}
+
 // ---------- Löschen von Mietverhältnis und Wohnung ----------
 
 export type DocumentsOnRemoval = 'keep' | 'delete'

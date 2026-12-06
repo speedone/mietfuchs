@@ -290,7 +290,13 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   Energieausweis, Bescheid, Abrechnung) und die Bedingungen der neuen Spalten (`documents_note_valid` erlaubt eine Datei
   ohne Text bei jeder Art außer Notiz und eine Zeile ohne Datei nur als Notiz oder mit `generated_ref`). **Der Zähler steht
   nicht im Journal** (`NOT_JOURNALED`, auch nicht in `dumpStock`): Ein Rücksprung setzt ihn nie zurück, eine vergebene
-  Nummer kommt nicht wieder. Neue Nummern vergibt `nextSerial` (Höchstes aus Zähler, Dokumenten und Belegen),
+  Nummer kommt nicht wieder. **Beim Einspielen** (Backup, Sicherung) liest `serialNow` in index.ts vorher die nächste
+  freie Nummer der Installation, danach hebt `raiseSerialCounter` den Zähler darauf. **Ein Archiv von vor 0.22** (der
+  Schritt 0124 läuft erst bei seiner Prüfung, `archiveDatabaseProblem` mit `serialFloor`) bekommt vom Datenschritt
+  Nummern ab 1; sie rücken danach um die bisher vergebenen nach oben (`shiftSerials`), sonst kämen Nummern der
+  Installation wieder (Integrationsdurchsicht 0.22). Das gilt für Backup, Sicherung, Vorversion und Umzug
+  (auch mit eigenem Bestand: `replace`, `readopt`). Eine frisch migrierte Datenbank und ein Einspielen in eine
+  Installation ohne Nummern beginnen weiter bei 1. Neue Nummern vergibt `nextSerial` (Höchstes aus Zähler, Dokumenten und Belegen),
   verknüpfte Belege nummeriert `numberLinkedUploads` nach jedem Schreibvorgang (open.ts), ebenso hält
   `reconcileFolders` Ordner und Plätze zusammen. `serialViolations` und `folderViolations` laufen in
   `crossPropertyViolations`. Journal (Bereich `documents`), Rücksprung, Backup und Vorversion kennen die Tabelle; der

@@ -14,10 +14,11 @@ import AdmZip from 'adm-zip'
 import { connect } from '../src/db/client.ts'
 import type { CostItem, Meter, Unit, UploadInfo } from '../../shared/types.ts'
 import {
-  type ClientSettings, type HealthReport, type Server, type UploadBody, archive, errorFrom, errorOf, fileOf, jsonOf, listening, portOf, readStartUrl, removeDataDir, restore, serverRoot, startServer, startServerIn, startServerRaw, storedSettings, unitRowsInDatabase, waitForExit,
+  type ClientSettings, type HealthReport, type Server, type UploadBody, archive, besideServer, errorFrom, errorOf, fileOf, jsonOf, listening, portOf, readStartUrl, removeDataDir, restore, serverRoot, startServer, startServerIn, startServerRaw, storedSettings, unitRowsInDatabase, waitForExit,
 } from '../testing/api.ts'
 import { craftZip, storedEntry, zeroEntry } from '../testing/zipCraft.ts'
 import { TLS_DIR, ensureCertificate } from '../src/tls.ts'
+import { migrateUpTo } from '../testing/migrateUpTo.ts'
 
 // ---------- Backup und Wiederherstellung (#23) ----------
 
@@ -1040,6 +1041,72 @@ test('Backup: nach dem Einspielen eines älteren Stands vergibt Mietfuchs keine 
     assert.equal(await note(s, 'zwei'), 2)
     assert.equal((await restore(s, backup)).status, 200)
     assert.equal(await note(s, 'drei'), 3)
+  } finally {
+    s.stop()
+  }
+})
+
+// Integrationsdurchsicht 0.22 (#802): Ein Backup von vor 0.22 hat keine Belegnummern. Beim Einspielen nummeriert der
+// Datenschritt 0124 seinen Bestand ab 1, und Nummern, die diese Installation schon vergeben hatte, kamen wieder. Die
+// Nummern eines solchen Archivs beginnen deshalb nach der höchsten bisherigen.
+async function archiveBefore0124(): Promise<Buffer> {
+  const quelle = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-vor-0124-'))
+  try {
+    // Ein Stand vor dem Schritt 0124: ein Beleg an einer Position und eine Notiz.
+    const c = await migrateUpTo(quelle, '0124_unterlagen')
+    try {
+      c.exec(`INSERT OR IGNORE INTO properties (id, name, kind, address) VALUES ('objekt-1', 'Haus', 'mfh', '')`)
+      c.exec(`INSERT INTO uploads (file, original_name, mime_type, size_bytes, sha256, uploaded_at, kind) VALUES ('1700000000000_beleg.pdf', 'beleg.pdf', 'application/pdf', 10, 'x', '2025-01-01T10:00:00.000Z', 'receipt')`)
+      c.exec(`INSERT INTO cost_items (id, period, category, description, amount_cents, key, property_id, invoice_file, participants_limited)
+        VALUES ('k1', '2025-01', 'Grundsteuer', 'Grundsteuer', 10000, 'area', 'objekt-1', '1700000000000_beleg.pdf', 0)`)
+      c.exec(`INSERT INTO documents (id, property_id, subject_label, kind, date, title, text, in_tax_zip, created_at)
+        VALUES ('d1', 'objekt-1', 'Objekt Haus', 'notiz', '2025-01-01', 'Alt', 'Alt', 0, '2025-01-02T10:00:00.000Z')`)
+    } finally {
+      c.close()
+    }
+    const zip = new AdmZip()
+    zip.addFile('mietfuchs.sqlite', fs.readFileSync(path.join(quelle, 'mietfuchs.sqlite')))
+    zip.addFile('uploads/1700000000000_beleg.pdf', Buffer.from('%PDF-1.4 beleg'))
+    return zip.toBuffer()
+  } finally {
+    fs.rmSync(quelle, { recursive: true, force: true })
+  }
+}
+async function serialsAfterRestore(s: Server, zip: Buffer): Promise<{ uploads: unknown[], documents: unknown[], next: number }> {
+  const r = await restore(s, zip)
+  assert.equal(r.status, 200, JSON.stringify(r.body))
+  const db = await besideServer(s.dataDir)
+  try {
+    return {
+      uploads: db.rows('SELECT file, serial FROM uploads').map((x) => [x[0], Number(x[1])]),
+      documents: db.rows('SELECT id, serial FROM documents').map((x) => [x[0], Number(x[1])]),
+      next: Number(db.rows('SELECT next FROM serial_counter')[0]?.[0]),
+    }
+  } finally {
+    db.close()
+  }
+}
+
+test('Backup von vor 0.22: die Belege bekommen Nummern nach den bisher vergebenen', async () => {
+  const s = await startServer()
+  try {
+    assert.equal(await note(s, 'eins'), 1)
+    assert.deepEqual(await serialsAfterRestore(s, await archiveBefore0124()), {
+      uploads: [['1700000000000_beleg.pdf', 2]], documents: [['d1', 3]], next: 4,
+    })
+    assert.equal(await note(s, 'danach'), 4)
+  } finally {
+    s.stop()
+  }
+})
+
+// Ohne Vorgeschichte bleibt es bei 1: Hat die Installation noch keine Nummer vergeben, nummeriert der Schritt wie bisher.
+test('Backup von vor 0.22: ohne bisher vergebene Nummern beginnen sie bei 1', async () => {
+  const s = await startServer()
+  try {
+    assert.deepEqual(await serialsAfterRestore(s, await archiveBefore0124()), {
+      uploads: [['1700000000000_beleg.pdf', 1]], documents: [['d1', 2]], next: 3,
+    })
   } finally {
     s.stop()
   }

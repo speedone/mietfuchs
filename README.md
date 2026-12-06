@@ -61,6 +61,9 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 📅 **Abrechnungszeitraum wählbar:** Kalenderjahr oder etwa Mai bis April, mit Vorschau beim Wechsel
 - 📡 **Baujahr der Kabel- oder Antennenanlage** am Objekt, denn davon hängt ab, ob ihre Kosten nach 2024 noch umlagefähig sind
 - 🗃️ **Erweiterte Stammdaten** (Kontakt, Kaution, Vertragsdatum, Zimmer/Etage) optional je Mieter und Wohnung
+- 🚗 **Stellplatz oder Garage am Mietverhältnis:** im selben Vertrag, in der Kaltmiete enthalten oder als eigener Posten mit eigener Staffel
+- 🧹 **Mieter mit Hauswarttätigkeiten:** Kosten für das, was er selbst erledigt, trägt er nicht mit, eine Vergütung wird mit der Miete verrechnet
+- 📦 **Objekte archivieren:** ein verkauftes oder selbst bezogenes Objekt aus dem Alltag nehmen, mit Prüfung, was vor dem Übergang offen ist; Abrechnung und Steuer bleiben unverändert
 - 🔐 **Kaution führen:** Eingänge auch in Raten, Zinsen, Verrechnung und Rückzahlung je Mietverhältnis; nach dem Auszug eine druckbare Aufstellung mit dem, was auszuzahlen bleibt
 
 **Kosten und Verteilung**
@@ -86,19 +89,28 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 📄 **Fertige Abrechnung** je Mieter mit Saldo, Zahlungsaufforderung, §35a-Bescheinigung und Vorschlag zur Vorauszahlungsanpassung (§560 BGB), auf Wunsch mit QR-Code zum Bezahlen einer Nachzahlung; Druck oder PDF
 - 🔍 **Rechenweg** jeder Zeile aufklappbar; eine Abrechnung wird vor dem Versand abgeschlossen und eingefroren, der Versand danach mit Datum festgehalten, spätere Abweichungen zeigt Mietfuchs je Mieter
 - ⏰ **Fristen im Blick:** „Demnächst fällig“ im Cockpit mit Abrechnungs- und Einwendungsfrist (§556 BGB), Kaution nach Auszug, Eichfristen und den Fristen der Mieterhöhung; ab dem zweiten Objekt auf Wunsch über alle Objekte, mit dem Stand jeder Abrechnung
-- 📈 **Mieterhöhung:** bis zur Vergleichsmiete mit Kappungsgrenze (§558 BGB) oder als Indexanpassung (§557b BGB) gerechnet, mit Schreiben zum Drucken und Vergleichswohnungen aus dem eigenen Bestand; nach Zustimmung bzw. bei der Indexmiete mit dem Versand landet die neue Miete in der Staffel
+- 📈 **Mieterhöhung:** bis zur Vergleichsmiete mit Kappungsgrenze (§558 BGB), auf Wunsch mit Zu- und Abschlägen für Merkmale der Wohnung, oder als Indexanpassung (§557b BGB) gerechnet, mit Schreiben zum Drucken und Vergleichswohnungen aus dem eigenen Bestand; nach Zustimmung bzw. bei der Indexmiete mit dem Versand landet die neue Miete in der Staffel
 - 🏦 **Kontoauszug einlesen:** camt oder MT940 der Bank, Mieteingänge per IBAN vorgeschlagen und mit einer Bestätigung gebucht; auf einem Mischkonto bleibt Privates nur Tagessumme, und Kontoauszüge gehen nie an eine KI
 - 💶 **Mietkonto:** Soll/Ist je Monat, Rückstand erst ab dem Fälligkeitstag je Mietverhältnis (nach Gesetz oder Vertrag, mit den Feiertagen des Bundeslands am Objekt), pünktliche Mieten mit „Monate als bezahlt erfassen“ in einem Schritt, auch rückwirkend; Ein- und Auszug im Lauf eines Monats nach Kalendertagen; Auszug und Zahlungserinnerung je Mieter als Brief; bei Rückstand fragt das Abschließen, ob gezahlte oder vereinbarte Vorauszahlungen gelten
 - 🧾 **Steuer-Übersicht (Anlage V):** Einnahmen nach Zufluss, Werbungskosten und Überschuss aufs Jahr; wohnst du selbst im Haus, ist jede Position in abziehbar und privat aufgeteilt
 
-**Belege**
+**Belege und Unterlagen**
 
-- 📥 **Eingang:** den ganzen Stapel ablegen, Rechnungen und Zählerfotos gemischt, prüfen und übernehmen
+- 📥 **Eingang für jede Datei:** den ganzen Stapel ablegen, Rechnungen, Zählerfotos und Dokumente gemischt; Verträge, Protokolle und Nachweise schlägt Mietfuchs für die Unterlagen vor, ganze Ordner samt Unterordnern lassen sich einlesen
 - 🧾 **E-Rechnungen ohne KI:** XRechnung, ZUGFeRD und Factur-X liest Mietfuchs direkt aus der Rechnung, eine XML-Datei zeigt er lesbar an
 - 🗂️ **Ordner** je Objekt, Jahr und Kostenart, mit Suche über alle Jahre und Belegabdeckung („85 % der Kosten belegt“); denselben Beleg erkennt Mietfuchs am Inhalt
 - 📦 **Belegmappe für Mieter** als PDF (Belegeinsicht nach § 556 Abs. 4 BGB) und alle Belege für die Steuer als ZIP
 - 🧷 **Eine Rechnung landet genau einmal in den Kosten:** jede Zeile neu anlegen, verknüpfen oder verwerfen, mit Vorschau vor dem Buchen
+- 🗄️ **Unterlagen:** ein Baum je Objekt mit Haus, Wohnungen, Mietverhältnissen und Ausstattung, eigene Ordner, Dauerunterlagen wie Mietvertrag oder Kaufvertrag, Ansichten nach Jahr und Art; jedes Dokument und jeder Beleg bekommt eine fortlaufende Belegnummer, jeder Ordner und jede Ansicht geht als ZIP mit Inhaltsverzeichnis an den Steuerberater
 - 🤖 **Optionale [KI-Belegauswertung](#ki-belegauswertung)** mit [Ollama](https://ollama.com) auf dem eigenen Rechner oder einem Dienst deiner Wahl
+
+**Ausstattung und Wartung**
+
+- 🔧 **Ausstattung je Haus und Wohnung:** Heizung, Rauchwarnmelder, Aufzug und mehr, mit Steckbrief je Wohnung
+- ✅ **Prüfpflichten mit Fundstelle:** was wann fällig ist, als Liste oder Jahresplan zum Drucken; Empfehlungen sind als solche gekennzeichnet
+- 🪛 **Arbeiten und Schäden:** erledigte Prüfungen und Reparaturen mit Dokumenten und verknüpften Kosten, Schäden mit Ursache und Versicherung, Kosten je Wohnung
+- 📅 **Termine im Kalender:** als Datei oder als Abo für dein Kalenderprogramm
+- 🔢 **Umlage nach Anzahl der Geräte,** etwa für die Wartung der Rauchwarnmelder, zeitanteilig nach Ein- und Ausbau
 
 **Hilfe und Betrieb**
 
@@ -234,7 +246,7 @@ Datenschutz und Modellempfehlungen: [KI-Belegauswertung](docs/ki-belegauswertung
 
 Mietfuchs läuft vollständig auf deinem Rechner: keine Cloud, kein Konto, kein Tracking; nach außen
 geht nur die Update-Prüfung, wenn du sie erlaubst, und ein KI-Dienst, wenn du einen einrichtest.
-Alles liegt in einem Datenordner (Datenbank `mietfuchs.sqlite`, Belege, Briefpapier), im Programm
+Alles liegt in einem Datenordner (Datenbank `mietfuchs.sqlite`, Belege, Unterlagen in `dokumente/`, Briefpapier), im Programm
 für Windows in `%USERPROFILE%\Mietfuchs`, auf dem Mac in `~/Library/Application Support/Mietfuchs`;
 die übrigen Orte und das Wiederherstellen stehen unter [Daten & Backup](docs/daten-backup.md), die
 Datenschutzerklärung in [docs/datenschutz.md](docs/datenschutz.md). **Backup = diesen Ordner

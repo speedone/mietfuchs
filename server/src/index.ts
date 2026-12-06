@@ -5622,7 +5622,8 @@ async function stageArchiveDatabase(backup: ReadBackup): Promise<{ staged: strin
     } catch (err) {
       return { status: 500, error: `Die Datenbank aus dem Archiv ließ sich nicht ablegen: ${messageOf(err)}` }
     }
-    const problem = await archiveDatabaseProblem(staged)
+    // Ein Archiv von vor 0.22 bekommt seine Belegnummern nach den bisher vergebenen (Integrationsdurchsicht 0.22).
+    const problem = await archiveDatabaseProblem(staged, 'archive', await serialNow())
     if (problem) {
       fs.rmSync(staged, { force: true })
       return { status: 400, error: `${problem}\n\nDas Archiv stammt aus: ${backup.origin}.` }
@@ -6283,7 +6284,9 @@ async function adoptFolder(folder: string, staging: string, stagedDatabase: stri
   }
   await copied(sourceSize)
   adoptProgress = { ...adoptProgress, phase: 'check' }
-  const problem = await archiveDatabaseProblem(stagedDatabase, 'move')
+  // Auch ein Umzug mit eigenem Bestand (replace, „Neueren Stand übernehmen“) bringt einen Stand von vor 0.22 über den
+  // Schritt 0124; seine Belegnummern rücken hinter die hier schon vergebenen (in einem leeren Ordner ist das 1).
+  const problem = await archiveDatabaseProblem(stagedDatabase, 'move', await serialNow())
   if (problem) throw new AdoptRefusal(problem)
 
   // Mit dem Original vergleichen, erst dann umschalten
@@ -6630,7 +6633,7 @@ app.post('/api/prior-versions/:name/restore', async (req, res) => {
       fs.rmSync(staged, { force: true })
       return res.status(500).json({ error: `Die Sicherung ließ sich nicht kopieren: ${messageOf(err)} ${NOTHING_CHANGED}` })
     }
-    const problem = await archiveDatabaseProblem(staged, 'priorVersion')
+    const problem = await archiveDatabaseProblem(staged, 'priorVersion', await serialNow())
     if (problem) {
       fs.rmSync(staged, { force: true })
       return res.status(400).json({ error: problem })

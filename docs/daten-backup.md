@@ -113,7 +113,7 @@ nächsten Abschnitt, welche Umgebungsvariablen unter
 
 ## Exporte und ihre Form
 
-Mietfuchs gibt Daten an fünf Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
+Mietfuchs gibt Daten an sechs Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
 kannst. Für sie gilt die Zusage „Exportformate ändern sich nicht ohne Vorwarnung“; alles andere, was
 Mietfuchs speichert oder druckt (PDF, Belegmappe, die Dateien im Datenordner), ist kein Exportformat.
 Das Backup-ZIP fällt unter die Zusage zu den Daten.
@@ -260,3 +260,34 @@ Nur wenn es so einen Teil gibt, stehen vor `abziehbar (EUR)` zusätzlich die Spa
 zwei Spaltennamen):
 
 `Wohnung;Mieter;Beginn;Ende;an Angehörige vermietet;Miete ohne Umlagen (EUR);davon Inklusivmiete (EUR);davon ohne vereinbarte Miete (EUR);Umlagen laufend (EUR);davon Pauschale (EUR);Abrechnung Nachzahlung/Erstattung (EUR);Mieten für frühere Jahre (EUR);Einnahmen 2025, Summe der Zeilen (EUR);darin aus dem Vorjahr nach der Zehn-Tage-Regel (EUR);nicht darin, zählt im Folgejahr nach der Zehn-Tage-Regel (EUR);gezahlt 2025 laut Datum, zum Abgleich mit dem Kontoauszug (EUR)`
+
+### Unterlagen als ZIP (Seite „Unterlagen“, „Als ZIP“)
+
+Auf der Seite „Unterlagen“ lädt „Als ZIP“ den gewählten Ordner des Baums samt allem darunter, oder in den Ansichten
+„Nach Jahr“ und „Nach Art“ alles, was die Ansicht zeigt, über alle Objekte. Die Datei heißt
+`unterlagen.zip`.
+
+- **Ein Ordner des Baums**: Seine Unterordner (Wohnungen, Mietverhältnisse, Ausstattung, Schäden, Arbeiten, eigene
+  Ordner) stehen als Ordner im ZIP, mit derselben Bezeichnung wie im Baum.
+- **Eine Ansicht**: gegliedert nach Art wie im Steuer-ZIP (`00 Dauerunterlagen/`, `Bescheide/`, `Rechnungen/`,
+  `Abrechnungen/`, `Verträge/`, `Fotos und Nachweise/`, `Weitere Dokumente/`). „Nach Jahr“ nimmt die Dauerunterlagen,
+  die im Jahr gelten.
+
+Die Dateien heißen wie im Steuer-ZIP `<Datum> <Art> - <Bezug> - <Titel> [<Nummer>]` mit der Endung des Originals, bei
+einem Beleg mit dem Betrag vor der Nummer; eine Notiz kommt als `.txt`. Gleiche Namen im selben Ordner bekommen ` (2)`,
+` (3)` … vor der Endung. Ganz oben liegt `00 Inhaltsverzeichnis.csv`, eine Zeile je Datei:
+
+`Nummer;Datum;Art;Bezug;Titel;Betrag;Kostenart;Umlagefähig;Dauerunterlage;Originalname;Platz im Baum`
+
+| Spalte | Bedeutung und Format |
+| --- | --- |
+| `Nummer` | Die Belegnummer, vierstellig (`0042`); leer bei einem Beleg ohne Nummer. |
+| `Datum` | Datum des Dokuments bzw. des Belegs, `JJJJ-MM-TT`. |
+| `Art`, `Bezug`, `Titel` | Art in Worten, Bezug (Objekt, Wohnung oder Mietverhältnis, beim Mietverhältnis mit Nachnamen), Titel. |
+| `Betrag` | Nur bei Belegen: Summe der Positionen, an denen der Beleg hängt, als Zahl wie in den übrigen CSV-Dateien (`1234,56`, ohne Tausenderpunkt und Eurozeichen). |
+| `Kostenart`, `Umlagefähig` | Nur bei Belegen: Kostenart der ersten Position und `ja` oder `nein`. |
+| `Dauerunterlage` | `ja` bei „gilt dauerhaft“, sonst `nein`. |
+| `Originalname` | Name der Datei beim Ablegen. |
+| `Platz im Baum` | Der Weg im Baum der Unterlagen, Stufen getrennt mit ` › `. |
+
+Ordnernamen und Spalten gelten wie die der übrigen CSV-Dateien; neue Spalten kommen nur am Ende dazu.

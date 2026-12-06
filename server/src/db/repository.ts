@@ -34,7 +34,7 @@
 
 import { countDocumentsAttachedElsewhere, countDocumentsOf, countDocumentsOfUnit, documentViolations, moveDocumentsWithUnit } from './documents.ts'
 import { serialViolations } from './serials.ts'
-import { folderViolations, moveFoldersWithUnit, unitDocumentsKeptAnyway } from './folders.ts'
+import { folderViolations, foldersOfProperty, moveFoldersWithUnit, unitDocumentsKeptAnyway } from './folders.ts'
 import { countRemindersOf, countRemindersOfUnit, reminderViolations } from './customReminders.ts'
 import { countEquipmentOf, countEquipmentOfUnit, countHouseEquipmentOfTenancies, equipmentViolations } from './equipment.ts'
 import { countWorksOf, countWorksOfUnit, detachDocumentsOfUnit, workViolations, worksOfCostItemText } from './works.ts'
@@ -87,7 +87,7 @@ import {
   aiSlots, assessmentLines, assessments, baseRents, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
   HCA_SCALES, HEATING_PARTS, OPERATING_POWER, HEATING_ROLES, HEATING_TARGETS, INTERIM_GAP_STATUS, interimReadingGaps, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingSelfSpans, heatingPrepaymentOverrides, heatingPrepayments, heatingSeparateSpans, heatingServiceValues, heatingEstimates,
   flatRates, tenancyDirectCharges, tenancyParking, parkingRents, PARKING_MODES, tenancyCaretakerTasks, tenancyCaretakerFees, costItemCaretaker, costItemDevice, costItemKeyAgreed, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
-  readings, rentIncreases, settings, tenancies, unitLocalRents, unitNoConnection, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads, damages,
+  readings, rentIncreases, settings, tenancies, unitLocalRents, unitNoConnection, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads, damages, documentFolders,
 } from './schema.ts'
 import { linkedPaymentRefusal } from './bankGuard.ts'
 import { RENT_DATA_TEXTS, RENT_DUE_TEXTS } from './errors.ts'
@@ -3206,6 +3206,8 @@ export async function propertyContents(db: Executor, id: string): Promise<Proper
     [await countRemindersOf(db, id), 'eigener Termin', 'eigene Termine'],
     [await countWorksOf(db, id), 'erledigte Arbeit', 'erledigte Arbeiten'],
     [await countDamagesOf(db, id), 'Schaden', 'Schäden'],
+    // Integrationsdurchsicht 0.22: eigene Ordner mit Inhalt; leere gehen mit dem Objekt (`removeProperty`).
+    [(await foldersOfProperty(db, id)).filled, 'Ordner mit Inhalt', 'Ordner mit Inhalt'],
   ] as const
   const receipts = (await db.select({ n: count() }).from(uploads).where(and(eq(uploads.propertyId, id), eq(uploads.kind, 'receipt'))))[0]?.n ?? 0
   return { exists: true, last: alle.length === 1, inUse: teile.filter(([n]) => n > 0).map(([n, eins, viele]) => `${n} ${n === 1 ? eins : viele}`), receipts }
@@ -3231,6 +3233,10 @@ export async function removeProperty(db: Database, id: string): Promise<Property
     await tx.update(assessments).set({ requestedPeriod: null }).where(eq(assessments.propertyId, id))
     // Eine Quelle ohne Teile (krumm, etwa aus einem bearbeiteten Backup) hielte den Fremdschlüssel fest (#455).
     await tx.delete(costSources).where(eq(costSources.propertyId, id))
+    // Leere eigene Ordner gehen mit (Integrationsdurchsicht 0.22; `document_folders.property_id` ist RESTRICT). Ordner mit
+    // Inhalt sperren oben; Unterordner fallen mit ihrem Ordner (CASCADE), der Rücksprung kennt sie aus dem Journal.
+    const { empty } = await foldersOfProperty(tx, id)
+    if (empty.length > 0) await tx.delete(documentFolders).where(inArray(documentFolders.id, empty))
     await tx.delete(properties).where(eq(properties.id, id))
   })
   return { removed: true }

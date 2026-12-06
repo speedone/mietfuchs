@@ -225,6 +225,39 @@ test('#761: Objekt löschen: Auskunft und Ablehnung nennen Mietverhältnisse und
   })
 })
 
+// Integrationsdurchsicht 0.22 (#802): `document_folders.property_id` ist RESTRICT, wurde aber nicht gezählt. Die Auskunft
+// sagte „frei“, das Löschen scheiterte mit „FOREIGN KEY constraint failed“. Leere eigene Ordner gehen mit dem Objekt
+// (wie der leere Ordner „(gelöscht)“ einer Wohnung), Ordner mit Inhalt sperren mit einem Satz.
+test('#802: Objekt löschen: leere eigene Ordner gehen mit, Ordner mit Inhalt sperren', async () => {
+  await withProperties(async (s, b) => {
+    const ordner = async (name: string, parentId?: string) => s.api<{ id: string }>('/api/document-folders', {
+      method: 'POST', body: JSON.stringify(parentId ? { name, parentFolderId: parentId } : { name, anchor: { propertyId: b.id } }),
+    })
+    const leer = await ordner('Leer')
+    await ordner('Darunter', leer.id)
+    assert.deepEqual(await s.api(`/api/properties/${b.id}/removal`), { blocked: null, note: '' })
+    // Mit einem Dokument im Unterordner: gesperrt, und Auskunft und Ablehnung nennen beide Ordner.
+    const mitInhalt = await ordner('Mit Inhalt')
+    const unten = await ordner('Unten', mitInhalt.id)
+    const fd = new FormData()
+    for (const [k, v] of Object.entries({ kind: 'sonstiges', date: '2024-05-01', title: 'Angebot', folderId: unten.id })) fd.append(k, v)
+    fd.append('file', new Blob(['%PDF-1.4 angebot'], { type: 'application/pdf' }), 'angebot.pdf')
+    const doc = await jsonOf<{ id: string }>(await fetch(`${s.base}/api/documents`, { method: 'POST', body: fd }))
+    const text = 'Dieses Objekt enthält noch 1 Dokument und 2 Ordner mit Inhalt. Gelöscht wird nur ein leeres Objekt, damit keine Abrechnung und keine bezahlte Rechnung verloren geht.'
+    assert.equal((await s.api<{ blocked: string | null }>(`/api/properties/${b.id}/removal`)).blocked, text)
+    const belegt = await fetch(`${s.base}/api/properties/${b.id}`, { method: 'DELETE' })
+    assert.equal(belegt.status, 409)
+    assert.equal((await jsonOf<{ error: string }>(belegt)).error, text)
+    // Dokument weg: alle vier Ordner sind leer und gehen mit dem Objekt, rückgängig kommen sie wieder.
+    await s.api(`/api/documents/${doc.id}`, { method: 'DELETE' })
+    assert.equal((await s.api<{ blocked: string | null }>(`/api/properties/${b.id}/removal`)).blocked, null)
+    assert.equal((await fetch(`${s.base}/api/properties/${b.id}`, { method: 'DELETE' })).status, 200)
+    assert.deepEqual((await s.api<{ propertyId: string | null }[]>('/api/document-folders')).filter((f) => f.propertyId === b.id), [])
+    await revert(s, (await newest(s)).id, 'including')
+    assert.equal((await s.api<{ propertyId: string | null }[]>('/api/document-folders')).filter((f) => f.propertyId === b.id).length, 4)
+  })
+})
+
 test('Objekt: ändern, und ein Verweis über die Objektgrenze wird mit 400 abgelehnt', async () => {
   await withProperties(async (s, b) => {
     const geaendert = await s.api<Property>(`/api/properties/${b.id}`, { method: 'PUT', body: JSON.stringify({ iban: 'DE02120300000000202051', address: 'Weg 3' }) })
