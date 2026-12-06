@@ -6,8 +6,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, type ComputedSettlement, type SettlementOptions } from '../src/calc.ts'
-import { snapshotFor, snapshotOf, type Snapshot, type SnapshotCostItem, type SnapshotHeatingPlant } from '../src/snapshot.ts'
+import { frozenSettlementOf, snapshotFor, snapshotOf, type Snapshot, type SnapshotCostItem, type SnapshotHeatingPlant } from '../src/snapshot.ts'
 import type { VatTrace } from '../src/rowVat.ts'
+import { stampFrozen } from '../src/frozenStand.ts'
 import { CALENDAR_RULES as CALENDAR, calendarPeriod, calendarYearPeriod, periodKey, periodOfKey } from '../../shared/period.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import type { BillingPeriod, FuelDelivery, PeriodRules, PersonEntry, TenancyVatStep } from '../../shared/types.ts'
@@ -211,4 +212,90 @@ test('I9 Weg b: Lücke in der Teilabrechnung bleibt eine Lücke, ein Hinweis, je
     assert.equal(hits.length, vat === undefined ? 1 : 0, hits.map((n) => n.text).join('\n'))
     if (vat === undefined) assert.match(hits[0]?.text ?? '', /Messdienst/)
   }
+})
+
+// ---------- I3 mit Steuer: je Lieferung über die Heizperioden, die erste abgeschlossen (Commit 11) ----------
+// Wie (s2) in fuel-invariant.test.ts, aber für die Steuer: Ohne Lücke gilt je Lieferung Σ Steuer der Zeilen ihrer
+// Positionen und Überträge (ohne Gegenbuchungen) über beide Heizperioden = Σ `inputVatCents` ihrer Positionen. Die erste
+// Heizperiode wird dazwischen abgeschlossen; die zweite rechnet mit ihrem eingefrorenen Stand und den eingefrorenen
+// Überträgen, wie `freezeFuelCarries` sie schreibt. Die Steuer der abgeschlossenen kommt aus dem gestempelten Stand
+// (`statements[].rows[].inputVatCents`, `landlord.rows[].inputVatCents`).
+function frozenCarriesOf(s: ComputedSettlement): { deliveryId: string; plantId: string; period: ReturnType<typeof periodKey>; cents: number; emissionsKg: number; co2Cents: number }[] {
+  return (s.heating ?? []).flatMap((h) => {
+    const fuel = h.fuel
+    if (!fuel) return []
+    const ids = [...new Set([...fuel.deliveries.map((d) => d.deliveryId), ...fuel.carries.map((c) => c.deliveryId)])]
+    return ids.map((deliveryId) => ({
+      deliveryId, plantId: h.plantId, period: h.period, emissionsKg: 0, co2Cents: 0,
+      cents: fuel.carries.filter((c) => c.deliveryId === deliveryId).reduce((a, c) => a + c.cents, 0),
+    }))
+  })
+}
+const vatOfDelivery = (s: unknown, deliveryId: string, own: ReadonlySet<string>): number => {
+  const rows: unknown[] = []
+  const stand = Object(s)
+  for (const st of Reflect.get(stand, 'statements') ?? []) rows.push(...(Reflect.get(Object(st), 'rows') ?? []))
+  rows.push(...(Reflect.get(Object(Reflect.get(stand, 'landlord')), 'rows') ?? []))
+  return rows.reduce<number>((a, r) => {
+    const id = String(Reflect.get(Object(r), 'costItemId'))
+    const belongs = own.has(id) || (id.startsWith(`fuel:${deliveryId}:`) && id.split(':').length > 4)
+    const v: unknown = Reflect.get(Object(r), 'inputVatCents')
+    return belongs && typeof v === 'number' ? a + v : a
+  }, 0)
+}
+
+test('I3 mit Steuer: je Lieferung über zwei Heizperioden, die erste abgeschlossen', () => {
+  const rnd = makeRng(4242)
+  let checkedDeliveries = 0
+  for (let run = 0; run < 80; run++) {
+    const int = (n: number): number => Math.floor(rnd() * n)
+    const iso = (t: number): string => new Date(t).toISOString().slice(0, 10)
+    const DAY = 86400000
+    const deliveries: FuelDelivery[] = []
+    const items: (SnapshotCostItem & { propertyId: string })[] = []
+    for (let k = 0; k < 1 + int(3); k++) {
+      const from = Date.parse('2024-05-01T00:00:00Z') + int(320) * DAY
+      // Die erste Lieferung reicht in die zweite Heizperiode, sonst rechnete diese nichts.
+      const reach = k === 0 ? Date.parse('2025-06-15T00:00:00Z') : 0
+      const to = Math.max(reach, Math.min(from + (60 + int(380)) * DAY, Date.parse('2026-04-30T00:00:00Z')))
+      const d = lieferung(`d${k}`, iso(from), iso(to))
+      deliveries.push(d)
+      const owner = iso(to) >= '2025-05-01' ? '2025-05' : '2024-05'
+      for (let j = 0; j < 1 + int(2); j++) {
+        const amount = j === 0 ? 50000 + int(400000) : -int(40000)
+        if (amount === 0) continue
+        const vat = rnd() < 0.15 ? undefined : Math.round(amount * (rnd() < 0.8 ? 19 : 7) / (rnd() < 0.8 ? 119 : 107))
+        items.push({
+          id: `d${k}i${j}`, propertyId: 'objekt-1', period: periodKey(owner), category: HEATING_CATEGORY, description: `d${k}i${j}`, amountCents: amount,
+          key: j === 0 ? 'area' : 'units', heatingPlantId: 'hp', fuelDeliveryId: d.id, ...(vat !== undefined ? { inputVatCents: vat } : {}),
+        })
+      }
+    }
+    const quelle = (over: Record<string, unknown> = {}) => ({
+      properties: [{ id: 'objekt-1', kind: 'mfh', cableBuiltBeforeDec2021: null, periodRules: MAI }],
+      units: [
+        { id: 'a', name: 'A', areaM2: 60, participates: true, propertyId: 'objekt-1' },
+        { id: 'b', name: 'B', areaM2: 40, participates: true, propertyId: 'objekt-1' },
+      ],
+      tenancies: [mieter('ta', 'a'), mieter('tb', 'b')],
+      costItems: items, meters: [], readings: [], payments: [], closedSettlements: [],
+      heatingPlants: [anlage], fuelDeliveries: deliveries, ...over,
+    })
+    const { s: first } = checked(snapshotFor(quelle() as never, 'objekt-1', P('2024-05')), `I3 ${run}, 2024-05`)
+    const stand: unknown = JSON.parse(JSON.stringify(stampFrozen(first, 'test')))
+    const closed = { period: periodKey('2024-05'), propertyId: 'objekt-1', closedAt: '2026-01-15T10:00:00.000Z', ...frozenSettlementOf(stand) }
+    const { s: second } = checked(snapshotFor(quelle({ closedSettlements: [closed], fuelCarryFrozen: frozenCarriesOf(first) }) as never, 'objekt-1', P('2025-05')), `I3 ${run}, 2025-05`)
+    // Ohne Abweichung vom eingefrorenen Teil (unverändert seit dem Abschluss) steht nichts als ausgewiesener Teil beim Vermieter.
+    const flagged = second.landlord.rows.some((r) => (r.landlordParts ?? []).some((p) => (p.reason === 'fuelClosedPeriod' || p.reason === 'fuelEstimateDiff') && p.cents !== 0))
+    assert.equal(flagged, false, `I3 ${run}: unerwartet ausgewiesene Abweichung`)
+    for (const d of deliveries) {
+      const ownItems = items.filter((c) => c.fuelDeliveryId === d.id)
+      if (ownItems.some((c) => c.inputVatCents == null)) continue
+      const own = new Set(ownItems.map((c) => c.id))
+      const expected = ownItems.reduce((a, c) => a + (c.inputVatCents ?? 0), 0)
+      assert.equal(vatOfDelivery(stand, d.id, own) + vatOfDelivery(second, d.id, own), expected, `I3 ${run}: Lieferung ${d.id} ${d.invoiceFrom}–${d.invoiceTo}`)
+      checkedDeliveries++
+    }
+  }
+  assert.ok(checkedDeliveries > 80, `nur ${checkedDeliveries} Lieferungen geprüft`)
 })
