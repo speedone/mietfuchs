@@ -594,7 +594,9 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Abrechnung `Statement.charge` (`statementCharge` in calc.ts: `splitCharge` über `monthWeights`; Vorauszahlung nur das
     Vereinnahmte aus der Tilgung, Steuer darin je Teil über `sliceVatsOf` wie im Mietkonto (Soll als Forderung,
     `claimSollWithVat`), bei „zuzüglich“ wie bei „enthalten“, also gleich Σ `paidVatCents` des Mietkontos (Durchsicht Geld
-    S1-5, S1; C6 383,16 statt einmal im Jahr herausgerechnet 383,19; Invariante I6b in invariant-vorauszahlung-ust.test.ts).
+    S1-5, S1; C6 383,16 statt einmal im Jahr herausgerechnet 383,19; Invariante I6b in invariant-vorauszahlung-ust.test.ts). **Mehr gezahlt als das Soll** (Stufe unter 0, Durchsicht B4): Das Mehr ist Guthaben im Mietkonto, keine Vorauszahlung
+    auf diese Abrechnung; seine Steuer (die der Stufen unter 0, anteilig über die Staffel) fehlt in `prepayment.vatCents`. Die
+    Steuer des Solls zählt jede Stufe mit Vorzeichen, so gilt Steuer + offene Steuer = Steuer des Solls (I6b).
     Tilgung, Stichtag und angerechnete Bestandteile teilen `charge` und `prepayment.arrears` (`prepaymentReceipts`), welche
     Monate der Heizstaffel eine Abrechnung anrechnet, sagt eine Stelle (`heatingMonthOwner`); Jahreskorrektur gilt als vereinnahmt mit Steuer im Verhältnis des Solls; `invoiced` aus
     `prepaymentInvoiced`), und `balanceCents = prepaymentCents − charge.costsCents`. Ohne Steuerstaffel fehlt `charge`

@@ -12343,14 +12343,23 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // nur die Heizstaffel ihrer eigenen Monate (`separateOwner`, dieselbe Regel wie `heatingPrepaymentCents`).
     const receipts = prepaymentReceipts(t)
     const components = receipts.components
-    // Steuer im Soll der Vorauszahlung, je Monat und Bestandteil gerundet, nur in Monaten mit Steuer: das Soll als Forderung
-    // wie im Mietkonto (`claimSollWithVat`, ein negatives Soll ist keine).
-    const sollOf = claimSollWithVat(t)
+    // Steuer im Soll der Vorauszahlung, je Monat und Bestandteil gerundet, nur in Monaten mit Steuer. Das Soll ist die
+    // Staffel mit jeder Stufe, auch einer unter 0 (wie `prepaymentCents`); als Forderung der Tilgung (`sliceVatsOf`)
+    // zählt eine solche nicht, ihre Steuer mindert aber die des Solls (Durchsicht B4). `negGross`/`negVat`: die Stufen unter 0
+    // mit ihrer Steuer, für das Mehr über dem Soll unten.
     const taxed = (m: string): boolean => { const v = vatMonthOf(t, m); return v !== null && v.taxable && v.rate !== 0 }
     let sollVat = 0
+    let negGross = 0
+    let negVat = 0
     for (const m of periodMonths(period)) {
-      if (!taxed(m)) continue
-      for (const c of components(m)) sollVat += sollOf(m).vat[c]
+      const sv = monthSollWithVat(t, m, vatMonthOf(t, m))
+      for (const c of components(m)) {
+        if (taxed(m)) sollVat += sv.vat[c]
+        if (sv.gross[c] < 0) {
+          negGross -= sv.gross[c]
+          if (taxed(m)) negVat -= sv.vat[c]
+        }
+      }
     }
     // Wer im Jahr keine Mietzahlung des Objekts erfasst, führt das Mietkonto nicht (`ledgerInUse`, dieselbe Regel wie
     // `prepayment.unpaid`): Dann gilt die Vorauszahlung laut Staffel als vereinnahmt, mit der Steuer des Solls, ohne
@@ -12378,11 +12387,22 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     } else if (st.prepaymentOverridden) {
       // K1 der Durchsicht Geld S1-5: Brutto nur über die Bestandteile dieser Abrechnung, wie die Steuer im Soll; bei Weg d
       // zählte sonst die Heizstaffel der getrennt abgerechneten Monate im Brutto mit, nicht aber in der Steuer.
-      const total = periodMonths(period).reduce((a, m) => a + components(m).reduce((b, c) => b + sollOf(m).gross[c], 0), 0)
+      // Brutto des Solls wie die Steuer darüber, mit Stufen unter 0 (Durchsicht B4).
+      const total = periodMonths(period).reduce((a, m) => {
+        const sv = monthSollWithVat(t, m, vatMonthOf(t, m))
+        return a + components(m).reduce((b, c) => b + sv.gross[c], 0)
+      }, 0)
       prepaid = { grossCents: st.prepaymentCents, vatCents: total > 0 ? roundVat((st.prepaymentCents * sollVat) / total) : 0 }
     } else {
-      const gross = Math.min(paidGross, st.prepaymentCents)
-      prepaid = { grossCents: gross, vatCents: paidVat }
+      // Mehr gezahlt als das Soll (eine Stufe unter 0 ist keine Forderung, die Tilgung deckt die übrigen Monate ganz): Das Mehr
+      // ist keine Vorauszahlung auf diese Abrechnung, sondern Guthaben im Mietkonto (Durchsicht B4). Seine Steuer ist die der
+      // Stufen unter 0, anteilig über die Staffel; was darüber hinausginge, im Verhältnis des Gezahlten. Netto + Steuer =
+      // Brutto bleibt, weil das Netto daraus folgt.
+      const excess = Math.max(0, paidGross - st.prepaymentCents)
+      const fromSteps = Math.min(excess, negGross)
+      const excessVat = (negGross > 0 ? Math.round((negVat * fromSteps) / negGross) : 0) +
+        (excess > fromSteps ? Math.round((paidVat * (excess - fromSteps)) / paidGross) : 0)
+      prepaid = { grossCents: paidGross - excess, vatCents: paidVat - excessVat }
     }
     const openGrossCents = st.prepaymentCents - prepaid.grossCents
     const openVatCents = st.prepaymentOverridden || assumedPaid ? 0 : sollVat - prepaid.vatCents
