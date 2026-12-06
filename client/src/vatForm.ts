@@ -75,6 +75,8 @@ export const VAT_END_REASON_HINTS: Record<VatEndReason, string> = {
 }
 // N2: Frage 11 für Monate vor dem Beginn bzw. ohne Option, die eine geltende Rechnung mit Steuer umfasst.
 export const vatLostReasonLabel = (month: string): string => `Warum fällt ab ${scheduleMonthText(month)} keine Umsatzsteuer an, obwohl eine Rechnung sie ausweist?`
+// Durchsicht 5: dieselbe Frage zur gespeicherten Stufe, wenn keine geladene Rechnung die Steuer ausweist.
+export const vatStoredLostReasonLabel = (month: string): string => `Warum fällt ab ${scheduleMonthText(month)} keine Umsatzsteuer an?`
 export const lostTaxMissingHint = (a: { count: number; vatCents: number }): string =>
   `${a.count === 1 ? 'Eine ausgestellte Rechnung weist' : `${a.count} ausgestellte Rechnungen weisen`} für diese Monate Umsatzsteuer aus (insgesamt ${euro(a.vatCents)}). Ohne Grund berichtigt Mietfuchs sie nicht; sie bleiben maßgeblich.`
 // R1: Ohne Grund berichtigt Mietfuchs eine ausgestellte Rechnung mit Steuer nicht (Rücknahme braucht die Zustimmung des
@@ -127,7 +129,9 @@ export function vatFormOf(t: Pick<Tenancy, 'vat' | 'vatConfirmations' | 'prepaym
   const steps = [...(t.vat ?? [])].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
   const opted = steps.find((s) => s.treatment === 'opted')
   const end = opted === undefined ? undefined : steps.find((s) => s.from > opted.from && s.treatment === 'exempt')
-  const lost = steps.find((s) => s.treatment === 'exempt' && s.endReason !== null && (opted === undefined || s.from < opted.from))
+  // Durchsicht 6: nur mit einem Grund, den die Frage anbietet; eine Stufe mit Vertragsende (Import, Wiederherstellen) bleibt,
+  // wie sie ist, in `keep`, statt als „Bitte wählen“ zu erscheinen.
+  const lost = steps.find((s) => s.treatment === 'exempt' && VAT_LOST_REASON_OPTIONS.some((o) => o.value !== '' && o.value === s.endReason) && (opted === undefined || s.from < opted.from))
   const confirmation = opted === undefined ? undefined : (t.vatConfirmations ?? []).find((c) => c.year === year && c.answer !== 'partial')
   const invoiced = opted === undefined ? undefined : (t.prepaymentInvoiced ?? []).find((p) => (p.scope ?? 'all') === 'all' && p.from === opted.from)
   return {
@@ -162,10 +166,18 @@ export function vatFormOf(t: Pick<Tenancy, 'vat' | 'vatConfirmations' | 'prepaym
 // ein Grund gespeichert ist.
 // Frage 11 ohne Ende (N2) nur mit `lost` (`lostTaxOf`), auch bei „Nein“.
 export type LostTax = { from: string; count: number; vatCents: number }
-export function vatQuestions(f: VatForm, ctx: { unitKind: UnitKind | null; issuedAfter: { count: number; vatCents: number } | null; lost?: LostTax | null }): VatQuestion[] {
-  // Durchsicht F4: auch mit einer gespeicherten Stufe mit Grund (`storedLostFrom`), die beim Speichern mitgeht (B2): Sie
-  // bleibt sichtbar und änderbar, „Bitte wählen“ entfernt sie.
-  const lostQuestions: VatQuestion[] = ctx.lost || (f.storedLostFrom ?? '') !== '' ? ['lostReason', ...(f.lostReason === 'withdrawn' || f.lostReason === 'misentered' ? ['lostConsentOn' as const] : [])] : []
+// Durchsicht F4, 4: Geht die gespeicherte Stufe mit Grund beim Speichern mit (`lostStep` in `vatBody`: ohne Option immer, mit
+// Option nur vor ihrem Beginn)? Genau dann steht die Frage im Formular, sichtbar und änderbar; „Bitte wählen“ entfernt sie.
+export function storedLostKept(f: Pick<VatForm, 'agreed' | 'from' | 'storedLostFrom'>, start: string): boolean {
+  const stored = f.storedLostFrom ?? ''
+  if (stored === '') return false
+  if (f.agreed === 'no') return true
+  const parsed = parseMonthText(f.from)
+  const from = parsed.kind === 'month' ? parsed.key : parsed.kind === 'empty' ? start.slice(0, 7) : null
+  return from === null || stored < from
+}
+export function vatQuestions(f: VatForm, ctx: { unitKind: UnitKind | null; issuedAfter: { count: number; vatCents: number } | null; lost?: LostTax | null; start?: string }): VatQuestion[] {
+  const lostQuestions: VatQuestion[] = ctx.lost || storedLostKept(f, ctx.start ?? '') ? ['lostReason', ...(f.lostReason === 'withdrawn' || f.lostReason === 'misentered' ? ['lostConsentOn' as const] : [])] : []
   if (ctx.unitKind !== 'gewerbe' && f.agreed === 'no' && lostQuestions.length === 0) return []
   if (f.agreed === 'no') return ['agreed', ...lostQuestions]
   const out: VatQuestion[] = ['agreed', ...lostQuestions, 'usage', 'onTop', 'until']
