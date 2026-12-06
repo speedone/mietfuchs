@@ -277,3 +277,13 @@ export function writeUnterlagenState(state: UnterlagenState): void {
     // Ohne Speicher gilt der Zustand nur bis zum Neuladen.
   }
 }
+
+// Belege, die im Eingang auf eine Position warten (#802, Entwurf 8): ohne Position, nicht gebucht, kein Zählerfoto. Dieselbe
+// Regel wie `inboxOf` in receipts.ts, nur über alle Objekte und Jahre; die Seite Unterlagen zeigt sie nicht, sie nennt die Zahl.
+export function inboxWaiting(input: Pick<ArchiveInput, 'uploads' | 'costItems' | 'uploadLinks'>): number {
+  const linked = new Set(input.costItems.flatMap((c) => (c.invoiceFile ? [c.invoiceFile] : [])))
+  return input.uploads.filter((u) => u.kind !== 'meterPhoto' && !linked.has(u.file) && (input.uploadLinks[u.file]?.length ?? 0) === 0).length
+}
+
+export const inboxWaitingText = (n: number): string =>
+  n === 1 ? '1 Datei im Eingang wartet darauf, eingeordnet zu werden.' : `${n} Dateien im Eingang warten darauf, eingeordnet zu werden.`

@@ -21,13 +21,14 @@ import LoadGate from '../components/LoadGate'
 import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
 import { useConfirm, useToast } from '../components/feedback'
+import { NoticeBox } from '../components/Notice'
 import { documentDeleteQuestion, documentFileUrl, generatedTarget, lockText, type GeneratedTarget } from '../documentForm'
 import { localToday } from '../periodForm'
 import { useOptionalProperty, withProperty } from '../property'
 import { useLoad } from '../useLoad'
 import { useSaving } from '../useSaving'
 import {
-  canHoldFolders, documentPlaceBody, entryKindLabel, folderContentCount, folderCreateBody, kindsOf, moveTargets, nodePath, placeBody,
+  canHoldFolders, inboxWaiting, inboxWaitingText, documentPlaceBody, entryKindLabel, folderContentCount, folderCreateBody, kindsOf, moveTargets, nodePath, placeBody,
   readUnterlagenState, searchArchive, sortEntries, SORT_OPTIONS, VIEW_OPTIONS, viewEntries, writeUnterlagenState, yearsOf, zipHref,
   type Hit, type MoveTarget, type UnterlagenState,
 } from '../unterlagenView'
@@ -67,6 +68,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
   }, [])
   const { state: load, retry, reload } = useLoad(fetchAll)
   const tree = useMemo(() => (input ? buildArchiveTree(input, { today }) : []), [input, today])
+  const waiting = useMemo(() => (input ? inboxWaiting(input) : 0), [input])
 
   const [state, setState] = useState<UnterlagenState>(() => {
     const saved = readUnterlagenState()
@@ -197,6 +199,10 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
   return (
     <>
       {header}
+      {waiting > 0 && onOpenInbox && (
+        <NoticeBox level="info" className="mb-3" action={<>{inboxWaitingText(waiting)}{' '}
+          <button type="button" className="btn small" onClick={onOpenInbox}>Zum Eingang</button></>} />
+      )}
       <LoadGate state={load} retry={retry} what="die Unterlagen">
         {input && input.properties.length === 0
           ? <EmptyState>Noch kein Objekt angelegt. Die Ordner entstehen aus den Stammdaten.</EmptyState>
