@@ -578,7 +578,7 @@ const G4_CTX = {
   buyer: { name: 'Laden GmbH', address: 'Hauptstr. 5, 12345 Musterstadt' },
   premises: 'Laden, Hauptstr. 5, 12345 Musterstadt',
   periodStart: `${VAT_CASE_YEAR}-01-01`, periodEnd: `${VAT_CASE_YEAR}-12-31`,
-  prepaymentAnswer: 'yes' as const, propertyCode: 'HS4K',
+  prepaymentAnswer: 'yes' as const, propertyCode: 'HS4K', parking: false,
 }
 const OPTED: TenancyVatStep = { from: '2020-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }
 const withdrawnFrom = (consentOn: string | null): TenancyVatStep[] =>

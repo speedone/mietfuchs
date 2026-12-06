@@ -6,7 +6,7 @@ import { snapshotOf } from '../src/snapshot.ts'
 import { caseCOption, VAT_CASE_YEAR, type OptionVariant } from '../testing/vatCases.ts'
 import { en16931Violations, writeCii } from '../src/eInvoice/write.ts'
 import { readModel } from '../src/eInvoice/read.ts'
-import { invoiceBlockers, invoiceModelOf, PREPAYMENT_UNKNOWN_SENTENCE, splitAddress, toCii, type InvoiceContext } from '../src/invoice.ts'
+import { invoiceBlockers, invoiceModelOf, parkingIn, PREPAYMENT_UNKNOWN_SENTENCE, splitAddress, toCii, type InvoiceContext } from '../src/invoice.ts'
 import type { Statement, TenancyVatStep } from '../../shared/types.ts'
 
 const settleOption = (o: OptionVariant = {}) => computeSettlement(snapshotOf(caseCOption(o), o.year ?? VAT_CASE_YEAR))
@@ -19,7 +19,7 @@ const ctxOf = (over: Partial<InvoiceContext> = {}, landlord: Partial<InvoiceCont
   buyer: { name: 'Laden GmbH', address: 'Hauptstr. 5, 12345 Musterstadt' },
   premises: 'Laden, Hauptstr. 5, 12345 Musterstadt',
   periodStart: `${VAT_CASE_YEAR}-01-01`, periodEnd: `${VAT_CASE_YEAR}-12-31`,
-  prepaymentAnswer: 'yes', propertyCode: 'HS4K',
+  prepaymentAnswer: 'yes', propertyCode: 'HS4K', parking: false,
   ...over,
 })
 const modelOf = (st: Statement, ctx = ctxOf()) => invoiceModelOf(st, ctx, 'HS4K-B-2025-M7K3-20260115093012', '2026-01-15', null)
@@ -97,6 +97,28 @@ test('Frage 10 „Weiß ich nicht“ oder ohne Antwort: keine Rechnung, mit dem 
     assert.equal(PREPAYMENT_UNKNOWN_SENTENCE, 'Bitte sehen Sie im Mietvertrag nach oder fragen Sie Ihren Steuerberater.')
   }
   assert.deepEqual(invoiceBlockers(shopOf({ invoiced: false }), ctxOf({ prepaymentAnswer: 'no' })), [])
+})
+
+test('R5: Stellplatz mit Umsatzsteuer: keine Rechnung, bis Frage 4 klärt, ob der Mieter Unternehmer ist', () => {
+  const [n, ...more] = invoiceBlockers(shopOf(), ctxOf({ parking: true }))
+  assert.equal(more.length, 0)
+  assert.equal(n?.code, 'vat.invoice-parking')
+  assert.match(n.text, /Rechnung noch nicht ausgestellt/)
+  assert.match(n.text, /§ 14 Abs\. 2 Satz 2/)
+  assert.match(n.text, /§ 14 Abs\. 4 Satz 1 Nr\. 9 UStG/)
+  // Auch eine Berichtigung nicht: Form und Hinweis hängen an derselben Frage.
+  assert.equal(invoiceBlockers(shopOf(), ctxOf({ parking: true }), true)[0]?.code, 'vat.invoice-parking')
+  assert.deepEqual(invoiceBlockers(shopOf(), ctxOf()), [])
+})
+
+test('R5: parkingIn: Stufe Stellplatz an einem Tag des Zeitraums', () => {
+  const step = (from: string, treatment: TenancyVatStep['treatment']): TenancyVatStep => ({ from, treatment, onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null })
+  assert.equal(parkingIn([step('2025-03', 'parking')], '2025-01-01', '2025-12-31'), true)
+  assert.equal(parkingIn([step('2026-01', 'parking')], '2025-01-01', '2025-12-31'), false)
+  assert.equal(parkingIn([step('2024-01', 'parking'), step('2025-01', 'opted')], '2025-01-01', '2025-12-31'), false)
+  assert.equal(parkingIn([step('2024-01', 'parking'), step('2025-02', 'opted')], '2025-01-01', '2025-12-31'), true)
+  assert.equal(parkingIn(optedFrom('2025-01'), '2025-01-01', '2025-12-31'), false)
+  assert.equal(parkingIn(undefined, '2025-01-01', '2025-12-31'), false)
 })
 
 test('Wohnungsmieter bekommen keine Rechnung', () => {

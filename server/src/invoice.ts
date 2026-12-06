@@ -71,6 +71,16 @@ export type InvoiceContext = {
   prepaymentAnswer: PrepaymentInvoicedStep['answer'] | null
   // Kurzzeichen des Objekts, Rückfall für BT-29 ohne Steuernummer und ohne USt-IdNr. (nie ausgestellt, nur im Modell).
   propertyCode: string | null
+  // Eine Stufe `parking` der Steuerstaffel gilt im Zeitraum (`parkingIn`): Ob der Mieter Unternehmer ist, fragt erst
+  // Frage 4; bis dahin keine Rechnung (R5, `vat.invoice-parking`).
+  parking: boolean
+}
+
+// Gilt eine Stufe `parking` an einem Tag des Zeitraums? Eine Stufe gilt ab `from` bis vor der nächsten.
+export function parkingIn(steps: readonly TenancyVatStep[] | undefined, from: string, to: string): boolean {
+  const sorted = [...(steps ?? [])].sort((a, b) => compareText(a.from, b.from))
+  return sorted.some((s, i) => s.treatment === 'parking' && compareText(s.from, to.slice(0, s.from.length)) <= 0
+    && (i + 1 >= sorted.length || compareText(sorted[i + 1].from, from.slice(0, sorted[i + 1].from.length)) > 0))
 }
 
 // Befreiungsgrund der steuerfreien Gruppe (BT-120): die Vermietung ohne Option (§ 4 Nr. 12 Satz 1 Buchst. a UStG).
@@ -128,6 +138,16 @@ export function invoiceBlockers(st: Statement, ctx: InvoiceContext, correction =
   const buyer = splitAddress(ctx.buyer.address)
   if (!filled(ctx.buyer.address) || buyer.postcode === '' || buyer.lines.length === 0) missing.push('die vollständige Anschrift des Mieters (Anschrift des Objekts oder abweichende Anschrift am Mietverhältnis)')
   if (missing.length > 0) out.push(missingNotice(st, missing))
+  // R5: Beim Stellplatz hängen Form und Inhalt der Rechnung daran, ob der Mieter ihn als Unternehmer mietet (E-Rechnung
+  // nur an Unternehmer, sonst der Hinweis auf seine Aufbewahrungspflicht). Das fragt erst Frage 4; bis dahin nichts
+  // ausstellen statt eine E-Rechnung an einen Verbraucher ohne diesen Hinweis.
+  if (ctx.parking) {
+    out.push({
+      code: 'vat.invoice-parking', level: 'warning', title: 'Rechnung noch nicht ausgestellt',
+      text: `${st.tenantName}: Rechnung noch nicht ausgestellt: Für einen Stellplatz mit Umsatzsteuer hängen Form und Inhalt der Rechnung davon ab, ob der Mieter ihn als Unternehmer mietet (§ 14 Abs. 2 Satz 2 und § 14 Abs. 4 Satz 1 Nr. 9 UStG). Diese Angabe kann Mietfuchs noch nicht erfassen. Bitte stellen Sie die Rechnung selbst aus oder fragen Sie Ihren Steuerberater.`,
+      subject: { kind: 'tenancy', id: st.tenancyId },
+    })
+  }
   if (isVatInvoice(st) && (ctx.prepaymentAnswer === null || ctx.prepaymentAnswer === 'unknown')) {
     out.push({
       code: 'vat.prepayment-invoice-unknown', level: 'warning', title: 'Rechnung noch nicht ausgestellt',
@@ -580,6 +600,7 @@ export function invoiceContextOf(stock: ContextStock, propertyId: string, period
     periodStart: period.from, periodEnd: period.to,
     prepaymentAnswer: prepaymentAnswerAt(tenancy?.prepaymentInvoiced, period.to, heating ? 'heating' : 'operating'),
     propertyCode: property?.code ?? null,
+    parking: parkingIn(tenancy?.vat, period.from, period.to),
   }
 }
 
