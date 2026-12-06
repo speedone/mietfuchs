@@ -103,29 +103,105 @@ test('fehlende Steuernummer sperrt nicht den Abschluss (6.3 Nr. 2)', async () =>
   }
 })
 
+// Eine Anlage nach Weg d mit Heizperiode ab Mai 2025 und Heizstaffeln von 50,00 € je Mieter (Probe der Geldprüfung S1-6a).
+async function separateHeating(s: Server): Promise<{ plant: HeatingPlant, url: string }> {
+  const send = sender(s)
+  const { plant } = await jsonOf<{ plant: HeatingPlant }>(await send('/api/heating-plants', 'POST', { energy: 'gas', method: 'service' }))
+  const marke = async (url: string, body: unknown) => (await jsonOf<{ token: string }>(await send(url, 'POST', body))).token
+  const regeln = { startMonth: 5, changes: [] }
+  await send(`/api/heating-plants/${plant.id}/period`, 'PUT', { rules: regeln, answers: { understood: true, token: await marke(`/api/heating-plants/${plant.id}/period/preview`, { rules: regeln }) } })
+  const getrennt = { separate: true, month: '2025-05' }
+  const vorschau = await jsonOf<{ token: string; steps: { tenancyId: string; rows: { from: string }[] }[] }>(await send(`/api/heating-plants/${plant.id}/separate/preview`, 'POST', getrennt))
+  const stufen = Object.fromEntries(vorschau.steps.map((st) => [st.tenancyId, Object.fromEntries(st.rows.map((r) => [r.from, 5000]))]))
+  assert.equal((await send(`/api/heating-plants/${plant.id}/separate`, 'PUT', { ...getrennt, answers: { understood: true, steps: stufen, token: vorschau.token } })).status, 200)
+  return { plant, url: `/api/heating-settlement/${plant.id}/2025-05` }
+}
+const messdienst = (plantId: string, over: Record<string, unknown> = {}) =>
+  item({ period: '2025-05', category: 'Heizung und Warmwasser', description: 'Messdienst', amountCents: 150000, heatingPlantId: plantId, taxYear: 2026, ...over })
+
 test('gleiche Sperre bei der getrennten Heizkostenabrechnung (Weg d)', async () => {
   const s = await startServer()
   try {
     const send = sender(s)
     await shopAndFlat(s)
-    const { plant } = await jsonOf<{ plant: HeatingPlant }>(await send('/api/heating-plants', 'POST', { energy: 'gas', method: 'service' }))
-    const marke = async (url: string, body: unknown) => (await jsonOf<{ token: string }>(await send(url, 'POST', body))).token
-    const regeln = { startMonth: 5, changes: [] }
-    await send(`/api/heating-plants/${plant.id}/period`, 'PUT', { rules: regeln, answers: { understood: true, token: await marke(`/api/heating-plants/${plant.id}/period/preview`, { rules: regeln }) } })
-    const getrennt = { separate: true, month: '2025-05' }
-    const vorschau = await jsonOf<{ token: string; steps: { tenancyId: string; rows: { from: string }[] }[] }>(await send(`/api/heating-plants/${plant.id}/separate/preview`, 'POST', getrennt))
-    const stufen = Object.fromEntries(vorschau.steps.map((st) => [st.tenancyId, Object.fromEntries(st.rows.map((r) => [r.from, 5000]))]))
-    assert.equal((await send(`/api/heating-plants/${plant.id}/separate`, 'PUT', { ...getrennt, answers: { understood: true, steps: stufen, token: vorschau.token } })).status, 200)
-    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify(item({ period: '2025-05', category: 'Heizung und Warmwasser', description: 'Messdienst', amountCents: 150000, heatingPlantId: plant.id, taxYear: 2026 })) })
-    const url = `/api/heating-settlement/${plant.id}/2025-05`
+    const { plant, url } = await separateHeating(s)
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify(messdienst(plant.id)) })
     const live = await s.api<Settlement>(url)
     assert.ok((live.notices ?? []).some((n) => n.code === 'vat.input-unknown'), `Vorbedingung: ${JSON.stringify((live.notices ?? []).map((n) => n.code))}`)
     const errors = (live.notices ?? []).filter((n) => n.level === 'error')
     const res = await send(`${url}/close`, 'POST', { despiteErrors: errorToken(errors) })
     assert.equal(res.status, 409)
     const body = await jsonOf<Question>(res)
-    assert.deepEqual((body.vatBlocked ?? []).map((n) => n.code), ['vat.input-unknown'])
+    assert.ok((body.vatBlocked ?? []).some((n) => n.code === 'vat.input-unknown'), JSON.stringify((body.vatBlocked ?? []).map((n) => n.code)))
     assert.match(body.error, /„Messdienst“/)
+    assert.equal((await s.api<Settlement>(url)).closed, null)
+  } finally {
+    s.stop()
+  }
+})
+
+// Geldprüfung S1-6a, M1: Die getrennte Heizkostenabrechnung rechnet noch kein `charge`, die Heizvorauszahlung ist der
+// rohe Staffelbetrag ohne Steuer. Mit dem Laden „zuzüglich“, umgestellt (Heizstaffel 42,02 netto) und einem Messdienst von
+// 1.190,00 € mit 190,00 € Steuer fröre sie eine Nachzahlung von 156,87 € statt rund 61 € ein. Bis S1-6d sperrt deshalb
+// jeder Mieter mit einem steuerpflichtigen Monat den Abschluss nach Weg d, ohne „trotzdem“.
+test('M1: Weg d mit Mieter mit Umsatzsteuer lässt sich noch nicht abschließen, auch mit Angabe zur Steuer', async () => {
+  const s = await startServer()
+  try {
+    const send = sender(s)
+    const { shop } = await shopAndFlat(s)
+    const { plant, url } = await separateHeating(s)
+    assert.equal((await send(`/api/tenancies/${shop.id}/vat-convert`, 'PUT', { from: '2025-01' })).status, 200)
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify(messdienst(plant.id, { amountCents: 119000, inputVatCents: 19000 })) })
+    const live = await s.api<Settlement>(url)
+    const open = (live.notices ?? []).filter((n) => n.code === 'vat.heating-separate-open')
+    assert.equal(open.length, 1, JSON.stringify((live.notices ?? []).map((n) => n.code)))
+    assert.equal(open[0]?.level, 'error')
+    assert.match(open[0]?.text ?? '', /Bäckerei Korn/)
+    assert.doesNotMatch(open[0]?.text ?? '', /Erika Muster/)
+    const errors = (live.notices ?? []).filter((n) => n.level === 'error')
+    const res = await send(`${url}/close`, 'POST', { despiteErrors: errorToken(errors) })
+    assert.equal(res.status, 409)
+    const body = await jsonOf<Question>(res)
+    assert.deepEqual((body.vatBlocked ?? []).map((n) => n.code), ['vat.heating-separate-open'])
+    assert.match(body.error, /rechnet die Umsatzsteuer eines Mieters noch nicht/)
+    assert.doesNotMatch(body.error, /fehlt eine Angabe/)
+    assert.equal(body.errorToken, undefined)
+    assert.equal((await s.api<Settlement>(url)).closed, null)
+  } finally {
+    s.stop()
+  }
+})
+
+test('M1: Weg d ohne Mieter mit Umsatzsteuer schließt wie bisher ab', async () => {
+  const s = await startServer()
+  try {
+    const send = sender(s)
+    await shopAndFlat(s, [])
+    const { plant, url } = await separateHeating(s)
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify(messdienst(plant.id)) })
+    const live = await s.api<Settlement>(url)
+    assert.deepEqual((live.notices ?? []).filter((n) => n.code.startsWith('vat.')).map((n) => n.code), [])
+    const res = await send(`${url}/close`, 'POST', {})
+    assert.equal(res.status, 201, await res.text())
+  } finally {
+    s.stop()
+  }
+})
+
+// Geldprüfung S1-6a, S1: Der fehlende Status sperrt an beiden Routen gleich (Spezifikation 6.3 Nr. 1). Vorher entstand
+// `vat.status-missing` nur mit `charge`, also nur in der Abrechnung des Objekts; nach Weg d ging der Abschluss mit 201 durch.
+test('S1: Status zur Umsatzsteuer fehlt sperrt auch die getrennte Heizkostenabrechnung', async () => {
+  const s = await startServer()
+  try {
+    const send = sender(s)
+    await shopAndFlat(s)
+    const { plant, url } = await separateHeating(s)
+    assert.equal((await send('/api/settings', 'PUT', { vatStatus: [{ from: '2024-01-01', status: 'none' }], confirmVatStatus: true })).status, 200)
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify(messdienst(plant.id, { amountCents: 119000 })) })
+    const res = await send(`${url}/close`, 'POST', {})
+    assert.equal(res.status, 409, await res.clone().text())
+    const body = await jsonOf<Question>(res)
+    assert.deepEqual((body.vatBlocked ?? []).map((n) => n.code), ['vat.status-missing'])
     assert.equal((await s.api<Settlement>(url)).closed, null)
   } finally {
     s.stop()

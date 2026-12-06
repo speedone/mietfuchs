@@ -76,7 +76,9 @@ export function blockingErrors(notices: readonly Notice[]): Notice[] {
 // Steuer und der fehlende Status bei einer Staffel mit Umsatzsteuer. Ein eingefrorener Stand mit falscher Bemessung wäre ein
 // Archivstück mit falscher Steuer, und keine Kürzung heilt das. Behoben wird es mit einer Angabe. Beide Routen des
 // Abschlusses (Objekt und getrennte Heizkostenabrechnung) und die Oberfläche lesen diese Liste.
-export const CLOSE_BLOCKS: ReadonlySet<string> = new Set(['vat.input-unknown', 'vat.status-missing'])
+// Dazu bis S1-6d die getrennte Heizkostenabrechnung mit einem Mieter mit Umsatzsteuer (`vat.heating-separate-open`,
+// Geldprüfung S1-6a, M1): Sie rechnet dessen Steuer noch nicht, behoben wird es mit S1-6d oder dem Weg über das Objekt.
+export const CLOSE_BLOCKS: ReadonlySet<string> = new Set(['vat.input-unknown', 'vat.status-missing', 'vat.heating-separate-open'])
 
 export function closeBlocks(notices: readonly Notice[]): Notice[] {
   return notices.filter((n) => CLOSE_BLOCKS.has(n.code))

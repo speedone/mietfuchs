@@ -380,6 +380,9 @@ const noticeKinds = {
   'vat.option-on-home': { level: 'warning', title: 'Option zur Umsatzsteuer an einer Einheit, die kein Gewerbe ist', terms: ['eInvoice2026'] },
   'vat.option-refused': { level: 'warning', title: 'Option zur Umsatzsteuer laut Antwort nicht zulässig', terms: ['eInvoice2026', 'optionEnd'] },
   'vat.option-partial': { level: 'warning', title: 'Option nur für einen Teil der Räume', terms: ['eInvoice2026'] },
+  // #316 (Geldprüfung S1-6a, M1): Die getrennte Heizkostenabrechnung (Weg d) rechnet für einen Mieter mit Umsatzsteuer noch
+  // kein `charge` (S1-6d); ihr Ergebnis wäre falsch und sperrt deshalb den Abschluss ohne „trotzdem“ (shared/notices.ts).
+  'vat.heating-separate-open': { level: 'error', title: 'Umsatzsteuer in der getrennten Heizkostenabrechnung noch nicht gerechnet', terms: ['separateHeatingSettlement', 'eInvoice2026'] },
   // #316 (Spezifikation 6.6, 2.3): Auskünfte ohne Handlungsbedarf in Mietfuchs (INFORMATIONAL), die Zahl ist richtig.
   'vat.treatment-changed': { level: 'hint', title: 'Umsatzsteuer wechselt im Zeitraum', terms: ['eInvoice2026'] },
   'vat.usage-left-option': { level: 'hint', title: 'Umsatzsteuer der Miete endet: Vorsteuer prüfen', terms: ['optionEnd'] },
@@ -12229,6 +12232,19 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
   }
   inputUnknownNotices()
+  // Getrennte Heizkostenabrechnung (Weg d, Geldprüfung S1-6a, M1 und S1): `charge` gibt es nur in der Abrechnung des
+  // Objekts, die Heizvorauszahlung stünde hier ohne ihre Steuer, die Kosten brutto. Bis S1-6d sperrt deshalb jeder Mieter mit
+  // einem steuerpflichtigen Monat im Zeitraum den Abschluss (`vat.heating-separate-open`). Die Rückfälle (`fallbackNotices`)
+  // gelten wie in der Abrechnung des Objekts, damit `vat.status-missing` an beiden Routen sperrt (Spezifikation 6.3 Nr. 1).
+  if (scope === 'heating') {
+    for (const st of result.statements) {
+      const t = partTenancies.find((x) => x.id === st.tenancyId)
+      if (!t || (t.vatMonths?.length ?? 0) === 0) continue
+      fallbackNotices(st, t)
+      if (!chargeMonths(t).some((m) => m.vat.taxable && m.vat.rate !== 0)) continue
+      warn('vat.heating-separate-open', `${st.tenantName}: Die getrennte Heizkostenabrechnung rechnet die Umsatzsteuer für diesen Mieter noch nicht; sie zöge die Heizvorauszahlung ohne ihre Steuer ab, und das Ergebnis wäre falsch. Rechnen Sie die Heizkosten mit der Abrechnung des Objekts ab oder warten Sie mit dem Abschluss auf die nächste Version von Mietfuchs. Bis dahin lässt sich diese Heizkostenabrechnung nicht abschließen.`, { kind: 'tenancy', id: t.id })
+    }
+  }
   const heatingRow = (row: SettlementRow, withWater: boolean): boolean => {
     if (row.kind === 'co2Relief' || row.kind === 'gmodgRelief') return true
     const category = (itemById.get(row.costItemId) ?? syntheticById.get(row.costItemId))?.category

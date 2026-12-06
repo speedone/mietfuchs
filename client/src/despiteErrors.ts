@@ -104,6 +104,8 @@ export function closeMessage(label: string, kind: PropertyKind | undefined, heat
 // gewöhnlichen Rückfrage (mit Objekt, #157), `question` die nach allen Rechnungen (`completenessQuestion`).
 // #760: Mit nicht verteilten Kosten sagt sie, dass das Anschreiben nach dem Abschluss das Ergebnis ohne sie nennt (der
 // vorläufige Stand gilt nur offen, undistributed.ts).
+const HEATING_SEPARATE_OPEN = 'vat.heating-separate-open'
+
 export function closeErrorsQuestion(title: string, notices: readonly Notice[], question: string, undistributed: Undistributed | null = null, groups?: number): ErrorsQuestion | null {
   // #316 (S1-6a.3, Spezifikation 6.3 Nr. 1): Was die Zahlen eines Mieters mit Umsatzsteuer falsch einfröre, sperrt den
   // Abschluss; der Server lehnt auch „Trotzdem abschließen“ ab (`CLOSE_BLOCKS`). Die Rückfrage nennt nur diese Angaben und
@@ -112,7 +114,10 @@ export function closeErrorsQuestion(title: string, notices: readonly Notice[], q
   if (blocks.length > 0) {
     return {
       title,
-      message: `Die Abrechnung lässt sich noch nicht abschließen: Für einen Mieter mit Umsatzsteuer ${blocks.length === 1 ? 'fehlt eine Angabe' : 'fehlen Angaben'} (siehe unten). Ohne sie wäre die Umsatzsteuer im abgeschlossenen Stand falsch, und das lässt sich später nicht mehr berichtigen. Tragen Sie die Angaben ein und schließen Sie dann ab.`,
+      // Geldprüfung S1-6a, M1: Nach Weg d fehlt keine Angabe, die getrennte Heizkostenabrechnung rechnet die Steuer noch nicht.
+      message: blocks.every((n) => n.code === HEATING_SEPARATE_OPEN)
+        ? 'Die Heizkostenabrechnung lässt sich noch nicht abschließen: Sie rechnet die Umsatzsteuer eines Mieters mit Umsatzsteuer noch nicht (siehe unten), und der abgeschlossene Stand wäre falsch. Rechnen Sie die Heizkosten mit der Abrechnung des Objekts ab oder warten Sie mit dem Abschluss auf die nächste Version von Mietfuchs.'
+        : `Die Abrechnung lässt sich noch nicht abschließen: Für einen Mieter mit Umsatzsteuer ${blocks.length === 1 ? 'fehlt eine Angabe' : 'fehlen Angaben'} (siehe unten). Ohne sie wäre die Umsatzsteuer im abgeschlossenen Stand falsch, und das lässt sich später nicht mehr berichtigen. Tragen Sie die Angaben ein und schließen Sie dann ab.`,
       cancelLabel: 'Schließen',
       confirmLabel: 'Zur ersten Angabe',
       errors: blocks,
