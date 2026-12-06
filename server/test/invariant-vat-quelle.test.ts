@@ -15,7 +15,7 @@ import type { BillingPeriod, FuelDelivery, PeriodRules, PersonEntry, TenancyVatS
 import type { StockDeliveryInput, StockPeriodInput } from '../src/fuelStock.ts'
 import { caseCOption, vatMonthsFor } from '../testing/vatCases.ts'
 import { makeRng } from '../testing/rentStock.ts'
-import { vatSourceProblems } from '../testing/vatSources.ts'
+import { taxableTenancies, vatNoticeProblems, vatSourceProblems } from '../testing/vatSources.ts'
 
 // Rechnet und prüft I9; gibt die Zahl der geprüften Quellen mit Steuer zurück.
 function checked(snapshot: Snapshot, where: string, options: SettlementOptions = {}): { s: ComputedSettlement; withVat: number } {
@@ -23,6 +23,8 @@ function checked(snapshot: Snapshot, where: string, options: SettlementOptions =
   const s = computeSettlement(snapshot, { ...options, onVatTrace: (t) => { traces = t } })
   assert.ok(traces.length > 0, `${where}: keine Spur`)
   assert.deepEqual(vatSourceProblems(traces, s), [], where)
+  const taxable = taxableTenancies(snapshot.tenancies, s.period.from, s.period.to)
+  assert.deepEqual(vatNoticeProblems(traces, s, (id) => taxable.has(id)), [], where)
   return { s, withVat: traces.filter((t) => !t.gap && t.rows.some((r) => (r.cents ?? 0) !== 0)).length }
 }
 
@@ -177,41 +179,73 @@ test('I9 Übertrag: Gasrechnungen über zwei Heizperioden, Abschlag und Gutschri
 })
 
 // ---------- Weg b: Teilabrechnung einer eigenen Heizperiode (Commit 9) ----------
-// Die Zeilen der Teilabrechnung werden übernommen. Ihre Lücken und Spuren kommen mit (`adoptLedger`), ihre Hinweise aus der
-// Teilabrechnung selbst und nicht ein zweites Mal. Vorher fehlten sie im Ledger der Abrechnung: I9 sah die Zeilen nicht.
-test('I9 Weg b: Lücke in der Teilabrechnung bleibt eine Lücke, ein Hinweis, jede Zeile in einer Spur', () => {
-  const steps: TenancyVatStep[] = [{ from: '2020-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }]
-  const tenant = (id: string, unitId: string, vat: boolean) => ({
+// Die Zeilen der Teilabrechnung werden übernommen, ihre Lücken und Spuren mit (`adoptLedger`). Vorher fehlten sie im Ledger
+// der Abrechnung: I9 sah die Zeilen nicht. Ob eine Lücke sperrt, entscheidet die Abrechnung des Objekts mit ihren eigenen
+// Monaten (Durchsicht B1): Die Teilabrechnung prüfte über die Monate der Heizperiode 2025/2026 und übersah eine Option ab
+// Mai 2026 (600 € galten als netto) bzw. sperrte bei einer, die im Dezember 2025 endete.
+const wegB = (steps: TenancyVatStep[], vat: number | undefined) => {
+  const tenant = (id: string, unitId: string, withVat: boolean) => ({
     id, unitId, tenantName: id, persons: 1, personHistory: [{ from: '2024-01-01', persons: 1 }], start: '2024-01-01', end: null,
     prepayments: [{ from: '2024-01', monthlyCents: 20000 }], prepaymentOverrides: {}, baseRents: [],
-    ...(vat ? { vat: steps, prepaymentInvoiced: [{ from: '2020-01', answer: 'yes' as const }] } : {}),
+    ...(withVat ? { vat: steps, prepaymentInvoiced: [{ from: '2020-01', answer: 'yes' as const }] } : {}),
   })
+  return {
+    properties: [{ id: 'objekt-1', kind: 'mfh', cableBuiltBeforeDec2021: null, periodRules: CALENDAR }],
+    units: [
+      { id: 'laden', propertyId: 'objekt-1', name: 'Laden', areaM2: 60, participates: true, kind: 'gewerbe' },
+      { id: 'w', propertyId: 'objekt-1', name: 'W', areaM2: 40, participates: true, kind: 'wohnung' },
+    ],
+    tenancies: [tenant('L', 'laden', true), tenant('W', 'w', false)],
+    costItems: [
+      { id: 'messdienst', propertyId: 'objekt-1', period: periodKey('2025-05'), category: HEATING_CATEGORY, description: 'Messdienst', amountCents: 100000, key: 'area', heatingPlantId: 'hp1', taxYear: 2026, ...(vat !== undefined ? { inputVatCents: vat } : {}) },
+      { id: 'hauswart', propertyId: 'objekt-1', period: periodKey('2026-01'), category: 'Hauswart', description: 'Hauswart', amountCents: 119000, key: 'area', inputVatCents: 19000 },
+    ],
+    meters: [], readings: [], payments: [], closedSettlements: [],
+    heatingPlants: [{
+      id: 'hp1', propertyId: 'objekt-1', name: '', method: 'service', source: 'building', energy: 'gas', devicesRemote: 'unknown', devicesInstalledAfter2021: 'unknown',
+      newDevicesInstall: null, units: null, periodStartMonth: 5, periodChanges: [], separateSpans: [], separateSettlement: false,
+    }],
+    landlordVatStatus: [{ from: '2020-01-01', status: 'regular' }],
+  }
+}
+const opted = (from: string): TenancyVatStep => ({ from, treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null })
+const optionEnds = (from: string): TenancyVatStep => ({ from, treatment: 'exempt', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: 'usageLeft', consentOn: null })
+const P2026 = periodOfKey(CALENDAR, periodKey('2026-01')) ?? assert.fail('kein Zeitraum')
+
+test('I9 Weg b: Lücke in der Teilabrechnung bleibt eine Lücke, ein Hinweis, jede Zeile in einer Spur', () => {
   for (const vat of [undefined, 15966]) {
-    const src = {
-      properties: [{ id: 'objekt-1', kind: 'mfh', cableBuiltBeforeDec2021: null, periodRules: CALENDAR }],
-      units: [
-        { id: 'laden', propertyId: 'objekt-1', name: 'Laden', areaM2: 60, participates: true, kind: 'gewerbe' },
-        { id: 'w', propertyId: 'objekt-1', name: 'W', areaM2: 40, participates: true, kind: 'wohnung' },
-      ],
-      tenancies: [tenant('L', 'laden', true), tenant('W', 'w', false)],
-      costItems: [
-        { id: 'messdienst', propertyId: 'objekt-1', period: periodKey('2025-05'), category: HEATING_CATEGORY, description: 'Messdienst', amountCents: 100000, key: 'area', heatingPlantId: 'hp1', taxYear: 2026, ...(vat !== undefined ? { inputVatCents: vat } : {}) },
-        { id: 'hauswart', propertyId: 'objekt-1', period: periodKey('2026-01'), category: 'Hauswart', description: 'Hauswart', amountCents: 119000, key: 'area', inputVatCents: 19000 },
-      ],
-      meters: [], readings: [], payments: [], closedSettlements: [],
-      heatingPlants: [{
-        id: 'hp1', propertyId: 'objekt-1', name: '', method: 'service', source: 'building', energy: 'gas', devicesRemote: 'unknown', devicesInstalledAfter2021: 'unknown',
-        newDevicesInstall: null, units: null, periodStartMonth: 5, periodChanges: [], separateSpans: [], separateSettlement: false,
-      }],
-      landlordVatStatus: [{ from: '2020-01-01', status: 'regular' }],
-    }
-    const period = periodOfKey(CALENDAR, periodKey('2026-01')) ?? assert.fail('kein Zeitraum')
-    const { s } = checked(snapshotFor(src as never, 'objekt-1', period), `Weg b, Steuer ${vat ?? 'ohne Angabe'}`)
+    const { s } = checked(snapshotFor(wegB([opted('2020-01')], vat) as never, 'objekt-1', P2026), `Weg b, Steuer ${vat ?? 'ohne Angabe'}`)
     assert.deepEqual(s.heatingPeriods?.map((h) => h.period.key), ['2025-05'])
     const hits = s.notices.filter((n) => n.code === 'vat.input-unknown')
     assert.equal(hits.length, vat === undefined ? 1 : 0, hits.map((n) => n.text).join('\n'))
     if (vat === undefined) assert.match(hits[0]?.text ?? '', /Messdienst/)
   }
+})
+
+test('I9 Weg b: Die Monate der Abrechnung des Objekts entscheiden, nicht die der Heizperiode (Durchsicht B1)', () => {
+  // Option erst ab Mai 2026, nach dem Ende der Heizperiode 2025/2026: In 2026 ist der Laden steuerpflichtig, der Messdienst sperrt.
+  const late = checked(snapshotFor(wegB([opted('2026-05')], undefined) as never, 'objekt-1', P2026), 'Option ab Mai 2026').s
+  assert.equal(late.notices.filter((n) => n.code === 'vat.input-unknown' && n.level === 'error').length, 1)
+  // Option bis Dezember 2025, ab Januar 2026 steuerfrei: In 2026 kein steuerpflichtiger Monat, nichts sperrt.
+  const ended = checked(snapshotFor(wegB([opted('2020-01'), optionEnds('2026-01')], undefined) as never, 'objekt-1', P2026), 'Option bis Dezember 2025').s
+  assert.deepEqual(ended.notices.filter((n) => n.code === 'vat.input-unknown').map((n) => n.text), [])
+})
+
+test('I9 Weg b: Option beginnt oder endet zu einem zufälligen Monat, mit und ohne Angabe am Messdienst', () => {
+  const rnd = makeRng(5316)
+  const month = (n: number): string => `${2025 + Math.floor(n / 12)}-${String(1 + (n % 12)).padStart(2, '0')}`
+  let blocked = 0
+  let free = 0
+  for (let i = 0; i < 120; i++) {
+    const int = (n: number): number => Math.floor(rnd() * n)
+    const begin = int(30)
+    const steps = [opted(month(begin)), ...(rnd() < 0.5 ? [optionEnds(month(begin + 1 + int(20)))] : [])]
+    const vat = rnd() < 0.6 ? undefined : int(15967)
+    const { s } = checked(snapshotFor(wegB(steps, vat) as never, 'objekt-1', P2026), `Weg b ${i}: ${steps.map((x) => `${x.treatment} ab ${x.from}`).join(', ')}, Steuer ${vat ?? 'ohne Angabe'}`)
+    if (s.notices.some((n) => n.code === 'vat.input-unknown')) blocked++
+    else if (vat === undefined) free++
+  }
+  assert.ok(blocked > 10 && free > 10, `zu einseitig: ${blocked} gesperrt, ${free} ohne Angabe frei`)
 })
 
 // ---------- I3 mit Steuer: je Lieferung über die Heizperioden, die erste abgeschlossen (Commit 11) ----------

@@ -38,7 +38,8 @@ export type BuiltRow = SettlementRow & { readonly [BUILT]: true }
 export type BuiltItem = SnapshotCostItem & { readonly [BUILT]: true }
 
 export type VatSide = 'tenant' | 'landlord'
-export type VatEntry = { side: VatSide; tenancyId: string | null; cents: number | null }
+// `shareCents`: der Anteil der Zeile; eine Zeile mit Anteil 0 sperrt ohne Angabe zur Steuer nicht (Probe der Hinweise in I9).
+export type VatEntry = { side: VatSide; tenancyId: string | null; cents: number | null; shareCents: number }
 
 export type VatLedger = {
   readonly gaps: Map<SettlementRow, VatGap> //              Zeilen mit unbekannter Steuer
@@ -47,12 +48,11 @@ export type VatLedger = {
   readonly rows: Map<string, VatEntry[]> //                 sourceKey → Steuer der Zeilen dieser Quelle
   readonly parts: Map<string, string[]> //                  sourceKey → Teilquellen, deren Erwartung mitzählt
   readonly gapSources: Set<string> //                       Quellen, deren Summe nicht aufgehen kann (Lücke, Rest)
-  readonly adopted: Set<SettlementRow> //                   aus einer Teilabrechnung (Weg b) übernommen
 }
 export type VatTrace = { source: string; expected: number | null; rows: VatEntry[]; parts: { source: string; expected: number | null }[]; gap: boolean }
 
 export function createVatLedger(): VatLedger {
-  return { gaps: new Map(), itemGaps: new Map(), expected: new Map(), rows: new Map(), parts: new Map(), gapSources: new Set(), adopted: new Set() }
+  return { gaps: new Map(), itemGaps: new Map(), expected: new Map(), rows: new Map(), parts: new Map(), gapSources: new Set() }
 }
 
 export function sourceKey(s: VatSource): string {
@@ -115,7 +115,7 @@ export function makeRow(
   }
   const key = sourceKey(at.source)
   const list = at.ledger.rows.get(key) ?? []
-  list.push({ side: at.side, tenancyId: at.tenancyId, cents })
+  list.push({ side: at.side, tenancyId: at.tenancyId, cents, shareCents: draft.shareCents })
   at.ledger.rows.set(key, list)
   return built
 }
@@ -159,12 +159,11 @@ export function deriveVat(parts: readonly RowVat[], f: (cents: readonly number[]
   return { kind: 'derived', cents: f(parts.map((p) => centsOf(p) ?? 0)), from }
 }
 
-// Weg b: Die Zeilen einer Teilabrechnung werden übernommen, ihre Lücken und Spuren mit. Ihre Hinweise kommen aus der
-// Teilabrechnung selbst; `adopted` hält fest, dass sie nicht noch einmal gemeldet werden.
+// Weg b: Die Zeilen einer Teilabrechnung werden übernommen, ihre Lücken und Spuren mit. Die Hinweise zu den Lücken entstehen
+// in der übernehmenden Abrechnung, mit deren Monaten (Durchsicht B1); die Teilabrechnung meldet sie nicht.
 export function adoptLedger(into: VatLedger, from: VatLedger): void {
-  for (const [row, gap] of from.gaps) { into.gaps.set(row, gap); into.adopted.add(row) }
+  for (const [row, gap] of from.gaps) into.gaps.set(row, gap)
   for (const [id, gap] of from.itemGaps) if (!into.itemGaps.has(id)) into.itemGaps.set(id, gap)
-  for (const row of from.adopted) into.adopted.add(row)
   // Spuren getrennt halten: Eine Position kann in der Teilabrechnung und hier verteilt sein.
   for (const [key, vat] of from.expected) into.expected.set(`${key}@part`, vat)
   for (const [key, list] of from.rows) into.rows.set(`${key}@part`, [...(into.rows.get(`${key}@part`) ?? []), ...list])
@@ -172,10 +171,9 @@ export function adoptLedger(into: VatLedger, from: VatLedger): void {
   for (const s of from.gapSources) into.gapSources.add(`${s}@part`)
 }
 
-// Zeilen einer Teilabrechnung (Weg b) sind dort über `makeRow` entstanden; übernommen tragen sie die Marke weiter und
-// gelten als übernommen (keine zweiten Hinweise).
-export function adoptRows(into: VatLedger, rows: readonly SettlementRow[]): BuiltRow[] {
-  for (const r of rows) into.adopted.add(r)
+// Zeilen einer Teilabrechnung (Weg b) sind dort über `makeRow` entstanden; übernommen tragen sie die Marke weiter. Ihre
+// Lücken stehen nach `adoptLedger` im Ledger der übernehmenden Abrechnung.
+export function adoptRows(rows: readonly SettlementRow[]): BuiltRow[] {
   return rows as BuiltRow[]
 }
 

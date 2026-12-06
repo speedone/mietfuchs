@@ -95,7 +95,6 @@ test('Spur: Teilquellen zählen mit ihrer Erwartung; Weg b hält die Spuren der 
   const into = createVatLedger()
   const gapRow = makeRow(draft(), { kind: 'unknown', gap: { subject: undefined, label: 'x', fix: 'item' } }, { ledger, source: src, side: 'tenant', tenancyId: 't', show: 'always' })
   adoptLedger(into, ledger)
-  assert.equal(into.adopted.has(gapRow), true)
   assert.equal(into.gaps.has(gapRow), true)
   assert.equal(into.expected.get(`${sourceKey(carry)}@part`), 0)
   assert.equal(into.expected.has(sourceKey(carry)), false)

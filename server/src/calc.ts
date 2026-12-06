@@ -11518,12 +11518,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const mergedParts: SnapshotHeatingPart[] = []
   const deadlineP = settlementDeadline(period)
   const mergeHeatingPart = (sub: ComputedSettlement, part: SnapshotHeatingPart): void => {
-    // Lücken und Spuren der Teilabrechnung kommen mit; ihre Hinweise kommen aus ihr selbst (unten), nicht ein zweites Mal.
+    // Lücken und Spuren der Teilabrechnung kommen mit. Ob eine Lücke sperrt, entscheidet diese Abrechnung mit ihren Monaten
+    // (`inputUnknownNotices`); die Teilabrechnung meldet dazu nichts (Durchsicht B1).
     const subLedger = settlementVatLedger(sub)
     if (subLedger) adoptLedger(vat, subLedger)
     for (const s of sub.statements) {
       if (s.rows.length === 0) continue
-      adoptRows(vat, s.rows)
       const own = statements.get(s.tenancyId)
       if (own) {
         own.rows.push(...s.rows)
@@ -11546,7 +11546,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           { kind: 'tenancy', id: s.tenancyId })
       }
     }
-    landlordRows.push(...adoptRows(vat, sub.landlord.rows))
+    landlordRows.push(...adoptRows(sub.landlord.rows))
     for (const u of sub.undistributed ?? []) {
       const entry = undistributedByError.get(u.costItemId) ?? { codes: new Set<string>(), tenancyIds: new Set<string>() }
       for (const c of u.codes) entry.codes.add(c)
@@ -12516,13 +12516,17 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // zurückfällt, hat kein Netto, das falsch würde. Grundsteuer, Versicherung und „laut Gemeinschaftsabrechnung“ gelten ohne
   // Angabe als „keine“ (`inputVatAssumedNone`). Brennstoff, Vorrat und Übertrag aus einer anderen Heizperiode kommen mit der
   // Heizung (S1-6d); hier nur Positionen der Liste.
+  // Weg b (Durchsicht B1): Die Teilabrechnung einer Heizperiode meldet nichts. Ihre Zeilen und Lücken übernimmt die Abrechnung
+  // des Objekts (`adoptLedger`) und entscheidet mit ihren eigenen Monaten; die der Heizperiode (Mai bis April) übersähen eine
+  // Option, die erst danach beginnt, und sperrten bei einer, die vorher endet.
   const inputUnknownNotices = (): void => {
+    if (scope === 'heatingPart') return
     const hits = new Map<string, string[]>()
     for (const st of result.statements) {
       const t = partTenancies.find((x) => x.id === st.tenancyId)
       if (!t || !chargeMonths(t).some((m) => m.vat.taxable && m.vat.rate !== 0)) continue
       for (const row of st.rows) {
-        if (row.shareCents === 0 || vat.adopted.has(row)) continue
+        if (row.shareCents === 0) continue
         const gap = vat.gaps.get(row)
         if (gap?.fix !== 'item' || !gap.subject) continue
         const names = hits.get(gap.subject.id) ?? []
@@ -12537,7 +12541,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const t = partTenancies.find((x) => x.id === st.tenancyId)
       if (!t || !chargeMonths(t).some((m) => m.vat.taxable && m.vat.rate !== 0)) continue
       for (const row of st.rows) {
-        if (row.shareCents === 0 || vat.adopted.has(row)) continue
+        if (row.shareCents === 0) continue
         const d = vat.gaps.get(row) ?? vat.itemGaps.get(row.costItemId)
         if (!d || d.fix === 'item') continue
         const key = `${d.subject?.id ?? ''}|${d.label}`

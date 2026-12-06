@@ -651,9 +651,12 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     übersetzt dort nicht; für `st.rows` verbietet ein Wächter in row-vat.test.ts `rows.push({` außerhalb der Fabrik
     (erlaubt nur die Kürzung nach § 12 HeizkostenV, `cutOf.rows`). **Ledger nach Objektidentität**: Eine Kopie einer Zeile
     (`{ ...r }`) verlöre ihre Lücke; Weg b übernimmt Zeilen, Lücken und Spuren der Teilabrechnung (`settlementVatLedger`,
-    `adoptLedger`), ihre Hinweise kommen aus der Teilabrechnung. `SettlementOptions.onVatTrace` gibt die Spuren für die
+    `adoptLedger`); ob eine Lücke sperrt (`vat.input-unknown`), entscheidet die Abrechnung des Objekts mit ihren eigenen
+    Monaten, die Teilabrechnung meldet nichts (Durchsicht B1: die Monate der Heizperiode übersahen eine Option, die erst danach
+    beginnt). `SettlementOptions.onVatTrace` gibt die Spuren für die
     Invariante I9 heraus (invariant-vat-quelle.test.ts: je Quelle ohne Lücke Σ Steuer der Zeilen = Erwartung, jede Zeile
-    in genau einer Spur; dazu I3 mit Steuer je Lieferung über zwei Heizperioden; fuel-stock-invariant.test.ts prüft die
+    in genau einer Spur, jede Lücke mit Anteil bei einem Mieter mit steuerpflichtigem Monat dieser Abrechnung ein sperrender
+    Hinweis und keiner ohne, `vatNoticeProblems`; dazu I3 mit Steuer je Lieferung über zwei Heizperioden; fuel-stock-invariant.test.ts prüft die
     Steuer des Vorrats: Übergabe an die Folgeperiode, Teil im Endbestand plus verbrauchter Teil je Lieferung, Heizzeilen
     = Positionen + Anfangs- − Endbestand). **Eingefrorener Übertrag**: Gilt sein
     eingefrorener Betrag, gilt auch seine Steuer (`heating[].fuel.carries[].inputVatCents`); fehlt sie im Stand, wird sie
