@@ -11,8 +11,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { appendIssuedInvoice, type NewIssuedInvoice } from '../src/db/issuedInvoices.ts'
-import { archivedInvoices, codesOfNumber, invoiceBlockers, invoiceModelOf, parkingIn, PREPAYMENT_UNKNOWN_SENTENCE, splitAddress, toCii, type InvoiceContext } from '../src/invoice.ts'
+import { archivedInvoices, codesOfNumber, invoiceBlockers, invoiceModelOf, issueInvoice, parkingIn, PREPAYMENT_UNKNOWN_SENTENCE, splitAddress, toCii, type InvoiceContext } from '../src/invoice.ts'
 import type { Statement, TenancyVatStep } from '../../shared/types.ts'
+import { sql } from 'drizzle-orm'
+import { tenancies, units } from '../src/db/schema.ts'
+import { documentsDir } from '../src/documents.ts'
+import { CODE_ALPHABET } from '../../shared/invoiceNumber.ts'
 
 const settleOption = (o: OptionVariant = {}) => computeSettlement(snapshotOf(caseCOption(o), o.year ?? VAT_CASE_YEAR))
 const shopOf = (o: OptionVariant = {}): Statement => settleOption(o).statements.find((st) => st.tenancyId === 't-laden') ?? assert.fail('Laden fehlt')
@@ -186,6 +190,57 @@ test('D6: geltend ist die Rechnung, die keine andere berichtigt, nicht die mit d
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+// Ein frischer Bestand mit dem Laden aus Fall C (`t-laden` in `objekt-1`), ohne Kurzzeichen; dazu im Archiv eine
+// Rechnung eines anderen Objekts und Mietverhältnisses mit den Kurzzeichen AAAA und CCCC (aus einer späteren Sicherung).
+async function withShopStock(work: (opened: Awaited<ReturnType<typeof openFreshDatabase>>, dir: string) => Promise<void>): Promise<void> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-ausstellen-'))
+  const opened = await openFreshDatabase(dir)
+  try {
+    await opened.write(async (db) => {
+      await db.insert(units).values({ propertyId: 'objekt-1', id: 'laden', name: 'Laden', areaM2: 100, participates: true })
+      await db.insert(tenancies).values({ id: 't-laden', unitId: 'laden', tenantName: 't-laden', persons: 0, start: '2020-01-01' })
+      await appendIssuedInvoice(db, {
+        number: 'AAAA-B-2025-CCCC-20260310120000', kind: 'B', propertyId: 'objekt-weg', tenancyId: 't-weg', period: '2025-01', plantId: null,
+        issuedAt: '2026-03-10T12:00:00.000Z', corrects: null, reason: null, fingerprint: 'a'.repeat(64), model: JSON.stringify({ issuedOn: '2026-03-10' }), eInvoice: false,
+      })
+    })
+    await work(opened, dir)
+  } finally {
+    opened.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+const issueShop = (dir: string, random: () => number, newId = () => 'dok-1') => ({
+  statement: shopOf(), ctx: ctxOf(), at: '2026-03-15T09:30:12.000Z', issuedOn: '2026-03-15', propertyId: 'objekt-1',
+  periodKey: '2025-01', calendar: true, dataDir: dir, newId, random,
+})
+
+test('D5: ein neues Kurzzeichen nimmt keines aus dem Archiv (issued_invoices), auch wenn kein Datensatz es mehr trägt', async () => {
+  await withShopStock(async (opened, dir) => {
+    // Je vier Ziehungen ein Zeichen: zuerst AAAA (Objekt im Archiv), dann BBBB; fürs Mietverhältnis CCCC (Archiv), dann DDDD.
+    let draws = 0
+    const random = () => CODE_ALPHABET.indexOf('ABCD'[Math.min(3, Math.floor(draws++ / 4))] ?? 'A') / CODE_ALPHABET.length
+    const result = await opened.write((db) => issueInvoice(db, issueShop(dir, random)))
+    if (!('number' in result)) return assert.fail(JSON.stringify(result.blockers))
+    assert.deepEqual(codesOfNumber(result.number), { propertyCode: 'BBBB', tenancyCode: 'DDDD' })
+    assert.equal(draws, 16, 'je Kurzzeichen ein verworfener Versuch')
+  })
+})
+
+test('D1: scheitert der Eintrag der E-Rechnung in documents, geht die geschriebene XML wieder weg', async () => {
+  await withShopStock(async (opened, dir) => {
+    await opened.write((db) => db.run(sql.raw("CREATE TRIGGER d1_block BEFORE INSERT ON documents BEGIN SELECT RAISE(ABORT, 'D1-Probe'); END")))
+    await assert.rejects(opened.write((db) => issueInvoice(db, issueShop(dir, () => 0.5))), /insert into "documents"/)
+    const files = fs.existsSync(documentsDir(dir)) ? fs.readdirSync(documentsDir(dir)) : []
+    assert.deepEqual(files, [], 'keine Datei ohne Zeile')
+    // Ohne die Sperre wird ausgestellt, mit genau einer Datei.
+    await opened.write((db) => db.run(sql.raw('DROP TRIGGER d1_block')))
+    const result = await opened.write((db) => issueInvoice(db, issueShop(dir, () => 0.5)))
+    assert.ok('number' in result && result.invoice.eInvoiceFile !== null, JSON.stringify(result))
+    assert.equal(fs.readdirSync(documentsDir(dir)).length, 1)
+  })
 })
 
 test('V1: Guthaben ohne Zahlungsanweisung (BG-16) und ohne IBAN, BT-20 sagt Erstattung bzw. Verrechnung', () => {

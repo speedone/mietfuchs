@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
+import { sql } from 'drizzle-orm'
 import type { EInvoiceView, Property, Settlement, Statement, Tenancy, TenancyVatStep, Unit } from '../../shared/types.ts'
 import { type Server, inDatabase, jsonOf, removeDataDir, startServerIn } from '../testing/api.ts'
 import { documents, issuedInvoices } from '../src/db/schema.ts'
@@ -186,6 +187,24 @@ test('D1: lesbare Fassung nach Löschen des Mietverhältnisses: Dokument ohne Be
     assert.deepEqual([doc.tenancyId, doc.unitId, doc.kind], [null, null, 'rechnung'])
     const files = fs.readdirSync(path.join(s.dataDir, 'dokumente'))
     assert.deepEqual(files, [doc.file])
+  })
+})
+
+test('D1: scheitert der Eintrag der lesbaren Fassung in documents, geht die geschriebene PDF wieder weg', async () => {
+  await withServer(async (s) => {
+    await shopAndFlat(s, { amountCents: 40000 })
+    const [number] = (await close(s)).invoices.issued
+    const dir = path.join(s.dataDir, 'dokumente')
+    const before = fs.existsSync(dir) ? fs.readdirSync(dir) : []
+    // Gezielt ungültiger Zustand: Die Datenbank lehnt jede neue Zeile in documents ab.
+    await inDatabase(s, (db) => db.run(sql.raw("CREATE TRIGGER d1_block BEFORE INSERT ON documents BEGIN SELECT RAISE(ABORT, 'D1-Probe'); END")))
+    const res = await postPdf(s, number)
+    assert.ok(res.status >= 500, `${res.status} ${await res.clone().text()}`)
+    assert.deepEqual(fs.existsSync(dir) ? fs.readdirSync(dir) : [], before, 'keine Datei ohne Zeile')
+    assert.deepEqual((await inDatabase(s, (db) => db.select().from(documents))).filter((d) => d.issuedInvoiceNumber === number), [])
+    await inDatabase(s, (db) => db.run(sql.raw('DROP TRIGGER d1_block')))
+    assert.equal((await postPdf(s, number)).status, 201, 'danach geht es')
+    assert.equal(fs.readdirSync(dir).length, before.length + 1)
   })
 })
 
