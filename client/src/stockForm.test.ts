@@ -35,6 +35,17 @@ test('Erste Heizperiode: Anfangsbestand mit Wert, kg, CO₂-Kosten und Frage nac
   expect(stockBody({ ...f, openingQuantity: 'viel' }, leer)).toEqual({ error: 'Bitte prüfen Sie „Anfangsbestand“: keine Zahl ab 0.' })
 })
 
+// #316 S1-6d: Mit einem Mieter mit Umsatzsteuer fragt die Karte die im Wert des Anfangsbestands enthaltene Steuer; ohne
+// ihn gibt es das Feld nicht, und nichts wird geschickt.
+test('Anfangsbestand: enthaltene Umsatzsteuer nur mit Mieter mit Umsatzsteuer, höchstens der Wert', () => {
+  const f = { ...stockToForm(leer), unit: 'l' as const, openingQuantity: '1000', openingCost: '1.190,00', openingVat: '190,00' }
+  expect(stockBody(f, leer, true)).toMatchObject({ body: { openingCostCents: 119000, openingVatCents: 19000 } })
+  expect(stockBody({ ...f, openingVat: '' }, leer, true)).toMatchObject({ body: { openingVatCents: null } })
+  expect(stockBody(f, leer)).not.toHaveProperty('body.openingVatCents')
+  expect(stockBody({ ...f, openingVat: '1.200,00' }, leer, true)).toEqual({ error: 'Die Umsatzsteuer des Anfangsbestands kann nicht höher sein als sein Wert.' })
+  expect(stockToForm({ ...leer, row: { ...leer.row, openingVatCents: 19000 } }).openingVat).toBe('190,00')
+})
+
 test('Folgeperiode: Der Anfangsbestand kommt aus der Vorperiode und wird nicht geschickt', () => {
   const folge: StockView = { ...leer, derived: { value: BESTAND.closing, period: periodKey('2025-01'), label: '2025', frozen: true } }
   const r = stockBody({ ...stockToForm(folge), unit: 'l', closingQuantity: '900' }, folge)

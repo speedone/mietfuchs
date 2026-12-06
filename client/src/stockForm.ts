@@ -39,6 +39,8 @@ export type StockForm = {
   openingCost: string
   openingKg: string
   openingCo2: string
+  // #316 S1-6d: die im Wert enthaltene Umsatzsteuer, nur mit einem Mieter mit Umsatzsteuer gefragt.
+  openingVat: string
   before2023: Before2023
   closingQuantity: string
   measuredOn: string
@@ -58,6 +60,7 @@ export function stockToForm(view: StockView): StockForm {
     openingCost: centsText(r.openingCostCents),
     openingKg: numberText(r.openingEmissionsKg),
     openingCo2: centsText(r.openingCo2Cents),
+    openingVat: centsText(r.openingVatCents),
     before2023: r.openingInvoicedBefore2023 === null ? '' : r.openingInvoicedBefore2023 ? 'yes' : 'no',
     closingQuantity: numberText(r.closingQuantity),
     measuredOn: r.closingMeasuredOn ?? '',
@@ -65,7 +68,8 @@ export function stockToForm(view: StockView): StockForm {
   }
 }
 
-export function stockBody(form: StockForm, view: StockView): { body: Record<string, unknown> } | { error: string } {
+// `vat`: Das Objekt hat einen Mieter mit Umsatzsteuer; nur dann geht die Steuer des Anfangsbestands mit (#316 S1-6d).
+export function stockBody(form: StockForm, view: StockView, vat = false): { body: Record<string, unknown> } | { error: string } {
   const errors: string[] = []
   const quantity = (text: string, label: string): number | null => {
     if (text.trim() === '') return null
@@ -95,6 +99,11 @@ export function stockBody(form: StockForm, view: StockView): { body: Record<stri
     body.openingCostCents = money(form.openingCost, 'Wert des Anfangsbestands')
     body.openingEmissionsKg = quantity(form.openingKg, 'CO₂ des Anfangsbestands (kg)')
     body.openingCo2Cents = money(form.openingCo2, 'CO₂-Kosten des Anfangsbestands')
+    if (vat) {
+      body.openingVatCents = money(form.openingVat, 'Umsatzsteuer des Anfangsbestands')
+      const cost = body.openingCostCents
+      if (typeof body.openingVatCents === 'number' && typeof cost === 'number' && body.openingVatCents > cost) errors.push('Die Umsatzsteuer des Anfangsbestands kann nicht höher sein als sein Wert.')
+    }
     body.openingInvoicedBefore2023 = form.before2023 === '' ? null : form.before2023 === 'yes'
     if (view.askAlreadySettled && form.alreadySettled !== '') body.openingAlreadySettled = form.alreadySettled === 'yes'
   }
