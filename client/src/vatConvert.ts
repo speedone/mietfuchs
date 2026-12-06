@@ -60,6 +60,8 @@ function offTextOf(rows: readonly PreviewRow[]): string | null {
   return `Netto und Umsatzsteuer ergeben gerundet nicht genau den bisherigen Betrag (${parts.join('; ')}). Prüfen Sie den Nettobetrag im Mietvertrag und tragen Sie ihn nach dem Umstellen von Hand ein, wenn er abweicht.`
 }
 
+// Beschriftung des Knopfs in der Liste der Mietverhältnisse; Hinweise zitieren sie (Wächter quotedLabels.test.ts).
+export const VAT_CONVERT_BUTTON = 'Beträge auf netto umstellen …'
 export const STAFFEL_CONVERT_NOTE = 'Bis zum Umstellen rechnet Mietfuchs mit den erfassten Beträgen als Beträgen einschließlich Umsatzsteuer.'
 export const STAFFEL_CONVERT_CHECK = 'Umsatzsteuer: Beträge netto erfasst'
 

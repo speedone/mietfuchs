@@ -9,6 +9,7 @@ import { api, ApiError, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { coversWaterNote } from '../heatingPeriodForm'
 import { PARKING_HINTS, PARKING_OPTIONS, parkingBody, parkingFormOf, type ParkingForm } from '../parkingForm'
 import { vatBody, vatFormOf, type VatField, type VatForm } from '../vatForm'
+import { VAT_CONVERT_BUTTON } from '../vatConvert'
 import type { Problem } from '../formProblems'
 import VatTenancyFields from '../components/VatTenancyFields'
 import { amountGroups, COST_MODEL_QUESTION, costModelSaveQuestions, partialFlatRateNote, FLAT_RATE_TAKEOVER_LABEL, FLAT_RATE_TAKEOVER_TEXT, offersFlatRateTakeover, offersPrepaymentTakeback, PREPAYMENT_TAKEBACK_LABEL, prepaymentTakebackText, takeBackAsPrepayment, takeOverAsFlatRate } from '../costModelForm'
@@ -769,7 +770,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         {pendingConversion(t) !== null && (
           <div className="cell-sub no-print">
             <button type="button" className="btn ghost small" onClick={() => setVatConvertFor(t.id)}>
-              Beträge auf netto umstellen …{' '}<span className="sr-only">für {t.tenantName}</span>
+              {VAT_CONVERT_BUTTON}{' '}<span className="sr-only">für {t.tenantName}</span>
             </button>
           </div>
         )}
