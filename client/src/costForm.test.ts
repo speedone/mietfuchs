@@ -1886,3 +1886,33 @@ test('#316 Durchsicht M1: „nur Gewerbe laut Vertrag“ bietet nur Fläche, Ein
   expect(costKeyOptions(['strom'], 'meter', false, [], GEWERBE_ONLY_CATEGORY)).toContain('meter')
   expect(costKeyOptions(['strom'], 'area', false, [])).toContain('meter')
 })
+
+// Enthaltene Umsatzsteuer (#316, Plan S1-4.3): ohne Angabe kein Schlüssel im Rumpf, mit Angabe die drei Felder.
+describe('Umsatzsteuer an der Kostenposition', () => {
+  const units = [{ id: 'u1', propertyId: 'objekt-1', name: 'Laden', areaM2: 80, participates: true }]
+  const item: CostItemOf = { id: 'c1', propertyId: 'objekt-1', period: periodKey('2026-01'), category: 'Hauswart', description: 'Hauswart', amountCents: 238000, key: 'area' }
+  test('eine Position ohne Angabe schickt keinen Schlüssel dazu', () => {
+    const built = buildBody(itemToFormOf(item), units, 2026)
+    if (!('body' in built)) throw new Error(built.error)
+    expect(['inputVatCents', 'inputVatByRate', 'invoiceDate'].filter((k) => k in built.body)).toEqual([])
+  })
+  test('19 % herausgerechnet: Steuer, Satz und Rechnungsdatum gehen mit', () => {
+    const form = { ...itemToFormOf(item), inputVat: { choice: 'rate' as const, amount: '', rate: 19, parts: [], invoiceDate: '2026-03-01' } }
+    const built = buildBody(form, units, 2026)
+    if (!('body' in built)) throw new Error(built.error)
+    expect(built.body).toMatchObject({ inputVatCents: 38000, invoiceDate: '2026-03-01' })
+  })
+  test('gespeicherte Angabe entfernt: null, damit der Server sie löscht', () => {
+    const stored = { ...item, inputVatCents: 0 }
+    const form = itemToFormOf(stored)
+    expect(form.inputVat?.choice).toBe('none')
+    const built = buildBody({ ...form, inputVat: { ...form.inputVat!, choice: '' } }, units, 2026)
+    if (!('body' in built)) throw new Error(built.error)
+    expect(built.body).toMatchObject({ inputVatCents: null, inputVatByRate: null, invoiceDate: null })
+  })
+  test('Teilbeträge, die den Betrag nicht treffen, sind eine Meldung am Feld', () => {
+    const form = { ...itemToFormOf(item), inputVat: { choice: 'parts' as const, amount: '', rate: null, parts: [{ rate: 19, net: '100,00' }], invoiceDate: '' } }
+    const built = buildBody(form, units, 2026)
+    expect('problems' in built && built.problems.map((p) => p.field)).toEqual(['inputVat'])
+  })
+})

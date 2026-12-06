@@ -33,6 +33,7 @@ import { allowsPaidOn, isPaidOnDate, paidOnQuestions, paidOnSpan, paidOnYear, st
 import { RESERVE_WITHDRAWAL_CATEGORY } from '../../shared/categories.ts'
 import { allowsSpread, isSpreadYears, spreadOptions, spreadQuestions, spreadRates } from '../../shared/spread.ts'
 import { andList } from '../../shared/wording.ts'
+import { inputVatFormOf, inputVatOf, type InputVatForm } from './inputVatForm'
 import type { Problem } from './formProblems'
 import type { StaleFields } from './staleRecord'
 import { flatIdsWithRooms } from './unitForm'
@@ -42,6 +43,10 @@ export { aiPositionDefaults, aiPositionPreselect, lastExternalBasis, type AiPosi
 
 export type ItemForm = {
   id?: string
+  // Enthaltene Umsatzsteuer und Rechnungsdatum (#316, S1-4.3, inputVatForm.ts); `inputVatHad`: eine Angabe ist gespeichert,
+  // dann geht auch „nicht angegeben“ mit (als `null`). Ohne beides geht kein Schlüssel mit.
+  inputVat?: InputVatForm
+  inputVatHad?: boolean
   category: string
   description: string
   vendor: string
@@ -203,6 +208,8 @@ export const COST_STALE_FIELDS: StaleFields = {
 export function itemToForm(i: CostItem): ItemForm {
   return {
     id: i.id,
+    inputVat: inputVatFormOf(i),
+    inputVatHad: i.inputVatCents != null || i.invoiceDate != null,
     category: i.category,
     description: i.description,
     vendor: i.vendor ?? '',
@@ -898,8 +905,8 @@ function draftOf(form: ItemForm, units: Unit[], tenancies: Tenancy[] | undefined
 // Belegbuchung und KI-Auswertung nie vorbelegen.
 // Dazu Bezugszähler und Rest (#98): die Angabe, wo das Formular sie zeigt (`showsMeterRest`), sonst `null`, das eine
 // gespeicherte entfernt.
-export type FormBody = CostItemBody & { spreadYears: SpreadYears | null; meterRest: MeterRest | null; roomSplit: RoomSplit | null; includesWater: boolean; doneByCaretaker: boolean }
-export function buildCostItemBody(form: ItemForm, units: Unit[], period: number | BillingPeriod, tenancies?: Tenancy[], plantEnergy?: HeatingEnergy): { error: string } | { body: FormBody } | { error: string, problems: Problem<'participants' | 'meterRest'>[] } {
+export type FormBody = CostItemBody & Partial<Pick<CostItem, 'inputVatCents' | 'inputVatByRate' | 'invoiceDate'>> & { spreadYears: SpreadYears | null; meterRest: MeterRest | null; roomSplit: RoomSplit | null; includesWater: boolean; doneByCaretaker: boolean }
+export function buildCostItemBody(form: ItemForm, units: Unit[], period: number | BillingPeriod, tenancies?: Tenancy[], plantEnergy?: HeatingEnergy): { error: string } | { body: FormBody } | { error: string, problems: Problem<'participants' | 'meterRest' | 'inputVat'>[] } {
   // Eine Jahreszahl ist das Kalenderjahr (Tests, Kalenderobjekt); sonst der gewählte Zeitraum (#208).
   const p = typeof period === 'number' ? calendarYearPeriod(period) : period
   // Eine abgewählte Wohnung ohne Antwort (#258): „Speichern“ meldet es am Feld, wie jede Pflichtangabe.
@@ -911,9 +918,22 @@ export function buildCostItemBody(form: ItemForm, units: Unit[], period: number 
   const rest = meterRestProblems(form, units)
   if (rest.length > 0) return { error: rest.map((x) => x.text).join(' '), problems: rest }
   const result = costItemBody(draftOf(form, units, tenancies, p), units, p.key)
+  const vat = 'body' in result ? inputVatBody(form, result.body.amountCents) : {}
+  if ('problem' in vat) return { error: vat.problem, problems: [{ field: 'inputVat', short: 'Bitte prüfen', text: vat.problem }] }
   return 'body' in result
-    ? { body: { ...withSpread(withKeyAgreement(withContractAgreement(withOperatingPower(result.body, form, plantEnergy), form, units, tenancies, p), form, units, tenancies, p), form), meterRest: showsMeterRest(form) ? form.meterRest : null, roomSplit: form.key === 'meter' && form.roomSplit === 'persons' ? 'persons' : null, includesWater: showsIncludesWater(form) && form.includesWater, doneByCaretaker: isCaretakerTask(form.category) && form.doneByCaretaker } }
+    ? { body: { ...vat, ...withSpread(withKeyAgreement(withContractAgreement(withOperatingPower(result.body, form, plantEnergy), form, units, tenancies, p), form, units, tenancies, p), form), meterRest: showsMeterRest(form) ? form.meterRest : null, roomSplit: form.key === 'meter' && form.roomSplit === 'persons' ? 'persons' : null, includesWater: showsIncludesWater(form) && form.includesWater, doneByCaretaker: isCaretakerTask(form.category) && form.doneByCaretaker } }
     : result
+}
+
+// ---------- Enthaltene Umsatzsteuer (#316, S1-4.3) ----------
+// Ohne Angabe und ohne Gespeichertes kein Schlüssel: Eine Position ohne Umsatzsteuer wird gespeichert wie bisher.
+function inputVatBody(form: ItemForm, amountCents: number): Partial<Pick<CostItem, 'inputVatCents' | 'inputVatByRate' | 'invoiceDate'>> | { problem: string } {
+  const f = form.inputVat
+  const empty = f === undefined || (f.choice === '' && f.invoiceDate === '')
+  if (empty && form.inputVatHad !== true) return {}
+  const vat = f === undefined ? { inputVatCents: null, inputVatByRate: null } : inputVatOf(f, amountCents)
+  if ('problem' in vat) return vat
+  return { ...vat, invoiceDate: f !== undefined && f.invoiceDate !== '' ? f.invoiceDate : null }
 }
 
 // ---------- Vom Mieter als Hauswart erledigt (#830, Durchsicht M2) ----------
@@ -1281,7 +1301,7 @@ export const paidOnTenDayHint = (form: Pick<ItemForm, 'paidOn' | 'category'>): b
 // Die Angaben der Kostenposition, die ein eigenes Feld haben, alle auf einmal (#346, Schritt 3, Durchsicht S1):
 // Beschreibung, Betrag (leer oder keine Zahl), Lohnanteil (dieselbe Regel wie in shared/costItem.ts) und Ziel.
 // `participants`: die Warum-Frage unter einer abgewählten Wohnung (#258).
-export type CostField = 'category' | 'description' | 'amount' | 'labor35a' | 'target' | 'participants' | 'meterRest'
+export type CostField = 'category' | 'description' | 'amount' | 'labor35a' | 'target' | 'participants' | 'meterRest' | 'inputVat'
 export function costFieldProblems(form: { description: string; amount: string; labor35a: string; category: string }, target: { text: string; short: string } | null): Problem<CostField>[] {
   const problems: Problem<CostField>[] = []
   // Leer nur, wenn ein Beleg keine Kostenart nannte (#490 PR 3): Die Auswahl zeigt dann die leere Wahl.

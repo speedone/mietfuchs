@@ -50,7 +50,7 @@ export default function PropertyVatFields({ form, onChange, saved, landlord, fie
               <button type="button" className="icon-btn danger" title="Zeile entfernen" aria-label="Zeile entfernen" onClick={() => set({ steps: form.steps.filter((_, k) => k !== i) })}>🗑</button>
             </div>
           ))}
-          <button type="button" className="btn small secondary field-add" onClick={() => set({ steps: [...form.steps, { from: '', status: 'regular' }] })}>+ Status ab Tag …</button>
+          <button type="button" className="btn small secondary field-add" onClick={() => set({ steps: [...form.steps, { from: '', status: 'regular' }] })}>+ weiterer Status ab Tag …</button>
           <div className="field-grid">
             <Field label="Steuernummer" width="m" {...field('taxNumber')}>
               <input value={form.taxNumber} maxLength={TAX_NUMBER_MAX} onChange={(e) => set({ taxNumber: e.target.value })} />

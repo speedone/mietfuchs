@@ -1,0 +1,99 @@
+// Enthaltene Umsatzsteuer an der Kostenposition (#316, Plan S1-4.3): Knöpfe nach dem Register, Teilbeträge, wann das
+// Feld erscheint, Gebühren und Vorbelegung.
+import { describe, expect, it } from 'vitest'
+import type { CostItem, Tenancy, Unit } from './types'
+import {
+  EMPTY_INPUT_VAT_FORM, hasVatTenancyIn, inputVatFormOf, inputVatOf, INPUT_VAT_CHOICE_OPTIONS, municipalAsk, presetNone,
+  rateButtons, showsInputVat, type InputVatForm,
+} from './inputVatForm'
+
+const form = (over: Partial<InputVatForm>): InputVatForm => ({ ...EMPTY_INPUT_VAT_FORM, ...over })
+
+describe('inputVatOf', () => {
+  it('leer heißt nicht angegeben, keine heißt 0', () => {
+    expect(inputVatOf(form({}), 238000)).toEqual({ inputVatCents: null, inputVatByRate: null })
+    expect(inputVatOf(form({ choice: 'none' }), 238000)).toEqual({ inputVatCents: 0, inputVatByRate: null })
+  })
+  it('Hauswart 2.380,00 mit 19 %', () => {
+    expect(inputVatOf(form({ choice: 'rate', rate: 19 }), 238000)).toEqual({ inputVatCents: 38000, inputVatByRate: [{ rate: 19, included: true, netCents: 200000, vatCents: 38000 }] })
+  })
+  it('Wasser 535,00 mit 7 %', () => {
+    expect(inputVatOf(form({ choice: 'rate', rate: 7 }), 53500)).toMatchObject({ inputVatCents: 3500 })
+  })
+  it('E25: 2.380,00 mit 16 % (Rechnungsdatum 2020-08-15)', () => {
+    expect(inputVatOf(form({ choice: 'rate', rate: 16 }), 238000)).toMatchObject({ inputVatCents: 32828 })
+  })
+  it('Betrag von Hand: Euro, zwischen 0 und dem Betrag', () => {
+    expect(inputVatOf(form({ choice: 'amount', amount: '380,00' }), 238000)).toEqual({ inputVatCents: 38000, inputVatByRate: null })
+    expect(inputVatOf(form({ choice: 'amount', amount: '3000,00' }), 238000)).toHaveProperty('problem')
+    expect(inputVatOf(form({ choice: 'amount', amount: 'x' }), 238000)).toHaveProperty('problem')
+  })
+  it('Stadtwerke aus Teilbeträgen: Wasser 500,00 netto 7 %, Abwasser 300,00 netto 19 %', () => {
+    const r = inputVatOf(form({ choice: 'parts', parts: [{ rate: 7, net: '500,00' }, { rate: 19, net: '300,00' }] }), 89200)
+    expect(r).toEqual({ inputVatCents: 9200, inputVatByRate: [{ rate: 7, included: false, netCents: 50000, vatCents: 3500 }, { rate: 19, included: false, netCents: 30000, vatCents: 5700 }] })
+  })
+  it('Teilbeträge treffen den Betrag nicht', () => {
+    const r = inputVatOf(form({ choice: 'parts', parts: [{ rate: 7, net: '500,00' }] }), 89200)
+    expect(r).toHaveProperty('problem')
+    expect('problem' in r && r.problem).toMatch(/535,00\s€.*892,00\s€/)
+  })
+  it('Gutschrift trägt die Steuer mit Vorzeichen', () => {
+    expect(inputVatOf(form({ choice: 'rate', rate: 19 }), -11900)).toMatchObject({ inputVatCents: -1900 })
+  })
+})
+
+describe('Knöpfe und Vorbelegung', () => {
+  it('E25: Knöpfe heißen nach dem Register, am Rechnungsdatum, sonst am Ende der Leistung', () => {
+    expect(rateButtons('Hauswart', { invoiceDate: '2020-08-15', serviceTo: null, periodTo: '2020-12-31' }).map((b) => b.label)).toEqual(['16 % herausrechnen', '5 % herausrechnen'])
+    expect(rateButtons('Hauswart', { invoiceDate: '', serviceTo: '2026-06-30', periodTo: '2026-12-31' }).map((b) => b.rate)).toEqual([19, 7])
+  })
+  it('bei Wasser/Abwasser steht 7 % zuerst, vorausgewählt ist nichts', () => {
+    expect(rateButtons('Wasser/Abwasser', { invoiceDate: '2026-03-01', serviceTo: null, periodTo: '2026-12-31' }).map((b) => b.rate)).toEqual([7, 19])
+    expect(inputVatFormOf({}).choice).toBe('')
+  })
+  it('Müll fragt nach dem Bescheid, Grundsteuer nicht', () => {
+    expect(municipalAsk('Müllabfuhr')).toBe(true)
+    expect(municipalAsk('Straßenreinigung')).toBe(true)
+    expect(municipalAsk('Wasser/Abwasser')).toBe(true)
+    expect(municipalAsk('Niederschlagswasser')).toBe(true)
+    expect(municipalAsk('Grundsteuer')).toBe(false)
+  })
+  it('Grundsteuer, Versicherung und Gemeinschaftsabrechnung: „keine“ vorbelegt, Gebühren nie', () => {
+    expect(presetNone({ category: 'Grundsteuer', key: 'area' })).toBe(true)
+    expect(presetNone({ category: 'Sach- und Haftpflichtversicherung', key: 'area' })).toBe(true)
+    expect(presetNone({ category: 'Hausreinigung', key: 'external' })).toBe(true)
+    expect(presetNone({ category: 'Müllabfuhr', key: 'external' })).toBe(false)
+    expect(presetNone({ category: 'Hauswart', key: 'area' })).toBe(false)
+  })
+  it('jede gespeicherte Angabe steht in den Optionen und wird wieder dieselbe', () => {
+    const stored: Pick<CostItem, 'inputVatCents' | 'inputVatByRate' | 'invoiceDate'>[] = [
+      { inputVatCents: 0 },
+      { inputVatCents: 38000, inputVatByRate: [{ rate: 19, included: true, netCents: 200000, vatCents: 38000 }], invoiceDate: '2026-03-01' },
+      { inputVatCents: 9200, inputVatByRate: [{ rate: 7, included: false, netCents: 50000, vatCents: 3500 }, { rate: 19, included: false, netCents: 30000, vatCents: 5700 }] },
+      { inputVatCents: 1234 },
+    ]
+    const amounts = [10000, 238000, 89200, 10000]
+    stored.forEach((s, i) => {
+      const f = inputVatFormOf(s)
+      expect(INPUT_VAT_CHOICE_OPTIONS.map((o) => o.value)).toContain(f.choice)
+      expect(inputVatOf(f, amounts[i] ?? 0)).toEqual({ inputVatCents: s.inputVatCents ?? null, inputVatByRate: s.inputVatByRate ?? null })
+    })
+  })
+})
+
+describe('wann das Feld erscheint', () => {
+  const units: Unit[] = [{ id: 'u1', propertyId: 'p', name: 'Laden', areaM2: 80, participates: true, kind: 'gewerbe' }, { id: 'u2', propertyId: 'q', name: 'EG', areaM2: 60, participates: true }]
+  const base = { persons: 1, personHistory: [], prepayments: [], prepaymentOverrides: {}, baseRents: [], end: null }
+  const shop: Tenancy = { ...base, id: 't1', unitId: 'u1', tenantName: 'Bäckerei', start: '2025-01-01', vat: [{ from: '2026-07', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }] }
+  const flat: Tenancy = { ...base, id: 't2', unitId: 'u2', tenantName: 'Wohnung', start: '2025-01-01' }
+  it('nur im Objekt mit einem Mietverhältnis mit Umsatzsteuer im Zeitraum der Position', () => {
+    const inP = hasVatTenancyIn([shop, flat], units, 'p')
+    expect(inP('2026-01-01', '2026-12-31')).toBe(true)
+    expect(inP('2026-01-01', '2026-06-30')).toBe(false)
+    expect(hasVatTenancyIn([shop, flat], units, 'q')('2026-01-01', '2026-12-31')).toBe(false)
+    expect(showsInputVat(inP, { serviceFrom: '2026-01-01', serviceTo: '2026-03-31' }, { from: '2026-01-01', to: '2026-12-31' })).toBe(false)
+    expect(showsInputVat(inP, {}, { from: '2026-01-01', to: '2026-12-31' })).toBe(true)
+    // Eine gespeicherte Angabe bleibt sichtbar.
+    expect(showsInputVat(() => false, { inputVatCents: 0 }, { from: '2026-01-01', to: '2026-12-31' })).toBe(true)
+  })
+})

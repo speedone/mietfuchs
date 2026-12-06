@@ -411,3 +411,17 @@ describe('Vom Mieter als Hauswart erledigt', () => {
     expect(carryOverBody(baum, UNITS, 2026)).toMatchObject({ body: { doneByCaretaker: false } })
   })
 })
+
+// Umsatzsteuer (#316, Plan S1-4.3): Steuer, Aufstellung je Satz und Rechnungsdatum gehören zur einen Rechnung; die
+// Übernahme ins nächste Jahr setzt sie nicht und schickt sie nicht mit.
+test('Vorjahr übernimmt die Steuer nicht', () => {
+  const items = [item({ period: calendarPeriod(2025), category: 'Hauswart', description: 'Hauswart 2025', amountCents: 238000, key: 'area', inputVatCents: 38000, inputVatByRate: [{ rate: 19, included: true, netCents: 200000, vatCents: 38000 }], invoiceDate: '2025-03-01' })]
+  const [row] = carryOverRows(items, 2026)
+  if (!row) return expect.unreachable('keine Zeile')
+  const form = carryOverForm(row)
+  expect(form.inputVat?.choice ?? '').toBe('')
+  expect(form.inputVat?.invoiceDate ?? '').toBe('')
+  const built = carryOverBody(withCarryAmount(row, '2.380,00'), UNITS, 2026)
+  if ('error' in built) return expect.unreachable(built.error)
+  expect(['inputVatCents', 'inputVatByRate', 'invoiceDate'].filter((k) => k in built.body)).toEqual([])
+})
