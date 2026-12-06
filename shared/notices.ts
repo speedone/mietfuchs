@@ -78,7 +78,7 @@ export function blockingErrors(notices: readonly Notice[]): Notice[] {
 // Abschlusses (Objekt und getrennte Heizkostenabrechnung) und die Oberfläche lesen diese Liste.
 // Die getrennte Heizkostenabrechnung rechnet seit S1-6d ein eigenes `charge`; ihre Sperre `vat.heating-separate-open`
 // (Geldprüfung S1-6a, M1) ist damit entfallen.
-export const CLOSE_BLOCKS: ReadonlySet<string> = new Set(['vat.input-unknown', 'vat.status-missing', 'vat.amounts-vat-exceeds'])
+export const CLOSE_BLOCKS: ReadonlySet<string> = new Set(['vat.input-unknown', 'vat.status-missing', 'vat.amounts-vat-exceeds', 'vat.amounts-vat-rest'])
 
 export function closeBlocks(notices: readonly Notice[]): Notice[] {
   return notices.filter((n) => CLOSE_BLOCKS.has(n.code))

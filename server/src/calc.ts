@@ -143,7 +143,7 @@ import { FUEL_GRADE_LABELS, HEATING_VALUE_UNIT_TEXT } from '../../shared/fuelGra
 import { heatingKindOf } from '../../shared/heatingKind.ts'
 import { calibrationOverdue, readingsUsedFor } from './calibration.ts'
 import { estimatedReadingsUsed, estimatedSuffix } from './readingEstimate.ts'
-import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatSource, type VatTrace, traceOf } from './rowVat.ts'
+import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, markVatGap, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatSource, type VatTrace, traceOf } from './rowVat.ts'
 import type { FrozenItemSelfUse, Snapshot, SnapshotCostItem, SnapshotHeatingPart, SnapshotHeatingPlant, SnapshotMeter, SnapshotPayment, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 
 // Sparten mit Bezugszähler und verteiltem Rest (#98); dieselbe Liste prüft der Server beim Speichern (db/meterRest.ts).
@@ -377,6 +377,7 @@ const noticeKinds = {
   // #316 (S1-6d, Durchsicht Geld S1): Umsatzsteuer je Nutzer laut Messdienst. Über der Steuer der Position sperrt sie, über dem
   // Anteil des Satzes am Einzelbetrag warnt sie (beziffert).
   'vat.amounts-vat-exceeds': { level: 'error', title: 'Umsatzsteuer je Mieter höher als die der Position', terms: ['eInvoice2026'] },
+  'vat.amounts-vat-rest': { level: 'error', title: 'Umsatzsteuer der Position nicht ganz verteilt', terms: ['eInvoice2026'] },
   'vat.amounts-vat-high': { level: 'warning', title: 'Umsatzsteuer je Mieter höher als möglich', terms: ['eInvoice2026'] },
   // #316 (Spezifikation 5.3, 6.6): Rückfälle der Auflösung, je beziffert mit der Steuer, die ohne Rückfall angefallen wäre.
   // `vat.status-missing` sperrt den Abschluss (6.3 Nr. 1), die übrigen nicht.
@@ -8254,6 +8255,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const ownList = recipients.map((_, k) => ownVatOf(k))
     const withOwn = ownList.some((v) => v !== undefined)
     const ownSum = ownList.reduce<number>((a, v) => a + (v ?? 0), 0)
+    // Was die übrigen mit ihren Anteilen nicht tragen können (Umbau nach S1-6e): Es geht nie still an den Vermieter.
+    let unplacedVat = 0
     const inputVatCents: number[] = (() => {
       if (!withOwn) return inputVat !== 0 && item.amountCents !== 0 ? distributeWithinShares(inputVat, item.amountCents, recipients, cents).cents : recipients.map(() => 0)
       const rest = item.inputVatCents == null ? 0 : Math.max(0, inputVat - ownSum)
@@ -8262,10 +8265,20 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const restShares = rest !== 0 && othersTotal !== 0
         ? distributeWithinShares(rest, othersTotal, others.map((k) => recipients[k] as Recipient), others.map((k) => cents[k] ?? 0)).cents
         : others.map(() => 0)
+      unplacedVat = rest - restShares.reduce((a, v) => a + v, 0)
       const out = recipients.map((_, k) => ownList[k] ?? 0)
       others.forEach((k, j) => { out[k] = restShares[j] ?? 0 })
       return out
     })()
+    if (unplacedVat > 0) {
+      const named = andList(recipients.flatMap((r, k) => {
+        const v = ownList[k]
+        if (v === undefined) return []
+        const t = b.partTenancies.find((x) => x.id === r.key)
+        return [`${t?.tenantName ?? r.key} mit ${fmtCents(v)}`]
+      }))
+      warn('vat.amounts-vat-rest', `„${item.description}“: Von der Umsatzsteuer der Position (${fmtCents(inputVat)}) bleiben nach Ihren Angaben je Mieter (${named}) ${fmtCents(unplacedVat)}, die die übrigen Empfänger mit ihren Anteilen nicht tragen können. Vermutlich ist eine Angabe aus der Abrechnung des Messdienstes zu niedrig. Prüfen Sie die Beträge an der Position. Bis dahin lässt sich die Abrechnung nicht abschließen.`, itemSubject(item))
+    }
     if (withOwn && item.inputVatCents != null && ownSum > item.inputVatCents) {
       warn('vat.amounts-vat-exceeds', `„${item.description}“: Die Umsatzsteuer, die Sie je Mieter laut Abrechnung des Messdienstes eingetragen haben (zusammen ${fmtCents(ownSum)}), ist höher als die in der Position enthaltene Steuer (${fmtCents(item.inputVatCents)}). Prüfen Sie die Beträge an der Position. Bis dahin lässt sich die Abrechnung nicht abschließen.`, itemSubject(item))
     }
@@ -8285,6 +8298,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // was das Ledger für sie festhält, eine Position der Liste ihre Angabe; ohne Angabe ist sie unbekannt, außer bei „keine“.
     const vatSource: VatSource = carry ? { kind: 'synthetic', id: item.id } : { kind: 'costItem', id: item.id }
     if (!carry) expectVat(vat, vatSource, item.inputVatCents ?? null)
+    // Die Summe kann nicht aufgehen, wenn die Angaben je Nutzer die Steuer der Position übersteigen oder ein Rest bleibt; beides
+    // sperrt mit eigenem Fehler.
+    if (unplacedVat > 0 || (withOwn && item.inputVatCents != null && ownSum > item.inputVatCents)) markVatGap(vat, vatSource)
     const baseVat = itemVat(item, vat, itemSubject(item))
     const rowVatOf = (k: number): RowVat => {
       const own = ownVatOf(k)

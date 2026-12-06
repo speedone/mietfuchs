@@ -261,3 +261,30 @@ test('CO₂-Erstattung mit Steuer: Gegenzeile beim Vermieter +19,00, Σ = 0', ()
   assert.equal(res.landlord.rows.find((r) => r.costItemId === 'co2refund:e1')?.inputVatCents, 1900)
   assert.equal(rows.reduce((a, r) => a + (r.inputVatCents ?? 0), 0), 0)
 })
+
+// Umbau nach S1-6e (Commit 8, offener Punkt aus S1-6e): Was nach den Angaben je Nutzer von der Steuer der Position bleibt,
+// tragen die übrigen nur bis zu ihren Anteilen. Bleibt darüber hinaus etwas (die übrigen tragen zu wenig oder nichts), ging
+// es bisher still verloren, und Σ Steuer der Zeilen war kleiner als die der Position.
+test('S1 Messdienst: Rest der Steuer, den die übrigen nicht tragen können, sperrt mit beziffertem Fehler', () => {
+  // Position 900,00 mit 600,00 Steuer, Laden-Angabe 50,00: Rest 550,00, die Wohnung B trägt höchstens ihren Anteil 412,10.
+  const r = mess({ amountCents: 90000, tenancyAmounts: amounts, inputVatCents: 60000, tenancyAmountsVat: { ta: 5000 } })
+  const e = r.res.notices.find((n) => n.code === 'vat.amounts-vat-rest') ?? assert.fail('kein Fehler')
+  assert.equal(e.level, 'error')
+  assert.ok(CLOSE_BLOCKS.has('vat.amounts-vat-rest'))
+  assert.match(e.text, /Messdienst/)
+  assert.match(e.text, /137,90 €/)
+  assert.match(e.text, /ta.*50,00 €/)
+  // Nichts geht still an den Vermieter: Er trägt keine Steuer, die er nicht hat.
+  assert.equal(r.landlord, 0)
+})
+
+test('S1 Messdienst: ohne übrige Empfänger (alles als Einzelbetrag des Ladens) sperrt der Rest ebenso', () => {
+  const r = mess({ amountCents: 90000, tenancyAmounts: { ta: 90000 }, inputVatCents: 14370, tenancyAmountsVat: { ta: 1000 } })
+  const e = r.res.notices.find((n) => n.code === 'vat.amounts-vat-rest') ?? assert.fail('kein Fehler')
+  assert.match(e.text, /133,70 €/)
+})
+
+test('S1 Messdienst: Rest, den die übrigen tragen können, ergibt keinen Fehler', () => {
+  const r = mess({ amountCents: 90000, tenancyAmounts: amounts, inputVatCents: 14370, tenancyAmountsVat: { ta: 7790 } })
+  assert.deepEqual(r.res.notices.filter((n) => n.code === 'vat.amounts-vat-rest'), [])
+})
