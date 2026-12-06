@@ -172,6 +172,13 @@ export function adoptLedger(into: VatLedger, from: VatLedger): void {
   for (const s of from.gapSources) into.gapSources.add(`${s}@part`)
 }
 
+// Zeilen einer Teilabrechnung (Weg b) sind dort über `makeRow` entstanden; übernommen tragen sie die Marke weiter und
+// gelten als übernommen (keine zweiten Hinweise).
+export function adoptRows(into: VatLedger, rows: readonly SettlementRow[]): BuiltRow[] {
+  for (const r of rows) into.adopted.add(r)
+  return rows as BuiltRow[]
+}
+
 export function traceOf(ledger: VatLedger): VatTrace[] {
   const keys = [...new Set([...ledger.expected.keys(), ...ledger.rows.keys()])]
   return keys.map((source) => ({

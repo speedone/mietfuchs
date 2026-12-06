@@ -143,7 +143,7 @@ import { FUEL_GRADE_LABELS, HEATING_VALUE_UNIT_TEXT } from '../../shared/fuelGra
 import { heatingKindOf } from '../../shared/heatingKind.ts'
 import { calibrationOverdue, readingsUsedFor } from './calibration.ts'
 import { estimatedReadingsUsed, estimatedSuffix } from './readingEstimate.ts'
-import { createVatLedger, expectVat, itemVat, makeRow, makeSyntheticItem, type RowVat, type VatGap, type VatSource } from './rowVat.ts'
+import { adoptRows, createVatLedger, expectVat, itemVat, makeRow, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatSource } from './rowVat.ts'
 import type { FrozenItemSelfUse, Snapshot, SnapshotCostItem, SnapshotHeatingPart, SnapshotHeatingPlant, SnapshotMeter, SnapshotPayment, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 
 // Sparten mit Bezugszähler und verteiltem Rest (#98); dieselbe Liste prüft der Server beim Speichern (db/meterRest.ts).
@@ -4995,7 +4995,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const towards = (v: number) => sign * Math.max(0, v * sign)
     return { first: towards(reading(o.first)), second: towards(reading(o.second)) }
   }
-  const landlordRows: SettlementRow[] = []
+  // Gebrandet (server/src/rowVat.ts): Eine Zeile kommt nur über `makeRow` hinein, mit ihrer Steuer.
+  const landlordRows: BuiltRow[] = []
   // Der Filter ist bewusst doppelt: `snapshotFromDb` grenzt bereits nach Jahr ein. Er bleibt,
   // weil er das Einzige ist, was eine falsch eingegrenzte Ablage noch auffängt. Ohne ihn
   // rechnete ein Repository, das zu viel liefert, die Kosten mehrerer Jahre in eine Abrechnung,
@@ -5037,7 +5038,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     : snapshot.scope ? [snapshot.scope.plant] : []).filter((p) => activeIn(p) || linkedHere(p))
   // `ctx` seit Heizung PR 18: Die Teilung nach § 5a misst den Anfall einer Rechnung mit denselben Stufen 1–5.
   const fuelResults = new Map<string, { plant: SnapshotHeatingPlant; result: FuelResult; ctx: ShareContext }>()
-  const fuelSynthetic: SnapshotCostItem[] = []
+  const fuelSynthetic: BuiltItem[] = []
   // Umsatzsteuer je Quelle (#316, Umbau nach S1-6e, server/src/rowVat.ts): Jede abgeleitete Zeile trägt Steuer im Verhältnis
   // ihrer Quelle (Schichten des Vorrats, Positionen der Lieferung, Zeilen des Topfs). Lässt sie sich nicht bestimmen, steht
   // die Lücke im Ledger; eine Zeile bei einem Mieter mit Umsatzsteuer sperrt dann (`vat.input-unknown`), statt still 0 zu
@@ -5050,8 +5051,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Die Lücke einer abgeleiteten Zeile: an der Anlage, mit der Bezeichnung der Zeile.
   const heatingGap = (plantId: string | null | undefined, label: string, fix: 'stock' | 'plant'): VatGap =>
     ({ subject: plantId ? { kind: 'heatingCosts', id: plantId } : undefined, label, fix })
+  // Gegenbuchungen und Restbestand des Vorrats beim Vermieter: Quelle `stock` der Anlage und Heizperiode.
+  const stockAt = (plantId: string) =>
+    ({ ledger: vat, source: { kind: 'stock', plantId, period: String(period.key) } as VatSource, side: 'landlord' as const, tenancyId: null, show: 'nonZero' as const, before: 'landlordParts' as const })
   const fuelCarryOf = new Map<string, { carry: FuelCarry | null; step: CalcStep; itemId: string }>()
-  const fuelCounterRows: SettlementRow[] = []
+  const fuelCounterRows: BuiltRow[] = []
   const FUEL_METHOD_TEXT: Record<FuelMethod, string> = {
     entered: 'eingetragener Anteil', measured: 'nach Zählerstand', inside: 'ganz in der Heizperiode', parts: 'nach Teilmengen laut Rechnung',
     localDegreeDays: 'nach den Gradtagzahlen des Orts', degreeDays: 'nach der Gradtagszahlentabelle',
@@ -5147,15 +5151,19 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           fuelCarryOf.set(id, { carry, step, itemId: t.itemId })
         })
         // Ohne Betrag und ohne Teil beim Vermieter keine Gegenzeile (Storno eines Teils, der schon beim Vermieter lag).
-        if (carry.cents !== 0 || carry.landlord.some((p) => p.cents !== 0)) fuelCounterRows.push({
-          costItemId: carryKey,
-          category: HEATING_CATEGORY,
-          description: carry.kind === 'out' ? `Gegenbuchung: Anteil der Rechnung ${range} für ${periodLabel(carry.other)}` : `Gegenbuchung: Brennstoff ${range} aus einem anderen Zeitraum`,
-          totalCents: -carry.cents,
-          keyLabel: 'Abgrenzung der Brennstoffkosten',
-          shareCents: -carry.cents,
-          landlordParts: carry.landlord.filter((p) => p.cents !== 0),
-        })
+        if (carry.cents !== 0 || carry.landlord.some((p) => p.cents !== 0)) {
+          const description = carry.kind === 'out' ? `Gegenbuchung: Anteil der Rechnung ${range} für ${periodLabel(carry.other)}` : `Gegenbuchung: Brennstoff ${range} aus einem anderen Zeitraum`
+          fuelCounterRows.push(makeRow({
+            costItemId: carryKey,
+            category: HEATING_CATEGORY,
+            description,
+            totalCents: -carry.cents,
+            keyLabel: 'Abgrenzung der Brennstoffkosten',
+            shareCents: -carry.cents,
+            landlordParts: carry.landlord.filter((p) => p.cents !== 0),
+          }, { kind: 'unknown', gap: heatingGap(plant.id, description, 'plant') },
+          { ledger: vat, source: { kind: 'carry', key: carryKey }, side: 'landlord', tenancyId: null, show: 'nonZero', before: 'landlordParts' }))
+        }
       }
     }
   }
@@ -5244,10 +5252,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         fuelSynthetic.push(makeSyntheticItem(template, { id, period: period.key, description, amountCents: -cents, heatingPlantId: plantId, heatingPart: 'fuel', fuelDeliveryId: null },
           layerVat === null ? { kind: 'unknown', gap: heatingGap(plantId, description, 'stock') } : { kind: 'derived', cents: -layerVat, from: [{ kind: 'stock', plantId, period: String(period.key) }] }, vat))
         fuelCarryOf.set(id, { carry: null, step: { label: 'Im Vorrat', value: `Endbestand ${fmtCents(cents)}, wie ihn die abgeschlossene Folgeperiode übernommen hat`, term: 'fuelStock' }, itemId: template.id })
-        fuelCounterRows.push({
+        fuelCounterRows.push(makeRow({
           costItemId: `stock:${plantId}:${period.key}`, category: HEATING_CATEGORY, description: 'Gegenbuchung: Übertrag aus dem Brennstoffvorrat',
           totalCents: cents, keyLabel: 'Bestandsrechnung', shareCents: cents, landlordParts: [{ reason: 'fuelCarry', cents }],
-        })
+        }, { kind: 'unknown', gap: heatingGap(plantId, 'Gegenbuchung: Übertrag aus dem Brennstoffvorrat', 'stock') }, stockAt(plantId)))
       }
       continue
     }
@@ -5344,16 +5352,17 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     })
     if (retiredOn !== null && retiredOn >= period.from && retiredOn <= period.to && closing !== 0 && !carriedOn) {
       if (opening !== 0) {
-        fuelCounterRows.push({
+        fuelCounterRows.push(makeRow({
           costItemId: `stock:${plantId}:${period.key}`, category: HEATING_CATEGORY, description: 'Gegenbuchung: Übertrag aus dem Brennstoffvorrat',
           totalCents: -opening, keyLabel: 'Bestandsrechnung', shareCents: -opening, landlordParts: [{ reason: 'fuelCarry', cents: -opening }],
-        })
+        }, { kind: 'unknown', gap: heatingGap(plantId, 'Gegenbuchung: Übertrag aus dem Brennstoffvorrat', 'stock') }, stockAt(plantId)))
       }
-      fuelCounterRows.push({
+      const remaining = `Restbestand ${q(st.closing.quantity)} nach Stilllegung der Heizanlage (gehört Ihnen)`
+      fuelCounterRows.push(makeRow({
         costItemId: `stock:${plantId}:${period.key}:remaining`, category: HEATING_CATEGORY,
-        description: `Restbestand ${q(st.closing.quantity)} nach Stilllegung der Heizanlage (gehört Ihnen)`,
+        description: remaining,
         totalCents: closing, keyLabel: 'Bestandsrechnung', shareCents: closing, landlordParts: [{ reason: 'stockRemaining', cents: closing }],
-      })
+      }, { kind: 'unknown', gap: heatingGap(plantId, remaining, 'stock') }, stockAt(plantId)))
       const norm = mayAgreeOtherwise(dwellerUnits, isDwelling) ? '§ 2 Nr. 4a BetrKV' : '§ 7 Abs. 2 HeizkostenV'
       const plantName = entry.plant.name ? `„${entry.plant.name}“` : 'ohne Namen'
       // Ein Tausch mit demselben Brennstoff, dessen neue Anlage ihn nach Angabe des Vermieters nicht weiter verheizt.
@@ -5363,7 +5372,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         `denn umzulegen sind nur die Kosten der verbrauchten Brennstoffe (${norm}). Der Restbestand gehört Ihnen; sein Wert steht in der Kontrolle unter den Zeilen des Vermieters, zählt aber nicht zu den Kosten dieses Zeitraums und nicht zum Vermieteranteil. ` +
         'Verkaufen Sie ihn oder lassen Sie ihn abholen, betrifft das die Abrechnung der Mieter nicht.' })
     } else if (net !== 0) {
-      fuelCounterRows.push({
+      fuelCounterRows.push(makeRow({
         costItemId: `stock:${plantId}:${period.key}`,
         category: HEATING_CATEGORY,
         description: 'Gegenbuchung: Übertrag aus dem Brennstoffvorrat',
@@ -5371,7 +5380,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         keyLabel: 'Bestandsrechnung',
         shareCents: -net,
         landlordParts: [{ reason: 'fuelCarry', cents: -net }],
-      })
+      }, { kind: 'unknown', gap: heatingGap(plantId, 'Gegenbuchung: Übertrag aus dem Brennstoffvorrat', 'stock') }, stockAt(plantId)))
     }
   }
   // Mehrere Heizanlagen (Heizung PR 9, Entwurf 9.3 F9): Je Anlage gibt es eine eigene Einstufung. Eine
@@ -9027,10 +9036,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       printed.set(x.tenancyId, { cents: c, approximated: x.approximated })
     })
     if (total !== 0) {
-      landlordRows.push({
+      landlordRows.push(makeRow({
         costItemId: art.key, category: HEATING_CATEGORY, description: art.label, totalCents: total,
         keyLabel: art.keyLabel, shareCents: total, landlordParts: [{ reason: art.reason, cents: total }],
-      })
+      }, { kind: 'unknown', gap: heatingGap(pot.plantId, art.label, 'plant') },
+      { ledger: vat, source: { kind: 'pot', key: art.key }, side: 'landlord', tenancyId: null, show: 'nonZero', before: 'landlordParts' }))
     }
     return total
   }
@@ -11424,7 +11434,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           { kind: 'tenancy', id: s.tenancyId })
       }
     }
-    landlordRows.push(...sub.landlord.rows)
+    landlordRows.push(...adoptRows(vat, sub.landlord.rows))
     for (const u of sub.undistributed ?? []) {
       const entry = undistributedByError.get(u.costItemId) ?? { codes: new Set<string>(), tenancyIds: new Set<string>() }
       for (const c of u.codes) entry.codes.add(c)
@@ -11962,10 +11972,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           ...(refundVat !== 0 ? { inputVatCents: refundVat } : {}),
         })
         st.totalShareCents -= r.amountCents
-        landlordRows.push({
+        landlordRows.push(makeRow({
           costItemId: `co2refund:${r.id}`, category: CO2_REFUND_CATEGORY, description: CO2_REFUND_LABEL, totalCents: 0,
           keyLabel: 'Erstattung', shareCents: r.amountCents, landlordParts: [{ reason: 'co2Refund', cents: r.amountCents }],
-        })
+        }, { kind: 'unknown', gap: { subject: tenancySubject, label: CO2_REFUND_LABEL, fix: 'plant' } },
+        { ledger: vat, source: { kind: 'refund', id: r.id }, side: 'landlord', tenancyId: null, show: 'nonZero', before: 'landlordParts' }))
         // Geschuldet ist der Anteil nach § 6 Abs. 2 Satz 1; gebucht ist der eingetragene Betrag.
         if (proposal && proposal.excluded !== 'overYear' && proposal.cents !== r.amountCents) {
           warn('co2.refund-differs',

@@ -1,11 +1,13 @@
 // Zeilenfabrik und Umsatzsteuer je Quelle (#316, Umbau nach S1-6e): die Bausteine aus server/src/rowVat.ts für sich.
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import {
   adoptLedger, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, makeSyntheticItem, sourceKey, traceOf,
   type RowDraft, type VatSource,
 } from '../src/rowVat.ts'
 import type { SnapshotCostItem } from '../src/snapshot.ts'
+import { scan } from '../testing/sourceScan.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
 
@@ -97,4 +99,22 @@ test('Spur: Teilquellen zählen mit ihrer Erwartung; Weg b hält die Spuren der 
   assert.equal(into.gaps.has(gapRow), true)
   assert.equal(into.expected.get(`${sourceKey(carry)}@part`), 0)
   assert.equal(into.expected.has(sourceKey(carry)), false)
+})
+
+// Wächter (Umbau nach S1-6e): Eine Zeile einer Abrechnung entsteht in calc.ts nur über `makeRow`. `landlordRows`,
+// `fuelCounterRows` und `fuelSynthetic` sind gebrandet, das prüft der Übersetzer; `Statement.rows` ist Teil des gemeinsamen
+// Typs und lässt sich nicht billig branden, deshalb sucht dieser Wächter `….rows.push({` und `: SettlementRow = {`.
+// Erlaubt sind nur die Stellen dieser Liste; sie wird kürzer, bis nur bleibt, was keine Zeile einer Abrechnung ist.
+const ALLOWED_PUSH: Record<string, number> = {
+  'cutOf.rows': 1, //  Kürzung nach § 12 HeizkostenV, keine Zeile einer Abrechnung
+  'st.rows': 1, //     CO₂-Erstattung (bis Commit 6)
+}
+const ALLOWED_LITERAL = 1 // Abzugszeile des CO₂-Topfs (bis Commit 6)
+
+test('Wächter: Zeilen einer Abrechnung entstehen in calc.ts nur über makeRow', () => {
+  const { code } = scan(readFileSync(new URL('../src/calc.ts', import.meta.url), 'utf8'))
+  const pushes = new Map<string, number>()
+  for (const m of code.matchAll(/([\w.]+\.rows)\.push\(\s*\{/gi)) pushes.set(m[1] ?? '', (pushes.get(m[1] ?? '') ?? 0) + 1)
+  assert.deepEqual(Object.fromEntries(pushes), ALLOWED_PUSH)
+  assert.equal([...code.matchAll(/:\s*SettlementRow\s*=\s*\{/g)].length, ALLOWED_LITERAL)
 })
