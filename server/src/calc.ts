@@ -143,7 +143,7 @@ import { FUEL_GRADE_LABELS, HEATING_VALUE_UNIT_TEXT } from '../../shared/fuelGra
 import { heatingKindOf } from '../../shared/heatingKind.ts'
 import { calibrationOverdue, readingsUsedFor } from './calibration.ts'
 import { estimatedReadingsUsed, estimatedSuffix } from './readingEstimate.ts'
-import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatSource } from './rowVat.ts'
+import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatSource, type VatTrace, traceOf } from './rowVat.ts'
 import type { FrozenItemSelfUse, Snapshot, SnapshotCostItem, SnapshotHeatingPart, SnapshotHeatingPlant, SnapshotMeter, SnapshotPayment, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 
 // Sparten mit Bezugszähler und verteiltem Rest (#98); dieselbe Liste prüft der Server beim Speichern (db/meterRest.ts).
@@ -4169,7 +4169,11 @@ const modelFor = (t: SnapshotTenancy, item: SnapshotCostItem): CostModel =>
 // `onAllocation` bekommt je Position ihre Verteilung (#202), für die Invarianten der Tests; die
 // Abrechnung selbst hängt nicht davon ab.
 // `holidaysChecked` nur für Tests (#334), wie bei `LedgerOptions`.
-export type SettlementOptions = { asOf?: string, onAllocation?: (trace: AllocationTrace) => void, holidaysChecked?: (date: string) => boolean }
+// `onVatTrace` bekommt am Ende die Spuren der Umsatzsteuer je Quelle (server/src/rowVat.ts), für die Invariante I9.
+export type SettlementOptions = {
+  asOf?: string, onAllocation?: (trace: AllocationTrace) => void, holidaysChecked?: (date: string) => boolean,
+  onVatTrace?: (traces: readonly VatTrace[]) => void,
+}
 
 // Der Schlüssel als Satzteil („2025 nach Personenzahl verteilt“), für den Hinweis unten.
 const KEY_PHRASES: Record<CostKey, string> = {
@@ -12608,6 +12612,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   }
   // Die Hinweise der Umsatzsteuer entstehen erst mit `charge` (oben); `warnings` nennt sie wie jeden anderen.
   result.warnings = notices.map((n) => n.text)
+  options.onVatTrace?.(traceOf(vat))
   return result
 }
 
