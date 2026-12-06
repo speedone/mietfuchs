@@ -9,7 +9,8 @@ import path from 'node:path'
 import { eq, sql } from 'drizzle-orm'
 import type { CostItem, MonthVat, Property, Tenancy, TenancyVatStep, Unit } from '../../shared/types.ts'
 import type { LegacyCostItem, LegacyUnit, Db } from '../src/store.ts'
-import { type Server, inDatabase, restore, startServer, startServerIn, storedDb } from '../testing/api.ts'
+import { type Server, besideServer, inDatabase, restore, startServer, startServerIn, storedDb } from '../testing/api.ts'
+import { beginGroup, endGroup, ensureJournal } from '../src/db/journal.ts'
 import { journalOf, restoreSnapshot, revert } from '../testing/revert.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { appendIssuedInvoice, readIssuedInvoices, type NewIssuedInvoice } from '../src/db/issuedInvoices.ts'
@@ -227,12 +228,29 @@ test('Archiv: eine Sperrliste aus 0.22 (reine Liste der Dokumente) wird weiter g
   }
 })
 
+// Die Rechnung entsteht in einer erfassten Gruppe des Verlaufs, und genau diese Gruppe wird zurückgenommen (Durchsicht
+// S1-4): Ohne die Sperre (`keepLockedRows` in retention.ts) nähme der Rücksprung die Zeile weg.
+async function addInvoiceJournaled(s: Server, number: string): Promise<void> {
+  const connection = await besideServer(s.dataDir)
+  try {
+    ensureJournal(connection)
+    const steps = Number(connection.rows('SELECT count(*) FROM __drizzle_migrations')[0]?.[0] ?? 0)
+    const group = await beginGroup(connection.db, { method: 'POST', route: '/test/rechnung', description: 'Rechnung ausgestellt', subjectTable: 'issued_invoices', scope: {}, requestId: 'test-rechnung' }, steps, new Date())
+    await appendIssuedInvoice(connection.db, invoice(number))
+    await endGroup(connection.db, group)
+  } finally {
+    connection.close()
+  }
+}
+
 test('Archiv: der Rücksprung lässt ausgestellte Rechnungen stehen', async () => {
   const s = await startServer()
   try {
     await shop(s)
+    await addInvoiceJournaled(s, 'R-2026-0001')
     const [entry] = await journalOf(s, '?limit=1')
-    await addInvoice(s, 'R-2026-0001')
+    if (entry === undefined) return assert.fail('Gruppe der Rechnung fehlt')
+    assert.equal(entry.description, 'Rechnung ausgestellt')
     await revert(s, entry.id)
     assert.deepEqual((await invoicesOf(s)).map((r) => r.number), ['R-2026-0001'])
   } finally {
