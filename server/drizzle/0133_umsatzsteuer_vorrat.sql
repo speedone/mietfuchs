@@ -1,0 +1,1 @@
+ALTER TABLE `heating_periods` ADD `opening_vat_cents` integer;

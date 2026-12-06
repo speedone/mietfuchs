@@ -209,7 +209,7 @@ export type FuelPlantInput = {
   // `landlordBorne`: Der Teil steht dort beim Vermieter, die andere Heizperiode hat ihn nie hereingebucht.
   // Was abgeschlossene Heizperioden als storniert behandelt haben (Positionen zusammen 0 €), je Lieferung.
   closedCancelled?: readonly { period: string; deliveryId: string }[]
-  closedCarries?: readonly { period: string; deliveryId: string; other: string; cents: number; totalCents?: number; landlordBorne?: true; bookedCents?: number }[]
+  closedCarries?: readonly { period: string; deliveryId: string; other: string; cents: number; totalCents?: number; landlordBorne?: true; bookedCents?: number; inputVatCents?: number }[]
 }
 
 // Ein Übertrag der Mieterseite dieser Heizperiode: `out` hinaus in die frühere (die Positionen stehen
@@ -225,6 +225,9 @@ export type FuelCarry = {
   ratio: number
   method: FuelMethod
   frozen: boolean
+  // #316 (Umbau nach S1-6e): die Steuer des Übertrags laut eingefrorenem Stand der anderen Heizperiode, wenn deren
+  // eingefrorener Betrag gilt (Vorzeichen wie `cents`). Fehlt sie (alter Stand), leitet calc.ts sie aus den Positionen ab.
+  frozenVatCents?: number
   // Die andere Heizperiode hat 0 eingefroren, weil die Lieferung beim Abschluss noch keine Position hatte.
   zeroFrozen: boolean
   // Dazu (Runde 2, Startwerte 196 und 397): Die Rechnung war damals verknüpft, ihre Positionen ergaben aber 0 €.
@@ -592,6 +595,8 @@ export function plantFuel(input: FuelPlantInput): FuelResult | null {
           }
           const X = f ? f.cents : calc
           if (X === 0) continue
+          // Gilt der eingefrorene Betrag der anderen Heizperiode, gilt auch ihre eingefrorene Steuer (hereingebucht dort).
+          const frozenIn = f ? input.closedCarries?.find((c) => c.period === other.key && c.deliveryId === d.id && c.other === h.key) : undefined
           let landlord: FuelCarry['landlord'] = [{ reason: 'fuelCarry', cents: X }]
           let estimate: FuelCarry['estimate'] = null
           if (!f && input.closed.has(other.key)) {
@@ -605,6 +610,7 @@ export function plantFuel(input: FuelPlantInput): FuelResult | null {
           }
           carries.push({
             deliveryId: d.id, kind: 'out', other, cents: -X, totalCents: T, ratio: s.ratio, method: s.method, frozen: f !== null, zeroFrozen: found !== null && f === null,
+            ...(frozenIn?.inputVatCents !== undefined && frozenIn.cents === X ? { frozenVatCents: -frozenIn.inputVatCents } : {}),
             ...(found !== null && f === null && (input.closedCancelled ?? []).some((c) => c.period === other.key && c.deliveryId === d.id) ? { zeroFrozenCancelled: true } : {}),
             landlord,
             templates: items.map((c) => ({ itemId: c.id, raw: (-X * c.amountCents) / T })), estimate,
@@ -617,9 +623,8 @@ export function plantFuel(input: FuelPlantInput): FuelResult | null {
         // Ist die Heizperiode der Positionen abgeschlossen, nimmt diese genau, was jene hierher
         // hinausgebucht hat, auch bei drei Heizperioden und wenn sich die Positionen danach geändert
         // haben (Nachprüfung der Durchsicht von #233); nichts, wenn sie nichts hinausgebucht hat.
-        const ownerOut = input.closed.has(owner.key) && input.closedCarries !== undefined
-          ? (input.closedCarries.find((c) => c.period === owner.key && c.deliveryId === d.id && c.other === h.key)?.cents ?? 0)
-          : null
+        const ownerLine = input.closed.has(owner.key) ? input.closedCarries?.find((c) => c.period === owner.key && c.deliveryId === d.id && c.other === h.key) : undefined
+        const ownerOut = input.closed.has(owner.key) && input.closedCarries !== undefined ? (ownerLine?.cents ?? 0) : null
         const Y = f ? f.cents : ownerOut !== null ? -ownerOut : ownerFrozen && touched.length === 2 ? -ownerFrozen.cents : roundHalf(T * s.ratio)
         // Die Heizperiode der Positionen ist abgeschlossen und hat nichts hierher hinausgebucht, obwohl
         // heute ein Teil hierher gehörte: Die Position war beim Abschluss noch nicht verknüpft. Dort ist
@@ -632,6 +637,8 @@ export function plantFuel(input: FuelPlantInput): FuelResult | null {
         if (Y === 0) continue
         carries.push({
           deliveryId: d.id, kind: 'in', other: owner, cents: Y, totalCents: T, ratio: s.ratio, method: s.method, frozen: f !== null || ownerFrozen !== null, zeroFrozen: false,
+          // Hereingebucht, was die abgeschlossene Heizperiode der Positionen hinausgebucht hat: samt ihrer Steuer.
+          ...(!f && ownerOut !== null && ownerLine?.inputVatCents !== undefined ? { frozenVatCents: -ownerLine.inputVatCents } : {}),
           landlord: [{ reason: 'fuelCarry', cents: -Y }],
           templates: items.map((c) => ({ itemId: c.id, raw: (Y * c.amountCents) / T })), estimate: null,
         })

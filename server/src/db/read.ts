@@ -377,6 +377,7 @@ export async function readCostItems(db: Executor): Promise<CostItem[]> {
   const participants = groupBy(participantRows, (r) => r.costItemId, (r) => r.unitId)
   const amountRows = await db.select().from(costItemAmounts).orderBy(INSERTION_ORDER)
   const amounts = groupBy(amountRows, (r) => r.costItemId, (r): [string, number] => [r.tenancyId, r.amountCents])
+  const amountsVat = groupBy(amountRows.filter((r) => r.vatCents !== null), (r) => r.costItemId, (r): [string, number] => [r.tenancyId, r.vatCents ?? 0])
   const selfAmountRows = await db.select().from(costItemSelfAmounts).orderBy(INSERTION_ORDER)
   const selfAmounts = groupBy(selfAmountRows, (r) => r.costItemId, (r): [string, number] => [r.unitId, r.amountCents])
   const contractRows = await db.select().from(costItemContract).orderBy(INSERTION_ORDER)
@@ -415,6 +416,7 @@ export async function readCostItems(db: Executor): Promise<CostItem[]> {
       // Dieselbe Haltung bei den Angaben aus #94: nur, wenn es sie gibt.
       ...(c.participantsLimited ? { participantUnitIds: teilnehmer ?? [] } : {}),
       ...(betraege ? { tenancyAmounts: Object.fromEntries(betraege) } : {}),
+      ...(amountsVat.get(c.id) ? { tenancyAmountsVat: Object.fromEntries(amountsVat.get(c.id) ?? []) } : {}),
       ...(eigen ? { selfAmounts: Object.fromEntries(eigen) } : {}),
       // Die Umlagevereinbarung (#258): beide Listen, sobald es eine Zeile gibt; ohne Zeilen fehlen beide.
       ...(vertrag

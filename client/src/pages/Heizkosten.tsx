@@ -15,6 +15,7 @@ import { useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
 import { usePeriod } from '../period'
 import { useHasOpenForm, useProperty, withProperty } from '../property'
+import { hasVatTenancyIn } from '../inputVatForm'
 import { useConfirm } from '../components/feedback'
 import PageHeader from '../components/PageHeader'
 import Co2Card from '../components/Co2Card'
@@ -301,7 +302,7 @@ export default function Heizkosten({ units, tenancies, onTenanciesChanged, onOpe
                 )}
                 <FuelCard plant={plant} view={v} deliveries={ownedBy(data?.deliveries[plant.id] ?? [], v)} allDeliveries={data?.deliveries[plant.id] ?? []} allItems={data?.items ?? []} units={units} findings={data?.findings[`${plant.id}:${v.period}`] ?? {}} onSaved={() => void load()} onOpenAiSettings={onOpenAiSettings} />
                 <OperatingPowerCard plant={plant} view={v} rules={period.rules} items={data?.items ?? []} onBooked={() => void load()} />
-                {showsStockCard(plant, v) && <StockCard key={`stock:${v.period}:${JSON.stringify(v.stock?.row ?? null)}`} view={v} co2Fields={asksCo2Facts(plant)} energy={billingEnergy(plant)} onSaved={() => void load()} />}
+                {showsStockCard(plant, v) && <StockCard key={`stock:${v.period}:${JSON.stringify(v.stock?.row ?? null)}`} view={v} co2Fields={asksCo2Facts(plant)} energy={billingEnergy(plant)} vat={!!property && hasVatTenancyIn(tenancies, units, property.id)(v.from, v.to)} onSaved={() => void load()} />}
                 {v.from >= first && asksCo2Facts(plant) && <Co2FactsCard plant={plant} view={v} servedAreaM2={servedArea(plant)} onSaved={() => void load()} />}
                 {plant.method !== 'self' && sheetCard(plant, v)}
                 {/* Heizung PR 12: die Werte des Ablesedienstes, wenn diese Heizperiode so erfasst wird. */}

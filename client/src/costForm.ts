@@ -66,6 +66,8 @@ export type ItemForm = {
   externalTotalAmount: string
   // Einzelbeträge je Mietverhältnis (#94): Mietverhältnis-ID → Betrags-Eingabe
   tenancyAmounts: Record<string, string>
+  // Umsatzsteuer je Einzelbetrag laut Messdienst (#316, S1-6d)
+  tenancyAmountsVat: Record<string, string>
   // Beträge selbstgenutzter Wohnungen (#104): Wohnungs-ID → Betrags-Eingabe
   selfAmounts: Record<string, string>
   // Leistungszeitraum als 'JJJJ-MM-TT' aus <input type="date">, leer heißt keine Angabe (#208)
@@ -165,6 +167,7 @@ export const EMPTY_ITEM_FORM: ItemForm = {
   externalTotal: '',
   externalTotalAmount: '',
   tenancyAmounts: {},
+  tenancyAmountsVat: {},
   selfAmounts: {},
   serviceFrom: '',
   serviceTo: '',
@@ -226,6 +229,7 @@ export function itemToForm(i: CostItem): ItemForm {
     externalTotal: i.externalBasis ? i.externalBasis.total.toLocaleString('de-DE', { maximumFractionDigits: 6 }) : '',
     externalTotalAmount: i.externalBasis ? fmtCentsInput(i.externalBasis.totalCents) : '',
     tenancyAmounts: Object.fromEntries(Object.entries(i.tenancyAmounts ?? {}).map(([id, c]) => [id, fmtCentsInput(c)])),
+    tenancyAmountsVat: Object.fromEntries(Object.entries(i.tenancyAmountsVat ?? {}).map(([id, c]) => [id, fmtCentsInput(c)])),
     selfAmounts: Object.fromEntries(Object.entries(i.selfAmounts ?? {}).map(([id, c]) => [id, fmtCentsInput(c)])),
     serviceFrom: i.serviceFrom ?? '',
     serviceTo: i.serviceTo ?? '',
@@ -529,7 +533,7 @@ export function applyAllocation(form: ItemForm, a: Allocation, units: Unit[]): I
 }
 
 // Eingaben, die der Wechsel der Kostenart stehen lässt (`proposal`).
-const CARRIED_INPUTS = ['tenancyAmounts', 'selfAmounts', 'roomSplit', 'heatingTarget', 'heatingPart', 'notAgreed', 'named'] as const satisfies readonly (keyof ItemForm)[]
+const CARRIED_INPUTS = ['tenancyAmounts', 'tenancyAmountsVat', 'selfAmounts', 'roomSplit', 'heatingTarget', 'heatingPart', 'notAgreed', 'named'] as const satisfies readonly (keyof ItemForm)[]
 
 // Der Vorschlag für eine neue Position: der Schlüssel derselben Kostenart im Vorjahr, sonst bei
 // einer Eigentumswohnung „laut Gemeinschaftsabrechnung“, sonst `suggestedKey`.
@@ -885,6 +889,12 @@ function draftOf(form: ItemForm, units: Unit[], tenancies: Tenancy[] | undefined
     participants: form.participants,
     external: { measure: form.externalMeasure, total: parseAmountNumber(form.externalTotal), totalCents: parseEuro(form.externalTotalAmount) },
     tenancyAmounts: parsed(visibleTenancyAmounts(form, units, tenancies, period)),
+    // Durchsicht Geld K-a: Steuer je Mieter nur zu einem Einzelbetrag, der im Rumpf steht; eine stehengebliebene Angabe
+    // eines nicht mehr gezeigten Mieters geht nicht mit.
+    tenancyAmountsVat: (() => {
+      const shown = visibleTenancyAmounts(form, units, tenancies, period)
+      return parsed(Object.fromEntries(Object.entries(form.tenancyAmountsVat).filter(([id]) => (shown[id] ?? '').trim() !== '')))
+    })(),
     selfAmounts: parsed(visibleSelfAmounts(form, units)),
     serviceFrom: form.serviceFrom || null,
     serviceTo: form.serviceTo || null,
@@ -1646,4 +1656,19 @@ export function namedRecipients(form: Pick<ItemForm, 'directUnitId' | 'participa
 export function categoryChoices(units: readonly (Pick<Unit, 'id'> & Partial<Pick<Unit, 'kind' | 'kindChanges'>>)[], stored: string): string[] {
   const gewerbe = units.some((u) => u.kind === 'gewerbe' || (u.kindChanges ?? []).some((c) => c.kind === 'gewerbe'))
   return CATEGORIES.filter((c) => c !== GEWERBE_ONLY_CATEGORY || gewerbe || stored === c)
+}
+
+// Das Feld „darin Umsatzsteuer“ je Mieter bei Einzelbeträgen (#316, S1-6d): bei einem Mietverhältnis mit einer Stufe
+// außer steuerfrei, und solange ein Wert drinsteht (Durchsicht D3). Sonst bliebe ein gespeicherter Wert nach dem Ende der
+// Option unsichtbar, ginge beim Speichern mit und minderte den Rest, den die übrigen Mieter teilen. Ein sichtbarer Wert
+// lässt sich löschen; ohne Wert verschwindet das Feld.
+export function showsAmountsVat(t: Pick<Tenancy, 'id' | 'vat'>, form: Pick<ItemForm, 'tenancyAmountsVat'>): boolean {
+  return (t.vat ?? []).some((v) => v.treatment !== 'exempt') || (form.tenancyAmountsVat[t.id] ?? '').trim() !== ''
+}
+
+// Durchsicht Geld K-b (#316): Ein anderer Schlüssel als „Einzelbeträge“ nimmt die Steuer je Mieter nicht mit (sie gilt
+// nur zum Einzelbetrag). Solange eine eingetragen ist, sagt es ein Satz am Feld „Umlageschlüssel“.
+export function amountsVatKeyHint(form: Pick<ItemForm, 'key' | 'tenancyAmountsVat'>): string | null {
+  if (form.key !== 'amounts' || !Object.values(form.tenancyAmountsVat).some((v) => v.trim() !== '')) return null
+  return 'Wählen Sie einen anderen Schlüssel, entfällt die eingetragene Umsatzsteuer je Mieter.'
 }

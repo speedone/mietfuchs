@@ -34,7 +34,7 @@ import { germanDate } from '../../shared/law/register.ts'
 import { STOCK_UNIT_TEXT } from '../../shared/fuelStock.ts'
 import type { HeatingStockStatement, PeriodKey, StockLayer, StockUnit, StockValue } from '../../shared/types.ts'
 import { openFrozen } from './frozenStand.ts'
-import { compareText } from './apportion.ts'
+import { compareText, largestRemainder } from './apportion.ts'
 
 // Eine Lieferung in der Bestandsrechnung. `costCents`: Σ der verknüpften Kostenpositionen, sonst der
 // Betrag an der Lieferung, sonst null. `date` ordnet sie der Heizperiode zu (Lieferdatum, Entwurf
@@ -49,11 +49,15 @@ export type StockDeliveryInput = {
   costCents: number | null
   emissionsKg: number | null
   co2Cents: number | null
+  // Umsatzsteuer (#316, Spezifikation 6.5): die Steuer der Lieferung, Σ `inputVatCents` ihrer Positionen (snapshot.ts). Nur
+  // wenn jede Position mit Betrag sie nennt; sonst fehlt das Feld und die Steuer ist unbekannt.
+  vatCents?: number
 }
 
 // Der eingetragene Anfangsbestand (Spalten `opening_*`). `alreadySettled`: schon mit einer früheren
 // Abrechnung umgelegt (nach Lieferung); dann zählt er mit 0 € und ohne CO₂-Kosten, die kg zählen.
-export type StockOpeningInput = { quantity: number; costCents: number | null; emissionsKg: number | null; co2Cents: number | null; invoicedBefore2023: boolean | null; alreadySettled?: boolean; settledSource?: 'entered' | 'default' | 'defaultLoose' }
+// `vatCents` (#316): die im Wert enthaltene Umsatzsteuer (`heating_periods.opening_vat_cents`); fehlt sie, ist sie unbekannt.
+export type StockOpeningInput = { quantity: number; costCents: number | null; emissionsKg: number | null; co2Cents: number | null; invoicedBefore2023: boolean | null; alreadySettled?: boolean; settledSource?: 'entered' | 'default' | 'defaultLoose'; vatCents?: number | null }
 
 // Eine Heizperiode der Kette; snapshot.ts baut sie (`stockChainsOf`).
 export type PreviousFuel = { label: string; cents: number; explicitCents: number; loose: { description: string; cents: number }[] }
@@ -105,6 +109,10 @@ export type StockPeriodInput = {
   // Abgeschlossen, ohne dass der Stand einen Vorrat eingefroren hat (Nachprüfung N1): Die Mieter haben
   // den Brennstoff mit den Rechnungen bezahlt; der Endbestand geht mit 0 € weiter.
   closedWithoutStock?: boolean
+  // Umsatzsteuer (#316): Lieferungen und Anfangsbestände der Anlage mit bekannter Steuer. Eine eingefrorene Schicht ohne
+  // `vatCents` (Stand von vor der Steuer, Format 0 und 1, oder Steuer erst danach nachgetragen) bekommt sie daraus
+  // (`withLayerVat`). Fehlt das Feld, gibt es keine.
+  vatSources?: readonly LayerVatSource[]
 }
 
 export type StockProblem =
@@ -130,7 +138,59 @@ const DAY_MS = 86400000
 
 // Derselbe Bestand mit 0 € und ohne CO₂-Kosten: Er ist schon bezahlt, seine kg zählen weiter.
 export function zeroValued(v: StockValue): StockValue {
-  return valueOf(v.layers.map((l) => ({ ...l, costCents: 0, co2Cents: 0 })))
+  return valueOf(v.layers.map((l) => ({ ...l, costCents: 0, co2Cents: 0, ...(l.vatCents !== undefined ? { vatCents: 0 } : {}) })))
+}
+
+// ---------- Umsatzsteuer im Vorrat (#316, Plan S1-6d, Spezifikation 6.5) ----------
+
+// Woher eine Schicht ihre Steuer bekommt: eine Lieferung oder ein eingetragener Anfangsbestand, mit Wert und Steuer.
+// Zugeordnet wird über Bezeichnung und Tag, wie die Schicht sie trägt (eine Schicht kennt die Kennung ihrer Lieferung nicht);
+// mehrdeutig heißt unbekannt (`withLayerVat`).
+export type LayerVatSource = { label: string; date: string | null; costCents: number; vatCents: number }
+
+// Die Steuer einer Schicht im Verhältnis ihres Werts zum Wert der Lieferung. Geteilt wird die Steuer der Lieferung zwischen
+// der Schicht und dem übrigen (verbrauchten) Teil nach dem Restcent-Verfahren (`largestRemainder` wie `distributeCents`),
+// damit beide zusammen genau die Steuer der Lieferung ergeben. Eine Schicht über dem Wert der Lieferung trägt ihre ganze
+// Steuer; ohne Wert keine.
+export function layerVat(layer: { costCents: number | null }, deliveryVat: { amountCents: number; inputVatCents: number }): number {
+  const amount = deliveryVat.amountCents
+  const vat = deliveryVat.inputVatCents
+  const cost = layer.costCents ?? 0
+  if (amount <= 0 || cost <= 0 || vat === 0) return 0
+  if (cost >= amount) return vat
+  const sign = vat < 0 ? -1 : 1
+  const v = Math.abs(vat)
+  const [mine] = largestRemainder(v, [(v * cost) / amount, (v * (amount - cost)) / amount], ['schicht', 'verbraucht'])
+  return ((mine ?? 0) * sign) || 0
+}
+
+// Die Steuer im Wert eines Bestands: Σ der Schichten; eine Schicht ohne Wert zählt 0, eine mit Wert und ohne `vatCents`
+// macht sie unbekannt (`null`).
+export function stockVatOf(layers: readonly StockLayer[]): number | null {
+  let sum = 0
+  for (const l of layers) {
+    if (l.costCents === 0) continue
+    if (l.vatCents === undefined) return null
+    sum += l.vatCents
+  }
+  return sum
+}
+
+// Ein eingefrorener Bestand, dessen Schichten (teils) ohne Steuer eingefroren sind: Jede solche Schicht mit Wert bekommt
+// die Steuer der Lieferung mit derselben Bezeichnung und demselben Tag im Verhältnis ihres Werts (`layerVat`); so trägt der
+// Übertrag die Steuer, die eine nachgetragene Angabe an der Lieferung ergibt, und der Rest gilt als im abgeschlossenen
+// Zeitraum verbraucht. Ohne passende Quelle bleibt sie unbekannt. Schichten mit `vatCents` bleiben, wie eingefroren.
+// Passen mehrere Quellen (jeder Anfangsbestand heißt „Anfangsbestand“ ohne Tag, zwei Lieferungen gleichen Namens am selben
+// Tag) und ergeben sie verschiedene Steuer, bleibt sie ebenso unbekannt: Die Schicht nennt keine Kennung, geraten wird nicht
+// (Durchsicht D2).
+export function withLayerVat(v: StockValue, sources: readonly LayerVatSource[]): StockValue {
+  if (sources.length === 0 || v.layers.every((l) => l.vatCents !== undefined || l.costCents === 0)) return v
+  return valueOf(v.layers.map((l) => {
+    if (l.vatCents !== undefined || l.costCents === 0 || l.costCents === null) return l
+    const vats = new Set(sources.filter((x) => x.label === l.label && x.date === l.date).map((x) => layerVat(l, { amountCents: x.costCents, inputVatCents: x.vatCents })))
+    const [only] = vats
+    return vats.size === 1 && only !== undefined ? { ...l, vatCents: only } : l
+  }))
 }
 
 export const roundKg = (kg: number): number => Math.round(kg * KG_PER_STEP + EPS) / KG_PER_STEP
@@ -172,6 +232,8 @@ export function closingOf(layers: readonly StockLayer[], quantity: number): Stoc
         costCents: l.costCents === null ? null : roundCents(l.costCents * f),
         emissionsKg: roundKg(l.emissionsKg * f),
         co2Cents: roundCents(l.co2Cents * f),
+        // #316: die Steuer des Teils im Verhältnis seines Werts zur ganzen Schicht.
+        ...(l.vatCents !== undefined ? { vatCents: layerVat({ costCents: l.costCents === null ? null : roundCents(l.costCents * f) }, { amountCents: l.costCents ?? 0, inputVatCents: l.vatCents }) } : {}),
       })
     rest -= take
   }
@@ -192,7 +254,7 @@ function openingValue(o: StockOpeningInput, opts: StockOptions): StockValue | st
   if (opts.needCo2 && o.invoicedBefore2023 === false && o.co2Cents === null) missing.push('die CO₂-Kosten des Anfangsbestands')
   if (missing.length > 0) return missing
   const counted = opts.needCo2 ? opts.countedAt(o.invoicedBefore2023 ? opts.excludedUntil : opts.countedFrom) : true
-  return valueOf([{ label: 'Anfangsbestand', date: null, quantity: o.quantity, costCents: o.costCents, emissionsKg: o.emissionsKg ?? 0, co2Cents: o.co2Cents ?? 0, co2Counted: counted }])
+  return valueOf([{ label: 'Anfangsbestand', date: null, quantity: o.quantity, costCents: o.costCents, emissionsKg: o.emissionsKg ?? 0, co2Cents: o.co2Cents ?? 0, co2Counted: counted, ...(o.vatCents != null ? { vatCents: o.vatCents } : {}) }])
 }
 
 type Balance = Omit<HeatingStockStatement, 'openingSource'>
@@ -214,7 +276,7 @@ function balance(p: StockPeriodInput, unit: StockUnit, closingQuantity: number, 
   }
   const total = opening.quantity + sorted.reduce((a, d) => a + (d.quantity ?? 0), 0)
   // Die Summen rechnet `valueOf` aus den Teilen neu, wie beim Lesen eines eingefrorenen Stands.
-  const frozenNext = p.nextFrozenOpening ? valueOf(p.nextFrozenOpening.layers) : null
+  const frozenNext = p.nextFrozenOpening ? withLayerVat(valueOf(p.nextFrozenOpening.layers), p.vatSources ?? []) : null
   const closingQ = frozenNext ? frozenNext.quantity : closingQuantity
   if (closingQ > total + EPS) {
     reasons.push(`der Endbestand von ${fmtQuantity(closingQ, unit)}${frozenNext ? ', den die abgeschlossene Folgeperiode übernommen hat,' : ''} ist größer als Anfangsbestand und Lieferungen zusammen (${fmtQuantity(total, unit)})`)
@@ -228,6 +290,7 @@ function balance(p: StockPeriodInput, unit: StockUnit, closingQuantity: number, 
     emissionsKg: d.emissionsKg ?? 0,
     co2Cents: d.co2Cents ?? 0,
     co2Counted: opts.needCo2 ? opts.countedAt(d.invoiceDate) : true,
+    ...(d.vatCents !== undefined ? { vatCents: d.vatCents } : {}),
   }))
   const all = [...opening.layers, ...deliveries]
   // Hat die abgeschlossene Folgeperiode diesen Endbestand übernommen, gilt er, wie sie ihn eingefroren hat.
@@ -275,7 +338,7 @@ export function stockOf(chain: readonly StockPeriodInput[], opts: StockOptions):
     const p = chain[i]
     if (!p) break
     if (i < last && p.frozenClosing) {
-      opening = p.frozenClosing
+      opening = withLayerVat(p.frozenClosing, p.vatSources ?? [])
       source = 'frozen'
       previousUnit = p.unit
       continue
@@ -349,7 +412,9 @@ function layerOf(v: unknown): StockLayer | null {
   const co2Counted: unknown = Reflect.get(v, 'co2Counted')
   if (typeof label !== 'string' || !(date === null || typeof date === 'string') || !isNumber(quantity) || !(costCents === null || isNumber(costCents))) return null
   if (!isNumber(emissionsKg) || !isNumber(co2Cents) || typeof co2Counted !== 'boolean') return null
-  return { label, date, quantity, costCents, emissionsKg, co2Cents, co2Counted }
+  // #316, Format 2: die Steuer der Schicht; ältere Stände haben sie nicht (`withLayerVat`).
+  const vatCents: unknown = Reflect.get(v, 'vatCents')
+  return { label, date, quantity, costCents, emissionsKg, co2Cents, co2Counted, ...(isNumber(vatCents) ? { vatCents } : {}) }
 }
 
 // Ein Bestand aus einem abgeschlossenen Stand. Gelesen werden die Teile; die Summen rechnet

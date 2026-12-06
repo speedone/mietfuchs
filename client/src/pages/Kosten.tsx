@@ -20,6 +20,8 @@ import {
   itemToForm,
   meterTypeOptions,
   waterMeterHint,
+  amountsVatKeyHint,
+  showsAmountsVat,
   chimneySweepPlants,
   chimneySweepQuestion,
   notAgreedDroppedText,
@@ -1452,6 +1454,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
               </select>
               {/* #447: Ohne Wohnungszähler fehlt „nach Verbrauch“ in der Auswahl; der Satz sagt, warum (costForm.ts). */}
               {meterData === 'ok' && waterMeterHint(form, meters, units, property?.kind) && <small className="muted">{waterMeterHint(form, meters, units, property?.kind)}</small>}
+              {amountsVatKeyHint(form) && <small className="muted">{amountsVatKeyHint(form)}</small>}
             </label>
             {/* Heizung PR 10: Ziel der Heizposition. Bei eigener Abrechnung Pflicht (Teil steht unter „Weitere
                 Angaben“); bei freien Schlüsseln teilt „nur Heizung“ beim Mieterwechsel nach Gradtagen. */}
@@ -1591,15 +1594,30 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
                 ) : (
                   <div className="row">
                     {tenanciesForAmounts(tenancies, units, period, form.participants).map((t) => (
-                      <label key={t.id} className="field">
-                        {t.tenantName} ({units.find((u) => u.id === t.unitId)?.name ?? '-'})
-                        <input
-                          value={form.tenancyAmounts[t.id] ?? ''}
-                          onChange={(e) => setForm({ ...form, tenancyAmounts: { ...form.tenancyAmounts, [t.id]: e.target.value } })}
-                          placeholder="z. B. 312,40"
-                          inputMode="decimal"
-                        />
-                      </label>
+                      <Fragment key={t.id}>
+                        <label className="field">
+                          {t.tenantName} ({units.find((u) => u.id === t.unitId)?.name ?? '-'})
+                          <input
+                            value={form.tenancyAmounts[t.id] ?? ''}
+                            onChange={(e) => setForm({ ...form, tenancyAmounts: { ...form.tenancyAmounts, [t.id]: e.target.value } })}
+                            placeholder="z. B. 312,40"
+                            inputMode="decimal"
+                          />
+                        </label>
+                        {/* #316 (S1-6d, Spezifikation 6.5): Weist der Messdienst je Nutzer netto und Steuer aus, steht die Steuer hier.
+                            Sichtbar auch, solange ein Wert drinsteht (Durchsicht D3, `showsAmountsVat`). */}
+                        {showsAmountsVat(t, form) && (
+                          <label className="field">
+                            darin Umsatzsteuer ({t.tenantName})
+                            <input
+                              value={form.tenancyAmountsVat[t.id] ?? ''}
+                              onChange={(e) => setForm({ ...form, tenancyAmountsVat: { ...form.tenancyAmountsVat, [t.id]: e.target.value } })}
+                              placeholder="z. B. 77,90"
+                              inputMode="decimal"
+                            />
+                          </label>
+                        )}
+                      </Fragment>
                     ))}
                   </div>
                 )}

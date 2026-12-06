@@ -74,6 +74,8 @@ export type CostItemDraft = {
   external: { measure: ExternalMeasure; total: number | null; totalCents: number | null }
   // Nur die Beträge, deren Feld die Oberfläche zeigt; `null` unlesbar
   tenancyAmounts: Record<string, number | null>
+  // Umsatzsteuer je Einzelbetrag laut Messdienst (#316, S1-6d); fehlt bei Formularen ohne das Feld
+  tenancyAmountsVat?: Record<string, number | null>
   selfAmounts: Record<string, number | null>
   // Leistungszeitraum, Jahr der Zahlung, Brennstoffmerkmal (#208). `null` heißt keine Angabe.
   serviceFrom: string | null
@@ -106,6 +108,8 @@ export type CostItemBody = {
   participantUnitIds: string[] | null
   externalBasis: ExternalBasis | null
   tenancyAmounts: Record<string, number> | null
+  // Nur bei Einzelbeträgen (#316, S1-6d); sonst fehlt das Feld, der Rumpf bleibt wie bisher.
+  tenancyAmountsVat?: Record<string, number> | null
   selfAmounts: Record<string, number> | null
   invoiceFile: string | null
   // #208, siehe CostItemDraft
@@ -254,6 +258,7 @@ export function costItemBody(d: CostItemDraft, units: readonly Unit[], period: P
   }
 
   let tenancyAmounts: Record<string, number> | null = null
+  let tenancyAmountsVat: Record<string, number> | null = null
   let selfAmounts: Record<string, number> | null = null
   if (d.key === 'amounts') {
     if ([...Object.values(d.tenancyAmounts), ...Object.values(d.selfAmounts)].some((cents) => cents !== null && cents < 0)) return { error: NEGATIVE_AMOUNT }
@@ -262,6 +267,14 @@ export function costItemBody(d: CostItemDraft, units: readonly Unit[], period: P
     if (!tenancyAmounts || !selfAmounts) return { error: 'Einzelbeträge bitte als Euro-Beträge angeben (z. B. 312,40).' }
     const sum = [...Object.values(tenancyAmounts), ...Object.values(selfAmounts)].reduce((a, c) => a + c, 0)
     if (sum > amount) return { error: 'Die Einzelbeträge ergeben zusammen mehr als der Rechnungsbetrag.' }
+    const vat = amountsOf(d.tenancyAmountsVat ?? {})
+    if (!vat) return { error: 'Die Umsatzsteuer je Mieter bitte als Euro-Betrag angeben (z. B. 77,90).' }
+    for (const [id, cents] of Object.entries(vat)) {
+      const own = tenancyAmounts[id]
+      if (own === undefined) return { error: 'Umsatzsteuer je Mieter nur zu einem eingetragenen Einzelbetrag.' }
+      if (cents > own) return { error: 'Die Umsatzsteuer eines Mieters liegt nicht über seinem Einzelbetrag.' }
+    }
+    tenancyAmountsVat = Object.keys(vat).length > 0 ? vat : null
   }
 
   return {
@@ -274,6 +287,7 @@ export function costItemBody(d: CostItemDraft, units: readonly Unit[], period: P
       participantUnitIds,
       externalBasis,
       tenancyAmounts,
+      ...(d.key === 'amounts' ? { tenancyAmountsVat } : {}),
       selfAmounts,
       ...(d.key === 'devices' && d.deviceKind ? { deviceKind: d.deviceKind } : {}),
     },

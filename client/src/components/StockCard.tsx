@@ -13,7 +13,7 @@ import { ErrorSummary, useFormError } from './ErrorSummary'
 import { NoticeBox } from './Notice'
 import { useOptionalProperty, withProperty } from '../property'
 
-type TextKey = 'openingQuantity' | 'openingCost' | 'openingKg' | 'openingCo2' | 'closingQuantity'
+type TextKey = 'openingQuantity' | 'openingCost' | 'openingVat' | 'openingKg' | 'openingCo2' | 'closingQuantity'
 
 // Wie der Bestand ermittelt wird, je Brennstoff (Durchsicht von #237, I5).
 const HOW_TO_MEASURE: Partial<Record<HeatingEnergy, string>> = {
@@ -26,7 +26,8 @@ const HOW_TO_MEASURE: Partial<Record<HeatingEnergy, string>> = {
 
 // `co2Fields`: kg und CO₂-Kosten gibt es nur bei Brennstoffen, deren CO₂-Kosten aufzuteilen sind
 // (Heizöl, Flüssiggas, Kohle; § 2 Abs. 1 CO2KostAufG), nicht bei Pellets und Holz.
-export default function StockCard({ view, onSaved, co2Fields = true, energy }: { view: HeatingPeriodView; onSaved: () => void; co2Fields?: boolean; energy?: HeatingEnergy }) {
+// `vat` (#316 S1-6d): Das Objekt hat einen Mieter mit Umsatzsteuer; dann fragt die Karte die Steuer im Anfangsbestand.
+export default function StockCard({ view, onSaved, co2Fields = true, energy, vat = false }: { view: HeatingPeriodView; onSaved: () => void; co2Fields?: boolean; energy?: HeatingEnergy; vat?: boolean }) {
   const propertyId = useOptionalProperty()?.property?.id
   const stock = view.stock
   const [form, setForm] = useState<StockForm | null>(() => (stock ? stockToForm(stock) : null))
@@ -44,7 +45,7 @@ export default function StockCard({ view, onSaved, co2Fields = true, energy }: {
 
   async function save() {
     if (!stock || !form) return
-    const r = stockBody(form, stock)
+    const r = stockBody(form, stock, vat)
     if ('error' in r) {
       setError(r.error)
       return
@@ -128,6 +129,7 @@ export default function StockCard({ view, onSaved, co2Fields = true, energy }: {
         <div className="row">
           {text('openingQuantity', 'Anfangsbestand (Menge)')}
           {text('openingCost', 'Wert des Anfangsbestands')}
+          {vat && text('openingVat', 'Darin enthaltene Umsatzsteuer')}
           {co2Fields && text('openingKg', 'CO₂ des Anfangsbestands (kg)')}
           {co2Fields && text('openingCo2', 'CO₂-Kosten des Anfangsbestands')}
           {co2Fields && (

@@ -29,7 +29,7 @@ import { dayAfter, germanDate } from '../../shared/law/register.ts'
 import { openFrozen } from './frozenStand.ts'
 import { absorbedPrepaymentsOf } from './absorbedPrepayments.ts'
 import type { AbsorbedPrepayment } from './rentAllocation.ts'
-import { isFuelMarked, isStockFuelItem, readFrozenStock, settledByDefault, stockKeysOf, stockTemplateOfLine, type PreviousFuel, type StockPeriodInput } from './fuelStock.ts'
+import { isFuelMarked, isStockFuelItem, readFrozenStock, settledByDefault, stockKeysOf, stockTemplateOfLine, type LayerVatSource, type PreviousFuel, type StockPeriodInput } from './fuelStock.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { roomView, type RoomView } from '../../shared/rooms.ts'
 import { selfActive } from './heating.ts'
@@ -138,6 +138,7 @@ export type SnapshotCostItem = Pick<
   | 'participantUnitIds'
   | 'externalBasis'
   | 'tenancyAmounts'
+  | 'tenancyAmountsVat'
   | 'selfAmounts'
   // Sammelbetrag des Messdienstes (#704): nur für Bezeichnung und Hinweise; verteilt wird nicht danach.
   | 'includesWater'
@@ -223,7 +224,7 @@ export type SnapshotHeatingPlant = Pick<HeatingPlant, 'id' | 'energy' | 'method'
 // und der Vorrat (Heizung PR 8). Die Felder des Vorrats sind optional, damit ein von Hand gebauter
 // Schnappschuss ohne Vorrat sie nicht nennen muss; fehlen sie, gibt es keinen.
 export type SnapshotHeatingPeriodRow = Pick<HeatingPeriodData, 'plantId' | 'period' | 'dhwMethod' | 'dhwUnmeasurable'>
-  & Partial<Pick<HeatingPeriodData, 'stockUnit' | 'openingQuantity' | 'openingCostCents' | 'openingEmissionsKg' | 'openingCo2Cents' | 'openingInvoicedBefore2023' | 'openingAlreadySettled' | 'closingQuantity' | 'closingMeasuredOn'>>
+  & Partial<Pick<HeatingPeriodData, 'stockUnit' | 'openingQuantity' | 'openingCostCents' | 'openingEmissionsKg' | 'openingCo2Cents' | 'openingInvoicedBefore2023' | 'openingAlreadySettled' | 'openingVatCents' | 'closingQuantity' | 'closingMeasuredOn'>>
   // Anteil nach Verbrauch und gemessene Wärme (Heizung PR 10).
   & Partial<Pick<HeatingPeriodData, 'heatConsumptionPct' | 'waterConsumptionPct' | 'insulationRule' | 'dhwHeatKwh' | 'totalHeatKwh'>>
   // Eingaben der Volumenformel (Heizung PR 11).
@@ -421,7 +422,8 @@ export function frozenFuelRowsOf(settlement: unknown): FrozenFuelRow[] {
 // die übertragen wurde, nimmt genau diesen Betrag, auch wenn sich die Positionen danach ändern.
 // `bookedCents` (#251): Die andere Heizperiode war beim Abschluss schon mit einem anderen Teil abgeschlossen; sie hat
 // diesen hereingebucht, der Unterschied stand beim Vermieter.
-export type FrozenFuelCarryOut = { plantId: string; period: string; deliveryId: string; other: string; cents: number; totalCents?: number; landlordBorne?: true; bookedCents?: number }
+// `inputVatCents` (#316, Umbau nach S1-6e): die Steuer des Übertrags; gilt mit dem eingefrorenen Betrag, fehlt in älteren Ständen.
+export type FrozenFuelCarryOut = { plantId: string; period: string; deliveryId: string; other: string; cents: number; totalCents?: number; landlordBorne?: true; bookedCents?: number; inputVatCents?: number }
 
 export function frozenFuelCarriesOf(settlement: unknown): FrozenFuelCarryOut[] {
   const stand = openFrozen(settlement)
@@ -444,10 +446,11 @@ export function frozenFuelCarriesOf(settlement: unknown): FrozenFuelCarryOut[] {
       const totalCents: unknown = Reflect.get(c, 'totalCents')
       const landlordBorne: unknown = Reflect.get(c, 'landlordBorne')
       const bookedCents: unknown = Reflect.get(c, 'bookedCents')
+      const inputVatCents: unknown = Reflect.get(c, 'inputVatCents')
       if (typeof deliveryId === 'string' && typeof other === 'string' && typeof cents === 'number') {
         out.push({
           plantId, period, deliveryId, other, cents, ...(typeof totalCents === 'number' ? { totalCents } : {}), ...(landlordBorne === true ? { landlordBorne } : {}),
-          ...(typeof bookedCents === 'number' ? { bookedCents } : {}),
+          ...(typeof bookedCents === 'number' ? { bookedCents } : {}), ...(typeof inputVatCents === 'number' ? { inputVatCents } : {}),
         })
       }
     }
@@ -658,7 +661,7 @@ export type SnapshotFuelDelivery = Pick<
 // Eine abgeschlossene Heizperiode einer Anlage, mit der Bezeichnung und der Frist der Abrechnung, die
 // sie abgeschlossen hat, und deren Übertragszeilen.
 // `carries`: was diese Heizperiode beim Abschluss je Lieferung in andere übertragen hat.
-export type SnapshotClosedHeating = { plantId: string; period: PeriodKey; label: string; deadline: string; fuelRows: FrozenFuelRow[]; carries?: { deliveryId: string; other: string; cents: number; totalCents?: number; landlordBorne?: true; bookedCents?: number }[]; cancelled?: string[] }
+export type SnapshotClosedHeating = { plantId: string; period: PeriodKey; label: string; deadline: string; fuelRows: FrozenFuelRow[]; carries?: { deliveryId: string; other: string; cents: number; totalCents?: number; landlordBorne?: true; bookedCents?: number; inputVatCents?: number }[]; cancelled?: string[] }
 export type SnapshotFuel = {
   deliveries: SnapshotFuelDelivery[]
   items: SnapshotCostItem[]
@@ -680,7 +683,7 @@ type FuelSource = {
 // Weg d mit ihrer Heizkostenabrechnung (W1, B3). Ohne Lieferung `undefined`: Dann bleibt der
 // Schnappschuss, wie er war, und keine Abrechnung ändert sich.
 const carriesOf = (list: FrozenFuelCarryOut[] | undefined, plantId: string, period: string) =>
-  (list ?? []).filter((x) => x.plantId === plantId && x.period === period).map(({ deliveryId, other, cents, totalCents, landlordBorne, bookedCents }) => ({ deliveryId, other, cents, ...(totalCents !== undefined ? { totalCents } : {}), ...(landlordBorne ? { landlordBorne } : {}), ...(bookedCents !== undefined ? { bookedCents } : {}) }))
+  (list ?? []).filter((x) => x.plantId === plantId && x.period === period).map(({ deliveryId, other, cents, totalCents, landlordBorne, bookedCents, inputVatCents }) => ({ deliveryId, other, cents, ...(totalCents !== undefined ? { totalCents } : {}), ...(landlordBorne ? { landlordBorne } : {}), ...(bookedCents !== undefined ? { bookedCents } : {}), ...(inputVatCents !== undefined ? { inputVatCents } : {}) }))
 
 const cancelledOf = (list: FrozenFuelCancelled[] | undefined, plantId: string, period: string): { cancelled?: string[] } => {
   const ids = (list ?? []).filter((x) => x.plantId === plantId && x.period === period).map((x) => x.deliveryId)
@@ -833,7 +836,7 @@ export function narrowToProperty<
 export type SnapshotStockChain = { plantId: string; period: PeriodKey; chain: StockPeriodInput[] }
 
 export type StockChainSource = {
-  costItems: readonly Pick<SnapshotCostItem, 'amountCents' | 'fuelDeliveryId' | 'category' | 'heatingPlantId' | 'heatingPart' | 'key' | 'period' | 'description'>[]
+  costItems: readonly (Pick<SnapshotCostItem, 'amountCents' | 'fuelDeliveryId' | 'category' | 'heatingPlantId' | 'heatingPart' | 'key' | 'period' | 'description'> & Partial<Pick<SnapshotCostItem, 'inputVatCents'>>)[]
   closedSettlements: readonly (SnapshotClosedSettlement & { period: PeriodKey })[]
   closedHeatingSettlements?: readonly SnapshotClosedHeatingArchive[]
   heatingPeriodRows?: readonly SnapshotHeatingPeriodRow[]
@@ -854,11 +857,35 @@ export function stockChainsOf(source: StockChainSource, plant: SnapshotHeatingPl
   const rows = new Map((source.heatingPeriodRows ?? []).filter((r) => r.plantId === plant.id).map((r) => [String(r.period), r]))
   const deliveries = (source.fuelDeliveries ?? []).filter((d) => d.plantId === plant.id && !d.estimated)
   const linked = new Map<string, number>()
+  // Umsatzsteuer (#316, Spezifikation 6.5): Die Steuer einer Lieferung ist Σ `inputVatCents` ihrer Positionen, wie ihr
+  // Betrag Σ der Beträge ist; eine eigene Angabe an der Lieferung gibt es nicht (eine Wahrheit). Nennt eine Position mit
+  // Betrag sie nicht, ist sie unbekannt (`null`); ohne jede Angabe fehlt sie.
+  const linkedVat = new Map<string, number | null>()
   for (const c of source.costItems) {
-    if (c.fuelDeliveryId) linked.set(c.fuelDeliveryId, (linked.get(c.fuelDeliveryId) ?? 0) + c.amountCents)
+    if (!c.fuelDeliveryId) continue
+    linked.set(c.fuelDeliveryId, (linked.get(c.fuelDeliveryId) ?? 0) + c.amountCents)
+    const before = linkedVat.get(c.fuelDeliveryId)
+    if (c.inputVatCents == null) {
+      if (c.amountCents !== 0) linkedVat.set(c.fuelDeliveryId, null)
+    } else if (before !== null) linkedVat.set(c.fuelDeliveryId, (before ?? 0) + c.inputVatCents)
+  }
+  const vatOf = (id: string): { vatCents?: number } => {
+    const v = linkedVat.get(id)
+    return typeof v === 'number' ? { vatCents: v } : {}
   }
   const dateOf = (d: SnapshotFuelDelivery): string | null => d.deliveredAt ?? d.invoiceDate ?? null
   const labelOf = (d: SnapshotFuelDelivery, date: string): string => d.label || `Lieferung vom ${germanDate(date)}`
+  // Woher eine eingefrorene Schicht ohne Steuer sie bekommt (`withLayerVat`): Lieferungen und Anfangsbestände dieser Anlage;
+  // passen mehrere mit verschiedener Steuer, bleibt sie unbekannt (Durchsicht D2).
+  const vatSources: LayerVatSource[] = [
+    ...deliveries.flatMap((d) => {
+      const date = dateOf(d)
+      const v = linkedVat.get(d.id)
+      const cost = linked.get(d.id)
+      return date !== null && typeof v === 'number' && cost !== undefined ? [{ label: labelOf(d, date), date, costCents: cost, vatCents: v }] : []
+    }),
+    ...[...rows.values()].flatMap((r) => (r.openingVatCents != null && r.openingCostCents != null ? [{ label: 'Anfangsbestand', date: null, costCents: r.openingCostCents, vatCents: r.openingVatCents }] : [])),
+  ]
   // Der eingefrorene Stand, der eine Heizperiode abgeschlossen hat: ihre Heizkostenabrechnung nach
   // Weg d, sonst die Abrechnung des Objektzeitraums, in dem sie endet (W1, B3).
   const closedOf = (p: BillingPeriod): SnapshotClosedSettlement | undefined =>
@@ -919,6 +946,7 @@ export function stockChainsOf(source: StockChainSource, plant: SnapshotHeatingPl
         ? {
           quantity: opening, costCents: row.openingCostCents ?? null, emissionsKg: row.openingEmissionsKg ?? null, co2Cents: row.openingCo2Cents ?? null,
           invoicedBefore2023: row.openingInvoicedBefore2023 ?? null,
+          ...(row.openingVatCents != null ? { vatCents: row.openingVatCents } : {}),
           // Ohne Antwort gilt „schon umgelegt“, wenn die Vorperiode Heizkosten der Anlage abgerechnet hat (C1, N2).
           alreadySettled: row.openingAlreadySettled ?? settledByDefault(previousFuelOf(previousPeriod(rules, p)), row.openingCostCents ?? null) !== null,
           settledSource: row.openingAlreadySettled === null || row.openingAlreadySettled === undefined
@@ -935,7 +963,7 @@ export function stockChainsOf(source: StockChainSource, plant: SnapshotHeatingPl
         if (date === null || date < p.from || date > to) return []
         return [{
           id: d.id, label: labelOf(d, date), date, invoiceDate: d.invoiceDate ?? date, quantity: d.quantity ?? null, quantityUnit: d.quantityUnit ?? null,
-          costCents: linked.get(d.id) ?? d.amountCents, emissionsKg: d.emissionsKg, co2Cents: d.co2CostCents,
+          costCents: linked.get(d.id) ?? d.amountCents, emissionsKg: d.emissionsKg, co2Cents: d.co2CostCents, ...vatOf(d.id),
         }]
       }),
       laterDeliveries: measured !== null && measured > to
@@ -949,6 +977,7 @@ export function stockChainsOf(source: StockChainSource, plant: SnapshotHeatingPl
       hasKey: stockTemplateOfLine(itemsIn(p.key), itemsIn(previousPeriod(rules, p).key), sameFuelLine(plant, plants), HEATING_CATEGORY, stockKeysOf(plant.method)) !== null,
       // Nach dem letzten Betriebstag gibt es keine Folgeperiode, die den Endbestand übernähme.
       nextClosedWithoutStock: nextClosedOf(p) && nextFrozenOf(p) === null,
+      ...(vatSources.length > 0 ? { vatSources } : {}),
     }
   }
   const predecessor = plant.replacesPlantId && plant.takesOverStock !== false ? plants.find((p) => p.id === plant.replacesPlantId && p.energy === plant.energy) : undefined
@@ -1294,11 +1323,9 @@ export function heatingSnapshotFor(source: Parameters<typeof snapshotFor>[0], pr
   // Die Zeilen der Linie (Durchsicht von #239, I3): Der Anteil nach Verbrauch gilt über den Tausch.
   const line = new Set(plants.filter((p) => lineRoot(p, plants) === lineRoot(plant, plants)).map((p) => p.id))
   const rules = plantRules(wayOf(plant), objectRules)
-  // #316 (S1-6a.3): die Behandlung je Monat wie in der Abrechnung des Objekts. Sie wirkt hier nur auf die Hinweise: eine
-  // Position ohne Angabe zur enthaltenen Steuer (`vat.input-unknown`), die Rückfälle (`vat.status-missing` …) und
-  // `vat.heating-separate-open` sperren auch diesen Abschluss. Keine Zahl ändert sich (Geldprüfung S1-6a, S2): Die
-  // Heizvorauszahlung ist weiter der rohe Betrag der Heizstaffel (`heatingPrepaymentCents`, ohne Steuer), und ein `charge`
-  // rechnet diese Abrechnung nicht; beides kommt mit S1-6d.
+  // #316: die Behandlung je Monat wie in der Abrechnung des Objekts. Mit ihr rechnet diese Abrechnung ein eigenes `charge`
+  // (S1-6d): die Heizvorauszahlung brutto mit ihrer Steuer (`heatingPrepaymentCents`), die Kosten netto umgelegt. Eine
+  // Position ohne Angabe zur enthaltenen Steuer und die Rückfälle sperren auch diesen Abschluss (S1-6a.3).
   const narrowed = withVatMonths(narrowToProperty(source, propertyId), found, source.landlordVatStatus, h)
   const mine = narrowed.costItems.filter((c) => c.heatingPlantId === plantId)
   const frozen = (source.closedHeatingSettlements ?? []).find((c) => c.plantId === plantId && c.period === h.key)

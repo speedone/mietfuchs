@@ -245,6 +245,7 @@ export function carryOverForm(row: CarryRow): ItemForm {
     labor35a: row.labor35a,
     externalTotalAmount: row.externalTotalAmount,
     tenancyAmounts: {},
+    tenancyAmountsVat: {},
     selfAmounts: {},
     // Ein Leistungszeitraum oder ein Jahr der Zahlung des Vorzeitraums gilt nicht für den neuen (#208).
     // Das Jahr der Zahlung kommt verschoben aus der Zeile (carryOverRows).

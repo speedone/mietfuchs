@@ -21,10 +21,12 @@ import { settlementExportCsv, settlementExportJson } from '../src/settlementExpo
 import { stampFrozen } from '../src/frozenStand.ts'
 import { compareWithFrozen } from '../src/settlementDiff.ts'
 import { frozenOverviewOf, operatingRows, overviewCsv, overviewOf, overviewPart } from '../src/tenantOverview.ts'
-import { snapshotFor, snapshotFromDb } from '../src/snapshot.ts'
+import { heatingSnapshotFor, snapshotFor, snapshotFromDb } from '../src/snapshot.ts'
 import { upcomingDeadlines } from '../src/upcomingDeadlines.ts'
 import { lettersOf, type LetterSource } from '../../shared/letter.ts'
 import type { Db } from '../src/store.ts'
+import { CALENDAR_RULES, periodKey, periodOfKey } from '../../shared/period.ts'
+import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_YEARS, withPaymentVariety } from './taxStock.ts'
 
 const TEST_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'test')
@@ -42,7 +44,7 @@ export type NeutralResult = Record<string, unknown>
 // Die Namen aller Bestände, in fester Reihenfolge: `settlement/F01-…` und `tax/seed-1` usw.
 export function neutralStocks(): string[] {
   const settlement = fs.readdirSync(SETTLEMENT_DIR, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => `settlement/${e.name}`).sort()
-  return [...settlement, ...TAX_SEEDS.map((s) => `tax/seed-${s}`)]
+  return [...settlement, ...TAX_SEEDS.map((s) => `tax/seed-${s}`), 'heating/weg-d', 'heating/vorrat-unveraendert']
 }
 
 // Nur, was JSON trägt: Was beim Speichern ohnehin verschwände (`undefined`), soll den Vergleich nicht stören.
@@ -143,12 +145,108 @@ function fromTaxSeed(seed: number): NeutralResult {
   return { periods, tax, upcoming: plain(upcoming) }
 }
 
+// Durchsicht Geld S2 (#316, S1-6d): eine getrennte Heizkostenabrechnung (Weg d) ohne Umsatzsteuer. Heizperiode ab Mai,
+// zwei Mieter mit Heizstaffel, Messdienst nach Fläche und Einzelbeträgen; dazu die Abrechnungen des Objekts 2025 und 2026,
+// die die Monate vor und nach dem Wechsel der Heizvorauszahlung kennen. Nur Felder, die es am Abzweig schon gibt.
+type HeatingSource = Parameters<typeof snapshotFor>[0]
+function wegDSource(): HeatingSource {
+  const tenancy = (id: string, unitId: string, monthlyCents: number) => ({
+    id, unitId, tenantName: id, persons: 1, personHistory: [{ from: '2024-01-01', persons: 1 }], start: '2024-01-01', end: id === 'B' ? '2026-02-28' : null,
+    prepayments: [{ from: '2024-01', monthlyCents: 30000 }, { from: '2025-05', monthlyCents: 17700 }],
+    prepaymentOverrides: {}, baseRents: [], heatingPrepayments: [{ from: '2025-05', monthlyCents }], heatingPrepaymentOverrides: [],
+  })
+  const heating = (id: string, period: string, amountCents: number, over: Record<string, unknown> = {}) => ({
+    id, propertyId: 'objekt-1', period: periodKey(period), category: HEATING_CATEGORY, description: id, amountCents, key: 'area', heatingPlantId: 'hp1', ...over,
+  })
+  const other = (id: string, period: string, category: string, amountCents: number) => ({ id, propertyId: 'objekt-1', period: periodKey(period), category, description: id, amountCents, key: 'area' })
+  return {
+    properties: [{ id: 'objekt-1', kind: 'mfh', cableBuiltBeforeDec2021: null, periodRules: CALENDAR_RULES }],
+    units: [
+      { id: 'u1', propertyId: 'objekt-1', name: 'EG', areaM2: 60, participates: true },
+      { id: 'u2', propertyId: 'objekt-1', name: 'OG', areaM2: 40, participates: true },
+    ],
+    tenancies: [tenancy('A', 'u1', 12300), tenancy('B', 'u2', 8100)],
+    costItems: [
+      heating('Messdienst', '2025-05', 150001),
+      heating('Einzelbeträge', '2025-05', 90000, { key: 'amounts', tenancyAmounts: { A: 48790, B: 30001 } }),
+      other('Grundsteuer 2025', '2025-01', 'Grundsteuer', 50003),
+      other('Grundsteuer 2026', '2026-01', 'Grundsteuer', 51007),
+    ],
+    meters: [], readings: [], payments: [], closedSettlements: [],
+    heatingPlants: [{
+      id: 'hp1', propertyId: 'objekt-1', name: 'Gas', method: 'service', source: 'building', energy: 'gas', devicesRemote: 'unknown',
+      devicesInstalledAfter2021: 'unknown', newDevicesInstall: null, units: null, periodStartMonth: 5, periodChanges: [],
+      separateSpans: [{ from: '2025-05', until: null }], separateSettlement: true,
+    }],
+  } as unknown as HeatingSource
+}
+
+function fromWegD(): NeutralResult {
+  const source = wegDSource()
+  const property = { id: 'objekt-1', name: 'weg-d' }
+  const letters = source.tenancies.map(letterTenancy)
+  const heatingPeriod = periodOfKey({ startMonth: 5, changes: [] }, periodKey('2025-05'))
+  const heatingSnapshot = heatingPeriod ? heatingSnapshotFor(source, 'objekt-1', 'hp1', heatingPeriod) : null
+  if (!heatingSnapshot) throw new Error('Weg d: keine Heizperiode 2025/2026')
+  const out: NeutralResult = { heating: settlementParts(computeSettlement(heatingSnapshot, { asOf: NEUTRAL_TODAY }), property, letters) }
+  for (const year of ['2025', '2026']) {
+    const period = periodOfKey(CALENDAR_RULES, periodKey(`${year}-01`))
+    if (!period) throw new Error(`Weg d: kein Zeitraum ${year}`)
+    out[year] = {
+      ...settlementParts(computeSettlement(snapshotFor(source, 'objekt-1', period), { asOf: NEUTRAL_TODAY }), property, letters),
+      ledger: plain(rentLedger(snapshotFor(source, 'objekt-1', period), { asOf: NEUTRAL_TODAY })),
+    }
+  }
+  return out
+}
+
+// Durchsicht B2 (#316): Heizöl im Vorrat ohne Umsatzsteuer, Anfangs- gleich Endbestand und keine Lieferung. Mit der Steuer
+// entstand hier eine Gegenbuchung über 0,00 € beim Vermieter, die es am Abzweig nicht gibt. Nur Felder, die es dort schon gibt.
+function stockUnchangedSource(): HeatingSource {
+  const tenancy = (id: string, unitId: string) => ({
+    id, unitId, tenantName: id, persons: 1, personHistory: [{ from: '2024-01-01', persons: 1 }], start: '2024-01-01', end: null,
+    prepayments: [{ from: '2024-01', monthlyCents: 25000 }], prepaymentOverrides: {}, baseRents: [],
+  })
+  return {
+    properties: [{ id: 'objekt-1', kind: 'mfh', cableBuiltBeforeDec2021: null, periodRules: CALENDAR_RULES }],
+    units: [
+      { id: 'u1', propertyId: 'objekt-1', name: 'EG', areaM2: 60, participates: true },
+      { id: 'u2', propertyId: 'objekt-1', name: 'OG', areaM2: 40, participates: true },
+    ],
+    tenancies: [tenancy('A', 'u1'), tenancy('B', 'u2')],
+    costItems: [
+      { id: 'Wartung', propertyId: 'objekt-1', period: periodKey('2025-01'), category: HEATING_CATEGORY, description: 'Heizöl Nachberechnung', amountCents: 20001, key: 'area', heatingPlantId: 'hp1', heatingPart: 'fuel' },
+      { id: 'Grundsteuer', propertyId: 'objekt-1', period: periodKey('2025-01'), category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 50003, key: 'area' },
+    ],
+    meters: [], readings: [], payments: [], closedSettlements: [],
+    heatingPlants: [{
+      id: 'hp1', propertyId: 'objekt-1', name: 'Öl', method: 'manual', source: 'building', energy: 'oil', devicesRemote: 'unknown',
+      devicesInstalledAfter2021: 'unknown', newDevicesInstall: null, units: null,
+    }],
+    heatingPeriodRows: [{
+      plantId: 'hp1', period: periodKey('2025-01'), dhwMethod: null, dhwUnmeasurable: null, stockUnit: 'l',
+      openingQuantity: 2000, openingCostCents: 238000, openingEmissionsKg: 5352.6, openingCo2Cents: 0, openingInvoicedBefore2023: true,
+      openingAlreadySettled: false, closingQuantity: 2000, closingMeasuredOn: '2025-12-31',
+    }],
+    fuelDeliveries: [],
+  } as unknown as HeatingSource
+}
+
+function fromStockUnchanged(): NeutralResult {
+  const source = stockUnchangedSource()
+  const period = periodOfKey(CALENDAR_RULES, periodKey('2025-01'))
+  if (!period) throw new Error('Vorrat: kein Zeitraum 2025')
+  return settlementParts(computeSettlement(snapshotFor(source, 'objekt-1', period), { asOf: NEUTRAL_TODAY }), { id: 'objekt-1', name: 'vorrat-unveraendert' }, source.tenancies.map(letterTenancy))
+}
+
 // Alles, was ein Bestand ohne Umsatzsteuer ergibt.
 export function neutralProjection(stock: string): NeutralResult {
   const [kind, name] = stock.split('/')
   if (kind === 'settlement' && name !== undefined) return fromSettlementFixture(name)
   const seed = /^seed-(\d+)$/.exec(name ?? '')?.[1]
   if (kind === 'tax' && seed !== undefined) return fromTaxSeed(Number(seed))
+  if (stock === 'heating/weg-d') return fromWegD()
+  if (stock === 'heating/vorrat-unveraendert') return fromStockUnchanged()
   throw new Error(`Unbekannter Bestand: ${stock}`)
 }
 

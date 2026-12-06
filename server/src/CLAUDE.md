@@ -592,9 +592,13 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
   - **Abrechnung mit Umsatzsteuer** (S1-6a.1, Spezifikation 6.1 Nr. 2 bis 5): Zeilen der Mieter tragen `inputVatCents`
     (`distributeWithinShares`, nicht bei Überträgen aus einer anderen Heizperiode). Je Mieter mit `vatMonths` setzt die
     Abrechnung `Statement.charge` (`statementCharge` in calc.ts: `splitCharge` über `monthWeights`; Vorauszahlung nur das
-    Vereinnahmte aus der Tilgung, Steuer darin aus `vatInPaid` je Monat und Bestandteil, bei „zuzüglich“ wie bei
-    „enthalten“, also gleich Σ `paidVatCents` des Mietkontos (Durchsicht Geld S1-5, S1; C6 383,16 statt einmal im Jahr
-    herausgerechnet 383,19); Jahreskorrektur gilt als vereinnahmt mit Steuer im Verhältnis des Solls; `invoiced` aus
+    Vereinnahmte aus der Tilgung, Steuer darin je Teil über `sliceVatsOf` wie im Mietkonto (Soll als Forderung,
+    `claimSollWithVat`), bei „zuzüglich“ wie bei „enthalten“, also gleich Σ `paidVatCents` des Mietkontos (Durchsicht Geld
+    S1-5, S1; C6 383,16 statt einmal im Jahr herausgerechnet 383,19; Invariante I6b in invariant-vorauszahlung-ust.test.ts). **Mehr gezahlt als das Soll** (Stufe unter 0, Durchsicht B4): Das Mehr ist Guthaben im Mietkonto, keine Vorauszahlung
+    auf diese Abrechnung; seine Steuer (die der Stufen unter 0, anteilig über die Staffel) fehlt in `prepayment.vatCents`. Die
+    Steuer des Solls zählt jede Stufe mit Vorzeichen, so gilt Steuer + offene Steuer = Steuer des Solls (I6b).
+    Tilgung, Stichtag und angerechnete Bestandteile teilen `charge` und `prepayment.arrears` (`prepaymentReceipts`), welche
+    Monate der Heizstaffel eine Abrechnung anrechnet, sagt eine Stelle (`heatingMonthOwner`); Jahreskorrektur gilt als vereinnahmt mit Steuer im Verhältnis des Solls; `invoiced` aus
     `prepaymentInvoiced`), und `balanceCents = prepaymentCents − charge.costsCents`. Ohne Steuerstaffel fehlt `charge`
     (Leser nehmen `chargeOf`). **Mietkonto nicht geführt** (keine Mietzahlung des Objekts im Jahr, `ledgerInUse` wie
     beim Rückstandshinweis): Die Vorauszahlung laut Staffel gilt als vereinnahmt, Steuer aus dem Soll, nichts offen; mit
@@ -634,7 +638,32 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     bis dahin die Steuer; der Vorschlag darf dort brutto sein. Ebenso ein Stellplatz beim Kleinunternehmer (zulässig, kein
     Rückfall, steuerfrei nur durch den Status; `exemptOnlyByStatus` in shared/vat.ts). Das Ende der Option (Stufe `exempt`, netto geerbt) ist kein
     Rückfall, brutto angekündigt wird übernommen.
-    Umgerechnet wird nicht, der Vermieter trägt die Stufe selbst ein. Noch nicht: Heizvorauszahlung nach Weg d (S1-6d).
+    Umgerechnet wird nicht, der Vermieter trägt die Stufe selbst ein. **Einzelbeträge mit Steuer je Nutzer** (S1-6d,
+    Spezifikation 6.5): `CostItem.tenancyAmountsVat` gilt für die Zeile dieses Mieters (höchstens sein Anteil), die
+    übrigen teilen `inputVatCents` der Position; mit Angabe für den Mieter kein `vat.input-unknown` für ihn. Was die übrigen
+    mit ihren Anteilen nicht tragen können, sperrt mit `vat.amounts-vat-rest` (Fehler, beziffert, nennt die Angaben je
+    Mieter); es geht nie still an den Vermieter.
+  - **Zeilenfabrik und Steuer je Quelle** ([rowVat.ts](rowVat.ts), Umbau nach S1-6e): Jede Zeile mit Betrag entsteht
+    über `makeRow` bzw. jede synthetische Position über `makeSyntheticItem`, mit einer `RowVat` (`known`, `derived` aus
+    Quellen, `none`, `unknown` mit Lücke). Das Ledger je Abrechnung (`createVatLedger`) führt je Quelle (Position,
+    synthetische Position, Übertrag, Vorrat, CO₂-Topf, Erstattung) die erwartete Steuer und die Zeilen; `unknown` ist eine
+    Lücke, aus der `vat.input-unknown` entsteht (Art `item` an der Position, `stock`/`plant` an der Anlage). Gegenbuchungen
+    tragen die Steuer ihrer Überträge mit anderem Vorzeichen, die Zeile des Vermieters zu einem Topf −Σ der Abzüge.
+    `landlordRows`, `fuelCounterRows` und `fuelSynthetic` sind gebrandet (`BuiltRow`, `BuiltItem`), ein Objektliteral
+    übersetzt dort nicht; für `st.rows` verbietet ein Wächter in row-vat.test.ts `rows.push({` außerhalb der Fabrik
+    (erlaubt nur die Kürzung nach § 12 HeizkostenV, `cutOf.rows`). **Ledger nach Objektidentität**: Eine Kopie einer Zeile
+    (`{ ...r }`) verlöre ihre Lücke; Weg b übernimmt Zeilen, Lücken und Spuren der Teilabrechnung (`settlementVatLedger`,
+    `adoptLedger`); ob eine Lücke sperrt (`vat.input-unknown`), entscheidet die Abrechnung des Objekts mit ihren eigenen
+    Monaten, die Teilabrechnung meldet nichts (Durchsicht B1: die Monate der Heizperiode übersahen eine Option, die erst danach
+    beginnt). `SettlementOptions.onVatTrace` gibt die Spuren für die
+    Invariante I9 heraus (invariant-vat-quelle.test.ts: je Quelle ohne Lücke Σ Steuer der Zeilen = Erwartung, jede Zeile
+    in genau einer Spur, jede Lücke mit Anteil bei einem Mieter mit steuerpflichtigem Monat dieser Abrechnung ein sperrender
+    Hinweis und keiner ohne, `vatNoticeProblems`; dazu I3 mit Steuer je Lieferung über zwei Heizperioden; fuel-stock-invariant.test.ts prüft die
+    Steuer des Vorrats: Übergabe an die Folgeperiode, Teil im Endbestand plus verbrauchter Teil je Lieferung, Heizzeilen
+    = Positionen + Anfangs- − Endbestand). **Eingefrorener Übertrag**: Gilt sein
+    eingefrorener Betrag, gilt auch seine Steuer (`heating[].fuel.carries[].inputVatCents`); fehlt sie im Stand, wird sie
+    aus der Position von heute abgeleitet. Die Steuer der Zeilen steht als optionaler Pfad im Auszug
+    (`statements[].rows[].inputVatCents`, `landlord.rows[].inputVatCents`).
   - **Druck und Leser** (S1-6b, Spezifikation Abschnitt 4 „Was wo steht“): Bei `basis 'net'` stehen `{VorauszahlungNeu}`
     und `{VorauszahlungBisher}` mit „zuzüglich Umsatzsteuer“ (`LetterFacts.netBasis`), ebenso „Brief kündigt an“ der
     Übersicht. `{Kosten}` ist `charge.costsCents`; neue Platzhalter `{Rechnungsnummer}` (vor S1-7 leer),
@@ -666,7 +695,8 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     client/src/closedStand.ts nennt die Steuer ohne Vorzeichen in „Nachzahlung“ bzw. „Guthaben“ und sagt „Schließen Sie neu ab, ist die Rechnung Nr. … zu berichtigen.“ `taxReport.vatNotYet`
     speist den Hinweis der Steuerseite (`vatNotYetText`, je Grundlage), bis Stufe 2 die Steuer aus den Einnahmen nimmt:
     `vatCents` aus denselben Teilen wie die Einnahmen (`receivedIncome` mit `vatSink`: Tag des Eingangs, Zehn-Tage-Regel,
-    Monate früherer Jahre; Steuer je Teil `sliceVatsOf` wie im Mietkonto) plus die Steuer der Zahlungen aus der Abrechnung
+    Monate früherer Jahre; Steuer je Teil `sliceVatsOf` wie im Mietkonto; `sliceBucket` ordnet jeden Teil ein, `book` bucht
+    Cent und Steuer zusammen, Invariante in invariant-steuer-zufluss.test.ts) plus die Steuer der Zahlungen aus der Abrechnung
     im Jahr (`settlementVat`, in index.ts aus `claimsOfStock` über `settlementVatInYear`, je Zahlung `paymentVat`),
     `sollVatCents` aus dem Soll des Mietkontos (Durchsicht M2). Tests vat-exporte.test.ts.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
@@ -1836,14 +1866,15 @@ deshalb bekommt ein anderer Fall einen eigenen Code.
 - **Ein `error` sichert das Abschließen ab** (#319): 409 mit `errorNotices` und `errorToken`, bis
   `despiteErrors` die Marke des einzufrierenden Stands trägt ([closeQuestion.ts](closeQuestion.ts));
   ausgenommen `INFORMATIONAL` ([shared/notices.ts](../../shared/notices.ts), `blockingErrors`). **Ohne „trotzdem“
-  sperren** nur `CLOSE_BLOCKS` (#316, Spezifikation 6.3 Nr. 1: `vat.input-unknown`, `vat.status-missing`, bis S1-6d
-  `vat.heating-separate-open`): 409 mit `vatBlocked` und einem Text, der Position und Mieter nennt, ohne Marke; an beiden
-  Routen (Objekt, Weg d), geprüft am Stand, der eingefroren würde (Schätzung und Wahl bei den Vorauszahlungen fallen
-  zurück). Die getrennte Heizkostenabrechnung bekommt dafür `vatMonths` wie die des Objekts (`heatingSnapshotFor`); das
-  wirkt dort **nur auf die Hinweise**, keine Zahl ändert sich (Geldprüfung S1-6a, S2): Die Heizvorauszahlung bleibt der
-  rohe Betrag der Heizstaffel (`heatingPrepaymentCents`), ein `charge` gibt es nur bei `scope 'all'`. Deshalb sperrt dort
-  bis S1-6d jeder Mieter mit einem steuerpflichtigen Monat (`vat.heating-separate-open`, `error` am Mietverhältnis; sonst
-  fröre etwa beim umgestellten Laden mit Messdienst 1.190,00 € eine Nachzahlung von 156,87 € statt rund 61 € ein, M1), und
+  sperren** nur `CLOSE_BLOCKS` (#316, Spezifikation 6.3 Nr. 1: `vat.input-unknown`, `vat.status-missing`): 409 mit
+  `vatBlocked` und einem Text, der Position und Mieter nennt, ohne Marke; an beiden Routen (Objekt, Weg d), geprüft am
+  Stand, der eingefroren würde (Schätzung und Wahl bei den Vorauszahlungen fallen zurück). Die getrennte
+  Heizkostenabrechnung bekommt dafür `vatMonths` wie die des Objekts (`heatingSnapshotFor`) und rechnet seit S1-6d ein
+  eigenes `charge` (`statementCharge` mit `scope 'heating'`: nur die Heizstaffel der Monate, die diese Heizperiode
+  anrechnet, brutto mit Steuer über `heatingPrepaymentCents`; Frage 10 mit `scope: 'heating'`, E27). Bis dahin sperrte
+  `vat.heating-separate-open` jeden Mieter mit einem steuerpflichtigen Monat (Geldprüfung S1-6a, M1: beim umgestellten
+  Laden mit Messdienst 1.190,00 € fröre sonst eine Nachzahlung von 156,87 € statt 61,10 € ein; Golden-Test in
+  api-abschluss-ust.test.ts), und
   die Rückfälle (`fallbackNotices`) entstehen dort wie in der Abrechnung des Objekts (S1). Die
   Oberfläche fragt bei denselben Fehlern vor dem Drucken einer offenen Abrechnung, und die gedruckte
   trägt dann „Entwurf, nicht versenden“ (siehe client/CLAUDE.md).

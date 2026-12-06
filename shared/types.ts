@@ -1069,6 +1069,10 @@ export type CostItem = {
   // Schlüssel „Einzelbeträge je Mietverhältnis“ (#94): Mietverhältnis-ID → Betrag in Cent, etwa
   // aus der Abrechnung eines Messdienstes.
   tenancyAmounts?: Record<string, number> | null
+  // Umsatzsteuer (#316, S1-6d): die Steuer im Einzelbetrag je Mietverhältnis laut Messdienst (Spezifikation 6.5), nur für
+  // Mietverhältnisse aus `tenancyAmounts`, höchstens deren Betrag. Ohne Eintrag gilt `inputVatCents` der Position,
+  // verteilt nach den Beträgen.
+  tenancyAmountsVat?: Record<string, number> | null
   // Dazu die Beträge selbstgenutzter Wohnungen (#104): Wohnungs-ID → Betrag in Cent. Sie sind der
   // Eigenanteil des Vermieters und in der Steuer privat.
   selfAmounts?: Record<string, number> | null
@@ -3453,6 +3457,8 @@ export type HeatingPeriodData = {
   // der Anfangsbestand mit 0 € und ohne CO₂-Kosten, seine kg zählen für die Einstufung. `null`: keine
   // Antwort; dann gilt „ja“, wenn die Vorperiode Brennstoff dieser Anlage abgerechnet hat.
   openingAlreadySettled: boolean | null
+  // Umsatzsteuer (#316, S1-6d): die im Wert des Anfangsbestands enthaltene Steuer; `null`: nicht angegeben.
+  openingVatCents: number | null
   closingQuantity: number | null
   closingMeasuredOn: string | null
 }
@@ -3996,7 +4002,8 @@ export type FuelDeliveryLine = {
 // dort gäbe es zweimal (Invariante, Startwert 509).
 // `bookedCents` (#251, R-2): Die andere Heizperiode war schon mit einem anderen Teil abgeschlossen und hat diesen
 // hereingebucht; hinausgebucht ist der heutige (`cents`), der Unterschied steht beim Vermieter.
-export type FuelCarryLine = { deliveryId: string; period: PeriodKey; cents: number; totalCents?: number; landlordBorne?: true; bookedCents?: number }
+// `inputVatCents` (#316, S1-6d): die im Übertrag enthaltene Steuer, abgeleitet aus seinen Positionen; fehlt ohne Angabe.
+export type FuelCarryLine = { deliveryId: string; period: PeriodKey; cents: number; totalCents?: number; landlordBorne?: true; bookedCents?: number; inputVatCents?: number }
 
 // Der Vorschlag einer geschätzten Lieferung für eine Lücke (8.2 Nr. 2), aus der letzten Rechnung.
 export type FuelEstimateProposal = {
@@ -4054,6 +4061,10 @@ export type StockLayer = {
   emissionsKg: number
   co2Cents: number
   co2Counted: boolean
+  // Umsatzsteuer (#316, Spezifikation 6.5): die im Wert der Schicht enthaltene Steuer, im Verhältnis ihres Werts zur
+  // Lieferung (`layerVat` in server/src/fuelStock.ts). Fehlt das Feld, ist sie nicht bekannt: keine Angabe an den Positionen
+  // der Lieferung oder ein Stand von vor der Steuer. Eine Schicht ohne Wert trägt keine Steuer.
+  vatCents?: number
 }
 
 // Ein bewerteter Bestand, zusammen und je Teil. `co2Cents` zählt nur die berücksichtigten CO₂-Kosten;
@@ -4098,7 +4109,7 @@ export type HeatingStockStatement = {
 // Was die Karte „Vorrat“ zu einer Heizperiode lädt.
 export type StockRow = Pick<
   HeatingPeriodData,
-  'stockUnit' | 'openingQuantity' | 'openingCostCents' | 'openingEmissionsKg' | 'openingCo2Cents' | 'openingInvoicedBefore2023' | 'openingAlreadySettled' | 'closingQuantity' | 'closingMeasuredOn'
+  'stockUnit' | 'openingQuantity' | 'openingCostCents' | 'openingEmissionsKg' | 'openingCo2Cents' | 'openingInvoicedBefore2023' | 'openingAlreadySettled' | 'openingVatCents' | 'closingQuantity' | 'closingMeasuredOn'
 >
 export type StockView = {
   row: StockRow

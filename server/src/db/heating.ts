@@ -680,7 +680,7 @@ export async function updateHeatingPlant(db: Database, id: string, body: unknown
     // ersten Heizperiode; er stammt dann aus dem Restbestand der alten.
     const first = next.takesOverStock === true && current.takesOverStock === false ? await firstPeriodOf(tx, all, current) : null
     if (first) {
-      await tx.update(heatingPeriods).set({ openingQuantity: null, openingCostCents: null, openingEmissionsKg: null, openingCo2Cents: null, openingInvoicedBefore2023: null, openingAlreadySettled: null })
+      await tx.update(heatingPeriods).set({ openingQuantity: null, openingCostCents: null, openingEmissionsKg: null, openingCo2Cents: null, openingInvoicedBefore2023: null, openingAlreadySettled: null, openingVatCents: null })
         .where(and(eq(heatingPeriods.plantId, id), eq(heatingPeriods.period, first.key)))
     }
     await guardServedChange(tx, id, changed)

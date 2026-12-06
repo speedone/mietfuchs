@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { caretakerTenancies, doneByCaretakerHint, showsDoneByCaretaker } from './costForm'
 import type { Tenancy } from './types'
 import { settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo } from './costForm'
+import { amountsVatKeyHint, showsAmountsVat } from './costForm'
 import { OPERATING_PART_LABEL, OPERATING_POWER_KEPT } from '../../shared/operatingPower.ts'
 import { categoryChoices } from './costForm'
 import { CATEGORIES } from './types'
@@ -407,6 +408,26 @@ describe('Teilnehmer, Gemeinschaftsabrechnung und Einzelbeträge (#94)', () => {
     expect(externalMismatch(form({ ...angaben, amount: '50,00' }), wohnungen, formPartOf([ohne, teil('b')], ohne, jahr2025))).toBe(true)
     const rumpf = { ...a, period: periodKey('2025-07') }
     expect(formPartOf([rumpf], rumpf, { from: '2025-07-01', to: '2025-12-31' })).toEqual({ days: 184, of: 365, othersCents: 0 })
+  })
+
+  // #316 (S1-6d, Spezifikation 6.5): die Umsatzsteuer je Nutzer laut Messdienst, nur zu einem eingetragenen Einzelbetrag.
+  test('Einzelbeträge: Umsatzsteuer je Mieter geht mit, höchstens der Einzelbetrag', () => {
+    const ok = buildCostItemBody(form({ key: 'amounts', amount: '900,00', tenancyAmounts: { t1: '487,90', t2: '412,10' }, tenancyAmountsVat: { t1: '77,90', t2: '' } }), UNITS, 2025)
+    expect(ok).toMatchObject({ body: { tenancyAmounts: { t1: 48790, t2: 41210 }, tenancyAmountsVat: { t1: 7790 } } })
+    expect(buildCostItemBody(form({ key: 'amounts', amount: '900,00', tenancyAmounts: { t1: '487,90' } }), UNITS, 2025)).toMatchObject({ body: { tenancyAmountsVat: null } })
+    expect(buildCostItemBody(form({ key: 'amounts', amount: '900,00', tenancyAmounts: { t1: '50,00' }, tenancyAmountsVat: { t1: '60,00' } }), UNITS, 2025)).toHaveProperty('error')
+    // Durchsicht Geld K-a: Steuer nur für Mieter mit Einzelbetrag im Rumpf; eine stehengebliebene Angabe eines Mieters ohne
+    // Einzelbetrag (nicht mehr sichtbar) geht nicht mit.
+    expect(buildCostItemBody(form({ key: 'amounts', amount: '900,00', tenancyAmounts: { t1: '50,00' }, tenancyAmountsVat: { t2: '6,00' } }), UNITS, 2025)).toMatchObject({ body: { tenancyAmountsVat: null } })
+    expect(buildCostItemBody(form({ key: 'amounts', amount: '900,00', tenancyAmounts: { t1: '50,00' }, tenancyAmountsVat: { t1: '5,00', t2: '6,00', fremd: '1,00' } }), UNITS, 2025)).toMatchObject({ body: { tenancyAmountsVat: { t1: 500 } } })
+    expect(buildCostItemBody(form({ key: 'area', amount: '900,00', tenancyAmountsVat: { t1: '6,00' } }), UNITS, 2025)).not.toHaveProperty('body.tenancyAmountsVat')
+  })
+
+  // Durchsicht Geld K-b: Wer den Schlüssel wechselt, verliert die Steuer je Mieter; das sagt ein Satz am Feld.
+  test('Einzelbeträge: Satz am Schlüssel, solange Steuer je Mieter eingetragen ist', () => {
+    expect(amountsVatKeyHint(form({ key: 'amounts', tenancyAmountsVat: { t1: '7,79' } }))).toMatch(/Umsatzsteuer je Mieter/)
+    expect(amountsVatKeyHint(form({ key: 'amounts', tenancyAmountsVat: { t1: ' ' } }))).toBeNull()
+    expect(amountsVatKeyHint(form({ key: 'area', tenancyAmountsVat: { t1: '7,79' } }))).toBeNull()
   })
 
   test('Einzelbeträge: je Mietverhältnis des Jahres, die Summe darf den Betrag nicht übersteigen', () => {
@@ -1924,5 +1945,26 @@ describe('Umsatzsteuer an der Kostenposition', () => {
     const form = { ...itemToFormOf(item), inputVat: { choice: 'parts' as const, amount: '', rate: null, parts: [{ rate: 19, net: '100,00' }], invoiceDate: '' } }
     const built = buildBody(form, units, 2026)
     expect('problems' in built && built.problems.map((p) => p.field)).toEqual(['inputVat'])
+  })
+})
+
+// Durchsicht D3 (#316): Hat ein Mietverhältnis keine steuerpflichtige Stufe mehr, blieb das Feld „darin Umsatzsteuer“
+// verborgen, der gespeicherte Wert ging aber weiter mit und wirkte (er mindert den Rest, den die übrigen Mieter teilen).
+// Das Formular zeigt, was gespeichert wird: Das Feld bleibt sichtbar, solange ein Wert drinsteht, damit man ihn löschen kann.
+describe('Einzelbeträge: Feld der Umsatzsteuer je Mieter', () => {
+  const mieter = (over: Partial<Tenancy> = {}): Tenancy => ({
+    id: 't1', unitId: 'u1', tenantName: 'Laden', persons: 1, personHistory: [{ from: '2025-01-01', persons: 1 }], start: '2025-01-01', end: null,
+    prepayments: [], prepaymentOverrides: {}, baseRents: [], ...over,
+  })
+  const step = (treatment: 'opted' | 'exempt') => ({ from: '2025-01', treatment, onTop: 'yes' as const, amountsBasis: 'net' as const, optedAreaM2: null, endReason: null, consentOn: null })
+  test('sichtbar mit steuerpflichtiger Stufe oder mit eingetragenem Wert, sonst nicht', () => {
+    expect(showsAmountsVat(mieter({ vat: [step('opted')] }), form({ key: 'amounts' }))).toBe(true)
+    expect(showsAmountsVat(mieter({ vat: [step('exempt')] }), form({ key: 'amounts' }))).toBe(false)
+    expect(showsAmountsVat(mieter(), form({ key: 'amounts' }))).toBe(false)
+    // Nur noch steuerfrei, aber ein Wert gespeichert: sichtbar, und er geht mit, wie er dasteht.
+    const stale = form({ key: 'amounts', amount: '900,00', tenancyAmounts: { t1: '487,90' }, tenancyAmountsVat: { t1: '77,90' } })
+    expect(showsAmountsVat(mieter({ vat: [step('exempt')] }), stale)).toBe(true)
+    expect(buildCostItemBody(stale, UNITS, 2025)).toMatchObject({ body: { tenancyAmountsVat: { t1: 7790 } } })
+    expect(showsAmountsVat(mieter(), form({ key: 'amounts', tenancyAmountsVat: { t1: ' ' } }))).toBe(false)
   })
 })

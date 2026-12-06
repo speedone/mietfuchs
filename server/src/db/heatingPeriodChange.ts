@@ -111,7 +111,7 @@ function recordedOf(r: typeof heatingPeriods.$inferSelect, self: boolean, co2: b
   const setupWater = self && r.dhwMethod === 'heatMeter'
   if (set(r.heatConsumptionPct, r.waterConsumptionPct, r.above70Agreed, r.insulationRule)) out.push('share')
   if (set(setupWater ? null : r.dhwMethod, r.dhwHeatKwh, r.totalHeatKwh, r.dhwVolumeM3, r.dhwTempC, r.dhwUnmeasurable)) out.push('hotWater')
-  if (set(r.stockUnit, r.openingQuantity, r.openingCostCents, r.openingEmissionsKg, r.openingCo2Cents, r.openingInvoicedBefore2023, r.openingAlreadySettled, r.closingQuantity, r.closingMeasuredOn)) out.push('stock')
+  if (set(r.stockUnit, r.openingQuantity, r.openingCostCents, r.openingEmissionsKg, r.openingCo2Cents, r.openingInvoicedBefore2023, r.openingAlreadySettled, r.openingVatCents, r.closingQuantity, r.closingMeasuredOn)) out.push('stock')
   if (co2) out.push('co2')
   if (estimates) out.push('estimates')
   if (serviceValues) out.push('serviceValues')

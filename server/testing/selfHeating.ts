@@ -66,7 +66,7 @@ export function selfRow(over: Partial<HeatingPeriodData> = {}, year = 2025, plan
     dhwMethod: 'heatMeter', dhwHeatKwh: null, totalHeatKwh: null, dhwVolumeM3: null, dhwTempC: null, dhwUnmeasurable: null,
     infoTaxesText: null, infoDistrictGhg: null, infoDistrictPef: null, climateFactor: null, climateFactorPrev: null, consumerContract: null, infoContactsConfirmed: null,
     stockUnit: null, openingQuantity: null, openingCostCents: null, openingEmissionsKg: null, openingCo2Cents: null, openingInvoicedBefore2023: null,
-    openingAlreadySettled: null, closingQuantity: null, closingMeasuredOn: null,
+    openingAlreadySettled: null, openingVatCents: null, closingQuantity: null, closingMeasuredOn: null,
     infoReferenceKwhPerM2: null, infoReferenceSource: null, climateFactorSource: null,
     exemption: null, exemptionScope: null, exemptionBillingAgreed: null, agreedOtherwise: null, monthlyInfoElsewhere: null, infoComparisonSource: null,
     ...over,

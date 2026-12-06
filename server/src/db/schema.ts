@@ -922,6 +922,9 @@ export const heatingPeriods = sqliteTable(
     // Wurde der Anfangsbestand schon mit einer früheren Abrechnung umgelegt (nach Lieferung, vor dem
     // ersten Vorrat)? Dann zählt er mit 0 € (Befund C1 der Durchsicht von #237).
     openingAlreadySettled: integer('opening_already_settled', { mode: 'boolean' }),
+    // Umsatzsteuer (#316, S1-6d, Spezifikation 6.5): die im Wert des Anfangsbestands enthaltene Steuer; `NULL` heißt nicht
+    // angegeben. Nur für einen Mieter mit Umsatzsteuer gefragt (Schritte 0133/0134).
+    openingVatCents: integer('opening_vat_cents'),
     closingQuantity: real('closing_quantity'),
     closingMeasuredOn: text('closing_measured_on'),
     // Pflichtangaben und Ausnahmen (Heizung PR 14). Nr. 4 und 5 des § 6a Abs. 3 mit Quelle; Ausnahme nach § 11,
@@ -956,6 +959,8 @@ export const heatingPeriods = sqliteTable(
     notNegative('heating_periods_opening_cost_not_negative', 'opening_cost_cents'),
     notNegative('heating_periods_opening_emissions_not_negative', 'opening_emissions_kg'),
     notNegative('heating_periods_opening_co2_not_negative', 'opening_co2_cents'),
+    // #316: Steuer zwischen 0 und dem Wert des Anfangsbestands.
+    check('heating_periods_opening_vat_valid', sql.raw('"opening_vat_cents" IS NULL OR ("opening_vat_cents" >= 0 AND ("opening_cost_cents" IS NULL OR "opening_vat_cents" <= "opening_cost_cents"))')),
     notNegative('heating_periods_closing_quantity_not_negative', 'closing_quantity'),
     check('heating_periods_closing_measured_on_valid', sql.raw(`"closing_measured_on" IS NULL OR "closing_measured_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`)),
     // Pflichtangaben und Ausnahmen (Heizung PR 14). Nr. 4: ein Vergleichswert über 0 und nur mit Quelle; Nr. 5:
@@ -1607,11 +1612,15 @@ export const costItemAmounts = sqliteTable(
       .notNull()
       .references(() => tenancies.id, { onDelete: 'cascade' }),
     amountCents: integer('amount_cents').notNull(),
+    // Umsatzsteuer (#316, S1-6d, Spezifikation 6.5): die im Betrag enthaltene Steuer laut Abrechnung des Messdienstes je
+    // Nutzer; NULL heißt nicht angegeben (dann gilt die Steuer der Position, verteilt nach den Beträgen).
+    vatCents: integer('vat_cents'),
   },
   (t) => [
     primaryKey({ columns: [t.costItemId, t.tenancyId] }),
     // Ein negativer Einzelbetrag machte den Anteil des Vermieters größer als die Rechnung.
     notNegative('cost_item_amounts_not_negative', 'amount_cents'),
+    check('cost_item_amounts_vat_valid', sql.raw('"vat_cents" IS NULL OR "vat_cents" BETWEEN 0 AND "amount_cents"')),
   ],
 )
 

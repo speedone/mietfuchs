@@ -128,7 +128,7 @@ type _OverrideAmount = Assert<Equals<OverrideRow['amountCents'], Tenancy['prepay
 // Hauswart erledigt“ (#830, cost_item_caretaker), die Art der Geräte und die Vereinbarung des Schlüssels nach Geräten
 // (#801, cost_item_device, cost_item_key_agreed).
 // Die enthaltene Steuer je Satz (#316) steht als JSON in einer Spalte.
-type CostItemColumns = Omit<CostItem, 'customShares' | 'participantUnitIds' | 'tenancyAmounts' | 'selfAmounts' | 'externalBasis' | 'notAgreedTenancyIds' | 'namedTenancyIds' | 'doneByCaretaker' | 'deviceKind' | 'keyAgreedTenancyIds' | 'meterRest' | 'inputVatByRate'> & {
+type CostItemColumns = Omit<CostItem, 'customShares' | 'participantUnitIds' | 'tenancyAmounts' | 'tenancyAmountsVat' | 'selfAmounts' | 'externalBasis' | 'notAgreedTenancyIds' | 'namedTenancyIds' | 'doneByCaretaker' | 'deviceKind' | 'keyAgreedTenancyIds' | 'meterRest' | 'inputVatByRate'> & {
   inputVatByRate?: string | null
   externalMeasure?: ExternalBasis['measure']
   externalTotal?: ExternalBasis['total']
