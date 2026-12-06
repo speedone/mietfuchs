@@ -143,7 +143,7 @@ import { FUEL_GRADE_LABELS, HEATING_VALUE_UNIT_TEXT } from '../../shared/fuelGra
 import { heatingKindOf } from '../../shared/heatingKind.ts'
 import { calibrationOverdue, readingsUsedFor } from './calibration.ts'
 import { estimatedReadingsUsed, estimatedSuffix } from './readingEstimate.ts'
-import { createVatLedger, makeSyntheticItem, type VatGap } from './rowVat.ts'
+import { createVatLedger, expectVat, itemVat, makeRow, makeSyntheticItem, type RowVat, type VatGap, type VatSource } from './rowVat.ts'
 import type { FrozenItemSelfUse, Snapshot, SnapshotCostItem, SnapshotHeatingPart, SnapshotHeatingPlant, SnapshotMeter, SnapshotPayment, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 
 // Sparten mit Bezugszähler und verteiltem Rest (#98); dieselbe Liste prüft der Server beim Speichern (db/meterRest.ts).
@@ -8242,6 +8242,17 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       })
     }
     const withInputVat = (k: number): boolean => inputVat !== 0 || ownVatOf(k) !== undefined
+    // Die Quelle der Zeilen dieser Position und die Art ihrer Steuer (server/src/rowVat.ts): eine synthetische Position trägt,
+    // was das Ledger für sie festhält, eine Position der Liste ihre Angabe; ohne Angabe ist sie unbekannt, außer bei „keine“.
+    const vatSource: VatSource = carry ? { kind: 'synthetic', id: item.id } : { kind: 'costItem', id: item.id }
+    if (!carry) expectVat(vat, vatSource, item.inputVatCents ?? null)
+    const baseVat = itemVat(item, vat, itemSubject(item))
+    const rowVatOf = (k: number): RowVat => {
+      const own = ownVatOf(k)
+      if (own !== undefined) return { kind: 'known', cents: own }
+      if (baseVat.kind === 'unknown' || baseVat.kind === 'none') return baseVat
+      return { kind: 'known', cents: inputVatCents[k] ?? 0 }
+    }
     errorScope = null
     if (forced === 'noBasis') {
       // Der Fehler einer nicht verteilbaren eigenen Heizkostenabrechnung steht an der Anlage, nicht an der Position.
@@ -8360,7 +8371,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       } else if (labor35a > 0) {
         steps.push({ label: 'davon Lohnanteil nach § 35a EStG', value: fmtCents(labor35a), term: 'labor35a' })
       }
-      st.rows.push({
+      st.rows.push(makeRow({
         costItemId: item.id,
         ...(carry ? { kind: 'fuelCarry' as const } : {}),
         category: item.category,
@@ -8372,9 +8383,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         basisText: x.basisText,
         shareCents: share,
         labor35aCents: labor35a,
-        ...(withInputVat(k) ? { inputVatCents: inputVatCents[k] ?? 0 } : {}),
         steps,
-      })
+      }, rowVatOf(k), { ledger: vat, source: vatSource, side: 'tenant', tenancyId: x.t.id, show: withInputVat(k) ? 'always' : 'nonZero', before: 'steps' }))
       st.totalShareCents += share
       st.total35aCents += labor35a
     })
@@ -8477,7 +8487,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // der Position. Ohne Steuer kein Feld (vat-neutral).
     const landlordVat = inputVatCents.reduce((a, v) => a + v, 0) - distributedVat
     if (landlordCents !== 0) {
-      landlordRows.push({
+      landlordRows.push(makeRow({
         costItemId: item.id,
         category: item.category,
         ...includesWaterField(item),
@@ -8485,9 +8495,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         totalCents: item.amountCents,
         keyLabel: keyLabelOf(item),
         shareCents: landlordCents,
-        ...(landlordVat !== 0 ? { inputVatCents: landlordVat } : {}),
         landlordParts: forced ? [{ reason: forced, cents: landlordCents }] : parts,
-      })
+      }, baseVat.kind === 'unknown' ? baseVat : { kind: 'known', cents: landlordVat },
+      { ledger: vat, source: vatSource, side: 'landlord', tenancyId: null, show: 'nonZero', before: 'landlordParts' }))
     }
   }
 
@@ -8995,9 +9005,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         if (!potIds.has(r.costItemId) || r.shareCents === 0) continue
         srcShare += r.shareCents
         srcVat += r.inputVatCents ?? 0
-        const src = pot.items.find((i) => i.id === r.costItemId)
-        if (vat.itemGaps.has(r.costItemId) || (src && src.inputVatCents == null && !inputVatAssumedNone(src) &&
-          !(src.key === 'amounts' && src.tenancyAmountsVat?.[x.tenancyId] !== undefined))) srcUnknown = true
+        if (vat.gaps.has(r)) srcUnknown = true
       }
       const reliefVat = srcUnknown || srcShare === 0 ? 0 : roundSym(-c * srcVat / srcShare)
       const row: SettlementRow = {
@@ -12403,13 +12411,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const t = partTenancies.find((x) => x.id === st.tenancyId)
       if (!t || !chargeMonths(t).some((m) => m.vat.taxable && m.vat.rate !== 0)) continue
       for (const row of st.rows) {
-        if (row.kind !== undefined || row.shareCents === 0) continue
-        const item = itemById.get(row.costItemId)
-        if (!item || item.inputVatCents != null || inputVatAssumedNone(item)) continue
-        if (item.key === 'amounts' && item.tenancyAmountsVat?.[st.tenancyId] !== undefined) continue
-        const names = hits.get(item.id) ?? []
+        if (row.shareCents === 0 || vat.adopted.has(row)) continue
+        const gap = vat.gaps.get(row)
+        if (gap?.fix !== 'item' || !gap.subject) continue
+        const names = hits.get(gap.subject.id) ?? []
         if (!names.includes(st.tenantName)) names.push(st.tenantName)
-        hits.set(item.id, names)
+        hits.set(gap.subject.id, names)
       }
     }
     // Abgeleitete Zeilen (Überträge aus dem und in den Vorrat, aus einer anderen Heizperiode, CO₂- und § 5a-Abzug): ihre
