@@ -599,12 +599,14 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     das Objekt das Mietkonto, ist ein Mieter ohne Buchung ganz offen. Hinweise am Mietverhältnis: `vat.not-agreed` (Steuer
     herausgerechnet, beziffert; eigener Satz bei „zuzüglich“ mit Beträgen noch brutto), `vat.prepayment-unpaid` (nur mit
     Rechnung über die Vorauszahlungen und offenem Soll, Gegenstand Mietkonto); beide entstehen nach `charge`, `warnings`
-    wird danach neu gebildet. **Vorschlag in Staffelart** (Stelle 13): `Statement.prepaymentBasis` aus `amountsBasisAt`
-    im Monat nach dem Zeitraum, nur mit `charge`; bei `'net'` rechnet der Vorschlag je Zeile ohne `inputVatCents`. Das
+    wird danach neu gebildet. **Vorschlag in Staffelart** (Stelle 13): `Statement.prepaymentBasis` im Monat nach dem Zeitraum,
+    nur mit `charge`: `'net'` nur, wenn der Monat steuerpflichtig ist, die Steuer hinzukommt (`onTop 'yes'`) und
+    `amountsBasisAt` netto sagt (Durchsicht Geld S1-5, S2: eine Stufe am Ende der Option erbt `'net'`, der Vorschlag ist
+    dann brutto 209,00 statt 192,00); bei `'net'` rechnet der Vorschlag je Zeile ohne `inputVatCents`. Das
     Anschreiben trägt `adjustment.basis` (im eingefrorenen Auszug `letters.*.adjustment.basis`, gelesen von
     `frozenStepLetters`). Die Übernahme in die Staffel schreibt den Betrag wie bisher, **sperrt aber bei einem Mieter mit
     Steuerstaffel**, wenn `basis` (ohne Angabe brutto) nicht der Art der Staffel im Monat der Stufe entspricht
-    (`amountsBasisAt`; Durchsicht Geld S1-5, M1): brutto 209,00 in eine netto geführte Staffel ergäbe ein Soll von 248,71.
+    (`chargedBasisAt` in shared/vatConvert.ts: netto nur bei „zuzüglich“, netto erfasst und nicht am Ende der Option; Durchsicht Geld S1-5, M1): brutto 209,00 in eine netto geführte Staffel ergäbe ein Soll von 248,71.
     Umgerechnet wird nicht, der Vermieter trägt die Stufe selbst ein. Noch nicht: Druck „zuzüglich Umsatzsteuer“ am Betrag (S1-6b), Heizvorauszahlung nach Weg d (S1-6d). Tests vat-golden.test.ts,
     invariant-vat.test.ts, prepayment-steps.test.ts.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**

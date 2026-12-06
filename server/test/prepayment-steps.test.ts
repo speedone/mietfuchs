@@ -258,6 +258,10 @@ test('#316 M1: gleiche Art übernimmt wie bisher; ohne Steuerstaffel zählt basi
   assert.equal(planPrepaymentSteps(input({ letters: [shopLetter()], tenancies: gross })).items[0]?.state, 'pending')
   assert.equal(planPrepaymentSteps(input({ letters: [shopLetter('gross')], tenancies: gross })).items[0]?.state, 'pending')
   assert.equal(one().state, 'pending')
+  // Am Ende der Option (Stufe steuerfrei, die netto geerbt hat) kommt keine Steuer hinzu: brutto 209,00 gilt, wie es steht.
+  const ended = [{ ...tenancy, vat: [vatStep('2020-01', 'net'), { ...vatStep('2026-01', 'net', 'no'), treatment: 'exempt' as const }] }]
+  assert.equal(planPrepaymentSteps(input({ letters: [shopLetter('gross')], tenancies: ended })).items[0]?.state, 'pending')
+  assert.equal(planPrepaymentSteps(input({ letters: [shopLetter('net')], tenancies: ended })).items[0]?.state, 'blocked')
 })
 
 test('#316 M1: frozenStepLetters liest basis aus dem Anschreiben, ohne Angabe fehlt es', () => {

@@ -11,7 +11,7 @@ import { rateAtMonth } from '../../shared/monthRate.ts'
 import { addMonths, monthName } from '../../shared/monthlyInfo.ts'
 import { adjustFromFor, endsBefore, isMonthKey } from '../../shared/letter.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
-import { amountsBasisAt } from '../../shared/vatConvert.ts'
+import { chargedBasisAt } from '../../shared/vatConvert.ts'
 import { compareText } from './apportion.ts'
 import { openFrozen } from './frozenStand.ts'
 
@@ -113,10 +113,11 @@ export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'tok
     if (t.end !== null && endsBefore(t.end, from)) return blocked(`Das Mietverhältnis endet am ${de(t.end)}, vor ${monthName(from)}.`)
     // #316, Durchsicht Geld S1-5 (M1): Der Betrag steht in der Art, in der die Staffel bei der Abrechnung geführt war
     // (`adjustment.basis`, ohne Angabe brutto). Führt sie die Beträge ab dem Monat in der anderen Art, käme die Steuer ein
-    // zweites Mal hinzu (brutto in eine netto geführte Staffel) oder fiele weg; umgerechnet wird hier nicht.
+    // zweites Mal hinzu (brutto in eine netto geführte Staffel) oder fiele weg; umgerechnet wird hier nicht. Am Ende der
+    // Option kommt keine Steuer hinzu, die Staffel gilt dort als brutto (`chargedBasisAt`).
     if ((t.vat?.length ?? 0) > 0) {
       const letterBasis = l.basis ?? 'gross'
-      const scheduleBasis = amountsBasisAt(t.vat, from)
+      const scheduleBasis = chargedBasisAt(t.vat, from)
       if (letterBasis !== scheduleBasis) {
         return blocked(letterBasis === 'gross'
           ? `Das Schreiben nennt den Betrag einschließlich Umsatzsteuer, die Staffel führt die Beträge ab ${monthName(from)} netto; übernommen, käme die Umsatzsteuer ein zweites Mal hinzu. Tragen Sie die Stufe bitte selbst in den Stammdaten ein.`

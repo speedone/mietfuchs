@@ -273,6 +273,20 @@ test('Stelle 13: Zuschlag nicht vereinbart (Staffel brutto): Vorschlag brutto wi
   assert.equal(letterSource(s, src)['t-laden']?.adjustment.basis, 'gross')
 })
 
+test('Ende der Option zum Folgejahr: Vorschlag brutto 209,00, basis gross', () => {
+  // Durchsicht Geld S1-5, S2: Die Stufe `exempt` erbt beim Ende der Option `amountsBasis 'net'`; ab dann kommt keine Steuer
+  // hinzu, der Vorschlag ist also das Bruttozwölftel wie bei einem Mieter ohne Umsatzsteuer (2.504,00 / 12 → 209,00).
+  for (const amountsBasis of ['net', 'gross'] as const) {
+    const vat = [...optedFrom('2020-01'), { from: '2026-01', treatment: 'exempt' as const, onTop: 'no' as const, amountsBasis, optedAreaM2: null, endReason: 'contractEnd' as const, consentOn: null }]
+    const src = caseCOption({ vat })
+    const s = computeSettlement(snapshotOf(src, VAT_CASE_YEAR))
+    const st = statementOf(s, 't-laden')
+    assert.equal(st.suggestedMonthlyCents, 20900, `amountsBasis ${amountsBasis}`)
+    assert.equal(st.prepaymentBasis, 'gross')
+    assert.equal(letterSource(s, src)['t-laden']?.adjustment.basis, 'gross')
+  }
+})
+
 test('Stelle 13: Wohnung W1: Vorschlag und Anschreiben wie ohne Umsatzsteuer im Objekt', () => {
   const src = caseCOption()
   const s = computeSettlement(snapshotOf(src, VAT_CASE_YEAR))

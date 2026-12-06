@@ -12121,7 +12121,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Stelle 13 (Spezifikation 5.8 Nr. 3): Der Vorschlag steht in der Art der Staffel im Monat nach dem Zeitraum. Führt sie
     // die Beträge netto (bestätigter Umstieg, „zuzüglich Umsatzsteuer“), zählt je Zeile der Anteil ohne die enthaltene
     // Steuer; die Umsatzsteuer kommt auf den neuen Betrag hinzu wie auf jeden der Staffel. Sonst brutto wie bisher.
-    if (st.charge && vatTenancy) st.prepaymentBasis = amountsBasisAt(vatTenancy.vat, nextMonth)
+    // Netto nur, wenn der Monat steuerpflichtig ist und die Steuer hinzukommt (Durchsicht Geld S1-5, S2): Eine Stufe am
+    // Ende der Option erbt `amountsBasis 'net'`, ab dann kommt aber keine Steuer mehr hinzu.
+    if (st.charge && vatTenancy) {
+      const next = vatMonthOf(vatTenancy, nextMonth)
+      st.prepaymentBasis = next !== null && next.taxable && next.onTop === 'yes' && amountsBasisAt(vatTenancy.vat, nextMonth) === 'net' ? 'net' : 'gross'
+    }
     if (st.charge && vatTenancy) vatNotices(st, st.charge, vatTenancy)
     const netBasis = st.prepaymentBasis === 'net'
     const amountOf = (row: SettlementRow): number => (netBasis ? row.shareCents - (row.inputVatCents ?? 0) : row.shareCents)
