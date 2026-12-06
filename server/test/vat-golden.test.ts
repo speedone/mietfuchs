@@ -274,3 +274,64 @@ test('Stelle 13: Wohnung W1: Vorschlag und Anschreiben wie ohne Umsatzsteuer im 
   assert.deepEqual(letterSource(s, src)['t-w1']?.adjustment, letterSource(d, { ...dSrc, tenancies: dSrc.tenancies })['t-w1']?.adjustment)
   assert.equal(letterSource(s, src)['t-w1']?.adjustment.basis, undefined)
 })
+
+// ---------- Hinweise der Umsatzsteuer in S1-5 (Spezifikation 6.6; Plan E21, E22) ----------
+const noticesOf = (s: ReturnType<typeof settle>, code: string) => s.notices.filter((n) => n.code === code)
+
+test('E21 Fall C6: Hinweis vat.not-agreed (hint) beziffert 399,80 € mit Fundstelle, am Mietverhältnis', () => {
+  const s = settleOption({ vat: optedFrom('2020-01', { onTop: 'no', amountsBasis: 'gross' }) })
+  const [n, ...more] = noticesOf(s, 'vat.not-agreed')
+  assert.ok(n, 'Hinweis fehlt')
+  assert.equal(more.length, 0)
+  assert.equal(n.level, 'hint')
+  assert.deepEqual(n.subject, { kind: 'tenancy', id: 't-laden' })
+  assert.match(n.text, /399,80 €/)
+  assert.match(n.text, /BGH XII ZR 29\/24/)
+  assert.ok(s.warnings.includes(n.text), 'warnings nennt den Text')
+})
+
+test('vat.not-agreed: „zuzüglich“ gesetzt, Umstieg nicht bestätigt: Hinweis nennt den Umstieg', () => {
+  const s = settleOption({ vat: optedFrom('2020-01', { onTop: 'yes', amountsBasis: 'gross' }) })
+  const n = noticesOf(s, 'vat.not-agreed')[0] ?? assert.fail('Hinweis fehlt')
+  assert.match(n.text, /399,80 €/)
+  assert.match(n.text, /„Beträge auf netto umstellen …“/)
+})
+
+test('vat.not-agreed fehlt bei vereinbartem Zuschlag (C1) und bei Wohnungen', () => {
+  assert.deepEqual(noticesOf(settleOption(), 'vat.not-agreed'), [])
+})
+
+test('E22: Hinweis vat.prepayment-unpaid (hint) mit 238,00 € offen, am Mietkonto, mit Fundstelle', () => {
+  const s = settleOption({ unpaid: ['2025-12'] })
+  const [n, ...more] = noticesOf(s, 'vat.prepayment-unpaid')
+  assert.ok(n, 'Hinweis fehlt')
+  assert.equal(more.length, 0)
+  assert.equal(n.level, 'hint')
+  assert.deepEqual(n.subject, { kind: 'rentLedger', id: 't-laden' })
+  assert.match(n.text, /238,00 €/)
+  assert.match(n.text, /38,00 € Umsatzsteuer/)
+  assert.match(n.text, /§ 14 Abs\. 5 Satz 2 UStG/)
+})
+
+test('E22: ohne Rechnung über die Vorauszahlungen (C1b) und ganz bezahlt kein vat.prepayment-unpaid', () => {
+  assert.deepEqual(noticesOf(settleOption({ unpaid: ['2025-12'], invoiced: false }), 'vat.prepayment-unpaid'), [])
+  assert.deepEqual(noticesOf(settleOption(), 'vat.prepayment-unpaid'), [])
+})
+
+test('Mietkonto nicht geführt (keine Mietzahlung im Objekt): Vorauszahlung gilt als vereinnahmt, kein Hinweis', () => {
+  const src = caseCOption()
+  const s = computeSettlement(snapshotOf({ ...src, payments: [] }, VAT_CASE_YEAR))
+  const c = chargeOfShop(s)
+  assert.deepEqual([c.prepayment.grossCents, c.prepayment.vatCents, c.prepayment.openGrossCents, c.prepayment.openVatCents], [285600, 45600, 0, 0])
+  assert.deepEqual([c.balance.grossCents, c.balance.netCents, c.balance.vatCents], [11900, 10000, 1900])
+  assert.deepEqual(noticesOf(s, 'vat.prepayment-unpaid'), [])
+})
+
+test('Mietkonto geführt, für den Laden nichts gebucht: alles offen, Hinweis mit 2.856,00 €', () => {
+  const src = caseCOption({ unpaid: Array.from({ length: 12 }, (_, i) => `2025-${String(i + 1).padStart(2, '0')}`) })
+  const s = computeSettlement(snapshotOf({ ...src, payments: [{ id: 'p-w1', tenancyId: 't-w1', date: '2025-01-03', amountCents: 15000, kind: 'rent' }] }, VAT_CASE_YEAR))
+  const c = chargeOfShop(s)
+  assert.deepEqual([c.prepayment.grossCents, c.prepayment.openGrossCents, c.prepayment.openVatCents], [0, 285600, 45600])
+  const n = noticesOf(s, 'vat.prepayment-unpaid')[0] ?? assert.fail('Hinweis fehlt')
+  assert.match(n.text, /2\.856,00 €/)
+})
