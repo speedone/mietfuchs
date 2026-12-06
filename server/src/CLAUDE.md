@@ -436,7 +436,9 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
   und Ablesungen erben; eine zweite Spalte wäre eine zweite Wahrheit. `ON DELETE RESTRICT`:
   gelöscht wird nur ein leeres Objekt, nie das letzte (`removeProperty`). Was sperrt, zählt `propertyContents` (auch
   Mietverhältnisse und Zahlungen) für die Ablehnung und die Auskunft `GET /api/properties/:id/removal`, die die Karte
-  „Objekt“ vor der Rückfrage fragt; ohne Sperre nennt sie die Belege, die ohne Objekt bleiben (#761).
+  „Objekt“ vor der Rückfrage fragt; ohne Sperre nennt sie die Belege, die ohne Objekt bleiben (#761). Eigene Ordner
+  der Unterlagen sperren nur mit Inhalt („Ordner mit Inhalt“, auch über Unterordner, `foldersOfProperty`); leere gehen im
+  selben Vorgang mit, wie der leere Ordner „(gelöscht)“ einer Wohnung (Integrationsdurchsicht 0.22).
 - **Eingegrenzt wird an genau einer Stelle**, `narrowToProperty` in snapshot.ts; ein fehlender
   Filter ergäbe still eine Verteilung über zwei Häuser. Eine Invariante in calc.test.ts prüft, dass
   jedes Objekt rechnet, als wäre es allein.
