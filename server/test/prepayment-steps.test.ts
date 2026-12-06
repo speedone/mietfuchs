@@ -280,16 +280,31 @@ test('#316 M1: frozenStepLetters liest basis aus dem Anschreiben, ohne Angabe fe
   assert.equal(frozenStepLetters(stand({ newCents: 20900, from: '2026-05', basis: 'x' }))[0]?.basis, undefined)
 })
 
-// Geldprüfung S1-6a, K1: Die Übernahme liest dieselbe Regel wie der Vorschlag der Abrechnung (`chargedBasis`). Fällt der
-// Monat zurück (Status fehlt, Kleinunternehmer, keine Gewerbeeinheit), kommt dort keine Steuer hinzu; ein brutto angekündigter
-// Betrag ist dann richtig und wird übernommen, ein netto angekündigter gesperrt.
-test('K1: Rückfall im Monat (Status fehlt, Kleinunternehmer): brutto angekündigt wird übernommen, netto gesperrt', () => {
+// Geldprüfung S1-6a, K1 und S4: Fällt der Monat zurück (Status fehlt, Kleinunternehmer, keine Gewerbeeinheit, Antwort
+// „Nein“), ist er nur durch den Rückfall steuerfrei. Führt die Staffel die Beträge netto, sperrt die Übernahme in jeder Art:
+// brutto 209,00 übernommen ergäbe nach dem Beheben des Rückfalls 209,00 + 19 % = 248,71, netto angekündigt fehlte bis dahin
+// die Steuer im Betrag. Der Vorschlag der Abrechnung darf im Rückfall brutto sein; die Übernahme klärt erst die Angaben.
+test('S4: Rückfall im Monat bei netto geführter Staffel: Übernahme gesperrt, brutto wie netto angekündigt', () => {
   const tenancies = [{ ...tenancy, vat: [vatStep('2020-01', 'net')] }]
   for (const status of ['none', 'smallBusiness'] as const) {
-    const gross = planPrepaymentSteps(input({ letters: [shopLetter('gross')], tenancies, vatAt: vatAtFor(tenancies, status) })).items[0]
-    assert.equal(gross?.state, 'pending', status)
-    const net = planPrepaymentSteps(input({ letters: [shopLetter('net')], tenancies, vatAt: vatAtFor(tenancies, status) })).items[0]
-    assert.equal(net?.state, 'blocked', status)
+    for (const basis of ['gross', 'net'] as const) {
+      const plan = planPrepaymentSteps(input({ letters: [shopLetter(basis)], tenancies, vatAt: vatAtFor(tenancies, status) }))
+      const it = plan.items[0] ?? assert.fail('kein Eintrag')
+      assert.equal(it.state, 'blocked', `${status} ${basis}`)
+      assert.match(it.blocked ?? '', /fällt laut Ihren Angaben keine Umsatzsteuer an/)
+      assert.match(it.blocked ?? '', /Klären Sie zuerst die Angaben zur Umsatzsteuer/)
+      assert.deepEqual(stepWrites(plan, tenancies, ['t1']), [])
+    }
   }
-  assert.equal(planPrepaymentSteps(input({ letters: [shopLetter('gross')], tenancies })).items[0]?.state, 'blocked', 'ohne Rückfall wie bisher')
+  // Keine Gewerbeeinheit: derselbe Rückfall (option-on-home)
+  const home = (id: string, month: string): MonthVat | null => { const t = tenancies.find((x) => x.id === id); return t ? vatTreatmentAt(t, 'wohnung', 'regular', month) : null }
+  assert.equal(planPrepaymentSteps(input({ letters: [shopLetter('gross')], tenancies, vatAt: home })).items[0]?.state, 'blocked')
+  // Ohne Rückfall wie bisher: netto übernommen, brutto gesperrt mit dem Satz zur doppelten Steuer
+  assert.equal(planPrepaymentSteps(input({ letters: [shopLetter('net')], tenancies })).items[0]?.state, 'pending')
+  assert.match(planPrepaymentSteps(input({ letters: [shopLetter('gross')], tenancies })).items[0]?.blocked ?? '', /zweites Mal/)
+})
+
+test('S4: Rückfall bei brutto geführter Staffel sperrt nicht', () => {
+  const tenancies = [{ ...tenancy, vat: [vatStep('2020-01', 'gross')] }]
+  assert.equal(planPrepaymentSteps(input({ letters: [shopLetter('gross')], tenancies, vatAt: vatAtFor(tenancies, 'none') })).items[0]?.state, 'pending')
 })

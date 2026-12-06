@@ -87,7 +87,8 @@ export function vatTreatmentAt(t: VatTenancyInput, unitKind: UnitKind | null, st
 // den bestätigten Umstieg voraus (`agreedOnTop`). Jeder Rückfall (Status fehlt, Kleinunternehmer, keine Gewerbeeinheit,
 // Antwort „Nein“) und das Ende der Option heißen brutto: Dort kommt keine Steuer hinzu, der Betrag gilt, wie er steht. Der
 // Vorschlag der Abrechnung (`Statement.prepaymentBasis`) und die Übernahme eines angekündigten Betrags in die Staffel
-// (server/src/prepaymentSteps.ts) lesen beide diese eine Regel.
+// (server/src/prepaymentSteps.ts) lesen beide diese eine Regel; die Übernahme sperrt zusätzlich im Rückfall bei netto
+// geführter Staffel (Geldprüfung S1-6a, S4).
 export function chargedBasis(v: MonthVat | null): 'gross' | 'net' {
   return v !== null && v.taxable && v.rate !== 0 && v.onTop === 'yes' ? 'net' : 'gross'
 }

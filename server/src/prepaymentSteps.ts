@@ -12,6 +12,7 @@ import { addMonths, monthName } from '../../shared/monthlyInfo.ts'
 import { adjustFromFor, endsBefore, isMonthKey } from '../../shared/letter.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
 import { chargedBasis } from '../../shared/vat.ts'
+import { amountsBasisAt } from '../../shared/vatConvert.ts'
 import { compareText } from './apportion.ts'
 import { openFrozen } from './frozenStand.ts'
 
@@ -119,9 +120,17 @@ export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'tok
     // zweites Mal hinzu (brutto in eine netto geführte Staffel) oder fiele weg; umgerechnet wird hier nicht. Am Ende der
     // Option und bei jedem Rückfall (Status fehlt, Kleinunternehmer, keine Gewerbeeinheit, Antwort „Nein“) kommt keine
     // Steuer hinzu, die Staffel gilt dort als brutto: dieselbe Regel wie der Vorschlag der Abrechnung (`chargedBasis`).
+    // Geldprüfung S1-6a, S4: Ist der Monat nur durch einen Rückfall steuerfrei und führt die Staffel die Beträge netto,
+    // sperrt die Übernahme in jeder Art. Brutto übernommen käme die Steuer nach dem Beheben des Rückfalls ein zweites Mal
+    // hinzu (209,00 + 19 % = 248,71), netto fehlte sie bis dahin. Der Vorschlag der Abrechnung darf dort brutto sein. Das
+    // Ende der Option (Stufe steuerfrei, die netto geerbt hat) ist kein Rückfall und folgt der Regel darunter.
     if ((t.vat?.length ?? 0) > 0) {
+      const month = i.vatAt(t.id, from)
+      if (month !== null && !month.taxable && month.fallback !== null && amountsBasisAt(t.vat, from) === 'net') {
+        return blocked(`Für ${monthName(from)} fällt laut Ihren Angaben keine Umsatzsteuer an, die Staffel führt die Beträge aber netto. Klären Sie zuerst die Angaben zur Umsatzsteuer oder tragen Sie die Stufe bitte selbst in den Stammdaten ein.`)
+      }
       const letterBasis = l.basis ?? 'gross'
-      const scheduleBasis = chargedBasis(i.vatAt(t.id, from))
+      const scheduleBasis = chargedBasis(month)
       if (letterBasis !== scheduleBasis) {
         return blocked(letterBasis === 'gross'
           ? `Das Schreiben nennt den Betrag einschließlich Umsatzsteuer, die Staffel führt die Beträge ab ${monthName(from)} netto; übernommen, käme die Umsatzsteuer ein zweites Mal hinzu. Tragen Sie die Stufe bitte selbst in den Stammdaten ein.`

@@ -625,8 +625,11 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     `frozenStepLetters`). Die Übernahme in die Staffel schreibt den Betrag wie bisher, **sperrt aber bei einem Mieter mit
     Steuerstaffel**, wenn `basis` (ohne Angabe brutto) nicht der Art der Staffel im Monat der Stufe entspricht
     (dieselbe Regel `chargedBasis` über die Behandlung des Monats, die `stepInputOf` wie der Schnappschuss auflöst; Durchsicht
-    Geld S1-5, M1; Geldprüfung S1-6a, K1: ein Rückfall wie Status fehlt oder Kleinunternehmer heißt brutto): brutto 209,00 in
-    eine netto geführte Staffel ergäbe ein Soll von 248,71.
+    Geld S1-5, M1): brutto 209,00 in eine netto geführte Staffel ergäbe ein Soll von 248,71. **Im Rückfall** (Monat nur
+    durch Status fehlt, Kleinunternehmer, keine Gewerbeeinheit oder Antwort „Nein“ steuerfrei) sperrt sie bei netto
+    geführter Staffel in jeder Art (Geldprüfung S1-6a, S4): brutto übernommen gälten nach dem Beheben 248,71, netto fehlte
+    bis dahin die Steuer; der Vorschlag darf dort brutto sein. Das Ende der Option (Stufe `exempt`, netto geerbt) ist kein
+    Rückfall, brutto angekündigt wird übernommen.
     Umgerechnet wird nicht, der Vermieter trägt die Stufe selbst ein. Noch nicht: Druck „zuzüglich Umsatzsteuer“ am Betrag (S1-6b), Heizvorauszahlung nach Weg d (S1-6d). Tests vat-golden.test.ts,
     invariant-vat.test.ts, prepayment-steps.test.ts.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
