@@ -3684,14 +3684,21 @@ app.post('/api/invoices/:number/pdf', express.raw({ type: 'application/pdf', lim
     const model = JSON.parse(row.model) as InvoiceModel
     const id = newId()
     const file = documentFileName(id, `Rechnung ${number}.pdf`)
-    fs.mkdirSync(documentsDir(DATA_DIR), { recursive: true })
-    fs.writeFileSync(path.join(documentsDir(DATA_DIR), file), body)
     const tenancy = (await readStock(db)).tenancies.find((t) => t.id === row.tenancyId)
-    await insertInvoiceDocument(db, {
-      id, kind: 'rechnung', file, content: body, mimeType: 'application/pdf', number, propertyId: row.propertyId,
-      st: { tenancyId: tenancy ? row.tenancyId : '', unitId: tenancy?.unitId ?? '', tenantName: model.tenantName, unitName: model.premises },
-      issuedOn: model.issuedOn, at: new Date().toISOString(), title: `Rechnung ${number}`,
-    })
+    fs.mkdirSync(documentsDir(DATA_DIR), { recursive: true })
+    const target = path.join(documentsDir(DATA_DIR), file)
+    fs.writeFileSync(target, body)
+    // Scheitert die Zeile, geht die Datei wieder weg (D1): eine Datei ohne Zeile nennt kein Backup und keine Ansicht.
+    try {
+      await insertInvoiceDocument(db, {
+        id, kind: 'rechnung', file, content: body, mimeType: 'application/pdf', number, propertyId: row.propertyId,
+        st: { tenancyId: row.tenancyId, unitId: tenancy?.unitId ?? null, tenantName: model.tenantName, unitName: model.premises },
+        issuedOn: model.issuedOn, at: new Date().toISOString(), title: `Rechnung ${number}`,
+      })
+    } catch (e) {
+      fs.rmSync(target, { force: true })
+      throw e
+    }
     return 'ok' as const
   })
   if (result === 'missing') return res.status(404).json({ error: NO_INVOICE })

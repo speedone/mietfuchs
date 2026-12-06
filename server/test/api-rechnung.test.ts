@@ -172,3 +172,18 @@ test('ZIP enthält XML und PDF nach dem Ablegen der lesbaren Fassung', async () 
     assert.deepEqual(await zipNames(s, number), [`E-Rechnung ${number}.xml`, `Rechnung ${number}.pdf`])
   })
 })
+
+test('D1: lesbare Fassung nach Löschen des Mietverhältnisses: Dokument ohne Bezug (NULL), keine Datei ohne Zeile', async () => {
+  await withServer(async (s) => {
+    const { shop } = await shopAndFlat(s, { amountCents: 40000 })
+    const [number] = (await close(s)).invoices.issued
+    assert.equal((await send(s, 'DELETE', '/api/settlement/2025/close')).status, 200)
+    assert.equal((await send(s, 'DELETE', `/api/tenancies/${shop.id}`)).status, 200)
+    const res = await postPdf(s, number)
+    assert.equal(res.status, 201, await res.clone().text())
+    const doc = (await inDatabase(s, (db) => db.select().from(documents))).find((d) => d.issuedInvoiceNumber === number) ?? assert.fail('PDF fehlt')
+    assert.deepEqual([doc.tenancyId, doc.unitId, doc.kind], [null, null, 'rechnung'])
+    const files = fs.readdirSync(path.join(s.dataDir, 'dokumente'))
+    assert.deepEqual(files, [doc.file])
+  })
+})

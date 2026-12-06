@@ -21,7 +21,7 @@ import { documents, issuedInvoices, properties, tenancies } from './db/schema.ts
 import { appendIssuedInvoice, readIssuedInvoices } from './db/issuedInvoices.ts'
 import { nextSerial } from './db/serials.ts'
 import { documentFileName, documentsDir } from './documents.ts'
-import { retentionLock } from './retention.ts'
+import { reachable, retentionLock } from './retention.ts'
 import { en16931Violations, writeCii, type CiiInvoice, type CiiLine, type CiiVatGroup } from './eInvoice/write.ts'
 import { viewEInvoice } from './eInvoice/index.ts'
 import { largestRemainder, compareText } from '../../shared/apportion.ts'
@@ -521,17 +521,26 @@ export async function issueInvoice(db: Executor, input: IssueInput): Promise<Iss
     const id = input.newId()
     eInvoiceFile = documentFileName(id, `E-Rechnung ${number}.xml`)
     fs.mkdirSync(documentsDir(input.dataDir), { recursive: true })
-    fs.writeFileSync(path.join(documentsDir(input.dataDir), eInvoiceFile), xml)
-    await insertInvoiceDocument(db, { id, kind: 'e-rechnung', file: eInvoiceFile, content: Buffer.from(xml), mimeType: 'application/xml', number, st, propertyId: input.propertyId, issuedOn: input.issuedOn, at: input.at, title: `E-Rechnung ${number}` })
+    const target = path.join(documentsDir(input.dataDir), eInvoiceFile)
+    fs.writeFileSync(target, xml)
+    try {
+      await insertInvoiceDocument(db, { id, kind: 'e-rechnung', file: eInvoiceFile, content: Buffer.from(xml), mimeType: 'application/xml', number, st, propertyId: input.propertyId, issuedOn: input.issuedOn, at: input.at, title: `E-Rechnung ${number}` })
+    } catch (e) {
+      fs.rmSync(target, { force: true }) // D1: keine Datei ohne Zeile
+      throw e
+    }
   }
   return { number, invoice: { number, kind, issuedAt: input.at, corrects: corrects?.number ?? null, eInvoiceFile } }
 }
 
 // Ein Dokument zur Rechnung (`e-rechnung` oder `rechnung`), gesperrt wie die Archivzeile.
-export async function insertInvoiceDocument(db: Executor, d: { id: string; kind: 'e-rechnung' | 'rechnung'; file: string; content: Buffer; mimeType: string; number: string; st: Pick<Statement, 'tenancyId' | 'unitId' | 'tenantName' | 'unitName'>; propertyId: string; issuedOn: string; at: string; title: string }): Promise<void> {
+// Verweise auf Objekt, Wohnung und Mietverhältnis nur, solange es sie gibt (`reachable`, wie beim Zurückholen gesperrter
+// Zeilen; D1): Die lesbare Fassung kann nach dem Löschen des Mietverhältnisses abgelegt werden, der Bezug in Worten bleibt.
+export async function insertInvoiceDocument(db: Executor, d: { id: string; kind: 'e-rechnung' | 'rechnung'; file: string; content: Buffer; mimeType: string; number: string; st: { tenancyId: string | null; unitId: string | null; tenantName: string; unitName: string }; propertyId: string; issuedOn: string; at: string; title: string }): Promise<void> {
   const lock = retentionLock(d.issuedOn)
+  const refs = await reachable(db, { propertyId: d.propertyId, unitId: d.st.unitId, tenancyId: d.st.tenancyId, equipmentId: null, workId: null, damageId: null })
   await db.insert(documents).values({
-    id: d.id, propertyId: d.propertyId, unitId: d.st.unitId, tenancyId: d.st.tenancyId, equipmentId: null, workId: null, damageId: null,
+    id: d.id, ...refs,
     subjectLabel: `${d.st.tenantName}, ${d.st.unitName}`, kind: d.kind, date: d.issuedOn, title: d.title.slice(0, 200),
     file: d.file, originalName: d.file.slice(17), mimeType: d.mimeType, sizeBytes: d.content.length,
     sha256: createHash('sha256').update(d.content).digest('hex'), text: null, issuedInvoiceNumber: d.number,
