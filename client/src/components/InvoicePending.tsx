@@ -6,6 +6,7 @@ import { useState } from 'react'
 import type { PendingInvoice } from '../types'
 import { NoticeBox } from './Notice'
 import { saveDownload } from '../download'
+import { storeInvoicePdf, type StoreResult } from '../invoiceIssue'
 
 const ISSUABLE = new Set(['vat.invoice-data-missing', 'vat.prepayment-invoice-unknown', 'vat.invoice-correction-due'])
 
@@ -35,12 +36,14 @@ export default function InvoicePending({ pending, onIssue, open = false }: { pen
 }
 
 // Restpunkt S1-7.1: XML und lesbare Fassung einer ausgestellten Rechnung als ZIP, über `appFetch` (eine Ablehnung des
-// Servers landet so nicht als Datei).
-export function InvoiceDownload({ number, onError, save = saveDownload }: { number: string; onError: (text: string) => void; save?: (path: string, fallback: string) => Promise<void> }) {
+// Servers landet so nicht als Datei). Vorher legt der Knopf die lesbare Fassung ab, falls sie fehlt (D2: eine Rechnung bis
+// 250,00 € ist sonst noch keine Datei); scheitert das, entscheidet der Server und nennt den Grund.
+export function InvoiceDownload({ number, onError, save = saveDownload, store = storeInvoicePdf }: { number: string; onError: (text: string) => void; save?: (path: string, fallback: string) => Promise<void>; store?: (number: string) => Promise<StoreResult> }) {
   const [busy, setBusy] = useState(false)
   const run = async () => {
     if (busy) return
     setBusy(true)
+    try { await store(number) } catch { /* der Server sagt beim Herunterladen, was fehlt */ }
     try { await save(`/api/invoices/${encodeURIComponent(number)}/zip`, `Rechnung-${number}.zip`) } catch (e) { onError(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }
   return (

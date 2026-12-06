@@ -45,9 +45,18 @@ test('ohne offene Rechnung nichts', () => {
 
 test('ZIP der ausgestellten Rechnung: Knopf mit der Nummer, lädt über den Server', async () => {
   const asked: string[] = []
-  render(<InvoiceDownload number="HS4K-B-2025-M7K3-20260315093012" onError={() => {}} save={async (p) => { asked.push(p) }} />)
+  render(<InvoiceDownload number="HS4K-B-2025-M7K3-20260315093012" onError={() => {}} save={async (p) => { asked.push(p) }} store={async (n) => { asked.push(`pdf:${n}`); return 'present' }} />)
   fireEvent.click(screen.getByRole('button', { name: /Rechnung als ZIP herunterladen/ }))
-  await waitFor(() => expect(asked).toEqual(['/api/invoices/HS4K-B-2025-M7K3-20260315093012/zip']))
+  await waitFor(() => expect(asked).toEqual(['pdf:HS4K-B-2025-M7K3-20260315093012', '/api/invoices/HS4K-B-2025-M7K3-20260315093012/zip']))
+})
+
+test('D2: ZIP legt die lesbare Fassung vorher ab; scheitert das, lädt es trotzdem und zeigt den Satz des Servers', async () => {
+  const asked: string[] = []
+  const errors: string[] = []
+  render(<InvoiceDownload number="N1" onError={(t) => errors.push(t)} save={async (p) => { asked.push(p); throw new Error('Die lesbare Fassung der Rechnung Nr. N1 ist noch nicht abgelegt.') }} store={async () => { asked.push('pdf'); throw new Error('offline') }} />)
+  fireEvent.click(screen.getByRole('button', { name: /Rechnung als ZIP herunterladen/ }))
+  await waitFor(() => expect(errors).toEqual(['Die lesbare Fassung der Rechnung Nr. N1 ist noch nicht abgelegt.']))
+  expect(asked).toEqual(['pdf', '/api/invoices/N1/zip'])
 })
 
 test('lesbare Fassungen ablegen: jede Nummer einmal, ein Fehler hält die übrigen nicht auf', async () => {

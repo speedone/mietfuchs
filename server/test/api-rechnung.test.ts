@@ -187,3 +187,17 @@ test('D1: lesbare Fassung nach Löschen des Mietverhältnisses: Dokument ohne Be
     assert.deepEqual(files, [doc.file])
   })
 })
+
+test('D2: ZIP einer Rechnung bis 250,00 € ohne abgelegte PDF: 409 mit Satz statt leerer Datei', async () => {
+  await withServer(async (s) => {
+    await shopAndFlat(s, { amountCents: 40000 })
+    const [number] = (await close(s)).invoices.issued
+    const res = await fetch(`${s.base}/api/invoices/${number}/zip`)
+    assert.equal(res.status, 409)
+    const { error } = await jsonOf<{ error: string }>(res)
+    assert.match(error, /lesbare Fassung/)
+    assert.match(error, new RegExp(number))
+    assert.equal((await postPdf(s, number)).status, 201)
+    assert.deepEqual(await zipNames(s, number), [`Rechnung ${number}.pdf`])
+  })
+})

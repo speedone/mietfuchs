@@ -3714,11 +3714,14 @@ app.get('/api/invoices/:number/zip', async (req, res) => {
     return invoiceDocuments(db, number)
   })
   if (!files) return res.status(404).json({ error: NO_INVOICE })
-  const out = createZip()
-  for (const f of files) {
+  const present = files.flatMap((f) => {
     const full = f.file === null ? null : documentPath(DATA_DIR, f.file)
-    if (full && fs.existsSync(full)) out.addBufferFile(full, f.kind === 'e-rechnung' ? `E-Rechnung ${number}.xml` : `Rechnung ${number}.pdf`)
-  }
+    return full && fs.existsSync(full) ? [{ full, name: f.kind === 'e-rechnung' ? `E-Rechnung ${number}.xml` : `Rechnung ${number}.pdf` }] : []
+  })
+  // D2: Eine Rechnung bis 250,00 € ohne E-Rechnung ist erst mit der lesbaren Fassung eine Datei; vorher kein leeres ZIP.
+  if (present.length === 0) return res.status(409).json({ error: `Die lesbare Fassung der Rechnung Nr. ${number} ist noch nicht abgelegt. Öffnen Sie die Seite Abrechnung dieses Zeitraums, dann legt Mietfuchs sie ab, und laden Sie die Rechnung danach erneut herunter.` })
+  const out = createZip()
+  for (const f of present) out.addBufferFile(f.full, f.name)
   res.set('Content-Disposition', `attachment; filename="Rechnung-${number}.zip"`)
   await sendZip(res, out)
 })
