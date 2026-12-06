@@ -21,7 +21,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Heizvorauszahlungen. Wird eine Abrechnung mit anderen Zahlen neu abgeschlossen, stellt Mietfuchs eine Berichtigung
   mit Bezug auf die ausgestellte Rechnung aus; nach Rücknahme der Option erst, wenn der Tag der Zustimmung des
   Finanzamts eingetragen ist (bis dahin eine Warnung, auch im Cockpit), beim Wegfall der Voraussetzungen beim Mieter
-  sofort.
+  sofort. Das Anschreiben zur Berichtigung nennt die berichtigte Rechnung, den Grund, das frühere und das neue Ergebnis
+  und, wenn die Umsatzsteuer aus den Vorauszahlungen zurückgeht, deren Gutschrift im Mietkonto.
 - Art der Einheit ([#316](https://github.com/speedone/mietfuchs/issues/316),
   [#697](https://github.com/speedone/mietfuchs/issues/697)): An jeder Einheit lässt sich angeben, ob sie Wohnung, Gewerbe
   (Laden, Praxis, Büro), Stellplatz oder Garage oder Lager oder Keller ist, bei einem Umbau ab einem Tag. Ohne Angabe

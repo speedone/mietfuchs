@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { CostItem, HeatingPlant, PrepaymentInvoicedStep, Property, SeparatePreview, Settlement, Tenancy, TenancyVatStep, Unit } from '../../shared/types.ts'
+import type { CostItem, HeatingPlant, PrepaymentInvoicedStep, Property, SeparatePreview, Settlement, StatementLetter, Tenancy, TenancyVatStep, Unit } from '../../shared/types.ts'
 import { type Server, inDatabase, jsonOf, removeDataDir, startServerIn } from '../testing/api.ts'
 import { documents, issuedInvoices } from '../src/db/schema.ts'
 import { documentPath } from '../src/documents.ts'
@@ -129,5 +129,10 @@ test('Berichtigung bezieht sich auf H: Wiederöffnen der Heizkostenabrechnung, g
     assert.equal(back.typeCode, '384')
     assert.equal(back.precedingInvoice?.number, h)
     assert.deepEqual(en16931Violations(toCii(JSON.parse(row.model) as InvoiceModel)), [])
+    // Das Anschreiben der getrennten Heizkostenabrechnung nennt die Berichtigung wie das der Abrechnung (G4).
+    const view = await c.s.api<Settlement & { letters?: Record<string, StatementLetter> }>(`/api/heating-settlement/${c.plant.id}/2024-05`)
+    const hModel = JSON.parse((await archive(c.s)).find((r) => r.number === h)?.model ?? assert.fail('H fehlt')) as InvoiceModel
+    assert.deepEqual(view.letters?.[c.shop.id]?.correction, { number: k, corrects: h, correctsOn: hModel.issuedOn, reason: 'reopen', previousBalanceCents: hModel.charge.balance.grossCents, prepaymentVatRefundCents: 0 })
+    assert.equal(view.letters?.[c.flat.id]?.correction, undefined)
   })
 })

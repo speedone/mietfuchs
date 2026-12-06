@@ -2179,6 +2179,10 @@ export type StatementLetter = {
   // #691: Das Mietverhältnis endet im abgerechneten Zeitraum oder vor dem Tag des Briefs; ein Guthaben steht dann im
   // Baustein `creditMovedOut`. Nur gesetzt, wenn es so ist; ein vorher eingefrorenes Anschreiben kennt die Angabe nicht.
   ended?: true
+  // #316 (S1-7.2): Trägt der Stand eine Berichtigung (Art K), die Angaben für den festen Absatz dazu. Kein Baustein mit
+  // eigenem Text und nie eingefroren: Der Server liest sie beim Lesen eines Abschlusses aus dem Archiv
+  // (`withArchivedLetters`), wie die Nummer in `{Rechnungsnummer}`.
+  correction?: LetterCorrection
 }
 // ---------- Anpassung in die Staffel übernehmen (#317) ----------
 
@@ -2364,6 +2368,14 @@ export type StatementCharge = {
 // Art der Rechnung in der Nummer (5.6): Betriebskosten, Heizkosten, Dauerrechnung, Berichtigung.
 export type InvoiceKind = 'B' | 'H' | 'D' | 'K'
 export type StatementInvoice = { number: string; kind: InvoiceKind; issuedAt: string; corrects: string | null; eInvoiceFile: string | null }
+// Grund einer Berichtigung (S1-7.2, Spezifikation 5.6): Rücknahme der Option (§ 14c Abs. 1 Satz 3 UStG), Wegfall der
+// Voraussetzungen beim Mieter (Satz 2), falsch eingetragene Monate (N2, behandelt wie die Rücknahme) oder eine andere
+// Änderung nach dem Wiederöffnen. Die erste Rechnung trägt `null`.
+export type InvoiceReason = 'withdrawn' | 'usageLeft' | 'misentered' | 'reopen'
+// Was das Anschreiben einer Berichtigung (Art K) dem Mieter dazu sagt (`correctionParagraph` in shared/letter.ts): die eigene
+// Nummer, die berichtigte Rechnung mit Tag, der Grund, das Ergebnis der berichtigten Rechnung (wie `balanceCents`: positiv
+// Guthaben) und die Steuer aus den Vorauszahlungen, die zurückgeht (`prepaymentVatRefundCents` des Modells, sonst 0).
+export type LetterCorrection = { number: string; corrects: string; correctsOn: string; reason: InvoiceReason | null; previousBalanceCents: number; prepaymentVatRefundCents: number }
 
 // ---------- Steuer-Export (Anlage V) ----------
 

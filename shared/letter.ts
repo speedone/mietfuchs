@@ -6,7 +6,7 @@
 // Die Vorlagen sind bewusst ohne Logik: Ein Baustein ist Text mit Platzhaltern wie `{Betrag}`, mehr
 // nicht. Welcher Baustein erscheint (Guthaben oder Nachzahlung, Anpassung oder keine), entscheidet
 // Mietfuchs in `chooseLetterBlocks`. Beträge und Daten formatiert Mietfuchs.
-import type { CostItem, Statement, StatementCharge, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, TakenConflict, TakenStep, Tenancy, TenancyLetter, Unit, UnitKind } from './types.ts'
+import type { CostItem, InvoiceReason, LetterCorrection, Statement, StatementCharge, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, TakenConflict, TakenStep, Tenancy, TenancyLetter, Unit, UnitKind } from './types.ts'
 import { euro } from './costItem.ts'
 import { formatIban } from './iban.ts'
 import { effectiveLandlord, footerLine, recipientLines, returnLine } from './landlord.ts'
@@ -937,6 +937,34 @@ export function invoiceNotes(st: Pick<Statement, 'charge' | 'rows'>): string[] {
     ...(c.prepayment.invoiced ? ['Abgesetzt sind die gezahlten Vorauszahlungen mit ihrer Umsatzsteuer (§ 14 Abs. 5 Satz 2 UStG).'] : []),
     `Die Vorauszahlungen über ${euro(open)} sind noch offen${rest}`,
   ]
+}
+
+// ---------- Berichtigung im Anschreiben (#316, S1-7.2) ----------
+//
+// Ein fester Absatz wie der Satz zum vorläufigen Stand, kein Baustein: Die Bausteine stehen in der Datenbank fest
+// (CHECK), und der Absatz hängt an der Rechnung, nicht an einer Vorlage. Er sagt dem Mieter, welche Rechnung berichtigt
+// ist und warum, was aus dem früheren Ergebnis wird und, bei Rücknahme oder Wegfall der Option, dass die Steuer aus den
+// Vorauszahlungen zurückgeht (Fall G4: vorher 119,00 € Guthaben, jetzt 104,00 € Nachzahlung und 456,00 € im Mietkonto).
+const CORRECTION_REASONS: Record<InvoiceReason, string> = {
+  withdrawn: 'die Option zur Umsatzsteuer zurückgenommen ist und das Finanzamt der Berichtigung zugestimmt hat',
+  misentered: 'die Umsatzsteuer für Monate ausgewiesen war, in denen keine anfiel, und das Finanzamt der Berichtigung zugestimmt hat',
+  usageLeft: 'die Voraussetzungen für die Umsatzsteuer auf die Miete entfallen sind',
+  reopen: 'sich Angaben der Abrechnung geändert haben',
+}
+// „ein Guthaben von 119,00 €“ bzw. im Dativ „einem Guthaben von 119,00 €“ (positiv Guthaben wie `balanceCents`).
+const resultPhrase = (cents: number, dative = false): string =>
+  cents > 0 ? `${dative ? 'einem' : 'ein'} Guthaben von ${euro(cents)}`
+    : cents < 0 ? `${dative ? 'einer' : 'eine'} Nachzahlung von ${euro(-cents)}`
+      : dative ? 'einem ausgeglichenen Ergebnis' : 'weder eine Nachzahlung noch ein Guthaben'
+export function correctionParagraph(c: LetterCorrection, balanceCents: number): string {
+  const head = `Diese Abrechnung (Rechnung Nr. ${c.number}) berichtigt die Rechnung Nr. ${c.corrects} vom ${fmtDate(c.correctsOn)}, weil ${CORRECTION_REASONS[c.reason ?? 'reopen']}.`
+  const result = c.previousBalanceCents === balanceCents
+    ? `Am Ergebnis ändert sich nichts: Es bleibt bei ${resultPhrase(balanceCents, true)}.`
+    : `Die bisherige Rechnung wies ${resultPhrase(c.previousBalanceCents)} aus, jetzt ergibt sich ${resultPhrase(balanceCents)}.`
+  const refund = c.prepaymentVatRefundCents > 0
+    ? ` Ihre Vorauszahlungen sind deshalb ohne Umsatzsteuer abgesetzt; die darin gezahlte Umsatzsteuer von ${euro(c.prepaymentVatRefundCents)} wird Ihnen erstattet bzw. im Mietkonto gutgeschrieben.`
+    : ''
+  return `${head} ${result}${refund}`
 }
 
 // Vermerk über der Rechnung (Durchsicht M4): Er hängt an der ausgestellten Rechnung, nicht am Abschluss. Offen ist die

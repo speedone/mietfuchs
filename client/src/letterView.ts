@@ -1,6 +1,6 @@
 // Anschreiben und Ergebniskasten der gedruckten Abrechnung (#415), ohne DOM prüfbar. Gerechnet wird
 // hier nichts: Die Texte setzt der Server ein (shared/letter.ts), die Zahlen stammen aus der Abrechnung.
-import { isVatInvoice, vatIdentLabel } from '../../shared/letter.ts'
+import { correctionParagraph, isVatInvoice, vatIdentLabel } from '../../shared/letter.ts'
 import { chargeOf } from '../../shared/vat.ts'
 import type { LetterBlock, LetterTemplates, Property, Settings, Settlement, Statement, StatementLetter, Tenancy } from './types'
 import { chooseLetterBlocks, lettersOf, renderLetterText, statementBlocks } from '../../shared/letter.ts'
@@ -15,8 +15,8 @@ export const asTemplates = (x: unknown): LetterTemplates | null =>
   x !== null && typeof x === 'object' && !Array.isArray(x) && 'defaults' in x && 'installation' in x ? (x as LetterTemplates) : null
 
 // `provisional` (#760): der feste Satz zum vorläufigen Stand, kein Baustein mit eigenem Text (die Bausteine stehen in der
-// Datenbank fest, LETTER_BLOCKS).
-export type LetterParagraph = { block: LetterBlock | 'provisional', text: string }
+// Datenbank fest, LETTER_BLOCKS). `correction` (#316, S1-7.2): ebenso fest, der Absatz zur Berichtigung (Art K).
+export type LetterParagraph = { block: LetterBlock | 'provisional' | 'correction', text: string }
 
 // Das Anschreiben eines Mieters, wie es gedruckt wird: die Bausteine, die Mietfuchs für ihn wählt, mit
 // Datum und Zahl der Belege. Ohne Anschreiben in der Antwort (ein älterer Server) entsteht es aus den
@@ -36,12 +36,12 @@ export function letterOf(
 }
 
 export function letterParagraphs(letter: StatementLetter, balanceCents: number, print: { date: string, attachments: number }, undistributed: Undistributed | null = null): LetterParagraph[] {
-  return provisionalOf(chooseLetterBlocks(letter, balanceCents, print.attachments), letter, print, undistributed)
+  return provisionalOf(chooseLetterBlocks(letter, balanceCents, print.attachments), letter, print, undistributed, balanceCents)
 }
 
 // Ohne Anschreiben stehen Ergebnis, Anpassung und Belegeinsicht unter der Aufstellung (Teil 2), mit derselben Regel.
 export function statementParagraphs(letter: StatementLetter, balanceCents: number, print: { date: string, attachments: number }, undistributed: Undistributed | null = null): LetterParagraph[] {
-  return provisionalOf(statementBlocks(letter, balanceCents, print.attachments), letter, print, undistributed)
+  return provisionalOf(statementBlocks(letter, balanceCents, print.attachments), letter, print, undistributed, balanceCents)
 }
 
 // #760 Punkt 1: Nimmt ein Fehler Kosten aus der Verteilung (undistributed.ts), stünde im Brief „Es ergibt sich ein Guthaben
@@ -52,15 +52,23 @@ const RESULT_BLOCKS: readonly LetterBlock[] = ['credit', 'creditMovedOut', 'back
 export const provisionalText = (u: Undistributed): string =>
   `Diese Abrechnung ist vorläufig: Kosten von ${fmtEuro(u.cents)}${undistributedItems(u)} sind darin noch nicht verteilt, weil Angaben dazu fehlen oder sich widersprechen. ` +
   'Ein Guthaben oder eine Nachzahlung ergibt sich erst aus der vollständigen Abrechnung.'
-function provisionalOf(blocks: readonly LetterBlock[], letter: StatementLetter, print: { date: string, attachments: number }, u: Undistributed | null): LetterParagraph[] {
+// #316 (S1-7.2, Fall G4): Trägt der Stand eine Berichtigung, steht nach der Einleitung, vor dem Ergebnis, der Absatz dazu
+// (`correctionParagraph`), damit der Mieter versteht, warum aus einem Guthaben eine Nachzahlung wird. Auch wenn der Satz zum
+// Ergebnis leer gelassen ist. Ohne Berichtigung wortgleich wie bisher.
+const HEAD_BLOCKS: readonly LetterBlock[] = ['subject', 'salutation', 'intro']
+function provisionalOf(blocks: readonly LetterBlock[], letter: StatementLetter, print: { date: string, attachments: number }, u: Undistributed | null, balanceCents: number): LetterParagraph[] {
   const paragraphs: LetterParagraph[] = []
-  for (const block of blocks) {
+  const correction = letter.correction ? correctionParagraph(letter.correction, balanceCents) : null
+  const at = blocks.findIndex((b) => !HEAD_BLOCKS.includes(b))
+  blocks.forEach((block, i) => {
+    if (correction !== null && i === at) paragraphs.push({ block: 'correction', text: correction })
     if (u && RESULT_BLOCKS.includes(block)) {
       if (!paragraphs.some((p) => p.block === 'provisional')) paragraphs.push({ block: 'provisional', text: provisionalText(u) })
-      continue
+      return
     }
     paragraphs.push({ block, text: renderLetterText(letter.texts[block], print) })
-  }
+  })
+  if (correction !== null && at < 0) paragraphs.push({ block: 'correction', text: correction })
   return paragraphs
 }
 
@@ -69,6 +77,16 @@ function provisionalOf(blocks: readonly LetterBlock[], letter: StatementLetter, 
 export function balanceLabel(balanceCents: number, legacy: boolean, u: Undistributed | null): string {
   if (u) return `Vorläufiges Ergebnis: Kosten von ${fmtEuro(u.cents)} sind noch nicht verteilt`
   return balanceCents < 0 ? 'Nachzahlung zu Ihren Lasten' : balanceCents > 0 || legacy ? 'Guthaben zu Ihren Gunsten' : 'Ausgeglichen, weder Nachzahlung noch Guthaben'
+}
+
+// #316 (S1-7.2): Im Kopf der Aufstellung einer Berichtigung (Seite und Druck) eine Zeile, die die berichtigte Rechnung und
+// beide Ergebnisse nennt; den Grund und die Steuer aus den Vorauszahlungen sagt das Anschreiben. Ohne Berichtigung `null`.
+const outcomeText = (cents: number): string => (cents > 0 ? `Guthaben ${fmtEuro(cents)}` : cents < 0 ? `Nachzahlung ${fmtEuro(-cents)}` : 'ausgeglichen')
+export function correctionLine(letter: Pick<StatementLetter, 'correction'> | null, balanceCents: number): string | null {
+  const c = letter?.correction
+  if (!c) return null
+  const change = c.previousBalanceCents === balanceCents ? `Ergebnis unverändert, ${outcomeText(balanceCents)}` : `bisher ${outcomeText(c.previousBalanceCents)}, jetzt ${outcomeText(balanceCents)}`
+  return `Berichtigung der Rechnung Nr. ${c.corrects} vom ${fmtDate(c.correctsOn)}: ${change}.`
 }
 
 // Die Rücksendeangabe steht im Druck in höchstens zwei Zeilen zu 7 pt über der Anschrift (letter.css). Rund 55 Zeichen je

@@ -7,7 +7,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { sql } from 'drizzle-orm'
-import type { CostItem, Property, Settlement, Statement, StatementCharge, Tenancy, TenancyVatStep, Unit, VatConfirmation } from '../../shared/types.ts'
+import type { CostItem, Property, Settlement, Statement, StatementCharge, StatementLetter, Tenancy, TenancyVatStep, Unit, VatConfirmation } from '../../shared/types.ts'
+import { correctionParagraph } from '../../shared/letter.ts'
 import { type Server, inDatabase, jsonOf, removeDataDir, startServerIn } from '../testing/api.ts'
 import { documents, issuedInvoices } from '../src/db/schema.ts'
 import { documentPath } from '../src/documents.ts'
@@ -185,6 +186,35 @@ test('G4 Rücknahme der Option: Warnung am Stand, Wiederöffnen erlaubt, W1 korr
     const back = readModel(fs.readFileSync(documentPath(s.dataDir, doc.file ?? '') ?? assert.fail('Pfad'), 'utf8'), 'cii')
     const euros = (prevModel.charge.prepayment.vatCents / 100).toFixed(2).replace('.', ',')
     assert.ok(back.notes.some((n) => n.includes(`Umsatzsteuer von ${euros} €`) && n.includes('erstattet bzw. im Mietkonto gutgeschrieben')), back.notes.join(' | '))
+  })
+})
+
+// Das Anschreiben zur Berichtigung (Fall G4): Der Mieter bekam mit B ein Guthaben von 119,00 €; nach der Rücknahme mit
+// Zustimmung verlangt die K eine Nachzahlung von 104,00 €, und die 456,00 € Steuer aus den Vorauszahlungen gehen zurück.
+// Ohne einen Satz dazu nennt der Brief nur „Nachzahlung 104,00 €“. Der Absatz steht im Anschreiben (aus dem Archiv gelesen,
+// wie `{Rechnungsnummer}`), nur bei der Berichtigung; die Wohnung und der Stand vor der K tragen keinen.
+test('G4 Anschreiben der Berichtigung: Absatz mit berichtigter Rechnung, Grund, bisher 119,00 € Guthaben, jetzt 104,00 € Nachzahlung, 456,00 € im Mietkonto', async () => {
+  await withServer(async (s) => {
+    const { shop, w1 } = await caseC1(s)
+    const [first] = (await close(s)).invoices.issued
+    type WithLetters = Settlement & { letters?: Record<string, StatementLetter> }
+    const before = await s.api<WithLetters>('/api/settlement/2025')
+    assert.equal(before.letters?.[shop.id]?.correction, undefined, 'die Rechnung B ist keine Berichtigung')
+    await setVat(s, shop, withdrawn('2027-09-01'))
+    await reopen(s)
+    const [k] = (await close(s)).invoices.issued
+    const prev = (await archive(s)).find((r) => r.number === first) ?? assert.fail('B fehlt')
+    const issuedOn = (JSON.parse(prev.model) as { issuedOn: string }).issuedOn
+    const after = await s.api<WithLetters>('/api/settlement/2025')
+    const letter = after.letters?.[shop.id] ?? assert.fail('Anschreiben fehlt')
+    assert.deepEqual(letter.correction, { number: k, corrects: first, correctsOn: issuedOn, reason: 'withdrawn', previousBalanceCents: 11900, prepaymentVatRefundCents: 45600 })
+    assert.equal(statementOf(after, shop.id).balanceCents, -10400)
+    const day = `${issuedOn.slice(8, 10)}.${issuedOn.slice(5, 7)}.${issuedOn.slice(0, 4)}`
+    assert.equal(correctionParagraph(letter.correction ?? assert.fail('kein Absatz'), -10400),
+      `Diese Abrechnung (Rechnung Nr. ${k}) berichtigt die Rechnung Nr. ${first} vom ${day}, weil die Option zur Umsatzsteuer zurückgenommen ist und das Finanzamt der Berichtigung zugestimmt hat. ` +
+      'Die bisherige Rechnung wies ein Guthaben von 119,00\u00a0€ aus, jetzt ergibt sich eine Nachzahlung von 104,00\u00a0€. ' +
+      'Ihre Vorauszahlungen sind deshalb ohne Umsatzsteuer abgesetzt; die darin gezahlte Umsatzsteuer von 456,00\u00a0€ wird Ihnen erstattet bzw. im Mietkonto gutgeschrieben.')
+    assert.equal(after.letters?.[w1.id]?.correction, undefined, 'Wohnung ohne Rechnung: kein Absatz')
   })
 })
 

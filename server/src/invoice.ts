@@ -31,12 +31,10 @@ import { kindAt } from '../../shared/unitKind.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
 import { isVatInvoice } from '../../shared/letter.ts'
 import { defaultPermanent } from '../../shared/documents.ts'
-import type { BillingPeriod, EInvoiceAddress, EInvoiceView, PendingInvoice, InvoiceKind, LandlordVatStep, Property, Settings, Tenancy, Unit, Notice, PrepaymentInvoicedStep, Statement, StatementCharge, StatementInvoice, TenancyVatStep } from '../../shared/types.ts'
+import type { BillingPeriod, EInvoiceAddress, EInvoiceView, PendingInvoice, InvoiceKind, InvoiceReason, LetterCorrection, LandlordVatStep, Property, Settings, Tenancy, Unit, Notice, PrepaymentInvoicedStep, Statement, StatementCharge, StatementInvoice, TenancyVatStep } from '../../shared/types.ts'
 
-// Grund einer Berichtigung (S1-7.2, Spezifikation 5.6): Rücknahme der Option (§ 14c Abs. 1 Satz 3 UStG), Wegfall der
-// Voraussetzungen beim Mieter (Satz 2), falsch eingetragene Monate (N2, behandelt wie die Rücknahme) oder eine andere
-// Änderung nach dem Wiederöffnen. Die erste Rechnung trägt `null`.
-export type InvoiceReason = 'withdrawn' | 'usageLeft' | 'misentered' | 'reopen'
+// Grund einer Berichtigung: shared/types.ts (auch das Anschreiben nennt ihn).
+export type { InvoiceReason } from '../../shared/types.ts'
 
 export type InvoiceLine = { costItemId: string; label: string; grossCents: number; vatInCents: number; netCents: number }
 export type InvoiceModel = {
@@ -260,6 +258,7 @@ export function withArchivedInvoices(statements: unknown, archive: ReadonlyMap<s
   return Array.isArray(statements) ? (statements as Statement[]).map((st) => withArchivedInvoice(st, archive.get(st.tenancyId))) : statements
 }
 // Die Nummer im Anschreiben folgt der geltenden Rechnung; ohne passende Rechnung leer (der Druck trägt dann den Vermerk).
+// Ist die geltende Rechnung eine Berichtigung und trägt der Stand sie, dazu `correction` (`letterCorrectionOf`).
 export function withArchivedLetters(letters: unknown, statements: unknown, archive: ReadonlyMap<string, ArchivedInvoice>): unknown {
   if (letters === null || typeof letters !== 'object' || !Array.isArray(statements)) return letters
   const out: Record<string, unknown> = { ...(letters as Record<string, unknown>) }
@@ -268,7 +267,10 @@ export function withArchivedLetters(letters: unknown, statements: unknown, archi
     if (!archive.has(st.tenancyId) || letter === null || typeof letter !== 'object') continue
     const values: unknown = Reflect.get(letter, 'values')
     if (values === null || typeof values !== 'object') continue
-    out[st.tenancyId] = { ...letter, values: { ...values, Rechnungsnummer: st.invoice?.number ?? '' } }
+    // #316 (S1-7.2): der Absatz zur Berichtigung, nie eingefroren (StatementLetter.correction).
+    const { correction: _frozen, ...rest } = letter as Record<string, unknown>
+    const correction = letterCorrectionOf(st, archive.get(st.tenancyId))
+    out[st.tenancyId] = { ...rest, values: { ...values, Rechnungsnummer: st.invoice?.number ?? '' }, ...(correction ? { correction } : {}) }
   }
   return out
 }
@@ -702,7 +704,30 @@ export async function insertInvoiceDocument(db: Executor, d: { id: string; kind:
 // Die geltende Rechnung je Mietverhältnis eines Zeitraums aus dem Archiv (das Archiv ist die Wahrheit, nicht der
 // eingefrorene Stand): die jüngste Zeile, samt Modell und Datei der E-Rechnung. Betriebskosten (`plantId` null: Art B
 // und ihre Berichtigungen) und je Anlage die getrennte Heizkostenabrechnung (Art H und ihre Berichtigungen) getrennt.
-export type ArchivedInvoice = { invoice: StatementInvoice; model: InvoiceModel }
+// `previousBalanceCents`: bei einer Berichtigung das Ergebnis der berichtigten Rechnung (`charge.balance.grossCents` ihres
+// Modells, positiv Guthaben), für den Absatz im Anschreiben (`letterCorrectionOf`). Fehlt ohne berichtigte Zeile.
+export type ArchivedInvoice = { invoice: StatementInvoice; model: InvoiceModel; previousBalanceCents?: number }
+
+// Das Ergebnis der Rechnung, die `r` berichtigt, aus denselben Zeilen (Objekt, Zeitraum, Anlage).
+function previousBalanceOf(rows: readonly { number: string; model: string }[], corrects: string | null): { previousBalanceCents?: number } {
+  if (corrects === null) return {}
+  const prev = rows.find((x) => x.number === corrects)
+  if (!prev) return {}
+  const cents = (JSON.parse(prev.model) as Partial<InvoiceModel>).charge?.balance?.grossCents
+  return typeof cents === 'number' && Number.isSafeInteger(cents) ? { previousBalanceCents: cents } : {}
+}
+
+// Der Absatz zur Berichtigung im Anschreiben (#316, S1-7.2): nur, wenn der Stand die geltende Rechnung trägt und sie eine
+// Berichtigung ist (`st.invoice` aus `withArchivedInvoice`, also gleicher Inhalt). Weicht der Stand ab (R2), sagt der
+// Vermerk, welche Rechnung maßgeblich ist, und der Brief nennt keine Berichtigung.
+export function letterCorrectionOf(st: Pick<Statement, 'invoice'>, archived: ArchivedInvoice | undefined): LetterCorrection | null {
+  const corrects = archived?.model.corrects
+  if (!archived || !corrects || archived.invoice.kind !== 'K' || st.invoice?.number !== archived.invoice.number || archived.previousBalanceCents === undefined) return null
+  return {
+    number: archived.invoice.number, corrects: corrects.number, correctsOn: corrects.date, reason: archived.model.reason ?? null,
+    previousBalanceCents: archived.previousBalanceCents, prepaymentVatRefundCents: archived.model.prepaymentVatRefundCents ?? 0,
+  }
+}
 
 // Die geltenden Zeilen des Archivs: die, die keine andere per `corrects` berichtigt (nicht nach Zeitpunkt, D6: eine
 // zurückgestellte Uhr ergäbe sonst die berichtigte als geltende). Dauerrechnungen (Art D) bleiben außen vor.
@@ -725,15 +750,17 @@ export async function tenancyInvoices(db: Executor, tenancyId: string): Promise<
 export type ArchiveRow = Pick<IssuedInvoiceRow, 'number' | 'kind' | 'propertyId' | 'tenancyId' | 'period' | 'plantId' | 'issuedAt' | 'corrects' | 'model'>
 export function archiveFromRows(all: readonly ArchiveRow[], propertyId: string, periodKey: string, plantId: string | null): Map<string, ArchivedInvoice> {
   const out = new Map<string, ArchivedInvoice>()
-  for (const r of currentInvoiceRows(all.filter((r) => r.propertyId === propertyId && r.period === periodKey && r.plantId === plantId && r.kind !== 'D'))) {
-    out.set(r.tenancyId, { invoice: { number: r.number, kind: r.kind, issuedAt: r.issuedAt, corrects: r.corrects, eInvoiceFile: null }, model: JSON.parse(r.model) as InvoiceModel })
+  const here = all.filter((r) => r.propertyId === propertyId && r.period === periodKey && r.plantId === plantId && r.kind !== 'D')
+  for (const r of currentInvoiceRows(here)) {
+    out.set(r.tenancyId, { invoice: { number: r.number, kind: r.kind, issuedAt: r.issuedAt, corrects: r.corrects, eInvoiceFile: null }, model: JSON.parse(r.model) as InvoiceModel, ...previousBalanceOf(here, r.corrects) })
   }
   return out
 }
 export async function archivedInvoices(db: Executor, propertyId: string, periodKey: string, plantId: string | null = null): Promise<Map<string, ArchivedInvoice>> {
   // D6: geltend ist je Mietverhältnis die Rechnung, die keine andere berichtigt (`currentInvoiceRows`), nicht die mit dem
   // spätesten Zeitpunkt; nach einem Zurückstellen der Uhr kann eine Berichtigung früher datiert sein als ihre Vorgängerin.
-  const rows = currentInvoiceRows((await readIssuedInvoices(db)).filter((r) => r.propertyId === propertyId && r.period === periodKey && r.plantId === plantId && r.kind !== 'D'))
+  const here = (await readIssuedInvoices(db)).filter((r) => r.propertyId === propertyId && r.period === periodKey && r.plantId === plantId && r.kind !== 'D')
+  const rows = currentInvoiceRows(here)
   const files = await db.select({ number: documents.issuedInvoiceNumber, file: documents.file }).from(documents).where(and(eq(documents.kind, 'e-rechnung'), isNotNull(documents.issuedInvoiceNumber)))
   const fileOf = new Map(files.map((f) => [f.number ?? '', f.file]))
   const out = new Map<string, ArchivedInvoice>()
@@ -741,6 +768,7 @@ export async function archivedInvoices(db: Executor, propertyId: string, periodK
     out.set(r.tenancyId, {
       invoice: { number: r.number, kind: r.kind, issuedAt: r.issuedAt, corrects: r.corrects, eInvoiceFile: fileOf.get(r.number) ?? null },
       model: JSON.parse(r.model) as InvoiceModel,
+      ...previousBalanceOf(here, r.corrects),
     })
   }
   return out

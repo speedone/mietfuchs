@@ -2,7 +2,7 @@
 // § 35a EStG, ohne DOM geprüft. Die Werte kommen aus dem Anschreiben (abgeschlossen also eingefroren) und der Abrechnung.
 import { describe, expect, test } from 'vitest'
 import type { Statement, StatementLetter } from './types'
-import { balanceLabel, contactRows, footnoteText, infoRows, labor35aTable, labor35aNotApplicable, letterParagraphs, resultRows, statementHeadRows, statementParagraphs, senderMissing, ibanMissing, printsAsInvoice } from './letterView'
+import { balanceLabel, contactRows, correctionLine, footnoteText, infoRows, labor35aTable, labor35aNotApplicable, letterParagraphs, resultRows, statementHeadRows, statementParagraphs, senderMissing, ibanMissing, printsAsInvoice } from './letterView'
 
 const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ')
 
@@ -234,4 +234,39 @@ test('Durchsicht S3: mit nicht verteilten Kosten nennt der Ergebniskasten wie di
 test('Durchsicht K1: Kopfzeile „USt-IdNr.“, wenn das Anschreiben eine USt-IdNr. trägt', () => {
   const rows = statementHeadRows(shop(), letter({ values: { ...vatValues, SteuernummerVermieter: 'DE123456789' } }), { period: vatPeriod, persons: null })
   expect(rows.at(-1)).toEqual({ label: 'USt-IdNr.', value: 'DE123456789' })
+})
+
+// #316 (S1-7.2, Fall G4): Das Anschreiben einer Berichtigung sagt, welche Rechnung sie berichtigt, warum, was aus dem
+// früheren Ergebnis wird und dass die Steuer aus den Vorauszahlungen zurückgeht; ein fester Absatz vor dem Ergebnis.
+describe('Berichtigung im Anschreiben (#316, G4)', () => {
+  const texts = { ...letter().texts, subject: 'Betreff', intro: 'Einleitung.', backPayment: 'Es ergibt sich eine Nachzahlung von 104,00 €.', credit: 'Guthaben.', receipts: 'Belege.', greeting: 'Gruß' } as StatementLetter['texts']
+  const correction = { number: 'HS4K-K-2025-M7K3-20270915093012', corrects: 'HS4K-B-2025-M7K3-20260315093012', correctsOn: '2026-03-15', reason: 'withdrawn' as const, previousBalanceCents: 11900, prepaymentVatRefundCents: 45600 }
+  const g4 = 'Diese Abrechnung (Rechnung Nr. HS4K-K-2025-M7K3-20270915093012) berichtigt die Rechnung Nr. HS4K-B-2025-M7K3-20260315093012 vom 15.03.2026, ' +
+    'weil die Option zur Umsatzsteuer zurückgenommen ist und das Finanzamt der Berichtigung zugestimmt hat. ' +
+    'Die bisherige Rechnung wies ein Guthaben von 119,00 € aus, jetzt ergibt sich eine Nachzahlung von 104,00 €. ' +
+    'Ihre Vorauszahlungen sind deshalb ohne Umsatzsteuer abgesetzt; die darin gezahlte Umsatzsteuer von 456,00 € wird Ihnen erstattet bzw. im Mietkonto gutgeschrieben.'
+  const print = { date: '2027-09-20', attachments: 0 }
+  test('Anschreiben: Absatz vor dem Satz zur Nachzahlung, Wortlaut im Fall G4', () => {
+    const blocks = letterParagraphs(letter({ texts, correction }), -10400, print)
+    expect(blocks.map((p) => p.block)).toEqual(['subject', 'intro', 'correction', 'backPayment', 'receipts', 'greeting'])
+    expect(plain(blocks.find((p) => p.block === 'correction')?.text ?? '')).toBe(g4)
+  })
+  test('Ohne Anschreiben unter der Tabelle ebenso; ohne Berichtigung wie bisher', () => {
+    expect(statementParagraphs(letter({ texts, correction }), -10400, print).map((p) => p.block)).toEqual(['correction', 'backPayment', 'receipts'])
+    expect(letterParagraphs(letter({ texts }), -10400, print).map((p) => p.block)).toEqual(['subject', 'intro', 'backPayment', 'receipts', 'greeting'])
+    expect(statementParagraphs(letter({ texts }), -10400, print).map((p) => p.block)).toEqual(['backPayment', 'receipts'])
+  })
+  test('Gleiches Ergebnis, andere Gründe, ohne Steuer aus den Vorauszahlungen', () => {
+    const same = letterParagraphs(letter({ texts, correction: { ...correction, reason: 'reopen', previousBalanceCents: 5000, prepaymentVatRefundCents: 0 } }), 5000, print)
+    expect(plain(same.find((p) => p.block === 'correction')?.text ?? '')).toBe('Diese Abrechnung (Rechnung Nr. HS4K-K-2025-M7K3-20270915093012) berichtigt die Rechnung Nr. HS4K-B-2025-M7K3-20260315093012 vom 15.03.2026, ' +
+      'weil sich Angaben der Abrechnung geändert haben. Am Ergebnis ändert sich nichts: Es bleibt bei einem Guthaben von 50,00 €.')
+    const left = letterParagraphs(letter({ texts, correction: { ...correction, reason: 'usageLeft', previousBalanceCents: -2000, prepaymentVatRefundCents: 0 } }), 0, print)
+    expect(plain(left.find((p) => p.block === 'correction')?.text ?? '')).toContain('weil die Voraussetzungen für die Umsatzsteuer auf die Miete entfallen sind. Die bisherige Rechnung wies eine Nachzahlung von 20,00 € aus, jetzt ergibt sich weder eine Nachzahlung noch ein Guthaben.')
+  })
+  test('Kopf der Aufstellung (Seite und Druck): eine Zeile mit der berichtigten Rechnung und beiden Ergebnissen', () => {
+    expect(plain(correctionLine(letter({ correction }), -10400) ?? '')).toBe('Berichtigung der Rechnung Nr. HS4K-B-2025-M7K3-20260315093012 vom 15.03.2026: bisher Guthaben 119,00 €, jetzt Nachzahlung 104,00 €.')
+    expect(plain(correctionLine(letter({ correction: { ...correction, previousBalanceCents: -10400 } }), -10400) ?? '')).toBe('Berichtigung der Rechnung Nr. HS4K-B-2025-M7K3-20260315093012 vom 15.03.2026: Ergebnis unverändert, Nachzahlung 104,00 €.')
+    expect(correctionLine(letter(), -10400)).toBeNull()
+    expect(correctionLine(null, -10400)).toBeNull()
+  })
 })
