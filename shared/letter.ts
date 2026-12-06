@@ -13,6 +13,7 @@ import { effectiveLandlord, footerLine, recipientLines, returnLine } from './lan
 import { rateAtMonth } from './monthRate.ts'
 import { secondPrepaymentLabel } from './heatingModel.ts'
 import { addMonths, monthName } from './monthlyInfo.ts'
+import { monthSpanText } from './heatingPeriod.ts'
 import { isNonResidential } from './unitKind.ts'
 
 export type LetterBlockInfo = { id: LetterBlock; label: string; when: string; multiline: boolean }
@@ -956,13 +957,32 @@ const resultPhrase = (cents: number, dative = false): string =>
   cents > 0 ? `${dative ? 'einem' : 'ein'} Guthaben von ${euro(cents)}`
     : cents < 0 ? `${dative ? 'einer' : 'eine'} Nachzahlung von ${euro(-cents)}`
       : dative ? 'einem ausgeglichenen Ergebnis' : 'weder eine Nachzahlung noch ein Guthaben'
+// Durchsicht F1: Die Monate, deren Vorauszahlungen eine Berichtigung ohne Steuer absetzt, wenn andere Monate des Zeitraums
+// weiter Steuer tragen: „ab Juli 2025“ (bis zum Ende des Zeitraums), sonst „für Juli bis September 2025“, mehrere Spannen mit
+// „und“. Ohne bekannte Monate (ältere Modelle) „für die Monate ohne Umsatzsteuer“. Eine Stelle für Brief und BT-22.
+export function refundSpanText(months: readonly string[], periodStart: string, periodEnd: string): string {
+  const sorted = [...new Set(months)].sort()
+  if (sorted.length === 0) return 'für die Monate ohne Umsatzsteuer'
+  const runs: string[][] = []
+  for (const m of sorted) {
+    const run = runs[runs.length - 1]
+    const last = run?.[run.length - 1]
+    if (run && last !== undefined && addMonths(last, 1) === m) run.push(m)
+    else runs.push([m])
+  }
+  const only = runs.length === 1 ? runs[0] : undefined
+  if (only && only[only.length - 1] === periodEnd.slice(0, 7) && only[0] !== periodStart.slice(0, 7)) return `ab ${monthName(only[0] ?? '')}`
+  const parts = runs.map((r) => monthSpanText(r))
+  return `für ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0]}`
+}
+
 export function correctionParagraph(c: LetterCorrection, balanceCents: number): string {
   const head = `Diese Abrechnung (Rechnung Nr. ${c.number}) berichtigt die Rechnung Nr. ${c.corrects} vom ${fmtDate(c.correctsOn)}, weil ${CORRECTION_REASONS[c.reason ?? 'reopen']}.`
   const result = c.previousBalanceCents === balanceCents
     ? `Am Ergebnis ändert sich nichts: Es bleibt bei ${resultPhrase(balanceCents, true)}.`
     : `Die bisherige Rechnung wies ${resultPhrase(c.previousBalanceCents)} aus, jetzt ergibt sich ${resultPhrase(balanceCents)}.`
   const refund = c.prepaymentVatRefundCents > 0
-    ? ` Ihre Vorauszahlungen sind deshalb ohne Umsatzsteuer abgesetzt; die darin gezahlte Umsatzsteuer von ${euro(c.prepaymentVatRefundCents)} wird Ihnen erstattet bzw. im Mietkonto gutgeschrieben.`
+    ? ` Ihre Vorauszahlungen${c.prepaymentVatRefundSpan ? ` ${c.prepaymentVatRefundSpan}` : ''} sind deshalb ohne Umsatzsteuer abgesetzt; die darin gezahlte Umsatzsteuer von ${euro(c.prepaymentVatRefundCents)} wird Ihnen erstattet bzw. im Mietkonto gutgeschrieben.`
     : ''
   return `${head} ${result}${refund}`
 }

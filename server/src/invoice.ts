@@ -29,7 +29,7 @@ import { newCode, nextFreeNumber } from '../../shared/invoiceNumber.ts'
 import { chargeOf, eInvoiceDue, invoicePayableCents, confirmationFor, landlordStatusAt, prepaymentInvoicedAt, vatStepAt, vatTreatmentAt } from '../../shared/vat.ts'
 import { kindAt } from '../../shared/unitKind.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
-import { isVatInvoice } from '../../shared/letter.ts'
+import { isVatInvoice, refundSpanText } from '../../shared/letter.ts'
 import { defaultPermanent } from '../../shared/documents.ts'
 import type { BillingPeriod, EInvoiceAddress, EInvoiceView, PendingInvoice, InvoiceKind, InvoiceReason, LetterCorrection, LandlordVatStep, Property, Settings, Tenancy, Unit, Notice, PrepaymentInvoicedStep, Statement, StatementCharge, StatementInvoice, TenancyVatStep } from '../../shared/types.ts'
 
@@ -60,6 +60,9 @@ export type InvoiceModel = {
   // V2: Steuer aus den Vorauszahlungen, die eine Berichtigung wegen Rücknahme oder Wegfall der Option nicht mehr absetzt
   // (in der berichtigten Rechnung abgesetzt, hier nicht). Fehlt in älteren Modellen und ohne solche Steuer.
   prepaymentVatRefundCents?: number
+  // Durchsicht F1: Trägt die Berichtigung in den Vorauszahlungen weiter Steuer, die Monate, deren Steuer sie erstattet
+  // (Monate der berichtigten Rechnung ohne Steuer in dieser). Fehlt, wenn die Vorauszahlungen ganz ohne Steuer abgesetzt sind.
+  prepaymentVatRefundMonths?: string[]
   // N1: die Monate des Zeitraums, die beim Ausstellen Steuer trugen (`taxedMonthsOf`). Eine Berichtigung prüft je Monat,
   // ob einer davon die Steuer verliert und warum (`correctionPlan`). Fehlt in älteren Modellen; dann gilt die Summe.
   taxMonths?: string[]
@@ -177,7 +180,7 @@ function linesOf(st: Pick<Statement, 'rows'>): InvoiceLine[] {
 // Rechnung, auf die sie sich bezieht, § 31 Abs. 5 UStDV).
 // `prev` ist die berichtigte Rechnung: Ihre abgesetzte Steuer aus den Vorauszahlungen gegen die neue ergibt
 // `prepaymentVatRefundCents`.
-export type ModelExtra = { reason?: InvoiceReason | null; eInvoice?: boolean; heating?: boolean; prev?: Pick<InvoiceModel, 'charge'>; taxMonths?: readonly string[] }
+export type ModelExtra = { reason?: InvoiceReason | null; eInvoice?: boolean; heating?: boolean; prev?: Pick<InvoiceModel, 'charge'> & Partial<Pick<InvoiceModel, 'taxMonths'>>; taxMonths?: readonly string[] }
 export function invoiceModelOf(st: Statement, ctx: InvoiceContext, number: string, issuedOn: string, corrects: InvoiceModel['corrects'], kind: InvoiceKind = 'B', extra: ModelExtra = {}): InvoiceModel {
   if (!st.charge && corrects === null) throw new Error('Rechnung ohne Umsatzsteuer')
   const charge = chargeOf(st)
@@ -197,9 +200,21 @@ export function invoiceModelOf(st: Statement, ctx: InvoiceContext, number: strin
     paymentDeadlineDays: ctx.landlord.paymentDeadlineDays || 30,
     ...(kind === 'H' || extra.heating === true ? { heating: true } : {}),
     ...(refund > 0 ? { prepaymentVatRefundCents: refund } : {}),
+    ...(refund > 0 && charge.prepayment.vatCents > 0 ? { prepaymentVatRefundMonths: refundMonthsOf(extra.prev?.taxMonths, extra.taxMonths) } : {}),
     ...(extra.taxMonths !== undefined ? { taxMonths: [...extra.taxMonths] } : {}),
   }
 }
+
+// Durchsicht F1: die Monate der berichtigten Rechnung, die in der Berichtigung keine Steuer mehr tragen; ohne bekannte Monate leer.
+function refundMonthsOf(before: readonly string[] | undefined, now: readonly string[] | undefined): string[] {
+  if (before === undefined || now === undefined) return []
+  const kept = new Set(now)
+  return before.filter((m) => !kept.has(m))
+}
+
+// Die Monate der Erstattung als Text, oder null, wenn die Vorauszahlungen ganz ohne Steuer abgesetzt sind (Brief und BT-22).
+export const refundSpanOf = (m: Pick<InvoiceModel, 'prepaymentVatRefundMonths' | 'periodStart' | 'periodEnd'>): string | null =>
+  m.prepaymentVatRefundMonths === undefined ? null : refundSpanText(m.prepaymentVatRefundMonths, m.periodStart, m.periodEnd)
 
 // ---------- Berichtigung, Rücknahme, Wegfall (S1-7.2, Spezifikation 5.6, 15.16, Plan E10) ----------
 //
@@ -504,10 +519,13 @@ export function prepaymentNote(c: StatementCharge): string {
 // Mietkonto, dessen Soll ohne Steuer rechnet. Die Berichtigung setzt deshalb nur das Entgelt der Vorauszahlungen ab.
 // N2: Bei falsch eingetragenen Monaten sagt der Satz zusätzlich, dass die Berichtigung erst mit der Rückzahlung wirkt
 // (UStAE 14c.1 Abs. 5 Satz 4): Der Mieter hat die zu viel ausgewiesene Steuer gezahlt und kann sie zurückverlangen.
-export function prepaymentRefundNote(m: Pick<InvoiceModel, 'prepaymentVatRefundCents' | 'periodStart' | 'periodEnd'> & { reason?: InvoiceModel['reason'] }): string | null {
+export function prepaymentRefundNote(m: Pick<InvoiceModel, 'prepaymentVatRefundCents' | 'prepaymentVatRefundMonths' | 'periodStart' | 'periodEnd'> & { reason?: InvoiceModel['reason'] }): string | null {
   const cents = m.prepaymentVatRefundCents ?? 0
   if (cents <= 0) return null
   const repaid = m.reason === 'misentered' ? ' Die Berichtigung wirkt, sobald Ihnen der Betrag zurückgezahlt oder gutgeschrieben ist (UStAE 14c.1 Abs. 5 Satz 4).' : ''
+  // Durchsicht F1: Tragen andere Monate weiter Steuer, nennt der Satz die Monate der Erstattung (wie der Brief).
+  const span = refundSpanOf(m)
+  if (span !== null) return `Die in den Vorauszahlungen ${span} ausgewiesene und gezahlte Umsatzsteuer von ${euro(cents)} wird hiermit ebenfalls berichtigt (§ 14c Abs. 1 UStG); abgesetzt sind diese Vorauszahlungen ohne Steuer. Der Betrag wird Ihnen erstattet bzw. im Mietkonto gutgeschrieben.${repaid}`
   return `Die in den Vorauszahlungen für ${day(m.periodStart)} bis ${day(m.periodEnd)} ausgewiesene und gezahlte Umsatzsteuer von ${euro(cents)} wird hiermit ebenfalls berichtigt (§ 14c Abs. 1 UStG); abgesetzt sind nur die Vorauszahlungen ohne Steuer. Der Betrag wird Ihnen erstattet bzw. im Mietkonto gutgeschrieben.${repaid}`
 }
 
@@ -754,6 +772,7 @@ export function letterCorrectionOf(st: Pick<Statement, 'invoice'>, archived: Arc
   return {
     number: archived.invoice.number, corrects: corrects.number, correctsOn: corrects.date, reason: archived.model.reason ?? null,
     previousBalanceCents: archived.previousBalanceCents, prepaymentVatRefundCents: archived.model.prepaymentVatRefundCents ?? 0,
+    ...(archived.model.prepaymentVatRefundMonths !== undefined ? { prepaymentVatRefundSpan: refundSpanOf(archived.model) } : {}),
   }
 }
 

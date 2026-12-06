@@ -770,7 +770,9 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Abs. 4). **Anschreiben zur Berichtigung** (Fall G4: der Brief nannte nur „Nachzahlung 104,00 €“, der Mieter hatte mit B 119,00 €
     Guthaben): ein fester Absatz, kein Baustein (die Bausteine stehen per CHECK fest, keine Migration), `correctionParagraph` in
     shared/letter.ts aus `StatementLetter.correction` (eigene Nummer, berichtigte Nummer und Tag, Grund, Ergebnis der berichtigten
-    Rechnung `previousBalanceCents` aus ihrem Modell, `prepaymentVatRefundCents`). Nie eingefroren: `withArchivedLetters` setzt
+    Rechnung `previousBalanceCents` aus ihrem Modell, `prepaymentVatRefundCents`). Tragen die Vorauszahlungen der K weiter
+    Steuer (Ende mitten im Zeitraum), nennen Brief und BT-22 die Monate der Erstattung gleich (`prepaymentVatRefundMonths`,
+    `refundSpanText`: „ab Juli 2025“, Durchsicht F1). Nie eingefroren: `withArchivedLetters` setzt
     es beim Lesen aus dem Archiv (`letterCorrectionOf`, nur wenn der Stand die K trägt), so auch nach „Rechnung ausstellen“ und
     in der getrennten Heizkostenabrechnung. Die Oberfläche setzt den Absatz nach der Einleitung vor das Ergebnis
     (client/src/letterView.ts, auch unter der Tabelle ohne Anschreiben) und im Kopf der Aufstellung eine Zeile „Berichtigung der
