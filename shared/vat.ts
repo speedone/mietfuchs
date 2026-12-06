@@ -343,11 +343,11 @@ export function hasVatTenancyIn(tenancies: readonly Pick<Tenancy, 'unitId' | 'st
       if (s.treatment !== 'opted') return []
       const next = steps[i + 1]
       const start = `${s.from}-01` > t.start ? `${s.from}-01` : t.start
-      // Bis zum Tag vor der nächsten Stufe; `YYYY-MM-00` liegt vor jedem Tag des Monats.
-      const end = next === undefined ? t.end ?? '9999-12-31' : `${next.from}-00`
-      const until = t.end !== null && t.end < end ? t.end : end
+      // Bis zum Tag vor der nächsten Stufe (`YYYY-MM-00` liegt vor jedem Tag des Monats); `null`: ohne Ende.
+      const end = next === undefined ? null : `${next.from}-00`
+      const until = t.end !== null && (end === null || t.end < end) ? t.end : end
       return [{ from: start, to: until }]
     })
   })
-  return (from, to) => spans.some((s) => s.from <= to && s.to >= from)
+  return (from, to) => spans.some((s) => s.from <= to && (s.to === null || s.to >= from))
 }
