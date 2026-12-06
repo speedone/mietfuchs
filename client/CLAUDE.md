@@ -1120,11 +1120,14 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   [vatForm.ts](src/vatForm.ts), Karte [VatSettingsCard.tsx](src/components/VatSettingsCard.tsx) mit
   [vatSettingsForm.ts](src/vatSettingsForm.ts)): Die Fragen stehen nur an einer Einheit der Art Gewerbe oder bei einer
   gespeicherten Option (`vatQuestions`), in der Reihenfolge der Spezifikation; ohne Option schickt `vatBody` keinen
-  Schlüssel. Stufen und Bestätigungen, die das Formular nicht zeigt, gehen unverändert mit (`keep`). Ein 409 mit
+  Schlüssel. Stufen und Bestätigungen, die das Formular nicht zeigt, gehen unverändert mit (`keep`). Ob Beträge netto
+  erfasst sind, nimmt `vatBody` je Monat aus der gespeicherten Staffel (`storedVat`, `keepAmountsBasis`), nie aus dem
+  Formular; eine vorgezogene Option ist davor brutto. Eine gespeicherte Antwort „Nein oder weiß nicht“ behält ihren Tag
+  (`savedNoOn`). Ein 409 mit
   `smallBusiness` fragt „Auf die Kleinunternehmerregelung verzichtet?“ und schickt `waiveSmallBusiness`. Die Karte
   „Umsatzsteuer“ der Einstellungen erscheint erst mit gespeichertem Status oder Nummer (`showsVatSettings`), schickt nur
   Geändertes mit `seenPart(VAT_SETTINGS_KEYS)` und fragt bei `vatStatusTouches` nach (`confirmVatStatus`). Cockpit:
-  `vatOptionUnconfirmed` (Hilfe, zählt nie). Am Objekt ([PropertyVatFields.tsx](src/components/PropertyVatFields.tsx) in
+  `vatOptionUnconfirmed` (Hilfe, zählt nie; jede Antwort des laufenden Jahres beendet sie). Am Objekt ([PropertyVatFields.tsx](src/components/PropertyVatFields.tsx) in
   PropertyFields, Logik `propertyVatBody` in vatSettingsForm.ts, Teil `vat`/`vatSaved` der `PropertyForm`): zugeklappt und
   nur da, wenn Einstellungen oder Objekt Angaben haben (`showsPropertyVat`); „Wie in den Einstellungen“ leert Status,
   Steuernummer und USt-IdNr. des Objekts. PropertyCard fragt bei `vatStatusTouches` nach (`confirmVatStatus`, neben
@@ -1133,12 +1136,13 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
 - **Umsatzsteuer an der Kostenposition** (#316, S1-4.3, [InputVatField.tsx](src/components/InputVatField.tsx), Logik in
   [inputVatForm.ts](src/inputVatForm.ts)): erscheint nur bei `showsInputVat` (Mietverhältnis mit Option im Objekt und im
   Zeitraum der Position, `hasVatTenancyIn`, oder gespeicherte Angabe). `ItemForm.inputVat`/`inputVatHad`; ohne Angabe
-  und ohne Gespeichertes schickt `buildCostItemBody` keinen Schlüssel. Sätze der Auswahl aus dem Register (E25,
+  und ohne Gespeichertes schickt `buildCostItemBody` keinen Schlüssel. Eine gespeicherte Steuer geht unverändert
+  zurück, solange Betrag und Auswahl gleich sind (`InputVatForm.saved`, I8: Teile einer aufgeteilten Rechnung). Sätze der Auswahl aus dem Register (E25,
   `rateButtons`), ein gespeicherter anderer Satz steht zusätzlich zur Wahl. Gebühren zeigen `MUNICIPAL_ASK` (E13),
   Grundsteuer/Versicherung/Gemeinschaftsabrechnung bieten „keine“ mit einem Klick (im Formular nicht still vorbelegt,
   in der Sammelerfassung vorbelegt). `carryOverForm` leert die Angaben. Sammelerfassung im Seitenfenster
   [UstNachtragen.tsx](src/components/UstNachtragen.tsx) (Knopf „Umsatzsteuer nachtragen …“ an der Karte der
-  Kostenpositionen, `nachtragenRows`/`nachtragenBody`, ein `PUT /api/cost-items/input-vat`). In der kompakten Maske des
+  Kostenpositionen, `nachtragenRows`/`nachtragenBody`, ein `PUT /api/cost-items/input-vat` mit `withProperty`). In der kompakten Maske des
   Eingangs (AssessmentReview) steht unter dem Betrag einer Zeile aus der E-Rechnung „darin … Umsatzsteuer (E-Rechnung)“
   (`lineVatNote` in assessment.ts), nur bei `AssessmentView.inputVatApplies`; ein berichtigter Betrag sagt, dass die
   Steuer dann im Formular einzutragen ist. Gebucht wird sie vom Server (bookingPlan.ts), die Maske hat kein eigenes Feld.
@@ -1147,7 +1151,8 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Stammdaten, solange `pendingConversion` eine Stufe mit „kommt hinzu“ und brutto erfassten Beträgen findet. Eigenes
   Fenster, nicht Teil des Formulars „Mietverhältnis“ (der Umstieg schreibt dessen Staffeln; ein offenes Formular hielte
   einen überholten Stand). Vorschau je Staffel (`convertPreview`: bisher, netto, Umsatzsteuer; `offText` bei einer Rundung,
-  die nicht aufgeht), Primärknopf „Speichern“ (S16 verbietet „Umstellen“), `PUT …/vat-convert` mit dem Monat, danach
+  die nicht aufgeht; `skipped`: Monate ohne Umsatzsteuer mit Grund, `refused` ohne „Speichern“, wenn keiner umstellbar
+  ist; `context` aus Stammdaten mit `conversionContext` wie in der Route), Primärknopf „Speichern“ (S16 verbietet „Umstellen“), `PUT …/vat-convert` mit dem Monat, danach
   `reload`. Das Feld „Kommt die Umsatzsteuer … hinzu?“ nennt den Weg (`onTopHint`), das Cockpit zeigt
   `staffelConvertCheck` (Hilfe, zählt nie). Tests: vatConvert.test.ts, vatForm.test.ts, pages/Stammdaten.vat.test.tsx.
 - **Die Einstellungen schicken nur die Schlüssel ihrer Karte mit** ([settingsSeen.ts](src/settingsSeen.ts)): „Vermieter &

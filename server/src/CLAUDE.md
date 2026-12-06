@@ -541,8 +541,10 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     als die Vorlage gibt `PartWrite.inputVat` mit (`withInputVat` in repository.ts): Aufteilen beim Speichern, alle Wege
     in db/periodChange.ts (Teile, Familien, Zusammenfassen zum stehenden Teil, Zwillinge, Abzüge des Betriebsstroms).
     Ohne `inputVat` bleibt die Steuer der Vorlage, richtig nur beim Umzug der ganzen Rechnung. Invariante I8 in
-    invariant-vat-teilen.test.ts. `PUT /api/cost-items/input-vat` (`setCostItemsInputVat`, Satz in journalRoutes.ts) setzt
-    Steuer, Sätze und Rechnungsdatum vieler Positionen in einer Gruppe des Verlaufs, alles oder nichts (Plan: PATCH; die
+    invariant-vat-teilen.test.ts. **Das Formular rechnet eine gespeicherte Steuer nicht neu** (client/src/inputVatForm.ts,
+    `InputVatForm.saved`): Solange Betrag und Auswahl unverändert sind, geht sie zurück, wie sie steht; aus dem Betrag
+    eines Teils neu gerechnet wiche sie um einen Cent ab oder bestünde die Probe der Teilbeträge nicht. `PUT /api/cost-items/input-vat` (`setCostItemsInputVat`, Satz in journalRoutes.ts) setzt
+    Steuer, Sätze und Rechnungsdatum vieler Positionen in einer Gruppe des Verlaufs, alles oder nichts, jede Position geprüft gegen `?property=` (`requireInProperty`, die Oberfläche nennt das Objekt) (Plan: PATCH; die
     Wächter des Verlaufs kennen nur POST, PUT, DELETE). `inputVatFromEInvoice` (eInvoice/toRaw.ts) liest die Steuer aus
     BG-23, je Position anteilig nach BT-131. **Vorbelegung im Eingang**: `toRawExtraction` gibt je Position der Auswertung
     `inputVat` mit (`inputVatOfPositions`, nach der Stelle, nicht nach BT-126; `null` bei einem Zuschlag auf Dokumentebene
@@ -550,7 +552,8 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     `rememberAssessment` legt sie an die Zeile (`assessment_lines.input_vat_cents`/`input_vat_by_rate`, Schritt 0130). Die
     Steuer gehört zum gelesenen Betrag: Wer ihn beim Anlegen oder Verknüpfen berichtigt, setzt sie an der Zeile auf `null`
     (`LineChange`). Gebucht wird sie nur, wenn das Objekt im Zeitraum der Buchung ein Mietverhältnis mit Umsatzsteuer hat
-    (`PlanInput.vatTenancyIn`, `hasVatTenancyIn` in shared/vat.ts, dieselbe Regel wie das Feld im Formular); die Ansicht
+    (`PlanInput.vatTenancyIn`, `hasVatTenancyIn` in shared/vat.ts: jede Stufe außer `exempt`, also auch ein Stellplatz
+    mit Umsatzsteuer; dieselbe Regel wie das Feld im Formular); die Ansicht
     trägt dann `inputVatApplies`. Anlegen setzt Steuer, Sätze und Rechnungsdatum der Auswertung; die Summenregel nimmt die
     Summe je Satz, wenn **alle** Zeilen an der Position sie kennen (Rechnungsdatum nur, wenn die Position keins hat). Sonst
     bleibt eine Angabe nur bei gleichem Betrag; ändert sich der Betrag, wird sie mit Hinweis entfernt (zum neuen Betrag
@@ -566,7 +569,16 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Nicht umgestellt: `prepaymentOverrides`, und eine Stufe, die über einen Wechsel des Satzes reicht, wird nicht geteilt
     (Satz am Beginn der Stufe). 409 „nichts umzustellen“ ohne passende Stufe, 400 ohne Monat, 404 ohne Mietverhältnis.
     Abgeschlossene Abrechnungen bleiben eingefroren; bis das Soll die Steuer kennt (S1-5), sieht `deviation` die
-    Nettobeträge als Abweichung. Test api-umsatzsteuer-umstieg.test.ts.
+    Nettobeträge als Abweichung. **Nur Monate mit Umsatzsteuer** (Durchsicht S1-4, `conversionContext`: Art der Einheit,
+    Status wie im Schnappschuss, Antwort des Jahres über `vatTreatmentAt`): Umgestellt wird der erste zusammenhängende
+    Abschnitt, die Steuerstufe an seinen Grenzen geteilt (danach eine Stufe `gross`, die sich eigens umstellen lässt);
+    die Vorschau nennt die übrigen Monate in `skipped` mit Grund (`skippedReason`), ohne einen umstellbaren Monat 409
+    mit Satz. **Netto setzt nur der Umstieg**: `requireNetFromConversion` (db/vatData.ts, im `guard` der
+    Mietverhältnisse) lehnt ein `amountsBasis 'net'` für einen Monat, den die gespeicherte Staffel nicht netto führt,
+    mit 400 ab (`netWithoutConversion` in shared/vatConvert.ts; am Ende der Option nur ihr erster Monat). Der Umstieg
+    kennzeichnet seinen Rumpf mit dem Symbol `VAT_CONVERSION`; das Formular übernimmt die Grundlage je Monat aus der
+    gespeicherten Staffel (`keepAmountsBasis`). Ein Test „Umstieg lässt Salden des Mietkontos gleich“ steht als `todo`
+    bis S1-5. Test api-umsatzsteuer-umstieg.test.ts.
 - **Abschlüsse sind eindeutig je (Objekt, Zeitraum).**
 - **Routen nehmen `?property=`**, beim Anlegen einer Wurzel `propertyId` im Rumpf (`propertyOf`).
   **Fehlt die Angabe und gibt es genau ein Objekt, gilt dieses**; bei mehreren 400 statt still
