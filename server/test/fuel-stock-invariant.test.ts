@@ -45,6 +45,14 @@
 // der Kosten, und α mal verbrauchter Menge mal Heizwert ergibt die gemessene Wärme am Speicher (B = Q / Hᵢ,
 // § 9 Abs. 3 HeizkostenV); der Heizwert ist der mengengewichtete der Lieferungen der Heizperiode, ohne sie
 // der der jüngsten früheren. Das Vorratsgeld geht dabei durch dieselben Prüfungen (i) bis (v).
+// Umsatzsteuer (#316, Umbau nach S1-6e): Jede Position außer „laut Gemeinschaftsabrechnung“ und jeder eingetragene
+// Anfangsbestand tragen 19 % Steuer im Betrag, aus dem Betrag abgeleitet und ohne weiteren Zufallszug, damit die Vorgänge
+// jedes Startwerts dieselben bleiben. Wo alle Steuer bekannt ist, gilt zusätzlich:
+//   (vi)  je Paar wie in (iii): Steuer des Endbestands (`stockVatOf`, den übergebenen Bestand) = Steuer des Anfangsbestands
+//         der Folgeperiode, lebend und eingefroren (eine Schicht ohne Steuer bekommt sie über `withLayerVat`);
+//   (vii) je Lieferung in ihrer Heizperiode: Ihre Schicht trägt die Steuer ihrer Positionen, und Steuer des Teils im
+//         Endbestand (`layerVat`) + Steuer des verbrauchten Teils = Steuer der Lieferung, mit demselben Vorzeichen;
+//   (viii) wie (ii) mit Steuer: Steuer der Heizzeilen = Steuer der Positionen + Steuer Anfangs- − Endbestand.
 // Ein letzter Test sichert die Abdeckung: gültige Heizperioden und geprüfte Paare nicht unter einer
 // Untergrenze. Auf dem Stand vor der Durchsicht war die Invariante bei 1, 15, 19, 21, 28, 30, 31, 33
 // rot; die Mutationsproben stehen im PR #237. Bereich mit INV_FROM/INV_TO.
@@ -72,6 +80,8 @@ import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { CALENDAR_RULES, periodKey, periodLabel, periodOfKey } from '../../shared/period.ts'
 import type { HeatingStockStatement } from '../../shared/types.ts'
 import { formatZeroStand } from '../testing/frozenStands.ts'
+import { layerVat, stockVatOf, valueOf, withLayerVat, type LayerVatSource } from '../src/fuelStock.ts'
+import type { StockLayer } from '../../shared/types.ts'
 
 function zufall(seed: number): () => number {
   let s = seed >>> 0
@@ -106,13 +116,14 @@ function readSettlement(s: unknown, hkey: string, plantId = 'hp', itemPlant: Rea
   // Gegenbuchung und Restbestand beim Kesseltausch stehen beim Vermieter neben den Heizkosten.
   const counter = (r: unknown) => /^stock:[^:]+:[^:]+(:remaining)?$/.test(str(r, 'costItemId'))
   const heating = rows.filter((r) => str(r, 'category') === HEATING_CATEGORY && !counter(r)).reduce<number>((a, r) => a + num(r, 'shareCents'), 0)
+  const heatingVat = rows.filter((r) => str(r, 'category') === HEATING_CATEGORY && !counter(r)).reduce<number>((a, r) => a + num(r, 'inputVatCents'), 0)
   const all = rows.reduce<number>((a, r) => a + num(r, 'shareCents'), 0)
   const h = list(s, 'heating').find((x) => str(x, 'period') === hkey && str(x, 'plantId') === plantId)
   const stock = g(h, 'stock')
   const notices = list(s, 'notices').filter((x) => { const subject = g(x, 'subject'); return subject === undefined || subject === null || str(subject, 'id') === plantId || str(subject, 'kind') !== 'heatingCosts' }).map((x) => ({ code: str(x, 'code'), text: str(x, 'text') }))
   const carry = (suffix: string) => rows.filter((r) => new RegExp(`^stock:${plantId}:${hkey}:${suffix}$`).test(str(r, 'costItemId'))).reduce<number>((a, r) => a + num(r, 'shareCents'), 0)
   const remaining = landlordRows.filter((r) => str(r, 'costItemId') === `stock:${plantId}:${hkey}:remaining`).reduce<number>((a, r) => a + num(r, 'shareCents'), 0)
-  return { all, heating, remaining, carryIn: carry('in'), carryOut: carry('out'), stock: stock !== null && typeof stock === 'object' ? (stock as HeatingStockStatement) : null, notices, codes: notices.map((n) => n.code) }
+  return { all, heating, heatingVat, remaining, carryIn: carry('in'), carryOut: carry('out'), stock: stock !== null && typeof stock === 'object' ? (stock as HeatingStockStatement) : null, notices, codes: notices.map((n) => n.code) }
 }
 
 const SEEDS = Array.from({ length: Number(process.env.INV_TO ?? 40) - Number(process.env.INV_FROM ?? 1) + 1 }, (_, k) => Number(process.env.INV_FROM ?? 1) + k)
@@ -121,7 +132,7 @@ const WAY = process.env.INV_WAY ?? 'a'
 const YEARS = [2023, 2024, 2025, 2026]
 // Zwei Anlagen (Heizung PR 9): mit INV_PLANTS=2 alle Startwerte, sonst die ersten acht zusätzlich.
 const TWO_SEEDS = process.env.INV_PLANTS === '2' ? SEEDS : SEEDS.filter((s) => s <= 8)
-const STATS = { late: 0, periods: 0, validStock: 0, iiChecked: 0, iiDerivedValue: 0, iiiChecked: 0, mbd: 0, pairs: 0, nonzero: 0, flagged: 0, settledOpenings: 0, reown: 0, external: 0, swaps: 0, carried: 0, remaining: 0, boundary: 0 }
+const STATS = { vatChain: 0, vatLayers: 0, vatPeriods: 0, late: 0, periods: 0, validStock: 0, iiChecked: 0, iiDerivedValue: 0, iiiChecked: 0, mbd: 0, pairs: 0, nonzero: 0, flagged: 0, settledOpenings: 0, reown: 0, external: 0, swaps: 0, carried: 0, remaining: 0, boundary: 0 }
 
 const TWO_STATS = { ...STATS }
 const TAUSCH_STATS = { ...STATS }
@@ -170,6 +181,8 @@ for (const { seed, two, tausch, self, dhw, ...rest } of RUNS) {
       const m = int(5, 16)
       return m <= 12 ? `${y}-${String(m).padStart(2, '0')}-15` : `${y + 1}-${String(m - 12).padStart(2, '0')}-15`
     }
+    // #316: 19 % Steuer im Betrag, ohne Zufallszug.
+    const vatIn = (cents: number): number => Math.round((cents * 19) / 119)
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-stock-inv-'))
     const opened = await openFreshDatabase(dataDir)
     try {
@@ -211,7 +224,8 @@ for (const { seed, two, tausch, self, dhw, ...rest } of RUNS) {
         const r0 = rnd()
         const settled = r0 < 0.25 ? true : null
         if (settled) stats.settledOpenings++
-        return { stockUnit: 'l', openingQuantity: q, openingCostCents: int(0, 300000), openingEmissionsKg: Math.round(q * 267.6) / 100, openingCo2Cents: int(0, 20000), openingInvoicedBefore2023: rnd() < 0.3, openingAlreadySettled: settled }
+        const openingCostCents = int(0, 300000)
+        return { stockUnit: 'l', openingQuantity: q, openingCostCents, openingEmissionsKg: Math.round(q * 267.6) / 100, openingCo2Cents: int(0, 20000), openingInvoicedBefore2023: rnd() < 0.3, openingAlreadySettled: settled, openingVatCents: vatIn(openingCostCents) }
       }
       const opening = openingBody()
       for (const p of tausch ? ['hp'] : PLANTS) await opened.write((db) => saveStock(db, p, hkeyOf(2023), p === 'hp' ? opening : openingBody()))
@@ -294,6 +308,7 @@ for (const { seed, two, tausch, self, dhw, ...rest } of RUNS) {
               ...(self && op !== 'external' ? { key: 'heatingSystem', heatingTarget: dhw ? 'both' : 'heating' } : {}),
               heatingPlantId: plant, heatingPart: 'fuel', fuelDeliveryId: id, taxYear: year,
               ...(two ? { participantUnitIds: plant === 'hp' ? ['a', 'b'] : ['c'] } : {}),
+              ...(op === 'external' ? {} : { inputVatCents: vatIn(amountCents) }),
             }
             // Die Rechnung erst im Folgejahr buchen: Die Lieferung gehört in die Heizperiode ihres Lieferdatums,
             // nur dort verteilt die Bestandskette sie genau einmal; der Schreibweg lehnt das ab.
@@ -315,7 +330,7 @@ for (const { seed, two, tausch, self, dhw, ...rest } of RUNS) {
           const c = pick((await opened.read((db) => readCostItems(db))).filter((x) => x.fuelDeliveryId))
           if (!c) continue
           const amountCents = int(50000, 400000)
-          await attempt(`amount ${c.id}=${amountCents}`, () => opened.write((db) => updateEntity(db, 'costItems', c.id, { amountCents })))
+          await attempt(`amount ${c.id}=${amountCents}`, () => opened.write((db) => updateEntity(db, 'costItems', c.id, { amountCents, ...(c.inputVatCents != null ? { inputVatCents: vatIn(amountCents) } : {}) })))
         } else if (op === 'unlink') {
           const c = pick((await opened.read((db) => readCostItems(db))).filter((x) => x.fuelDeliveryId))
           if (!c) continue
@@ -445,8 +460,21 @@ for (const { seed, two, tausch, self, dhw, ...rest } of RUNS) {
         // Heizung PR 10: nach der Verordnung verteilt (Abdeckung).
         if (self && list(s, 'heating').some((x) => str(x, 'plantId') === plant && str(x, 'period') === hkey && g(g(x, 'self'), 'ok') === true)) (rules ? RULE_STATS : dhw ? DHW_STATS : SELF_STATS).distributed++
         if (dhw && !stored) dhwStockChecks(s, hkey, y)
-        return { key: hkey, positions, ...readSettlement(s, hkey, plant, itemPlant) }
+        return { key: hkey, positions, stored: stored !== undefined, ...readSettlement(s, hkey, plant, itemPlant) }
       })
+      // #316: Woher eine eingefrorene Schicht ohne Steuer sie bekommt (wie `vatSources` in snapshot.ts): Lieferungen dieser
+      // Anlage mit der Steuer ihrer Positionen, eingetragene Anfangsbestände.
+      const linkedOf = (id: string) => items.filter((c) => c.fuelDeliveryId === id)
+      const vatSources: LayerVatSource[] = [
+        ...allDeliveries.filter((d) => d.plantId === plant && d.deliveredAt !== null).flatMap((d) => {
+          const linked = linkedOf(d.id)
+          if (linked.length === 0 || linked.some((c) => c.inputVatCents == null)) return []
+          return [{ label: d.label ?? d.id, date: d.deliveredAt, costCents: linked.reduce((a, c) => a + c.amountCents, 0), vatCents: linked.reduce((a, c) => a + (c.inputVatCents ?? 0), 0) }]
+        }),
+        ...stock.heatingPeriodRows.filter((x) => x.plantId === plant && x.openingVatCents != null && x.openingCostCents != null)
+          .map((x) => ({ label: 'Anfangsbestand', date: null, costCents: x.openingCostCents ?? 0, vatCents: x.openingVatCents ?? 0 })),
+      ]
+      const vatOfValue = (layers: readonly StockLayer[], stored: boolean): number | null => stockVatOf(stored ? withLayerVat(valueOf(layers), vatSources).layers : layers)
       for (const r of read) {
         if (process.env.INV_DEBUG) console.log('DBG', seed, r.key, JSON.stringify(r.stock && [r.stock.openingSource, r.stock.opening.quantity, r.stock.opening.costCents, r.stock.closing.costCents, r.stock.handover?.costCents, r.stock.openingSettledCents]), r.carryIn, r.carryOut, JSON.stringify(r.notices.filter((x) => x.code.startsWith('fuel')).map((x) => x.code)))
         stats.periods++; if (r.stock) stats.validStock++; if (r.codes.includes('fuel.manual-by-delivery')) stats.mbd++
@@ -456,6 +484,34 @@ for (const { seed, two, tausch, self, dhw, ...rest } of RUNS) {
         if (r.stock && !unsplit) { stats.iiChecked++; if (r.stock.openingSource !== 'own' && (r.stock.opening.costCents ?? 0) > 0) stats.iiDerivedValue++ }
         assert.equal(r.all, r.positions, `${fall}; (i) ${plant} ${r.key}`)
         if (r.stock && !unsplit) assert.equal(r.heating, r.positions + (r.stock.opening.costCents ?? 0) - (r.stock.closing.costCents ?? 0), `${fall}; (ii) ${plant} ${r.key}`)
+        if (!r.stock || r.stored) continue
+        // (vii) Je Lieferung dieser Heizperiode: Ihre Schicht trägt die Steuer ihrer Positionen; der Teil im Endbestand trägt
+        // `layerVat`, der verbrauchte den Rest, beide mit dem Vorzeichen der Lieferung.
+        for (const d of r.stock.deliveries) {
+          if (d.vatCents === undefined || d.costCents === null) continue
+          const linked = linkedOf(d.label)
+          if (linked.length > 0 && linked.every((c) => c.inputVatCents != null)) {
+            assert.equal(d.vatCents, linked.reduce((a, c) => a + (c.inputVatCents ?? 0), 0), `${fall}; (vii) Steuer der Lieferung ${d.label} in ${plant} ${r.key}`)
+          }
+          // Ein eingefrorener Endbestand (`closingFrozen`) ist der Anfangsbestand der abgeschlossenen Folgeperiode, bewertet
+          // mit dem Stand beim Abschluss; ihn prüft (vi).
+          if (r.stock.closingFrozen === true) continue
+          for (const c of r.stock.closing.layers.filter((l) => l.label === d.label && l.date === d.date)) {
+            const kept = c.vatCents ?? assert.fail(`${fall}; (vii) Endbestand ${d.label} ohne Steuer, die Lieferung hat sie`)
+            assert.equal(kept, layerVat(c, { amountCents: d.costCents, inputVatCents: d.vatCents }), `${fall}; (vii) Steuer im Endbestand ${d.label} in ${plant} ${r.key}`)
+            const used = d.vatCents - kept
+            assert.ok(kept * d.vatCents >= 0 && used * d.vatCents >= 0, `${fall}; (vii) ${d.label}: im Endbestand ${kept} + verbraucht ${used} ≠ Steuer der Lieferung ${d.vatCents} mit gleichem Vorzeichen`)
+            stats.vatLayers++
+          }
+        }
+        // (viii) wie (ii) mit Steuer, wo alle Steuer bekannt ist.
+        const itemVats = items.filter((c) => c.period === r.key && (c.heatingPlantId ?? 'hp') === plant).map((c) => c.inputVatCents ?? null)
+        const openingVat = stockVatOf(r.stock.opening.layers)
+        const closingVat = stockVatOf(r.stock.closing.layers)
+        if (!unsplit && openingVat !== null && closingVat !== null && itemVats.every((v) => v !== null)) {
+          stats.vatPeriods++
+          assert.equal(r.heatingVat, itemVats.reduce<number>((a, v) => a + (v ?? 0), 0) + openingVat - closingVat, `${fall}; (viii) ${plant} ${r.key}`)
+        }
       }
       const plantRow = (await opened.read((db) => readHeatingPlants(db))).find((p) => p.id === plant)
       const ends = plantRow?.endsOn ?? null
@@ -483,6 +539,13 @@ for (const { seed, two, tausch, self, dhw, ...rest } of RUNS) {
         stats.iiiChecked++
         const h = a.stock.handover ?? a.stock.closing
         assert.deepEqual([b.stock.opening.quantity, b.stock.opening.costCents, b.stock.opening.emissionsKg, b.stock.opening.co2Cents], [h.quantity, h.costCents, h.emissionsKg, h.co2Cents], `${fall}; (iii) ${plant} ${a.key} → ${b.key}`)
+        // (vi) Die Steuer geht mit dem Bestand über, lebend und eingefroren.
+        const handed = vatOfValue(h.layers, a.stored)
+        const taken = vatOfValue(b.stock.opening.layers, b.stored)
+        if (handed !== null && taken !== null) {
+          stats.vatChain++
+          assert.equal(taken, handed, `${fall}; (vi) Steuer ${plant} ${a.key} → ${b.key}`)
+        }
       }
       reads.set(plant, read)
       }
@@ -557,6 +620,7 @@ test('Invariante Vorrat: Abdeckung', () => {
   assert.ok(STATS.iiiChecked * 5 >= STATS.periods, `(iii) nur ${STATS.iiiChecked}-mal geprüft`)
   assert.ok((STATS.pairs - STATS.nonzero) * 5 >= STATS.pairs * 4, `(iv′) nur ${STATS.pairs - STATS.nonzero} Paare ohne Abweichung`)
   assert.ok(STATS.reown > 0 && STATS.external > 0 && STATS.settledOpenings > 0 && STATS.late > 0, 'ein Vorgang des Generators kommt nicht vor')
+  assert.ok(STATS.vatChain > 0 && STATS.vatLayers > 0 && STATS.vatPeriods > 0, `Umsatzsteuer: (vi) ${STATS.vatChain}-mal, (vii) ${STATS.vatLayers}-mal, (viii) ${STATS.vatPeriods}-mal geprüft`)
 })
 
 test('Invariante Vorrat, Ausnahme je Heizperiode: Abdeckung', () => {

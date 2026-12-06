@@ -653,7 +653,9 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     (`{ ...r }`) verlöre ihre Lücke; Weg b übernimmt Zeilen, Lücken und Spuren der Teilabrechnung (`settlementVatLedger`,
     `adoptLedger`), ihre Hinweise kommen aus der Teilabrechnung. `SettlementOptions.onVatTrace` gibt die Spuren für die
     Invariante I9 heraus (invariant-vat-quelle.test.ts: je Quelle ohne Lücke Σ Steuer der Zeilen = Erwartung, jede Zeile
-    in genau einer Spur; dazu I3 mit Steuer je Lieferung über zwei Heizperioden). **Eingefrorener Übertrag**: Gilt sein
+    in genau einer Spur; dazu I3 mit Steuer je Lieferung über zwei Heizperioden; fuel-stock-invariant.test.ts prüft die
+    Steuer des Vorrats: Übergabe an die Folgeperiode, Teil im Endbestand plus verbrauchter Teil je Lieferung, Heizzeilen
+    = Positionen + Anfangs- − Endbestand). **Eingefrorener Übertrag**: Gilt sein
     eingefrorener Betrag, gilt auch seine Steuer (`heating[].fuel.carries[].inputVatCents`); fehlt sie im Stand, wird sie
     aus der Position von heute abgeleitet. Die Steuer der Zeilen steht als optionaler Pfad im Auszug
     (`statements[].rows[].inputVatCents`, `landlord.rows[].inputVatCents`).
