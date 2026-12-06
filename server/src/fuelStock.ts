@@ -144,7 +144,8 @@ export function zeroValued(v: StockValue): StockValue {
 // ---------- Umsatzsteuer im Vorrat (#316, Plan S1-6d, Spezifikation 6.5) ----------
 
 // Woher eine Schicht ihre Steuer bekommt: eine Lieferung oder ein eingetragener Anfangsbestand, mit Wert und Steuer.
-// Zugeordnet wird über Bezeichnung und Tag, wie die Schicht sie trägt (eine Schicht kennt die Kennung ihrer Lieferung nicht).
+// Zugeordnet wird über Bezeichnung und Tag, wie die Schicht sie trägt (eine Schicht kennt die Kennung ihrer Lieferung nicht);
+// mehrdeutig heißt unbekannt (`withLayerVat`).
 export type LayerVatSource = { label: string; date: string | null; costCents: number; vatCents: number }
 
 // Die Steuer einer Schicht im Verhältnis ihres Werts zum Wert der Lieferung. Geteilt wird die Steuer der Lieferung zwischen
@@ -179,12 +180,16 @@ export function stockVatOf(layers: readonly StockLayer[]): number | null {
 // die Steuer der Lieferung mit derselben Bezeichnung und demselben Tag im Verhältnis ihres Werts (`layerVat`); so trägt der
 // Übertrag die Steuer, die eine nachgetragene Angabe an der Lieferung ergibt, und der Rest gilt als im abgeschlossenen
 // Zeitraum verbraucht. Ohne passende Quelle bleibt sie unbekannt. Schichten mit `vatCents` bleiben, wie eingefroren.
+// Passen mehrere Quellen (jeder Anfangsbestand heißt „Anfangsbestand“ ohne Tag, zwei Lieferungen gleichen Namens am selben
+// Tag) und ergeben sie verschiedene Steuer, bleibt sie ebenso unbekannt: Die Schicht nennt keine Kennung, geraten wird nicht
+// (Durchsicht D2).
 export function withLayerVat(v: StockValue, sources: readonly LayerVatSource[]): StockValue {
   if (sources.length === 0 || v.layers.every((l) => l.vatCents !== undefined || l.costCents === 0)) return v
   return valueOf(v.layers.map((l) => {
     if (l.vatCents !== undefined || l.costCents === 0 || l.costCents === null) return l
-    const src = sources.find((x) => x.label === l.label && x.date === l.date)
-    return src ? { ...l, vatCents: layerVat(l, { amountCents: src.costCents, inputVatCents: src.vatCents }) } : l
+    const vats = new Set(sources.filter((x) => x.label === l.label && x.date === l.date).map((x) => layerVat(l, { amountCents: x.costCents, inputVatCents: x.vatCents })))
+    const [only] = vats
+    return vats.size === 1 && only !== undefined ? { ...l, vatCents: only } : l
   }))
 }
 

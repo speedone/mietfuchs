@@ -93,3 +93,26 @@ test('Vorrat 2025 Format 1, Steuer nachgetragen, Abschluss 2026: Schicht ohne va
   // Ohne passende Lieferung bleibt die Steuer unbekannt.
   assert.equal(stockVatOf(withLayerVat(frozen, []).layers), null)
 })
+
+// Durchsicht D2: Eine eingefrorene Schicht kennt ihre Quelle nur über Bezeichnung und Tag. Jeder Anfangsbestand heißt
+// „Anfangsbestand“ ohne Tag, und zwei Lieferungen gleichen Namens am selben Tag sind nicht zu unterscheiden. Passen mehrere
+// Quellen mit verschiedener Steuer, wird nicht geraten: Die Steuer der Schicht bleibt unbekannt.
+test('withLayerVat: Anfangsbestände zweier Heizperioden, Schicht ohne Steuer bleibt unbekannt statt die erste Quelle zu nehmen', () => {
+  const frozen = { quantity: 1000, costCents: 119000, emissionsKg: 0, co2Cents: 0, layers: [layer({ label: 'Anfangsbestand', date: null, quantity: 1000, costCents: 119000 })] }
+  const twoPeriods = [
+    { label: 'Anfangsbestand', date: null, costCents: 238000, vatCents: 38000 }, // Heizperiode 2024, 19 %
+    { label: 'Anfangsbestand', date: null, costCents: 200000, vatCents: 0 }, //     Heizperiode 2025, ohne Steuer
+  ]
+  assert.equal(withLayerVat(frozen, twoPeriods).layers[0]?.vatCents, undefined)
+  assert.equal(stockVatOf(withLayerVat(frozen, twoPeriods).layers), null)
+  // Zwei Lieferungen gleichen Namens am selben Tag mit verschiedener Steuer: ebenso unbekannt.
+  const truck = { ...frozen, layers: [layer({ label: 'Lieferung vom 15.03.2025', date: '2025-03-15', quantity: 1000, costCents: 119000 })] }
+  assert.equal(withLayerVat(truck, [
+    { label: 'Lieferung vom 15.03.2025', date: '2025-03-15', costCents: 238000, vatCents: 38000 },
+    { label: 'Lieferung vom 15.03.2025', date: '2025-03-15', costCents: 214000, vatCents: 14000 },
+  ]).layers[0]?.vatCents, undefined)
+  // Ergeben alle passenden Quellen dieselbe Steuer für die Schicht, gilt sie; eine Quelle allein wie bisher.
+  const same = { label: 'Anfangsbestand', date: null, costCents: 238000, vatCents: 38000 }
+  assert.equal(withLayerVat(frozen, [same, { ...same }]).layers[0]?.vatCents, 19000)
+  assert.equal(withLayerVat(frozen, [same]).layers[0]?.vatCents, 19000)
+})

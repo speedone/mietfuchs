@@ -875,7 +875,8 @@ export function stockChainsOf(source: StockChainSource, plant: SnapshotHeatingPl
   }
   const dateOf = (d: SnapshotFuelDelivery): string | null => d.deliveredAt ?? d.invoiceDate ?? null
   const labelOf = (d: SnapshotFuelDelivery, date: string): string => d.label || `Lieferung vom ${germanDate(date)}`
-  // Woher eine eingefrorene Schicht ohne Steuer sie bekommt (`withLayerVat`): Lieferungen und Anfangsbestände dieser Anlage.
+  // Woher eine eingefrorene Schicht ohne Steuer sie bekommt (`withLayerVat`): Lieferungen und Anfangsbestände dieser Anlage;
+  // passen mehrere mit verschiedener Steuer, bleibt sie unbekannt (Durchsicht D2).
   const vatSources: LayerVatSource[] = [
     ...deliveries.flatMap((d) => {
       const date = dateOf(d)
