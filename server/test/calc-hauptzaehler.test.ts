@@ -121,6 +121,16 @@ test('Alle Wohnungen gemessen, zusammen mehr als der Hauptzähler: Warnung, die 
     readings: [...used('hz', 50), ...used('za', 30), ...used('zb', 20)],
   })
   assert.deepEqual(codes(equal), [])
+  // Durchsicht K3: Ablesungen sind auf 0,001 gerundet; ein Überschuss in dieser Größe je Zähler ist keine Warnung wert,
+  // ein Hundertstel schon.
+  const tiny = (extra: number) => settle({
+    units: [unit('a'), unit('b')],
+    tenancies: [tenancy('t-a', 'a'), tenancy('t-b', 'b')],
+    meters: [meter('hz', null), meter('za', 'a'), meter('zb', 'b')],
+    readings: [...used('hz', 50), ...used('za', 30 + extra), ...used('zb', 20 + extra)],
+  })
+  assert.deepEqual(codes(tiny(0.0009)).filter((c) => c === 'meter.sub-exceeds-main'), [])
+  assert.deepEqual(codes(tiny(0.01)).filter((c) => c === 'meter.sub-exceeds-main'), ['meter.sub-exceeds-main'])
 })
 
 test('Mit Teilnehmern zählt der Hauptzähler nicht, denn er misst das ganze Haus', () => {

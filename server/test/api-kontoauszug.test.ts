@@ -261,7 +261,7 @@ test('Kontoauszug: Backup in einen frischen Ordner nennt das Konto, das wieder a
     assert.equal(r.status, 200, JSON.stringify(r.body))
     assert.equal((await accounts(fresh))[0]?.kind, 'mixed')
     const notes = (r.body as { notes?: string[] }).notes ?? []
-    assert.deepEqual(notes, ['Das Konto „Mietkonto“ gilt nach dem Einspielen wieder als Mischkonto: Die Bestätigung „nur für die Vermietung“ bringt ein Backup nicht mit. Führen Sie es nur für die Vermietung, stellen Sie es auf der Seite Kontoauszug in der Karte „Konten“ wieder um.'])
+    assert.deepEqual(notes, ['Das Konto „Mietkonto“ gilt nach dem Einspielen als Mischkonto: Die Bestätigung „nur für die Vermietung“ bringt ein Backup nicht mit. Führen Sie es nur für die Vermietung, stellen Sie es auf der Seite Kontoauszug in der Karte „Konten“ wieder um.'])
     // Ohne Konto nur für die Vermietung im Backup kein Satz.
     const plain = await restore(fresh, Buffer.from(await (await fetch(`${fresh.base}/api/backup`)).arrayBuffer()))
     assert.deepEqual((plain.body as { notes?: string[] }).notes, [])

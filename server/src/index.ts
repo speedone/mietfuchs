@@ -1278,13 +1278,15 @@ const calendarMonthAfter = (day: string): string => {
 // nennt nichts; sein Mietkonto sagt es.
 // Ob eine offene Vorauszahlung schon in einer versandten Abrechnung steckt, misst `day` (heute), wie die offenen Posten
 // daneben (Praxistest vor 0.22): Sonst stünde sie nach „Gezahlte ansetzen“ als Rückstand und in der Nachzahlung.
+// Gedeckt ist der Rückstand nur durch Zahlungen bis zum Übergang (`paymentsUntil`, Durchsicht K4): Eine Zahlung danach
+// ändert nichts daran, was am Übergang offen war.
 function rentArrearsUntil(stock: Stock, propertyId: string, cut: string, day: string): { tenancyId: string; tenantName: string; cents: number; months: string[] }[] {
   const year = Number(cut.slice(0, 4))
   try {
     const span = calendarYearPeriod(year)
     const snapshot = snapshotFor(stock, propertyId, span)
     if (!recordingStart(snapshot.payments, year).fromPayment) return []
-    const options = { asOf: cut, maturityAsOf: day, statements: ledgerStatementsOfYear(stock, snapshot, propertyId, span) }
+    const options = { asOf: cut, maturityAsOf: day, paymentsUntil: cut, statements: ledgerStatementsOfYear(stock, snapshot, propertyId, span) }
     const ledger = rentLedger(snapshot, options)
     const monthsOf = (tenancyId: string): string[] => (rentStatement(snapshot, tenancyId, options)?.open ?? []).map((o) => o.month)
     const out: { tenancyId: string; tenantName: string; cents: number; months: string[] }[] = []
@@ -5878,7 +5880,7 @@ async function keepConsent(consent: ConsentSnapshot): Promise<string[]> {
       const rental = await accountsOf('rental')
       await restoreConsent(db, consent)
       const mixed = new Set((await accountsOf('mixed')).map((a) => a.id))
-      return rental.filter((a) => mixed.has(a.id)).map((a) => `Das Konto „${a.name}“ gilt nach dem Einspielen wieder als Mischkonto: Die Bestätigung „nur für die Vermietung“ bringt ein Backup nicht mit. Führen Sie es nur für die Vermietung, stellen Sie es auf der Seite Kontoauszug in der Karte „Konten“ wieder um.`)
+      return rental.filter((a) => mixed.has(a.id)).map((a) => `Das Konto „${a.name}“ gilt nach dem Einspielen als Mischkonto: Die Bestätigung „nur für die Vermietung“ bringt ein Backup nicht mit. Führen Sie es nur für die Vermietung, stellen Sie es auf der Seite Kontoauszug in der Karte „Konten“ wieder um.`)
     })
   } catch (err) {
     return [`Die Zustimmungen ließen sich nach dem Einspielen nicht angleichen: ${messageOf(err)}`]

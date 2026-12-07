@@ -220,6 +220,27 @@ test('Mietkonto: nach „Gezahlte ansetzen“ und Versand zählt die offene Vora
   })
 })
 
+// Durchsicht S1: Die Reife misst heute, aber nur, was am 31.12. offen war und bis heute nicht gezahlt ist, steckt in der
+// Abrechnung. Dezember 2025 erst am 05.01.2026 gezahlt, Abrechnung ohne Rückfrage abgeschlossen und versandt: Die 160 €
+// Vorauszahlung sind gezahlt, nicht „im Saldo der Abrechnung“; zum 31.12. war der ganze Dezember Rückstand.
+test('Mietkonto: im Januar gezahlter Dezember bleibt zum 31.12. ganz Rückstand, auch nach Versand der Abrechnung', async () => {
+  await withEnv({ NKA_TEST_TODAY: '2026-03-15' }, async (s) => {
+    const post = <T>(route: string, body: unknown) => s.api<T>(route, { method: 'POST', body: JSON.stringify(body) })
+    const eg = await post<Unit>('/api/units', { name: 'EG', areaM2: 80, participates: true })
+    const t = await post<Tenancy>('/api/tenancies', {
+      unitId: eg.id, tenantName: 'Schulz', persons: 1, start: '2025-01-01', end: null,
+      prepayments: [{ from: '2025-01', monthlyCents: 16000 }], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 56000 }],
+    })
+    await post('/api/costItems', { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 120000, key: 'area' })
+    for (let m = 1; m <= 11; m++) await post('/api/payments', { tenancyId: t.id, date: `2025-${String(m).padStart(2, '0')}-03`, amountCents: 72000 })
+    await post('/api/payments', { tenancyId: t.id, date: '2026-01-05', amountCents: 72000 })
+    const closed = await fetch(`${s.base}/api/settlement/2025/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sentAt: '2026-02-01' }) })
+    assert.equal(closed.status, 201, JSON.stringify(await jsonOf(closed)))
+    const row = (await s.api<RentLedger>('/api/rentledger/2025')).rows.find((r) => r.tenancyId === t.id) ?? assert.fail('Zeile fehlt')
+    assert.deepEqual([row.arrearsCents, row.notDemandableCents, row.notDemandable], [72000, 0, []])
+  })
+})
+
 // #608: „Offene Monate als bezahlt erfassen“ über die Routen. Der Server rechnet mit festem Tag (NKA_TEST_TODAY).
 const markPaidPost = (s: Server, url: string, body: unknown) =>
   fetch(`${s.base}${url}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })

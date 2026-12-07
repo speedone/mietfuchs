@@ -1646,8 +1646,10 @@ components/TenancyFileDrawer.tsx (Akte).
     ohne versandte Abrechnung, die bis zum Übergang endeten (BGH VIII ZR 168/03; `archivedOn` ist der letzte Tag des
     Veräußerers; vor dem Archivieren `?archivedOn=` aus dem Fenster, sonst heute; aus `upcomingOf`), Kaution je Mietverhältnis mit Bestand (am Übergang laufend: übergeben
     an den Erwerber; vorher beendet, `endedOn`: rechnet der Veräußerer selbst ab, BGH VIII ZR 219/06, Leitsatz a; Praxistest
-    vor 0.22, vorher fehlte sie), Belege ohne Position, offene Posten, dazu (Integrationsdurchsicht 0.22, Geld) der Rückstand im Mietkonto zum Stichtag `cut`
-    (Übergang, höchstens heute; der Satz nennt ihn und den Übergang; die Abrechnungsreife heute, `maturityAsOf`) je Mietverhältnis mit seinen offenen Monaten über alle
+    vor 0.22, vorher fehlte sie; **Grenze**: Auszug heißt hier Mietende, einen getrennten Auszugstag kennt Mietfuchs
+    nicht, Durchsicht K1), Belege ohne Position, offene Posten, dazu (Integrationsdurchsicht 0.22, Geld) der Rückstand im Mietkonto zum Stichtag `cut`
+    (Übergang, höchstens heute; der Satz nennt ihn und den Übergang; die Abrechnungsreife heute, `maturityAsOf`; gedeckt nur
+    durch Zahlungen bis zum Stichtag, `paymentsUntil`, Durchsicht K4) je Mietverhältnis mit seinen offenen Monaten über alle
     Jahre (`rentArrearsUntil`, wie `currentArrearsOf`, Monate aus `rentStatement(...).open`), **nur wenn das Objekt das
     Mietkonto führt** (`recordingStart(...).fromPayment`, eine erfasste Mietzahlung; Hauswart-Verrechnung zählt nicht,
     Durchsicht #802), und bei `passesToAcquirer` (verkauft, übertragen samt Schenkung und Erbe; gespeichert, sonst
@@ -2732,7 +2734,8 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   Praxistest vor 0.22; vorher der 31.12. des Jahres, Entwurf E5): Die offenen Posten daneben sind von heute, und eine
   Vorauszahlung, die „Gezahlte ansetzen“ in die Nachzahlung gelegt hat, stand sonst in Kopfzahl, Rückstandsliste und Auszug
   des Vorjahres zugleich als Rückstand. Status und Gezahltes der Monate bleiben beim 31.12.; verglichen wird die Anrechnung
-  dann mit dem bis heute Gezahlten. Die Rückfrage beim Archivieren misst den Rückstand am Übergang, die Reife mit
+  dann mit dem bis heute Gezahlten, und nicht einzeln einforderbar ist nur, was am 31.12. offen und bis heute nicht gezahlt
+  ist; was seither einging, bleibt zum 31.12. Rückstand (Durchsicht S1). Die Rückfrage beim Archivieren misst den Rückstand am Übergang, die Reife mit
   `maturityAsOf` aber heute (`rentArrearsUntil`). **Bekannte Grenze** (Durchsicht, Befund 5, bewusst so): Eine Zahlung nach
   Abrechnungsreife tilgt weiter zuerst die nicht mehr einzeln verlangbaren Vorauszahlungen (VIII ZR 84/17 Rn. 53),
   etwa 800 € im April 2025 zuerst die offene Vorauszahlung Dezember 2024 einer im März erteilten Abrechnung. Die

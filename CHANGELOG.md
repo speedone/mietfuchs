@@ -264,9 +264,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Mietkonto: Hat eine versandte Abrechnung eine nicht gezahlte Vorauszahlung schon in die Nachzahlung gelegt (etwa mit
   „Gezahlte ansetzen“), zählt sie auch in der Ansicht des Vorjahres nicht mehr als Rückstand. Bisher standen dort
   Kopfzahl, „Im Rückstand“, der Auszug an den Mieter und die Rückfrage beim Archivieren mit dem ganzen Monat, und
-  daneben die Nachzahlung mit demselben Betrag: Der Mieter las eine zu hohe Forderung.
+  daneben die Nachzahlung mit demselben Betrag: Der Mieter las eine zu hohe Forderung. Was nach dem Jahresende noch
+  gezahlt wurde, bleibt dabei zum 31.12. Rückstand und gilt nicht als Teil der Nachzahlung.
 - Archivieren: Unter „Was offen bleibt“ steht jetzt auch die noch nicht abgerechnete Kaution eines Mieters, der vor dem
   Übergang ausgezogen ist, mit dem Satz, dass Sie sie selbst abrechnen und nicht dem Erwerber übergeben.
+- Archivieren: Der Mietrückstand bis zum Übergang zählt nur Zahlungen bis zum Übergang. Bisher minderte eine Zahlung
+  zwischen Übergang und Jahresende den genannten Betrag.
 - Backup: Ein Konto „nur für die Vermietung“ gilt nach dem Wiederherstellen weiter als Mischkonto, weil ein Backup diese
   Bestätigung wie jede Zustimmung nicht mitbringt; die Meldung nach dem Einspielen nennt das Konto jetzt und den Weg
   zurück, die Rückfrage davor sagt es.

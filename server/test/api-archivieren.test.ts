@@ -281,6 +281,25 @@ test('Rückfrage: Kaution eines vor dem Übergang ausgezogenen Mieters bleibt of
   }
 })
 
+// Durchsicht K4: Der Rückstand bis zum Übergang zählt nur Zahlungen bis zum Übergang. Vorher deckten Zahlungen zwischen
+// Übergang und 31.12. desselben Jahres ihn schon (die Deckung rechnete bis zum Jahresende).
+test('Rückfrage: eine Zahlung nach dem Übergang mindert den Rückstand bis zum Übergang nicht', async () => {
+  const { s, p, t } = await setup('2026-03-15')
+  try {
+    for (let i = 0; i < 17; i++) {
+      const y = 2024 + Math.floor(i / 12)
+      await post(s, '/api/payments', { tenancyId: t.id, date: `${y}-${String((i % 12) + 1).padStart(2, '0')}-03`, amountCents: 65000, kind: 'rent' })
+    }
+    // Juni 2025 erst nach dem Übergang am 30.06.2025 gezahlt
+    await post(s, '/api/payments', { tenancyId: t.id, date: '2025-07-10', amountCents: 65000, kind: 'rent', designatedMonth: '2025-06' })
+    const check = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2025-06-30&reason=verkauft`)
+    const rent = check.items.find((i) => i.kind === 'rent') ?? assert.fail(JSON.stringify(check.items))
+    assert.match(rent.text, /bis zum 30\.06\.2025 sind 650,00\s€ offen \(06\/2025\)/)
+  } finally {
+    s.stop()
+  }
+})
+
 // Durchsicht #802, Befund 4: Ein Mietverhältnis, das erst nach dem Übergang beginnt, läuft in Mietkonto und Steuer des
 // Veräußerers; die Rückfrage nennt es mit eigenem Satz.
 test('Rückfrage: Mietverhältnis, das nach dem Übergang beginnt, mit eigenem Satz', async () => {
