@@ -483,8 +483,15 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     `gewerbe.only-kind-changed`, eigener Schritt im Rechenweg). Den Vergleich mit dem Vorjahr rechnet `keyChangeText` mit
     der Position, wie sie erfasst ist. Die Kostenart steht nur in der Auswahl, wenn eine Einheit Gewerbe ist, und nie im
     KI-Schema.
-  - **Noch nicht für Gewerbe angepasst**: die Hinweise zur Umlagevereinbarung nach BetrKV (#258) bleiben auch bei
-    Gewerbeeinheiten an, bis S1-9 sie ersetzt.
+  - **Umlagevereinbarung bei Gewerbe** (S1-9, Nachtrag zu #258): § 556 BGB und die BetrKV gelten nur für Wohnraum. Für ein
+    Mietverhältnis, dessen Einheit an seinem letzten Tag im Zeitraum Gewerbe, Stellplatz oder Lager ist (`commercialTenancy`
+    in calc.ts, dieselbe Regel wie `Statement.unitKind`), stehen statt `allocation.not-agreed` und
+    `allocation.other-unanswered` die Codes `allocation.not-agreed-commercial` (Auskunft in `INFORMATIONAL`) und
+    `allocation.other-unanswered-commercial`, gleiche Stufe, Text nach der Bestimmtheit des Vertrags (BGH XII ZR 120/18,
+    Regel `commercial-allocation` mit `scope: 'commercial'`, Lexikon `commercialAllocation`). Bei gemischten Objekten nennt
+    der Wohnraum-Hinweis nur die Wohnungen. Die Regel steht im Rechtsstand nur, wenn ein solches Mietverhältnis im Zeitraum
+    liegt (`rulesFor(…, { commercial })`), sonst bliebe vat-neutral nicht wortgleich. Verteilt wird unverändert. Noch
+    wohnraumbezogen: der Satz am Feld „Im Mietvertrag ausdrücklich genannt?“ der Kostenposition (VIII ZR 167/03).
   - **Wächter vat-neutral** (vat-neutral.test.ts, server/testing/vatNeutral.ts): Ein Bestand ohne Umsatzsteuer rechnet wie
     `main`, verglichen werden Abrechnung, Anschreiben mit den Vorgaben, beide Exporte, gestempelter Stand, der Vergleich mit
     ihm (`compareWithFrozen`, unverändert und mit verschobenem Saldo), die Übersichts-CSV offen und aus dem Stand, Mietkonto,

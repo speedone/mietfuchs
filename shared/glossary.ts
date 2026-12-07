@@ -565,6 +565,21 @@ export const GLOSSARY = {
     norm: '§ 556 Abs. 1 Satz 1 BGB; zur Aufzählung einzelner Kostenarten BGH, Urteil vom 10.10.2007, VIII ZR 279/06. Dass der Anteil beim Vermieter bleibt, ist eine Auslegung von Mietfuchs nach dem Grundsatz zum Leerstand (BGH, Urteil vom 31.05.2006, VIII ZR 159/05).',
     needed: 'Nur wenn ein Mietvertrag einzelne Kostenarten aufzählt und eine davon fehlt, oder bei sonstigen Betriebskosten, die er nicht beim Namen nennt. Verweist der Vertrag allgemein auf die Betriebskosten, trägt der Mieter die Kostenarten der Betriebskostenverordnung außer den sonstigen (BGH, Urteil vom 10.02.2016, VIII ZR 137/15). Tragen Sie bei der Kostenposition ein, welches Mietverhältnis sie laut Vertrag nicht trägt; Mietfuchs rechnet den Anteil dann Ihnen zu und lässt die Position in der Abrechnung dieses Mieters weg.',
   },
+  // #316, S1-9 (Nachtrag zu #258): die Hinweise `allocation.not-agreed-commercial` und
+  // `allocation.other-unanswered-commercial` verweisen hierher. Leitsätze a bis d und Rn. 14, 24 von XII ZR 120/18
+  // gelesen am 07.12.2026 (Regel `commercial-allocation` in shared/law/rules.ts).
+  commercialAllocation: {
+    topic: 'costs',
+    title: 'Nebenkosten bei Gewerberäumen',
+    short: 'Für Gewerberäume gelten § 556 BGB und die Betriebskostenverordnung nicht. Nebenkosten trägt der Mieter, soweit sein Vertrag ihre Umlage bestimmt oder zumindest bestimmbar vereinbart. Was der Vertrag nicht erfasst, trägt der Vermieter.',
+    more: [
+      { heading: 'Was der Vertrag erfasst', text: 'Spricht der Vertrag von „Betriebskosten“, erfasst das ohne abweichendes Verständnis der Parteien alle Kostenarten, die bei Vertragsschluss in § 2 der Betriebskostenverordnung standen, auch wenn eine Aufzählung mit dem Wort insbesondere folgt (BGH, Urteil vom 08.04.2020, XII ZR 120/18, Leitsätze b bis d). Kosten außerhalb dieses Katalogs, etwa die Verwaltung, erfasst der Begriff regelmäßig nicht; sie trägt der Mieter nur, wenn der Vertrag sie gesondert nennt (Rn. 24). Mietfuchs bietet dafür die Kostenart „Sonstige, nur Gewerbe laut Vertrag“.' },
+      { heading: 'Formularvertrag', text: 'Ein ausgehandelter Vertrag muss nur bestimmt oder bestimmbar sein. Eine Klausel in einem vorformulierten Vertrag muss die Kosten zudem ausdrücklich und inhaltlich bestimmt nennen, damit der Mieter absehen kann, was auf ihn zukommt (Rn. 14; § 307 Abs. 1 Satz 2 BGB).' },
+    ],
+    example: 'Ihr Laden mit 100 m² und eine Wohnung mit 100 m², Gartenpflege 1.000 € nach Fläche. Der Gewerbemietvertrag nennt die Gartenpflege nicht und verweist auch nicht allgemein auf die Betriebskosten: Der Laden trägt 0 €, die Wohnung 500 €, Sie 500 €.',
+    norm: 'BGH, Urteil vom 08.04.2020, XII ZR 120/18, Leitsätze a bis d, Rn. 14 und 24; § 307 Abs. 1 Satz 2 BGB',
+    needed: 'Nur wenn Sie eine Einheit als Gewerbe, Stellplatz oder Lager eingetragen haben. Tragen Sie bei der Kostenposition unter „Steht nicht im Mietvertrag von:“ ein, welcher Mieter sie laut Vertrag nicht trägt. Mietfuchs erklärt hier nur die Rechtslage; im Zweifel klären Sie die Auslegung Ihres Vertrags mit einem Anwalt.',
+  },
   // #830: Mieter mit Hauswarttätigkeiten. Die Hinweise `caretaker.exempt` und `caretaker.fee` verweisen hierher; das
   // Beispiel ist das aus calc-hauswart.test.ts. Wortlaut von § 1 und § 2 BetrKV gelesen am 05.12.2026
   // (gesetze-im-internet.de).
