@@ -57,6 +57,8 @@ const KNOWN: Record<string, { path: RegExp, why: string, holds?: (line: string) 
   '0.19.0+heizung': [
     { path: /^\/api\/settlement\/2025\?property=objekt-1\.statements\[tenancyId=[^\]]+\]\.rows\[costItemId=[^\]]+\]\.basisText: "nach Heizkostenverordnung, /, holds: (line) => basisRounded(line), why: '#791: die Verteilbasis nach Heizkostenverordnung mit höchstens zwei statt sechs Nachkommastellen; nur Anzeige einer offenen Abrechnung, der genaue Anteil steht im Rechenweg, kein Betrag ändert sich' },
   ],
+  '0.21.0': [],
+  '0.21.0+heizung': [],
 }
 // Was mit jeder Version wandern darf, ohne dass sich am Bestand etwas ändert. **Nur an einer offenen Abrechnung**: Eine
 // abgeschlossene ist eingefroren, an ihr wandert nichts.

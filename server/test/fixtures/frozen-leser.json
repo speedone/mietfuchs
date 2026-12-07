@@ -3060,5 +3060,2530 @@
     ]
    ]
   }
+ },
+ "0.21.0/closed_settlements/objekt-1/2025-01": {
+  "frozenSettlementOf": {
+   "selfUsedShareCents": 214680,
+   "prepaymentCents": 1051000,
+   "prepaymentOverridden": false,
+   "selfUseByItem": {
+    "00000000000000c3": {
+     "selfCents": 10207,
+     "noBasis": false
+    },
+    "00000000000000c6": {
+     "selfCents": 12787,
+     "noBasis": false
+    },
+    "00000000000000c8": {
+     "selfCents": 14614,
+     "noBasis": false
+    },
+    "00000000000000cb": {
+     "selfCents": 14101,
+     "noBasis": false
+    },
+    "00000000000000ce": {
+     "selfCents": 21400,
+     "noBasis": false
+    },
+    "00000000000000d1": {
+     "selfCents": 30000,
+     "noBasis": false
+    },
+    "00000000000000d4": {
+     "selfCents": 1589,
+     "noBasis": false
+    },
+    "00000000000000d7": {
+     "selfCents": 80000,
+     "noBasis": false
+    },
+    "00000000000000d9": {
+     "selfCents": 23000,
+     "noBasis": false
+    },
+    "00000000000000db": {
+     "selfCents": 6982,
+     "noBasis": false
+    },
+    "00000000000000e0": {
+     "selfCents": 0,
+     "noBasis": false
+    },
+    "00000000000000e2": {
+     "selfCents": 0,
+     "noBasis": false
+    }
+   },
+   "itemTotals": {
+    "00000000000000c3": 61240,
+    "00000000000000c6": 70000,
+    "00000000000000c8": 80000,
+    "00000000000000cb": 65000,
+    "00000000000000ce": 128400,
+    "00000000000000d1": 180000,
+    "00000000000000d4": 9530,
+    "00000000000000d7": 480000,
+    "00000000000000d9": 138000,
+    "00000000000000db": 41890,
+    "00000000000000dd": 18500,
+    "00000000000000e0": 64000,
+    "00000000000000e2": 1200000
+   },
+   "fuelCarryRows": [],
+   "fuelCarries": [],
+   "fuelCancelled": [],
+   "stockClosings": null,
+   "stockOpenings": null
+  },
+  "selfClosedEndsOf": [],
+  "creditedByTenancy": {
+   "other": {
+    "000000000000000e": 336000,
+    "0000000000000010": 132000,
+    "0000000000000012": 115000,
+    "0000000000000014": 468000
+   },
+   "heating": {}
+  },
+  "balanceOf": {
+   "000000000000000e": -14054,
+   "0000000000000010": -2799,
+   "0000000000000012": 12166,
+   "0000000000000014": 18044
+  },
+  "balancesIn": {
+   "other": {
+    "000000000000000e": -14054,
+    "0000000000000010": -2799,
+    "0000000000000012": 12166,
+    "0000000000000014": 18044
+   },
+   "heating": {}
+  },
+  "invoiceFactsIn": {
+   "vat": {
+    "other": {},
+    "heating": {}
+   },
+   "invoice": {
+    "other": {},
+    "heating": {}
+   }
+  },
+  "frozenStockStatementIn": {
+   "statement": []
+  },
+  "openingTakenOverIn": {
+   "takenOver": []
+  },
+  "heatingKeysOf": [],
+  "frozenStepLetters": [
+   {
+    "tenancyId": "000000000000000e",
+    "tenantName": "Anna Becker",
+    "unitName": "EG links",
+    "cents": 29200,
+    "from": "2026-12",
+    "heatingCents": null
+   },
+   {
+    "tenancyId": "0000000000000012",
+    "tenantName": "Lea Schneider",
+    "unitName": "EG rechts",
+    "cents": 20400,
+    "from": "2026-12",
+    "heatingCents": null
+   },
+   {
+    "tenancyId": "0000000000000014",
+    "tenantName": "Familie Yilmaz",
+    "unitName": "OG",
+    "cents": 37500,
+    "from": "2026-12",
+    "heatingCents": null
+   }
+  ],
+  "frozenExportable": {
+   "statements": 4,
+   "landlordRows": 12,
+   "totalCostsCents": 2536560
+  },
+  "exportSha256": "4fd0e5a74559f8e12a8934cf6e8083ab62dfe306f27530e28b562b4d1a2fdbd3",
+  "frozenOverviewOf": {
+   "statements": [
+    {
+     "tenancyId": "000000000000000e",
+     "tenantName": "Anna Becker",
+     "unitName": "EG links",
+     "periodStart": "2025-01-01",
+     "periodEnd": "2025-12-31",
+     "totalShareCents": 350054,
+     "prepaymentCents": 336000,
+     "balanceCents": -14054
+    },
+    {
+     "tenancyId": "0000000000000010",
+     "tenantName": "Jonas Hartmann",
+     "unitName": "EG rechts",
+     "periodStart": "2025-01-01",
+     "periodEnd": "2025-06-30",
+     "totalShareCents": 134799,
+     "prepaymentCents": 132000,
+     "balanceCents": -2799
+    },
+    {
+     "tenancyId": "0000000000000012",
+     "tenantName": "Lea Schneider",
+     "unitName": "EG rechts",
+     "periodStart": "2025-08-01",
+     "periodEnd": "2025-12-31",
+     "totalShareCents": 102834,
+     "prepaymentCents": 115000,
+     "balanceCents": 12166
+    },
+    {
+     "tenancyId": "0000000000000014",
+     "tenantName": "Familie Yilmaz",
+     "unitName": "OG",
+     "periodStart": "2025-01-01",
+     "periodEnd": "2025-12-31",
+     "totalShareCents": 449956,
+     "prepaymentCents": 468000,
+     "balanceCents": 18044
+    }
+   ],
+   "letters": {
+    "000000000000000e": {
+     "texts": {
+      "subject": "",
+      "salutation": "",
+      "intro": "",
+      "credit": "",
+      "creditMovedOut": "",
+      "backPayment": "",
+      "balanced": "",
+      "adjustSuggestion": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 292,00 € angepasst (ein Zwölftel Ihrer Jahreskosten, gerundet).",
+      "adjustCustom": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 292,00 € angepasst.",
+      "receipts": "",
+      "attachments": "",
+      "closing": "",
+      "greeting": "",
+      "signature": "",
+      "paymentPurpose": ""
+     },
+     "adjustment": {
+      "mode": "suggestion",
+      "newCents": 29200,
+      "from": "2026-12",
+      "beforeCents": 28000
+     }
+    },
+    "0000000000000010": {
+     "texts": {
+      "subject": "",
+      "salutation": "",
+      "intro": "",
+      "credit": "",
+      "creditMovedOut": "",
+      "backPayment": "",
+      "balanced": "",
+      "adjustSuggestion": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab auf angepasst (Ihr Anteil für 181 Tage, auf ein volles Jahr hochgerechnet, davon ein Zwölftel, gerundet).",
+      "adjustCustom": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab auf angepasst.",
+      "receipts": "",
+      "attachments": "",
+      "closing": "",
+      "greeting": "",
+      "signature": "",
+      "paymentPurpose": ""
+     },
+     "ended": true,
+     "adjustment": {
+      "mode": "suggestion",
+      "newCents": null,
+      "from": null
+     }
+    },
+    "0000000000000012": {
+     "texts": {
+      "subject": "",
+      "salutation": "",
+      "intro": "",
+      "credit": "",
+      "creditMovedOut": "",
+      "backPayment": "",
+      "balanced": "",
+      "adjustSuggestion": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 204,00 € angepasst (Ihr Anteil für 153 Tage, auf ein volles Jahr hochgerechnet, davon ein Zwölftel, gerundet).",
+      "adjustCustom": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 204,00 € angepasst.",
+      "receipts": "",
+      "attachments": "",
+      "closing": "",
+      "greeting": "",
+      "signature": "",
+      "paymentPurpose": ""
+     },
+     "adjustment": {
+      "mode": "suggestion",
+      "newCents": 20400,
+      "from": "2026-12",
+      "beforeCents": 23000
+     }
+    },
+    "0000000000000014": {
+     "texts": {
+      "subject": "",
+      "salutation": "",
+      "intro": "",
+      "credit": "",
+      "creditMovedOut": "",
+      "backPayment": "",
+      "balanced": "",
+      "adjustSuggestion": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 375,00 € angepasst (ein Zwölftel Ihrer Jahreskosten, gerundet).",
+      "adjustCustom": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 375,00 € angepasst.",
+      "receipts": "",
+      "attachments": "",
+      "closing": "",
+      "greeting": "",
+      "signature": "",
+      "paymentPurpose": ""
+     },
+     "adjustment": {
+      "mode": "suggestion",
+      "newCents": 37500,
+      "from": "2026-12",
+      "beforeCents": 39000
+     }
+    }
+   },
+   "notSettled": [
+    {
+     "tenancyId": "0000000000000016",
+     "tenantName": "Markus Klein",
+     "unitName": "Garage 1",
+     "costModel": "inclusive",
+     "heatingModel": "inclusive"
+    }
+   ],
+   "withoutHeating": false,
+   "operatingRows": [
+    {
+     "settled": true,
+     "kind": "operating",
+     "tenancyId": "000000000000000e",
+     "tenantName": "Anna Becker",
+     "unitName": "EG links",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2025-01-01",
+     "periodTo": "2025-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 350054,
+     "prepaymentCents": 336000,
+     "balanceCents": -14054,
+     "prepaymentScope": "all",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 28000,
+     "beforeMissing": false,
+     "newMonthlyCents": 29200,
+     "changeMonthlyCents": 1200,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    },
+    {
+     "settled": true,
+     "kind": "operating",
+     "tenancyId": "0000000000000010",
+     "tenantName": "Jonas Hartmann",
+     "unitName": "EG rechts",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2025-01-01",
+     "periodTo": "2025-06-30",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 134799,
+     "prepaymentCents": 132000,
+     "balanceCents": -2799,
+     "prepaymentScope": "all",
+     "adjustment": "none",
+     "ended": true,
+     "beforeMonthlyCents": null,
+     "beforeMissing": false,
+     "newMonthlyCents": null,
+     "changeMonthlyCents": null,
+     "fromMonth": null,
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    },
+    {
+     "settled": true,
+     "kind": "operating",
+     "tenancyId": "0000000000000012",
+     "tenantName": "Lea Schneider",
+     "unitName": "EG rechts",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2025-08-01",
+     "periodTo": "2025-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 102834,
+     "prepaymentCents": 115000,
+     "balanceCents": 12166,
+     "prepaymentScope": "all",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 23000,
+     "beforeMissing": false,
+     "newMonthlyCents": 20400,
+     "changeMonthlyCents": -2600,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    },
+    {
+     "settled": true,
+     "kind": "operating",
+     "tenancyId": "0000000000000014",
+     "tenantName": "Familie Yilmaz",
+     "unitName": "OG",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2025-01-01",
+     "periodTo": "2025-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 449956,
+     "prepaymentCents": 468000,
+     "balanceCents": 18044,
+     "prepaymentScope": "all",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 39000,
+     "beforeMissing": false,
+     "newMonthlyCents": 37500,
+     "changeMonthlyCents": -1500,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    },
+    {
+     "settled": false,
+     "tenancyId": "0000000000000016",
+     "tenantName": "Markus Klein",
+     "unitName": "Garage 1",
+     "reasonCode": "Inklusivmiete",
+     "reason": "Nebenkosten in der Miete enthalten, Heizung in der Miete enthalten"
+    }
+   ],
+   "heatingRows": [
+    {
+     "settled": true,
+     "kind": "heating",
+     "tenancyId": "000000000000000e",
+     "tenantName": "Anna Becker",
+     "unitName": "EG links",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2025-01-01",
+     "periodTo": "2025-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 350054,
+     "prepaymentCents": 336000,
+     "balanceCents": -14054,
+     "prepaymentScope": "heating",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 28000,
+     "beforeMissing": false,
+     "newMonthlyCents": 29200,
+     "changeMonthlyCents": 1200,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    },
+    {
+     "settled": true,
+     "kind": "heating",
+     "tenancyId": "0000000000000010",
+     "tenantName": "Jonas Hartmann",
+     "unitName": "EG rechts",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2025-01-01",
+     "periodTo": "2025-06-30",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 134799,
+     "prepaymentCents": 132000,
+     "balanceCents": -2799,
+     "prepaymentScope": "heating",
+     "adjustment": "none",
+     "ended": true,
+     "beforeMonthlyCents": null,
+     "beforeMissing": false,
+     "newMonthlyCents": null,
+     "changeMonthlyCents": null,
+     "fromMonth": null,
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    },
+    {
+     "settled": true,
+     "kind": "heating",
+     "tenancyId": "0000000000000012",
+     "tenantName": "Lea Schneider",
+     "unitName": "EG rechts",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2025-08-01",
+     "periodTo": "2025-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 102834,
+     "prepaymentCents": 115000,
+     "balanceCents": 12166,
+     "prepaymentScope": "heating",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 23000,
+     "beforeMissing": false,
+     "newMonthlyCents": 20400,
+     "changeMonthlyCents": -2600,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    },
+    {
+     "settled": true,
+     "kind": "heating",
+     "tenancyId": "0000000000000014",
+     "tenantName": "Familie Yilmaz",
+     "unitName": "OG",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2025-01-01",
+     "periodTo": "2025-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 449956,
+     "prepaymentCents": 468000,
+     "balanceCents": 18044,
+     "prepaymentScope": "heating",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 39000,
+     "beforeMissing": false,
+     "newMonthlyCents": 37500,
+     "changeMonthlyCents": -1500,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    }
+   ]
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000e",
+     -14054
+    ],
+    [
+     "0000000000000010",
+     -2799
+    ],
+    [
+     "0000000000000012",
+     12166
+    ],
+    [
+     "0000000000000014",
+     18044
+    ]
+   ]
+  }
+ },
+ "0.21.0+heizung/closed_settlements/objekt-1/2024-01": {
+  "frozenSettlementOf": {
+   "selfUsedShareCents": 165026,
+   "prepaymentCents": 408000,
+   "prepaymentOverridden": false,
+   "selfUseByItem": {
+    "0000000000000111": {
+     "selfCents": 70890,
+     "noBasis": false
+    },
+    "0000000000000113": {
+     "selfCents": 7040,
+     "noBasis": false
+    },
+    "000000000000011e": {
+     "selfCents": 14727,
+     "noBasis": false
+    },
+    "0000000000000120": {
+     "selfCents": 21150,
+     "noBasis": false
+    },
+    "0000000000000122": {
+     "selfCents": 10950,
+     "noBasis": false
+    },
+    "0000000000000124": {
+     "selfCents": 23583,
+     "noBasis": false
+    },
+    "0000000000000126": {
+     "selfCents": 3801,
+     "noBasis": false
+    },
+    "0000000000000128": {
+     "selfCents": -3755,
+     "noBasis": false
+    },
+    "0000000000000136": {
+     "selfCents": 12730,
+     "noBasis": false
+    },
+    "stock:000000000000006e:2024-01:in": {
+     "selfCents": 35810,
+     "noBasis": false
+    },
+    "stock:000000000000006e:2024-01:out": {
+     "selfCents": -31900,
+     "noBasis": false
+    },
+    "stock:000000000000006e:2024-01": {
+     "selfCents": 0,
+     "noBasis": false
+    },
+    "co2:000000000000006e:2024-01": {
+     "selfCents": 0,
+     "noBasis": false
+    }
+   },
+   "itemTotals": {
+    "0000000000000111": 291000,
+    "0000000000000113": 28900,
+    "000000000000011e": 61200,
+    "0000000000000120": 84600,
+    "0000000000000122": 43800,
+    "0000000000000124": 98000,
+    "0000000000000126": 15605,
+    "0000000000000128": -15605,
+    "0000000000000136": 52900,
+    "stock:000000000000006e:2024-01:in": 147000,
+    "stock:000000000000006e:2024-01:out": -130950,
+    "co2:000000000000006e:2024-01": 20109,
+    "stock:000000000000006e:2024-01": -16050
+   },
+   "fuelCarryRows": [
+    {
+     "costItemId": "stock:000000000000006e:2024-01:in",
+     "tenancyId": "000000000000000a",
+     "tenantName": "Paul Richter",
+     "unitName": "EG",
+     "shareCents": 58033
+    },
+    {
+     "costItemId": "stock:000000000000006e:2024-01:out",
+     "tenancyId": "000000000000000a",
+     "tenantName": "Paul Richter",
+     "unitName": "EG",
+     "shareCents": -51697
+    },
+    {
+     "costItemId": "stock:000000000000006e:2024-01:in",
+     "tenancyId": "000000000000000c",
+     "tenantName": "Merve Aksoy",
+     "unitName": "OG",
+     "shareCents": 53157
+    },
+    {
+     "costItemId": "stock:000000000000006e:2024-01:out",
+     "tenancyId": "000000000000000c",
+     "tenantName": "Merve Aksoy",
+     "unitName": "OG",
+     "shareCents": -47353
+    }
+   ],
+   "fuelCarries": [],
+   "fuelCancelled": [],
+   "stockClosings": {
+    "000000000000006e:2024-01": {
+     "quantity": 1350,
+     "costCents": 130950,
+     "emissionsKg": 3613.01,
+     "co2Cents": 19348,
+     "layers": [
+      {
+       "label": "Heizöl 2024",
+       "date": "2024-09-16",
+       "quantity": 1350,
+       "costCents": 130950,
+       "emissionsKg": 3613.01,
+       "co2Cents": 19348,
+       "co2Counted": true
+      }
+     ]
+    }
+   },
+   "stockOpenings": null
+  },
+  "selfClosedEndsOf": [
+   {
+    "plantId": "000000000000006e",
+    "boundary": "2024-12-31",
+    "meterId": "0000000000000072",
+    "date": "2024-12-31",
+    "value": 31720
+   },
+   {
+    "plantId": "000000000000006e",
+    "boundary": "2024-12-31",
+    "meterId": "0000000000000073",
+    "date": "2024-12-31",
+    "value": 36114
+   },
+   {
+    "plantId": "000000000000006e",
+    "boundary": "2024-12-31",
+    "meterId": "0000000000000074",
+    "date": "2024-12-31",
+    "value": 39432
+   }
+  ],
+  "creditedByTenancy": {
+   "other": {
+    "000000000000000a": 180000,
+    "000000000000000c": 228000
+   },
+   "heating": {}
+  },
+  "balanceOf": {
+   "000000000000000a": -83945,
+   "000000000000000c": 630
+  },
+  "balancesIn": {
+   "other": {
+    "000000000000000a": -83945,
+    "000000000000000c": 630
+   },
+   "heating": {}
+  },
+  "invoiceFactsIn": {
+   "vat": {
+    "other": {},
+    "heating": {}
+   },
+   "invoice": {
+    "other": {},
+    "heating": {}
+   }
+  },
+  "frozenStockStatementIn": {
+   "statement": [
+    {
+     "unit": "l",
+     "opening": {
+      "quantity": 1500,
+      "costCents": 147000,
+      "emissionsKg": 4014.5,
+      "co2Cents": 14332,
+      "layers": [
+       {
+        "label": "Anfangsbestand",
+        "date": null,
+        "quantity": 1500,
+        "costCents": 147000,
+        "emissionsKg": 4014.5,
+        "co2Cents": 14332,
+        "co2Counted": true
+       }
+      ]
+     },
+     "deliveries": [
+      {
+       "label": "Heizöl 2024",
+       "date": "2024-09-16",
+       "quantity": 3000,
+       "costCents": 291000,
+       "emissionsKg": 8028.9,
+       "co2Cents": 42995,
+       "co2Counted": true
+      }
+     ],
+     "closing": {
+      "quantity": 1350,
+      "costCents": 130950,
+      "emissionsKg": 3613.01,
+      "co2Cents": 19348,
+      "layers": [
+       {
+        "label": "Heizöl 2024",
+        "date": "2024-09-16",
+        "quantity": 1350,
+        "costCents": 130950,
+        "emissionsKg": 3613.01,
+        "co2Cents": 19348,
+        "co2Counted": true
+       }
+      ]
+     },
+     "handover": {
+      "quantity": 1350,
+      "costCents": 130950,
+      "emissionsKg": 3613.01,
+      "co2Cents": 19348,
+      "layers": [
+       {
+        "label": "Heizöl 2024",
+        "date": "2024-09-16",
+        "quantity": 1350,
+        "costCents": 130950,
+        "emissionsKg": 3613.01,
+        "co2Cents": 19348,
+        "co2Counted": true
+       }
+      ]
+     },
+     "closingMeasuredOn": "2024-12-31",
+     "consumed": {
+      "quantity": 3150,
+      "costCents": 307050,
+      "emissionsKg": 8430.39,
+      "co2Cents": 37979
+     },
+     "paidCents": 291000,
+     "oldStockKg": 0,
+     "openingSource": "own"
+    }
+   ]
+  },
+  "openingTakenOverIn": {
+   "takenOver": [
+    false
+   ]
+  },
+  "heatingKeysOf": [
+   {
+    "plantId": "000000000000006e",
+    "period": "2024-01"
+   }
+  ],
+  "frozenStepLetters": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter",
+    "unitName": "EG",
+    "cents": 22000,
+    "from": "2026-12",
+    "heatingCents": 14200,
+    "coversWater": true
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy",
+    "unitName": "OG",
+    "cents": 18900,
+    "from": "2026-12",
+    "heatingCents": 11600,
+    "coversWater": true
+   }
+  ],
+  "frozenExportable": {
+   "statements": 2,
+   "landlordRows": 13,
+   "totalCostsCents": 660400
+  },
+  "exportSha256": "0902b0d295180a7107d0a9e24f58a0db164b1e45cf9babf5cf40518d698074ae",
+  "frozenOverviewOf": {
+   "statements": [
+    {
+     "tenancyId": "000000000000000a",
+     "tenantName": "Paul Richter",
+     "unitName": "EG",
+     "periodStart": "2024-01-01",
+     "periodEnd": "2024-12-31",
+     "totalShareCents": 263945,
+     "prepaymentCents": 180000,
+     "balanceCents": -83945
+    },
+    {
+     "tenancyId": "000000000000000c",
+     "tenantName": "Merve Aksoy",
+     "unitName": "OG",
+     "periodStart": "2024-01-01",
+     "periodEnd": "2024-12-31",
+     "totalShareCents": 227370,
+     "prepaymentCents": 228000,
+     "balanceCents": 630
+    }
+   ],
+   "letters": {
+    "000000000000000a": {
+     "texts": {
+      "subject": "",
+      "salutation": "",
+      "intro": "",
+      "credit": "",
+      "creditMovedOut": "",
+      "backPayment": "",
+      "balanced": "",
+      "adjustSuggestion": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 220,00 € angepasst (ein Zwölftel Ihrer Jahreskosten, gerundet). Davon entfallen 142,00 € auf Heizung, Warmwasser und Wasser/Abwasser (bisher 60,00 €) und 78,00 € auf die übrigen Nebenkosten (bisher 90,00 €).",
+      "adjustCustom": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 220,00 € angepasst. Davon entfallen 142,00 € auf Heizung, Warmwasser und Wasser/Abwasser (bisher 60,00 €) und 78,00 € auf die übrigen Nebenkosten (bisher 90,00 €).",
+      "receipts": "",
+      "attachments": "",
+      "closing": "",
+      "greeting": "",
+      "signature": "",
+      "paymentPurpose": ""
+     },
+     "adjustment": {
+      "mode": "suggestion",
+      "newCents": 22000,
+      "from": "2026-12",
+      "heatingCents": 14200,
+      "coversWater": true,
+      "beforeCents": 15000,
+      "heatingBeforeCents": 6000
+     }
+    },
+    "000000000000000c": {
+     "texts": {
+      "subject": "",
+      "salutation": "",
+      "intro": "",
+      "credit": "",
+      "creditMovedOut": "",
+      "backPayment": "",
+      "balanced": "",
+      "adjustSuggestion": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 189,00 € angepasst (ein Zwölftel Ihrer Jahreskosten, gerundet). Davon entfallen 116,00 € auf Heizung, Warmwasser und Wasser/Abwasser (bisher 80,00 €) und 73,00 € auf die übrigen Nebenkosten (bisher 110,00 €).",
+      "adjustCustom": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 189,00 € angepasst. Davon entfallen 116,00 € auf Heizung, Warmwasser und Wasser/Abwasser (bisher 80,00 €) und 73,00 € auf die übrigen Nebenkosten (bisher 110,00 €).",
+      "receipts": "",
+      "attachments": "",
+      "closing": "",
+      "greeting": "",
+      "signature": "",
+      "paymentPurpose": ""
+     },
+     "adjustment": {
+      "mode": "suggestion",
+      "newCents": 18900,
+      "from": "2026-12",
+      "heatingCents": 11600,
+      "coversWater": true,
+      "beforeCents": 19000,
+      "heatingBeforeCents": 8000
+     }
+    }
+   },
+   "notSettled": [],
+   "withoutHeating": false,
+   "operatingRows": [
+    {
+     "settled": true,
+     "kind": "operating",
+     "tenancyId": "000000000000000a",
+     "tenantName": "Paul Richter",
+     "unitName": "EG",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-01-01",
+     "periodTo": "2024-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 263945,
+     "prepaymentCents": 180000,
+     "balanceCents": -83945,
+     "prepaymentScope": "all",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 15000,
+     "beforeMissing": false,
+     "newMonthlyCents": 22000,
+     "changeMonthlyCents": 7000,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": 6000,
+     "heatingNewCents": 14200,
+     "heatingLabel": "Heizung, Warmwasser und Wasser/Abwasser"
+    },
+    {
+     "settled": true,
+     "kind": "operating",
+     "tenancyId": "000000000000000c",
+     "tenantName": "Merve Aksoy",
+     "unitName": "OG",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-01-01",
+     "periodTo": "2024-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 227370,
+     "prepaymentCents": 228000,
+     "balanceCents": 630,
+     "prepaymentScope": "all",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 19000,
+     "beforeMissing": false,
+     "newMonthlyCents": 18900,
+     "changeMonthlyCents": -100,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": 8000,
+     "heatingNewCents": 11600,
+     "heatingLabel": "Heizung, Warmwasser und Wasser/Abwasser"
+    }
+   ],
+   "heatingRows": [
+    {
+     "settled": true,
+     "kind": "heating",
+     "tenancyId": "000000000000000a",
+     "tenantName": "Paul Richter",
+     "unitName": "EG",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-01-01",
+     "periodTo": "2024-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 263945,
+     "prepaymentCents": 180000,
+     "balanceCents": -83945,
+     "prepaymentScope": "heating",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 15000,
+     "beforeMissing": false,
+     "newMonthlyCents": 22000,
+     "changeMonthlyCents": 7000,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": 6000,
+     "heatingNewCents": 14200,
+     "heatingLabel": "Heizung, Warmwasser und Wasser/Abwasser"
+    },
+    {
+     "settled": true,
+     "kind": "heating",
+     "tenancyId": "000000000000000c",
+     "tenantName": "Merve Aksoy",
+     "unitName": "OG",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-01-01",
+     "periodTo": "2024-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 227370,
+     "prepaymentCents": 228000,
+     "balanceCents": 630,
+     "prepaymentScope": "heating",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 19000,
+     "beforeMissing": false,
+     "newMonthlyCents": 18900,
+     "changeMonthlyCents": -100,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": 8000,
+     "heatingNewCents": 11600,
+     "heatingLabel": "Heizung, Warmwasser und Wasser/Abwasser"
+    }
+   ]
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83945
+    ],
+    [
+     "000000000000000c",
+     630
+    ]
+   ]
+  }
+ },
+ "0.21.0+heizung/closed_settlements/000000000000013f/2024-01": {
+  "frozenSettlementOf": {
+   "selfUsedShareCents": 0,
+   "prepaymentCents": 384000,
+   "prepaymentOverridden": false,
+   "selfUseByItem": {},
+   "itemTotals": {
+    "00000000000001b5": 58400
+   },
+   "fuelCarryRows": [],
+   "fuelCarries": [],
+   "fuelCancelled": [],
+   "stockClosings": null,
+   "stockOpenings": null
+  },
+  "selfClosedEndsOf": [],
+  "creditedByTenancy": {
+   "other": {
+    "0000000000000145": 204000,
+    "0000000000000147": 180000
+   },
+   "heating": {}
+  },
+  "balanceOf": {
+   "0000000000000145": 173882,
+   "0000000000000147": 151718
+  },
+  "balancesIn": {
+   "other": {
+    "0000000000000145": 173882,
+    "0000000000000147": 151718
+   },
+   "heating": {}
+  },
+  "invoiceFactsIn": {
+   "vat": {
+    "other": {},
+    "heating": {}
+   },
+   "invoice": {
+    "other": {},
+    "heating": {}
+   }
+  },
+  "frozenStockStatementIn": {
+   "statement": []
+  },
+  "openingTakenOverIn": {
+   "takenOver": []
+  },
+  "heatingKeysOf": [],
+  "frozenStepLetters": [
+   {
+    "tenancyId": "0000000000000145",
+    "tenantName": "Sabine Lorenz",
+    "unitName": "Wohnung links",
+    "cents": 2500,
+    "from": "2026-12",
+    "heatingCents": null
+   },
+   {
+    "tenancyId": "0000000000000147",
+    "tenantName": "Tobias Brandt",
+    "unitName": "Wohnung rechts",
+    "cents": 2400,
+    "from": "2026-12",
+    "heatingCents": null
+   }
+  ],
+  "frozenExportable": {
+   "statements": 2,
+   "landlordRows": 0,
+   "totalCostsCents": 58400
+  },
+  "exportSha256": "5451f0e8c1032fc34c571a2368f0b958906a72949cdf8a22cbeb296b9d86bc0f",
+  "frozenOverviewOf": {
+   "statements": [
+    {
+     "tenancyId": "0000000000000145",
+     "tenantName": "Sabine Lorenz",
+     "unitName": "Wohnung links",
+     "periodStart": "2024-01-01",
+     "periodEnd": "2024-12-31",
+     "totalShareCents": 30118,
+     "prepaymentCents": 204000,
+     "balanceCents": 173882
+    },
+    {
+     "tenancyId": "0000000000000147",
+     "tenantName": "Tobias Brandt",
+     "unitName": "Wohnung rechts",
+     "periodStart": "2024-01-01",
+     "periodEnd": "2024-12-31",
+     "totalShareCents": 28282,
+     "prepaymentCents": 180000,
+     "balanceCents": 151718
+    }
+   ],
+   "letters": {
+    "0000000000000145": {
+     "texts": {
+      "subject": "",
+      "salutation": "",
+      "intro": "",
+      "credit": "",
+      "creditMovedOut": "",
+      "backPayment": "",
+      "balanced": "",
+      "adjustSuggestion": "Auf Basis dieser Abrechnung wird die monatliche Vorauszahlung für die übrigen Nebenkosten (ohne Heizung) gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 25,00 € angepasst (ein Zwölftel Ihrer Jahreskosten, gerundet).",
+      "adjustCustom": "Auf Basis dieser Abrechnung wird die monatliche Vorauszahlung für die übrigen Nebenkosten (ohne Heizung) gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 25,00 € angepasst.",
+      "receipts": "",
+      "attachments": "",
+      "closing": "",
+      "greeting": "",
+      "signature": "",
+      "paymentPurpose": ""
+     },
+     "adjustment": {
+      "mode": "suggestion",
+      "newCents": 2500,
+      "from": "2026-12",
+      "beforeCents": 17000
+     }
+    },
+    "0000000000000147": {
+     "texts": {
+      "subject": "",
+      "salutation": "",
+      "intro": "",
+      "credit": "",
+      "creditMovedOut": "",
+      "backPayment": "",
+      "balanced": "",
+      "adjustSuggestion": "Auf Basis dieser Abrechnung wird die monatliche Vorauszahlung für die übrigen Nebenkosten (ohne Heizung) gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 24,00 € angepasst (ein Zwölftel Ihrer Jahreskosten, gerundet).",
+      "adjustCustom": "Auf Basis dieser Abrechnung wird die monatliche Vorauszahlung für die übrigen Nebenkosten (ohne Heizung) gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 24,00 € angepasst.",
+      "receipts": "",
+      "attachments": "",
+      "closing": "",
+      "greeting": "",
+      "signature": "",
+      "paymentPurpose": ""
+     },
+     "adjustment": {
+      "mode": "suggestion",
+      "newCents": 2400,
+      "from": "2026-12",
+      "beforeCents": 15000
+     }
+    }
+   },
+   "notSettled": [],
+   "withoutHeating": true,
+   "operatingRows": [
+    {
+     "settled": true,
+     "kind": "operating",
+     "tenancyId": "0000000000000145",
+     "tenantName": "Sabine Lorenz",
+     "unitName": "Wohnung links",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-01-01",
+     "periodTo": "2024-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 30118,
+     "prepaymentCents": 204000,
+     "balanceCents": 173882,
+     "prepaymentScope": "all",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 17000,
+     "beforeMissing": false,
+     "newMonthlyCents": 2500,
+     "changeMonthlyCents": -14500,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    },
+    {
+     "settled": true,
+     "kind": "operating",
+     "tenancyId": "0000000000000147",
+     "tenantName": "Tobias Brandt",
+     "unitName": "Wohnung rechts",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-01-01",
+     "periodTo": "2024-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 28282,
+     "prepaymentCents": 180000,
+     "balanceCents": 151718,
+     "prepaymentScope": "all",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 15000,
+     "beforeMissing": false,
+     "newMonthlyCents": 2400,
+     "changeMonthlyCents": -12600,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    }
+   ],
+   "heatingRows": [
+    {
+     "settled": true,
+     "kind": "heating",
+     "tenancyId": "0000000000000145",
+     "tenantName": "Sabine Lorenz",
+     "unitName": "Wohnung links",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-01-01",
+     "periodTo": "2024-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 30118,
+     "prepaymentCents": 204000,
+     "balanceCents": 173882,
+     "prepaymentScope": "heating",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 17000,
+     "beforeMissing": false,
+     "newMonthlyCents": 2500,
+     "changeMonthlyCents": -14500,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    },
+    {
+     "settled": true,
+     "kind": "heating",
+     "tenancyId": "0000000000000147",
+     "tenantName": "Tobias Brandt",
+     "unitName": "Wohnung rechts",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-01-01",
+     "periodTo": "2024-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 28282,
+     "prepaymentCents": 180000,
+     "balanceCents": 151718,
+     "prepaymentScope": "heating",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 15000,
+     "beforeMissing": false,
+     "newMonthlyCents": 2400,
+     "changeMonthlyCents": -12600,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    }
+   ]
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000145",
+     173882
+    ],
+    [
+     "0000000000000147",
+     151718
+    ]
+   ]
+  }
+ },
+ "0.21.0+heizung/closed_settlements/00000000000001bb/2024-01": {
+  "frozenSettlementOf": {
+   "selfUsedShareCents": 0,
+   "prepaymentCents": 456000,
+   "prepaymentOverridden": false,
+   "selfUseByItem": {
+    "fuel:0000000000000227:2024-01:2025-01": {
+     "selfCents": 0,
+     "noBasis": false
+    },
+    "fuel:000000000000022b:2024-01:2023-01": {
+     "selfCents": 0,
+     "noBasis": false
+    },
+    "co2:0000000000000225:2024-01": {
+     "selfCents": 0,
+     "noBasis": false
+    }
+   },
+   "itemTotals": {
+    "000000000000022d": 206400,
+    "0000000000000231": 79600,
+    "0000000000000233": -79600,
+    "0000000000000235": 18900,
+    "0000000000000239": 47300,
+    "fuel:0000000000000227:2024-01:2025-01:0000000000000229": 89562,
+    "fuel:000000000000022b:2024-01:2023-01:000000000000022d": -86060,
+    "co2:0000000000000225:2024-01": 9233,
+    "fuel:0000000000000227:2024-01:2025-01": -89562,
+    "fuel:000000000000022b:2024-01:2023-01": 86060
+   },
+   "fuelCarryRows": [
+    {
+     "costItemId": "fuel:0000000000000227:2024-01:2025-01:0000000000000229",
+     "tenancyId": "00000000000001c1",
+     "tenantName": "Jana Wolf",
+     "unitName": "oben",
+     "shareCents": 42459
+    },
+    {
+     "costItemId": "fuel:000000000000022b:2024-01:2023-01:000000000000022d",
+     "tenancyId": "00000000000001c1",
+     "tenantName": "Jana Wolf",
+     "unitName": "oben",
+     "shareCents": -40799
+    },
+    {
+     "costItemId": "fuel:0000000000000227:2024-01:2025-01:0000000000000229",
+     "tenancyId": "00000000000001c3",
+     "tenantName": "Deniz Kaya",
+     "unitName": "unten",
+     "shareCents": 47103
+    },
+    {
+     "costItemId": "fuel:000000000000022b:2024-01:2023-01:000000000000022d",
+     "tenancyId": "00000000000001c3",
+     "tenantName": "Deniz Kaya",
+     "unitName": "unten",
+     "shareCents": -45261
+    }
+   ],
+   "fuelCarries": [
+    {
+     "plantId": "0000000000000225",
+     "period": "2024-01",
+     "deliveryId": "0000000000000227",
+     "other": "2025-01",
+     "cents": 89562
+    },
+    {
+     "plantId": "0000000000000225",
+     "period": "2024-01",
+     "deliveryId": "000000000000022b",
+     "other": "2023-01",
+     "cents": -86060,
+     "totalCents": 206400
+    }
+   ],
+   "fuelCancelled": [
+    {
+     "plantId": "0000000000000225",
+     "period": "2024-01",
+     "deliveryId": "000000000000022f"
+    }
+   ],
+   "stockClosings": null,
+   "stockOpenings": null
+  },
+  "selfClosedEndsOf": [],
+  "creditedByTenancy": {
+   "other": {
+    "00000000000001c1": 204000,
+    "00000000000001c3": 252000
+   },
+   "heating": {}
+  },
+  "balanceOf": {
+   "00000000000001c1": 77484,
+   "00000000000001c3": 111647
+  },
+  "balancesIn": {
+   "other": {
+    "00000000000001c1": 77484,
+    "00000000000001c3": 111647
+   },
+   "heating": {}
+  },
+  "invoiceFactsIn": {
+   "vat": {
+    "other": {},
+    "heating": {}
+   },
+   "invoice": {
+    "other": {},
+    "heating": {}
+   }
+  },
+  "frozenStockStatementIn": {
+   "statement": [
+    null
+   ]
+  },
+  "openingTakenOverIn": {
+   "takenOver": [
+    false
+   ]
+  },
+  "heatingKeysOf": [
+   {
+    "plantId": "0000000000000225",
+    "period": "2024-01"
+   }
+  ],
+  "frozenStepLetters": [
+   {
+    "tenancyId": "00000000000001c1",
+    "tenantName": "Jana Wolf",
+    "unitName": "oben",
+    "cents": 10500,
+    "from": "2026-12",
+    "heatingCents": null
+   },
+   {
+    "tenancyId": "00000000000001c3",
+    "tenantName": "Deniz Kaya",
+    "unitName": "unten",
+    "cents": 11700,
+    "from": "2026-12",
+    "heatingCents": null
+   }
+  ],
+  "frozenExportable": {
+   "statements": 2,
+   "landlordRows": 3,
+   "totalCostsCents": 272600
+  },
+  "exportSha256": "bd9bcbfe07aed853fff88e131471b9ff7b9901ed5c0bdd3f24d25f44f126fab4",
+  "frozenOverviewOf": {
+   "statements": [
+    {
+     "tenancyId": "00000000000001c1",
+     "tenantName": "Jana Wolf",
+     "unitName": "oben",
+     "periodStart": "2024-01-01",
+     "periodEnd": "2024-12-31",
+     "totalShareCents": 126516,
+     "prepaymentCents": 204000,
+     "balanceCents": 77484
+    },
+    {
+     "tenancyId": "00000000000001c3",
+     "tenantName": "Deniz Kaya",
+     "unitName": "unten",
+     "periodStart": "2024-01-01",
+     "periodEnd": "2024-12-31",
+     "totalShareCents": 140353,
+     "prepaymentCents": 252000,
+     "balanceCents": 111647
+    }
+   ],
+   "letters": {
+    "00000000000001c1": {
+     "texts": {
+      "subject": "",
+      "salutation": "",
+      "intro": "",
+      "credit": "",
+      "creditMovedOut": "",
+      "backPayment": "",
+      "balanced": "",
+      "adjustSuggestion": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 105,00 € angepasst (ein Zwölftel Ihrer Jahreskosten, gerundet).",
+      "adjustCustom": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 105,00 € angepasst.",
+      "receipts": "",
+      "attachments": "",
+      "closing": "",
+      "greeting": "",
+      "signature": "",
+      "paymentPurpose": ""
+     },
+     "adjustment": {
+      "mode": "suggestion",
+      "newCents": 10500,
+      "from": "2026-12",
+      "beforeCents": 17000
+     }
+    },
+    "00000000000001c3": {
+     "texts": {
+      "subject": "",
+      "salutation": "",
+      "intro": "",
+      "credit": "",
+      "creditMovedOut": "",
+      "backPayment": "",
+      "balanced": "",
+      "adjustSuggestion": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 117,00 € angepasst (ein Zwölftel Ihrer Jahreskosten, gerundet).",
+      "adjustCustom": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 117,00 € angepasst.",
+      "receipts": "",
+      "attachments": "",
+      "closing": "",
+      "greeting": "",
+      "signature": "",
+      "paymentPurpose": ""
+     },
+     "adjustment": {
+      "mode": "suggestion",
+      "newCents": 11700,
+      "from": "2026-12",
+      "beforeCents": 21000
+     }
+    }
+   },
+   "notSettled": [],
+   "withoutHeating": false,
+   "operatingRows": [
+    {
+     "settled": true,
+     "kind": "operating",
+     "tenancyId": "00000000000001c1",
+     "tenantName": "Jana Wolf",
+     "unitName": "oben",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-01-01",
+     "periodTo": "2024-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 126516,
+     "prepaymentCents": 204000,
+     "balanceCents": 77484,
+     "prepaymentScope": "all",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 17000,
+     "beforeMissing": false,
+     "newMonthlyCents": 10500,
+     "changeMonthlyCents": -6500,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    },
+    {
+     "settled": true,
+     "kind": "operating",
+     "tenancyId": "00000000000001c3",
+     "tenantName": "Deniz Kaya",
+     "unitName": "unten",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-01-01",
+     "periodTo": "2024-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 140353,
+     "prepaymentCents": 252000,
+     "balanceCents": 111647,
+     "prepaymentScope": "all",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 21000,
+     "beforeMissing": false,
+     "newMonthlyCents": 11700,
+     "changeMonthlyCents": -9300,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    }
+   ],
+   "heatingRows": [
+    {
+     "settled": true,
+     "kind": "heating",
+     "tenancyId": "00000000000001c1",
+     "tenantName": "Jana Wolf",
+     "unitName": "oben",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-01-01",
+     "periodTo": "2024-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 126516,
+     "prepaymentCents": 204000,
+     "balanceCents": 77484,
+     "prepaymentScope": "heating",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 17000,
+     "beforeMissing": false,
+     "newMonthlyCents": 10500,
+     "changeMonthlyCents": -6500,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    },
+    {
+     "settled": true,
+     "kind": "heating",
+     "tenancyId": "00000000000001c3",
+     "tenantName": "Deniz Kaya",
+     "unitName": "unten",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-01-01",
+     "periodTo": "2024-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 140353,
+     "prepaymentCents": 252000,
+     "balanceCents": 111647,
+     "prepaymentScope": "heating",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 21000,
+     "beforeMissing": false,
+     "newMonthlyCents": 11700,
+     "changeMonthlyCents": -9300,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    }
+   ]
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "00000000000001c1",
+     77484
+    ],
+    [
+     "00000000000001c3",
+     111647
+    ]
+   ]
+  }
+ },
+ "0.21.0+heizung/closed_settlement_history/objekt-1/2024-01": {
+  "frozenSettlementOf": {
+   "selfUsedShareCents": 164713,
+   "prepaymentCents": 408000,
+   "prepaymentOverridden": false,
+   "selfUseByItem": {
+    "0000000000000111": {
+     "selfCents": 70890,
+     "noBasis": false
+    },
+    "0000000000000113": {
+     "selfCents": 7040,
+     "noBasis": false
+    },
+    "000000000000011e": {
+     "selfCents": 14727,
+     "noBasis": false
+    },
+    "0000000000000120": {
+     "selfCents": 21150,
+     "noBasis": false
+    },
+    "0000000000000122": {
+     "selfCents": 10950,
+     "noBasis": false
+    },
+    "0000000000000124": {
+     "selfCents": 23583,
+     "noBasis": false
+    },
+    "0000000000000126": {
+     "selfCents": 3801,
+     "noBasis": false
+    },
+    "0000000000000128": {
+     "selfCents": -3755,
+     "noBasis": false
+    },
+    "0000000000000136": {
+     "selfCents": 12417,
+     "noBasis": false
+    },
+    "stock:000000000000006e:2024-01:in": {
+     "selfCents": 35810,
+     "noBasis": false
+    },
+    "stock:000000000000006e:2024-01:out": {
+     "selfCents": -31900,
+     "noBasis": false
+    },
+    "stock:000000000000006e:2024-01": {
+     "selfCents": 0,
+     "noBasis": false
+    },
+    "co2:000000000000006e:2024-01": {
+     "selfCents": 0,
+     "noBasis": false
+    }
+   },
+   "itemTotals": {
+    "0000000000000111": 291000,
+    "0000000000000113": 28900,
+    "000000000000011e": 61200,
+    "0000000000000120": 84600,
+    "0000000000000122": 43800,
+    "0000000000000124": 98000,
+    "0000000000000126": 15605,
+    "0000000000000128": -15605,
+    "0000000000000136": 51600,
+    "stock:000000000000006e:2024-01:in": 147000,
+    "stock:000000000000006e:2024-01:out": -130950,
+    "co2:000000000000006e:2024-01": 20109,
+    "stock:000000000000006e:2024-01": -16050
+   },
+   "fuelCarryRows": [
+    {
+     "costItemId": "stock:000000000000006e:2024-01:in",
+     "tenancyId": "000000000000000a",
+     "tenantName": "Paul Richter",
+     "unitName": "EG",
+     "shareCents": 58033
+    },
+    {
+     "costItemId": "stock:000000000000006e:2024-01:out",
+     "tenancyId": "000000000000000a",
+     "tenantName": "Paul Richter",
+     "unitName": "EG",
+     "shareCents": -51697
+    },
+    {
+     "costItemId": "stock:000000000000006e:2024-01:in",
+     "tenancyId": "000000000000000c",
+     "tenantName": "Merve Aksoy",
+     "unitName": "OG",
+     "shareCents": 53157
+    },
+    {
+     "costItemId": "stock:000000000000006e:2024-01:out",
+     "tenancyId": "000000000000000c",
+     "tenantName": "Merve Aksoy",
+     "unitName": "OG",
+     "shareCents": -47353
+    }
+   ],
+   "fuelCarries": [],
+   "fuelCancelled": [],
+   "stockClosings": {
+    "000000000000006e:2024-01": {
+     "quantity": 1350,
+     "costCents": 130950,
+     "emissionsKg": 3613.01,
+     "co2Cents": 19348,
+     "layers": [
+      {
+       "label": "Heizöl 2024",
+       "date": "2024-09-16",
+       "quantity": 1350,
+       "costCents": 130950,
+       "emissionsKg": 3613.01,
+       "co2Cents": 19348,
+       "co2Counted": true
+      }
+     ]
+    }
+   },
+   "stockOpenings": null
+  },
+  "selfClosedEndsOf": [
+   {
+    "plantId": "000000000000006e",
+    "boundary": "2024-12-31",
+    "meterId": "0000000000000072",
+    "date": "2024-12-31",
+    "value": 31720
+   },
+   {
+    "plantId": "000000000000006e",
+    "boundary": "2024-12-31",
+    "meterId": "0000000000000073",
+    "date": "2024-12-31",
+    "value": 36114
+   },
+   {
+    "plantId": "000000000000006e",
+    "boundary": "2024-12-31",
+    "meterId": "0000000000000074",
+    "date": "2024-12-31",
+    "value": 39432
+   }
+  ],
+  "creditedByTenancy": {
+   "other": {
+    "000000000000000a": 180000,
+    "000000000000000c": 228000
+   },
+   "heating": {}
+  },
+  "balanceOf": {
+   "000000000000000a": -83473,
+   "000000000000000c": 1145
+  },
+  "balancesIn": {
+   "other": {
+    "000000000000000a": -83473,
+    "000000000000000c": 1145
+   },
+   "heating": {}
+  },
+  "invoiceFactsIn": {
+   "vat": {
+    "other": {},
+    "heating": {}
+   },
+   "invoice": {
+    "other": {},
+    "heating": {}
+   }
+  },
+  "frozenStockStatementIn": {
+   "statement": [
+    {
+     "unit": "l",
+     "opening": {
+      "quantity": 1500,
+      "costCents": 147000,
+      "emissionsKg": 4014.5,
+      "co2Cents": 14332,
+      "layers": [
+       {
+        "label": "Anfangsbestand",
+        "date": null,
+        "quantity": 1500,
+        "costCents": 147000,
+        "emissionsKg": 4014.5,
+        "co2Cents": 14332,
+        "co2Counted": true
+       }
+      ]
+     },
+     "deliveries": [
+      {
+       "label": "Heizöl 2024",
+       "date": "2024-09-16",
+       "quantity": 3000,
+       "costCents": 291000,
+       "emissionsKg": 8028.9,
+       "co2Cents": 42995,
+       "co2Counted": true
+      }
+     ],
+     "closing": {
+      "quantity": 1350,
+      "costCents": 130950,
+      "emissionsKg": 3613.01,
+      "co2Cents": 19348,
+      "layers": [
+       {
+        "label": "Heizöl 2024",
+        "date": "2024-09-16",
+        "quantity": 1350,
+        "costCents": 130950,
+        "emissionsKg": 3613.01,
+        "co2Cents": 19348,
+        "co2Counted": true
+       }
+      ]
+     },
+     "handover": {
+      "quantity": 1350,
+      "costCents": 130950,
+      "emissionsKg": 3613.01,
+      "co2Cents": 19348,
+      "layers": [
+       {
+        "label": "Heizöl 2024",
+        "date": "2024-09-16",
+        "quantity": 1350,
+        "costCents": 130950,
+        "emissionsKg": 3613.01,
+        "co2Cents": 19348,
+        "co2Counted": true
+       }
+      ]
+     },
+     "closingMeasuredOn": "2024-12-31",
+     "consumed": {
+      "quantity": 3150,
+      "costCents": 307050,
+      "emissionsKg": 8430.39,
+      "co2Cents": 37979
+     },
+     "paidCents": 291000,
+     "oldStockKg": 0,
+     "openingSource": "own"
+    }
+   ]
+  },
+  "openingTakenOverIn": {
+   "takenOver": [
+    false
+   ]
+  },
+  "heatingKeysOf": [
+   {
+    "plantId": "000000000000006e",
+    "period": "2024-01"
+   }
+  ],
+  "frozenStepLetters": [
+   {
+    "tenancyId": "000000000000000a",
+    "tenantName": "Paul Richter",
+    "unitName": "EG",
+    "cents": 22000,
+    "from": "2026-12",
+    "heatingCents": 14200,
+    "coversWater": true
+   },
+   {
+    "tenancyId": "000000000000000c",
+    "tenantName": "Merve Aksoy",
+    "unitName": "OG",
+    "cents": 18900,
+    "from": "2026-12",
+    "heatingCents": 11600,
+    "coversWater": true
+   }
+  ],
+  "frozenExportable": {
+   "statements": 2,
+   "landlordRows": 13,
+   "totalCostsCents": 659100
+  },
+  "exportSha256": "84b99869695af41173222c6dc867aa339f21c09901ea5b3df08be363c0ba23da",
+  "frozenOverviewOf": {
+   "statements": [
+    {
+     "tenancyId": "000000000000000a",
+     "tenantName": "Paul Richter",
+     "unitName": "EG",
+     "periodStart": "2024-01-01",
+     "periodEnd": "2024-12-31",
+     "totalShareCents": 263473,
+     "prepaymentCents": 180000,
+     "balanceCents": -83473
+    },
+    {
+     "tenancyId": "000000000000000c",
+     "tenantName": "Merve Aksoy",
+     "unitName": "OG",
+     "periodStart": "2024-01-01",
+     "periodEnd": "2024-12-31",
+     "totalShareCents": 226855,
+     "prepaymentCents": 228000,
+     "balanceCents": 1145
+    }
+   ],
+   "letters": {
+    "000000000000000a": {
+     "texts": {
+      "subject": "",
+      "salutation": "",
+      "intro": "",
+      "credit": "",
+      "creditMovedOut": "",
+      "backPayment": "",
+      "balanced": "",
+      "adjustSuggestion": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 220,00 € angepasst (ein Zwölftel Ihrer Jahreskosten, gerundet). Davon entfallen 142,00 € auf Heizung, Warmwasser und Wasser/Abwasser (bisher 60,00 €) und 78,00 € auf die übrigen Nebenkosten (bisher 90,00 €).",
+      "adjustCustom": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 220,00 € angepasst. Davon entfallen 142,00 € auf Heizung, Warmwasser und Wasser/Abwasser (bisher 60,00 €) und 78,00 € auf die übrigen Nebenkosten (bisher 90,00 €).",
+      "receipts": "",
+      "attachments": "",
+      "closing": "",
+      "greeting": "",
+      "signature": "",
+      "paymentPurpose": ""
+     },
+     "adjustment": {
+      "mode": "suggestion",
+      "newCents": 22000,
+      "from": "2026-12",
+      "heatingCents": 14200,
+      "coversWater": true,
+      "beforeCents": 15000,
+      "heatingBeforeCents": 6000
+     }
+    },
+    "000000000000000c": {
+     "texts": {
+      "subject": "",
+      "salutation": "",
+      "intro": "",
+      "credit": "",
+      "creditMovedOut": "",
+      "backPayment": "",
+      "balanced": "",
+      "adjustSuggestion": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 189,00 € angepasst (ein Zwölftel Ihrer Jahreskosten, gerundet). Davon entfallen 116,00 € auf Heizung, Warmwasser und Wasser/Abwasser (bisher 80,00 €) und 73,00 € auf die übrigen Nebenkosten (bisher 110,00 €).",
+      "adjustCustom": "Auf Basis dieser Abrechnung wird die monatliche Nebenkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 189,00 € angepasst. Davon entfallen 116,00 € auf Heizung, Warmwasser und Wasser/Abwasser (bisher 80,00 €) und 73,00 € auf die übrigen Nebenkosten (bisher 110,00 €).",
+      "receipts": "",
+      "attachments": "",
+      "closing": "",
+      "greeting": "",
+      "signature": "",
+      "paymentPurpose": ""
+     },
+     "adjustment": {
+      "mode": "suggestion",
+      "newCents": 18900,
+      "from": "2026-12",
+      "heatingCents": 11600,
+      "coversWater": true,
+      "beforeCents": 19000,
+      "heatingBeforeCents": 8000
+     }
+    }
+   },
+   "notSettled": [],
+   "withoutHeating": false,
+   "operatingRows": [
+    {
+     "settled": true,
+     "kind": "operating",
+     "tenancyId": "000000000000000a",
+     "tenantName": "Paul Richter",
+     "unitName": "EG",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-01-01",
+     "periodTo": "2024-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 263473,
+     "prepaymentCents": 180000,
+     "balanceCents": -83473,
+     "prepaymentScope": "all",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 15000,
+     "beforeMissing": false,
+     "newMonthlyCents": 22000,
+     "changeMonthlyCents": 7000,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": 6000,
+     "heatingNewCents": 14200,
+     "heatingLabel": "Heizung, Warmwasser und Wasser/Abwasser"
+    },
+    {
+     "settled": true,
+     "kind": "operating",
+     "tenancyId": "000000000000000c",
+     "tenantName": "Merve Aksoy",
+     "unitName": "OG",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-01-01",
+     "periodTo": "2024-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 226855,
+     "prepaymentCents": 228000,
+     "balanceCents": 1145,
+     "prepaymentScope": "all",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 19000,
+     "beforeMissing": false,
+     "newMonthlyCents": 18900,
+     "changeMonthlyCents": -100,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": 8000,
+     "heatingNewCents": 11600,
+     "heatingLabel": "Heizung, Warmwasser und Wasser/Abwasser"
+    }
+   ],
+   "heatingRows": [
+    {
+     "settled": true,
+     "kind": "heating",
+     "tenancyId": "000000000000000a",
+     "tenantName": "Paul Richter",
+     "unitName": "EG",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-01-01",
+     "periodTo": "2024-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 263473,
+     "prepaymentCents": 180000,
+     "balanceCents": -83473,
+     "prepaymentScope": "heating",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 15000,
+     "beforeMissing": false,
+     "newMonthlyCents": 22000,
+     "changeMonthlyCents": 7000,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": 6000,
+     "heatingNewCents": 14200,
+     "heatingLabel": "Heizung, Warmwasser und Wasser/Abwasser"
+    },
+    {
+     "settled": true,
+     "kind": "heating",
+     "tenancyId": "000000000000000c",
+     "tenantName": "Merve Aksoy",
+     "unitName": "OG",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-01-01",
+     "periodTo": "2024-12-31",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 226855,
+     "prepaymentCents": 228000,
+     "balanceCents": 1145,
+     "prepaymentScope": "heating",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 19000,
+     "beforeMissing": false,
+     "newMonthlyCents": 18900,
+     "changeMonthlyCents": -100,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": 8000,
+     "heatingNewCents": 11600,
+     "heatingLabel": "Heizung, Warmwasser und Wasser/Abwasser"
+    }
+   ]
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "000000000000000a",
+     -83473
+    ],
+    [
+     "000000000000000c",
+     1145
+    ]
+   ]
+  }
+ },
+ "0.21.0+heizung/closed_heating_settlements/0000000000000149/2024-05": {
+  "frozenSettlementOf": {
+   "selfUsedShareCents": 0,
+   "prepaymentCents": 216000,
+   "prepaymentOverridden": false,
+   "selfUseByItem": {
+    "00000000000001af": {
+     "selfCents": 0,
+     "noBasis": false
+    }
+   },
+   "itemTotals": {
+    "00000000000001af": 254351
+   },
+   "fuelCarryRows": [],
+   "fuelCarries": [],
+   "fuelCancelled": [],
+   "stockClosings": null,
+   "stockOpenings": null
+  },
+  "selfClosedEndsOf": [],
+  "creditedByTenancy": {
+   "other": {},
+   "heating": {
+    "0000000000000145": 108000,
+    "0000000000000147": 108000
+   }
+  },
+  "balanceOf": {
+   "0000000000000145": -10450,
+   "0000000000000147": 3680
+  },
+  "balancesIn": {
+   "other": {},
+   "heating": {
+    "0000000000000145": -10450,
+    "0000000000000147": 3680
+   }
+  },
+  "invoiceFactsIn": {
+   "vat": {
+    "other": {},
+    "heating": {}
+   },
+   "invoice": {
+    "other": {},
+    "heating": {}
+   }
+  },
+  "frozenStockStatementIn": {
+   "statement": [
+    null
+   ]
+  },
+  "openingTakenOverIn": {
+   "takenOver": [
+    false
+   ]
+  },
+  "heatingKeysOf": [
+   {
+    "plantId": "0000000000000149",
+    "period": "2024-05"
+   }
+  ],
+  "frozenStepLetters": [
+   {
+    "tenancyId": "0000000000000145",
+    "tenantName": "Sabine Lorenz",
+    "unitName": "Wohnung links",
+    "cents": 9900,
+    "from": "2026-12",
+    "heatingCents": null
+   },
+   {
+    "tenancyId": "0000000000000147",
+    "tenantName": "Tobias Brandt",
+    "unitName": "Wohnung rechts",
+    "cents": 8700,
+    "from": "2026-12",
+    "heatingCents": null
+   }
+  ],
+  "frozenExportable": {
+   "statements": 2,
+   "landlordRows": 1,
+   "totalCostsCents": 254351
+  },
+  "exportSha256": "f7d33225f11e113f5ad2c2991b8ec5a373770ada58bd91a6d9ca63e669d81400",
+  "frozenOverviewOf": {
+   "statements": [
+    {
+     "tenancyId": "0000000000000145",
+     "tenantName": "Sabine Lorenz",
+     "unitName": "Wohnung links",
+     "periodStart": "2024-05-01",
+     "periodEnd": "2025-04-30",
+     "totalShareCents": 118450,
+     "prepaymentCents": 108000,
+     "balanceCents": -10450
+    },
+    {
+     "tenancyId": "0000000000000147",
+     "tenantName": "Tobias Brandt",
+     "unitName": "Wohnung rechts",
+     "periodStart": "2024-05-01",
+     "periodEnd": "2025-04-30",
+     "totalShareCents": 104320,
+     "prepaymentCents": 108000,
+     "balanceCents": 3680
+    }
+   ],
+   "letters": {
+    "0000000000000145": {
+     "texts": {
+      "subject": "",
+      "salutation": "",
+      "intro": "",
+      "credit": "",
+      "creditMovedOut": "",
+      "backPayment": "",
+      "balanced": "",
+      "adjustSuggestion": "Auf Basis dieser Abrechnung wird die monatliche Heizkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 99,00 € angepasst (ein Zwölftel Ihrer Jahreskosten, gerundet).",
+      "adjustCustom": "Auf Basis dieser Abrechnung wird die monatliche Heizkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 99,00 € angepasst.",
+      "receipts": "",
+      "attachments": "",
+      "closing": "",
+      "greeting": "",
+      "signature": "",
+      "paymentPurpose": ""
+     },
+     "adjustment": {
+      "mode": "suggestion",
+      "newCents": 9900,
+      "from": "2026-12",
+      "beforeCents": 9000
+     }
+    },
+    "0000000000000147": {
+     "texts": {
+      "subject": "",
+      "salutation": "",
+      "intro": "",
+      "credit": "",
+      "creditMovedOut": "",
+      "backPayment": "",
+      "balanced": "",
+      "adjustSuggestion": "Auf Basis dieser Abrechnung wird die monatliche Heizkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 87,00 € angepasst (ein Zwölftel Ihrer Jahreskosten, gerundet).",
+      "adjustCustom": "Auf Basis dieser Abrechnung wird die monatliche Heizkostenvorauszahlung gemäß § 560 Abs. 4 BGB ab Dezember 2026 auf 87,00 € angepasst.",
+      "receipts": "",
+      "attachments": "",
+      "closing": "",
+      "greeting": "",
+      "signature": "",
+      "paymentPurpose": ""
+     },
+     "adjustment": {
+      "mode": "suggestion",
+      "newCents": 8700,
+      "from": "2026-12",
+      "beforeCents": 9000
+     }
+    }
+   },
+   "notSettled": [],
+   "withoutHeating": false,
+   "operatingRows": [
+    {
+     "settled": true,
+     "kind": "operating",
+     "tenancyId": "0000000000000145",
+     "tenantName": "Sabine Lorenz",
+     "unitName": "Wohnung links",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-05-01",
+     "periodTo": "2025-04-30",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 118450,
+     "prepaymentCents": 108000,
+     "balanceCents": -10450,
+     "prepaymentScope": "all",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 9000,
+     "beforeMissing": false,
+     "newMonthlyCents": 9900,
+     "changeMonthlyCents": 900,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    },
+    {
+     "settled": true,
+     "kind": "operating",
+     "tenancyId": "0000000000000147",
+     "tenantName": "Tobias Brandt",
+     "unitName": "Wohnung rechts",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-05-01",
+     "periodTo": "2025-04-30",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 104320,
+     "prepaymentCents": 108000,
+     "balanceCents": 3680,
+     "prepaymentScope": "all",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 9000,
+     "beforeMissing": false,
+     "newMonthlyCents": 8700,
+     "changeMonthlyCents": -300,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    }
+   ],
+   "heatingRows": [
+    {
+     "settled": true,
+     "kind": "heating",
+     "tenancyId": "0000000000000145",
+     "tenantName": "Sabine Lorenz",
+     "unitName": "Wohnung links",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-05-01",
+     "periodTo": "2025-04-30",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 118450,
+     "prepaymentCents": 108000,
+     "balanceCents": -10450,
+     "prepaymentScope": "heating",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 9000,
+     "beforeMissing": false,
+     "newMonthlyCents": 9900,
+     "changeMonthlyCents": 900,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    },
+    {
+     "settled": true,
+     "kind": "heating",
+     "tenancyId": "0000000000000147",
+     "tenantName": "Tobias Brandt",
+     "unitName": "Wohnung rechts",
+     "plantName": null,
+     "periodLabel": "2000",
+     "periodFrom": "2024-05-01",
+     "periodTo": "2025-04-30",
+     "state": {
+      "kind": "draft"
+     },
+     "costsCents": 104320,
+     "prepaymentCents": 108000,
+     "balanceCents": 3680,
+     "prepaymentScope": "heating",
+     "adjustment": "announced",
+     "ended": false,
+     "beforeMonthlyCents": 9000,
+     "beforeMissing": false,
+     "newMonthlyCents": 8700,
+     "changeMonthlyCents": -300,
+     "fromMonth": "2026-12",
+     "heatingBeforeCents": null,
+     "heatingNewCents": null,
+     "heatingLabel": null
+    }
+   ]
+  },
+  "compareWithFrozen": {
+   "comparable": true,
+   "deviations": [
+    [
+     "0000000000000145",
+     -10450
+    ],
+    [
+     "0000000000000147",
+     3680
+    ]
+   ]
+  }
  }
 }
