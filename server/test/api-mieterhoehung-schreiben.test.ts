@@ -749,22 +749,25 @@ test('Mieterhöhung, Schreiben: als versendet vermerkt steht es beim Mietverhäl
 test('#793 Eigene Texte: Vorlage für alle Objekte und je Objekt, eigene des Schreibens obenauf, eingefroren mit dem Entwurf', async () => {
   const c = await setup()
   try {
-    const empty = await c.s.api<RentLetterTemplates>(`/api/rent-letter-texts?property=${c.p.id}`)
+    const empty = await c.s.api<RentLetterTemplates>(`/api/rent-letter-texts/comparison?property=${c.p.id}`)
     assert.deepEqual(empty, { defaults: { subject: '{Art}', salutation: '{Anrede}', intro: '', closing: '', greeting: 'Mit freundlichen Grüßen' }, installation: {}, property: {} })
     // Ohne eigene Texte frieren die Vorgaben ein.
     const plain = await jsonOf<RentIncreaseView>(await c.create())
     assert.deepEqual(plain.basis.texts, empty.defaults)
     assert.equal((await send(c.s, 'DELETE', `/api/rent-increases/${plain.id}`, { token: plain.token })).status, 200)
 
-    const bad = await send(c.s, 'PUT', '/api/rent-letter-texts', { texts: { intro: 'Hallo {Name}' } })
+    const bad = await send(c.s, 'PUT', '/api/rent-letter-texts/comparison', { texts: { intro: 'Hallo {Name}' } })
     assert.equal(bad.status, 400)
     assert.match(await errorFrom(bad), /Einleitung: Den Platzhalter \{Name\} gibt es nicht/)
-    assert.equal((await send(c.s, 'PUT', '/api/rent-letter-texts', { texts: { intro: 'Wie angekündigt, {Mieter}:', greeting: 'Viele Grüße' } })).status, 200)
-    assert.equal((await send(c.s, 'PUT', `/api/properties/${c.p.id}/rent-letter-texts`, { texts: { greeting: 'Herzliche Grüße', closing: 'Danke.' } })).status, 200)
-    assert.equal((await send(c.s, 'PUT', '/api/properties/gibt-es-nicht/rent-letter-texts', { texts: {} })).status, 404)
-    const templates = await c.s.api<RentLetterTemplates>(`/api/rent-letter-texts?property=${c.p.id}`)
+    assert.equal((await send(c.s, 'PUT', '/api/rent-letter-texts/miete', { texts: {} })).status, 404)
+    assert.equal((await send(c.s, 'PUT', '/api/rent-letter-texts/comparison', { texts: { intro: 'Wie angekündigt, {Mieter}:', greeting: 'Viele Grüße' } })).status, 200)
+    assert.equal((await send(c.s, 'PUT', `/api/properties/${c.p.id}/rent-letter-texts/comparison`, { texts: { greeting: 'Herzliche Grüße', closing: 'Danke.' } })).status, 200)
+    assert.equal((await send(c.s, 'PUT', '/api/properties/gibt-es-nicht/rent-letter-texts/comparison', { texts: {} })).status, 404)
+    const templates = await c.s.api<RentLetterTemplates>(`/api/rent-letter-texts/comparison?property=${c.p.id}`)
     assert.deepEqual(templates.installation, { intro: 'Wie angekündigt, {Mieter}:', greeting: 'Viele Grüße' })
     assert.deepEqual(templates.property, { greeting: 'Herzliche Grüße', closing: 'Danke.' })
+    // Die Vorlagen der Indexmiete sind davon getrennt.
+    assert.deepEqual(await c.s.api<RentLetterTemplates>(`/api/rent-letter-texts/index?property=${c.p.id}`), empty)
 
     const wrong = await c.create(COMPARISON, { ...LETTER, texts: { subject: '{Foo}' } })
     assert.equal(wrong.status, 400)
@@ -775,13 +778,76 @@ test('#793 Eigene Texte: Vorlage für alle Objekte und je Objekt, eigene des Sch
     assert.deepEqual(draft.basis.letter.texts, { subject: 'Mieterhöhung {Wohnung}', closing: '' })
     assert.deepEqual(draft.basis.texts, { subject: 'Mieterhöhung {Wohnung}', salutation: '{Anrede}', intro: 'Wie angekündigt, {Mieter}:', closing: '', greeting: 'Herzliche Grüße' })
     // Eine spätere Änderung der Vorlage ändert das angelegte Schreiben nicht; null nimmt die Vorlage des Objekts weg.
-    assert.equal((await send(c.s, 'PUT', `/api/properties/${c.p.id}/rent-letter-texts`, { texts: { greeting: null, closing: null } })).status, 200)
+    assert.equal((await send(c.s, 'PUT', `/api/properties/${c.p.id}/rent-letter-texts/comparison`, { texts: { greeting: null, closing: null } })).status, 200)
     assert.deepEqual((await c.one()).basis.texts, draft.basis.texts)
-    assert.deepEqual((await c.s.api<RentLetterTemplates>(`/api/rent-letter-texts?property=${c.p.id}`)).property, {})
+    assert.deepEqual((await c.s.api<RentLetterTemplates>(`/api/rent-letter-texts/comparison?property=${c.p.id}`)).property, {})
     // Im Verlauf je ein Satz.
     const titles = (await journalOf(c.s)).map((e) => e.title)
     assert.ok(titles.includes('Texte des Schreibens zur Mieterhöhung geändert'), titles.join(' | '))
     assert.ok(titles.includes('Texte des Schreibens zur Mieterhöhung für das Objekt geändert'), titles.join(' | '))
+  } finally {
+    c.s.stop()
+  }
+})
+
+test('#793 Eigene Texte: ein Schreiben zur Indexmiete nimmt die Vorlage der Vergleichsmiete nicht, nur seine eigene', async () => {
+  const INDEXED: RentEntry[] = [
+    { from: '2024-01', monthlyCents: 68500, reason: 'agreement', index: { month: '2023-10', value: 94.2, base: 2020 } },
+    { from: '2025-03', monthlyCents: 77153, reason: 'index', index: { month: '2024-12', value: 106.1, base: 2020 } },
+  ]
+  const c = await setup(INDEXED, { rentKind: 'index', start: '2024-01-01' })
+  try {
+    assert.equal((await send(c.s, 'PUT', '/api/rent-letter-texts/comparison', { texts: { intro: 'Wie im Mietspiegel:', greeting: 'Viele Grüße' } })).status, 200)
+    assert.equal((await send(c.s, 'PUT', `/api/properties/${c.p.id}/rent-letter-texts/comparison`, { texts: { closing: 'Bitte stimmen Sie zu.' } })).status, 200)
+    const request: RentIncreaseRequest = { kind: 'index', allStepsEntered: true, residential: true, toIndex: { month: '2026-10', value: 110, base: 2020 } }
+    const first = await jsonOf<RentIncreaseView>(await c.create(request, INDEX_LETTER))
+    assert.deepEqual(first.basis.texts, { subject: '{Art}', salutation: '{Anrede}', intro: '', closing: '', greeting: 'Mit freundlichen Grüßen' })
+    assert.equal((await send(c.s, 'DELETE', `/api/rent-increases/${first.id}`, { token: first.token })).status, 200)
+    assert.equal((await send(c.s, 'PUT', `/api/properties/${c.p.id}/rent-letter-texts/index`, { texts: { closing: 'Die Anpassung folgt dem Index.' } })).status, 200)
+    const second = await jsonOf<RentIncreaseView>(await c.create(request, INDEX_LETTER))
+    assert.equal(second.basis.texts?.closing, 'Die Anpassung folgt dem Index.')
+    assert.equal(second.basis.texts?.greeting, 'Mit freundlichen Grüßen')
+  } finally {
+    c.s.stop()
+  }
+})
+
+test('#793 Eigene Texte: Löschen eines Objekts nimmt seine Vorlage mit, die Vorlage aller Objekte bleibt', async () => {
+  const c = await setup()
+  try {
+    const other = await post<Property>(c.s, '/api/properties', { name: 'Zweites Haus', kind: 'mfh', address: 'Ahornweg 1, 12345 Musterstadt' })
+    assert.equal((await send(c.s, 'PUT', '/api/rent-letter-texts/comparison', { texts: { greeting: 'Viele Grüße' } })).status, 200)
+    assert.equal((await send(c.s, 'PUT', `/api/properties/${other.id}/rent-letter-texts/comparison`, { texts: { closing: 'Danke.' } })).status, 200)
+    const removed = await fetch(`${c.s.base}/api/properties/${other.id}`, { method: 'DELETE' })
+    assert.equal(removed.status, 200, await removed.clone().text())
+    const db = await connect(path.join(c.dataDir, 'mietfuchs.sqlite'), { readOnly: true })
+    try {
+      assert.deepEqual(db.rows('SELECT property_id FROM property_rent_letter_texts'), [])
+      assert.deepEqual(db.rows('SELECT kind, block, text FROM rent_letter_texts'), [['comparison', 'greeting', 'Viele Grüße']])
+    } finally {
+      db.close()
+    }
+  } finally {
+    c.s.stop()
+  }
+})
+
+test('#793 Eigene Texte: nach dem Zurückspielen eines Backups von vor den Texten (0.19.0) Vorlage lesen, speichern und Schreiben anlegen', async () => {
+  const c = await setup()
+  try {
+    const fixture = fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'releases', '0.19.0+heizung', 'backup.zip'))
+    assert.equal((await restore(c.s, fixture)).status, 200)
+    const empty = await c.s.api<RentLetterTemplates>('/api/rent-letter-texts/comparison')
+    assert.deepEqual([empty.installation, empty.property], [{}, null])
+    assert.equal((await send(c.s, 'PUT', '/api/rent-letter-texts/comparison', { texts: { greeting: 'Viele Grüße' } })).status, 200)
+    // Ein neues Mietverhältnis im zurückgespielten Bestand bekommt die Vorlage in sein Schreiben.
+    const p = await post<Property>(c.s, '/api/properties', { name: 'Neues Haus', kind: 'mfh', address: 'Birkenweg 2, 12345 Musterstadt', rentCapReduced: false, state: 'BY' })
+    const u = await post<Unit>(c.s, `/api/units?property=${p.id}`, { name: 'OG', areaM2: 60, participates: true })
+    const t = await post<Tenancy>(c.s, `/api/tenancies?property=${p.id}`, { ...BASE, unitId: u.id, tenantName: 'Wagner', persons: 1, start: '2020-01-01', rentKind: 'free', rentIncreaseExcluded: false, baseRents: [{ from: '2020-01', monthlyCents: 50000 }] })
+    const plan = await post<RentIncreasePlanView>(c.s, `/api/tenancies/${t.id}/rent-increase/plan`, COMPARISON)
+    const res = await send(c.s, 'POST', `/api/tenancies/${t.id}/rent-increases`, { request: COMPARISON, letter: LETTER, token: plan.token })
+    assert.equal(res.status, 201, await res.clone().text())
+    assert.equal((await jsonOf<RentIncreaseView>(res)).basis.texts?.greeting, 'Viele Grüße')
   } finally {
     c.s.stop()
   }

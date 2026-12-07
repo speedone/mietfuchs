@@ -357,7 +357,7 @@ export type RentIncreaseLetterInput = {
   severalLandlords: boolean
   allLandlordsNamed: boolean
   allTenantsNamed: boolean
-  // Ein freier Absatz am Ende; er darf weder die Mietstruktur noch die Vorauszahlungen ändern (VIII ZR 108/20 Rn. 18 f.).
+  // Ein freier Absatz am Ende; er darf kein Angebot zur Änderung der Mietstruktur enthalten (VIII ZR 108/20 Rn. 18).
   // Ohne Platzhalter, wörtlich gedruckt.
   extraParagraph: string
   // #793: eigene Texte nur für dieses Schreiben (Betreff, Anrede, Einleitung, Schluss, Gruß), je Baustein über der Vorlage

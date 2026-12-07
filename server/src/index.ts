@@ -32,7 +32,7 @@ import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
 import { calendarYearPeriod, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
-import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
+import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
 import { euro } from '../../shared/operatingPower.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
@@ -3091,28 +3091,37 @@ const rentTextsBody = (req: Request) => {
   if ('error' in texts) throw new RouteProblem(400, texts.error)
   return texts.texts
 }
-app.get('/api/rent-letter-texts', async (req, res) => {
+// Je Art eigene Vorlagen (Durchsicht S1): `comparison` (§ 558 BGB) oder `index` (§ 557b BGB) im Pfad.
+const rentTextsKind = (req: Request): RentIncreaseKind => {
+  const kind = req.params.kind
+  if (kind === 'comparison' || kind === 'index') return kind
+  throw new RouteProblem(404, 'Diese Art der Mieterhöhung gibt es nicht.')
+}
+app.get('/api/rent-letter-texts/:kind', async (req, res) => {
+  const kind = rentTextsKind(req)
   const result: RentLetterTemplates = await readData(async (db) => {
     const wanted: unknown = req.query.property
     const property = typeof wanted === 'string' && wanted !== '' ? await propertyOf(db, req) : null
     return {
       defaults: DEFAULT_RENT_LETTER_TEXTS,
-      installation: await readInstallationRentLetterTexts(db),
-      property: property === null ? null : await readPropertyRentLetterTexts(db, property),
+      installation: await readInstallationRentLetterTexts(db, kind),
+      property: property === null ? null : await readPropertyRentLetterTexts(db, property, kind),
     }
   })
   res.json(result)
 })
-app.put('/api/rent-letter-texts', async (req, res) => {
+app.put('/api/rent-letter-texts/:kind', async (req, res) => {
+  const kind = rentTextsKind(req)
   const texts = rentTextsBody(req)
-  await writeData((db) => db.transaction(async (tx) => saveInstallationRentLetterTexts(tx, texts)))
+  await writeData((db) => db.transaction(async (tx) => saveInstallationRentLetterTexts(tx, kind, texts)))
   res.json({ ok: true })
 })
-app.put('/api/properties/:id/rent-letter-texts', async (req, res) => {
+app.put('/api/properties/:id/rent-letter-texts/:kind', async (req, res) => {
+  const kind = rentTextsKind(req)
   const texts = rentTextsBody(req)
   await writeData((db) => db.transaction(async (tx) => {
     if (!(await listProperties(tx)).some((p) => p.id === req.params.id)) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
-    await savePropertyRentLetterTexts(tx, req.params.id, texts)
+    await savePropertyRentLetterTexts(tx, req.params.id, kind, texts)
   }))
   res.json({ ok: true })
 })
@@ -3478,7 +3487,7 @@ app.post('/api/tenancies/:id/rent-increases', async (req: Request, res: Response
     const problem = draftProblem(plan)
     if (problem) throw new RentIncreaseError(400, problem)
     // #793: Vorgabe, Vorlage für alle Objekte, Vorlage des Objekts und die eigenen Texte, eingefroren mit dem Entwurf.
-    const texts = mergeRentLetterTexts(await readInstallationRentLetterTexts(db), ctx.property ? await readPropertyRentLetterTexts(db, ctx.property.id) : null, letter.letter.texts)
+    const texts = mergeRentLetterTexts(await readInstallationRentLetterTexts(db, plan.kind), ctx.property ? await readPropertyRentLetterTexts(db, ctx.property.id, plan.kind) : null, letter.letter.texts)
     const basis = buildBasis({ today: day, request, plan, letter: letter.letter, ...ctx, settings, texts })
     const draft = draftOfRentIncrease({ id: newId(), tenancyId: ctx.tenancy.id, today: day, basis })
     await db.transaction(async (tx) => insertRentIncrease(tx, draft))

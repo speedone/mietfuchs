@@ -279,8 +279,9 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   Arbeit neu (gemeinsame Wohnung der Geräte, sonst das Haus). Journal (Bereich `equipment`), Rücksprung, Backup und
   Vorversion kennen die Tabelle; der eingefrorene Eingang, der Validator und der Umstieg nicht. Keine Datenanweisung.
 - **Texte des Schreibens zur Mieterhöhung** (#793, Schritt 0126, [rentLetterTexts.ts](rentLetterTexts.ts)): zwei
-  Tabellen wie die Texte des Anschreibens, `rent_letter_texts` (Baustein als Schlüssel) und `property_rent_letter_texts`
-  (Objekt CASCADE und Baustein), CHECK auf die fünf Bausteine. Im Journal Bereich `units`; Backup und Vorversionen tragen
+  Tabellen wie die Texte des Anschreibens, `rent_letter_texts` (Art und Baustein als Schlüssel) und
+  `property_rent_letter_texts` (Objekt CASCADE, Art und Baustein), CHECK auf die Arten `comparison`/`index` und die fünf
+  Bausteine. Im Journal Bereich `units` wie `rent_increases`; Backup und Vorversionen tragen
   sie als Teil der Datei, Umstieg und Validator kennen sie nicht (die alte `db.json` hatte keine).
 - **Unterlagen** (#802, Schritte 0124 und 0125, [folders.ts](folders.ts), [serials.ts](serials.ts)): 0124 legt
   `document_folders` an (eigene Ordner; Objekt RESTRICT und leer für einen Ordner ganz oben, `parent_folder_id` CASCADE,

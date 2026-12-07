@@ -1,12 +1,16 @@
 // Die freien Texte des Schreibens einer Mieterhöhung (#793): je Baustein ein Feld mit dem geltenden Text, der Ebene, aus
-// der er kommt, den Platzhaltern als Chips, „Vorgabe wiederherstellen“ und einer Vorschau. Dieselben Felder im Fenster der
-// Mieterhöhung (eigene Texte nur für dieses Schreiben) und im Fenster der Vorlage (alle Objekte, ein Objekt).
-import { useRef } from 'react'
+// der er kommt, den Platzhaltern als Chips, dem Knopf, der die Ebene darunter zurückholt, und einer Vorschau. Dieselben
+// Felder im Fenster der Mieterhöhung (eigene Texte nur für dieses Schreiben; „Vorlage wiederherstellen“, „Vorlage des
+// Objekts entfernen“) und im Fenster der Vorlage in den Einstellungen („Vorgabe wiederherstellen“, Durchsicht K2). Ein
+// Betrag, ein Monat oder ein Jahr ohne Platzhalter ist eine Warnung am Feld (`rentTextWarnings`, Durchsicht S2); ein
+// geleerter Absatz sagt, dass er entfällt und wie die Ebene darunter zurückkommt (Durchsicht S4).
+import { useRef, type ReactNode } from 'react'
 import type { RentLetterBlock } from '../types'
 import { RENT_LETTER_BLOCKS, RENT_LETTER_FIELDS, RENT_LETTER_REQUIRED, resolveRentTemplate, type RentLetterField } from '../../../shared/rentLetterTexts.ts'
 import Field from './Field'
 import type { useFormError } from './ErrorSummary'
-import { RENT_TEXT_LEVEL_LABELS, setRentText, shownRentText, type RentOwnTexts, type RentTextLevel } from '../rentLetterTextsForm'
+import { RENT_TEXT_LEVEL_LABELS, rentTextWarnings, setRentText, shownRentText, type RentOwnTexts, type RentTextLevel } from '../rentLetterTextsForm'
+import { NoticeBox } from './Notice'
 
 type Props = {
   own: RentOwnTexts
@@ -14,8 +18,14 @@ type Props = {
   // Welche Ebene je Baustein gilt; die eigene heißt je nach Fenster anders (`ownLabel`).
   levelOf: (b: RentLetterBlock) => RentTextLevel
   ownLabel?: string
-  // Was „Vorgabe wiederherstellen“ zurückholt: die Ebene darunter.
+  // Was ein leeres Pflichtfeld zurückholt: die Ebene darunter.
   baseLabel: string
+  // Der Knopf, der den eigenen Text verwirft („Vorlage wiederherstellen“ im Fenster, „Vorgabe wiederherstellen“ in den
+  // Einstellungen), und der Satz an einem geleerten Absatz (er entfällt; wie die Ebene darunter zurückkommt).
+  restoreLabel: string
+  omittedNote: string
+  // Weitere Knöpfe je Baustein neben den Platzhaltern (im Fenster: „Vorlage des Objekts entfernen“).
+  extra?: (b: RentLetterBlock, level: RentTextLevel) => ReactNode
   values: Record<RentLetterField, string>
   errors: ReturnType<typeof useFormError<string>>
   onChange: (next: (old: RentOwnTexts) => RentOwnTexts) => void
@@ -28,7 +38,7 @@ function insertToken(text: string, start: number, end: number, token: string): {
   return { text: text.slice(0, a) + token + text.slice(z), caret: a + token.length }
 }
 
-export default function RentLetterTextFields({ own, base, levelOf, ownLabel, baseLabel, values, errors, onChange }: Props) {
+export default function RentLetterTextFields({ own, base, levelOf, ownLabel, baseLabel, restoreLabel, omittedNote, extra, values, errors, onChange }: Props) {
   const refs = useRef<Partial<Record<RentLetterBlock, HTMLTextAreaElement | HTMLInputElement | null>>>({})
 
   function insert(block: RentLetterBlock, field: RentLetterField) {
@@ -54,6 +64,8 @@ export default function RentLetterTextFields({ own, base, levelOf, ownLabel, bas
         const levelText = level === 'own' && ownLabel ? ownLabel : RENT_TEXT_LEVEL_LABELS[level]
         const emptyMeans = RENT_LETTER_REQUIRED.includes(b.id) ? `Leer heißt: ${baseLabel}.` : 'Leer heißt: weglassen.'
         const preview = resolveRentTemplate(text, values)
+        const warnings = rentTextWarnings(text)
+        const omitted = own[b.id] === '' && !RENT_LETTER_REQUIRED.includes(b.id)
         const set = (t: string) => { onChange((o) => setRentText(o, base, b.id, t)); errors.clearField(`texts.${b.id}`) }
         return (
           <div key={b.id} className="letter-edit">
@@ -68,10 +80,13 @@ export default function RentLetterTextFields({ own, base, levelOf, ownLabel, bas
               ))}
               {own[b.id] !== null && (
                 <button type="button" className="btn small ghost" onClick={() => { onChange((o) => ({ ...o, [b.id]: null })); errors.clearField(`texts.${b.id}`) }}>
-                  Vorgabe wiederherstellen<span className="sr-only">{` (${b.label})`}</span>
+                  {restoreLabel}<span className="sr-only">{` (${b.label})`}</span>
                 </button>
               )}
+              {extra?.(b.id, level)}
             </div>
+            {omitted && <p className="muted m-0">{omittedNote}</p>}
+            {warnings.map((w) => <NoticeBox key={w} level="warning" action={w} />)}
             {preview !== '' && <p className="letter-preview"><span className="muted">Vorschau: </span>{preview}</p>}
           </div>
         )

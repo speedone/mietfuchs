@@ -677,7 +677,10 @@ export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
   closed_settlements: 'settlements', closed_settlement_history: 'settlements', closed_heating_settlements: 'settlements',
   closed_heating_settlement_history: 'settlements', letter_texts: 'settlements', property_letter_texts: 'settlements',
   tenancy_letter_texts: 'settlements', tenancy_letter_adjustments: 'settlements', tenancy_letter_taken_steps: 'settlements', letter_design: 'settlements',
-  property_letter_designs: 'settlements', rent_letter_texts: 'units', property_rent_letter_texts: 'units',
+  property_letter_designs: 'settlements',
+  // Die Texte des Schreibens zur Mieterhöhung (#793) stehen im Bereich der Verlangen selbst (`rent_increases`: units),
+  // nicht bei den Abrechnungen: Sie gehören zum Mietverhältnis und seiner Miete, nicht zu einem Abrechnungszeitraum.
+  rent_letter_texts: 'units', property_rent_letter_texts: 'units',
 }
 export const tablesOfKind = (kind: JournalKind): string[] => Object.keys(TABLE_KINDS).filter((t) => TABLE_KINDS[t] === kind)
 

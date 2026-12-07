@@ -429,8 +429,8 @@ test('Vermerk: ein umgezogener Ordner öffnet nur lesend, Schreibrouten sagen wa
 // auch eine Datenbank wird darin nicht migriert.
 // Der letzte Schritt der Kette (Index im Journal) und wie seine Wirkung zurückgenommen wird; siehe den Test darunter.
 const LAST_STEP_INDEX = 126
-// Der letzte Schritt (0125, Bedingungen der Unterlagen, #802) baut `documents` neu auf; erneut angewandt ergibt er
-// dieselbe Tabelle (neue Tabelle, Kopie, Austausch, Indizes), deshalb ist nichts zurückzunehmen außer der Marke.
+// Der letzte Schritt (0126, Texte des Schreibens zur Mieterhöhung, #793) legt zwei Tabellen an; erneut angewandt
+// scheiterte er an den schon vorhandenen, deshalb nimmt `undoLastStep` sie mit der Marke zurück.
 const undoLastStep = (db: { exec: (sql: string) => void }): void => { db.exec('DROP TABLE property_rent_letter_texts; DROP TABLE rent_letter_texts') }
 
 test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner etwas ändert', async () => {

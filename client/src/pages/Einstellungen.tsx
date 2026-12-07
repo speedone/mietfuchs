@@ -297,7 +297,8 @@ export default function Einstellungen({ settings, reload, update, onNavigate, on
       </Card>
 
       <LetterTemplateCard reload={reload} />
-      <RentLetterTemplateCard />
+      <RentLetterTemplateCard kind="comparison" />
+      <RentLetterTemplateCard kind="index" />
       <LetterDesignCard />
 
       <AiSettings settings={settings} reload={reload} jump={jumpAt('ai')} />

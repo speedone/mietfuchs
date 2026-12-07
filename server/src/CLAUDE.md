@@ -1479,9 +1479,10 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   (Verlangen, Begründung, Herleitung, qualifizierter Mietspiegel, Kappungsgrenze, Fristen, Stellplatz, Vorauszahlungen,
   Zustimmungserklärung), auch Unterschrift und Zusatzabsatz (wörtlich, ohne Platzhalter, nur je Schreiben). Ebenen:
   Vorgabe (`DEFAULT_RENT_LETTER_TEXTS`, ergibt das Schreiben wie vor #793), Vorlage aller Objekte (`rent_letter_texts`,
-  `GET`/`PUT /api/rent-letter-texts`), Objekt (`property_rent_letter_texts`, `PUT /api/properties/:id/rent-letter-texts`,
-  `GET` mit `?property=`), Schreiben (`letter.texts`, nur eigene, ohne eigene fehlt das Feld). Im `PUT` heißt `null` „Zeile
-  weg“, leer bei Betreff, Anrede und Gruß ebenso, leer bei Einleitung und Schluss „weglassen“. Beim Anlegen friert
+  `GET`/`PUT /api/rent-letter-texts/:kind`), Objekt (`property_rent_letter_texts`,
+  `PUT /api/properties/:id/rent-letter-texts/:kind`, `GET` mit `?property=`), Schreiben (`letter.texts`, nur eigene, ohne eigene fehlt das Feld). Im `PUT` heißt `null` „Zeile
+  weg“, leer bei Betreff, Anrede und Gruß ebenso, leer bei Einleitung und Schluss „weglassen“. Die Vorlagen sind je Art
+  getrennt (`:kind` = `comparison` oder `index`, sonst 404); `POST …/rent-increases` nimmt die der Art des Verlangens. Beim Anlegen friert
   `basis.texts` die zusammengeführten Texte mit Platzhaltern ein (`mergeRentLetterTexts`); eine spätere Änderung der
   Vorlage ändert ein angelegtes Schreiben nicht. Ohne `basis.texts` (vor #793) gelten die Vorgaben. Eingesetzt wird erst
   beim Drucken aus `basis` (`rentLetterValues` in client/src/rentIncreaseLetter.ts). Tests: rent-letter-texts.test.ts,

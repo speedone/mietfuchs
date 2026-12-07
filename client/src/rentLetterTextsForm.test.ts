@@ -1,7 +1,7 @@
 // Eigene Texte im Schreiben einer Mieterhöhung (#793), ohne DOM: welche Ebene gilt, was angezeigt und was geschickt wird.
 import { expect, test } from 'vitest'
-import { DEFAULT_RENT_LETTER_TEXTS } from '../../shared/rentLetterTexts.ts'
-import { FIXED_PARTS_NOTE, FREE_TEXT_HINT, emptyRentTexts, ownRentTextsBody, rentTextChanges, rentTextLevel, rentTextProblems, setRentText, shownRentText } from './rentLetterTextsForm'
+import { DEFAULT_RENT_LETTER_TEXTS, RENT_LETTER_FIELDS } from '../../shared/rentLetterTexts.ts'
+import { fixedPartsNote, freeTextHint, rentTextWarnings, emptyRentTexts, ownRentTextsBody, rentTextChanges, rentTextLevel, rentTextProblems, setRentText, shownRentText } from './rentLetterTextsForm'
 import { rentLetterInput, rentLetterStart } from './rentIncreaseLetterForm'
 
 const layers = { installation: { greeting: 'Viele Grüße', intro: 'Wie angekündigt:' }, property: { greeting: 'Herzliche Grüße' } }
@@ -49,10 +49,36 @@ test('Vorlage: geschickt wird nur, was sich geändert hat; null nimmt die eigene
   expect(rentTextChanges(saved, draft)).toEqual({ greeting: null, intro: 'Hallo' })
 })
 
-test('Eigene Texte: die Sätze nennen, warum der Rest fest ist, und warnen vor Änderungen der Mietstruktur', () => {
-  expect(FIXED_PARTS_NOTE).toMatch(/§ 558a Abs\. 1 BGB/)
-  expect(FIXED_PARTS_NOTE).toMatch(/§ 558b Abs\. 3 BGB/)
-  expect(FIXED_PARTS_NOTE).toMatch(/§ 557b Abs\. 3 BGB/)
-  expect(FREE_TEXT_HINT).toMatch(/VIII ZR 108\/20/)
-  expect(`${FIXED_PARTS_NOTE} ${FREE_TEXT_HINT}`).not.toMatch(/—/)
+test('Eigene Texte: die Sätze nennen je Art, warum der Rest fest ist, und warnen vor Änderungen der Mietstruktur', () => {
+  const comparison = fixedPartsNote('comparison')
+  expect(comparison).toMatch(/§ 558a Abs\. 1 BGB/)
+  expect(comparison).toMatch(/§ 558b Abs\. 3 BGB/)
+  // Durchsicht S3: behoben durch ein neues Verlangen oder im Rechtsstreit, dann läuft die Zustimmungsfrist erneut; kein „erst“.
+  expect(comparison).toMatch(/neues Verlangen/)
+  expect(comparison).toMatch(/Rechtsstreit/)
+  expect(comparison).not.toMatch(/\berst\b/)
+  expect(fixedPartsNote('index')).toMatch(/§ 557b Abs\. 3 BGB/)
+  expect(fixedPartsNote('index')).not.toMatch(/§ 558/)
+  // K3: der BGH-Satz nur bei der Vergleichsmiete, mit der nachgelesenen Randnummer; bei der Indexmiete § 557b Abs. 3.
+  expect(freeTextHint('comparison')).toMatch(/VIII ZR 108\/20, Rn\. 18/)
+  expect(freeTextHint('index')).toMatch(/§ 557b Abs\. 3 BGB/)
+  expect(freeTextHint('index')).not.toMatch(/VIII ZR/)
+  for (const k of ['comparison', 'index'] as const) expect(`${fixedPartsNote(k)} ${freeTextHint(k)}`).not.toMatch(/—/)
+})
+
+test('Eigene Texte (Durchsicht S2): Beträge, Prozente, Monate und Jahre ohne Platzhalter sind eine Warnung, keine Sperre', () => {
+  for (const t of ['Die Miete steigt auf 550 €.', 'Die Miete steigt auf 550,00 EUR.', 'um 5 %', 'ab März', 'seit 2020 unverändert', 'ab 1. Februar']) {
+    expect(rentTextWarnings(t), t).toHaveLength(1)
+  }
+  for (const t of ['{NeueMiete} ab {AbMonat}', 'Wohnung 12, 2. OG', 'Guten Tag {Mieter},', '']) expect(rentTextWarnings(t), t).toEqual([])
+  expect(rentTextWarnings('550 €')[0]).toMatch(/\{NeueMiete\}, \{BisherigeMiete\}, \{AbMonat\}/)
+  // Gesperrt wird nichts: das Formular prüft nur Platzhalter.
+  expect(rentTextProblems({ ...emptyRentTexts(), intro: 'Die Miete steigt auf 550 €.' })).toEqual([])
+})
+
+test('Platzhalter (K4): {NeueMiete} und {BisherigeMiete} sagen, was sie enthalten', () => {
+  const label = (id: string) => RENT_LETTER_FIELDS.find((f) => f.id === id)?.label ?? ''
+  expect(label('NeueMiete')).toMatch(/ohne Stellplatz und Vorauszahlungen/)
+  expect(label('NeueMiete')).toMatch(/Inklusivmiete/)
+  expect(label('BisherigeMiete')).toMatch(/ohne Stellplatz und Vorauszahlungen/)
 })

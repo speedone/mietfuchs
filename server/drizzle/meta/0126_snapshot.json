@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "95cc6986-aaf4-4df4-aa09-5d12c549a2f4",
+  "id": "1859bbba-b8b9-4ef6-9d9e-d20141bd0ba4",
   "prevId": "fe38c5e9-7fc3-4f00-9eb3-534ed23d61f4",
   "tables": {
     "ai_slots": {
@@ -8609,6 +8609,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "block": {
           "name": "block",
           "type": "text",
@@ -8641,16 +8648,21 @@
         }
       },
       "compositePrimaryKeys": {
-        "property_rent_letter_texts_property_id_block_pk": {
+        "property_rent_letter_texts_property_id_kind_block_pk": {
           "columns": [
             "property_id",
+            "kind",
             "block"
           ],
-          "name": "property_rent_letter_texts_property_id_block_pk"
+          "name": "property_rent_letter_texts_property_id_kind_block_pk"
         }
       },
       "uniqueConstraints": {},
       "checkConstraints": {
+        "property_rent_letter_texts_kind_known": {
+          "name": "property_rent_letter_texts_kind_known",
+          "value": "\"kind\" IN ('comparison', 'index')"
+        },
         "property_rent_letter_texts_block_known": {
           "name": "property_rent_letter_texts_block_known",
           "value": "\"block\" IN ('subject', 'salutation', 'intro', 'closing', 'greeting')"
@@ -8928,10 +8940,17 @@
     "rent_letter_texts": {
       "name": "rent_letter_texts",
       "columns": {
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "block": {
           "name": "block",
           "type": "text",
-          "primaryKey": true,
+          "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
@@ -8945,9 +8964,21 @@
       },
       "indexes": {},
       "foreignKeys": {},
-      "compositePrimaryKeys": {},
+      "compositePrimaryKeys": {
+        "rent_letter_texts_kind_block_pk": {
+          "columns": [
+            "kind",
+            "block"
+          ],
+          "name": "rent_letter_texts_kind_block_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {
+        "rent_letter_texts_kind_known": {
+          "name": "rent_letter_texts_kind_known",
+          "value": "\"kind\" IN ('comparison', 'index')"
+        },
         "rent_letter_texts_block_known": {
           "name": "rent_letter_texts_block_known",
           "value": "\"block\" IN ('subject', 'salutation', 'intro', 'closing', 'greeting')"

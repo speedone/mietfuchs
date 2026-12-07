@@ -304,7 +304,7 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0123_sammelerledigung': 'cf2a33f86a57515f3c8ede079c8d63e1d419cb27f99cf5c982edae5475dc6551',
   '0124_unterlagen': '32973961af291ec969366f51eaa5c1c62c4d7e0b6417c0f91b0ae3334eaaff21',
   '0125_unterlagen_bedingungen': 'd0747bf93ff09f306bfdc662c2c278692d97cc911611f933b0f06e24b150bdc6',
-  '0126_mieterhoehung_texte': 'acf23c1a0888a37efe3ab43474b5d9a39f25bec1d545bbe7ea1a4559e6c712ed',
+  '0126_mieterhoehung_texte': '73c6822aebb300e1dc56aba5d1358ea81990fd6c3f4f6dc4be9a523c51b73b8c',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

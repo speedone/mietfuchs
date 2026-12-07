@@ -277,12 +277,12 @@ export const STEPS: readonly Step[] = [
   // (`fixedOnly`): Ein neuer Schritt im zufälligen Vorrat verschöbe die Folge aller übrigen und damit, welche Routen die
   // festen Startwerte erreichen. Jeder zweite Aufruf nimmt die Zeile wieder weg.
   {
-    name: 'Texte des Schreibens zur Mieterhöhung', routes: ['PUT /api/rent-letter-texts'], fixedOnly: true,
-    run: ({ s }) => send(s, 'PUT', '/api/rent-letter-texts', { texts: { greeting: rentTextTurn++ % 2 === 1 ? null : `Viele Grüße (${rentTextTurn})` } }),
+    name: 'Texte des Schreibens zur Mieterhöhung', routes: ['PUT /api/rent-letter-texts/:kind'], fixedOnly: true,
+    run: ({ s }) => send(s, 'PUT', `/api/rent-letter-texts/${rentTextTurn % 4 < 2 ? 'comparison' : 'index'}`, { texts: { greeting: rentTextTurn++ % 2 === 1 ? null : `Viele Grüße (${rentTextTurn})` } }),
   },
   {
-    name: 'Texte des Schreibens zur Mieterhöhung am Objekt', routes: ['PUT /api/properties/:id/rent-letter-texts'], fixedOnly: true,
-    run: ({ s }) => send(s, 'PUT', `/api/properties/${P}/rent-letter-texts`, { texts: { intro: rentPropertyTextTurn++ % 2 === 1 ? null : `Wie besprochen, {Mieter}. (${rentPropertyTextTurn})` } }),
+    name: 'Texte des Schreibens zur Mieterhöhung am Objekt', routes: ['PUT /api/properties/:id/rent-letter-texts/:kind'], fixedOnly: true,
+    run: ({ s }) => send(s, 'PUT', `/api/properties/${P}/rent-letter-texts/${rentPropertyTextTurn % 4 < 2 ? 'comparison' : 'index'}`, { texts: { intro: rentPropertyTextTurn++ % 2 === 1 ? null : `Wie besprochen, {Mieter}. (${rentPropertyTextTurn})` } }),
   },
   {
     name: 'Anschreiben an einen Mieter', routes: ['PUT /api/settlement/:period/letters/:tenancyId'],

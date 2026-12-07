@@ -2644,21 +2644,29 @@ export const propertyLetterTexts = sqliteTable(
 export const rentLetterTexts = sqliteTable(
   'rent_letter_texts',
   {
-    block: text('block', { enum: RENT_LETTER_BLOCKS }).primaryKey().notNull(),
+    // Getrennt nach Art (#793, Durchsicht S1): das Verlangen nach § 558 BGB und die Erklärung nach § 557b BGB.
+    kind: text('kind', { enum: RENT_INCREASE_KINDS }).notNull(),
+    block: text('block', { enum: RENT_LETTER_BLOCKS }).notNull(),
     text: text('text').notNull(),
   },
-  () => [oneOf('rent_letter_texts_block_known', 'block', RENT_LETTER_BLOCKS)],
+  (t) => [
+    primaryKey({ columns: [t.kind, t.block] }),
+    oneOf('rent_letter_texts_kind_known', 'kind', RENT_INCREASE_KINDS),
+    oneOf('rent_letter_texts_block_known', 'block', RENT_LETTER_BLOCKS),
+  ],
 )
 
 export const propertyRentLetterTexts = sqliteTable(
   'property_rent_letter_texts',
   {
     propertyId: text('property_id').notNull().references(() => properties.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: RENT_INCREASE_KINDS }).notNull(),
     block: text('block', { enum: RENT_LETTER_BLOCKS }).notNull(),
     text: text('text').notNull(),
   },
   (t) => [
-    primaryKey({ columns: [t.propertyId, t.block] }),
+    primaryKey({ columns: [t.propertyId, t.kind, t.block] }),
+    oneOf('property_rent_letter_texts_kind_known', 'kind', RENT_INCREASE_KINDS),
     oneOf('property_rent_letter_texts_block_known', 'block', RENT_LETTER_BLOCKS),
   ],
 )
