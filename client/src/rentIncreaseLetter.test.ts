@@ -168,3 +168,42 @@ test('#829 Stellplatz als eigener Posten: bleibt unverändert, das Schreiben nen
   expect(t).not.toMatch(/Stellplatz[^.]*\b(ich|wir)\b/i)
   expect(text(BASIS)).not.toMatch(/Stellplatz/)
 })
+
+test('#793 Eigene Texte: Betreff, Anrede, Einleitung, Schluss und Gruß mit Platzhaltern; die festen Absätze bleiben', () => {
+  const plainView = rentIncreaseLetterView(BASIS)
+  const b: RentIncreaseBasis = {
+    ...BASIS,
+    texts: {
+      subject: 'Mieterhöhung für {Wohnung} ab {AbMonat}',
+      salutation: 'Liebe {Mieter},',
+      intro: 'wie im Oktober besprochen, {Anrede} hier das Schreiben.',
+      closing: 'Bei Fragen erreichen Sie {Vermieter} unter 0123 456. Stand {Datum}, bisher {BisherigeMiete}, neu {NeueMiete}, {Objekt}.',
+      greeting: 'Viele Grüße',
+    },
+  }
+  const v = plain(rentIncreaseLetterView(b))
+  expect(v.subject).toBe('Mieterhöhung für EG ab Februar 2027')
+  expect(v.salutation).toBe('Liebe Anna und Ben Becker,')
+  expect(v.paragraphs[0]).toBe('wie im Oktober besprochen, Guten Tag Anna und Ben Becker, hier das Schreiben.')
+  expect(v.paragraphs.at(-1)).toBe('Bei Fragen erreichen Sie Max Vermieter unter 0123 456. Stand 20.11.2026, bisher 500,00 €, neu 580,00 €, Lindenweg 12, 12345 Musterstadt.')
+  expect(v.paragraphs.at(-2)).toBe('Für Rückfragen bin ich gern erreichbar.')
+  expect(v.greeting).toBe('Viele Grüße')
+  // Die festen Absätze stehen unverändert dazwischen, die Tabelle der Vergleichswohnungen rückt mit.
+  expect(v.paragraphs.slice(1, -1)).toEqual(plain(plainView.paragraphs))
+  expect(v.paragraphs[v.comparables?.after ?? -1]).toMatch(/^Zur Begründung nenne ich drei vergleichbare Wohnungen/)
+})
+
+test('#793 Eigene Texte: die Vorgaben ergeben das Schreiben Wort für Wort wie ohne Angabe, auch bei der Indexmiete', () => {
+  const defaults = { subject: '{Art}', salutation: '{Anrede}', intro: '', closing: '', greeting: 'Mit freundlichen Grüßen' }
+  expect(rentIncreaseLetterView({ ...BASIS, texts: defaults })).toEqual(rentIncreaseLetterView(BASIS))
+  const plan: RentIncreasePlan = { ...PLAN, kind: 'index', consent: null, cap: null, comparison: null, effectiveFrom: '2027-01', index: { from: { month: '2024-12', value: 106.1, base: 2020 }, to: { month: '2026-10', value: 110, base: 2020 } } }
+  const index: RentIncreaseBasis = { ...BASIS, plan, request: { kind: 'index' } }
+  expect(rentIncreaseLetterView({ ...index, texts: defaults })).toEqual(rentIncreaseLetterView(index))
+  expect(rentIncreaseLetterView({ ...index, texts: { ...defaults, subject: '{Art} zum {AbMonat}' } }).subject).toBe('Anpassung der Miete nach § 557b BGB (Indexmiete) zum Januar 2027')
+})
+
+test('#793 Eigene Texte: ergibt Betreff, Anrede oder Gruß eingesetzt nichts, steht die Vorgabe da', () => {
+  const v = rentIncreaseLetterView({ ...BASIS, sender: { ...BASIS.sender, name: '' }, texts: { subject: '{Vermieter}', salutation: '{Vermieter}', intro: '', closing: '', greeting: '{Vermieter}' } })
+  const plainView = rentIncreaseLetterView({ ...BASIS, sender: { ...BASIS.sender, name: '' } })
+  expect([v.subject, v.salutation, v.greeting]).toEqual([plainView.subject, plainView.salutation, plainView.greeting])
+})

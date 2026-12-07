@@ -13,8 +13,10 @@
 //   sachlich die Möglichkeit der Klage (§ 558b Abs. 2 BGB) ohne Drohung, Vorauszahlungen unverändert. Schweigen gilt
 //   nirgends als Zustimmung (S8). Dazu eine Zustimmungserklärung zum Zurücksenden.
 // - Indexmiete (§ 557b BGB): beide Indexwerte mit Monat und Basis, bisherige und neue Miete, Änderung in Euro, ab Monat.
-// - Frei ist nur der Zusatzabsatz; alle Pflichtangaben stehen fest.
+// - Frei sind Betreff, Anrede, Einleitung, Schluss und Gruß (#793, shared/rentLetterTexts.ts, eingefroren in `basis.texts`,
+//   ohne die Angabe die Vorgaben) und der Zusatzabsatz (wörtlich); alle Pflichtangaben stehen fest.
 import type { RentComparisonDerivation, RentIncreaseBasis, RentSurveyInfo } from './types'
+import { DEFAULT_RENT_LETTER_TEXTS, mergeRentLetterTexts, resolveRentTemplate, type RentLetterField } from '../../shared/rentLetterTexts.ts'
 import type { LabeledRow } from './letterView'
 import { infoRows } from './letterView'
 import { fmtDate, fmtEuro } from './api'
@@ -68,7 +70,36 @@ export function featureParagraph(cmp: RentComparisonDerivation): string | null {
   return `Die ortsübliche Vergleichsmiete von ${fmtEuro(cmp.centsPerM2)} je m² ergibt sich aus dem Ausgangswert von ${fmtEuro(cmp.baseCentsPerM2)} je m² mit Zu- und Abschlägen für Merkmale der Wohnung (§ 558 Abs. 2 BGB): ${parts.join('; ')}.${roundingText}${ownText}`
 }
 
+// Der Betreff von Mietfuchs je Art, eingesetzt für {Art}.
+export const RENT_LETTER_KIND_SUBJECT = {
+  comparison: 'Mieterhöhungsverlangen nach § 558 BGB, Bitte um Zustimmung',
+  index: 'Anpassung der Miete nach § 557b BGB (Indexmiete)',
+} as const
+
+// Die Werte der Platzhalter (#793), alle aus der eingefrorenen Grundlage.
+export function rentLetterValues(b: Pick<RentIncreaseBasis, 'plan' | 'letter' | 'salutation' | 'premises' | 'sender' | 'letterDate'>): Record<RentLetterField, string> {
+  const p = b.plan
+  return {
+    Art: RENT_LETTER_KIND_SUBJECT[p.kind],
+    Anrede: b.salutation,
+    Mieter: b.letter.recipientName,
+    Wohnung: b.premises.unitName,
+    Objekt: b.premises.address !== '' ? b.premises.address : b.premises.propertyName,
+    BisherigeMiete: p.currentCents === null ? '' : fmtEuro(p.currentCents),
+    NeueMiete: p.newCents === null ? '' : fmtEuro(p.newCents),
+    AbMonat: p.effectiveFrom ? monthLabel(p.effectiveFrom) : '',
+    Vermieter: b.sender.name,
+    Datum: fmtDate(b.letterDate),
+  }
+}
+
 export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetterView {
+  // #793: die freien Texte; ohne `texts` (vor #793) die Vorgaben, die das Schreiben von vorher ergeben.
+  const texts = mergeRentLetterTexts(b.texts)
+  const values = rentLetterValues(b)
+  const own = (block: keyof typeof texts): string => resolveRentTemplate(texts[block], values)
+  // Betreff, Anrede und Gruß fehlen nie: Ergibt ein eigener Text eingesetzt nichts, gilt die Vorgabe.
+  const required = (block: 'subject' | 'salutation' | 'greeting'): string => own(block) || resolveRentTemplate(DEFAULT_RENT_LETTER_TEXTS[block], values)
   const p = b.plan
   // Mehrere Vermieter (Eheleute, Erbengemeinschaft) erklären gemeinsam (Recherche 7.2); ob es mehrere sind, sagt die
   // Angabe im Formular (Durchsicht S3), nicht der Name.
@@ -80,9 +111,10 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
   const effective = p.effectiveFrom ?? ''
   const where = [b.premises.unitName, b.premises.address].filter((x) => x !== '').join(', ')
   const paragraphs: string[] = []
+  const intro = own('intro')
+  if (intro !== '') paragraphs.push(intro)
   let comparables: RentIncreaseLetterView['comparables'] = null
   let consentForm: RentIncreaseLetterView['consentForm'] = null
-  let subject: string
 
   const pre = b.prepayments
   const prepaymentText = pre.flatRateCents > 0
@@ -92,7 +124,6 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
       : ''
 
   if (p.kind === 'comparison') {
-    subject = 'Mieterhöhungsverlangen nach § 558 BGB, Bitte um Zustimmung'
     const cmp = p.comparison
     const m2 = cmp?.areaM2 ?? b.premises.areaM2
     const operating = cmp?.operatingCostsCents ?? null
@@ -157,7 +188,6 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
       ],
     }
   } else {
-    subject = 'Anpassung der Miete nach § 557b BGB (Indexmiete)'
     const ix = p.index
     paragraphs.push(`Im Mietvertrag für die Wohnung ${where} ist eine Indexmiete vereinbart: Die Nettokaltmiete ändert sich im selben Verhältnis wie der vom Statistischen Bundesamt ermittelte Verbraucherpreisindex für Deutschland (§ 557b BGB). Hiermit ${we ? 'machen wir' : 'mache ich'} die Änderung geltend.`)
     if (ix) {
@@ -175,14 +205,16 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
   }
   if (prepaymentText) paragraphs.push(prepaymentText)
   if (b.letter.extraParagraph !== '') paragraphs.push(b.letter.extraParagraph)
+  const closing = own('closing')
+  if (closing !== '') paragraphs.push(closing)
 
   return {
     head: { sender: b.sender.name, senderAddress: b.sender.address, returnLine: b.sender.returnLine, recipient: b.recipient, info: infoRows({ name: b.sender.name, returnLine: b.sender.returnLine, address: b.sender.address, contact: b.sender.contact }, fmtDate(b.letterDate)) },
-    subject,
-    salutation: b.salutation,
+    subject: required('subject'),
+    salutation: required('salutation'),
     paragraphs,
     comparables,
-    greeting: 'Mit freundlichen Grüßen',
+    greeting: required('greeting'),
     signature: b.sender.name,
     footer: b.sender.footer,
     consentForm,

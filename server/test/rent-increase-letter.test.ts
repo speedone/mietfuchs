@@ -79,3 +79,16 @@ test('Schreiben: ohne Namen des Vermieters eine Warnung mit beiden Auswegen, und
   assert.equal(ok(rentIncreaseLetterOf(BASE, 'index', { senderMissing: true })).allLandlordsNamed, true, 'eine gegebene Bestätigung bleibt, wie sie kam')
   assert.deepEqual(fields(rentIncreaseLetterOf({ ...open, allTenantsNamed: false }, 'index', { senderMissing: true })), ['allTenantsNamed'])
 })
+
+test('Grundlage (#793): eingefrorene Texte nur als Texte bekannter Bausteine, sonst ein Satz statt eines Absturzes', () => {
+  const basis = {
+    version: 1, letterDate: '2026-11-20', request: {}, plan: { kind: 'comparison', receivedOn: '2026-11-20' }, letter: { recipientName: 'Anna', comparables: [] },
+    sender: { name: 'Max', address: '' }, recipient: [], salutation: 'Guten Tag Anna,', premises: {}, prepayments: {}, sentPlan: null,
+  }
+  assert.equal(rentIncreaseBasisProblem(basis), null)
+  assert.equal(rentIncreaseBasisProblem({ ...basis, texts: { subject: '{Art}', greeting: 'Viele Grüße' } }), null)
+  assert.equal(rentIncreaseBasisProblem({ ...basis, letter: { ...basis.letter, texts: { closing: '' } } }), null)
+  for (const bad of [{ texts: 'Hallo' }, { texts: { subject: 3 } }, { texts: { verlangen: 'x' } }, { texts: null }, { letter: { ...basis.letter, texts: { intro: 5 } } }, { letter: { ...basis.letter, texts: [] } }]) {
+    assert.match(rentIncreaseBasisProblem({ ...basis, ...bad }) ?? '', /^Dieses Schreiben stammt aus einer anderen Fassung/, JSON.stringify(bad))
+  }
+})

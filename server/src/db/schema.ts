@@ -14,6 +14,7 @@ import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex
 import type {
   ArchiveReason,
   CaretakerTask,
+  RentLetterBlock,
   UnitUsage,
   BrowserId,
   AgreedOtherwise,
@@ -159,6 +160,8 @@ const AI_JSON_MODES = exactly<AiJsonMode>()(['auto', 'schema', 'object', 'prompt
 const AI_SLOT_NAMES = exactly<AiSlotName>()(['text', 'images'] as const)
 // Die Bausteine des Anschreibens und die Wahl der Anpassung (#415); Beschriftungen in shared/letter.ts.
 export const LETTER_BLOCKS = exactly<LetterBlock>()(['subject', 'salutation', 'intro', 'credit', 'creditMovedOut', 'backPayment', 'balanced', 'adjustSuggestion', 'adjustCustom', 'receipts', 'attachments', 'closing', 'greeting', 'signature', 'paymentPurpose'] as const)
+// Die freien Texte des Schreibens einer Mieterhöhung (#793); Beschriftungen in shared/rentLetterTexts.ts.
+export const RENT_LETTER_BLOCKS = exactly<RentLetterBlock>()(['subject', 'salutation', 'intro', 'closing', 'greeting'] as const)
 export const LETTER_ADJUSTMENT_MODES = exactly<LetterAdjustmentMode>()(['none', 'suggestion', 'custom'] as const)
 // Die Regel, nach der eine aufgeteilte Rechnung ihre Teile ergibt (#455); weitere kommen in 1.x mit eigener Bedingung.
 export const SOURCE_RULES = exactly<SourceRule>()(['days'] as const)
@@ -2631,6 +2634,40 @@ export const propertyLetterTexts = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.propertyId, t.block] }),
     oneOf('property_letter_texts_block_known', 'block', LETTER_BLOCKS),
+  ],
+)
+
+// Die Vorlagen der freien Texte im Schreiben einer Mieterhöhung (#793), wie die des Anschreibens: eine Tabelle je
+// Ebene, eine Zeile je Baustein. Keine Zeile heißt „die Ebene darüber gilt“; ein leerer Text bei Einleitung und Schluss
+// heißt weglassen. Die Platzhalter prüft shared/rentLetterTexts.ts vor dem Schreiben. Die Texte des einzelnen Schreibens
+// stehen nicht hier, sondern frieren mit dem Verlangen ein (`rent_increases.basis`).
+export const rentLetterTexts = sqliteTable(
+  'rent_letter_texts',
+  {
+    // Getrennt nach Art (#793, Durchsicht S1): das Verlangen nach § 558 BGB und die Erklärung nach § 557b BGB.
+    kind: text('kind', { enum: RENT_INCREASE_KINDS }).notNull(),
+    block: text('block', { enum: RENT_LETTER_BLOCKS }).notNull(),
+    text: text('text').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.kind, t.block] }),
+    oneOf('rent_letter_texts_kind_known', 'kind', RENT_INCREASE_KINDS),
+    oneOf('rent_letter_texts_block_known', 'block', RENT_LETTER_BLOCKS),
+  ],
+)
+
+export const propertyRentLetterTexts = sqliteTable(
+  'property_rent_letter_texts',
+  {
+    propertyId: text('property_id').notNull().references(() => properties.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: RENT_INCREASE_KINDS }).notNull(),
+    block: text('block', { enum: RENT_LETTER_BLOCKS }).notNull(),
+    text: text('text').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.propertyId, t.kind, t.block] }),
+    oneOf('property_rent_letter_texts_kind_known', 'kind', RENT_INCREASE_KINDS),
+    oneOf('property_rent_letter_texts_block_known', 'block', RENT_LETTER_BLOCKS),
   ],
 )
 

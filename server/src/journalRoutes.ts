@@ -128,6 +128,8 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'PUT /api/properties/:id/period': s('Abrechnungszeitraum geändert', 'properties'),
   'PUT /api/letter-texts': s('Texte des Anschreibens geändert'),
   'PUT /api/properties/:id/letter-texts': s('Texte des Anschreibens für das Objekt geändert'),
+  'PUT /api/rent-letter-texts/:kind': s('Texte des Schreibens zur Mieterhöhung geändert'),
+  'PUT /api/properties/:id/rent-letter-texts/:kind': s('Texte des Schreibens zur Mieterhöhung für das Objekt geändert'),
   // #415, Teil 2b: Logo und Briefpapier; Dateien kommen mit derselben Anfrage (hochladen, ersetzen, entfernen).
   'PUT /api/letter-design': s('Logo und Briefpapier geändert'),
   'PUT /api/properties/:id/letter-design': s('Logo und Briefpapier für das Objekt geändert', 'properties'),

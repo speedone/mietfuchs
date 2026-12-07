@@ -1471,6 +1471,22 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   `bgb.rent-survey-update-years` (§ 558d Abs. 2, nur Warnung zum Alter eines Mietspiegels). `refusals` im Plan: die Sätze,
   die `blocked`/`incomplete`/`notYet` begründen (Ablehnung beim Versand). Verlauf: je Route ein Satz, die Antwort mit eigenem
   (`retitleCurrentGroup`). Tests: api-mieterhoehung-schreiben.test.ts (auch Rücksprung und Backup), rent-increase-letter.test.ts.
+- **Eigene Texte im Schreiben** (#793, [shared/rentLetterTexts.ts](../../shared/rentLetterTexts.ts),
+  [db/rentLetterTexts.ts](db/rentLetterTexts.ts)): frei sind Betreff, Anrede, Einleitung (vor dem Verlangen), Schluss (nach
+  dem Zusatzabsatz) und Gruß, mit Platzhaltern (`RENT_LETTER_FIELDS`: `{Art}`, `{Anrede}`, `{Mieter}`, `{Wohnung}`,
+  `{Objekt}`, `{BisherigeMiete}`, `{NeueMiete}`, `{AbMonat}`, `{Vermieter}`, `{Datum}`); ein unbekannter Platzhalter oder
+  eine einzelne Klammer ist eine Meldung am Feld (`texts.<Baustein>`). Fest bleibt alles, was das Verlangen trägt
+  (Verlangen, Begründung, Herleitung, qualifizierter Mietspiegel, Kappungsgrenze, Fristen, Stellplatz, Vorauszahlungen,
+  Zustimmungserklärung), auch Unterschrift und Zusatzabsatz (wörtlich, ohne Platzhalter, nur je Schreiben). Ebenen:
+  Vorgabe (`DEFAULT_RENT_LETTER_TEXTS`, ergibt das Schreiben wie vor #793), Vorlage aller Objekte (`rent_letter_texts`,
+  `GET`/`PUT /api/rent-letter-texts/:kind`), Objekt (`property_rent_letter_texts`,
+  `PUT /api/properties/:id/rent-letter-texts/:kind`, `GET` mit `?property=`), Schreiben (`letter.texts`, nur eigene, ohne eigene fehlt das Feld). Im `PUT` heißt `null` „Zeile
+  weg“, leer bei Betreff, Anrede und Gruß ebenso, leer bei Einleitung und Schluss „weglassen“. Die Vorlagen sind je Art
+  getrennt (`:kind` = `comparison` oder `index`, sonst 404); `POST …/rent-increases` nimmt die der Art des Verlangens. Beim Anlegen friert
+  `basis.texts` die zusammengeführten Texte mit Platzhaltern ein (`mergeRentLetterTexts`); eine spätere Änderung der
+  Vorlage ändert ein angelegtes Schreiben nicht. Ohne `basis.texts` (vor #793) gelten die Vorgaben. Eingesetzt wird erst
+  beim Drucken aus `basis` (`rentLetterValues` in client/src/rentIncreaseLetter.ts). Tests: rent-letter-texts.test.ts,
+  api-mieterhoehung-schreiben.test.ts („#793 Eigene Texte“).
 
 ## Kontoauszug (#188)
 

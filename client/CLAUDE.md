@@ -1138,6 +1138,20 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   seitlichen Ränder zurück, ohne Mindesthöhe und ohne eigenen Seitenumbruch. Ohne `canPagePaper` druckt es wie ohne
   Briefpapier, das Fenster sagt es (`PAPER_BROWSER_NOTE`), und für die Prüfung des Absenders zählt das Briefpapier dann
   nicht. Geprüft im Fall `mieterhoehung-briefpapier` von scripts/print-width-check.mjs.
+  **Eigene Texte** (#793, Logik in [rentLetterTextsForm.ts](src/rentLetterTextsForm.ts), Felder in
+  [RentLetterTextFields.tsx](src/components/RentLetterTextFields.tsx)): Unter dem Zusatzabsatz „Texte des Schreibens“, je
+  Baustein der geltende Text mit seiner Ebene („Es gilt: …“), Chips der Platzhalter, „Vorlage wiederherstellen“ (nur mit
+  eigenem Text; in den Einstellungen „Vorgabe wiederherstellen“), „Vorlage des Objekts entfernen“ (wenn die Ebene Objekt
+  gilt, schickt `null`), eine Warnung bei Betrag, Prozent, Monat oder Jahr ohne Platzhalter (`rentTextWarnings`) und
+  Vorschau mit den Werten der Rechnung (`rentTextPreviewValues`). Darüber `fixedPartsNote(kind)` (warum der Rest fest ist)
+  und `freeTextHint(kind)` (Vergleichsmiete: VIII ZR 108/20 Rn. 18; Indexmiete: § 557b Abs. 3 BGB). Die Vorlagen der Art
+  lädt das Fenster nach (`GET /api/rent-letter-texts/:kind?property=`, nicht Teil von `value`); bis sie da sind, ist
+  „Schreiben als Entwurf anlegen“ gesperrt, ein Ladefehler bietet „Erneut versuchen“. Die eigenen Texte stehen in `letter.texts` und damit in
+  `value`. „Als Vorlage für dieses Objekt speichern“ schreibt sie an das Objekt und leert sie im Schreiben. Die Vorlage
+  aller Objekte bearbeiten je Art die Karten „Schreiben zur Mieterhöhung bis zur Vergleichsmiete“ und „… bei Indexmiete“
+  der Einstellungen
+  ([RentLetterTemplateCard.tsx](src/components/RentLetterTemplateCard.tsx)), geschickt wird nur das Geänderte
+  (`rentTextChanges`).
 - **Aufstellung der Kaution als Brief** (#228, [DepositLetter.tsx](src/components/DepositLetter.tsx), Text in
   [depositLetter.ts](src/depositLetter.ts)): „Aufstellung drucken“ im Fenster „Kaution“ druckt nach demselben Muster
   (`LetterHead`, `useLetterDesign` aus RentIncreaseLetter.tsx, Blatt am Ende von body, `print-deposit` in letter.css).
