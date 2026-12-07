@@ -748,6 +748,13 @@ describe('Rückfrage nach derselben Rechnung', () => {
     expect(sameCostOf([rechnung], body(-5745), 'p', 2026)).toEqual([])
     expect(sameCostOf([rechnung, gutschrift], body(84000), 'p', 2026).map((i) => i.id)).toEqual(['r'])
   })
+  // Praxistest 0.22: zweite Heizöl-Lieferung desselben Lieferanten, mit Rechnungsdatum aus dem Formular
+  test('Praxistest 0.22: eine zweite Lieferung mit anderem Rechnungsdatum fragt nicht', () => {
+    const maerz = { id: 'm', propertyId: 'p', period: calendarPeriod(2025), category: 'Heizung und Warmwasser', description: 'Heizöl', vendor: 'Ölhandel', amountCents: 315000, invoiceDate: '2025-03-12' }
+    const oktober = (invoiceDate: string) => ({ category: 'Heizung und Warmwasser', description: 'Heizöl Lieferung', vendor: 'Ölhandel', amountCents: 408000, invoiceDate })
+    expect(sameCostOf([maerz], oktober('2025-10-20'), 'p', 2025)).toEqual([])
+    expect(sameCostOf([maerz], oktober('2025-03-12'), 'p', 2025).map((i) => i.id)).toEqual(['m'])
+  })
   // #721: Die Rückfrage kam bei „Wartung Ölheizung“ gegen „Heizöl“ und bei Wartungen an verschiedenen Wohnungen.
   test('#721: Heizung mit anderem Betrag und anderer Beschreibung fragt nicht, mit gleichem Betrag schon', () => {
     const oel = { id: 'o', propertyId: 'p', period: calendarPeriod(2026), category: 'Heizung und Warmwasser', description: 'Heizöl 2.300 Liter', amountCents: 218500 }

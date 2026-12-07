@@ -1199,14 +1199,14 @@ export function categoryNotice(category: string, year: number, cableBuiltBeforeD
 // Kostenart (Befund gegen 0.10.0-rc.1); sonst riet die Rückfrage, statt der Gutschrift die
 // vorhandene Rechnung zu bearbeiten.
 export function sameCostOf<T extends DuplicateItem>(
-  items: readonly T[], body: { category: string, description: string, vendor?: string, amountCents: number | null } & Pick<CostQuery, 'key' | 'directUnitId' | 'heatingPart'>,
+  items: readonly T[], body: { category: string, description: string, vendor?: string, amountCents: number | null } & Pick<CostQuery, 'key' | 'directUnitId' | 'heatingPart' | 'invoiceDate'>,
   propertyId: string | null | undefined, period: number | PeriodKey,
 ): T[] {
   // #721: Schlüssel, Wohnung der Direktzuordnung und Teil der Heizkosten gehen mit; die Regel nimmt damit Wartungen an
   // verschiedenen Wohnungen und Heizpositionen aus, die nichts verbindet.
   return sameCostCandidates(items, {
     propertyId, period: typeof period === 'number' ? calendarPeriod(period) : period, category: body.category, description: body.description, vendor: body.vendor, amountCents: body.amountCents,
-    key: body.key, directUnitId: body.directUnitId, heatingPart: body.heatingPart,
+    key: body.key, directUnitId: body.directUnitId, heatingPart: body.heatingPart, invoiceDate: body.invoiceDate,
   })
 }
 

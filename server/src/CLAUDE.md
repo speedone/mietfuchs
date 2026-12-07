@@ -2178,7 +2178,10 @@ mit (Durchsicht von #757), weil die Belegbuchung ohne Betrag fragt und Heizposit
 Jahresrechnung und brutto gegen netto (Durchsicht von #721, M2) fragen so weiter. Still bleiben nur zwei Positionen, von
 denen eine erkennbar kein Brennstoff ist (anderer Teil, Wartung, Schornsteinfeger, Messdienst, Betriebsstrom), mit
 verschiedenem Rechnungssteller, nicht ähnlicher Beschreibung und anderem Betrag; mit demselben Rechnungssteller fragen auch
-Wartung und Reparatur weiter. Die Regel findet nur Kandidaten, entscheiden tut der Vermieter. Sie fragen
+Wartung und Reparatur weiter. Zwei Lieferungen eines gelieferten Brennstoffs (Heizöl, Pellets, Flüssiggas, Holz, Kohle)
+mit verschiedenem Betrag verbindet nichts außer demselben Betrag, wenn beide verschiedene Rechnungsdaten tragen oder mit
+verschiedenen Lieferungen verknüpft sind (`separateDeliveries`, Praxistest 0.22); die Schätzung aus dem Vorjahr hat beides
+nicht und fragt weiter. Die Regel findet nur Kandidaten, entscheiden tut der Vermieter. Sie fragen
 `alreadyCarried`, der Vorschlag jeder Zeile einer Auswertung (`describeAssessment`, nicht vorab
 angehakt), das Kostenformular beim Anlegen („Stattdessen … bearbeiten“) und der Hinweis
 `cost.possible-duplicate`. Dieser kommt nur, wenn eine Position der Gruppe keinen Beleg hat und
