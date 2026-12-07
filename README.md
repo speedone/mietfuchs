@@ -46,7 +46,7 @@ System und Ratgeber zur Nebenkostenabrechnung (Frist, Vorlage, umlagefähige Kos
 | --- | --- |
 | [![Abrechnung](docs/screenshots/abrechnung.png)](docs/screenshots/abrechnung.png) | [![Steuer / Anlage V](docs/screenshots/steuer.png)](docs/screenshots/steuer.png) |
 
-<sub>Alle Abbildungen zeigen frei erfundene Beispieldaten. Weitere Ansichten (Mietkonto, Belege, Kosten, Zähler …)
+<sub>Alle Abbildungen zeigen frei erfundene Beispieldaten. Weitere Ansichten (Mietkonto, Unterlagen, Kosten, Zähler …)
 unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 
 ## Funktionen
@@ -89,7 +89,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 📄 **Fertige Abrechnung** je Mieter mit Saldo, Zahlungsaufforderung, §35a-Bescheinigung und Vorschlag zur Vorauszahlungsanpassung (§560 BGB), auf Wunsch mit QR-Code zum Bezahlen einer Nachzahlung; Druck oder PDF
 - 🔍 **Rechenweg** jeder Zeile aufklappbar; eine Abrechnung wird vor dem Versand abgeschlossen und eingefroren, der Versand danach mit Datum festgehalten, spätere Abweichungen zeigt Mietfuchs je Mieter
 - ⏰ **Fristen im Blick:** „Demnächst fällig“ im Cockpit mit Abrechnungs- und Einwendungsfrist (§556 BGB), Kaution nach Auszug, Eichfristen und den Fristen der Mieterhöhung; ab dem zweiten Objekt auf Wunsch über alle Objekte, mit dem Stand jeder Abrechnung
-- 📈 **Mieterhöhung:** bis zur Vergleichsmiete mit Kappungsgrenze (§558 BGB), auf Wunsch mit Zu- und Abschlägen für Merkmale der Wohnung, oder als Indexanpassung (§557b BGB) gerechnet, mit Schreiben zum Drucken und Vergleichswohnungen aus dem eigenen Bestand; nach Zustimmung bzw. bei der Indexmiete mit dem Versand landet die neue Miete in der Staffel
+- 📈 **Mieterhöhung:** bis zur Vergleichsmiete mit Kappungsgrenze (§558 BGB), auf Wunsch mit Zu- und Abschlägen für Merkmale der Wohnung, oder als Indexanpassung (§557b BGB) gerechnet, mit Schreiben zum Drucken (Betreff, Anrede und eigene Absätze auf Wunsch selbst formuliert) und Vergleichswohnungen aus dem eigenen Bestand; nach Zustimmung bzw. bei der Indexmiete mit dem Versand landet die neue Miete in der Staffel
 - 🏦 **Kontoauszug einlesen:** camt oder MT940 der Bank, Mieteingänge per IBAN vorgeschlagen und mit einer Bestätigung gebucht; auf einem Mischkonto bleibt Privates nur Tagessumme, und Kontoauszüge gehen nie an eine KI
 - 💶 **Mietkonto:** Soll/Ist je Monat, Rückstand erst ab dem Fälligkeitstag je Mietverhältnis (nach Gesetz oder Vertrag, mit den Feiertagen des Bundeslands am Objekt), pünktliche Mieten mit „Monate als bezahlt erfassen“ in einem Schritt, auch rückwirkend; Ein- und Auszug im Lauf eines Monats nach Kalendertagen; Auszug und Zahlungserinnerung je Mieter als Brief; bei Rückstand fragt das Abschließen, ob gezahlte oder vereinbarte Vorauszahlungen gelten
 - 🏪 **Gewerbe mit Umsatzsteuer:** Laden, Praxis oder Büro mit Option abrechnen, netto mit Umsatzsteuer, als Rechnung mit Nummer und über 250 € als E-Rechnung; wer nur Wohnungen vermietet, merkt davon nichts
@@ -115,8 +115,8 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 
 **Hilfe und Betrieb**
 
-- 💡 **Hinweise statt Rätselraten:** Mietfuchs erklärt, was auffällt, wo es eine gibt mit Rechtsgrundlage, und mit einem Lexikon der Fachbegriffe
-- 🧭 **Anleitungen je Vermietungsart:** vom Haus mit Einliegerwohnung über die vermietete Eigentumswohnung bis zum Mieterwechsel mit Leerstand, zur Kaution und zum Kontoauszug
+- 💡 **Hinweise statt Rätselraten:** Mietfuchs erklärt, was auffällt, mit Rechtsgrundlage, wo es eine gibt, und mit einem Lexikon der Fachbegriffe
+- 🧭 **Anleitungen je Vermietungsart:** vom Haus mit Einliegerwohnung über die vermietete Eigentumswohnung und den Laden mit Umsatzsteuer bis zum Mieterwechsel mit Leerstand, zur Kaution, zum Kontoauszug und zu den Rauchwarnmeldern
 - 🔒 **100 % lokal:** keine Cloud, kein Tracking, kein externer Dienst (außer der Update-Prüfung, wenn du sie erlaubst)
 - 🔑 **Passwort im Heimnetz:** Sobald andere Geräte Mietfuchs erreichen, fragt es nach einem Passwort; auf dem eigenen Rechner allein nicht
 - 🪟 **Eigenes Programm für Windows und macOS** mit eigenem Fenster, auf Wunsch verschlüsselt verbunden mit einem Mietfuchs auf NAS oder Raspberry Pi (direkt oder über Caddy); unter Linux, auf dem Raspberry Pi und in Docker im Browser
