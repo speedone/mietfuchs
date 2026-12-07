@@ -184,6 +184,8 @@ test('S1 Messdienst: Angabe 90,00 über 19/119 des Einzelbetrags (77,90): Warnun
   assert.equal(w.level, 'warning')
   assert.match(w.text, /90,00 €/)
   assert.match(w.text, /77,90 €/)
+  // Praxistest 0.22: ohne Geschlecht des Mieters.
+  assert.doesNotMatch(w.text, /\bseinem\b/)
 })
 
 test('S1 Messdienst: Angaben über der Steuer der Position (77,90 bei 50,00) sperren mit Fehler', () => {

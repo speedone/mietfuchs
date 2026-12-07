@@ -8371,7 +8371,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const rate = Math.max(0, ...(t?.vatMonths ?? []).filter((m) => m.month >= period.from.slice(0, 7) && m.month <= period.to.slice(0, 7)).map((m) => m.wouldBeRate))
         if (own === undefined || single === undefined || rate === 0) return
         const most = Math.round(single * rate / (100 + rate))
-        if (own > most) warn('vat.amounts-vat-high', `„${item.description}“: Für ${t?.tenantName ?? r.key} ist eine Umsatzsteuer von ${fmtCents(own)} eingetragen, mehr als ${rate} % in seinem Einzelbetrag von ${fmtCents(single)} enthalten sein können (${fmtCents(most)}). Prüfen Sie die Angabe aus der Abrechnung des Messdienstes.`, itemSubject(item))
+        if (own > most) warn('vat.amounts-vat-high', `„${item.description}“: Für ${t?.tenantName ?? r.key} ist eine Umsatzsteuer von ${fmtCents(own)} eingetragen, mehr als ${rate} % im Einzelbetrag dieses Mietverhältnisses von ${fmtCents(single)} enthalten sein können (${fmtCents(most)}). Prüfen Sie die Angabe aus der Abrechnung des Messdienstes.`, itemSubject(item))
       })
     }
     const withInputVat = (k: number): boolean => inputVat !== 0 || ownVatOf(k) !== undefined
@@ -12630,14 +12630,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const where = stock
         ? 'Tragen Sie die enthaltene Umsatzsteuer an den Brennstoffpositionen der Lieferungen ein und in der Karte „Vorrat“ die im Anfangsbestand, auch „keine“.'
         : 'Tragen Sie die enthaltene Umsatzsteuer an den Heizpositionen dieser Anlage ein, auch „keine“.'
-      warn('vat.input-unknown', `„${d.label}“: Die darin enthaltene Umsatzsteuer lässt sich nicht bestimmen, denn ${stock ? 'eine Lieferung oder der Anfangsbestand im Vorrat nennt' : 'eine Position, aus der die Zeile folgt, nennt'} sie nicht. Die Zeile trifft auch ${andList(d.names)}, ${one ? 'der' : 'die'} mit Umsatzsteuer abgerechnet ${one ? 'wird' : 'werden'}; ${one ? 'ihm' : 'ihnen'} werden die Kosten ohne die darin enthaltene Steuer umgelegt (BGH XII ZR 29/24 Rn. 19). ${where} Bis dahin lässt sich die Abrechnung nicht abschließen.`,
+      warn('vat.input-unknown', `„${d.label}“: Die darin enthaltene Umsatzsteuer lässt sich nicht bestimmen, denn ${stock ? 'eine Lieferung oder der Anfangsbestand im Vorrat nennt' : 'eine Position, aus der die Zeile folgt, nennt'} sie nicht. Die Zeile trifft auch ${one ? 'das Mietverhältnis' : 'die Mietverhältnisse'} von ${andList(d.names)}, ${one ? 'das' : 'die'} mit Umsatzsteuer abgerechnet ${one ? 'wird' : 'werden'}; ${one ? 'ihm' : 'ihnen'} werden die Kosten ohne die darin enthaltene Steuer umgelegt (BGH XII ZR 29/24 Rn. 19). ${where} Bis dahin lässt sich die Abrechnung nicht abschließen.`,
         d.subject)
     }
     for (const [id, names] of hits) {
       const item = itemById.get(id)
       if (!item) continue
       const one = names.length === 1
-      warn('vat.input-unknown', `„${item.description}“: Die darin enthaltene Umsatzsteuer ist nicht angegeben. Die Position wird auch auf ${andList(names)} verteilt, ${one ? 'der' : 'die'} mit Umsatzsteuer abgerechnet ${one ? 'wird' : 'werden'}; ${one ? 'ihm' : 'ihnen'} werden die Kosten ohne die darin enthaltene Steuer umgelegt (BGH XII ZR 29/24 Rn. 19), und ohne die Angabe lässt sich dieser Betrag nicht rechnen. Tragen Sie an der Position unter „Darin enthaltene Umsatzsteuer“ den Betrag ein, auch „keine“. Bis dahin lässt sich die Abrechnung nicht abschließen.`, itemSubject(item))
+      warn('vat.input-unknown', `„${item.description}“: Die darin enthaltene Umsatzsteuer ist nicht angegeben. Die Position wird auch auf ${one ? 'das Mietverhältnis' : 'die Mietverhältnisse'} von ${andList(names)} verteilt, ${one ? 'das' : 'die'} mit Umsatzsteuer abgerechnet ${one ? 'wird' : 'werden'}; ${one ? 'ihm' : 'ihnen'} werden die Kosten ohne die darin enthaltene Steuer umgelegt (BGH XII ZR 29/24 Rn. 19), und ohne die Angabe lässt sich dieser Betrag nicht rechnen. Tragen Sie an der Position unter „Darin enthaltene Umsatzsteuer“ den Betrag ein, auch „keine“. Bis dahin lässt sich die Abrechnung nicht abschließen.`, itemSubject(item))
     }
   }
   inputUnknownNotices()

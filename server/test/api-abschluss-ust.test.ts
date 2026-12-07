@@ -43,6 +43,10 @@ test('Position ohne Steuerangabe sperrt den Abschluss für alle: 409 nennt Posit
     await s.api('/api/costItems', { method: 'POST', body: JSON.stringify(item({})) })
     const live = await s.api<Settlement>('/api/settlement/2025')
     assert.ok((live.notices ?? []).some((n) => n.code === 'vat.input-unknown'), 'Vorbedingung: Fehler vat.input-unknown')
+    // Praxistest 0.22: ohne Geschlecht des Mieters („der …; ihm“ las sich bei einer Mieterin falsch).
+    const text = (live.notices ?? []).find((n) => n.code === 'vat.input-unknown')?.text ?? ''
+    assert.doesNotMatch(text, /, der mit Umsatzsteuer/)
+    assert.match(text, /auf das Mietverhältnis von Bäckerei Korn verteilt, das mit Umsatzsteuer abgerechnet wird/)
     const res = await send('/api/settlement/2025/close', 'POST', {})
     assert.equal(res.status, 409)
     const body = await jsonOf<Question>(res)

@@ -813,7 +813,7 @@
  },
  {
   "code": "vat.input-unknown",
-  "text": "„Allgemeinstrom“: Die darin enthaltene Umsatzsteuer ist nicht angegeben. Die Position wird auch auf t-laden verteilt, der mit Umsatzsteuer abgerechnet wird; ihm werden die Kosten ohne die darin enthaltene Steuer umgelegt (BGH XII ZR 29/24 Rn. 19), und ohne die Angabe lässt sich dieser Betrag nicht rechnen. Tragen Sie an der Position unter „Darin enthaltene Umsatzsteuer“ den Betrag ein, auch „keine“. Bis dahin lässt sich die Abrechnung nicht abschließen."
+  "text": "„Allgemeinstrom“: Die darin enthaltene Umsatzsteuer ist nicht angegeben. Die Position wird auch auf das Mietverhältnis von t-laden verteilt, das mit Umsatzsteuer abgerechnet wird; ihm werden die Kosten ohne die darin enthaltene Steuer umgelegt (BGH XII ZR 29/24 Rn. 19), und ohne die Angabe lässt sich dieser Betrag nicht rechnen. Tragen Sie an der Position unter „Darin enthaltene Umsatzsteuer“ den Betrag ein, auch „keine“. Bis dahin lässt sich die Abrechnung nicht abschließen."
  },
  {
   "code": "vat.status-missing",
