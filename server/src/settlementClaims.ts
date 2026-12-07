@@ -156,19 +156,29 @@ export function invoiceFactsIn(settlement: unknown, heating: boolean, archive?: 
   return result
 }
 
-// „davon Umsatzsteuer“ je Zahlung (Plan E16): die Steuer des Saldos im Verhältnis des kumulierten Gezahlten, so dass die
-// Zahlung, die den Posten ausgleicht, genau den Rest der Steuer trägt (kein Restcent geht verloren). Jede Zahlung behält
-// ihr Datum: Die Steuer der Nachzahlung entsteht mit der Zahlung, nicht mit der Abrechnung.
-export function paymentVat(dueCents: number, dueVatCents: number, payments: readonly { cents: number }[]): number[] {
+// „davon Umsatzsteuer“ je Zahlung (Plan E16): die Steuer des Ergebnisses im Verhältnis des kumulierten Gezahlten, so dass
+// die Zahlung, die den Posten ausgleicht, genau den Rest der Steuer trägt (kein Restcent geht verloren). Jede Zahlung
+// behält ihr Datum: Die Steuer der Nachzahlung entsteht mit der Zahlung, nicht mit der Abrechnung.
+// Integrationsdurchsicht Geld S1-10, M3: Die Zahlungen zählen nach Datum (im Posten stehen zugeordnete vorn), mit
+// Vorzeichen, und das Kumulierte gilt nur bis zum Ergebnis und nur in seiner Richtung: Steuer bis heute =
+// round(begrenzt(kumuliert) × Steuer / Ergebnis). Was darüber hinaus gezahlt und zurückgezahlt wird, trägt keine Steuer,
+// ebenso eine Zahlung gegen die Richtung des Ergebnisses (nach dem Wiederöffnen gilt das jeweils aktuelle Ergebnis; die
+// Steuer der früheren Fassung regelt deren Berichtigung). Die Liste kommt in der Reihenfolge der Eingabe zurück.
+export function paymentVat(dueCents: number, dueVatCents: number, payments: readonly { cents: number; date: string }[]): number[] {
+  const out = payments.map(() => 0)
+  if (dueCents === 0) return out
+  const order = payments.map((p, i) => ({ p, i })).sort((x, y) => compareText(x.p.date, y.p.date) || x.i - y.i)
+  const bounded = (cum: number) => (dueCents > 0 ? Math.min(Math.max(cum, 0), dueCents) : Math.max(Math.min(cum, 0), dueCents))
+  const share = (part: number) => { const x = (part * dueVatCents) / dueCents; return Math.sign(x) * Math.round(Math.abs(x)) + 0 }
   let cum = 0
   let before = 0
-  return payments.map((p) => {
+  for (const { p, i } of order) {
     cum += p.cents
-    const now = dueCents === 0 ? 0 : Math.round((Math.min(Math.abs(cum), Math.abs(dueCents)) * Math.abs(dueVatCents)) / Math.abs(dueCents)) * Math.sign(dueVatCents)
-    const vat = now - before
+    const now = share(bounded(cum))
+    out[i] = now - before
     before = now
-    return vat
-  })
+  }
+  return out
 }
 
 // Die Steuer der Zahlungen aus der Abrechnung je Mietverhältnis, deren Tag im Jahr liegt (#316, S1-6c, Durchsicht M2):
