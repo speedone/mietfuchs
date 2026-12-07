@@ -1138,6 +1138,16 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   seitlichen Ränder zurück, ohne Mindesthöhe und ohne eigenen Seitenumbruch. Ohne `canPagePaper` druckt es wie ohne
   Briefpapier, das Fenster sagt es (`PAPER_BROWSER_NOTE`), und für die Prüfung des Absenders zählt das Briefpapier dann
   nicht. Geprüft im Fall `mieterhoehung-briefpapier` von scripts/print-width-check.mjs.
+  **Eigene Texte** (#793, Logik in [rentLetterTextsForm.ts](src/rentLetterTextsForm.ts), Felder in
+  [RentLetterTextFields.tsx](src/components/RentLetterTextFields.tsx)): Unter dem Zusatzabsatz „Texte des Schreibens“, je
+  Baustein der geltende Text mit seiner Ebene („Es gilt: …“), Chips der Platzhalter, „Vorgabe wiederherstellen“ (nur mit
+  eigenem Text) und Vorschau mit den Werten der Rechnung (`rentTextPreviewValues`). Darüber `FIXED_PARTS_NOTE` (warum der
+  Rest fest ist) und `FREE_TEXT_HINT` (VIII ZR 108/20, gilt für alle freien Texte). Die Vorlagen lädt das Fenster nach
+  (`GET /api/rent-letter-texts?property=`, nicht Teil von `value`); die eigenen Texte stehen in `letter.texts` und damit in
+  `value`. „Als Vorlage für dieses Objekt speichern“ schreibt sie an das Objekt und leert sie im Schreiben. Die Vorlage
+  aller Objekte bearbeitet die Karte „Schreiben zur Mieterhöhung“ der Einstellungen
+  ([RentLetterTemplateCard.tsx](src/components/RentLetterTemplateCard.tsx)), geschickt wird nur das Geänderte
+  (`rentTextChanges`).
 - **Aufstellung der Kaution als Brief** (#228, [DepositLetter.tsx](src/components/DepositLetter.tsx), Text in
   [depositLetter.ts](src/depositLetter.ts)): „Aufstellung drucken“ im Fenster „Kaution“ druckt nach demselben Muster
   (`LetterHead`, `useLetterDesign` aus RentIncreaseLetter.tsx, Blatt am Ende von body, `print-deposit` in letter.css).

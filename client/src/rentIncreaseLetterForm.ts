@@ -7,6 +7,7 @@ import type { Checked, Problem } from './formProblems'
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import { parseNumberDe } from './numbers'
 import { monthLabel, parseMonthText } from './monthText'
+import { FREE_TEXT_HINT, emptyRentTexts, ownRentTextsBody, rentTextProblems, type RentOwnTexts } from './rentLetterTextsForm'
 import { RENT_COMPARABLES, SENDER_MISSING_SEND, rentIncreaseLetterOf, surveyStale } from '../../shared/rentIncreaseLetter.ts'
 
 export type RentSurveyValue = { name: string; asOf: string; field: string; low: string; high: string; availableAt: string }
@@ -28,6 +29,8 @@ export type RentLetterValue = {
   allLandlordsNamed: boolean
   allTenantsNamed: boolean
   extraParagraph: string
+  // #793: eigene Texte nur für dieses Schreiben (`null` je Baustein: es gilt die Vorlage), rentLetterTextsForm.ts.
+  texts: RentOwnTexts
 }
 // Die Spanne der Vergleichsmiete aus den Eingaben der Rechnung, als Texte (rentIncreaseForm.ts: `rangeLow`, `rangeHigh`).
 export type RentRangeText = { low: string; high: string }
@@ -40,6 +43,7 @@ export function rentLetterStart(t: Pick<Tenancy, 'tenantName'>, range: RentRange
     expertName: '', expertDate: '', databaseName: '', databaseDate: '',
     comparables: Array.from({ length: RENT_COMPARABLES }, () => ({ unitId: '', address: '', location: '', area: '', perM2: '' })),
     recipientName: t.tenantName, severalLandlords: false, allLandlordsNamed: false, allTenantsNamed: false, extraParagraph: '',
+    texts: emptyRentTexts(),
   }
 }
 
@@ -71,7 +75,7 @@ export function qualifiedSurveyOptions(): { value: RentQualifiedSurveyAnswer | '
     { value: 'unknown', label: 'Weiß nicht' },
   ]
 }
-export const EXTRA_PARAGRAPH_HINT = 'Der einzige frei formulierte Text des Schreibens. Er darf weder die Mietstruktur (etwa Betriebskosten in die Miete nehmen) noch die Vorauszahlungen ändern; sonst kann das ganze Verlangen unwirksam sein (BGH, Urteil vom 16.12.2020, VIII ZR 108/20, Rn. 18 f.).'
+export const EXTRA_PARAGRAPH_HINT = `Ein Absatz nur für dieses Schreiben, wörtlich gedruckt (ohne Platzhalter), vor dem Schluss. ${FREE_TEXT_HINT}`
 export const PARTIES_HINT = 'Das Schreiben muss von allen Vermietern laut Mietvertrag ausgehen und an alle Mieter gerichtet sein. Den Absender ändern Sie in den Einstellungen oder am Objekt.'
 // Ohne Ränder je Druckseite (`canPagePaper` in letterDesignView.ts) druckt das Schreiben wie ohne Briefpapier; derselbe
 // Grund wie auf der Seite Abrechnung, ohne deren Satz zur Fußzeile.
@@ -120,7 +124,10 @@ export function rentLetterInput(v: RentLetterValue, kind: RentIncreaseKind, send
     allLandlordsNamed: v.allLandlordsNamed && !senderMissing,
     allTenantsNamed: v.allTenantsNamed,
     extraParagraph: v.extraParagraph,
+    // #793: nur, wenn eigene Texte gelten; ohne bleibt der Rumpf wie vorher.
+    ...(Object.keys(ownRentTextsBody(v.texts)).length > 0 ? { texts: ownRentTextsBody(v.texts) } : {}),
   }
+  for (const p of rentTextProblems(v.texts)) problems.push(p)
   const checked = rentIncreaseLetterOf(raw, kind, { senderMissing })
   if ('problems' in checked) {
     for (const p of checked.problems) if (!problems.some((x) => x.field === p.field)) problems.push({ field: p.field, text: p.text })

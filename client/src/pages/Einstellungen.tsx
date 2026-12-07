@@ -18,6 +18,7 @@ import { IBAN_LABELS } from '../../../shared/iban.ts'
 import Card from '../components/Card'
 import Field from '../components/Field'
 import LetterTemplateCard from '../components/LetterTemplateCard'
+import RentLetterTemplateCard from '../components/RentLetterTemplateCard'
 import LetterDesignCard from '../components/LetterDesignCard'
 import NetworkCard from '../components/NetworkCard'
 import AccessCard from '../components/AccessCard'
@@ -296,6 +297,7 @@ export default function Einstellungen({ settings, reload, update, onNavigate, on
       </Card>
 
       <LetterTemplateCard reload={reload} />
+      <RentLetterTemplateCard />
       <LetterDesignCard />
 
       <AiSettings settings={settings} reload={reload} jump={jumpAt('ai')} />

@@ -4,7 +4,7 @@
 // Mietverhältnisses mit „Schreiben ansehen“, „Drucken“, „Als versendet speichern“ und der Antwort des Mieters, jeweils mit
 // Rückfrage (server/src/rentIncreaseSave.ts schreibt). Die Formularlogik steht in rentIncreaseForm.ts und
 // rentIncreaseLetterForm.ts, der Text des Schreibens in rentIncreaseLetter.ts; hier wird nur gerendert.
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Property, RentComparableOffer, RentIncreaseDecision, RentIncreaseKind, RentIncreasePlan, RentIncreasePlanView as PlanWithToken, RentIncreaseView, Settings, Tenancy, Unit } from '../types'
 import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { localToday } from '../periodForm'
@@ -30,6 +30,10 @@ import Term from './Term'
 import { NoticeBox } from './Notice'
 import { useFormError } from './ErrorSummary'
 import { todayIso } from '../readingSheet'
+import type { RentLetterBlock, RentLetterTemplates } from '../types'
+import { mergeRentLetterTexts } from '../../../shared/rentLetterTexts.ts'
+import { asRentTemplates, FIXED_PARTS_NOTE, FREE_TEXT_HINT, emptyRentTexts, ownRentTextsBody, rentTextLevel, rentTextPreviewValues, type RentOwnTexts } from '../rentLetterTextsForm'
+import RentLetterTextFields from './RentLetterTextFields'
 
 // Wartezeit nach der letzten Eingabe, bevor neu gerechnet wird.
 const PLAN_DELAY_MS = 250
@@ -99,6 +103,13 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
       .catch(() => { if (alive) setPaper(false) })
     return () => { alive = false }
   }, [propertyId])
+  // #793: die Vorlagen der freien Texte (alle Objekte, dieses Objekt); nachgeladen, nicht Teil von `value`.
+  const [rentTemplates, setRentTemplates] = useState<RentLetterTemplates | null>(null)
+  const [rentTemplatesError, setRentTemplatesError] = useState<string | null>(null)
+  const loadRentTemplates = useCallback(() => api<unknown>(withProperty('/api/rent-letter-texts', propertyId))
+    .then((t) => { setRentTemplates(asRentTemplates(t)); setRentTemplatesError(null) })
+    .catch((e) => setRentTemplatesError(errorText(e))), [propertyId])
+  useEffect(() => { void loadRentTemplates() }, [loadRentTemplates])
   const noSender = nameless ? rentSenderWarning(landlord.landlordName, paper ?? true) : null
   const senderMissing = noSender !== null
   const [plan, setPlan] = useState<PlanWithToken | null>(null)
@@ -193,6 +204,25 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
     return () => clearTimeout(timer)
     // `errors` ändert sich mit jeder Meldung; neu gerechnet wird nur bei geänderten Eingaben.
   }, [value, tenancy.id, stepBase, increases])
+
+  // #793: die eigenen Texte dieses Schreibens als Vorlage des Objekts; danach gelten sie aus der Vorlage.
+  async function saveTextsForProperty() {
+    const problems = rentLetterInput(letter, value.kind, senderMissing)
+    const own = ownRentTextsBody(letter.texts)
+    if ('problems' in problems && problems.problems.some((p) => p.field?.startsWith('texts.') === true)) {
+      errors.report(problems.problems.filter((p) => p.field?.startsWith('texts.') === true))
+      return
+    }
+    if (!propertyId || Object.keys(own).length === 0) return
+    try {
+      await api(`/api/properties/${propertyId}/rent-letter-texts`, { method: 'PUT', body: JSON.stringify({ texts: own }) })
+      await loadRentTemplates()
+      setLetter((old) => ({ ...old, texts: emptyRentTexts() }))
+      toast('Texte als Vorlage für dieses Objekt gespeichert.')
+    } catch (e) {
+      errors.set(errorText(e))
+    }
+  }
 
   // Ein Schreiben als Entwurf: Rechnung mit der Marke des gezeigten Plans, Eingaben des Schreibens geprüft wie auf dem Server.
   async function createDraft() {
@@ -437,7 +467,18 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
           stockOffer={stockOffer} stockError={stockError}
           unavailable={plan ? draftUnavailable(plan) : pending ? RECALCULATING : NOT_CALCULATED}
           noSender={noSender} paperOnly={nameless && paper === true}
-          busy={saving.busy} onCreate={() => void saving.run(createDraft)} />
+          busy={saving.busy} onCreate={() => void saving.run(createDraft)}
+          texts={(
+            <RentLetterTextsSection own={letter.texts} templates={rentTemplates} loadError={rentTemplatesError} errors={errors}
+              values={rentTextPreviewValues({
+                kind: value.kind, recipientName: letter.recipientName, letterSalutation: tenancy.letterSalutation, unitName: unit?.name ?? '',
+                address: property?.address ?? '', propertyName: property?.name ?? '', currentCents: lastPlan.currentCents, newCents: lastPlan.newCents,
+                effectiveFrom: lastPlan.effectiveFrom, landlordName: landlord?.landlordName ?? '', today: localToday(),
+              })}
+              canSaveProperty={propertyId !== undefined} busy={saving.busy}
+              onChange={(f) => setLetter((old) => ({ ...old, texts: f(old.texts) }))}
+              onSaveProperty={() => void saving.run(saveTextsForProperty)} />
+          )} />
       )}
 
       <section aria-label="Verlangen und Erklärungen" className="grid gap-2">
@@ -512,7 +553,42 @@ export function RentIncreasePlanView({ plan }: { plan: RentIncreasePlan }) {
 
 // Die Eingaben für das Schreiben (PR 3): Begründungsmittel mit seinen Angaben, die Frage nach dem qualifizierten
 // Mietspiegel (§ 558a Abs. 3 BGB), Empfänger mit den Bestätigungen zu Vermietern und Mietern, Zusatzabsatz.
-function LetterInputs({ kind, letter, setL, setLetter, errors, plan, sourceLine, stockOffer, stockError, unavailable, noSender, paperOnly, busy, onCreate }: {
+// #793: die freien Texte des Schreibens. Je Baustein der geltende Text (Vorgabe, Vorlage aller Objekte, des Objekts)
+// und darüber ein eigener nur für dieses Schreiben; warum der Rest fest steht, sagt ein Satz mit den Vorschriften.
+function RentLetterTextsSection({ own, templates, loadError, errors, values, canSaveProperty, busy, onChange, onSaveProperty }: {
+  own: RentOwnTexts
+  templates: RentLetterTemplates | null
+  loadError: string | null
+  errors: ReturnType<typeof useFormError<string>>
+  values: Parameters<typeof RentLetterTextFields>[0]['values']
+  canSaveProperty: boolean
+  busy: boolean
+  onChange: (f: (old: RentOwnTexts) => RentOwnTexts) => void
+  onSaveProperty: () => void
+}) {
+  const base = mergeRentLetterTexts(templates?.installation, templates?.property ?? undefined)
+  const layers = { installation: templates?.installation ?? {}, property: templates?.property ?? null }
+  const hasOwn = Object.keys(ownRentTextsBody(own)).length > 0
+  return (
+    <fieldset className="grid gap-2">
+      <legend>Texte des Schreibens</legend>
+      <p className="muted m-0">{FIXED_PARTS_NOTE}</p>
+      <p className="muted m-0">{FREE_TEXT_HINT}</p>
+      {loadError && <NoticeBox level="error" action={`Die Vorlagen der Texte ließen sich nicht laden; es gelten die Vorgaben von Mietfuchs. ${loadError}`} />}
+      <RentLetterTextFields own={own} base={base} levelOf={(b: RentLetterBlock) => rentTextLevel(own, layers, b)}
+        baseLabel="es gilt die Vorlage" values={values} errors={errors} onChange={onChange} />
+      {canSaveProperty && (
+        <div className="flex gap-2 flex-wrap items-center">
+          <button type="button" className="btn secondary" disabled={busy || !hasOwn} onClick={onSaveProperty}>Als Vorlage für dieses Objekt speichern</button>
+          {!hasOwn && <span className="muted">Erst mit eigenem Text in einem Feld.</span>}
+        </div>
+      )}
+    </fieldset>
+  )
+}
+
+function LetterInputs({ kind, letter, setL, setLetter, errors, plan, sourceLine, stockOffer, stockError, unavailable, noSender, paperOnly, busy, onCreate, texts }: {
+  texts: ReactNode
   kind: RentIncreasePlan['kind']
   letter: RentLetterValue
   setL: <K extends keyof RentLetterValue>(key: K, v: RentLetterValue[K]) => void
@@ -665,6 +741,7 @@ function LetterInputs({ kind, letter, setL, setLetter, errors, plan, sourceLine,
       <Field label="Zusatzabsatz" hint={EXTRA_PARAGRAPH_HINT} {...errors.field('extraParagraph')}>
         <textarea rows={3} value={letter.extraParagraph} onChange={(e) => setL('extraParagraph', e.target.value)} />
       </Field>
+      {texts}
       {warnings.map((w, i) => <NoticeBox key={i} level="warning">{w}</NoticeBox>)}
       {/* Ein gesperrter Knopf nennt seinen Grund (#346, Schritt 10, M14); solange Angaben fehlen (#793). */}
       <div className="flex gap-2 flex-wrap items-center">

@@ -44,6 +44,12 @@ Kurzfassung steht im [README](../README.md#funktionen).
    BGB), erstellt das Schreiben zum Drucken und trägt die neue Miete nach Zustimmung bzw. Versand
    in die Staffel ein. Das Cockpit nennt unter „Demnächst fällig“ die nächste Staffelstufe, den
    frühesten Zugang einer Erhöhung und die Zustimmungs- und Klagefrist eines versandten Verlangens.
+   Betreff, Anrede, einen Absatz am Anfang, einen am Ende und den Gruß des Schreibens kannst du selbst formulieren,
+   mit Platzhaltern wie `{Mieter}` oder `{NeueMiete}`: als Vorlage für alle Objekte (Einstellungen, Karte „Schreiben zur
+   Mieterhöhung“), für ein Objekt („Als Vorlage für dieses Objekt speichern“ im Fenster) oder nur für ein Schreiben. Fest
+   bleibt, was das Verlangen trägt (Beträge, Begründung, Kappungsgrenze, Fristen, Vorauszahlungen,
+   Zustimmungserklärung), denn ein Formfehler kann das Verlangen unwirksam machen (§ 558a Abs. 1, § 558b Abs. 3,
+   § 557b Abs. 3 BGB). Ein angelegtes Schreiben behält seine Texte, auch wenn du die Vorlage später änderst.
    Ohne Angabe der Art der Miete bleibt alles, wie es war. Begründest du mit Vergleichswohnungen,
    wählst du je Wohnung unter „Aus deinem Bestand“ eine deiner übrigen vermieteten Wohnungen, auch
    aus anderen Objekten: Mietfuchs übernimmt Anschrift, Geschoss, Fläche und die Kaltmiete je m² des

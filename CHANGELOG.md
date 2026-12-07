@@ -8,6 +8,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Eigene Texte im Schreiben zur Mieterhöhung ([#793](https://github.com/speedone/mietfuchs/issues/793)): Betreff,
+  Anrede, ein Absatz vor dem Verlangen, einer vor dem Gruß und der Gruß lassen sich frei formulieren, mit Platzhaltern
+  wie `{Mieter}`, `{NeueMiete}` oder `{AbMonat}`. Als Vorlage für alle Objekte (Einstellungen, Karte „Schreiben zur
+  Mieterhöhung“), für ein Objekt oder nur für ein Schreiben; jedes Feld zeigt, welche Ebene gilt, und hat „Vorgabe
+  wiederherstellen“. Fest bleibt, was das Verlangen trägt; das Fenster sagt warum. Ein angelegtes Schreiben behält
+  seine Texte. Ohne eigene Texte bleibt das Schreiben wortgleich.
 - Umsatzsteuer beim Gewerbe, erste Texte ([#316](https://github.com/speedone/mietfuchs/issues/316),
   [#697](https://github.com/speedone/mietfuchs/issues/697)): Das Lexikon erklärt unter „E-Rechnung für die Abrechnung
   2026 an Mieter mit Option“, dass eine ab 01.01.2027 ausgestellte Abrechnung 2026 an einen Gewerbemieter mit Option eine

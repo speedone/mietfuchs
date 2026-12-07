@@ -31,6 +31,8 @@ let comparables: RentComparableOffer
 let comparablesFail: boolean
 // Die Ausstattung des Objekts (GET /api/equipment, #801).
 let equipment: Equipment[]
+// Die Vorlagen der freien Texte (GET /api/rent-letter-texts, #793).
+let rentTexts: { installation: Record<string, string>; property: Record<string, string> }
 const candidate = (unitId: string, over: Partial<RentComparableCandidate> = {}): RentComparableCandidate => ({
   unitId, propertyName: 'Haus', sameProperty: true, unitName: `Wohnung ${unitId}`, address: 'Gartenweg 1, 12345 Musterstadt',
   location: '1. OG', areaM2: 61.5, centsPerM2: 1200, rentSince: '2022-03', ...over,
@@ -40,6 +42,7 @@ beforeEach(() => {
   comparables = { candidates: [], skipped: [] }
   comparablesFail = false
   equipment = []
+  rentTexts = { installation: {}, property: {} }
   increases = []
   paper = false
   // Ein Browser, der Ränder je Druckseite kann (Chromium, Firefox); jsdom kennt die Eigenschaft nicht.
@@ -58,6 +61,7 @@ beforeEach(() => {
       return comparablesFail ? new Response(JSON.stringify({ error: 'Die Datenbank ist gerade gesperrt.' }), { status: 500, headers: { 'content-type': 'application/json' } }) : json(comparables)
     }
     if (url === '/api/equipment') return json(equipment)
+    if (url === '/api/rent-letter-texts' && method === 'GET') return json({ defaults: { subject: '{Art}', salutation: '{Anrede}', intro: '', closing: '', greeting: 'Mit freundlichen Grüßen' }, ...rentTexts })
     if (url.startsWith('/api/letter-design')) return json({ installation: { logo: null, paper: paper ? { file: 'paper-0123456789abcdef.pdf', type: 'pdf' } : null, paperNext: 'same', paperNextFile: null, margins: { top: 45, right: 20, bottom: 30, left: 25 } }, property: null })
     return json({ ok: true })
   })
@@ -738,4 +742,56 @@ test('Mieterhöhung: vom Mieter Eingebautes wird als Merkmal eingetragen, das ni
   expect((screen.getByLabelText('Merkmal 1') as HTMLInputElement).value).toBe('Einbauküche')
   expect(within(section).queryByRole('button', { name: /als Merkmal eintragen/ })).toBeNull()
   await waitFor(() => expect(plans().some((p) => JSON.stringify(p.body.features) === JSON.stringify([{ label: 'Einbauküche', kind: 'percent', amount: 0, byTenant: true }]))).toBe(true))
+})
+
+test('#793 Eigene Texte: das Feld zeigt den geltenden Text mit seiner Ebene; geschickt wird nur, was eigen ist', async () => {
+  reply = () => POSSIBLE
+  rentTexts = { installation: { intro: 'Wie angekündigt:' }, property: { greeting: 'Herzliche Grüße' } }
+  open()
+  const greeting = await screen.findByLabelText('Gruß') as HTMLInputElement
+  await waitFor(() => expect(greeting.value).toBe('Herzliche Grüße'))
+  expect(screen.getByText(/Erscheint über der Unterschrift\. Es gilt: Vorlage für dieses Objekt\./)).toBeTruthy()
+  expect((screen.getByLabelText('Einleitung') as HTMLTextAreaElement).value).toBe('Wie angekündigt:')
+  expect((screen.getByLabelText('Betreff') as HTMLInputElement).value).toBe('{Art}')
+  // Die Vorschau setzt den Betreff je Art ein.
+  expect(screen.getByText('Mieterhöhungsverlangen nach § 558 BGB, Bitte um Zustimmung')).toBeTruthy()
+  // Warum der Rest fest steht, mit den Vorschriften.
+  expect(screen.getByText(/§ 558a Abs\. 1 BGB/)).toBeTruthy()
+  // Ein unbekannter Platzhalter ist eine Meldung am Feld, gesendet wird nichts.
+  fireEvent.change(screen.getByLabelText('Betreff'), { target: { value: 'Mieterhöhung {Wohnungg}' } })
+  fireEvent.change(screen.getByLabelText('Begründungsmittel'), { target: { value: 'expert' } })
+  fireEvent.change(screen.getByLabelText(/qualifizierten Mietspiegel/), { target: { value: 'no' } })
+  fireEvent.change(screen.getByLabelText(/Sachverständiger/), { target: { value: 'Dipl.-Ing. Muster' } })
+  fireEvent.change(screen.getByLabelText('Datum des Gutachtens'), { target: { value: '2026-10-01' } })
+  fireEvent.click(screen.getByLabelText(/alle Vermieter laut Mietvertrag/))
+  fireEvent.click(screen.getByLabelText(/alle Mieter laut Mietvertrag/))
+  fireEvent.click(screen.getByRole('button', { name: 'Schreiben als Entwurf anlegen' }))
+  await waitFor(() => expect(screen.getAllByText(/Den Platzhalter \{Wohnungg\} gibt es nicht/).length).toBeGreaterThan(0))
+  expect(sent.some((x) => x.url.endsWith('/rent-increases') && x.method === 'POST')).toBe(false)
+  fireEvent.change(screen.getByLabelText('Betreff'), { target: { value: 'Mieterhöhung {Wohnung}' } })
+  expect(screen.getByText('Mieterhöhung EG')).toBeTruthy()
+  expect(screen.getByText(/Es gilt: Nur für dieses Schreiben/)).toBeTruthy()
+  // „Vorgabe wiederherstellen“ am Gruß gibt es erst mit eigenem Text.
+  const greetingChips = () => within(screen.getByRole('group', { name: 'Platzhalter für Gruß' }))
+  expect(greetingChips().queryByRole('button', { name: /Vorgabe wiederherstellen/ })).toBeNull()
+  fireEvent.change(greeting, { target: { value: 'Beste Grüße' } })
+  fireEvent.click(greetingChips().getByRole('button', { name: /Vorgabe wiederherstellen/ }))
+  expect(greeting.value).toBe('Herzliche Grüße')
+  fireEvent.click(screen.getByRole('button', { name: 'Schreiben als Entwurf anlegen' }))
+  await waitFor(() => expect(sent.some((x) => x.url === '/api/tenancies/t1/rent-increases' && x.method === 'POST')).toBe(true))
+  const post = sent.find((x) => x.url === '/api/tenancies/t1/rent-increases' && x.method === 'POST')
+  expect((post?.body.letter as { texts?: unknown }).texts).toEqual({ subject: 'Mieterhöhung {Wohnung}' })
+})
+
+test('#793 Eigene Texte: „Als Vorlage für dieses Objekt speichern“ schreibt die eigenen Texte an das Objekt', async () => {
+  reply = () => POSSIBLE
+  open()
+  const closing = await screen.findByLabelText('Schluss') as HTMLTextAreaElement
+  fireEvent.change(closing, { target: { value: 'Bei Fragen rufen Sie mich gern an.' } })
+  rentTexts = { installation: {}, property: { closing: 'Bei Fragen rufen Sie mich gern an.' } }
+  fireEvent.click(screen.getByRole('button', { name: 'Als Vorlage für dieses Objekt speichern' }))
+  await waitFor(() => expect(sent.some((x) => x.url === '/api/properties/p1/rent-letter-texts' && x.method === 'PUT')).toBe(true))
+  expect(sent.find((x) => x.url === '/api/properties/p1/rent-letter-texts')?.body).toEqual({ texts: { closing: 'Bei Fragen rufen Sie mich gern an.' } })
+  await waitFor(() => expect(screen.getAllByText(/Es gilt: Vorlage für dieses Objekt/).length).toBeGreaterThan(0))
+  expect(closing.value).toBe('Bei Fragen rufen Sie mich gern an.')
 })
