@@ -184,10 +184,14 @@ test('E5: abgeschlossen ohne Versanddatum, vor Fristablauf: einforderbar; versan
   const a = rowOf(ledger({ payments: stopped }, 2025, { asOf: '2025-06-01', statements: statements2024({ closed: true, sentAt: null, credited }) }))
   assert.equal(a.notDemandableCents, 0)
   assert.equal(a.arrearsCents, 80000 + 5 * 80000)
-  // Vergangene Jahresansicht: Stichtag ist der 31.12.2024, der Versand am 01.03.2025 liegt danach.
-  const b = rowOf(ledger({ payments: stopped }, 2024, { asOf: '2026-06-01', statements: statements2024({ closed: true, sentAt: '2025-03-01', credited }) }))
+  // Versandt nach dem Stichtag: am 01.03.2025 noch nicht erteilt.
+  const b = rowOf(ledger({ payments: stopped }, 2025, { asOf: '2025-02-15', statements: statements2024({ closed: true, sentAt: '2025-03-01', credited }) }))
   assert.equal(b.notDemandableCents, 0)
-  assert.equal(b.arrearsCents, 80000)
+  // Vergangene Jahresansicht (Praxistest vor 0.22): Die Reife misst heute (`asOf`), nicht mehr den 31.12.2024; sonst
+  // stünde die Vorauszahlung neben dem offenen Posten von heute als Rückstand. Status und Gezahltes bleiben beim 31.12.
+  const past = rowOf(ledger({ payments: stopped }, 2024, { asOf: '2026-06-01', statements: statements2024({ closed: true, sentAt: '2025-03-01', credited }) }))
+  assert.deepEqual(past.notDemandable, [{ reason: 'creditedAsPaid', label: '2024', cents: 20000, differenceCents: 20000 }])
+  assert.equal(past.arrearsCents, 60000)
 })
 
 test('E5: Heizvorauszahlung nach eigener Heizperiode (Weg d) folgt deren Frist, die kalte Vorauszahlung der des Objekts', () => {
@@ -218,7 +222,8 @@ test('E5: Kaltmiete bleibt immer Rückstand, ohne statements gibt es keine Klass
   // Die Monatszelle nennt den nicht einforderbaren Teil; der Status bleibt, was die Zahlungen sagen.
   const dec = monthOf(rowOf(ledger({ payments: stopped }, 2024, { asOf: '2026-03-01', statements: statements2024() })), 12)
   assert.equal(dec.status, 'open')
-  assert.equal(dec.notDemandableCents, undefined, 'Ansicht 2024: Stichtag 31.12.2024, noch nicht reif')
+  // Praxistest vor 0.22: auch in der Ansicht 2024 gilt die Reife von heute (Frist bis 31.12.2025 abgelaufen)
+  assert.equal(dec.notDemandableCents, 20000, 'Ansicht 2024: Reife am 01.03.2026')
 })
 
 test('E5: carriedOnly nennt den nicht einforderbaren Teil getrennt', () => {

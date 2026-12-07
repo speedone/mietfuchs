@@ -8,6 +8,7 @@ import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import BackupReminder from '../components/BackupReminder'
 import Einstellungen from './Einstellungen'
+import { peekArrivalNotes } from '../relocation'
 
 vi.setConfig({ testTimeout: 20000 })
 const SLOW = { timeout: 5000 }
@@ -99,11 +100,15 @@ test('nach dem Wiederherstellen lädt die Seite mit dem Anlass neu, damit die Be
   await waitFor(() => expect(reloaded).toEqual(['backup']), SLOW)
 })
 
-test('mit Hinweisen des Servers bleibt die Meldung stehen, und ein Fehler lädt nicht neu', async () => {
+// Durchsicht S2: Mit Hinweisen lud die Seite nicht neu, und Seitenleiste und Objekte blieben leer. Jetzt lädt sie immer
+// neu; die Hinweise reisen über das Neuladen in die Ankunft (`keepArrivalNotes`, Arrival.tsx).
+test('mit Hinweisen des Servers lädt die Seite ebenso neu, die Hinweise gehen mit in die Ankunft; ein Fehler lädt nicht neu', async () => {
+  sessionStorage.clear()
   open(null, () => json({ ok: true, notes: ['Ein Beleg fehlt im Archiv.'] }))
   await restoreFile()
-  await screen.findByText('Backup wiederhergestellt. Ein Beleg fehlt im Archiv.', {}, SLOW)
-  expect(reloaded).toEqual([])
+  await waitFor(() => expect(reloaded).toEqual(['backup']), SLOW)
+  expect(peekArrivalNotes()).toEqual(['Ein Beleg fehlt im Archiv.'])
+  sessionStorage.clear()
   cleanup()
   open(null, () => json({ error: 'Die Datei ist kein gültiges ZIP-Archiv.' }, 400))
   await restoreFile()

@@ -811,6 +811,9 @@ const NF_PLAIN = new Intl.NumberFormat('de-DE')
 const fmtQuantity = (n: number): string => NF_MAX2.format(n)
 const fmtPlain = (n: number): string => NF_PLAIN.format(n)
 
+// Rundung einer Ablesung (drei Nachkommastellen, wie `fmtMeter` zeigt), Grenze der Warnung `meter.sub-exceeds-main`
+// bei ganz gemessenen Wohnungen (Durchsicht K3)
+const READING_ROUNDING = 0.001
 function fmtMeter(n: number): string {
   return NF_MAX3.format(n)
 }
@@ -1371,7 +1374,11 @@ export type LedgerStatement = {
 }
 // `holidaysChecked` nur für Tests (#334): ersetzt `holidaysCheckedOn`, damit beide Fälle des Prüfstands der Feiertage
 // prüfbar sind; die Routen setzen es nie.
-export type LedgerOptions = { asOf?: string, statements?: readonly LedgerStatement[], holidaysChecked?: (date: string) => boolean }
+// `maturityAsOf`: Stichtag der Abrechnungsreife (E5), wenn er nicht `asOf` ist; die Rückfrage beim Archivieren misst den
+// Rückstand am Übergang, ob eine Vorauszahlung schon in einer Abrechnung steckt aber heute, wie die offenen Posten daneben.
+// `paymentsUntil`: Zahlungen nach diesem Tag decken den Rückstand nicht (Rückstand am Übergang, Durchsicht K4); ohne ihn
+// zählt jede Zahlung bis zum Ende der Spanne.
+export type LedgerOptions = { asOf?: string, maturityAsOf?: string, paymentsUntil?: string, statements?: readonly LedgerStatement[], holidaysChecked?: (date: string) => boolean }
 
 // **Ab wann ein Monat Rückstand ist (#334, Entwurf E3, E6, E7), eine Stelle für `tenancyAccount`, `ledgerRows` und den
 // Hinweis `prepayment.arrears`.** Ohne Stichtag ist alles fällig (Steuer, Regression des Umstiegs, Tests). Mit Stichtag ab
@@ -1454,14 +1461,24 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
   let last = statements.reduce((a, s) => maxText(a, s.months.at(-1) ?? a), spanLast)
   if (tenancyLast !== null) last = minText(last, tenancyLast)
   const months = compareText(first, last) <= 0 ? periodMonths({ from: `${first}-01`, to: `${last}-01` }) : []
-  const coverage = new Map(monthCoverage(t, slices, months, span.to).map((c) => [c.month, c]))
-  for (const c of monthCoverage(t, slices, spanMonths.filter((m) => !coverage.has(m)), span.to)) coverage.set(c.month, c)
+  // Gedeckt ist, was bis zum Ende der Spanne gezahlt ist, beim Rückstand am Übergang nur bis zu ihm (`paymentsUntil`).
+  const coveredUntil = options.paymentsUntil === undefined ? span.to : minText(options.paymentsUntil, span.to)
+  const coverage = new Map(monthCoverage(t, slices, months, coveredUntil).map((c) => [c.month, c]))
+  for (const c of monthCoverage(t, slices, spanMonths.filter((m) => !coverage.has(m)), coveredUntil)) coverage.set(c.month, c)
   const openOf = (c: MonthCoverage, comp: SollComponent): number => c.soll[comp] - c.paid[comp]
 
-  // Abrechnungsreife (E5): Stichtag ist `asOf`, bei einer vergangenen Jahresansicht das Ende der Spanne, wenn es früher
-  // liegt. Reif ist eine Abrechnung, die abgeschlossen und bis zum Stichtag versandt ist („erfolgte Abrechnung“;
-  // Auslegung: der Versand steht für den Zugang), oder deren Frist vor dem Stichtag ablief (VIII ZR 84/17 Rn. 53).
-  const cutoff = options.asOf === undefined ? span.to : minText(options.asOf, span.to)
+  // Abrechnungsreife (E5): Stichtag ist `maturityAsOf`, sonst `asOf`, ohne beide das Ende der Spanne. Reif ist eine
+  // Abrechnung, die abgeschlossen und bis zum Stichtag versandt ist („erfolgte Abrechnung“; Auslegung: der Versand steht
+  // für den Zugang), oder deren Frist vor dem Stichtag ablief (VIII ZR 84/17 Rn. 53). **Auch in einer vergangenen
+  // Jahresansicht heute** (Praxistest vor 0.22): Ob eine Vorauszahlung noch einzeln verlangt werden kann, ist eine Frage von
+  // heute, und die offenen Posten der Abrechnung daneben sind von heute. Am 31.12. gemessen stand eine Vorauszahlung, die
+  // „Gezahlte ansetzen“ schon in die Nachzahlung gelegt hat, zugleich als Rückstand da, und Auszug, Kopfzahl und
+  // Rückstandsliste forderten sie doppelt. Status und Gezahltes der Monate bleiben beim 31.12.
+  const cutoff = options.maturityAsOf ?? options.asOf ?? span.to
+  // Für den Vergleich der Anrechnung mit dem Gezahlten zählen die Zahlungen bis zu diesem Stichtag: Rechnet eine
+  // Abrechnung mit „Gezahlte ansetzen“ eine Vorauszahlung an, die erst nach dem 31.12. einging, ist sie gezahlt, nicht
+  // „als gezahlt angerechnet“.
+  const paidCoverage = compareText(cutoff, coveredUntil) > 0 ? new Map(monthCoverage(t, slices, months, cutoff).map((c) => [c.month, c])) : coverage
   const verdicts = new Map<LedgerStatement, NotDemandableVerdict | null>()
   const verdictOf = (s: LedgerStatement): NotDemandableVerdict | null => {
     const known = verdicts.get(s)
@@ -1481,7 +1498,7 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
           for (const comp of A_COMPONENTS) if (s.covers(t.id, m, comp)) paid += Math.max(0, soll[comp])
           continue
         }
-        const c = coverage.get(m)
+        const c = paidCoverage.get(m)
         if (!c) continue
         for (const comp of A_COMPONENTS) if (s.covers(t.id, m, comp)) paid += c.paid[comp]
       }
@@ -1518,9 +1535,17 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
       if (open <= 0) continue
       const s = statements.find((x) => x.months.includes(m) && x.covers(t.id, m, comp))
       if (s !== undefined && verdictOf(s) !== null) {
-        notDemandableCents += open
-        byStatement.set(s, (byStatement.get(s) ?? 0) + open)
-        notDemandableByMonth.set(m, (notDemandableByMonth.get(m) ?? 0) + open)
+        // Durchsicht S1: Nicht mehr einzeln einforderbar ist nur, was am Stichtag offen war und bis zum Stichtag der Reife
+        // nicht gezahlt ist. Was seither eingegangen ist, steckt nicht in der Abrechnung; es bleibt am Stichtag Rückstand
+        // wie die Kaltmiete (und `paidLaterOn` nennt die spätere Deckung).
+        const later = paidCoverage.get(m)
+        const stillOpen = later === undefined ? open : Math.min(open, Math.max(0, openOf(later, comp)))
+        if (stillOpen > 0) {
+          notDemandableCents += stillOpen
+          byStatement.set(s, (byStatement.get(s) ?? 0) + stillOpen)
+          notDemandableByMonth.set(m, (notDemandableByMonth.get(m) ?? 0) + stillOpen)
+        }
+        if (open > stillOpen) addArrears(m, open - stillOpen)
       } else {
         addArrears(m, open)
       }
@@ -4725,6 +4750,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           mainRest = plan.rest
           basis = main
         }
+      } else if (mainOfType.length > 0 && !mainShort && basis - main > READING_ROUNDING * (meters.length + mainOfType.length)) {
+        // Durchsicht K3: Ablesungen sind auf drei Nachkommastellen gerundet; ein Überschuss bis zu dieser Rundung je
+        // beteiligtem Zähler ist keine falsche Ablesung.
+        // Praxistest vor 0.22: Alle bewohnten Einheiten gemessen, und sie zeigen zusammen mehr als der Hauptzähler, der
+        // doch alles misst (beim Kaltwasser auch das Wasser des Warmwassers). Das ist keine Messdifferenz, die sich
+        // verteilen ließe, sondern meist eine falsche Ablesung; die Zahl bleibt die der Wohnungszähler, wie mit einer
+        // Wohnung ohne Zähler (`planMeterRest`, Rest unter 0), und dieselbe Warnung sagt es.
+        mainBelowUnits = { main, units: basis }
       } else if (mainOfType.length > 0 && !mainShort && basis < main * 0.8) {
         // Alle bewohnten Einheiten haben Zähler und erfassen doch weit weniger als der
         // Hauptzähler. Typisch, wenn eine Wohnung gar nicht angelegt ist; von einer gewöhnlichen
@@ -7976,7 +8009,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           warn('meter.main-partial', `„${item.description}“: der Hauptzähler deckt ${label} nur ${data.mainPartial.days} von ${diy} Tagen ab - bitte Ablesungen zum ${fmtDay(vorher)} und ${ende} (${fmtDay(yTo)}) nachtragen. Bis dahin wird nach den Wohnungszählern verteilt.`, { kind: 'meter', id: data.mainPartial.meterId })
         }
         if (data.mainBelowUnits) {
-          warn('meter.sub-exceeds-main', `„${item.description}“: die Wohnungszähler zeigen zusammen ${fmtMeter(data.mainBelowUnits.units)}, mehr als der Hauptzähler (${fmtMeter(data.mainBelowUnits.main)}) - bitte die Ablesungen prüfen. Verteilt wird nach den Wohnungszählern.`, itemSubject(item))
+          // Beim Kaltwasser zählen die Warmwasserzähler mit (`measures`); der Satz sagt es, sonst passt die Summe zu keinem
+          // Zähler, den der Vermieter als Kaltwasser kennt.
+          const which = item.meterType === 'kaltwasser' && data.meters.some((m) => m.type === 'warmwasser') ? 'die Kalt- und Warmwasserzähler der Wohnungen' : 'die Wohnungszähler'
+          warn('meter.sub-exceeds-main', `„${item.description}“: ${which} zeigen zusammen ${fmtMeter(data.mainBelowUnits.units)}, mehr als der Hauptzähler (${fmtMeter(data.mainBelowUnits.main)}) - bitte die Ablesungen prüfen. Verteilt wird nach den Wohnungszählern.`, itemSubject(item))
         }
         if (data.mainGap) {
           warn('meter.main-gap', `„${item.description}“: die Wohnungszähler erfassen zusammen nur ${fmtMeter(data.mainGap.units)} von ${fmtMeter(data.mainGap.main)} des Hauptzählers. Gehört der Rest zu einer Wohnung, die nicht angelegt ist (etwa Ihrer eigenen), legen Sie sie unter Stammdaten an; dann gilt für sie der Rest des Hauptzählers. Verteilt wird nach den Wohnungszählern; die Differenz tragen damit die Wohnungen im Verhältnis ihrer Zähler mit.`, itemSubject(item))

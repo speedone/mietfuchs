@@ -80,7 +80,7 @@ import {
   formPartOf,
   type CostField,
   COST_STALE_FIELDS,
- categoryChoices, settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo, caretakerTenancies, showsDoneByCaretaker, doneByCaretakerHint, DONE_BY_CARETAKER_LABEL } from '../costForm'
+ categoryChoices, settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo, caretakerTenancies, showsDoneByCaretaker, doneByCaretakerHint, DONE_BY_CARETAKER_LABEL, costMeterTypeText, costMeterTypeHint } from '../costForm'
 import { notAgreedText, openWhy, untickedChoices, withParticipant } from '../contractAgreement'
 import ContractAgreementFields, { WhyQuestion } from '../components/ContractAgreementFields'
 import CostPeriodFields from '../components/CostPeriodFields'
@@ -1102,7 +1102,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
                     )}
                     {/* Was übernommen wird (`r.notAgreed`), ohne Mieter, die im neuen Zeitraum nicht mehr wohnen (#258). */}
                     {showsKeyFields(r.source.category) && notAgreedText(r.notAgreed, tenancies) && <div className="muted">{notAgreedText(r.notAgreed, tenancies)}</div>}
-                    {showsKeyFields(r.source.category) && r.source.key === 'meter' && r.source.meterType && <div className="muted">{METER_TYPE_LABELS[r.source.meterType]}</div>}
+                    {showsKeyFields(r.source.category) && r.source.key === 'meter' && r.source.meterType && <div className="muted">{costMeterTypeText(r.source.meterType, unitMeterTypes)}</div>}
                     {/* Durchsicht: Anteile samt Summe, Wohnung der Direktzuordnung */}
                     {showsKeyFields(r.source.category) && (() => {
                       const d = carryKeyDetails(r.source, units)
@@ -1207,7 +1207,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
                     )}
                     {notAgreedText(i.notAgreedTenancyIds, tenancies) && <div className="muted">{notAgreedText(i.notAgreedTenancyIds, tenancies)}</div>}
                     {i.key === 'direct' && <div className="muted">{units.find((u) => u.id === i.directUnitId)?.name}</div>}
-                    {i.key === 'meter' && <div className="muted">{i.meterType ? METER_TYPE_LABELS[i.meterType] : 'kein Zählertyp'}</div>}
+                    {i.key === 'meter' && <div className="muted">{i.meterType ? costMeterTypeText(i.meterType, unitMeterTypes) : 'kein Zählertyp'}</div>}
                     {i.key === 'custom' && (
                       <div className="muted">
                         {Object.entries(i.customShares ?? {})
@@ -1490,6 +1490,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
                     <option key={t} value={t}>{METER_TYPE_LABELS[t]}</option>
                   ))}
                 </select>
+                {costMeterTypeHint(form.meterType, unitMeterTypes) && <small className="muted">{costMeterTypeHint(form.meterType, unitMeterTypes)}</small>}
               </label>
             )}
             {/* #801: Art der Geräte und die Frage nach der Vereinbarung im Mietvertrag. */}

@@ -482,7 +482,10 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   `setAsideName` lesen aus ihr den Zeitpunkt der Sicherung. **Zustimmungen** (`CONSENT_COLUMNS`) bringt ein
   eingespielter Stand nie mit, ob Backup oder Sicherung (`consentNow`/`keepConsent` in `restoreDatabase`, Regel aus
   #439, Durchsicht von PR #442, M3): Jede Zeile trägt danach die Zustimmung von vorher, eine neu entstandene keine; auf
-  einem neuen Rechner oder ohne lesbare Datenbank gilt also keine. Die Rückfrage vor dem Wiederherstellen sagt es.
+  einem neuen Rechner oder ohne lesbare Datenbank gilt also keine. Die Rückfrage vor dem Wiederherstellen sagt es, samt
+  der Kontoart; ein Konto „nur für die Vermietung“, das dabei Mischkonto wird, nennt danach ein Satz in `notes` (`keepConsent`,
+  Praxistest vor 0.22). Die Oberfläche lädt trotzdem neu; `notes` reisen im Speicher der Sitzung in die Ankunft
+  (`keepArrivalNotes` in client/src/relocation.ts, Durchsicht S2).
   **Einzige Ausnahme ist der Umzug ins Programmfenster** (#517, `ConsentRule` `archive` an `applyBackup` und
   `restoreDatabase`): Er bringt keinen früheren Stand zurück, sondern den von jetzt aus dem alten Ordner in einen neuen
   ohne Bestand, und dort gäbe es sonst keine. Das Wiederherstellen ist zweigeteilt (`stageArchiveDatabase` prüft und

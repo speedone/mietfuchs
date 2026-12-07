@@ -1203,7 +1203,7 @@ app.put('/api/properties/:id/archive', async (req, res) => {
   res.json((await readData(listProperties)).find((p) => p.id === req.params.id) ?? null)
 })
 // Was beim Archivieren offen bleibt (Rückfrage, Cockpit über alle Objekte): abgelaufene Zeiträume ohne versandte Abrechnung
-// (aus `upcomingOf` mit dem Fenster des Kalenders), Kaution je laufendem Mietverhältnis, Belege ohne Position, offene
+// (aus `upcomingOf` mit dem Fenster des Kalenders), Kaution je Mietverhältnis mit Bestand, Belege ohne Position, offene
 // Posten aus Abrechnungen. Nur lesend.
 app.get('/api/properties/:id/archive-check', async (req, res) => {
   const result = await readData(async (db) => {
@@ -1224,11 +1224,13 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
     const ended = (key: PeriodKey) => periodOfKey(rules, key)?.to ?? day
     const openSettlements = upcoming.items.flatMap((i) => (i.kind === 'settlement' && ended(i.period) < day && ended(i.period) <= asOf ? [{ label: i.label, deadline: i.date }] : []))
     const unitIds = new Set((stock.units as readonly Unit[]).filter((u) => u.propertyId === propertyId).map((u) => u.id))
-    const tenancies = (stock.tenancies as readonly Tenancy[]).filter((t) => unitIds.has(t.unitId) && (t.end === null || t.end >= asOf))
+    // Kaution je Mietverhältnis mit Bestand, auch eines vor dem Übergang beendeten (Praxistest vor 0.22): Dessen Kaution
+    // rechnet der Veräußerer selbst ab (BGH VIII ZR 219/06, Leitsatz a), sie bleibt also offen; `endedOn` wählt den Satz.
     const entries = await listDepositEntries(db, propertyId)
-    const deposits = tenancies.flatMap((t) => {
+    const deposits = (stock.tenancies as readonly Tenancy[]).filter((t) => unitIds.has(t.unitId)).flatMap((t) => {
       const balanceCents = depositState(t, entries.filter((e) => e.tenancyId === t.id)).balanceCents
-      return balanceCents > 0 ? [{ tenancyId: t.id, tenantName: t.tenantName, balanceCents }] : []
+      if (balanceCents <= 0) return []
+      return [{ tenancyId: t.id, tenantName: t.tenantName, balanceCents, ...(t.end !== null && t.end < asOf ? { endedOn: t.end } : {}) }]
     })
     const rows = [...(await uploadRows(db)).values()].filter((r) => r.propertyId === propertyId && r.kind === 'receipt')
     const inUse = await invoiceFilesInUse(db, rows.map((r) => r.file))
@@ -1254,7 +1256,7 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
       })
       : []
     const cut = asOf < day ? asOf : day
-    const rentArrears = rentArrearsUntil(stock, propertyId, cut)
+    const rentArrears = rentArrearsUntil(stock, propertyId, cut, day)
     return { items: archiveOpenItems({ openSettlements, deposits, inboxCount: rows.filter((r) => !inUse.has(r.file)).length, openClaims, transferOn: asOf, cut, reason: property.archiveReason ?? askedReason, running, following, caretakerFees, rentArrears }) }
   })
   if (!result) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr).' })
@@ -1274,13 +1276,17 @@ const calendarMonthAfter = (day: string): string => {
 // (`recordingStart(...).fromPayment`, `isRecordedRent`): Eine Verrechnung der Vergütung für Hauswarttätigkeiten ist keine
 // Zahlung. Wem der Rückstand zusteht, sagt `archiveOpenItems`. Ein Objekt, das sich nicht rechnen lässt (Einzug ohne Tag),
 // nennt nichts; sein Mietkonto sagt es.
-function rentArrearsUntil(stock: Stock, propertyId: string, cut: string): { tenancyId: string; tenantName: string; cents: number; months: string[] }[] {
+// Ob eine offene Vorauszahlung schon in einer versandten Abrechnung steckt, misst `day` (heute), wie die offenen Posten
+// daneben (Praxistest vor 0.22): Sonst stünde sie nach „Gezahlte ansetzen“ als Rückstand und in der Nachzahlung.
+// Gedeckt ist der Rückstand nur durch Zahlungen bis zum Übergang (`paymentsUntil`, Durchsicht K4): Eine Zahlung danach
+// ändert nichts daran, was am Übergang offen war.
+function rentArrearsUntil(stock: Stock, propertyId: string, cut: string, day: string): { tenancyId: string; tenantName: string; cents: number; months: string[] }[] {
   const year = Number(cut.slice(0, 4))
   try {
     const span = calendarYearPeriod(year)
     const snapshot = snapshotFor(stock, propertyId, span)
     if (!recordingStart(snapshot.payments, year).fromPayment) return []
-    const options = { asOf: cut, statements: ledgerStatementsOfYear(stock, snapshot, propertyId, span) }
+    const options = { asOf: cut, maturityAsOf: day, paymentsUntil: cut, statements: ledgerStatementsOfYear(stock, snapshot, propertyId, span) }
     const ledger = rentLedger(snapshot, options)
     const monthsOf = (tenancyId: string): string[] => (rentStatement(snapshot, tenancyId, options)?.open ?? []).map((o) => o.month)
     const out: { tenancyId: string; tenantName: string; cents: number; months: string[] }[] = []
@@ -5860,11 +5866,22 @@ async function consentNow(): Promise<ConsentSnapshot> {
   }
 }
 // Systemarbeit ohne Gruppe: Die Zustimmungen gehören nicht zum Stand, den der Verlauf zeigt.
+// Ein Konto „nur für die Vermietung“, das dabei wieder Mischkonto wird, nennt ein Satz (Praxistest vor 0.22): Die
+// Rückfrage vor dem Einspielen spricht von Zustimmungen, an die Kontoart denkt dabei niemand, und sonst stünde das Konto
+// still anders da als im Backup. KI-Dienst und Updates nennt die Rückfrage selbst.
 async function keepConsent(consent: ConsentSnapshot): Promise<string[]> {
   try {
     const restored = database
-    if (restored) await restored.write((db) => restoreConsent(db, consent))
-    return []
+    if (!restored) return []
+    return await restored.write(async (db) => {
+      // Zeilen als Listen wie in `consentSnapshot`: Kennung, Name, IBAN
+      const accountsOf = async (kind: string) => (await db.all<[string, string | null, string | null]>(sql`SELECT id, label, iban FROM bank_accounts WHERE kind = ${kind} ORDER BY id`))
+        .map(([id, label, iban]) => ({ id, name: label ?? iban ?? 'ohne Namen' }))
+      const rental = await accountsOf('rental')
+      await restoreConsent(db, consent)
+      const mixed = new Set((await accountsOf('mixed')).map((a) => a.id))
+      return rental.filter((a) => mixed.has(a.id)).map((a) => `Das Konto „${a.name}“ gilt nach dem Einspielen als Mischkonto: Die Bestätigung „nur für die Vermietung“ bringt ein Backup nicht mit. Führen Sie es nur für die Vermietung, stellen Sie es auf der Seite Kontoauszug in der Karte „Konten“ wieder um.`)
+    })
   } catch (err) {
     return [`Die Zustimmungen ließen sich nach dem Einspielen nicht angleichen: ${messageOf(err)}`]
   }

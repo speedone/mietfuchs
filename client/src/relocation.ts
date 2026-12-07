@@ -166,6 +166,29 @@ export function arrivalFrom(search: string): Arrival | null {
 export function reloadWithArrival(arrival: Arrival): void {
   window.location.replace(arrivalUrl(window.location.href, arrival))
 }
+// Hinweise des Servers zum Einspielen (Durchsicht S2), etwa ein Konto, das danach als Mischkonto gilt: Sie reisen über das
+// Neuladen im Speicher der Sitzung mit, denn in der Adresse wären sie lang und blieben im Verlauf des Browsers. Die
+// Ankunft liest sie (`peekArrivalNotes`) und vergisst sie danach (`forgetArrivalNotes`); getrennt, weil React den
+// Anfangswert eines Zustands doppelt berechnen kann. Ohne Speicher (gesperrt) gehen sie verloren, das Neuladen nicht.
+const ARRIVAL_NOTES_KEY = 'mietfuchs-ankunft-hinweise'
+export function keepArrivalNotes(notes: readonly string[]): void {
+  try {
+    if (notes.length > 0) sessionStorage.setItem(ARRIVAL_NOTES_KEY, JSON.stringify(notes))
+  } catch { /* ohne Speicher der Sitzung */ }
+}
+export function peekArrivalNotes(): string[] {
+  try {
+    const raw: unknown = JSON.parse(sessionStorage.getItem(ARRIVAL_NOTES_KEY) ?? '[]')
+    return Array.isArray(raw) ? raw.filter((n): n is string => typeof n === 'string') : []
+  } catch {
+    return []
+  }
+}
+export function forgetArrivalNotes(): void {
+  try {
+    sessionStorage.removeItem(ARRIVAL_NOTES_KEY)
+  } catch { /* ohne Speicher der Sitzung */ }
+}
 // Die Adresse ohne den Anlass, damit ein späteres Neuladen ihn nicht noch einmal zeigt
 export function withoutArrival(href: string): string {
   const url = new URL(href)

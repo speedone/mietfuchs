@@ -99,6 +99,40 @@ test('Zwischenzähler über dem Hauptzähler: Warnung, und es bleibt bei den Woh
   assert.deepEqual(codes(s), ['meter.sub-exceeds-main', 'meter.unit-without-meter'])
 })
 
+// Praxistest vor 0.22: Alle Wohnungen haben Zähler, und sie zeigen zusammen mehr als der Hauptzähler (Kaltwasser samt
+// Warmwasser 635 m³, Hauptzähler 500 m³). Die Warnung gab es nur, wenn einer Wohnung ein Zähler fehlte; darunter blieb es
+// still, obwohl das Gegenstück (Hauptzähler zeigt mehr) einen Hinweis hat. Verteilt wird weiter nach den Wohnungszählern.
+test('Alle Wohnungen gemessen, zusammen mehr als der Hauptzähler: Warnung, die Zahl bleibt; Warmwasser zählt beim Kaltwasser mit', () => {
+  const s = settle({
+    units: [unit('a'), unit('b')],
+    tenancies: [tenancy('t-a', 'a'), tenancy('t-b', 'b')],
+    meters: [meter('hz', null), meter('za', 'a'), meter('zb', 'b'), { id: 'wa', unitId: 'a', type: 'warmwasser' }],
+    readings: [...used('hz', 50), ...used('za', 30), ...used('zb', 20), ...used('wa', 10)],
+  })
+  assert.equal(share(s, 't-a'), 66667, '40 von 60 m³: Kalt- und Warmwasser der Wohnung a')
+  assert.equal(share(s, 't-b'), 33333)
+  assert.deepEqual(s.notices.map((n) => [n.code, n.level]), [['meter.sub-exceeds-main', 'warning']])
+  assert.match(s.notices[0]?.text ?? '', /die Kalt- und Warmwasserzähler der Wohnungen zeigen zusammen 60, mehr als der Hauptzähler \(50\)/)
+  // Eine Messdifferenz nach oben bleibt still nur im Gleitkommarest: gleich viel ergibt keinen Hinweis.
+  const equal = settle({
+    units: [unit('a'), unit('b')],
+    tenancies: [tenancy('t-a', 'a'), tenancy('t-b', 'b')],
+    meters: [meter('hz', null), meter('za', 'a'), meter('zb', 'b')],
+    readings: [...used('hz', 50), ...used('za', 30), ...used('zb', 20)],
+  })
+  assert.deepEqual(codes(equal), [])
+  // Durchsicht K3: Ablesungen sind auf 0,001 gerundet; ein Überschuss in dieser Größe je Zähler ist keine Warnung wert,
+  // ein Hundertstel schon.
+  const tiny = (extra: number) => settle({
+    units: [unit('a'), unit('b')],
+    tenancies: [tenancy('t-a', 'a'), tenancy('t-b', 'b')],
+    meters: [meter('hz', null), meter('za', 'a'), meter('zb', 'b')],
+    readings: [...used('hz', 50), ...used('za', 30 + extra), ...used('zb', 20 + extra)],
+  })
+  assert.deepEqual(codes(tiny(0.0009)).filter((c) => c === 'meter.sub-exceeds-main'), [])
+  assert.deepEqual(codes(tiny(0.01)).filter((c) => c === 'meter.sub-exceeds-main'), ['meter.sub-exceeds-main'])
+})
+
 test('Mit Teilnehmern zählt der Hauptzähler nicht, denn er misst das ganze Haus', () => {
   const s = settle({
     units: [hauptwohnung, unit('el')],

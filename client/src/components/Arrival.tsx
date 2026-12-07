@@ -3,7 +3,7 @@ import { api } from '../api'
 import { MOBILE_QUERY, useMediaQuery } from './MobileNav'
 import { useSwitchTo } from '../period'
 import { useProperty, withProperty } from '../property'
-import { arrivalSummary, type Arrival as ArrivalKind, type ArrivalStock, type ArrivalSummary } from '../relocation'
+import { arrivalSummary, forgetArrivalNotes, peekArrivalNotes, type Arrival as ArrivalKind, type ArrivalStock, type ArrivalSummary } from '../relocation'
 import { rulesOf } from '../../../shared/period.ts'
 import type { CostItem, Tenancy } from '../types'
 
@@ -15,6 +15,9 @@ export default function Arrival({ arrival, onClose }: { arrival: ArrivalKind, on
   const { properties, property } = useProperty()
   const switchTo = useSwitchTo()
   const [summary, setSummary] = useState<ArrivalSummary | null>(null)
+  // Hinweise des Servers zum Einspielen, über das Neuladen mitgereist (Durchsicht S2); einmal gezeigt, dann vergessen
+  const [notes] = useState(() => (arrival === 'backup' ? peekArrivalNotes() : []))
+  useEffect(() => forgetArrivalNotes(), [])
   const asked = useRef(false)
   // Am Handy steht „Verstanden“ unter dem Text
   const mobile = useMediaQuery(MOBILE_QUERY)
@@ -51,6 +54,7 @@ export default function Arrival({ arrival, onClose }: { arrival: ArrivalKind, on
       <div className="db-notice-body">
         <h2>{summary.title}</h2>
         {summary.text && <p>{summary.text}</p>}
+        {notes.map((n) => <p key={n}>{n}</p>)}
         {mobile && <div className="row mt-3">{button}</div>}
       </div>
       {!mobile && button}

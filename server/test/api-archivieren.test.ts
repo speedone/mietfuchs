@@ -257,6 +257,49 @@ test('Verkauft, Mietende am Übergang: Kaution bleibt in Demnächst fällig, gek
   }
 })
 
+// Praxistest vor 0.22: Die Kaution eines Mieters, der vor dem Übergang ausgezogen ist und dessen Kaution noch nicht
+// abgerechnet ist, fehlte unter „Was offen bleibt“ (gezählt wurden nur Mietverhältnisse, die am Übergang noch liefen).
+// Sie bleibt beim Veräußerer: Der Erwerber tritt in Abwicklung und Kautionsabrede nicht ein (BGH VIII ZR 219/06,
+// Leitsatz a). Der Satz sagt das, nicht „übergeben Sie sie dem Erwerber“.
+test('Rückfrage: Kaution eines vor dem Übergang ausgezogenen Mieters bleibt offen, mit eigenem Satz', async () => {
+  const { s, p, t } = await setup()
+  try {
+    await post(s, '/api/deposit-entries', { tenancyId: t.id, date: '2024-01-01', kind: 'received', amountCents: 169240 })
+    await s.api(`/api/tenancies/${t.id}?property=${p.id}`, { method: 'PUT', body: JSON.stringify({ end: '2026-03-31' }) })
+    for (const reason of ['verkauft', 'selbstgenutzt']) {
+      const check = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2026-06-30&reason=${reason}`)
+      const deposit = check.items.find((i) => i.kind === 'deposit') ?? assert.fail(`${reason}: ${JSON.stringify(check.items)}`)
+      assert.match(deposit.text, /^Kaution Schulz: 1\.692,40\s€\. Das Mietverhältnis endete am 31\.03\.2026/)
+      assert.match(deposit.text, /rechnen Sie selbst mit dem Mieter ab/)
+      assert.doesNotMatch(deposit.text, /Übergeben Sie sie dem Erwerber/)
+      assert.equal(deposit.tenancyId, t.id)
+      if (reason === 'verkauft') assert.match(deposit.norm ?? '', /VIII ZR 219\/06, Leitsatz a/)
+      else assert.doesNotMatch(deposit.text, /Erwerber/)
+    }
+  } finally {
+    s.stop()
+  }
+})
+
+// Durchsicht K4: Der Rückstand bis zum Übergang zählt nur Zahlungen bis zum Übergang. Vorher deckten Zahlungen zwischen
+// Übergang und 31.12. desselben Jahres ihn schon (die Deckung rechnete bis zum Jahresende).
+test('Rückfrage: eine Zahlung nach dem Übergang mindert den Rückstand bis zum Übergang nicht', async () => {
+  const { s, p, t } = await setup('2026-03-15')
+  try {
+    for (let i = 0; i < 17; i++) {
+      const y = 2024 + Math.floor(i / 12)
+      await post(s, '/api/payments', { tenancyId: t.id, date: `${y}-${String((i % 12) + 1).padStart(2, '0')}-03`, amountCents: 65000, kind: 'rent' })
+    }
+    // Juni 2025 erst nach dem Übergang am 30.06.2025 gezahlt
+    await post(s, '/api/payments', { tenancyId: t.id, date: '2025-07-10', amountCents: 65000, kind: 'rent', designatedMonth: '2025-06' })
+    const check = await s.api<{ items: ArchiveOpenItem[] }>(`/api/properties/${p.id}/archive-check?archivedOn=2025-06-30&reason=verkauft`)
+    const rent = check.items.find((i) => i.kind === 'rent') ?? assert.fail(JSON.stringify(check.items))
+    assert.match(rent.text, /bis zum 30\.06\.2025 sind 650,00\s€ offen \(06\/2025\)/)
+  } finally {
+    s.stop()
+  }
+})
+
 // Durchsicht #802, Befund 4: Ein Mietverhältnis, das erst nach dem Übergang beginnt, läuft in Mietkonto und Steuer des
 // Veräußerers; die Rückfrage nennt es mit eigenem Satz.
 test('Rückfrage: Mietverhältnis, das nach dem Übergang beginnt, mit eigenem Satz', async () => {

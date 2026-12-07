@@ -486,6 +486,19 @@ export function meterTypeOptions(unitMeterTypes: MeterType[], stored: MeterType 
   return [...new Set([...unitMeterTypes, ...(stored ? [stored] : [])])]
 }
 
+// Beim Kaltwasser zählen die Warmwasserzähler der Wohnungen mit (calc.ts, `measures`; Praxistest vor 0.22): Beschriftung
+// in der Liste und Erklärung am Feld, nur wenn es Warmwasserzähler an Wohnungen gibt (`unitMeterTypes` aus
+// `costMeterTypes`). Die Auswahl selbst bleibt „Kaltwasser“, denn ihr Wert ist der gespeicherte Typ.
+const countsHotWater = (type: MeterType | '', unitMeterTypes: readonly MeterType[]): boolean => type === 'kaltwasser' && unitMeterTypes.includes('warmwasser')
+export function costMeterTypeText(type: MeterType, unitMeterTypes: readonly MeterType[]): string {
+  return countsHotWater(type, unitMeterTypes) ? `${METER_TYPE_LABELS[type]} (mit den Warmwasserzählern)` : METER_TYPE_LABELS[type]
+}
+export function costMeterTypeHint(type: MeterType | '', unitMeterTypes: readonly MeterType[]): string | null {
+  return countsHotWater(type, unitMeterTypes)
+    ? 'Beim Kaltwasser zählen die Warmwasserzähler der Wohnungen mit: Auch das erwärmte Wasser ist Frischwasser, und der Hauptzähler misst beides. Verteilt wird nach dem ganzen Wasserverbrauch jeder Wohnung.'
+    : null
+}
+
 // Die Zählertypen, nach denen eine Position verteilt werden kann: die der Wohnungszähler, ohne
 // Heizkostenverteiler (Heizung PR 4). Deren Einheiten verteilt Mietfuchs erst mit den
 // Bewertungsfaktoren (PR 12); bis dahin lehnt auch der Server den Schlüssel ab.

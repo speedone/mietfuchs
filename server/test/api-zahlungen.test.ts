@@ -10,8 +10,9 @@ import os from 'node:os'
 import path from 'node:path'
 import AdmZip from 'adm-zip'
 import { applyMigrations, connect, loadMigrations } from '../src/db/client.ts'
-import type { MarkPaidPayment, MarkPaidPlan, Payment, Property, RentLedger, RentStatementView, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
-import { errorFrom, jsonOf, restore, startServer, withEnv, type Server } from '../testing/api.ts'
+import type { MarkPaidPayment, MarkPaidPlan, Payment, Property, RentLedger, RentStatementView, SettlementClaims, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
+import type { ArchiveOpenItem } from '../../shared/archive.ts'
+import { errorFrom, jsonOf, restore, startServer, startServerIn, withEnv, type Server } from '../testing/api.ts'
 import { journalOf, revert } from '../testing/revert.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { createEntity, insertPayments } from '../src/db/repository.ts'
@@ -136,7 +137,8 @@ test('Zahlungen: Monat laut Verwendungszweck setzen und leeren, 400 an der Abrec
 })
 
 test('Mietkonto über die Route: eine versandte Abrechnung macht die nicht gezahlte Vorauszahlung nicht mehr einzeln einforderbar (#281 E5)', async () => {
-  const s = await startServer()
+  // Fester Tag vor dem Ende der Frist 2024: Die Reife misst heute, auch in der Ansicht 2025 (Praxistest vor 0.22).
+  const s = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: '2025-06-15' })
   try {
     const post = <T>(route: string, body: unknown) => s.api<T>(route, { method: 'POST', body: JSON.stringify(body) })
     const eg = await post<Unit>('/api/units', { name: 'EG', areaM2: 80, participates: true })
@@ -168,6 +170,75 @@ test('Mietkonto über die Route: eine versandte Abrechnung macht die nicht gezah
   } finally {
     s.stop()
   }
+})
+
+// Praxistest vor 0.22: Juni ganz offen (560 € Kaltmiete + 160 € Vorauszahlung), Abrechnung 2025 mit „Gezahlte ansetzen“
+// abgeschlossen und im Februar 2026 versandt. Die 160 € stecken damit in der Nachzahlung. Das Mietkonto 2025 (Kopfzahl,
+// Zeile, Auszug) zählte sie trotzdem als Rückstand, weil es die Abrechnungsreife am 31.12.2025 maß, die offenen Posten
+// daneben aber von heute sind; ebenso die Rückfrage beim Archivieren mit Übergang am 31.12.2025. Jede Sicht nennt nun
+// 560 € Rückstand, und Rückstand + offener Posten ist, was der Mieter wirklich schuldet.
+test('Mietkonto: nach „Gezahlte ansetzen“ und Versand zählt die offene Vorauszahlung in keiner Sicht als Rückstand, auch im Vorjahr', async () => {
+  await withEnv({ NKA_TEST_TODAY: '2026-03-15' }, async (s) => {
+    const post = <T>(route: string, body: unknown) => s.api<T>(route, { method: 'POST', body: JSON.stringify(body) })
+    const eg = await post<Unit>('/api/units', { name: 'EG', areaM2: 80, participates: true })
+    const t = await post<Tenancy>('/api/tenancies', {
+      unitId: eg.id, tenantName: 'Schulz', persons: 1, start: '2025-01-01', end: '2025-06-30',
+      prepayments: [{ from: '2025-01', monthlyCents: 16000 }], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 56000 }],
+    })
+    await post('/api/costItems', { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 120000, key: 'area' })
+    for (let m = 1; m <= 5; m++) await post('/api/payments', { tenancyId: t.id, date: `2025-0${m}-03`, amountCents: 72000 })
+    const close = (body: unknown) => fetch(`${s.base}/api/settlement/2025/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    const asked = await close({ sentAt: '2026-02-01' })
+    assert.equal(asked.status, 409)
+    const { prepaymentToken } = await jsonOf<{ prepaymentToken: string }>(asked)
+    const closed = await close({ sentAt: '2026-02-01', prepaymentChoice: { token: prepaymentToken, choices: { [t.id]: 'paid' } } })
+    assert.equal(closed.status, 201, JSON.stringify(await jsonOf(closed)))
+
+    const claims = await s.api<SettlementClaims>('/api/settlement-claims')
+    const claim = claims.claims.find((c) => c.tenancyId === t.id) ?? assert.fail('offener Posten fehlt')
+    // Angerechnet sind die gezahlten 5 × 160 €; der Kostenanteil ist der Saldo plus diese Anrechnung.
+    const costShare = claim.dueCents + 5 * 16000
+    const owed = 6 * 56000 + costShare - 5 * 72000
+
+    const l2025 = await s.api<RentLedger>('/api/rentledger/2025')
+    const row = l2025.rows.find((r) => r.tenancyId === t.id) ?? assert.fail('Zeile fehlt')
+    assert.deepEqual([row.arrearsCents, row.notDemandableCents, row.notDemandable.map((n) => n.reason)], [56000, 16000, ['inStatement']])
+    assert.equal(l2025.totals.openCents, 56000)
+    const view = await s.api<RentStatementView>(`/api/rentledger/2025/statement/${t.id}`)
+    assert.deepEqual(view.statement.open.map((o) => [o.month, o.openCents]), [['2025-06', 56000]])
+    assert.equal(view.statement.openTotalCents, 56000)
+    assert.equal(view.reminder.totalCents, 56000)
+    const l2026 = await s.api<RentLedger>('/api/rentledger/2026')
+    assert.deepEqual(l2026.carriedOnly.map((c) => [c.openCents, c.notDemandableCents]), [[56000, 16000]])
+    // Was offen steht, ist was er schuldet, im Vorjahr wie heute.
+    assert.equal(row.arrearsCents + claim.openCents, owed)
+    assert.equal((l2026.carriedOnly[0]?.openCents ?? 0) + claim.openCents, owed)
+
+    const check = await s.api<{ items: ArchiveOpenItem[] }>('/api/properties/objekt-1/archive-check?archivedOn=2025-12-31&reason=verkauft')
+    const rent = check.items.find((i) => i.kind === 'rent' && i.tenancyId === t.id) ?? assert.fail(JSON.stringify(check.items))
+    assert.match(rent.text, /560,00\s€ offen \(06\/2025\)/)
+  })
+})
+
+// Durchsicht S1: Die Reife misst heute, aber nur, was am 31.12. offen war und bis heute nicht gezahlt ist, steckt in der
+// Abrechnung. Dezember 2025 erst am 05.01.2026 gezahlt, Abrechnung ohne Rückfrage abgeschlossen und versandt: Die 160 €
+// Vorauszahlung sind gezahlt, nicht „im Saldo der Abrechnung“; zum 31.12. war der ganze Dezember Rückstand.
+test('Mietkonto: im Januar gezahlter Dezember bleibt zum 31.12. ganz Rückstand, auch nach Versand der Abrechnung', async () => {
+  await withEnv({ NKA_TEST_TODAY: '2026-03-15' }, async (s) => {
+    const post = <T>(route: string, body: unknown) => s.api<T>(route, { method: 'POST', body: JSON.stringify(body) })
+    const eg = await post<Unit>('/api/units', { name: 'EG', areaM2: 80, participates: true })
+    const t = await post<Tenancy>('/api/tenancies', {
+      unitId: eg.id, tenantName: 'Schulz', persons: 1, start: '2025-01-01', end: null,
+      prepayments: [{ from: '2025-01', monthlyCents: 16000 }], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 56000 }],
+    })
+    await post('/api/costItems', { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 120000, key: 'area' })
+    for (let m = 1; m <= 11; m++) await post('/api/payments', { tenancyId: t.id, date: `2025-${String(m).padStart(2, '0')}-03`, amountCents: 72000 })
+    await post('/api/payments', { tenancyId: t.id, date: '2026-01-05', amountCents: 72000 })
+    const closed = await fetch(`${s.base}/api/settlement/2025/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sentAt: '2026-02-01' }) })
+    assert.equal(closed.status, 201, JSON.stringify(await jsonOf(closed)))
+    const row = (await s.api<RentLedger>('/api/rentledger/2025')).rows.find((r) => r.tenancyId === t.id) ?? assert.fail('Zeile fehlt')
+    assert.deepEqual([row.arrearsCents, row.notDemandableCents, row.notDemandable], [72000, 0, []])
+  })
 })
 
 // #608: „Offene Monate als bezahlt erfassen“ über die Routen. Der Server rechnet mit festem Tag (NKA_TEST_TODAY).

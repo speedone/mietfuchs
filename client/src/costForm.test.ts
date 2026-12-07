@@ -28,6 +28,8 @@ import {
   customSharesSumText,
   itemToForm,
   meterTypeOptions,
+  costMeterTypeText,
+  costMeterTypeHint,
   suggestedKey,
   waterMeterHint,
   amountsSumText, AMOUNTS_FEE_HELP, AMOUNTS_HELP, showsAmountsFeeHelp, smokeDetectorHint,
@@ -1966,5 +1968,21 @@ describe('Einzelbeträge: Feld der Umsatzsteuer je Mieter', () => {
     expect(showsAmountsVat(mieter({ vat: [step('exempt')] }), stale)).toBe(true)
     expect(buildCostItemBody(stale, UNITS, 2025)).toMatchObject({ body: { tenancyAmountsVat: { t1: 7790 } } })
     expect(showsAmountsVat(mieter(), form({ key: 'amounts', tenancyAmountsVat: { t1: ' ' } }))).toBe(false)
+  })
+})
+
+// Praxistest vor 0.22: Wasser „nach Verbrauch, Kaltwasser“ verteilt über Kalt- und Warmwasserzähler zusammen (calc.ts,
+// `measures`, § 8 Abs. 2 HeizkostenV), die Liste nannte nur „Kaltwasser“. Beschriftung und Erklärung sagen es jetzt.
+describe('Zählertyp Kaltwasser samt Warmwasserzählern', () => {
+  test('nennt die Warmwasserzähler nur, wenn es welche an Wohnungen gibt', () => {
+    expect(costMeterTypeText('kaltwasser', ['kaltwasser', 'warmwasser'])).toBe('Kaltwasser (mit den Warmwasserzählern)')
+    expect(costMeterTypeText('kaltwasser', ['kaltwasser'])).toBe('Kaltwasser')
+    expect(costMeterTypeText('warmwasser', ['kaltwasser', 'warmwasser'])).toBe('Warmwasser')
+  })
+  test('erklärt am Feld, warum die Warmwasserzähler mitzählen', () => {
+    expect(costMeterTypeHint('kaltwasser', ['kaltwasser', 'warmwasser'])).toBe('Beim Kaltwasser zählen die Warmwasserzähler der Wohnungen mit: Auch das erwärmte Wasser ist Frischwasser, und der Hauptzähler misst beides. Verteilt wird nach dem ganzen Wasserverbrauch jeder Wohnung.')
+    expect(costMeterTypeHint('kaltwasser', ['kaltwasser'])).toBeNull()
+    expect(costMeterTypeHint('warmwasser', ['warmwasser'])).toBeNull()
+    expect(costMeterTypeHint('', ['kaltwasser', 'warmwasser'])).toBeNull()
   })
 })
