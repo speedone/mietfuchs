@@ -79,7 +79,9 @@ function printedText(root: Element): string {
     if (block) out += '\n'
   }
   walk(root)
-  return out.split('\n').map((line) => line.replace(/[  ]/g, ' ').replace(/\s+/g, ' ').replace(/( \|)+ *$/, '').trim()).filter(Boolean).join('\n')
+  // Ein weiches Trennzeichen (U+00AD, softBreak.ts, Praxistest 0.22) ist kein gedruckter Text: Es erscheint nur als Strich,
+  // wo die Zeile dort umbricht. Der Wortlaut bleibt derselbe.
+  return out.replaceAll('\u00AD', '').split('\n').map((line) => line.replace(/[  ]/g, ' ').replace(/\s+/g, ' ').replace(/( \|)+ *$/, '').trim()).filter(Boolean).join('\n')
 }
 
 const stocks = byVersion(STOCKS)

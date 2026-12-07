@@ -40,3 +40,11 @@ describe('softBreak (#647)', () => {
     expect(softBreak(mail)).toContain(ZWSP)
   })
 })
+
+// Praxistest 0.22 (Foto 08): In der Tabelle mit Umsatzsteuerspalten brach „Nach Heizkostenverordnung“ im Druck an
+// beliebiger Stelle („Heizkostenverordn-ung“). Das Wort bekommt seine Trennstelle als weiches Trennzeichen; gedruckt
+// wird es nur, wo die Zeile dort umbricht.
+it('Heizkostenverordnung trennt nach „Heizkosten“', () => {
+  expect(softBreak('Nach Heizkostenverordnung')).toBe('Nach Heizkosten­verordnung')
+  expect(softBreak('nach Heizkostenverordnung, Heizung und Warmwasser')).toBe('nach Heizkosten­verordnung, Heizung und Warmwasser')
+})
