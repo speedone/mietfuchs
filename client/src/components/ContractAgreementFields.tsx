@@ -8,12 +8,27 @@
 import { useEffect, useState } from 'react'
 import type { BillingPeriod, Tenancy, Unit } from '../types'
 import type { ItemForm } from '../costForm'
-import { allowsContractAnswer, answerWhy, chooseWhy, contractTenancies, openWhy, unitTenancies, withNamed, withNotAgreed } from '../contractAgreement'
+import { allowsContractAnswer, answerWhy, chooseWhy, contractScope, contractTenancies, openWhy, unitTenancies, withNamed, withNotAgreed } from '../contractAgreement'
 import { HEATING_CATEGORY } from '../../../shared/heating.ts'
 import { FieldMessage } from './Field'
 import Term from './Term'
 
 const OTHER_COSTS = 'Sonstige Betriebskosten'
+
+// Die Sätze zur Vereinbarung (#258), für Gewerbe nach der Bestimmtheit des Vertrags (#316, S1-9; BGH, Urteil vom
+// 08.04.2020, XII ZR 120/18, Leitsatz a und Rn. 24; Regel `commercial-allocation` in shared/law/rules.ts). Bei Wohnungen
+// wortgleich wie vorher.
+export const NAMED_HOME_SENTENCE = 'Sonstige Betriebskosten trägt ein Mieter nur, wenn der Vertrag sie beim Namen nennt, etwa „Dachrinnenreinigung“ (BGH VIII ZR 167/03).'
+export const NAMED_COMMERCIAL_SENTENCE = 'Bei Gewerbe trägt der Mieter Nebenkosten, soweit der Vertrag sie bestimmt oder zumindest bestimmbar umlegt; ob eine allgemeine Klausel diese Kosten erfasst, hängt von ihrem Wortlaut ab (BGH XII ZR 120/18).'
+export const NAMED_MIXED_SENTENCES = [
+  'Wohnung: nur, wenn der Vertrag sie beim Namen nennt, etwa „Dachrinnenreinigung“ (BGH VIII ZR 167/03).',
+  'Gewerbe: soweit der Vertrag sie bestimmt oder bestimmbar umlegt; ob eine allgemeine Klausel sie erfasst, hängt von ihrem Wortlaut ab (BGH XII ZR 120/18).',
+] as const
+const LINK_SENTENCE = {
+  home: 'Steht die Kostenart nicht im Mietvertrag, trägt der Mieter sie nicht (§ 556 Abs. 1 BGB).',
+  commercial: 'Legt der Gewerbemietvertrag die Kostenart nicht bestimmt oder bestimmbar um, trägt der Mieter sie nicht (BGH XII ZR 120/18).',
+  mixed: 'Steht die Kostenart nicht im Mietvertrag, trägt der Mieter sie nicht (bei Wohnungen § 556 Abs. 1 BGB; bei Gewerbe, wenn der Vertrag sie nicht bestimmt oder bestimmbar umlegt, BGH XII ZR 120/18).',
+} as const
 
 // Entscheidung 4: Bei Heizung und Warmwasser gibt es die Antwort „steht nicht im Vertrag“ nicht.
 export const HEATING_CONTRACT_SENTENCE = 'Die Heizkostenverordnung gilt auch, wenn der Mietvertrag die Heizkosten nicht nennt; der Heizanteil der Miete wird dann als Vorauszahlung angerechnet (BGH VIII ZR 212/05). Stellen Sie dafür beim Mietverhältnis die Heizkosten auf ‚in der Miete enthalten‘.'
@@ -87,13 +102,16 @@ export default function ContractAgreementFields({ form, units, tenancies, period
   const [open, setOpen] = useState(any)
   useEffect(() => { if (any) setOpen(true) }, [any])
   if (rows.length === 0) return null
+  const scope = contractScope(rows, units, tenancies, period)
   const label = (r: (typeof rows)[number]) => `${r.tenantName} (${r.unitName})`
   if (form.category === OTHER_COSTS) {
     return (
       <div className="field-group">
         <p className="m-0">Gehört die Position eigentlich zu einer anderen Kostenart, wählen Sie diese oben.</p>
         <div className="field-group-label"><Term id="namedOtherCosts">Im Mietvertrag ausdrücklich genannt?</Term></div>
-        <small className="muted">Sonstige Betriebskosten trägt ein Mieter nur, wenn der Vertrag sie beim Namen nennt, etwa „Dachrinnenreinigung“ (BGH VIII ZR 167/03).</small>
+        {scope === 'home' && <small className="muted">{NAMED_HOME_SENTENCE}</small>}
+        {scope === 'commercial' && <small className="muted">{NAMED_COMMERCIAL_SENTENCE}</small>}
+        {scope === 'mixed' && NAMED_MIXED_SENTENCES.map((t) => <small key={t} className="muted">{t}</small>)}
         {rows.map((r) => (
           <fieldset key={r.tenancyId}>
             <legend>{label(r)}</legend>
@@ -114,8 +132,7 @@ export default function ContractAgreementFields({ form, units, tenancies, period
     <details className="extra-details" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>Ein Mieter trägt das laut Mietvertrag nicht …</summary>
       <div className="muted">
-        Steht die Kostenart nicht im Mietvertrag, trägt der Mieter sie nicht (§ 556 Abs. 1 BGB). Seinen Anteil trägt dann
-        der Vermieter; die übrigen Mieter zahlen nicht mehr.
+        {LINK_SENTENCE[scope]} Seinen Anteil trägt dann der Vermieter; die übrigen Mieter zahlen nicht mehr.
       </div>
       <div className="checks">
         {rows.map((r) => (

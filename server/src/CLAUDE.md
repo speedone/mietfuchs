@@ -490,8 +490,9 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     `allocation.other-unanswered-commercial`, gleiche Stufe, Text nach der Bestimmtheit des Vertrags (BGH XII ZR 120/18,
     Regel `commercial-allocation` mit `scope: 'commercial'`, Lexikon `commercialAllocation`). Bei gemischten Objekten nennt
     der Wohnraum-Hinweis nur die Wohnungen. Die Regel steht im Rechtsstand nur, wenn ein solches Mietverhältnis im Zeitraum
-    liegt (`rulesFor(…, { commercial })`), sonst bliebe vat-neutral nicht wortgleich. Verteilt wird unverändert. Noch
-    wohnraumbezogen: der Satz am Feld „Im Mietvertrag ausdrücklich genannt?“ der Kostenposition (VIII ZR 167/03).
+    liegt (`rulesFor(…, { commercial })`), sonst bliebe vat-neutral nicht wortgleich. Verteilt wird unverändert. Die
+    Kostenposition (client/src/components/ContractAgreementFields.tsx, `contractScope` in client/src/contractAgreement.ts)
+    zeigt am Feld „Im Mietvertrag ausdrücklich genannt?“ und am Textlink den Satz nach Wohnung, Gewerbe oder beiden kurz.
   - **Wächter vat-neutral** (vat-neutral.test.ts, server/testing/vatNeutral.ts): Ein Bestand ohne Umsatzsteuer rechnet wie
     `main`, verglichen werden Abrechnung, Anschreiben mit den Vorgaben, beide Exporte, gestempelter Stand, der Vergleich mit
     ihm (`compareWithFrozen`, unverändert und mit verschobenem Saldo), die Übersichts-CSV offen und aus dem Stand, Mietkonto,

@@ -125,3 +125,52 @@ test('Sonstige Betriebskosten: Einleitungssatz, je Mietverhältnis „Ja“/„N
   // Der Textlink fragte dasselbe ein zweites Mal.
   expect(screen.queryByText(/Ein Mieter trägt das laut Mietvertrag nicht/)).toBeNull()
 })
+
+// #316, S1-9 (Nachtrag zu #258): Bei Gewerbe gelten § 556 BGB und die Betriebskostenverordnung nicht; umlegbar ist, was der
+// Vertrag bestimmt oder bestimmbar nennt (BGH XII ZR 120/18). Wohnungsbestände sehen wortgleich den bisherigen Satz.
+const HOME_NAMED = 'Sonstige Betriebskosten trägt ein Mieter nur, wenn der Vertrag sie beim Namen nennt, etwa „Dachrinnenreinigung“ (BGH VIII ZR 167/03).'
+const HOME_LINK = 'Steht die Kostenart nicht im Mietvertrag, trägt der Mieter sie nicht (§ 556 Abs. 1 BGB). Seinen Anteil trägt dann der Vermieter; die übrigen Mieter zahlen nicht mehr.'
+const OTHER = (): ItemForm => base({ category: 'Sonstige Betriebskosten' })
+const withKinds = (k1: Unit['kind'], k2: Unit['kind']): Unit[] => [{ ...UNITS[0], kind: k1 }, { ...UNITS[1], kind: k2 }]
+const mount = (units: Unit[], form: ItemForm) =>
+  render(<ContractAgreementFields form={form} units={units} tenancies={TENANCIES} period={PERIOD} onChange={() => {}} />)
+const squash = (s: string | null | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim()
+
+test('Gewerbe: Wohnungsbestand ohne und mit gewählter Art Wohnung zeigt den Wohnraum-Satz wortgleich', () => {
+  for (const units of [UNITS, withKinds('wohnung', 'wohnung')]) {
+    mount(units, OTHER())
+    expect(screen.getByText(HOME_NAMED)).toBeTruthy()
+    expect(screen.queryByText(/XII ZR 120\/18/)).toBeNull()
+    cleanup()
+    const { container } = mount(units, base())
+    expect(squash(container.querySelector('details .muted')?.textContent)).toBe(HOME_LINK)
+    cleanup()
+  }
+})
+
+test('Gewerbe: nur Gewerbe an der Position zeigt den Satz nach XII ZR 120/18 statt VIII ZR 167/03 und § 556 BGB', () => {
+  mount(withKinds('gewerbe', 'lager'), OTHER())
+  expect(screen.getByText(/XII ZR 120\/18/)).toBeTruthy()
+  expect(screen.queryByText(/VIII ZR 167\/03/)).toBeNull()
+  cleanup()
+  // Direkt nur dem Laden zugeordnet: nur Gewerbe, auch wenn das Objekt eine Wohnung hat.
+  mount(withKinds('gewerbe', 'wohnung'), base({ category: 'Sonstige Betriebskosten', key: 'direct', directUnitId: 'u1' }))
+  expect(screen.getByText(/XII ZR 120\/18/)).toBeTruthy()
+  expect(screen.queryByText(/VIII ZR 167\/03/)).toBeNull()
+  cleanup()
+  const { container } = mount(withKinds('gewerbe', 'gewerbe'), base())
+  const text = squash(container.querySelector('details .muted')?.textContent)
+  expect(text).toMatch(/XII ZR 120\/18/)
+  expect(text).not.toMatch(/§ 556/)
+})
+
+test('Gewerbe: gemischt zeigt beide Sätze kurz, je für Wohnung und Gewerbe', () => {
+  mount(withKinds('gewerbe', 'wohnung'), OTHER())
+  expect(screen.getByText(/^Wohnung: .*VIII ZR 167\/03/)).toBeTruthy()
+  expect(screen.getByText(/^Gewerbe: .*XII ZR 120\/18/)).toBeTruthy()
+  cleanup()
+  const { container } = mount(withKinds('wohnung', 'gewerbe'), base())
+  const text = squash(container.querySelector('details .muted')?.textContent)
+  expect(text).toMatch(/§ 556 Abs\. 1 BGB/)
+  expect(text).toMatch(/XII ZR 120\/18/)
+})
