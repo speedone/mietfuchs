@@ -243,6 +243,37 @@ test('Integration D3: „nur für die Vermietung“ ist eine Zustimmung; Rücksp
   assert.equal((await accounts(s))[0]?.kind, 'mixed')
 }))
 
+// Praxistest vor 0.22: Nach dem Wiederherstellen in einen frischen Datenordner stand das Konto still als Mischkonto da.
+// Das ist die Regel (Integration D3, Zustimmungen kommen mit keinem Backup), aber der Vermieter erfuhr es nicht: Die
+// Rückfrage nannte nur KI-Dienst und Updates. Jetzt nennt die Antwort des Einspielens jedes so zurückgestellte Konto und
+// den Weg zurück; die Oberfläche zeigt `notes` und lädt dann nicht von selbst neu.
+test('Kontoauszug: Backup in einen frischen Ordner nennt das Konto, das wieder als Mischkonto gilt', async () => {
+  const s = await startServer()
+  const fresh = await startServer()
+  try {
+    await tenancy(s)
+    await importJune(s)
+    const [account] = await accounts(s)
+    assert.ok(account)
+    await s.api(`/api/bank/accounts/${account.id}`, { method: 'PUT', body: JSON.stringify({ kind: 'rental', confirm: true, label: 'Mietkonto' }) })
+    const backup = Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
+    const r = await restore(fresh, backup)
+    assert.equal(r.status, 200, JSON.stringify(r.body))
+    assert.equal((await accounts(fresh))[0]?.kind, 'mixed')
+    const notes = (r.body as { notes?: string[] }).notes ?? []
+    assert.deepEqual(notes, ['Das Konto „Mietkonto“ gilt nach dem Einspielen wieder als Mischkonto: Die Bestätigung „nur für die Vermietung“ bringt ein Backup nicht mit. Führen Sie es nur für die Vermietung, stellen Sie es auf der Seite Kontoauszug in der Karte „Konten“ wieder um.'])
+    // Ohne Konto nur für die Vermietung im Backup kein Satz.
+    const plain = await restore(fresh, Buffer.from(await (await fetch(`${fresh.base}/api/backup`)).arrayBuffer()))
+    assert.deepEqual((plain.body as { notes?: string[] }).notes, [])
+  } finally {
+    for (const x of [s, fresh]) {
+      x.child.kill()
+      await new Promise((resolve) => x.child.once('exit', resolve))
+      fs.rmSync(x.dataDir, { recursive: true, force: true })
+    }
+  }
+})
+
 // Nachtrag 13.11.: Vorschlag nach Name und Betrag, gemerkte Zahler ansehen und entfernen.
 async function tenancyWithoutIban(s: Server): Promise<Tenancy> {
   const unit = await s.api<Unit>('/api/units', { method: 'POST', body: JSON.stringify({ name: 'EG', areaM2: 80, participates: true }) })

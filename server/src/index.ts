@@ -5864,11 +5864,22 @@ async function consentNow(): Promise<ConsentSnapshot> {
   }
 }
 // Systemarbeit ohne Gruppe: Die Zustimmungen gehören nicht zum Stand, den der Verlauf zeigt.
+// Ein Konto „nur für die Vermietung“, das dabei wieder Mischkonto wird, nennt ein Satz (Praxistest vor 0.22): Die
+// Rückfrage vor dem Einspielen spricht von Zustimmungen, an die Kontoart denkt dabei niemand, und sonst stünde das Konto
+// still anders da als im Backup. KI-Dienst und Updates nennt die Rückfrage selbst.
 async function keepConsent(consent: ConsentSnapshot): Promise<string[]> {
   try {
     const restored = database
-    if (restored) await restored.write((db) => restoreConsent(db, consent))
-    return []
+    if (!restored) return []
+    return await restored.write(async (db) => {
+      // Zeilen als Listen wie in `consentSnapshot`: Kennung, Name, IBAN
+      const accountsOf = async (kind: string) => (await db.all<[string, string | null, string | null]>(sql`SELECT id, label, iban FROM bank_accounts WHERE kind = ${kind} ORDER BY id`))
+        .map(([id, label, iban]) => ({ id, name: label ?? iban ?? 'ohne Namen' }))
+      const rental = await accountsOf('rental')
+      await restoreConsent(db, consent)
+      const mixed = new Set((await accountsOf('mixed')).map((a) => a.id))
+      return rental.filter((a) => mixed.has(a.id)).map((a) => `Das Konto „${a.name}“ gilt nach dem Einspielen wieder als Mischkonto: Die Bestätigung „nur für die Vermietung“ bringt ein Backup nicht mit. Führen Sie es nur für die Vermietung, stellen Sie es auf der Seite Kontoauszug in der Karte „Konten“ wieder um.`)
+    })
   } catch (err) {
     return [`Die Zustimmungen ließen sich nach dem Einspielen nicht angleichen: ${messageOf(err)}`]
   }

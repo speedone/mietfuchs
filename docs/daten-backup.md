@@ -51,8 +51,9 @@ Im Programm für Windows und macOS öffnet das Menü *Mietfuchs → Datenordner 
   nicht gegen den Verlust des Rechners,
 - der Papierkorb gelöschter Belege (`papierkorb/`),
 - der Verlauf der Änderungen, außer du hakst ihn an (oben),
-- Zustimmungen (Übermittlung an einen KI-Dienst, Abfrage nach Updates): Es gelten die des Rechners,
-  auf dem du einspielst,
+- Zustimmungen (Übermittlung an einen KI-Dienst, Abfrage nach Updates, ein Bankkonto „nur für die
+  Vermietung“): Es gelten die des Rechners, auf dem du einspielst; ein solches Konto gilt danach als
+  Mischkonto, und die Meldung nach dem Einspielen nennt es,
 - `letztes-backup.json`, in der sich Mietfuchs merkt, wann zuletzt ein Backup heruntergeladen wurde.
   Sie gehört auch nicht in den Umzug ins Programmfenster: Ein eingespielter Stand brächte sonst seinen
   alten Zeitpunkt mit.

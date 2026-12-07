@@ -267,6 +267,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   daneben die Nachzahlung mit demselben Betrag: Der Mieter las eine zu hohe Forderung.
 - Archivieren: Unter „Was offen bleibt“ steht jetzt auch die noch nicht abgerechnete Kaution eines Mieters, der vor dem
   Übergang ausgezogen ist, mit dem Satz, dass Sie sie selbst abrechnen und nicht dem Erwerber übergeben.
+- Backup: Ein Konto „nur für die Vermietung“ gilt nach dem Wiederherstellen weiter als Mischkonto, weil ein Backup diese
+  Bestätigung wie jede Zustimmung nicht mitbringt; die Meldung nach dem Einspielen nennt das Konto jetzt und den Weg
+  zurück, die Rückfrage davor sagt es.
 - Kontoauszug: Unter „Offene Umsätze“ steht die Zuordnung (Mietverhältnis, Art, Beiseitelegen, „Buchen“) jetzt in einer
   eigenen Zeile über die ganze Breite unter dem Umsatz. Bisher war sie eine eigene Spalte, deren Auswahlfeld so breit
   wurde wie das längste Mietverhältnis; die Tabelle passte dann auch in einem breiten Fenster nicht in die Karte, und
