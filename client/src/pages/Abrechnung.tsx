@@ -57,7 +57,7 @@ import FuelBlock from '../components/FuelBlock'
 import { fuelBlock } from '../fuelView'
 import { closeWithQuestions } from '../fuelClose'
 import InvoicePending, { InvoiceDownload } from '../components/InvoicePending'
-import { storeInvoicePdfs } from '../invoiceIssue'
+import { invoiceRows, storeInvoicePdfs } from '../invoiceIssue'
 import { choosePrepayments } from '../prepaymentChoice'
 import { closeErrorsQuestion, closeMessage, closeWarnings, creditArrearsQuestion, completenessQuestion, decidedArrears, DRAFT_MARK, exportQuestion, printQuestion, sameErrors, showsDraftMark, type ErrorsQuestion } from '../despiteErrors'
 import { co2Block } from '../co2View'
@@ -898,7 +898,9 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   // Die Aktionen unter „Mehr“: Anschreiben und Briefpapier des Objekts, Export.
   const letterMore = !!data && !empty && data.statements.length > 0 && ((!!propertyId && !!templates) || (!!designs && !!propertyId))
   const exportMore = !!data && !empty && !target
-  const moreItems = letterMore || exportMore
+  // Praxistest 0.22: die ausgestellten Rechnungen (E-Rechnung mit lesbarer Fassung) auch hier, nicht nur in der Vorschau.
+  const invoicesMore = invoiceRows(data?.statements ?? [], !!data?.closed)
+  const moreItems = letterMore || exportMore || invoicesMore.length > 0
 
   // Was gedruckt würde und ob es schon geht.
   const printViews = printDrawer ? (printDrawer.scope === 'all' ? views : views.filter((v) => v.st.tenancyId === printDrawer.scope)) : []
@@ -1073,6 +1075,19 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               </div>
             )}
             {exportMore && <TenantOverviewEntry settings={settings} />}
+            {invoicesMore.length > 0 && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+                <span className="muted min-w-0 flex-1 basis-80">Die ausgestellten Rechnungen dieser Abrechnung, je Mieter als ZIP: die E-Rechnung (maßgeblich) und die lesbare PDF, soweit vorhanden.</span>
+                <div className="grid gap-2">
+                  {invoicesMore.map((r) => (
+                    <div key={r.tenancyId} className="flex flex-wrap items-center gap-2">
+                      <span>{`${r.tenantName}, Nr. ${r.number}`}</span>
+                      <InvoiceDownload number={r.number} onError={(t) => toast(t, 'error')} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

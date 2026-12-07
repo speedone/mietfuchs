@@ -2,7 +2,7 @@
 // bis 250,00 € aus dem Modell, gesetzt im Browser und einmal abgelegt. Gelesen mit echtem pdf.js.
 import { expect, test } from 'vitest'
 import { getDocument, VerbosityLevel } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import type { EInvoiceView } from './types'
+import type { EInvoiceView, Statement } from './types'
 import { invoicePdf, invoicePdfFooter, storeInvoicePdf, type InvoiceModelResponse } from './invoiceIssue'
 import { pageText } from './pdfIntake'
 
@@ -63,4 +63,15 @@ test('Ablegen: einmal je Rechnung, nicht bei vorhandener PDF, nicht bei geänder
   expect(await storeInvoicePdf(NUMBER, deps(response({ hasPdf: true })))).toBe('present')
   expect(await storeInvoicePdf(NUMBER, deps(response({ intact: false })))).toBe('changed')
   expect(posted).toEqual([NUMBER])
+})
+
+// Praxistest 0.22: Unter „Mehr“ fehlte der Weg zu den Rechnungen; heruntergeladen wurde nur aus der Vorschau des Mieters.
+test('Rechnungen unter „Mehr“: je Mieter mit ausgestellter Rechnung, nur abgeschlossen', async () => {
+  const { invoiceRows } = await import('./invoiceIssue')
+  const statements: Pick<Statement, 'tenancyId' | 'tenantName' | 'invoice'>[] = [
+    { tenancyId: 'a', tenantName: 'Ayşe Yilmaz', invoice: { number: 'R-1', kind: 'B', issuedAt: '2026-03-01', corrects: null, eInvoiceFile: 'r1.xml' } },
+    { tenancyId: 'b', tenantName: 'Petra Becker' },
+  ]
+  expect(invoiceRows(statements, true)).toEqual([{ tenancyId: 'a', tenantName: 'Ayşe Yilmaz', number: 'R-1', eInvoice: true }])
+  expect(invoiceRows(statements, false)).toEqual([])
 })
