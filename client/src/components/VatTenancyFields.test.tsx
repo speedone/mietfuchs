@@ -103,3 +103,13 @@ test('erste Option mit Zuschlag: Frage netto oder brutto, sichtbar wie gespeiche
   expect((screen.getByLabelText(VAT_ENTERED_LABEL, { exact: false }) as HTMLSelectElement).value).toBe('net')
   expect(screen.getByText(VAT_ENTERED_NET)).toBeTruthy()
 })
+
+// Durchsicht S1: Am Feld stehen die eigenen Beträge in beiden Lesarten und der rückwirkende Zeitraum.
+test('netto oder brutto: Vorschau mit den eigenen Beträgen am Feld', () => {
+  cleanup()
+  const form: VatForm = { ...vatFormOf({}, 2026), agreed: 'yes', onTop: 'yes', from: '01.2020' }
+  render(<VatTenancyFields form={form} onChange={() => {}} unitKind="gewerbe" issuedAfter={null} start="2019-03-01" today="2026-12-07"
+    amounts={{ baseRents: [{ from: '', amount: '1.450,00' }], prepayments: [] }} field={(f) => ({ id: f, onFix: () => {} })} />)
+  expect(screen.getByText(/Kaltmiete netto gelesen: 1\.450,00\s€ \+ 19 % = 1\.725,50\s€/)).toBeTruthy()
+  expect(screen.getByText('Die Antwort gilt rückwirkend für 01.2020 bis heute.')).toBeTruthy()
+})

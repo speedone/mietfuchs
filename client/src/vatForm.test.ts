@@ -1,4 +1,5 @@
 // Umsatzsteuer am Mietverhältnis im Formular (#316, Plan S1-4.2): Fragen in der Reihenfolge, Rumpf beim Speichern.
+import { euro } from '../../shared/costItem.ts'
 import { describe, expect, it } from 'vitest'
 import type { Tenancy, TenancyVatStep } from './types'
 import { issuedAfterOf, lostTaxOf, vatBody, vatFormOf, vatQuestions, VAT_LOST_REASON_OPTIONS, VAT_INVOICED_HINT, VAT_AGREED_OPTIONS, VAT_END_REASON_OPTIONS, VAT_INVOICED_OPTIONS, VAT_ON_TOP_OPTIONS, VAT_USAGE_OPTIONS, onTopHint, VAT_ON_TOP_GROSS, VAT_ON_TOP_UNKNOWN, VAT_ENTERED_OPTIONS, VAT_ENTERED_LABEL } from './vatForm'
@@ -280,5 +281,25 @@ describe('vorgezogener Beginn der Option (Durchsicht M1)', () => {
     const r = vatBody(g, '2024-01-01', '2026-12-06')
     if (!('body' in r)) throw new Error('Rumpf fehlt')
     expect(r.body.vat?.map((s) => [s.from, s.amountsBasis])).toEqual([['2024-07', 'net'], ['2025-01', 'gross']])
+  })
+})
+
+// Durchsicht S1: Die Frage nach netto oder brutto stand ohne Vorschau, mit einem Hinweis, der „meist netto“ nahelegte. Am
+// Feld stehen jetzt die eigenen Beträge in beiden Lesarten (Satz des Beginnmonats) und, wenn der Beginn vergangen ist,
+// der Zeitraum, für den die Antwort rückwirkend gilt.
+describe('Vorschau zu netto oder brutto (Durchsicht S1)', () => {
+  const f = { ...vatFormOf(none, 2026), agreed: 'yes' as const, onTop: 'yes' as const, from: '01.2020' }
+  const amounts = { baseRents: [{ from: '', amount: '1.450,00' }], prepayments: [{ from: '', amount: '380,00' }] }
+  it('nennt beide Lesarten und den rückwirkenden Zeitraum', async () => {
+    const { enteredReadings, VAT_ENTERED_HINT } = await import('./vatForm')
+    expect(VAT_ENTERED_HINT).not.toMatch(/[Mm]eist/)
+    const lines = enteredReadings(f, { start: '2019-03-01', today: '2026-12-07', ...amounts })
+    expect(lines).toEqual([
+      `Kaltmiete netto gelesen: ${euro(145000)} + 19 % = ${euro(172550)} im Monat; brutto gelesen: ${euro(145000)}, darin ${euro(23151)} Umsatzsteuer.`,
+      `Vorauszahlung netto gelesen: ${euro(38000)} + 19 % = ${euro(45220)} im Monat; brutto gelesen: ${euro(38000)}, darin ${euro(6067)} Umsatzsteuer.`,
+      'Die Antwort gilt rückwirkend für 01.2020 bis heute.',
+    ])
+    // Beginn in der Zukunft: kein Zeitraum; ohne Vorauszahlung keine Zeile dazu.
+    expect(enteredReadings({ ...f, from: '03.2027' }, { start: '2019-03-01', today: '2026-12-07', baseRents: amounts.baseRents, prepayments: [] })).toHaveLength(1)
   })
 })

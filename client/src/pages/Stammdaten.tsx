@@ -1209,6 +1209,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
               lost={tenInvoices !== null && tenInvoices.id === tenForm.id ? lostTaxOf(tenInvoices.invoices, tenForm.vat, tenForm.start, tenForm.end) : null}
               start={tenForm.start}
               today={localToday()}
+              amounts={{ baseRents: tenForm.baseRents, prepayments: tenForm.prepayments }}
               field={(f) => tenErrors.field(f)}
             />
 

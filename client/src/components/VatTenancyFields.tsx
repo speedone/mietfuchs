@@ -5,7 +5,7 @@
 import type { UnitKind } from '../types'
 import {
   VAT_ADVICE, VAT_AGREED_LABEL, VAT_AGREED_OPTIONS, VAT_CONSENT_LABEL, VAT_END_REASON_HINTS, VAT_END_REASON_OPTIONS,
-  VAT_INVOICED_HINT, VAT_INVOICED_LABEL, VAT_INVOICED_OPTIONS, VAT_NO_SMALL_BUSINESS, VAT_ON_TOP_LABEL, VAT_ON_TOP_OPTIONS, onTopHint, VAT_ENTERED_HINT, VAT_ENTERED_LABEL, VAT_ENTERED_NET, VAT_ENTERED_OPTIONS,
+  VAT_INVOICED_HINT, VAT_INVOICED_LABEL, VAT_INVOICED_OPTIONS, VAT_NO_SMALL_BUSINESS, VAT_ON_TOP_LABEL, VAT_ON_TOP_OPTIONS, onTopHint, VAT_ENTERED_HINT, VAT_ENTERED_LABEL, enteredReadings, VAT_ENTERED_NET, VAT_ENTERED_OPTIONS,
   VAT_LOST_REASON_OPTIONS, VAT_UNTIL_LABEL, VAT_USAGE_HINT, lostTaxMissingHint, vatLostReasonLabel, vatStoredLostReasonLabel, type LostTax, VAT_USAGE_NO_TEXT, VAT_USAGE_OPTIONS, endReasonMissingHint, vatEndReasonLabel, vatQuestions, vatUsageLabel,
   type VatField, type VatForm,
 } from '../vatForm'
@@ -23,10 +23,12 @@ type Props = {
   lost?: LostTax | null
   start: string
   today: string
+  // Durchsicht S1: die Beträge oben (Zeilen des Formulars) für die Vorschau zu netto oder brutto.
+  amounts?: { baseRents: readonly { from: string; amount: string }[]; prepayments: readonly { from: string; amount: string }[] }
   field: (f: VatField) => FieldProps
 }
 
-export default function VatTenancyFields({ form, onChange, unitKind, issuedAfter, lost = null, start, today, field }: Props) {
+export default function VatTenancyFields({ form, onChange, unitKind, issuedAfter, lost = null, start, today, amounts, field }: Props) {
   const questions = vatQuestions(form, { unitKind, issuedAfter, lost, start })
   if (questions.length === 0) return null
   const set = (patch: Partial<VatForm>) => onChange({ ...form, ...patch })
@@ -82,6 +84,7 @@ export default function VatTenancyFields({ form, onChange, unitKind, issuedAfter
           </select>
         </Field>
       )}
+      {questions.includes('entered') && amounts && enteredReadings(form, { start, today, ...amounts }).map((line) => <p key={line} className="muted m-0">{line}</p>)}
       {questions.includes('until') && (
         <MonthField label={VAT_UNTIL_LABEL} value={form.until} start={start} today={today} {...field('vatUntil')} onChange={(until) => set({ until })} />
       )}

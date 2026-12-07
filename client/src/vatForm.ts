@@ -11,7 +11,8 @@ import type { PrepaymentInvoicedStep, Tenancy, TenancyVatStep, UnitKind, VatConf
 import type { Problem } from './formProblems'
 import { parseMonthText } from './monthText'
 import { scheduleMonthText } from './tenancyModel'
-import { amountsBasisAt, keepAmountsBasis } from '../../shared/vatConvert.ts'
+import { amountsBasisAt, keepAmountsBasis, standardRateAt } from '../../shared/vatConvert.ts'
+import { parseEuro } from './api'
 import { euro } from '../../shared/costItem.ts'
 
 export type VatUsage = '' | 'yes' | 'no'
@@ -81,7 +82,35 @@ export function asksEntered(f: Pick<VatForm, 'agreed' | 'onTop' | 'storedVat' | 
   return from !== null && from < earliest
 }
 export const VAT_ENTERED_LABEL = 'Wie haben Sie Kaltmiete und Vorauszahlungen oben eingetragen?'
-export const VAT_ENTERED_HINT = 'So, wie sie im Mietvertrag stehen. Meist steht dort die Miete netto, mit dem Zusatz zuzüglich Umsatzsteuer.'
+// Durchsicht S1: neutral; die eigenen Beträge in beiden Lesarten stehen am Feld (`enteredReadings`).
+export const VAT_ENTERED_HINT = 'Steht oben der Betrag ohne oder mit Umsatzsteuer? Maßgeblich ist, wie er im Mietvertrag steht.'
+type AmountRow = { from: string; amount: string }
+// Die Beträge oben im Monat des Beginns, je in beiden Lesarten mit dem Satz dieses Monats; dazu, ob die Antwort rückwirkend
+// gilt (Beginn vor dem laufenden Monat). Leer, solange kein Monat oder kein Betrag feststeht.
+export function enteredReadings(f: Pick<VatForm, 'from'>, ctx: { start: string; today: string; baseRents: readonly AmountRow[]; prepayments: readonly AmountRow[] }): string[] {
+  const parsed = parseMonthText(f.from)
+  const month = parsed.kind === 'month' ? parsed.key : parsed.kind === 'empty' && /^\d{4}-\d{2}/.test(ctx.start) ? ctx.start.slice(0, 7) : null
+  if (month === null) return []
+  const rate = standardRateAt(month)
+  const at = (rows: readonly AmountRow[]): number | null => {
+    let cents: number | null = null
+    rows.forEach((r, i) => {
+      const p = parseMonthText(r.from)
+      const from = p.kind === 'month' ? p.key : i === 0 ? ctx.start.slice(0, 7) : null
+      const amount = parseEuro(r.amount)
+      if (from !== null && amount !== null && from <= month) cents = amount
+    })
+    return cents
+  }
+  const line = (label: string, cents: number | null): string[] => {
+    if (cents === null || cents <= 0 || rate === 0) return []
+    const onTop = Math.round((cents * rate) / 100)
+    const inside = Math.round((cents * rate) / (100 + rate))
+    return [`${label} netto gelesen: ${euro(cents)} + ${rate} % = ${euro(cents + onTop)} im Monat; brutto gelesen: ${euro(cents)}, darin ${euro(inside)} Umsatzsteuer.`]
+  }
+  const past = month < ctx.today.slice(0, 7) ? [`Die Antwort gilt rückwirkend für ${scheduleMonthText(month)} bis heute.`] : []
+  return [...line('Kaltmiete', at(ctx.baseRents)), ...line('Vorauszahlung', at(ctx.prepayments)), ...past]
+}
 export const VAT_ENTERED_NET = 'Ab dem Monat der Umsatzsteuer rechnet Mietfuchs sie zu diesen Beträgen hinzu: Aus 1.000,00 € Kaltmiete werden bei 19 % 1.190,00 €, die der Mieter zahlt.'
 export const VAT_ENTERED_OPTIONS: readonly { value: VatForm['entered']; label: string }[] = [
   { value: '', label: 'Bitte wählen' },
