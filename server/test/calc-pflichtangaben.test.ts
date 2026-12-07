@@ -46,6 +46,8 @@ test('Vollständig: nur das erste Jahr von C2 („bis zu“, Auslegung) als Hinw
   const n = notice(s, 'heating.info-open')
   assert.equal(n.level, 'hint')
   assert.match(n.text, /Mieter C2 \(C\) wohnte im vorhergehenden Abrechnungszeitraum noch nicht.*bis zu 3 % \(Auslegung von Mietfuchs\): Mieter C2 \(C\) [0-9.,]+ €/s)
+  // Praxistest 0.22: eine Mieterin hieß hier „ihn“; der Satz spricht vom Mietverhältnis.
+  assert.match(n.text, /ist für dieses Mietverhältnis nicht möglich/)
   const info = infoOf(s)
   assert.deepEqual([info.scope, info.missing, info.taxesText, info.carriers], ['full', [], 'Energiesteuer 312,00 €', [{ energy: 'gas', percent: 100 }]])
   const a = info.users.find((u) => u.tenancyId === 'A') ?? assert.fail('A')
@@ -371,6 +373,7 @@ test('Durchsicht R-W5: geschätzter Verbrauch (§ 9a) – für den Mieter keine 
   const s = computeSettlement({ ...beispiel({ estimates: [estimate], row: { ...ANGABEN, infoReferenceKwhPerM2: null, infoReferenceSource: null } }), readings })
   const n = notice(s, 'heating.info-incomplete')
   assert.match(n.text, /Der Verbrauch von Mieter A \(A\) ist nach § 9a HeizkostenV geschätzt.*„Nicht darunter fallen also die Fälle des § 9a und Fälle, in denen eine Ausnahme gemäß § 11 greift“.*BR-Drs\. 643\/21, S\. 19 und 22.*Auslegung von Mietfuchs/s)
+  assert.doesNotMatch(n.text, /\bfür ihn\b/)
   const cutList = n.text.split('Satz 3 HeizkostenV), hier:')[1]?.split('. ')[0] ?? assert.fail(n.text)
   assert.doesNotMatch(cutList, /Mieter A/)
   assert.match(cutList, /Mieter B \(B\)/)
