@@ -358,36 +358,36 @@ const noticeKinds = {
   // #316 (S1-5, Spezifikation 6.1 Nr. 3a, 6.6; Plan E21): Zuschlag nicht vereinbart; die Steuer wird aus dem Betrag
   // herausgerechnet, beziffert. Bei „Nein, sie ist enthalten“ eine Auskunft, die Zahl ist richtig (INFORMATIONAL, färbt
   // nicht; Durchsicht Geld S1-5, S3).
-  'vat.not-agreed': { level: 'hint', title: 'Umsatzsteuer nicht als Zuschlag vereinbart', terms: ['eInvoice2026'] },
+  'vat.not-agreed': { level: 'hint', title: 'Umsatzsteuer nicht als Zuschlag vereinbart', terms: ['vatOption', 'inputVat'] },
   // #316 (Durchsicht Geld S1-5, S3): gerechnet wie `vat.not-agreed`, aber die Antwort auf die Frage nach dem Zuschlag ist
   // „Weiß ich nicht“; der Vermieter klärt sie am Mietvertrag. Eigener Code, weil er färbt.
-  'vat.on-top-unknown': { level: 'hint', title: 'Umsatzsteuer: Zuschlag im Vertrag nicht geklärt', terms: ['eInvoice2026'] },
+  'vat.on-top-unknown': { level: 'hint', title: 'Umsatzsteuer: Zuschlag im Vertrag nicht geklärt', terms: ['vatOption', 'inputVat'] },
   // #316 (Spezifikation 6.6, 15.11; Durchsicht Geld S1-5, S3): „Umsatzsteuer kommt hinzu“ gesetzt, die Beträge stehen aber
   // noch brutto in den Staffeln; gerechnet wie `vat.not-agreed`, bis der Umstieg bestätigt ist. Färbt.
-  'vat.staffel-convert': { level: 'hint', title: 'Umsatzsteuer: Beträge noch nicht auf netto umgestellt', terms: ['eInvoice2026'] },
+  'vat.staffel-convert': { level: 'hint', title: 'Umsatzsteuer: Beträge noch nicht auf netto umgestellt', terms: ['vatOption', 'inputVat'] },
   // #316 (S1-5, Spezifikation 6.1 Nr. 5, 6.6; Plan E22): Rechnung über die Vorauszahlungen besteht, ein Teil des Solls ist
   // nicht vereinnahmt und wird in der Rechnung nicht abgesetzt, beziffert.
-  'vat.prepayment-unpaid': { level: 'hint', title: 'Vorauszahlungen mit Umsatzsteuer nicht ganz gezahlt', terms: ['prepayment', 'eInvoice2026'] },
+  'vat.prepayment-unpaid': { level: 'hint', title: 'Vorauszahlungen mit Umsatzsteuer nicht ganz gezahlt', terms: ['prepayment', 'prepaymentInvoice'] },
   // #316 (Durchsicht Geld S1-5, S4): Ohne geführtes Mietkonto gilt die Vorauszahlung als vereinnahmt, und die Rechnung über
   // die Vorauszahlungen setzt sie ab (§ 14 Abs. 5 Satz 2 UStG). Eine Auskunft (INFORMATIONAL), beziffert.
-  'vat.prepayment-assumed': { level: 'hint', title: 'Vorauszahlungen mit Umsatzsteuer als gezahlt angenommen', terms: ['prepayment', 'eInvoice2026'] },
+  'vat.prepayment-assumed': { level: 'hint', title: 'Vorauszahlungen mit Umsatzsteuer als gezahlt angenommen', terms: ['prepayment', 'prepaymentInvoice'] },
   // #316 (S1-6a.2, Spezifikation 6.1, 6.3 Nr. 1, 6.6): eine Position ohne Angabe zur enthaltenen Steuer, verteilt auf einen
   // Mieter mit Umsatzsteuer. Ohne sie ist dessen Netto falsch; sie sperrt den Abschluss ohne „trotzdem“ (shared/notices.ts).
-  'vat.input-unknown': { level: 'error', title: 'Enthaltene Umsatzsteuer nicht angegeben', terms: ['eInvoice2026'] },
+  'vat.input-unknown': { level: 'error', title: 'Enthaltene Umsatzsteuer nicht angegeben', terms: ['inputVat', 'municipalFees'] },
   // #316 (S1-6d, Durchsicht Geld S1): Umsatzsteuer je Nutzer laut Messdienst. Über der Steuer der Position sperrt sie, über dem
   // Anteil des Satzes am Einzelbetrag warnt sie (beziffert).
-  'vat.amounts-vat-exceeds': { level: 'error', title: 'Umsatzsteuer je Mieter höher als die der Position', terms: ['eInvoice2026'] },
-  'vat.amounts-vat-rest': { level: 'error', title: 'Umsatzsteuer der Position nicht ganz verteilt', terms: ['eInvoice2026'] },
-  'vat.amounts-vat-high': { level: 'warning', title: 'Umsatzsteuer je Mieter höher als möglich', terms: ['eInvoice2026'] },
+  'vat.amounts-vat-exceeds': { level: 'error', title: 'Umsatzsteuer je Mieter höher als die der Position', terms: ['inputVat'] },
+  'vat.amounts-vat-rest': { level: 'error', title: 'Umsatzsteuer der Position nicht ganz verteilt', terms: ['inputVat'] },
+  'vat.amounts-vat-high': { level: 'warning', title: 'Umsatzsteuer je Mieter höher als möglich', terms: ['inputVat'] },
   // #316 (Spezifikation 5.3, 6.6): Rückfälle der Auflösung, je beziffert mit der Steuer, die ohne Rückfall angefallen wäre.
   // `vat.status-missing` sperrt den Abschluss (6.3 Nr. 1), die übrigen nicht.
-  'vat.status-missing': { level: 'warning', title: 'Status zur Umsatzsteuer fehlt', terms: ['eInvoice2026'] },
-  'vat.option-small-business': { level: 'warning', title: 'Option zur Umsatzsteuer beim Kleinunternehmer', terms: ['eInvoice2026'] },
-  'vat.option-on-home': { level: 'warning', title: 'Option zur Umsatzsteuer an einer Einheit, die kein Gewerbe ist', terms: ['eInvoice2026'] },
-  'vat.option-refused': { level: 'warning', title: 'Option zur Umsatzsteuer laut Antwort nicht zulässig', terms: ['eInvoice2026', 'optionEnd'] },
-  'vat.option-partial': { level: 'warning', title: 'Option nur für einen Teil der Räume', terms: ['eInvoice2026'] },
+  'vat.status-missing': { level: 'warning', title: 'Status zur Umsatzsteuer fehlt', terms: ['vatOption'] },
+  'vat.option-small-business': { level: 'warning', title: 'Option zur Umsatzsteuer beim Kleinunternehmer', terms: ['vatOption'] },
+  'vat.option-on-home': { level: 'warning', title: 'Option zur Umsatzsteuer an einer Einheit, die kein Gewerbe ist', terms: ['vatOption'] },
+  'vat.option-refused': { level: 'warning', title: 'Option zur Umsatzsteuer laut Antwort nicht zulässig', terms: ['vatConfirmation', 'optionEnd', 'invoiceCorrection'] },
+  'vat.option-partial': { level: 'warning', title: 'Option nur für einen Teil der Räume', terms: ['vatOption', 'vatConfirmation'] },
   // #316 (Spezifikation 6.6, 2.3): Auskünfte ohne Handlungsbedarf in Mietfuchs (INFORMATIONAL), die Zahl ist richtig.
-  'vat.treatment-changed': { level: 'hint', title: 'Umsatzsteuer wechselt im Zeitraum', terms: ['eInvoice2026'] },
+  'vat.treatment-changed': { level: 'hint', title: 'Umsatzsteuer wechselt im Zeitraum', terms: ['vatOption'] },
   'vat.usage-left-option': { level: 'hint', title: 'Umsatzsteuer der Miete endet: Vorsteuer prüfen', terms: ['optionEnd'] },
   'external.value-missing': { level: 'warning', title: 'Miteigentumsanteil oder Wohnfläche fehlt', terms: ['mea', 'homeownersStatement'] },
   'external.amount-mismatch': { level: 'hint', title: 'Betrag passt nicht zum Anteil', terms: ['homeownersStatement', 'mea'] },

@@ -268,9 +268,23 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Einnahmen sagt das nichts. Das Cockpit nennt Umsätze, die noch nicht zugeordnet sind. Kontoauszüge
    gehen nie an eine KI: Der Eingang der Belege weist sie ab.
 
+**Gewerbe und Umsatzsteuer**: An jeder Einheit gibst du an, ob sie Wohnung, Gewerbe (Laden, Praxis, Büro),
+Stellplatz oder Garage oder Lager oder Keller ist; ohne Angabe bleibt sie Wohnung, und wer nur Wohnungen vermietet,
+merkt von allem Folgenden nichts. Für Gewerbe gelten die Regeln für Wohnraum nicht (Mieterhöhung, Grenze der Kaution,
+Anpassung der Vorauszahlung, Abrechnungsfrist). Hast du für einen Gewerbemieter auf die Steuerbefreiung verzichtet
+(Option, § 9 UStG), trägst du das am Mietverhältnis ein, mit der Bestätigung der Nutzung je Jahr und der Frage, ob der
+Mietvertrag die Vorauszahlungen als Rechnung ausweist. An den Kostenpositionen steht dann die darin enthaltene
+Umsatzsteuer („Umsatzsteuer nachtragen …“ trägt sie für alle Positionen auf einmal ein). Die Abrechnung dieses Mieters
+legt die Kosten netto um, schlägt die Umsatzsteuer auf die Summe und setzt die Vorauszahlungen ab. Beim Abschluss
+stellt Mietfuchs sie als Rechnung mit Nummer aus, über 250 € als E-Rechnung (XML nach EN 16931) mit lesbarer PDF, und
+sperrt sie bis zum 31.12. des achten Jahres gegen Löschen. Ändert sich danach etwas, folgt eine Berichtigung; nach
+einer Rücknahme der Option erst mit der Zustimmung des Finanzamts. Mietfuchs trennt die Umsatzsteuer nicht in den
+Zeilen der Anlage V und erstellt keine Umsatzsteuer-Voranmeldung; die Umsatzsteuer eines Stellplatzes, eine Option nur
+für einen Teil der Räume, den Vorwegabzug an einer Kostenposition sowie Dauer- und Restrechnung rechnet es nicht.
+
 Wie du deine Lage anlegst, steht in Mietfuchs unter **Hilfe & Begriffe**: Anleitungen für das Haus
 mit Einliegerwohnung, das Mehrfamilienhaus, die vermietete Eigentumswohnung mit
-Hausgeldabrechnung, mehrere Objekte, Garage oder Stellplatz, Pauschale oder Inklusivmiete, die
+Hausgeldabrechnung, mehrere Objekte, das Haus mit Laden, Praxis oder Büro, den Laden mit Umsatzsteuer, Garage oder Stellplatz, Pauschale oder Inklusivmiete, die
 fertige Abrechnung eines Messdienstes, CO₂-Kosten aufteilen, Heizkosten selbst abrechnen,
 Brennstoff mit Tank oder Lager, Kesseltausch und mehrere Heizungen, den Abrechnungszeitraum Mai
 bis April, den Mieterwechsel mit Leerstand, die Kaution vom Eingang bis zum Auszug, den Kontoauszug

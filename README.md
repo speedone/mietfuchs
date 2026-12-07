@@ -89,6 +89,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 📈 **Mieterhöhung:** bis zur Vergleichsmiete mit Kappungsgrenze (§558 BGB) oder als Indexanpassung (§557b BGB) gerechnet, mit Schreiben zum Drucken und Vergleichswohnungen aus dem eigenen Bestand; nach Zustimmung bzw. bei der Indexmiete mit dem Versand landet die neue Miete in der Staffel
 - 🏦 **Kontoauszug einlesen:** camt oder MT940 der Bank, Mieteingänge per IBAN vorgeschlagen und mit einer Bestätigung gebucht; auf einem Mischkonto bleibt Privates nur Tagessumme, und Kontoauszüge gehen nie an eine KI
 - 💶 **Mietkonto:** Soll/Ist je Monat, Rückstand erst ab dem Fälligkeitstag je Mietverhältnis (nach Gesetz oder Vertrag, mit den Feiertagen des Bundeslands am Objekt), pünktliche Mieten mit „Monate als bezahlt erfassen“ in einem Schritt, auch rückwirkend; Ein- und Auszug im Lauf eines Monats nach Kalendertagen; Auszug und Zahlungserinnerung je Mieter als Brief; bei Rückstand fragt das Abschließen, ob gezahlte oder vereinbarte Vorauszahlungen gelten
+- 🏪 **Gewerbe mit Umsatzsteuer:** Laden, Praxis oder Büro mit Option abrechnen, netto mit Umsatzsteuer, als Rechnung mit Nummer und über 250 € als E-Rechnung; wer nur Wohnungen vermietet, merkt davon nichts
 - 🧾 **Steuer-Übersicht (Anlage V):** Einnahmen nach Zufluss, Werbungskosten und Überschuss aufs Jahr; wohnst du selbst im Haus, ist jede Position in abziehbar und privat aufgeteilt
 
 **Belege**

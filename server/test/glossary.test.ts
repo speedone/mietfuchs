@@ -873,6 +873,7 @@ const EXAMPLE_RESULT = new Map<string, RegExp>([
   ['heatingPeriod', /01\.05\.2025–30\.04\.2026/], ['separateHeatingSettlement', /Nachzahlung 24,00 €/], ['fuelStock', /5\.650 €/],
   ['perUnitHeating', /beim OG 48 €/], ['boilerSwap', /525 € bleiben bei Ihnen/], ['heatDelivery', /Heizkosten sind 7\.350 €/],
   ['eInvoice', /59,50 €/], ['creditMovedOut', /überwiesen/],
+  ['prepaymentInvoice', /100 € netto und 19 € Steuer als Guthaben/], ['vatOnBackPayment', /Voranmeldung für April/],
 ])
 
 test('Lexikon: ein Beispiel mit `exampleMore` nennt sein Ergebnis selbst', () => {

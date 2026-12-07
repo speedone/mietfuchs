@@ -25,7 +25,7 @@ import { COMBINED_LINE_NORM, COMBINED_LINE_RISK, INCLUDES_WATER_LABEL, INCLUDES_
 import { co2CutMissing, co2DistrictEtsNew, co2EbevFactors, co2FirstPeriodStart, co2HalfSplit, co2HalfSplitTwoFamily, co2NonResidential, co2Restriction, co2RoundingDecimals, co2SelfSupply, co2StageTable, halfSplitBioFirstDay, halfSplitEnactedOn, halfSplitFirstDay } from './law/co2kostaufg.ts'
 import { bioCapFrom, gmodgHeating43 } from './law/gmodg.ts'
 import { estgAcquisitionRelated, estgCheapRent, estgShortPeriodDays, yearsWord } from './law/estg.ts'
-import { ustgAdvanceReturnDay, ustgEInvoiceTolerance, ustgEInvoiceTransition, ustgInvoiceDueMonths, ustgSmallBusiness, ustgStandardRate } from './law/ustg.ts'
+import { ustgAdvanceReturnDay, ustgEInvoiceTolerance, ustgEInvoiceTransition, ustgInvoiceDueMonths, ustgInvoiceRetentionYears, ustgSmallBusiness, ustgSmallInvoiceLimit, ustgStandardRate } from './law/ustg.ts'
 import { betrsichvElevatorMain, din14676Inspection } from './law/maintenance.ts'
 import { SUBSTANCE_DAMAGE_CONDITION, TENANT_USE_NOT_CULPABLE } from './damages.ts'
 
@@ -60,6 +60,11 @@ const INVOICE_DUE_DECEMBER = germanDate(eventPeriodEnd(E_INVOICE.otherInvoiceUnt
 const RETURN_DAY = valueAt(ustgAdvanceReturnDay, LAW_AS_OF)
 const E_EXAMPLE_NET_EURO = 2400
 const E_EXAMPLE_VAT_EURO = (E_EXAMPLE_NET_EURO * valueAt(ustgStandardRate, E_INVOICE.otherInvoiceUntil)) / 100
+// #316, Stufe 1 (S1-9): Grenze der Kleinbetragsrechnung und Aufbewahrungsfrist aus dem Register
+const SMALL_INVOICE_EURO = valueAt(ustgSmallInvoiceLimit, LAW_AS_OF)
+const RETENTION_YEARS = valueAt(ustgInvoiceRetentionYears, LAW_AS_OF)
+const RETENTION_WORD = ({ 8: 'acht', 10: 'zehn' } as Readonly<Record<number, string>>)[RETENTION_YEARS] ?? String(RETENTION_YEARS)
+const RETENTION_ORDINAL = ({ 8: 'achten', 10: 'zehnten' } as Readonly<Record<number, string>>)[RETENTION_YEARS] ?? `${RETENTION_YEARS}.`
 
 // Allgemeinverbrauch (#98): Schwelle der Warnung bei ganz gemessener Gruppe.
 const REST_HIGH = valueAt(practiceMeterRestHigh, LAW_AS_OF)
@@ -339,6 +344,165 @@ export const GLOSSARY = {
     example: 'Ihr Mietvertrag weist als Dauerrechnung 190 € Umsatzsteuer im Monat aus, die Option endet zum 30.06. Für Juli bis Dezember stehen 6 × 190 € = 1.140 € Steuer in der Rechnung, die Sie schulden, bis Sie sie berichtigen.',
     norm: '§ 14c Abs. 1 Sätze 1 bis 3, Abs. 2 Sätze 1, 3 bis 5, § 17 Abs. 1 UStG',
     needed: 'Nur wenn Sie für einen Gewerbemieter auf die Steuerbefreiung verzichtet haben (§ 9 UStG) und diese Umsatzsteuer endet, während Rechnungen mit Steuer für die Zeit danach bestehen, etwa ein Mietvertrag als Dauerrechnung. Eine Rechnung, die Mietfuchs ausgestellt hat, berichtigt es beim neuen Abschluss der Abrechnung: beim Wegfall der Voraussetzungen sofort, nach Rücknahme der Option erst, wenn Sie am Mietverhältnis den Tag der Zustimmung des Finanzamts eingetragen haben. Den Antrag beim Finanzamt stellen Sie selbst; einen Mietvertrag als Dauerrechnung berichtigt Mietfuchs nicht. Mietfuchs erklärt hier nur die Rechtslage und ersetzt keine Steuerberatung.',
+  },
+  // #316, Stufe 1 (Plan S1-9; Spezifikation „Gewerbe und Umsatzsteuer“, 2.1 bis 2.4, 5.6, 15.1, 15.14, 15.16, 16.1, 17.3):
+  // die Begriffe zur Abrechnung mit Umsatzsteuer, so wie S1-1 bis S1-7 sie rechnen. Jede Rechtsaussage mit der Quelle, die
+  // die Spezifikation im Original gelesen hat; was offen ist, steht als offen da. Keine Zusage für spätere Fassungen.
+  vatOption: {
+    topic: 'tax',
+    title: 'Option zur Umsatzsteuer',
+    short: 'Die Miete für Gewerberäume ist wie die für Wohnungen von der Umsatzsteuer befreit. Vermieten Sie an einen Unternehmer, der die Räume ausschließlich für Umsätze nutzt, die den Vorsteuerabzug nicht ausschließen, können Sie auf die Befreiung verzichten. Dann tragen Miete und Nebenkosten Umsatzsteuer, und Mietfuchs rechnet sie, wenn Sie es am Mietverhältnis angeben.',
+    more: [
+      { heading: 'Wer optieren kann', text: 'Nur gegenüber einem Unternehmer für dessen Unternehmen und nur, soweit er die Räume ausschließlich für Umsätze verwendet, die den Vorsteuerabzug nicht ausschließen; die Voraussetzungen weisen Sie nach (§ 9 Abs. 1 und 2 UStG). Bis 5 % schädlicher Nutzung beanstandet die Verwaltung nicht (UStAE 9.2 Abs. 3). Arztpraxen, Banken und Versicherungsvertreter erfüllen das meist nicht. Kleinunternehmer können nicht optieren (§ 19 Abs. 1 Satz 2 UStG); Mietfuchs rechnet dann keine Umsatzsteuer und warnt mit dem Betrag, der sonst angefallen wäre.' },
+      { heading: 'Nur ein Teil der Räume', text: 'Verzichten lässt sich nur nach räumlichen Teilen, nicht nach einer Quote (UStAE 9.1 Abs. 6). Steht für ein Jahr fest, dass der Mieter nur einen Teil der Räume so nutzt, rechnet Mietfuchs für dieses Jahr keine Umsatzsteuer und warnt mit dem Betrag, der sonst angefallen wäre: Die volle Steuer auf alle Räume wiese zu viel aus, und zu viel ausgewiesene Steuer schulden Sie (§ 14c Abs. 1 UStG). Eine Option nur für einen Teil der Räume rechnet Mietfuchs nicht.' },
+      { heading: 'Nur wenn vereinbart', text: 'Zusätzlich zur Miete zahlt der Mieter die Umsatzsteuer nur, wenn das vereinbart ist (BGH XII ZR 29/24, Leitsatz 1). Kommt sie laut Vertrag nicht hinzu oder wissen Sie es nicht, rechnet Mietfuchs die Steuer aus den Beträgen heraus (UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus der vereinbarten Miete.' },
+    ],
+    example: 'Ein Steuerbüro mietet Ihren Laden für 1.500 € netto im Monat, die Umsatzsteuer ist zusätzlich vereinbart. Mit Option zahlt es 1.500 € + 285 € = 1.785 € im Monat und zieht die 285 € als Vorsteuer ab.',
+    norm: '§ 9 Abs. 1 und 2, § 14c Abs. 1, § 19 Abs. 1 Satz 2 UStG; UStAE 9.1 Abs. 6, 9.2 Abs. 3; BGH XII ZR 29/24, Leitsatz 1; UStAE 10.1 Abs. 3 Satz 4',
+    needed: 'Nur wenn Sie Gewerberäume an einen Unternehmer vermieten und auf die Steuerbefreiung verzichtet haben. Die Fragen dazu stehen am Mietverhältnis, sobald die Einheit die Art „Gewerbe (Laden, Praxis, Büro)“ hat; wer nur Wohnungen vermietet, sieht sie nicht. Mietfuchs erklärt hier nur die Rechtslage und ersetzt keine Steuerberatung.',
+  },
+  vatConfirmation: {
+    topic: 'tax',
+    title: 'Bestätigung der Nutzung je Jahr',
+    short: 'Dass der Mieter die Räume weiter für Umsätze mit Vorsteuerabzug nutzt, weisen Sie nach; die Verwaltung erwartet im Einzelfall zumindest eine jährliche Bestätigung. Mietfuchs fragt deshalb je Jahr am Mietverhältnis danach. Fehlt die Antwort für das laufende Jahr, erinnert das Cockpit.',
+    more: [
+      { heading: 'Was die Antwort bewirkt', text: '„Ja, bestätigt am …“ hält den Tag der Bestätigung fest. „Nein oder weiß nicht“ heißt, dass die Voraussetzungen der Option in diesem Jahr fehlen: Mietfuchs rechnet dann keine Umsatzsteuer und warnt mit dem Betrag, der sonst angefallen wäre. Eine schon ausgestellte Rechnung mit Steuer für dieses Jahr berichtigt es beim nächsten Abschluss ohne Zustimmung des Finanzamts (§ 14c Abs. 1 Satz 2 UStG).' },
+    ],
+    example: 'Ihr Mieter, ein Handwerksbetrieb, bestätigt Ihnen am 15.01.2027 schriftlich, dass er die Räume 2027 weiter nur für seinen Betrieb nutzt. Sie wählen für 2027 „Ja, bestätigt am …“ und tragen den 15.01.2027 ein.',
+    norm: '§ 9 Abs. 2 UStG; UStAE 9.2 Abs. 4; § 14c Abs. 1 Satz 2 UStG',
+    needed: 'Nur bei einem Mietverhältnis mit Option zur Umsatzsteuer, einmal je Jahr.',
+  },
+  prepaymentInvoice: {
+    topic: 'tax',
+    title: 'Rechnung über die Vorauszahlungen',
+    short: 'Weist Ihr Mietvertrag die monatlichen Beträge mit Umsatzsteuer als Rechnung aus, setzt die Abrechnung die gezahlten Vorauszahlungen und ihre Steuer ab. Ohne solche Rechnung weist sie die Steuer des ganzen Jahres aus und zieht die Vorauszahlungen nur als Zahlung ab. Mietfuchs fragt das am Mietverhältnis und stellt erst mit einer klaren Antwort eine Rechnung aus.',
+    more: [
+      { heading: 'Was als Rechnung zählt', text: '„Ja“ nur, wenn der Vertrag Ihre Steuernummer, eine Nummer und die Umsatzsteuer als festen Betrag nennt. Eine Klausel „zuzüglich Umsatzsteuer, sofern der Vermieter optiert“ ist kein Ausweis, denn die Steuer muss eindeutig, klar und unbedingt ausgewiesen sein (UStAE 14.1 Abs. 18 Satz 3; BFH XI B 33/12 Rn. 12).' },
+      { heading: 'Weiß ich nicht', text: 'Beide Wege können falsch sein: Setzt die Abrechnung trotz solcher Rechnungen nichts ab, weisen Sie die Steuer doppelt aus und schulden den Mehrbetrag (§ 14c Abs. 1 UStG), bis eine berichtigte Endrechnung ihn beseitigt (UStAE 14.8 Abs. 10); setzt sie ab, ohne dass es Rechnungen gab, fehlt Ihrem Mieter die Rechnung für seine Vorsteuer. Ohne Antwort und mit „Weiß ich nicht“ wartet die Rechnung deshalb; der Abschluss der Abrechnung geht trotzdem.' },
+      { heading: 'Restrechnung', text: 'Statt der Endrechnung, die die Vorauszahlungen absetzt (§ 14 Abs. 5 Satz 2 UStG; UStAE 14.8 Abs. 7), erlaubt die Verwaltung auch eine Rechnung nur über das restliche Entgelt und die Steuer darauf (UStAE 14.8 Abs. 11). Mietfuchs stellt immer die Endrechnung aus, eine Restrechnung nicht.' },
+    ],
+    example: 'Ihr Laden zahlt im Jahr 2.400 € Vorauszahlungen netto und 456 € Umsatzsteuer, die Kosten sind 2.300 € netto und 437 € Steuer. Mit Rechnung über die Vorauszahlungen weist die Abrechnung 100 € netto und 19 € Steuer als Guthaben aus.',
+    exampleMore: [
+      'Ohne solche Rechnung weist sie das Entgelt des ganzen Jahres aus, 2.300 € netto und 437 € Umsatzsteuer, und zieht die gezahlten 2.856 € nur als Zahlung ab. Das Guthaben ist mit 119 € dasselbe.',
+    ],
+    norm: '§ 14 Abs. 5 Satz 2 UStG; § 14c Abs. 1 UStG; UStAE 14.1 Abs. 18 Satz 3; UStAE 14.8 Abs. 7, 10 und 11; BFH XI B 33/12 Rn. 12',
+    needed: 'Nur bei einem Mietverhältnis mit Option zur Umsatzsteuer. Die Frage „Enthält Ihr Mietvertrag (oder ein Nachtrag) die Angaben einer Rechnung …“ steht am Mietverhältnis. Mietfuchs erklärt hier nur die Rechtslage und ersetzt keine Steuerberatung.',
+  },
+  vatOnBackPayment: {
+    topic: 'tax',
+    title: 'Steuer der Nachzahlung',
+    short: 'Die Umsatzsteuer auf eine Nachzahlung aus der Abrechnung gehört nach Auffassung der Verwaltung in den Zeitraum, in dem der Mieter zahlt, nicht in den Monat der Abrechnung. Der Satz richtet sich weiter nach dem Monat der Miete. Ein Guthaben mindert die Steuer erst, wenn Sie es auszahlen oder verrechnen.',
+    more: [
+      { heading: 'Woher das kommt', text: 'Ändert sich die Bemessungsgrundlage, wird für den Zeitraum berichtigt, in dem die Änderung eingetreten ist (§ 17 Abs. 1 Satz 8, § 18 Abs. 1 Satz 3 UStG). Für eine Rückzahlung ist das der Zeitraum der Rückzahlung (UStAE 17.1 Abs. 2 Satz 3), und für eine nachträgliche Erhöhung des Entgelts gilt das entsprechend (UStAE 17.1 Abs. 2 Satz 4 mit BFH XI R 4/17): maßgeblich ist die tatsächliche Zahlung. Der Satz folgt dem Monat der Miete (BMF-Schreiben vom 30.06.2020, Rz. 24).' },
+      { heading: 'Die andere Lesart', text: 'Ob eine Nachzahlung aus der Betriebskostenabrechnung eine solche nachträgliche Erhöhung ist oder schon Teil des vereinbarten Entgelts der monatlichen Mieten (UStAE 13.1 Abs. 1 Satz 3; 13.4 Satz 6), sagt keine Quelle zur Nebenkostenabrechnung ausdrücklich. Nach der anderen Lesart entstünde die Steuer schon mit den Mieten des Jahres. Mietfuchs folgt der Verwaltung; klären Sie die Frage im Zweifel mit Ihrem Steuerberater.' },
+      { heading: 'Was Mietfuchs tut', text: 'Mietfuchs weist die Steuer der Nachzahlung in der Rechnung aus. Eine Umsatzsteuer-Voranmeldung erstellt es nicht; den Zeitraum der Zahlung ordnen Sie dort selbst zu.' },
+    ],
+    example: 'Die Abrechnung 2026 Ihres Ladens ergibt eine Nachzahlung von 1.071 €, darin 171 € Umsatzsteuer. Zahlt der Mieter am 15.04.2027, gehören die 171 € in die Voranmeldung für April oder das zweite Quartal 2027.',
+    exampleMore: [
+      'Zahlt er zunächst nur 500 €, gehören davon 171 € × 500 / 1.071 = 79,83 € Steuer in den Zeitraum dieser Zahlung.',
+    ],
+    norm: 'UStAE 17.1 Abs. 2 Satz 4; § 17 Abs. 1 Satz 8, § 18 Abs. 1 Satz 3 UStG; UStAE 17.1 Abs. 2 Satz 3; BFH XI R 4/17 vom 10.04.2019, Rn. 31 und 46; BMF-Schreiben vom 30.06.2020, Rz. 24',
+    needed: 'Nur wenn ein Mieter mit Option zur Umsatzsteuer nachzahlt und Sie Umsatzsteuer-Voranmeldungen abgeben. Mietfuchs erklärt hier nur die Rechtslage und ersetzt keine Steuerberatung.',
+  },
+  parkingComplex: {
+    topic: 'tax',
+    title: 'Stellplatz im selben Gebäudekomplex',
+    short: 'Vermieten Sie einem Wohnungsmieter auch einen Stellplatz, ist dieser als Nebenleistung zur Wohnung steuerfrei. Der Gerichtshof der Europäischen Union verlangt dafür denselben Gebäudekomplex, denselben Vermieter und denselben Mieter. Die Finanzverwaltung lässt auch einen Platz in unmittelbarer Nähe genügen; wie nah das ist, sagt keine Quelle.',
+    more: [
+      { heading: 'Was das für Sie heißt', text: 'Liegt der Stellplatz im selben Gebäudekomplex wie die Wohnung, sind sich beide einig. Liegt er auf einem anderen Grundstück in der Nähe, hängt die Befreiung an der weiteren Auffassung der Verwaltung (UStAE 4.12.2 Abs. 3); ob eine Entfernung noch unmittelbare Nähe ist, bleibt offen. Mietet ein anderer als der Wohnungsmieter den Platz, auch ein Angehöriger, ist er steuerpflichtig.' },
+      { heading: 'Was Mietfuchs rechnet', text: 'Umsatzsteuer für einen Stellplatz rechnet Mietfuchs nicht und weist sie nicht aus. Ob Umsatzsteuer anfällt und was Sie dem Finanzamt dafür erklären, klären Sie bitte mit Ihrem Steuerberater.' },
+    ],
+    example: 'Der Mieter Ihrer Wohnung im Vorderhaus mietet für 50 € im Monat einen Stellplatz im Hof desselben Grundstücks: steuerfrei als Nebenleistung. Mietet ihn sein erwachsener Sohn, sind 600 € im Jahr ein steuerpflichtiger Umsatz.',
+    norm: 'EuGH C-173/88, Rn. 15 und 16; § 4 Nr. 12 Satz 2 UStG; UStAE 4.12.2 Abs. 3',
+    needed: 'Nur wenn Sie einem Wohnungsmieter zusätzlich einen Stellplatz vermieten, besonders auf einem anderen Grundstück in der Nähe. Mietfuchs erklärt hier nur die Rechtslage und ersetzt keine Steuerberatung.',
+  },
+  inputVat: {
+    topic: 'tax',
+    title: 'Enthaltene Umsatzsteuer der Kosten',
+    short: 'Wer mit Option vermietet, legt Kosten mit Umsatzsteuer netto um und rechnet die Steuer auf die Summe; sie fällt auf alle Umlagen, auch auf Grundsteuer und Versicherung. Dafür braucht Mietfuchs an jeder Position, die einen solchen Mieter trifft, die Angabe „Darin enthaltene Umsatzsteuer“, auch „keine“. Fehlt sie, lässt sich die Abrechnung nicht abschließen.',
+    more: [
+      { heading: 'Viele Positionen auf einmal', text: 'Mit „Umsatzsteuer nachtragen …“ auf der Seite Kosten tragen Sie die Steuer aller Positionen des Zeitraums in einer Liste ein; Grundsteuer, Versicherung und Kosten laut Gemeinschaftsabrechnung sind dort mit „keine“ vorbelegt. Aus einer E-Rechnung im Eingang übernimmt Mietfuchs die Steuer selbst.' },
+      { heading: 'Eigentumswohnung', text: 'Kosten aus der Jahresabrechnung der Gemeinschaft legen Sie brutto um, wenn die Gemeinschaft nicht selbst auf die Steuerbefreiung verzichtet hat (BGH XII ZR 29/24, Leitsatz 3, Rn. 22 und 31).' },
+      { heading: 'Ohne vereinbarten Zuschlag', text: 'Kommt die Umsatzsteuer laut Vertrag nicht zur Miete hinzu, zahlt der Mieter nicht mehr als ohne Option: Mietfuchs rechnet die Steuer aus seinem Anteil heraus (UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag.' },
+    ],
+    example: 'Der Hauswart kostet 2.380 €, darin 380 € Umsatzsteuer; auf den Laden entfallen 40 %. Er trägt 952 € − 152 € = 800 € netto, und darauf kommen 19 % Umsatzsteuer, 152 €.',
+    norm: '§ 10 Abs. 1 UStG; BGH XII ZR 29/24, Rn. 19, Leitsatz 3; BGH XII ZR 6/20 vom 30.09.2020, Rn. 14; UStAE 10.1 Abs. 3 Satz 4',
+    needed: 'Nur wenn im Objekt ein Mietverhältnis mit Option zur Umsatzsteuer besteht; sonst erscheint das Feld an der Kostenposition nicht.',
+  },
+  municipalFees: {
+    topic: 'tax',
+    title: 'Gebühren der Gemeinde und Umsatzsteuer',
+    short: 'Ob in Gebühren für Müll, Abwasser oder Straßenreinigung Umsatzsteuer steckt, entscheidet der Aussteller, nicht die Kostenart. Eine Gemeinde, die die alte Regel nicht widerrufen hat, rechnet Leistungen bis 2026 regelmäßig ohne Steuer ab; ab 2027 kann auch ein Gebührenbescheid Umsatzsteuer ausweisen. Ein privater Entsorger rechnet mit Steuer.',
+    more: [
+      { heading: 'Was Mietfuchs fragt', text: 'An einer Gebühr fragt das Feld „Darin enthaltene Umsatzsteuer“, ob der Bescheid oder die Rechnung Umsatzsteuer ausweist. Mietfuchs belegt dort nichts still vor; tragen Sie ein, was auf dem Bescheid steht, auch „keine“.' },
+    ],
+    example: 'Der Abfallbescheid der Gemeinde über 600 € für 2026 weist keine Umsatzsteuer aus: Sie tragen „keine“ ein. Weist der Bescheid für 2027 714 € aus, darin 114 € Umsatzsteuer, tragen Sie 114 € ein.',
+    norm: '§ 2b, § 27 Abs. 22a UStG',
+    needed: 'Nur wenn ein Mietverhältnis mit Option zur Umsatzsteuer die Gebühr mitträgt.',
+  },
+  invoiceNumber: {
+    topic: 'tax',
+    title: 'Rechnungsnummer',
+    short: 'Eine Rechnung braucht eine Nummer, die nur einmal vergeben wird; Lücken sind erlaubt, eigene Nummernkreise etwa je Objekt auch. Mietfuchs bildet sie beim Ausstellen aus dem Kurzzeichen des Objekts, der Art, dem Zeitraum, dem Kurzzeichen des Mietverhältnisses und dem Zeitpunkt. Eine vergebene Nummer ändert sich nicht.',
+    more: [
+      { heading: 'Die Arten', text: 'B steht für die Abrechnung der Betriebskosten, H für eine getrennte Heizkostenabrechnung, K für eine Berichtigung. Die Kurzzeichen vergibt Mietfuchs beim ersten Ausstellen und behält sie.' },
+    ],
+    example: 'HS4K-B-2026-M7K3-20270115093012 ist die Abrechnung 2026 (B) des Mietverhältnisses M7K3 im Objekt HS4K, ausgestellt am 15.01.2027 um 09:30:12 Uhr.',
+    norm: '§ 14 Abs. 4 Satz 1 Nr. 4 UStG; UStAE 14.5 Abs. 10 und 11',
+    needed: 'Nur bei Rechnungen mit Umsatzsteuer; Mietfuchs vergibt die Nummer selbst.',
+  },
+  invoiceCorrection: {
+    topic: 'tax',
+    title: 'Berichtigung einer Rechnung',
+    short: 'Ändert sich eine ausgestellte Rechnung, stellt Mietfuchs beim nächsten Abschluss eine Berichtigung mit eigener Nummer aus, die auf die erste Rechnung verweist. Endet die Umsatzsteuer, hängt sie am Grund, den Sie am Mietverhältnis wählen. Eine Zahlung nach dem Abschluss ist keine Berichtigung.',
+    more: [
+      { heading: 'Die Gründe', text: '„Nutzung ohne Vorsteuerabzug“: Die Voraussetzungen der Option sind weggefallen, und Mietfuchs berichtigt sofort, ohne Zustimmung des Finanzamts (§ 14c Abs. 1 Satz 2 UStG). „Option zurückgenommen“ und „Falsch eingetragen: Die Option bestand in diesen Monaten nie“: Berichtigt wird erst, wenn Sie am Mietverhältnis „Zustimmung des Finanzamts vom“ eingetragen haben (§ 14c Abs. 1 Satz 3 mit Abs. 2 Sätze 3 bis 5 UStG); eine Rechnung mit gesondert ausgewiesener Steuer gilt als Ausübung der Option, und deren Rückgängigmachen wirkt erst, wenn die Gefährdung des Steueraufkommens beseitigt ist (UStAE 9.1 Abs. 3 Sätze 6 und 7, Abs. 4 Satz 2). Bis dahin bleibt die Rechnung maßgeblich, und die Abrechnung sagt es. „Mietverhältnis endet“: Die Steuer war bis zum Ende richtig, zu berichtigen ist nichts. Fällt Steuer ohne Grund weg, berichtigt Mietfuchs nicht und fragt am Mietverhältnis nach dem Grund.' },
+      { heading: 'Steuer aus den Vorauszahlungen', text: 'Hat die erste Rechnung Vorauszahlungen mit Steuer abgesetzt, setzt die Berichtigung nur noch deren Entgelt ab. Die Steuer, die der Mieter mit den Vorauszahlungen gezahlt hat, steht als Guthaben im Mietkonto, und Berichtigung und Anschreiben nennen sie. Nach Auffassung der Verwaltung wirkt die Berichtigung erst, wenn Sie diese Steuer zurückzahlen oder verrechnen (UStAE 14c.1 Abs. 5 Satz 4, Abs. 7 Satz 3, Abs. 11).' },
+      { heading: 'Form', text: 'Die Berichtigung bezieht sich mit Nummer und Tag auf die erste Rechnung (§ 31 Abs. 5 UStDV; UStAE 14.11 Abs. 1). War die erste eine E-Rechnung, ist auch die Berichtigung eine. Ein Guthaben, das Sie nach dem Abschluss auszahlen, oder eine Zahlung des Mieters danach ändert die Rechnung nicht (UStAE 14.11 Abs. 4).' },
+    ],
+    example: 'Ihr Laden mit 2.504 € Kosten und 2.400 € Vorauszahlungen netto verliert die Option. Die Berichtigung fordert 104 € nach; die 456 € Umsatzsteuer aus den Vorauszahlungen stehen als Guthaben im Mietkonto.',
+    norm: '§ 14c Abs. 1 Sätze 2 und 3, Abs. 2 Sätze 3 bis 5, § 17 Abs. 1 UStG; § 31 Abs. 5 UStDV; UStAE 14.11 Abs. 1 und 4; UStAE 9.1 Abs. 3 Sätze 6 und 7, Abs. 4 Satz 2; UStAE 14c.1 Abs. 5 Satz 4, Abs. 7 Satz 3, Abs. 11',
+    needed: 'Nur wenn Mietfuchs für ein Mietverhältnis schon eine Rechnung mit Umsatzsteuer ausgestellt hat und sich danach etwas ändert. Den Antrag beim Finanzamt stellen Sie selbst. Mietfuchs erklärt hier nur die Rechtslage und ersetzt keine Steuerberatung.',
+  },
+  eInvoiceFormat: {
+    topic: 'tax',
+    title: 'E-Rechnung im Kernformat',
+    short: 'Eine E-Rechnung ist eine Datei in einem strukturierten Format nach der europäischen Norm EN 16931, keine PDF. Mietfuchs schreibt sie als XML-Datei und legt eine lesbare PDF daneben; mit „Rechnung als ZIP herunterladen“ bekommen Sie beide. Maßgeblich ist die XML-Datei.',
+    more: [
+      { heading: 'Welches Format', text: 'Jedes Format nach EN 16931 ist zulässig (UStAE 14.1 Abs. 11 Satz 3); welches, vereinbaren Sie mit Ihrem Mieter. Mietfuchs schreibt das Kernformat als Cross Industry Invoice (CII). Die PDF trägt dieselben Angaben und den Satz, dass die XML-Datei maßgeblich ist. Übermitteln dürfen Sie die Dateien etwa per E-Mail; einer Zustimmung des Mieters bedarf eine E-Rechnung nicht.' },
+      { heading: 'Wann keine E-Rechnung', text: `Bis ${SMALL_INVOICE_EURO} € Gesamtbetrag einschließlich Steuer (Kleinbetragsrechnung, § 33 UStDV), als Kleinunternehmer und an einen Mieter, der nicht Unternehmer ist, verlangt das Gesetz keine E-Rechnung (§ 14 Abs. 2 Satz 2 Nr. 1 UStG). Mietfuchs misst die Grenze am Gesamtbetrag der Abrechnung, nicht am Saldo; darunter ist die PDF die Rechnung.` },
+    ],
+    example: `Die Abrechnung Ihres Ladens weist 2.737 € einschließlich Umsatzsteuer aus, mehr als ${SMALL_INVOICE_EURO} €: Mietfuchs legt beim Abschluss die XML-Datei als E-Rechnung ab und die PDF daneben.`,
+    norm: '§ 14 Abs. 1 und Abs. 2 Satz 2 Nr. 1 UStG; § 33 UStDV; UStAE 14.1 Abs. 11 Satz 3',
+    needed: 'Nur wenn Mietfuchs Ihnen eine Rechnung mit Umsatzsteuer ausstellt.',
+  },
+  invoiceRetention: {
+    topic: 'tax',
+    title: 'Aufbewahrung ausgestellter Rechnungen',
+    short: `Rechnungen bewahren Sie ${RETENTION_WORD} Jahre auf, gerechnet ab dem Ende des Jahres, in dem sie ausgestellt wurden. Mietfuchs legt jede ausgestellte Rechnung in der Dokumentenablage ab und sperrt sie bis zum 31.12. des ${RETENTION_ORDINAL} Jahres. Bis dahin lässt sie sich weder löschen noch ändern, auch nicht über den Verlauf oder ein Backup.`,
+    more: [
+      { heading: 'Länger, solange Steuern offen sind', text: 'Die Frist läuft nicht ab, soweit und solange die Unterlagen für Steuern von Bedeutung sind, deren Festsetzungsfrist noch nicht abgelaufen ist (§ 147 Abs. 3 Satz 5 AO, über § 14b Abs. 1 Satz 3 UStG). Das kann Mietfuchs nicht berechnen; die Sperre ist eine Mindestfrist, und gelöscht wird nichts von selbst.' },
+      { heading: 'Erhaltene Rechnungen', text: `Auch Rechnungen, die Sie erhalten, bewahren Sie als Unternehmer ${RETENTION_WORD} Jahre auf (§ 14b Abs. 1 Satz 1 UStG). An den Belegen Ihrer Kosten setzt Mietfuchs dafür keine Sperre.` },
+    ],
+    example: `Eine Rechnung vom 15.03.2027 ist bis zum 31.12.${2027 + RETENTION_YEARS} gesperrt.`,
+    norm: '§ 14b Abs. 1 Sätze 1 und 3 UStG; § 147 Abs. 3 Satz 5 AO',
+    needed: 'Nur wenn Mietfuchs Rechnungen mit Umsatzsteuer ausstellt.',
+  },
+  useCompensation: {
+    topic: 'tax',
+    title: 'Nutzungsentschädigung und Umsatzsteuer',
+    short: 'Gibt ein Gewerbemieter die Räume nach dem Ende des Mietverhältnisses nicht zurück, schuldet er eine Nutzungsentschädigung in Höhe der vereinbarten oder der ortsüblichen Miete. Ob sie bei einer Option Umsatzsteuer trägt, ist offen; die Verwaltung regelt die Frage nur für Leasing. Mietfuchs führt sie im Mietkonto wie Miete.',
+    example: 'Das Mietverhältnis Ihres Ladens endet am 31.03., der Mieter räumt erst am 30.04. Für April schuldet er 1.500 € Nutzungsentschädigung; ob darauf 285 € Umsatzsteuer kommen, ist offen.',
+    norm: '§ 546a BGB; UStAE 1.3',
+    needed: 'Nur wenn ein Gewerbemieter mit Option nach dem Vertragsende in den Räumen bleibt. Klären Sie die Steuer dann mit Ihrem Steuerberater; Mietfuchs erklärt hier nur die Rechtslage und ersetzt keine Steuerberatung.',
+  },
+  reverseCharge: {
+    topic: 'tax',
+    title: 'Steuerschuld des Leistungsempfängers',
+    short: 'Beauftragen Sie einen im Ausland ansässigen Handwerker, schulden Sie für seine Werklieferung die Umsatzsteuer selbst, auch als Kleinunternehmer und auch, wenn Sie nur steuerfrei vermieten. Seine Rechnung trägt dann den Vermerk „Steuerschuldnerschaft des Leistungsempfängers“. Mietfuchs rechnet diese Steuer nicht.',
+    example: 'Ein Dachdecker mit Sitz in Österreich deckt Ihr Dach für 10.000 € netto neu ein. Sie schulden darauf 19 % Umsatzsteuer, 1.900 €, und melden sie selbst beim Finanzamt an.',
+    norm: '§ 13b Abs. 2 Nr. 1, Abs. 5 Satz 1 UStG',
+    needed: 'Nur wenn Sie Handwerker oder andere Unternehmer aus dem Ausland beauftragen. Klären Sie den Fall mit Ihrem Steuerberater.',
   },
   // #336: vom Mieter übernommene Kosten als Einnahme, nur benannt. Das Urteil des FG Berlin-Brandenburg am Volltext
   // gelesen (IWW-Abrufnummer 253577, Entscheidungsgründe II. 2. a und b); das dort zitierte BFH-Urteil vom
@@ -1953,7 +2117,7 @@ export const GLOSSARY = {
     ],
     more: [
       { heading: 'Wie lange aufbewahren', text: 'Wer Unternehmer im Sinne des Umsatzsteuergesetzes ist, bewahrt erhaltene und ausgestellte Rechnungen acht Jahre nach Ende des Rechnungsjahres auf (§ 14b Abs. 1 UStG); wer es nicht ist, bewahrt Rechnungen über steuerpflichtige Arbeiten am Grundstück zwei Jahre auf (Satz 5). Ob das für Sie gilt und ob Unterlagen länger gebraucht werden, solange ein Steuerbescheid noch geändert werden kann, klären Sie mit Ihrer Steuerberatung. Mietfuchs löscht nichts von selbst.' },
-      { heading: 'Schloss an einem Dokument', text: 'Ein Dokument mit Schloss ist „mindestens bis“ zum genannten Tag aufzubewahren. Es lässt sich bis dahin weder löschen noch ändern, auch ein Rücksprung im Verlauf oder ein eingespieltes Backup nimmt es nicht weg; nur sein Bezug lässt sich ändern. Der Tag ist eine Mindestfrist: Wer nach § 147 AO aufbewahren muss, für den läuft die Frist nicht ab, solange die Unterlagen für Steuern von Bedeutung sind, deren Festsetzungsfrist noch nicht abgelaufen ist (§ 147 Abs. 3 Satz 5 AO); dann bewahren Sie länger auf. In dieser Fassung setzt Mietfuchs selbst noch kein Schloss.' },
+      { heading: 'Schloss an einem Dokument', text: 'Ein Dokument mit Schloss ist „mindestens bis“ zum genannten Tag aufzubewahren. Es lässt sich bis dahin weder löschen noch ändern, auch ein Rücksprung im Verlauf oder ein eingespieltes Backup nimmt es nicht weg; nur sein Bezug lässt sich ändern. Der Tag ist eine Mindestfrist: Wer nach § 147 AO aufbewahren muss, für den läuft die Frist nicht ab, solange die Unterlagen für Steuern von Bedeutung sind, deren Festsetzungsfrist noch nicht abgelaufen ist (§ 147 Abs. 3 Satz 5 AO); dann bewahren Sie länger auf. Ein Schloss setzt Mietfuchs selbst an jede ausgestellte Rechnung mit Umsatzsteuer, bis zum 31.12. des achten Jahres nach dem Ausstellen (siehe „Aufbewahrung ausgestellter Rechnungen“).' },
       { heading: 'Steuer-ZIP', text: '„Belege für die Steuer“ nimmt mit dem Haken „Verträge und Dokumente mitnehmen“ im Ordner „00 Dauerunterlagen“ alles mit, was im Jahr gilt (die Verträge der Mietverhältnisse des Jahres, Kaufvertrag, Darlehen, Versicherung), dazu die übrigen Dokumente des Jahres, die Sie dafür vorgesehen haben, nach Art und eine Liste „Dokumente.csv“.' },
     ],
     example: 'Sie legen den Mietvertrag von Frau Berger vom 15.02.2021 in ihrer Akte ab. Er steht danach in jedem Steuer-ZIP der Jahre, in denen das Mietverhältnis besteht, im Ordner „00 Dauerunterlagen“.',
