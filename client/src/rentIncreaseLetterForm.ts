@@ -7,7 +7,7 @@ import type { Checked, Problem } from './formProblems'
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import { parseNumberDe } from './numbers'
 import { monthLabel, parseMonthText } from './monthText'
-import { freeTextHint, emptyRentTexts, ownRentTextsBody, rentTextProblems, type RentOwnTexts } from './rentLetterTextsForm'
+import { emptyRentTexts, ownRentTextsBody, rentTextProblems, type RentOwnTexts } from './rentLetterTextsForm'
 import { RENT_COMPARABLES, SENDER_MISSING_SEND, rentIncreaseLetterOf, surveyStale } from '../../shared/rentIncreaseLetter.ts'
 
 export type RentSurveyValue = { name: string; asOf: string; field: string; low: string; high: string; availableAt: string }
@@ -75,7 +75,8 @@ export function qualifiedSurveyOptions(): { value: RentQualifiedSurveyAnswer | '
     { value: 'unknown', label: 'Weiß nicht' },
   ]
 }
-export const extraParagraphHint = (kind: RentIncreaseKind): string => `Ein Absatz nur für dieses Schreiben, wörtlich gedruckt (ohne Platzhalter), vor dem Schluss. ${freeTextHint(kind)}`
+// Browserprüfung 0.22: ohne den Satz zu freien Texten; er steht gleich darunter zu Beginn der Texte des Schreibens.
+export const extraParagraphHint = (_kind: RentIncreaseKind): string => 'Ein Absatz nur für dieses Schreiben, wörtlich gedruckt (ohne Platzhalter), vor dem Schluss. Für ihn gilt der Satz zu freien Texten unten.'
 export const PARTIES_HINT = 'Das Schreiben muss von allen Vermietern laut Mietvertrag ausgehen und an alle Mieter gerichtet sein. Den Absender ändern Sie in den Einstellungen oder am Objekt.'
 // Ohne Ränder je Druckseite (`canPagePaper` in letterDesignView.ts) druckt das Schreiben wie ohne Briefpapier; derselbe
 // Grund wie auf der Seite Abrechnung, ohne deren Satz zur Fußzeile.

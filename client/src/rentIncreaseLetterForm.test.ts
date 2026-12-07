@@ -286,3 +286,11 @@ test('Bestand: übernommen werden Anschrift, Lage, Fläche und Miete je m² in d
   if (!('body' in ok)) throw new Error(ok.problems.map((p) => p.text).join(' '))
   expect(ok.body.comparables[0]).toEqual({ address: 'Gartenweg 1, 12345 Musterstadt', location: '1. OG', areaM2: 61.5, centsPerM2: 1200 })
 })
+
+// Browserprüfung 0.22: Der Satz zu freien Texten stand zweimal untereinander, am Zusatzabsatz und zu Beginn der Texte des
+// Schreibens. Er steht nur noch dort.
+test('der Hinweis zum Zusatzabsatz wiederholt den Satz zu freien Texten nicht', async () => {
+  const { extraParagraphHint } = await import('./rentIncreaseLetterForm')
+  const { freeTextHint } = await import('./rentLetterTextsForm')
+  for (const kind of ['comparison', 'index'] as const) expect(extraParagraphHint(kind)).not.toContain(freeTextHint(kind))
+})

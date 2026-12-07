@@ -351,7 +351,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
       </div>
 
       <fieldset className="grid gap-2">
-        <legend>Bestätigungen</legend>
+        <legend className="field-legend">Bestätigungen</legend>
         <label className="checkline">
           <input type="checkbox" checked={value.allStepsEntered} onChange={(e) => set('allStepsEntered', e.target.checked)} />
           <span>Alle Änderungen der Kaltmiete seit Mietbeginn stehen mit ihrer Art in der Staffel, bei einer Staffelmiete auch die künftigen Stufen.</span>
@@ -410,7 +410,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
       ) : null}
       {comparison && (
         <fieldset className="grid gap-2">
-          <legend><Term id="rentFeatures">Merkmale der Wohnung</Term></legend>
+          <legend className="field-legend"><Term id="rentFeatures">Merkmale der Wohnung</Term></legend>
           <p className="m-0">{FEATURES_HINT}</p>
           {value.features.map((f, i) => {
             const setF = (patch: Partial<RentFeatureValue>) => set('features', value.features.map((x, k) => (k === i ? { ...x, ...patch } : x)))
@@ -605,7 +605,7 @@ function RentLetterTextsSection({ kind, own, templates, loadError, onRetry, onRe
   const omitted = RENT_LETTER_BLOCK_IDS.filter((b) => own[b] === '' && !RENT_LETTER_REQUIRED.includes(b))
   return (
     <fieldset className="grid gap-2">
-      <legend>Texte des Schreibens</legend>
+      <legend className="field-legend">Texte des Schreibens</legend>
       <p className="muted m-0">{fixedPartsNote(kind)}</p>
       <p className="muted m-0">{freeTextHint(kind)}</p>
       {loadError && (
@@ -667,7 +667,7 @@ function LetterInputs({ kind, letter, setL, setLetter, errors, plan, sourceLine,
     const setS = (k: keyof RentSurveyValue, v: string) => setLetter((old) => ({ ...old, [at]: { ...old[at], [k]: v } }))
     return (
       <fieldset className="grid gap-2">
-        <legend>{title}</legend>
+        <legend className="field-legend">{title}</legend>
         <div className="field-grid">
           <Field label="Name" width="l" {...errors.field(`${at}.name`)}><input value={s.name} placeholder="Mietspiegel der Stadt …" onChange={(e) => setS('name', e.target.value)} /></Field>
           <MonthField label="Stand" value={s.asOf} onChange={(v) => setS('asOf', v)} {...errors.field(`${at}.asOf`)} />
@@ -742,7 +742,7 @@ function LetterInputs({ kind, letter, setL, setLetter, errors, plan, sourceLine,
             }
             return (
               <fieldset key={i} className="grid gap-2" {...(i === 0 ? errors.field('comparables') : {})}>
-                <legend>Vergleichswohnung {i + 1}</legend>
+                <legend className="field-legend">Vergleichswohnung {i + 1}</legend>
                 {options.length > 1 && (
                   <div className="field-grid">
                     <Field label="Aus Ihrem Bestand" width="l">
