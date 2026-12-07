@@ -11,7 +11,8 @@ export function splitAddress(text: string): EInvoiceAddress {
   let parts = text.split(/[\n,]/).map((s) => s.trim()).filter((s) => s !== '' && !/^deutschland$/i.test(s))
   if (!parts.some((s) => /^\d{5}\s+\S/.test(s))) {
     parts = parts.flatMap((s) => {
-      const m = /^(.*\S)\s+(\d{5}\s+\S.*)$/.exec(s)
+      // Durchsicht K2: nur, wenn hinter der Postleitzahl ein Ort ohne Ziffern folgt („Gewerbepark 12345 Halle 3“ bleibt).
+      const m = /^(.*\S)\s+(\d{5}\s+[^\d\s][^\d]*)$/.exec(s)
       return m ? [m[1] ?? '', m[2] ?? ''] : [s]
     })
   }
@@ -50,4 +51,5 @@ export const missingLandlordAddress = (text: string): string | null => {
 
 // Ein Zeilenumbruch beim Einfügen in ein einzeiliges Feld ginge verloren („Lindenweg 212345 Musterstadt“); er wird ein
 // Komma.
-export const pastedAsLine = (text: string): string => text.split(/\s*\r?\n\s*/).filter((s) => s !== '').join(', ')
+// Durchsicht K1: Ein Komma am Zeilenende fällt weg, sonst stünde es doppelt.
+export const pastedAsLine = (text: string): string => text.split(/\s*\r?\n\s*/).map((s) => s.replace(/\s*,$/, '')).filter((s) => s !== '').join(', ')

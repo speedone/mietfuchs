@@ -272,3 +272,14 @@ test('V1: Guthaben ohne Zahlungsanweisung (BG-16) und ohne IBAN, BT-20 sagt Erst
   assert.equal(readModel(writeCii(due), 'cii').iban, 'DE02120300000000202051')
   assert.match(due.paymentTerms ?? '', /^Zahlbar innerhalb von 30 Tagen/)
 })
+
+// Durchsicht fix/praxis-ui K1/K2: Ein Komma am Zeilenende wird beim Einfügen nicht doppelt; ohne Komma wird nur zerlegt,
+// wenn hinter der fünfstelligen Zahl ein Ort ohne Ziffern folgt.
+test('Durchsicht K1/K2: Einfügen ohne doppeltes Komma, kein Zerlegen vor „Halle 3“', async () => {
+  const { pastedAsLine } = await import('../../shared/invoiceAddress.ts')
+  assert.equal(pastedAsLine('Hauptstr. 5,\n12345 Musterstadt'), 'Hauptstr. 5, 12345 Musterstadt')
+  assert.equal(pastedAsLine('Hauptstr. 5\r\n12345 Musterstadt\n'), 'Hauptstr. 5, 12345 Musterstadt')
+  assert.equal(splitAddress('Gewerbepark 12345 Halle 3').postcode, '')
+  assert.deepEqual(splitAddress('Gewerbepark 12345 Halle 3 99999 Ort'), { lines: ['Gewerbepark 12345 Halle 3'], postcode: '99999', city: 'Ort', country: 'DE' })
+  assert.deepEqual(splitAddress('Hauptstr. 5 12345 Frankfurt am Main'), { lines: ['Hauptstr. 5'], postcode: '12345', city: 'Frankfurt am Main', country: 'DE' })
+})
