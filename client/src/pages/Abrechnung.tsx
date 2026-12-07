@@ -478,7 +478,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           let agreed = false
           void confirm({
             title: q.title, message: q.message, confirmLabel: q.confirmLabel, cancelLabel: q.cancelLabel, defaultChoice: 'cancel',
-            alternativeLabel: q.alternativeLabel, onAlternative: () => { agreed = true },
+            ...(q.alternativeLabel ? { alternativeLabel: q.alternativeLabel, onAlternative: () => { agreed = true } } : {}),
           }).then((ok) => resolve(ok ? 'paid' : agreed ? 'agreed' : null))
         })),
       )
