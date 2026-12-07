@@ -111,7 +111,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
       </div>
       {error && loadState.phase === 'ready' && <NoticeBox level="error" action={error} />}
       {/* #762: Die Steuer rechnet mit den Zahlungen und Kosten von heute, den Eigenanteil aus dem abgeschlossenen Stand */}
-      <div className="no-print"><ClosedStandNotesOfYear page="steuer" year={year} onNavigate={onNavigate ? () => onNavigate('abrechnung') : undefined} /></div>
+      <div className="no-print mb-6"><ClosedStandNotesOfYear page="steuer" year={year} onNavigate={onNavigate ? () => onNavigate('abrechnung') : undefined} /></div>
 
       <div className="card no-print">
         <div className="row" style={{ alignItems: 'flex-end' }}>

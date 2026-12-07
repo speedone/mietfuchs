@@ -1393,3 +1393,19 @@ test('jeder DisclosureButton trägt Knopfklassen', () => {
     .map((m) => `${file}: ${m[0].slice(0, 120)}`))
   expect(bad).toEqual([])
 })
+
+// Browserprüfung 0.22: „Texte des Schreibens“ stand im Fenster der Mieterhöhung in normalem Gewicht, die Felder daneben
+// fett. Die Überschriften der Gruppen im Fenster tragen deshalb `field-legend` (oder sind nur für Vorleseprogramme).
+test('Legenden im Fenster der Mieterhöhung sind wie Feldbeschriftungen ausgezeichnet', () => {
+  const src = sources['./components/RentIncreaseDrawer.tsx'] ?? ''
+  const bare = [...src.matchAll(/<legend(?![^>]*className="(?:field-legend|sr-only)")[^>]*>/g)].map((m) => m[0])
+  expect(bare).toEqual([])
+})
+
+// Browserprüfung 0.22: Der Hinweis zum abgeschlossenen Stand hing im Mietkonto nur 10 px über den Kennzahlen (Rand eines
+// Hinweises), sonst stehen Blöcke 24 px auseinander. Die Hülle trägt den Abstand der Kennzahlen (`mb-6`).
+test('Hinweise zum abgeschlossenen Stand halten den Abstand der Blöcke', () => {
+  const wrappers = files.flatMap((file) => [...(sources[file] ?? '').matchAll(/<div className="([^"]*)"><ClosedStandNotesOfYear\b/g)].map((m) => `${file}: ${m[1]}`))
+  expect(wrappers.length).toBeGreaterThan(0)
+  expect(wrappers.filter((w) => !/\bmb-6\b/.test(w))).toEqual([])
+})
