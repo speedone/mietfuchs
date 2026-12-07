@@ -229,3 +229,71 @@ test('Hinweis allocation.not-agreed bei Pauschale und Inklusivmiete: ohne den Sa
   const [n] = noticesOf(settle({ costItems: [garden({ notAgreedTenancyIds: ['t1'] })] }), 'allocation.not-agreed')
   assert.match(n?.text ?? '', /In der Abrechnung von Mieter t1 \(u1\) fehlt sie\./)
 })
+
+// #316 (S1-9, Nachtrag zu #258): § 556 BGB und die Betriebskostenverordnung gelten nur für Wohnraum. Bei Gewerbe (und
+// Stellplatz oder Lager mit gewählter Art) ist umlegbar, was der Vertrag bestimmt oder bestimmbar nennt (BGH, Urteil vom
+// 08.04.2020, XII ZR 120/18, Leitsatz a). Die Hinweise aus #258 bleiben für Wohnungen; für Gewerbe stehen eigene Codes
+// mit derselben Stufe. Verteilt wird unverändert.
+const shop = (): SnapshotUnit => unit('u1', { kind: 'gewerbe' })
+
+test('Gewerbe, nicht vereinbart: eigener Hinweis mit XII ZR 120/18 statt § 556 BGB, Beträge wie bei der Wohnung', () => {
+  const s = settle({ units: [shop(), unit('u2')], costItems: [garden({ notAgreedTenancyIds: ['t1', 't2'] })] })
+  assert.equal(shareOf(s, 't1'), 0)
+  assert.deepEqual(partsOf(s), [{ reason: 'notAgreed', cents: 100000 }])
+  const [c, ...moreC] = noticesOf(s, 'allocation.not-agreed-commercial')
+  assert.ok(c, 'kein Hinweis allocation.not-agreed-commercial')
+  assert.equal(moreC.length, 0)
+  assert.equal(c.level, 'hint')
+  assert.deepEqual(c.subject, { kind: 'tenancy', id: 't1' })
+  assert.match(c.text, /Mieter t1 \(u1\) trägt laut Mietvertrag die Position „Gartenpflege“ \(500,00 €\) nicht/)
+  assert.match(c.text, /XII ZR 120\/18/)
+  // § 556 BGB nur als Vorschrift, die hier nicht gilt; Stütze sind § 535 Abs. 1 Satz 3 BGB und Rn. 13 (Durchsicht).
+  assert.doesNotMatch(c.text, /\(§ 556 Abs\. 1 BGB\)/)
+  assert.match(c.text, /§ 535 Abs\. 1 Satz 3 BGB/)
+  assert.match(c.text, /Rn\. 13/)
+  assert.match(c.text, /Gewerbe, Stellplatz oder Lager/)
+  assert.doesNotMatch(c.text + c.title, /Gewerberäum|Gewerbemietvertrag/)
+  assert.ok(c.terms?.includes('commercialAllocation'))
+  // Die Wohnung behält den Hinweis nach § 556 BGB.
+  const [w, ...moreW] = noticesOf(s, 'allocation.not-agreed')
+  assert.ok(w, 'kein Hinweis allocation.not-agreed für die Wohnung')
+  assert.equal(moreW.length, 0)
+  assert.deepEqual(w.subject, { kind: 'tenancy', id: 't2' })
+  assert.match(w.text, /§ 556 Abs\. 1 BGB/)
+})
+
+test('Gewerbe, „Sonstige Betriebskosten“ ohne Antwort: Wohnraum-Hinweis nur für die Wohnung, eigener für das Gewerbe', () => {
+  const other = garden({ category: 'Sonstige Betriebskosten', description: 'Dachrinnenreinigung', amountCents: 20000 })
+  const s = settle({ units: [shop(), unit('u2')], costItems: [other] })
+  assert.equal(shareOf(s, 't1'), 10000)
+  assert.equal(shareOf(s, 't2'), 10000)
+  const [w, ...moreW] = noticesOf(s, 'allocation.other-unanswered')
+  assert.ok(w, 'kein Wohnraum-Hinweis')
+  assert.equal(moreW.length, 0)
+  assert.match(w.text, /Mieter t2 \(u2\) mit 100,00 €/)
+  assert.doesNotMatch(w.text, /Mieter t1/)
+  const [c, ...moreC] = noticesOf(s, 'allocation.other-unanswered-commercial')
+  assert.ok(c, 'kein Hinweis allocation.other-unanswered-commercial')
+  assert.equal(moreC.length, 0)
+  assert.equal(c.level, 'hint')
+  assert.deepEqual(c.subject, { kind: 'costItem', id: 'k' })
+  assert.match(c.text, /„Dachrinnenreinigung“/)
+  assert.match(c.text, /Mieter t1 \(u1\) mit 100,00 €/)
+  assert.match(c.text, /XII ZR 120\/18/)
+  assert.doesNotMatch(c.text + c.title, /Gewerberäum|Gewerbemietvertrag|etwa die Verwaltung/)
+  assert.match(c.text, /ob sein Vertrag sie erfasst/)
+  assert.doesNotMatch(c.text, /VIII ZR 167\/03|Mieter t2/)
+  // Nur Gewerbe: kein Wohnraum-Hinweis.
+  const only = settle({ units: [shop(), unit('u2', { kind: 'lager' })], costItems: [other] })
+  assert.equal(noticesOf(only, 'allocation.other-unanswered').length, 0)
+  assert.equal(noticesOf(only, 'allocation.other-unanswered-commercial').length, 1)
+  // Beantwortet: keiner.
+  assert.equal(noticesOf(settle({ units: [shop(), unit('u2')], costItems: [{ ...other, namedTenancyIds: ['t1', 't2'] }] }), 'allocation.other-unanswered-commercial').length, 0)
+})
+
+test('Gewerbe: Regel commercial-allocation im Rechtsstand nur mit Gewerbe, ohne Art unverändert', () => {
+  const codes = (s: ComputedSettlement): string[] => (s.legalBasis?.rules ?? assert.fail("ohne Rechtsstand")).map((r) => r.code)
+  assert.ok(codes(settle({ units: [shop(), unit('u2')] })).includes('commercial-allocation'))
+  assert.ok(!codes(settle({})).includes('commercial-allocation'))
+  assert.ok(!codes(settle({ units: [unit('u1', { kind: 'wohnung' }), unit('u2')] })).includes('commercial-allocation'))
+})

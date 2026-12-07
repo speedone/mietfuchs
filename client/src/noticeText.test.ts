@@ -122,6 +122,16 @@ describe('Hinweistexte der Berechnung', () => {
     expect(visible).toContain('trägt der Vermieter (§ 556 Abs. 1 BGB)')
     expect(visible).toContain('100,00 €')
   })
+  // #316, S1-9: der Hinweis für Gewerbe zeigt Betrag und Folge, die Auslegung steht ebenso unter „Mehr dazu“.
+  test('allocation.not-agreed-commercial: Betrag sichtbar, die Auslegung nach VIII ZR 159/05 unter „Mehr dazu“', () => {
+    const sample = samples.find((s) => s.code === 'allocation.not-agreed-commercial')
+    expect(sample).toBeDefined()
+    const { visible, more } = splitNoticeText(sample?.text ?? '', 'hint')
+    expect(visible).toContain('500,00 €')
+    expect(visible).toContain('trägt der Vermieter')
+    expect(more).toContain('Auslegung von Mietfuchs')
+    expect(sample?.text).not.toContain('§ 556 Abs. 1 BGB')
+  })
 })
 
 
