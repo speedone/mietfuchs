@@ -74,8 +74,8 @@ export function privateSaleHint(p: {
 export type ArchiveFacts = {
   // abgelaufene Zeiträume ohne versandte Abrechnung, mit Frist
   openSettlements: readonly { label: string; deadline: string }[]
-  // Kaution je Mietverhältnis, das am Übergang läuft, mit Stand über 0
-  deposits: readonly { tenancyId: string; tenantName: string; balanceCents: number }[]
+  // Kaution mit Bestand je Mietverhältnis; `endedOn`, wenn es vor dem Übergang endete (dann rechnet der Veräußerer ab)
+  deposits: readonly { tenancyId: string; tenantName: string; balanceCents: number; endedOn?: string }[]
   // Belege im Eingang ohne Position, die zum Objekt gehören
   inboxCount: number
   // offene Posten aus Abrechnungen
@@ -157,6 +157,21 @@ function rentArrearItem(f: ArchiveFacts, r: NonNullable<ArchiveFacts['rentArrear
 export const depositMayPassToAcquirer = (end: string, archive: { archivedOn?: string | null; archiveReason?: ArchiveReason | null }): boolean =>
   typeof archive.archivedOn === 'string' && archive.archivedOn !== '' && passesToAcquirer(archive.archiveReason) && end >= archive.archivedOn
 
+// Kaution eines Mietverhältnisses, das vor dem Übergang endete (Praxistest vor 0.22): Sie bleibt beim Veräußerer, denn in
+// das Abwicklungsverhältnis und die Kautionsabrede eines vor dem Eigentumswechsel ausgezogenen Mieters tritt der Erwerber
+// nicht ein (BGH VIII ZR 219/06, Leitsatz a, Rn. 8 bis 11; Rechtsgrundlagen 1). Ohne Übergang auf einen anderen ist sie
+// ohnehin Sache des Vermieters.
+function depositOfEnded(f: ArchiveFacts, d: { tenancyId: string; tenantName: string; balanceCents: number; endedOn: string }): ArchiveOpenItem {
+  const head = `Kaution ${d.tenantName}: ${euro(d.balanceCents)}. Das Mietverhältnis endete am ${germanDate(d.endedOn)}, vor dem Übergang; die Kaution rechnen Sie selbst mit dem Mieter ab.`
+  if (!passesToAcquirer(f.reason)) return { kind: 'deposit', tenancyId: d.tenancyId, text: head, norm: null }
+  return {
+    kind: 'deposit',
+    tenancyId: d.tenancyId,
+    text: `${head} Der Erwerber tritt in die Kautionsabrede eines vor seinem Eintritt ausgezogenen Mieters nicht ein; übergeben Sie ihm diese Kaution nicht.`,
+    norm: 'BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Leitsatz a, Rn. 8 bis 11',
+  }
+}
+
 export function archiveOpenItems(f: ArchiveFacts): ArchiveOpenItem[] {
   return [
     ...f.openSettlements.map((s): ArchiveOpenItem => ({
@@ -164,8 +179,9 @@ export function archiveOpenItems(f: ArchiveFacts): ArchiveOpenItem[] {
       text: `Abrechnung ${s.label} ist noch nicht versandt (Frist bis ${germanDate(s.deadline)}). Abgelaufene Zeiträume rechnen Sie ab, auch nach dem Verkauf.`,
       norm: '§ 556 Abs. 3 BGB; BGH, Urteil vom 03.12.2003, VIII ZR 168/03',
     })),
-    ...f.deposits.map((d): ArchiveOpenItem => ({
+    ...f.deposits.map((d): ArchiveOpenItem => (d.endedOn !== undefined ? depositOfEnded(f, { ...d, endedOn: d.endedOn }) : {
       kind: 'deposit',
+      tenancyId: d.tenancyId,
       text: `Kaution ${d.tenantName}: ${euro(d.balanceCents)}. Übergeben Sie sie dem Erwerber und belegen Sie die Übergabe; erhält der Mieter sie von ihm nicht, haften Sie weiter.`,
       norm: '§ 566a BGB; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Rn. 8 bis 13',
     })),

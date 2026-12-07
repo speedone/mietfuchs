@@ -1203,7 +1203,7 @@ app.put('/api/properties/:id/archive', async (req, res) => {
   res.json((await readData(listProperties)).find((p) => p.id === req.params.id) ?? null)
 })
 // Was beim Archivieren offen bleibt (Rückfrage, Cockpit über alle Objekte): abgelaufene Zeiträume ohne versandte Abrechnung
-// (aus `upcomingOf` mit dem Fenster des Kalenders), Kaution je laufendem Mietverhältnis, Belege ohne Position, offene
+// (aus `upcomingOf` mit dem Fenster des Kalenders), Kaution je Mietverhältnis mit Bestand, Belege ohne Position, offene
 // Posten aus Abrechnungen. Nur lesend.
 app.get('/api/properties/:id/archive-check', async (req, res) => {
   const result = await readData(async (db) => {
@@ -1224,11 +1224,13 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
     const ended = (key: PeriodKey) => periodOfKey(rules, key)?.to ?? day
     const openSettlements = upcoming.items.flatMap((i) => (i.kind === 'settlement' && ended(i.period) < day && ended(i.period) <= asOf ? [{ label: i.label, deadline: i.date }] : []))
     const unitIds = new Set((stock.units as readonly Unit[]).filter((u) => u.propertyId === propertyId).map((u) => u.id))
-    const tenancies = (stock.tenancies as readonly Tenancy[]).filter((t) => unitIds.has(t.unitId) && (t.end === null || t.end >= asOf))
+    // Kaution je Mietverhältnis mit Bestand, auch eines vor dem Übergang beendeten (Praxistest vor 0.22): Dessen Kaution
+    // rechnet der Veräußerer selbst ab (BGH VIII ZR 219/06, Leitsatz a), sie bleibt also offen; `endedOn` wählt den Satz.
     const entries = await listDepositEntries(db, propertyId)
-    const deposits = tenancies.flatMap((t) => {
+    const deposits = (stock.tenancies as readonly Tenancy[]).filter((t) => unitIds.has(t.unitId)).flatMap((t) => {
       const balanceCents = depositState(t, entries.filter((e) => e.tenancyId === t.id)).balanceCents
-      return balanceCents > 0 ? [{ tenancyId: t.id, tenantName: t.tenantName, balanceCents }] : []
+      if (balanceCents <= 0) return []
+      return [{ tenancyId: t.id, tenantName: t.tenantName, balanceCents, ...(t.end !== null && t.end < asOf ? { endedOn: t.end } : {}) }]
     })
     const rows = [...(await uploadRows(db)).values()].filter((r) => r.propertyId === propertyId && r.kind === 'receipt')
     const inUse = await invoiceFilesInUse(db, rows.map((r) => r.file))

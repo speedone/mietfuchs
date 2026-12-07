@@ -1644,9 +1644,10 @@ components/TenancyFileDrawer.tsx (Akte).
     `archivedOn`, `reason`, `saleContractOn` (nur bei „verkauft“), `archivedOn: null` stellt wieder her und leert alle
     drei; `PUT /api/properties/:id` ändert sie nie. `GET /api/properties/:id/archive-check` (nur lesend): Zeiträume
     ohne versandte Abrechnung, die bis zum Übergang endeten (BGH VIII ZR 168/03; `archivedOn` ist der letzte Tag des
-    Veräußerers; vor dem Archivieren `?archivedOn=` aus dem Fenster, sonst heute; aus `upcomingOf`), Kaution je am Übergang laufendem Mietverhältnis, Belege ohne
-    Position, offene Posten, dazu (Integrationsdurchsicht 0.22, Geld) der Rückstand im Mietkonto zum Stichtag `cut`
-    (Übergang, höchstens heute; der Satz nennt ihn und den Übergang) je Mietverhältnis mit seinen offenen Monaten über alle
+    Veräußerers; vor dem Archivieren `?archivedOn=` aus dem Fenster, sonst heute; aus `upcomingOf`), Kaution je Mietverhältnis mit Bestand (am Übergang laufend: übergeben
+    an den Erwerber; vorher beendet, `endedOn`: rechnet der Veräußerer selbst ab, BGH VIII ZR 219/06, Leitsatz a; Praxistest
+    vor 0.22, vorher fehlte sie), Belege ohne Position, offene Posten, dazu (Integrationsdurchsicht 0.22, Geld) der Rückstand im Mietkonto zum Stichtag `cut`
+    (Übergang, höchstens heute; der Satz nennt ihn und den Übergang; die Abrechnungsreife heute, `maturityAsOf`) je Mietverhältnis mit seinen offenen Monaten über alle
     Jahre (`rentArrearsUntil`, wie `currentArrearsOf`, Monate aus `rentStatement(...).open`), **nur wenn das Objekt das
     Mietkonto führt** (`recordingStart(...).fromPayment`, eine erfasste Mietzahlung; Hauswart-Verrechnung zählt nicht,
     Durchsicht #802), und bei `passesToAcquirer` (verkauft, übertragen samt Schenkung und Erbe; gespeichert, sonst
