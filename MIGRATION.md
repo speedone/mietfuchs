@@ -302,7 +302,9 @@ Vor jedem Update der Datenbank legt Mietfuchs eine Sicherung daneben, im Datenor
    den Mietfuchs beim erneuten Update beiseitegelegt hat.
 4. Die ältere Version starten.
 
-Was Sie seit dem Update eingegeben haben, fehlt dann. Umgekehrt ist nichts zu befürchten: Eine
+Was Sie seit dem Update eingegeben haben, fehlt dann. Haben Sie in der neuen Version schon Rechnungen mit
+Umsatzsteuer ausgestellt, heben Sie die beiseitegelegte Datei auf: Nur darin stehen diese Rechnungen, und ausgestellte
+Rechnungen müssen Sie aufbewahren (§ 14b Abs. 1 UStG). Umgekehrt ist nichts zu befürchten: Eine
 ältere Version erkennt eine Datenbank aus einer neueren, arbeitet nicht mit ihr, sondern sagt es
 in der Oberfläche, und verändert sie dabei nicht.
 

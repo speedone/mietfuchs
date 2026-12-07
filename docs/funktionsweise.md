@@ -66,6 +66,11 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Ab dem zweiten Objekt wählst du im **Cockpit** im Feld „Objekt“ zwischen dem gewählten und allen
    Objekten: je Objekt Zeitraum, Stand der Abrechnung, offene Punkte und nächste Frist, darunter
    „Demnächst fällig“ über alle Objekte. Wer ein Objekt hat, sieht davon nichts.
+   Ein verkauftes, übertragenes oder selbst bezogenes Objekt nimmst du in der Karte „Objekt“ mit „Archivieren …“ aus
+   dem Alltag: Das Fenster nennt vorher, was bis zum Übergang von Nutzen und Lasten offen ist (Abrechnungen mit Frist,
+   Kaution, offene Posten, laufende Mietverhältnisse ohne Ende). Danach fehlt das Objekt in den Auswahllisten (außer mit
+   „Archivierte anzeigen“), Erinnerungen nach dem Übergang entfallen, und keine Zahl ändert sich; „Wiederherstellen“
+   holt es zurück.
 2. **Kosten**: Rechnungen pro Abrechnungsjahr erfassen, manuell oder per
    KI-Belegauswertung. Eine Rechnung kann in mehrere Positionen mit unterschiedlichen
    Umlageschlüsseln zerlegt werden (z. B. Wasserrechnung: Grundgebühr + Verbrauch).
@@ -94,6 +99,19 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Mieter** (eine PDF mit Deckblatt „Position → Beleg, Seite“ für die Belegeinsicht nach § 556
    Abs. 4 BGB; Belege mit Daten anderer Mieter nur auf ausdrückliche Wahl) und die **Belege für die
    Steuer** (ein ZIP nach den Gruppen der Anlage V, mit einer Übersicht als CSV).
+   Der Eingang nimmt jede Datei: Was Mietfuchs am Namen oder Ordnerpfad als Vertrag, Protokoll, Schreiben oder Nachweis
+   erkennt, geht an keine KI und steht unter „Dokumente bestätigen“, bis du es mit „Passt“ in die Unterlagen legst;
+   „Ordner einlesen …“ nimmt einen ganzen Ordner samt Unterordnern. Die Seite **Unterlagen** zeigt links einen Baum je
+   Objekt (Haus allgemein, Wohnungen, Mietverhältnisse, Ausstattung, Schäden, Arbeiten und eigene Ordner), rechts den
+   Inhalt. Mietverträge, Protokolle, Schreiben, Fotos und Notizen legst du dort oder in der Akte eines Mietverhältnisses
+   ab (Stammdaten, „Mehr“ → „Akte (Dokumente)“). Jedes Dokument und jeder Beleg bekommt eine feste Belegnummer;
+   Verträge, Versicherung oder Kaufvertrag „Gilt dauerhaft“ stehen in jedem Jahr, in dem sie gelten. Die Ansichten „Nach
+   Jahr“ und „Nach Art“ gelten über alle Objekte, und jeder Ordner und jede Ansicht geht „Als ZIP“ mit
+   Inhaltsverzeichnis an den Steuerberater; „Belege für die Steuer“ nimmt auf Wunsch die Verträge mit. Abgeschlossene
+   Abrechnungen und versendete Mieterhöhungen stehen als Eintrag „von Mietfuchs“ beim Mietverhältnis. Die Sicht „Kann
+   weg“ nennt Ordner früherer Mieter, deren Fristen abgelaufen sind; gelöscht wird nur auf deinen Wunsch, und Gelöschtes
+   liegt zwölf Monate im Papierkorb. Ein Dokument ist nie ein Beleg der Kosten. Was zur Aufbewahrung gilt, erklärt das
+   Lexikon unter „Dokumente und Aufbewahrung“.
 4. **Zähler**: Zähler (Haupt- und Wohnungszähler, auch Wärme- und Warmwasserzähler und
    Heizkostenverteiler) mit Ablesungen: Jahresablesung, Zwischenablesung beim Mieterwechsel
    (exakte Aufteilung), Zählerwechsel (Endstand alt + Startstand neu) mit Plausibilitätswarnung
@@ -276,6 +294,19 @@ Kurzfassung steht im [README](../README.md#funktionen).
    aufteilen, beiseitelegen oder wieder lösen. Je Konto steht, ob es lückenlos eingelesen ist; über die
    Einnahmen sagt das nichts. Das Cockpit nennt Umsätze, die noch nicht zugeordnet sind. Kontoauszüge
    gehen nie an eine KI: Der Eingang der Belege weist sie ab.
+10. **Ausstattung & Wartung**: Im Reiter „Geräte“ steht je Haus, Gemeinschaftseigentum und Wohnung, was eingebaut ist
+   (Art, Anzahl, „Eingebaut seit“, Hersteller, Zustand, Eigentum, Zuständigkeit); „Erneuern“ hält den Verlauf fest, und
+   der „Steckbrief“ zeigt je Wohnung Ausstattung, nächste Termine, Arbeiten und Schäden. Der Reiter „Anstehend“ nennt
+   aus Ausstattung und Bundesland die Prüfungen, etwa die Wartung der Rauchwarnmelder oder die Hauptprüfung des
+   Aufzugs, je mit Rechtsgrundlage; eine Empfehlung steht als solche da. Dazu kommen eigene Termine, auf Wunsch
+   wiederkehrend, als Liste oder als „Jahresplan“ zum Drucken. Was ansteht, steht auch unter „Demnächst fällig“ im
+   Cockpit; „Kalenderdatei herunterladen“ gibt die Termine der nächsten zwei Jahre an dein Kalenderprogramm, und in den
+   Einstellungen schaltest du ein Abo ein (was darin steht und wer es abrufen kann, steht in der
+   [Datenschutzerklärung](datenschutz.md)). Im Reiter „Erledigt & Schäden“ hältst du Arbeiten mit Tag, Ausführendem und
+   Dokumenten fest, die Rechnung als verknüpfte Kostenposition („Rechnung erfassen“), dazu Schäden mit Ursache,
+   Versicherung und Stand. Die Karte „Kosten je Wohnung“ auf der Seite Kostenvergleich zeigt, was je Wohnung im Jahr
+   bezahlt wurde, getrennt nach Betriebskosten und Erhaltung. Positionen wie die Wartung der Rauchwarnmelder lassen
+   sich nach der Anzahl der Geräte umlegen (siehe [Umlageschlüssel](#umlageschlüssel)).
 
 **Gewerbe und Umsatzsteuer**: An jeder Einheit gibst du an, ob sie Wohnung, Gewerbe (Laden, Praxis, Büro),
 Stellplatz oder Garage oder Lager oder Keller ist; ohne Angabe bleibt sie Wohnung, und wer nur Wohnungen vermietet,
@@ -300,7 +331,8 @@ bis April, den Mieterwechsel mit Leerstand, die Kaution vom Eingang bis zum Ausz
 mit dem Zuordnen der Mieteingänge, das Einlesen von Zählerständen aus einer Tabelle, die Anmeldung mit Passwort im Netz und das
 Programmfenster, das sich mit einem Mietfuchs im Heimnetz verbindet. Jede nennt, ob sie auf
 dich zutrifft, die Schritte mit einem Knopf zur passenden Seite, ein nachgerechnetes Beispiel, die
-Rechtslage und was Mietfuchs noch nicht kann. Dazu kommt ein Lexikon der Fachbegriffe.
+Rechtslage und was Mietfuchs nicht kann. Dazu kommen Anleitungen zur Mieterhöhung, zu Rauchwarnmeldern vom Erfassen
+bis zur Umlage, zu Unterlagen für den Steuerberater und zum Backup, und ein Lexikon der Fachbegriffe.
 
 ## Umlageschlüssel
 
