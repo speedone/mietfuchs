@@ -11,7 +11,7 @@ import type { PrepaymentInvoicedStep, Tenancy, TenancyVatStep, UnitKind, VatConf
 import type { Problem } from './formProblems'
 import { parseMonthText } from './monthText'
 import { scheduleMonthText } from './tenancyModel'
-import { keepAmountsBasis } from '../../shared/vatConvert.ts'
+import { amountsBasisAt, keepAmountsBasis } from '../../shared/vatConvert.ts'
 import { euro } from '../../shared/costItem.ts'
 
 export type VatUsage = '' | 'yes' | 'no'
@@ -68,8 +68,18 @@ export const VAT_ON_TOP_UNKNOWN = 'Bei „Weiß ich nicht“ rechnet Mietfuchs, 
 export const VAT_ON_TOP_GROSS = 'Die Beträge der Staffeln bleiben, wie sie erfasst sind, und gelten bis zum Umstellen als Beträge einschließlich Umsatzsteuer. Nach dem Speichern stellen Sie sie in der Liste der Mietverhältnisse mit „Beträge auf netto umstellen …“ um.'
 // Praxistest 0.22: Ohne gespeicherte Option fragt das Formular, wie die Beträge oben stehen, statt sie still als brutto zu
 // nehmen. Mit gespeicherter Option bleibt es beim Umstieg mit Vorschau (`requireNetFromConversion` im Server).
-export const asksEntered = (f: Pick<VatForm, 'agreed' | 'onTop' | 'storedVat'>): boolean =>
-  f.agreed === 'yes' && f.onTop === 'yes' && !f.storedVat.some((s) => s.treatment === 'opted')
+// Durchsicht M1: auch, wenn der neue Beginn vor der frühesten gespeicherten Option liegt; dann gilt die Antwort nur für die
+// Monate davor (`enteredBefore`). `start`: Einzug, für ein leeres Feld „ab Monat“.
+export const earliestStoredOpted = (f: Pick<VatForm, 'storedVat'>): string | null =>
+  f.storedVat.filter((s) => s.treatment === 'opted').map((s) => s.from).sort()[0] ?? null
+export function asksEntered(f: Pick<VatForm, 'agreed' | 'onTop' | 'storedVat' | 'from'>, start = ''): boolean {
+  if (f.agreed !== 'yes' || f.onTop !== 'yes') return false
+  const earliest = earliestStoredOpted(f)
+  if (earliest === null) return true
+  const parsed = parseMonthText(f.from)
+  const from = parsed.kind === 'month' ? parsed.key : parsed.kind === 'empty' && start !== '' ? start.slice(0, 7) : null
+  return from !== null && from < earliest
+}
 export const VAT_ENTERED_LABEL = 'Wie haben Sie Kaltmiete und Vorauszahlungen oben eingetragen?'
 export const VAT_ENTERED_HINT = 'So, wie sie im Mietvertrag stehen. Meist steht dort die Miete netto, mit dem Zusatz zuzüglich Umsatzsteuer.'
 export const VAT_ENTERED_NET = 'Ab dem Monat der Umsatzsteuer rechnet Mietfuchs sie zu diesen Beträgen hinzu: Aus 1.000,00 € Kaltmiete werden bei 19 % 1.190,00 €, die der Mieter zahlt.'
@@ -78,7 +88,7 @@ export const VAT_ENTERED_OPTIONS: readonly { value: VatForm['entered']; label: s
   { value: 'net', label: 'Netto, die Umsatzsteuer kommt hinzu' },
   { value: 'gross', label: 'Brutto, einschließlich Umsatzsteuer' },
 ]
-export const onTopHint = (f: Pick<VatForm, 'agreed' | 'onTop' | 'amountsBasis' | 'entered' | 'storedVat'>): string | undefined =>
+export const onTopHint = (f: Pick<VatForm, 'agreed' | 'onTop' | 'amountsBasis' | 'entered' | 'storedVat' | 'from'>): string | undefined =>
   f.onTop === 'unknown' ? VAT_ON_TOP_UNKNOWN
     : asksEntered(f) ? (f.entered === 'gross' ? VAT_ON_TOP_GROSS : undefined)
     : f.onTop === 'yes' && f.amountsBasis === 'gross' ? VAT_ON_TOP_GROSS : undefined
@@ -198,7 +208,7 @@ export function vatQuestions(f: VatForm, ctx: { unitKind: UnitKind | null; issue
   const lostQuestions: VatQuestion[] = ctx.lost || storedLostKept(f, ctx.start ?? '') ? ['lostReason', ...(f.lostReason === 'withdrawn' || f.lostReason === 'misentered' ? ['lostConsentOn' as const] : [])] : []
   if (ctx.unitKind !== 'gewerbe' && f.agreed === 'no' && lostQuestions.length === 0) return []
   if (f.agreed === 'no') return ['agreed', ...lostQuestions]
-  const out: VatQuestion[] = ['agreed', ...lostQuestions, 'usage', 'onTop', ...(asksEntered(f) ? ['entered' as const] : []), 'until']
+  const out: VatQuestion[] = ['agreed', ...lostQuestions, 'usage', 'onTop', ...(asksEntered(f, ctx.start ?? '') ? ['entered' as const] : []), 'until']
   if (f.until.trim() !== '' && (ctx.issuedAfter !== null || f.endReason !== '')) out.push('endReason')
   if (out.includes('endReason') && f.endReason === 'withdrawn') out.push('consentOn')
   out.push('prepaymentInvoiced')
@@ -260,8 +270,9 @@ export function vatBody(f: VatForm, start: string, today: string, lostFromArchiv
   const from = fromParse.kind === 'month' ? fromParse.key : fromParse.kind === 'empty' ? start.slice(0, 7) : null
   if (fromParse.kind === 'invalid') problems.push({ field: 'vatFrom', short: fromParse.short, text: `Umsatzsteuer: ${fromParse.text}` })
   if (f.onTop === '') problems.push({ field: 'vatOnTop', short: 'Bitte wählen', text: 'Umsatzsteuer: Wählen Sie, ob die Umsatzsteuer zur vereinbarten Miete hinzukommt.' })
-  const enteredNet = asksEntered(f) && f.entered === 'net'
-  if (asksEntered(f) && f.entered === '') problems.push({ field: 'vatEntered', short: 'Bitte wählen', text: 'Umsatzsteuer: Wählen Sie, ob Sie Kaltmiete und Vorauszahlungen netto oder brutto eingetragen haben.' })
+  const asked = asksEntered(f, start)
+  const enteredNet = asked && f.entered === 'net'
+  if (asked && f.entered === '') problems.push({ field: 'vatEntered', short: 'Bitte wählen', text: 'Umsatzsteuer: Wählen Sie, ob Sie Kaltmiete und Vorauszahlungen netto oder brutto eingetragen haben.' })
   if (f.usage === 'yes' && !isDay(f.confirmedOn)) problems.push({ field: 'vatConfirmedOn', short: 'Datum fehlt', text: 'Umsatzsteuer: Geben Sie an, wann der Mieter die Nutzung bestätigt hat.' })
   const untilParse = parseMonthText(f.until)
   const until = untilParse.kind === 'month' ? untilParse.key : null
@@ -281,7 +292,15 @@ export function vatBody(f: VatForm, start: string, today: string, lostFromArchiv
     { from, treatment: 'opted' as const, onTop: f.onTop, amountsBasis: f.amountsBasis, optedAreaM2: null, endReason: null, consentOn: null },
     ...(until === null ? [] : [{ from: until, treatment: 'exempt' as const, onTop: 'no' as const, amountsBasis: f.amountsBasis, optedAreaM2: null, endReason, consentOn: endReason === 'withdrawn' && f.consentOn.trim() !== '' ? f.consentOn : null }]),
   ])
-  const vat = enteredNet ? kept.map((s) => (s.treatment === 'opted' ? { ...s, amountsBasis: 'net' as const } : s)) : kept
+  // Durchsicht M1: bei vorgezogenem Beginn nur die Monate vor der frühesten gespeicherten Option.
+  // Dafür bekommt der gespeicherte Beginn eine eigene Stufe mit seiner gespeicherten Angabe, auch wenn sie dieselbe ist wie
+  // die der neuen Monate (sonst trüge die neue Stufe „netto“ auch über die gespeicherten Monate).
+  const earliest = earliestStoredOpted(f)
+  const covering = earliest === null ? null : [...kept].reverse().find((s) => s.from <= earliest) ?? null
+  const split = enteredNet && earliest !== null && covering !== null && covering.from < earliest && covering.treatment === 'opted'
+    ? [...kept, { ...covering, from: earliest, amountsBasis: amountsBasisAt(f.storedVat, earliest) }].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
+    : kept
+  const vat = enteredNet ? split.map((s) => (s.treatment === 'opted' && (earliest === null || s.from < earliest) ? { ...s, amountsBasis: 'net' as const } : s)) : kept
   const confirmations: VatConfirmation[] = [
     ...f.keep.confirmations.filter((c) => c.year !== f.year),
     ...(f.usage === 'yes' ? [{ year: f.year, answer: 'yes' as const, areaM2: null, confirmedOn: f.confirmedOn }] : []),

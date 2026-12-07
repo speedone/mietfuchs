@@ -87,7 +87,8 @@ describe('vatBody', () => {
   })
   it('netto nur für die umgestellten Monate: die Option auf 2026-01 vorgezogen trägt bis Juni brutto (Durchsicht S1-4)', () => {
     const f = vatFormOf({ vat: [opted('2026-07')] }, 2026)
-    const r = vatBody({ ...f, from: '01.2026' }, '2026-01-01', '2026-12-06')
+    // Seit Durchsicht M1 fragt das Vorziehen nach den neuen Monaten; „brutto“ ergibt das Verhalten von S1-4.
+    const r = vatBody({ ...f, from: '01.2026', entered: 'gross' }, '2026-01-01', '2026-12-06')
     if (!('body' in r)) throw new Error('Rumpf fehlt')
     expect(r.body.vat?.map((s) => [s.from, s.treatment, s.amountsBasis])).toEqual([['2026-01', 'opted', 'gross'], ['2026-07', 'opted', 'net']])
     // Ein neues Mietverhältnis: netto nur mit der Antwort „netto“ (Praxistest 0.22), nie aus `amountsBasis` des Formulars.
@@ -221,7 +222,7 @@ describe('lostTaxOf und Frage 11 ohne Ende (N2)', () => {
     expect(f.keep.vat).toEqual([])
     expect(lostTaxOf([{ ...b2025, taxMonths: months.slice(6) }], f, '2024-01-01')).toBeNull()
     expect(lostTaxOf([{ ...b2025, taxMonths: undefined }], f, '2024-01-01')).toBeNull()
-    const r = vatBody({ ...f, from: '01.2025' }, '2024-01-01', '2027-10-01', null)
+    const r = vatBody({ ...f, from: '01.2025', entered: 'gross' }, '2024-01-01', '2027-10-01', null)
     if (!('body' in r)) throw new Error('Rumpf erwartet')
     expect(r.body.vat?.map((s) => [s.from, s.treatment])).toEqual([['2025-01', 'opted']])
   })
@@ -250,5 +251,34 @@ describe('lostTaxOf und Frage 11 ohne Ende (N2)', () => {
     const gone = vatBody({ ...vatFormOf({ vat: stored }, 2025), lostReason: '' }, '2024-01-01', '2027-10-01', null)
     if (!('body' in gone)) throw new Error('Rumpf erwartet')
     expect(gone.body.vat?.map((s) => [s.from, s.treatment])).toEqual([['2025-07', 'opted']])
+  })
+})
+
+// Durchsicht fix/praxis-ui M1: Laden mit Option ab 2025-01 netto; der Beginn wird auf 07.2024 vorgezogen. Die neuen Monate
+// wurden still brutto. Liegt der neue Beginn vor der frühesten gespeicherten Option, fragt das Formular erneut (Pflicht),
+// und „netto“ gilt nur für die neuen Monate.
+describe('vorgezogener Beginn der Option (Durchsicht M1)', () => {
+  const stored = vatFormOf({ vat: [opted('2025-01', { amountsBasis: 'net' })], vatConfirmations: [{ year: 2026, answer: 'yes', areaM2: null, confirmedOn: '2026-01-05' }] }, 2026)
+  const earlier = { ...stored, from: '07.2024' }
+  it('fragt erneut, nur wenn der Beginn vor der gespeicherten Option liegt', () => {
+    expect(vatQuestions(earlier, { unitKind: 'gewerbe', issuedAfter: null, start: '2024-01-01' })).toContain('entered')
+    expect(vatQuestions(stored, { unitKind: 'gewerbe', issuedAfter: null, start: '2024-01-01' })).not.toContain('entered')
+    expect(vatQuestions({ ...stored, from: '03.2025' }, { unitKind: 'gewerbe', issuedAfter: null, start: '2024-01-01' })).not.toContain('entered')
+    const r = vatBody(earlier, '2024-01-01', '2026-12-06')
+    expect('problems' in r && r.problems.map((p) => p.field)).toEqual(['vatEntered'])
+  })
+  it('„netto“ gilt für die neuen Monate, die gespeicherten bleiben', () => {
+    const net = vatBody({ ...earlier, entered: 'net' }, '2024-01-01', '2026-12-06')
+    if (!('body' in net)) throw new Error('Rumpf fehlt')
+    expect(net.body.vat?.map((s) => [s.from, s.amountsBasis])).toEqual([['2024-07', 'net'], ['2025-01', 'net']])
+    expect(net.body.vatEnteredNet).toBe(true)
+    const gross = vatBody({ ...earlier, entered: 'gross' }, '2024-01-01', '2026-12-06')
+    if (!('body' in gross)) throw new Error('Rumpf fehlt')
+    expect(gross.body.vat?.map((s) => [s.from, s.amountsBasis])).toEqual([['2024-07', 'gross'], ['2025-01', 'net']])
+    // Gespeichert brutto, vorgezogen mit „netto“: nur die neuen Monate netto.
+    const g = { ...vatFormOf({ vat: [opted('2025-01', { amountsBasis: 'gross' })], vatConfirmations: [{ year: 2026, answer: 'yes', areaM2: null, confirmedOn: '2026-01-05' }] }, 2026), from: '07.2024', entered: 'net' as const }
+    const r = vatBody(g, '2024-01-01', '2026-12-06')
+    if (!('body' in r)) throw new Error('Rumpf fehlt')
+    expect(r.body.vat?.map((s) => [s.from, s.amountsBasis])).toEqual([['2024-07', 'net'], ['2025-01', 'gross']])
   })
 })

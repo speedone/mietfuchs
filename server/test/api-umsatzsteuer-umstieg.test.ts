@@ -274,3 +274,26 @@ test('netto beim ersten Eintragen der Option: mit Erklärung angenommen, mit ges
     s.stop()
   }
 })
+
+// Durchsicht fix/praxis-ui M1: Wird der Beginn einer gespeicherten Option vorgezogen, fragt das Formular für die neuen Monate
+// erneut netto oder brutto. Mit Erklärung nimmt der Server netto für Monate vor der frühesten gespeicherten Option an, und
+// nur dafür: Ab dem gespeicherten Beginn bleibt es beim Umstieg mit Vorschau.
+test('M1: vorgezogener Beginn mit „netto“: neue Monate angenommen, gespeicherte brutto-Monate nicht', async () => {
+  const s = await startServer()
+  try {
+    const stored = await shop(s, [step('2025-01')])
+    // Vorziehen auf 07.2024, neue Monate netto, ab 2025-01 brutto wie gespeichert: angenommen.
+    const early = await send(s, 'PUT', `/api/tenancies/${stored.id}`, { vat: [step('2024-07', { amountsBasis: 'net' }), step('2025-01')], vatEnteredNet: true })
+    assert.equal(early.status, 200, await early.clone().text())
+    const t = await early.json() as Tenancy
+    assert.deepEqual(t.vat?.map((v) => [v.from, v.amountsBasis]), [['2024-07', 'net'], ['2025-01', 'gross']])
+    // Netto auch für die gespeicherten Monate ab 2025-01: abgelehnt, das ist der Umstieg.
+    const stored2 = await shop(s, [step('2025-01')])
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${stored2.id}`, { vat: [step('2024-07', { amountsBasis: 'net' })], vatEnteredNet: true })).status, 400)
+    // Ohne Erklärung bleibt das Vorziehen mit netto abgelehnt.
+    const stored3 = await shop(s, [step('2025-01')])
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${stored3.id}`, { vat: [step('2024-07', { amountsBasis: 'net' }), step('2025-01')] })).status, 400)
+  } finally {
+    s.stop()
+  }
+})

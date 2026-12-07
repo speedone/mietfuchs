@@ -63,7 +63,7 @@ test('gespeicherte Stufe und Beginn: Frage nur, solange das Speichern die Stufe 
   const base = vatFormOf({ vat: [stored, step('2025-07', {})] }, 2025)
   const show = (from: string) => {
     cleanup()
-    const form = { ...base, from }
+    const form = { ...base, from, entered: 'gross' as const }
     render(<VatTenancyFields form={form} onChange={() => {}} unitKind="gewerbe" issuedAfter={null} lost={null} start="2024-01-01" today="2027-10-01" field={(f) => ({ id: f, onFix: () => {} })} />)
     const saved = vatBody(form, '2024-01-01', '2027-10-01')
     const vat = 'body' in saved ? saved.body.vat ?? [] : expect.fail(JSON.stringify(saved))

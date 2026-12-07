@@ -79,16 +79,17 @@ export function readVatSteps(v: unknown): TenancyVatStep[] | undefined {
 // oder ein neues Mietverhältnis mit „netto“ anlegt, erklärte brutto erfasste Beträge zu netto: Die Steuer käme ein zweites
 // Mal hinzu. Der Umstieg selbst kennzeichnet seinen Rumpf mit `VAT_CONVERSION` (kein JSON-Rumpf kann das).
 //
-// Ausnahme (Praxistest 0.22): Trägt der Vermieter die Option zum ersten Mal ein (keine gespeicherte Stufe mit Option), fragt
-// das Formular, ob die Beträge netto oder brutto stehen; „netto“ schickt `vatEnteredNet: true`. Dann sind die Beträge eben
+// Ausnahme (Praxistest 0.22): Trägt der Vermieter die Option zum ersten Mal ein (keine gespeicherte Stufe mit Option) oder
+// zieht er ihren Beginn vor (Durchsicht M1, nur die Monate davor), fragt das Formular, ob die Beträge netto oder brutto stehen; „netto“ schickt `vatEnteredNet: true`. Dann sind die Beträge eben
 // eingegeben und netto gemeint, nichts wird umgedeutet. Angenommen wird netto so nur in Monaten mit Option und Zuschlag.
 export const VAT_CONVERSION = Symbol('vat-conversion')
 export function requireNetFromConversion(before: Pick<Tenancy, 'vat'> | null, after: Pick<Tenancy, 'vat'>, body: unknown): void {
   if (typeof body === 'object' && body !== null && Reflect.get(body, VAT_CONVERSION) === true) return
-  const declared = typeof body === 'object' && body !== null && Reflect.get(body, 'vatEnteredNet') === true &&
-    !(before?.vat ?? []).some((s) => s.treatment === 'opted')
+  const declared = typeof body === 'object' && body !== null && Reflect.get(body, 'vatEnteredNet') === true
+  // Durchsicht M1: auch für Monate vor der frühesten gespeicherten Option (vorgezogener Beginn), und nur für sie.
+  const earliest = (before?.vat ?? []).filter((s) => s.treatment === 'opted').map((s) => s.from).sort()[0] ?? null
   const months = netWithoutConversion(before?.vat, after.vat).filter((m) => {
-    if (!declared) return true
+    if (!declared || (earliest !== null && m >= earliest)) return true
     const step = vatStepAt(after.vat, m)
     return !(step !== null && step.treatment === 'opted' && step.onTop === 'yes')
   })
