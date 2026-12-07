@@ -809,3 +809,42 @@ test('Monate der Erstattung (Durchsicht 3, 8): refundSpanText: Spanne mitten im 
   assert.equal(refundSpanText(['2026-03', '2026-04', '2026-05', '2026-06'], '2025-07-01', '2026-06-30'), 'ab März 2026')
   assert.equal(refundSpanText([], '2025-01-01', '2025-12-31'), null)
 })
+
+// Integrationsdurchsicht Geld S1-10, M1: „Gezahlte ansetzen“ (#790) setzt die Steuer im tatsächlich Gezahlten ab
+// (`vatInPaid` je Teil der Tilgung, chronologisch bis zur Höhe der Korrektur); nur ein Rest über dem Gezahlten zählt
+// anteilig nach dem offenen Soll.
+const H1 = ['2025-01', '2025-02', '2025-03', '2025-04', '2025-05', '2025-06']
+const H2 = ['2025-07', '2025-08', '2025-09', '2025-10', '2025-11', '2025-12']
+test('M1 G1: Juli bis Dezember offen, Korrektur 1.200,00 (gezahlt ohne Steuer): abgesetzt 0,00 Steuer', () => {
+  const c = chargeOfShop(settleOption({ vat: optedFrom('2025-07'), unpaid: H2, override: 120000 }))
+  assert.deepEqual([c.prepayment.grossCents, c.prepayment.vatCents, c.prepayment.openVatCents], [120000, 0, 0])
+})
+
+test('M1 G1: Januar bis Juni offen, Korrektur 1.428,00 (gezahlt mit Steuer): abgesetzt 228,00 Steuer', () => {
+  const c = chargeOfShop(settleOption({ vat: optedFrom('2025-07'), unpaid: H1, override: 142800 }))
+  assert.deepEqual([c.prepayment.grossCents, c.prepayment.vatCents], [142800, 22800])
+})
+
+test('M1 G1: Korrektur über dem Gezahlten: der Rest zählt anteilig nach dem offenen Soll', () => {
+  // Gezahlt 1.200,00 ohne Steuer, offen 1.428,00 mit 228,00; Korrektur 1.914,00 = 1.200,00 + 714,00 → 114,00
+  const c = chargeOfShop(settleOption({ vat: optedFrom('2025-07'), unpaid: H2, override: 191400 }))
+  assert.equal(c.prepayment.vatCents, 11400)
+  // Unter dem Gezahlten: chronologisch, der angebrochene Monat anteilig (Juli, August, halber September: 95,00)
+  assert.equal(chargeOfShop(settleOption({ vat: optedFrom('2025-07'), unpaid: H1, override: 59500 })).prepayment.vatCents, 9500)
+})
+
+test('M1: Korrektur gleich dem Gezahlten setzt die Steuer des Mietkontos ab, auch bei Satzwechsel und zuzüglich/enthalten', () => {
+  const variants: OptionVariant[] = [
+    { vat: optedFrom('2025-07'), unpaid: H1 },
+    { year: 2020, unpaid: ['2020-02', '2020-08', '2020-09'] },
+    { vat: [...optedFrom('2025-01'), ...optedFrom('2025-07', { onTop: 'no', amountsBasis: 'gross' })], unpaid: ['2025-03', '2025-10'] },
+  ]
+  for (const o of variants) {
+    const year = o.year ?? VAT_CASE_YEAR
+    const snap = snapshotOf(caseCOption(o), year)
+    const row = rentLedger(snap).rows.find((r) => r.tenancyId === 't-laden') ?? assert.fail('Zeile des Ladens fehlt')
+    const paid = row.paidYearCents
+    const c = chargeOfShop(computeSettlement(snapshotOf(caseCOption({ ...o, override: paid }), year)))
+    assert.equal(c.prepayment.vatCents, row.paidVatCents ?? assert.fail('paidVatCents fehlt'), JSON.stringify(o))
+  }
+})
