@@ -30,6 +30,9 @@ import RemoteCard from '../components/RemoteCard'
 import VatSettingsCard from '../components/VatSettingsCard'
 import BrowserCard from '../components/BrowserCard'
 import { useSectionJump, type FocusProps } from '../focus'
+import { pasteAsLine } from '../pasteLine'
+import { addressFieldGap } from '../../../shared/invoiceAddress.ts'
+import { showsVatSettings } from '../vatSettingsForm'
 import { ifUnchanged, sameRecord } from '../staleRecord'
 import { deadlineDays, LANDLORD_GROUPS, LANDLORD_KEYS, LANDLORD_LABELS, LANDLORD_STALE_FIELDS, mergeStale, sameLandlordInput, seenPart, settingsStaleText, staleCurrent, useFreshSettings, type LandlordKey } from '../settingsSeen'
 
@@ -46,7 +49,7 @@ type Props = { settings: Settings; reload: () => Promise<void>; update: UpdateSt
 // Der unsichtbare Rahmen, in den der Backup-Link lädt (siehe dort)
 const BACKUP_FRAME = 'mietfuchs-backup'
 
-const SETTINGS_SECTIONS = ['landlord', 'ai', 'about', 'access', 'backup'] as const
+const SETTINGS_SECTIONS = ['landlord', 'vat', 'ai', 'about', 'access', 'backup'] as const
 // Was die Karten dieser Seite aus den Einstellungen der App füllen (settingsSeen.ts, `useFreshSettings`).
 const FRESH_KEYS = [...LANDLORD_KEYS, 'ai'] as const
 
@@ -266,8 +269,8 @@ export default function Einstellungen({ settings, reload, update, onNavigate, on
           </Field>
         </div>
         <div className="row">
-          <Field label="Anschrift des Vermieters" width="l" hint={conflictHint('landlordAddress') ?? 'Für Rücksendeangabe, Briefkopf und Fußzeile des Briefs. Ohne Angabe nennt die Rücksendeangabe die Adresse des Objekts; Briefkopf und Fußzeile bleiben ohne Anschrift.'}>
-            <input value={form.landlordAddress} onChange={(e) => setForm({ ...form, landlordAddress: e.target.value })} placeholder="Straße Nr., PLZ Ort" />
+          <Field label="Anschrift des Vermieters" width="l" hint={conflictHint('landlordAddress') ?? addressFieldGap(form.landlordAddress, showsVatSettings(settings)) ?? 'Für Rücksendeangabe, Briefkopf und Fußzeile des Briefs. Ohne Angabe nennt die Rücksendeangabe die Adresse des Objekts; Briefkopf und Fußzeile bleiben ohne Anschrift.'}>
+            <input value={form.landlordAddress} onChange={(e) => setForm({ ...form, landlordAddress: e.target.value })} onPaste={pasteAsLine((landlordAddress) => setForm({ ...form, landlordAddress }))} placeholder="Straße Nr., PLZ Ort" />
           </Field>
           <Field label="Kontakt" width="l" hint={conflictHint('landlordContact') ?? 'Optional: Telefon oder E-Mail für die Fußzeile mit Kontakt und Bank.'}>
             <input value={form.landlordContact} onChange={(e) => setForm({ ...form, landlordContact: e.target.value })} placeholder="z. B. Tel. 0123 456789" />
@@ -304,7 +307,7 @@ export default function Einstellungen({ settings, reload, update, onNavigate, on
       <LetterDesignCard />
 
       {/* Umsatzsteuer (#316): erst mit gespeichertem Status oder Nummer */}
-      <VatSettingsCard settings={settings} reload={reload} />
+      <VatSettingsCard settings={settings} reload={reload} jump={jumpAt('vat')} />
 
       <AiSettings settings={settings} reload={reload} jump={jumpAt('ai')} />
 

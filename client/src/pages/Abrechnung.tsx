@@ -11,7 +11,7 @@ import { appFetch } from '../access'
 import { invoiceLabel, renderInvoicePages } from '../pdfPreview'
 import { usePeriod } from '../period'
 import { useFocusTarget, useRefocus, useSectionJump, type JumpTarget } from '../focus'
-import { CHECKS_TARGET, NEW_TENANCY_TARGET, senderFix } from '../jumpTargets'
+import { CHECKS_TARGET, NEW_TENANCY_TARGET, invoiceDataFixes, senderFix } from '../jumpTargets'
 import { itemsOfFile, settledInvoiceFiles, statementInvoiceFiles, type BookedFiles, type PlantPeriods } from '../costPeriods'
 import { filesByItem } from '../receipts'
 import { useOpenForm, useProperty, withProperty } from '../property'
@@ -1029,7 +1029,9 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
         {data && deadlineInfo && data.totalCostsCents > 0 && deadlineInfo.level !== 'ok' && (
           <NoticeBox level={deadlineInfo.level === 'error' ? 'error' : 'warning'} action={deadlineInfo.text} />
         )}
-        {data && <InvoicePending pending={data.invoicePending ?? []} open={!isClosed} onIssue={issueInvoices} />}
+        {data && <InvoicePending pending={data.invoicePending ?? []} open={!isClosed} onIssue={issueInvoices}
+          fixesOf={onNavigate && ((n) => n.code !== 'vat.invoice-data-missing' ? [] : invoiceDataFixes(n.text, { ownVat: property?.ownVatEntity === true, ownLandlord: property?.landlordName != null })
+            .map((f) => ({ label: f.label, onClick: () => onNavigate(f.tab, f.focus) })))} />}
         {/* Geänderte Druckeinstellungen nach dem Schließen des Fensters „Drucken“: hier speichern oder verwerfen (#309). */}
         {!printDrawer && printDraft.dirty && (
           <div className="flex flex-wrap items-center gap-2">

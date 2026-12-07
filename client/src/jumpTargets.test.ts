@@ -2,7 +2,7 @@
 // erledigt; „Anlegen“ öffnet das Formular. Ohne DOM prüfbar; die Zielseiten prüft sprungziele.test.tsx.
 import { expect, test } from 'vitest'
 import { isSubject, type JumpTarget } from './focus'
-import { AI_SETTINGS_TARGET, CHECKS_TARGET, NEW_COST_ITEM_TARGET, NEW_TENANCY_TARGET, NEW_UNIT_TARGET, SENT_AT_TARGET, TAX_HEADER_TARGET, TENANCIES_TARGET, UPDATE_GUIDE_TARGET, senderFix, soleSubject, unitsTarget } from './jumpTargets'
+import { AI_SETTINGS_TARGET, CHECKS_TARGET, NEW_COST_ITEM_TARGET, NEW_TENANCY_TARGET, NEW_UNIT_TARGET, SENT_AT_TARGET, TAX_HEADER_TARGET, TENANCIES_TARGET, UPDATE_GUIDE_TARGET, invoiceDataFixes, senderFix, soleSubject, unitsTarget } from './jumpTargets'
 
 test('eine Wohnung öffnet sich selbst, mehrere führen zur Karte „Wohnungen“', () => {
   expect(unitsTarget(['u1'])).toEqual({ kind: 'unit', id: 'u1' })
@@ -19,6 +19,18 @@ test('ein Zähler oder eine Position nur, wenn es genau einen gibt; sonst bleibt
 test('fehlender Absender: zum Vermieter des Objekts oder in die Karte der Einstellungen', () => {
   expect(senderFix(true)).toEqual({ tab: 'stammdaten', label: 'Hier beheben → Stammdaten', focus: { kind: 'property', part: 'landlord' } })
   expect(senderFix(false)).toEqual({ tab: 'einstellungen', label: 'Hier beheben → Einstellungen', focus: { kind: 'section', section: 'landlord' } })
+})
+
+// Praxistest 0.22: „Rechnung noch nicht ausgestellt: Es fehlt Ihre Steuernummer …“ stand ohne Weg zum Feld da.
+test('Rechnung wartet auf Angaben: Steuernummer und Absender führen zu ihrem Feld', () => {
+  const text = (missing: string) => `Laden GmbH: Rechnung noch nicht ausgestellt: Es fehlt ${missing}. Eine Rechnung braucht diese Angaben.`
+  expect(invoiceDataFixes(text('Ihre Steuernummer oder USt-IdNr. (Einstellungen oder Objekt)'), { ownVat: false, ownLandlord: false }))
+    .toEqual([{ tab: 'einstellungen', label: 'Steuernummer eintragen → Einstellungen', focus: { kind: 'section', section: 'vat' } }])
+  expect(invoiceDataFixes(text('Ihre Steuernummer oder USt-IdNr. (Einstellungen oder Objekt)'), { ownVat: true, ownLandlord: false }))
+    .toEqual([{ tab: 'stammdaten', label: 'Steuernummer eintragen → Stammdaten', focus: { kind: 'property', part: 'vat' } }])
+  expect(invoiceDataFixes(text('Ihre Anschrift als Vermieter: Postleitzahl und Ort fehlen, Ihre Steuernummer oder USt-IdNr. (Einstellungen oder Objekt)'), { ownVat: false, ownLandlord: true }).map((f) => f.focus))
+    .toEqual([{ kind: 'property', part: 'landlord' }, { kind: 'section', section: 'vat' }])
+  expect(invoiceDataFixes(text('der Name des Mieters'), { ownVat: false, ownLandlord: false })).toEqual([])
 })
 
 test('die festen Ziele der Knöpfe', () => {

@@ -9,6 +9,9 @@ import FederalStateField from './FederalStateField'
 import IbanInput from './IbanInput'
 import Field from './Field'
 import PropertyVatFields from './PropertyVatFields'
+import { pasteAsLine } from '../pasteLine'
+import { addressFieldGap } from '../../../shared/invoiceAddress.ts'
+import { showsVatSettings } from '../vatSettingsForm'
 import type { FormErrors } from './ErrorSummary'
 import { ACQUISITION_WARN_PERCENT_DEFAULT } from '../../../shared/acquisition.ts'
 import { LAW_AS_OF, valueAt } from '../../../shared/law/register.ts'
@@ -101,7 +104,7 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
         {showsRest && <SpreadRestField value={form.spreadRestYear} saved={form.spreadRestSaved} items={spreadItems} onChange={(spreadRestYear) => setForm({ ...form, spreadRestYear })} />}
       </details>
       {/* #316 S1-4.2: eigene Angaben zur Umsatzsteuer, nur mit Angaben in Einstellungen oder Objekt. */}
-      <PropertyVatFields form={form.vat} onChange={(vat) => setForm({ ...form, vat })} saved={form.vatSaved} landlord={settings} field={(f) => errors.field(f)} />
+      <PropertyVatFields form={form.vat} onChange={(vat) => setForm({ ...form, vat })} saved={form.vatSaved} landlord={settings} field={(f) => errors.field(f)} jumped={part === 'vat'} />
       <details className="extra-details" open={part === 'landlord' || form.own} data-autofocus={part === 'landlord' || undefined}>
         <summary>Abweichender Vermieter oder Bankverbindung</summary>
         <p className="muted">
@@ -123,8 +126,8 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
             </Field>
             {/* Teil 2 von #415: Rücksendeangabe und Fußzeile des Briefs */}
             {/* #761: Leer geerbt; das Feld nennt, was aus den Einstellungen kommt. */}
-            <Field label="Anschrift des Vermieters" width="l" hint={inheritedFieldHint('landlordAddress', form.landlordAddress, settings)}>
-              <input value={form.landlordAddress} onChange={(e) => setForm({ ...form, landlordAddress: e.target.value })} placeholder="Straße Nr., PLZ Ort" />
+            <Field label="Anschrift des Vermieters" width="l" hint={addressFieldGap(form.landlordAddress, form.vat.own === 'own' || showsVatSettings(settings)) ?? inheritedFieldHint('landlordAddress', form.landlordAddress, settings)}>
+              <input value={form.landlordAddress} onChange={(e) => setForm({ ...form, landlordAddress: e.target.value })} onPaste={pasteAsLine((landlordAddress) => setForm({ ...form, landlordAddress }))} placeholder="Straße Nr., PLZ Ort" />
             </Field>
             <Field label="Kontakt" width="l" hint={inheritedFieldHint('landlordContact', form.landlordContact, settings)}>
               <input value={form.landlordContact} onChange={(e) => setForm({ ...form, landlordContact: e.target.value })} placeholder="Telefon oder E-Mail" />

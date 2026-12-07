@@ -16,20 +16,23 @@ type Props = {
   saved: PropertyVatSource
   landlord: VatSettingsSource | null | undefined
   field: (f: VatSettingsField) => FieldProps
+  // Sprung „Steuernummer eintragen“ (Praxistest 0.22): aufgeklappt, der Fokus in der Steuernummer bzw. in der Frage nach
+  // eigenen Angaben.
+  jumped?: boolean
 }
 
-export default function PropertyVatFields({ form, onChange, saved, landlord, field }: Props) {
+export default function PropertyVatFields({ form, onChange, saved, landlord, field, jumped = false }: Props) {
   if (!showsPropertyVat(saved, landlord)) return null
   const set = (patch: Partial<PropertyVatForm>) => onChange({ ...form, ...patch })
   const setStep = (i: number, patch: Partial<{ from: string; status: LandlordVatStatus }>) =>
     set({ steps: form.steps.map((s, k) => (k === i ? { ...s, ...patch } : s)) })
   return (
-    <details className="extra-details" open={form.own === 'own' || undefined}>
+    <details className="extra-details" open={form.own === 'own' || jumped || undefined}>
       <summary>Umsatzsteuer</summary>
       <small className="muted">{PROPERTY_VAT_HINT}</small>
       <div className="field-grid">
         <Field label={PROPERTY_VAT_LABEL} width="l">
-          <select value={form.own} onChange={(e) => set({ own: PROPERTY_VAT_OWN_OPTIONS.find((o) => o.value === e.target.value)?.value ?? form.own })}>
+          <select value={form.own} data-autofocus={(jumped && form.own !== 'own') || undefined} onChange={(e) => set({ own: PROPERTY_VAT_OWN_OPTIONS.find((o) => o.value === e.target.value)?.value ?? form.own })}>
             {PROPERTY_VAT_OWN_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </Field>
@@ -53,7 +56,7 @@ export default function PropertyVatFields({ form, onChange, saved, landlord, fie
           <button type="button" className="btn small secondary field-add" onClick={() => set({ steps: [...form.steps, { from: '', status: 'regular' }] })}>+ weiterer Status ab Tag …</button>
           <div className="field-grid">
             <Field label="Steuernummer" width="m" {...field('taxNumber')}>
-              <input value={form.taxNumber} maxLength={TAX_NUMBER_MAX} onChange={(e) => set({ taxNumber: e.target.value })} />
+              <input value={form.taxNumber} maxLength={TAX_NUMBER_MAX} data-autofocus={jumped || undefined} onChange={(e) => set({ taxNumber: e.target.value })} />
             </Field>
             <Field label="USt-IdNr." width="m" {...field('vatId')}>
               <input value={form.vatId} maxLength={TAX_NUMBER_MAX} onChange={(e) => set({ vatId: e.target.value })} />

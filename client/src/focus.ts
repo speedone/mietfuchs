@@ -14,10 +14,10 @@ import type { NoticeSubject } from './types'
 export type NewForm = 'unit' | 'tenancy' | 'costItem'
 // Die Karten, zu denen gesprungen wird, je Seite: Stammdaten (`units`, `tenancies`), Abrechnung (`checks` = „Zu
 // prüfen“, `sentAt` = Kopfzeile mit „Als versendet markieren“ bzw. „versendet am“), Einstellungen (`landlord`, `ai`, `about`).
-export type SectionId = 'units' | 'tenancies' | 'checks' | 'hints' | 'sentAt' | 'prepaymentSteps' | 'landlord' | 'ai' | 'about' | 'access' | 'backup'
+export type SectionId = 'units' | 'tenancies' | 'checks' | 'hints' | 'sentAt' | 'prepaymentSteps' | 'landlord' | 'vat' | 'ai' | 'about' | 'access' | 'backup'
   // „Kosten je Wohnung“ im Kostenvergleich (#801, Entwurf 2026-12-05 9.1), aus dem Reiter „Erledigt & Schäden“
   | 'costsByUnit'
-export type PropertyPart = 'tax' | 'landlord'
+export type PropertyPart = 'tax' | 'landlord' | 'vat'
 export type JumpTarget =
   | NoticeSubject
   | { kind: 'new'; what: NewForm }

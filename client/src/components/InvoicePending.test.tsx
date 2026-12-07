@@ -65,3 +65,13 @@ test('lesbare Fassungen ablegen: jede Nummer einmal, ein Fehler hält die übrig
   expect(seen).toEqual(['A', 'B'])
   expect(failed).toEqual(['A'])
 })
+
+// Praxistest 0.22: Der Satz zur fehlenden Steuernummer stand ohne Weg zum Feld da; je fehlender Angabe ein Knopf, auch
+// offen (vor dem Abschluss), denn dann lässt sich die Lücke am besten schließen.
+test('fehlende Angabe mit Knopf zum Feld, je Hinweis', () => {
+  const clicked: string[] = []
+  const fixesOf = (n: { text: string }) => n.text.includes('Steuernummer') ? [{ label: 'Steuernummer eintragen → Einstellungen', onClick: () => clicked.push('vat') }] : []
+  render(<InvoicePending pending={pending} open onIssue={async () => {}} fixesOf={fixesOf} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Steuernummer eintragen → Einstellungen' }))
+  expect(clicked).toEqual(['vat'])
+})

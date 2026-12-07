@@ -88,6 +88,19 @@ test('Anschrift zerlegt', () => {
   assert.deepEqual(splitAddress('Firma X\nHof 2\n01234 Ort an der Elbe'), { lines: ['Firma X', 'Hof 2'], postcode: '01234', city: 'Ort an der Elbe', country: 'DE' })
 })
 
+// Praxistest 0.22: Im einzeiligen Feld ging der Zeilenumbruch beim Einfügen verloren; ohne Komma galt die Anschrift als
+// unvollständig, und der Hinweis sagte nicht, was fehlt.
+test('Anschrift ohne Komma erkannt; der Hinweis nennt, was an der Anschrift fehlt', () => {
+  assert.deepEqual(splitAddress('Lindenweg 2 12345 Musterstadt'), { lines: ['Lindenweg 2'], postcode: '12345', city: 'Musterstadt', country: 'DE' })
+  assert.deepEqual(invoiceBlockers(shopOf(), ctxOf({}, { address: 'Lindenweg 2 12345 Musterstadt' })), [])
+  const [noCity] = invoiceBlockers(shopOf(), ctxOf({}, { address: 'Lindenweg 2' }))
+  assert.match(noCity?.text ?? '', /Anschrift als Vermieter: Postleitzahl und Ort fehlen/)
+  const [noStreet] = invoiceBlockers(shopOf(), ctxOf({}, { address: '12345 Musterstadt' }))
+  assert.match(noStreet?.text ?? '', /Anschrift als Vermieter: Straße und Hausnummer fehlen/)
+  const [none] = invoiceBlockers(shopOf(), ctxOf({}, { address: '' }))
+  assert.match(none?.text ?? '', /Ihre Anschrift als Vermieter \(Straße, Postleitzahl und Ort\)/)
+})
+
 test('fehlende Steuernummer: Rechnung wartet, der Hinweis nennt sie', () => {
   const st = shopOf()
   const [n, ...more] = invoiceBlockers(st, ctxOf({}, { taxNumber: null, vatId: null }))

@@ -90,3 +90,14 @@ test('eigene Angaben: jede Auswahl zeigt das Gespeicherte; Wechsel fragt nach un
   await vi.waitFor(() => expect(sent.some((x) => x.body.confirmVatStatus === true)).toBe(true), SLOW)
   expect(sent[0]?.body.vatStatus).toEqual([{ from: '2026-01-01', status: 'regular' }])
 })
+
+// Praxistest 0.22: „Steuernummer eintragen → Stammdaten“ öffnet die Umsatzsteuer des Objekts mit dem Fokus in der
+// Steuernummer (Drawer folgt `data-autofocus`).
+test('Sprung zur Steuernummer am Objekt: aufgeklappt, die Steuernummer trägt den Fokus des Sprungs', async () => {
+  const { default: PropertyVatFields } = await import('./PropertyVatFields')
+  const { propertyVatFormOf } = await import('../vatSettingsForm')
+  render(<PropertyVatFields form={propertyVatFormOf(OWN)} onChange={() => {}} saved={OWN} landlord={null} field={() => ({})} jumped />)
+  const input = screen.getByLabelText('Steuernummer')
+  expect(input.getAttribute('data-autofocus')).not.toBeNull()
+  expect(input.closest('details')?.open).toBe(true)
+})
