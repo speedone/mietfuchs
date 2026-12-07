@@ -19,6 +19,16 @@ export const UNIT_KIND_LABELS: Record<UnitKind, string> = {
   lager: 'Lager oder Keller',
 }
 
+// Das Wort für die Einheit in Betreff und Kopf der Abrechnung (Praxistest 0.22): Ein Laden heißt dort nicht „Wohnung“.
+// Ohne gewählte Art „Wohnung“ wie bisher.
+export const UNIT_KIND_NOUNS: Record<UnitKind, string> = {
+  wohnung: 'Wohnung',
+  gewerbe: 'Gewerbeeinheit',
+  stellplatz: 'Stellplatz',
+  lager: 'Lager',
+}
+export const unitNounOf = (kind: UnitKind | null | undefined): string => (kind ? UNIT_KIND_NOUNS[kind] : 'Wohnung')
+
 export const isUnitKind = (x: unknown): x is UnitKind => typeof x === 'string' && (UNIT_KINDS as readonly string[]).includes(x)
 
 export type KindUnit = Partial<Pick<Unit, 'kind' | 'kindChanges' | 'parentUnitId'>>

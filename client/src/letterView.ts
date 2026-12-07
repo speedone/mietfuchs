@@ -1,5 +1,6 @@
 // Anschreiben und Ergebniskasten der gedruckten Abrechnung (#415), ohne DOM prüfbar. Gerechnet wird
 // hier nichts: Die Texte setzt der Server ein (shared/letter.ts), die Zahlen stammen aus der Abrechnung.
+import { isNonResidential, unitNounOf } from '../../shared/unitKind.ts'
 import { correctionParagraph, isVatInvoice, vatIdentLabel } from '../../shared/letter.ts'
 import { chargeOf } from '../../shared/vat.ts'
 import type { LetterBlock, LetterTemplates, Property, Settings, Settlement, Statement, StatementLetter, Tenancy } from './types'
@@ -205,14 +206,17 @@ export function statementHeadRows(st: Statement, letter: StatementLetter | null,
   const rows: LabeledRow[] = [{ label: 'Mieter', value: st.tenantName }]
   const premises = (letter?.premises?.address ?? '').trim() || (letter?.values.Objekt ?? '').trim()
   if (premises) rows.push({ label: 'Mietobjekt', value: premises })
-  rows.push({ label: 'Wohnung', value: st.unitName })
+  // Praxistest 0.22: Mit gewählter Art Gewerbe, Stellplatz oder Lager heißt die Einheit nach ihrer Art und die Fläche
+  // nicht Wohnfläche; Personen stehen dann nur, wenn eine Zeile nach Personen verteilt.
+  const nonResidential = isNonResidential(st.unitKind ?? null)
+  rows.push({ label: unitNounOf(st.unitKind), value: st.unitName })
   const area = letter?.premises?.areaM2
-  if (typeof area === 'number' && area > 0) rows.push({ label: 'Wohnfläche', value: areaText(area) })
+  if (typeof area === 'number' && area > 0) rows.push({ label: nonResidential ? 'Fläche' : 'Wohnfläche', value: areaText(area) })
   const days = countOf(st.days, 'Tag', 'Tage')
   const whole = st.periodStart === ctx.period.from && st.periodEnd === ctx.period.to
   rows.push({ label: 'Abrechnungszeitraum', value: whole ? `${span(ctx.period.from, ctx.period.to)} (${days})` : span(ctx.period.from, ctx.period.to) })
   if (!whole) rows.push({ label: 'Ihr Nutzungszeitraum', value: `${span(st.periodStart, st.periodEnd)} (${days})` })
-  if (ctx.persons) rows.push({ label: 'Personen', value: ctx.persons })
+  if (ctx.persons && (!nonResidential || st.rows.some((r) => r.key === 'persons'))) rows.push({ label: 'Personen', value: ctx.persons })
   // #316 (S1-6b): Kopf der Rechnung (§ 14 Abs. 4 Nr. 2 und 4 UStG): Nummer, sobald ausgestellt, und Steuernummer bzw.
   // USt-IdNr. des Vermieters, aus dem Anschreiben (abgeschlossen eingefroren). Ohne Umsatzsteuer nichts.
   if (isVatInvoice(st)) {
