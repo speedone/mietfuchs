@@ -25,8 +25,8 @@
 // Zeile kommt nach Rücksprung und Einspielen vollständig zurück, wie sie war. Weitere Tabellen mit Sperre (`uploads` bei
 // Vorsteuerabzug) gehören in `LOCKED_TABLES` und bekommen hier ihren Teil.
 //
-// Die Sperrliste ist je Tabelle (`LockedRows`); eine Datei `LOCKED_PENDING_FILE` aus 0.22 (reine Liste der Dokumente)
-// wird weiter gelesen.
+// Die Sperrliste ist je Tabelle (`LockedRows`); eine Datei `LOCKED_PENDING_FILE` im früheren Format (reine Liste der
+// Dokumente, der Stand vor dem Zusammenführen mit der Umsatzsteuer, #316) wird weiter gelesen.
 import { nextSerial, serialTaken } from './db/serials.ts'
 import fs from 'node:fs'
 import path from 'node:path'
