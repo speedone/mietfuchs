@@ -8,103 +8,53 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
-- Rechnung mit Umsatzsteuer beim Abschluss ([#316](https://github.com/speedone/mietfuchs/issues/316)): Für einen
-  Gewerbemieter mit Umsatzsteuer stellt Mietfuchs beim Abschließen der Abrechnung die Rechnung mit Rechnungsnummer aus,
-  über 250 € als E-Rechnung (XML), und legt sie unveränderbar unter den Dokumenten ab. Die lesbare PDF dazu (bis 250 €
-  ist sie die Rechnung selbst) legt die Seite Abrechnung ab, sobald sie nach dem Ausstellen geöffnet wird, spätestens
-  beim Herunterladen der Rechnung als ZIP.
-  Fehlt eine Angabe wie die Steuernummer oder ist offen, ob der Mietvertrag schon eine Rechnung über
-  die Vorauszahlungen ist, läuft der Abschluss trotzdem, die Seite Abrechnung nennt den Grund und bietet „Rechnung
-  ausstellen“. „Demnächst fällig“ und der Kalender erinnern an die Frist von sechs Monaten. Schon vor dem Abschluss sagt
-  die Seite, wenn die Rechnung warten würde; jede ausgestellte Rechnung lässt sich als ZIP herunterladen. Eine getrennte
-  Heizkostenabrechnung ist eine eigene Rechnung, mit eigener Antwort auf die Frage nach der Rechnung über die
-  Heizvorauszahlungen. Wird eine Abrechnung mit anderen Zahlen neu abgeschlossen, stellt Mietfuchs eine Berichtigung
-  mit Bezug auf die ausgestellte Rechnung aus; nach Rücknahme der Option erst, wenn der Tag der Zustimmung des
-  Finanzamts eingetragen ist (bis dahin eine Warnung, auch im Cockpit), beim Wegfall der Voraussetzungen beim Mieter
-  sofort. Das Anschreiben zur Berichtigung nennt die berichtigte Rechnung, den Grund, das frühere und das neue Ergebnis
-  und, wenn die Umsatzsteuer aus den Vorauszahlungen zurückgeht, deren Gutschrift im Mietkonto.
-- Art der Einheit ([#316](https://github.com/speedone/mietfuchs/issues/316),
-  [#697](https://github.com/speedone/mietfuchs/issues/697)): An jeder Einheit lässt sich angeben, ob sie Wohnung, Gewerbe
-  (Laden, Praxis, Büro), Stellplatz oder Garage oder Lager oder Keller ist, bei einem Umbau ab einem Tag. Ohne Angabe
-  bleibt alles wie bisher. Für Gewerbe, Stellplatz und Lager gelten die Regeln für Wohnraum nicht: Die Mieterhöhung sagt
-  „Gilt nicht für diese Einheit“, die Kaution hat keine Grenze von drei Monatsmieten, das Anschreiben passt die
-  Vorauszahlung „nach Ihrem Vertrag“ an, und „Demnächst fällig“ nennt bei einer Abrechnung nur für Gewerbe das Datum als
-  Anhalt statt als Frist. Gewerbe bekommt keine Bescheinigung nach § 35a EStG. Bei Gewerbe heißt die Fläche Nutzfläche.
-  Die neue Kostenart „Sonstige, nur Gewerbe laut Vertrag“ verteilt Kosten, die nur der Gewerbemietvertrag umlegt, etwa
-  die Verwaltung, nur auf Gewerbeeinheiten; bei einem Umbau im Zeitraum trägt der Mieter sie nur für die Tage als Gewerbe.
-- Umsatzsteuer beim Gewerbe, erste Texte ([#316](https://github.com/speedone/mietfuchs/issues/316),
-  [#697](https://github.com/speedone/mietfuchs/issues/697)): Das Lexikon erklärt unter „E-Rechnung für die Abrechnung
-  2026 an Mieter mit Option“, dass eine ab 01.01.2027 ausgestellte Abrechnung 2026 an einen Gewerbemieter mit Option eine
-  E-Rechnung sein muss (§ 27 Abs. 38 UStG), die Frist von sechs Monaten mit der Ordnungswidrigkeit bei Versäumen, die
-  Duldung der Verwaltung bis 30.06.2027 als nicht im Gesetz stehend und was ab Januar 2027 sonst anfällt; unter „Option
-  beenden“, wie eine Rechnung mit Steuer nach dem Ende der Option berichtigt wird (Wegfall beim Mieter ohne, Rücknahme
-  durch den Vermieter nur mit Zustimmung des Finanzamts, § 14c Abs. 1 UStG). Die neue Anleitung „Haus mit Laden, Praxis
-  oder Büro“ zeigt den heutigen Weg für ein gemischt genutztes Haus. Mietfuchs stellt weiterhin keine Rechnung mit
-  Umsatzsteuer und keine E-Rechnung aus; das steht dort ausdrücklich.
-- Umsatzsteuer, Datenmodell ([#316](https://github.com/speedone/mietfuchs/issues/316)): Mietfuchs kann die Angaben zur
-  Umsatzsteuer jetzt speichern: am Mietverhältnis die Steuer ab einem Monat mit Bestätigung je Jahr, in den Einstellungen
-  und am Objekt den eigenen Status, an der Kostenposition die enthaltene Umsatzsteuer und das Rechnungsdatum. Ausgestellte
-  Rechnungen kommen in ein Archiv, das sich nur ergänzen lässt; Rückgängig, Backup, Vorversion und Umzug holen eine
-  Rechnung in der Aufbewahrungsfrist zurück, wie sie ausgestellt wurde. Ohne diese Angaben rechnet alles wie bisher.
-- Umsatzsteuer in den Stammdaten ([#316](https://github.com/speedone/mietfuchs/issues/316)): Im Mietverhältnis einer
-  Einheit der Art Gewerbe fragt Mietfuchs, ob Umsatzsteuer vereinbart ist, ab welchem Monat, ob der Mieter die Räume für
-  Geschäfte mit Vorsteuerabzug nutzt (je Jahr bestätigt), ob die Steuer zur Miete hinzukommt und ab wann sie endet. Wer
-  Umsatzsteuer vereinbart, wird ab diesem Monat als regelbesteuert eingetragen; als Kleinunternehmer fragt Mietfuchs
-  vorher nach (§ 19 Abs. 1 Satz 2 UStG). Ändert sich der Status in Monaten mit Umsatzsteuer, fragt Mietfuchs vor dem
-  Speichern. Die Einstellungen zeigen Status, Steuernummer und USt-IdNr., sobald etwas davon gespeichert ist, und das
-  Cockpit erinnert, solange für das laufende Jahr keine Antwort zur Nutzung eingetragen ist. Am Objekt lässt sich festhalten, dass es eigene
-  Angaben zur Umsatzsteuer hat (etwa ein Haus, das Sie mit anderen gemeinsam besitzen), mit eigenem Status, Steuernummer
-  und USt-IdNr.; der Abschnitt erscheint erst, wenn Einstellungen oder Objekt Angaben zur Umsatzsteuer haben. An
-  Wohnungen ändert sich nichts.
-- Umsatzsteuer an der Kostenposition ([#316](https://github.com/speedone/mietfuchs/issues/316)): Im Objekt mit einem
-  Mietverhältnis mit Umsatzsteuer fragt die Kostenposition nach der darin enthaltenen Umsatzsteuer und dem
-  Rechnungsdatum: „keine“, mit dem Satz herausgerechnet (die Knöpfe nennen den Satz, der am Rechnungsdatum galt), als
-  Betrag oder aus Teilbeträgen je Satz. Bei Müll, Straßenreinigung und Wasser fragt Mietfuchs, ob der Bescheid oder die
-  Rechnung Umsatzsteuer ausweist. „Umsatzsteuer nachtragen …“ auf der Seite Kosten trägt sie für alle Positionen eines
-  Zeitraums in einem Schritt ein, ein Rückgängig im Verlauf nimmt alle zurück. Beim Aufteilen einer Rechnung und beim
-  Wechsel des Abrechnungszeitraums geht die Steuer centgenau mit und bleibt beim Bearbeiten eines Teils, solange Betrag
-  und Angabe gleich sind; „Vorjahr übernehmen“ übernimmt sie nicht. Aus einer
-  E-Rechnung übernimmt der Eingang die enthaltene Umsatzsteuer je Zeile und bucht sie an die Position, wenn das Objekt
-  einen Mieter mit Umsatzsteuer hat; wer den Betrag einer Zeile berichtigt, trägt die Steuer im Formular ein.
-- Umsatzsteuer: Beträge auf netto umstellen ([#316](https://github.com/speedone/mietfuchs/issues/316)): Wer bei einem
-  Mieter angibt, dass die Umsatzsteuer zur Miete hinzukommt, hat die Beträge meist schon einschließlich Steuer erfasst.
-  Mietfuchs rechnet dann weiter mit ihnen als Bruttobeträgen, bis Sie sie umstellen: „Beträge auf netto umstellen …“ in der
-  Liste der Mietverhältnisse zeigt je Staffel den bisherigen Betrag, netto und die Umsatzsteuer und stellt die Beträge ab
-  dem Monat der Umsatzsteuer um; geht die Rundung nicht auf, nennt das Fenster den Unterschied. Umgestellt werden nur
-  Monate, in denen Mietfuchs Umsatzsteuer berechnet (Status, Art der Einheit, Antwort zur Nutzung des Jahres); die übrigen
-  nennt das Fenster mit Grund. Netto erfasst sind Beträge nur nach diesem Schritt: Wer die Umsatzsteuer danach auf einen
-  früheren Monat vorzieht, behält dort die Bruttobeträge. Frühere Monate und abgeschlossene Abrechnungen bleiben
-  unverändert, ein Rückgängig im Verlauf stellt zurück. Das Cockpit erinnert, solange etwas umzustellen ist.
-- Umsatzsteuer im Mietkonto und in der Abrechnung ([#316](https://github.com/speedone/mietfuchs/issues/316)): Bei einem
-  Mieter mit Umsatzsteuer führt das Mietkonto das Soll einschließlich Steuer und nennt „davon Umsatzsteuer“ im Soll und
-  im Gezahlten; Rückstand, „Monate als bezahlt“ und Kontoauszug rechnen mit diesem Betrag. Die Abrechnung legt die Kosten
-  netto um und berechnet die Umsatzsteuer einmal je Satz. Ist nicht vereinbart, dass die Steuer hinzukommt, steckt sie im bisherigen Betrag; ein Hinweis
-  nennt die herausgerechnete Steuer und färbt das Cockpit nur, wenn noch etwas zu tun ist („Weiß ich nicht“, Beträge noch
-  nicht auf netto umgestellt). Sind Vorauszahlungen eines solchen Mieters offen, nennt ein Hinweis den Betrag, den
-  eine Rechnung nicht absetzen darf; ohne geführtes Mietkonto nennt ein Hinweis, dass sie als gezahlt gelten. Der
-  Vorschlag der neuen Vorauszahlung steht netto, wenn die Beträge netto erfasst sind und die Steuer hinzukommt; die
-  Übernahme in die Staffel lehnt einen Betrag ab, der in der anderen Art angekündigt ist. Mieter ohne Umsatzsteuer
-  merken nichts davon.
-- Umsatzsteuer in Exporten, Vergleich und Steuer ([#316](https://github.com/speedone/mietfuchs/issues/316)): Die CSV
-  „Ergebnis je Mieter“ hat am Ende neun neue Spalten (`Kosten netto (EUR)`, `steuerfrei (EUR)`, `Umsatzsteuer auf Kosten
-  (EUR)`, `Vorauszahlungen netto (EUR)`, `Umsatzsteuer auf Vorauszahlungen (EUR)`, `Ergebnis netto (EUR)`,
-  `Umsatzsteuer im Ergebnis (EUR)`, `Rechnungsnummer`, `E-Rechnung`), gefüllt nur bei einem Mieter mit Umsatzsteuer;
-  `Kosten (EUR)` nennt dort die Kosten samt Steuer. Die CSV der Abrechnung nennt bei ihm die Zeilen `Summe netto`,
-  `Umsatzsteuer 19 %`, `Summe brutto`, `Vorauszahlungen netto` und `Umsatzsteuer auf Vorauszahlungen`. Weicht die
-  heutige Rechnung von einer abgeschlossenen Abrechnung in der Umsatzsteuer ab, sagt es der Vergleich, auch bei gleichem
-  Betrag, und nennt die Rechnung, die dann zu berichtigen ist. Die Steuerseite nennt die im Jahr vereinnahmte Umsatzsteuer
-  je Mieter (bei „Soll“ die im Soll); sie ist in den Einnahmen oben enthalten.
-- Umsatzsteuer in der Heizung ([#316](https://github.com/speedone/mietfuchs/issues/316)): Die getrennte
-  Heizkostenabrechnung rechnet für einen Mieter mit Umsatzsteuer jetzt Netto, Steuer und die Heizvorauszahlung samt
-  Steuer und lässt sich abschließen; bisher war das gesperrt. Bei Einzelbeträgen, etwa aus der Abrechnung eines
-  Messdienstes, lässt sich je Mieter mit Umsatzsteuer die darin enthaltene Steuer eintragen; den Rest der Steuer teilt
-  Mietfuchs nach den Beträgen auf die übrigen, den Vermieter eingeschlossen. Übersteigen die Angaben die Steuer der
-  Position, lässt sich nicht abschließen. Auch Brennstoffvorrat, Überträge zwischen Heizperioden, CO₂-Abzug, Teilung
-  nach § 5a und CO₂-Erstattung tragen ihre Steuer; der Anfangsbestand des Vorrats bekommt ein Feld für die enthaltene
-  Steuer. Lässt sich die Steuer einer solchen Zeile nicht bestimmen, sagt es ein Hinweis, statt still mit 0 zu rechnen.
-  Auch die Gegenbuchungen beim Vermieter tragen die Steuer, sodass sie über Übertrag und Gegenbuchung aufgeht; ein
-  abgeschlossener Übertrag behält seine Steuer. Bleibt von der Steuer der Position nach den Angaben je Mieter ein Rest,
-  den die übrigen nicht tragen können, lässt sich nicht abschließen, und der Hinweis nennt den Betrag.
+- Abrechnung mit Umsatzsteuer für Gewerbe ([#316](https://github.com/speedone/mietfuchs/issues/316)): Wer einen Laden,
+  eine Praxis oder ein Büro mit Option zur Umsatzsteuer vermietet, rechnet ihn jetzt in Mietfuchs ab; wer nur Wohnungen
+  vermietet, merkt davon nichts.
+  - Art der Einheit ([#697](https://github.com/speedone/mietfuchs/issues/697)): An jeder Einheit lässt sich angeben, ob
+    sie Wohnung, Gewerbe (Laden, Praxis, Büro), Stellplatz oder Garage oder Lager oder Keller ist, bei einem Umbau ab
+    einem Tag. Für Gewerbe, Stellplatz und Lager gelten die Regeln für Wohnraum nicht: keine Mieterhöhung nach BGB, keine
+    Grenze der Kaution, Anpassung der Vorauszahlung „nach Ihrem Vertrag“, die Abrechnungsfrist als Anhalt statt als
+    Frist, keine Bescheinigung nach § 35a EStG; bei Gewerbe heißt die Fläche Nutzfläche. Die Kostenart „Sonstige, nur
+    Gewerbe laut Vertrag“ verteilt Kosten, die nur der Gewerbemietvertrag umlegt, nur auf Gewerbeeinheiten.
+  - Angaben: Am Mietverhältnis einer Gewerbeeinheit fragt Mietfuchs, ob Umsatzsteuer vereinbart ist und ab wann, ob der
+    Mieter die Räume für Geschäfte mit Vorsteuerabzug nutzt (je Jahr bestätigt, das Cockpit erinnert), ob die Steuer
+    zur Miete hinzukommt, ob der Mietvertrag eine Rechnung über die Vorauszahlungen ist und, wenn sie endet, aus welchem
+    Grund. Die Einstellungen und auf Wunsch das Objekt führen Status, Steuernummer und USt-IdNr. An der Kostenposition
+    stehen die darin enthaltene Umsatzsteuer und das Rechnungsdatum; „Umsatzsteuer nachtragen …“ auf der Seite Kosten
+    trägt sie für alle Positionen eines Zeitraums auf einmal ein, und aus einer E-Rechnung übernimmt der Eingang sie
+    selbst. „Beträge auf netto umstellen …“ stellt brutto erfasste Mieten und Vorauszahlungen in einem Schritt um.
+  - Rechnen: Das Mietkonto führt das Soll mit Umsatzsteuer. Die Abrechnung legt die Kosten netto um, schlägt die Steuer
+    einmal je Satz auf die Summe und setzt die Vorauszahlungen mit ihrer Steuer ab, wenn der Mietvertrag sie als
+    Rechnung ausweist. Ist die Steuer nicht als Zuschlag vereinbart, rechnet Mietfuchs sie aus dem vereinbarten Betrag
+    heraus. Auch die getrennte Heizkostenabrechnung, Einzelbeträge eines Messdienstes, Brennstoffvorrat, Überträge und
+    CO₂-Abzug tragen ihre Steuer. Wo die Option nicht trägt (Kleinunternehmer, Einheit kein Gewerbe, Nutzung nicht
+    bestätigt oder nur für einen Teil der Räume), rechnet Mietfuchs ohne Umsatzsteuer und nennt den Betrag, der sonst
+    angefallen wäre.
+  - Rechnung: Beim Abschluss stellt Mietfuchs die Abrechnung als Rechnung mit Nummer aus, über 250 € als E-Rechnung
+    (XML im Kernformat nach EN 16931) mit lesbarer PDF, eine getrennte Heizkostenabrechnung als eigene Rechnung.
+    „Rechnung als ZIP herunterladen“ liefert beide Dateien. Fehlt eine Angabe, läuft der Abschluss trotzdem, und
+    „Rechnung ausstellen“ holt es nach; „Demnächst fällig“ und der Kalender erinnern an die Frist von sechs Monaten.
+    Ausgestellte Rechnungen liegen bis zum 31.12. des achten Jahres gesperrt in der Dokumentenablage; Rückgängig, Backup,
+    Vorversion und Umzug holen sie zurück, wie sie ausgestellt wurden.
+  - Berichtigung: Wird eine Abrechnung mit anderen Zahlen neu abgeschlossen, stellt Mietfuchs eine Berichtigung mit
+    Bezug auf die erste Rechnung aus. Fallen die Voraussetzungen beim Mieter weg, sofort; nach Rücknahme der Option oder
+    bei einer falsch eingetragenen Option erst, wenn der Tag der Zustimmung des Finanzamts eingetragen ist. Geht die
+    Umsatzsteuer aus den Vorauszahlungen zurück, steht sie als Guthaben im Mietkonto, und das Anschreiben nennt sie.
+  - Auswertung: CSV und JSON der Abrechnung nennen Netto, Steuer und Rechnungsnummer, der Vergleich nennt Abweichungen
+    in der Steuer und die zu berichtigende Rechnung, und die Steuerseite nennt die im Jahr vereinnahmte Umsatzsteuer.
+  - Hilfe: Das Lexikon erklärt Option, Bestätigung je Jahr, Rechnung über die Vorauszahlungen, Steuer der Nachzahlung,
+    enthaltene Umsatzsteuer der Kosten, Gebühren der Gemeinde, Rechnungsnummer, Berichtigung, E-Rechnung und ihre
+    Frist, Aufbewahrung, Stellplatz im selben Gebäudekomplex, Nutzungsentschädigung und Steuerschuld des
+    Leistungsempfängers, jeweils mit Quelle. Die neue Anleitung „Laden mit Umsatzsteuer abrechnen“ zeigt den Weg Schritt
+    für Schritt und nennt, was Mietfuchs nicht kann: die Umsatzsteuer in der Anlage V trennen, die Voranmeldung, die
+    Umsatzsteuer eines Stellplatzes, eine Option nur für einen Teil der Räume, den Vorwegabzug, Dauer- und
+    Restrechnung.
+  - Umlage bei Gewerbe, Stellplatz oder Lager: Für diese Mietverhältnisse stützen sich die Hinweise zu nicht
+    vereinbarten und zu unbeantworteten sonstigen Betriebskosten auf den Mietvertrag (BGH XII ZR 120/18) statt auf
+    § 556 BGB und die Betriebskostenverordnung, die nur für Wohnraum gelten. An der Kostenposition nennen die Sätze zur
+    Vereinbarung die Regel für Wohnungen, für Gewerbe, Stellplatz oder Lager oder für beide; das Lexikon erklärt sie
+    unter „Nebenkosten bei Gewerbe, Stellplatz oder Lager“.
 - Ausstattung ([#801](https://github.com/speedone/mietfuchs/issues/801)): Neue Seite „Ausstattung & Wartung“ unter
   „Einrichten“. Je Bereich (ganzes Haus, bei einer Eigentumswohnung „Gemeinschaftseigentum“, jede Wohnung) steht, was
   eingebaut ist: Art (darunter „Bad/Sanitär“, „Küche“, „Feuerstätte/Ofen“), Anzahl, „Eingebaut seit“ (ein Jahr genügt), Hersteller, Modell, Zustand, Eigentum (gekauft, gemietet, vom Mieter eingebaut), Zuständigkeit und bei Heizung,

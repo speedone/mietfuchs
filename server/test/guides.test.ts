@@ -55,6 +55,7 @@ import { fingerprintOf, type BankEntry } from '../src/bank/statement.ts'
 import { planBankImport } from '../src/bank/importPlan.ts'
 import { SAME_PAYMENT_DAYS, suggest, type MatchContext } from '../src/bank/match.ts'
 import { exampled, visible } from '../testing/glossaryText.ts'
+import { caseCOption, VAT_CASE_YEAR } from '../testing/vatCases.ts'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const ids = Object.keys(GUIDES) as GuideId[]
@@ -68,7 +69,7 @@ const CLOSED_ISSUES: readonly number[] = [97, 99, 210, 218]
 // ---------- Aufbau ----------
 
 test('Anleitungen: die Vermietungsarten aus #164 und der Abrechnungszeitraum (#208), jede mit allen fünf Abschnitten', () => {
-  assert.deepEqual(ids, ['firstSettlement', 'granny', 'multiFamily', 'condo', 'properties', 'garage', 'mixedUseHouse', 'flatRate', 'meteringService', 'co2Costs', 'heatingSelf', 'tenantChange', 'periodMayApril', 'deposit', 'rentIncrease', 'bankStatement', 'readingImport', 'tenancyImport', 'supplierInvoice', 'stockFuel', 'heatingRenewed', 'network', 'pairing', 'backup', 'smokeAlarms'])
+  assert.deepEqual(ids, ['firstSettlement', 'granny', 'multiFamily', 'condo', 'properties', 'garage', 'mixedUseHouse', 'vatShop', 'flatRate', 'meteringService', 'co2Costs', 'heatingSelf', 'tenantChange', 'periodMayApril', 'deposit', 'rentIncrease', 'bankStatement', 'readingImport', 'tenancyImport', 'supplierInvoice', 'stockFuel', 'heatingRenewed', 'network', 'pairing', 'backup', 'smokeAlarms'])
   const titles = ids.map((id) => GUIDES[id].title)
   assert.equal(new Set(titles).size, titles.length, 'doppelter Titel')
   for (const id of ids) {
@@ -391,6 +392,18 @@ const checks: Record<GuideId, () => void | Promise<void>> = {
       '80', '70 m²', '50 m²', '200 m²', eur(200000), eur(share(r, 'ta', 'gs')), eur(share(r, 'tb', 'gs')), eur(share(r, 'tl', 'gs')),
       eur(60000), '2', '1', eur(share(r, 'ta', 'muell')), eur(share(r, 'tb', 'muell')), eur(share(r, 'tl', 'behaelter')),
     ], 'mixedUseHouse')
+  },
+  // #316 (S1-9): Fall C1 der Goldens (Spezifikation 3): Laden mit Option neben zwei Wohnungen, Rechnung über die
+  // Vorauszahlungen besteht, alle Vorauszahlungen gezahlt.
+  vatShop: () => {
+    const r = computeSettlement(snapshotOf(caseCOption(), VAT_CASE_YEAR))
+    const st = r.statements.find((x) => x.tenancyId === 't-laden') ?? assert.fail('Laden fehlt')
+    const c = st.charge ?? assert.fail('Laden ohne Rechnung')
+    assert.equal(c.prepayment.invoiced, true)
+    inOrder(GUIDES.vatShop.example, [
+      '100 m²', '80', '70 m²', eur(st.totalShareCents), eur(c.assignedInputVatCents), eur(c.netCents), eur(c.outputVatCents), eur(c.costsCents),
+      eur(c.prepayment.netCents), eur(c.prepayment.vatCents), eur(c.balance.grossCents), eur(c.balance.vatCents),
+    ], 'vatShop')
   },
   flatRate: () => {
     const r = settle(source({
@@ -1183,5 +1196,8 @@ test('#697, #316: Anleitung „Haus mit Laden, Praxis oder Büro“ nennt § 578
   assert.equal(commercial.norm, '§ 578 Abs. 1 und 2 BGB; BGH XII ZR 22/07 vom 27.01.2010, Leitsätze 1 und 2, Rn. 38, 39')
   // S1-7: mit Option ist die Abrechnung die Rechnung (vorher, Durchsicht S6: der Druck sei keine)
   assert.ok(g.result.some((r) => r.includes('ist seine Abrechnung eine Rechnung mit Umsatzsteuer')))
-  assert.deepEqual(g.gaps.map((x) => x.issue), [697, 697, 316])
+  // S1-1: die Art der Einheit gibt es; offen bleiben Vorwegabzug und Steuerübersicht
+  assert.deepEqual(g.gaps.map((x) => x.issue), [697, 316])
+  assert.doesNotMatch(JSON.stringify(g), /keine eigene Art der Einheit|nennen den Laden „Wohnung“/)
+  assert.ok(g.steps.some((s) => s.text.includes('„Gewerbe (Laden, Praxis, Büro)“')))
 })

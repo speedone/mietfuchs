@@ -66,7 +66,10 @@ export type Rule = {
   // `meters`: eine Regel, die Mietfuchs auf der Zähler-Seite anwendet und nicht in der Abrechnung (Heizung
   // PR 21). Ein Hinweis braucht seine Regel, aber in den Rechtsstand einer Abrechnung gehört sie nicht, denn
   // die Abrechnung prüft nicht nach ihr (Prüfung des Plans, S13); `rulesFor` lässt sie aus.
-  scope?: 'meters'
+  // `commercial`: eine Regel nur für Gewerbe, Stellplatz oder Lager mit gewählter Art (#316, S1-9). Sie steht im
+  // Rechtsstand nur einer Abrechnung mit einem solchen Mietverhältnis, sonst bliebe jede Abrechnung für Wohnungen nicht
+  // wortgleich (vat-neutral).
+  scope?: 'meters' | 'commercial'
 }
 
 export const RULES: readonly Rule[] = [
@@ -313,6 +316,20 @@ export const RULES: readonly Rule[] = [
       `Überschreitet die betroffene Fläche oder der umbaute Raum ${estimateThreshold} % der für die Verteilung maßgeblichen, sind die Kosten ausschließlich nach Fläche bzw. umbautem Raum zu verteilen.`,
     scope: 'meters',
   },
+  {
+    // #316, S1-9 (Nachtrag zu #258): § 556 BGB und die Betriebskostenverordnung gelten nur für Wohnraum. Leitsätze a bis d
+    // und Rn. 13, 14, 24 gelesen am 07.12.2026 (Volltext über gesetze.co, Leitsätze wortgleich beim Berliner Mieterverein;
+    // die Seite des BGH war an dem Tag nicht erreichbar).
+    code: 'commercial-allocation',
+    title: 'Umlage der Nebenkosten bei Gewerbe, Stellplatz oder Lager',
+    norm: 'BGH, Urteil vom 08.04.2020, XII ZR 120/18, Leitsätze a bis d, Rn. 13, 14 und 24; § 535 Abs. 1 Satz 3, § 307 Abs. 1 Satz 2 BGB; § 1 Abs. 2 Nr. 1 BetrKV',
+    summary:
+      'Für Mietverhältnisse über Gewerbe, Stellplatz oder Lager gelten § 556 BGB und die Betriebskostenverordnung nicht, sie regeln nur Wohnraum. Die Lasten der Mietsache trägt der Vermieter (§ 535 Abs. 1 Satz 3 BGB); der Mieter trägt Nebenkosten, soweit der Vertrag ihre Umlage bestimmt oder zumindest bestimmbar vereinbart; ' +
+      'eine Klausel in einem Formularvertrag muss die Kosten zudem ausdrücklich und inhaltlich bestimmt nennen. ' +
+      'Der Begriff „Betriebskosten“ erfasst ohne abweichendes Verständnis der Parteien alle Kostenarten, die bei Vertragsschluss in § 2 der Betriebskostenverordnung standen; ' +
+      'Kosten außerhalb dieses Katalogs regelmäßig nur, wenn der Vertrag sie gesondert nennt. Dazu gehören nach Auffassung von Mietfuchs die Kosten der Verwaltung, die § 1 Abs. 2 Nr. 1 BetrKV aus den Betriebskosten ausnimmt.',
+    scope: 'commercial',
+  },
 ]
 
 function ruleByCode(code: string): Rule {
@@ -324,9 +341,10 @@ function ruleByCode(code: string): Rule {
 }
 
 // Regeln, deren Gültigkeit den Zeitraum [from, to] berührt, in der Reihenfolge des Verzeichnisses; ohne
-// die Regeln der Zähler-Seite (`scope`), denn die Liste ist der Rechtsstand einer Abrechnung.
-export function rulesFor(from: string, to: string): Rule[] {
-  return RULES.filter((r) => r.scope === undefined && (!r.validFrom || r.validFrom <= to) && (!r.validTo || r.validTo >= from))
+// die Regeln der Zähler-Seite (`scope`), denn die Liste ist der Rechtsstand einer Abrechnung. Die Regeln für Gewerbe
+// nur mit `commercial` (die Abrechnung hat ein Mietverhältnis über Gewerbe, Stellplatz oder Lager mit gewählter Art).
+export function rulesFor(from: string, to: string, opts: { commercial?: boolean } = {}): Rule[] {
+  return RULES.filter((r) => (r.scope === undefined || (r.scope === 'commercial' && opts.commercial === true)) && (!r.validFrom || r.validFrom <= to) && (!r.validTo || r.validTo >= from))
 }
 
 // Gilt die Regel im ganzen Zeitraum, in einem Teil davon oder gar nicht?

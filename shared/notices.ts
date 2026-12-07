@@ -48,6 +48,8 @@ export const INFORMATIONAL: ReadonlySet<string> = new Set(['basis.unit-zero', 'b
   // #258: Auskunft, dass eine Position laut Mietvertrag nicht umgelegt wird und ihr Anteil beim Vermieter bleibt; richtig
   // erfasst, nichts zu beheben. `allocation.other-unanswered` steht bewusst nicht hier: Es fragt nach einer Angabe.
   'allocation.not-agreed',
+  // #316, S1-9: dieselbe Auskunft bei Gewerbe (BGH XII ZR 120/18 statt § 556 BGB).
+  'allocation.not-agreed-commercial',
   // #704: Der Messdienst hat die CO₂-Kosten aufgeteilt, seine Abrechnung liegt bei. Rechtmäßig und in Mietfuchs nicht
   // abzustellen; der Hinweis erinnert jedes Jahr an die Beilage und färbt deshalb nicht.
   'co2.service-enclosed',
