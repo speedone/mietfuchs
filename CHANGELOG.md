@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+## [0.22.0] – 2026-12-07
+
 ### Hinzugefügt
 
 - Unterlagen und Dokumentenablage ([#802](https://github.com/speedone/mietfuchs/issues/802)): Neue Seite „Unterlagen“ unter
@@ -5015,7 +5017,8 @@ Verteilung nach Wohnfläche, Personenzahl, Wohneinheiten, Verbrauch oder Direktz
 druckfertige Abrechnung je Mieter, Mietkonto, Steuerübersicht für die Anlage V, optionale
 KI-Belegauswertung gegen eine lokale Ollama-Instanz, Backup und Wiederherstellung.
 
-[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.21.0...HEAD
+[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/speedone/mietfuchs/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/speedone/mietfuchs/compare/v0.20.1...v0.21.0
 [0.20.1]: https://github.com/speedone/mietfuchs/compare/v0.20.0...v0.20.1
 [0.20.0]: https://github.com/speedone/mietfuchs/compare/v0.19.0...v0.20.0
