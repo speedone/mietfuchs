@@ -115,10 +115,19 @@ for (let seed = FROM; seed <= TO; seed++) {
     // Nicht zugeordnet ist nur, was über das Geschuldete hinausgeht: Der Mieter schuldet die Nachzahlung, der Vermieter
     // Guthaben und nachgezahlte Vorauszahlungen (`laterPrepaymentCents`); jede Seite für sich.
     const later = claims.open[0]?.laterPrepaymentCents ?? 0
-    const byTenant = settlementPayments.filter((p) => p.amountCents > 0).reduce((a, p) => a + p.amountCents, 0)
-    const toTenant = -settlementPayments.filter((p) => p.amountCents < 0).reduce((a, p) => a + p.amountCents, 0)
-    assert.equal(unassigned, Math.max(0, byTenant - Math.max(0, due)) - Math.max(0, toTenant - Math.max(0, -due) - later),
-      `nicht zugeordnet nur das Zuviel (Ergebnis ${due}, nachgezahlt ${later}, vom Mieter ${byTenant}, an den Mieter ${toTenant})`)
+    const sum = (list: typeof settlementPayments) => list.reduce((a, p) => a + Math.abs(p.amountCents), 0)
+    const byTenant = sum(settlementPayments.filter((p) => p.amountCents > 0))
+    const toTenant = sum(settlementPayments.filter((p) => p.amountCents < 0))
+    // Eine dieser Abrechnung zugeordnete Zahlung zählt immer ganz beim Posten (Durchsicht des Zweigs, B1); nicht zugeordnet
+    // ist nur der Überschuss der Zahlungen ohne Zuordnung, je Seite über das hinaus, was nach den zugeordneten noch offen ist.
+    const designatedBy = sum(settlementPayments.filter((p) => p.amountCents > 0 && p.designatedSettlement))
+    const designatedTo = sum(settlementPayments.filter((p) => p.amountCents < 0 && p.designatedSettlement))
+    let capBy = Math.max(0, due) - designatedBy
+    let capTo = Math.max(0, -due) + later - designatedTo
+    if (capBy < 0) { capTo -= capBy; capBy = 0 }
+    if (capTo < 0) { capBy -= capTo; capTo = 0 }
+    assert.equal(unassigned, Math.max(0, byTenant - designatedBy - capBy) - Math.max(0, toTenant - designatedTo - capTo),
+      `nicht zugeordnet nur das Zuviel ohne Zuordnung (Ergebnis ${due}, nachgezahlt ${later}, vom Mieter ${byTenant}, an den Mieter ${toTenant}, davon zugeordnet ${designatedBy}/${designatedTo})`)
     const ledger = rentLedger(now, { asOf, statements })
     // Der Ausgleich mit dem Rückstand (fünfte Durchsicht S1) ist höchstens das Nachgezahlte und höchstens der Rückstand.
     const arrearsOfT = [...ledger.rows.map((x) => [x.tenancyId, x.arrearsCents] as const), ...ledger.carriedOnly.map((x) => [x.tenancyId, x.openCents] as const)]

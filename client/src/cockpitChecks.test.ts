@@ -264,7 +264,11 @@ test('#762: nach dem Versand: Übernahme der Vorauszahlung (mit Sprung zur Karte
 test('#762: zu viel gebucht und nicht zugeordnet sind eigene Sätze und nie „alle gebucht“', () => {
   const over = afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [claim({ openCents: -2000 }), claim({ tenancyId: 't2', tenantName: 'Lea', dueCents: -12166, openCents: 1000 })] })
   expect(over[0]?.level).toBe('gelb')
-  expect(over[0]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toBe('Anna Becker (Abrechnung 2025): 20,00 € mehr gebucht, als die Nachzahlung beträgt; Lea (Abrechnung 2025): 10,00 € mehr ausgezahlt, als das Guthaben beträgt. Prüfen Sie die Zahlungen im Mietkonto.')
+  // Durchsicht B1: Eine zugeordnete Zahlung zählt ganz, auch wenn das Ergebnis nach dem Wiederöffnen kleiner ist; der Satz
+  // sagt, was zu tun ist (erstatten, zurückfordern), und nennt Ergebnis 0 nicht Guthaben.
+  expect(over[0]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toBe('Anna Becker (Abrechnung 2025): 20,00 € mehr gezahlt, als die Nachzahlung beträgt, zu erstatten; Lea (Abrechnung 2025): 10,00 € mehr ausgezahlt, als das Guthaben beträgt, zurückzufordern. Erfassen Sie den Ausgleich im Mietkonto als Zahlung der Art „Abrechnung“ oder prüfen Sie die Zahlungen dort.')
+  const zero = afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [claim({ dueCents: 0, openCents: 11900 })] })
+  expect(zero[0]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toMatch(/^Anna Becker \(Abrechnung 2025\): 119,00 € ausgezahlt, obwohl die Abrechnung jetzt ausgeglichen ist, zurückzufordern\./)
   const loose = afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [claim({ openCents: 0, unassignedCents: 3000 })] })
   expect(loose[0]?.level).toBe('gelb')
   expect(loose[0]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toBe('Anna Becker: Zahlungen „Abrechnung“ über 30,00 € gehören zu keiner abgeschlossenen Abrechnung.')
@@ -300,4 +304,16 @@ test('#790 vierte Durchsicht S3: was sich mit dem Rückstand im Mietkonto ausgle
   const text = (c: OpenClaim) => afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [c] })[0]?.detail.replace(/[  ]/g, ' ')
   expect(text(claim({ dueCents: 20000, laterCents: 10000, openCents: -10000, offsetCents: 10000 }))).toBe('Anna Becker (Abrechnung 2025): nachgezahlte Vorauszahlungen 100,00 € gleichen sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.')
   expect(text(claim({ dueCents: 20000, laterCents: 10000, openCents: -10000, offsetCents: 4000 }))).toBe('Anna Becker (Abrechnung 2025): nachgezahlte Vorauszahlungen 60,00 € noch nicht ausgezahlt. Erfassen Sie sie im Mietkonto als Zahlung der Art „Abrechnung“, sobald sie fließen. Anna Becker (Abrechnung 2025): nachgezahlte Vorauszahlungen 40,00 € gleichen sich mit dem Rückstand im Mietkonto aus; nichts auszuzahlen, solange der Rückstand besteht.')
+})
+
+// Zweite Durchsicht, 6: Ist der Rest größer als das Ergebnis (zugeordnete Zahlung nach dem Wiederöffnen), nennt der Satz
+// beides, statt den Rest „Nachzahlung“ bzw. „Guthaben“ zu nennen.
+test('Zweite Durchsicht 6: Rest größer als das Ergebnis in derselben Richtung', () => {
+  const plain = (s: string | undefined) => (s ?? '').replace(/[  ]/g, ' ')
+  const back = afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [claim({ dueCents: 10400, openCents: 22300 })] })
+  expect(plain(back[0]?.detail)).toMatch(/^Anna Becker \(Abrechnung 2025\): Nachzahlung 104,00 € und eine zugeordnete Auszahlung, zusammen 223,00 € noch nicht gebucht\./)
+  const credit = afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [claim({ dueCents: -5000, openCents: -12000 })] })
+  expect(plain(credit[0]?.detail)).toMatch(/^Anna Becker \(Abrechnung 2025\): Guthaben 50,00 € und eine zugeordnete Zahlung des Mieters, zusammen 120,00 € noch nicht ausgezahlt\./)
+  // Gleich groß oder kleiner wie bisher
+  expect(plain(afterCloseChecks({ sentAt: '2026-03-10', steps: null, claims: [claim({ dueCents: 30000, openCents: 20000 })] })[0]?.detail)).toMatch(/^Anna Becker \(Abrechnung 2025\): Nachzahlung 200,00 € noch nicht gebucht/)
 })

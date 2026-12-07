@@ -33,7 +33,7 @@ import { addIsoDays } from './coverage.ts'
 import { normalizeIban } from './statement.ts'
 import { monthInPurpose, purposeMonthLabel } from './purposeMonth.ts'
 import { matchSettlement, type OpenSettlement, type RentAccount } from './settlementMatch.ts'
-import { designationOf } from '../settlementClaims.ts'
+import { designationOf, type ClosedBalance } from '../settlementClaims.ts'
 import type { BankTransaction, TenancyPayer } from './model.ts'
 
 export type MatchTenancy = Pick<Tenancy, 'id' | 'start' | 'end' | 'depositCents' | 'depositStatus' | 'depositForm'> & { iban?: string | null }
@@ -86,6 +86,19 @@ export const NEARBY_PAYMENT_DAYS = 15
 export const DEPOSIT_RATE_DAYS = 100
 
 const euro = (cents: number): string => `${(cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
+// Was der Mieter aus einer Abrechnung schuldet (positiver Rest): meist die Nachzahlung. Ist das Ergebnis ein Guthaben oder 0,
+// wurde mehr ausgezahlt, als zustand (wieder geöffnet und neu abgeschlossen, settlementClaims.ts); dann ist es eine
+// Rückzahlung. `form`: nach „wie“, „auf“ oder „und“.
+function owedText(s: { label: string; dueCents: number }, form: 'wie' | 'auf' | 'und'): string {
+  if (s.dueCents > 0) return `${form === 'und' ? '' : 'die '}offene Nachzahlung aus der ${s.label}`
+  const why = s.dueCents < 0 ? 'Guthaben zu viel ausgezahlt' : 'zu viel ausgezahlt'
+  const noun = form === 'wie' ? 'der zurückzuzahlende Betrag' : form === 'auf' ? 'den zurückzuzahlenden Betrag' : 'zurückzuzahlender Betrag'
+  return `${noun} aus der ${s.label} (${why})`
+}
+// Bestimmt wird nur eine Abrechnung mit eigenem Ergebnis oder eine, auf die schon eine Zahlung zeigt (Ergebnis 0 nach dem
+// Wiederöffnen, zweite Durchsicht 1); `guardPayment` nimmt sonst keine Bestimmung an (wie oben).
+const designatedFor = (s: Pick<ClosedBalance, 'key' | 'tenancyId' | 'dueCents' | 'designatedPayment'>): { designatedSettlement?: string } =>
+  (s.dueCents !== 0 || s.designatedPayment ? { designatedSettlement: designationOf(s) } : {})
 const dayNumber = (d: string): number => Date.parse(`${d}T00:00:00Z`) / 86_400_000
 const nextMonth = (d: string): string => {
   const [y, m] = d.slice(0, 7).split('-').map(Number) as [number, number]
@@ -474,8 +487,10 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
       // Bestimmung an; die Zahlung tilgt dann ohne sie (wie `claimPaymentForm` im Client).
       const s = payout.settlement
       const later = (s.laterPrepaymentCents ?? 0) > 0
-      return yellow({ type: 'newPayment', kind: 'settlement', ...(s.dueCents !== 0 ? { designatedSettlement: designationOf(s) } : {}) },
-        later ? `Betrag wie der offene Betrag zugunsten des Mieters aus der ${s.label} (darin nachgezahlte Vorauszahlungen)` : `Betrag wie das offene Guthaben aus der ${s.label}`)
+      return yellow({ type: 'newPayment', kind: 'settlement', ...designatedFor(s) },
+        later ? `Betrag wie der offene Betrag zugunsten des Mieters aus der ${s.label} (darin nachgezahlte Vorauszahlungen)`
+          : s.dueCents > 0 ? `Betrag wie der zu erstattende Betrag aus der ${s.label} (Nachzahlung zu viel gezahlt)`
+            : s.dueCents === 0 ? `Betrag wie der zu erstattende Betrag aus der ${s.label} (zu viel gezahlt)` : `Betrag wie das offene Guthaben aus der ${s.label}`)
     }
     if (t.end !== null && tx.bookingDate > t.end && balance > 0) return yellow({ type: 'deposit', kind: 'refunded' }, 'Auszahlung nach dem Auszug, die Kaution liegt noch bei Ihnen')
     // Nennt der Zweck die Kaution, ist der Ausgang kein Guthaben der Abrechnung (Systemprüfung): auch ohne Buchung, wenn nur
@@ -514,19 +529,19 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
   // Eine Teilzahlung reserviert nichts: Der Rest bleibt offen, ein weiterer Umsatz kann ihn begleichen.
   if (owed && owed.type !== 'partial') takes(owed.settlement.key)
   if (owed?.type === 'settlement') {
-    return yellow({ type: 'newPayment', kind: 'settlement', designatedSettlement: designationOf(owed.settlement) },
-      `Betrag wie die ${owed.asLetter ? 'Nachzahlung laut der' : 'offene Nachzahlung aus der'} ${owed.settlement.label}; das Mietkonto ist sonst ausgeglichen`)
+    return yellow({ type: 'newPayment', kind: 'settlement', ...designatedFor(owed.settlement) },
+      `Betrag wie ${owed.asLetter ? `die Nachzahlung laut der ${owed.settlement.label}` : owedText(owed.settlement, 'wie')}; das Mietkonto ist sonst ausgeglichen`)
   }
   if (owed?.type === 'partial') {
     const s = owed.settlement
-    return yellow({ type: 'newPayment', kind: 'settlement', ...(s ? { designatedSettlement: designationOf(s) } : {}) },
-      s ? `Teilzahlung auf die offene Nachzahlung aus der ${s.label} (${euro(s.openCents)}); die Miete des Monats ist bezahlt` : 'Teilzahlung auf eine offene Nachzahlung aus der Abrechnung; die Miete des Monats ist bezahlt. Bitte prüfen Sie, für welche Abrechnung.')
+    return yellow({ type: 'newPayment', kind: 'settlement', ...(s ? designatedFor(s) : {}) },
+      s ? `Teilzahlung auf ${owedText(s, 'auf')} (${euro(s.openCents)}); die Miete des Monats ist bezahlt` : 'Teilzahlung auf eine offene Nachzahlung aus der Abrechnung; die Miete des Monats ist bezahlt. Bitte prüfen Sie, für welche Abrechnung.')
   }
   if (owed?.type === 'split') {
-    const settlementTarget: LinkTarget = { type: 'newPayment', kind: 'settlement', designatedSettlement: designationOf(owed.settlement) }
+    const settlementTarget: LinkTarget = { type: 'newPayment', kind: 'settlement', ...designatedFor(owed.settlement) }
     const cents = owed.asLetter ? owed.settlement.dueCents : owed.settlement.openCents
     return {
-      ...yellow(settlementTarget, `Betrag wie Monatsmiete (${euro(owed.rentCents)}) und ${owed.asLetter ? 'Nachzahlung laut der' : 'offene Nachzahlung aus der'} ${owed.settlement.label} (${euro(cents)}); das Mietkonto ist sonst ausgeglichen`),
+      ...yellow(settlementTarget, `Betrag wie Monatsmiete (${euro(owed.rentCents)}) und ${owed.asLetter ? `Nachzahlung laut der ${owed.settlement.label}` : owedText(owed.settlement, 'und')} (${euro(cents)}); das Mietkonto ist sonst ausgeglichen`),
       parts: [{ amountCents: owed.rentCents, target: { type: 'newPayment', kind: 'rent' } }, { amountCents: cents, target: settlementTarget }],
     }
   }

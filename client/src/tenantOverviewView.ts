@@ -57,9 +57,18 @@ export function changeText(cents: number | null): string {
 }
 
 // Was von einem abgeschlossenen Ergebnis heute offen ist (#763), mit dem Vorzeichen der Abrechnung.
+// Eine zugeordnete Zahlung zählt ganz (Durchsicht B1): Nach dem Wiederöffnen mit kleinerem oder ohne Ergebnis wechselt der
+// Rest das Vorzeichen; dann ist er kein Teil des Ergebnisses („davon“), sondern zurückzufordern bzw. zu erstatten.
 export function openNote(balanceCents: number, openBalanceCents: number): string {
-  if (openBalanceCents === 0) return balanceCents > 0 ? 'Guthaben erstattet' : 'Nachzahlung beglichen'
-  return openBalanceCents < 0 ? `davon offen: ${fmtEuro(-openBalanceCents)}` : `davon noch zu erstatten: ${fmtEuro(openBalanceCents)}`
+  if (openBalanceCents === 0) return balanceCents > 0 ? 'Guthaben erstattet' : balanceCents < 0 ? 'Nachzahlung beglichen' : 'ausgeglichen'
+  const same = Math.sign(openBalanceCents) === Math.sign(balanceCents)
+  // Größer als das Ergebnis ist der Rest kein „davon“ (zweite Durchsicht, 6): zugunsten des Vermieters nur mit einer
+  // zugeordneten Auszahlung, zugunsten des Mieters auch mit nachgezahlten Vorauszahlungen (die Zeile kennt sie nicht).
+  const part = same && Math.abs(openBalanceCents) <= Math.abs(balanceCents)
+  if (openBalanceCents < 0) {
+    return part ? `davon offen: ${fmtEuro(-openBalanceCents)}` : same ? `offen: ${fmtEuro(-openBalanceCents)} (mit einer zugeordneten Auszahlung)` : `zu viel ausgezahlt, zurückzufordern: ${fmtEuro(-openBalanceCents)}`
+  }
+  return part ? `davon noch zu erstatten: ${fmtEuro(openBalanceCents)}` : `noch zu erstatten: ${fmtEuro(openBalanceCents)}`
 }
 
 const SCOPE_NOTE = { all: null, withoutHeating: 'ohne Heizung', heating: 'nur Heizung' } as const

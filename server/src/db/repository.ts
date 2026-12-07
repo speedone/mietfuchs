@@ -1068,7 +1068,11 @@ export async function settlementDesignationProblem(db: Executor, tenancyId: stri
   // Nachprüfung (a): Ohne Ergebnis des Mietverhältnisses in dieser Abrechnung gäbe es keinen Posten, die Zahlung wäre sofort
   // veraltet. Gelesen über den Leser des Stands (settlementClaims.ts, openFrozen).
   const own = balancesIn(row.settlement, kind === 'anlage').get(tenancyId) ?? 0
-  if (own === 0) return 'Das Mietverhältnis hat in dieser Abrechnung kein Ergebnis (weder Nachzahlung noch Guthaben); eine Zahlung lässt sich ihr deshalb nicht zuordnen. Wählen Sie bei „Für Abrechnung“ eine andere oder keine.'
+  // Ergebnis 0 nach dem Wiederöffnen: Zeigt schon eine Zahlung auf die Abrechnung, besteht der Posten (settlementClaims.ts,
+  // `designationKeysOf`), und eine weitere darf ihn bestimmen (zweite Durchsicht, 1: die Rückzahlung einer Auszahlung).
+  const [held] = own !== 0 ? [] : await db.select({ id: payments.id }).from(payments)
+    .where(and(eq(payments.tenancyId, tenancyId), eq(payments.kind, 'settlement'), eq(payments.designatedSettlement, d), ne(payments.amountCents, 0))).limit(1)
+  if (own === 0 && held === undefined) return 'Das Mietverhältnis hat in dieser Abrechnung kein Ergebnis (weder Nachzahlung noch Guthaben); eine Zahlung lässt sich ihr deshalb nicht zuordnen. Wählen Sie bei „Für Abrechnung“ eine andere oder keine.'
   return null
 }
 

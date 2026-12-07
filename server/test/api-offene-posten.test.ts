@@ -2,7 +2,7 @@
 // Nachzahlung und Guthaben je Mietverhältnis, auch ausgezogen, Teilzahlung, Löschen, Wiederöffnen und neuer Abschluss.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Payment, RentStatementView, SettlementClaims, Tenancy, Unit } from '../../shared/types.ts'
+import type { DepositStatementInfo, Payment, RentStatementView, SettlementClaims, Tenancy, Unit } from '../../shared/types.ts'
 import type { SettlementOverview } from '../../shared/tenantOverview.ts'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -89,6 +89,92 @@ test('#763: Guthaben ausgezahlt (negative Zahlung) ist beglichen; Vorzeichen nie
   assert.equal((await claims(s)).claims[0]?.openCents, -60000, 'eine Zahlung des Mieters mindert kein Guthaben')
   await pay(s, a.id, '2026-03-02', -60000)
   assert.equal((await claims(s)).claims[0]?.openCents, 0)
+}))
+
+// Wiedereröffnet, und das Ergebnis kehrt sich um: Eine Zahlung, die dieser Abrechnung zugeordnet ist, gehört weiter zu
+// ihr, auch gegen die Richtung des neuen Ergebnisses. Sonst stünde die Auszahlung als nicht zugeordnet da, und offen wäre
+// nur die neue Nachzahlung (104 €) statt Nachzahlung plus schon ausgezahltes Guthaben (223 €). Ohne Zuordnung bleibt es
+// bei der Regel nach Richtung (mehrdeutig: welche Abrechnung, ob überhaupt eine).
+const turnAround = async (s: Server, first: number, second: number, designate: boolean, cents: number) => {
+  const a = await tenancy(s, 'EG')
+  // Vorauszahlungen 1.800 €; Kosten `first` ergeben das erste Ergebnis, mit `second` dazu das zweite.
+  await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer 2025', amountCents: first, key: 'area' }) })
+  const extra = second > 0
+    ? null
+    : await s.api<{ id: string }>('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Müllabfuhr', description: 'Müll', amountCents: -second, key: 'area' }) })
+  await close(s, '2026-02-20')
+  const before = (await claims(s)).claims[0] ?? assert.fail('Posten fehlt')
+  assert.equal(before.dueCents, cents)
+  const paid = await s.api<Payment>('/api/payments', { method: 'POST', body: JSON.stringify({
+    tenancyId: a.id, date: '2026-04-01', amountCents: cents, kind: 'settlement', ...(designate ? { designatedSettlement: before.designation } : {}),
+  }) })
+  assert.equal((await claims(s)).claims[0]?.openCents, 0, 'beglichen')
+  assert.equal((await json(s, 'DELETE', '/api/settlement/2025-01/close')).status, 200)
+  if (extra) assert.equal((await json(s, 'DELETE', `/api/costItems/${extra.id}`)).status, 200)
+  else await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Müllabfuhr', description: 'Müll', amountCents: second, key: 'area' }) })
+  await close(s, '2026-05-02')
+  return { a, paid, after: await claims(s) }
+}
+
+test('Wiedereröffnet: ausgezahltes Guthaben (zugeordnet) zählt gegen die neue Nachzahlung; offen 223 € überall', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+  const { a, paid, after } = await turnAround(s, 168100, 22300, true, -11900)
+  const c = after.claims[0] ?? assert.fail('Posten fehlt')
+  assert.deepEqual([c.dueCents, c.openCents, c.payments.map((p) => [p.paymentId, p.cents])], [10400, 22300, [[paid.id, -11900]]])
+  assert.deepEqual(after.unassigned, [], 'die Auszahlung gehört zur Abrechnung')
+  // Übersicht „Ergebnis je Mieter“ aus derselben Stelle (Vorzeichen des Briefs: negativ schuldet der Mieter).
+  const overview = await s.api<SettlementOverview>('/api/settlement-overview?scope=property&period=2025')
+  const shown = overview.parts[0]?.rows.find((r) => r.settled && r.tenancyId === a.id)
+  assert.deepEqual(shown?.settled ? shown.openBalanceCents : null, -22300)
+  // Der Mieter zahlt die 223 €: beglichen, nichts übrig.
+  await pay(s, a.id, '2026-05-10', 22300)
+  const done = await claims(s)
+  assert.deepEqual([done.claims[0]?.openCents, done.unassigned], [0, []])
+}))
+
+test('Wiedereröffnet: gezahlte Nachzahlung (zugeordnet) zählt gegen das neue Guthaben; zu erstatten 223 €', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+  const { a, paid, after } = await turnAround(s, 168100, -22300, true, 10400)
+  const c = after.claims[0] ?? assert.fail('Posten fehlt')
+  assert.deepEqual([c.dueCents, c.openCents, c.payments.map((p) => [p.paymentId, p.cents])], [-11900, -22300, [[paid.id, 10400]]])
+  assert.deepEqual(after.unassigned, [])
+  await pay(s, a.id, '2026-05-10', -22300)
+  const done = await claims(s)
+  assert.deepEqual([done.claims[0]?.openCents, done.unassigned], [0, []])
+}))
+
+test('Wiedereröffnet: ohne Zuordnung bleibt eine Zahlung gegen die Richtung des neuen Ergebnisses nicht zugeordnet', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+  const { paid, after } = await turnAround(s, 168100, 22300, false, -11900)
+  assert.deepEqual(after.claims.map((c) => [c.dueCents, c.openCents]), [[10400, 10400]])
+  assert.deepEqual(after.unassigned.map((u) => [u.paymentId, u.cents]), [[paid.id, -11900]])
+}))
+
+// Durchsicht des Zweigs, B1: Das Ergebnis verkleinert sich in derselben Richtung. Die zugeordnete Zahlung zählt ganz; zu
+// viel Ausgezahltes ist zurückzufordern, zu viel Gezahltes zu erstatten, nichts ist nicht zugeordnet.
+test('B1: Guthaben 119 € ausgezahlt (zugeordnet), neu Guthaben 50 €: 69 € zurückzufordern', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+  const { a, paid, after } = await turnAround(s, 168100, 6900, true, -11900)
+  const c = after.claims[0] ?? assert.fail('Posten fehlt')
+  assert.deepEqual([c.dueCents, c.openCents, c.payments.map((p) => [p.paymentId, p.cents])], [-5000, 6900, [[paid.id, -11900]]])
+  assert.deepEqual(after.unassigned, [])
+  const overview = await s.api<SettlementOverview>('/api/settlement-overview?scope=property&period=2025')
+  const shown = overview.parts[0]?.rows.find((r) => r.settled && r.tenancyId === a.id)
+  assert.deepEqual(shown?.settled ? shown.openBalanceCents : null, -6900)
+  // Zweite Durchsicht, 3: die Aufstellung zur Kaution aus derselben Stelle (Vorzeichen des Briefs)
+  const info = (await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')).find((x) => x.tenancyId === a.id)
+  assert.deepEqual(info?.last, { label: '2025', balanceCents: 5000, openCents: -6900 })
+}))
+
+test('B1: Nachzahlung 300 € gezahlt (zugeordnet), neu Nachzahlung 100 €: 200 € zu erstatten', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+  const { a, paid, after } = await turnAround(s, 190000, -20000, true, 30000)
+  const info = (await s.api<DepositStatementInfo[]>('/api/deposit-entries/statements')).find((x) => x.tenancyId === a.id)
+  assert.deepEqual(info?.last, { label: '2025', balanceCents: -10000, openCents: 20000 })
+  const c = after.claims[0] ?? assert.fail('Posten fehlt')
+  assert.deepEqual([c.dueCents, c.openCents, c.payments.map((p) => [p.paymentId, p.cents])], [10000, -20000, [[paid.id, 30000]]])
+  assert.deepEqual(after.unassigned, [])
+}))
+
+test('B4: Ergebnis 0 nach Wiederöffnen: der Posten bleibt mit der zugeordneten Auszahlung, keine veraltete Zuordnung', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+  const { paid, after } = await turnAround(s, 168100, 11900, true, -11900)
+  assert.deepEqual(after.claims.map((c) => [c.dueCents, c.openCents, c.payments.map((p) => p.paymentId)]), [[0, 11900, [paid.id]]])
+  assert.deepEqual([after.unassigned, after.staleDesignations], [[], []])
 }))
 
 // Nachprüfung (a): Eine Bestimmung für eine Abrechnung, in der das Mietverhältnis kein Ergebnis hat, wäre sofort veraltet.
@@ -215,3 +301,24 @@ test('#790: nach „Gezahlte ansetzen“ tilgt eine Miete ohne Monat nicht die V
     s.stop()
   }
 })
+
+// Zweite Durchsicht, 1: Ergebnis 0 nach dem Wiederöffnen, der Posten besteht nur durch die zugeordnete Auszahlung. Die
+// Rückzahlung lässt sich ihm zuordnen; ohne Zuordnung tilgte sie die ältere Nachzahlung aus 2024.
+test('Zweite Durchsicht 1: Rückzahlung lässt sich einem Posten mit Ergebnis 0 zuordnen, die ältere Nachzahlung bleibt offen', () => withEnv({ NKA_TEST_TODAY: '2026-05-15' }, async (s) => {
+  const a = await tenancy(s, 'EG', { start: '2024-01-01', prepayments: [{ from: '2024-01', monthlyCents: 15000 }], baseRents: [{ from: '2024-01', monthlyCents: 70000 }] })
+  await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2024-01', category: 'Grundsteuer', description: 'Grundsteuer 2024', amountCents: 190000, key: 'area' }) })
+  assert.equal((await json(s, 'POST', '/api/settlement/2024-01/close', {})).status, 201)
+  assert.equal((await json(s, 'PUT', '/api/settlement/2024-01/close', { sentAt: '2025-02-20' })).status, 200)
+  await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer 2025', amountCents: 168100, key: 'area' }) })
+  await close(s, '2026-02-20')
+  const credit = (await claims(s)).claims.find((c) => c.dueCents === -11900) ?? assert.fail('Posten 2025 fehlt')
+  await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: a.id, date: '2026-03-01', amountCents: -11900, kind: 'settlement', designatedSettlement: credit.designation }) })
+  assert.equal((await json(s, 'DELETE', '/api/settlement/2025-01/close')).status, 200)
+  await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Müllabfuhr', description: 'Müll', amountCents: 11900, key: 'area' }) })
+  await close(s, '2026-05-02')
+  const before = await claims(s)
+  assert.deepEqual(before.claims.map((c) => [c.label, c.dueCents, c.openCents, c.designatedPayment ?? false]), [['Abrechnung 2025', 0, 11900, true], ['Abrechnung 2024', 10000, 10000, false]])
+  const res = await json(s, 'POST', '/api/payments', { tenancyId: a.id, date: '2026-05-10', amountCents: 11900, kind: 'settlement', designatedSettlement: credit.designation })
+  assert.equal(res.status, 201, await res.clone().text())
+  assert.deepEqual((await claims(s)).claims.map((c) => [c.label, c.openCents]), [['Abrechnung 2025', 0], ['Abrechnung 2024', 10000]])
+}))

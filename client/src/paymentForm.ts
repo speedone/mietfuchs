@@ -269,17 +269,53 @@ export function editSavedText(body: { date?: string }, shownYear: number): strin
 // geöffnet), steht trotzdem darin, damit der angezeigte Wert dem gespeicherten entspricht.
 export const NO_SETTLEMENT_DESIGNATION = 'nach der gesetzlichen Reihenfolge (die älteste zuerst)'
 export function settlementDesignationOptions(
-  claims: readonly Pick<SettlementClaim, 'tenancyId' | 'designation' | 'label' | 'openCents' | 'dueCents'>[],
+  claims: readonly (Pick<SettlementClaim, 'tenancyId' | 'designation' | 'label' | 'openCents' | 'dueCents'> & Partial<Pick<SettlementClaim, 'designatedPayment'>>)[],
   tenancyId: string,
   selected: string,
 ): { value: string; label: string }[] {
   // Ein Posten ohne eigenes Ergebnis (nur nachgezahlte Vorauszahlungen, #790) lässt sich nicht bestimmen (der Server lehnt ab).
-  const own = claims.filter((c) => c.tenancyId === tenancyId && c.dueCents !== 0).map((c) => ({
+  // Zeigt eine Zahlung schon auf ihn (Ergebnis 0 nach dem Wiederöffnen, Durchsicht B4), steht er mit seinem Namen da und
+  // lässt sich auch für eine weitere wählen (zweite Durchsicht, 1: die Rückzahlung); sonst zeigte das Feld „nicht mehr
+  // abgeschlossen“.
+  // Der Rest kann gegen das Ergebnis stehen (zugeordnete Zahlung, Durchsicht B1): dann zurückzufordern bzw. zu erstatten.
+  const state = (c: (typeof claims)[number]): string => {
+    if (c.openCents === 0) return c.dueCents < 0 ? 'erstattet' : 'beglichen'
+    const against = c.dueCents === 0 || Math.sign(c.openCents) !== Math.sign(c.dueCents)
+    return `${!against ? 'offen' : c.openCents > 0 ? 'zurückzufordern' : 'zu erstatten'} ${fmtEuro(Math.abs(c.openCents))}`
+  }
+  const own = claims.filter((c) => c.tenancyId === tenancyId && (c.dueCents !== 0 || c.designatedPayment === true || (selected !== '' && c.designation === selected))).map((c) => ({
     value: c.designation,
-    label: `${c.label} (${c.openCents === 0 ? (c.dueCents < 0 ? 'erstattet' : 'beglichen') : `offen ${fmtEuro(Math.abs(c.openCents))}`})`,
+    label: `${c.label} (${state(c)})`,
   }))
   const missing = selected !== '' && !own.some((o) => o.value === selected) ? [{ value: selected, label: 'eine Abrechnung, die nicht mehr abgeschlossen ist' }] : []
   return [{ value: '', label: NO_SETTLEMENT_DESIGNATION }, ...own, ...missing]
+}
+// Durchsicht des Zweigs, B2: Eine zugeordnete Zahlung zählt ganz bei ihrem Posten (server/src/settlementClaims.ts, Regel 2).
+// Geht sie gegen das, was dort ohne sie offen ist (eine Zahlung des Mieters bei einem Guthaben, eine Auszahlung bei einer
+// Nachzahlung oder bei ausgeglichenem Posten) oder darüber hinaus, fragt das Mietkonto vorher. Die Rückzahlung eines zu viel ausgezahlten
+// Guthabens geht in Richtung des Rests und fragt nicht. Gerechnet wird nichts anders; `null` heißt keine Frage.
+export function designationDirectionQuestion(
+  claim: Pick<SettlementClaim, 'label' | 'tenantName' | 'openCents' | 'payments'> | undefined,
+  payment: { id?: string; amountCents: number },
+): { title: string; message: string; confirmLabel: string } | null {
+  if (!claim || payment.amountCents === 0) return null
+  const ownPart = payment.id === undefined ? 0 : claim.payments.filter((p) => p.paymentId === payment.id).reduce((a, p) => a + p.cents, 0)
+  const before = claim.openCents + ownPart
+  // Fragt auch, wenn die Zahlung in derselben Richtung über den Rest hinausgeht (zweite Durchsicht, 8): Der Überschuss ist
+  // danach zu erstatten bzw. zurückzufordern. Genau der Rest oder weniger fragt nicht.
+  if (payment.amountCents > 0 ? payment.amountCents <= before : payment.amountCents >= before) return null
+  const name = claim.tenantName
+  const rest = (cents: number, now: boolean): string => cents === 0 ? 'ist sie ausgeglichen'
+    : cents > 0 ? `schuldet ${name} Ihnen${now ? ' noch' : ''} ${fmtEuro(cents)}` : `schulden Sie ${name}${now ? ' noch' : ''} ${fmtEuro(-cents)}`
+  const what = payment.amountCents > 0 ? `Die Zahlung von ${name} über ${fmtEuro(payment.amountCents)}` : `Die Auszahlung an ${name} über ${fmtEuro(-payment.amountCents)}`
+  return {
+    title: 'Zahlung dieser Abrechnung zuordnen?',
+    message: `Für die ${claim.label} ${rest(before, true)}. ${what} zählt dort ganz; danach ${rest(before - payment.amountCents, false)}. ` +
+      'Gehört sie zu einer anderen Abrechnung oder ist sie eine Miete, wählen Sie bei „Für Abrechnung“ eine andere oder keine. ' +
+      // Zweite Durchsicht, 2: der Fall nach dem Wiederöffnen (eine Auszahlung des alten Guthabens, jetzt eine Nachzahlung).
+      'Wurde die Abrechnung nach dieser Zahlung wieder geöffnet und neu abgeschlossen, ist die Zuordnung richtig.',
+    confirmLabel: 'Trotzdem zuordnen',
+  }
 }
 export const SETTLEMENT_DESIGNATION_HINT =
   'Nennt der Mieter in der Überweisung die Abrechnung, wählen Sie sie hier. Sonst gleicht die Zahlung die älteste offene Abrechnung aus.'

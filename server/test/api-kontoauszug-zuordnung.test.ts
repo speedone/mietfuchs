@@ -899,3 +899,73 @@ test('Zuordnen: mit Stellplatz als eigenem Posten trifft der Betrag das Soll sam
   const tx = (await transactions(s)).find((t) => t.bookingDate === '2025-06-02') ?? assert.fail('kein Umsatz vom 02.06.')
   assert.equal(tx.suggestion?.tenancyId, eg.id, JSON.stringify(tx.suggestion))
 }))
+
+// Durchsicht des Zweigs, B1: Guthaben 119 € ausgezahlt und der Abrechnung zugeordnet, nach dem Wiederöffnen Guthaben 50 €.
+// Der Posten verlangt 69 € zurück; die Rückzahlung des Mieters erkennt der Kontoauszug am Betrag, bestimmt sie für die
+// Abrechnung 2025, und danach ist alles beglichen.
+test('B1: Kontoauszug erkennt die Rückzahlung eines zu viel ausgezahlten Guthabens am Betrag', () => withEnv({ NKA_TEST_TODAY: '2026-04-15' }, async (s) => {
+  const t = await tenancy(s)
+  await payRent(s, t.id, '2025-01', '2026-04')
+  await settle(s, 2025, 168100, '2026-02-20')
+  const claims = () => s.api<{ claims: { openCents: number; dueCents: number; designation: string }[]; unassigned: unknown[] }>('/api/settlement-claims')
+  const before = (await claims()).claims[0] ?? assert.fail('Posten fehlt')
+  assert.equal(before.dueCents, -11900)
+  await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: t.id, date: '2026-03-01', amountCents: -11900, kind: 'settlement', designatedSettlement: before.designation }) })
+  assert.equal((await json(s, 'DELETE', '/api/settlement/2025-01/close')).status, 200)
+  await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Müllabfuhr', description: 'Müll', amountCents: 6900, key: 'area' }) })
+  assert.equal((await json(s, 'POST', '/api/settlement/2025-01/close', {})).status, 201)
+  assert.equal((await json(s, 'PUT', '/api/settlement/2025-01/close', { sentAt: '2026-02-20' })).status, 200)
+  assert.deepEqual((await claims()).claims.map((c) => [c.dueCents, c.openCents]), [[-5000, 6900]])
+  await importEntries(s, [{ date: '2026-04-10', cents: 6900 }])
+  assert.deepEqual((await suggestions(s)).map(([d, , target]) => [d, target]), [['2026-04-10', SETTLEMENT_TARGET]])
+  assert.equal((await transactions(s))[0]?.suggestion?.reason, 'Betrag wie der zurückzuzahlende Betrag aus der Abrechnung 2025 (Guthaben zu viel ausgezahlt); das Mietkonto ist sonst ausgeglichen')
+  await book(s, asSuggested(await transactions(s)))
+  const done = await claims()
+  assert.deepEqual([done.claims.map((c) => c.openCents), done.unassigned], [[0], []])
+}))
+
+// B4 und zweite Durchsicht 1: Ergebnis 0 nach dem Wiederöffnen, das Guthaben von vorher war ausgezahlt und zugeordnet;
+// aus 2024 ist eine Nachzahlung offen. Die Rückzahlung erkennt der Kontoauszug am Betrag und bestimmt sie für 2025 (eine
+// Zahlung zeigt schon auf den Posten); ohne Bestimmung tilgte sie die ältere Nachzahlung aus 2024.
+test('B4: Rückzahlung bei Ergebnis 0 wird für diese Abrechnung vorgeschlagen, die Nachzahlung 2024 bleibt offen', () => withEnv({ NKA_TEST_TODAY: '2026-04-15' }, async (s) => {
+  const t = await tenancy(s, 'EG', TENANT, { start: '2024-01-01', prepayments: [{ from: '2024-01', monthlyCents: 15000 }], baseRents: [{ from: '2024-01', monthlyCents: 70000 }] })
+  await payRent(s, t.id, '2024-01', '2026-04')
+  await settle(s, 2024, 190000, '2025-02-20')
+  await settle(s, 2025, 168100, '2026-02-20')
+  const claims = () => s.api<{ claims: { label: string; openCents: number; dueCents: number; designation: string }[]; unassigned: unknown[] }>('/api/settlement-claims')
+  const before = (await claims()).claims.find((c) => c.label === 'Abrechnung 2025') ?? assert.fail('Posten fehlt')
+  await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: t.id, date: '2026-03-01', amountCents: -11900, kind: 'settlement', designatedSettlement: before.designation }) })
+  assert.equal((await json(s, 'DELETE', '/api/settlement/2025-01/close')).status, 200)
+  await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Müllabfuhr', description: 'Müll', amountCents: 11900, key: 'area' }) })
+  assert.equal((await json(s, 'POST', '/api/settlement/2025-01/close', {})).status, 201)
+  assert.equal((await json(s, 'PUT', '/api/settlement/2025-01/close', { sentAt: '2026-02-20' })).status, 200)
+  assert.deepEqual((await claims()).claims.map((c) => [c.label, c.dueCents, c.openCents]), [['Abrechnung 2025', 0, 11900], ['Abrechnung 2024', 10000, 10000]])
+  await importEntries(s, [{ date: '2026-04-10', cents: 11900 }])
+  const tx = (await transactions(s))[0]
+  assert.deepEqual([tx?.suggestion?.target, tx?.suggestion?.reason], [SETTLEMENT_TARGET, 'Betrag wie der zurückzuzahlende Betrag aus der Abrechnung 2025 (zu viel ausgezahlt); das Mietkonto ist sonst ausgeglichen'])
+  await book(s, asSuggested(await transactions(s)))
+  const done = await claims()
+  assert.deepEqual([done.claims.map((c) => [c.label, c.openCents]), done.unassigned], [[['Abrechnung 2025', 0], ['Abrechnung 2024', 10000]], []])
+}))
+
+// B1 spiegelbildlich: Nachzahlung 300 € gezahlt (zugeordnet), nach dem Wiederöffnen Nachzahlung 100 €. Die Erstattung von
+// 200 € erkennt der Kontoauszug am Betrag und nennt sie so, nicht „Guthaben“.
+test('B1: Kontoauszug erkennt die Erstattung einer zu viel gezahlten Nachzahlung am Betrag', () => withEnv({ NKA_TEST_TODAY: '2026-04-15' }, async (s) => {
+  const t = await tenancy(s)
+  await payRent(s, t.id, '2025-01', '2026-04')
+  await settle(s, 2025, 210000, '2026-02-20')
+  const claims = () => s.api<{ claims: { openCents: number; dueCents: number; designation: string }[]; unassigned: unknown[] }>('/api/settlement-claims')
+  const before = (await claims()).claims[0] ?? assert.fail('Posten fehlt')
+  await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: t.id, date: '2026-03-01', amountCents: 30000, kind: 'settlement', designatedSettlement: before.designation }) })
+  assert.equal((await json(s, 'DELETE', '/api/settlement/2025-01/close')).status, 200)
+  await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Müllabfuhr', description: 'Gutschrift', amountCents: -20000, key: 'area' }) })
+  assert.equal((await json(s, 'POST', '/api/settlement/2025-01/close', {})).status, 201)
+  assert.equal((await json(s, 'PUT', '/api/settlement/2025-01/close', { sentAt: '2026-02-20' })).status, 200)
+  assert.deepEqual((await claims()).claims.map((c) => [c.dueCents, c.openCents]), [[10000, -20000]])
+  await importEntries(s, [{ date: '2026-04-10', cents: -20000 }])
+  const tx = (await transactions(s))[0]
+  assert.deepEqual([tx?.suggestion?.target, tx?.suggestion?.reason], [SETTLEMENT_TARGET, 'Betrag wie der zu erstattende Betrag aus der Abrechnung 2025 (Nachzahlung zu viel gezahlt)'])
+  await book(s, asSuggested(await transactions(s)))
+  const done = await claims()
+  assert.deepEqual([done.claims.map((c) => c.openCents), done.unassigned], [[0], []])
+}))

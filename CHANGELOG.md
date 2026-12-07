@@ -198,6 +198,19 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Breite Fenster: Der Inhalt jeder Seite darf jetzt bis 1440 statt 1120 Pixel breit werden, sodass Tabellen wie die
   Unterlagen „Nach Jahr“ samt Spalte „Betrag“ ohne seitliches Scrollen passen, während Absätze und Hinweise weiter
   nach rund 72 Zeichen umbrechen.
+- Wieder geöffnete Abrechnung mit geändertem Ergebnis: Hatten Sie ein Guthaben schon ausgezahlt und ergab die Abrechnung
+  nach dem Wiederöffnen eine Nachzahlung, ein kleineres Guthaben oder 0 (oder spiegelbildlich bei einer gezahlten
+  Nachzahlung), zählte die frühere Zahlung nicht mehr ganz zur Abrechnung. Offen stand dann zu wenig, die
+  Zahlungserinnerung verlangte zu wenig, und ein Teil der Zahlung stand als „gehört zu keiner abgeschlossenen
+  Abrechnung“ da. Eine Zahlung, die Sie unter „Für Abrechnung“ einer Abrechnung zugeordnet haben, zählt jetzt immer ganz
+  bei ihr: Zu viel Ausgezahltes steht als zurückzufordern da, zu viel Gezahltes als zu erstatten, in offenen Posten,
+  Mietkonto, Cockpit, Zahlungserinnerung, Übersicht, Kaution und Kontoauszug gleich; die Zahlungserinnerung verlangt dann
+  die Rückzahlung. Das gilt auch ohne Wiederöffnen: Ein zugeordneter Betrag über das Offene hinaus oder gegen die Richtung
+  des Ergebnisses steht jetzt bei der Abrechnung als zu erstatten bzw. zurückzufordern statt als nicht zugeordnet. Ordnen
+  Sie eine Zahlung einer Abrechnung zu oder ändern den Betrag einer zugeordneten, und geht sie gegen den offenen Rest oder
+  darüber hinaus, fragt das Mietkonto vorher. Ergibt die Abrechnung nach dem Wiederöffnen 0, lässt sich die Rückzahlung ihr
+  zuordnen (auch im Kontoauszug). Ist eine solche Zahlung ohne Zuordnung erfasst, ordnen Sie sie bei der Zahlung unter „Für
+  Abrechnung“ zu.
 
 ## [0.21.0] – 2026-12-05
 

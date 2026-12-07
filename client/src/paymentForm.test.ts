@@ -226,3 +226,61 @@ test('#790 dritte Durchsicht S3: ein Posten ohne eigenes Ergebnis steht nicht in
   const claims = [{ tenancyId: 't1', designation: 'objekt:h|2025-01', label: 'Abrechnung 2025', openCents: -10000, dueCents: 0 }]
   expect(settlementDesignationOptions(claims, 't1', '').map((o) => o.value)).toEqual([''])
 })
+
+// Durchsicht des Zweigs, B4: Ergebnis 0 nach dem Wiederöffnen. Der Posten bleibt, solange eine zugeordnete Zahlung auf
+// ihn zeigt; das Auswahlfeld zeigt ihn dann, statt „nicht mehr abgeschlossen“ zu behaupten.
+test('B4: eine gespeicherte Zuordnung zu einem Posten mit Ergebnis 0 steht mit ihrem Namen da', async () => {
+  const { settlementDesignationOptions, NO_SETTLEMENT_DESIGNATION } = await import('./paymentForm')
+  const claims = [{ tenancyId: 't1', designation: 'objekt:h|2025-01', label: 'Abrechnung 2025', openCents: 11900, dueCents: 0 }]
+  expect(settlementDesignationOptions(claims, 't1', 'objekt:h|2025-01').map((o) => [o.value, o.label.replace(/[\u00a0\u202f]/g, ' ')]))
+    .toEqual([['', NO_SETTLEMENT_DESIGNATION], ['objekt:h|2025-01', 'Abrechnung 2025 (zurückzufordern 119,00 €)']])
+  expect(settlementDesignationOptions(claims, 't1', '').map((o) => o.value)).toEqual([''])
+  // Zweite Durchsicht 1: Zeigt eine Zahlung auf den Posten, lässt er sich auch neu wählen.
+  expect(settlementDesignationOptions([{ tenancyId: 't1', designation: 'objekt:h|2025-01', label: 'Abrechnung 2025', openCents: 11900, dueCents: 0, designatedPayment: true }], 't1', '').map((o) => o.value)).toEqual(['', 'objekt:h|2025-01'])
+})
+
+test('B1: die Auswahl nennt einen Rest gegen das Ergebnis zurückzufordern bzw. zu erstatten', async () => {
+  const { settlementDesignationOptions } = await import('./paymentForm')
+  const claims = [
+    { tenancyId: 't1', designation: 'objekt:h|2024-01', label: 'Abrechnung 2024', openCents: -20000, dueCents: 10000 },
+    { tenancyId: 't1', designation: 'objekt:h|2025-01', label: 'Abrechnung 2025', openCents: 6900, dueCents: -5000 },
+    { tenancyId: 't1', designation: 'objekt:h|2023-01', label: 'Abrechnung 2023', openCents: -12000, dueCents: -12000 },
+  ]
+  expect(settlementDesignationOptions(claims, 't1', '').slice(1).map((o) => o.label.replace(/[\u00a0\u202f]/g, ' ')))
+    .toEqual(['Abrechnung 2024 (zu erstatten 200,00 €)', 'Abrechnung 2025 (zurückzufordern 69,00 €)', 'Abrechnung 2023 (offen 120,00 €)'])
+})
+
+// Durchsicht des Zweigs, B2: Eine zugeordnete Zahlung zählt ganz. Widerspricht ihre Richtung dem, was beim Posten ohne sie
+// offen ist, fragt das Mietkonto vorher; die Rückzahlung eines zu viel ausgezahlten Guthabens fragt nicht.
+test('B2: Rückfrage, wenn die Zahlung gegen den offenen Rest ihres Postens geht', async () => {
+  const { designationDirectionQuestion } = await import('./paymentForm')
+  const credit = { label: 'Abrechnung 2025', tenantName: 'Jonas Hartmann', openCents: -12000, payments: [] }
+  const q = designationDirectionQuestion(credit, { amountCents: 5000 })
+  expect(q?.confirmLabel).toBe('Trotzdem zuordnen')
+  expect(q?.message.replace(/[\u00a0\u202f]/g, ' ')).toBe('Für die Abrechnung 2025 schulden Sie Jonas Hartmann noch 120,00 €. Die Zahlung von Jonas Hartmann über 50,00 € zählt dort ganz; danach schulden Sie Jonas Hartmann 170,00 €. Gehört sie zu einer anderen Abrechnung oder ist sie eine Miete, wählen Sie bei „Für Abrechnung“ eine andere oder keine. Wurde die Abrechnung nach dieser Zahlung wieder geöffnet und neu abgeschlossen, ist die Zuordnung richtig.')
+  const back = { label: 'Abrechnung 2024', tenantName: 'Jonas Hartmann', openCents: 10000, payments: [] }
+  expect(designationDirectionQuestion(back, { amountCents: -5000 })?.message.replace(/[\u00a0\u202f]/g, ' ')).toBe('Für die Abrechnung 2024 schuldet Jonas Hartmann Ihnen noch 100,00 €. Die Auszahlung an Jonas Hartmann über 50,00 € zählt dort ganz; danach schuldet Jonas Hartmann Ihnen 150,00 €. Gehört sie zu einer anderen Abrechnung oder ist sie eine Miete, wählen Sie bei „Für Abrechnung“ eine andere oder keine. Wurde die Abrechnung nach dieser Zahlung wieder geöffnet und neu abgeschlossen, ist die Zuordnung richtig.')
+  const settled = { label: 'Abrechnung 2024', tenantName: 'Jonas Hartmann', openCents: 0, payments: [] }
+  expect(designationDirectionQuestion(settled, { amountCents: 3000 })?.message).toContain('ist sie ausgeglichen')
+  // In Richtung des Rests: keine Frage (Nachzahlung zahlen, Guthaben auszahlen, zu viel Ausgezahltes zurückzahlen).
+  expect(designationDirectionQuestion(back, { amountCents: 10000 })).toBeNull()
+  expect(designationDirectionQuestion(credit, { amountCents: -12000 })).toBeNull()
+  expect(designationDirectionQuestion({ ...credit, openCents: 6900 }, { amountCents: 6900 })).toBeNull()
+  // Beim Bearbeiten zählt der Rest ohne die Zahlung selbst: Die schon angerechnete Nachzahlung fragt nicht erneut.
+  const paid = { ...back, openCents: 0, payments: [{ paymentId: 'n', date: '2026-03-01', cents: 10000 }] }
+  expect(designationDirectionQuestion(paid, { id: 'n', amountCents: 10000 })).toBeNull()
+  expect(designationDirectionQuestion(undefined, { amountCents: 10000 })).toBeNull()
+})
+
+// Zweite Durchsicht, 8: Übersteigt eine zugeordnete Zahlung in derselben Richtung den offenen Rest, wird der Überschuss zu
+// erstatten bzw. zurückzufordern; das fragt vorher. Genau der Rest fragt nicht.
+test('Zweite Durchsicht 8: Rückfrage, wenn die Zahlung den offenen Rest übersteigt', async () => {
+  const { designationDirectionQuestion } = await import('./paymentForm')
+  const back = { label: 'Abrechnung 2024', tenantName: 'Jonas Hartmann', openCents: 10000, payments: [] }
+  expect(designationDirectionQuestion(back, { amountCents: 15000 })?.message.replace(/[\u00a0\u202f]/g, ' '))
+    .toContain('Für die Abrechnung 2024 schuldet Jonas Hartmann Ihnen noch 100,00 €. Die Zahlung von Jonas Hartmann über 150,00 € zählt dort ganz; danach schulden Sie Jonas Hartmann 50,00 €.')
+  const credit = { label: 'Abrechnung 2025', tenantName: 'Jonas Hartmann', openCents: -12000, payments: [] }
+  expect(designationDirectionQuestion(credit, { amountCents: -15000 })?.message.replace(/[\u00a0\u202f]/g, ' ')).toContain('danach schuldet Jonas Hartmann Ihnen 30,00 €')
+  expect(designationDirectionQuestion(back, { amountCents: 10000 })).toBeNull()
+  expect(designationDirectionQuestion(back, { amountCents: 4000 })).toBeNull()
+})

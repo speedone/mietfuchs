@@ -74,13 +74,16 @@ export function claimView(c: SettlementClaim): ClaimView {
     ? { text: credit ? 'erstattet' : 'beglichen', tone: 'green' }
     : c.openCents < 0
       ? payout === 0 ? { text: 'gleicht Rückstand aus', tone: 'neutral' } : { text: `${fmtEuro(payout)} zu erstatten`, tone: 'neutral' }
-      : { text: `${fmtEuro(open)} offen`, tone: 'red' }
+      // Zugeordnet zählt eine Auszahlung ganz (settlementClaims.ts, Regel 2): Ist das Guthaben nach dem Wiederöffnen
+      // kleiner oder weg, ist das zu viel Ausgezahlte zurückzufordern; „offen“ läse sich wie eine Nachzahlung.
+      : { text: `${fmtEuro(open)} ${c.dueCents - later <= 0 && c.payments.some((p) => p.cents < 0) ? 'zurückzufordern' : 'offen'}`, tone: 'red' }
   const sent = c.sentAt ? `versandt am ${fmtDate(c.sentAt)}` : `abgeschlossen am ${fmtDate(c.closedOn)}, ohne Versanddatum`
   const ended = c.tenancyEnd !== null && c.tenancyEnd < issuedOn(c) ? `, ausgezogen am ${fmtDate(c.tenancyEnd)}` : ''
   return {
     kind: credit ? 'credit' : 'backPayment',
     // Ergebnis 0 mit nachgezahlten Vorauszahlungen: Der Posten besteht nur aus ihnen; „Nachzahlung 0,00 €“ läse sich falsch.
-    result: c.dueCents === 0 && later > 0 ? 'Ergebnis ausgeglichen' : `${c.dueCents < 0 ? 'Guthaben' : 'Nachzahlung'} ${fmtEuro(Math.abs(c.dueCents))}`,
+    // Ebenso Ergebnis 0 nach dem Wiederöffnen, solange eine zugeordnete Zahlung auf den Posten zeigt (Durchsicht B4).
+    result: c.dueCents === 0 ? 'Ergebnis ausgeglichen' : `${c.dueCents < 0 ? 'Guthaben' : 'Nachzahlung'} ${fmtEuro(Math.abs(c.dueCents))}`,
     paid,
     ...(later > 0 ? { later: `Gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet: ${fmtEuro(later)}; sie stehen dem Mieter zu` } : {}),
     ...(offset > 0 ? { offset: offsetText(offset, payout) } : {}),
@@ -110,23 +113,19 @@ export function claimPaymentForm(c: SettlementClaim, date: string): PaymentForm 
     kind: 'settlement',
     designatedMonth: '',
     // § 366 Abs. 1 BGB: Wer in der Zeile dieser Abrechnung erfasst, meint diese (#763, Durchsicht M1). Ohne eigenes Ergebnis
-    // (nur nachgezahlte Vorauszahlungen, #790) nimmt der Server keine Bestimmung an; dann tilgt die Zahlung ohne sie.
-    designatedSettlement: c.dueCents !== 0 ? c.designation : '',
+    // (nur nachgezahlte Vorauszahlungen, #790) nimmt der Server keine Bestimmung an; dann tilgt die Zahlung ohne sie. Zeigt
+    // schon eine Zahlung auf den Posten (Ergebnis 0 nach dem Wiederöffnen), nimmt er sie an (zweite Durchsicht, 1).
+    designatedSettlement: c.dueCents !== 0 || c.designatedPayment ? c.designation : '',
   }
 }
 
-export const unassignedText = (u: UnassignedSettlementPayment, claims: readonly SettlementClaim[] = []): string => {
-  // Bestimmt für eine Abrechnung und mehr als dort offen (#763): Der Rest geht nicht still an eine andere.
-  const own = u.designatedSettlement ? claims.find((c) => c.designation === u.designatedSettlement && c.tenancyId === u.tenancyId) : undefined
-  if (own) {
-    return `${u.tenantName}: Von der Zahlung vom ${fmtDate(u.date)} sind ${fmtEuro(u.cents)} mehr, als für die ${own.label} offen war. ` +
-      'Mietfuchs rechnet sie keiner anderen Abrechnung an. Gilt der Betrag einer anderen, wählen Sie bei der Zahlung unter „Für Abrechnung“ keine Abrechnung oder teilen Sie sie auf zwei Zahlungen auf.'
-  }
-  return unassignedPlain(u)
-}
-const unassignedPlain = (u: UnassignedSettlementPayment): string =>
-  `${u.tenantName}: ${fmtEuro(u.cents)} vom ${fmtDate(u.date)} gehören zu keiner abgeschlossenen Abrechnung. ` +
-  'Das ist so, wenn die Abrechnung wieder geöffnet ist (nach dem erneuten Abschluss zählt der Betrag wieder), der Mieter mehr gezahlt hat als offen war oder die Abrechnung vor Mietfuchs lag.'
+// Ein Rest ohne Abrechnung (#763). Zugeordnete Zahlungen zählen immer ganz bei ihrer Abrechnung (settlementClaims.ts,
+// Regel 2); hier stehen nur Zahlungen ohne Zuordnung. Betrag ohne Vorzeichen, eine Auszahlung heißt so (Durchsicht B5/B6).
+export const unassignedText = (u: UnassignedSettlementPayment): string =>
+  `${u.tenantName}: ${u.cents < 0 ? 'An den Mieter ausgezahlte' : 'Gezahlte'} ${fmtEuro(Math.abs(u.cents))} vom ${fmtDate(u.date)} gehören zu keiner abgeschlossenen Abrechnung. ` +
+  'Das ist so, wenn die Abrechnung wieder geöffnet ist, mehr geflossen ist, als offen war, oder die Abrechnung vor Mietfuchs lag. ' +
+  'Gehört der Betrag zu einer Abrechnung, wählen Sie sie bei der Zahlung unter „Für Abrechnung“, sobald sie abgeschlossen ist; dann zählt er dort ganz, ' +
+  'auch wenn sich das Ergebnis seitdem geändert hat. Ohne diese Angabe zählt eine Zahlung des Mieters nur gegen eine Nachzahlung und eine Auszahlung nur gegen ein Guthaben.'
 
 // Cockpit: der Stand je Mieter einer abgeschlossenen Abrechnung des Objekts (nicht der Heizkostenabrechnung nach Weg d,
 // die eine eigene Seite hat). `null`, wenn es keinen Posten gibt (Ergebnis 0 oder noch nicht geladen).
@@ -156,7 +155,10 @@ export function offsetHints(claims: readonly SettlementClaim[]): string[] {
     const name = back.claim.tenantName
     const diff = back.cents + credit.cents
     const pays = diff > 0 ? `Zahlt ${name} nur die Differenz von ${fmtEuro(diff)}` : `Erstatten Sie nur die Differenz von ${fmtEuro(-diff)}`
-    return [`Bei ${name} sind eine Nachzahlung von ${fmtEuro(back.cents)} (${back.claim.label}) und ein Guthaben von ${fmtEuro(-credit.cents)} (${credit.claim.label}) offen. ` +
+    // Der Rest folgt nicht immer dem Ergebnis (zugeordnete Zahlung, Durchsicht B1): wie er heißt, sagt die Richtung beider.
+    const backWord = back.claim.dueCents > 0 ? 'eine Nachzahlung' : 'ein zurückzufordernder Betrag'
+    const creditWord = credit.claim.dueCents < 0 || (credit.claim.laterPrepaymentCents ?? 0) > 0 ? 'ein Guthaben' : 'ein zu erstattender Betrag'
+    return [`Bei ${name} sind ${backWord} von ${fmtEuro(back.cents)} (${back.claim.label}) und ${creditWord} von ${fmtEuro(-credit.cents)} (${credit.claim.label}) offen. ` +
       `${pays}, erfassen Sie zwei Zahlungen der Art „Abrechnung“: ${fmtEuro(back.cents)} für die ${back.claim.label} und ${fmtEuro(credit.cents)} für die ${credit.claim.label}.`]
   })
 }

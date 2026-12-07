@@ -54,7 +54,53 @@ test('#763: Cockpit nennt den Stand nur für die Abrechnung des Objekts in diese
 
 test('#763: ein nicht zugeordneter Betrag sagt, woran es liegen kann', () => {
   expect(plain(unassignedText({ paymentId: 'p', tenancyId: 't1', tenantName: 'Anna Becker', unitName: 'EG links', date: '2026-03-12', cents: 10000 })))
-    .toMatch(/^Anna Becker: 100,00 € vom 12\.03\.2026 gehören zu keiner abgeschlossenen Abrechnung\. .*wieder geöffnet/)
+    .toMatch(/^Anna Becker: Gezahlte 100,00 € vom 12\.03\.2026 gehören zu keiner abgeschlossenen Abrechnung\. .*wieder geöffnet/)
+})
+
+// Nach dem erneuten Abschluss zählt der Betrag nicht in jedem Fall wieder: ohne Zuordnung nur in Richtung des neuen
+// Ergebnisses (ein ausgezahltes Guthaben nicht gegen eine neue Nachzahlung). Der Satz verspricht das nicht mehr, er nennt
+// den Weg über „Für Abrechnung“.
+test('Wiedereröffnet: der Hinweis verspricht nicht, dass der Betrag nach dem Abschluss von selbst wieder zählt', () => {
+  const text = plain(unassignedText({ paymentId: 'p', tenancyId: 't1', tenantName: 'Anna Becker', unitName: 'EG links', date: '2026-04-01', cents: -11900 }))
+  expect(text).not.toMatch(/zählt der Betrag wieder\)/)
+  expect(text).toContain('„Für Abrechnung“')
+  expect(text).not.toMatch(/\u2014/)
+})
+
+// Durchsicht des Zweigs, B5/B6: kein negativer Betrag im Satz; eine Auszahlung heißt so.
+test('B5/B6: eine nicht zugeordnete Auszahlung steht ohne Minus und als ausgezahlt da', () => {
+  const text = plain(unassignedText({ paymentId: 'p', tenancyId: 't1', tenantName: 'Anna Becker', unitName: 'EG links', date: '2026-04-01', cents: -11900 }))
+  expect(text).toMatch(/^Anna Becker: An den Mieter ausgezahlte 119,00 € vom 01\.04\.2026 gehören zu keiner abgeschlossenen Abrechnung\./)
+  expect(text).not.toMatch(/-\d/)
+  expect(text).toContain('dann zählt er dort ganz')
+})
+
+// Durchsicht des Zweigs, B1: Eine zugeordnete Zahlung zählt ganz, der Rest kann das Vorzeichen des Ergebnisses wechseln.
+test('B1: Rest gegen die Richtung des Ergebnisses: zurückzufordern bzw. zu erstatten, Formular in Richtung des Rests', () => {
+  const payout = [{ paymentId: 'a', date: '2026-03-01', cents: -11900 }]
+  const credit = claim({ dueCents: -5000, openCents: 6900, payments: payout })
+  expect(plain(claimView(credit))).toMatchObject({ kind: 'credit', result: 'Guthaben 50,00 €', paid: 'erstattet oder verrechnet 119,00 € (01.03.2026)', badge: { text: '69,00 € zurückzufordern', tone: 'red' } })
+  expect(claimPaymentForm(credit, '2026-05-01')).toMatchObject({ amount: '69,00', designatedSettlement: 'objekt:h|2025-01' })
+  const zero = claim({ dueCents: 0, openCents: 11900, payments: payout })
+  expect(plain(claimView(zero))).toMatchObject({ result: 'Ergebnis ausgeglichen', badge: { text: '119,00 € zurückzufordern', tone: 'red' } })
+  // Ohne Ergebnis nimmt der Server keine Bestimmung an (wie bei nachgezahlten Vorauszahlungen).
+  expect(claimPaymentForm(zero, '2026-05-01')).toMatchObject({ amount: '119,00', designatedSettlement: '' })
+  const back = claim({ dueCents: 10000, openCents: -20000, payments: [{ paymentId: 'n', date: '2026-03-01', cents: 30000 }] })
+  expect(plain(claimView(back))).toMatchObject({ kind: 'backPayment', paid: 'gezahlt 300,00 € (01.03.2026)', badge: { text: '200,00 € zu erstatten', tone: 'neutral' } })
+  expect(claimPaymentForm(back, '2026-05-01')).toMatchObject({ amount: '-200,00', designatedSettlement: 'objekt:h|2025-01' })
+})
+
+// Zweite Durchsicht 1: Ergebnis 0 und eine zugeordnete Auszahlung: Der Server nimmt die Bestimmung an, das Formular setzt sie.
+test('Zweite Durchsicht 1: „Zahlung erfassen“ bestimmt einen Posten mit Ergebnis 0, auf den eine Zahlung zeigt', () => {
+  const zero = claim({ dueCents: 0, openCents: 11900, designatedPayment: true, payments: [{ paymentId: 'a', date: '2026-03-01', cents: -11900 }] })
+  expect(claimPaymentForm(zero, '2026-05-01')).toMatchObject({ amount: '119,00', designatedSettlement: 'objekt:h|2025-01' })
+})
+
+test('B1: Ausgleich zweier Posten nennt einen zurückzufordernden Betrag nicht Nachzahlung', async () => {
+  const { offsetHints } = await import('./settlementClaimsView')
+  const over = claim({ dueCents: -5000, openCents: 6900, payments: [{ paymentId: 'a', date: '2026-03-01', cents: -11900 }] })
+  const credit = claim({ key: 'objekt:h|2024-01|t1', designation: 'objekt:h|2024-01', label: 'Abrechnung 2024', dueCents: -12000, openCents: -12000 })
+  expect(offsetHints([over, credit]).map(plain)[0]).toMatch(/^Bei Jonas Hartmann sind ein zurückzufordernder Betrag von 69,00 € \(Abrechnung 2025\) und ein Guthaben von 120,00 € \(Abrechnung 2024\) offen\./)
 })
 
 test('#763 K5: Guthaben und Nachzahlung desselben Mieters offen: ein Satz, wie die Differenz zu buchen ist', async () => {

@@ -76,3 +76,38 @@ test('#790 dritte Durchsicht S1: nachgezahlte Vorauszahlungen stehen als eigene 
   ])
   expect(v.openCents).toBe(5000)
 })
+
+// Wiedereröffnet mit umgekehrtem Ergebnis: Das ausgezahlte Guthaben (119 €) gehört zur Abrechnung, die neue Nachzahlung
+// ist 104 €, offen sind 223 € (Zahl des Servers). Der Brief nennt die Auszahlung als solche, nicht als „-119,00 € verbucht“.
+test('Wiedereröffnet: eine Auszahlung an den Mieter steht als Auszahlung im Brief, offen ist die Zahl des Servers', () => {
+  const v = view({ dueCents: 10400, openCents: 22300, payments: [{ paymentId: 'a', date: '2026-04-01', cents: -11900 }] })
+  expect(plain(v.paragraphs[0] ?? '')).toBe('aus der Abrechnung 2025 für EG rechts, Lindenweg 12, 12345 Musterstadt, versandt am 20.02.2026, ergab sich für Sie eine Nachzahlung von 104,00 €. ' +
+    'Bis zum 15.05.2026 sind an Sie 119,00 € ausgezahlt worden, die zu dieser Abrechnung gehören. Offen sind damit noch 223,00 €.')
+  expect(v.rows).toEqual([{ label: 'Nachzahlung aus der Abrechnung 2025', cents: 10400 }, { label: 'Auszahlung an Sie vom 01.04.2026', cents: 11900 }])
+  expect(v.openCents).toBe(22300)
+  // Beides zusammen: gezahlt und ausgezahlt je für sich.
+  const both = view({ dueCents: 10400, openCents: 17300, payments: [{ paymentId: 'a', date: '2026-04-01', cents: -11900 }, { paymentId: 'b', date: '2026-05-02', cents: 5000 }] })
+  expect(plain(both.paragraphs[0] ?? '')).toContain('Bis zum 15.05.2026 sind dazu 50,00 € verbucht und an Sie 119,00 € ausgezahlt worden, die zu dieser Abrechnung gehören. Offen sind damit noch 173,00 €.')
+})
+
+// Durchsicht des Zweigs, B1: Guthaben 119 € ausgezahlt (zugeordnet), nach dem Wiederöffnen Guthaben 50 €. Zurückzuzahlen
+// sind 69 €; der Brief nennt kein „Nachzahlung“, sondern das Guthaben, die Auszahlung und den Unterschied.
+test('B1: zu viel ausgezahltes Guthaben: eigener Satz statt Nachzahlung, Ergebnis 0 ebenso', () => {
+  const v = view({ dueCents: -5000, openCents: 6900, payments: [{ paymentId: 'a', date: '2026-04-01', cents: -11900 }] })
+  expect(remindable({ openCents: 6900 })).toBe(true)
+  expect(plain(v.subject)).toMatch(/^Zahlungserinnerung: Rückzahlung aus der Abrechnung 2025\n/)
+  expect(plain(v.paragraphs[0] ?? '')).toBe('aus der Abrechnung 2025 für EG rechts, Lindenweg 12, 12345 Musterstadt, versandt am 20.02.2026, ergab sich für Sie ein Guthaben von 50,00 €. ' +
+    'Bis zum 15.05.2026 sind an Sie 119,00 € ausgezahlt worden, die zu dieser Abrechnung gehören. Zurückzuzahlen sind damit 69,00 €.')
+  expect(v.paragraphs.join(' ')).not.toMatch(/Nachzahlung/)
+  // Zweite Durchsicht, 7: neutral, ohne zu behaupten, die Abrechnung sei berichtigt worden (das weiß der Posten nicht)
+  expect(plain(v.paragraphs[0] ?? '')).not.toMatch(/berichtigt|wieder geöffnet/)
+  expect(v.tableLabel).toBe('Guthaben, Auszahlungen und Zahlungen')
+  expect(view().tableLabel).toBe('Nachzahlung und Zahlungen')
+  expect(v.rows).toEqual([{ label: 'Guthaben aus der Abrechnung 2025', cents: -5000 }, { label: 'Auszahlung an Sie vom 01.04.2026', cents: 11900 }])
+  const zero = view({ dueCents: 0, openCents: 11900, payments: [{ paymentId: 'a', date: '2026-04-01', cents: -11900 }] })
+  expect(plain(zero.paragraphs[0] ?? '')).toContain('ergab sich für Sie weder eine Nachzahlung noch ein Guthaben. Bis zum 15.05.2026 sind an Sie 119,00 € ausgezahlt worden, die zu dieser Abrechnung gehören. Zurückzuzahlen sind damit 119,00 €.')
+  expect(zero.rows[0]).toEqual({ label: 'Ergebnis der Abrechnung 2025', cents: 0 })
+  // Seitenfenster und Aufstellung: kein „Nachzahlung -50,00 €“
+  expect([plain(v.summary), v.openLabel]).toEqual(['Abrechnung 2025: Guthaben 50,00 €, zurückzuzahlen 69,00 €.', 'Zurückzuzahlen'])
+  expect([plain(view().summary), view().openLabel]).toEqual(['Abrechnung 2025: Nachzahlung 300,00 €, offen 200,00 €.', 'Offen'])
+})

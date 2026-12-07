@@ -681,12 +681,15 @@ export type SettlementClaim = {
   // Rückstand im Mietkonto desselben Mietverhältnisses ausgleicht (höchstens dessen Höhe, je Mietverhältnis einmal
   // verteilt, die jüngste Abrechnung zuerst). Auszuzahlen ist nur der Rest. Fehlt ohne Rückstand oder ohne Guthaben.
   rentArrearsOffsetCents?: number
+  // Eine Zahlung ist diesem Posten zugeordnet. Ein Posten lässt sich bestimmen, wenn er ein Ergebnis hat oder dies gilt
+  // (Ergebnis 0 nach dem Wiederöffnen, zweite Durchsicht 1). Fehlt sonst.
+  designatedPayment?: true
 }
 
 // Teile von Zahlungen der Art „Abrechnung“, die keiner abgeschlossenen Abrechnung zuzuordnen sind (die Abrechnung ist
-// wieder geöffnet, liegt vor Mietfuchs oder der Mieter hat mehr gezahlt).
-// `designatedSettlement`: Die Zahlung ist für diese Abrechnung bestimmt und übersteigt, was dort offen war.
-export type UnassignedSettlementPayment = { paymentId: string; tenancyId: string; tenantName: string; unitName: string; date: string; cents: number; designatedSettlement?: string }
+// wieder geöffnet, liegt vor Mietfuchs oder der Mieter hat mehr gezahlt). Nur Zahlungen ohne Zuordnung: Eine zugeordnete
+// zählt immer ganz bei ihrer Abrechnung.
+export type UnassignedSettlementPayment = { paymentId: string; tenancyId: string; tenantName: string; unitName: string; date: string; cents: number }
 
 // Zahlungen, die für eine Abrechnung bestimmt sind, die es (so) nicht mehr gibt: wieder geöffnet, Zeitraum gelöscht oder
 // ohne Posten für dieses Mietverhältnis. Sie gelten als unbestimmt (älteste Abrechnung zuerst).

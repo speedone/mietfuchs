@@ -307,11 +307,17 @@ Entschieden am 30.11.2026, umgesetzt auf `feat/nachzahlung-offener-posten`.
   Rückstand und ist der Betrag kleiner als eine offene Nachzahlung, schlägt Mietfuchs „Abrechnung“ vor (gelb,
   „Teilzahlung auf …“), nicht „Miete, Betrag weicht vom Soll ab“. Eine Teilzahlung reserviert die Abrechnung nicht.
 - **Wiederöffnen und neuer Abschluss**: Wieder geöffnet verschwindet der Posten, gebuchte Zahlungen stehen als nicht
-  zugeordnet mit dem Satz, warum; nach dem neuen Abschluss rechnen sie gegen das neue Ergebnis.
+  zugeordnet mit dem Satz, warum; nach dem neuen Abschluss rechnen sie gegen das neue Ergebnis. Eine dieser Abrechnung
+  zugeordnete Zahlung zählt immer ganz bei ihr, in jeder Richtung (ausgezahltes Guthaben, neu eine Nachzahlung: offen
+  sind Nachzahlung plus Ausgezahltes; neu ein kleineres Guthaben oder 0: das zu viel Ausgezahlte ist zurückzufordern;
+  spiegelbildlich bei einer gezahlten Nachzahlung zu erstatten). Der Posten bleibt auch mit Ergebnis 0, solange eine
+  zugeordnete Zahlung auf ihn zeigt. Eine Zahlung ohne Zuordnung zählt nur in Richtung des Rests, ihr Überschuss bleibt
+  nicht zugeordnet. Vor einer Zuordnung gegen den offenen Rest fragt das Mietkonto (Nachtrag 06.12.2026).
 - **Mietkonto**: Karte „Nachzahlungen und Guthaben aus Abrechnungen“, im Jahr, in dem der Zeitraum endet (die
   Seitenleiste zeigt nach dem Abschluss meist noch dieses), im Jahr des Versands (ohne Versanddatum des Abschlusses), im Jahr einer Zahlung und, bis zum laufenden Jahr, solange offen (`claimsForYear`). Damit steht ein
   ausgezogener Mieter im Folgejahr da. Ohne Posten fehlt die Karte. Je Posten „Zahlung erfassen“ (Art „Abrechnung“, der
-  offene Rest, ein Guthaben mit Minus) und bei offener Nachzahlung „Zahlungserinnerung …“.
+  offene Rest, ein Guthaben mit Minus) und, wenn der Mieter etwas schuldet (offene Nachzahlung oder zu viel ausgezahltes
+  Guthaben), „Zahlungserinnerung …“.
 - **Zahlungserinnerung**: ein sachlicher Brief mit Tatsachen aus Mietfuchs (Ergebnis, verbuchte Zahlungen, offener Rest)
   und einer Bitte um Zahlung bis zu einem Tag, den der Vermieter wählt (Vorgabe zwei Wochen), mit Konto und
   Verwendungszweck. **Keine Rechtsaussage**: kein Verzug, keine Zinsen, keine Kosten oder Mahngebühren, keine Kündigung,

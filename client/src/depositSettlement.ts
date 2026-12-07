@@ -50,7 +50,11 @@ export function depositSettlement(
     if (b === 0) return turned === null ? 'ausgeglichen' : `ausgeglichen; ${turned}${offset}`
     const result = b > 0 ? `Guthaben ${fmtEuro(b)}` : `Nachzahlung ${fmtEuro(-b)}`
     if (turned !== null) return `${result}, ${b > 0 ? 'ausgezahlt' : 'bezahlt'}; ${turned}${offset}`
-    if (open !== 0 && (laterCents > 0 || Math.abs(open) > Math.abs(b))) return `${result}, offen ${fmtEuro(Math.abs(open))} (mit nachgezahlten Vorauszahlungen)${offset}`
+    // Ein größerer Rest ohne nachgezahlte Vorauszahlungen kommt aus einer zugeordneten Zahlung, die ganz zählt (zweite
+    // Durchsicht, 3): beim Guthaben eine Zahlung des Mieters, bei der Nachzahlung eine Auszahlung an ihn.
+    const why = laterCents > 0 ? 'mit nachgezahlten Vorauszahlungen'
+      : b > 0 ? 'mit einer Zahlung des Mieters, die dieser Abrechnung zugeordnet ist' : 'mit einer Auszahlung an den Mieter, die dieser Abrechnung zugeordnet ist'
+    if (open !== 0 && (laterCents > 0 || Math.abs(open) > Math.abs(b))) return `${result}, offen ${fmtEuro(Math.abs(open))} (${why})${offset}`
     return `${result}, ${open === 0 ? 'erledigt' : open === b ? 'noch offen' : `davon offen ${fmtEuro(Math.abs(open))}`}${offset}`
   }
   return {

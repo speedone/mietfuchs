@@ -163,3 +163,44 @@ test('#790 achte Durchsicht: Ausgleich ist Anzeige, kein Knopf zum Verrechnen un
   expect(within(table).queryByRole('button', { name: /Zahlung erfassen/ })).toBeNull()
   expect(plain(table.textContent)).toContain('gleicht Rückstand aus')
 })
+
+// Durchsicht des Zweigs, B2: Eine zugeordnete Zahlung zählt ganz. Eine Auszahlung, der Abrechnung mit offener Nachzahlung
+// zugeordnet, fragt vorher; abgebrochen wird nichts gesendet, bestätigt wird gespeichert.
+test('B2: Auszahlung gegen die offene Nachzahlung fragt vor dem Speichern', async () => {
+  shell()
+  const table = await screen.findByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })
+  fireEvent.click(within(table).getByRole('button', { name: /Zahlung erfassen/ }))
+  const amount = await screen.findByLabelText(/Betrag/)
+  fireEvent.change(amount, { target: { value: '-50,00' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  const dialog = (await screen.findByText(/schuldet Jonas Hartmann Ihnen noch 200,00/)).closest('.dialog')
+  if (!(dialog instanceof HTMLElement)) return expect.fail('keine Rückfrage')
+  expect(plain(dialog.textContent)).toContain('Zahlung dieser Abrechnung zuordnen?')
+  fireEvent.click(within(dialog).getByRole('button', { name: /^Abbrechen$/i }))
+  await waitFor(() => expect(screen.queryByText(/schuldet Jonas Hartmann Ihnen noch 200,00/)).toBeNull())
+  expect(sent).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Trotzdem zuordnen' }))
+  await waitFor(() => expect(sent.find((x) => x.method === 'POST')?.body).toMatchObject({ amountCents: -5000, designatedSettlement: `objekt:objekt-1|${YEAR - 1}-01` }))
+})
+
+// Zweite Durchsicht, 5 und 8: Ändert sich nur der Betrag einer schon zugeordneten Zahlung, fragt das Mietkonto ebenso;
+// 400 € statt 100 € bei einer Nachzahlung von 300 € (davon 200 € offen) gehen über das Offene hinaus.
+test('Zweite Durchsicht 5: neuer Betrag einer zugeordneten Zahlung über dem Offenen fragt vor dem Speichern', async () => {
+  const designation = `objekt:objekt-1|${YEAR - 1}-01`
+  const base = globalThis.fetch as (url: string, init?: RequestInit) => Promise<Response>
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if ((url.split('?')[0] ?? url) === '/api/payments' && (init?.method ?? 'GET') === 'GET') {
+      return new Response(JSON.stringify([{ id: 'p1', tenancyId: 't0', date: `${YEAR}-03-10`, amountCents: 10000, kind: 'settlement', designatedSettlement: designation }]), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    return base(url, init)
+  })
+  shell()
+  fireEvent.click(await screen.findByRole('button', { name: `Zahlung vom 10.03.${YEAR} bearbeiten` }))
+  const amount = await screen.findByLabelText(/Betrag/)
+  fireEvent.change(amount, { target: { value: '400,00' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  expect(plain((await screen.findByText(/schuldet Jonas Hartmann Ihnen noch 300,00/)).textContent)).toContain('danach schulden Sie Jonas Hartmann 100,00 €')
+  fireEvent.click(await screen.findByRole('button', { name: 'Trotzdem zuordnen' }))
+  await waitFor(() => expect(sent.find((x) => x.method === 'PUT')?.body).toMatchObject({ amountCents: 40000 }))
+})
