@@ -45,10 +45,32 @@ test('Ein Stand eines neueren oder unlesbaren Formats wirft, statt still 0 zu er
   }
 })
 
-test('Die Stände der Fixtures stammen von vor der Kennung und lesen sich als Format 0', () => {
+// Bis 0.19.0 schrieb keine Version die Kennung; 0.21.0 schreibt Format 1 mit ihrer Version (Integrationsdurchsicht Daten
+// S1-10, 3: die Fixtures aus 0.21.0 kamen dazu). Format 2 entsteht erst mit der Umsatzsteuer und steht in keiner Fixture.
+const STAMPED_SINCE = [0, 21, 0]
+const versionParts = (fixture: string): number[] => (fixture.split('+')[0] ?? fixture).split('.').map(Number)
+const stampedVersion = (fixture: string): boolean => {
+  const v = versionParts(fixture)
+  for (let i = 0; i < 3; i++) if ((v[i] ?? 0) !== (STAMPED_SINCE[i] ?? 0)) return (v[i] ?? 0) > (STAMPED_SINCE[i] ?? 0)
+  return true
+}
+test('Die Stände der Fixtures: bis 0.19.0 ohne Kennung (Format 0), ab 0.21.0 Format 1 mit der Version', () => {
   const stands = releaseFixtures().flatMap(frozenStandsOf)
-  assert.ok(stands.length > 0)
-  for (const s of stands) assert.equal(frozenFormatOf(s.settlement), 0, `${s.fixture}/${s.table}/${s.period}`)
+  assert.ok(stands.some((s) => !stampedVersion(s.fixture)), 'ein Stand ohne Kennung')
+  assert.ok(stands.some((s) => stampedVersion(s.fixture)), 'ein Stand mit Kennung')
+  for (const s of stands) {
+    const where = `${s.fixture}/${s.table}/${s.period}`
+    if (!stampedVersion(s.fixture)) {
+      assert.equal(frozenFormatOf(s.settlement), 0, where)
+      continue
+    }
+    assert.equal(frozenFormatOf(s.settlement), 1, where)
+    const stand = s.settlement as Record<string, unknown>
+    assert.equal(stand[FROZEN_VERSION_FIELD], s.fixture.split('+')[0], where)
+    const plain = Object.fromEntries(Object.entries(stand).filter(([k]) => k !== FROZEN_FORMAT_FIELD && k !== FROZEN_VERSION_FIELD))
+    assert.equal(frozenFormatOf(plain), 0, where)
+    assert.deepEqual(frozenSettlementOf(s.settlement), frozenSettlementOf(plain), `${where}: Format 1 liest sich wie Format 0`)
+  }
 })
 
 // Was an einem Eintrag nicht stimmt: Ein Format ab 2 braucht einen Schritt, den diese Version mitbringt und den keine
