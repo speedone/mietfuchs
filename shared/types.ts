@@ -398,6 +398,7 @@ export type RentLetterTemplates = {
 }
 // Die eingefrorenen Eingaben und die Rechnung eines Verlangens (JSON wie ein Abschluss), für Nachdruck und Prüfung: Das
 // Schreiben druckt nur hieraus, nie aus dem heutigen Bestand.
+export type AnnouncedPrepayment = { cents: number; from: string; heatingCents?: number } | { neutral: true }
 export type RentIncreaseBasis = {
   version: 1
   letterDate: string // 'JJJJ-MM-TT', der Tag des Entwurfs und Datum des Briefs
@@ -415,7 +416,12 @@ export type RentIncreaseBasis = {
   inclusive: boolean // die Kaltmiete enthält Betriebskosten (`costModel` oder `heatingModel` `inclusive`)
   // Monatliche Vorauszahlungen bzw. Pauschale im Monat des Wirksamwerdens; das Schreiben nennt sie als unverändert.
   // Stellplatz als eigener Posten (#829): seine Miete im Monat des Wirksamwerdens; fehlt ohne eigenen Posten.
-  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number; parkingCents?: number; parkingLabel?: string }
+  // Durchsicht S2: `heatingCents` ist der Teil für die Heizung, wenn die Ankündigung ihn nannte; `{ neutral: true }`: die
+  // Ankündigung ist erst nach dem Wirksamwerden übernommen, der Satz nennt dann keinen Betrag.
+  // Praxistest 0.22: `announced` ist eine mit der Abrechnung angekündigte Anpassung der Vorauszahlung (Betrag insgesamt, ab
+  // Monat), die beim Anlegen noch nicht in der Staffel stand oder erst nach dem Wirksamwerden beginnt; dann nennt das
+  // Schreiben sie statt „bleiben unverändert“.
+  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number; parkingCents?: number; parkingLabel?: string; announced?: AnnouncedPrepayment }
   // Die Rechnung zum tatsächlichen Zugang, eingefroren beim Versand (vorher `null`). Sie nennt dieselben Zahlen und Fristen
   // wie `plan`, sonst lehnt der Versand ab (rentIncreaseSave.ts); nur Zugang und Tag der Rechnung weichen ab.
   sentPlan: RentIncreasePlan | null
@@ -1682,6 +1688,10 @@ export type Statement = {
   // Art der Einheit am Ende des Zeitraums (#316, shared/unitKind.ts), nur wenn gewählt: Gewerbe, Stellplatz und Lager
   // bekommen kein Anschreiben nach § 560 BGB und Gewerbe keine Bescheinigung nach § 35a EStG. Ohne Wahl fehlt das Feld.
   unitKind?: UnitKind
+  // Durchsicht S3: Beschriftungen des Kopfs, eingefroren mit dem Abschluss, nur bei Gewerbe, Stellplatz und Lager
+  // (Praxistest 0.22): das Wort für die Einheit, das für die Fläche, und Personen nur, wenn eine Zeile nach Personen
+  // verteilt. Ein Stand ohne das Feld druckt den Kopf wie bisher („Wohnung“, „Wohnfläche“, Personen).
+  headLabels?: { unit: string; area: string; persons: boolean }
   // Was der Mieter trägt, netto, steuerfrei und mit Steuer (#316, Spezifikation 5.5). Noch ohne Erzeuger (ab Plan S1-5);
   // Leser nehmen `chargeOf` aus shared/vat.ts, das für einen Stand ohne das Feld aus den alten Feldern liest.
   charge?: StatementCharge

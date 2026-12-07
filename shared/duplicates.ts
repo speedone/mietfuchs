@@ -15,7 +15,7 @@ import { HEATING_CATEGORY } from './heating.ts'
 import { heatingKindOf } from './heatingKind.ts'
 
 export type DuplicateItem = Pick<CostItem, 'id' | 'period' | 'category' | 'description'> &
-  Partial<Pick<CostItem, 'propertyId' | 'vendor' | 'invoiceFile' | 'amountCents' | 'sourceId' | 'serviceFrom' | 'serviceTo' | 'key' | 'directUnitId' | 'heatingPart'>>
+  Partial<Pick<CostItem, 'propertyId' | 'vendor' | 'invoiceFile' | 'amountCents' | 'sourceId' | 'serviceFrom' | 'serviceTo' | 'key' | 'directUnitId' | 'heatingPart' | 'invoiceDate' | 'fuelDeliveryId'>>
 
 export type CostQuery = {
   propertyId?: string | null
@@ -33,6 +33,9 @@ export type CostQuery = {
   directUnitId?: string | null
   // Teil der Heizkosten, wenn bekannt (#721, `heatingLinked`).
   heatingPart?: CostItem['heatingPart'] | null
+  // Rechnungsdatum, wenn bekannt (Praxistest 0.22, `separateDeliveries`).
+  invoiceDate?: string | null
+  fuelDeliveryId?: string | null
   // Die Position selbst, wenn nach einer schon gespeicherten gefragt wird
   excludeId?: string
 }
@@ -101,7 +104,24 @@ const mayBeFuel = (part: CostItem['heatingPart'] | null | undefined, description
   const kind = heatingKindOf(description)
   return kind === null || kind === 'fuel'
 }
+// Praxistest 0.22: Ein gelieferter Brennstoff (Heizöl, Pellets, Flüssiggas, Holz, Kohle) kommt oft mehrmals im Jahr, vom
+// selben Lieferanten und unter derselben Beschreibung. Zwei solche Positionen mit verschiedenem Betrag sind zwei
+// Lieferungen, wenn beide ein Rechnungsdatum tragen und es verschieden ist, oder wenn sie mit verschiedenen Lieferungen
+// der Seite Heizkosten verknüpft sind; dann verbindet nichts außer demselben Betrag. Die Schätzung aus dem Vorjahr hat
+// weder Datum noch Lieferung, dieselbe Rechnung brutto gegen netto dasselbe Datum, und Gas oder Fernwärme (Abschläge gegen
+// Jahresrechnung) sind keine Lieferung: Dort bleibt es bei der Rückfrage. Die Menge im Text zählt nicht, denn die
+// Schätzung aus dem Vorjahr trägt die Menge des Vorjahres.
+const DELIVERED = /heizöl|(^|[^\p{L}])öl|pellet|flüssiggas|propan|hackschnitzel|scheitholz|brennholz|(^|[^\p{L}])holz|kohle|(^|[^\p{L}])koks/u
+function separateDeliveries(i: DuplicateItem, q: CostQuery): boolean {
+  const delivered = (d: string | null | undefined) => DELIVERED.test((d ?? '').normalize('NFC').toLowerCase())
+  if (!delivered(i.description) || !delivered(q.description)) return false
+  if (i.amountCents == null || q.amountCents == null || i.amountCents === q.amountCents) return false
+  const otherDate = !!i.invoiceDate && !!q.invoiceDate && i.invoiceDate !== q.invoiceDate
+  const otherDelivery = !!i.fuelDeliveryId && !!q.fuelDeliveryId && i.fuelDeliveryId !== q.fuelDeliveryId
+  return otherDate || otherDelivery
+}
 function heatingLinked(i: DuplicateItem, q: CostQuery): boolean {
+  if (separateDeliveries(i, q)) return false
   if (similar(i.description, q.description) || similar(i.vendor, q.vendor)) return true
   if (i.amountCents != null && q.amountCents != null && i.amountCents !== 0 && i.amountCents === q.amountCents) return true
   return mayBeFuel(i.heatingPart, i.description) && mayBeFuel(q.heatingPart, q.description)
@@ -169,7 +189,7 @@ export function invoicesOf<T extends DuplicateItem>(group: readonly T[], receipt
 
 const queryOf = (i: DuplicateItem, period: PeriodKey = i.period): CostQuery => ({
   propertyId: i.propertyId, period, category: i.category, description: i.description, vendor: i.vendor, amountCents: i.amountCents, excludeId: i.id,
-  key: i.key, directUnitId: i.directUnitId, heatingPart: i.heatingPart,
+  key: i.key, directUnitId: i.directUnitId, heatingPart: i.heatingPart, invoiceDate: i.invoiceDate, fuelDeliveryId: i.fuelDeliveryId,
 })
 
 // Die Gruppen möglicher Doppelungen eines Zeitraums, für den Hinweis der Abrechnung: zwei oder mehr

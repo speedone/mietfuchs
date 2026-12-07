@@ -94,7 +94,7 @@ export function fixedPartsNote(kind: RentIncreaseKind): string {
 // Vorauszahlungen sagt das Urteil nichts; der Satz dazu ist ein Rat. Bei der Indexmiete gilt § 557b Abs. 3 BGB.
 export function freeTextHint(kind: RentIncreaseKind): string {
   return kind === 'comparison'
-    ? 'Freie Texte dürfen kein Angebot enthalten, die Mietstruktur zu ändern, etwa in der Miete enthaltene Betriebskosten künftig gesondert umzulegen: Ist das Verlangen untrennbar mit einem solchen Angebot verbunden, fehlt ihm die ausreichende Begründung (BGH, Urteil vom 16.12.2020, VIII ZR 108/20, Rn. 18). Das Schreiben nennt die Vorauszahlungen als unverändert; ein freier Text sollte dem nicht widersprechen.'
+    ? 'Freie Texte dürfen kein Angebot enthalten, die Mietstruktur zu ändern, etwa in der Miete enthaltene Betriebskosten künftig gesondert umzulegen: Ist das Verlangen untrennbar mit einem solchen Angebot verbunden, fehlt ihm die ausreichende Begründung (BGH, Urteil vom 16.12.2020, VIII ZR 108/20, Rn. 18). Das Schreiben ändert die Vorauszahlungen nicht; ein freier Text sollte dem nicht widersprechen.'
     : 'Freie Texte dürfen den festen Angaben nicht widersprechen: Die Erklärung muss die eingetretene Änderung des Preisindexes und die Miete oder die Erhöhung in einem Geldbetrag angeben (§ 557b Abs. 3 BGB). Ändern Sie in diesem Schreiben nichts weiter am Vertrag, etwa die Mietstruktur oder die Vorauszahlungen.'
 }
 

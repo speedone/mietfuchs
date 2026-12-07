@@ -13,7 +13,7 @@ import { effectiveLandlord, footerLine, recipientLines, returnLine } from './lan
 import { rateAtMonth } from './monthRate.ts'
 import { secondPrepaymentLabel } from './heatingModel.ts'
 import { addMonths, monthName } from './monthlyInfo.ts'
-import { isNonResidential } from './unitKind.ts'
+import { isNonResidential, unitNounOf } from './unitKind.ts'
 
 export type LetterBlockInfo = { id: LetterBlock; label: string; when: string; multiline: boolean }
 
@@ -671,7 +671,9 @@ function takenStageHolds(t: LetterTenancy | undefined, taken: TakenStep, heating
 const ADJUST_NORM = 'gemäß § 560 Abs. 4 BGB'
 function commercialTexts(texts: Record<LetterBlock, string>, kind: UnitKind | null): Record<LetterBlock, string> {
   if (!isNonResidential(kind)) return texts
-  return { ...texts, adjustSuggestion: texts.adjustSuggestion.replace(ADJUST_NORM, 'nach Ihrem Vertrag'), adjustCustom: texts.adjustCustom.replace(ADJUST_NORM, 'nach Ihrem Vertrag') }
+  // Praxistest 0.22: Der Betreff nennt die Art statt „Wohnung“, auch in eigenen Texten, die die Vorgabe wörtlich enthalten.
+  const subject = texts.subject.replace('Wohnung {Wohnung}', `${unitNounOf(kind)} {Wohnung}`)
+  return { ...texts, subject, adjustSuggestion: texts.adjustSuggestion.replace(ADJUST_NORM, 'nach Ihrem Vertrag'), adjustCustom: texts.adjustCustom.replace(ADJUST_NORM, 'nach Ihrem Vertrag') }
 }
 // Steuernummer oder USt-IdNr. des Vermieters für die Rechnung (#316): am Objekt abweichend, sonst die der Einstellungen;
 // die Steuernummer vor der USt-IdNr. (§ 14 Abs. 4 Nr. 2 UStG nennt beide als gleichwertig).

@@ -5,6 +5,7 @@
 // der Kostenvergleich, die Abrechnung als Ganzes), bleibt es bei der Seite. Ohne DOM prüfbar (jumpTargets.test.ts).
 import type { NoticeSubject } from './types'
 import type { JumpTarget } from './focus'
+import { MISSING_LANDLORD_ADDRESS, MISSING_LANDLORD_NAME, MISSING_TAX_ID } from '../../shared/invoiceAddress.ts'
 
 export const NEW_UNIT_TARGET: JumpTarget = { kind: 'new', what: 'unit' }
 export const NEW_TENANCY_TARGET: JumpTarget = { kind: 'new', what: 'tenancy' }
@@ -20,6 +21,9 @@ export const SENT_AT_TARGET: JumpTarget = { kind: 'section', section: 'sentAt' }
 export const TAX_HEADER_TARGET: JumpTarget = { kind: 'property', part: 'tax' }
 export const LANDLORD_SETTINGS_TARGET: JumpTarget = { kind: 'section', section: 'landlord' }
 export const PROPERTY_LANDLORD_TARGET: JumpTarget = { kind: 'property', part: 'landlord' }
+// Die Karte „Umsatzsteuer“ der Einstellungen bzw. die eigenen Angaben zur Umsatzsteuer am Objekt (Steuernummer, Praxistest 0.22)
+export const VAT_SETTINGS_TARGET: JumpTarget = { kind: 'section', section: 'vat' }
+export const PROPERTY_VAT_TARGET: JumpTarget = { kind: 'property', part: 'vat' }
 export const AI_SETTINGS_TARGET: JumpTarget = { kind: 'section', section: 'ai' }
 // „So aktualisieren Sie“: die Anleitung steht in der Karte „Über Mietfuchs“
 export const UPDATE_GUIDE_TARGET: JumpTarget = { kind: 'section', section: 'about' }
@@ -49,4 +53,19 @@ export function senderFix(own: boolean): { tab: 'stammdaten' | 'einstellungen'; 
   return own
     ? { tab: 'stammdaten', label: 'Hier beheben → Stammdaten', focus: PROPERTY_LANDLORD_TARGET }
     : { tab: 'einstellungen', label: 'Hier beheben → Einstellungen', focus: LANDLORD_SETTINGS_TARGET }
+}
+
+// „Rechnung noch nicht ausgestellt“ (Praxistest 0.22): Fehlen Angaben des Vermieters, führt je ein Knopf zu ihrem Feld,
+// erkannt an den Sätzen des Servers (shared/invoiceAddress.ts). Die Steuernummer steht am Objekt, wenn es eigene Angaben
+// zur Umsatzsteuer führt, sonst in den Einstellungen; Name und Anschrift wie beim fehlenden Absender.
+export type InvoiceDataFix = { tab: 'stammdaten' | 'einstellungen'; label: string; focus: JumpTarget }
+export function invoiceDataFixes(text: string, own: { ownVat: boolean; ownLandlord: boolean }): InvoiceDataFix[] {
+  const out: InvoiceDataFix[] = []
+  if (text.includes(MISSING_LANDLORD_NAME) || text.includes(MISSING_LANDLORD_ADDRESS)) out.push(senderFix(own.ownLandlord))
+  if (text.includes(MISSING_TAX_ID)) {
+    out.push(own.ownVat
+      ? { tab: 'stammdaten', label: 'Steuernummer eintragen → Stammdaten', focus: PROPERTY_VAT_TARGET }
+      : { tab: 'einstellungen', label: 'Steuernummer eintragen → Einstellungen', focus: VAT_SETTINGS_TARGET })
+  }
+  return out
 }

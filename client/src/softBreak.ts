@@ -13,8 +13,14 @@ const LONG_WORD = new RegExp(`\\S{${SOFT_BREAK_MIN + 1},}`, 'gu')
 // sonst stünden die Punkte allein am Anfang der nächsten Zeile (Durchsicht)
 const CLUSTER = /\P{M}\p{M}*|\p{M}+/gu
 
+// Praxistest 0.22 (Foto 08): Fachwörter der Schlüssel, die in schmalen Spalten (Tabelle mit Umsatzsteuer) umbrechen
+// müssen, mit ihrer Trennstelle als weichem Trennzeichen (U+00AD). Sonst brach der Druck an beliebiger Stelle
+// („Heizkostenverordn-ung“). Gedruckt wird der Strich nur, wo die Zeile dort umbricht.
+const COMPOUNDS: readonly [RegExp, string][] = [[/Heizkostenverordnung/g, 'Heizkosten\u00ADverordnung']]
+
 export function softBreak(text: string): string {
-  return text.replace(LONG_WORD, (word) => {
+  const hyphenated = COMPOUNDS.reduce((t, [word, split]) => t.replace(word, split), text)
+  return hyphenated.replace(LONG_WORD, (word) => {
     const chars = word.match(CLUSTER) ?? [word]
     const parts: string[] = []
     for (let i = 0; i < chars.length; i += SOFT_BREAK_CHUNK) parts.push(chars.slice(i, i + SOFT_BREAK_CHUNK).join(''))

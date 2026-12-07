@@ -4,7 +4,7 @@
 import { afterEach, expect, test } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { TenancyVatStep } from '../types'
-import { issuedAfterOf, lostTaxOf, vatBody, vatEndReasonLabel, vatFormOf, vatLostReasonLabel, vatStoredLostReasonLabel, VAT_CONSENT_LABEL } from '../vatForm'
+import { issuedAfterOf, lostTaxOf, vatBody, vatEndReasonLabel, vatFormOf, vatLostReasonLabel, vatStoredLostReasonLabel, VAT_CONSENT_LABEL, type VatForm } from '../vatForm'
 import VatTenancyFields from './VatTenancyFields'
 
 afterEach(cleanup)
@@ -63,7 +63,7 @@ test('gespeicherte Stufe und Beginn: Frage nur, solange das Speichern die Stufe 
   const base = vatFormOf({ vat: [stored, step('2025-07', {})] }, 2025)
   const show = (from: string) => {
     cleanup()
-    const form = { ...base, from }
+    const form = { ...base, from, entered: 'gross' as const }
     render(<VatTenancyFields form={form} onChange={() => {}} unitKind="gewerbe" issuedAfter={null} lost={null} start="2024-01-01" today="2027-10-01" field={(f) => ({ id: f, onFix: () => {} })} />)
     const saved = vatBody(form, '2024-01-01', '2027-10-01')
     const vat = 'body' in saved ? saved.body.vat ?? [] : expect.fail(JSON.stringify(saved))
@@ -86,4 +86,30 @@ test('Stufe mit Vertragsende vor der Option: keine Frage nach dem Grund, Stufe b
   const saved = vatBody(form, '2024-01-01', '2027-10-01')
   const vat = 'body' in saved ? saved.body.vat ?? [] : expect.fail(JSON.stringify(saved))
   expect(vat).toContainEqual(ended)
+})
+
+// Praxistest 0.22: Beim ersten Eintragen der Option mit „kommt hinzu“ steht die Frage, wie die Beträge eingetragen sind;
+// die Wahl „netto“ kommt im Formular an und zeigt, wie Mietfuchs rechnet.
+test('erste Option mit Zuschlag: Frage netto oder brutto, sichtbar wie gespeichert', async () => {
+  const { VAT_ENTERED_LABEL, VAT_ENTERED_NET } = await import('../vatForm')
+  const form: VatForm = { ...vatFormOf({}, 2026), agreed: 'yes', onTop: 'yes' }
+  let changed = form
+  const { rerender } = render(<VatTenancyFields form={form} onChange={(next) => { changed = next }} unitKind="gewerbe" issuedAfter={null} start="2026-01-01" today="2026-12-07" field={(f) => ({ id: f, onFix: () => {} })} />)
+  const select = screen.getByLabelText(VAT_ENTERED_LABEL, { exact: false }) as HTMLSelectElement
+  expect(select.value).toBe('')
+  fireEvent.change(select, { target: { value: 'net' } })
+  expect(changed.entered).toBe('net')
+  rerender(<VatTenancyFields form={changed} onChange={() => {}} unitKind="gewerbe" issuedAfter={null} start="2026-01-01" today="2026-12-07" field={(f) => ({ id: f, onFix: () => {} })} />)
+  expect((screen.getByLabelText(VAT_ENTERED_LABEL, { exact: false }) as HTMLSelectElement).value).toBe('net')
+  expect(screen.getByText(VAT_ENTERED_NET)).toBeTruthy()
+})
+
+// Durchsicht S1: Am Feld stehen die eigenen Beträge in beiden Lesarten und der rückwirkende Zeitraum.
+test('netto oder brutto: Vorschau mit den eigenen Beträgen am Feld', () => {
+  cleanup()
+  const form: VatForm = { ...vatFormOf({}, 2026), agreed: 'yes', onTop: 'yes', from: '01.2020' }
+  render(<VatTenancyFields form={form} onChange={() => {}} unitKind="gewerbe" issuedAfter={null} start="2019-03-01" today="2026-12-07"
+    amounts={{ baseRents: [{ from: '', amount: '1.450,00' }], prepayments: [] }} field={(f) => ({ id: f, onFix: () => {} })} />)
+  expect(screen.getByText(/Kaltmiete netto gelesen: 1\.450,00\s€ \+ 19 % = 1\.725,50\s€/)).toBeTruthy()
+  expect(screen.getByText('Die Antwort gilt rückwirkend für 01.2020 bis heute.')).toBeTruthy()
 })

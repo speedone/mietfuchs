@@ -1,7 +1,8 @@
 // Umsatzsteuer am Mietverhältnis im Formular (#316, Plan S1-4.2): Fragen in der Reihenfolge, Rumpf beim Speichern.
+import { euro } from '../../shared/costItem.ts'
 import { describe, expect, it } from 'vitest'
 import type { Tenancy, TenancyVatStep } from './types'
-import { issuedAfterOf, lostTaxOf, vatBody, vatFormOf, vatQuestions, VAT_LOST_REASON_OPTIONS, VAT_INVOICED_HINT, VAT_AGREED_OPTIONS, VAT_END_REASON_OPTIONS, VAT_INVOICED_OPTIONS, VAT_ON_TOP_OPTIONS, VAT_USAGE_OPTIONS, onTopHint, VAT_ON_TOP_GROSS, VAT_ON_TOP_UNKNOWN } from './vatForm'
+import { issuedAfterOf, lostTaxOf, vatBody, vatFormOf, vatQuestions, VAT_LOST_REASON_OPTIONS, VAT_INVOICED_HINT, VAT_AGREED_OPTIONS, VAT_END_REASON_OPTIONS, VAT_INVOICED_OPTIONS, VAT_ON_TOP_OPTIONS, VAT_USAGE_OPTIONS, onTopHint, VAT_ON_TOP_GROSS, VAT_ON_TOP_UNKNOWN, VAT_ENTERED_OPTIONS, VAT_ENTERED_LABEL } from './vatForm'
 
 type VatPart = Pick<Tenancy, 'vat' | 'vatConfirmations' | 'prepaymentInvoiced'>
 const none: VatPart = {}
@@ -52,7 +53,7 @@ describe('vatBody', () => {
     expect('problems' in r && r.problems.map((p) => p.field)).toEqual(['vatOnTop', 'vatConfirmedOn'])
   })
   it('baut Option, Ende mit Grund und Bestätigung; leerer Monat heißt ab Mietbeginn', () => {
-    const f = { ...vatFormOf(none, 2026), agreed: 'yes' as const, onTop: 'yes' as const, usage: 'no' as const, until: '07.2026', endReason: 'usageLeft' as const }
+    const f = { ...vatFormOf(none, 2026), agreed: 'yes' as const, onTop: 'yes' as const, entered: 'gross' as const, usage: 'no' as const, until: '07.2026', endReason: 'usageLeft' as const }
     const r = vatBody(f, '2026-03-15', '2026-12-06')
     if (!('body' in r)) throw new Error('Rumpf fehlt')
     expect(r.body.vat?.map((s) => [s.from, s.treatment, s.endReason])).toEqual([['2026-03', 'opted', null], ['2026-07', 'exempt', 'usageLeft']])
@@ -87,11 +88,12 @@ describe('vatBody', () => {
   })
   it('netto nur für die umgestellten Monate: die Option auf 2026-01 vorgezogen trägt bis Juni brutto (Durchsicht S1-4)', () => {
     const f = vatFormOf({ vat: [opted('2026-07')] }, 2026)
-    const r = vatBody({ ...f, from: '01.2026' }, '2026-01-01', '2026-12-06')
+    // Seit Durchsicht M1 fragt das Vorziehen nach den neuen Monaten; „brutto“ ergibt das Verhalten von S1-4.
+    const r = vatBody({ ...f, from: '01.2026', entered: 'gross' }, '2026-01-01', '2026-12-06')
     if (!('body' in r)) throw new Error('Rumpf fehlt')
     expect(r.body.vat?.map((s) => [s.from, s.treatment, s.amountsBasis])).toEqual([['2026-01', 'opted', 'gross'], ['2026-07', 'opted', 'net']])
-    // Ein neues Mietverhältnis: immer brutto, bis der Umstieg bestätigt ist.
-    const fresh = vatBody({ ...vatFormOf(none, 2026), agreed: 'yes', onTop: 'yes', amountsBasis: 'net' }, '2026-01-01', '2026-12-06')
+    // Ein neues Mietverhältnis: netto nur mit der Antwort „netto“ (Praxistest 0.22), nie aus `amountsBasis` des Formulars.
+    const fresh = vatBody({ ...vatFormOf(none, 2026), agreed: 'yes', onTop: 'yes', amountsBasis: 'net', entered: 'gross' }, '2026-01-01', '2026-12-06')
     if (!('body' in fresh)) throw new Error('Rumpf fehlt')
     expect(fresh.body.vat?.map((s) => s.amountsBasis)).toEqual(['gross'])
   })
@@ -111,13 +113,46 @@ describe('vatBody', () => {
   })
 })
 
+// Praxistest 0.22: „kommt hinzu: Ja“ nahm die eingegebenen 1.450,00 € still als brutto. Wer die Option zum ersten Mal
+// einträgt, sagt jetzt, wie die Beträge oben stehen; netto geht mit `amountsBasis 'net'` und der Erklärung `vatEnteredNet`.
+describe('Wie stehen die Beträge? (Praxistest 0.22)', () => {
+  const first = { ...vatFormOf(none, 2026), agreed: 'yes' as const, onTop: 'yes' as const, usage: 'yes' as const, confirmedOn: '2026-01-05' }
+  it('fragt bei „kommt hinzu“ ohne gespeicherte Option, sonst nicht', () => {
+    expect(vatQuestions(first, { unitKind: 'gewerbe', issuedAfter: null })).toEqual(['agreed', 'usage', 'onTop', 'entered', 'until', 'prepaymentInvoiced'])
+    expect(vatQuestions({ ...first, onTop: 'no' }, { unitKind: 'gewerbe', issuedAfter: null })).not.toContain('entered')
+    expect(vatQuestions(vatFormOf({ vat: [opted('2026-01', { amountsBasis: 'gross' })] }, 2026), { unitKind: 'gewerbe', issuedAfter: null })).not.toContain('entered')
+    expect(VAT_ENTERED_LABEL).toMatch(/Kaltmiete/)
+    expect(VAT_ENTERED_OPTIONS.map((o) => o.value)).toEqual(['', 'net', 'gross'])
+  })
+  it('ohne Antwort eine Meldung am Feld', () => {
+    const r = vatBody(first, '2026-01-01', '2026-12-06')
+    expect('problems' in r && r.problems.map((p) => p.field)).toEqual(['vatEntered'])
+  })
+  it('netto: die Option trägt netto, der Rumpf erklärt es; brutto wie bisher', () => {
+    const net = vatBody({ ...first, entered: 'net', until: '01.2028', endReason: 'contractEnd' }, '2026-01-01', '2026-12-06')
+    if (!('body' in net)) throw new Error('Rumpf fehlt')
+    expect(net.body.vat?.map((s) => [s.from, s.treatment, s.amountsBasis])).toEqual([['2026-01', 'opted', 'net'], ['2028-01', 'exempt', 'gross']])
+    expect(net.body.vatEnteredNet).toBe(true)
+    const gross = vatBody({ ...first, entered: 'gross' }, '2026-01-01', '2026-12-06')
+    if (!('body' in gross)) throw new Error('Rumpf fehlt')
+    expect(gross.body.vat?.map((s) => s.amountsBasis)).toEqual(['gross'])
+    expect(gross.body.vatEnteredNet).toBeUndefined()
+  })
+  it('der Hinweis zum Umstellen steht nur bei brutto', () => {
+    expect(onTopHint({ ...first, entered: '' })).toBeUndefined()
+    expect(onTopHint({ ...first, entered: 'net' })).toBeUndefined()
+    expect(onTopHint({ ...first, entered: 'gross' })).toBe(VAT_ON_TOP_GROSS)
+  })
+})
+
 describe('onTopHint (#316, S1-4.4)', () => {
   it('nennt bei „kommt hinzu“ mit brutto erfassten Beträgen den Weg zum Umstellen, sonst nur „Weiß ich nicht“', () => {
-    expect(onTopHint({ onTop: 'yes', amountsBasis: 'gross' })).toBe(VAT_ON_TOP_GROSS)
+    const stored = (amountsBasis: 'gross' | 'net', onTop: TenancyVatStep['onTop'] = 'yes') => vatFormOf({ vat: [opted('2026-01', { amountsBasis, onTop })] }, 2026)
+    expect(onTopHint(stored('gross'))).toBe(VAT_ON_TOP_GROSS)
     expect(VAT_ON_TOP_GROSS).toContain('„Beträge auf netto umstellen …“')
-    expect(onTopHint({ onTop: 'yes', amountsBasis: 'net' })).toBeUndefined()
-    expect(onTopHint({ onTop: 'no', amountsBasis: 'gross' })).toBeUndefined()
-    expect(onTopHint({ onTop: 'unknown', amountsBasis: 'gross' })).toBe(VAT_ON_TOP_UNKNOWN)
+    expect(onTopHint(stored('net'))).toBeUndefined()
+    expect(onTopHint(stored('gross', 'no'))).toBeUndefined()
+    expect(onTopHint(stored('gross', 'unknown'))).toBe(VAT_ON_TOP_UNKNOWN)
   })
 })
 
@@ -188,7 +223,7 @@ describe('lostTaxOf und Frage 11 ohne Ende (N2)', () => {
     expect(f.keep.vat).toEqual([])
     expect(lostTaxOf([{ ...b2025, taxMonths: months.slice(6) }], f, '2024-01-01')).toBeNull()
     expect(lostTaxOf([{ ...b2025, taxMonths: undefined }], f, '2024-01-01')).toBeNull()
-    const r = vatBody({ ...f, from: '01.2025' }, '2024-01-01', '2027-10-01', null)
+    const r = vatBody({ ...f, from: '01.2025', entered: 'gross' }, '2024-01-01', '2027-10-01', null)
     if (!('body' in r)) throw new Error('Rumpf erwartet')
     expect(r.body.vat?.map((s) => [s.from, s.treatment])).toEqual([['2025-01', 'opted']])
   })
@@ -217,5 +252,54 @@ describe('lostTaxOf und Frage 11 ohne Ende (N2)', () => {
     const gone = vatBody({ ...vatFormOf({ vat: stored }, 2025), lostReason: '' }, '2024-01-01', '2027-10-01', null)
     if (!('body' in gone)) throw new Error('Rumpf erwartet')
     expect(gone.body.vat?.map((s) => [s.from, s.treatment])).toEqual([['2025-07', 'opted']])
+  })
+})
+
+// Durchsicht fix/praxis-ui M1: Laden mit Option ab 2025-01 netto; der Beginn wird auf 07.2024 vorgezogen. Die neuen Monate
+// wurden still brutto. Liegt der neue Beginn vor der frühesten gespeicherten Option, fragt das Formular erneut (Pflicht),
+// und „netto“ gilt nur für die neuen Monate.
+describe('vorgezogener Beginn der Option (Durchsicht M1)', () => {
+  const stored = vatFormOf({ vat: [opted('2025-01', { amountsBasis: 'net' })], vatConfirmations: [{ year: 2026, answer: 'yes', areaM2: null, confirmedOn: '2026-01-05' }] }, 2026)
+  const earlier = { ...stored, from: '07.2024' }
+  it('fragt erneut, nur wenn der Beginn vor der gespeicherten Option liegt', () => {
+    expect(vatQuestions(earlier, { unitKind: 'gewerbe', issuedAfter: null, start: '2024-01-01' })).toContain('entered')
+    expect(vatQuestions(stored, { unitKind: 'gewerbe', issuedAfter: null, start: '2024-01-01' })).not.toContain('entered')
+    expect(vatQuestions({ ...stored, from: '03.2025' }, { unitKind: 'gewerbe', issuedAfter: null, start: '2024-01-01' })).not.toContain('entered')
+    const r = vatBody(earlier, '2024-01-01', '2026-12-06')
+    expect('problems' in r && r.problems.map((p) => p.field)).toEqual(['vatEntered'])
+  })
+  it('„netto“ gilt für die neuen Monate, die gespeicherten bleiben', () => {
+    const net = vatBody({ ...earlier, entered: 'net' }, '2024-01-01', '2026-12-06')
+    if (!('body' in net)) throw new Error('Rumpf fehlt')
+    expect(net.body.vat?.map((s) => [s.from, s.amountsBasis])).toEqual([['2024-07', 'net'], ['2025-01', 'net']])
+    expect(net.body.vatEnteredNet).toBe(true)
+    const gross = vatBody({ ...earlier, entered: 'gross' }, '2024-01-01', '2026-12-06')
+    if (!('body' in gross)) throw new Error('Rumpf fehlt')
+    expect(gross.body.vat?.map((s) => [s.from, s.amountsBasis])).toEqual([['2024-07', 'gross'], ['2025-01', 'net']])
+    // Gespeichert brutto, vorgezogen mit „netto“: nur die neuen Monate netto.
+    const g = { ...vatFormOf({ vat: [opted('2025-01', { amountsBasis: 'gross' })], vatConfirmations: [{ year: 2026, answer: 'yes', areaM2: null, confirmedOn: '2026-01-05' }] }, 2026), from: '07.2024', entered: 'net' as const }
+    const r = vatBody(g, '2024-01-01', '2026-12-06')
+    if (!('body' in r)) throw new Error('Rumpf fehlt')
+    expect(r.body.vat?.map((s) => [s.from, s.amountsBasis])).toEqual([['2024-07', 'net'], ['2025-01', 'gross']])
+  })
+})
+
+// Durchsicht S1: Die Frage nach netto oder brutto stand ohne Vorschau, mit einem Hinweis, der „meist netto“ nahelegte. Am
+// Feld stehen jetzt die eigenen Beträge in beiden Lesarten (Satz des Beginnmonats) und, wenn der Beginn vergangen ist,
+// der Zeitraum, für den die Antwort rückwirkend gilt.
+describe('Vorschau zu netto oder brutto (Durchsicht S1)', () => {
+  const f = { ...vatFormOf(none, 2026), agreed: 'yes' as const, onTop: 'yes' as const, from: '01.2020' }
+  const amounts = { baseRents: [{ from: '', amount: '1.450,00' }], prepayments: [{ from: '', amount: '380,00' }] }
+  it('nennt beide Lesarten und den rückwirkenden Zeitraum', async () => {
+    const { enteredReadings, VAT_ENTERED_HINT } = await import('./vatForm')
+    expect(VAT_ENTERED_HINT).not.toMatch(/[Mm]eist/)
+    const lines = enteredReadings(f, { start: '2019-03-01', today: '2026-12-07', ...amounts })
+    expect(lines).toEqual([
+      `Kaltmiete netto gelesen: ${euro(145000)} + 19 % = ${euro(172550)} im Monat; brutto gelesen: ${euro(145000)}, darin ${euro(23151)} Umsatzsteuer.`,
+      `Vorauszahlung netto gelesen: ${euro(38000)} + 19 % = ${euro(45220)} im Monat; brutto gelesen: ${euro(38000)}, darin ${euro(6067)} Umsatzsteuer.`,
+      'Die Antwort gilt rückwirkend für 01.2020 bis heute.',
+    ])
+    // Beginn in der Zukunft: kein Zeitraum; ohne Vorauszahlung keine Zeile dazu.
+    expect(enteredReadings({ ...f, from: '03.2027' }, { start: '2019-03-01', today: '2026-12-07', baseRents: amounts.baseRents, prepayments: [] })).toHaveLength(1)
   })
 })

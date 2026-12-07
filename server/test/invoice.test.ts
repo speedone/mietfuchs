@@ -88,6 +88,19 @@ test('Anschrift zerlegt', () => {
   assert.deepEqual(splitAddress('Firma X\nHof 2\n01234 Ort an der Elbe'), { lines: ['Firma X', 'Hof 2'], postcode: '01234', city: 'Ort an der Elbe', country: 'DE' })
 })
 
+// Praxistest 0.22: Im einzeiligen Feld ging der Zeilenumbruch beim Einfügen verloren; ohne Komma galt die Anschrift als
+// unvollständig, und der Hinweis sagte nicht, was fehlt.
+test('Anschrift ohne Komma erkannt; der Hinweis nennt, was an der Anschrift fehlt', () => {
+  assert.deepEqual(splitAddress('Lindenweg 2 12345 Musterstadt'), { lines: ['Lindenweg 2'], postcode: '12345', city: 'Musterstadt', country: 'DE' })
+  assert.deepEqual(invoiceBlockers(shopOf(), ctxOf({}, { address: 'Lindenweg 2 12345 Musterstadt' })), [])
+  const [noCity] = invoiceBlockers(shopOf(), ctxOf({}, { address: 'Lindenweg 2' }))
+  assert.match(noCity?.text ?? '', /Anschrift als Vermieter: Postleitzahl und Ort fehlen/)
+  const [noStreet] = invoiceBlockers(shopOf(), ctxOf({}, { address: '12345 Musterstadt' }))
+  assert.match(noStreet?.text ?? '', /Anschrift als Vermieter: Straße und Hausnummer fehlen/)
+  const [none] = invoiceBlockers(shopOf(), ctxOf({}, { address: '' }))
+  assert.match(none?.text ?? '', /Ihre Anschrift als Vermieter \(Straße, Postleitzahl und Ort\)/)
+})
+
 test('fehlende Steuernummer: Rechnung wartet, der Hinweis nennt sie', () => {
   const st = shopOf()
   const [n, ...more] = invoiceBlockers(st, ctxOf({}, { taxNumber: null, vatId: null }))
@@ -258,4 +271,15 @@ test('V1: Guthaben ohne Zahlungsanweisung (BG-16) und ohne IBAN, BT-20 sagt Erst
   assert.equal(due.totals.payable, 273700)
   assert.equal(readModel(writeCii(due), 'cii').iban, 'DE02120300000000202051')
   assert.match(due.paymentTerms ?? '', /^Zahlbar innerhalb von 30 Tagen/)
+})
+
+// Durchsicht fix/praxis-ui K1/K2: Ein Komma am Zeilenende wird beim Einfügen nicht doppelt; ohne Komma wird nur zerlegt,
+// wenn hinter der fünfstelligen Zahl ein Ort ohne Ziffern folgt.
+test('Durchsicht K1/K2: Einfügen ohne doppeltes Komma, kein Zerlegen vor „Halle 3“', async () => {
+  const { pastedAsLine } = await import('../../shared/invoiceAddress.ts')
+  assert.equal(pastedAsLine('Hauptstr. 5,\n12345 Musterstadt'), 'Hauptstr. 5, 12345 Musterstadt')
+  assert.equal(pastedAsLine('Hauptstr. 5\r\n12345 Musterstadt\n'), 'Hauptstr. 5, 12345 Musterstadt')
+  assert.equal(splitAddress('Gewerbepark 12345 Halle 3').postcode, '')
+  assert.deepEqual(splitAddress('Gewerbepark 12345 Halle 3 99999 Ort'), { lines: ['Gewerbepark 12345 Halle 3'], postcode: '99999', city: 'Ort', country: 'DE' })
+  assert.deepEqual(splitAddress('Hauptstr. 5 12345 Frankfurt am Main'), { lines: ['Hauptstr. 5'], postcode: '12345', city: 'Frankfurt am Main', country: 'DE' })
 })

@@ -367,3 +367,28 @@ test('Durchsicht #757 Mögliche Doppelung: Abschläge gegen Jahresrechnung melde
   const jahr = item({ period: P, category: HEIZUNG, description: 'Jahresverbrauchsabrechnung', amountCents: 182000, invoiceFile: 'j.pdf' })
   assert.deepEqual(possibleDuplicates([abschlaege, jahr], calendarContext(2026), []).map((g) => g.map((i) => i.id)), [[abschlaege.id, jahr.id]])
 })
+
+// Praxistest 0.22: Eine zweite Heizöl-Lieferung (Oktober, 4.000 l, 4.080,00 €) fragte „Dieselbe Rechnung?“ gegen die erste
+// (März, 3.000 l, 3.150,00 €), nur weil der Lieferant derselbe war. Zwei Lieferungen eines gelieferten Brennstoffs mit
+// verschiedenem Betrag sind zwei Rechnungen, wenn sie verschiedene Rechnungsdaten tragen oder mit verschiedenen
+// Lieferungen verknüpft sind. Dieselbe Rechnung brutto gegen netto, die Schätzung aus dem Vorjahr und Abschläge gegen
+// Jahresrechnung fragen weiter.
+test('Praxistest 0.22: zwei Heizöl-Lieferungen mit anderem Datum oder anderer Lieferung fragen nicht', () => {
+  const P = calendarPeriod(2025)
+  const ask = (vorhanden: Partial<DuplicateItem>, q: Partial<Parameters<typeof sameCostCandidates>[1]>) =>
+    sameCostCandidates([item({ period: P, category: HEIZUNG, ...vorhanden })], { period: P, category: HEIZUNG, ...q }).length > 0
+  const maerz = { description: 'Heizöl Lieferung März 2025 (3.000 l)', vendor: 'Ölhandel Rhein-Neckar', amountCents: 315000, invoiceDate: '2025-03-15' }
+  assert.equal(ask(maerz, { description: 'Heizöl Lieferung Oktober 2025 (4.000 l)', vendor: 'Ölhandel Rhein-Neckar', amountCents: 408000, invoiceDate: '2025-10-20' }), false)
+  // Dieselbe Beschreibung, verknüpft mit verschiedenen Lieferungen der Seite Heizkosten.
+  assert.equal(ask({ description: 'Heizöl', amountCents: 315000, fuelDeliveryId: 'l1' }, { description: 'Heizöl', amountCents: 408000, fuelDeliveryId: 'l2' }), false)
+  // Die Schätzung aus dem Vorjahr (ohne Datum, Menge des Vorjahres) gegen die Rechnung: fragt.
+  assert.equal(ask({ description: 'Heizöl Lieferung März 2025 (2.800 l)', amountCents: 290000 }, { description: 'Heizöl Lieferung März 2025 (3.000 l)', amountCents: 315000, invoiceDate: '2025-03-15' }), true)
+  // Andere Rechnungsdaten, ohne Menge.
+  assert.equal(ask({ description: 'Pellets', vendor: 'Holzhof', amountCents: 120000, invoiceDate: '2025-02-10' }, { description: 'Pelletlieferung', vendor: 'Holzhof', amountCents: 98000, invoiceDate: '2025-10-02' }), false)
+  // Gleiches Rechnungsdatum: fragt.
+  assert.equal(ask({ ...maerz, invoiceDate: '2025-03-12' }, { description: 'Heizöl', amountCents: 264706, invoiceDate: '2025-03-12' }), true)
+  // Gleicher Betrag: fragt, auch mit anderem Datum.
+  assert.equal(ask(maerz, { description: 'Heizöl Lieferung', amountCents: 315000, invoiceDate: '2025-04-01' }), true)
+  // Gas ist kein gelieferter Brennstoff: Abschläge gegen Jahresrechnung mit verschiedenen Daten fragen weiter.
+  assert.equal(ask({ description: 'Gas Abschläge', amountCents: 165000, invoiceDate: '2025-12-01' }, { description: 'Jahresrechnung Gas', amountCents: 182000, invoiceDate: '2026-01-20' }), true)
+})

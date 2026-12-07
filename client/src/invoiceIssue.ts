@@ -6,7 +6,7 @@
 import { appFetch } from './access'
 import { api } from './api'
 import { eInvoicePdf } from './eInvoicePdf'
-import type { EInvoiceView } from './types'
+import type { EInvoiceView, Statement } from './types'
 
 // Antwort von `GET /api/invoices/:number/model` (das Modell selbst bleibt beim Server). `intact`: das Modell im Archiv
 // passt zu seinem Fingerabdruck; `hasPdf`: die lesbare Fassung ist schon abgelegt.
@@ -50,4 +50,12 @@ export async function storeInvoicePdfs(numbers: readonly string[], store: (numbe
     try { await store(n) } catch { failed.push(n) }
   }
   return failed
+}
+
+// Die Rechnungen der Abrechnung für „Mehr“ (Praxistest 0.22): je Mieter mit ausgestellter Rechnung eine Zeile zum
+// Herunterladen, nur wenn die Abrechnung abgeschlossen ist (vorher gibt es keine Rechnung).
+export type InvoiceRow = { tenancyId: string; tenantName: string; number: string; eInvoice: boolean }
+export function invoiceRows(statements: readonly Pick<Statement, 'tenancyId' | 'tenantName' | 'invoice'>[], closed: boolean): InvoiceRow[] {
+  if (!closed) return []
+  return statements.flatMap((st) => (st.invoice ? [{ tenancyId: st.tenancyId, tenantName: st.tenantName, number: st.invoice.number, eInvoice: st.invoice.eInvoiceFile !== null }] : []))
 }

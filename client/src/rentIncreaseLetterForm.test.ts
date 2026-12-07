@@ -286,3 +286,20 @@ test('Bestand: übernommen werden Anschrift, Lage, Fläche und Miete je m² in d
   if (!('body' in ok)) throw new Error(ok.problems.map((p) => p.text).join(' '))
   expect(ok.body.comparables[0]).toEqual({ address: 'Gartenweg 1, 12345 Musterstadt', location: '1. OG', areaM2: 61.5, centsPerM2: 1200 })
 })
+
+// Browserprüfung 0.22: Der Satz zu freien Texten stand zweimal untereinander, am Zusatzabsatz und zu Beginn der Texte des
+// Schreibens. Er steht nur noch dort.
+test('der Hinweis zum Zusatzabsatz wiederholt den Satz zu freien Texten nicht', async () => {
+  const { extraParagraphHint } = await import('./rentIncreaseLetterForm')
+  const { freeTextHint } = await import('./rentLetterTextsForm')
+  for (const kind of ['comparison', 'index'] as const) expect(extraParagraphHint(kind)).not.toContain(freeTextHint(kind))
+})
+
+// Praxistest 0.22: „Frühester Zugang 02.05.2017“ stand da, als läge der Tag noch vor dem Vermieter. Liegt er vor heute,
+// ist der Zugang sofort möglich; das Datum steht dann nur als Ende der Sperrfrist dabei.
+test('ein frühester Zugang in der Vergangenheit heißt „sofort möglich“', async () => {
+  const { earliestReceivedText } = await import('./rentIncreaseLetterForm')
+  expect(earliestReceivedText('2017-05-02', '2026-12-07')).toBe('sofort möglich (Sperrfrist endete am 02.05.2017)')
+  expect(earliestReceivedText('2026-12-07', '2026-12-07')).toBe('07.12.2026')
+  expect(earliestReceivedText('2027-03-01', '2026-12-07')).toBe('01.03.2027')
+})

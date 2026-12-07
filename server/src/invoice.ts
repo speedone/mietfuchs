@@ -31,6 +31,7 @@ import { kindAt } from '../../shared/unitKind.ts'
 import { addMonths } from '../../shared/monthlyInfo.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
 import { isVatInvoice, refundSpanText } from '../../shared/letter.ts'
+import { MISSING_LANDLORD_NAME, MISSING_TAX_ID, missingLandlordAddress, splitAddress } from '../../shared/invoiceAddress.ts'
 import { defaultPermanent } from '../../shared/documents.ts'
 import type { BillingPeriod, EInvoiceAddress, EInvoiceView, PendingInvoice, InvoiceKind, InvoiceReason, LetterCorrection, LandlordVatStep, Property, Settings, Tenancy, Unit, Notice, PrepaymentInvoicedStep, Statement, StatementCharge, StatementInvoice, TenancyVatStep } from '../../shared/types.ts'
 
@@ -114,17 +115,8 @@ export function prepaymentAnswerAt(steps: readonly PrepaymentInvoicedStep[] | un
   return prepaymentInvoicedAt(steps, periodEnd, scope)?.answer ?? null
 }
 
-// Anschrift aus einem Freitext (BR-08 bis BR-11): Zeilen getrennt an Komma oder Zeilenumbruch; die Zeile mit fünf
-// Ziffern am Anfang ist Postleitzahl und Ort, die übrigen sind Straße und Zusatz (höchstens drei Zeilen in CII). Das
-// Land ist Deutschland, außer die letzte Zeile nennt ein anderes in der Form „AT“ oder „Österreich“ nicht (nicht
-// unterstützt: Mietfuchs vermietet in Deutschland).
-export function splitAddress(text: string): EInvoiceAddress {
-  const parts = text.split(/[\n,]/).map((s) => s.trim()).filter((s) => s !== '' && !/^deutschland$/i.test(s))
-  const at = parts.findIndex((s) => /^\d{5}\s+\S/.test(s))
-  if (at < 0) return { lines: parts.slice(0, 3), postcode: '', city: '', country: 'DE' }
-  const m = /^(\d{5})\s+(.+)$/.exec(parts[at]) ?? ['', '', '']
-  return { lines: parts.filter((_, i) => i !== at).slice(0, 3), postcode: m[1], city: m[2].trim(), country: 'DE' }
-}
+// Anschrift aus einem Freitext: shared/invoiceAddress.ts (dieselbe Regel für das Feld der Einstellungen).
+export { splitAddress }
 
 const missingNotice = (st: Statement, missing: string[]): Notice => ({
   code: 'vat.invoice-data-missing', level: 'warning', title: 'Rechnung noch nicht ausgestellt',
@@ -140,10 +132,10 @@ export function invoiceBlockers(st: Statement, ctx: InvoiceContext, correction =
   if (!isVatInvoice(st) && !correction) return []
   const out: Notice[] = []
   const missing: string[] = []
-  if (!filled(ctx.landlord.name)) missing.push('Ihr Name als Vermieter')
-  const seller = splitAddress(ctx.landlord.address)
-  if (!filled(ctx.landlord.address) || seller.postcode === '' || seller.lines.length === 0) missing.push('Ihre vollständige Anschrift als Vermieter (Straße, Postleitzahl und Ort)')
-  if (!filled(ctx.landlord.taxNumber) && !filled(ctx.landlord.vatId)) missing.push('Ihre Steuernummer oder USt-IdNr. (Einstellungen oder Objekt)')
+  if (!filled(ctx.landlord.name)) missing.push(MISSING_LANDLORD_NAME)
+  const sellerGap = missingLandlordAddress(ctx.landlord.address)
+  if (sellerGap !== null) missing.push(sellerGap)
+  if (!filled(ctx.landlord.taxNumber) && !filled(ctx.landlord.vatId)) missing.push(MISSING_TAX_ID)
   if (!filled(ctx.buyer.name)) missing.push('der Name des Mieters')
   const buyer = splitAddress(ctx.buyer.address)
   if (!filled(ctx.buyer.address) || buyer.postcode === '' || buyer.lines.length === 0) missing.push('die vollständige Anschrift des Mieters (Anschrift des Objekts oder abweichende Anschrift am Mietverhältnis)')

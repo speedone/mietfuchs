@@ -12,10 +12,12 @@ import { isValidVatSettings, showsVatSettings, statusTouchQuestion, vatSettingsB
 import { problemsText } from '../formProblems'
 import { useConfirm, useToast } from './feedback'
 import Card from './Card'
+import type { JumpProps } from '../focus'
 import DraftActions from './DraftActions'
 import Field from './Field'
 
-export default function VatSettingsCard({ settings, reload }: { settings: Settings; reload: () => Promise<void> }) {
+// `jump`: Kennung und Hervorhebung für den Sprung „Steuernummer eintragen“ am Hinweis der Rechnung (Praxistest 0.22).
+export default function VatSettingsCard({ settings, reload, jump }: { settings: Settings; reload: () => Promise<void>; jump?: JumpProps }) {
   const saved = vatSettingsFormOf(settings)
   const draft = useDraft(saved, { isValid: isValidVatSettings })
   const seen = useRef(seenPart(settings, VAT_SETTINGS_KEYS))
@@ -27,7 +29,7 @@ export default function VatSettingsCard({ settings, reload }: { settings: Settin
   const setStep = (i: number, patch: Partial<{ from: string; status: LandlordVatStatus }>) =>
     draft.set({ ...f, steps: f.steps.map((s, k) => (k === i ? { ...s, ...patch } : s)) })
   return (
-    <Card title="Umsatzsteuer">
+    <Card title="Umsatzsteuer" {...jump}>
       <p className="muted">{VAT_STATUS_HINT}</p>
       {f.steps.map((s, i) => (
         <div className="row" key={i}>
@@ -45,7 +47,7 @@ export default function VatSettingsCard({ settings, reload }: { settings: Settin
       <button className="btn small secondary field-add" onClick={() => draft.set({ ...f, steps: [...f.steps, { from: '', status: 'regular' }] })}>+ weiterer Status ab Tag …</button>
       <div className="row">
         <Field label="Steuernummer" width="m">
-          <input value={f.taxNumber} maxLength={40} onChange={(e) => draft.set({ ...f, taxNumber: e.target.value })} />
+          <input value={f.taxNumber} maxLength={40} data-jump-focus onChange={(e) => draft.set({ ...f, taxNumber: e.target.value })} />
         </Field>
         <Field label="USt-IdNr." width="m">
           <input value={f.vatId} maxLength={40} onChange={(e) => draft.set({ ...f, vatId: e.target.value })} />

@@ -279,3 +279,18 @@ describe('Berichtigung im Anschreiben (#316, G4)', () => {
     expect(letterDateOf(null, null, '2027-10-01')).toBe('2027-10-01')
   })
 })
+
+// Praxistest 0.22: Ein Laden zeigte im Kopf „Wohnung EG Laden“, „Wohnfläche“ und „0 Personen“. Mit gewählter Art nennt der
+// Kopf sie, die Fläche heißt „Fläche“, und Personen stehen nur, wenn eine Zeile nach Personen verteilt.
+test('Kopf der Abrechnung bei Gewerbe: Art statt Wohnung, Fläche, Personen nur beim Personenschlüssel', () => {
+  const period = { from: '2025-01-01', to: '2025-12-31' }
+  // Die Beschriftungen trägt der Stand (Durchsicht S3, vom Server beim Rechnen gesetzt).
+  const laden = st({ unitName: 'EG Laden', unitKind: 'gewerbe', persons: 0, personDays: 0, headLabels: { unit: 'Gewerbeeinheit', area: 'Fläche', persons: false } })
+  const rows = statementHeadRows(laden, letter(), { period, persons: '0 Personen' }).map((r) => r.label)
+  expect(rows).toEqual(['Mieter', 'Mietobjekt', 'Gewerbeeinheit', 'Fläche', 'Abrechnungszeitraum'])
+  const nachPersonen = st({ unitKind: 'gewerbe', persons: 3, headLabels: { unit: 'Gewerbeeinheit', area: 'Fläche', persons: true } })
+  expect(statementHeadRows(nachPersonen, letter(), { period, persons: '3 Personen' }).map((r) => r.label)).toContain('Personen')
+  // Ein älterer Stand ohne Beschriftungen druckt wie damals; eine Wohnung zeigt Personen wie bisher.
+  expect(statementHeadRows(st({ unitKind: 'gewerbe' }), letter(), { period, persons: '2 Personen' }).map((r) => r.label)).toEqual(['Mieter', 'Mietobjekt', 'Wohnung', 'Wohnfläche', 'Abrechnungszeitraum', 'Personen'])
+  expect(statementHeadRows(st({ unitKind: 'wohnung' }), letter(), { period, persons: '2 Personen' }).map((r) => r.label)).toContain('Personen')
+})

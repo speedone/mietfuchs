@@ -997,3 +997,16 @@ test('R2: abweichender Stand druckt „keine Rechnung“ mit der maßgeblichen R
   const w1 = { ...stOf(vatLetters().s, 't-w1'), invoiceStanding: standing.invoiceStanding }
   assert.match(invoiceMark(w1, true) ?? '', /^Keine Rechnung: /)
 })
+
+// Praxistest 0.22: Das Anschreiben an einen Laden hieß „…, Wohnung EG Laden“. Mit gewählter Art Gewerbe, Stellplatz oder
+// Lager nennt die Vorgabe des Betreffs die Art; eine Wohnung und eine Einheit ohne gewählte Art bleiben wie bisher.
+test('Praxistest 0.22: Betreff nennt bei Gewerbe die Art statt „Wohnung“', () => {
+  const tenancy = { id: 't1', end: null, prepayments: [{ from: '2024-01', monthlyCents: 4000 }], correspondenceAddress: '' }
+  const base = { settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 }, property: house, tenancies: [tenancy], installation: {}, propertyTexts: {}, own: {}, asOf: '2026-11-01' }
+  const withKind = (unitKind?: 'gewerbe' | 'wohnung' | 'stellplatz') => ({ ...oneStatement, statements: oneStatement.statements.map((x) => ({ ...x, ...(unitKind ? { unitKind } : {}) })) })
+  const subject = (k?: 'gewerbe' | 'wohnung' | 'stellplatz') => lettersOf(withKind(k), base).t1?.texts.subject ?? assert.fail('kein Anschreiben')
+  assert.equal(subject('gewerbe'), 'Nebenkostenabrechnung 2025, Gewerbeeinheit EG')
+  assert.equal(subject('stellplatz'), 'Nebenkostenabrechnung 2025, Stellplatz EG')
+  assert.equal(subject('wohnung'), 'Nebenkostenabrechnung 2025, Wohnung EG')
+  assert.equal(subject(), 'Nebenkostenabrechnung 2025, Wohnung EG')
+})

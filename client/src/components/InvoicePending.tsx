@@ -3,14 +3,16 @@
 // sobald eine Angabe nachgetragen ist. Offen sagt derselbe Kasten vorher, was beim Abschluss warten würde. Nach Rücknahme
 // der Option ohne Zustimmung und beim Wegfall hilft der Knopf nicht (erst Zustimmung bzw. neu abschließen): dann ohne ihn.
 import { useState } from 'react'
-import type { PendingInvoice } from '../types'
+import type { Notice, PendingInvoice } from '../types'
 import { NoticeBox } from './Notice'
 import { saveDownload } from '../download'
 import { storeInvoicePdf, type StoreResult } from '../invoiceIssue'
 
 const ISSUABLE = new Set(['vat.invoice-data-missing', 'vat.prepayment-invoice-unknown', 'vat.invoice-correction-due'])
 
-export default function InvoicePending({ pending, onIssue, open = false }: { pending: readonly PendingInvoice[]; onIssue: () => Promise<void>; open?: boolean }) {
+// `fixesOf`: je Hinweis die Knöpfe zum Feld einer fehlenden Angabe (Praxistest 0.22, `invoiceDataFixes` in jumpTargets.ts).
+export type InvoiceFix = { label: string; onClick: () => void }
+export default function InvoicePending({ pending, onIssue, open = false, fixesOf }: { pending: readonly PendingInvoice[]; onIssue: () => Promise<void>; open?: boolean; fixesOf?: (n: Notice) => InvoiceFix[] }) {
   const [busy, setBusy] = useState(false)
   if (pending.length === 0) return null
   const issue = async () => {
@@ -24,7 +26,19 @@ export default function InvoicePending({ pending, onIssue, open = false }: { pen
   return (
     <NoticeBox level="warning" className="no-print" title={title}>
       <ul className="m-0">
-        {notices.map(({ key, n }) => <li key={key}>{n.text}</li>)}
+        {notices.map(({ key, n }) => {
+          const fixes = fixesOf?.(n) ?? []
+          return (
+            <li key={key}>
+              {n.text}
+              {fixes.length > 0 && (
+                <div className="row">
+                  {fixes.map((f) => <button key={f.label} type="button" className="btn ghost small" onClick={f.onClick}>{f.label}</button>)}
+                </div>
+              )}
+            </li>
+          )
+        })}
       </ul>
       {canIssue && (
         <div>

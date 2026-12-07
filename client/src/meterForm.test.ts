@@ -453,3 +453,10 @@ describe('#723 Durchsicht S6: gespeicherter Faktor ohne Skala', () => {
     expect(meterScaleHint({ ...alt, hca: { ...alt.hca, scale: 'unit' } })).toBeNull()
   })
 })
+
+// Praxistest 0.22: Ein Fehler beim Bewertungsfaktor stand nur in der Sammelmeldung, ohne Feld.
+test('Bewertungsfaktor ungültig: Meldung am Feld des Faktors', () => {
+  const hkv = { ...emptyMeterForm(), name: 'Wohnzimmer', unitId: 'eg', type: 'hkv' as const, unit: 'Einheiten' }
+  const r = meterBody({ ...hkv, hca: { scale: 'unit', factor: '0' } }, null)
+  expect('problems' in r && r.problems.map((x) => [x.field, x.short])).toEqual([['hcaFactor', 'Faktor prüfen']])
+})

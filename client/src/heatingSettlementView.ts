@@ -2,7 +2,7 @@
 // 3.11, 11.4): Überschrift und Druckkopf, die Abrechnung nur mit Heizkosten, die Auswahl der
 // Heizkostenabrechnungen, ihre Fristen im Cockpit, die Heizkorrektur, die Heizperioden im
 // Kostenformular und die Heizstaffel im Mietverhältnis. Ohne DOM prüfbar.
-import { fmtDate } from './api'
+import { fmtDate, fmtEuro } from './api'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
 import { hasOwnRhythm, heatingPeriodsEndingIn, plantRules, runningHeatingPeriod, separateHeatingPlant, servesUnit } from '../../shared/heatingPeriod.ts'
 import { formatDayRange, paymentYear, periodLabel } from '../../shared/period.ts'
@@ -32,6 +32,15 @@ export function recommendedDeadlineText(st: Pick<Statement, 'heatingOnly' | 'rec
 
 export const prepaymentLabel = (st: Pick<Statement, 'scope'>): string =>
   st.scope === 'heating' ? 'abzüglich geleisteter Heizvorauszahlungen' : 'abzüglich geleisteter Vorauszahlungen'
+
+// Die Zeile zum Anpassen der gezahlten Vorauszahlung (Praxistest 0.22). Ist die Abrechnung eine Rechnung, zieht die
+// Zusammenfassung darüber die Vorauszahlungen schon ab und die Zeile steht nur am Bildschirm: Sie sagt dann, was sie
+// anpasst, und zeigt den Betrag ohne Minus, statt leer dazustehen.
+export function prepaymentEditRow(st: Pick<Statement, 'scope' | 'prepaymentCents'>, vatInvoice: boolean): { label: string; amount: string } {
+  return vatInvoice
+    ? { label: 'Geleistete Vorauszahlungen (oben abgezogen)', amount: fmtEuro(st.prepaymentCents) }
+    : { label: prepaymentLabel(st), amount: `− ${fmtEuro(st.prepaymentCents)}` }
+}
 
 // Bei getrennter Heizvorauszahlung weist die Gesamtabrechnung beide aus (A3); die
 // Heizkostenabrechnung hat nur die eine. Ohne Heizvorauszahlung in diesem Zeitraum keine Zeilen

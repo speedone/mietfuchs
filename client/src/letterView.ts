@@ -205,14 +205,17 @@ export function statementHeadRows(st: Statement, letter: StatementLetter | null,
   const rows: LabeledRow[] = [{ label: 'Mieter', value: st.tenantName }]
   const premises = (letter?.premises?.address ?? '').trim() || (letter?.values.Objekt ?? '').trim()
   if (premises) rows.push({ label: 'Mietobjekt', value: premises })
-  rows.push({ label: 'Wohnung', value: st.unitName })
+  // Praxistest 0.22, Durchsicht S3: Bei Gewerbe, Stellplatz und Lager trägt der Stand die Beschriftungen (`headLabels`,
+  // eingefroren mit dem Abschluss); ein älterer Stand ohne sie druckt den Kopf wie damals.
+  const head = st.headLabels
+  rows.push({ label: head?.unit ?? 'Wohnung', value: st.unitName })
   const area = letter?.premises?.areaM2
-  if (typeof area === 'number' && area > 0) rows.push({ label: 'Wohnfläche', value: areaText(area) })
+  if (typeof area === 'number' && area > 0) rows.push({ label: head?.area ?? 'Wohnfläche', value: areaText(area) })
   const days = countOf(st.days, 'Tag', 'Tage')
   const whole = st.periodStart === ctx.period.from && st.periodEnd === ctx.period.to
   rows.push({ label: 'Abrechnungszeitraum', value: whole ? `${span(ctx.period.from, ctx.period.to)} (${days})` : span(ctx.period.from, ctx.period.to) })
   if (!whole) rows.push({ label: 'Ihr Nutzungszeitraum', value: `${span(st.periodStart, st.periodEnd)} (${days})` })
-  if (ctx.persons) rows.push({ label: 'Personen', value: ctx.persons })
+  if (ctx.persons && (head?.persons ?? true)) rows.push({ label: 'Personen', value: ctx.persons })
   // #316 (S1-6b): Kopf der Rechnung (§ 14 Abs. 4 Nr. 2 und 4 UStG): Nummer, sobald ausgestellt, und Steuernummer bzw.
   // USt-IdNr. des Vermieters, aus dem Anschreiben (abgeschlossen eingefroren). Ohne Umsatzsteuer nichts.
   if (isVatInvoice(st)) {

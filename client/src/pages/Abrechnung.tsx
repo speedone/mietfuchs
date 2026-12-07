@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useId, useRef, useState } fr
 import { startPrint } from '../printJob'
 import type { CostItem, HeatingSettlementInfo, LetterTemplates, Notice, NoticeSubject, PeriodKey, Settings, Settlement, SettlementRow, Statement, Tenancy, TenancyLetter, Unit, UploadEntry } from '../types'
 import {
-  heatingChoices, heatingOnlyNote, heatingOverridesWith, prepaymentLabel, prepaymentSplit, recommendedDeadlineText, settlementPaths, settlementTitle, totalLabel,
+  heatingChoices, heatingOnlyNote, heatingOverridesWith, prepaymentEditRow, prepaymentSplit, recommendedDeadlineText, settlementPaths, settlementTitle, totalLabel,
 } from '../heatingSettlementView'
 import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText, parseEuro } from '../api'
 import { useLoad } from '../useLoad'
@@ -11,7 +11,7 @@ import { appFetch } from '../access'
 import { invoiceLabel, renderInvoicePages } from '../pdfPreview'
 import { usePeriod } from '../period'
 import { useFocusTarget, useRefocus, useSectionJump, type JumpTarget } from '../focus'
-import { CHECKS_TARGET, NEW_TENANCY_TARGET, senderFix } from '../jumpTargets'
+import { CHECKS_TARGET, NEW_TENANCY_TARGET, invoiceDataFixes, senderFix } from '../jumpTargets'
 import { itemsOfFile, settledInvoiceFiles, statementInvoiceFiles, type BookedFiles, type PlantPeriods } from '../costPeriods'
 import { filesByItem } from '../receipts'
 import { useOpenForm, useProperty, withProperty } from '../property'
@@ -57,7 +57,7 @@ import FuelBlock from '../components/FuelBlock'
 import { fuelBlock } from '../fuelView'
 import { closeWithQuestions } from '../fuelClose'
 import InvoicePending, { InvoiceDownload } from '../components/InvoicePending'
-import { storeInvoicePdfs } from '../invoiceIssue'
+import { invoiceRows, storeInvoicePdfs } from '../invoiceIssue'
 import { choosePrepayments } from '../prepaymentChoice'
 import { closeErrorsQuestion, closeMessage, closeWarnings, creditArrearsQuestion, completenessQuestion, decidedArrears, DRAFT_MARK, exportQuestion, printQuestion, sameErrors, showsDraftMark, type ErrorsQuestion } from '../despiteErrors'
 import { co2Block } from '../co2View'
@@ -898,7 +898,9 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   // Die Aktionen unter „Mehr“: Anschreiben und Briefpapier des Objekts, Export.
   const letterMore = !!data && !empty && data.statements.length > 0 && ((!!propertyId && !!templates) || (!!designs && !!propertyId))
   const exportMore = !!data && !empty && !target
-  const moreItems = letterMore || exportMore
+  // Praxistest 0.22: die ausgestellten Rechnungen (E-Rechnung mit lesbarer Fassung) auch hier, nicht nur in der Vorschau.
+  const invoicesMore = invoiceRows(data?.statements ?? [], !!data?.closed)
+  const moreItems = letterMore || exportMore || invoicesMore.length > 0
 
   // Was gedruckt würde und ob es schon geht.
   const printViews = printDrawer ? (printDrawer.scope === 'all' ? views : views.filter((v) => v.st.tenancyId === printDrawer.scope)) : []
@@ -1029,7 +1031,9 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
         {data && deadlineInfo && data.totalCostsCents > 0 && deadlineInfo.level !== 'ok' && (
           <NoticeBox level={deadlineInfo.level === 'error' ? 'error' : 'warning'} action={deadlineInfo.text} />
         )}
-        {data && <InvoicePending pending={data.invoicePending ?? []} open={!isClosed} onIssue={issueInvoices} />}
+        {data && <InvoicePending pending={data.invoicePending ?? []} open={!isClosed} onIssue={issueInvoices}
+          fixesOf={onNavigate && ((n) => n.code !== 'vat.invoice-data-missing' ? [] : invoiceDataFixes(n.text, { ownVat: property?.ownVatEntity === true, ownLandlord: property?.landlordName != null })
+            .map((f) => ({ label: f.label, onClick: () => onNavigate(f.tab, f.focus) })))} />}
         {/* Geänderte Druckeinstellungen nach dem Schließen des Fensters „Drucken“: hier speichern oder verwerfen (#309). */}
         {!printDrawer && printDraft.dirty && (
           <div className="flex flex-wrap items-center gap-2">
@@ -1071,6 +1075,19 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               </div>
             )}
             {exportMore && <TenantOverviewEntry settings={settings} />}
+            {invoicesMore.length > 0 && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+                <span className="muted min-w-0 flex-1 basis-80">Die ausgestellten Rechnungen dieser Abrechnung, je Mieter als ZIP: die E-Rechnung (maßgeblich) und die lesbare PDF, soweit vorhanden.</span>
+                <div className="grid gap-2">
+                  {invoicesMore.map((r) => (
+                    <div key={r.tenancyId} className="flex flex-wrap items-center gap-2">
+                      <span>{`${r.tenantName}, Nr. ${r.number}`}</span>
+                      <InvoiceDownload number={r.number} onError={(t) => toast(t, 'error')} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1470,7 +1487,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                     ))}
                     <tr className={vatInvoice ? 'no-print' : undefined}>
                       <td colSpan={span} style={{ fontWeight: 400 }}>
-                        {prepaymentLabel(st)}
+                        {prepaymentEditRow(st, vatInvoice).label}
                         {/* Ein Vermerk für den Vermieter, nicht für den Mieter (#142): nur am Bildschirm. */}
                         {st.prepaymentOverridden && <span className="muted no-print"> (manuell angepasst)</span>}
                         {!isClosed && <span className="no-print">
@@ -1511,7 +1528,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                           )}
                         </span>}
                       </td>
-                      <td className="num" style={{ fontWeight: 400 }}>{vatInvoice ? null : `− ${fmtEuro(st.prepaymentCents)}`}</td>
+                      <td className="num" style={{ fontWeight: 400 }}>{prepaymentEditRow(st, vatInvoice).amount}</td>
                     </tr>
                     {!vatInvoice && prepaymentSplit(st).map((line) => (
                       <tr key={line.label}>

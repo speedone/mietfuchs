@@ -164,3 +164,16 @@ test('Keine Zahl ändert sich durch die Information, und der Rechtsstand nennt d
   assert.deepEqual(mit.statements.map((x) => [x.tenancyId, x.balanceCents]), ohne.statements.map((x) => [x.tenancyId, x.balanceCents]))
   assert.ok(!codes(mit).includes('heating.monthly-info'))
 })
+
+// Praxistest 0.22: „Ja, alle fernablesbar“ an der Anlage, aber die vom Einrichten angelegten Zähler ohne eigene Angabe:
+// Die Warnung nannte trotzdem jede Wohnung „nicht oder nur zum Teil fernablesbar“. Ein Gerät ohne eigene Angabe gilt wie
+// die Anlage (wie remoteReading.ts); ausdrücklich „nicht fernablesbar“ bleibt so.
+test('Anlage „alle fernablesbar“: Zähler ohne eigene Angabe zählen als fernablesbar', () => {
+  const s = fern(beispiel({ row: ANGABEN, plant: { devicesRemote: 'all' } }), ['wz-a'])
+  const n = monthlyOf(s) ?? assert.fail('kein Hinweis')
+  assert.doesNotMatch(n.text, /nicht oder nur zum Teil fernablesbar/)
+  assert.doesNotMatch(n.text, /nur einige Geräte fernablesbar/)
+  assert.match(n.text, /darf jeder betroffene Mieter seinen Anteil an den Heizkosten um 3 % kürzen/)
+  const aus = { ...s, meters: s.meters.map((m) => (m.id === 'xw-b' ? { ...m, remoteReadable: false } : m)) }
+  assert.match((monthlyOf(aus) ?? assert.fail('kein Hinweis')).text, /Bei Mieter B \(B\) ist die Wohnung nicht oder nur zum Teil fernablesbar/)
+})

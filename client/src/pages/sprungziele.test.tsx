@@ -156,6 +156,21 @@ for (const [section, heading] of [['landlord', 'Vermieter & Zahlung'], ['ai', 'K
   })
 }
 
+// Praxistest 0.22: „Steuernummer eintragen“ am Hinweis der Rechnung führt zur Karte „Umsatzsteuer“ mit dem Fokus im Feld.
+test('Einstellungen: der Sprung zur Umsatzsteuer setzt den Fokus auf die Steuernummer', async () => {
+  const done = vi.fn()
+  const settings: Settings = { ...SETTINGS, vatStatus: [{ from: '2025-01-01', status: 'regular' }] }
+  render(
+    <PropertyProvider>
+      <UIProvider><Einstellungen settings={settings} reload={async () => {}} update={{ status: STATUS, checking: false, checkNow: async () => {} }} focus={{ kind: 'section', section: 'vat' }} onFocusDone={done} /></UIProvider>
+    </PropertyProvider>,
+  )
+  const card = (await screen.findByRole('heading', { name: 'Umsatzsteuer' }, SLOW)).closest('.card')
+  await waitFor(() => expect(card?.classList.contains('focus-target')).toBe(true))
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Steuernummer')))
+  expect(done).toHaveBeenCalled()
+})
+
 // ---------- Abrechnung ----------
 
 test('Abrechnung: der Sprung zu „Zu prüfen“ hebt die Karte hervor und setzt den Fokus auf ihre Überschrift', async () => {
@@ -263,7 +278,7 @@ test('Stammdaten: nach dem Sprung zu einer Wohnung und Esc steht der Fokus auf i
   })
 })
 
-for (const part of ['tax', 'landlord'] as const) {
+for (const part of ['tax', 'landlord', 'vat'] as const) {
   test(`Stammdaten: nach dem Sprung ins Objekt (${part}) und Esc steht der Fokus auf „Bearbeiten“ des Objekts`, async () => {
     stammdatenOnce({ kind: 'property', part })
     await closeAndExpectFocus('Objekt bearbeiten', () => screen.getByRole('button', { name: /^Bearbeiten/ }))

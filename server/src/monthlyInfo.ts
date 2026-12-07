@@ -200,6 +200,12 @@ export function monthlyInfoMonths(i: MonthlyInfoInput, log: LawLog): MonthlyInfo
   if (duty.coverage === 'none') return []
   const startsAt = duty.validFrom ?? i.h.from
   const seen = new Set<string>()
+  // Praxistest 0.22: Ein Gerät ohne eigene Angabe gilt wie seine Anlage („Ja, alle“ heißt fernablesbar), wie bei der
+  // Kürzung nach § 12 Abs. 1 Satz 2 (remoteReading.ts); die vom Einrichten angelegten Zähler tragen keine Angabe.
+  // Ausdrücklich „nicht fernablesbar“ bleibt es. Ob Mietfuchs die Information selbst erstellt, entscheidet weiter nur
+  // ein Gerät, das selbst als fernablesbar eingetragen ist (unten, und `selfMade` in calc.ts).
+  const allRemote = new Set(i.plants.filter((p) => p.devicesRemote === 'all').flatMap((p) => plantDevices(p, i.meters, i.units).map((m) => m.id)))
+  const isRemote = (m: (typeof i.meters)[number]): boolean => m.remoteReadable === true || ((m.remoteReadable ?? null) === null && allRemote.has(m.id))
   const all = i.plants.flatMap((p) => plantDevices(p, i.meters, i.units)).filter((m) => {
     if (m.unitId === null || m.unitId === undefined || seen.has(m.id)) return false
     seen.add(m.id)
@@ -247,7 +253,7 @@ export function monthlyInfoMonths(i: MonthlyInfoInput, log: LawLog): MonthlyInfo
         users.push({
           tenancyId: t.id, tenantName: t.tenantName, unitName: unit.name, areaM2: unit.areaM2, from: slice.from, to: slice.to,
           // Für die Kürzung: Ist die Wohnung selbst ganz fernablesbar ausgestattet (Prüfung S7)?
-          remote: devices.every((d) => d.remoteReadable === true),
+          remote: devices.every(isRemote),
           heatKwh: now.heatKwh, dhwM3: now.dhwM3, dhwKwh: now.dhwKwh,
           previousMonth: earlier(addMonths(month, -1)), previousYear: earlier(addMonths(month, -12)),
           referenceKwh,
@@ -262,7 +268,7 @@ export function monthlyInfoMonths(i: MonthlyInfoInput, log: LawLog): MonthlyInfo
       users,
       complete: users.every((u) => u.gaps.length === 0),
       sent: (row?.sentOn ?? null) !== null,
-      mixed: running.some((m) => m.remoteReadable !== true),
+      mixed: running.some((m) => !isRemote(m)),
     })
   }
   return months

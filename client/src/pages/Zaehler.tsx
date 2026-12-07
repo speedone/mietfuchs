@@ -508,6 +508,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement }:
                 required={scaleRequired(meterForm)}
                 hint={<>{meterScaleHint(meterForm) && <><strong>{meterScaleHint(meterForm)}</strong>{' '}</>}{SCALE_HELP}</>}
                 field={meterErrors.field('hcaScale')}
+                factorField={meterErrors.field('hcaFactor')}
               />
             )}
             {heatingRoleOptions(meterForm, plants.length > 0).length > 0 && (
