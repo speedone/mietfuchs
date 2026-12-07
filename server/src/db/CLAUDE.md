@@ -344,7 +344,8 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   lässt ihre Zeilen, wie sie ausgestellt wurden, `crossPropertyViolations` übergeht die Tabelle). Jede Zeile trägt
   `retentionLock(Ausstellung)`; die Tabelle steht in `LOCKED_TABLES` (server/src/retention.ts): Rücksprung, Backup,
   Vorversion und Umzug holen eine gesperrte Zeile ganz zurück, wie sie war. Die Sperrliste `gesperrt-vor-restore.json`
-  steht seitdem je Tabelle (`{ documents, issued_invoices }`), eine reine Liste aus 0.22 wird als Dokumente gelesen.
+  steht seitdem je Tabelle (`{ documents, issued_invoices }`), eine reine Liste (das Format vor dem Zusammenführen mit der
+  Umsatzsteuer) wird als Dokumente gelesen.
   Journal (Status `settings`, Mietverhältnis `units`, Archiv `settlements`), Rücksprung, Backup und Vorversion kennen alle
   Tabellen; der eingefrorene Eingang und der Umstieg nicht. **Eine db.json kennt keine Umsatzsteuer**: Der Umstieg
   übernimmt keine Angabe dazu (Steuerstaffel, Bestätigungen, Frage 10, Status, enthaltene Steuer, Rechnungsdatum), auch

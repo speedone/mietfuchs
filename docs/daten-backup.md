@@ -104,9 +104,10 @@ Daten neu auf. Wer nur noch eine lose `db.json` von früher hat, packt sie in ei
 dieses wieder her. Warum das der verlässlichere Weg ist als das Hineinlegen in den Datenordner,
 und wo dieser Ordner liegt, steht in [MIGRATION.md](../MIGRATION.md).
 
-**Ausgestellte Rechnungen bleiben.** Das Archiv der Rechnungen, die Mietfuchs zur Umsatzsteuer ausgestellt hat, ist im
-Backup gesperrt: Spielst du ein Backup ein, bleibt jede Rechnung in ihrer Aufbewahrungsfrist so stehen, wie sie
-ausgestellt wurde (§ 14b UStG), auch wenn das Backup älter ist.
+**Ausgestellte Rechnungen bleiben.** Die Rechnungen, die Mietfuchs zur Umsatzsteuer ausgestellt hat, kommen mit ins
+Backup, und das Einspielen hebt ihre Sperre nicht auf: Spielst du ein Backup ein, bleibt jede Rechnung in ihrer
+Aufbewahrungsfrist so stehen, wie sie ausgestellt wurde (§ 14b UStG), auch wenn das Backup älter ist oder sie nicht
+enthält.
 
 **Ab Version 1.0 gilt eine Kompatibilitätszusage**: Jedes Backup aus 1.x lässt sich in jeder späteren
 1.x einspielen, ohne Handarbeit, und Datenordner, Umgebungsvariablen, Docker-Image und Exportformate
