@@ -2511,6 +2511,22 @@ async function guardMoveSettlements(db: Executor, before: Unit, after: Unit, mov
     )
   }
   if (moved.length === 0) return
+  // Integrationsdurchsicht Daten S1-10, 2: Eine geltende Rechnung (#316, Art B, H, K) eines Mietverhältnisses der Wohnung
+  // nennt das bisherige Objekt. Danach fände sie keine Abrechnung mehr, und der nächste Abschluss im neuen Objekt stellte
+  // für denselben Zeitraum eine zweite Rechnung aus statt einer Berichtigung. Art D zählt nicht (wie `currentInvoiceRows`).
+  const byId = new Map(moved.map((t) => [t.id, t]))
+  const rechnungen = (await db.select({ number: issuedInvoices.number, kind: issuedInvoices.kind, tenancyId: issuedInvoices.tenancyId }).from(issuedInvoices)
+    .where(eq(issuedInvoices.propertyId, before.propertyId)))
+    .filter((r) => r.kind !== 'D' && byId.has(r.tenancyId))
+  if (rechnungen.length > 0) {
+    const nummern = andList(rechnungen.map((r) => r.number).sort(compareText))
+    const mieter = andList([...new Set(rechnungen.map((r) => `„${byId.get(r.tenancyId)?.tenantName ?? ''}“`))])
+    throw new CrossPropertyError(
+      `Für ${mieter} in der Wohnung „${after.name}“ hat Mietfuchs im bisherigen Objekt die Rechnung ${nummern} ausgestellt; die Wohnung kann deshalb nicht in ein anderes Objekt wechseln. ` +
+        'Die Rechnung gehört zum Haus, für das sie ausgestellt ist, und eine spätere Abrechnung im anderen Objekt stellte für denselben Zeitraum eine zweite aus. ' +
+        'Gehört die Wohnung ab jetzt zum anderen Objekt, legen Sie sie dort neu an und beenden Sie hier die Mietverhältnisse. Gespeichert wurde nichts.',
+    )
+  }
   const zielRules = await rulesForProperty(db, after.propertyId)
   const betroffen = (from: string, to: string): MovedTenancy[] => moved.filter((t) => t.start <= to && (t.end === null || t.end >= from))
   const zu: string[] = []

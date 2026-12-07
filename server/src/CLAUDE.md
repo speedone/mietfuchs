@@ -453,7 +453,9 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
   verrechnete CO₂-Erstattungen, Antworten zu fehlenden Zwischenablesungen, Rest und Zwischenzähler, Zimmer), dazu `guardMoveSettlements`: eine abgeschlossene
   Abrechnung oder Heizkostenabrechnung des bisherigen Objekts, deren eingefrorener Stand die Wohnung oder eines ihrer
   Mietverhältnisse nennt (Suche nach der Kennung als JSON-Zeichenkette), und eine abgeschlossene des neuen Objekts,
-  deren Zeitraum ein Mietverhältnis der Wohnung berührt; `guardMovePeriods` eine Jahreskorrektur unter einem Zeitraum,
+  deren Zeitraum ein Mietverhältnis der Wohnung berührt, dazu eine geltende Rechnung (Art B, H, K in `issued_invoices`) eines
+  ihrer Mietverhältnisse im bisherigen Objekt, auch nach dem Wiederöffnen (#316, Integrationsdurchsicht Daten S1-10, 2: sonst
+  stellte der nächste Abschluss im neuen Objekt eine zweite Rechnung aus); `guardMovePeriods` eine Jahreskorrektur unter einem Zeitraum,
   den das neue Objekt nicht hat; `guardServedChange` für Anlagen ohne Liste beider Objekte. Danach als Netz
   `crossPropertyViolations` und `orphanPeriodKeys` im selben Vorgang (`afterReplace`), und der Verlauf heißt „Wohnung in
   ein anderes Objekt verschoben“. Geprüft in db-wohnung-verschieben.test.ts und api-objekte.test.ts. Bekannte Grenze: eine
