@@ -92,11 +92,12 @@ test('es gibt Stände zum Nachdrucken, darunter den aus 0.13.1', () => {
   expect(versions).toContain('0.13.1')
 })
 
-for (const version of versions) {
-  test(`Nachdruck eines Abschlusses aus ${version}: der gedruckte Text jeder Mieterabrechnung bleibt wortgleich`, async () => {
+// Den Stand einer Version drucken wie die Seite; `adjust` ändert den eingefrorenen Stand vorher (Durchsicht S3).
+async function printedStock(version: string, adjust: (closed: Fixture['properties'][number]) => void = () => {}): Promise<{ actual: string; closed: Fixture['properties'][number]; fixture: Fixture }> {
     const fixture = JSON.parse(stocks.get(version) ?? '') as Fixture
     const closed = fixture.properties.find((p) => p.settlement.closed)
     if (!closed) throw new Error(`Der Stand aus ${version} enthält keine abgeschlossene Abrechnung`)
+    adjust(closed)
     // Der Tag, an dem die Version den Stand schrieb: Die Seite wählt damit denselben Zeitraum vor (das Vorjahr). Liegt
     // der Abschluss eines zweiten Bestands ein Jahr früher (0.19.0+heizung, #759: das Folgejahr bleibt offen), derselbe
     // Tag ein Jahr früher; für die übrigen Stände ist das genau `today`.
@@ -125,6 +126,12 @@ for (const version of versions) {
     await screen.findAllByRole('table')
     const actual = `${[...document.querySelectorAll('.statement')].map((card, i) => `===== Mieterabrechnung ${i + 1} von ${count} =====\n${printedText(card)}`).join('\n\n')}\n`
 
+    return { actual, closed, fixture }
+}
+
+for (const version of versions) {
+  test(`Nachdruck eines Abschlusses aus ${version}: der gedruckte Text jeder Mieterabrechnung bleibt wortgleich`, async () => {
+    const { actual, closed } = await printedStock(version)
     await writeActual(version, actual)
     const message =
       `Der Nachdruck eines Abschlusses aus ${version} sieht anders aus als bisher. Der Stand ist eingefroren und wurde so zugestellt (Kompatibilitätszusage ab 1.0, „Zahlen“): ` +
@@ -142,3 +149,18 @@ for (const version of versions) {
     }
   })
 }
+
+// Durchsicht S3: Ein Gewerbe-Abschluss aus einer Version vor dem Kopf nach der Art (Praxistest 0.22) trägt `unitKind`, aber
+// keine eingefrorenen Beschriftungen. Er druckt den Kopf wie damals: „Wohnung“, „Wohnfläche“, Personen.
+test('Nachdruck eines alten Gewerbe-Abschlusses: Kopf wie damals', async () => {
+  const { actual } = await printedStock('0.21.0', (closed) => {
+    const first = closed.settlement.statements[0]
+    if (!first) throw new Error('kein Mieter')
+    first.unitKind = 'gewerbe'
+  })
+  const first = actual.split('===== Mieterabrechnung 2')[0] ?? ''
+  expect(first).toMatch(/^Wohnung$/m)
+  expect(first).toMatch(/^Wohnfläche$/m)
+  expect(first).toMatch(/^Personen$/m)
+  expect(first).not.toMatch(/Gewerbeeinheit/)
+}, 30000)

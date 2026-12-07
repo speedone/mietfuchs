@@ -1688,6 +1688,10 @@ export type Statement = {
   // Art der Einheit am Ende des Zeitraums (#316, shared/unitKind.ts), nur wenn gewählt: Gewerbe, Stellplatz und Lager
   // bekommen kein Anschreiben nach § 560 BGB und Gewerbe keine Bescheinigung nach § 35a EStG. Ohne Wahl fehlt das Feld.
   unitKind?: UnitKind
+  // Durchsicht S3: Beschriftungen des Kopfs, eingefroren mit dem Abschluss, nur bei Gewerbe, Stellplatz und Lager
+  // (Praxistest 0.22): das Wort für die Einheit, das für die Fläche, und Personen nur, wenn eine Zeile nach Personen
+  // verteilt. Ein Stand ohne das Feld druckt den Kopf wie bisher („Wohnung“, „Wohnfläche“, Personen).
+  headLabels?: { unit: string; area: string; persons: boolean }
   // Was der Mieter trägt, netto, steuerfrei und mit Steuer (#316, Spezifikation 5.5). Noch ohne Erzeuger (ab Plan S1-5);
   // Leser nehmen `chargeOf` aus shared/vat.ts, das für einen Stand ohne das Feld aus den alten Feldern liest.
   charge?: StatementCharge

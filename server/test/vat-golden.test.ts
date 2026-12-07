@@ -848,3 +848,10 @@ test('M1: Korrektur gleich dem Gezahlten setzt die Steuer des Mietkontos ab, auc
     assert.equal(c.prepayment.vatCents, row.paidVatCents ?? assert.fail('paidVatCents fehlt'), JSON.stringify(o))
   }
 })
+
+// Durchsicht S3: Der Kopf eines Gewerbe-Mieters trägt seine Beschriftungen im Stand; Wohnungen bekommen kein Feld.
+test('S3: Beschriftungen des Kopfs nur beim Laden, eingefroren mit dem Stand', () => {
+  const s = settle(true)
+  assert.deepEqual(statementOf(s, 't-laden').headLabels, { unit: 'Gewerbeeinheit', area: 'Fläche', persons: statementOf(s, 't-laden').rows.some((r) => r.key === 'persons') })
+  assert.equal(statementOf(s, 't-w1').headLabels, undefined)
+})

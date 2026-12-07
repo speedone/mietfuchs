@@ -110,7 +110,7 @@ import type { TermId } from '../../shared/glossary.ts'
 import { allocationOf, comparablePrevious, sameAllocation, sameMeterRest, sameUnits } from '../../shared/allocation.ts'
 import { invoicesOf, possibleDuplicates, receiptedSources, separateService } from '../../shared/duplicates.ts'
 import { commonPeriod, tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
-import { daysOfKind, garageLike, isNonResidential, kindAt } from '../../shared/unitKind.ts'
+import { daysOfKind, garageLike, isNonResidential, kindAt, unitNounOf } from '../../shared/unitKind.ts'
 import { baseUsage, leavesRentalWithin, unitAsOf, usageChangesWithin, usageDays, usageFlags, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
 import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, StatementCharge, MonthVat, VatFallback, RentDueInfo, RentDueRule, TaxSpread, TenancyVatStep, UndistributedItem, UnitKind, UnitUsage } from '../../shared/types.ts'
 import { countsForDeviceKey, deviceDative, devicePlural, deviceSpan } from '../../shared/deviceKey.ts'
@@ -12254,7 +12254,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     ...(scope === 'heating' && snapshot.scope
       ? { scope: { kind: 'heating' as const, plantId: snapshot.scope.plant.id, plantName: snapshot.scope.plant.name ?? '' } }
       : {}),
-    statements: [...statements.values()],
+    // Durchsicht S3: die Beschriftungen des Kopfs bei Gewerbe, Stellplatz und Lager, damit der Nachdruck sie so zeigt.
+    statements: [...statements.values()].map((st) => (isNonResidential(st.unitKind ?? null)
+      ? { ...st, headLabels: { unit: unitNounOf(st.unitKind), area: 'Fläche', persons: st.rows.some((r) => r.key === 'persons') } }
+      : st)),
     notSettled,
     // Eine Regel, und der Server entscheidet sie: Das Cockpit liest die Einstufung von hier, statt
     // sie aus seinen eigenen Daten nachzubauen (#135). Alle Mietverhältnisse zählen, auch die mit
