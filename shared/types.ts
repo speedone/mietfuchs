@@ -415,7 +415,10 @@ export type RentIncreaseBasis = {
   inclusive: boolean // die Kaltmiete enthält Betriebskosten (`costModel` oder `heatingModel` `inclusive`)
   // Monatliche Vorauszahlungen bzw. Pauschale im Monat des Wirksamwerdens; das Schreiben nennt sie als unverändert.
   // Stellplatz als eigener Posten (#829): seine Miete im Monat des Wirksamwerdens; fehlt ohne eigenen Posten.
-  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number; parkingCents?: number; parkingLabel?: string }
+  // Praxistest 0.22: `announced` ist eine mit der Abrechnung angekündigte Anpassung der Vorauszahlung (Betrag insgesamt, ab
+  // Monat), die beim Anlegen noch nicht in der Staffel stand oder erst nach dem Wirksamwerden beginnt; dann nennt das
+  // Schreiben sie statt „bleiben unverändert“.
+  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number; parkingCents?: number; parkingLabel?: string; announced?: { cents: number; from: string } }
   // Die Rechnung zum tatsächlichen Zugang, eingefroren beim Versand (vorher `null`). Sie nennt dieselben Zahlen und Fristen
   // wie `plan`, sonst lehnt der Versand ab (rentIncreaseSave.ts); nur Zugang und Tag der Rechnung weichen ab.
   sentPlan: RentIncreasePlan | null

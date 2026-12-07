@@ -92,3 +92,24 @@ test('Grundlage (#793): eingefrorene Texte nur als Texte bekannter Bausteine, so
     assert.match(rentIncreaseBasisProblem({ ...basis, ...bad }) ?? '', /^Dieses Schreiben stammt aus einer anderen Fassung/, JSON.stringify(bad))
   }
 })
+
+// Praxistest 0.22: Eine mit der Abrechnung angekündigte, noch nicht übernommene Anpassung der Vorauszahlung geht in die
+// Grundlage des Schreibens ein, damit es nicht den alten Betrag als unverändert nennt.
+test('angekündigte Vorauszahlung: offen oder später als das Wirksamwerden, sonst nicht', async () => {
+  const { announcedPrepayment } = await import('../src/rentIncreaseSave.ts')
+  const t = { id: 't1', prepayments: [{ from: '2020-01', monthlyCents: 22000 }], heatingPrepayments: [] }
+  const letter = { tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG', cents: 27300, from: '2027-02' }
+  assert.deepEqual(announcedPrepayment([letter], t, '2027-03'), { cents: 27300, from: '2027-02' })
+  assert.deepEqual(announcedPrepayment([letter], t, '2027-01'), { cents: 27300, from: '2027-02' })
+  // Übernommen und vor dem Wirksamwerden: Die Staffel nennt den Betrag selbst.
+  const taken = { ...t, prepayments: [...t.prepayments, { from: '2027-02', monthlyCents: 27300 }] }
+  assert.equal(announcedPrepayment([letter], taken, '2027-03'), null)
+  // Übernommen, aber erst nach dem Wirksamwerden: genannt, sonst hieße die alte Rate „unverändert“.
+  assert.deepEqual(announcedPrepayment([letter], taken, '2027-01'), { cents: 27300, from: '2027-02' })
+  // Mit Teil für die Heizung: zusammen übernommen.
+  const split = { ...t, prepayments: [{ from: '2027-02', monthlyCents: 20000 }], heatingPrepayments: [{ from: '2027-02', monthlyCents: 7300 }] }
+  assert.equal(announcedPrepayment([{ ...letter, heatingCents: 7300 }], split, '2027-03'), null)
+  // Anderer Mieter, ohne Monat: nichts.
+  assert.equal(announcedPrepayment([{ ...letter, tenancyId: 't2' }], t, '2027-03'), null)
+  assert.equal(announcedPrepayment([{ ...letter, from: null }], t, '2027-03'), null)
+})

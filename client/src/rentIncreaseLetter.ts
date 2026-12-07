@@ -119,6 +119,8 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
   const pre = b.prepayments
   const prepaymentText = pre.flatRateCents > 0
     ? `Die Betriebskostenpauschale von ${fmtEuro(pre.flatRateCents)} im Monat bleibt unverändert.`
+    : pre.announced !== undefined
+      ? `Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht. Ihre Anpassung auf ${fmtEuro(pre.announced.cents)} ab ${monthLabel(pre.announced.from)} haben wir Ihnen mit der Betriebskostenabrechnung mitgeteilt.`
     : pre.operatingCents > 0 || pre.heatingCents > 0
       ? `Die monatlichen Vorauszahlungen ${[pre.operatingCents > 0 ? `auf die Betriebskosten von ${fmtEuro(pre.operatingCents)}` : '', pre.heatingCents > 0 ? `auf die Heiz- und Warmwasserkosten von ${fmtEuro(pre.heatingCents)}` : ''].filter((x) => x !== '').join(' und ')} bleiben unverändert.`
       : ''

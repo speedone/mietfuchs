@@ -24,6 +24,7 @@ import { rateAtMonth } from '../../shared/monthRate.ts'
 import { germanDate } from '../../shared/law/register.ts'
 import { monthName } from '../../shared/monthlyInfo.ts'
 import { compareText } from './apportion.ts'
+import type { StepLetter } from './prepaymentSteps.ts'
 
 // Eine Ablehnung, deren Satz schon für den Nutzer geschrieben ist; die Fehlerbehandlung in index.ts gibt Status und Satz
 // weiter.
@@ -67,6 +68,25 @@ export type BasisInput = {
   // #793: die freien Texte, Vorgabe, Vorlagen und eigene übereinander (`mergeRentLetterTexts`); ohne Angabe die Vorgaben
   // mit den eigenen Texten des Schreibens.
   texts?: Record<RentLetterBlock, string>
+  // Praxistest 0.22: die angekündigte Anpassung der Vorauszahlung (`announcedPrepayment`), sonst keine.
+  announced?: { cents: number; from: string } | null
+}
+
+// Die mit der Abrechnung angekündigte Anpassung der Vorauszahlung, die das Schreiben nennen muss (Praxistest 0.22): die
+// jüngste Ankündigung an diesen Mieter (Anschreiben der abgeschlossenen Abrechnungen, `frozenStepLetters`), wenn sie noch
+// nicht in der Staffel steht oder erst nach dem Wirksamwerden beginnt. Übernommen heißt wie in prepaymentSteps.ts: Die
+// übrigen Nebenkosten tragen den Betrag, oder mit Teil für die Heizung beide Staffeln zusammen.
+export function announcedPrepayment(
+  letters: readonly StepLetter[], t: Pick<Tenancy, 'id' | 'prepayments' | 'heatingPrepayments'>, month: string,
+): { cents: number; from: string } | null {
+  const own = letters.filter((l): l is StepLetter & { from: string } => l.tenancyId === t.id && l.from !== null)
+    .sort((a, b) => compareText(a.from, b.from))
+  const last = own.at(-1)
+  if (last === undefined) return null
+  const operating = rateAtMonth(t.prepayments, last.from)
+  const heating = rateAtMonth(t.heatingPrepayments ?? [], last.from)
+  const taken = last.heatingCents != null ? operating + heating === last.cents && heating === last.heatingCents : operating === last.cents
+  return taken && last.from <= month ? null : { cents: last.cents, from: last.from }
 }
 
 // Ein Plan, aus dem sich ein Schreiben machen lässt: möglich oder zu früh (der Zugang kommt beim Versand), nie gesperrt
@@ -102,6 +122,7 @@ export function buildBasis(i: BasisInput): RentIncreaseBasis {
     prepayments: {
       operatingCents: rateAtMonth(t.prepayments, month), heatingCents: rateAtMonth(t.heatingPrepayments ?? [], month), flatRateCents: rateAtMonth(t.flatRates ?? [], month),
       ...(t.parking === 'separate' ? { parkingCents: rateAtMonth(t.parkingRents ?? [], month), ...(t.parkingLabel ? { parkingLabel: t.parkingLabel } : {}) } : {}),
+      ...(i.announced ? { announced: i.announced } : {}),
     },
     sentPlan: null,
     texts: i.texts ?? mergeRentLetterTexts(i.letter.texts),
