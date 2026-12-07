@@ -455,7 +455,9 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   Logo und Briefpapier unter `briefpapier/` (nur Namen der eigenen Gestalt, beim Wiederherstellen ebenso geprüft
   und erst nach vollständiger Prüfung an ihren Platz bewegt), seit #802 die Dokumente unter `dokumente/`, die eine Zeile
   von `documents` nennt (Name nach `DOCUMENT_FILE_NAME`, bis 25 MB, kein Skript; geprüft wie das Briefpapier, bereitgelegt
-  als `dokument-<i>` und mit `applyBackup` bewegt). Dateien in `dokumente/`, die der eingespielte Stand nicht nennt,
+  als `dokument-<i>` und mit `applyBackup` bewegt). **Ausnahme XML** (#316, Integrationsdurchsicht Daten S1-10, 1): eine
+  E-Rechnung, aber nur, wenn die mitgebrachte Datenbank genau diese Datei als Dokument `e-rechnung` nennt
+  (`eInvoiceFilesIn` in index.ts, nur lesend); jedes andere XML bleibt „ungültiger Eintrag“. Dateien in `dokumente/`, die der eingespielte Stand nicht nennt,
   bleiben liegen wie beim Briefpapier (Abweichung vom Entwurf 11.4, der sie in den Papierkorb legen wollte). Grund: Der
   Abgleich legt nie etwas in den Papierkorb (Gegenprüfung von PR #439, siehe „Rücksprung und Papierkorb“); eine Datei
   ohne Zeile ist harmlos und kann eine sein, die der Vermieter von Hand zurückgeholt hat, und ein späterer Rücksprung

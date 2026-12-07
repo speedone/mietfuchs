@@ -1141,6 +1141,46 @@ fall(24, 'Vorversion von vor der Sperre eines Dokuments (#802)', async () => {
   })
 })
 
+fall(25, 'Backup mit ausgestellter E-Rechnung (#316)', async () => {
+  // Integrationsdurchsicht Daten S1-10, 1: Die E-Rechnung liegt als XML in `dokumente/`. Ein Backup danach ließ sich
+  // nicht einspielen („ungültiger Eintrag“). Abgeschlossen, gesichert und auf einem frischen Ordner eingespielt: Zeile,
+  // Datei und Sperre kommen mit, die Rechnung im Archiv bleibt eine.
+  const quelle = tempDir()
+  const env = { NKA_TEST_TODAY: '2027-01-15' }
+  let zip = Buffer.alloc(0)
+  /** @type {any[]} */
+  let erwartet = []
+  await withServer(quelle, async ({ base }) => {
+    gleich((await jsonSenden(base, '/api/settings', 'PUT', { vatStatus: [{ from: '2025-01-01', status: 'regular' }], landlordName: 'Erna Eigen', landlordAddress: 'Lindenweg 2, 12345 Musterstadt', taxNumber: '12/345/67890' })).status, 200, 'E-Rechnung: Einstellungen')
+    const [objekt] = await holen(base, '/api/properties')
+    gleich((await jsonSenden(base, `/api/properties/${objekt.id}`, 'PUT', { ...objekt, address: 'Hauptstr. 5, 12345 Musterstadt' })).status, 200, 'E-Rechnung: Anschrift des Objekts')
+    const laden = await jsonOf(await jsonSenden(base, '/api/units', 'POST', { name: 'Laden', areaM2: 100, participates: true, kind: 'gewerbe' }))
+    const mieter = await jsonOf(await jsonSenden(base, '/api/tenancies', 'POST', {
+      unitId: laden.id, tenantName: 'Bäckerei Korn GmbH', persons: 1, start: '2025-01-01', end: null,
+      prepayments: [{ from: '2025-01', monthlyCents: 20000 }], prepaymentOverrides: {}, baseRents: [],
+      vat: [{ from: '2025-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'gross', optedAreaM2: null, endReason: null, consentOn: null }],
+      prepaymentInvoiced: [{ from: '2025-01', answer: 'yes' }],
+    }))
+    gleich((await jsonSenden(base, `/api/tenancies/${mieter.id}/vat-convert`, 'PUT', { from: '2025-01' })).status, 200, 'E-Rechnung: Umstieg auf netto')
+    gleich((await jsonSenden(base, '/api/costItems', 'POST', { period: '2025-01', category: 'Hauswart', description: 'Hauswart', amountCents: 476000, key: 'area', inputVatCents: 76000 })).status, 201, 'E-Rechnung: Kostenposition')
+    const abschluss = await jsonSenden(base, '/api/settlement/2025/close', 'POST', {})
+    gleich(abschluss.status, 201, 'E-Rechnung: abgeschlossen')
+    gleich((await jsonOf(abschluss)).invoices?.issued?.length, 1, 'E-Rechnung: eine Rechnung ausgestellt')
+    erwartet = (await holen(base, '/api/documents')).filter((d) => d.kind === 'e-rechnung')
+    gleich(erwartet.length, 1, 'E-Rechnung: als Dokument abgelegt')
+    zip = await backupHolen(base)
+  }, env)
+  const ziel = tempDir()
+  await withServer(ziel, async ({ base }) => {
+    const antwort = await backupEinspielen(base, zip)
+    gleich(antwort.status, 200, 'E-Rechnung: das Backup lässt sich einspielen')
+    const docs = (await holen(base, '/api/documents')).filter((d) => d.kind === 'e-rechnung')
+    gleich(docs.map((d) => [d.id, d.file, d.lockedUntil]), erwartet.map((d) => [d.id, d.file, d.lockedUntil]), 'E-Rechnung: Zeile mit Sperre ist da')
+    gleich(fs.existsSync(path.join(ziel, 'dokumente', erwartet[0].file)), true, 'E-Rechnung: die XML liegt im Ordner')
+    gleich((await jsonSenden(base, `/api/documents/${erwartet[0].id}?confirm=1`, 'DELETE')).status, 409, 'E-Rechnung: bleibt gesperrt')
+  }, env)
+})
+
 // ---------- Lauf ----------
 
 // **Eine leere Auswahl ist ein Abbruch und kein stiller Erfolg.** Ohne diese Zeilen meldete

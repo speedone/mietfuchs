@@ -8,7 +8,7 @@ import path from 'node:path'
 import AdmZip from 'adm-zip'
 import { sql } from 'drizzle-orm'
 import type { EInvoiceView, Property, Settlement, Statement, Tenancy, TenancyVatStep, Unit } from '../../shared/types.ts'
-import { type Server, inDatabase, jsonOf, removeDataDir, startServerIn } from '../testing/api.ts'
+import { type Server, inDatabase, jsonOf, removeDataDir, restore, startServerIn } from '../testing/api.ts'
 import { documents, issuedInvoices } from '../src/db/schema.ts'
 import { documentPath } from '../src/documents.ts'
 import { readModel } from '../src/eInvoice/read.ts'
@@ -332,4 +332,62 @@ test('D4: Rücksprung über „Rechnung ausstellen“ abgelehnt, Archiv und Best
     assert.deepEqual(await inDatabase(s, (db) => db.select().from(issuedInvoices)), rowsBefore)
     assert.equal((await newest(s)).id, issueGroup.id, 'kein Rücksprung im Verlauf')
   })
+})
+
+// Integrationsdurchsicht Daten S1-10, 1: Die E-Rechnung liegt als XML in `dokumente/`. Das Wiederherstellen lehnte jedes
+// XML dort ab, ein Backup mit ausgestellter Rechnung ließ sich also nicht einspielen. Erlaubt ist ein XML nur, wenn eine
+// Zeile der Art „e-rechnung“ im eingespielten Stand genau diese Datei nennt; jedes andere bleibt abgelehnt.
+const eInvoiceDoc = async (s: Server) => (await inDatabase(s, (db) => db.select().from(documents))).find((d) => d.kind === 'e-rechnung') ?? assert.fail('Dokument e-rechnung fehlt')
+const withEntry = (zip: Buffer, name: string, data: Buffer): Buffer => {
+  const z = new AdmZip(zip)
+  z.addFile(name, data)
+  return z.toBuffer()
+}
+test('Daten 1: Backup mit E-Rechnung lässt sich wiederherstellen, Datei und Zeile da, Sperre bleibt; ein fremdes XML nicht', async () => {
+  await withServer(async (s) => {
+    await shopAndFlat(s)
+    await close(s)
+    const doc = await eInvoiceDoc(s)
+    const file = doc.file ?? assert.fail('ohne Datei')
+    const xml = fs.readFileSync(documentPath(s.dataDir, file) ?? assert.fail('Pfad'))
+    const backup = Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
+    assert.ok(new AdmZip(backup).getEntries().some((e) => e.entryName === `dokumente/${file}`), 'die XML steht im Backup')
+    const r = await restore(s, backup)
+    assert.equal(r.status, 200, JSON.stringify(r.body))
+    const back = await eInvoiceDoc(s)
+    assert.deepEqual([back.id, back.file, back.lockedUntil], [doc.id, file, '2035-12-31'])
+    assert.deepEqual(fs.readFileSync(documentPath(s.dataDir, file) ?? assert.fail('Pfad')), xml)
+    assert.equal((await inDatabase(s, (db) => db.select().from(issuedInvoices))).length, 1)
+    for (const name of ['0123456789abcdef-fremd.xml', `${file.slice(0, 16)}-E-Rechnung_anders.xml`]) {
+      const bad = await restore(s, withEntry(backup, `dokumente/${name}`, xml))
+      assert.equal(bad.status, 400, name)
+      assert.match(bad.body.error ?? '', /ungültigen Eintrag/, name)
+    }
+  })
+})
+
+test('Daten 1: Backup mit E-Rechnung über den Umzug (restore-backup) eingespielt', async () => {
+  const sourceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-rechnung-'))
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-rechnung-home-'))
+  const zip = path.join(home, 'mietfuchs-backup.zip')
+  let file = ''
+  const source = await startServerIn(sourceDir, { NKA_TEST_TODAY: TODAY })
+  try {
+    await shopAndFlat(source)
+    await close(source)
+    file = (await eInvoiceDoc(source)).file ?? assert.fail('ohne Datei')
+    fs.writeFileSync(zip, Buffer.from(await (await fetch(`${source.base}/api/backup`)).arrayBuffer()))
+  } finally { source.stop(); removeDataDir(sourceDir) }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-rechnung-'))
+  const s = await startServerIn(dir, { NKA_TEST_TODAY: TODAY, NKA_RUNTIME: 'desktop', NKA_TEST_HOME: home, NKA_TEST_OLD_PORT: '9' })
+  try {
+    const inspected = await send(s, 'POST', '/api/relocation/inspect', { folder: zip })
+    assert.equal(inspected.status, 200, await inspected.clone().text())
+    const backup = (await jsonOf<{ backup?: { id: string } }>(inspected)).backup ?? assert.fail('kein Backup erkannt')
+    const restored = await send(s, 'POST', '/api/relocation/restore-backup', { id: backup.id })
+    assert.equal(restored.status, 200, await restored.clone().text())
+    const doc = await eInvoiceDoc(s)
+    assert.deepEqual([doc.file, doc.lockedUntil], [file, '2035-12-31'])
+    assert.ok(fs.existsSync(documentPath(s.dataDir, file) ?? assert.fail('Pfad')), 'die XML liegt im neuen Ordner')
+  } finally { s.stop(); removeDataDir(dir); fs.rmSync(home, { recursive: true, force: true }) }
 })

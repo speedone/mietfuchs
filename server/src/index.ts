@@ -5492,6 +5492,20 @@ async function readBackup(archive: string, staging: string): Promise<ReadBackup>
   }
 }
 
+// Integrationsdurchsicht Daten S1-10, 1: die Dateien, die eine mitgebrachte Datenbank als E-Rechnung nennt (Dokument der
+// Art „e-rechnung“). Nur lesend; eine Datenbank ohne diese Tabelle oder Spalte nennt keine.
+async function eInvoiceFilesIn(file: string): Promise<Set<string>> {
+  let connection: Awaited<ReturnType<typeof connect>> | null = null
+  try {
+    connection = await connect(file, { readOnly: true })
+    return new Set(connection.rows("SELECT file FROM documents WHERE kind = 'e-rechnung' AND file IS NOT NULL").map((r) => String(r[0])))
+  } catch {
+    return new Set()
+  } finally {
+    connection?.close()
+  }
+}
+
 async function readBackupEntries(zip: ZipReader, staging: string): Promise<ReadBackup> {
   const entries = zip.items
   const dbEntry = entries.find((e) => e.name === 'db.json')
@@ -5510,6 +5524,7 @@ async function readBackupEntries(zip: ZipReader, staging: string): Promise<ReadB
   const files: { fileName: string, e: ZipItem }[] = []
   const designs: { fileName: string, e: ZipItem }[] = []
   const documentEntries: { fileName: string, e: ZipItem }[] = []
+  const eInvoiceEntries = new Set<string>()
   for (const e of entries) {
     const name = e.name
     // Logo und Briefpapier (#415, Teil 2b): nur Namen der eigenen Gestalt, direkt im Ordner, höchstens so groß wie ein
@@ -5526,7 +5541,13 @@ async function readBackupEntries(zip: ZipReader, staging: string): Promise<ReadB
     if (name.startsWith('dokumente/')) {
       if (e.isDirectory && name === 'dokumente/') continue
       const fileName = name.slice('dokumente/'.length)
-      if (e.isDirectory || !isDocumentFileName(fileName) || refusesDocumentType(fileName, '')) throw new Error(`Das Archiv enthält einen ungültigen Eintrag („${name}“) und wird nicht übernommen.`)
+      if (e.isDirectory || !isDocumentFileName(fileName)) throw new Error(`Das Archiv enthält einen ungültigen Eintrag („${name}“) und wird nicht übernommen.`)
+      // Die E-Rechnung (#316) liegt als XML hier; erlaubt nur, wenn der eingespielte Stand sie als Dokument „e-rechnung“
+      // nennt (geprüft unten, nach dem Auspacken der Datenbank). Jede andere Datei mit Skript bleibt abgelehnt.
+      if (refusesDocumentType(fileName, '')) {
+        if (path.extname(fileName).toLowerCase() !== '.xml') throw new Error(`Das Archiv enthält einen ungültigen Eintrag („${name}“) und wird nicht übernommen.`)
+        eInvoiceEntries.add(fileName)
+      }
       if (e.size > DOCUMENT_MAX_BYTES) throw new Error(`Das Dokument „${fileName}“ im Archiv ist größer als 25 MB und wird nicht übernommen. ${NOTHING_CHANGED}`)
       documentEntries.push({ fileName, e })
       continue
@@ -5636,6 +5657,11 @@ async function readBackupEntries(zip: ZipReader, staging: string): Promise<ReadB
   if (unpackDatabase) {
     database = path.join(staging, ARCHIVE_DB_NAME)
     await zip.extract(unpackDatabase, database)
+  }
+  if (eInvoiceEntries.size > 0) {
+    const named = database ? await eInvoiceFilesIn(database) : new Set<string>()
+    const stray = [...eInvoiceEntries].find((f) => !named.has(f))
+    if (stray !== undefined) throw new Error(`Das Archiv enthält einen ungültigen Eintrag („dokumente/${stray}“) und wird nicht übernommen.`)
   }
   return { dbText, files: staged, designFiles: designStaged, documentFiles: documentStaged, database, origin: originText(info) }
 }
