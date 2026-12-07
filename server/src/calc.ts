@@ -358,36 +358,36 @@ const noticeKinds = {
   // #316 (S1-5, Spezifikation 6.1 Nr. 3a, 6.6; Plan E21): Zuschlag nicht vereinbart; die Steuer wird aus dem Betrag
   // herausgerechnet, beziffert. Bei „Nein, sie ist enthalten“ eine Auskunft, die Zahl ist richtig (INFORMATIONAL, färbt
   // nicht; Durchsicht Geld S1-5, S3).
-  'vat.not-agreed': { level: 'hint', title: 'Umsatzsteuer nicht als Zuschlag vereinbart', terms: ['eInvoice2026'] },
+  'vat.not-agreed': { level: 'hint', title: 'Umsatzsteuer nicht als Zuschlag vereinbart', terms: ['vatOption', 'inputVat'] },
   // #316 (Durchsicht Geld S1-5, S3): gerechnet wie `vat.not-agreed`, aber die Antwort auf die Frage nach dem Zuschlag ist
   // „Weiß ich nicht“; der Vermieter klärt sie am Mietvertrag. Eigener Code, weil er färbt.
-  'vat.on-top-unknown': { level: 'hint', title: 'Umsatzsteuer: Zuschlag im Vertrag nicht geklärt', terms: ['eInvoice2026'] },
+  'vat.on-top-unknown': { level: 'hint', title: 'Umsatzsteuer: Zuschlag im Vertrag nicht geklärt', terms: ['vatOption', 'inputVat'] },
   // #316 (Spezifikation 6.6, 15.11; Durchsicht Geld S1-5, S3): „Umsatzsteuer kommt hinzu“ gesetzt, die Beträge stehen aber
   // noch brutto in den Staffeln; gerechnet wie `vat.not-agreed`, bis der Umstieg bestätigt ist. Färbt.
-  'vat.staffel-convert': { level: 'hint', title: 'Umsatzsteuer: Beträge noch nicht auf netto umgestellt', terms: ['eInvoice2026'] },
+  'vat.staffel-convert': { level: 'hint', title: 'Umsatzsteuer: Beträge noch nicht auf netto umgestellt', terms: ['vatOption', 'inputVat'] },
   // #316 (S1-5, Spezifikation 6.1 Nr. 5, 6.6; Plan E22): Rechnung über die Vorauszahlungen besteht, ein Teil des Solls ist
   // nicht vereinnahmt und wird in der Rechnung nicht abgesetzt, beziffert.
-  'vat.prepayment-unpaid': { level: 'hint', title: 'Vorauszahlungen mit Umsatzsteuer nicht ganz gezahlt', terms: ['prepayment', 'eInvoice2026'] },
+  'vat.prepayment-unpaid': { level: 'hint', title: 'Vorauszahlungen mit Umsatzsteuer nicht ganz gezahlt', terms: ['prepayment', 'prepaymentInvoice'] },
   // #316 (Durchsicht Geld S1-5, S4): Ohne geführtes Mietkonto gilt die Vorauszahlung als vereinnahmt, und die Rechnung über
   // die Vorauszahlungen setzt sie ab (§ 14 Abs. 5 Satz 2 UStG). Eine Auskunft (INFORMATIONAL), beziffert.
-  'vat.prepayment-assumed': { level: 'hint', title: 'Vorauszahlungen mit Umsatzsteuer als gezahlt angenommen', terms: ['prepayment', 'eInvoice2026'] },
+  'vat.prepayment-assumed': { level: 'hint', title: 'Vorauszahlungen mit Umsatzsteuer als gezahlt angenommen', terms: ['prepayment', 'prepaymentInvoice'] },
   // #316 (S1-6a.2, Spezifikation 6.1, 6.3 Nr. 1, 6.6): eine Position ohne Angabe zur enthaltenen Steuer, verteilt auf einen
   // Mieter mit Umsatzsteuer. Ohne sie ist dessen Netto falsch; sie sperrt den Abschluss ohne „trotzdem“ (shared/notices.ts).
-  'vat.input-unknown': { level: 'error', title: 'Enthaltene Umsatzsteuer nicht angegeben', terms: ['eInvoice2026'] },
+  'vat.input-unknown': { level: 'error', title: 'Enthaltene Umsatzsteuer nicht angegeben', terms: ['inputVat', 'municipalFees'] },
   // #316 (S1-6d, Durchsicht Geld S1): Umsatzsteuer je Nutzer laut Messdienst. Über der Steuer der Position sperrt sie, über dem
   // Anteil des Satzes am Einzelbetrag warnt sie (beziffert).
-  'vat.amounts-vat-exceeds': { level: 'error', title: 'Umsatzsteuer je Mieter höher als die der Position', terms: ['eInvoice2026'] },
-  'vat.amounts-vat-rest': { level: 'error', title: 'Umsatzsteuer der Position nicht ganz verteilt', terms: ['eInvoice2026'] },
-  'vat.amounts-vat-high': { level: 'warning', title: 'Umsatzsteuer je Mieter höher als möglich', terms: ['eInvoice2026'] },
+  'vat.amounts-vat-exceeds': { level: 'error', title: 'Umsatzsteuer je Mieter höher als die der Position', terms: ['inputVat'] },
+  'vat.amounts-vat-rest': { level: 'error', title: 'Umsatzsteuer der Position nicht ganz verteilt', terms: ['inputVat'] },
+  'vat.amounts-vat-high': { level: 'warning', title: 'Umsatzsteuer je Mieter höher als möglich', terms: ['inputVat'] },
   // #316 (Spezifikation 5.3, 6.6): Rückfälle der Auflösung, je beziffert mit der Steuer, die ohne Rückfall angefallen wäre.
   // `vat.status-missing` sperrt den Abschluss (6.3 Nr. 1), die übrigen nicht.
-  'vat.status-missing': { level: 'warning', title: 'Status zur Umsatzsteuer fehlt', terms: ['eInvoice2026'] },
-  'vat.option-small-business': { level: 'warning', title: 'Option zur Umsatzsteuer beim Kleinunternehmer', terms: ['eInvoice2026'] },
-  'vat.option-on-home': { level: 'warning', title: 'Option zur Umsatzsteuer an einer Einheit, die kein Gewerbe ist', terms: ['eInvoice2026'] },
-  'vat.option-refused': { level: 'warning', title: 'Option zur Umsatzsteuer laut Antwort nicht zulässig', terms: ['eInvoice2026', 'optionEnd'] },
-  'vat.option-partial': { level: 'warning', title: 'Option nur für einen Teil der Räume', terms: ['eInvoice2026'] },
+  'vat.status-missing': { level: 'warning', title: 'Status zur Umsatzsteuer fehlt', terms: ['vatOption'] },
+  'vat.option-small-business': { level: 'warning', title: 'Option zur Umsatzsteuer beim Kleinunternehmer', terms: ['vatOption'] },
+  'vat.option-on-home': { level: 'warning', title: 'Option zur Umsatzsteuer an einer Einheit, die kein Gewerbe ist', terms: ['vatOption'] },
+  'vat.option-refused': { level: 'warning', title: 'Option zur Umsatzsteuer laut Antwort nicht zulässig', terms: ['vatConfirmation', 'optionEnd', 'invoiceCorrection'] },
+  'vat.option-partial': { level: 'warning', title: 'Option nur für einen Teil der Räume', terms: ['vatOption', 'vatConfirmation'] },
   // #316 (Spezifikation 6.6, 2.3): Auskünfte ohne Handlungsbedarf in Mietfuchs (INFORMATIONAL), die Zahl ist richtig.
-  'vat.treatment-changed': { level: 'hint', title: 'Umsatzsteuer wechselt im Zeitraum', terms: ['eInvoice2026'] },
+  'vat.treatment-changed': { level: 'hint', title: 'Umsatzsteuer wechselt im Zeitraum', terms: ['vatOption'] },
   'vat.usage-left-option': { level: 'hint', title: 'Umsatzsteuer der Miete endet: Vorsteuer prüfen', terms: ['optionEnd'] },
   'external.value-missing': { level: 'warning', title: 'Miteigentumsanteil oder Wohnfläche fehlt', terms: ['mea', 'homeownersStatement'] },
   'external.amount-mismatch': { level: 'hint', title: 'Betrag passt nicht zum Anteil', terms: ['homeownersStatement', 'mea'] },
@@ -639,6 +639,10 @@ const noticeKinds = {
   // ihr Anteil bleibt beim Vermieter; bei „Sonstige Betriebskosten“ fehlt die Antwort, ob der Vertrag sie benennt.
   'allocation.not-agreed': { level: 'hint', title: 'Im Mietvertrag nicht vereinbart', terms: ['notAgreedCosts', 'allocable'] },
   'allocation.other-unanswered': { level: 'hint', title: 'Sonstige Betriebskosten im Mietvertrag benannt?', terms: ['namedOtherCosts', 'notAgreedCosts'] },
+  // #316, S1-9: dieselben Fälle bei Gewerbe, Stellplatz oder Lager mit gewählter Art. § 556 BGB und die BetrKV gelten dort
+  // nicht; maßgeblich ist, was der Vertrag bestimmt (BGH XII ZR 120/18). Gleiche Stufe, `not-agreed-commercial` färbt nicht.
+  'allocation.not-agreed-commercial': { level: 'hint', title: 'Nicht vereinbart (Gewerbe, Stellplatz oder Lager)', rule: 'commercial-allocation', terms: ['commercialAllocation', 'notAgreedCosts'] },
+  'allocation.other-unanswered-commercial': { level: 'hint', title: 'Sonstige Betriebskosten vom Mietvertrag erfasst? (Gewerbe, Stellplatz oder Lager)', rule: 'commercial-allocation', terms: ['commercialAllocation', 'notAgreedCosts'] },
   // #830: Auskünfte, keine Fehler. Der Mieter erledigt eine Arbeit selbst und trägt ihre Kosten nicht; eine verrechnete
   // Vergütung ist als Kosten für den Hauswart zu erfassen.
   'caretaker.exempt': { level: 'hint', title: 'Hauswarttätigkeit des Mieters', terms: ['caretakerTenant', 'notAgreedCosts'] },
@@ -4453,6 +4457,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const kind = kindOn(u, lastDayIn(t))
     return kind === null ? {} : { unitKind: kind }
   }
+  // #316, S1-9: Mietverhältnis über Gewerbe, Stellplatz oder Lager mit gewählter Art (Art an seinem letzten Tag im
+  // Zeitraum, wie `Statement.unitKind`). Ohne Wahl bleibt es beim Wohnraum.
+  const commercialTenancy = (t: Pick<SnapshotTenancy, 'end'> & { unit: SnapshotUnit }): boolean => isNonResidential(unitKindOf(t.unit, t).unitKind ?? null)
   const gewerbeDays = (u: SnapshotUnit, from: string, to: string): number => daysOfKind(u, 'gewerbe', from, to, snapshot.rooms?.flatOf.get(u.id))
   const everGewerbe = (u: SnapshotUnit): boolean => gewerbeDays(u, yFrom, yTo) > 0
   // #316 (E26): „Sonstige, nur Gewerbe laut Vertrag“ geht nur an Einheiten, die im Zeitraum Gewerbe sind: Teilnehmer und
@@ -8260,7 +8267,18 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         e.cents += shareOf(i)
         open.set(x.t.id, e)
       })
-      const unanswered = [...open.values()].filter((e) => e.cents !== 0).sort((a, b) => compareText(a.t.id, b.t.id))
+      const unansweredAll = [...open.values()].filter((e) => e.cents !== 0).sort((a, b) => compareText(a.t.id, b.t.id))
+      // #316, S1-9: Gewerbe, Stellplatz oder Lager mit gewählter Art bekommen den eigenen Hinweis; die Wohnungen diesen.
+      const unanswered = unansweredAll.filter((e) => !commercialTenancy(e.t))
+      const unansweredCommercial = unansweredAll.filter((e) => commercialTenancy(e.t))
+      if (unansweredCommercial.length > 0) {
+        warn('allocation.other-unanswered-commercial',
+          `„${item.description}“: Ob der Mietvertrag diese sonstigen Betriebskosten erfasst, ist für ${andList(unansweredCommercial.map((e) => `${e.t.tenantName} (${e.t.unit.name}) mit ${fmtCents(e.cents)}`))} nicht angegeben. ` +
+            'Für Mietverhältnisse über Gewerbe, Stellplatz oder Lager gelten § 556 BGB und die Betriebskostenverordnung nicht, sie regeln nur Wohnraum (BGH XII ZR 120/18, Rn. 13); der Mieter trägt Nebenkosten, soweit der Vertrag sie bestimmt oder zumindest bestimmbar umlegt (Leitsatz a). ' +
+            'Ob eine allgemeine Klausel diese Kosten erfasst, hängt von ihrem Wortlaut ab; Kosten außerhalb des Katalogs der Betriebskostenverordnung erfasst der Begriff „Betriebskosten“ regelmäßig nicht (Rn. 24). ' +
+            'Bis zu Ihrer Angabe verteilt Mietfuchs die Position wie erfasst. Geben Sie bei der Position je Mieter an, ob sein Vertrag sie erfasst; erfasst er sie nicht, trägt der Vermieter seinen Anteil.',
+          itemSubject(item))
+      }
       if (unanswered.length > 0) {
         warn('allocation.other-unanswered',
           `„${item.description}“: Ob der Mietvertrag diese sonstigen Betriebskosten ausdrücklich nennt, ist für ${andList(unanswered.map((e) => `${e.t.tenantName} (${e.t.unit.name}) mit ${fmtCents(e.cents)}`))} nicht angegeben. ` +
@@ -8624,6 +8642,16 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Pauschale und Inklusivmiete bekommen keine Abrechnung dieser Kosten; der Satz, dass die Position dort fehlt, entfällt.
   for (const { t, items: list, settled } of [...notAgreedByTenancy.values()].sort((a, b) => compareText(a.t.id, b.t.id))) {
     const who = `${t.tenantName} (${t.unit.name})`
+    // #316, S1-9: bei Gewerbe, Stellplatz oder Lager mit gewählter Art ohne § 556 BGB, mit der Bestimmtheit des Vertrags.
+    if (commercialTenancy(t)) {
+      warn('allocation.not-agreed-commercial',
+        `${who} trägt laut Mietvertrag ${list.length === 1 ? 'die Position' : 'die Positionen'} ${andList(list)} nicht; ${list.length === 1 ? 'diesen Anteil' : 'diese Anteile'} trägt der Vermieter, nicht die übrigen Mieter. ` +
+          (settled ? `In der Abrechnung von ${who} ${list.length === 1 ? 'fehlt sie' : 'fehlen sie'}. ` : '') +
+          'Für Mietverhältnisse über Gewerbe, Stellplatz oder Lager gelten § 556 BGB und die Betriebskostenverordnung nicht; die Lasten der Mietsache trägt der Vermieter (§ 535 Abs. 1 Satz 3 BGB), soweit der Vertrag ihre Umlage nicht bestimmt oder zumindest bestimmbar vereinbart (BGH XII ZR 120/18, Rn. 13 und Leitsatz a). ' +
+          'Dass der Anteil nicht auf die übrigen Mieter übergeht, ist eine Auslegung von Mietfuchs nach dem Grundsatz zum Leerstand (BGH VIII ZR 159/05).',
+        { kind: 'tenancy', id: t.id })
+      continue
+    }
     warn('allocation.not-agreed',
       `${who} trägt laut Mietvertrag ${list.length === 1 ? 'die Position' : 'die Positionen'} ${andList(list)} nicht; ${list.length === 1 ? 'diesen Anteil' : 'diese Anteile'} trägt der Vermieter (§ 556 Abs. 1 BGB), nicht die übrigen Mieter. ` +
         (settled ? `In der Abrechnung von ${who} ${list.length === 1 ? 'fehlt sie' : 'fehlen sie'}. ` : '') +
@@ -12257,7 +12285,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // wortgleich ein und damit auch ihn.
     legalBasis: {
       asOf: LAW_AS_OF,
-      rules: rulesFor(yFrom, yTo).map(({ code, title, norm, validFrom, validTo }) => ({
+      rules: rulesFor(yFrom, yTo, { commercial: tenancies.some((t) => commercialTenancy(t)) }).map(({ code, title, norm, validFrom, validTo }) => ({
         code, title, norm, ...(validFrom ? { validFrom } : {}), ...(validTo ? { validTo } : {}),
       })),
       values: lawLog.values,

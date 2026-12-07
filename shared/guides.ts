@@ -16,7 +16,7 @@ import { hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvC
 import { dayAfter, germanDate, LAW_AS_OF, valueAt } from './law/register.ts'
 import { bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths } from './law/bgb-betrkv.ts'
 import { co2CutMissing, co2FirstPeriodStart } from './law/co2kostaufg.ts'
-import { ustgEInvoiceTransition } from './law/ustg.ts'
+import { ustgEInvoiceTransition, ustgInvoiceDueMonths, ustgSmallInvoiceLimit } from './law/ustg.ts'
 import { ENCLOSED_SELF_USED, enclosedCondition, enclosedWay } from './co2Probe.ts'
 import { COMBINED_LINE_NORM, COMBINED_LINE_RISK, INCLUDES_WATER_LABEL, INCLUDES_WATER_SUFFIX } from './includesWater.ts'
 
@@ -39,6 +39,10 @@ const CO2_FROM = germanDate(co2FirstPeriodStart())
 const HEAT_PUMP_FROM = germanDate(hkvRenewableExemption.versions.find((v) => v.validFrom !== undefined)?.validFrom ?? '')
 // Umsatzsteuer, Stufe 0 (#316): ab wann die Abrechnung 2026 an einen Mieter mit Option eine E-Rechnung sein muss (§ 27 Abs. 38 Nr. 1 UStG).
 const E_INVOICE_FROM = germanDate(dayAfter(valueAt(ustgEInvoiceTransition, LAW_AS_OF).otherInvoiceUntil))
+// #316, Stufe 1 (S1-9): Grenze der Kleinbetragsrechnung und Frist der Rechnung aus dem Register
+const SMALL_INVOICE_EURO = valueAt(ustgSmallInvoiceLimit, LAW_AS_OF)
+const INVOICE_DUE_MONTHS = valueAt(ustgInvoiceDueMonths, LAW_AS_OF)
+const INVOICE_DUE_WORD = ({ 6: 'sechs' } as Readonly<Record<number, string>>)[INVOICE_DUE_MONTHS] ?? String(INVOICE_DUE_MONTHS)
 
 // Die Seiten, auf die eine Anleitung springen kann. Dieselben Kennungen wie die Navigation;
 // client/src/nav.ts prüft beim Übersetzen, dass jede davon dort vorkommt.
@@ -294,40 +298,79 @@ const GUIDE_DATA = {
     ],
     gaps: [
       { text: 'Eine Rechnung für Haus und Garagenhof als zwei Objekte einmal erfassen und vorverteilen.', issue: 95 },
-      { text: 'Umsatzsteuer rechnen, auf der Abrechnung ausweisen oder eine Rechnung mit Umsatzsteuer als E-Rechnung ausstellen; Mietfuchs nennt sie nur.', issue: 316 },
+      { text: 'Für eine Garage oder einen Stellplatz Umsatzsteuer rechnen, auf der Abrechnung ausweisen oder eine Rechnung mit Umsatzsteuer als E-Rechnung ausstellen; Mietfuchs nennt sie dort nur und rechnet sie nur für Gewerbe mit Option.', issue: 316 },
     ],
     terms: ['parkingSpace', 'noConnection', 'participants', 'inclusiveRent', 'distributionBasis', 'garageVat'],
   },
-  // #697 Punkt 4 und #316, Stufe 0: das gemischt genutzte Haus mit dem Weg, der heute geht. Rechtsaussagen nach der
-  // Spezifikation „Gewerbe und Umsatzsteuer“ (sechste Fassung) 2.3, 2.9, 2.11 mit den dort im Original gelesenen Quellen.
+  // #697 Punkt 4 und #316: das gemischt genutzte Haus. Rechtsaussagen nach der Spezifikation „Gewerbe und Umsatzsteuer“
+  // (sechste Fassung) 2.3, 2.9, 2.11 mit den dort im Original gelesenen Quellen; seit S1-1 mit der Art der Einheit, seit S1-9
+  // mit dem Verweis auf die Anleitung zur Umsatzsteuer.
   mixedUseHouse: {
     group: 'property',
     title: 'Haus mit Laden, Praxis oder Büro',
-    applies: 'In Ihrem Haus liegen neben Wohnungen auch Räume, die gewerblich oder freiberuflich vermietet sind, etwa ein Laden im Erdgeschoss, eine Praxis oder ein Büro. Mietfuchs kennt dafür keine eigene Art der Einheit; diese Anleitung zeigt den Weg, der heute geht, und was Sie dabei selbst im Blick behalten.',
+    applies: 'In Ihrem Haus liegen neben Wohnungen auch Räume, die gewerblich oder freiberuflich vermietet sind, etwa ein Laden im Erdgeschoss, eine Praxis oder ein Büro.',
     steps: [
-      { page: 'stammdaten', text: 'Legen Sie den Laden mit „+ Wohnung anlegen“ als eigene Einheit an und tragen Sie bei „Wohnfläche (m²)“ seine Nutzfläche ein. So trägt er bei Kosten nach Fläche seinen Anteil wie eine Wohnung.' },
+      { page: 'stammdaten', text: 'Legen Sie den Laden mit „+ Wohnung anlegen“ als eigene Einheit an und wählen Sie bei „Was ist diese Einheit?“ die Art „Gewerbe (Laden, Praxis, Büro)“. Die Fläche heißt dann „Nutzfläche (m²)“; tragen Sie sie ein. So trägt der Laden bei Kosten nach Fläche seinen Anteil wie eine Wohnung, und sein Anschreiben stützt sich nicht auf die Vorschriften für Wohnraum.' },
       { page: 'stammdaten', text: 'Legen Sie für den Gewerbemieter mit „+ Mietverhältnis anlegen“ ein Mietverhältnis an. Wohnt dort niemand, tragen Sie als Personenzahl 0 ein.' },
       { page: 'kosten', text: 'Kosten, die nach Personen verteilt werden, betreffen meist nur die Wohnungen. Öffnen Sie an diesen Positionen „Weitere Optionen: nur bestimmte Wohnungen beteiligen“ und wählen Sie nur die Wohnungen; ist der Laden mit 0 Personen beteiligt, trägt er dort nichts und die Abrechnung warnt, die Personenzahl fehle.' },
-      { page: 'kosten', text: 'Rechnungen, die nur den Laden betreffen, etwa die Leerung seines eigenen Müllbehälters, erfassen Sie mit „+ Kostenposition anlegen“ als eigene Position und beteiligen unter „Weitere Optionen: nur bestimmte Wohnungen beteiligen“ nur den Laden. Verursacht der Laden bei einer Rechnung einen Zuschlag, etwa bei der Versicherung, teilen Sie den Betrag selbst auf zwei Positionen: den Zuschlag nur für den Laden, den Rest wie gewohnt. Fragt Mietfuchs dann, ob es dieselbe Rechnung ist, klicken Sie auf „Trotzdem anlegen“.' },
-      { page: 'abrechnung', text: 'Drucken Sie mit „🖨 Drucken / PDF“ die Abrechnung des Gewerbemieters ohne Häkchen bei „Anschreiben mitdrucken“, wenn die Sätze des Anschreibens zur Wohnraummiete nicht zu seinem Vertrag passen (siehe „Worauf Sie achten müssen“).' },
+      { page: 'kosten', text: 'Rechnungen, die nur den Laden betreffen, etwa die Leerung seines eigenen Müllbehälters, erfassen Sie mit „+ Kostenposition anlegen“ als eigene Position und beteiligen unter „Weitere Optionen: nur bestimmte Wohnungen beteiligen“ nur den Laden. Kosten, die nur Ihr Gewerbemietvertrag umlegt, etwa die Verwaltung, erfassen Sie mit der Kostenart „Sonstige, nur Gewerbe laut Vertrag“. Verursacht der Laden bei einer Rechnung einen Zuschlag, etwa bei der Versicherung, teilen Sie den Betrag selbst auf zwei Positionen: den Zuschlag nur für den Laden, den Rest wie gewohnt. Fragt Mietfuchs dann, ob es dieselbe Rechnung ist, klicken Sie auf „Trotzdem anlegen“.' },
     ],
     result: [
       'Der Laden trägt nach Fläche und nach Wohneinheiten seinen Anteil wie eine Wohnung. An Positionen, an denen nur die Wohnungen beteiligt sind, trägt er nichts, und ihre Kosten teilen sich die Wohnungen.',
-      'Oberfläche, Abrechnung und Druck nennen den Laden „Wohnung“ und seine Fläche „Wohnfläche“.',
-      'Ohne Option ist auch die Abrechnung des Gewerbemieters eine Abrechnung ohne Umsatzsteuer. Haben Sie für ihn auf die Steuerbefreiung verzichtet und das am Mietverhältnis angegeben, ist seine Abrechnung eine Rechnung mit Umsatzsteuer: Mietfuchs weist die Steuer aus und stellt die Rechnung mit Nummer beim Abschluss aus, als E-Rechnung, wo das Gesetz sie verlangt (siehe „E-Rechnung für die Abrechnung 2026 an Mieter mit Option“).',
+      'Das Anschreiben des Gewerbemieters stützt eine Anpassung der Vorauszahlung auf den Vertrag statt auf § 560 Abs. 4 BGB. Für den Laden gilt die Abrechnungsfrist des § 556 Abs. 3 BGB nicht; Mietfuchs nennt sie trotzdem für die ganze Abrechnung, weil die Wohnungen sie haben. Erst wenn eine Abrechnung nur Gewerbe, Stellplatz oder Lager betrifft, steht die Frist als Anhalt statt als Ausschlussfrist.',
+      'Ohne Option ist auch die Abrechnung des Gewerbemieters eine Abrechnung ohne Umsatzsteuer. Haben Sie für ihn auf die Steuerbefreiung verzichtet und das am Mietverhältnis angegeben, ist seine Abrechnung eine Rechnung mit Umsatzsteuer: Mietfuchs weist die Steuer aus und stellt die Rechnung mit Nummer beim Abschluss aus, als E-Rechnung, wo das Gesetz sie verlangt. Den Weg Schritt für Schritt zeigt die Anleitung zum Laden mit Umsatzsteuer.',
     ],
     example: 'Zwei Wohnungen mit 80 und 70 m² und ein Laden mit 50 m², zusammen 200 m². Grundsteuer 2.000 € nach Wohnfläche: 800 €, 700 € und 500 €. Müllabfuhr 600 € nach Personen, nur die Wohnungen beteiligt, mit 2 und 1 Personen: 400 € und 200 €. Die Leerung seines eigenen Müllbehälters, 240 €, trägt der Laden allein.',
     caveats: [
-      { text: 'Für Gewerberäume gelten die Vorschriften über Betriebskosten bei Wohnraum nicht: § 578 BGB verweist nicht auf §§ 556, 556a und 560 BGB. Umlegbar ist beim Gewerbe, was der Vertrag vereinbart. Die Anpassung der Vorauszahlung nach § 560 Abs. 4 BGB, die das Anschreiben von Mietfuchs ankündigt, und die Abrechnungsfrist des § 556 Abs. 3 BGB gelten dort nicht. Abzurechnen ist in angemessener Frist, in der Regel bis zwölf Monate nach Ende des Abrechnungszeitraums, sofern Ihr Vertrag nichts anderes sagt; danach muss der Mieter keine weiteren Vorauszahlungen leisten, eine spätere Nachforderung bleibt aber möglich.', norm: '§ 578 Abs. 1 und 2 BGB; BGH XII ZR 22/07 vom 27.01.2010, Leitsätze 1 und 2, Rn. 38, 39' },
+      { text: 'Für Gewerberäume gelten die Vorschriften über Betriebskosten bei Wohnraum nicht: § 578 BGB verweist nicht auf §§ 556, 556a und 560 BGB. Umlegbar ist beim Gewerbe, was der Vertrag vereinbart. Die Anpassung der Vorauszahlung nach § 560 Abs. 4 BGB und die Abrechnungsfrist des § 556 Abs. 3 BGB gelten dort nicht. Abzurechnen ist in angemessener Frist, in der Regel bis zwölf Monate nach Ende des Abrechnungszeitraums, sofern Ihr Vertrag nichts anderes sagt; danach muss der Mieter keine weiteren Vorauszahlungen leisten, eine spätere Nachforderung bleibt aber möglich.', norm: '§ 578 Abs. 1 und 2 BGB; BGH XII ZR 22/07 vom 27.01.2010, Leitsätze 1 und 2, Rn. 38, 39' },
       { text: 'Verursachen die Gewerberäume bei einer Kostenart höhere Kosten als die Wohnungen, kann ein Vorwegabzug geboten sein. Bei preisfreiem Wohnraum ist er nur nötig, wenn die Kosten des Gewerbes zu einer ins Gewicht fallenden Mehrbelastung der Wohnungsmieter führen; das muss der Mieter je Kostenart darlegen und beweisen. Ein unterlassener Vorwegabzug ist ein inhaltlicher, kein formeller Fehler der Abrechnung. Für die Grundsteuer ist kein Vorwegabzug nötig.', norm: 'BGH VIII ZR 45/10 vom 11.08.2010, Rn. 21, 22 und Leitsatz 3; BGH VIII ZR 93/15 vom 20.01.2016, Rn. 13; BGH VIII ZR 79/16 vom 10.05.2017, Leitsatz' },
       { text: `Die Vermietung von Gewerberäumen ist wie die von Wohnungen von der Umsatzsteuer befreit. Vermieten Sie an einen Unternehmer, der die Räume ausschließlich für Umsätze nutzt, die den Vorsteuerabzug nicht ausschließen (§ 9 Abs. 2 UStG), können Sie auf die Befreiung verzichten (Option); dann fällt Umsatzsteuer auch auf die Umlagen, und wird die Abrechnung 2026 ab ${E_INVOICE_FROM} ausgestellt, muss sie eine E-Rechnung sein. Mietfuchs stellt die Rechnung mit Umsatzsteuer beim Abschluss der Abrechnung aus; das Lexikon erklärt die Termine. Mietfuchs erklärt hier nur die Rechtslage und ersetzt keine Steuerberatung.`, norm: '§ 4 Nr. 12, § 9 Abs. 2, § 10 Abs. 1, § 27 Abs. 38 Nr. 1 UStG; BGH XII ZR 6/20 vom 30.09.2020, Rn. 13 und 14' },
     ],
     gaps: [
-      { text: 'Eine eigene Art der Einheit für Gewerbe: Nutzfläche statt Wohnfläche, keine Warnung zur Personenzahl, Anschreiben und Fristen ohne die Vorschriften für Wohnraum.', issue: 697 },
       { text: 'Ein Vorwegabzug an der Kostenposition; heute teilen Sie die Rechnung selbst auf zwei Positionen.', issue: 697 },
       { text: 'Die Umsatzsteuer aus den Mieten in der Steuerübersicht und für die Umsatzsteuer-Voranmeldung; Mietfuchs nennt sie dort nur.', issue: 316 },
     ],
-    terms: ['eInvoice2026', 'optionEnd', 'participants', 'distributionBasis', 'personDays'],
+    terms: ['eInvoice2026', 'optionEnd', 'vatOption', 'commercialSettlementDeadline', 'commercialAllocation', 'participants', 'distributionBasis', 'personDays'],
+  },
+  // #316, Stufe 1 (Plan S1-9): der Weg mit Option zur Umsatzsteuer, wie S1-1 bis S1-7 ihn rechnen. Beispiel Fall C1 der
+  // Spezifikation (Abschnitt 3), nachgerechnet in guides.test.ts mit server/testing/vatCases.ts.
+  vatShop: {
+    group: 'property',
+    title: 'Laden mit Umsatzsteuer abrechnen',
+    applies: 'Sie vermieten Gewerberäume an einen Unternehmer und haben auf die Steuerbefreiung verzichtet (Option); im Mietvertrag ist vereinbart, dass Umsatzsteuer auf die Miete kommt. Dann ist die Abrechnung dieses Mieters eine Rechnung mit Umsatzsteuer.',
+    steps: [
+      { page: 'stammdaten', text: 'Öffnen Sie die Einheit des Ladens und wählen Sie bei „Was ist diese Einheit?“ die Art „Gewerbe (Laden, Praxis, Büro)“. Erst an einer Einheit dieser Art fragt das Mietverhältnis nach der Umsatzsteuer.' },
+      { page: 'stammdaten', text: 'Öffnen Sie das Mietverhältnis des Ladens. Unter „Umsatzsteuer“ beantworten Sie „Ist im Mietvertrag Umsatzsteuer auf die Miete vereinbart?“ mit „Ja, ab Monat …“ und tragen bei „Umsatzsteuer ab Monat“ den ersten Monat ein. Bestätigen Sie die Nutzung des laufenden Jahres mit „Ja, bestätigt am …“ und beantworten Sie „Kommt die Umsatzsteuer zur vereinbarten Miete hinzu?“ und die Frage, ob Ihr Mietvertrag die Angaben einer Rechnung enthält.' },
+      { page: 'einstellungen', text: 'Mit der Option trägt Mietfuchs Sie als regelbesteuert ein, und in den Einstellungen steht die Karte „Umsatzsteuer“. Tragen Sie dort Ihre „Steuernummer“ oder „USt-IdNr.“ ein; ohne sie stellt Mietfuchs keine Rechnung aus.' },
+      { page: 'stammdaten', text: 'Kommt die Umsatzsteuer laut Vertrag hinzu, stehen die Beträge der Staffeln noch brutto da. Stellen Sie sie in der Liste der Mietverhältnisse unter der Kaltmiete mit „Beträge auf netto umstellen“ um; die Vorschau zeigt je Staffel bisher, netto und Umsatzsteuer. Bis dahin kommt keine Steuer hinzu, und Sie tragen sie aus dem vereinbarten Betrag.' },
+      { page: 'kosten', text: 'Tragen Sie mit „Umsatzsteuer nachtragen“ die in den Rechnungen enthaltene Umsatzsteuer aller Positionen des Zeitraums auf einmal ein; Grundsteuer, Versicherung und Kosten laut Gemeinschaftsabrechnung sind dort mit „keine“ vorbelegt. Bei einer einzelnen Position steht das Feld „Darin enthaltene Umsatzsteuer“ im Formular, auch bei Gebühren der Gemeinde: Tragen Sie ein, was auf dem Bescheid steht.' },
+      { page: 'kosten', text: 'Kosten, die laut Mietvertrag nur der Laden trägt, etwa die Verwaltung, erfassen Sie mit der Kostenart „Sonstige, nur Gewerbe laut Vertrag“; die Wohnungen tragen sie nicht.' },
+      { page: 'abrechnung', text: `Schließen Sie die Abrechnung ab. Mietfuchs stellt dabei die Rechnung des Ladens mit Nummer aus, über ${SMALL_INVOICE_EURO} € als E-Rechnung. Fehlt dafür noch eine Angabe, nennt die Seite sie, und der Abschluss geht trotzdem; danach stellen Sie die Rechnung mit „Rechnung ausstellen“ aus. Mit „Rechnung als ZIP herunterladen“ bekommen Sie XML-Datei und PDF für Ihren Mieter.` },
+    ],
+    result: [
+      'Die Abrechnung des Ladens legt die Kosten netto um und schlägt die Umsatzsteuer auf die Summe. Weist der Mietvertrag die Vorauszahlungen als Rechnung aus, setzt sie die gezahlten Vorauszahlungen mit ihrer Steuer ab; sonst zieht sie sie nur als Zahlung ab.',
+      'Die Abrechnung ist die Rechnung: mit Nummer, Ihrer Steuernummer, netto, Umsatzsteuer und brutto. Mietfuchs legt sie in der Dokumentenablage ab und sperrt sie bis zum Ende der Aufbewahrungsfrist gegen Löschen und Ändern.',
+      'Die Wohnungen rechnen weiter ohne Umsatzsteuer; ihre Abrechnungen bleiben, wie sie waren.',
+      'Ändert sich nach dem Abschluss etwas und schließen Sie neu ab, stellt Mietfuchs eine Berichtigung aus, die auf die erste Rechnung verweist.',
+    ],
+    example: 'Ein Laden mit 100 m² und Option, zwei Wohnungen mit 80 und 70 m², alle Vorauszahlungen gezahlt. Auf den Laden entfallen 2.504 € Kosten, darin 204 € Umsatzsteuer: netto 2.300 €, dazu 437 € Umsatzsteuer, zusammen 2.737 €. Abgesetzt werden die Vorauszahlungen mit 2.400 € netto und 456 € Umsatzsteuer: Guthaben 119 €, davon 19 € Umsatzsteuer.',
+    caveats: [
+      { text: 'Verzichten dürfen Sie nur gegenüber einem Unternehmer, der die Räume ausschließlich für Umsätze nutzt, die den Vorsteuerabzug nicht ausschließen; Kleinunternehmer können nicht optieren. Mit der Option trägt jede Umlage Umsatzsteuer, auch Grundsteuer und Versicherung.', norm: '§ 9 Abs. 1 und 2, § 19 Abs. 1 Satz 2 UStG; BGH XII ZR 6/20 vom 30.09.2020, Rn. 14' },
+      { text: 'Zusätzlich zur Miete zahlt der Mieter die Umsatzsteuer nur, wenn das vereinbart ist. Ohne Vereinbarung rechnet Mietfuchs sie aus den Beträgen heraus, und Sie tragen sie aus der vereinbarten Miete.', norm: '§ 10 Abs. 1 UStG; BGH XII ZR 29/24, Leitsatz 1; UStAE 10.1 Abs. 3 Satz 4' },
+      { text: `Wird die Abrechnung 2026 ab ${E_INVOICE_FROM} ausgestellt, muss sie eine E-Rechnung sein, wenn Ihr Mieter wie Sie ein im Inland ansässiger Unternehmer ist; bis ${SMALL_INVOICE_EURO} € Gesamtbetrag genügt immer eine sonstige Rechnung, etwa eine PDF. Ausstellen müssen Sie die Rechnung innerhalb von ${INVOICE_DUE_WORD} Monaten nach der Leistung; wer das vorsätzlich oder leichtfertig versäumt, handelt ordnungswidrig.`, norm: '§ 14 Abs. 2 Satz 2 Nr. 1, § 26a Abs. 2 Nr. 1, § 27 Abs. 38 Nr. 1 UStG; § 33 Satz 4 UStDV' },
+      { text: 'Die Umsatzsteuer einer Nachzahlung gehört nach Auffassung der Verwaltung in den Voranmeldungszeitraum, in dem der Mieter zahlt; die Steuer eines Guthabens mindert die Voranmeldung des Zeitraums, in dem Sie es auszahlen oder verrechnen. Der Satz richtet sich nach dem Monat der Miete.', norm: '§ 17 Abs. 1 Satz 8, § 18 Abs. 1 Satz 3 UStG; UStAE 17.1 Abs. 2 Sätze 3 und 4' },
+      { text: 'Endet die Umsatzsteuer, wählen Sie am Mietverhältnis den Grund. Fallen die Voraussetzungen beim Mieter weg, berichtigt Mietfuchs eine ausgestellte Rechnung beim nächsten Abschluss; nach einer Rücknahme der Option erst, wenn Sie den Tag der Zustimmung des Finanzamts eingetragen haben. Mietfuchs erklärt hier nur die Rechtslage und ersetzt keine Steuerberatung.', norm: '§ 14c Abs. 1 Sätze 2 und 3, Abs. 2 Sätze 3 bis 5 UStG' },
+    ],
+    gaps: [
+      { text: 'Die Umsatzsteuer in den Zeilen der Anlage V trennen; die Seite Steuer nennt die vereinnahmte Steuer nur.', issue: 316 },
+      { text: 'Zahlen für die Umsatzsteuer-Voranmeldung und die Jahreserklärung, die Vorsteuer aus Ihren Kosten und ihre Aufteilung nach Flächen.', issue: 316 },
+      { text: 'Umsatzsteuer für einen vermieteten Stellplatz rechnen und ausweisen.', issue: 316 },
+      { text: 'Eine Option nur für einen Teil der Räume; an der Frage zur Nutzung gibt es dafür keine Antwort.', issue: 316 },
+      { text: 'Ein Vorwegabzug an der Kostenposition, etwa ein Zuschlag des Gewerbes bei der Versicherung; heute teilen Sie die Rechnung selbst auf zwei Positionen.', issue: 697 },
+      { text: 'Eine Dauerrechnung über die monatlichen Mieten ausstellen; ob Ihr Mietvertrag eine ist, beantworten Sie am Mietverhältnis.', issue: 316 },
+      { text: 'Eine Restrechnung nur über das restliche Entgelt statt der Endrechnung, die die Vorauszahlungen absetzt.', issue: 316 },
+    ],
+    terms: ['vatOption', 'vatConfirmation', 'prepaymentInvoice', 'inputVat', 'municipalFees', 'commercialAllocation', 'eInvoice2026', 'eInvoiceFormat', 'invoiceNumber', 'invoiceCorrection', 'optionEnd', 'vatOnBackPayment', 'invoiceRetention'],
   },
   flatRate: {
     group: 'property',

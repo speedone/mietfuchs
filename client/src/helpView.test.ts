@@ -286,14 +286,153 @@ describe('Umsatzsteuer, Stufe 0 (#316)', () => {
     expect(text).toContain('Mietfuchs erklärt hier nur die Rechtslage und ersetzt keine Steuerberatung.')
   })
 
-  test('Anleitung gemischt genutztes Haus: ähnliche Anleitungen, Lücke Umsatzsteuer mit #316 und Gewerbe mit #697', () => {
+  test('Anleitung gemischt genutztes Haus: ähnliche Anleitungen, Lücke Umsatzsteuer mit #316 und Vorwegabzug mit #697', () => {
     expect(relatedGuides('mixedUseHouse').length).toBeGreaterThan(0)
     const g = GUIDES.mixedUseHouse
     expect(g.gaps.some((x) => x.text.includes('Umsatzsteuer-Voranmeldung') && x.issue === 316)).toBe(true)
-    expect(g.gaps.some((x) => x.issue === 697)).toBe(true)
+    expect(g.gaps.some((x) => x.issue === 697 && x.text.includes('Vorwegabzug'))).toBe(true)
     expect(g.terms).toContain('eInvoice2026')
     expect(g.terms).toContain('optionEnd')
     // die Anleitung zur Garage nennt die E-Rechnung in ihrer Lücke zu #316
     expect(GUIDES.garage.gaps.some((x) => x.issue === 316 && x.text.includes('E-Rechnung'))).toBe(true)
+  })
+})
+
+// Umsatzsteuer, Stufe 1 (#316, Plan 2026-12-06, PR S1-9): die Texte zum Stand von S1-1 bis S1-7. Quellen nach der
+// Spezifikation 2.1 bis 2.4, 5.6, 15.1, 15.14, 15.16, 16.1 und 17.3; keine Zusage für spätere Fassungen.
+describe('Umsatzsteuer, Stufe 1 (#316, S1-9)', () => {
+  const all = (id: keyof typeof GLOSSARY): string => {
+    const t: { short: string; points?: readonly string[]; more?: readonly (string | { heading: string; text: string })[]; example: string; exampleMore?: readonly string[]; needed: string } = GLOSSARY[id]
+    return [t.short, ...(t.points ?? []), ...(t.more ?? []).map((m) => (typeof m === 'string' ? m : `${m.heading} ${m.text}`)), t.example, ...(t.exampleMore ?? []), t.needed].join(' ')
+  }
+  const NEW_TERMS = ['vatOption', 'vatConfirmation', 'prepaymentInvoice', 'vatOnBackPayment', 'parkingComplex', 'inputVat', 'municipalFees', 'invoiceNumber', 'invoiceCorrection', 'eInvoiceFormat', 'invoiceRetention', 'useCompensation', 'reverseCharge'] as const
+
+  test('die neuen Einträge stehen im Thema Steuer, jeder mit Rechtsgrundlage', () => {
+    for (const id of NEW_TERMS) {
+      const t: { topic: string; norm?: string } = GLOSSARY[id]
+      expect(t.topic, id).toBe('tax')
+      expect(t.norm ?? '', id).toMatch(/§|UStAE|C-\d+\/\d+|ZR \d+\/\d+|R \d+\/\d+/)
+    }
+  })
+
+  test('die Rechtsgrundlagen der Einträge, aus der Spezifikation gelesen', () => {
+    const norm = (id: keyof typeof GLOSSARY): string => (GLOSSARY[id] as { norm?: string }).norm ?? ''
+    expect(norm('vatOption')).toMatch(/§ 9 Abs\. 1 und 2.*§ 19 Abs\. 1 Satz 2 UStG.*UStAE 9\.1 Abs\. 6.*9\.2 Abs\. 3/)
+    expect(norm('vatConfirmation')).toContain('UStAE 9.2 Abs. 4')
+    expect(norm('prepaymentInvoice')).toMatch(/§ 14 Abs\. 5 Satz 2 UStG.*UStAE 14\.1 Abs\. 18 Satz 3.*14\.8 Abs\. 7, 10 und 11.*XI B 33\/12/)
+    expect(norm('vatOnBackPayment')).toContain('UStAE 17.1 Abs. 2 Satz 4')
+    expect(norm('vatOnBackPayment')).toMatch(/§ 17 Abs\. 1 Satz 8, § 18 Abs\. 1 Satz 3 UStG/)
+    expect(norm('parkingComplex')).toMatch(/C-173\/88.*Rn\. 15 und 16.*UStAE 4\.12\.2 Abs\. 3/)
+    expect(norm('inputVat')).toMatch(/XII ZR 29\/24.*Rn\. 19.*XII ZR 6\/20.*Rn\. 14.*UStAE 10\.1 Abs\. 3 Satz 4/)
+    expect(norm('municipalFees')).toMatch(/§ 2b, § 27 Abs\. 22a UStG/)
+    expect(norm('invoiceNumber')).toMatch(/§ 14 Abs\. 4 Satz 1 Nr\. 4 UStG.*UStAE 14\.5 Abs\. 10 und 11/)
+    expect(norm('invoiceCorrection')).toMatch(/§ 14c Abs\. 1 Sätze 2 und 3.*§ 31 Abs\. 5 UStDV.*UStAE 14\.11 Abs\. 1 und 4.*14c\.1 Abs\. 5 Satz 4/)
+    expect(norm('eInvoiceFormat')).toMatch(/§ 14 Abs\. 1.*§ 33 Satz 1 und 4 UStDV.*UStAE 14\.1 Abs\. 11 Satz 3/)
+    expect(norm('invoiceRetention')).toMatch(/§ 14b Abs\. 1 .*UStG.*§ 147 Abs\. 3 Satz 5 AO/)
+    expect(norm('useCompensation')).toContain('§ 546a BGB')
+    expect(norm('reverseCharge')).toMatch(/§ 13b Abs\. 2 Nr\. 1, Abs\. 5 Satz 1 UStG/)
+  })
+
+  test('Steuer der Nachzahlung: Zeitraum der Zahlung, Satz nach dem Monat der Miete, die andere Lesart genannt', () => {
+    const t = GLOSSARY.vatOnBackPayment
+    expect(t.title).toBe('Steuer der Nachzahlung')
+    const text = all('vatOnBackPayment')
+    expect(text).toMatch(/Zeitraum, in dem der Mieter zahlt/)
+    expect(text).toMatch(/Satz richtet sich weiter nach dem Monat der Miete/)
+    expect(text).toMatch(/andere Lesart/)
+    expect(text).toContain('UStAE 13.1 Abs. 1 Satz 3')
+    // C5: 171,00 € Steuer der Nachzahlung, eine Rate von 500,00 € trägt 79,83 €
+    expect(text).toMatch(/1\.071 €.*171 €.*500 €.*79,83 €/s)
+  })
+
+  test('Berichtigung nennt die Gründe der Oberfläche, die Zustimmung und die Steuer aus den Vorauszahlungen', () => {
+    const text = all('invoiceCorrection')
+    for (const part of ['Nutzung ohne Vorsteuerabzug', 'Option zurückgenommen', 'Falsch eingetragen', 'Zustimmung des Finanzamts vom', 'Guthaben im Mietkonto']) expect(text).toContain(part)
+    expect(GLOSSARY.invoiceCorrection.example).toMatch(/2\.504 €.*2\.400 €.*104 €.*456 €/s)
+  })
+
+  test('Option nennt die Sperre bei teilweiser Nutzung und den Kleinunternehmer', () => {
+    const text = all('vatOption')
+    expect(text).toMatch(/nur einen Teil der Räume/)
+    expect(text).toMatch(/Kleinunternehmer/)
+    expect(text).toMatch(/räumlich/)
+  })
+
+  test('Stellplatz: der EuGH nennt den Gebäudekomplex, die unmittelbare Nähe steht nur bei der Verwaltung', () => {
+    const text = all('parkingComplex')
+    expect(text).toMatch(/Gebäudekomplex/)
+    expect(text).toMatch(/unmittelbare[rn]? Nähe/)
+    expect(text).toMatch(/offen/)
+  })
+
+  test('Aufbewahrung nennt die Sperre der ausgestellten Rechnungen; die Dokumentenablage sagt nicht mehr, Mietfuchs setze kein Schloss', () => {
+    expect(all('invoiceRetention')).toMatch(/31\.12\. des achten Jahres/)
+    expect(all('documentArchive')).not.toMatch(/setzt Mietfuchs selbst noch kein Schloss/)
+    expect(all('documentArchive')).toMatch(/ausgestellte Rechnung/)
+  })
+
+  test('Anleitung „Laden mit Umsatzsteuer abrechnen“: Art der Einheit, Fragen am Mietverhältnis, Sammelerfassung und Umstieg der Staffeln', () => {
+    const g = GUIDES.vatShop
+    expect(g.title).toBe('Laden mit Umsatzsteuer abrechnen')
+    const steps = g.steps.map((s) => s.text).join(' ')
+    expect(steps).toContain('„Umsatzsteuer nachtragen“')
+    expect(steps).toContain('„Beträge auf netto umstellen“')
+    expect(steps).toContain('„Gewerbe (Laden, Praxis, Büro)“')
+    expect(g.steps.some((s) => s.page === 'kosten' && s.text.includes('Umsatzsteuer nachtragen'))).toBe(true)
+    expect(g.steps.some((s) => s.page === 'stammdaten' && s.text.includes('Beträge auf netto umstellen'))).toBe(true)
+    for (const t of ['vatOption', 'prepaymentInvoice', 'inputVat', 'invoiceCorrection', 'eInvoice2026']) expect(g.terms).toContain(t)
+  })
+
+  test('„Was Mietfuchs (noch) nicht kann“ nennt Anlage V, Voranmeldung, Stellplatz, Vorwegabzug, Teiloption, Dauerrechnung und Restrechnung, ohne Zusage', () => {
+    const gaps = GUIDES.vatShop.gaps.map((x) => x.text).join(' ')
+    for (const part of ['Anlage V', 'Voranmeldung', 'Stellplatz', 'Vorwegabzug', 'Teil der Räume', 'Dauerrechnung', 'Restrechnung']) expect(gaps).toContain(part)
+    expect(GUIDES.vatShop.gaps.every((x) => x.issue === 316 || x.issue === 697)).toBe(true)
+    // keine Zusage für spätere Fassungen, in keiner Anleitung und keinem Eintrag zur Umsatzsteuer
+    const vatTexts = JSON.stringify([GUIDES.vatShop, GUIDES.mixedUseHouse, GUIDES.garage, ...NEW_TERMS.map((id) => GLOSSARY[id])])
+    expect(vatTexts).not.toMatch(/nächste[nmr]? (Release|Fassung|Version)|spätere[nmr]? (Release|Fassung|Version|Stufe)|kommt später|folgt später|demnächst|in Kürze|(?<![a-zäöüß])bald\b/i)
+  })
+
+  // Spezifikation 17.3: nicht im Original gelesen, also nie Quelle
+  test('kein Eintrag und keine Anleitung zitiert VIII ZR 78/05, VIII ZR 251/05, C-332/14 oder die Anlage V 2026', () => {
+    const norms = [
+      ...Object.values(GLOSSARY).map((t) => (t as { norm?: string }).norm ?? ''),
+      ...Object.values(GUIDES).flatMap((g) => g.caveats.map((c) => c.norm ?? '')),
+    ]
+    for (const unread of ['VIII ZR 78/05', 'VIII ZR 251/05', 'C-332/14', 'Anlage V 2026']) {
+      expect(norms.filter((n) => n.includes(unread)), unread).toEqual([])
+    }
+  })
+  // Durchsicht von S1-9: Texte sagen nur, was Mietfuchs rechnet und was die Quelle trägt.
+  const text = (id: keyof typeof GLOSSARY): string => JSON.stringify(GLOSSARY[id])
+  test('Durchsicht: Haus mit Laden nennt die Frist ehrlich, kein Anschreiben nach § 560, Begriff zur Umlage bei Gewerbe', () => {
+    const mixed = JSON.stringify(GUIDES.mixedUseHouse)
+    expect(mixed).not.toMatch(/Fristen stützen sich|die das Anschreiben von Mietfuchs ankündigt|als Hinweis statt als Ausschlussfrist\./)
+    expect(mixed).toMatch(/Mietfuchs nennt sie trotzdem/)
+    expect(GUIDES.mixedUseHouse.terms).toContain('commercialAllocation')
+    expect(GUIDES.vatShop.terms).toContain('commercialAllocation')
+  })
+  test('Durchsicht: Umlage bei Gewerbe neutral für Stellplatz und Lager, Verwaltung als eigene Folgerung, Rn. 13', () => {
+    expect(GLOSSARY.commercialAllocation.title).toMatch(/Gewerbe, Stellplatz oder Lager/)
+    expect(text('commercialAllocation')).not.toMatch(/etwa die Verwaltung, erfasst/)
+    expect(text('commercialAllocation')).toMatch(/nach Auffassung von Mietfuchs.*§ 1 Abs\. 2 Nr\. 1 BetrKV/)
+    expect(GLOSSARY.commercialAllocation.norm).toMatch(/Rn\. 13\b.*§ 535 Abs\. 1 Satz 3\b/)
+  })
+  test('Durchsicht: E-Rechnung nach § 33 Satz 4 UStDV und § 14 Abs. 2 Satz 2 Nr. 1 mit Inland, ohne Kleinunternehmer', () => {
+    expect(GLOSSARY.eInvoiceFormat.norm).toMatch(/§ 33 Satz 1 und 4 UStDV/)
+    expect(text('eInvoiceFormat')).toMatch(/im Inland ansässig/)
+    expect(text('eInvoiceFormat')).not.toMatch(/Kleinunternehmer/)
+    const shop = GUIDES.vatShop.caveats.find((c) => c.text.includes('E-Rechnung')) ?? expect.fail('kein Hinweis zur E-Rechnung')
+    expect(shop.text).toMatch(/im Inland ansässig/)
+    expect(shop.norm).toMatch(/§ 33 Satz 4 UStDV/)
+  })
+  test('Durchsicht: Steuerschuld ohne „auch als Kleinunternehmer“, Rechnungsnummer in Weltzeit, Ablage mit dem Register', () => {
+    expect(text('reverseCharge')).not.toMatch(/Kleinunternehmer/)
+    expect(text('invoiceNumber')).toMatch(/Weltzeit/)
+    expect(text('documentArchive')).toMatch(/des achten Jahres/)
+  })
+  test('Durchsicht: Teilweise Nutzung ist nicht wählbar; kein Text verspricht eine Antwort, die es nicht gibt', () => {
+    expect(text('vatOption')).not.toMatch(/Steht für ein Jahr fest, dass der Mieter nur einen Teil/)
+    expect(text('invoiceCorrection')).toMatch(/nur teilweise.*nicht von selbst/)
+    expect(JSON.stringify(GUIDES.vatShop.gaps)).not.toMatch(/steht fest, dass der Mieter nur einen Teil/)
   })
 })

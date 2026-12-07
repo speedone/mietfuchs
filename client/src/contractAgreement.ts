@@ -9,6 +9,7 @@ import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { isNotAllocable } from '../../shared/categories.ts'
 import { rentedWithin, tenancyRentedWithin } from '../../shared/unitUsage.ts'
 import { PARTICIPANT_KEYS } from '../../shared/allocation.ts'
+import { isNonResidential, kindAt } from '../../shared/unitKind.ts'
 
 export type ContractTenancy = { tenancyId: string, tenantName: string, unitId: string, unitName: string }
 
@@ -36,6 +37,23 @@ export function contractTenancies(form: ItemForm, units: Unit[], tenancies: Tena
   return tenancies
     .filter((t) => { const u = byId.get(t.unitId); return ids.has(t.unitId) && inPeriod(t, period) && u !== undefined && tenancyRentedWithin(u, t, period.from, period.to) })
     .map((t) => ({ tenancyId: t.id, tenantName: t.tenantName, unitId: t.unitId, unitName: units.find((u) => u.id === t.unitId)?.name ?? '' }))
+}
+
+// #316, S1-9 (Nachtrag zu #258): Betrifft die Position nur Wohnungen, nur Gewerbe (auch Stellplatz oder Lager mit gewählter
+// Art) oder beides? Die Art eines Mietverhältnisses ist die an seinem letzten Tag im Zeitraum, wie in der Berechnung
+// (`commercialTenancy` in calc.ts); ein Zimmer fragt seine Wohnung. Ohne gewählte Art gilt Wohnraum.
+export type ContractScope = 'home' | 'commercial' | 'mixed'
+export function contractScope(rows: ContractTenancy[], units: Unit[], tenancies: Tenancy[], period: Pick<BillingPeriod, 'from' | 'to'>): ContractScope {
+  const byId = new Map(units.map((u) => [u.id, u]))
+  const kinds = rows.map((r) => {
+    const unit = byId.get(r.unitId)
+    const end = tenancies.find((t) => t.id === r.tenancyId)?.end ?? null
+    const day = end !== null && end < period.to ? end : period.to
+    const parent = unit?.parentUnitId ? byId.get(unit.parentUnitId) : undefined
+    return unit ? isNonResidential(kindAt(unit, day, parent)) : false
+  })
+  if (kinds.length > 0 && kinds.every((k) => k)) return 'commercial'
+  return kinds.some((k) => k) ? 'mixed' : 'home'
 }
 
 // Die Antwort auf „Warum trägt die Wohnung diese Kosten nicht?“. `contract`: Die Wohnung nimmt wieder teil, die
