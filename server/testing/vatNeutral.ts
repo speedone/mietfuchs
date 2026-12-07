@@ -10,7 +10,9 @@
 // Steuer-Generators (taxStock.ts) mit festem Startwert, samt Zahlungsvielfalt. Gerechnet wird je Bestand die Abrechnung
 // jedes Zeitraums, die Anschreiben mit den Vorgaben, ihre beiden Exporte und der gestempelte Stand, der Vergleich mit ihm
 // (`compareWithFrozen`), die Übersichts-CSV „Ergebnis je Mieter“ offen und aus dem Stand, das Mietkonto, die Steuerübersicht
-// jedes Jahres und „Demnächst fällig“ mit festem Tag.
+// jedes Jahres und „Demnächst fällig“ mit festem Tag. Bei den Zufallsbeständen dazu die offenen Posten aus den gestempelten
+// Ständen aller Zeiträume samt Zahlungen (`claimsOfStock`) und je Mietverhältnis die Mieterhöhung (`planRentIncrease`,
+// `nextRentEvents`) am festen Tag (Integrationsdurchsicht Geld S1-10, S2).
 //
 // Bei jedem Umstellen des Sammelzweigs auf `main` wird die Fixture in einem Worktree von `main` neu erzeugt (E11).
 import fs from 'node:fs'
@@ -23,6 +25,8 @@ import { compareWithFrozen } from '../src/settlementDiff.ts'
 import { frozenOverviewOf, operatingRows, overviewCsv, overviewOf, overviewPart } from '../src/tenantOverview.ts'
 import { heatingSnapshotFor, snapshotFor, snapshotFromDb } from '../src/snapshot.ts'
 import { upcomingDeadlines } from '../src/upcomingDeadlines.ts'
+import { claimsOfStock } from '../src/settlementClaims.ts'
+import { nextRentEvents, planRentIncrease } from '../src/rentIncrease.ts'
 import { lettersOf, type LetterSource } from '../../shared/letter.ts'
 import type { Db } from '../src/store.ts'
 import { CALENDAR_RULES, periodKey, periodOfKey } from '../../shared/period.ts'
@@ -129,6 +133,26 @@ function fromTaxSeed(seed: number): NeutralResult {
   }
   const tax: NeutralResult = {}
   for (const year of TAX_STOCK_YEARS) tax[String(year)] = plain(taxReportFor(source, TAX_STOCK_PROPERTY, year, undefined, { asOf: NEUTRAL_TODAY }))
+  // Offene Posten: jeder Zeitraum abgeschlossen und versandt am festen Tag, mit den Zahlungen des Bestands.
+  const closedAt = `${NEUTRAL_TODAY}T00:00:00.000Z`
+  const closedSettlements = stock.periods.map((p) => ({
+    propertyId: TAX_STOCK_PROPERTY, period: p.key, closedAt, sentAt: NEUTRAL_TODAY,
+    settlement: stampFrozen({ ...computeSettlement(snapshotFor(source, TAX_STOCK_PROPERTY, p), { asOf: NEUTRAL_TODAY }), letters: {} }, NEUTRAL_VERSION),
+  }))
+  const claims = claimsOfStock({
+    properties: [{ id: TAX_STOCK_PROPERTY, periodRules: stock.rules }], heatingPlants: [], closedSettlements, closedHeatingSettlements: [], payments: source.payments.map((p) => ({ ...p, kind: p.kind ?? 'rent' })),
+  })
+  // Mieterhöhung je Mietverhältnis: Vergleichsmiete mit allen Bestätigungen und festen Angaben, dazu die nächsten Ereignisse.
+  const rentIncrease: NeutralResult = {}
+  for (const t of source.tenancies) {
+    const unit = source.units.find((u) => u.id === t.unitId)
+    if (!unit) continue
+    const plan = planRentIncrease({
+      today: NEUTRAL_TODAY, tenancy: { ...t, rentKind: 'free', rentIncreaseExcluded: false }, unit, property: { rentCapReduced: null, state: null, tightMarket: null },
+      request: { kind: 'comparison', allStepsEntered: true, residential: true, noThirdPartyFunds: true, rentCap: 'no', comparisonCentsPerM2: 1000, operatingCostsCents: 0 },
+    })
+    rentIncrease[t.id] = { plan: plain(plan), events: plain(nextRentEvents({ today: NEUTRAL_TODAY, tenancy: { ...t, rentKind: 'free', rentIncreaseExcluded: false }, state: null, increases: [] })) }
+  }
   const upcoming = upcomingDeadlines({
     rules: stock.rules,
     tenancies: source.tenancies,
@@ -142,7 +166,7 @@ function fromTaxSeed(seed: number): NeutralResult {
     readings: [],
     deposits: [],
   }, NEUTRAL_TODAY)
-  return { periods, tax, upcoming: plain(upcoming) }
+  return { periods, tax, upcoming: plain(upcoming), claims: plain(claims), rentIncrease }
 }
 
 // Durchsicht Geld S2 (#316, S1-6d): eine getrennte Heizkostenabrechnung (Weg d) ohne Umsatzsteuer. Heizperiode ab Mai,

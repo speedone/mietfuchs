@@ -500,11 +500,12 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
   - **Wächter vat-neutral** (vat-neutral.test.ts, server/testing/vatNeutral.ts): Ein Bestand ohne Umsatzsteuer rechnet wie
     `main`, verglichen werden Abrechnung, Anschreiben mit den Vorgaben, beide Exporte, gestempelter Stand, der Vergleich mit
     ihm (`compareWithFrozen`, unverändert und mit verschobenem Saldo), die Übersichts-CSV offen und aus dem Stand, Mietkonto,
-    Steuerübersicht und „Demnächst fällig“. Die Fixture wird nur in einem Worktree von `main` erzeugt
+    Steuerübersicht, „Demnächst fällig“, die offenen Posten aus den Ständen aller Zeiträume (`claimsOfStock`) und die
+    Mieterhöhung je Mietverhältnis (`planRentIncrease`, `nextRentEvents`; beides Integrationsdurchsicht Geld S1-10, S2). Die Fixture wird nur in einem Worktree von `main` erzeugt
     (server/scripts/vat-neutral-fixture.mjs), bei jedem Umstellen auf `main`. Die Übersichts-CSV darf nur um die neun
     Spalten am Ende abweichen (`withoutVatColumns`: Kopf mit genau diesen Namen, jede Zeile dort leer; eigener Test). **Noch
-    nicht in der Projektion, aufzunehmen vor dem PR, der den Leser ändert**: `suggestWithSettlement`, die Forderungen, der
-    Bestand des Praxislaufs und die Mieterhöhung. Goldens der Umsatzsteuer: vat-golden.test.ts
+    nicht in der Projektion, aufzunehmen vor dem PR, der den Leser ändert**: `suggestWithSettlement` und der Bestand des
+    Praxislaufs. Goldens der Umsatzsteuer: vat-golden.test.ts
     (server/testing/vatCases.ts).
   - **Regeln der Umsatzsteuer in shared/** (#316, S1-3, noch ohne Aufrufer in der Abrechnung): Sätze im Register
     (`ustg.standard-rate` rechnet jetzt und ist kein `checkOnly` mehr, `ustg.reduced-rate`, `ustdv.small-invoice-limit`;
