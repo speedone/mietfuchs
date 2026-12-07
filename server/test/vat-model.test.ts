@@ -316,11 +316,13 @@ test('Archiv: Einspielen in einen leeren Datenordner bringt das Archiv vollstän
   }
 })
 
+// Mit einer geltenden Rechnung (B, H, K) lehnt der Wechsel seit der Integrationsdurchsicht Daten S1-10, 2 ab
+// (db-wohnung-verschieben.test.ts); eine Zeile der Art D hält ihn nicht an und bleibt hier der Fall.
 test('Archiv: eine verschobene Wohnung macht Archivzeilen nicht zur Verletzung über Objekte', async () => {
   const s = await startServer()
   try {
     const { unit, tenancy } = await shop(s)
-    await inDatabase(s, (db) => appendIssuedInvoice(db, invoice('R-2026-0001', { tenancyId: tenancy.id })))
+    await inDatabase(s, (db) => appendIssuedInvoice(db, invoice('R-2026-0001', { tenancyId: tenancy.id, kind: 'D' })))
     const other = await post<Property>(s, '/api/properties', { name: 'Gartenweg 3', kind: 'mfh', address: 'Gartenweg 3' })
     const moved = await send(s, 'PUT', `/api/units/${unit.id}`, { propertyId: other.id })
     assert.equal(moved.status, 200, await moved.clone().text())
