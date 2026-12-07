@@ -210,3 +210,12 @@ test('#712: nach einem Kesseltausch gilt am Mietverhältnis die laufende Anlage,
   // Nur eine stillgelegte Anlage: Sie bleibt die Auskunft.
   expect(separateHeatingPlant(unit, [alt])?.id).toBe('alt')
 })
+
+// Praxistest 0.22: Bei einer Abrechnung als Rechnung (Laden mit Umsatzsteuer) stehen die Vorauszahlungen schon in der
+// Zusammenfassung; die Zeile zum Anpassen stand danach ohne Betrag da. Sie nennt jetzt, was sie anpasst, mit Betrag.
+test('Zeile zum Anpassen der Vorauszahlung: ohne Rechnung wie bisher, als Rechnung mit Betrag und eigener Beschriftung', async () => {
+  const { prepaymentEditRow } = await import('./heatingSettlementView')
+  const { fmtEuro } = await import('./api')
+  expect(prepaymentEditRow({ prepaymentCents: 285600 }, false)).toEqual({ label: 'abzüglich geleisteter Vorauszahlungen', amount: `− ${fmtEuro(285600)}` })
+  expect(prepaymentEditRow({ prepaymentCents: 285600 }, true)).toEqual({ label: 'Geleistete Vorauszahlungen (oben abgezogen)', amount: fmtEuro(285600) })
+})

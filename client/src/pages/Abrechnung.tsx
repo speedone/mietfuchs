@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useId, useRef, useState } fr
 import { startPrint } from '../printJob'
 import type { CostItem, HeatingSettlementInfo, LetterTemplates, Notice, NoticeSubject, PeriodKey, Settings, Settlement, SettlementRow, Statement, Tenancy, TenancyLetter, Unit, UploadEntry } from '../types'
 import {
-  heatingChoices, heatingOnlyNote, heatingOverridesWith, prepaymentLabel, prepaymentSplit, recommendedDeadlineText, settlementPaths, settlementTitle, totalLabel,
+  heatingChoices, heatingOnlyNote, heatingOverridesWith, prepaymentEditRow, prepaymentSplit, recommendedDeadlineText, settlementPaths, settlementTitle, totalLabel,
 } from '../heatingSettlementView'
 import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText, parseEuro } from '../api'
 import { useLoad } from '../useLoad'
@@ -1472,7 +1472,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                     ))}
                     <tr className={vatInvoice ? 'no-print' : undefined}>
                       <td colSpan={span} style={{ fontWeight: 400 }}>
-                        {prepaymentLabel(st)}
+                        {prepaymentEditRow(st, vatInvoice).label}
                         {/* Ein Vermerk für den Vermieter, nicht für den Mieter (#142): nur am Bildschirm. */}
                         {st.prepaymentOverridden && <span className="muted no-print"> (manuell angepasst)</span>}
                         {!isClosed && <span className="no-print">
@@ -1513,7 +1513,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                           )}
                         </span>}
                       </td>
-                      <td className="num" style={{ fontWeight: 400 }}>{vatInvoice ? null : `− ${fmtEuro(st.prepaymentCents)}`}</td>
+                      <td className="num" style={{ fontWeight: 400 }}>{prepaymentEditRow(st, vatInvoice).amount}</td>
                     </tr>
                     {!vatInvoice && prepaymentSplit(st).map((line) => (
                       <tr key={line.label}>
