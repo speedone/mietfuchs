@@ -811,3 +811,33 @@ test('#804: die Jahreszahl auf dem Zähler sagt, dass nur „Geeicht bis Ende“
   expect(marked.getAttribute('inputmode')).toBeNull()
   expect(screen.getByText(MARKED_YEAR_HINT)).toBeTruthy()
 })
+
+// Praxistest 0.22: Ein neuer Heizkostenverteiler ohne Skala ließ sich nicht speichern, ohne dass ein Hinweis zu sehen
+// war. Die Meldung steht am Feld „Skala“ und in der Sammelmeldung; gesendet wird nichts.
+test('Heizkostenverteiler ohne Skala: Meldung am Feld, nichts gesendet', async () => {
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: /Zähler anlegen/ }, { timeout: 5000 }))
+  const box = screen.getByRole('dialog')
+  fireEvent.change(within(box).getByLabelText(/^Sparte/), { target: { value: 'hkv' } })
+  fireEvent.change(within(box).getByLabelText(/^Name/), { target: { value: 'HKV Bad' } })
+  fireEvent.change(within(box).getByLabelText(/^Wohnung|^Zuordnung/), { target: { value: 'u1' } })
+  fireEvent.click(within(box).getByRole('button', { name: /^Anlegen$/ }))
+  const scale = within(box).getByLabelText(/^Skala des/)
+  await waitFor(() => expect(scale.getAttribute('aria-invalid')).toBe('true'))
+  expect(within(box).getAllByText(/Skala fehlt|Bitte wählen Sie die Skala/).length).toBeGreaterThan(0)
+  expect(sent).toHaveLength(0)
+})
+
+test('Heizkostenverteiler mit ungültigem Faktor: Meldung am Feld des Faktors', async () => {
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: /Zähler anlegen/ }, { timeout: 5000 }))
+  const box = screen.getByRole('dialog')
+  fireEvent.change(within(box).getByLabelText(/^Sparte/), { target: { value: 'hkv' } })
+  fireEvent.change(within(box).getByLabelText(/^Name/), { target: { value: 'HKV Bad' } })
+  fireEvent.change(within(box).getByLabelText(/^Wohnung|^Zuordnung/), { target: { value: 'u1' } })
+  fireEvent.change(within(box).getByLabelText(/^Skala des/), { target: { value: 'unit' } })
+  fireEvent.change(within(box).getByLabelText(/^Bewertungsfaktor/), { target: { value: '0' } })
+  fireEvent.click(within(box).getByRole('button', { name: /^Anlegen$/ }))
+  await waitFor(() => expect(within(box).getByLabelText(/^Bewertungsfaktor/).getAttribute('aria-invalid')).toBe('true'))
+  expect(sent).toHaveLength(0)
+})

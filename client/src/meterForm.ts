@@ -205,7 +205,7 @@ export const REMOTE_RULE_TEXT =
 // Die Anlage eines Zählers mit Rolle an der Heizanlage (Heizung PR 9): bei einer Anlage diese, ab zwei
 // die gewählte. Ohne Rolle gehört der Zähler zu keiner.
 // Die Felder des Zählerformulars, an denen eine Meldung stehen kann (#346, Schritt 3).
-export type MeterField = 'name' | 'unitId' | 'unit' | 'heatingPlantId' | 'calibratedUntil' | 'hcaScale'
+export type MeterField = 'name' | 'unitId' | 'unit' | 'heatingPlantId' | 'calibratedUntil' | 'hcaScale' | 'hcaFactor'
 // `problems` nennt alle Angaben auf einmal (#346, Schritt 3); `error`, `field` und `short` sind die erste davon.
 type MeterError = { error: string; field?: MeterField; short?: string; problems: Problem<MeterField>[] }
 const failed = (problems: Problem<MeterField>[]): MeterError => {
@@ -267,7 +267,8 @@ export function meterBody(form: MeterForm, plantId: string | null, hasPlant: boo
   const asks = asksRemote({ ...form, heatingRole: role ?? '' }, hasPlant)
   const number = form.meterNumber.trim()
   const hca = hcaFieldsBody(form.type, form.hca)
-  if ('error' in hca) problems.push({ text: hca.error })
+  // Praxistest 0.22: am Feld des Faktors, nicht nur in der Sammelmeldung
+  if ('error' in hca) problems.push({ text: hca.error, field: 'hcaFactor', short: 'Faktor prüfen' })
   if (scaleRequired(form) && form.hca.scale === '') problems.push({ text: keptFactorWithoutScale(form) ? SCALE_MISSING_WITH_FACTOR : SCALE_MISSING, field: 'hcaScale', short: 'Skala fehlt' })
   // #342: Eine neue oder geänderte Einheit muss die Sparte kennen; eine gespeicherte, die unverändert bleibt, nicht.
   const entered = form.unit.trim()

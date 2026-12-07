@@ -14,9 +14,11 @@ type Props = {
   hint?: ReactNode
   // Aus `useFormError().field('hcaScale')`: Kennung, Meldung und `onFix`.
   field?: { id: string; error?: string; onFix: () => void }
+  // Dasselbe für den Bewertungsfaktor (`hcaFactor`, Praxistest 0.22)
+  factorField?: { id: string; error?: string; onFix: () => void }
 }
 
-export default function HcaFields({ form, onChange, required, hint, field }: Props) {
+export default function HcaFields({ form, onChange, required, hint, field, factorField }: Props) {
   return (
     <>
       <Field label={<>Skala des <Term id="heatCostAllocator">Heizkostenverteilers</Term></>} required={required === true} hint={hint} {...field}>
@@ -25,11 +27,9 @@ export default function HcaFields({ form, onChange, required, hint, field }: Pro
         </select>
       </Field>
       {form.scale === 'unit' && (
-        <label className="field">
-          Bewertungsfaktor des Heizkörpers
+        <Field label="Bewertungsfaktor des Heizkörpers" hint="Nachkommastellen mit Komma, etwa 0,875." {...factorField}>
           <input inputMode="decimal" value={form.factor} onChange={(e) => onChange({ ...form, factor: e.target.value, confirmed: false })} placeholder="z. B. 1,25" className="input-num" />
-          <small className="muted">Nachkommastellen mit Komma, etwa 0,875.</small>
-        </label>
+        </Field>
       )}
       {form.scale === 'unit' && asksFactorConfirm(form) && (
         <label className="checkline">
