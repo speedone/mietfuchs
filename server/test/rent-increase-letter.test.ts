@@ -2,6 +2,7 @@
 // Mietspiegel (M6), auffindbare Vergleichswohnungen (M7), alle Vermieter und Mieter (S4), Alter des Mietspiegels (S5).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import type { StepLetter } from '../src/prepaymentSteps.ts'
 import { rentIncreaseBasisProblem, rentIncreaseLetterOf, rentSenderWarning, surveyStale } from '../../shared/rentIncreaseLetter.ts'
 import type { RentIncreaseLetterInput } from '../../shared/types.ts'
 
@@ -93,23 +94,31 @@ test('Grundlage (#793): eingefrorene Texte nur als Texte bekannter Bausteine, so
   }
 })
 
-// Praxistest 0.22: Eine mit der Abrechnung angekündigte, noch nicht übernommene Anpassung der Vorauszahlung geht in die
-// Grundlage des Schreibens ein, damit es nicht den alten Betrag als unverändert nennt.
-test('angekündigte Vorauszahlung: offen oder später als das Wirksamwerden, sonst nicht', async () => {
+// Praxistest 0.22, Durchsicht S2: Eine mit der Abrechnung angekündigte, noch nicht übernommene Anpassung der Vorauszahlung
+// geht in die Grundlage des Schreibens ein. Es zählt nur die jüngste versendete Abrechnung (sentAt). Übernommen ist die
+// Ankündigung, sobald die Staffel eine Stufe im Abstand von höchstens zwei Monaten zum angekündigten Monat hat, gleich
+// welcher Betrag; beginnt sie erst nach dem Wirksamwerden, steht der Satz neutral ohne Betrag.
+test('angekündigte Vorauszahlung: nur versendet, nur die jüngste, übernommen ±2 Monate (Durchsicht S2)', async () => {
   const { announcedPrepayment } = await import('../src/rentIncreaseSave.ts')
   const t = { id: 't1', prepayments: [{ from: '2020-01', monthlyCents: 22000 }], heatingPrepayments: [] }
-  const letter = { tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG', cents: 27300, from: '2027-02' }
-  assert.deepEqual(announcedPrepayment([letter], t, '2027-03'), { cents: 27300, from: '2027-02' })
-  assert.deepEqual(announcedPrepayment([letter], t, '2027-01'), { cents: 27300, from: '2027-02' })
-  // Übernommen und vor dem Wirksamwerden: Die Staffel nennt den Betrag selbst.
-  const taken = { ...t, prepayments: [...t.prepayments, { from: '2027-02', monthlyCents: 27300 }] }
-  assert.equal(announcedPrepayment([letter], taken, '2027-03'), null)
-  // Übernommen, aber erst nach dem Wirksamwerden: genannt, sonst hieße die alte Rate „unverändert“.
-  assert.deepEqual(announcedPrepayment([letter], taken, '2027-01'), { cents: 27300, from: '2027-02' })
-  // Mit Teil für die Heizung: zusammen übernommen.
-  const split = { ...t, prepayments: [{ from: '2027-02', monthlyCents: 20000 }], heatingPrepayments: [{ from: '2027-02', monthlyCents: 7300 }] }
-  assert.equal(announcedPrepayment([{ ...letter, heatingCents: 7300 }], split, '2027-03'), null)
-  // Anderer Mieter, ohne Monat: nichts.
-  assert.equal(announcedPrepayment([{ ...letter, tenancyId: 't2' }], t, '2027-03'), null)
-  assert.equal(announcedPrepayment([{ ...letter, from: null }], t, '2027-03'), null)
+  const letter: StepLetter = { tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG', cents: 27300, from: '2027-02' }
+  const sent = (letters: StepLetter[], sentAt: string | null = '2026-12-01') => ({ sentAt, letters })
+  assert.deepEqual(announcedPrepayment([sent([letter])], t, '2027-03'), { cents: 27300, from: '2027-02' })
+  // (a) Nicht versendet: zählt nicht.
+  assert.equal(announcedPrepayment([sent([letter], null)], t, '2027-03'), null)
+  // (b) Nur die jüngste versendete Abrechnung; nennt sie nichts, gilt nichts, auch wenn eine ältere etwas ankündigte.
+  assert.equal(announcedPrepayment([sent([letter], '2025-12-01'), sent([{ ...letter, from: null }], '2026-12-01')], t, '2027-03'), null)
+  assert.deepEqual(announcedPrepayment([sent([{ ...letter, cents: 25000, from: '2026-02' }], '2025-12-01'), sent([letter], '2026-12-01')], t, '2027-03'), { cents: 27300, from: '2027-02' })
+  // Übernommen mit anderem Betrag und einen Monat später, vor dem Wirksamwerden: nichts zu nennen.
+  const taken = { ...t, prepayments: [...t.prepayments, { from: '2027-03', monthlyCents: 26000 }] }
+  assert.equal(announcedPrepayment([sent([letter])], taken, '2027-04'), null)
+  // Übernommen, aber erst nach dem Wirksamwerden: neutral ohne Betrag.
+  assert.deepEqual(announcedPrepayment([sent([letter])], taken, '2027-01'), { neutral: true })
+  // Eine Stufe drei Monate daneben ist keine Übernahme.
+  const far = { ...t, prepayments: [...t.prepayments, { from: '2027-06', monthlyCents: 27300 }] }
+  assert.deepEqual(announcedPrepayment([sent([letter])], far, '2027-03'), { cents: 27300, from: '2027-02' })
+  // (c) Mit Teil für die Heizung: der Teil geht mit.
+  assert.deepEqual(announcedPrepayment([sent([{ ...letter, heatingCents: 7300 }])], t, '2027-03'), { cents: 27300, from: '2027-02', heatingCents: 7300 })
+  // Anderer Mieter: nichts.
+  assert.equal(announcedPrepayment([sent([{ ...letter, tenancyId: 't2' }])], t, '2027-03'), null)
 })

@@ -398,6 +398,7 @@ export type RentLetterTemplates = {
 }
 // Die eingefrorenen Eingaben und die Rechnung eines Verlangens (JSON wie ein Abschluss), für Nachdruck und Prüfung: Das
 // Schreiben druckt nur hieraus, nie aus dem heutigen Bestand.
+export type AnnouncedPrepayment = { cents: number; from: string; heatingCents?: number } | { neutral: true }
 export type RentIncreaseBasis = {
   version: 1
   letterDate: string // 'JJJJ-MM-TT', der Tag des Entwurfs und Datum des Briefs
@@ -415,10 +416,12 @@ export type RentIncreaseBasis = {
   inclusive: boolean // die Kaltmiete enthält Betriebskosten (`costModel` oder `heatingModel` `inclusive`)
   // Monatliche Vorauszahlungen bzw. Pauschale im Monat des Wirksamwerdens; das Schreiben nennt sie als unverändert.
   // Stellplatz als eigener Posten (#829): seine Miete im Monat des Wirksamwerdens; fehlt ohne eigenen Posten.
+  // Durchsicht S2: `heatingCents` ist der Teil für die Heizung, wenn die Ankündigung ihn nannte; `{ neutral: true }`: die
+  // Ankündigung ist erst nach dem Wirksamwerden übernommen, der Satz nennt dann keinen Betrag.
   // Praxistest 0.22: `announced` ist eine mit der Abrechnung angekündigte Anpassung der Vorauszahlung (Betrag insgesamt, ab
   // Monat), die beim Anlegen noch nicht in der Staffel stand oder erst nach dem Wirksamwerden beginnt; dann nennt das
   // Schreiben sie statt „bleiben unverändert“.
-  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number; parkingCents?: number; parkingLabel?: string; announced?: { cents: number; from: string } }
+  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number; parkingCents?: number; parkingLabel?: string; announced?: AnnouncedPrepayment }
   // Die Rechnung zum tatsächlichen Zugang, eingefroren beim Versand (vorher `null`). Sie nennt dieselben Zahlen und Fristen
   // wie `plan`, sonst lehnt der Versand ab (rentIncreaseSave.ts); nur Zugang und Tag der Rechnung weichen ab.
   sentPlan: RentIncreasePlan | null

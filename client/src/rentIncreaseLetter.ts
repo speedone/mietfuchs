@@ -15,7 +15,7 @@
 // - Indexmiete (§ 557b BGB): beide Indexwerte mit Monat und Basis, bisherige und neue Miete, Änderung in Euro, ab Monat.
 // - Frei sind Betreff, Anrede, Einleitung, Schluss und Gruß (#793, shared/rentLetterTexts.ts, eingefroren in `basis.texts`,
 //   ohne die Angabe die Vorgaben) und der Zusatzabsatz (wörtlich); alle Pflichtangaben stehen fest.
-import type { RentComparisonDerivation, RentIncreaseBasis, RentSurveyInfo } from './types'
+import type { AnnouncedPrepayment, RentComparisonDerivation, RentIncreaseBasis, RentSurveyInfo } from './types'
 import { DEFAULT_RENT_LETTER_TEXTS, mergeRentLetterTexts, resolveRentTemplate, type RentLetterField } from '../../shared/rentLetterTexts.ts'
 import type { LabeledRow } from './letterView'
 import { infoRows } from './letterView'
@@ -120,7 +120,7 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
   const prepaymentText = pre.flatRateCents > 0
     ? `Die Betriebskostenpauschale von ${fmtEuro(pre.flatRateCents)} im Monat bleibt unverändert.`
     : pre.announced !== undefined
-      ? `Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht. Ihre Anpassung auf ${fmtEuro(pre.announced.cents)} ab ${monthLabel(pre.announced.from)} haben wir Ihnen mit der Betriebskostenabrechnung mitgeteilt.`
+      ? announcedSentence(pre.announced, pre.heatingCents)
     : pre.operatingCents > 0 || pre.heatingCents > 0
       ? `Die monatlichen Vorauszahlungen ${[pre.operatingCents > 0 ? `auf die Betriebskosten von ${fmtEuro(pre.operatingCents)}` : '', pre.heatingCents > 0 ? `auf die Heiz- und Warmwasserkosten von ${fmtEuro(pre.heatingCents)}` : ''].filter((x) => x !== '').join(' und ')} bleiben unverändert.`
       : ''
@@ -226,3 +226,14 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
 // Hinweise zum Schreiben, die nichts sperren (Gegenprüfung S5, M7): ein Mietspiegel älter als der Abstand seiner Anpassung,
 // eine verlangte Miete je m² über der niedrigsten Vergleichswohnung.
 export { surveyStale } from '../../shared/rentIncreaseLetter.ts'
+
+// Durchsicht S2: der Satz zur angekündigten Anpassung. Neutral ohne Betrag, wenn sie erst nach dem Wirksamwerden übernommen
+// ist; mit dem Teil für die Heizung, wenn die Ankündigung ihn nannte; ist die Heizvorauszahlung getrennt und nicht Teil der
+// Ankündigung (Weg d), nennt der Satz sie weiter als unverändert.
+function announcedSentence(a: AnnouncedPrepayment, heatingCents: number): string {
+  const head = 'Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht.'
+  if ('neutral' in a) return head
+  const part = a.heatingCents !== undefined ? `, davon ${fmtEuro(a.heatingCents)} auf die Heiz- und Warmwasserkosten,` : ''
+  const heating = a.heatingCents === undefined && heatingCents > 0 ? ` Die Vorauszahlung auf die Heiz- und Warmwasserkosten von ${fmtEuro(heatingCents)} bleibt unverändert.` : ''
+  return `${head} Ihre Anpassung auf ${fmtEuro(a.cents)} ab ${monthLabel(a.from)}${part} haben wir Ihnen mit der Betriebskostenabrechnung mitgeteilt.${heating}`
+}

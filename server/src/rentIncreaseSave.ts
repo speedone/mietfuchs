@@ -14,7 +14,7 @@
 //   Kappungsgrenze, Monat, verlangte Miete, Ende der Zustimmungsfrist), wird nicht gespeichert, sondern neu angelegt.
 import { createHash } from 'node:crypto'
 import type {
-  Property, RentEntry, RentIncrease, RentIncreaseBasis, RentIncreaseDecision, RentIncreaseLetterInput, RentIncreasePlan, RentLetterBlock,
+  AnnouncedPrepayment, Property, RentEntry, RentIncrease, RentIncreaseBasis, RentIncreaseDecision, RentIncreaseLetterInput, RentIncreasePlan, RentLetterBlock,
   RentIncreaseRequest, RentIncreaseView, Settings, Tenancy, Unit,
 } from '../../shared/types.ts'
 import { effectiveLandlord, footerLine, recipientLines, returnLine } from '../../shared/landlord.ts'
@@ -22,7 +22,7 @@ import { salutationOf } from '../../shared/letter.ts'
 import { mergeRentLetterTexts } from '../../shared/rentLetterTexts.ts'
 import { rateAtMonth } from '../../shared/monthRate.ts'
 import { germanDate } from '../../shared/law/register.ts'
-import { monthName } from '../../shared/monthlyInfo.ts'
+import { addMonths, monthName } from '../../shared/monthlyInfo.ts'
 import { compareText } from './apportion.ts'
 import type { StepLetter } from './prepaymentSteps.ts'
 
@@ -69,24 +69,30 @@ export type BasisInput = {
   // mit den eigenen Texten des Schreibens.
   texts?: Record<RentLetterBlock, string>
   // Praxistest 0.22: die angekündigte Anpassung der Vorauszahlung (`announcedPrepayment`), sonst keine.
-  announced?: { cents: number; from: string } | null
+  announced?: AnnouncedPrepayment | null
 }
 
-// Die mit der Abrechnung angekündigte Anpassung der Vorauszahlung, die das Schreiben nennen muss (Praxistest 0.22): die
-// jüngste Ankündigung an diesen Mieter (Anschreiben der abgeschlossenen Abrechnungen, `frozenStepLetters`), wenn sie noch
-// nicht in der Staffel steht oder erst nach dem Wirksamwerden beginnt. Übernommen heißt wie in prepaymentSteps.ts: Die
-// übrigen Nebenkosten tragen den Betrag, oder mit Teil für die Heizung beide Staffeln zusammen.
+// Die mit der Abrechnung angekündigte Anpassung der Vorauszahlung, die das Schreiben nennen muss (Praxistest 0.22,
+// Durchsicht S2). Es zählt nur die jüngste versendete Abrechnung (`sentAt`) mit einem Anschreiben an diesen Mieter; nennt
+// sie keine Anpassung, gilt keine. Wann die Staffel die Ankündigung übernommen hat, lässt sich nicht sicher feststellen
+// (Stufen tragen keinen Tag ihres Anlegens); als übernommen gilt deshalb jede Stufe der Vorauszahlung oder der
+// Heizvorauszahlung im Abstand von höchstens zwei Monaten zum angekündigten Monat, gleich welcher Betrag. Übernommen und
+// bis zum Wirksamwerden begonnen: nichts zu nennen (die Staffel nennt den Betrag). Übernommen, aber später: der Satz neutral
+// ohne Betrag. Nicht übernommen: Betrag und Monat, mit dem Teil für die Heizung, wenn die Ankündigung ihn nannte.
+export type SentStepLetters = { sentAt: string | null; letters: readonly StepLetter[] }
 export function announcedPrepayment(
-  letters: readonly StepLetter[], t: Pick<Tenancy, 'id' | 'prepayments' | 'heatingPrepayments'>, month: string,
-): { cents: number; from: string } | null {
-  const own = letters.filter((l): l is StepLetter & { from: string } => l.tenancyId === t.id && l.from !== null)
-    .sort((a, b) => compareText(a.from, b.from))
-  const last = own.at(-1)
-  if (last === undefined) return null
-  const operating = rateAtMonth(t.prepayments, last.from)
-  const heating = rateAtMonth(t.heatingPrepayments ?? [], last.from)
-  const taken = last.heatingCents != null ? operating + heating === last.cents && heating === last.heatingCents : operating === last.cents
-  return taken && last.from <= month ? null : { cents: last.cents, from: last.from }
+  settlements: readonly SentStepLetters[], t: Pick<Tenancy, 'id' | 'prepayments' | 'heatingPrepayments'>, month: string,
+): AnnouncedPrepayment | null {
+  const latest = settlements
+    .filter((c): c is SentStepLetters & { sentAt: string } => !!c.sentAt && c.letters.some((l) => l.tenancyId === t.id))
+    .sort((a, b) => compareText(a.sentAt, b.sentAt)).at(-1)
+  const last = latest?.letters.find((l) => l.tenancyId === t.id)
+  if (last === undefined || last.from === null) return null
+  const announcedFrom = last.from
+  const near = (from: string): boolean => from >= addMonths(announcedFrom, -2) && from <= addMonths(announcedFrom, 2)
+  const step = [...t.prepayments, ...(t.heatingPrepayments ?? [])].map((p) => p.from).filter(near).sort()[0]
+  if (step !== undefined) return step <= month ? null : { neutral: true }
+  return { cents: last.cents, from: announcedFrom, ...(last.heatingCents != null ? { heatingCents: last.heatingCents } : {}) }
 }
 
 // Ein Plan, aus dem sich ein Schreiben machen lässt: möglich oder zu früh (der Zugang kommt beim Versand), nie gesperrt

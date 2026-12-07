@@ -3663,10 +3663,10 @@ app.post('/api/tenancies/:id/rent-increases', async (req: Request, res: Response
     if (problem) throw new RentIncreaseError(400, problem)
     // #793: Vorgabe, Vorlage für alle Objekte, Vorlage des Objekts und die eigenen Texte, eingefroren mit dem Entwurf.
     const texts = mergeRentLetterTexts(await readInstallationRentLetterTexts(db, plan.kind), ctx.property ? await readPropertyRentLetterTexts(db, ctx.property.id, plan.kind) : null, letter.letter.texts)
-    // Praxistest 0.22: eine angekündigte, noch nicht übernommene Anpassung der Vorauszahlung aus den Anschreiben der
-    // abgeschlossenen Abrechnungen des Objekts; das Schreiben nennt sie statt „bleiben unverändert“.
-    const stepLetters = (await readClosedSettlements(db)).filter((c) => c.propertyId === ctx.property?.id).flatMap((c) => frozenStepLetters(c.settlement))
-    const announced = announcedPrepayment(stepLetters, ctx.tenancy, plan.effectiveFrom ?? day.slice(0, 7))
+    // Praxistest 0.22, Durchsicht S2: eine angekündigte, noch nicht übernommene Anpassung der Vorauszahlung aus dem
+    // Anschreiben der jüngsten versendeten Abrechnung des Objekts; das Schreiben nennt sie statt „bleiben unverändert“.
+    const sentLetters = (await readClosedSettlements(db)).filter((c) => c.propertyId === ctx.property?.id).map((c) => ({ sentAt: c.sentAt, letters: frozenStepLetters(c.settlement) }))
+    const announced = announcedPrepayment(sentLetters, ctx.tenancy, plan.effectiveFrom ?? day.slice(0, 7))
     const basis = buildBasis({ today: day, request, plan, letter: letter.letter, ...ctx, settings, texts, announced })
     const draft = draftOfRentIncrease({ id: newId(), tenancyId: ctx.tenancy.id, today: day, basis })
     await db.transaction(async (tx) => insertRentIncrease(tx, draft))

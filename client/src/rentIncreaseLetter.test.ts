@@ -218,3 +218,15 @@ test('angekündigte Anpassung der Vorauszahlung: kein „bleiben unverändert“
   expect(t).not.toMatch(/220,00 €/)
   expect(t).toMatch(/Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht\. Ihre Anpassung auf 273,00 € ab Februar 2027 haben wir Ihnen mit der Betriebskostenabrechnung mitgeteilt\./)
 })
+
+// Durchsicht S2: neutral ohne Betrag, wenn die Ankündigung erst nach dem Wirksamwerden übernommen ist; Weg d: mit
+// getrennter Heizvorauszahlung nennt der Satz sie weiter.
+test('angekündigte Anpassung: neutral ohne Betrag, mit Teil oder getrennter Heizvorauszahlung', () => {
+  const neutral = text({ ...BASIS, prepayments: { ...BASIS.prepayments, operatingCents: 22000, heatingCents: 0, announced: { neutral: true } } })
+  expect(neutral).toMatch(/Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht\./)
+  expect(neutral).not.toMatch(/220,00 €|bleiben unverändert/)
+  const part = text({ ...BASIS, prepayments: { ...BASIS.prepayments, operatingCents: 22000, heatingCents: 6000, announced: { cents: 27300, from: '2027-02', heatingCents: 7300 } } })
+  expect(part).toMatch(/Ihre Anpassung auf 273,00 € ab Februar 2027, davon 73,00 € auf die Heiz- und Warmwasserkosten, haben wir Ihnen/)
+  const wayD = text({ ...BASIS, prepayments: { ...BASIS.prepayments, operatingCents: 22000, heatingCents: 6000, announced: { cents: 27300, from: '2027-02' } } })
+  expect(wayD).toMatch(/Die Vorauszahlung auf die Heiz- und Warmwasserkosten von 60,00 € bleibt unverändert\./)
+})
