@@ -512,9 +512,10 @@ test("'standard' ohne Zwischenzähler, am Hauptzähler und ohne Teilnehmer: dies
     const today = run(src, [water(123457, null)])
     const made = run(src, [water(123457, rest({ key: 'standard' }))])
     assert.deepEqual(money(made), money(today), label)
-    // Ganz gemessen prüft #116 den Hauptzähler nicht; 'standard' sagt zusätzlich, dass er weniger zeigt als die Zähler.
-    const extra = label === 'Hauptzähler zu klein' ? ['meter.sub-exceeds-main'] : []
-    assert.deepEqual(codes(made).filter((c) => watched.includes(c)).sort(), [...codes(today).filter((c) => watched.includes(c)), ...extra].sort(), label)
+    // Zeigt der Hauptzähler weniger als die Zähler, sagen es beide Wege (Praxistest vor 0.22: vorher prüfte #116 den
+    // Hauptzähler ganz gemessen nicht, und nur 'standard' warnte).
+    assert.deepEqual(codes(made).filter((c) => watched.includes(c)).sort(), codes(today).filter((c) => watched.includes(c)).sort(), label)
+    if (label === 'Hauptzähler zu klein') assert.ok(codes(today).includes('meter.sub-exceeds-main'), label)
     assert.ok(!made.notices.some((n) => n.level === 'error'), `${label}: ${made.warnings.join(' | ')}`)
   }
 })

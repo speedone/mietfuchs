@@ -4735,6 +4735,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           mainRest = plan.rest
           basis = main
         }
+      } else if (mainOfType.length > 0 && !mainShort && basis - main > 1e-7) {
+        // Praxistest vor 0.22: Alle bewohnten Einheiten gemessen, und sie zeigen zusammen mehr als der Hauptzähler, der
+        // doch alles misst (beim Kaltwasser auch das Wasser des Warmwassers). Das ist keine Messdifferenz, die sich
+        // verteilen ließe, sondern meist eine falsche Ablesung; die Zahl bleibt die der Wohnungszähler, wie mit einer
+        // Wohnung ohne Zähler (`planMeterRest`, Rest unter 0), und dieselbe Warnung sagt es. Die Grenze schließt nur den
+        // Rest der Gleitkommarechnung aus, wie bei `mainShared`.
+        mainBelowUnits = { main, units: basis }
       } else if (mainOfType.length > 0 && !mainShort && basis < main * 0.8) {
         // Alle bewohnten Einheiten haben Zähler und erfassen doch weit weniger als der
         // Hauptzähler. Typisch, wenn eine Wohnung gar nicht angelegt ist; von einer gewöhnlichen
@@ -7986,7 +7993,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           warn('meter.main-partial', `„${item.description}“: der Hauptzähler deckt ${label} nur ${data.mainPartial.days} von ${diy} Tagen ab - bitte Ablesungen zum ${fmtDay(vorher)} und ${ende} (${fmtDay(yTo)}) nachtragen. Bis dahin wird nach den Wohnungszählern verteilt.`, { kind: 'meter', id: data.mainPartial.meterId })
         }
         if (data.mainBelowUnits) {
-          warn('meter.sub-exceeds-main', `„${item.description}“: die Wohnungszähler zeigen zusammen ${fmtMeter(data.mainBelowUnits.units)}, mehr als der Hauptzähler (${fmtMeter(data.mainBelowUnits.main)}) - bitte die Ablesungen prüfen. Verteilt wird nach den Wohnungszählern.`, itemSubject(item))
+          // Beim Kaltwasser zählen die Warmwasserzähler mit (`measures`); der Satz sagt es, sonst passt die Summe zu keinem
+          // Zähler, den der Vermieter als Kaltwasser kennt.
+          const which = item.meterType === 'kaltwasser' && data.meters.some((m) => m.type === 'warmwasser') ? 'die Kalt- und Warmwasserzähler der Wohnungen' : 'die Wohnungszähler'
+          warn('meter.sub-exceeds-main', `„${item.description}“: ${which} zeigen zusammen ${fmtMeter(data.mainBelowUnits.units)}, mehr als der Hauptzähler (${fmtMeter(data.mainBelowUnits.main)}) - bitte die Ablesungen prüfen. Verteilt wird nach den Wohnungszählern.`, itemSubject(item))
         }
         if (data.mainGap) {
           warn('meter.main-gap', `„${item.description}“: die Wohnungszähler erfassen zusammen nur ${fmtMeter(data.mainGap.units)} von ${fmtMeter(data.mainGap.main)} des Hauptzählers. Gehört der Rest zu einer Wohnung, die nicht angelegt ist (etwa Ihrer eigenen), legen Sie sie unter Stammdaten an; dann gilt für sie der Rest des Hauptzählers. Verteilt wird nach den Wohnungszählern; die Differenz tragen damit die Wohnungen im Verhältnis ihrer Zähler mit.`, itemSubject(item))

@@ -270,6 +270,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Backup: Ein Konto „nur für die Vermietung“ gilt nach dem Wiederherstellen weiter als Mischkonto, weil ein Backup diese
   Bestätigung wie jede Zustimmung nicht mitbringt; die Meldung nach dem Einspielen nennt das Konto jetzt und den Weg
   zurück, die Rückfrage davor sagt es.
+- Wasser nach Verbrauch: Zeigen die Zähler aller Wohnungen zusammen mehr als der Hauptzähler, warnt die Abrechnung jetzt
+  auch, wenn jede Wohnung einen Zähler hat. Beim Zählertyp „Kaltwasser“ sagen Liste und Formular, dass die
+  Warmwasserzähler der Wohnungen mitzählen.
 - Kontoauszug: Unter „Offene Umsätze“ steht die Zuordnung (Mietverhältnis, Art, Beiseitelegen, „Buchen“) jetzt in einer
   eigenen Zeile über die ganze Breite unter dem Umsatz. Bisher war sie eine eigene Spalte, deren Auswahlfeld so breit
   wurde wie das längste Mietverhältnis; die Tabelle passte dann auch in einem breiten Fenster nicht in die Karte, und
