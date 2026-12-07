@@ -119,6 +119,8 @@ const TABLE_LABELS: Record<string, string> = {
   law_overrides: 'Rechtswert',
   letter_texts: 'Text des Anschreibens',
   property_letter_texts: 'Text des Anschreibens (Objekt)',
+  rent_letter_texts: 'Text des Schreibens zur Mieterhöhung',
+  property_rent_letter_texts: 'Text des Schreibens zur Mieterhöhung (Objekt)',
   tenancy_letter_texts: 'Text des Anschreibens (Mieter)',
   tenancy_letter_adjustments: 'Anpassung im Anschreiben',
   period_changes: 'Wechsel des Abrechnungszeitraums',

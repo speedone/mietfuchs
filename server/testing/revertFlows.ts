@@ -69,6 +69,9 @@ async function importTable(s: Server, kind: 'readings' | 'tenancies', csv: strin
 
 const RENT_ANSWERS =['agreed', 'partial', 'withdrawn', 'refused'] as const
 let rentAnswerTurn = 0
+// Zähler der Schritte zu den Texten der Mieterhöhung (#793), statt `ctx.rng`.
+let rentTextTurn = 0
+let rentPropertyTextTurn = 0
 let documentTurn = 0
 let folderTurn = 0
 let archiveTurn = 0
@@ -270,6 +273,17 @@ export const STEPS: readonly Step[] = [
   { name: 'Rechtswert entfernen', routes: ['DELETE /api/law-overrides/:paramId/:year'], run: ({ s }) => send(s, 'DELETE', '/api/law-overrides/co2.price/2027') },
   { name: 'Texte des Anschreibens', routes: ['PUT /api/letter-texts'], run: ({ s, rng }) => send(s, 'PUT', '/api/letter-texts', { texts: { greeting: `Viele Grüße aus dem ${word(rng)}` } }) },
   { name: 'Texte des Anschreibens am Objekt', routes: ['PUT /api/properties/:id/letter-texts'], run: ({ s, rng }) => send(s, 'PUT', `/api/properties/${P}/letter-texts`, { texts: { closing: rng() < 0.5 ? null : `Danke, {Name}. ${word(rng)}` } }) },
+  // Texte des Schreibens zur Mieterhöhung (#793). Wie die Dokumente ohne Zug aus `ctx.rng` und nur im festen Teil
+  // (`fixedOnly`): Ein neuer Schritt im zufälligen Vorrat verschöbe die Folge aller übrigen und damit, welche Routen die
+  // festen Startwerte erreichen. Jeder zweite Aufruf nimmt die Zeile wieder weg.
+  {
+    name: 'Texte des Schreibens zur Mieterhöhung', routes: ['PUT /api/rent-letter-texts'], fixedOnly: true,
+    run: ({ s }) => send(s, 'PUT', '/api/rent-letter-texts', { texts: { greeting: rentTextTurn++ % 2 === 1 ? null : `Viele Grüße (${rentTextTurn})` } }),
+  },
+  {
+    name: 'Texte des Schreibens zur Mieterhöhung am Objekt', routes: ['PUT /api/properties/:id/rent-letter-texts'], fixedOnly: true,
+    run: ({ s }) => send(s, 'PUT', `/api/properties/${P}/rent-letter-texts`, { texts: { intro: rentPropertyTextTurn++ % 2 === 1 ? null : `Wie besprochen, {Mieter}. (${rentPropertyTextTurn})` } }),
+  },
   {
     name: 'Anschreiben an einen Mieter', routes: ['PUT /api/settlement/:period/letters/:tenancyId'],
     run: async (ctx) => { const t = pick(ctx.rng, ctx.tenancies); if (t) await send(ctx.s, 'PUT', `/api/settlement/2025-01/letters/${t.id}${Q}`, { texts: { greeting: `Bis bald, ${word(ctx.rng)}` } }) },

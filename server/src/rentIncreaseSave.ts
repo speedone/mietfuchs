@@ -14,11 +14,12 @@
 //   Kappungsgrenze, Monat, verlangte Miete, Ende der Zustimmungsfrist), wird nicht gespeichert, sondern neu angelegt.
 import { createHash } from 'node:crypto'
 import type {
-  Property, RentEntry, RentIncrease, RentIncreaseBasis, RentIncreaseDecision, RentIncreaseLetterInput, RentIncreasePlan,
+  Property, RentEntry, RentIncrease, RentIncreaseBasis, RentIncreaseDecision, RentIncreaseLetterInput, RentIncreasePlan, RentLetterBlock,
   RentIncreaseRequest, RentIncreaseView, Settings, Tenancy, Unit,
 } from '../../shared/types.ts'
 import { effectiveLandlord, footerLine, recipientLines, returnLine } from '../../shared/landlord.ts'
 import { salutationOf } from '../../shared/letter.ts'
+import { mergeRentLetterTexts } from '../../shared/rentLetterTexts.ts'
 import { rateAtMonth } from '../../shared/monthRate.ts'
 import { germanDate } from '../../shared/law/register.ts'
 import { monthName } from '../../shared/monthlyInfo.ts'
@@ -63,6 +64,9 @@ export type BasisInput = {
   unit: Pick<Unit, 'name' | 'areaM2'>
   property: Property | null
   settings: Pick<Settings, 'landlordName' | 'iban' | 'paymentDeadlineDays' | 'landlordAddress' | 'landlordContact'>
+  // #793: die freien Texte, Vorgabe, Vorlagen und eigene übereinander (`mergeRentLetterTexts`); ohne Angabe die Vorgaben
+  // mit den eigenen Texten des Schreibens.
+  texts?: Record<RentLetterBlock, string>
 }
 
 // Ein Plan, aus dem sich ein Schreiben machen lässt: möglich oder zu früh (der Zugang kommt beim Versand), nie gesperrt
@@ -100,6 +104,7 @@ export function buildBasis(i: BasisInput): RentIncreaseBasis {
       ...(t.parking === 'separate' ? { parkingCents: rateAtMonth(t.parkingRents ?? [], month), ...(t.parkingLabel ? { parkingLabel: t.parkingLabel } : {}) } : {}),
     },
     sentPlan: null,
+    texts: i.texts ?? mergeRentLetterTexts(i.letter.texts),
   }
 }
 

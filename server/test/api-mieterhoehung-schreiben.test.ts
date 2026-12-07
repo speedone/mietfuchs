@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { Property, StoredDocument, RentEntry, RentIncreaseLetterInput, RentIncreasePlanView, RentIncreaseRequest, RentIncreaseView, Tenancy, Unit } from '../../shared/types.ts'
+import type { Property, StoredDocument, RentEntry, RentIncreaseLetterInput, RentLetterTemplates, RentIncreasePlanView, RentIncreaseRequest, RentIncreaseView, Tenancy, Unit } from '../../shared/types.ts'
 import { errorFrom, jsonOf, restore, startServerIn, type Server } from '../testing/api.ts'
 import { connect } from '../src/db/client.ts'
 import { journalOf, revert } from '../testing/revert.ts'
@@ -743,5 +743,46 @@ test('Mieterhöhung, Schreiben: als versendet vermerkt steht es beim Mietverhäl
   } finally {
     c.s.stop()
     fs.rmSync(c.dataDir, { recursive: true, force: true })
+  }
+})
+
+test('#793 Eigene Texte: Vorlage für alle Objekte und je Objekt, eigene des Schreibens obenauf, eingefroren mit dem Entwurf', async () => {
+  const c = await setup()
+  try {
+    const empty = await c.s.api<RentLetterTemplates>(`/api/rent-letter-texts?property=${c.p.id}`)
+    assert.deepEqual(empty, { defaults: { subject: '{Art}', salutation: '{Anrede}', intro: '', closing: '', greeting: 'Mit freundlichen Grüßen' }, installation: {}, property: {} })
+    // Ohne eigene Texte frieren die Vorgaben ein.
+    const plain = await jsonOf<RentIncreaseView>(await c.create())
+    assert.deepEqual(plain.basis.texts, empty.defaults)
+    assert.equal((await send(c.s, 'DELETE', `/api/rent-increases/${plain.id}`, { token: plain.token })).status, 200)
+
+    const bad = await send(c.s, 'PUT', '/api/rent-letter-texts', { texts: { intro: 'Hallo {Name}' } })
+    assert.equal(bad.status, 400)
+    assert.match(await errorFrom(bad), /Einleitung: Den Platzhalter \{Name\} gibt es nicht/)
+    assert.equal((await send(c.s, 'PUT', '/api/rent-letter-texts', { texts: { intro: 'Wie angekündigt, {Mieter}:', greeting: 'Viele Grüße' } })).status, 200)
+    assert.equal((await send(c.s, 'PUT', `/api/properties/${c.p.id}/rent-letter-texts`, { texts: { greeting: 'Herzliche Grüße', closing: 'Danke.' } })).status, 200)
+    assert.equal((await send(c.s, 'PUT', '/api/properties/gibt-es-nicht/rent-letter-texts', { texts: {} })).status, 404)
+    const templates = await c.s.api<RentLetterTemplates>(`/api/rent-letter-texts?property=${c.p.id}`)
+    assert.deepEqual(templates.installation, { intro: 'Wie angekündigt, {Mieter}:', greeting: 'Viele Grüße' })
+    assert.deepEqual(templates.property, { greeting: 'Herzliche Grüße', closing: 'Danke.' })
+
+    const wrong = await c.create(COMPARISON, { ...LETTER, texts: { subject: '{Foo}' } })
+    assert.equal(wrong.status, 400)
+    assert.match(await errorFrom(wrong), /Betreff: Den Platzhalter \{Foo\} gibt es nicht/)
+    const res = await c.create(COMPARISON, { ...LETTER, texts: { subject: 'Mieterhöhung {Wohnung}', closing: '' } })
+    assert.equal(res.status, 201, await res.clone().text())
+    const draft = await jsonOf<RentIncreaseView>(res)
+    assert.deepEqual(draft.basis.letter.texts, { subject: 'Mieterhöhung {Wohnung}', closing: '' })
+    assert.deepEqual(draft.basis.texts, { subject: 'Mieterhöhung {Wohnung}', salutation: '{Anrede}', intro: 'Wie angekündigt, {Mieter}:', closing: '', greeting: 'Herzliche Grüße' })
+    // Eine spätere Änderung der Vorlage ändert das angelegte Schreiben nicht; null nimmt die Vorlage des Objekts weg.
+    assert.equal((await send(c.s, 'PUT', `/api/properties/${c.p.id}/rent-letter-texts`, { texts: { greeting: null, closing: null } })).status, 200)
+    assert.deepEqual((await c.one()).basis.texts, draft.basis.texts)
+    assert.deepEqual((await c.s.api<RentLetterTemplates>(`/api/rent-letter-texts?property=${c.p.id}`)).property, {})
+    // Im Verlauf je ein Satz.
+    const titles = (await journalOf(c.s)).map((e) => e.title)
+    assert.ok(titles.includes('Texte des Schreibens zur Mieterhöhung geändert'), titles.join(' | '))
+    assert.ok(titles.includes('Texte des Schreibens zur Mieterhöhung für das Objekt geändert'), titles.join(' | '))
+  } finally {
+    c.s.stop()
   }
 })

@@ -9,6 +9,7 @@
 // - Felder, die zur gewählten Begründung nicht gehören, werden geleert, damit `basis` nur trägt, was gedruckt wird.
 import { valueAt } from './law/register.ts'
 import { bgbRentSurveyUpdateYears } from './law/bgb-betrkv.ts'
+import { rentLetterOwnTexts } from './rentLetterTexts.ts'
 import type { RentComparable, RentIncreaseKind, RentIncreaseLetterInput, RentJustification, RentQualifiedSurveyAnswer, RentSource, RentSurveyInfo } from './types.ts'
 
 export const RENT_COMPARABLES = 3
@@ -97,7 +98,9 @@ export function rentIncreaseLetterOf(raw: unknown, kind: RentIncreaseKind, optio
   if (!allTenantsNamed) problems.push({ field: 'allTenantsNamed', text: 'Bitte bestätigen Sie, dass als Empfänger alle Mieter laut Mietvertrag genannt sind. Das Schreiben muss an alle gerichtet sein.' })
   const extraParagraph = typeof o.extraParagraph === 'string' ? o.extraParagraph.trim() : ''
   if (extraParagraph.length > EXTRA_PARAGRAPH_MAX) problems.push({ field: 'extraParagraph', text: `Bitte fassen Sie den Zusatzabsatz kürzer (höchstens ${EXTRA_PARAGRAPH_MAX} Zeichen).` })
-  const common = { recipientName, severalLandlords, allLandlordsNamed, allTenantsNamed, extraParagraph }
+  // #793: eigene Texte nur, wenn welche gelten; ohne bleibt der Rumpf wie vorher.
+  const texts = rentLetterOwnTexts(o.texts, problems)
+  const common = { recipientName, severalLandlords, allLandlordsNamed, allTenantsNamed, extraParagraph, ...(Object.keys(texts).length > 0 ? { texts } : {}) }
   if (kind === 'index') {
     const letter: RentIncreaseLetterInput = { justification: null, survey: null, expert: null, database: null, comparables: [], qualifiedSurvey: null, qualified: null, ...common }
     return problems.length > 0 ? { problems } : { letter }
@@ -160,6 +163,7 @@ export function rentIncreaseBasisProblem(x: unknown): string | null {
     isObject(letter) && typeof letter.recipientName === 'string' && Array.isArray(letter.comparables) &&
     isObject(sender) && typeof sender.name === 'string' && typeof sender.address === 'string' &&
     Array.isArray(x.recipient) && typeof x.salutation === 'string' && isObject(x.premises) && isObject(x.prepayments) &&
-    (x.sentPlan === undefined || x.sentPlan === null || isObject(x.sentPlan))
+    (x.sentPlan === undefined || x.sentPlan === null || isObject(x.sentPlan)) &&
+    (x.texts === undefined || (isObject(x.texts) && Object.values(x.texts).every((t) => typeof t === 'string')))
   return fine ? null : FOREIGN_BASIS
 }

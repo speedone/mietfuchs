@@ -357,8 +357,23 @@ export type RentIncreaseLetterInput = {
   severalLandlords: boolean
   allLandlordsNamed: boolean
   allTenantsNamed: boolean
-  // Der einzige freie Text; er darf weder die Mietstruktur noch die Vorauszahlungen ändern (VIII ZR 108/20 Rn. 18 f.).
+  // Ein freier Absatz am Ende; er darf weder die Mietstruktur noch die Vorauszahlungen ändern (VIII ZR 108/20 Rn. 18 f.).
+  // Ohne Platzhalter, wörtlich gedruckt.
   extraParagraph: string
+  // #793: eigene Texte nur für dieses Schreiben (Betreff, Anrede, Einleitung, Schluss, Gruß), je Baustein über der Vorlage
+  // des Objekts und der für alle Objekte. Fehlt ohne eigene Texte (der Rumpf bleibt wie vor #793).
+  texts?: RentLetterTexts
+}
+// Die frei formulierbaren Teile des Schreibens einer Mieterhöhung (#793, shared/rentLetterTexts.ts). Alles andere trägt
+// das Verlangen nach § 558a, § 558b bzw. § 557b BGB und steht fest.
+export type RentLetterBlock = 'subject' | 'salutation' | 'intro' | 'closing' | 'greeting'
+export type RentLetterTexts = Partial<Record<RentLetterBlock, string>>
+// Die Vorlagen, wie `GET /api/rent-letter-texts` sie liefert: Vorgaben von Mietfuchs, Vorlage für alle Objekte, die des
+// Objekts (`null` ohne Objekt in der Anfrage).
+export type RentLetterTemplates = {
+  defaults: Record<RentLetterBlock, string>
+  installation: RentLetterTexts
+  property: RentLetterTexts | null
 }
 // Die eingefrorenen Eingaben und die Rechnung eines Verlangens (JSON wie ein Abschluss), für Nachdruck und Prüfung: Das
 // Schreiben druckt nur hieraus, nie aus dem heutigen Bestand.
@@ -383,6 +398,9 @@ export type RentIncreaseBasis = {
   // Die Rechnung zum tatsächlichen Zugang, eingefroren beim Versand (vorher `null`). Sie nennt dieselben Zahlen und Fristen
   // wie `plan`, sonst lehnt der Versand ab (rentIncreaseSave.ts); nur Zugang und Tag der Rechnung weichen ab.
   sentPlan: RentIncreasePlan | null
+  // #793: die freien Texte, wie sie beim Anlegen galten (Vorgabe, Vorlagen und eigene Texte übereinander, mit
+  // Platzhaltern); ein Nachdruck folgt keiner späteren Änderung der Vorlage. Fehlt bei Schreiben von vor #793: Vorgaben.
+  texts?: Record<RentLetterBlock, string>
 }
 export type RentIncrease = {
   id: string
