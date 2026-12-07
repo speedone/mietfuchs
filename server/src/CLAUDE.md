@@ -536,7 +536,11 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     `vatStatus`. Der Schnappschuss (`snapshotFor`) löst je Mietverhältnis mit Staffel `vatMonths` auf: `vatTreatmentAt`
     je Monat des Zeitraums mit der Art der Einheit und dem Status am Ersten (`landlordStatusAt`; ein Objekt mit
     `ownVatEntity` nimmt seinen, sonst gilt der der Einstellungen, `Stock.landlordVatStatus`). Ohne Staffel fehlt das
-    Feld. Der Mieterwechsel übernimmt keine Angaben zur Umsatzsteuer für den Nachmieter (Stelle 58).
+    Feld. Der Mieterwechsel übernimmt keine Angaben zur Umsatzsteuer für den Nachmieter (Stelle 58). **Stichtag ist der
+    Monatserste** (Integrationsdurchsicht Geld S1-10, K1): Art der Einheit und Status gelten je Monat so, wie sie am Ersten
+    stehen (`${Monat}-01`, ebenso `conversionContext` in shared/vatConvert.ts); ein Umbau oder Statuswechsel mitten im
+    Monat wirkt erst ab dem Folgemonat, der Monat wird nicht nach Tagen geteilt. Wer daran etwas ändert, ändert beide
+    Stellen und die Steuer jedes laufenden Monats.
   - **Status beim Speichern** (S1-4.2, [db/vatStatusGuard.ts](db/vatStatusGuard.ts)): Eine **neue** Stufe mit Option ab
     Monat M setzt im selben Vorgang den Status `regular` ab M-01, wo dort keiner gilt (E6; am Objekt mit `ownVatEntity`
     dort, sonst in den Einstellungen). Gilt dort `smallBusiness`, antwortet der Server 409 mit `smallBusiness: true` und
