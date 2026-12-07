@@ -82,7 +82,7 @@ import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
 import { DEFAULT_RENT_LETTER_TEXTS, mergeRentLetterTexts, parseRentLetterTexts } from '../../shared/rentLetterTexts.ts'
 import { saveTakenStep, savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter } from './db/letters.ts'
-import { adjustedCents, adjustFromFor, adjustmentDefault, DEFAULT_LETTER_TEXTS, isMonthKey, lettersOf, parseLetterAdjustment, parseLetterTexts } from '../../shared/letter.ts'
+import { adjustedCents, adjustFromFor, adjustmentDefault, DEFAULT_LETTER_TEXTS, isMonthKey, isVatInvoice, lettersOf, parseLetterAdjustment, parseLetterTexts } from '../../shared/letter.ts'
 import { readInstallationDesign, readPropertyDesign, referencedDesignFiles, saveInstallationDesign, savePropertyDesign } from './db/letterDesign.ts'
 import { LETTER_DESIGN_LIMITS, LIMIT_TEXT, MIME_TYPES, designFileType, isDesignFileName, letterDesignFiles } from '../../shared/letterDesign.ts'
 import { LetterDesignError, archivedDesignProblem, designDir, designFilePath, designFilesOnDisk, nextDesign, parseDesignRequest, prepareDesignFiles, presentDesign, removeUnreferenced, writeDesignFiles } from './letterDesign.ts'
@@ -3866,8 +3866,14 @@ function closeWithFuel(
 ): Promise<CloseQuestion | null> {
   return closeWithQuestions((fn) => transactionRemovingOnRollback(db, written, fn), answer, despiteErrors, {
     ...(prepayment ? {
-      arrearsOf: (s: ComputedSettlement) => s.prepaymentArrears ?? [],
+      // Integrationsdurchsicht Geld S1-10, M2: Wer eine Rechnung mit Umsatzsteuer bekommt, trägt `vatInvoice`; für ihn gilt
+      // nur „Gezahlte ansetzen“.
+      arrearsOf: (s: ComputedSettlement) => (s.prepaymentArrears ?? []).map((a) => {
+        const st = s.statements.find((x) => x.tenancyId === a.tenancyId)
+        return st && isVatInvoice(st) ? { ...a, vatInvoice: true as const } : a
+      }),
       setPaid: (tx: Executor, paid: readonly PrepaymentArrear[]) => setPaidPrepayments(tx, prepayment.period, paid.map((a) => ({ tenancyId: a.tenancyId, amountCents: a.paidCents }))),
+      refuseAgreed: (refused: readonly PrepaymentArrear[]) => new RouteProblem(400, agreedRefusedText(refused)),
     } : {}),
     compute,
     gapsOf: fuelGapQuestions,
@@ -3903,9 +3909,20 @@ function closeQuestionBody(q: CloseQuestion): { error: string } & CloseQuestion 
 function prepaymentQuestionText(list: readonly PrepaymentArrear[]): string {
   if (list.length === 0) return ''
   const who = list.map((a) => `${a.tenantName} (${a.unitName}): vereinbart ${euro(a.agreedCents)}, gezahlt ${euro(a.paidCents)}`).join('; ')
+  const invoiced = list.filter((a) => a.vatInvoice === true)
   return `Vorauszahlungen dieses Zeitraums sind laut Mietkonto nicht ganz gezahlt: ${who}. ` +
     'In der Abrechnung sind die tatsächlich geleisteten Vorauszahlungen anzusetzen (BGH VIII ZR 240/10, Rn. 16). ' +
-    'Wählen Sie je Mieter beim Abschließen, ob die gezahlten oder die vereinbarten Vorauszahlungen angesetzt werden. Erscheint diese Wahl nicht, laden Sie die Seite neu.'
+    'Wählen Sie je Mieter beim Abschließen, ob die gezahlten oder die vereinbarten Vorauszahlungen angesetzt werden. ' +
+    (invoiced.length === 0 ? '' : `${VAT_INVOICE_PAID_ONLY(invoiced)} `) +
+    'Erscheint diese Wahl nicht, laden Sie die Seite neu.'
+}
+// Integrationsdurchsicht Geld S1-10, M2: Die Rechnung setzt die vereinnahmten Vorauszahlungen ab (BT-113, § 14 Abs. 5
+// Satz 2 UStG); bliebe die Abrechnung bei den vereinbarten, wiese sie Ungezahltes als gezahlt aus.
+const VAT_INVOICE_PAID_ONLY = (list: readonly PrepaymentArrear[]): string =>
+  `Für ${list.map((a) => `${a.tenantName} (${a.unitName})`).join(', ')} setzt Mietfuchs nur die gezahlten Vorauszahlungen an, ` +
+  'denn die Abrechnung ist eine Rechnung mit Umsatzsteuer, und eine Rechnung darf nur tatsächlich gezahlte Vorauszahlungen als gezahlt ausweisen (§ 14 Abs. 5 Satz 2 UStG).'
+function agreedRefusedText(list: readonly PrepaymentArrear[]): string {
+  return `${VAT_INVOICE_PAID_ONLY(list)} Abgeschlossen wurde nichts. Wählen Sie „Gezahlte ansetzen“, oder tragen Sie eine fehlende Zahlung im Mietkonto nach.`
 }
 
 // Abrechnung abschließen: aktuellen Berechnungsstand einfrieren. Spätere Änderungen an

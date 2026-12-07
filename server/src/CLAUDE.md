@@ -2786,7 +2786,13 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   eingegangen ist, über alle Monate des Zeitraums; ein noch nicht fälliger, unbezahlter Monat zählt nicht (Abschluss vor
   dem Ende des Zeitraums). **Wiederöffnen** (Durchsicht M1): `setPaidPrepayments` merkt jede so eingetragene Korrektur mit
   Betrag in `prepayment_paid_choices` (Schritt 0114); `reopenSettlement` löscht sie, wenn sie noch diesen Betrag trägt
-  (sonst hat der Vermieter sie geändert, sie bleibt), und die Vermerke des Zeitraums. Keine Spalte an der Korrektur, weil
+  (sonst hat der Vermieter sie geändert, sie bleibt), und die Vermerke des Zeitraums. **Mieter mit Rechnung**
+  (Integrationsdurchsicht Geld S1-10, M2): `PrepaymentArrear.vatInvoice` (gesetzt in index.ts, `isVatInvoice`); für ihn
+  gilt nur `paid`, denn die Rechnung darf nur Gezahltes als gezahlt ausweisen (BT-113, § 14 Abs. 5 Satz 2 UStG). `agreed`
+  lehnt der Abschluss mit 400 und Satz ab (`refuseAgreed` in closeQuestion.ts), die Rückfrage der Oberfläche bietet nur
+  „Gezahlte ansetzen“ mit Begründung. Liegt für Mieter und Zeitraum eine Rechnung im Archiv, lässt das Wiederöffnen
+  Korrektur und Vermerk stehen (`dropPaidChoices`): Die Rechnung nennt genau diesen Betrag, und eine Zahlung nach dem
+  Ausstellen ergäbe sonst eine Berichtigung (UStAE 14.11 Abs. 4, R3 in api-rechnung-berichtigung.test.ts). Keine Spalte an der Korrektur, weil
   `writeTenancyChildren` alle Korrekturen neu schreibt; kein neuer Leser des eingefrorenen Stands. Unabhängig davon nennt
   `prepayment.override-below-paid` (warning) eine Jahreskorrektur unter dem laut Mietkonto Gezahlten mit beiden Beträgen
   (auch von Hand eingetragen); gerechnet wird weiter mit der Korrektur. Die Oberfläche fragt je Mieter

@@ -2039,7 +2039,9 @@ export type SuggestionScaling = 'none' | 'days' | 'mixed'
 // #790: Vereinbarte (`agreedCents`, angerechnet ohne Jahreskorrektur) und gezahlte Vorauszahlungen eines Mieters im
 // Zeitraum; `openCents` = vereinbart − gezahlt, nach der Tilgung des Mietkontos (§ 366 BGB). Die Wahl beim Abschließen:
 // `paid` setzt die Jahreskorrektur auf `paidCents`, `agreed` lässt die Abrechnung bei `agreedCents`.
-export type PrepaymentArrear = { tenancyId: string; tenantName: string; unitName: string; agreedCents: number; paidCents: number; openCents: number }
+// `vatInvoice` (Integrationsdurchsicht Geld S1-10, M2): Der Mieter bekommt eine Rechnung mit Umsatzsteuer; dann gilt nur
+// `paid`, denn die Rechnung darf nur Gezahltes als gezahlt ausweisen (BT-113, § 14 Abs. 5 Satz 2 UStG).
+export type PrepaymentArrear = { tenancyId: string; tenantName: string; unitName: string; agreedCents: number; paidCents: number; openCents: number; vatInvoice?: true }
 export type PrepaymentChoice = 'paid' | 'agreed'
 
 export type Settlement = {

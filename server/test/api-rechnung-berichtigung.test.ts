@@ -63,12 +63,13 @@ async function caseC1(s: Server): Promise<CaseC> {
   await item('Sonstige Betriebskosten', 23800, 'direct', 3800, { directUnitId: laden.id })
   return { shop, w1, hauswart }
 }
-// Mit Mietkonto fragt der Abschluss bei offenen Vorauszahlungen nach (#790); die Tests nehmen die vereinbarten.
+// Mit Mietkonto fragt der Abschluss bei offenen Vorauszahlungen nach (#790); die Tests nehmen die vereinbarten, beim
+// Mieter mit Rechnung die gezahlten (nur sie sind dort wählbar, Integrationsdurchsicht Geld S1-10, M2).
 const close = async (s: Server): Promise<CloseBody> => {
   let res = await send(s, 'POST', '/api/settlement/2025/close', {})
   if (res.status === 409) {
-    const q = await res.clone().json() as { prepaymentArrears?: { tenancyId: string }[]; prepaymentToken?: string }
-    if (q.prepaymentArrears) res = await send(s, 'POST', '/api/settlement/2025/close', { prepaymentChoice: { token: q.prepaymentToken, choices: Object.fromEntries(q.prepaymentArrears.map((a) => [a.tenancyId, 'agreed'])) } })
+    const q = await res.clone().json() as { prepaymentArrears?: { tenancyId: string; vatInvoice?: boolean }[]; prepaymentToken?: string }
+    if (q.prepaymentArrears) res = await send(s, 'POST', '/api/settlement/2025/close', { prepaymentChoice: { token: q.prepaymentToken, choices: Object.fromEntries(q.prepaymentArrears.map((a) => [a.tenancyId, a.vatInvoice ? 'paid' : 'agreed'])) } })
   }
   assert.equal(res.status, 201, await res.clone().text())
   return jsonOf<CloseBody>(res)
@@ -457,15 +458,18 @@ test('N4 offene Posten nennen die geltende Rechnung des Archivs (K nach „Rechn
 })
 
 // Durchsicht Recht S1-7, R3 (Probe 2): Eine Zahlung nach dem Ausstellen ist keine Berichtigung (UStAE 14.11 Abs. 4); die
-// Endrechnung setzt die vor ihr vereinnahmten Teilentgelte ab (§ 14 Abs. 5 Satz 2 UStG). Ändert sich sonst etwas, zählt
-// die Berichtigung die Vorauszahlungen zum Tag der Rechnung, die sie berichtigt; die Abrechnung selbst rechnet wie bisher.
+// Endrechnung setzt die vor ihr vereinnahmten Teilentgelte ab (§ 14 Abs. 5 Satz 2 UStG). Seit Integrationsdurchsicht Geld
+// S1-10, M2 ist beim Mieter mit Rechnung nur „Gezahlte ansetzen“ wählbar; die Jahreskorrektur daraus bleibt beim
+// Wiederöffnen stehen, solange eine Rechnung des Zeitraums im Archiv liegt (sie nennt genau diesen Betrag). Die spätere
+// Zahlung ändert die Abrechnung deshalb nicht (das Mietkonto rechnet sie an, § 366 BGB). Ändert sich sonst etwas, setzt
+// die Berichtigung dieselben Vorauszahlungen ab wie B.
 const payShop = async (s: Server, shop: Tenancy, date: string) => {
   const r = await send(s, 'POST', '/api/payments', { tenancyId: shop.id, date, amountCents: 23800, kind: 'rent' })
   assert.equal(r.status, 201, await r.clone().text())
 }
 const modelPrepayment = (row: { model: string }) => (JSON.parse(row.model) as { charge: StatementCharge }).charge.prepayment
 for (const changed of [false, true]) {
-  test(`R3 Zahlung nach dem Ausstellen${changed ? ', dazu geänderte Kosten: K mit den Vorauszahlungen zum Tag von B' : ': keine Berichtigung, B bleibt am Stand'}`, async () => {
+  test(`R3 Zahlung nach dem Ausstellen${changed ? ', dazu geänderte Kosten: K mit den Vorauszahlungen von B' : ': keine Berichtigung, B bleibt am Stand'}`, async () => {
     // B am 01.10.2027, die Zahlung am 10.10.2027, Wiederöffnen und Abschluss am 15.10.2027 (Server neu gestartet).
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-berichtigung-'))
     let s = await startServerIn(dir, { NKA_TEST_TODAY: TODAY })
@@ -483,23 +487,17 @@ for (const changed of [false, true]) {
       await reopen(s)
       const issued = (await close(s)).invoices.issued
       const st = statementOf(await s.api<Settlement>('/api/settlement/2025'), shop.id)
-      assert.equal(st.charge?.prepayment.grossCents, 285600, 'die Abrechnung zählt die spätere Zahlung wie bisher')
-      // N3: Der Stand zählt 2.856,00 € gezahlt, die Rechnung 2.618,00 €; ein Papier mit der Nummer, aber anderen Beträgen
-      // gäbe es dann zweimal. Der Stand trägt deshalb nicht die Nummer, sondern den Vermerk mit der maßgeblichen Rechnung.
+      assert.deepEqual([st.charge?.prepayment.grossCents, st.charge?.prepayment.openGrossCents], [261800, 0], 'die Jahreskorrektur aus „Gezahlte ansetzen“ bleibt')
       if (!changed) {
         assert.deepEqual(issued, [])
-        assert.equal(st.invoice, undefined, 'keine Nummer an einem Stand mit anderen gezahlten Vorauszahlungen')
-        assert.equal(st.invoiceStanding?.number, first, 'B bleibt maßgeblich')
+        assert.equal(st.invoice?.number, first, 'B bleibt am Stand')
         return
       }
       assert.equal(issued.length, 1)
       const k = (await archive(s)).find((r) => r.number === issued[0]) ?? assert.fail('K fehlt')
       assert.equal(k.kind, 'K')
-      assert.deepEqual([modelPrepayment(k).grossCents, modelPrepayment(k).openGrossCents], [261800, 23800])
-      assert.equal(st.invoice, undefined, 'die K setzt 2.618,00 € ab, der Stand 2.856,00 €')
-      assert.equal(st.invoiceStanding?.number, issued[0])
-      const letters = (await s.api<Settlement & { letters?: Record<string, { values?: Record<string, string> }> }>('/api/settlement/2025')).letters
-      assert.equal(letters?.[shop.id]?.values?.Rechnungsnummer, '', 'das Anschreiben nennt keine Nummer')
+      assert.deepEqual([modelPrepayment(k).grossCents, modelPrepayment(k).openGrossCents], [261800, 0])
+      assert.equal(st.invoice?.number, issued[0])
     } finally { s.stop(); removeDataDir(dir) }
   })
 }
@@ -518,5 +516,48 @@ test('D5: Sicherung von vor dem Ausstellen: Berichtigung behält die Kurzzeichen
     const codes = (n: string) => { const p = n.split('-'); return [p[0], p[p.length - 2]] }
     assert.ok(k)
     assert.deepEqual(codes(k), codes(first), `${k} gegen ${first}`)
+  })
+})
+
+// Integrationsdurchsicht Geld S1-10, M2: Für einen Mieter mit Rechnung über die Umsatzsteuer bietet der Abschluss bei
+// offenem Soll nur „Gezahlte ansetzen“; BT-113 darf nur Gezahltes als gezahlt ausweisen. „agreed“ lehnt der Server mit
+// Satz ab, für Wohnungsmieter ohne Rechnung bleibt die Wahl. Danach passen Abrechnung, Rechnung, Mietkonto und offene
+// Posten zusammen, auch nach dem Versand.
+test('M2 offenes Soll beim Mieter mit Rechnung: nur „Gezahlte ansetzen“, Rechnung, Mietkonto und offene Posten mit der gezahlten Steuer', async () => {
+  await withServer(async (s) => {
+    const { shop, w1 } = await caseC1(s)
+    for (let m = 1; m <= 11; m++) await payShop(s, shop, `2025-${String(m).padStart(2, '0')}-02`)
+    const asked = await send(s, 'POST', '/api/settlement/2025/close', {})
+    assert.equal(asked.status, 409)
+    type Arrear = { tenancyId: string; vatInvoice?: boolean; paidCents: number }
+    const q = await jsonOf<{ prepaymentArrears?: Arrear[]; prepaymentToken?: string; error: string }>(asked)
+    const arrears = q.prepaymentArrears ?? assert.fail('keine Rückfrage zu den Vorauszahlungen')
+    assert.equal(arrears.find((a) => a.tenancyId === shop.id)?.vatInvoice, true, 'der Laden bekommt eine Rechnung')
+    assert.equal(arrears.find((a) => a.tenancyId === w1.id)?.vatInvoice, undefined, 'die Wohnung nicht')
+    assert.match(q.error, /Bäckerei Korn GmbH[^.]*nur die gezahlten/)
+    const choose = (shopChoice: 'paid' | 'agreed') => send(s, 'POST', '/api/settlement/2025/close', { prepaymentChoice: { token: q.prepaymentToken,
+      choices: Object.fromEntries(arrears.map((a) => [a.tenancyId, a.tenancyId === shop.id ? shopChoice : 'agreed'])) } })
+    const refused = await choose('agreed')
+    assert.equal(refused.status, 400)
+    assert.match((await jsonOf<{ error: string }>(refused)).error, /Bäckerei Korn GmbH.*nur die gezahlten Vorauszahlungen.*Rechnung mit Umsatzsteuer.*Abgeschlossen wurde nichts/)
+    assert.equal((await s.api<Settlement>('/api/settlement/2025')).closed ?? null, null, 'nicht abgeschlossen')
+    assert.equal((await archive(s)).length, 0, 'keine Rechnung')
+    const res = await choose('paid')
+    assert.equal(res.status, 201, await res.clone().text())
+    assert.equal((await send(s, 'PUT', '/api/settlement/2025/close', { sentAt: '2027-09-30' })).status, 200)
+    const st = statementOf(await s.api<Settlement>('/api/settlement/2025'), shop.id)
+    const charge = st.charge ?? assert.fail('charge fehlt')
+    assert.deepEqual([charge.prepayment.grossCents, charge.prepayment.openGrossCents, charge.prepayment.openVatCents], [261800, 0, 0])
+    const ledger = await s.api<{ rows: { tenancyId: string; paidYearCents: number; paidVatCents?: number }[] }>('/api/rentledger/2025')
+    const row = ledger.rows.find((r) => r.tenancyId === shop.id) ?? assert.fail('Zeile fehlt')
+    assert.deepEqual([charge.prepayment.grossCents, charge.prepayment.vatCents], [row.paidYearCents, row.paidVatCents], 'gleich dem Gezahlten im Mietkonto')
+    const [invoiceRow] = await archive(s)
+    assert.deepEqual([modelPrepayment(invoiceRow).grossCents, modelPrepayment(invoiceRow).vatCents], [261800, row.paidVatCents], 'BT-113 nur Gezahltes')
+    type Claims = { claims: { tenancyId: string; dueCents: number; dueVatCents?: number; openCents: number; openVatCents?: number; invoiceNumber?: string }[] }
+    const claim = (await s.api<Claims>('/api/settlement-claims')).claims.find((c) => c.tenancyId === shop.id) ?? assert.fail('kein Posten')
+    assert.equal(Math.abs(claim.dueCents), Math.abs(charge.balance.grossCents))
+    assert.deepEqual([Math.abs(claim.dueCents), Math.abs(claim.dueVatCents ?? NaN)], [273700 - 261800, 43700 - (row.paidVatCents ?? NaN)])
+    assert.deepEqual([claim.openCents, claim.openVatCents], [claim.dueCents, claim.dueVatCents])
+    assert.equal(claim.invoiceNumber, invoiceRow.number)
   })
 })

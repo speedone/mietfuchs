@@ -12,9 +12,27 @@
 import { fmtEuro } from './api'
 import type { PrepaymentArrear, PrepaymentChoice } from './types'
 
-export type PrepaymentChoiceQuestion = { title: string; message: string; confirmLabel: string; alternativeLabel: string; cancelLabel: string }
+// Ohne `alternativeLabel` gibt es nur „Gezahlte ansetzen“ (Mieter mit Rechnung, `vatInvoice`).
+export type PrepaymentChoiceQuestion = { title: string; message: string; confirmLabel: string; alternativeLabel?: string; cancelLabel: string }
 
 export function prepaymentChoiceQuestion(a: PrepaymentArrear, label: string): PrepaymentChoiceQuestion {
+  // Integrationsdurchsicht Geld S1-10, M2: Die Abrechnung ist eine Rechnung mit Umsatzsteuer, und eine Rechnung setzt nur
+  // die vereinnahmten Vorauszahlungen ab (§ 14 Abs. 5 Satz 2 UStG); der Server lehnt „agreed“ hier ab.
+  if (a.vatInvoice) {
+    return {
+      title: `Vorauszahlungen von ${a.tenantName} nicht ganz gezahlt`,
+      message:
+        `Laut Mietkonto sind die Vorauszahlungen von ${a.tenantName} (${a.unitName}) für ${label} nicht ganz gezahlt: ` +
+        `vereinbart ${fmtEuro(a.agreedCents)}, gezahlt ${fmtEuro(a.paidCents)}, offen ${fmtEuro(a.openCents)}. ` +
+        'Die Abrechnung an diesen Mieter ist eine Rechnung mit Umsatzsteuer. Eine Rechnung darf nur tatsächlich gezahlte ' +
+        'Vorauszahlungen als gezahlt ausweisen (§ 14 Abs. 5 Satz 2 UStG); deshalb setzt Mietfuchs hier nur die gezahlten an. ' +
+        `Mit den gezahlten ${fmtEuro(a.paidCents)} steckt der offene Betrag im Ergebnis der Abrechnung und wird mit ihm gefordert; ` +
+        'Mietfuchs trägt dazu die gezahlte Summe als angepasste Vorauszahlung ein. ' +
+        'Fehlt im Mietkonto nur eine Buchung, schließen Sie nicht ab und tragen Sie die Zahlung nach.',
+      confirmLabel: `Gezahlte ansetzen (${fmtEuro(a.paidCents)})`,
+      cancelLabel: 'Nicht abschließen',
+    }
+  }
   return {
     title: `Vorauszahlungen von ${a.tenantName} nicht ganz gezahlt`,
     message:

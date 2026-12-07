@@ -42,6 +42,9 @@ export type CloseSteps<Tx, S> = {
   // (Heizkostenabrechnung, Tests), fragt der Abschluss danach nicht.
   arrearsOf?: (s: S) => PrepaymentArrear[]
   setPaid?: (tx: Tx, paid: PrepaymentArrear[]) => Promise<void>
+  // Integrationsdurchsicht Geld S1-10, M2: Mieter mit Rechnung (`vatInvoice`), für die „agreed“ gewählt ist. Der Fehler,
+  // den die Funktion liefert, bricht den Abschluss ab (die Route antwortet mit 400 und Satz).
+  refuseAgreed?: (refused: PrepaymentArrear[]) => Error
 }
 
 // Die Prüfmarke über eine Liste von Fehlern: Code und Eintrag, nicht der Text, denn der nennt Beträge,
@@ -96,6 +99,10 @@ export async function closeWithQuestions<Tx, S>(
       // #790: Erst die Wahl bei den Vorauszahlungen anwenden, dann prüfen: Geprüft und eingefroren wird der Stand danach.
       const arrears = steps.arrearsOf?.(settlement) ?? []
       const askArrears = !answered(arrears, prepayment)
+      if (!askArrears && prepayment !== null && steps.refuseAgreed) {
+        const refused = arrears.filter((a) => a.vatInvoice === true && prepayment.choices[a.tenancyId] === 'agreed')
+        if (refused.length > 0) throw steps.refuseAgreed(refused)
+      }
       if (!askArrears && prepayment !== null && steps.setPaid) {
         const paid = arrears.filter((a) => prepayment.choices[a.tenancyId] === 'paid')
         if (paid.length > 0) {

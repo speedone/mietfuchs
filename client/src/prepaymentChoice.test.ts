@@ -16,7 +16,18 @@ test('Die Rückfrage nennt beide Beträge, die Fundstellen und die Folge jeder W
   expect(m).toContain('BGH, 18.05.2011, VIII ZR 240/10, Rn. 16')
   expect(m).toContain('BGH, 16.06.2010, VIII ZR 258/09, Rn. 22')
   expect(m).toContain('fehlen die 100,00 € in der Abrechnung')
-  expect([q.confirmLabel, q.alternativeLabel, q.cancelLabel].map(plain)).toEqual(['Gezahlte ansetzen (1.100,00 €)', 'Bei vereinbarten bleiben (1.200,00 €)', 'Nicht abschließen'])
+  expect([q.confirmLabel, q.alternativeLabel ?? '', q.cancelLabel].map(plain)).toEqual(['Gezahlte ansetzen (1.100,00 €)', 'Bei vereinbarten bleiben (1.200,00 €)', 'Nicht abschließen'])
+})
+
+test('Mieter mit Rechnung: nur „Gezahlte ansetzen“, mit Begründung (Integrationsdurchsicht Geld S1-10, M2)', () => {
+  const q = prepaymentChoiceQuestion({ ...ERIKA, vatInvoice: true }, '2025')
+  expect(q.alternativeLabel).toBeUndefined()
+  const m = plain(q.message)
+  expect(m).toContain('vereinbart 1.200,00 €, gezahlt 1.100,00 €, offen 100,00 €')
+  expect(m).toContain('Rechnung mit Umsatzsteuer')
+  expect(m).toContain('§ 14 Abs. 5 Satz 2 UStG')
+  expect(m).not.toContain('Bleiben Sie bei den vereinbarten')
+  expect([q.confirmLabel, q.cancelLabel].map(plain)).toEqual(['Gezahlte ansetzen (1.100,00 €)', 'Nicht abschließen'])
 })
 
 const asked409 = (data: Record<string, unknown>) => new ApiError('Rückfrage', 409, data)

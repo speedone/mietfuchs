@@ -43,7 +43,7 @@ import type { StorableSettlement } from '../frozenStand.ts'
 import { beforeBeginText } from './selfLine.ts'
 import { selfActive, selfFromOf } from '../heating.ts'
 import { captureOf, coversPeriod, hotWaterOf } from '../hca.ts'
-import { and, count, desc, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm'
+import { and, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import type { BillingPeriod, CaretakerTaskSpan, CostItem, EquipmentKind, ExternalBasis, FederalState, HeatingPlant, HeatingPrepaymentOverride, InterimGapStatus, LocalRentEntry, Meter, MeterType, Payment, PeriodKey, PeriodRules, PersonEntry, PrepaymentEntry, Property, Reading, RentEntry, SplitPreviewPart, SpreadYears, Tenancy, Unit, UnitDependents, UnitKind, UnitKindChange, UsageChange, RentChangeReason, RentIndexValue, RentKind } from '../../../shared/types.ts'
 import { usageChangesOf } from '../../../shared/unitUsage.ts'
@@ -88,7 +88,7 @@ import {
   aiSlots, assessmentLines, assessments, baseRents, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
   HCA_SCALES, HEATING_PARTS, OPERATING_POWER, HEATING_ROLES, HEATING_TARGETS, INTERIM_GAP_STATUS, interimReadingGaps, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingSelfSpans, heatingPrepaymentOverrides, heatingPrepayments, heatingSeparateSpans, heatingServiceValues, heatingEstimates,
   flatRates, tenancyDirectCharges, tenancyParking, parkingRents, PARKING_MODES, tenancyCaretakerTasks, tenancyCaretakerFees, costItemCaretaker, costItemDevice, costItemKeyAgreed, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
-  readings, rentIncreases, settings, tenancies, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads, damages, documentFolders,
+  readings, rentIncreases, settings, tenancies, issuedInvoices, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads, damages, documentFolders,
 } from './schema.ts'
 import { linkedPaymentRefusal } from './bankGuard.ts'
 import { applyOptionStatus, requirePropertyStatusConfirmed } from './vatStatusGuard.ts'
@@ -1255,13 +1255,19 @@ export async function setPaidPrepayments(db: Executor, period: PeriodKey, rows: 
 // fällt weg, wenn sie noch den Betrag von damals trägt; danach gilt wieder das Mietkonto von jetzt, und ein neuer Abschluss
 // fragt bei einem verbliebenen Rückstand erneut. Hat der Vermieter sie seitdem geändert, ist sie seine Angabe und bleibt.
 // Die Vermerke des Zeitraums gehen in jedem Fall weg.
+// Integrationsdurchsicht Geld S1-10, M2: Ausnahme ein Mieter mit Rechnung dieses Zeitraums im Archiv. Die Rechnung setzt
+// genau diesen Betrag als gezahlt ab; fiele die Korrektur weg, zählte der neue Abschluss eine spätere Zahlung mit, und
+// aus einer Zahlung nach dem Ausstellen würde eine Berichtigung (UStAE 14.11 Abs. 4). Korrektur und Vermerk bleiben dann.
 async function dropPaidChoices(tx: Executor, propertyId: string, period: PeriodKey): Promise<void> {
   const marks = await tx.select({ tenancyId: prepaymentPaidChoices.tenancyId, amountCents: prepaymentPaidChoices.amountCents })
     .from(prepaymentPaidChoices)
     .innerJoin(tenancies, eq(tenancies.id, prepaymentPaidChoices.tenancyId))
     .innerJoin(units, eq(units.id, tenancies.unitId))
     .where(and(eq(units.propertyId, propertyId), eq(prepaymentPaidChoices.period, period)))
+  const invoiced = new Set((await tx.select({ tenancyId: issuedInvoices.tenancyId }).from(issuedInvoices)
+    .where(and(eq(issuedInvoices.propertyId, propertyId), eq(issuedInvoices.period, period), isNull(issuedInvoices.plantId)))).map((r) => r.tenancyId))
   for (const m of marks) {
+    if (invoiced.has(m.tenancyId)) continue
     await tx.delete(prepaymentOverrides).where(and(
       eq(prepaymentOverrides.tenancyId, m.tenancyId), eq(prepaymentOverrides.period, period), eq(prepaymentOverrides.amountCents, m.amountCents)))
     await tx.delete(prepaymentPaidChoices).where(and(eq(prepaymentPaidChoices.tenancyId, m.tenancyId), eq(prepaymentPaidChoices.period, period)))

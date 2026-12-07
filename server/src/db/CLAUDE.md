@@ -230,7 +230,8 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
 - **Gezahlte Vorauszahlung beim Abschluss** (#790, Schritt 0114, `prepayment_paid_choices`): je Mietverhältnis und
   Zeitraum der Betrag, den „Gezahlte ansetzen“ als Jahreskorrektur eingetragen hat, CASCADE mit dem Mietverhältnis; eine
   neue Tabelle mit Bedingungen in einem Schritt. Besteht nur, solange der Zeitraum abgeschlossen ist: Wiederöffnen nimmt
-  die Korrektur bei gleichem Betrag und den Vermerk weg (server/src/CLAUDE.md, Mietkonto). Wandert mit Backup und
+  die Korrektur bei gleichem Betrag und den Vermerk weg (server/src/CLAUDE.md, Mietkonto), außer für einen Mieter mit
+  Rechnung des Zeitraums im Archiv (`issued_invoices`, Integrationsdurchsicht Geld S1-10, M2). Wandert mit Backup und
   Vorversion; der eingefrorene Eingang und der Validator kennen sie nicht (die db.json kennt keine Wahl). Keine
   Datenanweisung; eine vor dem Schritt mit „Gezahlte ansetzen“ eingetragene Korrektur bleibt beim Wiederöffnen stehen.
 - **Hauswarttätigkeiten des Mieters** (#830, Schritt 0116): `tenancy_caretaker_tasks` (Schlüssel Mietverhältnis, Art
