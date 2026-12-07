@@ -1,4 +1,4 @@
-import { inWindow, reloadWithArrival, type Arrival } from '../relocation'
+import { inWindow, keepArrivalNotes, reloadWithArrival, type Arrival } from '../relocation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { dataFolder, type HealthReport } from '../database'
 import type { BackupStatus, Settings } from '../types'
@@ -178,15 +178,10 @@ export default function Einstellungen({ settings, reload, update, onNavigate, on
       const fd = new FormData()
       fd.append('file', file)
       const antwort = await api<{ notes?: string[] }>('/api/restore', { method: 'POST', body: fd })
-      // Hinweise gibt es selten, aber wenn, dann gehören sie gelesen: etwa dass die Daten zwar
-      // zurück sind, die Datenbank sich dabei aber nicht erneuern ließ. Dann wird bewusst nicht
-      // von selbst neu geladen, denn das Neuladen nähme die Meldung gleich wieder weg.
-      const hinweise = antwort?.notes ?? []
-      if (hinweise.length > 0) {
-        setRestoreMsg(`Backup wiederhergestellt. ${hinweise.join(' ')}`)
-        setRestoring(false)
-        return
-      }
+      // Hinweise gibt es selten, aber wenn, dann gehören sie gelesen: etwa dass die Datenbank sich nicht erneuern ließ oder
+      // ein Konto als Mischkonto gilt. Sie reisen über das Neuladen in die Ankunft (Durchsicht S2): Ohne Neuladen blieben
+      // Seitenleiste und Objekte auf dem Stand vor dem Einspielen.
+      keepArrivalNotes(antwort?.notes ?? [])
       // Wie nach Umzug und neuerem Stand: neu laden, und danach steht einmal oben „Ihr Backup ist eingespielt“ mit dem,
       // was da ist (`reloadWithArrival`, Arrival.tsx). Vorher lud die Seite ins Cockpit, ohne ein Wort der Bestätigung.
       setRestoreMsg('Backup wiederhergestellt - die Seite wird neu geladen …')
