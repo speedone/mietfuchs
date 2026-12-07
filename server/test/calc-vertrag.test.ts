@@ -247,7 +247,12 @@ test('Gewerbe, nicht vereinbart: eigener Hinweis mit XII ZR 120/18 statt § 556 
   assert.deepEqual(c.subject, { kind: 'tenancy', id: 't1' })
   assert.match(c.text, /Mieter t1 \(u1\) trägt laut Mietvertrag die Position „Gartenpflege“ \(500,00 €\) nicht/)
   assert.match(c.text, /XII ZR 120\/18/)
-  assert.doesNotMatch(c.text, /§ 556|BetrKV|Betriebskostenverordnung gilt/)
+  // § 556 BGB nur als Vorschrift, die hier nicht gilt; Stütze sind § 535 Abs. 1 Satz 3 BGB und Rn. 13 (Durchsicht).
+  assert.doesNotMatch(c.text, /\(§ 556 Abs\. 1 BGB\)/)
+  assert.match(c.text, /§ 535 Abs\. 1 Satz 3 BGB/)
+  assert.match(c.text, /Rn\. 13/)
+  assert.match(c.text, /Gewerbe, Stellplatz oder Lager/)
+  assert.doesNotMatch(c.text + c.title, /Gewerberäum|Gewerbemietvertrag/)
   assert.ok(c.terms?.includes('commercialAllocation'))
   // Die Wohnung behält den Hinweis nach § 556 BGB.
   const [w, ...moreW] = noticesOf(s, 'allocation.not-agreed')
@@ -275,6 +280,8 @@ test('Gewerbe, „Sonstige Betriebskosten“ ohne Antwort: Wohnraum-Hinweis nur 
   assert.match(c.text, /„Dachrinnenreinigung“/)
   assert.match(c.text, /Mieter t1 \(u1\) mit 100,00 €/)
   assert.match(c.text, /XII ZR 120\/18/)
+  assert.doesNotMatch(c.text + c.title, /Gewerberäum|Gewerbemietvertrag|etwa die Verwaltung/)
+  assert.match(c.text, /ob sein Vertrag sie erfasst/)
   assert.doesNotMatch(c.text, /VIII ZR 167\/03|Mieter t2/)
   // Nur Gewerbe: kein Wohnraum-Hinweis.
   const only = settle({ units: [shop(), unit('u2', { kind: 'lager' })], costItems: [other] })

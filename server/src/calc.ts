@@ -641,8 +641,8 @@ const noticeKinds = {
   'allocation.other-unanswered': { level: 'hint', title: 'Sonstige Betriebskosten im Mietvertrag benannt?', terms: ['namedOtherCosts', 'notAgreedCosts'] },
   // #316, S1-9: dieselben Fälle bei Gewerbe, Stellplatz oder Lager mit gewählter Art. § 556 BGB und die BetrKV gelten dort
   // nicht; maßgeblich ist, was der Vertrag bestimmt (BGH XII ZR 120/18). Gleiche Stufe, `not-agreed-commercial` färbt nicht.
-  'allocation.not-agreed-commercial': { level: 'hint', title: 'Im Gewerbemietvertrag nicht vereinbart', rule: 'commercial-allocation', terms: ['commercialAllocation', 'notAgreedCosts'] },
-  'allocation.other-unanswered-commercial': { level: 'hint', title: 'Sonstige Betriebskosten im Gewerbemietvertrag erfasst?', rule: 'commercial-allocation', terms: ['commercialAllocation', 'notAgreedCosts'] },
+  'allocation.not-agreed-commercial': { level: 'hint', title: 'Nicht vereinbart (Gewerbe, Stellplatz oder Lager)', rule: 'commercial-allocation', terms: ['commercialAllocation', 'notAgreedCosts'] },
+  'allocation.other-unanswered-commercial': { level: 'hint', title: 'Sonstige Betriebskosten vom Mietvertrag erfasst? (Gewerbe, Stellplatz oder Lager)', rule: 'commercial-allocation', terms: ['commercialAllocation', 'notAgreedCosts'] },
   // #830: Auskünfte, keine Fehler. Der Mieter erledigt eine Arbeit selbst und trägt ihre Kosten nicht; eine verrechnete
   // Vergütung ist als Kosten für den Hauswart zu erfassen.
   'caretaker.exempt': { level: 'hint', title: 'Hauswarttätigkeit des Mieters', terms: ['caretakerTenant', 'notAgreedCosts'] },
@@ -8273,10 +8273,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const unansweredCommercial = unansweredAll.filter((e) => commercialTenancy(e.t))
       if (unansweredCommercial.length > 0) {
         warn('allocation.other-unanswered-commercial',
-          `„${item.description}“: Ob der Gewerbemietvertrag diese sonstigen Betriebskosten erfasst, ist für ${andList(unansweredCommercial.map((e) => `${e.t.tenantName} (${e.t.unit.name}) mit ${fmtCents(e.cents)}`))} nicht angegeben. ` +
-            'Bei Gewerberäumen gelten § 556 BGB und die Betriebskostenverordnung nicht; der Mieter trägt Nebenkosten, soweit der Vertrag sie bestimmt oder zumindest bestimmbar umlegt (BGH XII ZR 120/18, Leitsatz a). ' +
+          `„${item.description}“: Ob der Mietvertrag diese sonstigen Betriebskosten erfasst, ist für ${andList(unansweredCommercial.map((e) => `${e.t.tenantName} (${e.t.unit.name}) mit ${fmtCents(e.cents)}`))} nicht angegeben. ` +
+            'Für Mietverhältnisse über Gewerbe, Stellplatz oder Lager gelten § 556 BGB und die Betriebskostenverordnung nicht, sie regeln nur Wohnraum (BGH XII ZR 120/18, Rn. 13); der Mieter trägt Nebenkosten, soweit der Vertrag sie bestimmt oder zumindest bestimmbar umlegt (Leitsatz a). ' +
             'Ob eine allgemeine Klausel diese Kosten erfasst, hängt von ihrem Wortlaut ab; Kosten außerhalb des Katalogs der Betriebskostenverordnung erfasst der Begriff „Betriebskosten“ regelmäßig nicht (Rn. 24). ' +
-            'Bis zu Ihrer Angabe verteilt Mietfuchs die Position wie erfasst. Geben Sie bei der Position je Mieter an, ob sein Vertrag sie nennt; erfasst er sie nicht, trägt der Vermieter seinen Anteil.',
+            'Bis zu Ihrer Angabe verteilt Mietfuchs die Position wie erfasst. Geben Sie bei der Position je Mieter an, ob sein Vertrag sie erfasst; erfasst er sie nicht, trägt der Vermieter seinen Anteil.',
           itemSubject(item))
       }
       if (unanswered.length > 0) {
@@ -8647,7 +8647,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       warn('allocation.not-agreed-commercial',
         `${who} trägt laut Mietvertrag ${list.length === 1 ? 'die Position' : 'die Positionen'} ${andList(list)} nicht; ${list.length === 1 ? 'diesen Anteil' : 'diese Anteile'} trägt der Vermieter, nicht die übrigen Mieter. ` +
           (settled ? `In der Abrechnung von ${who} ${list.length === 1 ? 'fehlt sie' : 'fehlen sie'}. ` : '') +
-          'Bei Gewerberäumen trägt der Mieter Nebenkosten nur, soweit der Vertrag sie bestimmt oder zumindest bestimmbar umlegt (BGH XII ZR 120/18, Leitsatz a). ' +
+          'Für Mietverhältnisse über Gewerbe, Stellplatz oder Lager gelten § 556 BGB und die Betriebskostenverordnung nicht; die Lasten der Mietsache trägt der Vermieter (§ 535 Abs. 1 Satz 3 BGB), soweit der Vertrag ihre Umlage nicht bestimmt oder zumindest bestimmbar vereinbart (BGH XII ZR 120/18, Rn. 13 und Leitsatz a). ' +
           'Dass der Anteil nicht auf die übrigen Mieter übergeht, ist eine Auslegung von Mietfuchs nach dem Grundsatz zum Leerstand (BGH VIII ZR 159/05).',
         { kind: 'tenancy', id: t.id })
       continue

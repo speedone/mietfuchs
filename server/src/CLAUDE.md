@@ -492,7 +492,9 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     der Wohnraum-Hinweis nur die Wohnungen. Die Regel steht im Rechtsstand nur, wenn ein solches Mietverhältnis im Zeitraum
     liegt (`rulesFor(…, { commercial })`), sonst bliebe vat-neutral nicht wortgleich. Verteilt wird unverändert. Die
     Kostenposition (client/src/components/ContractAgreementFields.tsx, `contractScope` in client/src/contractAgreement.ts)
-    zeigt am Feld „Im Mietvertrag ausdrücklich genannt?“ und am Textlink den Satz nach Wohnung, Gewerbe oder beiden kurz.
+    zeigt am Feld „Im Mietvertrag ausdrücklich genannt?“ und am Textlink den Satz nach Wohnung, Gewerbe oder beiden kurz;
+    betrifft die Position nur Gewerbe, Stellplatz oder Lager, heißt das Feld „Im Mietvertrag erfasst?“ (Lexikon
+    `commercialAllocation`). Texte nennen die Art neutral („Gewerbe, Stellplatz oder Lager“), nicht „Gewerberäume“.
   - **Wächter vat-neutral** (vat-neutral.test.ts, server/testing/vatNeutral.ts): Ein Bestand ohne Umsatzsteuer rechnet wie
     `main`, verglichen werden Abrechnung, Anschreiben mit den Vorgaben, beide Exporte, gestempelter Stand, der Vergleich mit
     ihm (`compareWithFrozen`, unverändert und mit verschobenem Saldo), die Übersichts-CSV offen und aus dem Stand, Mietkonto,

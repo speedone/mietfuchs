@@ -327,7 +327,7 @@ describe('Umsatzsteuer, Stufe 1 (#316, S1-9)', () => {
     expect(norm('municipalFees')).toMatch(/§ 2b, § 27 Abs\. 22a UStG/)
     expect(norm('invoiceNumber')).toMatch(/§ 14 Abs\. 4 Satz 1 Nr\. 4 UStG.*UStAE 14\.5 Abs\. 10 und 11/)
     expect(norm('invoiceCorrection')).toMatch(/§ 14c Abs\. 1 Sätze 2 und 3.*§ 31 Abs\. 5 UStDV.*UStAE 14\.11 Abs\. 1 und 4.*14c\.1 Abs\. 5 Satz 4/)
-    expect(norm('eInvoiceFormat')).toMatch(/§ 14 Abs\. 1.*§ 33 UStDV.*UStAE 14\.1 Abs\. 11 Satz 3/)
+    expect(norm('eInvoiceFormat')).toMatch(/§ 14 Abs\. 1.*§ 33 Satz 1 und 4 UStDV.*UStAE 14\.1 Abs\. 11 Satz 3/)
     expect(norm('invoiceRetention')).toMatch(/§ 14b Abs\. 1 .*UStG.*§ 147 Abs\. 3 Satz 5 AO/)
     expect(norm('useCompensation')).toContain('§ 546a BGB')
     expect(norm('reverseCharge')).toMatch(/§ 13b Abs\. 2 Nr\. 1, Abs\. 5 Satz 1 UStG/)
@@ -401,5 +401,38 @@ describe('Umsatzsteuer, Stufe 1 (#316, S1-9)', () => {
     for (const unread of ['VIII ZR 78/05', 'VIII ZR 251/05', 'C-332/14', 'Anlage V 2026']) {
       expect(norms.filter((n) => n.includes(unread)), unread).toEqual([])
     }
+  })
+  // Durchsicht von S1-9: Texte sagen nur, was Mietfuchs rechnet und was die Quelle trägt.
+  const text = (id: keyof typeof GLOSSARY): string => JSON.stringify(GLOSSARY[id])
+  test('Durchsicht: Haus mit Laden nennt die Frist ehrlich, kein Anschreiben nach § 560, Begriff zur Umlage bei Gewerbe', () => {
+    const mixed = JSON.stringify(GUIDES.mixedUseHouse)
+    expect(mixed).not.toMatch(/Fristen stützen sich|die das Anschreiben von Mietfuchs ankündigt|als Hinweis statt als Ausschlussfrist\./)
+    expect(mixed).toMatch(/Mietfuchs nennt sie trotzdem/)
+    expect(GUIDES.mixedUseHouse.terms).toContain('commercialAllocation')
+    expect(GUIDES.vatShop.terms).toContain('commercialAllocation')
+  })
+  test('Durchsicht: Umlage bei Gewerbe neutral für Stellplatz und Lager, Verwaltung als eigene Folgerung, Rn. 13', () => {
+    expect(GLOSSARY.commercialAllocation.title).toMatch(/Gewerbe, Stellplatz oder Lager/)
+    expect(text('commercialAllocation')).not.toMatch(/etwa die Verwaltung, erfasst/)
+    expect(text('commercialAllocation')).toMatch(/nach Auffassung von Mietfuchs.*§ 1 Abs\. 2 Nr\. 1 BetrKV/)
+    expect(GLOSSARY.commercialAllocation.norm).toMatch(/Rn\. 13\b.*§ 535 Abs\. 1 Satz 3\b/)
+  })
+  test('Durchsicht: E-Rechnung nach § 33 Satz 4 UStDV und § 14 Abs. 2 Satz 2 Nr. 1 mit Inland, ohne Kleinunternehmer', () => {
+    expect(GLOSSARY.eInvoiceFormat.norm).toMatch(/§ 33 Satz 1 und 4 UStDV/)
+    expect(text('eInvoiceFormat')).toMatch(/im Inland ansässig/)
+    expect(text('eInvoiceFormat')).not.toMatch(/Kleinunternehmer/)
+    const shop = GUIDES.vatShop.caveats.find((c) => c.text.includes('E-Rechnung')) ?? expect.fail('kein Hinweis zur E-Rechnung')
+    expect(shop.text).toMatch(/im Inland ansässig/)
+    expect(shop.norm).toMatch(/§ 33 Satz 4 UStDV/)
+  })
+  test('Durchsicht: Steuerschuld ohne „auch als Kleinunternehmer“, Rechnungsnummer in Weltzeit, Ablage mit dem Register', () => {
+    expect(text('reverseCharge')).not.toMatch(/Kleinunternehmer/)
+    expect(text('invoiceNumber')).toMatch(/Weltzeit/)
+    expect(text('documentArchive')).toMatch(/des achten Jahres/)
+  })
+  test('Durchsicht: Teilweise Nutzung ist nicht wählbar; kein Text verspricht eine Antwort, die es nicht gibt', () => {
+    expect(text('vatOption')).not.toMatch(/Steht für ein Jahr fest, dass der Mieter nur einen Teil/)
+    expect(text('invoiceCorrection')).toMatch(/nur teilweise.*nicht von selbst/)
+    expect(JSON.stringify(GUIDES.vatShop.gaps)).not.toMatch(/steht fest, dass der Mieter nur einen Teil/)
   })
 })

@@ -318,16 +318,16 @@ export const RULES: readonly Rule[] = [
   },
   {
     // #316, S1-9 (Nachtrag zu #258): § 556 BGB und die Betriebskostenverordnung gelten nur für Wohnraum. Leitsätze a bis d
-    // und Rn. 14, 24 gelesen am 07.12.2026 (Volltext über gesetze.co, Leitsätze wortgleich beim Berliner Mieterverein;
+    // und Rn. 13, 14, 24 gelesen am 07.12.2026 (Volltext über gesetze.co, Leitsätze wortgleich beim Berliner Mieterverein;
     // die Seite des BGH war an dem Tag nicht erreichbar).
     code: 'commercial-allocation',
-    title: 'Umlage der Nebenkosten bei Gewerberäumen',
-    norm: 'BGH, Urteil vom 08.04.2020, XII ZR 120/18, Leitsätze a bis d, Rn. 14 und 24; § 307 Abs. 1 Satz 2 BGB',
+    title: 'Umlage der Nebenkosten bei Gewerbe, Stellplatz oder Lager',
+    norm: 'BGH, Urteil vom 08.04.2020, XII ZR 120/18, Leitsätze a bis d, Rn. 13, 14 und 24; § 535 Abs. 1 Satz 3, § 307 Abs. 1 Satz 2 BGB; § 1 Abs. 2 Nr. 1 BetrKV',
     summary:
-      'Für Gewerberäume gelten § 556 BGB und die Betriebskostenverordnung nicht. Nebenkosten trägt der Mieter, soweit der Vertrag ihre Umlage bestimmt oder zumindest bestimmbar vereinbart; ' +
+      'Für Mietverhältnisse über Gewerbe, Stellplatz oder Lager gelten § 556 BGB und die Betriebskostenverordnung nicht, sie regeln nur Wohnraum. Die Lasten der Mietsache trägt der Vermieter (§ 535 Abs. 1 Satz 3 BGB); der Mieter trägt Nebenkosten, soweit der Vertrag ihre Umlage bestimmt oder zumindest bestimmbar vereinbart; ' +
       'eine Klausel in einem Formularvertrag muss die Kosten zudem ausdrücklich und inhaltlich bestimmt nennen. ' +
       'Der Begriff „Betriebskosten“ erfasst ohne abweichendes Verständnis der Parteien alle Kostenarten, die bei Vertragsschluss in § 2 der Betriebskostenverordnung standen; ' +
-      'Kosten außerhalb dieses Katalogs, etwa die Verwaltung, regelmäßig nur, wenn der Vertrag sie gesondert nennt.',
+      'Kosten außerhalb dieses Katalogs regelmäßig nur, wenn der Vertrag sie gesondert nennt. Dazu gehören nach Auffassung von Mietfuchs die Kosten der Verwaltung, die § 1 Abs. 2 Nr. 1 BetrKV aus den Betriebskosten ausnimmt.',
     scope: 'commercial',
   },
 ]

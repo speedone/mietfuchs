@@ -50,6 +50,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
     für Schritt und nennt, was Mietfuchs nicht kann: die Umsatzsteuer in der Anlage V trennen, die Voranmeldung, die
     Umsatzsteuer eines Stellplatzes, eine Option nur für einen Teil der Räume, den Vorwegabzug, Dauer- und
     Restrechnung.
+  - Umlage bei Gewerbe, Stellplatz oder Lager: Für diese Mietverhältnisse stützen sich die Hinweise zu nicht
+    vereinbarten und zu unbeantworteten sonstigen Betriebskosten auf den Mietvertrag (BGH XII ZR 120/18) statt auf
+    § 556 BGB und die Betriebskostenverordnung, die nur für Wohnraum gelten. An der Kostenposition nennen die Sätze zur
+    Vereinbarung die Regel für Wohnungen, für Gewerbe, Stellplatz oder Lager oder für beide; das Lexikon erklärt sie
+    unter „Nebenkosten bei Gewerbe, Stellplatz oder Lager“.
 - Ausstattung ([#801](https://github.com/speedone/mietfuchs/issues/801)): Neue Seite „Ausstattung & Wartung“ unter
   „Einrichten“. Je Bereich (ganzes Haus, bei einer Eigentumswohnung „Gemeinschaftseigentum“, jede Wohnung) steht, was
   eingebaut ist: Art (darunter „Bad/Sanitär“, „Küche“, „Feuerstätte/Ofen“), Anzahl, „Eingebaut seit“ (ein Jahr genügt), Hersteller, Modell, Zustand, Eigentum (gekauft, gemietet, vom Mieter eingebaut), Zuständigkeit und bei Heizung,

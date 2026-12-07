@@ -19,15 +19,15 @@ const OTHER_COSTS = 'Sonstige Betriebskosten'
 // 08.04.2020, XII ZR 120/18, Leitsatz a und Rn. 24; Regel `commercial-allocation` in shared/law/rules.ts). Bei Wohnungen
 // wortgleich wie vorher.
 export const NAMED_HOME_SENTENCE = 'Sonstige Betriebskosten trägt ein Mieter nur, wenn der Vertrag sie beim Namen nennt, etwa „Dachrinnenreinigung“ (BGH VIII ZR 167/03).'
-export const NAMED_COMMERCIAL_SENTENCE = 'Bei Gewerbe trägt der Mieter Nebenkosten, soweit der Vertrag sie bestimmt oder zumindest bestimmbar umlegt; ob eine allgemeine Klausel diese Kosten erfasst, hängt von ihrem Wortlaut ab (BGH XII ZR 120/18).'
+export const NAMED_COMMERCIAL_SENTENCE = 'Bei Gewerbe, Stellplatz oder Lager trägt der Mieter Nebenkosten, soweit der Vertrag sie bestimmt oder zumindest bestimmbar umlegt; ob eine allgemeine Klausel diese Kosten erfasst, hängt von ihrem Wortlaut ab (BGH XII ZR 120/18).'
 export const NAMED_MIXED_SENTENCES = [
   'Wohnung: nur, wenn der Vertrag sie beim Namen nennt, etwa „Dachrinnenreinigung“ (BGH VIII ZR 167/03).',
-  'Gewerbe: soweit der Vertrag sie bestimmt oder bestimmbar umlegt; ob eine allgemeine Klausel sie erfasst, hängt von ihrem Wortlaut ab (BGH XII ZR 120/18).',
+  'Gewerbe, Stellplatz oder Lager: soweit der Vertrag sie bestimmt oder bestimmbar umlegt; ob eine allgemeine Klausel sie erfasst, hängt von ihrem Wortlaut ab (BGH XII ZR 120/18).',
 ] as const
 const LINK_SENTENCE = {
   home: 'Steht die Kostenart nicht im Mietvertrag, trägt der Mieter sie nicht (§ 556 Abs. 1 BGB).',
-  commercial: 'Legt der Gewerbemietvertrag die Kostenart nicht bestimmt oder bestimmbar um, trägt der Mieter sie nicht (BGH XII ZR 120/18).',
-  mixed: 'Steht die Kostenart nicht im Mietvertrag, trägt der Mieter sie nicht (bei Wohnungen § 556 Abs. 1 BGB; bei Gewerbe, wenn der Vertrag sie nicht bestimmt oder bestimmbar umlegt, BGH XII ZR 120/18).',
+  commercial: 'Legt der Mietvertrag über Gewerbe, Stellplatz oder Lager die Kostenart nicht bestimmt oder bestimmbar um, trägt der Mieter sie nicht (BGH XII ZR 120/18).',
+  mixed: 'Steht die Kostenart nicht im Mietvertrag, trägt der Mieter sie nicht (bei Wohnungen § 556 Abs. 1 BGB; bei Gewerbe, Stellplatz oder Lager, wenn der Vertrag sie nicht bestimmt oder bestimmbar umlegt, BGH XII ZR 120/18).',
 } as const
 
 // Entscheidung 4: Bei Heizung und Warmwasser gibt es die Antwort „steht nicht im Vertrag“ nicht.
@@ -108,7 +108,11 @@ export default function ContractAgreementFields({ form, units, tenancies, period
     return (
       <div className="field-group">
         <p className="m-0">Gehört die Position eigentlich zu einer anderen Kostenart, wählen Sie diese oben.</p>
-        <div className="field-group-label"><Term id="namedOtherCosts">Im Mietvertrag ausdrücklich genannt?</Term></div>
+        <div className="field-group-label">
+          {scope === 'commercial'
+            ? <Term id="commercialAllocation">Im Mietvertrag erfasst?</Term>
+            : <Term id="namedOtherCosts">Im Mietvertrag ausdrücklich genannt?</Term>}
+        </div>
         {scope === 'home' && <small className="muted">{NAMED_HOME_SENTENCE}</small>}
         {scope === 'commercial' && <small className="muted">{NAMED_COMMERCIAL_SENTENCE}</small>}
         {scope === 'mixed' && NAMED_MIXED_SENTENCES.map((t) => <small key={t} className="muted">{t}</small>)}

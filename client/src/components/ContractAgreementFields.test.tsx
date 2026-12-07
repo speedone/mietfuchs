@@ -140,6 +140,7 @@ test('Gewerbe: Wohnungsbestand ohne und mit gewählter Art Wohnung zeigt den Woh
   for (const units of [UNITS, withKinds('wohnung', 'wohnung')]) {
     mount(units, OTHER())
     expect(screen.getByText(HOME_NAMED)).toBeTruthy()
+    expect(screen.getByText('Im Mietvertrag ausdrücklich genannt?')).toBeTruthy()
     expect(screen.queryByText(/XII ZR 120\/18/)).toBeNull()
     cleanup()
     const { container } = mount(units, base())
@@ -152,6 +153,11 @@ test('Gewerbe: nur Gewerbe an der Position zeigt den Satz nach XII ZR 120/18 sta
   mount(withKinds('gewerbe', 'lager'), OTHER())
   expect(screen.getByText(/XII ZR 120\/18/)).toBeTruthy()
   expect(screen.queryByText(/VIII ZR 167\/03/)).toBeNull()
+  // Durchsicht: Beschriftung und Begriff nach der Art, neutral für Stellplatz und Lager.
+  expect(screen.getByText('Im Mietvertrag erfasst?')).toBeTruthy()
+  expect(screen.queryByText('Im Mietvertrag ausdrücklich genannt?')).toBeNull()
+  expect(screen.getByText(/Gewerbe, Stellplatz oder Lager/)).toBeTruthy()
+  expect(document.body.textContent).not.toMatch(/Gewerbemietvertrag/)
   cleanup()
   // Direkt nur dem Laden zugeordnet: nur Gewerbe, auch wenn das Objekt eine Wohnung hat.
   mount(withKinds('gewerbe', 'wohnung'), base({ category: 'Sonstige Betriebskosten', key: 'direct', directUnitId: 'u1' }))
@@ -167,7 +173,7 @@ test('Gewerbe: nur Gewerbe an der Position zeigt den Satz nach XII ZR 120/18 sta
 test('Gewerbe: gemischt zeigt beide Sätze kurz, je für Wohnung und Gewerbe', () => {
   mount(withKinds('gewerbe', 'wohnung'), OTHER())
   expect(screen.getByText(/^Wohnung: .*VIII ZR 167\/03/)).toBeTruthy()
-  expect(screen.getByText(/^Gewerbe: .*XII ZR 120\/18/)).toBeTruthy()
+  expect(screen.getByText(/^Gewerbe, Stellplatz oder Lager: .*XII ZR 120\/18/)).toBeTruthy()
   cleanup()
   const { container } = mount(withKinds('wohnung', 'gewerbe'), base())
   const text = squash(container.querySelector('details .muted')?.textContent)
