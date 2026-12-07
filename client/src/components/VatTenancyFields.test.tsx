@@ -4,7 +4,7 @@
 import { afterEach, expect, test } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { TenancyVatStep } from '../types'
-import { issuedAfterOf, lostTaxOf, vatBody, vatEndReasonLabel, vatFormOf, vatLostReasonLabel, vatStoredLostReasonLabel, VAT_CONSENT_LABEL } from '../vatForm'
+import { issuedAfterOf, lostTaxOf, vatBody, vatEndReasonLabel, vatFormOf, vatLostReasonLabel, vatStoredLostReasonLabel, VAT_CONSENT_LABEL, type VatForm } from '../vatForm'
 import VatTenancyFields from './VatTenancyFields'
 
 afterEach(cleanup)
@@ -86,4 +86,20 @@ test('Stufe mit Vertragsende vor der Option: keine Frage nach dem Grund, Stufe b
   const saved = vatBody(form, '2024-01-01', '2027-10-01')
   const vat = 'body' in saved ? saved.body.vat ?? [] : expect.fail(JSON.stringify(saved))
   expect(vat).toContainEqual(ended)
+})
+
+// Praxistest 0.22: Beim ersten Eintragen der Option mit „kommt hinzu“ steht die Frage, wie die Beträge eingetragen sind;
+// die Wahl „netto“ kommt im Formular an und zeigt, wie Mietfuchs rechnet.
+test('erste Option mit Zuschlag: Frage netto oder brutto, sichtbar wie gespeichert', async () => {
+  const { VAT_ENTERED_LABEL, VAT_ENTERED_NET } = await import('../vatForm')
+  const form: VatForm = { ...vatFormOf({}, 2026), agreed: 'yes', onTop: 'yes' }
+  let changed = form
+  const { rerender } = render(<VatTenancyFields form={form} onChange={(next) => { changed = next }} unitKind="gewerbe" issuedAfter={null} start="2026-01-01" today="2026-12-07" field={(f) => ({ id: f, onFix: () => {} })} />)
+  const select = screen.getByLabelText(VAT_ENTERED_LABEL, { exact: false }) as HTMLSelectElement
+  expect(select.value).toBe('')
+  fireEvent.change(select, { target: { value: 'net' } })
+  expect(changed.entered).toBe('net')
+  rerender(<VatTenancyFields form={changed} onChange={() => {}} unitKind="gewerbe" issuedAfter={null} start="2026-01-01" today="2026-12-07" field={(f) => ({ id: f, onFix: () => {} })} />)
+  expect((screen.getByLabelText(VAT_ENTERED_LABEL, { exact: false }) as HTMLSelectElement).value).toBe('net')
+  expect(screen.getByText(VAT_ENTERED_NET)).toBeTruthy()
 })

@@ -596,7 +596,10 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     die Vorschau nennt die übrigen Monate in `skipped` mit Grund (`skippedReason`), ohne einen umstellbaren Monat 409
     mit Satz. **Netto setzt nur der Umstieg**: `requireNetFromConversion` (db/vatData.ts, im `guard` der
     Mietverhältnisse) lehnt ein `amountsBasis 'net'` für einen Monat, den die gespeicherte Staffel nicht netto führt,
-    mit 400 ab (`netWithoutConversion` in shared/vatConvert.ts; am Ende der Option nur ihr erster Monat). Der Umstieg
+    mit 400 ab (`netWithoutConversion` in shared/vatConvert.ts; am Ende der Option nur ihr erster Monat). Ausnahme (Praxistest 0.22): Ohne
+    gespeicherte Stufe mit Option fragt das Formular, ob Kaltmiete und Vorauszahlungen netto oder brutto eingetragen sind
+    (`asksEntered` in client/src/vatForm.ts); „netto“ schickt `vatEnteredNet: true`, und der Server nimmt netto dann für
+    Monate mit Option und Zuschlag an (nicht für das Ende der Option). Der Umstieg
     kennzeichnet seinen Rumpf mit dem Symbol `VAT_CONVERSION`; das Formular übernimmt die Grundlage je Monat aus der
     gespeicherten Staffel (`keepAmountsBasis`, teilt auch das Ende der Option an jeder Grenze, S1-5: ein vorgezogenes und
     später entferntes Ende legt sonst Steuer auf brutto erfasste Beträge). Test api-umsatzsteuer-umstieg.test.ts.

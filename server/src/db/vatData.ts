@@ -13,6 +13,7 @@ import {
 } from './schema.ts'
 import { compareText } from '../apportion.ts'
 import { netWithoutConversion } from '../../../shared/vatConvert.ts'
+import { vatStepAt } from '../../../shared/vat.ts'
 
 // Eine Ablehnung beim Speichern einer Angabe zur Umsatzsteuer. `details` trägt bei einer Rückfrage (409) die Liste,
 // die die Oberfläche zeigt (E6: Statuswechsel, der Mietverhältnisse mit Umsatzsteuer berührt).
@@ -77,10 +78,20 @@ export function readVatSteps(v: unknown): TenancyVatStep[] | undefined {
 // und nur für die Monate, die er umgestellt hat (Durchsicht S1-4). Ein gewöhnliches Speichern, das die Option vorzieht
 // oder ein neues Mietverhältnis mit „netto“ anlegt, erklärte brutto erfasste Beträge zu netto: Die Steuer käme ein zweites
 // Mal hinzu. Der Umstieg selbst kennzeichnet seinen Rumpf mit `VAT_CONVERSION` (kein JSON-Rumpf kann das).
+//
+// Ausnahme (Praxistest 0.22): Trägt der Vermieter die Option zum ersten Mal ein (keine gespeicherte Stufe mit Option), fragt
+// das Formular, ob die Beträge netto oder brutto stehen; „netto“ schickt `vatEnteredNet: true`. Dann sind die Beträge eben
+// eingegeben und netto gemeint, nichts wird umgedeutet. Angenommen wird netto so nur in Monaten mit Option und Zuschlag.
 export const VAT_CONVERSION = Symbol('vat-conversion')
 export function requireNetFromConversion(before: Pick<Tenancy, 'vat'> | null, after: Pick<Tenancy, 'vat'>, body: unknown): void {
   if (typeof body === 'object' && body !== null && Reflect.get(body, VAT_CONVERSION) === true) return
-  const months = netWithoutConversion(before?.vat, after.vat)
+  const declared = typeof body === 'object' && body !== null && Reflect.get(body, 'vatEnteredNet') === true &&
+    !(before?.vat ?? []).some((s) => s.treatment === 'opted')
+  const months = netWithoutConversion(before?.vat, after.vat).filter((m) => {
+    if (!declared) return true
+    const step = vatStepAt(after.vat, m)
+    return !(step !== null && step.treatment === 'opted' && step.onTop === 'yes')
+  })
   const first = months[0]
   if (first === undefined) return
   const month = `${first.slice(5, 7)}/${first.slice(0, 4)}`

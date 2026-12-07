@@ -111,7 +111,7 @@ test('Mietverhältnis: Umsatzsteuer (#316) mit dem Rumpf des Formulars angelegt,
     unitId: shop.id, tenantName: 'Bäckerei Korn', persons: 1, start: '2026-01-01', end: null,
     prepayments: [{ from: '2026-01', monthlyCents: 20000 }], prepaymentOverrides: {}, baseRents: [{ from: '2026-01', monthlyCents: 150000 }],
   }
-  const form = { ...vatFormOf({}, 2026), agreed: 'yes' as const, onTop: 'yes' as const, usage: 'yes' as const, confirmedOn: '2026-01-05', until: '01.2028', endReason: 'contractEnd' as const }
+  const form = { ...vatFormOf({}, 2026), agreed: 'yes' as const, onTop: 'yes' as const, entered: 'gross' as const, usage: 'yes' as const, confirmedOn: '2026-01-05', until: '01.2028', endReason: 'contractEnd' as const }
   const created = await send<Tenancy>('POST', '/api/tenancies', { ...base, ...bodyOf(vatBody(form, base.start, TODAY)) })
   expect(created.vat?.map((v) => [v.from, v.treatment])).toEqual([['2026-01', 'opted'], ['2028-01', 'exempt']])
   expect(created.vatConfirmations?.[0]?.answer).toBe('yes')
@@ -123,6 +123,23 @@ test('Mietverhältnis: Umsatzsteuer (#316) mit dem Rumpf des Formulars angelegt,
   const removed = await send<Tenancy>('PUT', `/api/tenancies/${created.id}`, bodyOf(vatBody({ ...vatFormOf(edited, 2026), agreed: 'no' }, base.start, TODAY)))
   expect(removed.vat ?? []).toEqual([])
   expect(removed.vatConfirmations ?? []).toEqual([])
+})
+
+// Praxistest 0.22: „netto“ beim ersten Eintragen der Option geht mit dem Rumpf des Formulars durch; die Beträge bleiben,
+// wie eingegeben, und gelten netto.
+test('Mietverhältnis: Umsatzsteuer mit netto eingetragenen Beträgen angelegt', async () => {
+  const shop = await send<Unit>('POST', '/api/units', { name: 'Laden 2', areaM2: 80, participates: true, kind: 'gewerbe' })
+  const base = {
+    unitId: shop.id, tenantName: 'Bäckerei Krume', persons: 1, start: '2026-01-01', end: null,
+    prepayments: [{ from: '2026-01', monthlyCents: 38000 }], prepaymentOverrides: {}, baseRents: [{ from: '2026-01', monthlyCents: 145000 }],
+  }
+  const form = { ...vatFormOf({}, 2026), agreed: 'yes' as const, onTop: 'yes' as const, entered: 'net' as const, usage: 'yes' as const, confirmedOn: '2026-01-05' }
+  const created = await send<Tenancy>('POST', '/api/tenancies', { ...base, ...bodyOf(vatBody(form, base.start, TODAY)) })
+  expect(created.vat?.map((v) => [v.from, v.amountsBasis])).toEqual([['2026-01', 'net']])
+  expect(created.baseRents.map((r) => r.monthlyCents)).toEqual([145000])
+  // Wieder geöffnet und gespeichert: bleibt netto, ohne neue Frage.
+  const again = await send<Tenancy>('PUT', `/api/tenancies/${created.id}`, bodyOf(vatBody(vatFormOf(created, 2026), base.start, TODAY)))
+  expect(again.vat?.map((v) => v.amountsBasis)).toEqual(['net'])
 })
 
 test('Objekt: eigene Angaben zur Umsatzsteuer (#316) mit dem Rumpf des Formulars gesetzt und wieder zurück', async () => {

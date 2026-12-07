@@ -245,3 +245,32 @@ test('Ende der Option vorgezogen und entfernt: Monate mit brutto erfassten Betr�
     s.stop()
   }
 })
+
+// Praxistest 0.22: Wer die Option zum ersten Mal einträgt, sagt im Formular, ob die Beträge netto oder brutto stehen. Mit
+// „netto“ schickt das Formular `vatEnteredNet: true`; der Server nimmt netto dann an, aber nur ohne gespeicherte Option
+// und nur für Monate mit Option. Ohne die Erklärung bleibt es bei der Ablehnung (oben).
+test('netto beim ersten Eintragen der Option: mit Erklärung angenommen, mit gespeicherter Option nicht', async () => {
+  const s = await startServer()
+  try {
+    const unit = await post<Unit>(s, '/api/units', { name: 'Laden', areaM2: 80, participates: true, kind: 'gewerbe' })
+    const base = { unitId: unit.id, tenantName: 'Bäckerei Krume', persons: 1, start: '2026-01-01', end: null, prepayments: [{ from: '2026-01', monthlyCents: 38000 }], prepaymentOverrides: {}, baseRents: [{ from: '2026-01', monthlyCents: 145000 }] }
+    const created = await send(s, 'POST', '/api/tenancies', { ...base, vat: [step('2026-01', { amountsBasis: 'net' })], vatEnteredNet: true })
+    assert.equal(created.status, 201)
+    const t = await created.json() as Tenancy
+    assert.deepEqual(t.vat?.map((v) => [v.from, v.amountsBasis]), [['2026-01', 'net']])
+    assert.deepEqual(t.baseRents.map((r) => r.monthlyCents), [145000])
+    assert.equal('vatEnteredNet' in t, false)
+    // Ein Ende der Option darf die Erklärung nicht netto machen; nur Monate mit Option.
+    const exemptNet = await send(s, 'POST', '/api/tenancies', { ...base, tenantName: 'Zwei', vat: [step('2026-01', { amountsBasis: 'net' }), step('2027-01', { treatment: 'exempt', onTop: 'no', amountsBasis: 'net', endReason: 'contractEnd' })], vatEnteredNet: true })
+    assert.equal(exemptNet.status, 400)
+    // Mit gespeicherter Option (brutto) gilt der Umstieg mit Vorschau, auch mit Erklärung.
+    const stored = await shop(s, [step('2026-01')])
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${stored.id}`, { vat: [step('2026-01', { amountsBasis: 'net' })], vatEnteredNet: true })).status, 400)
+    // Bestehendes Mietverhältnis ohne Option: die Option zum ersten Mal mit „netto“.
+    const plain = await post<Tenancy>(s, '/api/tenancies', { ...base, tenantName: 'Drei' })
+    const opted = await send(s, 'PUT', `/api/tenancies/${plain.id}`, { vat: [step('2026-07', { amountsBasis: 'net' })], vatEnteredNet: true })
+    assert.equal(opted.status, 200)
+  } finally {
+    s.stop()
+  }
+})
