@@ -261,6 +261,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Mietkonto: Hat eine versandte Abrechnung eine nicht gezahlte Vorauszahlung schon in die Nachzahlung gelegt (etwa mit
+  „Gezahlte ansetzen“), zählt sie auch in der Ansicht des Vorjahres nicht mehr als Rückstand. Bisher standen dort
+  Kopfzahl, „Im Rückstand“, der Auszug an den Mieter und die Rückfrage beim Archivieren mit dem ganzen Monat, und
+  daneben die Nachzahlung mit demselben Betrag: Der Mieter las eine zu hohe Forderung.
 - Kontoauszug: Unter „Offene Umsätze“ steht die Zuordnung (Mietverhältnis, Art, Beiseitelegen, „Buchen“) jetzt in einer
   eigenen Zeile über die ganze Breite unter dem Umsatz. Bisher war sie eine eigene Spalte, deren Auswahlfeld so breit
   wurde wie das längste Mietverhältnis; die Tabelle passte dann auch in einem breiten Fenster nicht in die Karte, und

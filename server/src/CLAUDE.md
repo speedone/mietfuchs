@@ -2727,7 +2727,12 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   `creditedAsPaid`, `deadlinePassed`), nicht in `arrearsCents`; Kaltmiete und Pauschale nie. Die Tilgung fragt nie
   nach Frist oder Versand. Die Abrechnungen kommen als `statements` aus der Route ([ledgerStatements.ts](ledgerStatements.ts)
   baut sie aus Schnappschuss und Abschlüssen; Heizvorauszahlung bei Weg d über `separateOwner`); ohne sie keine
-  Klassifikation (Tests, Regression). **Bekannte Grenze** (Durchsicht, Befund 5, bewusst so): Eine Zahlung nach
+  Klassifikation (Tests, Regression). **Stichtag der Reife ist auch in einer vergangenen Jahresansicht heute** (`asOf`,
+  Praxistest vor 0.22; vorher der 31.12. des Jahres, Entwurf E5): Die offenen Posten daneben sind von heute, und eine
+  Vorauszahlung, die „Gezahlte ansetzen“ in die Nachzahlung gelegt hat, stand sonst in Kopfzahl, Rückstandsliste und Auszug
+  des Vorjahres zugleich als Rückstand. Status und Gezahltes der Monate bleiben beim 31.12.; verglichen wird die Anrechnung
+  dann mit dem bis heute Gezahlten. Die Rückfrage beim Archivieren misst den Rückstand am Übergang, die Reife mit
+  `maturityAsOf` aber heute (`rentArrearsUntil`). **Bekannte Grenze** (Durchsicht, Befund 5, bewusst so): Eine Zahlung nach
   Abrechnungsreife tilgt weiter zuerst die nicht mehr einzeln verlangbaren Vorauszahlungen (VIII ZR 84/17 Rn. 53),
   etwa 800 € im April 2025 zuerst die offene Vorauszahlung Dezember 2024 einer im März erteilten Abrechnung. Die
   Tilgung bleibt stichtagsunabhängig, damit Mietkonto und Steuer dieselben Teile haben (Entwurf E5).

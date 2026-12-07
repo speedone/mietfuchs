@@ -1371,7 +1371,9 @@ export type LedgerStatement = {
 }
 // `holidaysChecked` nur für Tests (#334): ersetzt `holidaysCheckedOn`, damit beide Fälle des Prüfstands der Feiertage
 // prüfbar sind; die Routen setzen es nie.
-export type LedgerOptions = { asOf?: string, statements?: readonly LedgerStatement[], holidaysChecked?: (date: string) => boolean }
+// `maturityAsOf`: Stichtag der Abrechnungsreife (E5), wenn er nicht `asOf` ist; die Rückfrage beim Archivieren misst den
+// Rückstand am Übergang, ob eine Vorauszahlung schon in einer Abrechnung steckt aber heute, wie die offenen Posten daneben.
+export type LedgerOptions = { asOf?: string, maturityAsOf?: string, statements?: readonly LedgerStatement[], holidaysChecked?: (date: string) => boolean }
 
 // **Ab wann ein Monat Rückstand ist (#334, Entwurf E3, E6, E7), eine Stelle für `tenancyAccount`, `ledgerRows` und den
 // Hinweis `prepayment.arrears`.** Ohne Stichtag ist alles fällig (Steuer, Regression des Umstiegs, Tests). Mit Stichtag ab
@@ -1458,10 +1460,18 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
   for (const c of monthCoverage(t, slices, spanMonths.filter((m) => !coverage.has(m)), span.to)) coverage.set(c.month, c)
   const openOf = (c: MonthCoverage, comp: SollComponent): number => c.soll[comp] - c.paid[comp]
 
-  // Abrechnungsreife (E5): Stichtag ist `asOf`, bei einer vergangenen Jahresansicht das Ende der Spanne, wenn es früher
-  // liegt. Reif ist eine Abrechnung, die abgeschlossen und bis zum Stichtag versandt ist („erfolgte Abrechnung“;
-  // Auslegung: der Versand steht für den Zugang), oder deren Frist vor dem Stichtag ablief (VIII ZR 84/17 Rn. 53).
-  const cutoff = options.asOf === undefined ? span.to : minText(options.asOf, span.to)
+  // Abrechnungsreife (E5): Stichtag ist `maturityAsOf`, sonst `asOf`, ohne beide das Ende der Spanne. Reif ist eine
+  // Abrechnung, die abgeschlossen und bis zum Stichtag versandt ist („erfolgte Abrechnung“; Auslegung: der Versand steht
+  // für den Zugang), oder deren Frist vor dem Stichtag ablief (VIII ZR 84/17 Rn. 53). **Auch in einer vergangenen
+  // Jahresansicht heute** (Praxistest vor 0.22): Ob eine Vorauszahlung noch einzeln verlangt werden kann, ist eine Frage von
+  // heute, und die offenen Posten der Abrechnung daneben sind von heute. Am 31.12. gemessen stand eine Vorauszahlung, die
+  // „Gezahlte ansetzen“ schon in die Nachzahlung gelegt hat, zugleich als Rückstand da, und Auszug, Kopfzahl und
+  // Rückstandsliste forderten sie doppelt. Status und Gezahltes der Monate bleiben beim 31.12.
+  const cutoff = options.maturityAsOf ?? options.asOf ?? span.to
+  // Für den Vergleich der Anrechnung mit dem Gezahlten zählen die Zahlungen bis zu diesem Stichtag: Rechnet eine
+  // Abrechnung mit „Gezahlte ansetzen“ eine Vorauszahlung an, die erst nach dem 31.12. einging, ist sie gezahlt, nicht
+  // „als gezahlt angerechnet“.
+  const paidCoverage = compareText(cutoff, span.to) > 0 ? new Map(monthCoverage(t, slices, months, cutoff).map((c) => [c.month, c])) : coverage
   const verdicts = new Map<LedgerStatement, NotDemandableVerdict | null>()
   const verdictOf = (s: LedgerStatement): NotDemandableVerdict | null => {
     const known = verdicts.get(s)
@@ -1481,7 +1491,7 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
           for (const comp of A_COMPONENTS) if (s.covers(t.id, m, comp)) paid += Math.max(0, soll[comp])
           continue
         }
-        const c = coverage.get(m)
+        const c = paidCoverage.get(m)
         if (!c) continue
         for (const comp of A_COMPONENTS) if (s.covers(t.id, m, comp)) paid += c.paid[comp]
       }

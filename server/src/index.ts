@@ -1254,7 +1254,7 @@ app.get('/api/properties/:id/archive-check', async (req, res) => {
       })
       : []
     const cut = asOf < day ? asOf : day
-    const rentArrears = rentArrearsUntil(stock, propertyId, cut)
+    const rentArrears = rentArrearsUntil(stock, propertyId, cut, day)
     return { items: archiveOpenItems({ openSettlements, deposits, inboxCount: rows.filter((r) => !inUse.has(r.file)).length, openClaims, transferOn: asOf, cut, reason: property.archiveReason ?? askedReason, running, following, caretakerFees, rentArrears }) }
   })
   if (!result) return res.status(404).json({ error: 'Dieses Objekt gibt es nicht (mehr).' })
@@ -1274,13 +1274,15 @@ const calendarMonthAfter = (day: string): string => {
 // (`recordingStart(...).fromPayment`, `isRecordedRent`): Eine Verrechnung der Vergütung für Hauswarttätigkeiten ist keine
 // Zahlung. Wem der Rückstand zusteht, sagt `archiveOpenItems`. Ein Objekt, das sich nicht rechnen lässt (Einzug ohne Tag),
 // nennt nichts; sein Mietkonto sagt es.
-function rentArrearsUntil(stock: Stock, propertyId: string, cut: string): { tenancyId: string; tenantName: string; cents: number; months: string[] }[] {
+// Ob eine offene Vorauszahlung schon in einer versandten Abrechnung steckt, misst `day` (heute), wie die offenen Posten
+// daneben (Praxistest vor 0.22): Sonst stünde sie nach „Gezahlte ansetzen“ als Rückstand und in der Nachzahlung.
+function rentArrearsUntil(stock: Stock, propertyId: string, cut: string, day: string): { tenancyId: string; tenantName: string; cents: number; months: string[] }[] {
   const year = Number(cut.slice(0, 4))
   try {
     const span = calendarYearPeriod(year)
     const snapshot = snapshotFor(stock, propertyId, span)
     if (!recordingStart(snapshot.payments, year).fromPayment) return []
-    const options = { asOf: cut, statements: ledgerStatementsOfYear(stock, snapshot, propertyId, span) }
+    const options = { asOf: cut, maturityAsOf: day, statements: ledgerStatementsOfYear(stock, snapshot, propertyId, span) }
     const ledger = rentLedger(snapshot, options)
     const monthsOf = (tenancyId: string): string[] => (rentStatement(snapshot, tenancyId, options)?.open ?? []).map((o) => o.month)
     const out: { tenancyId: string; tenantName: string; cents: number; months: string[] }[] = []

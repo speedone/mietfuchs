@@ -124,7 +124,9 @@ weiter**, zählt sie aber **nicht in den mahnfähigen Rückstand** (`arrearsCent
 - Reif, wenn (a) die Abrechnung abgeschlossen ist und ein **Versanddatum** (`sentAt`) ≤ Stichtag trägt („erfolgte
   Abrechnung“; Auslegung: der Versand steht für den Zugang, den Mietfuchs nicht kennt), oder (b) der Stichtag nach
   der **Frist** liegt (`settlementDeadline`, Ende + 12 Monate, `bgb.deadline-months`). Stichtag ist `asOf` (heute),
-  bei einer vergangenen Jahresansicht der 31.12.Y, wenn der früher liegt.
+  bei einer vergangenen Jahresansicht der 31.12.Y, wenn der früher liegt. **Nachtrag (Praxistest vor 0.22):** auch in
+  einer vergangenen Jahresansicht heute, denn die offenen Posten daneben sind von heute; sonst stand eine nach „Gezahlte
+  ansetzen“ in der Nachzahlung enthaltene Vorauszahlung im Vorjahr zugleich als Rückstand (server/src/CLAUDE.md, Mietkonto).
 - Eine abgeschlossene Abrechnung ohne Versanddatum gilt nicht als erteilt; vor Fristablauf bleibt die Vorauszahlung
   einforderbar.
 
