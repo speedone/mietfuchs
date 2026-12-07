@@ -294,3 +294,12 @@ test('der Hinweis zum Zusatzabsatz wiederholt den Satz zu freien Texten nicht', 
   const { freeTextHint } = await import('./rentLetterTextsForm')
   for (const kind of ['comparison', 'index'] as const) expect(extraParagraphHint(kind)).not.toContain(freeTextHint(kind))
 })
+
+// Praxistest 0.22: „Frühester Zugang 02.05.2017“ stand da, als läge der Tag noch vor dem Vermieter. Liegt er vor heute,
+// ist der Zugang sofort möglich; das Datum steht dann nur als Ende der Sperrfrist dabei.
+test('ein frühester Zugang in der Vergangenheit heißt „sofort möglich“', async () => {
+  const { earliestReceivedText } = await import('./rentIncreaseLetterForm')
+  expect(earliestReceivedText('2017-05-02', '2026-12-07')).toBe('sofort möglich (Sperrfrist endete am 02.05.2017)')
+  expect(earliestReceivedText('2026-12-07', '2026-12-07')).toBe('07.12.2026')
+  expect(earliestReceivedText('2027-03-01', '2026-12-07')).toBe('01.03.2027')
+})

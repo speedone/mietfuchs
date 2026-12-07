@@ -405,3 +405,9 @@ export function undoStep(x: Pick<RentIncrease, 'kind' | 'status' | 'fromCents' |
       return null
   }
 }
+
+// Praxistest 0.22: Liegt der früheste Zugang vor heute, ist die Sperrfrist längst abgelaufen und das Schreiben kann sofort
+// zugehen; das Datum allein las sich wie ein Termin.
+export function earliestReceivedText(earliest: string, today: string): string {
+  return earliest < today ? `sofort möglich (Sperrfrist endete am ${fmtDate(earliest)})` : fmtDate(earliest)
+}

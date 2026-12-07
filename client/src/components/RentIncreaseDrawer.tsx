@@ -8,7 +8,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import type { Property, RentComparableOffer, RentIncreaseDecision, RentIncreaseKind, RentIncreasePlan, RentIncreasePlanView as PlanWithToken, RentIncreaseView, Settings, Tenancy, Unit } from '../types'
 import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { localToday } from '../periodForm'
-import { COMPARABLES_RENT_HINT, COMPARABLES_STOCK_HINT, comparableUnitOptions, takeComparable, DECISION_LABELS, extraParagraphHint, PAPER_BROWSER_NOTE, PARTIES_HINT, RENT_INCREASE_STATUS_LABELS, SEVERAL_LANDLORDS_LABEL, comparablesSourceLine, comparisonFromComparables, decisionQuestion, draftUnavailable, followComparables, followPlanRange, justificationOptions, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, sendQuestion, senderNote, undoStep, UNDO_INTRO, type RentLetterValue, type RentSurveyValue } from '../rentIncreaseLetterForm'
+import { COMPARABLES_RENT_HINT, earliestReceivedText, COMPARABLES_STOCK_HINT, comparableUnitOptions, takeComparable, DECISION_LABELS, extraParagraphHint, PAPER_BROWSER_NOTE, PARTIES_HINT, RENT_INCREASE_STATUS_LABELS, SEVERAL_LANDLORDS_LABEL, comparablesSourceLine, comparisonFromComparables, decisionQuestion, draftUnavailable, followComparables, followPlanRange, justificationOptions, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, sendQuestion, senderNote, undoStep, UNDO_INTRO, type RentLetterValue, type RentSurveyValue } from '../rentIncreaseLetterForm'
 import { SENDER_MISSING_DRAFT, SENDER_ON_PAPER_ONLY, rentIncreaseBasisProblem, rentSenderWarning } from '../../../shared/rentIncreaseLetter.ts'
 import { asLetterDesigns, browserLinesNote, canPagePaper, logoPrintNote, pageEdges, printDesign, type LogoSpace } from '../letterDesignView'
 import { withProperty } from '../property'
@@ -538,7 +538,7 @@ export function RentIncreasePlanView({ plan }: { plan: RentIncreasePlan }) {
         {plan.newCents !== null && plan.currentCents !== null && <> {fmtEuro(plan.currentCents)} → <strong>{fmtEuro(plan.newCents)}</strong></>}
       </p>
       <dl className="grid gap-1">
-        {plan.earliestReceivedOn && <div><dt className="muted">Frühester Zugang</dt><dd>{fmtDate(plan.earliestReceivedOn)}</dd></div>}
+        {plan.earliestReceivedOn && <div><dt className="muted">Frühester Zugang</dt><dd>{earliestReceivedText(plan.earliestReceivedOn, todayIso())}</dd></div>}
         {plan.effectiveFrom && <div><dt className="muted">Wirksam ab</dt><dd>{monthLabel(plan.effectiveFrom)}</dd></div>}
         {plan.consent && (
           <div>
