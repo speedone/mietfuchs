@@ -349,7 +349,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
                       return (
                         <div className="mt-2">
                           <DisclosureButton open={open} onToggle={() => toggleProfile(unitId)} closedLabel={`Steckbrief: ${name}`}
-                            openLabel="Steckbrief schließen" controls={`steckbrief-${unitId}`} />
+                            openLabel="Steckbrief schließen" controls={`steckbrief-${unitId}`} className="btn small ghost" />
                           {open && (
                             <div id={`steckbrief-${unitId}`} className="mt-2">
                               <UnitProfile unitId={unitId} unitName={name} stamp={stamp}

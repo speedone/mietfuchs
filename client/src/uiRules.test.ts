@@ -1384,3 +1384,12 @@ test('die Sammelmeldung im Seitenfenster belegt am Handy höchstens ein Viertel 
   expect(cap).toMatch(/max-height: 40dvh;/)
   expect(cap).toMatch(/@media screen and \(max-width: 899px\) \{\s*max-height: 25dvh;/)
 })
+
+// Browserprüfung 0.22: „Steckbrief: …“ auf dem Reiter Geräte stand ohne Klasse da und erschien als ungestylter Knopf des
+// Browsers. Jeder Aufklapper trägt deshalb Knopfklassen (`btn …`), wie „Mehr“ der Abrechnung.
+test('jeder DisclosureButton trägt Knopfklassen', () => {
+  const bad = files.flatMap((file) => [...(sources[file] ?? '').matchAll(/<DisclosureButton\b[\s\S]*?\/>/g)]
+    .filter((m) => !/className=["{][^"}]*\bbtn\b/.test(m[0]))
+    .map((m) => `${file}: ${m[0].slice(0, 120)}`))
+  expect(bad).toEqual([])
+})
