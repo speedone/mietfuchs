@@ -71,7 +71,7 @@ export const VAT_ON_TOP_GROSS = 'Die Beträge der Staffeln bleiben, wie sie erfa
 export const asksEntered = (f: Pick<VatForm, 'agreed' | 'onTop' | 'storedVat'>): boolean =>
   f.agreed === 'yes' && f.onTop === 'yes' && !f.storedVat.some((s) => s.treatment === 'opted')
 export const VAT_ENTERED_LABEL = 'Wie haben Sie Kaltmiete und Vorauszahlungen oben eingetragen?'
-export const VAT_ENTERED_HINT = 'So, wie sie im Mietvertrag stehen. Meist steht dort die Miete netto mit „zuzüglich Umsatzsteuer“.'
+export const VAT_ENTERED_HINT = 'So, wie sie im Mietvertrag stehen. Meist steht dort die Miete netto, mit dem Zusatz zuzüglich Umsatzsteuer.'
 export const VAT_ENTERED_NET = 'Ab dem Monat der Umsatzsteuer rechnet Mietfuchs sie zu diesen Beträgen hinzu: Aus 1.000,00 € Kaltmiete werden bei 19 % 1.190,00 €, die der Mieter zahlt.'
 export const VAT_ENTERED_OPTIONS: readonly { value: VatForm['entered']; label: string }[] = [
   { value: '', label: 'Bitte wählen' },
