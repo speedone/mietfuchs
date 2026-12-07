@@ -45,8 +45,8 @@ export const FROZEN_FORMAT = 2
 export type FrozenFormatEntry = { format: number; firstStep: string | null; since: string | null; what: string }
 export const FROZEN_FORMATS: readonly FrozenFormatEntry[] = [
   { format: 1, firstStep: null, since: null, what: 'Kennung und Programmversion im Stand (#759); Gestalt wie Format 0' },
-  // #316, Spezifikation 5.7: der erste Schritt des Sammelzweigs der Umsatzsteuer (Art der Einheit, 0127). Wird die Kette
-  // vor dem Merge neu erzeugt, zieht dieser Eintrag mit (frozen-format.test.ts).
+  // #316, Spezifikation 5.7: der erste Schritt des Sammelzweigs der Umsatzsteuer (Art der Einheit, 0127, nach dem Umstellen
+  // auf main neu erzeugt, Plan S1-10). Wird die Kette erneut erzeugt, zieht dieser Eintrag mit (frozen-format.test.ts).
   { format: 2, firstStep: '0127_einheit_art', since: '0.22.0', what: 'Umsatzsteuer: charge, invoice, Steuer im Vorrat' },
 ]
 

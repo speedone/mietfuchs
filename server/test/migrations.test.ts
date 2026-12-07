@@ -12,6 +12,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { DatabaseSync } from 'node:sqlite'
+import { generateSQLiteDrizzleJson, generateSQLiteMigration } from 'drizzle-kit/api'
+import * as schema from '../src/db/schema.ts'
 import { hashOf, loadMigrations, parseJournal, splitStatements, toSqlValue } from '../src/db/client.ts'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -305,7 +308,7 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0124_unterlagen': '32973961af291ec969366f51eaa5c1c62c4d7e0b6417c0f91b0ae3334eaaff21',
   '0125_unterlagen_bedingungen': 'd0747bf93ff09f306bfdc662c2c278692d97cc911611f933b0f06e24b150bdc6',
   '0126_mieterhoehung_texte': '73c6822aebb300e1dc56aba5d1358ea81990fd6c3f4f6dc4be9a523c51b73b8c',
-  // Umsatzsteuer Stufe 1 (#316, Sammelzweig feat/umsatzsteuer-1): Art der Einheit. Vor dem Merge nach main neu erzeugt (Plan S1-10).
+  // Umsatzsteuer Stufe 1 (#316, Sammelzweig feat/umsatzsteuer-1): nach dem Umstellen auf main hinter 0126 neu erzeugt (Plan S1-10), Inhalt gleich.
   '0127_einheit_art': '16c4129a0d2028f862e4bbc12a07c0efebdfad320550327f3454a6c3c9a13d59',
   '0128_einheit_art_bedingungen': '493a0ee7013511f4abd244b4684444f13c6ae0f9e112ee0b5e0a19e3ffff6513',
   '0129_umsatzsteuer': '8720154ce2ed7e4576eb3c48bbe5d2b0c1f1a931837beb5036053e850e9c7841',
@@ -414,4 +417,40 @@ test('kein Migrationsschritt verweist auf einen Zwischenstand beim Neubau', asyn
       assert.doesNotMatch(statement, /"__new_[a-z_]+"\./, `${m.tag}: Verweis auf eine Spalte des Zwischenstands`)
     }
   }
+})
+
+// Kette gleich schema.ts (#316, Plan S1-10): Wer die Schritte eines Zweigs nach dem Umstellen auf `main` neu nummeriert
+// oder neu erzeugt, kann eine Spalte, eine Bedingung oder einen Index verlieren, ohne dass ein anderer Test es merkt
+// (die Marken prüfen nur den Inhalt jedes Schritts, nicht das Ergebnis). Verglichen wird zweimal: der Stand des letzten
+// Schnappschusses gegen schema.ts (drizzle-kit hätte nichts zu erzeugen), und eine Datenbank aus der Kette gegen eine,
+// die drizzle-kit in einem Zug aus schema.ts anlegt. Die Reihenfolge der Spalten und Indizes zählt nicht: Ein angefügtes
+// `ALTER TABLE … ADD` hängt hinten an, die Tabelle aus einem Zug nimmt die Reihenfolge des Schemas.
+test('Kette gleich schema.ts: Schnappschuss und Datenbank aus allen Schritten entsprechen dem Schema', async () => {
+  const current = await generateSQLiteDrizzleJson(schema)
+  const entries = parseJournal(JSON.parse(fs.readFileSync(path.join(migrationsDir, 'meta', '_journal.json'), 'utf8')), '_journal.json')
+  const last = entries.at(-1)
+  if (!last) return assert.fail('Das Journal nennt keinen Schritt')
+  const snapshot = JSON.parse(fs.readFileSync(path.join(migrationsDir, 'meta', `${last.tag.slice(0, 4)}_snapshot.json`), 'utf8'))
+  assert.deepEqual(await generateSQLiteMigration(snapshot, current), [], `schema.ts weicht vom Schnappschuss nach ${last.tag} ab; fehlt ein Schritt?`)
+
+  const fromSchema = new DatabaseSync(':memory:')
+  for (const statement of await generateSQLiteMigration(await generateSQLiteDrizzleJson({}), current)) fromSchema.exec(statement)
+  const fromChain = new DatabaseSync(':memory:')
+  fromChain.exec('PRAGMA foreign_keys = OFF')
+  for (const m of await loadMigrations()) for (const statement of m.statements) fromChain.exec(statement)
+  const byText = (a: unknown, b: unknown) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)
+  const shape = (db: DatabaseSync) => db.prepare("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> '__drizzle_migrations' ORDER BY name").all().map((row) => {
+    const name = String(row.name)
+    return {
+      name,
+      columns: db.prepare(`PRAGMA table_xinfo("${name}")`).all().map(({ cid: _cid, ...c }) => c).sort(byText),
+      foreignKeys: db.prepare(`PRAGMA foreign_key_list("${name}")`).all().map(({ id: _id, seq: _seq, ...f }) => f).sort(byText),
+      indexes: db.prepare(`PRAGMA index_list("${name}")`).all().map(({ seq: _seq, ...i }) => ({ ...i, columns: db.prepare(`PRAGMA index_info("${String(i.name)}")`).all().map((c) => c.name) })).sort(byText),
+      // drizzle-kit schreibt jede Bedingung in eine eigene Zeile, beim Anlegen wie beim Neubau
+      checks: String(row.sql).split('\n').map((l) => l.trim().replace(/,$/, '')).filter((l) => l.startsWith('CONSTRAINT ')).sort(),
+    }
+  })
+  const chain = shape(fromChain)
+  assert.ok(chain.some((t) => t.checks.length > 0), 'ohne Bedingungen prüfte der Vergleich nichts')
+  assert.deepEqual(chain, shape(fromSchema))
 })
