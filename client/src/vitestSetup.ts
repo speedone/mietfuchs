@@ -3,14 +3,18 @@
 // scheiterten so Belege, propertyCreate und AiSettings gelegentlich, ohne dass etwas falsch war
 // (Durchsicht von #221). Ein Element, das wirklich nie erscheint, fällt auch nach fünf Sekunden auf.
 import { configure } from '@testing-library/react'
-import { beforeEach } from 'vitest'
-import { installDialogPolyfill } from './testing/dialog'
+import { afterAll, beforeEach } from 'vitest'
+import { endDialogEvents, installDialogPolyfill } from './testing/dialog'
 
 configure({ asyncUtilTimeout: 5000 })
 
 // `<dialog>` mit `showModal()` (#346): Menüblatt, Rückfrage und Seitenfenster brauchen es, und jsdom
 // kennt es nicht. Nur, wo eine Datei jsdom anfordert; die übrigen laufen ohne `window`.
-if (typeof window !== 'undefined' && 'HTMLDialogElement' in window) installDialogPolyfill()
+if (typeof window !== 'undefined' && 'HTMLDialogElement' in window) {
+  installDialogPolyfill()
+  // Kein `close` nach dem Ende der Datei, wenn jsdom schon abgebaut ist (#942).
+  afterAll(endDialogEvents)
+}
 
 // Jeder Test beginnt wie eine neue Sitzung: Seiten merken ihren Zustand in sessionStorage (etwa die Unterlagen), und ein
 // Test sollte den nächsten nicht dort beginnen lassen.

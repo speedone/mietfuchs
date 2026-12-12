@@ -15,6 +15,12 @@
 //   ein nicht verhindertes `keydown`); deshalb wird erst nach dem Ereignis entschieden, als Mikroaufgabe.
 //   Wer prüft, wartet also einen Augenblick (`waitFor`, `await act(async () => {})`).
 //
+// Jedes Ereignis entsteht mit dem `Event` von jsdom, gemerkt beim Installieren, nie mit dem globalen (#942): vitest
+// legt die Fenstereigenschaften auf `globalThis` (dort ist `document.defaultView` dasselbe Objekt) und stellt beim
+// Abbau am Ende der Datei die von Node wieder her. Ein Zeitgeber von `close()`, der danach lief, baute so ein `Event`
+// von Node; jsdom warf „parameter 1 is not of type 'Event'“, und vitest brach den ganzen Lauf ab. Dazu räumt
+// `endDialogEvents` (vitestSetup.ts, `afterAll`) die offenen Zeitgeber, damit nach dem Ende nichts mehr feuert.
+//
 // Was jsdom nicht rechnet, bleibt aus: kein Top-Layer, kein inerter Hintergrund, kein `::backdrop`.
 // Das prüft der Browserlauf. Installiert wird in vitestSetup.ts für jede Datei mit jsdom.
 const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
@@ -28,9 +34,21 @@ let topModal: () => HTMLDialogElement | null = () => null
 /** Der oberste mit `showModal()` geöffnete Dialog, sonst `null`. */
 export const topModalInTest = (): HTMLDialogElement | null => topModal()
 
+// Das `Event` von jsdom, gemerkt beim Installieren (das globale ist nach dem Abbau wieder das von Node).
+let DomEvent: typeof Event = Event
+// Die Zeitgeber von `close()`, die noch nicht gefeuert haben.
+const pending = new Set<ReturnType<typeof setTimeout>>()
+
+/** Räumt die offenen Zeitgeber von `close()`: Nach dem Ende der Datei sendet kein Dialog mehr `close` (#942). */
+export function endDialogEvents(): void {
+  for (const timer of pending) clearTimeout(timer)
+  pending.clear()
+}
+
 export function installDialogPolyfill(): void {
   const proto = window.HTMLDialogElement.prototype
   if (typeof proto.showModal === 'function') return
+  DomEvent = window.Event
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return
     queueMicrotask(() => {
@@ -40,7 +58,7 @@ export function installDialogPolyfill(): void {
       if (popover) { popover.hidePopover(); return }
       const top = [...modals].reverse().find((d) => d.open && d.isConnected)
       if (!top) return
-      const cancel = new Event('cancel', { cancelable: true })
+      const cancel = new DomEvent('cancel', { cancelable: true })
       if (top.dispatchEvent(cancel)) top.close()
     })
   }, true)
@@ -62,7 +80,11 @@ export function installDialogPolyfill(): void {
     this.removeAttribute('open')
     const at = modals.indexOf(this)
     if (at >= 0) modals.splice(at, 1)
-    setTimeout(() => this.dispatchEvent(new Event('close')), 0)
+    const timer = setTimeout(() => {
+      pending.delete(timer)
+      this.dispatchEvent(new DomEvent('close'))
+    }, 0)
+    pending.add(timer)
   }
   // Popover (`popover="auto"`/`"manual"`): Öffnen, Schließen und `:popover-open`, ohne Top-Layer. Wie der
   // Browser sendet es `beforetoggle` sofort und `toggle` danach (als Mikroaufgabe, damit kein Zeitgeber stehen bleibt), je mit `newState`, und ein
@@ -74,7 +96,7 @@ export function installDialogPolyfill(): void {
   shown.textContent = '[popover][data-test-popover-open] { display: block !important; }'
   document.head.append(shown)
   const toggled = (el: HTMLElement, type: 'beforetoggle' | 'toggle', newState: 'open' | 'closed') => {
-    const e = new Event(type) as Event & { newState: string; oldState: string }
+    const e = new DomEvent(type) as Event & { newState: string; oldState: string }
     e.newState = newState
     e.oldState = newState === 'open' ? 'closed' : 'open'
     el.dispatchEvent(e)
