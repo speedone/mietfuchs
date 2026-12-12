@@ -66,6 +66,10 @@ describe('#882: Heizung am Mietverhältnis', () => {
     expect(SELF_SUPPLY_TENANCY_HINT).toMatch(/^Der Mieter bezieht Brennstoff, Wärme oder Strom über einen eigenen Vertrag, etwa für eine Gastherme oder eine Wärmepumpe in der Wohnung/)
     expect(SELF_SUPPLY_TENANCY_HINT).toMatch(/Heizt der Mieter mit Strom, etwa mit einer Wärmepumpe oder einer Nachtspeicherheizung, sind keine CO₂-Kosten aufzuteilen/)
     expect(SELF_SUPPLY_TENANCY_HINT).toMatch(/\(§ 2 Abs\. 1 und 2 CO2KostAufG, Anlage 1 BEHG\)/)
+    // Durchsicht S1: Das Gesetz gilt auch für gelieferte Wärme (§ 2 Abs. 1 Satz 2 CO2KostAufG); der Satz darf es nicht auf
+    // Brennstoffe verengen, sonst läse ein Vermieter mit Fernwärme-Mieter, es gelte für ihn nicht.
+    expect(SELF_SUPPLY_TENANCY_HINT).not.toMatch(/gilt nur für Brennstoffe/)
+    expect(SELF_SUPPLY_TENANCY_HINT).toMatch(/in Brennstoffen nach dem Brennstoffemissionshandelsgesetz und in gelieferter Wärme auf; Strom ist kein solcher Brennstoff/)
     const gewerbe = tenancyUnitWord([unit('g', { kind: 'gewerbe' })], 'g', '2025-01-01', TODAY)
     expect(selfSupplyTenancyHint(gewerbe)).toMatch(/eine Gastherme oder eine Wärmepumpe in der Gewerbeeinheit/)
     expect(selfSupplyTenancyHint(gewerbe)).not.toMatch(/Wohnung/)

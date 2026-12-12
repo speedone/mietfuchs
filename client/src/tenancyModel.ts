@@ -83,14 +83,14 @@ export const SELF_SUPPLY_KIND_OPTIONS = selfSupplyKindOptions()
 // #882: Heizt er mit Strom, gibt es keine CO₂-Kosten nach dem CO2KostAufG: Es gilt für Gebäude, in denen Brennstoffe zur
 // Wärmeerzeugung genutzt werden, für die nach § 7 Abs. 4 BEHG Standardwerte festgelegt sind, und teilt die CO₂-Kosten in
 // den Kosten der Brennstoffe oder der Wärmelieferung auf (§ 2 Abs. 1 und 2 CO2KostAufG). Brennstoffe nach dem BEHG sind
-// die Waren aus Anlage 1 BEHG; elektrischer Strom (KN 2716) steht nicht darin (Nr. 2 nennt 2704 bis 2715).
+// die Waren aus Anlage 1 BEHG; elektrischer Strom (KN 2716) steht nicht darin (Nr. 2 nennt 2701, 2702 und 2704 bis 2715).
 const SELF = valueAt(co2SelfSupply, LAW_AS_OF)
 export function selfSupplyTenancyHint(w: UnitWord = FLAT_WORD): string {
   return `Der Mieter bezieht Brennstoff, Wärme oder Strom über einen eigenen Vertrag, etwa für eine Gastherme oder eine Wärmepumpe ${located(w)} oder für eine zentrale Heizung, deren Brennstoff er selbst kauft. ` +
     'Wartung und Betriebsstrom, die Sie tragen, rechnet Mietfuchs weiter ab. ' +
     `Den Anteil seiner CO₂-Kosten, den nach dem Stufenmodell Sie tragen, kann er binnen ${SELF.claimMonths} Monaten nach der Abrechnung seines Lieferanten in Textform von Ihnen verlangen (§ 6 Abs. 2 CO2KostAufG); erfassen Sie seine Anzeige auf der Seite Kosten unter „CO₂-Erstattung“. ` +
     `Bei Abschluss eines Mietvertrags ab dem ${germanDate(halfSplitEnactedOn())} und beim Einbau einer Heizung nach § 43 GModG müssen Sie ihn in Textform auf den Erstattungsanspruch und auf die Pflicht nach § 43 Abs. 1 GModG hinweisen (§ 6 Abs. 2 Satz 6 CO2KostAufG). ` +
-    'Heizt der Mieter mit Strom, etwa mit einer Wärmepumpe oder einer Nachtspeicherheizung, sind keine CO₂-Kosten aufzuteilen, und hier ist nichts zu tun: Das CO2KostAufG gilt nur für Brennstoffe nach dem Brennstoffemissionshandelsgesetz, und Strom gehört nicht dazu (§ 2 Abs. 1 und 2 CO2KostAufG, Anlage 1 BEHG).'
+    'Heizt der Mieter mit Strom, etwa mit einer Wärmepumpe oder einer Nachtspeicherheizung, sind keine CO₂-Kosten aufzuteilen, und hier ist nichts zu tun: Das CO2KostAufG teilt nur die CO₂-Kosten in Brennstoffen nach dem Brennstoffemissionshandelsgesetz und in gelieferter Wärme auf; Strom ist kein solcher Brennstoff (§ 2 Abs. 1 und 2 CO2KostAufG, Anlage 1 BEHG).'
 }
 export const SELF_SUPPLY_TENANCY_HINT = selfSupplyTenancyHint()
 
