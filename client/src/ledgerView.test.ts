@@ -93,6 +93,9 @@ describe('Mietkonto: Übertrag, Stand zum Jahresende und offene Teile (#281)', (
     // #915: Der Beginn ist der erste Monat, dessen Miete ganz mit der Vergütung für Hauswarttätigkeiten verrechnet ist.
     expect(ledgerStartText({ ...row(month(12, 100000, 'paid')), ledgerStart: '2024-06-01', ledgerStartOffset: true }))
       .toBe('Mietkonto geführt ab Juni 2024: Ab diesem Monat ist die Miete ganz mit der Vergütung für Hauswarttätigkeiten verrechnet; frühere Monate sind nicht erfasst.')
+    // #925: Die erste Zahlung im Objekt kam von einem anderen Mieter per Dauerauftrag zum Monatsende.
+    expect(ledgerStartText({ ...row(month(12, 100000, 'paid')), ledgerStart: '2026-01-01', ledgerStartObjectPaidOn: '2025-12-28' }))
+      .toBe('Mietkonto geführt ab Januar 2026: Die erste erfasste Mietzahlung im Objekt vom 28.12.2025 gilt als Miete für Januar; frühere Monate sind nicht erfasst.')
   })
 
   it('ein Ausgezogener mit offenem Saldo', () => {

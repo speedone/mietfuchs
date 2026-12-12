@@ -644,3 +644,67 @@ test('#914: Rückzahlung eines anderen Mietverhältnisses verlegt den Beginn des
   assert.equal(row.ledgerStart, '2025-01-01')
   assert.equal(row.arrearsCents, 0)
 })
+
+// #925: Die früheste Mietzahlung des Objekts ist die von A am 28.12.2025 und gilt nach der Regel zum Dauerauftrag für Januar.
+// Dann ist der Dezember im Objekt nicht erfasst, auch bei B, der für Dezember nichts gebucht hat; vorher stand B mit dem
+// Dezember im Rückstand, nur weil A seine Januarmiete früh überwiesen hat.
+const ISSUE_925_TODAY = '2026-03-20'
+const issue925 = (aPayments: SnapshotPayment[]) =>
+  twoUnits({ tenancies: [ultimoA(), bSince2020()], payments: [...aPayments, ...onThird('2026-01', '2026-03', 'o')] })
+
+test('#925: Dauerauftrag von A zum Monatsende öffnet den Dezember bei B nicht', () => {
+  for (const [name, aPayments] of [['ohne Monat', lateEach('2025-12', '2026-02')], ['mit Folgemonat', ahead('2025-12', '2026-02')]] as const) {
+    const l = ledger(issue925([...aPayments].map((p) => ({ ...p, date: p.date.replace(/-\d\d$/, '-28') }))), 2025, { asOf: ISSUE_925_TODAY })
+    assert.equal(rowOf(l, 't').ledgerStart, '2026-01-01', name)
+    const b = l.rows.find((r) => r.tenancyId === 'o')
+    assert.equal(b?.arrearsCents ?? 0, 0, `${name}: kein Rückstand bei B für Dezember`)
+    // Durchsicht S2: Die Zeile von B nennt die erste Zahlung des Objekts, nicht „erste erfasste Mietzahlung“.
+    const b26 = rowOf(ledger(issue925([...aPayments].map((p) => ({ ...p, date: p.date.replace(/-\d\d$/, '-28') }))), 2026, { asOf: ISSUE_925_TODAY }), 'o')
+    assert.equal(b26.ledgerStartObjectPaidOn, '2025-12-28', name)
+    assert.equal(b26.ledgerStartPaidOn, undefined, name)
+    if (b) assert.equal(monthOf(b, 12).status, 'notRecorded', name)
+  }
+  const y26 = ledger(issue925(lateEach('2025-12', '2026-02').map((p) => ({ ...p, date: p.date.replace(/-\d\d$/, '-28') }))), 2026, { asOf: ISSUE_925_TODAY })
+  assert.equal(rowOf(y26, 'o').ledgerStart, '2026-01-01')
+  assert.equal(rowOf(y26, 'o').openingBalanceCents, 0, 'kein Übertrag aus Dezember')
+})
+
+test('#925: Grenze: zahlt B im Dezember selbst, bleibt der Dezember geführt', () => {
+  const payments = [...lateEach('2025-12', '2026-02').map((p) => ({ ...p, date: p.date.replace(/-\d\d$/, '-28') })), ...onThird('2025-12', '2026-03', 'o')]
+  const l = ledger(twoUnits({ tenancies: [ultimoA(), bSince2020()], payments }), 2025, { asOf: ISSUE_925_TODAY })
+  assert.equal(rowOf(l, 'o').ledgerStart, '2025-12-01')
+  assert.equal(rowOf(l, 't').ledgerStart, '2026-01-01')
+})
+
+// Durchsicht #925, Muss 1 und Kann 4: Der Monat fällt beim übrigen Mietverhältnis nur aus der Erfassung, wenn seine Miete
+// für M vor der ersten Zahlung des Objekts fällig war (zu Beginn des Monats, wie bei der Regel zum Dauerauftrag) und es
+// vor M begann. Ein Altvertrag mit Miete nach Ablauf zahlt den Dezember Anfang Januar, also im erfassten Zeitraum; sonst
+// stand nach dem Auszug ein Guthaben von einer Monatsmiete.
+const lateA = (): SnapshotPayment[] => lateEach('2025-12', '2026-04').map((p) => ({ ...p, date: p.date.replace(/-\d\d$/, '-28') }))
+test('#925 Durchsicht: Altvertrag mit Miete nach Ablauf behält den Dezember, nach dem Auszug kein Guthaben', () => {
+  const b = ({ ...bSince2020(), rentDue: 'inArrears', end: '2026-04-30' } as SnapshotTenancy)
+  const payments = [...lateA(), ...['2026-01-02', '2026-02-02', '2026-03-02', '2026-04-02', '2026-05-04'].map((d) => pay(d, 80000, { tenancyId: 'o' }))]
+  const l = ledger(twoUnits({ tenancies: [ultimoA(), b], payments }), 2026, { asOf: '2026-06-15' })
+  assert.equal(rowOf(l, 'o').ledgerStart, '2025-12-01')
+  assert.equal(rowOf(l, 'o').closingBalanceCents, 0)
+  assert.equal(rowOf(l, 't').ledgerStart, '2026-01-01')
+})
+
+test('#925 Durchsicht: fester Tag nach dem zehnten und Einzug im Monat behalten den Dezember', () => {
+  for (const b of [({ ...bSince2020(), rentDue: 'dayOfMonth', rentDueDay: 15 } as SnapshotTenancy), ({ ...bSince2020(), start: '2025-12-15' } as SnapshotTenancy)]) {
+    const l = ledger(twoUnits({ tenancies: [ultimoA(), b], payments: [...lateA(), ...onThird('2026-01', '2026-03', 'o')] }), 2025, { asOf: '2026-03-20' })
+    // Mit Einzug am 15.12. beginnt das Konto mit dem Einzug: kein `ledgerStart` an der Zeile, der halbe Dezember ist offen.
+    assert.equal(rowOf(l, 'o').ledgerStart, b.start > '2025-12-01' ? undefined : '2025-12-01', `${b.rentDue ?? b.start}`)
+    assert.ok(rowOf(l, 'o').arrearsCents > 0, `${b.rentDue ?? b.start}: Dezember offen`)
+  }
+})
+
+test('#925 Durchsicht: zahlen alle per Dauerauftrag zum Monatsende, ist der Dezember für alle und den Dritten nicht erfasst', () => {
+  const c = since2020({ id: 'c', unitId: 'c', tenantName: 'Dritter' })
+  const s = { units: [{ id: 'a', name: 'EG', areaM2: 50, participates: true }, { id: 'b', name: 'OG', areaM2: 50, participates: true }, { id: 'c', name: 'DG', areaM2: 50, participates: true }],
+    tenancies: [ultimoA(), bSince2020(), c], payments: [...lateA(), ...lateEach('2025-12', '2026-02', 'o').map((p) => ({ ...p, date: p.date.replace(/-\d\d$/, '-29') }))] }
+  const l = ledger(s, 2025, { asOf: '2026-03-20' })
+  assert.deepEqual(['t', 'o', 'c'].map((id) => l.rows.find((r) => r.tenancyId === id)?.arrearsCents ?? 0), [0, 0, 0])
+  const l26 = ledger(s, 2026, { asOf: '2026-03-20' })
+  assert.deepEqual(['t', 'o', 'c'].map((id) => rowOf(l26, id).ledgerStart), ['2026-01-01', '2026-01-01', '2026-01-01'])
+})

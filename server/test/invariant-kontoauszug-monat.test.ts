@@ -48,7 +48,7 @@ test('Ändert der Monat laut Zweck nichts an der Tilgung, sind Mietkonto und Ste
       const date = `${addMonths(month, int(-1, 2))}-${pad(int(1, 28))}`
       // Manchmal am Tag einer vorhandenen Zahlung: Dann entscheidet die Kennung über die Reihenfolge.
       const incoming = { date: rnd() < 0.2 ? (payments[int(0, payments.length - 1)]?.date ?? date) : date, amountCents: cents }
-      if (!designationChangesNothing(tenancy, payments, incoming, month)) { different++; continue }
+      if (!designationChangesNothing(tenancy, payments, incoming, month, [tenancy])) { different++; continue }
       same++
       // Die Kennung der Zahlung, die später entsteht, ist beliebig: einmal vor, einmal nach den übrigen des Tages.
       for (const id of ['', 'zz']) {
@@ -79,13 +79,13 @@ test('Ein Rückstand vor dem Monat, ein offener Monat danach und eine Zahlung im
   const paid = (months: readonly number[]): SnapshotPayment[] => months.map((m) => ({ id: `p${pad(m)}`, tenancyId: 't', date: `2026-${pad(m)}-02`, amountCents: 85000, kind: 'rent', designatedMonth: `2026-${pad(m)}` }))
   const november = { date: '2026-11-03', amountCents: 85000 }
   const all = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-  assert.equal(designationChangesNothing(tenancy, paid(all), november, '2026-11'), true, 'alles bezahlt, Miete November im November')
-  assert.equal(designationChangesNothing(tenancy, paid(all.filter((m) => m !== 4)), november, '2026-11'), false, 'April offen')
-  assert.equal(designationChangesNothing(tenancy, paid(all), november, '2026-12'), false, 'Dezember genannt, November noch offen')
-  assert.equal(designationChangesNothing(tenancy, paid([...all, 11]), { date: '2026-11-28', amountCents: 85000 }, '2026-12'), true, 'Dezember im Voraus, sonst nichts offen')
-  assert.equal(designationChangesNothing(tenancy, paid(all.filter((m) => m !== 10)), november, '2026-10'), false, 'Oktober genannt, November auch offen')
+  assert.equal(designationChangesNothing(tenancy, paid(all), november, '2026-11', [tenancy]), true, 'alles bezahlt, Miete November im November')
+  assert.equal(designationChangesNothing(tenancy, paid(all.filter((m) => m !== 4)), november, '2026-11', [tenancy]), false, 'April offen')
+  assert.equal(designationChangesNothing(tenancy, paid(all), november, '2026-12', [tenancy]), false, 'Dezember genannt, November noch offen')
+  assert.equal(designationChangesNothing(tenancy, paid([...all, 11]), { date: '2026-11-28', amountCents: 85000 }, '2026-12', [tenancy]), true, 'Dezember im Voraus, sonst nichts offen')
+  assert.equal(designationChangesNothing(tenancy, paid(all.filter((m) => m !== 10)), november, '2026-10', [tenancy]), false, 'Oktober genannt, November auch offen')
   // Das erste, was je erfasst wird: Die Erfassung beginnt mit dieser Zahlung, davor gilt nichts als offen.
-  assert.equal(designationChangesNothing(tenancy, [], november, '2026-11'), true, 'erste Zahlung des Objekts')
+  assert.equal(designationChangesNothing(tenancy, [], november, '2026-11', [tenancy]), true, 'erste Zahlung des Objekts')
 })
 
 test('#913: erste Zahlung am 28.01. „Februar“ ändert gegenüber „ohne Monat“ nur die Beschreibung des Beginns, nicht das Geld', () => {
@@ -95,7 +95,7 @@ test('#913: erste Zahlung am 28.01. „Februar“ ändert gegenüber „ohne Mon
     id: 't', unitId: 'w', tenantName: 'Mieter', persons: 1, personHistory: [], start: '2020-01-01', end: null,
     prepayments: [{ from: '2020-01', monthlyCents: 15000 }], prepaymentOverrides: {}, baseRents: [{ from: '2020-01', monthlyCents: 70000 }],
   }
-  assert.equal(designationChangesNothing(tenancy, [], { date: '2026-01-28', amountCents: 85000 }, '2026-02'), true)
+  assert.equal(designationChangesNothing(tenancy, [], { date: '2026-01-28', amountCents: 85000 }, '2026-02', [tenancy]), true)
   // Am 02.01. greift die Regel nicht: „Februar“ lässt den Januar offen, ohne Monat tilgt die Zahlung ihn.
-  assert.equal(designationChangesNothing(tenancy, [], { date: '2026-01-02', amountCents: 85000 }, '2026-02'), false)
+  assert.equal(designationChangesNothing(tenancy, [], { date: '2026-01-02', amountCents: 85000 }, '2026-02', [tenancy]), false)
 })

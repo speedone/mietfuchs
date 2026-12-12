@@ -1837,7 +1837,7 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
   // Mietverhältnis und Zahlungen seines Objekts, wie die Tilgung sie liest (für `monthChangesNothing`). Der Schnappschuss
   // trägt beides vollständig; die Verrechnung der Hauswartvergütung (#830) aber nur bis Dezember seines Jahres, deshalb
   // je Mietverhältnis und Jahr, gelesen mit dem Jahr des Umsatzes (Durchsicht S2).
-  const allocationOf = new Map<string, { tenancy: Snapshot['tenancies'][number]; payments: Snapshot['payments'] }>()
+  const allocationOf = new Map<string, { tenancy: Snapshot['tenancies'][number]; payments: Snapshot['payments']; tenancies: Snapshot['tenancies'] }>()
   const soll = new Map<string, number>()
   // #890: davon der Stellplatz als eigener Posten, wie im Soll (mit Umsatzsteuer, wenn das Soll sie trägt).
   const parking = new Map<string, number>()
@@ -1848,7 +1848,7 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
     for (const year of years) {
       const span = calendarYearPeriod(year)
       const snapshot = snapshotFor(stock, property.id, span)
-      for (const t of snapshot.tenancies) allocationOf.set(`${t.id}|${year}`, { tenancy: t, payments: snapshot.payments })
+      for (const t of snapshot.tenancies) allocationOf.set(`${t.id}|${year}`, { tenancy: t, payments: snapshot.payments, tenancies: snapshot.tenancies })
       // #830, Durchsicht S2: Mit der Vergütung verrechnet überweist der Mieter nur den Rest; der Vorschlag am Betrag
       // vergleicht mit dem Soll abzüglich der Verrechnung des Monats.
       const offsets = new Map<string, number>()
@@ -1873,7 +1873,7 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
       // das Mietkonto nichts: unbekannt, also kein Vorschlag (Durchsicht PR #654, 4).
       for (const t of snapshot.tenancies) {
         if (arrears.has(t.id) || t.end === null || compareText(t.end, span.from) >= 0) continue
-        if (compareText(ledgerTenancy(t, snapshot.payments, year).start, t.end) <= 0) arrears.set(t.id, { arrearsCents: 0, uncertain: false })
+        if (compareText(ledgerTenancy(t, snapshot.payments, year, snapshot.tenancies).start, t.end) <= 0) arrears.set(t.id, { arrearsCents: 0, uncertain: false })
       }
     }
   }
@@ -1897,7 +1897,7 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
       // Offene Eingänge desselben Lauf als Mietzahlungen ohne Monat; ihre Kennungen liegen zwischen der ersten und der
       // letzten, die monthEffect.ts für den Eingang selbst probiert.
       const planned = pending.map((p, i) => ({ id: `offen-${i}`, tenancyId, date: p.date, amountCents: p.amountCents, kind: 'rent' as const }))
-      return known !== undefined && designationChangesNothing(known.tenancy, [...known.payments, ...planned], { date: tx.bookingDate, amountCents: tx.amountCents }, month)
+      return known !== undefined && designationChangesNothing(known.tenancy, [...known.payments, ...planned], { date: tx.bookingDate, amountCents: tx.amountCents }, month, known.tenancies)
     },
   }
 }

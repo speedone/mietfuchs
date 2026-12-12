@@ -81,7 +81,7 @@ test('Übertrag: Endsaldo eines Jahres = Anfangssaldo des nächsten; getilgt je 
     const payments = snapshotPayments(stock)
     const { tenancy } = stock
     // Geführt ab der ersten erfassten Mietzahlung (`ledgerStart`); davor zählt jedes Jahr für sich.
-    const tracked = ledgerTenancy(tenancy, stock.payments, 9999)
+    const tracked = ledgerTenancy(tenancy, stock.payments, 9999, [tenancy])
     const slices = allocateRentPayments(tracked, stock.payments)
     const last = addMonths(lastPaidMonth(stock), 12)
     for (const year of yearsBetween(tracked.start, last)) {
@@ -132,7 +132,7 @@ test('Abrechnungsreife: Rückstand + nicht einforderbar = offene Teile fälliger
       assert.equal(classified.arrearsCents + classified.notDemandableCents, plain.arrearsCents, at)
       assert.equal(classified.notDemandable.reduce((a, n) => a + n.cents, 0), classified.notDemandableCents, `${at}: Gründe`)
       // Nur A-Teile: höchstens die offenen Vorauszahlungen aller Monate bis zum Jahr.
-      const tracked = ledgerTenancy(tenancy, stock.payments, year)
+      const tracked = ledgerTenancy(tenancy, stock.payments, year, [tenancy])
       const slices = allocateRentPayments(tracked, stock.payments)
       const until = `${year}-12-31`
       let openA = 0
@@ -197,7 +197,7 @@ test('Hinweis prepayment.arrears: genau bei offenen Vorauszahlungen fälliger Mo
     const due = monthsBetween(`${year}-01`, `${year}-12`)
       .filter((m) => m >= tenancy.start.slice(0, 7) && (tenancy.end === null || m <= tenancy.end.slice(0, 7)))
       .filter((m) => asOf >= oracleArrearsFrom(tenancy, m, null, checked))
-    const tracked = ledgerTenancy(tenancy, stock.payments, year)
+    const tracked = ledgerTenancy(tenancy, stock.payments, year, [tenancy])
     const coverage = monthCoverage(tracked, allocateRentPayments(tracked, stock.payments), due, asOf)
     const openA = coverage.reduce((a, c) => a + c.soll.prepayment - c.paid.prepayment + c.soll.heatingPrepayment - c.paid.heatingPrepayment, 0)
     const at = `Startwert ${seed}, ${year}`
@@ -325,7 +325,7 @@ test('Fälligkeit (#334): Status und Beginn des Rückstands wie das Orakel, mono
         }
         // Rückstand über alle Jahre = offene Teile aller Monate ab dem geführten Beginn bis zum Ende der Spanne, die nach dem
         // Orakel Rückstand sind (Durchsicht S1; ohne `statements` keine Abrechnungsreife).
-        const tracked = ledgerTenancy(tenancy, stock.payments, year)
+        const tracked = ledgerTenancy(tenancy, stock.payments, year, [tenancy])
         const months = monthsBetween(tracked.start.slice(0, 7), tenancy.end !== null && tenancy.end < `${year}-12-31` ? tenancy.end.slice(0, 7) : `${year}-12`)
         const cover = monthCoverage(tracked, allocateRentPayments(tracked, stock.payments), months, `${year}-12-31`)
         const open = cover.filter((c) => asOf >= oracleArrearsFrom(tenancy, c.month, state, checked))
@@ -507,8 +507,8 @@ test('#913: genannter Folgemonat an der ersten Zahlung: derselbe Beginn wie ohne
     const year = Number(month.slice(0, 4))
     const { designatedMonth: _, ...withoutMonth } = first
     const plain = payments.map((p) => (p.id === first.id ? withoutMonth : p))
-    const named = ledgerStartOf(tenancy, payments, year)
-    assert.equal(named.start, ledgerStartOf(tenancy, plain, year).start, `Startwert ${seed}: Beginn mit und ohne Monat`)
+    const named = ledgerStartOf(tenancy, payments, year, [tenancy])
+    assert.equal(named.start, ledgerStartOf(tenancy, plain, year, [tenancy]).start, `Startwert ${seed}: Beginn mit und ohne Monat`)
     const row = rowIn(tenancy, payments, year, { asOf: `${year + 1}-02-01` }) ?? assert.fail(`Startwert ${seed}: Zeile`)
     const m = row.months[Number(month.slice(5, 7)) - 1] ?? assert.fail(`Startwert ${seed}: Monat ${month}`)
     if (named.start === `${next}-01`) {

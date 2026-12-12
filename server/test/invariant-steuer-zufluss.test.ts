@@ -86,7 +86,7 @@ function oracle(source: TaxSource, pid: string, year: number): { lines: Oracle; 
   const vatOf = new Map<string, number>()
   const y = String(year)
   for (const t of snap.tenancies) {
-    const slices = allocateRentPayments(ledgerTenancy(t, snap.payments, year), snap.payments.filter((p) => p.tenancyId === t.id))
+    const slices = allocateRentPayments(ledgerTenancy(t, snap.payments, year, snap.tenancies), snap.payments.filter((p) => p.tenancyId === t.id))
     slicesOf.set(t.id, slices)
     const vats = sliceVats(t, slices)
     const since = t.contractDate !== undefined && t.contractDate < t.start ? t.contractDate : t.start

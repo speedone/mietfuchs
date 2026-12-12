@@ -83,7 +83,7 @@ for (let seed = FROM; seed <= TO; seed++) {
 
     // Unabhängig nachgerechnet: die Teile der Tilgung im Zeitraum, Bestandteil Vorauszahlung, Steuer kumulativ je Monat und
     // Bestandteil über das Soll als Forderung.
-    const tracked = ledgerTenancy(tenancy, payments, YEAR)
+    const tracked = ledgerTenancy(tenancy, payments, YEAR, [tenancy])
     const keyed = allocateRentPayments(tracked, payments).filter((x): x is typeof x & { month: string } => x.month !== null && x.component !== 'unallocated')
     const soll = new Map<string, MonthSollVat>()
     for (const x of keyed) if (!soll.has(x.month)) soll.set(x.month, claimWithVat(tenancy, x.month))
