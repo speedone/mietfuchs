@@ -42,7 +42,11 @@ beforeEach(() => {
     const [path, query = ''] = String(url).split('?')
     const id = new URLSearchParams(query).get('property') ?? ''
     if (path === '/api/properties') return json(properties)
-    if (path === '/api/units') { asked.push(String(url)); return json(UNITS[id] ?? []) }
+    if (path === '/api/units') {
+      asked.push(String(url))
+      if (id === 'kaputt') return new Response(JSON.stringify({ error: 'Objekt nicht lesbar.' }), { status: 500, headers: { 'content-type': 'application/json' } })
+      return json(UNITS[id] ?? [])
+    }
     if (path === '/api/tenancies') return json(TENANCIES[id] ?? [])
     return json([])
   })
@@ -110,4 +114,23 @@ test('ab zwei Objekten: „Belegung aller Objekte ansehen“ lädt jedes nicht a
   expect(within(drawer).getByRole('table', { name: 'Belegung, Haus Eins' })).toBeTruthy()
   expect(within(drawer).queryByRole('table', { name: 'Belegung, Altbau' })).toBeNull()
   expect(asked.sort()).toEqual(['/api/units?property=p1', '/api/units?property=p2'])
+})
+
+test('Durchsicht: ein Objekt, das sich nicht laden lässt, steht mit Satz da; die übrigen bleiben', async () => {
+  properties = [property('p1', 'Haus Eins'), property('kaputt', 'Haus Kaputt')]
+  renderEntry()
+  fireEvent.click(await screen.findByRole('button', { name: 'Belegung aller Objekte ansehen' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Belegung' })
+  expect(await within(drawer).findByRole('table', { name: 'Belegung, Haus Eins' })).toBeTruthy()
+  const broken = within(drawer).getByRole('region', { name: 'Haus Kaputt' })
+  expect(text(broken)).toContain('Objekt nicht lesbar.')
+})
+
+test('Durchsicht: „Mieter (n)“ nennt für Vorleser die Einheit', async () => {
+  renderEntry()
+  fireEvent.click(await screen.findByRole('button', { name: 'Belegung ansehen' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Belegung' })
+  await within(drawer).findByRole('table', { name: 'Belegung, Haus Eins' })
+  const buttons = within(drawer).getAllByRole('button', { name: /^Mieter \(/ })
+  expect(buttons.map((b) => b.getAttribute('aria-describedby') && document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent)).toEqual(['Whg A', 'Garage 1'])
 })

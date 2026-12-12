@@ -45,8 +45,33 @@ test('„Notiz lesen“ nur mit Notiz; Lesen ohne Formular, „Bearbeiten“ öf
   expect(within(reader).queryByRole('textbox')).toBeNull()
   fireEvent.click(within(reader).getByRole('button', { name: 'Bearbeiten' }))
   const form = await screen.findByRole('dialog', { name: /Mietverhältnis bearbeiten/ })
-  expect(within(form).getByDisplayValue('Schlüssel 2 beim Nachbarn.')).toBeTruthy()
+  const field = within(form).getByDisplayValue('Schlüssel 2 beim Nachbarn.')
   expect(screen.queryByRole('dialog', { name: 'Notiz zum Mietverhältnis' })).toBeNull()
+  // Durchsicht S1: Das Feld liegt unter „Weitere Angaben …“; der Sprung klappt auf und setzt den Fokus darauf.
+  expect((field.closest('details') as HTMLDetailsElement).open).toBe(true)
+  await vi.waitFor(() => expect(document.activeElement).toBe(field))
+})
+
+test('Durchsicht S1: „Notiz bearbeiten“ in der Akte klappt im Formular auf und setzt den Fokus aufs Notizfeld; ✎ wie bisher nicht', async () => {
+  render(
+    <PeriodProvider><PropertyProvider><UIProvider>
+      <Stammdaten units={UNITS} tenancies={[tenancy('a', 'Schlüssel 2 beim Nachbarn.')]} settings={null} reload={async () => {}} />
+    </UIProvider></PropertyProvider></PeriodProvider>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: /Mehr/ }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Akte (Dokumente)' }))
+  const akte = await screen.findByRole('dialog', { name: 'Akte: Mieter a' })
+  fireEvent.click(within(akte).getByRole('button', { name: 'Notiz bearbeiten' }))
+  const form = await screen.findByRole('dialog', { name: /Mietverhältnis bearbeiten/ })
+  const field = within(form).getByDisplayValue('Schlüssel 2 beim Nachbarn.')
+  expect((field.closest('details') as HTMLDetailsElement).open).toBe(true)
+  await vi.waitFor(() => expect(document.activeElement).toBe(field))
+  // Schließen und mit ✎ öffnen: kein Sprung mehr
+  fireEvent.click(within(form).getByRole('button', { name: 'Abbrechen' }))
+  await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: /Mietverhältnis bearbeiten/ })).toBeNull())
+  fireEvent.click(screen.getByRole('button', { name: 'Mietverhältnis bearbeiten' }))
+  const again = await screen.findByRole('dialog', { name: /Mietverhältnis bearbeiten/ })
+  expect((within(again).getByDisplayValue('Schlüssel 2 beim Nachbarn.').closest('details') as HTMLDetailsElement).open).toBe(false)
 })
 
 test('Akte: die Notiz steht lesbar darin, „Notiz bearbeiten“ ist ein eigener Knopf; ohne Notiz kein Abschnitt', async () => {

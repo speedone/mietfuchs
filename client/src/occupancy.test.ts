@@ -138,5 +138,67 @@ test('Filter: nur freie (auch künftig vermietete), nach Art; eine Wohnung bleib
   expect(ids(filterOccupancy(rows, { freeOnly: false, kind: '' }))).toEqual(['A', 'B', 'G', 'W', 'Z1', 'Z2', 'C'])
   expect(ids(filterOccupancy(rows, { freeOnly: true, kind: '' }))).toEqual(['B', 'G', 'W', 'Z2', 'C'])
   expect(ids(filterOccupancy(rows, { freeOnly: false, kind: 'stellplatz' }))).toEqual(['G'])
-  expect(ids(filterOccupancy(rows, { freeOnly: true, kind: 'wohnung' }))).toEqual(['B', 'W', 'Z2'])
+  // Ohne gewählte Art zählt C als Wohnung (Durchsicht S4)
+  expect(ids(filterOccupancy(rows, { freeOnly: true, kind: 'wohnung' }))).toEqual(['B', 'W', 'Z2', 'C'])
+})
+
+// Durchsicht #886
+test('S2: selbst genutzt mit künftigem Mietverhältnis bleibt heute selbst genutzt, mit Zusatz „danach“', () => {
+  const rows = occupancyRows([unit('A', { participates: false, selfUsed: true })], [tenancy('neu', 'A', '2027-02-01', null)], TODAY)
+  expect(rowOf(rows, 'A')).toMatchObject({ status: 'self', text: 'selbst genutzt', free: false, notes: ['danach vermietet ab 01.02.2027 an Mieter neu'] })
+})
+
+test('S3: Wohnung mit Zimmern ohne belegtes Zimmer ist frei, Zahl der Zimmer grammatisch; ein künftiges Mietverhältnis bleibt stehen', () => {
+  const one = occupancyRows([unit('W'), unit('Z1', { parentUnitId: 'W' })], [], TODAY)
+  expect(rowOf(one, 'W')).toMatchObject({ status: 'free', text: 'frei, 0 von 1 Zimmer belegt', free: true })
+  const two = occupancyRows([unit('W'), unit('Z1', { parentUnitId: 'W' }), unit('Z2', { parentUnitId: 'W' })], [
+    tenancy('alt', 'W', '2018-01-01', '2022-12-31'),
+    tenancy('ganz', 'W', '2027-03-01', null),
+  ], TODAY)
+  expect(rowOf(two, 'W')).toMatchObject({ status: 'upcoming', text: 'vermietet ab 01.03.2027 an Mieter ganz', free: true })
+  expect(rowOf(two, 'W').notes).toEqual(['bis dahin frei seit 01.01.2023', '0 von 2 Zimmern belegt'])
+  const taken = occupancyRows([unit('W'), unit('Z1', { parentUnitId: 'W' }), unit('Z2', { parentUnitId: 'W' })], [
+    tenancy('z', 'Z1', '2024-01-01', null),
+    tenancy('ganz', 'W', '2027-03-01', null),
+  ], TODAY)
+  expect(rowOf(taken, 'W')).toMatchObject({ status: 'rooms', text: 'über die Zimmer vermietet, 1 von 2 Zimmern belegt', free: false })
+  expect(rowOf(taken, 'W').notes).toEqual(['vermietet ab 01.03.2027 an Mieter ganz'])
+  const single = occupancyRows([unit('W'), unit('Z1', { parentUnitId: 'W' })], [tenancy('z', 'Z1', '2024-01-01', null)], TODAY)
+  expect(rowOf(single, 'W').text).toBe('über die Zimmer vermietet, 1 von 1 Zimmer belegt')
+})
+
+test('S4: ohne gewählte Art gilt die Einheit beim Filter als Wohnung (wie unitNounOf), die Spalte bleibt leer', () => {
+  const rows = occupancyRows([unit('A'), unit('G', { kind: 'stellplatz' }), unit('L', { kind: 'lager' })], [], TODAY)
+  expect(rowOf(rows, 'A').kindLabel).toBeNull()
+  expect(filterOccupancy(rows, { freeOnly: false, kind: 'wohnung' }).map((r) => r.unitId)).toEqual(['A'])
+  expect(filterOccupancy(rows, { freeOnly: false, kind: 'lager' }).map((r) => r.unitId)).toEqual(['L'])
+})
+
+test('S5: „frei seit“ und „selbst genutzt seit“ nehmen das spätere aus Tag nach dem Ende und letztem Nutzungswechsel', () => {
+  const rows = occupancyRows([
+    unit('A', { usageChanges: [{ from: '2026-08-01', usage: 'eigen' }] }),
+    unit('B', { participates: false, selfUsed: true, usageChanges: [{ from: '2025-01-01', usage: 'vermietet' }, { from: '2026-03-01', usage: 'eigen' }] }),
+    unit('C', { participates: false, selfUsed: true, usageChanges: [{ from: '2026-02-01', usage: 'vermietet' }] }),
+  ], [
+    tenancy('a', 'A', '2020-01-01', '2026-10-31'),
+    tenancy('b', 'B', '2025-01-01', '2026-02-28'),
+    tenancy('c', 'C', '2020-01-01', '2025-12-31'),
+  ], TODAY)
+  expect(rowOf(rows, 'A').text).toBe('selbst genutzt seit 01.11.2026')
+  expect(rowOf(rows, 'B').text).toBe('selbst genutzt seit 01.03.2026')
+  expect(rowOf(rows, 'C').text).toBe('frei seit 01.02.2026')
+})
+
+test('S6: die erste Stufe gilt rückwirkend nur bis zum Monat nach dem Einzug, sonst „nicht erfasst“', () => {
+  const rows = occupancyRows([unit('A'), unit('B')], [
+    tenancy('mitte', 'A', '2026-11-15', null, { baseRents: [{ from: '2026-12', monthlyCents: 80000 }] }),
+    tenancy('spaet', 'B', '2026-01-01', null, { baseRents: [{ from: '2027-01', monthlyCents: 90000 }] }),
+  ], '2026-11-20')
+  expect(rowOf(rows, 'A').tenancies[0]?.rentCents).toBe(80000)
+  expect(rowOf(rows, 'B').tenancies[0]?.rentCents).toBeNull()
+})
+
+test('überlappende Mietverhältnisse: der zweite Mieter steht als Zusatz', () => {
+  const rows = occupancyRows([unit('A')], [tenancy('x', 'A', '2020-01-01', null), tenancy('y', 'A', '2024-05-01', null)], TODAY)
+  expect(rowOf(rows, 'A')).toMatchObject({ text: 'vermietet an Mieter y seit 01.05.2024', notes: ['zugleich vermietet an Mieter x seit 01.01.2020'] })
 })

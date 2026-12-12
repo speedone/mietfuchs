@@ -282,6 +282,9 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   // „Hier beheben“ im Fenster „Mieterhöhung“, wenn die Art der Miete oder die Antwort zum Ausschluss fehlt: Das Formular
   // des Mietverhältnisses beginnt dann an der ersten fehlenden (`data-autofocus`, Drawer.tsx). Gilt nur für dieses eine Öffnen.
   const [rentJumpField, setRentJumpField] = useState<RentTenancyField | null>(null)
+  // #886, Durchsicht S1: „Bearbeiten“ aus dem Lesen der Notiz und „Notiz bearbeiten“ der Akte klappen „Weitere Angaben …“
+  // auf und beginnen im Notizfeld. Gilt nur für dieses eine Öffnen.
+  const [noteJump, setNoteJump] = useState(false)
   // Die Eingaben des Fensters „Mieterhöhung“ über den Sprung hinweg (#793), nur im Speicher: Nach Speichern oder Abbrechen
   // des Mietverhältnisses öffnet das Fenster wieder mit ihnen; schließt es, sind sie weg.
   const [rentIncreaseKept, setRentIncreaseKept] = useState<{ tenancyId: string; kept: RentIncreaseKept } | null>(null)
@@ -299,7 +302,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   // gespeichert ist (vorher stand dann nur „+ Erhöhung ab Monat …“).
   const groups = tenForm ? amountGroups(tenForm) : null
   const preRows = tenForm && tenForm.prepayments.length > 0 ? tenForm.prepayments : [{ from: '', amount: '' }]
-  useEffect(() => { if (!tenFormOpen) setRentJumpField(null) }, [tenFormOpen])
+  useEffect(() => { if (!tenFormOpen) { setRentJumpField(null); setNoteJump(false) } }, [tenFormOpen])
   // Für die Aufstellung zum Auszug: letzte Abrechnung und Ausstehendes je Mietverhältnis.
   const [depositInfo, setDepositInfo] = useState<DepositStatementInfo[]>([])
   useEffect(() => {
@@ -1318,7 +1321,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
             })()}
 
             {/* Aufgeklappt, wenn die gespeicherte IBAN vermutlich falsch ist (#279): Der Hinweis steht darin. */}
-            <details className="extra-details" style={{ width: '100%' }} open={storedIbanInvalid(tenancies.find((t) => t.id === tenForm.id)?.iban) || rentJumpField !== null || undefined}>
+            <details className="extra-details" style={{ width: '100%' }} open={storedIbanInvalid(tenancies.find((t) => t.id === tenForm.id)?.iban) || rentJumpField !== null || noteJump || undefined}>
               <summary>Weitere Angaben - Kontakt, Kaution, Vertrag, Mieterhöhung (optional)</summary>
               <div className="row">
                 <Field label="E-Mail">
@@ -1400,7 +1403,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                   </select>
                 </Field>
                 <Field label="Notiz">
-                  <input value={tenForm.notes} onChange={(e) => setTenForm({ ...tenForm, notes: e.target.value })} placeholder="freie Notiz zum Mietverhältnis" />
+                  <input data-autofocus={noteJump || undefined} value={tenForm.notes} onChange={(e) => setTenForm({ ...tenForm, notes: e.target.value })} placeholder="freie Notiz zum Mietverhältnis" />
                 </Field>
               </div>
             </details>
@@ -1614,13 +1617,13 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
 
       {noteTenancy && (
         <NoteReader key={noteTenancy.id} title="Notiz zum Mietverhältnis" subtitle={noteTenancy.tenantName} text={noteTenancy.notes ?? ''}
-          onEdit={() => { setNoteFor(null); openTenancy(noteTenancy) }} onClose={() => setNoteFor(null)} />
+          onEdit={() => { setNoteFor(null); setNoteJump(true); openTenancy(noteTenancy) }} onClose={() => setNoteFor(null)} />
       )}
       {fileTenancy && (
         <TenancyFileDrawer tenancy={fileTenancy} unit={units.find((u) => u.id === fileTenancy.unitId)} unitNoun={tenancyUnitWord(units, fileTenancy.unitId, fileTenancy.start, localToday()).noun} propertyId={propertyId ?? null} propertyName={property?.name ?? ''}
           depositLine={depositStateText(depositState(fileTenancy, entriesOf(fileTenancy.id)), fileTenancy)}
           onOpenDeposit={() => { setFileFor(null); setDepositFor(fileTenancy.id) }}
-          onEditNote={() => { setFileFor(null); openTenancy(fileTenancy) }} onClose={() => setFileFor(null)} />
+          onEditNote={() => { setFileFor(null); setNoteJump(true); openTenancy(fileTenancy) }} onClose={() => setFileFor(null)} />
       )}
 
       {depositTenancy && (

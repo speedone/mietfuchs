@@ -2,7 +2,7 @@
 // Zeitraum und Kaltmiete. Zum Ansehen, rechnet nichts selbst (occupancy.ts); lädt Wohnungen und Mietverhältnisse über die
 // vorhandenen Routen, für „alle Objekte“ je nicht archiviertem Objekt. Einstieg: Karte „Wohnungen“ der Stammdaten.
 import { Fragment, useCallback, useMemo, useState } from 'react'
-import { api, fmtEuro } from '../api'
+import { api, fmtEuro, loadErrorText } from '../api'
 import { filterOccupancy, occupancyRows, OCCUPANCY_KIND_OPTIONS, type OccupancyFilter, type OccupancyRow } from '../occupancy'
 import { localToday } from '../periodForm'
 import { useProperty, withProperty } from '../property'
@@ -13,14 +13,17 @@ import DisclosureButton from './DisclosureButton'
 import Drawer from './Drawer'
 import Field from './Field'
 import LoadGate from './LoadGate'
+import { NoticeBox } from './Notice'
 import Table from './Table'
 
 export type OccupancyScope = 'property' | 'all'
-type Part = { id: string; name: string; rows: OccupancyRow[] }
+// `error`: Das Objekt ließ sich nicht laden (Satz des Servers); die übrigen stehen trotzdem da.
+type Part = { id: string; name: string; rows: OccupancyRow[]; error: string | null }
 
 function OccupancyTable({ part, filter }: { part: Part; filter: OccupancyFilter }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const rows = filterOccupancy(part.rows, filter)
+  if (part.error !== null) return <NoticeBox level="error" action={`Nicht geladen: ${part.error}`} />
   if (part.rows.length === 0) return <p className="muted m-0">Noch keine Einheiten angelegt.</p>
   if (rows.length === 0) return <p className="muted m-0">Keine Einheit passt zur Auswahl.</p>
   const toggle = (id: string) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
@@ -33,10 +36,11 @@ function OccupancyTable({ part, filter }: { part: Part; filter: OccupancyFilter 
         {rows.map((r) => {
           const shown = open.has(r.unitId)
           const detailId = `belegung-${part.id}-${r.unitId}`
+          const nameId = `${detailId}-name`
           return (
             <Fragment key={r.unitId}>
               <tr>
-                <td data-label="Einheit" className={r.room ? 'pl-6' : undefined}>{r.room && <span aria-hidden="true">↳ </span>}{r.name}</td>
+                <td data-label="Einheit" className={r.room ? 'pl-6' : undefined}>{r.room && <span aria-hidden="true">↳ </span>}<span id={nameId}>{r.name}</span></td>
                 <td data-label="Art">{r.kindLabel ?? ''}</td>
                 <td data-label="Stand heute">
                   {r.text}
@@ -44,7 +48,7 @@ function OccupancyTable({ part, filter }: { part: Part; filter: OccupancyFilter 
                 </td>
                 <td>
                   {r.tenancies.length > 0 && (
-                    <DisclosureButton open={shown} onToggle={() => toggle(r.unitId)} controls={detailId} className="btn small ghost"
+                    <DisclosureButton open={shown} onToggle={() => toggle(r.unitId)} controls={detailId} describedBy={nameId} className="btn small ghost"
                       closedLabel={`Mieter (${r.tenancies.length})`} openLabel="Mieter schließen" />
                   )}
                 </td>
@@ -84,12 +88,18 @@ export default function OccupancyDrawer({ scope, onClose }: { scope: OccupancySc
   const [filter, setFilter] = useState<OccupancyFilter>({ freeOnly: false, kind: '' })
   const load = useCallback(async (signal: AbortSignal) => {
     const today = localToday()
-    const loaded = await Promise.all(sources.map(async (p) => {
-      const [units, tenancies] = await Promise.all([
-        api<Unit[]>(withProperty('/api/units', p.id), { signal }),
-        api<Tenancy[]>(withProperty('/api/tenancies', p.id), { signal }),
-      ])
-      return { id: p.id, name: p.name, rows: occupancyRows(units, tenancies, today) }
+    // Je Objekt für sich: Ein Objekt, das sich nicht laden lässt, steht mit seinem Satz da (Durchsicht).
+    const loaded = await Promise.all(sources.map(async (p): Promise<Part> => {
+      try {
+        const [units, tenancies] = await Promise.all([
+          api<Unit[]>(withProperty('/api/units', p.id), { signal }),
+          api<Tenancy[]>(withProperty('/api/tenancies', p.id), { signal }),
+        ])
+        return { id: p.id, name: p.name, rows: occupancyRows(units, tenancies, today), error: null }
+      } catch (e) {
+        if (signal.aborted) throw e
+        return { id: p.id, name: p.name, rows: [], error: loadErrorText(e) }
+      }
     }))
     if (signal.aborted) return
     setParts(loaded)

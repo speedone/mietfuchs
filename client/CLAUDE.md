@@ -515,10 +515,13 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Regeln in occupancy.ts: ein Mietverhältnis heute geht vor der Nutzung, sonst `usageAt` (selbst genutzt) oder frei seit
   dem Tag nach dem letzten Ende; ein künftiges zählt als heute frei („vermietet ab …“); ein Stellplatz am Mietverhältnis
   (#829) ist Freitext ohne Einheit und steht bei der Wohnung; Zimmer unter der Wohnung, deren Zeile „n von m Zimmern
-  belegt“ nennt. Mieter je Einheit über `DisclosureButton`, Kaltmiete heute, am Ende bzw. zu Beginn.
+  belegt“ nennt (weitere Regeln, Durchsicht S2 bis S6, im Kopf von occupancy.ts). Mieter je Einheit über `DisclosureButton`
+  (`describedBy` auf den Namen der Einheit), Kaltmiete heute, am Ende bzw. zu Beginn. Ein Objekt, das sich nicht laden
+  lässt, steht mit seinem Satz da, die übrigen bleiben.
 - **Notiz zum Lesen** (#886, [NoteReader.tsx](src/components/NoteReader.tsx)): Seitenfenster ohne Formular mit
   „Bearbeiten“ in `actions`, das in das Formular des Aufrufers führt; „Notiz lesen“ an Notizen der Unterlagen und in der
-  Zeile eines Mietverhältnisses mit Notiz (Stammdaten). Die Akte zeigt die Notiz offen mit „Notiz bearbeiten“.
+  Zeile eines Mietverhältnisses mit Notiz (Stammdaten). Die Akte zeigt die Notiz offen mit „Notiz bearbeiten“. Beide Wege
+  ins Formular setzen `noteJump` (wie `rentJumpField`): „Weitere Angaben …“ offen, Fokus im Notizfeld, nur für dieses Öffnen.
 - **Druckbreite** (#647): Nichts im Druck darf breiter werden als die Seite, sonst verkleinert der Browser den ganzen
   Druck samt Anschreiben (scripts/print-width-check.mjs prüft es bei jedem PR). In `@media print` ([letter.css](src/letter.css)) bricht
   Fließtext notfalls überall um (`overflow-wrap: anywhere` an `body`), **Datentabellen nicht**: Dort senkte `anywhere` die
