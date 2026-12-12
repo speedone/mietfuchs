@@ -82,6 +82,9 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   // „Offene Monate als bezahlt erfassen“ (#608): Wahl im Seitenfenster, Vorschau des Servers mit Folgenummer je Anfrage.
   const [markPaid, setMarkPaid] = useState<MarkPaidValue | null>(null)
   const [markPaidPlan, setMarkPaidPlan] = useState<MarkPaidPlan | null>(null)
+  // Die Zahl der Monate vor der ersten erfassten Zahlung aus der letzten Vorschau (#888): Das Häkchen bleibt stehen,
+  // solange die nächste lädt.
+  const [paidLaterSeen, setPaidLaterSeen] = useState(0)
   // Warum es keine Vorschau gibt (ein Monat außerhalb des Jahres …). Nicht am Feld: Das Feld nimmt seine Meldung bei der
   // nächsten Eingabe selbst zurück (`onFix`), und gefragt wird bei jeder.
   const [markPaidNote, setMarkPaidNote] = useState<string | null>(null)
@@ -264,7 +267,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     }
     setMarkPaidNote(null)
     api<MarkPaidPlan>(withProperty(`/api/rentledger/${year}/mark-paid/plan`, propertyId), { method: 'POST', body: JSON.stringify(built.body) })
-      .then((plan) => { if (seq === markPaidSeq.current) setMarkPaidPlan(plan) })
+      .then((plan) => { if (seq === markPaidSeq.current) { setMarkPaidPlan(plan); setPaidLaterSeen(plan.paidLater.length) } })
       .catch((e: unknown) => { if (seq === markPaidSeq.current) markPaidErrors.set(errorText(e), { focus: false }) })
   }
   // Die Vorschau folgt dem Zustand des Fensters (Öffnen und jede Änderung); die Felder selbst setzen nur den Zustand.
@@ -279,6 +282,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     setMarkPaid(null)
     setMarkPaidPlan(null)
     setMarkPaidNote(null)
+    setPaidLaterSeen(0)
   }
 
   async function createMarkPaid() {
@@ -525,12 +529,12 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               onChange={(through) => changeMarkPaid({ ...markPaid, through })} {...markPaidErrors.field('through')} />
           </div>
           <p className="muted">{MARK_PAID_EXPLAIN}</p>
-          {/* #888: Monate, die erst eine spätere Zahlung getilgt hat; das Häkchen bleibt stehen, solange es gesetzt ist. */}
-          {(markPaid.includePaidLater || (markPaidPlan?.paidLater.length ?? 0) > 0) && (
+          {/* #888: Monate vor der ersten erfassten Zahlung; das Häkchen bleibt stehen, solange es gesetzt ist. */}
+          {(markPaid.includePaidLater || (markPaidPlan?.paidLater.length ?? paidLaterSeen) > 0) && (
             <div className="field">
               <label className="checkline">
                 <input type="checkbox" aria-describedby="mark-paid-later-hint" checked={markPaid.includePaidLater === true} onChange={(e) => changeMarkPaid(withPaidLater(markPaid, e.target.checked))} />{' '}
-                {paidLaterLabel(markPaidPlan?.paidLater.length ?? 0)}
+                {paidLaterLabel(markPaidPlan?.paidLater.length ?? paidLaterSeen)}
               </label>
               <small id="mark-paid-later-hint" className="muted">{PAID_LATER_EXPLAIN}</small>
             </div>

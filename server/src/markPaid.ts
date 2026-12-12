@@ -6,11 +6,11 @@
 // Januar bis „Bis Monat“ mit Soll eine Mietzahlung über den offenen Rest (Soll − gezahlt, dieselbe Zahl, die der Klick
 // auf den Monat vorbelegt), für diesen Monat laut Verwendungszweck (§ 366 Abs. 1 BGB) und am Fälligkeitstag
 // (`rentPaidOn`: höchstens der Monatsletzte und nie nach heute). Ein Monat vor dem Beginn der Erfassung (`notRecorded`)
-// zählt mit dem ganzen Soll: Genau das ist „rückwirkend“. Ein Monat, den erst eine spätere Zahlung getilgt hat (#888:
-// gedeckt erst nach seinem Ende, `paidLaterOn` oder `paidAfterExpected`), nicht: Bei einem Mieter, der nachgezahlt hat, ist
-// er bezahlt. Der Plan nennt ihn in `paidLater`; mit `includePaidLater` (die Miete wurde damals bezahlt, bar oder über ein
-// anderes Konto, nur nicht erfasst) plant er ihn wie einen nicht erfassten Monat, und die späteren Zahlungen tilgen danach
-// die späteren Monate (die Nachprüfung nennt sie mit Grund `shifted`).
+// zählt mit dem ganzen Soll: Genau das ist „rückwirkend“. Ein Monat vor der ersten erfassten Mietzahlung des
+// Mietverhältnisses, den die Tilgung trotzdem deckt (#888: Überweisungen ohne Monat tilgen nach § 366 Abs. 2 BGB die
+// ältesten Monate, `paidLaterOn` oder `paid`), nicht: Er steht in `paidLater`. Mit `includePaidLater` (die Miete wurde
+// damals bar oder über ein anderes Konto bezahlt, nur nicht erfasst) plant er ihn wie einen nicht erfassten Monat, und
+// die späteren Zahlungen tilgen danach die späteren Monate (die Nachprüfung nennt sie mit Grund `shifted`).
 //
 // **Die Nachprüfung** rechnet das Mietkonto mit den neuen Zahlungen noch einmal. Jeder geplante Monat, der danach nicht
 // bezahlt ist, steht in `unresolved` (anlegen bleibt erlaubt, die Oberfläche sagt es). Weil das Konto eines Objekts mit
@@ -113,6 +113,13 @@ export function planMarkPaid(snapshot: Snapshot, options: LedgerOptions & { asOf
   const last = Number(request.through.slice(5, 7))
   const payments: MarkPaidPayment[] = []
   const paidLater: MarkPaidLater[] = []
+  // Die erste erfasste Mietzahlung je Mietverhältnis (bis heute, über alle Jahre).
+  const firstRent = new Map<string, string>()
+  for (const p of snapshot.payments) {
+    if ((p.kind ?? 'rent') !== 'rent' || p.amountCents <= 0 || p.date > options.asOf) continue
+    const f = firstRent.get(p.tenancyId)
+    if (f === undefined || p.date < f) firstRent.set(p.tenancyId, p.date)
+  }
   for (const row of before.rows) {
     if (!chosen.has(row.tenancyId)) continue
     for (const mo of row.months) {
@@ -124,10 +131,10 @@ export function planMarkPaid(snapshot: Snapshot, options: LedgerOptions & { asOf
       const designated = snapshot.payments
         .filter((p) => p.tenancyId === row.tenancyId && (p.kind ?? 'rent') === 'rent' && p.designatedMonth === month)
         .reduce((x, p) => x + p.amountCents, 0)
-      // Erst nach dem Ende des Monats gedeckt (#888): zum 31.12. offen und später gedeckt, oder bezahlt, aber erst nach dem
-      // erwarteten Eingang und in einem späteren Monat. Ohne Wahl ausgelassen, mit ihr wie ein nicht erfasster Monat.
-      const coveredOn = mo.paidLaterOn ?? (mo.status === 'paid' ? mo.paidAfterExpected : undefined)
-      const later = coveredOn !== undefined && coveredOn.slice(0, 7) > month && mo.sollCents - designated > 0
+      // Vor der ersten erfassten Mietzahlung des Mietverhältnisses und durch Tilgung gedeckt (#888): Überweisungen ohne
+      // Monat haben ihn getilgt, nicht eine Zahlung von damals. Ohne Wahl ausgelassen, mit ihr wie ein nicht erfasster Monat.
+      const later = mo.status !== 'notRecorded' && month < (firstRent.get(row.tenancyId) ?? '9999').slice(0, 7)
+        && (mo.paidLaterOn !== undefined || mo.status === 'paid') && mo.sollCents - designated > 0
       if (later) paidLater.push({ tenancyId: row.tenancyId, month })
       // Später gedeckt durch eine Zahlung für genau diesen Monat: bezahlt, auch mit der Wahl.
       if (later ? request.includePaidLater !== true : mo.paidLaterOn) continue

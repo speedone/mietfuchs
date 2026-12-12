@@ -306,3 +306,40 @@ test('#888: Anfrage und Marke umfassen die Wahl', () => {
   const p = planMarkPaid(issue888(2024), { asOf: ISSUE_888_TODAY }, request, issueView)
   assert.notEqual(markPaidToken(request, p), markPaidToken({ ...request, includePaidLater: true as const }, p))
 })
+
+// Durchsicht zu #888: „damals bezahlt, nicht erfasst“ sind nur Monate vor der ersten erfassten Mietzahlung des
+// Mietverhältnisses; eine verspätete Zahlung eines pünktlichen Mieters und der Verzug danach gehören nicht dazu.
+test('#888: Voreinstellung bis Dezember mit Häkchen plant nur die Monate vor der ersten erfassten Zahlung; danach kein Guthaben', () => {
+  const p = planMarkPaid(issue888(2024), { asOf: ISSUE_888_TODAY }, { tenancyIds: ['a', 'b'], through: '2024-12', includePaidLater: true }, issueView)
+  assert.deepEqual(p.payments.map((x) => [x.tenancyId, x.month]), JAN_JUN_2024.map((m) => ['a', m]))
+  assert.deepEqual(p.paidLater, JAN_JUN_2024.map((month) => ({ tenancyId: 'a', month })))
+  const after = rowA(rentLedger(withPlan(issue888(2026), p.payments), { asOf: ISSUE_888_TODAY }))
+  assert.equal(after.closingBalanceCents, 0)
+})
+
+test('#888: im Jahr 2026 gibt es keine Monate vor der ersten erfassten Zahlung, auch nicht mit Häkchen', () => {
+  const p = planMarkPaid(issue888(2026), { asOf: ISSUE_888_TODAY }, { tenancyIds: ['a', 'b'], through: '2026-12', includePaidLater: true }, issueView)
+  assert.deepEqual(p.paidLater, [])
+  assert.ok(!p.payments.some((x) => x.month <= '2026-04'), 'keine Zahlung für Januar bis April 2026')
+})
+
+test('#888: eine verspätete Zahlung eines pünktlichen Mieters wird mit Häkchen nicht noch einmal geplant', () => {
+  const months12 = Array.from({ length: 11 }, (_, i) => `2025-${String(i + 1).padStart(2, '0')}`)
+  const payments = months12.map((m) => (m === '2025-03' ? pay('b', '2025-04-01', 80000) : pay('b', `${m}-03`, 80000)))
+  const p = plan(snapshot([tenancy('b')], payments), '2025-11-20', ['b'], '2025-11')
+  const q = planMarkPaid(snapshot([tenancy('b')], payments), { asOf: '2025-11-20' }, { tenancyIds: ['b'], through: '2025-11', includePaidLater: true })
+  assert.deepEqual(p.payments, [])
+  assert.deepEqual(q.payments, [])
+  assert.deepEqual(q.paidLater, [])
+})
+
+test('#888: pünktliche Teilzahlung und Rest später: mit Häkchen kein Plan', () => {
+  const t = tenancy('a', { start: '2025-03-01', prepayments: [{ from: '2025-03', monthlyCents: 20000 }], baseRents: [{ from: '2025-03', monthlyCents: 60000 }] })
+  const s = snapshot([t], [pay('a', '2025-03-03', 50000), pay('a', '2025-04-20', 30000)])
+  const p = planMarkPaid(s, { asOf: '2025-05-01' }, { tenancyIds: ['a'], through: '2025-03', includePaidLater: true })
+  // Die 300 € vom 20.04. tilgen zuerst die Vorauszahlung April; vom März bleiben 200 € offen, mit und ohne Häkchen gleich,
+  // nie das volle Soll.
+  assert.deepEqual(p.paidLater, [])
+  assert.deepEqual(p.payments, plan(s, '2025-05-01', ['a'], '2025-03').payments)
+  assert.deepEqual(p.payments.map((x) => [x.month, x.amountCents]), [['2025-03', 20000]])
+})

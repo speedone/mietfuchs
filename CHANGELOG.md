@@ -15,10 +15,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   und ohne gewählte Art bleibt sie Pflicht. Die Abrechnung warnt bei einer solchen Einheit mit Fläche nicht mehr
   „Personenzahl fehlt“, sondern nennt als Hinweis, dass sie bei Kosten nach Personen nichts trägt.
 - „Monate als bezahlt erfassen“ bei Monaten, die erst eine spätere Zahlung getilgt hat ([#888](https://github.com/speedone/mietfuchs/issues/888)):
+- „Monate als bezahlt erfassen“ bei Monaten vor der ersten erfassten Zahlung ([#888](https://github.com/speedone/mietfuchs/issues/888)):
   Wurden Mieten anfangs bar oder über ein anderes Konto bezahlt und erst die späteren Überweisungen erfasst, tilgen
   Überweisungen ohne Monat im Verwendungszweck die ältesten Monate, und das Fenster meldete „ist nichts offen“. Es nennt
-  diese Monate jetzt und erfasst sie mit dem Häkchen „Auch Monate erfassen, die erst eine spätere Zahlung getilgt hat“;
-  die späteren Zahlungen gelten danach wieder den späteren Monaten.
+  diese Monate jetzt und erfasst sie mit dem Häkchen „Auch Monate vor der ersten erfassten Zahlung erfassen“; die
+  späteren Zahlungen gelten danach wieder den späteren Monaten.
 
 ## [0.22.0] – 2026-12-07
 

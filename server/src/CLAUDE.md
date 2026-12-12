@@ -2774,12 +2774,14 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   rückwirkende Zahlungen verlegen den Beginn der Erfassung; `shifted`: Zahlungen tilgen andere Monate). Geprüft wird das
   Jahr der Ansicht und jedes Jahr danach bis heute, für alle Mietverhältnisse (Durchsicht M1; die Route reicht je Jahr
   Schnappschuss und Abrechnungen herein).
-  **Erst später getilgt** (#888): Ein Monat, der erst nach seinem Ende gedeckt ist (`paidLaterOn`, oder `paid` mit
-  `paidAfterExpected` in einem späteren Monat; ohne die Zahlungen für genau diesen Monat), steht in `paidLater` und wird
-  ausgelassen: Bei einem Mieter, der nachgezahlt hat, ist er bezahlt. Fehlt nur die Erfassung (Miete damals bar oder über
-  ein anderes Konto, Überweisungen ohne Monat tilgen nach § 366 Abs. 2 BGB die ältesten Monate, jeder spätere Monat steht
-  im Verzug), plant `includePaidLater: true` in der Anfrage ihn wie einen `notRecorded`-Monat; die Nachprüfung nennt die
-  späteren Jahre mit Grund `shifted`. Ohne die Angabe ist der Plan wie vorher; die Wahl geht in die Marke.
+  **Vor der ersten erfassten Zahlung** (#888): Ein Monat, der vor dem Monat der ersten erfassten Mietzahlung des
+  Mietverhältnisses liegt (Art `rent`, Betrag > 0, Datum bis heute, über alle Jahre), nicht `notRecorded` ist und von der
+  Tilgung gedeckt (`paidLaterOn` oder `paid`; ohne die Zahlungen für genau diesen Monat), steht in `paidLater` und wird
+  ausgelassen. Fall: Miete anfangs bar oder über ein anderes Konto, Überweisungen ohne Monat tilgen nach § 366 Abs. 2 BGB
+  die ältesten Monate, jeder spätere Monat steht im Verzug. `includePaidLater: true` plant ihn wie einen
+  `notRecorded`-Monat; die Nachprüfung nennt die späteren Jahre mit Grund `shifted`. Bewusst nicht dazu: eine verspätete
+  Zahlung eines sonst pünktlichen Mieters und der Verzug nach der ersten Zahlung (sonst doppelt gebucht, Guthaben). Ohne
+  die Angabe ist der Plan wie vorher; die Wahl geht in die Marke.
   Beides geht in die Marke (SHA-256 über Anfrage und Plan). `POST …/mark-paid` mit `token` plant in derselben
   Schreibschlange neu, 409 mit neuer Vorschau bei Abweichung, sonst `insertPayments` (repository.ts: eine Transaktion,
   je Rumpf Verschmelzung und `guardPayment` wie POST /api/payments) und ein Eintrag im Verlauf, dessen Satz die Zahl

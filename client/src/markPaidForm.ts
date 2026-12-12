@@ -7,7 +7,7 @@ import { fmtEuro } from './api'
 import { monthLabel, parseMonthText } from './monthText'
 
 // Der Zustand des Seitenfensters (`value` des Drawer): ein Mietverhältnis oder alle, „Bis Monat“ wie eingegeben und das
-// Häkchen für Monate, die erst eine spätere Zahlung getilgt hat (#888; fehlt, solange es nicht gesetzt ist).
+// Häkchen für Monate vor der ersten erfassten Zahlung (#888; fehlt, solange es nicht gesetzt ist).
 export type MarkPaidValue = { tenancyId: string; through: string; includePaidLater?: true }
 export type MarkPaidField = 'tenancyId' | 'through'
 export const ALL_TENANCIES = 'all'
@@ -62,18 +62,20 @@ export const MARK_PAID_EXPLAIN =
   'Je offenem, schon fälligem Monat legt Mietfuchs eine Mietzahlung über den offenen Rest an. Jede gilt dem genannten Monat, wie „Für Monat“ an einer Zahlung, ' +
   'und trägt den Fälligkeitstag als Datum, höchstens heute. Ging eine Miete später oder in anderer Höhe ein, ändern Sie danach die Zahlung; eine Teilzahlung erfassen Sie mit „+ Zahlung anlegen“.'
 
-// „Bis Monat“ wie eingegeben („3.2026“ oder „2026-03“). `paidLater`: Monate, die erst eine spätere Zahlung getilgt hat
-// (#888); dann nennt der Satz den Weg über das Häkchen.
+// „Bis Monat“ wie eingegeben („3.2026“ oder „2026-03“). `paidLater`: Monate vor der ersten erfassten Mietzahlung, die
+// spätere Überweisungen getilgt haben (#888); dann nennt der Satz den Weg über das Häkchen.
 export function emptyPlanText(through: string, paidLater = 0): string {
   const month = parseMonthText(through)
   const empty = `Bis ${month.kind === 'month' ? monthLabel(month.key) : through} ist nichts offen.`
   if (paidLater === 0) return empty
-  return `${empty} ${paidLater === 1 ? 'Einen Monat' : `${paidLater} Monate`} hat erst eine spätere Zahlung getilgt (§ 366 BGB); wurde die Miete damals bezahlt und nur nicht erfasst, setzen Sie unten das Häkchen.`
+  const which = paidLater === 1 ? 'liegt ein Monat, den' : `liegen ${paidLater} Monate, die`
+  return `${empty} Vor der ersten erfassten Zahlung ${which} spätere Überweisungen getilgt haben (§ 366 BGB); wurde die Miete damals bezahlt und nur nicht erfasst, setzen Sie unten das Häkchen.`
 }
 
-// Das Häkchen (#888): Monate, die eine Zahlung ohne Monat im Verwendungszweck erst später getilgt hat, auch erfassen.
-export const paidLaterLabel = (count: number): string => `Auch Monate erfassen, die erst eine spätere Zahlung getilgt hat (${count})`
-export const PAID_LATER_EXPLAIN = 'Nur richtig, wenn die Miete damals bezahlt wurde, bar oder anders als über das erfasste Konto. Die späteren Zahlungen gelten danach den späteren Monaten.'
+// Das Häkchen (#888): Monate vor der ersten erfassten Mietzahlung des Mietverhältnisses, die Überweisungen ohne Monat im
+// Verwendungszweck getilgt haben, auch erfassen.
+export const paidLaterLabel = (count: number): string => `Auch Monate vor der ersten erfassten Zahlung erfassen, damals bar oder anders bezahlt (${count})`
+export const PAID_LATER_EXPLAIN = 'Diese Monate haben spätere Überweisungen ohne Monat im Verwendungszweck getilgt (§ 366 BGB). Nur richtig, wenn die Miete damals bezahlt wurde, bar oder anders als über das erfasste Konto; die späteren Zahlungen gelten danach den späteren Monaten.'
 
 // Was sich außerhalb der geplanten Monate ändert (Nachprüfung des Servers), je Mietverhältnis und Jahr mit Grund.
 const AFFECTED_REASON: Record<MarkPaidAffectedReason, string> = {

@@ -68,17 +68,17 @@ describe('Monate als bezahlt erfassen (#608): Formularlogik', () => {
     expect(createdText(1)).toBe('Eine Zahlung angelegt.')
     expect(createdText(12)).toBe('12 Zahlungen angelegt.')
   })
-  it('#888: Monate, die erst eine spätere Zahlung getilgt hat: Wahl, Rumpf und Satz beim leeren Plan', () => {
+  it('#888: Monate vor der ersten erfassten Zahlung: Wahl, Rumpf und Satz beim leeren Plan', () => {
     const start = markPaidStart(2024, heute, ROWS)
     expect(withPaidLater(start, true)).toEqual({ ...start, includePaidLater: true })
     // Abgewählt wie nie gewählt, sonst gälte das Fenster als geändert.
     expect(withPaidLater(withPaidLater(start, true), false)).toStrictEqual(start)
     expect(markPaidRequest(withPaidLater({ tenancyId: 't1', through: '2024-06' }, true), ROWS, 2024, heute)).toEqual({ body: { tenancyIds: ['t1'], through: '2024-06', includePaidLater: true } })
     expect(markPaidRequest({ tenancyId: 't1', through: '2024-06' }, ROWS, 2024, heute)).toStrictEqual({ body: { tenancyIds: ['t1'], through: '2024-06' } })
-    expect(paidLaterLabel(6)).toBe('Auch Monate erfassen, die erst eine spätere Zahlung getilgt hat (6)')
-    expect(PAID_LATER_EXPLAIN).toBe('Nur richtig, wenn die Miete damals bezahlt wurde, bar oder anders als über das erfasste Konto. Die späteren Zahlungen gelten danach den späteren Monaten.')
+    expect(paidLaterLabel(6)).toBe('Auch Monate vor der ersten erfassten Zahlung erfassen, damals bar oder anders bezahlt (6)')
+    expect(PAID_LATER_EXPLAIN).toBe('Diese Monate haben spätere Überweisungen ohne Monat im Verwendungszweck getilgt (§ 366 BGB). Nur richtig, wenn die Miete damals bezahlt wurde, bar oder anders als über das erfasste Konto; die späteren Zahlungen gelten danach den späteren Monaten.')
     expect(emptyPlanText('2024-06', 0)).toBe('Bis Juni 2024 ist nichts offen.')
-    expect(emptyPlanText('2024-06', 1)).toBe('Bis Juni 2024 ist nichts offen. Einen Monat hat erst eine spätere Zahlung getilgt (§ 366 BGB); wurde die Miete damals bezahlt und nur nicht erfasst, setzen Sie unten das Häkchen.')
-    expect(emptyPlanText('2024-06', 6)).toBe('Bis Juni 2024 ist nichts offen. 6 Monate hat erst eine spätere Zahlung getilgt (§ 366 BGB); wurde die Miete damals bezahlt und nur nicht erfasst, setzen Sie unten das Häkchen.')
+    expect(emptyPlanText('2024-06', 1)).toBe('Bis Juni 2024 ist nichts offen. Vor der ersten erfassten Zahlung liegt ein Monat, den spätere Überweisungen getilgt haben (§ 366 BGB); wurde die Miete damals bezahlt und nur nicht erfasst, setzen Sie unten das Häkchen.')
+    expect(emptyPlanText('2024-06', 6)).toBe('Bis Juni 2024 ist nichts offen. Vor der ersten erfassten Zahlung liegen 6 Monate, die spätere Überweisungen getilgt haben (§ 366 BGB); wurde die Miete damals bezahlt und nur nicht erfasst, setzen Sie unten das Häkchen.')
   })
 })

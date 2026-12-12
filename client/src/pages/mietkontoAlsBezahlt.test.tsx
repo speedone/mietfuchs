@@ -181,28 +181,37 @@ test('Monate als bezahlt erfassen: gesperrt ohne Mietverhältnisse im Jahr, mit 
   expect(open.disabled).toBe(true)
 })
 
-// #888: Bis „Bis Monat“ hat erst eine spätere Zahlung die Monate getilgt; wurden sie damals bezahlt, nur nicht erfasst,
-// plant der Server sie mit der Wahl.
-test('Monate als bezahlt erfassen: Wahl für Monate, die erst eine spätere Zahlung getilgt hat, geht in Vorschau, Anlegen und Entwurf', async () => {
+// #888: Albers zahlt erst ab Juli über das erfasste Konto; Januar bis Juni haben die Überweisungen getilgt. Wurden sie
+// damals bezahlt, nur nicht erfasst, plant der Server sie mit der Wahl.
+test('Monate als bezahlt erfassen: Wahl für Monate vor der ersten erfassten Zahlung geht in Vorschau, Anlegen und Entwurf', async () => {
   const later = Array.from({ length: 6 }, (_, i) => ({ tenancyId: 't1', month: `${YEAR}-${mm(i + 1)}` }))
-  planReply = (b) => (b.includePaidLater
-    ? { ...planFor(['t1'], `${YEAR}-12`, { paidLater: later }), token: 'mit-spaeter' }
-    : { payments: [], totalCents: 0, unresolved: [], othersAffected: [], paidLater: later, token: 'leer' })
+  const planned = later.map((l) => ({ tenancyId: 't1', tenantName: 'Albers', unitName: 'EG', month: l.month, date: `${l.month}-05`, amountCents: 80000 }))
+  let hold: ((p: MarkPaidPlan) => void) | null = null
+  planReply = (b) => {
+    const reply: MarkPaidPlan = b.includePaidLater
+      ? { payments: planned, totalCents: 480000, unresolved: [], othersAffected: [], paidLater: later, token: 'mit-frueher' }
+      : { payments: [], totalCents: 0, unresolved: [], othersAffected: [], paidLater: later, token: 'leer' }
+    return b.includePaidLater ? new Promise<MarkPaidPlan>((resolve) => { hold = () => resolve(reply) }) : reply
+  }
   shell()
   const open = await openButton()
   await waitFor(() => expect(open.disabled).toBe(false))
   fireEvent.click(open)
   const d = await drawer()
-  expect(await within(d).findByText(`Bis Dezember ${YEAR} ist nichts offen. 6 Monate hat erst eine spätere Zahlung getilgt (§ 366 BGB); wurde die Miete damals bezahlt und nur nicht erfasst, setzen Sie unten das Häkchen.`)).toBeTruthy()
-  const box = within(d).getByRole('checkbox', { name: 'Auch Monate erfassen, die erst eine spätere Zahlung getilgt hat (6)' })
+  fireEvent.change(within(d).getByRole('textbox', { name: /^Bis Monat/ }), { target: { value: `6.${YEAR}` } })
+  expect(await within(d).findByText(`Bis Juni ${YEAR} ist nichts offen. Vor der ersten erfassten Zahlung liegen 6 Monate, die spätere Überweisungen getilgt haben (§ 366 BGB); wurde die Miete damals bezahlt und nur nicht erfasst, setzen Sie unten das Häkchen.`)).toBeTruthy()
+  const name = 'Auch Monate vor der ersten erfassten Zahlung erfassen, damals bar oder anders bezahlt (6)'
+  const box = within(d).getByRole('checkbox', { name })
   if (!(box instanceof HTMLInputElement)) return expect.fail('kein Häkchen')
   expect(box.checked).toBe(false)
   expect(within(d).getByText(/Nur richtig, wenn die Miete damals bezahlt wurde/)).toBeTruthy()
   fireEvent.click(box)
-  await waitFor(() => expect(plans()).toHaveLength(2))
-  expect(plans()[1]?.body).toEqual({ tenancyIds: ['t1', 't2'], through: `${YEAR}-12`, includePaidLater: true })
+  await waitFor(() => expect(plans().at(-1)?.body).toEqual({ tenancyIds: ['t1', 't2'], through: `${YEAR}-06`, includePaidLater: true }))
+  // Während die Vorschau lädt, bleibt das Häkchen mit seiner Zahl stehen.
+  expect((within(d).getByRole('checkbox', { name }) as HTMLInputElement).checked).toBe(true)
+  const release: (p: MarkPaidPlan) => void = hold ?? (() => expect.fail('keine Anfrage'))
+  release(planFor([], ''))
   await within(d).findByRole('table')
-  expect(box.checked).toBe(true)
   // Das Häkchen gehört zum Entwurf: Schließen fragt nach.
   fireEvent.click(within(d).getByRole('button', { name: /^Abbrechen$/ }))
   const ask = await screen.findByRole('alertdialog', { name: 'Änderungen verwerfen?' })
@@ -210,5 +219,5 @@ test('Monate als bezahlt erfassen: Wahl für Monate, die erst eine spätere Zahl
   await waitFor(() => expect(screen.queryByRole('alertdialog', { name: 'Änderungen verwerfen?' })).toBeNull())
   fireEvent.click(within(d).getByRole('button', { name: /^Anlegen$/ }))
   await waitFor(() => expect(sent.some((s) => s.url.endsWith('/mark-paid'))).toBe(true))
-  expect(sent.find((s) => s.url.endsWith('/mark-paid'))?.body).toEqual({ tenancyIds: ['t1', 't2'], through: `${YEAR}-12`, includePaidLater: true, token: 'mit-spaeter' })
+  expect(sent.find((s) => s.url.endsWith('/mark-paid'))?.body).toEqual({ tenancyIds: ['t1', 't2'], through: `${YEAR}-06`, includePaidLater: true, token: 'mit-frueher' })
 })
