@@ -5,7 +5,8 @@
 // von calc.ts nachgerechnet. Ausgenommen: „angenommen gezahlt“ (kein Mietkonto geführt) und eine Jahreskorrektur.
 // #929: Monate vor dem Beginn des Kontos (`ledgerTenancy`) führt das Mietkonto nicht; sie gelten laut Staffel als gezahlt
 // (je Bestandteil mit Vorzeichen und der Steuer des Solls) und kommen zum Gezahlten hinzu, auch beim Vergleich mit dem
-// Mietkonto.
+// Mietkonto. Ihre Stufen unter 0 sind dort mit Vorzeichen verrechnet; die Steuer des Mehr kommt nur aus den Stufen ab dem
+// Beginn (Durchsicht #929, M1; der Generator hat dafür auch steuerfreie Monate vor einer Option).
 // Zufallsbestände mit festem Startwert: Staffel der Vorauszahlung mit Stufen, auch unter 0, Kaltmiete oder keine,
 // „zuzüglich“ oder „enthalten“, Zahlungen ganz, teilweise, mit Monat, Rücknahmen. Mehr Startwerte mit INV_FROM/INV_TO.
 //
@@ -41,7 +42,7 @@ const claimWithVat = (t: SnapshotTenancy, month: string): MonthSollVat => {
   return { gross, vat }
 }
 
-const seen = { beforeLedger: 0, negative: 0, negativePaid: 0, reversal: 0, withRent: 0, ledgerCompared: 0, nonzero: 0, capped: 0, overpaid: 0 }
+const seen = { mixedTreatment: 0, beforeLedger: 0, negative: 0, negativePaid: 0, reversal: 0, withRent: 0, ledgerCompared: 0, nonzero: 0, capped: 0, overpaid: 0 }
 
 for (let seed = FROM; seed <= TO; seed++) {
   test(`I6b: Steuer der Vorauszahlung = Steuer im Gezahlten des Mietkontos (Startwert ${seed})`, () => {
@@ -55,7 +56,12 @@ for (let seed = FROM; seed <= TO; seed++) {
     const negative = prepayments.some((p) => p.monthlyCents < 0)
     const withRent = rnd() < 0.5
     const onTop = rnd() < 0.5
-    const vat: TenancyVatStep[] = [{ from: '2024-01', treatment: 'opted', onTop: onTop ? 'yes' : 'no', amountsBasis: onTop ? 'net' : 'gross', optedAreaM2: null, endReason: null, consentOn: null }]
+    // Durchsicht #929, M1: manche Läden steuerfrei bis zu einem Monat im Jahr, dann mit Option (zwei Arten im Zeitraum).
+    const optedFromMonth = rnd() < 0.3 ? `${YEAR}-${pad(int(2, 11))}` : null
+    const opted: TenancyVatStep = { from: optedFromMonth ?? '2024-01', treatment: 'opted', onTop: onTop ? 'yes' : 'no', amountsBasis: onTop ? 'net' : 'gross', optedAreaM2: null, endReason: null, consentOn: null }
+    const vat: TenancyVatStep[] = optedFromMonth === null ? [opted]
+      : [{ from: '2024-01', treatment: 'exempt', onTop: 'no', optedAreaM2: null, endReason: null, consentOn: null }, opted]
+    if (optedFromMonth !== null) seen.mixedTreatment++
     const tenancy: SnapshotTenancy = {
       id: 't', unitId: 'laden', tenantName: 'Laden', persons: 0, personHistory: [], start: '2024-01-01', end: null,
       prepayments, prepaymentOverrides: {}, baseRents: withRent ? [{ from: '2024-01', monthlyCents: int(500, 2000) * 100 }] : [],
@@ -123,7 +129,7 @@ for (let seed = FROM; seed <= TO; seed++) {
       const sv = monthSollWithVat(tenancy, m, v)
       for (const comp of ['prepayment', 'heatingPrepayment'] as const) {
         if (taxed) sollVat += sv.vat[comp]
-        if (sv.gross[comp] < 0) { negGross -= sv.gross[comp]; if (taxed) negVat -= sv.vat[comp] }
+        if (sv.gross[comp] < 0 && m >= ledgerFrom) { negGross -= sv.gross[comp]; if (taxed) negVat -= sv.vat[comp] }
       }
     }
     const fromSteps = Math.min(excess, negGross)
