@@ -61,11 +61,13 @@ export function carryText(row: Pick<RentLedgerRow, 'openingBalanceCents'>, year:
 // ersten geführten Monats (Dauerauftrag zum Monatsende). Ist der Beginn ein Monat laut Verwendungszweck (`ledgerStartNamed`:
 // ein Monat davor, #911, oder der genannte Folgemonat beim Dauerauftrag, #913), sagt sie das statt „erste erfasste
 // Mietzahlung“ und nennt das Datum der Zahlung, wenn es bekannt ist (#913).
-export function ledgerStartText(row: Pick<RentLedgerRow, 'ledgerStart' | 'ledgerStartPaidOn' | 'ledgerStartNamed'>): string | null {
+export function ledgerStartText(row: Pick<RentLedgerRow, 'ledgerStart' | 'ledgerStartPaidOn' | 'ledgerStartNamed' | 'ledgerStartOffset'>): string | null {
   if (!row.ledgerStart) return null
   const month = MONTH_NAMES[Number(row.ledgerStart.slice(5, 7)) - 1] ?? row.ledgerStart.slice(5, 7)
   const paidOn = row.ledgerStartPaidOn
   const head = `Mietkonto geführt ab ${month} ${row.ledgerStart.slice(0, 4)}`
+  // #915: ein Monat ohne Zahlung, dessen Miete ganz mit der Vergütung für Hauswarttätigkeiten verrechnet ist.
+  if (row.ledgerStartOffset) return `${head}: Ab diesem Monat ist die Miete ganz mit der Vergütung für Hauswarttätigkeiten verrechnet; frühere Monate sind nicht erfasst.`
   if (row.ledgerStartNamed) {
     const payment = paidOn ? `Die erste erfasste Mietzahlung vom ${paidOn.split('-').reverse().join('.')}` : 'Eine erfasste Mietzahlung'
     return `${head}: ${payment} nennt diesen Monat im Verwendungszweck; frühere Monate sind nicht erfasst.`

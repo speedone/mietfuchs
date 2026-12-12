@@ -59,6 +59,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   die früheste Buchung eines Objekts eine Rückzahlung an einen Mieter, begann das Mietkonto mit ihrem Monat, und alle
   Monate bis zur ersten erfassten Miete standen als Rückstand offen, auch in der Zahlungserinnerung. Den Beginn bestimmen
   jetzt nur Mietzahlungen; die Rückzahlung bleibt im Saldo.
+- Vergütung für Hauswarttätigkeiten über der Miete ([#915](https://github.com/speedone/mietfuchs/issues/915)): Deckt die
+  Vergütung die ganze Miete eines Monats, war nichts zu überweisen und nichts zu erfassen. Lagen solche Monate vor der
+  ersten erfassten Zahlung im Objekt, fehlte ihre Miete in der Steuerübersicht (Zeilen 15 und 20 der Anlage V zu
+  niedrig), und das Mietkonto zeigte sie als „nicht erfasst“; wessen Vergütung die Miete immer übersteigt, hatte ohne
+  andere erfasste Zahlung im Objekt gar keine Einnahmen. Diese Monate gelten jetzt als durch Verrechnung bezahlt.
 
 ## [0.22.0] – 2026-12-07
 ### Hinzugefügt
