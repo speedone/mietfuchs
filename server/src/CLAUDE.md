@@ -2749,7 +2749,9 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   Folgejahren. Jetzt zählt sie für den Januar, und der Februar ist offen, bis er erfasst ist. Nie für das Objekt (die
   Nachzahlung eines Mieters für den Dezember öffnet den Dezember der übrigen nicht), nie über eine Lücke (ein nicht genannter
   Monat dazwischen bliebe sonst offen) und nie vor dem Mietbeginn; dort wirkt die Bestimmung wie bisher wie keine und steht
-  in `designatedOutside`. Tests: markPaid.test.ts („#911“).
+  in `designatedOutside`. Die Zeile trägt dann `ledgerStartNamed`, und die Anzeige sagt „Eine erfasste Mietzahlung nennt
+  diesen Monat im Verwendungszweck“ statt „erste erfasste Mietzahlung“ (ledgerView.ts). Tests: markPaid.test.ts und
+  calc-mietkonto-uebertrag.test.ts („#911“).
 - **Jahr mit Übertrag**: `openingBalanceCents` (01.01.) und `closingBalanceCents` (31.12.), Endsaldo(Y) =
   Anfangssaldo(Y+1). Ein Monat zählt Teile mit Datum bis zum 31.12. (eine Dezemberzahlung für Januar deckt den
   Januar), `paidLaterOn` nennt die spätere Deckung. `paidYearCents` und `balanceCents` bleiben das Jahr allein

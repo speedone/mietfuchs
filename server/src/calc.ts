@@ -1714,6 +1714,8 @@ export function ledgerRows(
         ...(recorded.fromPayment && tracked.start !== t.start ? { ledgerStart: tracked.start } : {}),
         // Dauerauftrag zum Monatsende (rentAllocation.ts, `recordingStart`): Die erste Zahlung gilt für den Folgemonat.
         ...(recorded.fromPayment && tracked.start !== t.start && startOf.paidOn !== undefined ? { ledgerStartPaidOn: startOf.paidOn } : {}),
+        // Genannter Monat (#911, rentAllocation.ts, `withNamedMonths`): Der Beginn ist ein Monat laut Verwendungszweck.
+        ...(recorded.fromPayment && tracked.start !== t.start && startOf.named === true ? { ledgerStartNamed: true as const } : {}),
         ...(caretakerOffsetCents !== 0 ? { caretakerOffsetCents } : {}),
         ...(vatOf ? { sollVatCents: rowMonths.reduce((a, mo) => a + (mo.sollVatCents ?? 0), 0), paidVatCents: rowMonths.reduce((a, mo) => a + (mo.paidVatCents ?? 0), 0) } : {}),
       }

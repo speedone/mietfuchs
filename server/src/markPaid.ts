@@ -13,8 +13,9 @@
 // die späteren Zahlungen tilgen danach die späteren Monate (die Nachprüfung nennt sie mit Grund `shifted`).
 //
 // **Die Nachprüfung** rechnet das Mietkonto mit den neuen Zahlungen noch einmal. Jeder geplante Monat, der danach nicht
-// bezahlt ist, steht in `unresolved` (anlegen bleibt erlaubt, die Oberfläche sagt es). Weil das Konto eines Objekts mit
-// seiner frühesten erfassten Mietzahlung beginnt (rentAllocation.ts, `recordingStart`), können rückwirkende Zahlungen
+// bezahlt ist, steht in `unresolved` (anlegen bleibt erlaubt, die Oberfläche sagt es). Weil das Konto mit der frühesten
+// erfassten Mietzahlung des Objekts beginnt (rentAllocation.ts, `recordingStart`; je Mietverhältnis verschoben durch den
+// Dauerauftrag zum Monatsende oder einen genannten Monat davor, `ledgerStartOf`, #911), können rückwirkende Zahlungen
 // Monate neu zählen lassen, die vorher nicht erfasst waren: bei nicht gewählten Mietverhältnissen und bei gewählten nach
 // „Bis Monat“. Wo danach ein Monat außerhalb des Plans schlechter steht oder der Rückstand steigt, nennt `othersAffected`
 // das Mietverhältnis mit dem Rückstand vorher und nachher. Beides fließt in die Marke.

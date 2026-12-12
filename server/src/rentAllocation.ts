@@ -156,6 +156,8 @@ const claimOf = (t: AllocationTenancy, month: string): MonthSoll => {
 // vor Mietbeginn (28.12. für Januar) ändert nichts: Dann ist der Mietbeginn der Anfang, und sie steht als positiver
 // Anfangssaldo da. Der Beginn ist immer ein Monatserster oder der Mietbeginn; ein angebrochener Monat entsteht nur wie
 // bisher aus dem Mietbeginn. Eine Stelle für Mietkonto und Steuer (#312 PR 2).
+// `recordingStart` ist der Beginn des Objekts. Je Mietverhältnis verschiebt `ledgerStartOf` ihn noch: auf den Folgemonat
+// (Dauerauftrag zum Monatsende, unten) oder auf genannte Monate unmittelbar davor (#911, `withNamedMonths`).
 //
 export type RecordingStart = { start: string; fromPayment: boolean }
 
@@ -183,7 +185,11 @@ const lastDayOf = (month: string): number => new Date(Date.UTC(Number(month.slic
 type StartPayment = Pick<AllocationPayment, 'date' | 'kind'> & Partial<Pick<AllocationPayment, 'amountCents' | 'designatedMonth' | 'caretakerOffset'>> & { tenancyId?: string }
 type StartTenancy = Pick<AllocationTenancy, 'start' | 'contractDate'> & Partial<Pick<AllocationTenancy, 'end' | 'rentDue' | 'rentDueDay'>> & { id?: string }
 
-export function ledgerStartOf(t: StartTenancy, objectPayments: readonly StartPayment[], year: number): { start: string; paidOn?: string } {
+// `named`: Der Beginn ist ein Monat, den eine eigene Mietzahlung laut Verwendungszweck nennt (`withNamedMonths`), nicht der
+// Monat der ersten erfassten Zahlung; die Anzeige sagt es (`RentLedgerRow.ledgerStartNamed`).
+export type LedgerStartOf = { start: string; paidOn?: string; named?: true }
+
+export function ledgerStartOf(t: StartTenancy, objectPayments: readonly StartPayment[], year: number): LedgerStartOf {
   const own = objectPayments.filter((p) => isRecordedRent(p) && (p.tenancyId === undefined || t.id === undefined || p.tenancyId === t.id) && (p.amountCents ?? 1) > 0)
   return withNamedMonths(t, own, ledgerStartFromDates(t, objectPayments, own, year))
 }
@@ -197,7 +203,7 @@ export function ledgerStartOf(t: StartTenancy, objectPayments: readonly StartPay
 // Erfassung keine Nichtzahlung ist; dann wirkt die Bestimmung wie bisher wie keine, und das Mietkonto nennt die Zahlung
 // (`designatedOutside`). Ein Monat vor dem Mietbeginn ebenso. Gilt nur, wenn das Konto aus einer Zahlung beginnt; ohne
 // Zahlung im Objekt gibt es nichts zu verlängern.
-function withNamedMonths(t: StartTenancy, own: readonly StartPayment[], from: { start: string; paidOn?: string }): { start: string; paidOn?: string } {
+function withNamedMonths(t: StartTenancy, own: readonly StartPayment[], from: LedgerStartOf): LedgerStartOf {
   if (compareText(from.start, t.start) <= 0) return from
   const named = new Set(own.map((p) => p.designatedMonth).filter((m): m is string => typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m)))
   const contract = { start: t.start, end: t.end ?? null }
@@ -205,10 +211,10 @@ function withNamedMonths(t: StartTenancy, own: readonly StartPayment[], from: { 
   while (named.has(monthAt(k - 1)) && monthShare(contract, monthAt(k - 1)).days > 0) k--
   if (k === monthIndex(from.start.slice(0, 7))) return from
   const month = monthAt(k)
-  return { start: month === t.start.slice(0, 7) ? t.start : `${month}-01` }
+  return { start: month === t.start.slice(0, 7) ? t.start : `${month}-01`, named: true }
 }
 
-function ledgerStartFromDates(t: StartTenancy, objectPayments: readonly StartPayment[], own: readonly StartPayment[], year: number): { start: string; paidOn?: string } {
+function ledgerStartFromDates(t: StartTenancy, objectPayments: readonly StartPayment[], own: readonly StartPayment[], year: number): LedgerStartOf {
   const rec = recordingStart(objectPayments, year)
   const base = compareText(rec.start, t.start) > 0 ? rec.start : t.start
   if (!rec.fromPayment || base !== rec.start || compareText(t.start, rec.start) >= 0) return { start: base }

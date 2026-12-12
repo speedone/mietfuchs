@@ -846,12 +846,17 @@ export type RentLedgerRow = {
   closingBalanceCents: number
   // Zahlungen, deren Monat laut Verwendungszweck außerhalb des Mietverhältnisses liegt (wirkt wie keine Bestimmung).
   designatedOutside?: string[]
-  // Geführt ab (#281): Beginn des Kontos, wenn er nach dem Mietbeginn liegt (01.01. des Jahres der ersten erfassten
-  // Mietzahlung). Frühere Monate sind nicht erfasst und weder Soll noch offen.
+  // Geführt ab (#281): Beginn des Kontos, wenn er nach dem Mietbeginn liegt. In der Regel der Monatserste der frühesten
+  // erfassten Mietzahlung des Objekts; je Mietverhältnis der Folgemonat (Dauerauftrag zum Monatsende, `ledgerStartPaidOn`)
+  // oder ein früherer Monat, den eine eigene Zahlung laut Verwendungszweck nennt (`ledgerStartNamed`). Frühere Monate sind
+  // nicht erfasst und weder Soll noch offen.
   ledgerStart?: string
   // Liegt die erste erfasste Mietzahlung in den letzten zehn Tagen des Vormonats von `ledgerStart` (Dauerauftrag zum
   // Monatsende, Integrationsdurchsicht 0.14): ihr Datum. Sie gilt als Miete des Monats `ledgerStart`.
   ledgerStartPaidOn?: string
+  // `ledgerStart` ist ein Monat, den eine erfasste Mietzahlung des Mietverhältnisses laut Verwendungszweck nennt (#911), nicht
+  // der Monat der ersten erfassten Zahlung. Fehlt sonst.
+  ledgerStartNamed?: true
   // Die mit der Miete verrechnete Vergütung für Hauswarttätigkeiten im Jahr (#830); sie steckt schon in `paidYearCents`.
   // Fehlt ohne Vergütung.
   caretakerOffsetCents?: number
@@ -946,8 +951,9 @@ export type MarkPaidPayment = {
 // Ein geplanter Monat, der nach der Nachprüfung (Mietkonto mit den neuen Zahlungen) nicht bezahlt ist.
 export type MarkPaidUnresolved = { tenancyId: string; tenantName: string; unitName: string; month: string; status: RentMonthStatus; openCents: number }
 // Ein Mietverhältnis, bei dem die neuen Zahlungen außerhalb der geplanten Monate etwas ändern, im Jahr der Ansicht oder
-// einem späteren bis heute (`year`). `recordingStart`: Das Konto des Objekts beginnt mit der frühesten erfassten
-// Mietzahlung, rückwirkende Zahlungen lassen bisher nicht erfasste Monate zählen. `shifted`: Zahlungen tilgen danach andere
+// einem späteren bis heute (`year`). `recordingStart`: Das Konto beginnt mit der frühesten erfassten Mietzahlung des
+// Objekts (je Mietverhältnis verschoben durch den Dauerauftrag zum Monatsende oder einen genannten Monat davor, #911),
+// rückwirkende Zahlungen lassen bisher nicht erfasste Monate zählen. `shifted`: Zahlungen tilgen danach andere
 // Monate (§ 366 BGB), ein Monat steht schlechter oder ein späterer ist besser gedeckt (Geld wandert in die Zukunft).
 // `beforeCents`/`afterCents`: der Rückstand (`arrearsCents`) in diesem Jahr vorher und nachher.
 export type MarkPaidAffectedReason = 'recordingStart' | 'shifted'
