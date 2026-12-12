@@ -16,7 +16,11 @@ Kurzfassung steht im [README](../README.md#funktionen).
    („Stellplatz oder Garage“): mit der Wohnung vermietet (in der Kaltmiete enthalten) oder als eigener Posten mit eigener
    Staffel. Der eigene Posten steht im Mietkonto im Soll, in der Steuer bei der Miete ohne Umlagen und nie in der
    Nebenkostenabrechnung; eine Mieterhöhung der Wohnung lässt ihn unverändert, zählt aber seine Erhöhungen bei
-   Wartefrist und Kappungsgrenze mit (Wohnung und Stellplatz sind ein Mietverhältnis, BGH VIII ZR 249/23). Personenzahl, Vorauszahlung, Kaltmiete und Pauschale werden als
+   Wartefrist und Kappungsgrenze mit (Wohnung und Stellplatz sind ein Mietverhältnis, BGH VIII ZR 249/23). Unter den
+   Wohnungen zeigt **„Belegung ansehen“** (bei mehreren Objekten auch „Belegung aller Objekte ansehen“), welche Einheiten
+   heute frei oder vermietet sind und seit oder ab wann, mit Filter nach Art und „Nur freie Einheiten“, und je Einheit
+   aufklappbar alle Mieter mit Zeitraum und Kaltmiete. „Notiz lesen“ in der Zeile öffnet die Notiz zum Mietverhältnis
+   ohne Formular, ebenso bei einer Notiz in den Unterlagen; „Bearbeiten“ führt ins Formular. Personenzahl, Vorauszahlung, Kaltmiete und Pauschale werden als
    **Staffel** geführt („ab X gilt Y“): Geburt, Auszug einzelner Personen oder
    Vorauszahlungs-Erhöhungen brauchen kein neues Mietverhältnis. Führst du deine Mieter in einer
    Tabelle, liest „Mietverhältnisse einlesen“ sie aus einer CSV-Datei ein (Spalten Wohnung, Mieter,

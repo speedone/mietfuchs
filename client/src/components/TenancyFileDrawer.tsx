@@ -1,5 +1,6 @@
 // Die Akte eines Mietverhältnisses (#192, #802, Entwurf 10.5): oben eine Zeile zur Kaution aus der Kautionsführung (#228)
-// mit Sprung dorthin, darunter „Dokumente (n)“ mit Liste und Ablage. Keine zweite Angabe zur Kaution.
+// mit Sprung dorthin, die Notiz des Mietverhältnisses zum Lesen (#886, „Notiz bearbeiten“ öffnet das Formular), darunter
+// „Dokumente (n)“ mit Liste und Ablage. Keine zweite Angabe zur Kaution.
 import { useCallback, useState } from 'react'
 import { api } from '../api'
 import { documentKindFor, subjectOptions } from '../documentForm'
@@ -13,7 +14,7 @@ import DocumentList from './DocumentList'
 import Drawer from './Drawer'
 import LoadGate from './LoadGate'
 
-export default function TenancyFileDrawer({ tenancy, unit, unitNoun = 'Wohnung', propertyId, propertyName, depositLine, onOpenDeposit, onClose }: {
+export default function TenancyFileDrawer({ tenancy, unit, unitNoun = 'Wohnung', propertyId, propertyName, depositLine, onOpenDeposit, onEditNote, onClose }: {
   tenancy: Tenancy
   unit: Pick<Unit, 'id' | 'name'> | undefined
   // #881: die Einheit nach ihrer Art am Einzug (`tenancyUnitWord`), ohne Angabe „Wohnung“ wie bisher.
@@ -23,6 +24,8 @@ export default function TenancyFileDrawer({ tenancy, unit, unitNoun = 'Wohnung',
   // Der Stand der Kaution in einem Satz (depositStateText), wie im Fenster „Kaution“.
   depositLine: string
   onOpenDeposit: () => void
+  // Öffnet das Formular des Mietverhältnisses (die Notiz steht dort)
+  onEditNote: () => void
   onClose: () => void
 }) {
   const [docs, setDocs] = useState<StoredDocument[]>([])
@@ -44,6 +47,13 @@ export default function TenancyFileDrawer({ tenancy, unit, unitNoun = 'Wohnung',
         <p className="m-0">{depositLine}</p>
         <div><button type="button" className="btn small secondary" onClick={onOpenDeposit}>Kaution führen</button></div>
       </section>
+      {(tenancy.notes ?? '').trim() !== '' && (
+        <section aria-label="Notiz" className="field-group">
+          <h3>Notiz</h3>
+          <p className="m-0 whitespace-pre-wrap">{tenancy.notes}</p>
+          <div><button type="button" className="btn small secondary" onClick={onEditNote}>Notiz bearbeiten</button></div>
+        </section>
+      )}
       <section aria-label="Dokumente" className="field-group">
         <div className="flex gap-2">
           <h3>Dokumente ({docs.length})</h3>
