@@ -13,6 +13,7 @@ import type { PeriodContext } from './period.ts'
 import { BROAD_CATEGORIES } from './allocation.ts'
 import { HEATING_CATEGORY } from './heating.ts'
 import { heatingKindOf } from './heatingKind.ts'
+import { WATER_CATEGORY } from './heatingModel.ts'
 
 export type DuplicateItem = Pick<CostItem, 'id' | 'period' | 'category' | 'description'> &
   Partial<Pick<CostItem, 'propertyId' | 'vendor' | 'invoiceFile' | 'amountCents' | 'sourceId' | 'serviceFrom' | 'serviceTo' | 'key' | 'directUnitId' | 'heatingPart' | 'invoiceDate' | 'fuelDeliveryId'>>
@@ -127,14 +128,49 @@ function heatingLinked(i: DuplicateItem, q: CostQuery): boolean {
   return mayBeFuel(i.heatingPart, i.description) && mayBeFuel(q.heatingPart, q.description)
 }
 
+// Unter „Wasser/Abwasser“ stehen meist zwei Rechnungen je Zeitraum (#895, Diskussion #867): Schmutzwasser (oft mit
+// Niederschlagswasser) nach Fläche auf dem Gebührenbescheid und Kaltwasser nach Zähler, nicht selten vom selben Versorger.
+// Die Rückfrage kam bei jeder zweiten, bei 60 Objekten 60 Mal. Wie bei der Heizung verbindet deshalb nur etwas
+// Gemeinsames, in dieser Reihenfolge: derselbe Betrag (≠ 0), ähnliche Beschreibung, dieselbe erkennbare Leistung, zuletzt
+// derselbe Rechnungssteller. Nur diese letzte Verbindung heben erkennbar verschiedene Leistungen (Schmutzwasser gegen
+// Kaltwasser vom selben Versorger) und ein verschiedener Schlüssel, wenn beide ihn kennen (die Belegbuchung und die
+// KI-Auswertung fragen ohne), wieder auf. Durchsicht von #895: Gingen die Ausschlüsse vor, verteilte jede falsch erkannte
+// Leistung und jeder Wechsel des Schlüssels (neue Wasserzähler: die Schätzung aus dem Vorjahr nach Fläche gegen die
+// Rechnung nach Zähler) still doppelt. Die Leistung kommt aus der Beschreibung: Eine Position, die Schmutz- und
+// Niederschlagswasser nennt, ist eine Leistung „Abwasser“ und trifft beide; ein Ergänzungsstrich („Frisch- und
+// Abwasser“) nennt beide Teile; ein alleinstehendes „Wasser“ („Wasser/Abwasser“, die Schätzung „Wasser 2026“) trifft
+// jede. Ohne erkennbare Leistung („Gebührenbescheid“, „Rechnung 4711“) verbinden nur Betrag, Beschreibung und Steller.
+type WaterService = 'fresh' | 'sewage' | 'rain'
+function waterServices(description: string | null | undefined): Set<WaterService> | null {
+  const s = (description ?? '').normalize('NFC').toLowerCase()
+  if (/(^|[^\p{L}])wasser($|[^\p{L}])/u.test(s)) return new Set(['fresh', 'sewage', 'rain'])
+  const out = new Set<WaterService>()
+  if (/frischwasser|kaltwasser|trinkwasser|(frisch|kalt|trink)\s*-|wasserbezug|wasserverbrauch|wasserversorgung|wasserlieferung/.test(s)) out.add('fresh')
+  if (/schmutz|abwasser|kanal|entwässer|entwaesser|siel/.test(s)) out.add('sewage')
+  if (/niederschlag|regenwasser|oberflächenwasser/.test(s)) out.add('rain')
+  return out.size > 0 ? out : null
+}
+function waterLinked(i: DuplicateItem, q: CostQuery): boolean {
+  if (i.amountCents != null && q.amountCents != null && i.amountCents !== 0 && i.amountCents === q.amountCents) return true
+  if (similar(i.description, q.description)) return true
+  const a = waterServices(i.description)
+  const b = waterServices(q.description)
+  if (a && b && [...a].some((x) => b.has(x))) return true
+  // Nur noch der Rechnungssteller könnte verbinden.
+  if (a && b) return false
+  if (i.key && q.key && i.key !== q.key) return false
+  return similar(i.vendor, q.vendor)
+}
+
 // Die schon erfassten Positionen, die dieselbe Rechnung sein könnten: dasselbe Objekt, derselbe
 // Zeitraum, dieselbe Kostenart, bei einer breiten Kostenart zusätzlich ähnliche Beschreibung oder
 // gleicher Rechnungssteller, und nie eine Gutschrift zu einer Rechnung oder umgekehrt. Nicht dazu
-// zählen Direktzuordnungen an verschiedene Wohnungen (`separateUnits`) und, bei der Heizung, was
-// nichts verbindet (`heatingLinked`). In der Reihenfolge der Liste.
+// zählen Direktzuordnungen an verschiedene Wohnungen (`separateUnits`) und, bei der Heizung und bei
+// Wasser/Abwasser, was nichts verbindet (`heatingLinked`, `waterLinked`). In der Reihenfolge der Liste.
 export function sameCostCandidates<T extends DuplicateItem>(items: readonly T[], q: CostQuery): T[] {
   const loose = LOOSE_CATEGORIES.includes(q.category)
   const heating = q.category === HEATING_CATEGORY
+  const water = q.category === WATER_CATEGORY
   return items.filter((i) =>
     i.id !== q.excludeId &&
     i.period === q.period &&
@@ -142,6 +178,7 @@ export function sameCostCandidates<T extends DuplicateItem>(items: readonly T[],
     !oppositeSign(i.amountCents, q.amountCents) &&
     !separateUnits(i, q) &&
     (!heating || heatingLinked(i, q)) &&
+    (!water || waterLinked(i, q)) &&
     (q.propertyId == null || i.propertyId == null || i.propertyId === q.propertyId) &&
     (!loose || similar(i.description, q.description) || similar(i.vendor, q.vendor)))
 }
