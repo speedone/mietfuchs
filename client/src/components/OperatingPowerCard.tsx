@@ -1,7 +1,7 @@
 // Karte „Betriebsstrom“ auf der Seite Heizkosten (Heizung PR 15, #212): Schätzung nach Leistung und
 // Heiztagen, gemessen oder selbst geschätzt, Vorschau, und Betriebsstrom samt Abzug mit einem Klick.
 import Card from '../components/Card'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, errorText, fmtEuro } from '../api'
 import { bookedOperatingPower, emptyOperatingPowerForm, generalItemOptions, operatingPowerPreview, operatingPowerRequest } from '../operatingPowerForm'
 import { operatingPowerRefusal } from '../../../shared/operatingPower.ts'
@@ -19,6 +19,7 @@ export default function OperatingPowerCard({ plant, view, rules, items, onBooked
 }) {
   const propertyId = useOptionalProperty()?.property?.id
   const [form, setForm] = useState(emptyOperatingPowerForm)
+  const addDevice = useRef<HTMLButtonElement>(null)
   const [busy, setBusy] = useState(false)
   // Eine angefangene Schätzung zählt als offenes Formular (#346, 7a); nach dem Buchen ist das Formular leer.
   useOpenWhenDiffers(form, emptyOperatingPowerForm())
@@ -118,11 +119,12 @@ export default function OperatingPowerCard({ plant, view, rules, items, onBooked
               {/* #891: Eine Zeile ohne Rückfrage entfernen (nichts gespeichert); die einzige bleibt, die Karte braucht ein Gerät. */}
               {form.devices.length > 1 && (
                 <button type="button" className="btn ghost danger-ghost" disabled={view.closed} aria-label={`Gerät ${d.label.trim() || i + 1} entfernen`}
-                  onClick={() => setForm({ ...form, devices: form.devices.filter((_, k) => k !== i) })}>Entfernen</button>
+                  onClick={() => { setForm({ ...form, devices: form.devices.filter((_, k) => k !== i) }); addDevice.current?.focus() }}>Entfernen</button>
               )}
             </div>
           ))}
-          <button type="button" className="btn secondary" disabled={view.closed} onClick={() => setForm({ ...form, devices: [...form.devices, { label: '', watts: '', hours: '', days: '' }] })}>+ weiteres Gerät</button>
+          {/* Durchsicht #891: Nach dem Entfernen verschwindet der Knopf; der Fokus geht hierher statt auf die Seite. */}
+          <button ref={addDevice} type="button" className="btn secondary" disabled={view.closed} onClick={() => setForm({ ...form, devices: [...form.devices, { label: '', watts: '', hours: '', days: '' }] })}>+ weiteres Gerät</button>
           <label className="field"><span>Heiztage</span><input inputMode="numeric" value={form.heatingDays} disabled={view.closed} onChange={(e) => setForm({ ...form, heatingDays: e.target.value })} /></label>
           <NoticeBox level="hint" action={<>
             Die Leistung steht auf dem Typenschild. Die Umwälzpumpe der Heizung läuft nur in der Heizzeit; eine Pumpe für das Warmwasser läuft auch im Sommer.
