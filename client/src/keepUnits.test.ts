@@ -18,4 +18,9 @@ describe('keepUnitsTogether (#894)', () => {
     expect(keepUnitsTogether('laut Einzelabrechnung')).toBe('laut Einzelabrechnung')
     expect(keepUnitsTogether('Direktzuordnung Wohnung 2')).toBe('Direktzuordnung Wohnung 2')
   })
+  it('Durchsicht: kein Kleben nach Ordnungszahl oder Datum mit Satzzeichen, ‰ bleibt bei der Zahl', () => {
+    expect(keepUnitsTogether('5. Mai 2025')).toBe('5. Mai 2025')
+    expect(keepUnitsTogether('bis 30.04., Raum')).toBe('bis 30.04., Raum')
+    expect(keepUnitsTogether('12 von 365 ‰ Gradtage')).toBe(`12${NB}von${NB}365${NB}‰ Gradtage`)
+  })
 })

@@ -5,8 +5,9 @@
 // Einheit (außer „bis“ und „von“, die Bereiche und Verhältnisse führen).
 const NBSP = ' '
 
-// Zahl in deutscher Schreibweise (1.095 / 12,5), danach ein Leerzeichen und ein Wort oder Zeichen wie % und ²
-const NUMBER_UNIT = /(\d[\d.,]*) (?=(?!bis\b|von\b)[\p{L}%°])/gu
+// Zahl in deutscher Schreibweise (1.095 / 12,5; endet auf eine Ziffer, Durchsicht: „5. Mai“ bleibt), danach ein
+// Leerzeichen und ein Wort oder Zeichen wie %, ‰ und ²
+const NUMBER_UNIT = /(\d+(?:[.,]\d+)*) (?=(?!bis\b|von\b)[\p{L}%°‰])/gu
 // „von“ vor einer Zahl („60 von 560“, „60 m² von 120 m²“)
 const OF = / von (?=\d)/gu
 
