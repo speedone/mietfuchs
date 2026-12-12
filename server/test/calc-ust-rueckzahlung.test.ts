@@ -24,3 +24,16 @@ test('#916: allein eine Rückzahlung im Jahr, Mieten erst danach: Vorauszahlung 
   assert.equal(c.prepayment.openGrossCents, 0)
   assert.deepEqual(codes(s), ['vat.prepayment-assumed'])
 })
+
+// Durchsicht #916, Muss 1: Führt das Objekt das Mietkonto schon seit einem früheren Jahr, ist es auch in einem Jahr geführt,
+// in dem nur eine Rückzahlung gebucht ist. Dann ist die Vorauszahlung nicht vereinnahmt, und die Rechnung darf sie nicht
+// absetzen (§ 14 Abs. 5 Satz 2 UStG); vorher galt sie als gezahlt, während das Mietkonto denselben Rückstand nannte.
+test('#916 Durchsicht: Mietkonto seit dem Vorjahr geführt, im Jahr nur eine Rückzahlung: Vorauszahlung offen', () => {
+  const s = settleWith([
+    { id: 'v', tenancyId: 't-laden', date: `${VAT_CASE_YEAR - 1}-12-03`, amountCents: 23800, kind: 'rent' },
+    { id: 'r', tenancyId: 't-laden', date: `${VAT_CASE_YEAR}-06-10`, amountCents: -30000, kind: 'rent' },
+  ])
+  const c = shop(s)
+  assert.deepEqual([c.prepayment.grossCents, c.prepayment.openGrossCents], [0, 285600])
+  assert.deepEqual(codes(s), ['vat.prepayment-unpaid'])
+})
