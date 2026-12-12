@@ -36,6 +36,7 @@ import Card from '../components/Card'
 import DepositDrawer from '../components/DepositDrawer'
 import { OccupancyEntry } from '../components/OccupancyDrawer'
 import NoteReader from '../components/NoteReader'
+import { DepositOverviewEntry } from '../components/DepositOverviewDrawer'
 import TenancyFileDrawer from '../components/TenancyFileDrawer'
 import RentIncreaseDrawer, { type RentIncreaseKept } from '../components/RentIncreaseDrawer'
 import VatConvertDrawer from '../components/VatConvertDrawer'
@@ -1027,6 +1028,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
             )}
           </>
         )}
+        {/* Übersicht der Kautionen (#886): je Mietverhältnis Ein- und Auszahlungen und Stand, Summe je Objekt */}
+        <DepositOverviewEntry hasTenancies={tenancies.length > 0} />
       </Card>
 
       <FocusTenancyRow jump={jump} />

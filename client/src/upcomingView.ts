@@ -23,6 +23,12 @@ import { dutyBundleCount, dutyBundleKey, type DutyItem } from '../../shared/duty
 
 // `overdue`: die Frist ist abgelaufen; `open`: zu erledigen; `info`: nur zur Kenntnis (Einwendungsfrist der Mieter,
 // Staffelstufe, mögliche Mieterhöhung, verstrichene Klagefrist).
+
+// Kaution nach einem Mietende am oder nach dem Übergang an einen Erwerber (#802): beide Wege, auch in der Übersicht der
+// Kautionen (#886, depositOverview.ts).
+export const DEPOSIT_ACQUIRER_ACTION = 'abrechnen oder dem Erwerber übergeben'
+export const DEPOSIT_ACQUIRER_TEXT = 'Ist der Mieter tatsächlich ausgezogen, bevor der Erwerber im Grundbuch eingetragen wurde, rechnen Sie die Kaution selbst ab. Wohnt er weiter, übergeben Sie sie dem Erwerber und belegen Sie die Übergabe; erhält der Mieter sie von ihm nicht, haften Sie weiter (§ 566a BGB; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Leitsatz a).'
+
 export type UpcomingLevel = 'overdue' | 'open' | 'info'
 const LEVEL_TEXT: Record<UpcomingLevel, string> = { overdue: 'abgelaufen', open: 'offen', info: 'zur Information' }
 
@@ -101,9 +107,9 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
       // Mietfuchs nicht (§ 566a BGB; BGH VIII ZR 219/06, Leitsatz a)
       if (item.acquirer) {
         return row('open', {
-          title: 'Kaution abrechnen oder dem Erwerber übergeben',
+          title: `Kaution ${DEPOSIT_ACQUIRER_ACTION}`,
           when: `Mietende am ${date}`,
-          detail: `Bei Ihnen liegen noch ${fmtEuro(item.balanceCents)} von ${item.tenantName}. Ist der Mieter tatsächlich ausgezogen, bevor der Erwerber im Grundbuch eingetragen wurde, rechnen Sie die Kaution selbst ab. Wohnt er weiter, übergeben Sie sie dem Erwerber und belegen Sie die Übergabe; erhält der Mieter sie von ihm nicht, haften Sie weiter (§ 566a BGB; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Leitsatz a).`,
+          detail: `Bei Ihnen liegen noch ${fmtEuro(item.balanceCents)} von ${item.tenantName}. ${DEPOSIT_ACQUIRER_TEXT}`,
           action: { label: 'Kaution öffnen', tab: 'stammdaten', focus: { kind: 'deposit', tenancyId: item.tenancyId } },
         })
       }
