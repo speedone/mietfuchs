@@ -13,6 +13,7 @@ import type { PeriodContext } from './period.ts'
 import { BROAD_CATEGORIES } from './allocation.ts'
 import { HEATING_CATEGORY } from './heating.ts'
 import { heatingKindOf } from './heatingKind.ts'
+import { WATER_CATEGORY } from './heatingModel.ts'
 
 export type DuplicateItem = Pick<CostItem, 'id' | 'period' | 'category' | 'description'> &
   Partial<Pick<CostItem, 'propertyId' | 'vendor' | 'invoiceFile' | 'amountCents' | 'sourceId' | 'serviceFrom' | 'serviceTo' | 'key' | 'directUnitId' | 'heatingPart' | 'invoiceDate' | 'fuelDeliveryId'>>
@@ -127,14 +128,45 @@ function heatingLinked(i: DuplicateItem, q: CostQuery): boolean {
   return mayBeFuel(i.heatingPart, i.description) && mayBeFuel(q.heatingPart, q.description)
 }
 
+// Unter „Wasser/Abwasser“ stehen meist zwei Rechnungen je Zeitraum (#895, Diskussion #867): Schmutzwasser (oft mit
+// Niederschlagswasser) nach Fläche auf dem Gebührenbescheid und Kaltwasser nach Zähler, nicht selten vom selben Versorger.
+// Die Rückfrage kam bei jeder zweiten, bei 60 Objekten 60 Mal. Wie bei der Heizung verbindet deshalb nur etwas
+// Gemeinsames: ähnliche Beschreibung, derselbe Rechnungssteller, derselbe Betrag (≠ 0) oder dieselbe erkennbare
+// Leistung. Keine Dublette sind zwei Positionen, die erkennbar verschiedene Leistungen nennen (Schmutzwasser gegen
+// Frischwasser, auch vom selben Versorger und mit demselben Betrag), und zwei mit verschiedenem Schlüssel, wenn beide
+// ihn kennen (die Belegbuchung und die KI-Auswertung fragen ohne). Die Leistung kommt aus der Beschreibung: Eine
+// Position, die Schmutz- und Niederschlagswasser nennt, ist eine Leistung „Abwasser“ und trifft beide; ein
+// alleinstehendes „Wasser“ („Wasser/Abwasser“, die Schätzung „Wasser 2026“) trifft jede. Ohne erkennbare Leistung
+// („Gebührenbescheid“, „Rechnung 4711“) verbinden nur Beschreibung, Steller und Betrag.
+type WaterService = 'fresh' | 'sewage' | 'rain'
+function waterServices(description: string | null | undefined): Set<WaterService> | null {
+  const s = (description ?? '').normalize('NFC').toLowerCase()
+  if (/(^|[^\p{L}])wasser($|[^\p{L}])/u.test(s)) return new Set(['fresh', 'sewage', 'rain'])
+  const out = new Set<WaterService>()
+  if (/frischwasser|kaltwasser|trinkwasser|wasserbezug|wasserverbrauch|wasserversorgung|wasserlieferung/.test(s)) out.add('fresh')
+  if (/schmutz|abwasser|kanal/.test(s)) out.add('sewage')
+  if (/niederschlag|regenwasser|oberflächenwasser/.test(s)) out.add('rain')
+  return out.size > 0 ? out : null
+}
+function waterLinked(i: DuplicateItem, q: CostQuery): boolean {
+  const a = waterServices(i.description)
+  const b = waterServices(q.description)
+  const sameService = !!a && !!b && [...a].some((x) => b.has(x))
+  if (a && b && !sameService) return false
+  if (i.key && q.key && i.key !== q.key) return false
+  if (sameService || similar(i.description, q.description) || similar(i.vendor, q.vendor)) return true
+  return i.amountCents != null && q.amountCents != null && i.amountCents !== 0 && i.amountCents === q.amountCents
+}
+
 // Die schon erfassten Positionen, die dieselbe Rechnung sein könnten: dasselbe Objekt, derselbe
 // Zeitraum, dieselbe Kostenart, bei einer breiten Kostenart zusätzlich ähnliche Beschreibung oder
 // gleicher Rechnungssteller, und nie eine Gutschrift zu einer Rechnung oder umgekehrt. Nicht dazu
-// zählen Direktzuordnungen an verschiedene Wohnungen (`separateUnits`) und, bei der Heizung, was
-// nichts verbindet (`heatingLinked`). In der Reihenfolge der Liste.
+// zählen Direktzuordnungen an verschiedene Wohnungen (`separateUnits`) und, bei der Heizung und bei
+// Wasser/Abwasser, was nichts verbindet (`heatingLinked`, `waterLinked`). In der Reihenfolge der Liste.
 export function sameCostCandidates<T extends DuplicateItem>(items: readonly T[], q: CostQuery): T[] {
   const loose = LOOSE_CATEGORIES.includes(q.category)
   const heating = q.category === HEATING_CATEGORY
+  const water = q.category === WATER_CATEGORY
   return items.filter((i) =>
     i.id !== q.excludeId &&
     i.period === q.period &&
@@ -142,6 +174,7 @@ export function sameCostCandidates<T extends DuplicateItem>(items: readonly T[],
     !oppositeSign(i.amountCents, q.amountCents) &&
     !separateUnits(i, q) &&
     (!heating || heatingLinked(i, q)) &&
+    (!water || waterLinked(i, q)) &&
     (q.propertyId == null || i.propertyId == null || i.propertyId === q.propertyId) &&
     (!loose || similar(i.description, q.description) || similar(i.vendor, q.vendor)))
 }

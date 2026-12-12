@@ -6,6 +6,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Wasser/Abwasser ([#895](https://github.com/speedone/mietfuchs/issues/895)): Bei zwei Positionen desselben Zeitraums, etwa
+  Schmutzwasser nach Fläche und Kaltwasser nach Zähler, fragt Mietfuchs bei der zweiten nicht mehr „schon erfasst …“,
+  auch wenn beide vom selben Versorger kommen. Gefragt wird nur noch, wenn Beschreibung, Rechnungssteller, Betrag oder die
+  genannte Leistung übereinstimmen; erkennbar verschiedene Leistungen und ein anderer Umlageschlüssel gelten nicht als
+  doppelt. Eine zweimal erfasste Rechnung und die Schätzung aus dem Vorjahr meldet Mietfuchs weiter.
+
 ## [0.22.0] – 2026-12-07
 
 ### Hinzugefügt

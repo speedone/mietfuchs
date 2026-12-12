@@ -392,3 +392,82 @@ test('Praxistest 0.22: zwei Heizöl-Lieferungen mit anderem Datum oder anderer L
   // Gas ist kein gelieferter Brennstoff: Abschläge gegen Jahresrechnung mit verschiedenen Daten fragen weiter.
   assert.equal(ask({ description: 'Gas Abschläge', amountCents: 165000, invoiceDate: '2025-12-01' }, { description: 'Jahresrechnung Gas', amountCents: 182000, invoiceDate: '2026-01-20' }), true)
 })
+
+// #895 (Diskussion #867): Unter „Wasser/Abwasser“ stehen meist zwei Rechnungen je Zeitraum, etwa Schmutzwasser (mit
+// Niederschlagswasser) nach Fläche auf dem Gebührenbescheid und Kaltwasser nach Zähler, oft vom selben Versorger. Bei
+// jeder zweiten kam „schon erfasst … verknüpfen oder bewusst als neue Position anlegen“, bei 60 Objekten 60 Mal. Wie
+// bei der Heizung verbindet nur noch etwas Gemeinsames (Beschreibung, Rechnungssteller, Betrag, dieselbe Leistung);
+// erkennbar verschiedene Leistungen und ein anderer Schlüssel sind keine Dublette. Die echte Doppelerfassung und die
+// Schätzung aus dem Vorjahr fragen weiter.
+test('#895: Wasser/Abwasser fragt nur, wenn etwas die Positionen verbindet', () => {
+  const P = calendarPeriod(2026)
+  const WASSER = 'Wasser/Abwasser'
+  const faelle: { fall: string; vorhanden: Partial<DuplicateItem>; neu: Partial<Parameters<typeof sameCostCandidates>[1]>; fragt: boolean }[] = [
+    { fall: 'Schmutzwasser gegen Kaltwasser, gleicher Versorger', fragt: false,
+      vorhanden: { description: 'Schmutzwassergebühren', vendor: 'Stadtwerke Musterstadt', amountCents: 98835, key: 'area' },
+      neu: { description: 'Kaltwasser', vendor: 'Stadtwerke Musterstadt', amountCents: 64210, key: 'meter' } },
+    { fall: 'Schmutzwasser gegen Kaltwasser, gleicher Versorger, ohne Schlüssel', fragt: false,
+      vorhanden: { description: 'Schmutzwassergebühren', vendor: 'Stadtwerke Musterstadt', amountCents: 98835 },
+      neu: { description: 'Kaltwasser Verbrauch', vendor: 'Stadtwerke Musterstadt', amountCents: 64210 } },
+    { fall: 'Schmutz- und Niederschlagswasser gegen Frischwasser', fragt: false,
+      vorhanden: { description: 'Schmutz- und Niederschlagswasser', vendor: 'Stadt Musterstadt', amountCents: 98835 },
+      neu: { description: 'Frischwasser', vendor: 'Stadt Musterstadt', amountCents: 64210 } },
+    { fall: 'Niederschlagswasser gegen Trinkwasser', fragt: false,
+      vorhanden: { description: 'Niederschlagswassergebühr', vendor: 'Stadt Musterstadt', amountCents: 21000 },
+      neu: { description: 'Trinkwasser', vendor: 'Stadt Musterstadt', amountCents: 64210 } },
+    { fall: 'Schmutzwasser gegen Niederschlagswasser', fragt: false,
+      vorhanden: { description: 'Schmutzwasser', vendor: 'Stadt Musterstadt', amountCents: 77835 },
+      neu: { description: 'Niederschlagswasser', vendor: 'Stadt Musterstadt', amountCents: 21000 } },
+    { fall: 'verschiedene Beschreibung und Steller, anderer Betrag', fragt: false,
+      vorhanden: { description: 'Gebührenbescheid', vendor: 'Stadt Musterstadt', amountCents: 98835 },
+      neu: { description: 'Jahresrechnung', vendor: 'Wasserverband Nord', amountCents: 64210 } },
+    { fall: 'gleiche Beschreibung, anderer Schlüssel', fragt: false,
+      vorhanden: { description: 'Wassergebühren', amountCents: 98835, key: 'area' },
+      neu: { description: 'Wassergebühren', amountCents: 64210, key: 'meter' } },
+    { fall: 'zweimal dieselbe Kaltwasser-Rechnung', fragt: true,
+      vorhanden: { description: 'Kaltwasser', vendor: 'Stadtwerke Musterstadt', amountCents: 64210, key: 'meter' },
+      neu: { description: 'Kaltwasser', vendor: 'Stadtwerke Musterstadt', amountCents: 64210, key: 'meter' } },
+    { fall: 'dieselbe Rechnung, von Hand und aus dem Beleg anders beschrieben', fragt: true,
+      vorhanden: { description: 'Rechnung 4711', amountCents: 64210 },
+      neu: { description: 'Kaltwasser', vendor: 'Stadtwerke Musterstadt', amountCents: 64210 } },
+    { fall: 'gleicher Steller und gleiche Leistung, anderer Betrag (brutto gegen netto)', fragt: true,
+      vorhanden: { description: 'Frischwasser 2026', vendor: 'Stadtwerke Musterstadt', amountCents: 60000 },
+      neu: { description: 'Wasserbezug laut Zähler', vendor: 'Stadtwerke Musterstadt', amountCents: 64210 } },
+    { fall: 'dieselbe Leistung, anders benannt und anderer Steller', fragt: true,
+      vorhanden: { description: 'Kaltwasser 2026', vendor: 'Stadtwerke', amountCents: 60000 },
+      neu: { description: 'Trinkwasser Jahresabrechnung', vendor: 'SW Musterstadt GmbH', amountCents: 64210 } },
+    { fall: 'Schätzung aus dem Vorjahr „Wasser“ gegen neue Rechnung „Wasser“', fragt: true,
+      vorhanden: { description: 'Wasser 2026', amountCents: 0, key: 'persons' },
+      neu: { description: 'Wasser', vendor: 'Stadtwerke Musterstadt', amountCents: 64210 } },
+    { fall: 'Schätzung „Wasser/Abwasser“ (alles) gegen Schmutzwasser', fragt: true,
+      vorhanden: { description: 'Wasser/Abwasser 2026', amountCents: 150000 },
+      neu: { description: 'Schmutzwasser', vendor: 'Stadt Musterstadt', amountCents: 98835 } },
+    { fall: 'Abwasser gegen Schmutz- und Niederschlagswasser (dieselbe Leistung)', fragt: true,
+      vorhanden: { description: 'Abwasser', amountCents: 90000 },
+      neu: { description: 'Schmutz- und Niederschlagswasser', vendor: 'Stadt Musterstadt', amountCents: 98835 } },
+    { fall: 'gleicher Betrag, gleicher Versorger, verschiedene Leistung', fragt: false,
+      vorhanden: { description: 'Schmutzwasser', vendor: 'Stadtwerke Musterstadt', amountCents: 64210 },
+      neu: { description: 'Kaltwasser', vendor: 'Stadtwerke Musterstadt', amountCents: 64210 } },
+    { fall: 'Gutschrift gegen Rechnung derselben Leistung', fragt: false,
+      vorhanden: { description: 'Kaltwasser', vendor: 'Stadtwerke Musterstadt', amountCents: 64210 },
+      neu: { description: 'Kaltwasser Gutschrift', vendor: 'Stadtwerke Musterstadt', amountCents: -5745 } },
+    { fall: 'zwei Gutschriften derselben Leistung', fragt: true,
+      vorhanden: { description: 'Gutschrift Kaltwasser', vendor: 'Stadtwerke Musterstadt', amountCents: -5745 },
+      neu: { description: 'Gutschrift Kaltwasser', vendor: 'Stadtwerke Musterstadt', amountCents: -5745 } },
+  ]
+  for (const f of faelle) {
+    const found = sameCostCandidates([item({ period: P, category: WASSER, ...f.vorhanden })], { period: P, category: WASSER, ...f.neu })
+    assert.equal(found.length > 0, f.fragt, f.fall)
+  }
+})
+
+test('#895: der Hinweis meldet Schmutzwasser und Kaltwasser nicht, eine doppelt erfasste Rechnung weiter', () => {
+  const P = calendarPeriod(2026)
+  const WASSER = 'Wasser/Abwasser'
+  const vorjahr = [item({ period: calendarPeriod(2025), category: WASSER, description: 'Schmutzwassergebühren', vendor: 'Stadtwerke Musterstadt' })]
+  const schmutz = item({ period: P, category: WASSER, description: 'Schmutzwassergebühren', vendor: 'Stadtwerke Musterstadt', amountCents: 98835, key: 'area', invoiceFile: 's.pdf' })
+  const kalt = item({ period: P, category: WASSER, description: 'Kaltwasser', vendor: 'Stadtwerke Musterstadt', amountCents: 64210, key: 'meter' })
+  assert.deepEqual(possibleDuplicates([schmutz, kalt], calendarContext(2026), vorjahr), [])
+  const nochmal = { ...kalt, id: 'kalt-2', invoiceFile: 'k.pdf' }
+  assert.deepEqual(possibleDuplicates([schmutz, kalt, nochmal], calendarContext(2026), vorjahr).map((g) => g.map((i) => i.id)), [[kalt.id, nochmal.id]])
+})
