@@ -421,9 +421,24 @@ test('#895: Wasser/Abwasser fragt nur, wenn etwas die Positionen verbindet', () 
     { fall: 'verschiedene Beschreibung und Steller, anderer Betrag', fragt: false,
       vorhanden: { description: 'Gebührenbescheid', vendor: 'Stadt Musterstadt', amountCents: 98835 },
       neu: { description: 'Jahresrechnung', vendor: 'Wasserverband Nord', amountCents: 64210 } },
-    { fall: 'gleiche Beschreibung, anderer Schlüssel', fragt: false,
+    { fall: 'gleiche Beschreibung, anderer Schlüssel (neue Zähler: Fläche wird Zähler)', fragt: true,
       vorhanden: { description: 'Wassergebühren', amountCents: 98835, key: 'area' },
       neu: { description: 'Wassergebühren', amountCents: 64210, key: 'meter' } },
+    { fall: 'Entwässerungsgebühr gegen Kaltwasser, gleicher Versorger', fragt: false,
+      vorhanden: { description: 'Entwässerungsgebühr', vendor: 'Stadtwerke Musterstadt', amountCents: 98835 },
+      neu: { description: 'Kaltwasser', vendor: 'Stadtwerke Musterstadt', amountCents: 64210 } },
+    { fall: 'Sielbenutzungsgebühr gegen Trinkwasser, gleicher Versorger', fragt: false,
+      vorhanden: { description: 'Sielbenutzungsgebühr', vendor: 'Stadtwerke Musterstadt', amountCents: 98835 },
+      neu: { description: 'Trinkwasser', vendor: 'Stadtwerke Musterstadt', amountCents: 64210 } },
+    { fall: 'Schmutzwasser gegen Kaltwasser, gleicher Versorger, anderer Schlüssel', fragt: false,
+      vorhanden: { description: 'Schmutzwasser', vendor: 'Stadtwerke Musterstadt', amountCents: 98835, key: 'area' },
+      neu: { description: 'Kaltwasser', vendor: 'Stadtwerke Musterstadt', amountCents: 64210, key: 'meter' } },
+    { fall: 'unbekannte Leistung, gleicher Versorger, anderer Schlüssel', fragt: false,
+      vorhanden: { description: 'Gebührenbescheid', vendor: 'Stadtwerke Musterstadt', amountCents: 98835, key: 'area' },
+      neu: { description: 'Jahresrechnung', vendor: 'Stadtwerke Musterstadt', amountCents: 64210, key: 'meter' } },
+    { fall: 'unbekannte Leistung, gleicher Versorger', fragt: true,
+      vorhanden: { description: 'Gebührenbescheid', vendor: 'Stadtwerke Musterstadt', amountCents: 98835 },
+      neu: { description: 'Jahresrechnung', vendor: 'Stadtwerke Musterstadt', amountCents: 64210 } },
     { fall: 'zweimal dieselbe Kaltwasser-Rechnung', fragt: true,
       vorhanden: { description: 'Kaltwasser', vendor: 'Stadtwerke Musterstadt', amountCents: 64210, key: 'meter' },
       neu: { description: 'Kaltwasser', vendor: 'Stadtwerke Musterstadt', amountCents: 64210, key: 'meter' } },
@@ -445,7 +460,7 @@ test('#895: Wasser/Abwasser fragt nur, wenn etwas die Positionen verbindet', () 
     { fall: 'Abwasser gegen Schmutz- und Niederschlagswasser (dieselbe Leistung)', fragt: true,
       vorhanden: { description: 'Abwasser', amountCents: 90000 },
       neu: { description: 'Schmutz- und Niederschlagswasser', vendor: 'Stadt Musterstadt', amountCents: 98835 } },
-    { fall: 'gleicher Betrag, gleicher Versorger, verschiedene Leistung', fragt: false,
+    { fall: 'gleicher Betrag, gleicher Versorger, verschiedene Leistung (Betrag geht vor)', fragt: true,
       vorhanden: { description: 'Schmutzwasser', vendor: 'Stadtwerke Musterstadt', amountCents: 64210 },
       neu: { description: 'Kaltwasser', vendor: 'Stadtwerke Musterstadt', amountCents: 64210 } },
     { fall: 'Gutschrift gegen Rechnung derselben Leistung', fragt: false,
@@ -470,4 +485,21 @@ test('#895: der Hinweis meldet Schmutzwasser und Kaltwasser nicht, eine doppelt 
   assert.deepEqual(possibleDuplicates([schmutz, kalt], calendarContext(2026), vorjahr), [])
   const nochmal = { ...kalt, id: 'kalt-2', invoiceFile: 'k.pdf' }
   assert.deepEqual(possibleDuplicates([schmutz, kalt, nochmal], calendarContext(2026), vorjahr).map((g) => g.map((i) => i.id)), [[kalt.id, nochmal.id]])
+})
+
+// Durchsicht von #895: Ein Ergänzungsstrich („Frisch- und Abwasser“) nennt auch Frischwasser; und die Schätzung aus dem
+// Vorjahr nach Fläche gegen die Rechnung nach Zähler (neue Wasserzähler) muss gefunden werden, im Formular und im Hinweis.
+test('#895: Ergänzungsstrich nennt Frischwasser, Schätzung nach Fläche gegen Rechnung nach Zähler fragt', () => {
+  const P = calendarPeriod(2026)
+  const WASSER = 'Wasser/Abwasser'
+  for (const description of ['Frisch- und Abwasser', 'Kalt- und Abwasser', 'Trink- und Schmutzwasser', 'Frisch-/Abwasser']) {
+    const found = sameCostCandidates([item({ period: P, category: WASSER, description, vendor: 'Stadtwerke Musterstadt', amountCents: 150000 })],
+      { period: P, category: WASSER, description: 'Frischwasser', vendor: 'Stadtwerke Musterstadt', amountCents: 162045 })
+    assert.equal(found.length, 1, description)
+  }
+  const vorjahr = [item({ period: calendarPeriod(2025), category: WASSER, description: 'Wasser/Abwasser 2025', vendor: 'Stadtwerke Musterstadt', amountCents: 150000, key: 'area' })]
+  const schaetzung = item({ period: P, category: WASSER, description: 'Wasser/Abwasser 2026', vendor: 'Stadtwerke Musterstadt', amountCents: 150000, key: 'area' })
+  const rechnung = item({ period: P, category: WASSER, description: 'Wasser/Abwasser 2026', vendor: 'Stadtwerke Musterstadt', amountCents: 162045, key: 'meter', invoiceFile: 'r.pdf' })
+  assert.equal(sameCostCandidates([schaetzung], { period: P, category: WASSER, description: rechnung.description, vendor: rechnung.vendor, amountCents: rechnung.amountCents, key: 'meter' }).length, 1)
+  assert.deepEqual(possibleDuplicates([schaetzung, rechnung], calendarContext(2026), vorjahr).map((g) => g.map((i) => i.id)), [[schaetzung.id, rechnung.id]])
 })

@@ -131,31 +131,35 @@ function heatingLinked(i: DuplicateItem, q: CostQuery): boolean {
 // Unter „Wasser/Abwasser“ stehen meist zwei Rechnungen je Zeitraum (#895, Diskussion #867): Schmutzwasser (oft mit
 // Niederschlagswasser) nach Fläche auf dem Gebührenbescheid und Kaltwasser nach Zähler, nicht selten vom selben Versorger.
 // Die Rückfrage kam bei jeder zweiten, bei 60 Objekten 60 Mal. Wie bei der Heizung verbindet deshalb nur etwas
-// Gemeinsames: ähnliche Beschreibung, derselbe Rechnungssteller, derselbe Betrag (≠ 0) oder dieselbe erkennbare
-// Leistung. Keine Dublette sind zwei Positionen, die erkennbar verschiedene Leistungen nennen (Schmutzwasser gegen
-// Frischwasser, auch vom selben Versorger und mit demselben Betrag), und zwei mit verschiedenem Schlüssel, wenn beide
-// ihn kennen (die Belegbuchung und die KI-Auswertung fragen ohne). Die Leistung kommt aus der Beschreibung: Eine
-// Position, die Schmutz- und Niederschlagswasser nennt, ist eine Leistung „Abwasser“ und trifft beide; ein
-// alleinstehendes „Wasser“ („Wasser/Abwasser“, die Schätzung „Wasser 2026“) trifft jede. Ohne erkennbare Leistung
-// („Gebührenbescheid“, „Rechnung 4711“) verbinden nur Beschreibung, Steller und Betrag.
+// Gemeinsames, in dieser Reihenfolge: derselbe Betrag (≠ 0), ähnliche Beschreibung, dieselbe erkennbare Leistung, zuletzt
+// derselbe Rechnungssteller. Nur diese letzte Verbindung heben erkennbar verschiedene Leistungen (Schmutzwasser gegen
+// Kaltwasser vom selben Versorger) und ein verschiedener Schlüssel, wenn beide ihn kennen (die Belegbuchung und die
+// KI-Auswertung fragen ohne), wieder auf. Durchsicht von #895: Gingen die Ausschlüsse vor, verteilte jede falsch erkannte
+// Leistung und jeder Wechsel des Schlüssels (neue Wasserzähler: die Schätzung aus dem Vorjahr nach Fläche gegen die
+// Rechnung nach Zähler) still doppelt. Die Leistung kommt aus der Beschreibung: Eine Position, die Schmutz- und
+// Niederschlagswasser nennt, ist eine Leistung „Abwasser“ und trifft beide; ein Ergänzungsstrich („Frisch- und
+// Abwasser“) nennt beide Teile; ein alleinstehendes „Wasser“ („Wasser/Abwasser“, die Schätzung „Wasser 2026“) trifft
+// jede. Ohne erkennbare Leistung („Gebührenbescheid“, „Rechnung 4711“) verbinden nur Betrag, Beschreibung und Steller.
 type WaterService = 'fresh' | 'sewage' | 'rain'
 function waterServices(description: string | null | undefined): Set<WaterService> | null {
   const s = (description ?? '').normalize('NFC').toLowerCase()
   if (/(^|[^\p{L}])wasser($|[^\p{L}])/u.test(s)) return new Set(['fresh', 'sewage', 'rain'])
   const out = new Set<WaterService>()
-  if (/frischwasser|kaltwasser|trinkwasser|wasserbezug|wasserverbrauch|wasserversorgung|wasserlieferung/.test(s)) out.add('fresh')
-  if (/schmutz|abwasser|kanal/.test(s)) out.add('sewage')
+  if (/frischwasser|kaltwasser|trinkwasser|(frisch|kalt|trink)\s*-|wasserbezug|wasserverbrauch|wasserversorgung|wasserlieferung/.test(s)) out.add('fresh')
+  if (/schmutz|abwasser|kanal|entwässer|entwaesser|siel/.test(s)) out.add('sewage')
   if (/niederschlag|regenwasser|oberflächenwasser/.test(s)) out.add('rain')
   return out.size > 0 ? out : null
 }
 function waterLinked(i: DuplicateItem, q: CostQuery): boolean {
+  if (i.amountCents != null && q.amountCents != null && i.amountCents !== 0 && i.amountCents === q.amountCents) return true
+  if (similar(i.description, q.description)) return true
   const a = waterServices(i.description)
   const b = waterServices(q.description)
-  const sameService = !!a && !!b && [...a].some((x) => b.has(x))
-  if (a && b && !sameService) return false
+  if (a && b && [...a].some((x) => b.has(x))) return true
+  // Nur noch der Rechnungssteller könnte verbinden.
+  if (a && b) return false
   if (i.key && q.key && i.key !== q.key) return false
-  if (sameService || similar(i.description, q.description) || similar(i.vendor, q.vendor)) return true
-  return i.amountCents != null && q.amountCents != null && i.amountCents !== 0 && i.amountCents === q.amountCents
+  return similar(i.vendor, q.vendor)
 }
 
 // Die schon erfassten Positionen, die dieselbe Rechnung sein könnten: dasselbe Objekt, derselbe

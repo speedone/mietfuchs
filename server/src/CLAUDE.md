@@ -2184,10 +2184,13 @@ verschiedenem Rechnungssteller, nicht ähnlicher Beschreibung und anderem Betrag
 Wartung und Reparatur weiter. Zwei Lieferungen eines gelieferten Brennstoffs (Heizöl, Pellets, Flüssiggas, Holz, Kohle)
 mit verschiedenem Betrag verbindet nichts außer demselben Betrag, wenn beide verschiedene Rechnungsdaten tragen oder mit
 verschiedenen Lieferungen verknüpft sind (`separateDeliveries`, Praxistest 0.22); die Schätzung aus dem Vorjahr hat beides
-nicht und fragt weiter. „Wasser/Abwasser“ verbindet seit #895 ebenfalls nur, was etwas gemeinsam hat (`waterLinked`:
-ähnliche Beschreibung, Rechnungssteller, Betrag ≠ 0 oder dieselbe Leistung nach `waterServices`); erkennbar verschiedene
-Leistungen (Schmutzwasser/Abwasser, Frischwasser/Kaltwasser/Trinkwasser, Niederschlagswasser) und, wenn beide ihn kennen,
-ein anderer Schlüssel sind keine Dublette, ein alleinstehendes „Wasser“ trifft jede Leistung. Die Regel findet nur Kandidaten, entscheiden tut der Vermieter. Sie fragen
+nicht und fragt weiter. „Wasser/Abwasser“ verbindet seit #895 ebenfalls nur, was etwas gemeinsam hat (`waterLinked`),
+in dieser Reihenfolge: Betrag ≠ 0, ähnliche Beschreibung, dieselbe Leistung nach `waterServices` (Frisch-/Kalt-/
+Trinkwasser, Schmutzwasser/Abwasser/Entwässerung, Niederschlagswasser; Ergänzungsstrich zählt, ein alleinstehendes
+„Wasser“ trifft jede), zuletzt der Rechnungssteller. Nur ihn heben erkennbar verschiedene Leistungen und, wenn beide ihn
+kennen, ein anderer Schlüssel wieder auf (Durchsicht von #895: die Schätzung nach Fläche gegen die Rechnung nach Zähler
+fragt weiter).
+Die Regel findet nur Kandidaten, entscheiden tut der Vermieter. Sie fragen
 `alreadyCarried`, der Vorschlag jeder Zeile einer Auswertung (`describeAssessment`, nicht vorab
 angehakt), das Kostenformular beim Anlegen („Stattdessen … bearbeiten“) und der Hinweis
 `cost.possible-duplicate`. Dieser kommt nur, wenn eine Position der Gruppe keinen Beleg hat und
