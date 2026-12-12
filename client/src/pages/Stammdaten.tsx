@@ -1029,7 +1029,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
           </>
         )}
         {/* Übersicht der Kautionen (#886): je Mietverhältnis Ein- und Auszahlungen und Stand, Summe je Objekt */}
-        {tenancies.length > 0 && <DepositOverviewEntry />}
+        <DepositOverviewEntry hasTenancies={tenancies.length > 0} />
       </Card>
 
       <FocusTenancyRow jump={jump} />

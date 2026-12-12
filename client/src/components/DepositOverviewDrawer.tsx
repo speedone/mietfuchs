@@ -6,7 +6,7 @@
 import { Fragment, useCallback, useMemo, useState } from 'react'
 import { api, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { DEPOSIT_DEADLINE_TEXT } from '../depositForm'
-import { depositOverview, type DepositOverviewRow, type DepositOverviewTotals } from '../depositOverview'
+import { DEPOSIT_ATTENTION_LABELS, depositOverview, type DepositOverviewRow, type DepositOverviewTotals } from '../depositOverview'
 import { localToday } from '../periodForm'
 import { useProperty, withProperty } from '../property'
 import { isArchived } from '../../../shared/archive.ts'
@@ -22,6 +22,7 @@ export type DepositOverviewScope = 'property' | 'all'
 // `error`: Das Objekt ließ sich nicht laden (Satz des Servers); die übrigen stehen trotzdem da.
 type Part = { id: string; name: string; rows: DepositOverviewRow[]; totals: DepositOverviewTotals | null; error: string | null }
 
+const tenants = (n: number): string => (n === 1 ? 'Mieter' : 'Mietern')
 const money = (cents: number | null) => (cents === null ? '' : <span className="nowrap">{fmtEuro(cents)}</span>)
 
 function DepositTable({ part }: { part: Part }) {
@@ -35,7 +36,7 @@ function DepositTable({ part }: { part: Part }) {
       <Table aria-label={`Kautionen, ${part.name}`} className="stacked">
         <thead>
           <tr>
-            <th>Mieter</th><th>Vereinbart</th><th className="num">Eingegangen</th><th className="num">Zinsen</th>
+            <th>Mieter</th><th>Vereinbart</th><th className="num">Eingegangen</th><th className="num">Erträge</th>
             <th className="num">Verrechnet oder ausgezahlt</th><th className="num">Stand</th><th>Status</th><th><span className="sr-only">Buchungen</span></th>
           </tr>
         </thead>
@@ -56,12 +57,12 @@ function DepositTable({ part }: { part: Part }) {
                     {r.formLabel && <div className="muted cell-sub">{r.formLabel}</div>}
                   </td>
                   <td data-label="Eingegangen" className="num">{money(r.receivedCents)}</td>
-                  <td data-label="Zinsen" className="num">{money(r.interestCents)}</td>
-                  <td data-label="Verrechnet oder ausgezahlt" className="num">{r.outCents === null ? '' : money(-r.outCents)}</td>
+                  <td data-label="Erträge" className="num">{money(r.interestCents)}</td>
+                  <td data-label="Verrechnet oder ausgezahlt" className="num">{money(r.outCents)}</td>
                   <td data-label="Stand" className="num">{r.balanceCents !== null ? money(r.balanceCents) : <span className="muted">keine Buchung</span>}</td>
                   <td data-label="Status">
                     <span className={`badge ${r.statusLabel === 'erhalten' ? 'green' : 'gray'}`}>{r.statusLabel}</span>
-                    {r.highlight && <>{' '}<span className="badge amber">abrechnen</span></>}
+                    {r.attention && <>{' '}<span className="badge amber">{DEPOSIT_ATTENTION_LABELS[r.attention]}</span></>}
                     {r.notes.map((n) => <div key={n} className="muted cell-sub">{n}</div>)}
                   </td>
                   <td>
@@ -72,7 +73,7 @@ function DepositTable({ part }: { part: Part }) {
                   </td>
                 </tr>
                 {shown && (
-                  <tr id={detailId}>
+                  <tr id={detailId} className="row-notices">
                     <td colSpan={8}>
                       <Table aria-label={`Kautionsbuchungen von ${r.tenantName}`} className="stacked">
                         <thead><tr><th>Datum</th><th>Art</th><th className="num">Betrag</th><th>Notiz</th></tr></thead>
@@ -96,19 +97,21 @@ function DepositTable({ part }: { part: Part }) {
         </tbody>
         <tfoot>
           <tr>
-            <td data-label="Mieter"><strong>Summe</strong></td>
+            <td data-label="Mieter"><strong>Summe</strong> <span className="muted">laut Buchungen</span></td>
             <td data-label="Vereinbart">{totals.agreedOpenCents > 0 && <><span className="muted">laufend:</span> {money(totals.agreedOpenCents)}</>}</td>
             <td data-label="Eingegangen" className="num">{money(totals.receivedCents)}</td>
-            <td data-label="Zinsen" className="num">{money(totals.interestCents)}</td>
-            <td data-label="Verrechnet oder ausgezahlt" className="num">{money(-totals.outCents)}</td>
-            <td data-label="Stand" className="num"><strong>{money(totals.balanceCents)}</strong></td>
+            <td data-label="Erträge" className="num">{money(totals.interestCents)}</td>
+            <td data-label="Verrechnet oder ausgezahlt" className="num">{money(totals.outCents)}</td>
+            <td data-label="Stand laut Buchungen" className="num"><strong>{money(totals.balanceCents)}</strong></td>
             <td colSpan={2} />
           </tr>
         </tfoot>
       </Table>
       <p className="m-0">
-        Bei Ihnen liegen {money(totals.balanceCents)}.
-        {totals.unsettledCount > 0 && <> Davon bei {totals.unsettledCount} ausgezogenen {totals.unsettledCount === 1 ? 'Mieter' : 'Mietern'} noch nicht abgerechnet: {money(totals.unsettledCents)}.</>}
+        Laut den Kautionsbuchungen liegen bei Ihnen {money(totals.balanceCents)}.
+        {totals.unsettledCount > 0 && <> Davon bei {totals.unsettledCount} ausgezogenen {tenants(totals.unsettledCount)} noch nicht abgerechnet: {money(totals.unsettledCents)}{totals.uncertainCount > 0 ? <>; bei {totals.uncertainCount} weiteren ohne Buchung ungewiss.</> : '.'}</>}
+        {totals.unsettledCount === 0 && totals.uncertainCount > 0 && <> Bei {totals.uncertainCount} ausgezogenen {tenants(totals.uncertainCount)} ohne Buchung ist ungewiss, ob die Kaution abgerechnet ist.</>}
+        {totals.storedHeldCount > 0 && <> Dazu {totals.storedHeldCount} {totals.storedHeldCount === 1 ? 'Kaution' : 'Kautionen'} ohne Buchung, laut Stammdaten erhalten oder teilweise erhalten (vereinbart {money(totals.storedHeldAgreedCents)}).</>}
       </p>
       {totals.unsettledCount > 0 && <p className="muted m-0">{DEPOSIT_DEADLINE_TEXT}</p>}
     </>
@@ -117,27 +120,30 @@ function DepositTable({ part }: { part: Part }) {
 
 export default function DepositOverviewDrawer({ scope, onClose }: { scope: DepositOverviewScope; onClose: () => void }) {
   const { properties, property } = useProperty()
-  const sources = useMemo(() => (scope === 'all' ? properties.filter((p) => !isArchived(p)) : property ? [property] : []), [scope, properties, property])
+  // „Alle Objekte“ nimmt archivierte mit; sie stehen nur da, solange dort Kautionsgeld liegt oder etwas zu tun ist.
+  const sources = useMemo(() => (scope === 'all' ? properties : property ? [property] : []), [scope, properties, property])
   const [parts, setParts] = useState<Part[]>([])
   const load = useCallback(async (signal: AbortSignal) => {
     const today = localToday()
     // Je Objekt für sich: Ein Objekt, das sich nicht laden lässt, steht mit seinem Satz da.
-    const loaded = await Promise.all(sources.map(async (p): Promise<Part> => {
+    const loaded = await Promise.all(sources.map(async (p): Promise<Part & { archived: boolean }> => {
+      const archived = isArchived(p)
+      const name = archived ? `${p.name} (archiviert)` : p.name
       try {
         const [units, tenancies, entries] = await Promise.all([
           api<Unit[]>(withProperty('/api/units', p.id), { signal }),
           api<Tenancy[]>(withProperty('/api/tenancies', p.id), { signal }),
           api<DepositEntry[]>(withProperty('/api/deposit-entries', p.id), { signal }),
         ])
-        const { rows, totals } = depositOverview(tenancies, units, entries, today)
-        return { id: p.id, name: p.name, rows, totals, error: null }
+        const { rows, totals } = depositOverview(tenancies, units, entries, today, p)
+        return { id: p.id, name, rows, totals, error: null, archived }
       } catch (e) {
         if (signal.aborted) throw e
-        return { id: p.id, name: p.name, rows: [], totals: null, error: loadErrorText(e) }
+        return { id: p.id, name, rows: [], totals: null, error: loadErrorText(e), archived }
       }
     }))
     if (signal.aborted) return
-    setParts(loaded)
+    setParts(loaded.filter((part) => !part.archived || part.rows.some((r) => (r.balanceCents ?? 0) > 0 || r.attention !== null)))
   }, [sources])
   const { state, retry } = useLoad(load)
   return (
@@ -173,13 +179,16 @@ export function DepositOverviewLauncher({ scope, label }: { scope: DepositOvervi
   )
 }
 
-// Die Zeile unter den Tabellen der Mietverhältnisse.
-export function DepositOverviewEntry() {
+// Die Zeile unter den Tabellen der Mietverhältnisse. „Kautionen ansehen“ nur mit Mietverhältnissen im gewählten Objekt,
+// „aller Objekte“ ab zwei nicht archivierten Objekten auch ohne.
+export function DepositOverviewEntry({ hasTenancies }: { hasTenancies: boolean }) {
+  const { properties } = useProperty()
+  if (!hasTenancies && properties.filter((p) => !isArchived(p)).length < 2) return null
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-3 no-print">
       <p className="muted m-0 min-w-0 flex-1 basis-80">Alle Kautionen mit Ein- und Auszahlungen und dem Stand heute.</p>
       <div className="flex flex-wrap gap-2">
-        <DepositOverviewLauncher scope="property" label="Kautionen ansehen" />
+        {hasTenancies && <DepositOverviewLauncher scope="property" label="Kautionen ansehen" />}
         <DepositOverviewLauncher scope="all" label="Kautionen aller Objekte ansehen" />
       </div>
     </div>

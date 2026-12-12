@@ -523,15 +523,21 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Zeile eines Mietverhältnisses mit Notiz (Stammdaten). Die Akte zeigt die Notiz offen mit „Notiz bearbeiten“. Beide Wege
   ins Formular setzen `noteJump` (wie `rentJumpField`): „Weitere Angaben …“ offen, Fokus im Notizfeld, nur für dieses Öffnen.
 - **Übersicht der Kautionen** (#886, [DepositOverviewDrawer.tsx](src/components/DepositOverviewDrawer.tsx), Logik in
-  [depositOverview.ts](src/depositOverview.ts)): „Kautionen ansehen“ und ab zwei nicht archivierten Objekten „Kautionen
-  aller Objekte ansehen“ stehen unter den Tabellen der Karte „Mietverhältnisse“ der Stammdaten (`DepositOverviewEntry`; der
-  Kartenkopf trägt schon zwei Knöpfe, und die Kaution gehört zum Mietverhältnis), Muster wie die Belegung. Das Seitenfenster
-  lädt `/api/units`, `/api/tenancies` und `/api/deposit-entries` je Objekt (`useLoad`/`LoadGate`, kein eigener Endpunkt).
-  **Keine zweite Regel**: Stand und Beträge aus `depositState`, Marke aus `depositStatusLabel`, Einbehalt und Auszahlung
-  aus `depositSettlement`, „abrechnen“ aus `depositsAfterMoveOut` (wie „Demnächst fällig“) und zusätzlich bei Auszug ohne
-  Buchung mit gespeichertem Stand „erhalten“/„teilweise erhalten“; ohne Buchung keine Beträge und nicht in den Summen. Ein
-  Test vergleicht die Zeile mit dem Satz im Seitenfenster „Kaution“. Raten haben im Modell keine Fälligkeit und die
-  Rückgabe keine feste Frist; die Übersicht nennt „noch nicht eingegangen“ und `DEPOSIT_DEADLINE_TEXT`.
+  [depositOverview.ts](src/depositOverview.ts)): unter den Tabellen der Karte „Mietverhältnisse“ der Stammdaten
+  (`DepositOverviewEntry`; der Kartenkopf trägt schon zwei Knöpfe, und die Kaution gehört zum Mietverhältnis), Muster wie
+  die Belegung. „Kautionen ansehen“ nur mit Mietverhältnissen im Objekt, „Kautionen aller Objekte ansehen“ ab zwei nicht
+  archivierten Objekten auch ohne; dort stehen archivierte mit „(archiviert)“, solange Kautionsgeld liegt oder etwas zu tun
+  ist. Das Seitenfenster lädt `/api/units`, `/api/tenancies` und `/api/deposit-entries` je Objekt (`useLoad`/`LoadGate`,
+  kein eigener Endpunkt). **Keine zweite Regel**: Stand und Beträge aus `depositState`, Marke aus `depositStatusLabel`,
+  Einbehalt und Auszahlung aus `depositSettlement`, „abrechnen“ aus `depositsAfterMoveOut` (wie „Demnächst fällig“), bei
+  `depositMayPassToAcquirer` „abrechnen oder dem Erwerber übergeben“ mit `DEPOSIT_ACQUIRER_TEXT` (upcomingView.ts, auch
+  im Cockpit), „mehr als vereinbart“ mit `DEPOSIT_OVER_TEXT` (depositForm.ts, auch im Fenster „Kaution“). Ohne Buchung
+  keine Beträge; Summe und Satz sagen „laut den Kautionsbuchungen“, Kautionen ohne Buchung mit Stand „erhalten“ oder
+  „teilweise erhalten“ nennt ein eigener Satz, ausgezogene davon tragen „prüfen“ mit dem Weg („Kautionsstatus“ auf
+  „zurückgezahlt“) und stehen hinter „abrechnen“. Abflüsse ohne Vorzeichen (der Spaltenkopf sagt die Richtung), die
+  Buchungen je Mieter als `tr.row-notices`. Ein Test vergleicht die Zeile mit dem Satz im Fenster „Kaution“. Raten haben im
+  Modell keine Fälligkeit und die Rückgabe keine feste Frist; die Übersicht nennt „noch nicht eingegangen“ und
+  `DEPOSIT_DEADLINE_TEXT`.
 - **Druckbreite** (#647): Nichts im Druck darf breiter werden als die Seite, sonst verkleinert der Browser den ganzen
   Druck samt Anschreiben (scripts/print-width-check.mjs prüft es bei jedem PR). In `@media print` ([letter.css](src/letter.css)) bricht
   Fließtext notfalls überall um (`overflow-wrap: anywhere` an `body`), **Datentabellen nicht**: Dort senkte `anywhere` die

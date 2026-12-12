@@ -99,6 +99,12 @@ export const depositKindText = (entry: Pick<DepositEntry, 'kind' | 'purpose'>): 
 export const depositStatusLabel = (state: DepositState): string =>
   state.derived && state.status === 'zurückgezahlt' && state.appliedCents > 0 ? 'abgerechnet' : DEPOSIT_STATUS_LABELS[state.status]
 
+// Mehr eingegangen als vereinbart ist meist eine doppelt erfasste Zahlung (von Hand, umgebucht, aus dem Kontoauszug).
+// Auch in der Übersicht der Kautionen (#886).
+export const DEPOSIT_OVER_TEXT = 'Eingegangen ist mehr als vereinbart; prüfen Sie, ob ein Eingang doppelt erfasst ist.'
+export const receivedOverAgreed = (state: DepositState, tenancy: Pick<Tenancy, 'depositCents'>): boolean =>
+  tenancy.depositCents !== undefined && tenancy.depositCents !== null && tenancy.depositCents > 0 && state.receivedCents > tenancy.depositCents
+
 // Der Stand in einem Satz, für den Kopf des Seitenfensters.
 export function depositStateText(state: DepositState, tenancy: Pick<Tenancy, 'depositCents'>): string {
   if (!state.derived) return `Noch keine Kautionsbuchung. Es gilt der Stand aus den Stammdaten: ${DEPOSIT_STATUS_LABELS[state.status]}.`
@@ -118,9 +124,7 @@ export function depositStateText(state: DepositState, tenancy: Pick<Tenancy, 'de
   if (state.refundedCents > 0) parts.push(`ausgezahlt ${fmtEuro(state.refundedCents)}`)
   parts.push(`bei Ihnen liegen ${fmtEuro(state.balanceCents)}`)
   const text = parts.join(', ')
-  // Mehr eingegangen als vereinbart ist meist eine doppelt erfasste Zahlung (von Hand, umgebucht, aus dem Kontoauszug).
-  const over = tenancy.depositCents !== undefined && tenancy.depositCents > 0 && state.receivedCents > tenancy.depositCents
-    ? ' Eingegangen ist mehr als vereinbart; prüfen Sie, ob ein Eingang doppelt erfasst ist.' : ''
+  const over = receivedOverAgreed(state, tenancy) ? ` ${DEPOSIT_OVER_TEXT}` : ''
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}.${over}`
 }
 

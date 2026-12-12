@@ -6,6 +6,17 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Übersicht der Kautionen ([#886](https://github.com/speedone/mietfuchs/issues/886)): „Kautionen ansehen“ unter den
+  Mietverhältnissen der Stammdaten (ab zwei Objekten auch „Kautionen aller Objekte ansehen“, dort auch archivierte
+  Objekte, solange Kautionsgeld liegt oder etwas zu tun ist) zeigt je Mietverhältnis vereinbarte Kaution und Form,
+  Eingänge, Erträge, Verrechnungen und Rückzahlungen, den Stand laut den Kautionsbuchungen und was noch nicht
+  eingegangen ist, mit Summe je Objekt; die Buchungen lassen sich je Mieter aufklappen. Ausgezogene Mieter, deren Kaution
+  noch nicht abgerechnet ist, stehen vorn und tragen „abrechnen“ (bei einem Mietende am Übergang eines verkauften
+  Objekts „abrechnen oder dem Erwerber übergeben“), mit Einbehalt und dem, was auszuzahlen bleibt; ausgezogene ohne
+  Buchung, die laut Stammdaten noch erhalten ist, tragen „prüfen“ mit dem Weg, das zu klären.
+
 ### Geändert
 
 - Mietverhältnis bei Einheiten anderer Art ([#881](https://github.com/speedone/mietfuchs/issues/881),

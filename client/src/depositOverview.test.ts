@@ -2,9 +2,11 @@
 // Objekt. Der Stand kommt aus `depositState` (shared/deposit.ts), Einbehalt und Auszahlung aus `depositSettlement`, die
 // Hervorhebung nach dem Auszug aus `depositsAfterMoveOut`: nichts wird hier neu gerechnet.
 import { expect, test } from 'vitest'
-import { depositOverview } from './depositOverview'
+import { DEPOSIT_ATTENTION_LABELS, depositOverview } from './depositOverview'
 import { depositState } from '../../shared/deposit.ts'
 import { depositSettlement } from './depositSettlement'
+import { DEPOSIT_OVER_TEXT, depositStateText } from './depositForm'
+import { DEPOSIT_ACQUIRER_ACTION, DEPOSIT_ACQUIRER_TEXT } from './upcomingView'
 import type { DepositEntry, Tenancy, Unit } from './types'
 
 const unit = (id: string, name: string): Unit => ({ id, propertyId: 'p', name, areaM2: 50, participates: true })
@@ -23,7 +25,7 @@ const plain = (notes: string[]) => notes.map((n) => n.replace(/\u00a0/g, ' '))
 test('ohne Kaution kein Eintrag; leerer Bestand ergibt keine Zeilen und Summen 0', () => {
   const o = depositOverview([tenancy('x', 'A', '2020-01-01', null)], UNITS, [], TODAY)
   expect(o.rows).toEqual([])
-  expect(o.totals).toEqual({ receivedCents: 0, interestCents: 0, outCents: 0, balanceCents: 0, agreedOpenCents: 0, unsettledCount: 0, unsettledCents: 0 })
+  expect(o.totals).toEqual({ receivedCents: 0, interestCents: 0, outCents: 0, balanceCents: 0, agreedOpenCents: 0, unsettledCount: 0, unsettledCents: 0, uncertainCount: 0, storedHeldCount: 0, storedHeldAgreedCents: 0 })
 })
 
 test('laufend in Raten: Zu- und Abflüsse, Stand wie depositState, noch nicht eingegangen, Form', () => {
@@ -42,7 +44,7 @@ test('laufend in Raten: Zu- und Abflüsse, Stand wie depositState, noch nicht ei
     tenancyId: 't', tenantName: 'Mieter t', unitName: 'Whg A', period: 'seit 01.01.2025', agreedCents: 240000,
     formLabel: 'Kautionskonto oder Sparbuch auf Ihren Namen', derived: true, statusLabel: 'teilweise erhalten',
     receivedCents: s.receivedCents, interestCents: 120, outCents: 5000, balanceCents: s.balanceCents, missingCents: 80000,
-    unsettled: false, highlight: false,
+    unsettled: false, attention: null,
   })
   expect(plain(r.notes)).toContain('noch nicht eingegangen: 800,00 €')
   // Buchungen nach Datum, Beträge mit Vorzeichen wie im Seitenfenster
@@ -62,7 +64,7 @@ test('ausgezogen mit Geld: hervorgehoben, Einbehalt und Auszahlung aus der Aufst
   const g = o.rows[0]!
   const settlement = depositSettlement(gone, entries.filter((e) => e.tenancyId === 'g'), undefined, TODAY)
   expect(g.unsettled).toBe(true)
-  expect(g.highlight).toBe(true)
+  expect(g.attention).toBe('settle')
   expect(g.period).toBe('01.01.2018 bis 31.10.2026')
   expect(g.hold).toEqual(settlement?.hold)
   expect(g.payoutCents).toBe(settlement?.payoutCents)
@@ -79,21 +81,21 @@ test('abgerechnet nach Auszug: nicht hervorgehoben, Marke „abgerechnet“ bei 
     entry('3', 'g', '2025-08-01', 'refunded', 80000),
   ]
   const r = depositOverview([gone], UNITS, entries, TODAY).rows[0]!
-  expect(r).toMatchObject({ statusLabel: 'abgerechnet', balanceCents: 0, outCents: 100000, unsettled: false, highlight: false, missingCents: null })
+  expect(r).toMatchObject({ statusLabel: 'abgerechnet', balanceCents: 0, outCents: 100000, unsettled: false, attention: null, missingCents: null })
 })
 
-test('ohne Buchung: Stand aus den Stammdaten, keine Beträge, nicht in den Summen; nach Auszug mit „erhalten“ hervorgehoben', () => {
+test('ohne Buchung: Stand aus den Stammdaten, keine Beträge, nicht in den Summen; nach Auszug mit „erhalten“ zu prüfen, mit Ausweg', () => {
   const now = tenancy('n', 'A', '2024-01-01', null, { depositCents: 90000, depositStatus: 'erhalten' })
   const gone = tenancy('g', 'B', '2015-01-01', '2026-01-31', { depositCents: 60000, depositStatus: 'erhalten' })
   const back = tenancy('b', 'C', '2010-01-01', '2014-12-31', { depositCents: 50000, depositStatus: 'zurückgezahlt' })
   const o = depositOverview([now, gone, back], UNITS, [], TODAY)
   const by = (id: string) => o.rows.find((r) => r.tenancyId === id)!
-  expect(by('n')).toMatchObject({ derived: false, statusLabel: 'erhalten', balanceCents: null, receivedCents: null, highlight: false })
-  expect(by('g')).toMatchObject({ derived: false, unsettled: false, highlight: true })
-  expect(plain(by('g').notes)).toContain('ausgezogen am 31.01.2026; laut Stammdaten erhalten, ohne Kautionsbuchung')
-  expect(by('b').highlight).toBe(false)
+  expect(by('n')).toMatchObject({ derived: false, statusLabel: 'erhalten', balanceCents: null, receivedCents: null, attention: null })
+  expect(by('g')).toMatchObject({ derived: false, unsettled: false, attention: 'check' })
+  expect(plain(by('g').notes)).toContain('ausgezogen am 31.01.2026; laut Stammdaten erhalten, ohne Kautionsbuchung. Buchen Sie Rückzahlung oder Verrechnung unter „Kaution führen“, oder setzen Sie beim Mietverhältnis den „Kautionsstatus“ auf „zurückgezahlt“.')
+  expect(by('b').attention).toBeNull()
   expect(o.rows[0]!.tenancyId).toBe('g')
-  expect(o.totals).toMatchObject({ balanceCents: 0, receivedCents: 0, unsettledCount: 0, agreedOpenCents: 90000 })
+  expect(o.totals).toMatchObject({ balanceCents: 0, receivedCents: 0, unsettledCount: 0, agreedOpenCents: 90000, uncertainCount: 1, storedHeldCount: 2, storedHeldAgreedCents: 150000 })
 })
 
 test('künftiges Mietverhältnis: „ab“; Form ohne Geld nennt keinen offenen Betrag', () => {
@@ -120,4 +122,32 @@ test('Reihenfolge: offen nach Auszug, dann laufend und künftig nach Einheit, da
     tenancy('a', 'A', '2020-01-01', null, { depositCents: 1 }),
   ]
   expect(depositOverview(ts, UNITS, [], TODAY).rows.map((r) => r.tenancyId)).toEqual(['a', 'b', 'alt2', 'alt1'])
+})
+
+test('zu prüfen ohne Buchung steht hinter den abzurechnenden', () => {
+  const settle = tenancy('s', 'A', '2018-01-01', '2026-06-30', { depositCents: 100000 })
+  const check = tenancy('c', 'B', '2015-01-01', '2026-01-31', { depositCents: 60000, depositStatus: 'teilweise' })
+  const run = tenancy('r', 'C', '2024-01-01', null, { depositCents: 1 })
+  const o = depositOverview([run, check, settle], UNITS, [entry('1', 's', '2018-01-02', 'received', 100000)], TODAY)
+  expect(o.rows.map((r) => [r.tenancyId, r.attention])).toEqual([['s', 'settle'], ['c', 'check'], ['r', null]])
+  expect(o.totals).toMatchObject({ unsettledCount: 1, uncertainCount: 1 })
+})
+
+test('mehr eingegangen als vereinbart: derselbe Satz wie im Fenster „Kaution“', () => {
+  const t = tenancy('t', 'A', '2025-01-01', null, { depositCents: 100000 })
+  const r = depositOverview([t], UNITS, [entry('1', 't', '2025-01-02', 'received', 120000)], TODAY).rows[0]!
+  expect(r.notes).toContain(DEPOSIT_OVER_TEXT)
+  expect(depositStateText(depositState(t, [entry('1', 't', '2025-01-02', 'received', 120000)]), t)).toContain(DEPOSIT_OVER_TEXT)
+})
+
+test('Mietende am oder nach dem Übergang eines verkauften Objekts: abrechnen oder dem Erwerber übergeben, Satz wie im Cockpit', () => {
+  const late = tenancy('l', 'A', '2018-01-01', '2026-09-30', { depositCents: 100000 })
+  const early = tenancy('e', 'B', '2018-01-01', '2026-03-31', { depositCents: 50000 })
+  const entries = [entry('1', 'l', '2018-01-02', 'received', 100000), entry('2', 'e', '2018-01-02', 'received', 50000)]
+  const o = depositOverview([late, early], UNITS, entries, TODAY, { archivedOn: '2026-09-30', archiveReason: 'verkauft' })
+  const by = (id: string) => o.rows.find((r) => r.tenancyId === id)!
+  expect(by('l').attention).toBe('settleOrHandOver')
+  expect(by('l').notes).toContain(DEPOSIT_ACQUIRER_TEXT)
+  expect(by('e').attention).toBe('settle')
+  expect(DEPOSIT_ATTENTION_LABELS.settleOrHandOver).toBe(DEPOSIT_ACQUIRER_ACTION)
 })
