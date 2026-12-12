@@ -7,9 +7,14 @@
 //   einer Wohnung) ist eine Ebene: Was die Wohnung zeigte, steht unmittelbar am Objekt.
 // - Unter der Wohnung die Mietverhältnisse, das laufende zuerst, frühere nach Beginn absteigend; ab drei früheren
 //   gesammelt unter „Frühere Mieter (n)“. Mietverhältnisse und Wohnungen bleiben immer sichtbar.
-// - Mietfuchs-Ordner unterhalb der Wohnung (Geräte, Schäden, Arbeiten, je Gerät, Schaden und Arbeit) erscheinen erst mit
-//   Inhalt; am Haus erscheinen Geräte und Schäden immer, Arbeiten nur mit Inhalt (14.6).
+// - Mietfuchs-Ordner unterhalb der Wohnung (Geräte, Schäden, Arbeiten, je Gerät) erscheinen erst mit Inhalt; am Haus
+//   erscheinen Geräte und Schäden immer, Arbeiten nur mit Inhalt (14.6). Jeder Schaden und jede Arbeit steht im Ordner,
+//   auch ohne Datei (#892), und zählt als Inhalt der Gruppe und des Geräts darüber.
 // - Eine Arbeit steht beim Schaden, sonst beim Gerät, sonst unter „Arbeiten“ ihres Platzes.
+// - Ein Schaden mit Mietverhältnis steht zusätzlich im Ordner des Mieters unter „Schäden“ (#892), als Verweis: eine Kopie
+//   seines Zweigs (Einträge, Arbeiten, eigene Ordner) mit Kennungen `ref:<Mietverhältnis>:<Kennung>` und `refOf` auf das
+//   Original. Ein Verweis ist kein Platz (`slots`), Abgelegtes geht über den Anker an den Schaden; Suche, Sichten und
+//   ZIP zählen seine Einträge nur, wo das Original nicht im selben Zweig steht.
 // - Ein Beleg steht, wo seine Position hingehört (5.2): mit Arbeit bei der Arbeit, sonst bei der einen Wohnung, die die
 //   Position allein betrifft, sonst unter Haus allgemein. Ein Beleg in einem eigenen Ordner steht dort. Ohne Position
 //   (Eingang) und Zählerfotos stehen nicht im Baum.
@@ -33,6 +38,8 @@ export type ArchiveNode = {
   anchor: FolderAnchor
   custom: boolean
   archived: boolean
+  // Verweis (#892): Kennung des Knotens, den dieser zeigt (Schaden im Ordner des Mieters und alles darunter), sonst null.
+  refOf: string | null
 }
 
 export type ArchiveEntry = {
@@ -61,7 +68,7 @@ export type ArchiveInput = {
   units: Unit[]
   tenancies: Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end'>[]
   equipment: Pick<Equipment, 'id' | 'propertyId' | 'unitId' | 'label'>[]
-  damages: Pick<Damage, 'id' | 'propertyId' | 'unitId' | 'equipmentId' | 'title' | 'noticedOn'>[]
+  damages: Pick<Damage, 'id' | 'propertyId' | 'unitId' | 'equipmentId' | 'tenancyId' | 'title' | 'noticedOn'>[]
   works: Pick<WorkEntry, 'id' | 'propertyId' | 'unitId' | 'equipmentId' | 'damageId' | 'kind' | 'doneOn' | 'costItemIds'>[]
   folders: DocumentFolder[]
   documents: StoredDocument[]
@@ -77,10 +84,12 @@ const NONE: FolderAnchor = { propertyId: null, unitId: null, tenancyId: null, eq
 const at = (propertyId: string | null, extra: Partial<FolderAnchor> = {}): FolderAnchor => ({ ...NONE, propertyId, ...extra })
 
 function node(id: string, kind: ArchiveNodeKind, label: string, anchor: FolderAnchor, archived: boolean, custom = false): ArchiveNode {
-  return { id, kind, label, children: [], entries: [], anchor, custom, archived }
+  return { id, kind, label, children: [], entries: [], anchor, custom, archived, refOf: null }
 }
 
 const hasContent = (n: ArchiveNode): boolean => n.entries.length > 0 || n.children.some(hasContent)
+// Ein Schaden oder eine Arbeit darunter (#892): hält Gruppe und Gerät sichtbar, auch ohne Datei.
+const holdsRecord = (n: ArchiveNode): boolean => n.children.some((c) => c.kind === 'damage' || c.kind === 'work' || holdsRecord(c))
 const year = (iso: string | null): string => (iso ? iso.slice(0, 4) : '')
 
 export function tenancyLabel(t: Pick<Tenancy, 'tenantName' | 'start' | 'end'>, today: string): string {
@@ -153,6 +162,8 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
   const roots: ArchiveNode[] = []
   // Mietfuchs-Ordner, die erst mit Inhalt erscheinen; am Ende ausgedünnt.
   const hideEmpty = new Set<ArchiveNode>()
+  // Gruppe „Schäden“ je Mietverhältnis (#892)
+  const tenancyDamages = new Map<string, ArchiveNode>()
 
   const properties = [...input.properties].sort((a, b) => compareName(a.name, b.name) || (a.id < b.id ? -1 : 1))
   for (const p of properties) {
@@ -177,19 +188,16 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
       }
       for (const d of input.damages.filter((x) => x.propertyId === p.id && x.unitId === unitId && x.equipmentId === null).sort((a, b) => (a.noticedOn < b.noticedOn ? 1 : -1))) {
         const n = register(node(`damage:${d.id}`, 'damage', d.title, at(p.id, { damageId: d.id }), archived))
-        hideEmpty.add(n)
         damages.children.push(n)
       }
       // Schäden an einem Gerät stehen beim Gerät.
       for (const d of input.damages.filter((x) => x.propertyId === p.id && x.unitId === unitId && x.equipmentId !== null)) {
         const dev = devices.children.find((c) => c.id === `device:${d.equipmentId}`)
         const n = register(node(`damage:${d.id}`, 'damage', d.title, at(p.id, { damageId: d.id }), archived))
-        hideEmpty.add(n)
         ;(dev ?? damages).children.push(n)
       }
       for (const w of input.works.filter((x) => x.propertyId === p.id && x.unitId === unitId).sort((a, b) => (a.doneOn < b.doneOn ? 1 : -1))) {
         const n = register(node(`work:${w.id}`, 'work', `${WORK_KIND_LABELS[w.kind]} ${w.doneOn.split('-').reverse().join('.')}`, at(p.id, { workId: w.id }), archived))
-        hideEmpty.add(n)
         const host = (w.damageId !== null ? slots.get(slotKey(at(p.id, { damageId: w.damageId }))) : undefined)
           ?? (w.equipmentId !== null ? slots.get(slotKey(at(p.id, { equipmentId: w.equipmentId }))) : undefined)
           ?? works
@@ -210,7 +218,15 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
       const started = (t: (typeof tenancies)[number]): number => (t.start <= today ? 0 : 1)
       const current = tenancies.filter((t) => t.end === null || t.end >= today).sort((a, b) => started(a) - started(b) || (a.start < b.start ? 1 : -1))
       const former = tenancies.filter((t) => t.end !== null && t.end < today).sort((a, b) => (a.start < b.start ? 1 : -1))
-      const tNode = (t: (typeof tenancies)[number]) => register(node(`tenancy:${t.id}`, 'tenancy', tenancyLabel(t, today), at(p.id, { tenancyId: t.id }), archived))
+      const tNode = (t: (typeof tenancies)[number]) => {
+        const n = register(node(`tenancy:${t.id}`, 'tenancy', tenancyLabel(t, today), at(p.id, { tenancyId: t.id }), archived))
+        // Schäden des Mieters (#892), gefüllt, wenn alle Einträge stehen; vor den eigenen Ordnern des Mietverhältnisses.
+        const group = node(`damages:tenancy:${t.id}`, 'damages', 'Schäden', n.anchor, archived)
+        hideEmpty.add(group)
+        tenancyDamages.set(t.id, group)
+        n.children.push(group)
+        return n
+      }
       uNode.children.push(...current.map(tNode))
       if (former.length >= 3) {
         const group = node(`former:${u.id}`, 'formerTenants', `Frühere Mieter (${former.length})`, uNode.anchor, archived)
@@ -286,10 +302,19 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
     target?.entries.push(uploadEntry(u, items))
   }
 
+  // Verweise auf Schäden im Ordner des Mieters (#892): der Zweig des Schadens, wie er jetzt steht, mit eigenen Kennungen.
+  const mirror = (n: ArchiveNode, prefix: string): ArchiveNode =>
+    ({ ...n, id: `${prefix}${n.id}`, refOf: n.id, entries: [...n.entries], children: n.children.map((c) => mirror(c, prefix)) })
+  for (const d of [...input.damages].sort((a, b) => (a.noticedOn < b.noticedOn ? 1 : a.noticedOn > b.noticedOn ? -1 : 0))) {
+    const group = d.tenancyId !== null ? tenancyDamages.get(d.tenancyId) : undefined
+    const original = slots.get(slotKey(at(d.propertyId, { damageId: d.id })))
+    if (group && original) group.children.push(mirror(original, `ref:${d.tenancyId}:`))
+  }
+
   // Leere Mietfuchs-Ordner ausblenden, Einträge sortieren.
   const finish = (n: ArchiveNode): void => {
     n.children.forEach(finish)
-    n.children = n.children.filter((c) => !hideEmpty.has(c) || hasContent(c))
+    n.children = n.children.filter((c) => !hideEmpty.has(c) || hasContent(c) || holdsRecord(c))
     n.entries.sort(byDate)
   }
   const all = [...roots, ...topFolders, archivedRoot]

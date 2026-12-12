@@ -280,3 +280,38 @@ test('Wartet etwas im Eingang, sagt die Seite es und springt dorthin; sonst kein
   await screen.findByRole('navigation', { name: 'Pfad' })
   expect(screen.queryByText(/Im Eingang warte/)).toBeNull()
 })
+
+// #892: Ein Schaden steht im Ordner, auch ohne Datei; der Ordner sagt, wo der Schaden selbst steht, und öffnet ihn dort.
+// Im Ordner des Mieters steht er als Verweis, Ablegen dort legt am Schaden ab.
+test('Schaden ohne Dokument: Satz statt leerem Ordner, „Schaden öffnen“, im Ordner des Mieters mit Hinweis', async () => {
+  const withDamage = (): ArchiveInput => ({
+    ...input(),
+    damages: [{ id: 'dm1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: 't1', title: 'Fenster undicht', noticedOn: '2026-03-01' }],
+  })
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    sent.push({ url, method, body: init?.body instanceof FormData ? Object.fromEntries(init.body.entries()) : null })
+    const answer = url === '/api/archive' ? withDamage() : method === 'POST' ? doc({ id: 'neu' }) : { ok: true }
+    return new Response(JSON.stringify(answer), { status: method === 'POST' ? 201 : 200, headers: { 'content-type': 'application/json' } })
+  })
+  sessionStorage.setItem(UNTERLAGEN_KEY, JSON.stringify({ ...EMPTY_UNTERLAGEN_STATE, selected: 'damage:dm1', expanded: ['property:p1', 'unit:u1', 'damages:u1'] }))
+  const opened = vi.fn()
+  const view = render(<UIProvider><Unterlagen today="2026-12-05" onOpenRecord={opened} /></UIProvider>)
+  expect(await screen.findByText(/Zu diesem Schaden liegt noch kein Dokument\. Beschreibung, Stand und Arbeiten finden Sie unter „Ausstattung & Wartung“\./)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Schaden öffnen' }))
+  expect(opened).toHaveBeenCalledWith('p1', { kind: 'damage', id: 'dm1' })
+  view.unmount()
+
+  sessionStorage.setItem(UNTERLAGEN_KEY, JSON.stringify({ ...EMPTY_UNTERLAGEN_STATE, selected: 'ref:t1:damage:dm1', expanded: ['property:p1', 'unit:u1', 'tenancy:t1', 'damages:tenancy:t1'] }))
+  render(<UIProvider><Unterlagen today="2026-12-05" onOpenRecord={opened} /></UIProvider>)
+  const path = await screen.findByRole('navigation', { name: 'Pfad' })
+  expect(path.textContent).toBe('Musterstr. 5 › EG links › Schulz (seit 2021) › Schäden › Fenster undicht')
+  expect(screen.getByText(/steht auch im Ordner der Wohnung\. Was Sie hier ablegen, liegt beim Schaden\./)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Dateien ablegen' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Dokument ablegen' })
+  fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'foto' } })
+  fireEvent.change(within(drawer).getByLabelText('Datei'), { target: { files: [new File(['x'], 'Fenster.jpg', { type: 'image/jpeg' })] } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+  await vi.waitFor(() => expect(sent.find((s) => s.method === 'POST')?.body).toMatchObject({ damageId: 'dm1' }))
+  expect(sent.find((s) => s.method === 'POST')?.body).not.toHaveProperty('tenancyId')
+})

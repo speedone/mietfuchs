@@ -28,7 +28,7 @@ import { useOptionalProperty, withProperty } from '../property'
 import { useLoad } from '../useLoad'
 import { useSaving } from '../useSaving'
 import {
-  canHoldFolders, inboxWaiting, inboxWaitingText, documentPlaceBody, entryKindLabel, folderContentCount, folderCreateBody, kindsOf, moveTargets, nodePath, placeBody,
+  canHoldFolders, inboxWaiting, inboxWaitingText, documentPlaceBody, entryKindLabel, folderContentCount, folderCreateBody, folderIdOf, kindsOf, moveTargets, nodePath, placeBody,
   readUnterlagenState, searchArchive, sortEntries, SORT_OPTIONS, VIEW_OPTIONS, viewEntries, writeUnterlagenState, yearsOf, zipHref,
   type Hit, type MoveTarget, type UnterlagenState,
 } from '../unterlagenView'
@@ -50,6 +50,9 @@ type Props = {
   onOpenPack?: (propertyId: string) => void
   // „Druckansicht“ eines Eintrags „von Mietfuchs“ ohne PDF (#802, Entwurf 14.2), von App.tsx ausgeführt
   onOpenGenerated?: (target: GeneratedTarget) => void
+  // „Schaden öffnen“/„Arbeit öffnen“ am Ordner eines Schadens oder einer Arbeit (#892): App.tsx wechselt bei Bedarf das
+  // Objekt und öffnet ihn auf „Ausstattung & Wartung“.
+  onOpenRecord?: (propertyId: string, target: { kind: 'damage' | 'work'; id: string }) => void
 }
 
 // Unterhalb von `md` steht der Inhalt unter dem Baum (Durchsicht S4).
@@ -58,7 +61,7 @@ const narrow = (): boolean => typeof window.matchMedia === 'function' && !window
 const fileHref = (e: ArchiveEntry): string | null =>
   e.source === 'upload' ? `/uploads/${encodeURIComponent(e.id)}` : e.file !== null ? documentFileUrl(e.id) : null
 
-export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday(), categoryView, categoryJump = false, onCategoryJumpDone, onOpenPack, onOpenGenerated }: Props) {
+export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday(), categoryView, categoryJump = false, onCategoryJumpDone, onOpenPack, onOpenGenerated, onOpenRecord }: Props) {
   const property = useOptionalProperty()?.property ?? null
   const [input, setInput] = useState<ArchiveInput | null>(null)
   const fetchAll = useCallback(async (signal: AbortSignal) => {
@@ -181,7 +184,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
     const ok = await confirm({ title: 'Ordner löschen?', message: `Der Ordner „${n.label}“ wird gelöscht. ${content}`, confirmLabel: 'Ordner löschen', danger: true })
     if (!ok) return
     try {
-      await api(`/api/document-folders/${encodeURIComponent(n.id.slice('folder:'.length))}`, { method: 'DELETE' })
+      await api(`/api/document-folders/${encodeURIComponent(folderIdOf(n))}`, { method: 'DELETE' })
       toast('Ordner gelöscht.')
       const up = nodePath(tree, n.id).at(-2)
       set({ selected: up?.id ?? null })
@@ -249,6 +252,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
                             if (node.anchor.propertyId) onOpenPack?.(node.anchor.propertyId)
                           }}
                           onSubfolder={() => setNaming({ mode: 'create', node })}
+                          onOpenRecord={onOpenRecord}
                           onRename={() => setNaming({ mode: 'rename', node })}
                           onDelete={() => void saving.run(() => removeFolder(node))}
                           renderRows={(entries) => (
@@ -307,7 +311,7 @@ function PathLine({ path, onSelect }: { path: ArchiveNode[]; onSelect: (id: stri
   )
 }
 
-function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSubfolder, onRename, onDelete, renderRows }: {
+function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSubfolder, onRename, onDelete, onOpenRecord, renderRows }: {
   node: ArchiveNode
   path: ArchiveNode[]
   sort: UnterlagenState['sort']
@@ -318,9 +322,14 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
   onSubfolder: () => void
   onRename: () => void
   onDelete: () => void
+  onOpenRecord?: Props['onOpenRecord']
   renderRows: (entries: ArchiveEntry[]) => ReactNode
 }) {
   const [dragOver, setDragOver] = useState(false)
+  // Schaden oder Arbeit (#892): Der Ordner steht auch ohne Datei; Beschreibung und Stand stehen auf „Ausstattung & Wartung“.
+  const record = node.kind === 'damage' && node.anchor.damageId !== null ? { kind: 'damage' as const, id: node.anchor.damageId }
+    : node.kind === 'work' && node.anchor.workId !== null ? { kind: 'work' as const, id: node.anchor.workId } : null
+  const recordProperty = node.anchor.propertyId
   const holds = canHoldFolders(node)
   const entries = sortEntries(node.entries, sort)
   return (
@@ -331,9 +340,15 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
         {holds && <button type="button" className="btn small secondary" onClick={() => onAdd(true)}>Notiz schreiben</button>}
         {holds && <button type="button" className="btn small" onClick={() => onAdd(false)}>Dateien ablegen</button>}
         {node.kind === 'tenancy' && <button type="button" className="btn small secondary" onClick={onPacks}>Mappe für die Abrechnung</button>}
+        {record && recordProperty && onOpenRecord && (
+          <button type="button" className="btn small secondary" onClick={() => onOpenRecord(recordProperty, record)}>{record.kind === 'damage' ? 'Schaden öffnen' : 'Arbeit öffnen'}</button>
+        )}
         {node.custom && <button type="button" className="btn small ghost" onClick={onRename}>Umbenennen</button>}
         {node.custom && <button type="button" className="btn small ghost danger-ghost" onClick={onDelete}>Ordner löschen …</button>}
       </div>
+      {node.refOf !== null && record?.kind === 'damage' && (
+        <p className="muted text-s mt-0">Dieser Schaden betrifft das Mietverhältnis und steht auch im Ordner der Wohnung. Was Sie hier ablegen, liegt beim Schaden.</p>
+      )}
       {holds && (
         <div data-drop-zone="" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragOver(true) } }}
           onDragLeave={() => setDragOver(false)}
@@ -356,7 +371,13 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
           {renderRows(entries)}
         </>
       )}
-      {entries.length === 0 && holds && <p className="muted m-0">In diesem Ordner liegt noch nichts.</p>}
+      {entries.length === 0 && holds && (
+        <p className="muted m-0">
+          {record?.kind === 'damage' ? 'Zu diesem Schaden liegt noch kein Dokument. Beschreibung, Stand und Arbeiten finden Sie unter „Ausstattung & Wartung“.'
+            : record?.kind === 'work' ? 'Zu dieser Arbeit liegt noch kein Dokument. Tag, Handwerker und Rechnung finden Sie unter „Ausstattung & Wartung“.'
+              : 'In diesem Ordner liegt noch nichts.'}
+        </p>
+      )}
     </Card>
   )
 }
@@ -536,7 +557,7 @@ function FolderNameDrawer({ mode, node, where, onClose, onSaved }: {
     if (trimmed === '') { setError('Bitte geben Sie dem Ordner einen Namen.'); return }
     try {
       if (mode === 'rename' && node) {
-        await api(`/api/document-folders/${encodeURIComponent(node.id.slice('folder:'.length))}`, { method: 'PUT', body: JSON.stringify({ name: trimmed }) })
+        await api(`/api/document-folders/${encodeURIComponent(folderIdOf(node))}`, { method: 'PUT', body: JSON.stringify({ name: trimmed }) })
         onSaved(null)
       } else {
         const created = await api<{ id: string }>('/api/document-folders', { method: 'POST', body: JSON.stringify(folderCreateBody(node, trimmed)) })
