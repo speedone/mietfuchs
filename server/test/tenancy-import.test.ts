@@ -109,6 +109,48 @@ test('Einzug mitten im Monat: die erste Stufe gilt ab dem Monat des Einzugs', as
   assert.deepEqual(e.personHistory, [{ from: '2024-03-15', persons: 1 }])
 })
 
+// #880: Wie im Formular ist die Personenzahl bei einer Einheit ohne Wohnzweck (Art am Einzug) keine Pflicht; ohne Angabe
+// zum Einzug gilt dort 0, wie vorher die Eingabe 0. Bei einer Wohnung und ohne gewählte Art bleibt es abgelehnt.
+test('#880: Personen bei einer Einheit ohne Wohnzweck keine Pflicht, leer gilt 0 ab Einzug', async () => {
+  const stock: TenancyImportStock = {
+    units: [
+      { id: 'b1', name: 'Büro', kind: 'gewerbe' },
+      { id: 'g1', name: 'Garage', kind: 'stellplatz' },
+      { id: 'w1', name: 'Laden', kind: 'gewerbe', kindChanges: [{ from: '2024-01-01', kind: 'wohnung' }] },
+      { id: 'u1', name: 'EG links' },
+    ],
+    tenancies: [],
+  }
+  for (const unit of ['Büro', 'Garage']) {
+    const p = await plan(`${HEAD}${unit};A;01.03.2024;;;500;100;\n`, stock)
+    const e = only(p.entries)
+    assert.equal(e.status, 'new', e.message)
+    assert.deepEqual(e.personHistory, [{ from: '2024-03-01', persons: 0 }])
+    assert.equal(p.writes[0]?.persons, 0)
+    assert.deepEqual(p.writes[0]?.personHistory, [{ from: '2024-03-01', persons: 0 }])
+  }
+  // Eine spätere Stufe bleibt; zum Einzug gilt 0.
+  const later = only((await plan(`${HEAD}Büro;A;01.03.2024;;;500;100;\nBüro;A;;;2;;;01.06.2024\n`, stock)).entries)
+  assert.equal(later.status, 'new', later.message)
+  assert.deepEqual(later.personHistory, [{ from: '2024-03-01', persons: 0 }, { from: '2024-06-01', persons: 2 }])
+  // Wohnung am Einzug (Umbau zuvor) und ohne gewählte Art: Pflicht wie bisher.
+  for (const unit of ['Laden', 'EG links']) {
+    const e = only((await plan(`${HEAD}${unit};A;01.03.2024;;;500;100;\n`, stock)).entries)
+    assert.equal(e.status, 'rejected', unit)
+    assert.match(e.message ?? '', /^Zeile 2: Die Personenzahl zum Einzug fehlt/, unit)
+  }
+  // Erst gewählte Einheit: Die Art der gewählten entscheidet.
+  const ask = `${HEAD}Kanzlei;A;01.03.2024;;;500;100;\n`
+  const open = only((await plan(ask, stock)).entries)
+  assert.equal(open.status, 'choose')
+  const chosen = only((await plan(ask, stock, { units: { [open.choiceKey ?? '']: 'b1' }, confirmed: [] })).entries)
+  assert.equal(chosen.status, 'new', chosen.message)
+  assert.deepEqual(chosen.personHistory, [{ from: '2024-03-01', persons: 0 }])
+  const home = only((await plan(ask, stock, { units: { [open.choiceKey ?? '']: 'u1' }, confirmed: [] })).entries)
+  assert.equal(home.status, 'rejected')
+  assert.match(home.message ?? '', /^Zeile 2: Die Personenzahl zum Einzug fehlt/)
+})
+
 test('Dieselben Prüfungen wie das Formular: Personen Pflicht, Auszug vor Einzug, Tag, den es nicht gibt, Stufe vor Einzug', async () => {
   const cases: [string, RegExp][] = [
     ['EG links;A;01.03.2024;;;500;100;', /^Zeile 2: Die Personenzahl zum Einzug fehlt/],

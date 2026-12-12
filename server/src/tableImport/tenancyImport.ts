@@ -26,6 +26,7 @@ import crypto from 'node:crypto'
 import { germanDate } from '../../../shared/law/register.ts'
 import { parseNumberDe } from '../../../shared/numbers.ts'
 import { overlapsOf } from '../../../shared/tenancyOverlap.ts'
+import { isNonResidential, kindAt, type KindUnit } from '../../../shared/unitKind.ts'
 import type {
   PersonEntry, PrepaymentEntry, TableImportChoice, Tenancy, TenancyImportDecisions, TenancyImportEntry, TenancyImportPreview, TenancyImportSummary,
 } from '../../../shared/types.ts'
@@ -112,7 +113,8 @@ const monthOf = (day: string): string => day.slice(0, 7)
 const monthText = (month: string): string => `${month.slice(5, 7)}.${month.slice(0, 4)}`
 
 export type TenancyImportStock = {
-  units: readonly { id: string; name: string }[]
+  // Art und Wohnung eines Zimmers (#880): Ohne Wohnzweck am Einzug ist die Personenzahl keine Pflicht.
+  units: readonly ({ id: string; name: string } & KindUnit)[]
   tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'personHistory' | 'baseRents' | 'prepayments'>[]
 }
 export type TenancyImportChecks = {
@@ -234,7 +236,9 @@ export async function planTenancyImport(
   }
 
   // Schritt 2: je Mietverhältnis die Angaben lesen und prüfen.
-  type Read = { group: Group; entry: TenancyImportEntry; write?: TenancyWrite }
+  // `personsMissing`: keine Personenzahl zum Einzug. Ob das ein Befund ist, entscheidet die Art der Einheit (#880), also
+  // erst Schritt 4, wenn die Einheit feststeht.
+  type Read = { group: Group; entry: TenancyImportEntry; write?: TenancyWrite; personsMissing?: boolean }
   const read: Read[] = []
   for (const group of groups.values()) {
     group.rows.sort((a, b) => a.line - b.line)
@@ -305,9 +309,7 @@ export async function planTenancyImport(
     const prepaymentList = scheduleOf(prepayments, (a, b) => a === b, (m) => `ab ${monthText(m)} verschiedene Vorauszahlungen`, conflicts)
       .map((e) => ({ from: e.at, monthlyCents: e.value }))
     problems.push(...conflicts)
-    if (problems.length === 0 && personHistory[0]?.from !== start) {
-      at(lines[0] ?? 0, 'Die Personenzahl zum Einzug fehlt. Personen bitte als ganze Zahl ab 0 angeben; 0 für Garage, Stellplatz oder Lager.')
-    }
+    const personsMissing = problems.length === 0 && personHistory[0]?.from !== start
     Object.assign(entry, { start, end, personHistory, baseRents, prepayments: prepaymentList })
     if (problems.length > 0) {
       entry.message = problems.join(' ')
@@ -315,7 +317,7 @@ export async function planTenancyImport(
       continue
     }
     read.push({
-      group, entry,
+      group, entry, personsMissing,
       write: { unitId: '', tenantName: group.name, start, end, persons: personHistory[personHistory.length - 1]?.persons ?? 0, personHistory, baseRents, prepayments: prepaymentList },
     })
   }
@@ -356,6 +358,21 @@ export async function planTenancyImport(
       r.entry.status = 'rejected'
       r.entry.message = `${linesText(r.entry.lines)}: ${reason}`
       r.write = undefined
+    }
+    // #880: Fehlt die Personenzahl zum Einzug, gilt bei einer Einheit ohne Wohnzweck (Art am Einzug, wie im Formular,
+    // `tenancyRequired`) 0, wie vorher die Eingabe 0; sonst bleibt es ein Befund wie bisher.
+    if (r.personsMissing) {
+      const unit = stock.units.find((u) => u.id === w.unitId)
+      const parent = unit?.parentUnitId ? stock.units.find((u) => u.id === unit.parentUnitId) : undefined
+      if (!unit || !isNonResidential(kindAt(unit, w.start, parent))) {
+        r.entry.status = 'rejected'
+        r.entry.message = `Zeile ${r.entry.lines[0] ?? 0}: Die Personenzahl zum Einzug fehlt. Personen bitte als ganze Zahl ab 0 angeben; 0 für Garage, Stellplatz oder Lager.`
+        r.write = undefined
+        continue
+      }
+      w.personHistory = [{ from: w.start, persons: 0 }, ...w.personHistory]
+      w.persons = w.personHistory[w.personHistory.length - 1]?.persons ?? 0
+      r.entry.personHistory = w.personHistory
     }
     const existing = stock.tenancies.find((t) => t.unitId === w.unitId && loose(t.tenantName) === loose(w.tenantName) && t.start === w.start)
     if (existing) {

@@ -92,6 +92,9 @@ describe('Cockpit: verlangen die Hinweise etwas?', () => {
       n({ code: 'basis.unit-zero', level: 'hint' }), n({ code: 'basis.tenancy-zero', level: 'hint' }),
     ] })).toBe(false)
   })
+  test('#880 Einheit ohne Wohnzweck ohne Personen: nein, eine Auskunft', () => {
+    expect(noticesNeedAttention({ warnings: ['a'], notices: [n({ code: 'basis.tenancy-nonresidential-no-persons', level: 'hint' })] })).toBe(false)
+  })
   test('Leerstand beim Personenschlüssel und leere Einheit ohne Fläche (#177): nein, beides ist eine Auskunft', () => {
     expect(noticesNeedAttention({ warnings: ['a', 'b'], notices: [
       n({ code: 'basis.vacancy-persons', level: 'hint' }), n({ code: 'basis.vacancy-no-area', level: 'hint' }),

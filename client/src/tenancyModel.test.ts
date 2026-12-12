@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest'
 import { DELETE_UNDO } from './unitForm'
 import { parseMonthText } from './monthText'
-import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, unitKindAtStart, buildPersonHistory, buildSchedule, costModelBadge, costModelBody, defaultTenancyUnitId, notSettledText, overlapQuestion, parsePersons, partialMonthNote, prepaymentColumn, scheduleField, scheduleMonthText, showsFlatRates, startsSchedule, EMPTY_RENT_DUE, legalRentDue, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, tenancyCostLinks, documentsOnDelete, tenancyDeleteMessage, tenancyRequired } from './tenancyModel'
+import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, unitKindAtStart, buildPersonHistory, buildSchedule, costModelBadge, costModelBody, defaultTenancyUnitId, notSettledText, overlapQuestion, parsePersons, partialMonthNote, prepaymentColumn, scheduleField, scheduleMonthText, showsFlatRates, startsSchedule, EMPTY_RENT_DUE, legalRentDue, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, tenancyCostLinks, documentsOnDelete, tenancyDeleteMessage, tenancyRequired, personsRequired } from './tenancyModel'
 import type { Tenancy, Unit } from './types'
 
 test('die Staffel der Pauschale erscheint nur bei einer Pauschale', () => {
@@ -375,6 +375,26 @@ test('#761: Personen sind Pflicht; ohne Eingabe meldet das Formular es am Feld, 
   ])
   expect(tenancyRequired({ ...form, personHistory: [{ persons: '0' }] })).toEqual([])
   expect(tenancyRequired({ ...form, personHistory: [{ persons: '3' }, { persons: '' }] })).toEqual([])
+})
+
+// #880: Die Einheit fragt bei Gewerbe keine Personen, das Mietverhältnis verlangte sie trotzdem. Ohne Wohnzweck (Gewerbe,
+// Stellplatz, Lager; Art am Einzug) ist die Personenzahl keine Pflicht; leer gelassen gilt 0, wie bisher die Eingabe 0.
+test('#880: Einheit ohne Wohnzweck: Personen keine Pflicht, leer wird 0', () => {
+  const form = { tenantName: 'A', unitId: 'u1', start: '2025-06-01', personHistory: [{ persons: '' }] }
+  for (const kind of ['gewerbe', 'stellplatz', 'lager'] as const) {
+    expect(personsRequired(kind)).toBe(false)
+    expect(tenancyRequired(form, undefined, kind)).toEqual([])
+    expect(buildPersonHistory([{ from: '', persons: '' }], '2025-06-01', kind)).toEqual({ personHistory: [{ from: '2025-06-01', persons: 0 }] })
+  }
+  // Eine Angabe bleibt eine Angabe; eine weitere Zeile der Staffel braucht ihre Zahl weiter.
+  expect(buildPersonHistory([{ from: '', persons: '2' }], '2025-06-01', 'gewerbe')).toEqual({ personHistory: [{ from: '2025-06-01', persons: 2 }] })
+  expect(buildPersonHistory([{ from: '', persons: '' }, { from: '2025-09-01', persons: '' }], '2025-06-01', 'gewerbe')).toHaveProperty('error')
+  // Wohnung und nicht gewählte Art: Pflicht wie bisher.
+  for (const kind of ['wohnung', null] as const) {
+    expect(personsRequired(kind)).toBe(true)
+    expect(tenancyRequired(form, undefined, kind).map((p) => p.field)).toEqual(['persons'])
+    expect(buildPersonHistory([{ from: '', persons: '' }], '2025-06-01', kind)).toHaveProperty('error')
+  }
 })
 
 // Auszug vor Einzug: Der Mieter stünde in keiner Abrechnung, sein Anteil liefe als Leerstand zum Vermieter.

@@ -324,6 +324,9 @@ const noticeKinds = {
   // Bewusst eingetragene 0 bei einer Einheit ohne Fläche und Bewohner (Garage, Stellplatz, #135)
   'basis.unit-zero': { level: 'hint', title: 'Einheit ohne Fläche', terms: ['distributionBasis'] },
   'basis.tenancy-zero': { level: 'hint', title: 'Mietverhältnis ohne Personen', terms: ['personDays'] },
+  // #880: Gewerbe, Stellplatz oder Lager mit Fläche und 0 Personen. Dort ist die Personenzahl keine Pflicht (leer = 0),
+  // die 0 also eine Angabe und keine vergessene Zahl; eine Auskunft (INFORMATIONAL), wie `basis.tenancy-zero`.
+  'basis.tenancy-nonresidential-no-persons': { level: 'hint', title: 'Einheit ohne Personen', terms: ['personDays'] },
   // Ein Hinweis und keine Warnung (#177): Nichts ist falsch erfasst, und das Geld landet, wo es nach
   // dem Grundsatz hingehört. Zu prüfen ist nur, ob der Ansatz für die leere Wohnung, eine Auslegung,
   // zum Mietvertrag passt.
@@ -6503,7 +6506,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // wird deshalb am Gegenstück (`isGarageLike`): Hat eine Einheit weder Fläche noch Bewohner im
   // Jahr, ist sie Garage-artig, und beide Nullen sind ein Hinweis (`basis.unit-zero`,
   // `basis.tenancy-zero`). Wohnt dort jemand, ist 0 m² eine vergessene Fläche; hat sie Fläche, sind
-  // 0 Personen eine vergessene Personenzahl. Beides bleibt eine Warnung wie vor #135.
+  // 0 Personen eine vergessene Personenzahl. Beides bleibt eine Warnung wie vor #135. Ausnahme seit #880: Ist das
+  // Mietverhältnis nach `commercialTenancy` Gewerbe, Stellplatz oder Lager, fragt das Formular die Personen nicht als
+  // Pflicht, und die 0 bei Fläche ist eine Angabe (`basis.tenancy-nonresidential-no-persons`, Auskunft).
   // Zimmer einer Wohnung (#573): Ohne Fläche der Wohnung gelten die Zimmerflächen, wie sie stehen (`roomView`).
   for (const [flatId, rooms] of snapshot.rooms?.roomsOf ?? []) {
     const flat = rooms[0] ? snapshot.rooms?.flatOf.get(rooms[0].id) : undefined
@@ -6540,12 +6545,21 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   }
   const partNoPersons = partTenancies.filter((t) => !(personDaysInPeriod(t, yFrom, yTo) > 0) && inKeyBasis(t.unitId, 'persons'))
   if (partNoPersons.length > 0 && usesKey('persons') && !personsBasisMissing) {
-    const forgotten = partNoPersons.filter((t) => t.unit.areaM2 > 0)
+    const forgotten = partNoPersons.filter((t) => t.unit.areaM2 > 0 && !commercialTenancy(t))
+    const nonResidential = partNoPersons.filter((t) => t.unit.areaM2 > 0 && commercialTenancy(t))
     const zero = partNoPersons.filter((t) => !(t.unit.areaM2 > 0))
     if (forgotten.length > 0) {
       warn('basis.tenancy-no-persons',
         `Für ${andList(forgotten.map((t) => `${t.tenantName} (${t.unit.name})`))} ist keine Personenzahl hinterlegt - der Personenschlüssel verteilt deren Anteil auf die übrigen Wohnungen.`,
         tenancySubject(forgotten),
+      )
+    }
+    if (nonResidential.length > 0) {
+      const one = nonResidential.length === 1
+      warn('basis.tenancy-nonresidential-no-persons',
+        `Für ${andList(nonResidential.map((t) => `${t.tenantName} (${t.unit.name})`))} sind keine Personen eingetragen; bei ${positionsOf('persons', nonResidential.map((t) => t.unitId))} ${one ? 'trägt die Einheit nichts, ihr' : 'tragen die Einheiten nichts, ihr'} Anteil verteilt sich auf die übrigen. ` +
+          `Soll${one ? ' sie' : 'en sie'} mittragen, verteilen Sie die Position nach Fläche oder tragen Sie eine Personenzahl ein.`,
+        tenancySubject(nonResidential),
       )
     }
     if (zero.length > 0) {

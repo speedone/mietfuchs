@@ -26,7 +26,7 @@ import Field from '../components/Field'
 import { useFormError } from '../components/ErrorSummary'
 import { ibanForSave, ibanToInput, storedIbanInvalid } from '../ibanField'
 import { IBAN_LABELS, normalizeIban } from '../../../shared/iban.ts'
-import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_KIND_OPTIONS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, unitKindAtStart, buildPersonHistory, costModelBadge, costModelBody, buildSchedule, defaultTenancyUnitId, EMPTY_RENT_DUE, overlapQuestion, partialMonthNote, prepaymentColumn, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, documentsOnDelete, tenancyCostLinks, tenancyDeleteMessage, tenancyRequired, type RentDueChoice, type RentDueForm, type ScheduleKind, type TenancyField, scheduleField, scheduleLabel, scheduleMonthText, showsFlatRates, startsSchedule, buildCaretakerTasks, type CaretakerTaskRow } from '../tenancyModel'
+import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_KIND_OPTIONS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, unitKindAtStart, buildPersonHistory, costModelBadge, costModelBody, buildSchedule, defaultTenancyUnitId, EMPTY_RENT_DUE, overlapQuestion, partialMonthNote, prepaymentColumn, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, documentsOnDelete, tenancyCostLinks, tenancyDeleteMessage, tenancyRequired, personsRequired, PERSONS_OPTIONAL_HINT, type RentDueChoice, type RentDueForm, type ScheduleKind, type TenancyField, scheduleField, scheduleLabel, scheduleMonthText, showsFlatRates, startsSchedule, buildCaretakerTasks, type CaretakerTaskRow } from '../tenancyModel'
 import { useOpenForm, useProperty, withProperty } from '../property'
 import { buildTenantChange, contactForm, defaultStart, EMPTY_NEW_TENANT, INTERIM_FEE_HINT, INTERIM_GAP_OPTIONS, parseMeterValue, successorHeatingNote, tenantChangeProblems, tenantChangeReadingQuestion, type ContactForm, type NewTenantForm, type TenantChangeField } from '../tenantChange'
 import { DEADLINE_SENTENCE, ownAddressWarning } from '../landlord'
@@ -512,13 +512,15 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     if (tenForm.id !== undefined && tenForm.deposit.trim() !== '' && !(await depositsReady())) return
     // Jede fehlende Pflichtangabe mit ihrem Feld (#346, Schritt 3); vorher „Bitte Mieter, Wohnung und
     // Einzugsdatum prüfen.“ für alle drei zusammen (UI-Durchsicht M5).
-    const missing = [...tenancyRequired(tenForm, tenancies.find((t) => t.id === tenForm.id)), ...rentDueProblems(tenForm.rentDue)]
+    // #880: die Art der Einheit am Einzug, wie für die Grenze der Kaution; ohne Wohnzweck ist die Personenzahl keine Pflicht.
+    const startKind = unitKindAtStart(units, tenForm.unitId, tenForm.start, localToday())
+    const missing = [...tenancyRequired(tenForm, tenancies.find((t) => t.id === tenForm.id), startKind), ...rentDueProblems(tenForm.rentDue)]
     if (missing.length > 0) {
       tenErrors.report(missing)
       return
     }
     const setError = tenErrors.set
-    const persons = buildPersonHistory(tenForm.personHistory, tenForm.start)
+    const persons = buildPersonHistory(tenForm.personHistory, tenForm.start, startKind)
     if ('error' in persons) {
       setError(persons.error)
       return
@@ -855,6 +857,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
       <tbody>{rows.map(tenancyRow)}</tbody>
     </Table>
   )
+  // #880: Ist die Personenzahl im offenen Formular Pflicht? Art der Einheit am Einzug, wie beim Speichern.
+  const tenPersonsRequired = tenForm === null || personsRequired(unitKindAtStart(units, tenForm.unitId, tenForm.start, localToday()))
 
   return (
     <>
@@ -1050,7 +1054,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                   {i === 0
                     ? (
                       // #761: ohne Vorbelegung und Pflicht; die erste Zeile meldet eine fehlende Zahl am Feld.
-                      <Field label="Personen" required {...tenErrors.field('persons')}>
+                      // #880: ohne Wohnzweck (Art am Einzug) keine Pflicht; leer gilt 0.
+                      <Field label="Personen" required={tenPersonsRequired} hint={tenPersonsRequired ? undefined : PERSONS_OPTIONAL_HINT} {...tenErrors.field('persons')}>
                         <input value={p.persons} inputMode="numeric" onChange={(e) => setTenForm({ ...tenForm, personHistory: tenForm.personHistory.map((x, k) => (k === i ? { ...x, persons: e.target.value } : x)) })} />
                       </Field>
                     )
@@ -1065,7 +1070,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                     : <span />}
                 </div>
               ))}
-              <small className="muted">0 Personen für Garage, Stellplatz oder Lager; das Mietverhältnis zählt dann beim Personenschlüssel nicht mit.</small>
+              {/* #880: ohne Wohnzweck sagt es der Hinweis am Feld, der Satz stünde doppelt. */}
+              {tenPersonsRequired && <small className="muted">0 Personen für Garage, Stellplatz oder Lager; das Mietverhältnis zählt dann beim Personenschlüssel nicht mit.</small>}
               <button className="btn small secondary field-add" onClick={() => setTenForm({ ...tenForm, personHistory: [...tenForm.personHistory, { from: '', persons: '' }] })}>+ Änderung ab Datum …</button>
             </div>
 
@@ -1625,6 +1631,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
           key={wizardFor.id}
           tenancy={wizardFor}
           unit={units.find((u) => u.id === wizardFor.unitId)}
+          parent={units.find((u) => u.id === units.find((x) => x.id === wizardFor.unitId)?.parentUnitId)}
           plants={plants}
           onClose={() => setWizardFor(null)}
           onDone={async () => {
@@ -1652,9 +1659,11 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 
-function TenantChangeDrawer({ tenancy, unit, plants, onClose, onDone }: {
+function TenantChangeDrawer({ tenancy, unit, parent, plants, onClose, onDone }: {
   tenancy: Tenancy
   unit: Unit | undefined
+  // Die Wohnung eines Zimmers (#573): Ihre Art gilt für das Zimmer (#880, Personenzahl).
+  parent?: Unit
   plants: HeatingPlant[]
   onClose: () => void
   // Nach dem Speichern: Die Seite schließt das Fenster und lädt neu.
@@ -1670,6 +1679,8 @@ function TenantChangeDrawer({ tenancy, unit, plants, onClose, onDone }: {
   const [newTenant, setNewTenant] = useState<NewTenantForm>(EMPTY_NEW_TENANT)
   // Der Einzug folgt dem Auszug (Tag danach), bis er selbst geändert wird.
   const [startTouched, setStartTouched] = useState(false)
+  // #880: die Art der Einheit am Einzug des Nachmieters; ohne Wohnzweck ist die Personenzahl keine Pflicht.
+  const unitKind = unitKindAtStart([unit, parent].filter((u): u is Unit => u !== undefined), tenancy.unitId, newTenant.start, localToday())
   // Getrennte Heizkostenabrechnung an der Wohnung (Durchsicht von #231): der Nachmieter bekommt seine Heizvorauszahlung.
   const askHeating = unit ? separateHeatingFor(unit, plants) : false
   // Eigene Heizkostenabrechnung an der Wohnung (Heizung PR 10, Entwurf 3.5): Ablesedatum je Zähler und, wenn
@@ -1718,7 +1729,7 @@ function TenantChangeDrawer({ tenancy, unit, plants, onClose, onDone }: {
   async function commit() {
     if (busy) return
     const heatMeterIds = selfHeating ? meters.filter((m) => m.unitId === tenancy.unitId && (m.type === 'waerme' || m.type === 'warmwasser')).map((m) => m.id) : []
-    const input = { tenancy, endDate, contact, meters, meterValues, vacancy, newTenant, askHeating, meterDates, heatMeterIds, interimGap: gap }
+    const input = { tenancy, endDate, contact, meters, meterValues, vacancy, newTenant, askHeating, meterDates, heatMeterIds, interimGap: gap, unitKind }
     const problems = tenantChangeProblems(input)
     if (problems.length > 0) {
       errors.report(problems)
@@ -1862,7 +1873,7 @@ function TenantChangeDrawer({ tenancy, unit, plants, onClose, onDone }: {
             <Field label="Einzug" required hint="Vorgabe: der Tag nach dem Auszug." {...errors.field('start')}>
               <input type="date" value={newTenant.start} onChange={(e) => { setStartTouched(true); setNewTenant({ ...newTenant, start: e.target.value }) }} />
             </Field>
-            <Field label="Personen" required width="s" {...errors.field('persons')}>
+            <Field label="Personen" required={personsRequired(unitKind)} width="s" hint={personsRequired(unitKind) ? undefined : PERSONS_OPTIONAL_HINT} {...errors.field('persons')}>
               <input value={newTenant.persons} inputMode="numeric" onChange={(e) => setNewTenant({ ...newTenant, persons: e.target.value })} />
             </Field>
             <Field label="Kaltmiete €/Monat" width="s" {...errors.field('baseRent')}>

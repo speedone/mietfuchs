@@ -475,6 +475,11 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     (rentIncrease.ts, kein Eintrag „Mieterhöhung möglich“ in „Demnächst fällig“), kein Hinweis zur Kautionsgrenze, im
     Anschreiben „nach Ihrem Vertrag“ statt § 560 Abs. 4 BGB (shared/letter.ts, auch in eigenen Texten mit der Fundstelle),
     bei Gewerbe keine Bescheinigung nach § 35a EStG.
+  - **Personenzahl ohne Wohnzweck** (#880): Im Mietverhältnis, beim Mieterwechsel und beim Einlesen aus einer Tabelle ist
+    sie bei Gewerbe, Stellplatz und Lager keine Pflicht (`personsRequired` in client/src/tenancyModel.ts, Art am Einzug
+    wie die Grenze der Kaution); leer gilt 0. Die Abrechnung warnt dann nicht `basis.tenancy-no-persons`, sondern gibt bei
+    Fläche > 0 die Auskunft `basis.tenancy-nonresidential-no-persons` (INFORMATIONAL), nach der Art am letzten Tag des
+    Mietverhältnisses im Zeitraum (`commercialTenancy`). Wohnung und nicht gewählte Art warnen wie bisher.
   - **Fristen** (E19, Durchsicht S2): Sind alle Mietverhältnisse eines Zeitraums nach der Regel oben Gewerbe, Stellplatz
     oder Lager, tragen die Abrechnung (`Settlement.nonResidential`) und in „Demnächst fällig“ Abrechnungs- und
     Einwendungsfrist `nonResidential`. Das Datum ist dann ein Anhalt (BGH XII ZR 22/07), nie „abgelaufen“ oder
@@ -2010,9 +2015,10 @@ Vorschau), Datei im Feld `table` (eigener multer im Arbeitsspeicher, 2 MB), Antw
   Wohnungen; eine Antwort mit einer Wohnung eines anderen Objekts gilt nicht). Widersprüche zwischen Zeilen (anderer Auszug,
   anderer Betrag oder andere Personen ab demselben Monat bzw. Tag) und ein Betrag mit mehr als zwei Nachkommastellen
   („1,200“; `parseEuroCell` über `parseNumberDe`) werden abgelehnt. **Prüfungen wie im Formular**: Personen zum Einzug
-  Pflicht (ganze Zahl ab 0), Auszug vor Einzug, Kalendertag, Stufe vor dem Einzug oder nach dem Auszug, Kaltmiete und
-  Vorauszahlung nur ab einem Monatsersten (der Einzug selbst darf mitten im Monat liegen, die erste Stufe gilt dann ab
-  seinem Monat), dazu `tenancyRefusal` (db/repository.ts: Verschmelzung und `guardTenancy` ohne Schreiben, etwa die
+  Pflicht (ganze Zahl ab 0), außer bei einer Einheit ohne Wohnzweck am Einzug (`isNonResidential`, #880): Dort gilt ohne
+  Angabe 0 ab Einzug; entschieden in Schritt 4, wenn die Einheit feststeht (auch eine gewählte). Auszug vor Einzug,
+  Kalendertag, Stufe vor dem Einzug oder nach dem Auszug, Kaltmiete und Vorauszahlung nur ab einem Monatsersten (der
+  Einzug selbst darf mitten im Monat liegen, die erste Stufe gilt dann ab seinem Monat), dazu `tenancyRefusal` (db/repository.ts: Verschmelzung und `guardTenancy` ohne Schreiben, etwa die
   Wohnung mit Zimmern). **Eine abgelehnte Zeile nimmt ihr Mietverhältnis mit**, auch eine mit zu vielen Zellen; eine ohne Wohnung, ohne Mieter, mit unlesbarem oder ohne eindeutigen Einzug jedes, zu dem sie nach ihren übrigen Angaben gehören könnte (`mayBelong`), mit Satz, der sie nennt.
   **Überschneidung** mit einem Mietverhältnis derselben Wohnung, im Bestand oder in der Datei (`overlapsOf`, wie das
   Formular): Rückfrage, angelegt nur mit `confirmed`. **Angelegt wird nur Neues**: gibt es Wohnung, Mieter und Einzug

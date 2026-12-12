@@ -32,6 +32,8 @@ export function noticesOf(settlement: Pick<Settlement, 'notices' | 'warnings'>):
 // „Mietverhältnisse & Flächen“ nennt sie schon. Eine vergessene Fläche oder Personenzahl
 // (`basis.unit-no-area`, `basis.tenancy-no-persons`) zählt dagegen. Eine vor #112 abgeschlossene Abrechnung kennt nur Texte; die
 // zählen wie bisher.
+// Ausgenommen sind auch 0 Personen bei Gewerbe, Stellplatz oder Lager mit Fläche
+// (`basis.tenancy-nonresidential-no-persons`, #880): Dort ist die Personenzahl keine Pflicht, die 0 also eine Angabe.
 // Ebenso reine Auskünfte zum Leerstand beim Personenschlüssel (#177): `basis.vacancy-persons`
 // erklärt, warum ein Anteil beim Vermieter bleibt, und erschiene sonst in jedem Jahr mit Leerstand;
 // `basis.vacancy-no-area` ist die leere Garage, also wieder eine bewusst eingetragene 0.

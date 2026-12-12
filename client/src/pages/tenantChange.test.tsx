@@ -301,3 +301,24 @@ test('#761: Mieterwechsel mit Stand unter dem letzten: Rückfrage vor dem Speich
   expect(sent).toEqual([])
   expect(screen.getByRole('dialog', { name: /^Mieterwechsel: Müller/ })).toBeTruthy()
 })
+
+// #880: Beim Mieterwechsel einer Gewerbeeinheit ist die Personenzahl des Nachmieters keine Pflicht; leer geht 0 an den Server.
+test('#880: Mieterwechsel einer Gewerbeeinheit: Personen keine Pflicht, leer wird 0 gesendet', async () => {
+  const units: Unit[] = [{ ...UNITS[0]!, kind: 'gewerbe' }]
+  render(
+    <PeriodProvider>
+      <PropertyProvider>
+        <UIProvider><Stammdaten units={units} tenancies={TENANCIES} settings={null} reload={async () => {}} /></UIProvider>
+      </PropertyProvider>
+    </PeriodProvider>,
+  )
+  const box = await openChange()
+  fireEvent.change(within(box).getByLabelText(/Auszugsdatum/i), { target: { value: '2025-06-30' } })
+  fireEvent.change(within(box).getByLabelText(/^Mieter$/i), { target: { value: 'Kanzlei' } })
+  const persons = within(box).getByLabelText(/^Personen/i)
+  expect(persons.hasAttribute('required')).toBe(false)
+  expect(within(box).getByText(/Ohne Wohnzweck keine Pflichtangabe/)).toBeTruthy()
+  fireEvent.click(within(box).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(sent).toHaveLength(1), SLOW)
+  expect(sent[0]?.body).toMatchObject({ newTenancy: { tenantName: 'Kanzlei', persons: 0, personHistory: [{ from: '2025-07-01', persons: 0 }] } })
+})

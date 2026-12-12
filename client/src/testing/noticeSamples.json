@@ -60,6 +60,10 @@
   "text": "Für M1 (W1) und M2 (W2) sind 0 Personen und 0 m² eingetragen; bei „P1“ tragen die Mietverhältnisse nichts, ihr Anteil verteilt sich auf die übrigen. Ist das nicht gewollt (keine Garage, kein Stellplatz, kein Lager), tragen Sie die Personenzahl ein."
  },
  {
+  "code": "basis.tenancy-nonresidential-no-persons",
+  "text": "Für M2 (B1) sind keine Personen eingetragen; bei „P1“ trägt die Einheit nichts, ihr Anteil verteilt sich auf die übrigen. Soll sie mittragen, verteilen Sie die Position nach Fläche oder tragen Sie eine Personenzahl ein."
+ },
+ {
   "code": "basis.unit-no-area",
   "text": "Für die Einheiten OG links und OG rechts ist keine Wohnfläche hinterlegt - der Flächenschlüssel verteilt ihren Anteil auf die übrigen Wohnungen."
  },
