@@ -12433,6 +12433,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     vat: vatMonthOf(t, m.month) ?? { month: m.month, taxable: false, rate: 0, share: 0, onTop: 'no' as const, fallback: null, wouldBeRate: 0 },
   }))
   const chargeRows = (st: Statement) => st.rows.map((r) => ({ shareCents: r.shareCents, inputVatCents: r.inputVatCents ?? 0 }))
+  // #929: je Mietverhältnis die Monate vor dem Beginn seines Kontos, die `statementCharge` als laut Staffel gezahlt ansetzt
+  // (für `vat.prepayment-assumed`).
+  const assumedBeforeLedger = new Map<string, { months: string[], grossCents: number, vatCents: number }>()
   const statementCharge = (st: Statement, t: TenancyWithUnit, receiptsUntil?: string): StatementCharge => {
     const months = chargeMonths(t)
     const split = splitCharge(chargeRows(st), months)
@@ -12469,7 +12472,34 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     let paidVat = 0
     // Die vereinnahmten Teile mit ihrer Steuer, chronologisch (für „Gezahlte ansetzen“ unten)
     const paidParts: { cents: number, vatCents: number }[] = []
+    // #929: Monate vor dem Beginn des Kontos dieses Mietverhältnisses (`ledgerTenancy`: Dauerauftrag zum Monatsende,
+    // Erfassung im Laufe des Jahres) führt das Mietkonto nicht; fehlende Erfassung ist keine Nichtzahlung. Sie gelten wie ein
+    // Jahr ohne geführtes Mietkonto als laut Staffel gezahlt, mit der Steuer des Solls, je Monat und Bestandteil mit
+    // Vorzeichen wie `prepaymentCents`. Vorher stand das ganze Jahr offen, und die Rechnung setzte gezahlte Vorauszahlungen
+    // nicht ab (§ 14 Abs. 5 Satz 2 UStG). Nicht bei einer Jahreskorrektur: Dann nennt der Vermieter das Gezahlte selbst, und
+    // ihre Steuer folgt wie bisher den erfassten Teilen, der Rest dem offenen Soll.
+    const assumedMonths: string[] = []
+    let assumedGross = 0
+    let assumedVat = 0
     if (!assumedPaid) {
+      const ledgerFrom = st.prepaymentOverridden ? '' : receipts.tracked.start.slice(0, 7)
+      for (const m of periodMonths(period)) {
+        if (compareText(m, ledgerFrom) >= 0) continue
+        const sv = monthSollWithVat(t, m, vatMonthOf(t, m))
+        let gross = 0
+        let vat = 0
+        for (const c of components(m)) {
+          gross += sv.gross[c]
+          if (taxed(m)) vat += sv.vat[c]
+        }
+        if (gross === 0 && vat === 0) continue
+        assumedMonths.push(m)
+        assumedGross += gross
+        assumedVat += vat
+        paidGross += gross
+        paidVat += vat
+        paidParts.push({ cents: gross, vatCents: vat })
+      }
       const until = receiptsUntil === undefined ? receipts.until : minText(receipts.until, receiptsUntil)
       const inPeriod = new Set(periodMonths(period))
       const slices = receipts.slices.filter((x): x is AllocationSlice & { month: string } =>
@@ -12525,6 +12555,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
     const openGrossCents = st.prepaymentCents - prepaid.grossCents
     const openVatCents = st.prepaymentOverridden || assumedPaid ? 0 : sollVat - prepaid.vatCents
+    if (assumedMonths.length > 0 && assumedGross > 0) {
+      assumedBeforeLedger.set(st.tenancyId, { months: assumedMonths, grossCents: assumedGross, vatCents: assumedVat })
+    }
     const balanceGross = st.prepaymentCents - split.costsCents
     const balanceVat = prepaid.vatCents + openVatCents - split.outputVatCents
     // Frage 10 je Abrechnung (E27): die Heizvorauszahlung der getrennten Heizkostenabrechnung eigens.
@@ -12573,6 +12606,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Ohne geführtes Mietkonto gelten die Vorauszahlungen als vereinnahmt (`statementCharge`); die Rechnung setzt sie ab.
     if (c.prepayment.invoiced && !st.prepaymentOverridden && !ledgerInUse && c.prepayment.grossCents > 0) {
       warn('vat.prepayment-assumed', `${st.tenantName}: Mietfuchs nimmt an, dass die Vorauszahlungen von ${fmtCents(c.prepayment.grossCents)} (darin ${fmtCents(c.prepayment.vatCents)} Umsatzsteuer) gezahlt sind, weil im Mietkonto des Objekts für dieses Jahr keine Mietzahlung erfasst ist, und setzt sie in der Rechnung ab (§ 14 Abs. 5 Satz 2 UStG). Sind sie nicht gezahlt, erfassen Sie die Zahlungen im Mietkonto.`, { kind: 'rentLedger', id: t.id })
+    }
+    // #929: Monate vor dem Beginn des Kontos dieses Mietverhältnisses, beziffert mit ihrem Teil.
+    const before = assumedBeforeLedger.get(st.tenancyId)
+    if (c.prepayment.invoiced && ledgerInUse && before !== undefined) {
+      warn('vat.prepayment-assumed', `${st.tenantName}: Mietfuchs nimmt an, dass die Vorauszahlungen ${monthSpanText(before.months)} von ${fmtCents(before.grossCents)} (darin ${fmtCents(before.vatCents)} Umsatzsteuer) gezahlt sind, weil das Mietkonto dieses Mietverhältnisses erst danach beginnt, und setzt sie in der Rechnung ab (§ 14 Abs. 5 Satz 2 UStG). Sind sie nicht gezahlt, erfassen Sie die Zahlungen im Mietkonto.`, { kind: 'rentLedger', id: t.id })
     }
     fallbackNotices(st, t)
     treatmentNotices(st, t)

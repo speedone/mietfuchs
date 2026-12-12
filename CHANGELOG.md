@@ -8,6 +8,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Umsatzsteuer: Vorauszahlungen vor dem Beginn des Mietkontos ([#929](https://github.com/speedone/mietfuchs/issues/929)):
+  Begann das Mietkonto eines Mieters erst im Laufe des Jahres (Dauerauftrag zum Monatsende, Erfassung ab Juni), nahm die
+  Rechnung alle Vorauszahlungen des Jahres als nicht gezahlt an und setzte sie nicht ab. Monate, die das Mietkonto nicht
+  führt, gelten jetzt laut Staffel als gezahlt; ein Hinweis nennt Monate und Betrag.
 - Monate als bezahlt erfassen mit Vergütung für Hauswarttätigkeiten ([#922](https://github.com/speedone/mietfuchs/issues/922),
   [#923](https://github.com/speedone/mietfuchs/issues/923)): Lässt das Erfassen Monate mitzählen, deren Miete mit der
   Vergütung verrechnet wird, legt es nur noch an, was nach der Verrechnung fehlt. Bisher buchte es die volle Miete, und

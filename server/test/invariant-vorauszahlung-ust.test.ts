@@ -3,6 +3,9 @@
 // = Σ `paidVatCents` des Mietkontos (ohne Kaltmiete, damit die Monate des Mietkontos nur die Vorauszahlung tragen) und
 // = Σ Steuer je Teil der Tilgung nach `vatInPaid` über das Soll als Forderung (ein negatives Soll ist keine), unabhängig
 // von calc.ts nachgerechnet. Ausgenommen: „angenommen gezahlt“ (kein Mietkonto geführt) und eine Jahreskorrektur.
+// #929: Monate vor dem Beginn des Kontos (`ledgerTenancy`) führt das Mietkonto nicht; sie gelten laut Staffel als gezahlt
+// (je Bestandteil mit Vorzeichen und der Steuer des Solls) und kommen zum Gezahlten hinzu, auch beim Vergleich mit dem
+// Mietkonto.
 // Zufallsbestände mit festem Startwert: Staffel der Vorauszahlung mit Stufen, auch unter 0, Kaltmiete oder keine,
 // „zuzüglich“ oder „enthalten“, Zahlungen ganz, teilweise, mit Monat, Rücknahmen. Mehr Startwerte mit INV_FROM/INV_TO.
 //
@@ -38,7 +41,7 @@ const claimWithVat = (t: SnapshotTenancy, month: string): MonthSollVat => {
   return { gross, vat }
 }
 
-const seen = { negative: 0, negativePaid: 0, reversal: 0, withRent: 0, ledgerCompared: 0, nonzero: 0, capped: 0, overpaid: 0 }
+const seen = { beforeLedger: 0, negative: 0, negativePaid: 0, reversal: 0, withRent: 0, ledgerCompared: 0, nonzero: 0, capped: 0, overpaid: 0 }
 
 for (let seed = FROM; seed <= TO; seed++) {
   test(`I6b: Steuer der Vorauszahlung = Steuer im Gezahlten des Mietkontos (Startwert ${seed})`, () => {
@@ -90,10 +93,25 @@ for (let seed = FROM; seed <= TO; seed++) {
     const expected = vatInPaid(keyed, soll)
       .filter((x) => x.month !== null && x.month.startsWith(`${YEAR}-`) && (x.component === 'prepayment' || x.component === 'heatingPrepayment'))
       .reduce((a, x) => a + x.vatCents, 0)
+    // #929: Monate vor dem Beginn des Kontos laut Staffel, Steuer nur in steuerpflichtigen Monaten.
+    const ledgerFrom = tracked.start.slice(0, 7)
+    let assumedGross = 0
+    let assumedVat = 0
+    for (let i = 1; i <= 12; i++) {
+      const m = `${YEAR}-${pad(i)}`
+      if (m >= ledgerFrom) continue
+      const v = vatMonthOf(tenancy, m)
+      const sv = monthSollWithVat(tenancy, m, v)
+      for (const comp of ['prepayment', 'heatingPrepayment'] as const) {
+        assumedGross += sv.gross[comp]
+        if (v !== null && v.taxable && v.rate !== 0) assumedVat += sv.vat[comp]
+      }
+    }
+    if (assumedGross !== 0) seen.beforeLedger++
     const at = JSON.stringify({ seed, prepayments, withRent, onTop })
     // Das Mehr über dem Soll (Durchsicht B4) und seine Steuer über die Staffel: die Stufen unter 0 mit ihrer Steuer, anteilig.
     const prepaidComponents = (x: { component: string }): boolean => x.component === 'prepayment' || x.component === 'heatingPrepayment'
-    const paidGross = keyed.filter((x) => x.month.startsWith(`${YEAR}-`) && prepaidComponents(x)).reduce((a, x) => a + x.cents, 0)
+    const paidGross = assumedGross + keyed.filter((x) => x.month.startsWith(`${YEAR}-`) && prepaidComponents(x)).reduce((a, x) => a + x.cents, 0)
     const excess = Math.max(0, paidGross - st.prepaymentCents)
     const months = Array.from({ length: 12 }, (_, i) => `${YEAR}-${pad(i + 1)}`)
     let negGross = 0
@@ -109,8 +127,8 @@ for (let seed = FROM; seed <= TO; seed++) {
       }
     }
     const fromSteps = Math.min(excess, negGross)
-    const excessVat = (negGross > 0 ? Math.round((negVat * fromSteps) / negGross) : 0) + (excess > fromSteps ? Math.round((expected * (excess - fromSteps)) / paidGross) : 0)
-    assert.equal(c.prepayment.vatCents, expected - excessVat, `Oracle ${at}`)
+    const excessVat = (negGross > 0 ? Math.round((negVat * fromSteps) / negGross) : 0) + (excess > fromSteps ? Math.round(((expected + assumedVat) * (excess - fromSteps)) / paidGross) : 0)
+    assert.equal(c.prepayment.vatCents, expected + assumedVat - excessVat, `Oracle ${at}`)
     assert.equal(c.prepayment.netCents + c.prepayment.vatCents, c.prepayment.grossCents, `Netto + Steuer = Brutto ${at}`)
     assert.equal(c.prepayment.grossCents + c.prepayment.openGrossCents, st.prepaymentCents, `Brutto + offen = Soll ${at}`)
     assert.equal(c.prepayment.vatCents + c.prepayment.openVatCents, sollVat, `Steuer + offene Steuer = Steuer des Solls ${at}`)
@@ -118,7 +136,7 @@ for (let seed = FROM; seed <= TO; seed++) {
     if (!withRent) {
       const row = rentLedger(snap).rows.find((r) => r.tenancyId === 't') ?? assert.fail('Zeile des Mietkontos fehlt')
       const ledgerVat = row.months.reduce((a, m) => a + (m.paidVatCents ?? 0), 0)
-      assert.equal(c.prepayment.vatCents, ledgerVat - excessVat, `Mietkonto ${at}`)
+      assert.equal(c.prepayment.vatCents, ledgerVat + assumedVat - excessVat, `Mietkonto ${at}`)
       seen.ledgerCompared++
     }
     if (negative) seen.negative++

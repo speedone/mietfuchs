@@ -631,7 +631,11 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     beim Rückstandshinweis): Die Vorauszahlung laut Staffel gilt als vereinnahmt, Steuer aus dem Soll, nichts offen; mit
     Rechnung über die Vorauszahlungen sagt das `vat.prepayment-assumed` (Auskunft, beziffert, Gegenstand Mietkonto;
     Durchsicht Geld S1-5, S4); führt
-    das Objekt das Mietkonto, ist ein Mieter ohne Buchung ganz offen. Hinweise am Mietverhältnis, wenn Steuer herausgerechnet
+    das Objekt das Mietkonto, ist ein Mieter ohne Buchung ganz offen. **Monate vor dem Beginn des Kontos eines
+    Mietverhältnisses** (#929, `ledgerTenancy`: Dauerauftrag zum Monatsende, Erfassung im Laufe des Jahres) gelten ebenso
+    laut Staffel als gezahlt (je Bestandteil mit Vorzeichen, Steuer des Solls), denn das Mietkonto führt sie nicht;
+    `vat.prepayment-assumed` nennt dann Monate und Betrag. Nicht bei einer Jahreskorrektur (dort nennt der Vermieter das
+    Gezahlte). Invariante I6b rechnet diese Monate unabhängig mit. Hinweise am Mietverhältnis, wenn Steuer herausgerechnet
     wird (beziffert, Durchsicht Geld S1-5, S3): `vat.not-agreed` bei bewusst „enthalten“ (Auskunft in `INFORMATIONAL`,
     färbt nicht), `vat.on-top-unknown` bei „Weiß ich nicht“ und `vat.staffel-convert` bei „zuzüglich“ mit Beträgen noch
     brutto (beide färben; derselbe Code wie die Zeile im Cockpit, Spezifikation 6.6); gilt im Zeitraum mehr als einer,

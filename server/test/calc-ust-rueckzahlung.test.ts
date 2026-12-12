@@ -37,3 +37,27 @@ test('#916 Durchsicht: Mietkonto seit dem Vorjahr geführt, im Jahr nur eine Rü
   assert.deepEqual([c.prepayment.grossCents, c.prepayment.openGrossCents], [0, 285600])
   assert.deepEqual(codes(s), ['vat.prepayment-unpaid'])
 })
+
+// #929: Fehlende Erfassung ist keine Nichtzahlung, je Mietverhältnis und Monat. Monate vor dem Beginn des Kontos dieses
+// Mietverhältnisses (`ledgerTenancy`, wie im Mietkonto) gelten für die Rechnung als laut Staffel gezahlt, wie ein ganzes
+// Jahr ohne geführtes Mietkonto; offen ist nur, was das Konto führt. Vorher stand das ganze Jahr offen, und die Rechnung
+// setzte gezahlte Vorauszahlungen nicht ab.
+test('#929: Dauerauftrag zum Monatsende, Konto ab Januar des Folgejahres: das Jahr gilt als gezahlt', () => {
+  const s = settleWith([
+    { id: 'd', tenancyId: 't-laden', date: `${VAT_CASE_YEAR}-12-29`, amountCents: 23800, kind: 'rent' },
+    { id: 'j', tenancyId: 't-laden', date: `${VAT_CASE_YEAR + 1}-01-29`, amountCents: 23800, kind: 'rent' },
+  ])
+  const c = shop(s)
+  assert.deepEqual([c.prepayment.grossCents, c.prepayment.vatCents, c.prepayment.openGrossCents, c.prepayment.openVatCents], [285600, 45600, 0, 0])
+  assert.deepEqual(codes(s), ['vat.prepayment-assumed'])
+})
+
+test('#929: Erfassung beginnt im Juni mit einem anderen Mieter: Januar bis Mai gelten als gezahlt, Juni bis Dezember offen', () => {
+  const months = ['06', '07', '08', '09', '10', '11', '12']
+  const s = settleWith(months.map((m) => ({ id: `w${m}`, tenancyId: 't-w1', date: `${VAT_CASE_YEAR}-${m}-03`, amountCents: 15000, kind: 'rent' as const })))
+  const c = shop(s)
+  assert.deepEqual([c.prepayment.grossCents, c.prepayment.vatCents, c.prepayment.openGrossCents, c.prepayment.openVatCents], [119000, 19000, 166600, 26600])
+  assert.deepEqual(codes(s), ['vat.prepayment-assumed', 'vat.prepayment-unpaid'])
+  const assumed = s.notices.find((n) => n.code === 'vat.prepayment-assumed')?.text ?? assert.fail('Hinweis fehlt')
+  assert.match(assumed, /1\.190,00 €/)
+})
