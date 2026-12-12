@@ -13,6 +13,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Vergütung verrechnet wird, legt es nur noch an, was nach der Verrechnung fehlt. Bisher buchte es die volle Miete, und
   danach stand ein Guthaben in Höhe der Verrechnung im Mietkonto und zu viel zugeflossene Miete in der Steuerübersicht.
   Die Vorschau nennt bei anderen Mietverhältnissen mit Vergütung den Rückstand, den das Mietkonto danach zeigt.
+- Umsatzsteuer und Rückzahlung ([#916](https://github.com/speedone/mietfuchs/issues/916)): Stand in einem Jahr als einzige
+  Mietbuchung eine Rückzahlung an den Mieter, galt das Mietkonto als geführt. Bei einem Mieter mit Umsatzsteuer standen
+  dann alle Vorauszahlungen des Jahres offen, und die Rechnung zog sie nicht ab. Ob das Mietkonto geführt wird,
+  entscheiden jetzt wie beim Beginn des Kontos nur Mietzahlungen über 0.
 - Personenzahl bei Einheiten ohne Wohnzweck ([#880](https://github.com/speedone/mietfuchs/issues/880)): Die Einheit fragt bei
   der Art „Gewerbe“ keine Personen, das Mietverhältnis verlangte die Personenzahl trotzdem. Bei Gewerbe, Stellplatz und
   Lager (Art am Einzug) ist sie im Mietverhältnis, beim Mieterwechsel und beim Einlesen aus einer Tabelle keine Pflicht

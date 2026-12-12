@@ -193,7 +193,7 @@ test('Hinweis prepayment.arrears: genau bei offenen Vorauszahlungen fälliger Mo
     const s = computeSettlement(snapshot, { asOf, holidaysChecked: () => checked })
     const notices = s.notices.filter((n) => n.code === 'prepayment.arrears')
     const st = s.statements.find((x) => x.tenancyId === tenancy.id)
-    const ledgerInUse = payments.some((p) => (p.kind ?? 'rent') === 'rent' && p.date.startsWith(`${year}-`))
+    const ledgerInUse = payments.some((p) => (p.kind ?? 'rent') === 'rent' && p.amountCents > 0 && p.date.startsWith(`${year}-`))
     const due = monthsBetween(`${year}-01`, `${year}-12`)
       .filter((m) => m >= tenancy.start.slice(0, 7) && (tenancy.end === null || m <= tenancy.end.slice(0, 7)))
       .filter((m) => asOf >= oracleArrearsFrom(tenancy, m, null, checked))
