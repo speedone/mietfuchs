@@ -350,10 +350,24 @@ test('Durchsicht Befund 3: ein Zeitraum, der vor die Erfassung reicht, gilt dort
 })
 
 test('Durchsicht Nebenbefund: ein Monat laut Verwendungszweck vor dem Beginn der Erfassung wird genannt', () => {
-  // Erfassung ab Januar 2025, die Zahlung nennt Dezember 2024: im Mietverhältnis, aber vor dem Mietkonto.
-  const p = pay('2025-02-03', 80000, { designatedMonth: '2024-12' })
+  // Erfassung ab Januar 2025, die Zahlung nennt November 2024: im Mietverhältnis, aber vor dem Mietkonto und mit dem nicht
+  // genannten Dezember dazwischen (#911: nur ein unmittelbar angrenzender Monat verlängert das Konto).
+  const p = pay('2025-02-03', 80000, { designatedMonth: '2024-11' })
   const r = rowOf(ledger({ tenancies: [since2020()], payments: [...monthly('2025-01', '2025-01'), p] }, 2025, { asOf: '2025-03-01' }))
   assert.deepEqual(r.designatedOutside, [p.id])
+  assert.equal(r.ledgerStart, '2025-01-01')
+})
+
+test('#911: ein genannter Monat unmittelbar vor dem Beginn der Erfassung beginnt das Konto des Mietverhältnisses', () => {
+  // Die Zahlung nennt Dezember 2024 und zählt für ihn, nicht als Vorauszahlung auf spätere Monate.
+  const p = pay('2025-02-03', 80000, { designatedMonth: '2024-12' })
+  const r = rowOf(ledger({ tenancies: [since2020()], payments: [...monthly('2025-01', '2025-01'), p] }, 2025, { asOf: '2025-03-01' }))
+  assert.equal(r.designatedOutside, undefined)
+  assert.equal(r.ledgerStart, '2024-12-01')
+  // Am 01.01. war der Dezember offen, am 03.02. für ihn bezahlt; offen bleibt eine Monatsmiete (die Zahlung vom 03.01. ohne
+  // Monat tilgte zuerst die älteren Vorauszahlungen, § 366 Abs. 2 BGB), kein Guthaben.
+  assert.equal(r.openingBalanceCents, -80000)
+  assert.equal(r.arrearsCents, 80000)
 })
 
 // Integrationsdurchsicht 0.14 (M1): Dauerauftrag zum Monatsende für den Folgemonat, erste erfasste Zahlung am 30.12.2023. Das

@@ -2741,6 +2741,15 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   ein falscher Rückstand, und die Zehn-Tage-Regel griff nie. Kehrseite: Wer zu Beginn der Erfassung den laufenden Monat
   erst ab dem 22. zahlt und auch im Folgemonat erst nach dem 10., steht einen Monat voraus; dagegen hilft der
   Verwendungszweck an der ersten Zahlung. Orakel: invariant-mietkonto.test.ts (FIFO ab M + 1).
+  **Genannte Monate vor dem Beginn** (#911, `withNamedMonths`, nach der Regel zum Dauerauftrag): Nennt eine eigene positive
+  Mietzahlung laut Verwendungszweck den Monat unmittelbar vor dem Beginn des Kontos und liegt er im Mietverhältnis, beginnt
+  das Konto **dieses Mietverhältnisses** mit ihm, Monat für Monat zurück, solange der vorige genannt ist. Fall: erste
+  erfasste Zahlung am 10.02. „Miete Januar“; vorher tilgte sie den Februar (Bestimmung wie keine), und ein danach von Hand
+  oder über „Monate als bezahlt erfassen“ erfasster Februar stand als Guthaben von einer Monatsmiete da, auch in allen
+  Folgejahren. Jetzt zählt sie für den Januar, und der Februar ist offen, bis er erfasst ist. Nie für das Objekt (die
+  Nachzahlung eines Mieters für den Dezember öffnet den Dezember der übrigen nicht), nie über eine Lücke (ein nicht genannter
+  Monat dazwischen bliebe sonst offen) und nie vor dem Mietbeginn; dort wirkt die Bestimmung wie bisher wie keine und steht
+  in `designatedOutside`. Tests: markPaid.test.ts („#911“).
 - **Jahr mit Übertrag**: `openingBalanceCents` (01.01.) und `closingBalanceCents` (31.12.), Endsaldo(Y) =
   Anfangssaldo(Y+1). Ein Monat zählt Teile mit Datum bis zum 31.12. (eine Dezemberzahlung für Januar deckt den
   Januar), `paidLaterOn` nennt die spätere Deckung. `paidYearCents` und `balanceCents` bleiben das Jahr allein

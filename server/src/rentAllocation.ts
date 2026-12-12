@@ -184,13 +184,37 @@ type StartPayment = Pick<AllocationPayment, 'date' | 'kind'> & Partial<Pick<Allo
 type StartTenancy = Pick<AllocationTenancy, 'start' | 'contractDate'> & Partial<Pick<AllocationTenancy, 'end' | 'rentDue' | 'rentDueDay'>> & { id?: string }
 
 export function ledgerStartOf(t: StartTenancy, objectPayments: readonly StartPayment[], year: number): { start: string; paidOn?: string } {
+  const own = objectPayments.filter((p) => isRecordedRent(p) && (p.tenancyId === undefined || t.id === undefined || p.tenancyId === t.id) && (p.amountCents ?? 1) > 0)
+  return withNamedMonths(t, own, ledgerStartFromDates(t, objectPayments, own, year))
+}
+
+// **Genannte Monate vor dem Beginn** (#911): Ein Monat, den eine eigene positive Mietzahlung laut Verwendungszweck nennt
+// (§ 366 Abs. 1 BGB), fällt nicht still aus der Erfassung. Grenzt er unmittelbar an den Beginn des Kontos und liegt im
+// Mietverhältnis, beginnt das Konto mit ihm, Monat für Monat zurück, solange der jeweils vorige Monat genannt ist. Fall:
+// erste erfasste Zahlung am 10.02. „Miete Januar“; sonst tilgte sie den Februar, und ein später erfasster Februar stand als
+// Guthaben da. Nur dieses Mietverhältnis, nie das Objekt: Eine Nachzahlung eines Mieters für den Dezember öffnet den
+// Dezember der übrigen nicht. Nur ohne Lücke: Ein nicht genannter Monat dazwischen bliebe sonst offen, obwohl fehlende
+// Erfassung keine Nichtzahlung ist; dann wirkt die Bestimmung wie bisher wie keine, und das Mietkonto nennt die Zahlung
+// (`designatedOutside`). Ein Monat vor dem Mietbeginn ebenso. Gilt nur, wenn das Konto aus einer Zahlung beginnt; ohne
+// Zahlung im Objekt gibt es nichts zu verlängern.
+function withNamedMonths(t: StartTenancy, own: readonly StartPayment[], from: { start: string; paidOn?: string }): { start: string; paidOn?: string } {
+  if (compareText(from.start, t.start) <= 0) return from
+  const named = new Set(own.map((p) => p.designatedMonth).filter((m): m is string => typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m)))
+  const contract = { start: t.start, end: t.end ?? null }
+  let k = monthIndex(from.start.slice(0, 7))
+  while (named.has(monthAt(k - 1)) && monthShare(contract, monthAt(k - 1)).days > 0) k--
+  if (k === monthIndex(from.start.slice(0, 7))) return from
+  const month = monthAt(k)
+  return { start: month === t.start.slice(0, 7) ? t.start : `${month}-01` }
+}
+
+function ledgerStartFromDates(t: StartTenancy, objectPayments: readonly StartPayment[], own: readonly StartPayment[], year: number): { start: string; paidOn?: string } {
   const rec = recordingStart(objectPayments, year)
   const base = compareText(rec.start, t.start) > 0 ? rec.start : t.start
   if (!rec.fromPayment || base !== rec.start || compareText(t.start, rec.start) >= 0) return { start: base }
   const month = base.slice(0, 7)
   const next = `${monthAt(monthIndex(month) + 1)}-01`
   if (t.end != null && compareText(t.end, next) < 0) return { start: base }
-  const own = objectPayments.filter((p) => isRecordedRent(p) && (p.tenancyId === undefined || t.id === undefined || p.tenancyId === t.id) && (p.amountCents ?? 1) > 0)
   const first = own.reduce<string | null>((a, p) => (a === null || compareText(p.date, a) < 0 ? p.date : a), null)
   if (first === null || first.slice(0, 7) !== month) return { start: base }
   const days = law(estgShortPeriodDays, { period: calendarYearPeriod(Number(next.slice(0, 4))) }, createLawLog())
