@@ -11853,8 +11853,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // wurde, stehen nur dann in den Rechtswerten der Abrechnung, wenn der Hinweis erscheint.
   // Nur Mietzahlungen (#280): Wer allein Nachzahlungen und Guthaben aus der Abrechnung bucht, führt
   // das Mietkonto nicht, und dann stünde für jedes Mietverhältnis die ganze Miete als Rückstand da.
-  // Eine Verrechnung der Vergütung für Hauswarttätigkeiten (#830) ist keine erfasste Zahlung.
-  const ledgerInUse = snapshot.payments.some((p) => isRentPayment(p) && p.caretakerOffset !== true && p.date >= yFrom && p.date <= yTo)
+  // Eine Verrechnung der Vergütung für Hauswarttätigkeiten (#830) ist keine erfasste Zahlung. Dazu muss die Erfassung des
+  // Objekts (`recordingStart`, nur Mietzahlungen über 0, #914) spätestens im Zeitraum begonnen haben (#916): Ist die
+  // einzige Buchung im Jahr eine Rückzahlung vor der ersten Miete, beginnt das Konto erst später, und bei Umsatzsteuer
+  // stand sonst die ganze Vorauszahlung offen. Eine Rückzahlung in einem Jahr, in dem das Konto schon geführt wird, zählt
+  // (Durchsicht M1): Dann ist die Vorauszahlung nicht vereinnahmt.
+  const recording = recordingStart(snapshot.payments, Number(yFrom.slice(0, 4)))
+  const ledgerInUse = recording.fromPayment && recording.start <= yTo &&
+    snapshot.payments.some((p) => isRentPayment(p) && p.caretakerOffset !== true && p.date >= yFrom && p.date <= yTo)
   // Ohne Stichtag alle Monate.
   const anyDue = options.asOf === undefined || periodMonths(period).some((m) => compareText(`${m}-01`, options.asOf ?? '') < 0)
   // #790: Dieselben Mieter mit beiden Beträgen, für die Wahl beim Abschließen (closeQuestion.ts) und die Seite.
