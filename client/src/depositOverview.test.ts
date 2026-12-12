@@ -92,7 +92,7 @@ test('ohne Buchung: Stand aus den Stammdaten, keine Beträge, nicht in den Summe
   const by = (id: string) => o.rows.find((r) => r.tenancyId === id)!
   expect(by('n')).toMatchObject({ derived: false, statusLabel: 'erhalten', balanceCents: null, receivedCents: null, attention: null })
   expect(by('g')).toMatchObject({ derived: false, unsettled: false, attention: 'check' })
-  expect(plain(by('g').notes)).toContain('ausgezogen am 31.01.2026; laut Stammdaten erhalten, ohne Kautionsbuchung. Buchen Sie Rückzahlung oder Verrechnung unter „Kaution führen“, oder setzen Sie beim Mietverhältnis den „Kautionsstatus“ auf „zurückgezahlt“.')
+  expect(plain(by('g').notes)).toContain('ausgezogen am 31.01.2026; laut Stammdaten erhalten, ohne Kautionsbuchung. Buchen Sie Rückzahlung oder Verrechnung in der Zeile des Mietverhältnisses unter „Mehr“ bei „Kaution führen“, oder setzen Sie beim Mietverhältnis den „Kautionsstatus“ auf „zurückgezahlt“.')
   expect(by('b').attention).toBeNull()
   expect(o.rows[0]!.tenancyId).toBe('g')
   expect(o.totals).toMatchObject({ balanceCents: 0, receivedCents: 0, unsettledCount: 0, agreedOpenCents: 90000, uncertainCount: 1, storedHeldCount: 2, storedHeldAgreedCents: 150000 })

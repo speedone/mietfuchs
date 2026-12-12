@@ -105,7 +105,7 @@ export function depositOverview(
     if (unsettled && t.end !== null) notes.push(`ausgezogen am ${fmtDate(t.end)}, Kaution noch nicht abgerechnet`)
     if (handOver) notes.push(DEPOSIT_ACQUIRER_TEXT)
     if (check && t.end !== null) {
-      notes.push(`ausgezogen am ${fmtDate(t.end)}; laut Stammdaten ${DEPOSIT_STATUS_LABELS[state.status]}, ohne Kautionsbuchung. Buchen Sie Rückzahlung oder Verrechnung unter „Kaution führen“, oder setzen Sie beim Mietverhältnis den „Kautionsstatus“ auf „zurückgezahlt“.`)
+      notes.push(`ausgezogen am ${fmtDate(t.end)}; laut Stammdaten ${DEPOSIT_STATUS_LABELS[state.status]}, ohne Kautionsbuchung. Buchen Sie Rückzahlung oder Verrechnung in der Zeile des Mietverhältnisses unter „Mehr“ bei „Kaution führen“, oder setzen Sie beim Mietverhältnis den „Kautionsstatus“ auf „zurückgezahlt“.`)
     }
     if (unsettled && settlement?.hold) notes.push(`einbehalten ${fmtEuro(settlement.hold.cents)} (${settlement.hold.note}), auszuzahlen ${fmtEuro(settlement.payoutCents)}`)
     return [{
