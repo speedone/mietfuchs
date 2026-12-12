@@ -332,7 +332,7 @@ test('Tilgung: eine vor dem Abschluss geleistete, danach erfasste Zahlung tilgt 
 test('Tilgung: Monate vor Beginn des Mietkontos zehren die Anrechnung mit ihrem Soll aus dem Vertrag auf (#790)', () => {
   const contract = rentTenancy({ start: '2020-01-01', baseRents: [{ from: '2020-01', monthlyCents: 50000 }], prepayments: [{ from: '2020-01', monthlyCents: 10000 }] })
   const pays = [...monthly(monthsBetween('2024-07', '2024-10'), 60000), rentPayment('j', '2025-01-03', 60000)]
-  const tracked = ledgerTenancy(contract, pays, 2025)
+  const tracked = ledgerTenancy(contract, pays, 2025, [contract])
   assert.equal(tracked.start.slice(0, 7), '2024-07', 'Vorbedingung: Konto ab Juli 2024')
   const absorbed = { creditedCents: 100000, after: '2025-01-02', parts: monthsBetween('2024-01', '2024-12').map((month) => ({ month, component: 'prepayment' as const, sollCents: 10000 })) }
   const slices = allocateRentPayments({ ...tracked, absorbedPrepayments: [absorbed] }, pays)

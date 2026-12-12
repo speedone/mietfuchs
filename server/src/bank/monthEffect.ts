@@ -23,13 +23,14 @@ export function designationChangesNothing(
   objectPayments: readonly SnapshotPayment[],
   incoming: { date: string; amountCents: number },
   month: string,
+  objectTenancies: readonly AllocationTenancy[],
 ): boolean {
   const year = Number(incoming.date.slice(0, 4))
   const view = (id: string, designatedMonth: string | null): string => {
     const added: SnapshotPayment = { id, tenancyId: t.id, date: incoming.date, amountCents: incoming.amountCents, kind: 'rent', ...(designatedMonth ? { designatedMonth } : {}) }
     const all = [...objectPayments, added]
-    const slices = allocateRentPayments(ledgerTenancy(t, all, year), all.filter((p) => p.tenancyId === t.id))
-    return JSON.stringify({ start: ledgerStartOf(t, all, year).start, slices })
+    const slices = allocateRentPayments(ledgerTenancy(t, all, year, objectTenancies), all.filter((p) => p.tenancyId === t.id))
+    return JSON.stringify({ start: ledgerStartOf(t, all, year, objectTenancies).start, slices })
   }
   return [FIRST_ID, LAST_ID].every((id) => view(id, null) === view(id, month))
 }

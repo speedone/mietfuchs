@@ -644,3 +644,30 @@ test('#914: Rückzahlung eines anderen Mietverhältnisses verlegt den Beginn des
   assert.equal(row.ledgerStart, '2025-01-01')
   assert.equal(row.arrearsCents, 0)
 })
+
+// #925: Die früheste Mietzahlung des Objekts ist die von A am 28.12.2025 und gilt nach der Regel zum Dauerauftrag für Januar.
+// Dann ist der Dezember im Objekt nicht erfasst, auch bei B, der für Dezember nichts gebucht hat; vorher stand B mit dem
+// Dezember im Rückstand, nur weil A seine Januarmiete früh überwiesen hat.
+const ISSUE_925_TODAY = '2026-03-20'
+const issue925 = (aPayments: SnapshotPayment[]) =>
+  twoUnits({ tenancies: [ultimoA(), bSince2020()], payments: [...aPayments, ...onThird('2026-01', '2026-03', 'o')] })
+
+test('#925: Dauerauftrag von A zum Monatsende öffnet den Dezember bei B nicht', () => {
+  for (const [name, aPayments] of [['ohne Monat', lateEach('2025-12', '2026-02')], ['mit Folgemonat', ahead('2025-12', '2026-02')]] as const) {
+    const l = ledger(issue925([...aPayments].map((p) => ({ ...p, date: p.date.replace(/-\d\d$/, '-28') }))), 2025, { asOf: ISSUE_925_TODAY })
+    assert.equal(rowOf(l, 't').ledgerStart, '2026-01-01', name)
+    const b = l.rows.find((r) => r.tenancyId === 'o')
+    assert.equal(b?.arrearsCents ?? 0, 0, `${name}: kein Rückstand bei B für Dezember`)
+    if (b) assert.equal(monthOf(b, 12).status, 'notRecorded', name)
+  }
+  const y26 = ledger(issue925(lateEach('2025-12', '2026-02').map((p) => ({ ...p, date: p.date.replace(/-\d\d$/, '-28') }))), 2026, { asOf: ISSUE_925_TODAY })
+  assert.equal(rowOf(y26, 'o').ledgerStart, '2026-01-01')
+  assert.equal(rowOf(y26, 'o').openingBalanceCents, 0, 'kein Übertrag aus Dezember')
+})
+
+test('#925: Grenze: zahlt B im Dezember selbst, bleibt der Dezember geführt', () => {
+  const payments = [...lateEach('2025-12', '2026-02').map((p) => ({ ...p, date: p.date.replace(/-\d\d$/, '-28') })), ...onThird('2025-12', '2026-03', 'o')]
+  const l = ledger(twoUnits({ tenancies: [ultimoA(), bSince2020()], payments }), 2025, { asOf: ISSUE_925_TODAY })
+  assert.equal(rowOf(l, 'o').ledgerStart, '2025-12-01')
+  assert.equal(rowOf(l, 't').ledgerStart, '2026-01-01')
+})

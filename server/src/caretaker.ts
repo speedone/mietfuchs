@@ -57,7 +57,7 @@ function fullyOffset(t: FeeTenancy, month: string): boolean {
   return claim > 0 && caretakerFeeInMonth(t, month).offsetCents >= claim
 }
 
-export function caretakerOffsets(t: Pick<SnapshotTenancy, 'id' | 'start' | 'end' | 'caretakerFees' | 'contractDate' | 'rentDue' | 'rentDueDay' | 'baseRents' | 'prepayments' | 'flatRates' | 'heatingPrepayments' | 'parking' | 'parkingRents'>, objectPayments: readonly SnapshotPayment[], untilMonth: string): SnapshotPayment[] {
+export function caretakerOffsets(t: Pick<SnapshotTenancy, 'id' | 'start' | 'end' | 'caretakerFees' | 'contractDate' | 'rentDue' | 'rentDueDay' | 'baseRents' | 'prepayments' | 'flatRates' | 'heatingPrepayments' | 'parking' | 'parkingRents'>, objectPayments: readonly SnapshotPayment[], untilMonth: string, objectTenancies: readonly SnapshotTenancy[]): SnapshotPayment[] {
   const fees = t.caretakerFees ?? []
   if (fees.length === 0) return []
   const recorded = objectPayments.filter((p) => !p.caretakerOffset)
@@ -66,7 +66,7 @@ export function caretakerOffsets(t: Pick<SnapshotTenancy, 'id' | 'start' | 'end'
   // zu erfassen; ein Mieter, dessen Vergütung die Miete immer übersteigt, überweist nie etwas, und seine Miete flösse sonst
   // nie zu. Die Erfassung des Objekts beginnt damit nicht (`recordingStart` zählt keine Verrechnung).
   const recording = recordingStart(recorded, year).fromPayment
-  let first = ledgerStartOf(t, recorded, year).start.slice(0, 7)
+  let first = ledgerStartOf(t, recorded, year, objectTenancies).start.slice(0, 7)
   // #915: Vor dem Beginn des Kontos, bis zum Mietbeginn zurück, jeder Monat, dessen Forderung die Vergütung ganz tilgt;
   // ledgerStartOf beginnt das Konto dann mit ihm, sobald seine Verrechnung in den Zahlungen steht. Ein Monat, in dem der
   // Mieter etwas hätte überweisen müssen, beendet die Suche: Ob das kam, weiß niemand.
@@ -97,7 +97,7 @@ export function withCaretakerOffsets<P extends SnapshotPayment>(payments: P[], t
   const paid = tenancies.filter((t) => (t.caretakerFees ?? []).length > 0)
   if (paid.length === 0) return payments
   const untilMonth = `${period.to.slice(0, 4)}-12`
-  return [...payments, ...paid.flatMap((t) => caretakerOffsets(t, payments, untilMonth))]
+  return [...payments, ...paid.flatMap((t) => caretakerOffsets(t, payments, untilMonth, tenancies))]
 }
 
 // **Nur bis zum Stichtag** (Durchsicht M1): Der Schnappschuss bildet die Verrechnung bis Dezember, denn er kennt den Tag

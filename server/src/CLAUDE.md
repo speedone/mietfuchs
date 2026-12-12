@@ -2751,6 +2751,12 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   ein falscher Rückstand, und die Zehn-Tage-Regel griff nie. Kehrseite: Wer zu Beginn der Erfassung den laufenden Monat
   erst ab dem 22. zahlt und auch im Folgemonat erst nach dem 10., steht einen Monat voraus; dagegen hilft der
   Verwendungszweck an der ersten Zahlung. Orakel: invariant-mietkonto.test.ts (FIFO ab M + 1).
+  **Für das Objekt** (#925, `objectStartsLater`): Ist jede positive Mietzahlung im ersten erfassten Monat M des Objekts
+  nach dieser Regel die Miete von M + 1 (jedes zahlende Mietverhältnis beginnt mit M + 1), ist M im Objekt nicht erfasst,
+  auch bei den übrigen; sonst stand ein Mieter ohne Buchung in M mit M im Rückstand, nur weil ein anderer früh überwiesen
+  hat. Dafür nehmen `ledgerStartOf`, `ledgerStart`, `ledgerTenancy`, `caretakerOffsets` und `designationChangesNothing`
+  die Mietverhältnisse des Objekts mit. Vorsichtig: Eine Zahlung ohne Mietverhältnis, ein unbekanntes Mietverhältnis und
+  ein Mietverhältnis, das in M endet, halten M geführt. `recordingStart` selbst bleibt M (`fromPayment` gilt weiter).
   **Genannte Monate vor dem Beginn** (#911, `withNamedMonths`, nach der Regel zum Dauerauftrag): Nennt eine eigene positive
   Mietzahlung laut Verwendungszweck den Monat unmittelbar vor dem Beginn des Kontos und liegt er im Mietverhältnis, beginnt
   das Konto **dieses Mietverhältnisses** mit ihm, Monat für Monat zurück, solange der vorige genannt ist. Fall: erste

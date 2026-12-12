@@ -40,7 +40,7 @@ export function laterPrepayments(snapshot: Pick<Snapshot, 'tenancies' | 'payment
       const t = snapshot.tenancies.find((x) => x.id === tenancyId)
       if (!t) continue
       const own = snapshot.payments.filter((p) => p.tenancyId === t.id)
-      const tracked = ledgerTenancy(t, snapshot.payments, Number(firstMonth.slice(0, 4)))
+      const tracked = ledgerTenancy(t, snapshot.payments, Number(firstMonth.slice(0, 4)), snapshot.tenancies)
       const first = tracked.start.slice(0, 7)
       let sollBefore = 0
       for (const m of s.months) {
