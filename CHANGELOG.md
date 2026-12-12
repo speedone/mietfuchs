@@ -24,8 +24,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 - Notiz an der Kostenposition ([#703](https://github.com/speedone/mietfuchs/discussions/703)): Ein mehrzeiliges Feld
   „Notiz“ im Formular hält fest, wie eine Rechnung hergeleitet oder aufgeteilt ist und wie sie nächstes Jahr zu buchen
-  ist. In der Liste lässt sie sich aufklappen, ohne das Formular zu öffnen. „Aus dem Vorjahr übernehmen“ nimmt sie mit,
-  aufgeteilte Rechnungen tragen sie in jedem Teil. In Abrechnung, Anschreiben, Exporten und Steuer erscheint sie nicht.
+  ist. In der Liste lässt sie sich aufklappen, ohne das Formular zu öffnen. „Aus dem Vorjahr übernehmen“ nimmt sie mit.
+  Beim Aufteilen einer Rechnung bekommt jeder Teil die Notiz; eine spätere Änderung gilt nur für den bearbeiteten Teil.
+  In Abrechnung, Anschreiben, Exporten und Steuer erscheint sie nicht.
 
 ### Hinzugefügt
 

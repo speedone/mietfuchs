@@ -907,7 +907,9 @@ function mergeCostItem(current: CostItem, body: unknown): CostItem {
     ...withValue('invoiceDate', merged(body, 'invoiceDate', current.invoiceDate ?? null, readInvoiceDate) ?? undefined),
     // Die Notiz (#703): nur mit Text, damit eine Position ohne sich liest wie vorher. Kein Schreibweg der Teile setzt sie
     // aus dem Rumpf; sie kommt mit `current` (`same` in SPLIT_FIELDS).
-    ...withValue('note', merged(body, 'note', current.note, readCostNote)),
+    // Durchsicht #703, S1: Die Grenze gilt nur für eine neue oder geänderte Notiz. Eine zusammengefasste darf darüber
+    // liegen (`rewriteCostItemFamily` kürzt nie); schickt das Formular sie unverändert mit, sperrt sie das Speichern nicht.
+    ...withValue('note', merged(body, 'note', current.note, (v) => (v === current.note ? current.note : readCostNote(v)))),
   }
 }
 
@@ -4004,6 +4006,9 @@ export async function rewriteCostItemFamily(tx: Executor, members: readonly Cost
     }
   }
   const keep = chosen.find((m) => m !== undefined) ?? heir
+  // Die Notizen, die `keep` schon trägt (#703, Durchsicht H3): seine eigene als Ganzes und jede angehängte. Erkannt wird
+  // eine Notiz nur, wenn sie genau so schon dasteht, nicht weil sie einem Absatz einer anderen gleicht.
+  let keptNotes: Set<string> | undefined
   for (const m of unused) {
     const booked = await tx.select({ idx: assessmentLines.idx }).from(assessmentLines).where(eq(assessmentLines.costItemId, m.id))
     if (keep === undefined && (booked.length > 0 || m.invoiceFile !== undefined)) {
@@ -4014,13 +4019,16 @@ export async function rewriteCostItemFamily(tx: Executor, members: readonly Cost
       if (m.invoiceFile !== undefined && keep.invoiceFile === undefined) await tx.update(costItems).set({ invoiceFile: m.invoiceFile }).where(eq(costItems.id, keep.id))
       // Die Notiz (#703) geht nicht verloren: Hat der bleibende Teil keine, bekommt er die des wegfallenden; tragen beide
       // verschiedene, stehen beide da, die des bleibenden zuerst (nicht gekürzt, auch über `COST_NOTE_MAX`: Kürzen hieße
-      // verlieren, und die Grenze prüft erst das nächste Speichern, das dann mit Satz ablehnt). Gelesen wird der Stand
+      // verlieren; die Grenze prüft erst ein Speichern, das die Notiz ändert, siehe `mergeCostItem`). Gelesen wird der Stand
       // der Datenbank, denn `keep` kann aus einer früheren Runde dieser Schleife schon eine bekommen haben.
       if (m.note !== undefined) {
         const [row] = await tx.select({ note: costItems.note }).from(costItems).where(eq(costItems.id, keep.id))
         const kept = row?.note ?? null
-        const note = kept === null ? m.note : kept === m.note || kept.split('\n\n').includes(m.note) ? kept : `${kept}\n\n${m.note}`
-        if (note !== kept) await tx.update(costItems).set({ note }).where(eq(costItems.id, keep.id))
+        keptNotes ??= new Set(kept === null ? [] : [kept])
+        if (!keptNotes.has(m.note)) {
+          keptNotes.add(m.note)
+          await tx.update(costItems).set({ note: kept === null ? m.note : `${kept}\n\n${m.note}` }).where(eq(costItems.id, keep.id))
+        }
       }
       // Durchsicht von PR 2 zu #455, I1: Ein Abzug beim Betriebsstrom, der noch auf den gelöschten Teil zeigt, wandert
       // vorläufig zum verbleibenden; den Teil seines Zeitraums setzt danach `settleOperatingPowerLinks`. Sonst lehnte

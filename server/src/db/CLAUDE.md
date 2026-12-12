@@ -354,9 +354,9 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   unlesbar zeigen: eine unbekannte Behandlung in der Staffel und Steuer je Satz ohne passende Summe (beides abgelehnt,
   vat-model.test.ts). Alles Übrige ignoriert er (Durchsicht S1-4).
 - **Notiz an der Kostenposition** (Discussion #703, Schritt 0137): Spalte `cost_items.note`, NULL heißt keine. Ohne
-  Bedingung, die Länge (`COST_NOTE_MAX`, 2.000) prüft `readCostNote` im Repository; eine Bedingung hätte die Tabelle neu
-  gebaut. Keine Datenanweisung. Teile einer Rechnung tragen sie (`same`), beim Zusammenfassen zählt sie nicht, und
-  `rewriteCostItemFamily` gibt die Notiz eines wegfallenden Teils dem bleibenden (verschiedene stehen beide da). Journal,
+  Bedingung, die Länge (`COST_NOTE_MAX`, 2.000) prüft `readCostNote` im Repository, nur bei neuer oder geänderter Notiz
+  (eine zusammengefasste darf darüber liegen); eine Bedingung hätte die Tabelle neu gebaut. Keine Datenanweisung. Teile einer Rechnung tragen sie (`same`), beim Zusammenfassen zählt sie nicht, und
+  `rewriteCostItemFamily` gibt die Notiz eines wegfallenden Teils dem bleibenden (jede verschiedene einmal, erkannt am ganzen Text, nicht an Absätzen). Journal,
   Rücksprung, Backup und Vorversion nehmen die Spalte mit; der eingefrorene Eingang, der Validator und der Umstieg kennen
   sie nicht (die db.json kennt keine Notiz an der Position).
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt

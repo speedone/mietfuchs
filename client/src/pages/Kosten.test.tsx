@@ -1588,3 +1588,38 @@ test('#703: neue Position ohne Notiz sendet null, mit Notiz den Text', async () 
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(sent[0]?.body).toMatchObject({ note: 'Abschlag, Endabrechnung folgt' })
 })
+
+// Durchsicht #703, S2: Eingefügter Text wird nicht still gekürzt. Nahe der Grenze zählt das Feld mit; darüber steht ein
+// Satz am Feld, und „Anlegen“ meldet es dort statt zu senden.
+test('Durchsicht #703, S2: Notiz über der Grenze bleibt ganz stehen, Zähler und Meldung am Feld, nichts gesendet', async () => {
+  await openForm()
+  const field = screen.getByLabelText('Notiz') as HTMLTextAreaElement
+  expect(field.maxLength).toBe(-1)
+  fireEvent.change(field, { target: { value: 'a'.repeat(1950) } })
+  expect(screen.getByText('1.950 von 2.000 Zeichen')).toBeTruthy()
+  expect(field.getAttribute('aria-invalid')).toBeNull()
+  fireEvent.change(field, { target: { value: 'a'.repeat(2050) } })
+  expect(field.value).toHaveLength(2050)
+  expect(screen.getAllByText('Zu lang: 2.050 von 2.000 Zeichen').length).toBeGreaterThan(0)
+  expect(field.getAttribute('aria-invalid')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/i }))
+  expect(await screen.findByText(/Notiz: Sie ist mit 2\.050 Zeichen zu lang/)).toBeTruthy()
+  expect(sent).toHaveLength(0)
+})
+
+// Durchsicht #703, S1: Eine zusammengefasste Notiz über der Grenze sperrt das Formular nicht, solange sie unverändert bleibt.
+test('Durchsicht #703, S1: gespeicherte Notiz über der Grenze, nur der Betrag geändert: gesendet', async () => {
+  const year = new Date().getFullYear() - 1
+  const merged = `${'a'.repeat(1500)}\n\n${'b'.repeat(1500)}`
+  costItems = [{ id: 'c1', propertyId: 'objekt-1', period: calendarPeriod(year), category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 48000, key: 'area', note: merged }]
+  render(<PeriodProvider><PropertyProvider><Kosten units={UNITS} settings={null} /></PropertyProvider></PeriodProvider>)
+  const row = (await screen.findByText('Grundsteuer', { selector: 'td[data-label="Beschreibung"]' })).closest('tr') ?? expect.unreachable('keine Zeile')
+  fireEvent.click(within(row as HTMLElement).getByRole('button', { name: 'Kostenposition bearbeiten' }))
+  const field = await screen.findByLabelText('Notiz') as HTMLTextAreaElement
+  expect(field.value).toBe(merged)
+  expect(field.getAttribute('aria-invalid')).toBeNull()
+  fireEvent.change(screen.getByLabelText(/^Betrag €/), { target: { value: '500,00' } })
+  fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ }))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]?.body).toMatchObject({ amountCents: 50000, note: merged })
+})

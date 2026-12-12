@@ -80,7 +80,7 @@ import {
   formPartOf,
   type CostField,
   COST_STALE_FIELDS,
- categoryChoices, settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo, caretakerTenancies, showsDoneByCaretaker, doneByCaretakerHint, DONE_BY_CARETAKER_LABEL, costMeterTypeText, costMeterTypeHint, COST_NOTE_HINT, COST_NOTE_MAX } from '../costForm'
+ categoryChoices, settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo, caretakerTenancies, showsDoneByCaretaker, doneByCaretakerHint, DONE_BY_CARETAKER_LABEL, costMeterTypeText, costMeterTypeHint, COST_NOTE_HINT, costNoteCount, costNoteProblems } from '../costForm'
 import { notAgreedText, openWhy, untickedChoices, withParticipant } from '../contractAgreement'
 import ContractAgreementFields, { WhyQuestion } from '../components/ContractAgreementFields'
 import CostPeriodFields from '../components/CostPeriodFields'
@@ -368,6 +368,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
   // Ein gespeicherter Teil einer aufgeteilten Rechnung (#454): Sein Betrag gilt nur für die Tage seines Zeitraums. Gefragt
   // wird am gespeicherten Stand, denn eine neue Rechnung über zwei Zeiträume trägt im Formular noch den ganzen Betrag.
   const storedItem = form?.id ? items.find((i) => i.id === form.id) : undefined
+  const noteCount = form ? costNoteCount(form.note) : null
   const formPart = storedItem ? formPartOf(items, storedItem, period) : null
   // Eine Rechnung, ein Jahr des Beginns der Verteilung (Integrationsdurchsicht 0.14, S1): An einem Teil einer aufgeteilten
   // Rechnung sagt das Feld vor dem Speichern, was der Server ablehnt, mit denselben Sätzen (shared/spread.ts).
@@ -674,7 +675,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
     const setError = formErrors.set
     // Die Angaben mit eigenem Feld, alle auf einmal (#346, Schritt 3): Beschreibung, Betrag, Lohnanteil und Ziel.
     // Die übrigen Regeln der gemeinsamen Prüfung (shared/costItem.ts) melden danach ihren Satz mit Ort.
-    const missing = costFieldProblems(form, targetInvalid ? { text: TARGET_INVALID, short: TARGET_SHORT } : null)
+    const missing = [...costFieldProblems(form, targetInvalid ? { text: TARGET_INVALID, short: TARGET_SHORT } : null), ...costNoteProblems(form.note, storedItem?.note)]
     if (missing.length > 0) {
       formErrors.report(missing)
       return
@@ -1767,8 +1768,10 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
                 </>
               )}
             </div>
-            <Field label="Notiz" hint={COST_NOTE_HINT}>
-              <textarea rows={3} maxLength={COST_NOTE_MAX} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+            {/* Durchsicht #703, S2: kein `maxLength`, das eingefügten Text still kürzte; Zähler nahe der Grenze, darüber der Satz am Feld */}
+            <Field label="Notiz" hint={<>{COST_NOTE_HINT}{noteCount !== null && <> <span>{noteCount}</span></>}</>} {...formErrors.field('note')}
+              error={formErrors.field('note').error ?? costNoteProblems(form.note, storedItem?.note)[0]?.short}>
+              <textarea rows={3} value={form.note} onChange={(e) => { formErrors.clearField('note'); setForm({ ...form, note: e.target.value }) }} />
             </Field>
           </div>
         </Drawer>
