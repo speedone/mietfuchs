@@ -82,7 +82,7 @@ test('Der Schlüssel hält Zahl und Einheit zusammen: „60 m²“ bricht nicht 
   const card = letter.closest('.statement')
   if (!card) throw new Error('keine Mieterabrechnung')
   const cell = within(card as HTMLElement).getByText(/Wohnfläche/).closest('td')
-  expect(cell?.textContent).toContain('60\u00A0m²\u00A0von\u00A0120\u00A0m²')
+  expect(cell?.textContent).toContain('60\u00A0m² von 120\u00A0m²')
   expect(cell?.textContent).not.toContain('60 m²')
 })
 
