@@ -38,8 +38,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   vermietet, liest am Feld „Betrag €“, dass der Betrag brutto gemeint ist und ein Beleg ohne Umsatzsteuer mit seinem
   Betrag gilt. Die Kostenliste nennt unter dem Betrag die darin enthaltene Umsatzsteuer, und solange Positionen ohne
   Angabe sind, nennt das Formular den Weg über „Umsatzsteuer nachtragen …“.
-
-## [0.22.0] – 2026-12-07
 - Mietkonto: Zahlung, die einen früheren Monat nennt ([#911](https://github.com/speedone/mietfuchs/issues/911)): Nannte
   die erste erfasste Mietzahlung eines Mietverhältnisses im Verwendungszweck den Vormonat, etwa „Miete Januar“ am 10.02.,
   tilgte sie still den Februar; wurde der Februar dann erfasst, auch über „Monate als bezahlt erfassen“, stand ein
@@ -47,6 +45,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   genannten Monat. Bei bestehenden Daten mit genau diesem Fall ist danach der genannte Monat bezahlt und der folgende
   offen, solange seine Zahlung nicht erfasst ist; er lässt sich mit „Monate als bezahlt erfassen“ nachtragen.
 
+## [0.22.0] – 2026-12-07
 ### Hinzugefügt
 
 - Unterlagen und Dokumentenablage ([#802](https://github.com/speedone/mietfuchs/issues/802)): Neue Seite „Unterlagen“ unter
