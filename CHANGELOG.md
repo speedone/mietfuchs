@@ -34,6 +34,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Leistungen nennen, etwa Schmutz- oder Niederschlagswasser nach Fläche und Frisch- oder Kaltwasser nach Zähler, lösen
   nicht mehr die Rückfrage „schon erfasst …“ aus, auch wenn beide vom selben Versorger kommen. Gleicher Betrag, ähnliche
   Beschreibung und dieselbe Leistung fragen weiter, ebenso die Schätzung aus dem Vorjahr gegen die Rechnung.
+- Umsatzsteuer an der Kostenposition ([#889](https://github.com/speedone/mietfuchs/issues/889)): Wer mit Umsatzsteuer
+  vermietet, liest am Feld „Betrag €“, dass der Betrag brutto gemeint ist und ein Beleg ohne Umsatzsteuer mit seinem
+  Betrag gilt. Die Kostenliste nennt unter dem Betrag die darin enthaltene Umsatzsteuer, und solange Positionen ohne
+  Angabe sind, nennt das Formular den Weg über „Umsatzsteuer nachtragen …“.
 
 ## [0.22.0] – 2026-12-07
 
