@@ -19,6 +19,21 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   in Höhe des Solls ohne sie jetzt grün (mit Umsatzsteuer, wenn das Soll sie trägt) und fällt unter „Alle grünen
   übernehmen“; der Grund nennt den Teil. Bisher stand er gelb, weil nur die ganze Monatsmiete passte. Gebucht wird er
   wie bisher als Miete; andere Teilbeträge bleiben gelb.
+- Betriebsstrom ([#891](https://github.com/speedone/mietfuchs/issues/891)): Eine hinzugefügte Gerätezeile in der Karte
+  „Betriebsstrom“ lässt sich wieder mit „Entfernen“ herausnehmen; die Schätzung rechnet ohne sie. Die einzige Zeile
+  bleibt stehen.
+- Abrechnung ([#894](https://github.com/speedone/mietfuchs/issues/894)): In der Spalte des Schlüssels bricht die Einheit
+  nicht mehr allein in eine neue Zeile um („60 von 560“ und „m²“); Zahl und Einheit bleiben am Bildschirm und im Druck
+  zusammen. Gespeicherte Texte und Exporte bleiben unverändert.
+- „Monate als bezahlt erfassen“ bei Monaten vor der ersten erfassten Zahlung ([#888](https://github.com/speedone/mietfuchs/issues/888)):
+  Wurden Mieten anfangs bar oder über ein anderes Konto bezahlt und erst die späteren Überweisungen erfasst, tilgen
+  Überweisungen ohne Monat im Verwendungszweck die ältesten Monate, und das Fenster meldete „ist nichts offen“. Es nennt
+  diese Monate jetzt und erfasst sie mit dem Häkchen „Auch Monate vor der ersten erfassten Zahlung erfassen“; die
+  späteren Zahlungen gelten danach wieder den späteren Monaten.
+- Wasser/Abwasser ([#895](https://github.com/speedone/mietfuchs/issues/895)): Positionen, die erkennbar verschiedene
+  Leistungen nennen, etwa Schmutz- oder Niederschlagswasser nach Fläche und Frisch- oder Kaltwasser nach Zähler, lösen
+  nicht mehr die Rückfrage „schon erfasst …“ aus, auch wenn beide vom selben Versorger kommen. Gleicher Betrag, ähnliche
+  Beschreibung und dieselbe Leistung fragen weiter, ebenso die Schätzung aus dem Vorjahr gegen die Rechnung.
 
 ## [0.22.0] – 2026-12-07
 
