@@ -8,6 +8,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Monate als bezahlt erfassen mit Vergütung für Hauswarttätigkeiten ([#922](https://github.com/speedone/mietfuchs/issues/922),
+  [#923](https://github.com/speedone/mietfuchs/issues/923)): Lässt das Erfassen Monate mitzählen, deren Miete mit der
+  Vergütung verrechnet wird, legt es nur noch an, was nach der Verrechnung fehlt. Bisher buchte es die volle Miete, und
+  danach stand ein Guthaben in Höhe der Verrechnung im Mietkonto und zu viel zugeflossene Miete in der Steuerübersicht.
+  Die Vorschau nennt bei anderen Mietverhältnissen mit Vergütung den Rückstand, den das Mietkonto danach zeigt.
 - Personenzahl bei Einheiten ohne Wohnzweck ([#880](https://github.com/speedone/mietfuchs/issues/880)): Die Einheit fragt bei
   der Art „Gewerbe“ keine Personen, das Mietverhältnis verlangte die Personenzahl trotzdem. Bei Gewerbe, Stellplatz und
   Lager (Art am Einzug) ist sie im Mietverhältnis, beim Mieterwechsel und beim Einlesen aus einer Tabelle keine Pflicht

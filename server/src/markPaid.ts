@@ -25,6 +25,7 @@ import { FIRST_YEAR, rentDueOn, rentPaidOn } from '../../shared/rentDue.ts'
 import { parsePeriodKey } from '../../shared/period.ts'
 import { rentLedger, type LedgerOptions } from './calc.ts'
 import type { Snapshot, SnapshotPayment } from './snapshot.ts'
+import { caretakerFeeInMonth, withCaretakerOffsets } from './caretaker.ts'
 
 export type MarkPaidRequest = { tenancyIds: string[], through: string, includePaidLater?: true }
 export type MarkPaidPlanBody = Omit<MarkPaidPlan, 'token'>
@@ -127,6 +128,11 @@ export function planMarkPaid(snapshot: Snapshot, options: LedgerOptions & { asOf
     const f = firstRent.get(p.tenancyId)
     if (f === undefined || p.date < f) firstRent.set(p.tenancyId, p.date)
   }
+  const offsetMonths = new Set(snapshot.payments.flatMap((p) => (p.caretakerOffset === true && p.designatedMonth ? [`${p.tenancyId}/${p.designatedMonth}`] : [])))
+  const offsetOf = (tenancyId: string, month: string): number => {
+    const t = snapshot.tenancies.find((x) => x.id === tenancyId)
+    return t ? caretakerFeeInMonth(t, month).offsetCents : 0
+  }
   for (const row of before.rows) {
     if (!chosen.has(row.tenancyId)) continue
     for (const mo of row.months) {
@@ -145,7 +151,11 @@ export function planMarkPaid(snapshot: Snapshot, options: LedgerOptions & { asOf
       if (later) paidLater.push({ tenancyId: row.tenancyId, month })
       // Später gedeckt durch eine Zahlung für genau diesen Monat: bezahlt, auch mit der Wahl.
       if (later ? request.includePaidLater !== true : mo.paidLaterOn) continue
-      const rest = mo.status === 'notRecorded' || later ? mo.sollCents - designated : mo.sollCents - mo.paidCents
+      // #922: Ein nicht erfasster Monat bekommt mit dem Plan seine Verrechnung der Vergütung für Hauswarttätigkeiten (sie
+      // entsteht aus den erfassten Zahlungen, caretaker.ts); steht sie noch nicht in den Zahlungen (dann zählte sie in
+      // `designated`), legt der Plan nur an, was danach fehlt.
+      const offset = mo.status === 'notRecorded' && !offsetMonths.has(`${row.tenancyId}/${month}`) ? offsetOf(row.tenancyId, month) : 0
+      const rest = mo.status === 'notRecorded' || later ? mo.sollCents - designated - offset : mo.sollCents - mo.paidCents
       if (rest <= 0) continue
       payments.push({
         tenancyId: row.tenancyId, tenantName: row.tenantName, unitName: row.unitName, month,
@@ -158,7 +168,9 @@ export function planMarkPaid(snapshot: Snapshot, options: LedgerOptions & { asOf
 
   // Nachprüfung auf dem Schnappschuss mit den neuen Zahlungen.
   const added: SnapshotPayment[] = payments.map((p, i) => ({ id: `markpaid-${String(i).padStart(4, '0')}`, tenancyId: p.tenancyId, date: p.date, amountCents: p.amountCents, kind: 'rent', designatedMonth: p.month }))
-  const withAdded = (s: Snapshot): Snapshot => ({ ...s, payments: [...s.payments, ...added] })
+  // #922, #923: Die Verrechnungen neu aus den Zahlungen samt den neuen, wie der Schnappschuss sie bildet; mit den alten
+  // zählten Monate, die erst durch den Plan erfasst sind, ohne ihre Verrechnung.
+  const withAdded = (s: Snapshot): Snapshot => ({ ...s, payments: withCaretakerOffsets([...s.payments.filter((p) => p.caretakerOffset !== true), ...added], s.tenancies, s.period) })
   const after = rentLedger(withAdded(snapshot), options)
   const planned = new Set(payments.map((p) => `${p.tenancyId}/${p.month}`))
   const unresolved: MarkPaidUnresolved[] = payments.flatMap((p) => {

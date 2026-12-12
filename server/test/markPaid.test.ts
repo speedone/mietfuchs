@@ -452,3 +452,36 @@ test('#918: Rückzahlung rückt ins Konto: der Plan nennt das Mietverhältnis mi
   assert.equal(after.arrearsCents, before.arrearsCents + 30000, 'die Rückzahlung steht jetzt im Rückstand')
   assert.deepEqual(p.othersAffected.map((a) => [a.tenancyId, a.reason, a.beforeCents, a.afterCents]), [['a', 'earlierBookings', before.arrearsCents, after.arrearsCents]])
 })
+
+// #922: Die Verrechnung der Vergütung für Hauswarttätigkeiten entsteht aus den erfassten Zahlungen. Lässt der Plan Monate
+// mitzählen, die bisher nicht erfasst waren, bekommen sie ihre Verrechnung; der Plan legt nur an, was danach fehlt.
+test('#922: Monate als bezahlt erfassen zieht die Verrechnung der Hauswartvergütung ab', () => {
+  const fees = [{ from: '2025-01', monthlyCents: 50000 }, { from: '2025-04', monthlyCents: 40000 }]
+  const a = tenancy('a', { prepayments: [], baseRents: [{ from: '2025-01', monthlyCents: 50000 }], caretakerFees: fees })
+  const transfers = ['06', '07', '08', '09', '10', '11', '12'].map((m) => pay('a', `2025-${m}-03`, 10000))
+  const s = snapshot([a], transfers)
+  const before = rentLedger(s, { asOf: '2025-12-20' }).rows[0] ?? assert.fail('keine Zeile')
+  assert.equal(before.ledgerStart, '2025-06-01', 'April und Mai nur teilweise verrechnet: Konto ab Juni')
+  const p = plan(s, '2025-12-20', ['a'], '2025-05')
+  assert.deepEqual(p.payments.map((x) => [x.month, x.amountCents]), [['2025-04', 10000], ['2025-05', 10000]])
+  assert.deepEqual(p.unresolved, [])
+  const after = rentLedger(snapshot([a], [...transfers, ...p.payments.map((x) => pay('a', x.date, x.amountCents, { designatedMonth: x.month }))]), { asOf: '2025-12-20' }).rows[0] ?? assert.fail('keine Zeile')
+  assert.equal(after.ledgerStart, undefined)
+  assert.ok(after.months.every((m) => m.status === 'paid'), JSON.stringify(after.months.map((m) => m.status)))
+  assert.equal(after.closingBalanceCents, 0)
+})
+
+// #923: Dieselbe Ursache bei einem anderen Mietverhältnis. Mieter a hat Januar bis März ganz verrechnet, April und Mai
+// nichts, und überweist ab Juni; „bezahlt“ für b bis Mai rückt den Beginn der Erfassung im Objekt auf Januar. Die Vorschau
+// nennt den Rückstand von a, den das Mietkonto danach zeigt.
+test('#923: die Vorschau nennt bei anderen Mietverhältnissen mit Hauswartvergütung den Rückstand des Mietkontos', () => {
+  const rent = { prepayments: [], baseRents: [{ from: '2025-01', monthlyCents: 50000 }] }
+  const a = tenancy('a', { ...rent, caretakerFees: [{ from: '2025-01', monthlyCents: 50000 }, { from: '2025-04', monthlyCents: 0 }] })
+  const b = tenancy('b', rent)
+  const transfers = ['a', 'b'].flatMap((id) => ['06', '07', '08', '09', '10', '11', '12'].map((m) => pay(id, `2025-${m}-03`, 50000)))
+  const p = plan(snapshot([a, b], transfers), '2025-12-20', ['b'], '2025-05')
+  const after = rentLedger(snapshot([a, b], [...transfers, ...p.payments.map((x) => pay(x.tenancyId, x.date, x.amountCents, { designatedMonth: x.month }))]), { asOf: '2025-12-20' })
+  const rowA = after.rows.find((r) => r.tenancyId === 'a') ?? assert.fail('keine Zeile a')
+  assert.equal(rowA.arrearsCents, 100000, 'April und Mai offen')
+  assert.deepEqual(p.othersAffected.filter((x) => x.tenancyId === 'a').map((x) => [x.beforeCents, x.afterCents]), [[0, rowA.arrearsCents]])
+})
