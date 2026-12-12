@@ -14,6 +14,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   mehr; leer gelassen gilt 0 wie bisher die Eingabe 0, Kosten nach Personen trägt die Einheit dann nicht. Bei Wohnungen
   und ohne gewählte Art bleibt sie Pflicht. Die Abrechnung warnt bei einer solchen Einheit mit Fläche nicht mehr
   „Personenzahl fehlt“, sondern nennt als Hinweis, dass sie bei Kosten nach Personen nichts trägt.
+- Kontoauszug ([#890](https://github.com/speedone/mietfuchs/issues/890)): Hängt ein Stellplatz als eigener Posten am
+  Mietverhältnis und überweist der Mieter ihn getrennt, ist ein Eingang genau in Höhe der Stellplatzmiete oder genau
+  in Höhe des Solls ohne sie jetzt grün (mit Umsatzsteuer, wenn das Soll sie trägt) und fällt unter „Alle grünen
+  übernehmen“; der Grund nennt den Teil. Bisher stand er gelb, weil nur die ganze Monatsmiete passte. Gebucht wird er
+  wie bisher als Miete; andere Teilbeträge bleiben gelb.
 
 ## [0.22.0] – 2026-12-07
 

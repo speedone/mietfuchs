@@ -1880,7 +1880,11 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   Soll im Vor-, Buchungs-, Folgemonat, zwei- und dreifach und als Summe, Summe der Solls von mindestens zwei anderen,
   Kaution und Rate nur eines laufenden oder bis zum Folgemonat beginnenden, offene Nachzahlung, Rückstand; ein laufendes
   ohne Soll; die anderen stehen in `doubt.tenancyIds`, die Seite nennt das erste). `other` gilt auch, wenn nur eines läuft (Spec, „Mehrere laufende Mietverhältnisse“, Stufe 1);
-  sonst gelb. Invariante gegen die wahre Herkunft: invariant-kontoauszug-herkunft.test.ts. **Sammelüberweisung** (Stufe 2, `collectiveSuggestion`): Betrag gleich der
+  sonst gelb. **Teil der Monatsmiete** (#890, Regel 7, `sollParts`): Hängt ein Stellplatz als eigener Posten am Mietverhältnis
+  (`monthlyParkingCents` aus der Zeile des Mietkontos, also brutto wie das Soll), ist innen auch grün, was genau die Stellplatzmiete oder genau
+  das Soll ohne sie ist (Grund „Betrag wie Stellplatzmiete“ bzw. „… wie Monatsmiete ohne Stellplatz“), sonst keine Teilsumme; als Miete
+  ohne Monat, Tilgung unverändert. Diese Teile zählen auch in `mayBelongToOther`; zwischen mehreren laufenden entscheiden sie nicht
+  (`lookupTenancy` nur mit dem ganzen Soll). Invariante gegen die wahre Herkunft: invariant-kontoauszug-herkunft.test.ts. **Sammelüberweisung** (Stufe 2, `collectiveSuggestion`): Betrag gleich der
   Summe der Solls genau einer Auswahl von mindestens zwei, alle laufenden Solls bekannt, keines passt einzeln: Teile mit
   eigenem `tenancyId` je Teil, immer gelb, Satz mit Beschriftungen im Client (`suggestionText`). **Gemerkt** (Stufe 3,
   `rememberedSuggestion`, `bookedHistory` aus den Links in `readBankState`, nichts gespeichert): gingen alle früheren

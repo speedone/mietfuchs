@@ -25,6 +25,10 @@
 //    (nichts sonst offen), bleibt die Zeile, wie sie ohne Erkennung wäre: Wer jeden Monat „Miete 11/2026“ schreibt,
 //    steht weiter grün. Nur am letzten Schritt (sonst Miete); alles davor (erfasste Zahlung, Kaution, Rücklastschrift,
 //    Nachzahlung) bleibt ohne Monat.
+// 7. Teil der Monatsmiete (#890): Hängt ein Stellplatz als eigener Posten am Mietverhältnis, überweisen manche Mieter
+//    ihn getrennt. Grün ist dann auch ein Betrag genau wie die Stellplatzmiete oder wie das Soll ohne sie
+//    (`sollParts`), sonst keine Teilsumme: Je mehr Teile zählten, desto öfter träfe ein zufälliger Betrag. Gebucht wird
+//    eine Miete wie jede andere; die Tilgung (§ 366 BGB) bleibt dieselbe.
 
 import { depositState } from '../../../shared/deposit.ts'
 import { germanDate } from '../../../shared/law/register.ts'
@@ -48,6 +52,9 @@ export type MatchContext = {
   linkedDepositEntryIds: ReadonlySet<string>
   // Soll des Monats laut Mietkonto ('JJJJ-MM'); null, wenn das Mietkonto für den Monat keines kennt.
   monthlySollCents: (tenancyId: string, month: string) => number | null
+  // #890: davon der Stellplatz als eigener Posten (`parking: 'separate'`) im Monat, wie im Soll (mit Umsatzsteuer, wenn
+  // das Soll sie trägt); 0 oder `null` ohne ihn. Fehlt die Angabe, zählt nur das ganze Soll.
+  monthlyParkingCents?: (tenancyId: string, month: string) => number | null
   // #308: offene Nachzahlungen und Guthaben aus abgeschlossenen Abrechnungen und das Mietkonto zum Buchungsmonat
   // ('JJJJ-MM'); `null` bzw. fehlend heißt: unbekannt, dann kein Vorschlag am Betrag.
   openSettlements?: (tenancyId: string) => readonly OpenSettlement[]
@@ -151,7 +158,17 @@ export type TenancyLookup =
   | { tenancy: MatchTenancy; byAmount: boolean; doubt: 'payer' | 'other' | null; others: string[] }
   | { tenancy: null; why: BankNoSuggestion }
 
-type LookupContext = Pick<MatchContext, 'tenancies' | 'payers' | 'payments' | 'linkedPaymentIds' | 'monthlySollCents' | 'depositEntries' | 'openSettlements' | 'rentAccount'>
+type LookupContext = Pick<MatchContext, 'tenancies' | 'payers' | 'payments' | 'linkedPaymentIds' | 'monthlySollCents' | 'monthlyParkingCents' | 'depositEntries' | 'openSettlements' | 'rentAccount'>
+
+// Regel 7 (#890): die beiden Teile des Monats-Solls, die ein Mieter getrennt überweist, Stellplatz als eigener Posten
+// und der Rest; leer ohne Stellplatz oder wenn er das ganze Soll ist.
+export type SollPart = { cents: number; label: 'Stellplatzmiete' | 'Monatsmiete ohne Stellplatz' }
+function sollParts(ctx: Pick<MatchContext, 'monthlySollCents' | 'monthlyParkingCents'>, tenancyId: string, month: string): SollPart[] {
+  const soll = ctx.monthlySollCents(tenancyId, month)
+  const parking = ctx.monthlyParkingCents?.(tenancyId, month) ?? null
+  if (soll === null || parking === null || parking <= 0 || parking >= soll) return []
+  return [{ cents: parking, label: 'Stellplatzmiete' }, { cents: soll - parking, label: 'Monatsmiete ohne Stellplatz' }]
+}
 
 // Regel 1 mit Grund (#769). Laufen am Buchungstag mehrere Mietverhältnisse mit derselben IBAN, entscheidet der Betrag, aber
 // nur, wenn er zu genau einem passt: zum Soll des Buchungsmonats oder zu einer erfassten, unverknüpften Zahlung in der
@@ -190,6 +207,7 @@ export function lookupTenancy(tx: Pick<BankTransaction, 'counterpartyIban' | 'bo
 // kein bekanntes Soll im Buchungsmonat hat, oder wenn der Betrag bei einem gleicht:
 // - dem Soll im Vor-, Buchungs- oder Folgemonat, dem Zwei- oder Dreifachen davon oder der Summe zweier oder dreier
 //   aufeinanderfolgender dieser Monate (Miete im Voraus, verspätet, nachgezahlt; Mieterhöhung, anteiliger Monat),
+// - einem Teil des Solls dieser Monate nach Regel 7 (Stellplatz als eigener Posten oder der Rest, #890),
 // - der vereinbarten Geldkaution, ihrem offenen Rest oder einem Drittel davon, solange sie nicht ganz eingegangen ist
 //   (laut Buchungen; ohne Buchung nicht, wenn die Stammdaten sie als erhalten führen; dieselbe Regel wie `suggestInner`),
 // - einer offenen Nachzahlung aus einer abgeschlossenen Abrechnung (`openSettlements`) oder dem Rückstand im Mietkonto
@@ -206,6 +224,7 @@ function mayBelongToOther(tx: Pick<BankTransaction, 'bookingDate' | 'amountCents
     const known = [p, c, n].filter((x): x is number => x !== null && x > 0)
     const sums = [p !== null && c !== null ? p + c : null, c !== null && n !== null ? c + n : null, p !== null && c !== null && n !== null ? p + c + n : null]
     if (known.some((x) => x === amount || 2 * x === amount || 3 * x === amount) || sums.includes(amount)) return true
+    if (months.some((m) => sollParts(ctx, o.id, m).some((x) => x.cents === amount))) return true
     // Die Kaution nur eines laufenden oder bald beginnenden (bis zum Folgemonat, wie beim Soll); ein längst beendetes mit
     // nie gebuchter Kaution hinderte sonst jahrelang (Nachprüfung 2). Nachzahlung und Rückstand zählen auch beendet.
     const entries = ctx.depositEntries.filter((d) => d.tenancyId === o.id)
@@ -553,7 +572,10 @@ function suggestInner(tx: BankTransaction, ctx: MatchContext, t: MatchTenancy, t
     return yellow({ type: 'newPayment', kind: 'rent', designatedMonth: named }, `Der Verwendungszweck nennt ${purposeMonthLabel(named)}. Bitte prüfen Sie den Monat.`)
   }
   if (soll === null) return yellow({ type: 'newPayment', kind: 'rent' }, 'Für diesen Monat kennt das Mietkonto kein Soll')
-  if (soll !== tx.amountCents) return yellow({ type: 'newPayment', kind: 'rent' }, `Betrag weicht vom Soll ab (${euro(soll)})`)
-  return { tenancyId: t.id, target: { type: 'newPayment', kind: 'rent' }, light: 'green', reason: 'IBAN bekannt, Betrag wie Monatsmiete' }
+  if (soll === tx.amountCents) return { tenancyId: t.id, target: { type: 'newPayment', kind: 'rent' }, light: 'green', reason: 'IBAN bekannt, Betrag wie Monatsmiete' }
+  // Regel 7 (#890): genau ein getrennt überwiesener Teil. Sind beide Teile gleich, sagt der Grund beides.
+  const parts = sollParts(ctx, t.id, tx.bookingDate.slice(0, 7)).filter((x) => x.cents === tx.amountCents)
+  if (parts.length > 0) return { tenancyId: t.id, target: { type: 'newPayment', kind: 'rent' }, light: 'green', reason: `IBAN bekannt, Betrag wie ${parts.map((x) => x.label).join(' oder ')}` }
+  return yellow({ type: 'newPayment', kind: 'rent' }, `Betrag weicht vom Soll ab (${euro(soll)})`)
 }
 

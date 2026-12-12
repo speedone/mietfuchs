@@ -969,3 +969,35 @@ test('B1: Kontoauszug erkennt die Erstattung einer zu viel gezahlten Nachzahlung
   const done = await claims()
   assert.deepEqual([done.claims.map((c) => c.openCents), done.unassigned], [[0], []])
 }))
+
+// #890: Büro mit Stellplätzen als eigenem Posten am selben Mietverhältnis, Umsatzsteuer kommt hinzu. Der Mieter überweist
+// Büro und Stellplätze getrennt. Netto Kaltmiete 599,99 € und Vorauszahlung 114,29 € sind brutto 713,99 € und 136,01 €,
+// zusammen 850,00 € wie die beiden Eingänge im Juni; der Stellplatz netto 160,00 € ist brutto 190,40 €. Der Teil ohne
+// Stellplatz stimmt also nur mit dem Stellplatz brutto (netto gerechnet wären es 880,40 €).
+test('Stellplatz als eigener Posten (#890): eine Überweisung in Höhe der Miete ohne Stellplatz ist grün, auch mit Umsatzsteuer', () => withServer(async (s) => {
+  await importRental(s, fixture('kontoauszug-juni.xml'), 'juni.xml')
+  const unit = await s.api<Unit>('/api/units', { method: 'POST', body: JSON.stringify({ name: 'Büro', areaM2: 120, participates: true, kind: 'gewerbe' }) })
+  const office = await s.api<Tenancy>('/api/tenancies', {
+    method: 'POST',
+    body: JSON.stringify({ unitId: unit.id, tenantName: 'Kanzlei Beispiel', persons: 1, start: '2025-01-01', end: null, iban: TENANT,
+      prepayments: [{ from: '2025-01', monthlyCents: 11429 }], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 59999 }],
+      parking: 'separate', parkingRents: [{ from: '2025-01', monthlyCents: 16000 }],
+      vat: [{ from: '2025-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }], vatEnteredNet: true }),
+  })
+  const rents = (await transactions(s)).filter((t) => t.amountCents > 0)
+  assert.equal(rents.length, 2)
+  for (const t of rents) {
+    assert.deepEqual(t.suggestion, { tenancyId: office.id, target: { type: 'newPayment', kind: 'rent' }, light: 'green', reason: 'IBAN bekannt, Betrag wie Monatsmiete ohne Stellplatz' })
+  }
+  // Gebucht wie jede Miete: zwei Zahlungen, sie tilgen das Mietkonto.
+  assert.deepEqual(await book(s, asSuggested(rents)), { ok: true, sentence: '2 Zahlungen gebucht.' })
+  assert.deepEqual((await payments(s)).map((p) => [p.tenancyId, p.amountCents, p.kind]), [[office.id, 85000, 'rent'], [office.id, 85000, 'rent']])
+}))
+
+test('Stellplatz als eigener Posten (#890): ohne passenden Teil bleibt der Eingang gelb mit dem ganzen Soll', () => withServer(async (s) => {
+  await importRental(s, fixture('kontoauszug-juni.xml'), 'juni.xml')
+  // Kaltmiete 710 €, Vorauszahlung 150 €, Stellplatz 40 €: Soll 900 €, ohne Stellplatz 860 €; 850 € ist keines davon.
+  await tenancy(s, 'Büro', TENANT, { baseRents: [{ from: '2025-01', monthlyCents: 71000 }], parking: 'separate', parkingRents: [{ from: '2025-01', monthlyCents: 4000 }] })
+  const rents = (await transactions(s)).filter((t) => t.amountCents > 0)
+  assert.deepEqual(rents.map((t) => [t.suggestion?.light, t.suggestion?.reason]), [['yellow', 'Betrag weicht vom Soll ab (900,00 €)'], ['yellow', 'Betrag weicht vom Soll ab (900,00 €)']])
+}))

@@ -1823,7 +1823,7 @@ const withLaterPrepayments = (stock: Stock, asOf: string) => ({ ...stock, laterP
 // Seite Mietkonto) der Buchungsmonat und der Rückstand heute (Ansicht des laufenden Jahres, über alle Jahre), und aus den
 // aktuellen Abschlüssen die offenen Nachzahlungen und Guthaben (settlementClaims.ts). `sollOnly`: nur das Soll, für
 // den Vorschlag zur Rückfrage beim Einlesen.
-async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sollOnly = false } = {}): Promise<Pick<MatchContext, 'monthlySollCents' | 'openSettlements' | 'rentAccount' | 'monthChangesNothing'>> {
+async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sollOnly = false } = {}): Promise<Pick<MatchContext, 'monthlySollCents' | 'monthlyParkingCents' | 'openSettlements' | 'rentAccount' | 'monthChangesNothing'>> {
   const stock = await readStock(db)
   const asOf = today()
   const currentYear = Number(asOf.slice(0, 4))
@@ -1839,6 +1839,8 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
   // je Mietverhältnis und Jahr, gelesen mit dem Jahr des Umsatzes (Durchsicht S2).
   const allocationOf = new Map<string, { tenancy: Snapshot['tenancies'][number]; payments: Snapshot['payments'] }>()
   const soll = new Map<string, number>()
+  // #890: davon der Stellplatz als eigener Posten, wie im Soll (mit Umsatzsteuer, wenn das Soll sie trägt).
+  const parking = new Map<string, number>()
   const months = new Map<string, NonNullable<RentAccount['month']>>()
   const arrears = new Map<string, Omit<RentAccount, 'month'>>()
   // Die Abschlüsse liest `ledgerStatementsOfYear`, wie in `ledgerInputOf`.
@@ -1859,6 +1861,7 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
         for (const m of row.months) {
           const key = `${row.tenancyId}|${year}-${String(m.month).padStart(2, '0')}`
           soll.set(key, m.sollCents - (offsets.get(key) ?? 0))
+          if (m.parkingRentCents !== undefined && m.parkingRentCents > 0) parking.set(key, m.parkingRentCents)
           // Vor dem Beginn der Erfassung weiß das Mietkonto über den Monat nichts.
           if (m.status !== 'notRecorded') months.set(key, { sollCents: m.sollCents, paidCents: m.paidCents, overdue: m.status === 'open' })
         }
@@ -1882,6 +1885,7 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
   for (const o of open) openByTenancy.set(o.tenancyId, [...(openByTenancy.get(o.tenancyId) ?? []), o])
   return {
     monthlySollCents: (tenancyId, month) => soll.get(`${tenancyId}|${month}`) ?? null,
+    monthlyParkingCents: (tenancyId, month) => parking.get(`${tenancyId}|${month}`) ?? null,
     openSettlements: (tenancyId) => openByTenancy.get(tenancyId) ?? [],
     // Unbekannt (`null`) ohne Angabe aus der Ansicht des laufenden Jahres.
     rentAccount: (tenancyId, month) => {

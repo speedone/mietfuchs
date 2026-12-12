@@ -740,3 +740,79 @@ test('#790 fünfte Durchsicht S1: ein Guthaben ohne Nachgezahltes wird bei Rück
   const open = withArrearsOffsets([{ ...balance(), dueCents: -20000, openCents: -20000 }], new Map([['t1', 5000]]))
   assert.deepEqual(suggest(tx('2026-03-10', -20000), settled(open, null))?.target, { type: 'newPayment', kind: 'settlement', designatedSettlement: 'h|2025-01' })
 })
+
+// #890: Büro mit Stellplätzen als eigenem Posten am selben Mietverhältnis. Der Mieter überweist Büro und Stellplätze
+// getrennt; jeder der beiden Teile ist so eindeutig wie die ganze Monatsmiete. Soll 2.315,15 €, davon Stellplatz 190,40 €.
+const OFFICE_SOLL = 231515
+const OFFICE_PARKING = 19040
+const office = (over: Partial<MatchContext> = {}): MatchContext =>
+  ctx({ monthlySollCents: () => OFFICE_SOLL, monthlyParkingCents: () => OFFICE_PARKING, ...over })
+const RENT_TARGET = { type: 'newPayment', kind: 'rent' } as const
+
+test('#890: Überweisung in Höhe der Stellplatzmiete ist grün und nennt den Teil', () => {
+  assert.deepEqual(suggest(tx('2026-11-03', OFFICE_PARKING), office()), {
+    tenancyId: 't1', target: RENT_TARGET, light: 'green', reason: 'IBAN bekannt, Betrag wie Stellplatzmiete',
+  })
+})
+
+test('#890: Überweisung in Höhe der Monatsmiete ohne Stellplatz ist grün und nennt den Teil', () => {
+  assert.deepEqual(suggest(tx('2026-11-03', OFFICE_SOLL - OFFICE_PARKING), office()), {
+    tenancyId: 't1', target: RENT_TARGET, light: 'green', reason: 'IBAN bekannt, Betrag wie Monatsmiete ohne Stellplatz',
+  })
+  // Die ganze Monatsmiete bleibt, wie sie war.
+  assert.deepEqual(suggest(tx('2026-11-03', OFFICE_SOLL), office()), {
+    tenancyId: 't1', target: RENT_TARGET, light: 'green', reason: 'IBAN bekannt, Betrag wie Monatsmiete',
+  })
+})
+
+test('#890: ein anderer Teilbetrag bleibt gelb; keine beliebigen Teilsummen', () => {
+  for (const amount of [19000, 19041, OFFICE_SOLL - OFFICE_PARKING + 1, 2 * OFFICE_PARKING, OFFICE_SOLL - 2 * OFFICE_PARKING]) {
+    const s = suggest(tx('2026-11-03', amount), office())
+    assert.equal(s?.light, 'yellow', String(amount))
+    assert.equal(s?.reason, 'Betrag weicht vom Soll ab (2.315,15 €)', String(amount))
+  }
+})
+
+test('#890: ohne Stellplatz als eigenen Posten bleibt alles wie bisher', () => {
+  for (const parking of [() => 0, () => null, undefined]) {
+    const c = office({ monthlyParkingCents: parking })
+    const s = suggest(tx('2026-11-03', OFFICE_PARKING), c)
+    assert.equal(s?.light, 'yellow')
+    assert.equal(s?.reason, 'Betrag weicht vom Soll ab (2.315,15 €)')
+    assert.equal(suggest(tx('2026-11-03', OFFICE_SOLL), c)?.light, 'green')
+  }
+})
+
+test('#890: der Teil gilt nur im Buchungsmonat und nur mit dem Stellplatz dieses Monats', () => {
+  // Stellplatz ab Dezember teurer: Im November zählt die Novembermiete.
+  const raised = office({ monthlyParkingCents: (_t, month) => (month >= '2026-12' ? 21000 : OFFICE_PARKING) })
+  assert.equal(suggest(tx('2026-11-03', OFFICE_PARKING), raised)?.light, 'green')
+  assert.equal(suggest(tx('2026-11-03', 21000), raised)?.light, 'yellow')
+})
+
+test('#890: die IBAN auch an einem anderen Mietverhältnis, dessen Stellplatzmiete gleich ist: gelb mit dem anderen', () => {
+  const ended = tenancy({ id: 'alt', start: '2020-01-01', end: '2026-10-31', depositCents: undefined })
+  const running = tenancy({ id: 't1', start: '2026-11-01', depositCents: undefined })
+  const parkingOf = (id: string): number => (id === 'alt' ? 5000 : OFFICE_PARKING)
+  const base = { tenancies: [ended, running], monthlyParkingCents: parkingOf }
+  // Der Stellplatz des eben beendeten kostete 50 €: 190,40 € kann nur der Stellplatz von t1 sein.
+  assert.equal(suggest(tx('2026-11-03', OFFICE_PARKING), office(base))?.light, 'green', 'Teil nur von t1')
+  const same = office({ ...base, monthlyParkingCents: () => OFFICE_PARKING })
+  const s = suggest(tx('2026-11-03', OFFICE_PARKING), same)
+  assert.equal(s?.tenancyId, 't1')
+  assert.equal(s?.light, 'yellow', 'der Betrag kann der Stellplatz des anderen im Vormonat sein')
+  assert.deepEqual(s?.doubt, { reason: 'IBAN bekannt, Betrag wie Stellplatzmiete', tenancyIds: ['alt'] })
+})
+
+test('#890: Sammelüberweisung und mehrere laufende Mietverhältnisse bleiben unberührt: ein Teil entscheidet nicht zwischen zweien', () => {
+  const both = office({ tenancies: [tenancy({ id: 'a', depositCents: undefined }), tenancy({ id: 'b', depositCents: undefined })] })
+  const r = suggestWithSettlement(tx('2026-11-03', OFFICE_PARKING), both)
+  assert.equal(r.suggestion, null)
+  assert.deepEqual(r.noSuggestion, { reason: 'ambiguous', tenancyIds: ['a', 'b'] })
+})
+
+test('#890: nennt der Zweck einen Monat, wird er bei einem Teil nicht vorgeschlagen (nur bei genau dem Soll des Monats)', () => {
+  const s = suggest(tx('2026-11-03', OFFICE_PARKING, { purpose: 'Stellplatz Miete November 2026' }), office())
+  assert.deepEqual(s?.target, RENT_TARGET)
+  assert.equal(s?.light, 'green')
+})
