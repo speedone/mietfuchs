@@ -624,3 +624,23 @@ test('#913, Folge: Nachzahlung „Dezember 2024“ ergibt ein Guthaben; mit eine
   assert.equal(both.arrearsCents, 0)
   assert.ok(both.months.every((m) => m.status === 'paid'))
 })
+
+// #914: Eine Rückzahlung an den Mieter ist keine Mietzahlung und legt nicht fest, ab wann Mieten erfasst sind. Stand sie als
+// erste Buchung im Dezember, begann das Konto dort, und Dezember und Januar standen offen.
+test('#914: Rückzahlung am 20.12.2024 vor den ab Januar erfassten Mieten: das Konto beginnt im Januar, kein Rückstand', () => {
+  const payments = [pay('2024-12-20', -30000), ...monthly('2025-01', '2025-06')]
+  const row = rowOf(ledger({ payments }, 2025, { asOf: '2025-06-15' }))
+  assert.equal(row.ledgerStart, '2025-01-01')
+  assert.equal(row.arrearsCents, 0)
+  assert.equal(monthOf(row, 1).status, 'paid')
+  const prior = rowOf(ledger({ payments }, 2024, { asOf: '2025-06-15' }))
+  assert.equal(monthOf(prior, 12).status, 'notRecorded')
+})
+
+test('#914: Rückzahlung eines anderen Mietverhältnisses verlegt den Beginn des Objekts nicht', () => {
+  const tenancies = [tenancy(), tenancy({ id: 'b', unitId: 'a', tenantName: 'B', start: '2020-01-01', end: '2024-11-30' })]
+  const payments = [pay('2024-12-20', -30000, { tenancyId: 'b' }), ...monthly('2025-01', '2025-06')]
+  const row = rowOf(ledger({ tenancies, payments }, 2025, { asOf: '2025-06-15' }))
+  assert.equal(row.ledgerStart, '2025-01-01')
+  assert.equal(row.arrearsCents, 0)
+})

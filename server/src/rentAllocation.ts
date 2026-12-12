@@ -164,8 +164,12 @@ const claimOf = (t: AllocationTenancy, month: string): MonthSoll => {
 //
 export type RecordingStart = { start: string; fromPayment: boolean }
 
-export function recordingStart(objectPayments: readonly Pick<AllocationPayment, 'date' | 'kind' | 'caretakerOffset'>[], year: number): RecordingStart {
-  const first = objectPayments.filter(isRecordedRent).reduce<string | null>((a, p) => (a === null || compareText(p.date, a) < 0 ? p.date : a), null)
+// Nur positive Mietzahlungen bestimmen den Beginn (#914): Eine Rückzahlung an den Mieter ist keine Mietzahlung und sagt
+// nicht, ab wann Mieten erfasst sind; stand sie als erste Buchung vor den Mieten, begann das Konto mit ihrem Monat, und
+// alle Monate bis zur ersten Miete standen offen. Sie bleibt im Saldo (`unallocated`), wie `ledgerStartOf` es je
+// Mietverhältnis schon hielt.
+export function recordingStart(objectPayments: readonly (Pick<AllocationPayment, 'date' | 'kind' | 'caretakerOffset'> & Partial<Pick<AllocationPayment, 'amountCents'>>)[], year: number): RecordingStart {
+  const first = objectPayments.filter((p) => isRecordedRent(p) && (p.amountCents ?? 1) > 0).reduce<string | null>((a, p) => (a === null || compareText(p.date, a) < 0 ? p.date : a), null)
   return first === null ? { start: `${String(year).padStart(4, '0')}-01-01`, fromPayment: false } : { start: `${first.slice(0, 7)}-01`, fromPayment: true }
 }
 
