@@ -437,3 +437,18 @@ test('#913: der Januar vor dem genannten Folgemonat ist nicht erfasst, kein Rüc
   assert.ok(after.months.every((m) => m.status === 'paid'))
   assert.equal(after.closingBalanceCents, 0)
 })
+
+// #918: Eine Rückzahlung vor dem Beginn des Kontos zählt im Saldo, nicht im Rückstand. Tragen Monate davor als bezahlt
+// nach, rückt sie ins Konto, ein späterer Monat ist weniger getilgt (Status bleibt „teilweise“), und der Rückstand steigt
+// um die Rückzahlung. Der Plan muss das nennen.
+test('#918: Rückzahlung rückt ins Konto: der Plan nennt das Mietverhältnis mit dem Rückstand vorher und nachher', () => {
+  const payments = [pay('a', '2025-02-05', -30000), ...['02', '03', '04', '05'].map((m) => pay('a', `2025-${m}-27`, 70000))]
+  const s = snapshot([tenancy('a')], payments)
+  const before = rentLedger(s, { asOf: '2025-06-15' }).rows[0] ?? assert.fail('keine Zeile')
+  assert.equal(before.ledgerStart, '2025-03-01', 'Dauerauftrag zum Monatsende: Konto ab März')
+  const p = plan(s, '2025-06-15', ['a'], '2025-02')
+  assert.deepEqual(p.payments.map((x) => x.month), ['2025-01', '2025-02'])
+  const after = rentLedger(withPlan(s, p.payments), { asOf: '2025-06-15' }).rows[0] ?? assert.fail('keine Zeile')
+  assert.equal(after.arrearsCents, before.arrearsCents + 30000, 'die Rückzahlung steht jetzt im Rückstand')
+  assert.deepEqual(p.othersAffected.map((a) => [a.tenancyId, a.reason, a.beforeCents, a.afterCents]), [['a', 'earlierBookings', before.arrearsCents, after.arrearsCents]])
+})

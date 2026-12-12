@@ -81,7 +81,8 @@ export type LedgerView = { snapshot: Snapshot, options: LedgerOptions & { asOf: 
 
 // Vergleich eines Jahres vorher und nachher, je Mietverhältnis außerhalb der geplanten Monate. Im Jahr der Ansicht zählt
 // ein steigender Rückstand nur bei nicht gewählten Mietverhältnissen (bei gewählten sinkt er durch den Plan und steigt
-// höchstens durch Monate außerhalb des Plans, die der Vergleich je Monat sieht); in späteren Jahren bei allen.
+// höchstens durch Monate außerhalb des Plans, die der Vergleich je Monat sieht, oder zusammen mit einem weniger getilgten
+// Monat, #918); in späteren Jahren bei allen.
 function affectedIn(before: RentLedger, after: RentLedger, planned: ReadonlySet<string>, chosen: ReadonlySet<string>, requestYear: boolean): MarkPaidAffected[] {
   const beforeAccounts = accountsOf(before)
   return [...accountsOf(after).values()].flatMap((a): MarkPaidAffected[] => {
@@ -89,9 +90,11 @@ function affectedIn(before: RentLedger, after: RentLedger, planned: ReadonlySet<
     const row = after.rows.find((r) => r.tenancyId === a.tenancyId)
     let recorded = false
     let changed = false
+    let lessPaid = false
     for (const [k, mo] of (row?.months ?? []).entries()) {
       const was = prevRow?.months[k]
       if (!was || planned.has(`${a.tenancyId}/${monthOf(after.year, mo.month)}`)) continue
+      if (was.status !== 'notRecorded' && mo.paidCents < was.paidCents) lessPaid = true
       if (was.status === 'notRecorded' && mo.status !== 'notRecorded') {
         recorded = true
         if (mo.status === 'open' || mo.status === 'partial') changed = true
@@ -100,9 +103,12 @@ function affectedIn(before: RentLedger, after: RentLedger, planned: ReadonlySet<
       }
     }
     const beforeCents = beforeAccounts.get(a.tenancyId)?.arrearsCents ?? 0
-    const risen = a.arrearsCents > beforeCents && (!requestYear || !chosen.has(a.tenancyId))
+    // Beim gewählten Mietverhältnis steigt der Rückstand sonst nur durch Monate nach „Bis Monat“, die der Plan selbst nennt.
+    // Ist aber ein Monat außerhalb des Plans weniger getilgt (#918: eine Rückzahlung vor dem bisherigen Beginn rückt ins
+    // Konto, der Monat bleibt „teilweise“), steigt er durch etwas, das der Plan nicht nennt.
+    const risen = a.arrearsCents > beforeCents && (!requestYear || !chosen.has(a.tenancyId) || lessPaid)
     if (!changed && !risen) return []
-    return [{ tenancyId: a.tenancyId, tenantName: a.tenantName, unitName: a.unitName, year: after.year, reason: recorded ? 'recordingStart' : 'shifted', beforeCents, afterCents: a.arrearsCents }]
+    return [{ tenancyId: a.tenancyId, tenantName: a.tenantName, unitName: a.unitName, year: after.year, reason: recorded ? 'recordingStart' : lessPaid && risen ? 'earlierBookings' : 'shifted', beforeCents, afterCents: a.arrearsCents }]
   })
 }
 
