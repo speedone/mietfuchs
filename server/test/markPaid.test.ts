@@ -485,3 +485,16 @@ test('#923: die Vorschau nennt bei anderen Mietverhältnissen mit Hauswartvergü
   assert.equal(rowA.arrearsCents, 100000, 'April und Mai offen')
   assert.deepEqual(p.othersAffected.filter((x) => x.tenancyId === 'a').map((x) => [x.beforeCents, x.afterCents]), [[0, rowA.arrearsCents]])
 })
+
+// Durchsicht #922, Muss 1: Ohne erfasste Mietzahlung im Objekt stehen nur teilweise verrechnete Monate als „offen“, nicht
+// als „nicht erfasst“, und ohne ihre Verrechnung (caretaker.ts bildet ohne Erfassung nur ganz verrechnete Monate). Mit dem
+// Plan beginnt die Erfassung, jeder Monat bekommt seine Verrechnung; der Plan legt deshalb auch hier nur an, was fehlt.
+test('#922 Durchsicht: ohne erfasste Mietzahlung im Objekt zieht der Plan die Verrechnung ebenfalls ab', () => {
+  const fees = [{ from: '2025-01', monthlyCents: 50000 }, { from: '2025-04', monthlyCents: 40000 }]
+  const a = tenancy('a', { prepayments: [], baseRents: [{ from: '2025-01', monthlyCents: 50000 }], caretakerFees: fees })
+  const p = plan(snapshot([a], []), '2025-12-20', ['a'], '2025-05')
+  assert.deepEqual(p.payments.map((x) => [x.month, x.amountCents]), [['2025-04', 10000], ['2025-05', 10000]])
+  const after = rentLedger(snapshot([a], p.payments.map((x) => pay('a', x.date, x.amountCents, { designatedMonth: x.month }))), { asOf: '2025-12-20' }).rows[0] ?? assert.fail('keine Zeile')
+  assert.deepEqual(after.months.slice(0, 5).map((m) => m.status), ['paid', 'paid', 'paid', 'paid', 'paid'])
+  assert.ok(after.closingBalanceCents <= 0, `kein Guthaben aus dem Plan: ${after.closingBalanceCents}`)
+})

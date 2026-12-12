@@ -151,11 +151,12 @@ export function planMarkPaid(snapshot: Snapshot, options: LedgerOptions & { asOf
       if (later) paidLater.push({ tenancyId: row.tenancyId, month })
       // Später gedeckt durch eine Zahlung für genau diesen Monat: bezahlt, auch mit der Wahl.
       if (later ? request.includePaidLater !== true : mo.paidLaterOn) continue
-      // #922: Ein nicht erfasster Monat bekommt mit dem Plan seine Verrechnung der Vergütung für Hauswarttätigkeiten (sie
-      // entsteht aus den erfassten Zahlungen, caretaker.ts); steht sie noch nicht in den Zahlungen (dann zählte sie in
-      // `designated`), legt der Plan nur an, was danach fehlt.
-      const offset = mo.status === 'notRecorded' && !offsetMonths.has(`${row.tenancyId}/${month}`) ? offsetOf(row.tenancyId, month) : 0
-      const rest = mo.status === 'notRecorded' || later ? mo.sollCents - designated - offset : mo.sollCents - mo.paidCents
+      // #922: Mit dem Plan bekommt jeder Monat seine Verrechnung der Vergütung für Hauswarttätigkeiten (sie entsteht aus
+      // den erfassten Zahlungen, caretaker.ts). Steht sie noch nicht in den Zahlungen (sonst zählte sie schon in
+      // `designated` bzw. `paidCents`), legt der Plan nur an, was danach fehlt: ein nicht erfasster Monat, und ohne
+      // erfasste Mietzahlung im Objekt auch ein offener (Durchsicht M1: dort bildet caretaker.ts nur ganz verrechnete).
+      const offset = offsetMonths.has(`${row.tenancyId}/${month}`) ? 0 : offsetOf(row.tenancyId, month)
+      const rest = (mo.status === 'notRecorded' || later ? mo.sollCents - designated : mo.sollCents - mo.paidCents) - offset
       if (rest <= 0) continue
       payments.push({
         tenancyId: row.tenancyId, tenantName: row.tenantName, unitName: row.unitName, month,
