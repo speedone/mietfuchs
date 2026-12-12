@@ -23,14 +23,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
-- Notiz an der Kostenposition ([#703](https://github.com/speedone/mietfuchs/discussions/703)): Ein mehrzeiliges Feld
-  „Notiz“ im Formular hält fest, wie eine Rechnung hergeleitet oder aufgeteilt ist und wie sie nächstes Jahr zu buchen
-  ist. In der Liste lässt sie sich aufklappen, ohne das Formular zu öffnen. „Aus dem Vorjahr übernehmen“ nimmt sie mit.
-  Beim Aufteilen einer Rechnung bekommt jeder Teil die Notiz; eine spätere Änderung gilt nur für den bearbeiteten Teil.
-  In Abrechnung, Anschreiben, Exporten und Steuer erscheint sie nicht.
-
-### Hinzugefügt
-
 - Belegung der Einheiten ([#886](https://github.com/speedone/mietfuchs/issues/886)): „Belegung ansehen“ unter den
   Wohnungen der Stammdaten (ab zwei Objekten auch „Belegung aller Objekte ansehen“) zeigt je Einheit Art und Stand heute:
   vermietet an wen seit wann (bei Ende bis wann), frei seit dem Tag nach dem letzten Auszug, vermietet ab einem künftigen
@@ -47,6 +39,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   noch nicht abgerechnet ist, stehen vorn und tragen „abrechnen“ (bei einem Mietende am Übergang eines verkauften
   Objekts „abrechnen oder dem Erwerber übergeben“), mit Einbehalt und dem, was auszuzahlen bleibt; ausgezogene ohne
   Buchung, die laut Stammdaten noch erhalten ist, tragen „prüfen“ mit dem Weg, das zu klären.
+- Notiz an der Kostenposition ([#703](https://github.com/speedone/mietfuchs/discussions/703)): Ein mehrzeiliges Feld
+  „Notiz“ im Formular hält fest, wie eine Rechnung hergeleitet oder aufgeteilt ist und wie sie nächstes Jahr zu buchen
+  ist. In der Liste lässt sie sich aufklappen, ohne das Formular zu öffnen. „Aus dem Vorjahr übernehmen“ nimmt sie mit.
+  Beim Aufteilen einer Rechnung bekommt jeder Teil die Notiz; eine spätere Änderung gilt nur für den bearbeiteten Teil.
+  In Abrechnung, Anschreiben, Exporten und Steuer erscheint sie nicht.
 
 ### Behoben
 
