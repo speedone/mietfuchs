@@ -39,9 +39,20 @@ function pathTo(nodes: ArchiveNode[], id: string, trail: string[] = []): string[
 
 type Item = { entry: ArchiveEntry, dirs: string[], place: string[] }
 
-function collect(n: ArchiveNode, dirs: string[], place: string[], out: Item[]): void {
+// Ein Verweis (#892, Schaden im Ordner des Mieters) zählt nur, wenn sein Original nicht im selben Zweig steht; sonst
+// stünden dieselben Unterlagen zweimal bzw. an der Stelle des Mieters statt am Schaden.
+function originalsBelow(n: ArchiveNode, out = new Set<string>()): Set<string> {
+  if (n.refOf === null) out.add(n.id)
+  n.children.forEach((c) => originalsBelow(c, out))
+  return out
+}
+
+function collect(n: ArchiveNode, dirs: string[], place: string[], out: Item[], originals: ReadonlySet<string> = originalsBelow(n)): void {
   for (const entry of n.entries) out.push({ entry, dirs, place })
-  for (const c of n.children) collect(c, [...dirs, c.label], [...place, c.label], out)
+  for (const c of n.children) {
+    if (c.refOf !== null && originals.has(c.refOf)) continue
+    collect(c, [...dirs, c.label], [...place, c.label], out, originals)
+  }
 }
 
 export function planArchiveZip(input: ArchiveInput, today: string, target: { node: string } | { view: ArchiveView }): ArchiveZipPlan | null {
@@ -54,7 +65,8 @@ export function planArchiveZip(input: ArchiveInput, today: string, target: { nod
     collect(root, [], place, items)
   } else {
     const all: Item[] = []
-    for (const n of tree) collect(n, [n.label], [n.label], all)
+    const originals = new Set(tree.flatMap((n) => [...originalsBelow(n)]))
+    for (const n of tree) collect(n, [n.label], [n.label], all, originals)
     const docs = new Map(input.documents.map((d) => [d.id, d]))
     const tenancies = new Map(input.tenancies.map((t) => [t.id, t]))
     const view = target.view

@@ -1630,6 +1630,9 @@ components/TenancyFileDrawer.tsx (Akte).
     Dateien gehen in den Papierkorb. Im selben Vorgang wie das Löschen (`removeEntity` mit `before`), der Rücksprung
     stellt alles her. `GET /api/tenancies/:id/dependents` und `unitDependents` nennen `documentsKeptAnyway`.
   - **Baum** (shared/archiveTree.ts, `buildArchiveTree`): abgeleitet, nie gespeichert (5.1, 5.1a, 5.2, 14.6, 15).
+    Schaden und Arbeit stehen auch ohne Datei im Baum (#892); ein Schaden mit `tenancyId` steht zusätzlich als Verweis
+    unter „Schäden“ im Ordner des Mietverhältnisses (Kennungen `ref:<Mietverhältnis>:<Kennung>`, `refOf` aufs Original,
+    kein Platz in `slots`); `planArchiveZip` nimmt einen Verweis nur, wenn sein Original nicht im selben Zweig steht.
     `GET /api/archive` liefert seine Angaben über alle Objekte in einem Abruf (`archiveInputOf`, dieselben wie das ZIP);
     die Seite „Unterlagen“ baut daraus den Baum. `POST /api/documents` nimmt `folderId` (Ordner bestimmt Objekt und
     Platz, ein Ordner ganz oben das erste Objekt; unbekannt 404). `PUT /api/documents/:id/place` ohne Ordner mit

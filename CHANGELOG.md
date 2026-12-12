@@ -15,6 +15,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Ohne gewählte Art bleibt es bei „Wohnung“. Bei „Mieter heizt selbst“ nennen Auswahl und Erklärung jetzt auch Strom und
   die Wärmepumpe, und ein Satz sagt, dass bei einer Heizung mit Strom keine CO₂-Kosten aufzuteilen sind (§ 2 Abs. 1 und 2
   CO2KostAufG, Anlage 1 BEHG).
+- Schäden und Arbeiten in den Unterlagen ([#892](https://github.com/speedone/mietfuchs/issues/892)): Ein gespeicherter
+  Schaden und eine Arbeit stehen jetzt im Ordner der Wohnung bzw. des Hauses, auch wenn noch kein Dokument daran hängt.
+  Ein Schaden, der ein Mietverhältnis betrifft, steht zusätzlich im Ordner des Mieters unter „Schäden“ und geht nach dem
+  Auszug mit ihm unter die früheren Mieter; im Ordner der Wohnung bleibt er. „Schaden öffnen“ bzw. „Arbeit öffnen“ führt
+  von dort zu „Ausstattung & Wartung“.
 
 ### Behoben
 

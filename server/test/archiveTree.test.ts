@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildArchiveTree, findNode, type ArchiveInput, type ArchiveNode } from '../../shared/archiveTree.ts'
 import type { DocumentFolder, Property, StoredDocument, Unit, UploadInfo } from '../../shared/types.ts'
+import { planArchiveZip } from '../src/archiveZip.ts'
 
 const TODAY = '2026-12-05'
 
@@ -131,4 +132,122 @@ test('Baum: der laufende Mieter steht vor dem künftigen', () => {
     ],
   }), { today: TODAY })
   assert.deepEqual(labels(must(tree, 'unit:u0').children), ['Schulz (seit 2021)', 'Neu (seit 2027)'])
+})
+
+// #892: Schaden und Arbeit stehen im Ordner, auch ohne Datei; ein Schaden mit Mietverhältnis steht zusätzlich in dessen
+// Ordner unter „Schäden“ (Verweis, Einträge nicht doppelt gezählt).
+type DamageIn = ArchiveInput['damages'][number]
+type WorkIn = ArchiveInput['works'][number]
+function damage(id: string, extra: Partial<DamageIn> = {}): DamageIn {
+  return { id, propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, title: `Schaden ${id}`, noticedOn: '2026-03-01', ...extra }
+}
+function work(id: string, extra: Partial<WorkIn> = {}): WorkIn {
+  return { id, propertyId: 'p1', unitId: 'u1', equipmentId: null, damageId: null, kind: 'repair', doneOn: '2026-04-01', costItemIds: [], ...extra }
+}
+
+test('Baum (#892): Schaden und Arbeit ohne Datei stehen im Ordner der Wohnung und des Hauses', () => {
+  const tree = buildArchiveTree(input({
+    properties: [property('p1', 'Haus')],
+    units: [unit('u1', 'p1', 'EG links'), unit('u2', 'p1', 'EG rechts')],
+    equipment: [{ id: 'e1', propertyId: 'p1', unitId: 'u1', label: 'Fenster' }, { id: 'e2', propertyId: 'p1', unitId: 'u1', label: 'Herd' }],
+    damages: [damage('d1'), damage('d2', { unitId: null }), damage('d3', { equipmentId: 'e1' })],
+    works: [work('w1'), work('w2', { unitId: null }), work('w3', { damageId: 'd1' })],
+  }), { today: TODAY })
+  assert.deepEqual(labels(must(tree, 'unit:u1').children), ['Geräte & Prüfungen', 'Schäden', 'Arbeiten'])
+  // Ein Gerät erscheint, wenn ein Schaden daran hängt; eines ohne alles weiter nicht.
+  assert.deepEqual(labels(must(tree, 'devices:u1').children), ['Fenster'])
+  assert.deepEqual(labels(must(tree, 'device:e1').children), ['Schaden d3'])
+  assert.deepEqual(labels(must(tree, 'damages:u1').children), ['Schaden d1'])
+  assert.deepEqual(labels(must(tree, 'damage:d1').children), ['Reparatur 01.04.2026'])
+  assert.deepEqual(labels(must(tree, 'works:u1').children), ['Reparatur 01.04.2026'])
+  assert.deepEqual(labels(must(tree, 'common:p1').children), ['Geräte & Prüfungen', 'Schäden', 'Arbeiten'])
+  assert.deepEqual(labels(must(tree, 'damages:p1').children), ['Schaden d2'])
+  assert.deepEqual(labels(must(tree, 'works:p1').children), ['Reparatur 01.04.2026'])
+  // Leere Sammelknoten bleiben ausgeblendet.
+  assert.deepEqual(labels(must(tree, 'unit:u2').children), [])
+})
+
+test('Baum (#892): ein Schaden mit Mietverhältnis steht auch im Ordner des Mieters, mit Einträgen und Arbeiten', () => {
+  const tree = buildArchiveTree(input({
+    properties: [property('p1', 'Haus')],
+    units: [unit('u1', 'p1', 'EG links')],
+    tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'Schulz', start: '2021-03-01', end: null }],
+    damages: [damage('d1', { tenancyId: 't1', title: 'Fenster undicht' }), damage('d2', { noticedOn: '2026-02-01' })],
+    works: [work('w1', { damageId: 'd1' })],
+    folders: [{ id: 'f1', parentFolderId: null, propertyId: 'p1', unitId: null, tenancyId: null, equipmentId: null, damageId: 'd1', workId: null, name: 'Fotos', createdAt: '' }],
+    documents: [doc('foto', { unitId: 'u1', damageId: 'd1' }), doc('rechnung', { unitId: 'u1', workId: 'w1' }), doc('mv', { unitId: 'u1', tenancyId: 't1' }),
+      doc('bild', { unitId: 'u1', damageId: 'd1', folderId: 'f1' })],
+  }), { today: TODAY })
+  const t1 = must(tree, 'tenancy:t1')
+  assert.deepEqual(labels(t1.children), ['Schäden'])
+  assert.deepEqual(t1.entries.map((e) => e.id), ['mv'])
+  const ref = must(tree, 'ref:t1:damage:d1')
+  assert.equal(ref.kind, 'damage')
+  assert.equal(ref.refOf, 'damage:d1')
+  assert.deepEqual(ref.anchor, must(tree, 'damage:d1').anchor)
+  assert.deepEqual(ref.entries.map((e) => e.id), ['foto'])
+  assert.deepEqual(ref.children.map((c) => [c.id, c.refOf]), [['ref:t1:work:w1', 'work:w1'], ['ref:t1:folder:f1', 'folder:f1']])
+  assert.deepEqual(must(tree, 'ref:t1:work:w1').entries.map((e) => e.id), ['rechnung'])
+  assert.deepEqual(must(tree, 'ref:t1:folder:f1').entries.map((e) => e.id), ['bild'])
+  // Der Schaden bleibt im Ordner der Wohnung; findNode findet das Original, nicht den Verweis.
+  assert.deepEqual(labels(must(tree, 'damages:u1').children), ['Fenster undicht', 'Schaden d2'])
+  assert.equal(must(tree, 'damage:d1').refOf, null)
+  assert.equal(must(tree, 'folder:f1').refOf, null)
+})
+
+test('Baum (#892): nach dem Auszug geht der Schaden mit dem Mietverhältnis unter „Frühere Mieter“', () => {
+  const tree = buildArchiveTree(input({
+    properties: [property('p1', 'Haus')],
+    units: [unit('u1', 'p1', 'EG links')],
+    tenancies: [
+      { id: 't1', unitId: 'u1', tenantName: 'Schulz', start: '2025-01-01', end: null },
+      { id: 't2', unitId: 'u1', tenantName: 'Meier', start: '2020-01-01', end: '2024-12-31' },
+      { id: 't3', unitId: 'u1', tenantName: 'Weber', start: '2015-01-01', end: '2019-12-31' },
+      { id: 't4', unitId: 'u1', tenantName: 'Kurz', start: '2010-01-01', end: '2014-12-31' },
+    ],
+    damages: [damage('d1', { tenancyId: 't2', noticedOn: '2023-05-01' })],
+  }), { today: TODAY })
+  assert.deepEqual(labels(must(tree, 'tenancy:t2').children), ['Schäden'])
+  assert.ok(must(tree, 'former:u1').children.some((c) => c.id === 'tenancy:t2'))
+  assert.deepEqual(labels(must(tree, 'damages:u1').children), ['Schaden d1'])
+  assert.deepEqual(labels(must(tree, 'tenancy:t1').children), [])
+})
+
+test('ZIP (#892): der Ordner des Mieters enthält die Unterlagen des Schadens, die Wohnung sie nur einmal am Schaden', () => {
+  const data = input({
+    properties: [property('p1', 'Haus')],
+    units: [unit('u1', 'p1', 'EG links')],
+    tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'Schulz', start: '2021-03-01', end: null }],
+    damages: [damage('d1', { tenancyId: 't1', title: 'Fenster undicht' })],
+    works: [work('w1', { damageId: 'd1' })],
+    documents: [doc('foto', { unitId: 'u1', damageId: 'd1' }), doc('rechnung', { unitId: 'u1', workId: 'w1' })],
+  })
+  const tenancyZip = planArchiveZip(data, TODAY, { node: 'tenancy:t1' }) ?? assert.fail('kein Plan')
+  assert.deepEqual(tenancyZip.files.map((f) => f.zipPath.split('/').slice(0, -1).join('/')).sort(), ['Schäden/Fenster undicht', 'Schäden/Fenster undicht/Reparatur 01.04.2026'])
+  const unitZip = planArchiveZip(data, TODAY, { node: 'unit:u1' }) ?? assert.fail('kein Plan')
+  assert.deepEqual(unitZip.files.map((f) => f.zipPath.split('/').slice(0, -1).join('/')).sort(), ['Schäden/Fenster undicht', 'Schäden/Fenster undicht/Reparatur 01.04.2026'])
+  // Auch über den Verweis selbst: dessen Unterlagen.
+  const refZip = planArchiveZip(data, TODAY, { node: 'ref:t1:damage:d1' }) ?? assert.fail('kein Plan')
+  assert.equal(refZip.files.length, 2)
+  // Sicht nach Art: jedes Dokument einmal, an seinem Platz in der Wohnung.
+  const kindZip = planArchiveZip(data, TODAY, { view: { kind: 'kind', documentKind: 'sonstiges' } }) ?? assert.fail('kein Plan')
+  assert.equal(kindZip.files.length, 2)
+  assert.ok(kindZip.csv.includes('EG links › Schäden › Fenster undicht') && !kindZip.csv.includes('Schulz (seit 2021) › Schäden'))
+})
+
+// Durchsicht #892 H1: ein Vergleicher für Schäden (Datum absteigend, dann Kennung), auch am Gerät und im Verweis.
+test('Baum (#892): Schäden stehen überall in derselben Reihenfolge, gleiche Tage nach Kennung', () => {
+  const tree = buildArchiveTree(input({
+    properties: [property('p1', 'Haus')],
+    units: [unit('u1', 'p1', 'EG links')],
+    tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'Schulz', start: '2021-03-01', end: null }],
+    equipment: [{ id: 'e1', propertyId: 'p1', unitId: 'u1', label: 'Fenster' }],
+    damages: [
+      damage('d2', { tenancyId: 't1' }), damage('d1', { tenancyId: 't1' }), damage('d3', { tenancyId: 't1', noticedOn: '2026-05-01' }),
+      damage('d9', { equipmentId: 'e1' }), damage('d8', { equipmentId: 'e1' }), damage('d7', { equipmentId: 'e1', noticedOn: '2026-05-01' }),
+    ],
+  }), { today: TODAY })
+  assert.deepEqual(must(tree, 'damages:u1').children.map((c) => c.id), ['damage:d3', 'damage:d1', 'damage:d2'])
+  assert.deepEqual(must(tree, 'damages:tenancy:t1').children.map((c) => c.refOf), ['damage:d3', 'damage:d1', 'damage:d2'])
+  assert.deepEqual(must(tree, 'device:e1').children.map((c) => c.id), ['damage:d7', 'damage:d8', 'damage:d9'])
 })

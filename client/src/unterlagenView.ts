@@ -12,10 +12,12 @@ import { searchQuery, searchText } from './searchText'
 
 export type Hit = { entry: ArchiveEntry; path: string[]; nodeId: string }
 
-// Alle Einträge mit dem Pfad ihres Knotens (Bezeichnungen ab der obersten Ebene).
+// Alle Einträge mit dem Pfad ihres Knotens (Bezeichnungen ab der obersten Ebene). Verweise (#892, Schaden im Ordner des
+// Mieters) zählen nicht: Ihre Einträge stehen schon am Original, Suche und Sichten nennen jeden einmal.
 export function allHits(tree: readonly ArchiveNode[]): Hit[] {
   const out: Hit[] = []
   const walk = (n: ArchiveNode, path: string[]): void => {
+    if (n.refOf !== null) return
     const here = [...path, n.label]
     for (const entry of n.entries) out.push({ entry, path: here, nodeId: n.id })
     n.children.forEach((c) => walk(c, here))
@@ -167,6 +169,23 @@ export function canHoldFolders(n: ArchiveNode): boolean {
   return ['common', 'unit', 'tenancy', 'device', 'damage', 'work', 'folder'].includes(n.kind)
 }
 
+// Die Kennung eines eigenen Ordners, auch im Verweis (#892), dessen Knoten `ref:<Mietverhältnis>:folder:<Kennung>` heißt.
+export const folderIdOf = (n: Pick<ArchiveNode, 'id' | 'refOf'>): string => (n.refOf ?? n.id).slice('folder:'.length)
+
+// Die Kennung, die ein neuer eigener Ordner unter `parent` im Baum trägt: im Verweis mit dessen Präfix (Durchsicht #892),
+// damit die Auswahl im Ordner des Mieters bleibt.
+export function createdFolderId(parent: Pick<ArchiveNode, 'id' | 'refOf'> | null, folderId: string): string {
+  const prefix = parent && parent.refOf !== null ? parent.id.slice(0, parent.id.length - parent.refOf.length) : ''
+  return `${prefix}folder:${folderId}`
+}
+
+// Wo das Original eines Verweises steht (Pfad bis zu seiner Gruppe), für den Hinweis im Verweis; sonst null.
+export function refOrigin(tree: readonly ArchiveNode[], n: Pick<ArchiveNode, 'refOf'>): string | null {
+  if (n.refOf === null) return null
+  const path = nodePath(tree, n.refOf)
+  return path.length > 1 ? path.slice(0, -1).map((x) => x.label).join(' › ') : null
+}
+
 // Der Rumpf zum Ablegen eines Dokuments an diesem Platz: der Bezug aus dem Anker, im eigenen Ordner dazu `folderId`.
 export function documentPlaceBody(n: ArchiveNode): { propertyId: string | null; fields: Record<string, string> } {
   const fields: Record<string, string> = {}
@@ -174,14 +193,14 @@ export function documentPlaceBody(n: ArchiveNode): { propertyId: string | null; 
     const v = n.anchor[k]
     if (v !== null) fields[k] = v
   }
-  if (n.custom) fields.folderId = n.id.slice('folder:'.length)
+  if (n.custom) fields.folderId = folderIdOf(n)
   return { propertyId: n.anchor.propertyId, fields }
 }
 
 // Rumpf für einen neuen eigenen Ordner an diesem Knoten (oben ohne Knoten: ganz oben, ohne Objekt).
 export function folderCreateBody(n: ArchiveNode | null, name: string): Record<string, unknown> {
   if (n === null) return { name, anchor: {} }
-  if (n.custom) return { name, parentFolderId: n.id.slice('folder:'.length) }
+  if (n.custom) return { name, parentFolderId: folderIdOf(n) }
   return { name, anchor: n.anchor }
 }
 
@@ -192,13 +211,15 @@ export type MoveTarget = { id: string; label: string; node: ArchiveNode | null }
 
 // Die Ziele von „Verschieben nach …“ (5.1, 5.2): Ein Beleg geht nur in eigene Ordner seines Objekts oder zurück an den
 // Platz seiner Position (`id` leer); ein Dokument an jeden Platz, eines an Gerät, Schaden oder Arbeit nur an denselben
-// Platz und seine eigenen Ordner. Der jetzige Platz steht nicht in der Liste.
+// Platz und seine eigenen Ordner. Der jetzige Platz steht nicht in der Liste, ein Verweis (#892) auch nicht: Er ist
+// derselbe Platz wie sein Original.
 export function moveTargets(tree: readonly ArchiveNode[], entry: ArchiveEntry, propertyId: string | null): MoveTarget[] {
   const here = allHits(tree).find((h) => h.entry.source === entry.source && h.entry.id === entry.id)
   const current = here ? nodePath(tree, here.nodeId).at(-1) ?? null : null
   const out: MoveTarget[] = []
   const walk = (n: ArchiveNode, path: string[]): void => {
     const label = [...path, n.label].join(' › ')
+    if (n.refOf !== null) return
     if (n.id !== current?.id && canHoldFolders(n)) {
       if (entry.source === 'upload') {
         if (n.custom && n.anchor.propertyId === propertyId) out.push({ id: n.id, label, node: n })
@@ -215,10 +236,10 @@ export function moveTargets(tree: readonly ArchiveNode[], entry: ArchiveEntry, p
 
 // Rumpf für `PUT /api/documents/:id/place` bzw. `/api/uploads/:file/place`.
 export function placeBody(entry: ArchiveEntry, target: MoveTarget): Record<string, string | null> {
-  if (entry.source === 'upload') return { folderId: target.node?.custom ? target.node.id.slice('folder:'.length) : null }
+  if (entry.source === 'upload') return { folderId: target.node?.custom ? folderIdOf(target.node) : null }
   const n = target.node
   if (!n) return { folderId: null }
-  if (n.custom) return { folderId: n.id.slice('folder:'.length) }
+  if (n.custom) return { folderId: folderIdOf(n) }
   return { folderId: null, propertyId: n.anchor.propertyId, unitId: n.anchor.unitId, tenancyId: n.anchor.tenancyId, equipmentId: n.anchor.equipmentId, damageId: n.anchor.damageId, workId: n.anchor.workId }
 }
 

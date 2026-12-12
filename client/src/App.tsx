@@ -723,6 +723,7 @@ function Shell() {
         {tab === 'unterlagen' && <Unterlagen onOpenInbox={() => void navigate('eingang')} onOpenItem={(item) => void openCostItem(item)}
           categoryJump={categoryJump} onCategoryJumpDone={categoryJumpDone} onOpenPack={(id) => void openTenantPack(id)}
           onOpenGenerated={(g) => void openGenerated(g)}
+          onOpenRecord={(propertyId, f) => void goViaProperty(propertyId, 'wartung', f)}
           categoryView={(
             <Belege view="ordner" units={units} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)} onOpenItem={(item) => void openCostItem(item)}
               focusFile={receiptFocus} onOpenReceipt={openReceipt} onElsewhere={(_, file) => toReceiptElsewhere('eingang', file)}

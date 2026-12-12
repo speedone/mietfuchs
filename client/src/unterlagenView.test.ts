@@ -6,7 +6,7 @@ import { buildArchiveTree, type ArchiveInput } from '../../shared/archiveTree.ts
 import type { DocumentFolder, Property, StoredDocument, Tenancy, Unit, UploadInfo } from '../../shared/types.ts'
 import {
   inboxWaiting, inboxWaitingText,
-  canHoldFolders, documentPlaceBody, moveTargets, nodePath, readUnterlagenState, searchArchive, sortEntries, treeKey, treeRows, viewEntries,
+  allHits, canHoldFolders, createdFolderId, refOrigin, documentPlaceBody, folderCreateBody, folderIdOf, moveTargets, placeBody, nodePath, readUnterlagenState, searchArchive, sortEntries, treeKey, treeRows, viewEntries,
   writeUnterlagenState, yearsOf, zipHref, EMPTY_UNTERLAGEN_STATE,
 } from './unterlagenView'
 
@@ -124,6 +124,32 @@ test('Verschieben nach …: ein Beleg nur in eigene Ordner seines Objekts oder z
   expect(ids).not.toContain('folder:f1')
 })
 
+// #892: Ein Schaden mit Mietverhältnis steht als Verweis auch im Ordner des Mieters. Suche und Sichten zählen ihn einmal,
+// Ablegen dort legt am Schaden ab, ein eigener Ordner im Verweis behält seine Kennung, und der Verweis ist kein Ziel.
+test('Verweis auf einen Schaden im Ordner des Mieters: einmal gezählt, Ablage und Ordner am Original', () => {
+  const data: ArchiveInput = {
+    ...input(),
+    damages: [{ id: 'dm1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: 't1', title: 'Fenster undicht', noticedOn: '2026-03-01' }],
+    folders: [folder, { ...folder, id: 'f2', tenancyId: null, damageId: 'dm1', name: 'Fotos' }],
+    documents: [doc({ id: 'foto', unitId: 'u1', damageId: 'dm1', title: 'Foto Fenster' }), doc({ id: 'bild', unitId: 'u1', damageId: 'dm1', folderId: 'f2', title: 'Bild' })],
+  }
+  const t = buildArchiveTree(data, { today: TODAY })
+  const at = (id: string) => nodePath(t, id).at(-1) ?? expect.fail(id)
+  const ref = at('ref:t1:damage:dm1')
+  expect(ref.entries.map((e) => e.id)).toEqual(['foto'])
+  expect(allHits(t).filter((h) => h.entry.id === 'foto').map((h) => h.nodeId)).toEqual(['damage:dm1'])
+  expect(searchArchive(t, 'Foto Fenster').map((h) => h.nodeId)).toEqual(['folder:f2', 'damage:dm1'])
+  expect(documentPlaceBody(ref)).toEqual({ propertyId: 'p1', fields: { damageId: 'dm1' } })
+  const refFolder = at('ref:t1:folder:f2')
+  expect(folderIdOf(refFolder)).toBe('f2')
+  expect(documentPlaceBody(refFolder)).toEqual({ propertyId: 'p1', fields: { damageId: 'dm1', folderId: 'f2' } })
+  expect(folderCreateBody(refFolder, 'Neu')).toEqual({ name: 'Neu', parentFolderId: 'f2' })
+  const foto = allHits(t).find((h) => h.entry.id === 'foto')?.entry ?? expect.fail('kein Foto')
+  const targets = moveTargets(t, foto, 'p1')
+  expect(targets.map((o) => o.id)).toEqual(['folder:f2'])
+  expect(placeBody(foto, targets[0] ?? expect.fail('kein Ziel'))).toEqual({ folderId: 'f2' })
+})
+
 test('ZIP-Adressen und gemerkter Zustand', () => {
   expect(zipHref({ node: 'tenancy:t1' })).toBe('/api/archive/zip?node=tenancy%3At1')
   expect(zipHref({ view: 'year:2025' })).toBe('/api/archive/zip?view=year%3A2025')
@@ -156,4 +182,23 @@ test('inboxWaiting: Belege ohne Position zählen, verknüpfte, gebuchte und Zäh
   expect(inboxWaiting(input)).toBe(2)
   expect(inboxWaitingText(1)).toBe('Im Eingang wartet 1 Datei auf Sie.')
   expect(inboxWaitingText(3)).toBe('Im Eingang warten 3 Dateien auf Sie.')
+})
+
+// Durchsicht #892 S1, S3: Ein Unterordner, im Verweis angelegt, wird dort gewählt; der Verweis nennt den Ort des Originals.
+test('Verweis: neuer Unterordner bleibt im Ordner des Mieters, Ort des Originals in Worten', () => {
+  const data: ArchiveInput = {
+    ...input(),
+    damages: [
+      { id: 'dm1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: 't1', title: 'Fenster undicht', noticedOn: '2026-03-01' },
+      { id: 'dm2', propertyId: 'p1', unitId: null, equipmentId: null, tenancyId: 't1', title: 'Dach undicht', noticedOn: '2026-02-01' },
+    ],
+  }
+  const t = buildArchiveTree(data, { today: TODAY })
+  const at = (id: string) => nodePath(t, id).at(-1) ?? expect.fail(id)
+  expect(createdFolderId(at('ref:t1:damage:dm1'), 'f9')).toBe('ref:t1:folder:f9')
+  expect(createdFolderId(at('damage:dm1'), 'f9')).toBe('folder:f9')
+  expect(createdFolderId(null, 'f9')).toBe('folder:f9')
+  expect(refOrigin(t, at('ref:t1:damage:dm1'))).toBe('Musterstr. 5 › EG links › Schäden')
+  expect(refOrigin(t, at('ref:t1:damage:dm2'))).toBe('Musterstr. 5 › Haus allgemein › Schäden')
+  expect(refOrigin(t, at('damage:dm1'))).toBeNull()
 })

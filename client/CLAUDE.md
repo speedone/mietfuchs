@@ -172,6 +172,10 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Objekte, das Jahr trennt Dauerunterlagen, die im Jahr gelten (`validIn`). Beim Löschen von Mietverhältnis und Wohnung
   fragen die Stammdaten „Löschen, Dokumente behalten“ oder „Dokumente mitlöschen …“ (`documentsOnDelete` in
   tenancyModel.ts, zweite Rückfrage, `?documents=delete`). Tests: unterlagenView.test.ts, pages/Unterlagen.test.tsx.
+  Ein Schaden im Ordner des Mieters ist ein Verweis (#892, `refOf`): `allHits` (Suche, Sichten) und `moveTargets`
+  übergehen ihn, ein eigener Ordner darin trägt seine Kennung über `folderIdOf`; der Ordner eines Schadens oder einer
+  Arbeit sagt ohne Dokument, wo er steht, und öffnet ihn mit „Schaden öffnen“/„Arbeit öffnen“ (`onOpenRecord`, App.tsx
+  über `goViaProperty` nach „Ausstattung & Wartung“).
   Einträge „von Mietfuchs“ ohne PDF (`generatedTarget` in documentForm.ts) tragen „Druckansicht“ (App.tsx `openGenerated`:
   Abrechnung des Objekts im Zeitraum des Eintrags, bei Weg d mit Fokus `heatingSettlement`, ältere Einträge ohne Zeitraum
   im Zeitraum der Seitenleiste; bzw. Stammdaten mit Fokus `rentIncrease`) und „PDF dazulegen …“
