@@ -46,6 +46,7 @@ import CalcSteps from '../components/CalcSteps'
 import DisclosureButton from '../components/DisclosureButton'
 import { totalColumnLabel, totalNote } from '../calcSteps'
 import { softBreak } from '../softBreak'
+import { keepUnitsTogether } from '../keepUnits'
 import { useToast, useConfirm } from '../components/feedback'
 import Table from '../components/Table'
 import Co2Block from '../components/Co2Block'
@@ -1445,7 +1446,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                                 </td>
                                 <td>
                                   {softBreak(r.keyLabel)}
-                                  {r.basisText && <div className="muted">{softBreak(r.basisText)}</div>}
+                                  {r.basisText && <div className="muted">{softBreak(keepUnitsTogether(r.basisText))}</div>}
                                   {toggle}
                                 </td>
                                 <td className="num">{fmtEuro(r.shareCents)}</td>

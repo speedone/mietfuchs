@@ -76,6 +76,16 @@ const show = (settings: Settings = SETTINGS) => render(
   </PeriodProvider>,
 )
 
+test('Der Schlüssel hält Zahl und Einheit zusammen: „60 m²“ bricht nicht um (#894)', async () => {
+  show()
+  const letter = await screen.findByRole('region', { name: 'Anschreiben an Meier' }, SLOW)
+  const card = letter.closest('.statement')
+  if (!card) throw new Error('keine Mieterabrechnung')
+  const cell = within(card as HTMLElement).getByText(/Wohnfläche/).closest('td')
+  expect(cell?.textContent).toContain('60\u00A0m² von 120\u00A0m²')
+  expect(cell?.textContent).not.toContain('60 m²')
+})
+
 test('Seite 1 ist das Anschreiben, danach die Aufstellung mit Ergebniskasten und allen Pflichtangaben', async () => {
   show()
   const letter = await screen.findByRole('region', { name: 'Anschreiben an Meier' }, SLOW)
