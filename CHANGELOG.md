@@ -6,6 +6,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- Mietverhältnis bei Einheiten anderer Art ([#881](https://github.com/speedone/mietfuchs/issues/881),
+  [#882](https://github.com/speedone/mietfuchs/issues/882)): Das Feld „Wohnung“, seine Meldung, die Rückfrage zur
+  Überschneidung, der Satz zu den Dokumenten beim Löschen und die Akte nennen die Einheit nach ihrer Art am Einzug
+  („Gewerbeeinheit“, „Stellplatz“, „Lager“); ist noch keine gewählt und hat das Objekt Einheiten anderer Art, „Einheit“.
+  Ohne gewählte Art bleibt es bei „Wohnung“. Bei „Mieter heizt selbst“ nennen Auswahl und Erklärung jetzt auch Strom und
+  die Wärmepumpe, und ein Satz sagt, dass bei einer Heizung mit Strom keine CO₂-Kosten aufzuteilen sind (§ 2 Abs. 1 und 2
+  CO2KostAufG, Anlage 1 BEHG).
+
 ### Behoben
 
 - Umsatzsteuer: Vorauszahlungen vor dem Beginn des Mietkontos ([#929](https://github.com/speedone/mietfuchs/issues/929)):

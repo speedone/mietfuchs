@@ -219,3 +219,18 @@ test('Durchsicht S6 nachgeschärft: Art und Datum von Hand nach dem Teilfehler g
   if (!retried) return assert.fail('kein neuer Versuch gesendet')
   expect([retried.get('title'), retried.get('kind'), retried.get('date')]).toEqual(['2026-03-14 Riss', 'sonstiges', '2026-04-01'])
 })
+
+// #881: Der Untertitel der Akte nennt die Einheit nach ihrer Art, ohne Angabe „Wohnung“ wie bisher.
+test('Akte: Untertitel nach der Art der Einheit', async () => {
+  const tenancy = { id: 't1', unitId: 'u1', tenantName: 'Müller', start: '2021-03-01', end: null } as Tenancy
+  const { rerender } = render(<UIProvider>
+    <TenancyFileDrawer tenancy={tenancy} unit={{ id: 'u1', name: 'P3' }} unitNoun="Stellplatz" propertyId="p1" propertyName="Haus" depositLine="Keine Kaution vereinbart."
+      onOpenDeposit={() => {}} onClose={() => {}} />
+  </UIProvider>)
+  expect(await screen.findByText('Stellplatz P3')).toBeTruthy()
+  rerender(<UIProvider>
+    <TenancyFileDrawer tenancy={tenancy} unit={{ id: 'u1', name: 'P3' }} propertyId="p1" propertyName="Haus" depositLine="Keine Kaution vereinbart."
+      onOpenDeposit={() => {}} onClose={() => {}} />
+  </UIProvider>)
+  expect(await screen.findByText('Wohnung P3')).toBeTruthy()
+})

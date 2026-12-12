@@ -599,7 +599,7 @@ test('Durchsicht #720 S2: scheitert danach ein Mietverhältnis, sagt die Karte, 
   await changeToOwnHeating()
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Entfernen' }))
-  expect(await screen.findByText('Die Heizanlage ist entfernt; das Mietverhältnis von Mieter B ließ sich nicht umstellen: Das Mietverhältnis wurde inzwischen geändert. Stellen Sie es unter Stammdaten am Mietverhältnis bei „Heizung und Warmwasser“ auf „Mieter heizt selbst (eigener Vertrag für Brennstoff oder Wärme)“.')).toBeTruthy()
+  expect(await screen.findByText('Die Heizanlage ist entfernt; das Mietverhältnis von Mieter B ließ sich nicht umstellen: Das Mietverhältnis wurde inzwischen geändert. Stellen Sie es unter Stammdaten am Mietverhältnis bei „Heizung und Warmwasser“ auf „Mieter heizt selbst (eigener Vertrag für Brennstoff, Wärme oder Strom)“.')).toBeTruthy()
   expect(sent.map((s) => [s.method, s.url])).toEqual([['DELETE', '/api/heating-plants/hp1?property=objekt-1'], ['PUT', '/api/tenancies/ta?property=objekt-1'], ['PUT', '/api/tenancies/tb?property=objekt-1']])
 })
 
@@ -627,7 +627,7 @@ test('Durchsicht #721 S8: Zustand mit leerer Wohnung nennt nur die vermieteten; 
   fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
   const dialog = await screen.findByRole('alertdialog')
   expect(within(dialog).getByText('Auf „Vorauszahlung mit Abrechnung“ stellen?')).toBeTruthy()
-  expect(dialog.textContent).toMatch(/Die Mietverhältnisse von Mieter ta stehen unter „Heizung und Warmwasser“ noch auf „Mieter heizt selbst \(eigener Vertrag für Brennstoff oder Wärme\)“\. Bezieht die neue Heizanlage Brennstoff oder Wärme über Ihren Vertrag/)
+  expect(dialog.textContent).toMatch(/Die Mietverhältnisse von Mieter ta stehen unter „Heizung und Warmwasser“ noch auf „Mieter heizt selbst \(eigener Vertrag für Brennstoff, Wärme oder Strom\)“\. Bezieht die neue Heizanlage Brennstoff oder Wärme über Ihren Vertrag/)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Umstellen' }))
   await waitFor(() => expect(sent.map((s) => s.method)).toEqual(['POST', 'PUT']))
   expect(sent[1]).toEqual({ method: 'PUT', url: '/api/tenancies/ta?property=objekt-1', body: { heatingModel: null, selfSupplyKind: null } })

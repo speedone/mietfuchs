@@ -129,7 +129,7 @@ test('die Spalte Vorauszahlung nennt die Heizvorauszahlung daneben', () => {
 test('Mieter heizt selbst (Heizung PR 19): nur bei der Heizung wählbar, gespeichert wie gewählt, ohne Pauschale', () => {
   expect(Object.keys(HEATING_MODEL_LABELS)).toEqual(['settlement', 'flatRate', 'inclusive', 'selfSupply'])
   expect(Object.keys(COST_MODEL_LABELS)).not.toContain('selfSupply')
-  expect(HEATING_MODEL_LABELS.selfSupply).toBe('Mieter heizt selbst (eigener Vertrag für Brennstoff oder Wärme)')
+  expect(HEATING_MODEL_LABELS.selfSupply).toBe('Mieter heizt selbst (eigener Vertrag für Brennstoff, Wärme oder Strom)')
   expect(costModelBody('settlement', 'selfSupply')).toEqual({ costModel: null, heatingModel: 'selfSupply' })
   expect(showsFlatRates('settlement', 'selfSupply')).toBe(false)
   expect(costModelBadge(null, 'selfSupply')).toBe('Heizung selbst')
