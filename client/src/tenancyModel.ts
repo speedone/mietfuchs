@@ -2,7 +2,7 @@ import type { CaretakerTask, CaretakerTaskSpan, CostItem, CostModel, HeatingMode
 import { effectiveRentDue } from '../../shared/rentDue.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import { usageAt } from '../../shared/unitUsage.ts'
-import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
+import { isNonResidential, kindAt, unitNounOf, type KindUnit } from '../../shared/unitKind.ts'
 import { overlapsOf } from '../../shared/tenancyOverlap.ts'
 import { andList } from '../../shared/wording.ts'
 import type { Problem } from './formProblems'
@@ -26,29 +26,73 @@ export const COST_MODEL_LABELS: Record<CostModel, string> = {
   inclusive: 'in der Miete enthalten (Inklusiv-/Warmmiete)',
 }
 
-// Für die Heizung zusätzlich „Mieter heizt selbst“ (Heizung PR 19, #97): Der Mieter bezieht Brennstoff oder Wärme
-// über einen eigenen Vertrag, etwa für eine Gastherme oder eine zentrale Heizung. Nur hier wählbar, nie bei den
-// kalten Kosten.
+// Für die Heizung zusätzlich „Mieter heizt selbst“ (Heizung PR 19, #97): Der Mieter bezieht Brennstoff, Wärme oder
+// Strom über einen eigenen Vertrag, etwa für eine Gastherme, eine Wärmepumpe oder eine zentrale Heizung (#882). Nur hier
+// wählbar, nie bei den kalten Kosten.
 export const HEATING_MODEL_LABELS: Record<HeatingModel, string> = {
   ...COST_MODEL_LABELS,
-  selfSupply: 'Mieter heizt selbst (eigener Vertrag für Brennstoff oder Wärme)',
+  selfSupply: 'Mieter heizt selbst (eigener Vertrag für Brennstoff, Wärme oder Strom)',
+}
+
+// Das Wort für die Einheit im Formular „Mietverhältnis“ (#881) mit dem, was seine Sätze brauchen: Geschlecht für die
+// Artikel, Genitiv und die Präposition für „in der Wohnung“, „im Lager“, „auf dem Stellplatz“. Das Nomen kommt aus
+// `unitNounOf` (shared/unitKind.ts), „Einheit“ nur, solange keine gewählt ist und das Objekt Einheiten anderer Art hat.
+export type UnitWord = { noun: string; gender: 'f' | 'm' | 'n'; genitive: string; prep: 'in' | 'auf' }
+const word = (noun: string, gender: UnitWord['gender'], genitive: string, prep: UnitWord['prep'] = 'in'): UnitWord => ({ noun, gender, genitive, prep })
+const UNIT_WORDS: Record<UnitKind, UnitWord> = {
+  wohnung: word(unitNounOf('wohnung'), 'f', unitNounOf('wohnung')),
+  gewerbe: word(unitNounOf('gewerbe'), 'f', unitNounOf('gewerbe')),
+  stellplatz: word(unitNounOf('stellplatz'), 'm', `${unitNounOf('stellplatz')}es`, 'auf'),
+  lager: word(unitNounOf('lager'), 'n', `${unitNounOf('lager')}s`),
+}
+export const FLAT_WORD: UnitWord = UNIT_WORDS.wohnung
+const ANY_UNIT_WORD: UnitWord = word('Einheit', 'f', 'Einheit')
+// „die Wohnung“, „den Stellplatz“, „das Lager“
+const accusative = (w: UnitWord): string => `${{ f: 'die', m: 'den', n: 'das' }[w.gender]} ${w.noun}`
+// „der Wohnung“, „dem Stellplatz“, „dem Lager“
+const dative = (w: UnitWord): string => `${w.gender === 'f' ? 'der' : 'dem'} ${w.noun}`
+// „in der Wohnung“, „im Lager“, „auf dem Stellplatz“
+const located = (w: UnitWord): string => (w.prep === 'in' && w.gender !== 'f' ? `im ${w.noun}` : `${w.prep} ${dative(w)}`)
+
+// Die Regel (#881): Ist eine Einheit gewählt, das Wort ihrer Art am Einzug (ohne lesbaren Einzug heute, wie
+// `unitKindAtStart`); ohne gewählte Art „Wohnung“. Ist keine gewählt, „Einheit“, sobald eine Einheit des Objekts heute eine
+// andere Art als Wohnung hat, sonst „Wohnung“. Wer nur Wohnungen vermietet oder keine Art gewählt hat, liest alles wie bisher.
+export function tenancyUnitWord(units: readonly (Pick<Unit, 'id'> & KindUnit)[], unitId: string, start: string, today: string): UnitWord {
+  if (unitId) return UNIT_WORDS[unitKindAtStart(units, unitId, start, today) ?? 'wohnung']
+  const parentOf = (u: KindUnit) => (u.parentUnitId ? units.find((x) => x.id === u.parentUnitId) : undefined)
+  const other = units.some((u) => {
+    const kind = kindAt(u, today, parentOf(u))
+    return kind !== null && kind !== 'wohnung'
+  })
+  return other ? ANY_UNIT_WORD : FLAT_WORD
 }
 
 // Welche Heizung der Mieter selbst betreibt (Durchsicht S-2). Bei der zentralen Heizung prüft die Abrechnung, ob ihr
-// Betriebsstrom im Allgemeinstrom steckt; bei der Heizung in der Wohnung läuft er über den Zähler des Mieters.
-export const SELF_SUPPLY_KIND_OPTIONS: { value: SelfSupplyKind | ''; label: string }[] = [
-  { value: '', label: 'Keine Angabe' },
-  { value: 'perUnit', label: 'Eine Heizung in der Wohnung, etwa eine Gastherme' },
-  { value: 'central', label: 'Eine zentrale Heizung im Haus, deren Brennstoff der Mieter bezieht' },
-]
+// Betriebsstrom im Allgemeinstrom steckt; bei der Heizung in der Einheit läuft er über den Zähler des Mieters. #882: auch
+// eine Wärmepumpe, und die Einheit nach ihrer Art.
+export function selfSupplyKindOptions(w: UnitWord = FLAT_WORD): { value: SelfSupplyKind | ''; label: string }[] {
+  return [
+    { value: '', label: 'Keine Angabe' },
+    { value: 'perUnit', label: `Eine Heizung ${located(w)}, etwa eine Gastherme oder eine Wärmepumpe` },
+    { value: 'central', label: 'Eine zentrale Heizung im Haus, deren Brennstoff der Mieter bezieht' },
+  ]
+}
+export const SELF_SUPPLY_KIND_OPTIONS = selfSupplyKindOptions()
 
 // Der Satz unter der Auswahl, wenn der Mieter selbst heizt (Prüfung M1, S1; § 6 Abs. 2 Satz 3, 6 CO2KostAufG).
+// #882: Heizt er mit Strom, gibt es keine CO₂-Kosten nach dem CO2KostAufG: Es gilt für Gebäude, in denen Brennstoffe zur
+// Wärmeerzeugung genutzt werden, für die nach § 7 Abs. 4 BEHG Standardwerte festgelegt sind, und teilt die CO₂-Kosten in
+// den Kosten der Brennstoffe oder der Wärmelieferung auf (§ 2 Abs. 1 und 2 CO2KostAufG). Brennstoffe nach dem BEHG sind
+// die Waren aus Anlage 1 BEHG; elektrischer Strom (KN 2716) steht nicht darin (Nr. 2 nennt 2704 bis 2715).
 const SELF = valueAt(co2SelfSupply, LAW_AS_OF)
-export const SELF_SUPPLY_TENANCY_HINT =
-  'Der Mieter bezieht Brennstoff oder Wärme über einen eigenen Vertrag, etwa für eine Gastherme in der Wohnung oder für eine zentrale Heizung, deren Brennstoff er selbst kauft. ' +
-  'Wartung und Betriebsstrom, die Sie tragen, rechnet Mietfuchs weiter ab. ' +
-  `Den Anteil seiner CO₂-Kosten, den nach dem Stufenmodell Sie tragen, kann er binnen ${SELF.claimMonths} Monaten nach der Abrechnung seines Lieferanten in Textform von Ihnen verlangen (§ 6 Abs. 2 CO2KostAufG); erfassen Sie seine Anzeige auf der Seite Kosten unter „CO₂-Erstattung“. ` +
-  `Bei Abschluss eines Mietvertrags ab dem ${germanDate(halfSplitEnactedOn())} und beim Einbau einer Heizung nach § 43 GModG müssen Sie ihn in Textform auf den Erstattungsanspruch und auf die Pflicht nach § 43 Abs. 1 GModG hinweisen (§ 6 Abs. 2 Satz 6 CO2KostAufG).`
+export function selfSupplyTenancyHint(w: UnitWord = FLAT_WORD): string {
+  return `Der Mieter bezieht Brennstoff, Wärme oder Strom über einen eigenen Vertrag, etwa für eine Gastherme oder eine Wärmepumpe ${located(w)} oder für eine zentrale Heizung, deren Brennstoff er selbst kauft. ` +
+    'Wartung und Betriebsstrom, die Sie tragen, rechnet Mietfuchs weiter ab. ' +
+    `Den Anteil seiner CO₂-Kosten, den nach dem Stufenmodell Sie tragen, kann er binnen ${SELF.claimMonths} Monaten nach der Abrechnung seines Lieferanten in Textform von Ihnen verlangen (§ 6 Abs. 2 CO2KostAufG); erfassen Sie seine Anzeige auf der Seite Kosten unter „CO₂-Erstattung“. ` +
+    `Bei Abschluss eines Mietvertrags ab dem ${germanDate(halfSplitEnactedOn())} und beim Einbau einer Heizung nach § 43 GModG müssen Sie ihn in Textform auf den Erstattungsanspruch und auf die Pflicht nach § 43 Abs. 1 GModG hinweisen (§ 6 Abs. 2 Satz 6 CO2KostAufG). ` +
+    'Heizt der Mieter mit Strom, etwa mit einer Wärmepumpe oder einer Nachtspeicherheizung, sind keine CO₂-Kosten aufzuteilen, und hier ist nichts zu tun: Das CO2KostAufG gilt nur für Brennstoffe nach dem Brennstoffemissionshandelsgesetz, und Strom gehört nicht dazu (§ 2 Abs. 1 und 2 CO2KostAufG, Anlage 1 BEHG).'
+}
+export const SELF_SUPPLY_TENANCY_HINT = selfSupplyTenancyHint()
 
 // Die Staffel der Pauschale erscheint nur, wenn eine der beiden Arten pauschal ist. Sie ist eine
 // eigene Staffel und nicht die der Vorauszahlung: Das Mietkonto führt sie im Soll, die
@@ -250,6 +294,8 @@ export function defaultTenancyUnitId(units: Unit[], tenancies: Tenancy[], today:
 export function overlapQuestion(
   candidate: { id?: string | null, unitId: string, start: string, end: string | null },
   tenancies: readonly Tenancy[],
+  // #881: die Einheit nach ihrer Art (`tenancyUnitWord`); ohne Angabe „Wohnung“ wie bisher.
+  w: UnitWord = FLAT_WORD,
 ): { title: string, message: string, confirmLabel: string } | null {
   if (!candidate.start || !candidate.unitId) return null
   const found = overlapsOf({ ...candidate, end: candidate.end || null }, tenancies)
@@ -257,8 +303,8 @@ export function overlapQuestion(
   const parts = found.map((o) => `„${o.other.tenantName}“ ${o.to === null ? `ab dem ${fmtDate(o.from)}` : `vom ${fmtDate(o.from)} bis ${fmtDate(o.to)}`}`)
   return {
     title: 'Mietverhältnisse überschneiden sich',
-    message: `Dieses Mietverhältnis überschneidet sich in derselben Wohnung mit ${andList(parts)}. ` +
-      'Für diese Zeit trügen beide Mieter die Nebenkosten der Wohnung voll, und die Abrechnung meldet es als Fehler. ' +
+    message: `Dieses Mietverhältnis überschneidet sich ${w.prep} ${w.gender === 'f' ? 'derselben' : 'demselben'} ${w.noun} mit ${andList(parts)}. ` +
+      `Für diese Zeit trügen beide Mieter die Nebenkosten ${w.gender === 'f' ? 'der' : 'des'} ${w.genitive} voll, und die Abrechnung meldet es als Fehler. ` +
       'Ist ein Datum vertippt, korrigieren Sie bitte Einzug oder Auszug; für einen Wechsel nutzen Sie am besten den Mieterwechsel. Trotzdem speichern?',
     confirmLabel: 'Trotzdem speichern',
   }
@@ -287,10 +333,11 @@ export type TenancyField = 'tenantName' | 'unitId' | 'start' | 'end' | 'persons'
 // eines der beiden Daten neu oder geändert ist (krumm, nicht kaputt, wie bei der IBAN); der Server prüft ebenso.
 // #761: Die Personenzahl ist Pflicht und nicht mehr mit 2 vorbelegt; sie geht in den Personenschlüssel ein.
 // #880: `kind`, die Art der Einheit am Einzug: Ohne Wohnzweck ist die Personenzahl keine Pflicht (`personsRequired`).
-export function tenancyRequired(form: { tenantName: string; unitId: string; start: string; end?: string; personHistory?: readonly { persons: string }[] }, stored?: { start: string; end: string | null }, kind: UnitKind | null = null): Problem<TenancyField>[] {
+export function tenancyRequired(form: { tenantName: string; unitId: string; start: string; end?: string; personHistory?: readonly { persons: string }[] }, stored?: { start: string; end: string | null }, kind: UnitKind | null = null, w: UnitWord = FLAT_WORD): Problem<TenancyField>[] {
   const problems: Problem<TenancyField>[] = []
   if (!form.tenantName.trim()) problems.push({ field: 'tenantName', short: 'Mieter fehlt', text: 'Mieter: Geben Sie den Namen des Mieters ein, etwa „Familie Müller“.' })
-  if (!form.unitId) problems.push({ field: 'unitId', short: 'Wohnung fehlt', text: 'Wohnung: Wählen Sie die Wohnung, die vermietet ist.' })
+  // #881: `w`, die Einheit nach ihrer Art (`tenancyUnitWord`), wie die Beschriftung des Felds
+  if (!form.unitId) problems.push({ field: 'unitId', short: `${w.noun} fehlt`, text: `${w.noun}: Wählen Sie ${accusative(w)}, ${{ f: 'die', m: 'der', n: 'das' }[w.gender]} vermietet ist.` })
   const day = /^\d{4}-\d{2}-\d{2}$/
   if (!day.test(form.start)) problems.push({ field: 'start', short: 'Einzug fehlt', text: 'Einzug: Geben Sie das Datum des Einzugs ein.' })
   if (personsRequired(kind) && form.personHistory?.[0]?.persons.trim() === '') problems.push({ field: 'persons', short: 'Personenzahl fehlt', text: `Personen: Geben Sie die Zahl der Personen ein. ${PERSONS_HINT}` })
@@ -508,12 +555,13 @@ export function buildCaretakerTasks(rows: readonly CaretakerTaskRow[], start: st
 // Dokumente beim Löschen von Mietverhältnis und Wohnung (#802, Entwurf 5.1a; Server db/folders.ts): Voreinstellung
 // „behalten“, zusammen in einem eigenen Ordner „(gelöscht)“. „Mitlöschen“ gibt es nur, wenn danach etwas tatsächlich
 // gelöscht würde; was gesperrt oder aufzubewahren ist, bleibt auch dann (`documentsKeptAnyway`). Ohne Dokumente `null`.
-export function documentsOnDelete(what: 'tenancy' | 'unit', counts: { documents: number; documentsKeptAnyway: number }): { keep: string; deleteLabel: string | null; deleteMessage: string } | null {
+// #881: `w`, die Einheit des Mietverhältnisses nach ihrer Art, unter der sein Ordner liegt.
+export function documentsOnDelete(what: 'tenancy' | 'unit', counts: { documents: number; documentsKeptAnyway: number }, w: UnitWord = FLAT_WORD): { keep: string; deleteLabel: string | null; deleteMessage: string } | null {
   const { documents, documentsKeptAnyway: kept } = counts
   // Ohne Zahl (eine Antwort ohne das Feld) keine Wahl: `undefined <= 0` wäre falsch und fragte nach Dokumenten.
   if (!(documents > 0)) return null
   const folder = what === 'tenancy' ? '„Mietverhältnis ab … (gelöscht)“' : '„<Wohnung> (gelöscht)“'
-  const where = what === 'tenancy' ? 'unter der Wohnung' : 'unter Haus allgemein'
+  const where = what === 'tenancy' ? `unter ${dative(w)}` : 'unter Haus allgemein'
   const keep = documents === 1
     ? `1 Dokument bleibt erhalten, im Ordner ${folder} ${where}.`
     : `${documents} Dokumente bleiben erhalten, zusammen im Ordner ${folder} ${where}.`

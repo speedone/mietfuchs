@@ -26,7 +26,7 @@ import Field from '../components/Field'
 import { useFormError } from '../components/ErrorSummary'
 import { ibanForSave, ibanToInput, storedIbanInvalid } from '../ibanField'
 import { IBAN_LABELS, normalizeIban } from '../../../shared/iban.ts'
-import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_KIND_OPTIONS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, unitKindAtStart, buildPersonHistory, costModelBadge, costModelBody, buildSchedule, defaultTenancyUnitId, EMPTY_RENT_DUE, overlapQuestion, partialMonthNote, prepaymentColumn, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, documentsOnDelete, tenancyCostLinks, tenancyDeleteMessage, tenancyRequired, personsRequired, PERSONS_OPTIONAL_HINT, type RentDueChoice, type RentDueForm, type ScheduleKind, type TenancyField, scheduleField, scheduleLabel, scheduleMonthText, showsFlatRates, startsSchedule, buildCaretakerTasks, type CaretakerTaskRow } from '../tenancyModel'
+import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, selfSupplyKindOptions, selfSupplyTenancyHint, tenancyUnitWord, depositLimitHint, unitKindAtStart, buildPersonHistory, costModelBadge, costModelBody, buildSchedule, defaultTenancyUnitId, EMPTY_RENT_DUE, overlapQuestion, partialMonthNote, prepaymentColumn, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, documentsOnDelete, tenancyCostLinks, tenancyDeleteMessage, tenancyRequired, personsRequired, PERSONS_OPTIONAL_HINT, type RentDueChoice, type RentDueForm, type ScheduleKind, type TenancyField, scheduleField, scheduleLabel, scheduleMonthText, showsFlatRates, startsSchedule, buildCaretakerTasks, type CaretakerTaskRow } from '../tenancyModel'
 import { useOpenForm, useProperty, withProperty } from '../property'
 import { buildTenantChange, contactForm, defaultStart, EMPTY_NEW_TENANT, INTERIM_FEE_HINT, INTERIM_GAP_OPTIONS, parseMeterValue, successorHeatingNote, tenantChangeProblems, tenantChangeReadingQuestion, type ContactForm, type NewTenantForm, type TenantChangeField } from '../tenantChange'
 import { DEADLINE_SENTENCE, ownAddressWarning } from '../landlord'
@@ -514,7 +514,9 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     // Einzugsdatum prüfen.“ für alle drei zusammen (UI-Durchsicht M5).
     // #880: die Art der Einheit am Einzug, wie für die Grenze der Kaution; ohne Wohnzweck ist die Personenzahl keine Pflicht.
     const startKind = unitKindAtStart(units, tenForm.unitId, tenForm.start, localToday())
-    const missing = [...tenancyRequired(tenForm, tenancies.find((t) => t.id === tenForm.id), startKind), ...rentDueProblems(tenForm.rentDue)]
+    // #881: Meldungen und Rückfragen nennen die Einheit nach ihrer Art, wie die Beschriftung des Felds.
+    const unitWord = tenancyUnitWord(units, tenForm.unitId, tenForm.start, localToday())
+    const missing = [...tenancyRequired(tenForm, tenancies.find((t) => t.id === tenForm.id), startKind, unitWord), ...rentDueProblems(tenForm.rentDue)]
     if (missing.length > 0) {
       tenErrors.report(missing)
       return
@@ -632,7 +634,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     for (const question of costModelSaveQuestions(tenForm, storedModel ? { costModel: storedModel.costModel ?? 'settlement', heatingModel: storedModel.heatingModel ?? 'settlement' } : null)) {
       if (!(await confirm(question))) return
     }
-    const overlap = overlapQuestion({ id: tenForm.id, unitId: tenForm.unitId, start: tenForm.start, end: tenForm.end || null }, tenancies)
+    const overlap = overlapQuestion({ id: tenForm.id, unitId: tenForm.unitId, start: tenForm.start, end: tenForm.end || null }, tenancies, unitWord)
     if (overlap && !(await confirm(overlap))) return
     const send = (extra: Record<string, unknown>) => {
       const body = JSON.stringify({ ...fields, ...extra })
@@ -672,7 +674,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     const increases = await api<unknown[]>(withProperty(`/api/tenancies/${t.id}/rent-increases`, propertyId)).catch(() => null)
     // Dokumente (#802, Entwurf 5.1a): Voreinstellung behalten; „mitlöschen“ fragt eigens.
     const counts = await api<{ documents: number; documentsKeptAnyway: number }>(withProperty(`/api/tenancies/${t.id}/dependents`, propertyId)).catch(() => null)
-    const docChoice = counts ? documentsOnDelete('tenancy', counts) : null
+    const docChoice = counts ? documentsOnDelete('tenancy', counts, tenancyUnitWord(units, t.unitId, t.start, localToday())) : null
     let withDocuments = false
     const ok = await confirm({
       title: `Mietverhältnis „${t.tenantName}“ löschen?`,
@@ -718,6 +720,9 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   const moveLock = savedUnit ? unitMoveLock({ parentUnitId: savedUnit.parentUnitId ?? '' }, unitHasRooms) : null
   const moving = savedUnit !== undefined && unitForm !== null && unitForm.propertyId !== savedUnit.propertyId
   const tenancyUnits = units.filter((u) => u.id === tenForm?.unitId || !flats.has(u.id))
+  // #881: Das Feld „Wohnung“ heißt nach der Art der gewählten Einheit am Einzug, ohne Wahl „Einheit“, wenn das Objekt
+  // Einheiten anderer Art hat (`tenancyUnitWord`); die Heizung des Mieters (#882) ebenso.
+  const tenUnitWord = tenancyUnitWord(units, tenForm?.unitId ?? '', tenForm?.start ?? '', localToday())
   // Miteigentumsanteile (#142): bei einer Eigentumswohnung immer, sonst sobald eine Wohnung welche hat.
   const showsMea = property?.kind === 'etw' || units.some((u) => u.mea != null)
 
@@ -1028,7 +1033,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
             <Field label="Mieter" required {...tenErrors.field('tenantName')}>
               <input value={tenForm.tenantName} onChange={(e) => setTenForm({ ...tenForm, tenantName: e.target.value })} placeholder="z. B. Familie Müller" />
             </Field>
-            <Field label="Wohnung" required {...tenErrors.field('unitId')}>
+            <Field label={tenUnitWord.noun} required {...tenErrors.field('unitId')}>
               <select value={tenForm.unitId} onChange={(e) => setTenForm({ ...tenForm, unitId: e.target.value })}>
                 <option value="">Bitte wählen</option>
                 {tenancyUnits.map((u) => (
@@ -1095,11 +1100,11 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                 <>
                   <label className="field">
                     <span>Welche Heizung betreibt der Mieter selbst?</span>
-                    <select value={tenForm.selfSupplyKind} onChange={(e) => setTenForm({ ...tenForm, selfSupplyKind: SELF_SUPPLY_KIND_OPTIONS.find((o) => o.value === e.target.value)?.value ?? '' })}>
-                      {SELF_SUPPLY_KIND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    <select value={tenForm.selfSupplyKind} onChange={(e) => setTenForm({ ...tenForm, selfSupplyKind: selfSupplyKindOptions(tenUnitWord).find((o) => o.value === e.target.value)?.value ?? '' })}>
+                      {selfSupplyKindOptions(tenUnitWord).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
                   </label>
-                  <div className="muted">{SELF_SUPPLY_TENANCY_HINT} <Term id="co2Refund">Mehr zur CO₂-Erstattung</Term></div>
+                  <div className="muted">{selfSupplyTenancyHint(tenUnitWord)} <Term id="co2Refund">Mehr zur CO₂-Erstattung</Term></div>
                 </>
               )}
               {partialFlatRateNote(tenForm) !== null && <small className="muted">{partialFlatRateNote(tenForm)}</small>}
@@ -1221,7 +1226,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
 
             <div className="field-group">
               <div className="field-group-label"><Term id="parkingSpace">Stellplatz</Term></div>
-              <Field label="Stellplatz oder Garage" hint={tenForm.parking === '' ? 'Nur für einen Stellplatz, den derselbe Mieter mit der Wohnung mietet. Eine Garage mit eigenem Vertrag ist eine eigene Einheit.' : PARKING_HINTS[tenForm.parking]}>
+              <Field label="Stellplatz oder Garage" hint={tenForm.parking === '' ? `Nur für einen Stellplatz, den derselbe Mieter mit ${tenUnitWord.gender === 'f' ? 'der' : 'dem'} ${tenUnitWord.noun} mietet. Eine Garage mit eigenem Vertrag ist eine eigene Einheit.` : PARKING_HINTS[tenForm.parking]}>
                 <select value={tenForm.parking} onChange={(e) => setTenForm({ ...tenForm, parking: PARKING_OPTIONS.find((o) => o.value === e.target.value)?.value ?? '' })}>
                   {PARKING_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
@@ -1593,7 +1598,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
       )}
 
       {fileTenancy && (
-        <TenancyFileDrawer tenancy={fileTenancy} unit={units.find((u) => u.id === fileTenancy.unitId)} propertyId={propertyId ?? null} propertyName={property?.name ?? ''}
+        <TenancyFileDrawer tenancy={fileTenancy} unit={units.find((u) => u.id === fileTenancy.unitId)} unitNoun={tenancyUnitWord(units, fileTenancy.unitId, fileTenancy.start, localToday()).noun} propertyId={propertyId ?? null} propertyName={property?.name ?? ''}
           depositLine={depositStateText(depositState(fileTenancy, entriesOf(fileTenancy.id)), fileTenancy)}
           onOpenDeposit={() => { setFileFor(null); setDepositFor(fileTenancy.id) }} onClose={() => setFileFor(null)} />
       )}

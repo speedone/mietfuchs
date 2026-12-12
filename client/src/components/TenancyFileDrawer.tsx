@@ -13,9 +13,11 @@ import DocumentList from './DocumentList'
 import Drawer from './Drawer'
 import LoadGate from './LoadGate'
 
-export default function TenancyFileDrawer({ tenancy, unit, propertyId, propertyName, depositLine, onOpenDeposit, onClose }: {
+export default function TenancyFileDrawer({ tenancy, unit, unitNoun = 'Wohnung', propertyId, propertyName, depositLine, onOpenDeposit, onClose }: {
   tenancy: Tenancy
   unit: Pick<Unit, 'id' | 'name'> | undefined
+  // #881: die Einheit nach ihrer Art am Einzug (`tenancyUnitWord`), ohne Angabe „Wohnung“ wie bisher.
+  unitNoun?: string
   propertyId: string | null
   propertyName: string
   // Der Stand der Kaution in einem Satz (depositStateText), wie im Fenster „Kaution“.
@@ -35,7 +37,7 @@ export default function TenancyFileDrawer({ tenancy, unit, propertyId, propertyN
   const subjects = subjectOptions(propertyName, unit ? [unit] : [], [tenancy])
 
   return (
-    <Drawer open title={`Akte: ${tenancy.tenantName}`} subtitle={unit ? `Wohnung ${unit.name}` : undefined} width={680} cancelLabel="Schließen"
+    <Drawer open title={`Akte: ${tenancy.tenantName}`} subtitle={unit ? `${unitNoun} ${unit.name}` : undefined} width={680} cancelLabel="Schließen"
       onClose={onClose} value={adding}>
       <section aria-label="Kaution" className="field-group">
         <h3>Kaution</h3>

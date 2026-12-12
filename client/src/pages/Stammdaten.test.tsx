@@ -403,7 +403,7 @@ test('Mieter heizt selbst: Auswahl zeigt den gespeicherten Wert, Hinweis nach §
   const heat = within(dialog).getByRole('combobox', { name: /Heizung und Warmwasser/ })
   if (!(heat instanceof HTMLSelectElement)) throw new Error('keine Auswahl')
   expect(heat.value).toBe('selfSupply')
-  expect(heat.selectedOptions[0]?.textContent).toBe('Mieter heizt selbst (eigener Vertrag für Brennstoff oder Wärme)')
+  expect(heat.selectedOptions[0]?.textContent).toBe('Mieter heizt selbst (eigener Vertrag für Brennstoff, Wärme oder Strom)')
   const cold = within(dialog).getByRole('combobox', { name: /Nebenkosten/ })
   if (!(cold instanceof HTMLSelectElement)) throw new Error('keine Auswahl')
   expect([...cold.options].map((o) => o.value)).not.toContain('selfSupply')
@@ -1572,13 +1572,37 @@ test('#880: ein Hinweis bei Gewerbe; Wechsel auf eine Wohnung setzt die Pflicht 
   render(<PeriodProvider><PropertyProvider><UIProvider><Stammdaten units={units} tenancies={[]} settings={null} reload={async () => {}} /></UIProvider></PropertyProvider></PeriodProvider>)
   fireEvent.click(await screen.findByRole('button', { name: /Mietverhältnis anlegen/ }, SLOW))
   const dialog = await screen.findByRole('dialog', undefined, SLOW)
-  fireEvent.change(within(dialog).getByRole('combobox', { name: /^Wohnung/ }), { target: { value: 'b1' } })
+  fireEvent.change(within(dialog).getByRole('combobox', { name: /^(Wohnung|Gewerbeeinheit|Einheit)\b/ }), { target: { value: 'b1' } })
   const persons = () => within(dialog).getByRole('textbox', { name: /^Personen/ })
   expect(persons().hasAttribute('required')).toBe(false)
   expect(within(dialog).getByText(/Ohne Wohnzweck keine Pflichtangabe/)).toBeTruthy()
   expect(within(dialog).queryByText(/0 Personen für Garage, Stellplatz oder Lager/)).toBeNull()
-  fireEvent.change(within(dialog).getByRole('combobox', { name: /^Wohnung/ }), { target: { value: 'w1' } })
+  fireEvent.change(within(dialog).getByRole('combobox', { name: /^Gewerbeeinheit\b/ }), { target: { value: 'w1' } })
   expect(persons().hasAttribute('required')).toBe(true)
   expect(within(dialog).queryByText(/Ohne Wohnzweck keine Pflichtangabe/)).toBeNull()
   expect(within(dialog).getByText(/0 Personen für Garage, Stellplatz oder Lager/)).toBeTruthy()
+})
+
+// #881: Das Feld nennt die Einheit nach ihrer Art, die Meldung am Feld ebenso; ohne Wahl in einem Objekt mit Einheiten
+// anderer Art „Einheit“. #882: Die Heizung des Mieters heißt nach der Art der Einheit.
+test('#881: Mietverhältnis einer Gewerbeeinheit: das Feld heißt „Gewerbeeinheit“, ohne Wahl „Einheit“', async () => {
+  const units: Unit[] = [
+    { id: 'b1', propertyId: 'objekt-1', name: 'Büro', areaM2: 50, participates: true, kind: 'gewerbe' },
+    { id: 'w1', propertyId: 'objekt-1', name: 'Wohnung 1', areaM2: 70, participates: true, kind: 'wohnung' },
+  ]
+  render(<PeriodProvider><PropertyProvider><UIProvider><Stammdaten units={units} tenancies={[]} settings={null} reload={async () => {}} /></UIProvider></PropertyProvider></PeriodProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: /Mietverhältnis anlegen/ }, SLOW))
+  const dialog = await screen.findByRole('dialog', undefined, SLOW)
+  fireEvent.change(within(dialog).getByRole('combobox', { name: /^(Wohnung|Gewerbeeinheit|Einheit)\b/ }), { target: { value: 'b1' } })
+  const field = within(dialog).getByRole('combobox', { name: /^Gewerbeeinheit\b/ })
+  if (!(field instanceof HTMLSelectElement)) throw new Error('keine Auswahl')
+  expect(field.value).toBe('b1')
+  expect(within(dialog).queryByRole('combobox', { name: /^Wohnung\b/ })).toBeNull()
+  fireEvent.change(within(dialog).getByRole('combobox', { name: /Heizung und Warmwasser/ }), { target: { value: 'selfSupply' } })
+  const heating = within(dialog).getByRole('combobox', { name: /Welche Heizung betreibt der Mieter selbst/ })
+  expect([...(heating as HTMLSelectElement).options].map((o) => o.textContent)).toContain('Eine Heizung in der Gewerbeeinheit, etwa eine Gastherme oder eine Wärmepumpe')
+  fireEvent.change(field, { target: { value: '' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: /^Anlegen$/ }))
+  expect(await within(dialog).findAllByText(/Einheit: Wählen Sie die Einheit, die vermietet ist\./, undefined, SLOW)).not.toHaveLength(0)
+  expect(within(dialog).getByRole('combobox', { name: /^Einheit\b/ })).toBeTruthy()
 })
