@@ -19,12 +19,13 @@ const sourceOf = (tenancy: SnapshotTenancy, payments: SnapshotPayment[]): Snapsh
   tenancies: [tenancy], costItems: [], meters: [], readings: [], payments, closedSettlements: [],
 })
 const pad = (n: number): string => String(n).padStart(2, '0')
-// Das Mietkonto ohne den Vermerk `designatedOutside`: Liegt der genannte Monat vor dem Beginn der Erfassung, wirkt er wie
+// Das Mietkonto ohne die Vermerke `designatedOutside` und `ledgerStartNamed`: Liegt der genannte Monat vor dem Beginn der Erfassung, wirkt er wie
 // keine Bestimmung (keine Zahl ändert sich), die Zeile nennt aber die Zahlung, die ihn trägt. Den Vermerk gibt es ohne
-// Monat nicht; er ist der einzige erlaubte Unterschied.
+// Monat nicht. Ebenso `ledgerStartNamed`: Beginnt das Konto mit und ohne genannten Folgemonat am selben Tag (#913), sagt
+// die Zeile nur den Grund anders. Beides sind die einzigen erlaubten Unterschiede.
 const ledgerOf = (snapshot: Parameters<typeof rentLedger>[0], options: Parameters<typeof rentLedger>[1] = {}) => {
   const ledger = rentLedger(snapshot, options)
-  return { ...ledger, rows: ledger.rows.map(({ designatedOutside: _outside, ...row }) => row) }
+  return { ...ledger, rows: ledger.rows.map(({ designatedOutside: _outside, ledgerStartNamed: _named, ...row }) => row) }
 }
 
 test('Ändert der Monat laut Zweck nichts an der Tilgung, sind Mietkonto und Steuer mit und ohne Monat in jedem Jahr gleich', () => {
@@ -85,4 +86,16 @@ test('Ein Rückstand vor dem Monat, ein offener Monat danach und eine Zahlung im
   assert.equal(designationChangesNothing(tenancy, paid(all.filter((m) => m !== 10)), november, '2026-10'), false, 'Oktober genannt, November auch offen')
   // Das erste, was je erfasst wird: Die Erfassung beginnt mit dieser Zahlung, davor gilt nichts als offen.
   assert.equal(designationChangesNothing(tenancy, [], november, '2026-11'), true, 'erste Zahlung des Objekts')
+})
+
+test('#913: erste Zahlung am 28.01. „Februar“ ändert gegenüber „ohne Monat“ nur die Beschreibung des Beginns, nicht das Geld', () => {
+  // Ohne Monat beginnt das Konto über die Regel zum Dauerauftrag mit dem Februar, mit Monat ebenso (genannter Folgemonat);
+  // nur die Anzeige sagt es anders. Gefragt werden soll nur, wenn sich Beginn oder Tilgung ändern.
+  const tenancy: SnapshotTenancy = {
+    id: 't', unitId: 'w', tenantName: 'Mieter', persons: 1, personHistory: [], start: '2020-01-01', end: null,
+    prepayments: [{ from: '2020-01', monthlyCents: 15000 }], prepaymentOverrides: {}, baseRents: [{ from: '2020-01', monthlyCents: 70000 }],
+  }
+  assert.equal(designationChangesNothing(tenancy, [], { date: '2026-01-28', amountCents: 85000 }, '2026-02'), true)
+  // Am 02.01. greift die Regel nicht: „Februar“ lässt den Januar offen, ohne Monat tilgt die Zahlung ihn.
+  assert.equal(designationChangesNothing(tenancy, [], { date: '2026-01-02', amountCents: 85000 }, '2026-02'), false)
 })

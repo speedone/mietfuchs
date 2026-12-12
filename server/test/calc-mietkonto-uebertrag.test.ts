@@ -466,3 +466,161 @@ test('Geführt ab mit Fälligkeit am Mietverhältnis: fester Tag 3 wie zu Beginn
   assert.equal(startOf({ contractDate: '1999-01-01', rentDue: 'startWorkday' }), '2024-01-01')
   assert.equal(startOf({ contractDate: '1999-01-01' }), '2023-12-01')
 })
+
+// #913: Spiegelbild von #911. Die erste erfasste Mietzahlung am 28.01. nennt den Februar (Dauerauftrag zum Monatsende für
+// den Folgemonat, mit Verwendungszweck). Das Konto beginnt mit dem genannten Monat; der Januar ist nicht erfasst, nicht
+// offen. Ohne Monat galt das schon (Regel zum Dauerauftrag); die genauere Angabe darf nicht schlechter stehen.
+const ahead = (from: string, to: string, tenancyId = 't'): SnapshotPayment[] =>
+  monthsBetween(from, to).map((m) => pay(`${m}-${m.endsWith('-02') ? 27 : 28}`, 80000, { tenancyId, designatedMonth: monthsBetween(m, '2099-12')[1] ?? assert.fail('kein Folgemonat') }))
+const ISSUE_913_TODAY = '2025-12-20'
+
+test('#913: erste Zahlung am 28.01. „Februar“: geführt ab Februar, der Januar ist nicht erfasst und kein Rückstand', () => {
+  const r = rowOf(ledger({ tenancies: [since2020()], payments: ahead('2025-01', '2025-11') }, 2025, { asOf: ISSUE_913_TODAY }))
+  assert.equal(r.ledgerStart, '2025-02-01')
+  assert.equal(r.ledgerStartNamed, true, 'der Beginn ist der genannte Monat')
+  assert.equal(r.ledgerStartPaidOn, '2025-01-28', 'die Anzeige nennt das Datum der Zahlung')
+  assert.equal(monthOf(r, 1).status, 'notRecorded')
+  assert.ok(r.months.slice(1).every((m) => m.status === 'paid'))
+  assert.equal(r.arrearsCents, 0)
+  assert.equal(r.openMonths, 0)
+  assert.equal(r.closingBalanceCents, 0)
+})
+
+test('#913: Nachbarfall ohne Monat laut Verwendungszweck bleibt bei der Regel zum Dauerauftrag', () => {
+  const payments = ahead('2025-01', '2025-11').map(({ designatedMonth: _, ...p }) => p)
+  const r = rowOf(ledger({ tenancies: [since2020()], payments }, 2025, { asOf: ISSUE_913_TODAY }))
+  assert.equal(r.ledgerStart, '2025-02-01')
+  assert.equal(r.ledgerStartPaidOn, '2025-01-28')
+  assert.equal(r.ledgerStartNamed, undefined)
+  assert.equal(r.arrearsCents, 0)
+})
+
+test('#913: Grenze: eine Zahlung im Januar für einen späteren als den Folgemonat beginnt das Konto nicht', () => {
+  // Vorauszahlung am 28.01. „für April“: Januar bis März waren zu zahlen und bleiben offen; still „nicht erfasst“ wären sie
+  // ein verschwiegener Rückstand.
+  const p = pay('2025-01-28', 80000, { designatedMonth: '2025-04' })
+  const r = rowOf(ledger({ tenancies: [since2020()], payments: [p] }, 2025, { asOf: '2025-04-20' }))
+  assert.equal(r.ledgerStart, '2025-01-01')
+  assert.equal(r.ledgerStartNamed, undefined)
+  assert.deepEqual(r.months.slice(0, 4).map((m) => m.status), ['open', 'open', 'open', 'paid'])
+  assert.equal(r.arrearsCents, 240000)
+})
+
+test('#913: Grenze: nennt eine weitere Zahlung im Januar den Januar oder keinen Monat, bleibt der Januar geführt', () => {
+  for (const over of [{ designatedMonth: '2025-01' }, {}]) {
+    const r = rowOf(ledger({ tenancies: [since2020()], payments: [pay('2025-01-20', 80000, over), ...ahead('2025-01', '2025-02')] }, 2025, { asOf: '2025-03-20' }))
+    assert.equal(r.ledgerStart, '2025-01-01')
+    assert.equal(r.ledgerStartNamed, undefined)
+    assert.deepEqual(r.months.slice(0, 3).map((m) => m.status), ['paid', 'paid', 'paid'])
+  }
+})
+
+test('#913: zwei Mietverhältnisse: nur das mit der Zahlung für den Folgemonat beginnt später, das andere bleibt unberührt', () => {
+  const other = bSince2020()
+  const bPays = onThird('2025-01', '2025-11', 'o')
+  const both = ledger(twoUnits({ tenancies: [since2020(), other], payments: [...ahead('2025-01', '2025-11'), ...bPays] }), 2025, { asOf: ISSUE_913_TODAY })
+  const alone = ledger(twoUnits({ tenancies: [other], payments: bPays }), 2025, { asOf: ISSUE_913_TODAY })
+  assert.deepEqual(rowOf(both, 'o'), rowOf(alone, 'o'))
+  assert.equal(monthOf(rowOf(both, 'o'), 1).status, 'paid')
+  const a = rowOf(both, 't')
+  assert.equal(a.ledgerStart, '2025-02-01')
+  assert.equal(a.ledgerStartNamed, true)
+  assert.equal(monthOf(a, 1).status, 'notRecorded')
+  assert.equal(a.arrearsCents, 0)
+})
+
+test('#913: Mieterwechsel: eine Zahlung für einen Monat nach dem Auszug verschiebt nichts, der Nachmieter beginnt mit dem Einzug', () => {
+  // Der Vormieter zieht Ende Januar aus und zahlt am 28.01. „Februar“: außerhalb seines Mietverhältnisses, wirkt wie keine
+  // Bestimmung; sein Januar ist damit bezahlt.
+  const old = since2020({ end: '2025-01-31' })
+  const oldPay = pay('2025-01-28', 80000, { designatedMonth: '2025-02' })
+  const next = tenancy({ id: 'n', tenantName: 'Nachmieter', start: '2025-02-01', prepayments: [{ from: '2025-02', monthlyCents: 20000 }], baseRents: [{ from: '2025-02', monthlyCents: 60000 }] })
+  const nextPays = ahead('2025-01', '2025-02', 'n')
+  const l = ledger({ tenancies: [old, next], payments: [oldPay, ...nextPays] }, 2025, { asOf: '2025-03-20' })
+  const o = rowOf(l, 't')
+  assert.equal(o.ledgerStart, '2025-01-01')
+  assert.equal(o.ledgerStartNamed, undefined)
+  assert.deepEqual(o.designatedOutside, [oldPay.id])
+  assert.equal(monthOf(o, 1).status, 'paid')
+  const n = rowOf(l, 'n')
+  assert.equal(n.ledgerStart, undefined, 'der Nachmieter beginnt mit dem Einzug')
+  assert.deepEqual(n.months.slice(1, 3).map((m) => m.status), ['paid', 'paid'])
+})
+
+test('#913 mit #911: nennen die Zahlungen Februar und danach Januar, beginnt das Konto mit Januar', () => {
+  // Die erste Zahlung am 28.01. „Februar“, später eine Nachzahlung „Januar“: Der genannte Januar zählt (#911), es gibt
+  // keine Lücke und keinen Rückstand.
+  const payments = [...ahead('2025-01', '2025-02'), pay('2025-03-10', 80000, { designatedMonth: '2025-01' })]
+  const r = rowOf(ledger({ tenancies: [since2020()], payments }, 2025, { asOf: '2025-03-20' }))
+  assert.equal(r.ledgerStart, '2025-01-01')
+  assert.deepEqual(r.months.slice(0, 3).map((m) => m.status), ['paid', 'paid', 'paid'])
+  assert.equal(r.arrearsCents, 0)
+})
+
+// #913, Durchsicht: Der genannte Folgemonat trägt nur die Regel zum Dauerauftrag (letzte Tage von M, Fälligkeit zu
+// Beginn, keine weitere Zahlung zu Beginn von M + 1). Außerhalb davon bleibt M geführt und offen; still „nicht erfasst“
+// verschwiege er einen Rückstand.
+test('#913: Zahlung am 02.01. „Februar“, danach 02.03. und 02.04. ohne Monat: der Januar bleibt geführt, 800 € Rückstand', () => {
+  const payments = [pay('2025-01-02', 80000, { designatedMonth: '2025-02' }), pay('2025-03-02', 80000), pay('2025-04-02', 80000)]
+  const r = rowOf(ledger({ tenancies: [since2020()], payments }, 2025, { asOf: '2025-04-20' }))
+  assert.equal(r.ledgerStart, '2025-01-01')
+  assert.equal(r.ledgerStartNamed, undefined)
+  assert.equal(r.arrearsCents, 80000)
+})
+
+test('#913: B zahlt am 03.01. ohne Monat, A erstmals am 05.01. „Februar“: der Januar von A bleibt geführt und offen', () => {
+  const payments = [...onThird('2025-01', '2025-01', 'o'), pay('2025-01-05', 80000, { designatedMonth: '2025-02' })]
+  const r = rowOf(ledger(twoUnits({ tenancies: [since2020(), bSince2020()], payments }), 2025, { asOf: '2025-01-20' }), 't')
+  assert.equal(r.ledgerStart, '2025-01-01')
+  assert.equal(r.ledgerStartNamed, undefined)
+  assert.equal(monthOf(r, 1).status, 'open')
+  assert.equal(r.arrearsCents, 80000)
+})
+
+test('#913: Altvertrag mit Fälligkeit nach Ablauf des Monats, 28.01. „Februar“: der Januar bleibt geführt', () => {
+  const r = rowOf(ledger({ tenancies: [since2020({ contractDate: '1999-01-01' })], payments: ahead('2025-01', '2025-11') }, 2025, { asOf: ISSUE_913_TODAY }))
+  assert.equal(r.ledgerStart, '2025-01-01')
+  assert.equal(r.ledgerStartNamed, undefined)
+  assert.notEqual(monthOf(r, 1).status, 'notRecorded')
+})
+
+test('#913: 28.01. „Februar“ und eine weitere Zahlung am 05.02. ohne Monat: der Januar bleibt geführt und ist gedeckt', () => {
+  // Entscheidung: Auch mit genanntem Folgemonat zählt die Bedingung „keine Zahlung zu Beginn von M + 1“. Die Zahlung vom
+  // 28.01. ist laut Zweck der Februar; eine weitere Zahlung Anfang Februar ist dann am ehesten der Januar, und so wird sie
+  // getilgt. Mit „nicht erfasst“ stünde sie als Guthaben da.
+  const payments = [...ahead('2025-01', '2025-02'), pay('2025-02-05', 80000)]
+  const r = rowOf(ledger({ tenancies: [since2020()], payments }, 2025, { asOf: '2025-03-20' }))
+  assert.equal(r.ledgerStart, '2025-01-01')
+  assert.deepEqual(r.months.slice(0, 3).map((m) => m.status), ['paid', 'paid', 'paid'])
+  assert.equal(r.arrearsCents, 0)
+})
+
+// #913, Folgen bei bestehenden Daten (Feststellungen, keine Fehler): Wer den früher als offen angezeigten Januar nach einer
+// Zahlungserinnerung nachgezahlt und ohne Monat erfasst hat, sieht jetzt ein Guthaben; mit dem Monat an der Nachzahlung
+// ist das Konto ausgeglichen (#911).
+test('#913, Folge: Nachzahlung am 15.03. ohne Monat ergibt ein Guthaben, mit „Januar“ ist das Konto ausgeglichen', () => {
+  const plain = rowOf(ledger({ tenancies: [since2020()], payments: [...ahead('2025-01', '2025-11'), pay('2025-03-15', 80000)] }, 2025, { asOf: ISSUE_913_TODAY }))
+  assert.equal(plain.ledgerStart, '2025-02-01')
+  assert.equal(plain.closingBalanceCents, 80000, 'Guthaben einer Monatsmiete')
+  assert.equal(plain.arrearsCents, 0)
+  const named = rowOf(ledger({ tenancies: [since2020()], payments: [...ahead('2025-01', '2025-11'), pay('2025-03-15', 80000, { designatedMonth: '2025-01' })] }, 2025, { asOf: ISSUE_913_TODAY }))
+  assert.equal(named.ledgerStart, '2025-01-01')
+  assert.equal(named.closingBalanceCents, 0)
+  assert.equal(named.arrearsCents, 0)
+  assert.ok(named.months.every((m) => m.status === 'paid'))
+})
+
+test('#913, Folge: Nachzahlung „Dezember 2024“ ergibt ein Guthaben; mit einer Nachzahlung „Januar“ dazu ist das Konto ausgeglichen', () => {
+  const december = pay('2025-03-15', 80000, { designatedMonth: '2024-12' })
+  const alone = rowOf(ledger({ tenancies: [since2020()], payments: [...ahead('2025-01', '2025-11'), december] }, 2025, { asOf: ISSUE_913_TODAY }))
+  assert.equal(alone.ledgerStart, '2025-02-01')
+  assert.deepEqual(alone.designatedOutside, [december.id], 'über die Lücke im Januar wirkt die Bestimmung wie keine')
+  assert.equal(alone.closingBalanceCents, 80000)
+  assert.equal(alone.arrearsCents, 0)
+  const january = pay('2025-03-15', 80000, { designatedMonth: '2025-01' })
+  const both = rowOf(ledger({ tenancies: [since2020()], payments: [...ahead('2025-01', '2025-11'), december, january] }, 2025, { asOf: ISSUE_913_TODAY }))
+  assert.equal(both.ledgerStart, '2024-12-01')
+  assert.equal(both.closingBalanceCents, 0)
+  assert.equal(both.arrearsCents, 0)
+  assert.ok(both.months.every((m) => m.status === 'paid'))
+})

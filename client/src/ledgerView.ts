@@ -58,19 +58,22 @@ export function carryText(row: Pick<RentLedgerRow, 'openingBalanceCents'>, year:
 // Geführt ab (#281): Liegt der Beginn des Kontos nach dem Mietbeginn (erste erfasste Mietzahlung), sagt eine gedämpfte
 // Zeile, dass frühere Monate nicht erfasst und deshalb weder Soll noch offen sind.
 // Lag die erste erfasste Zahlung in den letzten Tagen des Vormonats (`ledgerStartPaidOn`), nennt die Zeile sie als Miete des
-// ersten geführten Monats (Dauerauftrag zum Monatsende). Ist der Beginn ein Monat laut Verwendungszweck (`ledgerStartNamed`,
-// #911), sagt sie das statt „erste erfasste Mietzahlung“.
+// ersten geführten Monats (Dauerauftrag zum Monatsende). Ist der Beginn ein Monat laut Verwendungszweck (`ledgerStartNamed`:
+// ein Monat davor, #911, oder der genannte Folgemonat beim Dauerauftrag, #913), sagt sie das statt „erste erfasste
+// Mietzahlung“ und nennt das Datum der Zahlung, wenn es bekannt ist (#913).
 export function ledgerStartText(row: Pick<RentLedgerRow, 'ledgerStart' | 'ledgerStartPaidOn' | 'ledgerStartNamed'>): string | null {
   if (!row.ledgerStart) return null
   const month = MONTH_NAMES[Number(row.ledgerStart.slice(5, 7)) - 1] ?? row.ledgerStart.slice(5, 7)
   const paidOn = row.ledgerStartPaidOn
-  if (paidOn) {
-    return `Mietkonto geführt ab ${month} ${row.ledgerStart.slice(0, 4)}: Die erste erfasste Mietzahlung vom ${paidOn.split('-').reverse().join('.')} gilt als Miete für ${month}; frühere Monate sind nicht erfasst. Ist sie die Miete ihres eigenen Monats, tragen Sie diesen Monat an der Zahlung als Monat laut Verwendungszweck ein.`
-  }
+  const head = `Mietkonto geführt ab ${month} ${row.ledgerStart.slice(0, 4)}`
   if (row.ledgerStartNamed) {
-    return `Mietkonto geführt ab ${month} ${row.ledgerStart.slice(0, 4)}: Eine erfasste Mietzahlung nennt diesen Monat im Verwendungszweck; frühere Monate sind nicht erfasst.`
+    const payment = paidOn ? `Die erste erfasste Mietzahlung vom ${paidOn.split('-').reverse().join('.')}` : 'Eine erfasste Mietzahlung'
+    return `${head}: ${payment} nennt diesen Monat im Verwendungszweck; frühere Monate sind nicht erfasst.`
   }
-  return `Mietkonto geführt ab ${month} ${row.ledgerStart.slice(0, 4)} (erste erfasste Mietzahlung); frühere Monate sind nicht erfasst.`
+  if (paidOn) {
+    return `${head}: Die erste erfasste Mietzahlung vom ${paidOn.split('-').reverse().join('.')} gilt als Miete für ${month}; frühere Monate sind nicht erfasst. Ist sie die Miete ihres eigenen Monats, tragen Sie diesen Monat an der Zahlung als Monat laut Verwendungszweck ein.`
+  }
+  return `${head} (erste erfasste Mietzahlung); frühere Monate sind nicht erfasst.`
 }
 
 // Das Zeilenende: „Stand 31.12.{Y}“ (Endsaldo), darunter getrennt der Rückstand und der nicht mehr einzeln

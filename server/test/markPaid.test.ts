@@ -415,3 +415,25 @@ test('#911: ein genannter Monat vor dem Beginn des Mietverhältnisses oder mit L
   assert.deepEqual(r2.designatedOutside, [gap.id])
   assert.deepEqual(r2.months.slice(0, 3).map((m) => m.status), ['notRecorded', 'notRecorded', 'paid'])
 })
+
+// #913: Die erste erfasste Mietzahlung (28.01.) nennt den Februar. Das Konto beginnt mit dem Februar; der Januar ist nicht
+// erfasst. „Monate als bezahlt erfassen“ plant ihn deshalb nicht als offenen Rest, sondern nur wie jeden nicht erfassten
+// Monat rückwirkend (§ 366 Abs. 1 BGB, laut Verwendungszweck), und danach ist das Konto ausgeglichen.
+const since2020a = tenancy('a', { start: '2020-01-01', prepayments: [{ from: '2020-01', monthlyCents: 20000 }], baseRents: [{ from: '2020-01', monthlyCents: 60000 }] })
+const AHEAD_913 = Array.from({ length: 11 }, (_, i) => [`2025-${String(i + 1).padStart(2, '0')}`, `2025-${String(i + 2).padStart(2, '0')}`] as const)
+const issue913 = (): Snapshot => snapshot([since2020a], AHEAD_913.map(([m, next]) => pay('a', `${m}-${m === '2025-02' ? 27 : 28}`, 80000, { designatedMonth: next })))
+
+test('#913: der Januar vor dem genannten Folgemonat ist nicht erfasst, kein Rückstand und nicht als offen geplant', () => {
+  const s = issue913()
+  const before = rowOf(rentLedger(s, { asOf: '2025-12-20' }))
+  assert.equal(before.months[0]?.status, 'notRecorded')
+  assert.equal(before.arrearsCents, 0)
+  assert.equal(before.ledgerStartNamed, true)
+  const p = plan(s, '2025-12-20', ['a'], '2025-12')
+  assert.deepEqual(p.payments.map((x) => [x.month, x.amountCents]), [['2025-01', 80000]], 'nur rückwirkend, Februar bis Dezember sind bezahlt')
+  assert.deepEqual(p.unresolved, [])
+  assert.deepEqual(p.othersAffected, [])
+  const after = rowOf(rentLedger(withPlan(s, p.payments), { asOf: '2025-12-20' }))
+  assert.ok(after.months.every((m) => m.status === 'paid'))
+  assert.equal(after.closingBalanceCents, 0)
+})
