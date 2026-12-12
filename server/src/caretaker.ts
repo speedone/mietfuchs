@@ -12,7 +12,8 @@
 // den Monatsersten (frühestens den Einzug), über den Betrag der Staffel im Monat (im angebrochenen Monat anteilig wie die
 // Miete, `rateInMonth`). **Erst ab dem Beginn des Mietkontos** (`ledgerStartOf` über die erfassten Zahlungen): Fehlende
 // Erfassung ist keine Nichtzahlung, und eine Verrechnung allein beginnt die Erfassung nicht; ohne eine einzige erfasste
-// Mietzahlung im Objekt gibt es keine. Gebildet bis zum Ende des Kalenderjahres, in dem der Zeitraum endet.
+// Mietzahlung im Objekt gibt es keine. Ausnahme (#915): ein Monat, dessen ganze Forderung die Vergütung tilgt; für ihn war
+// nichts zu erfassen (`fullyOffset`, unten). Gebildet bis zum Ende des Kalenderjahres, in dem der Zeitraum endet.
 import { monthSoll, rateInMonth } from '../../shared/monthRate.ts'
 import { compareText } from './apportion.ts'
 import { ledgerStartOf, recordingStart } from './rentAllocation.ts'
@@ -43,18 +44,44 @@ export function caretakerFeeInMonth(t: FeeTenancy, month: string): { offsetCents
   return { offsetCents, excessCents: fee - offsetCents }
 }
 
+const previousMonth = (month: string): string => {
+  const y = Number(month.slice(0, 4))
+  const m = Number(month.slice(5, 7))
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`
+}
+
+// Tilgt die Verrechnung die ganze Forderung des Monats (je Bestandteil das Soll, ein negatives als 0, wie die Tilgung)?
+function fullyOffset(t: FeeTenancy, month: string): boolean {
+  const s = monthSoll(t, month)
+  const claim = Math.max(0, s.baseRent) + Math.max(0, s.prepayment) + Math.max(0, s.heatingPrepayment) + Math.max(0, s.flatRate) + Math.max(0, s.parkingRent)
+  return claim > 0 && caretakerFeeInMonth(t, month).offsetCents >= claim
+}
+
 export function caretakerOffsets(t: Pick<SnapshotTenancy, 'id' | 'start' | 'end' | 'caretakerFees' | 'contractDate' | 'rentDue' | 'rentDueDay' | 'baseRents' | 'prepayments' | 'flatRates' | 'heatingPrepayments' | 'parking' | 'parkingRents'>, objectPayments: readonly SnapshotPayment[], untilMonth: string): SnapshotPayment[] {
   const fees = t.caretakerFees ?? []
   if (fees.length === 0) return []
   const recorded = objectPayments.filter((p) => !p.caretakerOffset)
   const year = Number(untilMonth.slice(0, 4))
-  if (!recordingStart(recorded, year).fromPayment) return []
-  const first = ledgerStartOf(t, recorded, year).start.slice(0, 7)
-  const last = t.end !== null && compareText(t.end.slice(0, 7), untilMonth) < 0 ? t.end.slice(0, 7) : untilMonth
+  // #915: Ohne erfasste Mietzahlung im Objekt nur die Monate, deren Forderung die Vergütung ganz tilgt. Für sie war nichts
+  // zu erfassen; ein Mieter, dessen Vergütung die Miete immer übersteigt, überweist nie etwas, und seine Miete flösse sonst
+  // nie zu. Die Erfassung des Objekts beginnt damit nicht (`recordingStart` zählt keine Verrechnung).
+  const recording = recordingStart(recorded, year).fromPayment
+  let first = ledgerStartOf(t, recorded, year).start.slice(0, 7)
+  // #915: Vor dem Beginn des Kontos, bis zum Mietbeginn zurück, jeder Monat, dessen Forderung die Vergütung ganz tilgt;
+  // ledgerStartOf beginnt das Konto dann mit ihm, sobald seine Verrechnung in den Zahlungen steht. Ein Monat, in dem der
+  // Mieter etwas hätte überweisen müssen, beendet die Suche: Ob das kam, weiß niemand.
+  const fromPayments = first
+  if (recording) for (let month = previousMonth(first); compareText(month, t.start.slice(0, 7)) >= 0 && fullyOffset(t, month); month = previousMonth(month)) first = month
+  // Durchsicht #915, Muss 1: Gefundene Monate stehen lückenlos bis vor den Beginn aus den Zahlungen in der Liste, auch über
+  // `untilMonth` hinaus. Liegt die erste Überweisung in einem späteren Jahr, riss die Kette sonst im Schnappschuss des
+  // früheren Jahres am Dezember ab: Dort begann das Konto erst mit der Überweisung, und dieselbe Verrechnung tilgte andere
+  // Monate als im Schnappschuss des späteren Jahres (Endsaldo ≠ Anfangssaldo).
+  const until = first !== fromPayments && compareText(previousMonth(fromPayments), untilMonth) > 0 ? previousMonth(fromPayments) : untilMonth
+  const last = t.end !== null && compareText(t.end.slice(0, 7), until) < 0 ? t.end.slice(0, 7) : until
   const out: SnapshotPayment[] = []
   for (let month = first; compareText(month, last) <= 0; month = nextMonth(month)) {
     const cents = caretakerFeeInMonth(t, month).offsetCents
-    if (cents <= 0) continue
+    if (cents <= 0 || (!recording && !fullyOffset(t, month))) continue
     const day = `${month}-01`
     out.push({
       id: `${CARETAKER_OFFSET_PREFIX}${t.id}:${month}`, tenancyId: t.id, date: compareText(t.start, day) > 0 ? t.start : day,

@@ -274,7 +274,10 @@ test('Invariante: Zeilen = Orakel, Summe = paidCents, Teilsummen stimmen, Mietko
   // Der Generator muss jede Lage erzeugen, sonst prüft die Invariante sie nicht.
   if (SEEDS.length >= 20) {
     for (const [k, v] of Object.entries({ ...seen, ...oracleSeen })) assert.ok(v > 0, `keine Lage ${k}`)
-    if (!GOLDEN_WRITE) assert.ok(goldenChecked >= 20, `nur ${goldenChecked} Startwerte gegen tax-received-golden.json geprüft`)
+    // Die Prüfsummen gibt es nur für die Standard-Startwerte 1 bis 24 (#915): Nur ein Lauf, der sie enthält, muss sie
+    // prüfen. Außerhalb prüfen Orakel, Summen und Mietkonto oben ohne Referenz; eine Prüfsumme hält nur fest, dass sich
+    // keine Zahl geändert hat, und braucht deshalb einen früheren Stand.
+    if (!GOLDEN_WRITE && SEEDS.filter((s) => s >= 1 && s <= 24).length >= 20) assert.ok(goldenChecked >= 20, `nur ${goldenChecked} Startwerte gegen tax-received-golden.json geprüft`)
   }
   assert.ok(compared > 0)
 })

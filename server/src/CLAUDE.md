@@ -2398,7 +2398,15 @@ und wahlweise bis Monat, shared/caretaker.ts; Tabelle `tenancy_caretaker_tasks`)
   Durchsicht S1, `caretakerFeeInMonth`, ohne Kaltmiete, Pauschale und Stellplatzmiete wie angegeben), damit Mietkonto, Auszug, Erinnerung, Steuer und Abrechnungsreife
   dieselbe Tilgung lesen. Erst ab dem Beginn der Erfassung (`ledgerStartOf` über die erfassten Zahlungen); ohne erfasste
   Mietzahlung im Objekt gibt es keine, und sie zählt nie für den Beginn der Erfassung (`isRecordedRent`) und nie für
-  `ledgerInUse`. **Danach läuft sie bis `end` bzw. Dezember, auch über Monate ohne erfasste Zahlung** (Integrationsdurchsicht
+  `ledgerInUse`. **Ausnahme: ganz verrechnete Monate** (#915, `fullyOffset` in caretaker.ts): Tilgt die Vergütung die
+  ganze Forderung eines Monats, war nichts zu erfassen. Solche Monate unmittelbar vor dem Beginn des Kontos (bis zum
+  Mietbeginn zurück) bekommen ihre Verrechnung, und `ledgerStartOf` beginnt das Konto dieses Mietverhältnisses mit dem
+  ersten davon, sobald ihre Verrechnung in den Zahlungen steht (der Beginn der Erfassung im Objekt bleibt); ohne erfasste
+  Mietzahlung im Objekt bekommen nur solche Monate eine. Vorher hing die zugeflossene Miete davon ab, ob ein anderer
+  Mieter im Objekt früher Zahlungen erfasst hatte: allein im Objekt, Einzug 15.04., Vergütung bis Juni über der Miete,
+  erste Überweisung im Juli, fehlten April bis Juni in der Steuer, und wessen Vergütung die Miete immer übersteigt, hatte
+  nie Einnahmen. Ein nur teilweise verrechneter Monat davor beendet die Suche (ob der Rest kam, weiß niemand). Geprüft in
+  calc-hauswart.test.ts („#915 …“) und der Invariante X9 f in invariant-steuer-zufluss.test.ts. **Danach läuft sie bis `end` bzw. Dezember, auch über Monate ohne erfasste Zahlung** (Integrationsdurchsicht
   0.22, geprüft und bewusst so): Die Abrede wirkt je Monat, ob erfasst wird oder nicht, und wer eine Vergütung über dem
   Soll hat, zahlt nie etwas. An erfasste Zahlungen bindet sie nur der Beginn. Endet das Mietverhältnis für den Vermieter
   (Verkauf), ist das Mietende der Weg (siehe „Objekte archivieren“). `RentLedgerRow.caretakerOffsetCents`, `RentStatementPayment.caretakerOffset` (Auszug: „verrechnet mit

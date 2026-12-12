@@ -258,6 +258,67 @@ test('Steuer: die verrechnete Vergütung ist zugeflossene Miete; die Vergütung 
   assert.equal(r.expenses.totalCents, 60000)
 })
 
+// #915 (Invariante X9 f, Startwert 1970, reduziert): Einzug am 15.04.2025, Miete 500 €, Vergütung bis Juni 600 € (über
+// der Miete), ab Juli 50 €. Bis Juni zahlt der Mieter nichts, denn die Vergütung tilgt die ganze Miete; die erste
+// Überweisung kommt im Juli (450 €). Die Verrechnung von April bis Juni ist zugeflossene Miete, auch wenn das Objekt erst
+// ab Juli Zahlungen erfasst: Für diese Monate war nichts zu erfassen. Steuer 2025: 16/30 × 500 € = 266,67 € für April,
+// 2 × 500 € für Mai und Juni, 6 × 500 € (450 € Überweisung + 50 € Verrechnung) für Juli bis Dezember = 4.266,67 €.
+// Vorher 3.000,00 €, denn das Konto begann erst mit der Überweisung im Juli.
+const fullOffsetFirst = (neighbour: boolean) => {
+  const rents = [{ from: '2025-01', monthlyCents: 50000 }]
+  const t1 = tenancy('t1', 'u1', { start: '2025-04-15', baseRents: rents, caretakerFees: [{ from: '2025-01', monthlyCents: 60000 }, { from: '2025-07', monthlyCents: 5000 }] })
+  return snapshotOf(source({
+    units: neighbour ? [unit('u1'), unit('u2')] : [unit('u1')],
+    tenancies: neighbour ? [t1, tenancy('t2', 'u2', { baseRents: rents })] : [t1],
+    payments: [...rentPayments('t1', 45000).slice(6), ...(neighbour ? rentPayments('t2', 50000) : [])],
+  }), 2025)
+}
+
+test('#915 Steuer: ganz verrechnete Monate vor der ersten Überweisung sind zugeflossene Miete', () => {
+  for (const neighbour of [false, true]) {
+    const r = taxReport(fullOffsetFirst(neighbour))
+    const own = r.income.received?.byTenancy.find((b) => b.tenancyId === 't1') ?? assert.fail('keine Zeile für t1')
+    assert.equal(own.rentCents, 426667, neighbour ? 'mit Nachbar' : 'allein im Objekt')
+    assert.equal(own.unallocatedCents, 0)
+  }
+})
+
+test('#915 Mietkonto: ganz verrechnete Monate vor der ersten Überweisung sind bezahlt, nicht „nicht erfasst“', () => {
+  const l = rentLedger(fullOffsetFirst(false), { asOf: '2026-01-31' })
+  const row = l.rows.find((r) => r.tenancyId === 't1') ?? assert.fail('keine Zeile für t1')
+  // `ledgerStart` steht nur da, wenn das Konto nach dem Mietbeginn beginnt; vorher stand '2025-07-01'.
+  assert.equal(row.ledgerStart, undefined)
+  // April bis Juni bezahlt durch die Verrechnung; vorher standen sie als „nicht erfasst“ da (Januar bis März ohne Soll).
+  assert.deepEqual(row.months.slice(3, 6).map((m) => [m.month, m.status, m.paidCents]), [[4, 'paid', 26667], [5, 'paid', 50000], [6, 'paid', 50000]])
+  assert.ok(row.months.every((m) => m.status === 'paid'), JSON.stringify(row.months.map((m) => m.status)))
+  assert.equal(row.caretakerOffsetCents, 26667 + 2 * 50000 + 6 * 5000)
+  assert.equal(row.arrearsCents, 0)
+  assert.equal(row.closingBalanceCents, 0)
+})
+
+test('#915 Steuer und Mietkonto: Vergütung immer über der Miete, keine Überweisung im Objekt: die Miete fließt zu', () => {
+  // Invariante X9 f, Startwert 1935, reduziert: allein im Objekt, Miete 500 €, Vergütung 600 €. Der Mieter überweist nie
+  // etwas, es gibt nichts zu erfassen. Steuer 2025: 12 × 500 € = 6.000,00 € zugeflossen (vorher 0,00 €).
+  const rents = [{ from: '2025-01', monthlyCents: 50000 }]
+  const snap = snapshotOf(source({ units: [unit('u1')], tenancies: [tenancy('t1', 'u1', { baseRents: rents, caretakerFees: [{ from: '2025-01', monthlyCents: 60000 }] })], payments: [] }), 2025)
+  assert.equal(taxReport(snap).income.received?.rentCents, 600000)
+  const row = rentLedger(snap, { asOf: '2026-01-31' }).rows.find((r) => r.tenancyId === 't1') ?? assert.fail('keine Zeile für t1')
+  assert.ok(row.months.every((m) => m.status === 'paid'), JSON.stringify(row.months.map((m) => m.status)))
+  assert.equal(row.caretakerOffsetCents, 600000)
+  assert.equal(row.arrearsCents, 0)
+})
+
+test('#915 Mietkonto: ein nur teilweise verrechneter Monat vor der ersten Überweisung bleibt nicht erfasst', () => {
+  // Gegenprobe: Im Juni verrechnet die Vergütung nur 400 € von 500 €; ob die übrigen 100 € kamen, weiß niemand. Das Konto
+  // beginnt deshalb im Juli wie bisher, auch April und Mai (ganz verrechnet) zählen nicht, denn sie hängen nicht am Juli.
+  const rents = [{ from: '2025-01', monthlyCents: 50000 }]
+  const t1 = tenancy('t1', 'u1', { start: '2025-04-15', baseRents: rents, caretakerFees: [{ from: '2025-01', monthlyCents: 60000 }, { from: '2025-06', monthlyCents: 40000 }, { from: '2025-07', monthlyCents: 5000 }] })
+  const l = rentLedger(snapshotOf(source({ units: [unit('u1')], tenancies: [t1], payments: rentPayments('t1', 45000).slice(6) }), 2025), { asOf: '2026-01-31' })
+  const row = l.rows.find((r) => r.tenancyId === 't1') ?? assert.fail('keine Zeile für t1')
+  assert.equal(row.ledgerStart, '2025-07-01')
+  assert.equal(row.caretakerOffsetCents, 6 * 5000)
+})
+
 test('Auszug: die Verrechnung steht als eigener Teil mit Kennzeichen, die Überweisung ohne', () => {
   const rents = [{ from: '2025-01', monthlyCents: 50000 }]
   const st = rentStatement(snapshotOf(source({
@@ -345,4 +406,26 @@ test('Lexikon: das Beispiel rechnet wie die Abrechnung', () => {
   assert.match(exampled(GLOSSARY.caretakerTenant), /600 € im Jahr/)
   assert.match(GLOSSARY.caretakerTenant.norm ?? '', /VIII ZR 27\/07/)
   assert.match(GLOSSARY.caretakerTenant.norm ?? '', /VIII ZR 41\/12/)
+})
+
+// Durchsicht #915, Muss 1: Liegt die erste Überweisung in einem späteren Jahr als die ganz verrechneten Monate, bildete der
+// Schnappschuss des früheren Jahres die Verrechnungen nur bis Dezember; die Kette zum Beginn riss ab, 2024 stand „nicht
+// erfasst“ mit 6.000 € Guthaben, während 2025 mit 0 € begann.
+const offsetYearBefore = (year: number) => {
+  const rents = [{ from: '2024-01', monthlyCents: 50000 }]
+  const t1 = tenancy('t1', 'u1', { start: '2024-01-01', personHistory: [{ from: '2024-01-01', persons: 1 }], baseRents: rents, caretakerFees: [{ from: '2024-01', monthlyCents: 60000 }, { from: '2025-07', monthlyCents: 5000 }] })
+  return snapshotOf(source({ units: [unit('u1')], tenancies: [t1], costItems: [], payments: rentPayments('t1', 45000).slice(6) }), year)
+}
+
+test('#915 Durchsicht: ganz verrechnete Monate im Vorjahr der ersten Überweisung sind bezahlt, die Salden schließen an', () => {
+  const y2024 = rentLedger(offsetYearBefore(2024), { asOf: '2026-01-31' }).rows.find((r) => r.tenancyId === 't1') ?? assert.fail('keine Zeile 2024')
+  const y2025 = rentLedger(offsetYearBefore(2025), { asOf: '2026-01-31' }).rows.find((r) => r.tenancyId === 't1') ?? assert.fail('keine Zeile 2025')
+  assert.equal(y2024.ledgerStart, undefined)
+  assert.ok(y2024.months.every((m) => m.status === 'paid'), JSON.stringify(y2024.months.map((m) => m.status)))
+  assert.equal(y2024.closingBalanceCents, 0)
+  assert.equal(y2025.openingBalanceCents, y2024.closingBalanceCents)
+  assert.equal(y2025.closingBalanceCents, 0)
+  const income = taxReport(offsetYearBefore(2024)).income.received?.byTenancy.find((b) => b.tenancyId === 't1') ?? assert.fail('keine Steuerzeile 2024')
+  assert.equal(income.rentCents, 600000)
+  assert.equal(income.unallocatedCents, 0)
 })

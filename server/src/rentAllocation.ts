@@ -204,7 +204,26 @@ type StartTenancy = Pick<AllocationTenancy, 'start' | 'contractDate'> & Partial<
 // (`RentLedgerRow.ledgerStartNamed`). Beim Folgemonat steht daneben `paidOn`.
 export type LedgerStartOf = { start: string; paidOn?: string; named?: true }
 
+// **Ganz verrechnete Monate davor** (#915): Steht in den Zahlungen für die Monate unmittelbar vor diesem Beginn (bis zum
+// Mietbeginn zurück) je eine Verrechnung der Vergütung für Hauswarttätigkeiten dieses Mietverhältnisses, beginnt das
+// Konto mit dem ersten davon. caretaker.ts bildet eine Verrechnung vor dem Beginn nur, wenn sie das ganze Soll des
+// Monats tilgt; dann war nichts zu erfassen, und der Monat ist bezahlt, nicht „nicht erfasst“. Sonst hinge die
+// zugeflossene Miete davon ab, ob ein anderer Mieter im Objekt schon früher Zahlungen erfasst hat. Ohne Verrechnungen in
+// den Zahlungen (so fragt caretaker.ts selbst) derselbe Beginn wie bisher. Verlängert, ist der Beginn kein genannter
+// Monat mehr (`named` fällt weg): Ihn trägt die Verrechnung, nicht eine Zahlung.
 export function ledgerStartOf(t: StartTenancy, objectPayments: readonly StartPayment[], year: number): LedgerStartOf {
+  const found = recordedLedgerStartOf(t, objectPayments, year)
+  if (t.id === undefined) return found
+  const offsetMonths = new Set(objectPayments.flatMap((p) => (p.caretakerOffset === true && p.tenancyId === t.id && p.designatedMonth ? [p.designatedMonth] : [])))
+  if (offsetMonths.size === 0) return found
+  const first = monthIndex(t.start)
+  let k = monthIndex(found.start)
+  while (k > first && offsetMonths.has(monthAt(k - 1))) k--
+  if (k === monthIndex(found.start)) return found
+  return { start: k === first ? t.start : `${monthAt(k)}-01` }
+}
+
+function recordedLedgerStartOf(t: StartTenancy, objectPayments: readonly StartPayment[], year: number): LedgerStartOf {
   const own = objectPayments.filter((p) => isRecordedRent(p) && (p.tenancyId === undefined || t.id === undefined || p.tenancyId === t.id) && (p.amountCents ?? 1) > 0)
   return withNamedMonths(t, own, ledgerStartFromDates(t, objectPayments, own, year))
 }
