@@ -6,11 +6,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
-### Behoben
-
-- Abrechnung: In der Spalte des Schlüssels bricht die Einheit nicht mehr allein in eine neue Zeile um („60 von 560“ und „m²“); Zahl und Einheit bleiben am Bildschirm und im Druck zusammen. Gespeicherte Texte und Exporte bleiben unverändert
-  ([#894](https://github.com/speedone/mietfuchs/issues/894)).
-
 ## [0.22.0] – 2026-12-07
 
 ### Hinzugefügt
