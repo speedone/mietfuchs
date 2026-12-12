@@ -80,7 +80,7 @@ import {
   formPartOf,
   type CostField,
   COST_STALE_FIELDS,
- categoryChoices, settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo, caretakerTenancies, showsDoneByCaretaker, doneByCaretakerHint, DONE_BY_CARETAKER_LABEL, costMeterTypeText, costMeterTypeHint } from '../costForm'
+ categoryChoices, settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo, caretakerTenancies, showsDoneByCaretaker, doneByCaretakerHint, DONE_BY_CARETAKER_LABEL, costMeterTypeText, costMeterTypeHint, COST_NOTE_HINT, COST_NOTE_MAX } from '../costForm'
 import { notAgreedText, openWhy, untickedChoices, withParticipant } from '../contractAgreement'
 import ContractAgreementFields, { WhyQuestion } from '../components/ContractAgreementFields'
 import CostPeriodFields from '../components/CostPeriodFields'
@@ -1053,8 +1053,8 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
       {carry && (
         <Card title={<>Positionen aus {at.previousLabel} für {label} übernehmen</>} className="no-print">
           <p className="muted">
-            Übernommen werden Kostenart, Beschreibung, Rechnungssteller und der Umlageschlüssel samt
-            Angaben. Tragen Sie je Zeile den Betrag {label} ein; eine Zeile mit Betrag ist angehakt.
+            Übernommen werden Kostenart, Beschreibung, Rechnungssteller, der Umlageschlüssel samt
+            Angaben und die Notiz. Tragen Sie je Zeile den Betrag {label} ein; eine Zeile mit Betrag ist angehakt.
             Angelegt wird erst mit dem Knopf unten, ohne Beleg.
           </p>
           <Table>
@@ -1101,7 +1101,11 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
                       {r.inline && !r.heating && <TaxYearSelect label={`Jahr der Zahlung für ${r.description}`} value={r.taxYear ?? ''} years={taxYearOptions(periodSpan, r.taxYear ? Number(r.taxYear) : null)} onChange={(v) => updateCarry(i, { taxYear: v })} />}
                     </td>
                   )}
-                  <td><input aria-label="Beschreibung" value={r.description} onChange={(e) => updateCarry(i, { description: e.target.value })} className="input-wide" /></td>
+                  <td>
+                    <input aria-label="Beschreibung" value={r.description} onChange={(e) => updateCarry(i, { description: e.target.value })} className="input-wide" />
+                    {/* #703: die Notiz des Vorjahres, etwa wie die Rechnung zu buchen ist; sie kommt mit */}
+                    {r.source.note && <CostNote text={r.source.note} />}
+                  </td>
                   <td>
                     {keyListText(r.source, units)}
                     {showsKeyFields(r.source.category) && r.source.participantUnitIds && (
@@ -1203,6 +1207,8 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
                     {/* #455: ein Teil einer aufgeteilten Rechnung, die Summe über alle Zeiträume */}
                     {partLabels.get(i.id) && <div className="muted">{partLabels.get(i.id)}</div>}
                     {inRunningPeriod(i) && <div className="muted">{RUNNING_PERIOD_NOTE}</div>}
+                    {/* #703: die Notiz des Vermieters, aufklappbar zu lesen, ohne das Formular zu öffnen */}
+                    {i.note && <CostNote text={i.note} />}
                   </td>
                   <td data-label="Umlageschlüssel">
                     {/* Nicht umlagefähig (#142): kein Schlüssel, die Position trägt der Vermieter. */}
@@ -1761,9 +1767,22 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
                 </>
               )}
             </div>
+            <Field label="Notiz" hint={COST_NOTE_HINT}>
+              <textarea rows={3} maxLength={COST_NOTE_MAX} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+            </Field>
           </div>
         </Drawer>
       )}
     </>
+  )
+}
+
+// Die Notiz an der Kostenposition (#703) in Liste und Übernahme: eingeklappt, Zeilenumbrüche wie eingetippt.
+function CostNote({ text }: { text: string }) {
+  return (
+    <details className="mt-1">
+      <summary className="muted">Notiz</summary>
+      <div className="whitespace-pre-wrap wrap-anywhere">{text}</div>
+    </details>
   )
 }

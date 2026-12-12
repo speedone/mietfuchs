@@ -465,6 +465,8 @@ export async function readCostItems(db: Executor): Promise<CostItem[]> {
       ...(c.inputVatCents !== null ? { inputVatCents: c.inputVatCents } : {}),
       ...inputVatByRateOf(c.inputVatByRate),
       ...(c.invoiceDate !== null ? { invoiceDate: c.invoiceDate } : {}),
+      // Die Notiz (#703), ebenso nur, wenn es eine gibt.
+      ...(c.note !== null ? { note: c.note } : {}),
       // Die aufgeteilte Rechnung (#455), ebenso nur, wenn es sie gibt.
       ...(c.sourceId !== null ? { sourceId: c.sourceId } : {}),
     }

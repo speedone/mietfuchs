@@ -20,6 +20,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Ein Schaden, der ein Mietverhältnis betrifft, steht zusätzlich im Ordner des Mieters unter „Schäden“ und geht nach dem
   Auszug mit ihm unter die früheren Mieter; im Ordner der Wohnung bleibt er. „Schaden öffnen“ bzw. „Arbeit öffnen“ führt
   von dort zu „Ausstattung & Wartung“.
+### Hinzugefügt
+
+- Notiz an der Kostenposition ([#703](https://github.com/speedone/mietfuchs/discussions/703)): Ein mehrzeiliges Feld
+  „Notiz“ im Formular hält fest, wie eine Rechnung hergeleitet oder aufgeteilt ist und wie sie nächstes Jahr zu buchen
+  ist. In der Liste lässt sie sich aufklappen, ohne das Formular zu öffnen. „Aus dem Vorjahr übernehmen“ nimmt sie mit,
+  aufgeteilte Rechnungen tragen sie in jedem Teil. In Abrechnung, Anschreiben, Exporten und Steuer erscheint sie nicht.
 
 ### Hinzugefügt
 

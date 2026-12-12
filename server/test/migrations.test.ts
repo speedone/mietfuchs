@@ -319,6 +319,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0134_umsatzsteuer_vorrat': 'ac1c7d2a146453a39ab6cbc9097a718d0c88d61e42197eb38c1225c0e766e007',
   '0135_umsatzsteuer_vorrat_bedingungen': '8ca0ead46e0e8fd2681b0ceb3989d3a03772793f6097f61d8ed77d42f8ca3ce6',
   '0136_umsatzsteuer_grund_falsch_eingetragen': 'd810be88db37c2538aa2bb381e1b35b5f81f78024527c7e657ffa241b85e99bc',
+  // Notiz an der Kostenposition (Discussion #703): eine Spalte ohne Bedingung.
+  '0137_notiz_kostenposition': '9af8c7c703fac35cf3bb0c268b10b29b66913108477d1bfcf17cd0516d8eb3d1',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

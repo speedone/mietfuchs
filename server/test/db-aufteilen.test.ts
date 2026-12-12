@@ -134,6 +134,15 @@ test('#454: jeder Teil erbt die Felder `same` und `whole` unverändert', async (
   })
 })
 
+// Notiz an der Kostenposition (#703): eine Angabe zur Rechnung, jeder Teil trägt sie (`same` in SPLIT_FIELDS).
+test('#703: Aufteilen gibt die Notiz jedem Teil mit', async () => {
+  await withDatabase(async (opened) => {
+    await setRules(opened, 1, ['2025-05'])
+    const teile = await opened.write((db) => saveCostItemSplit(db, 'objekt-1', { ...grundsteuer, note: 'Bescheid vom 12.02., Haus A' }, null, ids))
+    assert.deepEqual(teile.map((c) => [c.period, c.note]), [['2025-01', 'Bescheid vom 12.02., Haus A'], ['2025-05', 'Bescheid vom 12.02., Haus A']])
+  })
+})
+
 // Durchsicht von #454, Befund 1: Das Formular fragt bei jedem Leistungszeitraum die Vorschau (`needsSplitCheck`). Eine
 // Rechnung mit Einzelbeträgen, deren Leistungszeitraum in einem einzigen Zeitraum liegt, muss dort einen Teil ergeben
 // und sich gewöhnlich speichern lassen; abgelehnt wird nur, was wirklich geteilt würde.

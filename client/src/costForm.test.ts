@@ -10,7 +10,7 @@ import { GEWERBE_ONLY_CATEGORY } from '../../shared/categories.ts'
 import { HEATING_PART_OPTIONS, deductionTaxYear, generalChoices, withGeneralChoice, deductionChoiceOf, deductionChoices, itemToForm as itemToFormOf, OPERATING_POWER_OPTIONS, showsDeductionLink, showsOperatingPower, withDeductionChoice, withOperatingPower, buildCostItemBody as buildBody } from './costForm'
 import type { CostItem as CostItemOf } from './types'
 import { calendarPeriod, calendarYearPeriod, periodKey } from '../../shared/period.ts'
-import { euro } from '../../shared/costItem.ts'
+import { COST_NOTE_MAX, euro } from '../../shared/costItem.ts'
 import type { CostKey, Meter, MeterRest, MeterType, SplitPreviewPart, Unit } from './types'
 import { KEY_LABELS, matchCategory } from './types'
 import { CHIMNEY_SWEEP_QUESTION, chimneySweepPlants, chimneySweepQuestion, toCentralHeating } from './costForm'
@@ -1991,5 +1991,29 @@ describe('Zählertyp Kaltwasser samt Warmwasserzählern', () => {
     expect(costMeterTypeHint('kaltwasser', ['kaltwasser'])).toBeNull()
     expect(costMeterTypeHint('warmwasser', ['warmwasser'])).toBeNull()
     expect(costMeterTypeHint('', ['kaltwasser', 'warmwasser'])).toBeNull()
+  })
+})
+
+// Notiz an der Kostenposition (#703): ins Formular gelesen, getrimmt gesendet, leer als `null`, das eine gespeicherte
+// entfernt. Sie verteilt nichts.
+describe('Notiz (#703)', () => {
+  const stored: CostItemOf = { id: 'n1', propertyId: 'objekt-1', period: calendarPeriod(2025), category: 'Grundsteuer', description: 'Grundsteuer 2025', amountCents: 48000, key: 'area', note: 'Bescheid kommt im März' }
+  test('ins Formular gelesen, ohne Notiz leer', () => {
+    expect(itemToForm(stored).note).toBe('Bescheid kommt im März')
+    expect(itemToForm({ ...stored, note: undefined }).note).toBe('')
+    expect(EMPTY_ITEM_FORM.note).toBe('')
+  })
+  test('getrimmt gesendet, leer oder nur Leerzeichen als null', () => {
+    const body = (note: string) => {
+      const r = buildCostItemBody(form({ note }), UNITS, 2025)
+      if (!('body' in r)) return expect.unreachable(r.error)
+      return r.body.note
+    }
+    expect(body('  2/3 Haus A,\n1/3 Haus B  ')).toBe('2/3 Haus A,\n1/3 Haus B')
+    expect(body('')).toBeNull()
+    expect(body('   ')).toBeNull()
+  })
+  test('die Grenze steht für beide Seiten an einer Stelle', () => {
+    expect(COST_NOTE_MAX).toBe(2000)
   })
 })

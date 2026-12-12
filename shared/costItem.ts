@@ -20,6 +20,10 @@ export const euro = (cents: number): string => (cents / 100).toLocaleString('de-
 // Mieter, eine Änderung, die beim Vermieter bleibt, erscheint dort nicht (Durchsicht).
 export const closedPeriodNotice = (label: string): string =>
   `Die Abrechnung ${label} ist abgeschlossen und bleibt, wie sie verschickt wurde; ändert sich dadurch der Saldo eines Mieters, zeigt die Abrechnungsseite das als Abweichung.`
+// Die Notiz an der Kostenposition (#703): so lang wie die Notiz an einer Arbeit oder einem Gerät (shared/works.ts,
+// shared/equipment.ts). Der Server lehnt Längeres mit Satz ab (`readCostNote` in server/src/db/repository.ts), das
+// Formular lässt nicht mehr eintippen.
+export const COST_NOTE_MAX = 2000
 export const pct = (n: number): string => n.toLocaleString('de-DE', { maximumFractionDigits: 2 })
 
 // Gehört die Wohnung zur Abrechnungseinheit? Vermietet oder selbstgenutzt; dieselbe Regel wie

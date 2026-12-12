@@ -17,7 +17,7 @@ import { targetOptions } from './heatingSelfForm'
 import { usageOf } from './types'
 import { selfActive } from '../../shared/heatingPeriod.ts'
 import { rentedWithin, tenancyRentedWithin } from '../../shared/unitUsage.ts'
-import { CREDIT_WITH_AMOUNTS, NEGATIVE_AMOUNT, costItemBody, euro, type CostItemBody, inBasis, pct, showsTaxUnitField, taxUnitOf, type BuildResult, type CostItemDraft } from '../../shared/costItem.ts'
+import { COST_NOTE_MAX, CREDIT_WITH_AMOUNTS, NEGATIVE_AMOUNT, costItemBody, euro, type CostItemBody, inBasis, pct, showsTaxUnitField, taxUnitOf, type BuildResult, type CostItemDraft } from '../../shared/costItem.ts'
 import { etwByStatement, lastExternalBasis, type KeyContext } from '../../shared/assessment.ts'
 import { calendarContext, calendarPeriod, calendarYearPeriod, spansTwoYears } from '../../shared/period.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
@@ -124,6 +124,8 @@ export type ItemForm = {
   deviceKind: EquipmentKind | ''
   keyAgreed: string[]
   deviceAgreement: '' | 'all' | 'some' | 'none'
+  // Notiz des Vermieters (#703), wie eingetippt; gesendet getrimmt, leer als `null`. Kommt mit der Übernahme ins Folgejahr.
+  note: string
 }
 
 type ProposedForm = Omit<ItemForm, 'proposed'>
@@ -193,6 +195,7 @@ export const EMPTY_ITEM_FORM: ItemForm = {
   deviceKind: '',
   keyAgreed: [],
   deviceAgreement: '',
+  note: '',
 }
 
 // Formular aus einer gespeicherten Position füllen
@@ -206,6 +209,7 @@ export const COST_STALE_FIELDS: StaleFields = {
   labor35aCents: '§35a-Lohn',
   key: 'Umlageschlüssel',
   invoiceFile: 'Beleg',
+  note: 'Notiz',
 }
 
 export function itemToForm(i: CostItem): ItemForm {
@@ -256,6 +260,7 @@ export function itemToForm(i: CostItem): ItemForm {
     deviceKind: i.deviceKind ?? '',
     keyAgreed: i.keyAgreedTenancyIds ?? [],
     deviceAgreement: '',
+    note: i.note ?? '',
   }
 }
 
@@ -928,7 +933,7 @@ function draftOf(form: ItemForm, units: Unit[], tenancies: Tenancy[] | undefined
 // Belegbuchung und KI-Auswertung nie vorbelegen.
 // Dazu Bezugszähler und Rest (#98): die Angabe, wo das Formular sie zeigt (`showsMeterRest`), sonst `null`, das eine
 // gespeicherte entfernt.
-export type FormBody = CostItemBody & Partial<Pick<CostItem, 'inputVatCents' | 'inputVatByRate' | 'invoiceDate'>> & { spreadYears: SpreadYears | null; meterRest: MeterRest | null; roomSplit: RoomSplit | null; includesWater: boolean; doneByCaretaker: boolean }
+export type FormBody = CostItemBody & Partial<Pick<CostItem, 'inputVatCents' | 'inputVatByRate' | 'invoiceDate'>> & { spreadYears: SpreadYears | null; meterRest: MeterRest | null; roomSplit: RoomSplit | null; includesWater: boolean; doneByCaretaker: boolean; note: string | null }
 export function buildCostItemBody(form: ItemForm, units: Unit[], period: number | BillingPeriod, tenancies?: Tenancy[], plantEnergy?: HeatingEnergy): { error: string } | { body: FormBody } | { error: string, problems: Problem<'participants' | 'meterRest' | 'inputVat'>[] } {
   // Eine Jahreszahl ist das Kalenderjahr (Tests, Kalenderobjekt); sonst der gewählte Zeitraum (#208).
   const p = typeof period === 'number' ? calendarYearPeriod(period) : period
@@ -944,9 +949,14 @@ export function buildCostItemBody(form: ItemForm, units: Unit[], period: number 
   const vat = 'body' in result ? inputVatBody(form, result.body.amountCents) : {}
   if ('problem' in vat) return { error: vat.problem, problems: [{ field: 'inputVat', short: 'Bitte prüfen', text: vat.problem }] }
   return 'body' in result
-    ? { body: { ...vat, ...withSpread(withKeyAgreement(withContractAgreement(withOperatingPower(result.body, form, plantEnergy), form, units, tenancies, p), form, units, tenancies, p), form), meterRest: showsMeterRest(form) ? form.meterRest : null, roomSplit: form.key === 'meter' && form.roomSplit === 'persons' ? 'persons' : null, includesWater: showsIncludesWater(form) && form.includesWater, doneByCaretaker: isCaretakerTask(form.category) && form.doneByCaretaker } }
+    ? { body: { ...vat, ...withSpread(withKeyAgreement(withContractAgreement(withOperatingPower(result.body, form, plantEnergy), form, units, tenancies, p), form, units, tenancies, p), form), meterRest: showsMeterRest(form) ? form.meterRest : null, roomSplit: form.key === 'meter' && form.roomSplit === 'persons' ? 'persons' : null, includesWater: showsIncludesWater(form) && form.includesWater, doneByCaretaker: isCaretakerTask(form.category) && form.doneByCaretaker, note: noteBody(form) } }
     : result
 }
+
+// Die Notiz (#703): getrimmt, leer als `null`, das eine gespeicherte entfernt (der Server prüft die Länge, `readCostNote`).
+const noteBody = (form: Pick<ItemForm, 'note'>): string | null => form.note.trim() || null
+export { COST_NOTE_MAX }
+export const COST_NOTE_HINT = 'Nur für Sie, etwa wie die Rechnung aufgeteilt ist oder wie sie nächstes Jahr zu buchen ist. Sie erscheint nicht in der Abrechnung und wird bei „Aus dem Vorjahr übernehmen“ mitgenommen.'
 
 // ---------- Enthaltene Umsatzsteuer (#316, S1-4.3) ----------
 // Ohne Angabe und ohne Gespeichertes kein Schlüssel: Eine Position ohne Umsatzsteuer wird gespeichert wie bisher.

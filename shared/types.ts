@@ -1194,6 +1194,11 @@ export type CostItem = {
   inputVatCents?: number | null
   inputVatByRate?: VatByRate[] | null
   invoiceDate?: string | null
+  // Notiz des Vermieters (Discussion #703): Herleitung, Aufteilung, „wie wird das nächstes Jahr gebucht?“. Höchstens
+  // `COST_NOTE_MAX` Zeichen (shared/costItem.ts), getrimmt; fehlt, wenn keine eingetragen ist (im Rumpf leert `null`).
+  // Kommt mit der Übernahme ins Folgejahr mit und steht in jedem Teil einer aufgeteilten Rechnung. Keine Rechnung liest
+  // sie: nicht in Abrechnung, Anschreiben, eingefrorenem Stand, Export oder Steuer (api-kosten-notiz.test.ts).
+  note?: string
 }
 
 // Die Jahre einer Verteilung nach § 82b EStDV (#262). „1 Jahr“ ist keine Verteilung und hat keinen eigenen Wert.

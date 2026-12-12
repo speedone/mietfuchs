@@ -407,7 +407,10 @@ test('Rundreise: die Probe belegt jede Spalte des Schemas', () => {
     // `propertyId` kennt die db.json nicht, erst Migration 0001 setzt es (#92). Dass es danach an
     // jeder Wurzel steht, prüft der Test „Objekt: nach dem Update …“ unten. Ebenso wenig kennt sie
     // die Angaben aus #94; deren Rundreise prüft db-repository.test.ts.
-    for (const column of Object.keys(getTableColumns(table)).filter((c) => !NOT_IN_DB_JSON.has(c))) {
+    // Die Notiz an der Kostenposition (#703) kennt die db.json nicht (die an der Ablesung schon); ihre Rundreise prüft
+    // api-kosten-notiz.test.ts. Deshalb nur bei den Kostenpositionen ausgenommen, nicht im Satz für alle Tabellen.
+    const unknown = (c: string): boolean => NOT_IN_DB_JSON.has(c) || (table === costItemsTable && c === 'note')
+    for (const column of Object.keys(getTableColumns(table)).filter((c) => !unknown(c))) {
       const belegt = rows.some((row) => row !== null && typeof row === 'object' && Reflect.get(row, column) !== undefined)
       assert.ok(belegt, `${what}: „${column}" ist in everyFieldDb nicht belegt, der Test bewacht das Feld deshalb nicht`)
     }

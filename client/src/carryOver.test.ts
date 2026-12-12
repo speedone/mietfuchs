@@ -425,3 +425,20 @@ test('Vorjahr übernimmt die Steuer nicht', () => {
   if ('error' in built) return expect.unreachable(built.error)
   expect(['inputVatCents', 'inputVatByRate', 'invoiceDate'].filter((k) => k in built.body)).toEqual([])
 })
+
+// Notiz an der Kostenposition (#703): Sie ist die Gedächtnisstütze für das nächste Jahr („wie wird das gebucht?“) und kommt
+// deshalb mit der Übernahme mit, anders als Betrag, Beleg und Zahlungsdatum.
+test('#703: die Notiz der Vorlage kommt ins Formular und in den Rumpf der Übernahme', () => {
+  const source = item({ period: calendarPeriod(2025), category: 'Grundsteuer', description: 'Grundsteuer 2025', note: 'Bescheid kommt im März, 2/3 Haus A' })
+  const [row] = carryOverRows([source], 2026)
+  if (!row) return expect.unreachable('keine Zeile')
+  expect(carryOverForm(row).note).toBe('Bescheid kommt im März, 2/3 Haus A')
+  const built = carryOverBody(withCarryAmount(row, '490,00'), UNITS, 2026)
+  if ('error' in built) return expect.unreachable(built.error)
+  expect(built.body.note).toBe('Bescheid kommt im März, 2/3 Haus A')
+  const [without] = carryOverRows([item({ period: calendarPeriod(2025), category: 'Grundsteuer', description: 'Grundsteuer 2025' })], 2026)
+  if (!without) return expect.unreachable('keine Zeile')
+  const plain = carryOverBody(withCarryAmount(without, '490,00'), UNITS, 2026)
+  if ('error' in plain) return expect.unreachable(plain.error)
+  expect(plain.body.note).toBeNull()
+})

@@ -72,6 +72,7 @@ import { compareText } from '../apportion.ts'
 import { openingTakenOverIn } from '../fuelStock.ts'
 import { isSplitPart, splitByService, splitInputVatParts, type InputVatPart } from '../serviceSplit.ts'
 import { splitBlocker } from '../../../shared/splitPart.ts'
+import { COST_NOTE_MAX } from '../../../shared/costItem.ts'
 import { tenancyStamp } from '../../../shared/tenancyStamp.ts'
 import { recordMark } from '../../../shared/recordMark.ts'
 import { balancesIn } from '../settlementClaims.ts'
@@ -150,6 +151,16 @@ export function nullableBoolean(value: unknown, label: string): boolean | null {
   if (value === null || value === undefined) return null
   if (typeof value !== 'boolean') throw new LetterInputError(`${label} ist ja oder nein.`)
   return value
+}
+
+// Die Notiz an der Kostenposition (#703), wie die Notiz an einer Arbeit (db/works.ts): außen getrimmt, leer oder `null`
+// heißt keine, höchstens `COST_NOTE_MAX` Zeichen. Etwas anderes als Text ist eine 400 mit Satz, kein stilles Leer.
+export function readCostNote(value: unknown): string | undefined {
+  if (value === null || value === undefined) return undefined
+  if (typeof value !== 'string') throw new LetterInputError('Die Notiz ist kein Text.')
+  const text = value.trim()
+  if (text.length > COST_NOTE_MAX) throw new LetterInputError(`Die Notiz ist zu lang (höchstens ${COST_NOTE_MAX.toLocaleString('de-DE')} Zeichen).`)
+  return text === '' ? undefined : text
 }
 
 // Wie `asNullableText`, aber ein leeres Feld ist keine Angabe (Kennungen, Daten aus einem Formular).
@@ -894,6 +905,9 @@ function mergeCostItem(current: CostItem, body: unknown): CostItem {
     ...withValue('inputVatCents', merged(body, 'inputVatCents', current.inputVatCents ?? null, readInputVatCents) ?? undefined),
     ...withValue('inputVatByRate', merged(body, 'inputVatByRate', current.inputVatByRate ?? null, readInputVatByRate) ?? undefined),
     ...withValue('invoiceDate', merged(body, 'invoiceDate', current.invoiceDate ?? null, readInvoiceDate) ?? undefined),
+    // Die Notiz (#703): nur mit Text, damit eine Position ohne sich liest wie vorher. Kein Schreibweg der Teile setzt sie
+    // aus dem Rumpf; sie kommt mit `current` (`same` in SPLIT_FIELDS).
+    ...withValue('note', merged(body, 'note', current.note, readCostNote)),
   }
 }
 
@@ -3398,6 +3412,7 @@ const costItemRow = (c: CostItem) => ({
   inputVatCents: c.inputVatCents ?? null,
   inputVatByRate: c.inputVatByRate != null && c.inputVatCents != null ? JSON.stringify(c.inputVatByRate) : null,
   invoiceDate: c.invoiceDate ?? null,
+  note: orNull(c.note),
 })
 const meterRow = (m: Meter) => ({
   id: m.id, propertyId: m.propertyId, name: m.name, unitId: m.unitId, type: m.type, meterNumber: orNull(m.meterNumber), unit: m.unit,
@@ -3997,6 +4012,16 @@ export async function rewriteCostItemFamily(tx: Executor, members: readonly Cost
     if (keep !== undefined) {
       await tx.update(assessmentLines).set({ costItemId: keep.id }).where(eq(assessmentLines.costItemId, m.id))
       if (m.invoiceFile !== undefined && keep.invoiceFile === undefined) await tx.update(costItems).set({ invoiceFile: m.invoiceFile }).where(eq(costItems.id, keep.id))
+      // Die Notiz (#703) geht nicht verloren: Hat der bleibende Teil keine, bekommt er die des wegfallenden; tragen beide
+      // verschiedene, stehen beide da, die des bleibenden zuerst (nicht gekürzt, auch über `COST_NOTE_MAX`: Kürzen hieße
+      // verlieren, und die Grenze prüft erst das nächste Speichern, das dann mit Satz ablehnt). Gelesen wird der Stand
+      // der Datenbank, denn `keep` kann aus einer früheren Runde dieser Schleife schon eine bekommen haben.
+      if (m.note !== undefined) {
+        const [row] = await tx.select({ note: costItems.note }).from(costItems).where(eq(costItems.id, keep.id))
+        const kept = row?.note ?? null
+        const note = kept === null ? m.note : kept === m.note || kept.split('\n\n').includes(m.note) ? kept : `${kept}\n\n${m.note}`
+        if (note !== kept) await tx.update(costItems).set({ note }).where(eq(costItems.id, keep.id))
+      }
       // Durchsicht von PR 2 zu #455, I1: Ein Abzug beim Betriebsstrom, der noch auf den gelöschten Teil zeigt, wandert
       // vorläufig zum verbleibenden; den Teil seines Zeitraums setzt danach `settleOperatingPowerLinks`. Sonst lehnte
       // das Löschen ab, obwohl der Abzug seiner Rechnung im selben Wechsel folgt.
