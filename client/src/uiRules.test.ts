@@ -581,6 +581,7 @@ const DRAWER_LABEL_EXCEPTIONS = new Map<string, string>([
 const DANGER_WITHOUT_QUESTION = new Map<string, string>([
   ['./components/LawOverridesCard.tsx|Eintrag entfernen', 'ein selbst eingetragener Wert, sofort neu einzutragen'],
   ['./components/EstimateCard.tsx|Entfernen', 'Schätzung nach § 9a, mit „Schätzen“ sofort neu einzutragen'],
+  ['./components/OperatingPowerCard.tsx|Entfernen', 'eine Gerätezeile im ungespeicherten Formular, mit „Abbrechen“ oder „+ weiteres Gerät“ sofort zurück'],
   ['./components/AiSettings.tsx|Schlüssel löschen', 'der Schlüssel des Dienstes, beim Anbieter jederzeit neu zu holen'],
 ])
 const BANNED_PRIMARY = /^(?:OK|Ok|Übernehmen|Hinzufügen|Umstellen|Abbrechen)$/
