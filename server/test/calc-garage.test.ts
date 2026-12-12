@@ -9,10 +9,14 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'
+import { computeSettlement, NOTICE_KINDS, type ComputedSettlement } from '../src/calc.ts'
+import { INFORMATIONAL } from '../../shared/notices.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { createEntity } from '../src/db/repository.ts'
 import { snapshotOf, type SnapshotCostItem, type SnapshotSource, type SnapshotTenancy, type SnapshotUnit } from '../src/snapshot.ts'
+
+// Eine Auskunft: Stufe hint und in INFORMATIONAL, damit sie die Ampel nicht färbt.
+const INFORMATIONAL_HAS = (code: string): boolean => INFORMATIONAL.has(code) && NOTICE_KINDS[code]?.level === 'hint'
 
 const unit = (id: string, areaM2: number): SnapshotUnit => ({ id, name: id, areaM2, participates: true })
 const tenancy = (id: string, unitId: string, persons: number): SnapshotTenancy => ({
@@ -120,4 +124,46 @@ test('Einstufung Garage-artig: auch mit Inklusivmiete, ohne Flächenposition; ni
     costItems: [item('personen', 'persons')],
   })
   assert.deepEqual(s.garageLikeUnitIds, ['garage'])
+})
+
+// #880: Bei einer Einheit ohne Wohnzweck ist die Personenzahl keine Pflicht (leer = 0). Hat sie Fläche, ist die 0 eine
+// Angabe und keine vergessene Personenzahl: eine Auskunft statt der Warnung. Maßgeblich ist die Art am letzten Tag des
+// Mietverhältnisses im Zeitraum (wie `Statement.unitKind`); Wohnung und nicht gewählte Art warnen wie bisher.
+test('#880 Büro mit Fläche und 0 Personen bei einer Position nach Personen: Auskunft statt Warnung', () => {
+  const s = settle({
+    units: [unit('eg', 80), { ...unit('büro', 60), kind: 'gewerbe' }],
+    tenancies: [tenancy('t1', 'eg', 2), tenancy('Kanzlei', 'büro', 0)],
+    costItems: [item('personen', 'persons')],
+  })
+  assertSound(s)
+  assert.deepEqual(s.notices.map((n) => [n.code, n.level]), [['basis.tenancy-nonresidential-no-persons', 'hint']])
+  const text = s.notices[0]?.text ?? assert.fail('kein Hinweis')
+  assert.match(text, /^Für Kanzlei \(büro\) sind keine Personen eingetragen; bei „personen“ trägt die Einheit nichts, ihr Anteil verteilt sich auf die übrigen\./)
+  assert.match(text, /nach Fläche/)
+  assert.ok(!INFORMATIONAL_HAS('basis.tenancy-no-persons'))
+  assert.ok(INFORMATIONAL_HAS('basis.tenancy-nonresidential-no-persons'), 'die Auskunft färbt die Ampel nicht')
+})
+
+test('#880 Art am letzten Tag zählt: Büro, das im Jahr zur Wohnung wird, warnt; Wohnung, die zum Büro wird, nicht', () => {
+  const toFlat = settle({
+    units: [unit('eg', 80), { ...unit('og', 60), kind: 'gewerbe', kindChanges: [{ from: '2025-07-01', kind: 'wohnung' }] }],
+    tenancies: [tenancy('t1', 'eg', 2), tenancy('t2', 'og', 0)],
+    costItems: [item('personen', 'persons')],
+  })
+  assert.deepEqual(toFlat.notices.filter((n) => n.code.startsWith('basis.')).map((n) => [n.code, n.level]), [['basis.tenancy-no-persons', 'warning']])
+  const toOffice = settle({
+    units: [unit('eg', 80), { ...unit('og', 60), kind: 'wohnung', kindChanges: [{ from: '2025-07-01', kind: 'gewerbe' }] }],
+    tenancies: [tenancy('t1', 'eg', 2), tenancy('t2', 'og', 0)],
+    costItems: [item('personen', 'persons')],
+  })
+  assert.deepEqual(toOffice.notices.filter((n) => n.code.startsWith('basis.')).map((n) => [n.code, n.level]), [['basis.tenancy-nonresidential-no-persons', 'hint']])
+})
+
+test('#880 ausdrücklich Wohnung mit Fläche und 0 Personen: bleibt eine Warnung', () => {
+  const s = settle({
+    units: [unit('eg', 80), { ...unit('og', 60), kind: 'wohnung' }],
+    tenancies: [tenancy('t1', 'eg', 2), tenancy('t2', 'og', 0)],
+    costItems: [item('personen', 'persons')],
+  })
+  assert.deepEqual(s.notices.map((n) => [n.code, n.level]), [['basis.tenancy-no-persons', 'warning']])
 })

@@ -400,13 +400,15 @@ const checks: Record<GuideId, () => void | Promise<void>> = {
     assert.ok(!rowsOf(r, 'ta').some((x) => x.costItemId === 'behaelter' && x.shareCents !== 0), 'die Wohnungen tragen den Behälter des Ladens nicht')
     assert.equal(share(r, 'tl', 'behaelter'), 24000)
     assert.ok(!r.notices.some((n) => n.code === 'basis.tenancy-no-persons'), 'ohne den Laden an den Personenpositionen keine Warnung zur Personenzahl')
-    // Ist der Laden mit 0 Personen beteiligt, warnt die Abrechnung (so steht es im Schritt)
+    // Ist der Laden (Art Gewerbe, wie im ersten Schritt) mit 0 Personen beteiligt, trägt er nichts, und die Abrechnung
+    // sagt das als Auskunft, nicht als Warnung (#880; so steht es im Schritt)
     const all = settle(source({
-      units: [rented('a', 80), rented('laden', 50)],
+      units: [rented('a', 80), rented('laden', 50, { kind: 'gewerbe' })],
       tenancies: [tenancy('ta', 'a', '2020-01-01', null, 2), tenancy('tl', 'laden', '2020-01-01', null, 0)],
       costItems: [item('muell', { category: 'Müllabfuhr', amountCents: 60000, key: 'persons' })],
     }))
-    assert.ok(all.notices.some((n) => n.code === 'basis.tenancy-no-persons'))
+    assert.ok(all.notices.some((n) => n.code === 'basis.tenancy-nonresidential-no-persons' && n.level === 'hint'))
+    assert.ok(!all.notices.some((n) => n.code === 'basis.tenancy-no-persons'))
     assert.ok(!rowsOf(all, 'tl').some((x) => x.costItemId === 'muell' && x.shareCents !== 0))
     inOrder(GUIDES.mixedUseHouse.example, [
       '80', '70 m²', '50 m²', '200 m²', eur(200000), eur(share(r, 'ta', 'gs')), eur(share(r, 'tb', 'gs')), eur(share(r, 'tl', 'gs')),

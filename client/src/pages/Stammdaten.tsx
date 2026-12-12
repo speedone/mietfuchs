@@ -1070,7 +1070,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                     : <span />}
                 </div>
               ))}
-              <small className="muted">0 Personen für Garage, Stellplatz oder Lager; das Mietverhältnis zählt dann beim Personenschlüssel nicht mit.</small>
+              {/* #880: ohne Wohnzweck sagt es der Hinweis am Feld, der Satz stünde doppelt. */}
+              {tenPersonsRequired && <small className="muted">0 Personen für Garage, Stellplatz oder Lager; das Mietverhältnis zählt dann beim Personenschlüssel nicht mit.</small>}
               <button className="btn small secondary field-add" onClick={() => setTenForm({ ...tenForm, personHistory: [...tenForm.personHistory, { from: '', persons: '' }] })}>+ Änderung ab Datum …</button>
             </div>
 
