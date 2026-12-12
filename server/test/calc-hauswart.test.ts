@@ -429,3 +429,17 @@ test('#915 Durchsicht: ganz verrechnete Monate im Vorjahr der ersten Überweisun
   assert.equal(income.rentCents, 600000)
   assert.equal(income.unallocatedCents, 0)
 })
+
+// Integrationsdurchsicht Daten (#915): Reichen die ganz verrechneten Monate nicht bis zum Mietbeginn, beginnt das Konto mit
+// dem ersten von ihnen. Die Zeile nennt dann den Grund (`ledgerStartOffset`), nicht „erste erfasste Mietzahlung“: In
+// diesem Monat gibt es keine Zahlung, nur die Verrechnung.
+test('#915 Integrationsdurchsicht: Beginn ab dem ersten ganz verrechneten Monat trägt ledgerStartOffset', () => {
+  const rents = [{ from: '2024-01', monthlyCents: 50000 }]
+  const t1 = tenancy('t1', 'u1', { start: '2024-01-01', personHistory: [{ from: '2024-01-01', persons: 1 }], baseRents: rents, caretakerFees: [{ from: '2024-06', monthlyCents: 60000 }, { from: '2025-07', monthlyCents: 5000 }] })
+  const snap = snapshotOf(source({ units: [unit('u1')], tenancies: [t1], costItems: [], payments: rentPayments('t1', 45000).slice(6) }), 2024)
+  const row = rentLedger(snap, { asOf: '2026-01-31' }).rows.find((r) => r.tenancyId === 't1') ?? assert.fail('keine Zeile 2024')
+  assert.equal(row.ledgerStart, '2024-06-01')
+  assert.equal(row.ledgerStartOffset, true)
+  assert.equal(row.ledgerStartNamed, undefined)
+  assert.equal(row.ledgerStartPaidOn, undefined)
+})

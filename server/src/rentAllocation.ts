@@ -202,7 +202,7 @@ type StartTenancy = Pick<AllocationTenancy, 'start' | 'contractDate'> & Partial<
 // `named`: Der Beginn ist ein Monat, den eine eigene Mietzahlung laut Verwendungszweck nennt (`withNamedMonths`, #911, oder
 // der Folgemonat beim Dauerauftrag, #913), nicht der Monat der ersten erfassten Zahlung; die Anzeige sagt es
 // (`RentLedgerRow.ledgerStartNamed`). Beim Folgemonat steht daneben `paidOn`.
-export type LedgerStartOf = { start: string; paidOn?: string; named?: true }
+export type LedgerStartOf = { start: string; paidOn?: string; named?: true; offset?: true }
 
 // **Ganz verrechnete Monate davor** (#915): Steht in den Zahlungen für die Monate unmittelbar vor diesem Beginn (bis zum
 // Mietbeginn zurück) je eine Verrechnung der Vergütung für Hauswarttätigkeiten dieses Mietverhältnisses, beginnt das
@@ -220,7 +220,8 @@ export function ledgerStartOf(t: StartTenancy, objectPayments: readonly StartPay
   let k = monthIndex(found.start)
   while (k > first && offsetMonths.has(monthAt(k - 1))) k--
   if (k === monthIndex(found.start)) return found
-  return { start: k === first ? t.start : `${monthAt(k)}-01` }
+  // Reicht es nicht bis zum Mietbeginn, beginnt das Konto mit einem ganz verrechneten Monat (`offset`, die Zeile nennt den Grund).
+  return k === first ? { start: t.start } : { start: `${monthAt(k)}-01`, offset: true }
 }
 
 function recordedLedgerStartOf(t: StartTenancy, objectPayments: readonly StartPayment[], year: number): LedgerStartOf {

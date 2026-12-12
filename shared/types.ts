@@ -858,6 +858,9 @@ export type RentLedgerRow = {
   // `ledgerStart` ist ein Monat, den eine erfasste Mietzahlung des Mietverhältnisses laut Verwendungszweck nennt, nicht der
   // Monat der ersten erfassten Zahlung: ein Monat davor (#911) oder der Folgemonat (#913). Fehlt sonst.
   ledgerStartNamed?: true
+  // `ledgerStart` ist der erste Monat, dessen Miete ganz mit der Vergütung für Hauswarttätigkeiten verrechnet ist (#915):
+  // Das Konto reicht über solche Monate vor der ersten Überweisung zurück, aber nicht bis zum Mietbeginn. Fehlt sonst.
+  ledgerStartOffset?: true
   // Die mit der Miete verrechnete Vergütung für Hauswarttätigkeiten im Jahr (#830); sie steckt schon in `paidYearCents`.
   // Fehlt ohne Vergütung.
   caretakerOffsetCents?: number
@@ -957,6 +960,8 @@ export type MarkPaidUnresolved = { tenancyId: string; tenantName: string; unitNa
 // einen genannten Monat davor, #911),
 // rückwirkende Zahlungen lassen bisher nicht erfasste Monate zählen. `shifted`: Zahlungen tilgen danach andere
 // Monate (§ 366 BGB), ein Monat steht schlechter oder ein späterer ist besser gedeckt (Geld wandert in die Zukunft).
+// `earlierBookings`: Ein Monat ist weniger getilgt und der Rückstand steigt, weil Buchungen vor dem bisherigen Beginn (etwa
+// eine Rückzahlung an den Mieter) jetzt im Konto stehen (#918).
 // `beforeCents`/`afterCents`: der Rückstand (`arrearsCents`) in diesem Jahr vorher und nachher.
 export type MarkPaidAffectedReason = 'recordingStart' | 'shifted' | 'earlierBookings'
 export type MarkPaidAffected = { tenancyId: string; tenantName: string; unitName: string; year: number; reason: MarkPaidAffectedReason; beforeCents: number; afterCents: number }

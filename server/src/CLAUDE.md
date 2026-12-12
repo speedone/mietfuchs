@@ -2402,7 +2402,8 @@ und wahlweise bis Monat, shared/caretaker.ts; Tabelle `tenancy_caretaker_tasks`)
   ganze Forderung eines Monats, war nichts zu erfassen. Solche Monate unmittelbar vor dem Beginn des Kontos (bis zum
   Mietbeginn zurück) bekommen ihre Verrechnung, und `ledgerStartOf` beginnt das Konto dieses Mietverhältnisses mit dem
   ersten davon, sobald ihre Verrechnung in den Zahlungen steht (der Beginn der Erfassung im Objekt bleibt); ohne erfasste
-  Mietzahlung im Objekt bekommen nur solche Monate eine. Vorher hing die zugeflossene Miete davon ab, ob ein anderer
+  Mietzahlung im Objekt bekommen nur solche Monate eine. Reicht das nicht bis zum Mietbeginn, trägt die Zeile
+  `ledgerStartOffset`, und „Geführt ab“ nennt die Verrechnung statt der ersten erfassten Mietzahlung. Vorher hing die zugeflossene Miete davon ab, ob ein anderer
   Mieter im Objekt früher Zahlungen erfasst hatte: allein im Objekt, Einzug 15.04., Vergütung bis Juni über der Miete,
   erste Überweisung im Juli, fehlten April bis Juni in der Steuer, und wessen Vergütung die Miete immer übersteigt, hatte
   nie Einnahmen. Ein nur teilweise verrechneter Monat davor beendet die Suche (ob der Rest kam, weiß niemand). Geprüft in
