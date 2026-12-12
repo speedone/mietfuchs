@@ -34,6 +34,8 @@ import { gapConsequence } from '../heatingSelfView'
 import PeriodCard from '../components/PeriodCard'
 import Card from '../components/Card'
 import DepositDrawer from '../components/DepositDrawer'
+import { OccupancyEntry } from '../components/OccupancyDrawer'
+import NoteReader from '../components/NoteReader'
 import TenancyFileDrawer from '../components/TenancyFileDrawer'
 import RentIncreaseDrawer, { type RentIncreaseKept } from '../components/RentIncreaseDrawer'
 import VatConvertDrawer from '../components/VatConvertDrawer'
@@ -271,6 +273,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   const [depositFor, setDepositFor] = useState<string | null>(null)
   // Die Akte eines Mietverhältnisses (#192, #802): Kaution in einem Satz und seine Dokumente.
   const [fileFor, setFileFor] = useState<string | null>(null)
+  // Die Notiz eines Mietverhältnisses zum Lesen (#886)
+  const [noteFor, setNoteFor] = useState<string | null>(null)
   // Mieterhöhung (#191): das Seitenfenster mit der Rechnung je Mietverhältnis.
   const [rentIncreaseFor, setRentIncreaseFor] = useState<string | null>(null)
   // Umsatzsteuer (#316, S1-4.4): Beträge brutto erfasster Staffeln auf netto umstellen.
@@ -733,6 +737,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   // wird er nicht.
   const formTenancy = tenForm?.id === undefined ? undefined : tenancies.find((t) => t.id === tenForm.id)
   const depositTenancy = depositFor === null ? undefined : tenancies.find((t) => t.id === depositFor)
+  const noteTenancy = noteFor === null ? undefined : tenancies.find((t) => t.id === noteFor)
   const fileTenancy = fileFor === null ? undefined : tenancies.find((t) => t.id === fileFor)
   const rentIncreaseTenancy = rentIncreaseFor === null ? undefined : tenancies.find((t) => t.id === rentIncreaseFor)
   const vatConvertTenancy = vatConvertFor === null ? undefined : tenancies.find((t) => t.id === vatConvertFor)
@@ -760,6 +765,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         {(t.email || t.phone) && (
           <div className="muted cell-sub cell-contact" title={[t.email, t.phone].filter(Boolean).join(' · ')}>
             {t.email}{t.email && t.phone && ' · '}{t.phone && <span className="nowrap">{t.phone}</span>}
+          </div>
+        )}
+        {/* #886: Die Notiz lässt sich lesen, ohne das Formular zu öffnen */}
+        {(t.notes ?? '').trim() !== '' && (
+          <div className="cell-sub no-print">
+            <button type="button" className="btn ghost small" onClick={() => setNoteFor(t.id)}>
+              Notiz lesen{' '}<span className="sr-only">von {t.tenantName}</span>
+            </button>
           </div>
         )}
         {(t.depositCents != null || entriesOf(t.id).length > 0) && (
@@ -942,6 +955,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         {units.length > 0 && participating.length === 0 && (
           <NoticeBox level="warning" action={<>Keine Wohnung ist an der Kostenverteilung beteiligt - die Abrechnung wäre leer.</>} />
         )}
+        {/* Belegung der Einheiten (#886): frei oder vermietet und ab wann, mit den Mietern je Einheit */}
+        {units.length > 0 && <OccupancyEntry />}
       </Card>
 
       {/* Heizung PR 4: optional, nach den Wohnungen, weil Schritt 4 nach ihnen fragt. */}
@@ -1597,10 +1612,15 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         </Drawer>
       )}
 
+      {noteTenancy && (
+        <NoteReader key={noteTenancy.id} title="Notiz zum Mietverhältnis" subtitle={noteTenancy.tenantName} text={noteTenancy.notes ?? ''}
+          onEdit={() => { setNoteFor(null); openTenancy(noteTenancy) }} onClose={() => setNoteFor(null)} />
+      )}
       {fileTenancy && (
         <TenancyFileDrawer tenancy={fileTenancy} unit={units.find((u) => u.id === fileTenancy.unitId)} unitNoun={tenancyUnitWord(units, fileTenancy.unitId, fileTenancy.start, localToday()).noun} propertyId={propertyId ?? null} propertyName={property?.name ?? ''}
           depositLine={depositStateText(depositState(fileTenancy, entriesOf(fileTenancy.id)), fileTenancy)}
-          onOpenDeposit={() => { setFileFor(null); setDepositFor(fileTenancy.id) }} onClose={() => setFileFor(null)} />
+          onOpenDeposit={() => { setFileFor(null); setDepositFor(fileTenancy.id) }}
+          onEditNote={() => { setFileFor(null); openTenancy(fileTenancy) }} onClose={() => setFileFor(null)} />
       )}
 
       {depositTenancy && (

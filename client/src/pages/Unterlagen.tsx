@@ -14,6 +14,7 @@ import type { CostItem, StoredDocument } from '../../../shared/types.ts'
 import ArchiveTree from '../components/ArchiveTree'
 import Card from '../components/Card'
 import DocumentDrawer from '../components/DocumentDrawer'
+import NoteReader from '../components/NoteReader'
 import Drawer from '../components/Drawer'
 import EmptyState from '../components/EmptyState'
 import Field from '../components/Field'
@@ -119,6 +120,8 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
   // Fenster: Ablegen (mit Platz und gegebenenfalls gezogenen Dateien), Notiz, Bearbeiten, Ordner, Verschieben
   const [adding, setAdding] = useState<{ node: ArchiveNode; note: boolean; files?: File[] } | null>(null)
   const [editing, setEditing] = useState<StoredDocument | null>(null)
+  // Eine Notiz zum Lesen (#886), „Bearbeiten“ darin führt nach `editing`
+  const [reading, setReading] = useState<StoredDocument | null>(null)
   const [naming, setNaming] = useState<{ mode: 'create' | 'rename'; node: ArchiveNode | null } | null>(null)
   const [moving, setMoving] = useState<ArchiveEntry | null>(null)
   const confirm = useConfirm()
@@ -261,6 +264,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
                           renderRows={(entries) => (
                             <EntryRows entries={entries} today={today} busy={saving.busy} docs={docById}
                               onEdit={(e) => { const d = docById.get(e.id); if (d) setEditing(d) }}
+                              onRead={(e) => { const d = docById.get(e.id); if (d) setReading(d) }}
                               onMove={setMoving}
                               onDelete={(e) => void saving.run(() => removeDocument(e))}
                               onOpenGenerated={onOpenGenerated}
@@ -277,6 +281,10 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
         <DocumentDrawer propertyId={adding.node.anchor.propertyId} subjects={[]} subject="p" kind={adding.note ? 'notiz' : ''} files={adding.files}
           place={{ label: nodePath(tree, adding.node.id).map((n) => n.label).join(' › '), fields: documentPlaceBody(adding.node).fields }}
           onClose={() => setAdding(null)} onSaved={() => { setAdding(null); void reload() }} onPartlySaved={() => void reload()} onToInbox={onOpenInbox} />
+      )}
+      {reading && (
+        <NoteReader key={reading.id} title={reading.title} subtitle={`Notiz vom ${fmtDate(reading.date)} · ${reading.subjectLabel}`} text={reading.text ?? ''}
+          onEdit={() => { setEditing(reading); setReading(null) }} onClose={() => setReading(null)} />
       )}
       {editing && (
         <DocumentDrawer key={editing.id} propertyId={editing.propertyId} subjects={[]} subject="p" doc={editing} today={today}
@@ -387,11 +395,12 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
   )
 }
 
-function EntryRows({ entries, today, busy, docs, onEdit, onMove, onDelete, onOpenItem, onOpenGenerated, onAttach }: {
+function EntryRows({ entries, today, busy, docs, onEdit, onRead, onMove, onDelete, onOpenItem, onOpenGenerated, onAttach }: {
   entries: ArchiveEntry[]
   today: string
   busy: boolean
   onEdit: (e: ArchiveEntry) => void
+  onRead: (e: ArchiveEntry) => void
   onMove: (e: ArchiveEntry) => void
   onDelete: (e: ArchiveEntry) => void
   onOpenItem?: (e: ArchiveEntry) => void
@@ -431,6 +440,7 @@ function EntryRows({ entries, today, busy, docs, onEdit, onMove, onDelete, onOpe
                         onChange={(ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) onAttach(e, f) }} />
                     </label>
                   )}
+                  {doc?.kind === 'notiz' && <button type="button" className="btn small secondary" onClick={() => onRead(e)}>Notiz lesen<span className="sr-only">{`: ${e.title}`}</span></button>}
                   {e.source === 'document' && <button type="button" className="btn small secondary" onClick={() => onEdit(e)}>Bearbeiten<span className="sr-only">{`: ${e.title}`}</span></button>}
                   {e.source === 'upload' && onOpenItem && e.costItemId && <button type="button" className="btn small secondary" onClick={() => onOpenItem(e)}>Rechnung → Kosten<span className="sr-only">{`: ${e.title}`}</span></button>}
                   <button type="button" className="btn small ghost" onClick={() => onMove(e)}>Verschieben nach …<span className="sr-only">{` ${e.title}`}</span></button>

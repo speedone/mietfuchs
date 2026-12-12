@@ -20,6 +20,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Ein Schaden, der ein Mietverhältnis betrifft, steht zusätzlich im Ordner des Mieters unter „Schäden“ und geht nach dem
   Auszug mit ihm unter die früheren Mieter; im Ordner der Wohnung bleibt er. „Schaden öffnen“ bzw. „Arbeit öffnen“ führt
   von dort zu „Ausstattung & Wartung“.
+### Hinzugefügt
+
+- Belegung der Einheiten ([#886](https://github.com/speedone/mietfuchs/issues/886)): „Belegung ansehen“ unter den
+  Wohnungen der Stammdaten (ab zwei Objekten auch „Belegung aller Objekte ansehen“) zeigt je Einheit Art und Stand heute:
+  vermietet an wen seit wann (bei Ende bis wann), frei seit dem Tag nach dem letzten Auszug, vermietet ab einem künftigen
+  Einzug, selbst genutzt; Zimmer unter ihrer Wohnung. Filter nach Art und „Nur freie Einheiten“. Je Einheit lassen sich
+  alle Mieter mit Zeitraum und Kaltmiete aufklappen, neueste zuerst.
+- Notizen zum Lesen ([#886](https://github.com/speedone/mietfuchs/issues/886)): Die Notiz am Mietverhältnis öffnet
+  „Notiz lesen“ in den Stammdaten ohne Formular, in der Akte steht sie lesbar; eine Notiz in den Unterlagen ebenso.
+  „Bearbeiten“ ist jeweils ein eigener Knopf.
 
 ### Behoben
 

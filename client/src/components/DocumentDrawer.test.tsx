@@ -96,7 +96,7 @@ test('Akte: das Fenster „Dokument ablegen“ zeigt das Mietverhältnis als Bez
   const tenancy = { id: 't1', unitId: 'u1', tenantName: 'Müller', start: '2021-03-01', end: null } as Tenancy
   render(<UIProvider>
     <TenancyFileDrawer tenancy={tenancy} unit={{ id: 'u1', name: 'EG' }} propertyId="p1" propertyName="Haus" depositLine="Keine Kaution vereinbart."
-      onOpenDeposit={() => {}} onClose={() => {}} />
+      onOpenDeposit={() => {}} onEditNote={() => {}} onClose={() => {}} />
   </UIProvider>)
   fireEvent.click(await screen.findByRole('button', { name: 'Dokument ablegen' }))
   const inner = await screen.findByRole('dialog', { name: 'Dokument ablegen' })
