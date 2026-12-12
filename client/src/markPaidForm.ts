@@ -81,6 +81,7 @@ export const PAID_LATER_EXPLAIN = 'Diese Monate haben spätere Überweisungen oh
 const AFFECTED_REASON: Record<MarkPaidAffectedReason, string> = {
   recordingStart: 'Bisher nicht erfasste Monate zählen mit, weil das Mietkonto des Objekts mit der frühesten erfassten Mietzahlung beginnt',
   shifted: 'Vorhandene Zahlungen tilgen andere Monate als bisher (§ 366 BGB)',
+  earlierBookings: 'Buchungen vor dem bisherigen Beginn des Mietkontos zählen jetzt mit, etwa eine Rückzahlung an den Mieter, und ein späterer Monat ist weniger getilgt',
 }
 export function affectedText(plan: Pick<MarkPaidPlan, 'othersAffected'>): string | null {
   if (plan.othersAffected.length === 0) return null

@@ -450,5 +450,5 @@ test('#918: Rückzahlung rückt ins Konto: der Plan nennt das Mietverhältnis mi
   assert.deepEqual(p.payments.map((x) => x.month), ['2025-01', '2025-02'])
   const after = rentLedger(withPlan(s, p.payments), { asOf: '2025-06-15' }).rows[0] ?? assert.fail('keine Zeile')
   assert.equal(after.arrearsCents, before.arrearsCents + 30000, 'die Rückzahlung steht jetzt im Rückstand')
-  assert.deepEqual(p.othersAffected.map((a) => [a.tenancyId, a.reason, a.beforeCents, a.afterCents]), [['a', 'shifted', before.arrearsCents, after.arrearsCents]])
+  assert.deepEqual(p.othersAffected.map((a) => [a.tenancyId, a.reason, a.beforeCents, a.afterCents]), [['a', 'earlierBookings', before.arrearsCents, after.arrearsCents]])
 })

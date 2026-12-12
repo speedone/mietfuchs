@@ -62,6 +62,13 @@ describe('Monate als bezahlt erfassen (#608): Formularlogik', () => {
       + `Brandt (OG), ${'2026'}: Bisher nicht erfasste Monate zählen mit, weil das Mietkonto des Objekts mit der frühesten erfassten Mietzahlung beginnt; Rückstand bisher ${fmtEuro(0)}, danach ${fmtEuro(160000)}. `
       + `Albers (EG), 2026: Vorhandene Zahlungen tilgen andere Monate als bisher (§ 366 BGB); Rückstand bisher ${fmtEuro(80000)}, danach ${fmtEuro(20000)}. `
       + 'Prüfen Sie diese Mietverhältnisse, oder erfassen Sie ihre Monate mit.')
+    // #918: Eine Rückzahlung vor dem bisherigen Beginn des Kontos rückt hinein; § 366 BGB ist dort nicht die Ursache.
+    expect(affectedText(plan({ othersAffected: [
+      { tenancyId: 't1', tenantName: 'Albers', unitName: 'EG', year: 2026, reason: 'earlierBookings', beforeCents: 40000, afterCents: 70000 },
+    ] }))).toBe(
+      'Danach ändert sich das Mietkonto auch außerhalb der geplanten Monate: '
+      + `Albers (EG), 2026: Buchungen vor dem bisherigen Beginn des Mietkontos zählen jetzt mit, etwa eine Rückzahlung an den Mieter, und ein späterer Monat ist weniger getilgt; Rückstand bisher ${fmtEuro(40000)}, danach ${fmtEuro(70000)}. `
+      + 'Prüfen Sie diese Mietverhältnisse, oder erfassen Sie ihre Monate mit.')
     expect(unresolvedText(plan())).toBeNull()
     expect(unresolvedText(plan({ unresolved: [{ tenancyId: 't1', tenantName: 'Albers', unitName: 'EG', month: '2026-02', status: 'partial', openCents: 20000 }] }))).toBe(
       `Nicht ganz gedeckt bleibt danach: Albers, Februar 2026 (noch ${fmtEuro(20000)} offen). Eine Zahlung ohne Monat im Verwendungszweck tilgt dann eine ältere Forderung (§ 366 BGB); prüfen Sie die Zahlungen dieses Mietverhältnisses.`)

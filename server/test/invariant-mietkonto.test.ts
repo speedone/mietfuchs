@@ -423,8 +423,9 @@ test('Monate als bezahlt erfassen: kein Monat bis M still offen, Rückstand stei
           if (mo.sollCents <= 0 || mo.paidLaterOn || (mo.status !== 'open' && mo.status !== 'partial')) continue
           assert.ok(unresolved.has(month) || flagged, `${at}: ${month} still ${mo.status}`)
         }
-        // Steigt der Rückstand, nennt der Plan es (#918: eine Rückzahlung vor dem bisherigen Beginn rückt ins Konto).
-        if (m === lastMonth && after.arrearsCents > before.arrearsCents) {
+        // Steigt der Rückstand, nennt der Plan es (#918: eine Rückzahlung vor dem bisherigen Beginn rückt ins Konto), bei
+        // jedem „Bis Monat“ (Durchsicht: nicht nur beim letzten).
+        if (after.arrearsCents > before.arrearsCents) {
           const own = plan.othersAffected.find((a) => a.tenancyId === tenancy.id && a.year === year)
           assert.deepEqual(own && [own.beforeCents, own.afterCents], [before.arrearsCents, after.arrearsCents], `${at}: Rückstand ${before.arrearsCents} → ${after.arrearsCents} ohne Nennung`)
         }

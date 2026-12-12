@@ -108,7 +108,7 @@ function affectedIn(before: RentLedger, after: RentLedger, planned: ReadonlySet<
     // Konto, der Monat bleibt „teilweise“), steigt er durch etwas, das der Plan nicht nennt.
     const risen = a.arrearsCents > beforeCents && (!requestYear || !chosen.has(a.tenancyId) || lessPaid)
     if (!changed && !risen) return []
-    return [{ tenancyId: a.tenancyId, tenantName: a.tenantName, unitName: a.unitName, year: after.year, reason: recorded ? 'recordingStart' : 'shifted', beforeCents, afterCents: a.arrearsCents }]
+    return [{ tenancyId: a.tenancyId, tenantName: a.tenantName, unitName: a.unitName, year: after.year, reason: recorded ? 'recordingStart' : lessPaid && risen ? 'earlierBookings' : 'shifted', beforeCents, afterCents: a.arrearsCents }]
   })
 }
 

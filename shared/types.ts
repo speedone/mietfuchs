@@ -958,7 +958,7 @@ export type MarkPaidUnresolved = { tenancyId: string; tenantName: string; unitNa
 // rückwirkende Zahlungen lassen bisher nicht erfasste Monate zählen. `shifted`: Zahlungen tilgen danach andere
 // Monate (§ 366 BGB), ein Monat steht schlechter oder ein späterer ist besser gedeckt (Geld wandert in die Zukunft).
 // `beforeCents`/`afterCents`: der Rückstand (`arrearsCents`) in diesem Jahr vorher und nachher.
-export type MarkPaidAffectedReason = 'recordingStart' | 'shifted'
+export type MarkPaidAffectedReason = 'recordingStart' | 'shifted' | 'earlierBookings'
 export type MarkPaidAffected = { tenancyId: string; tenantName: string; unitName: string; year: number; reason: MarkPaidAffectedReason; beforeCents: number; afterCents: number }
 // Ein Monat bis „Bis Monat“, den erst eine spätere Zahlung getilgt hat (§ 366 Abs. 2 BGB, #888): Der Plan lässt ihn aus,
 // außer die Anfrage trägt `includePaidLater` (die Miete wurde damals bezahlt, nur nicht erfasst).

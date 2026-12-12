@@ -2811,7 +2811,7 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   Forderung; kein Cent geht verloren). Ein Mietverhältnis, bei dem ein Monat außerhalb des Plans schlechter oder besser gedeckt
   steht oder der Rückstand steigt (gewählt nur, wenn zugleich ein Monat außerhalb des Plans weniger getilgt ist, #918: eine
   Rückzahlung vor dem bisherigen Beginn rückt ins Konto), steht in `othersAffected`, mit Jahr und Grund (`recordingStart`:
-  rückwirkende Zahlungen verlegen den Beginn der Erfassung; `shifted`: Zahlungen tilgen andere Monate). Geprüft wird das
+  rückwirkende Zahlungen verlegen den Beginn der Erfassung; `shifted`: Zahlungen tilgen andere Monate; `earlierBookings`: ein Monat ist weniger getilgt und der Rückstand steigt, #918). Geprüft wird das
   Jahr der Ansicht und jedes Jahr danach bis heute, für alle Mietverhältnisse (Durchsicht M1; die Route reicht je Jahr
   Schnappschuss und Abrechnungen herein).
   **Vor der ersten erfassten Zahlung** (#888): Ein Monat, der vor dem Monat der ersten erfassten Mietzahlung des
