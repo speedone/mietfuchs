@@ -94,15 +94,27 @@ export function parsePersons(text: string): number | null {
 
 export const PERSONS_HINT = 'Personen bitte als ganze Zahl ab 0 angeben; 0 für Garage, Stellplatz oder Lager.'
 
+// #880: Bei einer Einheit ohne Wohnzweck (Gewerbe, Stellplatz, Lager; `isNonResidential`) ist die Personenzahl keine
+// Pflicht, wie die Einheit selbst bei Gewerbe keine Personen fragt (`personsAsked`, unitForm.ts). Leer gelassen gilt 0,
+// genau wie die Eingabe 0 vorher: Server und Berechnung sehen dieselbe Staffel, beim Personenschlüssel zählt die Einheit
+// nicht mit. Die Art ist die am Einzug (`unitKindAtStart`), wie für die Grenze der Kaution im selben Formular; ohne
+// gewählte Art bleibt es Pflicht wie bisher.
+export const personsRequired = (kind: UnitKind | null): boolean => !isNonResidential(kind)
+export const PERSONS_OPTIONAL_HINT = 'Ohne Wohnzweck keine Pflichtangabe: Leer gelassen gilt 0, Kosten nach Personen trägt diese Einheit dann nicht.'
+// Der Text der Personenzahl, wie er gelesen wird: leer bei einer Einheit ohne Wohnzweck heißt 0.
+export const personsText = (text: string, kind: UnitKind | null): string => (!personsRequired(kind) && text.trim() === '' ? '0' : text)
+
 // Die Personen-Staffel aus den Formularzeilen. Eine erste Zeile ohne Datum gilt ab Einzug.
 export function buildPersonHistory(
   rows: { from: string, persons: string }[],
   start: string,
+  // #880: die Art der Einheit am Einzug; ohne Wohnzweck gilt eine leere erste Zeile als 0.
+  kind: UnitKind | null = null,
 ): { error: string } | { personHistory: { from: string, persons: number }[] } {
   if (rows.length === 0) return { error: 'Mindestens eine Personenzahl angeben.' }
   const personHistory: { from: string, persons: number }[] = []
   for (const [i, row] of rows.entries()) {
-    const persons = parsePersons(row.persons)
+    const persons = parsePersons(i === 0 ? personsText(row.persons, kind) : row.persons)
     const from = row.from || (i === 0 ? start : '')
     if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return { error: 'Bitte Personen-Staffel prüfen: Jede weitere Zeile braucht ein Datum.' }
     if (persons === null) return { error: `Bitte Personen-Staffel prüfen: ${PERSONS_HINT}` }
@@ -274,13 +286,14 @@ export type TenancyField = 'tenantName' | 'unitId' | 'start' | 'end' | 'persons'
 // `stored`: Einzug und Auszug des gespeicherten Mietverhältnisses. Ein Auszug vor dem Einzug wird nur gemeldet, wenn
 // eines der beiden Daten neu oder geändert ist (krumm, nicht kaputt, wie bei der IBAN); der Server prüft ebenso.
 // #761: Die Personenzahl ist Pflicht und nicht mehr mit 2 vorbelegt; sie geht in den Personenschlüssel ein.
-export function tenancyRequired(form: { tenantName: string; unitId: string; start: string; end?: string; personHistory?: readonly { persons: string }[] }, stored?: { start: string; end: string | null }): Problem<TenancyField>[] {
+// #880: `kind`, die Art der Einheit am Einzug: Ohne Wohnzweck ist die Personenzahl keine Pflicht (`personsRequired`).
+export function tenancyRequired(form: { tenantName: string; unitId: string; start: string; end?: string; personHistory?: readonly { persons: string }[] }, stored?: { start: string; end: string | null }, kind: UnitKind | null = null): Problem<TenancyField>[] {
   const problems: Problem<TenancyField>[] = []
   if (!form.tenantName.trim()) problems.push({ field: 'tenantName', short: 'Mieter fehlt', text: 'Mieter: Geben Sie den Namen des Mieters ein, etwa „Familie Müller“.' })
   if (!form.unitId) problems.push({ field: 'unitId', short: 'Wohnung fehlt', text: 'Wohnung: Wählen Sie die Wohnung, die vermietet ist.' })
   const day = /^\d{4}-\d{2}-\d{2}$/
   if (!day.test(form.start)) problems.push({ field: 'start', short: 'Einzug fehlt', text: 'Einzug: Geben Sie das Datum des Einzugs ein.' })
-  if (form.personHistory?.[0]?.persons.trim() === '') problems.push({ field: 'persons', short: 'Personenzahl fehlt', text: `Personen: Geben Sie die Zahl der Personen ein. ${PERSONS_HINT}` })
+  if (personsRequired(kind) && form.personHistory?.[0]?.persons.trim() === '') problems.push({ field: 'persons', short: 'Personenzahl fehlt', text: `Personen: Geben Sie die Zahl der Personen ein. ${PERSONS_HINT}` })
   const end = form.end ?? ''
   const unchanged = stored !== undefined && stored.start === form.start && (stored.end ?? '') === end
   if (!unchanged && day.test(form.start) && day.test(end) && end < form.start) {

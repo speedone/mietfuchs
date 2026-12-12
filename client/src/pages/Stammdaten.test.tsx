@@ -1544,3 +1544,20 @@ test('Hauswarttätigkeiten: ohne Angabe keine Zeile, gespeichert wird null und e
   expect(body?.caretakerTasks).toBeNull()
   expect(body?.caretakerFees).toEqual([])
 })
+
+// #880: Die Einheit fragt bei Gewerbe keine Personen, das Mietverhältnis verlangte sie trotzdem. Ohne Wohnzweck ist das
+// Feld keine Pflicht (kein Sternchen, keine Meldung); leer gelassen geht 0 an den Server, wie vorher die Eingabe 0.
+test('#880: Mietverhältnis einer Gewerbeeinheit: Personen keine Pflicht, leer wird 0 gesendet', async () => {
+  const units: Unit[] = [{ id: 'b1', propertyId: 'objekt-1', name: 'Büro', areaM2: 50, participates: true, kind: 'gewerbe' }]
+  render(<PeriodProvider><PropertyProvider><UIProvider><Stammdaten units={units} tenancies={[]} settings={null} reload={async () => {}} /></UIProvider></PropertyProvider></PeriodProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: /Mietverhältnis anlegen/ }, SLOW))
+  const dialog = await screen.findByRole('dialog', undefined, SLOW)
+  const persons = within(dialog).getByRole('textbox', { name: /^Personen/ })
+  expect(persons.hasAttribute('required')).toBe(false)
+  expect(within(dialog).getByText(/Ohne Wohnzweck keine Pflichtangabe/)).toBeTruthy()
+  fireEvent.change(within(dialog).getByRole('textbox', { name: /^Mieter\W*$/ }), { target: { value: 'Kanzlei Beispiel' } })
+  fireEvent.change(within(dialog).getByLabelText(/^Einzug/), { target: { value: '2025-03-01' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: /^Anlegen$/ }))
+  await vi.waitFor(() => expect(sent.filter((s) => s.method === 'POST')).toHaveLength(1))
+  expect(sent.find((s) => s.method === 'POST')?.body).toMatchObject({ unitId: 'b1', persons: 0, personHistory: [{ from: '2025-03-01', persons: 0 }] })
+})

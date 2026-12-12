@@ -6,6 +6,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Personenzahl bei Einheiten ohne Wohnzweck ([#880](https://github.com/speedone/mietfuchs/issues/880)): Die Einheit fragt bei
+  der Art „Gewerbe“ keine Personen, das Mietverhältnis verlangte die Personenzahl trotzdem. Bei Gewerbe, Stellplatz und
+  Lager (Art am Einzug) ist sie im Mietverhältnis, beim Mieterwechsel und beim Einlesen aus einer Tabelle keine Pflicht
+  mehr; leer gelassen gilt 0 wie bisher die Eingabe 0, Kosten nach Personen trägt die Einheit dann nicht. Bei Wohnungen
+  und ohne gewählte Art bleibt sie Pflicht.
+
 ## [0.22.0] – 2026-12-07
 
 ### Hinzugefügt

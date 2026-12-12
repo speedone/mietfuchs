@@ -2010,7 +2010,8 @@ Vorschau), Datei im Feld `table` (eigener multer im Arbeitsspeicher, 2 MB), Antw
   Wohnungen; eine Antwort mit einer Wohnung eines anderen Objekts gilt nicht). Widersprüche zwischen Zeilen (anderer Auszug,
   anderer Betrag oder andere Personen ab demselben Monat bzw. Tag) und ein Betrag mit mehr als zwei Nachkommastellen
   („1,200“; `parseEuroCell` über `parseNumberDe`) werden abgelehnt. **Prüfungen wie im Formular**: Personen zum Einzug
-  Pflicht (ganze Zahl ab 0), Auszug vor Einzug, Kalendertag, Stufe vor dem Einzug oder nach dem Auszug, Kaltmiete und
+  Pflicht (ganze Zahl ab 0), außer bei einer Einheit ohne Wohnzweck am Einzug (`isNonResidential`, #880): Dort gilt ohne
+  Angabe 0 ab Einzug; entschieden in Schritt 4, wenn die Einheit feststeht (auch eine gewählte). Auszug vor Einzug, Kalendertag, Stufe vor dem Einzug oder nach dem Auszug, Kaltmiete und
   Vorauszahlung nur ab einem Monatsersten (der Einzug selbst darf mitten im Monat liegen, die erste Stufe gilt dann ab
   seinem Monat), dazu `tenancyRefusal` (db/repository.ts: Verschmelzung und `guardTenancy` ohne Schreiben, etwa die
   Wohnung mit Zimmern). **Eine abgelehnte Zeile nimmt ihr Mietverhältnis mit**, auch eine mit zu vielen Zellen; eine ohne Wohnung, ohne Mieter, mit unlesbarem oder ohne eindeutigen Einzug jedes, zu dem sie nach ihren übrigen Angaben gehören könnte (`mayBelong`), mit Satz, der sie nennt.

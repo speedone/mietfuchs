@@ -233,6 +233,18 @@ test('#761: Neuer Mieter ohne Personenzahl: leer vorbelegt, Meldung am Feld', ()
   expect(problems.find((p) => p.field === 'persons')?.short).toBe('Personenzahl fehlt')
 })
 
+// #880: Beim Mieterwechsel einer Einheit ohne Wohnzweck ist die Personenzahl des Nachmieters keine Pflicht; leer gilt 0.
+test('#880: Nachmieter einer Einheit ohne Wohnzweck: Personen leer gilt 0, bei Wohnung weiter Pflicht', () => {
+  const leer = { ...input({}), newTenant: { ...EMPTY_NEW_TENANT, name: 'Neu', start: '2025-07-01' } }
+  expect(tenantChangeProblems({ ...leer, unitKind: 'gewerbe' })).toEqual([])
+  const change = buildTenantChange({ ...leer, unitKind: 'stellplatz' })
+  if (!('body' in change) || !change.body.newTenancy) return expect.fail(`kein Rumpf: ${JSON.stringify(change)}`)
+  expect(change.body.newTenancy.persons).toBe(0)
+  expect(change.body.newTenancy.personHistory).toEqual([{ from: '2025-07-01', persons: 0 }])
+  expect(tenantChangeProblems({ ...leer, unitKind: 'wohnung' }).map((p) => p.field)).toEqual(['persons'])
+  expect(tenantChangeProblems({ ...leer, unitKind: null }).map((p) => p.field)).toEqual(['persons'])
+})
+
 // #761: Eine Zwischenablesung unter dem letzten Stand wurde beim Mieterwechsel ohne Rückfrage gespeichert; die Prüfung der
 // Seite Zähler lief dort nicht, erst die Abrechnung meldete negativen Verbrauch.
 test('#761: Zwischenablesung unter dem letzten Stand: dieselbe Rückfrage wie auf der Seite Zähler, mit dem Zähler', () => {

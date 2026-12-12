@@ -7,8 +7,8 @@
 // legte die Ablesungen doppelt an.
 import { parseQuantity } from './costForm'
 import { parseEuro } from './api'
-import { PERSONS_HINT, parsePersons, SELF_SUPPLY_KIND_OPTIONS } from './tenancyModel'
-import type { InterimGapStatus, Meter, Reading, SelfSupplyKind, Tenancy } from './types'
+import { PERSONS_HINT, parsePersons, personsText, SELF_SUPPLY_KIND_OPTIONS } from './tenancyModel'
+import type { InterimGapStatus, Meter, Reading, SelfSupplyKind, Tenancy, UnitKind } from './types'
 import type { Problem } from './formProblems'
 import { readingQuestion, type ReadingQuestion } from './readingForm'
 
@@ -169,7 +169,7 @@ export function tenantChangeProblems(input: TenantChangeInput): Problem<TenantCh
   if (!newTenant.name.trim()) problems.push({ field: 'name', short: 'Name fehlt', text: 'Neuer Mieter: Bitte den Namen angeben.' })
   if (!ISO_DATE.test(newTenant.start)) problems.push({ field: 'start', short: newTenant.start === '' ? 'Einzug fehlt' : 'Kein Datum', text: 'Neuer Mieter: Bitte das Einzugsdatum angeben.' })
   else if (endOk && newTenant.start <= endDate) problems.push({ field: 'start', short: 'Nicht nach dem Auszug', text: 'Neuer Mieter: Der Einzug muss nach dem Auszug liegen.' })
-  if (parsePersons(newTenant.persons) === null) {
+  if (parsePersons(personsText(newTenant.persons, input.unitKind ?? null)) === null) {
     problems.push({ field: 'persons', short: newTenant.persons.trim() === '' ? 'Personenzahl fehlt' : 'Keine Personenzahl', text: `Neuer Mieter: Bitte die Personenzahl angeben. ${PERSONS_HINT}` })
   }
   if (newTenant.baseRent.trim() && parseEuro(newTenant.baseRent) === null) problems.push({ field: 'baseRent', short: 'Kein Betrag', text: 'Neuer Mieter: Die Kaltmiete bitte als Betrag angeben, z. B. 800,00.' })
@@ -203,6 +203,8 @@ export function buildTenantChange(input: {
   meterDates?: Record<string, string>
   heatMeterIds?: string[]
   interimGap?: { status: InterimGapStatus | ''; reason: string } | null
+  // #880: die Art der Einheit am Einzug des Nachmieters; ohne Wohnzweck ist die Personenzahl keine Pflicht, leer gilt 0.
+  unitKind?: UnitKind | null
 }): { error: string } | { body: TenantChangeBody } {
   const { tenancy, endDate, meters, meterValues, vacancy, newTenant } = input
   const ende = endProblem(endDate, tenancy)
@@ -230,7 +232,7 @@ export function buildTenantChange(input: {
   const gap = { ...(interimGap ? { interimGap } : {}), ...(changes ? { contact: changes } : {}) }
   if (vacancy) return { body: { end: endDate, readings, ...gap, newTenancy: null } }
 
-  const persons = parsePersons(newTenant.persons)
+  const persons = parsePersons(personsText(newTenant.persons, input.unitKind ?? null))
   if (!newTenant.name.trim() || !ISO_DATE.test(newTenant.start) || persons === null) {
     return { error: `Bitte Name, Einzugsdatum und Personenzahl des neuen Mieters prüfen. ${PERSONS_HINT}` }
   }
