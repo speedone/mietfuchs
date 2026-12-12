@@ -2766,9 +2766,9 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   Tilgung fragt weiter „am oder nach dem Monatsersten“ (bekannte Grenze E7 bei „nach Ablauf“ und späten festen Tagen).
   Orakel: server/testing/dueOracle.ts (Feiertage aus der Vergleichsliste), Invarianten in invariant-mietkonto.test.ts.
 - **Offene Monate als bezahlt erfassen** (#608, [markPaid.ts](markPaid.ts), rein): `POST /api/rentledger/:year/mark-paid/plan`
-  mit `{ tenancyIds, through }` plant aus `rentLedger` (dieselbe Zeile wie die Seite) je gewähltem Mietverhältnis und Monat
+  mit `{ tenancyIds, through, includePaidLater? }` plant aus `rentLedger` (dieselbe Zeile wie die Seite) je gewähltem Mietverhältnis und Monat
   bis `through` mit Soll eine Mietzahlung über Soll − gezahlt (ein `notRecorded`-Monat mit dem Soll abzüglich der Mietzahlungen,
-  die ihn laut Verwendungszweck nennen; keiner mit `paidLaterOn`, keiner `notDue`), `designatedMonth` = der Monat, Datum `rentPaidOn` (shared/rentDue.ts: Fälligkeitstag aus `rentDueOn`,
+  die ihn laut Verwendungszweck nennen; keiner `notDue`), `designatedMonth` = der Monat, Datum `rentPaidOn` (shared/rentDue.ts: Fälligkeitstag aus `rentDueOn`,
   höchstens der Monatsletzte, nie nach heute; der Monatsletzte, weil eine Dezembermiete „nach Ablauf“ sonst im Januar
   stünde und eine erste Zahlung vom 01.02. die Erfassung erst im Februar beginnen ließe). **Nachprüfung**: `rentLedger`
   auf dem Schnappschuss mit den neuen Zahlungen; ein geplanter Monat, der danach nicht `paid` ist, steht in `unresolved`
@@ -2778,6 +2778,14 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   rückwirkende Zahlungen verlegen den Beginn der Erfassung; `shifted`: Zahlungen tilgen andere Monate). Geprüft wird das
   Jahr der Ansicht und jedes Jahr danach bis heute, für alle Mietverhältnisse (Durchsicht M1; die Route reicht je Jahr
   Schnappschuss und Abrechnungen herein).
+  **Vor der ersten erfassten Zahlung** (#888): Ein Monat, der vor dem Monat der ersten erfassten Mietzahlung des
+  Mietverhältnisses liegt (Art `rent`, Betrag > 0, Datum bis heute, über alle Jahre), nicht `notRecorded` ist und von der
+  Tilgung gedeckt (`paidLaterOn` oder `paid`; ohne die Zahlungen für genau diesen Monat), steht in `paidLater` und wird
+  ausgelassen. Fall: Miete anfangs bar oder über ein anderes Konto, Überweisungen ohne Monat tilgen nach § 366 Abs. 2 BGB
+  die ältesten Monate, jeder spätere Monat steht im Verzug. `includePaidLater: true` plant ihn wie einen
+  `notRecorded`-Monat; die Nachprüfung nennt die späteren Jahre mit Grund `shifted`. Bewusst nicht dazu: eine verspätete
+  Zahlung eines sonst pünktlichen Mieters und der Verzug nach der ersten Zahlung (sonst doppelt gebucht, Guthaben). Ohne
+  die Angabe ist der Plan wie vorher; die Wahl geht in die Marke.
   Beides geht in die Marke (SHA-256 über Anfrage und Plan). `POST …/mark-paid` mit `token` plant in derselben
   Schreibschlange neu, 409 mit neuer Vorschau bei Abweichung, sonst `insertPayments` (repository.ts: eine Transaktion,
   je Rumpf Verschmelzung und `guardPayment` wie POST /api/payments) und ein Eintrag im Verlauf, dessen Satz die Zahl

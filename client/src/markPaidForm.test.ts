@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MarkPaidPlan, RentLedgerRow } from './types'
 import { fmtEuro } from './api'
-import { ALL_TENANCIES, affectedText, createdText, emptyPlanText, markPaidBlocked, markPaidRequest, markPaidStart, markPaidTenancyOptions, unresolvedText } from './markPaidForm'
+import { ALL_TENANCIES, affectedText, createdText, emptyPlanText, markPaidBlocked, markPaidRequest, markPaidStart, markPaidTenancyOptions, PAID_LATER_EXPLAIN, paidLaterLabel, unresolvedText, withPaidLater } from './markPaidForm'
 
 const row = (tenancyId: string, tenantName: string, unitName: string): RentLedgerRow => ({
   tenancyId, tenantName, unitName, months: [],
@@ -9,7 +9,7 @@ const row = (tenancyId: string, tenantName: string, unitName: string): RentLedge
   balanceCents: 0, dueSollCents: 0, arrearsCents: 0, notDemandableCents: 0, notDemandable: [], openMonths: 0, openingBalanceCents: 0, closingBalanceCents: 0,
 })
 const ROWS = [row('t1', 'Albers', 'EG'), row('t2', 'Brandt', 'OG')]
-const plan = (over: Partial<MarkPaidPlan> = {}): MarkPaidPlan => ({ payments: [], totalCents: 0, unresolved: [], othersAffected: [], token: 'x', ...over })
+const plan = (over: Partial<MarkPaidPlan> = {}): MarkPaidPlan => ({ payments: [], totalCents: 0, unresolved: [], othersAffected: [], paidLater: [], token: 'x', ...over })
 const heute = new Date(2026, 10, 8)
 
 describe('Monate als bezahlt erfassen (#608): Formularlogik', () => {
@@ -67,5 +67,18 @@ describe('Monate als bezahlt erfassen (#608): Formularlogik', () => {
       `Nicht ganz gedeckt bleibt danach: Albers, Februar 2026 (noch ${fmtEuro(20000)} offen). Eine Zahlung ohne Monat im Verwendungszweck tilgt dann eine ältere Forderung (§ 366 BGB); prüfen Sie die Zahlungen dieses Mietverhältnisses.`)
     expect(createdText(1)).toBe('Eine Zahlung angelegt.')
     expect(createdText(12)).toBe('12 Zahlungen angelegt.')
+  })
+  it('#888: Monate vor der ersten erfassten Zahlung: Wahl, Rumpf und Satz beim leeren Plan', () => {
+    const start = markPaidStart(2024, heute, ROWS)
+    expect(withPaidLater(start, true)).toEqual({ ...start, includePaidLater: true })
+    // Abgewählt wie nie gewählt, sonst gälte das Fenster als geändert.
+    expect(withPaidLater(withPaidLater(start, true), false)).toStrictEqual(start)
+    expect(markPaidRequest(withPaidLater({ tenancyId: 't1', through: '2024-06' }, true), ROWS, 2024, heute)).toEqual({ body: { tenancyIds: ['t1'], through: '2024-06', includePaidLater: true } })
+    expect(markPaidRequest({ tenancyId: 't1', through: '2024-06' }, ROWS, 2024, heute)).toStrictEqual({ body: { tenancyIds: ['t1'], through: '2024-06' } })
+    expect(paidLaterLabel(6)).toBe('Auch Monate vor der ersten erfassten Zahlung erfassen, damals bar oder anders bezahlt (6)')
+    expect(PAID_LATER_EXPLAIN).toBe('Diese Monate haben spätere Überweisungen ohne Monat im Verwendungszweck getilgt (§ 366 BGB). Nur richtig, wenn die Miete damals bezahlt wurde, bar oder anders als über das erfasste Konto; die späteren Zahlungen gelten danach den späteren Monaten.')
+    expect(emptyPlanText('2024-06', 0)).toBe('Bis Juni 2024 ist nichts offen.')
+    expect(emptyPlanText('2024-06', 1)).toBe('Bis Juni 2024 ist nichts offen. Vor der ersten erfassten Zahlung liegt ein Monat, den spätere Überweisungen getilgt haben (§ 366 BGB); wurde die Miete damals bezahlt und nur nicht erfasst, setzen Sie unten das Häkchen.')
+    expect(emptyPlanText('2024-06', 6)).toBe('Bis Juni 2024 ist nichts offen. Vor der ersten erfassten Zahlung liegen 6 Monate, die spätere Überweisungen getilgt haben (§ 366 BGB); wurde die Miete damals bezahlt und nur nicht erfasst, setzen Sie unten das Häkchen.')
   })
 })
