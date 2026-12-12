@@ -55,6 +55,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Lag eine Rückzahlung an den Mieter vor dem bisherigen Beginn des Mietkontos, rückte sie mit den nachgetragenen Monaten
   ins Konto, und der Rückstand stieg um ihren Betrag, ohne dass die Vorschau es nannte. Die Vorschau nennt das
   Mietverhältnis jetzt mit dem Rückstand vorher und nachher.
+- Mietkonto: Rückzahlung vor der ersten Mietzahlung ([#914](https://github.com/speedone/mietfuchs/issues/914)): War
+  die früheste Buchung eines Objekts eine Rückzahlung an einen Mieter, begann das Mietkonto mit ihrem Monat, und alle
+  Monate bis zur ersten erfassten Miete standen als Rückstand offen, auch in der Zahlungserinnerung. Den Beginn bestimmen
+  jetzt nur Mietzahlungen; die Rückzahlung bleibt im Saldo.
 
 ## [0.22.0] – 2026-12-07
 ### Hinzugefügt

@@ -2725,7 +2725,8 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
 `ledgerTenancy` (`income.received`, siehe Steuer; Kreuz-Invariante X9 a in invariant-steuer-zufluss.test.ts).
 
 - **Geführt ab** (`recordingStart`/`ledgerStart`/`ledgerTenancy` in rentAllocation.ts, eine Stelle für Mietkonto und
-  Steuer): Monatserster der frühesten erfassten Mietzahlung des **Objekts**, frühestens der Mietbeginn; hat das Objekt
+  Steuer): Monatserster der frühesten erfassten Mietzahlung des **Objekts** (nur positive; eine Rückzahlung an den Mieter
+  legt den Beginn nicht fest, #914), frühestens der Mietbeginn; hat das Objekt
   keine Mietzahlung, zählt das angezeigte Jahr für sich. Fehlende Erfassung ist keine Nichtzahlung; ein Objekt beginnt
   die Erfassung einmal, ab dann gilt jeder Monat, und dieselbe Zahlung tilgt in jeder Ansicht dieselben Monate. Monate
   davor sind für Tilgung, Salden, Rückstand, Abrechnungsreife und `prepayment.arrears` weder Soll noch offen (Status
