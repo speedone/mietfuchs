@@ -2752,6 +2752,17 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   in `designatedOutside`. Die Zeile trägt dann `ledgerStartNamed`, und die Anzeige sagt „Eine erfasste Mietzahlung nennt
   diesen Monat im Verwendungszweck“ statt „erste erfasste Mietzahlung“ (ledgerView.ts). Tests: markPaid.test.ts und
   calc-mietkonto-uebertrag.test.ts („#911“).
+  **Genannter Folgemonat** (#913, `namesFollowingMonth`, vor der Regel zum Dauerauftrag): Nennen alle eigenen positiven
+  Mietzahlungen im ersten Monat M des Kontos laut Verwendungszweck einen späteren Monat und ist der früheste davon M + 1,
+  beginnt das Konto **dieses Mietverhältnisses** mit M + 1 (`ledgerStartNamed`), wenn es vor M begann und nicht in M endet.
+  Fall: erste erfasste Zahlung am 28.01. „Miete Februar“; vorher stand der Januar mit einer Monatsmiete offen, während
+  dieselbe Zahlung ohne Monat über die Regel zum Dauerauftrag den Januar „nicht erfasst“ ließ. Letzte Tage, Fälligkeit und
+  Zahlung zu Beginn von M + 1 spielen keine Rolle, denn die Zuordnung steht ausdrücklich da. **Grenze: nur M + 1.** Eine
+  Zahlung im Januar „für April“ lässt Januar bis März offen; sie still „nicht erfasst“ zu machen, verschwiege einen
+  möglichen Rückstand. Nennt eine Zahlung in M den Monat M oder keinen, bleibt M geführt. Eine Zahlung des Vormieters für
+  den Monat nach dem Auszug verschiebt nichts (wirkt wie keine Bestimmung). „Monate als bezahlt erfassen“ plant den Januar
+  danach nur noch wie jeden nicht erfassten Monat (rückwirkend, ganzes Soll), nicht als offenen Rest. Tests:
+  calc-mietkonto-uebertrag.test.ts und markPaid.test.ts („#913“).
 - **Jahr mit Übertrag**: `openingBalanceCents` (01.01.) und `closingBalanceCents` (31.12.), Endsaldo(Y) =
   Anfangssaldo(Y+1). Ein Monat zählt Teile mit Datum bis zum 31.12. (eine Dezemberzahlung für Januar deckt den
   Januar), `paidLaterOn` nennt die spätere Deckung. `paidYearCents` und `balanceCents` bleiben das Jahr allein

@@ -848,14 +848,14 @@ export type RentLedgerRow = {
   designatedOutside?: string[]
   // Geführt ab (#281): Beginn des Kontos, wenn er nach dem Mietbeginn liegt. In der Regel der Monatserste der frühesten
   // erfassten Mietzahlung des Objekts; je Mietverhältnis der Folgemonat (Dauerauftrag zum Monatsende, `ledgerStartPaidOn`)
-  // oder ein früherer Monat, den eine eigene Zahlung laut Verwendungszweck nennt (`ledgerStartNamed`). Frühere Monate sind
+  // oder ein Monat, den eine eigene Zahlung laut Verwendungszweck nennt (`ledgerStartNamed`). Frühere Monate sind
   // nicht erfasst und weder Soll noch offen.
   ledgerStart?: string
   // Liegt die erste erfasste Mietzahlung in den letzten zehn Tagen des Vormonats von `ledgerStart` (Dauerauftrag zum
   // Monatsende, Integrationsdurchsicht 0.14): ihr Datum. Sie gilt als Miete des Monats `ledgerStart`.
   ledgerStartPaidOn?: string
-  // `ledgerStart` ist ein Monat, den eine erfasste Mietzahlung des Mietverhältnisses laut Verwendungszweck nennt (#911), nicht
-  // der Monat der ersten erfassten Zahlung. Fehlt sonst.
+  // `ledgerStart` ist ein Monat, den eine erfasste Mietzahlung des Mietverhältnisses laut Verwendungszweck nennt, nicht der
+  // Monat der ersten erfassten Zahlung: ein Monat davor (#911) oder der Folgemonat (#913). Fehlt sonst.
   ledgerStartNamed?: true
   // Die mit der Miete verrechnete Vergütung für Hauswarttätigkeiten im Jahr (#830); sie steckt schon in `paidYearCents`.
   // Fehlt ohne Vergütung.
