@@ -385,7 +385,7 @@ test('Tilgung nach § 366 BGB ohne Einfluss der Fälligkeit: dasselbe Mietverhä
 
 // #608: „Offene Monate als bezahlt erfassen“ über zufällige Bestände (Rückstand, Teilzahlung, Überzahlung, Rücklastschrift,
 // Monat laut Verwendungszweck, Beginn der Erfassung nach dem Mietbeginn).
-test('Monate als bezahlt erfassen: kein Monat bis M still offen, Rückstand steigt nie, Nachprüfung unabhängig von den Kennungen', () => {
+test('Monate als bezahlt erfassen: kein Monat bis M still offen, Rückstand steigt nie ungenannt, Nachprüfung unabhängig von den Kennungen', () => {
   let planned = 0
   let resolved = 0
   // Die Hälfte der Startwerte: Jeder Fall rechnet das Mietkonto dreimal.
@@ -423,7 +423,11 @@ test('Monate als bezahlt erfassen: kein Monat bis M still offen, Rückstand stei
           if (mo.sollCents <= 0 || mo.paidLaterOn || (mo.status !== 'open' && mo.status !== 'partial')) continue
           assert.ok(unresolved.has(month) || flagged, `${at}: ${month} still ${mo.status}`)
         }
-        if (m === lastMonth) assert.ok(after.arrearsCents <= before.arrearsCents, `${at}: Rückstand ${before.arrearsCents} → ${after.arrearsCents}`)
+        // Steigt der Rückstand, nennt der Plan es (#918: eine Rückzahlung vor dem bisherigen Beginn rückt ins Konto).
+        if (m === lastMonth && after.arrearsCents > before.arrearsCents) {
+          const own = plan.othersAffected.find((a) => a.tenancyId === tenancy.id && a.year === year)
+          assert.deepEqual(own && [own.beforeCents, own.afterCents], [before.arrearsCents, after.arrearsCents], `${at}: Rückstand ${before.arrearsCents} → ${after.arrearsCents} ohne Nennung`)
+        }
       }
     }
   }

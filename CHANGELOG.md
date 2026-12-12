@@ -51,6 +51,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   schon ohne Monat im Verwendungszweck. Das gilt nur für eine Zahlung in den letzten Tagen des Monats, wie beim
   Dauerauftrag; eine frühere Zahlung für den Folgemonat lässt den Januar offen. Wurde der Monat nach einer
   Zahlungserinnerung nachgezahlt, tragen Sie an dieser Zahlung den Monat ein.
+- „Monate als bezahlt erfassen“ mit einer Rückzahlung davor ([#918](https://github.com/speedone/mietfuchs/issues/918)):
+  Lag eine Rückzahlung an den Mieter vor dem bisherigen Beginn des Mietkontos, rückte sie mit den nachgetragenen Monaten
+  ins Konto, und der Rückstand stieg um ihren Betrag, ohne dass die Vorschau es nannte. Die Vorschau nennt das
+  Mietverhältnis jetzt mit dem Rückstand vorher und nachher.
 
 ## [0.22.0] – 2026-12-07
 ### Hinzugefügt
