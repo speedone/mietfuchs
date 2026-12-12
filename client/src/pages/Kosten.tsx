@@ -133,7 +133,7 @@ import { receiptCards, receiptName, type FolderFilter } from '../receipts'
 import { compareName } from '../../../shared/compareName.ts'
 import { receiptHref } from '../eInvoiceView'
 import InputVatField from '../components/InputVatField'
-import { EMPTY_INPUT_VAT_FORM, hasVatTenancyIn, nachtragenRows, showsInputVat, type NachtragenRow } from '../inputVatForm'
+import { CREDIT_HINT, EMPTY_INPUT_VAT_FORM, GROSS_AMOUNT_HINT, hasVatTenancyIn, NACHTRAGEN_NOTE, nachtragenRows, showsInputVat, type NachtragenRow } from '../inputVatForm'
 import UstNachtragen from '../components/UstNachtragen'
 
 // `tenancies` für die Einzelbeträge je Mietverhältnis (#94); ohne sie gibt es dort nur keine Felder.
@@ -992,6 +992,13 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
     }
   }, [dropsToInbox])
 
+  // #316 S1-4.3: Positionen des Zeitraums, die einen Mieter mit Umsatzsteuer treffen (Knopf „Umsatzsteuer nachtragen …“).
+  const vatTenancyIn = property ? hasVatTenancyIn(tenancies, allUnits, property.id) : null
+  const nachtragenAll = vatTenancyIn ? nachtragenRows(items, vatTenancyIn, period) : []
+  // #889: Gibt es darunter Positionen ohne Angabe, nennt das Feld im Formular den Weg dorthin.
+  const vatRowsMissing = nachtragenAll.some((r) => r.saved.inputVatCents === null)
+  const inputVatShown = !!form && !!vatTenancyIn && showsInputVat(vatTenancyIn, { serviceFrom: form.serviceFrom, serviceTo: form.serviceTo, ...(form.inputVatHad ? { inputVatCents: 0 } : {}) }, period)
+
   return (
     <>
       <PageHeader
@@ -1157,7 +1164,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
 
       <Card title={<>Kostenpositionen {label}</>} aside={(() => {
         // #316 S1-4.3: nur mit Positionen, die einen Mieter mit Umsatzsteuer treffen.
-        const rows = property ? nachtragenRows(items, hasVatTenancyIn(tenancies, allUnits, property.id), period) : []
+        const rows = nachtragenAll
         return rows.length > 0 ? <button className="btn secondary" onClick={() => setVatRows(rows)}>Umsatzsteuer nachtragen …</button> : undefined
       })()}>
         {vatRows && <UstNachtragen rows={vatRows} propertyId={propertyId ?? null} periodTo={period.to} onClose={() => setVatRows(null)} onSaved={async () => { await load() }} />}
@@ -1220,6 +1227,8 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
                   <td className="num" data-label="Betrag">
                     {fmtEuro(i.amountCents)}
                     {!!i.labor35aCents && <div className="muted">davon <Term id="labor35a">§35a-Lohn</Term>: {fmtEuro(i.labor35aCents)}</div>}
+                    {/* #889: die enthaltene Steuer wie der Lohnanteil; „keine“ (0) und ohne Angabe zeigen nichts. */}
+                    {!!i.inputVatCents && <div className="muted">darin <Term id="inputVat">Umsatzsteuer</Term>: {fmtEuro(i.inputVatCents)}</div>}
                     {/* #255 PR 3: das Zahlungsdatum für die Steuer, wenn eines eingetragen ist. */}
                     {i.paidOn && <div className="muted">bezahlt am {fmtDate(i.paidOn)}</div>}
                   </td>
@@ -1364,7 +1373,8 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
             )}
             </div>
             {/* #139: Eine Gutschrift senkt die Kosten des Jahres und wird verteilt wie eine Rechnung. */}
-            <Field label="Betrag €" required hint="Eine Gutschrift mit Minus eintragen, z. B. -54,00." {...formErrors.field('amount')}>
+            {/* #889: Erscheint das Feld zur Umsatzsteuer, sagt der Hinweis, dass der Betrag brutto ist (wie auf dem Beleg). */}
+            <Field label="Betrag €" required hint={inputVatShown ? `${GROSS_AMOUNT_HINT} ${CREDIT_HINT}` : CREDIT_HINT} {...formErrors.field('amount')}>
               <input value={form.amount} inputMode="decimal" onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="z. B. 480,00" />
             </Field>
             {/* Laienprobe B19: Welcher Betrag der Messdienstabrechnung gemeint ist, steht dort, wo er eingetragen wird; über die volle Breite. */}
@@ -1379,9 +1389,11 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
               <input value={form.labor35a} inputMode="decimal" onChange={(e) => setForm({ ...form, labor35a: e.target.value })} />
             </Field>
             {/* #316 S1-4.3: enthaltene Umsatzsteuer, nur im Objekt mit einem Mietverhältnis mit Umsatzsteuer im Zeitraum der Position. */}
-            {property && showsInputVat(hasVatTenancyIn(tenancies, allUnits, property.id), { serviceFrom: form.serviceFrom, serviceTo: form.serviceTo, ...(form.inputVatHad ? { inputVatCents: 0 } : {}) }, period) && (
+            {inputVatShown && (
               <InputVatField form={form.inputVat ?? EMPTY_INPUT_VAT_FORM} onChange={(inputVat) => setForm({ ...form, inputVat })} category={form.category} costKey={form.key} serviceTo={form.serviceTo || null} periodTo={period.to} field={formErrors.field('inputVat')} />
             )}
+            {/* #889: der Weg für ältere Positionen ohne Angabe, nur solange es welche gibt (dann steht der Knopf an der Karte). */}
+            {inputVatShown && vatRowsMissing && <p className="muted basis-full">{NACHTRAGEN_NOTE}</p>}
             {/* #830, Durchsicht M2: nur an der Rechnung für die Arbeit, die ein Mieter selbst erledigt, trägt er nicht mit. */}
             {(() => {
               const found = caretakerTenancies(form, units, tenancies, period)
