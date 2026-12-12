@@ -6,6 +6,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Betriebsstrom: Eine hinzugefügte Gerätezeile in der Karte „Betriebsstrom“ lässt sich wieder mit „Entfernen“ herausnehmen; die
+  Schätzung rechnet ohne sie. Die einzige Zeile bleibt stehen
+  ([#891](https://github.com/speedone/mietfuchs/issues/891)).
+
 ## [0.22.0] – 2026-12-07
 
 ### Hinzugefügt

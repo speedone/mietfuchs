@@ -115,6 +115,11 @@ export default function OperatingPowerCard({ plant, view, rules, items, onBooked
               <label className="field"><span>Stunden je Tag</span><input inputMode="decimal" value={d.hours} disabled={view.closed} onChange={(e) => setDevice(i, 'hours', e.target.value)} /></label>
               {/* P-K8: eigene Tage je Gerät, leer heißt die Heiztage. */}
               <label className="field"><span>Tage (leer: Heiztage)</span><input inputMode="numeric" value={d.days} disabled={view.closed} onChange={(e) => setDevice(i, 'days', e.target.value)} /></label>
+              {/* #891: Eine Zeile ohne Rückfrage entfernen (nichts gespeichert); die einzige bleibt, die Karte braucht ein Gerät. */}
+              {form.devices.length > 1 && (
+                <button type="button" className="btn ghost danger-ghost" disabled={view.closed} aria-label={`Gerät ${d.label.trim() || i + 1} entfernen`}
+                  onClick={() => setForm({ ...form, devices: form.devices.filter((_, k) => k !== i) })}>Entfernen</button>
+              )}
             </div>
           ))}
           <button type="button" className="btn secondary" disabled={view.closed} onClick={() => setForm({ ...form, devices: [...form.devices, { label: '', watts: '', hours: '', days: '' }] })}>+ weiteres Gerät</button>

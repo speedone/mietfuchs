@@ -163,3 +163,19 @@ test('7a: Ändern meldet die Karte an, Zurückstellen nimmt die Marke weg', () =
   fireEvent.click(screen.getByLabelText(/geschätzt nach Leistung und Heiztagen/))
   expect(hasOpenForm()).toBe(false)
 })
+
+// #891 a: Eine hinzugefügte Gerätezeile lässt sich wieder entfernen; die Summe rechnet ohne sie.
+test('#891: Gerätezeile entfernen, die Vorschau rechnet ohne sie; die einzige Zeile hat keinen Knopf', () => {
+  render(<OperatingPowerCard plant={plant} view={view} rules={CALENDAR_RULES} items={[strom]} onBooked={() => {}} />)
+  expect(screen.queryByRole('button', { name: /entfernen/i })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '+ weiteres Gerät' }))
+  const labels = screen.getAllByLabelText('Gerät')
+  expect(labels).toHaveLength(2)
+  fireEvent.change(labels[1]!, { target: { value: 'Warmwasserpumpe' } })
+  fireEvent.change(screen.getAllByLabelText(/Leistung \(W\)/)[1]!, { target: { value: '45' } })
+  fireEvent.change(screen.getAllByLabelText(/Stunden je Tag/)[1]!, { target: { value: '24' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Gerät Warmwasserpumpe entfernen' }))
+  expect(screen.getAllByLabelText('Gerät')).toHaveLength(1)
+  expect(screen.getByLabelText('Gerät')).toHaveProperty('value', 'Umwälzpumpe')
+  expect(screen.queryByRole('button', { name: /entfernen/i })).toBeNull()
+})
