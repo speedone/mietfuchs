@@ -254,6 +254,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Verrechnungen und Rückzahlungen ergeben den Stand; jede Buchung lässt sich dort ändern. Eine Verrechnung mit Mietrückstand oder Nachzahlung
    legt eine Zahlung im Mietkonto an; Eingang, Zinsen und Rückzahlung stehen weder im Mietkonto noch in der
    Steuerübersicht. Eine als Miete erfasste Kaution buchst du auf der Seite Steuer mit „Als Kaution umbuchen“ um.
+   Unter den Mietverhältnissen zeigt **„Kautionen ansehen“** (bei mehreren Objekten auch „Kautionen aller Objekte
+   ansehen“) alle Kautionen mit vereinbarter Höhe, Form, Eingängen, Zinsen, Verrechnungen und Rückzahlungen und dem Stand
+   heute, mit Summe je Objekt; ausgezogene Mieter, deren Kaution noch nicht abgerechnet ist, stehen vorn.
    Nach dem Auszug gibt es eine druckbare Aufstellung mit Einbehalt und dem, was auszuzahlen bleibt, und das
    Cockpit erinnert, solange noch Geld bei dir liegt.
    **Mieter mit Hauswarttätigkeiten**: Unter „Hauswarttätigkeiten des Mieters“ am Mietverhältnis trägst du ein, was der
