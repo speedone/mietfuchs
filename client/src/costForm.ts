@@ -17,7 +17,7 @@ import { targetOptions } from './heatingSelfForm'
 import { usageOf } from './types'
 import { selfActive } from '../../shared/heatingPeriod.ts'
 import { rentedWithin, tenancyRentedWithin } from '../../shared/unitUsage.ts'
-import { CREDIT_WITH_AMOUNTS, NEGATIVE_AMOUNT, costItemBody, euro, type CostItemBody, inBasis, pct, showsTaxUnitField, taxUnitOf, type BuildResult, type CostItemDraft } from '../../shared/costItem.ts'
+import { COST_NOTE_MAX, CREDIT_WITH_AMOUNTS, NEGATIVE_AMOUNT, costItemBody, euro, type CostItemBody, inBasis, pct, showsTaxUnitField, taxUnitOf, type BuildResult, type CostItemDraft } from '../../shared/costItem.ts'
 import { etwByStatement, lastExternalBasis, type KeyContext } from '../../shared/assessment.ts'
 import { calendarContext, calendarPeriod, calendarYearPeriod, spansTwoYears } from '../../shared/period.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
@@ -124,16 +124,18 @@ export type ItemForm = {
   deviceKind: EquipmentKind | ''
   keyAgreed: string[]
   deviceAgreement: '' | 'all' | 'some' | 'none'
+  // Notiz des Vermieters (#703), wie eingetippt; gesendet getrimmt, leer als `null`. Kommt mit der Übernahme ins Folgejahr.
+  note: string
 }
 
 type ProposedForm = Omit<ItemForm, 'proposed'>
 // Was nach dem Vorschlag eingegeben werden darf, ohne die späte Vorbelegung zu beenden: Betrag, Rechnungssteller, Beleg,
 // Daten (Leistungszeitraum, bezahlt am, Jahr der Zahlung; das Jahr belegt die Seite bei einer Heizperiode über zwei
-// Jahre selbst vor) und die Beschreibung, die man üblich gleich nach der Kostenart tippt. Jede andere Eingabe beendet sie
+// Jahre selbst vor), die Beschreibung, die man üblich gleich nach der Kostenart tippt, und die Notiz (#703, verteilt nichts). Jede andere Eingabe beendet sie
 // (Durchsicht M1): Sonst setzte ein später geladenes Vorjahr „nach Wohnfläche“, und schon getippte Einzelbeträge wären
 // unsichtbar. Bei einer breiten Kostenart (`BROAD_CATEGORIES`) bestimmt die Beschreibung den Vorschlag; dort beendet
 // auch sie die späte Vorbelegung, sonst änderte Tippen den Schlüssel.
-const FREE_AFTER_PROPOSAL: ReadonlySet<string> = new Set<keyof ItemForm>(['amount', 'vendor', 'invoiceFile', 'serviceFrom', 'serviceTo', 'paidOn', 'taxYear', 'description', 'proposed'])
+const FREE_AFTER_PROPOSAL: ReadonlySet<string> = new Set<keyof ItemForm>(['amount', 'vendor', 'invoiceFile', 'serviceFrom', 'serviceTo', 'paidOn', 'taxYear', 'description', 'note', 'proposed'])
 const isFreeAfterProposal = (field: string, category: string): boolean =>
   FREE_AFTER_PROPOSAL.has(field) && !(field === 'description' && BROAD_CATEGORIES.includes(category))
 export const withoutProposed = (form: ItemForm): ProposedForm => {
@@ -193,6 +195,7 @@ export const EMPTY_ITEM_FORM: ItemForm = {
   deviceKind: '',
   keyAgreed: [],
   deviceAgreement: '',
+  note: '',
 }
 
 // Formular aus einer gespeicherten Position füllen
@@ -206,6 +209,7 @@ export const COST_STALE_FIELDS: StaleFields = {
   labor35aCents: '§35a-Lohn',
   key: 'Umlageschlüssel',
   invoiceFile: 'Beleg',
+  note: 'Notiz',
 }
 
 export function itemToForm(i: CostItem): ItemForm {
@@ -256,6 +260,7 @@ export function itemToForm(i: CostItem): ItemForm {
     deviceKind: i.deviceKind ?? '',
     keyAgreed: i.keyAgreedTenancyIds ?? [],
     deviceAgreement: '',
+    note: i.note ?? '',
   }
 }
 
@@ -928,7 +933,7 @@ function draftOf(form: ItemForm, units: Unit[], tenancies: Tenancy[] | undefined
 // Belegbuchung und KI-Auswertung nie vorbelegen.
 // Dazu Bezugszähler und Rest (#98): die Angabe, wo das Formular sie zeigt (`showsMeterRest`), sonst `null`, das eine
 // gespeicherte entfernt.
-export type FormBody = CostItemBody & Partial<Pick<CostItem, 'inputVatCents' | 'inputVatByRate' | 'invoiceDate'>> & { spreadYears: SpreadYears | null; meterRest: MeterRest | null; roomSplit: RoomSplit | null; includesWater: boolean; doneByCaretaker: boolean }
+export type FormBody = CostItemBody & Partial<Pick<CostItem, 'inputVatCents' | 'inputVatByRate' | 'invoiceDate'>> & { spreadYears: SpreadYears | null; meterRest: MeterRest | null; roomSplit: RoomSplit | null; includesWater: boolean; doneByCaretaker: boolean; note: string | null }
 export function buildCostItemBody(form: ItemForm, units: Unit[], period: number | BillingPeriod, tenancies?: Tenancy[], plantEnergy?: HeatingEnergy): { error: string } | { body: FormBody } | { error: string, problems: Problem<'participants' | 'meterRest' | 'inputVat'>[] } {
   // Eine Jahreszahl ist das Kalenderjahr (Tests, Kalenderobjekt); sonst der gewählte Zeitraum (#208).
   const p = typeof period === 'number' ? calendarYearPeriod(period) : period
@@ -944,9 +949,29 @@ export function buildCostItemBody(form: ItemForm, units: Unit[], period: number 
   const vat = 'body' in result ? inputVatBody(form, result.body.amountCents) : {}
   if ('problem' in vat) return { error: vat.problem, problems: [{ field: 'inputVat', short: 'Bitte prüfen', text: vat.problem }] }
   return 'body' in result
-    ? { body: { ...vat, ...withSpread(withKeyAgreement(withContractAgreement(withOperatingPower(result.body, form, plantEnergy), form, units, tenancies, p), form, units, tenancies, p), form), meterRest: showsMeterRest(form) ? form.meterRest : null, roomSplit: form.key === 'meter' && form.roomSplit === 'persons' ? 'persons' : null, includesWater: showsIncludesWater(form) && form.includesWater, doneByCaretaker: isCaretakerTask(form.category) && form.doneByCaretaker } }
+    ? { body: { ...vat, ...withSpread(withKeyAgreement(withContractAgreement(withOperatingPower(result.body, form, plantEnergy), form, units, tenancies, p), form, units, tenancies, p), form), meterRest: showsMeterRest(form) ? form.meterRest : null, roomSplit: form.key === 'meter' && form.roomSplit === 'persons' ? 'persons' : null, includesWater: showsIncludesWater(form) && form.includesWater, doneByCaretaker: isCaretakerTask(form.category) && form.doneByCaretaker, note: noteBody(form) } }
     : result
 }
+
+// Die Notiz (#703): getrimmt, leer als `null`, das eine gespeicherte entfernt (der Server prüft die Länge, `readCostNote`).
+const noteBody = (form: Pick<ItemForm, 'note'>): string | null => form.note.trim() || null
+export { COST_NOTE_MAX }
+// Durchsicht #703, S2: Das Feld kürzt nichts still (kein `maxLength`). Ab 200 Zeichen vor der Grenze zählt es mit, darüber
+// steht ein Satz am Feld, und Speichern meldet es dort. Gezählt wird, was gesendet wird (getrimmt, wie `readCostNote`).
+const COST_NOTE_NEAR = COST_NOTE_MAX - 200
+const count = (n: number): string => n.toLocaleString('de-DE')
+export function costNoteCount(note: string): string | null {
+  const n = note.trim().length
+  return n < COST_NOTE_NEAR ? null : `${count(n)} von ${count(COST_NOTE_MAX)} Zeichen`
+}
+// `stored`: die gespeicherte Notiz. Eine zusammengefasste darf über der Grenze liegen (der Server kürzt nie); unverändert
+// mitgeschickt sperrt sie das Speichern nicht, wie `mergeCostItem` auf dem Server (Durchsicht #703, S1).
+export function costNoteProblems(note: string, stored: string | undefined): Problem<'note'>[] {
+  const text = note.trim()
+  if (text.length <= COST_NOTE_MAX || text === stored) return []
+  return [{ field: 'note', short: `Zu lang: ${count(text.length)} von ${count(COST_NOTE_MAX)} Zeichen`, text: `Notiz: Sie ist mit ${count(text.length)} Zeichen zu lang (höchstens ${count(COST_NOTE_MAX)}). Bitte kürzen Sie sie.` }]
+}
+export const COST_NOTE_HINT = 'Nur für Sie, etwa wie die Rechnung aufgeteilt ist oder wie sie nächstes Jahr zu buchen ist. Sie erscheint nicht in der Abrechnung und wird bei „Aus dem Vorjahr übernehmen“ mitgenommen.'
 
 // ---------- Enthaltene Umsatzsteuer (#316, S1-4.3) ----------
 // Ohne Angabe und ohne Gespeichertes kein Schlüssel: Eine Position ohne Umsatzsteuer wird gespeichert wie bisher.
@@ -1324,7 +1349,7 @@ export const paidOnTenDayHint = (form: Pick<ItemForm, 'paidOn' | 'category'>): b
 // Die Angaben der Kostenposition, die ein eigenes Feld haben, alle auf einmal (#346, Schritt 3, Durchsicht S1):
 // Beschreibung, Betrag (leer oder keine Zahl), Lohnanteil (dieselbe Regel wie in shared/costItem.ts) und Ziel.
 // `participants`: die Warum-Frage unter einer abgewählten Wohnung (#258).
-export type CostField = 'category' | 'description' | 'amount' | 'labor35a' | 'target' | 'participants' | 'meterRest' | 'inputVat'
+export type CostField = 'category' | 'description' | 'amount' | 'labor35a' | 'target' | 'participants' | 'meterRest' | 'inputVat' | 'note'
 export function costFieldProblems(form: { description: string; amount: string; labor35a: string; category: string }, target: { text: string; short: string } | null): Problem<CostField>[] {
   const problems: Problem<CostField>[] = []
   // Leer nur, wenn ein Beleg keine Kostenart nannte (#490 PR 3): Die Auswahl zeigt dann die leere Wahl.

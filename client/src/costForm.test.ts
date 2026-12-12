@@ -4,13 +4,13 @@ import type { Tenancy } from './types'
 import { settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo } from './costForm'
 import { amountsVatKeyHint, showsAmountsVat } from './costForm'
 import { OPERATING_PART_LABEL, OPERATING_POWER_KEPT } from '../../shared/operatingPower.ts'
-import { categoryChoices } from './costForm'
+import { categoryChoices, costNoteCount, costNoteProblems } from './costForm'
 import { CATEGORIES } from './types'
 import { GEWERBE_ONLY_CATEGORY } from '../../shared/categories.ts'
 import { HEATING_PART_OPTIONS, deductionTaxYear, generalChoices, withGeneralChoice, deductionChoiceOf, deductionChoices, itemToForm as itemToFormOf, OPERATING_POWER_OPTIONS, showsDeductionLink, showsOperatingPower, withDeductionChoice, withOperatingPower, buildCostItemBody as buildBody } from './costForm'
 import type { CostItem as CostItemOf } from './types'
 import { calendarPeriod, calendarYearPeriod, periodKey } from '../../shared/period.ts'
-import { euro } from '../../shared/costItem.ts'
+import { COST_NOTE_MAX, euro } from '../../shared/costItem.ts'
 import type { CostKey, Meter, MeterRest, MeterType, SplitPreviewPart, Unit } from './types'
 import { KEY_LABELS, matchCategory } from './types'
 import { CHIMNEY_SWEEP_QUESTION, chimneySweepPlants, chimneySweepQuestion, toCentralHeating } from './costForm'
@@ -1782,6 +1782,12 @@ describe('Vorschlag, dessen Grundlage nach der Wahl der Kostenart ankommt', () =
     const typed = { ...opened, amount: '1.200,00', vendor: 'Stadtwerke', invoiceFile: 'r.pdf', paidOn: '2025-03-01', serviceFrom: '2025-01-01', serviceTo: '2025-12-31', taxYear: '2025' }
     expect(withLateContext(typed, units, [], withPrior)).toMatchObject({ key: 'area', amount: '1.200,00', vendor: 'Stadtwerke', invoiceFile: 'r.pdf' })
   })
+  // Durchsicht #703, H4: Die Notiz verteilt nichts; wer sie gleich nach der Kostenart tippt, behält die späte Vorbelegung.
+  test('die Notiz beendet sie nicht', () => {
+    const opened = withCategory(form(), 'Heizung und Warmwasser', units, [], service)
+    const typed = { ...opened, note: 'Abrechnung des Messdienstes kommt im Mai' }
+    expect(withLateContext(typed, units, [], withPrior)).toMatchObject({ key: 'area', note: 'Abrechnung des Messdienstes kommt im Mai' })
+  })
   const water: Meter = { id: 'k', propertyId: 'p', name: 'KW a', unitId: 'a', type: 'kaltwasser', unit: 'm³' }
   test('späte Zähler: Kaltwasser an allen Wohnungen, unberührt wird „nach Verbrauch“', () => {
     const opened = withCategory(form(), 'Wasser/Abwasser', units, [], before)
@@ -1991,5 +1997,49 @@ describe('Zählertyp Kaltwasser samt Warmwasserzählern', () => {
     expect(costMeterTypeHint('kaltwasser', ['kaltwasser'])).toBeNull()
     expect(costMeterTypeHint('warmwasser', ['warmwasser'])).toBeNull()
     expect(costMeterTypeHint('', ['kaltwasser', 'warmwasser'])).toBeNull()
+  })
+})
+
+// Notiz an der Kostenposition (#703): ins Formular gelesen, getrimmt gesendet, leer als `null`, das eine gespeicherte
+// entfernt. Sie verteilt nichts.
+describe('Notiz (#703)', () => {
+  const stored: CostItemOf = { id: 'n1', propertyId: 'objekt-1', period: calendarPeriod(2025), category: 'Grundsteuer', description: 'Grundsteuer 2025', amountCents: 48000, key: 'area', note: 'Bescheid kommt im März' }
+  test('ins Formular gelesen, ohne Notiz leer', () => {
+    expect(itemToForm(stored).note).toBe('Bescheid kommt im März')
+    expect(itemToForm({ ...stored, note: undefined }).note).toBe('')
+    expect(EMPTY_ITEM_FORM.note).toBe('')
+  })
+  test('getrimmt gesendet, leer oder nur Leerzeichen als null', () => {
+    const body = (note: string) => {
+      const r = buildCostItemBody(form({ note }), UNITS, 2025)
+      if (!('body' in r)) return expect.unreachable(r.error)
+      return r.body.note
+    }
+    expect(body('  2/3 Haus A,\n1/3 Haus B  ')).toBe('2/3 Haus A,\n1/3 Haus B')
+    expect(body('')).toBeNull()
+    expect(body('   ')).toBeNull()
+  })
+  test('die Grenze steht für beide Seiten an einer Stelle', () => {
+    expect(COST_NOTE_MAX).toBe(2000)
+  })
+  // Durchsicht #703, S2: Nichts wird still gekürzt. Nahe der Grenze zählt das Feld mit, darüber meldet es sich mit Satz.
+  // Eine gespeicherte Notiz über der Grenze (zusammengefasst) sperrt das Speichern nicht, solange sie unverändert bleibt.
+  test('Zähler erst nahe der Grenze, mit deutschen Zahlen', () => {
+    expect(costNoteCount('a'.repeat(1799))).toBeNull()
+    expect(costNoteCount('a'.repeat(1950))).toBe('1.950 von 2.000 Zeichen')
+    expect(costNoteCount(`  ${'a'.repeat(1950)}  `)).toBe('1.950 von 2.000 Zeichen')
+    expect(costNoteCount('a'.repeat(2050))).toBe('2.050 von 2.000 Zeichen')
+  })
+  test('über der Grenze ein Fehler am Feld, bis zur Grenze keiner', () => {
+    expect(costNoteProblems('a'.repeat(2000), undefined)).toEqual([])
+    expect(costNoteProblems(`${'a'.repeat(2000)}   `, undefined)).toEqual([])
+    const [problem, ...rest] = costNoteProblems('a'.repeat(2050), undefined)
+    expect(rest).toEqual([])
+    expect(problem).toEqual({ field: 'note', short: 'Zu lang: 2.050 von 2.000 Zeichen', text: 'Notiz: Sie ist mit 2.050 Zeichen zu lang (höchstens 2.000). Bitte kürzen Sie sie.' })
+  })
+  test('eine gespeicherte Notiz über der Grenze bleibt speicherbar, solange sie unverändert ist', () => {
+    const merged = 'a'.repeat(3002)
+    expect(costNoteProblems(merged, merged)).toEqual([])
+    expect(costNoteProblems(`${merged}b`, merged)).toHaveLength(1)
   })
 })

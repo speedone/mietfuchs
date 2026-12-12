@@ -364,6 +364,76 @@ test('Ein Teil mit Beleg, der ganz zum stehenden Teil kommt, gibt den Beleg an i
   })
 })
 
+// Notiz an der Kostenposition (#703): Sie verteilt nichts und verhindert das Zusammenfassen nicht. Kommt ein Teil ganz
+// zum stehenden, geht seine Notiz nicht verloren: Hat der stehende keine, bekommt er sie; haben beide verschiedene, stehen
+// beide da, die des stehenden zuerst.
+for (const [was, stehendeNotiz, bewegteNotiz, erwartet] of [
+  ['nur am bewegten Teil', undefined, 'Bescheid Haus B', 'Bescheid Haus B'],
+  ['nur am stehenden Teil', 'Bescheid Haus A', undefined, 'Bescheid Haus A'],
+  ['an beiden gleich', 'Bescheid', 'Bescheid', 'Bescheid'],
+  ['an beiden verschieden', 'Bescheid Haus A', 'Bescheid Haus B', 'Bescheid Haus A\n\nBescheid Haus B'],
+] as const) {
+  test(`#703: Notiz ${was}: zusammengefasst, keine geht verloren`, async () => {
+    await withDatabase(async (opened) => {
+      await change(opened, MAI_AB_2025)
+      const teile = await opened.write((db) => saveCostItemSplit(db, P, { ...grundsteuer, taxYear: 2025 }, null, ids))
+      const stehend = teile.find((c) => c.period === '2025-01') ?? assert.fail('kein Teil 2025-01')
+      const bewegt = teile.find((c) => c.period === '2025-05') ?? assert.fail('kein Teil 2025-05')
+      await opened.write(async (db) => {
+        await db.update(costItems).set({ note: stehendeNotiz ?? null }).where(eq(costItems.id, stehend.id))
+        await db.update(costItems).set({ note: bewegteNotiz ?? null }).where(eq(costItems.id, bewegt.id))
+      })
+      await change(opened, KALENDER)
+      assert.deepEqual((await items(opened)).map((c) => [c.id, c.amountCents, c.note]), [[stehend.id, 36500, erwartet]])
+    })
+  })
+}
+
+// Durchsicht #703, H3: Schon angehängt ist eine Notiz, die genau so schon dasteht, nicht ein Absatz einer anderen. Drei
+// Teile kommen zum stehenden; eine Notiz, die zufällig einem Absatz der stehenden gleicht, ist eine eigene und bleibt.
+const ZWEI_WECHSEL_2025: PeriodRules = { startMonth: 1, changes: ['2025-05', '2025-09'] }
+for (const [was, notizen, erwartet] of [
+  ['A, B, A', ['A', 'B', 'A'], 'A\n\nB'],
+  ['Absatz gleicht einer anderen Notiz', ['Bescheid Haus A\n\nZahlung per Lastschrift', 'Zahlung per Lastschrift', 'Bescheid Haus A\n\nZahlung per Lastschrift'],
+    'Bescheid Haus A\n\nZahlung per Lastschrift\n\nZahlung per Lastschrift'],
+] as const) {
+  test(`Durchsicht #703, H3: drei Teile mit Notizen (${was}), jede verschiedene genau einmal`, async () => {
+    await withDatabase(async (opened) => {
+      await change(opened, ZWEI_WECHSEL_2025)
+      const teile = await opened.write((db) => saveCostItemSplit(db, P, { ...grundsteuer, taxYear: 2025 }, null, ids))
+      const reihe = ['2025-01', '2025-05', '2025-09'].map((k) => teile.find((c) => c.period === k) ?? assert.fail(`kein Teil ${k}`))
+      await opened.write(async (db) => {
+        for (const [i, teil] of reihe.entries()) await db.update(costItems).set({ note: notizen[i] ?? null }).where(eq(costItems.id, teil.id))
+      })
+      await change(opened, KALENDER)
+      assert.deepEqual((await items(opened)).map((c) => [c.id, c.amountCents, c.note]), [[reihe[0]?.id, 36500, erwartet]])
+    })
+  })
+}
+
+// Durchsicht #703, S1: Zusammengefasst darf die Notiz über der Grenze liegen (gekürzt wird nie). Ein Speichern, das sie
+// unverändert mitschickt, etwa nur mit neuem Betrag, gelingt; erst eine geänderte Notiz wird gegen die Grenze geprüft.
+test('Durchsicht #703, S1: zusammengefasste Notiz über der Grenze sperrt das Speichern nicht, solange sie unverändert bleibt', async () => {
+  await withDatabase(async (opened) => {
+    await change(opened, MAI_AB_2025)
+    const teile = await opened.write((db) => saveCostItemSplit(db, P, { ...grundsteuer, taxYear: 2025 }, null, ids))
+    const stehend = teile.find((c) => c.period === '2025-01') ?? assert.fail('kein Teil 2025-01')
+    const bewegt = teile.find((c) => c.period === '2025-05') ?? assert.fail('kein Teil 2025-05')
+    await opened.write(async (db) => {
+      await db.update(costItems).set({ note: 'a'.repeat(1500) }).where(eq(costItems.id, stehend.id))
+      await db.update(costItems).set({ note: 'b'.repeat(1500) }).where(eq(costItems.id, bewegt.id))
+    })
+    await change(opened, KALENDER)
+    const [zusammen] = await items(opened)
+    const notiz = zusammen?.note ?? assert.fail('keine Notiz')
+    assert.equal(notiz.length, 3002)
+    await opened.write((db) => updateEntity(db, 'costItems', stehend.id, { amountCents: 40000, note: notiz }))
+    const [danach] = await items(opened)
+    assert.deepEqual([danach?.amountCents, danach?.note], [40000, notiz])
+    await assert.rejects(opened.write((db) => updateEntity(db, 'costItems', stehend.id, { note: `${notiz}!` })), /zu lang/)
+  })
+})
+
 // Durchsicht von PR 2 zu #455, M1: Zusammengefasst wird nur, was danach gleich verteilt würde. Ist der stehende Teil
 // einzeln berichtigt (anderer Schlüssel, andere Teilnehmer), verteilte er den hinzukommenden Anteil anders als die
 // Rechnung, aus der er stammt; das verschöbe Geld zwischen Mietern, ohne dass jemand es gewählt hat (§ 556a BGB: die

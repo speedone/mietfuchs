@@ -1,5 +1,5 @@
 // „Aus dem Vorjahr übernehmen“ (#141): Die Positionen des Vorjahres desselben Objekts werden zur
-// Vorlage für das gewählte Jahr. Mit kommen Kostenart, Beschreibung (Jahreszahl ersetzt),
+// Vorlage für das gewählte Jahr. Mit kommen Kostenart, Beschreibung (Jahreszahl ersetzt), Notiz (#703),
 // Rechnungssteller und der Schlüssel samt Angaben; leer bleiben der Betrag, der §35a-Anteil und die
 // Kosten der Gemeinschaft, denn das sind die Zahlen des Jahres. Kein Beleg.
 //
@@ -10,7 +10,7 @@
 import type { BillingPeriod, CostItem, PeriodKey, PeriodRules, Tenancy, Unit } from './types'
 import { statedOutflowYear } from '../../shared/paidOn.ts'
 import { EMPTY_INPUT_VAT_FORM } from './inputVatForm'
-import { buildCostItemBody, fmtPct, itemToForm, type BuildResult, type ItemForm } from './costForm'
+import { buildCostItemBody, fmtPct, itemToForm, type FormBody, type ItemForm } from './costForm'
 import { replaceYear } from '../../shared/allocation.ts'
 import { normalizedText, sameCostCandidates } from '../../shared/duplicates.ts'
 import { calendarContext, formatDayRange, periodLabel, spansTwoYears, type PeriodContext } from '../../shared/period.ts'
@@ -274,14 +274,14 @@ export function carryOverForm(row: CarryRow): ItemForm {
 // `period`: der Zeitraum, in den übernommen wird (#208); eine Jahreszahl ist das Kalenderjahr.
 // Der Rumpf einer Übernahme; bei einer Heizposition mit eigener Heizperiode dazu die Anlage.
 // `spreadYears: null` (#262, E-9): Die Verteilung nach § 82b EStDV gilt je Aufwand, eine Übernahme ist ein neuer.
-export type CarryBody = { body: Extract<BuildResult, { body: unknown }>['body'] & { heatingPlantId?: string; spreadYears: null } } | { error: string }
+export type CarryBody = { body: FormBody & { heatingPlantId?: string; spreadYears: null } } | { error: string }
 
 export function carryOverBody(row: CarryRow, units: Unit[], period: number | BillingPeriod, tenancies?: Tenancy[]): CarryBody {
   const built = carryOverBuilt(row, units, period, tenancies)
   return 'error' in built ? built : { body: { ...built.body, spreadYears: null } }
 }
 
-function carryOverBuilt(row: CarryRow, units: Unit[], period: number | BillingPeriod, tenancies?: Tenancy[]): { body: Extract<BuildResult, { body: unknown }>['body'] & { heatingPlantId?: string } } | { error: string } {
+function carryOverBuilt(row: CarryRow, units: Unit[], period: number | BillingPeriod, tenancies?: Tenancy[]): { body: FormBody & { heatingPlantId?: string } } | { error: string } {
   if (row.formReason) return { error: row.formReason }
   if (!row.inline) return { error: 'Einzelbeträge je Mieter bitte im Formular eintragen („Im Formular öffnen“).' }
   if (!row.amount.trim()) return { error: 'Betrag fehlt.' }

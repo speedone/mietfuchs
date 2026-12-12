@@ -20,7 +20,7 @@ const UNITS: Unit[] = [
 const YEAR = new Date().getFullYear() - 1
 const PREV = YEAR - 1
 const ITEMS: CostItem[] = [
-  { id: 'a', propertyId: 'objekt-1', period: calendarPeriod(PREV), category: 'Müllabfuhr', description: `Müllabfuhr ${PREV}`, vendor: 'Stadtwerke', amountCents: 36000, key: 'units', participantUnitIds: ['u1'], invoiceFile: 'muell.pdf' },
+  { id: 'a', propertyId: 'objekt-1', period: calendarPeriod(PREV), category: 'Müllabfuhr', description: `Müllabfuhr ${PREV}`, vendor: 'Stadtwerke', amountCents: 36000, key: 'units', participantUnitIds: ['u1'], invoiceFile: 'muell.pdf', note: 'Gebührenbescheid kommt im Februar' },
   { id: 'b', propertyId: 'objekt-1', period: calendarPeriod(PREV), category: 'Hauswart', description: 'Hauswart laut Hausgeldabrechnung', amountCents: 48000, key: 'external', externalBasis: { measure: 'mea', total: 1000, totalCents: 4800000 } },
   // Durchsicht: schon im Jahr erfasst, vereinbarte Anteile, Direktzuordnung
   { id: 'c', propertyId: 'objekt-1', period: calendarPeriod(PREV), category: 'Grundsteuer', description: `Grundsteuer ${PREV}`, amountCents: 60000, key: 'area' },
@@ -262,4 +262,16 @@ test('Mieterwechsel (#258): die Zeile der Übernahme nennt nur, wer übernommen 
   } finally {
     ITEMS.pop()
   }
+})
+
+// Notiz an der Kostenposition (#703): In der Liste der Übernahme steht sie zum Lesen da, und sie kommt mit.
+test('#703: Aus dem Vorjahr übernehmen zeigt die Notiz der Vorlage und nimmt sie mit', async () => {
+  await openCarry()
+  const cell = screen.getByLabelText(`Betrag ${YEAR} für Müllabfuhr ${YEAR}`).closest('tr') as HTMLElement
+  expect(within(cell).getByText('Notiz', { selector: 'summary' })).toBeTruthy()
+  expect(within(cell).getByText('Gebührenbescheid kommt im Februar')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText(`Betrag ${YEAR} für Müllabfuhr ${YEAR}`), { target: { value: '380,00' } })
+  fireEvent.click(anlegenButton())
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]?.body).toMatchObject({ description: `Müllabfuhr ${YEAR}`, note: 'Gebührenbescheid kommt im Februar' })
 })

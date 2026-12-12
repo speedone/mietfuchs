@@ -167,10 +167,10 @@ type Split = { item: CostItem; parts: ServicePart[]; family?: CostItem[]; standi
 
 // Felder, die beim Zusammenfassen nicht zählen (#455, M1): je Teil gesetzt (`part` in SPLIT_FIELDS), in einer Quelle
 // gleich (Objekt, Leistungszeitraum, Quelle), schon geprüft (Zahlungsdatum) oder ohne Einfluss auf die Verteilung
-// (Rechnungssteller, Beleg; den Beleg übernimmt der stehende Teil, `heir`). Jedes übrige Feld, auch ein neues, muss
-// gleich sein: Schlüssel, Teilnehmer, Direktzuordnung, Zählertyp, vereinbarte Anteile, nicht vereinbart, Einzelbeträge,
-// Gemeinschaftsabrechnung, Heizung und Betriebsstrom.
-const MERGE_IGNORED = new Set<string>(['propertyId', 'serviceFrom', 'serviceTo', 'sourceId', 'paidOn', 'vendor', 'invoiceFile'])
+// (Rechnungssteller, Beleg, Notiz #703; Beleg und Notiz übernimmt der stehende Teil, `rewriteCostItemFamily`). Jedes
+// übrige Feld, auch ein neues, muss gleich sein: Schlüssel, Teilnehmer, Direktzuordnung, Zählertyp, vereinbarte Anteile,
+// nicht vereinbart, Einzelbeträge, Gemeinschaftsabrechnung, Heizung und Betriebsstrom.
+const MERGE_IGNORED = new Set<string>(['propertyId', 'serviceFrom', 'serviceTo', 'sourceId', 'paidOn', 'vendor', 'invoiceFile', 'note'])
 const ALLOCATION_FIELDS = (Object.keys(SPLIT_FIELDS) as (keyof typeof SPLIT_FIELDS)[])
   .filter((f) => SPLIT_FIELDS[f] !== 'part' && !MERGE_IGNORED.has(f))
 

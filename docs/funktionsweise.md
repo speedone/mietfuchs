@@ -82,7 +82,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Gutschrift wird mit Minus eingetragen. Die Zuführung zur Erhaltungsrücklage einer
    Eigentümergemeinschaft hat eine eigene Kostenart, weil sie steuerlich erst bei Verwendung zählt.
    „Aus dem Vorjahr übernehmen“ legt die Positionen des Vorjahres mit Kostenart, Beschreibung,
-   Rechnungssteller und Umlageschlüssel neu an; du trägst je Zeile nur den neuen Betrag ein.
+   Rechnungssteller, Umlageschlüssel und Notiz neu an; du trägst je Zeile nur den neuen Betrag ein.
+   In der **Notiz** einer Position hältst du fest, wie die Rechnung hergeleitet ist oder nächstes
+   Jahr zu buchen ist; sie erscheint nicht in der Abrechnung.
    Eine neue Position bekommt den Schlüssel, den dieselbe Kostenart im Vorjahr hatte, und weicht
    sie davon ab, weisen Formular und Abrechnung darauf hin. Eine Reparatur („Nicht umlagefähig“)
    lässt sich für die Steuer einer Einheit zuordnen.

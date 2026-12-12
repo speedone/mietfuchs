@@ -1478,6 +1478,9 @@ export const costItems = sqliteTable(
     inputVatCents: integer('input_vat_cents'),
     inputVatByRate: text('input_vat_by_rate'),
     invoiceDate: text('invoice_date'),
+    // Notiz des Vermieters (Discussion #703, Schritt 0137): NULL heißt keine. Die Länge prüft das Repository
+    // (`COST_NOTE_MAX`); eine Bedingung hier hätte die ganze Tabelle neu bauen lassen, für eine Angabe, die nichts verteilt.
+    note: text('note'),
   },
   (t) => [
     // Der einzige Filter, den der Schnappschuss wirklich setzt: die Kostenpositionen eines
