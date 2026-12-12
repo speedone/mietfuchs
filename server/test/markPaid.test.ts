@@ -343,3 +343,75 @@ test('#888: pünktliche Teilzahlung und Rest später: mit Häkchen kein Plan', (
   assert.deepEqual(p.payments, plan(s, '2025-05-01', ['a'], '2025-03').payments)
   assert.deepEqual(p.payments.map((x) => [x.month, x.amountCents]), [['2025-03', 20000]])
 })
+
+// #911: Die erste erfasste Mietzahlung (10.02.) nennt im Verwendungszweck den Januar, der Februar fehlt. Ein ausdrücklich
+// genannter Monat fällt nicht still aus der Erfassung: Das Konto des Mietverhältnisses beginnt mit ihm, solange er im
+// Mietverhältnis liegt und unmittelbar an den Beginn der Erfassung grenzt.
+const ISSUE_911_TODAY = '2026-01-20'
+const MAR_DEC_2025 = Array.from({ length: 10 }, (_, i) => `2025-${String(i + 3).padStart(2, '0')}`)
+const issue911 = (extra: SnapshotPayment[] = [], year = 2025): Snapshot => snapshot([tenancy('a')], [
+  pay('a', '2025-02-10', 80000, { designatedMonth: '2025-01' }),
+  ...MAR_DEC_2025.map((m) => pay('a', `${m}-03`, 80000, { designatedMonth: m })),
+  ...extra,
+], year)
+const rowOf = (l: RentLedger, id = 'a') => l.rows.find((r) => r.tenancyId === id) ?? assert.fail(`keine Zeile ${id}`)
+// Saldo des Jahres und des Folgejahres (Januar 2026 unbezahlt, also ohne Guthaben nicht gedeckt).
+const assertBalanced = (with2025: Snapshot, with2026: Snapshot): void => {
+  const y2025 = rowOf(rentLedger(with2025, { asOf: ISSUE_911_TODAY }))
+  assert.deepEqual(y2025.months.map((m) => m.status), Array(12).fill('paid'))
+  assert.equal(y2025.closingBalanceCents, 0, 'kein Guthaben im Jahr der Lücke')
+  assert.equal(y2025.arrearsCents, 0)
+  assert.equal(y2025.designatedOutside, undefined, 'die Zahlung für Januar zählt für den Januar')
+  const y2026 = rowOf(rentLedger(with2026, { asOf: ISSUE_911_TODAY }))
+  assert.equal(y2026.openingBalanceCents, 0, 'kein Guthaben im Folgejahr')
+  assert.equal(y2026.months[0]?.paidCents, 0, 'der Januar 2026 ist nicht aus einem Guthaben bezahlt')
+}
+
+test('#911: Februar über „Monate als bezahlt erfassen“ nachgetragen, danach ist das Mietkonto ausgeglichen, auch im Folgejahr', () => {
+  const p = plan(issue911(), ISSUE_911_TODAY, ['a'], '2025-12')
+  assert.deepEqual(months(p.payments), [['a', '2025-02', '2025-02-05', 80000]])
+  assert.deepEqual(p.unresolved, [])
+  assert.deepEqual(p.othersAffected, [])
+  assertBalanced(withPlan(issue911(), p.payments), withPlan(issue911([], 2026), p.payments))
+})
+
+test('#911: Februar von Hand angelegt, mit und ohne Monat laut Verwendungszweck: ausgeglichen', () => {
+  for (const over of [{ designatedMonth: '2025-02' }, {}]) {
+    const feb = pay('a', '2025-02-03', 80000, over)
+    assertBalanced(issue911([feb]), issue911([feb], 2026))
+  }
+})
+
+test('#911: ohne den nachgetragenen Februar zählt die Zahlung für Januar, der Februar ist offen und wird angeboten', () => {
+  const row = rowOf(rentLedger(issue911(), { asOf: ISSUE_911_TODAY }))
+  assert.deepEqual(row.months.slice(0, 2).map((m) => [m.status, m.paidCents]), [['paid', 80000], ['open', 0]])
+  assert.equal(row.ledgerStart, undefined, 'das Konto beginnt mit dem Mietverhältnis im Januar')
+  assert.equal(row.closingBalanceCents, -80000)
+})
+
+test('#911: ein anderes Mietverhältnis im Objekt beginnt die Erfassung nicht mit dem genannten Monat', () => {
+  const b = tenancy('b')
+  const bPayments = ['02', ...MAR_DEC_2025.map((m) => m.slice(5))].map((m) => pay('b', `2025-${m}-03`, 80000))
+  const s = issue911()
+  const both = rentLedger({ ...snapshot([tenancy('a'), b], [...s.payments, ...bPayments]) }, { asOf: ISSUE_911_TODAY })
+  const alone = rentLedger(snapshot([b], bPayments), { asOf: ISSUE_911_TODAY })
+  assert.deepEqual(rowOf(both, 'b'), rowOf(alone, 'b'))
+  assert.equal(rowOf(both, 'b').months[0]?.status, 'notRecorded')
+  assert.equal(rowOf(both, 'a').months[0]?.status, 'paid')
+})
+
+test('#911: ein genannter Monat vor dem Beginn des Mietverhältnisses oder mit Lücke zum Beginn der Erfassung bleibt wie bisher', () => {
+  // Vor dem Beginn (krumm, nicht kaputt): wirkt wie keine Bestimmung und steht in designatedOutside.
+  const late = tenancy('a', { start: '2025-02-01', prepayments: [{ from: '2025-02', monthlyCents: 20000 }], baseRents: [{ from: '2025-02', monthlyCents: 60000 }] })
+  const before = pay('a', '2025-03-10', 80000, { designatedMonth: '2025-01' })
+  const r1 = rowOf(rentLedger(snapshot([late], [before]), { asOf: '2025-03-20' }))
+  assert.equal(r1.ledgerStart, '2025-03-01')
+  assert.deepEqual(r1.designatedOutside, [before.id])
+  assert.deepEqual(r1.months.slice(1, 3).map((m) => m.status), ['notRecorded', 'paid'])
+  // Mit Lücke: Der Februar ist nicht erfasst und nicht genannt; offen wird er nicht.
+  const gap = pay('a', '2025-03-10', 80000, { designatedMonth: '2025-01' })
+  const r2 = rowOf(rentLedger(snapshot([tenancy('a')], [gap]), { asOf: '2025-03-20' }))
+  assert.equal(r2.ledgerStart, '2025-03-01')
+  assert.deepEqual(r2.designatedOutside, [gap.id])
+  assert.deepEqual(r2.months.slice(0, 3).map((m) => m.status), ['notRecorded', 'notRecorded', 'paid'])
+})

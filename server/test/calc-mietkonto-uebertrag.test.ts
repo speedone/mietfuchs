@@ -350,10 +350,26 @@ test('Durchsicht Befund 3: ein Zeitraum, der vor die Erfassung reicht, gilt dort
 })
 
 test('Durchsicht Nebenbefund: ein Monat laut Verwendungszweck vor dem Beginn der Erfassung wird genannt', () => {
-  // Erfassung ab Januar 2025, die Zahlung nennt Dezember 2024: im Mietverhältnis, aber vor dem Mietkonto.
-  const p = pay('2025-02-03', 80000, { designatedMonth: '2024-12' })
+  // Erfassung ab Januar 2025, die Zahlung nennt November 2024: im Mietverhältnis, aber vor dem Mietkonto und mit dem nicht
+  // genannten Dezember dazwischen (#911: nur ein unmittelbar angrenzender Monat verlängert das Konto).
+  const p = pay('2025-02-03', 80000, { designatedMonth: '2024-11' })
   const r = rowOf(ledger({ tenancies: [since2020()], payments: [...monthly('2025-01', '2025-01'), p] }, 2025, { asOf: '2025-03-01' }))
   assert.deepEqual(r.designatedOutside, [p.id])
+  assert.equal(r.ledgerStart, '2025-01-01')
+  assert.equal(r.ledgerStartNamed, undefined, 'das Konto beginnt mit der ersten erfassten Zahlung, nicht mit dem genannten Monat')
+})
+
+test('#911: ein genannter Monat unmittelbar vor dem Beginn der Erfassung beginnt das Konto des Mietverhältnisses', () => {
+  // Die Zahlung nennt Dezember 2024 und zählt für ihn, nicht als Vorauszahlung auf spätere Monate.
+  const p = pay('2025-02-03', 80000, { designatedMonth: '2024-12' })
+  const r = rowOf(ledger({ tenancies: [since2020()], payments: [...monthly('2025-01', '2025-01'), p] }, 2025, { asOf: '2025-03-01' }))
+  assert.equal(r.designatedOutside, undefined)
+  assert.equal(r.ledgerStart, '2024-12-01')
+  assert.equal(r.ledgerStartNamed, true, 'die Anzeige sagt, dass der Beginn ein genannter Monat ist')
+  // Am 01.01. war der Dezember offen, am 03.02. für ihn bezahlt; offen bleibt eine Monatsmiete (die Zahlung vom 03.01. ohne
+  // Monat tilgte zuerst die älteren Vorauszahlungen, § 366 Abs. 2 BGB), kein Guthaben.
+  assert.equal(r.openingBalanceCents, -80000)
+  assert.equal(r.arrearsCents, 80000)
 })
 
 // Integrationsdurchsicht 0.14 (M1): Dauerauftrag zum Monatsende für den Folgemonat, erste erfasste Zahlung am 30.12.2023. Das
@@ -377,6 +393,17 @@ test('Geführt ab: erste Zahlung in den letzten zehn Tagen eines Monats, Mietver
   const d2024 = rowOf(ledger({ tenancies: [t], payments: own }, 2024, { asOf: '2026-03-01' }))
   assert.equal(d2024.ledgerStart, '2023-12-01')
   assert.equal(d2024.ledgerStartPaidOn, undefined)
+  assert.equal(d2024.ledgerStartNamed, undefined, 'der eigene Monat der ersten Zahlung ist kein Beginn aus einem genannten Monat')
+})
+
+test('#911: Mietverhältnis seit 2020, erste Zahlung am 10.02.2025 „Januar“: geführt ab Januar, aus dem genannten Monat', () => {
+  const payments = [pay('2025-02-10', 80000, { designatedMonth: '2025-01' }), ...monthsBetween('2025-03', '2025-12').map((m) => pay(`${m}-03`, 80000, { designatedMonth: m }))]
+  const r = rowOf(ledger({ tenancies: [since2020()], payments }, 2025, { asOf: '2026-01-20' }))
+  assert.equal(r.ledgerStart, '2025-01-01')
+  assert.equal(r.ledgerStartNamed, true)
+  assert.equal(r.ledgerStartPaidOn, undefined)
+  assert.equal(monthOf(r, 1).status, 'paid')
+  assert.equal(monthOf(r, 2).status, 'open')
 })
 
 // Durchsicht des Zweigs (S1 bis S4): Die Verschiebung des Beginns wird je Mietverhältnis entschieden, nach seiner ersten
