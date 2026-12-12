@@ -861,6 +861,10 @@ export type RentLedgerRow = {
   // `ledgerStart` ist der erste Monat, dessen Miete ganz mit der Vergütung für Hauswarttätigkeiten verrechnet ist (#915):
   // Das Konto reicht über solche Monate vor der ersten Überweisung zurück, aber nicht bis zum Mietbeginn. Fehlt sonst.
   ledgerStartOffset?: true
+  // `ledgerStart` ist der Folgemonat, weil jede Mietzahlung im ersten erfassten Monat des Objekts nach der Regel zum
+  // Dauerauftrag die Miete dieses Monats ist (#925), das Mietverhältnis selbst aber im ersten Monat nichts gezahlt hat:
+  // das Datum der ersten Zahlung des Objekts, für den Satz an der Zeile. Fehlt sonst.
+  ledgerStartObjectPaidOn?: string
   // Die mit der Miete verrechnete Vergütung für Hauswarttätigkeiten im Jahr (#830); sie steckt schon in `paidYearCents`.
   // Fehlt ohne Vergütung.
   caretakerOffsetCents?: number

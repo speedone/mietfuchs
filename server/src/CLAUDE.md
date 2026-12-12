@@ -2756,7 +2756,12 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   auch bei den übrigen; sonst stand ein Mieter ohne Buchung in M mit M im Rückstand, nur weil ein anderer früh überwiesen
   hat. Dafür nehmen `ledgerStartOf`, `ledgerStart`, `ledgerTenancy`, `caretakerOffsets` und `designationChangesNothing`
   die Mietverhältnisse des Objekts mit. Vorsichtig: Eine Zahlung ohne Mietverhältnis, ein unbekanntes Mietverhältnis und
-  ein Mietverhältnis, das in M endet, halten M geführt. `recordingStart` selbst bleibt M (`fromPayment` gilt weiter).
+  ein Mietverhältnis, das in M endet, halten M geführt. **Nur, wenn die Miete des übrigen Mietverhältnisses für M vor der
+  ersten Zahlung des Objekts fällig war** (Durchsicht M1, K4): Es begann vor M und zahlt zu Beginn des Monats
+  (`dueEarlyInMonth`, wie die Regel je Mietverhältnis). Ein Altvertrag mit Miete nach Ablauf zahlt M erst in M + 1, ohne M
+  stand nach dem Auszug ein Guthaben von einer Monatsmiete; ein Einzug in M behält seinen angebrochenen Monat. Die Zeile
+  trägt `ledgerStartObjectPaidOn` (Tag der ersten Zahlung des Objekts), die Oberfläche nennt ihn statt „erste erfasste
+  Mietzahlung“. `recordingStart` selbst bleibt M (`fromPayment` gilt weiter).
   **Genannte Monate vor dem Beginn** (#911, `withNamedMonths`, nach der Regel zum Dauerauftrag): Nennt eine eigene positive
   Mietzahlung laut Verwendungszweck den Monat unmittelbar vor dem Beginn des Kontos und liegt er im Mietverhältnis, beginnt
   das Konto **dieses Mietverhältnisses** mit ihm, Monat für Monat zurück, solange der vorige genannt ist. Fall: erste

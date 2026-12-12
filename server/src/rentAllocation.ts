@@ -202,7 +202,7 @@ type StartTenancy = Pick<AllocationTenancy, 'start' | 'contractDate'> & Partial<
 // `named`: Der Beginn ist ein Monat, den eine eigene Mietzahlung laut Verwendungszweck nennt (`withNamedMonths`, #911, oder
 // der Folgemonat beim Dauerauftrag, #913), nicht der Monat der ersten erfassten Zahlung; die Anzeige sagt es
 // (`RentLedgerRow.ledgerStartNamed`). Beim Folgemonat steht daneben `paidOn`.
-export type LedgerStartOf = { start: string; paidOn?: string; named?: true; offset?: true }
+export type LedgerStartOf = { start: string; paidOn?: string; named?: true; offset?: true; objectPaidOn?: string }
 
 // **Ganz verrechnete Monate davor** (#915): Steht in den Zahlungen für die Monate unmittelbar vor diesem Beginn (bis zum
 // Mietbeginn zurück) je eine Verrechnung der Vergütung für Hauswarttätigkeiten dieses Mietverhältnisses, beginnt das
@@ -283,23 +283,32 @@ function standingOrderStart(t: StartTenancy, own: readonly StartPayment[], recSt
 // M im Objekt nicht erfasst, auch bei den übrigen Mietverhältnissen. Sonst stand ein Mieter, der für M nichts gebucht
 // hat, mit M im Rückstand, nur weil ein anderer seine Miete für M + 1 früh überwiesen hat. Vorsichtig: Eine Zahlung ohne
 // Mietverhältnis oder eines, das nicht in der Liste steht, hält M geführt, ebenso ein Mietverhältnis, das in M endet
-// (sein ganzer letzter Monat fiele sonst aus der Erfassung).
+// (sein ganzer letzter Monat fiele sonst aus der Erfassung). **Nur, wenn seine Miete für M vor der ersten Zahlung des
+// Objekts fällig war** (Durchsicht M1, K4): Es begann vor M, und die Miete ist zu Beginn des Monats fällig (dieselbe
+// Bedingung wie die Regel zum Dauerauftrag, `dueEarlyInMonth`). Ein Altvertrag mit Miete nach Ablauf zahlt M erst in
+// M + 1, also im erfassten Zeitraum; ohne M stand nach dem Auszug ein Guthaben von einer Monatsmiete. `objectPaidOn`: die
+// erste Zahlung des Objekts, für den Satz an der Zeile.
 function objectStartsLater(t: StartTenancy, objectPayments: readonly StartPayment[], recStart: string, objectTenancies: readonly StartTenancy[]): LedgerStartOf | null {
   const month = recStart.slice(0, 7)
   const next = `${monthAt(monthIndex(month) + 1)}-01`
+  if (compareText(t.start, recStart) >= 0) return null
   if (t.end != null && compareText(t.end, next) < 0) return null
+  const days = law(estgShortPeriodDays, { period: calendarYearPeriod(Number(next.slice(0, 4))) }, createLawLog())
+  if (!dueEarlyInMonth(t, days)) return null
   const payers = new Set<string>()
+  let firstPaid: string | null = null
   for (const p of objectPayments) {
     if (!isRecordedRent(p) || (p.amountCents ?? 1) <= 0 || p.date.slice(0, 7) !== month) continue
     if (p.tenancyId === undefined) return null
     payers.add(p.tenancyId)
+    if (firstPaid === null || compareText(p.date, firstPaid) < 0) firstPaid = p.date
   }
-  if (payers.size === 0) return null
+  if (payers.size === 0 || firstPaid === null) return null
   for (const id of payers) {
     const u = objectTenancies.find((x) => x.id === id)
     if (u === undefined || standingOrderStart(u, ownRentPayments(u, objectPayments), recStart)?.start !== next) return null
   }
-  return { start: compareText(t.start, next) > 0 ? t.start : next }
+  return { start: next, objectPaidOn: firstPaid }
 }
 
 // Ist die Miete zu Beginn des Monats fällig, für den Dauerauftrag zum Monatsende: zu Beginn (§ 556b Abs. 1 BGB) oder an

@@ -1718,6 +1718,8 @@ export function ledgerRows(
         ...(recorded.fromPayment && tracked.start !== t.start && startOf.named === true ? { ledgerStartNamed: true as const } : {}),
         // Ganz verrechnete Monate (#915, rentAllocation.ts, `ledgerStartOf`): Der Beginn ist ein Monat ohne Zahlung, nur mit Verrechnung.
         ...(recorded.fromPayment && tracked.start !== t.start && startOf.offset === true ? { ledgerStartOffset: true as const } : {}),
+        // Monat des Objekts nicht erfasst (#925, rentAllocation.ts, `objectStartsLater`): erste Zahlung eines anderen Mieters.
+        ...(recorded.fromPayment && tracked.start !== t.start && startOf.objectPaidOn !== undefined ? { ledgerStartObjectPaidOn: startOf.objectPaidOn } : {}),
         ...(caretakerOffsetCents !== 0 ? { caretakerOffsetCents } : {}),
         ...(vatOf ? { sollVatCents: rowMonths.reduce((a, mo) => a + (mo.sollVatCents ?? 0), 0), paidVatCents: rowMonths.reduce((a, mo) => a + (mo.paidVatCents ?? 0), 0) } : {}),
       }
