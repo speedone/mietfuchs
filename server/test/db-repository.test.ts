@@ -431,7 +431,8 @@ test('Die Verschmelzung erreicht jede Spalte des Schemas', async () => {
     },
     {
       coll: 'costItems', table: costItems, id: 'probe-strom',
-      body: { propertyId: 'objekt-1', period: '2024-01', category: 'Beleuchtung/Allgemeinstrom', description: 'Hausstrom', amountCents: 105000, key: 'area' },
+      // #703: die Notiz des Vermieters, mehrzeilig, wie eingetippt (getrimmt ist sie schon).
+      body: { propertyId: 'objekt-1', period: '2024-01', category: 'Beleuchtung/Allgemeinstrom', description: 'Hausstrom', amountCents: 105000, key: 'area', note: '2/3 Haus A,\n1/3 Haus B' },
     },
     {
       coll: 'costItems', table: costItems, id: 'probe-abzug',
