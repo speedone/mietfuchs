@@ -76,7 +76,7 @@ import { gmodgHeating43 } from '../../shared/law/gmodg.ts'
 import { compareText, largestRemainder } from './apportion.ts'
 import { monthShare, monthSoll, monthSollWithVat, overlapDays as rangeOverlapDays, rateAtMonth, rateInMonth, vatMonthOf, vatOfRate, type MonthlySchedule, type MonthSollVat, type SollComponent } from '../../shared/monthRate.ts'
 import { chargedBasis, inputVatAssumedNone, monthWeights, prepaymentInvoicedAt, roundHalfAway as roundVat, splitCharge, vatInPaid, vatStepAt } from '../../shared/vat.ts'
-import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth, caretakerOffsetsForTax } from './caretaker.ts'
+import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth, caretakerOffsetsForTax, fullyOffset } from './caretaker.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
 import { allocateRentPayments, ledgerStartOf, ledgerTenancy, monthCoverage, recordingStart, openingBalance, type AllocationSlice, type MonthCoverage } from './rentAllocation.ts'
 import { estgShortPeriodDays } from '../../shared/law/estg.ts'
@@ -2411,6 +2411,7 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   // #924: dazu die Verrechnungen der Vergütung für Hauswarttätigkeiten vor dem Beginn der Erfassung, die nur die Steuer
   // zählt (`caretakerOffsetsForTax`); sie sind zugeflossen wie die im Mietkonto, und Zeile 32 bleibt gleich der Summe nach
   // Datum (Zeile 15/18 + 20 + 25 + 21 = `paidCents` − `forwardCents` + `fromPreviousCents`).
+  const tenancyOf = new Map(snapshot.tenancies.map((t) => [t.id, t] as const))
   const taxOffsets = new Map(snapshot.tenancies.map((t) => [t.id, caretakerOffsetsForTax(t, snapshot.payments, year, options.asOf)] as const).filter(([, list]) => list.length > 0))
   const paidInYear = [...snapshot.payments.filter((p) => p.date >= `${year}-01-01` && p.date <= `${year}-12-31`), ...[...taxOffsets.values()].flat()]
   const paidCents = paidInYear.reduce((a, p) => a + p.amountCents, 0)
@@ -2434,7 +2435,14 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   // dann schlicht falsch.
   // Nur Mietzahlungen (#280): Wer für einen Mieter nur die Nachzahlung aus der Abrechnung erfasst
   // hat, hat seine Miete nicht erfasst, und genau darauf soll der Hinweis stoßen.
-  const paidTenancies = new Set(paidInYear.filter(isRentPayment).map((p) => p.tenancyId))
+  // #924 (Durchsicht M1): Die Verrechnungen nur für die Steuer sind keine erfasste Zahlung. Sonst schwiege der Hinweis für
+  // einen Mieter, der nur einen Teil verrechnet und dessen Überweisungen niemand erfasst hat, und die zu niedrige Summe ginge
+  // ohne Vorbehalt in die Anlage V. Tilgt die Verrechnung jeden dieser Monate ganz, gibt es nichts zu überweisen (#915).
+  const paidTenancies = new Set(snapshot.payments.filter((p) => p.date >= `${year}-01-01` && p.date <= `${year}-12-31` && isRentPayment(p)).map((p) => p.tenancyId))
+  for (const [id, list] of taxOffsets) {
+    const t = tenancyOf.get(id)
+    if (t !== undefined && list.every((p) => typeof p.designatedMonth === 'string' && fullyOffset(t, p.designatedMonth))) paidTenancies.add(id)
+  }
   const withSoll = ledger.rows.filter((r) => r.sollYearCents > 0)
   const tenanciesWithSoll = withSoll.length
   // Für die Kopfzeilen der Anlage V (#96): Zeile 24 fragt, ob Nebenkosten nicht gesondert

@@ -14,7 +14,7 @@ import { frozenSettlementOf, snapshotFor, type SnapshotPayment, type SnapshotTen
 import { calendarYearPeriod } from '../../shared/period.ts'
 import { monthSoll, monthSollWithVat, vatMonthOf, type MonthSollVat } from '../../shared/monthRate.ts'
 import { vatInPaid } from '../../shared/vat.ts'
-import { caretakerFeeInMonth } from '../src/caretaker.ts'
+import { caretakerFeeInMonth, caretakerOffsetsForTax } from '../src/caretaker.ts'
 import type { TaxReceived, TaxReport, TenancyVatStep } from '../../shared/types.ts'
 import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_SECOND, TAX_STOCK_YEARS, withPaymentVariety, withSecondProperty, type TaxSource } from '../testing/taxStock.ts'
 import { sha256 } from '../testing/taxGolden.ts'
@@ -252,6 +252,17 @@ test('Invariante: Zeilen = Orakel, Summe = paidCents, Teilsummen stimmen, Mietko
           // der Teile mit Datum bis zum 31.12. aus derselben Tilgung. Ausnahme (#924): Die Verrechnung der Vergütung für
           // Hauswarttätigkeiten vor dem Beginn der Erfassung zählt nur die Steuer; `slicesOf` trägt sie nicht.
           const snap = snapshotFor(s, pid, calendarYearPeriod(year))
+          // #924 (Durchsicht K1), unabhängig von der Auswahl der Monate: Verrechnungen im Mietkonto und nur für die Steuer
+          // zusammen ergeben je Mietverhältnis genau die verrechnete Vergütung jedes Monats des Jahres im Mietverhältnis,
+          // gleich wann die Erfassung beginnt; keiner fehlt, keiner zählt doppelt.
+          for (const t of snap.tenancies) {
+            const months = Array.from({ length: 12 }, (_, k) => `${year}-${String(k + 1).padStart(2, '0')}`)
+              .filter((m) => m >= t.start.slice(0, 7) && (t.end === null || m <= t.end.slice(0, 7)))
+            const offsets = [...snap.payments.filter((p) => p.tenancyId === t.id && p.caretakerOffset === true), ...caretakerOffsetsForTax(t, snap.payments, year)]
+            for (const m of months) {
+              assert.equal(sum(offsets.filter((p) => p.designatedMonth === m), (p) => p.amountCents), caretakerFeeInMonth(t, m).offsetCents, `${label}: Verrechnung ${t.id} ${m}`)
+            }
+          }
           for (const row of rentLedger(snap).rows) {
             const slices = slicesOf.get(row.tenancyId) ?? []
             const t = snap.tenancies.find((u) => u.id === row.tenancyId) ?? assert.fail(`kein Mietverhältnis ${row.tenancyId}`)

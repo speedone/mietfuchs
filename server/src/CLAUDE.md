@@ -2430,7 +2430,10 @@ und wahlweise bis Monat, shared/caretaker.ts; Tabelle `tenancy_caretaker_tasks`)
   400 €: 1.500 € ohne Zahlung im Objekt, 400 € mit einer Zahlung des Nachbarn am 03.12., 5.100 € mit einer am 03.01.;
   richtig 5.100 €). **Mietkonto, „Geführt ab“, Monate als bezahlt, Kontoauszug und `ledgerInUse` bleiben unverändert**
   (Entscheidung): Dort ist die Verrechnung an den Beginn der Erfassung gebunden, und ohne Erfassung stehen die Monate
-  weiter offen bzw. nicht erfasst. Geprüft in calc-hauswart.test.ts („#924 …“) und invariant-steuer-zufluss.test.ts
+  weiter offen bzw. nicht erfasst. Das Soll der Steuerübersicht bleibt das des Mietkontos (nur geführte Monate). Der
+  Hinweis „Zahlungen fehlen“ (`tenanciesWithoutPayment`) zählt sie nicht als erfasste Zahlung (Durchsicht M1): Ein
+  Mieter, der nur einen Teil verrechnet und dessen Überweisungen fehlen, bleibt „ohne Zahlung“; still ist er nur, wenn
+  jede dieser Verrechnungen ihren Monat ganz tilgt (`fullyOffset`, #915). Geprüft in calc-hauswart.test.ts („#924 …“) und invariant-steuer-zufluss.test.ts
   (Variante „spaeter erfasst“: Zahlungen erst ab einem zufälligen Monat; das Orakel bildet die fehlenden Verrechnungen
   selbst, X9 a liest sie ausdrücklich nicht, nicht in den Prüfsummen).
 - **Stichtag** (Durchsicht M1): Der Schnappschuss bildet die Verrechnung bis Dezember; `rentLedger`, `rentStatement`,

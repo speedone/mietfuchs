@@ -337,6 +337,21 @@ test('#924 Steuer: die Verrechnung von A fließt zu, gleich ob und wann B eine Z
   }
 })
 
+// Durchsicht #924, M1: Verrechnet der einzige Mieter nur einen Teil der Miete und ist keine Zahlung erfasst, fehlt der Rest
+// (12 × 100 €) in den Einnahmen. Der Hinweis „Zahlungen fehlen“ muss stehen bleiben; die Verrechnungen nur für die Steuer
+// sind keine erfasste Zahlung. Tilgt die Vergütung jeden Monat ganz, gibt es nichts zu überweisen, und der Hinweis schweigt.
+test('#924 Durchsicht M1: nur teilweise verrechnet und nichts erfasst: der Mieter zählt als ohne Zahlung', () => {
+  const alone = (feeCents: number) => taxReport(snapshotOf(source({
+    tenancies: [tenancy('t1', 'u1', { baseRents: [{ from: '2025-01', monthlyCents: 50000 }], caretakerFees: [{ from: '2025-01', monthlyCents: feeCents }] })],
+    payments: [],
+  }), 2025)).income
+  const part = alone(40000)
+  assert.equal(part.received?.totalCents, 480000)
+  assert.deepEqual([part.tenanciesWithSoll, part.tenanciesWithoutPayment], [1, 1])
+  const whole = alone(50000)
+  assert.deepEqual([whole.tenanciesWithSoll, whole.tenanciesWithoutPayment], [1, 0])
+})
+
 test('#924 Mietkonto: die Steuer ändert das Konto von A nicht', () => {
   const rowOf = (date: string | null) => rentLedger(neighbourPaid(date), { asOf: '2026-01-31' }).rows.find((r) => r.tenancyId === 't1') ?? assert.fail('keine Zeile für t1')
   // Ohne Zahlung im Objekt: nur die ganz verrechneten Monate (#915), April bis Dezember offen.

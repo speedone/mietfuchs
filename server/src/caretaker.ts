@@ -51,7 +51,7 @@ const previousMonth = (month: string): string => {
 }
 
 // Tilgt die Verrechnung die ganze Forderung des Monats (je Bestandteil das Soll, ein negatives als 0, wie die Tilgung)?
-function fullyOffset(t: FeeTenancy, month: string): boolean {
+export function fullyOffset(t: FeeTenancy, month: string): boolean {
   const s = monthSoll(t, month)
   const claim = Math.max(0, s.baseRent) + Math.max(0, s.prepayment) + Math.max(0, s.heatingPrepayment) + Math.max(0, s.flatRate) + Math.max(0, s.parkingRent)
   return claim > 0 && caretakerFeeInMonth(t, month).offsetCents >= claim
