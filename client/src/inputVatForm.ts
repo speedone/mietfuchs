@@ -27,6 +27,12 @@ export const INPUT_VAT_LABEL = 'Darin enthaltene Umsatzsteuer'
 export const INVOICE_DATE_LABEL = 'Rechnungsdatum'
 export const INPUT_VAT_HINT = 'Leer heißt „nicht angegeben“. Mietfuchs braucht die Angabe für die Abrechnung an Mieter mit Umsatzsteuer, rechnet mit Ihren Angaben und ersetzt keine Steuerberatung.'
 // Spezifikation 6.1: entscheidend ist der Aussteller, nicht die Kostenart; deshalb keine Vermutung im Text.
+// #889: Hinweise am Feld „Betrag €“ der Kostenposition. Ohne Feld zur Umsatzsteuer steht nur die Gutschrift (wie bisher).
+export const CREDIT_HINT = 'Eine Gutschrift mit Minus eintragen, z. B. -54,00.'
+// Durchsicht: kein „also mit Umsatzsteuer“ (Grundsteuer, Versicherung, Kleinunternehmer bekämen sonst 19 % aufgeschlagen)
+// und kein „wie auf dem Beleg“ (ein Teil einer aufgeteilten Rechnung trägt nur seinen Anteil).
+export const GROSS_AMOUNT_HINT = 'Brutto, also mit der Umsatzsteuer, die der Beleg ausweist, nicht netto. Weist er keine aus (etwa Grundsteuer, Versicherung, Kleinunternehmer), gilt der Betrag, wie er dasteht. Die enthaltene Steuer rechnet Mietfuchs mit Ihrer Angabe unter „Darin enthaltene Umsatzsteuer“ heraus.'
+export const NACHTRAGEN_NOTE = 'Positionen ohne Angabe ergänzen Sie gesammelt über „Umsatzsteuer nachtragen …“ an der Karte der Kostenpositionen.'
 export const MUNICIPAL_ASK = 'Weist der Bescheid oder die Rechnung Umsatzsteuer aus? Entscheidend ist, wer sie ausstellt, nicht die Kostenart. Tragen Sie ein, was dort steht.'
 export const INPUT_VAT_CHOICE_OPTIONS: readonly { value: InputVatChoice; label: string }[] = [
   { value: '', label: 'nicht angegeben' },

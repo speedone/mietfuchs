@@ -1249,6 +1249,12 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Eingangs (AssessmentReview) steht unter dem Betrag einer Zeile aus der E-Rechnung „darin … Umsatzsteuer (E-Rechnung)“
   (`lineVatNote` in assessment.ts), nur bei `AssessmentView.inputVatApplies`; ein berichtigter Betrag sagt, dass die
   Steuer dann im Formular einzutragen ist. Gebucht wird sie vom Server (bookingPlan.ts), die Maske hat kein eigenes Feld.
+  **Anzeige** (#889): Erscheint das Feld, sagt der Hinweis am „Betrag €“ vor dem Satz zur Gutschrift, dass der Betrag brutto
+  ist, ein Beleg ohne Umsatzsteuer aber mit seinem Betrag gilt (`GROSS_AMOUNT_HINT`; nie „wie auf dem Beleg“, ein Teil einer
+  aufgeteilten Rechnung trägt nur seinen Anteil; ohne Feld wörtlich wie vorher, `CREDIT_HINT`), und solange eine Position
+  des Zeitraums ohne Angabe ist, nennt `NACHTRAGEN_NOTE` darunter den Knopf an der Karte. Bewusst dieselbe Auswahl wie der
+  Knopf (`nachtragenRows`), also auch Positionen, bei denen dort nur „keine“ vorbelegt ist. Die Kostenliste zeigt unter dem Betrag wie den
+  Lohnanteil „darin Umsatzsteuer: …“, nur bei einem Wert ungleich 0. Tests: pages/Kosten.umsatzsteuer.test.tsx.
 - **Beträge auf netto umstellen** (#316, S1-4.4, [VatConvertDrawer.tsx](src/components/VatConvertDrawer.tsx), Logik in
   [vatConvert.ts](src/vatConvert.ts), Rechnung in shared/vatConvert.ts wie in der Route): Knopf unter der Kaltmiete der
   Stammdaten, solange `pendingConversion` eine Stufe mit „kommt hinzu“ und brutto erfassten Beträgen findet. Eigenes
