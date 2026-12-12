@@ -2419,6 +2419,20 @@ und wahlweise bis Monat, shared/caretaker.ts; Tabelle `tenancy_caretaker_tasks`)
 - **Steuer**: Die verrechnete Vergütung zählt als zugeflossene Miete (Aufrechnung mit fälliger Gegenforderung ist eine
   Leistung, H 11 EStH mit BFH vom 19.04.1977, BStBl II S. 601; für die Verrechnungsabrede bei Miete kein eigenes Urteil
   gefunden, also **Auslegung**), als Werbungskosten nur über die erfasste Position „Hauswart“.
+  **In jedem Monat, auch vor dem Beginn der Erfassung** (#924, `caretakerOffsetsForTax` in caretaker.ts): Für jeden Monat
+  des Kalenderjahres im Mietverhältnis mit verrechnetem Betrag, den die Zahlungen des Schnappschusses nicht als
+  Verrechnung führen, bildet `taxReport` eine Verrechnung nur für die Steuer (Kennung `hauswart-steuer:<Mietverhältnis>:<JJJJ-MM>`,
+  sonst wie oben, mit `asOf` nur bis zum Stichtag). `receivedIncome` tilgt sie gegen das ganze Mietverhältnis (nicht
+  gegen das geführte Konto; bestimmt und höchstens das Soll, landet sie in ihrem Monat) und bucht sie in dieselben
+  Zeilen samt Umsatzsteuer; ein Mietverhältnis nur mit ihr hat eine Zeile. `paidCents` und Zeile 32 zählen sie mit, so
+  bleibt Zeile 15/18 + 20 + 25 + 21 = `paidCents` − `forwardCents` + `fromPreviousCents`. Vorher hing die Steuer eines
+  Mieters an der ersten erfassten Zahlung eines anderen (Kaltmiete 500 €, Verrechnung Januar bis März 500 €, ab April
+  400 €: 1.500 € ohne Zahlung im Objekt, 400 € mit einer Zahlung des Nachbarn am 03.12., 5.100 € mit einer am 03.01.;
+  richtig 5.100 €). **Mietkonto, „Geführt ab“, Monate als bezahlt, Kontoauszug und `ledgerInUse` bleiben unverändert**
+  (Entscheidung): Dort ist die Verrechnung an den Beginn der Erfassung gebunden, und ohne Erfassung stehen die Monate
+  weiter offen bzw. nicht erfasst. Geprüft in calc-hauswart.test.ts („#924 …“) und invariant-steuer-zufluss.test.ts
+  (Variante „spaeter erfasst“: Zahlungen erst ab einem zufälligen Monat; das Orakel bildet die fehlenden Verrechnungen
+  selbst, X9 a liest sie ausdrücklich nicht, nicht in den Prüfsummen).
 - **Stichtag** (Durchsicht M1): Der Schnappschuss bildet die Verrechnung bis Dezember; `rentLedger`, `rentStatement`,
   `ledgerRows`, `taxReport` und `computeSettlement` lassen mit `asOf` die späteren fallen (`caretakerOffsetsAsOf`), die
   Routen der Steuer geben `today()` mit. **Anfangs- und Endsaldo behalten sie** (`balanceOwn` in `tenancyAccount`,

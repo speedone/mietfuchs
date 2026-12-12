@@ -108,3 +108,28 @@ export function caretakerOffsetsAsOf<P extends { caretakerOffset?: true, date: s
   if (asOf === undefined || !payments.some((p) => p.caretakerOffset === true && compareText(p.date, asOf) > 0)) return payments
   return payments.filter((p) => p.caretakerOffset !== true || compareText(p.date, asOf) <= 0)
 }
+
+// **Nur für die Steuer** (#924): die Verrechnung jedes Monats des Kalenderjahres, die die Zahlungen des Schnappschusses
+// nicht führen. Die Abrede tilgt die Miete je Monat, ob erfasst wird oder nicht, und die Tilgung ist Zufluss (H 11 EStH,
+// oben); das Mietkonto führt sie erst ab dem Beginn der Erfassung (`caretakerOffsets`), und der hängt an Zahlungen
+// anderer Mieter. Die Einnahmen eines Mieters hingen sonst davon ab, ob und wann ein anderer etwas erfasst hat. Mietkonto,
+// „Geführt ab“, Monate als bezahlt und Kontoauszug bleiben unberührt: Die Liste geht nur in `receivedIncome`. Dieselbe
+// Gestalt wie `caretakerOffsets` (Monat bestimmt, Erster bzw. Einzug, `caretakerOffset: true`), eigene Kennung; mit
+// Stichtag nur bis zu ihm (Durchsicht M1).
+export const CARETAKER_TAX_OFFSET_PREFIX = 'hauswart-steuer:'
+export function caretakerOffsetsForTax(t: FeeTenancy & Pick<SnapshotTenancy, 'id'>, payments: readonly SnapshotPayment[], year: number, asOf?: string): SnapshotPayment[] {
+  if ((t.caretakerFees ?? []).length === 0) return []
+  const have = new Set(payments.flatMap((p) => (p.caretakerOffset === true && p.tenancyId === t.id && p.designatedMonth !== undefined ? [p.designatedMonth] : [])))
+  const out: SnapshotPayment[] = []
+  for (let m = 1; m <= 12; m++) {
+    const month = `${year}-${String(m).padStart(2, '0')}`
+    if (compareText(month, t.start.slice(0, 7)) < 0 || (t.end !== null && compareText(month, t.end.slice(0, 7)) > 0) || have.has(month)) continue
+    const cents = caretakerFeeInMonth(t, month).offsetCents
+    if (cents <= 0) continue
+    const day = `${month}-01`
+    const date = compareText(t.start, day) > 0 ? t.start : day
+    if (asOf !== undefined && compareText(date, asOf) > 0) continue
+    out.push({ id: `${CARETAKER_TAX_OFFSET_PREFIX}${t.id}:${month}`, tenancyId: t.id, date, amountCents: cents, kind: 'rent', designatedMonth: month, caretakerOffset: true })
+  }
+  return out
+}

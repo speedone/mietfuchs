@@ -76,7 +76,7 @@ import { gmodgHeating43 } from '../../shared/law/gmodg.ts'
 import { compareText, largestRemainder } from './apportion.ts'
 import { monthShare, monthSoll, monthSollWithVat, overlapDays as rangeOverlapDays, rateAtMonth, rateInMonth, vatMonthOf, vatOfRate, type MonthlySchedule, type MonthSollVat, type SollComponent } from '../../shared/monthRate.ts'
 import { chargedBasis, inputVatAssumedNone, monthWeights, prepaymentInvoicedAt, roundHalfAway as roundVat, splitCharge, vatInPaid, vatStepAt } from '../../shared/vat.ts'
-import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth } from './caretaker.ts'
+import { CARETAKER_OFFSET_PREFIX, caretakerOffsetsAsOf, caretakerFeeInMonth, caretakerOffsetsForTax } from './caretaker.ts'
 import { caretakerDays } from '../../shared/caretaker.ts'
 import { allocateRentPayments, ledgerStartOf, ledgerTenancy, monthCoverage, recordingStart, openingBalance, type AllocationSlice, type MonthCoverage } from './rentAllocation.ts'
 import { estgShortPeriodDays } from '../../shared/law/estg.ts'
@@ -2136,6 +2136,9 @@ type ReceivedInput = {
   // Umsatzsteuer (#316, S1-6c, Durchsicht M2): je Mietverhältnis die Steuer in den Teilen, die hier als Einnahme zählen
   // (Tag des Eingangs, Zehn-Tage-Regel, Monate früherer Jahre), nur mit Steuerstaffel.
   vatSink?: Map<string, number>
+  // Verrechnungen der Vergütung für Hauswarttätigkeiten, die nur die Steuer zählt (#924, `caretakerOffsetsForTax`), je
+  // Mietverhältnis; sie stehen nicht in `snapshot.payments`.
+  taxOffsets?: ReadonlyMap<string, readonly SnapshotPayment[]>
 }
 
 // Welche Fälligkeit gilt (#334): `effectiveRentDue` in shared/rentDue.ts, dieselbe Stelle wie für den Beginn der Erfassung
@@ -2183,7 +2186,7 @@ const areaOf = (u: Pick<SnapshotUnit, 'areaM2'> | undefined): number | null => (
 // (`formerYears`) oder dieses Jahres (`year`). Die Steuer zählt nur bei `formerYears` und `year`.
 type SliceBooking = { bucket: 'skip' | 'forward' | 'unallocated' | 'formerYears' | 'year', fromPrevious: boolean, forward: boolean }
 
-function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked = holidaysCheckedOn, vatSink }: ReceivedInput): TaxReceived {
+function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked = holidaysCheckedOn, vatSink, taxOffsets }: ReceivedInput): TaxReceived {
   const yFrom = `${year}-01-01`
   const yTo = `${year}-12-31`
   const inYear = (d: string): boolean => d >= yFrom && d <= yTo
@@ -2208,9 +2211,13 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
   const known = new Set(snapshot.tenancies.map((t) => t.id))
   for (const t of snapshot.tenancies) {
     const own = snapshot.payments.filter((p) => p.tenancyId === t.id)
-    if (!own.some((p) => inYear(p.date) || (p.date >= previousForwardFrom && p.date < yFrom))) continue
+    // #924: Die Verrechnung der Monate, die das Mietkonto vor dem Beginn der Erfassung nicht führt, zählt trotzdem; ein
+    // Mietverhältnis nur mit ihr hat eine Zeile. Getilgt gegen das ganze Mietverhältnis, nicht gegen das geführte Konto:
+    // Sie ist für ihren Monat bestimmt und höchstens dessen Soll, landet also genau dort.
+    const extra = taxOffsets?.get(t.id) ?? []
+    if (extra.length === 0 && !own.some((p) => inYear(p.date) || (p.date >= previousForwardFrom && p.date < yFrom))) continue
     const tracked = ledgerTenancy(t, snapshot.payments, year, snapshot.tenancies)
-    const slices = allocateRentPayments(tracked, own)
+    const slices = extra.length === 0 ? allocateRentPayments(tracked, own) : [...allocateRentPayments(tracked, own), ...allocateRentPayments(t, extra)]
     const vats = vatSink ? sliceVatsOf(t, slices) : null
     const row = emptyTenancyReceived()
     const isInclusive = inclusive(t)
@@ -2285,7 +2292,7 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
     for (const s of slices) book(s, sliceBucket(s))
     row.settlementCents = own.filter((p) => !isRentPayment(p) && inYear(p.date)).reduce((a, p) => a + p.amountCents, 0)
     out.possibleDeposits.push(...possibleDepositsOf(t, own, slices, inYear))
-    if (!own.some((p) => inYear(p.date)) && !movedIn) continue
+    if (extra.length === 0 && !own.some((p) => inYear(p.date)) && !movedIn) continue
     // Im Kalenderjahr gemessen, wenn das Mietverhältnis darin besteht (wie Kennzahl 62, Nachdurchsicht K1); sonst über
     // seine Dauer, damit die Nachzahlung einer ausgezogenen Angehörigen in Zeile 23 bleibt.
     const overlaps = rangeOverlapDays(t.start, t.end, yFrom, yTo) > 0
@@ -2328,7 +2335,8 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
   out.byUnit = [...units.values()].sort((a, b) => compareName(a.unitName, b.unitName) || compareText(a.unitId, b.unitId))
   out.possibleDeposits.sort((a, b) => compareText(a.paidOn, b.paidOn) || compareName(a.tenantName, b.tenantName))
   // Zeile 32 (Durchsicht von PR 3, S1): jede Zahlung mit Datum im Jahr, um die Zehn-Tage-Regel berichtigt.
-  const paidInYear = snapshot.payments.filter((p) => inYear(p.date)).reduce((a, p) => a + p.amountCents, 0)
+  const extraInYear = [...(taxOffsets?.values() ?? [])].flat().reduce((a, p) => a + p.amountCents, 0)
+  const paidInYear = snapshot.payments.filter((p) => inYear(p.date)).reduce((a, p) => a + p.amountCents, 0) + extraInYear
   out.totalCents = paidInYear - out.turnOfYear.forwardCents + out.turnOfYear.fromPreviousCents
   return out
 }
@@ -2400,7 +2408,11 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   // Für das Mietkonto ist seine Zeilenbindung richtig: Es beantwortet, bis zu welchem Monat ein
   // laufendes Mietverhältnis gedeckt ist, und dafür ist eine Zahlung ohne Zeile kein Beitrag.
   // Für die Steuerübersicht ist sie falsch, seit das Zugeflossene die maßgebliche Zahl ist.
-  const paidInYear = snapshot.payments.filter((p) => p.date >= `${year}-01-01` && p.date <= `${year}-12-31`)
+  // #924: dazu die Verrechnungen der Vergütung für Hauswarttätigkeiten vor dem Beginn der Erfassung, die nur die Steuer
+  // zählt (`caretakerOffsetsForTax`); sie sind zugeflossen wie die im Mietkonto, und Zeile 32 bleibt gleich der Summe nach
+  // Datum (Zeile 15/18 + 20 + 25 + 21 = `paidCents` − `forwardCents` + `fromPreviousCents`).
+  const taxOffsets = new Map(snapshot.tenancies.map((t) => [t.id, caretakerOffsetsForTax(t, snapshot.payments, year, options.asOf)] as const).filter(([, list]) => list.length > 0))
+  const paidInYear = [...snapshot.payments.filter((p) => p.date >= `${year}-01-01` && p.date <= `${year}-12-31`), ...[...taxOffsets.values()].flat()]
   const paidCents = paidInYear.reduce((a, p) => a + p.amountCents, 0)
   // Nachzahlungen und Erstattungen aus der Abrechnung (#280) bleiben Einnahmen nach dem
   // Zuflussprinzip und stecken in `paidCents`; die Übersicht nennt sie zusätzlich gesondert, denn die
@@ -2461,6 +2473,7 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
   const received = options.received === false ? undefined : receivedIncome({
     vatSink: receivedVat,
     snapshot,
+    taxOffsets,
     year,
     inclusive: (t) => isInclusiveModel(tenancyCostModel(t, heatingBilled)),
     shortDays: (y) => law(estgShortPeriodDays, { period: calendarYearPeriod(y) }, createLawLog()),

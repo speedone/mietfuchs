@@ -12,6 +12,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Begann das Mietkonto eines Mieters erst im Laufe des Jahres (Dauerauftrag zum Monatsende, Erfassung ab Juni), nahm die
   Rechnung alle Vorauszahlungen des Jahres als nicht gezahlt an und setzte sie nicht ab. Monate, die das Mietkonto nicht
   führt, gelten jetzt laut Staffel als gezahlt; ein Hinweis nennt Monate und Betrag.
+- Steuerübersicht mit Vergütung für Hauswarttätigkeiten ([#924](https://github.com/speedone/mietfuchs/issues/924)): Die
+  mit der Miete verrechnete Vergütung zählt jetzt in jedem Monat als zugeflossene Miete, auch vor dem Beginn der
+  Erfassung im Mietkonto. Bisher hingen die Einnahmen eines Mieters davon ab, ob und wann ein anderer Mieter im Objekt
+  eine Zahlung erfasst hatte: Bei Kaltmiete 500 € und einer Verrechnung von Januar bis März 500 €, ab April 400 €
+  nannte die Steuer 1.500 €, 400 € oder 5.100 €, richtig sind in jedem Fall 5.100 €. Das Mietkonto bleibt unverändert.
 - Monate als bezahlt erfassen mit Vergütung für Hauswarttätigkeiten ([#922](https://github.com/speedone/mietfuchs/issues/922),
   [#923](https://github.com/speedone/mietfuchs/issues/923)): Lässt das Erfassen Monate mitzählen, deren Miete mit der
   Vergütung verrechnet wird, legt es nur noch an, was nach der Verrechnung fehlt. Bisher buchte es die volle Miete, und
