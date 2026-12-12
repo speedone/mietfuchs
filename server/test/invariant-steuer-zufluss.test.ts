@@ -10,10 +10,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { computeSettlement, rentLedger, taxReportFor } from '../src/calc.ts'
 import { allocateRentPayments, ledgerTenancy, type AllocationSlice } from '../src/rentAllocation.ts'
-import { frozenSettlementOf, snapshotFor, type SnapshotTenancy } from '../src/snapshot.ts'
+import { frozenSettlementOf, snapshotFor, type SnapshotPayment, type SnapshotTenancy } from '../src/snapshot.ts'
 import { calendarYearPeriod } from '../../shared/period.ts'
 import { monthSoll, monthSollWithVat, vatMonthOf, type MonthSollVat } from '../../shared/monthRate.ts'
 import { vatInPaid } from '../../shared/vat.ts'
+import { caretakerFeeInMonth, caretakerOffsetsForTax } from '../src/caretaker.ts'
 import type { TaxReceived, TaxReport, TenancyVatStep } from '../../shared/types.ts'
 import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, TAX_STOCK_SECOND, TAX_STOCK_YEARS, withPaymentVariety, withSecondProperty, type TaxSource } from '../testing/taxStock.ts'
 import { sha256 } from '../testing/taxGolden.ts'
@@ -36,6 +37,15 @@ function stockOf(seed: number, exact = false, extras = false): Stock {
 
 // Zufällige Zeiträume abgeschlossen (wie outflow.test.ts), damit der eingefrorene Stand mitläuft: Er friert nichts von den
 // Einnahmen ein (E11), `received` muss gleich bleiben.
+// #924: Der Bestand mit Stellplatz und Vergütung, aber erfasst erst ab einem zufälligen Monat 2024 bis 2026 (früher
+// keine Zahlung im Objekt). Davor führt das Mietkonto die Verrechnung nicht, die Steuer zählt sie trotzdem. Wie
+// `stellplatz` nie in den Prüfsummen.
+function recordedLater(source: TaxSource, seed: number): TaxSource {
+  const rnd = makeRng(seed * 4241 + 924)
+  const from = `${2024 + Math.floor(rnd() * 3)}-${String(1 + Math.floor(rnd() * 12)).padStart(2, '0')}-01`
+  return { ...source, payments: source.payments.filter((p) => p.date >= from) }
+}
+
 function withClosed(source: TaxSource, objects: readonly string[], seed: number): TaxSource | null {
   const rnd = makeRng(seed * 13 + 7)
   const closed = objects.flatMap((pid) => [2024, 2025, 2026].filter(() => rnd() < 0.5).flatMap((y) => {
@@ -78,16 +88,35 @@ const sliceVats = (t: SnapshotTenancy, slices: readonly AllocationSlice[]): Map<
   vatInPaid(keyed, soll).forEach((v, i) => { const s = keyed[i]; if (s) out.set(s, v.vatCents) })
   return out
 }
-function oracle(source: TaxSource, pid: string, year: number): { lines: Oracle; slicesOf: Map<string, AllocationSlice[]>; vatOf: Map<string, number> } {
+// #924: Die Verrechnung der Vergütung für Hauswarttätigkeiten tilgt jeden Monat, ob das Mietkonto ihn führt oder nicht.
+// Für jeden Monat des Jahres im Mietverhältnis mit verrechnetem Betrag, für den die Zahlungen des Schnappschusses keine
+// Verrechnung tragen, eine bestimmte Zahlung über diesen Betrag am Ersten (frühestens am Einzug), getilgt gegen das ganze
+// Mietverhältnis. Der Betrag kommt aus `caretakerFeeInMonth` (die eine Regel „höchstens das Soll“), welche Monate fehlen,
+// entscheidet das Orakel selbst.
+const taxOnlyOffsets = (t: SnapshotTenancy, payments: readonly SnapshotPayment[], year: number) => {
+  const booked = new Set(payments.filter((p) => p.tenancyId === t.id && p.caretakerOffset === true).map((p) => p.designatedMonth))
+  return Array.from({ length: 12 }, (_, k) => `${year}-${String(k + 1).padStart(2, '0')}`)
+    .filter((m) => m >= t.start.slice(0, 7) && (t.end === null || m <= t.end.slice(0, 7)) && !booked.has(m))
+    .map((m) => ({ month: m, cents: caretakerFeeInMonth(t, m).offsetCents }))
+    .filter((x) => x.cents > 0)
+    .map((x) => ({ id: `orakel:${t.id}:${x.month}`, tenancyId: t.id, date: t.start > `${x.month}-01` ? t.start : `${x.month}-01`, amountCents: x.cents, kind: 'rent' as const, designatedMonth: x.month }))
+}
+
+function oracle(source: TaxSource, pid: string, year: number): { lines: Oracle; slicesOf: Map<string, AllocationSlice[]>; vatOf: Map<string, number>; taxOnlyCents: number } {
   const snap = snapshotFor(source, pid, calendarYearPeriod(year))
   const lines: Oracle = { rentCents: 0, unallocatedCents: 0, allocationsCents: 0, flatRateCents: 0, formerYearsCents: 0, formerYearsAllocationsCents: 0, turnOfYear: { forwardCents: 0, forwardAllocationsCents: 0, fromPreviousCents: 0, fromPreviousAllocationsCents: 0, forwardOldLeaseCents: 0, lateDecemberCents: 0 } }
   const slicesOf = new Map<string, AllocationSlice[]>()
   // Σ Steuer der Teile, die als Einnahme dieses Jahres zählen, je Mietverhältnis.
   const vatOf = new Map<string, number>()
   const y = String(year)
+  let taxOnlyCents = 0
   for (const t of snap.tenancies) {
-    const slices = allocateRentPayments(ledgerTenancy(t, snap.payments, year, snap.tenancies), snap.payments.filter((p) => p.tenancyId === t.id))
-    slicesOf.set(t.id, slices)
+    const ledgerSlices = allocateRentPayments(ledgerTenancy(t, snap.payments, year, snap.tenancies), snap.payments.filter((p) => p.tenancyId === t.id))
+    // Das Mietkonto liest nur die Teile der Tilgung (X9 a); die Verrechnung nur für die Steuer (#924) steht nicht darin.
+    slicesOf.set(t.id, ledgerSlices)
+    const extra = taxOnlyOffsets(t, snap.payments, year)
+    taxOnlyCents += sum(extra, (p) => p.amountCents)
+    const slices = [...ledgerSlices, ...allocateRentPayments(t, extra)]
     const vats = sliceVats(t, slices)
     const since = t.contractDate !== undefined && t.contractDate < t.start ? t.contractDate : t.start
     const newLaw = since > '2001-09-01' // ein am 01.09.2001 beginnendes Mietverhältnis bestand an diesem Tag
@@ -127,7 +156,7 @@ function oracle(source: TaxSource, pid: string, year: number): { lines: Oracle; 
       if (s.component === 'flatRate') lines.flatRateCents += s.cents
     }
   }
-  return { lines, slicesOf, vatOf }
+  return { lines, slicesOf, vatOf, taxOnlyCents }
 }
 
 // `received` ohne Namen für die Prüfsumme: Ein anderer Wortlaut soll sie nicht ändern, eine andere Zahl schon.
@@ -149,11 +178,11 @@ test('Invariante: Zeilen = Orakel, Summe = paidCents, Teilsummen stimmen, Mietko
   const fails: string[] = []
   let compared = 0
   let goldenChecked = 0
-  const seen = { formerYears: 0, negativeFormer: 0, unallocated: 0, forward: 0, fromPrevious: 0, forwardOldLease: 0, lateDecember: 0, relatives: 0, relativeWithoutResident: 0, flatRate: 0, inclusive: 0, warmInclusive: 0, possibleDeposits: 0, closed: 0, parking: 0, caretakerAbove: 0 }
+  const seen = { formerYears: 0, negativeFormer: 0, unallocated: 0, forward: 0, fromPrevious: 0, forwardOldLease: 0, lateDecember: 0, relatives: 0, relativeWithoutResident: 0, flatRate: 0, inclusive: 0, warmInclusive: 0, possibleDeposits: 0, closed: 0, parking: 0, caretakerAbove: 0, taxOnlyOffset: 0 }
   for (const seed of SEEDS) {
     const { source, objects } = stockOf(seed)
     const closed = withClosed(source, objects, seed)
-    const variants: [string, TaxSource][] = [['offen', source], ...(closed ? [['abgeschlossen', closed] as [string, TaxSource]] : []), ['stellplatz', stockOf(seed, false, true).source]]
+    const variants: [string, TaxSource][] = [['offen', source], ...(closed ? [['abgeschlossen', closed] as [string, TaxSource]] : []), ['stellplatz', stockOf(seed, false, true).source], ['spaeter erfasst', recordedLater(stockOf(seed, false, true).source, seed)]]
     if (closed) seen.closed++
     const prints: unknown[] = []
     const seedFails = fails.length
@@ -172,12 +201,13 @@ test('Invariante: Zeilen = Orakel, Summe = paidCents, Teilsummen stimmen, Mietko
           const r = reportOf(year)
           const x = receivedOf(r)
           compared++
-          if (label !== 'stellplatz') prints.push([label, pid, year, unnamed(x)])
-          else {
+          if (label !== 'stellplatz' && label !== 'spaeter erfasst') prints.push([label, pid, year, unnamed(x)])
+          else if (label === 'stellplatz') {
             if ((r.income.parkingRentSollCents ?? 0) > 0) seen.parking++
             if (s.tenancies.some((t) => (t.caretakerFees ?? []).some((f) => f.monthlyCents > 100000))) seen.caretakerAbove++
           }
-          const { lines, slicesOf } = oracle(s, pid, year)
+          const { lines, slicesOf, taxOnlyCents } = oracle(s, pid, year)
+          if (taxOnlyCents > 0) seen.taxOnlyOffset++
           const fail = (what: string) => fails.push(`${at}: ${what}`)
           try {
             assert.deepEqual({ rentCents: x.rentCents, unallocatedCents: x.unallocatedCents, allocationsCents: x.allocationsCents, flatRateCents: x.flatRateCents, formerYearsCents: x.formerYearsCents, formerYearsAllocationsCents: x.formerYearsAllocationsCents, turnOfYear: x.turnOfYear }, lines)
@@ -219,8 +249,20 @@ test('Invariante: Zeilen = Orakel, Summe = paidCents, Teilsummen stimmen, Mietko
             if (before.turnOfYear.forwardCents !== x.turnOfYear.fromPreviousCents || before.turnOfYear.forwardAllocationsCents !== x.turnOfYear.fromPreviousAllocationsCents) fail('fromPrevious ≠ forward des Vorjahres')
           }
           // X9 (a): Je Mietverhältnis, Monat und Bestandteil (A, B) ist das Getilgte im Mietkonto des Jahres gleich der Summe
-          // der Teile mit Datum bis zum 31.12. aus derselben Tilgung.
+          // der Teile mit Datum bis zum 31.12. aus derselben Tilgung. Ausnahme (#924): Die Verrechnung der Vergütung für
+          // Hauswarttätigkeiten vor dem Beginn der Erfassung zählt nur die Steuer; `slicesOf` trägt sie nicht.
           const snap = snapshotFor(s, pid, calendarYearPeriod(year))
+          // #924 (Durchsicht K1), unabhängig von der Auswahl der Monate: Verrechnungen im Mietkonto und nur für die Steuer
+          // zusammen ergeben je Mietverhältnis genau die verrechnete Vergütung jedes Monats des Jahres im Mietverhältnis,
+          // gleich wann die Erfassung beginnt; keiner fehlt, keiner zählt doppelt.
+          for (const t of snap.tenancies) {
+            const months = Array.from({ length: 12 }, (_, k) => `${year}-${String(k + 1).padStart(2, '0')}`)
+              .filter((m) => m >= t.start.slice(0, 7) && (t.end === null || m <= t.end.slice(0, 7)))
+            const offsets = [...snap.payments.filter((p) => p.tenancyId === t.id && p.caretakerOffset === true), ...caretakerOffsetsForTax(t, snap.payments, year)]
+            for (const m of months) {
+              assert.equal(sum(offsets.filter((p) => p.designatedMonth === m), (p) => p.amountCents), caretakerFeeInMonth(t, m).offsetCents, `${label}: Verrechnung ${t.id} ${m}`)
+            }
+          }
           for (const row of rentLedger(snap).rows) {
             const slices = slicesOf.get(row.tenancyId) ?? []
             const t = snap.tenancies.find((u) => u.id === row.tenancyId) ?? assert.fail(`kein Mietverhältnis ${row.tenancyId}`)

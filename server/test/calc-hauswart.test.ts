@@ -308,6 +308,63 @@ test('#915 Steuer und Mietkonto: Vergütung immer über der Miete, keine Überwe
   assert.equal(row.arrearsCents, 0)
 })
 
+// #924: Mieter A (Kaltmiete 500 €) verrechnet seine Vergütung Januar bis März ganz (500 €), ab April 400 € von 500 €.
+// A überweist nichts, B (Kaltmiete 500 €) höchstens einmal. Die Verrechnung tilgt jeden Monat, ob erfasst wird oder
+// nicht (H 11 EStH, BFH vom 19.04.1977): 3 × 500 € + 9 × 400 € = 5.100 € sind A zugeflossen, gleich ob und wann B etwas
+// erfasst hat. Vorher 1.500 € (ohne Zahlung von B), 400 € (B am 03.12.) und 5.100 € (B am 03.01.). Das Mietkonto bleibt,
+// wie es war: Es führt die Verrechnung erst ab dem Beginn der Erfassung.
+const neighbourPaid = (date: string | null) => {
+  const rents = [{ from: '2025-01', monthlyCents: 50000 }]
+  return snapshotOf(source({
+    tenancies: [
+      tenancy('t1', 'u1', { baseRents: rents, caretakerFees: [{ from: '2025-01', monthlyCents: 50000 }, { from: '2025-04', monthlyCents: 40000 }] }),
+      tenancy('t2', 'u2', { baseRents: rents }),
+    ],
+    payments: date === null ? [] : [{ id: 'b', tenancyId: 't2', date, amountCents: 50000, kind: 'rent' as const }],
+  }), 2025)
+}
+
+test('#924 Steuer: die Verrechnung von A fließt zu, gleich ob und wann B eine Zahlung erfasst hat', () => {
+  for (const [date, b] of [[null, 0], ['2025-12-03', 50000], ['2025-01-03', 50000]] as const) {
+    const r = taxReport(neighbourPaid(date))
+    const own = r.income.received?.byTenancy.find((x) => x.tenancyId === 't1') ?? assert.fail(`keine Zeile für t1 (B: ${date})`)
+    assert.equal(own.rentCents, 510000, `B: ${date}`)
+    assert.equal(own.unallocatedCents, 0, `B: ${date}`)
+    assert.equal(own.formerYearsCents, 0, `B: ${date}`)
+    // Zeile 32 und Gezahlt nach Datum zählen dieselbe Verrechnung, die Summe der Zeilen bleibt.
+    assert.equal(r.income.received?.totalCents, 510000 + b, `B: ${date}`)
+    assert.equal(r.income.paidCents, 510000 + b, `B: ${date}`)
+  }
+})
+
+// Durchsicht #924, M1: Verrechnet der einzige Mieter nur einen Teil der Miete und ist keine Zahlung erfasst, fehlt der Rest
+// (12 × 100 €) in den Einnahmen. Der Hinweis „Zahlungen fehlen“ muss stehen bleiben; die Verrechnungen nur für die Steuer
+// sind keine erfasste Zahlung. Tilgt die Vergütung jeden Monat ganz, gibt es nichts zu überweisen, und der Hinweis schweigt.
+test('#924 Durchsicht M1: nur teilweise verrechnet und nichts erfasst: der Mieter zählt als ohne Zahlung', () => {
+  const alone = (feeCents: number) => taxReport(snapshotOf(source({
+    tenancies: [tenancy('t1', 'u1', { baseRents: [{ from: '2025-01', monthlyCents: 50000 }], caretakerFees: [{ from: '2025-01', monthlyCents: feeCents }] })],
+    payments: [],
+  }), 2025)).income
+  const part = alone(40000)
+  assert.equal(part.received?.totalCents, 480000)
+  assert.deepEqual([part.tenanciesWithSoll, part.tenanciesWithoutPayment], [1, 1])
+  const whole = alone(50000)
+  assert.deepEqual([whole.tenanciesWithSoll, whole.tenanciesWithoutPayment], [1, 0])
+})
+
+test('#924 Mietkonto: die Steuer ändert das Konto von A nicht', () => {
+  const rowOf = (date: string | null) => rentLedger(neighbourPaid(date), { asOf: '2026-01-31' }).rows.find((r) => r.tenancyId === 't1') ?? assert.fail('keine Zeile für t1')
+  // Ohne Zahlung im Objekt: nur die ganz verrechneten Monate (#915), April bis Dezember offen.
+  const none = rowOf(null)
+  assert.deepEqual([none.ledgerStart, none.caretakerOffsetCents, none.arrearsCents], [undefined, 150000, 450000])
+  // B am 03.12.: das Konto beginnt im Dezember.
+  const december = rowOf('2025-12-03')
+  assert.deepEqual([december.ledgerStart, december.caretakerOffsetCents, december.arrearsCents], ['2025-12-01', 40000, 10000])
+  // B am 03.01.: das ganze Jahr.
+  const january = rowOf('2025-01-03')
+  assert.deepEqual([january.ledgerStart, january.caretakerOffsetCents, january.arrearsCents], [undefined, 510000, 90000])
+})
+
 test('#915 Mietkonto: ein nur teilweise verrechneter Monat vor der ersten Überweisung bleibt nicht erfasst', () => {
   // Gegenprobe: Im Juni verrechnet die Vergütung nur 400 € von 500 €; ob die übrigen 100 € kamen, weiß niemand. Das Konto
   // beginnt deshalb im Juli wie bisher, auch April und Mai (ganz verrechnet) zählen nicht, denn sie hängen nicht am Juli.
