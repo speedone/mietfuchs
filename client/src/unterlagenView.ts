@@ -172,6 +172,20 @@ export function canHoldFolders(n: ArchiveNode): boolean {
 // Die Kennung eines eigenen Ordners, auch im Verweis (#892), dessen Knoten `ref:<Mietverhältnis>:folder:<Kennung>` heißt.
 export const folderIdOf = (n: Pick<ArchiveNode, 'id' | 'refOf'>): string => (n.refOf ?? n.id).slice('folder:'.length)
 
+// Die Kennung, die ein neuer eigener Ordner unter `parent` im Baum trägt: im Verweis mit dessen Präfix (Durchsicht #892),
+// damit die Auswahl im Ordner des Mieters bleibt.
+export function createdFolderId(parent: Pick<ArchiveNode, 'id' | 'refOf'> | null, folderId: string): string {
+  const prefix = parent && parent.refOf !== null ? parent.id.slice(0, parent.id.length - parent.refOf.length) : ''
+  return `${prefix}folder:${folderId}`
+}
+
+// Wo das Original eines Verweises steht (Pfad bis zu seiner Gruppe), für den Hinweis im Verweis; sonst null.
+export function refOrigin(tree: readonly ArchiveNode[], n: Pick<ArchiveNode, 'refOf'>): string | null {
+  if (n.refOf === null) return null
+  const path = nodePath(tree, n.refOf)
+  return path.length > 1 ? path.slice(0, -1).map((x) => x.label).join(' › ') : null
+}
+
 // Der Rumpf zum Ablegen eines Dokuments an diesem Platz: der Bezug aus dem Anker, im eigenen Ordner dazu `folderId`.
 export function documentPlaceBody(n: ArchiveNode): { propertyId: string | null; fields: Record<string, string> } {
   const fields: Record<string, string> = {}

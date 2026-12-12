@@ -7,7 +7,7 @@
 // Ersetzt die Seite „Dokumente“; ein Dokument ist weiter nie ein Beleg, Belege erscheinen hier nur an ihrem Platz.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError, errorText, fmtDate, fmtEuro } from '../api'
-import { buildArchiveTree, type ArchiveEntry, type ArchiveInput, type ArchiveNode } from '../../../shared/archiveTree.ts'
+import { buildArchiveTree, entriesBelow, type ArchiveEntry, type ArchiveInput, type ArchiveNode } from '../../../shared/archiveTree.ts'
 import { formatSerial, isRetained } from '../../../shared/documents.ts'
 import { DISCARD_CAVEAT, DISCARD_INTRO } from '../../../shared/discard.ts'
 import type { CostItem, StoredDocument } from '../../../shared/types.ts'
@@ -28,7 +28,7 @@ import { useOptionalProperty, withProperty } from '../property'
 import { useLoad } from '../useLoad'
 import { useSaving } from '../useSaving'
 import {
-  canHoldFolders, inboxWaiting, inboxWaitingText, documentPlaceBody, entryKindLabel, folderContentCount, folderCreateBody, folderIdOf, kindsOf, moveTargets, nodePath, placeBody,
+  canHoldFolders, createdFolderId, refOrigin, inboxWaiting, inboxWaitingText, documentPlaceBody, entryKindLabel, folderContentCount, folderCreateBody, folderIdOf, kindsOf, moveTargets, nodePath, placeBody,
   readUnterlagenState, searchArchive, sortEntries, SORT_OPTIONS, VIEW_OPTIONS, viewEntries, writeUnterlagenState, yearsOf, zipHref,
   type Hit, type MoveTarget, type UnterlagenState,
 } from '../unterlagenView'
@@ -146,9 +146,12 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
   // hinaus, der Server lehnt es dann ab (Durchsicht). Die Fristen dahinter rechnet der Server (shared/discard.ts).
   async function discardFolder(d: Discardable) {
     const docs = (input?.documents ?? []).filter((x) => x.tenancyId === d.tenancyId && !(x.lockedUntil && x.lockedUntil >= today) && !isRetained(x, today))
+    // Schäden im Ordner des Mieters sind Verweise (#892): Ihre Unterlagen gehören zum Schaden und bleiben.
+    const damages = (input?.damages ?? []).some((x) => x.tenancyId === d.tenancyId)
+      ? ' Unterlagen zu Schäden dieses Mietverhältnisses bleiben beim Schaden und werden nicht gelöscht.' : ''
     const ok = await confirm({
       title: `Unterlagen von ${d.tenantName} löschen?`,
-      message: `${docs.length === 1 ? '1 Dokument' : `${docs.length} Dokumente`} im Ordner „${d.tenantName}“ (${d.unitName}, ${d.propertyName}) werden gelöscht und liegen danach zwölf Monate im Papierkorb. ${DISCARD_CAVEAT}`,
+      message: `${docs.length === 1 ? '1 Dokument' : `${docs.length} Dokumente`} im Ordner „${d.tenantName}“ (${d.unitName}, ${d.propertyName}) werden gelöscht und liegen danach zwölf Monate im Papierkorb.${damages} ${DISCARD_CAVEAT}`,
       confirmLabel: 'Löschen',
       danger: true,
     })
@@ -252,7 +255,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
                             if (node.anchor.propertyId) onOpenPack?.(node.anchor.propertyId)
                           }}
                           onSubfolder={() => setNaming({ mode: 'create', node })}
-                          onOpenRecord={onOpenRecord}
+                          onOpenRecord={onOpenRecord} origin={refOrigin(tree, node)}
                           onRename={() => setNaming({ mode: 'rename', node })}
                           onDelete={() => void saving.run(() => removeFolder(node))}
                           renderRows={(entries) => (
@@ -311,7 +314,7 @@ function PathLine({ path, onSelect }: { path: ArchiveNode[]; onSelect: (id: stri
   )
 }
 
-function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSubfolder, onRename, onDelete, onOpenRecord, renderRows }: {
+function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSubfolder, onRename, onDelete, onOpenRecord, origin = null, renderRows }: {
   node: ArchiveNode
   path: ArchiveNode[]
   sort: UnterlagenState['sort']
@@ -323,6 +326,8 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
   onRename: () => void
   onDelete: () => void
   onOpenRecord?: Props['onOpenRecord']
+  // Ort des Originals, wenn der Knoten ein Verweis ist (#892)
+  origin?: string | null
   renderRows: (entries: ArchiveEntry[]) => ReactNode
 }) {
   const [dragOver, setDragOver] = useState(false)
@@ -346,8 +351,8 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
         {node.custom && <button type="button" className="btn small ghost" onClick={onRename}>Umbenennen</button>}
         {node.custom && <button type="button" className="btn small ghost danger-ghost" onClick={onDelete}>Ordner löschen …</button>}
       </div>
-      {node.refOf !== null && record?.kind === 'damage' && (
-        <p className="muted text-s mt-0">Dieser Schaden betrifft das Mietverhältnis und steht auch im Ordner der Wohnung. Was Sie hier ablegen, liegt beim Schaden.</p>
+      {origin !== null && record?.kind === 'damage' && (
+        <p className="muted text-s mt-0">Dieser Schaden betrifft das Mietverhältnis und steht auch unter „{origin}“. Was Sie hier ablegen, liegt beim Schaden.</p>
       )}
       {holds && (
         <div data-drop-zone="" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragOver(true) } }}
@@ -371,7 +376,7 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
           {renderRows(entries)}
         </>
       )}
-      {entries.length === 0 && holds && (
+      {entries.length === 0 && holds && (record === null || entriesBelow(node).length === 0) && (
         <p className="muted m-0">
           {record?.kind === 'damage' ? 'Zu diesem Schaden liegt noch kein Dokument. Beschreibung, Stand und Arbeiten finden Sie unter „Ausstattung & Wartung“.'
             : record?.kind === 'work' ? 'Zu dieser Arbeit liegt noch kein Dokument. Tag, Handwerker und Rechnung finden Sie unter „Ausstattung & Wartung“.'
@@ -561,7 +566,7 @@ function FolderNameDrawer({ mode, node, where, onClose, onSaved }: {
         onSaved(null)
       } else {
         const created = await api<{ id: string }>('/api/document-folders', { method: 'POST', body: JSON.stringify(folderCreateBody(node, trimmed)) })
-        onSaved(`folder:${created.id}`)
+        onSaved(createdFolderId(node, created.id))
       }
     } catch (e) {
       setError(errorText(e))

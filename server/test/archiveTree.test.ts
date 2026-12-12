@@ -234,3 +234,20 @@ test('ZIP (#892): der Ordner des Mieters enthält die Unterlagen des Schadens, d
   assert.equal(kindZip.files.length, 2)
   assert.ok(kindZip.csv.includes('EG links › Schäden › Fenster undicht') && !kindZip.csv.includes('Schulz (seit 2021) › Schäden'))
 })
+
+// Durchsicht #892 H1: ein Vergleicher für Schäden (Datum absteigend, dann Kennung), auch am Gerät und im Verweis.
+test('Baum (#892): Schäden stehen überall in derselben Reihenfolge, gleiche Tage nach Kennung', () => {
+  const tree = buildArchiveTree(input({
+    properties: [property('p1', 'Haus')],
+    units: [unit('u1', 'p1', 'EG links')],
+    tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'Schulz', start: '2021-03-01', end: null }],
+    equipment: [{ id: 'e1', propertyId: 'p1', unitId: 'u1', label: 'Fenster' }],
+    damages: [
+      damage('d2', { tenancyId: 't1' }), damage('d1', { tenancyId: 't1' }), damage('d3', { tenancyId: 't1', noticedOn: '2026-05-01' }),
+      damage('d9', { equipmentId: 'e1' }), damage('d8', { equipmentId: 'e1' }), damage('d7', { equipmentId: 'e1', noticedOn: '2026-05-01' }),
+    ],
+  }), { today: TODAY })
+  assert.deepEqual(must(tree, 'damages:u1').children.map((c) => c.id), ['damage:d3', 'damage:d1', 'damage:d2'])
+  assert.deepEqual(must(tree, 'damages:tenancy:t1').children.map((c) => c.refOf), ['damage:d3', 'damage:d1', 'damage:d2'])
+  assert.deepEqual(must(tree, 'device:e1').children.map((c) => c.id), ['damage:d7', 'damage:d8', 'damage:d9'])
+})

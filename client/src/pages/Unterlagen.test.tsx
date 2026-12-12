@@ -306,7 +306,7 @@ test('Schaden ohne Dokument: Satz statt leerem Ordner, „Schaden öffnen“, im
   render(<UIProvider><Unterlagen today="2026-12-05" onOpenRecord={opened} /></UIProvider>)
   const path = await screen.findByRole('navigation', { name: 'Pfad' })
   expect(path.textContent).toBe('Musterstr. 5 › EG links › Schulz (seit 2021) › Schäden › Fenster undicht')
-  expect(screen.getByText(/steht auch im Ordner der Wohnung\. Was Sie hier ablegen, liegt beim Schaden\./)).toBeTruthy()
+  expect(screen.getByText(/steht auch unter „Musterstr\. 5 › EG links › Schäden“\. Was Sie hier ablegen, liegt beim Schaden\./)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Dateien ablegen' }))
   const drawer = await screen.findByRole('dialog', { name: 'Dokument ablegen' })
   fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'foto' } })
@@ -314,4 +314,47 @@ test('Schaden ohne Dokument: Satz statt leerem Ordner, „Schaden öffnen“, im
   fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
   await vi.waitFor(() => expect(sent.find((s) => s.method === 'POST')?.body).toMatchObject({ damageId: 'dm1' }))
   expect(sent.find((s) => s.method === 'POST')?.body).not.toHaveProperty('tenancyId')
+})
+
+// Durchsicht #892 S2: Trägt eine Arbeit unter dem Schaden Dokumente, sagt der Schaden nicht, es liege keins.
+test('Schaden mit Dokument an seiner Arbeit: kein Satz „liegt noch kein Dokument“', async () => {
+  const data = (): ArchiveInput => ({
+    ...input(),
+    damages: [{ id: 'dm1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, title: 'Fenster undicht', noticedOn: '2026-03-01' }],
+    works: [{ id: 'w1', propertyId: 'p1', unitId: 'u1', equipmentId: null, damageId: 'dm1', kind: 'repair', doneOn: '2026-04-01', costItemIds: [] }],
+    documents: [doc({ id: 'rechnung', tenancyId: null, folderId: null, workId: 'w1', title: 'Rechnung Glaser' })],
+  })
+  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url === '/api/archive' ? data() : { ok: true }), { status: 200, headers: { 'content-type': 'application/json' } }))
+  sessionStorage.setItem(UNTERLAGEN_KEY, JSON.stringify({ ...EMPTY_UNTERLAGEN_STATE, selected: 'damage:dm1', expanded: ['property:p1', 'unit:u1', 'damages:u1'] }))
+  page()
+  await screen.findByRole('navigation', { name: 'Pfad' })
+  expect(screen.queryByText(/liegt noch kein Dokument/)).toBeNull()
+  expect(screen.queryByText(/liegt noch nichts/)).toBeNull()
+})
+
+// Durchsicht #892 H2: Stehen im Ordner des früheren Mieters Schäden, sagt „Löschen …“, dass deren Unterlagen bleiben.
+test('„Kann weg“: Rückfrage nennt Schäden, deren Unterlagen beim Schaden bleiben', async () => {
+  const gone = (): ArchiveInput => ({
+    ...input(),
+    tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'Schulz', start: '2019-03-01', end: '2021-03-31' } as unknown as Tenancy],
+    damages: [{ id: 'dm1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: 't1', title: 'Fenster undicht', noticedOn: '2020-03-01' }],
+    documents: [doc({ id: 'vertrag', title: 'Mietvertrag', folderId: null }), doc({ id: 'foto', tenancyId: null, folderId: null, damageId: 'dm1', title: 'Foto' })],
+  })
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    sent.push({ url, method, body: null })
+    const answer = url === '/api/archive' ? gone()
+      : url === '/api/archive/discardable' ? [{ tenancyId: 't1', propertyId: 'p1', propertyName: 'Musterstr. 5', unitName: 'EG links', tenantName: 'Schulz', end: '2021-03-31', from: '2024-01-01', documents: 1 }]
+        : { ok: true }
+    return new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+  page()
+  fireEvent.change(await screen.findByLabelText('Ansicht'), { target: { value: 'discard' } })
+  const table = await screen.findByRole('table', { name: 'Kann weg' })
+  const row = within(table).getAllByRole('row')[1] ?? expect.fail('keine Zeile')
+  fireEvent.click(within(row).getByRole('button', { name: /Löschen …/ }))
+  const dialog = await screen.findByRole('alertdialog')
+  expect(dialog.textContent).toMatch(/Unterlagen zu Schäden dieses Mietverhältnisses bleiben beim Schaden und werden nicht gelöscht\./)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
+  await vi.waitFor(() => expect(sent.filter((s) => s.method === 'DELETE').map((s) => s.url)).toEqual(['/api/documents/vertrag?property=p1']))
 })

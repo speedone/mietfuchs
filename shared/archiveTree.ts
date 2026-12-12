@@ -148,6 +148,10 @@ function uploadEntry(u: UploadInfo, items: ArchiveInput['costItems']): ArchiveEn
   }
 }
 
+// Schäden: der jüngste zuerst, am selben Tag nach Kennung, überall gleich (Wohnung, Gerät, Verweis beim Mieter).
+const byNoticed = (a: Pick<Damage, 'id' | 'noticedOn'>, b: Pick<Damage, 'id' | 'noticedOn'>): number =>
+  (a.noticedOn < b.noticedOn ? 1 : a.noticedOn > b.noticedOn ? -1 : 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+
 const byDate = (a: ArchiveEntry, b: ArchiveEntry): number =>
   (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) || (a.serial ?? 0) - (b.serial ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
@@ -186,12 +190,12 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
         hideEmpty.add(n)
         devices.children.push(n)
       }
-      for (const d of input.damages.filter((x) => x.propertyId === p.id && x.unitId === unitId && x.equipmentId === null).sort((a, b) => (a.noticedOn < b.noticedOn ? 1 : -1))) {
+      for (const d of input.damages.filter((x) => x.propertyId === p.id && x.unitId === unitId && x.equipmentId === null).sort(byNoticed)) {
         const n = register(node(`damage:${d.id}`, 'damage', d.title, at(p.id, { damageId: d.id }), archived))
         damages.children.push(n)
       }
       // Schäden an einem Gerät stehen beim Gerät.
-      for (const d of input.damages.filter((x) => x.propertyId === p.id && x.unitId === unitId && x.equipmentId !== null)) {
+      for (const d of input.damages.filter((x) => x.propertyId === p.id && x.unitId === unitId && x.equipmentId !== null).sort(byNoticed)) {
         const dev = devices.children.find((c) => c.id === `device:${d.equipmentId}`)
         const n = register(node(`damage:${d.id}`, 'damage', d.title, at(p.id, { damageId: d.id }), archived))
         ;(dev ?? damages).children.push(n)
@@ -305,7 +309,7 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
   // Verweise auf Schäden im Ordner des Mieters (#892): der Zweig des Schadens, wie er jetzt steht, mit eigenen Kennungen.
   const mirror = (n: ArchiveNode, prefix: string): ArchiveNode =>
     ({ ...n, id: `${prefix}${n.id}`, refOf: n.id, entries: [...n.entries], children: n.children.map((c) => mirror(c, prefix)) })
-  for (const d of [...input.damages].sort((a, b) => (a.noticedOn < b.noticedOn ? 1 : a.noticedOn > b.noticedOn ? -1 : 0))) {
+  for (const d of [...input.damages].sort(byNoticed)) {
     const group = d.tenancyId !== null ? tenancyDamages.get(d.tenancyId) : undefined
     const original = slots.get(slotKey(at(d.propertyId, { damageId: d.id })))
     if (group && original) group.children.push(mirror(original, `ref:${d.tenancyId}:`))
