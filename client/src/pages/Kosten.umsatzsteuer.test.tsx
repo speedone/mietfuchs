@@ -69,9 +69,13 @@ test('#889: mit dem Feld „Umsatzsteuer“ sagt der Hinweis am Betrag, dass er 
   const betrag = await openForm(true)
   expect(screen.getAllByText(/Darin enthaltene Umsatzsteuer/).length).toBeGreaterThan(0)
   const hint = hintOf(betrag)
-  expect(hint).toMatch(/brutto/)
-  expect(hint).toMatch(/wie auf dem Beleg/)
+  expect(hint).toMatch(/brutto/i)
   expect(hint).toMatch(/rechnet Mietfuchs .*heraus/)
+  // Durchsicht M1: Ein Beleg ohne Umsatzsteuer (Kleinunternehmer, Grundsteuer) bekommt keine aufgeschlagen.
+  expect(hint).toMatch(/Weist er keine aus.*wie er dasteht/)
+  expect(hint).not.toMatch(/also mit Umsatzsteuer\./)
+  // Durchsicht S1: Ein Teil einer aufgeteilten Rechnung ist nicht der Betrag auf dem Beleg.
+  expect(hint).not.toMatch(/wie auf dem Beleg/)
   expect(hint).toMatch(/Eine Gutschrift mit Minus eintragen, z\. B\. -54,00\./)
 })
 
