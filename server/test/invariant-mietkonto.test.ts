@@ -19,7 +19,7 @@ import { computeSettlement, rentLedger, taxReport, type LedgerStatement } from '
 import { snapshotOf, type SnapshotPayment, type SnapshotSource, type SnapshotTenancy } from '../src/snapshot.ts'
 import { calendarYearPeriod, calendarPeriod } from '../../shared/period.ts'
 import { monthSoll, type SollComponent } from '../../shared/monthRate.ts'
-import { allocateRentPayments, ledgerTenancy, monthCoverage } from '../src/rentAllocation.ts'
+import { allocateRentPayments, ledgerStartOf, ledgerTenancy, monthCoverage } from '../src/rentAllocation.ts'
 import { fifoLedgerRows } from '../testing/fifoLedger.ts'
 import { oracleArrearsFrom, oracleRule } from '../testing/dueOracle.ts'
 import { addMonths, makeRng, monthsBetween, randomRentStock, type RentStock } from '../testing/rentStock.ts'
@@ -483,4 +483,41 @@ test('Monate als bezahlt erfassen: mehrere Mietverhältnisse, spätere Jahre bis
   }
   assert.ok(flagged > 10, `nur ${flagged} gemeldet`)
   assert.ok(laterFlagged > 5, `nur ${laterFlagged} in späteren Jahren gemeldet`)
+})
+
+// #913: Der genannte Folgemonat an der ersten Zahlung wirkt wie keine Bestimmung auf den Beginn des Kontos: Er trägt die
+// Regel zum Dauerauftrag, wo sie greift, und sperrt sie nicht; wo sie nicht greift (Zahlung nicht in den letzten Tagen,
+// Fälligkeit, Zahlung Anfang M + 1), bleibt M geführt. Bestände aus rentStock.ts (`followingMonthFirst`).
+test('#913: genannter Folgemonat an der ersten Zahlung: derselbe Beginn wie ohne Monat; greift die Regel, ist M nicht erfasst', () => {
+  let carried = 0
+  let kept = 0
+  for (const seed of seeds()) {
+    const stock = randomRentStock(makeRng(seed))
+    const payments = snapshotPayments(stock)
+    const first = payments.find((p) => p.id.startsWith('f913'))
+    if (!first) continue
+    const { tenancy } = stock
+    const month = first.date.slice(0, 7)
+    const next = first.designatedMonth ?? assert.fail(`Startwert ${seed}: ohne Monat`)
+    const year = Number(month.slice(0, 4))
+    const { designatedMonth: _, ...withoutMonth } = first
+    const plain = payments.map((p) => (p.id === first.id ? withoutMonth : p))
+    const named = ledgerStartOf(tenancy, payments, year)
+    assert.equal(named.start, ledgerStartOf(tenancy, plain, year).start, `Startwert ${seed}: Beginn mit und ohne Monat`)
+    const row = rowIn(tenancy, payments, year, { asOf: `${year + 1}-02-01` }) ?? assert.fail(`Startwert ${seed}: Zeile`)
+    const m = row.months[Number(month.slice(5, 7)) - 1] ?? assert.fail(`Startwert ${seed}: Monat ${month}`)
+    if (named.start === `${next}-01`) {
+      carried++
+      assert.equal(named.named, true, `Startwert ${seed}: genannt`)
+      assert.equal(row.ledgerStartNamed, true, `Startwert ${seed}: Zeile genannt`)
+      assert.equal(row.ledgerStartPaidOn, first.date, `Startwert ${seed}: Datum`)
+      if (m.sollCents > 0) assert.equal(m.status, 'notRecorded', `Startwert ${seed}: ${month} nicht erfasst`)
+    } else {
+      kept++
+      assert.equal(named.named, undefined, `Startwert ${seed}: nicht genannt`)
+      if (m.sollCents > 0) assert.notEqual(m.status, 'notRecorded', `Startwert ${seed}: ${month} geführt`)
+    }
+  }
+  assert.ok(carried >= 3, `nur ${carried} Bestände, bei denen die Regel greift`)
+  assert.ok(kept >= 1, `nur ${kept} Bestände, bei denen M geführt bleibt`)
 })

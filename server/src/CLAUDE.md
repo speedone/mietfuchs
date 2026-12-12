@@ -2752,17 +2752,24 @@ importiert nichts aus calc.ts (Zyklus; Wächter in rentAllocation.test.ts). Die 
   in `designatedOutside`. Die Zeile trägt dann `ledgerStartNamed`, und die Anzeige sagt „Eine erfasste Mietzahlung nennt
   diesen Monat im Verwendungszweck“ statt „erste erfasste Mietzahlung“ (ledgerView.ts). Tests: markPaid.test.ts und
   calc-mietkonto-uebertrag.test.ts („#911“).
-  **Genannter Folgemonat** (#913, `namesFollowingMonth`, vor der Regel zum Dauerauftrag): Nennen alle eigenen positiven
-  Mietzahlungen im ersten Monat M des Kontos laut Verwendungszweck einen späteren Monat und ist der früheste davon M + 1,
-  beginnt das Konto **dieses Mietverhältnisses** mit M + 1 (`ledgerStartNamed`), wenn es vor M begann und nicht in M endet.
-  Fall: erste erfasste Zahlung am 28.01. „Miete Februar“; vorher stand der Januar mit einer Monatsmiete offen, während
-  dieselbe Zahlung ohne Monat über die Regel zum Dauerauftrag den Januar „nicht erfasst“ ließ. Letzte Tage, Fälligkeit und
-  Zahlung zu Beginn von M + 1 spielen keine Rolle, denn die Zuordnung steht ausdrücklich da. **Grenze: nur M + 1.** Eine
-  Zahlung im Januar „für April“ lässt Januar bis März offen; sie still „nicht erfasst“ zu machen, verschwiege einen
-  möglichen Rückstand. Nennt eine Zahlung in M den Monat M oder keinen, bleibt M geführt. Eine Zahlung des Vormieters für
-  den Monat nach dem Auszug verschiebt nichts (wirkt wie keine Bestimmung). „Monate als bezahlt erfassen“ plant den Januar
-  danach nur noch wie jeden nicht erfassten Monat (rückwirkend, ganzes Soll), nicht als offenen Rest. Tests:
-  calc-mietkonto-uebertrag.test.ts und markPaid.test.ts („#913“).
+  **Genannter Folgemonat** (#913, Teil der Regel zum Dauerauftrag): Nennt eine Zahlung am Tag der ersten eigenen Zahlung
+  laut Verwendungszweck M + 1, sperrt das die Regel nicht mehr, sondern trägt sie; die Zeile trägt dann `ledgerStartNamed`
+  und `ledgerStartPaidOn`, und die Anzeige sagt „Die erste erfasste Mietzahlung vom 28.01.2025 nennt diesen Monat im
+  Verwendungszweck“. Fall: erste erfasste Zahlung am 28.01. „Miete Februar“; vorher stand der Januar mit einer Monatsmiete
+  offen, während dieselbe Zahlung ohne Monat ihn „nicht erfasst“ ließ. **Alle übrigen Bedingungen gelten weiter** (letzte
+  Tage von M, Fälligkeit zu Beginn, Mietverhältnis vor M begonnen und nicht in M endend, keine Zahlung in den ersten Tagen
+  von M + 1): Eine Zahlung am 02.01. „Februar“ ist eine Vorauszahlung, ebenso die erste Zahlung „Februar“ am 05.01., wenn
+  ein anderer Mieter des Objekts am 03.01. die Erfassung begann, und bei einem Altvertrag mit Fälligkeit nach Ablauf des
+  Monats ist der 28.01. die Januarmiete. Dort still „nicht erfasst“ verschwiege der Januar einen Rückstand (eine erste
+  Fassung des Zweigs tat das). Eine Zahlung Anfang M + 1 hält M auch bei genanntem M + 1 geführt: Sie ist dann am ehesten
+  die Miete von M und tilgt ihn; „nicht erfasst“ machte sie zum Guthaben. Nennt eine Zahlung jenes Tags M oder einen späteren
+  Monat als M + 1, bleibt M geführt. `designationChangesNothing` (bank/monthEffect.ts) vergleicht deshalb nur den Beginn,
+  nicht `paidOn`/`named`: Am 28.01. ändert „Februar“ gegenüber „ohne Monat“ kein Geld, und der Kontoauszug fragt nicht.
+  **Folge bei bestehenden Daten**: Wer den früher als offen angezeigten Januar nach einer Zahlungserinnerung nachgezahlt
+  und die Nachzahlung ohne Monat erfasst hat, sieht jetzt ein Guthaben in Höhe der Nachzahlung; mit dem Monat „Januar“ an
+  ihr greift #911, und das Konto ist ausgeglichen (ebenso eine Nachzahlung „Dezember 2024“ nur zusammen mit „Januar“, sonst
+  läge eine Lücke dazwischen). Tests: calc-mietkonto-uebertrag.test.ts, markPaid.test.ts und invariant-mietkonto.test.ts
+  („#913“, Bestände aus `followingMonthFirst` in testing/rentStock.ts, eigener Zufallsstrom).
 - **Jahr mit Übertrag**: `openingBalanceCents` (01.01.) und `closingBalanceCents` (31.12.), Endsaldo(Y) =
   Anfangssaldo(Y+1). Ein Monat zählt Teile mit Datum bis zum 31.12. (eine Dezemberzahlung für Januar deckt den
   Januar), `paidLaterOn` nennt die spätere Deckung. `paidYearCents` und `balanceCents` bleiben das Jahr allein

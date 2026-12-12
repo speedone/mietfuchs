@@ -44,6 +44,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   falsches Guthaben von einer Monatsmiete im Mietkonto. Das Konto dieses Mietverhältnisses beginnt jetzt mit dem
   genannten Monat. Bei bestehenden Daten mit genau diesem Fall ist danach der genannte Monat bezahlt und der folgende
   offen, solange seine Zahlung nicht erfasst ist; er lässt sich mit „Monate als bezahlt erfassen“ nachtragen.
+- Mietkonto: erste Zahlung zum Monatsende für den Folgemonat ([#913](https://github.com/speedone/mietfuchs/issues/913)):
+  Kam die erste erfasste Mietzahlung eines Mietverhältnisses in den letzten Tagen des Monats und nannte im
+  Verwendungszweck den Folgemonat, etwa „Miete Februar“ am 28.01., stand der Januar als Rückstand da, obwohl nur seine
+  Zahlung nicht erfasst war. Jetzt beginnt das Konto mit dem Februar, und der Januar gilt als nicht erfasst, wie bisher
+  schon ohne Monat im Verwendungszweck. Das gilt nur für eine Zahlung in den letzten Tagen des Monats, wie beim
+  Dauerauftrag; eine frühere Zahlung für den Folgemonat lässt den Januar offen. Wurde der Monat nach einer
+  Zahlungserinnerung nachgezahlt, tragen Sie an dieser Zahlung den Monat ein.
 
 ## [0.22.0] – 2026-12-07
 ### Hinzugefügt

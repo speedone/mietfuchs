@@ -103,5 +103,19 @@ export function randomRentStock(rnd: () => number, options: { exact?: (month: st
   if (chance(0.3)) payments.push(rentPayment(id(), dateIn(addMonths(lastMonth, int(1, 6))), int(1, usual * 2))) // nach Auszug
   if (chance(0.15)) payments.push(rentPayment(id(), dateIn(addMonths(lastMonth, int(1, 3))), -int(1, usual))) // Rückzahlung
   if (chance(0.2)) payments.push(rentPayment(id(), payments[int(0, payments.length - 1)]?.date ?? start, int(1, usual))) // gleicher Tag
-  return { tenancy, payments }
+  return { tenancy, payments: followingMonthFirst(start, end, startMonth, lastMonth, usual, payments) }
+}
+
+// **Genannter Folgemonat** (#913) bei rund 10 %: Die Erfassung beginnt erst in einem Monat M nach dem Beginn, und die erste
+// Zahlung kommt in den letzten Tagen von M „für M + 1“ (Dauerauftrag mit Verwendungszweck). Alles davor fällt weg. Wie
+// beim Stellplatz ein **eigener Zufallsstrom aus Beginn und Ende**, damit die übrigen Zufallsfälle bleiben, wie sie waren.
+function followingMonthFirst(start: string, end: string | null, startMonth: string, lastMonth: string, usual: number, payments: AllocationPayment[]): AllocationPayment[] {
+  const rnd = makeRng(Number(start.replaceAll('-', '')) * 37 + Number((end ?? '0').replaceAll('-', '')) + 913)
+  if (rnd() >= 0.1) return payments
+  const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
+  const month = addMonths(startMonth, int(1, 3))
+  const next = addMonths(month, 1)
+  if (next > lastMonth) return payments
+  const first = rentPayment(`f913${month}`, `${month}-${pad(lastDay(month) - int(0, 8))}`, usual, { designatedMonth: next })
+  return [first, ...payments.filter((p) => p.date >= `${next}-01`)]
 }

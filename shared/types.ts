@@ -852,7 +852,8 @@ export type RentLedgerRow = {
   // nicht erfasst und weder Soll noch offen.
   ledgerStart?: string
   // Liegt die erste erfasste Mietzahlung in den letzten zehn Tagen des Vormonats von `ledgerStart` (Dauerauftrag zum
-  // Monatsende, Integrationsdurchsicht 0.14): ihr Datum. Sie gilt als Miete des Monats `ledgerStart`.
+  // Monatsende, Integrationsdurchsicht 0.14): ihr Datum. Sie gilt als Miete des Monats `ledgerStart`; nennt sie ihn laut
+  // Verwendungszweck, steht daneben `ledgerStartNamed` (#913).
   ledgerStartPaidOn?: string
   // `ledgerStart` ist ein Monat, den eine erfasste Mietzahlung des Mietverhältnisses laut Verwendungszweck nennt, nicht der
   // Monat der ersten erfassten Zahlung: ein Monat davor (#911) oder der Folgemonat (#913). Fehlt sonst.
@@ -952,7 +953,8 @@ export type MarkPaidPayment = {
 export type MarkPaidUnresolved = { tenancyId: string; tenantName: string; unitName: string; month: string; status: RentMonthStatus; openCents: number }
 // Ein Mietverhältnis, bei dem die neuen Zahlungen außerhalb der geplanten Monate etwas ändern, im Jahr der Ansicht oder
 // einem späteren bis heute (`year`). `recordingStart`: Das Konto beginnt mit der frühesten erfassten Mietzahlung des
-// Objekts (je Mietverhältnis verschoben durch den Dauerauftrag zum Monatsende oder einen genannten Monat davor, #911),
+// Objekts (je Mietverhältnis verschoben durch den Dauerauftrag zum Monatsende, auch mit genanntem Folgemonat, #913, oder
+// einen genannten Monat davor, #911),
 // rückwirkende Zahlungen lassen bisher nicht erfasste Monate zählen. `shifted`: Zahlungen tilgen danach andere
 // Monate (§ 366 BGB), ein Monat steht schlechter oder ein späterer ist besser gedeckt (Geld wandert in die Zukunft).
 // `beforeCents`/`afterCents`: der Rückstand (`arrearsCents`) in diesem Jahr vorher und nachher.

@@ -159,7 +159,7 @@ const claimOf = (t: AllocationTenancy, month: string): MonthSoll => {
 // Anfangssaldo da. Der Beginn ist immer ein Monatserster oder der Mietbeginn; ein angebrochener Monat entsteht nur wie
 // bisher aus dem Mietbeginn. Eine Stelle für Mietkonto und Steuer (#312 PR 2).
 // `recordingStart` ist der Beginn des Objekts. Je Mietverhältnis verschiebt `ledgerStartOf` ihn noch: auf den Folgemonat
-// (Dauerauftrag zum Monatsende oder ein genannter Folgemonat, #913, unten) oder auf genannte Monate unmittelbar davor
+// (Dauerauftrag zum Monatsende, auch mit genanntem Folgemonat, #913, unten) oder auf genannte Monate unmittelbar davor
 // (#911, `withNamedMonths`).
 //
 export type RecordingStart = { start: string; fromPayment: boolean }
@@ -178,9 +178,15 @@ const lastDayOf = (month: string): number => new Date(Date.UTC(Number(month.slic
 // bezahlt, nur nicht erfasst. Dann beginnt das Konto mit M + 1, wenn zusätzlich
 //   - das Mietverhältnis vor M begann und nicht in M endet,
 //   - die Miete zu Beginn des Monats fällig ist (§ 556b Abs. 1 BGB; ein Altvertrag nach § 551 a. F. nicht),
-//   - keine seiner Zahlungen an jenem Tag einen Monat laut Verwendungszweck trägt (die Bestimmung des Mieters geht vor;
-//     nennt sie M + 1, gilt der genannte Folgemonat, `namesFollowingMonth`, #913),
+//   - keine seiner Zahlungen an jenem Tag einen anderen Monat laut Verwendungszweck trägt als M + 1 (die Bestimmung des
+//     Mieters geht vor: nennt sie M oder einen späteren Monat als M + 1, bleibt M geführt). **Genannter Folgemonat**
+//     (#913): Nennt sie M + 1, trägt das die Regel, statt sie zu sperren; der Beginn heißt dann `named`. Sonst stand bei
+//     der ersten Zahlung am 28.01. „Miete Februar“ der Januar offen, während dieselbe Zahlung ohne Monat ihn „nicht
+//     erfasst“ ließ. Alle übrigen Bedingungen gelten auch dann: Eine Zahlung am 02.01. „Februar“ ist eine Vorauszahlung,
+//     und ein unbezahlter Januar darf nicht still aus der Erfassung fallen,
 //   - es in den ersten ebenso vielen Tagen von M + 1 nicht zahlt (S4: eine verspätete erste Zahlung, danach pünktlich).
+//     Auch bei genanntem M + 1: Eine weitere Zahlung Anfang M + 1 ist dann am ehesten die Miete von M, und mit M geführt
+//     tilgt sie ihn; „nicht erfasst“ machte sie zum Guthaben.
 // Sonst galt M als offen, jede Zahlung tilgte den laufenden statt des folgenden Monats, nach dem Auszug stand ein
 // Rückstand, und die Zehn-Tage-Regel griff nie. Gelesen werden nur Datum, Art, Betrag und Verwendungszweck, nie die
 // Reihenfolge der Zahlungen (#70). `paidOn`: die verschobene erste Zahlung, für den Satz an der Zeile des Mietkontos.
@@ -189,8 +195,9 @@ const lastDayOf = (month: string): number => new Date(Date.UTC(Number(month.slic
 type StartPayment = Pick<AllocationPayment, 'date' | 'kind'> & Partial<Pick<AllocationPayment, 'amountCents' | 'designatedMonth' | 'caretakerOffset'>> & { tenancyId?: string }
 type StartTenancy = Pick<AllocationTenancy, 'start' | 'contractDate'> & Partial<Pick<AllocationTenancy, 'end' | 'rentDue' | 'rentDueDay'>> & { id?: string }
 
-// `named`: Der Beginn ist ein Monat, den eine eigene Mietzahlung laut Verwendungszweck nennt (`withNamedMonths`), nicht der
-// Monat der ersten erfassten Zahlung; die Anzeige sagt es (`RentLedgerRow.ledgerStartNamed`).
+// `named`: Der Beginn ist ein Monat, den eine eigene Mietzahlung laut Verwendungszweck nennt (`withNamedMonths`, #911, oder
+// der Folgemonat beim Dauerauftrag, #913), nicht der Monat der ersten erfassten Zahlung; die Anzeige sagt es
+// (`RentLedgerRow.ledgerStartNamed`). Beim Folgemonat steht daneben `paidOn`.
 export type LedgerStartOf = { start: string; paidOn?: string; named?: true }
 
 export function ledgerStartOf(t: StartTenancy, objectPayments: readonly StartPayment[], year: number): LedgerStartOf {
@@ -227,31 +234,14 @@ function ledgerStartFromDates(t: StartTenancy, objectPayments: readonly StartPay
   if (t.end != null && compareText(t.end, next) < 0) return { start: base }
   const first = own.reduce<string | null>((a, p) => (a === null || compareText(p.date, a) < 0 ? p.date : a), null)
   if (first === null || first.slice(0, 7) !== month) return { start: base }
-  if (namesFollowingMonth(own, month)) return { start: next, named: true }
   const days = law(estgShortPeriodDays, { period: calendarYearPeriod(Number(next.slice(0, 4))) }, createLawLog())
   if (Number(first.slice(8, 10)) <= lastDayOf(month) - days) return { start: base }
-  if (own.some((p) => p.date === first && p.designatedMonth != null && p.designatedMonth !== '')) return { start: base }
+  const namedThatDay = own.filter((p) => p.date === first && p.designatedMonth != null && p.designatedMonth !== '').map((p) => p.designatedMonth)
+  if (namedThatDay.some((m) => m !== next.slice(0, 7))) return { start: base }
   const nextEarly = `${next.slice(0, 8)}${String(days).padStart(2, '0')}`
   if (own.some((p) => compareText(p.date, next) >= 0 && compareText(p.date, nextEarly) <= 0)) return { start: base }
   if (!dueEarlyInMonth(t, days)) return { start: base }
-  return { start: next, paidOn: first }
-}
-
-// **Genannter Folgemonat** (#913, Spiegelbild von #911): Nennen alle eigenen Mietzahlungen im ersten Monat M des Kontos
-// laut Verwendungszweck einen späteren Monat, und ist der früheste davon M + 1, beginnt das Konto mit M + 1 (§ 366 Abs. 1
-// BGB: Die Zahlung gilt für den Februar, nicht für den Januar). Fall: erste erfasste Zahlung am 28.01. „Miete Februar“;
-// sonst stand der Januar mit einer Monatsmiete offen, während dieselbe Zahlung ohne Monat über die Regel zum Dauerauftrag
-// den Januar „nicht erfasst“ ließ. Die übrigen Bedingungen jener Regel (letzte Tage, Fälligkeit, keine Zahlung zu Beginn von
-// M + 1) entfallen, denn die Zuordnung steht ausdrücklich da und wird nicht vermutet; es bleiben: Mietverhältnis vor M
-// begonnen und nicht in M endend (geprüft vom Aufrufer). **Grenze: nur M + 1.** Wer in M für einen späteren Monat zahlt
-// (Vorauszahlung „für April“), dessen Monate dazwischen waren zu zahlen; sie still „nicht erfasst“ zu machen, verschwiege
-// einen möglichen Rückstand. Nennt eine Zahlung in M den Monat M oder keinen, war M erfasst, und der Beginn bleibt.
-function namesFollowingMonth(own: readonly StartPayment[], month: string): boolean {
-  const inMonth = own.filter((p) => p.date.slice(0, 7) === month)
-  const named = inMonth.map((p) => p.designatedMonth)
-  if (named.length === 0 || !named.every((m): m is string => typeof m === 'string' && MONTH_KEY.test(m) && compareText(m, month) > 0)) return false
-  const earliest = named.reduce((a, m) => (compareText(m, a) < 0 ? m : a))
-  return earliest === monthAt(monthIndex(month) + 1)
+  return namedThatDay.length > 0 ? { start: next, paidOn: first, named: true } : { start: next, paidOn: first }
 }
 
 // Ist die Miete zu Beginn des Monats fällig, für den Dauerauftrag zum Monatsende: zu Beginn (§ 556b Abs. 1 BGB) oder an
