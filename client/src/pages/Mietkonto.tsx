@@ -39,7 +39,7 @@ import { localToday } from '../periodForm'
 import SettlementReminderDrawer from '../components/SettlementReminder'
 import RentLetterDrawer from '../components/RentLetterDrawer'
 import { effectiveLandlord } from '../landlord'
-import { affectedText, createdText, emptyPlanText, MARK_PAID_EXPLAIN, markPaidBlocked as markPaidBlockedReason, markPaidRequest, markPaidStart, markPaidTenancyOptions, unresolvedText, type MarkPaidField, type MarkPaidValue } from '../markPaidForm'
+import { affectedText, createdText, emptyPlanText, MARK_PAID_EXPLAIN, markPaidBlocked as markPaidBlockedReason, markPaidRequest, markPaidStart, markPaidTenancyOptions, PAID_LATER_EXPLAIN, paidLaterLabel, unresolvedText, withPaidLater, type MarkPaidField, type MarkPaidValue } from '../markPaidForm'
 import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
 
 const MONTHS = MONTH_SHORT
@@ -525,10 +525,20 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               onChange={(through) => changeMarkPaid({ ...markPaid, through })} {...markPaidErrors.field('through')} />
           </div>
           <p className="muted">{MARK_PAID_EXPLAIN}</p>
+          {/* #888: Monate, die erst eine spätere Zahlung getilgt hat; das Häkchen bleibt stehen, solange es gesetzt ist. */}
+          {(markPaid.includePaidLater || (markPaidPlan?.paidLater.length ?? 0) > 0) && (
+            <div className="field">
+              <label className="checkline">
+                <input type="checkbox" aria-describedby="mark-paid-later-hint" checked={markPaid.includePaidLater === true} onChange={(e) => changeMarkPaid(withPaidLater(markPaid, e.target.checked))} />{' '}
+                {paidLaterLabel(markPaidPlan?.paidLater.length ?? 0)}
+              </label>
+              <small id="mark-paid-later-hint" className="muted">{PAID_LATER_EXPLAIN}</small>
+            </div>
+          )}
           {markPaidPlan === null ? (
             <p className={markPaidNote ? undefined : 'muted'} role="status">{markPaidNote ?? 'Die Vorschau wird nach jeder Änderung neu berechnet.'}</p>
           ) : markPaidPlan.payments.length === 0 ? (
-            <p role="status">{emptyPlanText(markPaid.through)}</p>
+            <p role="status">{emptyPlanText(markPaid.through, markPaidPlan.paidLater.length)}</p>
           ) : (
             <>
               {affectedText(markPaidPlan) && <NoticeBox level="warning" title="Auch andere Monate ändern sich" action={affectedText(markPaidPlan)} />}

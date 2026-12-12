@@ -6,8 +6,9 @@ import type { Checked } from './formProblems'
 import { fmtEuro } from './api'
 import { monthLabel, parseMonthText } from './monthText'
 
-// Der Zustand des Seitenfensters (`value` des Drawer): ein Mietverhältnis oder alle, und „Bis Monat“ wie eingegeben.
-export type MarkPaidValue = { tenancyId: string; through: string }
+// Der Zustand des Seitenfensters (`value` des Drawer): ein Mietverhältnis oder alle, „Bis Monat“ wie eingegeben und das
+// Häkchen für Monate, die erst eine spätere Zahlung getilgt hat (#888; fehlt, solange es nicht gesetzt ist).
+export type MarkPaidValue = { tenancyId: string; through: string; includePaidLater?: true }
 export type MarkPaidField = 'tenancyId' | 'through'
 export const ALL_TENANCIES = 'all'
 
@@ -36,7 +37,12 @@ export function markPaidBlocked(rows: readonly Row[], year: number, today: Date)
   return null
 }
 
-export type MarkPaidBody = { tenancyIds: string[]; through: string }
+// Das Häkchen setzen oder entfernen; abgewählt steht es wie nie gewählt da, sonst gälte das Fenster als geändert.
+export function withPaidLater(value: MarkPaidValue, on: boolean): MarkPaidValue {
+  return { tenancyId: value.tenancyId, through: value.through, ...(on ? { includePaidLater: true as const } : {}) }
+}
+
+export type MarkPaidBody = { tenancyIds: string[]; through: string; includePaidLater?: true }
 
 // Der Rumpf der Vorschau, oder die Meldung am Feld. Der Server prüft dasselbe noch einmal.
 export function markPaidRequest(value: MarkPaidValue, rows: readonly Row[], year: number, today: Date): Checked<MarkPaidBody, MarkPaidField> {
@@ -48,7 +54,7 @@ export function markPaidRequest(value: MarkPaidValue, rows: readonly Row[], year
   if (!month.key.startsWith(`${year}-`)) return { problems: [{ field: 'through', short: `Nicht in ${year}`, text: `Bis Monat: Wählen Sie einen Monat im Jahr ${year}.` }] }
   const now = currentMonth(today)
   if (month.key > now) return { problems: [{ field: 'through', short: 'Monat liegt in der Zukunft', text: `Bis Monat: Künftige Monate lassen sich nicht als bezahlt erfassen; wählen Sie höchstens ${monthLabel(now)}.` }] }
-  return { body: { tenancyIds: ids, through: month.key } }
+  return { body: { tenancyIds: ids, through: month.key, ...(value.includePaidLater ? { includePaidLater: true as const } : {}) } }
 }
 
 // Der Satz über der Vorschau.
@@ -56,11 +62,18 @@ export const MARK_PAID_EXPLAIN =
   'Je offenem, schon fälligem Monat legt Mietfuchs eine Mietzahlung über den offenen Rest an. Jede gilt dem genannten Monat, wie „Für Monat“ an einer Zahlung, ' +
   'und trägt den Fälligkeitstag als Datum, höchstens heute. Ging eine Miete später oder in anderer Höhe ein, ändern Sie danach die Zahlung; eine Teilzahlung erfassen Sie mit „+ Zahlung anlegen“.'
 
-// „Bis Monat“ wie eingegeben („3.2026“ oder „2026-03“).
-export function emptyPlanText(through: string): string {
+// „Bis Monat“ wie eingegeben („3.2026“ oder „2026-03“). `paidLater`: Monate, die erst eine spätere Zahlung getilgt hat
+// (#888); dann nennt der Satz den Weg über das Häkchen.
+export function emptyPlanText(through: string, paidLater = 0): string {
   const month = parseMonthText(through)
-  return `Bis ${month.kind === 'month' ? monthLabel(month.key) : through} ist nichts offen.`
+  const empty = `Bis ${month.kind === 'month' ? monthLabel(month.key) : through} ist nichts offen.`
+  if (paidLater === 0) return empty
+  return `${empty} ${paidLater === 1 ? 'Einen Monat' : `${paidLater} Monate`} hat erst eine spätere Zahlung getilgt (§ 366 BGB); wurde die Miete damals bezahlt und nur nicht erfasst, setzen Sie unten das Häkchen.`
 }
+
+// Das Häkchen (#888): Monate, die eine Zahlung ohne Monat im Verwendungszweck erst später getilgt hat, auch erfassen.
+export const paidLaterLabel = (count: number): string => `Auch Monate erfassen, die erst eine spätere Zahlung getilgt hat (${count})`
+export const PAID_LATER_EXPLAIN = 'Nur richtig, wenn die Miete damals bezahlt wurde, bar oder anders als über das erfasste Konto. Die späteren Zahlungen gelten danach den späteren Monaten.'
 
 // Was sich außerhalb der geplanten Monate ändert (Nachprüfung des Servers), je Mietverhältnis und Jahr mit Grund.
 const AFFECTED_REASON: Record<MarkPaidAffectedReason, string> = {

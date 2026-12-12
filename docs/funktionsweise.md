@@ -201,7 +201,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    einzeln zu fordern. In beiden Fällen fordert Mietfuchs den Betrag nie doppelt.
    Gehen die Mieten pünktlich und in voller Höhe ein, erfasst „Monate als bezahlt erfassen …“ alle offenen, schon fälligen Monate bis
    zu einem gewählten Monat in einem Schritt, auch rückwirkend: je Monat eine Zahlung über den offenen Rest, für diesen
-   Monat und am Fälligkeitstag, nach einer Vorschau. Ein Klick auf einen offenen Monat belegt die einzelne Zahlung
+   Monat und am Fälligkeitstag, nach einer Vorschau. Monate, die erst eine spätere Zahlung getilgt hat, lässt es aus; wurde
+   die Miete damals bar oder über ein anderes Konto bezahlt und nur nicht erfasst, nimmt das Häkchen „Auch Monate
+   erfassen, die erst eine spätere Zahlung getilgt hat“ sie mit. Ein Klick auf einen offenen Monat belegt die einzelne Zahlung
    ebenso vor. „Auszug oder Zahlungserinnerung drucken …“ an der Karte eines Mieters druckt einen Brief nur an ihn,
    mit Absender, Logo und Briefpapier wie die Abrechnung: den **Auszug** des Jahres (je Monat Soll, angerechnete
    Zahlungen mit Datum und offener Betrag, darunter Nachzahlungen und Guthaben aus Abrechnungen) oder eine

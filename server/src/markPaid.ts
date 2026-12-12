@@ -6,7 +6,11 @@
 // Januar bis „Bis Monat“ mit Soll eine Mietzahlung über den offenen Rest (Soll − gezahlt, dieselbe Zahl, die der Klick
 // auf den Monat vorbelegt), für diesen Monat laut Verwendungszweck (§ 366 Abs. 1 BGB) und am Fälligkeitstag
 // (`rentPaidOn`: höchstens der Monatsletzte und nie nach heute). Ein Monat vor dem Beginn der Erfassung (`notRecorded`)
-// zählt mit dem ganzen Soll: Genau das ist „rückwirkend“. Ein später gedeckter Monat (`paidLaterOn`) nicht.
+// zählt mit dem ganzen Soll: Genau das ist „rückwirkend“. Ein Monat, den erst eine spätere Zahlung getilgt hat (#888:
+// gedeckt erst nach seinem Ende, `paidLaterOn` oder `paidAfterExpected`), nicht: Bei einem Mieter, der nachgezahlt hat, ist
+// er bezahlt. Der Plan nennt ihn in `paidLater`; mit `includePaidLater` (die Miete wurde damals bezahlt, bar oder über ein
+// anderes Konto, nur nicht erfasst) plant er ihn wie einen nicht erfassten Monat, und die späteren Zahlungen tilgen danach
+// die späteren Monate (die Nachprüfung nennt sie mit Grund `shifted`).
 //
 // **Die Nachprüfung** rechnet das Mietkonto mit den neuen Zahlungen noch einmal. Jeder geplante Monat, der danach nicht
 // bezahlt ist, steht in `unresolved` (anlegen bleibt erlaubt, die Oberfläche sagt es). Weil das Konto eines Objekts mit
@@ -15,13 +19,13 @@
 // „Bis Monat“. Wo danach ein Monat außerhalb des Plans schlechter steht oder der Rückstand steigt, nennt `othersAffected`
 // das Mietverhältnis mit dem Rückstand vorher und nachher. Beides fließt in die Marke.
 import { createHash } from 'node:crypto'
-import type { MarkPaidAffected, MarkPaidPayment, MarkPaidPlan, MarkPaidUnresolved, Payment, RentLedger, RentMonthStatus } from '../../shared/types.ts'
+import type { MarkPaidAffected, MarkPaidLater, MarkPaidPayment, MarkPaidPlan, MarkPaidUnresolved, Payment, RentLedger, RentMonthStatus } from '../../shared/types.ts'
 import { FIRST_YEAR, rentDueOn, rentPaidOn } from '../../shared/rentDue.ts'
 import { parsePeriodKey } from '../../shared/period.ts'
 import { rentLedger, type LedgerOptions } from './calc.ts'
 import type { Snapshot, SnapshotPayment } from './snapshot.ts'
 
-export type MarkPaidRequest = { tenancyIds: string[], through: string }
+export type MarkPaidRequest = { tenancyIds: string[], through: string, includePaidLater?: true }
 export type MarkPaidPlanBody = Omit<MarkPaidPlan, 'token'>
 export const MARK_PAID_NOTE = 'als bezahlt erfasst'
 
@@ -29,7 +33,8 @@ const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/
 const monthOf = (year: number, month: number): string => `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}`
 
 // Der Rumpf einer Anfrage, geprüft (400 mit Satz für den Nutzer): „Bis Monat“ ein Monat im Jahr der Ansicht und nicht nach
-// dem laufenden Monat, die Mietverhältnisse nicht leer und jedes eines dieses Objekts (`known`).
+// dem laufenden Monat, die Mietverhältnisse nicht leer und jedes eines dieses Objekts (`known`). `includePaidLater` zählt
+// nur als `true`.
 export function markPaidRequestOf(year: number, body: unknown, today: string, known: ReadonlySet<string>): { request: MarkPaidRequest } | { error: string } {
   const raw = body !== null && typeof body === 'object' ? body : {}
   const ids: unknown = Reflect.get(raw, 'tenancyIds')
@@ -43,7 +48,7 @@ export function markPaidRequestOf(year: number, body: unknown, today: string, kn
   }
   if (Number(through.slice(0, 4)) !== year) return { error: `„Bis Monat“ muss im Jahr ${year} liegen.` }
   if (through > today.slice(0, 7)) return { error: '„Bis Monat“ darf nicht nach dem laufenden Monat liegen; künftige Mieten erfassen Sie, wenn sie eingegangen sind.' }
-  return { request: { tenancyIds: [...new Set(ids)], through } }
+  return { request: { tenancyIds: [...new Set(ids)], through, ...(Reflect.get(raw, 'includePaidLater') === true ? { includePaidLater: true as const } : {}) } }
 }
 
 // Der Fälligkeitstag des Monats wie im Mietkonto (Land des Objekts, ohne Land der späteste aller Länder); vor 1995 kennt
@@ -107,18 +112,26 @@ export function planMarkPaid(snapshot: Snapshot, options: LedgerOptions & { asOf
   const chosen = new Set(request.tenancyIds)
   const last = Number(request.through.slice(5, 7))
   const payments: MarkPaidPayment[] = []
+  const paidLater: MarkPaidLater[] = []
   for (const row of before.rows) {
     if (!chosen.has(row.tenancyId)) continue
     for (const mo of row.months) {
       // Noch nicht fällig (Durchsicht S2): nicht eingegangen, nur weil der Monat begonnen hat.
-      if (mo.month > last || mo.sollCents <= 0 || mo.paidLaterOn || mo.status === 'notDue') continue
+      if (mo.month > last || mo.sollCents <= 0 || mo.status === 'notDue') continue
       const month = monthOf(before.year, mo.month)
       // Vor dem Beginn der Erfassung (Durchsicht S1): das Soll abzüglich der Mietzahlungen, die diesen Monat laut
       // Verwendungszweck nennen (bisher in `designatedOutside`); sie gelten danach für ihn.
       const designated = snapshot.payments
         .filter((p) => p.tenancyId === row.tenancyId && (p.kind ?? 'rent') === 'rent' && p.designatedMonth === month)
         .reduce((x, p) => x + p.amountCents, 0)
-      const rest = mo.status === 'notRecorded' ? mo.sollCents - designated : mo.sollCents - mo.paidCents
+      // Erst nach dem Ende des Monats gedeckt (#888): zum 31.12. offen und später gedeckt, oder bezahlt, aber erst nach dem
+      // erwarteten Eingang und in einem späteren Monat. Ohne Wahl ausgelassen, mit ihr wie ein nicht erfasster Monat.
+      const coveredOn = mo.paidLaterOn ?? (mo.status === 'paid' ? mo.paidAfterExpected : undefined)
+      const later = coveredOn !== undefined && coveredOn.slice(0, 7) > month && mo.sollCents - designated > 0
+      if (later) paidLater.push({ tenancyId: row.tenancyId, month })
+      // Später gedeckt durch eine Zahlung für genau diesen Monat: bezahlt, auch mit der Wahl.
+      if (later ? request.includePaidLater !== true : mo.paidLaterOn) continue
+      const rest = mo.status === 'notRecorded' || later ? mo.sollCents - designated : mo.sollCents - mo.paidCents
       if (rest <= 0) continue
       payments.push({
         tenancyId: row.tenancyId, tenantName: row.tenantName, unitName: row.unitName, month,
@@ -127,7 +140,7 @@ export function planMarkPaid(snapshot: Snapshot, options: LedgerOptions & { asOf
     }
   }
   const totalCents = payments.reduce((a, p) => a + p.amountCents, 0)
-  if (payments.length === 0) return { payments, totalCents, unresolved: [], othersAffected: [] }
+  if (payments.length === 0) return { payments, totalCents, unresolved: [], othersAffected: [], paidLater }
 
   // Nachprüfung auf dem Schnappschuss mit den neuen Zahlungen.
   const added: SnapshotPayment[] = payments.map((p, i) => ({ id: `markpaid-${String(i).padStart(4, '0')}`, tenancyId: p.tenancyId, date: p.date, amountCents: p.amountCents, kind: 'rent', designatedMonth: p.month }))
@@ -150,12 +163,12 @@ export function planMarkPaid(snapshot: Snapshot, options: LedgerOptions & { asOf
     const view = viewOf(y)
     othersAffected.push(...affectedIn(rentLedger(view.snapshot, view.options), rentLedger(withAdded(view.snapshot), view.options), planned, chosen, false))
   }
-  return { payments, totalCents, unresolved, othersAffected }
+  return { payments, totalCents, unresolved, othersAffected, paidLater }
 }
 
-// Die Marke über Anfrage und Plan: Ändert sich der Bestand, die Wahl oder „Bis Monat“, ändert sie sich.
+// Die Marke über Anfrage und Plan: Ändert sich der Bestand, die Wahl (auch `includePaidLater`) oder „Bis Monat“, ändert sie sich.
 export function markPaidToken(request: MarkPaidRequest, plan: MarkPaidPlanBody): string {
-  const source = JSON.stringify({ tenancyIds: [...request.tenancyIds].sort(), through: request.through, plan })
+  const source = JSON.stringify({ tenancyIds: [...request.tenancyIds].sort(), through: request.through, ...(request.includePaidLater ? { includePaidLater: true } : {}), plan })
   return createHash('sha256').update(source).digest('hex').slice(0, 32)
 }
 

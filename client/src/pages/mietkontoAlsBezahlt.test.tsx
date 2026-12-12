@@ -40,12 +40,12 @@ const planFor = (ids: string[], through: string, over: Partial<MarkPaidPlan> = {
     { tenancyId: 't1', tenantName: 'Albers', unitName: 'EG', month: `${YEAR}-03`, date: `${YEAR}-03-05`, amountCents: 50000 },
     { tenancyId: 't1', tenantName: 'Albers', unitName: 'EG', month: `${YEAR}-04`, date: `${YEAR}-04-03`, amountCents: 80000 },
   ].filter((p) => p.month <= through) : []
-  return { payments, totalCents: payments.reduce((a, p) => a + p.amountCents, 0), unresolved: [], othersAffected: [], token: `marke-${ids.join('+')}-${through}`, ...over }
+  return { payments, totalCents: payments.reduce((a, p) => a + p.amountCents, 0), unresolved: [], othersAffected: [], paidLater: [], token: `marke-${ids.join('+')}-${through}`, ...over }
 }
 
 let sent: { url: string; method: string; body: unknown }[]
 let ledger: RentLedger
-let planReply: (body: { tenancyIds: string[], through: string }) => MarkPaidPlan | Promise<MarkPaidPlan>
+let planReply: (body: { tenancyIds: string[], through: string, includePaidLater?: true }) => MarkPaidPlan | Promise<MarkPaidPlan>
 let createReply: () => Response
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
@@ -60,7 +60,7 @@ beforeEach(() => {
     if (method !== 'GET') {
       const body: unknown = JSON.parse(String(init?.body ?? 'null'))
       sent.push({ url: path, method, body })
-      if (path === `/api/rentledger/${YEAR}/mark-paid/plan`) return json(await planReply(body as { tenancyIds: string[], through: string }))
+      if (path === `/api/rentledger/${YEAR}/mark-paid/plan`) return json(await planReply(body as { tenancyIds: string[], through: string, includePaidLater?: true }))
       if (path === `/api/rentledger/${YEAR}/mark-paid`) return createReply()
       return json({ id: 'neu' })
     }
@@ -179,4 +179,36 @@ test('Monate als bezahlt erfassen: gesperrt ohne Mietverhältnisse im Jahr, mit 
   const open = await openButton()
   await waitFor(() => expect(document.getElementById(open.getAttribute('aria-describedby') ?? '')?.textContent).toBe(`Für ${YEAR} gibt es keine Mietverhältnisse.`))
   expect(open.disabled).toBe(true)
+})
+
+// #888: Bis „Bis Monat“ hat erst eine spätere Zahlung die Monate getilgt; wurden sie damals bezahlt, nur nicht erfasst,
+// plant der Server sie mit der Wahl.
+test('Monate als bezahlt erfassen: Wahl für Monate, die erst eine spätere Zahlung getilgt hat, geht in Vorschau, Anlegen und Entwurf', async () => {
+  const later = Array.from({ length: 6 }, (_, i) => ({ tenancyId: 't1', month: `${YEAR}-${mm(i + 1)}` }))
+  planReply = (b) => (b.includePaidLater
+    ? { ...planFor(['t1'], `${YEAR}-12`, { paidLater: later }), token: 'mit-spaeter' }
+    : { payments: [], totalCents: 0, unresolved: [], othersAffected: [], paidLater: later, token: 'leer' })
+  shell()
+  const open = await openButton()
+  await waitFor(() => expect(open.disabled).toBe(false))
+  fireEvent.click(open)
+  const d = await drawer()
+  expect(await within(d).findByText(`Bis Dezember ${YEAR} ist nichts offen. 6 Monate hat erst eine spätere Zahlung getilgt (§ 366 BGB); wurde die Miete damals bezahlt und nur nicht erfasst, setzen Sie unten das Häkchen.`)).toBeTruthy()
+  const box = within(d).getByRole('checkbox', { name: 'Auch Monate erfassen, die erst eine spätere Zahlung getilgt hat (6)' })
+  if (!(box instanceof HTMLInputElement)) return expect.fail('kein Häkchen')
+  expect(box.checked).toBe(false)
+  expect(within(d).getByText(/Nur richtig, wenn die Miete damals bezahlt wurde/)).toBeTruthy()
+  fireEvent.click(box)
+  await waitFor(() => expect(plans()).toHaveLength(2))
+  expect(plans()[1]?.body).toEqual({ tenancyIds: ['t1', 't2'], through: `${YEAR}-12`, includePaidLater: true })
+  await within(d).findByRole('table')
+  expect(box.checked).toBe(true)
+  // Das Häkchen gehört zum Entwurf: Schließen fragt nach.
+  fireEvent.click(within(d).getByRole('button', { name: /^Abbrechen$/ }))
+  const ask = await screen.findByRole('alertdialog', { name: 'Änderungen verwerfen?' })
+  fireEvent.click(within(ask).getByRole('button', { name: /^Abbrechen$/ }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog', { name: 'Änderungen verwerfen?' })).toBeNull())
+  fireEvent.click(within(d).getByRole('button', { name: /^Anlegen$/ }))
+  await waitFor(() => expect(sent.some((s) => s.url.endsWith('/mark-paid'))).toBe(true))
+  expect(sent.find((s) => s.url.endsWith('/mark-paid'))?.body).toEqual({ tenancyIds: ['t1', 't2'], through: `${YEAR}-12`, includePaidLater: true, token: 'mit-spaeter' })
 })
