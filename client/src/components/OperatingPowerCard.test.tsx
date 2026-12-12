@@ -163,3 +163,44 @@ test('7a: Ändern meldet die Karte an, Zurückstellen nimmt die Marke weg', () =
   fireEvent.click(screen.getByLabelText(/geschätzt nach Leistung und Heiztagen/))
   expect(hasOpenForm()).toBe(false)
 })
+
+// #891 a: Eine hinzugefügte Gerätezeile lässt sich wieder entfernen; die Summe rechnet ohne sie.
+test('#891: Gerätezeile entfernen, die Vorschau rechnet ohne sie; die einzige Zeile hat keinen Knopf', () => {
+  render(<OperatingPowerCard plant={plant} view={view} rules={CALENDAR_RULES} items={[strom]} onBooked={() => {}} />)
+  expect(screen.queryByRole('button', { name: /entfernen/i })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '+ weiteres Gerät' }))
+  const labels = screen.getAllByLabelText('Gerät')
+  expect(labels).toHaveLength(2)
+  fireEvent.change(labels[1]!, { target: { value: 'Warmwasserpumpe' } })
+  fireEvent.change(screen.getAllByLabelText(/Leistung \(W\)/)[1]!, { target: { value: '45' } })
+  fireEvent.change(screen.getAllByLabelText(/Stunden je Tag/)[1]!, { target: { value: '24' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Gerät Warmwasserpumpe entfernen' }))
+  expect(screen.getAllByLabelText('Gerät')).toHaveLength(1)
+  expect(screen.getByLabelText('Gerät')).toHaveProperty('value', 'Umwälzpumpe')
+  expect(screen.queryByRole('button', { name: /entfernen/i })).toBeNull()
+})
+
+test('#891 Durchsicht: drei Zeilen A, B, C, B entfernen: A und C bleiben mit ihren Werten', () => {
+  render(<OperatingPowerCard plant={plant} view={view} rules={CALENDAR_RULES} items={[strom]} onBooked={() => {}} />)
+  const add = screen.getByRole('button', { name: '+ weiteres Gerät' })
+  fireEvent.click(add)
+  fireEvent.click(add)
+  const fill = (i: number, l: string, w: string) => {
+    fireEvent.change(screen.getAllByLabelText('Gerät')[i]!, { target: { value: l } })
+    fireEvent.change(screen.getAllByLabelText(/Leistung \(W\)/)[i]!, { target: { value: w } })
+  }
+  fill(0, 'A', '10'); fill(1, 'B', '20'); fill(2, 'C', '30')
+  fireEvent.click(screen.getByRole('button', { name: 'Gerät B entfernen' }))
+  expect(screen.getAllByLabelText('Gerät').map((e) => (e as HTMLInputElement).value)).toEqual(['A', 'C'])
+  expect(screen.getAllByLabelText(/Leistung \(W\)/).map((e) => (e as HTMLInputElement).value)).toEqual(['10', '30'])
+})
+
+test('#891 Durchsicht: nach dem Entfernen steht der Fokus auf „+ weiteres Gerät“, nicht auf der Seite', () => {
+  render(<OperatingPowerCard plant={plant} view={view} rules={CALENDAR_RULES} items={[strom]} onBooked={() => {}} />)
+  const add = screen.getByRole('button', { name: '+ weiteres Gerät' })
+  fireEvent.click(add)
+  const remove = screen.getByRole('button', { name: 'Gerät 2 entfernen' })
+  remove.focus()
+  fireEvent.click(remove)
+  expect(document.activeElement).toBe(add)
+})
