@@ -8,6 +8,7 @@ import { GEWERBE_ONLY_CATEGORY } from '../../shared/categories.ts'
 import type { Allocation } from '../../shared/allocation.ts'
 import { informsOnly } from '../../shared/assessment.ts'
 import { showsTaxUnitField } from '../../shared/costItem.ts'
+import { taxUnitOptions } from './costForm'
 import { api, ApiError, fmtEuro, parseEuro } from './api'
 import { withProperty } from './property'
 
@@ -86,22 +87,20 @@ export function fieldsOf(row: RowDraft): LineFields {
 const taxUnitOf = (category: string, taxUnitId: string | undefined): Pick<LineFields, 'taxUnitId'> =>
   (showsTaxUnitField(category) && taxUnitId ? { taxUnitId } : {})
 
-// Die Wahl „Betrifft“ einer nicht umlagefähigen Zeile (#932): das ganze Gebäude (Vorgabe, wie bisher) oder eine Einheit
-// des Objekts der Auswertung, Zimmer unter ihrer Wohnung. Ohne Einheiten im Objekt keine Wahl (leere Liste, kein Feld).
-// Eine gewählte Einheit, die es dort nicht (mehr) gibt, steht trotzdem darin: Angezeigt wird, was gesendet wird; der
-// Server lehnt sie mit Satz ab.
+// Die Wahl „Betrifft (für die Steuer)“ einer nicht umlagefähigen Zeile (#932): dieselben Einträge wie im Kostenformular
+// (`taxUnitOptions`, ohne „bestimmte Einheiten“), mit den Einheiten des Objekts der Auswertung. Ohne Einheiten und ohne Wahl
+// keine Wahl (leere Liste, kein Feld). Eine gewählte Einheit, die es dort nicht (mehr) gibt, steht immer darin, auch ohne
+// Einheiten: Angezeigt wird, was gesendet wird; der Server lehnt sie mit Satz ab.
 export function taxUnitChoices(units: readonly Unit[], propertyId: string | null, selected: string): { value: string; label: string }[] {
   const own = units.filter((u) => propertyId !== null && u.propertyId === propertyId)
-  if (own.length === 0) return []
-  const ids = new Set(own.map((u) => u.id))
-  const roomsOf = (id: string) => own.filter((u) => u.parentUnitId === id)
-  const listed = own.flatMap((u) => (u.parentUnitId && ids.has(u.parentUnitId) ? [] : [u, ...roomsOf(u.id)]))
-  const nameOf = (id: string) => own.find((u) => u.id === id)?.name ?? ''
-  const choices = [{ value: '', label: 'ganzes Gebäude' }, ...listed.map((u) => ({
-    value: u.id, label: u.parentUnitId && ids.has(u.parentUnitId) ? `${u.name} (Zimmer in ${nameOf(u.parentUnitId)})` : u.name,
-  }))]
-  return selected === '' || ids.has(selected) ? choices : [...choices, { value: selected, label: 'Einheit nicht im Objekt' }]
+  if (own.length === 0 && selected === '') return []
+  const choices = taxUnitOptions(own, { some: false })
+  return selected === '' || own.some((u) => u.id === selected) ? choices : [...choices, { value: selected, label: 'Einheit nicht im Objekt' }]
 }
+
+// Eine Wahl im Feld „Betrifft“: die Vorgabe (ganzes Gebäude) ist kein Wert, damit der Entwurf danach wieder dem beim
+// Öffnen gleicht (`sameDraft`) und nichts als geändert gilt.
+export const taxUnitPatch = (value: string): { taxUnitId?: string } => ({ taxUnitId: value === '' ? undefined : value })
 
 // Die Entscheidungen, die an den Server gehen. Eine Zeile ohne Wahl bleibt offen; gebuchte Zeilen
 // lassen sich nur lösen, und das nur, wenn sie verknüpft sind (eine angelegte löst man durch

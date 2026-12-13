@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AssessmentView, BookingPreview, EquipmentKind, MeterType, Unit } from '../types'
 import { errorText, fmtEuro } from '../api'
 import {
-  ampelNote, bookDecisions, lineVatNote, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, planDecisions, previewLines, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, taxUnitChoices, type RowAction, type RowDraft,
+  ampelNote, bookDecisions, lineVatNote, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, planDecisions, previewLines, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type RowAction, type RowDraft,
 } from '../assessment'
 import { aiPositionDefaults, type KeyContext } from '../costForm'
 import AiKeyCell from './AiKeyCell'
@@ -348,7 +348,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                   </td>
                   <td data-label="Kostenart">
                     <select aria-label="Kostenart" value={row.category}
-                      onChange={(e) => patch(line.idx, { category: e.target.value, externalTotalAmount: '', taxUnitId: '', ...aiPositionDefaults(e.target.value, units, [], keyContext, row.description) })}>
+                      onChange={(e) => patch(line.idx, { category: e.target.value, externalTotalAmount: '', taxUnitId: undefined, ...aiPositionDefaults(e.target.value, units, [], keyContext, row.description) })}>
                       {categoryOptions(row.category).map((c) => <option key={c}>{c}</option>)}
                     </select>
                   </td>
@@ -358,8 +358,8 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                         damit „Kosten je Wohnung“ sie dort zeigt. Ohne Wahl das ganze Gebäude wie bisher. */}
                     {showsTaxUnitField(row.category) && taxUnitChoices(units, a.propertyId, row.taxUnitId ?? '').length > 0 && (
                       <div>
-                        <span className="muted" aria-hidden="true">Betrifft </span>
-                        <select aria-label="Betrifft (für die Steuer)" value={row.taxUnitId ?? ''} onChange={(e) => patch(line.idx, { taxUnitId: e.target.value })}>
+                        <span className="muted"><Term id="mixedUse">Betrifft (für die Steuer)</Term> </span>
+                        <select aria-label="Betrifft (für die Steuer)" value={row.taxUnitId ?? ''} onChange={(e) => patch(line.idx, taxUnitPatch(e.target.value))}>
                           {taxUnitChoices(units, a.propertyId, row.taxUnitId ?? '').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                         </select>
                       </div>

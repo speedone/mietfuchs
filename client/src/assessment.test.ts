@@ -1,7 +1,9 @@
 // Die Entscheidungen der Komponente „Auswertung prüfen“ (Belegbuchung, #170), ohne DOM.
 import { afterEach, assert, describe, expect, it, vi } from 'vitest'
 import type { AssessmentLine, AssessmentView, BookingPreview, LineCandidate, LineSuggestion, Unit } from './types'
-import { editedGreenLines, bookDecisions, openBadgeClass, categoryOptions, decisionsOf, greenDecisions, initialRow, initialRows, isAssessment, isGreen, isPreview, linkChoices, fromSameReceipt, ampelNote, combinableLines, combineStart, combineSummary, combineFirst, combineRest, combineLabor, openCredits, sameReceiptTargets, linkAllRows, type CombineDraft, noteGroups, reasonChips, yearOptions, previewLines, shownRow, withConfirmed, lineVatNote, taxUnitChoices, fieldsOf, type RowDraft } from './assessment'
+import { editedGreenLines, bookDecisions, openBadgeClass, categoryOptions, decisionsOf, greenDecisions, initialRow, initialRows, isAssessment, isGreen, isPreview, linkChoices, fromSameReceipt, ampelNote, combinableLines, combineStart, combineSummary, combineFirst, combineRest, combineLabor, openCredits, sameReceiptTargets, linkAllRows, type CombineDraft, noteGroups, reasonChips, yearOptions, previewLines, shownRow, withConfirmed, lineVatNote, taxUnitChoices, taxUnitPatch, fieldsOf, type RowDraft } from './assessment'
+import { sameDraft } from './draft'
+import { taxUnitOptions } from './costForm'
 import { CATEGORIES } from './types'
 import { fmtEuro } from './api'
 import { calendarPeriod, periodKey } from '../../shared/period.ts'
@@ -354,7 +356,7 @@ describe('Wohnung beim Buchen (#932)', () => {
 
   it('zur Wahl: ganzes Gebäude, die Einheiten des Objekts der Auswertung, Zimmer unter ihrer Wohnung, und immer die gespeicherte', () => {
     expect(taxUnitChoices(UNITS, 'objekt-1', '')).toEqual([
-      { value: '', label: 'ganzes Gebäude' },
+      { value: '', label: 'das ganze Gebäude (nach Fläche)' },
       { value: 'w1', label: 'Wohnung 1' },
       { value: 'z2', label: 'Zimmer 2 (Zimmer in Wohnung 1)' },
       { value: 'z1', label: 'Zimmer 1 (Zimmer in Wohnung 1)' },
@@ -365,6 +367,40 @@ describe('Wohnung beim Buchen (#932)', () => {
     expect(taxUnitChoices(UNITS, null, '')).toEqual([])
     // Gewählt und dann gelöscht oder aus einem anderen Objekt: steht da, damit Anzeige und Gesendetes gleich sind.
     expect(taxUnitChoices(UNITS, 'objekt-1', 'f').at(-1)).toEqual({ value: 'f', label: 'Einheit nicht im Objekt' })
+  })
+
+  // Durchsicht K1: Auch ohne Einheiten im Objekt steht eine gewählte da, sonst ginge ein unsichtbarer Wert hinaus.
+  it('ohne Einheiten im Objekt, aber mit Wahl: Feld mit Vorgabe und der gewählten Einheit', () => {
+    expect(taxUnitChoices(UNITS, 'objekt-3', 'w1')).toEqual([
+      { value: '', label: 'das ganze Gebäude (nach Fläche)' },
+      { value: 'w1', label: 'Einheit nicht im Objekt' },
+    ])
+  })
+
+  // Durchsicht K2, K3: dieselben Einträge wie „Betrifft (für die Steuer)“ im Kostenformular, aus einer Funktion.
+  it('Wortlaut wie im Kostenformular: Vorgabe „das ganze Gebäude (nach Fläche)“, selbstgenutzte Einheiten benannt', () => {
+    const units = [unit('eg', 'EG', { selfUsed: true, participates: false }), unit('og', 'OG')]
+    expect(taxUnitChoices(units, 'objekt-1', '').map((o) => o.label)).toEqual(['das ganze Gebäude (nach Fläche)', 'EG (selbstgenutzt)', 'OG'])
+    expect(taxUnitOptions(units, { some: true }).map((o) => o.label)).toEqual(['das ganze Gebäude (nach Fläche)', 'bestimmte Einheiten (nach Fläche)', 'EG (selbstgenutzt)', 'OG'])
+    expect(taxUnitChoices(units, 'objekt-1', '')).toEqual(taxUnitOptions(units, { some: false }))
+  })
+
+  // Durchsicht K5: Zurück auf die Vorgabe gilt nicht als Änderung (sameDraft vergleicht mit dem Stand beim Öffnen).
+  it('zurück auf „das ganze Gebäude“ ist derselbe Entwurf wie ohne Wahl', () => {
+    const row = initialRow(line(0))
+    const chosen = { ...row, ...taxUnitPatch('w1') }
+    expect(sameDraft(chosen, row)).toBe(false)
+    expect(sameDraft({ ...chosen, ...taxUnitPatch('') }, row)).toBe(true)
+  })
+
+  // Durchsicht K9: „Alle grünen übernehmen“ bucht den Vorschlag; eine gewählte Wohnung hält die Auswertung zurück.
+  it('eine gewählte Wohnung an einer grünen Zeile gilt als geändert (editedGreenLines)', () => {
+    const green = line(0, { category: 'Nicht umlagefähig', suggestion: suggestion({ fields: { ...suggestion().fields, category: 'Nicht umlagefähig' } }) })
+    const v = view([green])
+    const row = initialRow(green)
+    expect(editedGreenLines(v, { 0: row })).toEqual([])
+    expect(editedGreenLines(v, { 0: { ...row, ...taxUnitPatch('w1') } })).toEqual([0])
+    expect(editedGreenLines(v, { 0: { ...row, ...taxUnitPatch('') } })).toEqual([])
   })
 
   it('gesendet wird die Wohnung nur bei „Nicht umlagefähig“ und der Entnahme aus der Rücklage; ohne Wahl wie bisher', () => {

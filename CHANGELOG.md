@@ -42,7 +42,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 - Nicht umlagefähige Kosten beim Buchen einer Wohnung zuordnen ([#932](https://github.com/speedone/mietfuchs/issues/932)):
   Im Eingang steht bei einer Zeile „Nicht umlagefähig“ oder „Entnahme Erhaltungsrücklage“ unter dem Umlageschlüssel das
-  Feld „Betrifft (für die Steuer)“ mit „ganzes Gebäude“ als Vorgabe und den Einheiten des Objekts (Zimmer unter ihrer
+  Feld „Betrifft (für die Steuer)“ mit „das ganze Gebäude (nach Fläche)“ als Vorgabe und den Einheiten des Objekts (Zimmer unter ihrer
   Wohnung), ebenso im Fenster „Eine Position aus allen Zeilen anlegen“. Gebucht wird dasselbe wie im Kostenformular, und
   „Kosten je Wohnung“ zeigt die Position gleich bei der gewählten Wohnung; die Position muss danach nicht mehr auf der
   Seite Kosten geöffnet werden. Umlagefähige Kosten verteilt weiter der Umlageschlüssel. Ohne Wahl bleibt alles wie bisher.

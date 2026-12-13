@@ -5,11 +5,12 @@
 import { useState } from 'react'
 import type { AssessmentView, Unit } from '../types'
 import { errorText, fmtEuro } from '../api'
-import { bookAsOne, categoryOptions, combineLabor, combineStart, combineSummary, noteGroups, PREPAID_ADVICE, taxUnitChoices, type CombineDraft, type CombineResult } from '../assessment'
+import { bookAsOne, categoryOptions, combineLabor, combineStart, combineSummary, noteGroups, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type CombineDraft, type CombineResult } from '../assessment'
 import { showsTaxUnitField } from '../../../shared/costItem.ts'
 import { aiPositionDefaults, type KeyContext } from '../costForm'
 import Drawer from './Drawer'
 import Field from './Field'
+import Term from './Term'
 import { NoticeBox } from './Notice'
 import { useFormError } from './ErrorSummary'
 import { useConfirm } from './feedback'
@@ -75,8 +76,8 @@ export default function CombineLinesDrawer({ assessment: a, units, keyContext, o
         <input value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
       </Field>
       {unitChoices.length > 0 && (
-        <Field label="Betrifft (für die Steuer)" hint="Für die Steuer und die Kosten je Wohnung; die Abrechnung liest es nicht.">
-          <select value={draft.taxUnitId ?? ''} onChange={(e) => setDraft({ ...draft, taxUnitId: e.target.value })}>
+        <Field label={<Term id="mixedUse">Betrifft (für die Steuer)</Term>}>
+          <select value={draft.taxUnitId ?? ''} onChange={(e) => setDraft({ ...draft, ...taxUnitPatch(e.target.value) })}>
             {unitChoices.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </Field>

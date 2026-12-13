@@ -917,7 +917,9 @@ test('#932: nicht umlagefähige Zeile: „Betrifft“ zeigt die gewählte Wohnun
   const field = betrifft()
   // Vorgabe wie bisher: das ganze Gebäude, und angezeigt ist, was gesendet wird.
   expect(field.value).toBe('')
-  expect([...field.options].map((o) => o.textContent)).toEqual(['ganzes Gebäude', 'EG'])
+  expect([...field.options].map((o) => o.textContent)).toEqual(['das ganze Gebäude (nach Fläche)', 'EG'])
+  // Durchsicht K7: sichtbar beschriftet wie im Kostenformular, mit der Erklärung des Begriffs.
+  expect(screen.getByRole('button', { name: 'Betrifft (für die Steuer)' })).toBeTruthy()
   fireEvent.change(field, { target: { value: 'u1' } })
   expect(betrifft().value).toBe('u1')
   expect(betrifft().selectedOptions[0]?.textContent).toBe('EG')
@@ -952,6 +954,7 @@ test('#932: „Alle Zeilen als eine Position anlegen“ fragt bei nicht umlagef�
   const dialog = await screen.findByRole('dialog', { name: /Eine Position aus allen Zeilen/ }, SLOW)
   const field = betrifft(dialog)
   expect(field.value).toBe('')
+  expect(within(dialog).getByRole('button', { name: 'Betrifft (für die Steuer)' })).toBeTruthy()
   fireEvent.change(field, { target: { value: 'u1' } })
   expect(betrifft(dialog).value).toBe('u1')
   // Bei einer umlagefähigen Kostenart entfällt das Feld.
@@ -961,4 +964,23 @@ test('#932: „Alle Zeilen als eine Position anlegen“ fragt bei nicht umlagef�
   expect(betrifft(dialog).value).toBe('u1')
   fireEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }))
   await waitFor(() => expect(fake.items.map((i) => [i.amountCents, i.key, i.directUnitId ?? null])).toEqual([[200000, 'direct', 'u1']]), SLOW)
+})
+
+// Durchsicht K5: Wer im Fenster eine Wohnung wählt und wieder „das ganze Gebäude“, hat nichts geändert.
+test('#932: im Fenster zurück auf die Vorgabe gewählt, schließt „Abbrechen“ ohne Rückfrage', async () => {
+  fake = fakeBooking({ items: [], units: UNITS })
+  extraction = invoice([
+    { description: 'Fliesen', category: 'Nicht umlagefähig', amountEur: 1200 },
+    { description: 'Arbeitszeit', category: 'Nicht umlagefähig', amountEur: 800 },
+  ], 'Sanitär Beispiel')
+  const { container } = intake()
+  await upload(container)
+  await actionOf('Fliesen')
+  fireEvent.click(screen.getByRole('button', { name: 'Alle Zeilen als eine Position anlegen' }))
+  const dialog = await screen.findByRole('dialog', { name: /Eine Position aus allen Zeilen/ }, SLOW)
+  fireEvent.change(betrifft(dialog), { target: { value: 'u1' } })
+  fireEvent.change(betrifft(dialog), { target: { value: '' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: /Eine Position aus allen Zeilen/ })).toBeNull(), SLOW)
+  expect(screen.queryByRole('alertdialog')).toBeNull()
 })
