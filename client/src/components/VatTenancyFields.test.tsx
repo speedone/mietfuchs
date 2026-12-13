@@ -159,3 +159,10 @@ test('Stellplatz: gespeichertes Ende „Option zurückgenommen“ bleibt sichtba
   expect(select.value).toBe('withdrawn')
   expect([...select.options].some((o) => o.value === 'withdrawn')).toBe(true)
 })
+
+// #890, Nachprüfung 3: Stellplatz am Einzug, später per Staffel eine Wohnung: Warnung, Fragen wie am Stellplatz.
+test('Stellplatz mit Umsatzsteuer, Einheit später keine Stellplatz-Einheit: Warnung', () => {
+  const form = vatFormOf({ vat: [step('2026-01', { treatment: 'parking' })] }, 2026)
+  render(<VatTenancyFields form={form} onChange={() => {}} unitKind="stellplatz" parkingKindLeft issuedAfter={null} start="2026-01-01" today="2026-12-13" field={(f) => ({ id: f, onFix: () => {} })} />)
+  expect(screen.getByText(VAT_PARKING_ELSEWHERE)).toBeTruthy()
+})

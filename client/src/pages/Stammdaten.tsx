@@ -29,7 +29,7 @@ import Field from '../components/Field'
 import { useFormError } from '../components/ErrorSummary'
 import { ibanForSave, ibanToInput, storedIbanInvalid } from '../ibanField'
 import { IBAN_LABELS, normalizeIban } from '../../../shared/iban.ts'
-import { asksHeatingModel, noHeatingNote, COST_MODEL_LABELS, HEATING_MODEL_LABELS, selfSupplyKindOptions, selfSupplyTenancyHint, tenancyUnitWord, depositLimitHint, unitKindAtStart, buildPersonHistory, costModelBadge, costModelBody, buildSchedule, defaultTenancyUnitId, EMPTY_RENT_DUE, overlapQuestion, partialMonthNote, prepaymentColumn, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, documentsOnDelete, tenancyCostLinks, tenancyDeleteMessage, tenancyRequired, personsRequired, PERSONS_OPTIONAL_HINT, type RentDueChoice, type RentDueForm, type ScheduleKind, type TenancyField, scheduleField, scheduleLabel, scheduleMonthText, showsFlatRates, startsSchedule, buildCaretakerTasks, type CaretakerTaskRow } from '../tenancyModel'
+import { asksHeatingModel, noHeatingNote, COST_MODEL_LABELS, HEATING_MODEL_LABELS, selfSupplyKindOptions, selfSupplyTenancyHint, tenancyUnitWord, depositLimitHint, unitKindAtStart, parkingKindLeft, buildPersonHistory, costModelBadge, costModelBody, buildSchedule, defaultTenancyUnitId, EMPTY_RENT_DUE, overlapQuestion, partialMonthNote, prepaymentColumn, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, documentsOnDelete, tenancyCostLinks, tenancyDeleteMessage, tenancyRequired, personsRequired, PERSONS_OPTIONAL_HINT, type RentDueChoice, type RentDueForm, type ScheduleKind, type TenancyField, scheduleField, scheduleLabel, scheduleMonthText, showsFlatRates, startsSchedule, buildCaretakerTasks, type CaretakerTaskRow } from '../tenancyModel'
 import { useOpenForm, useProperty, withProperty } from '../property'
 import { buildTenantChange, contactForm, defaultStart, EMPTY_NEW_TENANT, INTERIM_FEE_HINT, INTERIM_GAP_OPTIONS, parseMeterValue, successorHeatingNote, tenantChangeProblems, tenantChangeTexts, tenantChangeReadingQuestion, type ContactForm, type NewTenantForm, type TenantChangeField } from '../tenantChange'
 import { DEADLINE_SENTENCE, ownAddressWarning } from '../landlord'
@@ -1286,6 +1286,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
               form={tenForm.vat}
               onChange={(vat) => setTenForm({ ...tenForm, vat })}
               unitKind={unitKindAtStart(units, tenForm.unitId, tenForm.start, localToday())}
+              parkingKindLeft={parkingKindLeft(units, tenForm.unitId, tenForm.vat.storedVat, tenForm.start, localToday())}
               issuedAfter={tenInvoices !== null && tenInvoices.id === tenForm.id ? issuedAfterOf(tenInvoices.invoices, tenForm.vat.until) : null}
               lost={tenInvoices !== null && tenInvoices.id === tenForm.id ? lostTaxOf(tenInvoices.invoices, tenForm.vat, tenForm.start, tenForm.end) : null}
               start={tenForm.start}

@@ -77,7 +77,7 @@ export const VAT_PARKING_ELSEWHERE = 'Für dieses Mietverhältnis ist ein Stellp
 export const VAT_AGREED_LABEL = 'Ist im Mietvertrag Umsatzsteuer auf die Miete vereinbart?'
 // #890: dieselbe Frage am Stellplatz. „Nein“ ist die Voreinstellung und das bisherige Verhalten.
 export const VAT_PARKING_LABEL = 'Vermieten Sie den Stellplatz mit Umsatzsteuer?'
-export const VAT_PARKING_NO_HINT = 'Nein, wenn derselbe Mieter bei Ihnen auch eine Wohnung oder andere Räume ohne Umsatzsteuer im selben Gebäudekomplex oder in unmittelbarer Nähe mietet. Mietet derselbe Mieter bei Ihnen auch eine Wohnung oder andere Räume ohne Umsatzsteuer im selben Gebäudekomplex oder in unmittelbarer Nähe, gehört der Stellplatz als Nebenleistung dazu und ist wie sie steuerfrei, auch mit eigenem Vertrag (Abschnitt 4.12.2 Abs. 3 UStAE). Mietet ein anderer den Stellplatz, auch ein Angehöriger, ist er keine Nebenleistung.'
+export const VAT_PARKING_NO_HINT = 'Mietet derselbe Mieter bei Ihnen auch eine Wohnung oder andere Räume ohne Umsatzsteuer im selben Gebäudekomplex oder in unmittelbarer Nähe, gehört der Stellplatz als Nebenleistung dazu und ist wie sie steuerfrei, auch mit eigenem Vertrag (Abschnitt 4.12.2 Abs. 3 UStAE). Mietet ein anderer den Stellplatz, auch ein Angehöriger, ist er keine Nebenleistung.'
 // Rückfrage des Servers beim Speichern (409 mit `parkingStatus`): Ohne Status fragt Mietfuchs, statt still regelbesteuert
 // zu setzen, denn beim Stellplatz ist auch der Kleinunternehmer möglich (§ 19 UStG). Den Satz liefert der Server.
 export const PARKING_STATUS_TITLE = 'Kleinunternehmer oder regelbesteuert?'

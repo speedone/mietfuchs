@@ -19,6 +19,8 @@ type Props = {
   form: VatForm
   onChange: (next: VatForm) => void
   unitKind: UnitKind | null
+  // #890, Nachprüfung 3: Die Einheit verlässt während einer Stufe parking per Staffel die Art Stellplatz (`parkingKindLeft`).
+  parkingKindLeft?: boolean
   // Ausgestellte Rechnungen mit Steuer für Monate ab dem Ende (`issuedAfterOf`, aus dem Archiv); `null` ohne.
   issuedAfter: { count: number; vatCents: number } | null
   // Monate einer geltenden Rechnung mit Steuer vor dem Beginn bzw. ohne Option (`lostTaxOf`, N2); `null` ohne.
@@ -30,7 +32,7 @@ type Props = {
   field: (f: VatField) => FieldProps
 }
 
-export default function VatTenancyFields({ form, onChange, unitKind, issuedAfter, lost = null, start, today, amounts, field }: Props) {
+export default function VatTenancyFields({ form, onChange, unitKind, parkingKindLeft, issuedAfter, lost = null, start, today, amounts, field }: Props) {
   const questions = vatQuestions(form, { unitKind, issuedAfter, lost, start })
   if (questions.length === 0) return null
   const set = (patch: Partial<VatForm>) => onChange({ ...form, ...patch })
@@ -45,7 +47,7 @@ export default function VatTenancyFields({ form, onChange, unitKind, issuedAfter
   return (
     <div className="field-group">
       <div className="field-group-label">Umsatzsteuer</div>
-      {mode === 'parkingElsewhere' && form.agreed === 'yes' && <NoticeBox level="warning" action={VAT_PARKING_ELSEWHERE} />}
+      {(mode === 'parkingElsewhere' || (mode === 'parking' && parkingKindLeft === true)) && form.agreed === 'yes' && <NoticeBox level="warning" action={VAT_PARKING_ELSEWHERE} />}
       <Field label={parking ? VAT_PARKING_LABEL : VAT_AGREED_LABEL} hint={agreedHint}>
         <select value={form.agreed} onChange={(e) => set({ agreed: pick(agreedOptions, e.target.value, 'no') })}>
           {agreedOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}

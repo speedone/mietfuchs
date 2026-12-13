@@ -203,7 +203,9 @@ test('#890: mit eingetragenem Status keine Rückfrage, auch beim Kleinunternehme
 test('#890: eine unbekannte Antwort auf die Rückfrage wird abgelehnt', async () => {
   const s = await startServer()
   try {
-    assert.equal((await parkingTenancy(s, { vatStatusAnswer: 'none' })).status, 400)
+    const res = await parkingTenancy(s, { vatStatusAnswer: 'none' })
+    assert.equal(res.status, 400)
+    assert.match((await res.json() as { error: string }).error, /„Kleinunternehmer“ oder „regelbesteuert“/)
     assert.deepEqual(await s.api<Tenancy[]>('/api/tenancies'), [])
   } finally {
     s.stop()

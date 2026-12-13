@@ -362,6 +362,8 @@ describe('Stellplatz mit Umsatzsteuer (#890)', () => {
     // Durchsicht K3: kurze Antworten, die Erklärung steht im Hinweis.
     for (const o of [...VAT_PARKING_OPTIONS, ...VAT_PARKING_END_REASON_OPTIONS, ...VAT_PARKING_LOST_REASON_OPTIONS]) expect(o.label.length, o.label).toBeLessThanOrEqual(60)
     expect(VAT_PARKING_NO_HINT).toMatch(/unmittelbarer Nähe/)
+    // Nachprüfung 2: derselbe Satz nicht zweimal.
+    expect(VAT_PARKING_NO_HINT.match(/derselbe Mieter/g)?.length).toBe(1)
     expect(VAT_PARKING_NO_HINT).toMatch(/4\.12\.2 Abs\. 3 UStAE/)
     // Durchsicht S1: Das Ende nennt § 15a wie bei der Option.
     expect(VAT_PARKING_END_REASON_HINTS.usageLeft).toMatch(/§ 15a UStG/)
