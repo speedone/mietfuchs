@@ -462,14 +462,22 @@ function lostCause(tenancy: VatOfTenancy | null, month: string): { cause: LostCa
 // `taxedNow`: die Monate, die nach den Angaben von heute Steuer tragen (`taxedMonthsOf`). Mit `prev.taxMonths` entscheidet
 // je Monat, nicht die Summe (N1): Verliert ein Monat der Rechnung seine Steuer ohne Grund oder durch eine Rücknahme ohne
 // Zustimmung, wird nicht berichtigt, auch wenn höhere Kosten die Steuer insgesamt steigen lassen.
-// `debitNow` (#945): der Zahlungsweg des Anschreibens (`debitOf`). Weicht er vom Merker `debit` der Rechnung ab, ist das
-// eine Änderung ihres Inhalts wie ein anderer Betrag: Die Rechnung forderte sonst zur Überweisung auf, während der Brief
-// den Einzug ankündigt (oder umgekehrt). `paymentPerLetter` zählt nicht, er folgt aus `charge`. Ohne Angabe wie bisher.
+// `debitNow` (#945): der Zahlungsweg des Anschreibens (`debitOf`). Ändert er die Zahlungsangabe der Rechnung (BG-16 mit
+// IBAN, BT-20), ist das eine Änderung ihres Inhalts wie ein anderer Betrag: Die Rechnung forderte sonst zur Überweisung
+// auf, während der Brief den Einzug ankündigt (oder umgekehrt). Bei einem Guthaben oder ohne Zahlbetrag schreibt sie für
+// beide Wege dasselbe, dann keine Berichtigung. Verglichen wird nur mit anderem `debit`; `paymentPerLetter` bleibt, wie er
+// im Modell steht (ein älteres Modell ohne ihn bekommt so keine Berichtigung). Ohne Angabe wie bisher.
+function paymentChanges(prev: InvoiceModel, debitNow: boolean | undefined): boolean {
+  if (debitNow === undefined || (prev.debit === true) === debitNow) return false
+  const { debit: _was, ...rest } = prev
+  const before = toCii(prev)
+  const after = toCii(debitNow ? { ...rest, debit: true } : rest)
+  return before.iban !== after.iban || before.paymentTerms !== after.paymentTerms
+}
 export function correctionPlan(prev: InvoiceModel, st: Statement, tenancy: VatOfTenancy | null, taxedNow?: ReadonlySet<string>, debitNow?: boolean): CorrectionPlan {
   const charge = chargeOf(st)
   const lines = linesOf(st)
-  const sameDebit = debitNow === undefined || (prev.debit === true) === debitNow
-  if (sameDebit && invoiceContentKey(prev.charge, prev.lines) === invoiceContentKey(charge, lines)) return { action: 'keep' }
+  if (!paymentChanges(prev, debitNow) && invoiceContentKey(prev.charge, prev.lines) === invoiceContentKey(charge, lines)) return { action: 'keep' }
   if (prev.taxMonths !== undefined && taxedNow !== undefined) {
     const lost = prev.taxMonths.filter((m) => !taxedNow.has(m)).map((m) => lostCause(tenancy, m))
     const notices: Notice[] = []

@@ -392,7 +392,7 @@ test('S2: Lastschrift, Nachzahlung 381,00 im Brief, Zahlbetrag 1.381,00: Verweis
 // Durchsicht S1 des Zweigs: Ein anderer Zahlungsweg als in der geltenden Rechnung ist eine Änderung ihres Inhalts (die
 // Rechnung fordert sonst zur Überweisung auf, während der neue Brief den Einzug ankündigt). `paymentPerLetter` zählt nicht.
 test('S1: correctionPlan berichtigt bei geändertem Zahlungsweg, sonst keep; altes Modell ohne Merker bei Überweisung keep', () => {
-  const st = shopOf()
+  const st = owing(shopOf())
   const transfer = modelOf(st)
   const debit = modelOf(st, ctxOf({ debit: true }))
   assert.equal(correctionPlan(transfer, st, null, undefined, true).action, 'issue', 'Überweisung → Lastschrift')
@@ -401,11 +401,23 @@ test('S1: correctionPlan berichtigt bei geändertem Zahlungsweg, sonst keep; alt
   assert.equal(correctionPlan(debit, st, null, undefined, true).action, 'keep')
   assert.equal(correctionPlan(transfer, st, null).action, 'keep', 'ohne Angabe wie bisher')
   // `paymentPerLetter` steht nicht im Vergleich: ein Modell mit und eines ohne den Merker, sonst gleich
-  const open = openPrepayments(st)
+  const open = openPrepayments(shopOf())
   const withMark = modelOf(open)
   assert.equal(withMark.paymentPerLetter, true)
   const { paymentPerLetter: _m, ...older } = withMark
   assert.equal(correctionPlan(older, open, null, undefined, false).action, 'keep')
+})
+
+// Nachprüfung: Berichtigt wird nur, wenn sich die Zahlungsangabe der Rechnung ändert (BG-16, BT-20). Bei einem Guthaben
+// oder ohne Zahlbetrag schreibt die Rechnung für beide Wege dasselbe; dann keine K mit neuer Nummer und gleichem Inhalt.
+test('S1: Guthaben oder Zahlbetrag 0, Zahlungsweg gewechselt: keep, die Rechnung bliebe gleich', () => {
+  const credit = shopOf()
+  assert.ok((credit.charge?.balance.grossCents ?? 0) > 0, 'Guthaben')
+  assert.equal(correctionPlan(modelOf(credit), credit, null, undefined, true).action, 'keep', 'Überweisung → Lastschrift')
+  assert.equal(correctionPlan(modelOf(credit, ctxOf({ debit: true })), credit, null, undefined, false).action, 'keep', 'Lastschrift → Überweisung')
+  const c = credit.charge ?? assert.fail('charge fehlt')
+  const even: Statement = { ...credit, charge: { ...c, prepayment: { ...c.prepayment, grossCents: c.costsCents, openGrossCents: 0 }, balance: { ...c.balance, grossCents: 0 } } }
+  assert.equal(correctionPlan(modelOf(even), even, null, undefined, true).action, 'keep', 'Zahlbetrag 0')
 })
 
 // Durchsicht fix/praxis-ui K1/K2: Ein Komma am Zeilenende wird beim Einfügen nicht doppelt; ohne Komma wird nur zerlegt,

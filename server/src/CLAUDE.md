@@ -1309,8 +1309,10 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   Nachzahlung nennt, „Zur Zahlung beachten Sie bitte das Anschreiben der Abrechnung.“ (`SEE_LETTER_TERMS`): Die
   Vorabankündigung im Brief nennt den Betrag der Nachzahlung, BT-115 wäre höher. **Ein anderer Zahlungsweg berichtigt**:
   `correctionPlan` bekommt den Zahlungsweg des Anschreibens (`debitOf`: eingefrorene `letters`, offen `paysByDebit`);
-  weicht er vom Merker `debit` der geltenden Rechnung ab, gilt das wie ein geänderter Inhalt (Berichtigung K, Grund
-  `reopen`), auch in `pendingInvoices` und `standingNotices`. `paymentPerLetter` steht nicht im Vergleich, und
+  weicht er vom Merker `debit` der geltenden Rechnung ab und ändert sich dadurch die Zahlungsangabe der Rechnung
+  (`paymentChanges`: IBAN und BT-20 aus `toCii` mit dem alten und dem neuen `debit`), gilt das wie ein geänderter Inhalt
+  (Berichtigung K, Grund `reopen`), auch in `pendingInvoices` und `standingNotices`. Bei einem Guthaben oder ohne
+  Zahlbetrag bleibt die Rechnung für beide Wege gleich, dann `keep`. `paymentPerLetter` steht nicht im Vergleich, und
   `invoiceContentKey`/`invoicePaperKey` bleiben unverändert. Die eingefrorenen Anschreiben liest nur `frozenLettersOf`.
   Dasselbe bei Überweisung (#966): Den Fall hält `invoiceModelOf` beim Ausstellen im Merker `paymentPerLetter` fest
   (Zahlbetrag > 0, `balance.grossCents` >= 0); dann keine BG-16 und BT-20 = `SEE_LETTER_TERMS`, BT-115 bleibt der

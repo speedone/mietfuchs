@@ -500,3 +500,23 @@ test('#945 S1 Gegenprobe: Wiederöffnen ohne Umstellung, neu abgeschlossen: kein
     assert.deepEqual((await inDatabase(s, (db) => db.select().from(issuedInvoices))).map((r) => r.kind), ['B'])
   })
 })
+
+test('#945 S1 Nachprüfung: Guthaben, Wiederöffnen, Zahlungsweg gewechselt, neu abgeschlossen: keine Berichtigung, kein Hinweis', async () => {
+  await withServer(async (s) => {
+    const { shop } = await shopAndFlat(s)
+    assert.equal((await send(s, 'PUT', '/api/settings', { iban: 'DE02120300000000202051' })).status, 200)
+    await close(s)
+    assert.ok(statementOf(await s.api<Settlement>('/api/settlement/2025'), shop.id).balanceCents > 0, 'Guthaben')
+    assert.equal((await send(s, 'DELETE', '/api/settlement/2025/close')).status, 200)
+    await setDebit(s, shop, true)
+    const open = await s.api<Closed>('/api/settlement/2025')
+    assert.deepEqual(open.invoicePending ?? [], [], 'kein Hinweis vor dem Abschluss')
+    const body = await close(s)
+    assert.deepEqual(body.invoices.issued, [])
+    assert.deepEqual(body.invoices.pending, [])
+    assert.deepEqual((await inDatabase(s, (db) => db.select().from(issuedInvoices))).map((r) => r.kind), ['B'])
+    const after = await s.api<Closed>('/api/settlement/2025')
+    assert.equal((after.letters ?? {})[shop.id]?.debit, true)
+    assert.deepEqual(after.invoicePending ?? [], [], 'kein Hinweis nach dem Abschluss')
+  })
+})

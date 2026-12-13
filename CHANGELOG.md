@@ -105,7 +105,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   zahlende Betrag der Rechnung wegen offener Vorauszahlungen von der Nachzahlung im Brief ab, heißt es stattdessen „Zur
   Zahlung beachten Sie bitte das Anschreiben der Abrechnung.“ Maßgeblich ist der Zahlungsweg, mit dem das Anschreiben
   abgeschlossen wurde, auch wenn Sie die Rechnung erst später ausstellen. Stellen Sie nach dem Wiederöffnen den
-  Zahlungsweg um und schließen neu ab, stellt Mietfuchs eine Berichtigung der Rechnung aus.
+  Zahlungsweg um und schließen neu ab, stellt Mietfuchs eine Berichtigung der Rechnung aus, wenn sich dadurch die
+  Zahlungsangabe der Rechnung ändert.
 - Nicht umlagefähige Kosten beim Buchen einer Wohnung zuordnen ([#932](https://github.com/speedone/mietfuchs/issues/932)):
   Im Eingang steht bei einer Zeile „Nicht umlagefähig“ oder „Entnahme Erhaltungsrücklage“ unter dem Umlageschlüssel das
   Feld „Betrifft (für die Steuer)“ mit „das ganze Gebäude (nach Fläche)“ als Vorgabe und den Einheiten des Objekts (Zimmer unter ihrer
