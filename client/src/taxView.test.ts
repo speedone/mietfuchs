@@ -759,7 +759,7 @@ test('#884: ein Jahr ohne gelesenen Vordruck nennt keine Zeilennummer', () => {
 
 test('M2: Grundlage „Soll“ nennt die Steuer im Soll, ohne „gezahlt hat“, und verweist für die Anlage V auf die gezahlte', () => {
   const text = vatIncomeText({ year: 2026, vatNotYet: [vatEntry({ vatCents: 0, sollVatCents: 387600 })] }, 'soll') ?? expect.fail('kein Satz')
-  expect(text).toMatch(new RegExp(`^${fmtEuro(387600).replace(/[.]/g, '\\.')} Umsatzsteuer im Soll von Laden Lotte für 2026 stehen in der eigenen Zeile „Umsatzsteuer im Soll“`))
+  expect(text.startsWith(`${fmtEuro(387600)} Umsatzsteuer im Soll von Laden Lotte für 2026 stehen in der eigenen Zeile „Umsatzsteuer im Soll“`)).toBe(true)
   expect(text).toContain('In die Anlage V gehört die im Jahr gezahlte Umsatzsteuer.')
   expect(text).not.toMatch(/gezahlt hat/)
   expect(text).toContain('ersetzt keine Steuerberatung')
