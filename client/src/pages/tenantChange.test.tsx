@@ -28,6 +28,7 @@ let changeStatus: number
 let plants: unknown[] = []
 let meters: Meter[] = METERS
 let readings: unknown[] = []
+let tenantNumbers: unknown[] = []
 
 beforeEach(() => {
   sent = []
@@ -35,6 +36,7 @@ beforeEach(() => {
   plants = []
   meters = METERS
   readings = []
+  tenantNumbers = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -48,6 +50,7 @@ beforeEach(() => {
       '/api/meters': meters,
       '/api/heating-plants': plants,
       '/api/readings': readings,
+      '/api/tenant-numbers': tenantNumbers,
     }
     return json(responses[path] ?? [])
   })
@@ -321,4 +324,21 @@ test('#880: Mieterwechsel einer Gewerbeeinheit: Personen keine Pflicht, leer wir
   fireEvent.click(within(box).getByRole('button', { name: 'Speichern' }))
   await waitFor(() => expect(sent).toHaveLength(1), SLOW)
   expect(sent[0]?.body).toMatchObject({ newTenancy: { tenantName: 'Kanzlei', persons: 0, personHistory: [{ from: '2025-07-01', persons: 0 }] } })
+})
+
+// #902, Durchsicht S2: die Mieternummer des neuen Mieters, leer vorbelegt, mit dem Hinweis bei einer doppelten Nummer.
+test('Mieterwechsel: Mieternummer des neuen Mieters, leer ohne Nummer, gefüllt in newTenancy, doppelt mit Hinweis', async () => {
+  tenantNumbers = [{ tenancyId: 'x', tenantNumber: 'W1-02', tenantName: 'Schulz', propertyId: 'p2', propertyName: 'Haus B', unitName: 'OG' }]
+  await runWizard(async () => {})
+  await waitFor(() => expect(sent).toHaveLength(1), SLOW)
+  expect(sent[0]?.body).toEqual(BODY_SCHMIDT)
+  const box = screen.getByRole('dialog', { name: /^Mieterwechsel: Müller/ })
+  const field = within(box).getByLabelText<HTMLInputElement>(/^Mieternummer des neuen Mieters/)
+  expect(field.value).toBe('')
+  fireEvent.change(field, { target: { value: ' w1-02 ' } })
+  const notice = await within(box).findByText(/Diese Mieternummer steht schon bei Schulz \(Haus B, OG\)/, {}, SLOW)
+  expect(field.getAttribute('aria-describedby')?.split(' ')).toContain(notice.closest('[id]')?.id)
+  fireEvent.click(within(box).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(sent).toHaveLength(2), SLOW)
+  expect(sent[1]?.body).toEqual({ ...BODY_SCHMIDT, newTenancy: { ...BODY_SCHMIDT.newTenancy, tenantNumber: 'w1-02' } })
 })

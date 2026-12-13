@@ -221,7 +221,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
               <Card className="w-full md:w-80 shrink-0" title="Ordner" level={3}
                 aside={<button type="button" className="btn small ghost" onClick={() => setNaming({ mode: 'create', node: null })}>+ Ordner anlegen</button>}>
                 <div className="field-group">
-                  <Field label="Suchen" hint="Titel, Art, Mieter, Wohnung, Dateiname, Belegnummer oder Betrag">
+                  <Field label="Suchen" hint="Titel, Art, Mieter, Mieternummer, Wohnung, Dateiname, Belegnummer oder Betrag">
                     <input type="search" value={state.query} onChange={(e) => set({ query: e.target.value })} />
                   </Field>
                   <Field label="Ansicht">

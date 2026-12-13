@@ -57,6 +57,9 @@ type Props = {
   /** Pflichtangabe: Sternchen hinter der Beschriftung und `required` am Eingabefeld; genau die Felder, die die Prüfung verlangt. */
   required?: boolean
   hint?: ReactNode
+  /** Ein Hinweis zum Eingetragenen, der nicht hindert (etwa dieselbe Mieternummer an einem anderen Mietverhältnis, #902):
+   *  hervorgehoben wie eine Warnung (`field-message is-notice`, Farbe der Hinweise), angesagt über `aria-describedby`. */
+  notice?: string
   /** Die kurze Meldung am Feld („Datum fehlt“), am besten aus `useFormError().field(…)`. */
   error?: string
   /** Die `id` des Eingabefelds; aus `useFormError().field(…)`, damit die Sammelmeldung darauf zeigen kann. */
@@ -72,14 +75,15 @@ type Props = {
   children: ReactElement<Record<string, unknown>> | ((props: FieldControlProps) => ReactNode)
 }
 
-export default function Field({ label, required, hint, error, id, onFix, announce, width, className, children }: Props) {
+export default function Field({ label, required, hint, notice, error, id, onFix, announce, width, className, children }: Props) {
   const own = useId()
   const inputId = id ?? `${own}-input`
   const labelId = `${own}-label`
   const hintId = hint ? `${own}-hint` : undefined
+  const noticeId = notice ? `${own}-notice` : undefined
   const errorId = error ? `${own}-error` : undefined
   const extra = isValidElement(children) ? (children.props['aria-describedby'] as string | undefined) : undefined
-  const describedBy = [hintId, errorId, extra].filter(Boolean).join(' ') || undefined
+  const describedBy = [hintId, noticeId, errorId, extra].filter(Boolean).join(' ') || undefined
   const control: FieldControlProps = {
     id: inputId,
     'aria-labelledby': labelId,
@@ -98,6 +102,7 @@ export default function Field({ label, required, hint, error, id, onFix, announc
         {required && <span aria-hidden="true" className="text-red"> *</span>}
       </span>
       {hint && <small id={hintId} className="muted">{hint}</small>}
+      {notice && <span id={noticeId} className="field-message is-notice"><span aria-hidden="true">⚠ </span><span className="sr-only">Hinweis: </span>{notice}</span>}
       {error && <FieldMessage id={errorId} error={error} announce={announce} />}
       {typeof children === 'function' ? children(control) : cloneElement(children, control)}
     </label>

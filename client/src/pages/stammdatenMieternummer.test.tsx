@@ -73,7 +73,11 @@ test('Formular: neue Nummer getrimmt; dieselbe an einem anderen Mietverhältnis 
   const form = await open('Mieter a')
   const field = within(form).getByLabelText<HTMLInputElement>(/^Mieternummer/)
   fireEvent.change(field, { target: { value: ' m-17 ' } })
-  expect(await within(form).findByText(/Diese Mieternummer steht schon bei Schulz \(Haus B, OG\)/)).toBeTruthy()
+  const notice = await within(form).findByText(/Diese Mieternummer steht schon bei Schulz \(Haus B, OG\)/)
+  // Durchsicht K3: als Hinweis hervorgehoben (Meldung am Feld der Art „Hinweis“) und über aria-describedby angesagt.
+  const box = notice.closest('.field-message') ?? expect.fail('keine Meldung am Feld')
+  expect(box.classList.contains('is-notice')).toBe(true)
+  expect(field.getAttribute('aria-describedby')?.split(' ')).toContain(box.id)
   fireEvent.click(within(form).getByRole('button', { name: 'Speichern' }))
   await vi.waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toMatchObject({ tenantNumber: 'm-17' }))
 })

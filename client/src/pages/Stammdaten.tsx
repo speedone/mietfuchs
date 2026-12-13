@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CaretakerTask, CostItem, CostModel, HeatingModel, SelfSupplyKind, DepositEntry, DepositForm, DepositStatementInfo, DepositStatus, HeatingPlant, InterimGapStatus, Meter, MeterType, PaymentListItem, Reading, Settings, Tenancy, TenantNumberEntry, Unit, UnitDependents, UnitKind, UnitUsage } from '../types'
+import type { CaretakerTask, CostItem, CostModel, HeatingModel, SelfSupplyKind, DepositEntry, DepositForm, DepositStatementInfo, DepositStatus, HeatingPlant, InterimGapStatus, Meter, MeterType, PaymentListItem, Reading, Settings, Tenancy, Unit, UnitDependents, UnitKind, UnitUsage } from '../types'
 import { tenantNumberBody, tenantNumberClash, tenantNumberLine } from '../tenantNumber'
+import { useTenantNumbers } from '../useTenantNumbers'
 import { servesUnit } from '../../../shared/heatingPeriod.ts'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, METER_TYPE_LABELS, UNIT_USAGE_LABELS, usageOf } from '../types'
 import { everRented } from '../../../shared/unitUsage.ts'
@@ -244,16 +245,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     },
   })
   const [tenForm, setTenForm] = useState<TenancyForm | null>(null)
-  // Die vergebenen Mieternummern aller Objekte (#902), geladen, sobald das Formular aufgeht; nur für den Hinweis auf
-  // dieselbe Nummer. Scheitert das Laden, fehlt nur der Hinweis, gespeichert wird trotzdem.
-  const [tenantNumbers, setTenantNumbers] = useState<TenantNumberEntry[]>([])
-  const numbersWanted = tenForm !== null
-  useEffect(() => {
-    if (!numbersWanted) return
-    const ctrl = new AbortController()
-    api<TenantNumberEntry[]>('/api/tenant-numbers', { signal: ctrl.signal }).then(setTenantNumbers, () => setTenantNumbers([]))
-    return () => ctrl.abort()
-  }, [numbersWanted])
+  // Die vergebenen Mieternummern aller Objekte (#902), geladen, sobald das Formular aufgeht.
+  const tenantNumbers = useTenantNumbers(tenForm !== null)
   // Die geltenden Rechnungen des bearbeiteten Mietverhältnisses (#316, Durchsicht Recht S1-7, R1): Mit einer Rechnung mit
   // Steuer für Monate ab dem Ende fragt das Formular nach dem Grund (Frage 11, `issuedAfterOf`).
   const [tenInvoices, setTenInvoices] = useState<{ id: string; invoices: TenancyInvoiceInfo[] } | null>(null)
@@ -1091,7 +1084,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
               <input value={tenForm.tenantName} onChange={(e) => setTenForm({ ...tenForm, tenantName: e.target.value })} placeholder="z. B. Familie Müller" />
             </Field>
             {/* #902: wahlfrei, nach dem eigenen Muster des Vermieters; dieselbe Nummer woanders ist nur ein Hinweis. */}
-            <Field label="Mieternummer" width="m" hint={tenantNumberClash(tenForm.tenantNumber, tenForm.id, tenantNumbers) ?? 'Wahlfrei, nach Ihrem eigenen Muster, etwa für den Abgleich mit Ihrer Buchhaltung.'}>
+            <Field label="Mieternummer" width="m" hint="Wahlfrei, nach Ihrem eigenen Muster, etwa für den Abgleich mit Ihrer Buchhaltung."
+              notice={tenantNumberClash(tenForm.tenantNumber, tenForm.id, tenantNumbers) ?? undefined}>
               <input value={tenForm.tenantNumber} onChange={(e) => setTenForm({ ...tenForm, tenantNumber: e.target.value })} />
             </Field>
             <Field label={tenUnitWord.noun} required {...tenErrors.field('unitId')}>
@@ -1751,6 +1745,8 @@ function TenantChangeDrawer({ tenancy, unit, parent, plants, onClose, onDone }: 
   // #229: neue Anschrift, E-Mail und Telefon des ausziehenden Mieters, vorbelegt mit dem Mietverhältnis.
   const [contact, setContact] = useState<ContactForm>(() => contactForm(tenancy))
   const [newTenant, setNewTenant] = useState<NewTenantForm>(EMPTY_NEW_TENANT)
+  // #902: für den Hinweis auf dieselbe Mieternummer an einem anderen Mietverhältnis
+  const tenantNumbers = useTenantNumbers(true)
   // Der Einzug folgt dem Auszug (Tag danach), bis er selbst geändert wird.
   const [startTouched, setStartTouched] = useState(false)
   // #880: die Art der Einheit am Einzug des Nachmieters; ohne Wohnzweck ist die Personenzahl keine Pflicht.
@@ -1946,6 +1942,11 @@ function TenantChangeDrawer({ tenancy, unit, parent, plants, onClose, onDone }: 
           <div className="field-grid">
             <Field label="Mieter" required {...errors.field('name')}>
               <input value={newTenant.name} onChange={(e) => setNewTenant({ ...newTenant, name: e.target.value })} placeholder="z. B. Familie Müller" />
+            </Field>
+            {/* #902: leer vorbelegt, denn die Nummer bezeichnet den Mieter; wer die des Vormieters weiterführt, trägt sie ein. */}
+            <Field label="Mieternummer des neuen Mieters" width="m" hint="Wahlfrei. Die Nummer des bisherigen Mieters bleibt bei ihm."
+              notice={tenantNumberClash(newTenant.tenantNumber ?? '', undefined, tenantNumbers) ?? undefined}>
+              <input value={newTenant.tenantNumber ?? ''} onChange={(e) => setNewTenant({ ...newTenant, tenantNumber: e.target.value })} />
             </Field>
             <Field label="Einzug" required hint="Vorgabe: der Tag nach dem Auszug." {...errors.field('start')}>
               <input type="date" value={newTenant.start} onChange={(e) => { setStartTouched(true); setNewTenant({ ...newTenant, start: e.target.value }) }} />

@@ -95,6 +95,9 @@ const hasContent = (n: ArchiveNode): boolean => n.entries.length > 0 || n.childr
 const holdsRecord = (n: ArchiveNode): boolean => n.children.some((c) => c.kind === 'damage' || c.kind === 'work' || holdsRecord(c))
 const year = (iso: string | null): string => (iso ? iso.slice(0, 4) : '')
 
+// Der Name aus der Bezeichnung eines Mietverhältnisses, ohne den Zeitraum, den `tenancyLabel` anhängt (#902, Suche).
+export const tenancyLabelName = (label: string): string => label.replace(/ \((seit \d{4}|\d{4}-\d{4})\)$/, '')
+
 export function tenancyLabel(t: Pick<Tenancy, 'tenantName' | 'start' | 'end'>, today: string): string {
   const name = t.tenantName.trim() || 'Ohne Namen'
   if (t.end === null || t.end >= today) return `${name} (seit ${year(t.start)})`

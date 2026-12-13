@@ -85,8 +85,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Buchhaltung und eigenen Tabellen. Sie steht in der Liste unter dem Namen, und die Suche der Unterlagen findet darüber
   das Mietverhältnis (auch ohne Unterlagen) und seine Dokumente. Steht dieselbe Nummer schon an einem anderen
   Mietverhältnis (alle Objekte), sagt das Feld es an; gespeichert wird trotzdem. Beim Mieterwechsel behält der
-  Ausziehende seine Nummer, der Nachmieter beginnt ohne. Auf Briefen, der Abrechnung und in Exporten erscheint sie noch
-  nicht.
+  Ausziehende seine Nummer; die des neuen Mieters lässt sich im Mieterwechsel eintragen, sonst beginnt er ohne. Auf
+  Briefen, der Abrechnung und in Exporten erscheint sie noch nicht.
 
 ### Behoben
 

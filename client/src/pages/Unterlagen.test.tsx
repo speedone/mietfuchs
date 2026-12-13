@@ -104,6 +104,13 @@ test('Suche nach der Belegnummer zeigt den Platz und springt in den Ordner', asy
   expect(screen.getByText('412,30 €')).toBeTruthy()
 })
 
+test('Der Hinweis am Suchfeld nennt die Mieternummer (#902, Durchsicht S1)', async () => {
+  page()
+  const field = await screen.findByLabelText(/^Suchen/)
+  const hint = (field.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ')
+  expect(hint).toMatch(/Mieternummer/)
+})
+
 test('Suche nach der Mieternummer (#902) nennt das Mietverhältnis und springt in seinen Ordner', async () => {
   page()
   fireEvent.change(await screen.findByLabelText(/^Suchen/), { target: { value: 'm-2021/04' } })

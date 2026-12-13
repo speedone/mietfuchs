@@ -15,10 +15,11 @@ import { readingQuestion, type ReadingQuestion } from './readingForm'
 
 // `heatingPrepayment` nur bei getrennter Heizkostenabrechnung (Heizung PR 5): dann ist `prepayment`
 // die übrige Vorauszahlung.
-export type NewTenantForm = { name: string; start: string; persons: string; baseRent: string; prepayment: string; heatingPrepayment?: string }
+// `tenantNumber` (#902): die Mieternummer des neuen Mieters, leer vorbelegt; die des Vormieters geht nicht mit.
+export type NewTenantForm = { name: string; start: string; persons: string; baseRent: string; prepayment: string; heatingPrepayment?: string; tenantNumber?: string }
 
 // #761: Personen ohne Vorbelegung; die Zahl geht in den Personenschlüssel ein, eine geratene 2 wurde ohne Eingabe gespeichert.
-export const EMPTY_NEW_TENANT: NewTenantForm = { name: '', start: '', persons: '', baseRent: '', prepayment: '' }
+export const EMPTY_NEW_TENANT: NewTenantForm = { name: '', start: '', persons: '', baseRent: '', prepayment: '', tenantNumber: '' }
 
 export type TenantChangeBody = {
   end: string
@@ -28,6 +29,7 @@ export type TenantChangeBody = {
   interimGap?: { status: InterimGapStatus; reason: string }
   newTenancy: {
     tenantName: string
+    tenantNumber?: string
     persons: number
     personHistory: { from: string; persons: number }[]
     start: string
@@ -254,6 +256,8 @@ export function buildTenantChange(input: {
       ...gap,
       newTenancy: {
         tenantName: newTenant.name.trim(),
+        // #902: nur mit Nummer; leer beginnt der Nachmieter ohne.
+        ...((newTenant.tenantNumber ?? '').trim() !== '' ? { tenantNumber: (newTenant.tenantNumber ?? '').trim() } : {}),
         persons,
         personHistory: [{ from: newTenant.start, persons }],
         start: newTenant.start,

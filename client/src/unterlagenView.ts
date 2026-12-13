@@ -3,7 +3,7 @@
 // „treeview“, Sichten nach Jahr und Art, Sortieren, der Platz eines Ordners als Rumpf zum Ablegen, die Ziele von
 // „Verschieben nach …“ und der Zustand der Seite (je Sitzung, wie die Ansicht der Seite Belege).
 // Den Baum selbst leitet shared/archiveTree.ts ab, aus dem, was `GET /api/archive` liefert.
-import { entriesBelow, type ArchiveEntry, type ArchiveInput, type ArchiveNode } from '../../shared/archiveTree.ts'
+import { entriesBelow, tenancyLabelName, type ArchiveEntry, type ArchiveInput, type ArchiveNode } from '../../shared/archiveTree.ts'
 import { DOCUMENT_KIND_LABELS, formatSerial, validIn } from '../../shared/documents.ts'
 import { compareName } from '../../shared/compareName.ts'
 import { euroText } from '../../shared/exportNames.ts'
@@ -57,8 +57,9 @@ export function searchArchive(tree: readonly ArchiveNode[], query: string): Hit[
 // Ein Mietverhältnis als Treffer der Suche (#902): Name oder Mieternummer passen, auch ohne Unterlagen im Ordner.
 export type TenancyHit = { nodeId: string; label: string; tenantNumber: string | null; path: string[] }
 
-// Jedes Wort muss in Bezeichnung oder Mieternummer des Mietverhältnisses vorkommen; Verweise zählen nicht. In der
-// Reihenfolge des Baums.
+// Wie die übrigen Treffer der Seite: Jedes Wort muss irgendwo vorkommen, in Name, Mieternummer oder Platz (Objekt,
+// Wohnung), damit „Schulz EG“ trifft (Durchsicht K2). Der Zeitraum der Bezeichnung („seit 2021“) zählt nicht, sonst
+// listete eine Jahreszahl jedes Mietverhältnis. Verweise zählen nicht. In der Reihenfolge des Baums.
 export function searchTenancies(tree: readonly ArchiveNode[], query: string): TenancyHit[] {
   const words = wordsOf(query)
   if (words.length === 0) return []
@@ -66,7 +67,7 @@ export function searchTenancies(tree: readonly ArchiveNode[], query: string): Te
   const walk = (n: ArchiveNode, path: string[]): void => {
     if (n.refOf !== null) return
     if (n.kind === 'tenancy') {
-      const text = searchText(`${n.label} ${n.tenantNumber ?? ''}`)
+      const text = searchText([tenancyLabelName(n.label), n.tenantNumber ?? '', ...path].join(' '))
       if (words.every((w) => text.includes(w))) out.push({ nodeId: n.id, label: n.label, tenantNumber: n.tenantNumber ?? null, path })
     }
     n.children.forEach((c) => walk(c, [...path, n.label]))
