@@ -103,7 +103,7 @@ test('Warmwasser in m³, Heizkostenverteiler in Einheiten (Heizung PR 4)', () =>
 test('Zähler der Heizanlage: nur ohne Wohnung und mit Anlage; Fernablesbarkeit nur bei Geräten nach § 5 HeizkostenV', () => {
   const speicher = { ...emptyMeterForm(), name: 'Speicher', type: 'waerme' as const, unit: 'kWh', heatingRole: 'dhwHeat' as const, remote: 'no' as const, installedOn: '2022-03-01' }
   expect(meterBody(speicher, 'hp1')).toEqual({
-    body: { name: 'Speicher', unitId: null, type: 'waerme', unit: 'kWh', heatingPlantId: 'hp1', heatingRole: 'dhwHeat', remoteReadable: false, installedOn: '2022-03-01', hcaScale: null, ratingFactor: null, calibratedUntil: null, scope: null },
+    body: { name: 'Speicher', unitId: null, type: 'waerme', meterNumber: null, unit: 'kWh', heatingPlantId: 'hp1', heatingRole: 'dhwHeat', remoteReadable: false, installedOn: '2022-03-01', hcaScale: null, ratingFactor: null, calibratedUntil: null, scope: null },
   })
   // Ohne Anlage im Objekt bleibt es ein Hauptzähler, und dann fragt das Formular nicht nach § 5. Die
   // Felder fehlen dann im Rumpf, damit eine gespeicherte Angabe bleibt (Durchsicht von #230, M1).
@@ -459,4 +459,12 @@ test('Bewertungsfaktor ungültig: Meldung am Feld des Faktors', () => {
   const hkv = { ...emptyMeterForm(), name: 'Wohnzimmer', unitId: 'eg', type: 'hkv' as const, unit: 'Einheiten' }
   const r = meterBody({ ...hkv, hca: { scale: 'unit', factor: '0' } }, null)
   expect('problems' in r && r.problems.map((x) => [x.field, x.short])).toEqual([['hcaFactor', 'Faktor prüfen']])
+})
+
+test('Durchsicht von #931: eine geleerte Zählernummer geht als null hinaus, sonst behielte der Server die alte', () => {
+  const form = meterToForm({ id: 'm1', propertyId: 'p', name: 'Kaltwasser EG', unitId: 'eg', type: 'kaltwasser', unit: 'm³', meterNumber: '4711' })
+  const result = meterBody({ ...form, meterNumber: '  ' }, null)
+  if (!('body' in result)) return expect.unreachable('Der Rumpf fehlt')
+  expect(JSON.parse(JSON.stringify(result.body))).toHaveProperty('meterNumber', null)
+  expect(meterBody(form, null)).toMatchObject({ body: { meterNumber: '4711' } })
 })
