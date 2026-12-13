@@ -8585,9 +8585,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Empfänger (Mieter, Leerstand, Eigennutzung, Gründe beim Vermieter). Gleich heißt: dieselben Teilnehmer mit demselben
     // Anteil, also dieselbe Gesamtmenge, derselbe Zeitraum und dieselben Abzüge. Nur für die gewöhnliche Verteilung;
     // Gemeinschaft, Einzelbeträge, eigene Heizkostenabrechnung und Überträge bleiben eigene Zeilen.
-    const distributionSignature = carry || selfBlockUsers.length > 0 || item.amountCents === 0 || item.key === 'amounts' || item.key === 'external'
+    // Durchsicht Recht (M2): nur bei gleichem Leistungszeitraum, und nie, wenn er über den Abrechnungszeitraum hinausgeht
+    // oder außerhalb liegt (BGH VIII ZR 93/15, Rn. 17: „mehrerer in den Abrechnungszeitraum fallenden Rechnungen“).
+    const serviceOutside = (item.serviceFrom !== undefined && item.serviceFrom < yFrom) || (item.serviceTo !== undefined && item.serviceTo > yTo)
+    const distributionSignature = carry || selfBlockUsers.length > 0 || item.amountCents === 0 || item.key === 'amounts' || item.key === 'external' || serviceOutside
       ? null
-      : `${item.key}|${keyLabelOf(item)}|${recipients.map((r) => `${r.key}:${r.landlord ? 1 : 0}:${(r.raw / item.amountCents).toFixed(9)}`).join(',')}`
+      : `${item.key}|${keyLabelOf(item)}|${item.serviceFrom ?? ''}|${item.serviceTo ?? ''}|${recipients.map((r) => `${r.key}:${r.landlord ? 1 : 0}:${(r.raw / item.amountCents).toFixed(9)}`).join(',')}`
     targets.forEach((x, i) => {
       const k = lineOf.get(i)
       if (k === undefined) return

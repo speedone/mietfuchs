@@ -10,7 +10,7 @@ import type { Property, Settlement, Unit } from '../../shared/types.ts'
 const send = (s: Server, route: string, method: string, body?: unknown) =>
   fetch(`${s.base}${route}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
 
-const chimney = (description: string, amountCents: number) => ({ period: '2025-01', category: 'Schornsteinreinigung', description, amountCents, key: 'area' })
+const chimney = (description: string, amountCents: number) => ({ period: '2025-01', category: 'Schornsteinfeger', description, amountCents, key: 'area' })
 
 async function setUp(s: Server): Promise<string> {
   const [property] = await s.api<Property[]>('/api/properties')

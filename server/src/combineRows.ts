@@ -15,6 +15,14 @@
 // Steuer und Export lesen weiter je Position); die zusammengefasste Aufstellung steht daneben in `combinedRows`.
 import type { CalcStep, SettlementRow } from '../../shared/types.ts'
 import { categoryLabelOf } from '../../shared/includesWater.ts'
+import { GEWERBE_ONLY_CATEGORY } from '../../shared/categories.ts'
+import { HEATING_CATEGORY } from '../../shared/heating.ts'
+
+// Nie zusammengefasst (Durchsicht Recht): „Sonstige Betriebskosten“ und „Sonstige, nur Gewerbe laut Vertrag“ sind
+// Sammelbegriffe (§ 2 Nr. 17 BetrKV), der Mieter muss je Position prüfen können, ob sie umlagefähig ist (BGH VIII ZR
+// 93/15, Rn. 20; Rn. 21 nur, „soweit eine Zusammenfassung mehrerer Betriebskostenarten zulässig ist“). Heizung und
+// Warmwasser: Ohne Anlage steht die Brennstoffmenge nur in der Beschreibung, und die gehört zur Heizkostenabrechnung.
+export const NEVER_COMBINED: ReadonlySet<string> = new Set(['Sonstige Betriebskosten', GEWERBE_ONLY_CATEGORY, HEATING_CATEGORY])
 
 // Die Beschreibung der Zeile, die mehrere Positionen trägt.
 export const combinedDescription = (count: number): string => `${count} Positionen zusammengefasst`
@@ -31,7 +39,7 @@ export function combineRows(
   const groups = new Map<string, SettlementRow[]>()
   const order: (SettlementRow | string)[] = []
   for (const row of rows) {
-    const sig = row.kind === undefined ? signature(row) : null
+    const sig = row.kind === undefined && !NEVER_COMBINED.has(row.category) ? signature(row) : null
     if (sig === null) { order.push(row); continue }
     // Gleich muss auch sein, was die Zeile zeigt: Kostenart (samt Zusatz), Schlüssel und Verteilbasis als Text.
     const key = JSON.stringify([categoryLabelOf(row), row.key ?? null, row.keyLabel, row.basisText ?? null, sig])
@@ -54,13 +62,16 @@ function combinedRow(parts: readonly SettlementRow[], first: SettlementRow, fmtC
   const totalCents = sum((r) => r.totalCents)
   const shareCents = sum((r) => r.shareCents)
   const withVat = parts.some((r) => r.inputVatCents !== undefined)
+  // „300,00 € - 50,00 €“ statt „+ -50,00 €“ bei einer Gutschrift.
+  const sumText = (values: number[], total: number): string =>
+    `${values.map((v, i) => (i === 0 ? fmtCents(v) : v < 0 ? `- ${fmtCents(-v)}` : `+ ${fmtCents(v)}`)).join(' ')} = ${fmtCents(total)}`
   const steps: CalcStep[] = [
     { label: 'Zusammengefasst', value: `${parts.length} Positionen derselben Kostenart mit demselben Umlageschlüssel und derselben Verteilbasis`, term: 'combinedPositions' },
-    { label: 'Gesamtkosten', value: `${parts.map((r) => fmtCents(r.totalCents)).join(' + ')} = ${fmtCents(totalCents)}` },
+    { label: 'Gesamtkosten', value: sumText(parts.map((r) => r.totalCents), totalCents) },
     { label: 'Umlageschlüssel', value: first.keyLabel, term: 'allocationKey' },
   ]
   if (first.basisText) steps.push({ label: 'Anteil an der Verteilbasis', value: first.basisText, term: 'distributionBasis' })
-  steps.push({ label: 'Ihr Anteil, Summe der Anteile je Position', value: `${parts.map((r) => fmtCents(r.shareCents)).join(' + ')} = ${fmtCents(shareCents)}` })
+  steps.push({ label: 'Ihr Anteil, Summe der Anteile je Position', value: sumText(parts.map((r) => r.shareCents), shareCents) })
   return {
     costItemId: first.costItemId,
     category: first.category,

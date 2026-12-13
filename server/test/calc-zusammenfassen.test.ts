@@ -18,6 +18,9 @@ import { snapshotFor, snapshotOf, type SnapshotSource } from '../src/snapshot.ts
 import { calendarPeriod } from '../../shared/period.ts'
 import { categoryLabelOf } from '../../shared/includesWater.ts'
 import type { SettlementRow, Statement } from '../../shared/types.ts'
+import { combineRows } from '../src/combineRows.ts'
+import { GEWERBE_ONLY_CATEGORY } from '../../shared/categories.ts'
+import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { makeRng, randomTaxStock, TAX_STOCK_PROPERTY, type TaxSource } from '../testing/taxStock.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)
@@ -36,12 +39,12 @@ const stock = (): SnapshotSource => ({
   ],
   tenancies: [tenancy('t1', 'u1', 2), tenancy('t2', 'u2', 1), tenancy('t3', 'u3', 3)],
   costItems: [
-    { id: 's1', period: P, category: 'Schornsteinreinigung', description: 'Kehrung Frühjahr', amountCents: 12000, key: 'area', labor35aCents: 9000 },
+    { id: 's1', period: P, category: 'Schornsteinfeger', description: 'Kehrung Frühjahr', amountCents: 12000, key: 'area', labor35aCents: 9000 },
     { id: 'gs', period: P, category: 'Grundsteuer', description: 'Bescheid 2025', amountCents: 80000, key: 'area' },
-    { id: 's2', period: P, category: 'Schornsteinreinigung', description: 'Kehrung Herbst', amountCents: 8000, key: 'area', labor35aCents: 6000 },
-    { id: 's3', period: P, category: 'Schornsteinreinigung', description: 'Messung', amountCents: 4001, key: 'area' },
-    { id: 's4', period: P, category: 'Schornsteinreinigung', description: 'Nach Personen', amountCents: 3000, key: 'persons' },
-    { id: 's5', period: P, category: 'Schornsteinreinigung', description: 'Nur EG und OG', amountCents: 5000, key: 'area', participantUnitIds: ['u1', 'u2'] },
+    { id: 's2', period: P, category: 'Schornsteinfeger', description: 'Kehrung Herbst', amountCents: 8000, key: 'area', labor35aCents: 6000 },
+    { id: 's3', period: P, category: 'Schornsteinfeger', description: 'Messung', amountCents: 4001, key: 'area' },
+    { id: 's4', period: P, category: 'Schornsteinfeger', description: 'Nach Personen', amountCents: 3000, key: 'persons' },
+    { id: 's5', period: P, category: 'Schornsteinfeger', description: 'Nur EG und OG', amountCents: 5000, key: 'area', participantUnitIds: ['u1', 'u2'] },
   ],
   meters: [], readings: [], payments: [], closedSettlements: [],
 })
@@ -57,7 +60,7 @@ test('Z1: drei Rechnungen des Schornsteinfegers nach Fläche werden eine Zeile, 
   assert.deepEqual(combined.map((r) => r.combines ?? [r.costItemId]), [['s1', 's2', 's3'], ['gs'], ['s4'], ['s5']])
   const row = combined[0] ?? assert.fail('keine Zeile')
   const parts = ['s1', 's2', 's3'].map((id) => st.rows.find((r) => r.costItemId === id) ?? assert.fail(id))
-  assert.equal(row.category, 'Schornsteinreinigung')
+  assert.equal(row.category, 'Schornsteinfeger')
   assert.equal(row.description, '3 Positionen zusammengefasst')
   assert.equal(row.costItemId, 's1')
   assert.equal(row.totalCents, 24001)
@@ -161,4 +164,56 @@ test('Z3: zusammengefasst ist je Mieter centgenau die Summe der Einzelzeilen, un
   }
   assert.ok(statements > 100, `zu wenige Abrechnungen (${statements})`)
   assert.ok(combinedLines > 100, `zu wenige zusammengefasste Zeilen (${combinedLines})`)
+})
+
+// Durchsicht Recht (#946): was nie zusammengefasst wird, und der Rechenweg bei Gutschriften.
+const withItems = (costItems: SnapshotSource['costItems']): ComputedSettlement => {
+  const base = snapshotOf({ ...stock(), costItems }, 2025)
+  return computeSettlement({ ...base, property: { kind: 'mfh', cableBuiltBeforeDec2021: null, combineSameCategory: true } })
+}
+const linesOf = (s: ComputedSettlement) => (statementOf(s, 't1').combinedRows ?? statementOf(s, 't1').rows).map((r) => r.combines ?? [r.costItemId])
+
+test('M1: „Sonstige Betriebskosten“ ist ein Sammelbegriff und bleibt je Position', () => {
+  const s = withItems([
+    { id: 'd', period: P, category: 'Sonstige Betriebskosten', description: 'Dachrinnenreinigung', amountCents: 9000, key: 'area' },
+    { id: 'f', period: P, category: 'Sonstige Betriebskosten', description: 'Wartung Feuerlöscher', amountCents: 6000, key: 'area' },
+  ])
+  assert.deepEqual(linesOf(s), [['d'], ['f']])
+})
+
+test('M1: „Sonstige, nur Gewerbe laut Vertrag“ bleibt je Position', () => {
+  const row = (id: string): SettlementRow => ({ costItemId: id, category: GEWERBE_ONLY_CATEGORY, description: id, totalCents: 1000, key: 'area', keyLabel: 'Wohnfläche', shareCents: 500 })
+  assert.equal(combineRows([row('a'), row('b')], () => 'gleich', (c) => String(c)), null)
+})
+
+test('M2: nur bei gleichem Leistungszeitraum im Abrechnungszeitraum', () => {
+  const gs = (id: string, description: string, from: string, to: string) =>
+    ({ id, period: P, category: 'Grundsteuer', description, amountCents: 80000, key: 'area' as const, serviceFrom: from, serviceTo: to })
+  // Nachveranlagung 2024 und Grundsteuer 2025: verschiedene Leistungszeiträume
+  assert.deepEqual(linesOf(withItems([gs('a', 'Grundsteuer 2025', '2025-01-01', '2025-12-31'), gs('b', 'Nachveranlagung 2024', '2024-01-01', '2024-12-31')])), [['a'], ['b']])
+  // Gleich, aber über den Abrechnungszeitraum hinaus: nie
+  assert.deepEqual(linesOf(withItems([gs('a', 'Teil 1', '2024-07-01', '2025-06-30'), gs('b', 'Teil 2', '2024-07-01', '2025-06-30')])), [['a'], ['b']])
+  // Gleich und im Abrechnungszeitraum: zusammen
+  assert.deepEqual(linesOf(withItems([gs('a', 'Rate 1', '2025-01-01', '2025-12-31'), gs('b', 'Rate 2', '2025-01-01', '2025-12-31')])), [['a', 'b']])
+  // Einer mit, einer ohne Leistungszeitraum: getrennt
+  const { serviceFrom: _f, serviceTo: _t, ...plain } = gs('b', 'Rate 2', '2025-01-01', '2025-12-31')
+  assert.deepEqual(linesOf(withItems([gs('a', 'Rate 1', '2025-01-01', '2025-12-31'), plain])), [['a'], ['b']])
+})
+
+test('S1: Heizung und Warmwasser bleibt je Position', () => {
+  const s = withItems([
+    { id: 'h1', period: P, category: HEATING_CATEGORY, description: 'Heizöl 2.000 l', amountCents: 200000, key: 'area' },
+    { id: 'h2', period: P, category: HEATING_CATEGORY, description: 'Heizöl 1.000 l', amountCents: 100000, key: 'area' },
+  ])
+  assert.deepEqual(linesOf(s), [['h1'], ['h2']])
+})
+
+test('K1: eine Gutschrift steht im Rechenweg mit Minus, nicht „+ -“', () => {
+  const s = withItems([
+    { id: 'w', period: P, category: 'Gartenpflege', description: 'Pflege', amountCents: 30000, key: 'units' },
+    { id: 'g', period: P, category: 'Gartenpflege', description: 'Gutschrift', amountCents: -5000, key: 'units' },
+  ])
+  const row = statementOf(s, 't1').combinedRows?.[0] ?? assert.fail('nicht zusammengefasst')
+  assert.equal(row.steps?.[1]?.value, '300,00 € - 50,00 € = 250,00 €')
+  assert.equal(row.steps?.at(-1)?.value, '100,00 € - 16,67 € = 83,33 €')
 })
