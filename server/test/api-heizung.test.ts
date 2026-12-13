@@ -1552,6 +1552,34 @@ test('#720: Anlage auf eigene Heizung je Wohnung umgestellt: Auskunft zum Entfer
   }
 })
 
+// #881, Durchsicht M1: In einem Objekt mit Gewerbeeinheiten heißen Option und Frage der Karte „Heizung“ nach der Art
+// („Jede Gewerbeeinheit hat eine eigene Heizung“, shared/heatingUnitWords.ts). Der Hinweis zitiert sie so, wie sie dort
+// stehen; ohne Art bleibt er wortgleich (Test #720 oben).
+test('#881: co2.self-supply-mixed in einem Gewerbeobjekt zitiert Option und Frage nach der Art der Einheiten', async () => {
+  const s = await startServer()
+  try {
+    const mieter = (unitId: string, tenantName: string) => s.api<Tenancy>('/api/tenancies', jsonPost({
+      unitId, tenantName, personHistory: [{ from: '2025-01-01', persons: 0 }], start: '2025-01-01', end: null,
+      prepayments: [{ from: '2025-01', monthlyCents: 10000 }], prepaymentOverrides: {}, baseRents: [],
+    }))
+    const eg = await s.api<Unit>('/api/units', jsonPost({ name: 'Büro EG', areaM2: 80, participates: true, kind: 'gewerbe' }))
+    const og = await s.api<Unit>('/api/units', jsonPost({ name: 'Büro OG', areaM2: 60, participates: true, kind: 'gewerbe' }))
+    // Ein Stellplatz zählt für das Wort nicht mit, wie in der Karte.
+    await s.api<Unit>('/api/units', jsonPost({ name: 'P1', areaM2: 0, participates: true, kind: 'stellplatz' }))
+    const ta = await mieter(eg.id, 'Kanzlei A')
+    await mieter(og.id, 'Praxis B')
+    const gas = await s.api<CostItem>('/api/costItems', jsonPost({ period: '2025-01', category: 'Heizung und Warmwasser', description: 'Gas', amountCents: 120000, key: 'area' }))
+    await s.api('/api/heating-plants', jsonPost({ energy: 'gas', method: 'manual', assignItemIds: [gas.id] }))
+    await s.api(`/api/tenancies/${ta.id}`, { method: 'PUT', body: JSON.stringify({ heatingModel: 'selfSupply', selfSupplyKind: 'perUnit' }) })
+    const notice = ((await s.api<Settlement>('/api/settlement/2025-01')).notices ?? []).find((n) => n.code === 'co2.self-supply-mixed')
+    assert.ok(notice, 'Hinweis fehlt')
+    assert.match(notice.text, /Hat jede Gewerbeeinheit ihre eigene Therme oder Heizung mit einem Vertrag des Mieters, .* „Jede Gewerbeeinheit hat eine eigene Heizung“ und bei „Wer hat den Vertrag für die Heizung in der Gewerbeeinheit\?“ „Der Mieter hat den Vertrag, etwa für die Gastherme“/)
+    assert.doesNotMatch(notice.text, /Jede Wohnung|in der Wohnung\?/)
+  } finally {
+    s.stop()
+  }
+})
+
 // Durchsicht der Vorbelegung (27.11.2026), drei Fälle, in denen der frühere Beginn schadete.
 const openAt = (today: string) => startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: today })
 const sender = (s: { base: string }) => (url: string, method: string, body: unknown) =>

@@ -18,8 +18,8 @@ import { lineRoot, sameLine, unitBasisOf } from '../../shared/heatingPeriod.ts'
 import { parseMeterValue } from './tenantChange'
 import { ambiguousText, ambiguousThousands, parseNumberDe } from './numbers'
 import { asksCo2Facts } from './fuelForm'
-import { unitNounOf, type KindUnit } from '../../shared/unitKind.ts'
-import { unitWordAt } from './unitWord'
+import { kindAt, type KindUnit } from '../../shared/unitKind.ts'
+import { FLAT_HEATING_WORDS as FLAT_WORDS, heatingUnitWordsOf, perUnitHeatingLabel, type HeatingUnitWords } from '../../shared/heatingUnitWords.ts'
 
 // Rechtszahlen aus dem Register, in der Fassung von heute (wie Lexikon und Anleitungen).
 const SHARE = valueAt(hkvConsumptionShare, LAW_AS_OF)
@@ -113,20 +113,15 @@ export const ENERGY_OPTIONS: { value: EnergyAnswer; label: string }[] = [
   { value: 'perUnit', label: 'Jede Wohnung hat eine eigene Heizung' },
 ]
 
-// #881, #882: Wie die Heizung am Objekt die Einheiten nennt. Gezählt werden die Einheiten, die heizen können (ohne
-// Stellplatz und Lager), mit ihrer Art von heute; ohne gewählte Art gelten sie als Wohnung. Eine Art: ihr Wort, mehrere:
-// „Einheit“. Wer nur Wohnungen vermietet oder keine Art gewählt hat, liest alles wie bisher.
-export type HeatingUnitWords = { one: string; many: string }
-const FLAT_WORDS: HeatingUnitWords = { one: 'Wohnung', many: 'Wohnungen' }
-const PLURALS: Record<string, string> = { Wohnung: 'Wohnungen', Gewerbeeinheit: 'Gewerbeeinheiten', Einheit: 'Einheiten' }
+// #881, #882: Wie die Heizung am Objekt die Einheiten nennt; die Regel steht in shared/heatingUnitWords.ts, weil der
+// Hinweis `co2.self-supply-mixed` Option und Frage zitiert (Durchsicht M1). Die Art von heute, ein Zimmer nach seiner Wohnung.
+export type { HeatingUnitWords } from '../../shared/heatingUnitWords.ts'
 export function heatingUnitWords(units: readonly (Pick<Unit, 'id'> & KindUnit)[], today: string): HeatingUnitWords {
-  const kinds = new Set(units.map((u) => unitWordAt(units, u, today).noun).filter((n) => n !== unitNounOf('stellplatz') && n !== unitNounOf('lager')))
-  const one = kinds.size === 0 ? 'Wohnung' : kinds.size === 1 ? [...kinds][0] ?? 'Wohnung' : 'Einheit'
-  return { one, many: PLURALS[one] ?? `${one}en` }
+  return heatingUnitWordsOf(units.map((u) => kindAt(u, today, u.parentUnitId ? units.find((x) => x.id === u.parentUnitId) : undefined)))
 }
 // Die Auswahl „Womit wird geheizt?“ mit der Einheit nach Art; die Werte bleiben. Ohne Angabe wörtlich `ENERGY_OPTIONS`.
 export const energyOptions = (words: HeatingUnitWords = FLAT_WORDS): { value: EnergyAnswer; label: string }[] =>
-  ENERGY_OPTIONS.map((o) => (o.value === 'perUnit' ? { ...o, label: o.label.replace('Jede Wohnung', `Jede ${words.one}`) } : o))
+  ENERGY_OPTIONS.map((o) => (o.value === 'perUnit' ? { ...o, label: perUnitHeatingLabel(words) } : o))
 
 export const CONTRACT_OPTIONS: { value: Exclude<PerUnitContract, ''>; label: string }[] = [
   { value: 'tenant', label: 'Der Mieter hat den Vertrag, etwa für die Gastherme' },
