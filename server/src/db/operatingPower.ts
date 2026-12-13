@@ -20,6 +20,7 @@ import { billingEnergy } from '../../../shared/heatDelivery.ts'
 import { heatingPeriodClosed, heatingPeriodOf, plantContext } from './heatingPeriodContext.ts'
 import { heatingPeriodsEndingIn, hotWaterOf, selfActive } from '../../../shared/heatingPeriod.ts'
 import { readCostItems } from './read.ts'
+import { scaleInputVat } from '../serviceSplit.ts'
 import { has, HeatingError, insertCostItemIn, itemPeriodClosed, patchCostItemIn, raw } from './repository.ts'
 
 export type { OperatingPowerMethod }
@@ -392,12 +393,18 @@ export async function bookOperatingPower(db: Database, plantId: string, body: un
       // #891: Geändert werden Betrag, Beschreibung und Grundlage; der Abzug folgt dazu der gewählten Stromrechnung
       // (Zeitraum, Verweis, Verteilung, fehlende Angaben ausdrücklich geleert). Was der Vermieter sonst an den Positionen
       // ergänzt hat (Notiz, Beleg), bleibt.
+      // Integrationsdurchsicht Geld: Eine eingetragene enthaltene Steuer rechnet im Verhältnis neuer zu alter Betrag mit
+      // (`scaleInputVat`); sonst wanderte für den Mieter mit Umsatzsteuer Netto zwischen Allgemeinstrom und Heizung, und
+      // ein kleinerer Betrag als die alte Steuer würde abgelehnt. Ohne Angabe bleibt sie leer.
+      const vatFor = (c: CostItem, cents: number) => (c.inputVatCents == null ? {} : scaleInputVat({ inputVatCents: c.inputVatCents, inputVatByRate: c.inputVatByRate ?? null }, c.amountCents, cents))
       if (heatingBody && target.heating) {
         await patchCostItemIn(tx, target.heating, {
           amountCents: share.cents, description: heatingBody.description, operatingPowerBasis, ...(spansTwoYears(h) ? { taxYear } : {}),
+          ...vatFor(target.heating, share.cents),
         })
       }
       await patchCostItemIn(tx, target.deduction, {
+        ...vatFor(target.deduction, -share.cents),
         period: general.period, amountCents: -share.cents, description: deductionBody.description, operatingPowerBasis, operatingPowerGeneralId: general.id,
         key: general.key, meterType: general.meterType ?? null, directUnitId: general.directUnitId ?? null, customShares: general.customShares ?? null,
         participantUnitIds: general.participantUnitIds ?? null, meterRest: general.meterRest ?? null,

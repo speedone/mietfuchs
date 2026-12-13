@@ -252,6 +252,28 @@ export function splitInputVatParts(vat: InputVatPart, partAmounts: readonly numb
   })
 }
 
+// Integrationsdurchsicht Geld (#891): die Steuer einer Position, deren Betrag sich ändert (Betriebsstrom und Abzug beim
+// erneuten Buchen), im Verhältnis neuer zu alter Betrag. Die Summe wird kaufmännisch gerundet (vom Vorzeichen unabhängig,
+// damit Abzug und Betriebsstrom entgegengesetzt gleich bleiben) und geht wie bei `splitInputVatParts` mit `largestRemainder`
+// auf die Sätze; das Entgelt je Satz folgt dem Verhältnis für sich. Ohne Angabe bleibt sie leer.
+export function scaleInputVat(vat: InputVatPart, fromCents: number, toCents: number): InputVatPart {
+  const cents = vat.inputVatCents
+  if (cents === null || fromCents === 0) return vat
+  const factor = Math.abs(toCents) / Math.abs(fromCents)
+  const scaled = (n: number): number => Math.sign(n) * Math.round(Math.abs(n) * factor) || 0
+  const sign = cents < 0 ? -1 : 1
+  const abs = Math.abs(scaled(cents))
+  const rates = vat.inputVatByRate
+  if (rates === null || rates.length === 0) return { inputVatCents: sign * abs || 0, inputVatByRate: null }
+  const weights = rates.map((b) => Math.abs(b.vatCents))
+  const sum = weights.reduce((a, w) => a + w, 0)
+  const got = sum > 0 ? largestRemainder(abs, weights.map((w) => (abs * w) / sum), rates.map((b, j) => `${b.rate}|${b.included}|${j}`)) : rates.map((_, j) => (j === 0 ? abs : 0))
+  return {
+    inputVatCents: sign * abs || 0,
+    inputVatByRate: rates.map((b, j) => ({ rate: b.rate, included: b.included, netCents: scaled(b.netCents), vatCents: sign * (got[j] ?? 0) || 0 })),
+  }
+}
+
 // Die Steuer mehrerer Zeilen als eine (Teile einer Rechnung, die zusammenkommen): nur, wenn jede eine Angabe hat, sonst
 // „nicht angegeben“; je Satz zusammengezählt.
 export function sumInputVat(items: readonly Pick<CostItem, 'inputVatCents' | 'inputVatByRate'>[]): InputVatPart {

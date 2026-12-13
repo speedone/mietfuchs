@@ -364,3 +364,47 @@ test('Integrationsdurchsicht S1: eine Schätzung unter einer Heizperiode, die es
     assert.match((await opened.read((db) => orphanPeriodKeys(db))).join(' '), /Die Schätzung des Betriebsstroms steht unter der Heizperiode 2025-01/)
   })
 })
+
+// Integrationsdurchsicht Geld: Beim Ändern rechnet eine eingetragene enthaltene Steuer an Abzug und Betriebsstrom im
+// Verhältnis neuer zu alter Betrag mit (je Satz). Vorher blieb sie stehen: Für den Mieter mit Umsatzsteuer wanderte Netto
+// zwischen Allgemeinstrom und Heizung, und war der neue Betrag kleiner als die alte Steuer, lehnte der Server ab.
+async function mitSteuer(opened: OpenedDatabase): Promise<{ abzug: string; bs: string }> {
+  await einrichten(opened)
+  await opened.write((db) => createEntity(db, 'costItems', 'strom119', strom('strom119', '2025-01', { amountCents: 119000, inputVatCents: 19000 }).body))
+  const erst = await opened.write((db) => bookOperatingPower(db, 'hp', { period: '2025-01', generalItemId: 'strom119', ownCents: 11900, basis: 'x' }, ids)) ?? assert.fail('keine Anlage')
+  const bs = erst.heatingItem?.id ?? assert.fail('kein Betriebsstrom')
+  await opened.write((db) => updateEntity(db, 'costItems', erst.deduction.id, { inputVatCents: -1900, inputVatByRate: [{ rate: 19, included: true, netCents: -10000, vatCents: -1900 }] }))
+  await opened.write((db) => updateEntity(db, 'costItems', bs, { inputVatCents: 1900, inputVatByRate: [{ rate: 19, included: true, netCents: 10000, vatCents: 1900 }] }))
+  return { abzug: erst.deduction.id, bs }
+}
+const steuer = async (opened: OpenedDatabase, id: string) => {
+  const c = (await opened.read((db) => readCostItems(db))).find((x) => x.id === id) ?? assert.fail(`${id} fehlt`)
+  return [c.amountCents, c.inputVatCents, c.inputVatByRate?.map((r) => [r.netCents, r.vatCents])]
+}
+
+test('Integrationsdurchsicht Geld: Ändern von 119 € auf 357 € rechnet die Steuer mit (−57 € / 57 €, je Satz)', async () => {
+  await withDatabase(async (opened) => {
+    const { abzug, bs } = await mitSteuer(opened)
+    await opened.write((db) => bookOperatingPower(db, 'hp', { period: '2025-01', generalItemId: 'strom119', ownCents: 35700, basis: 'y', replace: abzug }, ids))
+    assert.deepEqual(await steuer(opened, abzug), [-35700, -5700, [[-30000, -5700]]])
+    assert.deepEqual(await steuer(opened, bs), [35700, 5700, [[30000, 5700]]])
+  })
+})
+
+test('Integrationsdurchsicht Geld: Ändern auf weniger als die alte Steuer (30 kWh → 11,90 €) rechnet sie anteilig, statt abzulehnen', async () => {
+  await withDatabase(async (opened) => {
+    const { abzug, bs } = await mitSteuer(opened)
+    await opened.write((db) => bookOperatingPower(db, 'hp', { period: '2025-01', generalItemId: 'strom119', billKwh: 3000, measuredKwh: 30, replace: abzug }, ids))
+    assert.deepEqual(await steuer(opened, abzug), [-1190, -190, [[-1000, -190]]])
+    assert.deepEqual(await steuer(opened, bs), [1190, 190, [[1000, 190]]])
+  })
+})
+
+test('Integrationsdurchsicht Geld: ohne eingetragene Steuer bleibt sie beim Ändern leer', async () => {
+  await withDatabase(async (opened) => {
+    await einrichten(opened)
+    const erst = await opened.write((db) => bookOperatingPower(db, 'hp', { period: '2025-01', generalItemId: 'strom25', ownCents: 11900, basis: 'x' }, ids)) ?? assert.fail('keine Anlage')
+    await opened.write((db) => bookOperatingPower(db, 'hp', { period: '2025-01', generalItemId: 'strom25', ownCents: 35700, basis: 'y', replace: erst.deduction.id }, ids))
+    assert.deepEqual(await steuer(opened, erst.deduction.id), [-35700, undefined, undefined])
+  })
+})
