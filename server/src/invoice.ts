@@ -30,7 +30,7 @@ import { chargeOf, eInvoiceDue, invoicePayableCents, confirmationFor, landlordSt
 import { kindAt } from '../../shared/unitKind.ts'
 import { addMonths } from '../../shared/monthlyInfo.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
-import { isVatInvoice, refundSpanText } from '../../shared/letter.ts'
+import { debitDateOf, isVatInvoice, refundSpanText } from '../../shared/letter.ts'
 import { MISSING_LANDLORD_NAME, MISSING_TAX_ID, missingLandlordAddress, splitAddress } from '../../shared/invoiceAddress.ts'
 import { defaultPermanent } from '../../shared/documents.ts'
 import type { BillingPeriod, EInvoiceAddress, EInvoiceView, PendingInvoice, InvoiceKind, InvoiceReason, LetterCorrection, LandlordVatStep, Property, Settings, Tenancy, Unit, Notice, PrepaymentInvoicedStep, Statement, StatementCharge, StatementInvoice, TenancyVatStep } from '../../shared/types.ts'
@@ -68,6 +68,10 @@ export type InvoiceModel = {
   // N1: die Monate des Zeitraums, die beim Ausstellen Steuer trugen (`taxedMonthsOf`). Eine Berichtigung prüft je Monat,
   // ob einer davon die Steuer verliert und warum (`correctionPlan`). Fehlt in älteren Modellen; dann gilt die Summe.
   taxMonths?: string[]
+  // #945: Der Mieter zahlt per SEPA-Lastschrift; der Tag, an dem eine Nachzahlung eingezogen wird, wie im Anschreiben
+  // (`debitDateOf`). Dann fordert die E-Rechnung nicht zur Überweisung auf (`toCii`). Fehlt bei Überweisung und in älteren
+  // Modellen.
+  debitOn?: string
 }
 
 // Was die Rechnung außer der Abrechnung braucht. Vermieter nach Objekt vor Einstellungen (`effectiveLandlord`),
@@ -85,6 +89,9 @@ export type InvoiceContext = {
   // Eine Stufe `parking` der Steuerstaffel gilt im Zeitraum (`parkingIn`): Ob der Mieter Unternehmer ist, fragt erst
   // Frage 4; bis dahin keine Rechnung (R5, `vat.invoice-parking`).
   parking: boolean
+  // #945: Zahlt der Mieter per Lastschrift, das Datum des Briefs, von dem an der Einzugstag zählt (Versanddatum, sonst der
+  // Tag der Rechnung); bei Überweisung null. Fehlt die Angabe, gilt Überweisung.
+  debitLetterDate?: string | null
 }
 
 // Gilt eine Stufe `parking` an einem Tag des Zeitraums? Eine Stufe gilt ab `from` bis vor der nächsten.
@@ -195,6 +202,7 @@ export function invoiceModelOf(st: Statement, ctx: InvoiceContext, number: strin
     ...(refund > 0 ? { prepaymentVatRefundCents: refund } : {}),
     ...refundMonthsOf(refund, extra.prev?.taxMonths, extra.taxMonths, charge.prepayment.vatCents),
     ...(extra.taxMonths !== undefined ? { taxMonths: [...extra.taxMonths] } : {}),
+    ...(filled(ctx.debitLetterDate) ? { debitOn: debitDateOf(ctx.debitLetterDate, ctx.landlord.paymentDeadlineDays) } : {}),
   }
 }
 
@@ -605,6 +613,7 @@ export function toCii(m: InvoiceModel): CiiInvoice {
   }))
   const lineNet = lines.reduce((a, l) => a + l.netCents, 0)
   const payable = invoicePayableCents(c)
+  const debit = filled(m.debitOn) ? m.debitOn : null
   const notes = [
     ...(m.corrects ? [correctionNote(m)] : []),
     `Umlage der ${m.kind === 'H' || m.heating ? 'Heizkosten' : 'Betriebskosten'} für ${m.premises}, Abrechnungszeitraum ${day(m.periodStart)} bis ${day(m.periodEnd)}.${c.byRate.length > 0 ? ' Steuerpflichtig durch Verzicht auf die Steuerbefreiung (§ 9 Abs. 1 UStG).' : ''}`,
@@ -626,12 +635,16 @@ export function toCii(m: InvoiceModel): CiiInvoice {
     dueDate: null,
     // V1: Bei einem Guthaben zahlt der Mieter nichts; keine Zahlungsanweisung (BG-16) mit der IBAN des Vermieters, und
     // BT-20 sagt wie das Anschreiben, dass erstattet oder verrechnet wird.
-    paymentTerms: payable > 0 ? `Zahlbar innerhalb von ${m.paymentDeadlineDays} Tagen nach Zugang der Rechnung.` : payable < 0 ? `Guthaben von ${euro(-payable)} zu Ihren Gunsten; es wird Ihnen erstattet bzw. verrechnet.` : null,
+    // #945: Bei Lastschrift ebenso keine Zahlungsanweisung; BT-20 nennt den Einzugstag des Anschreibens. Zahlungsart 59
+    // (BG-19) braucht Mandatsreferenz und Gläubiger-ID, die Mietfuchs nicht kennt; BG-16 ist in der EN 16931 optional.
+    paymentTerms: payable > 0
+      ? (debit ? `Der Betrag wird am ${day(debit)} per SEPA-Lastschrift eingezogen.` : `Zahlbar innerhalb von ${m.paymentDeadlineDays} Tagen nach Zugang der Rechnung.`)
+      : payable < 0 ? `Guthaben von ${euro(-payable)} zu Ihren Gunsten; es wird Ihnen erstattet bzw. verrechnet.` : null,
     notes,
     lines,
     vatGroups,
     totals: { lineNet, taxExclusive: lineNet, tax: c.outputVatCents, taxInclusive: c.costsCents, prepaid: c.prepayment.grossCents, payable },
-    iban: payable > 0 ? m.iban : null,
+    iban: payable > 0 && !debit ? m.iban : null,
   }
 }
 
@@ -867,7 +880,8 @@ export function taxedMonthsOf(stock: ContextStock, propertyId: string, tenancyId
 
 // Was eine Rechnung an `st` außer der Abrechnung braucht, aus dem Bestand (Spezifikation 5.6, E14, E28). `heating`: die
 // getrennte Heizkostenabrechnung, Frage 10 dann für die Heizvorauszahlung (E27).
-export function invoiceContextOf(stock: ContextStock, propertyId: string, period: BillingPeriod, st: Pick<Statement, 'tenancyId' | 'tenantName' | 'unitName'>, issuedOn: string, heating = false): InvoiceContext {
+// `sentAt` (#945): das Versanddatum des Abschlusses; mit ihm beginnt bei Lastschrift der Einzugstag wie im Anschreiben.
+export function invoiceContextOf(stock: ContextStock, propertyId: string, period: BillingPeriod, st: Pick<Statement, 'tenancyId' | 'tenantName' | 'unitName'>, issuedOn: string, heating = false, sentAt: string | null = null): InvoiceContext {
   const property = stock.properties.find((p) => p.id === propertyId) ?? null
   const tenancy = stock.tenancies.find((t) => t.id === st.tenancyId) ?? null
   const landlord = effectiveLandlord(property, stock.settings)
@@ -882,6 +896,7 @@ export function invoiceContextOf(stock: ContextStock, propertyId: string, period
     prepaymentAnswer: prepaymentAnswerAt(tenancy?.prepaymentInvoiced, period.to, heating ? 'heating' : 'operating'),
     propertyCode: property?.code ?? null,
     parking: parkingIn(tenancy?.vat, period.from, period.to),
+    debitLetterDate: tenancy?.paymentMethod === 'lastschrift' ? (sentAt ?? issuedOn) : null,
   }
 }
 
@@ -892,7 +907,7 @@ export type IssueOutcome = { statements: Statement[]; issued: string[]; pending:
 // `invoiceCharges`: je Mietverhältnis mit Rechnung im Archiv `charge` mit den Vorauszahlungen zum Tag dieser Rechnung
 // (`SettlementOptions.invoiceReceiptsUntil`, R3); die Berichtigung nimmt sie statt der des Stands. Fehlt sie (Ausstellen
 // aus dem eingefrorenen Stand), gilt `charge` des Stands, also die Zahlungen bis zum Abschluss.
-export type IssueScope = { stock: ContextStock; propertyId: string; period: BillingPeriod; statements: readonly Statement[]; at: string; issuedOn: string; dataDir: string; newId: () => string; only?: readonly string[]; plantId?: string | null; invoiceCharges?: ReadonlyMap<string, StatementCharge>; written?: string[] }
+export type IssueScope = { stock: ContextStock; propertyId: string; period: BillingPeriod; statements: readonly Statement[]; at: string; issuedOn: string; dataDir: string; newId: () => string; only?: readonly string[]; plantId?: string | null; invoiceCharges?: ReadonlyMap<string, StatementCharge>; written?: string[]; sentAt?: string | null }
 
 // N5 (Durchsicht nach R1-D6): Die XML einer E-Rechnung entsteht im Vorgang, bevor er festgeschrieben ist. Scheitert danach
 // etwas im selben Vorgang (eine weitere Rechnung, das Einfrieren), rollt die Datenbank zurück, die Datei bliebe ohne Zeile
@@ -933,7 +948,7 @@ export async function issueForSettlement(db: Executor, o: IssueScope): Promise<I
     }
     const asOfPrev = have ? o.invoiceCharges?.get(st.tenancyId) : undefined
     const r = await issueInvoice(db, {
-      statement: asOfPrev ? { ...st, charge: asOfPrev } : st, ctx: invoiceContextOf(o.stock, o.propertyId, o.period, st, o.issuedOn, plantId !== null), at: o.at, issuedOn: o.issuedOn,
+      statement: asOfPrev ? { ...st, charge: asOfPrev } : st, ctx: invoiceContextOf(o.stock, o.propertyId, o.period, st, o.issuedOn, plantId !== null, o.sentAt ?? null), at: o.at, issuedOn: o.issuedOn,
       propertyId: o.propertyId, periodKey: o.period.key, calendar: isCalendar(o.period), dataDir: o.dataDir, newId: o.newId, plantId,
       correction: have && plan?.action === 'issue' ? { prev: have.model, reason: plan.reason } : null, taxMonths,
       ...(o.written ? { written: o.written } : {}),

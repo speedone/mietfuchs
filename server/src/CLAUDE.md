@@ -766,7 +766,8 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Berichtigung `corrects`/`K` in S1-7.2), E-Rechnung im Kernformat über `toCii`: je Satz eine Gruppe S, steuerfreier Teil
     als Gruppe E mit `EXEMPTION_REASON` und als Satz in BT-22, Zeilen nach den Anteilen geteilt (`largestRemainder`),
     `seller.id` = Steuernummer (E28), BT-113 = vereinnahmte Vorauszahlungen, Zahlbetrag `invoicePayableCents` (bei Guthaben
-    negativ, Art 380), kein Fälligkeitstag, nur Zahlungsbedingungen. Bei „Ja“ auf Frage 10 immer Endrechnung mit Absetzung
+    negativ, Art 380), kein Fälligkeitstag, nur Zahlungsbedingungen; bei Lastschrift ohne Zahlungsanweisung (#945, Abschnitt
+    Nachzahlung bei Lastschrift). Bei „Ja“ auf Frage 10 immer Endrechnung mit Absetzung
     (E17), bei „Nein“ nur der gezahlte Betrag in BT-22. **Was fehlt, sperrt nur die Rechnung, nie den Abschluss**
     (`invoiceBlockers`, 6.3 Nr. 2): Steuernummer oder USt-IdNr. (`vat.invoice-data-missing`), Frage 10 „Weiß ich nicht“
     oder ohne Antwort (`vat.prepayment-invoice-unknown` mit `PREPAYMENT_UNKNOWN_SENTENCE`; ohne Antwort vorsichtig wie
@@ -1294,6 +1295,20 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   (`credit`/`creditMovedOut`, `backPayment`/`backPaymentDebit`) den längeren. Ob das Mandat die Nachzahlung umfasst, kennt
   Mietfuchs nicht; das sagen Feld, Lexikon (`directDebit`) und Anleitung. Lastschrift ohne gültige IBAN sagt das Formular
   als Hinweis am Feld (`debitWithoutIban`).
+  **E-Rechnung bei Lastschrift**: `invoiceContextOf` setzt `debitLetterDate` (Versanddatum des Abschlusses `sentAt`, sonst
+  der Tag der Rechnung; `IssueScope.sentAt`, beide Abschlüsse und beide Wege „Rechnung ausstellen“ reichen es),
+  `invoiceModelOf` friert daraus `debitOn` = `debitDateOf(…, Zahlungsfrist)` ins Modell (fehlt bei Überweisung und in
+  älteren Modellen, deren XML bleibt byte-gleich). `toCii` schreibt bei Nachzahlung dann **keine Zahlungsanweisung**
+  (BG-16, also weder Zahlungsart 58 noch die IBAN des Vermieters) und in BT-20 „Der Betrag wird am TT.MM.JJJJ per
+  SEPA-Lastschrift eingezogen.“; ein Guthaben wie bei Überweisung. Warum nicht Zahlungsart 59: Die Gruppe DIRECT DEBIT
+  (BG-19) trägt Mandatsreferenz (BT-89), Gläubiger-ID (BT-90) und belastetes Konto (BT-91); die ersten beiden kennt Mietfuchs
+  nicht, und XRechnung verlangt bei 59 die Gruppe (BR-DE-25-a) samt BT-90 (BR-DE-30). Geschrieben wird das Kernformat
+  (`urn:cen.eu:en16931:2017`), dort ist BG-16 optional (die Pflicht BR-DE-1 gilt nur in XRechnung); die
+  Prüfartefakte der EN 16931 (CII, validation-1.3.17) prüfen bei BG-16 nur BR-49 (Zahlungsart vorhanden), BR-50/BR-61
+  (Konto bei Überweisung 30/58) und BR-CL-16 (Liste UNTDID 4461). Der Tag stimmt mit dem Anschreiben überein, solange der
+  Brief das Datum des Versanddatums bzw. der Rechnung trägt; wird er später ohne Versanddatum gedruckt, nennt der Brief
+  einen späteren Tag (nie einen früheren). `invoicePaperKey` hängt nicht am Zahlungsweg. Test invoice.test.ts und
+  api-rechnung.test.ts (`#945`).
 - **Ebenen** ([db/letters.ts](db/letters.ts), Schritt 0065): `letter_texts` (Installation), `property_letter_texts`
   (fällt mit dem Objekt), `tenancy_letter_texts` und `tenancy_letter_adjustments` je Mietverhältnis und Abrechnung
   (`doc`: Zeitraum, bei Weg d `heating:<Anlage>:<Heizperiode>`; fällt mit dem Mietverhältnis). Eine fehlende Zeile

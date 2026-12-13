@@ -17,6 +17,7 @@ import { sql } from 'drizzle-orm'
 import { tenancies, units } from '../src/db/schema.ts'
 import { documentsDir } from '../src/documents.ts'
 import { CODE_ALPHABET } from '../../shared/invoiceNumber.ts'
+import { debitDateOf } from '../../shared/letter.ts'
 
 const settleOption = (o: OptionVariant = {}) => computeSettlement(snapshotOf(caseCOption(o), o.year ?? VAT_CASE_YEAR))
 const shopOf = (o: OptionVariant = {}): Statement => settleOption(o).statements.find((st) => st.tenancyId === 't-laden') ?? assert.fail('Laden fehlt')
@@ -271,6 +272,35 @@ test('V1: Guthaben ohne Zahlungsanweisung (BG-16) und ohne IBAN, BT-20 sagt Erst
   assert.equal(due.totals.payable, 273700)
   assert.equal(readModel(writeCii(due), 'cii').iban, 'DE02120300000000202051')
   assert.match(due.paymentTerms ?? '', /^Zahlbar innerhalb von 30 Tagen/)
+})
+
+// #945: Zahlt der Mieter per Lastschrift, fordert die E-Rechnung bei einer Nachzahlung nicht zur Überweisung auf: keine
+// Zahlungsanweisung (BG-16, Zahlungsart 58 mit der IBAN des Vermieters), BT-20 nennt den Einzug am selben Tag wie das
+// Anschreiben (`debitDateOf` vom Datum des Briefs). Ohne Lastschrift fehlt das Feld im Modell, alte Modelle bleiben gleich.
+test('#945: Nachzahlung bei Lastschrift: keine Zahlungsanweisung, keine IBAN des Vermieters, BT-20 nennt den Einzugstag', () => {
+  const nachzahlung = (m: ReturnType<typeof modelOf>) => ({ ...m, charge: { ...m.charge, prepayment: { ...m.charge.prepayment, grossCents: 0 } } })
+  const plain = modelOf(shopOf())
+  assert.equal('debitOn' in plain, false, 'Überweisung: kein Feld im Modell')
+  const m = modelOf(shopOf(), ctxOf({ debitLetterDate: '2026-01-20' }))
+  assert.equal(m.debitOn, debitDateOf('2026-01-20', 30))
+  const due = toCii(nachzahlung(m))
+  assert.equal(due.totals.payable, 273700)
+  assert.deepEqual(en16931Violations(due), [])
+  assert.equal(due.iban, null)
+  assert.equal(due.paymentTerms, 'Der Betrag wird am 19.02.2026 per SEPA-Lastschrift eingezogen.')
+  const xml = writeCii(due)
+  assert.ok(!xml.includes('SpecifiedTradeSettlementPaymentMeans'), 'keine Zahlungsanweisung')
+  assert.ok(!xml.includes('DE02120300000000202051'), 'keine IBAN des Vermieters')
+  const back = readModel(xml, 'cii')
+  assert.equal(back.iban, null)
+  assert.equal(back.paymentTerms, 'Der Betrag wird am 19.02.2026 per SEPA-Lastschrift eingezogen.')
+  // Zahlungsfrist unter 14 Tagen: der Einzug wie im Anschreiben frühestens nach 14 Tagen
+  const short = modelOf(shopOf(), ctxOf({ debitLetterDate: '2026-01-20' }, { paymentDeadlineDays: 7 }))
+  assert.equal(toCii(nachzahlung(short)).paymentTerms, 'Der Betrag wird am 03.02.2026 per SEPA-Lastschrift eingezogen.')
+  // Guthaben bei Lastschrift: derselbe Satz wie bei Überweisung, keine Zahlungsanweisung
+  assert.deepEqual(toCii(m), toCii(plain))
+  // Überweisung unverändert
+  assert.equal(toCii(nachzahlung(plain)).iban, 'DE02120300000000202051')
 })
 
 // Durchsicht fix/praxis-ui K1/K2: Ein Komma am Zeilenende wird beim Einfügen nicht doppelt; ohne Komma wird nur zerlegt,
