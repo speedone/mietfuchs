@@ -37,6 +37,12 @@ const filled = (x: unknown): boolean => x !== undefined && x !== null && !(Array
 // Pfade des Formats 2, die die Stände dieses Tests nicht füllen, mit Grund. Die Rechnung (#316, S1-7.1) legt der Abschluss
 // nur für Mieter mit Umsatzsteuer an; der Beispielbestand hat keinen. Gefüllt und zurückgelesen in api-rechnung.test.ts.
 const NOT_YET_WRITTEN: Record<string, string> = {
+  // #947: Den Grund, aus dem die Vorgabe der Vorlage zurückhält, schreibt der Brief nur mit eigenen Vorgaben.
+  'letters.*.adjustment.withheld': 'der Beispielbestand hat keine Vorgaben der Anpassung (api-anschreiben.test.ts, „#947, S-b“)',
+  'letters.*.adjustment.withheld.reason': 'der Beispielbestand hat keine Vorgaben der Anpassung (api-anschreiben.test.ts, „#947, S-b“)',
+  'letters.*.adjustment.withheld.suggestedCents': 'der Beispielbestand hat keine Vorgaben der Anpassung (api-anschreiben.test.ts, „#947, S-b“)',
+  'letters.*.adjustment.withheld.beforeCents': 'der Beispielbestand hat keine Vorgaben der Anpassung (api-anschreiben.test.ts, „#947, S-b“)',
+  'letters.*.adjustment.withheld.minCents': 'der Beispielbestand hat keine Vorgaben der Anpassung (api-anschreiben.test.ts, „#947, S-b“)',
   'statements[].invoice': 'der Beispielbestand hat keinen Mieter mit Umsatzsteuer (api-rechnung.test.ts)',
   'statements[].invoice.number': 'der Beispielbestand hat keinen Mieter mit Umsatzsteuer (api-rechnung.test.ts)',
   'statements[].invoice.eInvoiceFile': 'der Beispielbestand hat keinen Mieter mit Umsatzsteuer (api-rechnung.test.ts)',

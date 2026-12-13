@@ -38,7 +38,10 @@ test('#947: der Vorschlag rundet kaufmännisch auf den Schritt', () => {
 test('#947, S2: gerundet nur über 0 und auf derselben Seite von „bisher“', () => {
   assert.equal(steppedSuggestion(1200, 5000, 1000), 1200)
   assert.equal(steppedSuggestion(200, 5000, 10000), 200)
-  assert.equal(steppedSuggestion(10300, 1000, 10000), 10300)
+  // Nachprüfung S-a: genau auf „bisher“ gerundet heißt keine Änderung, kein Rückfall auf den Euro-Vorschlag
+  assert.equal(steppedSuggestion(10300, 1000, 10000), 10000)
+  assert.equal(steppedSuggestion(10200, 500, 10000), 10000)
+  assert.equal(steppedSuggestion(9800, 500, 10000), 10000)
   assert.equal(steppedSuggestion(14700, 1000, 10000), 15000)
   assert.equal(steppedSuggestion(9600, 500, 10000), 9500)
   // Ohne „bisher“ nur die Grenze 0
@@ -118,8 +121,11 @@ test('#947: der Vorschlag im Anschreiben ist auf den Schritt gerundet, die Schwe
   const step = letterWith(10300, { ...DEFAULT_ADJUST_RULES, stepCents: 500 })
   assert.equal(step.adjustment.newCents, 10500)
   assert.match(plain(step.texts.adjustSuggestion), /auf 105,00 €/)
-  // 10.200 rundete auf 10.000 = bisher: Dann bleibt es beim auf Euro gerundeten Vorschlag (S2)
-  assert.equal(letterWith(10200, { ...DEFAULT_ADJUST_RULES, stepCents: 500 }).adjustment.newCents, 10200)
+  // Nachprüfung S-a: 102 € und 98 € runden auf 100 € = bisher; der Brief kündigt nichts an
+  for (const cents of [10200, 9800]) {
+    const l = letterWith(cents, { ...DEFAULT_ADJUST_RULES, stepCents: 500 })
+    assert.deepEqual([l.adjustment.newCents, l.adjustment.withheld], [null, undefined], String(cents))
+  }
   // gerundet 10.500, also 5 € mehr: genau die Schwelle
   assert.equal(letterWith(10300, { ...DEFAULT_ADJUST_RULES, stepCents: 500, raiseMinCents: 500 }).adjustment.newCents, 10500)
 })

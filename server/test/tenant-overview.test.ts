@@ -10,7 +10,7 @@ import {
   reasonCodeOf, settledRow, sumsOf, filterOverview, type RowContext, type StatementFields,
 } from '../src/tenantOverview.ts'
 import { heatingChoices } from '../../shared/heatingPeriod.ts'
-import { FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../src/frozenStand.ts'
+import { FROZEN_EXTRACT_PATHS, FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../src/frozenStand.ts'
 
 const statement = (balanceCents: number, over: Partial<StatementFields> = {}): StatementFields => ({
   tenancyId: 't1', tenantName: 'Erika Mustermann', unitName: 'EG', periodStart: '2025-01-01', periodEnd: '2025-12-31', totalShareCents: 60000, prepaymentCents: 60000 + balanceCents, balanceCents, ...over,
@@ -283,4 +283,12 @@ test('#947, S1: Zeile, Datei und Leser des Stands nennen den Grund, wenn die Vor
   const frozen = frozenOverviewOf(stand({ letters: { t1: letter({ mode: 'none', newCents: null, withheld: { ...withheld, reason: 'raiseBelow' } }) } }))
   if ('problem' in frozen) return assert.fail(frozen.problem)
   assert.equal(frozen.letters.t1?.adjustment.withheld?.reason, 'raiseBelow')
+})
+
+// #947, Nachprüfung S-b: Was der Leser der Übersicht aus dem Stand liest, steht im Auszug des Speicherformats.
+test('#947, S-b: `adjustment.withheld` gehört zum Auszug des eingefrorenen Stands', () => {
+  const paths: readonly string[] = FROZEN_EXTRACT_PATHS
+  for (const p of ['withheld', 'withheld.reason', 'withheld.suggestedCents', 'withheld.beforeCents', 'withheld.minCents']) {
+    assert.ok(paths.includes(`letters.*.adjustment.${p}`), p)
+  }
 })

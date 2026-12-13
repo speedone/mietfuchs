@@ -1434,7 +1434,7 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   Verhalten vor #947 ergeben) geht als `LetterSource.adjustRules` in `lettersOf`: Der Vorschlag ist **immer** auf den
   Schritt gerundet (`steppedSuggestion`, kaufmännisch vom schon auf Euro gerundeten Vorschlag aus; Durchsicht S2: nur wenn
   der gerundete über 0 und auf derselben Seite des „bisher“ im Monat vor der Anpassung liegt wie der Vorschlag, sonst der
-  auf Euro gerundete; calc.ts und `suggestedMonthlyCents` bleiben, deshalb kein neues Feld am Statement und vat-neutral
+  auf Euro gerundete; genau auf „bisher“ gerundet ist keine Änderung, `same` greift, Nachprüfung S-a; calc.ts und `suggestedMonthlyCents` bleiben, deshalb kein neues Feld am Statement und vat-neutral
   unverändert). **Gerundet wird nur die Summe** (Durchsicht K1, bleibt so): Bei zwei Staffeln bleibt der Teil für Heizung
   und Warmwasser (`suggestedHeatingMonthlyCents`), die übrigen Nebenkosten nehmen die Differenz auf.
   Schwelle und Richtung (`withheldBy` gegen das „bisher“ des Briefs, nur wenn `differs`; gemessen wird der gerundete

@@ -147,7 +147,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Objekte und abweichend je Objekt) legst du fest, ob der Brief Erhöhungen und Senkungen überhaupt vorschlägt, ab
    welchem Betrag im Monat jeweils und auf welchen Schritt der Vorschlag gerundet wird (1, 5, 10, 20 oder 50 €); darunter
    kündigt er keine Anpassung an. Maßgeblich ist der gerundete Vorschlag; brächte das Runden ihn auf 0 € oder über die
-   bisherige Vorauszahlung hinweg, bleibt er auf volle Euro gerundet. Die Tabelle der Abrechnung und „Ergebnis je Mieter“
+   bisherige Vorauszahlung hinweg, bleibt er auf volle Euro gerundet; landet er genau auf ihr, kündigt der Brief nichts an. Die Tabelle der Abrechnung und „Ergebnis je Mieter“
    nennen den Grund, wenn die Vorlage zurückhält. § 560 Abs. 4 BGB sagt „kann“: Anpassen ist ein Recht, keine Pflicht. Ohne Angabe
    schlägt er jede Änderung vor, auf volle Euro gerundet; eine Wahl am einzelnen Mieter geht immer vor. Hast du viele kleine Rechnungen derselben
    Kostenart, fasst der Schalter **„Positionen gleicher Kostenart in der Abrechnung zusammenfassen“** am Objekt sie in

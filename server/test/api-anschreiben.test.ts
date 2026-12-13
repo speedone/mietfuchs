@@ -802,3 +802,20 @@ test('#947, K4: Verlauf nennt eine Änderung nur der Vorgaben so', async () => {
     s.stop()
   }
 })
+
+// #947, Nachprüfung S-b: Der Grund, aus dem die Vorgabe zurückhielt, steht auch im eingefrorenen Stand und in der Übersicht
+// der abgeschlossenen Abrechnung.
+test('#947, S-b: abgeschlossen nennt „Ergebnis je Mieter“ den Grund aus dem eingefrorenen Brief', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await house(s)
+    assert.equal((await send(s, '/api/letter-texts', 'PUT', { texts: {}, adjustRules: { raise: false } })).status, 200)
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', {})).status, 201)
+    const closed = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
+    assert.equal(closed.adjustment.withheld?.reason, 'raiseOff')
+    const row = (await s.api<SettlementOverview>('/api/settlement-overview?scope=property&period=2025')).parts[0]?.rows[0]
+    assert.deepEqual(row?.settled ? [row.state.kind, row.withheld] : assert.fail('keine Zeile'), ['closed', 'raiseOff'])
+  } finally {
+    s.stop()
+  }
+})

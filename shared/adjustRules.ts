@@ -27,13 +27,14 @@ export function effectiveAdjustRules(installation: AdjustRulesLayer | null | und
 // wird von diesem Betrag aus, die Berechnung bleibt unverändert). Durchsicht S2: Der gerundete Betrag gilt nur, wenn er über
 // 0 liegt und auf derselben Seite der bisherigen Vorauszahlung (`beforeCents`, das „bisher“ des Briefs) wie der Vorschlag:
 // Eine Erhöhung bleibt eine Erhöhung, eine Senkung eine Senkung, und aus 12 € wird nicht 0 € oder 50 €. Sonst gilt der auf
-// Euro gerundete Vorschlag. Ohne „bisher“ nur die Grenze 0. Gerundet wird nur die Summe; bei zwei Staffeln nehmen die
+// Euro gerundete Vorschlag. Landet er genau auf „bisher“, bleibt es dabei: keine Änderung. Ohne „bisher“ nur die Grenze 0. Gerundet wird nur die Summe; bei zwei Staffeln nehmen die
 // übrigen Nebenkosten die Differenz auf, der Teil für Heizung und Warmwasser bleibt (server/src/CLAUDE.md).
 export function steppedSuggestion(cents: number, stepCents: number, beforeCents: number | null): number {
   if (cents <= 0 || stepCents <= 100) return Math.max(cents, 0)
   const stepped = Math.round(cents / stepCents) * stepCents
   if (stepped <= 0) return cents
-  if (beforeCents !== null && Math.sign(stepped - beforeCents) !== Math.sign(cents - beforeCents)) return cents
+  // Nachprüfung S-a: genau auf „bisher“ gerundet ist keine Änderung; der Brief kündigt dann nichts an (`same` in buildLetter)
+  if (beforeCents !== null && stepped !== beforeCents && Math.sign(stepped - beforeCents) !== Math.sign(cents - beforeCents)) return cents
   return stepped
 }
 
