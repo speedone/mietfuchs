@@ -1,7 +1,7 @@
 // Bearbeiten des Anschreibens und Ergebniskasten (#415), ohne DOM.
 import { expect, test } from 'vitest'
-import { DEFAULT_LETTER_TEXTS, mergeLetterTexts, SAMPLE_LETTER_VALUES } from '../../shared/letter.ts'
-import { CREDIT_MOVED_OUT_HINT, creditMovedOutHint, customHeatingCentsOf, insertField, letterProblems, monthlessAdjustTexts, ownOf, salutationHint, setText, shownText, splitlessAdjustTexts, textChanges, type LetterDraft } from './letterForm'
+import { DEFAULT_LETTER_TEXTS, mergeLetterTexts, SAMPLE_LETTER_VALUES, withLaterFields } from '../../shared/letter.ts'
+import { CREDIT_MOVED_OUT_HINT, CREDIT_MOVED_OUT_PAGE_TEXT, creditMovedOutHint, customHeatingCentsOf, insertField, letterProblems, monthlessAdjustTexts, ownOf, previewOf, salutationHint, setText, shownText, splitlessAdjustTexts, textChanges, type LetterDraft } from './letterForm'
 import { letterParagraphs, resultRows } from './letterView'
 import type { Statement, StatementLetter } from './types'
 
@@ -139,4 +139,16 @@ test('#691: eigener Text zum Guthaben ohne einen nach dem Auszug: Hinweis in Vor
   expect(creditMovedOutHint(draft({}), mergeLetterTexts({ credit: 'Vorlage {Betrag}.', creditMovedOut: 'Auszug {Betrag}.' }), 'property')).toBe(false)
   expect(creditMovedOutHint(draft({ credit: 'Eigener Satz {Betrag}.' }), base, 'tenancy')).toBe(false)
   expect(CREDIT_MOVED_OUT_HINT).toMatch(/Text für „Guthaben nach dem Auszug“ anpassen/)
+  // #903, Durchsicht S4: Fenster und Seite sagen dasselbe, der Satz nennt die hinterlegte Bankverbindung oder fragt danach.
+  for (const text of [CREDIT_MOVED_OUT_HINT, CREDIT_MOVED_OUT_PAGE_TEXT]) expect(text).toMatch(/hinterlegte Bankverbindung nennt oder danach fragt/)
+})
+
+// Durchsicht K5 zu #903/#897: Werte eines vorher eingefrorenen Anschreibens kennen {BankverbindungMieter} und {Kaution} nicht;
+// eine eigene Vorlage mit beiden zeigt in der Vorschau den Satz, wie ohne IBAN und ohne offene Kaution gedruckt.
+test('#903, #897: eigene Vorlage mit beiden Platzhaltern und alten Werten: Vorschau ohne nackte Platzhalter', () => {
+  const { BankverbindungMieter: _a, Kaution: _b, ...old } = SAMPLE_LETTER_VALUES
+  const own = 'Ihr Guthaben von {Betrag} überweisen wir; {BankverbindungMieter} {Kaution}'
+  expect(previewOf(own, withLaterFields(old))).toBe('Ihr Guthaben von 40,00 € überweisen wir; bitte teilen Sie dafür Ihre Bankverbindung mit.')
+  // Neuere Werte gehen vor
+  expect(previewOf(own, withLaterFields({ ...old, Kaution: 'Über Ihre Kaution wird gesondert abgerechnet.' }))).toBe('Ihr Guthaben von 40,00 € überweisen wir; bitte teilen Sie dafür Ihre Bankverbindung mit. Über Ihre Kaution wird gesondert abgerechnet.')
 })

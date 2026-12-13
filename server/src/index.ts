@@ -3161,7 +3161,8 @@ async function openLetters(db: Executor, s: Parameters<typeof lettersOf>[0], tar
   // #317: Der Monat der Anpassung ist ohne eigene Angabe der übernächste nach heute; der Abschluss friert ihn ein.
   // Druck (#415): Wohnfläche und Lohnanteile nach § 35a EStG für den Kopf und die Tabelle der Aufstellung, eingefroren mit dem Anschreiben.
   // Zimmer einer Wohnung (#573): die Wohnfläche des Zimmers ist seine wirksame, wie in der Abrechnung (Sicht der Rechnung).
-  return lettersFor(db, s, { settings: storedSettings, property, tenancies: stock?.tenancies ?? await readTenancies(db), units: roomView(stock?.units ?? await readUnits(db)).units, costItems: stock?.costItems ?? await readCostItems(db), doc, asOf: today() }, conflicts)
+  // #897: Die Kautionsbuchungen liest jeder Aufruf frisch (sie stehen nicht im Bestand, wie in `upcomingDeadlines`).
+  return lettersFor(db, s, { settings: storedSettings, property, tenancies: stock?.tenancies ?? await readTenancies(db), units: roomView(stock?.units ?? await readUnits(db)).units, costItems: stock?.costItems ?? await readCostItems(db), deposits: await readDepositEntries(db), doc, asOf: today() }, conflicts)
 }
 
 // Das Anschreiben einer abgeschlossenen Abrechnung ist das eingefrorene. Wurde sie vor #415

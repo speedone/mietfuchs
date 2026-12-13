@@ -10,7 +10,7 @@
 // vermeidet der Text, denn ob mehrere vermieten, weiß hier niemand.
 import type { EffectiveLandlord } from '../../shared/landlord.ts'
 import { recipientLines, returnLine } from '../../shared/landlord.ts'
-import { normalizeIban } from '../../shared/iban.ts'
+import { checkIban } from '../../shared/iban.ts'
 import { salutationOf } from '../../shared/letter.ts'
 import { fmtDate, fmtEuro } from './api'
 import type { DepositSettlement } from './depositSettlement'
@@ -42,7 +42,9 @@ export function depositLetterView(i: {
   const where = [i.unitName.trim(), (property?.address ?? '').trim() || (property?.name ?? '').trim()].filter((x) => x !== '').join(', ')
   // Nie die ganze IBAN (Durchsicht): Das Feld dient auch Lastschrift und Kontoauszug, kann alt sein, und der Brief geht
   // womöglich an eine c/o-Anschrift. Die letzten vier Stellen genügen, damit der Mieter das Konto erkennt.
-  const iban = normalizeIban(t.iban ?? '')
+  // Durchsicht zu #903, S2: nur eine gültige IBAN; ein freier Text im Feld ergäbe sonst eine falsche Endung.
+  const check = checkIban(t.iban ?? '')
+  const iban = check.ok ? check.iban : ''
   const back = returnLine(landlord, property)
   const account = iban !== ''
     ? `Als Ihre Bankverbindung ist das Konto mit der IBAN-Endung ${iban.slice(-4)} hinterlegt; bitte teilen Sie mit, falls der Betrag auf ein anderes Konto gehen soll.`

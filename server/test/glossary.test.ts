@@ -967,3 +967,19 @@ test('#316 E19: Abrechnungsfrist bei Gewerbe mit Urteil und § 578 BGB, ohne Aus
 test('Teilweise selbstgenutztes Gebäude: „Betrifft (für die Steuer)“ gibt es auch beim Buchen im Eingang (#932)', () => {
   assert.match(GLOSSARY.mixedUse.needed, /Eingang/)
 })
+
+// Durchsicht S3 zu #897: Lexikon, Anleitung und Changelog nennen auch den Fall ohne Kautionsbuchungen (der Kautionsstatus
+// „erhalten“ oder „teilweise erhalten“) und den Weg, den Satz zur Kaution loszuwerden. Den Changelog liest dieser Test nicht,
+// sonst gehörte die Datei zu den DOC_TESTS der CI.
+test('#897, Durchsicht S3: Satz zur Kaution auch ohne Buchungen erklärt, mit dem Weg, ihn loszuwerden', async () => {
+  const { GUIDES } = await import('../../shared/guides.ts')
+  const term = GLOSSARY.creditMovedOut
+  const entry = [term.short, term.example, ...(term.exampleMore ?? []), term.needed].join(' ')
+  const guide = GUIDES.deposit.result.join(' ')
+  for (const [where, text] of [['Lexikon', entry], ['Anleitung', guide]] as const) {
+    assert.match(text, /Kautionsstatus/, where)
+    assert.match(text, /„erhalten“ oder „teilweise erhalten“/, where)
+    assert.match(text, /„zurückgezahlt“/, where)
+    assert.match(text, /Rückzahlung/, where)
+  }
+})

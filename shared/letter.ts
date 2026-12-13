@@ -6,9 +6,11 @@
 // Die Vorlagen sind bewusst ohne Logik: Ein Baustein ist Text mit Platzhaltern wie `{Betrag}`, mehr
 // nicht. Welcher Baustein erscheint (Guthaben oder Nachzahlung, Anpassung oder keine), entscheidet
 // Mietfuchs in `chooseLetterBlocks`. Beträge und Daten formatiert Mietfuchs.
-import type { CostItem, InvoiceReason, LetterCorrection, Statement, StatementCharge, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, TakenConflict, TakenStep, Tenancy, TenancyLetter, Unit, UnitKind } from './types.ts'
+import type { CostItem, DepositEntry, InvoiceReason, LetterCorrection, Statement, StatementCharge, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, TakenConflict, TakenStep, Tenancy, TenancyLetter, Unit, UnitKind } from './types.ts'
 import { euro } from './costItem.ts'
-import { formatIban } from './iban.ts'
+import { checkIban, formatIban } from './iban.ts'
+import { depositState } from './deposit.ts'
+import { depositMayPassToAcquirer } from './archive.ts'
 import { effectiveLandlord, footerLine, recipientLines, returnLine } from './landlord.ts'
 import { rateAtMonth } from './monthRate.ts'
 import { secondPrepaymentLabel } from './heatingModel.ts'
@@ -42,6 +44,20 @@ export const isLetterBlock = (x: unknown): x is LetterBlock => typeof x === 'str
 export const blockLabel = (b: LetterBlock): string => LETTER_BLOCKS.find((x) => x.id === b)?.label ?? b
 
 export type LetterFieldInfo = { id: LetterField; label: string; example: string; only?: readonly LetterBlock[] }
+
+// #903: die Bitte um die Bankverbindung, wortgleich mit dem Satz vor #903 (ohne IBAN am Mietverhältnis), und mit IBAN deren
+// Endung im Wortlaut des Briefs zur Kaution (client/src/depositLetter.ts). Beides setzt den Satz nach „überwiesen;“ fort.
+export const ASK_ACCOUNT = 'bitte teilen Sie dafür Ihre Bankverbindung mit.'
+// Durchsicht S2: nur bei einer gültigen IBAN; ein freier Text im Feld („siehe Mietvertrag“) ergäbe sonst eine falsche Endung.
+export function tenantAccountText(iban: string | null | undefined): string {
+  const check = checkIban(iban ?? '')
+  const own = check.ok ? check.iban : ''
+  return own === '' ? ASK_ACCOUNT : `als Ihre Bankverbindung ist das Konto mit der IBAN-Endung ${own.slice(-4)} hinterlegt. Bitte teilen Sie mit, falls der Betrag auf ein anderes Konto gehen soll.`
+}
+// #897 Punkt 2: der Satz zur Kaution nach dem Auszug. Bewusst ohne Rechtsfolge: Dass die Kaution auch eine Nachforderung aus
+// der Abrechnung sichert, gilt nach BGH VIII ZR 71/05 nur ohne eingeschränkten Sicherungszweck und nicht für preisgebundenen
+// Wohnraum (§ 9 Abs. 5 Satz 1 WoBindG); beides kennt Mietfuchs nicht. Deshalb kein Wort zu Verrechnung oder Einbehalt.
+export const DEPOSIT_SENTENCE = 'Über Ihre Kaution wird gesondert abgerechnet.'
 
 // Die feste Liste der Platzhalter. `only`: nur in diesen Bausteinen (der neue Betrag gibt es nur, wo
 // eine Anpassung angekündigt wird). `example` füllt die Vorschau der Vorlage ohne einen Mieter.
@@ -77,6 +93,10 @@ export const LETTER_FIELDS: readonly LetterFieldInfo[] = [
   { id: 'SteuernummerVermieter', label: 'Ihre Steuernummer oder USt-IdNr., leer ohne Umsatzsteuer', example: '12/345/67890' },
   { id: 'ErgebnisNetto', label: 'Nachzahlung oder Guthaben netto, leer ohne Umsatzsteuer; in anderer Richtung als das Ergebnis mit eigenem Wort', example: '100,00 €' },
   { id: 'ErgebnisUmsatzsteuer', label: 'Umsatzsteuer in der Nachzahlung oder im Guthaben, leer ohne Umsatzsteuer; in anderer Richtung als das Ergebnis mit eigenem Wort', example: '19,00 €' },
+  // #903: Mit IBAN am Mietverhältnis nur deren letzte vier Stellen, nie die ganze (wie der Brief zur Kaution).
+  { id: 'BankverbindungMieter', label: 'Bankverbindung des Mieters, setzt einen Satz nach „;“ fort und beginnt klein: Endung der beim Mietverhältnis hinterlegten IBAN mit der Bitte um Nachricht bei einem anderen Konto, sonst die Bitte um die Bankverbindung', example: ASK_ACCOUNT, only: ['creditMovedOut'] },
+  // #897: nur nach dem Auszug und solange eine Kaution in Geld nicht abgerechnet ist, sonst leer.
+  { id: 'Kaution', label: 'Satz zur Kaution nach dem Auszug, leer ohne Kaution in Geld, die noch nicht abgerechnet ist', example: DEPOSIT_SENTENCE, only: ['creditMovedOut', 'backPayment', 'balanced'] },
 ]
 export const LETTER_FIELD_IDS: readonly LetterField[] = LETTER_FIELDS.map((f) => f.id)
 const isField = (x: string): x is LetterField => (LETTER_FIELD_IDS as readonly string[]).includes(x)
@@ -98,7 +118,12 @@ export const installationVatFields = (settings: Pick<Settings, 'vatStatus'>, pro
 // `Aufteilung` (#704) ist im Beispiel leer: Der Satz steht nur bei getrennter Vorauszahlung im Brief, und die Vorschau der
 // Vorlage zeigte ihn sonst jedem (Durchsicht von Teil 2, K5).
 // Die Angaben zur Umsatzsteuer (#316) sind im Beispiel ebenso leer: Die meisten Vermieter haben keine.
-export const SAMPLE_LETTER_VALUES = { ...Object.fromEntries(LETTER_FIELDS.map((f) => [f.id, f.example])), Aufteilung: '', Rechnungsnummer: '', SteuernummerVermieter: '', ErgebnisNetto: '', ErgebnisUmsatzsteuer: '' } as Record<LetterField, string>
+// `Kaution` (#897) ebenso: Wer keinen ausgezogenen Mieter hat, soll in der Vorlage nichts davon sehen.
+export const SAMPLE_LETTER_VALUES = { ...Object.fromEntries(LETTER_FIELDS.map((f) => [f.id, f.example])), Aufteilung: '', Rechnungsnummer: '', SteuernummerVermieter: '', ErgebnisNetto: '', ErgebnisUmsatzsteuer: '', Kaution: '' } as Record<LetterField, string>
+// Werte eines vorher eingefrorenen Anschreibens kennen die neueren Platzhalter nicht; in einer Vorschau stünden sie sonst
+// nackt. Dann gilt, was ohne Angabe gedruckt würde.
+export const withLaterFields = (values: Partial<Record<LetterField, string>>): Partial<Record<LetterField, string>> =>
+  ({ ...values, Aufteilung: values.Aufteilung ?? '', BankverbindungMieter: values.BankverbindungMieter ?? ASK_ACCOUNT, Kaution: values.Kaution ?? '' })
 
 // Die Vorgaben von Mietfuchs, gesiezt. Wo es den Satz schon vor #415 unter der Aufstellung gab, ist
 // er wortgleich übernommen (Zahlung, Frist und Konto, Erstattung, § 560 Abs. 4 BGB, Belegeinsicht);
@@ -111,9 +136,12 @@ export const DEFAULT_LETTER_TEXTS: Record<LetterBlock, string> = {
   intro: 'mit diesem Schreiben erhalten Sie die Abrechnung für den Zeitraum {Zeitraum}. Die Aufstellung auf den folgenden Seiten zeigt die Kosten, wie sie verteilt sind, und Ihren Anteil.',
   credit: 'Es ergibt sich ein Guthaben von {Betrag}. Der Betrag wird Ihnen erstattet bzw. mit der nächsten Mietzahlung verrechnet.',
   // #691: Wer ausgezogen ist, zahlt keine Miete mehr; das Guthaben wird überwiesen, und dafür fehlt meist das Konto.
-  creditMovedOut: 'Es ergibt sich ein Guthaben von {Betrag}. Da Ihr Mietverhältnis beendet ist, wird es Ihnen überwiesen; bitte teilen Sie dafür Ihre Bankverbindung mit.',
-  backPayment: 'Es ergibt sich eine Nachzahlung von {Betrag}. Bitte überweisen Sie den Betrag innerhalb von {Zahlungsfrist} Tagen nach Zugang dieser Abrechnung {Konto}.',
-  balanced: 'Ihre Vorauszahlungen decken Ihre Kosten genau; es ergibt sich weder eine Nachzahlung noch ein Guthaben.',
+  // #903: `{BankverbindungMieter}` nennt die Endung der IBAN des Mieters; ohne sie steht wortgleich die Bitte von vorher.
+  // #897: `{Kaution}` ist leer, solange das Mietverhältnis läuft oder keine Kaution in Geld offen ist, und nimmt dann das
+  // Leerzeichen davor mit: Der Satz bleibt wortgleich.
+  creditMovedOut: 'Es ergibt sich ein Guthaben von {Betrag}. Da Ihr Mietverhältnis beendet ist, wird es Ihnen überwiesen; {BankverbindungMieter} {Kaution}',
+  backPayment: 'Es ergibt sich eine Nachzahlung von {Betrag}. Bitte überweisen Sie den Betrag innerhalb von {Zahlungsfrist} Tagen nach Zugang dieser Abrechnung {Konto}. {Kaution}',
+  balanced: 'Ihre Vorauszahlungen decken Ihre Kosten genau; es ergibt sich weder eine Nachzahlung noch ein Guthaben. {Kaution}',
   // `{Aufteilung}` (#704) ist ohne getrennte Vorauszahlung leer und nimmt dann das Leerzeichen davor mit: Der Satz bleibt wortgleich.
   adjustSuggestion: 'Auf Basis dieser Abrechnung wird die {Vorauszahlungsart} gemäß § 560 Abs. 4 BGB ab {AnpassungAb} auf {VorauszahlungNeu} angepasst ({Grundlage}). {Aufteilung}',
   adjustCustom: 'Auf Basis dieser Abrechnung wird die {Vorauszahlungsart} gemäß § 560 Abs. 4 BGB ab {AnpassungAb} auf {VorauszahlungNeu} angepasst. {Aufteilung}',
@@ -256,6 +284,10 @@ export type LetterFacts = {
   netBasis?: boolean
   invoiceNumber?: string
   taxNumber?: string
+  // #903: die beim Mietverhältnis hinterlegte IBAN des Mieters; der Brief nennt nur ihre Endung.
+  tenantIban?: string
+  // #897: Das Mietverhältnis ist beendet, und eine Kaution in Geld ist noch nicht abgerechnet (`depositOpen`).
+  depositOpen?: boolean
 }
 
 // Die Anrede im Brief (Teil 2): die beim Mietverhältnis eingetragene, sonst wie bisher „Guten Tag {Name},“.
@@ -305,6 +337,8 @@ export function letterValues(f: LetterFacts, newCents: number | null, from: stri
     SteuernummerVermieter: vat === null ? '' : (f.taxNumber ?? '').trim(),
     ErgebnisNetto: vat === null ? '' : resultValues(vat.balance).net,
     ErgebnisUmsatzsteuer: vat === null ? '' : resultValues(vat.balance).vat,
+    BankverbindungMieter: tenantAccountText(f.tenantIban),
+    Kaution: f.depositOpen === true ? DEPOSIT_SENTENCE : '',
   }
 }
 
@@ -373,8 +407,14 @@ export function buildLetter(i: {
     texts,
     // `coversWater` (#712) steht neben dem Teil, damit Übersicht und Übernahme ihn wie das Schreiben nennen, auch nach dem Abschluss.
     adjustment: { mode: i.adjustment.mode, newCents, from, ...(heatingCents === null ? {} : { heatingCents, ...(i.facts.secondPrepaymentCoversWater === true ? { coversWater: true } : {}) }) },
-    values: { ...values, Datum: '', AnzahlBelege: '' },
+    values: storedValues({ ...values, Datum: '', AnzahlBelege: '' }),
   }
+}
+
+// #903, #897: Die neueren Platzhalter stehen in den Werten nur, wo sie vom Druck ohne Angabe abweichen (`StatementLetter`).
+function storedValues(v: Record<LetterField, string>): StatementLetter['values'] {
+  const { BankverbindungMieter, Kaution, ...rest } = v
+  return { ...rest, ...(BankverbindungMieter === ASK_ACCOUNT ? {} : { BankverbindungMieter }), ...(Kaution === '' ? {} : { Kaution }) }
 }
 
 // Welche Bausteine erscheinen, in der Reihenfolge des Briefs. `attachments`: Zahl der mitgedruckten
@@ -497,7 +537,11 @@ export type LetterSource = {
   property: Property | null
   // `tenantName`, `start`, `unitId` (#691): ob ein Ausgezogener im selben Objekt weiter wohnt (`endedBy`); fehlen sie, gilt
   // allein das Ende
-  tenancies: readonly (Pick<Tenancy, 'id' | 'end' | 'prepayments' | 'heatingPrepayments' | 'correspondenceAddress' | 'letterSalutation'> & Partial<Pick<Tenancy, 'tenantName' | 'start' | 'unitId'>>)[]
+  // `iban` (#903), Angaben zur Kaution (#897): fehlen sie, fragt der Brief nach der Bankverbindung und schweigt zur Kaution.
+  tenancies: readonly (Pick<Tenancy, 'id' | 'end' | 'prepayments' | 'heatingPrepayments' | 'correspondenceAddress' | 'letterSalutation'> & Partial<Pick<Tenancy, 'tenantName' | 'start' | 'unitId' | 'iban' | 'depositCents' | 'depositStatus' | 'depositForm'>>)[]
+  // #897: die Kautionsbuchungen. Ohne sie (die Oberfläche, wenn eine Antwort kein Anschreiben trägt) kein Satz zur Kaution,
+  // denn der gespeicherte Stand allein kann veraltet sein.
+  deposits?: readonly DepositEntry[]
   installation: LetterTexts
   propertyTexts: LetterTexts
   own: Record<string, TenancyLetter>
@@ -633,6 +677,20 @@ function endedBy(t: EndedTenancy | undefined, periodTo: string, src: Pick<Letter
   return !stays
 }
 
+// #897 Punkt 2: Liegt nach dem Auszug noch eine Kaution in Geld beim Vermieter? Laut Buchungen ein Stand über 0, ohne Buchungen
+// der gespeicherte Stand „erhalten“ oder „teilweise“ (`depositState`). Nur vereinbart, nie eingegangen, ist nichts da. Ein
+// verpfändetes Sparbuch oder eine Bürgschaft ist kein Geld beim Vermieter; für sie gibt es eigene Schreiben (#899).
+// Durchsicht S1: Endet das Mietverhältnis eines verkauften oder übertragenen Objekts am oder nach dem Übergang, kann die
+// Kaution auf den Erwerber übergegangen sein (§ 566a BGB, `depositMayPassToAcquirer`); dann sagt der Brief nichts dazu.
+// Durchsicht K3: Gezählt werden nur Buchungen bis zum Tag des Briefs; eine vorab gebuchte Rückzahlung nähme den Satz sonst zu
+// früh weg.
+function depositOpenOf(t: EndedTenancy | undefined, deposits: readonly DepositEntry[] | undefined, property: Property | null, asOf: string): boolean {
+  if (!t || deposits === undefined || t.depositForm === 'pledged' || t.depositForm === 'guarantee') return false
+  if (t.end != null && property !== null && depositMayPassToAcquirer(t.end, property)) return false
+  const state = depositState(t, deposits.filter((e) => e.tenancyId === t.id && e.date <= asOf))
+  return state.derived ? state.balanceCents > 0 : state.status === 'erhalten' || state.status === 'teilweise'
+}
+
 // #691, Durchsicht: Der eigene Text des Mieters zum Guthaben gilt nach dem Auszug, solange er keinen eigenen zum Guthaben
 // nach dem Auszug hat. Eine Regel für Brief (`lettersOf`) und Fenster des Mieters (LetterDrawer), damit es zeigt, was
 // gedruckt wird. Ein `null` heißt dort „Ebene darüber“, wie ein fehlender Schlüssel.
@@ -730,6 +788,8 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
         ...(st.charge === undefined ? {} : { charge: st.charge, taxNumber: vatIdentOf(src) }),
         ...(st.prepaymentBasis === 'net' ? { netBasis: true } : {}),
         ...(st.invoice ? { invoiceNumber: st.invoice.number } : {}),
+        ...(tenancy?.iban ? { tenantIban: tenancy.iban } : {}),
+        ...(ended && depositOpenOf(tenancy, src.deposits, src.property, src.asOf) ? { depositOpen: true } : {}),
       },
     })
     return built

@@ -32,6 +32,19 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Warmwasser“, denn die Abrechnung lässt diese Einheit bei den Heizkosten ohnehin außen vor; gespeichert wird dasselbe wie
   bisher. Ohne gewählte Art bleiben die Texte wie bisher; nur „Brennstoff, Wärme oder Strom“ bei Mietern, die gemischt
   selbst heizen, gilt für alle.
+- Guthaben nach dem Auszug im Anschreiben ([#903](https://github.com/speedone/mietfuchs/issues/903)): Ist beim
+  Mietverhältnis eine gültige IBAN hinterlegt, nennt der Satz deren letzte vier Stellen und bittet nur um Nachricht, falls der
+  Betrag auf ein anderes Konto gehen soll, wie der Brief zur Kaution; ohne IBAN bittet er wie bisher um die
+  Bankverbindung. Die ganze IBAN steht nie im Brief. Eigene Texte und abgeschlossene Abrechnungen bleiben, wie sie sind;
+  in eigene Texte lässt sich der Satz mit dem Platzhalter {BankverbindungMieter} übernehmen.
+- Kaution im Anschreiben ([#897](https://github.com/speedone/mietfuchs/issues/897)): Ist das Mietverhältnis beendet und
+  liegt laut den Buchungen unter „Mehr“ bei „Kaution führen“ noch eine Kaution in Geld bei Ihnen, steht im Anschreiben der Abrechnung nach dem Ergebnis
+  „Über Ihre Kaution wird gesondert abgerechnet.“ (Platzhalter {Kaution}). Ohne Buchungen zählt der Kautionsstatus am
+  Mietverhältnis, „erhalten“ oder „teilweise erhalten“. Der Satz entfällt, sobald Sie die Rückzahlung buchen oder, ohne
+  Buchungen, den Kautionsstatus „zurückgezahlt“ wählen. Zu Verrechnung oder Einbehalt sagt der Brief
+  nichts, denn ob die Kaution die Nachzahlung sichert, hängt am Mietvertrag. Bei verpfändetem Sparbuch, Bürgschaft,
+  laufenden Mietverhältnissen und einem Ende am oder nach dem Übergang eines verkauften oder übertragenen Objekts (die
+  Kaution kann auf den Erwerber übergegangen sein) bleibt der Brief unverändert, ebenso eigene Texte und abgeschlossene Abrechnungen.
 - Schäden und Arbeiten in den Unterlagen ([#892](https://github.com/speedone/mietfuchs/issues/892)): Ein gespeicherter
   Schaden und eine Arbeit stehen jetzt im Ordner der Wohnung bzw. des Hauses, auch wenn noch kein Dokument daran hängt.
   Ein Schaden, der ein Mietverhältnis betrifft, steht zusätzlich im Ordner des Mieters unter „Schäden“ und geht nach dem
