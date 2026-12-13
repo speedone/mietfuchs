@@ -38,7 +38,7 @@ export default function LetterTemplateCard({ reload, vatFields = false }: { relo
       </p>
       {templates && (
         <p className="m-0">
-          {own === 0 ? 'Es gelten die Vorgaben von Mietfuchs.' : `${own} von ${LETTER_BLOCK_IDS.length} Bausteinen mit eigenem Text.`}
+          {own === 0 ? 'Die Texte sind die von Mietfuchs.' : `${own} von ${LETTER_BLOCK_IDS.length} Bausteinen mit eigenem Text.`}
           {' '}Vorgabe für die Vorauszahlung: {adjustLabel}
           {templates.adjustDefault === 'suggestion' ? ` (${adjustRulesSummary(templates.adjustRules?.effective ?? DEFAULT_ADJUST_RULES)})` : ''}.
           {' '}{templates.printLetter === false ? 'Das Anschreiben wird nicht mitgedruckt.' : 'Das Anschreiben wird mitgedruckt.'}

@@ -382,6 +382,19 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   die Bedingung `…_block_known` der drei Tabellen der Texte des Anschreibens auf (Neubau wie 0107). Keine Datenanweisung.
   Journal, Rücksprung, Backup und Vorversion nehmen die Spalte mit; der eingefrorene Eingang, der Validator und der Umstieg
   kennen sie nicht. Der Mieterwechsel übernimmt sie nicht (ein neues Mandat erteilt der Nachmieter selbst).
+- **Vorgaben der Anpassung der Vorauszahlung** (#947, Schritt 0142, [letters.ts](letters.ts)): zwei neue Tabellen,
+  `letter_adjust_rules` (eine Zeile, `id = 1`) und `property_letter_adjust_rules` (je Objekt, CASCADE mit ihm), je mit
+  `raise`, `lower`, `raise_min_cents`, `lower_min_cents`, `step_cents`; NULL je Spalte heißt „Ebene darüber“, ohne jede
+  Angabe löscht `save…AdjustRules` die Zeile. Bedingungen in der Tabelle selbst (Neubau entfällt, die Tabellen sind neu):
+  0/1, Schwellen ganzzahlig 0 bis 100000, Schritt aus 100/500/1000/2000/5000, dieselben Grenzen wie `parseAdjustRules`
+  (shared/adjustRules.ts). Keine Datenanweisung, keine Spalte an bestehenden Tabellen. **Journal**: `TABLE_KINDS`
+  `settlements` wie die Texte, Beschriftungen in client/src/journalView.ts, Verlaufssatz nur der Vorgaben in
+  journalRoutes.ts. **Rücksprung**: über die Trigger wie jede Tabelle; revertFlows.ts schickt Vorgaben in beiden Läufen der
+  Texte mit (ohne zusätzliche Ziehung, sonst verschöbe sich der feste Lauf). **Backup** und **Vorversion** nehmen beide
+  Tabellen mit (ganze Datenbank). Der **eingefrorene Eingang**, der **Validator** und der **Umstieg** kennen sie nicht:
+  Die db.json kennt kein Anschreiben, ältere Backups kommen ohne Vorgaben an, und dann gilt das Verhalten vor #947. Das
+  abgeschlossene Anschreiben friert wie bisher mit dem Stand ein; die Vorgaben selbst frieren nicht ein, ihr Ergebnis steht
+  im Brief (`adjustment.withheld`, additiv im Stand).
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt

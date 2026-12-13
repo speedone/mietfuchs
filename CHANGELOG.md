@@ -71,7 +71,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   des Anschreibens legen Sie für alle Objekte und abweichend je Objekt fest, ob der Brief Erhöhungen und Senkungen
   vorschlägt, ab welchem Betrag im Monat jeweils und auf welchen Schritt der Vorschlag gerundet wird (1, 5, 10, 20 oder
   50 €). Darunter kündigt er keine Anpassung an; nach § 560 Abs. 4 BGB ist die Anpassung ein Recht, keine Pflicht. Eine
-  Wahl am einzelnen Mieter geht vor, abgeschlossene Anschreiben bleiben, wie sie sind. Ohne Angabe ändert sich nichts.
+  Wahl am einzelnen Mieter geht vor, eine schon in die Staffel übernommene Anpassung bleibt angekündigt, abgeschlossene
+  Anschreiben bleiben, wie sie sind; die Tabelle der Abrechnung nennt den Grund, wenn die Vorlage zurückhält. Ohne Angabe
+  ändert sich nichts.
   Die Übersicht „Ergebnis je Mieter“ zeigt auf Wunsch nur Guthaben oder nur Nachzahlungen, mit eigener Summe, im Druck
   und in der Datei.
 

@@ -348,7 +348,7 @@ function AdjustRulesFields({ level, draft, inherited, errors, onChange }: {
           <input inputMode="decimal" value={draft.lowerMin} placeholder={minPlaceholder(inherited.lowerMinCents)} onChange={(e) => onChange({ lowerMin: e.target.value })} />
         </Field>
       </div>
-      <Field label="Vorschlag runden auf" width="m" hint="Kaufmännisch gerundet, nie unter einen Schritt. Die Schwellen messen den gerundeten Vorschlag.">
+      <Field label="Vorschlag runden auf" width="m" hint="Kaufmännisch gerundet. Maßgeblich für die Schwelle ist der gerundete Vorschlag. Brächte das Runden ihn auf 0 € oder über die bisherige Vorauszahlung hinweg, bleibt er auf volle Euro gerundet.">
         <select value={draft.step} onChange={(e) => onChange({ step: e.target.value })}>
           {stepOptions(level, inherited.stepCents, draft.step).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>

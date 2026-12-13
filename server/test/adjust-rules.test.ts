@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  ADJUST_STEPS, DEFAULT_ADJUST_RULES, effectiveAdjustRules, parseAdjustRules, steppedSuggestion, withheldBy, withheldText,
+  ADJUST_STEPS, DEFAULT_ADJUST_RULES, effectiveAdjustRules, parseAdjustRules, steppedSuggestion, withheldBy, withheldNote, withheldText,
 } from '../../shared/adjustRules.ts'
 import { lettersOf } from '../../shared/letter.ts'
 import type { AdjustRules, Property, TenancyLetter } from '../../shared/types.ts'
@@ -23,16 +23,26 @@ test('#947: das Objekt erbt je Angabe von der Vorlage aller Objekte, eine eigene
   assert.deepEqual(effectiveAdjustRules(installation, { lower: true, raiseMinCents: null, stepCents: 1000 }), { raise: true, lower: true, raiseMinCents: 500, lowerMinCents: 0, stepCents: 1000 })
 })
 
-test('#947: der Vorschlag rundet kaufmännisch auf den Schritt, nie unter einen Schritt', () => {
+test('#947: der Vorschlag rundet kaufmännisch auf den Schritt', () => {
   assert.deepEqual([...ADJUST_STEPS], [100, 500, 1000, 2000, 5000])
-  assert.equal(steppedSuggestion(10300, 100), 10300)
-  assert.equal(steppedSuggestion(10300, 500), 10500)
-  assert.equal(steppedSuggestion(10200, 500), 10000)
-  assert.equal(steppedSuggestion(10500, 1000), 11000)
-  // Ein Vorschlag über 0 bleibt über 0: Er rundet höchstens auf einen Schritt ab
-  assert.equal(steppedSuggestion(400, 1000), 1000)
+  assert.equal(steppedSuggestion(10300, 100, null), 10300)
+  assert.equal(steppedSuggestion(10300, 500, null), 10500)
+  assert.equal(steppedSuggestion(10200, 500, null), 10000)
+  assert.equal(steppedSuggestion(10500, 1000, null), 11000)
   // Ohne Vorschlag keiner
-  assert.equal(steppedSuggestion(0, 500), 0)
+  assert.equal(steppedSuggestion(0, 500, null), 0)
+})
+
+// Durchsicht S2: Das Runden darf keinen unangemessenen Betrag ergeben. Der gerundete gilt nur, wenn er über 0 liegt und auf
+// derselben Seite der bisherigen Vorauszahlung wie der Vorschlag; sonst der auf Euro gerundete Vorschlag.
+test('#947, S2: gerundet nur über 0 und auf derselben Seite von „bisher“', () => {
+  assert.equal(steppedSuggestion(1200, 5000, 1000), 1200)
+  assert.equal(steppedSuggestion(200, 5000, 10000), 200)
+  assert.equal(steppedSuggestion(10300, 1000, 10000), 10300)
+  assert.equal(steppedSuggestion(14700, 1000, 10000), 15000)
+  assert.equal(steppedSuggestion(9600, 500, 10000), 9500)
+  // Ohne „bisher“ nur die Grenze 0
+  assert.equal(steppedSuggestion(400, 1000, null), 400)
 })
 
 test('#947: Erhöhung und Senkung haben je eine Schwelle und lassen sich abschalten', () => {
@@ -50,13 +60,17 @@ test('#947: Erhöhung und Senkung haben je eine Schwelle und lassen sich abschal
   assert.equal(withheldBy(rules({ lowerMinCents: 1000 }), 9000, 10000), null)
   // Gleicher Betrag ist keine Richtung
   assert.equal(withheldBy(rules({ raise: false, lower: false }), 10000, 10000), null)
-  assert.match(withheldText('lowerOff', rules({ lower: false }), 9000, 10000), /Senkungen/)
-  assert.match(plain(withheldText('raiseBelow', rules({ raiseMinCents: 500 }), 10300, 10000)), /um 3,00 €.*mindestens 5,00 €/)
+  assert.match(withheldText({ reason: 'lowerOff', suggestedCents: 9000, beforeCents: 10000, minCents: 0 }), /Senkungen/)
+  assert.match(plain(withheldText({ reason: 'raiseBelow', suggestedCents: 10300, beforeCents: 10000, minCents: 500 })), /um 3,00 €.*mindestens 5,00 €/)
+  assert.equal(withheldNote('raiseBelow'), 'Brief kündigt keine Anpassung an: unter der Schwelle der Vorlage')
+  assert.equal(withheldNote('lowerOff'), 'Brief kündigt keine Anpassung an: die Vorlage schlägt keine Senkungen vor')
+  assert.equal(withheldNote('raiseOff'), 'Brief kündigt keine Anpassung an: die Vorlage schlägt keine Erhöhungen vor')
 })
 
 test('#947: parseAdjustRules nimmt nur gültige Angaben, `null` heißt „Ebene darüber“', () => {
   assert.deepEqual(parseAdjustRules({ raise: false, lowerMinCents: 500, stepCents: 1000, lower: null }), { rules: { raise: false, lowerMinCents: 500, stepCents: 1000, lower: null } })
-  assert.ok('error' in parseAdjustRules({ stepCents: 300 }))
+  const step = parseAdjustRules({ stepCents: 300 })
+  assert.equal(plain('error' in step ? step.error : ''), 'Der Vorschlag rundet auf 1,00 €, 5,00 €, 10,00 €, 20,00 € oder 50,00 €.')
   assert.ok('error' in parseAdjustRules({ raiseMinCents: -1 }))
   assert.ok('error' in parseAdjustRules({ raiseMinCents: 1.5 }))
   assert.ok('error' in parseAdjustRules({ raise: 'ja' }))
@@ -104,8 +118,8 @@ test('#947: der Vorschlag im Anschreiben ist auf den Schritt gerundet, die Schwe
   const step = letterWith(10300, { ...DEFAULT_ADJUST_RULES, stepCents: 500 })
   assert.equal(step.adjustment.newCents, 10500)
   assert.match(plain(step.texts.adjustSuggestion), /auf 105,00 €/)
-  // 10.200 rundet auf 10.000 = bisher: nichts anzukündigen
-  assert.equal(letterWith(10200, { ...DEFAULT_ADJUST_RULES, stepCents: 500 }).adjustment.newCents, null)
+  // 10.200 rundete auf 10.000 = bisher: Dann bleibt es beim auf Euro gerundeten Vorschlag (S2)
+  assert.equal(letterWith(10200, { ...DEFAULT_ADJUST_RULES, stepCents: 500 }).adjustment.newCents, 10200)
   // gerundet 10.500, also 5 € mehr: genau die Schwelle
   assert.equal(letterWith(10300, { ...DEFAULT_ADJUST_RULES, stepCents: 500, raiseMinCents: 500 }).adjustment.newCents, 10500)
 })
@@ -118,4 +132,27 @@ test('#947: eine Wahl am einzelnen Mieter geht jeder Vorgabe vor', () => {
   assert.equal(letterWith(10300, off, suggestion).adjustment.newCents, 10500)
   const custom = { t1: { texts: {}, adjustment: { mode: 'custom' as const, cents: 9500 } } }
   assert.equal(letterWith(9000, off, custom).adjustment.newCents, 9500)
+})
+
+test('#947, K2/S1: hält die Vorgabe zurück, nennt der Brief Grund, Vorschlag, „bisher“ und Schwelle', () => {
+  const l = letterWith(10300, { ...DEFAULT_ADJUST_RULES, raiseMinCents: 500 })
+  assert.deepEqual(l.adjustment.withheld, { reason: 'raiseBelow', suggestedCents: 10300, beforeCents: 10000, minCents: 500 })
+  assert.equal(letterWith(10600, { ...DEFAULT_ADJUST_RULES, raiseMinCents: 500 }).adjustment.withheld, undefined)
+  assert.equal(letterWith(10300).adjustment.withheld, undefined)
+})
+
+test('#947, M1: eine übernommene Stufe, die die Staffel noch trägt, hält keine Vorgabe zurück', () => {
+  const taken = { t1: { from: '2026-05', cents: 11000, heatingCents: null } }
+  const src = (prepayments: { from: string, monthlyCents: number }[]) => ({
+    settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 },
+    property: house,
+    tenancies: [{ id: 't1', end: null, prepayments, correspondenceAddress: '' }],
+    installation: {}, propertyTexts: {}, own: {}, asOf: '2026-08-10', taken,
+    adjustRules: { ...DEFAULT_ADJUST_RULES, raise: false },
+  })
+  const held = lettersOf(settlement(11000), src([{ from: '2024-01', monthlyCents: 10000 }, { from: '2026-05', monthlyCents: 11000 }])).t1 ?? assert.fail('kein Anschreiben')
+  assert.deepEqual([held.adjustment.mode, held.adjustment.newCents, held.adjustment.from], ['suggestion', 11000, '2026-05'])
+  // Ohne die Stufe in der Staffel gilt die Vorgabe
+  const gone = lettersOf(settlement(11000), src([{ from: '2024-01', monthlyCents: 10000 }])).t1 ?? assert.fail('kein Anschreiben')
+  assert.equal(gone.adjustment.newCents, null)
 })

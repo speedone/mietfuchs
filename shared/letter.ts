@@ -8,7 +8,7 @@
 // Mietfuchs in `chooseLetterBlocks`. Beträge und Daten formatiert Mietfuchs.
 import type { AdjustRules, CostItem, DepositEntry, InvoiceReason, LetterCorrection, Statement, StatementCharge, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, TakenConflict, TakenStep, Tenancy, TenancyLetter, Unit, UnitKind } from './types.ts'
 import { euro } from './costItem.ts'
-import { DEFAULT_ADJUST_RULES, steppedSuggestion, withheldBy } from './adjustRules.ts'
+import { DEFAULT_ADJUST_RULES, steppedSuggestion, withheldInfo } from './adjustRules.ts'
 import { checkIban, formatIban } from './iban.ts'
 import { depositState } from './deposit.ts'
 import { depositMayPassToAcquirer } from './archive.ts'
@@ -432,7 +432,7 @@ export function buildLetter(i: {
   const before = chosen === null || !i.beforeOf ? null : i.beforeOf(chosen, heating)
   const same = chosen !== null && ((chosen === (i.currentCents ?? null) && (heating === null || heating === (i.split?.currentHeatingCents ?? null))) || before?.differs === false)
   const withheld = i.rules && i.adjustment.mode === 'suggestion' && chosen !== null && before !== null && before.differs
-    ? withheldBy(i.rules, chosen, before.cents) : null
+    ? withheldInfo(i.rules, chosen, before.cents) : null
   const newCents = same || i.endsBefore === true || withheld !== null ? null : chosen
   const from = newCents === null ? null : i.from
   const heatingCents = newCents === null ? null : heating
@@ -443,7 +443,7 @@ export function buildLetter(i: {
   return {
     texts,
     // `coversWater` (#712) steht neben dem Teil, damit Übersicht und Übernahme ihn wie das Schreiben nennen, auch nach dem Abschluss.
-    adjustment: { mode: withheld === null ? i.adjustment.mode : 'none', newCents, from, ...(heatingCents === null ? {} : { heatingCents, ...(i.facts.secondPrepaymentCoversWater === true ? { coversWater: true } : {}) }) },
+    adjustment: { mode: withheld === null ? i.adjustment.mode : 'none', newCents, from, ...(heatingCents === null ? {} : { heatingCents, ...(i.facts.secondPrepaymentCoversWater === true ? { coversWater: true } : {}) }), ...(withheld === null ? {} : { withheld }) },
     values: storedValues({ ...values, Datum: '', AnzahlBelege: '' }),
   }
 }
@@ -808,7 +808,9 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
     const ended = endedBy(tenancy, s.period.to, src)
     const debit = paysByDebit(tenancy)
     const ownTexts = own ? movedOutTexts(own.texts, ended) : undefined
-    const make = (from: string) => {
+    // #947, Durchsicht M1: `applyRules` aus für den Monat einer übernommenen Stufe, die die Staffel noch trägt; Schwelle und
+    // Richtung gelten nur für Vorschläge, die noch nicht in der Staffel stehen.
+    const make = (from: string, applyRules = true) => {
     const split = splitOf(st, tenancy, separate, from)
     // #762: eine Stelle für das „bisher“ in Brief und Übersicht
     const before = prepaymentBeforeFrom(st, tenancy, separate, from)
@@ -817,8 +819,8 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
       adjustment: own?.adjustment ?? adjustmentDefault(src.settings),
       // #947: Der Vorschlag ist auf den Schritt der Vorlage gerundet, auch bei einer Wahl am Mieter; Schwelle und Richtung
       // gelten nur für die Vorgabe.
-      suggestedCents: steppedSuggestion(st.suggestedMonthlyCents, rules.stepCents),
-      rules: own?.adjustment ? null : rules,
+      suggestedCents: steppedSuggestion(st.suggestedMonthlyCents, rules.stepCents, before === null ? null : before.cents),
+      rules: own?.adjustment || !applyRules ? null : rules,
       from,
       currentCents: unchangedPrepayment(st, tenancy, separate, from),
       endsBefore: endsBefore(tenancy?.end, from),
@@ -861,8 +863,8 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
     let from = fallback
     let built = make(fallback)
     if (taken) {
-      const atTaken = make(taken.from)
       const holds = takenStageHolds(tenancy, taken, st.scope === 'heating')
+      const atTaken = make(taken.from, !holds)
       if (holds && atTaken.adjustment.newCents === taken.cents && (atTaken.adjustment.heatingCents ?? null) === taken.heatingCents) {
         from = taken.from
         built = atTaken

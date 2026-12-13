@@ -36,7 +36,7 @@ import { legalBasisLines, noticesOf, noticeTarget, type NoticeTab } from '../not
 import { CalcNotice, CalcNoticeGroup, NoticeBox, NoticeGroup } from '../components/Notice'
 import { groupNotices, noticePeople } from '../noticeGroups'
 import PrintDrawer, { type PrintScope } from '../components/PrintDrawer'
-import { ADJUSTMENT_NOTE, alreadyAppliesNote, announcedAdjustment, checkList, endsBeforeNote, checkZones, hintSummary, neighbors, prepaymentBasisNote, tenantResult, tenantRows, carryParts } from '../settlementOverview'
+import { ADJUSTMENT_NOTE, withheldLetterNote, alreadyAppliesNote, announcedAdjustment, checkList, endsBeforeNote, checkZones, hintSummary, neighbors, prepaymentBasisNote, tenantResult, tenantRows, carryParts } from '../settlementOverview'
 import { settlementTotals } from '../../../shared/settlementTotals.ts'
 import CarryNote, { NoteText } from '../components/CarryNote'
 import { undistributedDeadlineNotice, undistributedOf } from '../undistributed'
@@ -949,14 +949,14 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   // Gilt der gewählte Betrag schon, sagt die Zeile das (Durchsicht S1), mit derselben Regel wie `lettersOf`.
   const announced = new Map(data && !data.closed ? views.map((v) => {
     const own = tenancyLetters[v.st.tenancyId]?.adjustment
-    // #947: der Vorschlag, wie der Brief ihn nennt: auf den Schritt der Vorlage gerundet
-    const suggested = steppedSuggestion(v.st.suggestedMonthlyCents, templates?.adjustRules?.effective.stepCents ?? DEFAULT_ADJUST_RULES.stepCents)
-    const chosen = v.letter?.adjustment.mode === 'custom' ? own?.cents ?? null : suggested > 0 ? suggested : null
     const from = own?.from ?? adjustFromFor(localToday(), data.period.to)
+    // #947: der Vorschlag, wie der Brief ihn nennt: auf den Schritt der Vorlage gerundet (`steppedSuggestion` gegen das „bisher“)
+    const suggested = steppedSuggestion(v.st.suggestedMonthlyCents, templates?.adjustRules?.effective.stepCents ?? DEFAULT_ADJUST_RULES.stepCents, prepaymentBeforeAt(data, v.st, v.tenancy, from, null)?.cents ?? null)
+    const chosen = v.letter?.adjustment.mode === 'custom' ? own?.cents ?? null : suggested > 0 ? suggested : null
     // #762, Durchsicht M1: Gilt der gewählte Betrag bis zum Ende des Zeitraums durchgehend, gilt er ebenso schon.
     const current = currentPrepaymentAt(data, v.st, v.tenancy, from) ?? (chosen !== null && prepaymentBeforeAt(data, v.st, v.tenancy, from, { cents: chosen, heatingCents: null })?.differs === false ? chosen : null)
     // #760: Ein vorläufiger Brief kündigt nichts an; dann nennt die Zeile weder den Auszug noch „gilt schon“ als Grund.
-    return [v.st.tenancyId, announcedAdjustment(v.letter, v.st.balanceCents, v.undistributed) ?? endsBeforeNote(v.letter, chosen, v.tenancy?.end, from, v.undistributed) ?? alreadyAppliesNote(v.letter, chosen, current, v.undistributed)]
+    return [v.st.tenancyId, announcedAdjustment(v.letter, v.st.balanceCents, v.undistributed) ?? endsBeforeNote(v.letter, chosen, v.tenancy?.end, from, v.undistributed) ?? alreadyAppliesNote(v.letter, chosen, current, v.undistributed) ?? withheldLetterNote(v.letter, v.undistributed)]
   }) : [])
   const anyAnnounced = [...announced.values()].some((t) => t !== null)
   const basisNote = data ? prepaymentBasisNote(data) : null
@@ -1929,13 +1929,16 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
         if (!st) return null
         const letter = letterOf(data, st, { settings, property, tenancies })
         const own = tenancyLetters[st.tenancyId]
-        // #947: der Vorschlag auf den Schritt der Vorlage gerundet; hält die Vorlage ihn zurück, sagt das Fenster warum
+        // #947: der Vorschlag auf den Schritt der Vorlage gerundet. Ob die Vorgabe ihn zurückhält, entscheidet der Server
+        // (`letter.adjustment.withheld`, Durchsicht K2: mit übernommener Stufe, Heizteil und Monat). Nur wenn am Mieter eine
+        // eigene Wahl gilt, sagt der Brief es nicht; dann rechnet das Fenster für „Auf Vorgabe zurücksetzen“ nach.
         const tenancy = tenancies.find((t) => t.id === st.tenancyId)
         const rules = templates.adjustRules?.effective ?? DEFAULT_ADJUST_RULES
-        const stepped = steppedSuggestion(st.suggestedMonthlyCents, rules.stepCents)
         const defaultFrom = adjustFromFor(localToday(), data.period.to)
-        const beforeDefault = templates.adjustDefault === 'suggestion' && stepped > 0 ? prepaymentBeforeAt(data, st, tenancy, defaultFrom, { cents: stepped, heatingCents: null }) : null
-        const withheld = beforeDefault?.differs ? withheldBy(rules, stepped, beforeDefault.cents) : null
+        const stepped = steppedSuggestion(st.suggestedMonthlyCents, rules.stepCents, prepaymentBeforeAt(data, st, tenancy, defaultFrom, null)?.cents ?? null)
+        const served = own?.adjustment ? null : letter.adjustment.withheld ?? null
+        const beforeDefault = own?.adjustment && templates.adjustDefault === 'suggestion' && stepped > 0 ? prepaymentBeforeAt(data, st, tenancy, defaultFrom, { cents: stepped, heatingCents: null }) : null
+        const withheldDefault = served !== null || (beforeDefault?.differs === true && withheldBy(rules, stepped, beforeDefault.cents) !== null)
         return (
           <LetterDrawer
             open
@@ -1948,7 +1951,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             ended={!!letter.ended}
             vatFields={letterVatFieldsFor(tenancies)}
             values={{ ...letter.values, Datum: fmtDate(letterDateOf(data.closed?.sentAt, letter, localToday())), Einzugstag: fmtDate(debitDateOf(letterDateOf(data.closed?.sentAt, letter, localToday()), Number(letter.values.Zahlungsfrist) || null)) }}
-            adjust={{ mode: own?.adjustment?.mode ?? letter.adjustment.mode, cents: own?.adjustment?.cents ?? null, suggestedCents: stepped, own: !!own?.adjustment, defaultMode: withheld ? 'none' : templates.adjustDefault, withheld: withheld && beforeDefault ? withheldText(withheld, rules, stepped, beforeDefault.cents) : null, from: own?.adjustment?.from ?? null, defaultFrom, currentAt: (month) => currentPrepaymentAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month), beforeAt: (month, target) => prepaymentBeforeAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month, target), end: tenancies.find((t) => t.id === st.tenancyId)?.end ?? null, periodTo: data.period.to, split: { suggestedHeatingCents: st.suggestedHeatingMonthlyCents ?? null, heatingCents: own?.adjustment?.heatingCents ?? null, coversWater: st.secondPrepaymentCoversWater === true, at: (month) => currentSplitAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month) } }}
+            adjust={{ mode: own?.adjustment?.mode ?? letter.adjustment.mode, cents: own?.adjustment?.cents ?? null, suggestedCents: stepped, own: !!own?.adjustment, defaultMode: withheldDefault ? 'none' : templates.adjustDefault, withheld: served ? withheldText(served) : null, from: own?.adjustment?.from ?? null, defaultFrom, currentAt: (month) => currentPrepaymentAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month), beforeAt: (month, target) => prepaymentBeforeAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month, target), end: tenancies.find((t) => t.id === st.tenancyId)?.end ?? null, periodTo: data.period.to, split: { suggestedHeatingCents: st.suggestedHeatingMonthlyCents ?? null, heatingCents: own?.adjustment?.heatingCents ?? null, coversWater: st.secondPrepaymentCoversWater === true, at: (month) => currentSplitAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month) } }}
             shown={letterParagraphs(letter, st.balanceCents, { date: localToday(), attachments: 0 }).flatMap((p) => (p.block === 'provisional' || p.block === 'correction' ? [] : [p.block]))}
             salutations={{
               names: ownSalutation(st.tenancyId) ? [] : [st.tenantName],

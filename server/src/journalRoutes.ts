@@ -204,6 +204,18 @@ export const MULTI_WRITE_ROUTES: Readonly<Record<string, string>> = {
 const OPERATING_POWER_ROUTE = 'POST /api/heating-plants/:id/operating-power'
 const OPERATING_POWER_CHANGED = s('Betriebsstrom der Heizung geändert', 'cost_items')
 
+// #947, Durchsicht K4: Ändert die Anfrage nur die Vorgaben der Anpassung (keine Texte, keine weiteren Angaben), heißt der
+// Eintrag danach; mit Texten bleibt der Satz der Texte.
+const LETTER_TEXT_ROUTES: Readonly<Record<string, RouteSentence>> = {
+  'PUT /api/letter-texts': s('Vorgaben zur Anpassung der Vorauszahlung geändert'),
+  'PUT /api/properties/:id/letter-texts': s('Vorgaben zur Anpassung der Vorauszahlung für das Objekt geändert'),
+}
+const onlyAdjustRules = (body: object): boolean => {
+  const texts: unknown = Reflect.get(body, 'texts')
+  const noTexts = texts === undefined || (texts !== null && typeof texts === 'object' && Object.keys(texts).length === 0)
+  return Reflect.get(body, 'adjustRules') !== undefined && noTexts && Object.keys(body).every((k) => k === 'texts' || k === 'adjustRules')
+}
+
 // `null`: Die Route hat keinen Satz und wird nicht erfasst (index.ts, `journalMeta`). `body`: der Rumpf der Anfrage, für
 // Routen, deren Satz davon abhängt.
 export function routeSentence(method: string, route: string, body?: unknown): RouteSentence | null {
@@ -212,6 +224,8 @@ export function routeSentence(method: string, route: string, body?: unknown): Ro
     const replace: unknown = Reflect.get(body, 'replace')
     if (typeof replace === 'string' && replace !== '') return OPERATING_POWER_CHANGED
   }
+  const rulesOnly = LETTER_TEXT_ROUTES[key]
+  if (rulesOnly && body !== null && typeof body === 'object' && onlyAdjustRules(body)) return rulesOnly
   return ROUTE_SENTENCES[key] ?? null
 }
 

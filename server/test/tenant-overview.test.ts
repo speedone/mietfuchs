@@ -270,3 +270,17 @@ test('#947: Filter „nur Guthaben“ bzw. „nur Nachzahlungen“ mit eigenen S
   assert.equal(all.result, undefined)
   assert.doesNotMatch(overviewFilename(all, 'Haus'), /guthaben|nachzahlungen/)
 })
+
+// #947, Durchsicht S1: Hält die Vorgabe der Vorlage den Vorschlag zurück, nennt die Zeile den Grund, auch in der Datei und
+// aus dem eingefrorenen Stand.
+test('#947, S1: Zeile, Datei und Leser des Stands nennen den Grund, wenn die Vorgabe zurückhält', () => {
+  const withheld = { reason: 'lowerOff' as const, suggestedCents: 3500, beforeCents: 4000, minCents: 0 }
+  const r = settled(settledRow(statement(5000), letter({ mode: 'none', newCents: null, withheld }), ctx()))
+  assert.deepEqual([r.adjustment, r.withheld], ['none', 'lowerOff'])
+  assert.match(overviewCsv(overviewOf('property', 2025, [overviewPart({ id: 'p', name: 'Haus' }, { key: '2025', from: '2025-01-01', to: '2025-12-31', label: '2025' }, DRAFT, [r])])),
+    /Brief kündigt keine Anpassung an: die Vorlage schlägt keine Senkungen vor/)
+  assert.equal(settledRow(statement(5000), letter({ mode: 'none', newCents: null }), ctx()).withheld, undefined)
+  const frozen = frozenOverviewOf(stand({ letters: { t1: letter({ mode: 'none', newCents: null, withheld: { ...withheld, reason: 'raiseBelow' } }) } }))
+  if ('problem' in frozen) return assert.fail(frozen.problem)
+  assert.equal(frozen.letters.t1?.adjustment.withheld?.reason, 'raiseBelow')
+})

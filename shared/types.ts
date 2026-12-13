@@ -2268,7 +2268,7 @@ export type StatementLetter = {
   // eingefroren. Ein früher abgeschlossenes Anschreiben trägt sie nicht.
   // `basis` (#316, Stelle 13): netto oder brutto wie die Staffel (`Statement.prepaymentBasis`); nur bei einem Mieter mit
   // Umsatzsteuer, sonst fehlt es (brutto wie bisher).
-  adjustment: { mode: LetterAdjustmentMode; newCents: number | null; from?: string | null; heatingCents?: number | null; coversWater?: boolean; beforeCents?: number | null; heatingBeforeCents?: number | null; basis?: 'net' | 'gross' }
+  adjustment: { mode: LetterAdjustmentMode; newCents: number | null; from?: string | null; heatingCents?: number | null; coversWater?: boolean; beforeCents?: number | null; heatingBeforeCents?: number | null; basis?: 'net' | 'gross'; withheld?: AdjustWithheldInfo }
   // `BankverbindungMieter` (#903) und `Kaution` (#897) stehen nur, wo sie vom Druck ohne Angabe abweichen (Endung einer IBAN,
   // offene Kaution): So bleiben Anschreiben ohne ausgezogenen Mieter Wert für Wert wie vorher. Vorher eingefrorene tragen sie nie.
   values: Omit<Record<LetterField, string>, LaterLetterField> & Partial<Record<LaterLetterField, string>>
@@ -2340,6 +2340,11 @@ export type TenancyLetter = { texts: LetterTexts; adjustment: LetterAdjustment |
 export type AdjustRules = { raise: boolean; lower: boolean; raiseMinCents: number; lowerMinCents: number; stepCents: number }
 // Eine Ebene (alle Objekte, Objekt): `null` oder fehlend heißt „die Ebene darüber gilt“.
 export type AdjustRulesLayer = { [K in keyof AdjustRules]?: AdjustRules[K] | null }
+// Warum die Vorgabe den Vorschlag zurückhält (`withheldBy`), und am Brief (`StatementLetter.adjustment.withheld`, nur dann)
+// mit dem gerundeten Vorschlag, dem „bisher“ und der Schwelle der Richtung: Seitenfenster, Tabelle der Seite Abrechnung und
+// „Ergebnis je Mieter“ nennen so die Entscheidung des Servers, statt sie nachzurechnen. Friert mit dem Brief ein.
+export type AdjustWithheld = 'raiseOff' | 'lowerOff' | 'raiseBelow' | 'lowerBelow'
+export type AdjustWithheldInfo = { reason: AdjustWithheld; suggestedCents: number; beforeCents: number; minCents: number }
 // Die Ebenen für das Bearbeiten: Vorgaben von Mietfuchs, die der Installation, die des Objekts.
 export type LetterTemplates = {
   defaults: Record<LetterBlock, string>

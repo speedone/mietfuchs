@@ -310,3 +310,9 @@ test('#947: Mieter: hält die Vorlage den Vorschlag zurück, sagt das Fenster wa
   fireEvent.click(screen.getByRole('radio', { name: /Vorschlag von Mietfuchs/ }))
   expect(screen.queryByText('Die Vorlage schlägt keine Senkungen vor; Test.')).toBeNull()
 })
+
+// #947, Durchsicht K6: der Satz zur Rundung für Laien
+test('#947, K6: Hinweis zur Rundung nennt, was für die Schwelle maßgeblich ist', () => {
+  showRules('installation', {}, () => {})
+  expect(screen.getByText(/Maßgeblich für die Schwelle ist der gerundete Vorschlag\./)).toBeTruthy()
+})

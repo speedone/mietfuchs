@@ -6,12 +6,13 @@
 // vorschlagen; darunter gilt „Keine Anpassung ankündigen“. Eine Wahl am einzelnen Mieter geht vor.
 //
 // Die Vorgaben von Mietfuchs ergeben das Verhalten vor #947: jede Änderung vorschlagen, auf volle Euro gerundet.
-import type { AdjustRules, AdjustRulesLayer } from './types.ts'
+import type { AdjustRules, AdjustRulesLayer, AdjustWithheld, AdjustWithheldInfo } from './types.ts'
 import { euro } from './costItem.ts'
 
 export const DEFAULT_ADJUST_RULES: AdjustRules = { raise: true, lower: true, raiseMinCents: 0, lowerMinCents: 0, stepCents: 100 }
 // Wählbare Schritte der Rundung in Cent (1, 5, 10, 20 und 50 €); die Datenbank sichert dieselbe Liste zu (schema.ts).
 export const ADJUST_STEPS = [100, 500, 1000, 2000, 5000] as const
+export const ADJUST_REASONS: readonly AdjustWithheld[] = ['raiseOff', 'lowerOff', 'raiseBelow', 'lowerBelow']
 // Obergrenze einer Schwelle (1.000 € im Monat), damit ein Tippfehler nicht jede Anpassung unterdrückt, ohne aufzufallen.
 export const ADJUST_MIN_MAX_CENTS = 100000
 const KEYS = ['raise', 'lower', 'raiseMinCents', 'lowerMinCents', 'stepCents'] as const
@@ -23,15 +24,18 @@ export function effectiveAdjustRules(installation: AdjustRulesLayer | null | und
 }
 
 // Der Vorschlag auf den Schritt gerundet, kaufmännisch wie der Vorschlag selbst (calc.ts rundet auf volle Euro; gerundet
-// wird von diesem Betrag aus, die Berechnung bleibt unverändert). Ein Vorschlag über 0 bleibt mindestens ein Schritt,
-// sonst entfiele er beim Runden ganz.
-export function steppedSuggestion(cents: number, stepCents: number): number {
-  if (cents <= 0) return 0
-  if (stepCents <= 100) return cents
-  return Math.max(stepCents, Math.round(cents / stepCents) * stepCents)
+// wird von diesem Betrag aus, die Berechnung bleibt unverändert). Durchsicht S2: Der gerundete Betrag gilt nur, wenn er über
+// 0 liegt und auf derselben Seite der bisherigen Vorauszahlung (`beforeCents`, das „bisher“ des Briefs) wie der Vorschlag:
+// Eine Erhöhung bleibt eine Erhöhung, eine Senkung eine Senkung, und aus 12 € wird nicht 0 € oder 50 €. Sonst gilt der auf
+// Euro gerundete Vorschlag. Ohne „bisher“ nur die Grenze 0. Gerundet wird nur die Summe; bei zwei Staffeln nehmen die
+// übrigen Nebenkosten die Differenz auf, der Teil für Heizung und Warmwasser bleibt (server/src/CLAUDE.md).
+export function steppedSuggestion(cents: number, stepCents: number, beforeCents: number | null): number {
+  if (cents <= 0 || stepCents <= 100) return Math.max(cents, 0)
+  const stepped = Math.round(cents / stepCents) * stepCents
+  if (stepped <= 0) return cents
+  if (beforeCents !== null && Math.sign(stepped - beforeCents) !== Math.sign(cents - beforeCents)) return cents
+  return stepped
 }
-
-export type AdjustWithheld = 'raiseOff' | 'lowerOff' | 'raiseBelow' | 'lowerBelow'
 
 // Hält die Vorgabe den Vorschlag zurück? Verglichen wird mit dem „bisher“ des Briefs (die letzte Rate vor dem Monat der
 // Anpassung, `prepaymentBeforeFrom`). „Mindestens X €“: genau an der Schwelle wird vorgeschlagen.
@@ -42,16 +46,30 @@ export function withheldBy(rules: AdjustRules, newCents: number, beforeCents: nu
   return null
 }
 
+// Die Angabe am Brief, wenn die Vorgabe zurückhält; sonst `null`.
+export function withheldInfo(rules: AdjustRules, newCents: number, beforeCents: number): AdjustWithheldInfo | null {
+  const reason = withheldBy(rules, newCents, beforeCents)
+  if (reason === null) return null
+  return { reason, suggestedCents: newCents, beforeCents, minCents: reason === 'raiseBelow' || reason === 'raiseOff' ? rules.raiseMinCents : rules.lowerMinCents }
+}
+
 // Der Satz für das Seitenfenster des Mieters: warum die Vorgabe nichts ankündigt, und wie es doch geht.
-export function withheldText(w: AdjustWithheld, rules: AdjustRules, newCents: number, beforeCents: number): string {
-  const delta = Math.abs(newCents - beforeCents)
+export function withheldText(w: AdjustWithheldInfo): string {
+  const delta = Math.abs(w.suggestedCents - w.beforeCents)
   const way = 'Soll das Anschreiben ihn trotzdem ankündigen, wählen Sie oben den Vorschlag von Mietfuchs.'
-  switch (w) {
-    case 'raiseOff': return `Die Vorlage schlägt keine Erhöhungen vor; der Vorschlag von ${euro(newCents)} läge über der bisherigen Vorauszahlung von ${euro(beforeCents)}. ${way}`
-    case 'lowerOff': return `Die Vorlage schlägt keine Senkungen vor; der Vorschlag von ${euro(newCents)} läge unter der bisherigen Vorauszahlung von ${euro(beforeCents)}. ${way}`
-    case 'raiseBelow': return `Der Vorschlag erhöht die Vorauszahlung um ${euro(delta)}; die Vorlage schlägt Erhöhungen erst ab mindestens ${euro(rules.raiseMinCents)} im Monat vor. ${way}`
-    case 'lowerBelow': return `Der Vorschlag senkt die Vorauszahlung um ${euro(delta)}; die Vorlage schlägt Senkungen erst ab mindestens ${euro(rules.lowerMinCents)} im Monat vor. ${way}`
+  switch (w.reason) {
+    case 'raiseOff': return `Die Vorlage schlägt keine Erhöhungen vor; der Vorschlag von ${euro(w.suggestedCents)} läge über der bisherigen Vorauszahlung von ${euro(w.beforeCents)}. ${way}`
+    case 'lowerOff': return `Die Vorlage schlägt keine Senkungen vor; der Vorschlag von ${euro(w.suggestedCents)} läge unter der bisherigen Vorauszahlung von ${euro(w.beforeCents)}. ${way}`
+    case 'raiseBelow': return `Der Vorschlag erhöht die Vorauszahlung um ${euro(delta)}; die Vorlage schlägt Erhöhungen erst ab mindestens ${euro(w.minCents)} im Monat vor. ${way}`
+    case 'lowerBelow': return `Der Vorschlag senkt die Vorauszahlung um ${euro(delta)}; die Vorlage schlägt Senkungen erst ab mindestens ${euro(w.minCents)} im Monat vor. ${way}`
   }
+}
+
+// Durchsicht S1: der Vermerk in der Tabelle der Seite Abrechnung und in „Ergebnis je Mieter“.
+export function withheldNote(reason: AdjustWithheld): string {
+  const why = reason === 'raiseBelow' || reason === 'lowerBelow' ? 'unter der Schwelle der Vorlage'
+    : `die Vorlage schlägt keine ${reason === 'raiseOff' ? 'Erhöhungen' : 'Senkungen'} vor`
+  return `Brief kündigt keine Anpassung an: ${why}`
 }
 
 // Die Vorgaben in einem Satz, für die Karte der Vorlage.
@@ -72,7 +90,7 @@ export function parseAdjustRules(input: unknown): { rules: AdjustRulesLayer } | 
       if (typeof value !== 'boolean') return { error: `„${key === 'raise' ? 'Erhöhungen vorschlagen' : 'Senkungen vorschlagen'}“ ist ja oder nein.` }
       out[key] = value
     } else if (key === 'stepCents') {
-      if (!ADJUST_STEPS.some((s) => s === value)) return { error: `Der Vorschlag rundet auf ${ADJUST_STEPS.map((s) => euro(s)).join(', ')}.` }
+      if (!ADJUST_STEPS.some((s) => s === value)) return { error: `Der Vorschlag rundet auf ${ADJUST_STEPS.slice(0, -1).map((s) => euro(s)).join(', ')} oder ${euro(ADJUST_STEPS[ADJUST_STEPS.length - 1] ?? 0)}.` }
       out.stepCents = value as number
     } else {
       if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > ADJUST_MIN_MAX_CENTS) {

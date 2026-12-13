@@ -783,3 +783,22 @@ test('#947: Schwellen, Richtung und Rundung der Anpassung je Ebene, eingefroren 
     s.stop()
   }
 })
+
+// #947, Durchsicht K4: Nur Vorgaben geändert heißt im Verlauf „Vorgaben zur Anpassung der Vorauszahlung geändert“; mit
+// Texten bleibt der Satz der Texte.
+test('#947, K4: Verlauf nennt eine Änderung nur der Vorgaben so', async () => {
+  const s = await startServer()
+  try {
+    await house(s)
+    const propertyId = (await s.api<{ id: string }[]>('/api/properties'))[0]?.id ?? assert.fail('kein Objekt')
+    const latest = async () => (await jsonOf<{ description: string }[]>(await fetch(`${s.base}/api/journal`)))[0]?.description
+    assert.equal((await send(s, '/api/letter-texts', 'PUT', { texts: {}, adjustRules: { raise: false } })).status, 200)
+    assert.equal(await latest(), 'Vorgaben zur Anpassung der Vorauszahlung geändert')
+    assert.equal((await send(s, `/api/properties/${propertyId}/letter-texts`, 'PUT', { texts: {}, adjustRules: { stepCents: 500 } })).status, 200)
+    assert.equal(await latest(), 'Vorgaben zur Anpassung der Vorauszahlung für das Objekt geändert')
+    assert.equal((await send(s, '/api/letter-texts', 'PUT', { texts: { greeting: 'Gruß' }, adjustRules: { raise: true } })).status, 200)
+    assert.equal(await latest(), 'Texte des Anschreibens geändert')
+  } finally {
+    s.stop()
+  }
+})

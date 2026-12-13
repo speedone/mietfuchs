@@ -5,6 +5,7 @@ import { fmtDate, fmtEuro } from './api'
 import type { NotSettled, Notice, Settlement, Statement, StatementLetter } from './types'
 import { chooseLetterBlocks, endsBefore } from '../../shared/letter.ts'
 import { monthName } from '../../shared/monthlyInfo.ts'
+import { withheldNote } from '../../shared/adjustRules.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
 import { isAction, PROTECTED, sentences } from './noticeText'
 import { notSettledReason } from '../../shared/notSettledReason.ts'
@@ -117,6 +118,12 @@ export function alreadyAppliesNote(letter: Pick<StatementLetter, 'adjustment'> |
   if (!letter || undistributed || letter.adjustment.mode === 'none' || letter.adjustment.newCents !== null) return null
   if (chosenCents === null || currentCents === null || chosenCents !== currentCents) return null
   return `Brief kündigt keine Anpassung an: ${fmtEuro(currentCents)} gelten schon`
+}
+// #947, Durchsicht S1: Die Vorgabe der Vorlage hält den Vorschlag zurück; der Grund steht am Brief (`adjustment.withheld`),
+// entschieden vom Server. Vorläufig (#760) kündigt der Brief ohnehin nichts an.
+export function withheldLetterNote(letter: Pick<StatementLetter, 'adjustment'> | null | undefined, undistributed: Undistributed | null = null): string | null {
+  const w = letter?.adjustment.withheld
+  return !w || undistributed || letter?.adjustment.newCents !== null ? null : withheldNote(w.reason)
 }
 // #762: Gewählt ist eine Anpassung (`chosenCents`), das Mietverhältnis endet aber vor ihrem Monat (`endsBefore`, dieselbe
 // Regel wie `lettersOf`); der Brief lässt den Satz weg, und die Zeile sagt es.

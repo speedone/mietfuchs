@@ -1432,11 +1432,21 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   (je Objekt, fällt mit ihm), je Spalte `NULL` = Ebene darüber, Grenzen als CHECK wie in `parseAdjustRules`; ohne jede
   Angabe fällt die Zeile weg. `effectiveAdjustRules` (Objekt vor allen Objekten vor `DEFAULT_ADJUST_RULES`, die das
   Verhalten vor #947 ergeben) geht als `LetterSource.adjustRules` in `lettersOf`: Der Vorschlag ist **immer** auf den
-  Schritt gerundet (`steppedSuggestion`, kaufmännisch vom schon auf Euro gerundeten Vorschlag aus, nie unter einen
-  Schritt; calc.ts und `suggestedMonthlyCents` bleiben, deshalb kein neues Feld am Statement und vat-neutral unverändert);
-  Schwelle und Richtung (`withheldBy` gegen das „bisher“ des Briefs, nur wenn `differs`) gelten **nur für die Vorgabe**:
-  Hat der Mieter eine eigene Wahl (`tenancy_letter_adjustments`), gilt sie. Hält die Vorgabe zurück, trägt der Brief
-  `mode: 'none'` ohne Betrag. Nichts davon friert gesondert ein: Das Anschreiben friert mit dem Abschluss ein wie bisher,
+  Schritt gerundet (`steppedSuggestion`, kaufmännisch vom schon auf Euro gerundeten Vorschlag aus; Durchsicht S2: nur wenn
+  der gerundete über 0 und auf derselben Seite des „bisher“ im Monat vor der Anpassung liegt wie der Vorschlag, sonst der
+  auf Euro gerundete; calc.ts und `suggestedMonthlyCents` bleiben, deshalb kein neues Feld am Statement und vat-neutral
+  unverändert). **Gerundet wird nur die Summe** (Durchsicht K1, bleibt so): Bei zwei Staffeln bleibt der Teil für Heizung
+  und Warmwasser (`suggestedHeatingMonthlyCents`), die übrigen Nebenkosten nehmen die Differenz auf.
+  Schwelle und Richtung (`withheldBy` gegen das „bisher“ des Briefs, nur wenn `differs`; gemessen wird der gerundete
+  Vorschlag, also der Betrag, den der Brief ankündigte) gelten **nur für die Vorgabe**: Hat der Mieter eine eigene Wahl
+  (`tenancy_letter_adjustments`), gilt sie. **Übernommene Stufe** (Durchsicht M1): Trägt die Staffel eine übernommene
+  Stufe noch (`takenStageHolds`), baut `lettersOf` den Brief zu ihrem Monat ohne Schwelle und Richtung (`make(from,
+  false)`); sonst fiele nach dem Wiederöffnen eine Anpassung stumm weg, die das Mietkonto längst fordert. Hält die Vorgabe
+  zurück, trägt der Brief `mode: 'none'` ohne Betrag und `adjustment.withheld` (Grund, gerundeter Vorschlag, „bisher“,
+  Schwelle; additiv, friert mit ein, gelesen von `frozenOverviewOf`): Seitenfenster (`withheldText`), Tabelle der Seite
+  Abrechnung (`withheldLetterNote`) und „Ergebnis je Mieter“ (`OverviewSettledRow.withheld`, `withheldNote`, auch in der
+  Datei) nennen so die Entscheidung des Servers (Durchsicht K2, S1). Der Verlauf nennt eine Anfrage nur mit Vorgaben
+  „Vorgaben zur Anpassung der Vorauszahlung geändert“ (`routeSentence`, K4). Nichts davon friert gesondert ein: Das Anschreiben friert mit dem Abschluss ein wie bisher,
   spätere Vorgaben ändern es nicht. `GET /api/letter-texts` nennt `adjustRules` (`installation`, `property`, `effective`);
   beide `PUT` nehmen `adjustRules` (Teilangabe, `null` nimmt weg) im selben Vorgang wie die Texte, Ungültiges ist 400
   vor jedem Schreiben. Das Fenster des Mieters zeigt den gerundeten Vorschlag und, wenn die Vorgabe zurückhält, warum

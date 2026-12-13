@@ -4,6 +4,7 @@
 // `resultText` der Seite Abrechnung, nie als Vorzeichen.
 import { fmtDate, fmtEuro } from './api'
 import { monthName } from '../../shared/monthlyInfo.ts'
+import { withheldNote } from '../../shared/adjustRules.ts'
 import type { OverviewPart, OverviewResultFilter, OverviewRow, OverviewSettledRow, OverviewSplitSums, OverviewState, SettlementOverview } from '../../shared/tenantOverview.ts'
 import { UNDISTRIBUTED_NOTE } from '../../shared/tenantOverview.ts'
 import { endsBeforeText, resultText } from './settlementOverview'
@@ -78,6 +79,7 @@ function settledView(r: OverviewSettledRow, key: string): RowView {
   const running = r.caveat === 'running' || r.caveat === 'noCosts' || r.caveat === 'undistributed'
   const notes: string[] = []
   if (running) { /* kein Ergebnis, keine Anpassung */ } else if (r.adjustment === 'noLetter') notes.push('kein Anschreiben, keine Anpassung angekündigt')
+  else if (r.adjustment === 'none' && r.withheld) notes.push(withheldNote(r.withheld))
   else if (r.adjustment === 'none' && r.endNote?.before) notes.push(endsBeforeText(r.endNote.end, r.endNote.before))
   else if (r.adjustment === 'none') notes.push(r.ended ? 'Mieter ausgezogen, der Brief kündigt keine Anpassung an' : 'Brief kündigt keine Anpassung an')
   // #762, Punkt 4: abgeschlossen nur als Tatsache; das Ende kann nach dem Abschluss eingetragen worden sein

@@ -217,3 +217,16 @@ test('#947: „Zeigen“ filtert auf Guthaben oder Nachzahlungen; angezeigter We
   await waitFor(() => expect(created).toHaveBeenCalled())
   expect(asked.at(-1)).toMatch(/scope=property&period=2025&format=csv&result=credit&property=p1$/)
 })
+
+// #947, Durchsicht S1: Die Zeile nennt den Grund, wenn die Vorgabe der Vorlage den Vorschlag zurückhält.
+test('#947, S1: Zeile mit zurückgehaltenem Vorschlag nennt den Grund', async () => {
+  const fetchBefore = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (String(url).startsWith('/api/settlement-overview')
+    ? new Response(JSON.stringify(overview('property', [part('Haus Eins', [settledRow({ tenantName: 'Erika Mustermann', withheld: 'raiseBelow' })], { state: DRAFT })])), { status: 200, headers: { 'content-type': 'application/json' } })
+    : fetchBefore(url, init)))
+  renderEntry()
+  fireEvent.click(await screen.findByRole('button', { name: 'Ergebnis je Mieter ansehen' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Ergebnis je Mieter' })
+  const table = await within(drawer).findByRole('table', { name: 'Ergebnis je Mieter, Haus Eins' })
+  expect(within(table).getAllByRole('row')[1]?.textContent).toContain('Brief kündigt keine Anpassung an: unter der Schwelle der Vorlage')
+})
