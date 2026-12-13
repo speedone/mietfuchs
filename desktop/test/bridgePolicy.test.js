@@ -18,6 +18,8 @@ test('Brücke: Matrix aller Kanäle, lokal und verbunden', () => {
     'remote-get': { local: true, remote: true },
     'remote-connect': { local: true, remote: false },
     'remote-disconnect': { local: true, remote: true },
+    // #967: Abrechnungen als PDF speichern, auch gekoppelt; die Dateien landen auf dem Rechner mit dem Fenster
+    'save-pdf': { local: true, remote: true },
   }
   assert.deepEqual([...CHANNELS].sort(), Object.keys(expected).sort())
   for (const [channel, { local, remote }] of Object.entries(expected)) {
