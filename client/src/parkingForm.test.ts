@@ -50,11 +50,13 @@ describe('#890: Stellplatz am Mietverhältnis nach der Art der Einheit', () => {
   })
   test('Hinweise: Mieterhöhung der Einheit nach Art, ohne Art wie bisher', () => {
     expect(parkingHints()).toEqual(PARKING_HINTS)
-    expect(parkingHints(unitWordOf('gewerbe')).included).toMatch(/vergleichen Sie mit einer Gewerbeeinheit mit Stellplatz\.$/)
+    // Durchsicht S2: Der Vergleich bei einer Mieterhöhung gilt nur für Wohnraum (§ 558 BGB); ohne Wohnzweck entfällt er.
+    for (const k of ['gewerbe', 'lager', 'stellplatz'] as const) {
+      expect(parkingHints(unitWordOf(k)).included).toBe('Die Kaltmiete schließt den Stellplatz ein. Mietfuchs rechnet nichts zusätzlich.')
+    }
     expect(parkingHints(unitWordOf('gewerbe')).separate).toMatch(/eine Mieterhöhung der Gewerbeeinheit lässt sie unverändert\.$/)
     expect(parkingHints(unitWordOf('lager')).separate).toMatch(/eine Mieterhöhung des Lagers lässt sie unverändert\.$/)
     // Ist die Einheit selbst ein Stellplatz, wäre „mit einem Stellplatz mit Stellplatz“ schief.
-    expect(parkingHints(unitWordOf('stellplatz')).included).toMatch(/bei einer Mieterhöhung vergleichen Sie die Miete beider Stellplätze zusammen\.$/)
     expect(parkingHints(unitWordOf('stellplatz')).separate).toMatch(/eine Erhöhung der Kaltmiete lässt sie unverändert\.$/)
   })
   test('Hinweis ohne Stellplatz: derselbe Mieter, bei einem Stellplatz als Einheit ein weiterer', () => {

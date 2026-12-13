@@ -26,10 +26,13 @@ export const PARKING_OPTIONS = parkingOptions()
 // ohne das Wort der Einheit.
 export function parkingHints(w: UnitWord = FLAT_WORD): Record<ParkingMode, string> {
   const parking = w.noun === UNIT_WORDS.stellplatz.noun
+  const residential = w !== UNIT_WORDS.gewerbe && w !== UNIT_WORDS.lager && w !== UNIT_WORDS.stellplatz
   const indefinite = `${w.gender === 'f' ? 'einer' : 'einem'} ${w.noun}`
   return {
-    included: 'Die Kaltmiete schließt den Stellplatz ein. Mietfuchs rechnet nichts zusätzlich; ' +
-      (parking ? 'bei einer Mieterhöhung vergleichen Sie die Miete beider Stellplätze zusammen.' : `bei einer Mieterhöhung vergleichen Sie mit ${indefinite} mit Stellplatz.`),
+    // Durchsicht S2: Den Vergleich bei einer Mieterhöhung gibt es nur bei Wohnraum (§ 558 BGB); ohne Wohnzweck entfällt er.
+    included: residential
+      ? `Die Kaltmiete schließt den Stellplatz ein. Mietfuchs rechnet nichts zusätzlich; bei einer Mieterhöhung vergleichen Sie mit ${indefinite} mit Stellplatz.`
+      : 'Die Kaltmiete schließt den Stellplatz ein. Mietfuchs rechnet nichts zusätzlich.',
     separate: 'Die Stellplatzmiete steht im Mietkonto neben der Kaltmiete und in der Steuer bei den Mieteinnahmen. In die Nebenkostenabrechnung geht sie nicht ein; ' +
       (parking ? 'eine Erhöhung der Kaltmiete lässt sie unverändert.' : `eine Mieterhöhung ${genitive(w)} lässt sie unverändert.`),
   }
