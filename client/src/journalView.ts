@@ -17,6 +17,8 @@ import { DUTY_SPECS, EQUIPMENT_KINDS } from '../../shared/maintenance/catalog.ts
 import { WORK_KIND_LABELS } from '../../shared/works.ts'
 import { DAMAGE_CAUSE_LABELS, DAMAGE_INSURANCE_LABELS, DAMAGE_STATUS_LABELS } from '../../shared/damages.ts'
 import { repeatOptions } from './dutyForm'
+import { VAT_STATUS_OPTIONS } from './vatSettingsForm'
+import { PAYMENT_METHOD_OPTIONS } from './paymentMethod'
 
 export type JournalGroup = {
   // Die jüngste Gruppe des Eintrags; schrieb eine Anfrage in mehrere Gruppen, ist `firstId` die älteste (#318, Schritt 4).
@@ -486,7 +488,13 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   bank_accounts: { kind: { mixed: 'Mischkonto', rental: 'nur für die Vermietung' } },
   bank_transactions: { purpose: {}, set_aside: { transfer: 'Umbuchung zwischen eigenen Konten', notRental: 'gehört nicht zur Vermietung', other: 'anderer Grund' }, answer_as: { rent: 'Miete', deposit: 'Kaution' } },
   properties: { kind: asLabels(PROPERTY_KIND_LABELS) },
+  // #945: wie in der Auswahl „Zahlungsweg“; ohne Angabe (NULL) ist es Überweisung.
+  tenancies: { payment_method: Object.fromEntries(PAYMENT_METHOD_OPTIONS.map((o) => [o.value, o.label])) },
   units: { kind: asLabels(UNIT_KIND_LABELS) },
+  // Umsatzsteuer (#316, #890): Behandlung je Stufe des Mietverhältnisses, Status wie in den Einstellungen.
+  tenancy_vat: { treatment: { exempt: 'ohne Umsatzsteuer', opted: 'mit Umsatzsteuer (Option)', parking: 'Stellplatz mit Umsatzsteuer' } },
+  vat_status: { status: Object.fromEntries(VAT_STATUS_OPTIONS.map((o) => [o.value, o.label])) },
+  property_vat_status: { status: Object.fromEntries(VAT_STATUS_OPTIONS.map((o) => [o.value, o.label])) },
   unit_kind_changes: { kind: asLabels(UNIT_KIND_LABELS) },
   settings: { open_with: BROWSER_LABELS },
   cost_sources: { rule: { days: 'Nach Tagen je Abrechnungszeitraum' } },

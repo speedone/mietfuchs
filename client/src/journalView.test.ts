@@ -116,6 +116,18 @@ describe('Verlauf: die Verteilung nach § 82b EStDV (#262)', () => {
   })
 })
 
+describe('Verlauf: Werte von Zahlungsweg und Umsatzsteuer (#945, #890)', () => {
+  test('Zahlungsweg, Behandlung und Status stehen in Worten, nicht roh', () => {
+    expect(formatValue('payment_method', 'lastschrift', 'tenancies')).toBe('Lastschrift (SEPA-Mandat)')
+    expect(formatValue('treatment', 'parking', 'tenancy_vat')).toBe('Stellplatz mit Umsatzsteuer')
+    expect(formatValue('treatment', 'opted', 'tenancy_vat')).toBe('mit Umsatzsteuer (Option)')
+    expect(formatValue('treatment', 'exempt', 'tenancy_vat')).toBe('ohne Umsatzsteuer')
+    expect(formatValue('status', 'smallBusiness', 'vat_status')).toBe('Kleinunternehmer (§ 19 UStG)')
+    expect(formatValue('status', 'regular', 'property_vat_status')).toBe('Regelbesteuert')
+    expect(formatValue('status', 'none', 'vat_status')).toBe('Keine Umsatzsteuer (nur steuerfreie Vermietung)')
+  })
+})
+
 describe('Verlauf: Werte von Bezugszähler und Rest (#98)', () => {
   test('Aufzählungen und Ja/Nein stehen in Worten, nicht roh', () => {
     expect(formatValue('scope', 'common', 'meters')).toBe('einen Teil des Hauses')
