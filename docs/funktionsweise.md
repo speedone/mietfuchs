@@ -148,7 +148,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    statt die Verrechnung mit der nächsten Mietzahlung; ist beim Mietverhältnis eine IBAN hinterlegt, nennt er deren
    letzte vier Stellen und bittet nur um Nachricht bei einem anderen Konto, sonst bittet er um die Bankverbindung. Liegt
    laut den Buchungen unter „Mehr“ bei „Kaution führen“ noch eine Kaution in Geld bei dir (Stand über 0, ohne Buchungen der Stand „erhalten“ oder
-   „teilweise“; nicht bei verpfändetem Sparbuch oder Bürgschaft), steht im Ergebnis des Anschreibens dazu „Über Ihre
+   „teilweise“; nicht bei verpfändetem Sparbuch, Bürgschaft oder einem Ende am oder nach dem Übergang eines verkauften
+   Objekts), steht im Ergebnis des Anschreibens dazu „Über Ihre
    Kaution wird gesondert abgerechnet.“ (Platzhalter `{Kaution}`); zu Verrechnung oder Einbehalt sagt der Brief nichts. Ein Umzug in eine andere Wohnung
    desselben Objekts (neues Mietverhältnis mit demselben Namen, das am Tag des Briefs läuft) zählt nicht als Auszug.
    Endet das Mietverhältnis vor dem Monat, ab dem die neue Vorauszahlung gelten soll, kündigt das Anschreiben keine

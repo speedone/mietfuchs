@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { eq } from 'drizzle-orm'
 import type { HeatingPlant, LetterTemplates, Property, Settings, Settlement, StatementLetter, TenancyLetter, Tenancy, Unit } from '../../shared/types.ts'
-import { DEFAULT_LETTER_TEXTS } from '../../shared/letter.ts'
+import { DEFAULT_LETTER_TEXTS, resolveTemplate, unmaskLetterText, withLaterFields } from '../../shared/letter.ts'
 import { closedHeatingSettlements, closedSettlements, tenancyLetterAdjustments, tenancyLetterTakenSteps, tenancyLetterTexts } from '../src/db/schema.ts'
 import type { SettlementOverview } from '../../shared/tenantOverview.ts'
 import fs from 'node:fs'
@@ -515,6 +515,59 @@ test('#903, #897: Endung der IBAN des Mieters und Satz zur Kaution nach dem Ausz
     await s.api('/api/deposit-entries', { method: 'POST', body: JSON.stringify({ tenancyId: tenancy.id, date: '2026-01-15', kind: 'refunded', amountCents: 150000 }) })
     const closed = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
     assert.equal(closed.texts.creditMovedOut, live.texts.creditMovedOut)
+  } finally {
+    s.stop()
+  }
+})
+
+// Durchsicht K4: Eine nach dem Abschluss geänderte IBAN des Mieters ändert das zugestellte Anschreiben nicht.
+test('#903, Durchsicht K4: eine später geänderte IBAN ändert das eingefrorene Anschreiben nicht', async () => {
+  const s = await startServer()
+  try {
+    await s.api('/api/settings', { method: 'PUT', body: JSON.stringify({ landlordName: 'Max Vermieter', iban: '', paymentDeadlineDays: 14 }) })
+    const unit = await s.api<Unit>('/api/units', { method: 'POST', body: JSON.stringify({ name: 'EG', areaM2: 60, participates: true }) })
+    const tenancy = await s.api<Tenancy>('/api/tenancies', { method: 'POST', body: JSON.stringify({ unitId: unit.id, tenantName: 'Erika Mustermann', persons: 1, start: '2024-01-01', end: '2025-06-30', prepayments: [{ from: '2024-01', monthlyCents: 10000 }], iban: 'DE02 1203 0000 0000 2020 51' }) })
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 60000, key: 'area' }) })
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', {})).status, 201)
+    const closed = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
+    assert.match(plain(closed.texts.creditMovedOut), /IBAN-Endung 2051/)
+    await s.api(`/api/tenancies/${tenancy.id}`, { method: 'PUT', body: JSON.stringify({ ...tenancy, iban: 'DE89 3704 0044 0532 0130 00' }) })
+    assert.equal((await s.api<Tenancy[]>('/api/tenancies')).find((t) => t.id === tenancy.id)?.iban?.replace(/\s/g, ''), 'DE89370400440532013000', 'Vorbedingung: IBAN geändert')
+    const after = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
+    assert.deepEqual([after.texts, after.values], [closed.texts, closed.values])
+  } finally {
+    s.stop()
+  }
+})
+
+// Durchsicht K4: Ein Stand von vor #903/#897 (Werte ohne die neuen Schlüssel, Text mit der Bitte um die Bankverbindung) bei
+// einem Mieter mit IBAN und offener Kaution: Die Abrechnung liefert die Texte wortgleich, und die Vorschau der Vorgabe mit
+// seinen Werten zeigt denselben Satz, nie einen nackten Platzhalter.
+test('#903, #897, Durchsicht K4: Stand von vorher mit IBAN und offener Kaution druckt wortgleich', async () => {
+  const s = await startServer()
+  try {
+    await s.api('/api/settings', { method: 'PUT', body: JSON.stringify({ landlordName: 'Max Vermieter', iban: '', paymentDeadlineDays: 14 }) })
+    const unit = await s.api<Unit>('/api/units', { method: 'POST', body: JSON.stringify({ name: 'EG', areaM2: 60, participates: true }) })
+    const tenancy = await s.api<Tenancy>('/api/tenancies', { method: 'POST', body: JSON.stringify({ unitId: unit.id, tenantName: 'Erika Mustermann', persons: 1, start: '2024-01-01', end: '2025-06-30', prepayments: [{ from: '2024-01', monthlyCents: 10000 }], iban: 'DE02 1203 0000 0000 2020 51' }) })
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 60000, key: 'area' }) })
+    await s.api('/api/deposit-entries', { method: 'POST', body: JSON.stringify({ tenancyId: tenancy.id, date: '2024-01-01', kind: 'received', amountCents: 150000 }) })
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', {})).status, 201)
+    let oldText = ''
+    await inDatabase(s, async (db) => {
+      const [row] = await db.select().from(closedSettlements)
+      if (!row) return assert.fail('kein Abschluss')
+      const stand = row.settlement as unknown as { letters: Record<string, StatementLetter> }
+      const letter = stand.letters[tenancy.id] ?? assert.fail('kein Anschreiben im Stand')
+      const { BankverbindungMieter: _a, Kaution: _b, ...values } = letter.values
+      assert.ok(_a !== undefined && _b !== undefined, 'Vorbedingung: der heutige Abschluss trägt beide Werte')
+      oldText = resolveTemplate('Es ergibt sich ein Guthaben von {Betrag}. Da Ihr Mietverhältnis beendet ist, wird es Ihnen überwiesen; bitte teilen Sie dafür Ihre Bankverbindung mit.', values)
+      const old = { ...letter, values, texts: { ...letter.texts, creditMovedOut: oldText } }
+      await db.update(closedSettlements).set({ settlement: { ...stand, letters: { ...stand.letters, [tenancy.id]: old } } as typeof row.settlement }).where(eq(closedSettlements.id, row.id))
+    })
+    const got = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
+    assert.equal(got.texts.creditMovedOut, oldText)
+    assert.equal(got.values.BankverbindungMieter, undefined)
+    assert.equal(unmaskLetterText(resolveTemplate(DEFAULT_LETTER_TEXTS.creditMovedOut, withLaterFields(got.values))), unmaskLetterText(oldText))
   } finally {
     s.stop()
   }

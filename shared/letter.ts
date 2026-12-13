@@ -8,8 +8,9 @@
 // Mietfuchs in `chooseLetterBlocks`. Beträge und Daten formatiert Mietfuchs.
 import type { CostItem, DepositEntry, InvoiceReason, LetterCorrection, Statement, StatementCharge, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, TakenConflict, TakenStep, Tenancy, TenancyLetter, Unit, UnitKind } from './types.ts'
 import { euro } from './costItem.ts'
-import { formatIban, normalizeIban } from './iban.ts'
+import { checkIban, formatIban } from './iban.ts'
 import { depositState } from './deposit.ts'
+import { depositMayPassToAcquirer } from './archive.ts'
 import { effectiveLandlord, footerLine, recipientLines, returnLine } from './landlord.ts'
 import { rateAtMonth } from './monthRate.ts'
 import { secondPrepaymentLabel } from './heatingModel.ts'
@@ -47,8 +48,10 @@ export type LetterFieldInfo = { id: LetterField; label: string; example: string;
 // #903: die Bitte um die Bankverbindung, wortgleich mit dem Satz vor #903 (ohne IBAN am Mietverhältnis), und mit IBAN deren
 // Endung im Wortlaut des Briefs zur Kaution (client/src/depositLetter.ts). Beides setzt den Satz nach „überwiesen;“ fort.
 export const ASK_ACCOUNT = 'bitte teilen Sie dafür Ihre Bankverbindung mit.'
+// Durchsicht S2: nur bei einer gültigen IBAN; ein freier Text im Feld („siehe Mietvertrag“) ergäbe sonst eine falsche Endung.
 export function tenantAccountText(iban: string | null | undefined): string {
-  const own = normalizeIban(iban ?? '')
+  const check = checkIban(iban ?? '')
+  const own = check.ok ? check.iban : ''
   return own === '' ? ASK_ACCOUNT : `als Ihre Bankverbindung ist das Konto mit der IBAN-Endung ${own.slice(-4)} hinterlegt. Bitte teilen Sie mit, falls der Betrag auf ein anderes Konto gehen soll.`
 }
 // #897 Punkt 2: der Satz zur Kaution nach dem Auszug. Bewusst ohne Rechtsfolge: Dass die Kaution auch eine Nachforderung aus
@@ -91,7 +94,7 @@ export const LETTER_FIELDS: readonly LetterFieldInfo[] = [
   { id: 'ErgebnisNetto', label: 'Nachzahlung oder Guthaben netto, leer ohne Umsatzsteuer; in anderer Richtung als das Ergebnis mit eigenem Wort', example: '100,00 €' },
   { id: 'ErgebnisUmsatzsteuer', label: 'Umsatzsteuer in der Nachzahlung oder im Guthaben, leer ohne Umsatzsteuer; in anderer Richtung als das Ergebnis mit eigenem Wort', example: '19,00 €' },
   // #903: Mit IBAN am Mietverhältnis nur deren letzte vier Stellen, nie die ganze (wie der Brief zur Kaution).
-  { id: 'BankverbindungMieter', label: 'Bankverbindung des Mieters: Endung der beim Mietverhältnis hinterlegten IBAN mit der Bitte um Nachricht bei einem anderen Konto, sonst die Bitte um die Bankverbindung', example: ASK_ACCOUNT, only: ['creditMovedOut'] },
+  { id: 'BankverbindungMieter', label: 'Bankverbindung des Mieters, setzt einen Satz nach „;“ fort und beginnt klein: Endung der beim Mietverhältnis hinterlegten IBAN mit der Bitte um Nachricht bei einem anderen Konto, sonst die Bitte um die Bankverbindung', example: ASK_ACCOUNT, only: ['creditMovedOut'] },
   // #897: nur nach dem Auszug und solange eine Kaution in Geld nicht abgerechnet ist, sonst leer.
   { id: 'Kaution', label: 'Satz zur Kaution nach dem Auszug, leer ohne Kaution in Geld, die noch nicht abgerechnet ist', example: DEPOSIT_SENTENCE, only: ['creditMovedOut', 'backPayment', 'balanced'] },
 ]
@@ -677,9 +680,14 @@ function endedBy(t: EndedTenancy | undefined, periodTo: string, src: Pick<Letter
 // #897 Punkt 2: Liegt nach dem Auszug noch eine Kaution in Geld beim Vermieter? Laut Buchungen ein Stand über 0, ohne Buchungen
 // der gespeicherte Stand „erhalten“ oder „teilweise“ (`depositState`). Nur vereinbart, nie eingegangen, ist nichts da. Ein
 // verpfändetes Sparbuch oder eine Bürgschaft ist kein Geld beim Vermieter; für sie gibt es eigene Schreiben (#899).
-function depositOpenOf(t: EndedTenancy | undefined, deposits: readonly DepositEntry[] | undefined): boolean {
+// Durchsicht S1: Endet das Mietverhältnis eines verkauften oder übertragenen Objekts am oder nach dem Übergang, kann die
+// Kaution auf den Erwerber übergegangen sein (§ 566a BGB, `depositMayPassToAcquirer`); dann sagt der Brief nichts dazu.
+// Durchsicht K3: Gezählt werden nur Buchungen bis zum Tag des Briefs; eine vorab gebuchte Rückzahlung nähme den Satz sonst zu
+// früh weg.
+function depositOpenOf(t: EndedTenancy | undefined, deposits: readonly DepositEntry[] | undefined, property: Property | null, asOf: string): boolean {
   if (!t || deposits === undefined || t.depositForm === 'pledged' || t.depositForm === 'guarantee') return false
-  const state = depositState(t, deposits.filter((e) => e.tenancyId === t.id))
+  if (t.end != null && property !== null && depositMayPassToAcquirer(t.end, property)) return false
+  const state = depositState(t, deposits.filter((e) => e.tenancyId === t.id && e.date <= asOf))
   return state.derived ? state.balanceCents > 0 : state.status === 'erhalten' || state.status === 'teilweise'
 }
 
@@ -781,7 +789,7 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
         ...(st.prepaymentBasis === 'net' ? { netBasis: true } : {}),
         ...(st.invoice ? { invoiceNumber: st.invoice.number } : {}),
         ...(tenancy?.iban ? { tenantIban: tenancy.iban } : {}),
-        ...(ended && depositOpenOf(tenancy, src.deposits) ? { depositOpen: true } : {}),
+        ...(ended && depositOpenOf(tenancy, src.deposits, src.property, src.asOf) ? { depositOpen: true } : {}),
       },
     })
     return built

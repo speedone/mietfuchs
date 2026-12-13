@@ -6,7 +6,7 @@ import { euro } from '../../shared/costItem.ts'
 import assert from 'node:assert/strict'
 import {
   adjustedCents, adjustmentHint, buildLetter, chooseLetterBlocks, DEFAULT_LETTER_TEXTS, LETTER_BLOCK_IDS, LETTER_FIELDS, mergeLetterTexts, parseLetterAdjustment,
-  exceedsOnePage, lettersOf, prepaymentBeforeAt, parseLetterTexts, sameAmountHint, printsLetter, renderLetterText, resolveTemplate, SAMPLE_LETTER_VALUES, statementBlocks, suggestionBasis, creditTextUnused, templateProblems, type LetterFacts,
+  exceedsOnePage, lettersOf, tenantAccountText, ASK_ACCOUNT, prepaymentBeforeAt, parseLetterTexts, sameAmountHint, printsLetter, renderLetterText, resolveTemplate, SAMPLE_LETTER_VALUES, statementBlocks, suggestionBasis, creditTextUnused, templateProblems, type LetterFacts,
 } from '../../shared/letter.ts'
 import type { LetterAdjustment, Property, Settings, Tenancy } from '../../shared/types.ts'
 import { calendarYearPeriod, periodKey, settlementPeriod } from '../../shared/period.ts'
@@ -1085,4 +1085,42 @@ test('#897: Satz zur Kaution nur nach dem Auszug und solange eine Kaution in Gel
   for (const b of ['credit', 'intro', 'closing'] as const) assert.equal(templateProblems(b, '{Kaution}').length, 1)
   // Die Vorschau der Vorlage zeigt ihn nicht: Wer keinen ausgezogenen Mieter hat, merkt nichts.
   assert.equal(SAMPLE_LETTER_VALUES.Kaution, '')
+})
+
+// Durchsicht S2: Die Endung steht nur bei einer gültigen IBAN; ein freier Text im Feld ergäbe sonst „IBAN-Endung trag“.
+test('#903, Durchsicht S2: nur eine gültige IBAN ergibt die Endung, sonst die Bitte um die Bankverbindung', () => {
+  for (const bad of ['siehe Mietvertrag', 'DE12', '123', 'DE02120300000000202052']) assert.equal(tenantAccountText(bad), ASK_ACCOUNT, bad)
+  assert.match(tenantAccountText('DE02 1203 0000 0000 2020 51'), /IBAN-Endung 2051 hinterlegt/)
+})
+
+// Durchsicht S1 und K3 zum Satz zur Kaution: Bei einem verkauften oder übertragenen Objekt, dessen Mietverhältnis am oder nach
+// dem Übergang endet, kann die Kaution auf den Erwerber übergegangen sein (§ 566a BGB): kein Satz. Buchungen nach dem Tag
+// des Briefs zählen nicht; eine vorab gebuchte Rückzahlung nähme den Satz sonst zu früh weg.
+test('#897, Durchsicht S1 und K3: kein Satz bei Übergang auf den Erwerber; Buchungen nach dem Brief zählen nicht', () => {
+  const [st] = oneStatement.statements
+  if (!st) return assert.fail('kein Mieter')
+  const SENTENCE = 'Über Ihre Kaution wird gesondert abgerechnet.'
+  const paid = { id: 'r', tenancyId: 't1', date: '2020-01-01', kind: 'received' as const, amountCents: 150000 }
+  const of = (property: Property, deposits: (typeof paid | { id: string; tenancyId: string; date: string; kind: 'refunded'; amountCents: number })[]) => lettersOf({ ...oneStatement, statements: [{ ...st, balanceCents: -4000 }] }, {
+    settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 },
+    property,
+    tenancies: [{ id: 't1', end: '2025-08-31', prepayments: [], correspondenceAddress: '' }],
+    deposits, installation: {}, propertyTexts: {}, own: {}, asOf: '2026-03-15',
+  }).t1 ?? assert.fail('kein Anschreiben')
+  const has = (l: ReturnType<typeof of>) => plain(l.texts.backPayment).endsWith(SENTENCE)
+  assert.equal(has(of({ ...house, archivedOn: '2025-08-31', archiveReason: 'verkauft' }, [paid])), false, 'Ende am Übergang')
+  assert.equal(has(of({ ...house, archivedOn: '2025-07-01', archiveReason: 'uebertragen' }, [paid])), false, 'Ende nach dem Übergang')
+  // Ende vor dem Übergang oder ohne Übergang auf einen anderen: Die Kaution bleibt Sache des Vermieters
+  assert.equal(has(of({ ...house, archivedOn: '2025-09-30', archiveReason: 'verkauft' }, [paid])), true, 'Ende vor dem Übergang')
+  assert.equal(has(of({ ...house, archivedOn: '2025-08-31', archiveReason: 'selbstgenutzt' }, [paid])), true, 'selbst genutzt')
+  // Rückzahlung erst nach dem Tag des Briefs gebucht: Am Tag des Briefs liegt die Kaution noch da
+  assert.equal(has(of(house, [paid, { id: 'z', tenancyId: 't1', date: '2026-04-01', kind: 'refunded', amountCents: 150000 }])), true, 'Rückzahlung später')
+  assert.equal(has(of(house, [paid, { id: 'z', tenancyId: 't1', date: '2026-03-15', kind: 'refunded', amountCents: 150000 }])), false, 'Rückzahlung am Tag des Briefs')
+})
+
+// Durchsicht K2: Die Beschriftung des Chips sagt, dass der Platzhalter einen Satz nach „;“ fortsetzt und klein beginnt.
+test('#903, Durchsicht K2: Beschriftung von {BankverbindungMieter} nennt Semikolon und kleinen Anfang', () => {
+  const label = LETTER_FIELDS.find((f) => f.id === 'BankverbindungMieter')?.label ?? assert.fail('kein Platzhalter')
+  assert.match(label, /nach „;“/)
+  assert.match(label, /klein/)
 })

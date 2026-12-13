@@ -48,6 +48,13 @@ test('Ergebnis in einem Satz: Auszahlung mit Frage nach dem Konto, mit hinterleg
   expect(spaced.replace(/\s/g, '')).not.toMatch(/DE89|37040044|0532/i)
 })
 
+// Durchsicht zu #903, S2: Ein freier Text oder eine unvollständige IBAN im Feld ergibt keine Endung, sondern die Frage nach dem Konto.
+test('Ergebnis: nur eine gültige IBAN ergibt die Endung', () => {
+  for (const iban of ['siehe Mietvertrag', 'DE12', '123']) {
+    expect(flat(view({ tenancy: { ...TENANCY, iban } }).result)).toBe('Zur Auszahlung an Sie bleiben damit 2.100,00 €. Bitte teilen Sie mit, auf welches Konto der Betrag überwiesen werden soll.')
+  }
+})
+
 test('Ergebnis ohne Auszahlung: nach dem Einbehalt nichts, ohne Stand nichts', () => {
   expect(view({ settlement: { ...SETTLEMENT, hold: { cents: 240000, note: 'Nebenkosten 2025' }, payoutCents: 0 } }).result).toBe('Nach dem Einbehalt bleibt derzeit nichts auszuzahlen.')
   expect(view({ settlement: { hold: null, payoutCents: 0 } }).result).toBe('Damit bleibt nichts auszuzahlen.')
