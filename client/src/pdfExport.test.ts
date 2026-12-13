@@ -1,7 +1,7 @@
 // Abrechnungen als PDF speichern im Programmfenster (#967): ob die Knöpfe erscheinen, wie die Dateien heißen, wie der
 // Lauf je Mieter geht und was danach gesagt wird.
-import { describe, expect, test } from 'vitest'
-import { pdfBridge, pdfDoneText, pdfFileName, pdfPeriodPart, pdfProgressText, runPdfExport, safeFilePart, type PdfBridge } from './pdfExport'
+import { describe, expect, test, vi } from 'vitest'
+import { PDF_NAME_MAX_BYTES, PdfRunError, pdfBridge, pdfDoneText, pdfFailedText, waitForPrintRender, pdfFileName, pdfPeriodPart, pdfProgressText, runPdfExport, safeFilePart, type PdfBridge } from './pdfExport'
 
 const calendar = { from: '2025-01-01', to: '2025-12-31', label: '2025' }
 
@@ -51,6 +51,54 @@ describe('Dateinamen', () => {
   })
 })
 
+// Durchsicht #967 (Kann): gekürzt wird nach Zeichen, nie mitten in einem Surrogatpaar, und der Name bleibt in UTF-8
+// samt einer Nummer „ (12)“ unter der Grenze des Fensters (desktop/src/pdfExport.js: 250 Byte, 150 Zeichen)
+describe('Länge in Byte', () => {
+  const bytes = (s: string) => new TextEncoder().encode(s).length
+  const whole = (s: string) => !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s)
+  test('CJK und Emoji', () => {
+    expect(PDF_NAME_MAX_BYTES).toBe(250)
+    for (const tenant of ['山田'.repeat(100), '😀'.repeat(100), `A${'😀'.repeat(100)}`, `${'a'.repeat(50)}${'😀'.repeat(60)}`]) {
+      for (const unit of ['WE01', '東'.repeat(40), '🏠'.repeat(40)]) {
+        const name = pdfFileName(calendar, unit, tenant)
+        expect(whole(name), name).toBe(true)
+        expect(bytes(name.replace(/\.pdf$/, ' (12).pdf'))).toBeLessThanOrEqual(PDF_NAME_MAX_BYTES)
+        expect(name.replace(/\.pdf$/, ' (12).pdf').length).toBeLessThanOrEqual(150)
+        expect(name).toMatch(/^2025_Nebenkosten_.+_.+\.pdf$/)
+      }
+    }
+    expect(whole(safeFilePart(`a${'😀'.repeat(10)}`, 4))).toBe(true)
+    expect(safeFilePart(`a${'😀'.repeat(10)}`, 4)).toBe('a😀')
+  })
+})
+
+describe('waitForPrintRender', () => {
+  // Durchsicht #967, Punkt 3: Bei verborgenem oder abgelegtem Fenster bleibt requestAnimationFrame aus
+  test('ohne Bild des Browsers geht es nach je 250 ms weiter', async () => {
+    vi.useFakeTimers()
+    try {
+      const win = { requestAnimationFrame: () => 0, cancelAnimationFrame: () => {}, setTimeout, clearTimeout, document: {} } as unknown as Window
+      const root = { querySelectorAll: () => [] } as unknown as ParentNode
+      let done = false
+      void waitForPrintRender(root, win).then(() => { done = true })
+      await vi.advanceTimersByTimeAsync(260)
+      expect(done).toBe(false)
+      await vi.advanceTimersByTimeAsync(260)
+      expect(done).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('mit Bildern des Browsers ohne Wartezeit', async () => {
+    const win = { requestAnimationFrame: (cb: () => void) => { queueMicrotask(cb); return 1 }, cancelAnimationFrame: () => {}, setTimeout, clearTimeout, document: {} } as unknown as Window
+    const root = { querySelectorAll: () => [] } as unknown as ParentNode
+    const started = Date.now()
+    await waitForPrintRender(root, win)
+    expect(Date.now() - started).toBeLessThan(200)
+  })
+})
+
 describe('Texte', () => {
   test('Fortschritt und Ergebnis', () => {
     expect(pdfProgressText(3, 12)).toBe('3 von 12')
@@ -60,6 +108,9 @@ describe('Texte', () => {
     expect(pdfDoneText({ saved: 1, skipped: 1, total: 2, cancelled: false })).toBe('1 Abrechnung als PDF gespeichert, 1 vorhandene Datei übersprungen.')
     expect(pdfDoneText({ saved: 3, skipped: 0, total: 12, cancelled: true })).toBe('Abgebrochen: 3 von 12 Abrechnungen als PDF gespeichert.')
     expect(pdfDoneText({ saved: 0, skipped: 0, total: 12, cancelled: true })).toBe('Abgebrochen: keine Abrechnung als PDF gespeichert.')
+    // Durchsicht #967 (Kann): alles übersprungen
+    expect(pdfDoneText({ saved: 0, skipped: 4, total: 4, cancelled: false })).toBe('Keine Abrechnung neu gespeichert, 4 vorhandene Dateien übersprungen.')
+    expect(pdfDoneText({ saved: 0, skipped: 1, total: 1, cancelled: false })).toBe('Keine Abrechnung neu gespeichert, 1 vorhandene Datei übersprungen.')
   })
 })
 
@@ -106,11 +157,21 @@ describe('runPdfExport', () => {
     expect(f.calls).toEqual(['begin folder a.pdf|b.pdf|c.pdf', 'show t1', 'write r 0 t1', 'show -', 'end r'])
   })
 
-  test('ein Fehler beim Schreiben beendet den Lauf, räumt auf und nennt den Satz ohne Vorspann', async () => {
+  test('ein Fehler beim Schreiben beendet den Lauf, räumt auf und nennt den Satz ohne Vorspann samt Teilergebnis', async () => {
     const f = fakeBridge({ run: 'r', files: items.map((i) => ({ name: i.name, skip: false })) }, 1)
-    await expect(runPdfExport({ bridge: f.bridge, mode: 'folder', items, show: f.show, onProgress: () => {}, cancelled: () => false }))
-      .rejects.toThrow(/^Die Datei „b\.pdf“ ließ sich nicht speichern\.$/)
+    const failed = await runPdfExport({ bridge: f.bridge, mode: 'folder', items, show: f.show, onProgress: () => {}, cancelled: () => false }).catch((e: unknown) => e)
+    expect(failed).toBeInstanceOf(PdfRunError)
+    expect((failed as PdfRunError).message).toBe('Die Datei „b.pdf“ ließ sich nicht speichern.')
+    expect((failed as PdfRunError).result).toEqual({ saved: 1, skipped: 0, total: 3, cancelled: false })
+    expect(pdfFailedText(failed)).toBe('Die Datei „b.pdf“ ließ sich nicht speichern. Bis dahin gespeichert: 1 von 3 Abrechnungen.')
     expect(f.calls.slice(-2)).toEqual(['show -', 'end r'])
+  })
+
+  test('Fehlertext: ohne Teilergebnis nur der Satz, sonst mit Zahl in Einzahl und Mehrzahl', () => {
+    expect(pdfFailedText(new Error('Kaputt.'))).toBe('Kaputt.')
+    expect(pdfFailedText(new PdfRunError('Kaputt.', { saved: 0, skipped: 0, total: 1, cancelled: false }))).toBe('Kaputt. Bis dahin keine Abrechnung gespeichert.')
+    expect(pdfFailedText(new PdfRunError('Kaputt.', { saved: 0, skipped: 0, total: 4, cancelled: false }))).toBe('Kaputt. Bis dahin keine Abrechnung gespeichert.')
+    expect(pdfFailedText(new PdfRunError('Kaputt.', { saved: 6, skipped: 0, total: 12, cancelled: false }))).toBe('Kaputt. Bis dahin gespeichert: 6 von 12 Abrechnungen.')
   })
 
   test('eine Datei: Speichern-Dialog mit dem vorgeschlagenen Namen', async () => {

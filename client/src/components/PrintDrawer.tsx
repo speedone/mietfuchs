@@ -47,6 +47,7 @@ export default function PrintDrawer({ scope, onScope, tenants, withLetter, onLet
   pdf?: PrintPdf | null
 }) {
   const settings = draft.value
+  const running = !!pdf?.progress
   const print = () => { if (!blocked && !busy) onPrint() }
   // #735: Wo der Browser seine Kopf- und Fußzeilen trotzdem druckt (Safari), der Weg, sie abzuschalten
   const linesNote = browserLinesNote(pageEdges())
@@ -73,8 +74,9 @@ export default function PrintDrawer({ scope, onScope, tenants, withLetter, onLet
         {blocked && <span id="print-blocked" className="muted">{blocked}</span>}
       </>}
     >
+      {/* Durchsicht #967: Während des Speicherns als PDF gelten Auswahl und Häkchen für alle Dateien des Laufs. */}
       <Field label="Was drucken?">
-        <select value={scope} onChange={(e) => onScope(e.target.value)}>
+        <select value={scope} disabled={running} onChange={(e) => onScope(e.target.value)}>
           <option value="all">{`Alle Mieter (${tenants.length})`}</option>
           {tenants.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
         </select>
@@ -82,23 +84,23 @@ export default function PrintDrawer({ scope, onScope, tenants, withLetter, onLet
       <div className="grid gap-2">
       {/* Teil 2 von #415: nur für diesen Druck; die Vorgabe steht in der Vorlage des Objekts bzw. in den Einstellungen. */}
       <label className="checkline" title="Ein Brief an den Mieter als erste Seite; ohne ihn beginnt die Aufstellung mit Anschrift, Datum und Betreff">
-        <input type="checkbox" checked={withLetter} onChange={(e) => onLetter(e.target.checked)} />
+        <input type="checkbox" disabled={running} checked={withLetter} onChange={(e) => onLetter(e.target.checked)} />
         <span>Anschreiben mitdrucken</span>
       </label>
       {letterNote && <p className="muted m-0">{letterNote}</p>}
       <label className="checkline" title="Marken am linken Rand des Anschreibens zum Falten für einen Fensterumschlag (DIN 5008) und zum Lochen">
-        <input type="checkbox" checked={settings.printFoldMarks} onChange={(e) => draft.set({ ...settings, printFoldMarks: e.target.checked })} />
+        <input type="checkbox" disabled={running} checked={settings.printFoldMarks} onChange={(e) => draft.set({ ...settings, printFoldMarks: e.target.checked })} />
         <span>Falz- und Lochmarken drucken</span>
       </label>
       <label className="checkline" title="Kopien der hochgeladenen Beleg-PDFs als Anlage hinter jeder Abrechnung mit ausdrucken">
-        <input type="checkbox" checked={settings.printAttachments} onChange={(e) => draft.set({ ...settings, printAttachments: e.target.checked })} />
+        <input type="checkbox" disabled={running} checked={settings.printAttachments} onChange={(e) => draft.set({ ...settings, printAttachments: e.target.checked })} />
         <span>
           Belegkopien als Anlage mitdrucken
           {settings.printAttachments && attachmentsLoading && <span className="muted"> (werden vorbereitet …)</span>}
         </span>
       </label>
       <label className="checkline" title="Vermieter, Anschrift, Kontakt und IBAN unten auf der Seite des Anschreibens (Anschrift und Kontakt unter „Einstellungen“ bzw. beim Objekt)">
-        <input type="checkbox" checked={settings.printFooter} onChange={(e) => draft.set({ ...settings, printFooter: e.target.checked })} />
+        <input type="checkbox" disabled={running} checked={settings.printFooter} onChange={(e) => draft.set({ ...settings, printFooter: e.target.checked })} />
         <span>
           Fußzeile mit Kontakt und Bank
           {settings.printFooter && paper && <span className="muted"> (mit Briefpapier nicht)</span>}
@@ -107,7 +109,7 @@ export default function PrintDrawer({ scope, onScope, tenants, withLetter, onLet
         </span>
       </label>
       <label className="checkline" title="Bei einer Nachzahlung ein QR-Code, den der Mieter mit seiner Banking-App scannt: Empfänger, IBAN, Betrag und Verwendungszweck sind dann ausgefüllt. Den Verwendungszweck legen Sie in der Vorlage des Anschreibens fest">
-        <input type="checkbox" checked={settings.printPaymentQr} onChange={(e) => draft.set({ ...settings, printPaymentQr: e.target.checked })} />
+        <input type="checkbox" disabled={running} checked={settings.printPaymentQr} onChange={(e) => draft.set({ ...settings, printPaymentQr: e.target.checked })} />
         <span>
           QR-Code zum Bezahlen bei Nachzahlung
           {settings.printPaymentQr && qrBlocked && <span className="muted"> {qrBlocked}</span>}
@@ -115,7 +117,7 @@ export default function PrintDrawer({ scope, onScope, tenants, withLetter, onLet
       </label>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <DraftActions draft={draft} onSave={onSaveDraft} what="Druckeinstellungen" />
+        {!running && <DraftActions draft={draft} onSave={onSaveDraft} what="Druckeinstellungen" />}
         {draft.dirty && <span className="muted">{draftNote}</span>}
       </div>
       {linesNote && <p className="muted m-0">{linesNote}</p>}

@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useId, useRef, useState } fr
 import { flushSync } from 'react-dom'
 import { PAGE_NUMBER_CSS, startPrint } from '../printJob'
 import { fitForPrint } from '../printFit'
-import { pdfBridge, pdfDoneText, pdfFileName, runPdfExport, waitForPrintRender, type PdfMode } from '../pdfExport'
+import { pdfBridge, pdfDoneText, pdfFailedText, pdfFileName, runPdfExport, waitForPrintRender, type PdfMode } from '../pdfExport'
 import type { CostItem, HeatingSettlementInfo, LetterTemplates, Notice, NoticeSubject, PeriodKey, Settings, Settlement, SettlementRow, Statement, Tenancy, TenancyLetter, Unit, UploadEntry } from '../types'
 import {
   heatingChoices, heatingOnlyNote, heatingOverridesWith, prepaymentEditRow, prepaymentSplit, recommendedDeadlineText, settlementPaths, settlementTitle, totalLabel,
@@ -771,7 +771,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           setPrintDrawer(null)
         }
       } catch (e) {
-        toast(errorText(e), 'error')
+        toast(pdfFailedText(e), 'error')
       } finally {
         setPdfProgress(null)
       }
