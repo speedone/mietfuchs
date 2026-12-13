@@ -1483,7 +1483,13 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Stand neu und sagt nur, was stimmt. **Ist aus dem Beleg schon eine Position gebucht** (`sameReceiptTargets`:
   Teilzustand, „Rückgängig“ im Verlauf, Zeile für Zeile begonnen), entfällt der Knopf zum Anlegen; stattdessen „Alle
   offenen Zeilen mit „…“ verknüpfen“ (bei mehreren Positionen mit Auswahl): Es setzt die Zeilen und zeigt die gewohnte
-  Vorschau, gebucht wird mit „Buchen“. Nach „Anlegen“ im Fenster steht der Fokus auf der Erfolgsmeldung. „Jahr der Buchung“ enthält immer das gewählte Jahr
+  Vorschau, gebucht wird mit „Buchen“. Nach „Anlegen“ im Fenster steht der Fokus auf der Erfolgsmeldung. **Wohnung beim Buchen** (#932): Bei
+  `showsTaxUnitField` (Nicht umlagefähig, Entnahme aus der Rücklage) steht unter dem Umlageschlüssel einer Zeile und im
+  Fenster „Betrifft (für die Steuer)“ (`taxUnitChoices` über `taxUnitOptions` aus costForm.ts, dieselben Einträge wie im Kostenformular ohne „bestimmte
+  Einheiten“, mit den Einheiten des Objekts der Auswertung, die gewählte immer; ohne Einheiten und ohne Wahl kein Feld),
+  gesendet als `LineFields.taxUnitId` nur dort und nur mit Wahl; die Vorgabe ist `undefined` (`taxUnitPatch`, sonst hielte
+  `sameDraft` das Zurückwählen für eine Änderung), ein Wechsel der Kostenart leert sie. Umlagefähige Kosten bekommen das Feld nicht: Dort hieße eine
+  Wohnung Direktzuordnung, also ein anderer Umlageschlüssel, und den bietet die Maske bewusst nicht an. „Jahr der Buchung“ enthält immer das gewählte Jahr
   (`yearOptions`), nicht das Beginnjahr eines abweichenden Zeitraums.
 - **Was an einem gespeicherten Wert vorbei handelt, wartet auf den Entwurf daneben**: Ein
   ungespeichertes Jahr der Buchung sperrt Vorschau und Buchen und nimmt die Auswertung aus „Alle

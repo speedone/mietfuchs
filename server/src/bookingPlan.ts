@@ -15,7 +15,7 @@ import type {
 } from '../../shared/types.ts'
 import type { Allocation } from '../../shared/allocation.ts'
 import { periodLabel, periodOfKey, startYearOf } from '../../shared/period.ts'
-import { amountProblem, closedPeriodNotice, costItemBody, euro, type CostItemBody } from '../../shared/costItem.ts'
+import { amountProblem, closedPeriodNotice, costItemBody, euro, showsTaxUnitField, type CostItemBody } from '../../shared/costItem.ts'
 import { bookingPeriod, bookingTaxYear, candidateText } from '../../shared/assessment.ts'
 import { sameCostCandidates } from '../../shared/duplicates.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
@@ -162,6 +162,12 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
       if (a.propertyId === null) continue
       if (d.fields.key === 'amounts') {
         errors.push({ idx: d.idx, message: `${named(line)}: Einzelbeträge je Mieter tragen Sie bitte im Formular der Position ein.` })
+        continue
+      }
+      // Eine beim Buchen gewählte Einheit (#932) gehört zum Objekt der Auswertung; sonst entstünde still eine Position
+      // für das ganze Gebäude, obwohl der Nutzer eine Wohnung gewählt hat.
+      if (showsTaxUnitField(d.fields.category) && d.fields.taxUnitId && !input.units.some((u) => u.id === d.fields.taxUnitId)) {
+        errors.push({ idx: d.idx, message: `${quote(d.fields.description || line.description)}: Die gewählte Wohnung gehört nicht zu diesem Objekt (oder ist gelöscht). Bitte wählen Sie sie neu.` })
         continue
       }
       const built = costItemBody(lineDraft(d.fields, { vendor: a.vendor ?? '', invoiceFile: a.file, taxYear: bookingTaxYear(targetPeriod, a) }, input.units), input.units, targetPeriod.key)
@@ -641,12 +647,15 @@ export function parseDecisions(raw: unknown): { decisions: LineDecision[] } | { 
       const externalTotalCents = centsOrNull(get(f, 'externalTotalCents'))
       const allocation = readAllocation(get(f, 'allocation'))
       const despite = get(d, 'despiteCandidates')
+      // Die beim Buchen gewählte Einheit (#932): fehlt sie oder ist sie `null`, gilt das ganze Gebäude.
+      const taxUnitId = get(f, 'taxUnitId')
       if (typeof description !== 'string' || typeof category !== 'string' || !key || amountCents === false || labor35aCents === false ||
-        externalTotalCents === false || allocation === false || (despite !== undefined && typeof despite !== 'boolean')) {
+        externalTotalCents === false || allocation === false || (despite !== undefined && typeof despite !== 'boolean') ||
+        (taxUnitId !== undefined && taxUnitId !== null && (typeof taxUnitId !== 'string' || taxUnitId === ''))) {
         return { error: UNREADABLE }
       }
       out.push({
-        idx, action: 'create', fields: { description, category, amountCents, labor35aCents, key, allocation, externalTotalCents },
+        idx, action: 'create', fields: { description, category, amountCents, labor35aCents, key, allocation, externalTotalCents, ...(typeof taxUnitId === 'string' ? { taxUnitId } : {}) },
         ...(despite === true ? { despiteCandidates: true } : {}),
       })
       continue

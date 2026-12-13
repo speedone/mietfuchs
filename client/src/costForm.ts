@@ -677,6 +677,23 @@ export function withTaxUnit(form: ItemForm, scope: string): ItemForm {
   if (scope === TAX_SCOPE_SOME) return { ...form, key: 'area', directUnitId: '', participants: form.participants ?? [] }
   return scope ? { ...form, key: 'direct', directUnitId: scope, participants: null } : { ...form, key: 'area', directUnitId: '', participants: null }
 }
+// Die Einträge der Auswahl „Betrifft (für die Steuer)“, für das Kostenformular (`some`: mit „bestimmte Einheiten“) und
+// die Belegbuchung im Eingang (#932, ohne: dort gibt es keine Kästchen). Eine Quelle, damit beide dasselbe sagen.
+// Zimmer stehen unter ihrer Wohnung (#573).
+export function taxUnitOptions(units: readonly Unit[], { some }: { some: boolean }): { value: string; label: string }[] {
+  const ids = new Set(units.map((u) => u.id))
+  const isRoom = (u: Unit) => !!u.parentUnitId && ids.has(u.parentUnitId)
+  const listed = units.flatMap((u) => (isRoom(u) ? [] : [u, ...units.filter((r) => r.parentUnitId === u.id)]))
+  const nameOf = (id: string) => units.find((u) => u.id === id)?.name ?? ''
+  return [
+    { value: '', label: 'das ganze Gebäude (nach Fläche)' },
+    ...(some ? [{ value: TAX_SCOPE_SOME, label: 'bestimmte Einheiten (nach Fläche)' }] : []),
+    ...listed.map((u) => ({
+      value: u.id,
+      label: `${u.name}${isRoom(u) ? ` (Zimmer in ${nameOf(u.parentUnitId ?? '')})` : ''}${u.selfUsed && !u.participates ? ' (selbstgenutzt)' : ''}`,
+    })),
+  ]
+}
 export function toggleTaxUnit(form: ItemForm, unitId: string, checked: boolean): ItemForm {
   const current = form.participants ?? []
   const next = checked ? [...current.filter((id) => id !== unitId), unitId] : current.filter((id) => id !== unitId)

@@ -962,3 +962,8 @@ test('#316 E19: Abrechnungsfrist bei Gewerbe mit Urteil und § 578 BGB, ohne Aus
   assert.match(t.norm ?? '', /§ 578 BGB/)
   assert.doesNotMatch(explainedText(t).join(' '), /Ausschlussfrist/)
 })
+
+// #932: Den Weg über den Eingang nennt der Begriff neben dem Kostenformular.
+test('Teilweise selbstgenutztes Gebäude: „Betrifft (für die Steuer)“ gibt es auch beim Buchen im Eingang (#932)', () => {
+  assert.match(GLOSSARY.mixedUse.needed, /Eingang/)
+})

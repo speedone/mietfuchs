@@ -42,6 +42,7 @@ import {
   showsTaxUnitField,
   taxScopeOf,
   TAX_SCOPE_SOME,
+  taxUnitOptions,
   toggleTaxUnit,
   withTaxUnit,
   withKey,
@@ -1435,9 +1436,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
               <label className="field">
                 <Term id="mixedUse">Betrifft (für die Steuer)</Term>
                 <select value={taxScopeOf(form)} onChange={(e) => setForm(withTaxUnit(form, e.target.value))}>
-                  <option value="">das ganze Gebäude (nach Fläche)</option>
-                  <option value={TAX_SCOPE_SOME}>bestimmte Einheiten (nach Fläche)</option>
-                  {units.map((u) => <option key={u.id} value={u.id}>{u.name}{u.selfUsed && !u.participates ? ' (selbstgenutzt)' : ''}</option>)}
+                  {taxUnitOptions(units, { some: true }).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </label>
             )}

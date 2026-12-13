@@ -9,7 +9,7 @@ import type {
 import { isNotAllocable, matchCategory } from '../../shared/categories.ts'
 import { calendarPeriod, periodContext, periodLabel, periodOfKey } from '../../shared/period.ts'
 import { normalizedText, sameCostCandidates } from '../../shared/duplicates.ts'
-import { costItemBody, type CostItemDraft } from '../../shared/costItem.ts'
+import { costItemBody, showsTaxUnitField, type CostItemDraft } from '../../shared/costItem.ts'
 import { isInvoicePart } from '../../shared/splitPart.ts'
 import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, informsOnly, invoiceSumCheck, scorePosition } from '../../shared/assessment.ts'
 
@@ -171,8 +171,10 @@ export function withoutBooked(fresh: readonly NewLine[], booked: readonly Stored
 export function lineDraft(fields: LineFields, extra: { vendor: string; invoiceFile: string; taxYear?: number | null }, units: readonly Unit[]): CostItemDraft {
   const known = new Set(units.map((u) => u.id))
   // Bei „Nicht umlagefähig“ gilt kein gemerkter Schlüssel: Dort hieße eine Wohnung „betrifft (für die
-  // Steuer)“ (#163), und die Zeile zeigt keine; gewählt wird das nur im Formular.
+  // Steuer)“ (#163), und die Zeile zeigt keine; gewählt wird das ausdrücklich (im Formular oder beim Buchen, #932).
   const a = fields.allocation && fields.allocation.key === fields.key && !isNotAllocable(fields.category) ? fields.allocation : null
+  // Ausdrücklich beim Buchen gewählt (#932, `taxUnitId`), gespeichert wie im Formular als Direktzuordnung.
+  const taxUnit = showsTaxUnitField(fields.category) && fields.taxUnitId && known.has(fields.taxUnitId) ? fields.taxUnitId : null
   return {
     category: fields.category,
     description: fields.description,
@@ -180,8 +182,8 @@ export function lineDraft(fields: LineFields, extra: { vendor: string; invoiceFi
     invoiceFile: extra.invoiceFile,
     amountCents: fields.amountCents,
     labor35aCents: fields.labor35aCents ?? 0,
-    key: fields.key,
-    directUnitId: a?.directUnitId && known.has(a.directUnitId) ? a.directUnitId : null,
+    key: taxUnit ? 'direct' : fields.key,
+    directUnitId: taxUnit ?? (a?.directUnitId && known.has(a.directUnitId) ? a.directUnitId : null),
     meterType: a?.meterType ?? null,
     deviceKind: a?.deviceKind ?? null,
     customShares: Object.fromEntries(Object.entries(a?.customShares ?? {}).filter(([id]) => known.has(id))),

@@ -5,10 +5,12 @@
 import { useState } from 'react'
 import type { AssessmentView, Unit } from '../types'
 import { errorText, fmtEuro } from '../api'
-import { bookAsOne, categoryOptions, combineLabor, combineStart, combineSummary, noteGroups, PREPAID_ADVICE, type CombineDraft, type CombineResult } from '../assessment'
+import { bookAsOne, categoryOptions, combineLabor, combineStart, combineSummary, noteGroups, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type CombineDraft, type CombineResult } from '../assessment'
+import { showsTaxUnitField } from '../../../shared/costItem.ts'
 import { aiPositionDefaults, type KeyContext } from '../costForm'
 import Drawer from './Drawer'
 import Field from './Field'
+import Term from './Term'
 import { NoticeBox } from './Notice'
 import { useFormError } from './ErrorSummary'
 import { useConfirm } from './feedback'
@@ -33,6 +35,8 @@ export default function CombineLinesDrawer({ assessment: a, units, keyContext, o
   const [summary, ...more] = combineSummary(a, draft)
   const total = more.filter((t) => t.startsWith('Rechnungsbetrag'))
   const open = more.filter((t) => !total.includes(t))
+  // #932: Wie in der Zeile der Auswertung, nur bei nicht umlagefähigen Kosten und nur mit Einheiten im Objekt.
+  const unitChoices = showsTaxUnitField(draft.category) ? taxUnitChoices(units, a.propertyId, draft.taxUnitId ?? '') : []
 
   async function create() {
     const problems = [
@@ -71,6 +75,13 @@ export default function CombineLinesDrawer({ assessment: a, units, keyContext, o
       <Field label="Beschreibung" required width="full" {...errors.field('description')}>
         <input value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
       </Field>
+      {unitChoices.length > 0 && (
+        <Field label={<Term id="mixedUse">Betrifft (für die Steuer)</Term>}>
+          <select value={draft.taxUnitId ?? ''} onChange={(e) => setDraft({ ...draft, ...taxUnitPatch(e.target.value) })}>
+            {unitChoices.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </Field>
+      )}
       {labor && (
         <div>
           <label className="checkline">

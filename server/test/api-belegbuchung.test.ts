@@ -12,7 +12,7 @@ import { assessments as assessmentsTable, periodChanges as periodChangesTable, p
 import { eq } from 'drizzle-orm'
 import { costItemBody } from '../../shared/costItem.ts'
 import type {
-  AssessmentLine, AssessmentView, BookingPreview, CostItem, LineDecision, LineFields, Property, Settlement, Tenancy, Unit, UploadEntry, UploadInfo,
+  AssessmentLine, AssessmentView, BookingPreview, CostItem, CostsByUnit, LineDecision, LineFields, Property, Settlement, Tenancy, Unit, UploadEntry, UploadInfo,
 } from '../../shared/types.ts'
 import {
   type Evaluated, type FakeInvoice, type Ollama, PAUSE_MS, PDF, RECHNUNGEN, type Server, type Vorschau, assessmentOf, errorFrom, evaluate, grundsteuer, inDatabase, invoiceText, jsonOf, postJson, putJson, restore, startServer, startServerIn, uploadBelegFile, wechsel, withOllama,
@@ -834,4 +834,29 @@ test('Belegbuchung (#931): §35a-Lohn und Rechnungssteller einer gebuchten Posit
     assert.equal(saved.labor35aCents ?? 0, 0, 'der gelöschte Lohn steht wieder an der Position')
     assert.equal(saved.vendor ?? '', '', 'der gelöschte Rechnungssteller steht wieder an der Position')
   }, { invoices: LOHN })
+})
+
+// #932: Nicht umlagefähige Kosten lassen sich schon beim Buchen einer Wohnung zuordnen; die Karte „Kosten je Wohnung“
+// zeigt sie dann bei der Wohnung, ohne dass die Position auf der Seite Kosten geöffnet werden muss.
+test('Belegbuchung (#932): nicht umlagefähig mit gewählter Wohnung steht unter „Kosten je Wohnung“ bei ihr; eine fremde Wohnung ist 400', async () => {
+  await withOllama(async (s) => {
+    const eg = await s.api<Unit>('/api/units', { method: 'POST', body: JSON.stringify({ name: 'EG', areaM2: 60, participates: true }) })
+    const zweites = await jsonOf<Property>(await postJson(s, '/api/properties', { name: 'Zweites Haus' }))
+    const fremd = await s.api<Unit>(`/api/units?property=${zweites.id}`, { method: 'POST', body: JSON.stringify({ name: 'Fremd', areaM2: 50, participates: true, propertyId: zweites.id }) })
+    assert.equal(fremd.propertyId, zweites.id)
+    const a = assessmentOf(await evaluate(s, 'GRUNDSTEUER', { propertyId: 'objekt-1' }))
+    const fieldsWith = (taxUnitId: string): LineFields => ({ ...(a.lines[0]?.suggestion?.fields ?? assert.fail('kein Vorschlag')), category: 'Nicht umlagefähig', description: 'Reparatur EG', taxUnitId })
+    const send = async (decisions: LineDecision[]) => {
+      const preview = await jsonOf<BookingPreview>(await postJson(s, `/api/assessments/${a.id}/plan`, { decisions }))
+      return postJson(s, `/api/assessments/${a.id}/book`, { decisions, token: preview.token })
+    }
+    const refused = await send([{ idx: 0, action: 'create', fields: fieldsWith(fremd.id) }])
+    assert.equal(refused.status, 400)
+    assert.match(await errorFrom(refused), /gehört nicht zu diesem Objekt/)
+    assert.equal((await send([{ idx: 0, action: 'create', fields: fieldsWith(eg.id) }])).status, 200)
+    const [item] = await s.api<CostItem[]>('/api/costItems?property=objekt-1')
+    assert.deepEqual([item?.key, item?.directUnitId], ['direct', eg.id])
+    const byUnit = await s.api<CostsByUnit>(`/api/costs-by-unit?property=objekt-1&year=${item ? Number(item.period.slice(0, 4)) : 0}`)
+    assert.deepEqual(byUnit.rows.filter((r) => r.totalCents !== 0).map((r) => [r.name, r.totalCents]), [['EG', 61240]])
+  }, { invoices: RECHNUNGEN })
 })

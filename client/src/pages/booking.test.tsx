@@ -899,3 +899,88 @@ test('#795: eine geänderte grüne Zeile hält die Auswertung aus „Alle grüne
   fireEvent.change(screen.getByRole('combobox', { name: 'Umlageschlüssel' }), { target: { value: 'meter' } })
   expect(reports.at(-1)).toBe(true)
 })
+
+// #932: Nicht umlagefähige Kosten schon beim Buchen einer Wohnung zuordnen („Betrifft (für die Steuer)“, #163), statt
+// danach die Position auf der Seite Kosten zu öffnen.
+const betrifft = (scope: HTMLElement = document.body): HTMLSelectElement => {
+  const el = within(scope).getByRole('combobox', { name: 'Betrifft (für die Steuer)' })
+  if (!(el instanceof HTMLSelectElement)) return assert.fail('„Betrifft“ ist kein Auswahlfeld')
+  return el
+}
+
+test('#932: nicht umlagefähige Zeile: „Betrifft“ zeigt die gewählte Wohnung, gebucht wird sie als Direktzuordnung', async () => {
+  fake = fakeBooking({ items: [], units: UNITS })
+  extraction = invoice([{ description: 'Badsanierung', category: 'Nicht umlagefähig', amountEur: 4500 }], 'Sanitär Beispiel')
+  const { container } = intake()
+  await upload(container)
+  fireEvent.change(await actionOf('Badsanierung'), { target: { value: 'create' } })
+  const field = betrifft()
+  // Vorgabe wie bisher: das ganze Gebäude, und angezeigt ist, was gesendet wird.
+  expect(field.value).toBe('')
+  expect([...field.options].map((o) => o.textContent)).toEqual(['das ganze Gebäude (nach Fläche)', 'EG'])
+  // Durchsicht K7: sichtbar beschriftet wie im Kostenformular, mit der Erklärung des Begriffs.
+  expect(screen.getByRole('button', { name: 'Betrifft (für die Steuer)' })).toBeTruthy()
+  fireEvent.change(field, { target: { value: 'u1' } })
+  expect(betrifft().value).toBe('u1')
+  expect(betrifft().selectedOptions[0]?.textContent).toBe('EG')
+  // Eine umlagefähige Kostenart hat kein Feld; zurück zu „Nicht umlagefähig“ beginnt es wieder beim ganzen Gebäude.
+  fireEvent.change(screen.getByLabelText('Kostenart'), { target: { value: 'Müllabfuhr' } })
+  expect(screen.queryByRole('combobox', { name: 'Betrifft (für die Steuer)' })).toBeNull()
+  fireEvent.change(screen.getByLabelText('Kostenart'), { target: { value: 'Nicht umlagefähig' } })
+  expect(betrifft().value).toBe('')
+  fireEvent.change(betrifft(), { target: { value: 'u1' } })
+  await previewAndBook()
+  await waitFor(() => expect(fake.items.map((i) => [i.description, i.key, i.directUnitId ?? null])).toEqual([['Badsanierung', 'direct', 'u1']]), SLOW)
+})
+
+test('#932: ohne Wohnungen im Objekt gibt es kein Feld „Betrifft“; gebucht wird wie bisher für das ganze Gebäude', async () => {
+  fake = fakeBooking({ items: [], units: [] })
+  const v = fake.evaluate('bad.pdf', invoice([{ description: 'Badsanierung', category: 'Nicht umlagefähig', amountEur: 4500 }]), { year: YEAR })
+  render(<UIProvider><AssessmentReview assessment={v} units={[]} onChange={() => {}} /></UIProvider>)
+  fireEvent.change(await actionOf('Badsanierung'), { target: { value: 'create' } })
+  expect(screen.queryByRole('combobox', { name: 'Betrifft (für die Steuer)' })).toBeNull()
+})
+
+test('#932: „Alle Zeilen als eine Position anlegen“ fragt bei nicht umlagefähigen Kosten nach der Wohnung', async () => {
+  fake = fakeBooking({ items: [], units: UNITS })
+  extraction = invoice([
+    { description: 'Fliesen', category: 'Nicht umlagefähig', amountEur: 1200 },
+    { description: 'Arbeitszeit', category: 'Nicht umlagefähig', amountEur: 800 },
+  ], 'Sanitär Beispiel')
+  const { container } = intake()
+  await upload(container)
+  await actionOf('Fliesen')
+  fireEvent.click(screen.getByRole('button', { name: 'Alle Zeilen als eine Position anlegen' }))
+  const dialog = await screen.findByRole('dialog', { name: /Eine Position aus allen Zeilen/ }, SLOW)
+  const field = betrifft(dialog)
+  expect(field.value).toBe('')
+  expect(within(dialog).getByRole('button', { name: 'Betrifft (für die Steuer)' })).toBeTruthy()
+  fireEvent.change(field, { target: { value: 'u1' } })
+  expect(betrifft(dialog).value).toBe('u1')
+  // Bei einer umlagefähigen Kostenart entfällt das Feld.
+  fireEvent.change(within(dialog).getByRole('combobox', { name: /Kostenart/ }), { target: { value: 'Müllabfuhr' } })
+  expect(within(dialog).queryByRole('combobox', { name: 'Betrifft (für die Steuer)' })).toBeNull()
+  fireEvent.change(within(dialog).getByRole('combobox', { name: /Kostenart/ }), { target: { value: 'Nicht umlagefähig' } })
+  expect(betrifft(dialog).value).toBe('u1')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(fake.items.map((i) => [i.amountCents, i.key, i.directUnitId ?? null])).toEqual([[200000, 'direct', 'u1']]), SLOW)
+})
+
+// Durchsicht K5: Wer im Fenster eine Wohnung wählt und wieder „das ganze Gebäude“, hat nichts geändert.
+test('#932: im Fenster zurück auf die Vorgabe gewählt, schließt „Abbrechen“ ohne Rückfrage', async () => {
+  fake = fakeBooking({ items: [], units: UNITS })
+  extraction = invoice([
+    { description: 'Fliesen', category: 'Nicht umlagefähig', amountEur: 1200 },
+    { description: 'Arbeitszeit', category: 'Nicht umlagefähig', amountEur: 800 },
+  ], 'Sanitär Beispiel')
+  const { container } = intake()
+  await upload(container)
+  await actionOf('Fliesen')
+  fireEvent.click(screen.getByRole('button', { name: 'Alle Zeilen als eine Position anlegen' }))
+  const dialog = await screen.findByRole('dialog', { name: /Eine Position aus allen Zeilen/ }, SLOW)
+  fireEvent.change(betrifft(dialog), { target: { value: 'u1' } })
+  fireEvent.change(betrifft(dialog), { target: { value: '' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: /Eine Position aus allen Zeilen/ })).toBeNull(), SLOW)
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+})

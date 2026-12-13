@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AssessmentView, BookingPreview, EquipmentKind, MeterType, Unit } from '../types'
 import { errorText, fmtEuro } from '../api'
 import {
-  ampelNote, bookDecisions, lineVatNote, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, planDecisions, previewLines, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, type RowAction, type RowDraft,
+  ampelNote, bookDecisions, lineVatNote, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, planDecisions, previewLines, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type RowAction, type RowDraft,
 } from '../assessment'
 import { aiPositionDefaults, type KeyContext } from '../costForm'
 import AiKeyCell from './AiKeyCell'
@@ -22,6 +22,7 @@ import { NoticeBox } from './Notice'
 import { receiptHref } from '../eInvoiceView'
 import Term from './Term'
 import CombineLinesDrawer from './CombineLinesDrawer'
+import { showsTaxUnitField } from '../../../shared/costItem.ts'
 
 type Props = {
   assessment: AssessmentView
@@ -347,11 +348,23 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                   </td>
                   <td data-label="Kostenart">
                     <select aria-label="Kostenart" value={row.category}
-                      onChange={(e) => patch(line.idx, { category: e.target.value, externalTotalAmount: '', ...aiPositionDefaults(e.target.value, units, [], keyContext, row.description) })}>
+                      onChange={(e) => patch(line.idx, { category: e.target.value, externalTotalAmount: '', taxUnitId: undefined, ...aiPositionDefaults(e.target.value, units, [], keyContext, row.description) })}>
                       {categoryOptions(row.category).map((c) => <option key={c}>{c}</option>)}
                     </select>
                   </td>
-                  <td data-label="Umlageschlüssel"><AiKeyCell position={row} units={units} meterTypes={meterTypes} deviceKinds={deviceKinds} onChange={(p) => patch(line.idx, p)} /></td>
+                  <td data-label="Umlageschlüssel">
+                    <AiKeyCell position={row} units={units} meterTypes={meterTypes} deviceKinds={deviceKinds} onChange={(p) => patch(line.idx, p)} />
+                    {/* #932: nicht umlagefähige Kosten einer Wohnung zuordnen wie „Betrifft (für die Steuer)“ im Formular (#163),
+                        damit „Kosten je Wohnung“ sie dort zeigt. Ohne Wahl das ganze Gebäude wie bisher. */}
+                    {showsTaxUnitField(row.category) && taxUnitChoices(units, a.propertyId, row.taxUnitId ?? '').length > 0 && (
+                      <div>
+                        <span className="muted"><Term id="mixedUse">Betrifft (für die Steuer)</Term> </span>
+                        <select aria-label="Betrifft (für die Steuer)" value={row.taxUnitId ?? ''} onChange={(e) => patch(line.idx, taxUnitPatch(e.target.value))}>
+                          {taxUnitChoices(units, a.propertyId, row.taxUnitId ?? '').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                        </select>
+                      </div>
+                    )}
+                  </td>
                   <td className="num" data-label="§35a-Lohn €"><input aria-label="§35a-Lohn €" value={row.labor35a} onChange={(e) => patch(line.idx, { labor35a: e.target.value })} className="input-num" placeholder="-" /></td>
                 </tr>
               </tbody>

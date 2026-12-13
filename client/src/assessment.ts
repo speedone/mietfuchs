@@ -2,11 +2,13 @@
 // Zeile hier, gerechnet und gebucht auf dem Server: Die Vorschau kommt von dort, und gebucht wird
 // genau das, was sie zeigt. Ohne DOM prüfbar (assessment.test.ts); die Komponente
 // components/AssessmentReview.tsx rendert nur.
-import type { AssessmentLine, AssessmentView, BookingPreview, CostKey, LineCandidate, LineDecision, LineFields, TrafficLight } from './types'
+import type { AssessmentLine, AssessmentView, BookingPreview, CostKey, LineCandidate, LineDecision, LineFields, TrafficLight, Unit } from './types'
 import { CATEGORIES } from './types'
 import { GEWERBE_ONLY_CATEGORY } from '../../shared/categories.ts'
 import type { Allocation } from '../../shared/allocation.ts'
 import { informsOnly } from '../../shared/assessment.ts'
+import { showsTaxUnitField } from '../../shared/costItem.ts'
+import { taxUnitOptions } from './costForm'
 import { api, ApiError, fmtEuro, parseEuro } from './api'
 import { withProperty } from './property'
 
@@ -22,6 +24,8 @@ export type RowDraft = {
   key: CostKey
   allocation: Allocation | null
   externalTotalAmount: string
+  // Nicht umlagefähig (#932): die Einheit, die die Position betrifft; leer oder fehlend heißt ganzes Gebäude.
+  taxUnitId?: string
 }
 
 const centsText = (c: number | null): string =>
@@ -74,8 +78,29 @@ export function fieldsOf(row: RowDraft): LineFields {
     // einen neuen mit Zählertyp).
     allocation: row.allocation && row.allocation.key === row.key ? row.allocation : null,
     externalTotalCents: cents(row.externalTotalAmount),
+    ...taxUnitOf(row.category, row.taxUnitId),
   }
 }
+
+// Die Einheit geht nur dort an den Server, wo das Formular „Betrifft (für die Steuer)“ zeigt (#163, `showsTaxUnitField`);
+// ohne Wahl fehlt der Schlüssel, die Entscheidung ist dann dieselbe wie vor #932.
+const taxUnitOf = (category: string, taxUnitId: string | undefined): Pick<LineFields, 'taxUnitId'> =>
+  (showsTaxUnitField(category) && taxUnitId ? { taxUnitId } : {})
+
+// Die Wahl „Betrifft (für die Steuer)“ einer nicht umlagefähigen Zeile (#932): dieselben Einträge wie im Kostenformular
+// (`taxUnitOptions`, ohne „bestimmte Einheiten“), mit den Einheiten des Objekts der Auswertung. Ohne Einheiten und ohne Wahl
+// keine Wahl (leere Liste, kein Feld). Eine gewählte Einheit, die es dort nicht (mehr) gibt, steht immer darin, auch ohne
+// Einheiten: Angezeigt wird, was gesendet wird; der Server lehnt sie mit Satz ab.
+export function taxUnitChoices(units: readonly Unit[], propertyId: string | null, selected: string): { value: string; label: string }[] {
+  const own = units.filter((u) => propertyId !== null && u.propertyId === propertyId)
+  if (own.length === 0 && selected === '') return []
+  const choices = taxUnitOptions(own, { some: false })
+  return selected === '' || own.some((u) => u.id === selected) ? choices : [...choices, { value: selected, label: 'Einheit nicht im Objekt' }]
+}
+
+// Eine Wahl im Feld „Betrifft“: die Vorgabe (ganzes Gebäude) ist kein Wert, damit der Entwurf danach wieder dem beim
+// Öffnen gleicht (`sameDraft`) und nichts als geändert gilt.
+export const taxUnitPatch = (value: string): { taxUnitId?: string } => ({ taxUnitId: value === '' ? undefined : value })
 
 // Die Entscheidungen, die an den Server gehen. Eine Zeile ohne Wahl bleibt offen; gebuchte Zeilen
 // lassen sich nur lösen, und das nur, wenn sie verknüpft sind (eine angelegte löst man durch
@@ -319,7 +344,8 @@ export function openBadgeClass(v: Pick<AssessmentView, 'lines'>): 'badge red' | 
 // bei „Alle grünen übernehmen“).
 
 // `labor`: ob der §35a-Lohnanteil der Zeilen mitkommt (nur von Belang, wenn eine Zeile einen nennt, `combineLabor`).
-export type CombineDraft = { category: string; description: string; labor: boolean }
+// `taxUnitId` (#932): die Einheit, die eine nicht umlagefähige Position betrifft; fehlt sie, das ganze Gebäude.
+export type CombineDraft = { category: string; description: string; labor: boolean; taxUnitId?: string }
 
 // Die Zeilen, die zusammen eine Position werden können: offen, mit gelesenem Betrag über 0. Gutschriften werden nie
 // verrechnet und bleiben offen. Angeboten wird die Aktion erst ab zwei solchen Zeilen und nur mit Objekt.
@@ -392,7 +418,7 @@ export function combineFirst(v: Pick<AssessmentView, 'lines' | 'propertyId'>, dr
   const f = first.suggestion.fields
   return [{ idx: first.idx, action: 'create', fields: {
     ...f, category: draft.category, description: draft.description.trim(), key: key.key, allocation: key.allocation, externalTotalCents: null,
-    labor35aCents: keepsLabor(v, draft) ? f.labor35aCents : null,
+    labor35aCents: keepsLabor(v, draft) ? f.labor35aCents : null, ...taxUnitOf(draft.category, draft.taxUnitId),
   } }]
 }
 
