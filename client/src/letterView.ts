@@ -57,7 +57,7 @@ export function statementParagraphs(letter: StatementLetter, balanceCents: numbe
 // von …, der Betrag wird Ihnen erstattet“ aus einer unvollständigen Verteilung, dazu eine neue Vorauszahlung aus ihr. Dann
 // entfallen Ergebnis und Anpassung, und an ihrer Stelle steht, dass der Stand vorläufig ist. Mehr sagt der Satz nicht: Ob
 // ein solches Schreiben Fristen wahrt oder Ansprüche begründet, behauptet Mietfuchs nicht.
-const RESULT_BLOCKS: readonly LetterBlock[] = ['credit', 'creditMovedOut', 'backPayment', 'balanced', 'adjustSuggestion', 'adjustCustom']
+const RESULT_BLOCKS: readonly LetterBlock[] = ['credit', 'creditMovedOut', 'backPayment', 'backPaymentDebit', 'balanced', 'adjustSuggestion', 'adjustCustom']
 export const provisionalText = (u: Undistributed): string =>
   `Diese Abrechnung ist vorläufig: Kosten von ${fmtEuro(u.cents)}${undistributedItems(u)} sind darin noch nicht verteilt, weil Angaben dazu fehlen oder sich widersprechen. ` +
   'Ein Guthaben oder eine Nachzahlung ergibt sich erst aus der vollständigen Abrechnung.'
@@ -75,7 +75,8 @@ function provisionalOf(blocks: readonly LetterBlock[], letter: StatementLetter, 
       if (!paragraphs.some((p) => p.block === 'provisional')) paragraphs.push({ block: 'provisional', text: provisionalText(u) })
       return
     }
-    paragraphs.push({ block, text: renderLetterText(letter.texts[block], print) })
+    // #945: `{Einzugstag}` aus dem Datum des Briefs und der Zahlungsfrist des Anschreibens (abgeschlossen eingefroren).
+    paragraphs.push({ block, text: renderLetterText(letter.texts[block], { ...print, deadlineDays: Number(letter.values.Zahlungsfrist) || null }) })
   })
   if (correction !== null && at < 0) paragraphs.push({ block: 'correction', text: correction })
   return paragraphs
@@ -113,7 +114,8 @@ export const printsAsInvoice = (st: Pick<Statement, 'charge'>, undistributed: Un
   !legacy && !undistributed && isVatInvoice(st)
 
 // Der Zeitraum steht seit dem Kopf der Aufstellung (`statementHeadRows`) dort und nicht noch einmal im Kasten.
-export function resultRows(st: Statement, paymentDeadlineDays: number | null | undefined, undistributed: Undistributed | null = null): ResultRow[] {
+// `debitOn` (#945): Zahlt der Mieter per Lastschrift, der Tag des Einzugs (`debitDateOf`); dann steht er statt der Frist.
+export function resultRows(st: Statement, paymentDeadlineDays: number | null | undefined, undistributed: Undistributed | null = null, debitOn: string | null = null): ResultRow[] {
   const rows: ResultRow[] = [
     // #316 (S1-6b): bei einer Rechnung mit Umsatzsteuer die Kosten samt Steuer (`charge.costsCents`), sonst wie bisher.
     printsAsInvoice(st, undistributed) ? { label: 'Ihre Kosten (mit Umsatzsteuer)', value: fmtEuro(chargeOf(st).costsCents) } : { label: 'Ihre Kosten', value: fmtEuro(st.totalShareCents) },
@@ -125,7 +127,7 @@ export function resultRows(st: Statement, paymentDeadlineDays: number | null | u
     rows.push({ label: 'Nicht verteilt', value: fmtEuro(undistributed.cents) })
   } else if (st.balanceCents < 0) {
     rows.push({ label: 'Nachzahlung', value: fmtEuro(-st.balanceCents), strong: true })
-    rows.push({ label: 'Zahlbar', value: `innerhalb von ${paymentDeadlineDays || 30} Tagen nach Zugang` })
+    rows.push(debitOn !== null ? { label: 'Einzug', value: `per Lastschrift am ${fmtDate(debitOn)}` } : { label: 'Zahlbar', value: `innerhalb von ${paymentDeadlineDays || 30} Tagen nach Zugang` })
   } else if (st.balanceCents > 0) {
     rows.push({ label: 'Guthaben', value: fmtEuro(st.balanceCents), strong: true })
   } else {

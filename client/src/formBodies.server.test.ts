@@ -28,6 +28,7 @@ import { buildCaretakerTasks, buildSchedule } from './tenancyModel'
 import { anchorOfKey, asDocumentBody, classifyIntake, placeKeyOf } from './intakeClassify'
 import { propertyBody, propertyToForm } from './propertyForm'
 import { tenantNumberBody } from './tenantNumber'
+import { asPaymentMethod, paymentMethodOf } from './paymentMethod'
 import type { HeatingPeriodView, HeatingPlant, Property } from './types'
 import { emptyOperatingPowerForm, operatingPowerFormOf, operatingPowerPreview, operatingPowerRequest } from './operatingPowerForm'
 
@@ -114,6 +115,16 @@ test('Mietverhältnis: Mieternummer (#902) mit dem Rumpf des Formulars gesetzt u
   // Geleert: Der Rumpf nennt den Schlüssel mit null, sonst bliebe die Nummer stehen.
   const cleared = await send<Tenancy>('PUT', `/api/tenancies/${tenancy.id}`, tenantNumberBody(''))
   expect(cleared.tenantNumber).toBeUndefined()
+})
+
+test('Mietverhältnis: Zahlungsweg (#945) aus dem Formular gesetzt und zurückgesetzt', async () => {
+  const tenancy = tenancies[1] ?? expect.unreachable('kein zweites Mietverhältnis')
+  const set = await send<Tenancy>('PUT', `/api/tenancies/${tenancy.id}`, { paymentMethod: asPaymentMethod('lastschrift') })
+  expect(set.paymentMethod).toBe('lastschrift')
+  expect(paymentMethodOf(set)).toBe('lastschrift')
+  const back = await send<Tenancy>('PUT', `/api/tenancies/${tenancy.id}`, { paymentMethod: asPaymentMethod('ueberweisung') })
+  expect(back.paymentMethod).toBeUndefined()
+  expect(paymentMethodOf(back)).toBe('ueberweisung')
 })
 
 test('Mietverhältnis: Umsatzsteuer (#316) mit dem Rumpf des Formulars angelegt, geändert und wieder entfernt', async () => {

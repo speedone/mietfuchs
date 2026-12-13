@@ -158,6 +158,14 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Objekts), steht im Ergebnis des Anschreibens dazu „Über Ihre
    Kaution wird gesondert abgerechnet.“ (Platzhalter `{Kaution}`); zu Verrechnung oder Einbehalt sagt der Brief nichts. Ein Umzug in eine andere Wohnung
    desselben Objekts (neues Mietverhältnis mit demselben Namen, das am Tag des Briefs läuft) zählt nicht als Auszug.
+   Zahlt ein Mieter per Lastschrift (beim Mietverhältnis **„Zahlungsweg“** „Lastschrift (SEPA-Mandat)“, Voreinstellung
+   „Überweisung“), steht bei einer Nachzahlung der Baustein „Nachzahlung bei Lastschrift“: Er kündigt den Einzug mit
+   Betrag und Tag an (`{Einzugstag}`: Datum des Briefs plus Zahlungsfrist, mindestens 14 Tage) und nennt mit hinterlegter
+   IBAN deren letzte vier Stellen (`{Einzugskonto}`); ein QR-Code zum Bezahlen entfällt, der Ergebniskasten nennt den Tag
+   des Einzugs. Die Abrechnung ist so die Vorabankündigung, die nach dem SEPA-Regelwerk (EPC016-06, PT-04.02) spätestens
+   14 Kalendertage vor dem Einzug hinausgehen muss, sofern nichts anderes vereinbart ist; fällig wird die Nachzahlung mit
+   Zugang der Abrechnung (BGH VIII ZR 261/07). Einziehen darfst du nur, wenn das Mandat die Nachzahlung umfasst. Ein
+   Guthaben steht wie bisher im Baustein „Guthaben“.
    Endet das Mietverhältnis vor dem Monat, ab dem die neue Vorauszahlung gelten soll, kündigt das Anschreiben keine
    Anpassung an, auch keinen eigenen Betrag; als bisherige Vorauszahlung nennt es die Rate im Monat vor der neuen.
    Hast du beim Mieter selbst einen eigenen Text zum Guthaben, gilt er auch nach dem Auszug; einen eigenen Text in der

@@ -1271,6 +1271,19 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   `creditMovedOut` (`creditTextUnused`), steht die Vorgabe; das Fenster „Anschreiben“ sagt es am Baustein
   (`creditMovedOutHint` in client/src/letterForm.ts) und „Zu prüfen“ je ausgezogenem Mieter mit Guthaben
   (`page.credit-moved-out`, Stufe `hint`, nur offen).
+- **Nachzahlung bei Lastschrift** (#945, Baustein `backPaymentDebit`, Schritt 0141): Trägt das Mietverhältnis
+  `paymentMethod 'lastschrift'` (Spalte `payment_method`, NULL = Überweisung), setzt `lettersOf` `debit: true` (friert mit
+  ein), und `chooseLetterBlocks` nimmt bei einer Nachzahlung diesen Baustein statt `backPayment`; ohne die Angabe (vorher
+  eingefroren) bleibt `backPayment`. `{Einzugstag}` ist ein Druckfeld wie `{Datum}` (`RENDER_FIELDS`): `debitDateOf` =
+  Datum des Briefs plus `Zahlungsfrist` des Anschreibens (ohne 30), mindestens 14 Kalendertage (`DEBIT_MIN_DAYS`), nicht auf
+  einen Bankarbeitstag verschoben. Grund: Die Vorabankündigung muss spätestens 14 Kalendertage vor dem Fälligkeitstag
+  versandt sein, sofern nicht anders vereinbart, und darf Teil einer Rechnung sein (SEPA Core Direct Debit Scheme Rulebook
+  EPC016-06, Fassung 2017 1.0, Abschnitt 4.3 und PT-04.02, gelesen am 13.12.2026); ein Fälligkeitstag ohne Bankarbeitstag
+  wird am nächsten verrechnet (dort 4.3.2). Fälligkeit der Nachzahlung mit Zugang (BGH, Urteil vom 28.05.2008, VIII ZR
+  261/07, II. 1 a). `{Einzugskonto}` nennt die Endung einer gültigen `Tenancy.iban`, sonst „von Ihrem Konto“; steht in
+  `values` nur bei Lastschrift (`storedValues`), `Einzugstag` nie. Kein Zahlungs-QR-Code (`paymentQrOf`, Grund
+  `QR_REASON_DEBIT`), der Ergebniskasten nennt „Einzug per Lastschrift am …“ (`resultRows`). Guthaben wie bisher. Ob das
+  Mandat die Nachzahlung umfasst, kennt Mietfuchs nicht; das sagen Feld, Lexikon (`directDebit`) und Anleitung.
 - **Ebenen** ([db/letters.ts](db/letters.ts), Schritt 0065): `letter_texts` (Installation), `property_letter_texts`
   (fällt mit dem Objekt), `tenancy_letter_texts` und `tenancy_letter_adjustments` je Mietverhältnis und Abrechnung
   (`doc`: Zeitraum, bei Weg d `heating:<Anlage>:<Heizperiode>`; fällt mit dem Mietverhältnis). Eine fehlende Zeile
@@ -1420,7 +1433,7 @@ Entwurf: [docs/superpowers/specs/2026-11-09-zahlungs-qr-design.md](../../docs/su
 - **Verwendungszweck = Baustein `paymentPurpose`** des Anschreibens, Vorgabe `{Name}, {Wohnung}, {Abrechnung}` (Name
   vorn, gekürzt wird hinten). Dieselben Ebenen und dasselbe Einfrieren wie jeder Baustein, aber **kein Absatz**:
   `chooseLetterBlocks`/`statementBlocks` nehmen ihn nie auf. Die Liste der Bausteine steht dreimal (shared/letter.ts,
-  `LetterBlock` in shared/types.ts, schema.ts mit CHECK in drei Tabellen, Schritt 0094, zuletzt 0107 für `creditMovedOut`).
+  `LetterBlock` in shared/types.ts, schema.ts mit CHECK in drei Tabellen, Schritt 0094, 0107 für `creditMovedOut`, zuletzt 0141 für `backPaymentDebit`).
 - **Schalter `settings.printPaymentQr`** (Spalte `print_payment_qr`, ohne Angabe aus) ist nur Druck wie die Fußzeile;
   `PUT /api/settings` lehnt eine Angabe außer ja/nein mit 400 ab.
 - **IBAN und Empfänger kommen aus dem Anschreiben** (`values.IBAN`, `values.Vermieter`, über `effectiveLandlord`, die

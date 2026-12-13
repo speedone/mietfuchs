@@ -77,6 +77,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Kleinunternehmer fällt keine Umsatzsteuer an. Mietkonto, Abrechnung und Steuer rechnen sie mit, und „Beträge auf netto
   umstellen“ gilt auch hier. Die Rechnung für den Stellplatz stellen Sie noch selbst aus. Lexikon, Anleitung „Garage oder
   Stellplatz“ und der Satz auf der Seite Steuer sind entsprechend berichtigt.
+- Zahlungsweg je Mietverhältnis ([#945](https://github.com/speedone/mietfuchs/issues/945)): Beim Mietverhältnis
+  wählen Sie unter „Weitere Angaben“ den „Zahlungsweg“, „Überweisung“ (Voreinstellung, wie bisher) oder „Lastschrift
+  (SEPA-Mandat)“. Bei Lastschrift kündigt das Anschreiben der Abrechnung eine Nachzahlung als Einzug an: „Es ergibt sich eine
+  Nachzahlung von … Sie wird am … per Lastschrift von Ihrem Konto mit der IBAN-Endung … eingezogen.“, mit der Bitte um
+  Nachricht bei einer geänderten Bankverbindung. Der Tag ist das Datum des Briefs plus die Zahlungsfrist, mindestens 14
+  Tage, denn die Abrechnung ist dann die Vorabankündigung des Einzugs. Ohne IBAN beim Mietverhältnis heißt es „von Ihrem
+  Konto“; die ganze IBAN steht nie im Brief. Einen QR-Code zum Bezahlen gibt es dabei nicht, der Ergebniskasten nennt
+  den Tag des Einzugs. Ein Guthaben steht wie bisher im Brief. Den Satz ändern Sie in der Vorlage des Anschreibens
+  (Baustein „Nachzahlung bei Lastschrift“, Platzhalter {Einzugstag} und {Einzugskonto}); abgeschlossene Abrechnungen
+  bleiben, wie sie sind.
 - Nicht umlagefähige Kosten beim Buchen einer Wohnung zuordnen ([#932](https://github.com/speedone/mietfuchs/issues/932)):
   Im Eingang steht bei einer Zeile „Nicht umlagefähig“ oder „Entnahme Erhaltungsrücklage“ unter dem Umlageschlüssel das
   Feld „Betrifft (für die Steuer)“ mit „das ganze Gebäude (nach Fläche)“ als Vorgabe und den Einheiten des Objekts (Zimmer unter ihrer

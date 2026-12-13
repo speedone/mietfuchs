@@ -720,6 +720,8 @@ function mergeTenancy(current: Tenancy, body: unknown): Tenancy {
     tenantName: merged(body, 'tenantName', current.tenantName, (v) => asText(v, '')),
     // Mieternummer (#902): eine Zeile, getrimmt; leer oder `null` heißt keine.
     ...withValue('tenantNumber', merged(body, 'tenantNumber', current.tenantNumber, (v) => nullableLine(v, 'Die Mieternummer') || undefined)),
+    // Zahlungsweg (#945): nur Lastschrift wird gespeichert; 'ueberweisung', null und Unbekanntes heißen Überweisung.
+    ...withValue('paymentMethod', merged(body, 'paymentMethod', current.paymentMethod, (v) => (v === 'lastschrift' ? 'lastschrift' as const : undefined))),
     persons: merged(body, 'persons', current.persons, (v) => asNumber(v, 1)),
     personHistory: merged(body, 'personHistory', current.personHistory, (v) => readPersonHistory(v, start)),
     start,
@@ -3384,7 +3386,7 @@ const unitRow = (u: Unit) => ({
   floor: orNull(u.floor), notes: orNull(u.notes), parentUnitId: orNull(u.parentUnitId), kind: orNull(u.kind),
 })
 const tenancyRow = (t: Tenancy) => ({
-  id: t.id, unitId: t.unitId, tenantName: t.tenantName, tenantNumber: orNull(t.tenantNumber), persons: t.persons, start: t.start, end: t.end,
+  id: t.id, unitId: t.unitId, tenantName: t.tenantName, tenantNumber: orNull(t.tenantNumber), paymentMethod: t.paymentMethod === 'lastschrift' ? 'lastschrift' as const : null, persons: t.persons, start: t.start, end: t.end,
   email: orNull(t.email), phone: orNull(t.phone), correspondenceAddress: orNull(t.correspondenceAddress),
   letterSalutation: orNull(t.letterSalutation),
   iban: orNull(t.iban), contractDate: orNull(t.contractDate), depositCents: orNull(t.depositCents),

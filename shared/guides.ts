@@ -121,13 +121,15 @@ const GUIDE_DATA = {
       { text: 'Ist im Mietvertrag nichts anderes vereinbart, werden die Betriebskosten vorbehaltlich anderweitiger Vorschriften nach dem Anteil der Wohnfläche umgelegt. Betriebskosten, die von einem erfassten Verbrauch oder einer erfassten Verursachung durch die Mieter abhängen, etwa Wasser mit Wohnungszählern, sind nach einem Maßstab umzulegen, der dem unterschiedlichen Verbrauch oder der unterschiedlichen Verursachung Rechnung trägt. Für die Kosten einer zentralen Heizung und zentralen Warmwasserversorgung gilt die Heizkostenverordnung.', norm: '§ 556a Abs. 1 Satz 1 und 2 BGB; § 1 Abs. 1 HeizkostenV' },
       { text: 'Verwaltungskosten, Reparaturen und Instandhaltung sind keine Betriebskosten. Erfassen Sie solche Rechnungen, wenn überhaupt, mit der Kostenart „Nicht umlagefähig“.', norm: '§ 1 Abs. 2 BetrKV' },
       { text: 'Mietfuchs sieht nicht, ob alle Rechnungen des Jahres erfasst sind; das wissen nur Sie. Vergleichen Sie vor dem Abschließen mit Ihrem Ordner oder dem Kontoauszug.' },
+      // #945
+      { text: 'Zahlt ein Mieter per Lastschrift, wählen Sie bei seinem Mietverhältnis als „Zahlungsweg“ „Lastschrift (SEPA-Mandat)“. Dann kündigt das Anschreiben eine Nachzahlung als Einzug mit Betrag und Tag an, statt um Überweisung zu bitten. Fällig wird die Nachzahlung mit Zugang der Abrechnung; als Vorabankündigung muss sie spätestens 14 Kalendertage vor dem Einzug hinausgehen, wenn Sie mit dem Mieter nichts anderes vereinbart haben. Einziehen dürfen Sie nur, wenn sein Mandat die Nachzahlung umfasst.', norm: 'BGH, Urteil vom 28.05.2008, VIII ZR 261/07 (Fälligkeit); SEPA Core Direct Debit Scheme Rulebook (EPC016-06), PT-04.02 (Vorabankündigung)' },
       { text: 'Ein Backup liegt nur dort, wo Sie es ablegen. Sichern Sie nach jeder Abrechnung, und nicht nur auf demselben Rechner.' },
     ],
     gaps: [
       { text: 'Mietfuchs verschickt nichts: Sie drucken die Abrechnung oder speichern sie als PDF und senden sie selbst.' },
       { text: 'Diese Anleitung lässt die Heizkosten aus. Bei einer Zentralheizung kommen die Abrechnung eines Messdienstes oder die eigene Heizkostenabrechnung dazu; beides beschreiben die Anleitungen zur Heizung.' },
     ],
-    terms: ['allocationKey', 'prepayment', 'distributionBasis', 'notAllocable', 'ownShare'],
+    terms: ['allocationKey', 'prepayment', 'distributionBasis', 'notAllocable', 'ownShare', 'directDebit'],
   },
   granny: {
     group: 'property',

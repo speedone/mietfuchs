@@ -263,6 +263,7 @@ const FIELD_LABELS: Record<string, string> = {
   open_with: 'Mietfuchs öffnen mit',
   tenant_name: 'Mieter',
   tenant_number: 'Mieternummer',
+  payment_method: 'Zahlungsweg',
   persons: 'Personen',
   start: 'Einzug',
   end: 'Auszug',

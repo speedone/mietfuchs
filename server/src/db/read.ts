@@ -300,6 +300,8 @@ export async function readTenancies(db: Executor): Promise<Tenancy[]> {
     tenantName: t.tenantName,
     // Mieternummer (#902); nur mit Wert, die db.json kennt das Feld nicht.
     ...(t.tenantNumber === null ? {} : { tenantNumber: t.tenantNumber }),
+    // Zahlungsweg (#945); nur bei Lastschrift, ohne Angabe gilt Überweisung.
+    ...(t.paymentMethod === 'lastschrift' ? { paymentMethod: 'lastschrift' as const } : {}),
     persons: t.persons,
     personHistory: persons.get(t.id) ?? [],
     start: t.start,

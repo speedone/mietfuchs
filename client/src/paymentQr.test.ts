@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest'
 import type { StatementLetter } from './types'
 import { DEFAULT_LETTER_TEXTS, buildLetter } from '../../shared/letter.ts'
-import { paymentQrOf } from './paymentQr'
+import { paymentQrOf, paymentQrReason, QR_REASON_DEBIT } from './paymentQr'
 
 const PRINT = { date: '2026-03-15', attachments: 0 }
 function letterWith(over: { iban?: string, landlordName?: string } = {}): StatementLetter {
@@ -92,4 +92,12 @@ test('USt: QR-Zweck mit Rechnungsnummer, Betrag brutto', () => {
   expect(qr?.purpose).toBe('Rechnung Nr. LW-2025-B-0001, Erika Mustermann, EG links, Nebenkostenabrechnung 2025')
   expect(qr?.payload.split('\n')[7]).toBe('EUR1071.00')
   expect(paymentQrOf(l, -4000, PRINT, true)?.purpose).toBe('Erika Mustermann, EG links, Nebenkostenabrechnung 2025')
+})
+
+// #945: Bei Lastschrift wird eingezogen; ein Code zum Überweisen wäre eine zweite Zahlung.
+test('#945: kein Code bei Lastschrift, mit Grund', () => {
+  const l = { ...letterWith(), debit: true as const }
+  expect(paymentQrOf(l, -4000, PRINT, true)).toBeNull()
+  expect(paymentQrReason(l, -4000, false)).toBe(QR_REASON_DEBIT)
+  expect(paymentQrReason(letterWith(), -4000, true)).toBeNull()
 })

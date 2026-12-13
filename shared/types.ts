@@ -248,6 +248,9 @@ export type Tenancy = {
   // Buchhaltung und eigenen Tabellen. Freier Text ohne Format und ohne Zähler; fehlend heißt keine. Keine Rechnung liest
   // sie. Dieselbe Nummer an zwei Mietverhältnissen ist erlaubt, das Formular sagt es nur an (`TenantNumberEntry`).
   tenantNumber?: string
+  // Zahlungsweg (#945): `lastschrift`, wenn der Mieter dem Vermieter ein SEPA-Lastschriftmandat erteilt hat; fehlend heißt
+  // Überweisung (wie bisher). Das Anschreiben der Abrechnung kündigt dann den Einzug einer Nachzahlung an.
+  paymentMethod?: PaymentMethod
   persons: number // aktuelle Personenzahl (abgeleitet aus personHistory)
   personHistory: PersonEntry[]
   start: string
@@ -317,6 +320,9 @@ export type Tenancy = {
   code?: string
   notes?: string // freie Notiz zum Mietverhältnis
 }
+
+// Zahlungsweg des Mieters (#945): Überweisung (Voreinstellung) oder SEPA-Lastschrift.
+export type PaymentMethod = 'ueberweisung' | 'lastschrift'
 
 // Eine vergebene Mieternummer (#902), über alle Objekte (`GET /api/tenant-numbers`): Das Formular des Mietverhältnisses
 // sagt damit an, wenn dieselbe Nummer schon an einem anderen steht.
@@ -2207,6 +2213,8 @@ export type LetterBlock =
   | 'credit' | 'backPayment' | 'balanced'
   // #691: Guthaben bei beendetem Mietverhältnis (fragt nach der Bankverbindung statt „mit der nächsten Mietzahlung verrechnet“)
   | 'creditMovedOut'
+  // #945: Nachzahlung eines Mieters, der per SEPA-Lastschrift zahlt (kündigt den Einzug an statt um Überweisung zu bitten)
+  | 'backPaymentDebit'
   | 'adjustSuggestion' | 'adjustCustom'
   | 'receipts' | 'attachments'
   // Verwendungszweck des Zahlungs-QR-Codes (#624): kein Absatz, nur im Code und im Kasten daneben
@@ -2227,8 +2235,11 @@ export type LetterField =
   | 'BankverbindungMieter'
   // #897: der Satz zur Kaution nach dem Auszug, leer ohne eine Kaution in Geld, die noch nicht abgerechnet ist
   | 'Kaution'
+  // #945: bei Lastschrift der Tag des Einzugs (setzt erst der Druck ein, wie `Datum`) und das Konto des Mieters (IBAN-Endung)
+  | 'Einzugstag' | 'Einzugskonto'
 // Die Platzhalter, deren Wert ein Anschreiben nur trägt, wenn er vom Druck ohne Angabe abweicht (`StatementLetter.values`).
-export type LaterLetterField = 'BankverbindungMieter' | 'Kaution'
+// `Einzugstag` (#945) trägt es nie: Ihn setzt der Druck aus dem Datum des Briefs ein.
+export type LaterLetterField = 'BankverbindungMieter' | 'Kaution' | 'Einzugstag' | 'Einzugskonto'
 // Eigene Texte einer Ebene: ein fehlender Baustein heißt „die Ebene darüber gilt“, ein leerer Text
 // „bewusst weggelassen“.
 export type LetterTexts = Partial<Record<LetterBlock, string>>
@@ -2277,6 +2288,9 @@ export type StatementLetter = {
   // #691: Das Mietverhältnis endet im abgerechneten Zeitraum oder vor dem Tag des Briefs; ein Guthaben steht dann im
   // Baustein `creditMovedOut`. Nur gesetzt, wenn es so ist; ein vorher eingefrorenes Anschreiben kennt die Angabe nicht.
   ended?: true
+  // #945: Der Mieter zahlt per SEPA-Lastschrift; eine Nachzahlung steht dann im Baustein `backPaymentDebit` (Einzug statt
+  // Überweisung, kein Zahlungs-QR-Code). Nur gesetzt, wenn es so ist; friert mit ein, ein vorher eingefrorenes kennt es nicht.
+  debit?: true
   // #316 (S1-7.2): Trägt der Stand eine Berichtigung (Art K), die Angaben für den festen Absatz dazu. Kein Baustein mit
   // eigenem Text und nie eingefroren: Der Server liest sie beim Lesen eines Abschlusses aus dem Archiv
   // (`withArchivedLetters`), wie die Nummer in `{Rechnungsnummer}`.

@@ -689,3 +689,32 @@ test('#762: Heizperiode wechseln, getrennte Abrechnung ausschalten und Anlage en
     }
   }
 })
+
+// #945: Bei Lastschrift kündigt das Anschreiben den Einzug an (Baustein `backPaymentDebit`, eigener Text je Ebene speicherbar);
+// abgeschlossen friert die Angabe ein, ein späterer Wechsel des Zahlungswegs ändert das zugestellte Anschreiben nicht.
+test('#945: Nachzahlung bei Lastschrift: Einzug statt Überweisung, je Ebene speicherbar, eingefroren', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await house(s)
+    await s.api(`/api/tenancies/${tenancy.id}`, { method: 'PUT', body: JSON.stringify({ paymentMethod: 'lastschrift', iban: 'DE89 3704 0044 0532 0130 00' }) })
+    const live = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
+    assert.equal(live.debit, true)
+    assert.equal(plain(live.texts.backPaymentDebit), 'Es ergibt sich eine Nachzahlung von 120,00 €. Sie wird am {Einzugstag} per Lastschrift von Ihrem Konto mit der IBAN-Endung 3000 eingezogen. Bitte melden Sie vorher eine geänderte Bankverbindung.')
+    // Eigener Text auf jeder Ebene, ein falscher Platzhalter ist eine 400
+    assert.equal((await send(s, '/api/letter-texts', 'PUT', { texts: { backPaymentDebit: 'Wir ziehen {Betrag} am {Einzugstag} ein.' } })).status, 200)
+    assert.equal(plain(letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id).texts.backPaymentDebit), 'Wir ziehen 120,00 € am {Einzugstag} ein.')
+    assert.equal((await send(s, '/api/letter-texts', 'PUT', { texts: { backPayment: 'Am {Einzugstag}.' } })).status, 400)
+    assert.equal((await send(s, `/api/settlement/2025/letters/${tenancy.id}`, 'PUT', { texts: { backPaymentDebit: 'Einzug {Einzugskonto}.' } })).status, 200)
+    const own = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
+    assert.equal(own.texts.backPaymentDebit, 'Einzug von Ihrem Konto mit der IBAN-Endung 3000.')
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', {})).status, 201)
+    await s.api(`/api/tenancies/${tenancy.id}`, { method: 'PUT', body: JSON.stringify({ paymentMethod: 'ueberweisung' }) })
+    const closed = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
+    assert.deepEqual([closed.debit, closed.texts, closed.values], [own.debit, own.texts, own.values], 'eingefroren')
+    // Wiedergeöffnet gilt wieder der Zahlungsweg von heute
+    assert.equal((await send(s, '/api/settlement/2025/close', 'DELETE')).status, 200)
+    assert.equal(letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id).debit, undefined)
+  } finally {
+    s.stop()
+  }
+})

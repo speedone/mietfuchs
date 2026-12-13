@@ -294,3 +294,14 @@ test('Kopf der Abrechnung bei Gewerbe: Art statt Wohnung, Fläche, Personen nur 
   expect(statementHeadRows(st({ unitKind: 'gewerbe' }), letter(), { period, persons: '2 Personen' }).map((r) => r.label)).toEqual(['Mieter', 'Mietobjekt', 'Wohnung', 'Wohnfläche', 'Abrechnungszeitraum', 'Personen'])
   expect(statementHeadRows(st({ unitKind: 'wohnung' }), letter(), { period, persons: '2 Personen' }).map((r) => r.label)).toContain('Personen')
 })
+
+// #945: Zahlt der Mieter per Lastschrift, nennt der Ergebniskasten den Tag des Einzugs statt der Zahlungsfrist, und das
+// Anschreiben setzt beim Druck den Tag aus Datum des Briefs und eingefrorener Zahlungsfrist ein.
+test('#945: Lastschrift: Einzugstag im Anschreiben und im Ergebniskasten', () => {
+  const debit = letter({ debit: true, values: { ...values, Zahlungsfrist: '21' } as StatementLetter['values'], texts: { backPayment: 'Bitte überweisen Sie.', backPaymentDebit: 'Eingezogen am {Einzugstag}.' } as StatementLetter['texts'] })
+  expect(letterParagraphs(debit, -14054, { date: '2026-03-15', attachments: 0 }).map((p) => [p.block, p.text])).toEqual([['backPaymentDebit', 'Eingezogen am 05.04.2026.']])
+  expect(statementParagraphs(debit, -14054, { date: '2026-03-15', attachments: 0 }).map((p) => p.block)).toEqual(['backPaymentDebit'])
+  expect(resultRows(st(), 21, null, '2026-04-05').slice(-1)).toEqual([{ label: 'Einzug', value: 'per Lastschrift am 05.04.2026' }])
+  expect(resultRows(st({ balanceCents: 4000 }), 21, null, '2026-04-05').map((r) => r.label)).toEqual(['Ihre Kosten', 'Ihre Vorauszahlungen', 'Guthaben'])
+  expect(resultRows(st(), 21).slice(-1)).toEqual([{ label: 'Zahlbar', value: 'innerhalb von 21 Tagen nach Zugang' }])
+})

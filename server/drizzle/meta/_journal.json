@@ -988,6 +988,13 @@
       "when": 1797147987342,
       "tag": "0140_objekt_positionen_zusammenfassen",
       "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "6",
+      "when": 1797157097820,
+      "tag": "0141_zahlungsweg",
+      "breakpoints": true
     }
   ]
 }

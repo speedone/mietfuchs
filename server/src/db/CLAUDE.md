@@ -376,11 +376,17 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   heißt nein; gespeichert wird nur ja (`propertyRow`), gelesen nur ja (`read.ts`), ohne Bedingung und ohne
   Datenanweisung. Journal, Rücksprung, Backup und Vorversion nehmen die Spalte mit; der eingefrorene Eingang, der
   Validator und der Umstieg kennen sie nicht.
+- **Zahlungsweg** (#945, Schritt 0141): Spalte `tenancies.payment_method`, NULL heißt Überweisung; das Repository schreibt
+  nur `'lastschrift'` oder NULL (`mergeTenancy`, Unbekanntes und `'ueberweisung'` werden NULL), read.ts liest nur
+  `'lastschrift'`. Ohne Bedingung (spart den Neubau von `tenancies`). Derselbe Schritt nimmt den Baustein `backPaymentDebit` in
+  die Bedingung `…_block_known` der drei Tabellen der Texte des Anschreibens auf (Neubau wie 0107). Keine Datenanweisung.
+  Journal, Rücksprung, Backup und Vorversion nehmen die Spalte mit; der eingefrorene Eingang, der Validator und der Umstieg
+  kennen sie nicht. Der Mieterwechsel übernimmt sie nicht (ein neues Mandat erteilt der Nachmieter selbst).
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt
   (`<Objekt>:<Zeitraum>`, Datenanweisung im selben Schritt). Ein neuer Baustein erweitert die Bedingung `…_block_known` der drei
-  Tabellen (Neubau, ohne Datenanweisung): `paymentPurpose` in 0094, `creditMovedOut` in 0107 (#691). Siehe server/src/CLAUDE.md.
+  Tabellen (Neubau, ohne Datenanweisung): `paymentPurpose` in 0094, `creditMovedOut` in 0107 (#691), `backPaymentDebit` in 0141 (#945). Siehe server/src/CLAUDE.md.
 - **[schema.test.ts](../../test/schema.test.ts)** hält Schema und `shared/types.ts` zur
   Übersetzungszeit zusammen (die Typen bleiben von Hand geschrieben, der Browser kennt kein Drizzle).
 
