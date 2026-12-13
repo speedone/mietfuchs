@@ -123,6 +123,8 @@ const TABLE_LABELS: Record<string, string> = {
   law_overrides: 'Rechtswert',
   letter_texts: 'Text des Anschreibens',
   property_letter_texts: 'Text des Anschreibens (Objekt)',
+  letter_adjust_rules: 'Vorgaben zur Anpassung der Vorauszahlung',
+  property_letter_adjust_rules: 'Vorgaben zur Anpassung der Vorauszahlung (Objekt)',
   rent_letter_texts: 'Text des Schreibens zur Mieterhöhung',
   property_rent_letter_texts: 'Text des Schreibens zur Mieterhöhung (Objekt)',
   tenancy_letter_texts: 'Text des Anschreibens (Mieter)',
@@ -165,6 +167,12 @@ const TABLE_LABELS: Record<string, string> = {
 
 // Die Beschriftungen der Felder, wie sie in den Formularen stehen.
 const FIELD_LABELS: Record<string, string> = {
+  // #947: Vorgaben zur Anpassung der Vorauszahlung, wie in der Vorlage des Anschreibens
+  raise: 'Erhöhungen vorschlagen',
+  lower: 'Senkungen vorschlagen',
+  raise_min_cents: 'Erhöhung erst ab (€ im Monat)',
+  lower_min_cents: 'Senkung erst ab (€ im Monat)',
+  step_cents: 'Vorschlag runden auf',
   // Umsatzsteuer (#316, S1-4), wie in den Formularen
   tax_number: 'Steuernummer',
   vat_id: 'USt-IdNr.',
@@ -508,7 +516,7 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   },
 }
 
-const BOOLEAN_COLUMNS = new Set(['includes_water', 'labor_guessed', 'participates', 'self_used', 'replacement', 'vision', 'participants_limited', 'units_limited', 'estimated', 'unit_ids_all', 'behind_all', 'relative', 'first_rent_at_start', 'reversal', 'created', 'rent_increase_excluded', 'rent_cap_reduced', 'second_prepayment_covers_water', 'tenant_reimbursed', 'optimization_needed', 'by_community'])
+const BOOLEAN_COLUMNS = new Set(['includes_water', 'labor_guessed', 'participates', 'self_used', 'replacement', 'vision', 'participants_limited', 'units_limited', 'estimated', 'unit_ids_all', 'behind_all', 'relative', 'first_rent_at_start', 'reversal', 'created', 'rent_increase_excluded', 'rent_cap_reduced', 'second_prepayment_covers_water', 'raise', 'lower', 'tenant_reimbursed', 'optimization_needed', 'by_community'])
 
 export const tableLabel = (table: string): string => TABLE_LABELS[table] ?? table
 // Spalten, die je Tabelle etwas anderes bedeuten: `source` ist an der Auswertung die Herkunft (KI oder E-Rechnung, #189),

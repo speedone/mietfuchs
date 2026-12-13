@@ -6,8 +6,9 @@
 // Die Vorlagen sind bewusst ohne Logik: Ein Baustein ist Text mit Platzhaltern wie `{Betrag}`, mehr
 // nicht. Welcher Baustein erscheint (Guthaben oder Nachzahlung, Anpassung oder keine), entscheidet
 // Mietfuchs in `chooseLetterBlocks`. Beträge und Daten formatiert Mietfuchs.
-import type { CostItem, DepositEntry, InvoiceReason, LetterCorrection, Statement, StatementCharge, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, TakenConflict, TakenStep, Tenancy, TenancyLetter, Unit, UnitKind } from './types.ts'
+import type { AdjustRules, CostItem, DepositEntry, InvoiceReason, LetterCorrection, Statement, StatementCharge, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, TakenConflict, TakenStep, Tenancy, TenancyLetter, Unit, UnitKind } from './types.ts'
 import { euro } from './costItem.ts'
+import { DEFAULT_ADJUST_RULES, steppedSuggestion, withheldInfo } from './adjustRules.ts'
 import { checkIban, formatIban } from './iban.ts'
 import { depositState } from './deposit.ts'
 import { depositMayPassToAcquirer } from './archive.ts'
@@ -415,6 +416,9 @@ export function buildLetter(i: {
   // #762, Durchsicht M1: das „bisher“ zum gewählten Betrag (`prepaymentBeforeFrom`). Es ersetzt die bisherigen Beträge der
   // `facts`; `differs: false` (der Betrag gilt bis zum Ende des Zeitraums durchgehend) heißt: nichts anzukündigen.
   beforeOf?: (cents: number, heatingCents: number | null) => { cents: number; heatingCents: number; differs: boolean } | null
+  // #947: die Vorgaben der Vorlage, nur wenn die Anpassung die Vorgabe ist (keine Wahl am Mieter). Hält sie den Vorschlag
+  // zurück (`withheldBy` gegen das „bisher“), gilt „Keine Anpassung ankündigen“.
+  rules?: AdjustRules | null
 }): StatementLetter {
   const chosen = adjustedCents(i.adjustment, i.suggestedCents)
   // Teile gibt es nur, wenn der Text der gewählten Anpassung sie nennt ({Aufteilung}): Brief, Übersicht und Übernahme in
@@ -427,7 +431,9 @@ export function buildLetter(i: {
   // eine Anpassung.
   const before = chosen === null || !i.beforeOf ? null : i.beforeOf(chosen, heating)
   const same = chosen !== null && ((chosen === (i.currentCents ?? null) && (heating === null || heating === (i.split?.currentHeatingCents ?? null))) || before?.differs === false)
-  const newCents = same || i.endsBefore === true ? null : chosen
+  const withheld = i.rules && i.adjustment.mode === 'suggestion' && chosen !== null && before !== null && before.differs
+    ? withheldInfo(i.rules, chosen, before.cents) : null
+  const newCents = same || i.endsBefore === true || withheld !== null ? null : chosen
   const from = newCents === null ? null : i.from
   const heatingCents = newCents === null ? null : heating
   const facts: LetterFacts = before === null || newCents === null ? i.facts
@@ -437,7 +443,7 @@ export function buildLetter(i: {
   return {
     texts,
     // `coversWater` (#712) steht neben dem Teil, damit Übersicht und Übernahme ihn wie das Schreiben nennen, auch nach dem Abschluss.
-    adjustment: { mode: i.adjustment.mode, newCents, from, ...(heatingCents === null ? {} : { heatingCents, ...(i.facts.secondPrepaymentCoversWater === true ? { coversWater: true } : {}) }) },
+    adjustment: { mode: withheld === null ? i.adjustment.mode : 'none', newCents, from, ...(heatingCents === null ? {} : { heatingCents, ...(i.facts.secondPrepaymentCoversWater === true ? { coversWater: true } : {}) }), ...(withheld === null ? {} : { withheld }) },
     values: storedValues({ ...values, Datum: '', AnzahlBelege: '' }),
   }
 }
@@ -589,6 +595,8 @@ export type LetterSource = {
   // EStG. Ohne sie (die Oberfläche, wenn eine Antwort kein Anschreiben trägt) fehlen nur diese Angaben.
   units?: readonly (Pick<Unit, 'id' | 'areaM2'> & Partial<Pick<Unit, 'propertyId'>>)[]
   costItems?: readonly Pick<CostItem, 'id' | 'amountCents' | 'labor35aCents'>[]
+  // #947: die geltenden Vorgaben der Vorlage für die Anpassung (`effectiveAdjustRules`); ohne sie die von Mietfuchs
+  adjustRules?: AdjustRules
 }
 
 // Die Vorgabe der Einstellungen. Der frühere Schalter „Neue Vorauszahlung vorschlagen“ war ohne
@@ -792,6 +800,7 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
   const landlord = effectiveLandlord(src.property, src.settings)
   const title = settlementTitle(s)
   const separate = separateOf(s)
+  const rules = src.adjustRules ?? DEFAULT_ADJUST_RULES
   const out: Record<string, StatementLetter> = {}
   for (const st of s.statements) {
     const own = src.own[st.tenancyId]
@@ -799,14 +808,19 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
     const ended = endedBy(tenancy, s.period.to, src)
     const debit = paysByDebit(tenancy)
     const ownTexts = own ? movedOutTexts(own.texts, ended) : undefined
-    const make = (from: string) => {
+    // #947, Durchsicht M1: `applyRules` aus für den Monat einer übernommenen Stufe, die die Staffel noch trägt; Schwelle und
+    // Richtung gelten nur für Vorschläge, die noch nicht in der Staffel stehen.
+    const make = (from: string, applyRules = true) => {
     const split = splitOf(st, tenancy, separate, from)
     // #762: eine Stelle für das „bisher“ in Brief und Übersicht
     const before = prepaymentBeforeFrom(st, tenancy, separate, from)
     const built = buildLetter({
       texts: commercialTexts(mergeLetterTexts(src.installation, src.propertyTexts, ownTexts), st.unitKind ?? null),
       adjustment: own?.adjustment ?? adjustmentDefault(src.settings),
-      suggestedCents: st.suggestedMonthlyCents,
+      // #947: Der Vorschlag ist auf den Schritt der Vorlage gerundet, auch bei einer Wahl am Mieter; Schwelle und Richtung
+      // gelten nur für die Vorgabe.
+      suggestedCents: steppedSuggestion(st.suggestedMonthlyCents, rules.stepCents, before === null ? null : before.cents),
+      rules: own?.adjustment || !applyRules ? null : rules,
       from,
       currentCents: unchangedPrepayment(st, tenancy, separate, from),
       endsBefore: endsBefore(tenancy?.end, from),
@@ -849,8 +863,8 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
     let from = fallback
     let built = make(fallback)
     if (taken) {
-      const atTaken = make(taken.from)
       const holds = takenStageHolds(tenancy, taken, st.scope === 'heating')
+      const atTaken = make(taken.from, !holds)
       if (holds && atTaken.adjustment.newCents === taken.cents && (atTaken.adjustment.heatingCents ?? null) === taken.heatingCents) {
         from = taken.from
         built = atTaken

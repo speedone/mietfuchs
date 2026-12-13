@@ -718,3 +718,104 @@ test('#945: Nachzahlung bei Lastschrift: Einzug statt Überweisung, je Ebene spe
     s.stop()
   }
 })
+
+// #947: Vorgaben der Vorlage für die Anpassung (Schwellen, Richtung, Rundung), für alle Objekte und je Objekt, geerbt je
+// Angabe; eine Wahl am Mieter geht vor, ein abgeschlossenes Anschreiben ändert sich nicht, und Backup bringt sie mit.
+test('#947: Schwellen, Richtung und Rundung der Anpassung je Ebene, eingefroren und im Backup', async () => {
+  const s = await startServer()
+  try {
+    // 40 € bisher, Vorschlag 50 €: eine Erhöhung um 10 €
+    const { tenancy } = await house(s)
+    const propertyId = (await s.api<{ id: string }[]>('/api/properties'))[0]?.id ?? assert.fail('kein Objekt')
+    const rules = async () => (await s.api<LetterTemplates>(`/api/letter-texts?property=${propertyId}`)).adjustRules ?? assert.fail('keine Vorgaben')
+    const adjustment = async () => letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id).adjustment
+    assert.deepEqual(await rules(), { installation: {}, property: {}, effective: { raise: true, lower: true, raiseMinCents: 0, lowerMinCents: 0, stepCents: 100 } })
+    assert.equal((await adjustment()).newCents, 5000)
+
+    // Alle Objekte: Erhöhung erst ab 25 €, also keine Anpassung
+    assert.equal((await send(s, '/api/letter-texts', 'PUT', { texts: {}, adjustRules: { raiseMinCents: 2500 } })).status, 200)
+    assert.deepEqual([(await adjustment()).mode, (await adjustment()).newCents], ['none', null])
+    // Das Objekt weicht ab: ab 5 €, gerundet auf 20 €
+    assert.equal((await send(s, `/api/properties/${propertyId}/letter-texts`, 'PUT', { texts: {}, adjustRules: { raiseMinCents: 500, stepCents: 2000 } })).status, 200)
+    assert.equal((await adjustment()).newCents, 6000)
+    assert.deepEqual((await rules()).effective, { raise: true, lower: true, raiseMinCents: 500, lowerMinCents: 0, stepCents: 2000 })
+    assert.deepEqual((await rules()).installation, { raiseMinCents: 2500 })
+    // Ungültiges wird auf beiden Ebenen mit 400 abgelehnt und nichts gespeichert
+    for (const url of ['/api/letter-texts', `/api/properties/${propertyId}/letter-texts`]) {
+      const res = await send(s, url, 'PUT', { texts: { greeting: 'Neu' }, adjustRules: { stepCents: 300 } })
+      assert.equal(res.status, 400, url)
+      assert.match((await jsonOf<{ error: string }>(res)).error, /rundet/)
+    }
+    assert.equal(letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id).texts.greeting, 'Mit freundlichen Grüßen')
+    // Erhöhungen am Objekt abgeschaltet; die Wahl am Mieter geht vor
+    await send(s, `/api/properties/${propertyId}/letter-texts`, 'PUT', { texts: {}, adjustRules: { raise: false } })
+    assert.equal((await adjustment()).newCents, null)
+    await send(s, `/api/settlement/2025/letters/${tenancy.id}`, 'PUT', { texts: {}, adjustment: { mode: 'suggestion', cents: null } })
+    assert.equal((await adjustment()).newCents, 6000)
+    // `null` am Objekt: es gilt wieder die Vorlage aller Objekte
+    await send(s, `/api/settlement/2025/letters/${tenancy.id}`, 'PUT', { texts: {}, adjustment: null })
+    await send(s, `/api/properties/${propertyId}/letter-texts`, 'PUT', { texts: {}, adjustRules: { raise: null, raiseMinCents: null } })
+    assert.deepEqual((await rules()).property, { stepCents: 2000 })
+    assert.equal((await adjustment()).newCents, null)
+    await send(s, '/api/letter-texts', 'PUT', { texts: {}, adjustRules: { raiseMinCents: null } })
+    const announced = await adjustment()
+    assert.equal(announced.newCents, 6000)
+
+    // Abgeschlossen: neue Vorgaben ändern das Anschreiben nicht
+    const before = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', {})).status, 201)
+    await send(s, '/api/letter-texts', 'PUT', { texts: {}, adjustRules: { raise: false, stepCents: 500 } })
+    await send(s, `/api/properties/${propertyId}/letter-texts`, 'PUT', { texts: {}, adjustRules: { stepCents: 100, raiseMinCents: 5000 } })
+    assert.deepEqual(letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id), before, 'der eingefrorene Brief bleibt')
+
+    // Backup bringt beide Ebenen mit
+    const zip = Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
+    const fresh = await startServer()
+    try {
+      const r = await restore(fresh, zip)
+      assert.equal(r.status, 200, JSON.stringify(r.body))
+      const back = await fresh.api<LetterTemplates>(`/api/letter-texts?property=${propertyId}`)
+      assert.deepEqual([back.adjustRules?.installation, back.adjustRules?.property], [{ raise: false, stepCents: 500 }, { stepCents: 100, raiseMinCents: 5000 }])
+    } finally {
+      fresh.stop()
+    }
+  } finally {
+    s.stop()
+  }
+})
+
+// #947, Durchsicht K4: Nur Vorgaben geändert heißt im Verlauf „Vorgaben zur Anpassung der Vorauszahlung geändert“; mit
+// Texten bleibt der Satz der Texte.
+test('#947, K4: Verlauf nennt eine Änderung nur der Vorgaben so', async () => {
+  const s = await startServer()
+  try {
+    await house(s)
+    const propertyId = (await s.api<{ id: string }[]>('/api/properties'))[0]?.id ?? assert.fail('kein Objekt')
+    const latest = async () => (await jsonOf<{ description: string }[]>(await fetch(`${s.base}/api/journal`)))[0]?.description
+    assert.equal((await send(s, '/api/letter-texts', 'PUT', { texts: {}, adjustRules: { raise: false } })).status, 200)
+    assert.equal(await latest(), 'Vorgaben zur Anpassung der Vorauszahlung geändert')
+    assert.equal((await send(s, `/api/properties/${propertyId}/letter-texts`, 'PUT', { texts: {}, adjustRules: { stepCents: 500 } })).status, 200)
+    assert.equal(await latest(), 'Vorgaben zur Anpassung der Vorauszahlung für das Objekt geändert')
+    assert.equal((await send(s, '/api/letter-texts', 'PUT', { texts: { greeting: 'Gruß' }, adjustRules: { raise: true } })).status, 200)
+    assert.equal(await latest(), 'Texte des Anschreibens geändert')
+  } finally {
+    s.stop()
+  }
+})
+
+// #947, Nachprüfung S-b: Der Grund, aus dem die Vorgabe zurückhielt, steht auch im eingefrorenen Stand und in der Übersicht
+// der abgeschlossenen Abrechnung.
+test('#947, S-b: abgeschlossen nennt „Ergebnis je Mieter“ den Grund aus dem eingefrorenen Brief', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await house(s)
+    assert.equal((await send(s, '/api/letter-texts', 'PUT', { texts: {}, adjustRules: { raise: false } })).status, 200)
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', {})).status, 201)
+    const closed = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
+    assert.equal(closed.adjustment.withheld?.reason, 'raiseOff')
+    const row = (await s.api<SettlementOverview>('/api/settlement-overview?scope=property&period=2025')).parts[0]?.rows[0]
+    assert.deepEqual(row?.settled ? [row.state.kind, row.withheld] : assert.fail('keine Zeile'), ['closed', 'raiseOff'])
+  } finally {
+    s.stop()
+  }
+})

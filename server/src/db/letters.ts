@@ -4,9 +4,9 @@
 // Geschrieben wird wie überall nach Anwesenheit eines Schlüssels: Ein Baustein mit Text setzt ihn, mit
 // `null` entfällt die eigene Zeile (die Ebene darüber gilt), ein fehlender Baustein bleibt, wie er war.
 import { and, eq, inArray, like } from 'drizzle-orm'
-import type { LetterAdjustment, LetterBlock, LetterTexts, TakenStep, TenancyLetter } from '../../../shared/types.ts'
+import type { AdjustRulesLayer, LetterAdjustment, LetterBlock, LetterTexts, TakenStep, TenancyLetter } from '../../../shared/types.ts'
 import type { Executor } from './client.ts'
-import { closedHeatingSettlements, closedSettlements, letterTexts, properties, propertyLetterTexts, tenancyLetterAdjustments, tenancyLetterTakenSteps, tenancyLetterTexts } from './schema.ts'
+import { closedHeatingSettlements, closedSettlements, letterAdjustRules, letterTexts, properties, propertyLetterAdjustRules, propertyLetterTexts, tenancyLetterAdjustments, tenancyLetterTakenSteps, tenancyLetterTexts } from './schema.ts'
 import { andList } from '../../../shared/wording.ts'
 
 export type TextChanges = Partial<Record<LetterBlock, string | null>>
@@ -38,6 +38,41 @@ export async function savePropertyLetterTexts(db: Executor, propertyId: string, 
 // „Anschreiben mitdrucken“ am Objekt (Teil 2); `null` heißt „wie in den Einstellungen“.
 export async function savePropertyPrintLetter(db: Executor, propertyId: string, printLetter: boolean | null): Promise<void> {
   await db.update(properties).set({ printLetter }).where(eq(properties.id, propertyId))
+}
+
+// #947: Vorgaben der Anpassung je Ebene (shared/adjustRules.ts). Gelesen werden nur gesetzte Angaben, `null` fehlt.
+type AdjustRuleRow = { raise: boolean | null, lower: boolean | null, raiseMinCents: number | null, lowerMinCents: number | null, stepCents: number | null }
+const ADJUST_RULE_KEYS = ['raise', 'lower', 'raiseMinCents', 'lowerMinCents', 'stepCents'] as const
+const asRules = (row: AdjustRuleRow | undefined): AdjustRulesLayer =>
+  Object.fromEntries(ADJUST_RULE_KEYS.flatMap((k) => (row?.[k] == null ? [] : [[k, row[k]]])))
+// Was nach den Änderungen gilt: ein Schlüssel mit Wert setzt, `null` nimmt weg, ein fehlender bleibt.
+const mergedRules = (row: AdjustRuleRow | undefined, changes: AdjustRulesLayer): AdjustRuleRow =>
+  Object.fromEntries(ADJUST_RULE_KEYS.map((k) => [k, Object.hasOwn(changes, k) ? changes[k] ?? null : row?.[k] ?? null])) as AdjustRuleRow
+const emptyRules = (r: AdjustRuleRow): boolean => ADJUST_RULE_KEYS.every((k) => r[k] === null)
+
+export async function readInstallationAdjustRules(db: Executor): Promise<AdjustRulesLayer> {
+  const [row] = await db.select().from(letterAdjustRules)
+  return asRules(row)
+}
+
+export async function readPropertyAdjustRules(db: Executor, propertyId: string): Promise<AdjustRulesLayer> {
+  const [row] = await db.select().from(propertyLetterAdjustRules).where(eq(propertyLetterAdjustRules.propertyId, propertyId))
+  return asRules(row)
+}
+
+// Ohne jede Angabe fällt die Zeile weg: dann gilt die Ebene darüber, wie ohne Zeile.
+export async function saveInstallationAdjustRules(db: Executor, changes: AdjustRulesLayer): Promise<void> {
+  const [row] = await db.select().from(letterAdjustRules)
+  const next = mergedRules(row, changes)
+  if (emptyRules(next)) await db.delete(letterAdjustRules)
+  else await db.insert(letterAdjustRules).values({ id: 1, ...next }).onConflictDoUpdate({ target: letterAdjustRules.id, set: next })
+}
+
+export async function savePropertyAdjustRules(db: Executor, propertyId: string, changes: AdjustRulesLayer): Promise<void> {
+  const [row] = await db.select().from(propertyLetterAdjustRules).where(eq(propertyLetterAdjustRules.propertyId, propertyId))
+  const next = mergedRules(row, changes)
+  if (emptyRules(next)) await db.delete(propertyLetterAdjustRules).where(eq(propertyLetterAdjustRules.propertyId, propertyId))
+  else await db.insert(propertyLetterAdjustRules).values({ propertyId, ...next }).onConflictDoUpdate({ target: propertyLetterAdjustRules.propertyId, set: next })
 }
 
 // Je Mietverhältnis, was es für diese Abrechnung (`doc`) abweichend festgelegt hat; wer nichts hat, fehlt.

@@ -143,7 +143,13 @@ Kurzfassung steht im [README](../README.md#funktionen).
 6. **Abrechnung**: Pro Mieter die fertige Abrechnung mit Kostenaufstellung, Umlageschlüssel,
    Vorauszahlungen, Saldo, Zahlungsaufforderung (Vermieter, IBAN und Frist aus den Einstellungen
    oder abweichend am Objekt),
-   §35a-Bescheinigung und Vorschlag zur Vorauszahlungsanpassung (§560 BGB). Hast du viele kleine Rechnungen derselben
+   §35a-Bescheinigung und Vorschlag zur Vorauszahlungsanpassung (§560 BGB). In der Vorlage des Anschreibens (für alle
+   Objekte und abweichend je Objekt) legst du fest, ob der Brief Erhöhungen und Senkungen überhaupt vorschlägt, ab
+   welchem Betrag im Monat jeweils und auf welchen Schritt der Vorschlag gerundet wird (1, 5, 10, 20 oder 50 €); darunter
+   kündigt er keine Anpassung an. Maßgeblich ist der gerundete Vorschlag; brächte das Runden ihn auf 0 € oder über die
+   bisherige Vorauszahlung hinweg, bleibt er auf volle Euro gerundet; landet er genau auf ihr, kündigt der Brief nichts an. Die Tabelle der Abrechnung und „Ergebnis je Mieter“
+   nennen den Grund, wenn die Vorlage zurückhält. § 560 Abs. 4 BGB sagt „kann“: Anpassen ist ein Recht, keine Pflicht. Ohne Angabe
+   schlägt er jede Änderung vor, auf volle Euro gerundet; eine Wahl am einzelnen Mieter geht immer vor. Hast du viele kleine Rechnungen derselben
    Kostenart, fasst der Schalter **„Positionen gleicher Kostenart in der Abrechnung zusammenfassen“** am Objekt sie in
    der Aufstellung zu einer Zeile zusammen, wenn Umlageschlüssel und Verteilung gleich sind (BGH VIII ZR 93/15, Rn. 17
    und 21); „Sonstige Betriebskosten“, Heizung und Warmwasser, Abzüge und Gutschriften sowie Rechnungen für einen
@@ -186,7 +192,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Anschreiben, mit Summen am Ende (je Objekt und insgesamt). Sie zeigt die Zahlen der Abrechnung, bei einer
    abgeschlossenen den eingefrorenen Stand, und nennt je Objekt, ob sie Entwurf, abgeschlossen oder versendet ist. Du
    druckst sie auf A4 (Kopf mit Vermieter, Objekt, Abrechnungsjahr und Stand) oder lädst sie als CSV für eine
-   Tabellenkalkulation; die Spalten der Datei stehen in [Daten & Backup](daten-backup.md#exporte-und-ihre-form).
+   Tabellenkalkulation. Mit **„Zeigen“** beschränkst du sie auf „Nur Guthaben“ oder „Nur Nachzahlungen“, mit eigener
+   Summe; Druck und Datei zeigen dann dasselbe; die Spalten der Datei stehen in [Daten & Backup](daten-backup.md#exporte-und-ihre-form).
    Oben auf der Seite steht unter „Zu prüfen“, was die Abrechnung falsch machen würde (Fehler und Warnungen), darunter das
    Ergebnis je Mieter und danach die Hinweise.
    Nimmt ein Fehler Kosten aus der Verteilung (etwa ein Heizkostenverteiler ohne Bewertungsfaktor), stehen sie beim

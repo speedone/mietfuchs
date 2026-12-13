@@ -3,6 +3,8 @@
 // Die Übersicht rechnet nichts: Kosten, Vorauszahlungen und Ergebnis stehen in der Abrechnung (bei einer abgeschlossenen im
 // eingefrorenen Stand), die neue Vorauszahlung im Anschreiben.
 
+import type { AdjustWithheld } from './types.ts'
+
 // Entwurf, abgeschlossen oder versendet: der Stand einer Abrechnung.
 export type OverviewState = { kind: 'draft' } | { kind: 'closed'; closedAt: string } | { kind: 'sent'; closedAt: string; sentAt: string }
 
@@ -70,6 +72,9 @@ export type OverviewSettledRow = {
   // Regel wie das Anschreiben). `null` bei einer abgeschlossenen: Das Ende steht nur als Tatsache da, denn es kann nach dem
   // Abschluss eingetragen worden sein; über den zugestellten Brief sagt es dann nichts. Fehlt, wo es nichts zu sagen gibt.
   endNote?: { end: string; before: string | null }
+  // #947, Durchsicht S1: Die Vorgabe der Vorlage hält den Vorschlag zurück (`adjustment` ist dann 'none'); der Grund aus dem
+  // Brief (`StatementLetter.adjustment.withheld`). Fehlt sonst.
+  withheld?: AdjustWithheld
   // Umsatzsteuer (#316, S1-6c, Spezifikation 5.8 Nr. 4): nur bei einem Mieter mit Umsatzsteuer (`Statement.charge`); dann ist
   // `costsCents` = netto + steuerfrei + Umsatzsteuer (`charge.costsCents`). Vorauszahlungen und Ergebnis netto und Steuer
   // über die ganze Vorauszahlung (vereinnahmt und offen), so dass netto + Steuer = `prepaymentCents` bzw. `balanceCents`.
@@ -105,8 +110,14 @@ export type OverviewPart = {
   deviation: string | null
 }
 
+// #947: nur Mieter mit Guthaben bzw. mit Nachzahlung; Zeilen ohne Ergebnis (laufend, ausgeglichen, ohne Abrechnung) fallen weg.
+export type OverviewResultFilter = 'credit' | 'backPayment'
+export const OVERVIEW_RESULT_FILTERS: readonly OverviewResultFilter[] = ['credit', 'backPayment']
+
 export type SettlementOverview = {
   scope: 'property' | 'all'
+  // #947: gefiltert nach Guthaben bzw. Nachzahlung; fehlt ohne Filter
+  result?: OverviewResultFilter
   // Das Abrechnungsjahr: das Jahr, in dem der Zeitraum beginnt.
   year: number
   parts: OverviewPart[]

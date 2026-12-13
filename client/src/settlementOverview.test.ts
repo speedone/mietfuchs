@@ -1,7 +1,7 @@
 // Die Ordnung der Seite Abrechnung: „Zu prüfen“, die Tabelle je Mieter und das Blättern in der Vorschau, ohne DOM.
 import { expect, test } from 'vitest'
 import type { NotSettled, Notice, Statement } from './types'
-import { alreadyAppliesNote, announcedAdjustment, checkList, checkZones, endsBeforeNote, hintSummary, isQuietHint, neighbors, noticeHeadline, prepaymentBasisNote, resultText, tenantResult, tenantRows, carryNote, notePlain, type NotePart } from './settlementOverview'
+import { withheldLetterNote, alreadyAppliesNote, announcedAdjustment, checkList, checkZones, endsBeforeNote, hintSummary, isQuietHint, neighbors, noticeHeadline, prepaymentBasisNote, resultText, tenantResult, tenantRows, carryNote, notePlain, type NotePart } from './settlementOverview'
 import { DEFAULT_LETTER_TEXTS, buildLetter, type LetterFacts } from '../../shared/letter.ts'
 import samplesRaw from './testing/noticeSamples.json?raw'
 
@@ -232,4 +232,15 @@ test('USt: Brief kündigt netto an: „192,00 € zuzüglich Umsatzsteuer“', (
   const net = { ...l, adjustment: { ...l.adjustment, basis: 'net' as const } }
   expect(plainText(announcedAdjustment(net, 13200))).toBe('Brief kündigt an: Vorauszahlung 192,00 € zuzüglich Umsatzsteuer ab Januar 2027')
   expect(plainText(announcedAdjustment(l, 13200))).toBe('Brief kündigt an: Vorauszahlung 192,00 € ab Januar 2027')
+})
+
+// #947, Durchsicht S1: Hält die Vorgabe der Vorlage den Vorschlag zurück, sagt die Zeile der Seite Abrechnung warum.
+test('#947, S1: withheldLetterNote nennt den Grund aus dem Brief, sonst nichts', () => {
+  const letter = (withheld?: { reason: 'raiseBelow' | 'lowerOff', suggestedCents: number, beforeCents: number, minCents: number }) =>
+    ({ adjustment: { mode: 'none' as const, newCents: null, ...(withheld ? { withheld } : {}) } })
+  expect(withheldLetterNote(letter({ reason: 'raiseBelow', suggestedCents: 4300, beforeCents: 4000, minCents: 500 }))).toBe('Brief kündigt keine Anpassung an: unter der Schwelle der Vorlage')
+  expect(withheldLetterNote(letter({ reason: 'lowerOff', suggestedCents: 3500, beforeCents: 4000, minCents: 0 }))).toBe('Brief kündigt keine Anpassung an: die Vorlage schlägt keine Senkungen vor')
+  expect(withheldLetterNote(letter())).toBeNull()
+  // #760: vorläufig kündigt der Brief ohnehin nichts an
+  expect(withheldLetterNote(letter({ reason: 'lowerOff', suggestedCents: 3500, beforeCents: 4000, minCents: 0 }), { costItemIds: [], tenancyIds: [] } as never)).toBeNull()
 })

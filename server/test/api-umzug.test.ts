@@ -428,11 +428,10 @@ test('Vermerk: ein umgezogener Ordner öffnet nur lesend, Schreibrouten sagen wa
 // dort zu Recht nicht läuft. Gezeigt wird jetzt eine Kopie außerhalb des Ordners; der Ordner selbst bleibt, wie er ist,
 // auch eine Datenbank wird darin nicht migriert.
 // Der letzte Schritt der Kette (Index im Journal) und wie seine Wirkung zurückgenommen wird; siehe den Test darunter.
-const LAST_STEP_INDEX = 141
-// Der letzte Schritt (0141, Zahlungsweg, #945) baut die drei Tabellen der Texte des Anschreibens neu (lässt sich erneut
-// anwenden) und fügt `tenancies.payment_method` an; erneut angewandt scheiterte er an der vorhandenen Spalte, deshalb nimmt
-// `undoLastStep` sie zurück.
-const undoLastStep = (db: { exec: (sql: string) => void }): void => { db.exec('ALTER TABLE tenancies DROP COLUMN payment_method') }
+const LAST_STEP_INDEX = 142
+// Der letzte Schritt (0142, Vorgaben der Anpassung, #947) legt zwei Tabellen an; erneut angewandt scheiterte er an den
+// vorhandenen, deshalb nimmt `undoLastStep` sie zurück.
+const undoLastStep = (db: { exec: (sql: string) => void }): void => { db.exec('DROP TABLE property_letter_adjust_rules; DROP TABLE letter_adjust_rules') }
 
 test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner etwas ändert', async () => {
   for (const kind of ['json', 'database'] as const) {
@@ -441,7 +440,7 @@ test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner e
     if (kind === 'database') {
       // Eine Datenbank aus einer früheren Fassung: Der letzte Schritt der Kette fehlt noch, Marke und Wirkung. Fügt ein
       // neuer letzter Schritt eine Spalte an, scheiterte er sonst an der schon vorhandenen; seine Wirkung nimmt
-      // `undoLastStep` zurück (heute 0141_zahlungsweg: die Spalte `tenancies.payment_method`).
+      // `undoLastStep` zurück (heute 0142_anpassung_vorgaben: die beiden Tabellen der Vorgaben).
       const { DatabaseSync } = await import('node:sqlite')
       const db = new DatabaseSync(path.join(old.data, 'mietfuchs.sqlite'))
       const last = db.prepare('SELECT max(id) AS id FROM __drizzle_migrations').get()

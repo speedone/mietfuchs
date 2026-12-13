@@ -7,10 +7,10 @@ import { DEFAULT_LETTER_TEXTS } from '../../shared/letter.ts'
 import type { OverviewRow, OverviewSettledRow, OverviewState } from '../../shared/tenantOverview.ts'
 import {
   openCaveat, CSV_ABRECHNUNG, CSV_ANPASSUNG, CSV_STAND, CSV_UMFASST, frozenOverviewOf, mergeRows, operatingRows, overviewCsv, overviewFilename, overviewOf, overviewPart, OVERVIEW_CSV_HEADER,
-  reasonCodeOf, settledRow, sumsOf, type RowContext, type StatementFields,
+  reasonCodeOf, settledRow, sumsOf, filterOverview, type RowContext, type StatementFields,
 } from '../src/tenantOverview.ts'
 import { heatingChoices } from '../../shared/heatingPeriod.ts'
-import { FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../src/frozenStand.ts'
+import { FROZEN_EXTRACT_PATHS, FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../src/frozenStand.ts'
 
 const statement = (balanceCents: number, over: Partial<StatementFields> = {}): StatementFields => ({
   tenancyId: 't1', tenantName: 'Erika Mustermann', unitName: 'EG', periodStart: '2025-01-01', periodEnd: '2025-12-31', totalShareCents: 60000, prepaymentCents: 60000 + balanceCents, balanceCents, ...over,
@@ -241,4 +241,54 @@ test('#762 Punkt 4: Ende vor der neuen Vorauszahlung: offen mit Grund, abgeschlo
   // Die Datei nennt es im Hinweis.
   const csv = overviewCsv(overviewOf('property', 2025, [overviewPart({ id: 'p', name: 'Haus' }, { key: '2025-01', from: '2025-01-01', to: '2025-12-31', label: '2025' }, DRAFT, [open])]))
   assert.match(csv, /Mietverhältnis endet am 30\.04\.2026, vor Mai 2026; keine Anpassung angekündigt/)
+})
+
+// #947 Punkt 3: Guthaben und Nachzahlung getrennt. Der Filter nimmt nur Zeilen mit diesem Ergebnis, Summen und Datei folgen.
+test('#947: Filter „nur Guthaben“ bzw. „nur Nachzahlungen“ mit eigenen Summen, auch in der Datei', () => {
+  const rows: OverviewRow[] = [
+    settledRow(statement(5000, { tenancyId: 'a', tenantName: 'Anna' }), undefined, ctx()),
+    settledRow(statement(-3000, { tenancyId: 'b', tenantName: 'Bernd' }), undefined, ctx()),
+    settledRow(statement(0, { tenancyId: 'c', tenantName: 'Clara' }), undefined, ctx()),
+    // laufend: kein Ergebnis, in keinem Filter
+    settledRow(statement(-2000, { tenancyId: 'd', tenantName: 'Dora' }), undefined, ctx({ today: '2025-06-01', periodEnd: '2025-12-31' })),
+    { settled: false, tenancyId: 'e', tenantName: 'Emil', unitName: 'OG', reasonCode: 'Pauschale', reason: 'Pauschale' },
+  ]
+  const all = overviewOf('property', 2025, [overviewPart({ id: 'p', name: 'Haus' }, { key: '2025', from: '2025-01-01', to: '2025-12-31', label: '2025' }, DRAFT, rows)])
+  const credit = filterOverview(all, 'credit')
+  assert.equal(credit.result, 'credit')
+  assert.deepEqual(credit.parts[0]?.rows.map((r) => r.tenantName), ['Anna'])
+  assert.deepEqual([credit.sums.total.count, credit.sums.total.creditCents, credit.sums.total.backPaymentCents], [1, 5000, 0])
+  const back = filterOverview(all, 'backPayment')
+  assert.deepEqual(back.parts[0]?.rows.map((r) => r.tenantName), ['Bernd'])
+  assert.deepEqual([back.sums.total.count, back.sums.total.backPaymentCents, back.sums.total.balanceCents], [1, 3000, -3000])
+  const csv = overviewCsv(back)
+  assert.match(csv, /Bernd/)
+  assert.doesNotMatch(csv, /Anna|Clara|Dora|Emil/)
+  assert.match(overviewFilename(back, 'Haus'), /nachzahlungen/)
+  assert.match(overviewFilename(credit, 'Haus'), /guthaben/)
+  // Ohne Filter alles wie bisher
+  assert.equal(all.result, undefined)
+  assert.doesNotMatch(overviewFilename(all, 'Haus'), /guthaben|nachzahlungen/)
+})
+
+// #947, Durchsicht S1: Hält die Vorgabe der Vorlage den Vorschlag zurück, nennt die Zeile den Grund, auch in der Datei und
+// aus dem eingefrorenen Stand.
+test('#947, S1: Zeile, Datei und Leser des Stands nennen den Grund, wenn die Vorgabe zurückhält', () => {
+  const withheld = { reason: 'lowerOff' as const, suggestedCents: 3500, beforeCents: 4000, minCents: 0 }
+  const r = settled(settledRow(statement(5000), letter({ mode: 'none', newCents: null, withheld }), ctx()))
+  assert.deepEqual([r.adjustment, r.withheld], ['none', 'lowerOff'])
+  assert.match(overviewCsv(overviewOf('property', 2025, [overviewPart({ id: 'p', name: 'Haus' }, { key: '2025', from: '2025-01-01', to: '2025-12-31', label: '2025' }, DRAFT, [r])])),
+    /Brief kündigt keine Anpassung an: die Vorlage schlägt keine Senkungen vor/)
+  assert.equal(settledRow(statement(5000), letter({ mode: 'none', newCents: null }), ctx()).withheld, undefined)
+  const frozen = frozenOverviewOf(stand({ letters: { t1: letter({ mode: 'none', newCents: null, withheld: { ...withheld, reason: 'raiseBelow' } }) } }))
+  if ('problem' in frozen) return assert.fail(frozen.problem)
+  assert.equal(frozen.letters.t1?.adjustment.withheld?.reason, 'raiseBelow')
+})
+
+// #947, Nachprüfung S-b: Was der Leser der Übersicht aus dem Stand liest, steht im Auszug des Speicherformats.
+test('#947, S-b: `adjustment.withheld` gehört zum Auszug des eingefrorenen Stands', () => {
+  const paths: readonly string[] = FROZEN_EXTRACT_PATHS
+  for (const p of ['withheld', 'withheld.reason', 'withheld.suggestedCents', 'withheld.beforeCents', 'withheld.minCents']) {
+    assert.ok(paths.includes(`letters.*.adjustment.${p}`), p)
+  }
 })

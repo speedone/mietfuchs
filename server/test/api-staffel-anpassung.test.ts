@@ -466,3 +466,28 @@ test('#762 M3: früherer Abschluss nicht versendet: die Warnung bleibt', async (
     s.stop()
   }
 })
+
+// #947, Durchsicht M1: Eine übernommene Anpassung steht in der Staffel. Ändern sich danach die Vorgaben der Vorlage
+// (Erhöhungen aus oder eine Schwelle darüber) und wird die Abrechnung wieder geöffnet, kündigt der Brief die übernommene
+// Anpassung weiter an; Schwelle und Richtung gelten nur für Vorschläge, die noch nicht in der Staffel stehen.
+for (const [name, rules] of [['Erhöhungen aus', { raise: false }], ['Schwelle darüber', { raiseMinCents: 5000 }]] as const) {
+  test(`#947, M1: übernommene Anpassung bleibt nach Wiederöffnen angekündigt (${name})`, async () => {
+    const s = await start()
+    try {
+      const t = await house(s)
+      assert.equal((await send(s, '/api/settlement/2025/close', 'POST', { sentAt: '2026-03-10' })).status, 201)
+      const p = await plan(s)
+      const taken = p.items[0] ?? assert.fail('nichts zu übernehmen')
+      assert.equal((await send(s, '/api/settlement/2025/prepayment-steps', 'POST', { tenancyIds: [t.id], token: p.token })).status, 200)
+      assert.equal((await send(s, '/api/letter-texts', 'PUT', { texts: {}, adjustRules: rules })).status, 200)
+      assert.equal((await send(s, '/api/settlement/2025/close', 'DELETE')).status, 200)
+      const live = await s.api<Settlement>('/api/settlement/2025')
+      const l = live.letters?.[t.id] ?? assert.fail('kein Anschreiben')
+      assert.deepEqual([l.adjustment.mode, l.adjustment.newCents, l.adjustment.from], ['suggestion', taken.cents, taken.from])
+      assert.equal(l.adjustment.withheld, undefined)
+      assert.deepEqual(live.takenConflicts ?? [], [])
+    } finally {
+      s.stop()
+    }
+  })
+}

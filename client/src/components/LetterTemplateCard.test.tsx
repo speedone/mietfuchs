@@ -56,3 +56,14 @@ test('Teil 2: „Anschreiben mitdrucken“ als Vorgabe der Installation, gesende
   await waitFor(() => expect(puts).toHaveLength(1), SLOW)
   expect(puts[0]).toEqual({ url: '/api/letter-texts', body: { texts: {}, printLetter: false } })
 })
+
+// #947, Durchsicht K5: Ohne eigene Texte sagt die Karte, dass die Texte die von Mietfuchs sind, ohne den eigenen Vorgaben zu
+// widersprechen, die daneben stehen.
+test('#947, K5: die Karte trennt Texte und Vorgaben der Anpassung', async () => {
+  const templates: LetterTemplates = { defaults: DEFAULT_LETTER_TEXTS, installation: {}, property: null, adjustDefault: 'suggestion', adjustRules: { installation: { raise: false }, property: null, effective: { raise: false, lower: true, raiseMinCents: 0, lowerMinCents: 0, stepCents: 500 } } }
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify(templates), { status: 200, headers: { 'content-type': 'application/json' } }))
+  render(<UIProvider><LetterTemplateCard reload={async () => {}} /></UIProvider>)
+  const text = (await screen.findByText(/Die Texte sind die von Mietfuchs\./, {}, SLOW)).textContent?.replace(/ /g, ' ') ?? ''
+  expect(text).toContain('keine Erhöhungen, jede Senkung, gerundet auf 5,00 €')
+  expect(screen.queryByText(/Es gelten die Vorgaben von Mietfuchs/)).toBeNull()
+})

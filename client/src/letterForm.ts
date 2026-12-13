@@ -1,6 +1,7 @@
 // Das Bearbeiten des Anschreibens (#415), ohne DOM prüfbar: welche Texte eine Ebene selbst führt, was
 // beim Speichern geschickt wird, und was die Prüfung meldet. Die Prüfung der Platzhalter ist dieselbe
 // wie beim Server (`templateProblems` in shared/letter.ts); was hier durchgeht, lehnt er nicht ab.
+import type { AdjustRulesDraft, AdjustRulesFieldKey } from './adjustRulesForm'
 import type { LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts } from './types'
 import { blockLabel, DEFAULT_LETTER_TEXTS, LETTER_BLOCK_IDS, resolveTemplate, templateProblems, unmaskLetterText } from '../../shared/letter.ts'
 import { fmtEuro, parseEuro } from './api'
@@ -9,7 +10,7 @@ import { andList } from '../../shared/wording.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
 
 export type LetterLevel = 'installation' | 'property' | 'tenancy'
-export type LetterFieldKey = LetterBlock | 'customCents' | 'customHeatingCents' | 'adjustFrom'
+export type LetterFieldKey = LetterBlock | 'customCents' | 'customHeatingCents' | 'adjustFrom' | AdjustRulesFieldKey
 
 // Je Baustein der eigene Text dieser Ebene oder `null`, wenn die Ebene darüber gilt.
 export type OwnTexts = Record<LetterBlock, string | null>
@@ -26,6 +27,8 @@ export type LetterDraft = {
   adjustFrom?: string | null
   // Teil 2: „Anschreiben mitdrucken“ der Ebene; `null` am Objekt heißt „wie die Vorgabe“.
   printLetter?: boolean | null
+  // #947: Vorgaben der Anpassung (alle Objekte, Objekt), adjustRulesForm.ts
+  rules?: AdjustRulesDraft
 }
 
 export const ownOf = (texts: LetterTexts | null | undefined): OwnTexts =>

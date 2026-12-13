@@ -20,6 +20,8 @@ import {
   adjustFromHint, CREDIT_MOVED_OUT_HINT, creditMovedOutHint, customCentsOf, customHeatingCentsOf, monthlessAdjustTexts, splitlessAdjustTexts, draftNewCents, insertField, letterProblems, ownOf, previewOf, salutationHint, setText, shownText, textChanges,
   type LetterDraft, type LetterFieldKey, type LetterLevel,
 } from '../letterForm'
+import { adjustRulesBody, adjustRulesDraftOf, adjustRulesProblems, directionOptions, stepOptions, type DirectionChoice } from '../adjustRulesForm'
+import type { AdjustRules, AdjustRulesLayer } from '../../../shared/types.ts'
 
 export type LetterSave = {
   texts: Partial<Record<LetterBlock, string | null>>
@@ -27,6 +29,8 @@ export type LetterSave = {
   adjust?: { mode: LetterAdjustmentMode, cents: number | null, from?: string | null, heatingCents?: number } | null
   // Teil 2: „Anschreiben mitdrucken“, nur wenn es sich geändert hat; am Objekt heißt `null` „wie die Vorgabe“.
   printLetter?: boolean | null
+  // #947: die Vorgaben der Anpassung dieser Ebene, nur wenn sie sich geändert haben; `null` je Angabe heißt „Ebene darüber“.
+  rules?: AdjustRulesLayer
 }
 
 type Props = {
@@ -44,12 +48,15 @@ type Props = {
   // `beforeAt` (#762): das „bisher“ des Briefs zu einem Monat der Anpassung und dem neuen Betrag samt Teil
   // (`prepaymentBeforeAt`), für Vorschau und Satz zu den Teilen; `differs: false` heißt, der Brief kündigt nichts an.
   // `end` (#762): das Ende des Mietverhältnisses; endet es vor dem Monat, kündigt der Brief nichts an (`endsBeforeHint`).
-  adjust?: { mode: LetterAdjustmentMode, cents: number | null, suggestedCents?: number, own?: boolean, defaultMode?: LetterAdjustmentMode, from?: string | null, defaultFrom?: string, currentAt?: (month: string) => number | null, periodTo?: string, beforeAt?: (month: string, target: { cents: number, heatingCents: number | null } | null) => { cents: number, heatingCents: number, differs: boolean } | null, end?: string | null, split?: SplitInfo }
+  adjust?: { mode: LetterAdjustmentMode, cents: number | null, suggestedCents?: number, own?: boolean, defaultMode?: LetterAdjustmentMode, from?: string | null, defaultFrom?: string, currentAt?: (month: string) => number | null, periodTo?: string, beforeAt?: (month: string, target: { cents: number, heatingCents: number | null } | null) => { cents: number, heatingCents: number, differs: boolean } | null, end?: string | null, split?: SplitInfo, withheld?: string | null }
   // Mieter: welche Bausteine sein Anschreiben zeigt; die übrigen tragen „erscheint hier nicht“
   shown?: readonly LetterBlock[]
   // Teil 2: „Anschreiben mitdrucken“. Installation: ja oder nein (`base` fehlt); Objekt: wie die Vorgabe (`null`,
   // `base` ist die Vorgabe der Einstellungen), ja oder nein. Fehlt es, fragt das Fenster nicht (Mieter).
   printLetter?: { value: boolean | null, base?: boolean }
+  // #947: Vorgaben der Anpassung (alle Objekte, Objekt): was diese Ebene festlegt (`own`) und was ohne sie gilt (`inherited`:
+  // bei allen Objekten die Vorgaben von Mietfuchs, am Objekt die Vorlage aller Objekte). Fehlt es, fragt das Fenster nicht.
+  rules?: { own: AdjustRulesLayer, inherited: AdjustRules }
   // #691: Das Mietverhältnis ist beendet; ein eigener Text des Mieters zum Guthaben druckt dann als „Guthaben nach dem
   // Auszug“ (`movedOutTexts`, dieselbe Regel wie der Brief)
   ended?: boolean
@@ -78,8 +85,9 @@ const centsText = (cents: number | null): string => (cents === null ? '' : (cent
 
 const PRINT_CHOICES = [{ id: 'inherit', value: null }, { id: 'yes', value: true }, { id: 'no', value: false }] as const
 
-export default function LetterDrawer({ open, level, title, intro, base, own, values, adjust, shown, printLetter, salutations, ended = false, vatFields = false, onClose, onSave }: Props) {
-  const initial = (): LetterDraft => ({ own: ownOf(own), adjust: adjust?.mode ?? 'none', adjustOwn: adjust?.own ?? true, customCents: centsText(adjust?.cents ?? null), customHeatingCents: centsText(adjust?.split?.heatingCents ?? null), adjustFrom: adjust?.from ?? null, printLetter: printLetter?.value ?? null })
+export default function LetterDrawer({ open, level, title, intro, base, own, values, adjust, shown, printLetter, rules, salutations, ended = false, vatFields = false, onClose, onSave }: Props) {
+  const rulesLevel = level === 'property' ? 'property' : 'installation'
+  const initial = (): LetterDraft => ({ own: ownOf(own), adjust: adjust?.mode ?? 'none', adjustOwn: adjust?.own ?? true, customCents: centsText(adjust?.cents ?? null), customHeatingCents: centsText(adjust?.split?.heatingCents ?? null), adjustFrom: adjust?.from ?? null, printLetter: printLetter?.value ?? null, ...(rules ? { rules: adjustRulesDraftOf(rules.own, rulesLevel) } : {}) })
   const [draft, setDraft] = useState<LetterDraft>(initial)
   // Beim Öffnen der gespeicherte Stand; ein offenes Fenster behält seine Eingaben.
   useEffect(() => { if (open) setDraft(initial()) }, [open])
@@ -129,7 +137,7 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
 
   function save() {
     void run(async () => {
-      const problems = letterProblems(draft, base, level, { split: !!splitNow, coversWater: adjust?.split?.coversWater === true })
+      const problems = [...letterProblems(draft, base, level, { split: !!splitNow, coversWater: adjust?.split?.coversWater === true }), ...(draft.rules ? adjustRulesProblems(draft.rules) : [])]
       if (problems.length > 0) {
         errors.report(problems)
         return
@@ -143,8 +151,11 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
         : savedOwn)
       const adjustSave = draft.adjustOwn ? { mode: draft.adjust, cents, from, ...(heatingCents === null ? {} : { heatingCents }) } : null
       const printChanged = printLetter !== undefined && (draft.printLetter ?? null) !== printLetter.value
+      // #947: verglichen wird der Rumpf, also was gespeichert würde, mit dem des gespeicherten Stands
+      const rulesSave = rules && draft.rules ? adjustRulesBody(draft.rules) : null
+      const rulesChanged = rules !== undefined && rulesSave !== null && JSON.stringify(rulesSave) !== JSON.stringify(adjustRulesBody(adjustRulesDraftOf(rules.own, rulesLevel)))
       try {
-        await onSave({ texts: textChanges(ownOf(own), draft.own), ...(adjustChanged ? { adjust: adjustSave } : {}), ...(printChanged ? { printLetter: draft.printLetter ?? null } : {}) })
+        await onSave({ texts: textChanges(ownOf(own), draft.own), ...(adjustChanged ? { adjust: adjustSave } : {}), ...(printChanged ? { printLetter: draft.printLetter ?? null } : {}), ...(rulesChanged && rulesSave ? { rules: rulesSave } : {}) })
       } catch (e) {
         errors.set(`Nicht gespeichert: ${errorText(e)}`)
       }
@@ -235,6 +246,7 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
             onChange={(v) => setDraft((d) => ({ ...d, adjustFrom: v === adjust?.defaultFrom ? null : v, adjustOwn: true }))}
           />
         )}
+        {level === 'tenancy' && !draft.adjustOwn && adjust?.withheld && <NoticeBox level="hint" action={adjust.withheld} />}
         {fromHint && <NoticeBox level="hint" action={fromHint} />}
         {sameHint && <NoticeBox level="hint" action={sameHint} />}
         {endsHint && <NoticeBox level="warning" action={endsHint} />}
@@ -244,6 +256,7 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
           </button>
         )}
       </fieldset>}
+      {rules && draft.rules && <AdjustRulesFields level={rulesLevel} draft={draft.rules} inherited={rules.inherited} errors={errors} onChange={(next) => setDraft((d) => (d.rules ? { ...d, rules: { ...d.rules, ...next } } : d))} />}
       {/* K3 der Durchsicht zu PR #435: auf jeder Ebene, auch ohne Auswahl der Anpassung (Objekt) */}
       {lacksSplit && <NoticeBox level="hint" action={`Ihr Text zur Anpassung nennt die Teile für ${secondPrepaymentLabel(adjust?.split?.coversWater, 'short')} und übrige Nebenkosten nicht. Mit dem Platzhalter {Aufteilung} steht im Brief, um wie viel sich jede der beiden Vorauszahlungen ändert.`} />}
       {lacksMonth && <NoticeBox level="hint" action={`Ihr Text zur Anpassung nennt den Monat nicht. Mit dem Platzhalter {AnpassungAb} steht ${level === 'tenancy' && /^\d{4}-\d{2}$/.test(shownFrom) ? monthLabel(shownFrom) : 'der Monat'} im Brief, und „In die Staffel übernehmen“ nimmt nach dem Abschluss denselben Monat.`} />}
@@ -294,5 +307,52 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
         )
       })}
     </Drawer>
+  )
+}
+
+// #947: Schwellen, Richtung und Rundung des Vorschlags; gelten, solange am Mieter nichts gewählt ist.
+function AdjustRulesFields({ level, draft, inherited, errors, onChange }: {
+  level: 'installation' | 'property'
+  draft: NonNullable<LetterDraft['rules']>
+  inherited: AdjustRules
+  errors: ReturnType<typeof useFormError<LetterFieldKey>>
+  onChange: (next: Partial<NonNullable<LetterDraft['rules']>>) => void
+}) {
+  const above = level === 'property' ? 'wie in der Vorlage' : 'Vorgabe von Mietfuchs'
+  const minPlaceholder = (cents: number) => (level === 'property' ? `wie in der Vorlage: ${fmtEuro(cents)}` : 'jede')
+  return (
+    <fieldset className="no-connection">
+      <legend className="field-legend">Wann der Vorschlag angekündigt wird</legend>
+      <p className="muted text-s m-0">
+        Nach § 560 Abs. 4 BGB „kann“ jede Vertragspartei nach einer Abrechnung die Vorauszahlung anpassen; eine Pflicht dazu
+        gibt es nicht. Deshalb dürfen Sie Erhöhungen oder Senkungen ganz auslassen oder erst ab einem Betrag vorschlagen.
+        Darunter kündigt das Anschreiben keine Anpassung an. Eine Wahl am einzelnen Mieter geht vor.
+      </p>
+      <div className="field-grid">
+        <Field label="Erhöhungen vorschlagen" width="m">
+          <select value={draft.raise} onChange={(e) => onChange({ raise: e.target.value as DirectionChoice })}>
+            {directionOptions(level, inherited.raise).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </Field>
+        <Field label="Erhöhung erst ab (€ im Monat)" width="s" hint={`Leer: ${level === 'property' ? above : 'jede Erhöhung'}.`} {...errors.field('raiseMin')}>
+          <input inputMode="decimal" value={draft.raiseMin} placeholder={minPlaceholder(inherited.raiseMinCents)} onChange={(e) => onChange({ raiseMin: e.target.value })} />
+        </Field>
+      </div>
+      <div className="field-grid">
+        <Field label="Senkungen vorschlagen" width="m">
+          <select value={draft.lower} onChange={(e) => onChange({ lower: e.target.value as DirectionChoice })}>
+            {directionOptions(level, inherited.lower).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </Field>
+        <Field label="Senkung erst ab (€ im Monat)" width="s" hint={`Leer: ${level === 'property' ? above : 'jede Senkung'}.`} {...errors.field('lowerMin')}>
+          <input inputMode="decimal" value={draft.lowerMin} placeholder={minPlaceholder(inherited.lowerMinCents)} onChange={(e) => onChange({ lowerMin: e.target.value })} />
+        </Field>
+      </div>
+      <Field label="Vorschlag runden auf" width="m" hint="Kaufmännisch gerundet. Maßgeblich für die Schwelle ist der gerundete Vorschlag. Brächte das Runden ihn auf 0 € oder über die bisherige Vorauszahlung hinweg, bleibt er auf volle Euro gerundet; landet er genau auf ihr, kündigt der Brief keine Anpassung an.">
+        <select value={draft.step} onChange={(e) => onChange({ step: e.target.value })}>
+          {stepOptions(level, inherited.stepCents, draft.step).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      </Field>
+    </fieldset>
   )
 }

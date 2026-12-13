@@ -1236,7 +1236,9 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   `scope=property` mit `?property=` und `period=`, oder `scope=all` mit `year=` (ohne `?property=`, wie `/api/tax/overview`:
   je Objekt der Zeitraum, der im Jahr beginnt, und je Mietverhältnis jede getrennte Heizkostenabrechnung, deren Heizperiode
   im Zeitraum **endet** (`heatingChoices` in shared/heatingPeriod.ts, dieselbe Funktion wie die Seite Abrechnung), als eigene Zeile `kind: 'heating'` unter der Betriebskostenzeile); `format=csv` die Datei (Exportformat,
-  Kopfzeile in der Kompatibilitätszusage, docs/daten-backup.md). **Nichts wird neu gerechnet**: offen kommt es aus
+  Kopfzeile in der Kompatibilitätszusage, docs/daten-backup.md). `result=credit|backPayment` (#947, `filterOverview`) nimmt nur
+  Zeilen mit Guthaben bzw. Nachzahlung (ohne Ergebnis, ausgeglichen und ohne Abrechnung fallen weg), Summen nur über sie,
+  `result` steht in der Antwort, die Datei heißt `…-guthaben.csv` bzw. `…-nachzahlungen.csv`; ohne Angabe oder `all` wie bisher. **Nichts wird neu gerechnet**: offen kommt es aus
   `settlementOf`/`computeHeating` (gemerkt) und `openLetters`, abgeschlossen aus dem eingefrorenen Stand über **`frozenOverviewOf`**,
   einen eigenen Leser über `openFrozen`, der nur liest, was die Übersicht braucht (Felder in `FrozenExtract`, Eintrag in READERS
   von frozen-leser.test.ts). **Der Bestand wird einmal gelesen** (#651, auch die Abschlüsse beider Arten); `openLetters` nimmt dafür
@@ -1424,7 +1426,32 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   Objekts, Wohnfläche der Wohnung, `null` ohne Fläche) und `labor35a` (je Position mit Lohnanteil Rechnungsbetrag und
   Lohnanteil der Rechnung) setzt `lettersOf` aus `units` und `costItems` der Route; sie frieren mit ein. Die Anschrift
   (`recipient`) nennt die Lage der Wohnung nicht mehr; eingefrorene behalten sie.
-- Routen: `GET`/`PUT /api/letter-texts` (Installation, `adjustDefault`, `printLetter`), `PUT /api/properties/:id/letter-texts` (dazu `printLetter`, `null` = Vorgabe),
+- **Vorgaben der Anpassung** (#947, [shared/adjustRules.ts](../../shared/adjustRules.ts), Schritt 0142): Erhöhungen und
+  Senkungen vorschlagen (ja/nein), je eine Schwelle in Cent je Monat („mindestens“, genau an ihr wird vorgeschlagen) und der
+  Schritt der Rundung (1, 5, 10, 20, 50 €). Tabellen `letter_adjust_rules` (eine Zeile) und `property_letter_adjust_rules`
+  (je Objekt, fällt mit ihm), je Spalte `NULL` = Ebene darüber, Grenzen als CHECK wie in `parseAdjustRules`; ohne jede
+  Angabe fällt die Zeile weg. `effectiveAdjustRules` (Objekt vor allen Objekten vor `DEFAULT_ADJUST_RULES`, die das
+  Verhalten vor #947 ergeben) geht als `LetterSource.adjustRules` in `lettersOf`: Der Vorschlag ist **immer** auf den
+  Schritt gerundet (`steppedSuggestion`, kaufmännisch vom schon auf Euro gerundeten Vorschlag aus; Durchsicht S2: nur wenn
+  der gerundete über 0 und auf derselben Seite des „bisher“ im Monat vor der Anpassung liegt wie der Vorschlag, sonst der
+  auf Euro gerundete; genau auf „bisher“ gerundet ist keine Änderung, `same` greift, Nachprüfung S-a; calc.ts und `suggestedMonthlyCents` bleiben, deshalb kein neues Feld am Statement und vat-neutral
+  unverändert). **Gerundet wird nur die Summe** (Durchsicht K1, bleibt so): Bei zwei Staffeln bleibt der Teil für Heizung
+  und Warmwasser (`suggestedHeatingMonthlyCents`), die übrigen Nebenkosten nehmen die Differenz auf.
+  Schwelle und Richtung (`withheldBy` gegen das „bisher“ des Briefs, nur wenn `differs`; gemessen wird der gerundete
+  Vorschlag, also der Betrag, den der Brief ankündigte) gelten **nur für die Vorgabe**: Hat der Mieter eine eigene Wahl
+  (`tenancy_letter_adjustments`), gilt sie. **Übernommene Stufe** (Durchsicht M1): Trägt die Staffel eine übernommene
+  Stufe noch (`takenStageHolds`), baut `lettersOf` den Brief zu ihrem Monat ohne Schwelle und Richtung (`make(from,
+  false)`); sonst fiele nach dem Wiederöffnen eine Anpassung stumm weg, die das Mietkonto längst fordert. Hält die Vorgabe
+  zurück, trägt der Brief `mode: 'none'` ohne Betrag und `adjustment.withheld` (Grund, gerundeter Vorschlag, „bisher“,
+  Schwelle; additiv, friert mit ein, gelesen von `frozenOverviewOf`): Seitenfenster (`withheldText`), Tabelle der Seite
+  Abrechnung (`withheldLetterNote`) und „Ergebnis je Mieter“ (`OverviewSettledRow.withheld`, `withheldNote`, auch in der
+  Datei) nennen so die Entscheidung des Servers (Durchsicht K2, S1). Der Verlauf nennt eine Anfrage nur mit Vorgaben
+  „Vorgaben zur Anpassung der Vorauszahlung geändert“ (`routeSentence`, K4). Nichts davon friert gesondert ein: Das Anschreiben friert mit dem Abschluss ein wie bisher,
+  spätere Vorgaben ändern es nicht. `GET /api/letter-texts` nennt `adjustRules` (`installation`, `property`, `effective`);
+  beide `PUT` nehmen `adjustRules` (Teilangabe, `null` nimmt weg) im selben Vorgang wie die Texte, Ungültiges ist 400
+  vor jedem Schreiben. Das Fenster des Mieters zeigt den gerundeten Vorschlag und, wenn die Vorgabe zurückhält, warum
+  (`withheldText`). § 560 Abs. 4 BGB „kann“: ein Recht, keine Pflicht (Lexikon „Vorauszahlung“).
+- Routen: `GET`/`PUT /api/letter-texts` (Installation, `adjustDefault`, `printLetter`, `adjustRules`), `PUT /api/properties/:id/letter-texts` (dazu `printLetter`, `null` = Vorgabe, `adjustRules`),
   `GET …/letters` und `PUT …/letters/:tenancyId` unter `/api/settlement/:period` und
   `/api/heating-settlement/:plant/:period`.
 

@@ -7,13 +7,14 @@
 // Abrechnung, flach, ohne Summenzeilen, damit sich filtern und summieren lässt. Wie die übrigen CSV-Dateien (taxReceipts.ts):
 // UTF-8 mit Byte-Order-Mark, Semikolon, CRLF, Beträge in Euro mit Komma ohne Tausenderpunkt, Datum `TT.MM.JJJJ`. **Die
 // Kopfzeile fällt unter die Kompatibilitätszusage** (export-zusage.test.ts): Spalten kommen nur ans Ende.
-import type { LetterBlock, NotSettled, Statement, StatementCharge, StatementInvoice, StatementLetter } from '../../shared/types.ts'
+import type { AdjustWithheldInfo, LetterBlock, NotSettled, Statement, StatementCharge, StatementInvoice, StatementLetter } from '../../shared/types.ts'
 import {
   type OverviewAdjustment, type OverviewKind, type OverviewPart, type OverviewPrepaymentScope, type OverviewReasonCode, type OverviewRow,
-  type OverviewSettledRow, type OverviewSplitSums, type OverviewState, type OverviewSums, type SettlementOverview, UNDISTRIBUTED_NOTE,
+  type OverviewResultFilter, type OverviewSettledRow, type OverviewSplitSums, type OverviewState, type OverviewSums, type SettlementOverview, UNDISTRIBUTED_NOTE,
 } from '../../shared/tenantOverview.ts'
 import { chooseLetterBlocks, endsBefore, LETTER_BLOCK_IDS } from '../../shared/letter.ts'
 import { monthName } from '../../shared/monthlyInfo.ts'
+import { ADJUST_REASONS, withheldNote } from '../../shared/adjustRules.ts'
 import { notSettledReason } from '../../shared/notSettledReason.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
 import { csvField, euro, textField } from './taxReceipts.ts'
@@ -92,7 +93,9 @@ export function settledRow(st: StatementFields, letter: LetterFields | undefined
   // #760: Der vorläufige Brief kündigt keine Anpassung an (client/src/letterView.ts, `letterParagraphs`).
   if (base.caveat === 'undistributed' || !announces(letter, st.balanceCents)) {
     const endNote = base.caveat === 'undistributed' ? undefined : endNoteOf(letter, ctx, end)
-    return { ...base, adjustment: 'none', ended, ...none, ...(endNote ? { endNote } : {}) }
+    // #947, S1: der Grund, wenn die Vorgabe der Vorlage zurückhält
+    const withheld = base.caveat === 'undistributed' ? undefined : letter.adjustment.withheld?.reason
+    return { ...base, adjustment: 'none', ended, ...none, ...(endNote ? { endNote } : {}), ...(withheld ? { withheld } : {}) }
   }
   const cents = letter.adjustment.newCents ?? 0
   // Die bisherige Rate steht im Brief als Zahl, seit sie mit dem Abschluss einfriert; ein früherer Abschluss hat sie nicht
@@ -180,6 +183,15 @@ export function overviewOf(scope: SettlementOverview['scope'], year: number, par
   return { scope, year, parts, sums: parts.reduce((sum, p) => addSplit(sum, p.sums), { operating: emptySums(), heating: emptySums(), total: emptySums() }) }
 }
 
+// #947 Punkt 3: nur die Zeilen mit Guthaben bzw. Nachzahlung, die Summen je Teil und insgesamt nur über sie. Eine Zeile ohne
+// Ergebnis (läuft noch, keine Kosten, nicht verteilt, ohne Abrechnung, ausgeglichen) gehört zu keinem von beiden.
+const hasResult = (r: OverviewRow): r is OverviewSettledRow => r.settled && r.caveat !== 'running' && r.caveat !== 'noCosts' && r.caveat !== 'undistributed'
+export function filterOverview(o: SettlementOverview, result: OverviewResultFilter): SettlementOverview {
+  const keep = (r: OverviewRow): boolean => hasResult(r) && (result === 'credit' ? r.balanceCents > 0 : r.balanceCents < 0)
+  const parts = o.parts.map((p) => { const rows = p.rows.filter(keep); return { ...p, rows, sums: sumsOf(rows) } })
+  return { ...overviewOf(o.scope, o.year, parts), result }
+}
+
 // ---------- Leser des eingefrorenen Stands ----------
 
 export type FrozenOverview = { statements: StatementFields[]; letters: Record<string, LetterFields>; notSettled: NotSettled[]; withoutHeating: boolean }
@@ -224,8 +236,16 @@ function letterOf(v: unknown): LetterFields | null {
       mode, newCents, from: text(a.from) ? a.from : null,
       ...(num(a.heatingCents) ? { heatingCents: a.heatingCents } : {}), ...(a.coversWater === true ? { coversWater: true } : {}),
       ...(num(a.beforeCents) ? { beforeCents: a.beforeCents } : {}), ...(num(a.heatingBeforeCents) ? { heatingBeforeCents: a.heatingBeforeCents } : {}),
+      ...withheldOf(a.withheld),
     },
   }
+}
+
+// #947, S1: der Grund, wenn die Vorgabe zurückhielt; ein unbekannter oder unvollständiger fehlt
+function withheldOf(w: unknown): { withheld?: AdjustWithheldInfo } {
+  if (!isRecord(w) || !num(w.suggestedCents) || !num(w.beforeCents) || !num(w.minCents)) return {}
+  const reason = ADJUST_REASONS.find((r) => r === w.reason)
+  return reason === undefined ? {} : { withheld: { reason, suggestedCents: w.suggestedCents, beforeCents: w.beforeCents, minCents: w.minCents } }
 }
 
 function notSettledOf(v: unknown): NotSettled | null {
@@ -298,6 +318,7 @@ function noteOf(r: OverviewSettledRow): string {
   const notes: string[] = []
   if (r.plantName !== null) notes.push(`Heizanlage ${r.plantName}`)
   if (r.adjustment === 'none' && r.ended) notes.push('Mieter ausgezogen, keine Anpassung angekündigt')
+  if (r.withheld) notes.push(withheldNote(r.withheld))
   if (r.endNote) notes.push(r.endNote.before === null ? `Mietverhältnis endet laut Stammdaten am ${day(r.endNote.end)}` : `Mietverhältnis endet am ${day(r.endNote.end)}, vor ${monthName(r.endNote.before)}; keine Anpassung angekündigt`)
   if (r.caveat === 'running') notes.push(`${r.kind === 'heating' ? 'Heizperiode' : 'Zeitraum'} läuft noch, noch kein Ergebnis`)
   if (r.caveat === 'noCosts') notes.push('noch keine Kosten erfasst, noch kein Ergebnis')
@@ -351,5 +372,7 @@ export function overviewCsv(overview: SettlementOverview): string {
 // `ergebnis-je-mieter-<Objekt oder alle-Objekte>-<Zeitraum oder Jahr>.csv`, die Teile wie `exportFilename`.
 export function overviewFilename(overview: SettlementOverview, propertyName: string): string {
   const label = overview.scope === 'all' ? String(overview.year) : overview.parts[0]?.period?.label ?? String(overview.year)
-  return exportFilename(overview.scope === 'all' ? 'alle Objekte' : propertyName, label, 'csv').replace(/^abrechnung-/, 'ergebnis-je-mieter-')
+  const name = exportFilename(overview.scope === 'all' ? 'alle Objekte' : propertyName, label, 'csv').replace(/^abrechnung-/, 'ergebnis-je-mieter-')
+  // #947: gefiltert mit Zusatz, damit die Teildatei nicht für die ganze gehalten wird
+  return overview.result === undefined ? name : name.replace(/\.csv$/, overview.result === 'credit' ? '-guthaben.csv' : '-nachzahlungen.csv')
 }
