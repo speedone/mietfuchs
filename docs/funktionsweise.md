@@ -111,7 +111,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    erkennt, geht an keine KI und steht unter „Dokumente bestätigen“, bis du es mit „Passt“ in die Unterlagen legst;
    „Ordner einlesen …“ nimmt einen ganzen Ordner samt Unterordnern. Die Seite **Unterlagen** zeigt links einen Baum je
    Objekt (Haus allgemein, Wohnungen, Mietverhältnisse, Ausstattung, Schäden, Arbeiten und eigene Ordner), rechts den
-   Inhalt. Mietverträge, Protokolle, Schreiben, Fotos und Notizen legst du dort oder in der Akte eines Mietverhältnisses
+   Inhalt; ein Schaden, der ein Mietverhältnis betrifft, steht zusätzlich im Ordner des Mieters. Mietverträge, Protokolle, Schreiben, Fotos und Notizen legst du dort oder in der Akte eines Mietverhältnisses
    ab (Stammdaten, „Mehr“ → „Akte (Dokumente)“). Jedes Dokument und jeder Beleg bekommt eine feste Belegnummer;
    Verträge, Versicherung oder Kaufvertrag „Gilt dauerhaft“ stehen in jedem Jahr, in dem sie gelten. Die Ansichten „Nach
    Jahr“ und „Nach Art“ gelten über alle Objekte, und jeder Ordner und jede Ansicht geht „Als ZIP“ mit
@@ -178,7 +178,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Anpassung an, auch keinen eigenen Betrag; als bisherige Vorauszahlung nennt es die Rate im Monat vor der neuen.
    Hast du beim Mieter selbst einen eigenen Text zum Guthaben, gilt er auch nach dem Auszug; einen eigenen Text in der
    Vorlage oder am Objekt nennen das Fenster „Anschreiben“ und die Hinweise der Seite, denn er gilt dort nicht. Dazu eine
-   Erinnerung an die 12-Monats-Abrechnungsfrist (§556 BGB). Über „Drucken / PDF" speichern.
+   Erinnerung an die 12-Monats-Abrechnungsfrist (§556 BGB). Über „Drucken / PDF“ speichern.
    **Im Programmfenster** gibt es im Fenster „Drucken“ dazu „Alle als PDF speichern …“: Du wählst einmal einen Ordner,
    und Mietfuchs speichert ohne Druckdialog je Mieter eine Datei, etwa `2025_Nebenkosten_WE01_Anna Müller.pdf`, mit
    demselben Aufbau wie der Druck (Briefpapier, Belegkopien, „Seite x von y“ je Datei ohne Briefpapier). Bei gleichem
@@ -369,7 +369,9 @@ Mietvertrag die Vorauszahlungen als Rechnung ausweist. An den Kostenpositionen s
 Umsatzsteuer („Umsatzsteuer nachtragen …“ trägt sie für alle Positionen auf einmal ein). Die Abrechnung dieses Mieters
 legt die Kosten netto um, schlägt die Umsatzsteuer auf die Summe und setzt die Vorauszahlungen ab. Beim Abschluss
 stellt Mietfuchs sie als Rechnung mit Nummer aus, über 250 € als E-Rechnung (XML nach EN 16931) mit lesbarer PDF, und
-sperrt sie bis zum 31.12. des achten Jahres gegen Löschen. Ändert sich danach etwas, folgt eine Berichtigung; nach
+sperrt sie bis zum 31.12. des achten Jahres gegen Löschen. Zahlt der Mieter per Lastschrift, nennt die Rechnung kein
+Konto zur Überweisung, sondern sagt, dass eingezogen wird, und verweist für den Tag auf das Anschreiben; weist sie wegen
+offener Vorauszahlungen einen anderen Betrag zur Zahlung aus als der Brief, verweist sie ebenfalls auf das Anschreiben. Ändert sich danach etwas, folgt eine Berichtigung; nach
 einer Rücknahme der Option erst mit der Zustimmung des Finanzamts. Eine Einheit der Art Stellplatz oder Garage fragt am
 Mietverhältnis „Vermieten Sie den Stellplatz mit Umsatzsteuer?“: Nein, wenn derselbe Mieter bei dir auch eine Wohnung
 oder andere Räume ohne Umsatzsteuer in der Nähe mietet (dann ist der Stellplatz Nebenleistung und steuerfrei), sonst Ja;

@@ -6,6 +6,110 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Zahlungsweg je Mietverhältnis ([#945](https://github.com/speedone/mietfuchs/issues/945)): Beim Mietverhältnis
+  wählen Sie unter „Weitere Angaben“ den „Zahlungsweg“, „Überweisung“ (Voreinstellung, wie bisher) oder „Lastschrift
+  (SEPA-Mandat)“. Bei Lastschrift kündigt das Anschreiben der Abrechnung eine Nachzahlung als Einzug an: „Es ergibt sich eine
+  Nachzahlung von … Sie wird am … per Lastschrift von Ihrem Konto mit der IBAN-Endung … eingezogen.“, mit der Bitte um
+  Nachricht bei einer geänderten Bankverbindung. Der Tag ist das Datum des Briefs plus die Zahlungsfrist, mindestens 14
+  Tage, denn die Abrechnung ist dann die Vorabankündigung des Einzugs; verschicken Sie den Brief an diesem Tag oder tragen
+  Sie das Versanddatum ein. Ohne IBAN beim Mietverhältnis heißt es „von Ihrem
+  Konto“; die ganze IBAN steht nie im Brief. Einen QR-Code zum Bezahlen gibt es dabei nicht, der Ergebniskasten nennt
+  den Tag des Einzugs. Ein Guthaben steht wie bisher im Brief: Es wird erstattet oder mit der nächsten Mietzahlung
+  verrechnet, bei Lastschrift also im nächsten Monat weniger eingezogen. Den Satz ändern Sie in der Vorlage des Anschreibens
+  (Baustein „Nachzahlung bei Lastschrift“, Platzhalter {Einzugstag} und {Einzugskonto}); ein eigener Text zur
+  Nachzahlung gilt bei Lastschrift nicht, das sagt „Zu prüfen“ auf der Seite Abrechnung. Ist bei Lastschrift keine gültige
+  IBAN beim Mietverhältnis hinterlegt, sagt das Formular es. Abgeschlossene Abrechnungen bleiben, wie sie sind. Ist die
+  Abrechnung eine Rechnung (Mieter mit Umsatzsteuer), fordert die Rechnung bei Lastschrift nicht zur Überweisung auf, in jeder
+  Fassung (E-Rechnung und ihre lesbare PDF, ebenso die Rechnung bis 250,00 € ohne E-Rechnung): ohne Ihre IBAN als
+  Zahlungsziel, und die
+  Zahlungsbedingungen sagen „Der Betrag wird per SEPA-Lastschrift eingezogen; den Tag des Einzugs nennt Ihnen das
+  Anschreiben der Abrechnung.“ Den Tag nennt nur das Anschreiben, weil er vom Datum des Briefs abhängt. Weicht der zu
+  zahlende Betrag der Rechnung wegen offener Vorauszahlungen von der Nachzahlung im Brief ab, heißt es stattdessen „Zur
+  Zahlung beachten Sie bitte das Anschreiben der Abrechnung.“ Maßgeblich ist der Zahlungsweg, mit dem das Anschreiben
+  abgeschlossen wurde, auch wenn Sie die Rechnung erst später ausstellen. Stellen Sie nach dem Wiederöffnen den
+  Zahlungsweg um und schließen neu ab, stellt Mietfuchs eine Berichtigung der Rechnung aus, wenn sich dadurch die
+  Zahlungsangabe der Rechnung ändert. Der Verlauf nennt den Zahlungsweg in Worten.
+- Stellplatz mit Umsatzsteuer ([#890](https://github.com/speedone/mietfuchs/issues/890)): An einer Einheit der Art
+  „Stellplatz oder Garage“ fragt das Mietverhältnis „Vermieten Sie den Stellplatz mit Umsatzsteuer?“. Nein ist die
+  Voreinstellung (der Mieter mietet bei Ihnen auch eine Wohnung oder andere Räume ohne Umsatzsteuer in der Nähe, der
+  Stellplatz ist dann Nebenleistung und steuerfrei); Ja gilt ab Monat, ohne Option und ohne Frage nach der Nutzung
+  (§ 4 Nr. 12 Satz 2 UStG), mit denselben Fragen zu Zuschlag, netto oder brutto und Ende. Ist kein Status eingetragen,
+  fragt Mietfuchs beim Speichern „Kleinunternehmer oder regelbesteuert?“ und trägt die Antwort ab dem Monat ein; als
+  Kleinunternehmer fällt keine Umsatzsteuer an. Mietkonto, Abrechnung und Steuer rechnen sie mit, und „Beträge auf netto
+  umstellen“ gilt auch hier. Die Rechnung für den Stellplatz stellen Sie noch selbst aus. Lexikon, Anleitung „Garage oder
+  Stellplatz“ und der Satz auf der Seite Steuer sind entsprechend berichtigt.
+- Anpassung der Vorauszahlung nach Vorgaben ([#947](https://github.com/speedone/mietfuchs/issues/947)): In der Vorlage
+  des Anschreibens legen Sie für alle Objekte und abweichend je Objekt fest, ob der Brief Erhöhungen und Senkungen
+  vorschlägt, ab welchem Betrag im Monat jeweils und auf welchen Schritt der Vorschlag gerundet wird (1, 5, 10, 20 oder
+  50 €). Darunter kündigt er keine Anpassung an; nach § 560 Abs. 4 BGB ist die Anpassung ein Recht, keine Pflicht. Eine
+  Wahl am einzelnen Mieter geht vor, eine schon in die Staffel übernommene Anpassung bleibt angekündigt, abgeschlossene
+  Anschreiben bleiben, wie sie sind; die Tabelle der Abrechnung nennt den Grund, wenn die Vorlage zurückhält. Ohne Angabe
+  ändert sich nichts.
+  Die Übersicht „Ergebnis je Mieter“ zeigt auf Wunsch nur Guthaben oder nur Nachzahlungen, mit eigener Summe, im Druck
+  und in der Datei.
+- Abrechnungen als PDF speichern im Programmfenster ([#967](https://github.com/speedone/mietfuchs/issues/967)): Im
+  Fenster „Drucken“ der Abrechnung speichert „Alle als PDF speichern …“ nach der Wahl eines Ordners ohne Druckdialog je
+  Mieter eine Datei (`2025_Nebenkosten_WE01_Mietername.pdf`), mit demselben Aufbau wie der Druck samt Briefpapier und,
+  ohne Briefpapier, „Seite x von y“ je Datei. „Als PDF speichern …“ speichert die Abrechnung des gewählten Mieters mit
+  vorbelegtem Namen. Gleiche Namen bekommen eine Nummer, vorhandene Dateien im Ordner werden nur nach einer Frage
+  ersetzt oder übersprungen; ein Fortschritt zeigt, wie weit der Lauf ist, „Speichern abbrechen“ hält ihn an. Auch
+  verbunden mit einem Mietfuchs im Heimnetz, die Dateien landen dann auf dem Rechner mit dem Fenster. Im Browser bleibt
+  es beim Druckdialog.
+- Schreiben zur Freigabe der Kaution bei verpfändetem Sparbuch und Bürgschaft
+  ([#899](https://github.com/speedone/mietfuchs/issues/899)): Ist bei einem beendeten Mietverhältnis als Form der
+  Sicherheit „verpfändetes Sparbuch des Mieters“ oder „Bürgschaft oder Kautionsversicherung“ gewählt, steht im Fenster
+  hinter „Kaution führen“ auch ohne Buchung „Freigabe des Sparbuchs“ bzw. „Rückgabe der Bürgschaft“ mit „Schreiben zur
+  Freigabe drucken“. Das Schreiben an den Mieter gibt das Pfandrecht am Sparbuch auf bzw. sagt, dass aus der Bürgschaft
+  keine Ansprüche mehr geltend gemacht werden und die Urkunde mit einer Abschrift an den Bürgen zurückgeht. Mit einem
+  Einbehalt (Betrag und Grund) gibt es das Sparbuch nur über diesen Betrag hinaus frei bzw. begrenzt die Bürgschaft auf
+  ihn. „Als versendet vermerken …“ legt das Schreiben unter „Unterlagen“ beim Mietverhältnis ab. Bei einer Kaution in
+  Geld ändert sich nichts.
+- Positionen gleicher Kostenart zusammenfassen ([#946](https://github.com/speedone/mietfuchs/issues/946)): Ein Schalter
+  am Objekt fasst in der Aufstellung des Mieters Rechnungen derselben Kostenart mit demselben Umlageschlüssel und
+  derselben Verteilung (Wohnungen, Gesamtmenge, Anteil, Tage des Mieters im Zeitraum, Leistungszeitraum) zu einer Zeile
+  zusammen, etwa „Schornsteinfeger, 3 Positionen zusammengefasst“. Ihr Anteil ist die Summe der Anteile je Rechnung,
+  jeder Betrag bleibt centgenau. Nie zusammengefasst werden „Sonstige Betriebskosten“, „Sonstige, nur Gewerbe laut
+  Vertrag“, Heizung und Warmwasser, Abzüge und Gutschriften (etwa der Abzug des Betriebsstroms) und Rechnungen, deren Leistungszeitraum über den Abrechnungszeitraum hinausgeht.
+  Rechenweg (je Rechnung darunter), Kontrollansicht, Belegmappe, die Tabelle nach § 35a EStG, Steuer und Export bleiben je
+  Position. Eine abgeschlossene Abrechnung druckt, wie sie beim Abschluss stand. Grundlage: BGH, Urteil vom 20.01.2016,
+  VIII ZR 93/15, Rn. 17, 20 und 21. Ohne den Schalter ändert sich nichts.
+- Belegung der Einheiten ([#886](https://github.com/speedone/mietfuchs/issues/886)): „Belegung ansehen“ unter den
+  Wohnungen der Stammdaten (ab zwei Objekten auch „Belegung aller Objekte ansehen“) zeigt je Einheit Art und Stand heute:
+  vermietet an wen seit wann (bei Ende bis wann), frei seit dem Tag nach dem letzten Auszug, vermietet ab einem künftigen
+  Einzug, selbst genutzt; Zimmer unter ihrer Wohnung. Filter nach Art und „Nur freie Einheiten“. Je Einheit lassen sich
+  alle Mieter mit Zeitraum und Kaltmiete aufklappen, neueste zuerst.
+- Übersicht der Kautionen ([#886](https://github.com/speedone/mietfuchs/issues/886)): „Kautionen ansehen“ unter den
+  Mietverhältnissen der Stammdaten (ab zwei Objekten auch „Kautionen aller Objekte ansehen“, dort auch archivierte
+  Objekte, solange Kautionsgeld liegt oder etwas zu tun ist) zeigt je Mietverhältnis vereinbarte Kaution und Form,
+  Eingänge, Erträge, Verrechnungen und Rückzahlungen, den Stand laut den Kautionsbuchungen und was noch nicht
+  eingegangen ist, mit Summe je Objekt; die Buchungen lassen sich je Mieter aufklappen. Ausgezogene Mieter, deren Kaution
+  noch nicht abgerechnet ist, stehen vorn und tragen „abrechnen“ (bei einem Mietende am Übergang eines verkauften
+  Objekts „abrechnen oder dem Erwerber übergeben“), mit Einbehalt und dem, was auszuzahlen bleibt; ausgezogene ohne
+  Buchung, die laut Stammdaten noch erhalten ist, tragen „prüfen“ mit dem Weg, das zu klären.
+- Mieternummer am Mietverhältnis ([#902](https://github.com/speedone/mietfuchs/issues/902)): ein wahlfreies Feld
+  „Mieternummer“ im Formular des Mietverhältnisses, das Sie nach Ihrem eigenen Muster füllen, etwa für den Abgleich mit
+  Buchhaltung und eigenen Tabellen. Sie steht in der Liste unter dem Namen, und die Suche der Unterlagen findet darüber
+  das Mietverhältnis (auch ohne Unterlagen) und seine Dokumente. Steht dieselbe Nummer schon an einem anderen
+  Mietverhältnis (alle Objekte), sagt das Feld es an; gespeichert wird trotzdem. Beim Mieterwechsel behält der
+  Ausziehende seine Nummer; die des neuen Mieters lässt sich im Mieterwechsel eintragen, sonst beginnt er ohne. Auf
+  Briefen, der Abrechnung und in Exporten erscheint sie noch nicht.
+- Notiz an der Kostenposition ([#703](https://github.com/speedone/mietfuchs/discussions/703)): Ein mehrzeiliges Feld
+  „Notiz“ im Formular hält fest, wie eine Rechnung hergeleitet oder aufgeteilt ist und wie sie nächstes Jahr zu buchen
+  ist. In der Liste lässt sie sich aufklappen, ohne das Formular zu öffnen. „Aus dem Vorjahr übernehmen“ nimmt sie mit.
+  Beim Aufteilen einer Rechnung bekommt jeder Teil die Notiz; eine spätere Änderung gilt nur für den bearbeiteten Teil.
+  In Abrechnung, Anschreiben, Exporten und Steuer erscheint sie nicht.
+- Nicht umlagefähige Kosten beim Buchen einer Wohnung zuordnen ([#932](https://github.com/speedone/mietfuchs/issues/932)):
+  Im Eingang steht bei einer Zeile „Nicht umlagefähig“ oder „Entnahme Erhaltungsrücklage“ unter dem Umlageschlüssel das
+  Feld „Betrifft (für die Steuer)“ mit „das ganze Gebäude (nach Fläche)“ als Vorgabe und den Einheiten des Objekts (Zimmer unter ihrer
+  Wohnung), ebenso im Fenster „Eine Position aus allen Zeilen anlegen“. Gebucht wird dasselbe wie im Kostenformular, und
+  „Kosten je Wohnung“ zeigt die Position gleich bei der gewählten Wohnung; die Position muss danach nicht mehr auf der
+  Seite Kosten geöffnet werden. Umlagefähige Kosten verteilt weiter der Umlageschlüssel. Ohne Wahl bleibt alles wie bisher.
+- Notizen zum Lesen ([#886](https://github.com/speedone/mietfuchs/issues/886)): „Notiz lesen“ in der Zeile eines
+  Mietverhältnisses (Stammdaten) öffnet dessen Notiz ohne Formular, ebenso bei einer Notiz in den Unterlagen; in der Akte
+  steht sie lesbar. „Bearbeiten“ ist jeweils ein eigener Knopf und beginnt im Notizfeld.
+
 ### Geändert
 
 - Steuer (Anlage V) mit Umsatzsteuer ([#884](https://github.com/speedone/mietfuchs/issues/884)): Bei Vermietung mit
@@ -57,122 +161,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Heizperiode schon von früher gebucht, bietet die Rückfrage „Vorhandene Buchung ändern“ an. Positionen in einer
   abgeschlossenen Abrechnung bleiben unverändert. Wer die Karte nicht benutzt, merkt nichts.
 
-### Hinzugefügt
-
-- Abrechnungen als PDF speichern im Programmfenster ([#967](https://github.com/speedone/mietfuchs/issues/967)): Im
-  Fenster „Drucken“ der Abrechnung speichert „Alle als PDF speichern …“ nach der Wahl eines Ordners ohne Druckdialog je
-  Mieter eine Datei (`2025_Nebenkosten_WE01_Mietername.pdf`), mit demselben Aufbau wie der Druck samt Briefpapier und,
-  ohne Briefpapier, „Seite x von y“ je Datei. „Als PDF speichern …“ speichert die Abrechnung des gewählten Mieters mit
-  vorbelegtem Namen. Gleiche Namen bekommen eine Nummer, vorhandene Dateien im Ordner werden nur nach einer Frage
-  ersetzt oder übersprungen; ein Fortschritt zeigt, wie weit der Lauf ist, „Speichern abbrechen“ hält ihn an. Auch
-  verbunden mit einem Mietfuchs im Heimnetz, die Dateien landen dann auf dem Rechner mit dem Fenster. Im Browser bleibt
-  es beim Druckdialog.
-- Anpassung der Vorauszahlung nach Vorgaben ([#947](https://github.com/speedone/mietfuchs/issues/947)): In der Vorlage
-  des Anschreibens legen Sie für alle Objekte und abweichend je Objekt fest, ob der Brief Erhöhungen und Senkungen
-  vorschlägt, ab welchem Betrag im Monat jeweils und auf welchen Schritt der Vorschlag gerundet wird (1, 5, 10, 20 oder
-  50 €). Darunter kündigt er keine Anpassung an; nach § 560 Abs. 4 BGB ist die Anpassung ein Recht, keine Pflicht. Eine
-  Wahl am einzelnen Mieter geht vor, eine schon in die Staffel übernommene Anpassung bleibt angekündigt, abgeschlossene
-  Anschreiben bleiben, wie sie sind; die Tabelle der Abrechnung nennt den Grund, wenn die Vorlage zurückhält. Ohne Angabe
-  ändert sich nichts.
-  Die Übersicht „Ergebnis je Mieter“ zeigt auf Wunsch nur Guthaben oder nur Nachzahlungen, mit eigener Summe, im Druck
-  und in der Datei.
-
-- Schreiben zur Freigabe der Kaution bei verpfändetem Sparbuch und Bürgschaft
-  ([#899](https://github.com/speedone/mietfuchs/issues/899)): Ist bei einem beendeten Mietverhältnis als Form der
-  Sicherheit „verpfändetes Sparbuch des Mieters“ oder „Bürgschaft oder Kautionsversicherung“ gewählt, steht im Fenster
-  hinter „Kaution führen“ auch ohne Buchung „Freigabe des Sparbuchs“ bzw. „Rückgabe der Bürgschaft“ mit „Schreiben zur
-  Freigabe drucken“. Das Schreiben an den Mieter gibt das Pfandrecht am Sparbuch auf bzw. sagt, dass aus der Bürgschaft
-  keine Ansprüche mehr geltend gemacht werden und die Urkunde mit einer Abschrift an den Bürgen zurückgeht. Mit einem
-  Einbehalt (Betrag und Grund) gibt es das Sparbuch nur über diesen Betrag hinaus frei bzw. begrenzt die Bürgschaft auf
-  ihn. „Als versendet vermerken …“ legt das Schreiben unter „Unterlagen“ beim Mietverhältnis ab. Bei einer Kaution in
-  Geld ändert sich nichts.
-- Stellplatz mit Umsatzsteuer ([#890](https://github.com/speedone/mietfuchs/issues/890)): An einer Einheit der Art
-  „Stellplatz oder Garage“ fragt das Mietverhältnis „Vermieten Sie den Stellplatz mit Umsatzsteuer?“. Nein ist die
-  Voreinstellung (der Mieter mietet bei Ihnen auch eine Wohnung oder andere Räume ohne Umsatzsteuer in der Nähe, der
-  Stellplatz ist dann Nebenleistung und steuerfrei); Ja gilt ab Monat, ohne Option und ohne Frage nach der Nutzung
-  (§ 4 Nr. 12 Satz 2 UStG), mit denselben Fragen zu Zuschlag, netto oder brutto und Ende. Ist kein Status eingetragen,
-  fragt Mietfuchs beim Speichern „Kleinunternehmer oder regelbesteuert?“ und trägt die Antwort ab dem Monat ein; als
-  Kleinunternehmer fällt keine Umsatzsteuer an. Mietkonto, Abrechnung und Steuer rechnen sie mit, und „Beträge auf netto
-  umstellen“ gilt auch hier. Die Rechnung für den Stellplatz stellen Sie noch selbst aus. Lexikon, Anleitung „Garage oder
-  Stellplatz“ und der Satz auf der Seite Steuer sind entsprechend berichtigt.
-- Zahlungsweg je Mietverhältnis ([#945](https://github.com/speedone/mietfuchs/issues/945)): Beim Mietverhältnis
-  wählen Sie unter „Weitere Angaben“ den „Zahlungsweg“, „Überweisung“ (Voreinstellung, wie bisher) oder „Lastschrift
-  (SEPA-Mandat)“. Bei Lastschrift kündigt das Anschreiben der Abrechnung eine Nachzahlung als Einzug an: „Es ergibt sich eine
-  Nachzahlung von … Sie wird am … per Lastschrift von Ihrem Konto mit der IBAN-Endung … eingezogen.“, mit der Bitte um
-  Nachricht bei einer geänderten Bankverbindung. Der Tag ist das Datum des Briefs plus die Zahlungsfrist, mindestens 14
-  Tage, denn die Abrechnung ist dann die Vorabankündigung des Einzugs; verschicken Sie den Brief an diesem Tag oder tragen
-  Sie das Versanddatum ein. Ohne IBAN beim Mietverhältnis heißt es „von Ihrem
-  Konto“; die ganze IBAN steht nie im Brief. Einen QR-Code zum Bezahlen gibt es dabei nicht, der Ergebniskasten nennt
-  den Tag des Einzugs. Ein Guthaben steht wie bisher im Brief: Es wird erstattet oder mit der nächsten Mietzahlung
-  verrechnet, bei Lastschrift also im nächsten Monat weniger eingezogen. Den Satz ändern Sie in der Vorlage des Anschreibens
-  (Baustein „Nachzahlung bei Lastschrift“, Platzhalter {Einzugstag} und {Einzugskonto}); ein eigener Text zur
-  Nachzahlung gilt bei Lastschrift nicht, das sagt „Zu prüfen“ auf der Seite Abrechnung. Ist bei Lastschrift keine gültige
-  IBAN beim Mietverhältnis hinterlegt, sagt das Formular es. Abgeschlossene Abrechnungen bleiben, wie sie sind. Ist die
-  Abrechnung eine Rechnung (Mieter mit Umsatzsteuer), fordert die Rechnung bei Lastschrift nicht zur Überweisung auf, als
-  E-Rechnung ebenso wie in der lesbaren Fassung bis 250,00 €: ohne Ihre IBAN als Zahlungsziel, und die
-  Zahlungsbedingungen sagen „Der Betrag wird per SEPA-Lastschrift eingezogen; den Tag des Einzugs nennt Ihnen das
-  Anschreiben der Abrechnung.“ Den Tag nennt nur das Anschreiben, weil er vom Datum des Briefs abhängt. Weicht der zu
-  zahlende Betrag der Rechnung wegen offener Vorauszahlungen von der Nachzahlung im Brief ab, heißt es stattdessen „Zur
-  Zahlung beachten Sie bitte das Anschreiben der Abrechnung.“ Maßgeblich ist der Zahlungsweg, mit dem das Anschreiben
-  abgeschlossen wurde, auch wenn Sie die Rechnung erst später ausstellen. Stellen Sie nach dem Wiederöffnen den
-  Zahlungsweg um und schließen neu ab, stellt Mietfuchs eine Berichtigung der Rechnung aus, wenn sich dadurch die
-  Zahlungsangabe der Rechnung ändert.
-- Nicht umlagefähige Kosten beim Buchen einer Wohnung zuordnen ([#932](https://github.com/speedone/mietfuchs/issues/932)):
-  Im Eingang steht bei einer Zeile „Nicht umlagefähig“ oder „Entnahme Erhaltungsrücklage“ unter dem Umlageschlüssel das
-  Feld „Betrifft (für die Steuer)“ mit „das ganze Gebäude (nach Fläche)“ als Vorgabe und den Einheiten des Objekts (Zimmer unter ihrer
-  Wohnung), ebenso im Fenster „Eine Position aus allen Zeilen anlegen“. Gebucht wird dasselbe wie im Kostenformular, und
-  „Kosten je Wohnung“ zeigt die Position gleich bei der gewählten Wohnung; die Position muss danach nicht mehr auf der
-  Seite Kosten geöffnet werden. Umlagefähige Kosten verteilt weiter der Umlageschlüssel. Ohne Wahl bleibt alles wie bisher.
-- Positionen gleicher Kostenart zusammenfassen ([#946](https://github.com/speedone/mietfuchs/issues/946)): Ein Schalter
-  am Objekt fasst in der Aufstellung des Mieters Rechnungen derselben Kostenart mit demselben Umlageschlüssel und
-  derselben Verteilung (Wohnungen, Gesamtmenge, Anteil, Tage des Mieters im Zeitraum, Leistungszeitraum) zu einer Zeile
-  zusammen, etwa „Schornsteinfeger, 3 Positionen zusammengefasst“. Ihr Anteil ist die Summe der Anteile je Rechnung,
-  jeder Betrag bleibt centgenau. Nie zusammengefasst werden „Sonstige Betriebskosten“, „Sonstige, nur Gewerbe laut
-  Vertrag“, Heizung und Warmwasser, Abzüge und Gutschriften (etwa der Abzug des Betriebsstroms) und Rechnungen, deren Leistungszeitraum über den Abrechnungszeitraum hinausgeht.
-  Rechenweg (je Rechnung darunter), Kontrollansicht, Belegmappe, die Tabelle nach § 35a EStG, Steuer und Export bleiben je
-  Position. Eine abgeschlossene Abrechnung druckt, wie sie beim Abschluss stand. Grundlage: BGH, Urteil vom 20.01.2016,
-  VIII ZR 93/15, Rn. 17, 20 und 21. Ohne den Schalter ändert sich nichts.
-- Belegung der Einheiten ([#886](https://github.com/speedone/mietfuchs/issues/886)): „Belegung ansehen“ unter den
-  Wohnungen der Stammdaten (ab zwei Objekten auch „Belegung aller Objekte ansehen“) zeigt je Einheit Art und Stand heute:
-  vermietet an wen seit wann (bei Ende bis wann), frei seit dem Tag nach dem letzten Auszug, vermietet ab einem künftigen
-  Einzug, selbst genutzt; Zimmer unter ihrer Wohnung. Filter nach Art und „Nur freie Einheiten“. Je Einheit lassen sich
-  alle Mieter mit Zeitraum und Kaltmiete aufklappen, neueste zuerst.
-- Notizen zum Lesen ([#886](https://github.com/speedone/mietfuchs/issues/886)): „Notiz lesen“ in der Zeile eines
-  Mietverhältnisses (Stammdaten) öffnet dessen Notiz ohne Formular, ebenso bei einer Notiz in den Unterlagen; in der Akte
-  steht sie lesbar. „Bearbeiten“ ist jeweils ein eigener Knopf und beginnt im Notizfeld.
-- Übersicht der Kautionen ([#886](https://github.com/speedone/mietfuchs/issues/886)): „Kautionen ansehen“ unter den
-  Mietverhältnissen der Stammdaten (ab zwei Objekten auch „Kautionen aller Objekte ansehen“, dort auch archivierte
-  Objekte, solange Kautionsgeld liegt oder etwas zu tun ist) zeigt je Mietverhältnis vereinbarte Kaution und Form,
-  Eingänge, Erträge, Verrechnungen und Rückzahlungen, den Stand laut den Kautionsbuchungen und was noch nicht
-  eingegangen ist, mit Summe je Objekt; die Buchungen lassen sich je Mieter aufklappen. Ausgezogene Mieter, deren Kaution
-  noch nicht abgerechnet ist, stehen vorn und tragen „abrechnen“ (bei einem Mietende am Übergang eines verkauften
-  Objekts „abrechnen oder dem Erwerber übergeben“), mit Einbehalt und dem, was auszuzahlen bleibt; ausgezogene ohne
-  Buchung, die laut Stammdaten noch erhalten ist, tragen „prüfen“ mit dem Weg, das zu klären.
-- Notiz an der Kostenposition ([#703](https://github.com/speedone/mietfuchs/discussions/703)): Ein mehrzeiliges Feld
-  „Notiz“ im Formular hält fest, wie eine Rechnung hergeleitet oder aufgeteilt ist und wie sie nächstes Jahr zu buchen
-  ist. In der Liste lässt sie sich aufklappen, ohne das Formular zu öffnen. „Aus dem Vorjahr übernehmen“ nimmt sie mit.
-  Beim Aufteilen einer Rechnung bekommt jeder Teil die Notiz; eine spätere Änderung gilt nur für den bearbeiteten Teil.
-  In Abrechnung, Anschreiben, Exporten und Steuer erscheint sie nicht.
-- Mieternummer am Mietverhältnis ([#902](https://github.com/speedone/mietfuchs/issues/902)): ein wahlfreies Feld
-  „Mieternummer“ im Formular des Mietverhältnisses, das Sie nach Ihrem eigenen Muster füllen, etwa für den Abgleich mit
-  Buchhaltung und eigenen Tabellen. Sie steht in der Liste unter dem Namen, und die Suche der Unterlagen findet darüber
-  das Mietverhältnis (auch ohne Unterlagen) und seine Dokumente. Steht dieselbe Nummer schon an einem anderen
-  Mietverhältnis (alle Objekte), sagt das Feld es an; gespeichert wird trotzdem. Beim Mieterwechsel behält der
-  Ausziehende seine Nummer; die des neuen Mieters lässt sich im Mieterwechsel eintragen, sonst beginnt er ohne. Auf
-  Briefen, der Abrechnung und in Exporten erscheint sie noch nicht.
-
 ### Behoben
 
 - Rechnung mit Umsatzsteuer und offenen Vorauszahlungen ([#966](https://github.com/speedone/mietfuchs/issues/966)):
   Die Rechnung zieht nur die gezahlten Vorauszahlungen ab und kann deshalb einen Betrag zur Zahlung ausweisen, während das
   Anschreiben mit den geschuldeten rechnet und ein Guthaben nennt. Die Rechnung forderte dann zur Überweisung auf. Jetzt
-  nennt sie in diesem Fall kein Konto zur Zahlung, als E-Rechnung ebenso wie in der lesbaren Fassung bis 250,00 €, und die Zahlungsbedingungen sagen „Zur Zahlung beachten Sie bitte das
+  nennt sie in diesem Fall kein Konto zur Zahlung, in jeder Fassung (E-Rechnung und ihre lesbare PDF, ebenso die
+  Rechnung bis 250,00 € ohne E-Rechnung), und die Zahlungsbedingungen sagen „Zur Zahlung beachten Sie bitte das
   Anschreiben der Abrechnung.“ Der ausgewiesene Betrag bleibt, wie er ist. Schon ausgestellte Rechnungen bleiben, wie sie
   sind.
-- Kosten: Ein geleertes Feld „davon §35a-Lohn“ oder „Rechnungssteller“ bleibt beim Speichern leer
-  ([#931](https://github.com/speedone/mietfuchs/issues/931)). Bisher schickte das Formular ein leeres Feld gar nicht mit,
-  und die Position behielt den alten Wert, etwa einen beim Einbuchen eines Belegs übernommenen Lohnanteil, der dann in
-  der Abrechnung und der Bescheinigung nach § 35a EStG stand. Dasselbe galt für eine geleerte Zählernummer.
 - Umsatzsteuer: Vorauszahlungen vor dem Beginn des Mietkontos ([#929](https://github.com/speedone/mietfuchs/issues/929)):
   Begann das Mietkonto eines Mieters erst im Laufe des Jahres (Dauerauftrag zum Monatsende, Erfassung ab Juni), nahm die
   Rechnung alle Vorauszahlungen des Jahres als nicht gezahlt an und setzte sie nicht ab. Monate, die das Mietkonto nicht
@@ -195,50 +192,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Monats (bei 19 % zuzüglich 19/119), auch wenn eine Gutschrift in steuerfreien Monaten das Soll drückt; eine Korrektur
   über 0,00 € hat keine Steuer.
   Ist zu einer solchen Abrechnung schon eine Rechnung ausgestellt, gilt das neu gerechnete Papier als abweichend von ihr.
-- Steuerübersicht mit Vergütung für Hauswarttätigkeiten ([#924](https://github.com/speedone/mietfuchs/issues/924)): Die
-  mit der Miete verrechnete Vergütung zählt jetzt in jedem Monat als zugeflossene Miete, auch vor dem Beginn der
-  Erfassung im Mietkonto. Bisher hingen die Einnahmen eines Mieters davon ab, ob und wann ein anderer Mieter im Objekt
-  eine Zahlung erfasst hatte: Bei Kaltmiete 500 € und einer Verrechnung von Januar bis März 500 €, ab April 400 €
-  nannte die Steuer 1.500 €, 400 € oder 5.100 €, richtig sind in jedem Fall 5.100 €. Das Mietkonto bleibt unverändert.
-- Monate als bezahlt erfassen mit Vergütung für Hauswarttätigkeiten ([#922](https://github.com/speedone/mietfuchs/issues/922),
-  [#923](https://github.com/speedone/mietfuchs/issues/923)): Lässt das Erfassen Monate mitzählen, deren Miete mit der
-  Vergütung verrechnet wird, legt es nur noch an, was nach der Verrechnung fehlt. Bisher buchte es die volle Miete, und
-  danach stand ein Guthaben in Höhe der Verrechnung im Mietkonto und zu viel zugeflossene Miete in der Steuerübersicht.
-  Die Vorschau nennt bei anderen Mietverhältnissen mit Vergütung den Rückstand, den das Mietkonto danach zeigt.
 - Umsatzsteuer und Rückzahlung ([#916](https://github.com/speedone/mietfuchs/issues/916)): Stand in einem Jahr als einzige
   Mietbuchung eine Rückzahlung an den Mieter, galt das Mietkonto als geführt. Bei einem Mieter mit Umsatzsteuer standen
   dann alle Vorauszahlungen des Jahres offen, und die Rechnung zog sie nicht ab. Das Mietkonto gilt jetzt nur als geführt,
   wenn die Erfassung mit einer Mietzahlung über 0 spätestens in diesem Jahr begonnen hat.
-- Mietkonto: Dauerauftrag zum Monatsende bei mehreren Mietern ([#925](https://github.com/speedone/mietfuchs/issues/925)):
-  War die früheste erfasste Mietzahlung im Objekt die Miete eines Mieters für den Folgemonat, überwiesen Ende Dezember,
-  standen die übrigen Mieter für Dezember mit einem Rückstand da, obwohl für sie nichts erfasst war. Der Dezember gilt
-  jetzt im ganzen Objekt als nicht erfasst.
-- Personenzahl bei Einheiten ohne Wohnzweck ([#880](https://github.com/speedone/mietfuchs/issues/880)): Die Einheit fragt bei
-  der Art „Gewerbe“ keine Personen, das Mietverhältnis verlangte die Personenzahl trotzdem. Bei Gewerbe, Stellplatz und
-  Lager (Art am Einzug) ist sie im Mietverhältnis, beim Mieterwechsel und beim Einlesen aus einer Tabelle keine Pflicht
-  mehr; leer gelassen gilt 0 wie bisher die Eingabe 0, Kosten nach Personen trägt die Einheit dann nicht. Bei Wohnungen
-  und ohne gewählte Art bleibt sie Pflicht. Die Abrechnung warnt bei einer solchen Einheit mit Fläche nicht mehr
-  „Personenzahl fehlt“, sondern nennt als Hinweis, dass sie bei Kosten nach Personen nichts trägt.
-- Kontoauszug ([#890](https://github.com/speedone/mietfuchs/issues/890)): Hängt ein Stellplatz als eigener Posten am
-  Mietverhältnis und überweist der Mieter ihn getrennt, ist ein Eingang genau in Höhe der Stellplatzmiete oder genau
-  in Höhe des Solls ohne sie jetzt grün (mit Umsatzsteuer, wenn das Soll sie trägt) und fällt unter „Alle grünen
-  übernehmen“; der Grund nennt den Teil. Bisher stand er gelb, weil nur die ganze Monatsmiete passte. Gebucht wird er
-  wie bisher als Miete; andere Teilbeträge bleiben gelb.
-- Betriebsstrom ([#891](https://github.com/speedone/mietfuchs/issues/891)): Eine hinzugefügte Gerätezeile in der Karte
-  „Betriebsstrom“ lässt sich wieder mit „Entfernen“ herausnehmen; die Schätzung rechnet ohne sie. Die einzige Zeile
-  bleibt stehen.
-- Abrechnung ([#894](https://github.com/speedone/mietfuchs/issues/894)): In der Spalte des Schlüssels bricht die Einheit
-  nicht mehr allein in eine neue Zeile um („60 von 560“ und „m²“); Zahl und Einheit bleiben am Bildschirm und im Druck
-  zusammen. Gespeicherte Texte und Exporte bleiben unverändert.
-- „Monate als bezahlt erfassen“ bei Monaten vor der ersten erfassten Zahlung ([#888](https://github.com/speedone/mietfuchs/issues/888)):
-  Wurden Mieten anfangs bar oder über ein anderes Konto bezahlt und erst die späteren Überweisungen erfasst, tilgen
-  Überweisungen ohne Monat im Verwendungszweck die ältesten Monate, und das Fenster meldete „ist nichts offen“. Es nennt
-  diese Monate jetzt und erfasst sie mit dem Häkchen „Auch Monate vor der ersten erfassten Zahlung erfassen“; die
-  späteren Zahlungen gelten danach wieder den späteren Monaten.
-- Wasser/Abwasser ([#895](https://github.com/speedone/mietfuchs/issues/895)): Positionen, die erkennbar verschiedene
-  Leistungen nennen, etwa Schmutz- oder Niederschlagswasser nach Fläche und Frisch- oder Kaltwasser nach Zähler, lösen
-  nicht mehr die Rückfrage „schon erfasst …“ aus, auch wenn beide vom selben Versorger kommen. Gleicher Betrag, ähnliche
-  Beschreibung und dieselbe Leistung fragen weiter, ebenso die Schätzung aus dem Vorjahr gegen die Rechnung.
 - Umsatzsteuer an der Kostenposition ([#889](https://github.com/speedone/mietfuchs/issues/889)): Wer mit Umsatzsteuer
   vermietet, liest am Feld „Betrag €“, dass der Betrag brutto gemeint ist und ein Beleg ohne Umsatzsteuer mit seinem
   Betrag gilt. Die Kostenliste nennt unter dem Betrag die darin enthaltene Umsatzsteuer, und solange Positionen ohne
@@ -256,19 +213,63 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   schon ohne Monat im Verwendungszweck. Das gilt nur für eine Zahlung in den letzten Tagen des Monats, wie beim
   Dauerauftrag; eine frühere Zahlung für den Folgemonat lässt den Januar offen. Wurde der Monat nach einer
   Zahlungserinnerung nachgezahlt, tragen Sie an dieser Zahlung den Monat ein.
-- „Monate als bezahlt erfassen“ mit einer Rückzahlung davor ([#918](https://github.com/speedone/mietfuchs/issues/918)):
-  Lag eine Rückzahlung an den Mieter vor dem bisherigen Beginn des Mietkontos, rückte sie mit den nachgetragenen Monaten
-  ins Konto, und der Rückstand stieg um ihren Betrag, ohne dass die Vorschau es nannte. Die Vorschau nennt das
-  Mietverhältnis jetzt mit dem Rückstand vorher und nachher.
 - Mietkonto: Rückzahlung vor der ersten Mietzahlung ([#914](https://github.com/speedone/mietfuchs/issues/914)): War
   die früheste Buchung eines Objekts eine Rückzahlung an einen Mieter, begann das Mietkonto mit ihrem Monat, und alle
   Monate bis zur ersten erfassten Miete standen als Rückstand offen, auch in der Zahlungserinnerung. Den Beginn bestimmen
   jetzt nur Mietzahlungen; die Rückzahlung bleibt im Saldo.
+- Mietkonto: Dauerauftrag zum Monatsende bei mehreren Mietern ([#925](https://github.com/speedone/mietfuchs/issues/925)):
+  War die früheste erfasste Mietzahlung im Objekt die Miete eines Mieters für den Folgemonat, überwiesen Ende Dezember,
+  standen die übrigen Mieter für Dezember mit einem Rückstand da, obwohl für sie nichts erfasst war. Der Dezember gilt
+  jetzt im ganzen Objekt als nicht erfasst.
+- „Monate als bezahlt erfassen“ bei Monaten vor der ersten erfassten Zahlung ([#888](https://github.com/speedone/mietfuchs/issues/888)):
+  Wurden Mieten anfangs bar oder über ein anderes Konto bezahlt und erst die späteren Überweisungen erfasst, tilgen
+  Überweisungen ohne Monat im Verwendungszweck die ältesten Monate, und das Fenster meldete „ist nichts offen“. Es nennt
+  diese Monate jetzt und erfasst sie mit dem Häkchen „Auch Monate vor der ersten erfassten Zahlung erfassen“; die
+  späteren Zahlungen gelten danach wieder den späteren Monaten.
+- „Monate als bezahlt erfassen“ mit einer Rückzahlung davor ([#918](https://github.com/speedone/mietfuchs/issues/918)):
+  Lag eine Rückzahlung an den Mieter vor dem bisherigen Beginn des Mietkontos, rückte sie mit den nachgetragenen Monaten
+  ins Konto, und der Rückstand stieg um ihren Betrag, ohne dass die Vorschau es nannte. Die Vorschau nennt das
+  Mietverhältnis jetzt mit dem Rückstand vorher und nachher.
+- Monate als bezahlt erfassen mit Vergütung für Hauswarttätigkeiten ([#922](https://github.com/speedone/mietfuchs/issues/922),
+  [#923](https://github.com/speedone/mietfuchs/issues/923)): Lässt das Erfassen Monate mitzählen, deren Miete mit der
+  Vergütung verrechnet wird, legt es nur noch an, was nach der Verrechnung fehlt. Bisher buchte es die volle Miete, und
+  danach stand ein Guthaben in Höhe der Verrechnung im Mietkonto und zu viel zugeflossene Miete in der Steuerübersicht.
+  Die Vorschau nennt bei anderen Mietverhältnissen mit Vergütung den Rückstand, den das Mietkonto danach zeigt.
 - Vergütung für Hauswarttätigkeiten über der Miete ([#915](https://github.com/speedone/mietfuchs/issues/915)): Deckt die
   Vergütung die ganze Miete eines Monats, war nichts zu überweisen und nichts zu erfassen. Lagen solche Monate vor der
   ersten erfassten Zahlung im Objekt, fehlte ihre Miete in der Steuerübersicht (Zeilen 15 und 20 der Anlage V zu
   niedrig), und das Mietkonto zeigte sie als „nicht erfasst“; wessen Vergütung die Miete immer übersteigt, hatte ohne
   andere erfasste Zahlung im Objekt gar keine Einnahmen. Diese Monate gelten jetzt als durch Verrechnung bezahlt.
+- Steuerübersicht mit Vergütung für Hauswarttätigkeiten ([#924](https://github.com/speedone/mietfuchs/issues/924)): Die
+  mit der Miete verrechnete Vergütung zählt jetzt in jedem Monat als zugeflossene Miete, auch vor dem Beginn der
+  Erfassung im Mietkonto. Bisher hingen die Einnahmen eines Mieters davon ab, ob und wann ein anderer Mieter im Objekt
+  eine Zahlung erfasst hatte: Bei Kaltmiete 500 € und einer Verrechnung von Januar bis März 500 €, ab April 400 €
+  nannte die Steuer 1.500 €, 400 € oder 5.100 €, richtig sind in jedem Fall 5.100 €. Das Mietkonto bleibt unverändert.
+- Kosten: Ein geleertes Feld „davon §35a-Lohn“ oder „Rechnungssteller“ bleibt beim Speichern leer
+  ([#931](https://github.com/speedone/mietfuchs/issues/931)). Bisher schickte das Formular ein leeres Feld gar nicht mit,
+  und die Position behielt den alten Wert, etwa einen beim Einbuchen eines Belegs übernommenen Lohnanteil, der dann in
+  der Abrechnung und der Bescheinigung nach § 35a EStG stand. Dasselbe galt für eine geleerte Zählernummer.
+- Personenzahl bei Einheiten ohne Wohnzweck ([#880](https://github.com/speedone/mietfuchs/issues/880)): Die Einheit fragt bei
+  der Art „Gewerbe“ keine Personen, das Mietverhältnis verlangte die Personenzahl trotzdem. Bei Gewerbe, Stellplatz und
+  Lager (Art am Einzug) ist sie im Mietverhältnis, beim Mieterwechsel und beim Einlesen aus einer Tabelle keine Pflicht
+  mehr; leer gelassen gilt 0 wie bisher die Eingabe 0, Kosten nach Personen trägt die Einheit dann nicht. Bei Wohnungen
+  und ohne gewählte Art bleibt sie Pflicht. Die Abrechnung warnt bei einer solchen Einheit mit Fläche nicht mehr
+  „Personenzahl fehlt“, sondern nennt als Hinweis, dass sie bei Kosten nach Personen nichts trägt.
+- Kontoauszug ([#890](https://github.com/speedone/mietfuchs/issues/890)): Hängt ein Stellplatz als eigener Posten am
+  Mietverhältnis und überweist der Mieter ihn getrennt, ist ein Eingang genau in Höhe der Stellplatzmiete oder genau
+  in Höhe des Solls ohne sie jetzt grün (mit Umsatzsteuer, wenn das Soll sie trägt) und fällt unter „Alle grünen
+  übernehmen“; der Grund nennt den Teil. Bisher stand er gelb, weil nur die ganze Monatsmiete passte. Gebucht wird er
+  wie bisher als Miete; andere Teilbeträge bleiben gelb.
+- Betriebsstrom ([#891](https://github.com/speedone/mietfuchs/issues/891)): Eine hinzugefügte Gerätezeile in der Karte
+  „Betriebsstrom“ lässt sich wieder mit „Entfernen“ herausnehmen; die Schätzung rechnet ohne sie. Die einzige Zeile
+  bleibt stehen.
+- Abrechnung ([#894](https://github.com/speedone/mietfuchs/issues/894)): In der Spalte des Schlüssels bricht die Einheit
+  nicht mehr allein in eine neue Zeile um („60 von 560“ und „m²“); Zahl und Einheit bleiben am Bildschirm und im Druck
+  zusammen. Gespeicherte Texte und Exporte bleiben unverändert.
+- Wasser/Abwasser ([#895](https://github.com/speedone/mietfuchs/issues/895)): Positionen, die erkennbar verschiedene
+  Leistungen nennen, etwa Schmutz- oder Niederschlagswasser nach Fläche und Frisch- oder Kaltwasser nach Zähler, lösen
+  nicht mehr die Rückfrage „schon erfasst …“ aus, auch wenn beide vom selben Versorger kommen. Gleicher Betrag, ähnliche
+  Beschreibung und dieselbe Leistung fragen weiter, ebenso die Schätzung aus dem Vorjahr gegen die Rechnung.
 
 ## [0.22.0] – 2026-12-07
 ### Hinzugefügt

@@ -201,15 +201,15 @@ test('die Suche zeigt beim Tippen Anleitungen und Begriffe getrennt, mit Zahl, m
   render(<Hilfe onFollow={() => {}} />)
   type('garage')
   const guides = screen.getByRole('group', { name: 'Anleitungen 2' })
-  const terms = screen.getByRole('group', { name: 'Begriffe 3' })
+  const terms = screen.getByRole('group', { name: 'Begriffe 4' })
   expect(optionTitles(guides)).toEqual([GUIDES.garage.title, GUIDES.properties.title])
-  expect(optionTitles(terms)).toEqual([GLOSSARY.garageVat.title, GLOSSARY.noConnection.title, GLOSSARY.parkingSpace.title])
+  expect(optionTitles(terms)).toEqual([GLOSSARY.garageVat.title, GLOSSARY.noConnection.title, GLOSSARY.parkingSpace.title, GLOSSARY.parkingComplex.title])
   // Die Fundstelle ist markiert, auch im Ausschnitt; das Thema steht beim Begriff
   const marks = [...guides.querySelectorAll('mark')].map((m) => m.textContent)
   expect(marks.length).toBeGreaterThanOrEqual(2)
   expect(new Set(marks)).toEqual(new Set(['Garage']))
   expect(within(terms).getAllByRole('option')[0]?.textContent).toMatch(/^Steuer/)
-  expect(screen.getByRole('status').textContent).toBe('2 Anleitungen und 3 Begriffe gefunden.')
+  expect(screen.getByRole('status').textContent).toBe('2 Anleitungen und 4 Begriffe gefunden.')
   // Während der Suche keine Kacheln und keine „Häufig gesucht“
   expect(screen.queryByRole('heading', { name: 'Ihr Objekt' })).toBeNull()
   expect(screen.queryByText('Häufig gesucht:')).toBeNull()
@@ -242,9 +242,8 @@ test('Pfeiltasten wählen über beide Gruppen, Enter öffnet den Treffer', async
   fireEvent.keyDown(box, { key: 'ArrowDown' })
   for (let i = 0; i < 3; i++) fireEvent.keyDown(box, { key: 'ArrowUp' })
   // Über den Anfang hinaus geht es unten weiter
-  expect(selected()?.textContent).toContain(GLOSSARY.parkingSpace.title)
-  fireEvent.keyDown(box, { key: 'ArrowUp' })
-  fireEvent.keyDown(box, { key: 'ArrowUp' })
+  expect(selected()?.textContent).toContain(GLOSSARY.parkingComplex.title)
+  for (let i = 0; i < 3; i++) fireEvent.keyDown(box, { key: 'ArrowUp' })
   fireEvent.keyDown(box, { key: 'Enter' })
   // Ein Begriff öffnet das Lexikon auf ihm, mit Fokus auf seiner Überschrift
   await waitFor(() => expect(focusedTerm()).toBe('garageVat'))

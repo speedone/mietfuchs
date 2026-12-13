@@ -353,6 +353,7 @@ const GUIDE_DATA = {
     result: [
       'Die Abrechnung des Ladens legt die Kosten netto um und schlägt die Umsatzsteuer auf die Summe. Weist der Mietvertrag die Vorauszahlungen als Rechnung aus, setzt sie die gezahlten Vorauszahlungen mit ihrer Steuer ab; sonst zieht sie sie nur als Zahlung ab.',
       'Die Abrechnung ist die Rechnung: mit Nummer, Ihrer Steuernummer, netto, Umsatzsteuer und brutto. Mietfuchs legt sie in der Dokumentenablage ab und sperrt sie bis zum Ende der Aufbewahrungsfrist gegen Löschen und Ändern.',
+      'Zahlt der Mieter per Lastschrift, nennt die Rechnung kein Konto zur Überweisung; den Tag des Einzugs nennt das Anschreiben. Ebenso verweist sie auf das Anschreiben, wenn sie wegen offener Vorauszahlungen einen anderen Betrag zur Zahlung ausweist als der Brief.',
       'Die Wohnungen rechnen weiter ohne Umsatzsteuer; ihre Abrechnungen bleiben, wie sie waren.',
       'Ändert sich nach dem Abschluss etwas und schließen Sie neu ab, stellt Mietfuchs eine Berichtigung aus, die auf die erste Rechnung verweist.',
     ],
