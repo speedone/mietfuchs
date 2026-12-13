@@ -10,6 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { assessments as assessmentsTable, periodChanges as periodChangesTable, properties as propertiesTable } from '../src/db/schema.ts'
 import { eq } from 'drizzle-orm'
+import { costItemBody } from '../../shared/costItem.ts'
 import type {
   AssessmentLine, AssessmentView, BookingPreview, CostItem, LineDecision, LineFields, Property, Settlement, Tenancy, Unit, UploadEntry, UploadInfo,
 } from '../../shared/types.ts'
@@ -801,4 +802,36 @@ test('Belegbuchung: eine Zeile nach Verbrauch mit Zählertyp legt die Position s
     const item = (await s.api<CostItem[]>('/api/costItems?property=objekt-1')).find((c) => c.id === id) ?? assert.fail('die Position fehlt')
     assert.deepEqual([item.key, item.meterType], ['meter', 'kaltwasser'])
   }, { invoices: RECHNUNGEN })
+})
+
+// #931: Ein beim Einbuchen übernommener §35a-Lohn ließ sich auf der Seite „Kosten“ nicht mehr löschen. Das Formular baut
+// seinen Rumpf mit `costItemBody` (shared/costItem.ts); ein leeres Feld fehlte darin ganz, und die PUT-Route behält, was
+// der Rumpf nicht nennt. Ebenso der Rechnungssteller.
+const LOHN: Record<string, FakeInvoice> = {
+  MOTORFEDER: { vendor: 'Torservice Muster', invoiceDate: '2026-05-04', totalGrossEur: 29.75, positions: [{ description: 'Einsatzpauschale Motorfeder', category: 'Nicht umlagefähig', amountEur: 29.75, labor35aEur: 24.6 }] },
+}
+test('Belegbuchung (#931): §35a-Lohn und Rechnungssteller einer gebuchten Position lassen sich im Formular leeren', async () => {
+  await withOllama(async (s) => {
+    const a = assessmentOf(await evaluate(s, 'MOTORFEDER', { propertyId: 'objekt-1' }))
+    const line = a.lines[0] ?? assert.fail('keine Zeile')
+    const decisions: LineDecision[] = [{ idx: line.idx, action: 'create', fields: line.suggestion?.fields ?? assert.fail('kein Vorschlag') }]
+    const preview = await jsonOf<BookingPreview>(await postJson(s, `/api/assessments/${a.id}/plan`, { decisions }))
+    assert.equal((await postJson(s, `/api/assessments/${a.id}/book`, { decisions, token: preview.token })).status, 200)
+    const id = (await s.api<AssessmentView>(`/api/assessments/${a.id}`)).lines[0]?.costItemId ?? assert.fail('die Zeile ist nicht gebucht')
+    const itemOf = async (): Promise<CostItem> => (await s.api<CostItem[]>('/api/costItems?property=objekt-1')).find((c) => c.id === id) ?? assert.fail('die Position fehlt')
+    const booked = await itemOf()
+    assert.deepEqual([booked.labor35aCents, booked.vendor], [2460, 'Torservice Muster'])
+    // Wie das Formular: Lohnfeld und Rechnungssteller geleert, alles andere wie gespeichert.
+    const built = costItemBody({
+      category: booked.category, description: booked.description, vendor: '', invoiceFile: booked.invoiceFile ?? null,
+      amountCents: booked.amountCents, labor35aCents: 0, key: booked.key, directUnitId: booked.directUnitId ?? null, meterType: booked.meterType ?? null,
+      customShares: {}, participants: null, external: { measure: 'mea', total: null, totalCents: null },
+      tenancyAmounts: {}, selfAmounts: {}, serviceFrom: null, serviceTo: null, taxYear: null, heatingPart: null, heatingTarget: null,
+    }, [], booked.period)
+    if (!('body' in built)) return assert.fail(built.error)
+    assert.equal((await putJson(s, `/api/costItems/${id}?property=objekt-1`, built.body)).status, 200)
+    const saved = await itemOf()
+    assert.equal(saved.labor35aCents ?? 0, 0, 'der gelöschte Lohn steht wieder an der Position')
+    assert.equal(saved.vendor ?? '', '', 'der gelöschte Rechnungssteller steht wieder an der Position')
+  }, { invoices: LOHN })
 })

@@ -26,8 +26,8 @@ test('Rumpf einer Kostenposition: dieselben Felder wie bisher im Formular', () =
   const built = costItemBody(draft(), UNITS, calendarPeriod(2025))
   if (!('body' in built)) return assert.fail(built.error)
   assert.deepEqual(built.body, {
-    period: calendarPeriod(2025), category: 'Grundsteuer', description: 'Grundsteuer 2025', vendor: undefined, amountCents: 61240,
-    labor35aCents: undefined, key: 'area', directUnitId: null, meterType: null, customShares: null,
+    period: calendarPeriod(2025), category: 'Grundsteuer', description: 'Grundsteuer 2025', vendor: null, amountCents: 61240,
+    labor35aCents: null, key: 'area', directUnitId: null, meterType: null, customShares: null,
     participantUnitIds: null, externalBasis: null, tenancyAmounts: null, selfAmounts: null, invoiceFile: null,
     serviceFrom: null, serviceTo: null, taxYear: null, paidOn: null, heatingPart: null, heatingTarget: null,
   })

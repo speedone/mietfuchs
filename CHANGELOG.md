@@ -47,6 +47,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Kosten: Ein geleertes Feld „davon §35a-Lohn“ oder „Rechnungssteller“ bleibt beim Speichern leer
+  ([#931](https://github.com/speedone/mietfuchs/issues/931)). Bisher schickte das Formular ein leeres Feld gar nicht mit,
+  und die Position behielt den alten Wert, etwa einen beim Einbuchen eines Belegs übernommenen Lohnanteil, der dann in
+  der Abrechnung und der Bescheinigung nach § 35a EStG stand.
 - Umsatzsteuer: Vorauszahlungen vor dem Beginn des Mietkontos ([#929](https://github.com/speedone/mietfuchs/issues/929)):
   Begann das Mietkonto eines Mieters erst im Laufe des Jahres (Dauerauftrag zum Monatsende, Erfassung ab Juni), nahm die
   Rechnung alle Vorauszahlungen des Jahres als nicht gezahlt an und setzte sie nicht ab. Monate, die das Mietkonto nicht
