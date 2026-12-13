@@ -12545,8 +12545,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Stichtag bzw. bis zur jüngsten), je Monat des Zeitraums die Bestandteile der Vorauszahlung. Die Steuer darin ist die
   // Steuer im Gezahlten (`vatInPaid`), je Monat und Bestandteil, bei „zuzüglich“ wie bei „enthalten“ (E21): dieselben
   // Scheiben wie Mietkonto und Voranmeldung (Spezifikation 5.4, 6.1 Nr. 5; Durchsicht Geld S1-5, S1: im Jahr einmal
-  // herausgerechnet wich C6 um 3 Cent vom Mietkonto ab). Eine Jahreskorrektur gilt als vereinnahmt, die Steuer darin im
-  // Verhältnis Steuer/Brutto des Solls.
+  // herausgerechnet wich C6 um 3 Cent vom Mietkonto ab). Eine Jahreskorrektur gilt als vereinnahmt, die Steuer darin aus den
+  // gezahlten und angenommenen Teilen, der Rest nach dem offenen Soll (#935).
   const chargeMonths = (t: TenancyWithUnit): { weight: number, vat: MonthVat }[] => monthWeights(t, period.from, period.to).map((m) => ({
     weight: m.weight,
     vat: vatMonthOf(t, m.month) ?? { month: m.month, taxable: false, rate: 0, share: 0, onTop: 'no' as const, fallback: null, wouldBeRate: 0 },
@@ -12567,9 +12567,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Staffel mit jeder Stufe, auch einer unter 0 (wie `prepaymentCents`); als Forderung der Tilgung (`sliceVatsOf`)
     // zählt eine solche nicht, ihre Steuer mindert aber die des Solls (Durchsicht B4).
     const taxed = (m: string): boolean => { const v = vatMonthOf(t, m); return v !== null && v.taxable && v.rate !== 0 }
-    // #929: Monate vor dem Beginn des Kontos dieses Mietverhältnisses gelten laut Staffel als gezahlt (unten). Nicht bei einer
-    // Jahreskorrektur: Dann nennt der Vermieter das Gezahlte selbst.
-    const ledgerFrom = st.prepaymentOverridden ? '' : receipts.tracked.start.slice(0, 7)
+    // #929: Monate vor dem Beginn des Kontos dieses Mietverhältnisses gelten laut Staffel als gezahlt (unten). Bei einer
+    // Jahreskorrektur nennt der Vermieter den Betrag selbst; welche Monate er deckt, sagt sie nicht, ihre Steuer zählt
+    // diese Monate aber wie die Abrechnung ohne Korrektur zuerst mit (#935).
+    const ledgerFrom = receipts.tracked.start.slice(0, 7)
     // `negGross`/`negVat`: die Stufen unter 0 ab dem Beginn des Kontos mit ihrer Steuer, für das Mehr über dem Soll unten.
     // `ratios`: das Verhältnis Steuer/Brutto der Monate mit Soll (Behandlung, Satz, Anteil; ohne Steuer eine Klasse), auch
     // der angenommenen vor dem Beginn des Kontos (#934).
@@ -12577,12 +12578,20 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     let negGross = 0
     let negVat = 0
     const ratios = new Set<string>()
+    // `capVat`/`capGross`: das höchste Verhältnis Steuer/Brutto eines Monats und Bestandteils mit Soll über 0 (Durchsicht #935).
+    let capVat = 0
+    let capGross = 1
     for (const m of periodMonths(period)) {
       const v = vatMonthOf(t, m)
       const sv = monthSollWithVat(t, m, v)
       for (const c of components(m)) {
         if (taxed(m)) sollVat += sv.vat[c]
         if (sv.gross[c] !== 0) ratios.add(v !== null && taxed(m) ? `${v.rate}|${v.share}` : 'ohne')
+        const cv = taxed(m) ? sv.vat[c] : 0
+        if (sv.gross[c] > 0 && cv * capGross > capVat * sv.gross[c]) {
+          capVat = cv
+          capGross = sv.gross[c]
+        }
         if (sv.gross[c] < 0 && compareText(m, ledgerFrom) >= 0) {
           negGross -= sv.gross[c]
           if (taxed(m)) negVat -= sv.vat[c]
@@ -12597,14 +12606,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const assumedPaid = !st.prepaymentOverridden && !ledgerInUse
     let paidGross = 0
     let paidVat = 0
-    // Die vereinnahmten Teile mit ihrer Steuer, chronologisch (für „Gezahlte ansetzen“ unten)
+    // Die erfassten Teile der Tilgung mit ihrer Steuer, chronologisch (für „Gezahlte ansetzen“ unten); die angenommenen
+    // Monate vor dem Beginn des Kontos zählen dort als ein Verhältnis (`assumedGross`, `assumedVat`, #935).
     const paidParts: { cents: number, vatCents: number }[] = []
     // #929: Monate vor dem Beginn des Kontos dieses Mietverhältnisses (`ledgerTenancy`: Dauerauftrag zum Monatsende,
     // Erfassung im Laufe des Jahres) führt das Mietkonto nicht; fehlende Erfassung ist keine Nichtzahlung. Sie gelten wie ein
     // Jahr ohne geführtes Mietkonto als laut Staffel gezahlt, mit der Steuer des Solls, je Monat und Bestandteil mit
     // Vorzeichen wie `prepaymentCents`. Vorher stand das ganze Jahr offen, und die Rechnung setzte gezahlte Vorauszahlungen
-    // nicht ab (§ 14 Abs. 5 Satz 2 UStG). Nicht bei einer Jahreskorrektur: Dann nennt der Vermieter das Gezahlte selbst, und
-    // ihre Steuer folgt wie bisher den erfassten Teilen, der Rest dem offenen Soll.
+    // nicht ab (§ 14 Abs. 5 Satz 2 UStG). Bei einer Jahreskorrektur zählen sie ebenso zu den Teilen, denen ihre Steuer folgt
+    // (#935), ohne Hinweis `vat.prepayment-assumed`: Den Betrag nennt der Vermieter.
     const assumedMonths: string[] = []
     let assumedGross = 0
     let assumedVat = 0
@@ -12624,7 +12634,6 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         assumedVat += vat
         paidGross += gross
         paidVat += vat
-        paidParts.push({ cents: gross, vatCents: vat })
       }
       const until = receiptsUntil === undefined ? receipts.until : minText(receipts.until, receiptsUntil)
       const inPeriod = new Set(periodMonths(period))
@@ -12650,23 +12659,71 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const sv = monthSollWithVat(t, m, vatMonthOf(t, m))
         return a + components(m).reduce((b, c) => b + sv.gross[c], 0)
       }, 0)
-      // Integrationsdurchsicht Geld S1-10, M1: Die Steuer der angesetzten Vorauszahlung ist die im tatsächlich Gezahlten
-      // (`vatInPaid` je Teil der Tilgung wie im Mietkonto), chronologisch bis zur Höhe der Korrektur, der letzte Teil
-      // anteilig. Nur ein Rest über dem Gezahlten zählt anteilig nach dem offenen Soll (ohne offenes Soll nach dem ganzen).
-      // Nach dem Verhältnis des ganzen Solls verteilt setzte eine Korrektur über steuerfreie Monate Steuer ab, die nie
-      // gezahlt wurde, und umgekehrt.
-      let rest = Math.max(0, st.prepaymentCents)
-      let vatCents = 0
-      for (const p of paidParts) {
-        if (rest <= 0 || p.cents <= 0) continue
-        const take = Math.min(rest, p.cents)
-        vatCents += take === p.cents ? p.vatCents : roundVat((p.vatCents * take) / p.cents)
-        rest -= take
+      // #935: Abzusetzen sind die vereinnahmten Teilentgelte „und die auf sie entfallenden Steuerbeträge“ (§ 14 Abs. 5
+      // Satz 2 UStG). Welche Monate eine Korrektur deckt, sagt sie nicht; entschieden (Durchsicht #935):
+      // - Dieselbe Klassenregel wie ohne Korrektur (#934): Haben alle Monate mit Soll dasselbe Verhältnis Steuer/Brutto (auch
+      //   die angenommenen vor dem Beginn des Kontos) und erreicht die Korrektur das Soll, gilt das Soll mit seiner Steuer, ein
+      //   Mehr darüber im selben Verhältnis.
+      // - Sonst deckt sie zuerst die erfassten Teile der Tilgung mit ihrer Steuer (`vatInPaid` je Teil wie im Mietkonto),
+      //   chronologisch, der letzte anteilig (Integrationsdurchsicht Geld S1-10, M1). Erfasstes ist belegt, Angenommenes nur
+      //   vermutet: Nennt die Korrektur genau das Erfasste, gilt dessen Steuer wie im Mietkonto. Erfasste Teile unter 0
+      //   (Rücknahmen) zählen vorweg mit Steuer und erhöhen, was die übrigen decken, ebenso angenommene Monate, die zusammen
+      //   unter 0 liegen; so ergibt eine Korrektur über genau das Gezahlte dessen Steuer.
+      // - Der Rest gehört zu Monaten, die das Mietkonto nicht belegt. Gibt es angenommene Monate vor dem Beginn des Kontos
+      //   (#929), zählt er im Verhältnis ihres Solls (M2): Derselbe Betrag wie ohne Korrektur ergibt dieselbe Steuer (#935:
+      //   vorher nach dem offenen Soll 482,03 statt 456,00 €), und ein Mehr über dem Soll trägt keine Steuer von Monaten, die
+      //   der Mieter nachweislich bezahlt hat (steuerfrei bis Juni, Korrektur 4.100,00 €: 342,00 €). Beginnt die Erfassung
+      //   des Objekts erst nach dem Zeitraum, sind alle Monate angenommen (Durchsicht #935, S2). Sonst zählt er bis zum
+      //   offenen Soll in dessen Verhältnis, darüber im Verhältnis des ganzen Solls (M1: mit einer Gutschrift in steuerfreien
+      //   Monaten liegt das Verhältnis des offenen Solls über 1, auf den ganzen Rest angewandt ergab es mehr Steuer als Brutto).
+      //   Jedes dieser Verhältnisse ist auf 0 bis das höchste eines Monats gedeckelt (`atRatio`).
+      // - Die Steuer hat das Vorzeichen des Brutto und ist dem Betrag nach höchstens das Brutto; eine Korrektur über 0,00 € hat
+      //   keine (S1).
+      // Ein Betrag in einem Verhältnis Steuer/Brutto, nach unten auf 0 und nach oben auf das höchste eines Monats gedeckelt: Eine
+      // Gutschrift in steuerfreien Monaten drückt das Brutto eines Solls, nicht seine Steuer, und hob das Verhältnis sonst über
+      // jeden Monat (M1: 309,31 / 1.479,71 = 20,9 % statt höchstens 19/119).
+      const atRatio = (cents: number, vat: number, gross: number): number => {
+        if (gross === 0) return 0
+        let num = gross < 0 ? -vat : vat
+        let den = Math.abs(gross)
+        if (num <= 0) return 0
+        if (num * capGross > capVat * den) {
+          num = capVat
+          den = capGross
+        }
+        return roundVat((cents * num) / den)
       }
-      const openGross = total - paidGross
-      const openVat = sollVat - paidVat
-      if (rest > 0) vatCents += openGross > 0 ? roundVat((rest * openVat) / openGross) : total > 0 ? roundVat((rest * sollVat) / total) : 0
-      if (st.prepaymentCents < 0) vatCents = total > 0 ? roundVat((st.prepaymentCents * sollVat) / total) : 0
+      let vatCents = 0
+      if (ratios.size <= 1 && total > 0 && st.prepaymentCents >= total) {
+        vatCents = sollVat + atRatio(st.prepaymentCents - total, sollVat, total)
+      } else if (st.prepaymentCents > 0) {
+        let rest = st.prepaymentCents
+        for (const p of paidParts) {
+          if (p.cents >= 0) continue
+          rest -= p.cents
+          vatCents += p.vatCents
+        }
+        if (assumedMonths.length > 0 && assumedGross <= 0) {
+          rest -= assumedGross
+          vatCents += assumedVat
+        }
+        for (const p of paidParts) {
+          if (rest <= 0 || p.cents <= 0) continue
+          const take = Math.min(rest, p.cents)
+          vatCents += take === p.cents ? p.vatCents : roundVat((p.vatCents * take) / p.cents)
+          rest -= take
+        }
+        if (rest > 0 && assumedGross > 0) {
+          vatCents += atRatio(rest, assumedVat, assumedGross)
+        } else if (rest > 0) {
+          const openGross = total - paidGross
+          const inOpen = openGross > 0 ? Math.min(rest, openGross) : 0
+          if (inOpen > 0) vatCents += atRatio(inOpen, sollVat - paidVat, openGross)
+          if (rest > inOpen && total > 0) vatCents += atRatio(rest - inOpen, sollVat, total)
+        }
+      }
+      if (st.prepaymentCents < 0) vatCents = total > 0 ? atRatio(st.prepaymentCents, sollVat, total) : 0
+      vatCents = st.prepaymentCents >= 0 ? Math.min(Math.max(vatCents, 0), st.prepaymentCents) : Math.max(Math.min(vatCents, 0), st.prepaymentCents)
       prepaid = { grossCents: st.prepaymentCents, vatCents }
     } else {
       // Mehr gezahlt als das Soll (eine Stufe unter 0 ist keine Forderung der Tilgung): Das Mehr ist keine Vorauszahlung auf
@@ -12692,7 +12749,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
     const openGrossCents = st.prepaymentCents - prepaid.grossCents
     const openVatCents = st.prepaymentOverridden || assumedPaid ? 0 : sollVat - prepaid.vatCents
-    if (assumedMonths.length > 0 && assumedGross > 0) {
+    if (!st.prepaymentOverridden && assumedMonths.length > 0 && assumedGross > 0) {
       assumedBeforeLedger.set(st.tenancyId, { months: assumedMonths, grossCents: assumedGross, vatCents: assumedVat })
     }
     const balanceGross = st.prepaymentCents - split.costsCents
