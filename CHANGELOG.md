@@ -70,7 +70,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   derselben Verteilung (Wohnungen, Gesamtmenge, Anteil, Tage des Mieters im Zeitraum, Leistungszeitraum) zu einer Zeile
   zusammen, etwa „Schornsteinfeger, 3 Positionen zusammengefasst“. Ihr Anteil ist die Summe der Anteile je Rechnung,
   jeder Betrag bleibt centgenau. Nie zusammengefasst werden „Sonstige Betriebskosten“, „Sonstige, nur Gewerbe laut
-  Vertrag“, Heizung und Warmwasser und Rechnungen, deren Leistungszeitraum über den Abrechnungszeitraum hinausgeht.
+  Vertrag“, Heizung und Warmwasser, Abzüge und Gutschriften (etwa der Abzug des Betriebsstroms) und Rechnungen, deren Leistungszeitraum über den Abrechnungszeitraum hinausgeht.
   Rechenweg (je Rechnung darunter), Kontrollansicht, Belegmappe, die Tabelle nach § 35a EStG, Steuer und Export bleiben je
   Position. Eine abgeschlossene Abrechnung druckt, wie sie beim Abschluss stand. Grundlage: BGH, Urteil vom 20.01.2016,
   VIII ZR 93/15, Rn. 17, 20 und 21. Ohne den Schalter ändert sich nichts.

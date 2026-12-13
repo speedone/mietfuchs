@@ -2220,7 +2220,9 @@ frieren nie ein. Gerechnet in calc.ts, zusammengesetzt in [combineRows.ts](combi
   Heizkostenabrechnung, Beträge 0, ein Leistungszeitraum über den Abrechnungszeitraum hinaus oder außerhalb (Rn. 17:
   „in den Abrechnungszeitraum fallende“ Rechnungen) und die Kostenarten in `NEVER_COMBINED`: „Sonstige Betriebskosten“,
   „Sonstige, nur Gewerbe laut Vertrag“ (Sammelbegriffe, § 2 Nr. 17 BetrKV; Rn. 20, 21) und Heizung und Warmwasser
-  (Brennstoff und Mengen gehören zur Heizkostenabrechnung). Gutschriften stehen im Rechenweg als „- 50,00 €“.
+  (Brennstoff und Mengen gehören zur Heizkostenabrechnung). Ebenso nie eine negative Position (`totalCents < 0`,
+  Integrationsdurchsicht 0.23): Abzug des Betriebsstroms und Gutschriften blieben sonst nur im Rechenweg sichtbar, der
+  nicht gedruckt wird.
 - **Geld**: Anteil, Gesamtkosten, Lohnanteil und Steuer der Zeile sind Summen der Positionen, nie neu gerundet
   (Invariante Z3 in calc-zusammenfassen.test.ts über Zufallsbestände mit zerlegten Positionen).
 - **Abgeschlossen**: `combinedRows` steht im eingefrorenen Stand; ein später umgestellter Schalter ändert nur offene

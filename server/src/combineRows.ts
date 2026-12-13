@@ -22,6 +22,8 @@ import { HEATING_CATEGORY } from '../../shared/heating.ts'
 // Sammelbegriffe (§ 2 Nr. 17 BetrKV), der Mieter muss je Position prüfen können, ob sie umlagefähig ist (BGH VIII ZR
 // 93/15, Rn. 20; Rn. 21 nur, „soweit eine Zusammenfassung mehrerer Betriebskostenarten zulässig ist“). Heizung und
 // Warmwasser: Ohne Anlage steht die Brennstoffmenge nur in der Beschreibung, und die gehört zur Heizkostenabrechnung.
+// Ebenso nie eine negative Position (Integrationsdurchsicht 0.23): Ein Abzug, etwa der Betriebsstrom aus dem
+// Allgemeinstrom, oder eine Gutschrift verschwände in der Sammelzeile, und der Rechenweg wird nicht gedruckt.
 export const NEVER_COMBINED: ReadonlySet<string> = new Set(['Sonstige Betriebskosten', GEWERBE_ONLY_CATEGORY, HEATING_CATEGORY])
 
 // Die Beschreibung der Zeile, die mehrere Positionen trägt.
@@ -39,7 +41,7 @@ export function combineRows(
   const groups = new Map<string, SettlementRow[]>()
   const order: (SettlementRow | string)[] = []
   for (const row of rows) {
-    const sig = row.kind === undefined && !NEVER_COMBINED.has(row.category) ? signature(row) : null
+    const sig = row.kind === undefined && !NEVER_COMBINED.has(row.category) && row.totalCents >= 0 ? signature(row) : null
     if (sig === null) { order.push(row); continue }
     // Gleich muss auch sein, was die Zeile zeigt: Kostenart (samt Zusatz), Schlüssel und Verteilbasis als Text.
     const key = JSON.stringify([categoryLabelOf(row), row.key ?? null, row.keyLabel, row.basisText ?? null, sig])

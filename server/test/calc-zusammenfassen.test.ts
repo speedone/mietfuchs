@@ -208,12 +208,15 @@ test('S1: Heizung und Warmwasser bleibt je Position', () => {
   assert.deepEqual(linesOf(s), [['h1'], ['h2']])
 })
 
-test('K1: eine Gutschrift steht im Rechenweg mit Minus, nicht „+ -“', () => {
+// Integrationsdurchsicht 0.23 (Geld K1): Ein Abzug (etwa der Betriebsstrom aus dem Allgemeinstrom) oder eine Gutschrift
+// verschwände in der Sammelzeile; der Rechenweg wird nicht gedruckt. Negative Positionen bleiben deshalb eigene Zeilen.
+test('Integrationsdurchsicht 0.23: Gutschrift und Abzug bleiben eigene Zeilen, die übrigen werden zusammengefasst', () => {
   const s = withItems([
-    { id: 'w', period: P, category: 'Gartenpflege', description: 'Pflege', amountCents: 30000, key: 'units' },
+    { id: 'w1', period: P, category: 'Gartenpflege', description: 'Pflege Frühjahr', amountCents: 30000, key: 'units' },
+    { id: 'w2', period: P, category: 'Gartenpflege', description: 'Pflege Herbst', amountCents: 20000, key: 'units' },
     { id: 'g', period: P, category: 'Gartenpflege', description: 'Gutschrift', amountCents: -5000, key: 'units' },
   ])
+  assert.deepEqual(linesOf(s), [['w1', 'w2'], ['g']])
   const row = statementOf(s, 't1').combinedRows?.[0] ?? assert.fail('nicht zusammengefasst')
-  assert.equal(row.steps?.[1]?.value, '300,00 € - 50,00 € = 250,00 €')
-  assert.equal(row.steps?.at(-1)?.value, '100,00 € - 16,67 € = 83,33 €')
+  assert.equal(row.steps?.[1]?.value, '300,00 € + 200,00 € = 500,00 €')
 })

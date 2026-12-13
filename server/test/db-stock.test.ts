@@ -401,7 +401,7 @@ const NOT_IN_DB_JSON = new Set(['period', 'propertyId', 'mea', 'externalMeasure'
   // db-repository.test.ts und api-mieternummer.test.ts (Backup).
   'tenantNumber',
   // „Positionen gleicher Kostenart zusammenfassen“ (#946) kennt die db.json nicht; jedes Objekt bekommt NULL, die
-  // Rundreise prüfen api-zusammenfassen.test.ts (Backup) und db-repository.test.ts.
+  // Rundreise prüft db-repository.test.ts.
   'combineSameCategory'])
 
 test('Rundreise: die Probe belegt jede Spalte des Schemas', () => {
