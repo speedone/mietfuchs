@@ -559,7 +559,13 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     (bei `vatStatus` oder `ownVatEntity`) mit 409 und `vatStatusTouches` ab, bis `confirmVatStatus: true` mitkommt.
     `PUT /api/settings` prüft `vatStatus` (`readLandlordVatSteps`) und Steuernummer/USt-IdNr. (`readTaxIdentifier`, 400).
     Nach jedem Schreiben eines Mietverhältnisses lädt index.ts die Einstellungen neu (`refreshSettings`). Noch nicht: die
-    Rückfrage beim Rücksprung im Verlauf.
+    Rückfrage beim Rücksprung im Verlauf. **Stellplatz mit Umsatzsteuer** (#890, Stufe `parking`): setzt nie still einen
+    Status, denn auch der Kleinunternehmer ist zulässig (§ 19 UStG). Gilt am Ersten der neuen Stufe kein Status, antwortet
+    der Server 409 mit `parkingStatus: true` und der Frage „Kleinunternehmer oder regelbesteuert?“; `vatStatusAnswer`
+    (`smallBusiness` oder `regular`, sonst 400) schreibt die Antwort ab M-01 an dieselbe Stelle wie E6. Mit eingetragenem
+    Status (auch `smallBusiness`) keine Rückfrage. Netto eingetragen (`vatEnteredNet`, `requireNetFromConversion`) und der
+    Umstieg auf netto (`pendingConversion`, `planConversion`) behandeln `parking` wie `opted`. Test
+    api-umsatzsteuer-stamm.test.ts, Goldens „#890“ in vat-golden.test.ts.
   - **Enthaltene Steuer der Kostenposition** (S1-4.3): Teile einer Rechnung tragen ihren Anteil, nie die ganze Steuer.
     `splitInputVat`/`splitInputVatParts` (serviceSplit.ts) teilen nach den **Beträgen** der Teile (wie
     `splitDeductionsAlike`: kein Teil über seinem Betrag, je Satz genau, Rest-Cent per `largestRemainder`); `sumInputVat`

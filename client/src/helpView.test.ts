@@ -293,8 +293,8 @@ describe('Umsatzsteuer, Stufe 0 (#316)', () => {
     expect(g.gaps.some((x) => x.issue === 697 && x.text.includes('Vorwegabzug'))).toBe(true)
     expect(g.terms).toContain('eInvoice2026')
     expect(g.terms).toContain('optionEnd')
-    // die Anleitung zur Garage nennt die E-Rechnung in ihrer Lücke zu #316
-    expect(GUIDES.garage.gaps.some((x) => x.issue === 316 && x.text.includes('E-Rechnung'))).toBe(true)
+    // die Anleitung zur Garage nennt die Rechnung in ihrer Lücke zu #316 (#890: gerechnet wird die Steuer schon)
+    expect(GUIDES.garage.gaps.some((x) => x.issue === 316 && x.text.includes('Rechnung'))).toBe(true)
   })
 })
 
@@ -383,9 +383,11 @@ describe('Umsatzsteuer, Stufe 1 (#316, S1-9)', () => {
     for (const t of ['vatOption', 'prepaymentInvoice', 'inputVat', 'invoiceCorrection', 'eInvoice2026']) expect(g.terms).toContain(t)
   })
 
-  test('„Was Mietfuchs (noch) nicht kann“ nennt Anlage V, Voranmeldung, Stellplatz, Vorwegabzug, Teiloption, Dauerrechnung und Restrechnung, ohne Zusage', () => {
+  // #890: Den Stellplatz rechnet Mietfuchs jetzt; er steht nicht mehr unter den Lücken des Ladens.
+  test('„Was Mietfuchs (noch) nicht kann“ nennt Anlage V, Voranmeldung, Vorwegabzug, Teiloption, Dauerrechnung und Restrechnung, ohne Zusage', () => {
     const gaps = GUIDES.vatShop.gaps.map((x) => x.text).join(' ')
-    for (const part of ['Anlage V', 'Voranmeldung', 'Stellplatz', 'Vorwegabzug', 'Teil der Räume', 'Dauerrechnung', 'Restrechnung']) expect(gaps).toContain(part)
+    expect(gaps).not.toContain('Stellplatz')
+    for (const part of ['Anlage V', 'Voranmeldung', 'Vorwegabzug', 'Teil der Räume', 'Dauerrechnung', 'Restrechnung']) expect(gaps).toContain(part)
     expect(GUIDES.vatShop.gaps.every((x) => x.issue === 316 || x.issue === 697)).toBe(true)
     // keine Zusage für spätere Fassungen, in keiner Anleitung und keinem Eintrag zur Umsatzsteuer
     const vatTexts = JSON.stringify([GUIDES.vatShop, GUIDES.mixedUseHouse, GUIDES.garage, ...NEW_TERMS.map((id) => GLOSSARY[id])])

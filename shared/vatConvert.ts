@@ -69,9 +69,9 @@ type Schedules = { baseRents: RentEntry[]; prepayments: PrepaymentEntry[]; heati
 export type ConvertTenancy = Pick<Tenancy, 'baseRents' | 'prepayments' | 'heatingPrepayments' | 'flatRates' | 'parkingRents' | 'vat'>
 
 // Die Stufe der Steuerstaffel, deren Beträge noch brutto erfasst sind, obwohl die Steuer hinzukommt (Hinweis
-// `vat.staffel-convert`). `null`: nichts umzustellen.
+// `vat.staffel-convert`). `null`: nichts umzustellen. Option und Stellplatz mit Umsatzsteuer (#890) gleich.
 export function pendingConversion(t: Pick<Tenancy, 'vat'>): TenancyVatStep | null {
-  return [...(t.vat ?? [])].sort((a, b) => (a.from < b.from ? -1 : 1)).find((s) => s.treatment === 'opted' && s.onTop === 'yes' && s.amountsBasis === 'gross') ?? null
+  return [...(t.vat ?? [])].sort((a, b) => (a.from < b.from ? -1 : 1)).find((s) => s.treatment !== 'exempt' && s.onTop === 'yes' && s.amountsBasis === 'gross') ?? null
 }
 
 // Umgestellt wird nur, wo die Option im Monat gilt (Durchsicht S1-4): `vatTreatmentAt` mit der Art der Einheit, dem
@@ -136,7 +136,7 @@ export function planConversion(t: ConvertTenancy, from: string, ctx: ConvertCont
   const steps = [...(t.vat ?? [])].sort((a, b) => (a.from < b.from ? -1 : 1))
   const index = steps.findIndex((s) => s.from === from)
   const step = steps[index]
-  if (step === undefined || step.treatment !== 'opted' || step.onTop !== 'yes' || step.amountsBasis !== 'gross') return null
+  if (step === undefined || step.treatment === 'exempt' || step.onTop !== 'yes' || step.amountsBasis !== 'gross') return null
   const stepUntil = steps[index + 1]?.from ?? null
   // Die Monate der Stufe bis zum Horizont; danach ändert sich nichts mehr.
   const months: MonthVat[] = []

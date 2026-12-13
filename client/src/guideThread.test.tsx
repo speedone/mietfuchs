@@ -84,11 +84,15 @@ test('„Nächster Schritt“ springt zur Seite des nächsten Schritts; am letzt
   const bar = await waitFor(() => thread() ?? expect.fail('Leiste fehlt'))
   fireEvent.click(within(bar).getByRole('button', { name: 'Nächster Schritt' }))
   await waitFor(() => expect(current()).toMatch(/Stammdaten$/))
-  await waitFor(() => expect(thread()?.textContent).toContain('Schritt 6 von 7'))
-  const next = within(thread() ?? expect.fail('Leiste fehlt')).getByRole('button', { name: 'Nächster Schritt' })
-  next.focus()
-  fireEvent.click(next)
-  await waitFor(() => expect(thread()?.textContent).toContain('Schritt 7 von 7'))
+  const n = GUIDES.garage.steps.length
+  await waitFor(() => expect(thread()?.textContent).toContain(`Schritt 6 von ${n}`))
+  // Die übrigen Schritte liegen alle in den Stammdaten (#890: Umsatzsteuer des Stellplatzes, Garagenhof).
+  for (let step = 7; step <= n; step++) {
+    const next = within(thread() ?? expect.fail('Leiste fehlt')).getByRole('button', { name: 'Nächster Schritt' })
+    next.focus()
+    fireEvent.click(next)
+    await waitFor(() => expect(thread()?.textContent).toContain(`Schritt ${step} von ${n}`))
+  }
   expect(within(thread() ?? expect.fail('Leiste fehlt')).queryByRole('button', { name: 'Nächster Schritt' })).toBeNull()
   await waitFor(() => expect(document.activeElement?.textContent).toBe('Zurück zur Anleitung'))
   // K3: ohne „Nächster Schritt“ ist „Zurück zur Anleitung“ primär
@@ -164,13 +168,13 @@ test('die Leiste zeigt den Text des Schritts, voll unter „Was ist zu tun?“, 
   fireEvent.click(within(guide).getAllByRole('button', { name: 'Zu Stammdaten →' })[0]!)
   const bar = await waitFor(() => thread() ?? expect.fail('Leiste fehlt'))
   const status = within(bar).getByRole('status')
-  expect(status.textContent).toBe(`${GUIDES.garage.title} · Schritt 1 von 7`)
+  expect(status.textContent).toBe(`${GUIDES.garage.title} · Schritt 1 von ${GUIDES.garage.steps.length}`)
   expect(bar.textContent).toContain(GUIDES.garage.steps[0]!.text)
   const more = bar.querySelector('details') ?? expect.fail('„Was ist zu tun?“ fehlt')
   expect(more.querySelector('summary')?.textContent).toBe('Was ist zu tun?')
   expect(more.textContent).toContain(GUIDES.garage.steps[0]!.text)
   fireEvent.click(within(bar).getByRole('button', { name: 'Nächster Schritt' }))
-  await waitFor(() => expect(within(thread() ?? expect.fail('Leiste fehlt')).getByRole('status').textContent).toBe(`${GUIDES.garage.title} · Schritt 2 von 7`))
+  await waitFor(() => expect(within(thread() ?? expect.fail('Leiste fehlt')).getByRole('status').textContent).toBe(`${GUIDES.garage.title} · Schritt 2 von ${GUIDES.garage.steps.length}`))
   expect(current()).toMatch(/Mietkonto$/)
   expect(thread()?.textContent).toContain(GUIDES.garage.steps[1]!.text)
   expect(thread()?.textContent).not.toContain(GUIDES.garage.steps[0]!.text)
@@ -185,7 +189,7 @@ test('ein Wechsel des Abrechnungsjahrs behält den Faden', async () => {
   const other = [...year.options].find((o) => o.value !== year.value) ?? expect.fail('kein anderes Jahr')
   fireEvent.change(year, { target: { value: other.value } })
   await waitFor(() => expect((within(sidebar()).getByLabelText(/Abrechnungsjahr/) as HTMLSelectElement).value).toBe(other.value))
-  expect(thread()?.textContent).toContain('Schritt 5 von 7')
+  expect(thread()?.textContent).toContain(`Schritt 5 von ${GUIDES.garage.steps.length}`)
 })
 
 // Durchsicht von PR 2, K2: Sprünge aus dem Seiteninhalt behalten den Faden; nur die Navigation beendet ihn.

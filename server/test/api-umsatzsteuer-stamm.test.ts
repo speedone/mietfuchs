@@ -3,7 +3,7 @@
 // mit Umsatzsteuer berührt, fragt mit Liste nach (Spezifikation Abschnitt 4, „Beim Vermieter“).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Property, Tenancy, TenancyVatStep, Unit } from '../../shared/types.ts'
+import type { Property, RentLedger, Tenancy, TenancyVatStep, Unit } from '../../shared/types.ts'
 import { type ClientSettings, type Server, startServer } from '../testing/api.ts'
 
 const send = (s: Server, method: string, url: string, body?: unknown) =>
@@ -115,6 +115,90 @@ test('Einstellungen: ein unlesbarer Status und eine zu lange Steuernummer werden
     const saved = await s.api<ClientSettings>('/api/settings', { method: 'PUT', body: JSON.stringify({ taxNumber: ' 21/815/08150 ', vatId: '' }) })
     assert.equal(saved.taxNumber, '21/815/08150')
     assert.equal(saved.vatId ?? null, null)
+  } finally {
+    s.stop()
+  }
+})
+
+// #890: Ein Stellplatz mit Umsatzsteuer (Stufe `parking`) ist kraft Gesetzes steuerpflichtig (§ 4 Nr. 12 Satz 2 UStG), beim
+// Kleinunternehmer aber steuerfrei (§ 19 UStG). Anders als die Option setzt er deshalb keinen Status still: Ohne Status
+// fragt der Server „Kleinunternehmer oder regelbesteuert?“ (409 mit `parkingStatus`), die Antwort kommt als
+// `vatStatusAnswer` und wird ab dem Ersten des Monats gespeichert.
+const parkingStep = (from: string): TenancyVatStep => ({ from, treatment: 'parking', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null })
+async function parkingTenancy(s: Server, extra: Record<string, unknown> = {}): Promise<Response> {
+  const unit = await post<Unit>(s, '/api/units', { name: 'Stellplatz 4', areaM2: 0, participates: false, kind: 'stellplatz' })
+  return send(s, 'POST', '/api/tenancies', {
+    unitId: unit.id, tenantName: 'Nachbar Lenz', persons: 1, start: '2026-01-01', end: null,
+    prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2026-01', monthlyCents: 5000 }],
+    vat: [parkingStep('2026-03')], vatEnteredNet: true, ...extra,
+  })
+}
+const sollOf = async (s: Server): Promise<number[]> => {
+  const ledger = await s.api<RentLedger>('/api/rentledger/2026')
+  const row = ledger.rows[0] ?? assert.fail('Zeile des Mietkontos fehlt')
+  return row.months.slice(0, 4).map((m) => m.sollCents)
+}
+
+test('#890: Stellplatz mit Umsatzsteuer ohne Status fragt „Kleinunternehmer oder regelbesteuert?“, gespeichert wird nichts', async () => {
+  const s = await startServer()
+  try {
+    const res = await parkingTenancy(s)
+    assert.equal(res.status, 409)
+    const body = await res.json() as { error: string, parkingStatus?: boolean }
+    assert.equal(body.parkingStatus, true)
+    assert.match(body.error, /01\.03\.2026/)
+    assert.match(body.error, /Kleinunternehmer/)
+    assert.match(body.error, /regelbesteuert/)
+    assert.match(body.error, /Gespeichert wurde nichts/)
+    assert.deepEqual(await s.api<Tenancy[]>('/api/tenancies'), [])
+    assert.equal((await s.api<ClientSettings>('/api/settings')).vatStatus, undefined)
+  } finally {
+    s.stop()
+  }
+})
+
+test('#890: Antwort Kleinunternehmer: Status ab dem Monat, keine Umsatzsteuer im Soll', async () => {
+  const s = await startServer()
+  try {
+    assert.equal((await parkingTenancy(s, { vatStatusAnswer: 'smallBusiness' })).status, 201)
+    assert.deepEqual((await s.api<ClientSettings>('/api/settings')).vatStatus, [{ from: '2026-03-01', status: 'smallBusiness' }])
+    const t = (await s.api<Tenancy[]>('/api/tenancies'))[0] ?? assert.fail('Mietverhältnis fehlt')
+    assert.deepEqual(t.vat?.map((v) => [v.from, v.treatment, v.amountsBasis]), [['2026-03', 'parking', 'net']])
+    assert.deepEqual(await sollOf(s), [5000, 5000, 5000, 5000])
+  } finally {
+    s.stop()
+  }
+})
+
+test('#890: Antwort regelbesteuert: 19 % ab dem Monat der Stufe', async () => {
+  const s = await startServer()
+  try {
+    assert.equal((await parkingTenancy(s, { vatStatusAnswer: 'regular' })).status, 201)
+    assert.deepEqual((await s.api<ClientSettings>('/api/settings')).vatStatus, [{ from: '2026-03-01', status: 'regular' }])
+    assert.deepEqual(await sollOf(s), [5000, 5000, 5950, 5950])
+  } finally {
+    s.stop()
+  }
+})
+
+test('#890: mit eingetragenem Status keine Rückfrage, auch beim Kleinunternehmer; der Status bleibt', async () => {
+  for (const status of ['smallBusiness', 'regular'] as const) {
+    const s = await startServer()
+    try {
+      await s.api('/api/settings', { method: 'PUT', body: JSON.stringify({ vatStatus: [{ from: '2025-01-01', status }] }) })
+      assert.equal((await parkingTenancy(s)).status, 201, status)
+      assert.deepEqual((await s.api<ClientSettings>('/api/settings')).vatStatus, [{ from: '2025-01-01', status }])
+    } finally {
+      s.stop()
+    }
+  }
+})
+
+test('#890: eine unbekannte Antwort auf die Rückfrage wird abgelehnt', async () => {
+  const s = await startServer()
+  try {
+    assert.equal((await parkingTenancy(s, { vatStatusAnswer: 'none' })).status, 400)
+    assert.deepEqual(await s.api<Tenancy[]>('/api/tenancies'), [])
   } finally {
     s.stop()
   }

@@ -365,9 +365,13 @@ test('Der Soll-Vorbehalt nennt den Paragraphen und steht nicht auf der Ist-Grund
   expect(screen.queryByText(/Diese Ansicht rechnet mit dem vereinbarten Soll/i)).toBeNull()
 })
 
-test('Vom Mieter übernommene Kosten und Umsatzsteuer bei Garagen: genannt, nicht gerechnet, je mit Begriff (#336, #323)', async () => {
+// #890: Die Umsatzsteuer eines Stellplatzes rechnet Mietfuchs, wenn sie am Mietverhältnis angegeben ist; der Satz sagt das.
+test('Vom Mieter übernommene Kosten nicht gerechnet, Umsatzsteuer bei Garagen nur mit Angabe am Mietverhältnis, je mit Begriff (#336, #323, #890)', async () => {
   await zeige(REPORT())
-  expect(screen.getByText(/Zwei Dinge rechnet Mietfuchs nicht/)).toBeTruthy()
+  expect(screen.queryByText(/Zwei Dinge rechnet Mietfuchs nicht/)).toBeNull()
+  const text = screen.getByRole('button', { name: /Umsatzsteuer bei Garage und Stellplatz/ }).closest('p')?.textContent ?? ''
+  expect(text).toMatch(/rechnet Mietfuchs nicht/)
+  expect(text).toMatch(/nur, wenn Sie am Mietverhältnis angeben, dass Sie sie mit Umsatzsteuer vermieten/)
   expect(screen.getByRole('button', { name: /vom Mieter übernommene Kosten/ })).toBeTruthy()
   expect(screen.getByRole('button', { name: /Umsatzsteuer bei Garage und Stellplatz/ })).toBeTruthy()
 })

@@ -11,7 +11,7 @@ import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, kindChangeField, unit
 import { api, ApiError, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { coversWaterNote } from '../heatingPeriodForm'
 import { parkingBody, parkingFormOf, parkingHints, parkingNoneHint, parkingOptions, type ParkingForm } from '../parkingForm'
-import { issuedAfterOf, lostTaxOf, vatBody, vatFormOf, type TenancyInvoiceInfo, type VatField, type VatForm } from '../vatForm'
+import { issuedAfterOf, lostTaxOf, PARKING_STATUS_REGULAR, PARKING_STATUS_SMALL_BUSINESS, PARKING_STATUS_TITLE, vatBody, vatFormOf, type TenancyInvoiceInfo, type VatField, type VatForm } from '../vatForm'
 import { VAT_CONVERT_BUTTON } from '../vatConvert'
 import type { Problem } from '../formProblems'
 import VatTenancyFields from '../components/VatTenancyFields'
@@ -573,7 +573,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     }
     // #316: Umsatzsteuer, ohne Option kein Schlüssel im Rumpf
     const lostVat = tenInvoices !== null && tenInvoices.id === tenForm.id ? lostTaxOf(tenInvoices.invoices, tenForm.vat, tenForm.start, tenForm.end) : null
-    const vat = vatBody(tenForm.vat, tenForm.start, localToday(), lostVat?.from ?? null)
+    const vat = vatBody(tenForm.vat, tenForm.start, localToday(), lostVat?.from ?? null, startKind)
     const scheduleProblems: Problem<TenancyField | VatField>[] = [
       ...[rents, pre, heat, flat, parking, fee].flatMap((r) => ('problems' in r ? r.problems : [])),
       ...('problems' in vat ? vat.problems : []),
@@ -675,12 +675,25 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
       try {
         await send({})
       } catch (e) {
-        // #316, E6: Am Monat der Option gilt in den Einstellungen Kleinunternehmer. Der Server fragt nach (§ 19 Abs. 1
-        // Satz 2 UStG); wer verzichtet hat, speichert mit `waiveSmallBusiness`.
-        if (!(e instanceof ApiError && e.status === 409 && e.data.smallBusiness === true)) throw e
-        const ok = await confirm({ title: 'Auf die Kleinunternehmerregelung verzichtet?', message: e.message, confirmLabel: 'Ja, verzichtet' })
-        if (!ok) return
-        await send({ waiveSmallBusiness: true })
+        // #890: Stellplatz mit Umsatzsteuer ohne Status. Der Server fragt „Kleinunternehmer oder regelbesteuert?“; die
+        // Antwort geht als `vatStatusAnswer` mit und gilt ab dem Monat der Stufe.
+        if (e instanceof ApiError && e.status === 409 && e.data.parkingStatus === true) {
+          const answer = { value: null as 'smallBusiness' | 'regular' | null }
+          const regular = await confirm({
+            title: PARKING_STATUS_TITLE, message: e.message, confirmLabel: PARKING_STATUS_REGULAR, defaultChoice: 'cancel',
+            alternativeLabel: PARKING_STATUS_SMALL_BUSINESS, onAlternative: () => { answer.value = 'smallBusiness' },
+          })
+          if (regular) answer.value = 'regular'
+          if (answer.value === null) return
+          await send({ vatStatusAnswer: answer.value })
+        } else {
+          // #316, E6: Am Monat der Option gilt in den Einstellungen Kleinunternehmer. Der Server fragt nach (§ 19 Abs. 1
+          // Satz 2 UStG); wer verzichtet hat, speichert mit `waiveSmallBusiness`.
+          if (!(e instanceof ApiError && e.status === 409 && e.data.smallBusiness === true)) throw e
+          const ok = await confirm({ title: 'Auf die Kleinunternehmerregelung verzichtet?', message: e.message, confirmLabel: 'Ja, verzichtet' })
+          if (!ok) return
+          await send({ waiveSmallBusiness: true })
+        }
       }
     } catch (e) {
       tenErrors.show(errorText(e))

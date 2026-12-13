@@ -29,23 +29,45 @@ async function statusHome(db: Executor, propertyId: string): Promise<{ own: bool
 // nach (409 mit `smallBusiness`); `waiveSmallBusiness: true` im Rumpf heißt „verzichtet“ und setzt regelbesteuert.
 // Nur neue Stufen: Ein Mietverhältnis aus einem Backup mit Option und Kleinunternehmer bleibt bearbeitbar, die Abrechnung
 // meldet den Rückfall (`vat.option-small-business`).
+//
+// #890: Ein neuer Stellplatz mit Umsatzsteuer (Stufe `parking`) verträgt beide Status: Der Kleinunternehmer berechnet keine
+// Steuer (§ 19 UStG), braucht aber keinen Verzicht. Gilt am Ersten kein Status, fragt der Server deshalb „Kleinunternehmer
+// oder regelbesteuert?“ (409 mit `parkingStatus`), statt still regelbesteuert zu setzen; die Antwort kommt als
+// `vatStatusAnswer` (`smallBusiness` oder `regular`) und gilt ab dem Ersten des Monats.
+export const PARKING_STATUS_TEXT = 'Für einen Stellplatz mit Umsatzsteuer kommt es darauf an, ob Sie Kleinunternehmer sind (§ 19 UStG, dann berechnet Mietfuchs keine Umsatzsteuer) oder regelbesteuert (dann berechnet es sie mit dem Regelsatz). Sind Sie Kleinunternehmer oder regelbesteuert? Wenn Sie es nicht wissen, fragen Sie bitte Ihren Steuerberater.'
+function statusAnswerOf(body: unknown): 'smallBusiness' | 'regular' | null {
+  const v = typeof body === 'object' && body !== null ? Reflect.get(body, 'vatStatusAnswer') : undefined
+  if (v === undefined || v === null) return null
+  if (v === 'smallBusiness' || v === 'regular') return v
+  throw new VatDataError(400, 'Die Antwort zum Status der Umsatzsteuer ist „Kleinunternehmer“ oder „regelbesteuert“. Bitte laden Sie die Seite neu und versuchen Sie es noch einmal.')
+}
 export async function applyOptionStatus(db: Executor, before: Tenancy | null, after: Tenancy, body: unknown): Promise<void> {
-  const fresh = (after.vat ?? []).filter((s) => s.treatment === 'opted' && !(before?.vat ?? []).some((b) => b.from === s.from && b.treatment === 'opted'))
+  const answer = statusAnswerOf(body)
+  const fresh = (after.vat ?? []).filter((s) => s.treatment !== 'exempt' && !(before?.vat ?? []).some((b) => b.from === s.from && b.treatment === s.treatment))
   if (fresh.length === 0) return
   const [unit] = await db.select({ propertyId: units.propertyId }).from(units).where(eq(units.id, after.unitId))
   if (!unit) return
   const home = await statusHome(db, unit.propertyId)
   const waived = typeof body === 'object' && body !== null && Reflect.get(body, 'waiveSmallBusiness') === true
+  const where = home.own ? 'am Objekt' : 'in den Einstellungen'
+  const sorted = (xs: LandlordVatStep[]): LandlordVatStep[] => xs.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
   let steps = home.steps
-  for (const step of fresh) {
+  for (const step of [...fresh].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))) {
     const day = `${step.from}-01`
     const status = landlordStatusAt(steps, day)
     if (status === 'regular') continue
+    if (step.treatment === 'parking') {
+      if (status === 'smallBusiness') continue
+      if (answer === null) {
+        throw new VatDataError(409, `Am ${germanDay(day)} ist ${where} kein Status zur Umsatzsteuer eingetragen. ${PARKING_STATUS_TEXT} Gespeichert wurde nichts.`, { parkingStatus: true })
+      }
+      steps = sorted([...steps.filter((s) => s.from !== day), { from: day, status: answer }])
+      continue
+    }
     if (status === 'smallBusiness' && !waived) {
-      const where = home.own ? 'am Objekt' : 'in den Einstellungen'
       throw new VatDataError(409, `Am ${germanDay(day)} sind Sie ${where} Kleinunternehmer. ${SMALL_BUSINESS_OPTION_TEXT} Gespeichert wurde nichts.`, { smallBusiness: true })
     }
-    steps = [...steps.filter((s) => s.from !== day), { from: day, status: 'regular' as const }].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
+    steps = sorted([...steps.filter((s) => s.from !== day), { from: day, status: 'regular' as const }])
   }
   if (steps === home.steps) return
   if (home.own) await writePropertyVatStatus(db, unit.propertyId, steps)

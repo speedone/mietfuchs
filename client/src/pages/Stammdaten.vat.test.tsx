@@ -8,7 +8,7 @@ import type { Settings, Tenancy, Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
-import { VAT_AGREED_LABEL, VAT_ON_TOP_LABEL, vatUsageLabel } from '../vatForm'
+import { PARKING_STATUS_REGULAR, PARKING_STATUS_SMALL_BUSINESS, VAT_AGREED_LABEL, VAT_ON_TOP_LABEL, VAT_PARKING_LABEL, vatUsageLabel } from '../vatForm'
 import Stammdaten from './Stammdaten'
 
 vi.setConfig({ testTimeout: 30000 })
@@ -16,6 +16,7 @@ const SLOW = { timeout: 8000 }
 
 const FLAT: Unit = { id: 'u1', propertyId: 'objekt-1', name: 'EG', areaM2: 60, participates: true, kind: 'wohnung' }
 const SHOP: Unit = { id: 'u2', propertyId: 'objekt-1', name: 'Laden', areaM2: 80, participates: true, kind: 'gewerbe' }
+const PARKING: Unit = { id: 'u3', propertyId: 'objekt-1', name: 'Stellplatz 4', areaM2: 0, participates: false, kind: 'stellplatz' }
 const base = (id: string, unitId: string): Tenancy => ({
   id, unitId, tenantName: `Mieter ${id}`, persons: 1, personHistory: [{ from: '2026-01-01', persons: 1 }], start: '2026-01-01', end: null,
   prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2026-01', monthlyCents: 50000 }],
@@ -29,10 +30,12 @@ const OPTED: Tenancy = {
 
 let sent: { url: string; method: string; body: Record<string, unknown> }[] = []
 let refuseOnce = false
+let refuseParking = false
 
 beforeEach(() => {
   sent = []
   refuseOnce = false
+  refuseParking = false
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const path = url.split('?')[0] ?? url
     const method = init?.method ?? 'GET'
@@ -40,6 +43,7 @@ beforeEach(() => {
     if (method !== 'GET') {
       const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
       sent.push({ url: path, method, body })
+      if (refuseParking && body.vatStatusAnswer === undefined) return json({ error: 'Am 01.01.2026 ist in den Einstellungen kein Status zur Umsatzsteuer eingetragen. Sind Sie Kleinunternehmer oder regelbesteuert?', parkingStatus: true }, 409)
       if (refuseOnce && body.waiveSmallBusiness !== true) return json({ error: 'Am 01.01.2026 sind Sie in den Einstellungen Kleinunternehmer. Mit einer Option sind Sie kein Kleinunternehmer (§ 19 Abs. 1 Satz 2 UStG).', smallBusiness: true }, 409)
       return json({ ok: true })
     }
@@ -61,7 +65,7 @@ function page(tenancies: Tenancy[], settings: Settings | null = null) {
     <PeriodProvider>
       <PropertyProvider>
         <UIProvider>
-          <Stammdaten units={[FLAT, SHOP]} tenancies={tenancies} settings={settings} reload={async () => {}} />
+          <Stammdaten units={[FLAT, SHOP, PARKING]} tenancies={tenancies} settings={settings} reload={async () => {}} />
         </UIProvider>
       </PropertyProvider>
     </PeriodProvider>,
@@ -144,3 +148,33 @@ test('Durchsicht S1-4: ohne Status zur Umsatzsteuer ist nichts umzustellen, das 
   expect(drawer.textContent).toContain('Ab Januar 2026: Für diese Monate ist bei Ihnen kein Status zur Umsatzsteuer eingetragen.')
   expect(within(drawer).queryByRole('button', { name: /^Speichern$/ })).toBeNull()
 })
+
+// #890: Stellplatz mit Umsatzsteuer ohne Status. Der Server fragt „Kleinunternehmer oder regelbesteuert?“; die Seite stellt
+// die Frage mit beiden Antworten und schickt die gewählte als `vatStatusAnswer`. Abbrechen speichert nichts.
+const PARKED: Tenancy = {
+  ...base('t4', 'u3'), baseRents: [{ from: '2026-01', monthlyCents: 5000 }],
+  vat: [{ from: '2026-01', treatment: 'parking', onTop: 'no', amountsBasis: 'gross', optedAreaM2: null, endReason: null, consentOn: null }],
+}
+for (const [button, answer] of [[PARKING_STATUS_SMALL_BUSINESS, 'smallBusiness'], [PARKING_STATUS_REGULAR, 'regular'], ['Abbrechen', null]] as const) {
+  test(`Stellplatz ohne Status: Rückfrage, Antwort „${button}“`, async () => {
+    refuseParking = true
+    page([{ ...PARKED, vat: [] }])
+    const form = await openForm('Mieter t4')
+    const select = within(form).getByLabelText(VAT_PARKING_LABEL) as HTMLSelectElement
+    expect(select.value).toBe('no')
+    fireEvent.change(select, { target: { value: 'yes' } })
+    fireEvent.change(within(form).getByLabelText(VAT_ON_TOP_LABEL), { target: { value: 'no' } })
+    fireEvent.click(within(form).getByRole('button', { name: /^Speichern$/ }))
+    const question = await screen.findByRole('alertdialog', undefined, SLOW)
+    expect(question.textContent).toMatch(/Kleinunternehmer oder regelbesteuert/)
+    fireEvent.click(within(question).getByRole('button', { name: button }))
+    if (answer === null) {
+      await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), SLOW)
+      expect(sent).toHaveLength(1)
+      return
+    }
+    await vi.waitFor(() => expect(sent).toHaveLength(2), SLOW)
+    expect(sent[1]?.body.vatStatusAnswer).toBe(answer)
+    expect(sent[1]?.body.vat).toEqual(PARKED.vat)
+  })
+}

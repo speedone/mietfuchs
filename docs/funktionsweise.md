@@ -345,9 +345,14 @@ Umsatzsteuer („Umsatzsteuer nachtragen …“ trägt sie für alle Positionen 
 legt die Kosten netto um, schlägt die Umsatzsteuer auf die Summe und setzt die Vorauszahlungen ab. Beim Abschluss
 stellt Mietfuchs sie als Rechnung mit Nummer aus, über 250 € als E-Rechnung (XML nach EN 16931) mit lesbarer PDF, und
 sperrt sie bis zum 31.12. des achten Jahres gegen Löschen. Ändert sich danach etwas, folgt eine Berichtigung; nach
-einer Rücknahme der Option erst mit der Zustimmung des Finanzamts. Auf der Seite Steuer steht die im Jahr vereinnahmte
+einer Rücknahme der Option erst mit der Zustimmung des Finanzamts. Eine Einheit der Art Stellplatz oder Garage fragt am
+Mietverhältnis „Vermieten Sie den Stellplatz mit Umsatzsteuer?“: Nein, wenn derselbe Mieter bei dir auch eine Wohnung
+oder andere Räume ohne Umsatzsteuer in der Nähe mietet (dann ist der Stellplatz Nebenleistung und steuerfrei), sonst Ja;
+eine Option braucht es dafür nicht (§ 4 Nr. 12 Satz 2 UStG). Ist noch kein Status eingetragen, fragt Mietfuchs beim
+Speichern, ob du Kleinunternehmer oder regelbesteuert bist; als Kleinunternehmer fällt keine Umsatzsteuer an. Mietkonto,
+Abrechnung und Steuer rechnen sie dann mit; die Rechnung für den Stellplatz stellst du noch selbst aus. Auf der Seite Steuer steht die im Jahr vereinnahmte
 Umsatzsteuer als eigene Zeile der Einnahmen, Mieten und Umlagen ohne sie; vom Finanzamt erstattete und an das Finanzamt
-gezahlte Umsatzsteuer kennt Mietfuchs nicht, und es erstellt keine Umsatzsteuer-Voranmeldung; die Umsatzsteuer eines Stellplatzes, eine Option nur
+gezahlte Umsatzsteuer kennt Mietfuchs nicht, und es erstellt keine Umsatzsteuer-Voranmeldung; eine Option nur
 für einen Teil der Räume, den Vorwegabzug an einer Kostenposition sowie Dauer- und Restrechnung rechnet es nicht.
 
 Wie du deine Lage anlegst, steht in Mietfuchs unter **Hilfe & Begriffe**: Anleitungen für das Haus

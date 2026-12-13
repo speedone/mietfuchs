@@ -283,6 +283,7 @@ const GUIDE_DATA = {
       { page: 'stammdaten', text: 'Hat die Garage keinen Wasseranschluss, entfernen Sie in ihrem Formular unter „Weitere Angaben - Anschlüsse“ das Häkchen bei „Kaltwasser“. Angeboten werden dort nur Zählerarten, die es im Objekt gibt.' },
       { page: 'kosten', text: 'Bei Positionen „nach Wohneinheiten“ zählt die Garage als eine Einheit mit. Soll sie dort nichts tragen, wählen Sie unter „Weitere Optionen: nur bestimmte Wohnungen beteiligen“ nur die Wohnungen.' },
       { page: 'stammdaten', text: 'Zahlt der Garagenmieter keine Nebenkosten, beantworten Sie an seinem Mietverhältnis die Frage „Wie zahlt der Mieter die Nebenkosten?“ mit „in der Miete enthalten (Inklusiv-/Warmmiete)“.' },
+      { page: 'stammdaten', text: 'Vermieten Sie die Garage an jemanden, der bei Ihnen keine Wohnung oder anderen Räume ohne Umsatzsteuer in der Nähe mietet, wählen Sie an ihrer Einheit bei „Was ist diese Einheit?“ die Art „Stellplatz oder Garage“. Am Mietverhältnis beantworten Sie dann „Vermieten Sie den Stellplatz mit Umsatzsteuer?“ mit „Ja, ab Monat …“ und „Kommt die Umsatzsteuer zur vereinbarten Miete hinzu?“. Ist bei Ihnen noch kein Status zur Umsatzsteuer eingetragen, fragt Mietfuchs beim Speichern „Kleinunternehmer oder regelbesteuert?“; als Kleinunternehmer rechnet es keine Umsatzsteuer.' },
       { page: 'stammdaten', text: 'Mehrere Garagen auf einem eigenen Grundstück, etwa einen Garagenhof, legen Sie als eigenes Objekt mit der Art „Sonstiges (z. B. Garagen)“ an; die Art ändert an der Berechnung nichts. Verteilen Sie die Kosten dort nach Wohneinheiten, denn nach Fläche gibt es bei Garagen mit 0 m² keine Verteilbasis.' },
     ],
     result: [
@@ -298,7 +299,7 @@ const GUIDE_DATA = {
     ],
     gaps: [
       { text: 'Eine Rechnung für Haus und Garagenhof als zwei Objekte einmal erfassen und vorverteilen.', issue: 95 },
-      { text: 'Für eine Garage oder einen Stellplatz Umsatzsteuer rechnen, auf der Abrechnung ausweisen oder eine Rechnung mit Umsatzsteuer als E-Rechnung ausstellen; Mietfuchs nennt sie dort nur und rechnet sie nur für Gewerbe mit Option.', issue: 316 },
+      { text: 'Für eine Garage oder einen Stellplatz mit Umsatzsteuer die Rechnung ausstellen: Ob der Mieter ihn als Unternehmer mietet, fragt Mietfuchs noch nicht. Es rechnet die Umsatzsteuer und weist sie in der Abrechnung aus; die Rechnung stellen Sie bis dahin selbst aus.', issue: 316 },
     ],
     terms: ['parkingSpace', 'noConnection', 'participants', 'inclusiveRent', 'distributionBasis', 'garageVat'],
   },
@@ -364,7 +365,6 @@ const GUIDE_DATA = {
     gaps: [
       { text: 'Vom Finanzamt erstattete und an das Finanzamt gezahlte Umsatzsteuer und die abziehbare Vorsteuer in den Werbungskosten für die Anlage V; die Seite Steuer weist nur die vereinnahmte Umsatzsteuer in einer eigenen Zeile aus.', issue: 316 },
       { text: 'Zahlen für die Umsatzsteuer-Voranmeldung und die Jahreserklärung, die Vorsteuer aus Ihren Kosten und ihre Aufteilung nach Flächen.', issue: 316 },
-      { text: 'Umsatzsteuer für einen vermieteten Stellplatz rechnen und ausweisen.', issue: 316 },
       { text: 'Eine Option nur für einen Teil der Räume; an der Frage zur Nutzung gibt es dafür keine Antwort.', issue: 316 },
       { text: 'Ein Vorwegabzug an der Kostenposition, etwa ein Zuschlag des Gewerbes bei der Versicherung; heute teilen Sie die Rechnung selbst auf zwei Positionen.', issue: 697 },
       { text: 'Eine Dauerrechnung über die monatlichen Mieten ausstellen; ob Ihr Mietvertrag eine ist, beantworten Sie am Mietverhältnis.', issue: 316 },

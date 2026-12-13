@@ -68,6 +68,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Einbehalt (Betrag und Grund) gibt es das Sparbuch nur über diesen Betrag hinaus frei bzw. begrenzt die Bürgschaft auf
   ihn. „Als versendet vermerken …“ legt das Schreiben unter „Unterlagen“ beim Mietverhältnis ab. Bei einer Kaution in
   Geld ändert sich nichts.
+- Stellplatz mit Umsatzsteuer ([#890](https://github.com/speedone/mietfuchs/issues/890)): An einer Einheit der Art
+  „Stellplatz oder Garage“ fragt das Mietverhältnis „Vermieten Sie den Stellplatz mit Umsatzsteuer?“. Nein ist die
+  Voreinstellung (der Mieter mietet bei Ihnen auch eine Wohnung oder andere Räume ohne Umsatzsteuer in der Nähe, der
+  Stellplatz ist dann Nebenleistung und steuerfrei); Ja gilt ab Monat, ohne Option und ohne Frage nach der Nutzung
+  (§ 4 Nr. 12 Satz 2 UStG), mit denselben Fragen zu Zuschlag, netto oder brutto und Ende. Ist kein Status eingetragen,
+  fragt Mietfuchs beim Speichern „Kleinunternehmer oder regelbesteuert?“ und trägt die Antwort ab dem Monat ein; als
+  Kleinunternehmer fällt keine Umsatzsteuer an. Mietkonto, Abrechnung und Steuer rechnen sie mit, und „Beträge auf netto
+  umstellen“ gilt auch hier. Die Rechnung für den Stellplatz stellen Sie noch selbst aus. Lexikon, Anleitung „Garage oder
+  Stellplatz“ und der Satz auf der Seite Steuer sind entsprechend berichtigt.
 - Nicht umlagefähige Kosten beim Buchen einer Wohnung zuordnen ([#932](https://github.com/speedone/mietfuchs/issues/932)):
   Im Eingang steht bei einer Zeile „Nicht umlagefähig“ oder „Entnahme Erhaltungsrücklage“ unter dem Umlageschlüssel das
   Feld „Betrifft (für die Steuer)“ mit „das ganze Gebäude (nach Fläche)“ als Vorgabe und den Einheiten des Objekts (Zimmer unter ihrer

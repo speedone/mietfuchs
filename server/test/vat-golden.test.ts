@@ -855,3 +855,37 @@ test('S3: Beschriftungen des Kopfs nur beim Laden, eingefroren mit dem Stand', (
   assert.deepEqual(statementOf(s, 't-laden').headLabels, { unit: 'Gewerbeeinheit', area: 'Fläche', persons: statementOf(s, 't-laden').rows.some((r) => r.key === 'persons') })
   assert.equal(statementOf(s, 't-w1').headLabels, undefined)
 })
+
+// #890: Stellplatz mit Umsatzsteuer (Stufe `parking`, § 4 Nr. 12 Satz 2 UStG). Regelbesteuert rechnet er wie die Option
+// (Fall C1, dieselben Zahlen, ohne Frage nach der Nutzung); beim Kleinunternehmer ohne Steuer und ohne Rückfall (§ 19
+// UStG), die Abrechnung wie Fall D. Mietkonto und Abrechnung sehen dieselbe Steuer.
+const parkingFrom = (from: string): TenancyVatStep[] => optedFrom(from, { treatment: 'parking' })
+const asParking = (o: OptionVariant) => {
+  const source = caseCOption({ ...o, vat: parkingFrom('2020-01'), kind: 'stellplatz' })
+  return snapshotOf({ ...source, units: source.units.map((u) => (u.id === 'laden' ? { ...u, kind: 'stellplatz' as const } : u)) }, VAT_CASE_YEAR)
+}
+test('#890: Stellplatz regelbesteuert wie Fall C1: netto 2.300,00, Steuer 437,00, Guthaben 119,00', () => {
+  const snap = asParking({ confirmations: [{ year: VAT_CASE_YEAR, answer: 'no', areaM2: null, confirmedOn: '2025-01-05' }] })
+  const s = computeSettlement(snap)
+  const c = chargeOfShop(s)
+  assert.deepEqual([c.netCents, c.outputVatCents, c.costsCents], [230000, 43700, 273700])
+  assert.deepEqual([c.prepayment.netCents, c.prepayment.vatCents, c.prepayment.grossCents], [240000, 45600, 285600])
+  assert.deepEqual([c.balance.grossCents, c.balance.netCents, c.balance.vatCents], [11900, 10000, 1900])
+  assert.deepEqual(chargeInvariantProblems({ ...statementOf(s, 't-laden'), charge: c }), [])
+  // Die Antwort „Nein“ zur Nutzung gehört zur Option und ändert beim Stellplatz nichts.
+  const row = rentLedger(snap).rows.find((r) => r.tenancyId === 't-laden') ?? assert.fail('Zeile fehlt')
+  assert.deepEqual(row.months.map((m) => m.sollCents), Array.from({ length: 12 }, () => 23800))
+  assert.equal(row.paidVatCents, c.prepayment.vatCents)
+  assert.ok(!(s.notices ?? []).some((n) => n.code.startsWith('vat.option')), 'kein Hinweis zur Option')
+})
+
+test('#890: Stellplatz beim Kleinunternehmer: keine Steuer, kein Rückfall, Abrechnung wie Fall D', () => {
+  const snap = asParking({ status: 'smallBusiness' })
+  const s = computeSettlement(snap)
+  const st = statementOf(s, 't-laden')
+  assert.equal(st.charge?.outputVatCents ?? 0, 0)
+  assert.equal(st.balanceCents, -10400, 'wie Fall D')
+  const row = rentLedger(snap).rows.find((r) => r.tenancyId === 't-laden') ?? assert.fail('Zeile fehlt')
+  assert.deepEqual(row.months.map((m) => m.sollCents), Array.from({ length: 12 }, () => 20000))
+  assert.ok(!(s.notices ?? []).some((n) => n.code === 'vat.option-small-business' || n.code === 'vat.status-missing'), 'kein Rückfall')
+})

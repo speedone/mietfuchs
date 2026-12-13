@@ -1178,7 +1178,15 @@ test('#323: Anleitung Garage nennt die Umsatzsteuer mit Norm, die Nebenleistung 
   assert.match(c.text, /Angehöriger aus demselben Haushalt/)
   assert.match(c.text, /Steuerberater/)
   assert.ok((g.terms as readonly string[]).includes('garageVat'))
-  assert.ok(g.gaps.some((x) => x.issue === 316 && /Umsatzsteuer/.test(x.text)))
+  // #890: Mietfuchs rechnet die Umsatzsteuer eines Stellplatzes; offen ist nur noch die Rechnung (Frage 4, Unternehmer).
+  const step = g.steps.find((x) => /Vermieten Sie den Stellplatz mit Umsatzsteuer\?/.test(x.text))
+  if (!step) return assert.fail('kein Schritt zur Umsatzsteuer des Stellplatzes')
+  assert.match(step.text, /„Stellplatz oder Garage“/)
+  assert.match(step.text, /„Ja, ab Monat …“/)
+  assert.match(step.text, /Kleinunternehmer oder regelbesteuert/)
+  assert.doesNotMatch(g.gaps.map((x) => x.text).join(' '), /nur für Gewerbe mit Option/)
+  assert.ok(g.gaps.some((x) => x.issue === 316 && /Rechnung/.test(x.text) && /Unternehmer/.test(x.text)))
+  assert.doesNotMatch(GUIDES.vatShop.gaps.map((x) => x.text).join(' '), /Stellplatz rechnen/)
 })
 
 // Aus der Musterabrechnung eines Messdienstes (27.11.2026): Mit den Warmwasserkosten kann das erwärmte Wasser abgerechnet

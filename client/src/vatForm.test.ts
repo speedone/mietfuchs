@@ -2,7 +2,7 @@
 import { euro } from '../../shared/costItem.ts'
 import { describe, expect, it } from 'vitest'
 import type { Tenancy, TenancyVatStep } from './types'
-import { issuedAfterOf, lostTaxOf, vatBody, vatFormOf, vatQuestions, VAT_LOST_REASON_OPTIONS, VAT_INVOICED_HINT, VAT_AGREED_OPTIONS, VAT_END_REASON_OPTIONS, VAT_INVOICED_OPTIONS, VAT_ON_TOP_OPTIONS, VAT_USAGE_OPTIONS, onTopHint, VAT_ON_TOP_GROSS, VAT_ON_TOP_UNKNOWN, VAT_ENTERED_OPTIONS, VAT_ENTERED_LABEL } from './vatForm'
+import { issuedAfterOf, lostTaxOf, vatBody, vatFormOf, vatModeOf, vatQuestions, VAT_PARKING_END_REASON_OPTIONS, VAT_PARKING_LABEL, VAT_PARKING_NO_HINT, VAT_PARKING_OPTIONS, VAT_PARKING_YES_HINT, VAT_LOST_REASON_OPTIONS, VAT_INVOICED_HINT, VAT_AGREED_OPTIONS, VAT_END_REASON_OPTIONS, VAT_INVOICED_OPTIONS, VAT_ON_TOP_OPTIONS, VAT_USAGE_OPTIONS, onTopHint, VAT_ON_TOP_GROSS, VAT_ON_TOP_UNKNOWN, VAT_ENTERED_OPTIONS, VAT_ENTERED_LABEL } from './vatForm'
 
 type VatPart = Pick<Tenancy, 'vat' | 'vatConfirmations' | 'prepaymentInvoiced'>
 const none: VatPart = {}
@@ -301,5 +301,66 @@ describe('Vorschau zu netto oder brutto (Durchsicht S1)', () => {
     ])
     // Beginn in der Zukunft: kein Zeitraum; ohne Vorauszahlung keine Zeile dazu.
     expect(enteredReadings({ ...f, from: '03.2027' }, { start: '2019-03-01', today: '2026-12-07', baseRents: amounts.baseRents, prepayments: [] })).toHaveLength(1)
+  })
+})
+
+// #890: Stellplatz mit Umsatzsteuer. Die Vermietung von Stellplätzen ist steuerpflichtig (§ 4 Nr. 12 Satz 2 UStG), außer
+// als Nebenleistung zu einer steuerfreien Vermietung an denselben Mieter in der Nähe (Abschnitt 4.12.2 Abs. 3 UStAE).
+// Gefragt wird an einer Einheit der Art Stellplatz; „Ja“ schreibt eine Stufe `parking`, ohne Frage nach der Nutzung.
+describe('Stellplatz mit Umsatzsteuer (#890)', () => {
+  const parking = (from: string, extra: Partial<TenancyVatStep> = {}): TenancyVatStep => opted(from, { treatment: 'parking', ...extra })
+  it('fragt an einem Stellplatz nach der Umsatzsteuer, ohne Antwort geht nichts mit', () => {
+    expect(vatQuestions(vatFormOf(none, 2026), { unitKind: 'stellplatz', issuedAfter: null })).toEqual(['agreed'])
+    expect(vatBody(vatFormOf(none, 2026), '2026-01-01', '2026-12-06', null, 'stellplatz')).toEqual({ body: {} })
+    expect(vatModeOf(vatFormOf(none, 2026), 'stellplatz')).toBe('parking')
+    expect(vatModeOf(vatFormOf(none, 2026), 'gewerbe')).toBe('opted')
+    expect(vatQuestions(vatFormOf(none, 2026), { unitKind: 'lager', issuedAfter: null })).toEqual([])
+  })
+  it('„Ja“ fragt Zuschlag, netto oder brutto, Ende und Rechnung, nicht die Nutzung nach § 9 Abs. 2 UStG', () => {
+    const f = { ...vatFormOf(none, 2026), agreed: 'yes' as const, onTop: 'yes' as const }
+    expect(vatQuestions(f, { unitKind: 'stellplatz', issuedAfter: null })).toEqual(['agreed', 'onTop', 'entered', 'until', 'prepaymentInvoiced'])
+  })
+  it('„Ja“ schreibt eine Stufe parking ab Monat, netto eingetragen erklärt der Rumpf', () => {
+    const f = { ...vatFormOf(none, 2026), agreed: 'yes' as const, from: '03.2026', onTop: 'yes' as const, entered: 'net' as const }
+    const r = vatBody(f, '2026-01-01', '2026-12-06', null, 'stellplatz')
+    if (!('body' in r)) throw new Error(JSON.stringify(r))
+    expect(r.body.vat?.map((s) => [s.from, s.treatment, s.amountsBasis])).toEqual([['2026-03', 'parking', 'net']])
+    expect(r.body.vatEnteredNet).toBe(true)
+    expect(r.body.vatConfirmations).toBeNull()
+  })
+  it('liest die gespeicherte Stufe zurück, auch an einer Einheit ohne Art; Auswahlfelder zeigen den gespeicherten Wert', () => {
+    const f = vatFormOf({ vat: [parking('2026-01', { onTop: 'no' }), parking('2027-01', { treatment: 'exempt', onTop: 'no', endReason: 'contractEnd' })] }, 2026)
+    expect(f).toMatchObject({ agreed: 'yes', from: '01.2026', onTop: 'no', until: '01.2027', endReason: 'contractEnd' })
+    expect(vatModeOf(f, null)).toBe('parking')
+    expect(vatModeOf(f, 'gewerbe')).toBe('parking')
+    expect(vatQuestions(f, { unitKind: null, issuedAfter: null })).not.toContain('usage')
+    expect(VAT_PARKING_OPTIONS.map((o) => o.value)).toContain(f.agreed)
+    expect(VAT_PARKING_END_REASON_OPTIONS.map((o) => o.value)).toContain(f.endReason)
+    // Gespeichert wird wieder parking, auch ohne übergebene Art.
+    const r = vatBody(f, '2026-01-01', '2026-12-06')
+    if (!('body' in r)) throw new Error(JSON.stringify(r))
+    expect(r.body.vat?.map((s) => [s.from, s.treatment])).toEqual([['2026-01', 'parking'], ['2027-01', 'exempt']])
+  })
+  it('Bestätigungen der Nutzung eines früheren Stands bleiben unverändert', () => {
+    const confirmation = { year: 2026, answer: 'yes' as const, areaM2: null, confirmedOn: '2026-01-05' }
+    const f = vatFormOf({ vat: [parking('2026-01')], vatConfirmations: [confirmation] }, 2026)
+    const r = vatBody(f, '2026-01-01', '2026-12-06')
+    if (!('body' in r)) throw new Error(JSON.stringify(r))
+    expect(r.body.vatConfirmations).toEqual([confirmation])
+  })
+  it('gespeicherter Stellplatz: keine erneute Frage nach netto oder brutto', () => {
+    const f = vatFormOf({ vat: [parking('2026-01', { amountsBasis: 'gross' })] }, 2026)
+    expect(vatQuestions(f, { unitKind: 'stellplatz', issuedAfter: null })).not.toContain('entered')
+  })
+  it('Texte: Nebenleistung und § 4 Nr. 12 Satz 2 UStG, keine Option nötig, Kleinunternehmer ohne Steuer', () => {
+    expect(VAT_PARKING_LABEL).toMatch(/Stellplatz/)
+    const [no, yes] = VAT_PARKING_OPTIONS
+    expect(no?.label).toMatch(/Wohnung/)
+    expect(no?.label).toMatch(/unmittelbarer Nähe/)
+    expect(yes?.label).toMatch(/^Ja, ab Monat/)
+    expect(VAT_PARKING_NO_HINT).toMatch(/4\.12\.2 Abs\. 3 UStAE/)
+    expect(VAT_PARKING_YES_HINT).toMatch(/§ 4 Nr\. 12 Satz 2 UStG/)
+    expect(VAT_PARKING_YES_HINT).toMatch(/Option/)
+    expect(VAT_PARKING_YES_HINT).toMatch(/§ 19 UStG/)
   })
 })
