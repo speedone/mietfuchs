@@ -1,6 +1,6 @@
 // Die Einrichtung „Heizung“ (Heizung PR 4, Entwurf 11.2), ohne DOM.
 import { describe, expect, test } from 'vitest'
-import { asksRemote, asksContracting, asksFuelContract, editFuelContractNote, FUEL_CONTRACT_OPTIONS, selfSupplyOffer, asksSwitch, contractingSwap, energyLabelOf, HOW_TO_TELL, PREVIOUS_SUPPLY_OPTIONS, asksGeneration, asksNewInstall, asksTakeOver, buildingOptions, canSwap, connectionNote, emptyHeatingForm, emptySwapForm, formulaFormOf, HEAT_GENERATION_OPTIONS, HOT_WATER_OPTIONS, hotWaterBody, isFormula, parseDecimal, SELF_HOT_WATER_OPTIONS, selfFormulaBody, PER_UNIT_ENERGY_OPTIONS, plantOptions, swapBody, swapMetersOf, unmeasurableLabel, heatingPlantBody, heatingSummary, heatingToForm, unitValueFields, whoHint, whoOptions, heatingSetUpMessage, selfSupplyChange, ownHeatingState, OWN_HEATING_NOTE, SELF_SUPPLY_REFUND, selfSupplyItemsNote, settlementBackOffer, ownHeatingNote, type HeatingForm } from './heatingForm'
+import { asksRemote, asksContracting, asksFuelContract, editFuelContractNote, FUEL_CONTRACT_OPTIONS, selfSupplyOffer, asksSwitch, contractingSwap, energyLabelOf, HOW_TO_TELL, PREVIOUS_SUPPLY_OPTIONS, asksGeneration, asksNewInstall, asksTakeOver, buildingOptions, canSwap, connectionNote, emptyHeatingForm, emptySwapForm, formulaFormOf, HEAT_GENERATION_OPTIONS, HOT_WATER_OPTIONS, hotWaterBody, isFormula, parseDecimal, SELF_HOT_WATER_OPTIONS, selfFormulaBody, PER_UNIT_ENERGY_OPTIONS, plantOptions, swapBody, swapMetersOf, unmeasurableLabel, heatingPlantBody, heatingSummary, heatingToForm, unitValueFields, whoHint, whoOptions, heatingSetUpMessage, selfSupplyChange, ownHeatingState, OWN_HEATING_NOTE, SELF_SUPPLY_REFUND, selfSupplyItemsNote, settlementBackOffer, ownHeatingNote, ENERGY_OPTIONS, energyOptions, heatingUnitWords, type HeatingForm } from './heatingForm'
 import type { HeatingPlant, Unit } from './types'
 
 const UNITS: Pick<Unit, 'id' | 'name' | 'noConnection'>[] = [{ id: 'eg', name: 'EG' }, { id: 'og', name: 'OG' }, { id: 'garage', name: 'Garage', noConnection: ['waerme'] }]
@@ -636,4 +636,37 @@ describe('Durchsicht von #720 und #721', () => {
     expect(ownHeatingNote('central', true)).toMatch(/^In den vermieteten Wohnungen heizen die Mieter selbst: Brennstoff oder Wärme der zentralen Heizung/)
     expect(ownHeatingNote('central', false)).toBe(OWN_HEATING_NOTE.central)
   })
+})
+
+// #882, #881: Heizung am Objekt nach der Art der Einheiten; die Mieter heizen auch mit Strom.
+describe('#882: Heizanlage am Objekt nach der Art der Einheiten', () => {
+  const u = (id: string, patch: Partial<Unit> = {}): Unit => ({ id, propertyId: 'p1', name: id, areaM2: 50, participates: true, ...patch })
+  test('das Wort: ohne Art und nur Wohnungen „Wohnung“, nur Gewerbe „Gewerbeeinheit“, gemischt „Einheit“; Stellplatz und Lager zählen nicht', () => {
+    expect(heatingUnitWords([], '2026-12-12')).toEqual({ one: 'Wohnung', many: 'Wohnungen' })
+    expect(heatingUnitWords([u('a'), u('b', { kind: 'wohnung' }), u('s', { kind: 'stellplatz' })], '2026-12-12')).toEqual({ one: 'Wohnung', many: 'Wohnungen' })
+    expect(heatingUnitWords([u('g', { kind: 'gewerbe' }), u('l', { kind: 'lager' })], '2026-12-12')).toEqual({ one: 'Gewerbeeinheit', many: 'Gewerbeeinheiten' })
+    expect(heatingUnitWords([u('a'), u('g', { kind: 'gewerbe' })], '2026-12-12')).toEqual({ one: 'Einheit', many: 'Einheiten' })
+  })
+  test('Auswahl „Womit wird geheizt?“: jede Einheit nach Art, Werte unverändert', () => {
+    expect(energyOptions()).toEqual(ENERGY_OPTIONS)
+    expect(energyOptions({ one: 'Gewerbeeinheit', many: 'Gewerbeeinheiten' }).find((o) => o.value === 'perUnit')?.label).toBe('Jede Gewerbeeinheit hat eine eigene Heizung')
+    expect(energyOptions({ one: 'Einheit', many: 'Einheiten' }).map((o) => o.value)).toEqual(ENERGY_OPTIONS.map((o) => o.value))
+  })
+  test('gemischt: Brennstoff, Wärme oder Strom', () => {
+    expect(OWN_HEATING_NOTE.mixed).toMatch(/^Die Mieter heizen selbst: Brennstoff, Wärme oder Strom beziehen sie über einen eigenen Vertrag\./)
+  })
+  test('der Satz der Karte nach Art, ohne Art wie bisher', () => {
+    expect(ownHeatingNote('perUnit', false)).toBe(OWN_HEATING_NOTE.perUnit)
+    const g = { one: 'Gewerbeeinheit', many: 'Gewerbeeinheiten' }
+    expect(ownHeatingNote('perUnit', true, g)).toMatch(/^In den vermieteten Gewerbeeinheiten heizen die Mieter selbst: Jede Gewerbeeinheit hat eine eigene Heizung, .* mit Direktzuordnung je Gewerbeeinheit\./)
+    expect(ownHeatingNote('mixed', false, g)).toMatch(/bei einer Heizung je Gewerbeeinheit mit Direktzuordnung\./)
+    expect(ownHeatingNote('mixed', false, g)).not.toMatch(/Wohnung/)
+  })
+})
+
+// #881, Durchsicht S1: die Frage nach dem Vertrag und ihre Meldung mit derselben Wortwahl wie die Option.
+test('#881: ohne Vertrag nennt die Meldung die Einheit wie die Option', () => {
+  const form = { ...emptyHeatingForm([], []), energy: 'perUnit' as const }
+  expect(heatingPlantBody(form, [])).toEqual({ error: 'Wer hat den Vertrag für die Heizung in der Wohnung?' })
+  expect(heatingPlantBody(form, [], [], null, null, { one: 'Gewerbeeinheit', many: 'Gewerbeeinheiten' })).toEqual({ error: 'Wer hat den Vertrag für die Heizung in der Gewerbeeinheit?' })
 })

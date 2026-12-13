@@ -113,6 +113,7 @@ import { allocationOf, comparablePrevious, sameAllocation, sameMeterRest, sameUn
 import { invoicesOf, possibleDuplicates, receiptedSources, separateService } from '../../shared/duplicates.ts'
 import { commonPeriod, tenancyOverlaps } from '../../shared/tenancyOverlap.ts'
 import { daysOfKind, garageLike, isNonResidential, kindAt, unitNounOf } from '../../shared/unitKind.ts'
+import { heatingUnitWordsOf, perUnitContractQuestion, perUnitHeatingLabel } from '../../shared/heatingUnitWords.ts'
 import { baseUsage, leavesRentalWithin, unitAsOf, usageChangesWithin, usageDays, usageFlags, usageSpans, type UsageSpan } from '../../shared/unitUsage.ts'
 import type { EquipmentKind, FederalState, MeterRest, MeterRestKey, MeterRestTarget, PrepaymentArrear, StatementCharge, MonthVat, VatFallback, RentDueInfo, RentDueRule, TaxSpread, TenancyVatStep, UndistributedItem, UnitKind, UnitUsage } from '../../shared/types.ts'
 import { countsForDeviceKey, deviceDative, devicePlural, deviceSpan } from '../../shared/deviceKey.ts'
@@ -11372,6 +11373,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (plant && unit && !servesUnit(plant, unit)) outside.set(st.tenancyId, plantsHere(plant.id))
     }
   }
+  const heatingWords = heatingUnitWordsOf(snapshot.units.map((u) => kindAt(u, yTo, snapshot.rooms?.flatOf.get(u.id))))
   for (const [tenancyId, descriptions] of conflicts) {
     const st = statements.get(tenancyId)
     if (!st) continue
@@ -11382,8 +11384,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       ? 'Bezieht er den Brennstoff dieser zentralen Heizung über einen eigenen Vertrag, legen Sie dafür keine Heizanlage an: Entfernen Sie die Heizanlage in den Stammdaten in der Karte „Heizung“ mit „Entfernen …“ (die Heizpositionen bleiben, nur ohne Anlage), ' +
         'klicken Sie dann auf „Heizung einrichten“ und wählen Sie bei „Wer hat den Liefervertrag für den Brennstoff?“ „Der Mieter, der alle angeschlossenen Wohnungen gemietet hat“. ' +
         // #720: Die Etagenheizung mit Vertrag des Mieters ist eine andere Antwort; die Karte entfernt die Anlage dann selbst.
-        'Hat jede Wohnung ihre eigene Therme oder Heizung mit einem Vertrag des Mieters, klicken Sie stattdessen in der Karte „Heizung“ auf „Ändern“, wählen Sie bei „Womit wird geheizt?“ „Jede Wohnung hat eine eigene Heizung“ ' +
-        'und bei „Wer hat den Vertrag für die Heizung in der Wohnung?“ „Der Mieter hat den Vertrag, etwa für die Gastherme“; Mietfuchs entfernt die Heizanlage dann nach einer Rückfrage.'
+        // #881 (Durchsicht M1): Option und Frage nennen die Einheiten wie die Karte (shared/heatingUnitWords.ts), nach ihren
+        // Arten am Ende des Zeitraums; ohne Art wortgleich wie bisher.
+        `Hat jede ${heatingWords.one} ihre eigene Therme oder Heizung mit einem Vertrag des Mieters, klicken Sie stattdessen in der Karte „Heizung“ auf „Ändern“, wählen Sie bei „Womit wird geheizt?“ „${perUnitHeatingLabel(heatingWords)}“ ` +
+        `und bei „${perUnitContractQuestion(heatingWords)}“ „Der Mieter hat den Vertrag, etwa für die Gastherme“; Mietfuchs entfernt die Heizanlage dann nach einer Rückfrage.`
       : 'Bezieht er den Brennstoff selbst, nehmen Sie seine Wohnung aus der Heizanlage.'
     warn('co2.self-supply-mixed',
       `${st.tenantName} (${st.unitName}) ist in den Stammdaten auf „Mieter heizt selbst“ gestellt, trägt aber einen Anteil an ${andList([...new Set(descriptions)].map((d) => `„${d}“`))} einer Heizanlage, deren Brennstoff oder Wärme Sie beziehen. ` +

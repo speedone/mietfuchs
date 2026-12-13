@@ -203,7 +203,8 @@ const openUnit = async (units: Unit[] = UNITS) => {
       </PropertyProvider>
     </PeriodProvider>,
   )
-  const [first] = await screen.findAllByRole('button', { name: /Wohnung bearbeiten/i }, SLOW)
+  // #881: Der Knopf nennt die Einheit nach ihrer Art.
+  const [first] = await screen.findAllByRole('button', { name: /^(Wohnung|Gewerbeeinheit|Stellplatz|Lager) bearbeiten$/ }, SLOW)
   if (!first) throw new Error('kein Bearbeiten-Knopf')
   fireEvent.click(first)
   return screen.findByRole('dialog', undefined, SLOW)
@@ -1605,4 +1606,69 @@ test('#881: Mietverhältnis einer Gewerbeeinheit: das Feld heißt „Gewerbeeinh
   fireEvent.click(within(dialog).getByRole('button', { name: /^Anlegen$/ }))
   expect(await within(dialog).findAllByText(/Einheit: Wählen Sie die Einheit, die vermietet ist\./, undefined, SLOW)).not.toHaveLength(0)
   expect(within(dialog).getByRole('combobox', { name: /^Einheit\b/ })).toBeTruthy()
+})
+
+// #881, Rest: Wo eine bestimmte Einheit gemeint ist, nennt die Seite sie nach ihrer Art; ohne Art bleibt „Wohnung“.
+const KIND_UNITS: Unit[] = [
+  { id: 'u1', propertyId: 'objekt-1', name: 'Büro', areaM2: 50, participates: true, kind: 'gewerbe' },
+  { id: 'p1', propertyId: 'objekt-1', name: 'P1', areaM2: 0, participates: true, kind: 'stellplatz' },
+  { id: 'w1', propertyId: 'objekt-1', name: 'OG', areaM2: 70, participates: true },
+]
+const kindPage = (tenancies: Tenancy[] = []) =>
+  render(<PeriodProvider><PropertyProvider><UIProvider><Stammdaten units={KIND_UNITS} tenancies={tenancies} settings={null} reload={async () => {}} /></UIProvider></PropertyProvider></PeriodProvider>)
+
+test('#881: Karte der Einheiten: Knöpfe, Formular und Mitteilung nach Art', async () => {
+  kindPage()
+  expect(await screen.findByRole('button', { name: 'Gewerbeeinheit bearbeiten' }, SLOW)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Stellplatz löschen' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Wohnung bearbeiten' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Gewerbeeinheit bearbeiten' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Gewerbeeinheit bearbeiten' }, SLOW)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  expect(await screen.findAllByText('Gewerbeeinheit „Büro“ gespeichert.', undefined, SLOW)).not.toHaveLength(0)
+})
+
+test('#881: Löschfrage einer Gewerbeeinheit nennt sie nach Art', async () => {
+  deps = { ...DEPS, tenancies: 1, meters: 0, readings: 0, payments: 0 }
+  kindPage()
+  fireEvent.click(await screen.findByRole('button', { name: 'Gewerbeeinheit löschen' }, SLOW))
+  const question = await screen.findByRole('alertdialog', undefined, SLOW)
+  expect(within(question).getByText('Gewerbeeinheit „Büro“ löschen?')).toBeTruthy()
+  expect(within(question).getByText(/^Mit der Gewerbeeinheit werden gelöscht: 1 Mietverhältnis\./)).toBeTruthy()
+})
+
+test('#890: Mietverhältnis an einem Stellplatz ohne Fläche fragt nicht nach der Heizung, der Stellplatz am Vertrag passt', async () => {
+  kindPage()
+  fireEvent.click(await screen.findByRole('button', { name: /Mietverhältnis anlegen/ }, SLOW))
+  const dialog = await screen.findByRole('dialog', undefined, SLOW)
+  fireEvent.change(within(dialog).getByRole('combobox', { name: /^(Wohnung|Gewerbeeinheit|Einheit)\b/ }), { target: { value: 'p1' } })
+  expect(within(dialog).queryByRole('combobox', { name: /Heizung und Warmwasser/ })).toBeNull()
+  expect(within(dialog).getByText('Heizung und Warmwasser: Ein Stellplatz ohne Fläche trägt keine Heizkosten; hier ist nichts zu wählen.')).toBeTruthy()
+  const parking = within(dialog).getByRole('combobox', { name: /^Stellplatz oder Garage/ })
+  expect([...(parking as HTMLSelectElement).options].map((o) => o.textContent)).toContain('Mit dem Stellplatz vermietet, in der Kaltmiete enthalten')
+  expect(within(dialog).getByText(/^Nur für einen weiteren Stellplatz, den derselbe Mieter zusammen mit diesem Stellplatz mietet\./)).toBeTruthy()
+  // Gewerbe: die Frage bleibt, die Auswahl nennt die Gewerbeeinheit.
+  fireEvent.change(within(dialog).getByRole('combobox', { name: /^Stellplatz\W*$/ }), { target: { value: 'u1' } })
+  expect(within(dialog).getByRole('combobox', { name: /Heizung und Warmwasser/ })).toBeTruthy()
+  expect([...(parking as HTMLSelectElement).options].map((o) => o.textContent)).toContain('Mit der Gewerbeeinheit vermietet, in der Kaltmiete enthalten')
+})
+
+test('#890: am Stellplatz bleibt eine gespeicherte Warmmiete sichtbar und änderbar', async () => {
+  kindPage([tenancy('t1', 'Parker', { unitId: 'p1', persons: 0, personHistory: [{ from: '2025-01-01', persons: 0 }], heatingModel: 'inclusive' })])
+  await screen.findByText('Parker', undefined, SLOW)
+  fireEvent.click(rowOf('Parker').getByRole('button', { name: /bearbeiten/i }))
+  const dialog = await screen.findByRole('dialog', undefined, SLOW)
+  const heating = within(dialog).getByRole('combobox', { name: /Heizung und Warmwasser/ })
+  expect((heating as HTMLSelectElement).value).toBe('inclusive')
+})
+
+test('#881: Mieterwechsel an einer Gewerbeeinheit nennt sie nach Art', async () => {
+  kindPage([tenancy('t1', 'Kanzlei', { heatingModel: 'selfSupply', selfSupplyKind: 'perUnit' })])
+  await screen.findByText('Kanzlei', undefined, SLOW)
+  await chooseAction(rowOf('Kanzlei').getByRole('button', { name: /^Mehr/ }), 'Mieterwechsel')
+  const dialog = await screen.findByRole('dialog', { name: /Mieterwechsel/i }, SLOW)
+  expect(await within(dialog).findByText('An dieser Gewerbeeinheit ist kein Zähler erfasst.', undefined, SLOW)).toBeTruthy()
+  expect(within(dialog).getByText(/Eine Heizung in der Gewerbeeinheit, etwa eine Gastherme/)).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Gewerbeeinheit bleibt vorerst leer (Leerstand)' }))
+  expect(within(dialog).getByText(/die Gewerbeeinheit bleibt ohne Mieter/)).toBeTruthy()
 })

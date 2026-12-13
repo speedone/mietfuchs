@@ -21,6 +21,17 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Ohne gewählte Art bleibt es bei „Wohnung“. Bei „Mieter heizt selbst“ nennen Auswahl und Erklärung jetzt auch Strom und
   die Wärmepumpe, und ein Satz sagt, dass bei einer Heizung mit Strom keine CO₂-Kosten aufzuteilen sind (§ 2 Abs. 1 und 2
   CO2KostAufG, Anlage 1 BEHG).
+- Einheiten anderer Art auch außerhalb des Mietverhältnisses ([#881](https://github.com/speedone/mietfuchs/issues/881),
+  [#882](https://github.com/speedone/mietfuchs/issues/882), [#890](https://github.com/speedone/mietfuchs/issues/890)):
+  Mieterwechsel (Zähler, Leerstand, Heizung des Nachmieters), Knöpfe, Formular, Mitteilungen und Rückfragen der Einheiten
+  (Löschen, Verschieben), der Stellplatz am Mietverhältnis („Mit der Gewerbeeinheit vermietet …“, die Hinweise zur
+  Mieterhöhung) und die leere Wahl beim Heizkostenverteiler nennen die Einheit nach ihrer Art. Die Karte „Heizung“ sagt
+  „Jede Gewerbeeinheit hat eine eigene Heizung“ bzw. „Jede Einheit …“ (ebenso die Frage nach dem Vertrag und der Hinweis
+  der Abrechnung, der beides zitiert), und heizen die Mieter gemischt selbst, nennt sie
+  auch Strom. Ein Mietverhältnis an einem Stellplatz oder Lager ohne Fläche fragt nicht mehr nach „Heizung und
+  Warmwasser“, denn die Abrechnung lässt diese Einheit bei den Heizkosten ohnehin außen vor; gespeichert wird dasselbe wie
+  bisher. Ohne gewählte Art bleiben die Texte wie bisher; nur „Brennstoff, Wärme oder Strom“ bei Mietern, die gemischt
+  selbst heizen, gilt für alle.
 - Schäden und Arbeiten in den Unterlagen ([#892](https://github.com/speedone/mietfuchs/issues/892)): Ein gespeicherter
   Schaden und eine Arbeit stehen jetzt im Ordner der Wohnung bzw. des Hauses, auch wenn noch kein Dokument daran hängt.
   Ein Schaden, der ein Mietverhältnis betrifft, steht zusätzlich im Ordner des Mieters unter „Schäden“ und geht nach dem

@@ -9,6 +9,7 @@ import { CardHeader } from './Card'
 import { useSaving } from '../useSaving'
 import Term from './Term'
 import Field from './Field'
+import { perUnitContractQuestion } from '../../../shared/heatingUnitWords.ts'
 import HeatingPeriodSection from './HeatingPeriodSection'
 import { captureChangedText, setupDoneText } from '../hcaForm'
 import HeatingSelfSetup from './HeatingSelfSetup'
@@ -28,7 +29,7 @@ import {
   SELF_UNTIL_SWITCH, heatingSetUpMessage,
   ownHeatingState, SELF_SUPPLY_REFUND, SELF_SUPPLY_REFUND_TITLE,
   selfSupplyChange, selfSupplyBlocked, selfSupplyReduceNote, selfSupplyTenanciesNote, SELF_SUPPLY_NO_UNIT, SELF_SUPPLY_REDUCE_ITEMS,
-  selfSupplyItemsNote, replacedHeatsAgain, replacedAlsoRemove, selfSupplyPartial, ownHeatingNote, someUnitUnlet, settlementBackOffer, settlementBackNote, SETTLEMENT_BACK_TITLE,
+  selfSupplyItemsNote, replacedHeatsAgain, replacedAlsoRemove, selfSupplyPartial, ownHeatingNote, someUnitUnlet, energyOptions, heatingUnitWords, settlementBackOffer, settlementBackNote, SETTLEMENT_BACK_TITLE,
 } from '../heatingForm'
 import { ErrorSummary, useFormError } from './ErrorSummary'
 
@@ -275,7 +276,7 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
   async function save() {
     if (!form) return
     const others = plants.filter((p) => p.id !== editingId)
-    const result = heatingPlantBody(form, units, others, editingId, plants.find((p) => p.id === editingId) ?? null)
+    const result = heatingPlantBody(form, units, others, editingId, plants.find((p) => p.id === editingId) ?? null, heatingUnitWords(units, localToday()))
     if ('error' in result) {
       setError(result.error)
       return
@@ -418,6 +419,8 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
 
   const kind = property?.kind ?? 'mfh'
   const ownHeating = plants.length === 0 ? ownHeatingState(units, tenancies ?? [], localToday()) : null
+  // #881, #882: die Einheiten nach ihrer Art; ohne Art „Wohnung“ wie bisher.
+  const unitWords = heatingUnitWords(units, localToday())
   // Welche Wohnungen an der Anlage hängen, bei zentraler Heizung wie bei der Etagenheizung (Heizung PR 9).
   // Heizung PR 19: Der Mieter hat den Vertrag (Etagenheizung oder zentrale Heizung).
   const fuelByTenant = form !== null && asksFuelContract(form, editingId) && form.fuelContract !== 'landlord'
@@ -465,7 +468,7 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
           in der Mitteilung nach dem Einrichten. */}
       {plants.length === 0 && units.length > 0 && ownHeating && (
         <>
-          <p>{ownHeatingNote(ownHeating, someUnitUnlet(units, tenancies ?? [], localToday()))} Mehr dazu: <Term id="co2Refund">CO₂-Erstattung</Term>.</p>
+          <p>{ownHeatingNote(ownHeating, someUnitUnlet(units, tenancies ?? [], localToday()), unitWords)} Mehr dazu: <Term id="co2Refund">CO₂-Erstattung</Term>.</p>
           <details className="extra-details">
             <summary>{SELF_SUPPLY_REFUND_TITLE}</summary>
             <p className="muted">{SELF_SUPPLY_REFUND}</p>
@@ -562,7 +565,7 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
             Womit wird geheizt?
             <select value={form.energy} onChange={(e) => setForm({ ...form, energy: e.target.value as EnergyAnswer | '' })}>
               <option value="">Bitte wählen</option>
-              {ENERGY_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              {energyOptions(unitWords).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           </label>
           <small className="muted">{HOW_TO_TELL.energy}</small>
@@ -581,7 +584,7 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
           {form.energy === 'perUnit' ? (
             <>
               <label className="field">
-                Wer hat den Vertrag für die Heizung in der Wohnung?
+                {perUnitContractQuestion(unitWords)}
                 <select value={form.contract} onChange={(e) => setForm({ ...form, contract: e.target.value as PerUnitContract })}>
                   <option value="">Bitte wählen</option>
                   {CONTRACT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}

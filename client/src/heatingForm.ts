@@ -18,6 +18,8 @@ import { lineRoot, sameLine, unitBasisOf } from '../../shared/heatingPeriod.ts'
 import { parseMeterValue } from './tenantChange'
 import { ambiguousText, ambiguousThousands, parseNumberDe } from './numbers'
 import { asksCo2Facts } from './fuelForm'
+import { kindAt, type KindUnit } from '../../shared/unitKind.ts'
+import { FLAT_HEATING_WORDS as FLAT_WORDS, heatingUnitWordsOf, perUnitContractQuestion, perUnitHeatingLabel, type HeatingUnitWords } from '../../shared/heatingUnitWords.ts'
 
 // Rechtszahlen aus dem Register, in der Fassung von heute (wie Lexikon und Anleitungen).
 const SHARE = valueAt(hkvConsumptionShare, LAW_AS_OF)
@@ -110,6 +112,16 @@ export const ENERGY_OPTIONS: { value: EnergyAnswer; label: string }[] = [
   { value: 'other', label: 'Etwas anderes' },
   { value: 'perUnit', label: 'Jede Wohnung hat eine eigene Heizung' },
 ]
+
+// #881, #882: Wie die Heizung am Objekt die Einheiten nennt; die Regel steht in shared/heatingUnitWords.ts, weil der
+// Hinweis `co2.self-supply-mixed` Option und Frage zitiert (Durchsicht M1). Die Art von heute, ein Zimmer nach seiner Wohnung.
+export type { HeatingUnitWords } from '../../shared/heatingUnitWords.ts'
+export function heatingUnitWords(units: readonly (Pick<Unit, 'id'> & KindUnit)[], today: string): HeatingUnitWords {
+  return heatingUnitWordsOf(units.map((u) => kindAt(u, today, u.parentUnitId ? units.find((x) => x.id === u.parentUnitId) : undefined)))
+}
+// Die Auswahl „Womit wird geheizt?“ mit der Einheit nach Art; die Werte bleiben. Ohne Angabe wörtlich `ENERGY_OPTIONS`.
+export const energyOptions = (words: HeatingUnitWords = FLAT_WORDS): { value: EnergyAnswer; label: string }[] =>
+  ENERGY_OPTIONS.map((o) => (o.value === 'perUnit' ? { ...o, label: perUnitHeatingLabel(words) } : o))
 
 export const CONTRACT_OPTIONS: { value: Exclude<PerUnitContract, ''>; label: string }[] = [
   { value: 'tenant', label: 'Der Mieter hat den Vertrag, etwa für die Gastherme' },
@@ -272,10 +284,15 @@ const NO_BUILDING_SETTLEMENT = 'Eine Heizkostenabrechnung des Hauses gibt es des
 export const OWN_HEATING_NOTE: Record<OwnHeatingState, string> = {
   perUnit: `Die Mieter heizen selbst: Jede Wohnung hat eine eigene Heizung, und der Mieter hat den Vertrag. ${NO_BUILDING_SETTLEMENT} Ist die Wartung der Thermen im Mietvertrag als umlegbar vereinbart, erfassen Sie sie auf der Seite Kosten unter „Heizung und Warmwasser“ mit Direktzuordnung je Wohnung. ${OWN_HEATING_TAIL}`,
   central: `Die Mieter heizen selbst: Brennstoff oder Wärme der zentralen Heizung beziehen sie über einen eigenen Vertrag. ${NO_BUILDING_SETTLEMENT} Was Ihnen für die Heizung selbst entsteht, etwa Wartung oder Betriebsstrom über Ihren Zähler, erfassen Sie auf der Seite Kosten unter „Heizung und Warmwasser“ und legen es wie vereinbart um. ${OWN_HEATING_TAIL}`,
-  mixed: `Die Mieter heizen selbst: Brennstoff oder Wärme beziehen sie über einen eigenen Vertrag. ${NO_BUILDING_SETTLEMENT} Was Ihnen für die Heizungen selbst entsteht, etwa die Wartung, erfassen Sie auf der Seite Kosten unter „Heizung und Warmwasser“, bei einer Heizung je Wohnung mit Direktzuordnung. ${OWN_HEATING_TAIL}`,
+  mixed: `Die Mieter heizen selbst: Brennstoff, Wärme oder Strom beziehen sie über einen eigenen Vertrag. ${NO_BUILDING_SETTLEMENT} Was Ihnen für die Heizungen selbst entsteht, etwa die Wartung, erfassen Sie auf der Seite Kosten unter „Heizung und Warmwasser“, bei einer Heizung je Wohnung mit Direktzuordnung. ${OWN_HEATING_TAIL}`,
 }
-export const ownHeatingNote = (state: OwnHeatingState, rentedOnly: boolean): string =>
-  rentedOnly ? OWN_HEATING_NOTE[state].replace(/^Die Mieter heizen selbst:/, 'In den vermieteten Wohnungen heizen die Mieter selbst:') : OWN_HEATING_NOTE[state]
+// #881: die Einheiten nach ihrer Art (`heatingUnitWords`); ohne Angabe „Wohnung“ wie bisher.
+export function ownHeatingNote(state: OwnHeatingState, rentedOnly: boolean, words: HeatingUnitWords = FLAT_WORDS): string {
+  const note = OWN_HEATING_NOTE[state]
+    .replace('Jede Wohnung hat', `Jede ${words.one} hat`)
+    .replace('je Wohnung', `je ${words.one}`)
+  return rentedOnly ? note.replace(/^Die Mieter heizen selbst:/, `In den vermieteten ${words.many} heizen die Mieter selbst:`) : note
+}
 // Ob eine Wohnung des Objekts am Tag `today` kein laufendes Mietverhältnis hat (für `ownHeatingNote`).
 export const someUnitUnlet = (
   units: readonly { id: string }[],
@@ -545,7 +562,9 @@ export function contractingSwap(form: SwapForm, checked: boolean, previous: Pick
 // `others`: die übrigen Anlagen des Objekts; `editingId`: die Anlage, die geändert wird (dann gibt es
 // keine Anpassung anderer Anlagen, Heizung PR 9).
 // `current`: die Anlage, wie sie gespeichert ist; ihre beheizte Fläche und ihr umbauter Raum je Wohnung gehen beim Ändern mit (#322).
-export function heatingPlantBody(form: HeatingForm, units: readonly UnitInfo[], others: readonly HeatingPlant[] = [], editingId: string | null = null, current: (Pick<HeatingPlant, 'units' | 'basisValues' | 'method' | 'areaBasisHeat'> & { replacesPlantId?: string | null }) | null = null): HeatingResult {
+export function heatingPlantBody(form: HeatingForm, units: readonly UnitInfo[], others: readonly HeatingPlant[] = [], editingId: string | null = null, current: (Pick<HeatingPlant, 'units' | 'basisValues' | 'method' | 'areaBasisHeat'> & { replacesPlantId?: string | null }) | null = null,
+  // #881 (Durchsicht S1): die Einheiten nach ihrer Art (`heatingUnitWords`), wie Option und Frage der Karte.
+  words: HeatingUnitWords = FLAT_WORDS): HeatingResult {
   if (form.energy === '') return { error: 'Bitte wählen Sie, womit geheizt wird.' }
   // Die Frage nach dem Gebäude (Recht I3 der Durchsicht von #238): beim Anlegen neben einer laufenden Anlage Pflicht.
   if (!editingId && others.some((p) => p.endsOn === null) && form.building === '') {
@@ -591,7 +610,7 @@ export function heatingPlantBody(form: HeatingForm, units: readonly UnitInfo[], 
     unitValues.push(volume ? { unitId: f.id, volumeM3: v } : { unitId: f.id, heatedAreaM2: v })
   }
   if (form.energy === 'perUnit') {
-    if (form.contract === '') return { error: 'Wer hat den Vertrag für die Heizung in der Wohnung?' }
+    if (form.contract === '') return { error: perUnitContractQuestion(words) }
     if (form.contract === 'tenant') return { none: SELF_SUPPLY, selfSupplyUnitIds: form.unitIds, central: false }
     // Etagenheizung auf Vertrag des Vermieters (Heizung PR 9, § 5 Abs. 1 Satz 2 CO2KostAufG): Die
     // Rechnung jeder Wohnung wird ihr direkt zugeordnet.

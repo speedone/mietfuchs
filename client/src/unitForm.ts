@@ -9,6 +9,7 @@ import { servesUnit } from '../../shared/heatingPeriod.ts'
 import type { Problem } from './formProblems'
 import { andList } from '../../shared/wording.ts'
 import { UNIT_KIND_LABELS, UNIT_KINDS } from '../../shared/unitKind.ts'
+import { FLAT_WORD, accusative, atDative, capital, dative, genitive, itDative, its, located, nominative, unitWordOf, type UnitWord } from './unitWord'
 
 export type UnitForm = {
   id?: string
@@ -95,10 +96,13 @@ export function buildUnitBody(form: UnitForm, savedPropertyId?: string): UnitBui
   // Flächenschlüssel dann nicht mit. Ein leeres Feld ist keine Angabe und bleibt ein Fehler.
   // Alle Angaben auf einmal, je mit Feld (#346, Schritt 3); vorher ein Sammelsatz für Name und Fläche.
   const problems: Problem<UnitField>[] = []
-  if (!form.name.trim()) problems.push({ field: 'name', short: 'Name fehlt', text: 'Wohnung: Geben Sie einen Namen ein, etwa „OG links“.' })
+  // #881: Wort und Namensbeispiel nach der gewählten Art (Durchsicht K4), die Fläche wie das Feld (S4, `areaLabelOf`).
+  const example = form.kind === 'stellplatz' ? 'Stellplatz 3' : form.kind === 'lager' ? 'Keller 2' : 'OG links'
+  if (!form.name.trim()) problems.push({ field: 'name', short: 'Name fehlt', text: `${unitWordOf(form.kind || null).noun}: Geben Sie einen Namen ein, etwa „${example}“.` })
   const area = parseNumberDe(form.areaM2) ?? NaN
-  if (!form.areaM2.trim()) problems.push({ field: 'areaM2', short: 'Wohnfläche fehlt', text: 'Wohnfläche: Geben Sie die Fläche in m² ein, 0 für Garage, Stellplatz oder Lager.' })
-  else if (!Number.isFinite(area) || area < 0) problems.push({ field: 'areaM2', short: 'Keine Fläche', text: 'Wohnfläche: Geben Sie die Fläche als Zahl ein, etwa 85,5; 0 für Garage, Stellplatz oder Lager.' })
+  const areaWord = areaLabelOf(form.kind).replace(' (m²)', '')
+  if (!form.areaM2.trim()) problems.push({ field: 'areaM2', short: `${areaWord} fehlt`, text: `${areaWord}: Geben Sie die Fläche in m² ein, 0 für Garage, Stellplatz oder Lager.` })
+  else if (!Number.isFinite(area) || area < 0) problems.push({ field: 'areaM2', short: 'Keine Fläche', text: `${areaWord}: Geben Sie die Fläche als Zahl ein, etwa 85,5; 0 für Garage, Stellplatz oder Lager.` })
   const rooms = form.rooms.trim() ? (parseNumberDe(form.rooms) ?? NaN) : null
   if (rooms !== null && (!Number.isFinite(rooms) || rooms <= 0)) {
     problems.push({ field: 'rooms', short: 'Keine Zahl', text: 'Zimmerzahl bitte als Zahl angeben (oder leer lassen).' })
@@ -199,18 +203,20 @@ export function unitMoveLock(saved: Pick<UnitForm, 'parentUnitId'>, hasRooms: bo
 export function unitMoveQuestion(
   move: { name: string, from: string, to: string, tenancies: number },
   properties: readonly Pick<Property, 'id' | 'name'>[],
+  // #881: die Einheit nach ihrer Art; ohne Angabe „Wohnung“ wie bisher.
+  w: UnitWord = FLAT_WORD,
 ): { title: string, message: string, confirmLabel: string } | null {
   if (!move.from || !move.to || move.from === move.to) return null
   const nameOf = (id: string) => properties.find((p) => p.id === id)?.name.trim() || 'Objekt ohne Namen'
   const from = nameOf(move.from)
   const to = nameOf(move.to)
   const tenancies = move.tenancies === 0 ? ''
-    : move.tenancies === 1 ? ' und ihr Mietverhältnis samt Zahlungen, Staffeln und Kaution'
-      : ` und ihre ${move.tenancies} Mietverhältnisse samt Zahlungen, Staffeln und Kaution`
+    : move.tenancies === 1 ? ` und ${its(w)} Mietverhältnis samt Zahlungen, Staffeln und Kaution`
+      : ` und ${its(w)}e ${move.tenancies} Mietverhältnisse samt Zahlungen, Staffeln und Kaution`
   return {
-    title: `Wohnung „${move.name}“ nach „${to}“ verschieben?`,
-    message: `Die Wohnung wechselt von „${from}“ nach „${to}“. Mit ihr wandern ihre Angaben (Fläche, Nutzung, Anschlüsse)${tenancies}. ` +
-      'Zähler, Kostenpositionen und Heizanlage gehören zum bisherigen Objekt. Hängt daran noch etwas, oder nennt eine abgeschlossene Abrechnung die Wohnung, ' +
+    title: `${w.noun} „${move.name}“ nach „${to}“ verschieben?`,
+    message: `${capital(nominative(w))} wechselt von „${from}“ nach „${to}“. Mit ${itDative(w)} wandern ${its(w)}e Angaben (Fläche, Nutzung, Anschlüsse)${tenancies}. ` +
+      `Zähler, Kostenpositionen und Heizanlage gehören zum bisherigen Objekt. Hängt daran noch etwas, oder nennt eine abgeschlossene Abrechnung ${accusative(w)}, ` +
       'lehnt Mietfuchs den Wechsel mit Begründung ab, und es wird nichts gespeichert.',
     confirmLabel: 'Verschieben',
   }
@@ -276,9 +282,10 @@ export const DELETE_UNDO = 'Auf der Seite „Verlauf“ lässt sich das Löschen
   'was Sie seither geändert haben, längstens zwölf Monate lang und nicht über den Abschluss einer Abrechnung, ein eingespieltes Backup oder ein Update von Mietfuchs hinweg.'
 // Kautionsbuchungen und abgeschlossene Abrechnungen ihrer Mietverhältnisse kennt die Seite schon (Buchungen geladen,
 // Abschlüsse aus `/api/deposit-entries/statements`); fehlt die Angabe, steht nichts davon da.
-export function unitDeleteMessage(deps: UnitDependents | null, more?: { depositEntries: number; closed: readonly string[] }): string {
+// #881: `w`, die Einheit nach ihrer Art; ohne Angabe „Wohnung“ wie bisher.
+export function unitDeleteMessage(deps: UnitDependents | null, more?: { depositEntries: number; closed: readonly string[] }, w: UnitWord = FLAT_WORD): string {
   if (deps === null) {
-    return 'Mit der Wohnung werden auch ihre Mietverhältnisse, Zähler, Ablesungen und Zahlungen gelöscht, dazu ihre Anteile an ' +
+    return `Mit ${dative(w)} werden auch ${its(w)}e Mietverhältnisse, Zähler, Ablesungen und Zahlungen gelöscht, dazu ${its(w)}e Anteile an ` +
       `Kostenpositionen. ${DELETE_UNDO}`
   }
   const count = (n: number, one: string, many: string) => (n > 0 ? [`${n} ${n === 1 ? one : many}`] : [])
@@ -299,7 +306,7 @@ export function unitDeleteMessage(deps: UnitDependents | null, more?: { depositE
     ...count(deps.costItemLinks, 'Angabe an einer Kostenposition', 'Angaben an Kostenpositionen').map((t) => `${t} (vereinbarte Anteile, Teilnahmen, Einzelbeträge)`),
   ]
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0]
-  const head = list ? `Mit der Wohnung werden gelöscht: ${list}.` : 'An der Wohnung hängt nichts weiter.'
+  const head = list ? `Mit ${dative(w)} werden gelöscht: ${list}.` : `${atDative(w)} hängt nichts weiter.`
   const direct = deps.directCostItems > 0
     ? ` ${deps.directCostItems === 1 ? '1 direkt zugeordnete Kostenposition bleibt' : `${deps.directCostItems} direkt zugeordnete Kostenpositionen bleiben`} erhalten; ihren Betrag trägt danach der Vermieter.`
     : ''
@@ -307,36 +314,37 @@ export function unitDeleteMessage(deps: UnitDependents | null, more?: { depositE
   // unter Haus allgemein (db/folders.ts, `keepDocumentsOfUnit`).
   const docs = deps.documents ?? 0
   const documents = docs > 0
-    ? ` ${docs === 1 ? '1 Dokument der Wohnung oder ihrer Mietverhältnisse bleibt erhalten, danach' : `${docs} Dokumente der Wohnung und ihrer Mietverhältnisse bleiben erhalten, danach zusammen`} in einem Ordner „(gelöscht)“ unter Haus allgemein.`
+    ? ` ${docs === 1 ? `1 Dokument ${genitive(w)} oder ${its(w)}er Mietverhältnisse bleibt erhalten, danach` : `${docs} Dokumente ${genitive(w)} und ${its(w)}er Mietverhältnisse bleiben erhalten, danach zusammen`} in einem Ordner „(gelöscht)“ unter Haus allgemein.`
     : ''
   const ledger = more !== undefined && deps.payments > 0 ? ' Mietkonto und Steuerübersicht zeigen diese Zahlungen danach nicht mehr, auch für frühere Jahre.' : ''
   const closed = more !== undefined && more.closed.length > 0
-    ? ` Ein Mietverhältnis der Wohnung steht in einer abgeschlossenen Abrechnung (zuletzt ${andList([...more.closed])}); sie bleibt, wie sie ist, führt Wohnung und Mieter aber nicht mehr, sobald Sie sie wieder öffnen.`
+    ? ` Ein Mietverhältnis ${genitive(w)} steht in einer abgeschlossenen Abrechnung (zuletzt ${andList([...more.closed])}); sie bleibt, wie sie ist, führt ${w.noun} und Mieter aber nicht mehr, sobald Sie sie wieder öffnen.`
     : ''
   return `${head}${direct}${documents}${ledger}${closed} ${DELETE_UNDO}`
 }
 
 // Rechnungen einer Etagenheizung sperren das Löschen der Wohnung (Integrationsdurchsicht S1, Regel in
 // server/src/db/repository.ts). Die Oberfläche sagt es, bevor sie fragt, statt erst „Löschen“ anzubieten.
-export function unitDeleteBlocked(deps: UnitDependents | null): string | null {
-  const parts = [roomsBlocked(deps?.rooms ?? 0), fuelBlocked(deps?.fuelDeliveries ?? 0)].filter((t) => t !== null)
+export function unitDeleteBlocked(deps: UnitDependents | null, w: UnitWord = FLAT_WORD): string | null {
+  const parts = [roomsBlocked(deps?.rooms ?? 0, w), fuelBlocked(deps?.fuelDeliveries ?? 0, w)].filter((t) => t !== null)
   return parts.length > 0 ? parts.join(' ') : null
 }
 
 // Zimmer sperren das Löschen der Wohnung (#573, Satz des Servers in server/src/db/rooms.ts: 409).
-function roomsBlocked(n: number): string | null {
+// #881 (Durchsicht S3): dasselbe Wort wie die Sperre durch die Etagenheizung daneben.
+function roomsBlocked(n: number, w: UnitWord): string | null {
   if (n === 0) return null
-  return `In der Wohnung ${n === 1 ? 'liegt 1 Zimmer' : `liegen ${n} Zimmer`}. ` +
-    'Löschen oder lösen Sie zuerst die Zimmer, damit keines ohne Wohnung zurückbleibt; dann lässt sich die Wohnung löschen.'
+  return `${capital(located(w))} ${n === 1 ? 'liegt 1 Zimmer' : `liegen ${n} Zimmer`}. ` +
+    `Löschen oder lösen Sie zuerst die Zimmer, damit keines ohne ${w.noun} zurückbleibt; dann lässt sich ${nominative(w)} löschen.`
 }
 
-function fuelBlocked(n: number): string | null {
+function fuelBlocked(n: number, w: UnitWord): string | null {
   if (n === 0) return null
   return n === 1
-    ? 'An der Wohnung hängt 1 Rechnung der Etagenheizung. Sie belegt Brennstoffkosten und CO₂-Aufteilung und bleibt deshalb; ' +
-      'die Wohnung lässt sich erst löschen, wenn Sie die Rechnung auf der Seite Heizkosten unter „Lieferungen“ gelöscht haben.'
-    : `An der Wohnung hängen ${n} Rechnungen der Etagenheizung. Sie belegen Brennstoffkosten und CO₂-Aufteilung und bleiben deshalb; ` +
-      'die Wohnung lässt sich erst löschen, wenn Sie die Rechnungen auf der Seite Heizkosten unter „Lieferungen“ gelöscht haben.'
+    ? `${atDative(w)} hängt 1 Rechnung der Etagenheizung. Sie belegt Brennstoffkosten und CO₂-Aufteilung und bleibt deshalb; ` +
+      `${nominative(w)} lässt sich erst löschen, wenn Sie die Rechnung auf der Seite Heizkosten unter „Lieferungen“ gelöscht haben.`
+    : `${atDative(w)} hängen ${n} Rechnungen der Etagenheizung. Sie belegen Brennstoffkosten und CO₂-Aufteilung und bleiben deshalb; ` +
+      `${nominative(w)} lässt sich erst löschen, wenn Sie die Rechnungen auf der Seite Heizkosten unter „Lieferungen“ gelöscht haben.`
 }
 
 // ---------- Zimmer einer Wohnung (#573) ----------

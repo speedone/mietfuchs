@@ -1,8 +1,9 @@
 // #881, #882: Das Formular „Mietverhältnis“ nennt die Einheit nach ihrer Art statt immer „Wohnung“, ebenso die Heizung,
 // die der Mieter selbst betreibt. Ohne gewählte Art bleibt alles wörtlich wie bisher.
 import { describe, expect, test } from 'vitest'
-import { HEATING_MODEL_LABELS, SELF_SUPPLY_KIND_OPTIONS, SELF_SUPPLY_TENANCY_HINT, documentsOnDelete, overlapQuestion, selfSupplyKindOptions, selfSupplyTenancyHint, tenancyRequired, tenancyUnitWord } from './tenancyModel'
+import { asksHeatingModel, noHeatingNote, HEATING_MODEL_LABELS, SELF_SUPPLY_KIND_OPTIONS, SELF_SUPPLY_TENANCY_HINT, documentsOnDelete, overlapQuestion, selfSupplyKindOptions, selfSupplyTenancyHint, tenancyRequired, tenancyUnitWord } from './tenancyModel'
 import type { Tenancy, Unit } from './types'
+import { FLAT_WORD, genitive, its, nominative, thisDative, unitWordAt, unitWordOf } from './unitWord'
 
 const unit = (id: string, patch: Partial<Unit> = {}): Unit => ({ id, propertyId: 'p1', name: id, areaM2: 50, participates: true, ...patch })
 const TODAY = '2026-12-12'
@@ -73,5 +74,46 @@ describe('#882: Heizung am Mietverhältnis', () => {
     const gewerbe = tenancyUnitWord([unit('g', { kind: 'gewerbe' })], 'g', '2025-01-01', TODAY)
     expect(selfSupplyTenancyHint(gewerbe)).toMatch(/eine Gastherme oder eine Wärmepumpe in der Gewerbeeinheit/)
     expect(selfSupplyTenancyHint(gewerbe)).not.toMatch(/Wohnung/)
+  })
+})
+
+describe('#881, Rest: Wörter und Artikel aller Arten', () => {
+  test('Nominativ, Akkusativ, Dativ, Genitiv, „dieser“, Possessiv', () => {
+    const [w, g, s, l] = [unitWordOf(null), unitWordOf('gewerbe'), unitWordOf('stellplatz'), unitWordOf('lager')]
+    expect([w, g, s, l].map(nominative)).toEqual(['die Wohnung', 'die Gewerbeeinheit', 'der Stellplatz', 'das Lager'])
+    expect([w, g, s, l].map(genitive)).toEqual(['der Wohnung', 'der Gewerbeeinheit', 'des Stellplatzes', 'des Lagers'])
+    expect([w, g, s, l].map(thisDative)).toEqual(['dieser Wohnung', 'dieser Gewerbeeinheit', 'diesem Stellplatz', 'diesem Lager'])
+    expect([w, s, l].map(its)).toEqual(['ihr', 'sein', 'sein'])
+    expect(unitWordOf('wohnung')).toBe(FLAT_WORD)
+  })
+  test('Wort einer Einheit am Tag: ein Zimmer nach seiner Wohnung', () => {
+    const units = [unit('g', { kind: 'gewerbe' }), unit('z', { parentUnitId: 'g' })]
+    expect(unitWordAt(units, units[1] ?? {}, TODAY).noun).toBe('Gewerbeeinheit')
+    expect(unitWordAt(units, unit('x'), TODAY).noun).toBe('Wohnung')
+  })
+  test('Dokumente beim Löschen einer Einheit: nach Art, ohne Art wie bisher', () => {
+    const counts = { documents: 2, documentsKeptAnyway: 0 }
+    expect(documentsOnDelete('unit', counts)?.deleteMessage).toMatch(/^Gelöscht werden die Wohnung und 2 ihrer Dokumente/)
+    expect(documentsOnDelete('unit', counts)?.keep).toBe('2 Dokumente bleiben erhalten, zusammen im Ordner „<Wohnung> (gelöscht)“ unter Haus allgemein.')
+    expect(documentsOnDelete('unit', counts, unitWordOf('stellplatz'))?.deleteMessage).toMatch(/^Gelöscht werden der Stellplatz und 2 seiner Dokumente/)
+  })
+})
+
+describe('#890: Heizungsfrage an einem Stellplatz oder Lager ohne Fläche', () => {
+  test('gefragt wird, solange die Einheit Heizkosten tragen kann oder etwas anderes als die Vorgabe gespeichert ist', () => {
+    expect(asksHeatingModel(null, 0, 'settlement')).toBe(true)
+    expect(asksHeatingModel('wohnung', 0, 'settlement')).toBe(true)
+    expect(asksHeatingModel('gewerbe', 0, 'settlement')).toBe(true)
+    expect(asksHeatingModel('stellplatz', 0, 'settlement')).toBe(false)
+    expect(asksHeatingModel('lager', 0, 'settlement')).toBe(false)
+    // Mit Fläche nimmt die Einheit an der Heizkostenverteilung teil (`garageLike`), die Frage bleibt.
+    expect(asksHeatingModel('lager', 12, 'settlement')).toBe(true)
+    // Gespeichert ist etwas anderes: sichtbar lassen, damit es sich ändern lässt.
+    expect(asksHeatingModel('stellplatz', 0, 'inclusive')).toBe(true)
+    expect(asksHeatingModel('stellplatz', 0, 'selfSupply')).toBe(true)
+  })
+  test('statt der Frage ein Satz nach der Art', () => {
+    expect(noHeatingNote(unitWordOf('stellplatz'))).toBe('Heizung und Warmwasser: Ein Stellplatz ohne Fläche trägt keine Heizkosten; hier ist nichts zu wählen.')
+    expect(noHeatingNote(unitWordOf('lager'))).toBe('Heizung und Warmwasser: Ein Lager ohne Fläche trägt keine Heizkosten; hier ist nichts zu wählen.')
   })
 })
