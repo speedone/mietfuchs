@@ -241,6 +241,10 @@ export type Tenancy = {
   parkingLabel?: string // etwa „Garage 3“ oder „Stellplatz hinter dem Haus“
   parkingRents?: PrepaymentEntry[] // nur bei `separate`
   tenantName: string
+  // Mieternummer (#902): eine Kennung, die der Vermieter selbst nach seinem Muster vergibt, etwa für den Abgleich mit
+  // Buchhaltung und eigenen Tabellen. Freier Text ohne Format und ohne Zähler; fehlend heißt keine. Keine Rechnung liest
+  // sie. Dieselbe Nummer an zwei Mietverhältnissen ist erlaubt, das Formular sagt es nur an (`TenantNumberEntry`).
+  tenantNumber?: string
   persons: number // aktuelle Personenzahl (abgeleitet aus personHistory)
   personHistory: PersonEntry[]
   start: string
@@ -309,6 +313,17 @@ export type Tenancy = {
   prepaymentInvoiced?: PrepaymentInvoicedStep[]
   code?: string
   notes?: string // freie Notiz zum Mietverhältnis
+}
+
+// Eine vergebene Mieternummer (#902), über alle Objekte (`GET /api/tenant-numbers`): Das Formular des Mietverhältnisses
+// sagt damit an, wenn dieselbe Nummer schon an einem anderen steht.
+export type TenantNumberEntry = {
+  tenancyId: string
+  tenantNumber: string
+  tenantName: string
+  propertyId: string
+  propertyName: string
+  unitName: string
 }
 
 // Was ein Mieter als Hauswarttätigkeit übernehmen kann (#830): die Kostenart der Arbeit (§ 2 Nr. 8, 9, 10 BetrKV),

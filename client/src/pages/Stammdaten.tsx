@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CaretakerTask, CostItem, CostModel, HeatingModel, SelfSupplyKind, DepositEntry, DepositForm, DepositStatementInfo, DepositStatus, HeatingPlant, InterimGapStatus, Meter, MeterType, PaymentListItem, Reading, Settings, Tenancy, Unit, UnitDependents, UnitKind, UnitUsage } from '../types'
+import type { CaretakerTask, CostItem, CostModel, HeatingModel, SelfSupplyKind, DepositEntry, DepositForm, DepositStatementInfo, DepositStatus, HeatingPlant, InterimGapStatus, Meter, MeterType, PaymentListItem, Reading, Settings, Tenancy, TenantNumberEntry, Unit, UnitDependents, UnitKind, UnitUsage } from '../types'
+import { tenantNumberBody, tenantNumberClash, tenantNumberLine } from '../tenantNumber'
 import { servesUnit } from '../../../shared/heatingPeriod.ts'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, METER_TYPE_LABELS, UNIT_USAGE_LABELS, usageOf } from '../types'
 import { everRented } from '../../../shared/unitUsage.ts'
@@ -86,6 +87,8 @@ type TenancyForm = ParkingForm & {
   flatRates: { from: string; amount: string }[]
   // Heizvorauszahlung je Monat (Heizung PR 5): nach dem Aufteilen bei getrennter Heizkostenabrechnung
   heatingPrepayments: { from: string; amount: string }[]
+  // Mieternummer (#902), frei nach dem Muster des Vermieters; '' keine.
+  tenantNumber: string
   // erweiterte Stammdaten (optional)
   email: string
   phone: string
@@ -135,6 +138,7 @@ const DEPOSIT_FORM_OPTIONS: readonly { value: DepositForm | ''; label: string }[
 
 // Leere erweiterte Mieter-Felder - bei „neu“ und (mit Werten) beim Bearbeiten verwendet
 const EMPTY_TENANCY_EXTRA = {
+  tenantNumber: '',
   email: '', phone: '', correspondenceAddress: '', letterSalutation: '', iban: '', contractDate: '', relative: false, deposit: '', depositStatus: 'offen' as DepositStatus, depositForm: '' as DepositForm | '', notes: '',
   costModel: 'settlement' as CostModel, heatingModel: 'settlement' as HeatingModel, selfSupplyKind: '' as SelfSupplyKind | '',
   flatRates: [] as { from: string; amount: string }[],
@@ -182,6 +186,7 @@ function tenancyToForm(t: Tenancy): TenancyForm {
       from: scheduleMonthText(p.from),
       amount: (p.monthlyCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }),
     })),
+    tenantNumber: t.tenantNumber ?? '',
     email: t.email ?? '',
     phone: t.phone ?? '',
     correspondenceAddress: t.correspondenceAddress ?? '',
@@ -239,6 +244,16 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     },
   })
   const [tenForm, setTenForm] = useState<TenancyForm | null>(null)
+  // Die vergebenen Mieternummern aller Objekte (#902), geladen, sobald das Formular aufgeht; nur für den Hinweis auf
+  // dieselbe Nummer. Scheitert das Laden, fehlt nur der Hinweis, gespeichert wird trotzdem.
+  const [tenantNumbers, setTenantNumbers] = useState<TenantNumberEntry[]>([])
+  const numbersWanted = tenForm !== null
+  useEffect(() => {
+    if (!numbersWanted) return
+    const ctrl = new AbortController()
+    api<TenantNumberEntry[]>('/api/tenant-numbers', { signal: ctrl.signal }).then(setTenantNumbers, () => setTenantNumbers([]))
+    return () => ctrl.abort()
+  }, [numbersWanted])
   // Die geltenden Rechnungen des bearbeiteten Mietverhältnisses (#316, Durchsicht Recht S1-7, R1): Mit einer Rechnung mit
   // Steuer für Monate ab dem Ende fragt das Formular nach dem Grund (Frage 11, `issuedAfterOf`).
   const [tenInvoices, setTenInvoices] = useState<{ id: string; invoices: TenancyInvoiceInfo[] } | null>(null)
@@ -609,6 +624,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     const fields = {
       unitId: tenForm.unitId,
       tenantName: tenForm.tenantName.trim(),
+      // #902: geleert als null, sonst bliebe die alte Nummer stehen.
+      ...tenantNumberBody(tenForm.tenantNumber),
       persons: personHistory[personHistory.length - 1].persons,
       personHistory,
       start: tenForm.start,
@@ -776,6 +793,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     <tr key={t.id} data-tenancy-id={t.id} className={jump?.id === t.id ? 'focus-target' : undefined}>
       <td data-label="Mieter">
         {t.tenantName}
+        {tenantNumberLine(t) !== null && <div className="muted cell-sub">{tenantNumberLine(t)}</div>}
         {/* Pauschale oder Inklusivmiete auf einen Blick (#142); die Abrechnung ist der Normalfall. */}
         {costModelBadge(t.costModel, t.heatingModel) && (
           <div className="cell-sub">
@@ -1071,6 +1089,10 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
           <div className="row">
             <Field label="Mieter" required {...tenErrors.field('tenantName')}>
               <input value={tenForm.tenantName} onChange={(e) => setTenForm({ ...tenForm, tenantName: e.target.value })} placeholder="z. B. Familie Müller" />
+            </Field>
+            {/* #902: wahlfrei, nach dem eigenen Muster des Vermieters; dieselbe Nummer woanders ist nur ein Hinweis. */}
+            <Field label="Mieternummer" width="m" hint={tenantNumberClash(tenForm.tenantNumber, tenForm.id, tenantNumbers) ?? 'Wahlfrei, nach Ihrem eigenen Muster, etwa für den Abgleich mit Ihrer Buchhaltung.'}>
+              <input value={tenForm.tenantNumber} onChange={(e) => setTenForm({ ...tenForm, tenantNumber: e.target.value })} />
             </Field>
             <Field label={tenUnitWord.noun} required {...tenErrors.field('unitId')}>
               <select value={tenForm.unitId} onChange={(e) => setTenForm({ ...tenForm, unitId: e.target.value })}>

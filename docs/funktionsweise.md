@@ -20,7 +20,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Wohnungen zeigt **„Belegung ansehen“** (bei mehreren Objekten auch „Belegung aller Objekte ansehen“), welche Einheiten
    heute frei oder vermietet sind und seit oder ab wann, mit Filter nach Art und „Nur freie Einheiten“, und je Einheit
    aufklappbar alle Mieter mit Zeitraum und Kaltmiete. „Notiz lesen“ in der Zeile öffnet die Notiz zum Mietverhältnis
-   ohne Formular, ebenso bei einer Notiz in den Unterlagen; „Bearbeiten“ führt ins Formular. Personenzahl, Vorauszahlung, Kaltmiete und Pauschale werden als
+   ohne Formular, ebenso bei einer Notiz in den Unterlagen; „Bearbeiten“ führt ins Formular. Eine eigene
+   **Mieternummer** (wahlfrei, nach deinem Muster) steht unter dem Namen, die Suche der Unterlagen findet darüber
+   Mietverhältnis und Dokumente; dieselbe Nummer an einem zweiten Mietverhältnis sagt das Feld an. Personenzahl, Vorauszahlung, Kaltmiete und Pauschale werden als
    **Staffel** geführt („ab X gilt Y“): Geburt, Auszug einzelner Personen oder
    Vorauszahlungs-Erhöhungen brauchen kein neues Mietverhältnis. Führst du deine Mieter in einer
    Tabelle, liest „Mietverhältnisse einlesen“ sie aus einer CSV-Datei ein (Spalten Wohnung, Mieter,

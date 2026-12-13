@@ -296,6 +296,8 @@ export async function readTenancies(db: Executor): Promise<Tenancy[]> {
     id: t.id,
     unitId: t.unitId,
     tenantName: t.tenantName,
+    // Mieternummer (#902); nur mit Wert, die db.json kennt das Feld nicht.
+    ...(t.tenantNumber === null ? {} : { tenantNumber: t.tenantNumber }),
     persons: t.persons,
     personHistory: persons.get(t.id) ?? [],
     start: t.start,

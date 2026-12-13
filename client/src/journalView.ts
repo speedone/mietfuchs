@@ -259,6 +259,7 @@ const FIELD_LABELS: Record<string, string> = {
   desktop_hint_dismissed: 'Hinweis aufs Programmfenster ausgeblendet (Version)',
   open_with: 'Mietfuchs öffnen mit',
   tenant_name: 'Mieter',
+  tenant_number: 'Mieternummer',
   persons: 'Personen',
   start: 'Einzug',
   end: 'Auszug',

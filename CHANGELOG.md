@@ -80,6 +80,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ist. In der Liste lässt sie sich aufklappen, ohne das Formular zu öffnen. „Aus dem Vorjahr übernehmen“ nimmt sie mit.
   Beim Aufteilen einer Rechnung bekommt jeder Teil die Notiz; eine spätere Änderung gilt nur für den bearbeiteten Teil.
   In Abrechnung, Anschreiben, Exporten und Steuer erscheint sie nicht.
+- Mieternummer am Mietverhältnis ([#902](https://github.com/speedone/mietfuchs/issues/902)): ein wahlfreies Feld
+  „Mieternummer“ im Formular des Mietverhältnisses, das Sie nach Ihrem eigenen Muster füllen, etwa für den Abgleich mit
+  Buchhaltung und eigenen Tabellen. Sie steht in der Liste unter dem Namen, und die Suche der Unterlagen findet darüber
+  das Mietverhältnis (auch ohne Unterlagen) und seine Dokumente. Steht dieselbe Nummer schon an einem anderen
+  Mietverhältnis (alle Objekte), sagt das Feld es an; gespeichert wird trotzdem. Beim Mieterwechsel behält der
+  Ausziehende seine Nummer, der Nachmieter beginnt ohne. Auf Briefen, der Abrechnung und in Exporten erscheint sie noch
+  nicht.
 
 ### Behoben
 

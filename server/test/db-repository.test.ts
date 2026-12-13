@@ -396,7 +396,7 @@ test('Die Verschmelzung erreicht jede Spalte des Schemas', async () => {
     {
       coll: 'tenancies', table: tenancies,
       body: {
-        unitId: 'u1', tenantName: 'Müller', persons: 2, start: '2024-01-01', end: '2024-12-31',
+        unitId: 'u1', tenantName: 'Müller', tenantNumber: 'M-0815', persons: 2, start: '2024-01-01', end: '2024-12-31',
         email: 'a@b.de', phone: '0123', correspondenceAddress: 'Weg 1', letterSalutation: 'Sehr geehrte Frau A', iban: 'DE89370400440532013000',
         contractDate: '2023-12-01', depositCents: 1000, depositStatus: 'erhalten', depositForm: 'pledged', depositHoldCents: 30000, depositHoldNote: 'Nebenkosten', notes: 'Notiz',
         costModel: 'flatRate', heatingModel: 'selfSupply', selfSupplyKind: 'central', halfSplitNoticeOn: '2023-12-01',
