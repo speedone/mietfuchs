@@ -182,8 +182,13 @@ for (let seed = FROM; seed <= TO; seed++) {
       assert.equal(k.prepayment.netCents + k.prepayment.vatCents, k.prepayment.grossCents, `Korrektur Netto + Steuer = Brutto ${at}`)
       assert.deepEqual([k.prepayment.openGrossCents, k.prepayment.openVatCents], [0, 0], `Korrektur nichts offen ${at}`)
       assert.ok(!r.notices.some((n) => n.code === 'vat.prepayment-open-vat' || n.code === 'vat.prepayment-assumed'), `Korrektur ohne Hinweis ${at}`)
+      // Durchsicht #935, K2: Die Steuer hat das Vorzeichen des Brutto und ist dem Betrag nach höchstens das Brutto.
+      const { grossCents: g, vatCents: v } = k.prepayment
+      assert.ok(g === 0 ? v === 0 : Math.sign(v) !== -Math.sign(g) && Math.abs(v) <= Math.abs(g), `Korrektur ${override}: Steuer ${v} zu Brutto ${g} ${at}`)
       return k.prepayment.vatCents
     }
+    // Beliebige Korrekturen: 0, klein, gleich dem Soll, das Doppelte, negativ.
+    for (const override of [0, int(1, 5000), st.prepaymentCents, 2 * st.prepaymentCents, -int(1, 50000)]) corrected(override)
     if (c.prepayment.grossCents >= 0 && (!reached || oneRatio)) {
       assert.equal(corrected(c.prepayment.grossCents), c.prepayment.vatCents, `Korrektur über den angesetzten Betrag ${at}`)
       seen.correctionSame++
@@ -334,14 +339,20 @@ test('I6b: Gutschrift im steuerpflichtigen Monat gleicht einen Fehlbetrag ohne S
 // Vorauszahlung, steuerfrei bis vor `optedFrom`, danach Option; das Mietkonto des Objekts beginnt im Juni (eine Wohnung
 // zahlt ab Juni). Dieselbe Abrechnung ohne und mit einer Jahreskorrektur über den Betrag, den die Abrechnung ohne sie als
 // gezahlt ansetzt: Gleicher Betrag für dieselben Monate ergibt dieselbe abgesetzte Steuer (§ 14 Abs. 5 Satz 2 UStG).
-const correctionCase = (o: { optedFrom: string, onTop: boolean, paid: Record<string, number>, override?: number }) => {
-  const vat: TenancyVatStep[] = [
+// Für die Durchsicht frei wählbar: eigene Steuerstaffel (`vat`), Staffel der Vorauszahlung, Beginn des Kontos (`ledgerFrom`,
+// Monat, ab dem die Wohnung zahlt) und Zahlungen des Ladens mit Datum und Monat.
+type CorrectionCase = {
+  optedFrom?: string, onTop?: boolean, vat?: TenancyVatStep[], prepayments?: { from: string, monthlyCents: number }[],
+  ledgerFrom?: number, paid?: Record<string, number>, shopPayments?: [string, number, string?][], override?: number,
+}
+const correctionCase = (o: CorrectionCase) => {
+  const vat: TenancyVatStep[] = o.vat ?? [
     { from: '2024-01', treatment: 'exempt', onTop: 'no', optedAreaM2: null, endReason: null, consentOn: null },
-    { from: o.optedFrom, treatment: 'opted', onTop: o.onTop ? 'yes' : 'no', amountsBasis: o.onTop ? 'net' : 'gross', optedAreaM2: null, endReason: null, consentOn: null },
+    { from: o.optedFrom ?? assert.fail('optedFrom fehlt'), treatment: 'opted', onTop: o.onTop ? 'yes' : 'no', amountsBasis: o.onTop ? 'net' : 'gross', optedAreaM2: null, endReason: null, consentOn: null },
   ]
   const shopTenancy: SnapshotTenancy = {
     id: 't', unitId: 'laden', tenantName: 'Laden', persons: 0, personHistory: [], start: '2024-01-01', end: null,
-    prepayments: [{ from: '2024-01', monthlyCents: 30000 }], prepaymentOverrides: o.override === undefined ? {} : { [`${YEAR}-01`]: o.override },
+    prepayments: o.prepayments ?? [{ from: '2024-01', monthlyCents: 30000 }], prepaymentOverrides: o.override === undefined ? {} : { [`${YEAR}-01`]: o.override },
     baseRents: [], vat, vatMonths: vatMonthsFor(vat, '2024-01', '2026-12'), prepaymentInvoiced: [{ from: '2024-01', answer: 'yes' }],
   }
   const flat: SnapshotTenancy = {
@@ -349,8 +360,11 @@ const correctionCase = (o: { optedFrom: string, onTop: boolean, paid: Record<str
     prepayments: [{ from: '2020-01', monthlyCents: 10000 }], prepaymentOverrides: {}, baseRents: [],
   }
   const payments: SnapshotPayment[] = [
-    ...['06', '07', '08', '09', '10', '11', '12'].map((m) => ({ id: `w${m}`, tenancyId: 'w', date: `${YEAR}-${m}-03`, amountCents: 10000, kind: 'rent' as const })),
-    ...Object.entries(o.paid).map(([m, amountCents]) => ({ id: `t${m}`, tenancyId: 't', date: `${YEAR}-${m}-03`, amountCents, kind: 'rent' as const })),
+    ...Array.from({ length: 13 - (o.ledgerFrom ?? 6) }, (_, i) => pad((o.ledgerFrom ?? 6) + i)).map((m) => ({ id: `w${m}`, tenancyId: 'w', date: `${YEAR}-${m}-03`, amountCents: 10000, kind: 'rent' as const })),
+    ...Object.entries(o.paid ?? {}).map(([m, amountCents]) => ({ id: `t${m}`, tenancyId: 't', date: `${YEAR}-${m}-03`, amountCents, kind: 'rent' as const })),
+    ...(o.shopPayments ?? []).map(([date, amountCents, designatedMonth], i) => ({
+      id: `s${pad(i + 1)}`, tenancyId: 't', date, amountCents, kind: 'rent' as const, ...(designatedMonth ? { designatedMonth } : {}),
+    })),
   ]
   const source: SnapshotSource = {
     units: [{ id: 'laden', name: 'Laden', areaM2: 100, participates: true, kind: 'gewerbe' }, { id: 'w1', name: 'W1', areaM2: 50, participates: true, kind: 'wohnung' }],
@@ -402,17 +416,75 @@ test('#935: Option ab Juli, zuzüglich, Unterzahlung: Jahreskorrektur unter dem 
   assert.deepEqual(less.c.prepayment, { grossCents: 287100, netCents: 264300, vatCents: 22800, invoiced: true, openGrossCents: 0, openVatCents: 0 })
 })
 
-test('#935: Option ab Juli, zuzüglich, Überzahlung: alle Monate gezahlt, das Mehr im Verhältnis des ganzen Solls', () => {
-  // Soll 3.942,00 € (6 × 300,00 € steuerfrei, 6 × 357,00 €), darin 342,00 € Steuer. Korrektur 4.100,00 €: jeder Monat ist
-  // gezahlt, also seine Steuer vereinnahmt; das Mehr von 158,00 € gehört keinem Monat und zählt wie bisher im Verhältnis
-  // des ganzen Solls (13,71 €). Vorher setzte die Abrechnung das Mehr den steuerfreien Monaten zu (342,00 €).
+test('#935: Option ab Juli, zuzüglich, Überzahlung: der Rest über dem Erfassten zählt wie die angenommenen Monate', () => {
+  // Soll 3.942,00 € (6 × 300,00 € steuerfrei, 6 × 357,00 €), darin 342,00 € Steuer; erfasst Juni bis Dezember (2.442,00 €,
+  // darin 342,00 €), Januar bis Mai angenommen (1.500,00 €, steuerfrei). Korrektur 4.100,00 €: Der Rest nach dem Erfassten
+  // (1.658,00 €) gehört zu Monaten, die das Mietkonto nicht führt, und zählt im Verhältnis der angenommenen Monate, hier ohne
+  // Steuer (Durchsicht #935, M2: auf die Teilentgelte „entfallende“ Steuer, § 14 Abs. 5 Satz 2 UStG). Im Verhältnis des
+  // ganzen Solls setzte die Abrechnung 13,71 € Steuer ab, die keinem gezahlten Monat zuzuordnen ist.
   const paid = monthsPaid(6, 12, (m) => (m === 6 ? 30000 : 35700))
   const without = correctionCase({ optedFrom: '2025-07', onTop: true, paid })
   assert.deepEqual([without.c.prepayment.grossCents, without.c.prepayment.vatCents, without.c.prepayment.openGrossCents], [394200, 34200, 0])
   const corrected = correctionCase({ optedFrom: '2025-07', onTop: true, paid, override: 410000 })
-  assert.deepEqual(corrected.c.prepayment, { grossCents: 410000, netCents: 374429, vatCents: 35571, invoiced: true, openGrossCents: 0, openVatCents: 0 })
+  assert.deepEqual(corrected.c.prepayment, { grossCents: 410000, netCents: 375800, vatCents: 34200, invoiced: true, openGrossCents: 0, openVatCents: 0 })
 })
 
+// Durchsicht #935, M2, zweites Beispiel: Option bis Juni (zuzüglich), steuerfrei ab Juli, Konto ab Juli. Erfasst Juli bis
+// Dezember 1.800,00 € ohne Steuer; angenommen Januar bis Juni 2.142,00 €, darin 342,00 €. Korrektur 4.200,00 €: Der Rest von
+// 2.400,00 € zählt im Verhältnis der angenommenen Monate, 2.400,00 × 342,00 / 2.142,00 = 383,19 €.
+test('#935: Option bis Juni, Konto ab Juli, Korrektur über dem Soll: der Rest im Verhältnis der angenommenen Monate (M2)', () => {
+  const vat: TenancyVatStep[] = [
+    { from: '2024-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null },
+    { from: '2025-07', treatment: 'exempt', onTop: 'no', optedAreaM2: null, endReason: null, consentOn: null },
+  ]
+  const paid = monthsPaid(7, 12, () => 30000)
+  const without = correctionCase({ vat, ledgerFrom: 7, paid })
+  assert.deepEqual([without.c.prepayment.grossCents, without.c.prepayment.vatCents], [394200, 34200])
+  const corrected = correctionCase({ vat, ledgerFrom: 7, paid, override: 420000 })
+  assert.deepEqual(corrected.c.prepayment, { grossCents: 420000, netCents: 381681, vatCents: 38319, invoiced: true, openGrossCents: 0, openVatCents: 0 })
+})
+
+// Durchsicht #935, M1: Staffel wie in #934 (155,39 €, ab Februar −153,24 €, ab August 386,89 €), steuerfrei bis Mai, Option ab
+// Juni zuzüglich, Zahlungen wie in #934, dazu der Januar (Konto ab Januar, keine angenommenen Monate). Mit der Gutschrift in
+// steuerfreien Monaten liegt das Verhältnis Steuer/Brutto des offenen Solls über 1; den ganzen Rest einer Korrektur von
+// 10.000,00 € danach gerechnet ergab mehr Steuer als Brutto (11.644,89 €) und ein negatives Netto. Bis zum offenen Soll
+// zählt der Rest in dessen Verhältnis, darüber im Verhältnis des ganzen Solls.
+// Erwartet mit Januar: erfasst 1.551,51 € mit 222,92 € Steuer (mehr als das Soll von 1.479,71 €, also kein offenes Soll), der
+// Rest von 8.448,49 € im Verhältnis des ganzen Solls (309,31 / 1.479,71): 1.766,02 €. Steuer 1.988,94 €, Netto 8.011,06 €.
+const M1_NET = 801106
+const M1_STEPS = [{ from: '2024-01', monthlyCents: 15539 }, { from: '2025-02', monthlyCents: -15324 }, { from: '2025-08', monthlyCents: 38689 }]
+const M1_VAT: TenancyVatStep[] = [
+  { from: '2024-01', treatment: 'exempt', onTop: 'no', optedAreaM2: null, endReason: null, consentOn: null },
+  { from: '2025-06', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null },
+]
+const M1_PAYMENTS: [string, number, string?][] = [
+  ['2025-02-06', 30000], ['2025-03-01', 30000], ['2025-04-24', 11954, '2025-12'], ['2025-06-12', 7432],
+  ['2025-08-21', -11985], ['2025-09-03', 30000], ['2025-10-08', 24013], ['2025-12-24', 18198, '2025-09'],
+]
+test('#935: Korrektur weit über dem Soll mit Gutschrift in steuerfreien Monaten: nie mehr Steuer als Brutto (M1)', () => {
+  for (const shopPayments of [M1_PAYMENTS, [['2025-01-03', 15539] as [string, number], ...M1_PAYMENTS]]) {
+    const corrected = correctionCase({ vat: M1_VAT, prepayments: M1_STEPS, ledgerFrom: 1, shopPayments, override: 1000000 })
+    const p = corrected.c.prepayment
+    assert.equal(p.grossCents, 1000000)
+    assert.ok(p.vatCents >= 0 && p.vatCents <= p.grossCents && p.netCents >= 0, JSON.stringify(p))
+  }
+  const fromJanuary = correctionCase({ vat: M1_VAT, prepayments: M1_STEPS, ledgerFrom: 1, shopPayments: [['2025-01-03', 15539], ...M1_PAYMENTS], override: 1000000 })
+  assert.deepEqual(fromJanuary.c.prepayment, { grossCents: 1000000, netCents: M1_NET, vatCents: 1000000 - M1_NET, invoiced: true, openGrossCents: 0, openVatCents: 0 })
+})
+
+// Durchsicht #935, S1: Option bis Januar mit einer Stufe −100,00 € netto im Januar, sonst steuerfrei, Konto ab Juni. Eine
+// Korrektur über 0,00 € hat keine Steuer; vorher −19,00 € (die Gutschrift des angenommenen Januar vorweg verrechnet).
+test('#935: Korrektur 0,00 €: keine Steuer, auch mit einer Gutschrift in einem angenommenen Monat (S1)', () => {
+  const vat: TenancyVatStep[] = [
+    { from: '2024-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null },
+    { from: '2025-02', treatment: 'exempt', onTop: 'no', optedAreaM2: null, endReason: null, consentOn: null },
+  ]
+  const prepayments = [{ from: '2024-01', monthlyCents: 30000 }, { from: '2025-01', monthlyCents: -10000 }, { from: '2025-02', monthlyCents: 30000 }]
+  const zero = correctionCase({ vat, prepayments, paid: monthsPaid(6, 12, () => 30000), override: 0 })
+  assert.deepEqual(zero.c.prepayment, { grossCents: 0, netCents: 0, vatCents: 0, invoiced: true, openGrossCents: 0, openVatCents: 0 })
+})
+
+// Absicherung (Durchsicht #935, K1): schon vor #935 grün, hält die Klassenregel für den Korrekturzweig fest.
 test('#935: eine Behandlung im Jahr, Soll erreicht: Jahreskorrektur mit der Steuer des Solls, das Mehr im selben Verhältnis', () => {
   // Option ab 2024 (eine Klasse), zuzüglich, 12 × 357,00 €; Teilzahlungen runden je Teil. Korrektur über das Soll: 684,00 €;
   // 357,00 € darüber: 57,00 € mehr.

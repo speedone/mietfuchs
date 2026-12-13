@@ -132,9 +132,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Umsatzsteuer: Jahreskorrektur der Vorauszahlungen ([#935](https://github.com/speedone/mietfuchs/issues/935)): Trug man
   mit „✎ anpassen“ denselben Betrag ein, den die Abrechnung ohne Korrektur als gezahlt ansetzt, ergab sich in Jahren mit
   steuerfreien und steuerpflichtigen Monaten eine andere abgesetzte Steuer und damit ein anderer Zahlbetrag der Rechnung
-  (etwa 482,03 statt 456,00 €). Die Monate vor dem Beginn des Mietkontos zählen jetzt auch bei einer Jahreskorrektur mit der
-  Steuer ihres Solls, nach den im Mietkonto erfassten Zahlungen; gilt im Jahr eine Behandlung und erreicht die Korrektur das
-  Soll, zählt sie mit der Steuer des Solls.
+  (etwa 482,03 statt 456,00 €). Die Korrektur deckt jetzt zuerst die im Mietkonto erfassten Zahlungen mit ihrer Steuer; der
+  Rest folgt den Monaten vor dem Beginn des Mietkontos im Verhältnis ihres Solls. So folgt die Steuer einer Korrektur jetzt
+  diesen Monaten: Steuerfrei bis Juni und Mietkonto ab Juni ergibt eine Korrektur über 4.100,00 € die Steuer der erfassten
+  Monate (342,00 €), das Mehr bleibt ohne Steuer. Gilt im Jahr eine Behandlung und erreicht die Korrektur das Soll, zählt sie
+  mit der Steuer des Solls. Eine Korrektur weit über dem Soll ergibt nie mehr Steuer als ihren Betrag, eine Korrektur über
+  0,00 € keine Steuer.
   Ist zu einer solchen Abrechnung schon eine Rechnung ausgestellt, gilt das neu gerechnete Papier als abweichend von ihr.
 - Steuerübersicht mit Vergütung für Hauswarttätigkeiten ([#924](https://github.com/speedone/mietfuchs/issues/924)): Die
   mit der Miete verrechnete Vergütung zählt jetzt in jedem Monat als zugeflossene Miete, auch vor dem Beginn der
