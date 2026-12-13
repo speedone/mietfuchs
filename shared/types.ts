@@ -3242,6 +3242,9 @@ export type LineFields = {
   allocation: Allocation | null
   // Kosten der Gemeinschaft bei „laut Gemeinschaftsabrechnung“
   externalTotalCents: number | null
+  // Nicht umlagefähig (#932): die Einheit, die die Position betrifft („Betrifft (für die Steuer)“, #163), beim Buchen
+  // gewählt. Fehlt sie, gilt das ganze Gebäude wie bisher. Nur bei `showsTaxUnitField`, bei anderen Kostenarten fällt sie weg.
+  taxUnitId?: string | null
 }
 
 // Was der Browser je Zeile entscheidet. `despiteCandidates`: angelegt, obwohl es eine Position

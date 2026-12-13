@@ -1,7 +1,7 @@
 // Die Entscheidungen der Komponente „Auswertung prüfen“ (Belegbuchung, #170), ohne DOM.
 import { afterEach, assert, describe, expect, it, vi } from 'vitest'
-import type { AssessmentLine, AssessmentView, BookingPreview, LineCandidate, LineSuggestion } from './types'
-import { editedGreenLines, bookDecisions, openBadgeClass, categoryOptions, decisionsOf, greenDecisions, initialRow, initialRows, isAssessment, isGreen, isPreview, linkChoices, fromSameReceipt, ampelNote, combinableLines, combineStart, combineSummary, combineFirst, combineRest, combineLabor, openCredits, sameReceiptTargets, linkAllRows, type CombineDraft, noteGroups, reasonChips, yearOptions, previewLines, shownRow, withConfirmed, lineVatNote, type RowDraft } from './assessment'
+import type { AssessmentLine, AssessmentView, BookingPreview, LineCandidate, LineSuggestion, Unit } from './types'
+import { editedGreenLines, bookDecisions, openBadgeClass, categoryOptions, decisionsOf, greenDecisions, initialRow, initialRows, isAssessment, isGreen, isPreview, linkChoices, fromSameReceipt, ampelNote, combinableLines, combineStart, combineSummary, combineFirst, combineRest, combineLabor, openCredits, sameReceiptTargets, linkAllRows, type CombineDraft, noteGroups, reasonChips, yearOptions, previewLines, shownRow, withConfirmed, lineVatNote, taxUnitChoices, fieldsOf, type RowDraft } from './assessment'
 import { CATEGORIES } from './types'
 import { fmtEuro } from './api'
 import { calendarPeriod, periodKey } from '../../shared/period.ts'
@@ -344,5 +344,44 @@ describe('lineVatNote', () => {
     expect(lineVatNote(view([vatLine]), vatLine, initialRow(vatLine))).toBeNull()
     const plain = line(1, { amountCents: 238000 })
     expect(lineVatNote({ ...view([plain]), inputVatApplies: true }, plain, initialRow(plain))).toBeNull()
+  })
+})
+
+// #932: Nicht umlagefähige Kosten schon beim Buchen einer Wohnung zuordnen („Betrifft (für die Steuer)“, #163).
+describe('Wohnung beim Buchen (#932)', () => {
+  const unit = (id: string, name: string, extra: Partial<Unit> = {}): Unit => ({ id, propertyId: 'objekt-1', name, areaM2: 50, participates: true, ...extra })
+  const UNITS = [unit('w1', 'Wohnung 1'), unit('z2', 'Zimmer 2', { parentUnitId: 'w1' }), unit('w2', 'Wohnung 2'), unit('z1', 'Zimmer 1', { parentUnitId: 'w1' }), unit('f', 'Fremd', { propertyId: 'objekt-2' })]
+
+  it('zur Wahl: ganzes Gebäude, die Einheiten des Objekts der Auswertung, Zimmer unter ihrer Wohnung, und immer die gespeicherte', () => {
+    expect(taxUnitChoices(UNITS, 'objekt-1', '')).toEqual([
+      { value: '', label: 'ganzes Gebäude' },
+      { value: 'w1', label: 'Wohnung 1' },
+      { value: 'z2', label: 'Zimmer 2 (Zimmer in Wohnung 1)' },
+      { value: 'z1', label: 'Zimmer 1 (Zimmer in Wohnung 1)' },
+      { value: 'w2', label: 'Wohnung 2' },
+    ])
+    // Ohne Einheiten im Objekt gibt es nichts zu wählen: kein Feld.
+    expect(taxUnitChoices(UNITS, 'objekt-3', '')).toEqual([])
+    expect(taxUnitChoices(UNITS, null, '')).toEqual([])
+    // Gewählt und dann gelöscht oder aus einem anderen Objekt: steht da, damit Anzeige und Gesendetes gleich sind.
+    expect(taxUnitChoices(UNITS, 'objekt-1', 'f').at(-1)).toEqual({ value: 'f', label: 'Einheit nicht im Objekt' })
+  })
+
+  it('gesendet wird die Wohnung nur bei „Nicht umlagefähig“ und der Entnahme aus der Rücklage; ohne Wahl wie bisher', () => {
+    const row = initialRow(line(0))
+    expect(fieldsOf(row)).not.toHaveProperty('taxUnitId')
+    expect(fieldsOf({ ...row, category: 'Nicht umlagefähig', taxUnitId: 'w1' }).taxUnitId).toBe('w1')
+    expect(fieldsOf({ ...row, category: 'Entnahme Erhaltungsrücklage', taxUnitId: 'w1' }).taxUnitId).toBe('w1')
+    expect(fieldsOf({ ...row, category: 'Nicht umlagefähig', taxUnitId: '' })).not.toHaveProperty('taxUnitId')
+    expect(fieldsOf({ ...row, category: 'Wasser/Abwasser', taxUnitId: 'w1' })).not.toHaveProperty('taxUnitId')
+    expect(fieldsOf({ ...row, category: 'Zuführung Erhaltungsrücklage', taxUnitId: 'w1' })).not.toHaveProperty('taxUnitId')
+  })
+
+  it('„Alle Zeilen als eine Position“: die gewählte Wohnung geht mit der ersten Zeile, ohne Wahl nicht', () => {
+    const v = view([line(0, { amountCents: 20000 }), line(1, { amountCents: 10000 })])
+    const draft: CombineDraft = { category: 'Nicht umlagefähig', description: 'Bad', labor: false }
+    expect(combineFirst(v, { ...draft, taxUnitId: 'w1' }, { key: 'area', allocation: null })[0]).toMatchObject({ fields: { taxUnitId: 'w1' } })
+    expect(combineFirst(v, draft, { key: 'area', allocation: null })[0]).not.toHaveProperty('fields.taxUnitId')
+    expect(combineFirst(v, { ...draft, category: 'Wasser/Abwasser', taxUnitId: 'w1' }, { key: 'area', allocation: null })[0]).not.toHaveProperty('fields.taxUnitId')
   })
 })

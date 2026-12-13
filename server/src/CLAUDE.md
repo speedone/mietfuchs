@@ -2295,6 +2295,10 @@ Eine Rechnung landet genau einmal in den Kosten, weil **der Server bucht, nicht 
   wird immer im Objekt der Auswertung. **Objekt und Jahr sind nach der ersten gebuchten Zeile fest**
   (`placeAssessment` → 409); bis dahin ziehen sich Posteingang und Auswertung Jahr und Objekt
   gegenseitig nach.
+- **Einheit beim Buchen** (#932): `LineFields.taxUnitId` macht eine nicht umlagefähige Zeile (`showsTaxUnitField`) zur
+  Direktzuordnung wie „Betrifft (für die Steuer)“ im Formular (`lineDraft`); ein gemerkter Schlüssel tut das weiterhin
+  nie (#163). Eine Einheit außerhalb des Objekts der Auswertung ist ein Fehler der Vorschau, nie still „ganzes Gebäude“;
+  bei anderen Kostenarten fällt die Angabe weg.
 - **Prüfungen in shared/**: `amountProblem`, `costItemBody` (shared/costItem.ts), Ampel und
   Vorauswahl (shared/assessment.ts), Kostenarten (shared/categories.ts). `POST`/`PUT /api/costItems`
   prüfen noch nicht damit.
