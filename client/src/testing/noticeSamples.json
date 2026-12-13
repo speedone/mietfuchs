@@ -870,5 +870,9 @@
  {
   "code": "vat.prepayment-open-vat",
   "text": "Laden: Von den Vorauszahlungen ist brutto nichts offen, von der Umsatzsteuer darauf sind aber 7,98 € nicht vereinnahmt. Eine Gutschrift in der Staffel in einem Monat ohne Umsatzsteuer gleicht einen Fehlbetrag in einem Monat mit Umsatzsteuer aus. Die Steuer auf diesen Fehlbetrag hat der Mieter nicht gezahlt, deshalb setzt die Rechnung sie bei den Vorauszahlungen nicht ab (§ 14 Abs. 5 Satz 2 UStG). Ist der Fehlbetrag gezahlt, erfassen Sie die Zahlung im Mietkonto."
+ },
+ {
+  "code": "vat.prepayment-open-vat",
+  "text": "Laden: Von den Vorauszahlungen ist brutto nichts offen, die Umsatzsteuer darauf liegt aber um 7,98 € unter der Steuer des Solls. Eine Gutschrift in der Staffel in einem Monat mit Umsatzsteuer gleicht einen Fehlbetrag in einem Monat ohne Umsatzsteuer aus. Die Steuer der Gutschrift mindert die Steuer des Solls, in den Zahlungen ist sie nicht enthalten. Die Rechnung setzt bei den Vorauszahlungen nur die vereinnahmte Steuer ab (§ 14 Abs. 5 Satz 2 UStG). Ist der Fehlbetrag gezahlt, erfassen Sie die Zahlung im Mietkonto."
  }
 ]

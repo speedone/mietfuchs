@@ -270,3 +270,38 @@ test('I6b: Gutschrift im steuerfreien Monat gleicht einen Fehlbetrag mit Steuer 
   assert.match(notice.text, /7,98 €/)
   assert.match(notice.text, /§ 14 Abs\. 5 Satz 2 UStG/)
 })
+
+// #934, Durchsicht M1, Gegenstück zu Fall A: Die Option endet im Oktober, die Gutschrift −100 € netto liegt im
+// steuerpflichtigen Juni, im steuerfreien Dezember fehlen 50 €. Brutto ist nichts offen, die Steuer der Gutschrift mindert die
+// des Solls, ist aber in keiner Zahlung enthalten: offene Steuer −7,98 € (Steuer im Gezahlten 456,00 € abzüglich der Steuer des Mehr, 69,00 € anteilig aus der Gutschrift: 11,02 €), der Hinweis in seiner zweiten Fassung.
+test('I6b: Gutschrift im steuerpflichtigen Monat gleicht einen Fehlbetrag ohne Steuer aus, offene Steuer negativ (#934, Fall B)', () => {
+  const vat: TenancyVatStep[] = [
+    { from: '2024-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null },
+    { from: '2025-10', treatment: 'exempt', onTop: 'no', optedAreaM2: null, endReason: null, consentOn: null },
+  ]
+  const tenancy: SnapshotTenancy = {
+    id: 't', unitId: 'laden', tenantName: 'Laden', persons: 0, personHistory: [], start: '2024-01-01', end: null,
+    prepayments: [{ from: '2024-01', monthlyCents: 30000 }, { from: '2025-06', monthlyCents: -10000 }, { from: '2025-07', monthlyCents: 30000 }],
+    prepaymentOverrides: {}, baseRents: [], vat, vatMonths: vatMonthsFor(vat, '2024-01', '2026-12'),
+    prepaymentInvoiced: [{ from: '2025-01', answer: 'yes' }],
+  }
+  const payments: SnapshotPayment[] = []
+  for (let m = 1; m <= 12; m++) {
+    if (m === 6) continue
+    payments.push({ id: `p${pad(m)}`, tenancyId: 't', date: `${YEAR}-${pad(m)}-03`, amountCents: m <= 9 ? 35700 : m === 12 ? 25000 : 30000, kind: 'rent' })
+  }
+  const source: SnapshotSource = {
+    units: [{ id: 'laden', name: 'Laden', areaM2: 100, participates: true, kind: 'gewerbe' }], tenancies: [tenancy],
+    costItems: [{ id: 'g', period: calendarPeriod(YEAR), category: 'Hausreinigung', description: 'Reinigung', amountCents: 476000, key: 'area', inputVatCents: 76000 }],
+    meters: [], readings: [], payments, closedSettlements: [],
+  }
+  const result = computeSettlement({ ...snapshotOf(source, YEAR), property: { kind: 'mfh', cableBuiltBeforeDec2021: false, state: 'NW' } })
+  const st = result.statements[0] ?? assert.fail('keine Abrechnung')
+  const c = st.charge ?? assert.fail('charge fehlt')
+  assert.equal(st.prepaymentCents, 363700)
+  assert.deepEqual(c.prepayment, { grossCents: 363700, netCents: 319202, vatCents: 44498, invoiced: true, openGrossCents: 0, openVatCents: -798 })
+  const [notice, ...more] = result.notices.filter((n) => n.code === 'vat.prepayment-open-vat')
+  if (notice === undefined) return assert.fail('Hinweis fehlt')
+  assert.equal(more.length, 0)
+  assert.equal(notice.text, 'Laden: Von den Vorauszahlungen ist brutto nichts offen, die Umsatzsteuer darauf liegt aber um 7,98 € unter der Steuer des Solls. Eine Gutschrift in der Staffel in einem Monat mit Umsatzsteuer gleicht einen Fehlbetrag in einem Monat ohne Umsatzsteuer aus. Die Steuer der Gutschrift mindert die Steuer des Solls, in den Zahlungen ist sie nicht enthalten. Die Rechnung setzt bei den Vorauszahlungen nur die vereinnahmte Steuer ab (§ 14 Abs. 5 Satz 2 UStG). Ist der Fehlbetrag gezahlt, erfassen Sie die Zahlung im Mietkonto.')
+})
