@@ -139,6 +139,9 @@ const TABLE_LABELS: Record<string, string> = {
   heating_self_spans: 'Zeitraum eigener Heizkostenabrechnung',
   heating_service_values: 'Wert des Ablesedienstes',
   heating_estimates: 'Geschätzter Verbrauch',
+  // #891: die gespeicherte Schätzung des Betriebsstroms je Anlage und Heizperiode, ihre Geräte.
+  operating_power_estimates: 'Schätzung des Betriebsstroms',
+  operating_power_devices: 'Gerät der Betriebsstrom-Schätzung',
   heating_prepayment_overrides: 'Korrektur der Heizvorauszahlung',
   fuel_carry_frozen: 'Festgeschriebener Brennstoffübertrag',
   heating_monthly_info: 'Monatliche Verbrauchsinformation',
@@ -367,6 +370,18 @@ const FIELD_LABELS: Record<string, string> = {
   state: 'Bundesland',
   heating_plant_id: 'Heizanlage',
   plant_id: 'Heizanlage',
+  // #891: Schätzung des Betriebsstroms und ihre Geräte.
+  general_item_id: 'Stromrechnung',
+  deduction_id: 'Abzug vom Allgemeinstrom',
+  bill_kwh: 'kWh laut Stromrechnung',
+  heating_days: 'Heiztage',
+  measured_kwh: 'Gemessene kWh',
+  own_cents: 'Eigener Betrag',
+  estimate_id: 'Schätzung',
+  position: 'Reihenfolge',
+  watts: 'Leistung (Watt)',
+  hours_per_day: 'Stunden am Tag',
+  days: 'Tage',
   cost_item_id: 'Kostenposition',
   direct_unit_id: 'Direkt zugeordnet',
   // Zimmer einer Wohnung (#573)
@@ -497,6 +512,7 @@ const TABLE_FIELD_LABELS: Record<string, Record<string, string>> = {
   unit_kind_changes: { kind: 'Art der Einheit' },
   equipment: { installed_on: 'Eingebaut seit', quantity: 'Anzahl' },
   works: { done_on: 'Am', kind: 'Art der Arbeit', equipment_id: 'Gerät' },
+  operating_power_estimates: { period: 'Heizperiode', basis: 'Grundlage' },
   damages: { title: 'Titel', status: 'Stand', cause: 'Ursache', equipment_id: 'Gerät', tenancy_id: 'Mietverhältnis' },
 }
 export const fieldLabel = (column: string, table?: string): string => (table ? TABLE_FIELD_LABELS[table]?.[column] : undefined) ?? FIELD_LABELS[column] ?? column
