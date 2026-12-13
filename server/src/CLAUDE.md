@@ -766,7 +766,8 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Berichtigung `corrects`/`K` in S1-7.2), E-Rechnung im Kernformat über `toCii`: je Satz eine Gruppe S, steuerfreier Teil
     als Gruppe E mit `EXEMPTION_REASON` und als Satz in BT-22, Zeilen nach den Anteilen geteilt (`largestRemainder`),
     `seller.id` = Steuernummer (E28), BT-113 = vereinnahmte Vorauszahlungen, Zahlbetrag `invoicePayableCents` (bei Guthaben
-    negativ, Art 380), kein Fälligkeitstag, nur Zahlungsbedingungen. Bei „Ja“ auf Frage 10 immer Endrechnung mit Absetzung
+    negativ, Art 380), kein Fälligkeitstag, nur Zahlungsbedingungen; bei Lastschrift ohne Zahlungsanweisung (#945, Abschnitt
+    Nachzahlung bei Lastschrift). Bei „Ja“ auf Frage 10 immer Endrechnung mit Absetzung
     (E17), bei „Nein“ nur der gezahlte Betrag in BT-22. **Was fehlt, sperrt nur die Rechnung, nie den Abschluss**
     (`invoiceBlockers`, 6.3 Nr. 2): Steuernummer oder USt-IdNr. (`vat.invoice-data-missing`), Frage 10 „Weiß ich nicht“
     oder ohne Antwort (`vat.prepayment-invoice-unknown` mit `PREPAYMENT_UNKNOWN_SENTENCE`; ohne Antwort vorsichtig wie
@@ -1294,6 +1295,38 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   (`credit`/`creditMovedOut`, `backPayment`/`backPaymentDebit`) den längeren. Ob das Mandat die Nachzahlung umfasst, kennt
   Mietfuchs nicht; das sagen Feld, Lexikon (`directDebit`) und Anleitung. Lastschrift ohne gültige IBAN sagt das Formular
   als Hinweis am Feld (`debitWithoutIban`).
+  **E-Rechnung bei Lastschrift**: Das Modell trägt den Merker `debit: true` (fehlt bei Überweisung und in älteren
+  Modellen, deren XML bleibt byte-gleich). Er folgt dem Anschreiben: beim Abschluss derselben Regel, nach der es gerade
+  einfriert (`paysByDebit`, shared/letter.ts, auch in `lettersOf`), bei „Rechnung ausstellen“ nach dem Abschluss dem
+  eingefrorenen `letters[…].debit` (`IssueScope.letters`, `frozenLettersOf`), nie dem heute geänderten Mietverhältnis.
+  `toCii` schreibt dann bei einem Zahlbetrag **keine Zahlungsanweisung** (BG-16, also weder Zahlungsart 58 noch die IBAN
+  des Vermieters) und **keinen Tag des Einzugs**: Den nennt allein das Anschreiben als Vorabankündigung, gerechnet vom
+  Datum des Briefs, das sich nach dem Ausstellen noch ändert (Versanddatum nachgetragen, späterer Druck, Berichtigung mit
+  anderem Datum). BT-20 lautet bei einer Nachzahlung im Brief (`charge.balance.grossCents` < 0, I4a)
+  „Der Betrag wird per SEPA-Lastschrift eingezogen; den Tag des Einzugs nennt Ihnen das Anschreiben der Abrechnung.“
+  (`DEBIT_TERMS`), aber nur, wenn der Zahlbetrag genau die Nachzahlung des Briefs ist (`payable === -balance.grossCents`);
+  sonst, weil die Rechnung offene Vorauszahlungen nicht absetzt (I4b) und der Brief ein Guthaben oder eine kleinere
+  Nachzahlung nennt, „Zur Zahlung beachten Sie bitte das Anschreiben der Abrechnung.“ (`SEE_LETTER_TERMS`): Die
+  Vorabankündigung im Brief nennt den Betrag der Nachzahlung, BT-115 wäre höher. **Ein anderer Zahlungsweg berichtigt**:
+  `correctionPlan` bekommt den Zahlungsweg des Anschreibens (`debitOf`: eingefrorene `letters`, offen `paysByDebit`);
+  weicht er vom Merker `debit` der geltenden Rechnung ab und ändert sich dadurch die Zahlungsangabe der Rechnung
+  (`paymentChanges`: IBAN und BT-20 aus `toCii` mit dem alten und dem neuen `debit`), gilt das wie ein geänderter Inhalt
+  (Berichtigung K, Grund `reopen`), auch in `pendingInvoices` und `standingNotices`. Bei einem Guthaben oder ohne
+  Zahlbetrag bleibt die Rechnung für beide Wege gleich, dann `keep`. `paymentPerLetter` steht nicht im Vergleich, und
+  `invoiceContentKey`/`invoicePaperKey` bleiben unverändert. Die eingefrorenen Anschreiben liest nur `frozenLettersOf`.
+  Dasselbe bei Überweisung (#966): Den Fall hält `invoiceModelOf` beim Ausstellen im Merker `paymentPerLetter` fest
+  (Zahlbetrag > 0, `balance.grossCents` >= 0); dann keine BG-16 und BT-20 = `SEE_LETTER_TERMS`, BT-115 bleibt der
+  Zahlbetrag nach § 14 Abs. 5 Satz 2 UStG. Der Merker, weil die lesbare Fassung einer Rechnung ohne E-Rechnung bei jedem
+  Abruf aus dem Modell entsteht (`invoiceView`; die XML einer E-Rechnung ist abgelegt und wird nur zurückgelesen): Ein
+  älteres Modell ohne ihn ergibt dieselbe Fassung wie bisher. Nennt der Brief bei Überweisung eine Nachzahlung und die Rechnung einen höheren
+  Zahlbetrag (offene Vorauszahlungen), bleibt es bei Zahlungsart 58 und Zahlungsfrist: Der Rechnungsteil des Briefs nennt den
+  Zahlbetrag selbst (`invoiceNotes`: „zusammen mit der Nachzahlung sind … zu zahlen“). Ein Guthaben wie bei Überweisung.
+  Warum nicht Zahlungsart 59: Die Gruppe DIRECT DEBIT (BG-19) trägt Mandatsreferenz (BT-89), Gläubiger-ID (BT-90) und
+  belastetes Konto (BT-91); die ersten beiden kennt Mietfuchs nicht, und XRechnung verlangt bei 59 die Gruppe
+  (BR-DE-25-a) samt BT-90 (BR-DE-30). Geschrieben wird das Kernformat (`urn:cen.eu:en16931:2017`), dort ist BG-16
+  optional (die Pflicht BR-DE-1 gilt nur in XRechnung); die Prüfartefakte der EN 16931 für CII prüfen bei BG-16 BR-49
+  (Zahlungsart vorhanden), BR-50/BR-61 (Konto bei Überweisung 30/58) und BR-CL-16 (Liste UNTDID 4461).
+  `invoicePaperKey` hängt nicht am Zahlungsweg. Tests invoice.test.ts und api-rechnung.test.ts (`#945`).
 - **Ebenen** ([db/letters.ts](db/letters.ts), Schritt 0065): `letter_texts` (Installation), `property_letter_texts`
   (fällt mit dem Objekt), `tenancy_letter_texts` und `tenancy_letter_adjustments` je Mietverhältnis und Abrechnung
   (`doc`: Zeitraum, bei Weg d `heating:<Anlage>:<Heizperiode>`; fällt mit dem Mietverhältnis). Eine fehlende Zeile

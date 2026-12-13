@@ -155,3 +155,19 @@ test('Berichtigung bezieht sich auf H: Wiederöffnen der Heizkostenabrechnung, g
     assert.equal(view.letters?.[c.flat.id]?.correction, undefined)
   })
 })
+
+// #945 (Durchsicht K2): „Rechnung ausstellen“ an der Heizkostenabrechnung folgt dem Zahlungsweg des eingefrorenen
+// Anschreibens, nicht dem heute umgestellten Mietverhältnis (`letters` an `issueForSettlement`).
+test('#945: Rechnung H nach dem Abschluss: Zahlungsweg aus dem eingefrorenen Anschreiben, nicht aus dem Mietverhältnis', async () => {
+  await withCase([{ from: '2024-01', answer: 'yes' }, { from: '2024-01', answer: 'unknown', scope: 'heating' }], async (c) => {
+    await closeOperating(c)
+    assert.deepEqual((await closeHeating(c)).invoices.issued, [])
+    const frozen = await c.s.api<Settlement>(`/api/heating-settlement/${c.plant.id}/2024-05`)
+    assert.equal((frozen.letters ?? {})[c.shop.id]?.debit, undefined, 'eingefroren mit Überweisung')
+    assert.equal((await send(c.s, 'PUT', `/api/tenancies/${c.shop.id}`, { prepaymentInvoiced: yesBoth, paymentMethod: 'lastschrift' })).status, 200)
+    const issued = await send(c.s, 'POST', `/api/heating-settlement/${c.plant.id}/2024-05/invoices`)
+    assert.equal(issued.status, 201, await issued.clone().text())
+    const h = (await archive(c.s)).find((r) => r.kind === 'H') ?? assert.fail('H fehlt')
+    assert.equal('debit' in (JSON.parse(h.model) as InvoiceModel), false, 'Rechnung H wie der Brief mit Überweisung')
+  })
+})

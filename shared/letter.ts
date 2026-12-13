@@ -73,6 +73,9 @@ export function debitAccountText(iban: string | null | undefined): string {
 // Rechnung sein). Fällt der Tag nicht auf einen Bankarbeitstag, wird am nächsten verrechnet (dort Abschnitt 4.3.2); Mietfuchs
 // verschiebt ihn deshalb nicht.
 export const DEBIT_MIN_DAYS = 14
+// #945: Zahlt der Mieter per Lastschrift? Dieselbe Regel für das Anschreiben (`lettersOf`) und die Rechnung, die im selben
+// Vorgang entsteht (server/src/invoice.ts `issueForSettlement`).
+export const paysByDebit = (tenancy: Partial<Pick<Tenancy, 'paymentMethod'>> | null | undefined): boolean => tenancy?.paymentMethod === 'lastschrift'
 export function debitDateOf(letterDate: string, deadlineDays: number | null | undefined): string {
   const days = Math.max(deadlineDays && deadlineDays > 0 ? deadlineDays : 30, DEBIT_MIN_DAYS)
   return addDays(letterDate, days)
@@ -794,7 +797,7 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
     const own = src.own[st.tenancyId]
     const tenancy = src.tenancies.find((t) => t.id === st.tenancyId)
     const ended = endedBy(tenancy, s.period.to, src)
-    const debit = tenancy?.paymentMethod === 'lastschrift'
+    const debit = paysByDebit(tenancy)
     const ownTexts = own ? movedOutTexts(own.texts, ended) : undefined
     const make = (from: string) => {
     const split = splitOf(st, tenancy, separate, from)

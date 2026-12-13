@@ -391,3 +391,132 @@ test('Daten 1: Backup mit E-Rechnung über den Umzug (restore-backup) eingespiel
     assert.ok(fs.existsSync(documentPath(s.dataDir, file) ?? assert.fail('Pfad')), 'die XML liegt im neuen Ordner')
   } finally { s.stop(); removeDataDir(dir); fs.rmSync(home, { recursive: true, force: true }) }
 })
+
+// #945: Zahlt der Mieter per Lastschrift, fordert die E-Rechnung bei einer Nachzahlung nicht zur Überweisung auf und nennt
+// keinen Tag des Einzugs (Durchsicht M1): Den nennt das Anschreiben, gerechnet vom Datum des Briefs, das nach dem
+// Ausstellen noch wechselt (Versanddatum nachgetragen, Druck an einem späteren Tag). Der Zahlungsweg kommt aus dem
+// Anschreiben, das mit dem Abschluss einfriert (Durchsicht S1).
+const DEBIT_TERMS = 'Der Betrag wird per SEPA-Lastschrift eingezogen; den Tag des Einzugs nennt Ihnen das Anschreiben der Abrechnung.'
+const eInvoiceXmlOf = async (s: Server): Promise<string> => {
+  const doc = (await inDatabase(s, (db) => db.select().from(documents))).find((d) => d.kind === 'e-rechnung') ?? assert.fail('Dokument e-rechnung fehlt')
+  return fs.readFileSync(documentPath(s.dataDir, doc.file ?? '') ?? assert.fail('Pfad'), 'utf8')
+}
+const setDebit = async (s: Server, t: Tenancy, debit: boolean) =>
+  assert.equal((await send(s, 'PUT', `/api/tenancies/${t.id}`, { ...(await s.api<Tenancy[]>('/api/tenancies')).find((x) => x.id === t.id), paymentMethod: debit ? 'lastschrift' : null })).status, 200)
+async function nachzahlungShop(s: Server, o: { taxNumber?: string | null; debit: boolean }): Promise<Tenancy> {
+  const { shop } = await shopAndFlat(s, { amountCents: 714000, taxNumber: o.taxNumber })
+  assert.equal((await send(s, 'PUT', '/api/settings', { iban: 'DE02120300000000202051' })).status, 200)
+  if (o.debit) await setDebit(s, shop, true)
+  return shop
+}
+
+// Fall der Durchsicht: Abschluss und Rechnung am 01.03., der Brief geht erst am 20.03. hinaus (Einzug laut Brief 19.04.).
+test('#945 M1: Lastschrift: E-Rechnung ohne Überweisung, ohne IBAN des Vermieters und ohne Tag des Einzugs', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-rechnung-'))
+  const s = await startServerIn(dir, { NKA_TEST_TODAY: '2027-03-01' })
+  try {
+    const shop = await nachzahlungShop(s, { debit: true })
+    assert.equal((await send(s, 'POST', '/api/settlement/2025/close', {})).status, 201)
+    const settlement = await s.api<Settlement>('/api/settlement/2025')
+    assert.ok(statementOf(settlement, shop.id).balanceCents < 0, 'Nachzahlung')
+    assert.equal((settlement.letters ?? {})[shop.id]?.debit, true)
+    const xml = await eInvoiceXmlOf(s)
+    assert.ok(!xml.includes('SpecifiedTradeSettlementPaymentMeans'), 'keine Zahlungsanweisung')
+    assert.ok(!xml.includes('DE02120300000000202051'), 'keine IBAN des Vermieters')
+    const back = readModel(xml, 'cii')
+    assert.equal(back.iban, null)
+    assert.equal(back.paymentTerms, DEBIT_TERMS)
+    assert.ok(!/\d{2}\.\d{2}\.\d{4}/.test(back.paymentTerms ?? ''), 'kein Datum in BT-20')
+    for (const d of ['20270315', '15.03.2027', '20270419', '19.04.2027', '20270331', '31.03.2027']) assert.ok(!xml.includes(d), `kein Tag des Einzugs (${d})`)
+  } finally { s.stop(); removeDataDir(dir) }
+})
+
+test('#945 S1: Überweisung beim Abschluss, danach Lastschrift: „Rechnung ausstellen“ folgt dem eingefrorenen Anschreiben', async () => {
+  await withServer(async (s) => {
+    const shop = await nachzahlungShop(s, { taxNumber: null, debit: false })
+    assert.equal((await send(s, 'POST', '/api/settlement/2025/close', {})).status, 201)
+    await setDebit(s, shop, true)
+    assert.equal((await send(s, 'PUT', '/api/settings', { taxNumber: '12/345/67890' })).status, 200)
+    assert.equal((await send(s, 'POST', '/api/settlement/2025/invoices')).status, 201)
+    const settlement = await s.api<Settlement>('/api/settlement/2025')
+    assert.equal((settlement.letters ?? {})[shop.id]?.debit, undefined, 'der Brief bleibt bei Überweisung')
+    const back = readModel(await eInvoiceXmlOf(s), 'cii')
+    assert.equal(back.iban, 'DE02120300000000202051')
+    assert.equal(back.paymentTerms, 'Zahlbar innerhalb von 30 Tagen nach Zugang der Rechnung.')
+  })
+})
+
+test('#945 S1: Lastschrift beim Abschluss, danach Überweisung: „Rechnung ausstellen“ kündigt weiter den Einzug an', async () => {
+  await withServer(async (s) => {
+    const shop = await nachzahlungShop(s, { taxNumber: null, debit: true })
+    assert.equal((await send(s, 'POST', '/api/settlement/2025/close', {})).status, 201)
+    await setDebit(s, shop, false)
+    assert.equal((await send(s, 'PUT', '/api/settings', { taxNumber: '12/345/67890' })).status, 200)
+    assert.equal((await send(s, 'POST', '/api/settlement/2025/invoices')).status, 201)
+    const back = readModel(await eInvoiceXmlOf(s), 'cii')
+    assert.equal(back.iban, null)
+    assert.equal(back.paymentTerms, DEBIT_TERMS)
+  })
+})
+
+test('#945: Überweisung: E-Rechnung unverändert mit Zahlungsart 58, IBAN des Vermieters und Zahlungsfrist', async () => {
+  await withServer(async (s) => {
+    await nachzahlungShop(s, { debit: false })
+    await close(s)
+    const back = readModel(await eInvoiceXmlOf(s), 'cii')
+    assert.equal(back.iban, 'DE02120300000000202051')
+    assert.equal(back.paymentTerms, 'Zahlbar innerhalb von 30 Tagen nach Zugang der Rechnung.')
+  })
+})
+
+// Durchsicht S1 des Zweigs: Wiederöffnen, Zahlungsweg umgestellt, neu abgeschlossen: Die geltende Rechnung forderte sonst
+// weiter zur Überweisung auf, während der neue Brief den Einzug ankündigt (oder umgekehrt). Es entsteht die Berichtigung.
+for (const [from, to] of [[false, true], [true, false]] as const) {
+  test(`#945 S1: Wiederöffnen, ${from ? 'Lastschrift → Überweisung' : 'Überweisung → Lastschrift'}, neu abgeschlossen: Berichtigung K mit dem neuen Zahlungsweg`, async () => {
+    await withServer(async (s) => {
+      const shop = await nachzahlungShop(s, { debit: from })
+      await close(s)
+      assert.equal((await send(s, 'DELETE', '/api/settlement/2025/close')).status, 200)
+      await setDebit(s, shop, to)
+      const body = await close(s)
+      assert.equal(body.invoices.issued.length, 1, JSON.stringify(body.invoices))
+      const rows = await inDatabase(s, (db) => db.select().from(issuedInvoices))
+      assert.deepEqual(rows.map((r) => r.kind).sort(), ['B', 'K'])
+      const k = rows.find((r) => r.kind === 'K') ?? assert.fail('K fehlt')
+      const doc = (await inDatabase(s, (db) => db.select().from(documents))).find((d) => d.kind === 'e-rechnung' && d.issuedInvoiceNumber === k.number) ?? assert.fail('E-Rechnung der K fehlt')
+      const back = readModel(fs.readFileSync(documentPath(s.dataDir, doc.file ?? '') ?? assert.fail('Pfad'), 'utf8'), 'cii')
+      assert.equal(back.iban, to ? null : 'DE02120300000000202051')
+      assert.equal(back.paymentTerms, to ? DEBIT_TERMS : 'Zahlbar innerhalb von 30 Tagen nach Zugang der Rechnung.')
+    })
+  })
+}
+
+test('#945 S1 Gegenprobe: Wiederöffnen ohne Umstellung, neu abgeschlossen: keine Berichtigung', async () => {
+  await withServer(async (s) => {
+    await nachzahlungShop(s, { debit: true })
+    await close(s)
+    assert.equal((await send(s, 'DELETE', '/api/settlement/2025/close')).status, 200)
+    assert.deepEqual((await close(s)).invoices.issued, [])
+    assert.deepEqual((await inDatabase(s, (db) => db.select().from(issuedInvoices))).map((r) => r.kind), ['B'])
+  })
+})
+
+test('#945 S1 Nachprüfung: Guthaben, Wiederöffnen, Zahlungsweg gewechselt, neu abgeschlossen: keine Berichtigung, kein Hinweis', async () => {
+  await withServer(async (s) => {
+    const { shop } = await shopAndFlat(s)
+    assert.equal((await send(s, 'PUT', '/api/settings', { iban: 'DE02120300000000202051' })).status, 200)
+    await close(s)
+    assert.ok(statementOf(await s.api<Settlement>('/api/settlement/2025'), shop.id).balanceCents > 0, 'Guthaben')
+    assert.equal((await send(s, 'DELETE', '/api/settlement/2025/close')).status, 200)
+    await setDebit(s, shop, true)
+    const open = await s.api<Closed>('/api/settlement/2025')
+    assert.deepEqual(open.invoicePending ?? [], [], 'kein Hinweis vor dem Abschluss')
+    const body = await close(s)
+    assert.deepEqual(body.invoices.issued, [])
+    assert.deepEqual(body.invoices.pending, [])
+    assert.deepEqual((await inDatabase(s, (db) => db.select().from(issuedInvoices))).map((r) => r.kind), ['B'])
+    const after = await s.api<Closed>('/api/settlement/2025')
+    assert.equal((after.letters ?? {})[shop.id]?.debit, true)
+    assert.deepEqual(after.invoicePending ?? [], [], 'kein Hinweis nach dem Abschluss')
+  })
+})

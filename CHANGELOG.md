@@ -97,7 +97,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   verrechnet, bei Lastschrift also im nächsten Monat weniger eingezogen. Den Satz ändern Sie in der Vorlage des Anschreibens
   (Baustein „Nachzahlung bei Lastschrift“, Platzhalter {Einzugstag} und {Einzugskonto}); ein eigener Text zur
   Nachzahlung gilt bei Lastschrift nicht, das sagt „Zu prüfen“ auf der Seite Abrechnung. Ist bei Lastschrift keine gültige
-  IBAN beim Mietverhältnis hinterlegt, sagt das Formular es. Abgeschlossene Abrechnungen bleiben, wie sie sind.
+  IBAN beim Mietverhältnis hinterlegt, sagt das Formular es. Abgeschlossene Abrechnungen bleiben, wie sie sind. Ist die
+  Abrechnung eine Rechnung (Mieter mit Umsatzsteuer), fordert die Rechnung bei Lastschrift nicht zur Überweisung auf, als
+  E-Rechnung ebenso wie in der lesbaren Fassung bis 250,00 €: ohne Ihre IBAN als Zahlungsziel, und die
+  Zahlungsbedingungen sagen „Der Betrag wird per SEPA-Lastschrift eingezogen; den Tag des Einzugs nennt Ihnen das
+  Anschreiben der Abrechnung.“ Den Tag nennt nur das Anschreiben, weil er vom Datum des Briefs abhängt. Weicht der zu
+  zahlende Betrag der Rechnung wegen offener Vorauszahlungen von der Nachzahlung im Brief ab, heißt es stattdessen „Zur
+  Zahlung beachten Sie bitte das Anschreiben der Abrechnung.“ Maßgeblich ist der Zahlungsweg, mit dem das Anschreiben
+  abgeschlossen wurde, auch wenn Sie die Rechnung erst später ausstellen. Stellen Sie nach dem Wiederöffnen den
+  Zahlungsweg um und schließen neu ab, stellt Mietfuchs eine Berichtigung der Rechnung aus, wenn sich dadurch die
+  Zahlungsangabe der Rechnung ändert.
 - Nicht umlagefähige Kosten beim Buchen einer Wohnung zuordnen ([#932](https://github.com/speedone/mietfuchs/issues/932)):
   Im Eingang steht bei einer Zeile „Nicht umlagefähig“ oder „Entnahme Erhaltungsrücklage“ unter dem Umlageschlüssel das
   Feld „Betrifft (für die Steuer)“ mit „das ganze Gebäude (nach Fläche)“ als Vorgabe und den Einheiten des Objekts (Zimmer unter ihrer
@@ -144,6 +153,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Rechnung mit Umsatzsteuer und offenen Vorauszahlungen ([#966](https://github.com/speedone/mietfuchs/issues/966)):
+  Die Rechnung zieht nur die gezahlten Vorauszahlungen ab und kann deshalb einen Betrag zur Zahlung ausweisen, während das
+  Anschreiben mit den geschuldeten rechnet und ein Guthaben nennt. Die Rechnung forderte dann zur Überweisung auf. Jetzt
+  nennt sie in diesem Fall kein Konto zur Zahlung, als E-Rechnung ebenso wie in der lesbaren Fassung bis 250,00 €, und die Zahlungsbedingungen sagen „Zur Zahlung beachten Sie bitte das
+  Anschreiben der Abrechnung.“ Der ausgewiesene Betrag bleibt, wie er ist. Schon ausgestellte Rechnungen bleiben, wie sie
+  sind.
 - Kosten: Ein geleertes Feld „davon §35a-Lohn“ oder „Rechnungssteller“ bleibt beim Speichern leer
   ([#931](https://github.com/speedone/mietfuchs/issues/931)). Bisher schickte das Formular ein leeres Feld gar nicht mit,
   und die Position behielt den alten Wert, etwa einen beim Einbuchen eines Belegs übernommenen Lohnanteil, der dann in

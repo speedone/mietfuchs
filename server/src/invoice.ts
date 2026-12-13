@@ -30,10 +30,10 @@ import { chargeOf, eInvoiceDue, invoicePayableCents, confirmationFor, landlordSt
 import { kindAt } from '../../shared/unitKind.ts'
 import { addMonths } from '../../shared/monthlyInfo.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
-import { isVatInvoice, refundSpanText } from '../../shared/letter.ts'
+import { isVatInvoice, paysByDebit, refundSpanText } from '../../shared/letter.ts'
 import { MISSING_LANDLORD_NAME, MISSING_TAX_ID, missingLandlordAddress, splitAddress } from '../../shared/invoiceAddress.ts'
 import { defaultPermanent } from '../../shared/documents.ts'
-import type { BillingPeriod, EInvoiceAddress, EInvoiceView, PendingInvoice, InvoiceKind, InvoiceReason, LetterCorrection, LandlordVatStep, Property, Settings, Tenancy, Unit, Notice, PrepaymentInvoicedStep, Statement, StatementCharge, StatementInvoice, TenancyVatStep } from '../../shared/types.ts'
+import type { BillingPeriod, EInvoiceAddress, EInvoiceView, PendingInvoice, InvoiceKind, InvoiceReason, LetterCorrection, LandlordVatStep, Property, Settings, Tenancy, Unit, Notice, PrepaymentInvoicedStep, Statement, StatementCharge, StatementInvoice, StatementLetter, TenancyVatStep } from '../../shared/types.ts'
 
 // Grund einer Berichtigung: shared/types.ts (auch das Anschreiben nennt ihn).
 export type { InvoiceReason } from '../../shared/types.ts'
@@ -68,6 +68,14 @@ export type InvoiceModel = {
   // N1: die Monate des Zeitraums, die beim Ausstellen Steuer trugen (`taxedMonthsOf`). Eine Berichtigung prüft je Monat,
   // ob einer davon die Steuer verliert und warum (`correctionPlan`). Fehlt in älteren Modellen; dann gilt die Summe.
   taxMonths?: string[]
+  // #945: Der Mieter zahlt per SEPA-Lastschrift, wie das eingefrorene Anschreiben sagt (`StatementLetter.debit`). Dann
+  // fordert die E-Rechnung nicht zur Überweisung auf (`toCii`). Fehlt bei Überweisung und in älteren Modellen.
+  debit?: true
+  // #966: Die Rechnung weist einen Zahlbetrag aus, weil sie nur die gezahlten Vorauszahlungen absetzt (§ 14 Abs. 5 Satz 2
+  // UStG, I4b), das Anschreiben rechnet mit dem Soll und nennt ein Guthaben oder kein Ergebnis. Dann verweist BT-20 auf das
+  // Anschreiben, ohne Zahlungsanweisung (`toCii`). Nur beim Ausstellen gesetzt; ein älteres Modell ohne den Merker ergibt
+  // dieselbe XML wie bisher (die lesbare Fassung ohne E-Rechnung entsteht bei jedem Abruf aus dem Modell, `invoiceView`).
+  paymentPerLetter?: true
 }
 
 // Was die Rechnung außer der Abrechnung braucht. Vermieter nach Objekt vor Einstellungen (`effectiveLandlord`),
@@ -85,6 +93,8 @@ export type InvoiceContext = {
   // Eine Stufe `parking` der Steuerstaffel gilt im Zeitraum (`parkingIn`): Ob der Mieter Unternehmer ist, fragt erst
   // Frage 4; bis dahin keine Rechnung (R5, `vat.invoice-parking`).
   parking: boolean
+  // #945: Der Mieter zahlt per Lastschrift (wie das Anschreiben, `issueForSettlement`). Fehlt die Angabe, gilt Überweisung.
+  debit?: boolean
 }
 
 // Gilt eine Stufe `parking` an einem Tag des Zeitraums? Eine Stufe gilt ab `from` bis vor der nächsten.
@@ -195,6 +205,8 @@ export function invoiceModelOf(st: Statement, ctx: InvoiceContext, number: strin
     ...(refund > 0 ? { prepaymentVatRefundCents: refund } : {}),
     ...refundMonthsOf(refund, extra.prev?.taxMonths, extra.taxMonths, charge.prepayment.vatCents),
     ...(extra.taxMonths !== undefined ? { taxMonths: [...extra.taxMonths] } : {}),
+    ...(ctx.debit === true ? { debit: true as const } : {}),
+    ...(invoicePayableCents(charge) > 0 && charge.balance.grossCents >= 0 ? { paymentPerLetter: true as const } : {}),
   }
 }
 
@@ -450,10 +462,22 @@ function lostCause(tenancy: VatOfTenancy | null, month: string): { cause: LostCa
 // `taxedNow`: die Monate, die nach den Angaben von heute Steuer tragen (`taxedMonthsOf`). Mit `prev.taxMonths` entscheidet
 // je Monat, nicht die Summe (N1): Verliert ein Monat der Rechnung seine Steuer ohne Grund oder durch eine Rücknahme ohne
 // Zustimmung, wird nicht berichtigt, auch wenn höhere Kosten die Steuer insgesamt steigen lassen.
-export function correctionPlan(prev: InvoiceModel, st: Statement, tenancy: VatOfTenancy | null, taxedNow?: ReadonlySet<string>): CorrectionPlan {
+// `debitNow` (#945): der Zahlungsweg des Anschreibens (`debitOf`). Ändert er die Zahlungsangabe der Rechnung (BG-16 mit
+// IBAN, BT-20), ist das eine Änderung ihres Inhalts wie ein anderer Betrag: Die Rechnung forderte sonst zur Überweisung
+// auf, während der Brief den Einzug ankündigt (oder umgekehrt). Bei einem Guthaben oder ohne Zahlbetrag schreibt sie für
+// beide Wege dasselbe, dann keine Berichtigung. Verglichen wird nur mit anderem `debit`; `paymentPerLetter` bleibt, wie er
+// im Modell steht (ein älteres Modell ohne ihn bekommt so keine Berichtigung). Ohne Angabe wie bisher.
+function paymentChanges(prev: InvoiceModel, debitNow: boolean | undefined): boolean {
+  if (debitNow === undefined || (prev.debit === true) === debitNow) return false
+  const { debit: _was, ...rest } = prev
+  const before = toCii(prev)
+  const after = toCii(debitNow ? { ...rest, debit: true } : rest)
+  return before.iban !== after.iban || before.paymentTerms !== after.paymentTerms
+}
+export function correctionPlan(prev: InvoiceModel, st: Statement, tenancy: VatOfTenancy | null, taxedNow?: ReadonlySet<string>, debitNow?: boolean): CorrectionPlan {
   const charge = chargeOf(st)
   const lines = linesOf(st)
-  if (invoiceContentKey(prev.charge, prev.lines) === invoiceContentKey(charge, lines)) return { action: 'keep' }
+  if (!paymentChanges(prev, debitNow) && invoiceContentKey(prev.charge, prev.lines) === invoiceContentKey(charge, lines)) return { action: 'keep' }
   if (prev.taxMonths !== undefined && taxedNow !== undefined) {
     const lost = prev.taxMonths.filter((m) => !taxedNow.has(m)).map((m) => lostCause(tenancy, m))
     const notices: Notice[] = []
@@ -488,11 +512,11 @@ export function correctionPlan(prev: InvoiceModel, st: Statement, tenancy: VatOf
 // Hinweise zu einer geltenden Rechnung im abgeschlossenen Stand `st`, ohne dass neu abgeschlossen wird: die Warnung zur
 // Rücknahme ohne Zustimmung, und das Angebot der Berichtigung, wenn die Option unwirksam geworden ist (Wegfall, § 14c
 // Abs. 1 Satz 2 UStG, ohne Zustimmung) oder das Finanzamt der Rücknahme zugestimmt hat.
-export function standingNotices(prev: InvoiceModel, st: Statement, tenancy: VatOfTenancy | null, taxedNow?: ReadonlySet<string>): Notice[] {
+export function standingNotices(prev: InvoiceModel, st: Statement, tenancy: VatOfTenancy | null, taxedNow?: ReadonlySet<string>, debitNow?: boolean): Notice[] {
   if (prev.charge.outputVatCents <= 0) return []
   const ends = endStepsIn(tenancy?.vat, prev.periodStart, prev.periodEnd)
   const withdrawn = ends.find((e) => e.endReason === 'withdrawn')
-  const plan = correctionPlan(prev, st, tenancy, taxedNow)
+  const plan = correctionPlan(prev, st, tenancy, taxedNow, debitNow)
   if (withdrawn && withdrawn.consentOn === null) return [withdrawnNotice(prev, st.tenantName, st.tenancyId)]
   if (plan.action === 'blocked') return plan.notices
   const reopen = 'Öffnen Sie die Abrechnung wieder und schließen Sie sie neu ab: Mietfuchs stellt dann die Berichtigung aus.'
@@ -571,6 +595,10 @@ export function correctionNote(m: Pick<InvoiceModel, 'corrects' | 'reason'>): st
 
 const percent = (rate: number): string => `${String(rate).replace('.', ',')} %`
 
+// #945: BT-20 bei Lastschrift (`toCii`).
+export const DEBIT_TERMS = 'Der Betrag wird per SEPA-Lastschrift eingezogen; den Tag des Einzugs nennt Ihnen das Anschreiben der Abrechnung.'
+export const SEE_LETTER_TERMS = 'Zur Zahlung beachten Sie bitte das Anschreiben der Abrechnung.'
+
 export function toCii(m: InvoiceModel): CiiInvoice {
   const c = m.charge
   // Je Satz eine Gruppe S (BR-S-08 verlangt eine je Satz); „enthalten“ und „zuzüglich“ desselben Satzes zusammen.
@@ -605,6 +633,8 @@ export function toCii(m: InvoiceModel): CiiInvoice {
   }))
   const lineNet = lines.reduce((a, l) => a + l.netCents, 0)
   const payable = invoicePayableCents(c)
+  const debit = m.debit === true
+  const perLetter = m.paymentPerLetter === true
   const notes = [
     ...(m.corrects ? [correctionNote(m)] : []),
     `Umlage der ${m.kind === 'H' || m.heating ? 'Heizkosten' : 'Betriebskosten'} für ${m.premises}, Abrechnungszeitraum ${day(m.periodStart)} bis ${day(m.periodEnd)}.${c.byRate.length > 0 ? ' Steuerpflichtig durch Verzicht auf die Steuerbefreiung (§ 9 Abs. 1 UStG).' : ''}`,
@@ -626,12 +656,21 @@ export function toCii(m: InvoiceModel): CiiInvoice {
     dueDate: null,
     // V1: Bei einem Guthaben zahlt der Mieter nichts; keine Zahlungsanweisung (BG-16) mit der IBAN des Vermieters, und
     // BT-20 sagt wie das Anschreiben, dass erstattet oder verrechnet wird.
-    paymentTerms: payable > 0 ? `Zahlbar innerhalb von ${m.paymentDeadlineDays} Tagen nach Zugang der Rechnung.` : payable < 0 ? `Guthaben von ${euro(-payable)} zu Ihren Gunsten; es wird Ihnen erstattet bzw. verrechnet.` : null,
+    // #945: Bei Lastschrift ebenso keine Zahlungsanweisung (Zahlungsart 59 verlangte BG-19 mit Mandatsreferenz und
+    // Gläubiger-ID, die Mietfuchs nicht kennt; BG-16 ist im Kernformat der EN 16931 optional). BT-20 nennt keinen Tag: Den
+    // nennt allein das Anschreiben als Vorabankündigung, gerechnet vom Datum des Briefs, das sich nach dem Ausstellen noch
+    // ändert. Den Einzug kündigt BT-20 nur an, wenn auch der Brief eine Nachzahlung nennt (`balance`, I4a); setzt die
+    // Rechnung offene Vorauszahlungen nicht ab (I4b), kann sie zahlbar sein, wo der Brief ein Guthaben nennt.
+    // #966: Ebenso bei Überweisung, wenn der Merker `paymentPerLetter` steht; BT-115 bleibt der Zahlbetrag der Rechnung.
+    paymentTerms: payable > 0
+      ? (debit ? (payable === -c.balance.grossCents ? DEBIT_TERMS : SEE_LETTER_TERMS)
+        : perLetter ? SEE_LETTER_TERMS : `Zahlbar innerhalb von ${m.paymentDeadlineDays} Tagen nach Zugang der Rechnung.`)
+      : payable < 0 ? `Guthaben von ${euro(-payable)} zu Ihren Gunsten; es wird Ihnen erstattet bzw. verrechnet.` : null,
     notes,
     lines,
     vatGroups,
     totals: { lineNet, taxExclusive: lineNet, tax: c.outputVatCents, taxInclusive: c.costsCents, prepaid: c.prepayment.grossCents, payable },
-    iban: payable > 0 ? m.iban : null,
+    iban: payable > 0 && !debit && !perLetter ? m.iban : null,
   }
 }
 
@@ -867,7 +906,8 @@ export function taxedMonthsOf(stock: ContextStock, propertyId: string, tenancyId
 
 // Was eine Rechnung an `st` außer der Abrechnung braucht, aus dem Bestand (Spezifikation 5.6, E14, E28). `heating`: die
 // getrennte Heizkostenabrechnung, Frage 10 dann für die Heizvorauszahlung (E27).
-export function invoiceContextOf(stock: ContextStock, propertyId: string, period: BillingPeriod, st: Pick<Statement, 'tenancyId' | 'tenantName' | 'unitName'>, issuedOn: string, heating = false): InvoiceContext {
+// `debit` (#945): Der Mieter zahlt per Lastschrift, wie das Anschreiben sagt (`issueForSettlement`).
+export function invoiceContextOf(stock: ContextStock, propertyId: string, period: BillingPeriod, st: Pick<Statement, 'tenancyId' | 'tenantName' | 'unitName'>, issuedOn: string, heating = false, debit = false): InvoiceContext {
   const property = stock.properties.find((p) => p.id === propertyId) ?? null
   const tenancy = stock.tenancies.find((t) => t.id === st.tenancyId) ?? null
   const landlord = effectiveLandlord(property, stock.settings)
@@ -882,17 +922,30 @@ export function invoiceContextOf(stock: ContextStock, propertyId: string, period
     prepaymentAnswer: prepaymentAnswerAt(tenancy?.prepaymentInvoiced, period.to, heating ? 'heating' : 'operating'),
     propertyCode: property?.code ?? null,
     parking: parkingIn(tenancy?.vat, period.from, period.to),
+    ...(debit ? { debit: true } : {}),
   }
 }
 
 const isCalendar = (p: BillingPeriod): boolean => p.from.slice(5) === '01-01' && p.to.slice(5) === '12-31' && p.from.slice(0, 4) === p.to.slice(0, 4)
 
 export type { PendingInvoice }
+// #945, Durchsicht S1: die eingefrorenen Anschreiben einer abgeschlossenen Abrechnung (nur der Zahlungsweg). Mit ihnen
+// folgt „Rechnung ausstellen“ dem Brief, nicht dem heutigen Mietverhältnis; ohne (Abschluss im selben Vorgang) gilt die
+// Regel, nach der das Anschreiben gerade einfriert (`paysByDebit`, wie `lettersOf`).
+export type FrozenLetters = Readonly<Record<string, Pick<StatementLetter, 'debit'> | undefined>>
+// Auch das Lesen eines Abschlusses nimmt die Anschreiben von hier (`withArchivedLetters`).
+export const frozenLettersOf = (stand: object): FrozenLetters | undefined => {
+  const letters: unknown = Reflect.get(stand, 'letters')
+  return letters !== null && typeof letters === 'object' ? letters as FrozenLetters : undefined
+}
+// Der Zahlungsweg des Anschreibens: eingefroren, sonst die Regel, nach der es gerade einfriert.
+export const debitOf = (letters: FrozenLetters | undefined, tenancyId: string, tenancy: Pick<Tenancy, 'paymentMethod'> | null): boolean =>
+  letters ? letters[tenancyId]?.debit === true : paysByDebit(tenancy)
 export type IssueOutcome = { statements: Statement[]; issued: string[]; pending: PendingInvoice[] }
 // `invoiceCharges`: je Mietverhältnis mit Rechnung im Archiv `charge` mit den Vorauszahlungen zum Tag dieser Rechnung
 // (`SettlementOptions.invoiceReceiptsUntil`, R3); die Berichtigung nimmt sie statt der des Stands. Fehlt sie (Ausstellen
 // aus dem eingefrorenen Stand), gilt `charge` des Stands, also die Zahlungen bis zum Abschluss.
-export type IssueScope = { stock: ContextStock; propertyId: string; period: BillingPeriod; statements: readonly Statement[]; at: string; issuedOn: string; dataDir: string; newId: () => string; only?: readonly string[]; plantId?: string | null; invoiceCharges?: ReadonlyMap<string, StatementCharge>; written?: string[] }
+export type IssueScope = { stock: ContextStock; propertyId: string; period: BillingPeriod; statements: readonly Statement[]; at: string; issuedOn: string; dataDir: string; newId: () => string; only?: readonly string[]; plantId?: string | null; invoiceCharges?: ReadonlyMap<string, StatementCharge>; written?: string[]; letters?: FrozenLetters }
 
 // N5 (Durchsicht nach R1-D6): Die XML einer E-Rechnung entsteht im Vorgang, bevor er festgeschrieben ist. Scheitert danach
 // etwas im selben Vorgang (eine weitere Rechnung, das Einfrieren), rollt die Datenbank zurück, die Datei bliebe ohne Zeile
@@ -924,7 +977,8 @@ export async function issueForSettlement(db: Executor, o: IssueScope): Promise<I
     const have = existing.get(st.tenancyId)
     const tenancy = o.stock.tenancies.find((t) => t.id === st.tenancyId) ?? null
     const taxMonths = taxedMonthsOf(o.stock, o.propertyId, st.tenancyId, o.period)
-    const plan: CorrectionPlan | null = have ? correctionPlan(have.model, st, tenancy, new Set(taxMonths)) : null
+    const debit = debitOf(o.letters, st.tenancyId, tenancy)
+    const plan: CorrectionPlan | null = have ? correctionPlan(have.model, st, tenancy, new Set(taxMonths), debit) : null
     const wanted = have ? plan?.action === 'issue' : isVatInvoice(st)
     if (plan?.action === 'blocked') pending.push({ tenancyId: st.tenancyId, tenantName: st.tenantName, notices: plan.notices })
     if (!wanted || (o.only !== undefined && !o.only.includes(st.tenancyId))) {
@@ -933,7 +987,7 @@ export async function issueForSettlement(db: Executor, o: IssueScope): Promise<I
     }
     const asOfPrev = have ? o.invoiceCharges?.get(st.tenancyId) : undefined
     const r = await issueInvoice(db, {
-      statement: asOfPrev ? { ...st, charge: asOfPrev } : st, ctx: invoiceContextOf(o.stock, o.propertyId, o.period, st, o.issuedOn, plantId !== null), at: o.at, issuedOn: o.issuedOn,
+      statement: asOfPrev ? { ...st, charge: asOfPrev } : st, ctx: invoiceContextOf(o.stock, o.propertyId, o.period, st, o.issuedOn, plantId !== null, debit), at: o.at, issuedOn: o.issuedOn,
       propertyId: o.propertyId, periodKey: o.period.key, calendar: isCalendar(o.period), dataDir: o.dataDir, newId: o.newId, plantId,
       correction: have && plan?.action === 'issue' ? { prev: have.model, reason: plan.reason } : null, taxMonths,
       ...(o.written ? { written: o.written } : {}),
@@ -955,7 +1009,7 @@ export async function issueForSettlement(db: Executor, o: IssueScope): Promise<I
 // sperrt (offen: was beim Abschluss warten würde, nur wenn etwas fehlt); mit Rechnung im Archiv die Sperre der
 // Berichtigung (`vat.option-withdrawn`), das Angebot der Berichtigung (`vat.option-refused`) oder, abgeschlossen mit
 // geändertem Inhalt, dass „Rechnung ausstellen“ die Berichtigung ausstellt.
-export function pendingInvoices(stock: ContextStock, propertyId: string, period: BillingPeriod, statements: readonly Statement[], archive: ReadonlyMap<string, ArchivedInvoice>, issuedOn: string, o: { closed: boolean; heating?: boolean }): PendingInvoice[] {
+export function pendingInvoices(stock: ContextStock, propertyId: string, period: BillingPeriod, statements: readonly Statement[], archive: ReadonlyMap<string, ArchivedInvoice>, issuedOn: string, o: { closed: boolean; heating?: boolean; letters?: FrozenLetters }): PendingInvoice[] {
   const out: PendingInvoice[] = []
   for (const st of statements) {
     const have = archive.get(st.tenancyId)
@@ -967,7 +1021,8 @@ export function pendingInvoices(stock: ContextStock, propertyId: string, period:
       if (!o.closed && notices.length === 0) continue
     } else {
       const taxedNow = new Set(taxedMonthsOf(stock, propertyId, st.tenancyId, period))
-      const plan = correctionPlan(have.model, st, tenancy, taxedNow)
+      const debit = debitOf(o.letters, st.tenancyId, tenancy)
+      const plan = correctionPlan(have.model, st, tenancy, taxedNow, debit)
       if (plan.action === 'blocked') notices = plan.notices
       else if (plan.action === 'issue' && o.closed) {
         notices = [{
@@ -975,7 +1030,7 @@ export function pendingInvoices(stock: ContextStock, propertyId: string, period:
           text: `${st.tenantName}: Die Abrechnung weicht von der Rechnung Nr. ${have.invoice.number} ab; die Berichtigung (UStAE 14.11 Abs. 1) ist noch nicht ausgestellt. ${invoiceBlockers(st, invoiceContextOf(stock, propertyId, period, st, issuedOn, o.heating === true), true).map((n) => n.text).join(' ')}`.trim(),
           subject: { kind: 'tenancy', id: st.tenancyId },
         }]
-      } else notices = o.closed ? standingNotices(have.model, st, tenancy, taxedNow) : []
+      } else notices = o.closed ? standingNotices(have.model, st, tenancy, taxedNow, debit) : []
       if (notices.length === 0) continue
     }
     out.push({ tenancyId: st.tenancyId, tenantName: st.tenantName, notices })

@@ -21,7 +21,7 @@ import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
 import { followInvoiceDate, forgetAssessment, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
 import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAssessments, viewRecord } from './db/booking.ts'
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
-import { archivedInvoiceMaps, archivedInvoices, transactionRemovingOnRollback, invoiceDatesOf, withArchivedInvoices, withArchivedLetters, type ArchivedInvoice, tenancyInvoices, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
+import { archivedInvoiceMaps, archivedInvoices, frozenLettersOf, transactionRemovingOnRollback, invoiceDatesOf, withArchivedInvoices, withArchivedLetters, type ArchivedInvoice, tenancyInvoices, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
 import { readIssuedInvoices, type IssuedInvoiceRow } from './db/issuedInvoices.ts'
 import type { Statement, StatementCharge } from '../../shared/types.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
@@ -2803,8 +2803,8 @@ app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
     const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
     const statements = withArchivedInvoices(frozenStatements, archive)
     const deviation = compareWithFrozen(closed.settlement, () => computeHeating(stock, target.plant, target.period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers)
-    const letters = withArchivedLetters(frozenLetters(stand), statements, archive)
-    const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, target.plant.propertyId, target.period, statements, archive, today(), { closed: true, heating: true }) : []
+    const letters = withArchivedLetters(frozenLettersOf(stand), statements, archive)
+    const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, target.plant.propertyId, target.period, statements, archive, today(), { closed: true, heating: true, letters: frozenLettersOf(stand) }) : []
     return res.json({ selfUsedShareCents: 0, ...stand, ...(Array.isArray(statements) ? { statements } : {}), ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters, invoicePending })
   }
   const computed = computeHeating(stock, target.plant, target.period)
@@ -2888,7 +2888,7 @@ app.post('/api/heating-settlement/:plant/:period/invoices', async (req, res) => 
     const stand = openFrozen(closed.settlement) ?? {}
     const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
     if (!Array.isArray(frozenStatements)) throw new RouteProblem(409, 'Der eingefrorene Stand dieser Heizkostenabrechnung nennt keine Mieter. Öffnen Sie sie wieder und schließen Sie sie neu ab.')
-    return transactionRemovingOnRollback(db, written, async (tx) => issueForSettlement(tx, { stock: await readStock(tx), propertyId: target.plant.propertyId, period: target.period, statements: frozenStatements as Statement[], at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, plantId: target.plant.id }))
+    return transactionRemovingOnRollback(db, written, async (tx) => issueForSettlement(tx, { stock: await readStock(tx), propertyId: target.plant.propertyId, period: target.period, statements: frozenStatements as Statement[], at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, plantId: target.plant.id, letters: frozenLettersOf(stand) }))
   })
   res.status(outcome.issued.length > 0 ? 201 : 200).json({ issued: outcome.issued, pending: outcome.pending })
 })
@@ -2976,8 +2976,8 @@ app.get('/api/settlement/:period', async (req, res) => {
     const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
     const statements = withArchivedInvoices(frozenStatements, archive)
     const deviation = compareWithFrozen(closed.settlement, () => settlementOf(stock, property, period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers)
-    const letters = withArchivedLetters(frozenLetters(stand), statements, archive)
-    const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, property, period, statements, archive, today(), { closed: true }) : []
+    const letters = withArchivedLetters(frozenLettersOf(stand), statements, archive)
+    const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, property, period, statements, archive, today(), { closed: true, letters: frozenLettersOf(stand) }) : []
     return res.json({ selfUsedShareCents: 0, ...stand, ...(statements === undefined ? {} : { statements }), ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters, invoicePending })
   }
   const computed = settlementOf(stock, property, period)
@@ -3197,11 +3197,6 @@ function withOverviewInvoices<T extends { statements: readonly { tenancyId: stri
     const now = invoices.get(st.tenancyId)
     return now ? { ...rest, invoice: { number: now.number, eInvoiceFile: now.eInvoiceFile } } : rest
   }) }
-}
-
-function frozenLetters(stand: object): unknown {
-  const own: unknown = Reflect.get(stand, 'letters')
-  return own !== null && typeof own === 'object' ? own : undefined
 }
 
 const lettersBody = (req: Request) => {
@@ -4075,7 +4070,7 @@ app.post('/api/settlement/:period/invoices', async (req, res) => {
     const stand = openFrozen(closed.settlement) ?? {}
     const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
     if (!Array.isArray(frozenStatements)) throw new RouteProblem(409, 'Der eingefrorene Stand dieser Abrechnung nennt keine Mieter. Öffnen Sie die Abrechnung wieder und schließen Sie sie neu ab.')
-    return transactionRemovingOnRollback(db, written, async (tx) => issueForSettlement(tx, { stock: await readStock(tx), propertyId: property, period, statements: frozenStatements as Statement[], at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written }))
+    return transactionRemovingOnRollback(db, written, async (tx) => issueForSettlement(tx, { stock: await readStock(tx), propertyId: property, period, statements: frozenStatements as Statement[], at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, letters: frozenLettersOf(stand) }))
   })
   res.status(outcome.issued.length > 0 ? 201 : 200).json({ issued: outcome.issued, pending: outcome.pending })
 })

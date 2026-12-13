@@ -11,7 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { appendIssuedInvoice, type NewIssuedInvoice } from '../src/db/issuedInvoices.ts'
-import { archivedInvoices, codesOfNumber, invoiceBlockers, invoiceModelOf, issueInvoice, parkingIn, PREPAYMENT_UNKNOWN_SENTENCE, splitAddress, toCii, type InvoiceContext } from '../src/invoice.ts'
+import { archivedInvoices, codesOfNumber, correctionPlan, invoiceBlockers, invoiceModelOf, issueInvoice, parkingIn, PREPAYMENT_UNKNOWN_SENTENCE, splitAddress, toCii, type InvoiceContext } from '../src/invoice.ts'
 import type { Statement, TenancyVatStep } from '../../shared/types.ts'
 import { sql } from 'drizzle-orm'
 import { tenancies, units } from '../src/db/schema.ts'
@@ -271,6 +271,153 @@ test('V1: Guthaben ohne Zahlungsanweisung (BG-16) und ohne IBAN, BT-20 sagt Erst
   assert.equal(due.totals.payable, 273700)
   assert.equal(readModel(writeCii(due), 'cii').iban, 'DE02120300000000202051')
   assert.match(due.paymentTerms ?? '', /^Zahlbar innerhalb von 30 Tagen/)
+})
+
+// #945: Zahlt der Mieter per Lastschrift, fordert die E-Rechnung nicht zur Überweisung auf: keine Zahlungsanweisung (BG-16,
+// Zahlungsart 58 mit der IBAN des Vermieters). Durchsicht M1: Sie nennt keinen Tag des Einzugs, den nennt allein das
+// Anschreiben (Vorabankündigung, `debitDateOf` vom Datum des Briefs, das sich nach dem Ausstellen noch ändert). Ohne
+// Lastschrift fehlt der Merker im Modell, alte Modelle bleiben gleich.
+const DEBIT_TERMS = 'Der Betrag wird per SEPA-Lastschrift eingezogen; den Tag des Einzugs nennt Ihnen das Anschreiben der Abrechnung.'
+const SEE_LETTER_TERMS = 'Zur Zahlung beachten Sie bitte das Anschreiben der Abrechnung.'
+// Offene Vorauszahlungen (I4b) am Stand: 2.000,00 gezahlt, der Rest des Solls offen; Brief weiter mit Guthaben.
+const openPrepayments = (st: Statement): Statement => {
+  const c = st.charge ?? assert.fail('charge fehlt')
+  return { ...st, charge: { ...c, prepayment: { ...c.prepayment, grossCents: 200000, openGrossCents: c.prepayment.grossCents + c.prepayment.openGrossCents - 200000 } } }
+}
+// Nachzahlung im Brief und in der Rechnung: keine Vorauszahlung im Soll.
+const owing = (st: Statement): Statement => {
+  const c = st.charge ?? assert.fail('charge fehlt')
+  return { ...st, charge: { ...c, prepayment: { ...c.prepayment, grossCents: 0, openGrossCents: 0 }, balance: { ...c.balance, grossCents: -c.costsCents } } }
+}
+const nachzahlung = (m: ReturnType<typeof modelOf>) => ({ ...m, charge: { ...m.charge, prepayment: { ...m.charge.prepayment, grossCents: 0 }, balance: { ...m.charge.balance, grossCents: -m.charge.costsCents } } })
+test('#945: Nachzahlung bei Lastschrift: keine Zahlungsanweisung, keine IBAN des Vermieters, BT-20 ohne Tag des Einzugs', () => {
+  const plain = modelOf(shopOf())
+  assert.equal('debit' in plain, false, 'Überweisung: kein Merker im Modell')
+  const m = modelOf(shopOf(), ctxOf({ debit: true }))
+  assert.equal(m.debit, true)
+  assert.equal('debitOn' in m, false)
+  const due = toCii(nachzahlung(m))
+  assert.equal(due.totals.payable, 273700)
+  assert.deepEqual(en16931Violations(due), [])
+  assert.equal(due.iban, null)
+  assert.equal(due.paymentTerms, DEBIT_TERMS)
+  const xml = writeCii(due)
+  assert.ok(!xml.includes('SpecifiedTradeSettlementPaymentMeans'), 'keine Zahlungsanweisung')
+  assert.ok(!xml.includes('DE02120300000000202051'), 'keine IBAN des Vermieters')
+  assert.ok(!xml.includes('DueDateDateTime'), 'kein Fälligkeitstag')
+  const back = readModel(xml, 'cii')
+  assert.equal(back.iban, null)
+  assert.equal(back.paymentTerms, DEBIT_TERMS)
+  // Guthaben bei Lastschrift: derselbe Satz wie bei Überweisung, keine Zahlungsanweisung
+  assert.deepEqual(toCii(m), toCii(plain))
+  // Überweisung unverändert
+  assert.equal(toCii(nachzahlung(plain)).iban, 'DE02120300000000202051')
+})
+
+// Durchsicht S2: Offene Vorauszahlungen (I4b): Die Rechnung setzt nur die gezahlten ab und weist einen Zahlbetrag aus, der
+// Brief rechnet mit dem Soll und nennt ein Guthaben. Bei Lastschrift kündigt die E-Rechnung dann keinen Einzug an und
+// fordert nicht zur Überweisung auf; bei Überweisung bleibt sie, wie sie war.
+test('#945 S2: Lastschrift, Zahlbetrag mit offenen Vorauszahlungen, Brief mit Guthaben: kein Einzug, keine Zahlungsanweisung', () => {
+  const m = modelOf(openPrepayments(shopOf()), ctxOf({ debit: true }))
+  assert.ok(m.charge.balance.grossCents > 0, 'der Brief nennt ein Guthaben')
+  const cii = toCii(m)
+  assert.equal(cii.totals.payable, 73700)
+  assert.deepEqual(en16931Violations(cii), [])
+  assert.equal(cii.iban, null)
+  assert.equal(cii.paymentTerms, SEE_LETTER_TERMS)
+  assert.ok(!writeCii(cii).includes('SpecifiedTradeSettlementPaymentMeans'))
+})
+
+// #966: Dasselbe bei Überweisung. Die Rechnung setzt nur die gezahlten Vorauszahlungen ab (§ 14 Abs. 5 Satz 2 UStG) und
+// weist einen Zahlbetrag aus (BT-115 bleibt), der Brief rechnet mit dem Soll und nennt ein Guthaben: Die E-Rechnung fordert
+// dann nicht zur Zahlung auf, sondern verweist auf das Anschreiben. Der Merker `paymentPerLetter` entsteht nur so beim
+// Ausstellen; ein älteres Modell ohne ihn ergibt dieselbe XML wie bisher (die lesbare Fassung einer Rechnung ohne
+// E-Rechnung entsteht bei jedem Abruf aus dem Modell).
+test('#966: Überweisung, Zahlbetrag mit offenen Vorauszahlungen, Brief mit Guthaben: Verweis auf das Anschreiben', () => {
+  const m = modelOf(openPrepayments(shopOf()))
+  assert.ok(m.charge.balance.grossCents > 0, 'der Brief nennt ein Guthaben')
+  assert.equal(m.paymentPerLetter, true)
+  const cii = toCii(m)
+  assert.equal(cii.totals.payable, 73700, 'BT-115 unverändert')
+  assert.deepEqual(en16931Violations(cii), [])
+  assert.equal(cii.iban, null)
+  assert.equal(cii.paymentTerms, SEE_LETTER_TERMS)
+  const xml = writeCii(cii)
+  assert.ok(!xml.includes('SpecifiedTradeSettlementPaymentMeans'), 'keine Zahlungsanweisung')
+  assert.ok(!xml.includes('DE02120300000000202051'), 'keine IBAN des Vermieters')
+  assert.match(xml, /<ram:DuePayableAmount>737\.00<\/ram:DuePayableAmount>/)
+  // Älteres Modell ohne Merker: wie bisher, Zahlungsart 58 mit IBAN und Zahlungsfrist
+  const { paymentPerLetter: _merker, ...old } = m
+  const before = toCii(old)
+  assert.equal(before.iban, 'DE02120300000000202051')
+  assert.equal(before.paymentTerms, 'Zahlbar innerhalb von 30 Tagen nach Zugang der Rechnung.')
+  assert.match(writeCii(before), /<ram:TypeCode>58<\/ram:TypeCode><ram:PayeePartyCreditorFinancialAccount><ram:IBANID>DE02120300000000202051<\/ram:IBANID>/)
+})
+
+test('#966 Gegenprobe: gewöhnliche Nachzahlung und Guthaben bei Überweisung ohne Merker, XML wie bisher', () => {
+  const due = modelOf(owing(shopOf()))
+  assert.ok(due.charge.balance.grossCents < 0, 'Nachzahlung im Brief')
+  assert.equal('paymentPerLetter' in due, false)
+  const cii = toCii(due)
+  assert.equal(cii.iban, 'DE02120300000000202051')
+  assert.equal(cii.paymentTerms, 'Zahlbar innerhalb von 30 Tagen nach Zugang der Rechnung.')
+  assert.match(writeCii(cii), /<ram:TypeCode>58<\/ram:TypeCode><ram:PayeePartyCreditorFinancialAccount><ram:IBANID>DE02120300000000202051<\/ram:IBANID>/)
+  assert.equal('paymentPerLetter' in modelOf(shopOf()), false, 'Guthaben in Rechnung und Brief: kein Merker')
+})
+
+// Durchsicht S2 des Zweigs: Den Einzug kündigt BT-20 nur an, wenn der Zahlbetrag der Nachzahlung im Brief entspricht. Mit
+// offenen Vorauszahlungen ist BT-115 höher (hier 1.381,00 statt 381,00), die Vorabankündigung im Brief nennt aber nur die
+// Nachzahlung; dann verweist BT-20 auf das Anschreiben. Bei Überweisung bleibt der Fall wie bisher: Der Rechnungsteil des
+// Briefs nennt die 1.381,00 selbst (`invoiceNotes`: „zusammen mit der Nachzahlung sind … zu zahlen“).
+const owingWithOpen = (st: Statement): Statement => {
+  const c = st.charge ?? assert.fail('charge fehlt')
+  const paid = c.costsCents - 138100
+  return { ...st, charge: { ...c, prepayment: { ...c.prepayment, grossCents: paid, openGrossCents: 100000 }, balance: { ...c.balance, grossCents: -38100 } } }
+}
+test('S2: Lastschrift, Nachzahlung 381,00 im Brief, Zahlbetrag 1.381,00: Verweis auf das Anschreiben, keine Zahlungsanweisung', () => {
+  const cii = toCii(modelOf(owingWithOpen(shopOf()), ctxOf({ debit: true })))
+  assert.equal(cii.totals.payable, 138100)
+  assert.deepEqual(en16931Violations(cii), [])
+  assert.equal(cii.iban, null)
+  assert.equal(cii.paymentTerms, SEE_LETTER_TERMS)
+  assert.ok(!writeCii(cii).includes('SpecifiedTradeSettlementPaymentMeans'))
+  // Überweisung: wie bisher, ohne Merker
+  const plainModel = modelOf(owingWithOpen(shopOf()))
+  assert.equal('paymentPerLetter' in plainModel, false)
+  const plain = toCii(plainModel)
+  assert.equal(plain.iban, 'DE02120300000000202051')
+  assert.equal(plain.paymentTerms, 'Zahlbar innerhalb von 30 Tagen nach Zugang der Rechnung.')
+})
+
+// Durchsicht S1 des Zweigs: Ein anderer Zahlungsweg als in der geltenden Rechnung ist eine Änderung ihres Inhalts (die
+// Rechnung fordert sonst zur Überweisung auf, während der neue Brief den Einzug ankündigt). `paymentPerLetter` zählt nicht.
+test('S1: correctionPlan berichtigt bei geändertem Zahlungsweg, sonst keep; altes Modell ohne Merker bei Überweisung keep', () => {
+  const st = owing(shopOf())
+  const transfer = modelOf(st)
+  const debit = modelOf(st, ctxOf({ debit: true }))
+  assert.equal(correctionPlan(transfer, st, null, undefined, true).action, 'issue', 'Überweisung → Lastschrift')
+  assert.equal(correctionPlan(debit, st, null, undefined, false).action, 'issue', 'Lastschrift → Überweisung')
+  assert.equal(correctionPlan(transfer, st, null, undefined, false).action, 'keep')
+  assert.equal(correctionPlan(debit, st, null, undefined, true).action, 'keep')
+  assert.equal(correctionPlan(transfer, st, null).action, 'keep', 'ohne Angabe wie bisher')
+  // `paymentPerLetter` steht nicht im Vergleich: ein Modell mit und eines ohne den Merker, sonst gleich
+  const open = openPrepayments(shopOf())
+  const withMark = modelOf(open)
+  assert.equal(withMark.paymentPerLetter, true)
+  const { paymentPerLetter: _m, ...older } = withMark
+  assert.equal(correctionPlan(older, open, null, undefined, false).action, 'keep')
+})
+
+// Nachprüfung: Berichtigt wird nur, wenn sich die Zahlungsangabe der Rechnung ändert (BG-16, BT-20). Bei einem Guthaben
+// oder ohne Zahlbetrag schreibt die Rechnung für beide Wege dasselbe; dann keine K mit neuer Nummer und gleichem Inhalt.
+test('S1: Guthaben oder Zahlbetrag 0, Zahlungsweg gewechselt: keep, die Rechnung bliebe gleich', () => {
+  const credit = shopOf()
+  assert.ok((credit.charge?.balance.grossCents ?? 0) > 0, 'Guthaben')
+  assert.equal(correctionPlan(modelOf(credit), credit, null, undefined, true).action, 'keep', 'Überweisung → Lastschrift')
+  assert.equal(correctionPlan(modelOf(credit, ctxOf({ debit: true })), credit, null, undefined, false).action, 'keep', 'Lastschrift → Überweisung')
+  const c = credit.charge ?? assert.fail('charge fehlt')
+  const even: Statement = { ...credit, charge: { ...c, prepayment: { ...c.prepayment, grossCents: c.costsCents, openGrossCents: 0 }, balance: { ...c.balance, grossCents: 0 } } }
+  assert.equal(correctionPlan(modelOf(even), even, null, undefined, true).action, 'keep', 'Zahlbetrag 0')
 })
 
 // Durchsicht fix/praxis-ui K1/K2: Ein Komma am Zeilenende wird beim Einfügen nicht doppelt; ohne Komma wird nur zerlegt,
