@@ -71,6 +71,11 @@ export type InvoiceModel = {
   // #945: Der Mieter zahlt per SEPA-Lastschrift, wie das eingefrorene Anschreiben sagt (`StatementLetter.debit`). Dann
   // fordert die E-Rechnung nicht zur Überweisung auf (`toCii`). Fehlt bei Überweisung und in älteren Modellen.
   debit?: true
+  // #966: Die Rechnung weist einen Zahlbetrag aus, weil sie nur die gezahlten Vorauszahlungen absetzt (§ 14 Abs. 5 Satz 2
+  // UStG, I4b), das Anschreiben rechnet mit dem Soll und nennt ein Guthaben oder kein Ergebnis. Dann verweist BT-20 auf das
+  // Anschreiben, ohne Zahlungsanweisung (`toCii`). Nur beim Ausstellen gesetzt; ein älteres Modell ohne den Merker ergibt
+  // dieselbe XML wie bisher (die lesbare Fassung ohne E-Rechnung entsteht bei jedem Abruf aus dem Modell, `invoiceView`).
+  paymentPerLetter?: true
 }
 
 // Was die Rechnung außer der Abrechnung braucht. Vermieter nach Objekt vor Einstellungen (`effectiveLandlord`),
@@ -201,6 +206,7 @@ export function invoiceModelOf(st: Statement, ctx: InvoiceContext, number: strin
     ...refundMonthsOf(refund, extra.prev?.taxMonths, extra.taxMonths, charge.prepayment.vatCents),
     ...(extra.taxMonths !== undefined ? { taxMonths: [...extra.taxMonths] } : {}),
     ...(ctx.debit === true ? { debit: true as const } : {}),
+    ...(invoicePayableCents(charge) > 0 && charge.balance.grossCents >= 0 ? { paymentPerLetter: true as const } : {}),
   }
 }
 
@@ -616,6 +622,7 @@ export function toCii(m: InvoiceModel): CiiInvoice {
   const lineNet = lines.reduce((a, l) => a + l.netCents, 0)
   const payable = invoicePayableCents(c)
   const debit = m.debit === true
+  const perLetter = m.paymentPerLetter === true
   const notes = [
     ...(m.corrects ? [correctionNote(m)] : []),
     `Umlage der ${m.kind === 'H' || m.heating ? 'Heizkosten' : 'Betriebskosten'} für ${m.premises}, Abrechnungszeitraum ${day(m.periodStart)} bis ${day(m.periodEnd)}.${c.byRate.length > 0 ? ' Steuerpflichtig durch Verzicht auf die Steuerbefreiung (§ 9 Abs. 1 UStG).' : ''}`,
@@ -642,15 +649,16 @@ export function toCii(m: InvoiceModel): CiiInvoice {
     // nennt allein das Anschreiben als Vorabankündigung, gerechnet vom Datum des Briefs, das sich nach dem Ausstellen noch
     // ändert. Den Einzug kündigt BT-20 nur an, wenn auch der Brief eine Nachzahlung nennt (`balance`, I4a); setzt die
     // Rechnung offene Vorauszahlungen nicht ab (I4b), kann sie zahlbar sein, wo der Brief ein Guthaben nennt.
+    // #966: Ebenso bei Überweisung, wenn der Merker `paymentPerLetter` steht; BT-115 bleibt der Zahlbetrag der Rechnung.
     paymentTerms: payable > 0
-      ? (!debit ? `Zahlbar innerhalb von ${m.paymentDeadlineDays} Tagen nach Zugang der Rechnung.`
-        : c.balance.grossCents < 0 ? DEBIT_TERMS : SEE_LETTER_TERMS)
+      ? (debit ? (c.balance.grossCents < 0 ? DEBIT_TERMS : SEE_LETTER_TERMS)
+        : perLetter ? SEE_LETTER_TERMS : `Zahlbar innerhalb von ${m.paymentDeadlineDays} Tagen nach Zugang der Rechnung.`)
       : payable < 0 ? `Guthaben von ${euro(-payable)} zu Ihren Gunsten; es wird Ihnen erstattet bzw. verrechnet.` : null,
     notes,
     lines,
     vatGroups,
     totals: { lineNet, taxExclusive: lineNet, tax: c.outputVatCents, taxInclusive: c.costsCents, prepaid: c.prepayment.grossCents, payable },
-    iban: payable > 0 && !debit ? m.iban : null,
+    iban: payable > 0 && !debit && !perLetter ? m.iban : null,
   }
 }
 

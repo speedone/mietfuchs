@@ -149,6 +149,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Rechnung mit Umsatzsteuer und offenen Vorauszahlungen ([#966](https://github.com/speedone/mietfuchs/issues/966)):
+  Die Rechnung zieht nur die gezahlten Vorauszahlungen ab und kann deshalb einen Betrag zur Zahlung ausweisen, während das
+  Anschreiben mit den geschuldeten rechnet und ein Guthaben nennt. Die Rechnung forderte dann zur Überweisung auf. Jetzt
+  nennt sie in diesem Fall kein Konto zur Zahlung, und die Zahlungsbedingungen sagen „Zur Zahlung beachten Sie bitte das
+  Anschreiben der Abrechnung.“ Der ausgewiesene Betrag bleibt, wie er ist. Schon ausgestellte Rechnungen bleiben, wie sie
+  sind.
 - Kosten: Ein geleertes Feld „davon §35a-Lohn“ oder „Rechnungssteller“ bleibt beim Speichern leer
   ([#931](https://github.com/speedone/mietfuchs/issues/931)). Bisher schickte das Formular ein leeres Feld gar nicht mit,
   und die Position behielt den alten Wert, etwa einen beim Einbuchen eines Belegs übernommenen Lohnanteil, der dann in
