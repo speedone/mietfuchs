@@ -2,13 +2,14 @@
 // Formular für eine neue oder, nach „Ändern“ an einer Zeile, für diese. Logik in depositForm.ts und shared/deposit.ts;
 // gespeichert wird je Buchung über /api/deposit-entries, der Aufrufer lädt danach neu (`onChanged`).
 import { useEffect, useRef, useState } from 'react'
-import { depositState } from '../../../shared/deposit.ts'
+import { depositReleaseForm, depositReleaseTitle, depositState } from '../../../shared/deposit.ts'
 import { api, errorText, fmtDate, fmtEuro } from '../api'
 import {
   DEPOSIT_KIND_OPTIONS, DEPOSIT_PURPOSE_OPTIONS, NO_MONEY_FORM_TEXT, depositEntryBody, depositFormOf, depositKindText, depositPurposeHint, depositStateText, emptyDepositForm, formWithoutMoney,
   holdBody, holdFormOf, rentBeyondOpen, signedCents, withKind, type DepositField, type DepositHoldField, appliedDuringTenancy, APPLIED_DURING_TENANCY_TEXT, DEPOSIT_DEADLINE_TEXT } from '../depositForm'
 import { DEPOSIT_SENDER_MISSING_TEXT, depositLetterView, depositSenderMissing } from '../depositLetter'
 import { depositSettlement } from '../depositSettlement'
+import { DEPOSIT_RELEASE_DONE_TEXT, DEPOSIT_RELEASE_HEADINGS, DEPOSIT_RELEASE_HOLD_HINT, DEPOSIT_RELEASE_HOLD_UNSAVED, DEPOSIT_RELEASE_TEXTS, depositReleaseView, holdUnsavedOf } from '../depositRelease'
 import { effectiveLandlord } from '../landlord'
 import { asLetterDesigns, browserLinesNote, canPagePaper, logoPrintNote, pageEdges, printDesign, type LogoSpace } from '../letterDesignView'
 import { withProperty } from '../property'
@@ -23,7 +24,7 @@ import { ErrorSummary, useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
 import Field from './Field'
 import Table from './Table'
-import { DepositLetterPrint, SettlementView } from './DepositLetter'
+import { DepositLetterPrint, DepositReleasePrint, SettlementView } from './DepositLetter'
 
 type LandlordFields = 'landlordName' | 'iban' | 'paymentDeadlineDays' | 'landlordAddress' | 'landlordContact'
 
@@ -58,9 +59,15 @@ export default function DepositDrawer({ tenancy, entries, info, unit, property =
   const holdErrors = useFormError<DepositHoldField>()
   // Strg+S speichert, woran man gerade schreibt: im Einbehalt ihn, sonst die neue Buchung (Durchsicht G1).
   const holdSection = useRef<HTMLElement>(null)
+  const releaseSection = useRef<HTMLElement>(null)
   const settlement = depositSettlement(tenancy, entries, info, localToday())
   const holdShown = settlement !== null && (settlement.balanceCents > 0 || tenancy.depositHoldCents !== undefined || tenancy.depositHoldNote !== undefined)
   const [printing, setPrinting] = useState(false)
+  // #899: Bei verpfändetem Sparbuch und Bürgschaft nach dem Auszug das Schreiben zur Freigabe, auch ohne Buchung. Den
+  // Einbehalt trägt es aus dem Mietverhältnis; steht sein Feld schon in der Aufstellung, nicht noch einmal.
+  const releaseForm = depositReleaseForm(tenancy, localToday())
+  const [printingRelease, setPrintingRelease] = useState(false)
+  const holdUnsaved = holdUnsavedOf(hold, tenancy)
   // Gedruckt wird ein Brief (DepositLetter.tsx, Text in depositLetter.ts). Ohne Namen des Vermieters warnt die Aufstellung
   // nur, und nicht, wenn ein Briefpapier den Absender trägt. Das fragt das Fenster beim Öffnen (wie das der Mieterhöhung);
   // bis zur Antwort gilt das Briefpapier als vorhanden, damit die Warnung nicht kurz aufblinkt. Es zählt, was dieser
@@ -91,6 +98,29 @@ export default function DepositDrawer({ tenancy, entries, info, unit, property =
     landlord: effectiveLandlord(property, settings ?? { landlordName: '', iban: '', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' }),
   })
 
+  const landlord = effectiveLandlord(property, settings ?? { landlordName: '', iban: '', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' })
+  const release = releaseForm !== null && tenancy.end !== null
+    ? depositReleaseView({ tenancy: { ...tenancy, end: tenancy.end }, form: releaseForm, unitName: unit?.name ?? '', property, landlord, today: localToday() })
+    : null
+  const releaseTitle = releaseForm !== null ? depositReleaseTitle(releaseForm, tenancy) : ''
+
+  // Als versendet vermerken (#899): legt das Schreiben als Eintrag „von Mietfuchs“ beim Mietverhältnis ab.
+  async function markReleaseSent() {
+    const ok = await confirm({
+      title: 'Schreiben als versendet vermerken?',
+      message: `Mietfuchs legt „${releaseTitle}“ mit dem Datum von heute unter „Unterlagen“ beim Mietverhältnis ab. Den Text speichert Mietfuchs nicht; die gedruckte PDF können Sie dort dazulegen.`,
+      confirmLabel: 'Vermerken',
+    })
+    if (!ok) return
+    try {
+      await api(withProperty(`/api/tenancies/${tenancy.id}/deposit-release`, propertyId), { method: 'POST', body: '{}' })
+      toast('Schreiben unter „Unterlagen“ abgelegt.')
+      onChanged()
+    } catch (e) {
+      toast(errorText(e), 'error')
+    }
+  }
+
   async function saveHold() {
     const result = holdBody(hold)
     if ('problems' in result) {
@@ -99,6 +129,9 @@ export default function DepositDrawer({ tenancy, entries, info, unit, property =
     }
     try {
       await api(withProperty(`/api/tenancies/${tenancy.id}`, propertyId), { method: 'PUT', body: JSON.stringify(result.body) })
+      // Durchsicht M1: Das Feld zeigt danach den gespeicherten Stand („300“ wird „300,00“). Die Seite zeichnet das Fenster
+      // ohne `key` neu, sonst bliebe die rohe Eingabe stehen.
+      setHold(holdFormOf({ depositHoldCents: result.body.depositHoldCents ?? undefined, depositHoldNote: result.body.depositHoldNote ?? undefined }))
       holdErrors.set('')
       toast('Einbehalt gespeichert.')
       // Wie nach dem Anlegen: Der gespeicherte Stand ist der neue Ausgangsstand, „Schließen“ fragt nicht nach. Nicht, wenn
@@ -203,7 +236,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, property =
   return (
     <Drawer key={`${tenancy.id}-${round}`} open title={`Kaution von ${tenancy.tenantName}`} width={620} cancelLabel="Schließen"
       onClose={onClose} value={{ form, hold }} busy={saving.busy} errors={errors}
-      onSubmit={() => void saving.run(holdSection.current?.contains(document.activeElement) ? saveHold : submit)}
+      onSubmit={() => void saving.run(holdSection.current?.contains(document.activeElement) || releaseSection.current?.contains(document.activeElement) ? saveHold : submit)}
       actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{editing ? 'Speichern' : 'Anlegen'}</button>}>
       <p className="m-0">{depositStateText(state, tenancy)}</p>
       {settlement && (
@@ -235,6 +268,36 @@ export default function DepositDrawer({ tenancy, entries, info, unit, property =
           {letter && depositSenderMissing(letter, paper ?? true) && <p className="muted">{DEPOSIT_SENDER_MISSING_TEXT}</p>}
         </section>
       )}
+      {release && releaseForm && (
+        <section aria-label={DEPOSIT_RELEASE_HEADINGS[releaseForm]} className="field-group" ref={releaseSection}>
+          <h3>{DEPOSIT_RELEASE_HEADINGS[releaseForm]}</h3>
+          <p className="muted m-0">{DEPOSIT_RELEASE_TEXTS[releaseForm]}</p>
+          {state.status === 'zurückgezahlt' && <p className="muted m-0">{DEPOSIT_RELEASE_DONE_TEXT}</p>}
+          {!holdShown && (
+            <>
+              <ErrorSummary errors={holdErrors} />
+              <Field label="Einbehalt €" {...holdErrors.field('holdAmount')} hint={DEPOSIT_RELEASE_HOLD_HINT}>
+                <input value={hold.amount} inputMode="decimal" placeholder="z. B. 300,00" onChange={(e) => setHold({ ...hold, amount: e.target.value })} />
+              </Field>
+              <Field label="Grund" {...holdErrors.field('holdNote')}>
+                <input value={hold.note} placeholder="z. B. Nebenkosten 2025" onChange={(e) => setHold({ ...hold, note: e.target.value })} />
+              </Field>
+            </>
+          )}
+          <div className="flex gap-2 flex-wrap">
+            {!holdShown && <button className="btn secondary" disabled={saving.busy} onClick={() => void saving.run(saveHold)}>Einbehalt speichern</button>}
+            <button className="btn secondary" disabled={holdUnsaved} aria-describedby={holdUnsaved ? 'deposit-release-unsaved' : undefined} onClick={() => setPrintingRelease(true)}>Schreiben zur Freigabe drucken</button>
+            <button className="btn secondary" disabled={holdUnsaved || saving.busy} aria-describedby={holdUnsaved ? 'deposit-release-unsaved' : undefined} onClick={() => void saving.run(markReleaseSent)}>Als versendet vermerken …</button>
+          </div>
+          {holdUnsaved && <p className="muted m-0" id="deposit-release-unsaved">{DEPOSIT_RELEASE_HOLD_UNSAVED}</p>}
+          <p className="muted m-0">Das Schreiben zeigt den Stand von heute und wird nicht gespeichert; „Als versendet vermerken“ legt einen Eintrag unter „Unterlagen“ an.</p>
+          {!settlement && linesNote && <p className="muted m-0">{linesNote}</p>}
+          {!settlement && paperSkipped && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
+          {!settlement && logoNote && <NoticeBox level="info" title={logoNote.title} action={logoNote.text} />}
+          {!settlement && depositSenderMissing(release, paper ?? true) && <p className="muted">{DEPOSIT_SENDER_MISSING_TEXT}</p>}
+        </section>
+      )}
+      {printingRelease && release && <DepositReleasePrint title={`Freigabe der Kaution ${tenancy.tenantName}`} view={release} propertyId={property?.id} onDone={() => setPrintingRelease(false)} />}
       {printing && settlement && letter && <DepositLetterPrint title={`Kaution ${tenancy.tenantName}`} view={letter} settlement={settlement} propertyId={property?.id} onDone={() => setPrinting(false)} />}
       {formWithoutMoney(tenancy) && <p className="muted">{NO_MONEY_FORM_TEXT}</p>}
       {entries.length > 0 && (

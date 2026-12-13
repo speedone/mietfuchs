@@ -112,7 +112,7 @@ test('Anleitungen: Rechtliches nur mit Norm, und jede Norm nennt Paragraf, Artik
       if (c.norm === undefined) continue
       withNorm++
       // Verordnungen der EU zählen nach Artikeln (Art. 17 DSGVO), nicht nach Paragrafen.
-      assert.match(c.norm, /§|Art\. \d+ |IX R \d+\/\d+|VIII ZR \d+\/\d+/, `${id}: Norm ohne Paragraf oder Artikel: ${c.norm}`)
+      assert.match(c.norm, /§|Art\. \d+ |IX R \d+\/\d+|VIII ZR \d+\/\d+|VII ZR \d+\/\d+/, `${id}: Norm ohne Paragraf oder Artikel: ${c.norm}`)
     }
     // Kein Paragraf im Fließtext ohne Normangabe daneben: Wer ein Gesetz zitiert, nennt es.
     for (const c of GUIDES[id].caveats) {

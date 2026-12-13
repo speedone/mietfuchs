@@ -317,6 +317,38 @@ export const PRINT_VIEWS = [
     },
   },
   {
+    name: 'kaution-freigabe',
+    label: 'Kaution, Schreiben zur Freigabe des Sparbuchs mit Einbehalt (Stammdaten)',
+    // #899: ein eigenes Haus mit einem ausgezogenen Mieter, Form „verpfändetes Sparbuch“, ohne Buchung und mit Einbehalt;
+    // der Fall `kaution` druckt weiter die Aufstellung einer Kaution in Geld. Das lange Wort steht im Grund des Einbehalts
+    // und im Namen der Wohnung (Betreff, erster Satz).
+    async setup(api, ids, stock) {
+      const house = await createHouse(api, {
+        name: 'Freigabeweg 9', address: 'Freigabeweg 9, 12345 Musterstadt',
+        flats: [{ name: `EG ${LONG_WORD}`, areaM2: 60, floor: 'EG', tenant: 'Sabine Sparbuch', start: '2020-04-01', prepay: 15000, rent: 50000 }],
+      })
+      const [flat] = house.flats
+      if (!flat) throw new Error('Mietverhältnis im Freigabeweg fehlt')
+      await api.put(`/api/tenancies/${flat.tenancy.id}${house.q}`, {
+        end: `${stock.PREV}-12-31`, depositCents: 150000, depositForm: 'pledged',
+        depositHoldCents: 30000, depositHoldNote: `Nebenkosten ${stock.PREV} ${LONG_WORD}`,
+      })
+      ids.freigabe = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.freigabe, 'Freigabeweg 9')
+      await navigate(page, 'Stammdaten')
+      const former = await shown(page.locator('details', { has: page.locator('summary', { hasText: 'Frühere Mietverhältnisse' }) }), 'Abschnitt „Frühere Mietverhältnisse“')
+      if (!(await former.evaluate((d) => /** @type {any} */ (d).open))) await former.locator('summary').first().click()
+      const row = await shown(former.locator('tr', { hasText: 'Sabine Sparbuch' }), 'Zeile „Sabine Sparbuch“')
+      await menuAction(page, row, 'Kaution führen', 'Eintrag „Kaution führen“')
+      const deposit = await shown(page.locator('dialog[open].drawer'), 'Fenster „Kaution“')
+      await clickButton(deposit, 'Schreiben zur Freigabe drucken', 'Knopf „Schreiben zur Freigabe drucken“')
+      await untilPrinted(page, 'Freigabe der Kaution')
+      await attached(page.locator('.deposit-print .letter'), 'Schreiben zur Freigabe im Dokument')
+    },
+  },
+  {
     name: 'mietkonto-auszug',
     label: 'Mietkonto, Auszug eines Mietverhältnisses als Brief',
     // Der Auszug des gewählten Jahres für Anna Becker (#696): je Monat Soll, Zahlungen mit Datum und offener Betrag. Der

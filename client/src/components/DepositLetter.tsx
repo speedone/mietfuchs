@@ -2,10 +2,11 @@
 // mit dem Briefkopf des Anschreibens (`LetterHead`, letter.css), Logo und Briefpapier des Objekts wie beim Schreiben der
 // Mieterhöhung. Der Text kommt aus depositLetter.ts. Das Blatt hängt am Ende von body und erscheint nur im Druck
 // (`print-deposit`, letter.css).
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { fmtDate, fmtEuro } from '../api'
 import type { DepositLetterView } from '../depositLetter'
+import type { DepositReleaseView } from '../depositRelease'
 import type { DepositSettlement } from '../depositSettlement'
 import { PAPER_PAGE_CSS, paperVars, type PrintedDesign } from '../letterDesignView'
 import { startPrint } from '../printJob'
@@ -60,9 +61,36 @@ export function DepositLetterSheet({ view: v, settlement, design = null }: { vie
   return paged ? <PrintPages footnote={null} paper follow={design?.follow ?? null}>{letter}</PrintPages> : letter
 }
 
+// Das Schreiben zur Freigabe der Kaution (#899, Text in depositRelease.ts): derselbe Briefkopf und dieselbe Hülle wie die
+// Aufstellung, statt der Tabelle nur Absätze. Die Zeile „Zurückbehalten: …“ ist einer davon.
+export function DepositReleaseSheet({ view: v, design = null }: { view: DepositReleaseView; design?: PrintedDesign | null }) {
+  const paged = !!design?.paper
+  const letter = (
+    <section className={paged ? 'letter letter-paged' : 'letter'} aria-label={`Schreiben an ${v.head.recipient[0] ?? ''}`}>
+      <LetterHead {...v.head} foldMarks={false} logo={design?.logo ?? null} paper={design?.paper ?? null} />
+      <div className="letter-body">
+        <p className="letter-subject">{v.subject}</p>
+        <p>{v.salutation}</p>
+        {v.body.map((text, i) => <p key={i}>{text}</p>)}
+        <p className="letter-greeting">{v.greeting}</p>
+        <p className="letter-signature">{v.signature}</p>
+      </div>
+    </section>
+  )
+  return paged ? <PrintPages footnote={null} paper follow={design?.follow ?? null}>{letter}</PrintPages> : letter
+}
+
 // Druckt den Brief, sobald Logo und Briefpapier geladen sind, wie `RentIncreasePrint`: über `startPrint` (Dateiname aus
 // `title`, aufgeräumt erst bei der nächsten Bedienung, nicht bei `afterprint`; printJob.ts), danach `onDone`.
 export function DepositLetterPrint({ title, view, settlement, propertyId, onDone }: { title: string; view: DepositLetterView; settlement: DepositSettlement; propertyId: string | null | undefined; onDone: () => void }) {
+  return <DepositPrint title={title} propertyId={propertyId} onDone={onDone} sheet={(design) => <DepositLetterSheet view={view} settlement={settlement} design={design} />} />
+}
+export function DepositReleasePrint({ title, view, propertyId, onDone }: { title: string; view: DepositReleaseView; propertyId: string | null | undefined; onDone: () => void }) {
+  return <DepositPrint title={title} propertyId={propertyId} onDone={onDone} sheet={(design) => <DepositReleaseSheet view={view} design={design} />} />
+}
+
+// Gemeinsam für beide Briefe der Kaution: dasselbe Blatt am Ende von body (`print-deposit`, letter.css).
+function DepositPrint({ title, propertyId, onDone, sheet }: { title: string; propertyId: string | null | undefined; onDone: () => void; sheet: (design: PrintedDesign) => ReactNode }) {
   const design = useLetterDesign(propertyId)
   useEffect(() => {
     if (!design.ready) return
@@ -82,7 +110,7 @@ export function DepositLetterPrint({ title, view, settlement, propertyId, onDone
   return createPortal(
     <div className={design.paper ? 'deposit-print paper-print' : 'deposit-print'} style={design.margins ? paperVars(design.margins) : undefined}>
       {design.paper && <style>{PAPER_PAGE_CSS}</style>}
-      <DepositLetterSheet view={view} settlement={settlement} design={design} />
+      {sheet(design)}
     </div>,
     document.body,
   )

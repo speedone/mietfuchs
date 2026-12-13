@@ -3,7 +3,7 @@
 // Steuer bleiben unberührt.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { CostItem, DepositEntry, DepositStatementInfo, HeatingPlant, PaymentListItem, RentLedger, RentStatementView, Settlement, SettlementClaims, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
+import type { CostItem, DepositEntry, DepositStatementInfo, HeatingPlant, PaymentListItem, RentLedger, RentStatementView, Settlement, SettlementClaims, StoredDocument, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
 import { errorFrom, startServer, withEnv, type Server } from '../testing/api.ts'
 import { journalOf, newest, revert } from '../testing/revert.ts'
 
@@ -697,3 +697,57 @@ test('Mietkonto-Auszug: Verrechnung aus der Kaution nach dem 31.12. steht beim M
     s.stop()
   }
 })
+
+// #899: Bei verpfändetem Sparbuch oder Bürgschaft legt „Als versendet vermerken“ das Schreiben zur Freigabe als Eintrag
+// „von Mietfuchs“ beim Mietverhältnis ab (Art `schreiben`, ohne Datei, mit Nummer, Ziel das Fenster der Kaution); Titel
+// mit Einbehalt als Teilfreigabe. Abgelehnt: Barkaution, laufendes Mietverhältnis, unbekanntes Mietverhältnis.
+test('Freigabe der Kaution: Vermerk legt das Schreiben als Dokument ab, nur bei Sparbuch oder Bürgschaft nach dem Ende', () => withEnv({ NKA_TEST_TODAY: '2026-01-15' }, async (s) => {
+  const { tenancy } = await stock(s)
+  const put = (body: Partial<Tenancy>) => s.api<Tenancy>(`/api/tenancies/${tenancy.id}`, { method: 'PUT', body: JSON.stringify(body) })
+  const release = () => send(s, 'POST', `/api/tenancies/${tenancy.id}/deposit-release`, {})
+  const generated = async () => (await s.api<StoredDocument[]>(`/api/documents?tenancy=${tenancy.id}`)).filter((d) => d.generatedRef !== null)
+
+  await put({ depositForm: 'pledged' })
+  const running = await release()
+  assert.equal(running.status, 409, 'Mietverhältnis läuft noch')
+  assert.match(await errorFrom(running), /Ende des Mietverhältnisses/)
+
+  await put({ end: '2025-12-31', depositForm: 'account' })
+  const cash = await release()
+  assert.equal(cash.status, 409, 'Barkaution')
+  assert.match(await errorFrom(cash), /verpfändetem Sparbuch oder Bürgschaft/)
+  assert.deepEqual(await generated(), [])
+
+  await put({ depositForm: 'pledged' })
+  const ok = await release()
+  assert.equal(ok.status, 201, await ok.clone().text())
+  const [doc, ...more] = await generated()
+  assert.ok(doc, 'kein Eintrag')
+  assert.equal(more.length, 0)
+  assert.equal(doc.kind, 'schreiben')
+  assert.equal(doc.title, 'Freigabe des verpfändeten Sparbuchs')
+  assert.equal(doc.date, '2026-01-15')
+  assert.equal(doc.file, null)
+  assert.ok(doc.serial, 'mit Nummer')
+  assert.match(doc.generatedRef ?? '', /^schreiben:.*#kaution$/)
+  assert.match((await newest(s)).title, /^Schreiben zur Freigabe der Kaution vermerkt/)
+
+  await put({ depositForm: 'guarantee', depositHoldCents: 30000, depositHoldNote: 'Nebenkosten 2025' })
+  assert.equal((await release()).status, 201)
+  assert.deepEqual((await generated()).map((d) => d.title).sort(), ['Bürgschaft: Begrenzung und spätere Rückgabe', 'Freigabe des verpfändeten Sparbuchs'])
+
+  assert.equal((await send(s, 'POST', '/api/tenancies/gibt-es-nicht/deposit-release', {})).status, 404)
+}))
+
+// #899, Durchsicht K5: Der Vermerk prüft das gewählte Objekt wie jede Route unter /api/tenancies/:id (RECORD_ROUTES).
+test('Freigabe der Kaution: mit einem fremden Objekt in ?property= wird nichts abgelegt', () => withEnv({ NKA_TEST_TODAY: '2026-01-15' }, async (s) => {
+  const { tenancy } = await stock(s)
+  await s.api<Tenancy>(`/api/tenancies/${tenancy.id}`, { method: 'PUT', body: JSON.stringify({ end: '2025-12-31', depositForm: 'pledged' }) })
+  const b = await post<{ id: string }>(s, '/api/properties', { name: 'Zweites Haus' })
+  const res = await send(s, 'POST', `/api/tenancies/${tenancy.id}/deposit-release?property=${b.id}`, {})
+  assert.equal(res.status, 409)
+  assert.match(await errorFrom(res), /Zweites Haus/)
+  const docs = await s.api<StoredDocument[]>(`/api/documents?tenancy=${tenancy.id}&property=objekt-1`)
+  assert.deepEqual(docs.filter((d) => d.generatedRef !== null), [])
+  assert.equal((await send(s, 'POST', `/api/tenancies/${tenancy.id}/deposit-release?property=objekt-1`, {})).status, 201)
+}))

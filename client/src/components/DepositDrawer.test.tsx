@@ -480,3 +480,101 @@ test('„Ändern“ mit angefangener Eingabe fragt nach; Abbrechen behält die E
   expect(amount instanceof HTMLInputElement && amount.value).toBe('123')
   expect(screen.getByRole('heading', { name: 'Neue Kautionsbuchung' })).toBeTruthy()
 })
+
+// ---------- #899: Schreiben zur Freigabe bei verpfändetem Sparbuch und Bürgschaft ----------
+
+function openRelease(tenancy: Tenancy, entries: DepositEntry[] = []) {
+  const onChanged = vi.fn()
+  render(<UIProvider><DepositDrawer tenancy={tenancy} entries={entries} info={INFO} {...LETTER} onChanged={onChanged} onClose={vi.fn()} /></UIProvider>)
+  return { onChanged, drawer: screen.getByRole('dialog', { name: 'Kaution von Erika Mustermann' }) }
+}
+const PLEDGED_MOVED: Tenancy = { ...MOVED, depositHoldCents: undefined, depositHoldNote: undefined }
+
+test('#899: Sparbuch nach dem Auszug ohne Buchung: Freigabe mit Einbehalt, gedruckt als Schreiben an den Mieter', async () => {
+  const print = vi.fn()
+  vi.stubGlobal('print', print)
+  const { drawer } = openRelease(PLEDGED_MOVED)
+  expect(within(drawer).queryByRole('region', { name: 'Aufstellung zum Auszug' })).toBeNull()
+  const section = within(drawer).getByRole('region', { name: 'Freigabe des Sparbuchs' })
+  expect(within(section).getByLabelText(/^Einbehalt €/)).toBeTruthy()
+  fireEvent.click(within(section).getByRole('button', { name: 'Schreiben zur Freigabe drucken' }))
+  await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
+  const sheet = document.body.querySelector(':scope > .deposit-print') ?? expect.fail('kein Druckblatt am Ende von body')
+  expect(flat(sheet)).toContain('Kaution: Freigabe des verpfändeten Sparbuchs')
+  expect(flat(sheet)).toContain('wird hiermit aufgegeben; das Sparbuch ist freigegeben')
+  expect(flat(sheet)).not.toMatch(/Auszahlung/)
+  expect(document.title).toBe('Freigabe der Kaution Erika Mustermann')
+  window.dispatchEvent(new Event('pointerdown'))
+})
+
+test('#899: ein ungespeicherter Einbehalt sperrt Druck und Vermerk, gespeichert nennt das Schreiben ihn', async () => {
+  const { drawer } = openRelease(PLEDGED_MOVED)
+  const section = within(drawer).getByRole('region', { name: 'Freigabe des Sparbuchs' })
+  fireEvent.change(within(section).getByLabelText(/^Einbehalt €/), { target: { value: '300' } })
+  const printBtn = within(section).getByRole('button', { name: 'Schreiben zur Freigabe drucken' })
+  expect(printBtn instanceof HTMLButtonElement && printBtn.disabled).toBe(true)
+  expect(flat(section)).toContain('Speichern Sie zuerst den Einbehalt')
+  fireEvent.change(within(section).getByLabelText(/^Grund/), { target: { value: 'Nebenkosten 2025' } })
+  fireEvent.click(within(section).getByRole('button', { name: 'Einbehalt speichern' }))
+  await waitFor(() => expect(sent.at(-1)).toMatchObject({ url: '/api/tenancies/t?property=p', method: 'PUT', body: { depositHoldCents: 30000, depositHoldNote: 'Nebenkosten 2025' } }))
+})
+
+test('#899: Bürgschaft: „Als versendet vermerken“ fragt nach und legt das Schreiben ab', async () => {
+  const { drawer, onChanged } = openRelease({ ...PLEDGED_MOVED, depositForm: 'guarantee' })
+  const section = within(drawer).getByRole('region', { name: 'Rückgabe der Bürgschaft' })
+  expect(flat(section)).toContain('an den Bürgen')
+  fireEvent.click(within(section).getByRole('button', { name: 'Als versendet vermerken …' }))
+  const ask = await screen.findByRole('alertdialog')
+  expect(flat(ask)).toContain('„Rückgabe der Bürgschaft“')
+  fireEvent.click(within(ask).getByRole('button', { name: 'Vermerken' }))
+  await waitFor(() => expect(onChanged).toHaveBeenCalled())
+  expect(sent.at(-1)).toMatchObject({ url: '/api/tenancies/t/deposit-release?property=p', method: 'POST' })
+})
+
+test('#899: kein Schreiben zur Freigabe bei Barkaution, ohne Angabe der Form und vor dem Auszug', () => {
+  for (const tenancy of [{ ...PLEDGED_MOVED, depositForm: 'account' as const }, { ...PLEDGED_MOVED, depositForm: undefined }, { ...PLEDGED_MOVED, end: null }]) {
+    const { drawer } = openRelease(tenancy)
+    expect(within(drawer).queryByRole('button', { name: 'Schreiben zur Freigabe drucken' })).toBeNull()
+    cleanup()
+  }
+})
+
+test('#899: Sparbuch mit Buchungen: Aufstellung und Freigabe, das Feld Einbehalt nur einmal', () => {
+  const { drawer } = openRelease(MOVED, MOVED_ENTRIES)
+  expect(within(drawer).getByRole('region', { name: 'Aufstellung zum Auszug' })).toBeTruthy()
+  expect(within(drawer).getByRole('region', { name: 'Freigabe des Sparbuchs' })).toBeTruthy()
+  expect(within(drawer).getAllByLabelText(/^Einbehalt €/)).toHaveLength(1)
+})
+
+// Durchsicht M1: „300“ ist gespeichert „300,00“, ein Grund mit Leerzeichen am Ende gespeichert ohne. Danach ist nichts
+// mehr ungespeichert, auch wenn die Seite das Fenster mit dem gespeicherten Mietverhältnis neu zeichnet (ohne `key`).
+test('#899: nach „Einbehalt speichern“ mit „300“ sind Druck und Vermerk frei', async () => {
+  const saved: Tenancy = { ...PLEDGED_MOVED, depositHoldCents: 30000, depositHoldNote: 'Nebenkosten 2025' }
+  reply = { status: 200, body: saved }
+  const onChanged = vi.fn()
+  const el = (t: Tenancy) => <UIProvider><DepositDrawer tenancy={t} entries={[]} info={INFO} {...LETTER} onChanged={onChanged} onClose={vi.fn()} /></UIProvider>
+  const { rerender } = render(el(PLEDGED_MOVED))
+  const section = () => screen.getByRole('region', { name: 'Freigabe des Sparbuchs' })
+  fireEvent.change(within(section()).getByLabelText(/^Einbehalt €/), { target: { value: '300' } })
+  fireEvent.change(within(section()).getByLabelText(/^Grund/), { target: { value: 'Nebenkosten 2025 ' } })
+  fireEvent.click(within(section()).getByRole('button', { name: 'Einbehalt speichern' }))
+  await waitFor(() => expect(onChanged).toHaveBeenCalled())
+  rerender(el(saved))
+  const printBtn = within(section()).getByRole('button', { name: 'Schreiben zur Freigabe drucken' })
+  expect(printBtn instanceof HTMLButtonElement && printBtn.disabled).toBe(false)
+  expect(flat(section())).not.toContain('Speichern Sie zuerst den Einbehalt')
+})
+
+test('#899: Sparbuch: das Fenster sagt, es mit dem Schreiben zurückzugeben, und „kein Geld“ steht nur einmal', () => {
+  const { drawer } = openRelease(PLEDGED_MOVED)
+  expect(flat(within(drawer).getByRole('region', { name: 'Freigabe des Sparbuchs' }))).toContain('Liegt das Sparbuch bei Ihnen, geben Sie es mit dem Schreiben zurück.')
+  expect(flat(drawer).match(/kein Geld/g)).toHaveLength(1)
+})
+
+test('#899: Status „zurückgezahlt“: das Schreiben braucht es nur, wenn es noch nicht verschickt ist', () => {
+  const { drawer } = openRelease({ ...PLEDGED_MOVED, depositStatus: 'zurückgezahlt' })
+  expect(flat(within(drawer).getByRole('region', { name: 'Freigabe des Sparbuchs' }))).toContain('Das Schreiben brauchen Sie nur, wenn Sie es noch nicht verschickt haben.')
+  cleanup()
+  const { drawer: open } = openRelease(PLEDGED_MOVED)
+  expect(flat(open)).not.toContain('noch nicht verschickt')
+})

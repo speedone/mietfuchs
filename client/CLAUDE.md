@@ -1203,7 +1203,12 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   der Brief wie das Schreiben der Mieterhöhung in `PrintPages` (`paper`, `follow`) mit der gemeinsamen Klasse
   `letter-paged`; ohne `canPagePaper` druckt er wie ohne, und das Fenster sagt es (`PAPER_BROWSER_NOTE`). Druckbreite:
   Fall `kaution`, Ränder je Seite: Fall `kaution-briefpapier` (29 Buchungen, drei Seiten) in scripts/print-width-check.mjs.
-  Gedruckt über `startPrint` (Dateiname „Kaution {Mieter}“). Vorschau und Mitteilung beim Einlesen
+  Gedruckt über `startPrint` (Dateiname „Kaution {Mieter}“). **Schreiben zur Freigabe** (#899, Text in
+  [depositRelease.ts](src/depositRelease.ts), `DepositReleaseSheet`/`DepositReleasePrint`): bei `pledged`/`guarantee` ab
+  dem Mietende eine eigene Region im Fenster mit Einbehalt (nur, wenn die Aufstellung ihn nicht schon zeigt), Druck
+  (Dateiname „Freigabe der Kaution {Mieter}“, dasselbe Blatt `print-deposit`) und „Als versendet vermerken …“; ein
+  ungespeicherter Einbehalt sperrt beides mit Satz (`holdUnsavedOf`: geprüft gegen die gespeicherten Cent und den Grund, nicht gegen den Text im Feld). Druckbreite: Fall `kaution-freigabe` (eigenes Haus „Freigabeweg 9“; `kaution` bleibt eine Kaution in Geld). `generatedTarget` führt einen Eintrag mit `#kaution` in das Fenster
+  „Kaution“. Vorschau und Mitteilung beim Einlesen
   eines Kontoauszugs bauen `importPreviewText`/`importDoneText` (bankView.ts) aus `summary`, nie aus dem Satz des
   Servers: eingelesen, nichts gebucht, weiter unter „Offene Umsätze“.
 - **Auszug des Mietkontos und Zahlungserinnerung zur Miete als Brief** (#696, [RentLetterDrawer.tsx](src/components/RentLetterDrawer.tsx),

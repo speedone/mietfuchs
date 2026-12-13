@@ -76,7 +76,7 @@ import { rateInMonth } from '../../shared/monthRate.ts'
 import { ARCHIVE_REASONS } from './db/schema.ts'
 import type { ArchiveReason, TenantNumberEntry } from '../../shared/types.ts'
 import { mayBeDiscardedFrom } from '../../shared/discard.ts'
-import { depositState } from '../../shared/deposit.ts'
+import { depositReleaseForm, depositReleaseTitle, depositState } from '../../shared/deposit.ts'
 import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
 import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
@@ -3620,6 +3620,29 @@ async function rentIncreaseContextOf(db: Executor, tenancyId: string): Promise<{
 const NO_TENANCY = 'Dieses Mietverhältnis gibt es nicht (mehr). Bitte laden Sie die Seite neu.'
 const NO_RENT_INCREASE = 'Diese Mieterhöhung gibt es nicht (mehr). Bitte laden Sie die Seite neu.'
 const STALE_RENT_INCREASE = 'Der Stand hat sich geändert. Bitte prüfen Sie die Mieterhöhung noch einmal.'
+// Schreiben zur Freigabe der Kaution (#899) als versendet vermerken: nur bei verpfändetem Sparbuch oder Bürgschaft und ab
+// dem Mietende. Der Brief selbst ist fester Text der Oberfläche (client/src/depositRelease.ts) und wird nicht
+// eingefroren; der Vermerk legt wie bei der Mieterhöhung einen Eintrag „von Mietfuchs“ beim Mietverhältnis an (Art
+// `schreiben`, Ziel `#kaution`: „Öffnen“ zeigt das Fenster der Kaution). Jeder Vermerk ist eine neue Fassung.
+app.post('/api/tenancies/:id/deposit-release', async (req: Request, res: Response) => {
+  const doc = await writeData(async (db) => {
+    const ctx = await rentIncreaseContextOf(db, String(req.params.id))
+    if (!ctx) throw new RouteProblem(404, NO_TENANCY)
+    const day = today()
+    const form = depositReleaseForm(ctx.tenancy, day)
+    if (form === null) {
+      const kind = ctx.tenancy.depositForm === 'pledged' || ctx.tenancy.depositForm === 'guarantee'
+      throw new RouteProblem(409, kind
+        ? 'Ein Schreiben zur Freigabe gibt es erst ab dem Ende des Mietverhältnisses.'
+        : 'Ein Schreiben zur Freigabe gibt es nur bei verpfändetem Sparbuch oder Bürgschaft. Eine Kaution in Geld rechnen Sie mit der Aufstellung zum Auszug ab.')
+    }
+    const at = new Date().toISOString()
+    return db.transaction(async (tx) => fileGenerated(tx, {
+      kind: 'schreiben', refId: newId(), at, tenancyId: ctx.tenancy.id, date: day, title: depositReleaseTitle(form, ctx.tenancy), target: 'kaution',
+    }))
+  })
+  res.status(201).json(doc)
+})
 app.post('/api/tenancies/:id/rent-increase/plan', async (req: Request, res: Response) => {
   const request = rentIncreaseRequestOf(bodyObject(req))
   if ('error' in request) return res.status(400).json({ error: request.error })

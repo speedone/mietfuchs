@@ -261,4 +261,9 @@ describe('Einträge „von Mietfuchs“ (#802, Entwurf 14.2)', () => {
     expect(generatedTarget({ ...base, generatedRef: 'abrechnung:c1:t1:2026-03-10T10:00:00.000Z#xyz' }))
       .toEqual({ tab: 'abrechnung', propertyId: 'p1', period: null, focus: null })
   })
+  test('#899: das Schreiben zur Freigabe der Kaution führt zum Fenster der Kaution des Mietverhältnisses', async () => {
+    const { generatedTarget } = await import('./documentForm')
+    expect(generatedTarget({ generatedRef: 'schreiben:r1:2026-03-10T10:00:00.000Z#kaution', file: null, tenancyId: 't1', propertyId: 'p1', kind: 'schreiben' }))
+      .toEqual({ tab: 'stammdaten', propertyId: 'p1', period: null, focus: { kind: 'deposit', tenancyId: 't1' } })
+  })
 })

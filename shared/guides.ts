@@ -594,6 +594,7 @@ const GUIDE_DATA = {
   },
   // #228: Kaution je Mietverhältnis führen (Entwurf 2026-11-12). Gelesen ist nur § 551 Abs. 1 bis 4 BGB; zu Frist und
   // Höhe des Einbehalts beim Auszug steht hier deshalb nichts, und zur Steuer nur, was Mietfuchs tut.
+  // #899: Freigabe bei Sparbuch und Bürgschaft, Quellen am 13.12.2026 gelesen (client/src/depositRelease.ts).
   deposit: {
     group: 'year',
     title: 'Kaution führen: Eingang, Raten, Verrechnung und Auszug',
@@ -606,6 +607,7 @@ const GUIDE_DATA = {
       { page: 'steuer', text: 'Haben Sie die Kaution früher als Mietzahlung erfasst, nennt die Seite Steuer sie unter „Ist das die Kaution?“. Mit „Als Kaution umbuchen“ wird aus der Mietzahlung ein Eingang der Kaution; die Monate, die sie gedeckt hat, sind danach wieder offen.' },
       { page: 'stammdaten', text: 'Ist das Mietverhältnis beendet, zeigt das Fenster hinter „Kaution führen“ oben die „Aufstellung zum Auszug“, sobald es Buchungen gibt. Wollen Sie vorerst etwas zurückhalten, etwa bis zur nächsten Nebenkostenabrechnung, tragen Sie „Einbehalt €“ und „Grund“ ein und klicken Sie auf „Einbehalt speichern“. „Aufstellung drucken“ druckt sie als Brief an den Mieter: mit Ihrem Absender, der Anschrift für den Schriftverkehr, Wohnung und Objekt im Betreff, Datum und Unterschriftszeile.' },
       { page: 'stammdaten', text: 'Zahlen Sie die Kaution aus, buchen Sie das mit der Art „Rückzahlung an den Mieter“.' },
+      { page: 'stammdaten', text: 'Hat der Mieter ein Sparbuch verpfändet oder eine Bürgschaft gestellt („Form der Sicherheit“), zeigt das Fenster nach dem Ende des Mietverhältnisses auch ohne Buchung „Freigabe des Sparbuchs“ bzw. „Rückgabe der Bürgschaft“. Tragen Sie bei Bedarf „Einbehalt €“ und „Grund“ ein, klicken Sie auf „Einbehalt speichern“ und dann auf „Schreiben zur Freigabe drucken“. Haben Sie es verschickt, legt „Als versendet vermerken …“ es unter „Unterlagen“ ab.' },
     ],
     result: [
       'Den Stand rechnet Mietfuchs aus den Buchungen: Eingänge und Erträge erhöhen ihn, Verrechnungen und Rückzahlungen mindern ihn. Ist weniger eingegangen als vereinbart, steht die Kaution als „teilweise erhalten“ da. Ohne Buchungen gilt weiter der Stand, den Sie am Mietverhältnis gewählt haben.',
@@ -613,6 +615,7 @@ const GUIDE_DATA = {
       'Eingang, Ertrag und Rückzahlung stehen weder im Mietkonto noch in der Steuerübersicht. Eine Verrechnung mit Mietrückstand oder Nachzahlung legt im Mietkonto eine Zahlung an diesem Tag an, die wie jede Zahlung zählt; ändern lässt sie sich nur an der Kaution. Was Sie für einen Schaden oder Sonstiges einbehalten, ist eine Einnahme aus Vermietung; die Steuerübersicht nennt es nur mit dem Betrag, eintragen tun Sie es selbst.',
       'Die Aufstellung zum Auszug nennt jede Buchung, den Einbehalt mit Grund und was auszuzahlen bleibt; der gedruckte Brief fragt dann nach dem Konto für die Auszahlung oder nennt die letzten vier Stellen der beim Mietverhältnis hinterlegten IBAN. Der Brief zeigt den Stand von heute und wird nicht gespeichert. Fehlt Ihr Name in den Einstellungen und am Objekt, weist das Fenster darauf hin, denn der Brief hat dann weder Absender noch Unterschrift. Darunter steht, nur für Sie und nicht im Druck, das Ergebnis der letzten Nebenkostenabrechnung, auch einer getrennten Heizkostenabrechnung, und welche Abrechnung noch aussteht.',
       'Solange nach dem Auszug laut den Buchungen noch Geld bei Ihnen liegt, nennt das Cockpit es unter „Demnächst fällig“ als „Kaution abrechnen“.',
+      'Das Schreiben zur Freigabe eines Sparbuchs erklärt dem Mieter, dass das Pfandrecht aufgegeben wird; er kann es seiner Bank vorlegen. Mit Einbehalt gilt das nur, soweit das Guthaben den Betrag übersteigt; in dieser Höhe bleibt das Pfandrecht bestehen. Liegt das Sparbuch bei Ihnen, geben Sie es mit dem Schreiben zurück. Bei einer Bürgschaft sagt es, dass keine Ansprüche mehr geltend gemacht werden und die Urkunde mit einer Abschrift an den Bürgen zurückgeht; mit Einbehalt höchstens noch dieser Betrag, und die Urkunde bleibt bis dahin bei Ihnen.',
       'Solange das gilt, sagt auch das Anschreiben der Nebenkostenabrechnung eines ausgezogenen Mieters „Über Ihre Kaution wird gesondert abgerechnet.“; zu Verrechnung oder Einbehalt sagt es nichts. Ohne Buchungen zählt der Kautionsstatus am Mietverhältnis, „erhalten“ oder „teilweise erhalten“. Der Satz entfällt, sobald Sie die Rückzahlung buchen oder, ohne Buchungen, den Kautionsstatus „zurückgezahlt“ wählen.',
     ],
     example: 'Kaltmiete 800 €, vereinbart sind 2.400 € Kaution, das Dreifache. Der Mieter zahlt drei Raten zu 800 €; nach der zweiten liegen 1.600 € bei Ihnen, die Kaution ist teilweise erhalten. Mit der dritten Rate und 18,20 € Zinsen sind es 2.418,20 €. Nach dem Auszug verrechnen Sie 450 € Mietrückstand, es bleiben 1.968,20 €. Halten Sie bis zur nächsten Nebenkostenabrechnung 300 € zurück, bleiben 1.668,20 € auszuzahlen.',
@@ -624,11 +627,15 @@ const GUIDE_DATA = {
       { text: 'Ist aus einer noch ausstehenden Nebenkostenabrechnung eine Nachzahlung zu erwarten, dürfen Sie einen angemessenen Teil der Kaution zurückhalten, längstens bis zum Ablauf der Abrechnungsfrist. Den Betrag schlägt Mietfuchs nicht vor.', norm: 'BGH, Urteil vom 18.01.2006, VIII ZR 71/05' },
       { text: 'Solange das Mietverhältnis läuft, dürfen Sie die Kaution nur für unbestrittene oder rechtskräftig festgestellte Forderungen verwenden; vor einer solchen Verrechnung fragt Mietfuchs nach.', norm: 'BGH, Urteil vom 07.05.2014, VIII ZR 234/13' },
       { text: 'Behalten Sie die Kaution für einen Schaden oder eine andere Forderung ein, ist das eine Einnahme aus Vermietung.', norm: 'BFH IX R 48/96' },
+      { text: 'Ein Pfandrecht heben Sie auf, indem Sie gegenüber dem Verpfänder erklären, dass Sie es aufgeben; das gilt auch für das Pfandrecht an einem Sparbuch.', norm: '§ 1255 Abs. 1, § 1273 Abs. 2 Satz 1 BGB' },
+      { text: 'Eine Bürgschaft ist zurückzugeben, sobald feststeht, dass sie nicht mehr in Anspruch genommen werden kann; die Urkunde geht an den Bürgen. Entschieden ist das für eine Bürgschaft am Bau, nicht für die Kaution.', norm: 'BGH, Urteil vom 04.07.2002, VII ZR 502/99, Rn. 16 und 22' },
+      { text: 'Den Einbehalt bis zur Nebenkostenabrechnung hat der Bundesgerichtshof für eine Kaution in Geld entschieden. Dass er ebenso für ein Sparbuch oder eine Bürgschaft gilt, nimmt Mietfuchs an.', norm: 'BGH, Urteil vom 18.01.2006, VIII ZR 71/05' },
     ],
     gaps: [
       { text: 'Das Kautionskonto als Kontoauszug einlesen; Zinsen buchen Sie bis dahin von Hand.', issue: 285 },
       { text: 'Mietfuchs kennt keinen Ratenplan und erinnert nicht an eine ausstehende Rate; es rechnet auch keine Zinsen aus.' },
       { text: 'Der Text des Briefs zur Aufstellung steht fest und lässt sich nicht bearbeiten. Er nennt, was gebucht und was einbehalten ist, und keine Frist.' },
+      { text: 'Das Schreiben zur Freigabe nennt weder die Nummer des Sparbuchs noch die Bank oder den Bürgen; Mietfuchs kennt sie nicht. Ein eigenes Schreiben an den Bürgen bietet Mietfuchs nicht an; er erhält die Abschrift.' },
     ],
     terms: ['deposit', 'paymentOrder', 'formerYearsRent', 'separateHeatingSettlement'],
   },
