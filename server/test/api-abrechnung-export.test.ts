@@ -445,3 +445,29 @@ test('Übersicht je Mieter: nicht verteilte Kosten nur beim betroffenen Mieter o
     s.stop()
   }
 })
+
+// #947 Punkt 3: Guthaben und Nachzahlung getrennt als Filter, in der Übersicht wie in der Datei
+test('#947: Übersicht je Mieter nur mit Guthaben bzw. nur mit Nachzahlung, auch als Datei', async () => {
+  const s = await startServer()
+  try {
+    const { nachzahler, guthaben } = await houseWithThree(s)
+    const credit = await overviewOf(s, 'scope=property&period=2025&result=credit')
+    assert.equal(credit.result, 'credit')
+    assert.deepEqual(credit.parts[0]?.rows.map((r) => r.tenancyId), [guthaben.id])
+    assert.equal(credit.sums.total.backPaymentCents, 0)
+    const back = await overviewOf(s, 'scope=property&period=2025&result=backPayment')
+    assert.deepEqual(back.parts[0]?.rows.map((r) => r.tenancyId), [nachzahler.id])
+    assert.equal(back.sums.total.creditCents, 0)
+    const all = await overviewOf(s, 'scope=property&period=2025&result=all')
+    assert.equal(all.result, undefined)
+    assert.equal(all.parts[0]?.rows.length, 3)
+    const file = await fetch(`${s.base}/api/settlement-overview?scope=property&period=2025&result=backPayment&format=csv`)
+    assert.match(file.headers.get('content-disposition') ?? '', /nachzahlungen\.csv/)
+    const csv = await file.text()
+    assert.match(csv, /Erika Mustermann/)
+    assert.doesNotMatch(csv, /Hans Beispiel|Pauschal Paula/)
+    assert.equal((await fetch(`${s.base}/api/settlement-overview?scope=property&period=2025&result=plus`)).status, 400)
+  } finally {
+    s.stop()
+  }
+})

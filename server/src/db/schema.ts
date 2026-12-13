@@ -2736,6 +2736,37 @@ export const propertyLetterTexts = sqliteTable(
   ],
 )
 
+// #947: Vorgaben der Vorlage für die Anpassung der Vorauszahlung (shared/adjustRules.ts): Erhöhungen und Senkungen
+// vorschlagen, Schwellen in Cent je Monat und der Schritt, auf den der Vorschlag rundet. Eine Zeile für alle Objekte
+// (ohne Zeile die Vorgaben von Mietfuchs) und je Objekt eine; NULL in einer Spalte heißt „die Ebene darüber gilt“.
+// Spalten statt Zeilen je Angabe, damit die Datenbank Art und Grenzen zusichert (dieselben in shared/adjustRules.ts).
+const adjustRuleColumns = () => ({
+  raise: integer('raise', { mode: 'boolean' }),
+  lower: integer('lower', { mode: 'boolean' }),
+  raiseMinCents: integer('raise_min_cents'),
+  lowerMinCents: integer('lower_min_cents'),
+  stepCents: integer('step_cents'),
+})
+const adjustRuleChecks = (table: string) => [
+  check(`${table}_flags_valid`, sql.raw('("raise" IS NULL OR "raise" IN (0, 1)) AND ("lower" IS NULL OR "lower" IN (0, 1))')),
+  check(`${table}_min_valid`, sql.raw(
+    `("raise_min_cents" IS NULL OR (typeof("raise_min_cents") = 'integer' AND "raise_min_cents" BETWEEN 0 AND 100000)) `
+    + `AND ("lower_min_cents" IS NULL OR (typeof("lower_min_cents") = 'integer' AND "lower_min_cents" BETWEEN 0 AND 100000))`,
+  )),
+  check(`${table}_step_valid`, sql.raw('"step_cents" IS NULL OR "step_cents" IN (100, 500, 1000, 2000, 5000)')),
+]
+export const letterAdjustRules = sqliteTable(
+  'letter_adjust_rules',
+  { id: integer('id').primaryKey().notNull(), ...adjustRuleColumns() },
+  (t) => [check('letter_adjust_rules_id_valid', sql`${t.id} = 1`), ...adjustRuleChecks('letter_adjust_rules')],
+)
+// Fällt mit dem Objekt wie seine Texte.
+export const propertyLetterAdjustRules = sqliteTable(
+  'property_letter_adjust_rules',
+  { propertyId: text('property_id').primaryKey().notNull().references(() => properties.id, { onDelete: 'cascade' }), ...adjustRuleColumns() },
+  () => adjustRuleChecks('property_letter_adjust_rules'),
+)
+
 // Die Vorlagen der freien Texte im Schreiben einer Mieterhöhung (#793), wie die des Anschreibens: eine Tabelle je
 // Ebene, eine Zeile je Baustein. Keine Zeile heißt „die Ebene darüber gilt“; ein leerer Text bei Einleitung und Schluss
 // heißt weglassen. Die Platzhalter prüft shared/rentLetterTexts.ts vor dem Schreiben. Die Texte des einzelnen Schreibens

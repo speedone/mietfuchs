@@ -60,8 +60,7 @@ export function TenantOverviewLauncher({ settings, scope, label, className = 'bt
       {open && (
         <TenantOverviewDrawer
           scope={scope}
-          path={overviewPath(scope, args)}
-          csvPath={overviewPath(scope, args, 'csv')}
+          pathFor={(format, result) => overviewPath(scope, args, format, result)}
           landlord={landlord}
           propertyName={property?.name ?? ''}
           onPrint={setPrinting}

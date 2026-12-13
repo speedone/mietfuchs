@@ -2,34 +2,38 @@
 // als Datei für eine Tabellenkalkulation. Es lädt vom Server (`/api/settlement-overview`), rechnet nichts selbst.
 import { useEffect, useMemo, useState } from 'react'
 import Drawer from './Drawer'
+import Field from './Field'
 import TenantOverviewTable from './TenantOverviewTable'
 import { NoticeBox } from './Notice'
 import { api, errorText } from '../api'
 import { saveDownload } from '../download'
 import { withProperty } from '../property'
 import { useToast } from './feedback'
-import { overviewView, type OverviewView } from '../tenantOverviewView'
+import { overviewResultOptions, overviewView, type OverviewResultChoice, type OverviewView } from '../tenantOverviewView'
 import { localToday } from '../periodForm'
 import type { SettlementOverview } from '../../../shared/tenantOverview.ts'
 
 export type OverviewScope = 'property' | 'all'
 
 // Die Adresse der Route: dieses Objekt im gewählten Zeitraum, alle Objekte im Jahr, in dem er beginnt.
-export const overviewPath = (scope: OverviewScope, args: { propertyId: string | undefined; periodParam: string; year: number }, format?: 'csv'): string => {
+// #947: `result` filtert auf Guthaben bzw. Nachzahlungen; ohne ihn alle Mieter, wie bisher.
+export const overviewPath = (scope: OverviewScope, args: { propertyId: string | undefined; periodParam: string; year: number }, format?: 'csv', result: OverviewResultChoice = 'all'): string => {
   const query = scope === 'all' ? `scope=all&year=${args.year}` : `scope=property&period=${encodeURIComponent(args.periodParam)}`
-  return withProperty(`/api/settlement-overview?${query}${format ? `&format=${format}` : ''}`, scope === 'all' ? undefined : args.propertyId)
+  return withProperty(`/api/settlement-overview?${query}${format ? `&format=${format}` : ''}${result === 'all' ? '' : `&result=${result}`}`, scope === 'all' ? undefined : args.propertyId)
 }
 
-export default function TenantOverviewDrawer({ scope, path, csvPath, landlord, propertyName, onPrint, onClose }: {
+export default function TenantOverviewDrawer({ scope, pathFor, landlord, propertyName, onPrint, onClose }: {
   scope: OverviewScope
-  path: string
-  csvPath: string
+  pathFor: (format: 'csv' | undefined, result: OverviewResultChoice) => string
   landlord: string
   propertyName: string
   onPrint: (view: OverviewView) => void
   onClose: () => void
 }) {
   const toast = useToast()
+  const [result, setResult] = useState<OverviewResultChoice>('all')
+  const path = pathFor(undefined, result)
+  const csvPath = pathFor('csv', result)
   const [data, setData] = useState<SettlementOverview | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -68,6 +72,11 @@ export default function TenantOverviewDrawer({ scope, path, csvPath, landlord, p
       {error === '' && view === null && <p className="muted" role="status">Wird geladen …</p>}
       {view && (
         <>
+          <Field label="Zeigen" hint="Guthaben und Nachzahlungen getrennt, mit eigener Summe; Druck und Datei zeigen dasselbe.">
+            <select value={result} onChange={(e) => setResult(e.target.value as OverviewResultChoice)}>
+              {overviewResultOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </Field>
           <p className="muted fine">Die Zahlen sind die der Abrechnungen; bei abgeschlossenen Abrechnungen der eingefrorene Stand. Die neue Vorauszahlung steht, wie der Brief sie nennt.</p>
           <TenantOverviewTable view={view} />
         </>

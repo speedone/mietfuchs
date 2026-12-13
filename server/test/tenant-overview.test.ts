@@ -7,7 +7,7 @@ import { DEFAULT_LETTER_TEXTS } from '../../shared/letter.ts'
 import type { OverviewRow, OverviewSettledRow, OverviewState } from '../../shared/tenantOverview.ts'
 import {
   openCaveat, CSV_ABRECHNUNG, CSV_ANPASSUNG, CSV_STAND, CSV_UMFASST, frozenOverviewOf, mergeRows, operatingRows, overviewCsv, overviewFilename, overviewOf, overviewPart, OVERVIEW_CSV_HEADER,
-  reasonCodeOf, settledRow, sumsOf, type RowContext, type StatementFields,
+  reasonCodeOf, settledRow, sumsOf, filterOverview, type RowContext, type StatementFields,
 } from '../src/tenantOverview.ts'
 import { heatingChoices } from '../../shared/heatingPeriod.ts'
 import { FROZEN_FORMAT_FIELD, FROZEN_VERSION_FIELD } from '../src/frozenStand.ts'
@@ -241,4 +241,32 @@ test('#762 Punkt 4: Ende vor der neuen Vorauszahlung: offen mit Grund, abgeschlo
   // Die Datei nennt es im Hinweis.
   const csv = overviewCsv(overviewOf('property', 2025, [overviewPart({ id: 'p', name: 'Haus' }, { key: '2025-01', from: '2025-01-01', to: '2025-12-31', label: '2025' }, DRAFT, [open])]))
   assert.match(csv, /Mietverhältnis endet am 30\.04\.2026, vor Mai 2026; keine Anpassung angekündigt/)
+})
+
+// #947 Punkt 3: Guthaben und Nachzahlung getrennt. Der Filter nimmt nur Zeilen mit diesem Ergebnis, Summen und Datei folgen.
+test('#947: Filter „nur Guthaben“ bzw. „nur Nachzahlungen“ mit eigenen Summen, auch in der Datei', () => {
+  const rows: OverviewRow[] = [
+    settledRow(statement(5000, { tenancyId: 'a', tenantName: 'Anna' }), undefined, ctx()),
+    settledRow(statement(-3000, { tenancyId: 'b', tenantName: 'Bernd' }), undefined, ctx()),
+    settledRow(statement(0, { tenancyId: 'c', tenantName: 'Clara' }), undefined, ctx()),
+    // laufend: kein Ergebnis, in keinem Filter
+    settledRow(statement(-2000, { tenancyId: 'd', tenantName: 'Dora' }), undefined, ctx({ today: '2025-06-01', periodEnd: '2025-12-31' })),
+    { settled: false, tenancyId: 'e', tenantName: 'Emil', unitName: 'OG', reasonCode: 'Pauschale', reason: 'Pauschale' },
+  ]
+  const all = overviewOf('property', 2025, [overviewPart({ id: 'p', name: 'Haus' }, { key: '2025', from: '2025-01-01', to: '2025-12-31', label: '2025' }, DRAFT, rows)])
+  const credit = filterOverview(all, 'credit')
+  assert.equal(credit.result, 'credit')
+  assert.deepEqual(credit.parts[0]?.rows.map((r) => r.tenantName), ['Anna'])
+  assert.deepEqual([credit.sums.total.count, credit.sums.total.creditCents, credit.sums.total.backPaymentCents], [1, 5000, 0])
+  const back = filterOverview(all, 'backPayment')
+  assert.deepEqual(back.parts[0]?.rows.map((r) => r.tenantName), ['Bernd'])
+  assert.deepEqual([back.sums.total.count, back.sums.total.backPaymentCents, back.sums.total.balanceCents], [1, 3000, -3000])
+  const csv = overviewCsv(back)
+  assert.match(csv, /Bernd/)
+  assert.doesNotMatch(csv, /Anna|Clara|Dora|Emil/)
+  assert.match(overviewFilename(back, 'Haus'), /nachzahlungen/)
+  assert.match(overviewFilename(credit, 'Haus'), /guthaben/)
+  // Ohne Filter alles wie bisher
+  assert.equal(all.result, undefined)
+  assert.doesNotMatch(overviewFilename(all, 'Haus'), /guthaben|nachzahlungen/)
 })

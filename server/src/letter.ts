@@ -8,7 +8,8 @@
 import type { Property, StatementLetter, TakenConflict } from '../../shared/types.ts'
 import { lettersOf, type LetterSource } from '../../shared/letter.ts'
 import type { Executor } from './db/client.ts'
-import { readInstallationLetterTexts, readPropertyLetterTexts, readTakenSteps, readTenancyLetters } from './db/letters.ts'
+import { readInstallationAdjustRules, readInstallationLetterTexts, readPropertyAdjustRules, readPropertyLetterTexts, readTakenSteps, readTenancyLetters } from './db/letters.ts'
+import { effectiveAdjustRules } from '../../shared/adjustRules.ts'
 
 // Der Schlüssel der Anpassungen je Mieter steht in db/letters.ts (`letterDoc`), eine Stelle.
 export { letterDoc } from './db/letters.ts'
@@ -34,5 +35,7 @@ export async function lettersFor(
     own: await readTenancyLetters(db, ctx.doc, ids),
     taken: await readTakenSteps(db, ctx.doc, ids),
     asOf: ctx.asOf,
+    // #947: die Vorgaben der Anpassung, je Angabe das Objekt vor der Vorlage aller Objekte
+    adjustRules: effectiveAdjustRules(await readInstallationAdjustRules(db), ctx.property ? await readPropertyAdjustRules(db, ctx.property.id) : null),
   }, conflicts)
 }

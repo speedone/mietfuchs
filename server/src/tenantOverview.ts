@@ -10,7 +10,7 @@
 import type { LetterBlock, NotSettled, Statement, StatementCharge, StatementInvoice, StatementLetter } from '../../shared/types.ts'
 import {
   type OverviewAdjustment, type OverviewKind, type OverviewPart, type OverviewPrepaymentScope, type OverviewReasonCode, type OverviewRow,
-  type OverviewSettledRow, type OverviewSplitSums, type OverviewState, type OverviewSums, type SettlementOverview, UNDISTRIBUTED_NOTE,
+  type OverviewResultFilter, type OverviewSettledRow, type OverviewSplitSums, type OverviewState, type OverviewSums, type SettlementOverview, UNDISTRIBUTED_NOTE,
 } from '../../shared/tenantOverview.ts'
 import { chooseLetterBlocks, endsBefore, LETTER_BLOCK_IDS } from '../../shared/letter.ts'
 import { monthName } from '../../shared/monthlyInfo.ts'
@@ -178,6 +178,15 @@ export function overviewPart(
 
 export function overviewOf(scope: SettlementOverview['scope'], year: number, parts: OverviewPart[]): SettlementOverview {
   return { scope, year, parts, sums: parts.reduce((sum, p) => addSplit(sum, p.sums), { operating: emptySums(), heating: emptySums(), total: emptySums() }) }
+}
+
+// #947 Punkt 3: nur die Zeilen mit Guthaben bzw. Nachzahlung, die Summen je Teil und insgesamt nur über sie. Eine Zeile ohne
+// Ergebnis (läuft noch, keine Kosten, nicht verteilt, ohne Abrechnung, ausgeglichen) gehört zu keinem von beiden.
+const hasResult = (r: OverviewRow): r is OverviewSettledRow => r.settled && r.caveat !== 'running' && r.caveat !== 'noCosts' && r.caveat !== 'undistributed'
+export function filterOverview(o: SettlementOverview, result: OverviewResultFilter): SettlementOverview {
+  const keep = (r: OverviewRow): boolean => hasResult(r) && (result === 'credit' ? r.balanceCents > 0 : r.balanceCents < 0)
+  const parts = o.parts.map((p) => { const rows = p.rows.filter(keep); return { ...p, rows, sums: sumsOf(rows) } })
+  return { ...overviewOf(o.scope, o.year, parts), result }
 }
 
 // ---------- Leser des eingefrorenen Stands ----------
@@ -351,5 +360,7 @@ export function overviewCsv(overview: SettlementOverview): string {
 // `ergebnis-je-mieter-<Objekt oder alle-Objekte>-<Zeitraum oder Jahr>.csv`, die Teile wie `exportFilename`.
 export function overviewFilename(overview: SettlementOverview, propertyName: string): string {
   const label = overview.scope === 'all' ? String(overview.year) : overview.parts[0]?.period?.label ?? String(overview.year)
-  return exportFilename(overview.scope === 'all' ? 'alle Objekte' : propertyName, label, 'csv').replace(/^abrechnung-/, 'ergebnis-je-mieter-')
+  const name = exportFilename(overview.scope === 'all' ? 'alle Objekte' : propertyName, label, 'csv').replace(/^abrechnung-/, 'ergebnis-je-mieter-')
+  // #947: gefiltert mit Zusatz, damit die Teildatei nicht für die ganze gehalten wird
+  return overview.result === undefined ? name : name.replace(/\.csv$/, overview.result === 'credit' ? '-guthaben.csv' : '-nachzahlungen.csv')
 }

@@ -81,8 +81,9 @@ import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, rea
 import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
 import { DEFAULT_RENT_LETTER_TEXTS, mergeRentLetterTexts, parseRentLetterTexts } from '../../shared/rentLetterTexts.ts'
-import { saveTakenStep, savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter } from './db/letters.ts'
+import { saveTakenStep, savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter, readInstallationAdjustRules, readPropertyAdjustRules, saveInstallationAdjustRules, savePropertyAdjustRules } from './db/letters.ts'
 import { adjustedCents, adjustFromFor, adjustmentDefault, DEFAULT_LETTER_TEXTS, isMonthKey, isVatInvoice, lettersOf, parseLetterAdjustment, parseLetterTexts } from '../../shared/letter.ts'
+import { effectiveAdjustRules, parseAdjustRules } from '../../shared/adjustRules.ts'
 import { readInstallationDesign, readPropertyDesign, referencedDesignFiles, saveInstallationDesign, savePropertyDesign } from './db/letterDesign.ts'
 import { LETTER_DESIGN_LIMITS, LIMIT_TEXT, MIME_TYPES, designFileType, isDesignFileName, letterDesignFiles } from '../../shared/letterDesign.ts'
 import { LetterDesignError, archivedDesignProblem, designDir, designFilePath, designFilesOnDisk, nextDesign, parseDesignRequest, prepareDesignFiles, presentDesign, removeUnreferenced, writeDesignFiles } from './letterDesign.ts'
@@ -181,7 +182,7 @@ import { SCRIPT_REFUSAL, carriesScript, describeFile, describeFolder, hashFile, 
 import { acceptIban, IbanRefusal } from './iban.ts'
 import { IBAN_LABELS } from '../../shared/iban.ts'
 import { roomView } from '../../shared/rooms.ts'
-import { frozenOverviewOf, heatingRows, mergeRows, operatingRows, overviewCsv, overviewFilename, overviewOf, overviewPart, type RowContext, type TenancyEnd } from './tenantOverview.ts'
+import { filterOverview, frozenOverviewOf, heatingRows, mergeRows, operatingRows, overviewCsv, overviewFilename, overviewOf, overviewPart, type RowContext, type TenancyEnd } from './tenantOverview.ts'
 import type { OverviewPart, OverviewRow, OverviewSettledRow, OverviewState } from '../../shared/tenantOverview.ts'
 import { exportFilename, frozenExportable, settlementExportCsv, settlementExportJson, type ExportableSettlement } from './settlementExport.ts'
 import { derivedTaxLines, incomeCsv, partsBySource, planTaxArchive, taxArchiveItems } from './taxReceipts.ts'
@@ -3051,7 +3052,10 @@ app.get('/api/settlement-overview', async (req, res) => {
   if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
   const scope: unknown = req.query.scope
   if (scope !== 'property' && scope !== 'all') return res.status(400).json({ error: 'Der Umfang ist „property“ oder „all“ (Angabe scope).' })
-  const result = await readData(async (db) => {
+  // #947: nur Guthaben bzw. nur Nachzahlungen; ohne Angabe oder `all` alle Mieter
+  const only: unknown = req.query.result ?? 'all'
+  if (only !== 'all' && only !== 'credit' && only !== 'backPayment') return res.status(400).json({ error: 'Das Ergebnis ist „all“, „credit“ oder „backPayment“ (Angabe result).' })
+  const complete = await readData(async (db) => {
     const stock = await readStock(db)
     const closedAll = await readClosedSettlements(db)
     const closedHeating = await readClosedHeatingSettlements(db)
@@ -3157,6 +3161,7 @@ app.get('/api/settlement-overview', async (req, res) => {
     }
     return overviewOf(scope, year, parts)
   })
+  const result = only === 'all' ? complete : filterOverview(complete, only)
   if (format === 'csv') {
     res.attachment(overviewFilename(result, result.parts[0]?.propertyName ?? ''))
     return res.type('text/csv; charset=utf-8').send(overviewCsv(result))
@@ -3203,7 +3208,10 @@ const lettersBody = (req: Request) => {
   const body = bodyObject(req)
   const texts = parseLetterTexts(body.texts ?? {})
   if ('error' in texts) throw new RouteProblem(400, texts.error)
-  return { body, texts: texts.texts }
+  // #947: Vorgaben der Anpassung, nur wenn der Rumpf sie nennt; geprüft wird vor jedem Schreiben.
+  const rules = body.adjustRules === undefined ? undefined : parseAdjustRules(body.adjustRules)
+  if (rules && 'error' in rules) throw new RouteProblem(400, rules.error)
+  return { body, texts: texts.texts, adjustRules: rules?.rules }
 }
 
 app.get('/api/letter-texts', async (req, res) => {
@@ -3218,6 +3226,12 @@ app.get('/api/letter-texts', async (req, res) => {
       // Teil 2: „Anschreiben mitdrucken“ der Installation (ohne Angabe ja) und am Objekt (`null`: wie die Vorgabe).
       printLetter: storedSettings.printLetter ?? true,
       propertyPrintLetter: property === null ? null : (await listProperties(db)).find((p) => p.id === property)?.printLetter ?? null,
+      // #947: Vorgaben der Anpassung je Ebene und was für die gefragte gilt
+      adjustRules: await (async () => {
+        const installation = await readInstallationAdjustRules(db)
+        const own = property === null ? null : await readPropertyAdjustRules(db, property)
+        return { installation, property: own, effective: effectiveAdjustRules(installation, own) }
+      })(),
     }
   })
   res.json(result)
@@ -3226,7 +3240,7 @@ app.get('/api/letter-texts', async (req, res) => {
 // Die Vorlage der Installation, dazu die Vorgabe für die Anpassung der Vorauszahlung (früher der
 // Schalter „Neue Vorauszahlung vorschlagen“, `printAdjustSuggestion`). Erst wird alles geprüft.
 app.put('/api/letter-texts', async (req, res) => {
-  const { body, texts } = lettersBody(req)
+  const { body, texts, adjustRules } = lettersBody(req)
   const adjust: unknown = body.adjustDefault
   if (adjust !== undefined && adjust !== 'none' && adjust !== 'suggestion') return res.status(400).json({ error: 'Die Vorgabe für die Anpassung der Vorauszahlung ist „keine“ oder „Vorschlag“.' })
   // Teil 2: „Anschreiben mitdrucken“ als Vorgabe der Installation; hier gibt es kein „wie die Vorgabe“.
@@ -3237,6 +3251,7 @@ app.put('/api/letter-texts', async (req, res) => {
   // Die Einstellungen auf dem Stand der Datenbank in derselben Transaktion (Nachprüfung zu #692, wie PUT /api/settings).
   await writeData((db) => db.transaction(async (tx) => {
     await saveInstallationLetterTexts(tx, texts)
+    if (adjustRules) await saveInstallationAdjustRules(tx, adjustRules)
     if (!changesSettings) return
     const next = {
       ...await readSettings(tx),
@@ -3250,13 +3265,14 @@ app.put('/api/letter-texts', async (req, res) => {
 })
 
 app.put('/api/properties/:id/letter-texts', async (req, res) => {
-  const { body, texts } = lettersBody(req)
+  const { body, texts, adjustRules } = lettersBody(req)
   // Teil 2: „Anschreiben mitdrucken“ am Objekt, `null` heißt „wie die Vorgabe“; mit den Texten in einer Transaktion.
   const printLetter = Object.hasOwn(body, 'printLetter') ? nullableBoolean(body.printLetter, '„Anschreiben mitdrucken“') : undefined
   await writeData((db) => db.transaction(async (tx) => {
     if (!(await listProperties(tx)).some((p) => p.id === req.params.id)) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
     await savePropertyLetterTexts(tx, req.params.id, texts)
     if (printLetter !== undefined) await savePropertyPrintLetter(tx, req.params.id, printLetter)
+    if (adjustRules) await savePropertyAdjustRules(tx, req.params.id, adjustRules)
   }))
   res.json({ ok: true })
 })

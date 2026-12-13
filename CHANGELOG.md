@@ -67,6 +67,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ersetzt oder übersprungen; ein Fortschritt zeigt, wie weit der Lauf ist, „Speichern abbrechen“ hält ihn an. Auch
   verbunden mit einem Mietfuchs im Heimnetz, die Dateien landen dann auf dem Rechner mit dem Fenster. Im Browser bleibt
   es beim Druckdialog.
+- Anpassung der Vorauszahlung nach Vorgaben ([#947](https://github.com/speedone/mietfuchs/issues/947)): In der Vorlage
+  des Anschreibens legen Sie für alle Objekte und abweichend je Objekt fest, ob der Brief Erhöhungen und Senkungen
+  vorschlägt, ab welchem Betrag im Monat jeweils und auf welchen Schritt der Vorschlag gerundet wird (1, 5, 10, 20 oder
+  50 €). Darunter kündigt er keine Anpassung an; nach § 560 Abs. 4 BGB ist die Anpassung ein Recht, keine Pflicht. Eine
+  Wahl am einzelnen Mieter geht vor, abgeschlossene Anschreiben bleiben, wie sie sind. Ohne Angabe ändert sich nichts.
+  Die Übersicht „Ergebnis je Mieter“ zeigt auf Wunsch nur Guthaben oder nur Nachzahlungen, mit eigener Summe, im Druck
+  und in der Datei.
+
 - Schreiben zur Freigabe der Kaution bei verpfändetem Sparbuch und Bürgschaft
   ([#899](https://github.com/speedone/mietfuchs/issues/899)): Ist bei einem beendeten Mietverhältnis als Form der
   Sicherheit „verpfändetes Sparbuch des Mieters“ oder „Bürgschaft oder Kautionsversicherung“ gewählt, steht im Fenster

@@ -2334,6 +2334,12 @@ export type PrepaymentStepPlan = { items: PrepaymentStepItem[]; errors: string[]
 
 // Was ein Mieter beim Drucken einmalig abweichend festgelegt hat, für diese Abrechnung (#415).
 export type TenancyLetter = { texts: LetterTexts; adjustment: LetterAdjustment | null }
+// #947: Vorgaben der Vorlage für die Anpassung der Vorauszahlung, die gelten, solange am Mieter nichts gewählt ist:
+// Erhöhungen bzw. Senkungen überhaupt vorschlagen, erst ab einer Änderung von mindestens so viel Cent im Monat, und der
+// Schritt, auf den der Vorschlag gerundet wird. Regeln und Vorgaben in shared/adjustRules.ts.
+export type AdjustRules = { raise: boolean; lower: boolean; raiseMinCents: number; lowerMinCents: number; stepCents: number }
+// Eine Ebene (alle Objekte, Objekt): `null` oder fehlend heißt „die Ebene darüber gilt“.
+export type AdjustRulesLayer = { [K in keyof AdjustRules]?: AdjustRules[K] | null }
 // Die Ebenen für das Bearbeiten: Vorgaben von Mietfuchs, die der Installation, die des Objekts.
 export type LetterTemplates = {
   defaults: Record<LetterBlock, string>
@@ -2345,6 +2351,9 @@ export type LetterTemplates = {
   // älterer Server sie nicht kennt; dann wird mitgedruckt.
   printLetter?: boolean
   propertyPrintLetter?: boolean | null
+  // #947: die Vorgaben der Anpassung je Ebene und was für die gefragte Ebene gilt. Optional, weil ein älterer Server sie
+  // nicht kennt; dann gelten die Vorgaben von Mietfuchs.
+  adjustRules?: { installation: AdjustRulesLayer; property: AdjustRulesLayer | null; effective: AdjustRules }
 }
 
 // Teil 2b von #415: Logo und Briefpapier. Die Dateien liegen im Datenordner (`briefpapier/`), Namen vergibt der Server

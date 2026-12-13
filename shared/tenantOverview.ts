@@ -105,8 +105,14 @@ export type OverviewPart = {
   deviation: string | null
 }
 
+// #947: nur Mieter mit Guthaben bzw. mit Nachzahlung; Zeilen ohne Ergebnis (laufend, ausgeglichen, ohne Abrechnung) fallen weg.
+export type OverviewResultFilter = 'credit' | 'backPayment'
+export const OVERVIEW_RESULT_FILTERS: readonly OverviewResultFilter[] = ['credit', 'backPayment']
+
 export type SettlementOverview = {
   scope: 'property' | 'all'
+  // #947: gefiltert nach Guthaben bzw. Nachzahlung; fehlt ohne Filter
+  result?: OverviewResultFilter
   // Das Abrechnungsjahr: das Jahr, in dem der Zeitraum beginnt.
   year: number
   parts: OverviewPart[]

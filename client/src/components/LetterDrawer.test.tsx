@@ -228,3 +228,85 @@ test('#762: Mietverhältnis endet vor dem Monat der Anpassung: Hinweis an der Wa
   expect(text()).not.toMatch(/endet am/)
   expect(text().replace(/ /g, ' ')).toContain('Bisher 45,00 €, neu 60,00 €.')
 })
+
+// #947: Vorgaben der Anpassung in der Vorlage. Der angezeigte Wert jedes Auswahlfelds ist der gespeicherte; am Objekt
+// heißt keine Angabe „wie in der Vorlage“ mit dem geerbten Wert. Gespeichert wird nur, was sich geändert hat.
+function showRules(level: 'installation' | 'property', own: object, onSave: (s: unknown) => void) {
+  render(
+    <UIProvider>
+      <LetterDrawer
+        open
+        level={level}
+        title="Anschreiben"
+        intro=""
+        base={DEFAULT_LETTER_TEXTS}
+        own={{}}
+        values={SAMPLE_LETTER_VALUES}
+        {...(level === 'installation' ? { adjust: { mode: 'suggestion' as const, cents: null } } : {})}
+        rules={{ own, inherited: { raise: true, lower: false, raiseMinCents: 300, lowerMinCents: 0, stepCents: 500 } }}
+        onClose={() => {}}
+        onSave={async (s) => { onSave(s) }}
+      />
+    </UIProvider>,
+  )
+}
+const selectOf = (name: string) => screen.getByRole<HTMLSelectElement>('combobox', { name })
+const shown = (s: HTMLSelectElement) => (s.selectedOptions[0]?.textContent ?? '').replace(/ /g, ' ')
+
+test('#947: alle Objekte: gespeicherte Vorgaben stehen in den Feldern, geänderte werden gespeichert', async () => {
+  const saved: unknown[] = []
+  showRules('installation', { lower: false, stepCents: 1000, raiseMinCents: 500 }, (s) => saved.push(s))
+  expect([selectOf('Erhöhungen vorschlagen').value, shown(selectOf('Erhöhungen vorschlagen'))]).toEqual(['yes', 'Ja'])
+  expect([selectOf('Senkungen vorschlagen').value, shown(selectOf('Senkungen vorschlagen'))]).toEqual(['no', 'Nein'])
+  expect([selectOf('Vorschlag runden auf').value, shown(selectOf('Vorschlag runden auf'))]).toEqual(['1000', '10,00 €'])
+  expect(screen.getByLabelText<HTMLInputElement>(/Erhöhung erst ab/).value).toBe('5,00')
+  expect(screen.getByText(/§ 560 Abs\. 4 BGB.*„kann“/)).toBeTruthy()
+  fireEvent.change(selectOf('Senkungen vorschlagen'), { target: { value: 'yes' } })
+  expect(shown(selectOf('Senkungen vorschlagen'))).toBe('Ja')
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(saved).toHaveLength(1))
+  expect(saved[0]).toMatchObject({ rules: { raise: true, lower: true, raiseMinCents: 500, lowerMinCents: null, stepCents: 1000 } })
+})
+
+test('#947: Objekt: ohne Angabe „wie in der Vorlage“ mit dem geerbten Wert; unverändert wird nichts zu den Vorgaben geschickt', async () => {
+  const saved: unknown[] = []
+  showRules('property', {}, (s) => saved.push(s))
+  expect([selectOf('Erhöhungen vorschlagen').value, shown(selectOf('Erhöhungen vorschlagen'))]).toEqual(['inherit', 'Wie in der Vorlage (ja)'])
+  expect(shown(selectOf('Senkungen vorschlagen'))).toBe('Wie in der Vorlage (nein)')
+  expect([selectOf('Vorschlag runden auf').value, shown(selectOf('Vorschlag runden auf'))]).toEqual(['inherit', 'Wie in der Vorlage (5,00 €)'])
+  expect(screen.getByLabelText<HTMLInputElement>(/Erhöhung erst ab/).placeholder.replace(/ /g, ' ')).toBe('wie in der Vorlage: 3,00 €')
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(saved).toHaveLength(1))
+  expect(saved[0]).not.toHaveProperty('rules')
+})
+
+test('#947: ungültige Schwelle wird gemeldet und nichts gespeichert', async () => {
+  const saved: unknown[] = []
+  showRules('installation', {}, (s) => saved.push(s))
+  fireEvent.change(screen.getByLabelText(/Senkung erst ab/), { target: { value: 'viel' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  expect((await screen.findAllByText(/Senkung erst ab: Geben Sie einen Betrag/)).length).toBeGreaterThan(0)
+  expect(saved).toHaveLength(0)
+})
+
+test('#947: Mieter: hält die Vorlage den Vorschlag zurück, sagt das Fenster warum', () => {
+  render(
+    <UIProvider>
+      <LetterDrawer
+        open
+        level="tenancy"
+        title="Anschreiben"
+        intro=""
+        base={DEFAULT_LETTER_TEXTS}
+        own={{}}
+        values={SAMPLE_LETTER_VALUES}
+        adjust={{ mode: 'none', cents: null, suggestedCents: 10500, own: false, defaultMode: 'none', withheld: 'Die Vorlage schlägt keine Senkungen vor; Test.' }}
+        onClose={() => {}}
+        onSave={async () => {}}
+      />
+    </UIProvider>,
+  )
+  expect(screen.getByText('Die Vorlage schlägt keine Senkungen vor; Test.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('radio', { name: /Vorschlag von Mietfuchs/ }))
+  expect(screen.queryByText('Die Vorlage schlägt keine Senkungen vor; Test.')).toBeNull()
+})

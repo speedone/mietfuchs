@@ -329,6 +329,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   // Zahlungsweg je Mietverhältnis (#945): eine Spalte ohne Bedingung, Baustein `backPaymentDebit` in den drei Tabellen der
   // Texte des Anschreibens (Neubau wie 0107), keine Datenanweisung.
   '0141_zahlungsweg': 'aecb108a0eeb69bc510b1ce6434e364d11856e4d841f942ec90e080dc23e84e9',
+  // Vorgaben der Anpassung der Vorauszahlung (#947): zwei neue Tabellen (alle Objekte, je Objekt), keine Datenanweisung.
+  '0142_anpassung_vorgaben': '4b54a8c9e2c45b4c8730d84b3082f1ccea1ed04623f56ed57c50b14453d7fe5e',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

@@ -183,3 +183,37 @@ test('Fehler an einem Objekt: ein Satz in seinem Teil, die übrigen Objekte steh
   expect(await within(drawer).findByText(/Abrechnung „Haus Zwei“ \(2025\): kaputt/)).toBeTruthy()
   expect(within(drawer).getByRole('table', { name: 'Ergebnis je Mieter, Haus Eins' })).toBeTruthy()
 })
+
+// #947 Punkt 3: Guthaben und Nachzahlung getrennt. Die Auswahl zeigt, was gefragt ist, und fragt den Server danach; Druck
+// und Datei folgen ihr.
+test('#947: „Zeigen“ filtert auf Guthaben oder Nachzahlungen; angezeigter Wert, Route, Titel und Datei folgen der Wahl', async () => {
+  const created = vi.fn(() => 'blob:x')
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() }))
+  const fetchBefore = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const u = String(url)
+    if (u.includes('format=csv')) return (asked.push(u), new Response('﻿Objekt;Mieter\r\n', { status: 200 }))
+    if (u.includes('result=credit')) {
+      asked.push(u)
+      const o = overview('property', [part('Haus Eins', [], { state: DRAFT })])
+      return new Response(JSON.stringify({ ...o, result: 'credit' }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    return fetchBefore(url, init)
+  })
+  renderEntry()
+  fireEvent.click(await screen.findByRole('button', { name: 'Ergebnis je Mieter ansehen' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Ergebnis je Mieter' })
+  await within(drawer).findByRole('table', { name: 'Ergebnis je Mieter, Haus Eins' })
+  const select = within(drawer).getByRole<HTMLSelectElement>('combobox', { name: 'Zeigen' })
+  expect(select.value).toBe('all')
+  expect(select.selectedOptions[0]?.textContent).toBe('Alle Mieter')
+  fireEvent.change(select, { target: { value: 'credit' } })
+  await within(drawer).findByText(/hat im Zeitraum 2025 kein Mieter ein Guthaben/)
+  expect(select.value).toBe('credit')
+  expect(select.selectedOptions[0]?.textContent).toBe('Nur Guthaben')
+  expect(asked.at(-1)).toMatch(/scope=property&period=2025&result=credit&property=p1$/)
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Als CSV exportieren' }))
+  await waitFor(() => expect(created).toHaveBeenCalled())
+  expect(asked.at(-1)).toMatch(/scope=property&period=2025&format=csv&result=credit&property=p1$/)
+})
