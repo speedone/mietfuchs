@@ -9,7 +9,7 @@ import { servesUnit } from '../../shared/heatingPeriod.ts'
 import type { Problem } from './formProblems'
 import { andList } from '../../shared/wording.ts'
 import { UNIT_KIND_LABELS, UNIT_KINDS } from '../../shared/unitKind.ts'
-import { FLAT_WORD, accusative, atDative, capital, dative, genitive, itDative, its, nominative, unitWordOf, type UnitWord } from './unitWord'
+import { FLAT_WORD, accusative, atDative, capital, dative, genitive, itDative, its, located, nominative, unitWordOf, type UnitWord } from './unitWord'
 
 export type UnitForm = {
   id?: string
@@ -96,10 +96,13 @@ export function buildUnitBody(form: UnitForm, savedPropertyId?: string): UnitBui
   // Flächenschlüssel dann nicht mit. Ein leeres Feld ist keine Angabe und bleibt ein Fehler.
   // Alle Angaben auf einmal, je mit Feld (#346, Schritt 3); vorher ein Sammelsatz für Name und Fläche.
   const problems: Problem<UnitField>[] = []
-  if (!form.name.trim()) problems.push({ field: 'name', short: 'Name fehlt', text: `${unitWordOf(form.kind || null).noun}: Geben Sie einen Namen ein, etwa „OG links“.` })
+  // #881: Wort und Namensbeispiel nach der gewählten Art (Durchsicht K4), die Fläche wie das Feld (S4, `areaLabelOf`).
+  const example = form.kind === 'stellplatz' ? 'Stellplatz 3' : form.kind === 'lager' ? 'Keller 2' : 'OG links'
+  if (!form.name.trim()) problems.push({ field: 'name', short: 'Name fehlt', text: `${unitWordOf(form.kind || null).noun}: Geben Sie einen Namen ein, etwa „${example}“.` })
   const area = parseNumberDe(form.areaM2) ?? NaN
-  if (!form.areaM2.trim()) problems.push({ field: 'areaM2', short: 'Wohnfläche fehlt', text: 'Wohnfläche: Geben Sie die Fläche in m² ein, 0 für Garage, Stellplatz oder Lager.' })
-  else if (!Number.isFinite(area) || area < 0) problems.push({ field: 'areaM2', short: 'Keine Fläche', text: 'Wohnfläche: Geben Sie die Fläche als Zahl ein, etwa 85,5; 0 für Garage, Stellplatz oder Lager.' })
+  const areaWord = areaLabelOf(form.kind).replace(' (m²)', '')
+  if (!form.areaM2.trim()) problems.push({ field: 'areaM2', short: `${areaWord} fehlt`, text: `${areaWord}: Geben Sie die Fläche in m² ein, 0 für Garage, Stellplatz oder Lager.` })
+  else if (!Number.isFinite(area) || area < 0) problems.push({ field: 'areaM2', short: 'Keine Fläche', text: `${areaWord}: Geben Sie die Fläche als Zahl ein, etwa 85,5; 0 für Garage, Stellplatz oder Lager.` })
   const rooms = form.rooms.trim() ? (parseNumberDe(form.rooms) ?? NaN) : null
   if (rooms !== null && (!Number.isFinite(rooms) || rooms <= 0)) {
     problems.push({ field: 'rooms', short: 'Keine Zahl', text: 'Zimmerzahl bitte als Zahl angeben (oder leer lassen).' })
@@ -323,15 +326,16 @@ export function unitDeleteMessage(deps: UnitDependents | null, more?: { depositE
 // Rechnungen einer Etagenheizung sperren das Löschen der Wohnung (Integrationsdurchsicht S1, Regel in
 // server/src/db/repository.ts). Die Oberfläche sagt es, bevor sie fragt, statt erst „Löschen“ anzubieten.
 export function unitDeleteBlocked(deps: UnitDependents | null, w: UnitWord = FLAT_WORD): string | null {
-  const parts = [roomsBlocked(deps?.rooms ?? 0), fuelBlocked(deps?.fuelDeliveries ?? 0, w)].filter((t) => t !== null)
+  const parts = [roomsBlocked(deps?.rooms ?? 0, w), fuelBlocked(deps?.fuelDeliveries ?? 0, w)].filter((t) => t !== null)
   return parts.length > 0 ? parts.join(' ') : null
 }
 
 // Zimmer sperren das Löschen der Wohnung (#573, Satz des Servers in server/src/db/rooms.ts: 409).
-function roomsBlocked(n: number): string | null {
+// #881 (Durchsicht S3): dasselbe Wort wie die Sperre durch die Etagenheizung daneben.
+function roomsBlocked(n: number, w: UnitWord): string | null {
   if (n === 0) return null
-  return `In der Wohnung ${n === 1 ? 'liegt 1 Zimmer' : `liegen ${n} Zimmer`}. ` +
-    'Löschen oder lösen Sie zuerst die Zimmer, damit keines ohne Wohnung zurückbleibt; dann lässt sich die Wohnung löschen.'
+  return `${capital(located(w))} ${n === 1 ? 'liegt 1 Zimmer' : `liegen ${n} Zimmer`}. ` +
+    `Löschen oder lösen Sie zuerst die Zimmer, damit keines ohne ${w.noun} zurückbleibt; dann lässt sich ${nominative(w)} löschen.`
 }
 
 function fuelBlocked(n: number, w: UnitWord): string | null {

@@ -532,7 +532,7 @@ describe('#881: Einheit nach ihrer Art', () => {
     const problems = (kind: UnitForm['kind']) => { const r = buildUnitBody({ ...EMPTY_UNIT_FORM, areaM2: '0', kind }); return 'problems' in r ? r.problems : [] }
     expect(problems('').find((p) => p.field === 'name')?.text).toBe('Wohnung: Geben Sie einen Namen ein, etwa „OG links“.')
     expect(problems('gewerbe').find((p) => p.field === 'name')?.text).toBe('Gewerbeeinheit: Geben Sie einen Namen ein, etwa „OG links“.')
-    expect(problems('stellplatz').find((p) => p.field === 'name')?.text).toBe('Stellplatz: Geben Sie einen Namen ein, etwa „OG links“.')
+    expect(problems('stellplatz').find((p) => p.field === 'name')?.text).toBe('Stellplatz: Geben Sie einen Namen ein, etwa „Stellplatz 3“.')
   })
   test('Löschfrage nach Art', () => {
     const s = unitWordOf('stellplatz')
@@ -556,5 +556,26 @@ describe('#881: Einheit nach ihrer Art', () => {
       'Zähler, Kostenpositionen und Heizanlage gehören zum bisherigen Objekt. Hängt daran noch etwas, oder nennt eine abgeschlossene Abrechnung den Stellplatz, lehnt Mietfuchs den Wechsel mit Begründung ab, und es wird nichts gespeichert.')
     expect(unitMoveQuestion({ name: 'L', from: 'a', to: 'b', tenancies: 2 }, props, unitWordOf('lager'))?.message).toMatch(/^Das Lager wechselt .* Mit ihm wandern seine Angaben \(Fläche, Nutzung, Anschlüsse\) und seine 2 Mietverhältnisse/)
     expect(unitMoveQuestion({ name: 'W', from: 'a', to: 'b', tenancies: 0 }, props)?.message).toMatch(/^Die Wohnung wechselt von „A“ nach „B“\. Mit ihr wandern ihre Angaben \(Fläche, Nutzung, Anschlüsse\)\. /)
+  })
+})
+
+// #881, Durchsicht S3, S4, K4
+describe('#881: Durchsicht der Einheit nach Art', () => {
+  const none = { tenancies: 0, meters: 0, readings: 0, payments: 0, costItemLinks: 0, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, documentsKeptAnyway: 0, equipment: 0, reminders: 0, works: 0, damages: 0 }
+  test('S3: Zimmer und Etagenheizung sperren mit demselben Wort', () => {
+    expect(unitDeleteBlocked({ ...none, rooms: 2, fuelDeliveries: 1 }, unitWordOf('gewerbe'))).toBe(
+      'In der Gewerbeeinheit liegen 2 Zimmer. Löschen oder lösen Sie zuerst die Zimmer, damit keines ohne Gewerbeeinheit zurückbleibt; dann lässt sich die Gewerbeeinheit löschen. ' +
+      'An der Gewerbeeinheit hängt 1 Rechnung der Etagenheizung. Sie belegt Brennstoffkosten und CO₂-Aufteilung und bleibt deshalb; die Gewerbeeinheit lässt sich erst löschen, wenn Sie die Rechnung auf der Seite Heizkosten unter „Lieferungen“ gelöscht haben.')
+    expect(unitDeleteBlocked({ ...none, rooms: 1 })).toBe('In der Wohnung liegt 1 Zimmer. Löschen oder lösen Sie zuerst die Zimmer, damit keines ohne Wohnung zurückbleibt; dann lässt sich die Wohnung löschen.')
+  })
+  const problems = (patch: Partial<UnitForm>) => { const r = buildUnitBody({ ...EMPTY_UNIT_FORM, ...patch }); return 'problems' in r ? r.problems : [] }
+  test('S4: die Flächenmeldung heißt wie das Feld', () => {
+    expect(problems({ name: 'Laden', kind: 'gewerbe' }).find((p) => p.field === 'areaM2')).toEqual({ field: 'areaM2', short: 'Nutzfläche fehlt', text: 'Nutzfläche: Geben Sie die Fläche in m² ein, 0 für Garage, Stellplatz oder Lager.' })
+    expect(problems({ name: 'Laden', kind: 'gewerbe', areaM2: 'x' }).find((p) => p.field === 'areaM2')?.text).toBe('Nutzfläche: Geben Sie die Fläche als Zahl ein, etwa 85,5; 0 für Garage, Stellplatz oder Lager.')
+    expect(problems({ name: 'OG' }).find((p) => p.field === 'areaM2')).toEqual({ field: 'areaM2', short: 'Wohnfläche fehlt', text: 'Wohnfläche: Geben Sie die Fläche in m² ein, 0 für Garage, Stellplatz oder Lager.' })
+  })
+  test('K4: das Namensbeispiel passt zur Art', () => {
+    expect(problems({ kind: 'stellplatz', areaM2: '0' }).find((p) => p.field === 'name')?.text).toBe('Stellplatz: Geben Sie einen Namen ein, etwa „Stellplatz 3“.')
+    expect(problems({ kind: 'lager', areaM2: '0' }).find((p) => p.field === 'name')?.text).toBe('Lager: Geben Sie einen Namen ein, etwa „Keller 2“.')
   })
 })
