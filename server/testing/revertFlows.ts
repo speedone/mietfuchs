@@ -431,6 +431,18 @@ export const STEPS: readonly Step[] = [
       if (documentTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/documents/${created.id}`)
     },
   },
+  // Schreiben zur Freigabe der Kaution (#899): ein beendetes Mietverhältnis bekommt die Form verpfändetes Sparbuch, der
+  // Versand wird vermerkt (legt einen Eintrag „von Mietfuchs“ in den Unterlagen an). Wie die Dokumente ohne Zug aus
+  // `ctx.rng` und nur im festen Teil (`fixedOnly`).
+  {
+    name: 'Kaution: Schreiben zur Freigabe vermerken', routes: ['PUT /api/tenancies/:id', 'POST /api/tenancies/:id/deposit-release'], fixedOnly: true,
+    run: async (ctx) => {
+      const t = ctx.tenancies.find((x) => typeof x.end === 'string' && x.end <= '2025-12-31')
+      if (!t) return
+      await send(ctx.s, 'PUT', `/api/tenancies/${t.id}`, { depositForm: 'pledged' })
+      await send(ctx.s, 'POST', `/api/tenancies/${t.id}/deposit-release`)
+    },
+  },
   // Eigene Ordner der Unterlagen (#802): Ordner am Mietverhältnis, Unterordner, eine Notiz hinein, den Ordner mit
   // Rückfrage an die Wohnung verschieben, umbenennen, den Unterordner löschen; dazu ein Beleg an einer Position in einen
   // Ordner des Hauses. Wie die Dokumente ohne Zug aus `ctx.rng` und nur im festen Teil (`fixedOnly`).
