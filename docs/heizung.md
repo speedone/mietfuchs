@@ -998,7 +998,7 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   (Zeitraum, Verweis, Verteilung; Fehlendes ausdrücklich geleert); Notiz und Beleg bleiben. Eine eingetragene
   enthaltene Steuer an Abzug und Betriebsstrom rechnet im Verhältnis neuer zu alter Betrag mit (`scaleInputVat`, je
   Satz, Rest-Cent über `largestRemainder`), sodass beide entgegengesetzt gleich bleiben; ohne Angabe bleibt sie leer
-  (Integrationsdurchsicht Geld). **Schlüssel und Ziel des Betriebsstroms übernimmt das Ändern nicht neu** (sie stammen beim Anlegen aus der Brennstoffposition bzw. der
+  (Integrationsdurchsicht Geld). Wechselt das Ändern die Stromrechnung, wird sie an beiden geleert und neu abgefragt. **Schlüssel und Ziel des Betriebsstroms übernimmt das Ändern nicht neu** (sie stammen beim Anlegen aus der Brennstoffposition bzw. der
   Warmwasserbereitung und bleiben, wie sie stehen). Beim Messdienst bleibt „gemeldet“/„nicht gemeldet“ am Abzug, wie der
   Vermieter es gewählt hat (nur eine fehlende Angabe wird „gemeldet“), und die Beschreibung trägt „, an Messdienst
   gemeldet“ nur passend dazu (Durchsicht S1; die Steuer rechnet einen nicht gemeldeten hinzu). 400, wenn der Abzug keine

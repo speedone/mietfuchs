@@ -396,7 +396,10 @@ export async function bookOperatingPower(db: Database, plantId: string, body: un
       // Integrationsdurchsicht Geld: Eine eingetragene enthaltene Steuer rechnet im Verhältnis neuer zu alter Betrag mit
       // (`scaleInputVat`); sonst wanderte für den Mieter mit Umsatzsteuer Netto zwischen Allgemeinstrom und Heizung, und
       // ein kleinerer Betrag als die alte Steuer würde abgelehnt. Ohne Angabe bleibt sie leer.
-      const vatFor = (c: CostItem, cents: number) => (c.inputVatCents == null ? {} : scaleInputVat({ inputVatCents: c.inputVatCents, inputVatByRate: c.inputVatByRate ?? null }, c.amountCents, cents))
+      // Hängt das Ändern den Abzug an eine andere Stromrechnung, sagt das Verhältnis der alten nichts über die Steuer der
+      // neuen: Dann wird sie an beiden Positionen geleert, und der Hinweis fragt sie neu ab.
+      const otherBill = target.deduction.operatingPowerGeneralId != null && target.deduction.operatingPowerGeneralId !== general.id
+      const vatFor = (c: CostItem, cents: number) => (c.inputVatCents == null ? {} : otherBill ? { inputVatCents: null, inputVatByRate: null } : scaleInputVat({ inputVatCents: c.inputVatCents, inputVatByRate: c.inputVatByRate ?? null }, c.amountCents, cents))
       if (heatingBody && target.heating) {
         await patchCostItemIn(tx, target.heating, {
           amountCents: share.cents, description: heatingBody.description, operatingPowerBasis, ...(spansTwoYears(h) ? { taxYear } : {}),

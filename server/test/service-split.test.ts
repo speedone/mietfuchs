@@ -3,7 +3,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { baseDescription, deriveSourceParts, splitByService, splitDeductionsAlike, splitPoolsByDays, type ServicePart } from '../src/serviceSplit.ts'
+import { baseDescription, deriveSourceParts, scaleInputVat, splitByService, splitDeductionsAlike, splitPoolsByDays, type ServicePart } from '../src/serviceSplit.ts'
 import type { PeriodRules } from '../../shared/types.ts'
 import { periodsBetween, formatDayRange } from '../../shared/period.ts'
 import { largestRemainder } from '../src/calc.ts'
@@ -284,4 +284,11 @@ test('splitPoolsByDays: ein Jahr bekommt kein Geld in einem Zeitraum ohne seine 
   ]
   const out = splitPoolsByDays(whole, pools, 'q') ?? assert.fail('keine Teilung')
   assert.deepEqual(out.map((parts) => parts.filter((p) => p.amountCents !== 0).map((p) => [p.period.key, p.amountCents])), [[['2025-01', 20000]], [['2025-07', 30000]]])
+})
+
+// Durchsicht der Nachbesserung #891, K1: Der Faktor vor der Multiplikation rundete einen exakten halben Cent teils ab
+// (7 × 61 / 14 = 30,5 ergab 30). Gerechnet wird ganzzahlig, dann geteilt.
+test('scaleInputVat: ein exakter halber Cent rundet auf, vom Vorzeichen unabhängig', () => {
+  assert.equal(scaleInputVat({ inputVatCents: 7, inputVatByRate: null }, 14, 61).inputVatCents, 31)
+  assert.equal(scaleInputVat({ inputVatCents: -7, inputVatByRate: null }, -14, -61).inputVatCents, -31)
 })

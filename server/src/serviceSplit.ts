@@ -259,8 +259,8 @@ export function splitInputVatParts(vat: InputVatPart, partAmounts: readonly numb
 export function scaleInputVat(vat: InputVatPart, fromCents: number, toCents: number): InputVatPart {
   const cents = vat.inputVatCents
   if (cents === null || fromCents === 0) return vat
-  const factor = Math.abs(toCents) / Math.abs(fromCents)
-  const scaled = (n: number): number => Math.sign(n) * Math.round(Math.abs(n) * factor) || 0
+  // Ganzzahlig multiplizieren, dann teilen: Ein Faktor vorab rundete einen exakten halben Cent teils ab (7 × 61 / 14).
+  const scaled = (n: number): number => Math.sign(n) * Math.round((Math.abs(n) * Math.abs(toCents)) / Math.abs(fromCents)) || 0
   const sign = cents < 0 ? -1 : 1
   const abs = Math.abs(scaled(cents))
   const rates = vat.inputVatByRate

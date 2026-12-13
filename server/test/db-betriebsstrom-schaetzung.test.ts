@@ -408,3 +408,14 @@ test('Integrationsdurchsicht Geld: ohne eingetragene Steuer bleibt sie beim Änd
     assert.deepEqual(await steuer(opened, erst.deduction.id), [-35700, undefined, undefined])
   })
 })
+
+// Durchsicht der Nachbesserung, K3: Hängt das Ändern den Abzug an eine andere Stromrechnung, sagt das Verhältnis der alten
+// Rechnung nichts über die Steuer der neuen. Sie wird geleert, der Hinweis fragt sie neu ab.
+test('Durchsicht K3: Ändern auf eine andere Stromrechnung leert die enthaltene Steuer an Abzug und Betriebsstrom', async () => {
+  await withDatabase(async (opened) => {
+    const { abzug, bs } = await mitSteuer(opened)
+    await opened.write((db) => bookOperatingPower(db, 'hp', { period: '2025-01', generalItemId: 'strom25', ownCents: 11900, basis: 'y', replace: abzug }, ids))
+    assert.deepEqual(await steuer(opened, abzug), [-11900, undefined, undefined])
+    assert.deepEqual(await steuer(opened, bs), [11900, undefined, undefined])
+  })
+})
