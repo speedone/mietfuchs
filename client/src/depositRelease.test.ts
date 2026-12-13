@@ -1,7 +1,7 @@
 // Das Schreiben zur Freigabe der Kaution (#899) bei verpfändetem Sparbuch oder Bürgschaft: Briefkopf wie der Brief zur
 // Kaution, Betreff je Form, vollständige Freigabe ohne Einbehalt, sonst nur über den Teil, der den Einbehalt übersteigt.
 import { expect, test } from 'vitest'
-import { depositReleaseView } from './depositRelease'
+import { DEPOSIT_RELEASE_HOLD_HINT, depositReleaseView } from './depositRelease'
 
 const flat = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ')
 const LANDLORD = { landlordName: 'Petra Vermieterin', landlordAddress: 'Gartenweg 3, 54321 Beispielstadt', landlordContact: '' }
@@ -33,9 +33,9 @@ test('Sparbuch mit Einbehalt: Freigabe nur über den Betrag hinaus, Betrag und G
   const v = view({ depositForm: 'pledged', depositHoldCents: 30000, depositHoldNote: 'Nebenkosten 2025' })
   expect(v.subject).toMatch(/^Kaution: Teilfreigabe des verpfändeten Sparbuchs/)
   const t = text(v)
-  expect(t).toContain('wird hiermit aufgegeben, soweit es den nachstehend zurückbehaltenen Betrag übersteigt.')
+  // Durchsicht S1: der Betrag steht im Satz der Erklärung selbst, nicht nur in der Zeile darunter.
+  expect(t).toContain('Das Pfandrecht an dem Sparbuch, das Sie als Kaution verpfändet haben, wird hiermit aufgegeben, soweit das Guthaben 300,00 € übersteigt; in Höhe von 300,00 € bleibt es bestehen.')
   expect(t).toContain('Zurückbehalten: 300,00 € (Nebenkosten 2025)')
-  expect(t).toContain('In dieser Höhe bleibt das Sparbuch vorerst verpfändet')
   expect(t).not.toContain('das Sparbuch ist freigegeben')
 })
 
@@ -52,8 +52,15 @@ test('Bürgschaft mit Einbehalt: höchstens der Betrag, die Urkunde bleibt bis z
   const v = view({ depositForm: 'guarantee', depositHoldCents: 30000, depositHoldNote: 'Nebenkosten 2025' })
   expect(v.subject).toMatch(/^Kaution: Bürgschaft: Begrenzung und spätere Rückgabe/)
   const t = text(v)
-  expect(t).toContain('wird höchstens noch der nachstehend zurückbehaltene Betrag geltend gemacht.')
+  expect(t).toContain('Aus der Bürgschaft, die Sie als Kaution gestellt haben, werden höchstens noch 300,00 € geltend gemacht.')
   expect(t).toContain('Zurückbehalten: 300,00 € (Nebenkosten 2025)')
   expect(t).toContain('Die Bürgschaftsurkunde bleibt bis dahin beim Vermieter und geht danach an den Bürgen zurück')
   expect(t).not.toContain('keine Ansprüche mehr')
+})
+
+// Durchsicht S2: der Hinweis am Feld sagt, wofür der Bundesgerichtshof entschieden hat und was Mietfuchs annimmt.
+test('Hinweis zum Einbehalt: entschieden für eine Kaution in Geld, für Sparbuch und Bürgschaft angenommen', () => {
+  expect(DEPOSIT_RELEASE_HOLD_HINT).toContain('VIII ZR 71/05')
+  expect(DEPOSIT_RELEASE_HOLD_HINT).toMatch(/für eine Kaution in Geld entschieden/)
+  expect(DEPOSIT_RELEASE_HOLD_HINT).toMatch(/ebenso für Sparbuch und Bürgschaft gilt, nimmt Mietfuchs an/)
 })

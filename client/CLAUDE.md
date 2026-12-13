@@ -1207,7 +1207,7 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   [depositRelease.ts](src/depositRelease.ts), `DepositReleaseSheet`/`DepositReleasePrint`): bei `pledged`/`guarantee` ab
   dem Mietende eine eigene Region im Fenster mit Einbehalt (nur, wenn die Aufstellung ihn nicht schon zeigt), Druck
   (Dateiname „Freigabe der Kaution {Mieter}“, dasselbe Blatt `print-deposit`) und „Als versendet vermerken …“; ein
-  ungespeicherter Einbehalt sperrt beides mit Satz. `generatedTarget` führt einen Eintrag mit `#kaution` in das Fenster
+  ungespeicherter Einbehalt sperrt beides mit Satz (`holdUnsavedOf`: geprüft gegen die gespeicherten Cent und den Grund, nicht gegen den Text im Feld). Druckbreite: Fall `kaution-freigabe` (eigenes Haus „Freigabeweg 9“; `kaution` bleibt eine Kaution in Geld). `generatedTarget` führt einen Eintrag mit `#kaution` in das Fenster
   „Kaution“. Vorschau und Mitteilung beim Einlesen
   eines Kontoauszugs bauen `importPreviewText`/`importDoneText` (bankView.ts) aus `summary`, nie aus dem Satz des
   Servers: eingelesen, nichts gebucht, weiter unter „Offene Umsätze“.

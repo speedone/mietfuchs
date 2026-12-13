@@ -738,3 +738,16 @@ test('Freigabe der Kaution: Vermerk legt das Schreiben als Dokument ab, nur bei 
 
   assert.equal((await send(s, 'POST', '/api/tenancies/gibt-es-nicht/deposit-release', {})).status, 404)
 }))
+
+// #899, Durchsicht K5: Der Vermerk prüft das gewählte Objekt wie jede Route unter /api/tenancies/:id (RECORD_ROUTES).
+test('Freigabe der Kaution: mit einem fremden Objekt in ?property= wird nichts abgelegt', () => withEnv({ NKA_TEST_TODAY: '2026-01-15' }, async (s) => {
+  const { tenancy } = await stock(s)
+  await s.api<Tenancy>(`/api/tenancies/${tenancy.id}`, { method: 'PUT', body: JSON.stringify({ end: '2025-12-31', depositForm: 'pledged' }) })
+  const b = await post<{ id: string }>(s, '/api/properties', { name: 'Zweites Haus' })
+  const res = await send(s, 'POST', `/api/tenancies/${tenancy.id}/deposit-release?property=${b.id}`, {})
+  assert.equal(res.status, 409)
+  assert.match(await errorFrom(res), /Zweites Haus/)
+  const docs = await s.api<StoredDocument[]>(`/api/documents?tenancy=${tenancy.id}&property=objekt-1`)
+  assert.deepEqual(docs.filter((d) => d.generatedRef !== null), [])
+  assert.equal((await send(s, 'POST', `/api/tenancies/${tenancy.id}/deposit-release?property=objekt-1`, {})).status, 201)
+}))

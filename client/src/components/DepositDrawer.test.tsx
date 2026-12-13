@@ -545,3 +545,36 @@ test('#899: Sparbuch mit Buchungen: Aufstellung und Freigabe, das Feld Einbehalt
   expect(within(drawer).getByRole('region', { name: 'Freigabe des Sparbuchs' })).toBeTruthy()
   expect(within(drawer).getAllByLabelText(/^Einbehalt €/)).toHaveLength(1)
 })
+
+// Durchsicht M1: „300“ ist gespeichert „300,00“, ein Grund mit Leerzeichen am Ende gespeichert ohne. Danach ist nichts
+// mehr ungespeichert, auch wenn die Seite das Fenster mit dem gespeicherten Mietverhältnis neu zeichnet (ohne `key`).
+test('#899: nach „Einbehalt speichern“ mit „300“ sind Druck und Vermerk frei', async () => {
+  const saved: Tenancy = { ...PLEDGED_MOVED, depositHoldCents: 30000, depositHoldNote: 'Nebenkosten 2025' }
+  reply = { status: 200, body: saved }
+  const onChanged = vi.fn()
+  const el = (t: Tenancy) => <UIProvider><DepositDrawer tenancy={t} entries={[]} info={INFO} {...LETTER} onChanged={onChanged} onClose={vi.fn()} /></UIProvider>
+  const { rerender } = render(el(PLEDGED_MOVED))
+  const section = () => screen.getByRole('region', { name: 'Freigabe des Sparbuchs' })
+  fireEvent.change(within(section()).getByLabelText(/^Einbehalt €/), { target: { value: '300' } })
+  fireEvent.change(within(section()).getByLabelText(/^Grund/), { target: { value: 'Nebenkosten 2025 ' } })
+  fireEvent.click(within(section()).getByRole('button', { name: 'Einbehalt speichern' }))
+  await waitFor(() => expect(onChanged).toHaveBeenCalled())
+  rerender(el(saved))
+  const printBtn = within(section()).getByRole('button', { name: 'Schreiben zur Freigabe drucken' })
+  expect(printBtn instanceof HTMLButtonElement && printBtn.disabled).toBe(false)
+  expect(flat(section())).not.toContain('Speichern Sie zuerst den Einbehalt')
+})
+
+test('#899: Sparbuch: das Fenster sagt, es mit dem Schreiben zurückzugeben, und „kein Geld“ steht nur einmal', () => {
+  const { drawer } = openRelease(PLEDGED_MOVED)
+  expect(flat(within(drawer).getByRole('region', { name: 'Freigabe des Sparbuchs' }))).toContain('Liegt das Sparbuch bei Ihnen, geben Sie es mit dem Schreiben zurück.')
+  expect(flat(drawer).match(/kein Geld/g)).toHaveLength(1)
+})
+
+test('#899: Status „zurückgezahlt“: das Schreiben braucht es nur, wenn es noch nicht verschickt ist', () => {
+  const { drawer } = openRelease({ ...PLEDGED_MOVED, depositStatus: 'zurückgezahlt' })
+  expect(flat(within(drawer).getByRole('region', { name: 'Freigabe des Sparbuchs' }))).toContain('Das Schreiben brauchen Sie nur, wenn Sie es noch nicht verschickt haben.')
+  cleanup()
+  const { drawer: open } = openRelease(PLEDGED_MOVED)
+  expect(flat(open)).not.toContain('noch nicht verschickt')
+})

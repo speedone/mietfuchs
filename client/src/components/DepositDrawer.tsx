@@ -9,7 +9,7 @@ import {
   holdBody, holdFormOf, rentBeyondOpen, signedCents, withKind, type DepositField, type DepositHoldField, appliedDuringTenancy, APPLIED_DURING_TENANCY_TEXT, DEPOSIT_DEADLINE_TEXT } from '../depositForm'
 import { DEPOSIT_SENDER_MISSING_TEXT, depositLetterView, depositSenderMissing } from '../depositLetter'
 import { depositSettlement } from '../depositSettlement'
-import { DEPOSIT_RELEASE_HEADINGS, DEPOSIT_RELEASE_HOLD_HINT, DEPOSIT_RELEASE_HOLD_UNSAVED, DEPOSIT_RELEASE_TEXTS, depositReleaseView } from '../depositRelease'
+import { DEPOSIT_RELEASE_DONE_TEXT, DEPOSIT_RELEASE_HEADINGS, DEPOSIT_RELEASE_HOLD_HINT, DEPOSIT_RELEASE_HOLD_UNSAVED, DEPOSIT_RELEASE_TEXTS, depositReleaseView, holdUnsavedOf } from '../depositRelease'
 import { effectiveLandlord } from '../landlord'
 import { asLetterDesigns, browserLinesNote, canPagePaper, logoPrintNote, pageEdges, printDesign, type LogoSpace } from '../letterDesignView'
 import { withProperty } from '../property'
@@ -67,8 +67,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, property =
   // Einbehalt trägt es aus dem Mietverhältnis; steht sein Feld schon in der Aufstellung, nicht noch einmal.
   const releaseForm = depositReleaseForm(tenancy, localToday())
   const [printingRelease, setPrintingRelease] = useState(false)
-  const savedHoldForm = holdFormOf(tenancy)
-  const holdUnsaved = hold.amount !== savedHoldForm.amount || hold.note !== savedHoldForm.note
+  const holdUnsaved = holdUnsavedOf(hold, tenancy)
   // Gedruckt wird ein Brief (DepositLetter.tsx, Text in depositLetter.ts). Ohne Namen des Vermieters warnt die Aufstellung
   // nur, und nicht, wenn ein Briefpapier den Absender trägt. Das fragt das Fenster beim Öffnen (wie das der Mieterhöhung);
   // bis zur Antwort gilt das Briefpapier als vorhanden, damit die Warnung nicht kurz aufblinkt. Es zählt, was dieser
@@ -130,6 +129,9 @@ export default function DepositDrawer({ tenancy, entries, info, unit, property =
     }
     try {
       await api(withProperty(`/api/tenancies/${tenancy.id}`, propertyId), { method: 'PUT', body: JSON.stringify(result.body) })
+      // Durchsicht M1: Das Feld zeigt danach den gespeicherten Stand („300“ wird „300,00“). Die Seite zeichnet das Fenster
+      // ohne `key` neu, sonst bliebe die rohe Eingabe stehen.
+      setHold(holdFormOf({ depositHoldCents: result.body.depositHoldCents ?? undefined, depositHoldNote: result.body.depositHoldNote ?? undefined }))
       holdErrors.set('')
       toast('Einbehalt gespeichert.')
       // Wie nach dem Anlegen: Der gespeicherte Stand ist der neue Ausgangsstand, „Schließen“ fragt nicht nach. Nicht, wenn
@@ -270,6 +272,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, property =
         <section aria-label={DEPOSIT_RELEASE_HEADINGS[releaseForm]} className="field-group" ref={releaseSection}>
           <h3>{DEPOSIT_RELEASE_HEADINGS[releaseForm]}</h3>
           <p className="muted m-0">{DEPOSIT_RELEASE_TEXTS[releaseForm]}</p>
+          {state.status === 'zurückgezahlt' && <p className="muted m-0">{DEPOSIT_RELEASE_DONE_TEXT}</p>}
           {!holdShown && (
             <>
               <ErrorSummary errors={holdErrors} />
