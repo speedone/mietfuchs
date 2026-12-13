@@ -2201,6 +2201,36 @@ aufklappbar und `no-print` ([CalcSteps.tsx](../../client/src/components/CalcStep
 abgeschlossene Abrechnung ohne Schritte wird nicht nachgerechnet (`stepsOf`). Die Regression des
 Umstiegs nimmt `steps` aus.
 
+## Positionen gleicher Kostenart zusammenfassen (#946)
+
+Schalter am Objekt (`Property.combineSameCategory`, nur `true` zählt, kommt über den Schnappschuss in die Rechnung).
+**Am Objekt, nicht in den Druckeinstellungen**: Er ändert den Inhalt der Aufstellung, gilt je Haus (viele kleine Rechnungen
+hat das eine, nicht das andere) und friert mit dem Abschluss ein; die Druckeinstellungen gelten für die Installation und
+frieren nie ein. Gerechnet in calc.ts, zusammengesetzt in [combineRows.ts](combineRows.ts):
+
+- **`st.rows` bleibt unberührt**; die Aufstellung steht daneben in `Statement.combinedRows`, nur wenn der Schalter an ist
+  und mindestens zwei Zeilen zusammenkommen (sonst fehlt das Feld, die Goldens bleiben wortgleich). Rechenweg (je Position
+  unter der Zeile, `parts` in CalcSteps.tsx), Kontrollansicht, Belegmappe, § 35a EStG, Steuer, Exporte und die Invarianten
+  lesen weiter `rows`.
+- **Zusammen nur, was sich allein im Betrag unterscheidet**: gleiche Bezeichnung der Kostenart (`categoryLabelOf`),
+  Schlüssel, `keyLabel`, `basisText` und Verteilung. Die Verteilung (`combineSignatures`, eine `WeakMap` an der Zeile)
+  entsteht bei der Verteilung einer Position aus Schlüssel und den genauen Anteilen aller Empfänger samt Vermieter und
+  Grund (Teilnehmer, Gesamtmenge, Tage des Mieters, Leerstand, Hauswart, nicht vereinbart), dazu der Leistungszeitraum.
+  Nie zusammengefasst: Zeilen mit `kind`, Überträge, Gemeinschaft (`external`), Einzelbeträge (`amounts`), eigene
+  Heizkostenabrechnung, Beträge 0, ein Leistungszeitraum über den Abrechnungszeitraum hinaus oder außerhalb (Rn. 17:
+  „in den Abrechnungszeitraum fallende“ Rechnungen) und die Kostenarten in `NEVER_COMBINED`: „Sonstige Betriebskosten“,
+  „Sonstige, nur Gewerbe laut Vertrag“ (Sammelbegriffe, § 2 Nr. 17 BetrKV; Rn. 20, 21) und Heizung und Warmwasser
+  (Brennstoff und Mengen gehören zur Heizkostenabrechnung). Ebenso nie eine negative Position (`totalCents < 0`,
+  Integrationsdurchsicht 0.23): Abzug des Betriebsstroms und Gutschriften blieben sonst nur im Rechenweg sichtbar, der
+  nicht gedruckt wird.
+- **Geld**: Anteil, Gesamtkosten, Lohnanteil und Steuer der Zeile sind Summen der Positionen, nie neu gerundet
+  (Invariante Z3 in calc-zusammenfassen.test.ts über Zufallsbestände mit zerlegten Positionen).
+- **Abgeschlossen**: `combinedRows` steht im eingefrorenen Stand; ein später umgestellter Schalter ändert nur offene
+  Abrechnungen. Ältere Stände ohne das Feld drucken je Position, wie versandt (api-zusammenfassen.test.ts).
+- Rechtlich: Die Abrechnung muss je Kostenart den Gesamtbetrag nennen, nicht die Einzelbeträge mehrerer Rechnungen (BGH,
+  Urteil vom 20.01.2016, VIII ZR 93/15, Rn. 17, 20 und 21; Zitate im Kopf von combineRows.ts). Satz am Schalter
+  `COMBINE_HINT` (client/src/propertyForm.ts), Lexikon `combinedPositions`.
+
 ## Schlüssel merken und Vorjahr übernehmen (#141)
 
 Entwurf: [docs/superpowers/specs/2026-10-02-schluessel-merken-design.md](../../docs/superpowers/specs/2026-10-02-schluessel-merken-design.md).

@@ -845,6 +845,7 @@ button.btn.calc-toggle:hover { text-decoration: underline; text-underline-offset
 tr.calc-steps td { background: var(--hover); }
 .calc-steps-list { margin: var(--space-1) 0 var(--space-1) var(--space-5); padding: 0; font-size: var(--text-s); }
 .calc-steps-list li { margin: 2px 0; }
+.calc-steps-part { margin-top: var(--space-2); }
 .calc-step-label { color: var(--muted); }
 
 /* Abweichung eines abgeschlossenen Jahres (#56) */

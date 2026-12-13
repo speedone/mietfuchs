@@ -324,6 +324,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0138_mieternummer': '799f4ee7f009117682e5ed26df35c15812832c3d1700402a22e25c4a6f32abdb',
   // Schätzung des Betriebsstroms an der Heizanlage (#891): zwei neue Tabellen mit Bedingungen, keine Datenanweisung.
   '0139_betriebsstrom_schaetzung': 'b0801ff72fbd3b4943ecf2208112d1830b72b989e4a6b920eb38fbf138d980e0',
+  // Positionen gleicher Kostenart zusammenfassen (#946): eine Spalte ohne Bedingung am Objekt.
+  '0140_objekt_positionen_zusammenfassen': '845ef9e308621c9d19183095fd72d1467388d3dd9c7bb6807b4bf698ab792ad8',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

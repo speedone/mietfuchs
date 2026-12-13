@@ -370,6 +370,8 @@ const FIELD_LABELS: Record<string, string> = {
   state: 'Bundesland',
   heating_plant_id: 'Heizanlage',
   plant_id: 'Heizanlage',
+  // #946: Schalter am Objekt.
+  combine_same_category: 'Positionen gleicher Kostenart zusammenfassen',
   // #891: Schätzung des Betriebsstroms und ihre Geräte.
   general_item_id: 'Stromrechnung',
   deduction_id: 'Abzug vom Allgemeinstrom',

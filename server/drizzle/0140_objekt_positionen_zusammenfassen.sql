@@ -1,0 +1,1 @@
+ALTER TABLE `properties` ADD `combine_same_category` integer;

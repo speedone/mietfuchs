@@ -38,6 +38,8 @@ export type PropertyForm = {
   state: FederalState | ''
   // Kappungsgrenzen-Verordnung nach § 558 Abs. 3 BGB (#191)
   rentCap: RentCapAnswer
+  // Positionen gleicher Kostenart in der Abrechnung zusammenfassen (#946); aus heißt jede Position einzeln.
+  combine: boolean
 } & TaxHeaderForm & {
   // Der gespeicherte Stand des Abschnitts „Für die Steuer (Anlage V)“ (#96 PR 2): Gesendet wird nur, was davon abweicht,
   // damit ein Speichern ohne Eingabe nichts Neues schickt (client/CLAUDE.md, „nur gesendet, was sich geändert hat“).
@@ -108,6 +110,10 @@ const taxHeaderOf = (p: Property): TaxHeaderForm => ({
   completedOn: p.completedOn ?? '',
 })
 
+// #946: Schalter am Objekt, mit dem Satz und der Fundstelle, die das Formular darunter zeigt.
+export const COMBINE_LABEL = 'Positionen gleicher Kostenart in der Abrechnung zusammenfassen'
+export const COMBINE_HINT = 'Mehrere Rechnungen derselben Kostenart mit demselben Umlageschlüssel und derselben Verteilung (dieselben Wohnungen, Mengen und Tage des Mieters im Zeitraum, derselbe Leistungszeitraum) stehen dann in der Aufstellung Ihrer Mieter als eine Zeile mit ihrer Summe, etwa drei Rechnungen des Schornsteinfegers. Das ist zulässig: Die Abrechnung muss je Kostenart nur den Gesamtbetrag nennen, nicht jede einzelne Rechnung (BGH, Urteil vom 20.01.2016, VIII ZR 93/15, Rn. 17 und 21). Nie zusammengefasst werden „Sonstige Betriebskosten“, „Sonstige, nur Gewerbe laut Vertrag“, Heizung und Warmwasser, Abzüge und Gutschriften sowie Rechnungen, deren Leistungszeitraum über den Abrechnungszeitraum hinausgeht. Rechenweg, Kontrollansicht, Belegmappe und die Tabelle nach § 35a EStG bleiben je Rechnung, die Beträge centgenau gleich. Abgeschlossene Abrechnungen drucken weiter so, wie sie beim Abschluss standen.'
+
 export type CableAnswer = 'vor' | 'nach' | 'unbekannt'
 export const CABLE_LABELS: Record<CableAnswer, string> = {
   unbekannt: 'unbekannt oder keine Anlage',
@@ -161,7 +167,7 @@ export function stateNote(state: FederalState | '', year: number): string | null
   return `In ${stateName(state)} gelten einige Feiertage nur in einzelnen Gemeinden: ${names}. Mietfuchs zählt sie bei Fristen nicht mit, im Mietkonto schon.`
 }
 
-export type PropertyBody = Pick<Property, 'name' | 'address' | 'kind' | 'landlordName' | 'iban' | 'paymentDeadlineDays' | 'landlordAddress' | 'landlordContact' | 'cableBuiltBeforeDec2021' | 'tightMarket' | 'tightMarketFrom' | 'tightMarketTo' | 'state' | 'rentCapReduced'>
+export type PropertyBody = Pick<Property, 'name' | 'address' | 'kind' | 'landlordName' | 'iban' | 'paymentDeadlineDays' | 'landlordAddress' | 'landlordContact' | 'cableBuiltBeforeDec2021' | 'tightMarket' | 'tightMarketFrom' | 'tightMarketTo' | 'state' | 'rentCapReduced' | 'combineSameCategory'>
   & Partial<Pick<Property, TaxHeaderField | 'spreadRestYear' | 'buildingAcquisitionCostCents' | 'acquisitionWarnPercent'>> & PropertyVatBody
 
 // ---------- Anschaffungskosten des Gebäudes (#801, PR 7, Entwurf 8.3) ----------
@@ -251,6 +257,7 @@ export const propertyToForm = (p: Property): PropertyForm => ({
   tightMarketTo: p.tightMarketTo ?? '',
   state: p.state ?? '',
   rentCap: p.rentCapReduced === true ? 'ja' : p.rentCapReduced === false ? 'nein' : 'unbekannt',
+  combine: p.combineSameCategory === true,
   ...taxHeaderOf(p),
   taxSaved: taxHeaderOf(p),
   spreadRestYear: p.spreadRestYear == null ? '' : String(p.spreadRestYear),
@@ -267,7 +274,7 @@ export const propertyToForm = (p: Property): PropertyForm => ({
 // Voreinstellung (unbekannt, keine Abweichung), damit das neue Objekt rechnet wie eines, das man nie bearbeitet hat.
 export const EMPTY_PROPERTY_FORM: PropertyForm = {
   name: '', address: '', kind: 'mfh', own: false, landlordName: '', iban: '', paymentDeadlineDays: '', landlordAddress: '', landlordContact: '',
-  cable: 'unbekannt', tightMarket: 'unbekannt', tightMarketFrom: '', tightMarketTo: '', state: '', rentCap: 'unbekannt',
+  cable: 'unbekannt', tightMarket: 'unbekannt', tightMarketFrom: '', tightMarketTo: '', state: '', rentCap: 'unbekannt', combine: false,
   ...EMPTY_TAX_HEADER, taxSaved: EMPTY_TAX_HEADER, spreadRestYear: '', spreadRestSaved: '',
   acquisitionCost: '', acquisitionCostSaved: '', acquisitionWarn: '', acquisitionWarnSaved: '',
   vat: propertyVatFormOf({}), vatSaved: {},
@@ -343,6 +350,7 @@ export function propertyBody(form: PropertyForm, storedIban: string | null = nul
     tightMarketTo: tightTo,
     state: form.state === '' ? null : form.state,
     rentCapReduced: form.rentCap === 'ja' ? true : form.rentCap === 'nein' ? false : null,
+    combineSameCategory: form.combine,
     ...header,
     ...(form.spreadRestYear !== form.spreadRestSaved ? { spreadRestYear: form.spreadRestYear === '' ? null : Number(form.spreadRestYear) } : {}),
     ...acquisition,
@@ -391,6 +399,7 @@ export function propertySummary(p: Property, settings?: LandlordSettings | null)
     ].filter((x): x is string => x !== null)
     rows.push({ label: 'Für die Steuer (Anlage V)', value: parts.join(', ') })
   }
+  if (p.combineSameCategory === true) rows.push({ label: 'Abrechnung', value: 'Positionen gleicher Kostenart zusammengefasst' })
   if (p.spreadRestYear != null) rows.push({ label: SPREAD_REST_LABEL, value: String(p.spreadRestYear) })
   if (!ownLandlord(p)) {
     return [...rows, { label: 'Vermieter und Bankverbindung', value: 'wie in den Einstellungen' }]

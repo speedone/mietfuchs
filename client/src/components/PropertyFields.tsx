@@ -1,6 +1,6 @@
 import type { PropertyKind, Settings } from '../types'
 import { PROPERTY_KIND_LABELS } from '../types'
-import { ACQUISITION_COST_LABEL, ACQUISITION_WARN_LABEL, inheritedFieldHint, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, rentExtraOpen, CABLE_LABELS, GROUND_TAX_FILE_NUMBER_MAX, showsSpreadRest, TAX_HEADER_FIELDS, TAX_HEADER_LABELS, type CableAnswer, type PropertyField, type PropertyForm, type SpreadRestItem } from '../propertyForm'
+import { ACQUISITION_COST_LABEL, ACQUISITION_WARN_LABEL, inheritedFieldHint, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, rentExtraOpen, CABLE_LABELS, COMBINE_HINT, COMBINE_LABEL, GROUND_TAX_FILE_NUMBER_MAX, showsSpreadRest, TAX_HEADER_FIELDS, TAX_HEADER_LABELS, type CableAnswer, type PropertyField, type PropertyForm, type SpreadRestItem } from '../propertyForm'
 import SpreadRestField from './SpreadRestField'
 import Term from './Term'
 import TightMarketField from './TightMarketField'
@@ -60,6 +60,12 @@ export default function PropertyFields({ form, setForm, errors, storedIban, spre
           </select>
         </Field>
       </div>
+      {/* #946: nur Übersicht der Aufstellung, keine Zahl ändert sich; aus ist jede Position eine Zeile. */}
+      <label className="checkline">
+        <input type="checkbox" checked={form.combine} onChange={(e) => setForm({ ...form, combine: e.target.checked })} />
+        <Term id="combinedPositions">{COMBINE_LABEL}</Term>
+      </label>
+      <p className="muted">{COMBINE_HINT}</p>
       {/* #765: Was nur Mieterhöhung und § 43 GModG brauchen, zugeklappt. */}
       <details className="extra-details" open={rentExtraOpen(form) || undefined}>
         <summary>{RENT_EXTRA_SUMMARY}</summary>

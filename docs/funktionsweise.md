@@ -143,7 +143,11 @@ Kurzfassung steht im [README](../README.md#funktionen).
 6. **Abrechnung**: Pro Mieter die fertige Abrechnung mit Kostenaufstellung, Umlageschlüssel,
    Vorauszahlungen, Saldo, Zahlungsaufforderung (Vermieter, IBAN und Frist aus den Einstellungen
    oder abweichend am Objekt),
-   §35a-Bescheinigung und Vorschlag zur Vorauszahlungsanpassung (§560 BGB). Bei einer Nachzahlung
+   §35a-Bescheinigung und Vorschlag zur Vorauszahlungsanpassung (§560 BGB). Hast du viele kleine Rechnungen derselben
+   Kostenart, fasst der Schalter **„Positionen gleicher Kostenart in der Abrechnung zusammenfassen“** am Objekt sie in
+   der Aufstellung zu einer Zeile zusammen, wenn Umlageschlüssel und Verteilung gleich sind (BGH VIII ZR 93/15, Rn. 17
+   und 21); „Sonstige Betriebskosten“, Heizung und Warmwasser, Abzüge und Gutschriften sowie Rechnungen für einen
+   anderen Leistungszeitraum bleiben eigene Zeilen, der Rechenweg nennt jede Rechnung. Bei einer Nachzahlung
    auf Wunsch ein QR-Code zum Bezahlen (EPC-QR-Code für die Banking-App, Verwendungszweck in der
    Vorlage des Anschreibens einstellbar). Ist das Mietverhältnis beendet (im abgerechneten Zeitraum oder vor dem
    Tag des Briefs), steht bei einem Guthaben der Baustein „Guthaben nach dem Auszug“: Er kündigt die Überweisung an,

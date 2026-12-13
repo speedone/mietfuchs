@@ -372,6 +372,10 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   Rücksprung, Backup und Vorversion nehmen die Spalte mit; der eingefrorene Eingang, der Validator und der Umstieg kennen
   sie nicht (die db.json kennt keine Mieternummer). Der Mieterwechsel übernimmt sie nicht (`changeTenant` baut den
   Nachmieter allein aus seinem Rumpf).
+- **Positionen gleicher Kostenart zusammenfassen** (#946, Schritt 0140): Spalte `properties.combine_same_category`, NULL
+  heißt nein; gespeichert wird nur ja (`propertyRow`), gelesen nur ja (`read.ts`), ohne Bedingung und ohne
+  Datenanweisung. Journal, Rücksprung, Backup und Vorversion nehmen die Spalte mit; der eingefrorene Eingang, der
+  Validator und der Umstieg kennen sie nicht.
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt

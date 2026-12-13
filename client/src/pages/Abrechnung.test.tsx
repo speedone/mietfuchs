@@ -1413,3 +1413,25 @@ test('Nachprüfung M3: Dezember offen druckt abzüglich gezahlte Vorauszahlungen
   expect(text).toContain('Ergebnis der Abrechnung: Guthaben119,00 €')
   expect(text).toContain('mit dem Guthaben verrechnet bleiben 119,00 € zu zahlen.')
 })
+
+// #946: Mit `combinedRows` (Schalter am Objekt) zeigt die Aufstellung die zusammengefasste Zeile; ihr Rechenweg nennt
+// die Schritte der Zeile und darunter jede Position. Ohne bleibt jede Position eine Zeile.
+test('Positionen zusammenfassen: eine Zeile mit Summe, der Rechenweg je Position darunter (#946)', async () => {
+  const part = (id: string, description: string, cents: number) => ({ costItemId: id, category: 'Schornsteinfeger', description, totalCents: cents, keyLabel: 'Wohnfläche', shareCents: cents / 4, steps: [{ label: 'Gesamtkosten', value: `${id}-schritt` }] })
+  const rows = [part('s1', 'Kehrung', 12000), part('s2', 'Messung', 8000)]
+  settlement.statements = [{
+    ...STATEMENT, rows, totalShareCents: 5000,
+    combinedRows: [{ costItemId: 's1', category: 'Schornsteinfeger', description: '2 Positionen zusammengefasst', totalCents: 20000, keyLabel: 'Wohnfläche', shareCents: 5000, combines: ['s1', 's2'], steps: [{ label: 'Ihr Anteil, Summe der Anteile je Position', value: '30,00 € + 20,00 € = 50,00 €' }] }],
+  }]
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /^Ansehen/ }, SLOW))
+  expect(await screen.findByText('2 Positionen zusammengefasst', {}, SLOW)).toBeTruthy()
+  expect(screen.queryByText('Kehrung')).toBeNull()
+  expect(screen.queryByText(/Summe Schornsteinfeger/)).toBeNull()
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Rechenweg zeigen' }, SLOW))
+  const steps = document.querySelector('tr.calc-steps')?.textContent ?? assert.fail('kein Rechenweg')
+  expect(steps).toContain('30,00 € + 20,00 € = 50,00 €')
+  expect(steps).toContain('Kehrung')
+  expect(steps).toContain('s1-schritt')
+  expect(steps).toContain('s2-schritt')
+})

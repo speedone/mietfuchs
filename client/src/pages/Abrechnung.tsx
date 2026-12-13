@@ -749,8 +749,10 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               // #704: Gruppiert wird nach der Bezeichnung (`categoryLabelOf`): Ein Sammelbetrag des Messdienstes mit Wasser
               // heißt anders als „Heizung und Warmwasser“ allein und bekommt keine gemeinsame Zwischensumme damit. Ohne die
               // Angabe ist die Bezeichnung die Kostenart, die Gruppen also dieselben wie zuvor.
+              // #946: Mit „Positionen gleicher Kostenart zusammenfassen“ am Objekt zeigt die Aufstellung die Zeilen aus
+              // `combinedRows` (vom Server, beim Abschluss eingefroren); Rechenweg und alles andere bleiben je Position.
               const groups: { category: string; rows: SettlementRow[] }[] = []
-              for (const r of st.rows) {
+              for (const r of st.combinedRows ?? st.rows) {
                 const g = groups.find((x) => x.category === categoryLabelOf(r))
                 if (g) g.rows.push(r)
                 else groups.push({ category: categoryLabelOf(r), rows: [r] })
@@ -1433,7 +1435,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                     {groups.map((g) => (
                       <Fragment key={g.category}>
                         {g.rows.map((r) => (
-                          <CalcSteps key={r.costItemId} row={r} colSpan={vatColumns ? 6 : 4} open={showSteps}>
+                          <CalcSteps key={r.costItemId} row={r} colSpan={vatColumns ? 6 : 4} open={showSteps} parts={r.combines ? st.rows.filter((p) => r.combines?.includes(p.costItemId)) : undefined}>
                             {(toggle) => (
                               <tr>
                                 <td>

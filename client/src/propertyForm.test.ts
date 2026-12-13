@@ -5,7 +5,7 @@ import { periodKey } from '../../shared/period.ts'
 import { EMPTY_PROPERTY_FORM, inheritedFieldHint, inheritQuestion, fileNumberDigits, SPREAD_REST_LABEL, showsSpreadRest, spreadRestChange, spreadRestOptions, hasTaxHeader, headerDateText, propertyBody, propertySummary, propertyRentRows, propertyToForm, rentExtraOpen, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, STATE_OPTIONS, STATE_UNKNOWN_LABEL, stateFromSelect, stateNote, type PropertyForm } from './propertyForm'
 
 const form = (over: Partial<PropertyForm>): PropertyForm => ({
-  name: 'Haus', address: 'Weg 1', kind: 'mfh', own: false, landlordName: '', iban: '', paymentDeadlineDays: '', landlordAddress: '', landlordContact: '', cable: 'unbekannt', tightMarket: 'unbekannt', tightMarketFrom: '', tightMarketTo: '', state: '', rentCap: 'unbekannt',
+  name: 'Haus', address: 'Weg 1', kind: 'mfh', own: false, landlordName: '', iban: '', paymentDeadlineDays: '', landlordAddress: '', landlordContact: '', cable: 'unbekannt', tightMarket: 'unbekannt', tightMarketFrom: '', tightMarketTo: '', state: '', rentCap: 'unbekannt', combine: false,
   groundTaxFileNumber: '', purchaseContractOn: '', ownershipTransferOn: '', buildingApplicationOn: '', completedOn: '', taxSaved: EMPTY_PROPERTY_FORM.taxSaved, spreadRestYear: '', spreadRestSaved: '', acquisitionCost: '', acquisitionCostSaved: '', acquisitionWarn: '', acquisitionWarnSaved: '', vat: EMPTY_PROPERTY_FORM.vat, vatSaved: {}, ...over,
 })
 
@@ -18,7 +18,7 @@ test('mit Haken gilt nur, was eingetragen ist; ein leeres Feld heißt Vorgabe', 
   // Wer den Haken setzt, um nur eine andere IBAN einzutragen, soll den Vermieternamen auf der
   // Abrechnung nicht verlieren.
   expect(propertyBody(form({ own: true, iban: ' DE89 3704 0044 0532 0130 00 ' })))
-    .toEqual({ name: 'Haus', address: 'Weg 1', kind: 'mfh', landlordName: null, iban: 'DE89370400440532013000', paymentDeadlineDays: null, landlordAddress: null, landlordContact: null, cableBuiltBeforeDec2021: null, tightMarket: null, tightMarketFrom: null, tightMarketTo: null, state: null, rentCapReduced: null })
+    .toEqual({ name: 'Haus', address: 'Weg 1', kind: 'mfh', landlordName: null, iban: 'DE89370400440532013000', paymentDeadlineDays: null, landlordAddress: null, landlordContact: null, cableBuiltBeforeDec2021: null, tightMarket: null, tightMarketFrom: null, tightMarketTo: null, state: null, rentCapReduced: null, combineSameCategory: false })
 })
 
 test('eine Frist, die keine ganze Zahl ab 0 ist, wird abgelehnt', () => {
@@ -152,7 +152,7 @@ test('neues Objekt: ohne Bezeichnung nichts, sonst jede weitere Angabe auf ihrer
   expect(propertyBody({ ...EMPTY_PROPERTY_FORM, name: ' Gartenweg 3 ', kind: 'etw', address: ' Gartenweg 3, 12345 Musterstadt ' })).toEqual({
     name: 'Gartenweg 3', address: 'Gartenweg 3, 12345 Musterstadt', kind: 'etw',
     landlordName: null, iban: null, paymentDeadlineDays: null, landlordAddress: null, landlordContact: null,
-    cableBuiltBeforeDec2021: null, tightMarket: null, tightMarketFrom: null, tightMarketTo: null, state: null, rentCapReduced: null,
+    cableBuiltBeforeDec2021: null, tightMarket: null, tightMarketFrom: null, tightMarketTo: null, state: null, rentCapReduced: null, combineSameCategory: false,
   })
 })
 
@@ -340,4 +340,17 @@ describe('Umsatzsteuer am Objekt (#316, S1-4.2)', () => {
     const bad = propertyBody({ ...form, vat: { ...form.vat, own: 'own', steps: [{ from: '', status: 'regular' }] } })
     expect('error' in bad && bad.problems.map((x) => x.field)).toEqual(['vatStatus.0.from'])
   })
+})
+
+// #946: Der Schalter geht als ja oder nein an den Server, gelesen nur bei ja; die Übersicht nennt ihn nur, wenn er an ist.
+test('Positionen zusammenfassen: aus dem Objekt ins Formular und zurück, die Übersicht nur bei ja', () => {
+  expect(EMPTY_PROPERTY_FORM.combine).toBe(false)
+  expect(propertyBody(form({}))).toMatchObject({ combineSameCategory: false })
+  expect(propertyBody(form({ combine: true }))).toMatchObject({ combineSameCategory: true })
+  const base: Property = { id: 'p', name: 'Haus', address: '', kind: 'mfh', landlordName: null, iban: null, paymentDeadlineDays: null, cableBuiltBeforeDec2021: null, periodRules: { startMonth: 1, changes: [] } }
+  expect(propertyToForm(base).combine).toBe(false)
+  expect(propertyToForm({ ...base, combineSameCategory: true }).combine).toBe(true)
+  const label = 'Abrechnung'
+  expect(propertySummary(base).some((r) => r.label === label)).toBe(false)
+  expect(propertySummary({ ...base, combineSameCategory: true })).toContainEqual({ label, value: 'Positionen gleicher Kostenart zusammengefasst' })
 })

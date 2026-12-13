@@ -10,8 +10,9 @@ import Term from './Term'
 import DisclosureButton from './DisclosureButton'
 
 // `open` von außen (Seite Abrechnung: ein Schalter „Rechenweg zeigen“ für die ganze Aufstellung) ersetzt den Knopf je
-// Zeile; `toggle` ist dann leer.
-export default function CalcSteps({ row, colSpan, open: shown, children }: { row: SettlementRow; colSpan: number; open?: boolean; children: (toggle: ReactNode) => ReactNode }) {
+// Zeile; `toggle` ist dann leer. `parts` (#946): Fasst die Zeile mehrere Positionen zusammen, steht unter ihren Schritten
+// der Rechenweg jeder Position, denn der bleibt je Position.
+export default function CalcSteps({ row, colSpan, open: shown, parts, children }: { row: SettlementRow; colSpan: number; open?: boolean; parts?: SettlementRow[]; children: (toggle: ReactNode) => ReactNode }) {
   const [own, setOpen] = useState(false)
   const stepsId = useId()
   const open = shown ?? own
@@ -28,6 +29,14 @@ export default function CalcSteps({ row, colSpan, open: shown, children }: { row
             <ol className="calc-steps-list">
               {steps.map((s, i) => <Step key={i} step={s} />)}
             </ol>
+            {parts?.map((p) => (
+              <div key={p.costItemId} className="calc-steps-part">
+                <div className="calc-step-label">{p.description}</div>
+                <ol className="calc-steps-list">
+                  {stepsOf(p).steps.map((s, i) => <Step key={i} step={s} />)}
+                </ol>
+              </div>
+            ))}
             {!complete && (
               <div className="muted">Diese Abrechnung wurde abgeschlossen, bevor Mietfuchs den ausführlichen Rechenweg festhielt; zu sehen ist, was sie selbst enthält.</div>
             )}
