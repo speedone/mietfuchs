@@ -98,10 +98,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   (Baustein „Nachzahlung bei Lastschrift“, Platzhalter {Einzugstag} und {Einzugskonto}); ein eigener Text zur
   Nachzahlung gilt bei Lastschrift nicht, das sagt „Zu prüfen“ auf der Seite Abrechnung. Ist bei Lastschrift keine gültige
   IBAN beim Mietverhältnis hinterlegt, sagt das Formular es. Abgeschlossene Abrechnungen bleiben, wie sie sind. Ist die
-  Abrechnung eine E-Rechnung (Mieter mit Umsatzsteuer), fordert sie bei Lastschrift nicht mehr zur Überweisung auf: ohne
-  Ihre IBAN als Zahlungsziel, und die Zahlungsbedingungen sagen „Der Betrag wird am … per SEPA-Lastschrift eingezogen.“,
-  mit demselben Tag wie das Anschreiben, gerechnet vom Versanddatum des Abschlusses, sonst vom Tag der Rechnung. Schon
-  ausgestellte Rechnungen bleiben, wie sie sind.
+  Abrechnung eine E-Rechnung (Mieter mit Umsatzsteuer), fordert sie bei Lastschrift nicht zur Überweisung auf: ohne
+  Ihre IBAN als Zahlungsziel, und die Zahlungsbedingungen sagen „Der Betrag wird per SEPA-Lastschrift eingezogen; den Tag
+  des Einzugs nennt Ihnen das Anschreiben der Abrechnung.“ Den Tag nennt nur das Anschreiben, weil er vom Datum des
+  Briefs abhängt. Maßgeblich ist der Zahlungsweg, mit dem das Anschreiben abgeschlossen wurde, auch wenn Sie die Rechnung
+  erst später ausstellen.
 - Nicht umlagefähige Kosten beim Buchen einer Wohnung zuordnen ([#932](https://github.com/speedone/mietfuchs/issues/932)):
   Im Eingang steht bei einer Zeile „Nicht umlagefähig“ oder „Entnahme Erhaltungsrücklage“ unter dem Umlageschlüssel das
   Feld „Betrifft (für die Steuer)“ mit „das ganze Gebäude (nach Fläche)“ als Vorgabe und den Einheiten des Objekts (Zimmer unter ihrer

@@ -15,7 +15,6 @@ import { readModel } from '../src/eInvoice/read.ts'
 import { newest, previewOf, revertRaw } from '../testing/revert.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { transactionRemovingOnRollback } from '../src/invoice.ts'
-import { debitDateOf } from '../../shared/letter.ts'
 
 const TODAY = '2027-01-15'
 type Closed = Settlement & { invoicePending?: { tenancyId: string; notices: { code: string; text: string }[] }[] }
@@ -393,25 +392,31 @@ test('Daten 1: Backup mit E-Rechnung über den Umzug (restore-backup) eingespiel
   } finally { s.stop(); removeDataDir(dir); fs.rmSync(home, { recursive: true, force: true }) }
 })
 
-// #945: Zahlt der Mieter per Lastschrift, fordert die E-Rechnung bei einer Nachzahlung nicht zur Überweisung auf. BT-20 nennt
-// den Einzugstag, gerechnet wie im Anschreiben (`debitDateOf`) vom Datum des Briefs: Versanddatum des Abschlusses, sonst der
-// Tag der Rechnung. Das gilt auch für „Rechnung ausstellen“ nach dem Abschluss.
+// #945: Zahlt der Mieter per Lastschrift, fordert die E-Rechnung bei einer Nachzahlung nicht zur Überweisung auf und nennt
+// keinen Tag des Einzugs (Durchsicht M1): Den nennt das Anschreiben, gerechnet vom Datum des Briefs, das nach dem
+// Ausstellen noch wechselt (Versanddatum nachgetragen, Druck an einem späteren Tag). Der Zahlungsweg kommt aus dem
+// Anschreiben, das mit dem Abschluss einfriert (Durchsicht S1).
+const DEBIT_TERMS = 'Der Betrag wird per SEPA-Lastschrift eingezogen; den Tag des Einzugs nennt Ihnen das Anschreiben der Abrechnung.'
 const eInvoiceXmlOf = async (s: Server): Promise<string> => {
   const doc = (await inDatabase(s, (db) => db.select().from(documents))).find((d) => d.kind === 'e-rechnung') ?? assert.fail('Dokument e-rechnung fehlt')
   return fs.readFileSync(documentPath(s.dataDir, doc.file ?? '') ?? assert.fail('Pfad'), 'utf8')
 }
-async function debitShop(s: Server, o: { taxNumber?: string | null } = {}): Promise<Tenancy> {
-  const { shop } = await shopAndFlat(s, { amountCents: 714000, ...o })
+const setDebit = async (s: Server, t: Tenancy, debit: boolean) =>
+  assert.equal((await send(s, 'PUT', `/api/tenancies/${t.id}`, { ...(await s.api<Tenancy[]>('/api/tenancies')).find((x) => x.id === t.id), paymentMethod: debit ? 'lastschrift' : null })).status, 200)
+async function nachzahlungShop(s: Server, o: { taxNumber?: string | null; debit: boolean }): Promise<Tenancy> {
+  const { shop } = await shopAndFlat(s, { amountCents: 714000, taxNumber: o.taxNumber })
   assert.equal((await send(s, 'PUT', '/api/settings', { iban: 'DE02120300000000202051' })).status, 200)
-  assert.equal((await send(s, 'PUT', `/api/tenancies/${shop.id}`, { ...shop, paymentMethod: 'lastschrift' })).status, 200)
+  if (o.debit) await setDebit(s, shop, true)
   return shop
 }
 
-test('#945: Lastschrift: E-Rechnung ohne Überweisung und ohne IBAN des Vermieters, BT-20 mit dem Einzugstag des Anschreibens', async () => {
-  await withServer(async (s) => {
-    const shop = await debitShop(s)
-    const res = await send(s, 'POST', '/api/settlement/2025/close', { sentAt: '2027-01-10' })
-    assert.equal(res.status, 201, await res.clone().text())
+// Fall der Durchsicht: Abschluss und Rechnung am 01.03., der Brief geht erst am 20.03. hinaus (Einzug laut Brief 19.04.).
+test('#945 M1: Lastschrift: E-Rechnung ohne Überweisung, ohne IBAN des Vermieters und ohne Tag des Einzugs', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-rechnung-'))
+  const s = await startServerIn(dir, { NKA_TEST_TODAY: '2027-03-01' })
+  try {
+    const shop = await nachzahlungShop(s, { debit: true })
+    assert.equal((await send(s, 'POST', '/api/settlement/2025/close', {})).status, 201)
     const settlement = await s.api<Settlement>('/api/settlement/2025')
     assert.ok(statementOf(settlement, shop.id).balanceCents < 0, 'Nachzahlung')
     assert.equal((settlement.letters ?? {})[shop.id]?.debit, true)
@@ -420,25 +425,43 @@ test('#945: Lastschrift: E-Rechnung ohne Überweisung und ohne IBAN des Vermiete
     assert.ok(!xml.includes('DE02120300000000202051'), 'keine IBAN des Vermieters')
     const back = readModel(xml, 'cii')
     assert.equal(back.iban, null)
-    assert.equal(debitDateOf('2027-01-10', 30), '2027-02-09')
-    assert.equal(back.paymentTerms, 'Der Betrag wird am 09.02.2027 per SEPA-Lastschrift eingezogen.')
+    assert.equal(back.paymentTerms, DEBIT_TERMS)
+    assert.ok(!/\d{2}\.\d{2}\.\d{4}/.test(back.paymentTerms ?? ''), 'kein Datum in BT-20')
+    for (const d of ['20270315', '15.03.2027', '20270419', '19.04.2027', '20270331', '31.03.2027']) assert.ok(!xml.includes(d), `kein Tag des Einzugs (${d})`)
+  } finally { s.stop(); removeDataDir(dir) }
+})
+
+test('#945 S1: Überweisung beim Abschluss, danach Lastschrift: „Rechnung ausstellen“ folgt dem eingefrorenen Anschreiben', async () => {
+  await withServer(async (s) => {
+    const shop = await nachzahlungShop(s, { taxNumber: null, debit: false })
+    assert.equal((await send(s, 'POST', '/api/settlement/2025/close', {})).status, 201)
+    await setDebit(s, shop, true)
+    assert.equal((await send(s, 'PUT', '/api/settings', { taxNumber: '12/345/67890' })).status, 200)
+    assert.equal((await send(s, 'POST', '/api/settlement/2025/invoices')).status, 201)
+    const settlement = await s.api<Settlement>('/api/settlement/2025')
+    assert.equal((settlement.letters ?? {})[shop.id]?.debit, undefined, 'der Brief bleibt bei Überweisung')
+    const back = readModel(await eInvoiceXmlOf(s), 'cii')
+    assert.equal(back.iban, 'DE02120300000000202051')
+    assert.equal(back.paymentTerms, 'Zahlbar innerhalb von 30 Tagen nach Zugang der Rechnung.')
   })
 })
 
-test('#945: Lastschrift, Rechnung nach dem Abschluss ohne Versanddatum ausgestellt: Einzugstag vom Tag der Rechnung', async () => {
+test('#945 S1: Lastschrift beim Abschluss, danach Überweisung: „Rechnung ausstellen“ kündigt weiter den Einzug an', async () => {
   await withServer(async (s) => {
-    await debitShop(s, { taxNumber: null })
+    const shop = await nachzahlungShop(s, { taxNumber: null, debit: true })
     assert.equal((await send(s, 'POST', '/api/settlement/2025/close', {})).status, 201)
+    await setDebit(s, shop, false)
     assert.equal((await send(s, 'PUT', '/api/settings', { taxNumber: '12/345/67890' })).status, 200)
     assert.equal((await send(s, 'POST', '/api/settlement/2025/invoices')).status, 201)
-    assert.equal(readModel(await eInvoiceXmlOf(s), 'cii').paymentTerms, `Der Betrag wird am 14.02.2027 per SEPA-Lastschrift eingezogen.`)
+    const back = readModel(await eInvoiceXmlOf(s), 'cii')
+    assert.equal(back.iban, null)
+    assert.equal(back.paymentTerms, DEBIT_TERMS)
   })
 })
 
 test('#945: Überweisung: E-Rechnung unverändert mit Zahlungsart 58, IBAN des Vermieters und Zahlungsfrist', async () => {
   await withServer(async (s) => {
-    await shopAndFlat(s, { amountCents: 714000 })
-    assert.equal((await send(s, 'PUT', '/api/settings', { iban: 'DE02120300000000202051' })).status, 200)
+    await nachzahlungShop(s, { debit: false })
     await close(s)
     const back = readModel(await eInvoiceXmlOf(s), 'cii')
     assert.equal(back.iban, 'DE02120300000000202051')
