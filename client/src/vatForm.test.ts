@@ -2,7 +2,7 @@
 import { euro } from '../../shared/costItem.ts'
 import { describe, expect, it } from 'vitest'
 import type { Tenancy, TenancyVatStep } from './types'
-import { issuedAfterOf, lostTaxOf, vatBody, vatFormOf, vatModeOf, vatQuestions, VAT_PARKING_END_REASON_OPTIONS, VAT_PARKING_LABEL, VAT_PARKING_NO_HINT, VAT_PARKING_OPTIONS, VAT_PARKING_YES_HINT, VAT_LOST_REASON_OPTIONS, VAT_INVOICED_HINT, VAT_AGREED_OPTIONS, VAT_END_REASON_OPTIONS, VAT_INVOICED_OPTIONS, VAT_ON_TOP_OPTIONS, VAT_USAGE_OPTIONS, onTopHint, VAT_ON_TOP_GROSS, VAT_ON_TOP_UNKNOWN, VAT_ENTERED_OPTIONS, VAT_ENTERED_LABEL } from './vatForm'
+import { issuedAfterOf, lostTaxOf, vatBody, vatFormOf, vatModeOf, vatQuestions, VAT_PARKING_END_REASON_HINTS, VAT_PARKING_END_REASON_OPTIONS, VAT_PARKING_LOST_REASON_OPTIONS, parkingEndReasonOptions, VAT_PARKING_LABEL, VAT_PARKING_NO_HINT, VAT_PARKING_OPTIONS, VAT_PARKING_YES_HINT, VAT_LOST_REASON_OPTIONS, VAT_INVOICED_HINT, VAT_AGREED_OPTIONS, VAT_END_REASON_OPTIONS, VAT_INVOICED_OPTIONS, VAT_ON_TOP_OPTIONS, VAT_USAGE_OPTIONS, onTopHint, VAT_ON_TOP_GROSS, VAT_ON_TOP_UNKNOWN, VAT_ENTERED_OPTIONS, VAT_ENTERED_LABEL } from './vatForm'
 
 type VatPart = Pick<Tenancy, 'vat' | 'vatConfirmations' | 'prepaymentInvoiced'>
 const none: VatPart = {}
@@ -331,8 +331,10 @@ describe('Stellplatz mit Umsatzsteuer (#890)', () => {
   it('liest die gespeicherte Stufe zurück, auch an einer Einheit ohne Art; Auswahlfelder zeigen den gespeicherten Wert', () => {
     const f = vatFormOf({ vat: [parking('2026-01', { onTop: 'no' }), parking('2027-01', { treatment: 'exempt', onTop: 'no', endReason: 'contractEnd' })] }, 2026)
     expect(f).toMatchObject({ agreed: 'yes', from: '01.2026', onTop: 'no', until: '01.2027', endReason: 'contractEnd' })
-    expect(vatModeOf(f, null)).toBe('parking')
-    expect(vatModeOf(f, 'gewerbe')).toBe('parking')
+    // Durchsicht M1: Gespeichert, die Einheit ist aber (noch) kein Stellplatz: eigener Zustand mit Hinweis und Ende.
+    expect(vatModeOf(f, null)).toBe('parkingElsewhere')
+    expect(vatModeOf(f, 'gewerbe')).toBe('parkingElsewhere')
+    expect(vatModeOf(f, 'stellplatz')).toBe('parking')
     expect(vatQuestions(f, { unitKind: null, issuedAfter: null })).not.toContain('usage')
     expect(VAT_PARKING_OPTIONS.map((o) => o.value)).toContain(f.agreed)
     expect(VAT_PARKING_END_REASON_OPTIONS.map((o) => o.value)).toContain(f.endReason)
@@ -356,11 +358,38 @@ describe('Stellplatz mit Umsatzsteuer (#890)', () => {
     expect(VAT_PARKING_LABEL).toMatch(/Stellplatz/)
     const [no, yes] = VAT_PARKING_OPTIONS
     expect(no?.label).toMatch(/Wohnung/)
-    expect(no?.label).toMatch(/unmittelbarer Nähe/)
     expect(yes?.label).toMatch(/^Ja, ab Monat/)
+    // Durchsicht K3: kurze Antworten, die Erklärung steht im Hinweis.
+    for (const o of [...VAT_PARKING_OPTIONS, ...VAT_PARKING_END_REASON_OPTIONS, ...VAT_PARKING_LOST_REASON_OPTIONS]) expect(o.label.length, o.label).toBeLessThanOrEqual(60)
+    expect(VAT_PARKING_NO_HINT).toMatch(/unmittelbarer Nähe/)
     expect(VAT_PARKING_NO_HINT).toMatch(/4\.12\.2 Abs\. 3 UStAE/)
+    // Durchsicht S1: Das Ende nennt § 15a wie bei der Option.
+    expect(VAT_PARKING_END_REASON_HINTS.usageLeft).toMatch(/§ 15a UStG/)
     expect(VAT_PARKING_YES_HINT).toMatch(/§ 4 Nr\. 12 Satz 2 UStG/)
     expect(VAT_PARKING_YES_HINT).toMatch(/Option/)
     expect(VAT_PARKING_YES_HINT).toMatch(/§ 19 UStG/)
+  })
+})
+
+// Durchsicht M1 und K2: gespeicherte Stufe parking an einer Einheit, die kein Stellplatz ist, und ein gespeichertes Ende mit
+// einem Grund, den die Liste des Stellplatzes nicht anbietet.
+describe('Stellplatz mit Umsatzsteuer an anderer Art (#890, Durchsicht)', () => {
+  const parking = (from: string, extra: Partial<TenancyVatStep> = {}): TenancyVatStep => opted(from, { treatment: 'parking', ...extra })
+  it('fragt Vereinbarung und Ende, nicht Zuschlag; „Nein“ lässt die Frage stehen', () => {
+    const f = vatFormOf({ vat: [parking('2026-01')] }, 2026)
+    expect(vatQuestions(f, { unitKind: 'wohnung', issuedAfter: null })).toEqual(['agreed', 'until'])
+    expect(vatQuestions({ ...f, agreed: 'no' }, { unitKind: 'wohnung', issuedAfter: null })).toEqual(['agreed'])
+  })
+  it('das Ende geht als Stufe steuerfrei mit, die Stufe bleibt parking', () => {
+    const f = { ...vatFormOf({ vat: [parking('2026-01')] }, 2026), until: '07.2026', endReason: 'usageLeft' as const }
+    const r = vatBody(f, '2026-01-01', '2026-12-13', null, 'wohnung')
+    if (!('body' in r)) throw new Error(JSON.stringify(r))
+    expect(r.body.vat?.map((s) => [s.from, s.treatment, s.endReason])).toEqual([['2026-01', 'parking', null], ['2026-07', 'exempt', 'usageLeft']])
+  })
+  it('ein gespeichertes Ende mit fremdem Grund bleibt sichtbar und steht in den Optionen', () => {
+    const f = vatFormOf({ vat: [parking('2026-01'), parking('2027-01', { treatment: 'exempt', onTop: 'no', endReason: 'withdrawn', consentOn: '2027-02-01' })] }, 2026)
+    expect(f).toMatchObject({ until: '01.2027', endReason: 'withdrawn' })
+    expect(parkingEndReasonOptions('withdrawn').map((o) => o.value)).toContain('withdrawn')
+    expect(parkingEndReasonOptions('usageLeft')).toEqual(VAT_PARKING_END_REASON_OPTIONS)
   })
 })

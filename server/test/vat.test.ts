@@ -67,6 +67,16 @@ test('Behandlung 5.3: Option an einer Einheit, die kein Gewerbe ist, steuerfrei 
   }
 })
 
+// #890, Durchsicht M1: Ein Stellplatz mit Umsatzsteuer gilt nur an einer Einheit der Art Stellplatz. Wird die Einheit
+// umgestellt (Wohnung, Gewerbe, Lager) oder hat sie keine Art, rechnet der Monat steuerfrei mit eigenem Rückfall.
+test('Behandlung 5.3: Stellplatz mit Umsatzsteuer an einer Einheit, die kein Stellplatz ist, steuerfrei mit Rückfall', () => {
+  for (const kind of ['wohnung', 'gewerbe', 'lager', null] as const) {
+    assert.deepEqual(vatTreatmentAt(parking, kind, 'regular', '2026-03'), exemptFallback('parking-not-parking'), String(kind))
+  }
+  // Der Kleinunternehmer rechnet ohnehin ohne Steuer: kein Rückfall, nichts zu beziffern.
+  assert.equal(vatTreatmentAt(parking, 'wohnung', 'smallBusiness', '2026-03').fallback, null)
+})
+
 test('Behandlung 5.3: Bestätigung Nein steuerfrei mit Rückfall', () => {
   const t = { ...opted, vatConfirmations: [confirmation(2026, 'no')] }
   assert.deepEqual(vatTreatmentAt(t, 'gewerbe', 'regular', '2026-03'), exemptFallback('option-refused'))

@@ -4,7 +4,7 @@
 import { afterEach, expect, test } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { TenancyVatStep } from '../types'
-import { issuedAfterOf, lostTaxOf, vatBody, vatEndReasonLabel, vatFormOf, vatLostReasonLabel, vatStoredLostReasonLabel, vatUsageLabel, VAT_CONSENT_LABEL, VAT_PARKING_END_REASON_OPTIONS, VAT_PARKING_LABEL, VAT_PARKING_NO_HINT, VAT_PARKING_OPTIONS, VAT_PARKING_YES_HINT, type VatForm } from '../vatForm'
+import { issuedAfterOf, lostTaxOf, vatBody, vatEndReasonLabel, vatFormOf, vatLostReasonLabel, vatStoredLostReasonLabel, vatUsageLabel, VAT_CONSENT_LABEL, VAT_PARKING_END_REASON_OPTIONS, VAT_PARKING_LABEL, VAT_PARKING_NO_HINT, VAT_PARKING_OPTIONS, VAT_PARKING_YES_HINT, VAT_PARKING_ELSEWHERE, VAT_ON_TOP_LABEL, VAT_UNTIL_LABEL, type VatForm } from '../vatForm'
 import VatTenancyFields from './VatTenancyFields'
 
 afterEach(cleanup)
@@ -140,4 +140,22 @@ test('Stellplatz: Ende mit Grund „gehört zu einer steuerfreien Vermietung“ 
   const select = screen.getByLabelText(vatEndReasonLabel(form.until)) as HTMLSelectElement
   expect(select.value).toBe('usageLeft')
   expect([...select.options].map((o) => o.text)).toEqual(VAT_PARKING_END_REASON_OPTIONS.map((o) => o.label))
+})
+
+// Durchsicht M1: Stufe parking an einer Wohnung. Das Formular warnt und erlaubt, die Umsatzsteuer zu beenden.
+test('Stellplatz mit Umsatzsteuer an einer Wohnung: Warnung, Ende möglich, kein Zuschlag', () => {
+  const form = vatFormOf({ vat: [step('2026-01', { treatment: 'parking' })] }, 2026)
+  render(<VatTenancyFields form={form} onChange={() => {}} unitKind="wohnung" issuedAfter={null} start="2026-01-01" today="2026-12-13" field={(f) => ({ id: f, onFix: () => {} })} />)
+  expect(screen.getByText(VAT_PARKING_ELSEWHERE)).toBeTruthy()
+  expect(screen.getAllByLabelText(VAT_UNTIL_LABEL).length).toBeGreaterThan(0)
+  expect(screen.queryByLabelText(VAT_ON_TOP_LABEL)).toBeNull()
+})
+
+// Durchsicht K2: Ein gespeichertes Ende mit einem Grund, den die Liste des Stellplatzes nicht kennt, steht sichtbar da.
+test('Stellplatz: gespeichertes Ende „Option zurückgenommen“ bleibt sichtbar', () => {
+  const form = vatFormOf({ vat: [step('2024-01', { treatment: 'parking' }), step('2025-01', { treatment: 'exempt', onTop: 'no', endReason: 'withdrawn', consentOn: '2025-03-01' })] }, 2025)
+  render(<VatTenancyFields form={form} onChange={() => {}} unitKind="stellplatz" issuedAfter={null} start="2024-01-01" today="2027-10-01" field={(f) => ({ id: f, onFix: () => {} })} />)
+  const select = screen.getByLabelText(vatEndReasonLabel(form.until)) as HTMLSelectElement
+  expect(select.value).toBe('withdrawn')
+  expect([...select.options].some((o) => o.value === 'withdrawn')).toBe(true)
 })

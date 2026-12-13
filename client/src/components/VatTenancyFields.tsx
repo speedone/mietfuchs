@@ -7,10 +7,11 @@ import type { UnitKind } from '../types'
 import {
   VAT_ADVICE, VAT_AGREED_LABEL, VAT_AGREED_OPTIONS, VAT_CONSENT_LABEL, VAT_END_REASON_HINTS, VAT_END_REASON_OPTIONS,
   VAT_INVOICED_HINT, VAT_INVOICED_LABEL, VAT_INVOICED_OPTIONS, VAT_NO_SMALL_BUSINESS, VAT_ON_TOP_LABEL, VAT_ON_TOP_OPTIONS, onTopHint, VAT_ENTERED_HINT, VAT_ENTERED_LABEL, enteredReadings, VAT_ENTERED_NET, VAT_ENTERED_OPTIONS,
-  VAT_LOST_REASON_OPTIONS, VAT_PARKING_END_REASON_HINTS, VAT_PARKING_END_REASON_OPTIONS, VAT_PARKING_LABEL, VAT_PARKING_LOST_REASON_OPTIONS, VAT_PARKING_NO_HINT, VAT_PARKING_OPTIONS, VAT_PARKING_YES_HINT, vatModeOf, VAT_UNTIL_LABEL, VAT_USAGE_HINT, lostTaxMissingHint, vatLostReasonLabel, vatStoredLostReasonLabel, type LostTax, VAT_USAGE_NO_TEXT, VAT_USAGE_OPTIONS, endReasonMissingHint, vatEndReasonLabel, vatQuestions, vatUsageLabel,
+  VAT_LOST_REASON_OPTIONS, VAT_PARKING_END_REASON_HINTS, VAT_PARKING_ELSEWHERE, VAT_PARKING_LABEL, parkingEndReasonOptions, parkingLostReasonOptions, VAT_PARKING_NO_HINT, VAT_PARKING_OPTIONS, VAT_PARKING_YES_HINT, vatModeOf, VAT_UNTIL_LABEL, VAT_USAGE_HINT, lostTaxMissingHint, vatLostReasonLabel, vatStoredLostReasonLabel, type LostTax, VAT_USAGE_NO_TEXT, VAT_USAGE_OPTIONS, endReasonMissingHint, vatEndReasonLabel, vatQuestions, vatUsageLabel,
   type VatField, type VatForm,
 } from '../vatForm'
 import Field from './Field'
+import { NoticeBox } from './Notice'
 import MonthField from './MonthField'
 
 type FieldProps = { id: string; error?: string; onFix: () => void }
@@ -34,15 +35,17 @@ export default function VatTenancyFields({ form, onChange, unitKind, issuedAfter
   if (questions.length === 0) return null
   const set = (patch: Partial<VatForm>) => onChange({ ...form, ...patch })
   const pick = <T extends string>(options: readonly { value: T; label: string }[], value: string, fallback: T): T => options.find((o) => o.value === value)?.value ?? fallback
-  const parking = vatModeOf(form, unitKind) === 'parking'
+  const mode = vatModeOf(form, unitKind)
+  const parking = mode !== 'opted'
   const agreedOptions = parking ? VAT_PARKING_OPTIONS : VAT_AGREED_OPTIONS
   const agreedHint = parking ? (form.agreed === 'yes' ? VAT_PARKING_YES_HINT : VAT_PARKING_NO_HINT) : form.agreed === 'yes' ? VAT_NO_SMALL_BUSINESS : undefined
-  const endOptions = parking ? VAT_PARKING_END_REASON_OPTIONS : VAT_END_REASON_OPTIONS
-  const lostOptions = parking ? VAT_PARKING_LOST_REASON_OPTIONS : VAT_LOST_REASON_OPTIONS
+  const endOptions = parking ? parkingEndReasonOptions(form.endReason) : VAT_END_REASON_OPTIONS
+  const lostOptions = parking ? parkingLostReasonOptions(form.lostReason) : VAT_LOST_REASON_OPTIONS
   const reasonHint = (reason: Exclude<VatForm['endReason'], ''>): string | undefined => (parking ? VAT_PARKING_END_REASON_HINTS[reason] : undefined) ?? VAT_END_REASON_HINTS[reason]
   return (
     <div className="field-group">
       <div className="field-group-label">Umsatzsteuer</div>
+      {mode === 'parkingElsewhere' && form.agreed === 'yes' && <NoticeBox level="warning" action={VAT_PARKING_ELSEWHERE} />}
       <Field label={parking ? VAT_PARKING_LABEL : VAT_AGREED_LABEL} hint={agreedHint}>
         <select value={form.agreed} onChange={(e) => set({ agreed: pick(agreedOptions, e.target.value, 'no') })}>
           {agreedOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}

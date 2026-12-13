@@ -185,6 +185,12 @@ test('#890: mit eingetragenem Status keine Rückfrage, auch beim Kleinunternehme
   for (const status of ['smallBusiness', 'regular'] as const) {
     const s = await startServer()
     try {
+      // Durchsicht S3: Ohne Status fragt derselbe Aufruf; erst der eingetragene Status macht die Rückfrage überflüssig.
+      const asked = await parkingTenancy(s)
+      assert.equal(asked.status, 409, status)
+      const { error } = await asked.json() as { error: string }
+      assert.match(error, /Kleinunternehmer/)
+      assert.match(error, /regelbesteuert/)
       await s.api('/api/settings', { method: 'PUT', body: JSON.stringify({ vatStatus: [{ from: '2025-01-01', status }] }) })
       assert.equal((await parkingTenancy(s)).status, 201, status)
       assert.deepEqual((await s.api<ClientSettings>('/api/settings')).vatStatus, [{ from: '2025-01-01', status }])

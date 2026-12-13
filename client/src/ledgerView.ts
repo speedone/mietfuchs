@@ -225,3 +225,20 @@ export function monthDueText(mo: Pick<RentMonth, 'dueOn' | 'paidAfterExpected' |
   if (mo.paidAfterExpected) parts.push(`eingegangen am ${fullDate(mo.paidAfterExpected)}, nach dem erwarteten Eingang; ob rechtzeitig überwiesen wurde, zeigt nur der Auftrag des Mieters`)
   return parts.length > 0 ? parts.join(' · ') : null
 }
+
+// #890, Durchsicht M1: Stellplatz mit Umsatzsteuer an einer Einheit, die kein Stellplatz ist (`vatParkingNotParking`). Das
+// Soll steht ohne Steuer; der Satz nennt Monate, die Steuer mit der Angabe und den Weg zur Korrektur. `null` ohne.
+function monthRunsText(months: readonly number[]): string {
+  const runs: [number, number][] = []
+  for (const m of [...months].sort((a, b) => a - b)) {
+    const last = runs.at(-1)
+    if (last && m === last[1] + 1) last[1] = m
+    else runs.push([m, m])
+  }
+  return runs.map(([a, b]) => (a === b ? MONTH_NAMES[a - 1] : `${MONTH_NAMES[a - 1]} bis ${MONTH_NAMES[b - 1]}`)).join(', ')
+}
+export function parkingNotParkingNote(row: Pick<RentLedgerRow, 'vatParkingNotParking'>): string | null {
+  const p = row.vatParkingNotParking
+  if (!p || p.months.length === 0) return null
+  return `Für dieses Mietverhältnis ist ein Stellplatz mit Umsatzsteuer eingetragen, die Einheit ist aber keine Stellplatz-Einheit. Mietfuchs rechnet ${monthRunsText(p.months)} deshalb ohne Umsatzsteuer; mit der Angabe stünden ${fmtEuro(p.vatCents)} Umsatzsteuer im Soll. Ist die Einheit ein Stellplatz, wählen Sie das an der Einheit bei „Was ist diese Einheit?“; sonst beenden Sie die Umsatzsteuer am Mietverhältnis mit „Keine Umsatzsteuer mehr ab (optional)“.`
+}

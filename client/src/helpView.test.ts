@@ -49,6 +49,10 @@ describe('Markierung und Ausschnitt', () => {
 })
 
 describe('Suche über Anleitungen und Begriffe', () => {
+  // #890, Durchsicht M1: Wer die Warnung „keine Stellplatz-Einheit“ sucht, findet den Begriff zur Umsatzsteuer der Garage.
+  test('„Stellplatz-Einheit“ findet die Umsatzsteuer bei Garage und Stellplatz', () => {
+    expect(searchHelp('Stellplatz-Einheit').terms.map((t) => t.id)).toContain('garageVat')
+  })
   test('getrennt nach Anleitungen und Begriffen, Titelanfang vor Titel vor Text', () => {
     const r = searchHelp('garage')
     expect(r.guides.map((g) => g.id)).toEqual(['garage', 'properties'])

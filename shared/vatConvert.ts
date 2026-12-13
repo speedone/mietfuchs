@@ -177,6 +177,7 @@ export function skippedReason(reason: SkippedRange['reason']): string {
     case 'status-missing': return 'für diese Monate ist bei Ihnen kein Status zur Umsatzsteuer eingetragen'
     case 'option-small-business': return 'Sie sind in diesen Monaten als Kleinunternehmer eingetragen (§ 19 UStG)'
     case 'option-on-home': return 'die Einheit ist in diesen Monaten nicht als Gewerbe eingetragen'
+    case 'parking-not-parking': return 'die Einheit ist in diesen Monaten nicht als Stellplatz eingetragen'
     case 'option-refused': return 'der Mieter nutzt die Räume in diesem Jahr laut Ihrer Antwort nicht nur für Umsätze mit Vorsteuerabzug (§ 9 Abs. 2 UStG)'
     case 'option-partial': return 'eine Option nur für einen Teil der Räume rechnet Mietfuchs noch nicht'
     case 'before-register': return 'für Monate vor 2007 kennt Mietfuchs keinen Steuersatz'

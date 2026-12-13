@@ -396,6 +396,8 @@ const noticeKinds = {
   'vat.option-on-home': { level: 'warning', title: 'Option zur Umsatzsteuer an einer Einheit, die kein Gewerbe ist', terms: ['vatOption'] },
   'vat.option-refused': { level: 'warning', title: 'Option zur Umsatzsteuer laut Antwort nicht zulässig', terms: ['vatConfirmation', 'optionEnd', 'invoiceCorrection'] },
   'vat.option-partial': { level: 'warning', title: 'Option nur für einen Teil der Räume', terms: ['vatOption', 'vatConfirmation'] },
+  // #890, Durchsicht M1: Stellplatz mit Umsatzsteuer an einer Einheit, die nicht die Art Stellplatz hat.
+  'vat.parking-not-parking': { level: 'warning', title: 'Stellplatz mit Umsatzsteuer an einer Einheit, die kein Stellplatz ist', terms: ['garageVat'] },
   // #316 (Spezifikation 6.6, 2.3): Auskünfte ohne Handlungsbedarf in Mietfuchs (INFORMATIONAL), die Zahl ist richtig.
   'vat.treatment-changed': { level: 'hint', title: 'Umsatzsteuer wechselt im Zeitraum', terms: ['vatOption'] },
   'vat.usage-left-option': { level: 'hint', title: 'Umsatzsteuer der Miete endet: Vorsteuer prüfen', terms: ['optionEnd'] },
@@ -1729,10 +1731,29 @@ export function ledgerRows(
         ...(recorded.fromPayment && tracked.start !== t.start && startOf.objectPaidOn !== undefined ? { ledgerStartObjectPaidOn: startOf.objectPaidOn } : {}),
         ...(caretakerOffsetCents !== 0 ? { caretakerOffsetCents } : {}),
         ...(vatOf ? { sollVatCents: rowMonths.reduce((a, mo) => a + (mo.sollVatCents ?? 0), 0), paidVatCents: rowMonths.reduce((a, mo) => a + (mo.paidVatCents ?? 0), 0) } : {}),
+        ...parkingNotParkingOf(t, months, withHeating),
       }
     })
     // Eine Liste, die ein Mensch liest: deutsche Sortierung, fest eingestellt (siehe compareName).
     .sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName))
+}
+
+// #890, Durchsicht M1: Stellplatz mit Umsatzsteuer an einer Einheit, die kein Stellplatz ist. Das Soll rechnet ohne Steuer
+// (`vatTreatmentAt`); das Mietkonto nennt die Monate und die Steuer, die das Soll mit der Angabe trüge (derselbe Satz wie
+// `wouldBeRate`, dieselbe Forderung wie `claimSollWithVat`), damit der Vermieter Einheit oder Angabe berichtigt.
+function parkingNotParkingOf(t: SnapshotTenancy, months: readonly string[], withHeating: boolean): { vatParkingNotParking?: { months: number[]; vatCents: number } } {
+  const hit: number[] = []
+  let vatCents = 0
+  for (const mm of months) {
+    const v = vatMonthOf(t, mm)
+    if (v === null || v.fallback !== 'parking-not-parking' || v.wouldBeRate <= 0) continue
+    const sv = monthSollWithVat(t, mm, { ...v, taxable: true, rate: v.wouldBeRate, share: 1 })
+    const cents = SOLL_COMPONENTS.filter((c) => withHeating || c !== 'heatingPrepayment').reduce((a, c) => a + (sv.gross[c] > 0 ? sv.vat[c] : 0), 0)
+    if (cents === 0) continue
+    hit.push(Number(mm.slice(5, 7)))
+    vatCents += cents
+  }
+  return hit.length === 0 ? {} : { vatParkingNotParking: { months: hit, vatCents } }
 }
 
 // Umsatzsteuer im Mietkonto (#316, S1-5, Spezifikation 5.4): je Monat die Steuer im Soll (`monthSollWithVat`) und die
@@ -12826,7 +12847,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Register keinen Satz (`before-register`), dann gibt es nichts zu beziffern und keinen Hinweis.
   const FALLBACK_CODES = {
     'status-missing': 'vat.status-missing', 'option-small-business': 'vat.option-small-business', 'option-on-home': 'vat.option-on-home',
-    'option-refused': 'vat.option-refused', 'option-partial': 'vat.option-partial',
+    'option-refused': 'vat.option-refused', 'option-partial': 'vat.option-partial', 'parking-not-parking': 'vat.parking-not-parking',
   } as const satisfies Partial<Record<VatFallback, NoticeCode>>
   const fallbackNotices = (st: Statement, t: TenancyWithUnit): void => {
     const months = chargeMonths(t)
@@ -12853,6 +12874,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         case 'option-refused':
           warn(code, `${name}: Laut Ihrer Antwort nutzt der Mieter die Räume für ${when} nicht nur für Umsätze, die den Vorsteuerabzug nicht ausschließen; die Option ist dann nicht zulässig (§ 9 Abs. 2 UStG). Mietfuchs rechnet diese Monate ohne Umsatzsteuer, mit der Option wären es ${amount}. Haben Sie für diese Zeit schon Rechnungen mit Umsatzsteuer ausgestellt, schulden Sie die ausgewiesene Steuer, bis Sie die Rechnungen berichtigen (§ 14c Abs. 1 UStG).`, subject)
           break
+        case 'parking-not-parking':
+          warn(code, `${name}: Für dieses Mietverhältnis ist ein Stellplatz mit Umsatzsteuer eingetragen, die Einheit ist für ${when} aber keine Stellplatz-Einheit. Steuerpflichtig kraft Gesetzes ist nur die Vermietung eines Stellplatzes (§ 4 Nr. 12 Satz 2 UStG); Mietfuchs rechnet diese Monate deshalb ohne Umsatzsteuer, mit der Angabe wären es ${amount}. Ist die Einheit ein Stellplatz, wählen Sie das an der Einheit bei „Was ist diese Einheit?“; sonst beenden Sie die Umsatzsteuer am Mietverhältnis.`, subject)
+          break
         case 'option-partial':
           warn(code, `${name}: Laut Ihrer Antwort nutzt der Mieter für ${when} nur einen Teil der Räume für Umsätze mit Vorsteuerabzug. Eine Option nur für einen Teil der Räume (UStAE 9.1 Abs. 6) rechnet Mietfuchs noch nicht; diese Monate stehen ohne Umsatzsteuer, für die ganze Fläche wären es ${amount}. Klären Sie diese Monate bitte mit Ihrem Steuerberater.`, subject)
           break
@@ -12876,17 +12900,25 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
     // Endet im Zeitraum eine Option: ein Monat steuerpflichtig mit Option, ein späterer nicht mehr, weil die Staffel endet
     // (außer am Ende des Mietvertrags) oder die Option nicht mehr trägt (Umbau, Antwort „Nein“). 15.7 wörtlich.
-    const optedTaxable = (v: MonthVat): boolean => v.taxable && vatStepAt(t.vat, v.month)?.treatment === 'opted'
-    const first = months.findIndex(optedTaxable)
+    // #890, Durchsicht S1: ebenso ein Stellplatz mit Umsatzsteuer (Ende mit Grund oder Umbau weg vom Stellplatz), mit eigenem
+    // Text: Beim Stellplatz gibt es keine Option und keine Nutzung nach § 9 Abs. 2 UStG.
+    const taxedBy = (v: MonthVat): TenancyVatStep['treatment'] | null => {
+      const treatment = vatStepAt(t.vat, v.month)?.treatment
+      return v.taxable && (treatment === 'opted' || treatment === 'parking') ? treatment : null
+    }
+    const first = months.findIndex((v) => taxedBy(v) !== null)
     const stop = first < 0 ? undefined : months.slice(first + 1).find((v) => {
       if (v.taxable) return false
       const step = vatStepAt(t.vat, v.month)
       if (step === null) return false
       if (step.treatment === 'exempt') return step.endReason !== 'contractEnd'
-      return v.fallback === 'option-on-home' || v.fallback === 'option-refused' || v.fallback === 'option-partial'
+      return v.fallback === 'option-on-home' || v.fallback === 'option-refused' || v.fallback === 'option-partial' || v.fallback === 'parking-not-parking'
     })
     if (stop) {
-      warn('vat.usage-left-option', `${st.tenantName}: Die Umsatzsteuer der Miete endet ab ${monthName(stop.month)}. Haben Sie für dieses Gebäude Vorsteuer aus Bau, Kauf oder größeren Arbeiten abgezogen, kann sie für zehn Jahre zu berichtigen sein (§ 15a UStG). Mietfuchs rechnet das nicht; bitte klären Sie es mit Ihrem Steuerberater.`, subject)
+      const lastTaxed = months.slice(0, months.indexOf(stop)).reverse().find((v) => taxedBy(v) !== null)
+      warn('vat.usage-left-option', lastTaxed !== undefined && taxedBy(lastTaxed) === 'parking'
+        ? `${st.tenantName}: Die Umsatzsteuer für den Stellplatz endet ab ${monthName(stop.month)}. Haben Sie für ihn Vorsteuer aus Bau, Kauf oder größeren Arbeiten abgezogen, kann sie für zehn Jahre zu berichtigen sein (§ 15a UStG). Mietfuchs rechnet das nicht; bitte klären Sie es mit Ihrem Steuerberater.`
+        : `${st.tenantName}: Die Umsatzsteuer der Miete endet ab ${monthName(stop.month)}. Haben Sie für dieses Gebäude Vorsteuer aus Bau, Kauf oder größeren Arbeiten abgezogen, kann sie für zehn Jahre zu berichtigen sein (§ 15a UStG). Mietfuchs rechnet das nicht; bitte klären Sie es mit Ihrem Steuerberater.`, subject)
     }
   }
   // Position ohne Angabe zur enthaltenen Steuer, verteilt auf einen Mieter mit Umsatzsteuer (Spezifikation 6.1, 6.3 Nr. 1,

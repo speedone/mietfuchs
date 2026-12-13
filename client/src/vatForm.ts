@@ -60,20 +60,24 @@ export type VatForm = {
 export type VatField = 'vatFrom' | 'vatOnTop' | 'vatEntered' | 'vatConfirmedOn' | 'vatUntil' | 'vatConsentOn' | 'vatLostConsentOn'
 export type VatQuestion = 'agreed' | 'lostReason' | 'lostConsentOn' | 'usage' | 'onTop' | 'entered' | 'until' | 'prepaymentInvoiced' | 'endReason' | 'consentOn'
 
-export type VatMode = 'opted' | 'parking'
-// Welche Art das Formular fragt: die gespeicherte Stufe mit Umsatzsteuer entscheidet, ohne sie die Art der Einheit.
+// `parkingElsewhere` (Durchsicht M1): Gespeichert ist ein Stellplatz mit Umsatzsteuer, die Einheit hat aber nicht die Art
+// Stellplatz. Dann rechnet Mietfuchs ohne Steuer (`parking-not-parking`); das Formular warnt und fragt nur Vereinbarung und
+// Ende, damit sich die Stufe beenden oder entfernen lässt. Gespeichert bleibt sie `parking`, nie still eine Option.
+export type VatMode = 'opted' | 'parking' | 'parkingElsewhere'
+// Welche Art das Formular fragt: eine gespeicherte Stufe mit Umsatzsteuer entscheidet, ohne sie die Art der Einheit.
 export function vatModeOf(f: Pick<VatForm, 'storedVat'>, unitKind: UnitKind | null): VatMode {
-  if (f.storedVat.some((s) => s.treatment === 'parking')) return 'parking'
+  if (f.storedVat.some((s) => s.treatment === 'parking')) return unitKind === 'stellplatz' ? 'parking' : 'parkingElsewhere'
   if (f.storedVat.some((s) => s.treatment === 'opted')) return 'opted'
   return unitKind === 'stellplatz' ? 'parking' : 'opted'
 }
+export const VAT_PARKING_ELSEWHERE = 'Für dieses Mietverhältnis ist ein Stellplatz mit Umsatzsteuer eingetragen, die Einheit ist aber keine Stellplatz-Einheit. Mietfuchs rechnet deshalb ohne Umsatzsteuer. Ist die Einheit ein Stellplatz, wählen Sie das an der Einheit bei „Was ist diese Einheit?“; sonst beenden Sie die Umsatzsteuer hier mit „Keine Umsatzsteuer mehr ab (optional)“ oder entfernen sie mit „Nein“.'
 
 // ---------- Texte ----------
 
 export const VAT_AGREED_LABEL = 'Ist im Mietvertrag Umsatzsteuer auf die Miete vereinbart?'
 // #890: dieselbe Frage am Stellplatz. „Nein“ ist die Voreinstellung und das bisherige Verhalten.
 export const VAT_PARKING_LABEL = 'Vermieten Sie den Stellplatz mit Umsatzsteuer?'
-export const VAT_PARKING_NO_HINT = 'Mietet derselbe Mieter bei Ihnen auch eine Wohnung oder andere Räume ohne Umsatzsteuer im selben Gebäudekomplex oder in unmittelbarer Nähe, gehört der Stellplatz als Nebenleistung dazu und ist wie sie steuerfrei, auch mit eigenem Vertrag (Abschnitt 4.12.2 Abs. 3 UStAE). Mietet ein anderer den Stellplatz, auch ein Angehöriger, ist er keine Nebenleistung.'
+export const VAT_PARKING_NO_HINT = 'Nein, wenn derselbe Mieter bei Ihnen auch eine Wohnung oder andere Räume ohne Umsatzsteuer im selben Gebäudekomplex oder in unmittelbarer Nähe mietet. Mietet derselbe Mieter bei Ihnen auch eine Wohnung oder andere Räume ohne Umsatzsteuer im selben Gebäudekomplex oder in unmittelbarer Nähe, gehört der Stellplatz als Nebenleistung dazu und ist wie sie steuerfrei, auch mit eigenem Vertrag (Abschnitt 4.12.2 Abs. 3 UStAE). Mietet ein anderer den Stellplatz, auch ein Angehöriger, ist er keine Nebenleistung.'
 // Rückfrage des Servers beim Speichern (409 mit `parkingStatus`): Ohne Status fragt Mietfuchs, statt still regelbesteuert
 // zu setzen, denn beim Stellplatz ist auch der Kleinunternehmer möglich (§ 19 UStG). Den Satz liefert der Server.
 export const PARKING_STATUS_TITLE = 'Kleinunternehmer oder regelbesteuert?'
@@ -173,22 +177,34 @@ export const VAT_AGREED_OPTIONS: readonly { value: VatForm['agreed']; label: str
   { value: 'yes', label: 'Ja, ab Monat …' },
 ]
 export const VAT_PARKING_OPTIONS: readonly { value: VatForm['agreed']; label: string }[] = [
-  { value: 'no', label: 'Nein: Der Mieter hat bei Ihnen auch eine Wohnung oder andere Räume ohne Umsatzsteuer, im selben Gebäudekomplex oder in unmittelbarer Nähe' },
-  { value: 'yes', label: 'Ja, ab Monat …: an jemanden ohne solche Räume bei Ihnen oder zu Räumen, die Sie mit Umsatzsteuer vermieten' },
+  { value: 'no', label: 'Nein: gehört zur Wohnung oder zu Räumen desselben Mieters' },
+  { value: 'yes', label: 'Ja, ab Monat …: steuerpflichtig vermietet' },
 ]
 // Am Stellplatz endet die Steuer, wenn er zur Nebenleistung wird oder der Vertrag endet. Gespeichert als `usageLeft`
 // (Wegfall, § 14c Abs. 1 Satz 2 UStG, keine Zustimmung des Finanzamts) bzw. `contractEnd`.
 export const VAT_PARKING_END_REASON_OPTIONS: readonly { value: '' | VatEndReason; label: string }[] = [
   { value: '', label: 'Bitte wählen' },
-  { value: 'usageLeft', label: 'Der Stellplatz gehört ab dann zu einer steuerfreien Vermietung an denselben Mieter' },
+  { value: 'usageLeft', label: 'Gehört ab dann zu Räumen desselben Mieters' },
   { value: 'contractEnd', label: 'Mietverhältnis endet' },
 ]
 export const VAT_PARKING_LOST_REASON_OPTIONS: readonly { value: '' | VatEndReason; label: string }[] = [
   { value: '', label: 'Bitte wählen' },
-  { value: 'usageLeft', label: 'Der Stellplatz gehörte in diesen Monaten zu einer steuerfreien Vermietung an denselben Mieter' },
+  { value: 'usageLeft', label: 'Gehörte zu Räumen desselben Mieters' },
 ]
+// Durchsicht K2: Ein gespeicherter Grund, den die Liste des Stellplatzes nicht anbietet (Rücknahme, falsch eingetragen; aus
+// einem Backup oder vor einem Umbau), steht als eigene Option da, damit das Feld den gespeicherten Wert zeigt.
+const STORED_REASON_LABELS: Record<VatEndReason, string> = {
+  usageLeft: 'Nutzung ohne Vorsteuerabzug (gespeichert)',
+  withdrawn: 'Option zurückgenommen (gespeichert)',
+  contractEnd: 'Mietverhältnis endet',
+  misentered: 'Falsch eingetragen (gespeichert)',
+}
+const withStored = (options: readonly { value: '' | VatEndReason; label: string }[], current: '' | VatEndReason): readonly { value: '' | VatEndReason; label: string }[] =>
+  current === '' || options.some((o) => o.value === current) ? options : [...options, { value: current, label: STORED_REASON_LABELS[current] }]
+export const parkingEndReasonOptions = (current: '' | VatEndReason) => withStored(VAT_PARKING_END_REASON_OPTIONS, current)
+export const parkingLostReasonOptions = (current: '' | VatEndReason) => withStored(VAT_PARKING_LOST_REASON_OPTIONS, current)
 export const VAT_PARKING_END_REASON_HINTS: Partial<Record<VatEndReason, string>> = {
-  usageLeft: 'Ab dann ist der Stellplatz Nebenleistung und steuerfrei (Abschnitt 4.12.2 Abs. 3 UStAE). Die Umsatzsteuer aus Rechnungen für die Zeit danach können Sie berichtigen (§ 14c Abs. 1 UStG).',
+  usageLeft: 'Mietet derselbe Mieter bei Ihnen auch eine Wohnung oder andere Räume ohne Umsatzsteuer in der Nähe, ist der Stellplatz ab dann Nebenleistung und steuerfrei (Abschnitt 4.12.2 Abs. 3 UStAE). Die Umsatzsteuer aus Rechnungen für die Zeit danach können Sie berichtigen (§ 14c Abs. 1 UStG). Haben Sie für den Stellplatz Vorsteuer aus Bau, Kauf oder größeren Arbeiten abgezogen, kann sie für zehn Jahre zu berichtigen sein (§ 15a UStG); das rechnet Mietfuchs nicht.',
   contractEnd: VAT_END_REASON_HINTS.contractEnd,
 }
 export const VAT_USAGE_OPTIONS: readonly { value: VatUsage; label: string }[] = [
@@ -228,13 +244,12 @@ export function vatFormOf(t: Pick<Tenancy, 'vat' | 'vatConfirmations' | 'prepaym
   // Die Stufe mit Umsatzsteuer: Option oder Stellplatz (#890).
   const opted = steps.find((s) => s.treatment !== 'exempt')
   const parking = opted?.treatment === 'parking'
-  // Am Stellplatz nur ein Ende mit einem Grund, den seine Frage anbietet; ein anderes bleibt in `keep`.
+  // Durchsicht K2: Am Stellplatz steht auch ein Ende mit fremdem Grund sichtbar da (`parkingEndReasonOptions`).
   const end = opted === undefined ? undefined : steps.find((s) => s.from > opted.from && s.treatment === 'exempt')
-  const shownEnd = parking && end !== undefined && end.endReason !== null && !VAT_PARKING_END_REASON_OPTIONS.some((o) => o.value === end.endReason) ? undefined : end
+  const shownEnd = end
   // Durchsicht 6: nur mit einem Grund, den die Frage anbietet; eine Stufe mit Vertragsende (Import, Wiederherstellen) bleibt,
   // wie sie ist, in `keep`, statt als „Bitte wählen“ zu erscheinen.
-  const lostOptions = parking ? VAT_PARKING_LOST_REASON_OPTIONS : VAT_LOST_REASON_OPTIONS
-  const lost = steps.find((s) => s.treatment === 'exempt' && lostOptions.some((o) => o.value !== '' && o.value === s.endReason) && (opted === undefined || s.from < opted.from))
+  const lost = steps.find((s) => s.treatment === 'exempt' && VAT_LOST_REASON_OPTIONS.some((o) => o.value !== '' && o.value === s.endReason) && (opted === undefined || s.from < opted.from))
   // Die Bestätigung der Nutzung gehört nur zur Option; beim Stellplatz bleibt jede in `keep`.
   const confirmation = opted === undefined || parking ? undefined : (t.vatConfirmations ?? []).find((c) => c.year === year && c.answer !== 'partial')
   const invoiced = opted === undefined ? undefined : (t.prepaymentInvoiced ?? []).find((p) => (p.scope ?? 'all') === 'all' && p.from === opted.from)
@@ -283,10 +298,18 @@ export function storedLostKept(f: Pick<VatForm, 'agreed' | 'from' | 'storedLostF
 }
 export function vatQuestions(f: VatForm, ctx: { unitKind: UnitKind | null; issuedAfter: { count: number; vatCents: number } | null; lost?: LostTax | null; start?: string }): VatQuestion[] {
   const lostQuestions: VatQuestion[] = ctx.lost || storedLostKept(f, ctx.start ?? '') ? ['lostReason', ...(f.lostReason === 'withdrawn' || f.lostReason === 'misentered' ? ['lostConsentOn' as const] : [])] : []
-  if (ctx.unitKind !== 'gewerbe' && ctx.unitKind !== 'stellplatz' && f.agreed === 'no' && lostQuestions.length === 0) return []
+  const mode = vatModeOf(f, ctx.unitKind)
+  if (ctx.unitKind !== 'gewerbe' && ctx.unitKind !== 'stellplatz' && mode !== 'parkingElsewhere' && f.agreed === 'no' && lostQuestions.length === 0) return []
   if (f.agreed === 'no') return ['agreed', ...lostQuestions]
+  // Durchsicht M1: an einer Einheit, die kein Stellplatz ist, nur Vereinbarung und Ende.
+  if (mode === 'parkingElsewhere') {
+    const out: VatQuestion[] = ['agreed', ...lostQuestions, 'until']
+    if (f.until.trim() !== '' && (ctx.issuedAfter !== null || f.endReason !== '')) out.push('endReason')
+    if (out.includes('endReason') && f.endReason === 'withdrawn') out.push('consentOn')
+    return out
+  }
   // #890: Beim Stellplatz keine Frage nach der Nutzung (§ 9 Abs. 2 UStG gilt nur für die Option).
-  const usage: VatQuestion[] = vatModeOf(f, ctx.unitKind) === 'parking' ? [] : ['usage']
+  const usage: VatQuestion[] = mode === 'parking' ? [] : ['usage']
   const out: VatQuestion[] = ['agreed', ...lostQuestions, ...usage, 'onTop', ...(asksEntered(f, ctx.start ?? '') ? ['entered' as const] : []), 'until']
   if (f.until.trim() !== '' && (ctx.issuedAfter !== null || f.endReason !== '')) out.push('endReason')
   if (out.includes('endReason') && f.endReason === 'withdrawn') out.push('consentOn')
@@ -331,7 +354,8 @@ export type VatBody = { vat?: TenancyVatStep[] | null; vatConfirmations?: VatCon
 // ihn (Archiv nicht geladen, nichts mehr verloren) gilt der Monat der gespeicherten Stufe (Durchsicht B2).
 // `unitKind` (#890): die Art der Einheit am Beginn; am Stellplatz schreibt „Ja“ eine Stufe `parking` (`vatModeOf`).
 export function vatBody(f: VatForm, start: string, today: string, lostFromArchive: string | null = null, unitKind: UnitKind | null = null): { body: VatBody } | { problems: Problem<VatField>[] } {
-  const mode = vatModeOf(f, unitKind)
+  // Durchsicht M1: Auch an einer Einheit, die kein Stellplatz ist, bleibt eine gespeicherte Stufe `parking`.
+  const mode = vatModeOf(f, unitKind) === 'opted' ? 'opted' as const : 'parking' as const
   const lostFrom = lostFromArchive ?? ((f.storedLostFrom ?? '') !== '' ? f.storedLostFrom ?? null : null)
   const keepEmpty = f.keep.vat.length + f.keep.confirmations.length + f.keep.invoiced.length === 0
   if (f.agreed === 'no' && !f.had && keepEmpty) return { body: {} }

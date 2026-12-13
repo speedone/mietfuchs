@@ -558,6 +558,9 @@ export function correctionNote(m: Pick<InvoiceModel, 'corrects' | 'reason'>): st
   const ref = m.corrects ? `Berichtigung der Rechnung Nr. ${m.corrects.number} vom ${day(m.corrects.date)}.` : ''
   const why = m.reason === 'withdrawn'
     ? ' Die Option zur Umsatzsteuer ist zurückgenommen; das Finanzamt hat der Berichtigung zugestimmt (§ 14c Abs. 1 Satz 3, Abs. 2 Satz 5 UStG).'
+    // #890, Durchsicht S2: Der Text zu `usageLeft` gilt nur für die Option (§ 9 Abs. 2 UStG). Am Stellplatz mit Umsatzsteuer
+    // heißt derselbe Grund, dass er Nebenleistung einer steuerfreien Vermietung wird; Rechnungen dafür (Stufe B) brauchen einen
+    // eigenen Text. Bis dahin stellt Mietfuchs für Stellplätze keine Rechnung aus (shared/guides.ts, Lücke der Garage).
     : m.reason === 'usageLeft'
       ? ' Die Voraussetzungen des Verzichts auf die Steuerbefreiung (§ 9 Abs. 2 UStG) sind entfallen; die Umsatzsteuer wird berichtigt (§ 14c Abs. 1 Satz 2, § 17 Abs. 1 UStG).'
       : m.reason === 'misentered'
