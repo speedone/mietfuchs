@@ -46,15 +46,18 @@ test('Ein Stand eines neueren oder unlesbaren Formats wirft, statt still 0 zu er
 })
 
 // Bis 0.19.0 schrieb keine Version die Kennung; 0.21.0 schreibt Format 1 mit ihrer Version (Integrationsdurchsicht Daten
-// S1-10, 3: die Fixtures aus 0.21.0 kamen dazu). Format 2 entsteht erst mit der Umsatzsteuer und steht in keiner Fixture.
+// S1-10, 3: die Fixtures aus 0.21.0 kamen dazu). Ab 0.22.0 schreibt jede Version Format 2 (Umsatzsteuer, `FROZEN_FORMATS`);
+// die Fixtures aus 0.22.0 kamen mit der Integrationsdurchsicht Daten zu 0.23 dazu.
 const STAMPED_SINCE = [0, 21, 0]
+const FORMAT_2_SINCE = [0, 22, 0]
 const versionParts = (fixture: string): number[] => (fixture.split('+')[0] ?? fixture).split('.').map(Number)
-const stampedVersion = (fixture: string): boolean => {
+const atLeast = (fixture: string, since: readonly number[]): boolean => {
   const v = versionParts(fixture)
-  for (let i = 0; i < 3; i++) if ((v[i] ?? 0) !== (STAMPED_SINCE[i] ?? 0)) return (v[i] ?? 0) > (STAMPED_SINCE[i] ?? 0)
+  for (let i = 0; i < 3; i++) if ((v[i] ?? 0) !== (since[i] ?? 0)) return (v[i] ?? 0) > (since[i] ?? 0)
   return true
 }
-test('Die Stände der Fixtures: bis 0.19.0 ohne Kennung (Format 0), ab 0.21.0 Format 1 mit der Version', () => {
+const stampedVersion = (fixture: string): boolean => atLeast(fixture, STAMPED_SINCE)
+test('Die Stände der Fixtures: bis 0.19.0 ohne Kennung (Format 0), 0.21.0 Format 1, ab 0.22.0 Format 2, jeweils mit der Version', () => {
   const stands = releaseFixtures().flatMap(frozenStandsOf)
   assert.ok(stands.some((s) => !stampedVersion(s.fixture)), 'ein Stand ohne Kennung')
   assert.ok(stands.some((s) => stampedVersion(s.fixture)), 'ein Stand mit Kennung')
@@ -64,9 +67,13 @@ test('Die Stände der Fixtures: bis 0.19.0 ohne Kennung (Format 0), ab 0.21.0 Fo
       assert.equal(frozenFormatOf(s.settlement), 0, where)
       continue
     }
-    assert.equal(frozenFormatOf(s.settlement), 1, where)
     const stand = s.settlement as Record<string, unknown>
     assert.equal(stand[FROZEN_VERSION_FIELD], s.fixture.split('+')[0], where)
+    if (atLeast(s.fixture, FORMAT_2_SINCE)) {
+      assert.equal(frozenFormatOf(s.settlement), 2, where)
+      continue
+    }
+    assert.equal(frozenFormatOf(s.settlement), 1, where)
     const plain = Object.fromEntries(Object.entries(stand).filter(([k]) => k !== FROZEN_FORMAT_FIELD && k !== FROZEN_VERSION_FIELD))
     assert.equal(frozenFormatOf(plain), 0, where)
     assert.deepEqual(frozenSettlementOf(s.settlement), frozenSettlementOf(plain), `${where}: Format 1 liest sich wie Format 0`)
