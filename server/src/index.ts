@@ -2803,8 +2803,8 @@ app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
     const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
     const statements = withArchivedInvoices(frozenStatements, archive)
     const deviation = compareWithFrozen(closed.settlement, () => computeHeating(stock, target.plant, target.period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers)
-    const letters = withArchivedLetters(frozenLetters(stand), statements, archive)
-    const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, target.plant.propertyId, target.period, statements, archive, today(), { closed: true, heating: true }) : []
+    const letters = withArchivedLetters(frozenLettersOf(stand), statements, archive)
+    const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, target.plant.propertyId, target.period, statements, archive, today(), { closed: true, heating: true, letters: frozenLettersOf(stand) }) : []
     return res.json({ selfUsedShareCents: 0, ...stand, ...(Array.isArray(statements) ? { statements } : {}), ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters, invoicePending })
   }
   const computed = computeHeating(stock, target.plant, target.period)
@@ -2976,8 +2976,8 @@ app.get('/api/settlement/:period', async (req, res) => {
     const frozenStatements: unknown = 'statements' in stand ? stand.statements : undefined
     const statements = withArchivedInvoices(frozenStatements, archive)
     const deviation = compareWithFrozen(closed.settlement, () => settlementOf(stock, property, period), frame.deadline, today(), archivedInvoiceMaps(frozenStatements, archive).numbers)
-    const letters = withArchivedLetters(frozenLetters(stand), statements, archive)
-    const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, property, period, statements, archive, today(), { closed: true }) : []
+    const letters = withArchivedLetters(frozenLettersOf(stand), statements, archive)
+    const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, property, period, statements, archive, today(), { closed: true, letters: frozenLettersOf(stand) }) : []
     return res.json({ selfUsedShareCents: 0, ...stand, ...(statements === undefined ? {} : { statements }), ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters, invoicePending })
   }
   const computed = settlementOf(stock, property, period)
@@ -3197,11 +3197,6 @@ function withOverviewInvoices<T extends { statements: readonly { tenancyId: stri
     const now = invoices.get(st.tenancyId)
     return now ? { ...rest, invoice: { number: now.number, eInvoiceFile: now.eInvoiceFile } } : rest
   }) }
-}
-
-function frozenLetters(stand: object): unknown {
-  const own: unknown = Reflect.get(stand, 'letters')
-  return own !== null && typeof own === 'object' ? own : undefined
 }
 
 const lettersBody = (req: Request) => {

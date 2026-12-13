@@ -1304,13 +1304,21 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   Datum des Briefs, das sich nach dem Ausstellen noch ändert (Versanddatum nachgetragen, späterer Druck, Berichtigung mit
   anderem Datum). BT-20 lautet bei einer Nachzahlung im Brief (`charge.balance.grossCents` < 0, I4a)
   „Der Betrag wird per SEPA-Lastschrift eingezogen; den Tag des Einzugs nennt Ihnen das Anschreiben der Abrechnung.“
-  (`DEBIT_TERMS`); weist die Rechnung einen Zahlbetrag aus, weil sie offene Vorauszahlungen nicht absetzt (I4b), während
-  der Brief ein Guthaben nennt, „Zur Zahlung beachten Sie bitte das Anschreiben der Abrechnung.“ (`SEE_LETTER_TERMS`).
+  (`DEBIT_TERMS`), aber nur, wenn der Zahlbetrag genau die Nachzahlung des Briefs ist (`payable === -balance.grossCents`);
+  sonst, weil die Rechnung offene Vorauszahlungen nicht absetzt (I4b) und der Brief ein Guthaben oder eine kleinere
+  Nachzahlung nennt, „Zur Zahlung beachten Sie bitte das Anschreiben der Abrechnung.“ (`SEE_LETTER_TERMS`): Die
+  Vorabankündigung im Brief nennt den Betrag der Nachzahlung, BT-115 wäre höher. **Ein anderer Zahlungsweg berichtigt**:
+  `correctionPlan` bekommt den Zahlungsweg des Anschreibens (`debitOf`: eingefrorene `letters`, offen `paysByDebit`);
+  weicht er vom Merker `debit` der geltenden Rechnung ab, gilt das wie ein geänderter Inhalt (Berichtigung K, Grund
+  `reopen`), auch in `pendingInvoices` und `standingNotices`. `paymentPerLetter` steht nicht im Vergleich, und
+  `invoiceContentKey`/`invoicePaperKey` bleiben unverändert. Die eingefrorenen Anschreiben liest nur `frozenLettersOf`.
   Dasselbe bei Überweisung (#966): Den Fall hält `invoiceModelOf` beim Ausstellen im Merker `paymentPerLetter` fest
   (Zahlbetrag > 0, `balance.grossCents` >= 0); dann keine BG-16 und BT-20 = `SEE_LETTER_TERMS`, BT-115 bleibt der
   Zahlbetrag nach § 14 Abs. 5 Satz 2 UStG. Der Merker, weil die lesbare Fassung einer Rechnung ohne E-Rechnung bei jedem
   Abruf aus dem Modell entsteht (`invoiceView`; die XML einer E-Rechnung ist abgelegt und wird nur zurückgelesen): Ein
-  älteres Modell ohne ihn ergibt dieselbe Fassung wie bisher. Ein Guthaben wie bei Überweisung.
+  älteres Modell ohne ihn ergibt dieselbe Fassung wie bisher. Nennt der Brief bei Überweisung eine Nachzahlung und die Rechnung einen höheren
+  Zahlbetrag (offene Vorauszahlungen), bleibt es bei Zahlungsart 58 und Zahlungsfrist: Der Rechnungsteil des Briefs nennt den
+  Zahlbetrag selbst (`invoiceNotes`: „zusammen mit der Nachzahlung sind … zu zahlen“). Ein Guthaben wie bei Überweisung.
   Warum nicht Zahlungsart 59: Die Gruppe DIRECT DEBIT (BG-19) trägt Mandatsreferenz (BT-89), Gläubiger-ID (BT-90) und
   belastetes Konto (BT-91); die ersten beiden kennt Mietfuchs nicht, und XRechnung verlangt bei 59 die Gruppe
   (BR-DE-25-a) samt BT-90 (BR-DE-30). Geschrieben wird das Kernformat (`urn:cen.eu:en16931:2017`), dort ist BG-16

@@ -468,3 +468,35 @@ test('#945: Überweisung: E-Rechnung unverändert mit Zahlungsart 58, IBAN des V
     assert.equal(back.paymentTerms, 'Zahlbar innerhalb von 30 Tagen nach Zugang der Rechnung.')
   })
 })
+
+// Durchsicht S1 des Zweigs: Wiederöffnen, Zahlungsweg umgestellt, neu abgeschlossen: Die geltende Rechnung forderte sonst
+// weiter zur Überweisung auf, während der neue Brief den Einzug ankündigt (oder umgekehrt). Es entsteht die Berichtigung.
+for (const [from, to] of [[false, true], [true, false]] as const) {
+  test(`#945 S1: Wiederöffnen, ${from ? 'Lastschrift → Überweisung' : 'Überweisung → Lastschrift'}, neu abgeschlossen: Berichtigung K mit dem neuen Zahlungsweg`, async () => {
+    await withServer(async (s) => {
+      const shop = await nachzahlungShop(s, { debit: from })
+      await close(s)
+      assert.equal((await send(s, 'DELETE', '/api/settlement/2025/close')).status, 200)
+      await setDebit(s, shop, to)
+      const body = await close(s)
+      assert.equal(body.invoices.issued.length, 1, JSON.stringify(body.invoices))
+      const rows = await inDatabase(s, (db) => db.select().from(issuedInvoices))
+      assert.deepEqual(rows.map((r) => r.kind).sort(), ['B', 'K'])
+      const k = rows.find((r) => r.kind === 'K') ?? assert.fail('K fehlt')
+      const doc = (await inDatabase(s, (db) => db.select().from(documents))).find((d) => d.kind === 'e-rechnung' && d.issuedInvoiceNumber === k.number) ?? assert.fail('E-Rechnung der K fehlt')
+      const back = readModel(fs.readFileSync(documentPath(s.dataDir, doc.file ?? '') ?? assert.fail('Pfad'), 'utf8'), 'cii')
+      assert.equal(back.iban, to ? null : 'DE02120300000000202051')
+      assert.equal(back.paymentTerms, to ? DEBIT_TERMS : 'Zahlbar innerhalb von 30 Tagen nach Zugang der Rechnung.')
+    })
+  })
+}
+
+test('#945 S1 Gegenprobe: Wiederöffnen ohne Umstellung, neu abgeschlossen: keine Berichtigung', async () => {
+  await withServer(async (s) => {
+    await nachzahlungShop(s, { debit: true })
+    await close(s)
+    assert.equal((await send(s, 'DELETE', '/api/settlement/2025/close')).status, 200)
+    assert.deepEqual((await close(s)).invoices.issued, [])
+    assert.deepEqual((await inDatabase(s, (db) => db.select().from(issuedInvoices))).map((r) => r.kind), ['B'])
+  })
+})

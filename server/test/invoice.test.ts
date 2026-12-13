@@ -11,7 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { appendIssuedInvoice, type NewIssuedInvoice } from '../src/db/issuedInvoices.ts'
-import { archivedInvoices, codesOfNumber, invoiceBlockers, invoiceModelOf, issueInvoice, parkingIn, PREPAYMENT_UNKNOWN_SENTENCE, splitAddress, toCii, type InvoiceContext } from '../src/invoice.ts'
+import { archivedInvoices, codesOfNumber, correctionPlan, invoiceBlockers, invoiceModelOf, issueInvoice, parkingIn, PREPAYMENT_UNKNOWN_SENTENCE, splitAddress, toCii, type InvoiceContext } from '../src/invoice.ts'
 import type { Statement, TenancyVatStep } from '../../shared/types.ts'
 import { sql } from 'drizzle-orm'
 import { tenancies, units } from '../src/db/schema.ts'
@@ -363,6 +363,49 @@ test('#966 Gegenprobe: gewöhnliche Nachzahlung und Guthaben bei Überweisung oh
   assert.equal(cii.paymentTerms, 'Zahlbar innerhalb von 30 Tagen nach Zugang der Rechnung.')
   assert.match(writeCii(cii), /<ram:TypeCode>58<\/ram:TypeCode><ram:PayeePartyCreditorFinancialAccount><ram:IBANID>DE02120300000000202051<\/ram:IBANID>/)
   assert.equal('paymentPerLetter' in modelOf(shopOf()), false, 'Guthaben in Rechnung und Brief: kein Merker')
+})
+
+// Durchsicht S2 des Zweigs: Den Einzug kündigt BT-20 nur an, wenn der Zahlbetrag der Nachzahlung im Brief entspricht. Mit
+// offenen Vorauszahlungen ist BT-115 höher (hier 1.381,00 statt 381,00), die Vorabankündigung im Brief nennt aber nur die
+// Nachzahlung; dann verweist BT-20 auf das Anschreiben. Bei Überweisung bleibt der Fall wie bisher: Der Rechnungsteil des
+// Briefs nennt die 1.381,00 selbst (`invoiceNotes`: „zusammen mit der Nachzahlung sind … zu zahlen“).
+const owingWithOpen = (st: Statement): Statement => {
+  const c = st.charge ?? assert.fail('charge fehlt')
+  const paid = c.costsCents - 138100
+  return { ...st, charge: { ...c, prepayment: { ...c.prepayment, grossCents: paid, openGrossCents: 100000 }, balance: { ...c.balance, grossCents: -38100 } } }
+}
+test('S2: Lastschrift, Nachzahlung 381,00 im Brief, Zahlbetrag 1.381,00: Verweis auf das Anschreiben, keine Zahlungsanweisung', () => {
+  const cii = toCii(modelOf(owingWithOpen(shopOf()), ctxOf({ debit: true })))
+  assert.equal(cii.totals.payable, 138100)
+  assert.deepEqual(en16931Violations(cii), [])
+  assert.equal(cii.iban, null)
+  assert.equal(cii.paymentTerms, SEE_LETTER_TERMS)
+  assert.ok(!writeCii(cii).includes('SpecifiedTradeSettlementPaymentMeans'))
+  // Überweisung: wie bisher, ohne Merker
+  const plainModel = modelOf(owingWithOpen(shopOf()))
+  assert.equal('paymentPerLetter' in plainModel, false)
+  const plain = toCii(plainModel)
+  assert.equal(plain.iban, 'DE02120300000000202051')
+  assert.equal(plain.paymentTerms, 'Zahlbar innerhalb von 30 Tagen nach Zugang der Rechnung.')
+})
+
+// Durchsicht S1 des Zweigs: Ein anderer Zahlungsweg als in der geltenden Rechnung ist eine Änderung ihres Inhalts (die
+// Rechnung fordert sonst zur Überweisung auf, während der neue Brief den Einzug ankündigt). `paymentPerLetter` zählt nicht.
+test('S1: correctionPlan berichtigt bei geändertem Zahlungsweg, sonst keep; altes Modell ohne Merker bei Überweisung keep', () => {
+  const st = shopOf()
+  const transfer = modelOf(st)
+  const debit = modelOf(st, ctxOf({ debit: true }))
+  assert.equal(correctionPlan(transfer, st, null, undefined, true).action, 'issue', 'Überweisung → Lastschrift')
+  assert.equal(correctionPlan(debit, st, null, undefined, false).action, 'issue', 'Lastschrift → Überweisung')
+  assert.equal(correctionPlan(transfer, st, null, undefined, false).action, 'keep')
+  assert.equal(correctionPlan(debit, st, null, undefined, true).action, 'keep')
+  assert.equal(correctionPlan(transfer, st, null).action, 'keep', 'ohne Angabe wie bisher')
+  // `paymentPerLetter` steht nicht im Vergleich: ein Modell mit und eines ohne den Merker, sonst gleich
+  const open = openPrepayments(st)
+  const withMark = modelOf(open)
+  assert.equal(withMark.paymentPerLetter, true)
+  const { paymentPerLetter: _m, ...older } = withMark
+  assert.equal(correctionPlan(older, open, null, undefined, false).action, 'keep')
 })
 
 // Durchsicht fix/praxis-ui K1/K2: Ein Komma am Zeilenende wird beim Einfügen nicht doppelt; ohne Komma wird nur zerlegt,
