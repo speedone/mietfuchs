@@ -25,7 +25,7 @@ import { anlageVLines } from './anlageV'
 import { RESERVE_WITHDRAWAL_CATEGORY } from '../../shared/categories.ts'
 import { fileNumberDigits } from './propertyForm'
 import { LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
-import { estgAcquisitionRelated, yearsWord } from '../../shared/law/estg.ts'
+import { estgAcquisitionRelated, estgShortPeriodDays, yearsWord } from '../../shared/law/estg.ts'
 import { acquisitionWindow, yearTouchesWindow, type AcquisitionDates } from '../../shared/acquisition.ts'
 import { SUBSTANCE_DAMAGE_CONDITION, TENANT_USE_NOT_CULPABLE } from '../../shared/damages.ts'
 import { isSpreadItem } from './taxSpread'
@@ -770,7 +770,14 @@ export const ACQUISITION_RELATED_TITLE = `die ${ACQUISITION_LIMITS.percent}-%-Gr
 // gehören im Zeitpunkt der Vereinnahmung zu den Einnahmen, gezahlte Vorsteuer und an das Finanzamt abgeführte Umsatzsteuer
 // im Zeitpunkt der Verausgabung zu den Werbungskosten. Die Vorsteuer aus den Rechnungen steckt in den Werbungskosten,
 // weil Mietfuchs die Kosten brutto erfasst; abziehbar ist sie nur, soweit sie auf steuerpflichtige Umsätze entfällt
-// (§ 15 UStG), deshalb rechnet Mietfuchs Zeile 84 nicht aus.
+// (§ 15 UStG), deshalb rechnet Mietfuchs Zeile 84 nicht aus. Anleitung zur Anlage V 2025, Zeilen 80 bis 82: „Bei
+// umsatzsteuerpflichtiger Vermietung tragen Sie hier bitte auch die Vorsteuern aus Anschaffungs- und /oder
+// Herstellungskosten … sowie die Vorsteuern aus Erhaltungsaufwendungen, welche Sie auf bis zu 5 Jahre verteilen (Zeile 57
+// bis 60)“ ein (Durchsicht K1, § 9b Abs. 1 EStG). Zehn-Tage-Regel (Durchsicht S1, gelesen am 13.12.2026): H 11 EStH 2025
+// „Umsatzsteuervorauszahlungen sind regelmäßig wiederkehrende Ausgaben. Dies gilt für Umsatzsteuererstattungen
+// entsprechend (BFH vom 01.08.2007 – XI R 48/05)“; „Innerhalb dieses Zeitraums müssen die Zahlungen fällig und geleistet
+// worden sein (BFH IV R 309/84, X R 2/21)“; bei nach § 108 Abs. 3 AO hinausgeschobener Fälligkeit nur, „wenn sie
+// innerhalb des Zehn-Tages-Zeitraums geleistet wurde (BFH VIII R 34/12, X R 44/16)“. Die Zahl der Tage aus dem Register.
 export function vatIncomeText(report: Pick<TaxReport, 'year' | 'vatNotYet'>, basis: Basis): string | null {
   const amountOf = (v: NonNullable<TaxReport['vatNotYet']>[number]): number => (basis === 'soll' ? v.sollVatCents : v.vatCents)
   const list = (report.vatNotYet ?? []).filter((v) => amountOf(v) !== 0)
@@ -782,8 +789,14 @@ export function vatIncomeText(report: Pick<TaxReport, 'year' | 'vatNotYet'>, bas
   const who = list.length === 1 ? label(list[0] as NonNullable<TaxReport['vatNotYet']>[number]) : andList(list.map((v) => `${label(v)} (${fmtEuro(amountOf(v))})`))
   const lines = anlageVLines(report.year)
   const no = (l: { line: number } | undefined): string => (l ? ` (Zeile ${l.line})` : '')
-  const own = `in der eigenen Zeile „Vereinnahmte Umsatzsteuer“${no(lines?.income.vat)}`
-  const rest = `Vom Finanzamt erstattete Umsatzsteuer${no(lines?.income.vatRefund)} ist ebenfalls eine Einnahme, die an das Finanzamt gezahlte${no(lines?.vatExpenses?.paid)} zählt zu den Werbungskosten, jeweils im Jahr der Zahlung; beides kennt Mietfuchs nicht, bitte tragen Sie es nach Ihren Voranmeldungen selbst ein. Die Werbungskosten unten stehen mit der Vorsteuer aus Ihren Rechnungen; die darin enthaltene abziehbare Vorsteuer fragt der Vordruck eigens${no(lines?.vatExpenses?.inputVat)}, Mietfuchs rechnet sie nicht aus. Die Übersicht ersetzt keine Steuerberatung.`
+  // Die Beschriftung wie die Zeile der Tabelle (`incomeTable`, Durchsicht K2).
+  const own = `in der eigenen Zeile „${basis === 'soll' ? 'Umsatzsteuer im Soll' : 'Vereinnahmte Umsatzsteuer'}“${no(lines?.income.vat)}`
+  const other = lines?.vatExpenses?.otherCosts
+  const days = valueAt(estgShortPeriodDays, LAW_AS_OF)
+  const rest = `Vom Finanzamt erstattete Umsatzsteuer${no(lines?.income.vatRefund)} ist ebenfalls eine Einnahme, die an das Finanzamt gezahlte${no(lines?.vatExpenses?.paid)} zählt zu den Werbungskosten, jeweils im Jahr der Zahlung. ` +
+    `Eine Vorauszahlung oder Erstattung, die wirtschaftlich zum Vorjahr gehört, zählt noch dort, wenn sie bis zum ${days}. Januar fällig ist und gezahlt wird; ist die Fälligkeit hinausgeschoben, etwa über ein Wochenende, nur wenn bis zum ${days}. Januar gezahlt ist (§ 11 Abs. 1 Satz 2 und Abs. 2 Satz 2 EStG; H 11 EStH). ` +
+    `Beides kennt Mietfuchs nicht, bitte tragen Sie es nach Ihren Voranmeldungen selbst ein. Die Werbungskosten unten stehen mit der Vorsteuer aus Ihren Rechnungen; die darin enthaltene abziehbare Vorsteuer fragt der Vordruck eigens${no(lines?.vatExpenses?.inputVat)}, Mietfuchs rechnet sie nicht aus. ` +
+    `Vorsteuer aus Anschaffungs- oder Herstellungskosten und aus Erhaltungsaufwand, den Sie auf mehrere Jahre verteilen, gehört dagegen ganz in das Jahr der Zahlung, zu den sonstigen Kosten (${other ? `Zeilen ${other[0]} bis ${other[1]}; ` : ''}§ 9b Abs. 1 EStG); bei einer verteilten Position verteilt Mietfuchs sie mit, bitte tragen Sie sie dort selbst ein. Die Übersicht ersetzt keine Steuerberatung.`
   if (basis === 'soll') {
     return `${fmtEuro(total)} Umsatzsteuer im Soll von ${who} für ${report.year} stehen ${own}, Mieten und Umlagen darüber ohne sie. In die Anlage V gehört die im Jahr gezahlte Umsatzsteuer. ${rest}`
   }

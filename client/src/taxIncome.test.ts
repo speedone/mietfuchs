@@ -318,6 +318,11 @@ describe('#884: Zeile „Vereinnahmte Umsatzsteuer“', () => {
     expect(t.rows.at(-1)?.key).toBe('vat')
   })
 
+  test('Grundlage „Soll“: eigene Beschriftung, denn die Spalte vorn ist die Steuer im Soll', () => {
+    expect(row(incomeTable(r, 'soll'), 'vat')).toMatchObject({ label: 'Umsatzsteuer im Soll', line: '27', paidCents: 12 * 32300 + 1900, sollCents: 12 * 32300 })
+    expect(row(incomeTable(r, 'ist'), 'vat')?.label).toBe('Vereinnahmte Umsatzsteuer')
+  })
+
   test('Jahr ohne gelesenen Vordruck: Zeile ohne Nummer', () => {
     expect(row(incomeTable({ ...r, year: 2026 }), 'vat')).toMatchObject({ line: null, code: null })
   })

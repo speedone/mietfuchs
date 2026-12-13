@@ -23,7 +23,8 @@
 //   derselben Kopie (Kennung „2025AnlV101NET – September 2025 –“) nachgelesen: Seite 2 Zeile 27 „Vereinnahmte
 //   Umsatzsteuer“ (Kennzahl 09), Zeile 28 „Vom Finanzamt erstattete und ggf. verrechnete Umsatzsteuer“ (Kennzahl 10),
 //   Zeile 32 „Summe der Einnahmen aus den Zeilen 15, 18 bis 28 und 31“; Seite 4 Zeile 79 „Nur bei umsatzsteuerpflichtiger
-//   Vermietung: an das Finanzamt gezahlte und ggf. verrechnete Umsatzsteuer“ (Kennzahl 58), Zeile 84 „Nur bei
+//   Vermietung: an das Finanzamt gezahlte und ggf. verrechnete Umsatzsteuer“ (Kennzahl 58), Zeilen 80 bis 82 „Sonstige
+//   Kosten“ (direkt, verhältnismäßig, Kennzahl 49 abzugsfähig), Zeile 84 „Nur bei
 //   umsatzsteuerpflichtiger Vermietung: in den Werbungskosten laut Zeile 83 enthaltene abziehbare Vorsteuerbeträge“
 //   (Kennzahl 59). Dazu die Anleitung zur Anlage V 2025 bei ELSTER
 //   (https://www.elster.de/eportal/helpGlobal?themaGlobal=help_est_ufa_12_2025): „Vermieten Sie ein Objekt
@@ -68,7 +69,9 @@ export type AnlageVLines = {
   }
   // Nur bei umsatzsteuerpflichtiger Vermietung (#884): Zeile 79 an das Finanzamt gezahlte Umsatzsteuer, Zeile 84 die in den
   // Werbungskosten enthaltene abziehbare Vorsteuer.
-  vatExpenses?: { paid: Line; inputVat: Line }
+  // Dazu die sonstigen Kosten 80 bis 82, in die die Vorsteuer aus Anschaffungs- und Herstellungskosten und aus verteiltem
+  // Erhaltungsaufwand gehört (Anleitung 2025 zu den Zeilen 80 bis 82, Durchsicht K1).
+  vatExpenses?: { paid: Line; inputVat: Line; otherCosts?: readonly [80, 82] }
   // Erhaltungsaufwand „einschließlich Entnahmen aus der Erhaltungsrücklage“: 55 direkt, 56 verhältnismäßig; verteilt
   // nach § 82b EStDV 57 bis 60 im ersten Jahr, 61 bis 72 die Anteile aus den Vorjahren (#262).
   maintenance?: {
@@ -120,7 +123,7 @@ const ANLAGE_V: Readonly<Record<number, AnlageVLines>> = {
       notAgreed: { line: 24, code: 13 }, formerYears: { line: 25, code: 6 }, garages: { line: 26, code: 7 },
       vat: { line: 27, code: 9 }, vatRefund: { line: 28, code: 10 }, total: 32,
     },
-    vatExpenses: { paid: { line: 79, code: 58 }, inputVat: { line: 84, code: 59 } },
+    vatExpenses: { paid: { line: 79, code: 58 }, inputVat: { line: 84, code: 59 }, otherCosts: [80, 82] },
     maintenance: {
       direct: { line: 55, code: 36 }, proportional: { line: 56, code: 37 },
       spread: { total: 57, direct: 58, proportional: 59, sum: { line: 60, code: 38 } },

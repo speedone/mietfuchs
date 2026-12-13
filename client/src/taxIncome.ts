@@ -63,7 +63,8 @@ export function hasRelatives(report: Pick<TaxReport, 'income' | 'costModels'>): 
   return (report.costModels.relativeTenancies ?? 0) > 0 || (report.income.received?.byTenancy.some((t) => t.relative) ?? false)
 }
 
-export function incomeTable(report: TaxReport): IncomeTable {
+// `basis` (#884, Durchsicht K2) wählt nur die Beschriftung der Zeile der Umsatzsteuer: Bei „Soll“ steht vorn die Steuer im Soll.
+export function incomeTable(report: TaxReport, basis: 'ist' | 'soll' = 'ist'): IncomeTable {
   const i = anlageVLines(report.year)?.income
   const inc = report.income
   const r: TaxReceived | undefined = inc.received
@@ -102,7 +103,7 @@ export function incomeTable(report: TaxReport): IncomeTable {
     make('formerYears', 'Mieten für frühere Jahre', L ? L.formerYears : null, null, false, [i?.formerYears]),
     make('formerYearsAllocations', 'davon Umlagen', L ? L.formerYearsAllocations : null, null, true),
     // #884: Zeile 27, nach dem Vordruck hinter den Mieten früherer Jahre (Zeilen 25, 26). Nur mit Umsatzsteuer.
-    make('vat', 'Vereinnahmte Umsatzsteuer', L ? L.vat ?? 0 : null, vatSollCents, false, [i?.vat]),
+    make('vat', basis === 'soll' ? 'Umsatzsteuer im Soll' : 'Vereinnahmte Umsatzsteuer', L ? L.vat ?? 0 : null, vatSollCents, false, [i?.vat]),
   )
   // Zeilen mit 0 € (oder ohne Wert) in beiden Spalten entfallen, außer 15/18 und 20; mit Angehörigen bleiben 19 und 22.
   // Zeile 21 steht, sobald es eine Nachzahlung oder Erstattung gibt, auch wenn sie sich zu 0 aufheben (K5).

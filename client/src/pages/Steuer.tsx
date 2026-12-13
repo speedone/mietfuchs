@@ -1103,7 +1103,7 @@ function ShiftList({ lines }: { lines: ShiftLine[] }) {
 // Die Einnahmen nach Zeilen der Anlage V (#312 PR 3). Zwei Betragsspalten; die der gewählten Grundlage steht vorn und
 // fett, die andere gedämpft „zum Abgleich“. Die Spalte „Zeile“ nur, wenn der Vordruck des Jahres eine Nummer kennt.
 function IncomeTableView({ report, basis }: { report: TaxReport; basis: Basis }) {
-  const t = incomeTable(report)
+  const t = incomeTable(report, basis)
   const cents = (c: number | null) => (c === null ? '–' : fmtEuro(c))
   const cols = basis === 'ist'
     ? [{ key: 'ist', head: 'eingegangen (Ist)', value: (r: { paidCents: number | null }) => r.paidCents, total: t.paidTotalCents, main: true },

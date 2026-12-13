@@ -739,7 +739,7 @@ describe('Summe zur 15-%-Grenze (#801, PR 7)', () => {
 // nur aus `anlageVLines` (2025 gelesen).
 type VatEntry = NonNullable<TaxReport['vatNotYet']>[number]
 const vatEntry = (over: Partial<VatEntry>): VatEntry => ({ tenancyId: 't-laden', tenantName: 'Laden Lotte', unitName: 'Laden', vatCents: 387600, sollVatCents: 387600, ...over })
-const REST_2025 = 'Vom Finanzamt erstattete Umsatzsteuer (Zeile 28) ist ebenfalls eine Einnahme, die an das Finanzamt gezahlte (Zeile 79) zählt zu den Werbungskosten, jeweils im Jahr der Zahlung; beides kennt Mietfuchs nicht, bitte tragen Sie es nach Ihren Voranmeldungen selbst ein. Die Werbungskosten unten stehen mit der Vorsteuer aus Ihren Rechnungen; die darin enthaltene abziehbare Vorsteuer fragt der Vordruck eigens (Zeile 84), Mietfuchs rechnet sie nicht aus. Die Übersicht ersetzt keine Steuerberatung.'
+const REST_2025 = 'Vom Finanzamt erstattete Umsatzsteuer (Zeile 28) ist ebenfalls eine Einnahme, die an das Finanzamt gezahlte (Zeile 79) zählt zu den Werbungskosten, jeweils im Jahr der Zahlung. Eine Vorauszahlung oder Erstattung, die wirtschaftlich zum Vorjahr gehört, zählt noch dort, wenn sie bis zum 10. Januar fällig ist und gezahlt wird; ist die Fälligkeit hinausgeschoben, etwa über ein Wochenende, nur wenn bis zum 10. Januar gezahlt ist (§ 11 Abs. 1 Satz 2 und Abs. 2 Satz 2 EStG; H 11 EStH). Beides kennt Mietfuchs nicht, bitte tragen Sie es nach Ihren Voranmeldungen selbst ein. Die Werbungskosten unten stehen mit der Vorsteuer aus Ihren Rechnungen; die darin enthaltene abziehbare Vorsteuer fragt der Vordruck eigens (Zeile 84), Mietfuchs rechnet sie nicht aus. Vorsteuer aus Anschaffungs- oder Herstellungskosten und aus Erhaltungsaufwand, den Sie auf mehrere Jahre verteilen, gehört dagegen ganz in das Jahr der Zahlung, zu den sonstigen Kosten (Zeilen 80 bis 82; § 9b Abs. 1 EStG); bei einer verteilten Position verteilt Mietfuchs sie mit, bitte tragen Sie sie dort selbst ein. Die Übersicht ersetzt keine Steuerberatung.'
 test('#884: Steuerseite 2025 nennt die vereinnahmte Steuer in ihrer eigenen Zeile, mit Zeilennummern', () => {
   const text = vatIncomeText({ year: 2025, vatNotYet: [vatEntry({})] }, 'ist') ?? expect.fail('kein Satz')
   expect(text).toBe(`${fmtEuro(387600)} Umsatzsteuer, die Laden Lotte 2025 gezahlt hat, stehen in der eigenen Zeile „Vereinnahmte Umsatzsteuer“ (Zeile 27); Mieten, Umlagen und Abrechnung darüber stehen ohne sie. ${REST_2025}`)
@@ -754,11 +754,12 @@ test('#884: ein Jahr ohne gelesenen Vordruck nennt keine Zeilennummer', () => {
   expect(text).not.toMatch(/Zeile \d/)
   expect(text).toContain('in der eigenen Zeile „Vereinnahmte Umsatzsteuer“;')
   expect(text).toContain('Vom Finanzamt erstattete Umsatzsteuer ist ebenfalls eine Einnahme, die an das Finanzamt gezahlte zählt')
+  expect(text).toContain('zu den sonstigen Kosten (§ 9b Abs. 1 EStG)')
 })
 
 test('M2: Grundlage „Soll“ nennt die Steuer im Soll, ohne „gezahlt hat“, und verweist für die Anlage V auf die gezahlte', () => {
   const text = vatIncomeText({ year: 2026, vatNotYet: [vatEntry({ vatCents: 0, sollVatCents: 387600 })] }, 'soll') ?? expect.fail('kein Satz')
-  expect(text).toMatch(new RegExp(`^${fmtEuro(387600).replace(/[.]/g, '\\.')} Umsatzsteuer im Soll von Laden Lotte für 2026 stehen in der eigenen Zeile „Vereinnahmte Umsatzsteuer“`))
+  expect(text).toMatch(new RegExp(`^${fmtEuro(387600).replace(/[.]/g, '\\.')} Umsatzsteuer im Soll von Laden Lotte für 2026 stehen in der eigenen Zeile „Umsatzsteuer im Soll“`))
   expect(text).toContain('In die Anlage V gehört die im Jahr gezahlte Umsatzsteuer.')
   expect(text).not.toMatch(/gezahlt hat/)
   expect(text).toContain('ersetzt keine Steuerberatung')
