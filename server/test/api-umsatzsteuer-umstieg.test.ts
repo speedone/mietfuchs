@@ -297,3 +297,26 @@ test('M1: vorgezogener Beginn mit „netto“: neue Monate angenommen, gespeiche
     s.stop()
   }
 })
+
+// #890: Ein Stellplatz mit Umsatzsteuer (Stufe `parking`), dessen Miete brutto erfasst ist, wird wie die Option umgestellt.
+test('#890: Stellplatz mit Umsatzsteuer, brutto erfasst: Umstieg auf netto wie bei der Option', async () => {
+  const s = await startServer()
+  try {
+    await s.api('/api/settings', { method: 'PUT', body: JSON.stringify({ vatStatus: [{ from: '2020-01-01', status: 'regular' }] }) })
+    const unit = await post<Unit>(s, '/api/units', { name: 'Stellplatz 4', areaM2: 0, participates: false, kind: 'stellplatz' })
+    const t = await post<Tenancy>(s, '/api/tenancies', {
+      unitId: unit.id, tenantName: 'Nachbar Lenz', persons: 1, start: '2026-01-01', end: null,
+      prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2026-01', monthlyCents: 5950 }], vat: [step('2026-01', { treatment: 'parking' })],
+    })
+    const preview = await s.api<{ rows: { component: string; grossCents: number; netCents: number; vatCents: number }[] }>(`/api/tenancies/${t.id}/vat-convert?from=2026-01`)
+    assert.deepEqual(preview.rows.map((r) => [r.component, r.grossCents, r.netCents, r.vatCents]), [['baseRents', 5950, 5000, 950]])
+    assert.equal((await send(s, 'PUT', `/api/tenancies/${t.id}/vat-convert`, { from: '2026-01' })).status, 200)
+    const after = await tenancyOf(s, t.id)
+    assert.deepEqual(after.baseRents.map((r) => r.monthlyCents), [5000])
+    assert.deepEqual(after.vat?.map((v) => [v.treatment, v.amountsBasis]), [['parking', 'net']])
+    const ledger = await s.api<RentLedger>('/api/rentledger/2026')
+    assert.equal(ledger.rows[0]?.months[0]?.sollCents, 5950, 'der Mieter schuldet dasselbe')
+  } finally {
+    s.stop()
+  }
+})

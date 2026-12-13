@@ -560,6 +560,11 @@ test('#323: Garage und Umsatzsteuer, Grenzen der Kleinunternehmerregelung aus de
   assert.match(t.needed, /Steuerberater/)
   // Zeilen nur für den geprüften Vordruck 2025.
   assert.match(t.needed, /Anlage V für 2025.*Zeile 26.*Zeile 27/s)
+  // #890: Mietfuchs rechnet die Umsatzsteuer eines Stellplatzes jetzt; der Satz „nur für Gewerbe mit Option“ ist falsch.
+  assert.doesNotMatch(t.needed, /nur für Gewerbe mit Option/)
+  assert.match(t.needed, /„Stellplatz oder Garage“/)
+  assert.match(t.needed, /Vermieten Sie den Stellplatz mit Umsatzsteuer\?/)
+  assert.match(t.needed, /Kleinunternehmer/)
 })
 
 test('#336: vom Mieter übernommene Kosten als Einnahme, mit dem am Volltext gelesenen Urteil und ohne ungelesenes Aktenzeichen', () => {

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest'
 import { DELETE_UNDO } from './unitForm'
 import { parseMonthText } from './monthText'
-import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, unitKindAtStart, buildPersonHistory, buildSchedule, costModelBadge, costModelBody, defaultTenancyUnitId, notSettledText, overlapQuestion, parsePersons, partialMonthNote, prepaymentColumn, scheduleField, scheduleMonthText, showsFlatRates, startsSchedule, EMPTY_RENT_DUE, legalRentDue, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, tenancyCostLinks, documentsOnDelete, tenancyDeleteMessage, tenancyRequired, personsRequired } from './tenancyModel'
+import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, unitKindAtStart, parkingKindLeft, buildPersonHistory, buildSchedule, costModelBadge, costModelBody, defaultTenancyUnitId, notSettledText, overlapQuestion, parsePersons, partialMonthNote, prepaymentColumn, scheduleField, scheduleMonthText, showsFlatRates, startsSchedule, EMPTY_RENT_DUE, legalRentDue, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, tenancyCostLinks, documentsOnDelete, tenancyDeleteMessage, tenancyRequired, personsRequired } from './tenancyModel'
 import type { Tenancy, Unit } from './types'
 
 test('die Staffel der Pauschale erscheint nur bei einer Pauschale', () => {
@@ -527,4 +527,18 @@ test('#316 Art am Einzug: Umbau zählt ab Tag, ein Zimmer fragt die Wohnung', ()
   expect(unitKindAtStart(units, 'z', '2025-03-01', '2026-12-05')).toBe('gewerbe')
   expect(unitKindAtStart(units, 'z', '', '2026-12-05')).toBe('wohnung')
   expect(unitKindAtStart(units, 'x', '2025-03-01', '2026-12-05')).toBeNull()
+})
+
+// #890, Nachprüfung 3: Geht die Einheit während einer Stufe „Stellplatz mit Umsatzsteuer“ per Staffel der Art vom
+// Stellplatz weg, warnt auch das Formular (Abrechnung und Mietkonto warnen schon).
+test('#890 Art weg vom Stellplatz während einer Stufe parking', () => {
+  const unit = (kindChanges: { from: string; kind: 'wohnung' | 'stellplatz' }[]) => [{ id: 'g', name: 'Garage', areaM2: 0, participates: true, kind: 'stellplatz' as const, kindChanges }]
+  const parking = { from: '2026-01', treatment: 'parking' as const, onTop: 'yes' as const, amountsBasis: 'net' as const, optedAreaM2: null, endReason: null, consentOn: null }
+  const ended = { ...parking, from: '2026-07', treatment: 'exempt' as const, onTop: 'no' as const, endReason: 'usageLeft' as const }
+  expect(parkingKindLeft(unit([]), 'g', [parking], '2026-01-01', '2026-12-13')).toBe(false)
+  expect(parkingKindLeft(unit([{ from: '2026-09-15', kind: 'wohnung' }]), 'g', [parking], '2026-01-01', '2026-12-13')).toBe(true)
+  // Nach dem Ende der Stufe zählt der Umbau nicht.
+  expect(parkingKindLeft(unit([{ from: '2026-09-15', kind: 'wohnung' }]), 'g', [parking, ended], '2026-01-01', '2026-12-13')).toBe(false)
+  // Ohne Stufe parking nichts.
+  expect(parkingKindLeft(unit([{ from: '2026-09-15', kind: 'wohnung' }]), 'g', [{ ...parking, treatment: 'opted' }], '2026-01-01', '2026-12-13')).toBe(false)
 })

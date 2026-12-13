@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { fmtEuro } from './api'
 import type { RentLedgerRow, RentMonth, RentMonthStatus } from './types'
-import { bookingDate, carriedText, ledgerStartText, carryText, closingLines, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, dueDetails, dueLine, monthDueText, rowStanding, shareText } from './ledgerView'
+import { parkingNotParkingNote, bookingDate, carriedText, ledgerStartText, carryText, closingLines, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, dueDetails, dueLine, monthDueText, rowStanding, shareText } from './ledgerView'
 
 const month = (m: number, sollCents: number, status: RentMonthStatus): RentMonth => ({
   month: m, baseRentCents: sollCents, prepaymentCents: 0, flatRateCents: 0, sollCents, paidCents: status === 'paid' ? sollCents : 0, status,
@@ -298,5 +299,20 @@ describe('Mietkonto: die Kachelfarben sind erklärt', () => {
     const fs = (await import(/* @vite-ignore */ fsModule)) as { readFileSync: (path: URL, encoding: 'utf8') => string }
     const page = fs.readFileSync(new URL('./pages/Mietkonto.tsx', import.meta.url), 'utf8')
     expect(page).toContain('Grün heißt bezahlt, Gelb teilweise bezahlt, Rot offen')
+  })
+})
+
+// #890, Durchsicht M1: Stellplatz mit Umsatzsteuer an einer Einheit, die kein Stellplatz ist. Das Mietkonto nennt die
+// Monate, die Steuer, die das Soll mit der Angabe trüge, und den Weg zur Korrektur.
+describe('parkingNotParkingNote', () => {
+  it('nennt Monate, Betrag und Weg; ohne Angabe nichts', () => {
+    expect(parkingNotParkingNote({})).toBeNull()
+    const text = parkingNotParkingNote({ vatParkingNotParking: { months: [3, 4, 5], vatCents: 1140 } }) ?? ''
+    expect(text).toMatch(/Stellplatz mit Umsatzsteuer/)
+    expect(text).toMatch(/keine Stellplatz-Einheit/)
+    expect(text).toMatch(/März bis Mai/)
+    expect(text).toContain(fmtEuro(1140))
+    expect(text).toMatch(/„Was ist diese Einheit\?“/)
+    expect(text).toMatch(/„Keine Umsatzsteuer mehr ab \(optional\)“/)
   })
 })

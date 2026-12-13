@@ -69,9 +69,9 @@ type Schedules = { baseRents: RentEntry[]; prepayments: PrepaymentEntry[]; heati
 export type ConvertTenancy = Pick<Tenancy, 'baseRents' | 'prepayments' | 'heatingPrepayments' | 'flatRates' | 'parkingRents' | 'vat'>
 
 // Die Stufe der Steuerstaffel, deren Beträge noch brutto erfasst sind, obwohl die Steuer hinzukommt (Hinweis
-// `vat.staffel-convert`). `null`: nichts umzustellen.
+// `vat.staffel-convert`). `null`: nichts umzustellen. Option und Stellplatz mit Umsatzsteuer (#890) gleich.
 export function pendingConversion(t: Pick<Tenancy, 'vat'>): TenancyVatStep | null {
-  return [...(t.vat ?? [])].sort((a, b) => (a.from < b.from ? -1 : 1)).find((s) => s.treatment === 'opted' && s.onTop === 'yes' && s.amountsBasis === 'gross') ?? null
+  return [...(t.vat ?? [])].sort((a, b) => (a.from < b.from ? -1 : 1)).find((s) => s.treatment !== 'exempt' && s.onTop === 'yes' && s.amountsBasis === 'gross') ?? null
 }
 
 // Umgestellt wird nur, wo die Option im Monat gilt (Durchsicht S1-4): `vatTreatmentAt` mit der Art der Einheit, dem
@@ -136,7 +136,7 @@ export function planConversion(t: ConvertTenancy, from: string, ctx: ConvertCont
   const steps = [...(t.vat ?? [])].sort((a, b) => (a.from < b.from ? -1 : 1))
   const index = steps.findIndex((s) => s.from === from)
   const step = steps[index]
-  if (step === undefined || step.treatment !== 'opted' || step.onTop !== 'yes' || step.amountsBasis !== 'gross') return null
+  if (step === undefined || step.treatment === 'exempt' || step.onTop !== 'yes' || step.amountsBasis !== 'gross') return null
   const stepUntil = steps[index + 1]?.from ?? null
   // Die Monate der Stufe bis zum Horizont; danach ändert sich nichts mehr.
   const months: MonthVat[] = []
@@ -177,6 +177,7 @@ export function skippedReason(reason: SkippedRange['reason']): string {
     case 'status-missing': return 'für diese Monate ist bei Ihnen kein Status zur Umsatzsteuer eingetragen'
     case 'option-small-business': return 'Sie sind in diesen Monaten als Kleinunternehmer eingetragen (§ 19 UStG)'
     case 'option-on-home': return 'die Einheit ist in diesen Monaten nicht als Gewerbe eingetragen'
+    case 'parking-not-parking': return 'die Einheit ist in diesen Monaten nicht als Stellplatz eingetragen'
     case 'option-refused': return 'der Mieter nutzt die Räume in diesem Jahr laut Ihrer Antwort nicht nur für Umsätze mit Vorsteuerabzug (§ 9 Abs. 2 UStG)'
     case 'option-partial': return 'eine Option nur für einen Teil der Räume rechnet Mietfuchs noch nicht'
     case 'before-register': return 'für Monate vor 2007 kennt Mietfuchs keinen Steuersatz'

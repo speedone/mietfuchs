@@ -4,7 +4,7 @@
 import { afterEach, expect, test } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { TenancyVatStep } from '../types'
-import { issuedAfterOf, lostTaxOf, vatBody, vatEndReasonLabel, vatFormOf, vatLostReasonLabel, vatStoredLostReasonLabel, VAT_CONSENT_LABEL, type VatForm } from '../vatForm'
+import { issuedAfterOf, lostTaxOf, vatBody, vatEndReasonLabel, vatFormOf, vatLostReasonLabel, vatStoredLostReasonLabel, vatUsageLabel, VAT_CONSENT_LABEL, VAT_PARKING_END_REASON_OPTIONS, VAT_PARKING_LABEL, VAT_PARKING_NO_HINT, VAT_PARKING_OPTIONS, VAT_PARKING_YES_HINT, VAT_PARKING_ELSEWHERE, VAT_ON_TOP_LABEL, VAT_UNTIL_LABEL, type VatForm } from '../vatForm'
 import VatTenancyFields from './VatTenancyFields'
 
 afterEach(cleanup)
@@ -112,4 +112,57 @@ test('netto oder brutto: Vorschau mit den eigenen Beträgen am Feld', () => {
     amounts={{ baseRents: [{ from: '', amount: '1.450,00' }], prepayments: [] }} field={(f) => ({ id: f, onFix: () => {} })} />)
   expect(screen.getByText(/Kaltmiete netto gelesen: 1\.450,00\s€ \+ 19 % = 1\.725,50\s€/)).toBeTruthy()
   expect(screen.getByText('Die Antwort gilt rückwirkend für 01.2020 bis heute.')).toBeTruthy()
+})
+
+// #890: Am Stellplatz fragt das Formular, ob er mit Umsatzsteuer vermietet wird; die Antworten nennen die Nebenleistung.
+test('Stellplatz: Frage mit eigenen Antworten, gespeicherter Wert sichtbar, keine Frage nach der Nutzung', () => {
+  const field = (f: string) => ({ id: f, onFix: () => {} })
+  let changed: VatForm | null = null
+  render(<VatTenancyFields form={vatFormOf({}, 2026)} onChange={(next) => { changed = next }} unitKind="stellplatz" issuedAfter={null} start="2026-01-01" today="2026-12-13" field={field} />)
+  const select = screen.getByLabelText(VAT_PARKING_LABEL) as HTMLSelectElement
+  expect(select.value).toBe('no')
+  expect([...select.options].map((o) => o.text)).toEqual(VAT_PARKING_OPTIONS.map((o) => o.label))
+  expect(screen.getByText(VAT_PARKING_NO_HINT)).toBeTruthy()
+  fireEvent.change(select, { target: { value: 'yes' } })
+  expect(changed).toMatchObject({ agreed: 'yes' })
+  cleanup()
+  const stored = vatFormOf({ vat: [step('2026-01', { treatment: 'parking', onTop: 'no' })] }, 2026)
+  render(<VatTenancyFields form={stored} onChange={() => {}} unitKind="stellplatz" issuedAfter={null} start="2026-01-01" today="2026-12-13" field={field} />)
+  expect((screen.getByLabelText(VAT_PARKING_LABEL) as HTMLSelectElement).value).toBe('yes')
+  expect(screen.getByText(VAT_PARKING_YES_HINT)).toBeTruthy()
+  expect(screen.queryByLabelText(vatUsageLabel(2026))).toBeNull()
+  for (const s of screen.getAllByRole('combobox') as HTMLSelectElement[]) expect([...s.options].some((o) => o.value === s.value)).toBe(true)
+})
+
+test('Stellplatz: Ende mit Grund „gehört zu einer steuerfreien Vermietung“ steht sichtbar', () => {
+  const form = vatFormOf({ vat: [step('2024-01', { treatment: 'parking' }), step('2025-01', { treatment: 'exempt', onTop: 'no', endReason: 'usageLeft' })] }, 2025)
+  render(<VatTenancyFields form={form} onChange={() => {}} unitKind="stellplatz" issuedAfter={issuedAfterOf([invoice], form.until)} start="2024-01-01" today="2027-10-01" field={(f) => ({ id: f, onFix: () => {} })} />)
+  const select = screen.getByLabelText(vatEndReasonLabel(form.until)) as HTMLSelectElement
+  expect(select.value).toBe('usageLeft')
+  expect([...select.options].map((o) => o.text)).toEqual(VAT_PARKING_END_REASON_OPTIONS.map((o) => o.label))
+})
+
+// Durchsicht M1: Stufe parking an einer Wohnung. Das Formular warnt und erlaubt, die Umsatzsteuer zu beenden.
+test('Stellplatz mit Umsatzsteuer an einer Wohnung: Warnung, Ende möglich, kein Zuschlag', () => {
+  const form = vatFormOf({ vat: [step('2026-01', { treatment: 'parking' })] }, 2026)
+  render(<VatTenancyFields form={form} onChange={() => {}} unitKind="wohnung" issuedAfter={null} start="2026-01-01" today="2026-12-13" field={(f) => ({ id: f, onFix: () => {} })} />)
+  expect(screen.getByText(VAT_PARKING_ELSEWHERE)).toBeTruthy()
+  expect(screen.getAllByLabelText(VAT_UNTIL_LABEL).length).toBeGreaterThan(0)
+  expect(screen.queryByLabelText(VAT_ON_TOP_LABEL)).toBeNull()
+})
+
+// Durchsicht K2: Ein gespeichertes Ende mit einem Grund, den die Liste des Stellplatzes nicht kennt, steht sichtbar da.
+test('Stellplatz: gespeichertes Ende „Option zurückgenommen“ bleibt sichtbar', () => {
+  const form = vatFormOf({ vat: [step('2024-01', { treatment: 'parking' }), step('2025-01', { treatment: 'exempt', onTop: 'no', endReason: 'withdrawn', consentOn: '2025-03-01' })] }, 2025)
+  render(<VatTenancyFields form={form} onChange={() => {}} unitKind="stellplatz" issuedAfter={null} start="2024-01-01" today="2027-10-01" field={(f) => ({ id: f, onFix: () => {} })} />)
+  const select = screen.getByLabelText(vatEndReasonLabel(form.until)) as HTMLSelectElement
+  expect(select.value).toBe('withdrawn')
+  expect([...select.options].some((o) => o.value === 'withdrawn')).toBe(true)
+})
+
+// #890, Nachprüfung 3: Stellplatz am Einzug, später per Staffel eine Wohnung: Warnung, Fragen wie am Stellplatz.
+test('Stellplatz mit Umsatzsteuer, Einheit später keine Stellplatz-Einheit: Warnung', () => {
+  const form = vatFormOf({ vat: [step('2026-01', { treatment: 'parking' })] }, 2026)
+  render(<VatTenancyFields form={form} onChange={() => {}} unitKind="stellplatz" parkingKindLeft issuedAfter={null} start="2026-01-01" today="2026-12-13" field={(f) => ({ id: f, onFix: () => {} })} />)
+  expect(screen.getByText(VAT_PARKING_ELSEWHERE)).toBeTruthy()
 })

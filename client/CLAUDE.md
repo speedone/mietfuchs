@@ -1264,9 +1264,15 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   die Adresse baut (FuelCard hängt das Objekt an). Wächter mit Ausnahmeliste in pages/objektBeimAendern.test.tsx.
 - **Umsatzsteuer in den Stammdaten** (#316, S1-4.2, [VatTenancyFields.tsx](src/components/VatTenancyFields.tsx), Logik in
   [vatForm.ts](src/vatForm.ts), Karte [VatSettingsCard.tsx](src/components/VatSettingsCard.tsx) mit
-  [vatSettingsForm.ts](src/vatSettingsForm.ts)): Die Fragen stehen nur an einer Einheit der Art Gewerbe oder bei einer
-  gespeicherten Option (`vatQuestions`), in der Reihenfolge der Spezifikation; ohne Option schickt `vatBody` keinen
-  Schlüssel. Stufen und Bestätigungen, die das Formular nicht zeigt, gehen unverändert mit (`keep`). Ob Beträge netto
+  [vatSettingsForm.ts](src/vatSettingsForm.ts)): Die Fragen stehen nur an einer Einheit der Art Gewerbe oder Stellplatz
+  oder bei einer gespeicherten Stufe mit Umsatzsteuer (`vatQuestions`), in der Reihenfolge der Spezifikation; ohne
+  Umsatzsteuer schickt `vatBody` keinen Schlüssel. **Stellplatz** (#890, `vatModeOf`: gespeicherte Stufe vor Art der
+  Einheit): „Vermieten Sie den Stellplatz mit Umsatzsteuer?“ mit eigenen Antworten (`VAT_PARKING_OPTIONS`), ohne Frage
+  nach der Nutzung; „Ja“ schreibt `parking` (`vatBody(…, unitKind)`), Bestätigungen bleiben unverändert in `keep`; Ende
+  und Grund mit eigenen Listen (`usageLeft` heißt dort „gehört ab dann zu einer steuerfreien Vermietung an denselben
+  Mieter“). Ein 409 mit `parkingStatus` fragt „Kleinunternehmer oder regelbesteuert?“ (Bestätigen, dritte Wahl,
+  Abbrechen speichert nichts) und schickt `vatStatusAnswer`. Keine Hinweise, die über den Namen raten, ob Wohnungs- und
+  Stellplatzmieter dieselbe Person sind. Stufen und Bestätigungen, die das Formular nicht zeigt, gehen unverändert mit (`keep`). Ob Beträge netto
   erfasst sind, nimmt `vatBody` je Monat aus der gespeicherten Staffel (`storedVat`, `keepAmountsBasis`), nie aus dem
   Formular; eine vorgezogene Option ist davor brutto. Eine gespeicherte Antwort „Nein oder weiß nicht“ behält ihren Tag
   (`savedNoOn`). Ein 409 mit

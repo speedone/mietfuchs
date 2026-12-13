@@ -889,6 +889,9 @@ export type RentLedgerRow = {
   // Umsatzsteuer (#316, S1-5), nur bei einem Mietverhältnis mit Steuerstaffel: Summen der Monate (`RentMonth`).
   sollVatCents?: number
   paidVatCents?: number
+  // #890, Durchsicht M1: Monate (1..12), in denen eine Stufe „Stellplatz mit Umsatzsteuer“ an einer Einheit gilt, die nicht
+  // die Art Stellplatz hat (Rückfall `parking-not-parking`), und die Steuer, die das Soll dort mit der Angabe trüge. Fehlt sonst.
+  vatParkingNotParking?: { months: number[]; vatCents: number }
 }
 
 // Ein Mietverhältnis ohne Tag im Jahr, das zum 31.12. noch schuldet (#281): Sein Rückstand verschwindet nicht.
@@ -2431,7 +2434,8 @@ export type PrepaymentInvoicedStep = { from: string; answer: 'yes' | 'no' | 'unk
 // Warum ein Monat trotz Angabe steuerfrei bleibt (Tabelle 5.3); jeder Rückfall wird mit Betrag gemeldet. Dazu
 // `option-partial` (Bestätigung nur für einen Teil der Räume, Teiloption erst Stufe 2) und `before-register` (Monat vor
 // der ersten Fassung des Regelsatzes im Rechtsregister, vor 2007; ohne Betrag, weil der Satz fehlt).
-export type VatFallback = 'status-missing' | 'option-small-business' | 'option-on-home' | 'option-refused' | 'option-partial' | 'before-register'
+// `parking-not-parking` (#890, Durchsicht M1): Stufe `parking` an einer Einheit, die nicht die Art Stellplatz hat.
+export type VatFallback = 'status-missing' | 'option-small-business' | 'option-on-home' | 'option-refused' | 'option-partial' | 'parking-not-parking' | 'before-register'
 // Die Behandlung eines Monats (JJJJ-MM). `rate` in Prozent, 0 wenn steuerfrei; `share` der steuerpflichtige Anteil
 // (Stufe 1 immer 1); `wouldBeRate` der Satz, den der Monat ohne Rückfall hätte, für bezifferte Hinweise.
 export type MonthVat = { month: string; taxable: boolean; rate: number; share: number; onTop: VatOnTop; fallback: VatFallback | null; wouldBeRate: number }

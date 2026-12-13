@@ -323,14 +323,16 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
               />
             )}
 
-            {/* #336 und #323: nur benannt, nicht gerechnet. Ein Satz für jeden, ohne Bedingung: Ob ein
-                Mieter Kosten übernommen hat oder eine Garage umsatzsteuerpflichtig ist, kann Mietfuchs am
-                Bestand nicht sicher erkennen (eine Einheit ohne Fläche kann auch eine Wohnung mit vergessener
-                Fläche sein, und die Nebenleistung hängt am Mieter, nicht an der Einheit). */}
+            {/* #336 und #323: ein Satz für jeden, ohne Bedingung: Ob ein Mieter Kosten übernommen hat oder eine
+                Garage umsatzsteuerpflichtig ist, kann Mietfuchs am Bestand nicht sicher erkennen (eine Einheit ohne
+                Fläche kann auch eine Wohnung mit vergessener Fläche sein, und die Nebenleistung hängt am Mieter, nicht
+                an der Einheit). Seit #890 rechnet es die Umsatzsteuer eines Stellplatzes, wenn sie am Mietverhältnis
+                angegeben ist (Stufe `parking`); erkannt wird sie weiterhin nicht. */}
             <p className="muted fine">
-              Zwei Dinge rechnet Mietfuchs nicht: Kosten, die ein Mieter für Sie übernommen hat, etwa eine mit der
-              Miete verrechnete Renovierung (<Term id="tenantPaidCosts">vom Mieter übernommene Kosten</Term>), und die
-              Umsatzsteuer, die bei einer getrennt vermieteten Garage oder einem Stellplatz anfallen kann
+              Kosten, die ein Mieter für Sie übernommen hat, etwa eine mit der Miete verrechnete Renovierung, rechnet
+              Mietfuchs nicht (<Term id="tenantPaidCosts">vom Mieter übernommene Kosten</Term>). Die Umsatzsteuer, die
+              bei einer getrennt vermieteten Garage oder einem Stellplatz anfallen kann, rechnet es nur, wenn Sie am
+              Mietverhältnis angeben, dass Sie sie mit Umsatzsteuer vermieten
               (<Term id="garageVat">Umsatzsteuer bei Garage und Stellplatz</Term>).
             </p>
 

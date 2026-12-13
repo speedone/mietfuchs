@@ -1,3 +1,4 @@
+import type { TenancyVatStep } from '../../shared/types.ts'
 import type { CaretakerTask, CaretakerTaskSpan, CostItem, CostModel, HeatingModel, NotSettled, ParkingMode, RentDueRule, SelfSupplyKind, Tenancy, Unit, UnitKind } from './types'
 import { effectiveRentDue } from '../../shared/rentDue.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
@@ -570,4 +571,23 @@ export function documentsOnDelete(what: 'tenancy' | 'unit', counts: { documents:
     deleteLabel: gone > 0 ? 'Dokumente mitlöschen …' : null,
     deleteMessage: `Gelöscht werden ${subject} und ${goneText}; ihre Dateien liegen danach zwölf Monate im Papierkorb.${keptText}`,
   }
+}
+
+// #890, Nachprüfung 3: Hat die Einheit während einer Stufe „Stellplatz mit Umsatzsteuer“ (ab Einzug bzw. Beginn der Stufe bis
+// zur nächsten Stufe) irgendwann eine andere Art als Stellplatz? Dann rechnen Abrechnung und Mietkonto diese Monate ohne
+// Steuer (`parking-not-parking`), und das Formular warnt ebenso. Ein Umbau zählt ab seinem Tag.
+export function parkingKindLeft(units: readonly (Pick<Unit, 'id'> & KindUnit)[], unitId: string, steps: readonly TenancyVatStep[], start: string, today: string): boolean {
+  const u = units.find((x) => x.id === unitId)
+  if (!u) return false
+  const source = u.parentUnitId ? units.find((x) => x.id === u.parentUnitId) ?? u : u
+  const begin = /^\d{4}-\d{2}-\d{2}$/.test(start) ? start : today
+  const sorted = [...steps].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0))
+  return sorted.some((s, i) => {
+    if (s.treatment !== 'parking') return false
+    const from = `${s.from}-01` > begin ? `${s.from}-01` : begin
+    const next = sorted[i + 1]
+    const until = next ? `${next.from}-01` : null
+    const days = [from, ...(source.kindChanges ?? []).map((c) => c.from).filter((d) => d > from && (until === null || d < until))]
+    return days.some((d) => kindAt(u, d, u.parentUnitId ? source : undefined) !== 'stellplatz')
+  })
 }

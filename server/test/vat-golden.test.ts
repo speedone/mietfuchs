@@ -855,3 +855,71 @@ test('S3: Beschriftungen des Kopfs nur beim Laden, eingefroren mit dem Stand', (
   assert.deepEqual(statementOf(s, 't-laden').headLabels, { unit: 'Gewerbeeinheit', area: 'Fläche', persons: statementOf(s, 't-laden').rows.some((r) => r.key === 'persons') })
   assert.equal(statementOf(s, 't-w1').headLabels, undefined)
 })
+
+// #890: Stellplatz mit Umsatzsteuer (Stufe `parking`, § 4 Nr. 12 Satz 2 UStG). Regelbesteuert rechnet er wie die Option
+// (Fall C1, dieselben Zahlen, ohne Frage nach der Nutzung); beim Kleinunternehmer ohne Steuer und ohne Rückfall (§ 19
+// UStG), die Abrechnung wie Fall D. Mietkonto und Abrechnung sehen dieselbe Steuer.
+const parkingFrom = (from: string): TenancyVatStep[] => optedFrom(from, { treatment: 'parking' })
+const asParking = (o: OptionVariant) => {
+  const source = caseCOption({ ...o, vat: o.vat ?? parkingFrom('2020-01'), kind: 'stellplatz' })
+  return snapshotOf({ ...source, units: source.units.map((u) => (u.id === 'laden' ? { ...u, kind: 'stellplatz' as const } : u)) }, VAT_CASE_YEAR)
+}
+test('#890: Stellplatz regelbesteuert wie Fall C1: netto 2.300,00, Steuer 437,00, Guthaben 119,00', () => {
+  const snap = asParking({ confirmations: [{ year: VAT_CASE_YEAR, answer: 'no', areaM2: null, confirmedOn: '2025-01-05' }] })
+  const s = computeSettlement(snap)
+  const c = chargeOfShop(s)
+  assert.deepEqual([c.netCents, c.outputVatCents, c.costsCents], [230000, 43700, 273700])
+  assert.deepEqual([c.prepayment.netCents, c.prepayment.vatCents, c.prepayment.grossCents], [240000, 45600, 285600])
+  assert.deepEqual([c.balance.grossCents, c.balance.netCents, c.balance.vatCents], [11900, 10000, 1900])
+  assert.deepEqual(chargeInvariantProblems({ ...statementOf(s, 't-laden'), charge: c }), [])
+  // Die Antwort „Nein“ zur Nutzung gehört zur Option und ändert beim Stellplatz nichts.
+  const row = rentLedger(snap).rows.find((r) => r.tenancyId === 't-laden') ?? assert.fail('Zeile fehlt')
+  assert.deepEqual(row.months.map((m) => m.sollCents), Array.from({ length: 12 }, () => 23800))
+  assert.equal(row.paidVatCents, c.prepayment.vatCents)
+  assert.ok(!(s.notices ?? []).some((n) => n.code.startsWith('vat.option')), 'kein Hinweis zur Option')
+})
+
+test('#890: Stellplatz beim Kleinunternehmer: keine Steuer, kein Rückfall, Abrechnung wie Fall D', () => {
+  const snap = asParking({ status: 'smallBusiness' })
+  const s = computeSettlement(snap)
+  const st = statementOf(s, 't-laden')
+  assert.equal(st.charge?.outputVatCents ?? 0, 0)
+  assert.equal(st.balanceCents, -10400, 'wie Fall D')
+  const row = rentLedger(snap).rows.find((r) => r.tenancyId === 't-laden') ?? assert.fail('Zeile fehlt')
+  assert.deepEqual(row.months.map((m) => m.sollCents), Array.from({ length: 12 }, () => 20000))
+  assert.ok(!(s.notices ?? []).some((n) => n.code === 'vat.option-small-business' || n.code === 'vat.status-missing'), 'kein Rückfall')
+})
+
+// Durchsicht M1: Wird die Einheit eines Stellplatzes mit Umsatzsteuer umgestellt (hier Wohnung), bleibt die Stufe stehen,
+// gerechnet wird aber ohne Steuer, mit bezifferter Warnung am Mietverhältnis und derselben Zahl im Mietkonto.
+test('#890 M1: Stufe parking an einer Wohnung: ohne Steuer, Warnung mit 437,00 €, Mietkonto nennt 456,00 €', () => {
+  const source = caseCOption({ vat: parkingFrom('2020-01'), kind: 'wohnung' })
+  const snap = snapshotOf({ ...source, units: source.units.map((u) => (u.id === 'laden' ? { ...u, kind: 'wohnung' as const } : u)) }, VAT_CASE_YEAR)
+  const s = computeSettlement(snap)
+  assert.equal(chargeOfShop(s).outputVatCents, 0)
+  const n = one(s, 'vat.parking-not-parking')
+  assert.equal(n.level, 'warning')
+  assert.deepEqual(n.subject, { kind: 'tenancy', id: 't-laden' })
+  assert.match(n.text, /437,00 €/)
+  assert.match(n.text, /keine Stellplatz-Einheit/)
+  assert.match(n.text, /„Was ist diese Einheit\?“/)
+  assert.match(n.text, /§ 4 Nr\. 12/)
+  assert.deepEqual(noticesOf(s, 'vat.option-on-home'), [])
+  const row = rentLedger(snap).rows.find((r) => r.tenancyId === 't-laden') ?? assert.fail('Zeile fehlt')
+  assert.deepEqual(row.months.map((m) => m.sollCents), Array.from({ length: 12 }, () => 20000))
+  assert.deepEqual(row.vatParkingNotParking, { months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], vatCents: 45600 })
+})
+
+// Durchsicht S1: Endet die Steuer eines Stellplatzes (Grund `usageLeft` oder Umbau weg vom Stellplatz), nennt die Abrechnung
+// § 15a UStG wie bei der Option, mit eigenem Text ohne § 9 Abs. 2.
+test('#890 S1: Stellplatz mit Umsatzsteuer endet im Zeitraum: Hinweis zu § 15a mit eigenem Text', () => {
+  const parkingEnded = [...parkingFrom('2020-01'), { from: '2025-07', treatment: 'exempt' as const, onTop: 'no' as const, amountsBasis: 'net' as const, optedAreaM2: null, endReason: 'usageLeft' as const, consentOn: null }]
+  const n = one(computeSettlement(asParking({ vat: parkingEnded })), 'vat.usage-left-option')
+  assert.match(n.text, /Stellplatz/)
+  assert.match(n.text, /§ 15a UStG/)
+  assert.doesNotMatch(n.text, /§ 9/)
+  const moved = caseCOption({ vat: parkingFrom('2020-01'), kind: 'stellplatz', kindFrom: { month: '2025-07', kind: 'wohnung' } })
+  assert.equal(noticesOf(computeSettlement(snapshotOf(moved, VAT_CASE_YEAR)), 'vat.usage-left-option').length, 1)
+  const contractEnd = [...parkingFrom('2020-01'), { ...parkingEnded[1]!, endReason: 'contractEnd' as const }]
+  assert.deepEqual(noticesOf(computeSettlement(asParking({ vat: contractEnd })), 'vat.usage-left-option'), [])
+})

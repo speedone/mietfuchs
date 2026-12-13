@@ -11,6 +11,7 @@
 // | Status `smallBusiness`, `parking`           | steuerfrei, kein Rückfall (§ 19) |
 // | Status `smallBusiness`, `opted`             | steuerfrei, `option-small-business` (§ 19 Abs. 1 Satz 2) |
 // | `opted` an einer Art ≠ `gewerbe` (auch ohne Art) | steuerfrei, `option-on-home` |
+// | `parking` an einer Art ≠ `stellplatz` (auch ohne Art) | steuerfrei, `parking-not-parking` (#890) |
 // | `opted`, Bestätigung des Jahres `no`        | steuerfrei, `option-refused`     |
 // | `opted`, Bestätigung des Jahres `partial`   | steuerfrei, `option-partial`     |
 // | Stufe `parking`/`opted`, Monat vor 2007     | steuerfrei, `before-register`    |
@@ -75,6 +76,9 @@ export function vatTreatmentAt(t: VatTenancyInput, unitKind: UnitKind | null, st
   const exempt = (fallback: VatFallback | null): MonthVat => ({ month, taxable: false, rate: 0, share: 1, onTop: agreedOnTop(step), fallback, wouldBeRate: standard })
   if (status === 'none') return exempt('status-missing')
   if (status === 'smallBusiness') return exempt(step.treatment === 'opted' ? 'option-small-business' : null)
+  // #890, Durchsicht M1: Steuerpflichtig kraft Gesetzes ist nur die Vermietung eines Stellplatzes (§ 4 Nr. 12 Satz 2 UStG).
+  // Ist die Einheit umgestellt worden oder hat sie keine Art, gilt die Stufe nicht.
+  if (step.treatment === 'parking' && unitKind !== 'stellplatz') return exempt('parking-not-parking')
   if (step.treatment === 'opted') {
     if (unitKind !== 'gewerbe') return exempt('option-on-home')
     const answer = confirmationFor(t.vatConfirmations, Number(month.slice(0, 4)))?.answer

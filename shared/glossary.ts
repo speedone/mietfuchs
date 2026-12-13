@@ -306,7 +306,7 @@ export const GLOSSARY = {
     norm: '§ 21 Abs. 2 EStG; BFH, Urteil vom 22.02.2021, IX R 7/20 (ortsübliche Miete, Rz. 11 bis 14 und 21); BMF-Schreiben vom 08.10.2004, BStBl I S. 933, Rz. 11 und 13 (Entgelt, Totalüberschussprognose)',
     needed: 'Nur wenn Sie eine Wohnung günstiger als üblich vermieten. Tragen Sie dann an der Wohnung die ortsübliche Warmmiete ein, mit Quelle (meist der Mietspiegel) und Datum; die Steuerübersicht zeigt die Quote, kürzt die Werbungskosten dieser Wohnung, wo das Gesetz es verlangt, und zeigt den Rechenweg. Zahlt der Mieter umlagefähige Kosten unmittelbar an Dritte, etwa Gas für die eigene Heizung oder die Müllabfuhr an die Gemeinde, gehören sie in die ortsübliche Warmmiete und ebenso zum Entgelt; tragen Sie sie in derselben Karte beim Mietverhältnis unter „Direkt gezahlte Kosten“ als Betrag im Monat ein. Sie zählen nur für die Quote, nicht zu Ihren Werbungskosten. Heizt der Mieter selbst und fehlt der Betrag, kürzt Mietfuchs nicht. Abschreibung und Schuldzinsen der Wohnung, die Mietfuchs nicht führt, sind nach derselben Quote zu kürzen. Umlagefähige Kosten rechnet Mietfuchs der Wohnung mit dem Anteil des Mieters laut Abrechnung zu, die übrigen nach Wohnfläche; Tage ohne verbilligtes Mietverhältnis, auch Leerstand, zählen als entgeltlich. Beides ist eine Auslegung von Mietfuchs. Zahlt der Mieter die vereinbarte Miete nicht wie vereinbart, prüft das Finanzamt außerdem, ob das Mietverhältnis einem Fremdvergleich standhält (OFD Frankfurt am Main, Rundverfügung vom 17.06.2025, Tz. 1.2); das rechnet Mietfuchs nicht.',
   },
-  // #323: getrennt vermietete Garage und Umsatzsteuer, nur benannt, nicht gerechnet. § 4 Nr. 12 und § 19 UStG
+  // #323: getrennt vermietete Garage und Umsatzsteuer; gerechnet seit #890 (Stufe `parking` am Mietverhältnis). § 4 Nr. 12 und § 19 UStG
   // am 24.10.2026 auf gesetze-im-internet.de gelesen, Abschnitt 4.12.2 Abs. 3 UStAE im Umsatzsteuer-Anwendungserlass
   // des BMF (Stand 02.06.2026), die Zeilen am Vordruck „2025AnlV101 – September 2025 –“, Seite 2.
   garageVat: {
@@ -323,9 +323,11 @@ export const GLOSSARY = {
       `Für die Kleinunternehmerregelung zählen die Wohnungsmieten nicht mit, wohl aber die Garagenmiete und Ihre übrigen Umsätze als Unternehmer.`,
       `Hat diese Summe im Vorjahr ${SMALL.previousYearEuro.toLocaleString('de-DE')} € nicht überschritten und überschreitet sie im laufenden Jahr ${SMALL.currentYearEuro.toLocaleString('de-DE')} € nicht, ist die Garagenmiete steuerfrei.`,
       `Mietet dagegen Ihr Wohnungsmieter die Garage auf demselben Grundstück, auch mit eigenem Vertrag, ist sie nach Auffassung der Finanzverwaltung eine Nebenleistung zur Wohnung und wie diese befreit.`,
+      // #890, Durchsicht M1: auffindbar in der Hilfe-Suche („keine Stellplatz-Einheit“ in Abrechnung und Mietkonto).
+      `Mietfuchs rechnet die Umsatzsteuer nur an einer Stellplatz-Einheit, also einer Einheit der Art „Stellplatz oder Garage“. Stellen Sie die Einheit auf eine andere Art um, rechnet es ohne Umsatzsteuer und warnt mit dem Betrag in Abrechnung und Mietkonto.`,
     ],
     norm: '§ 4 Nr. 12 Satz 2, § 19 Abs. 1 und 2 UStG; Abschnitt 4.12.2 Abs. 3 UStAE (Nebenleistung)',
-    needed: 'Nur wenn Sie eine Garage oder einen Stellplatz an jemanden vermieten, der nicht zugleich bei Ihnen eine Wohnung im selben Gebäudekomplex oder in unmittelbarer Nähe mietet. Nach Auffassung der Finanzverwaltung ist es auch dann keine Nebenleistung, wenn ein anderer den Stellplatz mietet als die Wohnung, selbst ein Angehöriger im selben Haushalt. Für eine Garage oder einen Stellplatz rechnet Mietfuchs keine Umsatzsteuer und weist sie auf der Abrechnung nicht aus; das kann es nur für Gewerbe mit Option. Ob Umsatzsteuer anfällt und was Sie dem Finanzamt dafür erklären müssen, klären Sie bitte mit Ihrem Steuerberater. Im Vordruck der Anlage V für 2025 stehen die Einnahmen aus der Vermietung von Garagen in Zeile 26, die vereinnahmte Umsatzsteuer in Zeile 27.',
+    needed: 'Nur wenn Sie eine Garage oder einen Stellplatz an jemanden vermieten, der nicht zugleich bei Ihnen eine Wohnung im selben Gebäudekomplex oder in unmittelbarer Nähe mietet. Nach Auffassung der Finanzverwaltung ist es auch dann keine Nebenleistung, wenn ein anderer den Stellplatz mietet als die Wohnung, selbst ein Angehöriger im selben Haushalt. Legen Sie die Garage oder den Stellplatz als eigene Einheit der Art „Stellplatz oder Garage“ an; am Mietverhältnis fragt Mietfuchs dann „Vermieten Sie den Stellplatz mit Umsatzsteuer?“. Mit „Ja“ rechnet es die Umsatzsteuer in Mietkonto, Abrechnung und Steuerübersicht, als Kleinunternehmer nicht. Hängt der Stellplatz als eigener Posten am Mietverhältnis der Wohnung, ist er Nebenleistung und wie sie steuerfrei. Ob Umsatzsteuer anfällt und was Sie dem Finanzamt dafür erklären müssen, klären Sie bitte mit Ihrem Steuerberater. Im Vordruck der Anlage V für 2025 stehen die Einnahmen aus der Vermietung von Garagen in Zeile 26, die vereinnahmte Umsatzsteuer in Zeile 27.',
   },
   // #316, Stufe 0 (Spezifikation „Gewerbe und Umsatzsteuer“, sechste Fassung, 0.1, 0.2, 2.4, 15.9): was für die Abrechnung 2026
   // an einen Mieter mit Option gilt; seit S1-7 stellt Mietfuchs die Rechnung beim Abschluss aus. Jede Aussage mit der Quelle,
@@ -466,6 +468,8 @@ export const GLOSSARY = {
     norm: '§ 14 Abs. 4 Satz 1 Nr. 4 UStG; UStAE 14.5 Abs. 10 und 11',
     needed: 'Nur bei Rechnungen mit Umsatzsteuer; Mietfuchs vergibt die Nummer selbst.',
   },
+  // #890, Durchsicht S2: „Nutzung ohne Vorsteuerabzug“ beschreibt die Option. Am Stellplatz heißt der Grund `usageLeft`
+  // „Gehört ab dann zu Räumen desselben Mieters“; kommen Rechnungen für Stellplätze (Stufe B), braucht er hier eigenen Text.
   invoiceCorrection: {
     topic: 'tax',
     title: 'Berichtigung einer Rechnung',
