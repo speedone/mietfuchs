@@ -17,7 +17,7 @@ export { letterDoc } from './db/letters.ts'
 export async function lettersFor(
   db: Executor,
   s: Parameters<typeof lettersOf>[0],
-  ctx: { settings: LetterSource['settings'], property: Property | null, tenancies: LetterSource['tenancies'], units?: LetterSource['units'], costItems?: LetterSource['costItems'], doc: string, asOf: string },
+  ctx: { settings: LetterSource['settings'], property: Property | null, tenancies: LetterSource['tenancies'], units?: LetterSource['units'], costItems?: LetterSource['costItems'], deposits?: LetterSource['deposits'], doc: string, asOf: string },
   // #762: nimmt auf, wo das Anschreiben von der übernommenen Stufe abweicht (nur für die Anzeige einer offenen Abrechnung)
   conflicts?: TakenConflict[],
 ): Promise<Record<string, StatementLetter>> {
@@ -28,6 +28,7 @@ export async function lettersFor(
     tenancies: ctx.tenancies,
     units: ctx.units,
     costItems: ctx.costItems,
+    deposits: ctx.deposits,
     installation: await readInstallationLetterTexts(db),
     propertyTexts: ctx.property ? await readPropertyLetterTexts(db, ctx.property.id) : {},
     own: await readTenancyLetters(db, ctx.doc, ids),

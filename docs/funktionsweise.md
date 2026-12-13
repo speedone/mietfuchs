@@ -144,8 +144,12 @@ Kurzfassung steht im [README](../README.md#funktionen).
    §35a-Bescheinigung und Vorschlag zur Vorauszahlungsanpassung (§560 BGB). Bei einer Nachzahlung
    auf Wunsch ein QR-Code zum Bezahlen (EPC-QR-Code für die Banking-App, Verwendungszweck in der
    Vorlage des Anschreibens einstellbar). Ist das Mietverhältnis beendet (im abgerechneten Zeitraum oder vor dem
-   Tag des Briefs), steht bei einem Guthaben der Baustein „Guthaben nach dem Auszug“: Er bittet um die
-   Bankverbindung, statt die Verrechnung mit der nächsten Mietzahlung anzukündigen. Ein Umzug in eine andere Wohnung
+   Tag des Briefs), steht bei einem Guthaben der Baustein „Guthaben nach dem Auszug“: Er kündigt die Überweisung an,
+   statt die Verrechnung mit der nächsten Mietzahlung; ist beim Mietverhältnis eine IBAN hinterlegt, nennt er deren
+   letzte vier Stellen und bittet nur um Nachricht bei einem anderen Konto, sonst bittet er um die Bankverbindung. Liegt
+   laut den Buchungen unter „Mehr“ bei „Kaution führen“ noch eine Kaution in Geld bei dir (Stand über 0, ohne Buchungen der Stand „erhalten“ oder
+   „teilweise“; nicht bei verpfändetem Sparbuch oder Bürgschaft), steht im Ergebnis des Anschreibens dazu „Über Ihre
+   Kaution wird gesondert abgerechnet.“ (Platzhalter `{Kaution}`); zu Verrechnung oder Einbehalt sagt der Brief nichts. Ein Umzug in eine andere Wohnung
    desselben Objekts (neues Mietverhältnis mit demselben Namen, das am Tag des Briefs läuft) zählt nicht als Auszug.
    Endet das Mietverhältnis vor dem Monat, ab dem die neue Vorauszahlung gelten soll, kündigt das Anschreiben keine
    Anpassung an, auch keinen eigenen Betrag; als bisherige Vorauszahlung nennt es die Rate im Monat vor der neuen.

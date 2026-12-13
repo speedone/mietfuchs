@@ -4,7 +4,7 @@
 // abweichend je Objekt und einmalig je Mieter (Abrechnung).
 import { useEffect, useRef, useState } from 'react'
 import type { LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts } from '../types'
-import { ADJUSTMENT_MODES, adjustmentHint, endsBeforeHint, exceedsOnePage, fieldsFor, LETTER_BLOCKS, movedOutTexts, sameAmountHint, splitSentence } from '../../../shared/letter.ts'
+import { ADJUSTMENT_MODES, adjustmentHint, endsBeforeHint, exceedsOnePage, fieldsFor, LETTER_BLOCKS, movedOutTexts, sameAmountHint, splitSentence, withLaterFields } from '../../../shared/letter.ts'
 import { EPC_PURPOSE_MAX, epcText } from '../../../shared/epcQr.ts'
 import { secondPrepaymentLabel } from '../../../shared/heatingModel.ts'
 import MonthField from './MonthField'
@@ -115,9 +115,11 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
   // #762, Durchsicht M1: Gilt der Betrag bis zum Ende des Zeitraums durchgehend (`differs: false`), kündigt der Brief ebenso nichts an.
   const steady = beforeNow?.differs === false
   const sameHint = level === 'tenancy' && !endsHint && adjust?.currentAt && /^\d{4}-\d{2}$/.test(shownFrom) && (steady || !partsDiffer) ? sameAmountHint(draftCents, steady ? draftCents : adjust.currentAt(shownFrom), shownFrom) : null
-  const previewValues = level === 'tenancy' ? { ...values, ...(beforeNow === null ? {} : { VorauszahlungBisher: fmtEuro(beforeNow.cents) }), VorauszahlungNeu: draftNewCents(draft, suggested), AnpassungAb: /^\d{4}-\d{2}$/.test(shownFrom) ? monthLabel(shownFrom) : '', Aufteilung: endsHint ? '' : splitText }
+  // #903, #897: `{BankverbindungMieter}` und `{Kaution}` stehen in den Werten nur, wo sie vom Druck ohne Angabe abweichen
+  // (`withLaterFields`); sonst stünde der Platzhalter nackt in der Vorschau.
+  const previewValues = level === 'tenancy' ? { ...withLaterFields(values), ...(beforeNow === null ? {} : { VorauszahlungBisher: fmtEuro(beforeNow.cents) }), VorauszahlungNeu: draftNewCents(draft, suggested), AnpassungAb: /^\d{4}-\d{2}$/.test(shownFrom) ? monthLabel(shownFrom) : '', Aufteilung: endsHint ? '' : splitText }
     // Werte einer vor #704 abgeschlossenen Abrechnung kennen „Aufteilung“ nicht; der Platzhalter stünde sonst nackt in der Vorschau.
-    : { ...values, Aufteilung: values.Aufteilung ?? '' }
+    : withLaterFields(values)
   // #624: Der Verwendungszweck ist kein Absatz des Briefs, er steht nur im QR-Code.
   const longLetter = exceedsOnePage(LETTER_BLOCKS
     .filter((b) => b.id !== 'paymentPurpose')

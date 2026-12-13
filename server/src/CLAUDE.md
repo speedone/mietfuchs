@@ -1461,6 +1461,15 @@ Cockpit und Hinweis der Steuer.
   „ich/wir“. Bleibt etwas auszuzahlen, fragt er nach dem Konto oder nennt die letzten vier Stellen von `Tenancy.iban` (nie die ganze); eine Nachforderung kennt die
   Aufstellung nicht (nie unter 0), deshalb steht das Konto des Vermieters nicht darauf. Ohne Namen des Vermieters warnt
   das Fenster (`depositSenderMissing`), gedruckt wird trotzdem.
+- **Im Anschreiben der Abrechnung** (#897 Punkt 2, #903, shared/letter.ts): `{BankverbindungMieter}` im Guthaben nach dem
+  Auszug nennt mit `Tenancy.iban` deren letzte vier Stellen im Wortlaut des Briefs zur Kaution, ohne IBAN wortgleich die
+  Bitte von vorher. `{Kaution}` (Guthaben nach dem Auszug, Nachzahlung, Ausgeglichen) ist „Über Ihre Kaution wird
+  gesondert abgerechnet.“, nur wenn `endedBy` gilt und `depositOpenOf` (Stand laut Buchungen über 0, ohne Buchungen der
+  gespeicherte Stand `erhalten`/`teilweise`, nicht `pledged`/`guarantee`; ohne übergebene Buchungen nie). Kein Satz zu
+  Verrechnung oder Einbehalt: Ob die Kaution die Nachforderung sichert, hängt an der Sicherungsabrede und gilt nicht für
+  preisgebundenen Wohnraum (BGH VIII ZR 71/05, gelesen am 13.12.2026). Beide Werte stehen in `values` nur, wo sie vom
+  Druck ohne Angabe abweichen (`storedValues`; die Golden-Stände vergleichen `values`), Vorschauen füllen über
+  `withLaterFields`. `openLetters` liest die Buchungen je Aufruf frisch.
 - **Cockpit und Steuer**: „Kaution abrechnen“ in „Demnächst fällig“ (#190) je Mietverhältnis mit erreichtem Ende,
   Buchungen und Stand über 0 (`depositsAfterMoveOut` in shared/deposit.ts), ohne Frist; der Sprung öffnet das
   Seitenfenster (`{ kind: 'deposit' }` in client/src/focus.ts). Die Steuer nennt,

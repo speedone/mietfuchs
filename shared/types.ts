@@ -2194,6 +2194,12 @@ export type LetterField =
   | 'Rechnungsnummer' | 'SteuernummerVermieter' | 'ErgebnisNetto' | 'ErgebnisUmsatzsteuer'
   // #704: der Satz zu den beiden Teilen der neuen Vorauszahlung, leer ohne Aufteilung
   | 'Aufteilung'
+  // #903: zum Guthaben nach dem Auszug die Endung der IBAN des Mieters oder die Bitte um seine Bankverbindung
+  | 'BankverbindungMieter'
+  // #897: der Satz zur Kaution nach dem Auszug, leer ohne eine Kaution in Geld, die noch nicht abgerechnet ist
+  | 'Kaution'
+// Die Platzhalter, deren Wert ein Anschreiben nur trägt, wenn er vom Druck ohne Angabe abweicht (`StatementLetter.values`).
+export type LaterLetterField = 'BankverbindungMieter' | 'Kaution'
 // Eigene Texte einer Ebene: ein fehlender Baustein heißt „die Ebene darüber gilt“, ein leerer Text
 // „bewusst weggelassen“.
 export type LetterTexts = Partial<Record<LetterBlock, string>>
@@ -2223,7 +2229,9 @@ export type StatementLetter = {
   // `basis` (#316, Stelle 13): netto oder brutto wie die Staffel (`Statement.prepaymentBasis`); nur bei einem Mieter mit
   // Umsatzsteuer, sonst fehlt es (brutto wie bisher).
   adjustment: { mode: LetterAdjustmentMode; newCents: number | null; from?: string | null; heatingCents?: number | null; coversWater?: boolean; beforeCents?: number | null; heatingBeforeCents?: number | null; basis?: 'net' | 'gross' }
-  values: Record<LetterField, string>
+  // `BankverbindungMieter` (#903) und `Kaution` (#897) stehen nur, wo sie vom Druck ohne Angabe abweichen (Endung einer IBAN,
+  // offene Kaution): So bleiben Anschreiben ohne ausgezogenen Mieter Wert für Wert wie vorher. Vorher eingefrorene tragen sie nie.
+  values: Omit<Record<LetterField, string>, LaterLetterField> & Partial<Record<LaterLetterField, string>>
   // Absender, Rücksendeangabe und Anschrift, wie gedruckt; mit dem Abschluss eingefroren (Durchsicht S2).
   // Optional, weil Abschlüsse aus der ersten Fassung von #415 sie nicht kennen.
   // `address` und `footer` (Teil 2): Anschrift des Vermieters unter dem Namen im Kopf und die Fußzeile mit

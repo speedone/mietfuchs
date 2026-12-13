@@ -497,6 +497,29 @@ test('#691: Guthaben nach dem Auszug: eigener Baustein, je Ebene speicherbar, ei
   }
 })
 
+// #903, #897: Der Server reicht IBAN des Mieters und Kautionsbuchungen an das Anschreiben weiter; mit dem Abschluss friert
+// der Satz ein, eine spätere Rückzahlung der Kaution ändert das zugestellte Anschreiben nicht.
+test('#903, #897: Endung der IBAN des Mieters und Satz zur Kaution nach dem Auszug, eingefroren', async () => {
+  const s = await startServer()
+  try {
+    await s.api('/api/settings', { method: 'PUT', body: JSON.stringify({ landlordName: 'Max Vermieter', iban: '', paymentDeadlineDays: 14 }) })
+    const unit = await s.api<Unit>('/api/units', { method: 'POST', body: JSON.stringify({ name: 'EG', areaM2: 60, participates: true }) })
+    const tenancy = await s.api<Tenancy>('/api/tenancies', { method: 'POST', body: JSON.stringify({ unitId: unit.id, tenantName: 'Erika Mustermann', persons: 1, start: '2024-01-01', end: '2025-06-30', prepayments: [{ from: '2024-01', monthlyCents: 10000 }], iban: 'DE02 1203 0000 0000 2020 51' }) })
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 60000, key: 'area' }) })
+    const before = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
+    assert.match(plain(before.texts.creditMovedOut), /überwiesen; als Ihre Bankverbindung ist das Konto mit der IBAN-Endung 2051 hinterlegt\. Bitte teilen Sie mit, falls der Betrag auf ein anderes Konto gehen soll\.$/)
+    await s.api('/api/deposit-entries', { method: 'POST', body: JSON.stringify({ tenancyId: tenancy.id, date: '2024-01-01', kind: 'received', amountCents: 150000 }) })
+    const live = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
+    assert.match(plain(live.texts.creditMovedOut), /anderes Konto gehen soll\. Über Ihre Kaution wird gesondert abgerechnet\.$/)
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', {})).status, 201)
+    await s.api('/api/deposit-entries', { method: 'POST', body: JSON.stringify({ tenancyId: tenancy.id, date: '2026-01-15', kind: 'refunded', amountCents: 150000 }) })
+    const closed = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
+    assert.equal(closed.texts.creditMovedOut, live.texts.creditMovedOut)
+  } finally {
+    s.stop()
+  }
+})
+
 // #762: Brief und Übersicht „Ergebnis je Mieter“ nennen als „bisher“ dieselbe Zahl, die Rate im Monat vor der neuen
 // Vorauszahlung; ein Mietverhältnis, das vorher endet, bekommt keine Anpassung angekündigt, auch keinen eigenen Betrag.
 // Der Nachmieter derselben Wohnung bekommt seine.

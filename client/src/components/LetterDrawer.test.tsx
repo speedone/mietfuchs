@@ -126,6 +126,24 @@ test('#704: Vorschau mit Werten ohne „Aufteilung“ (eingefroren von vorher) z
   expect(previews).not.toContain('{Aufteilung}')
 })
 
+// #903, #897: Werte eines vorher eingefrorenen Anschreibens (und eines ohne IBAN und offene Kaution) tragen die beiden neuen
+// Platzhalter nicht; die Vorschau zeigt dann den Satz wie gedruckt, nie den nackten Platzhalter. Beim Mieter ebenso.
+test('#903, #897: Vorschau mit Werten ohne {BankverbindungMieter} und {Kaution} zeigt keinen nackten Platzhalter', () => {
+  const { BankverbindungMieter: _a, Kaution: _b, ...frozen } = SAMPLE_LETTER_VALUES
+  for (const level of ['property', 'tenancy'] as const) {
+    const view = render(
+      <UIProvider>
+        <LetterDrawer open level={level} title="Vorlage" intro="" base={DEFAULT_LETTER_TEXTS} own={{}} values={frozen} ended onClose={() => {}} onSave={async () => {}} />
+      </UIProvider>,
+    )
+    const previews = [...document.querySelectorAll('.letter-preview')].map((p) => p.textContent ?? '').join('\n')
+    expect(previews).toContain('überwiesen; bitte teilen Sie dafür Ihre Bankverbindung mit.')
+    expect(previews).not.toContain('{BankverbindungMieter}')
+    expect(previews).not.toContain('{Kaution}')
+    view.unmount()
+  }
+})
+
 // Durchsicht von Teil 2, K1: Gleiche Summe, andere Teile ist eine Anpassung; das Fenster darf dann nicht sagen, der Brief
 // kündige nichts an.
 test('#704: gleiche Summe mit anderen Teilen: kein Hinweis „kündigt keine Anpassung an“; mit gleichen Teilen schon', () => {
