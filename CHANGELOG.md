@@ -59,6 +59,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Abrechnungen als PDF speichern im Programmfenster ([#967](https://github.com/speedone/mietfuchs/issues/967)): Im
+  Fenster „Drucken“ der Abrechnung speichert „Alle als PDF speichern …“ nach der Wahl eines Ordners ohne Druckdialog je
+  Mieter eine Datei (`2025_Nebenkosten_WE01_Mietername.pdf`), mit demselben Aufbau wie der Druck samt Briefpapier und,
+  ohne Briefpapier, „Seite x von y“ je Datei. „Als PDF speichern …“ speichert die Abrechnung des gewählten Mieters mit
+  vorbelegtem Namen. Gleiche Namen bekommen eine Nummer, vorhandene Dateien im Ordner werden nur nach einer Frage
+  ersetzt oder übersprungen; ein Fortschritt zeigt, wie weit der Lauf ist, „Speichern abbrechen“ hält ihn an. Auch
+  verbunden mit einem Mietfuchs im Heimnetz, die Dateien landen dann auf dem Rechner mit dem Fenster. Im Browser bleibt
+  es beim Druckdialog.
 - Schreiben zur Freigabe der Kaution bei verpfändetem Sparbuch und Bürgschaft
   ([#899](https://github.com/speedone/mietfuchs/issues/899)): Ist bei einem beendeten Mietverhältnis als Form der
   Sicherheit „verpfändetes Sparbuch des Mieters“ oder „Bürgschaft oder Kautionsversicherung“ gewählt, steht im Fenster

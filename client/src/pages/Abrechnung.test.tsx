@@ -1435,3 +1435,123 @@ test('Positionen zusammenfassen: eine Zeile mit Summe, der Rechenweg je Position
   expect(steps).toContain('s1-schritt')
   expect(steps).toContain('s2-schritt')
 })
+
+// #967: Im Programmfenster speichert das Fenster „Drucken“ die Abrechnungen als PDF, je Mieter eine Datei. Die Seite nennt
+// nur Dateinamen und setzt je Mieter die Auswahl des Drucks, bevor das Fenster schreibt.
+type PdfCall = { names?: string[]; mode?: string; index?: number; target?: string | null; one?: boolean; numbers?: boolean }
+function stubPdfBridge(options: { hold?: Promise<void>; skip?: number[]; failAt?: number } = {}) {
+  const calls: PdfCall[] = []
+  const pdf = {
+    begin: vi.fn(async (request: { mode: string; names: string[] }) => {
+      calls.push({ mode: request.mode, names: request.names })
+      return { run: 'lauf', files: request.names.map((name, i) => ({ name, skip: options.skip?.includes(i) ?? false })) }
+    }),
+    write: vi.fn(async (_run: string, index: number) => {
+      calls.push({ index, one: printing(), target: document.querySelector('.card.statement.print-target')?.textContent ?? null, numbers: document.querySelector('style[data-page-numbers]') !== null })
+      if (index === 0 && options.hold) await options.hold
+      if (index === options.failAt) throw new Error("Error invoking remote method 'mietfuchs:save-pdf': Error: Die Datei „b.pdf“ ließ sich nicht speichern.")
+      return { saved: true }
+    }),
+    end: vi.fn(async () => ({ ok: true })),
+  }
+  vi.stubGlobal('mietfuchsDesktop', { print: async () => {}, pdf })
+  return { pdf, calls }
+}
+
+test('PDF: im Browser keine Knöpfe zum Speichern als PDF, es bleibt beim Druckdialog', async () => {
+  settlement.statements = [STATEMENT, SECOND]
+  show()
+  await openPrintSettings()
+  const drawer = await printDrawer()
+  expect(within(drawer).queryByRole('button', { name: /als PDF speichern/i })).toBeNull()
+  expect(within(drawer).getByRole('button', { name: 'Drucken' })).toBeTruthy()
+})
+
+test('PDF: „Alle als PDF speichern …“ schreibt je Mieter eine Datei mit Seitenzahl und räumt danach auf', async () => {
+  settlement.statements = [STATEMENT, SECOND]
+  const { pdf, calls } = stubPdfBridge()
+  show()
+  await openPrintSettings()
+  fireEvent.click(within(await printDrawer()).getByRole('button', { name: 'Alle als PDF speichern …' }))
+  await screen.findAllByText('2 Abrechnungen als PDF gespeichert.', undefined, SLOW)
+  expect(calls[0]).toEqual({ mode: 'folder', names: [`${YEAR}_Nebenkosten_EG_Meier.pdf`, `${YEAR}_Nebenkosten_OG_Schulz.pdf`] })
+  expect(calls.slice(1).map((c) => [c.index, c.one, c.numbers])).toEqual([[0, true, true], [1, true, true]])
+  expect(calls[1]?.target).toContain('Meier')
+  expect(calls[2]?.target).toContain('Schulz')
+  expect(pdf.end).toHaveBeenCalledWith('lauf')
+  expect(printing()).toBe(false)
+  expect(document.querySelector('.card.statement.print-target')).toBeNull()
+  expect(document.querySelector('style[data-page-numbers]')).toBeNull()
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Drucken' })).toBeNull(), SLOW)
+})
+
+test('PDF: „Als PDF speichern …“ für den gewählten Mieter, mit vorbelegtem Namen', async () => {
+  settlement.statements = [STATEMENT, SECOND]
+  const { calls } = stubPdfBridge()
+  show()
+  await openPrintSettings()
+  const drawer = await printDrawer()
+  // Für alle Mieter gibt es nur „Alle …“
+  expect(within(drawer).queryByRole('button', { name: 'Als PDF speichern …' })).toBeNull()
+  fireEvent.change(within(drawer).getByRole('combobox', { name: 'Was drucken?' }), { target: { value: 't2' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Als PDF speichern …' }))
+  await screen.findAllByText('Abrechnung als PDF gespeichert.', undefined, SLOW)
+  expect(calls[0]).toEqual({ mode: 'file', names: [`${YEAR}_Nebenkosten_OG_Schulz.pdf`] })
+  expect(calls[1]?.target).toContain('Schulz')
+})
+
+test('PDF: Fortschritt „1 von 2“ und Abbrechen vor der nächsten Datei; das Fenster bleibt offen', async () => {
+  settlement.statements = [STATEMENT, SECOND]
+  let release = () => {}
+  const hold = new Promise<void>((resolve) => { release = resolve })
+  const { pdf } = stubPdfBridge({ hold })
+  show()
+  await openPrintSettings()
+  fireEvent.click(within(await printDrawer()).getByRole('button', { name: 'Alle als PDF speichern …' }))
+  await waitFor(() => expect(pdf.write).toHaveBeenCalledTimes(1), SLOW)
+  expect(within(await printDrawer()).getByRole('status').textContent).toMatch(/1 von 2/)
+  fireEvent.click(within(await printDrawer()).getByRole('button', { name: 'Speichern abbrechen' }))
+  await act(async () => { release() })
+  await screen.findAllByText('Abgebrochen: 1 von 2 Abrechnungen als PDF gespeichert.', undefined, SLOW)
+  expect(pdf.write).toHaveBeenCalledTimes(1)
+  expect(pdf.end).toHaveBeenCalledWith('lauf')
+  expect(printing()).toBe(false)
+  expect(screen.queryByRole('dialog', { name: 'Drucken' })).not.toBeNull()
+})
+
+// Durchsicht #967, Punkt 1: Während des Laufs gelten die Häkchen für alle Dateien; geändert würden die übrigen anders.
+test('PDF: während des Laufs sind „Was drucken?“ und die Häkchen gesperrt, danach wieder bedienbar', async () => {
+  settlement.statements = [STATEMENT, SECOND]
+  let release = () => {}
+  const hold = new Promise<void>((resolve) => { release = resolve })
+  const { pdf } = stubPdfBridge({ hold })
+  show()
+  await openPrintSettings()
+  const drawer = await printDrawer()
+  const fields = () => [
+    within(drawer).getByRole('combobox', { name: 'Was drucken?' }),
+    ...within(drawer).getAllByRole('checkbox'),
+  ] as (HTMLInputElement | HTMLSelectElement)[]
+  expect(fields().length).toBeGreaterThanOrEqual(6)
+  expect(fields().every((f) => !f.disabled)).toBe(true)
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Alle als PDF speichern …' }))
+  await waitFor(() => expect(pdf.write).toHaveBeenCalledTimes(1), SLOW)
+  expect(fields().filter((f) => !f.disabled).map((f) => f.closest('label')?.textContent ?? f.tagName)).toEqual([])
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Speichern abbrechen' }))
+  await act(async () => { release() })
+  await screen.findAllByText('Abgebrochen: 1 von 2 Abrechnungen als PDF gespeichert.', undefined, SLOW)
+  expect(fields().every((f) => !f.disabled)).toBe(true)
+})
+
+// Durchsicht #967, Punkt 2: Scheitert eine Datei mitten im Lauf, sagt die Meldung auch, was schon gespeichert ist.
+test('PDF: ein Fehler mitten im Lauf nennt den Grund und wie viele Dateien schon gespeichert sind', async () => {
+  settlement.statements = [STATEMENT, SECOND]
+  const { pdf } = stubPdfBridge({ failAt: 1 })
+  show()
+  await openPrintSettings()
+  fireEvent.click(within(await printDrawer()).getByRole('button', { name: 'Alle als PDF speichern …' }))
+  await screen.findAllByText('Die Datei „b.pdf“ ließ sich nicht speichern. Bis dahin gespeichert: 1 von 2 Abrechnungen.', undefined, SLOW)
+  expect(pdf.end).toHaveBeenCalledWith('lauf')
+  expect(printing()).toBe(false)
+  expect(screen.queryByRole('dialog', { name: 'Drucken' })).not.toBeNull()
+})

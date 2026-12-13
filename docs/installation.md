@@ -274,7 +274,9 @@ Adresse, die das Fenster mit den Stammzertifikaten des PCs geprüft hat, und der
 Mietfuchs dieselbe; das Fenster prüft dann bei jedem Start Kette und Namen.
 
 **Verbunden** startet das Fenster keinen eigenen Mietfuchs. Ordner wählen und „Zugriff aus dem
-Heimnetz“ gibt es dann nicht, die Daten liegen ja auf dem Gerät. *Mietfuchs → Im Browser öffnen*
+Heimnetz“ gibt es dann nicht, die Daten liegen ja auf dem Gerät. Abrechnungen als PDF speichern
+(„Alle als PDF speichern …“ im Fenster „Drucken“) geht auch verbunden; die Dateien landen auf deinem
+Rechner in dem Ordner, den du im Fenster wählst. *Mietfuchs → Im Browser öffnen*
 öffnet die Adresse des Geräts über `http://` im Browser. Ob das Fenster nach Updates schaut, folgt
 der Einstellung auf dem Gerät.
 

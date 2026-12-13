@@ -173,6 +173,14 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Hast du beim Mieter selbst einen eigenen Text zum Guthaben, gilt er auch nach dem Auszug; einen eigenen Text in der
    Vorlage oder am Objekt nennen das Fenster „Anschreiben“ und die Hinweise der Seite, denn er gilt dort nicht. Dazu eine
    Erinnerung an die 12-Monats-Abrechnungsfrist (§556 BGB). Über „Drucken / PDF" speichern.
+   **Im Programmfenster** gibt es im Fenster „Drucken“ dazu „Alle als PDF speichern …“: Du wählst einmal einen Ordner,
+   und Mietfuchs speichert ohne Druckdialog je Mieter eine Datei, etwa `2025_Nebenkosten_WE01_Anna Müller.pdf`, mit
+   demselben Aufbau wie der Druck (Briefpapier, Belegkopien, „Seite x von y“ je Datei ohne Briefpapier). Bei gleichem
+   Namen hängt es eine Nummer an; gibt es Dateien im Ordner schon, fragt es einmal, ob es sie ersetzen, überspringen
+   oder abbrechen soll. Für einen gewählten Mieter speichert „Als PDF speichern …“ eine Datei mit vorbelegtem Namen.
+   Während des Laufs steht der Fortschritt da („3 von 12“), „Speichern abbrechen“ hält vor der nächsten Datei an. An die
+   Unterlagen des Mietverhältnisses legt das die Dateien nicht; dafür gibt es dort „PDF dazulegen …“. Im Browser bleibt
+   es beim Druckdialog. Heizkostenabrechnung, Mieterhöhung und Kaution gehen noch über den Druckdialog.
    Unter „Mehr“ steht **„Ergebnis je Mieter ansehen“** (bei mehreren Objekten auch „Ergebnis aller Objekte ansehen“):
    eine Liste, je Mietverhältnis mit Guthaben oder Nachzahlung, bisheriger und neuer Vorauszahlung je Monat laut
    Anschreiben, mit Summen am Ende (je Objekt und insgesamt). Sie zeigt die Zahlen der Abrechnung, bei einer

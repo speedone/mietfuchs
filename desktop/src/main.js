@@ -6,7 +6,7 @@
 // weniger, die Virenscanner prüfen und die signiert wird, und rund 100 MB weniger je Architektur.
 //
 // Sicherheit nach der Checkliste von Electron: Die Seite läuft ohne Node in der Sandbox, die Brücke (preload.cjs)
-// kennt nur das Drucken, den Zugriff aus dem Heimnetz, die Wahl des alten Ordners beim Umzug, die automatischen Updates und die Verbindung mit einem
+// kennt nur das Drucken samt Speichern als PDF in einen gewählten Ordner (#967), den Zugriff aus dem Heimnetz, die Wahl des alten Ordners beim Umzug, die automatischen Updates und die Verbindung mit einem
 // Mietfuchs im Heimnetz (bridgePolicy.js), Navigation und neue Fenster bleiben auf der eigenen Adresse, fremde Links öffnet der
 // Standardbrowser, Berechtigungen (Kamera, Standort …) werden abgelehnt.
 //
@@ -19,10 +19,11 @@ import os from 'node:os'
 import path from 'node:path'
 import tls from 'node:tls'
 import { fileURLToPath } from 'node:url'
-import { BrowserWindow, Menu, app, dialog, ipcMain, session, shell, utilityProcess } from 'electron'
+import { BrowserWindow, Menu, app, dialog, ipcMain, session, shell, utilityProcess, webContents } from 'electron'
 import { TICK_MS, UPDATE_REPO, createUpdaterController, initialUpdaterState, shouldOfferMove, trustedUpdateKeys, updaterSource } from './updater.js'
 import { loopbackUrl, selftestPlan, testCa, testGripsAllowed, testUserData } from './testGrips.js'
 import { allowed } from './bridgePolicy.js'
+import { PDF_OPTIONS, conflictChoice, conflictQuestion, nameProblem, pdfPathOf, pdfRequest, pdfRunRegistry, pdfWriteFlag, planFiles, replaceProblem, uniqueNames } from './pdfExport.js'
 import { DEVICE_HEADER, certSha256FromPem, issuedBy, jsonOr, pair, pinDecision, rejectedKeyReason, remoteFetch, systemTrust, versionHint } from './pairing.js'
 import { readSettingsFile, writeSettingsFile, DEFAULT_PORT, SERVICE_NAME, blockedFileIn, childWebPreferences, quitDecision, rememberDataDir, frameTarget, findBlockedFile, freePort, isAppPage, isReceipt, linkTarget, navigationTarget, networkState, programFiles, serverEnv, serverModule, startFailure, startUrlIn, surfaceWindow, trustedSender, whoIsOn, chosenFolder, folderDialogProperties } from './server.js'
 
@@ -708,6 +709,128 @@ function printPage(contents) {
   })
 }
 
+// ---------- Abrechnungen als PDF speichern (#967, pdfExport.js) ----------
+//
+// Die Seite führt den Lauf: je Mieter setzt sie die Auswahl des Drucks, wartet, bis alles gezeichnet ist, und ruft dann
+// `write`. Gedruckt wird ihr eigenes Fenster mit `printToPDF`, ohne Druckdialog. **Im selben Fenster, nicht in einem
+// verborgenen**: Was gedruckt wird (Häkchen des Fensters „Drucken“, nur für diesen Druck gewähltes Anschreiben,
+// vorbereitete Belegkopien und Briefpapier, gekoppelt die Seite eines anderen Rechners mit ihrer Anmeldung) lebt nur in
+// dieser Seite; ein zweites Fenster müsste all das nachbauen und bekäme eine zweite Brücke. Der Druckaufbau bleibt
+// derselbe wie beim Drucken, nur `@media print` wirkt, am Bildschirm ändert sich nichts.
+//
+// Die Seite nennt nur Dateinamen; Ordner bzw. Datei wählt der Nutzer hier im Dialog, und der Lauf merkt sich die Ziele.
+// `write` nennt nur die Nummer einer Datei des Laufs, und nur das Fenster, das ihn begonnen hat, darf schreiben.
+
+// Solange ein Fenster einen Lauf hat, drosselt Chromium es im Hintergrund nicht (abgelegt zeichnete es sonst nicht)
+const pdfRuns = pdfRunRegistry((sender, allowed) => {
+  const contents = webContents.fromId(sender)
+  if (contents && !contents.isDestroyed()) contents.setBackgroundThrottling(allowed)
+}, () => crypto.randomUUID())
+// Liegengebliebene Läufe räumen: Fenster geschlossen, Seite abgestürzt oder neu geladen (einmal je Fenster angemeldet)
+/** @type {WeakSet<Electron.WebContents>} */
+const pdfWatched = new WeakSet()
+/** @param {Electron.WebContents} contents */
+function watchPdfRuns(contents) {
+  if (pdfWatched.has(contents)) return
+  pdfWatched.add(contents)
+  const id = contents.id
+  contents.on('destroyed', () => pdfRuns.dropSender(id))
+  contents.on('render-process-gone', () => pdfRuns.dropSender(id))
+  contents.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) pdfRuns.dropSender(id)
+  })
+}
+// Der zuletzt gewählte Ordner, für den nächsten Dialog dieser Sitzung
+/** @type {string | null} */
+let lastPdfFolder = null
+
+/**
+ * @param {Electron.IpcMainInvokeEvent} event
+ * @param {unknown} value
+ */
+async function savePdf(event, value) {
+  const request = pdfRequest(value)
+  const contents = event.sender
+  if (request.step === 'begin') {
+    watchPdfRuns(contents)
+    const owner = BrowserWindow.fromWebContents(contents)
+    const platform = process.platform
+    /** @type {import('./pdfExport.js').RunFile[] | null} */
+    let files
+    if (request.mode === 'file') {
+      const [name] = request.names
+      // Auch der Vorschlag ist nur ein Name, kein Pfad
+      const problem = nameProblem(name, platform)
+      if (problem) throw new Error(problem)
+      const options = {
+        title: 'Abrechnung als PDF speichern',
+        buttonLabel: 'Speichern',
+        defaultPath: path.join(lastPdfFolder ?? app.getPath('documents'), String(name)),
+        filters: [{ name: 'PDF', extensions: ['pdf'] }],
+        properties: /** @type {Array<'showOverwriteConfirmation' | 'createDirectory'>} */ (['showOverwriteConfirmation', 'createDirectory']),
+      }
+      // Ob die Datei schon da ist, fragt der Dialog des Systems selbst
+      const chosen = pdfPathOf(owner ? await dialog.showSaveDialog(owner, options) : await dialog.showSaveDialog(options))
+      if (!chosen) return { cancelled: true }
+      lastPdfFolder = path.dirname(chosen)
+      files = [{ name: path.basename(chosen), path: chosen, exists: false, skip: false, replace: true }]
+    } else {
+      const options = {
+        title: 'Ordner für die Abrechnungen wählen',
+        buttonLabel: 'Hier speichern',
+        defaultPath: lastPdfFolder ?? app.getPath('documents'),
+        properties: /** @type {Array<'openDirectory' | 'createDirectory' | 'promptToCreate'>} */ (['openDirectory', 'createDirectory', 'promptToCreate']),
+      }
+      const dir = chosenFolder(owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options))
+      if (!dir) return { cancelled: true }
+      lastPdfFolder = dir
+      // Wirft bei einem Namen, der ein Pfad sein könnte (planFiles über targetIn)
+      const planned = planFiles(dir, uniqueNames(request.names, platform), platform, (file) => fs.existsSync(file))
+      const question = conflictQuestion(planned)
+      const answer = question ? (owner ? await dialog.showMessageBox(owner, question) : await dialog.showMessageBox(question)).response : 0
+      files = conflictChoice(answer, planned)
+      if (!files) return { cancelled: true }
+      fs.mkdirSync(dir, { recursive: true })
+    }
+    const id = pdfRuns.begin(contents.id, files)
+    return { run: id, files: files.map((f) => ({ name: f.name, skip: f.skip })) }
+  }
+  if (request.step === 'end') {
+    pdfRuns.end(request.run, contents.id)
+    return { ok: true }
+  }
+  // Wirft bei fremdem oder beendetem Lauf, unbekannter Nummer und einer schon geschriebenen Datei
+  const file = pdfRuns.file(request.run, contents.id, request.index)
+  if (file.skip) return { skipped: true }
+  try {
+    if (file.replace) {
+      // Nur eine gewöhnliche Datei wird ersetzt, nie durch einen Verweis geschrieben
+      const stat = await fs.promises.lstat(file.path).catch((/** @type {NodeJS.ErrnoException} */ err) => {
+        if (err.code === 'ENOENT') return null
+        throw new Error(`Die Datei „${file.name}“ ließ sich nicht prüfen (${err.code ?? 'unbekannter Fehler'}).`)
+      })
+      const problem = replaceProblem(stat, file.name)
+      if (problem) throw new Error(problem)
+    }
+    const pdf = await contents.printToPDF(PDF_OPTIONS)
+    try {
+      // Nicht vorher da gewesen: nichts überschreiben, was inzwischen entstanden ist
+      await fs.promises.writeFile(file.path, pdf, { flag: pdfWriteFlag(file.replace, fs.constants) })
+    } catch (err) {
+      const code = /** @type {NodeJS.ErrnoException} */ (err).code
+      windowLog(`PDF speichern: ${code ?? err}`)
+      if (code === 'EEXIST') throw new Error(`Die Datei „${file.name}“ ist inzwischen im Ordner entstanden und wurde nicht überschrieben.`)
+      if (code === 'ELOOP') throw new Error(replaceProblem({ isFile: () => false, isSymbolicLink: () => true }, file.name) ?? '')
+      throw new Error(`Die Datei „${file.name}“ ließ sich nicht speichern (${code ?? 'unbekannter Fehler'}). Ist der Ordner beschreibbar und die Datei nicht in einem anderen Programm geöffnet?`)
+    }
+  } catch (err) {
+    // Ein Fehler beendet den Lauf; das Drosseln ist wieder an
+    pdfRuns.fail(request.run)
+    throw err
+  }
+  return { saved: true }
+}
+
 // Selbstprüfung für die CI (nur mit CI): Startzeit, Speicher und ein PDF der ersten Seite in den genannten Ordner.
 // Beendet wird von außen über /api/quit, wie aus der Oberfläche.
 /** @param {BrowserWindow} win */
@@ -816,6 +939,12 @@ async function start() {
   }
   ipcMain.handle('mietfuchs:print', (event) => {
     if (mayUse(event, 'print')) printPage(event.sender)
+  })
+  // Abrechnungen als PDF speichern (#967), auch gekoppelt, aber nur von der eigenen Seite; geschrieben wird nur, wohin
+  // der Nutzer im Dialog zeigt
+  ipcMain.handle('mietfuchs:save-pdf', (event, request) => {
+    permit(event, 'save-pdf')
+    return savePdf(event, request)
   })
   // Zugriff aus dem Heimnetz, ebenso nur für die eigene Seite: Eine fremde könnte sonst den Server ins Netz stellen.
   // Gekoppelt nur `{ remote: true }`, damit die Oberfläche die Karte ausblendet, ohne den Stand dieses Rechners.

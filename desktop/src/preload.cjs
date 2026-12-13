@@ -1,4 +1,4 @@
-// Brücke zwischen Seite und Fenster (#517). Bewusst nur das Drucken, der Zugriff aus dem Heimnetz, die Wahl des
+// Brücke zwischen Seite und Fenster (#517). Bewusst nur das Drucken samt Speichern als PDF (#967), der Zugriff aus dem Heimnetz, die Wahl des
 // alten Ordners beim Umzug der Daten, die automatischen Updates und die Verbindung mit einem Mietfuchs im Heimnetz: Die
 // Seite bleibt eine gewöhnliche Webseite (contextIsolation, sandbox, kein Node), und alles, was sie sonst braucht,
 // liefert der Server. Was davon die Seite eines gekoppelten Servers darf, entscheidet main.js (bridgePolicy.js).
@@ -8,6 +8,15 @@ const { contextBridge, ipcRenderer, webFrame } = require('electron')
 
 contextBridge.exposeInMainWorld('mietfuchsDesktop', {
   print: () => ipcRenderer.invoke('mietfuchs:print'),
+  // Abrechnungen als PDF speichern (#967, desktop/src/pdfExport.js). Die Seite nennt nur Dateinamen: `begin` fragt nach
+  // dem Ordner (`folder`) bzw. der Datei (`file`, ein Name als Vorschlag) und einmal nach vorhandenen Dateien, ergibt
+  // { run, files: [{ name, skip }] } oder { cancelled: true }; `write` speichert die Seite, wie sie gerade gedruckt
+  // würde, als Datei `index` des Laufs; `end` beendet ihn.
+  pdf: {
+    begin: (/** @type {{ mode: string, names: string[] }} */ request) => ipcRenderer.invoke('mietfuchs:save-pdf', { step: 'begin', mode: String(request?.mode ?? ''), names: Array.isArray(request?.names) ? request.names.map(String) : [] }),
+    write: (/** @type {string} */ run, /** @type {number} */ index) => ipcRenderer.invoke('mietfuchs:save-pdf', { step: 'write', run: String(run), index: Number(index) }),
+    end: (/** @type {string} */ run) => ipcRenderer.invoke('mietfuchs:save-pdf', { step: 'end', run: String(run) }),
+  },
   // Zugriff aus dem Heimnetz (Einstellungen): beide ergeben { enabled, port, addresses }. `set` startet den Server
   // neu, danach lädt das Fenster die Seite neu. Mit einem Mietfuchs im Heimnetz verbunden ergibt `get` { remote: true }.
   network: {

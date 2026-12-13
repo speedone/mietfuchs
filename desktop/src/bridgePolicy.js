@@ -2,7 +2,8 @@
 // (desktop/test/bridgePolicy.test.js). main.js fragt hier vor jedem Kanal.
 //
 // Lokal zeigt das Fenster die Seite seines eigenen Servers, sie darf alles. Verbunden mit einem Mietfuchs im Heimnetz
-// kommt die Seite von einem anderen Rechner: Sie darf drucken, die Updates des Fensters bedienen und die Verbindung
+// kommt die Seite von einem anderen Rechner: Sie darf drucken, Abrechnungen als PDF speichern (#967; die Dateien landen
+// auf diesem Rechner, in dem Ordner bzw. der Datei, die der Nutzer im Dialog des Fensters wählt), die Updates des Fensters bedienen und die Verbindung
 // zeigen oder trennen, aber weder Ordner wählen noch den Server dieses Rechners ins Netz stellen, noch das Fenster mit
 // einer anderen Adresse koppeln (`remote-connect` nur lokal). `network-get` beantwortet main.js dort mit
 // `{ remote: true }`, ohne den Stand dieses Rechners zu nennen. Belege, Rahmen und fremde Seiten dürfen nie etwas
@@ -14,10 +15,11 @@ export const CHANNELS = Object.freeze([
   'network-get', 'network-set', 'choose-folder',
   'updater-get', 'updater-check', 'updater-later', 'updater-restart',
   'remote-get', 'remote-connect', 'remote-disconnect',
+  'save-pdf',
 ])
 
 // Was auch die Seite eines gekoppelten Servers darf
-const REMOTE = new Set(['print', 'updater-get', 'updater-check', 'updater-later', 'updater-restart', 'remote-get', 'remote-disconnect'])
+const REMOTE = new Set(['print', 'save-pdf', 'updater-get', 'updater-check', 'updater-later', 'updater-restart', 'remote-get', 'remote-disconnect'])
 
 /**
  * @param {string} channel ohne `mietfuchs:`

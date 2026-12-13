@@ -14,6 +14,8 @@ export type NetworkBridge = {
 
 export type DesktopBridge = {
   print?: () => Promise<unknown>
+  // Abrechnungen als PDF speichern (#967, pdfExport.ts)
+  pdf?: import('./pdfExport').PdfBridge
   network?: NetworkBridge
   // Mietfuchs im Heimnetz (#528, desktopRemote.ts)
   remote?: import('./desktopRemote').RemoteBridge
