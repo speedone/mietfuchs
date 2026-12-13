@@ -622,9 +622,15 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Vereinnahmte aus der Tilgung, Steuer darin je Teil über `sliceVatsOf` wie im Mietkonto (Soll als Forderung,
     `claimSollWithVat`), bei „zuzüglich“ wie bei „enthalten“, also gleich Σ `paidVatCents` des Mietkontos (Durchsicht Geld
     S1-5, S1; C6 383,16 statt einmal im Jahr herausgerechnet 383,19; Invariante I6b in invariant-vorauszahlung-ust.test.ts). **Mehr gezahlt als das Soll** (Stufe unter 0, Durchsicht B4): Das Mehr ist Guthaben im Mietkonto, keine Vorauszahlung
-    auf diese Abrechnung. Ist das Soll erreicht, setzt `prepayment` das Soll mit seiner Steuer an, die Steuer des Mehr ist der
-    Rest des Gezahlten; nichts offen heißt keine Steuer offen (#934: eigens gerundet blieb ein Cent als offene Steuer). Die
-    Steuer des Solls zählt jede Stufe mit Vorzeichen, so gilt Steuer + offene Steuer = Steuer des Solls (I6b).
+    auf diese Abrechnung. Haben alle Monate mit Soll (auch die angenommenen vor dem Beginn des Kontos) dasselbe Verhältnis
+    Steuer/Brutto (Behandlung, Satz, Anteil) und ist das Soll erreicht, setzt `prepayment` das Soll mit seiner Steuer an, die
+    Steuer des Mehr ist der Rest; nichts offen heißt dann keine Steuer offen (#934: eigens gerundet blieb ein Cent als offene
+    Steuer). Sonst ist die Steuer des Mehr die der Stufen unter 0, aus denen es stammt (anteilig über die Staffel), ohne
+    Aufrechnung über die Klassen: Gleicht eine Gutschrift in einem steuerfreien Monat einen Fehlbetrag in einem steuerpflichtigen
+    aus, ist dessen Steuer nicht vereinnahmt und wird nicht abgesetzt (§ 14 Abs. 5 Satz 2 UStG). Sie steht als offene Steuer bei
+    offen 0,00 €, beziffert erklärt von `vat.prepayment-open-vat` (Hinweis, Gegenstand Mietkonto; Durchsicht #934, M1). Die
+    Steuer des Solls zählt jede Stufe mit Vorzeichen, so gilt Steuer + offene Steuer = Steuer des Solls (I6b; dort unabhängig:
+    nie mehr als die Steuer im Gezahlten, höchstens um die Steuer der Gutschriften darunter).
     Tilgung, Stichtag und angerechnete Bestandteile teilen `charge` und `prepayment.arrears` (`prepaymentReceipts`), welche
     Monate der Heizstaffel eine Abrechnung anrechnet, sagt eine Stelle (`heatingMonthOwner`); Jahreskorrektur gilt als vereinnahmt mit Steuer im Verhältnis des Solls; `invoiced` aus
     `prepaymentInvoiced`), und `balanceCents = prepaymentCents − charge.costsCents`. Ohne Steuerstaffel fehlt `charge`

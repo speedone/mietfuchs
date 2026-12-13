@@ -374,6 +374,9 @@ const noticeKinds = {
   // #316 (Durchsicht Geld S1-5, S4): Ohne geführtes Mietkonto gilt die Vorauszahlung als vereinnahmt, und die Rechnung über
   // die Vorauszahlungen setzt sie ab (§ 14 Abs. 5 Satz 2 UStG). Eine Auskunft (INFORMATIONAL), beziffert.
   'vat.prepayment-assumed': { level: 'hint', title: 'Vorauszahlungen mit Umsatzsteuer als gezahlt angenommen', terms: ['prepayment', 'prepaymentInvoice'] },
+  // #934 (Durchsicht M1): Brutto ist von den Vorauszahlungen nichts offen, die Steuer darauf aber nicht ganz vereinnahmt, weil
+  // eine Gutschrift in der Staffel einen Fehlbetrag in einem Monat anderer Behandlung ausgleicht. Beziffert.
+  'vat.prepayment-open-vat': { level: 'hint', title: 'Vorauszahlungen: Umsatzsteuer offen, obwohl nichts offen ist', terms: ['prepayment', 'prepaymentInvoice'] },
   // #316 (S1-6a.2, Spezifikation 6.1, 6.3 Nr. 1, 6.6): eine Position ohne Angabe zur enthaltenen Steuer, verteilt auf einen
   // Mieter mit Umsatzsteuer. Ohne sie ist dessen Netto falsch; sie sperrt den Abschluss ohne „trotzdem“ (shared/notices.ts).
   'vat.input-unknown': { level: 'error', title: 'Enthaltene Umsatzsteuer nicht angegeben', terms: ['inputVat', 'municipalFees'] },
@@ -12472,10 +12475,24 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // #929: Monate vor dem Beginn des Kontos dieses Mietverhältnisses gelten laut Staffel als gezahlt (unten). Nicht bei einer
     // Jahreskorrektur: Dann nennt der Vermieter das Gezahlte selbst.
     const ledgerFrom = st.prepaymentOverridden ? '' : receipts.tracked.start.slice(0, 7)
+    // `negGross`/`negVat`: die Stufen unter 0 ab dem Beginn des Kontos mit ihrer Steuer, für das Mehr über dem Soll unten.
+    // `ratios`: das Verhältnis Steuer/Brutto der Monate mit Soll (Behandlung, Satz, Anteil; ohne Steuer eine Klasse), auch
+    // der angenommenen vor dem Beginn des Kontos (#934).
     let sollVat = 0
+    let negGross = 0
+    let negVat = 0
+    const ratios = new Set<string>()
     for (const m of periodMonths(period)) {
-      const sv = monthSollWithVat(t, m, vatMonthOf(t, m))
-      for (const c of components(m)) if (taxed(m)) sollVat += sv.vat[c]
+      const v = vatMonthOf(t, m)
+      const sv = monthSollWithVat(t, m, v)
+      for (const c of components(m)) {
+        if (taxed(m)) sollVat += sv.vat[c]
+        if (sv.gross[c] !== 0) ratios.add(v !== null && taxed(m) ? `${v.rate}|${v.share}` : 'ohne')
+        if (sv.gross[c] < 0 && compareText(m, ledgerFrom) >= 0) {
+          negGross -= sv.gross[c]
+          if (taxed(m)) negVat -= sv.vat[c]
+        }
+      }
     }
     // Wer im Jahr keine Mietzahlung des Objekts erfasst, führt das Mietkonto nicht (`ledgerInUse`, dieselbe Regel wie
     // `prepayment.unpaid`): Dann gilt die Vorauszahlung laut Staffel als vereinnahmt, mit der Steuer des Solls, ohne
@@ -12558,14 +12575,25 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       prepaid = { grossCents: st.prepaymentCents, vatCents }
     } else {
       // Mehr gezahlt als das Soll (eine Stufe unter 0 ist keine Forderung der Tilgung): Das Mehr ist keine Vorauszahlung auf
-      // diese Abrechnung, sondern Guthaben im Mietkonto (Durchsicht B4). Ist das Soll erreicht, ist nichts offen, also auch
-      // keine Steuer (#934): Angesetzt wird das Soll mit seiner Steuer, die Steuer des Mehr ist der Rest des Gezahlten. Vorher
-      // rundete sie eigens (die Stufen unter 0 anteilig über die Staffel), und ihr Rest stand als offene Steuer von wenigen
-      // Cent bei offen 0,00 €; mit steuerfreien Monaten vor einer Option sogar ganze Beträge, wenn die Stufen unter 0 dort
-      // lagen. Steuer + offene Steuer = Steuer des Solls bleibt, ebenso Netto + Steuer = Brutto.
-      prepaid = paidGross >= st.prepaymentCents
-        ? { grossCents: st.prepaymentCents, vatCents: sollVat }
-        : { grossCents: paidGross, vatCents: paidVat }
+      // diese Abrechnung, sondern Guthaben im Mietkonto (Durchsicht B4). Netto + Steuer = Brutto bleibt, weil das Netto aus
+      // Brutto und Steuer folgt.
+      // #934: Haben alle Monate mit Soll dasselbe Verhältnis Steuer/Brutto, ist mit dem Soll auch seine Steuer vereinnahmt:
+      // Angesetzt wird das Soll mit seiner Steuer, die Steuer des Mehr ist der Rest. Eigens gerundet (wie unten) stand sonst
+      // ein Cent als offene Steuer bei offen 0,00 €.
+      // Sonst (steuerfreie und steuerpflichtige Monate im Jahr) ist die Steuer des Mehr die der Stufen unter 0, aus denen es
+      // stammt, anteilig über die Staffel; was darüber hinausginge, im Verhältnis des Gezahlten. Aufgerechnet über die Klassen
+      // wird nicht: Gleicht eine Gutschrift in einem Monat ohne Steuer brutto einen Fehlbetrag in einem Monat mit Steuer aus,
+      // ist dessen Steuer nicht vereinnahmt und darf nicht abgesetzt werden (§ 14 Abs. 5 Satz 2 UStG). Sie bleibt als offene
+      // Steuer bei offen 0,00 € stehen, und `vat.prepayment-open-vat` sagt, warum (Durchsicht #934, M1).
+      const excess = Math.max(0, paidGross - st.prepaymentCents)
+      if (ratios.size <= 1 && paidGross >= st.prepaymentCents) {
+        prepaid = { grossCents: st.prepaymentCents, vatCents: sollVat }
+      } else {
+        const fromSteps = Math.min(excess, negGross)
+        const excessVat = (negGross > 0 ? Math.round((negVat * fromSteps) / negGross) : 0) +
+          (excess > fromSteps ? Math.round((paidVat * (excess - fromSteps)) / paidGross) : 0)
+        prepaid = { grossCents: paidGross - excess, vatCents: paidVat - excessVat }
+      }
     }
     const openGrossCents = st.prepaymentCents - prepaid.grossCents
     const openVatCents = st.prepaymentOverridden || assumedPaid ? 0 : sollVat - prepaid.vatCents
@@ -12628,6 +12656,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
     fallbackNotices(st, t)
     treatmentNotices(st, t)
+    // #934 (Durchsicht M1): brutto nichts offen, Steuer offen (`statementCharge`, Gutschrift in einem Monat anderer Behandlung).
+    if (c.prepayment.openGrossCents === 0 && c.prepayment.openVatCents !== 0) {
+      const open = c.prepayment.openVatCents
+      warn('vat.prepayment-open-vat', open > 0
+        ? `${st.tenantName}: Von den Vorauszahlungen ist brutto nichts offen, von der Umsatzsteuer darauf sind aber ${fmtCents(open)} nicht vereinnahmt. Eine Gutschrift in der Staffel in einem Monat ohne Umsatzsteuer gleicht einen Fehlbetrag in einem Monat mit Umsatzsteuer aus. Die Steuer auf diesen Fehlbetrag hat der Mieter nicht gezahlt, deshalb setzt die Rechnung sie bei den Vorauszahlungen nicht ab (§ 14 Abs. 5 Satz 2 UStG). Ist der Fehlbetrag gezahlt, erfassen Sie die Zahlung im Mietkonto.`
+        : `${st.tenantName}: Von den Vorauszahlungen ist brutto nichts offen, die Umsatzsteuer darauf liegt aber um ${fmtCents(-open)} unter der Steuer des Solls. Eine Gutschrift in der Staffel in einem Monat mit Umsatzsteuer gleicht einen Fehlbetrag in einem Monat ohne Umsatzsteuer aus. Die Steuer der Gutschrift mindert die Steuer des Solls, in den Zahlungen ist sie nicht enthalten. Die Rechnung setzt bei den Vorauszahlungen nur die vereinnahmte Steuer ab (§ 14 Abs. 5 Satz 2 UStG). Ist der Fehlbetrag gezahlt, erfassen Sie die Zahlung im Mietkonto.`,
+        { kind: 'rentLedger', id: t.id })
+    }
     if (c.prepayment.invoiced && c.prepayment.openGrossCents > 0) {
       warn('vat.prepayment-unpaid', `${st.tenantName}: Von den Vorauszahlungen sind ${fmtCents(c.prepayment.openGrossCents)} (darin ${fmtCents(c.prepayment.openVatCents)} Umsatzsteuer) nicht gezahlt. Die Rechnung setzt nur Vorauszahlungen ab, die Sie vereinnahmt haben (§ 14 Abs. 5 Satz 2 UStG); der offene Betrag bleibt Ihre Forderung und steht in der Rechnung als noch zu zahlen.`, { kind: 'rentLedger', id: t.id })
     }

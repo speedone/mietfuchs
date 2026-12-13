@@ -866,5 +866,9 @@
  {
   "code": "vat.prepayment-assumed",
   "text": "t-laden: Mietfuchs nimmt an, dass die Vorauszahlungen von 2.856,00 € (darin 456,00 € Umsatzsteuer) gezahlt sind, weil im Mietkonto des Objekts für dieses Jahr keine Mietzahlung erfasst ist, und setzt sie in der Rechnung ab (§ 14 Abs. 5 Satz 2 UStG). Sind sie nicht gezahlt, erfassen Sie die Zahlungen im Mietkonto."
+ },
+ {
+  "code": "vat.prepayment-open-vat",
+  "text": "Laden: Von den Vorauszahlungen ist brutto nichts offen, von der Umsatzsteuer darauf sind aber 7,98 € nicht vereinnahmt. Eine Gutschrift in der Staffel in einem Monat ohne Umsatzsteuer gleicht einen Fehlbetrag in einem Monat mit Umsatzsteuer aus. Die Steuer auf diesen Fehlbetrag hat der Mieter nicht gezahlt, deshalb setzt die Rechnung sie bei den Vorauszahlungen nicht ab (§ 14 Abs. 5 Satz 2 UStG). Ist der Fehlbetrag gezahlt, erfassen Sie die Zahlung im Mietkonto."
  }
 ]
