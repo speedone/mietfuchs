@@ -35,6 +35,7 @@ import {
 import type { BillingPeriod, CostItem, PeriodChangePreview, PeriodEffect, PeriodKey, PeriodRules, Property, Tenancy } from '../../../shared/types.ts'
 import { baseDescription, deriveSourceParts, splitByService, splitDeductionsAlike, splitInputVatParts, splitPoolsByDays, sumInputVat, type InputVatPart, type ServicePart } from '../serviceSplit.ts'
 import type { Database, Transaction } from './client.ts'
+import { rekeyOperatingPowerEstimates } from './operatingPower.ts'
 import { readClosedSettlements, readCostItems, readFuelDeliveries, readHeatingPlants, readProperties, readStock, readTenancies, readUnits } from './read.ts'
 import { tenancyMonths } from '../calc.ts'
 import { dryRun, earliestTenancyStart, lostClaims, outcomeOf } from './dryRun.ts'
@@ -1386,5 +1387,9 @@ async function writeChangeIn(
       await dropEmptySource(tx, sourceId)
     }
     await settleOperatingPowerLinks(tx, propertyId, written)
+    // Integrationsdurchsicht S1 (#891): Ohne eigene Heizperiode trägt die Schätzung des Betriebsstroms den Schlüssel des
+    // Objekts und wandert mit ihrer Buchung; mit eigener bleibt sie, wie ihre Heizpositionen.
+    const sharing = (await readHeatingPlants(tx)).filter((p) => p.propertyId === propertyId && p.periodStartMonth === null)
+    await rekeyOperatingPowerEstimates(tx, sharing.map((plant) => ({ plant, before: plan.before, next })), next)
   }
 }

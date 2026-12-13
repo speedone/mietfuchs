@@ -17,7 +17,9 @@ import { periodKey } from '../../shared/period.ts'
 import type { CostItem, HeatingPeriodView } from '../../shared/types.ts'
 import type { OpenedDatabase } from '../src/db/open.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
-import { closeSettlement, createEntity, HeatingError, removeEntity, updateEntity } from '../src/db/repository.ts'
+import { closeSettlement, createEntity, HeatingError, orphanPeriodKeys, removeEntity, updateEntity } from '../src/db/repository.ts'
+import { applyHeatingPeriodChange, previewHeatingPeriodChange } from '../src/db/heatingPeriodChange.ts'
+import { applyPeriodChange, previewPeriodChange } from '../src/db/periodChange.ts'
 import { formatZeroStand } from '../testing/frozenStands.ts'
 
 async function withDatabase(work: (opened: OpenedDatabase) => Promise<void>): Promise<void> {
@@ -284,5 +286,81 @@ test('Durchsicht S2: Abzug in einer abgeschlossenen Abrechnung → die Schätzun
     assert.match(v.operatingPower?.locked ?? '', /„Abzug Betriebsstrom Heizung \(selbst geschätzt\), an Messdienst gemeldet“ steht in einer abgeschlossenen Abrechnung/)
     await assert.rejects(opened.write((db) => bookOperatingPower(db, 'hp', { period: '2024-05', generalItemId: 'strom24', ownCents: 12000, basis: 'y', replace: erst.deduction.id }, ids)),
       (e: unknown) => e instanceof HeatingError && e.status === 409 && e.message === v.operatingPower?.locked)
+  })
+})
+
+// Integrationsdurchsicht S1: Wechselt die Heizperiode der Anlage, wandert die Schätzung mit ihren Positionen. Vorher blieb sie
+// unter dem alten Schlüssel stehen: Die Karte zeigte keine Schätzung, und beim Messdienst bot die Rückfrage kein „Ändern“.
+const HEUTE = '2026-10-05'
+const JULI = { startMonth: 7, changes: [] }
+async function heizperiodeWechseln(opened: OpenedDatabase, rules: unknown, answers: Record<string, unknown> = {}): Promise<void> {
+  const v = (await opened.read((db) => previewHeatingPeriodChange(db, 'hp', rules, HEUTE))) ?? assert.fail('keine Anlage')
+  assert.deepEqual(v.blocked, [])
+  const groups = Object.fromEntries(v.groups.map((g) => [g.from, g.suggested]))
+  const r = await opened.write((db) => applyHeatingPeriodChange(db, 'hp', rules, { groups, ...answers, understood: true, token: v.token }, HEUTE))
+  assert.ok(r && 'plant' in r, JSON.stringify(r))
+}
+const schaetzungen = async (opened: OpenedDatabase) =>
+  (await opened.read((db) => db.select().from(operatingPowerEstimates))).map((e) => [e.period, e.deductionId])
+const sichtVon = async (opened: OpenedDatabase, period: string, key: string): Promise<HeatingPeriodView> =>
+  (await opened.read((db) => heatingPeriodViews(db, 'hp', period)))?.find((v) => v.period === key) ?? assert.fail(`keine Heizperiode ${key}`)
+
+for (const method of ['manual', 'service'] as const) {
+  test(`Integrationsdurchsicht S1: Heizperiode auf Juli umgestellt, die Schätzung steht danach unter 2024/25 und bleibt änderbar (${method})`, async () => {
+    await withDatabase(async (opened) => {
+      await einrichten(opened, method)
+      const b = await opened.write((db) => bookOperatingPower(db, 'hp', schaetzung(), ids)) ?? assert.fail('keine Anlage')
+      await heizperiodeWechseln(opened, JULI)
+      if (method === 'manual') assert.equal((await markierte(opened)).find((c) => c.operatingPower === 'included')?.period, '2024-07')
+      assert.deepEqual(await schaetzungen(opened), [['2024-07', b.deduction.id]])
+      const v = await sichtVon(opened, '2025', '2024-07')
+      assert.equal(v.operatingPower?.estimate?.deductionId, b.deduction.id)
+      assert.deepEqual(v.operatingPower?.estimate?.devices.map((d) => d.label), ['Brenner', 'Umwälzpumpe', 'Warmwasserpumpe'])
+      // Erneut gebucht ohne `replace`: Die Rückfrage bietet das Ändern der vorhandenen Buchung an.
+      await assert.rejects(opened.write((db) => bookOperatingPower(db, 'hp', schaetzung({ period: '2024-07' }), ids)),
+        (e: unknown) => e instanceof OperatingPowerQuestion && e.replaceable === b.deduction.id)
+      assert.deepEqual(await opened.read((db) => orphanPeriodKeys(db)), [])
+    })
+  })
+}
+
+// Wählt der Vermieter für zwei Buchungen dieselbe neue Heizperiode, bleibt die jüngere Schätzung; die ältere ist nur eine
+// Vorlage (keine Rechnung liest sie), ihre Positionen bleiben unberührt.
+test('Integrationsdurchsicht S1: zwei Schätzungen in einer neuen Heizperiode → die jüngere bleibt, der Wechsel gelingt', async () => {
+  await withDatabase(async (opened) => {
+    await einrichten(opened)
+    const alt = await opened.write((db) => bookOperatingPower(db, 'hp', schaetzung(), ids)) ?? assert.fail('keine Anlage')
+    const neu = await opened.write((db) => bookOperatingPower(db, 'hp', schaetzung({ period: '2026-01', generalItemId: 'strom26' }), ids)) ?? assert.fail('keine Anlage')
+    const bs = alt.heatingItem ?? assert.fail('kein Betriebsstrom')
+    await heizperiodeWechseln(opened, JULI, { moves: { [bs.id]: '2025-07', gas25: '2025-07' } })
+    assert.deepEqual(await schaetzungen(opened), [['2025-07', neu.deduction.id]])
+    assert.equal((await markierte(opened)).length, 4, 'die Positionen bleiben')
+  })
+})
+
+// Ohne eigene Heizperiode trägt die Schätzung den Schlüssel des Objekts; der Wechsel des Abrechnungszeitraums nimmt sie mit.
+for (const method of ['manual', 'service'] as const) {
+  test(`Integrationsdurchsicht S1: Wechsel des Objektzeitraums auf Mai, die Schätzung folgt ihrer Buchung (${method})`, async () => {
+    await withDatabase(async (opened) => {
+      await einrichten(opened, method)
+      const b = await opened.write((db) => bookOperatingPower(db, 'hp', schaetzung(), ids)) ?? assert.fail('keine Anlage')
+      const rules = { startMonth: 1, changes: ['2025-05'] }
+      const v = (await opened.read((db) => previewPeriodChange(db, 'objekt-1', rules, HEUTE))) ?? assert.fail('kein Objekt')
+      const groups = Object.fromEntries(v.groups.map((g) => [g.id, g.from === '2025-01' ? '2025-05' : g.suggested]))
+      const r = await opened.write((db) => applyPeriodChange(db, 'objekt-1', rules, { understood: true, groups, token: v.token }, ids, HEUTE))
+      assert.ok(r && !('error' in r), JSON.stringify(r))
+      assert.deepEqual(await schaetzungen(opened), [['2025-05', b.deduction.id]])
+      assert.equal((await sichtVon(opened, '2025-05', '2025-05')).operatingPower?.estimate?.deductionId, b.deduction.id)
+      assert.deepEqual(await opened.read((db) => orphanPeriodKeys(db)), [])
+    })
+  })
+}
+
+test('Integrationsdurchsicht S1: eine Schätzung unter einer Heizperiode, die es nicht gibt, meldet die Prüfung beim Wiederherstellen', async () => {
+  await withDatabase(async (opened) => {
+    await einrichten(opened)
+    await opened.write((db) => db.update(heatingPlants).set({ periodStartMonth: 7 }).where(eq(heatingPlants.id, 'hp')))
+    await opened.write((db) => db.insert(operatingPowerEstimates).values({ id: 'waise', plantId: 'hp', period: '2025-01', method: 'own', ownCents: 100, basis: 'x' }))
+    assert.match((await opened.read((db) => orphanPeriodKeys(db))).join(' '), /Die Schätzung des Betriebsstroms steht unter der Heizperiode 2025-01/)
   })
 })

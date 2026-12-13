@@ -89,7 +89,7 @@ import {
   aiSlots, assessmentLines, assessments, baseRents, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
   HCA_SCALES, HEATING_PARTS, OPERATING_POWER, HEATING_ROLES, HEATING_TARGETS, INTERIM_GAP_STATUS, interimReadingGaps, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingSelfSpans, heatingPrepaymentOverrides, heatingPrepayments, heatingSeparateSpans, heatingServiceValues, heatingEstimates,
   flatRates, tenancyDirectCharges, tenancyParking, parkingRents, PARKING_MODES, tenancyCaretakerTasks, tenancyCaretakerFees, costItemCaretaker, costItemDevice, costItemKeyAgreed, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
-  readings, rentIncreases, settings, tenancies, issuedInvoices, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads, damages, documentFolders,
+  readings, rentIncreases, settings, tenancies, issuedInvoices, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads, damages, documentFolders, operatingPowerEstimates,
 } from './schema.ts'
 import { linkedPaymentRefusal } from './bankGuard.ts'
 import { applyOptionStatus, requirePropertyStatusConfirmed } from './vatStatusGuard.ts'
@@ -3103,6 +3103,10 @@ export async function orphanPeriodKeys(db: Executor): Promise<string[]> {
   }
   for (const c of await db.select({ plantId: closedHeatingSettlementHistory.plantId, period: closedHeatingSettlementHistory.period }).from(closedHeatingSettlementHistory)) {
     pruefeHeizung(c.plantId, null, c.period, 'Ein früherer Abschluss einer Heizkostenabrechnung')
+  }
+  // #891, Integrationsdurchsicht S1: die gespeicherte Schätzung des Betriebsstroms trägt den Schlüssel der Heizperiode.
+  for (const e of await db.select({ plantId: operatingPowerEstimates.plantId, period: operatingPowerEstimates.period }).from(operatingPowerEstimates)) {
+    pruefeHeizung(e.plantId, null, e.period, 'Die Schätzung des Betriebsstroms')
   }
   // Heizung PR 19: der Verrechnungszeitraum einer CO₂-Erstattung gehört zum Objekt des Mietverhältnisses.
   const erstattungen = await db

@@ -11,14 +11,14 @@
 import { HEATING_CATEGORY } from '../../../shared/heating.ts'
 import { basisOf, euro, GENERAL_POWER_CATEGORY, operatingPowerRefusal, operatingPowerShare, ownEstimateShare, touchesHeatingPeriod } from '../../../shared/operatingPower.ts'
 import type { BillingPeriod, CostItem, HeatingPlant, OperatingPowerDevice, OperatingPowerEstimate, OperatingPowerEstimateView, OperatingPowerMethod, PeriodRules } from '../../../shared/types.ts'
-import { periodLabel, periodOfKey, spansTwoYears } from '../../../shared/period.ts'
+import { parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, spansTwoYears } from '../../../shared/period.ts'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { storedOutflowYear } from '../outflow.ts'
 import type { Database, Executor } from './client.ts'
 import { operatingPowerDevices, operatingPowerEstimates } from './schema.ts'
 import { billingEnergy } from '../../../shared/heatDelivery.ts'
 import { heatingPeriodClosed, heatingPeriodOf, plantContext } from './heatingPeriodContext.ts'
-import { hotWaterOf, selfActive } from '../../../shared/heatingPeriod.ts'
+import { heatingPeriodsEndingIn, hotWaterOf, selfActive } from '../../../shared/heatingPeriod.ts'
 import { readCostItems } from './read.ts'
 import { has, HeatingError, insertCostItemIn, itemPeriodClosed, patchCostItemIn, raw } from './repository.ts'
 
@@ -124,6 +124,71 @@ async function saveEstimate(tx: Executor, plantId: string, period: string, estim
   }
   if (estimate.devices.length > 0) {
     await tx.insert(operatingPowerDevices).values(estimate.devices.map((d, position) => ({ estimateId: id, position, label: d.label, watts: d.watts, hoursPerDay: d.hoursPerDay, days: d.days ?? null })))
+  }
+}
+
+// Integrationsdurchsicht S1 (#891): Ändert sich die Heizperiode einer Anlage (eigene Heizperiode oder, ohne eigene, der
+// Abrechnungszeitraum des Objekts), wandert die gespeicherte Schätzung mit ihrer Buchung. Aufgerufen in der Transaktion des
+// Wechsels, nachdem die Positionen geschrieben sind. Eine Heizperiode, die gleich bleibt oder nur wächst, behält ihre
+// Positionen und damit auch ihre Schätzung. Sonst:
+// - mit Betriebsstrom (eigene Abrechnung, ohne Abrechnung): dorthin, wo dessen Position jetzt steht;
+// - beim Messdienst (nur der Abzug): in die Heizperiode, die im bisherigen Zeitraum endet, wie die Heizpositionen
+//   (heatingPeriodChange.ts), aber nur unter denen, die der Zeitraum des Abzugs berührt (`bookedBy`); sonst unter diesen
+//   die mit den meisten gemeinsamen Tagen;
+// - ohne Buchung dieselbe Regel ohne Abzug.
+// Fallen zwei Schätzungen in eine Heizperiode (je Anlage und Heizperiode gibt es eine), bleibt die jüngere, wie beim
+// Vorbelegen der Geräte (`latest`). Die ältere ist nur eine Vorlage, keine Rechnung liest sie; ihre Positionen bleiben.
+// Sperren hülfe nicht: Eine Schätzung lässt sich auf der Seite Heizkosten nicht entfernen.
+export type EstimateRekey = { plant: Pick<HeatingPlant, 'id' | 'method'>; before: PeriodRules; next: PeriodRules }
+export async function rekeyOperatingPowerEstimates(tx: Executor, plants: readonly EstimateRekey[], objectNext: PeriodRules): Promise<void> {
+  if (plants.length === 0) return
+  const rows = await tx.select({ id: operatingPowerEstimates.id, plantId: operatingPowerEstimates.plantId, period: operatingPowerEstimates.period, deductionId: operatingPowerEstimates.deductionId })
+    .from(operatingPowerEstimates).where(inArray(operatingPowerEstimates.plantId, plants.map((p) => p.plant.id)))
+  if (rows.length === 0) return
+  const items = await readCostItems(tx)
+  const days = (a: Pick<BillingPeriod, 'from' | 'to'>, b: Pick<BillingPeriod, 'from' | 'to'>): number => {
+    const from = a.from > b.from ? a.from : b.from
+    const to = a.to < b.to ? a.to : b.to
+    return from > to ? 0 : Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`) + 1
+  }
+  for (const { plant, before, next } of plants) {
+    const targetOf = (r: (typeof rows)[number]): string => {
+      const key = parsePeriodKey(r.period)
+      if (key === null) return r.period
+      const old = periodOfKey(before, key)
+      const now = periodOfKey(next, key)
+      if (old === null || (now !== null && now.from <= old.from && now.to >= old.to)) return r.period
+      const d = r.deductionId === null ? undefined : items.find((c) => c.id === r.deductionId)
+      if (plant.method !== 'service') {
+        const heating = d?.operatingPowerItemId === undefined ? undefined : items.find((c) => c.id === d.operatingPowerItemId)
+        if (heating && heating.heatingPlantId === plant.id && periodOfKey(next, heating.period) !== null) return heating.period
+      }
+      const touched = d === undefined ? null : periodOfKey(objectNext, d.period)
+      const all = periodsBetween(next, old.from, old.to)
+      const fitting = all.filter((h) => touched === null || touchesHeatingPeriod(touched, h))
+      const options = fitting.length > 0 ? fitting : all
+      const ending = heatingPeriodsEndingIn(next, periodContaining(objectNext, old.to)).filter((h) => options.some((o) => o.key === h.key))
+      const only = ending.length === 1 ? ending[0] : undefined
+      if (only) return only.key
+      let best = options[0] ?? now
+      for (const o of options) if (best && days(o, old) > days(best, old)) best = o
+      return best?.key ?? r.period
+    }
+    const own = rows.filter((r) => r.plantId === plant.id).map((r) => ({ ...r, to: targetOf(r) }))
+    const moving = own.filter((r) => r.to !== r.period)
+    if (moving.length === 0) continue
+    // Je neuer Heizperiode die jüngere (nach dem bisherigen Schlüssel); die übrigen entfallen samt Geräten.
+    const keep = new Map<string, (typeof own)[number]>()
+    for (const r of own) {
+      const k = keep.get(r.to)
+      if (!k || r.period > k.period) keep.set(r.to, r)
+    }
+    const dropped = own.filter((r) => keep.get(r.to)?.id !== r.id).map((r) => r.id)
+    if (dropped.length > 0) await tx.delete(operatingPowerEstimates).where(inArray(operatingPowerEstimates.id, dropped))
+    // Erst auf einen freien Platzhalter, dann ans Ziel: Zwei Schätzungen können die Schlüssel tauschen (eindeutig je Anlage).
+    const winners = moving.filter((r) => !dropped.includes(r.id))
+    for (const [i, r] of winners.entries()) await tx.update(operatingPowerEstimates).set({ period: `${String(i + 1).padStart(4, '0')}-01` }).where(eq(operatingPowerEstimates.id, r.id))
+    for (const r of winners) await tx.update(operatingPowerEstimates).set({ period: r.to }).where(eq(operatingPowerEstimates.id, r.id))
   }
 }
 

@@ -981,7 +981,13 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   Weg, Stromrechnung, kWh, Heiztage, Betrag und Grundlage beim eigenen Betrag, der gebuchte Abzug) und
   `operating_power_devices` (die Geräte in der Reihenfolge der Karte). Jede Buchung der Karte schreibt sie in ihrer
   Transaktion; keine Rechnung liest sie. Mit der Anlage fällt sie (CASCADE), mit Abzug oder Stromrechnung nur der
-  Verweis (SET NULL), damit die Geräte bleiben. `HeatingPeriodView.operatingPower` liefert die Schätzung der Heizperiode
+  Verweis (SET NULL), damit die Geräte bleiben. **Wechselt die Heizperiode** (eigene Heizperiode der Anlage, ohne eigene
+  der Abrechnungszeitraum des Objekts), wandert die Schätzung in derselben Transaktion mit ihrer Buchung
+  (`rekeyOperatingPowerEstimates`): dorthin, wo der Betriebsstrom jetzt steht, beim Messdienst in die Heizperiode, die im
+  bisherigen Zeitraum endet und die der Zeitraum des Abzugs berührt; eine Heizperiode, die bleibt oder nur wächst, behält
+  sie. Fallen zwei in eine Heizperiode, bleibt die jüngere (die ältere ist nur Vorlage, ihre Positionen bleiben; sperren
+  hülfe nicht, denn entfernen lässt sie sich nicht). `orphanPeriodKeys` prüft ihren Schlüssel (Integrationsdurchsicht S1).
+  `HeatingPeriodView.operatingPower` liefert die Schätzung der Heizperiode
   und die Geräte zum Vorbelegen (die eigenen, sonst die der zuletzt nach Geräten geschätzten Heizperiode); der Abzug
   steht dort nur, solange er noch die Buchung dieser Anlage und Heizperiode ist (`bookedBy`: Abzug und Betriebsstrom
   dieser Anlage und Heizperiode, kein Teil einer aufgeteilten Rechnung; **beim Messdienst nur der Abzug, auf den die
