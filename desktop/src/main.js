@@ -19,11 +19,11 @@ import os from 'node:os'
 import path from 'node:path'
 import tls from 'node:tls'
 import { fileURLToPath } from 'node:url'
-import { BrowserWindow, Menu, app, dialog, ipcMain, session, shell, utilityProcess } from 'electron'
+import { BrowserWindow, Menu, app, dialog, ipcMain, session, shell, utilityProcess, webContents } from 'electron'
 import { TICK_MS, UPDATE_REPO, createUpdaterController, initialUpdaterState, shouldOfferMove, trustedUpdateKeys, updaterSource } from './updater.js'
 import { loopbackUrl, selftestPlan, testCa, testGripsAllowed, testUserData } from './testGrips.js'
 import { allowed } from './bridgePolicy.js'
-import { PDF_OPTIONS, conflictChoice, conflictQuestion, nameProblem, pdfPathOf, pdfRequest, planFiles, uniqueNames } from './pdfExport.js'
+import { PDF_OPTIONS, conflictChoice, conflictQuestion, nameProblem, pdfPathOf, pdfRequest, pdfRunRegistry, pdfWriteFlag, planFiles, replaceProblem, uniqueNames } from './pdfExport.js'
 import { DEVICE_HEADER, certSha256FromPem, issuedBy, jsonOr, pair, pinDecision, rejectedKeyReason, remoteFetch, systemTrust, versionHint } from './pairing.js'
 import { readSettingsFile, writeSettingsFile, DEFAULT_PORT, SERVICE_NAME, blockedFileIn, childWebPreferences, quitDecision, rememberDataDir, frameTarget, findBlockedFile, freePort, isAppPage, isReceipt, linkTarget, navigationTarget, networkState, programFiles, serverEnv, serverModule, startFailure, startUrlIn, surfaceWindow, trustedSender, whoIsOn, chosenFolder, folderDialogProperties } from './server.js'
 
@@ -721,9 +721,25 @@ function printPage(contents) {
 // Die Seite nennt nur Dateinamen; Ordner bzw. Datei wählt der Nutzer hier im Dialog, und der Lauf merkt sich die Ziele.
 // `write` nennt nur die Nummer einer Datei des Laufs, und nur das Fenster, das ihn begonnen hat, darf schreiben.
 
-/** @typedef {{ sender: number, files: import('./pdfExport.js').RunFile[] }} PdfRun */
-/** @type {Map<string, PdfRun>} */
-const pdfRuns = new Map()
+// Solange ein Fenster einen Lauf hat, drosselt Chromium es im Hintergrund nicht (abgelegt zeichnete es sonst nicht)
+const pdfRuns = pdfRunRegistry((sender, allowed) => {
+  const contents = webContents.fromId(sender)
+  if (contents && !contents.isDestroyed()) contents.setBackgroundThrottling(allowed)
+}, () => crypto.randomUUID())
+// Liegengebliebene Läufe räumen: Fenster geschlossen, Seite abgestürzt oder neu geladen (einmal je Fenster angemeldet)
+/** @type {WeakSet<Electron.WebContents>} */
+const pdfWatched = new WeakSet()
+/** @param {Electron.WebContents} contents */
+function watchPdfRuns(contents) {
+  if (pdfWatched.has(contents)) return
+  pdfWatched.add(contents)
+  const id = contents.id
+  contents.on('destroyed', () => pdfRuns.dropSender(id))
+  contents.on('render-process-gone', () => pdfRuns.dropSender(id))
+  contents.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) pdfRuns.dropSender(id)
+  })
+}
 // Der zuletzt gewählte Ordner, für den nächsten Dialog dieser Sitzung
 /** @type {string | null} */
 let lastPdfFolder = null
@@ -736,8 +752,7 @@ async function savePdf(event, value) {
   const request = pdfRequest(value)
   const contents = event.sender
   if (request.step === 'begin') {
-    // Ein neuer Lauf desselben Fensters ersetzt einen liegengebliebenen
-    for (const [id, run] of pdfRuns) if (run.sender === contents.id) pdfRuns.delete(id)
+    watchPdfRuns(contents)
     const owner = BrowserWindow.fromWebContents(contents)
     const platform = process.platform
     /** @type {import('./pdfExport.js').RunFile[] | null} */
@@ -777,28 +792,41 @@ async function savePdf(event, value) {
       if (!files) return { cancelled: true }
       fs.mkdirSync(dir, { recursive: true })
     }
-    const id = crypto.randomUUID()
-    pdfRuns.set(id, { sender: contents.id, files })
+    const id = pdfRuns.begin(contents.id, files)
     return { run: id, files: files.map((f) => ({ name: f.name, skip: f.skip })) }
   }
-  const run = pdfRuns.get(request.run)
-  if (!run || run.sender !== contents.id) throw new Error('Dieser Lauf ist beendet. Bitte erneut speichern.')
   if (request.step === 'end') {
-    pdfRuns.delete(request.run)
+    pdfRuns.end(request.run, contents.id)
     return { ok: true }
   }
-  const file = run.files[request.index]
-  if (!file) throw new Error('Diese Datei gehört nicht zum Lauf.')
+  // Wirft bei fremdem oder beendetem Lauf, unbekannter Nummer und einer schon geschriebenen Datei
+  const file = pdfRuns.file(request.run, contents.id, request.index)
   if (file.skip) return { skipped: true }
-  const pdf = await contents.printToPDF(PDF_OPTIONS)
   try {
-    // Nicht vorher da gewesen: nichts überschreiben, was inzwischen entstanden ist
-    await fs.promises.writeFile(file.path, pdf, { flag: file.replace ? 'w' : 'wx' })
+    if (file.replace) {
+      // Nur eine gewöhnliche Datei wird ersetzt, nie durch einen Verweis geschrieben
+      const stat = await fs.promises.lstat(file.path).catch((/** @type {NodeJS.ErrnoException} */ err) => {
+        if (err.code === 'ENOENT') return null
+        throw new Error(`Die Datei „${file.name}“ ließ sich nicht prüfen (${err.code ?? 'unbekannter Fehler'}).`)
+      })
+      const problem = replaceProblem(stat, file.name)
+      if (problem) throw new Error(problem)
+    }
+    const pdf = await contents.printToPDF(PDF_OPTIONS)
+    try {
+      // Nicht vorher da gewesen: nichts überschreiben, was inzwischen entstanden ist
+      await fs.promises.writeFile(file.path, pdf, { flag: pdfWriteFlag(file.replace, fs.constants) })
+    } catch (err) {
+      const code = /** @type {NodeJS.ErrnoException} */ (err).code
+      windowLog(`PDF speichern: ${code ?? err}`)
+      if (code === 'EEXIST') throw new Error(`Die Datei „${file.name}“ ist inzwischen im Ordner entstanden und wurde nicht überschrieben.`)
+      if (code === 'ELOOP') throw new Error(replaceProblem({ isFile: () => false, isSymbolicLink: () => true }, file.name) ?? '')
+      throw new Error(`Die Datei „${file.name}“ ließ sich nicht speichern (${code ?? 'unbekannter Fehler'}). Ist der Ordner beschreibbar und die Datei nicht in einem anderen Programm geöffnet?`)
+    }
   } catch (err) {
-    const code = /** @type {NodeJS.ErrnoException} */ (err).code
-    windowLog(`PDF speichern: ${code ?? err}`)
-    if (code === 'EEXIST') throw new Error(`Die Datei „${file.name}“ ist inzwischen im Ordner entstanden und wurde nicht überschrieben.`)
-    throw new Error(`Die Datei „${file.name}“ ließ sich nicht speichern (${code ?? 'unbekannter Fehler'}). Ist der Ordner beschreibbar und die Datei nicht in einem anderen Programm geöffnet?`)
+    // Ein Fehler beendet den Lauf; das Drosseln ist wieder an
+    pdfRuns.fail(request.run)
+    throw err
   }
   return { saved: true }
 }

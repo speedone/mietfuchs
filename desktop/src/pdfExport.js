@@ -21,7 +21,8 @@ const MAX_RUN_ID = 64
 
 // Unter Windows verboten, und `:` auch unter macOS (Finder); dazu Steuerzeichen
 const FORBIDDEN = /[<>:"/\\|?*\u0000-\u001f\u007f]/
-const RESERVED = /^(?:CON|PRN|AUX|NUL|COM\d|LPT\d)$/i
+// Gerätenamen, auch mit einer Endung; Windows nimmt Leerzeichen am Ende des Stamms weg und kennt COM¹ bis COM³
+const RESERVED = /^(?:CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])$/i
 
 /** @param {NodeJS.Platform} platform */
 const pathFor = (platform) => (platform === 'win32' ? path.win32 : path.posix)
@@ -40,7 +41,7 @@ export function nameProblem(name, platform) {
   if (FORBIDDEN.test(name)) return 'Der Dateiname enthält ein unzulässiges Zeichen.'
   if (!/\.pdf$/i.test(name) || name.length <= 4) return 'Der Dateiname endet nicht auf „.pdf“.'
   if (/^[\s.]|[\s.]$/.test(name)) return 'Der Dateiname beginnt oder endet mit Leerzeichen oder Punkt.'
-  if (RESERVED.test(name.split('.')[0] ?? '')) return 'Der Dateiname ist unter Windows reserviert.'
+  if (RESERVED.test((name.split('.')[0] ?? '').trimEnd())) return 'Der Dateiname ist unter Windows reserviert.'
   if (name.length > MAX_CHARS || Buffer.byteLength(name, 'utf8') > MAX_BYTES) return 'Der Dateiname ist zu lang.'
   if (p.basename(name) !== name) return 'Ein Dateiname ist kein Pfad.'
   return null
@@ -182,4 +183,91 @@ export function pdfRequest(value) {
   }
   if (v.step === 'end' && runId(v.run)) return { step: 'end', run: /** @type {string} */ (v.run) }
   throw new Error('Unbekannte Anfrage zum Speichern als PDF.')
+}
+
+/**
+ * Warum eine vorhandene Datei nicht ersetzt wird, oder null. Ersetzt wird nur eine gewöhnliche Datei; durch einen Verweis
+ * (Symlink) schriebe das Fenster an einen Ort, den der Nutzer nicht gewählt hat.
+ * @param {{ isFile: () => boolean, isSymbolicLink: () => boolean } | null} stat aus `lstat`, null wenn nicht vorhanden
+ * @param {string} name
+ */
+export function replaceProblem(stat, name) {
+  if (!stat) return null
+  if (stat.isSymbolicLink()) return `„${name}“ ist eine Verknüpfung und wird nicht ersetzt. Bitte einen anderen Ordner oder Namen wählen.`
+  if (!stat.isFile()) return `„${name}“ ist keine gewöhnliche Datei und wird nicht ersetzt. Bitte einen anderen Ordner oder Namen wählen.`
+  return null
+}
+
+/**
+ * Wie die Datei geöffnet wird: neu nur, wenn sie nicht da ist (`wx`, folgt auch keinem Verweis); ersetzt ohne einem
+ * Verweis zu folgen, wo das System `O_NOFOLLOW` kennt (nicht unter Windows, dort bleibt die Prüfung mit `lstat`)
+ * @param {boolean} replace
+ * @param {{ O_WRONLY: number, O_CREAT: number, O_TRUNC: number, O_NOFOLLOW?: number }} constants `fs.constants`
+ * @returns {string | number}
+ */
+export function pdfWriteFlag(replace, constants) {
+  if (!replace) return 'wx'
+  if (typeof constants.O_NOFOLLOW !== 'number') return 'w'
+  return constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW
+}
+
+/**
+ * Die Läufe aller Fenster. Ein Lauf gehört dem Fenster, das ihn begonnen hat (`sender`, die Kennung seiner webContents);
+ * jede Datei wird einmal geschrieben. Solange ein Fenster einen Lauf hat, ist sein Drosseln im Hintergrund aus
+ * (`throttle(sender, false)`): abgelegt oder verdeckt zeichnet Chromium sonst nicht, und die Seite wartet vergeblich auf
+ * das nächste Bild. Mit dem letzten Lauf des Fensters (Ende, Fehler, neu geladen, abgestürzt, geschlossen) wieder an.
+ * @param {(sender: number, allowed: boolean) => void} throttle
+ * @param {() => string} newId
+ */
+export function pdfRunRegistry(throttle, newId) {
+  /** @type {Map<string, { sender: number, files: RunFile[], written: Set<number> }>} */
+  const runs = new Map()
+  const release = (/** @type {string} */ id) => {
+    const run = runs.get(id)
+    if (!run) return
+    runs.delete(id)
+    if (![...runs.values()].some((r) => r.sender === run.sender)) throttle(run.sender, true)
+  }
+  /** @param {string} id @param {number} sender */
+  const own = (id, sender) => {
+    const run = runs.get(id)
+    if (!run || run.sender !== sender) throw new Error('Dieser Lauf ist beendet. Bitte erneut speichern.')
+    return run
+  }
+  const dropSender = (/** @type {number} */ sender) => {
+    for (const [id, run] of [...runs]) if (run.sender === sender) release(id)
+  }
+  return {
+    /** @param {number} sender @param {RunFile[]} files */
+    begin(sender, files) {
+      // Ein neuer Lauf desselben Fensters ersetzt einen liegengebliebenen
+      dropSender(sender)
+      const id = newId()
+      runs.set(id, { sender, files, written: new Set() })
+      throttle(sender, false)
+      return id
+    },
+    /** Die Datei Nummer `index`, einmal je Lauf @param {string} id @param {number} sender @param {number} index */
+    file(id, sender, index) {
+      const run = own(id, sender)
+      const file = run.files[index]
+      if (!file) throw new Error('Diese Datei gehört nicht zum Lauf.')
+      if (run.written.has(index)) throw new Error(`Die Datei „${file.name}“ ist in diesem Lauf schon gespeichert.`)
+      run.written.add(index)
+      return file
+    },
+    /** @param {string} id @param {number} sender */
+    end(id, sender) {
+      own(id, sender)
+      release(id)
+    },
+    /** @param {string} id */
+    fail(id) {
+      release(id)
+    },
+    dropSender,
+    get size() {
+      return runs.size
+    },
+  }
 }

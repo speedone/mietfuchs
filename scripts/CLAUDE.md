@@ -388,8 +388,13 @@ Jeder Server, den ein Skript für eine Prüfung startet, bekommt `NKA_DATA_DIR`,
   unter Windows, macOS oder Linux unzulässige Zeichen, reservierte Namen unter Windows und mehr als 150 Zeichen bzw.
   250 Byte ab, `targetIn` rechnet mit `path.win32`/`path.posix` und verlangt, dass das Ziel unmittelbar im gewählten
   Ordner liegt; `uniqueNames` nummeriert gleiche Namen (Windows und macOS ohne Unterschied der Groß- und
-  Kleinschreibung). Was vor der Frage nicht da war, wird mit `wx` geschrieben, also nie still überschrieben. Der Lauf
-  gehört dem Fenster, das ihn begann (`webContents.id`). **Im selben Fenster, nicht in einem verborgenen**: Häkchen des
+  Kleinschreibung). Was vor der Frage nicht da war, wird mit `wx` geschrieben, also nie still überschrieben; ersetzt
+  wird nur eine gewöhnliche Datei (`lstat`, `replaceProblem`), nie durch einen Verweis (dazu `O_NOFOLLOW`, wo es das
+  gibt). Reserviert sind auch „CON .pdf“ und „COM¹“ bis „LPT³“. Die Läufe hält `pdfRunRegistry`: Ein Lauf gehört dem
+  Fenster, das ihn begann (`webContents.id`), jede Nummer wird einmal geschrieben, ein Fehler beendet ihn, und
+  geschlossen, abgestürzt oder neu geladen räumt `watchPdfRuns` seine Läufe weg. Solange ein Lauf läuft, ist das
+  Drosseln im Hintergrund aus (`setBackgroundThrottling(false)`), sonst zeichnete ein abgelegtes Fenster nicht; die
+  Seite wartet ohnehin höchstens 250 ms je Bild (`FRAME_FALLBACK_MS`). **Im selben Fenster, nicht in einem verborgenen**: Häkchen des
   Fensters „Drucken“, das nur für diesen Druck gewählte Anschreiben, vorbereitete Belegkopien und Briefpapier und
   gekoppelt die Anmeldung beim anderen Rechner leben nur in dieser Seite; ein zweites Fenster müsste das nachbauen und
   bekäme eine zweite Brücke. Die Seite setzt je Mieter `print-one` und die Seitenzahl wie beim Druck einer Abrechnung,

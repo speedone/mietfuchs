@@ -2,7 +2,7 @@
 // Ordner, Nummern bei gleichem Namen, die eine Frage bei vorhandenen Dateien und die Anfragen über die Brücke.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { PDF_OPTIONS, conflictChoice, conflictQuestion, nameProblem, pdfPathOf, pdfRequest, planFiles, targetIn, uniqueNames } from '../src/pdfExport.js'
+import { PDF_OPTIONS, conflictChoice, conflictQuestion, nameProblem, pdfPathOf, pdfRequest, pdfRunRegistry, pdfWriteFlag, planFiles, replaceProblem, targetIn, uniqueNames } from '../src/pdfExport.js'
 
 const PLATFORMS = /** @type {NodeJS.Platform[]} */ (['win32', 'darwin', 'linux'])
 
@@ -111,4 +111,61 @@ test('PDF: Anfragen der Seite, nur in bekannter Form', () => {
   ]) {
     assert.throws(() => pdfRequest(bad), JSON.stringify(bad)?.slice(0, 60))
   }
+})
+
+// Durchsicht #967 (Kann): Windows nimmt Leerzeichen und Punkte am Ende des Stamms weg und kennt COM¹ bis LPT³
+test('PDF: reservierte Namen auch mit Leerzeichen vor der Endung und hochgestellter Ziffer', () => {
+  for (const platform of PLATFORMS) {
+    for (const bad of ['CON .pdf', 'con  .pdf', 'com¹.pdf', 'LPT².pdf', 'Com³.pdf', 'COM0.pdf', 'aux .x.pdf']) {
+      assert.equal(nameProblem(bad, platform), 'Der Dateiname ist unter Windows reserviert.', `${platform}: ${bad}`)
+    }
+    for (const ok of ['CONTO.pdf', 'COM10.pdf', 'Com 1.pdf', 'Anna CON.pdf', 'com⁴.pdf']) assert.equal(nameProblem(ok, platform), null, `${platform}: ${ok}`)
+  }
+})
+
+// Durchsicht #967 (Kann): „Ersetzen“ schreibt nie durch einen Verweis und ersetzt nur eine gewöhnliche Datei
+test('PDF: ersetzt wird nur eine gewöhnliche Datei, nie ein Verweis oder Ordner', () => {
+  const stat = (/** @type {'file' | 'link' | 'dir'} */ kind) => ({ isFile: () => kind === 'file', isSymbolicLink: () => kind === 'link' })
+  assert.equal(replaceProblem(null, 'a.pdf'), null)
+  assert.equal(replaceProblem(stat('file'), 'a.pdf'), null)
+  assert.match(replaceProblem(stat('link'), 'a.pdf') ?? '', /^„a\.pdf“ ist eine Verknüpfung/)
+  assert.match(replaceProblem(stat('dir'), 'a.pdf') ?? '', /^„a\.pdf“ ist keine gewöhnliche Datei/)
+  // Zwischen Prüfen und Schreiben folgt das Öffnen keinem Verweis, wo das System es kann
+  const posix = { O_WRONLY: 1, O_CREAT: 64, O_TRUNC: 512, O_NOFOLLOW: 131072 }
+  assert.equal(pdfWriteFlag(false, posix), 'wx')
+  assert.equal(pdfWriteFlag(true, posix), 1 | 64 | 512 | 131072)
+  assert.equal(pdfWriteFlag(true, { O_WRONLY: 1, O_CREAT: 256, O_TRUNC: 512 }), 'w')
+})
+
+test('PDF: Läufe je Fenster, jede Datei einmal, Drosseln nur während eines Laufs aus', () => {
+  /** @type {string[]} */
+  const log = []
+  let n = 0
+  const runs = pdfRunRegistry((sender, allowed) => log.push(`${sender}:${allowed ? 'drosseln' : 'voll'}`), () => `lauf${++n}`)
+  const files = [{ name: 'a.pdf', path: '/x/a.pdf', exists: false, skip: false, replace: false }, { name: 'b.pdf', path: '/x/b.pdf', exists: true, skip: true, replace: false }]
+  const id = runs.begin(7, files)
+  assert.deepEqual(log, ['7:voll'])
+  assert.equal(runs.file(id, 7, 0).name, 'a.pdf')
+  // Durchsicht #967 (Kann): dieselbe Nummer ein zweites Mal ist eine eigene, klare Ablehnung
+  assert.throws(() => runs.file(id, 7, 0), { message: 'Die Datei „a.pdf“ ist in diesem Lauf schon gespeichert.' })
+  assert.throws(() => runs.file(id, 8, 1), { message: 'Dieser Lauf ist beendet. Bitte erneut speichern.' })
+  assert.throws(() => runs.file(id, 7, 2), { message: 'Diese Datei gehört nicht zum Lauf.' })
+  runs.end(id, 7)
+  assert.deepEqual(log, ['7:voll', '7:drosseln'])
+  assert.throws(() => runs.file(id, 7, 1), { message: 'Dieser Lauf ist beendet. Bitte erneut speichern.' })
+  // Ein Fehler beim Schreiben beendet den Lauf und schaltet das Drosseln wieder ein
+  const failing = runs.begin(7, files)
+  runs.fail(failing)
+  assert.equal(runs.size, 0)
+  assert.deepEqual(log.slice(-2), ['7:voll', '7:drosseln'])
+  // Neu geladen, abgestürzt oder geschlossen: die Läufe des Fensters verschwinden
+  runs.begin(7, files)
+  runs.begin(9, files)
+  runs.dropSender(7)
+  assert.equal(runs.size, 1)
+  assert.deepEqual(log.slice(-3), ['7:voll', '9:voll', '7:drosseln'])
+  // Ein neuer Lauf desselben Fensters ersetzt den alten
+  const again = runs.begin(9, files)
+  assert.equal(runs.size, 1)
+  assert.equal(runs.file(again, 9, 0).name, 'a.pdf')
 })
