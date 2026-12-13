@@ -464,8 +464,6 @@ const ENUM_LABELS: Record<string, Record<string, string>> = {
   purpose: asLabels(DEPOSIT_PURPOSE_LABELS),
   state: STATE_LABELS,
   scope: { common: 'einen Teil des Hauses', property: 'das ganze Haus' },
-  // #945: wie in der Auswahl „Zahlungsweg“; ohne Angabe (NULL) ist es Überweisung.
-  payment_method: Object.fromEntries(PAYMENT_METHOD_OPTIONS.map((o) => [o.value, o.label])),
 }
 // Spalten, deren Aufzählung je Tabelle verschieden ist.
 const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> = {
@@ -490,6 +488,8 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   bank_accounts: { kind: { mixed: 'Mischkonto', rental: 'nur für die Vermietung' } },
   bank_transactions: { purpose: {}, set_aside: { transfer: 'Umbuchung zwischen eigenen Konten', notRental: 'gehört nicht zur Vermietung', other: 'anderer Grund' }, answer_as: { rent: 'Miete', deposit: 'Kaution' } },
   properties: { kind: asLabels(PROPERTY_KIND_LABELS) },
+  // #945: wie in der Auswahl „Zahlungsweg“; ohne Angabe (NULL) ist es Überweisung.
+  tenancies: { payment_method: Object.fromEntries(PAYMENT_METHOD_OPTIONS.map((o) => [o.value, o.label])) },
   units: { kind: asLabels(UNIT_KIND_LABELS) },
   // Umsatzsteuer (#316, #890): Behandlung je Stufe des Mietverhältnisses, Status wie in den Einstellungen.
   tenancy_vat: { treatment: { exempt: 'ohne Umsatzsteuer', opted: 'mit Umsatzsteuer (Option)', parking: 'Stellplatz mit Umsatzsteuer' } },
