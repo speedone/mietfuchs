@@ -29,6 +29,18 @@ describe('Mieterwechsel (#150)', () => {
     })
   })
 
+  test('Mieternummer des neuen Mieters (#902): getrimmt in newTenancy, leer ohne Schlüssel', () => {
+    const filled = buildTenantChange(input({}, { tenantNumber: '  W1-02 ' }))
+    if (!('body' in filled) || filled.body.newTenancy === null) return expect.fail('kein Rumpf')
+    expect(filled.body.newTenancy.tenantNumber).toBe('W1-02')
+    for (const empty of ['', '   ']) {
+      const body = buildTenantChange(input({}, { tenantNumber: empty }))
+      if (!('body' in body) || body.body.newTenancy === null) return expect.fail('kein Rumpf')
+      expect('tenantNumber' in body.body.newTenancy).toBe(false)
+    }
+    expect(EMPTY_NEW_TENANT.tenantNumber).toBe('')
+  })
+
   test('Leerstand: kein neues Mietverhältnis, und die Angaben zum Nachmieter zählen nicht', () => {
     expect(buildTenantChange(input({ vacancy: true }, { name: '', persons: 'x' }))).toEqual({
       body: { end: '2025-06-30', readings: [{ meterId: 'm1', value: 123.5 }], newTenancy: null },

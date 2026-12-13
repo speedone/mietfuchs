@@ -74,7 +74,7 @@ import { archiveChangeOf, ArchiveError, archiveProperty } from './db/archive.ts'
 import { archiveOpenItems, passesToAcquirer } from '../../shared/archive.ts'
 import { rateInMonth } from '../../shared/monthRate.ts'
 import { ARCHIVE_REASONS } from './db/schema.ts'
-import type { ArchiveReason } from '../../shared/types.ts'
+import type { ArchiveReason, TenantNumberEntry } from '../../shared/types.ts'
 import { mayBeDiscardedFrom } from '../../shared/discard.ts'
 import { depositState } from '../../shared/deposit.ts'
 import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, readDepositEntries, readHeatingPlants, readMeters, readProperties, readReadings, readSettings, readStock, readTenancies, readUnits, readLandlordVatStatus, type Stock, type StoredClosedHeatingSettlement, type StoredClosedSettlement } from './db/read.ts'
@@ -1155,6 +1155,22 @@ app.post('/api/tenancies/:id/change', async (req, res) => {
   const result = await writeData(async (db) => changeTenant(db, await propertyOf(db, req), req.params.id, bodyObject(req), newId))
   if (!result) return res.status(404).json({ error: 'Dieses Mietverhältnis gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
   res.json(result)
+})
+
+// Die vergebenen Mieternummern (#902) über alle Objekte, nur lesend und ohne `?property=`: Das Formular des
+// Mietverhältnisses sagt damit an, wenn dieselbe Nummer schon an einem anderen steht. Kein Verbot, deshalb keine Prüfung
+// beim Speichern.
+app.get('/api/tenant-numbers', async (_req, res) => {
+  res.json(await readData(async (db): Promise<TenantNumberEntry[]> => {
+    const properties = new Map((await listProperties(db)).map((p) => [p.id, p.name]))
+    const stock = await readStock(db)
+    const units = new Map((stock.units as readonly Unit[]).map((u) => [u.id, u]))
+    return (stock.tenancies as readonly Tenancy[]).flatMap((t) => {
+      const unit = units.get(t.unitId)
+      if (t.tenantNumber === undefined || unit === undefined) return []
+      return [{ tenancyId: t.id, tenantNumber: t.tenantNumber, tenantName: t.tenantName, propertyId: unit.propertyId, propertyName: properties.get(unit.propertyId) ?? '', unitName: unit.name }]
+    })
+  }))
 })
 
 // ---------- Objekte (#92) ----------

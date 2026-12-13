@@ -30,8 +30,8 @@ import { useLoad } from '../useLoad'
 import { useSaving } from '../useSaving'
 import {
   canHoldFolders, createdFolderId, refOrigin, inboxWaiting, inboxWaitingText, documentPlaceBody, entryKindLabel, folderContentCount, folderCreateBody, folderIdOf, kindsOf, moveTargets, nodePath, placeBody,
-  readUnterlagenState, searchArchive, sortEntries, SORT_OPTIONS, VIEW_OPTIONS, viewEntries, writeUnterlagenState, yearsOf, zipHref,
-  type Hit, type MoveTarget, type UnterlagenState,
+  readUnterlagenState, searchArchive, searchTenancies, sortEntries, SORT_OPTIONS, VIEW_OPTIONS, viewEntries, writeUnterlagenState, yearsOf, zipHref,
+  type Hit, type MoveTarget, type TenancyHit, type UnterlagenState,
 } from '../unterlagenView'
 
 type Props = {
@@ -98,6 +98,8 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
   const path = state.selected ? nodePath(tree, state.selected) : []
   const node = path.at(-1) ?? null
   const hits = state.query.trim() !== '' ? searchArchive(tree, state.query) : null
+  // Mietverhältnisse, deren Name oder Mieternummer passt (#902), auch ohne Unterlagen im Ordner.
+  const tenancyHits = hits !== null ? searchTenancies(tree, state.query) : []
   // Der Ordner der Belege bleibt nach dem ersten Öffnen eingehängt und wird nur verborgen (Durchsicht S2): Seine Entwürfe
   // (Zuordnen, Betrag prüfen) überleben so den Wechsel der Ansicht, wie früher den Wechsel des Reiters.
   const showCategory = hits === null && state.view === 'category'
@@ -219,7 +221,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
               <Card className="w-full md:w-80 shrink-0" title="Ordner" level={3}
                 aside={<button type="button" className="btn small ghost" onClick={() => setNaming({ mode: 'create', node: null })}>+ Ordner anlegen</button>}>
                 <div className="field-group">
-                  <Field label="Suchen" hint="Titel, Art, Mieter, Wohnung, Dateiname, Belegnummer oder Betrag">
+                  <Field label="Suchen" hint="Titel, Art, Mieter, Mieternummer, Wohnung, Dateiname, Belegnummer oder Betrag">
                     <input type="search" value={state.query} onChange={(e) => set({ query: e.target.value })} />
                   </Field>
                   <Field label="Ansicht">
@@ -242,7 +244,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
                   </div>
                 )}
                 {hits !== null
-                  ? <HitList hits={hits} onShow={show} />
+                  ? <HitList hits={hits} tenancies={tenancyHits} onShow={show} />
                   : state.view === 'category'
                     ? null
                   : state.view === 'discard'
@@ -458,11 +460,28 @@ function EntryRows({ entries, today, busy, docs, onEdit, onRead, onMove, onDelet
 }
 
 // Treffer der Suche (5.4): ersetzen die rechte Seite; jede Zeile nennt ihren Platz und springt dorthin.
-function HitList({ hits, onShow }: { hits: Hit[]; onShow: (nodeId: string) => void }) {
+function HitList({ hits, tenancies, onShow }: { hits: Hit[]; tenancies: TenancyHit[]; onShow: (nodeId: string) => void }) {
   return (
+    <>
+    {tenancies.length > 0 && (
+      <Card title={`Mietverhältnisse (${tenancies.length})`}>
+        <ul className="list-none m-0 p-0" aria-label="Mietverhältnisse">
+          {tenancies.map((t) => (
+            <li key={t.nodeId} className="row flex-wrap gap-2 py-2 border-0 border-b border-solid border-line">
+              <span className="min-w-0 flex-1">
+                <span className="font-strong">{t.label}</span>
+                {t.tenantNumber !== null && <span className="muted">{` · Mieternummer ${t.tenantNumber}`}</span>}
+                <span className="block muted text-s">{t.path.join(' › ')}</span>
+              </span>
+              <button type="button" className="btn small secondary" onClick={() => onShow(t.nodeId)}>Ordner zeigen<span className="sr-only">{`: ${t.label}`}</span></button>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    )}
     <Card title={`Treffer (${hits.length})`}>
       {hits.length === 0
-        ? <p className="muted m-0">Nichts gefunden. Gesucht wird in Titel, Art, Mieter, Wohnung, Dateiname, Belegnummer und Betrag.</p>
+        ? <p className="muted m-0">{tenancies.length > 0 ? 'Keine Unterlagen gefunden.' : 'Nichts gefunden.'} Gesucht wird in Titel, Art, Mieter, Mieternummer, Wohnung, Dateiname, Belegnummer und Betrag.</p>
         : (
           <ul className="list-none m-0 p-0" aria-label="Treffer">
             {hits.map((h) => (
@@ -478,6 +497,7 @@ function HitList({ hits, onShow }: { hits: Hit[]; onShow: (nodeId: string) => vo
           </ul>
         )}
     </Card>
+    </>
   )
 }
 

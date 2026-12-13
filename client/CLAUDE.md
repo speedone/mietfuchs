@@ -1073,6 +1073,9 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   `<RequiredLegend />`). Pflicht sind genau die Felder, deren Fehlen die Prüfung meldet
   (requiredFields.test.tsx). **Der Browser prüft nie vor**: `<form noValidate>`, nie über
   `:invalid`/`:required` gestalten (S25).
+- **Hinweis am Feld, der nicht hindert** (`notice` an `Field`, #902): etwa dieselbe Mieternummer an einem anderen
+  Mietverhältnis. Steht unter dem grauen `hint` als `field-message is-notice` (Farbe der Hinweise, ⚠, für Vorleser
+  „Hinweis:“) und wird über `aria-describedby` angesagt; kein Fehler, `aria-invalid` bleibt aus.
 - **Felder in Stufen**: Die Breite gehört dem Eingabefeld, `width` = `s` (8,5rem: Betrag, Datum,
   Monat, PLZ, Fläche), `m` (13rem), `l` (21rem: Adresse, Name, IBAN), `full`. **Ohne Angabe nach
   Feldart** (`widthOf`, dieselbe Regel per `:has()` in fields.css): Datum, Monat und `inputMode`

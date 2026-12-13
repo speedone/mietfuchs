@@ -6,7 +6,7 @@ import { buildArchiveTree, type ArchiveInput } from '../../shared/archiveTree.ts
 import type { DocumentFolder, Property, StoredDocument, Tenancy, Unit, UploadInfo } from '../../shared/types.ts'
 import {
   inboxWaiting, inboxWaitingText,
-  allHits, canHoldFolders, createdFolderId, refOrigin, documentPlaceBody, folderCreateBody, folderIdOf, moveTargets, placeBody, nodePath, readUnterlagenState, searchArchive, sortEntries, treeKey, treeRows, viewEntries,
+  allHits, canHoldFolders, createdFolderId, refOrigin, documentPlaceBody, folderCreateBody, folderIdOf, moveTargets, placeBody, nodePath, readUnterlagenState, searchArchive, searchTenancies, sortEntries, treeKey, treeRows, viewEntries,
   writeUnterlagenState, yearsOf, zipHref, EMPTY_UNTERLAGEN_STATE,
 } from './unterlagenView'
 
@@ -53,6 +53,32 @@ test('Suche über Titel, Art, Bezug (Mieter) und Originalnamen; jedes Wort muss 
   expect(searchArchive(tree(), 'brief_original').map((h) => h.entry.id)).toEqual(['brief'])
   expect(searchArchive(tree(), 'energieausweis').map((h) => h.entry.id)).toEqual(['ausweis'])
   expect(searchArchive(tree(), '   ')).toEqual([])
+})
+
+test('Mieternummer (#902): findet die Unterlagen des Mieters und sein Mietverhältnis, auch eines ohne Unterlagen', () => {
+  const numbered = [
+    { ...tenancies[0], tenantNumber: 'M-2021/04' },
+    { id: 't2', unitId: 'u1', tenantName: 'Leer', start: '2019-01-01', end: '2020-12-31', tenantNumber: 'M-2019/01' },
+  ] as unknown as Tenancy[]
+  const t = buildArchiveTree({ ...input(), tenancies: numbered }, { today: TODAY })
+  const ofSchulz = allHits(t).filter((h) => h.path.includes('Schulz (seit 2021)')).map((h) => h.entry.id).sort()
+  expect(ofSchulz.length).toBeGreaterThan(0)
+  expect(searchArchive(t, 'm-2021/04').map((h) => h.entry.id).sort()).toEqual(ofSchulz)
+  expect(searchTenancies(t, 'M-2019/01')).toEqual([{ nodeId: 'tenancy:t2', label: 'Leer (2019-2020)', tenantNumber: 'M-2019/01', path: ['Musterstr. 5', 'EG links'] }])
+  expect(searchTenancies(t, 'schulz').map((h) => h.nodeId)).toEqual(['tenancy:t1'])
+  expect(searchTenancies(t, '   ')).toEqual([])
+  // Durchsicht K2: mehrere Wörter über Name, Nummer, Wohnung und Objekt zusammen; eine Jahreszahl allein listet nicht
+  // jedes Mietverhältnis über „(seit 2021)“.
+  expect(searchTenancies(t, 'Schulz EG').map((h) => h.nodeId)).toEqual(['tenancy:t1'])
+  expect(searchTenancies(t, 'musterstr leer').map((h) => h.nodeId)).toEqual(['tenancy:t2'])
+  expect(searchTenancies(t, 'M-2019/01 links').map((h) => h.nodeId)).toEqual(['tenancy:t2'])
+  // „2020“ steht nur im Zeitraum von „Leer (2019-2020)“; „2021“ findet ohne Nummer nichts, mit Nummer M-2021/04 den Mieter.
+  expect(searchTenancies(t, '2020')).toEqual([])
+  expect(searchTenancies(tree(), '2021')).toEqual([])
+  expect(searchTenancies(t, '2021').map((h) => h.nodeId)).toEqual(['tenancy:t1'])
+  // Ohne Nummer findet die Nummer nichts, und der Name eines Mieters findet sein Mietverhältnis wie zuvor.
+  expect(searchArchive(tree(), 'M-2021/04')).toEqual([])
+  expect(searchTenancies(tree(), 'schulz')).toEqual([{ nodeId: 'tenancy:t1', label: 'Schulz (seit 2021)', tenantNumber: null, path: ['Musterstr. 5', 'EG links'] }])
 })
 
 test('Pfad eines eigenen Ordners für die Pfadzeile', () => {

@@ -1,0 +1,1 @@
+ALTER TABLE `tenancies` ADD `tenant_number` text;

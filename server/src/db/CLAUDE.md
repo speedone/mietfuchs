@@ -359,6 +359,12 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   `rewriteCostItemFamily` gibt die Notiz eines wegfallenden Teils dem bleibenden (jede verschiedene einmal, erkannt am ganzen Text, nicht an Absätzen). Journal,
   Rücksprung, Backup und Vorversion nehmen die Spalte mit; der eingefrorene Eingang, der Validator und der Umstieg kennen
   sie nicht (die db.json kennt keine Notiz an der Position).
+- **Mieternummer** (#902, Schritt 0138): Spalte `tenancies.tenant_number`, NULL heißt keine. Ohne Bedingung und ohne
+  Eindeutigkeit (dieselbe Nummer an zwei Mietverhältnissen ist erlaubt, das Formular sagt es nur an); getrimmt und auf
+  eine Zeile von höchstens 200 Zeichen gebracht von `nullableLine` in `mergeTenancy`. Keine Datenanweisung. Journal,
+  Rücksprung, Backup und Vorversion nehmen die Spalte mit; der eingefrorene Eingang, der Validator und der Umstieg kennen
+  sie nicht (die db.json kennt keine Mieternummer). Der Mieterwechsel übernimmt sie nicht (`changeTenant` baut den
+  Nachmieter allein aus seinem Rumpf).
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt

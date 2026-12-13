@@ -3,7 +3,7 @@
 // „treeview“, Sichten nach Jahr und Art, Sortieren, der Platz eines Ordners als Rumpf zum Ablegen, die Ziele von
 // „Verschieben nach …“ und der Zustand der Seite (je Sitzung, wie die Ansicht der Seite Belege).
 // Den Baum selbst leitet shared/archiveTree.ts ab, aus dem, was `GET /api/archive` liefert.
-import { entriesBelow, type ArchiveEntry, type ArchiveInput, type ArchiveNode } from '../../shared/archiveTree.ts'
+import { entriesBelow, tenancyLabelName, type ArchiveEntry, type ArchiveInput, type ArchiveNode } from '../../shared/archiveTree.ts'
 import { DOCUMENT_KIND_LABELS, formatSerial, validIn } from '../../shared/documents.ts'
 import { compareName } from '../../shared/compareName.ts'
 import { euroText } from '../../shared/exportNames.ts'
@@ -15,35 +15,65 @@ export type Hit = { entry: ArchiveEntry; path: string[]; nodeId: string }
 // Alle Einträge mit dem Pfad ihres Knotens (Bezeichnungen ab der obersten Ebene). Verweise (#892, Schaden im Ordner des
 // Mieters) zählen nicht: Ihre Einträge stehen schon am Original, Suche und Sichten nennen jeden einmal.
 export function allHits(tree: readonly ArchiveNode[]): Hit[] {
-  const out: Hit[] = []
-  const walk = (n: ArchiveNode, path: string[]): void => {
+  return hitsWithNumbers(tree).map(({ hit }) => hit)
+}
+
+// Wie `allHits`, dazu die Mieternummern auf dem Weg (#902): Sie stehen nicht im Pfad, die Suche findet sie trotzdem.
+function hitsWithNumbers(tree: readonly ArchiveNode[]): { hit: Hit; numbers: string[] }[] {
+  const out: { hit: Hit; numbers: string[] }[] = []
+  const walk = (n: ArchiveNode, path: string[], numbers: string[]): void => {
     if (n.refOf !== null) return
     const here = [...path, n.label]
-    for (const entry of n.entries) out.push({ entry, path: here, nodeId: n.id })
-    n.children.forEach((c) => walk(c, here))
+    const nums = n.tenantNumber ? [...numbers, n.tenantNumber] : numbers
+    for (const entry of n.entries) out.push({ hit: { entry, path: here, nodeId: n.id }, numbers: nums })
+    n.children.forEach((c) => walk(c, here, nums))
   }
-  tree.forEach((n) => walk(n, []))
+  tree.forEach((n) => walk(n, [], []))
   return out
 }
 
 export const entryKindLabel = (kind: ArchiveEntry['kind']): string => DOCUMENT_KIND_LABELS[kind]
 
-function haystack(h: Hit): string {
+function haystack(h: Hit, numbers: readonly string[]): string {
   const e = h.entry
   const serial = e.serial !== null ? `${formatSerial(e.serial)} ${e.serial}` : ''
   const amount = e.amountCents !== null ? euroText(e.amountCents).replace(' €', '') : ''
-  return searchText([e.title, entryKindLabel(e.kind), h.path.join(' '), e.originalName ?? '', serial, amount, e.category ?? ''].join(' '))
+  return searchText([e.title, entryKindLabel(e.kind), h.path.join(' '), ...numbers, e.originalName ?? '', serial, amount, e.category ?? ''].join(' '))
 }
 
-// Suche (5.4): Titel, Art, Bezug (Objekt, Wohnung, Mieter aus dem Pfad), Originalname, Belegnummer mit und ohne Nullen,
-// Betrag („412,30“). Jedes Wort muss vorkommen; nach Datum, die neuesten zuerst.
+const wordsOf = (query: string): string[] => searchQuery(query).split(/\s+/).filter((w) => w !== '')
+
+// Suche (5.4): Titel, Art, Bezug (Objekt, Wohnung, Mieter aus dem Pfad, Mieternummer), Originalname, Belegnummer mit und
+// ohne Nullen, Betrag („412,30“). Jedes Wort muss vorkommen; nach Datum, die neuesten zuerst.
 export function searchArchive(tree: readonly ArchiveNode[], query: string): Hit[] {
-  const words = searchQuery(query).split(/\s+/).filter((w) => w !== '')
+  const words = wordsOf(query)
   if (words.length === 0) return []
-  return sortHits(allHits(tree).filter((h) => {
-    const text = haystack(h)
+  return sortHits(hitsWithNumbers(tree).filter(({ hit, numbers }) => {
+    const text = haystack(hit, numbers)
     return words.every((w) => text.includes(w))
-  }))
+  }).map(({ hit }) => hit))
+}
+
+// Ein Mietverhältnis als Treffer der Suche (#902): Name oder Mieternummer passen, auch ohne Unterlagen im Ordner.
+export type TenancyHit = { nodeId: string; label: string; tenantNumber: string | null; path: string[] }
+
+// Wie die übrigen Treffer der Seite: Jedes Wort muss irgendwo vorkommen, in Name, Mieternummer oder Platz (Objekt,
+// Wohnung), damit „Schulz EG“ trifft (Durchsicht K2). Der Zeitraum der Bezeichnung („seit 2021“) zählt nicht, sonst
+// listete eine Jahreszahl jedes Mietverhältnis. Verweise zählen nicht. In der Reihenfolge des Baums.
+export function searchTenancies(tree: readonly ArchiveNode[], query: string): TenancyHit[] {
+  const words = wordsOf(query)
+  if (words.length === 0) return []
+  const out: TenancyHit[] = []
+  const walk = (n: ArchiveNode, path: string[]): void => {
+    if (n.refOf !== null) return
+    if (n.kind === 'tenancy') {
+      const text = searchText([tenancyLabelName(n.label), n.tenantNumber ?? '', ...path].join(' '))
+      if (words.every((w) => text.includes(w))) out.push({ nodeId: n.id, label: n.label, tenantNumber: n.tenantNumber ?? null, path })
+    }
+    n.children.forEach((c) => walk(c, [...path, n.label]))
+  }
+  tree.forEach((n) => walk(n, []))
+  return out
 }
 
 const byDateDesc = (a: ArchiveEntry, b: ArchiveEntry): number =>

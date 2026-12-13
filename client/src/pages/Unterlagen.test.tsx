@@ -21,7 +21,7 @@ const folder: DocumentFolder = { id: 'f1', parentFolderId: null, propertyId: 'p1
 const input = (): ArchiveInput => ({
   properties: [{ id: 'p1', name: 'Musterstr. 5', kind: 'mehrfamilienhaus', archivedOn: null } as unknown as Property],
   units: [{ id: 'u1', propertyId: 'p1', name: 'EG links', parentUnitId: null } as unknown as Unit],
-  tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'Schulz', start: '2021-03-01', end: null } as unknown as Tenancy],
+  tenancies: [{ id: 't1', unitId: 'u1', tenantName: 'Schulz', start: '2021-03-01', end: null, tenantNumber: 'M-2021/04' } as unknown as Tenancy],
   equipment: [], damages: [], works: [], folders: [folder],
   documents: [
     doc({ id: 'brief' }),
@@ -102,6 +102,25 @@ test('Suche nach der Belegnummer zeigt den Platz und springt in den Ordner', asy
   fireEvent.click(within(hits).getByRole('button', { name: /Im Ordner zeigen/ }))
   expect((await screen.findByRole('navigation', { name: 'Pfad' })).textContent).toBe('Musterstr. 5 › Haus allgemein')
   expect(screen.getByText('412,30 €')).toBeTruthy()
+})
+
+test('Der Hinweis am Suchfeld nennt die Mieternummer (#902, Durchsicht S1)', async () => {
+  page()
+  const field = await screen.findByLabelText(/^Suchen/)
+  const hint = (field.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ')
+  expect(hint).toMatch(/Mieternummer/)
+})
+
+test('Suche nach der Mieternummer (#902) nennt das Mietverhältnis und springt in seinen Ordner', async () => {
+  page()
+  fireEvent.change(await screen.findByLabelText(/^Suchen/), { target: { value: 'm-2021/04' } })
+  const found = await screen.findByRole('list', { name: 'Mietverhältnisse' })
+  expect(within(found).getByText('Schulz (seit 2021)')).toBeTruthy()
+  expect(within(found).getByText(/Mieternummer M-2021\/04/)).toBeTruthy()
+  // Die Unterlagen des Mieters stehen darunter als Treffer.
+  expect(within(screen.getByRole('list', { name: 'Treffer' })).getAllByRole('listitem').length).toBeGreaterThan(0)
+  fireEvent.click(within(found).getByRole('button', { name: /Ordner zeigen/ }))
+  expect((await screen.findByRole('navigation', { name: 'Pfad' })).textContent).toBe('Musterstr. 5 › EG links › Schulz (seit 2021)')
 })
 
 test('Löschen fragt und schickt die Bestätigung mit', async () => {

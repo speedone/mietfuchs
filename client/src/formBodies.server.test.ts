@@ -27,6 +27,7 @@ import { vatBody, vatFormOf } from './vatForm'
 import { buildCaretakerTasks, buildSchedule } from './tenancyModel'
 import { anchorOfKey, asDocumentBody, classifyIntake, placeKeyOf } from './intakeClassify'
 import { propertyBody, propertyToForm } from './propertyForm'
+import { tenantNumberBody } from './tenantNumber'
 import type { Property } from './types'
 
 type Server = { base: string; stop: () => void; api: <T>(path: string, init?: RequestInit) => Promise<T> }
@@ -103,6 +104,15 @@ test('Mietverhältnis: Stellplatz und Hauswarttätigkeiten mit den Teilen des Ru
   const none = await send<Tenancy>('PUT', `/api/tenancies/${tenancy.id}`, parts({ parking: '', parkingLabel: '', parkingRents: [] }, [], []))
   expect(none.parking).toBeUndefined()
   expect(none.caretakerTasks).toBeUndefined()
+})
+
+test('Mietverhältnis: Mieternummer (#902) mit dem Rumpf des Formulars gesetzt und geleert', async () => {
+  const tenancy = tenancies[1] ?? expect.unreachable('kein zweites Mietverhältnis')
+  const set = await send<Tenancy>('PUT', `/api/tenancies/${tenancy.id}`, tenantNumberBody(' W-OG/01 '))
+  expect(set.tenantNumber).toBe('W-OG/01')
+  // Geleert: Der Rumpf nennt den Schlüssel mit null, sonst bliebe die Nummer stehen.
+  const cleared = await send<Tenancy>('PUT', `/api/tenancies/${tenancy.id}`, tenantNumberBody(''))
+  expect(cleared.tenantNumber).toBeUndefined()
 })
 
 test('Mietverhältnis: Umsatzsteuer (#316) mit dem Rumpf des Formulars angelegt, geändert und wieder entfernt', async () => {

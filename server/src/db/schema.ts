@@ -388,6 +388,9 @@ export const tenancies = sqliteTable(
       .notNull()
       .references(() => units.id, { onDelete: 'cascade' }),
     tenantName: text('tenant_name').notNull(),
+    // Mieternummer (#902), frei vergeben vom Vermieter; NULL heißt keine. Ohne Bedingung und ohne Eindeutigkeit: Dieselbe
+    // Nummer an zwei Mietverhältnissen ist erlaubt (das Formular sagt es an), die Länge prüft das Repository.
+    tenantNumber: text('tenant_number'),
     // Die aktuelle Personenzahl, abgeleitet aus der Staffel. Sie bleibt als Feld erhalten, weil
     // calc.ts auf sie zurückfällt, wenn die Staffel leer ist.
     persons: integer('persons').notNull(),

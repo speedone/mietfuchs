@@ -40,6 +40,9 @@ export type ArchiveNode = {
   archived: boolean
   // Verweis (#892): Kennung des Knotens, den dieser zeigt (Schaden im Ordner des Mieters und alles darunter), sonst null.
   refOf: string | null
+  // Mieternummer (#902), nur am Knoten eines Mietverhältnisses mit Nummer: Die Suche findet darüber Mietverhältnis und
+  // Unterlagen, die Bezeichnung des Ordners (und damit Pfade im ZIP) bleibt, wie sie war.
+  tenantNumber?: string
 }
 
 export type ArchiveEntry = {
@@ -66,7 +69,7 @@ export type ArchiveEntry = {
 export type ArchiveInput = {
   properties: Property[]
   units: Unit[]
-  tenancies: Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end'>[]
+  tenancies: Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'tenantNumber'>[]
   equipment: Pick<Equipment, 'id' | 'propertyId' | 'unitId' | 'label'>[]
   damages: Pick<Damage, 'id' | 'propertyId' | 'unitId' | 'equipmentId' | 'tenancyId' | 'title' | 'noticedOn'>[]
   works: Pick<WorkEntry, 'id' | 'propertyId' | 'unitId' | 'equipmentId' | 'damageId' | 'kind' | 'doneOn' | 'costItemIds'>[]
@@ -91,6 +94,9 @@ const hasContent = (n: ArchiveNode): boolean => n.entries.length > 0 || n.childr
 // Ein Schaden oder eine Arbeit darunter (#892): hält Gruppe und Gerät sichtbar, auch ohne Datei.
 const holdsRecord = (n: ArchiveNode): boolean => n.children.some((c) => c.kind === 'damage' || c.kind === 'work' || holdsRecord(c))
 const year = (iso: string | null): string => (iso ? iso.slice(0, 4) : '')
+
+// Der Name aus der Bezeichnung eines Mietverhältnisses, ohne den Zeitraum, den `tenancyLabel` anhängt (#902, Suche).
+export const tenancyLabelName = (label: string): string => label.replace(/ \((seit \d{4}|\d{4}-\d{4})\)$/, '')
 
 export function tenancyLabel(t: Pick<Tenancy, 'tenantName' | 'start' | 'end'>, today: string): string {
   const name = t.tenantName.trim() || 'Ohne Namen'
@@ -224,6 +230,7 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
       const former = tenancies.filter((t) => t.end !== null && t.end < today).sort((a, b) => (a.start < b.start ? 1 : -1))
       const tNode = (t: (typeof tenancies)[number]) => {
         const n = register(node(`tenancy:${t.id}`, 'tenancy', tenancyLabel(t, today), at(p.id, { tenancyId: t.id }), archived))
+        if (t.tenantNumber) n.tenantNumber = t.tenantNumber
         // Schäden des Mieters (#892), gefüllt, wenn alle Einträge stehen; vor den eigenen Ordnern des Mietverhältnisses.
         const group = node(`damages:tenancy:${t.id}`, 'damages', 'Schäden', n.anchor, archived)
         hideEmpty.add(group)

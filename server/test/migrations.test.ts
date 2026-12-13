@@ -321,6 +321,7 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0136_umsatzsteuer_grund_falsch_eingetragen': 'd810be88db37c2538aa2bb381e1b35b5f81f78024527c7e657ffa241b85e99bc',
   // Notiz an der Kostenposition (Discussion #703): eine Spalte ohne Bedingung.
   '0137_notiz_kostenposition': '9af8c7c703fac35cf3bb0c268b10b29b66913108477d1bfcf17cd0516d8eb3d1',
+  '0138_mieternummer': '799f4ee7f009117682e5ed26df35c15812832c3d1700402a22e25c4a6f32abdb',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {
