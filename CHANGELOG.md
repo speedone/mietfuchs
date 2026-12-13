@@ -136,8 +136,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Rest folgt den Monaten vor dem Beginn des Mietkontos im Verhältnis ihres Solls. So folgt die Steuer einer Korrektur jetzt
   diesen Monaten: Steuerfrei bis Juni und Mietkonto ab Juni ergibt eine Korrektur über 4.100,00 € die Steuer der erfassten
   Monate (342,00 €), das Mehr bleibt ohne Steuer. Gilt im Jahr eine Behandlung und erreicht die Korrektur das Soll, zählt sie
-  mit der Steuer des Solls. Eine Korrektur weit über dem Soll ergibt nie mehr Steuer als ihren Betrag, eine Korrektur über
-  0,00 € keine Steuer.
+  mit der Steuer des Solls. Was eine Korrektur über das Gezahlte hinaus nennt, trägt höchstens den Steueranteil eines
+  Monats (bei 19 % zuzüglich 19/119), auch wenn eine Gutschrift in steuerfreien Monaten das Soll drückt; eine Korrektur
+  über 0,00 € hat keine Steuer.
   Ist zu einer solchen Abrechnung schon eine Rechnung ausgestellt, gilt das neu gerechnete Papier als abweichend von ihr.
 - Steuerübersicht mit Vergütung für Hauswarttätigkeiten ([#924](https://github.com/speedone/mietfuchs/issues/924)): Die
   mit der Miete verrechnete Vergütung zählt jetzt in jedem Monat als zugeflossene Miete, auch vor dem Beginn der

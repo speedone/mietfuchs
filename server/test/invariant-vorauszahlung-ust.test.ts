@@ -44,7 +44,7 @@ const claimWithVat = (t: SnapshotTenancy, month: string): MonthSollVat => {
   return { gross, vat }
 }
 
-const seen = { mixedTreatment: 0, beforeLedger: 0, negative: 0, negativePaid: 0, reversal: 0, withRent: 0, ledgerCompared: 0, nonzero: 0, capped: 0, overpaid: 0, correctionSame: 0, correctionSoll: 0 }
+const seen = { mixedTreatment: 0, beforeLedger: 0, negative: 0, negativePaid: 0, reversal: 0, withRent: 0, ledgerCompared: 0, nonzero: 0, capped: 0, overpaid: 0, correctionSame: 0, correctionSoll: 0, correctionCapped: 0 }
 
 for (let seed = FROM; seed <= TO; seed++) {
   test(`I6b: Steuer der Vorauszahlung = Steuer im Gezahlten des Mietkontos (Startwert ${seed})`, () => {
@@ -142,6 +142,19 @@ for (let seed = FROM; seed <= TO; seed++) {
       }
     }
     const oneRatio = ratios.size <= 1
+    // Durchsicht #935: das höchste Verhältnis Steuer/Brutto eines Monats und Bestandteils mit Soll über 0.
+    let maxVat = 0
+    let maxGross = 1
+    for (const m of months) {
+      const v = vatMonthOf(tenancy, m)
+      const taxed = v !== null && v.taxable && v.rate !== 0
+      const sv = monthSollWithVat(tenancy, m, v)
+      for (const comp of ['prepayment', 'heatingPrepayment'] as const) {
+        const g = sv.gross[comp]
+        const t = taxed ? sv.vat[comp] : 0
+        if (g > 0 && t * maxGross > maxVat * g) { maxVat = t; maxGross = g }
+      }
+    }
     const partial = inYear.filter((x) => x.cents !== claimWithVat(tenancy, x.month).gross[x.component as 'prepayment' | 'heatingPrepayment']).length
     const R = expected + assumedVat
     const vatCents = c.prepayment.vatCents
@@ -172,6 +185,8 @@ for (let seed = FROM; seed <= TO; seed++) {
     // #935: dieselbe Abrechnung mit einer Jahreskorrektur. Über den Betrag, den sie ohne Korrektur ansetzt, ergibt sie dieselbe
     // Steuer, solange die Klassenregel nicht greift (Soll nicht erreicht) oder ein Verhältnis gilt (dann das Soll mit seiner
     // Steuer); über das Soll bei einem Verhältnis die Steuer des Solls. Immer: Netto + Steuer = Brutto, nichts offen.
+    // Der Betrag ohne Korrektur mit seiner Steuer, wo eine Korrektur über ihn dieselbe Steuer ergibt (unten geprüft).
+    const base = c.prepayment.grossCents >= 0 && (!reached || oneRatio) ? { gross: c.prepayment.grossCents, vat: c.prepayment.vatCents } : null
     const corrected = (override: number) => {
       const ct: SnapshotTenancy = { ...tenancy, prepaymentOverrides: { [`${YEAR}-01`]: override } }
       const r = computeSettlement({ ...snapshotOf({ ...source, tenancies: [ct] }, YEAR), property: snap.property })
@@ -185,6 +200,14 @@ for (let seed = FROM; seed <= TO; seed++) {
       // Durchsicht #935, K2: Die Steuer hat das Vorzeichen des Brutto und ist dem Betrag nach höchstens das Brutto.
       const { grossCents: g, vatCents: v } = k.prepayment
       assert.ok(g === 0 ? v === 0 : Math.sign(v) !== -Math.sign(g) && Math.abs(v) <= Math.abs(g), `Korrektur ${override}: Steuer ${v} zu Brutto ${g} ${at}`)
+      // Durchsicht #935: Was die Korrektur über den Betrag ohne Korrektur hinaus nennt, trägt höchstens das Verhältnis
+      // Steuer/Brutto des höchsten Monats mit Soll über 0 (Rundung: ein Cent je Abschnitt, bis zum offenen Soll und darüber).
+      // Für den Betrag bis dahin gilt die Steuer des Gezahlten wie im Mietkonto (oben), mit Rundung je Teil und Gutschriften
+      // in steuerfreien Monaten auch über diesem Verhältnis.
+      if (base !== null && g > base.gross) {
+        assert.ok((v - base.vat) * maxGross <= (g - base.gross) * maxVat + 2 * maxGross, `Korrektur ${override}: Steuer des Mehr ${v - base.vat} über ${maxVat}/${maxGross} von ${g - base.gross} ${at}`)
+        seen.correctionCapped++
+      }
       return k.prepayment.vatCents
     }
     // Beliebige Korrekturen: 0, klein, gleich dem Soll, das Doppelte, negativ.
@@ -448,10 +471,11 @@ test('#935: Option bis Juni, Konto ab Juli, Korrektur über dem Soll: der Rest i
 // Juni zuzüglich, Zahlungen wie in #934, dazu der Januar (Konto ab Januar, keine angenommenen Monate). Mit der Gutschrift in
 // steuerfreien Monaten liegt das Verhältnis Steuer/Brutto des offenen Solls über 1; den ganzen Rest einer Korrektur von
 // 10.000,00 € danach gerechnet ergab mehr Steuer als Brutto (11.644,89 €) und ein negatives Netto. Bis zum offenen Soll
-// zählt der Rest in dessen Verhältnis, darüber im Verhältnis des ganzen Solls.
+// zählt der Rest in dessen Verhältnis, darüber im Verhältnis des ganzen Solls, beides höchstens im Verhältnis des höchsten
+// Monats: Die Gutschrift drückt das Brutto des Solls, nicht seine Steuer (309,31 / 1.479,71 = 20,9 % über jedem Monat).
 // Erwartet mit Januar: erfasst 1.551,51 € mit 222,92 € Steuer (mehr als das Soll von 1.479,71 €, also kein offenes Soll), der
-// Rest von 8.448,49 € im Verhältnis des ganzen Solls (309,31 / 1.479,71): 1.766,02 €. Steuer 1.988,94 €, Netto 8.011,06 €.
-const M1_NET = 801106
+// Rest von 8.448,49 € im Verhältnis des August (73,51 / 460,40): 1.348,93 €. Steuer 1.571,85 €, Netto 8.428,15 €.
+const M1_NET = 842815
 const M1_STEPS = [{ from: '2024-01', monthlyCents: 15539 }, { from: '2025-02', monthlyCents: -15324 }, { from: '2025-08', monthlyCents: 38689 }]
 const M1_VAT: TenancyVatStep[] = [
   { from: '2024-01', treatment: 'exempt', onTop: 'no', optedAreaM2: null, endReason: null, consentOn: null },
@@ -469,6 +493,10 @@ test('#935: Korrektur weit über dem Soll mit Gutschrift in steuerfreien Monaten
     assert.ok(p.vatCents >= 0 && p.vatCents <= p.grossCents && p.netCents >= 0, JSON.stringify(p))
   }
   const fromJanuary = correctionCase({ vat: M1_VAT, prepayments: M1_STEPS, ledgerFrom: 1, shopPayments: [['2025-01-03', 15539], ...M1_PAYMENTS], override: 1000000 })
+  // Der Rest nach dem Erfassten (1.551,51 € mit 222,92 €) trägt höchstens das Verhältnis eines Monats zuzüglich 19 %, also
+  // 19/119; der Monat selbst ist je Cent gerundet (73,51 € auf 460,40 €), auf 8.448,49 € sind das bis zu 2 Cent mehr.
+  const restVat = fromJanuary.c.prepayment.vatCents - 22292
+  assert.ok(restVat * 119 <= (1000000 - 155151) * 19 + 2 * 119, `Steuer des Rests ${restVat} über 19/119`)
   assert.deepEqual(fromJanuary.c.prepayment, { grossCents: 1000000, netCents: M1_NET, vatCents: 1000000 - M1_NET, invoiced: true, openGrossCents: 0, openVatCents: 0 })
 })
 

@@ -12578,12 +12578,20 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     let negGross = 0
     let negVat = 0
     const ratios = new Set<string>()
+    // `capVat`/`capGross`: das höchste Verhältnis Steuer/Brutto eines Monats und Bestandteils mit Soll über 0 (Durchsicht #935).
+    let capVat = 0
+    let capGross = 1
     for (const m of periodMonths(period)) {
       const v = vatMonthOf(t, m)
       const sv = monthSollWithVat(t, m, v)
       for (const c of components(m)) {
         if (taxed(m)) sollVat += sv.vat[c]
         if (sv.gross[c] !== 0) ratios.add(v !== null && taxed(m) ? `${v.rate}|${v.share}` : 'ohne')
+        const cv = taxed(m) ? sv.vat[c] : 0
+        if (sv.gross[c] > 0 && cv * capGross > capVat * sv.gross[c]) {
+          capVat = cv
+          capGross = sv.gross[c]
+        }
         if (sv.gross[c] < 0 && compareText(m, ledgerFrom) >= 0) {
           negGross -= sv.gross[c]
           if (taxed(m)) negVat -= sv.vat[c]
@@ -12668,11 +12676,26 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       //   des Objekts erst nach dem Zeitraum, sind alle Monate angenommen (Durchsicht #935, S2). Sonst zählt er bis zum
       //   offenen Soll in dessen Verhältnis, darüber im Verhältnis des ganzen Solls (M1: mit einer Gutschrift in steuerfreien
       //   Monaten liegt das Verhältnis des offenen Solls über 1, auf den ganzen Rest angewandt ergab es mehr Steuer als Brutto).
+      //   Jedes dieser Verhältnisse ist auf 0 bis das höchste eines Monats gedeckelt (`atRatio`).
       // - Die Steuer hat das Vorzeichen des Brutto und ist dem Betrag nach höchstens das Brutto; eine Korrektur über 0,00 € hat
       //   keine (S1).
+      // Ein Betrag in einem Verhältnis Steuer/Brutto, nach unten auf 0 und nach oben auf das höchste eines Monats gedeckelt: Eine
+      // Gutschrift in steuerfreien Monaten drückt das Brutto eines Solls, nicht seine Steuer, und hob das Verhältnis sonst über
+      // jeden Monat (M1: 309,31 / 1.479,71 = 20,9 % statt höchstens 19/119).
+      const atRatio = (cents: number, vat: number, gross: number): number => {
+        if (gross === 0) return 0
+        let num = gross < 0 ? -vat : vat
+        let den = Math.abs(gross)
+        if (num <= 0) return 0
+        if (num * capGross > capVat * den) {
+          num = capVat
+          den = capGross
+        }
+        return roundVat((cents * num) / den)
+      }
       let vatCents = 0
       if (ratios.size <= 1 && total > 0 && st.prepaymentCents >= total) {
-        vatCents = sollVat + roundVat(((st.prepaymentCents - total) * sollVat) / total)
+        vatCents = sollVat + atRatio(st.prepaymentCents - total, sollVat, total)
       } else if (st.prepaymentCents > 0) {
         let rest = st.prepaymentCents
         for (const p of paidParts) {
@@ -12691,15 +12714,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           rest -= take
         }
         if (rest > 0 && assumedGross > 0) {
-          vatCents += roundVat((rest * assumedVat) / assumedGross)
+          vatCents += atRatio(rest, assumedVat, assumedGross)
         } else if (rest > 0) {
           const openGross = total - paidGross
           const inOpen = openGross > 0 ? Math.min(rest, openGross) : 0
-          if (inOpen > 0) vatCents += roundVat((inOpen * (sollVat - paidVat)) / openGross)
-          if (rest > inOpen && total > 0) vatCents += roundVat(((rest - inOpen) * sollVat) / total)
+          if (inOpen > 0) vatCents += atRatio(inOpen, sollVat - paidVat, openGross)
+          if (rest > inOpen && total > 0) vatCents += atRatio(rest - inOpen, sollVat, total)
         }
       }
-      if (st.prepaymentCents < 0) vatCents = total > 0 ? roundVat((st.prepaymentCents * sollVat) / total) : 0
+      if (st.prepaymentCents < 0) vatCents = total > 0 ? atRatio(st.prepaymentCents, sollVat, total) : 0
       vatCents = st.prepaymentCents >= 0 ? Math.min(Math.max(vatCents, 0), st.prepaymentCents) : Math.max(Math.min(vatCents, 0), st.prepaymentCents)
       prepaid = { grossCents: st.prepaymentCents, vatCents }
     } else {
