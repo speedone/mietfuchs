@@ -47,6 +47,8 @@ import type {
   TaxReport,
   TaxReceived,
   TaxReceivedTenancy,
+  TaxVatParts,
+  TaxVatSoll,
   TaxReceivedUnit,
   FuelDeliveryLine,
   HeatingTarget,
@@ -2176,6 +2178,10 @@ function januaryDueInWindow(t: SnapshotTenancy, year: number, rule: RentDueRule,
   return true
 }
 
+const emptyVatParts = (): TaxVatParts => ({
+  rentCents: 0, inclusiveRentCents: 0, parkingCents: 0, allocationsCents: 0, flatRateCents: 0, settlementCents: 0, formerYearsCents: 0, formerYearsAllocationsCents: 0,
+})
+
 const emptyTenancyReceived = (): Omit<TaxReceivedTenancy, 'tenancyId' | 'unitId' | 'tenantName' | 'unitName' | 'start' | 'end' | 'relative'> => ({
   rentCents: 0, inclusiveRentCents: 0, allocationsCents: 0, settlementCents: 0, formerYearsCents: 0, unallocatedCents: 0, forwardCents: 0,
   flatRateCents: 0, fromPreviousCents: 0,
@@ -2251,6 +2257,7 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
     // Bucht Cent und Steuer eines Teils zusammen: Die Steuer zählt genau dort, wo der Teil als Einnahme dieses Jahres
     // zählt (Nachprüfung N1), nie verschoben, außerhalb des Jahres oder ohne Forderung.
     let movedIn = false
+    const vatParts: TaxVatParts = emptyVatParts()
     const book = (s: AllocationSlice, b: SliceBooking): void => {
       if (b.bucket === 'skip') return
       if (b.fromPrevious) {
@@ -2272,7 +2279,21 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
         return
       }
       const v = vats?.get(s)
-      if (vatSink && v) vatSink.set(t.id, (vatSink.get(t.id) ?? 0) + v)
+      if (vatSink && v) {
+        vatSink.set(t.id, (vatSink.get(t.id) ?? 0) + v)
+        // #884: dieselbe Steuer je Zeile, damit die Anlage V die Zeilen ohne sie zeigen kann.
+        if (b.bucket === 'formerYears') {
+          vatParts.formerYearsCents += v
+          if (isAllocation(s.component)) vatParts.formerYearsAllocationsCents += v
+        } else if (isAllocation(s.component)) {
+          vatParts.allocationsCents += v
+          if (s.component === 'flatRate') vatParts.flatRateCents += v
+        } else {
+          vatParts.rentCents += v
+          if (s.component === 'parkingRent') vatParts.parkingCents += v
+          else if (isInclusive) vatParts.inclusiveRentCents += v
+        }
+      }
       if (b.bucket === 'formerYears') {
         row.formerYearsCents += s.cents
         if (isAllocation(s.component)) out.formerYearsAllocationsCents += s.cents
@@ -2302,7 +2323,8 @@ function receivedIncome({ snapshot, year, inclusive, shortDays, holidaysChecked 
     const relative = overlaps
       ? relativeForHousing(t, yFrom, yTo)
       : relativeForHousing(t, t.start, t.end ?? (compareText(yTo, t.start) >= 0 ? yTo : t.start))
-    out.byTenancy.push({ tenancyId: t.id, unitId: t.unitId, tenantName: t.tenantName, unitName: unitById.get(t.unitId)?.name ?? '-', start: t.start, end: t.end, relative, ...row })
+    const withVat = vatParts.rentCents !== 0 || vatParts.allocationsCents !== 0 || vatParts.formerYearsCents !== 0
+    out.byTenancy.push({ tenancyId: t.id, unitId: t.unitId, tenantName: t.tenantName, unitName: unitById.get(t.unitId)?.name ?? '-', start: t.start, end: t.end, relative, ...row, ...(withVat ? { vat: vatParts } : {}) })
   }
   // Eine Mietzahlung an ein Mietverhältnis, das der Schnappschuss nicht führt, gibt es nach `snapshotFor` nicht; geschähe
   // es doch, zählt sie ohne Forderung, damit die Summe `paidCents` bleibt. Sie steht in keiner Zeile je Mietverhältnis.
@@ -2501,6 +2523,10 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
       if (m && isInclusiveModel(m)) received.relatives.sollInclusiveRentCents += r.baseRentYearCents
       received.relatives.sollAllocationsCents += r.prepaymentYearCents + (r.heatingPrepaymentYearCents ?? 0) + r.flatRateYearCents
       received.relatives.sollFlatRateCents += r.flatRateYearCents
+    })
+    withVatLines(received, ledger.rows, tenancyById, year, options.settlementVat, (t) => relativeForHousing(t, calendar.from, calendar.to), (i) => {
+      const m = models[i]
+      return m !== undefined && isInclusiveModel(m)
     })
   }
 
@@ -3192,6 +3218,55 @@ export function taxPartsFor(source: Parameters<typeof snapshotFor>[0], propertyI
     })
   })
   return [...parts, ...separate]
+}
+
+// Die vereinnahmte Umsatzsteuer als eigene Einnahme (#884; Anlage V 2025, Zeile 27 „Vereinnahmte Umsatzsteuer“, die Mieten
+// laut Vordruck „ohne Umsatzsteuer“). Die Steuer der Tilgung je Zeile setzt `receivedIncome`; hier kommt die Steuer der
+// Zahlungen aus der Abrechnung dazu (`settlementVat`, dieselbe wie in `vatNotYet`, Zeile 21 bzw. 23) und die Steuer im Soll
+// je Bestandteil, aus derselben Forderung wie `sollVatCents` des Mietkontos (`claimSollWithVat`, `vatLedgerOf`), damit
+// Σ = `sollVatCents`. Ohne Steuerstaffel fehlen beide Felder, und keine Zahl ändert sich.
+// Rechtsgrundlage: § 11 Abs. 1 Satz 1 EStG (Zufluss) und H 9b EStH (vereinnahmte Umsatzsteuer gehört im Zeitpunkt der
+// Vereinnahmung zu den Einnahmen); Fundstellen bei `vatIncomeText` in client/src/taxView.ts.
+function withVatLines(
+  received: TaxReceived, rows: readonly RentLedgerRow[], tenancyById: ReadonlyMap<string, SnapshotTenancy>, year: number,
+  settlementVat: ReadonlyMap<string, number> | undefined, relative: (t: SnapshotTenancy) => boolean, inclusive: (row: number) => boolean,
+): void {
+  for (const b of received.byTenancy) {
+    const v = settlementVat?.get(b.tenancyId) ?? 0
+    if (v !== 0) b.vat = { ...(b.vat ?? emptyVatParts()), settlementCents: v }
+  }
+  const soll: TaxVatSoll = {
+    rentCents: 0, inclusiveRentCents: 0, parkingCents: 0, allocationsCents: 0, flatRateCents: 0,
+    relativesRentCents: 0, relativesInclusiveRentCents: 0, relativesAllocationsCents: 0, relativesFlatRateCents: 0,
+  }
+  rows.forEach((r, i) => {
+    const t = tenancyById.get(r.tenancyId)
+    if (t === undefined || r.sollVatCents === undefined || !t.vatMonths || t.vatMonths.length === 0) return
+    const sollOf = claimSollWithVat(t)
+    const withHeating = Array.isArray(t.heatingPrepayments) && t.heatingPrepayments.length > 0
+    const sum = { baseRent: 0, parkingRent: 0, prepayment: 0, flatRate: 0 }
+    for (const mo of r.months) {
+      const v = sollOf(`${year}-${String(mo.month).padStart(2, '0')}`).vat
+      sum.baseRent += v.baseRent
+      sum.parkingRent += v.parkingRent
+      sum.prepayment += v.prepayment + (withHeating ? v.heatingPrepayment : 0)
+      sum.flatRate += v.flatRate
+    }
+    const isInclusive = inclusive(i)
+    if (relative(t)) {
+      soll.relativesRentCents += sum.baseRent + sum.parkingRent
+      if (isInclusive) soll.relativesInclusiveRentCents += sum.baseRent
+      soll.relativesAllocationsCents += sum.prepayment + sum.flatRate
+      soll.relativesFlatRateCents += sum.flatRate
+    } else {
+      soll.rentCents += sum.baseRent + sum.parkingRent
+      if (isInclusive) soll.inclusiveRentCents += sum.baseRent
+      soll.parkingCents += sum.parkingRent
+      soll.allocationsCents += sum.prepayment + sum.flatRate
+      soll.flatRateCents += sum.flatRate
+    }
+  })
+  if (Object.values(soll).some((c) => c !== 0)) received.vatSoll = soll
 }
 
 // `parts`: die Teile aus `taxPartsFor`, wenn der Aufrufer sie ohnehin braucht (das Steuer-ZIP wählt mit denselben

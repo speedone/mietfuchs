@@ -1,6 +1,6 @@
 // Die Einnahmentabelle der Steuerübersicht nach Zeilen der Anlage V (#312 PR 3) und die Sätze ihrer Hinweise.
 import { describe, expect, test } from 'vitest'
-import type { TaxReceived, TaxReceivedTenancy, TaxReport } from './types'
+import type { TaxReceived, TaxReceivedTenancy, TaxReport, TaxVatParts, TaxVatSoll } from './types'
 import { formerYearsText, incomeTable, lateDecemberText, oldLeaseForwardText, possibleDepositText, turnOfYearLines, unallocatedText, unitRows } from './taxIncome'
 import { incomeCentsFor, surplusCentsFor, taxHints } from './taxView'
 import { fmtEuro } from './api'
@@ -287,4 +287,48 @@ test('#829: der Stellplatz als eigener Posten steht als „davon“ unter 15/18,
   // An Angehörige vermietet: deren Stellplatz zählt in Zeile 19, nicht im „davon“ unter 15/18; das Soll der übrigen ist unbekannt.
   const rel = incomeTable(report({ parkingRentSollCents: 63000, received: received([t, tenancy({ tenancyId: 't2', relative: true, rentCents: 100000, parkingCents: 5000 })]) }))
   expect(rel.rows.find((r) => r.key === 'parking')).toMatchObject({ paidCents: 63000, sollCents: null })
+})
+
+// #884: Mit Option zur Umsatzsteuer steht die vereinnahmte Umsatzsteuer als eigene Einnahme (Vordruck 2025: Zeile 27,
+// Kennzahl 09), Mieten und Umlagen darüber ohne sie (Vordruck: „ohne Umlagen / ohne Umsatzsteuer“). Zeile 32 bleibt.
+describe('#884: Zeile „Vereinnahmte Umsatzsteuer“', () => {
+  const vat = (over: Partial<TaxVatParts>): TaxVatParts => ({ rentCents: 0, inclusiveRentCents: 0, parkingCents: 0, allocationsCents: 0, flatRateCents: 0, settlementCents: 0, formerYearsCents: 0, formerYearsAllocationsCents: 0, ...over })
+  const vatSoll = (over: Partial<TaxVatSoll>): TaxVatSoll => ({ rentCents: 0, inclusiveRentCents: 0, parkingCents: 0, allocationsCents: 0, flatRateCents: 0, relativesRentCents: 0, relativesInclusiveRentCents: 0, relativesAllocationsCents: 0, relativesFlatRateCents: 0, ...over })
+  // Laden: Kaltmiete 1.500,00 + 285,00, Vorauszahlung 200,00 + 38,00, zwölf Monate; 119,00 Nachzahlung mit 19,00 Steuer.
+  const laden = tenancy({
+    rentCents: 12 * 178500, allocationsCents: 12 * 23800, settlementCents: 11900,
+    vat: vat({ rentCents: 12 * 28500, allocationsCents: 12 * 3800, settlementCents: 1900 }),
+  })
+  const r = report({
+    baseRentSollCents: 12 * 178500, prepaymentSollCents: 12 * 23800, sollCents: 12 * 202300, paidCents: 12 * 202300 + 11900, settlementBackPaymentsCents: 11900,
+    received: received([laden], { vatSoll: vatSoll({ rentCents: 12 * 28500, allocationsCents: 12 * 3800 }) }),
+  })
+
+  test('ganzjährig: eigene Zeile mit Ist und Soll, die übrigen ohne Steuer, Summe unverändert', () => {
+    const t = incomeTable(r)
+    expect(row(t, 'vat')).toMatchObject({ label: 'Vereinnahmte Umsatzsteuer', line: '27', code: '09', paidCents: 12 * 32300 + 1900, sollCents: 12 * 32300, sub: false })
+    expect(row(t, 'homes')).toMatchObject({ paidCents: 12 * 150000, sollCents: 12 * 150000 })
+    expect(row(t, 'allocations')).toMatchObject({ paidCents: 12 * 20000, sollCents: 12 * 20000 })
+    expect(row(t, 'settlement')).toMatchObject({ paidCents: 10000 })
+    expect(t.paidTotalCents).toBe(12 * 202300 + 11900)
+    expect(t.sollTotalCents).toBe(12 * 202300)
+    expect(t.rows.filter((x) => !x.sub).reduce((a, x) => a + (x.paidCents ?? 0), 0)).toBe(t.paidTotalCents)
+    expect(t.rows.filter((x) => !x.sub).reduce((a, x) => a + (x.sollCents ?? 0), 0)).toBe(t.sollTotalCents)
+    // Die Zeile steht nach den Mieten früherer Jahre (Reihenfolge des Vordrucks)
+    expect(t.rows.at(-1)?.key).toBe('vat')
+  })
+
+  test('Jahr ohne gelesenen Vordruck: Zeile ohne Nummer', () => {
+    expect(row(incomeTable({ ...r, year: 2026 }), 'vat')).toMatchObject({ line: null, code: null })
+  })
+
+  test('ohne Umsatzsteuer keine Zeile', () => {
+    const t = incomeTable(report({ received: received([tenancy({ rentCents: 720000, allocationsCents: 240000 })]) }))
+    expect(row(t, 'vat')).toBeUndefined()
+  })
+
+  test('Zeilen 13/14 je Wohnung ohne Umsatzsteuer', () => {
+    const rr = received([laden], { byUnit: [{ unitId: 'u1', unitName: 'EG', areaM2: 100, rentCents: 12 * 178500, allocationsCents: 12 * 23800, settlementCents: 11900, formerYearsCents: 0 }] })
+    expect(unitRows(report({ received: rr }))).toEqual([{ unitId: 'u1', unitName: 'EG', areaM2: 100, rentCents: 12 * 150000, relative: false }])
+  })
 })

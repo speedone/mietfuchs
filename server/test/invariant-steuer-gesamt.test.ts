@@ -96,7 +96,8 @@ const sumsOf = (r: TaxReport): TaxOverviewSums => {
 // Feld für Feld summiert, die Zeilen ebenso.
 const addSums = (a: TaxOverviewSums, b: TaxOverviewSums): TaxOverviewSums => {
   const lines = { ...a.incomeLines }
-  for (const k of Object.keys(lines) as (keyof typeof lines)[]) lines[k] += b.incomeLines[k]
+  // `vat` (#884) nur, wo ein Objekt Umsatzsteuer vereinnahmt hat.
+  for (const k of new Set([...Object.keys(lines), ...Object.keys(b.incomeLines)]) as Set<keyof typeof lines>) lines[k] = (lines[k] ?? 0) + (b.incomeLines[k] ?? 0)
   const out = { ...a, incomeLines: lines }
   for (const k of Object.keys(out) as (keyof TaxOverviewSums)[]) if (k !== 'incomeLines') out[k] = a[k] + b[k]
   return out

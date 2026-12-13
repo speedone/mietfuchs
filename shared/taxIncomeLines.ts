@@ -20,14 +20,21 @@ export type TenancyIncome = {
   fromPreviousCents: number // darin aus dem Vorjahr nach der Zehn-Tage-Regel
   forwardCents: number // nicht darin: zählt nach der Zehn-Tage-Regel im Folgejahr
   paidInYearCents: number // nach Datum im Jahr gezahlt (Kontoauszug) = total − fromPrevious + forward
+  // Vereinnahmte Umsatzsteuer (#884, Zeile 27 im Vordruck 2025), nur mit Steuerstaffel. Dann stehen Miete, Umlagen,
+  // Abrechnung und frühere Jahre oben ohne sie, und `totalCents` ist die Summe einschließlich der Steuer.
+  vatCents?: number
 }
 
 export function tenancyIncome(t: Omit<TaxReceivedTenancy, 'tenancyId' | 'unitId' | 'tenantName' | 'unitName' | 'start' | 'end' | 'relative'>): TenancyIncome {
   const totalCents = t.rentCents + t.allocationsCents + t.settlementCents + t.formerYearsCents
+  // #884: die Steuer aus ihren Zeilen (und den „davon“-Teilen) in die eigene.
+  const v = t.vat
   return {
-    rentCents: t.rentCents, inclusiveRentCents: t.inclusiveRentCents, unallocatedCents: t.unallocatedCents,
-    allocationsCents: t.allocationsCents, flatRateCents: t.flatRateCents, settlementCents: t.settlementCents, formerYearsCents: t.formerYearsCents,
+    rentCents: t.rentCents - (v?.rentCents ?? 0), inclusiveRentCents: t.inclusiveRentCents - (v?.inclusiveRentCents ?? 0), unallocatedCents: t.unallocatedCents,
+    allocationsCents: t.allocationsCents - (v?.allocationsCents ?? 0), flatRateCents: t.flatRateCents - (v?.flatRateCents ?? 0),
+    settlementCents: t.settlementCents - (v?.settlementCents ?? 0), formerYearsCents: t.formerYearsCents - (v?.formerYearsCents ?? 0),
     totalCents, fromPreviousCents: t.fromPreviousCents, forwardCents: t.forwardCents, paidInYearCents: totalCents - t.fromPreviousCents + t.forwardCents,
+    ...(v ? { vatCents: v.rentCents + v.allocationsCents + v.settlementCents + v.formerYearsCents } : {}),
   }
 }
 
@@ -55,6 +62,8 @@ export type IncomeLineAmounts = {
   settlement: number
   relativesAllocations: number; relativesSettlement: number
   formerYears: number; formerYearsAllocations: number
+  // Vereinnahmte Umsatzsteuer (#884), nur mit Steuerstaffel; die Zeilen oben dann ohne sie.
+  vat?: number
   totalCents: number
 }
 
@@ -63,7 +72,7 @@ export function incomeLines(report: Pick<TaxReport, 'income'>): IncomeLineAmount
   if (!r) return null
   const out: IncomeLineAmounts = {
     homes: 0, inclusive: 0, unallocated: 0, relatives: 0, allocations: 0, flatRate: 0, settlement: 0,
-    relativesAllocations: 0, relativesSettlement: 0, formerYears: 0, formerYearsAllocations: r.formerYearsAllocationsCents, totalCents: 0,
+    relativesAllocations: 0, relativesSettlement: 0, formerYears: 0, formerYearsAllocations: r.formerYearsAllocationsCents - r.byTenancy.reduce((a, t) => a + (t.vat?.formerYearsAllocationsCents ?? 0), 0), totalCents: 0,
   }
   const rows: { relative: boolean; x: TenancyIncome }[] = r.byTenancy.map((t) => ({ relative: t.relative, x: tenancyIncome(t) }))
   const rest = unassignedIncome(report)
@@ -82,6 +91,7 @@ export function incomeLines(report: Pick<TaxReport, 'income'>): IncomeLineAmount
       out.settlement += x.settlementCents
     }
     out.formerYears += x.formerYearsCents
+    if (x.vatCents !== undefined) out.vat = (out.vat ?? 0) + x.vatCents
     out.totalCents += x.totalCents
   }
   return out
@@ -91,5 +101,5 @@ export function incomeLines(report: Pick<TaxReport, 'income'>): IncomeLineAmount
 // Angehörigen steckt in ihrer Zeile 19. Eine eigene Funktion statt eines Felds von `IncomeLineAmounts`, damit die
 // Gesamtsicht über alle Objekte (taxOverview.ts) unverändert bleibt. 0 ohne `received` oder ohne Stellplatz.
 export function parkingIncome(report: Pick<TaxReport, 'income'>): number {
-  return (report.income.received?.byTenancy ?? []).filter((t) => !t.relative).reduce((a, t) => a + (t.parkingCents ?? 0), 0)
+  return (report.income.received?.byTenancy ?? []).filter((t) => !t.relative).reduce((a, t) => a + (t.parkingCents ?? 0) - (t.vat?.parkingCents ?? 0), 0)
 }

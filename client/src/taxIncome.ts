@@ -28,7 +28,7 @@ export const OLD_LEASE_UNTIL = germanDate(bgbRentDueAtStart.versions.find((v) =>
 
 export type IncomeRowKey =
   | 'homes' | 'inclusive' | 'unallocated' | 'parking' | 'relatives' | 'allocations' | 'flatRate'
-  | 'settlement' | 'relativesAllocations' | 'relativesSettlement' | 'formerYears' | 'formerYearsAllocations'
+  | 'settlement' | 'relativesAllocations' | 'relativesSettlement' | 'formerYears' | 'formerYearsAllocations' | 'vat'
 
 export type IncomeRow = {
   key: IncomeRowKey
@@ -73,31 +73,36 @@ export function incomeTable(report: TaxReport): IncomeTable {
   const settlement = inc.settlementBackPaymentsCents - inc.settlementRefundsCents
   // Das Soll der Angehörigen vom Server (Durchsicht S4): 15/18 und 20 zeigen das Soll der übrigen.
   const S = r?.relatives ?? { sollRentCents: 0, sollInclusiveRentCents: 0, sollAllocationsCents: 0, sollFlatRateCents: 0 }
+  // #884: die Umsatzsteuer im Soll, aus den Zeilen des Solls in die eigene; ohne Steuerstaffel überall 0.
+  const V = r?.vatSoll
+  const vatSollCents = V ? V.rentCents + V.allocationsCents + V.relativesRentCents + V.relativesAllocationsCents : 0
   const make = (key: IncomeRowKey, label: string, paidCents: number | null, sollCents: number | null, sub: boolean, ls: (Line | undefined)[] = []): IncomeRow => ({
     key, label, paidCents, sollCents, sub, line: ls.length > 0 ? lineText(...ls) : null, code: ls.length > 0 ? codeText(...ls) : null,
   })
   const rows: IncomeRow[] = [
-    make('homes', 'Mieteinnahmen ohne Umlagen', L ? L.homes : null, inc.baseRentSollCents - S.sollRentCents, false, [i?.homes, i?.otherRooms]),
-    make('inclusive', 'davon Inklusivmieten (Nebenkosten eingeschlossen)', L ? L.inclusive : null, inc.inclusiveRentSollCents - S.sollInclusiveRentCents, true),
+    make('homes', 'Mieteinnahmen ohne Umlagen', L ? L.homes : null, inc.baseRentSollCents - S.sollRentCents - (V?.rentCents ?? 0), false, [i?.homes, i?.otherRooms]),
+    make('inclusive', 'davon Inklusivmieten (Nebenkosten eingeschlossen)', L ? L.inclusive : null, inc.inclusiveRentSollCents - S.sollInclusiveRentCents - (V?.inclusiveRentCents ?? 0), true),
     make('unallocated', 'davon ohne vereinbarte Miete (Überzahlung)', L ? L.unallocated : null, null, true),
     // #829: Mit Angehörigen ist das Soll der übrigen ohne deren Stellplatz nicht bekannt.
-    make('parking', 'davon Stellplätze (eigener Posten)', L ? parkingIncome(report) : null, rel ? null : inc.parkingRentSollCents ?? 0, true),
+    make('parking', 'davon Stellplätze (eigener Posten)', L ? parkingIncome(report) : null, rel ? null : (inc.parkingRentSollCents ?? 0) - (V?.parkingCents ?? 0), true),
   ]
-  if (rel) rows.push(make('relatives', 'Mieteinnahmen ohne Umlagen, an Angehörige vermietet', L ? L.relatives : null, S.sollRentCents, false, [i?.relatives]))
+  if (rel) rows.push(make('relatives', 'Mieteinnahmen ohne Umlagen, an Angehörige vermietet', L ? L.relatives : null, S.sollRentCents - (V?.relativesRentCents ?? 0), false, [i?.relatives]))
   rows.push(
-    make('allocations', 'Umlagen: laufende Vorauszahlungen und Pauschalen', L ? L.allocations : null, inc.prepaymentSollCents + inc.flatRateSollCents - S.sollAllocationsCents, false, [i?.allocations]),
-    make('flatRate', 'davon Betriebskostenpauschalen', L ? L.flatRate : null, inc.flatRateSollCents - S.sollFlatRateCents, true),
+    make('allocations', 'Umlagen: laufende Vorauszahlungen und Pauschalen', L ? L.allocations : null, inc.prepaymentSollCents + inc.flatRateSollCents - S.sollAllocationsCents - (V?.allocationsCents ?? 0), false, [i?.allocations]),
+    make('flatRate', 'davon Betriebskostenpauschalen', L ? L.flatRate : null, inc.flatRateSollCents - S.sollFlatRateCents - (V?.flatRateCents ?? 0), true),
     make('settlement', 'Nachzahlungen minus erstattete Guthaben aus der Abrechnung', L ? L.settlement : settlement, null, false, [i?.settlement]),
   )
   if (rel) {
     rows.push(
-      make('relativesAllocations', 'Umlagen, an Angehörige vermietet', L ? L.relativesAllocations : null, S.sollAllocationsCents, false, [i?.relativesAllocations]),
+      make('relativesAllocations', 'Umlagen, an Angehörige vermietet', L ? L.relativesAllocations : null, S.sollAllocationsCents - (V?.relativesAllocationsCents ?? 0), false, [i?.relativesAllocations]),
       make('relativesSettlement', 'Nachzahlungen minus Guthaben, an Angehörige vermietet', L ? L.relativesSettlement : null, null, false, [i?.relativesSettlement]),
     )
   }
   rows.push(
     make('formerYears', 'Mieten für frühere Jahre', L ? L.formerYears : null, null, false, [i?.formerYears]),
     make('formerYearsAllocations', 'davon Umlagen', L ? L.formerYearsAllocations : null, null, true),
+    // #884: Zeile 27, nach dem Vordruck hinter den Mieten früherer Jahre (Zeilen 25, 26). Nur mit Umsatzsteuer.
+    make('vat', 'Vereinnahmte Umsatzsteuer', L ? L.vat ?? 0 : null, vatSollCents, false, [i?.vat]),
   )
   // Zeilen mit 0 € (oder ohne Wert) in beiden Spalten entfallen, außer 15/18 und 20; mit Angehörigen bleiben 19 und 22.
   // Zeile 21 steht, sobald es eine Nachzahlung oder Erstattung gibt, auch wenn sie sich zu 0 aufheben (K5).
@@ -121,8 +126,10 @@ export type UnitIncomeRow = { unitId: string; unitName: string; areaM2: number |
 export function unitRows(report: Pick<TaxReport, 'income'>): UnitIncomeRow[] {
   const r = report.income.received
   if (!r) return []
+  // #884: die Miete ohne Umsatzsteuer, wie in Zeile 15/18.
+  const vatOf = (unitId: string): number => r.byTenancy.filter((t) => t.unitId === unitId).reduce((a, t) => a + (t.vat?.rentCents ?? 0), 0)
   return r.byUnit.map((u) => ({
-    unitId: u.unitId, unitName: u.unitName, areaM2: u.areaM2, rentCents: u.rentCents,
+    unitId: u.unitId, unitName: u.unitName, areaM2: u.areaM2, rentCents: u.rentCents - vatOf(u.unitId),
     relative: r.byTenancy.some((t) => t.unitId === u.unitId && t.relative),
   }))
 }

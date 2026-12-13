@@ -8,6 +8,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
+- Steuer (Anlage V) mit Umsatzsteuer ([#884](https://github.com/speedone/mietfuchs/issues/884)): Bei Vermietung mit
+  Option zur Umsatzsteuer steht die im Jahr vereinnahmte Umsatzsteuer jetzt als eigene Zeile „Vereinnahmte
+  Umsatzsteuer“ der Einnahmen (2025: Zeile 27), Mieten, Umlagen, Nachzahlungen und Mieten früherer Jahre ohne sie, im
+  Ist und im Soll; die Summe der Einnahmen bleibt gleich. Einnahmen.csv im Steuer-ZIP hat dann eine eigene Spalte. Der
+  Hinweis nennt, was Mietfuchs nicht kennt: vom Finanzamt erstattete und an das Finanzamt gezahlte Umsatzsteuer und die
+  abziehbare Vorsteuer in den Werbungskosten. Ohne Umsatzsteuer ändert sich nichts.
 - Mietverhältnis bei Einheiten anderer Art ([#881](https://github.com/speedone/mietfuchs/issues/881),
   [#882](https://github.com/speedone/mietfuchs/issues/882)): Das Feld „Wohnung“, seine Meldung, die Rückfrage zur
   Überschneidung, der Satz zu den Dokumenten beim Löschen und die Akte nennen die Einheit nach ihrer Art am Einzug

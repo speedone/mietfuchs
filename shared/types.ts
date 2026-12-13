@@ -2490,6 +2490,9 @@ export type TaxReceived = {
   // das Soll derselben Mietverhältnisse (aus dem Mietkonto, Angehörige wie Kennzahl 62), damit die Seite die Zeilen der
   // übrigen Mietverhältnisse samt Soll ohne die Angehörigen zeigen kann (Durchsicht von #312 PR 3, S4).
   relatives: TaxReceivedRelatives
+  // Die Umsatzsteuer im Soll des Jahres (#884), getrennt nach Miete ohne Umlagen und Umlagen, die Angehörigen eigens
+  // (wie `relatives`); sie steckt im Soll von `income`. Nur mit Steuerstaffel.
+  vatSoll?: TaxVatSoll
   // Zeile 32: die Summe der Zeilen, `paidCents` − `turnOfYear.forwardCents` + `turnOfYear.fromPreviousCents` (Durchsicht
   // von #312 PR 3, S1: eine Quelle für die maßgebliche Summe).
   totalCents: number
@@ -2517,6 +2520,21 @@ export type TaxReceivedTenancy = {
   // davon Pauschale (in `allocationsCents`); aus dem Vorjahr hierher nach der Zehn-Tage-Regel (in `rentCents`/`allocationsCents`)
   flatRateCents: number; fromPreviousCents: number
   parkingCents?: number // davon Stellplatz als eigener Posten (#829, in `rentCents`), nur wenn es ihn gibt
+  // Die vereinnahmte Umsatzsteuer (#884) je Zeile, enthalten in `rentCents`, `allocationsCents`, `settlementCents` bzw.
+  // `formerYearsCents`; die Anlage V will die Zeilen ohne sie und sie eigens (`incomeLines`). Nur mit Steuerstaffel.
+  vat?: TaxVatParts
+}
+// Die Umsatzsteuer im Soll (#884), je Zeile und „davon“ wie `income` und `relatives`; `parkingCents` nur der übrigen.
+export type TaxVatSoll = {
+  rentCents: number; inclusiveRentCents: number; parkingCents: number; allocationsCents: number; flatRateCents: number
+  relativesRentCents: number; relativesInclusiveRentCents: number; relativesAllocationsCents: number; relativesFlatRateCents: number
+}
+// Die Steuer in den Teilen einer Einnahme, je Zeile und je „davon“ (#884), wie die Felder gleichen Namens.
+export type TaxVatParts = {
+  rentCents: number; inclusiveRentCents: number; parkingCents: number
+  allocationsCents: number; flatRateCents: number
+  settlementCents: number
+  formerYearsCents: number; formerYearsAllocationsCents: number
 }
 
 export type TaxExpenseGroup = {
