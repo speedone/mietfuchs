@@ -23,7 +23,7 @@ import { OVERVIEW_NOTE, overviewMore, overviewView, showsOverview } from '../tax
 import { effectiveLandlord, letterhead } from '../landlord'
 import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
-import { costModelLineTexts, acquisitionRelated, acquisitionRelatedText, acquisitionSumLevel, acquisitionSumText, ACQUISITION_RELATED_MORE, ACQUISITION_RELATED_TITLE, ACQUISITION_SUM_MORE, headerRows, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, operatingPowerBalanceText, prepaymentNote, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, vatNotYetText, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, type Basis, movedInLines, movedInText, movedOutLabels, movedOutLines, unstatedText, type ShiftLine } from '../taxView'
+import { costModelLineTexts, acquisitionRelated, acquisitionRelatedText, acquisitionSumLevel, acquisitionSumText, ACQUISITION_RELATED_MORE, ACQUISITION_RELATED_TITLE, ACQUISITION_SUM_MORE, headerRows, allocationLabel, assignedUnitItems, DEFAULT_BASIS, excludedAreaDifference, incomeCentsFor, keyNotAreaDifference, operatingPowerBalanceText, prepaymentNote, settlementSourcesText, showsSplit, stockCarryNote, surplusCentsFor, taxHints, maintenanceLineText, withdrawalLinesText, usageChangeTouchesWithdrawal, vatIncomeText, withdrawalSuspectDated, ETW_WITHDRAWAL_TEXT, type Basis, movedInLines, movedInText, movedOutLabels, movedOutLines, unstatedText, type ShiftLine } from '../taxView'
 import { StepList } from '../components/CalcSteps'
 import DisclosureButton from '../components/DisclosureButton'
 import Term from '../components/Term'
@@ -94,7 +94,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
     ? Math.round((data.selfUsedAreaM2 / data.totalAreaM2) * 1000) / 10
     : null
   const hints = data ? taxHints(data, basis, property?.kind, property) : []
-  const vatText = data ? vatNotYetText(data, basis) : null
+  const vatText = data ? vatIncomeText(data, basis) : null
   const acquisition = data ? acquisitionRelated(data, property ?? null) : null
   const note = data ? prepaymentNote(data) : null
   const sources = data ? settlementSourcesText(data) : null
@@ -203,8 +203,8 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
                 jeden Vorbehalt zum Steuerberater oder ins Formular. */}
             {/* M8 (#346, Schritt 10): jeder Hinweis als Titel, ein Satz „was tun“ und der Rest unter „Mehr dazu“;
                 im Druck steht der Rest mit da (NoticeBox). */}
-            {/* Umsatzsteuer (#316, S1-6c, Banner vat.not-yet): bis Stufe 2 steckt die Umsatzsteuer in den Einnahmen. */}
-            {vatText && <NoticeBox level="warning" title="Umsatzsteuer in den Einnahmen enthalten" action={vatText} />}
+            {/* Umsatzsteuer (#316, #884): die vereinnahmte steht als eigene Zeile der Einnahmen; der Hinweis nennt, was fehlt. */}
+            {vatText && <NoticeBox level="hint" title="Umsatzsteuer in der Anlage V" action={vatText} />}
             {hints.includes('sollIsNotTaxBasis') && (
               <NoticeBox
                 level="warning"
@@ -1103,7 +1103,7 @@ function ShiftList({ lines }: { lines: ShiftLine[] }) {
 // Die Einnahmen nach Zeilen der Anlage V (#312 PR 3). Zwei Betragsspalten; die der gewählten Grundlage steht vorn und
 // fett, die andere gedämpft „zum Abgleich“. Die Spalte „Zeile“ nur, wenn der Vordruck des Jahres eine Nummer kennt.
 function IncomeTableView({ report, basis }: { report: TaxReport; basis: Basis }) {
-  const t = incomeTable(report)
+  const t = incomeTable(report, basis)
   const cents = (c: number | null) => (c === null ? '–' : fmtEuro(c))
   const cols = basis === 'ist'
     ? [{ key: 'ist', head: 'eingegangen (Ist)', value: (r: { paidCents: number | null }) => r.paidCents, total: t.paidTotalCents, main: true },

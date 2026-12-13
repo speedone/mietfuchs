@@ -19,7 +19,16 @@
 // - 2025: Vordruck „2025AnlV101 – September 2025 –“, Finanzverwaltung NRW,
 //   https://www.finanzamt.nrw.de/dokumente/anlage-v-einkuenfte-aus-vermietungverpachtung-bebauter-grundstuecke-2025, und
 //   Kopie https://www.steuern.de/fileadmin/user_upload/Steuerformulare_2025/Anlage_V_2025_steuern-de.pdf (Seite 1:
-//   Zeilen 4 bis 24; Seite 2: 25 bis 32; Seiten 3 und 4: 55 bis 83), gelesen am 30.10.2026.
+//   Zeilen 4 bis 24; Seite 2: 25 bis 32; Seiten 3 und 4: 55 bis 83), gelesen am 30.10.2026. Für #884 am 13.12.2026 in
+//   derselben Kopie (Kennung „2025AnlV101NET – September 2025 –“) nachgelesen: Seite 2 Zeile 27 „Vereinnahmte
+//   Umsatzsteuer“ (Kennzahl 09), Zeile 28 „Vom Finanzamt erstattete und ggf. verrechnete Umsatzsteuer“ (Kennzahl 10),
+//   Zeile 32 „Summe der Einnahmen aus den Zeilen 15, 18 bis 28 und 31“; Seite 4 Zeile 79 „Nur bei umsatzsteuerpflichtiger
+//   Vermietung: an das Finanzamt gezahlte und ggf. verrechnete Umsatzsteuer“ (Kennzahl 58), Zeilen 80 bis 82 „Sonstige
+//   Kosten“ (direkt, verhältnismäßig, Kennzahl 49 abzugsfähig), Zeile 84 „Nur bei
+//   umsatzsteuerpflichtiger Vermietung: in den Werbungskosten laut Zeile 83 enthaltene abziehbare Vorsteuerbeträge“
+//   (Kennzahl 59). Dazu die Anleitung zur Anlage V 2025 bei ELSTER
+//   (https://www.elster.de/eportal/helpGlobal?themaGlobal=help_est_ufa_12_2025): „Vermieten Sie ein Objekt
+//   umsatzsteuerpflichtig, so tragen Sie bitte in die Zeile 27 die vereinnahmte Umsatzsteuer ein.“
 //
 // In allen drei Jahren Seite 1 gleich (bis #96 als `SETTLEMENT_LINES` in taxView.ts, #280): Zeile 21, Kennzahl 11 „auf
 // die Zeilen 15 und 18 entfallende und im Jahr … erhaltene Nachzahlungen / geleistete Erstattungen (negativen Betrag mit
@@ -53,8 +62,16 @@ export type AnlageVLines = {
     formerYears?: Line
     // Zeile 26: Garagen, Werbeflächen, Grund und Boden; Mietfuchs unterscheidet sie nicht von Wohnungen (#312, E4).
     garages?: Line
+    // Zeilen 27 und 28 (#884): vereinnahmte und vom Finanzamt erstattete Umsatzsteuer.
+    vat?: Line
+    vatRefund?: Line
     total?: number
   }
+  // Nur bei umsatzsteuerpflichtiger Vermietung (#884): Zeile 79 an das Finanzamt gezahlte Umsatzsteuer, Zeile 84 die in den
+  // Werbungskosten enthaltene abziehbare Vorsteuer.
+  // Dazu die sonstigen Kosten 80 bis 82, in die die Vorsteuer aus Anschaffungs- und Herstellungskosten und aus verteiltem
+  // Erhaltungsaufwand gehört (Anleitung 2025 zu den Zeilen 80 bis 82, Durchsicht K1).
+  vatExpenses?: { paid: Line; inputVat: Line; otherCosts?: readonly [80, 82] }
   // Erhaltungsaufwand „einschließlich Entnahmen aus der Erhaltungsrücklage“: 55 direkt, 56 verhältnismäßig; verteilt
   // nach § 82b EStDV 57 bis 60 im ersten Jahr, 61 bis 72 die Anteile aus den Vorjahren (#262).
   maintenance?: {
@@ -103,8 +120,10 @@ const ANLAGE_V: Readonly<Record<number, AnlageVLines>> = {
       perUnit: [13, 14],
       homes: { line: 15, code: 1 }, otherRooms: { line: 18, code: 2 }, relatives: { line: 19, code: 3 }, allocations: { line: 20, code: 4 },
       settlement: { line: 21, code: 11 }, relativesAllocations: { line: 22, code: 5 }, relativesSettlement: { line: 23, code: 12 },
-      notAgreed: { line: 24, code: 13 }, formerYears: { line: 25, code: 6 }, garages: { line: 26, code: 7 }, total: 32,
+      notAgreed: { line: 24, code: 13 }, formerYears: { line: 25, code: 6 }, garages: { line: 26, code: 7 },
+      vat: { line: 27, code: 9 }, vatRefund: { line: 28, code: 10 }, total: 32,
     },
+    vatExpenses: { paid: { line: 79, code: 58 }, inputVat: { line: 84, code: 59 }, otherCosts: [80, 82] },
     maintenance: {
       direct: { line: 55, code: 36 }, proportional: { line: 56, code: 37 },
       spread: { total: 57, direct: 58, proportional: 59, sum: { line: 60, code: 38 } },

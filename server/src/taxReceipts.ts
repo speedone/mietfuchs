@@ -216,12 +216,17 @@ const incomeColumns = (year: number): string[] => [
   'darin aus dem Vorjahr nach der Zehn-Tage-Regel (EUR)', 'nicht darin, zählt im Folgejahr nach der Zehn-Tage-Regel (EUR)',
   `gezahlt ${year} laut Datum, zum Abgleich mit dem Kontoauszug (EUR)`,
 ]
-const incomeAmounts = (x: TenancyIncome): number[] => [
+// #884: Mit Umsatzsteuer stehen die Beträge ohne sie, die vereinnahmte Steuer in einer eigenen Spalte vor der Summe; ohne
+// Umsatzsteuer bleibt die Datei, wie sie war.
+const VAT_COLUMN = 'Vereinnahmte Umsatzsteuer (EUR)'
+const incomeAmounts = (x: TenancyIncome, withVat: boolean): number[] => [
   x.rentCents, x.inclusiveRentCents, x.unallocatedCents, x.allocationsCents, x.flatRateCents, x.settlementCents, x.formerYearsCents,
-  x.totalCents, x.fromPreviousCents, x.forwardCents, x.paidInYearCents,
+  ...(withVat ? [x.vatCents ?? 0] : []), x.totalCents, x.fromPreviousCents, x.forwardCents, x.paidInYearCents,
 ]
 export function incomeCsv(report: Pick<TaxReport, 'year' | 'income'>): string {
-  const columns = incomeColumns(report.year)
+  const withVat = (report.income.received?.byTenancy ?? []).some((t) => t.vat !== undefined)
+  const plain = incomeColumns(report.year)
+  const columns = withVat ? [...plain.slice(0, 7), VAT_COLUMN, ...plain.slice(7)] : plain
   const header = ['Wohnung', 'Mieter', 'Beginn', 'Ende', 'an Angehörige vermietet', ...columns].join(';')
   const sums = columns.map(() => 0)
   const add = (amounts: number[]): string[] => {
@@ -229,9 +234,9 @@ export function incomeCsv(report: Pick<TaxReport, 'year' | 'income'>): string {
     return amounts.map((c) => csvField(euro(c)))
   }
   const lines = (report.income.received?.byTenancy ?? []).map((t) =>
-    [textField(t.unitName), textField(t.tenantName), fmtDay(t.start), t.end ? fmtDay(t.end) : '', t.relative ? 'ja' : 'nein', ...add(incomeAmounts(tenancyIncome(t)))].join(';'))
+    [textField(t.unitName), textField(t.tenantName), fmtDay(t.start), t.end ? fmtDay(t.end) : '', t.relative ? 'ja' : 'nein', ...add(incomeAmounts(tenancyIncome(t), withVat))].join(';'))
   const rest = unassignedIncome(report)
-  if (rest) lines.push(['ohne Mietverhältnis', '', '', '', '', ...add(incomeAmounts(rest))].join(';'))
+  if (rest) lines.push(['ohne Mietverhältnis', '', '', '', '', ...add(incomeAmounts(rest, withVat))].join(';'))
   const total = ['Summe', '', '', '', '', ...sums.map((c) => csvField(euro(c)))].join(';')
   return `\uFEFF${[header, ...lines, total].join('\r\n')}\r\n`
 }

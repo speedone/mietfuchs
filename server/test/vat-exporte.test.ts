@@ -8,10 +8,12 @@ import { caseCOption, VAT_CASE_YEAR } from '../testing/vatCases.ts'
 import { EXPORT_VERSION, settlementExportCsv, settlementExportJson, frozenExportable } from '../src/settlementExport.ts'
 import { OVERVIEW_CSV_HEADER, operatingRows, overviewCsv, overviewOf, overviewPart, frozenOverviewOf } from '../src/tenantOverview.ts'
 import { compareWithFrozen } from '../src/settlementDiff.ts'
+import { incomeCsv } from '../src/taxReceipts.ts'
 import { settlementLedgerOf, settlementVatInYear } from '../src/settlementClaims.ts'
 import type { SnapshotSource } from '../src/snapshot.ts'
 import { stampFrozen } from '../src/frozenStand.ts'
-import type { Statement } from '../../shared/types.ts'
+import type { Statement, TaxVatParts, TaxVatSoll, TenancyVatStep } from '../../shared/types.ts'
+import { incomeLines, parkingIncome, type IncomeLineAmounts } from '../../shared/taxIncomeLines.ts'
 
 const c1 = () => computeSettlement(snapshotOf(caseCOption(), VAT_CASE_YEAR))
 const statementOf = (s: { statements: readonly Statement[] }, id: string): Statement => s.statements.find((st) => st.tenancyId === id) ?? assert.fail(`${id} fehlt`)
@@ -212,4 +214,109 @@ test('M2: Steuer der Abrechnungszahlungen je Jahr aus den Posten (Nachzahlung pl
   ])
   assert.deepEqual([...settlementVatInYear(open, 2026)], [['t-laden', 1900 - 950]])
   assert.deepEqual([...settlementVatInYear(open, 2027)], [])
+})
+
+// #884: Die vereinnahmte Umsatzsteuer steht als eigene Einnahme (Anlage V 2025, Zeile 27 „Vereinnahmte Umsatzsteuer“), die
+// Zeilen der Mieten, Umlagen, Abrechnung und früheren Jahre ohne sie. Die Summe der Einnahmen (Zeile 32) bleibt gleich.
+const ladenRow = (r: ReturnType<typeof taxReport>) => r.income.received?.byTenancy.find((b) => b.tenancyId === 't-laden') ?? assert.fail('keine Zeile des Ladens')
+const parts = (o: Partial<TaxVatParts>): TaxVatParts => ({ rentCents: 0, inclusiveRentCents: 0, parkingCents: 0, allocationsCents: 0, flatRateCents: 0, settlementCents: 0, formerYearsCents: 0, formerYearsAllocationsCents: 0, ...o })
+const soll = (o: Partial<TaxVatSoll>): TaxVatSoll => ({ rentCents: 0, inclusiveRentCents: 0, parkingCents: 0, allocationsCents: 0, flatRateCents: 0, relativesRentCents: 0, relativesInclusiveRentCents: 0, relativesAllocationsCents: 0, relativesFlatRateCents: 0, ...o })
+const lineSum = (l: IncomeLineAmounts) => l.homes + l.relatives + l.allocations + l.settlement + l.relativesAllocations + l.relativesSettlement + l.formerYears + (l.vat ?? 0)
+
+test('#884: Option ganzjährig, die Steuer je Zeile am Mietverhältnis und als eigene Zeile, Zeile 32 unverändert', () => {
+  const report = taxReport(snapshotOf(ladenYear(), 2026))
+  // Kaltmiete 1.500,00 + 285,00, Vorauszahlung 200,00 + 38,00, zwölf Monate
+  assert.deepEqual(ladenRow(report).vat, parts({ rentCents: 12 * 28500, allocationsCents: 12 * 3800 }))
+  const lines = incomeLines(report) ?? assert.fail('ohne Zeilen')
+  assert.equal(lines.vat, 387600)
+  assert.equal(lines.homes, 12 * 150000)
+  assert.equal(lines.allocations, 12 * 20000)
+  assert.equal(lines.totalCents, report.income.received?.totalCents)
+  assert.equal(lineSum(lines), lines.totalCents)
+  // Im Soll: Kaltmiete und Vorauszahlung je mit ihrer Steuer
+  assert.deepEqual(report.income.received?.vatSoll, soll({ rentCents: 12 * 28500, allocationsCents: 12 * 3800 }))
+})
+
+test('#884: Option ab Jahresmitte, Steuer nur aus den Monaten mit Option', () => {
+  const vat: TenancyVatStep[] = [
+    { from: '2020-01', treatment: 'exempt', onTop: 'no', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null },
+    { from: '2026-07', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null },
+  ]
+  const base = caseCOption({ year: 2026, vat })
+  const months = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`)
+  const source: SnapshotSource = {
+    ...base,
+    tenancies: base.tenancies.map((t) => (t.id === 't-laden' ? { ...t, baseRents: [{ from: '2020-01', monthlyCents: 150000 }] } : t)),
+    payments: months.map((m) => ({ id: `p-${m}`, tenancyId: 't-laden', date: `${m}-03`, amountCents: m >= '2026-07' ? 202300 : 170000, kind: 'rent' as const, designatedMonth: m })),
+  }
+  const report = taxReport(snapshotOf(source, 2026))
+  assert.deepEqual(ladenRow(report).vat, parts({ rentCents: 6 * 28500, allocationsCents: 6 * 3800 }))
+  const lines = incomeLines(report) ?? assert.fail('ohne Zeilen')
+  assert.equal(lines.vat, 6 * 32300)
+  assert.equal(lines.homes, 12 * 150000)
+  assert.equal(lineSum(lines), report.income.received?.totalCents)
+  assert.deepEqual(report.income.received?.vatSoll, soll({ rentCents: 6 * 28500, allocationsCents: 6 * 3800 }))
+})
+
+test('#884: Dezember erst im Folgejahr gezahlt, seine Steuer zählt dort (Zufluss) und kommt aus Zeile 25', () => {
+  const source = ladenYear((m) => [{ id: `p-${m}`, tenancyId: 't-laden', date: m === '2026-12' ? '2027-01-15' : `${m}-03`, amountCents: 202300, kind: 'rent' as const, designatedMonth: m }])
+  const now = taxReport(snapshotOf(source, 2026))
+  assert.deepEqual(ladenRow(now).vat, parts({ rentCents: 11 * 28500, allocationsCents: 11 * 3800 }))
+  const next = taxReport(snapshotOf(source, 2027))
+  assert.deepEqual(ladenRow(next).vat, parts({ formerYearsCents: 32300, formerYearsAllocationsCents: 3800 }))
+  assert.equal((incomeLines(next) ?? assert.fail('ohne Zeilen')).formerYearsAllocations, 20000)
+  const lines = incomeLines(next) ?? assert.fail('ohne Zeilen')
+  assert.equal(lines.vat, 32300)
+  assert.equal(lines.formerYears, 170000)
+  assert.equal(lineSum(lines), next.income.received?.totalCents)
+})
+
+test('#884: Steuer der Zahlungen aus der Abrechnung kommt aus Zeile 21', () => {
+  const source = ladenYear()
+  const withSettlement = { ...source, payments: [...source.payments, { id: 'n', tenancyId: 't-laden', date: '2026-03-05', amountCents: 11900, kind: 'settlement' as const }] }
+  const report = taxReport(snapshotOf(withSettlement, 2026), undefined, { settlementVat: new Map([['t-laden', 1900]]) })
+  assert.equal(ladenRow(report).vat?.settlementCents, 1900)
+  const lines = incomeLines(report) ?? assert.fail('ohne Zeilen')
+  assert.equal(lines.settlement, 10000)
+  assert.equal(lines.vat, 387600 + 1900)
+  assert.equal(lineSum(lines), report.income.received?.totalCents)
+})
+
+test('#884: Ohne Umsatzsteuer kein Feld und keine Zeile', () => {
+  const source = ladenYear()
+  const report = taxReport(snapshotOf({ ...source, tenancies: source.tenancies.map(({ vat: _v, vatMonths: _m, ...t }) => t) }, 2026))
+  assert.equal('vat' in ladenRow(report), false)
+  assert.equal('vatSoll' in (report.income.received ?? assert.fail('ohne Zufluss')), false)
+  assert.equal('vat' in (incomeLines(report) ?? assert.fail('ohne Zeilen')), false)
+})
+
+test('#884: Stellplatz als eigener Posten, auch das „davon“ ohne Steuer (Ist und Soll)', () => {
+  const base = ladenYear()
+  const source: SnapshotSource = {
+    ...base,
+    tenancies: base.tenancies.map((t) => (t.id === 't-laden' ? { ...t, parking: 'separate' as const, parkingRents: [{ from: '2020-01', monthlyCents: 5000 }] } : t)),
+    payments: base.payments.map((p) => ({ ...p, amountCents: p.amountCents + 5950 })),
+  }
+  const report = taxReport(snapshotOf(source, 2026))
+  assert.deepEqual(ladenRow(report).vat, parts({ rentCents: 12 * (28500 + 950), parkingCents: 12 * 950, allocationsCents: 12 * 3800 }))
+  assert.equal(parkingIncome(report), 12 * 5000)
+  assert.equal(report.income.received?.vatSoll?.parkingCents, 12 * 950)
+  const lines = incomeLines(report) ?? assert.fail('ohne Zeilen')
+  assert.equal(lines.homes, 12 * 155000)
+  assert.equal(lineSum(lines), report.income.received?.totalCents)
+})
+
+test('#884: Einnahmen.csv mit Spalte „Vereinnahmte Umsatzsteuer“, die Summe bleibt; ohne Umsatzsteuer keine Spalte', () => {
+  const report = taxReport(snapshotOf(ladenYear(), 2026))
+  const rows = incomeCsv(report).replace(/^﻿/, '').split('\r\n').filter(Boolean).map((l) => l.split(';'))
+  const head = rows[0] ?? assert.fail('ohne Kopf')
+  const laden = rows.find((r) => r[1] === 't-laden') ?? assert.fail('ohne Laden')
+  const cell = (name: string) => laden[head.indexOf(name)]
+  assert.equal(cell('Miete ohne Umlagen (EUR)'), '18000,00')
+  assert.equal(cell('Umlagen laufend (EUR)'), '2400,00')
+  assert.equal(cell('Vereinnahmte Umsatzsteuer (EUR)'), '3876,00')
+  assert.equal(cell('Einnahmen 2026, Summe der Zeilen (EUR)'), '24276,00')
+  const source = ladenYear()
+  const plain = incomeCsv(taxReport(snapshotOf({ ...source, tenancies: source.tenancies.map(({ vat: _v, vatMonths: _m, ...t }) => t) }, 2026)))
+  assert.equal(plain.includes('Umsatzsteuer'), false)
 })

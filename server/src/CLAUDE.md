@@ -731,12 +731,22 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     `charge.costsCents`). `compareWithFrozen` meldet auch eine geänderte Steuer im Saldo bei gleichem Betrag
     (`SettlementDeviation.vat`, `differenceCents` 0) und nennt die Rechnungsnummer des Stands (`invoiceNumber`);
     client/src/closedStand.ts nennt die Steuer ohne Vorzeichen in „Nachzahlung“ bzw. „Guthaben“ und sagt „Schließen Sie neu ab, ist die Rechnung Nr. … zu berichtigen.“ `taxReport.vatNotYet`
-    speist den Hinweis der Steuerseite (`vatNotYetText`, je Grundlage), bis Stufe 2 die Steuer aus den Einnahmen nimmt:
+    speist den Hinweis der Steuerseite (`vatIncomeText`, je Grundlage; nennt Betrag je Mieter und was Mietfuchs nicht kennt:
+    Zeilen 28, 79, 84):
     `vatCents` aus denselben Teilen wie die Einnahmen (`receivedIncome` mit `vatSink`: Tag des Eingangs, Zehn-Tage-Regel,
     Monate früherer Jahre; Steuer je Teil `sliceVatsOf` wie im Mietkonto; `sliceBucket` ordnet jeden Teil ein, `book` bucht
     Cent und Steuer zusammen, Invariante in invariant-steuer-zufluss.test.ts) plus die Steuer der Zahlungen aus der Abrechnung
     im Jahr (`settlementVat`, in index.ts aus `claimsOfStock` über `settlementVatInYear`, je Zahlung `paymentVat`),
     `sollVatCents` aus dem Soll des Mietkontos (Durchsicht M2). Tests vat-exporte.test.ts.
+    **Eigene Zeile „Vereinnahmte Umsatzsteuer“** (#884, Vordruck 2025 Zeile 27, Kennzahl 09): `book` legt dieselbe Steuer je
+    Zeile an das Mietverhältnis (`TaxReceivedTenancy.vat`, `TaxVatParts`: Miete, Umlagen, frühere Jahre samt „davon“),
+    `withVatLines` in calc.ts die Steuer der Abrechnungszahlungen (`settlementVat`, Zeile 21/23) und die Steuer im Soll je
+    Bestandteil (`received.vatSoll`, aus `claimSollWithVat` wie `sollVatCents`). `tenancyIncome`/`incomeLines`
+    (shared/taxIncomeLines.ts) ziehen sie aus ihren Zeilen in `vat`; Zeile 32 und `totalCents` bleiben. Seite
+    (`incomeTable`, Zeile `vat`, `unitRows`), Einnahmen.csv (Spalte nur mit Steuer) und Gesamtsicht lesen daraus. Ohne
+    Steuerstaffel fehlen alle Felder, keine Zahl ändert sich. Erstattete und gezahlte Umsatzsteuer (Zeilen 28, 79) und die
+    abziehbare Vorsteuer (Zeile 84) kennt Mietfuchs nicht; sie stehen nur im Hinweis. Invariante in
+    invariant-steuer-zufluss.test.ts (Σ Teile = vereinnahmt, Zeilen + Steuer = Zeile 32, Σ Soll = `sollVatCents`).
   - **Rechnung beim Abschluss** (S1-7.1, Spezifikation 6.3, 15.14; [invoice.ts](invoice.ts)): Je Mieter mit Rechnung
     (`isVatInvoice`) stellt `issueForSettlement` im Vorgang des Abschlusses aus, vor dem Einfrieren, damit Anschreiben und
     Stand die Nummer tragen (`invoice` im Format 2, `{Rechnungsnummer}`). Modell `invoiceModelOf` (Art `B`, offen für

@@ -328,7 +328,7 @@ const GUIDE_DATA = {
     ],
     gaps: [
       { text: 'Ein Vorwegabzug an der Kostenposition; heute teilen Sie die Rechnung selbst auf zwei Positionen.', issue: 697 },
-      { text: 'Die Umsatzsteuer aus den Mieten in der Steuerübersicht und für die Umsatzsteuer-Voranmeldung; Mietfuchs nennt sie dort nur.', issue: 316 },
+      { text: 'Zahlen für die Umsatzsteuer-Voranmeldung; die Steuerübersicht weist nur die vereinnahmte Umsatzsteuer in einer eigenen Zeile aus.', issue: 316 },
     ],
     terms: ['eInvoice2026', 'optionEnd', 'vatOption', 'commercialSettlementDeadline', 'commercialAllocation', 'participants', 'distributionBasis', 'personDays'],
   },
@@ -362,7 +362,7 @@ const GUIDE_DATA = {
       { text: 'Endet die Umsatzsteuer, wählen Sie am Mietverhältnis den Grund. Fallen die Voraussetzungen beim Mieter weg, berichtigt Mietfuchs eine ausgestellte Rechnung beim nächsten Abschluss; nach einer Rücknahme der Option erst, wenn Sie den Tag der Zustimmung des Finanzamts eingetragen haben. Mietfuchs erklärt hier nur die Rechtslage und ersetzt keine Steuerberatung.', norm: '§ 14c Abs. 1 Sätze 2 und 3, Abs. 2 Sätze 3 bis 5 UStG' },
     ],
     gaps: [
-      { text: 'Die Umsatzsteuer in den Zeilen der Anlage V trennen; die Seite Steuer nennt die vereinnahmte Steuer nur.', issue: 316 },
+      { text: 'Vom Finanzamt erstattete und an das Finanzamt gezahlte Umsatzsteuer und die abziehbare Vorsteuer in den Werbungskosten für die Anlage V; die Seite Steuer weist nur die vereinnahmte Umsatzsteuer in einer eigenen Zeile aus.', issue: 316 },
       { text: 'Zahlen für die Umsatzsteuer-Voranmeldung und die Jahreserklärung, die Vorsteuer aus Ihren Kosten und ihre Aufteilung nach Flächen.', issue: 316 },
       { text: 'Umsatzsteuer für einen vermieteten Stellplatz rechnen und ausweisen.', issue: 316 },
       { text: 'Eine Option nur für einen Teil der Räume; an der Frage zur Nutzung gibt es dafür keine Antwort.', issue: 316 },

@@ -25,7 +25,7 @@ import { anlageVLines } from './anlageV'
 import { RESERVE_WITHDRAWAL_CATEGORY } from '../../shared/categories.ts'
 import { fileNumberDigits } from './propertyForm'
 import { LAW_AS_OF, valueAt } from '../../shared/law/register.ts'
-import { estgAcquisitionRelated, yearsWord } from '../../shared/law/estg.ts'
+import { estgAcquisitionRelated, estgShortPeriodDays, yearsWord } from '../../shared/law/estg.ts'
 import { acquisitionWindow, yearTouchesWindow, type AcquisitionDates } from '../../shared/acquisition.ts'
 import { SUBSTANCE_DAMAGE_CONDITION, TENANT_USE_NOT_CULPABLE } from '../../shared/damages.ts'
 import { isSpreadItem } from './taxSpread'
@@ -750,23 +750,35 @@ export const ACQUISITION_SUM_MORE = `${estgAcquisitionRelated.norm}, für Werbun
 // Die Überschrift des Hinweises.
 export const ACQUISITION_RELATED_TITLE = `die ${ACQUISITION_LIMITS.percent}-%-Grenze prüfen`
 
-// Umsatzsteuer (#316, S1-6c, Spezifikation 0.3 Nr. 1): Bis Stufe 2 trennt die Steuerseite die Umsatzsteuer nicht von den
-// Einnahmen ab (auch die Steuer in den Vorauszahlungen gehört dazu). Der Satz nennt sie je Mieter mit Betrag, bei „Ist“
-// die im Jahr vereinnahmte (`vatCents`), bei „Soll“ die im Soll (`sollVatCents`, ohne das Wort „vereinnahmt“).
-// Quellen (Durchsicht M1, gelesen am 06.12.2026): ELSTER, Anleitung zur Anlage V 2025 (in der Anleitung zur
-// Einkommensteuererklärung für beschränkt steuerpflichtige Personen 2025, https://www.elster.de/eportal/helpGlobal?themaGlobal=help_est_ufa_12_2025),
-// zu den Mieteinnahmen: „Vermieten Sie ein Objekt umsatzsteuerpflichtig, so tragen Sie bitte in die Zeile … die
-// vereinnahmte Umsatzsteuer ein.“, die Mieteinnahmen „ohne Umlagen/Umsatzsteuer“; der Vordruck Anlage V 2025 nennt bei den
-// Werbungskosten „Nur bei umsatzsteuerpflichtiger Vermietung: an das Finanzamt gezahlte und ggf. verrechnete
-// Umsatzsteuer“. Eine Zeilennummer nennt der Satz nicht: Sie wechselt mit dem Vordruck des Jahres.
+// Umsatzsteuer (#316 S1-6c, #884): Die Einnahmentabelle weist die vereinnahmte Umsatzsteuer in einer eigenen Zeile aus
+// (client/src/taxIncome.ts, Zeile „Vereinnahmte Umsatzsteuer“), Mieten, Umlagen und Abrechnung ohne sie. Der Hinweis nennt
+// sie je Mieter mit Betrag, bei „Ist“ die im Jahr vereinnahmte (`vatCents`), bei „Soll“ die im Soll (`sollVatCents`), und
+// das, was Mietfuchs nicht kennt. Zeilennummern nur aus `anlageVLines` (für 2025 nachgelesen), sonst ohne Nummer.
+// Quellen (gelesen am 06.12.2026, für #884 am 13.12.2026): Vordruck Anlage V 2025 (2025AnlV101NET, September 2025), Seite
+// 2: Zeile 27 „Vereinnahmte Umsatzsteuer“, Zeile 28 „Vom Finanzamt erstattete und ggf. verrechnete Umsatzsteuer“, die
+// Mieteinnahmen „ohne Umlagen / ohne Umsatzsteuer“; Seite 4: Zeile 79 „Nur bei umsatzsteuerpflichtiger Vermietung: an das
+// Finanzamt gezahlte und ggf. verrechnete Umsatzsteuer“, Zeile 84 „… in den Werbungskosten laut Zeile 83 enthaltene
+// abziehbare Vorsteuerbeträge“. ELSTER, Anleitung zur Anlage V 2025
+// (https://www.elster.de/eportal/helpGlobal?themaGlobal=help_est_ufa_12_2025): „Vermieten Sie ein Objekt
+// umsatzsteuerpflichtig, so tragen Sie bitte in die Zeile 27 die vereinnahmte Umsatzsteuer ein.“
 // Rechtsgrundlage (Nachprüfung, gelesen am 06.12.2026 auf gesetze-im-internet.de und esth.bundesfinanzministerium.de):
 // § 8 Abs. 1 Satz 1 EStG (Einnahmen sind alle Güter in Geld oder Geldeswert, die zufließen), § 9 Abs. 1 Satz 1 EStG
 // (Werbungskosten sind Aufwendungen zur Erwerbung, Sicherung und Erhaltung der Einnahmen), § 11 Abs. 1 Satz 1 und Abs. 2
-// Satz 1 EStG (Jahr des Zuflusses bzw. der Leistung); H 9b EStH 2025 „Gewinnermittlung nach § 4 Abs. 3 und Ermittlung des
+// Satz 1 EStG (Jahr des Zuflusses bzw. der Leistung); § 9b Abs. 1 EStG (abziehbare Vorsteuer gehört nicht zu den
+// Anschaffungs- oder Herstellungskosten); H 9b EStH 2025 „Gewinnermittlung nach § 4 Abs. 3 und Ermittlung des
 // Überschusses der Einnahmen über die Werbungskosten“: vereinnahmte Umsatzsteuer und vom Finanzamt erstattete Vorsteuer
 // gehören im Zeitpunkt der Vereinnahmung zu den Einnahmen, gezahlte Vorsteuer und an das Finanzamt abgeführte Umsatzsteuer
-// im Zeitpunkt der Verausgabung zu den Werbungskosten. Daher der Satz zur Erstattung (Vorsteuerüberhang).
-export function vatNotYetText(report: Pick<TaxReport, 'year' | 'vatNotYet'>, basis: Basis): string | null {
+// im Zeitpunkt der Verausgabung zu den Werbungskosten. Die Vorsteuer aus den Rechnungen steckt in den Werbungskosten,
+// weil Mietfuchs die Kosten brutto erfasst; abziehbar ist sie nur, soweit sie auf steuerpflichtige Umsätze entfällt
+// (§ 15 UStG), deshalb rechnet Mietfuchs Zeile 84 nicht aus. Anleitung zur Anlage V 2025, Zeilen 80 bis 82: „Bei
+// umsatzsteuerpflichtiger Vermietung tragen Sie hier bitte auch die Vorsteuern aus Anschaffungs- und /oder
+// Herstellungskosten … sowie die Vorsteuern aus Erhaltungsaufwendungen, welche Sie auf bis zu 5 Jahre verteilen (Zeile 57
+// bis 60)“ ein (Durchsicht K1, § 9b Abs. 1 EStG). Zehn-Tage-Regel (Durchsicht S1, gelesen am 13.12.2026): H 11 EStH 2025
+// „Umsatzsteuervorauszahlungen sind regelmäßig wiederkehrende Ausgaben. Dies gilt für Umsatzsteuererstattungen
+// entsprechend (BFH vom 01.08.2007 – XI R 48/05)“; „Innerhalb dieses Zeitraums müssen die Zahlungen fällig und geleistet
+// worden sein (BFH IV R 309/84, X R 2/21)“; bei nach § 108 Abs. 3 AO hinausgeschobener Fälligkeit nur, „wenn sie
+// innerhalb des Zehn-Tages-Zeitraums geleistet wurde (BFH VIII R 34/12, X R 44/16)“. Die Zahl der Tage aus dem Register.
+export function vatIncomeText(report: Pick<TaxReport, 'year' | 'vatNotYet'>, basis: Basis): string | null {
   const amountOf = (v: NonNullable<TaxReport['vatNotYet']>[number]): number => (basis === 'soll' ? v.sollVatCents : v.vatCents)
   const list = (report.vatNotYet ?? []).filter((v) => amountOf(v) !== 0)
   if (list.length === 0) return null
@@ -775,9 +787,18 @@ export function vatNotYetText(report: Pick<TaxReport, 'year' | 'vatNotYet'>, bas
   const twice = (name: string) => list.filter((v) => v.tenantName === name).length > 1
   const label = (v: NonNullable<TaxReport['vatNotYet']>[number]) => (twice(v.tenantName) ? `${v.tenantName}, ${v.unitName}` : v.tenantName)
   const who = list.length === 1 ? label(list[0] as NonNullable<TaxReport['vatNotYet']>[number]) : andList(list.map((v) => `${label(v)} (${fmtEuro(amountOf(v))})`))
-  const rest = 'Die Umsatzsteuer, die Sie an das Finanzamt gezahlt haben, zählt zu den Werbungskosten; Mietfuchs führt sie nicht. Eine Erstattung des Finanzamts ist eine Einnahme. Die Übersicht ersetzt keine Steuerberatung.'
+  const lines = anlageVLines(report.year)
+  const no = (l: { line: number } | undefined): string => (l ? ` (Zeile ${l.line})` : '')
+  // Die Beschriftung wie die Zeile der Tabelle (`incomeTable`, Durchsicht K2).
+  const own = `in der eigenen Zeile „${basis === 'soll' ? 'Umsatzsteuer im Soll' : 'Vereinnahmte Umsatzsteuer'}“${no(lines?.income.vat)}`
+  const other = lines?.vatExpenses?.otherCosts
+  const days = valueAt(estgShortPeriodDays, LAW_AS_OF)
+  const rest = `Vom Finanzamt erstattete Umsatzsteuer${no(lines?.income.vatRefund)} ist ebenfalls eine Einnahme, die an das Finanzamt gezahlte${no(lines?.vatExpenses?.paid)} zählt zu den Werbungskosten, jeweils im Jahr der Zahlung. ` +
+    `Eine Vorauszahlung oder Erstattung, die wirtschaftlich zum Vorjahr gehört, zählt noch dort, wenn sie bis zum ${days}. Januar fällig ist und gezahlt wird; ist die Fälligkeit hinausgeschoben, etwa über ein Wochenende, nur wenn bis zum ${days}. Januar gezahlt ist (§ 11 Abs. 1 Satz 2 und Abs. 2 Satz 2 EStG; H 11 EStH). ` +
+    `Beides kennt Mietfuchs nicht, bitte tragen Sie es nach Ihren Voranmeldungen selbst ein. Die Werbungskosten unten stehen mit der Vorsteuer aus Ihren Rechnungen; die darin enthaltene abziehbare Vorsteuer fragt der Vordruck eigens${no(lines?.vatExpenses?.inputVat)}, Mietfuchs rechnet sie nicht aus. ` +
+    `Vorsteuer aus Anschaffungs- oder Herstellungskosten und aus Erhaltungsaufwand, den Sie auf mehrere Jahre verteilen, gehört dagegen ganz in das Jahr der Zahlung, zu den sonstigen Kosten (${other ? `Zeilen ${other[0]} bis ${other[1]}; ` : ''}§ 9b Abs. 1 EStG); bei einer verteilten Position verteilt Mietfuchs sie mit, bitte tragen Sie sie dort selbst ein. Die Übersicht ersetzt keine Steuerberatung.`
   if (basis === 'soll') {
-    return `In den Einnahmen oben stecken ${fmtEuro(total)} Umsatzsteuer aus dem Soll von ${who} für ${report.year}. In der Anlage V gehört die im Jahr gezahlte Umsatzsteuer in die eigene Zeile „Vereinnahmte Umsatzsteuer“, die Mieten dort ohne sie. ${rest}`
+    return `${fmtEuro(total)} Umsatzsteuer im Soll von ${who} für ${report.year} stehen ${own}, Mieten und Umlagen darüber ohne sie. In die Anlage V gehört die im Jahr gezahlte Umsatzsteuer. ${rest}`
   }
-  return `In den Einnahmen oben stecken ${fmtEuro(total)} Umsatzsteuer, die ${who} ${report.year} gezahlt ${list.length === 1 ? 'hat' : 'haben'}. Sie bleibt eine Einnahme; in der Anlage V gehört sie in die eigene Zeile „Vereinnahmte Umsatzsteuer“, die Mieten dort ohne sie. ${rest}`
+  return `${fmtEuro(total)} Umsatzsteuer, die ${who} ${report.year} gezahlt ${list.length === 1 ? 'hat' : 'haben'}, stehen ${own}; Mieten, Umlagen und Abrechnung darüber stehen ohne sie. ${rest}`
 }

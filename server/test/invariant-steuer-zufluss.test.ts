@@ -397,7 +397,21 @@ test('Invariante: Σ vereinnahmte Steuer = Σ Steuer der gezählten Teile, je Mi
         const expected = vatOf.get(id) ?? 0
         if (got !== expected) fails.push(`${at} ${id}: vereinnahmte Steuer ${got}, Σ Steuer der gezählten Teile ${expected}`)
         if (expected !== 0) withTax++
+        // #884: Die Steuer je Zeile am Mietverhältnis ergibt dieselbe Summe, und die Zeilen der Anlage V mit der eigenen
+        // Zeile „Vereinnahmte Umsatzsteuer“ ergeben weiter Zeile 32.
+        const v = x.byTenancy.find((b) => b.tenancyId === id)?.vat
+        const parts = v ? v.rentCents + v.allocationsCents + v.settlementCents + v.formerYearsCents : 0
+        if (parts !== got) fails.push(`${at} ${id}: Steuer je Zeile ${parts}, vereinnahmt ${got}`)
       }
+      const L = incomeLines(r)
+      if (L === null) fails.push(`${at}: ohne Zeilen`)
+      else if (L.homes + L.relatives + L.allocations + L.settlement + L.relativesAllocations + L.relativesSettlement + L.formerYears + (L.vat ?? 0) !== x.totalCents) {
+        fails.push(`${at}: Zeilen mit Umsatzsteuer ergeben nicht Zeile 32`)
+      }
+      const sollVat = (r.vatNotYet ?? []).reduce((a, e) => a + e.sollVatCents, 0)
+      const s = x.vatSoll
+      const sollParts = s ? s.rentCents + s.allocationsCents + s.relativesRentCents + s.relativesAllocationsCents : 0
+      if (sollParts !== sollVat) fails.push(`${at}: Steuer im Soll je Zeile ${sollParts}, im Mietkonto ${sollVat}`)
       if (x.turnOfYear.fromPreviousCents !== 0 || x.turnOfYear.forwardCents !== 0) shifted++
     }
   }
