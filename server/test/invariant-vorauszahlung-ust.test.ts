@@ -12,9 +12,10 @@
 //
 // Durchsicht B4: Mit einer Stufe unter 0 kann mehr gezahlt sein als das Soll der Abrechnung (`prepaymentCents`). Was darüber
 // liegt, ist keine Vorauszahlung auf diese Abrechnung (Guthaben im Mietkonto); seine Steuer gehört nicht in
-// `prepayment.vatCents`. Sie ist die Steuer der Stufen unter 0, die das Mehr ausmachen, über die Staffel. Dazu gilt immer:
-// Netto + Steuer = Brutto, Brutto + offen = Soll und Steuer + offene Steuer = Steuer des Solls (jede Stufe mit ihrem
-// Vorzeichen, nur steuerpflichtige Monate).
+// `prepayment.vatCents`. Ist das Soll erreicht, zählt es mit seiner Steuer; die Steuer des Mehr ist der Rest (#934). Dazu gilt
+// immer: Netto + Steuer = Brutto, Brutto + offen = Soll und Steuer + offene Steuer = Steuer des Solls (jede Stufe mit ihrem
+// Vorzeichen, nur steuerpflichtige Monate), und offen brutto und offene Steuer passen zusammen (#934: nichts offen, keine
+// Steuer offen; bei einer Behandlung im Jahr kein entgegengesetztes Vorzeichen).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, rentLedger } from '../src/calc.ts'
@@ -87,7 +88,8 @@ for (let seed = FROM; seed <= TO; seed++) {
       meters: [], readings: [], payments, closedSettlements: [],
     }
     const snap = { ...snapshotOf(source, YEAR), property: { kind: 'mfh' as const, cableBuiltBeforeDec2021: false, state: 'NW' as const } }
-    const st = computeSettlement(snap).statements.find((x) => x.tenancyId === 't') ?? assert.fail('keine Abrechnung')
+    const result = computeSettlement(snap)
+    const st = result.statements.find((x) => x.tenancyId === 't') ?? assert.fail('keine Abrechnung')
     const c = st.charge ?? assert.fail('charge fehlt')
 
     // Unabhängig nachgerechnet: die Teile der Tilgung im Zeitraum, Bestandteil Vorauszahlung, Steuer kumulativ je Monat und
@@ -115,34 +117,55 @@ for (let seed = FROM; seed <= TO; seed++) {
     }
     if (assumedGross !== 0) seen.beforeLedger++
     const at = JSON.stringify({ seed, prepayments, withRent, onTop })
-    // Das Mehr über dem Soll (Durchsicht B4) und seine Steuer über die Staffel: die Stufen unter 0 mit ihrer Steuer, anteilig.
+    // Das Mehr über dem Soll (Durchsicht B4, #934). R: die Steuer im Gezahlten, unabhängig nachgerechnet (oben). Ist das Soll
+    // nicht erreicht, ist die Steuer genau R. Ist es erreicht, gilt bei einem Verhältnis Steuer/Brutto im Jahr das Soll mit seiner
+    // Steuer (nichts offen, keine Steuer offen). Sonst liegt sie zwischen R abzüglich der Steuer der Gutschriften ab dem Beginn
+    // des Kontos (die Steuer des Mehr stammt höchstens aus ihnen) und R; abgesetzt wird nie mehr als vereinnahmt (§ 14 Abs. 5
+    // Satz 2 UStG), bis auf einen Cent je angebrochenem Teil (Rundung je Teil gegen die je Monat).
     const prepaidComponents = (x: { component: string }): boolean => x.component === 'prepayment' || x.component === 'heatingPrepayment'
-    const paidGross = assumedGross + keyed.filter((x) => x.month.startsWith(`${YEAR}-`) && prepaidComponents(x)).reduce((a, x) => a + x.cents, 0)
-    const excess = Math.max(0, paidGross - st.prepaymentCents)
+    const inYear = keyed.filter((x) => x.month.startsWith(`${YEAR}-`) && prepaidComponents(x))
+    const paidGross = assumedGross + inYear.reduce((a, x) => a + x.cents, 0)
+    const reached = paidGross >= st.prepaymentCents
     const months = Array.from({ length: 12 }, (_, i) => `${YEAR}-${pad(i + 1)}`)
-    let negGross = 0
-    let negVat = 0
     let sollVat = 0
+    let creditVat = 0
+    const ratios = new Set<string>()
     for (const m of months) {
       const v = vatMonthOf(tenancy, m)
       const taxed = v !== null && v.taxable && v.rate !== 0
       const sv = monthSollWithVat(tenancy, m, v)
       for (const comp of ['prepayment', 'heatingPrepayment'] as const) {
         if (taxed) sollVat += sv.vat[comp]
-        if (sv.gross[comp] < 0 && m >= ledgerFrom) { negGross -= sv.gross[comp]; if (taxed) negVat -= sv.vat[comp] }
+        if (sv.gross[comp] !== 0) ratios.add(taxed ? `${v.rate}|${v.share}` : 'ohne')
+        if (taxed && sv.gross[comp] < 0 && m >= ledgerFrom) creditVat -= sv.vat[comp]
       }
     }
-    const fromSteps = Math.min(excess, negGross)
-    const excessVat = (negGross > 0 ? Math.round((negVat * fromSteps) / negGross) : 0) + (excess > fromSteps ? Math.round(((expected + assumedVat) * (excess - fromSteps)) / paidGross) : 0)
-    assert.equal(c.prepayment.vatCents, expected + assumedVat - excessVat, `Oracle ${at}`)
+    const oneRatio = ratios.size <= 1
+    const partial = inYear.filter((x) => x.cents !== claimWithVat(tenancy, x.month).gross[x.component as 'prepayment' | 'heatingPrepayment']).length
+    const R = expected + assumedVat
+    const vatCents = c.prepayment.vatCents
+    if (!reached) assert.equal(vatCents, R, `Soll nicht erreicht: Steuer im Gezahlten ${at}`)
+    else if (oneRatio) assert.equal(vatCents, sollVat, `Soll erreicht, ein Verhältnis: Steuer des Solls ${at}`)
+    assert.ok(vatCents <= R + partial, `nicht mehr als vereinnahmt: ${vatCents} > ${R} + ${partial} ${at}`)
+    assert.ok(vatCents >= R - creditVat - partial, `Steuer des Mehr höchstens die der Gutschriften: ${vatCents} < ${R} − ${creditVat} ${at}`)
     assert.equal(c.prepayment.netCents + c.prepayment.vatCents, c.prepayment.grossCents, `Netto + Steuer = Brutto ${at}`)
     assert.equal(c.prepayment.grossCents + c.prepayment.openGrossCents, st.prepaymentCents, `Brutto + offen = Soll ${at}`)
     assert.equal(c.prepayment.vatCents + c.prepayment.openVatCents, sollVat, `Steuer + offene Steuer = Steuer des Solls ${at}`)
-    if (excess > 0) seen.capped++
+    // #934: offen brutto und offene Steuer gemeinsam. Bei einem Verhältnis im Jahr: nichts offen, keine Steuer offen, sonst
+    // kein entgegengesetztes Vorzeichen. Mit steuerfreien und steuerpflichtigen Monaten kann eine Gutschrift der einen Art
+    // brutto einen Fehlbetrag der anderen ausgleichen; dann bleibt Steuer offen, und ein Hinweis sagt es.
+    if (oneRatio) {
+      if (c.prepayment.openGrossCents === 0) assert.equal(c.prepayment.openVatCents, 0, `nichts offen, keine Steuer offen ${at}`)
+      else assert.ok(Math.sign(c.prepayment.openVatCents) !== -Math.sign(c.prepayment.openGrossCents), `Vorzeichen offen ${c.prepayment.openGrossCents}/${c.prepayment.openVatCents} ${at}`)
+    }
+    const openVatNotice = result.notices.some((n) => n.code === 'vat.prepayment-open-vat')
+    // Selten im Generator (über 1..6000 nur einzelne Startwerte); fest geprüft im Fall A unten.
+    assert.equal(openVatNotice, c.prepayment.openGrossCents === 0 && c.prepayment.openVatCents !== 0, `Hinweis offene Steuer ${at}`)
+    if (reached && paidGross > st.prepaymentCents) seen.capped++
     if (!withRent) {
       const row = rentLedger(snap).rows.find((r) => r.tenancyId === 't') ?? assert.fail('Zeile des Mietkontos fehlt')
       const ledgerVat = row.months.reduce((a, m) => a + (m.paidVatCents ?? 0), 0)
-      assert.equal(c.prepayment.vatCents, ledgerVat + assumedVat - excessVat, `Mietkonto ${at}`)
+      assert.equal(ledgerVat + assumedVat, R, `Mietkonto ${at}`)
       seen.ledgerCompared++
     }
     if (negative) seen.negative++
@@ -178,4 +201,107 @@ test('I6b: Stufe unter 0 und mehr gezahlt als das Soll, die Steuer des Mehr zäh
   assert.equal(st.prepaymentCents, 380800)
   assert.deepEqual(c.prepayment, { grossCents: 380800, netCents: 320000, vatCents: 60800, invoiced: false, openGrossCents: 0, openVatCents: 0 })
   assert.deepEqual(c.balance, { grossCents: 261800, netCents: 220000, vatCents: 41800 })
+})
+
+// #934: „zuzüglich“, netto, eine Stufe unter 0 und mehr gezahlt als das Soll. Die Steuer des Mehr (Stufen unter 0, anteilig)
+// und die Steuer im Gezahlten rundeten getrennt; der Rest stand als offene Steuer −0,03 € bei offen 0,00 €.
+test('I6b: Stufe unter 0, mehr gezahlt als das Soll, ist nichts offen, ist auch keine Steuer offen (#934)', () => {
+  const vat: TenancyVatStep[] = [{ from: '2024-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }]
+  const tenancy: SnapshotTenancy = {
+    id: 't', unitId: 'laden', tenantName: 'Laden', persons: 0, personHistory: [], start: '2024-01-01', end: null,
+    prepayments: [{ from: '2024-01', monthlyCents: 15539 }, { from: '2025-02', monthlyCents: -15324 }, { from: '2025-08', monthlyCents: 38689 }],
+    prepaymentOverrides: {}, baseRents: [], vat, vatMonths: vatMonthsFor(vat, '2024-01', '2026-12'),
+  }
+  const payments: SnapshotPayment[] = [
+    ['2025-02-06', 30000], ['2025-03-01', 30000], ['2025-04-24', 11954, '2025-12'], ['2025-06-12', 7432],
+    ['2025-08-21', -11985], ['2025-09-03', 30000], ['2025-10-08', 24013], ['2025-12-24', 18198, '2025-09'],
+  ].map(([date, amountCents, designatedMonth], i) => ({
+    id: `p${pad(i + 1)}`, tenancyId: 't', date: String(date), amountCents: Number(amountCents), kind: 'rent' as const,
+    ...(designatedMonth ? { designatedMonth: String(designatedMonth) } : {}),
+  }))
+  const source: SnapshotSource = {
+    units: [{ id: 'laden', name: 'Laden', areaM2: 100, participates: true, kind: 'gewerbe' }], tenancies: [tenancy],
+    costItems: [{ id: 'g', period: calendarPeriod(YEAR), category: 'Hausreinigung', description: 'Reinigung', amountCents: 119000, key: 'area', inputVatCents: 19000 }],
+    meters: [], readings: [], payments, closedSettlements: [],
+  }
+  const st = computeSettlement({ ...snapshotOf(source, YEAR), property: { kind: 'mfh', cableBuiltBeforeDec2021: false, state: 'NW' } }).statements[0] ?? assert.fail('keine Abrechnung')
+  const c = st.charge ?? assert.fail('charge fehlt')
+  assert.equal(c.prepayment.openGrossCents, 0)
+  assert.equal(c.prepayment.openVatCents, 0)
+  assert.equal(c.prepayment.grossCents, st.prepaymentCents)
+  assert.equal(c.prepayment.netCents + c.prepayment.vatCents, c.prepayment.grossCents)
+})
+
+// #934, Durchsicht M1 (Fall A): Option ab April, Gutschrift −100 € im steuerfreien Februar, im Dezember 50 € zu wenig. Brutto
+// ist nichts offen (die Gutschrift gleicht den Fehlbetrag aus), die Steuer auf die 50 € ist aber nicht vereinnahmt. Abgesetzt
+// wird nur die vereinnahmte Steuer (§ 14 Abs. 5 Satz 2 UStG), Σ `paidVatCents` des Mietkontos; der Rest bleibt offen, mit
+// Hinweis. Über die Klassen aufgerechnet setzte die Rechnung 7,98 € Steuer ab, die nie gezahlt wurde.
+test('I6b: Gutschrift im steuerfreien Monat gleicht einen Fehlbetrag mit Steuer aus, die Steuer bleibt offen (#934, Fall A)', () => {
+  const vat: TenancyVatStep[] = [
+    { from: '2024-01', treatment: 'exempt', onTop: 'no', optedAreaM2: null, endReason: null, consentOn: null },
+    { from: '2025-04', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null },
+  ]
+  const tenancy: SnapshotTenancy = {
+    id: 't', unitId: 'laden', tenantName: 'Laden', persons: 0, personHistory: [], start: '2024-01-01', end: null,
+    prepayments: [{ from: '2024-01', monthlyCents: 30000 }, { from: '2025-02', monthlyCents: -10000 }, { from: '2025-03', monthlyCents: 30000 }],
+    prepaymentOverrides: {}, baseRents: [], vat, vatMonths: vatMonthsFor(vat, '2024-01', '2026-12'),
+    prepaymentInvoiced: [{ from: '2025-01', answer: 'yes' }],
+  }
+  const payments: SnapshotPayment[] = [{ id: 'p01', tenancyId: 't', date: '2025-01-03', amountCents: 30000, kind: 'rent' }, { id: 'p03', tenancyId: 't', date: '2025-03-03', amountCents: 30000, kind: 'rent' }]
+  for (let m = 4; m <= 12; m++) payments.push({ id: `p${pad(m)}`, tenancyId: 't', date: `${YEAR}-${pad(m)}-03`, amountCents: m === 12 ? 30700 : 35700, kind: 'rent' })
+  const source: SnapshotSource = {
+    units: [{ id: 'laden', name: 'Laden', areaM2: 100, participates: true, kind: 'gewerbe' }], tenancies: [tenancy],
+    costItems: [{ id: 'g', period: calendarPeriod(YEAR), category: 'Hausreinigung', description: 'Reinigung', amountCents: 476000, key: 'area', inputVatCents: 76000 }],
+    meters: [], readings: [], payments, closedSettlements: [],
+  }
+  const snap = { ...snapshotOf(source, YEAR), property: { kind: 'mfh' as const, cableBuiltBeforeDec2021: false, state: 'NW' as const } }
+  const result = computeSettlement(snap)
+  const st = result.statements[0] ?? assert.fail('keine Abrechnung')
+  const c = st.charge ?? assert.fail('charge fehlt')
+  const row = rentLedger(snap).rows.find((r) => r.tenancyId === 't') ?? assert.fail('Zeile des Mietkontos fehlt')
+  assert.equal(row.months.reduce((a, m) => a + (m.paidVatCents ?? 0), 0), 50502)
+  assert.equal(st.prepaymentCents, 371300)
+  assert.deepEqual(c.prepayment, { grossCents: 371300, netCents: 320798, vatCents: 50502, invoiced: true, openGrossCents: 0, openVatCents: 798 })
+  const [notice, ...more] = result.notices.filter((n) => n.code === 'vat.prepayment-open-vat')
+  if (notice === undefined) return assert.fail('Hinweis fehlt')
+  assert.equal(more.length, 0)
+  assert.deepEqual(notice.subject, { kind: 'rentLedger', id: 't' })
+  assert.equal(notice.level, 'hint')
+  assert.match(notice.text, /7,98 €/)
+  assert.match(notice.text, /§ 14 Abs\. 5 Satz 2 UStG/)
+})
+
+// #934, Durchsicht M1, Gegenstück zu Fall A: Die Option endet im Oktober, die Gutschrift −100 € netto liegt im
+// steuerpflichtigen Juni, im steuerfreien Dezember fehlen 50 €. Brutto ist nichts offen, die Steuer der Gutschrift mindert die
+// des Solls, ist aber in keiner Zahlung enthalten: offene Steuer −7,98 € (Steuer im Gezahlten 456,00 € abzüglich der Steuer des Mehr, 69,00 € anteilig aus der Gutschrift: 11,02 €), der Hinweis in seiner zweiten Fassung.
+test('I6b: Gutschrift im steuerpflichtigen Monat gleicht einen Fehlbetrag ohne Steuer aus, offene Steuer negativ (#934, Fall B)', () => {
+  const vat: TenancyVatStep[] = [
+    { from: '2024-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null },
+    { from: '2025-10', treatment: 'exempt', onTop: 'no', optedAreaM2: null, endReason: null, consentOn: null },
+  ]
+  const tenancy: SnapshotTenancy = {
+    id: 't', unitId: 'laden', tenantName: 'Laden', persons: 0, personHistory: [], start: '2024-01-01', end: null,
+    prepayments: [{ from: '2024-01', monthlyCents: 30000 }, { from: '2025-06', monthlyCents: -10000 }, { from: '2025-07', monthlyCents: 30000 }],
+    prepaymentOverrides: {}, baseRents: [], vat, vatMonths: vatMonthsFor(vat, '2024-01', '2026-12'),
+    prepaymentInvoiced: [{ from: '2025-01', answer: 'yes' }],
+  }
+  const payments: SnapshotPayment[] = []
+  for (let m = 1; m <= 12; m++) {
+    if (m === 6) continue
+    payments.push({ id: `p${pad(m)}`, tenancyId: 't', date: `${YEAR}-${pad(m)}-03`, amountCents: m <= 9 ? 35700 : m === 12 ? 25000 : 30000, kind: 'rent' })
+  }
+  const source: SnapshotSource = {
+    units: [{ id: 'laden', name: 'Laden', areaM2: 100, participates: true, kind: 'gewerbe' }], tenancies: [tenancy],
+    costItems: [{ id: 'g', period: calendarPeriod(YEAR), category: 'Hausreinigung', description: 'Reinigung', amountCents: 476000, key: 'area', inputVatCents: 76000 }],
+    meters: [], readings: [], payments, closedSettlements: [],
+  }
+  const result = computeSettlement({ ...snapshotOf(source, YEAR), property: { kind: 'mfh', cableBuiltBeforeDec2021: false, state: 'NW' } })
+  const st = result.statements[0] ?? assert.fail('keine Abrechnung')
+  const c = st.charge ?? assert.fail('charge fehlt')
+  assert.equal(st.prepaymentCents, 363700)
+  assert.deepEqual(c.prepayment, { grossCents: 363700, netCents: 319202, vatCents: 44498, invoiced: true, openGrossCents: 0, openVatCents: -798 })
+  const [notice, ...more] = result.notices.filter((n) => n.code === 'vat.prepayment-open-vat')
+  if (notice === undefined) return assert.fail('Hinweis fehlt')
+  assert.equal(more.length, 0)
+  assert.equal(notice.text, 'Laden: Von den Vorauszahlungen ist brutto nichts offen, die Umsatzsteuer darauf liegt aber um 7,98 € unter der Steuer des Solls. Eine Gutschrift in der Staffel in einem Monat mit Umsatzsteuer gleicht einen Fehlbetrag in einem Monat ohne Umsatzsteuer aus. Die Steuer der Gutschrift mindert die Steuer des Solls, in den Zahlungen ist sie nicht enthalten. Die Rechnung setzt bei den Vorauszahlungen nur die vereinnahmte Steuer ab (§ 14 Abs. 5 Satz 2 UStG). Ist der Fehlbetrag gezahlt, erfassen Sie die Zahlung im Mietkonto.')
 })
