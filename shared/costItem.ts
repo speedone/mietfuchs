@@ -102,9 +102,11 @@ export type CostItemBody = {
   period: PeriodKey
   category: string
   description: string
-  vendor: string | undefined
+  // #931: ein leeres Feld als `null`, nie `undefined`: `JSON.stringify` ließe den Schlüssel weg, und die PUT-Route
+  // behielte den gespeicherten Wert.
+  vendor: string | null
   amountCents: number
-  labor35aCents: number | undefined
+  labor35aCents: number | null
   key: CostKey
   directUnitId: string | null
   meterType: MeterType | null
@@ -196,9 +198,9 @@ export function costItemBody(d: CostItemDraft, units: readonly Unit[], period: P
     period,
     category: d.category,
     description: d.description.trim(),
-    vendor: d.vendor.trim() || undefined,
+    vendor: d.vendor.trim() || null,
     amountCents: amount,
-    labor35aCents: labor || undefined,
+    labor35aCents: labor || null,
     invoiceFile: d.invoiceFile,
     serviceFrom: d.serviceFrom,
     serviceTo: d.serviceTo,

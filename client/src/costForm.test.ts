@@ -296,6 +296,20 @@ describe('Bearbeiten einer gespeicherten Position', () => {
     const r = buildCostItemBody(f, UNITS, 2025)
     expect((r as { body: Record<string, unknown> }).body.customShares).toEqual(original)
   })
+
+  // #931: Die PUT-Route behält, was der Rumpf nicht nennt. Ein geleertes Feld muss deshalb als `null` hinausgehen und
+  // nicht als `undefined`, das `JSON.stringify` weglässt.
+  test('geleerter §35a-Lohn und Rechnungssteller gehen als null hinaus und löschen den gespeicherten Wert', () => {
+    const f = itemToForm({
+      id: 'c1', propertyId: 'objekt-1', period: calendarPeriod(2025), category: 'Nicht umlagefähig', description: 'Einsatzpauschale',
+      vendor: 'Torservice', amountCents: 2975, key: 'area', labor35aCents: 2460, invoiceFile: 'rechnung.pdf',
+    })
+    const r = buildCostItemBody({ ...f, labor35a: '', vendor: '  ' }, UNITS, 2025)
+    if (!('body' in r)) throw new Error(r.error)
+    const sent = JSON.parse(JSON.stringify(r.body)) as Record<string, unknown>
+    expect(sent).toHaveProperty('labor35aCents', null)
+    expect(sent).toHaveProperty('vendor', null)
+  })
 })
 
 // ---------- Verteilbasis erweitern (#94) ----------

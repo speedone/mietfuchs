@@ -177,7 +177,7 @@ export type MeterBody = {
   name: string
   unitId: string | null
   type: MeterType
-  meterNumber?: string
+  meterNumber: string | null
   unit: string
   heatingPlantId: string | null
   heatingRole: HeatingRole | null
@@ -297,7 +297,8 @@ export function meterBody(form: MeterForm, plantId: string | null, hasPlant: boo
       name: form.name.trim(),
       unitId: form.unitId || null,
       type: form.type,
-      ...(number ? { meterNumber: number } : {}),
+      // Leer als null, nicht weggelassen: Der Server übernimmt nur genannte Felder, eine geleerte Nummer bliebe sonst stehen (Durchsicht von #931).
+      meterNumber: number || null,
       // Ohne Angabe die Vorgabe der Sparte (#142), nicht für jede Sparte „m³“.
       unit: unitText,
       heatingPlantId: role === null ? null : plantId,

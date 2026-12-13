@@ -81,7 +81,7 @@ test('Entwurf einer KI-Zeile ohne Gedächtnis: nur der Schlüssel, Nebenfelder l
   const built = costItemBody(lineDraft(fieldsOf('Müll', 'Müllabfuhr', 6000, 'persons', null), { vendor: 'Stadt', invoiceFile: 'm.pdf' }, UNITS3), UNITS3, calendarPeriod(2026))
   if (!('body' in built)) return assert.fail(built.error)
   assert.deepEqual(built.body, {
-    period: calendarPeriod(2026), category: 'Müllabfuhr', description: 'Müll', vendor: 'Stadt', amountCents: 6000, labor35aCents: undefined, key: 'persons',
+    period: calendarPeriod(2026), category: 'Müllabfuhr', description: 'Müll', vendor: 'Stadt', amountCents: 6000, labor35aCents: null, key: 'persons',
     directUnitId: null, meterType: null, customShares: null, participantUnitIds: null, externalBasis: null, tenancyAmounts: null,
     selfAmounts: null, invoiceFile: 'm.pdf', serviceFrom: null, serviceTo: null, taxYear: null, paidOn: null, heatingPart: null, heatingTarget: null,
   })

@@ -33,9 +33,10 @@ export function fakeBooking(start: { items: CostItem[]; units: Unit[]; meters?: 
       if (w.kind === 'createItem') {
         // Die Felder aus #208 stehen im Rumpf als `null`, an der Position fehlen sie dann.
         // Betriebsstrom (Heizung PR 15) setzt nur das Kostenformular; die Belegbuchung schickt ihn nicht.
-        const { invoiceFile, serviceFrom, serviceTo, taxYear, paidOn, heatingPart, heatingTarget, operatingPower: _op, operatingPowerItemId: _opItem, operatingPowerBasis: _opBasis, operatingPowerGeneralId: _opGeneral, operatingPowerReported: _opReported, ...rest } = w.body
+        // Ebenso Rechnungssteller und Lohnanteil (#931): leer im Rumpf `null`, an der Position fehlen sie.
+        const { invoiceFile, vendor, labor35aCents, serviceFrom, serviceTo, taxYear, paidOn, heatingPart, heatingTarget, operatingPower: _op, operatingPowerItemId: _opItem, operatingPowerBasis: _opBasis, operatingPowerGeneralId: _opGeneral, operatingPowerReported: _opReported, ...rest } = w.body
         items = [...items, {
-          ...rest, id: w.id, ...(invoiceFile ? { invoiceFile } : {}),
+          ...rest, id: w.id, ...(invoiceFile ? { invoiceFile } : {}), ...(vendor !== null ? { vendor } : {}), ...(labor35aCents !== null ? { labor35aCents } : {}),
           ...(serviceFrom !== null && serviceTo !== null ? { serviceFrom, serviceTo } : {}),
           ...(taxYear !== null ? { taxYear } : {}), ...(paidOn !== null ? { paidOn } : {}), ...(heatingPart !== null ? { heatingPart } : {}), ...(heatingTarget !== null ? { heatingTarget } : {}),
         }]
