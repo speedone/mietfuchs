@@ -281,6 +281,9 @@ export function neutralProjection(stock: string): NeutralResult {
 const VAT_KEYS = new Set(['charge', 'invoice', 'inputVatCents', 'sollVatCents', 'paidVatCents', 'vatNotYet', 'checkOnly', 'Rechnungsnummer', 'SteuernummerVermieter', 'ErgebnisNetto', 'ErgebnisUmsatzsteuer'])
 // Werte, die sich mit Stufe 1 ausdrücklich ändern dürfen (E11): die Fassung des Abrechnungs-JSON und des eingefrorenen Stands.
 const VERSION_KEYS = new Set(['version', 'mietfuchsFormat'])
+// Pfade anderer Funktionen, die nach dem Erzeugen der Fixture hinzukamen (#945: Block `backPaymentDebit` im Anschreiben). Sie
+// werden nur übergangen, solange die Fixture sie nicht kennt; nach dem nächsten Erzeugen auf `main` werden sie verglichen.
+const LATER_KEYS = new Set(['backPaymentDebit'])
 
 // Die Übersichts-CSV hat seit S1-6c neun Spalten mehr am Ende (Kopf mit Namen, ohne Umsatzsteuer leer). Nur sie dürfen
 // abweichen: Ausdrücklich geprüft, dass der Kopf genau diese Namen trägt und jede übrige Zeile dort leer ist; sonst bleibt die
@@ -308,7 +311,7 @@ function strip(x: unknown, fixture: unknown, key = ''): unknown {
   const f = fixture !== null && typeof fixture === 'object' && !Array.isArray(fixture) ? fixture as Record<string, unknown> : {}
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(x)) {
-    if (VAT_KEYS.has(k)) continue
+    if (VAT_KEYS.has(k) || (LATER_KEYS.has(k) && !(k in f))) continue
     out[k] = VERSION_KEYS.has(k) && k in f ? f[k] : strip(v, f[k], k)
   }
   return out

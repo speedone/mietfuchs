@@ -877,3 +877,25 @@ test('#691: eigener Text des Mieters zum Guthaben nach dem Auszug: das Fenster z
   expect(at('Guthaben')).not.toContain('(in diesem Anschreiben nicht)')
   expect(at('Guthaben')).toContain('nach dem Auszug')
 })
+
+// #945, Durchsicht: Ein eigener Text zur Nachzahlung gilt bei Lastschrift nicht; „Zu prüfen“ sagt es und wo der Baustein
+// „Nachzahlung bei Lastschrift“ angepasst wird. Ohne eigenen Text oder mit eigenem zur Lastschrift kein Hinweis.
+test('#945: eigener Text zur Nachzahlung bei Lastschrift: „Zu prüfen“ nennt es', async () => {
+  const debit: Tenancy[] = [{ ...TENANCIES[0] as Tenancy, paymentMethod: 'lastschrift' }]
+  const base: Settlement = { ...settlement, letters: undefined }
+  const property = { id: 'objekt-1', name: 'Lindenweg 12', kind: 'mfh' as const, address: 'Lindenweg 12, 12345 Musterstadt', landlordName: null, iban: null, paymentDeadlineDays: null }
+  const installation = { backPayment: 'Bitte zahlen Sie {Betrag} in bar.' }
+  settlement = { ...base, letters: lettersOf(base, { settings: SETTINGS, property, tenancies: debit, installation, propertyTexts: {}, own: {}, asOf: `${YEAR + 1}-10-30` }) }
+  templates = { ...TEMPLATES, installation }
+  render(
+    <PeriodProvider>
+      <PropertyProvider>
+        <UIProvider><Abrechnung settings={SETTINGS} units={[]} tenancies={debit} reload={async () => {}} /></UIProvider>
+      </PropertyProvider>
+    </PeriodProvider>,
+  )
+  const letter = await screen.findByRole('region', { name: 'Anschreiben an Meier' }, SLOW)
+  expect(plain(letter.textContent)).toMatch(/per Lastschrift/)
+  const [checks] = await screen.findAllByText(/Eigener Text zur Nachzahlung gilt nicht bei Lastschrift \(Meier, EG\)/, {}, SLOW)
+  expect(plain(checks?.closest('.card')?.textContent)).toMatch(/Text für „Nachzahlung bei Lastschrift“ anpassen/)
+})

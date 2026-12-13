@@ -1,7 +1,7 @@
 // Bearbeiten des Anschreibens und Ergebniskasten (#415), ohne DOM.
 import { expect, test } from 'vitest'
 import { DEFAULT_LETTER_TEXTS, mergeLetterTexts, SAMPLE_LETTER_VALUES, withLaterFields } from '../../shared/letter.ts'
-import { CREDIT_MOVED_OUT_HINT, CREDIT_MOVED_OUT_PAGE_TEXT, creditMovedOutHint, customHeatingCentsOf, insertField, letterProblems, monthlessAdjustTexts, ownOf, previewOf, salutationHint, setText, shownText, splitlessAdjustTexts, textChanges, type LetterDraft } from './letterForm'
+import { BACK_PAYMENT_DEBIT_PAGE_TEXT, CREDIT_MOVED_OUT_HINT, CREDIT_MOVED_OUT_PAGE_TEXT, creditMovedOutHint, customHeatingCentsOf, insertField, letterProblems, monthlessAdjustTexts, ownOf, previewOf, salutationHint, setText, shownText, splitlessAdjustTexts, textChanges, type LetterDraft } from './letterForm'
 import { letterParagraphs, resultRows } from './letterView'
 import type { Statement, StatementLetter } from './types'
 
@@ -151,4 +151,10 @@ test('#903, #897: eigene Vorlage mit beiden Platzhaltern und alten Werten: Vorsc
   expect(previewOf(own, withLaterFields(old))).toBe('Ihr Guthaben von 40,00 € überweisen wir; bitte teilen Sie dafür Ihre Bankverbindung mit.')
   // Neuere Werte gehen vor
   expect(previewOf(own, withLaterFields({ ...old, Kaution: 'Über Ihre Kaution wird gesondert abgerechnet.' }))).toBe('Ihr Guthaben von 40,00 € überweisen wir; bitte teilen Sie dafür Ihre Bankverbindung mit. Über Ihre Kaution wird gesondert abgerechnet.')
+})
+
+test('#945: der Hinweis zum eigenen Text zur Nachzahlung bei Lastschrift nennt den Baustein und die Wege dorthin', () => {
+  expect(BACK_PAYMENT_DEBIT_PAGE_TEXT).toMatch(/Ihr eigener Text zur Nachzahlung gilt nicht für Mieter, die per Lastschrift zahlen/)
+  expect(BACK_PAYMENT_DEBIT_PAGE_TEXT).toMatch(/Text für „Nachzahlung bei Lastschrift“ anpassen/)
+  expect(BACK_PAYMENT_DEBIT_PAGE_TEXT).toMatch(/„Anschreiben zur Abrechnung“.*„Vorlage für dieses Objekt bearbeiten“.*„Anschreiben bearbeiten“/)
 })

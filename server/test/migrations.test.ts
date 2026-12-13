@@ -326,6 +326,9 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0139_betriebsstrom_schaetzung': 'b0801ff72fbd3b4943ecf2208112d1830b72b989e4a6b920eb38fbf138d980e0',
   // Positionen gleicher Kostenart zusammenfassen (#946): eine Spalte ohne Bedingung am Objekt.
   '0140_objekt_positionen_zusammenfassen': '845ef9e308621c9d19183095fd72d1467388d3dd9c7bb6807b4bf698ab792ad8',
+  // Zahlungsweg je Mietverhältnis (#945): eine Spalte ohne Bedingung, Baustein `backPaymentDebit` in den drei Tabellen der
+  // Texte des Anschreibens (Neubau wie 0107), keine Datenanweisung.
+  '0141_zahlungsweg': 'aecb108a0eeb69bc510b1ce6434e364d11856e4d841f942ec90e080dc23e84e9',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

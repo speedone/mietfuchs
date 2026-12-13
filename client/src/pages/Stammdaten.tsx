@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CaretakerTask, CostItem, CostModel, HeatingModel, SelfSupplyKind, DepositEntry, DepositForm, DepositStatementInfo, DepositStatus, HeatingPlant, InterimGapStatus, Meter, MeterType, PaymentListItem, Reading, Settings, Tenancy, Unit, UnitDependents, UnitKind, UnitUsage } from '../types'
+import type { CaretakerTask, CostItem, CostModel, HeatingModel, PaymentMethod, SelfSupplyKind, DepositEntry, DepositForm, DepositStatementInfo, DepositStatus, HeatingPlant, InterimGapStatus, Meter, MeterType, PaymentListItem, Reading, Settings, Tenancy, Unit, UnitDependents, UnitKind, UnitUsage } from '../types'
 import { tenantNumberBody, tenantNumberClash, tenantNumberLine } from '../tenantNumber'
+import { asPaymentMethod, debitWithoutIban, PAYMENT_METHOD_HINT, PAYMENT_METHOD_NO_IBAN, PAYMENT_METHOD_OPTIONS, paymentMethodOf } from '../paymentMethod'
 import { useTenantNumbers } from '../useTenantNumbers'
 import { servesUnit } from '../../../shared/heatingPeriod.ts'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, METER_TYPE_LABELS, UNIT_USAGE_LABELS, usageOf } from '../types'
@@ -90,6 +91,8 @@ type TenancyForm = ParkingForm & {
   heatingPrepayments: { from: string; amount: string }[]
   // Mieternummer (#902), frei nach dem Muster des Vermieters; '' keine.
   tenantNumber: string
+  // Zahlungsweg (#945); ohne Angabe Überweisung.
+  paymentMethod: PaymentMethod
   // erweiterte Stammdaten (optional)
   email: string
   phone: string
@@ -140,6 +143,7 @@ const DEPOSIT_FORM_OPTIONS: readonly { value: DepositForm | ''; label: string }[
 // Leere erweiterte Mieter-Felder - bei „neu“ und (mit Werten) beim Bearbeiten verwendet
 const EMPTY_TENANCY_EXTRA = {
   tenantNumber: '',
+  paymentMethod: 'ueberweisung' as PaymentMethod,
   email: '', phone: '', correspondenceAddress: '', letterSalutation: '', iban: '', contractDate: '', relative: false, deposit: '', depositStatus: 'offen' as DepositStatus, depositForm: '' as DepositForm | '', notes: '',
   costModel: 'settlement' as CostModel, heatingModel: 'settlement' as HeatingModel, selfSupplyKind: '' as SelfSupplyKind | '',
   flatRates: [] as { from: string; amount: string }[],
@@ -188,6 +192,7 @@ function tenancyToForm(t: Tenancy): TenancyForm {
       amount: (p.monthlyCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }),
     })),
     tenantNumber: t.tenantNumber ?? '',
+    paymentMethod: paymentMethodOf(t),
     email: t.email ?? '',
     phone: t.phone ?? '',
     correspondenceAddress: t.correspondenceAddress ?? '',
@@ -619,6 +624,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
       tenantName: tenForm.tenantName.trim(),
       // #902: geleert als null, sonst bliebe die alte Nummer stehen.
       ...tenantNumberBody(tenForm.tenantNumber),
+      // #945: immer genannt, damit der Wechsel zurück auf Überweisung ankommt.
+      paymentMethod: tenForm.paymentMethod,
       persons: personHistory[personHistory.length - 1].persons,
       personHistory,
       start: tenForm.start,
@@ -1403,6 +1410,13 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                   placeholder="DE.."
                   {...tenErrors.field('iban')}
                 />
+                {/* #945: Zahlungsweg für das Anschreiben der Abrechnung; die Auswahl zeigt den gespeicherten Wert. */}
+                <Field label="Zahlungsweg" hint={<>{PAYMENT_METHOD_HINT} <Term id="directDebit">Mehr zur Lastschrift</Term></>}
+                  notice={debitWithoutIban(tenForm.paymentMethod, normalizeIban(tenForm.iban)) ? PAYMENT_METHOD_NO_IBAN : undefined}>
+                  <select value={tenForm.paymentMethod} onChange={(e) => setTenForm({ ...tenForm, paymentMethod: asPaymentMethod(e.target.value) })}>
+                    {PAYMENT_METHOD_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                </Field>
                 {/* #191: Art der Miete und Ausschluss von Erhöhungen; gerechnet wird damit nur bei einer Mieterhöhung (#765:
                     deshalb hier beim Vertrag und nicht vor der Kaltmiete). */}
                 <div className="field-grid basis-full">

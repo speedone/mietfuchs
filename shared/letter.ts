@@ -15,6 +15,7 @@ import { effectiveLandlord, footerLine, recipientLines, returnLine } from './lan
 import { rateAtMonth } from './monthRate.ts'
 import { secondPrepaymentLabel } from './heatingModel.ts'
 import { addMonths, monthName } from './monthlyInfo.ts'
+import { addDays } from './holidays.ts'
 import { isNonResidential, unitNounOf } from './unitKind.ts'
 
 export type LetterBlockInfo = { id: LetterBlock; label: string; when: string; multiline: boolean }
@@ -28,6 +29,8 @@ export const LETTER_BLOCKS: readonly LetterBlockInfo[] = [
   // #691: Nach dem Auszug gibt es keine nächste Mietzahlung, mit der sich verrechnen ließe.
   { id: 'creditMovedOut', label: 'Guthaben nach dem Auszug', when: 'nur bei einem Guthaben, wenn das Mietverhältnis im Zeitraum oder vor dem Brief endet', multiline: true },
   { id: 'backPayment', label: 'Nachzahlung', when: 'nur bei einer Nachzahlung', multiline: true },
+  // #945: Zahlt der Mieter per SEPA-Lastschrift, kündigt dieser Baustein den Einzug an (die Abrechnung als Vorabankündigung).
+  { id: 'backPaymentDebit', label: 'Nachzahlung bei Lastschrift', when: 'nur bei einer Nachzahlung, wenn der Mieter per Lastschrift zahlt (Zahlungsweg beim Mietverhältnis)', multiline: true },
   { id: 'balanced', label: 'Ausgeglichen', when: 'nur, wenn weder Nachzahlung noch Guthaben entsteht', multiline: true },
   { id: 'adjustSuggestion', label: 'Anpassung der Vorauszahlung (Vorschlag)', when: 'nur, wenn der Vorschlag von Mietfuchs angekündigt wird', multiline: true },
   { id: 'adjustCustom', label: 'Anpassung der Vorauszahlung (eigener Betrag)', when: 'nur, wenn ein eigener Betrag angekündigt wird', multiline: true },
@@ -58,6 +61,22 @@ export function tenantAccountText(iban: string | null | undefined): string {
 // der Abrechnung sichert, gilt nach BGH VIII ZR 71/05 nur ohne eingeschränkten Sicherungszweck und nicht für preisgebundenen
 // Wohnraum (§ 9 Abs. 5 Satz 1 WoBindG); beides kennt Mietfuchs nicht. Deshalb kein Wort zu Verrechnung oder Einbehalt.
 export const DEPOSIT_SENTENCE = 'Über Ihre Kaution wird gesondert abgerechnet.'
+// #945: das Konto, von dem eingezogen wird. Mit gültiger IBAN am Mietverhältnis nur deren Endung (wie `tenantAccountText`).
+export function debitAccountText(iban: string | null | undefined): string {
+  const check = checkIban(iban ?? '')
+  return check.ok ? `von Ihrem Konto mit der IBAN-Endung ${check.iban.slice(-4)}` : 'von Ihrem Konto'
+}
+// #945: der Tag des Einzugs einer Nachzahlung bei Lastschrift, gerechnet vom Datum des Briefs: die Zahlungsfrist (ohne
+// Angabe 30 Tage), aber nie weniger als 14 Kalendertage. Die Vorabankündigung (Pre-Notification) muss nach dem SEPA-Regelwerk
+// spätestens 14 Kalendertage vor dem Fälligkeitstag versandt sein, sofern Zahlungspflichtiger und Zahlungsempfänger nichts
+// anderes vereinbart haben (SEPA Core Direct Debit Scheme Rulebook EPC016-06, Abschnitt 4.3 und PT-04.02; sie darf Teil einer
+// Rechnung sein). Fällt der Tag nicht auf einen Bankarbeitstag, wird am nächsten verrechnet (dort Abschnitt 4.3.2); Mietfuchs
+// verschiebt ihn deshalb nicht.
+export const DEBIT_MIN_DAYS = 14
+export function debitDateOf(letterDate: string, deadlineDays: number | null | undefined): string {
+  const days = Math.max(deadlineDays && deadlineDays > 0 ? deadlineDays : 30, DEBIT_MIN_DAYS)
+  return addDays(letterDate, days)
+}
 
 // Die feste Liste der Platzhalter. `only`: nur in diesen Bausteinen (der neue Betrag gibt es nur, wo
 // eine Anpassung angekündigt wird). `example` füllt die Vorschau der Vorlage ohne einen Mieter.
@@ -96,13 +115,17 @@ export const LETTER_FIELDS: readonly LetterFieldInfo[] = [
   // #903: Mit IBAN am Mietverhältnis nur deren letzte vier Stellen, nie die ganze (wie der Brief zur Kaution).
   { id: 'BankverbindungMieter', label: 'Bankverbindung des Mieters, setzt einen Satz nach „;“ fort und beginnt klein: Endung der beim Mietverhältnis hinterlegten IBAN mit der Bitte um Nachricht bei einem anderen Konto, sonst die Bitte um die Bankverbindung', example: ASK_ACCOUNT, only: ['creditMovedOut'] },
   // #897: nur nach dem Auszug und solange eine Kaution in Geld nicht abgerechnet ist, sonst leer.
-  { id: 'Kaution', label: 'Satz zur Kaution nach dem Auszug, leer ohne Kaution in Geld, die noch nicht abgerechnet ist', example: DEPOSIT_SENTENCE, only: ['creditMovedOut', 'backPayment', 'balanced'] },
+  { id: 'Kaution', label: 'Satz zur Kaution nach dem Auszug, leer ohne Kaution in Geld, die noch nicht abgerechnet ist', example: DEPOSIT_SENTENCE, only: ['creditMovedOut', 'backPayment', 'backPaymentDebit', 'balanced'] },
+  // #945: nur bei Lastschrift. Der Tag entsteht beim Druck aus dem Datum des Briefs (`debitDateOf`).
+  { id: 'Einzugstag', label: 'Tag des Einzugs: Datum des Briefs plus Zahlungsfrist, mindestens 14 Tage', example: '14.04.2026', only: ['backPaymentDebit'] },
+  { id: 'Einzugskonto', label: '„von Ihrem Konto“, mit hinterlegter IBAN des Mieters samt deren letzten vier Stellen', example: 'von Ihrem Konto mit der IBAN-Endung 3000', only: ['backPaymentDebit'] },
 ]
 export const LETTER_FIELD_IDS: readonly LetterField[] = LETTER_FIELDS.map((f) => f.id)
 const isField = (x: string): x is LetterField => (LETTER_FIELD_IDS as readonly string[]).includes(x)
 // Diese beiden setzt erst der Druck ein: das Datum des Briefs (Versanddatum, sonst der Tag des Drucks)
 // und die Zahl der mitgedruckten Belege. Im eingefrorenen Text bleiben sie Platzhalter.
-export const RENDER_FIELDS: readonly LetterField[] = ['Datum', 'AnzahlBelege']
+// `Einzugstag` (#945) hängt am Datum des Briefs und entsteht deshalb ebenso erst dort.
+export const RENDER_FIELDS: readonly LetterField[] = ['Datum', 'AnzahlBelege', 'Einzugstag']
 // Die vier Platzhalter der Umsatzsteuer (#316) zeigt der Vorlagen-Editor nur, wo es Umsatzsteuer gibt (Durchsicht von
 // S1-6b, K4): sonst stünden bei jedem Vermieter vier Chips, die immer leer bleiben.
 export const VAT_LETTER_FIELDS: readonly LetterField[] = ['Rechnungsnummer', 'SteuernummerVermieter', 'ErgebnisNetto', 'ErgebnisUmsatzsteuer']
@@ -123,7 +146,7 @@ export const SAMPLE_LETTER_VALUES = { ...Object.fromEntries(LETTER_FIELDS.map((f
 // Werte eines vorher eingefrorenen Anschreibens kennen die neueren Platzhalter nicht; in einer Vorschau stünden sie sonst
 // nackt. Dann gilt, was ohne Angabe gedruckt würde.
 export const withLaterFields = (values: Partial<Record<LetterField, string>>): Partial<Record<LetterField, string>> =>
-  ({ ...values, Aufteilung: values.Aufteilung ?? '', BankverbindungMieter: values.BankverbindungMieter ?? ASK_ACCOUNT, Kaution: values.Kaution ?? '' })
+  ({ ...values, Aufteilung: values.Aufteilung ?? '', BankverbindungMieter: values.BankverbindungMieter ?? ASK_ACCOUNT, Kaution: values.Kaution ?? '', Einzugskonto: values.Einzugskonto ?? debitAccountText(null) })
 
 // Die Vorgaben von Mietfuchs, gesiezt. Wo es den Satz schon vor #415 unter der Aufstellung gab, ist
 // er wortgleich übernommen (Zahlung, Frist und Konto, Erstattung, § 560 Abs. 4 BGB, Belegeinsicht);
@@ -141,6 +164,8 @@ export const DEFAULT_LETTER_TEXTS: Record<LetterBlock, string> = {
   // Leerzeichen davor mit: Der Satz bleibt wortgleich.
   creditMovedOut: 'Es ergibt sich ein Guthaben von {Betrag}. Da Ihr Mietverhältnis beendet ist, wird es Ihnen überwiesen; {BankverbindungMieter} {Kaution}',
   backPayment: 'Es ergibt sich eine Nachzahlung von {Betrag}. Bitte überweisen Sie den Betrag innerhalb von {Zahlungsfrist} Tagen nach Zugang dieser Abrechnung {Konto}. {Kaution}',
+  // #945: Betrag und Tag machen die Abrechnung zur Vorabankündigung des Einzugs (SEPA-Regelwerk, PT-04.02).
+  backPaymentDebit: 'Es ergibt sich eine Nachzahlung von {Betrag}. Sie wird am {Einzugstag} per Lastschrift {Einzugskonto} eingezogen. Bitte melden Sie vorher eine geänderte Bankverbindung. {Kaution}',
   balanced: 'Ihre Vorauszahlungen decken Ihre Kosten genau; es ergibt sich weder eine Nachzahlung noch ein Guthaben. {Kaution}',
   // `{Aufteilung}` (#704) ist ohne getrennte Vorauszahlung leer und nimmt dann das Leerzeichen davor mit: Der Satz bleibt wortgleich.
   adjustSuggestion: 'Auf Basis dieser Abrechnung wird die {Vorauszahlungsart} gemäß § 560 Abs. 4 BGB ab {AnpassungAb} auf {VorauszahlungNeu} angepasst ({Grundlage}). {Aufteilung}',
@@ -288,6 +313,8 @@ export type LetterFacts = {
   tenantIban?: string
   // #897: Das Mietverhältnis ist beendet, und eine Kaution in Geld ist noch nicht abgerechnet (`depositOpen`).
   depositOpen?: boolean
+  // #945: Der Mieter zahlt per Lastschrift; nur dann trägt das Anschreiben `{Einzugskonto}`.
+  debit?: boolean
 }
 
 // Die Anrede im Brief (Teil 2): die beim Mietverhältnis eingetragene, sonst wie bisher „Guten Tag {Name},“.
@@ -306,7 +333,7 @@ export function splitSentence(newCents: number, heatingCents: number, beforeCent
   return `Davon entfallen ${euro(heatingCents)} auf ${secondPrepaymentLabel(coversWater)}${was(heatingBeforeCents)} und ${euro(newCents - heatingCents)} auf die übrigen Nebenkosten${was(restBefore)}.`
 }
 
-export function letterValues(f: LetterFacts, newCents: number | null, from: string | null = null, heatingCents: number | null = null): Omit<Record<LetterField, string>, 'Datum' | 'AnzahlBelege'> {
+export function letterValues(f: LetterFacts, newCents: number | null, from: string | null = null, heatingCents: number | null = null): Omit<Record<LetterField, string>, 'Datum' | 'AnzahlBelege' | 'Einzugstag'> {
   const iban = f.iban.trim() === '' ? '' : formatIban(f.iban)
   const landlord = f.landlordName.trim()
   // #316 (S1-6b): bei netto geführter Staffel ist jeder Betrag der Vorauszahlung netto; der Brief sagt es am Betrag.
@@ -339,6 +366,7 @@ export function letterValues(f: LetterFacts, newCents: number | null, from: stri
     ErgebnisUmsatzsteuer: vat === null ? '' : resultValues(vat.balance).vat,
     BankverbindungMieter: tenantAccountText(f.tenantIban),
     Kaution: f.depositOpen === true ? DEPOSIT_SENTENCE : '',
+    Einzugskonto: f.debit === true ? debitAccountText(f.tenantIban) : '',
   }
 }
 
@@ -412,17 +440,20 @@ export function buildLetter(i: {
 }
 
 // #903, #897: Die neueren Platzhalter stehen in den Werten nur, wo sie vom Druck ohne Angabe abweichen (`StatementLetter`).
-function storedValues(v: Record<LetterField, string>): StatementLetter['values'] {
-  const { BankverbindungMieter, Kaution, ...rest } = v
-  return { ...rest, ...(BankverbindungMieter === ASK_ACCOUNT ? {} : { BankverbindungMieter }), ...(Kaution === '' ? {} : { Kaution }) }
+// #945: `Einzugskonto` nur bei Lastschrift, `Einzugstag` nie (setzt der Druck ein).
+function storedValues(v: Omit<Record<LetterField, string>, 'Einzugstag'>): StatementLetter['values'] {
+  const { BankverbindungMieter, Kaution, Einzugskonto, ...rest } = v
+  return { ...rest, ...(BankverbindungMieter === ASK_ACCOUNT ? {} : { BankverbindungMieter }), ...(Kaution === '' ? {} : { Kaution }), ...(Einzugskonto === '' ? {} : { Einzugskonto }) }
 }
 
 // Welche Bausteine erscheinen, in der Reihenfolge des Briefs. `attachments`: Zahl der mitgedruckten
 // Belege (0, wenn keine mitgedruckt werden). Ein leerer Baustein erscheint nicht.
 // Ein Guthaben nach dem Auszug (`ended`, #691) steht in `creditMovedOut`; ein Anschreiben ohne die Angabe (vorher
 // eingefroren) druckt den bisherigen Satz.
-export function chooseLetterBlocks(letter: Pick<StatementLetter, 'adjustment' | 'texts' | 'ended'>, balanceCents: number, attachments: number): LetterBlock[] {
-  const result: LetterBlock = balanceCents > 0 ? (letter.ended ? 'creditMovedOut' : 'credit') : balanceCents < 0 ? 'backPayment' : 'balanced'
+// #945: Eine Nachzahlung bei Lastschrift (`debit`) steht in `backPaymentDebit`; ohne die Angabe (Überweisung, vorher
+// eingefroren) in `backPayment`.
+export function chooseLetterBlocks(letter: Pick<StatementLetter, 'adjustment' | 'texts' | 'ended' | 'debit'>, balanceCents: number, attachments: number): LetterBlock[] {
+  const result: LetterBlock = balanceCents > 0 ? (letter.ended ? 'creditMovedOut' : 'credit') : balanceCents < 0 ? (letter.debit ? 'backPaymentDebit' : 'backPayment') : 'balanced'
   const adjust: LetterBlock[] = letter.adjustment.newCents === null ? [] : [letter.adjustment.mode === 'custom' ? 'adjustCustom' : 'adjustSuggestion']
   const order: LetterBlock[] = ['subject', 'salutation', 'intro', result, ...adjust, attachments > 0 ? 'attachments' : 'receipts', 'closing', 'greeting', 'signature']
   return order.filter((b) => (letter.texts[b] ?? '').trim() !== '')
@@ -430,8 +461,8 @@ export function chooseLetterBlocks(letter: Pick<StatementLetter, 'adjustment' | 
 
 // Ohne Anschreiben (Teil 2) stehen diese Bausteine unter der Aufstellung, mit denselben Texten: Ergebnis mit
 // Zahlung, Frist und Konto, die Anpassung der Vorauszahlung und die Belegeinsicht.
-const STATEMENT_BLOCKS: readonly LetterBlock[] = ['credit', 'creditMovedOut', 'backPayment', 'balanced', 'adjustSuggestion', 'adjustCustom', 'receipts', 'attachments']
-export function statementBlocks(letter: Pick<StatementLetter, 'adjustment' | 'texts' | 'ended'>, balanceCents: number, attachments: number): LetterBlock[] {
+const STATEMENT_BLOCKS: readonly LetterBlock[] = ['credit', 'creditMovedOut', 'backPayment', 'backPaymentDebit', 'balanced', 'adjustSuggestion', 'adjustCustom', 'receipts', 'attachments']
+export function statementBlocks(letter: Pick<StatementLetter, 'adjustment' | 'texts' | 'ended' | 'debit'>, balanceCents: number, attachments: number): LetterBlock[] {
   return chooseLetterBlocks(letter, balanceCents, attachments).filter((b) => STATEMENT_BLOCKS.includes(b))
 }
 
@@ -439,10 +470,11 @@ export function statementBlocks(letter: Pick<StatementLetter, 'adjustment' | 'te
 export const printsLetter = (property: Pick<Property, 'printLetter'> | null | undefined, settings: Pick<Settings, 'printLetter'>): boolean =>
   property?.printLetter ?? settings.printLetter ?? true
 
-// Die Werte, die erst der Druck kennt.
-export function renderLetterText(text: string, print: { date: string; attachments: number }): string {
+// Die Werte, die erst der Druck kennt. `deadlineDays` (#945): die Zahlungsfrist des Anschreibens für `{Einzugstag}`.
+export function renderLetterText(text: string, print: { date: string; attachments: number; deadlineDays?: number | null }): string {
   return unmaskLetterText(resolveTemplate(text, {
     Datum: fmtDate(print.date),
+    Einzugstag: fmtDate(debitDateOf(print.date, print.deadlineDays)),
     AnzahlBelege: `${print.attachments} ${print.attachments === 1 ? 'Beleg' : 'Belege'}`,
   }))
 }
@@ -538,7 +570,8 @@ export type LetterSource = {
   // `tenantName`, `start`, `unitId` (#691): ob ein Ausgezogener im selben Objekt weiter wohnt (`endedBy`); fehlen sie, gilt
   // allein das Ende
   // `iban` (#903), Angaben zur Kaution (#897): fehlen sie, fragt der Brief nach der Bankverbindung und schweigt zur Kaution.
-  tenancies: readonly (Pick<Tenancy, 'id' | 'end' | 'prepayments' | 'heatingPrepayments' | 'correspondenceAddress' | 'letterSalutation'> & Partial<Pick<Tenancy, 'tenantName' | 'start' | 'unitId' | 'iban' | 'depositCents' | 'depositStatus' | 'depositForm'>>)[]
+  // `paymentMethod` (#945): fehlt es, gilt Überweisung.
+  tenancies: readonly (Pick<Tenancy, 'id' | 'end' | 'prepayments' | 'heatingPrepayments' | 'correspondenceAddress' | 'letterSalutation'> & Partial<Pick<Tenancy, 'tenantName' | 'start' | 'unitId' | 'iban' | 'depositCents' | 'depositStatus' | 'depositForm' | 'paymentMethod'>>)[]
   // #897: die Kautionsbuchungen. Ohne sie (die Oberfläche, wenn eine Antwort kein Anschreiben trägt) kein Satz zur Kaution,
   // denn der gespeicherte Stand allein kann veraltet sein.
   deposits?: readonly DepositEntry[]
@@ -708,6 +741,15 @@ export function creditTextUnused(layers: { installation?: LetterTexts | null; pr
   return typeof layers.installation?.credit === 'string' || typeof layers.property?.credit === 'string'
 }
 
+// #945, Durchsicht: Ein eigener Text zur Nachzahlung (Vorlage, Objekt oder Mieter) gilt bei Lastschrift nicht, denn er bittet
+// in aller Regel um Überweisung; übertragen wird er deshalb nicht (anders als `movedOutTexts`). Hat keine Ebene einen eigenen
+// Text zu „Nachzahlung bei Lastschrift“, steht die Vorgabe, und „Zu prüfen“ soll das sagen. Ein leerer Text ist ein eigener.
+export function backPaymentTextUnused(layers: { installation?: LetterTexts | null; property?: LetterTexts | null; own?: LetterTexts | null }): boolean {
+  const all = [layers.installation, layers.property, layers.own]
+  if (all.some((l) => typeof l?.backPaymentDebit === 'string')) return false
+  return all.some((l) => typeof l?.backPayment === 'string')
+}
+
 // #762: Trägt die Staffel die übernommene Stufe in ihrem Monat noch? Eine Stufe beginnt dort (in der Staffel, in die die
 // Übernahme schreibt, oder bei zwei Staffeln in einer davon), und die Raten des Monats ergeben genau den übernommenen Betrag.
 function takenStageHolds(t: LetterTenancy | undefined, taken: TakenStep, heatingScope: boolean): boolean {
@@ -752,6 +794,7 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
     const own = src.own[st.tenancyId]
     const tenancy = src.tenancies.find((t) => t.id === st.tenancyId)
     const ended = endedBy(tenancy, s.period.to, src)
+    const debit = tenancy?.paymentMethod === 'lastschrift'
     const ownTexts = own ? movedOutTexts(own.texts, ended) : undefined
     const make = (from: string) => {
     const split = splitOf(st, tenancy, separate, from)
@@ -790,6 +833,7 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
         ...(st.invoice ? { invoiceNumber: st.invoice.number } : {}),
         ...(tenancy?.iban ? { tenantIban: tenancy.iban } : {}),
         ...(ended && depositOpenOf(tenancy, src.deposits, src.property, src.asOf) ? { depositOpen: true } : {}),
+        ...(debit ? { debit: true } : {}),
       },
     })
     return built
@@ -834,6 +878,7 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
       premises: { address: (src.property?.address ?? '').trim(), areaM2: area > 0 ? area : null },
       ...(Object.keys(labor35a).length > 0 ? { labor35a } : {}),
       ...(ended ? { ended: true as const } : {}),
+      ...(debit ? { debit: true as const } : {}),
     }
   }
   return out

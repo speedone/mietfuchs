@@ -124,7 +124,7 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
   const longLetter = exceedsOnePage(LETTER_BLOCKS
     .filter((b) => b.id !== 'paymentPurpose')
     // Ohne Mieter je Ergebnis ein Satz: das Guthaben, ohne die Fassung nach dem Auszug (#691), die nie daneben steht
-    .filter((b) => (shown ? shown.includes(b.id) : !['creditMovedOut', 'backPayment', 'balanced', 'adjustSuggestion', 'adjustCustom', 'attachments'].includes(b.id)))
+    .filter((b) => (shown ? shown.includes(b.id) : !['creditMovedOut', 'backPayment', 'backPaymentDebit', 'balanced', 'adjustSuggestion', 'adjustCustom', 'attachments'].includes(b.id)))
     .map((b) => previewOf(shownText(draft, base, b.id), previewValues)))
 
   function save() {

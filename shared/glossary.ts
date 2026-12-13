@@ -2134,6 +2134,19 @@ export const GLOSSARY = {
     ],
     needed: 'Mietfuchs wählt ihn von selbst, wenn das Mietverhältnis im abgerechneten Zeitraum oder vor dem Tag des Briefs endet. Zieht der Mieter nur innerhalb desselben Objekts in eine andere Wohnung um (ein neues Mietverhältnis mit demselben Namen, das am Tag des Briefs läuft), gilt er als nicht ausgezogen. Den Text ändern Sie in der Vorlage des Anschreibens, für alle Objekte, ein Objekt oder einen Mieter; die Platzhalter {BankverbindungMieter} und {Kaution} setzen die beiden Sätze ein. Haben Sie beim Mieter selbst einen eigenen Text zum Guthaben geschrieben, gilt dieser auch nach dem Auszug, solange es für ihn keinen eigenen zum Guthaben nach dem Auszug gibt. Ein eigener Text zum Guthaben in der Vorlage oder am Objekt gilt dagegen nicht für Ausgezogene; das Fenster „Anschreiben“ und die Hinweise der Seite Abrechnung sagen es. Abrechnungen, die vorher abgeschlossen wurden, behalten ihren Satz.',
   },
+  // #945: Zahlungsweg Lastschrift und der Baustein des Anschreibens für eine Nachzahlung, die eingezogen wird
+  directDebit: {
+    topic: 'tenants',
+    title: 'Nachzahlung bei Lastschrift',
+    short: 'Zahlt ein Mieter per SEPA-Lastschrift, wählen Sie beim Mietverhältnis den Zahlungsweg „Lastschrift (SEPA-Mandat)“. Bei einer Nachzahlung kündigt das Anschreiben der Abrechnung dann den Einzug mit Betrag und Tag an, statt um Überweisung zu bitten; einen QR-Code zum Bezahlen gibt es dafür nicht. Das Guthaben bleibt beim bisherigen Satz.',
+    example: `Erika Mustermann zahlt per Lastschrift. Brief vom 15.03.2026, Zahlungsfrist 30 Tage. Im Anschreiben steht: „Es ergibt sich eine Nachzahlung von 40,00 €. Sie wird am 14.04.2026 per Lastschrift von Ihrem Konto mit der IBAN-Endung 3000 eingezogen.“`,
+    exampleMore: [
+      `Der Tag ist das Datum des Briefs plus die Zahlungsfrist, mindestens 14 Tage: Bei einer Frist von 7 Tagen steht der 29.03.2026.`,
+      `Ist keine gültige IBAN beim Mietverhältnis hinterlegt, heißt es nur „von Ihrem Konto“. In jedem Fall bittet der Satz um Nachricht, falls sich die Bankverbindung geändert hat.`,
+    ],
+    norm: 'SEPA Core Direct Debit Scheme Rulebook des European Payments Council (EPC016-06), Abschnitt 4.3 und PT-04.02 (Vorabankündigung spätestens 14 Kalendertage vor Fälligkeit, sofern nicht anders vereinbart; auch als Teil einer Rechnung); BGH, Urteil vom 28.05.2008, VIII ZR 261/07 (Nachzahlung fällig mit Zugang einer formell ordnungsgemäßen Abrechnung)',
+    needed: 'Nur, wenn das Lastschriftmandat des Mieters auch Nachzahlungen aus der Nebenkostenabrechnung umfasst; deckt es nur die laufende Miete, bitten Sie bei Überweisung wie bisher um Zahlung. Die Abrechnung ist dann die Vorabankündigung (Pre-Notification) des Einzugs: Sie nennt Betrag und Tag und geht spätestens 14 Kalendertage vorher hinaus, wenn Sie mit dem Mieter nichts anderes vereinbart haben. Ziehen Sie erst an dem Tag im Brief ein. Der Tag des Einzugs rechnet ab dem Datum des Briefs. Verschicken Sie den Brief an diesem Tag, oder tragen Sie das Versanddatum ein. Fällt er auf ein Wochenende oder einen Feiertag, bucht die Bank am nächsten Bankarbeitstag. Den Satz zur Nachzahlung bei Lastschrift ändern Sie in der Vorlage des Anschreibens, für alle Objekte, ein Objekt oder einen Mieter; die Platzhalter {Einzugstag} und {Einzugskonto} setzen Tag und Konto ein. Ein eigener Text zur Nachzahlung gilt bei Lastschrift nicht; das sagt die Seite Abrechnung unter „Zu prüfen“. Abrechnungen, die vorher abgeschlossen wurden, behalten ihren Satz.',
+  },
   // Datensicherung: das Backup als ZIP-Datei, im Unterschied zu den automatischen Sicherungen im Verlauf
   backup: {
     topic: 'operation',

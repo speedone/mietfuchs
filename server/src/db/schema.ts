@@ -13,6 +13,7 @@ import { sql } from 'drizzle-orm'
 import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type {
   ArchiveReason,
+  PaymentMethod,
   CaretakerTask,
   RentLetterBlock,
   InvoiceKind,
@@ -134,6 +135,8 @@ export const REST_TARGET_KINDS = ['landlord', 'selfUse', 'excluded', 'group'] as
 export const COST_MODELS = exactly<CostModel>()(['settlement', 'flatRate', 'inclusive'] as const)
 // Für die Heizung zusätzlich „Mieter heizt selbst“ (Heizung PR 19, #97).
 export const HEATING_MODELS = exactly<HeatingModel>()([...COST_MODELS, 'selfSupply'] as const)
+// Zahlungsweg des Mieters (#945); gespeichert wird nur 'lastschrift', NULL heißt Überweisung.
+export const PAYMENT_METHODS = exactly<PaymentMethod>()(['ueberweisung', 'lastschrift'] as const)
 export const SELF_SUPPLY_KINDS = exactly<SelfSupplyKind>()(['perUnit', 'central'] as const)
 // Die Nutzung einer Einheit ab einem Tag (#259).
 export const UNIT_USAGES = exactly<UnitUsage>()(['vermietet', 'eigen', 'ausgenommen'] as const)
@@ -171,7 +174,7 @@ const AI_PROVIDERS = exactly<AiProviderKind>()(['ollama', 'openai'] as const)
 const AI_JSON_MODES = exactly<AiJsonMode>()(['auto', 'schema', 'object', 'prompt'] as const)
 const AI_SLOT_NAMES = exactly<AiSlotName>()(['text', 'images'] as const)
 // Die Bausteine des Anschreibens und die Wahl der Anpassung (#415); Beschriftungen in shared/letter.ts.
-export const LETTER_BLOCKS = exactly<LetterBlock>()(['subject', 'salutation', 'intro', 'credit', 'creditMovedOut', 'backPayment', 'balanced', 'adjustSuggestion', 'adjustCustom', 'receipts', 'attachments', 'closing', 'greeting', 'signature', 'paymentPurpose'] as const)
+export const LETTER_BLOCKS = exactly<LetterBlock>()(['subject', 'salutation', 'intro', 'credit', 'creditMovedOut', 'backPayment', 'backPaymentDebit', 'balanced', 'adjustSuggestion', 'adjustCustom', 'receipts', 'attachments', 'closing', 'greeting', 'signature', 'paymentPurpose'] as const)
 // Die freien Texte des Schreibens einer Mieterhöhung (#793); Beschriftungen in shared/rentLetterTexts.ts.
 export const RENT_LETTER_BLOCKS = exactly<RentLetterBlock>()(['subject', 'salutation', 'intro', 'closing', 'greeting'] as const)
 export const LETTER_ADJUSTMENT_MODES = exactly<LetterAdjustmentMode>()(['none', 'suggestion', 'custom'] as const)
@@ -397,6 +400,9 @@ export const tenancies = sqliteTable(
     // Mieternummer (#902), frei vergeben vom Vermieter; NULL heißt keine. Ohne Bedingung und ohne Eindeutigkeit: Dieselbe
     // Nummer an zwei Mietverhältnissen ist erlaubt (das Formular sagt es an), die Länge prüft das Repository.
     tenantNumber: text('tenant_number'),
+    // Zahlungsweg (#945): 'lastschrift', wenn der Mieter ein SEPA-Lastschriftmandat erteilt hat; NULL heißt Überweisung (wie
+    // bisher). Ohne Bedingung: Das Repository schreibt nur 'lastschrift' oder NULL, read.ts liest anderes als Überweisung.
+    paymentMethod: text('payment_method', { enum: PAYMENT_METHODS }),
     // Die aktuelle Personenzahl, abgeleitet aus der Staffel. Sie bleibt als Feld erhalten, weil
     // calc.ts auf sie zurückfällt, wenn die Staffel leer ist.
     persons: integer('persons').notNull(),

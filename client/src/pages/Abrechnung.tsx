@@ -64,8 +64,8 @@ import { closeErrorsQuestion, closeMessage, closeWarnings, creditArrearsQuestion
 import { co2Block } from '../co2View'
 import { categoryLabelOf } from '../../../shared/includesWater.ts'
 import { calendarPeriod } from '../../../shared/period.ts'
-import { CREDIT_MOVED_OUT_PAGE_TEXT } from '../letterForm'
-import { adjustFromFor, creditTextUnused, mergeLetterTexts, printsLetter, renderLetterText, invoiceColumns, invoiceFooter, invoiceMark, invoiceNotes, invoiceSummary, INVOICE_COLUMN_LABELS, letterVatFieldsFor } from '../../../shared/letter.ts'
+import { BACK_PAYMENT_DEBIT_PAGE_TEXT, CREDIT_MOVED_OUT_PAGE_TEXT } from '../letterForm'
+import { adjustFromFor, backPaymentTextUnused, creditTextUnused, debitDateOf, mergeLetterTexts, printsLetter, renderLetterText, invoiceColumns, invoiceFooter, invoiceMark, invoiceNotes, invoiceSummary, INVOICE_COLUMN_LABELS, letterVatFieldsFor } from '../../../shared/letter.ts'
 import Card from '../components/Card'
 import TenantOverviewEntry, { TenantOverviewLauncher } from '../components/TenantOverviewEntry'
 import ControlView from '../components/ControlView'
@@ -855,6 +855,11 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
       && creditTextUnused({ installation: templates?.installation, property: templates?.property, own: tenancyLetters[v.st.tenancyId]?.texts })) {
       out.push({ code: 'page.credit-moved-out', level: 'hint', title: `Eigener Text zum Guthaben gilt nicht nach dem Auszug (${who})`, text: CREDIT_MOVED_OUT_PAGE_TEXT })
     }
+    // #945, Durchsicht: Ebenso ein eigener Text zur Nachzahlung bei Lastschrift (auch der des Mieters, er wird nicht übertragen).
+    if (!data?.closed && v.letter?.debit && v.st.balanceCents < 0
+      && backPaymentTextUnused({ installation: templates?.installation, property: templates?.property, own: tenancyLetters[v.st.tenancyId]?.texts })) {
+      out.push({ code: 'page.back-payment-debit', level: 'hint', title: `Eigener Text zur Nachzahlung gilt nicht bei Lastschrift (${who})`, text: BACK_PAYMENT_DEBIT_PAGE_TEXT })
+    }
     return out
   }
   // Je Hinweis einmal (die Rücksendeangabe ist bei allen Mietern dieselbe).
@@ -1405,7 +1410,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               </div>
               {!legacy && (
                 <dl className="result-box">
-                  {resultRows(st, paymentDays, undistributed).map((r) => (
+                  {resultRows(st, paymentDays, undistributed, letter?.debit ? debitDateOf(letterDate, paymentDays) : null).map((r) => (
                     <Fragment key={r.label}>
                       <dt className={r.strong ? 'result-strong' : undefined}>{r.label}</dt>
                       <dd className={r.strong ? 'result-strong' : undefined}>{r.value}</dd>
@@ -1849,7 +1854,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             own={own?.texts ?? {}}
             ended={!!letter.ended}
             vatFields={letterVatFieldsFor(tenancies)}
-            values={{ ...letter.values, Datum: fmtDate(letterDateOf(data.closed?.sentAt, letter, localToday())) }}
+            values={{ ...letter.values, Datum: fmtDate(letterDateOf(data.closed?.sentAt, letter, localToday())), Einzugstag: fmtDate(debitDateOf(letterDateOf(data.closed?.sentAt, letter, localToday()), Number(letter.values.Zahlungsfrist) || null)) }}
             adjust={{ mode: own?.adjustment?.mode ?? letter.adjustment.mode, cents: own?.adjustment?.cents ?? null, suggestedCents: st.suggestedMonthlyCents, own: !!own?.adjustment, defaultMode: templates.adjustDefault, from: own?.adjustment?.from ?? null, defaultFrom: adjustFromFor(localToday(), data.period.to), currentAt: (month) => currentPrepaymentAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month), beforeAt: (month, target) => prepaymentBeforeAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month, target), end: tenancies.find((t) => t.id === st.tenancyId)?.end ?? null, periodTo: data.period.to, split: { suggestedHeatingCents: st.suggestedHeatingMonthlyCents ?? null, heatingCents: own?.adjustment?.heatingCents ?? null, coversWater: st.secondPrepaymentCoversWater === true, at: (month) => currentSplitAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month) } }}
             shown={letterParagraphs(letter, st.balanceCents, { date: localToday(), attachments: 0 }).flatMap((p) => (p.block === 'provisional' || p.block === 'correction' ? [] : [p.block]))}
             salutations={{

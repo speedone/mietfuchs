@@ -6,9 +6,9 @@ import { euro } from '../../shared/costItem.ts'
 import assert from 'node:assert/strict'
 import {
   adjustedCents, adjustmentHint, buildLetter, chooseLetterBlocks, DEFAULT_LETTER_TEXTS, LETTER_BLOCK_IDS, LETTER_FIELDS, mergeLetterTexts, parseLetterAdjustment,
-  exceedsOnePage, lettersOf, tenantAccountText, ASK_ACCOUNT, prepaymentBeforeAt, parseLetterTexts, sameAmountHint, printsLetter, renderLetterText, resolveTemplate, SAMPLE_LETTER_VALUES, statementBlocks, suggestionBasis, creditTextUnused, templateProblems, type LetterFacts,
+  exceedsOnePage, lettersOf, tenantAccountText, ASK_ACCOUNT, prepaymentBeforeAt, parseLetterTexts, sameAmountHint, printsLetter, renderLetterText, resolveTemplate, SAMPLE_LETTER_VALUES, statementBlocks, suggestionBasis, creditTextUnused, backPaymentTextUnused, templateProblems, type LetterFacts,
 } from '../../shared/letter.ts'
-import type { LetterAdjustment, Property, Settings, Tenancy } from '../../shared/types.ts'
+import type { LetterAdjustment, LetterBlock, Property, Settings, Tenancy } from '../../shared/types.ts'
 import { calendarYearPeriod, periodKey, settlementPeriod } from '../../shared/period.ts'
 
 const facts = (over: Partial<LetterFacts> = {}): LetterFacts => ({
@@ -147,11 +147,28 @@ test('S2: Absender, Rücksendeangabe und Anschrift stehen im Anschreiben und fri
   assert.deepEqual(l.recipient, ['Erika', 'Lindenweg 12', '12345 Musterstadt'])
 })
 
+// Einander ausschließende Bausteine (#691 Guthaben laufend und nach dem Auszug, #945 Nachzahlung per Überweisung und per
+// Lastschrift): Nie stehen zwei aus einer Gruppe im Brief; gezählt wird je Gruppe der längere.
+const EXCLUSIVE: readonly (readonly LetterBlock[])[] = [['credit', 'creditMovedOut'], ['backPayment', 'backPaymentDebit']]
+function allDefaultsExceed(texts: Record<LetterBlock, string>): boolean {
+  const grouped = EXCLUSIVE.flat()
+  const rest = LETTER_BLOCK_IDS.filter((b) => !grouped.includes(b)).map((b) => texts[b])
+  const longest = EXCLUSIVE.map((g) => g.map((b) => texts[b]).reduce((x, y) => (y.length > x.length ? y : x)))
+  return exceedsOnePage([...rest, ...longest])
+}
 test('S3: ein Anschreiben, das nicht auf eine Seite passt, wird erkannt', () => {
-  // Alle Vorgaben zusammen, obwohl Guthaben, Nachzahlung und Ausgleich einander ausschließen; nur die beiden Sätze zum
-  // Guthaben (#691: laufendes und beendetes Mietverhältnis) zählen einmal, der längere, denn nie stehen beide im Brief.
-  const { credit: _shorter, ...defaults } = DEFAULT_LETTER_TEXTS
-  assert.equal(exceedsOnePage(Object.values(defaults)), false)
+  // Alle Vorgaben zusammen, obwohl Guthaben, Nachzahlung und Ausgleich einander ausschließen.
+  assert.equal(allDefaultsExceed(DEFAULT_LETTER_TEXTS), false)
+  // Jede Fassung einer Gruppe passt auch einzeln
+  for (const credit of EXCLUSIVE[0] ?? []) for (const back of EXCLUSIVE[1] ?? []) {
+    const grouped = EXCLUSIVE.flat()
+    const texts = [...LETTER_BLOCK_IDS.filter((b) => !grouped.includes(b)).map((b) => DEFAULT_LETTER_TEXTS[b]), DEFAULT_LETTER_TEXTS[credit], DEFAULT_LETTER_TEXTS[back]]
+    assert.equal(exceedsOnePage(texts), false, `${credit} mit ${back}`)
+  }
+  // Der Wächter sieht jede Fassung: Ein verlängerter Satz zur Nachzahlung per Überweisung macht ihn rot (#945, Durchsicht).
+  for (const b of EXCLUSIVE.flat()) {
+    assert.equal(allDefaultsExceed({ ...DEFAULT_LETTER_TEXTS, [b]: `${DEFAULT_LETTER_TEXTS[b]} ${'Wort '.repeat(80)}` }), true, b)
+  }
   assert.equal(exceedsOnePage([...Object.values(DEFAULT_LETTER_TEXTS), 'Wort '.repeat(700)]), true)
   assert.equal(exceedsOnePage(Array.from({ length: 30 }, () => 'Kurzer Absatz.')), true)
 })
@@ -1123,4 +1140,73 @@ test('#903, Durchsicht K2: Beschriftung von {BankverbindungMieter} nennt Semikol
   const label = LETTER_FIELDS.find((f) => f.id === 'BankverbindungMieter')?.label ?? assert.fail('kein Platzhalter')
   assert.match(label, /nach „;“/)
   assert.match(label, /klein/)
+})
+
+// #945: Zahlt der Mieter per SEPA-Lastschrift (`Tenancy.paymentMethod 'lastschrift'`), sagt das Anschreiben bei einer
+// Nachzahlung, dass der Betrag zum genannten Tag eingezogen wird (Baustein `backPaymentDebit`), statt um Überweisung zu
+// bitten. Die Abrechnung ist dann die Vorabankündigung: Betrag und Fälligkeitstag, mindestens 14 Kalendertage vor dem Einzug
+// versandt (SEPA Core Direct Debit Rulebook EPC016-06, PT-04.02). Ohne Angabe (Überweisung) und eingefroren wie bisher.
+test('#945: Nachzahlung bei Lastschrift kündigt den Einzug mit Betrag, Tag und IBAN-Endung an', () => {
+  const [st] = oneStatement.statements
+  if (!st) return assert.fail('kein Mieter')
+  type T = Partial<Pick<Tenancy, 'iban' | 'paymentMethod'>>
+  const of = (balanceCents: number, t: T, installation: Record<string, string> = {}) => lettersOf({ ...oneStatement, statements: [{ ...st, balanceCents }] }, {
+    settings: { landlordName: 'Max', iban: 'DE02120300000000202051', paymentDeadlineDays: 30 },
+    property: house,
+    tenancies: [{ id: 't1', end: null, prepayments: [], correspondenceAddress: '', ...t }],
+    installation, propertyTexts: {}, own: {}, asOf: '2026-03-15',
+  }).t1 ?? assert.fail('kein Anschreiben')
+  const debit = of(-4000, { paymentMethod: 'lastschrift', iban: 'DE89370400440532013000' })
+  assert.equal(debit.debit, true)
+  assert.deepEqual(chooseLetterBlocks(debit, -4000, 0).filter((b) => b.startsWith('backPayment')), ['backPaymentDebit'])
+  assert.deepEqual(statementBlocks(debit, -4000, 0).filter((b) => b.startsWith('backPayment')), ['backPaymentDebit'])
+  // Der Tag entsteht erst beim Druck: Datum des Briefs plus Zahlungsfrist, mindestens 14 Tage
+  const print = { date: '2026-03-15', attachments: 0, deadlineDays: 30 }
+  assert.equal(plain(renderLetterText(debit.texts.backPaymentDebit, print)),
+    'Es ergibt sich eine Nachzahlung von 40,00 €. Sie wird am 14.04.2026 per Lastschrift von Ihrem Konto mit der IBAN-Endung 3000 eingezogen. Bitte melden Sie vorher eine geänderte Bankverbindung.')
+  assert.equal(plain(renderLetterText('{Einzugstag}', { ...print, deadlineDays: 7 })), '29.03.2026', 'nie früher als 14 Tage nach dem Brief')
+  assert.equal(plain(renderLetterText('{Einzugstag}', { date: '2026-03-15', attachments: 0 })), '14.04.2026', 'ohne Frist 30 Tage')
+  assert.equal(JSON.stringify(debit).includes('DE89'), false, 'nie die ganze IBAN')
+  // Ohne gültige IBAN am Mietverhältnis nur „von Ihrem Konto“
+  assert.equal(plain(renderLetterText(of(-4000, { paymentMethod: 'lastschrift' }).texts.backPaymentDebit, print)).includes('per Lastschrift von Ihrem Konto eingezogen.'), true)
+  // Guthaben und ausgeglichen wie bisher
+  assert.deepEqual(chooseLetterBlocks(of(4000, { paymentMethod: 'lastschrift' }), 4000, 0).filter((b) => b.startsWith('credit')), ['credit'])
+  // Überweisung (auch ohne Angabe): wie bisher, Werte und Texte unverändert
+  for (const t of [{}, { paymentMethod: 'ueberweisung' as const }]) {
+    const transfer = of(-4000, { iban: 'DE89370400440532013000', ...t })
+    assert.equal(transfer.debit, undefined)
+    assert.deepEqual(chooseLetterBlocks(transfer, -4000, 0).filter((b) => b.startsWith('backPayment')), ['backPayment'])
+    assert.equal(Object.hasOwn(transfer.values, 'Einzugskonto'), false)
+  }
+  // Ein vorher eingefrorenes Anschreiben kennt weder Angabe noch Baustein: Es druckt die Nachzahlung wie zugestellt.
+  const { debit: _debit, ...frozen } = debit
+  const old = { ...frozen, texts: Object.fromEntries(Object.entries(frozen.texts).filter(([b]) => b !== 'backPaymentDebit')) as typeof frozen.texts }
+  assert.deepEqual(chooseLetterBlocks(old, -4000, 0).filter((b) => b.startsWith('backPayment')), ['backPayment'])
+  // Platzhalter nur in diesem Baustein; ein eigener Text gilt
+  assert.deepEqual(templateProblems('backPaymentDebit', '{Einzugstag} {Einzugskonto} {Betrag} {Kaution}'), [])
+  assert.equal(templateProblems('backPayment', '{Einzugstag}').length, 1)
+  assert.equal(templateProblems('credit', '{Einzugskonto}').length, 1)
+  assert.equal(plain(of(-4000, { paymentMethod: 'lastschrift' }, { backPaymentDebit: 'Wir buchen {Betrag} ab.' }).texts.backPaymentDebit), 'Wir buchen 40,00 € ab.')
+  // Vorschau der Vorlage: mit Beispiel
+  assert.equal(plain(resolveTemplate(DEFAULT_LETTER_TEXTS.backPaymentDebit, SAMPLE_LETTER_VALUES)).includes('{'), false)
+})
+
+// #945, Durchsicht: Ein eigener Text zur Nachzahlung (Vorlage, Objekt oder Mieter) gilt bei Lastschrift nicht; steht auf keiner
+// Ebene ein eigener zu „Nachzahlung bei Lastschrift“, druckt die Vorgabe, und „Zu prüfen“ soll es sagen. Übertragen wird nichts.
+test('#945: eigener Text zur Nachzahlung gilt bei Lastschrift nicht (backPaymentTextUnused)', () => {
+  assert.equal(backPaymentTextUnused({ installation: { backPayment: 'Eigener Satz' }, property: null, own: null }), true)
+  assert.equal(backPaymentTextUnused({ installation: {}, property: { backPayment: 'Objekt' }, own: {} }), true)
+  assert.equal(backPaymentTextUnused({ installation: {}, property: null, own: { backPayment: 'Mieter' } }), true, 'auch der des Mieters wird nicht übertragen')
+  assert.equal(backPaymentTextUnused({ installation: { backPayment: 'Eigener Satz' }, property: { backPaymentDebit: 'Lastschrift' }, own: null }), false)
+  assert.equal(backPaymentTextUnused({ installation: { backPayment: 'Eigener Satz' }, property: null, own: { backPaymentDebit: '' } }), false, 'bewusst geleert ist eigener Text')
+  assert.equal(backPaymentTextUnused({ installation: {}, property: null, own: null }), false)
+  // Der Brief nimmt den eigenen Text zur Nachzahlung nicht in den Baustein der Lastschrift
+  const [st] = oneStatement.statements
+  if (!st) return assert.fail('kein Mieter')
+  const letter = lettersOf({ ...oneStatement, statements: [{ ...st, balanceCents: -4000 }] }, {
+    settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 }, property: house,
+    tenancies: [{ id: 't1', end: null, prepayments: [], correspondenceAddress: '', paymentMethod: 'lastschrift' }],
+    installation: { backPayment: 'Bitte zahlen Sie {Betrag} bar.' }, propertyTexts: {}, own: { t1: { texts: { backPayment: 'Mieter zahlt bar.' }, adjustment: null } }, asOf: '2026-03-15',
+  }).t1 ?? assert.fail('kein Anschreiben')
+  assert.match(plain(letter.texts.backPaymentDebit), /per Lastschrift/)
 })

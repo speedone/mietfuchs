@@ -1236,3 +1236,9 @@ test('#697, #316: Anleitung „Haus mit Laden, Praxis oder Büro“ nennt § 578
   assert.doesNotMatch(JSON.stringify(g), /keine eigene Art der Einheit|nennen den Laden „Wohnung“/)
   assert.ok(g.steps.some((s) => s.text.includes('„Gewerbe (Laden, Praxis, Büro)“')))
 })
+
+// #945, Durchsicht: Der Hinweis zur Lastschrift nennt den Bezugspunkt des Einzugstags.
+test('#945: Anleitung „erste Abrechnung“ nennt den Bezugspunkt des Einzugstags bei Lastschrift', () => {
+  const caveat = GUIDES.firstSettlement.caveats.find((c) => c.text.includes('Lastschrift')) ?? assert.fail('kein Hinweis zur Lastschrift')
+  assert.match(caveat.text, /Der Tag des Einzugs rechnet ab dem Datum des Briefs\. Verschicken Sie den Brief an diesem Tag, oder tragen Sie das Versanddatum ein\./)
+})

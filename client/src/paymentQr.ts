@@ -9,12 +9,14 @@ import { epcBlocked, epcPayload, epcText, purposeWithInvoice } from '../../share
 export type PaymentQrData = { payload: string; name: string; iban: string; amountCents: number; purpose: string }
 
 export function paymentQrOf(
-  letter: Pick<StatementLetter, 'texts' | 'values'> | null,
+  letter: Pick<StatementLetter, 'texts' | 'values' | 'debit'> | null,
   balanceCents: number,
   print: { date: string; attachments: number },
   enabled: boolean,
 ): PaymentQrData | null {
   if (!enabled || letter === null || balanceCents >= 0) return null
+  // #945: Bei Lastschrift zieht der Vermieter ein; ein Code zum Überweisen lüde zu einer zweiten Zahlung ein.
+  if (letter.debit === true) return null
   // Vor #624 eingefroren: Der Baustein fehlt. Was zugestellt wurde, bekommt nachträglich keinen Code.
   if (!Object.hasOwn(letter.texts, 'paymentPurpose')) return null
   const name = letter.values.Vermieter
@@ -35,8 +37,10 @@ export function paymentQrOf(
 export const QR_REASON_FROZEN = '(nicht bei Abrechnungen, die vor dieser Funktion abgeschlossen wurden)'
 export const QR_REASON_SENTENCE = '(nur mit dem Satz zur Nachzahlung im Anschreiben)'
 export const QR_REASON_ACCOUNT = '(braucht Vermieter und gültige IBAN aus dem EWR)'
-export function paymentQrReason(letter: Pick<StatementLetter, 'texts' | 'values'> | null, balanceCents: number, sentenceShown: boolean): string | null {
+export const QR_REASON_DEBIT = '(nicht bei Lastschrift: Die Nachzahlung wird eingezogen)'
+export function paymentQrReason(letter: Pick<StatementLetter, 'texts' | 'values' | 'debit'> | null, balanceCents: number, sentenceShown: boolean): string | null {
   if (balanceCents >= 0) return null
+  if (letter?.debit === true) return QR_REASON_DEBIT
   if (letter === null || !Object.hasOwn(letter.texts, 'paymentPurpose')) return QR_REASON_FROZEN
   if (!sentenceShown) return QR_REASON_SENTENCE
   return epcBlocked({ landlordName: letter.values.Vermieter, iban: letter.values.IBAN }) === null ? null : QR_REASON_ACCOUNT
