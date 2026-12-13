@@ -290,7 +290,7 @@ Jeder Server, den ein Skript für eine Prüfung startet, bekommt `NKA_DATA_DIR`,
 - **Port 17517** fest, damit Adresse und damit Entwürfe im Browser-Speicher gleich bleiben; antwortet dort ein
   anderes Programm, nimmt das Fenster einen freien und merkt ihn sich. Die Programmdatei ohne Fenster bleibt bei 3001.
 - **Sicherheit**: Sandbox, `contextIsolation`, kein Node in der Seite; die Brücke ([preload.cjs](../desktop/src/preload.cjs))
-  kennt nur das Drucken, den Zugriff aus dem Heimnetz, den Ordner-Dialog des Umzugs, die Updates und die Verbindung mit einem Mietfuchs im Heimnetz (unten); alles nimmt der Hauptprozess nur von der eigenen Seite an
+  kennt nur das Drucken samt Speichern als PDF (#967, unten), den Zugriff aus dem Heimnetz, den Ordner-Dialog des Umzugs, die Updates und die Verbindung mit einem Mietfuchs im Heimnetz (unten); alles nimmt der Hauptprozess nur von der eigenen Seite an
   (`linkTarget(event.senderFrame.url, origin) === 'window'`). Navigation und neue Fenster bleiben auf der eigenen Adresse, http, https und mailto gehen ans
   Standardprogramm, alles andere nirgendwohin, Berechtigungen werden abgelehnt. Fuses in desktop/package.json (`build`):
   `runAsNode`, `NODE_OPTIONS` und Inspect aus, Asar-Integrität und `onlyLoadAppFromAsar` an; sein Modul lädt der
@@ -330,7 +330,7 @@ Jeder Server, den ein Skript für eine Prüfung startet, bekommt `NKA_DATA_DIR`,
   fragte nach jedem Update erneut). Verbunden startet das Fenster keinen eigenen Server; `setCertificateVerifyProc`
   nimmt für den Host nur das gemerkte Zertifikat (`pinDecision`, je Host, Electron nennt keinen Port), der
   Geräteschlüssel geht nur an `${origin}/*` (`attachWindowKey`). Die Brücke ist eingeschränkt ([bridgePolicy.js](../desktop/src/bridgePolicy.js):
-  Drucken, Updates, `remote.get`, `remote.disconnect`), die Zustimmung zu Updates kommt aus den Einstellungen des
+  Drucken, Speichern als PDF, Updates, `remote.get`, `remote.disconnect`), die Zustimmung zu Updates kommt aus den Einstellungen des
   Servers, „Im Browser öffnen“ öffnet die http-Adresse. Lädt die Seite nicht (nicht erreichbar, anderes Zertifikat,
   Schlüssel abgelehnt), fragt eine Rückfrage des Systems nach „Erneut versuchen“, „Verbindung trennen“ oder „Beenden“;
   vorher holt `surfaceWindow` (server.js) das Fenster aus Dock oder Taskleiste und zeigt es. **Zwei Vertrauensarten**
@@ -380,6 +380,22 @@ Jeder Server, den ein Skript für eine Prüfung startet, bekommt `NKA_DATA_DIR`,
 - **Drucken**: `window.print()` druckt in Electron ohne Hintergründe; das Preload leitet es auf `webContents.print`
   mit `printBackground` um. Geprüft mit [safari-print-check.mjs](safari-print-check.mjs) `--engines chromium,electron`
   (unter Linux mit `xvfb-run`): dieselben Fälle im Fenster, Seitenzahl gleich Chromium.
+- **Als PDF speichern** (#967, [pdfExport.js](../desktop/src/pdfExport.js), Seite: client/src/pdfExport.ts): Kanal
+  `save-pdf` mit den Schritten `begin` (Ordner-Dialog bzw. Speichern-Dialog im Hauptprozess, eine Frage „Ersetzen“,
+  „Überspringen“, „Abbrechen“ für alle vorhandenen Dateien), `write` (Nummer einer Datei des Laufs; `printToPDF` des
+  eigenen Fensters mit `PDF_OPTIONS` wie die Selbstprüfung) und `end`. Lokal und gekoppelt, nur von der eigenen Seite
+  (bridgePolicy.js). **Die Seite nennt nur Dateinamen**: `nameProblem` lehnt Trenner, `..`, Laufwerk, absolute Pfade,
+  unter Windows, macOS oder Linux unzulässige Zeichen, reservierte Namen unter Windows und mehr als 150 Zeichen bzw.
+  250 Byte ab, `targetIn` rechnet mit `path.win32`/`path.posix` und verlangt, dass das Ziel unmittelbar im gewählten
+  Ordner liegt; `uniqueNames` nummeriert gleiche Namen (Windows und macOS ohne Unterschied der Groß- und
+  Kleinschreibung). Was vor der Frage nicht da war, wird mit `wx` geschrieben, also nie still überschrieben. Der Lauf
+  gehört dem Fenster, das ihn begann (`webContents.id`). **Im selben Fenster, nicht in einem verborgenen**: Häkchen des
+  Fensters „Drucken“, das nur für diesen Druck gewählte Anschreiben, vorbereitete Belegkopien und Briefpapier und
+  gekoppelt die Anmeldung beim anderen Rechner leben nur in dieser Seite; ein zweites Fenster müsste das nachbauen und
+  bekäme eine zweite Brücke. Die Seite setzt je Mieter `print-one` und die Seitenzahl wie beim Druck einer Abrechnung,
+  wartet zwei Bilder des Browsers, Schriften und Bilder (`waitForPrintRender`) und ruft die Notbremse (printFit.ts),
+  dann schreibt das Fenster. Tests: desktop/test/pdfExport.test.js, bridgePolicy.test.js, client/src/pdfExport.test.ts,
+  die Fälle „PDF:“ in pages/Abrechnung.test.tsx.
 - **Bau** ([package-desktop.mjs](package-desktop.mjs), electron-builder): Vorher `npm run build` (client/dist, bringt
   mit Vite auch rolldown mit) und die Abhängigkeiten des Servers (`npm --prefix server ci --omit=dev` genügt). Das
   Skript bündelt den Server mit **rolldown aus client/node_modules** (über Vite aufgelöst, kein eigenes Werkzeug; ESM,

@@ -1,5 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useId, useRef, useState } from 'react'
-import { startPrint } from '../printJob'
+import { flushSync } from 'react-dom'
+import { PAGE_NUMBER_CSS, startPrint } from '../printJob'
+import { fitForPrint } from '../printFit'
+import { pdfBridge, pdfDoneText, pdfFileName, runPdfExport, waitForPrintRender, type PdfMode } from '../pdfExport'
 import type { CostItem, HeatingSettlementInfo, LetterTemplates, Notice, NoticeSubject, PeriodKey, Settings, Settlement, SettlementRow, Statement, Tenancy, TenancyLetter, Unit, UploadEntry } from '../types'
 import {
   heatingChoices, heatingOnlyNote, heatingOverridesWith, prepaymentEditRow, prepaymentSplit, recommendedDeadlineText, settlementPaths, settlementTitle, totalLabel,
@@ -126,6 +129,12 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   const [printId, setPrintId] = useState<string | null>(null)
   // Druck aller Mieter (Fenster „Drucken“, „Alle Mieter“), ohne Seitenzahl im Rand (#415, Teil 2).
   const [printingAll, setPrintingAll] = useState(false)
+  // #967: Speichern als PDF im Programmfenster. Der Mieter, dessen Abrechnung gerade in eine Datei geht, der Stand des
+  // Laufs für den Fortschritt im Fenster „Drucken“ und der Wunsch, abzubrechen (wirkt vor der nächsten Datei).
+  const [pdfTarget, setPdfTarget] = useState<string | null>(null)
+  const [pdfProgress, setPdfProgress] = useState<{ done: number; total: number } | null>(null)
+  const pdfCancel = useRef(false)
+  const pdfPageStyle = useRef<HTMLStyleElement | null>(null)
   // Die Vorschau eines Mieters über die ganze Breite (Kennung des Mietverhältnisses), sonst die Übersicht.
   const [previewId, setPreviewId] = useState<string | null>(null)
   const [showSteps, setShowSteps] = useState(false)
@@ -642,6 +651,41 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     return () => job.cancel()
   }, [printingAll])
 
+  // #967: je Mieter die Auswahl des Drucks setzen, wie beim Druck einer Abrechnung (`print-one`, „Seite x von y“ ohne
+  // Briefpapier, jede Datei zählt für sich), und warten, bis gezeichnet ist; dann schreibt das Fenster. `null` räumt auf.
+  const showForPdf = useCallback(async (id: string | null) => {
+    flushSync(() => setPdfTarget(id))
+    pdfPageStyle.current?.remove()
+    pdfPageStyle.current = null
+    if (id === null) {
+      document.body.classList.remove('print-one')
+      return
+    }
+    document.body.classList.add('print-one')
+    if (pageNumbers.current) {
+      const style = document.createElement('style')
+      style.dataset.pageNumbers = ''
+      style.textContent = PAGE_NUMBER_CSS
+      document.head.append(style)
+      pdfPageStyle.current = style
+    }
+    await waitForPrintRender(document.querySelector('.card.statement.print-target') ?? document)
+    // Die Notbremse (#647) wie bei `beforeprint`; sie darf das Speichern nie verhindern
+    try {
+      fitForPrint(window)
+    } catch (e) {
+      console.error('Druck: Notbremse gegen Verkleinern gescheitert (#647)', e)
+    }
+  }, [])
+  // Verlässt jemand die Seite mitten im Lauf: abbrechen und die Druckauswahl wegnehmen
+  useEffect(() => () => {
+    pdfCancel.current = true
+    if (pdfPageStyle.current) {
+      pdfPageStyle.current.remove()
+      document.body.classList.remove('print-one')
+    }
+  }, [])
+
   // Vorschau öffnen und schließen: der Fokus auf die Überschrift der Vorschau, beim Zurück auf „Ansehen“ des Mieters.
   function openPreview(id: string) {
     returnTo.current = id
@@ -700,6 +744,37 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
       setPrintDrawer(null)
       if (scope === 'all') setPrintingAll(true)
       else setPrintId(scope)
+    })
+  }
+  // #967: „Alle als PDF speichern …“ (Ordner, eine Datei je Mieter) bzw. „Als PDF speichern …“ (der gewählte Mieter,
+  // Speichern-Dialog). Dieselben Rückfragen wie vor dem Druck; nach dem Speichern schließt das Fenster wie nach dem Druck,
+  // nach dem Abbrechen bleibt es offen.
+  const pdf = pdfBridge()
+  function saveAsPdf(mode: PdfMode) {
+    const scope = mode === 'folder' ? 'all' : printDrawer?.scope
+    if (!scope || !pdf || !data) return
+    const period = data.period
+    void runPrint(async () => {
+      if (!(await goOnPrinting(scope))) return
+      const chosen = scope === 'all' ? views : views.filter((v) => v.st.tenancyId === scope)
+      const items = chosen.map((v) => ({ id: v.st.tenancyId, name: pdfFileName(period, v.st.unitName, v.st.tenantName) }))
+      pdfCancel.current = false
+      try {
+        const result = await runPdfExport({
+          bridge: pdf, mode, items, show: showForPdf, cancelled: () => pdfCancel.current,
+          onProgress: (done, total) => setPdfProgress({ done, total }),
+        })
+        if (!result) return
+        toast(pdfDoneText(result))
+        if (!result.cancelled) {
+          printBefore.current = null
+          setPrintDrawer(null)
+        }
+      } catch (e) {
+        toast(errorText(e), 'error')
+      } finally {
+        setPdfProgress(null)
+      }
     })
   }
 
@@ -1342,7 +1417,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             const vatColumns = vatInvoice && invoiceColumns(st)
             const span = vatColumns ? 5 : 3
             return (
-            <div key={st.tenancyId} className={`card statement ${printId === st.tenancyId ? 'print-target' : ''}${design.paper ? ' paper-print' : ''}${hidden ? ' statement-hidden' : ''}`} style={design.margins ? paperVars(design.margins) : undefined}>
+            <div key={st.tenancyId} className={`card statement ${printId === st.tenancyId || pdfTarget === st.tenancyId ? 'print-target' : ''}${design.paper ? ' paper-print' : ''}${hidden ? ' statement-hidden' : ''}`} style={design.margins ? paperVars(design.margins) : undefined}>
               {addressState && (
                 <NoticeBox
                   level="warning"
@@ -1796,6 +1871,13 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             </div>
           ) : null}
           busy={printBusy}
+          // #967: nur im Programmfenster und nur für die Betriebskostenabrechnung
+          pdf={pdf && target === null ? {
+            onAll: () => saveAsPdf('folder'),
+            onOne: () => saveAsPdf('file'),
+            progress: pdfProgress,
+            onCancel: () => { pdfCancel.current = true },
+          } : null}
           onPrint={printNow}
           onClose={cancelPrint}
         />

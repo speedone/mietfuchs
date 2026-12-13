@@ -494,7 +494,11 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   drei übrigen ein Entwurf der Einstellungen mit eigenem „Speichern“), die Prüfungen der Seite für die gewählten Mieter;
   „Abbrechen“ stellt die Häkchen von vorher her; nach „Speichern“ im Fenster gilt der gespeicherte Stand als der von
   vorher (Fenster über `key` neu eingehängt), „Abbrechen“ fragt dann nicht. Erst danach fragen die Rückfragen vor dem Druck (Fehler, Monat der
-  Anpassung); „Nicht drucken“ lässt das Fenster offen. Bleibt nach dem Druck ein Entwurf der Häkchen, steht er mit
+  Anpassung); „Nicht drucken“ lässt das Fenster offen. **Im Programmfenster** (#967, [pdfExport.ts](src/pdfExport.ts),
+  nur mit `pdfBridge()` und nur für die Betriebskostenabrechnung) dazu „Alle als PDF speichern …“ und bei einem gewählten
+  Mieter „Als PDF speichern …“ (je Mieter eine Datei, `pdfFileName`; Ablauf `runPdfExport`, Fortschritt als `status`
+  und „Speichern abbrechen“; dieselben Rückfragen wie vor dem Druck; Fenster und Regeln: scripts/CLAUDE.md,
+  Programmfenster). Bleibt nach dem Druck ein Entwurf der Häkchen, steht er mit
   „Speichern“ in der Kopfzeile. Nachweis, dass sich der Druck nicht ändert: PDFs des Beispielbestands (alle, einer, ohne
   Anschreiben, mit Anlagen) vorher und nachher, Seitenzahl, Text und Lage jedes Textstücks gleich. Ein Wächter in printCss.test.ts
   verlangt `.statement-hidden` nur in `@media screen`.
