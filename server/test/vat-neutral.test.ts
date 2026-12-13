@@ -59,6 +59,20 @@ test('vat-neutral: neue Pfade der Umsatzsteuer und die Fassung stören nicht', (
   assert.deepStrictEqual(stripVatPaths(r, fixture), fixture)
 })
 
+// #945: Der Block `backPaymentDebit` kam nach der Fixture hinzu. Er wird übergangen, solange die Fixture ihn nicht kennt,
+// und verglichen, sobald sie ihn enthält.
+test('vat-neutral: später hinzugekommener Block wird erst verglichen, wenn die Fixture ihn kennt', () => {
+  const stock = stocks[0] ?? assert.fail('kein Bestand')
+  const now = neutralProjection(stock)
+  const fixture = structuredClone(readNeutralFixture(stock))
+  const letters = fixture.letters as Record<string, { texts: Record<string, string> }>
+  const texts = Object.values(letters)[0]?.texts ?? assert.fail('kein Anschreiben in der Fixture')
+  assert.ok(!('backPaymentDebit' in texts), 'die Fixture kennt den Block schon - Test anpassen')
+  assert.deepStrictEqual(stripVatPaths(now, fixture), fixture)
+  texts.backPaymentDebit = 'anderer Text'
+  assert.notDeepStrictEqual(stripVatPaths(now, fixture), fixture)
+})
+
 // Durchsicht M3: Die Übersichts-CSV weicht von `main` nur um die neun leeren Spalten am Ende ab (Kopf mit ihren Namen).
 test('vat-neutral: Übersichts-CSV wie main bis auf genau neun leere Spalten der Umsatzsteuer am Ende', () => {
   let lines = 0

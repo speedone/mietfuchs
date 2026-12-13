@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CaretakerTask, CostItem, CostModel, HeatingModel, PaymentMethod, SelfSupplyKind, DepositEntry, DepositForm, DepositStatementInfo, DepositStatus, HeatingPlant, InterimGapStatus, Meter, MeterType, PaymentListItem, Reading, Settings, Tenancy, Unit, UnitDependents, UnitKind, UnitUsage } from '../types'
 import { tenantNumberBody, tenantNumberClash, tenantNumberLine } from '../tenantNumber'
-import { asPaymentMethod, PAYMENT_METHOD_HINT, PAYMENT_METHOD_OPTIONS, paymentMethodOf } from '../paymentMethod'
+import { asPaymentMethod, debitWithoutIban, PAYMENT_METHOD_HINT, PAYMENT_METHOD_NO_IBAN, PAYMENT_METHOD_OPTIONS, paymentMethodOf } from '../paymentMethod'
 import { useTenantNumbers } from '../useTenantNumbers'
 import { servesUnit } from '../../../shared/heatingPeriod.ts'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, METER_TYPE_LABELS, UNIT_USAGE_LABELS, usageOf } from '../types'
@@ -1411,7 +1411,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                   {...tenErrors.field('iban')}
                 />
                 {/* #945: Zahlungsweg für das Anschreiben der Abrechnung; die Auswahl zeigt den gespeicherten Wert. */}
-                <Field label="Zahlungsweg" hint={<>{PAYMENT_METHOD_HINT} <Term id="directDebit">Mehr zur Lastschrift</Term></>}>
+                <Field label="Zahlungsweg" hint={<>{PAYMENT_METHOD_HINT} <Term id="directDebit">Mehr zur Lastschrift</Term></>}
+                  notice={debitWithoutIban(tenForm.paymentMethod, normalizeIban(tenForm.iban)) ? PAYMENT_METHOD_NO_IBAN : undefined}>
                   <select value={tenForm.paymentMethod} onChange={(e) => setTenForm({ ...tenForm, paymentMethod: asPaymentMethod(e.target.value) })}>
                     {PAYMENT_METHOD_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </select>

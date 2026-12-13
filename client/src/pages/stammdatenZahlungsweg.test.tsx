@@ -75,3 +75,19 @@ test('Formular: Lastschrift gewählt geht an den Server, zurück auf Überweisun
   fireEvent.click(within(again).getByRole('button', { name: 'Speichern' }))
   await vi.waitFor(() => expect(sent.find((s) => s.method === 'PUT')?.body).toMatchObject({ paymentMethod: 'ueberweisung' }))
 })
+
+// #945, Durchsicht: Der Feldhinweis nennt den Bezugspunkt des Einzugstags; Lastschrift ohne gültige IBAN am Mietverhältnis ist
+// ein leiser Hinweis, kein Hindernis.
+test('Formular: Hinweis zum Einzugstag; Lastschrift ohne gültige IBAN wird angesagt', async () => {
+  page([tenancy('a', { paymentMethod: 'lastschrift' }), tenancy('b', { paymentMethod: 'lastschrift', iban: 'DE89370400440532013000' })])
+  const a = await open('Mieter a')
+  expect(a.textContent).toContain('Der Tag des Einzugs rechnet ab dem Datum des Briefs. Verschicken Sie den Brief an diesem Tag, oder tragen Sie das Versanddatum ein.')
+  const notice = within(a).getByText(/Beim Mietverhältnis ist keine gültige IBAN hinterlegt/)
+  expect(notice.closest('.field-message')?.classList.contains('is-notice')).toBe(true)
+  fireEvent.change(within(a).getByLabelText(/^Zahlungsweg/), { target: { value: 'ueberweisung' } })
+  expect(within(a).queryByText(/Beim Mietverhältnis ist keine gültige IBAN hinterlegt/)).toBeNull()
+  cleanup()
+  page([tenancy('b', { paymentMethod: 'lastschrift', iban: 'DE89370400440532013000' })])
+  const b = await open('Mieter b')
+  expect(within(b).queryByText(/Beim Mietverhältnis ist keine gültige IBAN hinterlegt/)).toBeNull()
+})

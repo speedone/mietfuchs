@@ -64,8 +64,8 @@ import { closeErrorsQuestion, closeMessage, closeWarnings, creditArrearsQuestion
 import { co2Block } from '../co2View'
 import { categoryLabelOf } from '../../../shared/includesWater.ts'
 import { calendarPeriod } from '../../../shared/period.ts'
-import { CREDIT_MOVED_OUT_PAGE_TEXT } from '../letterForm'
-import { adjustFromFor, creditTextUnused, debitDateOf, mergeLetterTexts, printsLetter, renderLetterText, invoiceColumns, invoiceFooter, invoiceMark, invoiceNotes, invoiceSummary, INVOICE_COLUMN_LABELS, letterVatFieldsFor } from '../../../shared/letter.ts'
+import { BACK_PAYMENT_DEBIT_PAGE_TEXT, CREDIT_MOVED_OUT_PAGE_TEXT } from '../letterForm'
+import { adjustFromFor, backPaymentTextUnused, creditTextUnused, debitDateOf, mergeLetterTexts, printsLetter, renderLetterText, invoiceColumns, invoiceFooter, invoiceMark, invoiceNotes, invoiceSummary, INVOICE_COLUMN_LABELS, letterVatFieldsFor } from '../../../shared/letter.ts'
 import Card from '../components/Card'
 import TenantOverviewEntry, { TenantOverviewLauncher } from '../components/TenantOverviewEntry'
 import ControlView from '../components/ControlView'
@@ -854,6 +854,11 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     if (!data?.closed && v.letter?.ended && v.st.balanceCents > 0
       && creditTextUnused({ installation: templates?.installation, property: templates?.property, own: tenancyLetters[v.st.tenancyId]?.texts })) {
       out.push({ code: 'page.credit-moved-out', level: 'hint', title: `Eigener Text zum Guthaben gilt nicht nach dem Auszug (${who})`, text: CREDIT_MOVED_OUT_PAGE_TEXT })
+    }
+    // #945, Durchsicht: Ebenso ein eigener Text zur Nachzahlung bei Lastschrift (auch der des Mieters, er wird nicht übertragen).
+    if (!data?.closed && v.letter?.debit && v.st.balanceCents < 0
+      && backPaymentTextUnused({ installation: templates?.installation, property: templates?.property, own: tenancyLetters[v.st.tenancyId]?.texts })) {
+      out.push({ code: 'page.back-payment-debit', level: 'hint', title: `Eigener Text zur Nachzahlung gilt nicht bei Lastschrift (${who})`, text: BACK_PAYMENT_DEBIT_PAGE_TEXT })
     }
     return out
   }

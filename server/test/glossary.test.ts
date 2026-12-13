@@ -988,3 +988,9 @@ test('#897, Durchsicht S3: Satz zur Kaution auch ohne Buchungen erklärt, mit de
     assert.match(text, /Rückzahlung/, where)
   }
 })
+
+// #945, Durchsicht: Der Tag des Einzugs rechnet ab dem Datum des Briefs (`debitDateOf`), nicht ab dem Zugang; wer später
+// verschickt, trägt das Versanddatum ein.
+test('#945: Lexikon „Nachzahlung bei Lastschrift“ nennt den Bezugspunkt des Einzugstags', () => {
+  assert.match(GLOSSARY.directDebit.needed ?? '', /Der Tag des Einzugs rechnet ab dem Datum des Briefs\. Verschicken Sie den Brief an diesem Tag, oder tragen Sie das Versanddatum ein\./)
+})

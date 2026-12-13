@@ -510,7 +510,9 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Steuerübersicht, „Demnächst fällig“, die offenen Posten aus den Ständen aller Zeiträume (`claimsOfStock`) und die
     Mieterhöhung je Mietverhältnis (`planRentIncrease`, `nextRentEvents`; beides Integrationsdurchsicht Geld S1-10, S2). Die Fixture wird nur in einem Worktree von `main` erzeugt
     (server/scripts/vat-neutral-fixture.mjs), bei jedem Umstellen auf `main`. Die Übersichts-CSV darf nur um die neun
-    Spalten am Ende abweichen (`withoutVatColumns`: Kopf mit genau diesen Namen, jede Zeile dort leer; eigener Test). **Noch
+    Spalten am Ende abweichen (`withoutVatColumns`: Kopf mit genau diesen Namen, jede Zeile dort leer; eigener Test). Pfade
+    anderer Funktionen, die nach der Fixture hinzukamen (`LATER_KEYS`, etwa `backPaymentDebit` aus #945), werden übergangen,
+    solange die Fixture sie nicht kennt. **Noch
     nicht in der Projektion, aufzunehmen vor dem PR, der den Leser ändert**: `suggestWithSettlement` und der Bestand des
     Praxislaufs. Goldens der Umsatzsteuer: vat-golden.test.ts
     (server/testing/vatCases.ts).
@@ -1282,8 +1284,16 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   wird am nächsten verrechnet (dort 4.3.2). Fälligkeit der Nachzahlung mit Zugang (BGH, Urteil vom 28.05.2008, VIII ZR
   261/07, II. 1 a). `{Einzugskonto}` nennt die Endung einer gültigen `Tenancy.iban`, sonst „von Ihrem Konto“; steht in
   `values` nur bei Lastschrift (`storedValues`), `Einzugstag` nie. Kein Zahlungs-QR-Code (`paymentQrOf`, Grund
-  `QR_REASON_DEBIT`), der Ergebniskasten nennt „Einzug per Lastschrift am …“ (`resultRows`). Guthaben wie bisher. Ob das
-  Mandat die Nachzahlung umfasst, kennt Mietfuchs nicht; das sagen Feld, Lexikon (`directDebit`) und Anleitung.
+  `QR_REASON_DEBIT`), der Ergebniskasten nennt „Einzug per Lastschrift am …“ (`resultRows`). **Guthaben wie bisher**
+  (`credit`): Es wird erstattet oder mit der nächsten Mietzahlung verrechnet, bei Lastschrift also im nächsten Monat weniger
+  eingezogen; der Satz passt so für beide Zahlungswege. **Der Tag rechnet ab dem Datum des Briefs** (Versanddatum, sonst
+  heute), nicht ab dem Zugang; Feld, Lexikon und Anleitung sagen, den Brief an diesem Tag zu verschicken oder das
+  Versanddatum einzutragen. **Eigener Text zur Nachzahlung** gilt bei Lastschrift nicht und wird nicht übertragen (er bittet
+  meist um Überweisung): `backPaymentTextUnused` und in „Zu prüfen“ `page.back-payment-debit` (Stufe `hint`, nur offen),
+  wie `page.credit-moved-out`. Der Seiten-Wächter in letter.test.ts zählt je Gruppe einander ausschließender Bausteine
+  (`credit`/`creditMovedOut`, `backPayment`/`backPaymentDebit`) den längeren. Ob das Mandat die Nachzahlung umfasst, kennt
+  Mietfuchs nicht; das sagen Feld, Lexikon (`directDebit`) und Anleitung. Lastschrift ohne gültige IBAN sagt das Formular
+  als Hinweis am Feld (`debitWithoutIban`).
 - **Ebenen** ([db/letters.ts](db/letters.ts), Schritt 0065): `letter_texts` (Installation), `property_letter_texts`
   (fällt mit dem Objekt), `tenancy_letter_texts` und `tenancy_letter_adjustments` je Mietverhältnis und Abrechnung
   (`doc`: Zeitraum, bei Weg d `heating:<Anlage>:<Heizperiode>`; fällt mit dem Mietverhältnis). Eine fehlende Zeile

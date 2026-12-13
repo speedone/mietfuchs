@@ -741,6 +741,15 @@ export function creditTextUnused(layers: { installation?: LetterTexts | null; pr
   return typeof layers.installation?.credit === 'string' || typeof layers.property?.credit === 'string'
 }
 
+// #945, Durchsicht: Ein eigener Text zur Nachzahlung (Vorlage, Objekt oder Mieter) gilt bei Lastschrift nicht, denn er bittet
+// in aller Regel um Überweisung; übertragen wird er deshalb nicht (anders als `movedOutTexts`). Hat keine Ebene einen eigenen
+// Text zu „Nachzahlung bei Lastschrift“, steht die Vorgabe, und „Zu prüfen“ soll das sagen. Ein leerer Text ist ein eigener.
+export function backPaymentTextUnused(layers: { installation?: LetterTexts | null; property?: LetterTexts | null; own?: LetterTexts | null }): boolean {
+  const all = [layers.installation, layers.property, layers.own]
+  if (all.some((l) => typeof l?.backPaymentDebit === 'string')) return false
+  return all.some((l) => typeof l?.backPayment === 'string')
+}
+
 // #762: Trägt die Staffel die übernommene Stufe in ihrem Monat noch? Eine Stufe beginnt dort (in der Staffel, in die die
 // Übernahme schreibt, oder bei zwei Staffeln in einer davon), und die Raten des Monats ergeben genau den übernommenen Betrag.
 function takenStageHolds(t: LetterTenancy | undefined, taken: TakenStep, heatingScope: boolean): boolean {
