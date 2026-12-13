@@ -7,7 +7,8 @@
 // legte die Ablesungen doppelt an.
 import { parseQuantity } from './costForm'
 import { parseEuro } from './api'
-import { PERSONS_HINT, parsePersons, personsText, SELF_SUPPLY_KIND_OPTIONS } from './tenancyModel'
+import { PERSONS_HINT, parsePersons, personsText, selfSupplyKindOptions } from './tenancyModel'
+import { FLAT_WORD, nominative, thisDative, type UnitWord } from './unitWord'
 import type { InterimGapStatus, Meter, Reading, SelfSupplyKind, Tenancy, UnitKind } from './types'
 import type { Problem } from './formProblems'
 import { readingQuestion, type ReadingQuestion } from './readingForm'
@@ -267,11 +268,22 @@ export function buildTenantChange(input: {
 }
 
 // Nachprüfung N-3 zu PR 19: Heizt der Vormieter selbst, übernimmt der Nachmieter das samt Art (`buildTenantChange`).
-// Die Wechselmaske sagt es, statt es still zu tun. Null, wenn nichts übernommen wird.
-export function successorHeatingNote(tenancy: Partial<Pick<Tenancy, 'heatingModel' | 'selfSupplyKind'>>): string | null {
+// Die Wechselmaske sagt es, statt es still zu tun. Null, wenn nichts übernommen wird. #881: `w`, die Einheit nach ihrer
+// Art (`tenancyUnitWord`), wie im Formular des Mietverhältnisses.
+export function successorHeatingNote(tenancy: Partial<Pick<Tenancy, 'heatingModel' | 'selfSupplyKind'>>, w: UnitWord = FLAT_WORD): string | null {
   if (tenancy.heatingModel !== 'selfSupply') return null
-  const kind = tenancy.selfSupplyKind ? SELF_SUPPLY_KIND_OPTIONS.find((o) => o.value === tenancy.selfSupplyKind)?.label : undefined
+  const kind = tenancy.selfSupplyKind ? selfSupplyKindOptions(w).find((o) => o.value === tenancy.selfSupplyKind)?.label : undefined
   return `Der neue Mieter heizt ebenfalls selbst („Mieter heizt selbst“${kind ? `: ${kind}` : ''}). Ändern lässt sich das danach in den Stammdaten.`
+}
+
+// #881: Die Sätze der Wechselmaske, die die Einheit nennen, nach ihrer Art; ohne Art wörtlich wie bisher (die Anleitung
+// zitiert „Wohnung bleibt vorerst leer (Leerstand)“, shared/guides.ts).
+export function tenantChangeTexts(w: UnitWord = FLAT_WORD): { noMeters: string; vacancy: string; vacant: string } {
+  return {
+    noMeters: 'An dieser Wohnung ist kein Zähler erfasst.'.replace('dieser Wohnung', thisDative(w)),
+    vacancy: 'Wohnung bleibt vorerst leer (Leerstand)'.replace('Wohnung', w.noun),
+    vacant: ` · ${nominative(w)} bleibt ohne Mieter (Leerstandskosten trägt der Vermieter).`,
+  }
 }
 
 // #761: Die Zwischenablesungen des Wechsels mit derselben Rückfrage wie auf der Seite Zähler (`readingQuestion`): ein

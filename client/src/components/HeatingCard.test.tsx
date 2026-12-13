@@ -703,3 +703,23 @@ test('#690 S3: „Erfassung ändern“ fehlt, solange die eigene Abrechnung in d
   await screen.findByRole('button', { name: 'Ändern' })
   expect(screen.queryByRole('button', { name: 'Erfassung ändern' })).toBeNull()
 })
+
+// #881, #882: In einem Objekt mit Gewerbeeinheiten nennt die Karte sie nach ihrer Art.
+const OFFICES: Unit[] = [
+  { id: 'eg', propertyId: 'objekt-1', name: 'Büro EG', areaM2: 80, participates: true, kind: 'gewerbe' },
+  { id: 'og', propertyId: 'objekt-1', name: 'Büro OG', areaM2: 70, participates: true, kind: 'gewerbe' },
+  { id: 'p1', propertyId: 'objekt-1', name: 'P1', areaM2: 0, participates: true, kind: 'stellplatz' },
+]
+test('#881: Mieter heizen selbst in Gewerbeeinheiten: der Satz nennt sie nach Art', async () => {
+  render(<PropertyProvider><UIProvider><HeatingCard units={OFFICES} tenancies={[selfTenant('ta', 'eg'), selfTenant('tb', 'og')]} /></UIProvider></PropertyProvider>)
+  const note = await screen.findByText(/Jede Gewerbeeinheit hat eine eigene Heizung, und der Mieter hat den Vertrag\./)
+  expect(note.textContent).toMatch(/^In den vermieteten Gewerbeeinheiten heizen die Mieter selbst:.*mit Direktzuordnung je Gewerbeeinheit\./)
+})
+test('#881: „Womit wird geheizt?“ nennt die Gewerbeeinheit, der gespeicherte Wert steht in der Auswahl', async () => {
+  plants = []
+  render(<PropertyProvider><UIProvider><HeatingCard units={OFFICES} /></UIProvider></PropertyProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: 'Heizung einrichten' }))
+  const select = await screen.findByLabelText<HTMLSelectElement>(/Womit wird geheizt/)
+  expect([...select.options].map((o) => o.textContent)).toContain('Jede Gewerbeeinheit hat eine eigene Heizung')
+  expect([...select.options].some((o) => o.value === select.value)).toBe(true)
+})

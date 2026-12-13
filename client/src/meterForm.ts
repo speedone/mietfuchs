@@ -257,11 +257,13 @@ export function meterPlantId(form: Pick<MeterForm, 'unitId' | 'heatingRole' | 'h
 
 // `hasPlant`: ob das Objekt eine Heizanlage hat. Nicht dasselbe wie `plantId`: Ein Zähler einer Wohnung gehört keiner
 // Anlage (`plantId` null), fragt aber nach § 5 HeizkostenV, sobald es eine gibt (#804: die Antwort ging sonst nie mit).
-export function meterBody(form: MeterForm, plantId: string | null, hasPlant: boolean = plantId !== null): { body: MeterBody } | MeterError {
+// #881: `unitNoun`, wie die Seite die Einheiten nennt (`tenancyUnitWord` ohne Wahl: „Einheit“, sobald das Objekt
+// Einheiten anderer Art hat, sonst „Wohnung“).
+export function meterBody(form: MeterForm, plantId: string | null, hasPlant: boolean = plantId !== null, unitNoun = 'Wohnung'): { body: MeterBody } | MeterError {
   const problems: Problem<MeterField>[] = []
   if (!form.name.trim()) problems.push({ text: 'Bitte einen Namen für den Zähler angeben.', field: 'name', short: 'Name fehlt' })
   if (form.type === 'hkv' && !form.unitId) {
-    problems.push({ text: 'Ein Heizkostenverteiler sitzt an einem Heizkörper einer Wohnung. Bitte wählen Sie die Wohnung.', field: 'unitId', short: 'Wohnung fehlt' })
+    problems.push({ text: `Ein Heizkostenverteiler sitzt an einem Heizkörper einer ${unitNoun}. Bitte wählen Sie die ${unitNoun}.`, field: 'unitId', short: `${unitNoun} fehlt` })
   }
   const role = form.heatingRole !== '' && heatingRoleOptions(form, plantId !== null).includes(form.heatingRole) ? form.heatingRole : null
   const asks = asksRemote({ ...form, heatingRole: role ?? '' }, hasPlant)

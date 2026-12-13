@@ -3,6 +3,7 @@ import { calendarPeriod, periodKey } from '../../shared/period.ts'
 import type { CostItem, HeatingPlant, MeterType, Tenancy, Unit } from './types'
 import { usageOf } from './types'
 import { EMPTY_UNIT_FORM, buildUnitBody, connectionSummary, connectionTypes, flatIdsWithRooms, parentUnitOptions, roomCountOf, setConnected, unitDeleteBlocked, unitDeleteMessage, unitMoveLock, unitMoveQuestion, unitPropertyOptions, unitToForm, waterConnectionAsked, zeroAreaUnits, missingAreaCheck, unitKindOptions, areaLabelOf, personsAsked, type UnitForm } from './unitForm'
+import { unitWordOf } from './unitWord'
 
 const form = (patch: Partial<UnitForm> = {}): UnitForm => ({
   ...EMPTY_UNIT_FORM, name: 'EG', areaM2: '80', ...patch,
@@ -521,5 +522,39 @@ describe('Art der Einheit', () => {
     expect(personsAsked('')).toBe(true)
     expect(body(form({ kind: 'gewerbe', usage: 'eigen', selfPersons: '2' })).selfPersons).toBeNull()
     expect(body(form({ usage: 'eigen', selfPersons: '2' })).selfPersons).toBe(2)
+  })
+})
+
+// #881: Formular und Meldungen einer Einheit nennen sie nach ihrer Art; ohne Art wörtlich wie bisher.
+describe('#881: Einheit nach ihrer Art', () => {
+  const none = { tenancies: 0, meters: 0, readings: 0, payments: 0, costItemLinks: 0, directCostItems: 0, fuelDeliveries: 0, rooms: 0, documents: 0, documentsKeptAnyway: 0, equipment: 0, reminders: 0, works: 0, damages: 0 }
+  test('Name fehlt: die Meldung nennt die gewählte Art', () => {
+    const problems = (kind: UnitForm['kind']) => { const r = buildUnitBody({ ...EMPTY_UNIT_FORM, areaM2: '0', kind }); return 'problems' in r ? r.problems : [] }
+    expect(problems('').find((p) => p.field === 'name')?.text).toBe('Wohnung: Geben Sie einen Namen ein, etwa „OG links“.')
+    expect(problems('gewerbe').find((p) => p.field === 'name')?.text).toBe('Gewerbeeinheit: Geben Sie einen Namen ein, etwa „OG links“.')
+    expect(problems('stellplatz').find((p) => p.field === 'name')?.text).toBe('Stellplatz: Geben Sie einen Namen ein, etwa „OG links“.')
+  })
+  test('Löschfrage nach Art', () => {
+    const s = unitWordOf('stellplatz')
+    expect(unitDeleteMessage(none, undefined, s)).toMatch(/^Am Stellplatz hängt nichts weiter\. /)
+    expect(unitDeleteMessage({ ...none, tenancies: 1 }, undefined, s)).toMatch(/^Mit dem Stellplatz werden gelöscht: 1 Mietverhältnis\. /)
+    expect(unitDeleteMessage(null, undefined, s)).toMatch(/^Mit dem Stellplatz werden auch seine Mietverhältnisse, /)
+    expect(unitDeleteMessage({ ...none, documents: 2 }, undefined, unitWordOf('lager'))).toMatch(/ 2 Dokumente des Lagers und seiner Mietverhältnisse bleiben erhalten/)
+    expect(unitDeleteMessage({ ...none, tenancies: 1 }, { depositEntries: 0, closed: ['2025'] }, unitWordOf('gewerbe'))).toMatch(/Ein Mietverhältnis der Gewerbeeinheit steht in einer abgeschlossenen Abrechnung \(zuletzt 2025\); sie bleibt, wie sie ist, führt Gewerbeeinheit und Mieter aber nicht mehr/)
+    expect(unitDeleteMessage({ ...none, tenancies: 1 }, { depositEntries: 0, closed: ['2025'] })).toMatch(/Ein Mietverhältnis der Wohnung steht .* führt Wohnung und Mieter aber nicht mehr/)
+  })
+  test('Rechnung der Etagenheizung sperrt das Löschen: nach Art', () => {
+    expect(unitDeleteBlocked({ ...none, fuelDeliveries: 1 }, unitWordOf('gewerbe'))).toBe('An der Gewerbeeinheit hängt 1 Rechnung der Etagenheizung. Sie belegt Brennstoffkosten und CO₂-Aufteilung und bleibt deshalb; die Gewerbeeinheit lässt sich erst löschen, wenn Sie die Rechnung auf der Seite Heizkosten unter „Lieferungen“ gelöscht haben.')
+    expect(unitDeleteBlocked({ ...none, fuelDeliveries: 2 }, unitWordOf('lager'))).toMatch(/^Am Lager hängen 2 Rechnungen .* das Lager lässt sich erst löschen/)
+    expect(unitDeleteBlocked({ ...none, fuelDeliveries: 1 })).toMatch(/^An der Wohnung hängt 1 Rechnung/)
+  })
+  test('Verschieben in ein anderes Objekt: Titel und Satz nach Art', () => {
+    const props = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]
+    const q = unitMoveQuestion({ name: 'P1', from: 'a', to: 'b', tenancies: 1 }, props, unitWordOf('stellplatz'))
+    expect(q?.title).toBe('Stellplatz „P1“ nach „B“ verschieben?')
+    expect(q?.message).toBe('Der Stellplatz wechselt von „A“ nach „B“. Mit ihm wandern seine Angaben (Fläche, Nutzung, Anschlüsse) und sein Mietverhältnis samt Zahlungen, Staffeln und Kaution. ' +
+      'Zähler, Kostenpositionen und Heizanlage gehören zum bisherigen Objekt. Hängt daran noch etwas, oder nennt eine abgeschlossene Abrechnung den Stellplatz, lehnt Mietfuchs den Wechsel mit Begründung ab, und es wird nichts gespeichert.')
+    expect(unitMoveQuestion({ name: 'L', from: 'a', to: 'b', tenancies: 2 }, props, unitWordOf('lager'))?.message).toMatch(/^Das Lager wechselt .* Mit ihm wandern seine Angaben \(Fläche, Nutzung, Anschlüsse\) und seine 2 Mietverhältnisse/)
+    expect(unitMoveQuestion({ name: 'W', from: 'a', to: 'b', tenancies: 0 }, props)?.message).toMatch(/^Die Wohnung wechselt von „A“ nach „B“\. Mit ihr wandern ihre Angaben \(Fläche, Nutzung, Anschlüsse\)\. /)
   })
 })

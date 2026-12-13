@@ -33,6 +33,7 @@ import { isSubject, useFocusTarget, useScrollToFocus, type FocusProps } from '..
 import { gapNotice, heatingDeviceMeter, reportedMeters, type MeterConsumption } from '../meterCheck'
 import { itemsOfSettlement } from '../costPeriods'
 import { ifUnchanged, isStale, staleText, useSeenRecord, type StaleFields } from '../staleRecord'
+import { tenancyUnitWord } from '../tenancyModel'
 
 const METER_STALE_FIELDS: StaleFields = { name: 'Name', unitId: 'Wohnung', type: 'Zählertyp', meterNumber: 'Zählernummer', unit: 'Einheit', installedOn: 'Eingebaut am' }
 
@@ -49,6 +50,8 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement }:
   const toast = useToast()
   // Kein doppeltes Speichern (Durchsicht S1): `busy` an Fenster und Knopf, ein zweiter Aufruf fällt weg.
   const saving = useSaving()
+  // #881: Wie die Seite eine noch nicht gewählte Einheit nennt: „Einheit“, sobald das Objekt Einheiten anderer Art hat.
+  const anyUnitNoun = tenancyUnitWord(units, '', '', todayIso()).noun
   const confirm = useConfirm()
   const [meters, setMeters] = useState<Meter[]>([])
   const [plants, setPlants] = useState<HeatingPlant[]>([])
@@ -151,7 +154,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement }:
     // Die Heizanlage des Zählers (Heizung PR 9): bei einer die des Objekts, ab zwei die gewählte.
     // Alle Angaben auf einmal (#346, Schritt 3): die Anlage und der übrige Rumpf.
     const plant = meterPlantId(meterForm, plants)
-    const result = meterBody(meterForm, 'error' in plant ? null : plant.plantId, plants.length > 0)
+    const result = meterBody(meterForm, 'error' in plant ? null : plant.plantId, plants.length > 0, anyUnitNoun)
     if ('error' in plant || 'error' in result) {
       meterErrors.report([...('error' in plant ? plant.problems : []), ...('error' in result ? result.problems : [])])
       return
@@ -459,7 +462,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement }:
             >
               <select value={meterForm.unitId} onChange={(e) => setMeterForm({ ...meterForm, unitId: e.target.value })}>
                 {/* Ein Heizkostenverteiler sitzt an einem Heizkörper einer Wohnung (Durchsicht von #241, Minor 11). */}
-                <option value="">{meterForm.type === 'hkv' ? 'Bitte Wohnung wählen' : houseLabel(meterForm)}</option>
+                <option value="">{meterForm.type === 'hkv' ? `Bitte ${anyUnitNoun} wählen` : houseLabel(meterForm)}</option>
                 {/* Zimmer (#573): Wärme, Warmwasser und Heizkostenverteiler hängen nicht an einer Wohnung mit Zimmern. */}
                 {meterUnitChoices(units, meterForm.type, meterForm.unitId).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </select>

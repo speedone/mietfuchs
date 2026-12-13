@@ -841,3 +841,24 @@ test('Heizkostenverteiler mit ungültigem Faktor: Meldung am Feld des Faktors', 
   await waitFor(() => expect(within(box).getByLabelText(/^Bewertungsfaktor/).getAttribute('aria-invalid')).toBe('true'))
   expect(sent).toHaveLength(0)
 })
+
+// #881: Ein Heizkostenverteiler kann auch in einer Gewerbeeinheit sitzen. In einem Objekt mit Einheiten anderer Art sagt
+// die leere Wahl „Einheit“, ebenso die Meldung; ohne Art bleibt „Wohnung“.
+test('#881: Heizkostenverteiler in einem Objekt mit Gewerbe: „Bitte Einheit wählen“ und die Meldung nach Art', async () => {
+  const units: Unit[] = [...UNITS, { id: 'b1', propertyId: 'objekt-1', name: 'Büro', areaM2: 50, participates: true, kind: 'gewerbe' }]
+  render(<PeriodProvider><PropertyProvider><UIProvider><Zaehler units={units} /></UIProvider></PropertyProvider></PeriodProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: /Zähler anlegen/ }, { timeout: 5000 }))
+  fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'HKV Büro' } })
+  fireEvent.change(screen.getByLabelText(/^Sparte/), { target: { value: 'hkv' } })
+  const unit = screen.getByLabelText<HTMLSelectElement>(/^Zuordnung/)
+  expect(unit.selectedOptions[0]?.textContent).toBe('Bitte Einheit wählen')
+  fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/ }))
+  expect(await screen.findAllByText(/Ein Heizkostenverteiler sitzt an einem Heizkörper einer Einheit\. Bitte wählen Sie die Einheit\./)).not.toHaveLength(0)
+})
+
+test('#881: nur Wohnungen: „Bitte Wohnung wählen“ wie bisher', async () => {
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: /Zähler anlegen/ }, { timeout: 5000 }))
+  fireEvent.change(screen.getByLabelText(/^Sparte/), { target: { value: 'hkv' } })
+  expect(screen.getByLabelText<HTMLSelectElement>(/^Zuordnung/).selectedOptions[0]?.textContent).toBe('Bitte Wohnung wählen')
+})

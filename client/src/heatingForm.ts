@@ -18,6 +18,8 @@ import { lineRoot, sameLine, unitBasisOf } from '../../shared/heatingPeriod.ts'
 import { parseMeterValue } from './tenantChange'
 import { ambiguousText, ambiguousThousands, parseNumberDe } from './numbers'
 import { asksCo2Facts } from './fuelForm'
+import { unitNounOf, type KindUnit } from '../../shared/unitKind.ts'
+import { unitWordAt } from './unitWord'
 
 // Rechtszahlen aus dem Register, in der Fassung von heute (wie Lexikon und Anleitungen).
 const SHARE = valueAt(hkvConsumptionShare, LAW_AS_OF)
@@ -110,6 +112,21 @@ export const ENERGY_OPTIONS: { value: EnergyAnswer; label: string }[] = [
   { value: 'other', label: 'Etwas anderes' },
   { value: 'perUnit', label: 'Jede Wohnung hat eine eigene Heizung' },
 ]
+
+// #881, #882: Wie die Heizung am Objekt die Einheiten nennt. Gezählt werden die Einheiten, die heizen können (ohne
+// Stellplatz und Lager), mit ihrer Art von heute; ohne gewählte Art gelten sie als Wohnung. Eine Art: ihr Wort, mehrere:
+// „Einheit“. Wer nur Wohnungen vermietet oder keine Art gewählt hat, liest alles wie bisher.
+export type HeatingUnitWords = { one: string; many: string }
+const FLAT_WORDS: HeatingUnitWords = { one: 'Wohnung', many: 'Wohnungen' }
+const PLURALS: Record<string, string> = { Wohnung: 'Wohnungen', Gewerbeeinheit: 'Gewerbeeinheiten', Einheit: 'Einheiten' }
+export function heatingUnitWords(units: readonly (Pick<Unit, 'id'> & KindUnit)[], today: string): HeatingUnitWords {
+  const kinds = new Set(units.map((u) => unitWordAt(units, u, today).noun).filter((n) => n !== unitNounOf('stellplatz') && n !== unitNounOf('lager')))
+  const one = kinds.size === 0 ? 'Wohnung' : kinds.size === 1 ? [...kinds][0] ?? 'Wohnung' : 'Einheit'
+  return { one, many: PLURALS[one] ?? `${one}en` }
+}
+// Die Auswahl „Womit wird geheizt?“ mit der Einheit nach Art; die Werte bleiben. Ohne Angabe wörtlich `ENERGY_OPTIONS`.
+export const energyOptions = (words: HeatingUnitWords = FLAT_WORDS): { value: EnergyAnswer; label: string }[] =>
+  ENERGY_OPTIONS.map((o) => (o.value === 'perUnit' ? { ...o, label: o.label.replace('Jede Wohnung', `Jede ${words.one}`) } : o))
 
 export const CONTRACT_OPTIONS: { value: Exclude<PerUnitContract, ''>; label: string }[] = [
   { value: 'tenant', label: 'Der Mieter hat den Vertrag, etwa für die Gastherme' },
@@ -272,10 +289,15 @@ const NO_BUILDING_SETTLEMENT = 'Eine Heizkostenabrechnung des Hauses gibt es des
 export const OWN_HEATING_NOTE: Record<OwnHeatingState, string> = {
   perUnit: `Die Mieter heizen selbst: Jede Wohnung hat eine eigene Heizung, und der Mieter hat den Vertrag. ${NO_BUILDING_SETTLEMENT} Ist die Wartung der Thermen im Mietvertrag als umlegbar vereinbart, erfassen Sie sie auf der Seite Kosten unter „Heizung und Warmwasser“ mit Direktzuordnung je Wohnung. ${OWN_HEATING_TAIL}`,
   central: `Die Mieter heizen selbst: Brennstoff oder Wärme der zentralen Heizung beziehen sie über einen eigenen Vertrag. ${NO_BUILDING_SETTLEMENT} Was Ihnen für die Heizung selbst entsteht, etwa Wartung oder Betriebsstrom über Ihren Zähler, erfassen Sie auf der Seite Kosten unter „Heizung und Warmwasser“ und legen es wie vereinbart um. ${OWN_HEATING_TAIL}`,
-  mixed: `Die Mieter heizen selbst: Brennstoff oder Wärme beziehen sie über einen eigenen Vertrag. ${NO_BUILDING_SETTLEMENT} Was Ihnen für die Heizungen selbst entsteht, etwa die Wartung, erfassen Sie auf der Seite Kosten unter „Heizung und Warmwasser“, bei einer Heizung je Wohnung mit Direktzuordnung. ${OWN_HEATING_TAIL}`,
+  mixed: `Die Mieter heizen selbst: Brennstoff, Wärme oder Strom beziehen sie über einen eigenen Vertrag. ${NO_BUILDING_SETTLEMENT} Was Ihnen für die Heizungen selbst entsteht, etwa die Wartung, erfassen Sie auf der Seite Kosten unter „Heizung und Warmwasser“, bei einer Heizung je Wohnung mit Direktzuordnung. ${OWN_HEATING_TAIL}`,
 }
-export const ownHeatingNote = (state: OwnHeatingState, rentedOnly: boolean): string =>
-  rentedOnly ? OWN_HEATING_NOTE[state].replace(/^Die Mieter heizen selbst:/, 'In den vermieteten Wohnungen heizen die Mieter selbst:') : OWN_HEATING_NOTE[state]
+// #881: die Einheiten nach ihrer Art (`heatingUnitWords`); ohne Angabe „Wohnung“ wie bisher.
+export function ownHeatingNote(state: OwnHeatingState, rentedOnly: boolean, words: HeatingUnitWords = FLAT_WORDS): string {
+  const note = OWN_HEATING_NOTE[state]
+    .replace('Jede Wohnung hat', `Jede ${words.one} hat`)
+    .replace('je Wohnung', `je ${words.one}`)
+  return rentedOnly ? note.replace(/^Die Mieter heizen selbst:/, `In den vermieteten ${words.many} heizen die Mieter selbst:`) : note
+}
 // Ob eine Wohnung des Objekts am Tag `today` kein laufendes Mietverhältnis hat (für `ownHeatingNote`).
 export const someUnitUnlet = (
   units: readonly { id: string }[],

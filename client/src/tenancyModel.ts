@@ -2,11 +2,12 @@ import type { CaretakerTask, CaretakerTaskSpan, CostItem, CostModel, HeatingMode
 import { effectiveRentDue } from '../../shared/rentDue.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import { usageAt } from '../../shared/unitUsage.ts'
-import { isNonResidential, kindAt, unitNounOf, type KindUnit } from '../../shared/unitKind.ts'
+import { garageLike, isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
 import { overlapsOf } from '../../shared/tenancyOverlap.ts'
 import { andList } from '../../shared/wording.ts'
 import type { Problem } from './formProblems'
 import { DELETE_UNDO } from './unitForm'
+import { ANY_UNIT_WORD, FLAT_WORD, UNIT_WORDS, accusative, dative, its, located, nominative, type UnitWord } from './unitWord'
 import type { RentRowField } from './rentKindForm'
 import { monthLabel, parseMonthText } from './monthText'
 import { co2SelfSupply, halfSplitEnactedOn } from '../../shared/law/co2kostaufg.ts'
@@ -34,26 +35,9 @@ export const HEATING_MODEL_LABELS: Record<HeatingModel, string> = {
   selfSupply: 'Mieter heizt selbst (eigener Vertrag für Brennstoff, Wärme oder Strom)',
 }
 
-// Das Wort für die Einheit im Formular „Mietverhältnis“ (#881) mit dem, was seine Sätze brauchen: Geschlecht für die
-// Artikel, Genitiv und die Präposition für „in der Wohnung“, „im Lager“, „auf dem Stellplatz“. Das Nomen kommt aus
-// `unitNounOf` (shared/unitKind.ts), „Einheit“ nur, solange keine gewählt ist und das Objekt Einheiten anderer Art hat.
-export type UnitWord = { noun: string; gender: 'f' | 'm' | 'n'; genitive: string; prep: 'in' | 'auf' }
-const word = (noun: string, gender: UnitWord['gender'], genitive: string, prep: UnitWord['prep'] = 'in'): UnitWord => ({ noun, gender, genitive, prep })
-const UNIT_WORDS: Record<UnitKind, UnitWord> = {
-  wohnung: word(unitNounOf('wohnung'), 'f', unitNounOf('wohnung')),
-  gewerbe: word(unitNounOf('gewerbe'), 'f', unitNounOf('gewerbe')),
-  stellplatz: word(unitNounOf('stellplatz'), 'm', `${unitNounOf('stellplatz')}es`, 'auf'),
-  lager: word(unitNounOf('lager'), 'n', `${unitNounOf('lager')}s`),
-}
-export const FLAT_WORD: UnitWord = UNIT_WORDS.wohnung
-const ANY_UNIT_WORD: UnitWord = word('Einheit', 'f', 'Einheit')
-// „die Wohnung“, „den Stellplatz“, „das Lager“
-const accusative = (w: UnitWord): string => `${{ f: 'die', m: 'den', n: 'das' }[w.gender]} ${w.noun}`
-// „der Wohnung“, „dem Stellplatz“, „dem Lager“
-const dative = (w: UnitWord): string => `${w.gender === 'f' ? 'der' : 'dem'} ${w.noun}`
-// „in der Wohnung“, „im Lager“, „auf dem Stellplatz“
-const located = (w: UnitWord): string => (w.prep === 'in' && w.gender !== 'f' ? `im ${w.noun}` : `${w.prep} ${dative(w)}`)
-
+// Das Wort für die Einheit im Formular „Mietverhältnis“ (#881): Typ, Wörter und Artikel stehen in unitWord.ts, weil auch
+// Einheiten, Stellplatz und Mieterwechsel sie brauchen; hier nur die Regel für das Formular.
+export { FLAT_WORD, type UnitWord } from './unitWord'
 // Die Regel (#881): Ist eine Einheit gewählt, das Wort ihrer Art am Einzug (ohne lesbaren Einzug heute, wie
 // `unitKindAtStart`); ohne gewählte Art „Wohnung“. Ist keine gewählt, „Einheit“, sobald eine Einheit des Objekts heute eine
 // andere Art als Wohnung hat, sonst „Wohnung“. Wer nur Wohnungen vermietet oder keine Art gewählt hat, liest alles wie bisher.
@@ -93,6 +77,16 @@ export function selfSupplyTenancyHint(w: UnitWord = FLAT_WORD): string {
     'Heizt der Mieter mit Strom, etwa mit einer Wärmepumpe oder einer Nachtspeicherheizung, sind keine CO₂-Kosten aufzuteilen, und hier ist nichts zu tun: Das CO2KostAufG teilt nur die CO₂-Kosten in Brennstoffen nach dem Brennstoffemissionshandelsgesetz und in gelieferter Wärme auf; Strom ist kein solcher Brennstoff (§ 2 Abs. 1 und 2 CO2KostAufG, Anlage 1 BEHG).'
 }
 export const SELF_SUPPLY_TENANCY_HINT = selfSupplyTenancyHint()
+
+// #890: Ein Stellplatz oder Lager ohne Fläche trägt keine Heizkosten: Die Abrechnung nimmt ihn aus der Heizkostenverteilung
+// (`garageLike` in shared/unitKind.ts, `outsideHeating` in calc.ts), gleich was am Mietverhältnis steht. Die Frage „Heizung
+// und Warmwasser“ entfällt dann, solange die Vorgabe „Abrechnung“ gespeichert ist; ein anderer gespeicherter Wert bleibt
+// sichtbar und änderbar. Gespeichert wird nichts anderes als vorher, die Verteilung bleibt also gleich. Ohne gewählte Art
+// bleibt die Frage (die Vermutung von #135 kennt das Formular nicht).
+export const asksHeatingModel = (kind: UnitKind | null, areaM2: number, heatingModel: HeatingModel): boolean =>
+  !(heatingModel === 'settlement' && kind !== null && garageLike(kind, false, areaM2))
+export const noHeatingNote = (w: UnitWord): string =>
+  `Heizung und Warmwasser: ${{ f: 'Eine', m: 'Ein', n: 'Ein' }[w.gender]} ${w.noun} ohne Fläche trägt keine Heizkosten; hier ist nichts zu wählen.`
 
 // Die Staffel der Pauschale erscheint nur, wenn eine der beiden Arten pauschal ist. Sie ist eine
 // eigene Staffel und nicht die der Vorauszahlung: Das Mietkonto führt sie im Soll, die
@@ -555,19 +549,20 @@ export function buildCaretakerTasks(rows: readonly CaretakerTaskRow[], start: st
 // Dokumente beim Löschen von Mietverhältnis und Wohnung (#802, Entwurf 5.1a; Server db/folders.ts): Voreinstellung
 // „behalten“, zusammen in einem eigenen Ordner „(gelöscht)“. „Mitlöschen“ gibt es nur, wenn danach etwas tatsächlich
 // gelöscht würde; was gesperrt oder aufzubewahren ist, bleibt auch dann (`documentsKeptAnyway`). Ohne Dokumente `null`.
-// #881: `w`, die Einheit des Mietverhältnisses nach ihrer Art, unter der sein Ordner liegt.
+// #881: `w`, die Einheit des Mietverhältnisses nach ihrer Art, unter der sein Ordner liegt; beim Löschen einer Einheit
+// die Einheit selbst.
 export function documentsOnDelete(what: 'tenancy' | 'unit', counts: { documents: number; documentsKeptAnyway: number }, w: UnitWord = FLAT_WORD): { keep: string; deleteLabel: string | null; deleteMessage: string } | null {
   const { documents, documentsKeptAnyway: kept } = counts
   // Ohne Zahl (eine Antwort ohne das Feld) keine Wahl: `undefined <= 0` wäre falsch und fragte nach Dokumenten.
   if (!(documents > 0)) return null
-  const folder = what === 'tenancy' ? '„Mietverhältnis ab … (gelöscht)“' : '„<Wohnung> (gelöscht)“'
+  const folder = what === 'tenancy' ? '„Mietverhältnis ab … (gelöscht)“' : `„<${w.noun}> (gelöscht)“`
   const where = what === 'tenancy' ? `unter ${dative(w)}` : 'unter Haus allgemein'
   const keep = documents === 1
     ? `1 Dokument bleibt erhalten, im Ordner ${folder} ${where}.`
     : `${documents} Dokumente bleiben erhalten, zusammen im Ordner ${folder} ${where}.`
   const gone = documents - kept
-  const subject = what === 'tenancy' ? 'das Mietverhältnis' : 'die Wohnung'
-  const own = what === 'tenancy' ? 'seiner' : 'ihrer'
+  const subject = what === 'tenancy' ? 'das Mietverhältnis' : nominative(w)
+  const own = what === 'tenancy' ? 'seiner' : `${its(w)}er`
   const goneText = gone === 1 ? `eines ${own} Dokumente` : `${gone} ${own} Dokumente`
   const keptText = kept === 0 ? '' : ` ${kept === 1 ? '1 Dokument bleibt' : `${kept} Dokumente bleiben`}, weil ${kept === 1 ? 'es' : 'sie'} aufzubewahren oder gesperrt ${kept === 1 ? 'ist' : 'sind'}, im Ordner ${folder}.`
   return {

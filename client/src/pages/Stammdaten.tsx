@@ -4,10 +4,11 @@ import { servesUnit } from '../../../shared/heatingPeriod.ts'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, METER_TYPE_LABELS, UNIT_USAGE_LABELS, usageOf } from '../types'
 import { everRented } from '../../../shared/unitUsage.ts'
 import { CARETAKER_TASKS } from '../../../shared/caretaker.ts'
+import { capital, nominative, unitWordAt, type UnitWord } from '../unitWord'
 import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, kindChangeField, unitKindOptions, areaLabelOf, personsAsked, usesSelf, connectionSummary, connectionTypes, setConnected, DELETE_UNDO, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, type UnitField, type UnitForm } from '../unitForm'
 import { api, ApiError, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { coversWaterNote } from '../heatingPeriodForm'
-import { PARKING_HINTS, PARKING_OPTIONS, parkingBody, parkingFormOf, type ParkingForm } from '../parkingForm'
+import { parkingBody, parkingFormOf, parkingHints, parkingNoneHint, parkingOptions, type ParkingForm } from '../parkingForm'
 import { issuedAfterOf, lostTaxOf, vatBody, vatFormOf, type TenancyInvoiceInfo, type VatField, type VatForm } from '../vatForm'
 import { VAT_CONVERT_BUTTON } from '../vatConvert'
 import type { Problem } from '../formProblems'
@@ -26,9 +27,9 @@ import Field from '../components/Field'
 import { useFormError } from '../components/ErrorSummary'
 import { ibanForSave, ibanToInput, storedIbanInvalid } from '../ibanField'
 import { IBAN_LABELS, normalizeIban } from '../../../shared/iban.ts'
-import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, selfSupplyKindOptions, selfSupplyTenancyHint, tenancyUnitWord, depositLimitHint, unitKindAtStart, buildPersonHistory, costModelBadge, costModelBody, buildSchedule, defaultTenancyUnitId, EMPTY_RENT_DUE, overlapQuestion, partialMonthNote, prepaymentColumn, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, documentsOnDelete, tenancyCostLinks, tenancyDeleteMessage, tenancyRequired, personsRequired, PERSONS_OPTIONAL_HINT, type RentDueChoice, type RentDueForm, type ScheduleKind, type TenancyField, scheduleField, scheduleLabel, scheduleMonthText, showsFlatRates, startsSchedule, buildCaretakerTasks, type CaretakerTaskRow } from '../tenancyModel'
+import { asksHeatingModel, noHeatingNote, COST_MODEL_LABELS, HEATING_MODEL_LABELS, selfSupplyKindOptions, selfSupplyTenancyHint, tenancyUnitWord, depositLimitHint, unitKindAtStart, buildPersonHistory, costModelBadge, costModelBody, buildSchedule, defaultTenancyUnitId, EMPTY_RENT_DUE, overlapQuestion, partialMonthNote, prepaymentColumn, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, documentsOnDelete, tenancyCostLinks, tenancyDeleteMessage, tenancyRequired, personsRequired, PERSONS_OPTIONAL_HINT, type RentDueChoice, type RentDueForm, type ScheduleKind, type TenancyField, scheduleField, scheduleLabel, scheduleMonthText, showsFlatRates, startsSchedule, buildCaretakerTasks, type CaretakerTaskRow } from '../tenancyModel'
 import { useOpenForm, useProperty, withProperty } from '../property'
-import { buildTenantChange, contactForm, defaultStart, EMPTY_NEW_TENANT, INTERIM_FEE_HINT, INTERIM_GAP_OPTIONS, parseMeterValue, successorHeatingNote, tenantChangeProblems, tenantChangeReadingQuestion, type ContactForm, type NewTenantForm, type TenantChangeField } from '../tenantChange'
+import { buildTenantChange, contactForm, defaultStart, EMPTY_NEW_TENANT, INTERIM_FEE_HINT, INTERIM_GAP_OPTIONS, parseMeterValue, successorHeatingNote, tenantChangeProblems, tenantChangeTexts, tenantChangeReadingQuestion, type ContactForm, type NewTenantForm, type TenantChangeField } from '../tenantChange'
 import { DEADLINE_SENTENCE, ownAddressWarning } from '../landlord'
 import { gapConsequence } from '../heatingSelfView'
 import PeriodCard from '../components/PeriodCard'
@@ -117,6 +118,12 @@ type TenancyForm = ParkingForm & {
 }
 
 const EMPTY_UNIT: UnitForm = EMPTY_UNIT_FORM
+// #881: Das Wort einer Einheit im Formular nach ihrer Art von heute (Umbau eingerechnet); ein Zimmer nach seiner Wohnung.
+const formUnitWord = (units: readonly Unit[], f: Pick<UnitForm, 'kind' | 'kindChanges' | 'parentUnitId'>): UnitWord =>
+  unitWordAt(units, { kind: f.kind || null, kindChanges: f.kindChanges, parentUnitId: f.parentUnitId || null }, localToday())
+// „Neue Wohnung“, „Neuer Stellplatz“, „Neues Lager“
+const newUnitTitle = (w: UnitWord): string => `${{ f: 'Neue', m: 'Neuer', n: 'Neues' }[w.gender]} ${w.noun}`
+
 // Was die Meldung „inzwischen an anderer Stelle geändert“ an der Wohnung beim Namen nennt (staleRecord.ts).
 const UNIT_STALE_FIELDS: StaleFields = { name: 'Name', areaM2: 'Wohnfläche', rooms: 'Zimmer', floor: 'Etage', propertyId: 'Objekt', kind: 'Art der Einheit' }
 
@@ -428,9 +435,11 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     const body = JSON.stringify({ ...built.body, ...(editing ? ifUnchanged(seenUnit.current) : {}) })
     // Wechselt die Wohnung das Objekt (#180), fragt die Seite vorher, was mitwandert.
     const saved = units.find((u) => u.id === unitForm.id)
+    // #881: die Einheit nach ihrer Art, wie sie gespeichert wird
+    const unitWord = formUnitWord(units, unitForm)
     const move = saved ? unitMoveQuestion({
       name: unitForm.name.trim(), from: saved.propertyId, to: unitForm.propertyId, tenancies: tenancies.filter((t) => t.unitId === saved.id).length,
-    }, properties) : null
+    }, properties, unitWord) : null
     if (move && !(await confirm(move))) return
     // Lehnt der Server ab (#146), bleibt der Dialog offen und zeigt seinen Satz.
     try {
@@ -446,10 +455,10 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     await reload()
     if (move) {
       const target = unitPropertyOptions(properties, unitForm.propertyId).find((o) => o.id === unitForm.propertyId)?.name ?? ''
-      toast(`Wohnung „${unitForm.name.trim()}“ steht jetzt im Objekt „${target}“. Dort finden Sie sie, wenn Sie das Objekt in der Seitenleiste wählen.`)
+      toast(`${unitWord.noun} „${unitForm.name.trim()}“ steht jetzt im Objekt „${target}“. Dort finden Sie ${unitWord.gender === 'f' ? 'sie' : unitWord.gender === 'm' ? 'ihn' : 'es'}, wenn Sie das Objekt in der Seitenleiste wählen.`)
       return
     }
-    toast(editing ? `Wohnung „${unitForm.name.trim()}“ gespeichert.` : `Wohnung „${unitForm.name.trim()}“ angelegt.`)
+    toast(editing ? `${unitWord.noun} „${unitForm.name.trim()}“ gespeichert.` : `${unitWord.noun} „${unitForm.name.trim()}“ angelegt.`)
   }
 
   // Die zuletzt abgeschlossenen Abrechnungen (Betriebskosten, getrennte Heizkosten), die eines der Mietverhältnisse
@@ -482,7 +491,9 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     if (!(await depositsReady())) return
     // Was mitgelöscht wird, mit Anzahl (#142); ohne Antwort die vollständige Liste ohne Zahlen.
     const deps = await api<UnitDependents>(`/api/units/${u.id}/dependents`).catch(() => null)
-    const blocked = unitDeleteBlocked(deps)
+    // #881: die Einheit nach ihrer Art von heute
+    const unitWord = unitWordAt(units, u, localToday())
+    const blocked = unitDeleteBlocked(deps, unitWord)
     if (blocked) {
       // Eine Aktion ohne Formular meldet ihren Fehler als Mitteilung, nicht oben auf der Seite (H3).
       toast(blocked, 'error')
@@ -492,11 +503,11 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     const mine = new Set(tenancies.filter((t) => t.unitId === u.id).map((t) => t.id))
     const closed = mine.size === 0 ? [] : await closedLabelsOf(mine)
     // Dokumente (#802, Entwurf 5.1a): Voreinstellung behalten; „mitlöschen“ fragt eigens.
-    const docChoice = deps ? documentsOnDelete('unit', deps) : null
+    const docChoice = deps ? documentsOnDelete('unit', deps, unitWord) : null
     let withDocuments = false
     const ok = await confirm({
-      title: `Wohnung „${u.name}“ löschen?`,
-      message: unitDeleteMessage(deps, { depositEntries: depositEntries.filter((e) => mine.has(e.tenancyId)).length, closed: closed ?? [] }),
+      title: `${unitWord.noun} „${u.name}“ löschen?`,
+      message: unitDeleteMessage(deps, { depositEntries: depositEntries.filter((e) => mine.has(e.tenancyId)).length, closed: closed ?? [] }, unitWord),
       confirmLabel: docChoice ? 'Löschen, Dokumente behalten' : 'Löschen',
       danger: true,
       ...(docChoice?.deleteLabel ? { alternativeLabel: docChoice.deleteLabel, onAlternative: () => { withDocuments = true } } : {}),
@@ -510,7 +521,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
       return
     }
     await reload()
-    toast(`Wohnung „${u.name}“ gelöscht.`)
+    toast(`${unitWord.noun} „${u.name}“ gelöscht.`)
   }
 
   async function saveTenancy() {
@@ -544,7 +555,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     // Heizung PR 5: die Heizstaffel neben der übrigen Vorauszahlung (nach dem Aufteilen, Entwurf 3.1).
     const heat = buildSchedule(tenForm.heatingPrepayments, tenForm.start, 'heatingPrepayment')
     // #829: der Stellplatz, als eigener Posten mit seiner Staffel.
-    const parking = parkingBody(tenForm, tenForm.start)
+    const parking = parkingBody(tenForm, tenForm.start, unitWord)
     // #830: die mit der Miete verrechnete Vergütung für Hauswarttätigkeiten
     const fee = buildSchedule(tenForm.caretakerFees, tenForm.start, 'caretakerFee')
     const caretaker = buildCaretakerTasks(tenForm.caretakerTasks, tenForm.start)
@@ -731,6 +742,13 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
   // #881: Das Feld „Wohnung“ heißt nach der Art der gewählten Einheit am Einzug, ohne Wahl „Einheit“, wenn das Objekt
   // Einheiten anderer Art hat (`tenancyUnitWord`); die Heizung des Mieters (#882) ebenso.
   const tenUnitWord = tenancyUnitWord(units, tenForm?.unitId ?? '', tenForm?.start ?? '', localToday())
+  // #890: Ein Stellplatz oder Lager ohne Fläche trägt keine Heizkosten; die Frage entfällt, solange „Abrechnung“ steht
+  // (`asksHeatingModel`). Gespeichert wird dasselbe wie vorher. Maßgeblich ist auch der gespeicherte Wert: Stellt jemand eine
+  // gespeicherte Warmmiete im Formular zurück, verschwindet die Frage nicht unter der Hand.
+  const tenUnit = units.find((u) => u.id === tenForm?.unitId)
+  const tenStoredHeating = tenancies.find((t) => t.id === tenForm?.id)?.heatingModel ?? 'settlement'
+  const tenAsksHeating = tenForm === null || [tenForm.heatingModel, tenStoredHeating].some((m) =>
+    asksHeatingModel(unitKindAtStart(units, tenForm.unitId, tenForm.start, localToday()), tenUnit?.areaM2 ?? 0, m))
   // Miteigentumsanteile (#142): bei einer Eigentumswohnung immer, sonst sobald eine Wohnung welche hat.
   const showsMea = property?.kind === 'etw' || units.some((u) => u.mea != null)
 
@@ -948,8 +966,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                     )}
                   </td>
                   <td className="actions no-print">
-                    <button className="icon-btn" data-unit-edit={u.id} title="Bearbeiten" aria-label="Wohnung bearbeiten" onClick={() => { unitErrors.clear(); setUnitForm(unitToForm(u)) }}>✎</button>
-                    <button className="icon-btn danger" title="Löschen" aria-label="Wohnung löschen" onClick={() => deleteUnit(u)}>🗑</button>
+                    <button className="icon-btn" data-unit-edit={u.id} title="Bearbeiten" aria-label={`${unitWordAt(units, u, localToday()).noun} bearbeiten`} onClick={() => { unitErrors.clear(); setUnitForm(unitToForm(u)) }}>✎</button>
+                    <button className="icon-btn danger" title="Löschen" aria-label={`${unitWordAt(units, u, localToday()).noun} löschen`} onClick={() => deleteUnit(u)}>🗑</button>
                   </td>
                 </tr>
               ))}
@@ -1110,11 +1128,13 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                     {(Object.keys(COST_MODEL_LABELS) as CostModel[]).map((m) => <option key={m} value={m}>{COST_MODEL_LABELS[m]}</option>)}
                   </select>
                 </Field>
-                <Field label="Heizung und Warmwasser" hint={<>Eine Pauschale oder Warmmiete erlaubt die <Term id="heatingCostOrdinance">Heizkostenverordnung</Term> nur im Haus mit höchstens zwei Wohnungen, von denen Sie eine selbst bewohnen (§ 2 HeizkostenV).</>}>
-                  <select value={tenForm.heatingModel} onChange={(e) => setTenForm({ ...tenForm, heatingModel: (Object.keys(HEATING_MODEL_LABELS) as HeatingModel[]).find((m) => m === e.target.value) ?? 'settlement' })}>
-                    {(Object.keys(HEATING_MODEL_LABELS) as HeatingModel[]).map((m) => <option key={m} value={m}>{HEATING_MODEL_LABELS[m]}</option>)}
-                  </select>
-                </Field>
+                {tenAsksHeating ? (
+                  <Field label="Heizung und Warmwasser" hint={<>Eine Pauschale oder Warmmiete erlaubt die <Term id="heatingCostOrdinance">Heizkostenverordnung</Term> nur im Haus mit höchstens zwei Wohnungen, von denen Sie eine selbst bewohnen (§ 2 HeizkostenV).</>}>
+                    <select value={tenForm.heatingModel} onChange={(e) => setTenForm({ ...tenForm, heatingModel: (Object.keys(HEATING_MODEL_LABELS) as HeatingModel[]).find((m) => m === e.target.value) ?? 'settlement' })}>
+                      {(Object.keys(HEATING_MODEL_LABELS) as HeatingModel[]).map((m) => <option key={m} value={m}>{HEATING_MODEL_LABELS[m]}</option>)}
+                    </select>
+                  </Field>
+                ) : <small className="muted">{noHeatingNote(tenUnitWord)}</small>}
               </div>
               {/* Heizung PR 19 (#97): die Hinweispflicht nach § 6 Abs. 2 Satz 6 CO2KostAufG. */}
               {tenForm.heatingModel === 'selfSupply' && (
@@ -1247,9 +1267,10 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
 
             <div className="field-group">
               <div className="field-group-label"><Term id="parkingSpace">Stellplatz</Term></div>
-              <Field label="Stellplatz oder Garage" hint={tenForm.parking === '' ? `Nur für einen Stellplatz, den derselbe Mieter mit ${tenUnitWord.gender === 'f' ? 'der' : 'dem'} ${tenUnitWord.noun} mietet. Eine Garage mit eigenem Vertrag ist eine eigene Einheit.` : PARKING_HINTS[tenForm.parking]}>
-                <select value={tenForm.parking} onChange={(e) => setTenForm({ ...tenForm, parking: PARKING_OPTIONS.find((o) => o.value === e.target.value)?.value ?? '' })}>
-                  {PARKING_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              {/* #890: Hinweise und Auswahl nennen die Einheit nach ihrer Art, bei einem Stellplatz als Einheit „einen weiteren“. */}
+              <Field label="Stellplatz oder Garage" hint={tenForm.parking === '' ? parkingNoneHint(tenUnitWord) : parkingHints(tenUnitWord)[tenForm.parking]}>
+                <select value={tenForm.parking} onChange={(e) => setTenForm({ ...tenForm, parking: parkingOptions(tenUnitWord).find((o) => o.value === e.target.value)?.value ?? '' })}>
+                  {parkingOptions(tenUnitWord).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </Field>
               {tenForm.parking !== '' && (
@@ -1465,7 +1486,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
           // Ein anderer Datensatz im offenen Fenster ist ein neues Formular (Durchsicht S3)
           key={unitForm.id ?? 'neu'}
           open
-          title={unitForm.id ? 'Wohnung bearbeiten' : 'Neue Wohnung'}
+          title={unitForm.id ? `${formUnitWord(units, unitForm).noun} bearbeiten` : newUnitTitle(formUnitWord(units, unitForm))}
           subtitle={unitForm.id ? unitForm.name : undefined}
           onClose={() => { unitErrors.clear(); setUnitForm(null) }}
           onSubmit={() => void saving.run(saveUnit)}
@@ -1712,6 +1733,9 @@ function TenantChangeDrawer({ tenancy, unit, parent, plants, onClose, onDone }: 
   const [startTouched, setStartTouched] = useState(false)
   // #880: die Art der Einheit am Einzug des Nachmieters; ohne Wohnzweck ist die Personenzahl keine Pflicht.
   const unitKind = unitKindAtStart([unit, parent].filter((u): u is Unit => u !== undefined), tenancy.unitId, newTenant.start, localToday())
+  // #881: Sätze, die die Einheit nennen, nach ihrer Art am Einzug des Nachmieters (ohne Einzug heute); ohne Art „Wohnung“.
+  const unitWord = tenancyUnitWord([unit, parent].filter((u): u is Unit => u !== undefined), tenancy.unitId, newTenant.start, localToday())
+  const texts = tenantChangeTexts(unitWord)
   // Getrennte Heizkostenabrechnung an der Wohnung (Durchsicht von #231): der Nachmieter bekommt seine Heizvorauszahlung.
   const askHeating = unit ? separateHeatingFor(unit, plants) : false
   // Eigene Heizkostenabrechnung an der Wohnung (Heizung PR 10, Entwurf 3.5): Ablesedatum je Zähler und, wenn
@@ -1840,7 +1864,7 @@ function TenantChangeDrawer({ tenancy, unit, parent, plants, onClose, onDone }: 
         <h3>2. Zwischenablesung der Zähler</h3>
         <div className="row">
           <button type="button" className="btn secondary" disabled={unitMeters.length === 0} aria-describedby={unitMeters.length === 0 ? 'sheet-none' : undefined} onClick={() => void printSheet()}>Ableseformular drucken</button>
-          {unitMeters.length === 0 && <span id="sheet-none" className="muted">An dieser Wohnung ist kein Zähler erfasst.</span>}
+          {unitMeters.length === 0 && <span id="sheet-none" className="muted">{texts.noMeters}</span>}
         </div>
         {sheet && <SheetPrinter sheet={sheet} propertyName={property?.name ?? ''} subtitle={`${unit?.name ?? ''} · Zwischenablesung`} onDone={closeSheet} />}
         {meters.length === 0 ? (
@@ -1894,7 +1918,7 @@ function TenantChangeDrawer({ tenancy, unit, parent, plants, onClose, onDone }: 
         <h3>3. Neuer Mieter</h3>
         <label className="checkline">
           <input type="checkbox" checked={vacancy} onChange={(e) => setVacancy(e.target.checked)} />
-          <span>Wohnung bleibt vorerst leer (Leerstand)</span>
+          <span>{texts.vacancy}</span>
         </label>
         {!vacancy && (
           <div className="field-grid">
@@ -1926,9 +1950,9 @@ function TenantChangeDrawer({ tenancy, unit, parent, plants, onClose, onDone }: 
         Beim Speichern passiert: Mietverhältnis „{tenancy.tenantName}“ endet am {ISO_DAY.test(endDate) ? fmtDate(endDate) : 'Auszugsdatum (noch nicht eingetragen)'}
         {readCount > 0 && <> · {readCount} Zwischenablesung{readCount > 1 ? 'en werden' : ' wird'} gespeichert</>}
         {vacancy
-          ? ' · die Wohnung bleibt ohne Mieter (Leerstandskosten trägt der Vermieter).'
+          ? texts.vacant
           : newTenant.name.trim() ? <> · neues Mietverhältnis „{newTenant.name}“ ab {ISO_DAY.test(newTenant.start) ? fmtDate(newTenant.start) : 'dem Einzug (noch nicht eingetragen)'}.</> : ' · neues Mietverhältnis wird angelegt.'}
-        {!vacancy && successorHeatingNote(tenancy) && <> {successorHeatingNote(tenancy)}</>}
+        {!vacancy && successorHeatingNote(tenancy, unitWord) && <> {successorHeatingNote(tenancy, unitWord)}</>}
       </NoticeBox>
     </Drawer>
   )

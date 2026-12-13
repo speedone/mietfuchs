@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { buildTenantChange, defaultStart, EMPTY_NEW_TENANT, endProblem, gapProblem, INTERIM_FEE_HINT, meterProblem, parseMeterValue, successorHeatingNote, tenantChangeProblems, tenantChangeReadingQuestion, contactForm, type NewTenantForm } from './tenantChange'
+import { buildTenantChange, defaultStart, EMPTY_NEW_TENANT, endProblem, gapProblem, INTERIM_FEE_HINT, meterProblem, parseMeterValue, successorHeatingNote, tenantChangeProblems, tenantChangeTexts, tenantChangeReadingQuestion, contactForm, type NewTenantForm } from './tenantChange'
+import { unitWordOf } from './unitWord'
 
 const meters = [{ id: 'm1', name: 'KW EG' }, { id: 'm2', name: 'Haupt' }]
 const input = (patch: Partial<Parameters<typeof buildTenantChange>[0]> = {}, tenant: Partial<NewTenantForm> = {}) => ({
@@ -256,4 +257,31 @@ test('#761: Zwischenablesung unter dem letzten Stand: dieselbe Rückfrage wie au
   // Passt der Stand, fragt nichts; ein eigenes Ablesedatum zählt statt des Auszugs.
   expect(tenantChangeReadingQuestion([{ meterId: 'm1', value: 520 }], '2025-06-30', zaehler, bisher, '2025-07-02')).toBeNull()
   expect(tenantChangeReadingQuestion([{ meterId: 'm1', value: 520, date: '2025-07-05' }], '2025-06-30', zaehler, bisher, '2025-07-02')?.message).toMatch(/Das Datum 05\.07\.2025 liegt in der Zukunft/)
+})
+
+// #881: Der Mieterwechsel nennt die Einheit nach ihrer Art; ohne Art wörtlich wie bisher.
+describe('#881: Mieterwechsel nach der Art der Einheit', () => {
+  test('Heizung des Nachmieters: in der Einheit nach Art', () => {
+    expect(successorHeatingNote({ heatingModel: 'selfSupply', selfSupplyKind: 'perUnit' })).toBe('Der neue Mieter heizt ebenfalls selbst („Mieter heizt selbst“: Eine Heizung in der Wohnung, etwa eine Gastherme oder eine Wärmepumpe). Ändern lässt sich das danach in den Stammdaten.')
+    expect(successorHeatingNote({ heatingModel: 'selfSupply', selfSupplyKind: 'perUnit' }, unitWordOf('gewerbe'))).toMatch(/Eine Heizung in der Gewerbeeinheit, etwa/)
+    expect(successorHeatingNote({ heatingModel: 'selfSupply', selfSupplyKind: 'perUnit' }, unitWordOf('lager'))).toMatch(/Eine Heizung im Lager, etwa/)
+  })
+  test('Zähler, Leerstand und was beim Speichern passiert', () => {
+    expect(tenantChangeTexts()).toEqual({
+      noMeters: 'An dieser Wohnung ist kein Zähler erfasst.',
+      vacancy: 'Wohnung bleibt vorerst leer (Leerstand)',
+      vacant: ' · die Wohnung bleibt ohne Mieter (Leerstandskosten trägt der Vermieter).',
+    })
+    expect(tenantChangeTexts(unitWordOf('gewerbe'))).toEqual({
+      noMeters: 'An dieser Gewerbeeinheit ist kein Zähler erfasst.',
+      vacancy: 'Gewerbeeinheit bleibt vorerst leer (Leerstand)',
+      vacant: ' · die Gewerbeeinheit bleibt ohne Mieter (Leerstandskosten trägt der Vermieter).',
+    })
+    expect(tenantChangeTexts(unitWordOf('stellplatz'))).toEqual({
+      noMeters: 'An diesem Stellplatz ist kein Zähler erfasst.',
+      vacancy: 'Stellplatz bleibt vorerst leer (Leerstand)',
+      vacant: ' · der Stellplatz bleibt ohne Mieter (Leerstandskosten trägt der Vermieter).',
+    })
+    expect(tenantChangeTexts(unitWordOf('lager')).vacant).toBe(' · das Lager bleibt ohne Mieter (Leerstandskosten trägt der Vermieter).')
+  })
 })
