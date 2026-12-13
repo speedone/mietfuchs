@@ -632,7 +632,7 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     Steuer des Solls zählt jede Stufe mit Vorzeichen, so gilt Steuer + offene Steuer = Steuer des Solls (I6b; dort unabhängig:
     nie mehr als die Steuer im Gezahlten, höchstens um die Steuer der Gutschriften darunter).
     Tilgung, Stichtag und angerechnete Bestandteile teilen `charge` und `prepayment.arrears` (`prepaymentReceipts`), welche
-    Monate der Heizstaffel eine Abrechnung anrechnet, sagt eine Stelle (`heatingMonthOwner`); Jahreskorrektur gilt als vereinnahmt mit Steuer im Verhältnis des Solls; `invoiced` aus
+    Monate der Heizstaffel eine Abrechnung anrechnet, sagt eine Stelle (`heatingMonthOwner`); Jahreskorrektur gilt als vereinnahmt, #935: bei einem Verhältnis Steuer/Brutto im Jahr und erreichtem Soll mit der Steuer des Solls (ein Mehr im selben Verhältnis), sonst mit der Steuer der erfassten Teile in zeitlicher Folge, danach der angenommenen Monate vor dem Beginn des Kontos, Teile unter 0 vorweg, ein Rest nach dem offenen Soll; derselbe Betrag ergibt so dieselbe Steuer wie ohne Korrektur (§ 14 Abs. 5 Satz 2 UStG, UStAE 14.8 Abs. 7; I6b); `invoiced` aus
     `prepaymentInvoiced`), und `balanceCents = prepaymentCents − charge.costsCents`. Ohne Steuerstaffel fehlt `charge`
     (Leser nehmen `chargeOf`). **Mietkonto nicht geführt** (keine Mietzahlung des Objekts im Jahr, `ledgerInUse` wie
     beim Rückstandshinweis): Die Vorauszahlung laut Staffel gilt als vereinnahmt, Steuer aus dem Soll, nichts offen; mit
@@ -641,8 +641,8 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     das Objekt das Mietkonto, ist ein Mieter ohne Buchung ganz offen. **Monate vor dem Beginn des Kontos eines
     Mietverhältnisses** (#929, `ledgerTenancy`: Dauerauftrag zum Monatsende, Erfassung im Laufe des Jahres) gelten ebenso
     laut Staffel als gezahlt (je Bestandteil mit Vorzeichen, Steuer des Solls), denn das Mietkonto führt sie nicht;
-    `vat.prepayment-assumed` nennt dann Monate und Betrag. Nicht bei einer Jahreskorrektur (dort nennt der Vermieter das
-    Gezahlte). Invariante I6b rechnet diese Monate unabhängig mit. Hinweise am Mietverhältnis, wenn Steuer herausgerechnet
+    `vat.prepayment-assumed` nennt dann Monate und Betrag. Bei einer Jahreskorrektur zählen sie für die Steuer ebenso, ohne
+    Hinweis (den Betrag nennt der Vermieter, #935). Invariante I6b rechnet diese Monate unabhängig mit. Hinweise am Mietverhältnis, wenn Steuer herausgerechnet
     wird (beziffert, Durchsicht Geld S1-5, S3): `vat.not-agreed` bei bewusst „enthalten“ (Auskunft in `INFORMATIONAL`,
     färbt nicht), `vat.on-top-unknown` bei „Weiß ich nicht“ und `vat.staffel-convert` bei „zuzüglich“ mit Beträgen noch
     brutto (beide färben; derselbe Code wie die Zeile im Cockpit, Spezifikation 6.6); gilt im Zeitraum mehr als einer,
