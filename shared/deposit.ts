@@ -105,3 +105,20 @@ export function depositsAfterMoveOut(
     return balanceCents > 0 ? [{ tenancyId: t.id, tenantName: t.tenantName, end: t.end, balanceCents }] : []
   })
 }
+
+// Schreiben zur Freigabe nach dem Auszug (#899): Bei verpfändetem Sparbuch und Bürgschaft fließt kein Geld an den
+// Vermieter, eine Aufstellung mit Auszahlung gibt es dort nicht. Freigegeben wird stattdessen die Sicherheit: das
+// Pfandrecht durch Erklärung gegenüber dem Verpfänder (§ 1255 Abs. 1 BGB über § 1273 Abs. 2 Satz 1), die
+// Bürgschaftsurkunde durch Rückgabe an den Bürgen (BGH, Urteil vom 04.07.2002, VII ZR 502/99, Rn. 16 und 22). Erst ab dem
+// Mietende; eine Barkaution (`account`, `other`, keine Angabe) bekommt dieses Schreiben nie.
+export type DepositReleaseForm = 'pledged' | 'guarantee'
+export const depositReleaseForm = (tenancy: Pick<Tenancy, 'depositForm' | 'end'>, today: string): DepositReleaseForm | null =>
+  (tenancy.depositForm === 'pledged' || tenancy.depositForm === 'guarantee') && tenancy.end !== null && tenancy.end <= today ? tenancy.depositForm : null
+
+// Der Titel des Schreibens: Betreff des Briefs und Titel des Dokuments. Mit Einbehalt gibt das Schreiben nur frei, was
+// über den Einbehalt hinausgeht (Sparbuch), bzw. begrenzt die Bürgschaft auf ihn und behält die Urkunde bis dahin.
+export function depositReleaseTitle(form: DepositReleaseForm, hold: Pick<Tenancy, 'depositHoldCents'>): string {
+  const partial = (hold.depositHoldCents ?? 0) > 0
+  if (form === 'pledged') return partial ? 'Teilfreigabe des verpfändeten Sparbuchs' : 'Freigabe des verpfändeten Sparbuchs'
+  return partial ? 'Bürgschaft: Begrenzung und spätere Rückgabe' : 'Rückgabe der Bürgschaft'
+}

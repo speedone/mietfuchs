@@ -1478,6 +1478,16 @@ Cockpit und Hinweis der Steuer.
   Druck ohne Angabe abweichen (`storedValues`; die Golden-Stände vergleichen `values`), Vorschauen füllen über
   `withLaterFields`. `openLetters` liest alle Buchungen je Aufruf frisch; auf das Objekt eingegrenzt wäre es nicht
   billiger (`listDepositEntries` liest ebenfalls alle und filtert).
+- **Freigabe bei Sparbuch und Bürgschaft** (#899): `depositReleaseForm` (shared/deposit.ts) gilt nur bei `pledged` und
+  `guarantee` und ab dem Mietende; dann druckt das Fenster „Kaution“ auch ohne Buchung ein Schreiben an den Mieter
+  (client/src/depositRelease.ts, fester Text wie der Brief zur Kaution, nichts eingefroren, keine neue Spalte). Mit
+  `depositHoldCents` gibt es das Sparbuch nur über den Einbehalt hinaus frei bzw. begrenzt die Bürgschaft auf ihn, Titel
+  aus `depositReleaseTitle`. `POST /api/tenancies/:id/deposit-release` (409 bei anderer Form oder vor dem Ende) legt den
+  Eintrag „von Mietfuchs“ an (`fileGenerated`, Art `schreiben`, Ziel `kaution`), Verlauf „Schreiben zur Freigabe der
+  Kaution vermerkt“. Gelesen am 13.12.2026: §§ 1255 Abs. 1, 1273 Abs. 2, 1274 Abs. 1, 1280, 371 BGB im Wortlaut; BGH VII
+  ZR 502/99 Rn. 16 und 22 (Rückgabe an die Bürgin, Bürgschaft am Bau); LG Berlin 20 O 613/97 (Mietbürgschaft, §§ 371,
+  572 a. F.); BGH VIII ZR 71/05 Leitsatz und Gründe in der Wiedergabe des Berliner Mietervereins (Kaution in Geld).
+  Das Cockpit erinnert bei diesen Formen nicht.
 - **Cockpit und Steuer**: „Kaution abrechnen“ in „Demnächst fällig“ (#190) je Mietverhältnis mit erreichtem Ende,
   Buchungen und Stand über 0 (`depositsAfterMoveOut` in shared/deposit.ts), ohne Frist; der Sprung öffnet das
   Seitenfenster (`{ kind: 'deposit' }` in client/src/focus.ts). Die Steuer nennt,
@@ -1685,7 +1695,8 @@ components/TenancyFileDrawer.tsx (Akte).
     (`nk=<Zeitraum>`, bei Weg d `heizung=<Anlage>|<Heizperiode>|<Zeitraum, in dem sie endet>`; ältere ohne Zusatz zeigen
     den Zeitraum der Seitenleiste); jeder Schritt hat eine neue Kennung, eine Sperre gegen doppelte Einträge gibt es
     nicht. Vorschau, Druck, Versanddatum nachtragen und Wiederöffnen legen nichts an, ein neuer Abschluss eine neue Fassung. Eine
-    Kautionsabrechnung hat keinen solchen Schritt und erzeugt nichts. `GET /api/documents/:id/file` sagt ohne PDF in einem
+    Kautionsabrechnung hat keinen solchen Schritt und erzeugt nichts; das Schreiben zur Freigabe der Kaution (#899) legt
+    „Als versendet vermerken“ als `schreiben` mit Ziel `#kaution` ab (Fenster „Kaution“). `GET /api/documents/:id/file` sagt ohne PDF in einem
     Satz, dass die Druckansicht ihn zeigt; `POST /api/documents/:id/attach-pdf` (Formular `file`, nur PDF, nur an einen
     Eintrag ohne Datei, sonst 409; mit `?property=` geprüft wie PUT, die Vorschaltung `RECORD_ROUTES` deckt die Adresse ab) legt die gedruckte Fassung dazu. Test: api-erzeugte-unterlagen.test.ts.
   - **Objekte archivieren** (PR 3, Entwurf 15, shared/archive.ts, [db/archive.ts](db/archive.ts)): `PUT

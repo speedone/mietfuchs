@@ -59,6 +59,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Schreiben zur Freigabe der Kaution bei verpfändetem Sparbuch und Bürgschaft
+  ([#899](https://github.com/speedone/mietfuchs/issues/899)): Ist bei einem beendeten Mietverhältnis als Form der
+  Sicherheit „verpfändetes Sparbuch des Mieters“ oder „Bürgschaft oder Kautionsversicherung“ gewählt, steht im Fenster
+  hinter „Kaution führen“ auch ohne Buchung „Freigabe des Sparbuchs“ bzw. „Rückgabe der Bürgschaft“ mit „Schreiben zur
+  Freigabe drucken“. Das Schreiben an den Mieter gibt das Pfandrecht am Sparbuch auf bzw. sagt, dass aus der Bürgschaft
+  keine Ansprüche mehr geltend gemacht werden und die Urkunde mit einer Abschrift an den Bürgen zurückgeht. Mit einem
+  Einbehalt (Betrag und Grund) gibt es das Sparbuch nur über diesen Betrag hinaus frei bzw. begrenzt die Bürgschaft auf
+  ihn. „Als versendet vermerken …“ legt das Schreiben unter „Unterlagen“ beim Mietverhältnis ab. Bei einer Kaution in
+  Geld ändert sich nichts.
 - Nicht umlagefähige Kosten beim Buchen einer Wohnung zuordnen ([#932](https://github.com/speedone/mietfuchs/issues/932)):
   Im Eingang steht bei einer Zeile „Nicht umlagefähig“ oder „Entnahme Erhaltungsrücklage“ unter dem Umlageschlüssel das
   Feld „Betrifft (für die Steuer)“ mit „das ganze Gebäude (nach Fläche)“ als Vorgabe und den Einheiten des Objekts (Zimmer unter ihrer

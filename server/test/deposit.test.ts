@@ -126,3 +126,18 @@ test('Stand der Kaution, Invariante: der Stand ist die Summe der Buchungen', () 
     assert.deepEqual(depositProblem(entries), firstNegative, `Lauf ${run}`)
   }
 })
+
+// #899: Schreiben zur Freigabe nur bei verpfändetem Sparbuch oder Bürgschaft und erst ab dem Mietende; Barkaution nie.
+test('Freigabe der Kaution: nur Sparbuch und Bürgschaft, erst ab dem Mietende; Titel voll oder teilweise', async () => {
+  const { depositReleaseForm, depositReleaseTitle } = await import('../../shared/deposit.ts')
+  const ended = { end: '2025-12-31' }
+  assert.equal(depositReleaseForm({ ...ended, depositForm: 'pledged' }, '2025-12-31'), 'pledged')
+  assert.equal(depositReleaseForm({ ...ended, depositForm: 'guarantee' }, '2026-01-15'), 'guarantee')
+  assert.equal(depositReleaseForm({ ...ended, depositForm: 'pledged' }, '2025-12-30'), null, 'vor dem Mietende')
+  assert.equal(depositReleaseForm({ end: null, depositForm: 'pledged' }, '2026-01-15'), null, 'ohne Mietende')
+  for (const depositForm of ['account', 'other', undefined] as const) assert.equal(depositReleaseForm({ ...ended, depositForm }, '2026-01-15'), null, String(depositForm))
+  assert.equal(depositReleaseTitle('pledged', {}), 'Freigabe des verpfändeten Sparbuchs')
+  assert.equal(depositReleaseTitle('pledged', { depositHoldCents: 30000 }), 'Teilfreigabe des verpfändeten Sparbuchs')
+  assert.equal(depositReleaseTitle('guarantee', {}), 'Rückgabe der Bürgschaft')
+  assert.equal(depositReleaseTitle('guarantee', { depositHoldCents: 30000 }), 'Bürgschaft: Begrenzung und spätere Rückgabe')
+})

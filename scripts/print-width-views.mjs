@@ -301,7 +301,9 @@ export const PRINT_VIEWS = [
       await entry({ date: `${stock.PREV}-12-31`, kind: 'interest', amountCents: 1870 })
       await entry({ date: `${stock.YEAR}-08-15`, kind: 'applied', purpose: 'damage', amountCents: 20000, note: `Schaden laut Wohnungsabnahme ${LONG_WORD}${LONG_WORD}` })
       await entry({ date: `${stock.YEAR}-08-15`, kind: 'refunded', amountCents: 100000, note: 'Rückzahlung nach Wohnungsabnahme' })
-      await api.put(`/api/tenancies/${hartmann.id}?property=${ids.haus}`, { depositHoldCents: 20000, depositHoldNote: `Nebenkosten ${stock.YEAR} ${LONG_WORD}` })
+      // #899: dazu die Form „Bürgschaft“, damit der Fall `kaution-freigabe` dasselbe Fenster mit dem Schreiben zur Freigabe
+      // hat; die Aufstellung hängt nur an den Buchungen und bleibt, wie sie war.
+      await api.put(`/api/tenancies/${hartmann.id}?property=${ids.haus}`, { depositHoldCents: 20000, depositHoldNote: `Nebenkosten ${stock.YEAR} ${LONG_WORD}`, depositForm: 'guarantee' })
     },
     async open(page, ids) {
       await chooseProperty(page, ids.haus, 'Lindenweg 12')
@@ -314,6 +316,24 @@ export const PRINT_VIEWS = [
       await clickButton(deposit, 'Aufstellung drucken', 'Knopf „Aufstellung drucken“')
       await untilPrinted(page, 'Kaution')
       await attached(page.locator('.deposit-print .letter'), 'Brief der Kaution im Dokument')
+    },
+  },
+  {
+    name: 'kaution-freigabe',
+    label: 'Kaution, Schreiben zur Freigabe der Bürgschaft (Stammdaten)',
+    // #899: derselbe ausgezogene Mieter (Form „Bürgschaft“ setzt der Fall `kaution`); das Schreiben trägt den Einbehalt mit
+    // dem langen Wort im Grund als eigene Zeile im Fließtext.
+    async open(page, ids) {
+      await chooseProperty(page, ids.haus, 'Lindenweg 12')
+      await navigate(page, 'Stammdaten')
+      const former = await shown(page.locator('details', { has: page.locator('summary', { hasText: 'Frühere Mietverhältnisse' }) }), 'Abschnitt „Frühere Mietverhältnisse“')
+      if (!(await former.evaluate((d) => /** @type {any} */ (d).open))) await former.locator('summary').first().click()
+      const row = await shown(former.locator('tr', { hasText: 'Jonas Hartmann' }), 'Zeile „Jonas Hartmann“')
+      await menuAction(page, row, 'Kaution führen', 'Eintrag „Kaution führen“')
+      const deposit = await shown(page.locator('dialog[open].drawer'), 'Fenster „Kaution“')
+      await clickButton(deposit, 'Schreiben zur Freigabe drucken', 'Knopf „Schreiben zur Freigabe drucken“')
+      await untilPrinted(page, 'Freigabe der Kaution')
+      await attached(page.locator('.deposit-print .letter'), 'Schreiben zur Freigabe im Dokument')
     },
   },
   {

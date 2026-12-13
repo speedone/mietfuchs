@@ -237,16 +237,20 @@ export const documentFileUrl = (id: string): string => `/api/documents/${encodeU
 // Abrechnung die Seite Abrechnung des Objekts in ihrem Zeitraum (Zusatz `#nk=<Zeitraum>` im Bezug), bei Weg d die
 // Heizkostenabrechnung der Anlage im Zeitraum, in dem die Heizperiode endet (`#heizung=<Anlage>|<Heizperiode>|<Zeitraum>`,
 // db/documents.ts); ein älterer Eintrag ohne Zusatz den Zeitraum der Seitenleiste. Ein Schreiben zur Mieterhöhung öffnet
-// das Fenster „Mieterhöhung“ des Mietverhältnisses mit seinen Verlangen. Mit PDF öffnet der Link die Datei, dann `null`.
+// das Fenster „Mieterhöhung“ des Mietverhältnisses mit seinen Verlangen, eines zur Freigabe der Kaution (#899) das Fenster
+// „Kaution“. Mit PDF öffnet der Link die Datei, dann `null`.
 export type GeneratedTarget = {
   tab: 'abrechnung' | 'stammdaten'
   propertyId: string | null
   period: string | null
-  focus: { kind: 'rentIncrease'; tenancyId: string } | { kind: 'heatingSettlement'; id: string } | null
+  focus: { kind: 'rentIncrease'; tenancyId: string } | { kind: 'deposit'; tenancyId: string } | { kind: 'heatingSettlement'; id: string } | null
 }
 const KEY = /^\d{4}-\d{2}$/
 export function generatedTarget(d: Pick<StoredDocument, 'generatedRef' | 'file' | 'tenancyId' | 'propertyId' | 'kind'>): GeneratedTarget | null {
   if (d.generatedRef === null || d.file !== null) return null
+  // Das Schreiben zur Freigabe der Kaution (#899, Zusatz `#kaution`) öffnet das Fenster der Kaution; der Brief ist fester
+  // Text und zeigt dort den Stand von heute.
+  if (d.generatedRef.startsWith('schreiben:') && d.generatedRef.endsWith('#kaution') && d.tenancyId !== null) return { tab: 'stammdaten', propertyId: d.propertyId, period: null, focus: { kind: 'deposit', tenancyId: d.tenancyId } }
   if (d.generatedRef.startsWith('schreiben:') && d.tenancyId !== null) return { tab: 'stammdaten', propertyId: d.propertyId, period: null, focus: { kind: 'rentIncrease', tenancyId: d.tenancyId } }
   const target = d.generatedRef.split('#')[1] ?? ''
   const nk = /^nk=(.+)$/.exec(target)?.[1]
