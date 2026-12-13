@@ -109,6 +109,27 @@ das unter „Ist das die Kaution?“, buchen Sie sie dort mit „Als Kaution umb
 
 ---
 
+## Mietkonto, Steuer und Umsatzsteuer: Was sich mit 0.23 ändern kann
+
+Version 0.23 behebt Fehler im Mietkonto, in der Steuerübersicht und bei der Umsatzsteuer. Abgeschlossene
+Abrechnungen und ausgestellte Rechnungen bleiben, wie sie sind; rechnet Mietfuchs heute anders, zeigt die Seite
+Abrechnung die Abweichung je Mieter.
+
+- **Mietkonto**: Nennt die erste erfasste Mietzahlung eines Mietverhältnisses im Verwendungszweck den Vormonat,
+  etwa „Miete Januar“ am 10.02., beginnt das Konto jetzt mit diesem Monat. Ist die Zahlung des folgenden Monats nicht
+  erfasst, steht er danach offen; tragen Sie ihn mit „Monate als bezahlt erfassen“ nach. In anderen Fällen verschwindet
+  ein Rückstand, der keiner war: bei einer ersten Zahlung zum Monatsende für den Folgemonat, bei einer Rückzahlung als
+  frühester Buchung und bei den übrigen Mietern eines Objekts, wenn ein Mieter per Dauerauftrag zum Monatsende zahlt.
+  Monate, deren Miete ganz mit einer Vergütung für Hauswarttätigkeiten verrechnet wird, gelten als bezahlt.
+- **Steuerübersicht**: Wird bei einem Mieter eine Vergütung für Hauswarttätigkeiten mit der Miete verrechnet, zählt
+  die Verrechnung jetzt in jedem Monat als Mieteinnahme, auch vor der ersten erfassten Zahlung. Die Einnahmen können
+  sich dadurch ändern. Haben Sie Zahlen schon in Ihre Steuererklärung übernommen, vergleichen Sie sie.
+- **Umsatzsteuer**: Bei Mietern mit Umsatzsteuer kann die heutige Rechnung von einer schon ausgestellten abweichen,
+  etwa wenn das Mietkonto erst im Laufe des Jahres beginnt oder Sie die Vorauszahlungen mit „✎ anpassen“ korrigiert
+  haben. Öffnen Sie die Abrechnung wieder und schließen sie neu ab, stellt Mietfuchs eine Berichtigung aus.
+
+---
+
 ## Sie wechseln von der Programmdatei zum Programm mit eigenem Fenster
 
 Seit Version 0.15 gibt es Mietfuchs unter Windows und macOS als eigenes Programm mit eigenem Fenster:
