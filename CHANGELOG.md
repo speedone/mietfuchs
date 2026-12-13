@@ -50,6 +50,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Ein Schaden, der ein Mietverhältnis betrifft, steht zusätzlich im Ordner des Mieters unter „Schäden“ und geht nach dem
   Auszug mit ihm unter die früheren Mieter; im Ordner der Wohnung bleibt er. „Schaden öffnen“ bzw. „Arbeit öffnen“ führt
   von dort zu „Ausstattung & Wartung“.
+- Betriebsstrom der Heizung ([#891](https://github.com/speedone/mietfuchs/issues/891)): Die Karte „Betriebsstrom“ auf
+  der Seite Heizkosten merkt sich die Schätzung an der Heizanlage. In der nächsten Heizperiode sind die Geräte schon
+  eingetragen, neu kommen nur die Heiztage. Eine gebuchte Heizperiode öffnet mit ihren Angaben; ändern Sie etwas, ändert
+  „Betriebsstrom und Abzug auf … ändern“ die vorhandenen Positionen, statt sie ein zweites Mal anzulegen. Ist eine
+  Heizperiode schon von früher gebucht, bietet die Rückfrage „Vorhandene Buchung ändern“ an. Positionen in einer
+  abgeschlossenen Abrechnung bleiben unverändert. Wer die Karte nicht benutzt, merkt nichts.
 
 ### Hinzugefügt
 

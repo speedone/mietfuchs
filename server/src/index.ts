@@ -761,7 +761,7 @@ const journalMeta = (): JournalMeta | undefined => {
   const routePath: unknown = req.route?.path
   const route = typeof routePath === 'string' ? routePath : req.path
   if (DRY_RUN_ROUTES.has(`${req.method} ${route}`)) return undefined
-  const sentence = routeSentence(req.method, route)
+  const sentence = routeSentence(req.method, route, req.body)
   if (!sentence) {
     console.error(`Änderungsjournal: Die Route ${req.method} ${route} hat keinen Satz und wird nicht erfasst (journalRoutes.ts).`)
     return undefined
@@ -1370,11 +1370,13 @@ app.post('/api/heating-plants/:id/operating-power', async (req, res) => {
     booked = await writeData((db) => bookOperatingPower(db, req.params.id, bodyObject(req), newId))
   } catch (err) {
     // Nachprüfung von #252, G2-H1: die Rückfrage mit eigenem Kennzeichen.
-    if (err instanceof OperatingPowerQuestion) return res.status(409).json({ error: err.message, question: 'despiteExisting' })
+    // #891: dazu der Abzug einer eindeutigen Buchung, die sich stattdessen ändern ließe (`replaceable`).
+    if (err instanceof OperatingPowerQuestion) return res.status(409).json({ error: err.message, question: 'despiteExisting', replaceable: err.replaceable })
     throw err
   }
   if (!booked) return res.status(404).json({ error: 'Diese Heizanlage gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
-  res.status(201).json(booked)
+  // #891: Geänderte Positionen sind keine neuen.
+  res.status(booked.replaced ? 200 : 201).json(booked)
 })
 app.put('/api/heating-plants/:id', async (req, res) => {
   const plant = await writeData((db) => updateHeatingPlant(db, req.params.id, bodyObject(req)))

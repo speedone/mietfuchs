@@ -1214,6 +1214,17 @@ test('Betriebsstrom über die Route: 201 mit beiden Positionen, 404 ohne Anlage,
     const falsch = await send(`/api/heating-plants/${plant.id}/operating-power`, jsonPost({ ...body, billKwh: 0 }))
     assert.equal(falsch.status, 400)
     assert.match(await errorFrom(falsch), /kWh der Stromrechnung/)
+    // #891: Die Rückfrage nennt den Abzug, der sich ändern ließe; mit `replace` 200 statt 201, keine zweite Buchung.
+    const nochmal = await send(`/api/heating-plants/${plant.id}/operating-power`, jsonPost(body))
+    assert.equal(nochmal.status, 409)
+    assert.deepEqual(await jsonOf<{ question: string; replaceable: string | null }>(nochmal).then((r) => [r.question, r.replaceable]), ['despiteExisting', b.deduction.id])
+    const geaendert = await send(`/api/heating-plants/${plant.id}/operating-power`, jsonPost({ ...body, heatingDays: 200, replace: b.deduction.id }))
+    assert.equal(geaendert.status, 200)
+    const abzuege = (await s.api<CostItem[]>('/api/costItems')).filter((c) => c.operatingPower === 'deduction')
+    assert.deepEqual(abzuege.map((c) => [c.id, c.amountCents]), [[b.deduction.id, -7560]])
+    // Durchsicht S4: Im Verlauf steht das Ändern als Änderung, das erste Buchen als Anlegen.
+    const verlauf = await jsonOf<{ description: string }[]>(await fetch(`${s.base}/api/journal`))
+    assert.deepEqual(verlauf.slice(0, 2).map((g) => g.description), ['Betriebsstrom der Heizung geändert', 'Betriebsstrom der Heizung angelegt'])
   } finally {
     s.stop()
   }

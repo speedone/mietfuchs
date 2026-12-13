@@ -974,6 +974,13 @@
       "when": 1797123775840,
       "tag": "0138_mieternummer",
       "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "6",
+      "when": 1797147708660,
+      "tag": "0139_betriebsstrom_schaetzung",
+      "breakpoints": true
     }
   ]
 }

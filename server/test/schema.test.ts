@@ -384,6 +384,8 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'letter_design',
       'letter_texts',
       'meters',
+      'operating_power_devices',
+      'operating_power_estimates',
       'parking_rents',
       'payments',
       'period_changes',

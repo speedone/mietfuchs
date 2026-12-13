@@ -38,6 +38,7 @@ import {
   heatingServiceValues, prepaymentOverrides,
 } from './schema.ts'
 import { andList } from '../../../shared/wording.ts'
+import { rekeyOperatingPowerEstimates } from './operatingPower.ts'
 
 type Status = 'same' | 'grows' | 'shrinks' | 'gone'
 type Affected = { key: PeriodKey; old: BillingPeriod; now: BillingPeriod | null; status: Status }
@@ -518,5 +519,7 @@ async function writeHeatingChangeIn(tx: Transaction, plantId: string, plan: Plan
         }
       }
     }
+    // Integrationsdurchsicht S1 (#891): die gespeicherte Schätzung des Betriebsstroms mit ihrer Buchung.
+    await rekeyOperatingPowerEstimates(tx, [{ plant: plan.plant, before: plan.before, next: plan.next }], plan.objectRules)
   }
 }

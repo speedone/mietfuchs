@@ -977,6 +977,44 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   Grundlage steht in `operating_power_basis` und im Rechenweg, denn der Vermieter muss sie darlegen
   können (VIII ZR 27/07, Leitsatz c). Prozentspannen der Literatur nur im Lexikon (V ZR 166/15 Rn. 14
   legt keinen Wert fest). Kein Eintrag im Regelverzeichnis.
+- **Gespeicherte Schätzung** (#891, Schritt 0139): `operating_power_estimates` (eine Zeile je Anlage und Heizperiode:
+  Weg, Stromrechnung, kWh, Heiztage, Betrag und Grundlage beim eigenen Betrag, der gebuchte Abzug) und
+  `operating_power_devices` (die Geräte in der Reihenfolge der Karte). Jede Buchung der Karte schreibt sie in ihrer
+  Transaktion; keine Rechnung liest sie. Mit der Anlage fällt sie (CASCADE), mit Abzug oder Stromrechnung nur der
+  Verweis (SET NULL), damit die Geräte bleiben. **Wechselt die Heizperiode** (eigene Heizperiode der Anlage, ohne eigene
+  der Abrechnungszeitraum des Objekts), wandert die Schätzung in derselben Transaktion mit ihrer Buchung
+  (`rekeyOperatingPowerEstimates`): dorthin, wo der Betriebsstrom jetzt steht, beim Messdienst in die Heizperiode, die im
+  bisherigen Zeitraum endet und die der Zeitraum des Abzugs berührt; eine Heizperiode, die bleibt oder nur wächst, behält
+  sie. Fallen zwei in eine Heizperiode, bleibt die jüngere (die ältere ist nur Vorlage, ihre Positionen bleiben; sperren
+  hülfe nicht, denn entfernen lässt sie sich nicht). `orphanPeriodKeys` prüft ihren Schlüssel (Integrationsdurchsicht S1).
+  `HeatingPeriodView.operatingPower` liefert die Schätzung der Heizperiode
+  und die Geräte zum Vorbelegen (die eigenen, sonst die der zuletzt nach Geräten geschätzten Heizperiode); der Abzug
+  steht dort nur, solange er noch die Buchung dieser Anlage und Heizperiode ist (`bookedBy`: Abzug und Betriebsstrom
+  dieser Anlage und Heizperiode, kein Teil einer aufgeteilten Rechnung; **beim Messdienst nur der Abzug, auf den die
+  gespeicherte Schätzung genau dieser Anlage und Heizperiode zeigt**, denn ein Messdienst-Abzug nennt weder Anlage noch
+  Heizperiode, und eine Stromrechnung kann Vorder- und Hinterhaus oder zwei Heizperioden Mai bis April dienen;
+  Durchsicht M1). **Erneut buchen mit `replace`** (Kennung des Abzugs) ändert Betrag, Beschreibung und Grundlage beider
+  Positionen über `patchCostItemIn` (Wächter wie im Kostenformular), der Abzug folgt dazu der gewählten Stromrechnung
+  (Zeitraum, Verweis, Verteilung; Fehlendes ausdrücklich geleert); Notiz und Beleg bleiben. Eine eingetragene
+  enthaltene Steuer an Abzug und Betriebsstrom rechnet im Verhältnis neuer zu alter Betrag mit (`scaleInputVat`, je
+  Satz, Rest-Cent über `largestRemainder`), sodass beide entgegengesetzt gleich bleiben; ohne Angabe bleibt sie leer
+  (Integrationsdurchsicht Geld). Wechselt das Ändern die Stromrechnung, wird sie an beiden geleert und neu abgefragt. **Schlüssel und Ziel des Betriebsstroms übernimmt das Ändern nicht neu** (sie stammen beim Anlegen aus der Brennstoffposition bzw. der
+  Warmwasserbereitung und bleiben, wie sie stehen). Beim Messdienst bleibt „gemeldet“/„nicht gemeldet“ am Abzug, wie der
+  Vermieter es gewählt hat (nur eine fehlende Angabe wird „gemeldet“), und die Beschreibung trägt „, an Messdienst
+  gemeldet“ nur passend dazu (Durchsicht S1; die Steuer rechnet einen nicht gemeldeten hinzu). 400, wenn der Abzug keine
+  solche Buchung ist, 409, wenn eine der Positionen in einer abgeschlossenen Abrechnung steht (geprüft vor der
+  Stromrechnung; derselbe Satz steht vorher als `locked` in der Sicht, und die Karte sperrt „… ändern“ mit diesem Grund,
+  Durchsicht S2). Die Summenregel zählt den geänderten Abzug nicht mit, die Rückfrage entfällt (beantwortet beim
+  Anlegen). Im Verlauf heißt das Ändern „Betriebsstrom der Heizung geändert“ (`routeSentence` mit dem Rumpf, S4). Ohne
+  `replace` bleibt die Rückfrage `despiteExisting`; sie nennt in `replaceable` den Abzug, wenn genau eine Buchung alles
+  schon Gebuchte umfasst (etwa eine von vor #891 ohne gespeicherte Schätzung; beim Messdienst nie ohne Schätzung), und die
+  Karte bietet dann „Vorhandene Buchung ändern“ neben „Trotzdem anlegen“. **„Trotzdem anlegen“ ersetzt die gespeicherte
+  Schätzung der Heizperiode**: Sie zeigt danach auf die neue Buchung, die frühere bleibt als Position stehen und lässt
+  sich nur noch im Kostenformular ändern. Die Warnung „Schon gebucht in dieser Heizperiode“ nennt nur, was über die
+  gespeicherte Schätzung hinaus gebucht ist (S3). Eine gebuchte Heizperiode öffnet die Karte mit ihren Angaben
+  („… ändern“, daneben „Als weitere Buchung anlegen (etwa nach einem Kesseltausch)“); nach dem Buchen hängt Heizkosten.tsx sie mit
+  neuem Schlüssel ein. Ein Zeitraumwechsel fasst die Zeilen nicht an: Ihre Schlüssel verweisen dann auf keine
+  Heizperiode mehr, vorbelegt werden weiter die Geräte der letzten.
 - **Wärmepumpe und Stromheizung**: keine Hilfe, denn der Strom zur Wärmeerzeugung ist Heizkosten,
   aber weder Brennstoff noch Betriebsstrom (§ 7 Abs. 2 HeizkostenV seit 01.10.2024). Die Heizposition
   (Teil `fuel`) darf trotzdem `included` tragen (`POWER_GENERATED`, `guardOperatingPower`);
