@@ -12,9 +12,10 @@
 //
 // Durchsicht B4: Mit einer Stufe unter 0 kann mehr gezahlt sein als das Soll der Abrechnung (`prepaymentCents`). Was darüber
 // liegt, ist keine Vorauszahlung auf diese Abrechnung (Guthaben im Mietkonto); seine Steuer gehört nicht in
-// `prepayment.vatCents`. Sie ist die Steuer der Stufen unter 0, die das Mehr ausmachen, über die Staffel. Dazu gilt immer:
-// Netto + Steuer = Brutto, Brutto + offen = Soll und Steuer + offene Steuer = Steuer des Solls (jede Stufe mit ihrem
-// Vorzeichen, nur steuerpflichtige Monate).
+// `prepayment.vatCents`. Ist das Soll erreicht, zählt es mit seiner Steuer; die Steuer des Mehr ist der Rest (#934). Dazu gilt
+// immer: Netto + Steuer = Brutto, Brutto + offen = Soll und Steuer + offene Steuer = Steuer des Solls (jede Stufe mit ihrem
+// Vorzeichen, nur steuerpflichtige Monate), und offen brutto und offene Steuer passen zusammen (#934: nichts offen, keine
+// Steuer offen; bei einer Behandlung im Jahr kein entgegengesetztes Vorzeichen).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { computeSettlement, rentLedger } from '../src/calc.ts'
@@ -115,29 +116,30 @@ for (let seed = FROM; seed <= TO; seed++) {
     }
     if (assumedGross !== 0) seen.beforeLedger++
     const at = JSON.stringify({ seed, prepayments, withRent, onTop })
-    // Das Mehr über dem Soll (Durchsicht B4) und seine Steuer über die Staffel: die Stufen unter 0 mit ihrer Steuer, anteilig.
+    // Das Mehr über dem Soll (Durchsicht B4): Ist das Soll erreicht, zählt das Soll mit seiner Steuer, die Steuer des Mehr ist
+    // der Rest des Gezahlten (#934; eigens gerundet blieb ein Cent als offene Steuer bei offen 0,00 €).
     const prepaidComponents = (x: { component: string }): boolean => x.component === 'prepayment' || x.component === 'heatingPrepayment'
     const paidGross = assumedGross + keyed.filter((x) => x.month.startsWith(`${YEAR}-`) && prepaidComponents(x)).reduce((a, x) => a + x.cents, 0)
     const excess = Math.max(0, paidGross - st.prepaymentCents)
     const months = Array.from({ length: 12 }, (_, i) => `${YEAR}-${pad(i + 1)}`)
-    let negGross = 0
-    let negVat = 0
     let sollVat = 0
     for (const m of months) {
       const v = vatMonthOf(tenancy, m)
       const taxed = v !== null && v.taxable && v.rate !== 0
       const sv = monthSollWithVat(tenancy, m, v)
-      for (const comp of ['prepayment', 'heatingPrepayment'] as const) {
-        if (taxed) sollVat += sv.vat[comp]
-        if (sv.gross[comp] < 0 && m >= ledgerFrom) { negGross -= sv.gross[comp]; if (taxed) negVat -= sv.vat[comp] }
-      }
+      for (const comp of ['prepayment', 'heatingPrepayment'] as const) if (taxed) sollVat += sv.vat[comp]
     }
-    const fromSteps = Math.min(excess, negGross)
-    const excessVat = (negGross > 0 ? Math.round((negVat * fromSteps) / negGross) : 0) + (excess > fromSteps ? Math.round(((expected + assumedVat) * (excess - fromSteps)) / paidGross) : 0)
+    const excessVat = paidGross >= st.prepaymentCents ? expected + assumedVat - sollVat : 0
     assert.equal(c.prepayment.vatCents, expected + assumedVat - excessVat, `Oracle ${at}`)
     assert.equal(c.prepayment.netCents + c.prepayment.vatCents, c.prepayment.grossCents, `Netto + Steuer = Brutto ${at}`)
     assert.equal(c.prepayment.grossCents + c.prepayment.openGrossCents, st.prepaymentCents, `Brutto + offen = Soll ${at}`)
     assert.equal(c.prepayment.vatCents + c.prepayment.openVatCents, sollVat, `Steuer + offene Steuer = Steuer des Solls ${at}`)
+    // #934: offen brutto und offen Steuer gemeinsam. Ist nichts offen, ist keine Steuer offen. Sonst kein entgegengesetztes
+    // Vorzeichen, solange im Jahr eine Behandlung gilt; mit steuerfreien Monaten vor der Option kann das Offene aus offenen
+    // steuerfreien Monaten und einer Stufe unter 0 nach Beginn der Option bestehen, dann ist es brutto positiv und seine
+    // Steuer (die der Stufe) negativ.
+    if (c.prepayment.openGrossCents === 0) assert.equal(c.prepayment.openVatCents, 0, `nichts offen, keine Steuer offen ${at}`)
+    else if (optedFromMonth === null) assert.ok(Math.sign(c.prepayment.openVatCents) !== -Math.sign(c.prepayment.openGrossCents), `Vorzeichen offen ${c.prepayment.openGrossCents}/${c.prepayment.openVatCents} ${at}`)
     if (excess > 0) seen.capped++
     if (!withRent) {
       const row = rentLedger(snap).rows.find((r) => r.tenancyId === 't') ?? assert.fail('Zeile des Mietkontos fehlt')
@@ -178,4 +180,33 @@ test('I6b: Stufe unter 0 und mehr gezahlt als das Soll, die Steuer des Mehr zäh
   assert.equal(st.prepaymentCents, 380800)
   assert.deepEqual(c.prepayment, { grossCents: 380800, netCents: 320000, vatCents: 60800, invoiced: false, openGrossCents: 0, openVatCents: 0 })
   assert.deepEqual(c.balance, { grossCents: 261800, netCents: 220000, vatCents: 41800 })
+})
+
+// #934: „zuzüglich“, netto, eine Stufe unter 0 und mehr gezahlt als das Soll. Die Steuer des Mehr (Stufen unter 0, anteilig)
+// und die Steuer im Gezahlten rundeten getrennt; der Rest stand als offene Steuer −0,03 € bei offen 0,00 €.
+test('I6b: Stufe unter 0, mehr gezahlt als das Soll, ist nichts offen, ist auch keine Steuer offen (#934)', () => {
+  const vat: TenancyVatStep[] = [{ from: '2024-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'net', optedAreaM2: null, endReason: null, consentOn: null }]
+  const tenancy: SnapshotTenancy = {
+    id: 't', unitId: 'laden', tenantName: 'Laden', persons: 0, personHistory: [], start: '2024-01-01', end: null,
+    prepayments: [{ from: '2024-01', monthlyCents: 15539 }, { from: '2025-02', monthlyCents: -15324 }, { from: '2025-08', monthlyCents: 38689 }],
+    prepaymentOverrides: {}, baseRents: [], vat, vatMonths: vatMonthsFor(vat, '2024-01', '2026-12'),
+  }
+  const payments: SnapshotPayment[] = [
+    ['2025-02-06', 30000], ['2025-03-01', 30000], ['2025-04-24', 11954, '2025-12'], ['2025-06-12', 7432],
+    ['2025-08-21', -11985], ['2025-09-03', 30000], ['2025-10-08', 24013], ['2025-12-24', 18198, '2025-09'],
+  ].map(([date, amountCents, designatedMonth], i) => ({
+    id: `p${pad(i + 1)}`, tenancyId: 't', date: String(date), amountCents: Number(amountCents), kind: 'rent' as const,
+    ...(designatedMonth ? { designatedMonth: String(designatedMonth) } : {}),
+  }))
+  const source: SnapshotSource = {
+    units: [{ id: 'laden', name: 'Laden', areaM2: 100, participates: true, kind: 'gewerbe' }], tenancies: [tenancy],
+    costItems: [{ id: 'g', period: calendarPeriod(YEAR), category: 'Hausreinigung', description: 'Reinigung', amountCents: 119000, key: 'area', inputVatCents: 19000 }],
+    meters: [], readings: [], payments, closedSettlements: [],
+  }
+  const st = computeSettlement({ ...snapshotOf(source, YEAR), property: { kind: 'mfh', cableBuiltBeforeDec2021: false, state: 'NW' } }).statements[0] ?? assert.fail('keine Abrechnung')
+  const c = st.charge ?? assert.fail('charge fehlt')
+  assert.equal(c.prepayment.openGrossCents, 0)
+  assert.equal(c.prepayment.openVatCents, 0)
+  assert.equal(c.prepayment.grossCents, st.prepaymentCents)
+  assert.equal(c.prepayment.netCents + c.prepayment.vatCents, c.prepayment.grossCents)
 })

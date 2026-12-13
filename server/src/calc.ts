@@ -12467,25 +12467,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const components = receipts.components
     // Steuer im Soll der Vorauszahlung, je Monat und Bestandteil gerundet, nur in Monaten mit Steuer. Das Soll ist die
     // Staffel mit jeder Stufe, auch einer unter 0 (wie `prepaymentCents`); als Forderung der Tilgung (`sliceVatsOf`)
-    // zählt eine solche nicht, ihre Steuer mindert aber die des Solls (Durchsicht B4). `negGross`/`negVat`: die Stufen unter 0
-    // mit ihrer Steuer, für das Mehr über dem Soll unten.
+    // zählt eine solche nicht, ihre Steuer mindert aber die des Solls (Durchsicht B4).
     const taxed = (m: string): boolean => { const v = vatMonthOf(t, m); return v !== null && v.taxable && v.rate !== 0 }
-    // #929: Monate vor dem Beginn des Kontos dieses Mietverhältnisses gelten laut Staffel als gezahlt (unten); ihre Stufen unter
-    // 0 sind dort mit Vorzeichen verrechnet und können kein Mehr über dem Soll ergeben (Durchsicht #929, M1). Nicht bei einer
+    // #929: Monate vor dem Beginn des Kontos dieses Mietverhältnisses gelten laut Staffel als gezahlt (unten). Nicht bei einer
     // Jahreskorrektur: Dann nennt der Vermieter das Gezahlte selbst.
     const ledgerFrom = st.prepaymentOverridden ? '' : receipts.tracked.start.slice(0, 7)
     let sollVat = 0
-    let negGross = 0
-    let negVat = 0
     for (const m of periodMonths(period)) {
       const sv = monthSollWithVat(t, m, vatMonthOf(t, m))
-      for (const c of components(m)) {
-        if (taxed(m)) sollVat += sv.vat[c]
-        if (sv.gross[c] < 0 && compareText(m, ledgerFrom) >= 0) {
-          negGross -= sv.gross[c]
-          if (taxed(m)) negVat -= sv.vat[c]
-        }
-      }
+      for (const c of components(m)) if (taxed(m)) sollVat += sv.vat[c]
     }
     // Wer im Jahr keine Mietzahlung des Objekts erfasst, führt das Mietkonto nicht (`ledgerInUse`, dieselbe Regel wie
     // `prepayment.unpaid`): Dann gilt die Vorauszahlung laut Staffel als vereinnahmt, mit der Steuer des Solls, ohne
@@ -12567,15 +12557,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (st.prepaymentCents < 0) vatCents = total > 0 ? roundVat((st.prepaymentCents * sollVat) / total) : 0
       prepaid = { grossCents: st.prepaymentCents, vatCents }
     } else {
-      // Mehr gezahlt als das Soll (eine Stufe unter 0 ist keine Forderung, die Tilgung deckt die übrigen Monate ganz): Das Mehr
-      // ist keine Vorauszahlung auf diese Abrechnung, sondern Guthaben im Mietkonto (Durchsicht B4). Seine Steuer ist die der
-      // Stufen unter 0, anteilig über die Staffel; was darüber hinausginge, im Verhältnis des Gezahlten. Netto + Steuer =
-      // Brutto bleibt, weil das Netto daraus folgt.
-      const excess = Math.max(0, paidGross - st.prepaymentCents)
-      const fromSteps = Math.min(excess, negGross)
-      const excessVat = (negGross > 0 ? Math.round((negVat * fromSteps) / negGross) : 0) +
-        (excess > fromSteps ? Math.round((paidVat * (excess - fromSteps)) / paidGross) : 0)
-      prepaid = { grossCents: paidGross - excess, vatCents: paidVat - excessVat }
+      // Mehr gezahlt als das Soll (eine Stufe unter 0 ist keine Forderung der Tilgung): Das Mehr ist keine Vorauszahlung auf
+      // diese Abrechnung, sondern Guthaben im Mietkonto (Durchsicht B4). Ist das Soll erreicht, ist nichts offen, also auch
+      // keine Steuer (#934): Angesetzt wird das Soll mit seiner Steuer, die Steuer des Mehr ist der Rest des Gezahlten. Vorher
+      // rundete sie eigens (die Stufen unter 0 anteilig über die Staffel), und ihr Rest stand als offene Steuer von wenigen
+      // Cent bei offen 0,00 €; mit steuerfreien Monaten vor einer Option sogar ganze Beträge, wenn die Stufen unter 0 dort
+      // lagen. Steuer + offene Steuer = Steuer des Solls bleibt, ebenso Netto + Steuer = Brutto.
+      prepaid = paidGross >= st.prepaymentCents
+        ? { grossCents: st.prepaymentCents, vatCents: sollVat }
+        : { grossCents: paidGross, vatCents: paidVat }
     }
     const openGrossCents = st.prepaymentCents - prepaid.grossCents
     const openVatCents = st.prepaymentOverridden || assumedPaid ? 0 : sollVat - prepaid.vatCents

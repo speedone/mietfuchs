@@ -55,6 +55,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Begann das Mietkonto eines Mieters erst im Laufe des Jahres (Dauerauftrag zum Monatsende, Erfassung ab Juni), nahm die
   Rechnung alle Vorauszahlungen des Jahres als nicht gezahlt an und setzte sie nicht ab. Monate, die das Mietkonto nicht
   führt, gelten jetzt laut Staffel als gezahlt; ein Hinweis nennt Monate und Betrag.
+- Umsatzsteuer: offene Steuer ohne offenen Betrag ([#934](https://github.com/speedone/mietfuchs/issues/934)): Hatte die
+  Staffel der Vorauszahlung eine Stufe unter 0 und zahlte der Mieter im Jahr mehr als das Soll, stand in der Abrechnung
+  bei offen 0,00 € eine offene Umsatzsteuer von wenigen Cent, mit steuerfreien Monaten vor der Option auch mehr. Ist
+  nichts offen, ist jetzt auch keine Steuer offen; die Vorauszahlung zählt mit der Steuer ihres Solls.
 - Steuerübersicht mit Vergütung für Hauswarttätigkeiten ([#924](https://github.com/speedone/mietfuchs/issues/924)): Die
   mit der Miete verrechnete Vergütung zählt jetzt in jedem Monat als zugeflossene Miete, auch vor dem Beginn der
   Erfassung im Mietkonto. Bisher hingen die Einnahmen eines Mieters davon ab, ob und wann ein anderer Mieter im Objekt
