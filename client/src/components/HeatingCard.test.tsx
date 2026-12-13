@@ -723,3 +723,10 @@ test('#881: „Womit wird geheizt?“ nennt die Gewerbeeinheit, der gespeicherte
   expect([...select.options].map((o) => o.textContent)).toContain('Jede Gewerbeeinheit hat eine eigene Heizung')
   expect([...select.options].some((o) => o.value === select.value)).toBe(true)
 })
+test('#881: die Frage nach dem Vertrag nennt die Gewerbeeinheit (Durchsicht S1)', async () => {
+  plants = []
+  render(<PropertyProvider><UIProvider><HeatingCard units={OFFICES} /></UIProvider></PropertyProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: 'Heizung einrichten' }))
+  fireEvent.change(await screen.findByLabelText(/Womit wird geheizt/), { target: { value: 'perUnit' } })
+  expect(screen.getByLabelText(/^Wer hat den Vertrag für die Heizung in der Gewerbeeinheit\?/)).toBeTruthy()
+})

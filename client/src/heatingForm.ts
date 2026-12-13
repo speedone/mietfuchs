@@ -19,7 +19,7 @@ import { parseMeterValue } from './tenantChange'
 import { ambiguousText, ambiguousThousands, parseNumberDe } from './numbers'
 import { asksCo2Facts } from './fuelForm'
 import { kindAt, type KindUnit } from '../../shared/unitKind.ts'
-import { FLAT_HEATING_WORDS as FLAT_WORDS, heatingUnitWordsOf, perUnitHeatingLabel, type HeatingUnitWords } from '../../shared/heatingUnitWords.ts'
+import { FLAT_HEATING_WORDS as FLAT_WORDS, heatingUnitWordsOf, perUnitContractQuestion, perUnitHeatingLabel, type HeatingUnitWords } from '../../shared/heatingUnitWords.ts'
 
 // Rechtszahlen aus dem Register, in der Fassung von heute (wie Lexikon und Anleitungen).
 const SHARE = valueAt(hkvConsumptionShare, LAW_AS_OF)
@@ -562,7 +562,9 @@ export function contractingSwap(form: SwapForm, checked: boolean, previous: Pick
 // `others`: die übrigen Anlagen des Objekts; `editingId`: die Anlage, die geändert wird (dann gibt es
 // keine Anpassung anderer Anlagen, Heizung PR 9).
 // `current`: die Anlage, wie sie gespeichert ist; ihre beheizte Fläche und ihr umbauter Raum je Wohnung gehen beim Ändern mit (#322).
-export function heatingPlantBody(form: HeatingForm, units: readonly UnitInfo[], others: readonly HeatingPlant[] = [], editingId: string | null = null, current: (Pick<HeatingPlant, 'units' | 'basisValues' | 'method' | 'areaBasisHeat'> & { replacesPlantId?: string | null }) | null = null): HeatingResult {
+export function heatingPlantBody(form: HeatingForm, units: readonly UnitInfo[], others: readonly HeatingPlant[] = [], editingId: string | null = null, current: (Pick<HeatingPlant, 'units' | 'basisValues' | 'method' | 'areaBasisHeat'> & { replacesPlantId?: string | null }) | null = null,
+  // #881 (Durchsicht S1): die Einheiten nach ihrer Art (`heatingUnitWords`), wie Option und Frage der Karte.
+  words: HeatingUnitWords = FLAT_WORDS): HeatingResult {
   if (form.energy === '') return { error: 'Bitte wählen Sie, womit geheizt wird.' }
   // Die Frage nach dem Gebäude (Recht I3 der Durchsicht von #238): beim Anlegen neben einer laufenden Anlage Pflicht.
   if (!editingId && others.some((p) => p.endsOn === null) && form.building === '') {
@@ -608,7 +610,7 @@ export function heatingPlantBody(form: HeatingForm, units: readonly UnitInfo[], 
     unitValues.push(volume ? { unitId: f.id, volumeM3: v } : { unitId: f.id, heatedAreaM2: v })
   }
   if (form.energy === 'perUnit') {
-    if (form.contract === '') return { error: 'Wer hat den Vertrag für die Heizung in der Wohnung?' }
+    if (form.contract === '') return { error: perUnitContractQuestion(words) }
     if (form.contract === 'tenant') return { none: SELF_SUPPLY, selfSupplyUnitIds: form.unitIds, central: false }
     // Etagenheizung auf Vertrag des Vermieters (Heizung PR 9, § 5 Abs. 1 Satz 2 CO2KostAufG): Die
     // Rechnung jeder Wohnung wird ihr direkt zugeordnet.

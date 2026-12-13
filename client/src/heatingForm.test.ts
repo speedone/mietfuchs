@@ -663,3 +663,10 @@ describe('#882: Heizanlage am Objekt nach der Art der Einheiten', () => {
     expect(ownHeatingNote('mixed', false, g)).not.toMatch(/Wohnung/)
   })
 })
+
+// #881, Durchsicht S1: die Frage nach dem Vertrag und ihre Meldung mit derselben Wortwahl wie die Option.
+test('#881: ohne Vertrag nennt die Meldung die Einheit wie die Option', () => {
+  const form = { ...emptyHeatingForm([], []), energy: 'perUnit' as const }
+  expect(heatingPlantBody(form, [])).toEqual({ error: 'Wer hat den Vertrag für die Heizung in der Wohnung?' })
+  expect(heatingPlantBody(form, [], [], null, null, { one: 'Gewerbeeinheit', many: 'Gewerbeeinheiten' })).toEqual({ error: 'Wer hat den Vertrag für die Heizung in der Gewerbeeinheit?' })
+})

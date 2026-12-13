@@ -9,6 +9,7 @@ import { CardHeader } from './Card'
 import { useSaving } from '../useSaving'
 import Term from './Term'
 import Field from './Field'
+import { perUnitContractQuestion } from '../../../shared/heatingUnitWords.ts'
 import HeatingPeriodSection from './HeatingPeriodSection'
 import { captureChangedText, setupDoneText } from '../hcaForm'
 import HeatingSelfSetup from './HeatingSelfSetup'
@@ -275,7 +276,7 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
   async function save() {
     if (!form) return
     const others = plants.filter((p) => p.id !== editingId)
-    const result = heatingPlantBody(form, units, others, editingId, plants.find((p) => p.id === editingId) ?? null)
+    const result = heatingPlantBody(form, units, others, editingId, plants.find((p) => p.id === editingId) ?? null, heatingUnitWords(units, localToday()))
     if ('error' in result) {
       setError(result.error)
       return
@@ -583,7 +584,7 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
           {form.energy === 'perUnit' ? (
             <>
               <label className="field">
-                Wer hat den Vertrag für die Heizung in der Wohnung?
+                {perUnitContractQuestion(unitWords)}
                 <select value={form.contract} onChange={(e) => setForm({ ...form, contract: e.target.value as PerUnitContract })}>
                   <option value="">Bitte wählen</option>
                   {CONTRACT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
