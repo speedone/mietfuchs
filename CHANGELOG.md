@@ -65,6 +65,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Wohnung), ebenso im Fenster „Eine Position aus allen Zeilen anlegen“. Gebucht wird dasselbe wie im Kostenformular, und
   „Kosten je Wohnung“ zeigt die Position gleich bei der gewählten Wohnung; die Position muss danach nicht mehr auf der
   Seite Kosten geöffnet werden. Umlagefähige Kosten verteilt weiter der Umlageschlüssel. Ohne Wahl bleibt alles wie bisher.
+- Positionen gleicher Kostenart zusammenfassen ([#946](https://github.com/speedone/mietfuchs/issues/946)): Ein Schalter
+  am Objekt fasst in der Aufstellung des Mieters Rechnungen derselben Kostenart mit demselben Umlageschlüssel und
+  derselben Verteilung (Wohnungen, Gesamtmenge, Anteil, Zeitraum) zu einer Zeile zusammen, etwa „Schornsteinreinigung,
+  3 Positionen zusammengefasst“. Ihr Anteil ist die Summe der Anteile je Rechnung, jeder Betrag bleibt centgenau.
+  Rechenweg (je Rechnung darunter), Kontrollansicht, Belegmappe, die Tabelle nach § 35a EStG, Steuer und Export bleiben je
+  Position. Eine abgeschlossene Abrechnung druckt, wie sie beim Abschluss stand. Grundlage: BGH, Urteil vom 20.01.2016,
+  VIII ZR 93/15, Rn. 17 und 21. Ohne den Schalter ändert sich nichts.
 - Belegung der Einheiten ([#886](https://github.com/speedone/mietfuchs/issues/886)): „Belegung ansehen“ unter den
   Wohnungen der Stammdaten (ab zwei Objekten auch „Belegung aller Objekte ansehen“) zeigt je Einheit Art und Stand heute:
   vermietet an wen seit wann (bei Ende bis wann), frei seit dem Tag nach dem letzten Auszug, vermietet ab einem künftigen

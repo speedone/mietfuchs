@@ -244,6 +244,20 @@ export const GLOSSARY = {
     example: 'Drei Wohnungen mit 50, 60 und 70 m² ergeben eine Verteilbasis von 180 m². Die Wohnung mit 60 m² trägt 60/180 = ein Drittel.',
     needed: 'Sie rechnen sie nicht selbst aus, Mietfuchs zeigt sie im Rechenweg. Wichtig ist nur, dass für jede Wohnung der Wert eingetragen ist.',
   },
+  // #946: Schalter am Objekt. Gelesen am 13.12.2026 (BGH, Urteil vom 20.01.2016, VIII ZR 93/15, Volltext lexetius.com/2016,65).
+  combinedPositions: {
+    topic: 'costs',
+    title: 'Positionen zusammenfassen',
+    short: 'Mehrere Rechnungen derselben Kostenart stehen in der Abrechnung des Mieters als eine Zeile mit ihrer Summe, etwa drei Rechnungen des Schornsteinfegers. Sie schalten es am Objekt ein; erfasst bleibt jede Rechnung einzeln.',
+    more: [
+      { heading: 'Was zusammengefasst wird', text: 'Nur Positionen mit derselben Kostenart, demselben Umlageschlüssel und derselben Verteilung: dieselben Wohnungen, dieselbe Gesamtmenge, derselbe Anteil des Mieters und derselbe Zeitraum. Weicht eine Position davon ab, etwa ein anderer Leistungszeitraum, bleibt sie eine eigene Zeile, damit der Mieter jede Zeile nachrechnen kann.' },
+      { heading: 'Warum das zulässig ist', text: 'Die Abrechnung muss je Kostenart die Gesamtkosten nennen, nicht jede einzelne Rechnung; die Einzelbeträge sieht der Mieter bei der Belegeinsicht. Der Anteil der Zeile ist die Summe der Anteile je Rechnung, also centgenau derselbe Betrag wie ohne Zusammenfassen.' },
+      { heading: 'Was einzeln bleibt', text: 'Rechenweg, Kontrollansicht, Belegmappe, die Tabelle nach § 35a EStG und die Steuerübersicht nennen weiter jede Position. Eine abgeschlossene Abrechnung druckt so, wie sie beim Abschluss stand.' },
+    ],
+    example: 'Schornsteinfeger 120 €, 80 € und 40 €, verteilt nach 60 von 240 m²: Die Zeile nennt 240 € Gesamtkosten und Ihren Anteil 30 € + 20 € + 10 € = 60 €.',
+    norm: 'BGH, Urteil vom 20.01.2016, VIII ZR 93/15, Rn. 11, 17 und 21',
+    needed: 'Nein. Es ist nur eine Frage der Übersicht, etwa bei vielen kleinen Rechnungen; ohne den Schalter steht jede Position in einer eigenen Zeile.',
+  },
   billingUnit: {
     topic: 'costs',
     title: 'Abrechnungseinheit',

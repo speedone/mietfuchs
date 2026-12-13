@@ -664,6 +664,20 @@ test('Objekt: anlegen, auflisten, ändern', async () => {
   })
 })
 
+test('Objekt: „Positionen gleicher Kostenart zusammenfassen“ steht nur bei ja und lässt sich wieder ausschalten (#946)', async () => {
+  await withDatabase(async (opened) => {
+    await opened.write((db) => createProperty(db, 'objekt-2', { name: 'Gartenweg 3' }))
+    const an = await opened.write((db) => updateProperty(db, 'objekt-2', { combineSameCategory: true }))
+    assert.equal(an?.combineSameCategory, true)
+    assert.equal((await opened.read(listProperties)).find((p) => p.id === 'objekt-2')?.combineSameCategory, true)
+    assert.equal((await opened.write((db) => updateProperty(db, 'objekt-2', { name: 'Gartenweg 4' })))?.combineSameCategory, true, 'ein Teilstück lässt den Schalter stehen')
+    const aus = await opened.write((db) => updateProperty(db, 'objekt-2', { combineSameCategory: false }))
+    assert.equal(aus !== null && 'combineSameCategory' in aus, false)
+    assert.equal('combineSameCategory' in ((await opened.read(listProperties)).find((p) => p.id === 'objekt-2') ?? {}), false)
+    await assert.rejects(() => opened.write((db) => updateProperty(db, 'objekt-2', { combineSameCategory: 'ja' })), /ja oder nein/)
+  })
+})
+
 test('Objekt: eine unbekannte Art wird zum Mehrfamilienhaus, eine negative Frist abgewiesen', async () => {
   await withDatabase(async (opened) => {
     const p = await opened.write((db) => createProperty(db, 'objekt-2', { name: 'X', kind: 'burg' }))

@@ -146,6 +146,7 @@ import { FUEL_GRADE_LABELS, HEATING_VALUE_UNIT_TEXT } from '../../shared/fuelGra
 import { heatingKindOf } from '../../shared/heatingKind.ts'
 import { calibrationOverdue, readingsUsedFor } from './calibration.ts'
 import { estimatedReadingsUsed, estimatedSuffix } from './readingEstimate.ts'
+import { combineRows } from './combineRows.ts'
 import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, markVatGap, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatLedger, type VatSource, type VatTrace, adoptLedger, traceOf } from './rowVat.ts'
 import type { FrozenItemSelfUse, Snapshot, SnapshotCostItem, SnapshotHeatingPart, SnapshotHeatingPlant, SnapshotMeter, SnapshotPayment, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 
@@ -4419,6 +4420,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const yFrom = period.from
   const yTo = period.to
   const label = periodLabel(period)
+  // #946: die Verteilung je Zeile eines Mieters (`distributionSignature`), für `combinedRows` am Ende. Nach der Identität
+  // der Zeile, damit nichts davon in die Abrechnung gelangt.
+  const combineSignatures = new WeakMap<SettlementRow, string>()
   // Das Protokoll der Rechtswerte dieser Abrechnung (Heizung PR 1, Entwurf 4.2): Jede Abfrage
   // trägt ein, was sie bekommen hat, und am Ende steht es in `legalBasis.values`. Abgefragt wird
   // erst dort, wo ein Wert wirklich gebraucht wird, damit nur Benutztes einfriert. `lawPeriod`
@@ -8577,6 +8581,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
     let distributed = 0
     let distributedVat = 0
+    // #946: die Verteilung der Position für das Zusammenfassen gleicher Kostenarten, aus den genauen Anteilen aller
+    // Empfänger (Mieter, Leerstand, Eigennutzung, Gründe beim Vermieter). Gleich heißt: dieselben Teilnehmer mit demselben
+    // Anteil, also dieselbe Gesamtmenge, derselbe Zeitraum und dieselben Abzüge. Nur für die gewöhnliche Verteilung;
+    // Gemeinschaft, Einzelbeträge, eigene Heizkostenabrechnung und Überträge bleiben eigene Zeilen.
+    const distributionSignature = carry || selfBlockUsers.length > 0 || item.amountCents === 0 || item.key === 'amounts' || item.key === 'external'
+      ? null
+      : `${item.key}|${keyLabelOf(item)}|${recipients.map((r) => `${r.key}:${r.landlord ? 1 : 0}:${(r.raw / item.amountCents).toFixed(9)}`).join(',')}`
     targets.forEach((x, i) => {
       const k = lineOf.get(i)
       if (k === undefined) return
@@ -8677,6 +8688,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         labor35aCents: labor35a,
         steps,
       }, rowVatOf(k), { ledger: vat, source: vatSource, side: 'tenant', tenancyId: x.t.id, show: withInputVat(k) ? 'always' : 'nonZero', before: 'steps' }))
+      const built = st.rows[st.rows.length - 1]
+      if (built && distributionSignature !== null && !c && !x.heating) combineSignatures.set(built, distributionSignature)
       st.totalShareCents += share
       st.total35aCents += labor35a
     })
@@ -12986,6 +12999,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       heatingPart(st, st.rows.reduce((a, row) => a + (laterSeparate(row) || row.kind === 'co2Refund' || !heatingRow(row, st.secondPrepaymentCoversWater === true) ? 0 : (amountOf(row) * diy) / daysOf(row)), 0))
       st.suggestionScaling = scalingOf(st.rows.filter((row) => !laterSeparate(row) && row.kind !== 'co2Refund' && row.shareCents !== 0)
         .map((row) => diy / (basisDays === st.days ? basisDays : daysOf(row))))
+    }
+  }
+  // #946: Positionen gleicher Kostenart in einer Zeile, nur mit dem Schalter am Objekt; `rows` bleibt, wie es ist.
+  if (snapshot.property?.combineSameCategory === true) {
+    for (const st of result.statements) {
+      const combined = combineRows(st.rows, (row) => combineSignatures.get(row) ?? null, fmtCents)
+      if (combined !== null) st.combinedRows = combined
     }
   }
   // Die Hinweise der Umsatzsteuer entstehen erst mit `charge` (oben); `warnings` nennt sie wie jeden anderen.

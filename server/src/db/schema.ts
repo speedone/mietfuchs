@@ -239,6 +239,9 @@ export const properties = sqliteTable(
     landlordAddress: text('landlord_address'),
     landlordContact: text('landlord_contact'),
     printLetter: integer('print_letter', { mode: 'boolean' }),
+    // Positionen gleicher Kostenart in der Aufstellung des Mieters zusammenfassen (#946); NULL heißt nein (bisheriges
+    // Verhalten), gespeichert wird nur ja. Ohne Bedingung.
+    combineSameCategory: integer('combine_same_category', { mode: 'boolean' }),
     // Kabelanlage vor dem 01.12.2021 errichtet (#121); null heißt unbekannt.
     cableBuiltBeforeDec2021: integer('cable_built_before_dec_2021', { mode: 'boolean' }),
     // Beginnmonat der Abrechnungszeiträume von Anfang an (#208): 1 heißt Kalenderjahr. Die Zeiträume

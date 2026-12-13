@@ -981,6 +981,13 @@
       "when": 1797147708660,
       "tag": "0139_betriebsstrom_schaetzung",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "6",
+      "when": 1797147987342,
+      "tag": "0140_objekt_positionen_zusammenfassen",
+      "breakpoints": true
     }
   ]
 }

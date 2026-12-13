@@ -47,6 +47,9 @@ export type Property = {
   landlordContact?: string | null
   // Das Anschreiben mitdrucken (#415, Teil 2); `null` oder fehlend heißt „wie in den Einstellungen“.
   printLetter?: boolean | null
+  // Positionen gleicher Kostenart in der Aufstellung des Mieters zusammenfassen (#946); `null`, fehlend oder `false`
+  // heißt nein (bisheriges Verhalten). Liest die Abrechnung über den Schnappschuss, das Ergebnis friert mit ein.
+  combineSameCategory?: boolean | null
   // Kabel- oder Antennenanlage vor dem 01.12.2021 errichtet (#121, § 2 Satz 2 BetrKV)? `null` heißt
   // unbekannt. Bei einer späteren Anlage war das TV-Signal nie umlagefähig.
   cableBuiltBeforeDec2021?: boolean | null
@@ -1675,6 +1678,9 @@ export type SettlementRow = {
   // Die Kostenart bleibt „Heizung und Warmwasser“; gedruckt wird sie mit Zusatz (`categoryLabelOf` in
   // shared/includesWater.ts). Fehlt ohne die Angabe, also auch in jeder vorher abgeschlossenen Abrechnung.
   includesWater?: true
+  // Positionen gleicher Kostenart in einer Zeile (#946): nur in `Statement.combinedRows`, die Kennungen der Positionen,
+  // die diese Zeile zusammenfasst (mindestens zwei, in der Reihenfolge von `rows`). `costItemId` ist dann die erste davon.
+  combines?: string[]
 }
 
 // Die Gründe, aus denen ein Teil einer Position beim Vermieter bleibt (#142):
@@ -1750,6 +1756,11 @@ export type Statement = {
   periodStart: string
   periodEnd: string
   rows: SettlementRow[]
+  // Positionen gleicher Kostenart zusammengefasst (#946, Schalter `Property.combineSameCategory`): die Zeilen der
+  // Aufstellung, wie sie gedruckt werden; Positionen mit gleicher Kostenart, gleichem Schlüssel und gleicher Verteilung
+  // stehen in einer Zeile (`combines`), die übrigen wie in `rows`. Fehlt ohne Schalter und wenn nichts zusammenzufassen
+  // ist; dann druckt die Aufstellung `rows`. Friert mit dem Abschluss ein, so druckt ein abgeschlossener Stand wie versandt.
+  combinedRows?: SettlementRow[]
   totalShareCents: number
   total35aCents: number
   prepaymentCents: number

@@ -153,6 +153,8 @@ export async function readProperties(db: Executor): Promise<Property[]> {
     landlordAddress: p.landlordAddress,
     landlordContact: p.landlordContact,
     printLetter: p.printLetter,
+    // #946: nur mit Haken; ohne bleibt das Objekt, wie es war.
+    ...(p.combineSameCategory === true ? { combineSameCategory: true } : {}),
     cableBuiltBeforeDec2021: p.cableBuiltBeforeDec2021,
     // Angespannter Wohnungsmarkt (§ 5d CO2KostAufG, Heizung PR 18); `null` heißt unbekannt.
     tightMarket: p.tightMarket,

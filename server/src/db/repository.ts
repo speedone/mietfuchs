@@ -3136,6 +3136,8 @@ function mergeProperty(current: Property, body: unknown): Property {
     landlordAddress: merged(body, 'landlordAddress', current.landlordAddress ?? null, (v) => nullableLine(v, 'Die Anschrift des Vermieters')),
     landlordContact: merged(body, 'landlordContact', current.landlordContact ?? null, (v) => nullableLine(v, 'Der Kontakt des Vermieters')),
     printLetter: merged(body, 'printLetter', current.printLetter ?? null, (v) => nullableBoolean(v, '„Anschreiben mitdrucken“')),
+    // #946: ja oder nein; `null` heißt nein. Am Objekt steht es nur bei ja.
+    ...(merged(body, 'combineSameCategory', current.combineSameCategory ?? null, (v) => nullableBoolean(v, '„Positionen gleicher Kostenart zusammenfassen“')) === true ? { combineSameCategory: true } : {}),
     // `null` heißt unbekannt und ist ein ausdrücklicher Wert (#121).
     cableBuiltBeforeDec2021: merged(body, 'cableBuiltBeforeDec2021', current.cableBuiltBeforeDec2021 ?? null, (v) => (typeof v === 'boolean' ? v : null)),
     // § 5d CO2KostAufG (Heizung PR 18); `null` heißt unbekannt, ein anderer Wert als true/false ebenso.
@@ -3231,7 +3233,7 @@ async function findProperty(db: Database, id: string): Promise<Property | undefi
 }
 
 // Die Spalten eines Objekts; der eigene Status steht in seiner Tabelle.
-const propertyRow = ({ vatStatus: _status, ...rest }: Property) => ({ ...rest, ownVatEntity: rest.ownVatEntity === true ? true : null, taxNumber: rest.taxNumber ?? null, vatId: rest.vatId ?? null, code: rest.code ?? null })
+const propertyRow = ({ vatStatus: _status, ...rest }: Property) => ({ ...rest, combineSameCategory: rest.combineSameCategory === true ? true : null, ownVatEntity: rest.ownVatEntity === true ? true : null, taxNumber: rest.taxNumber ?? null, vatId: rest.vatId ?? null, code: rest.code ?? null })
 
 export async function createProperty(db: Database, id: string, body: unknown): Promise<Property> {
   const next = mergeProperty(emptyProperty(id), body)
