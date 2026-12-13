@@ -983,17 +983,28 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   Transaktion; keine Rechnung liest sie. Mit der Anlage fällt sie (CASCADE), mit Abzug oder Stromrechnung nur der
   Verweis (SET NULL), damit die Geräte bleiben. `HeatingPeriodView.operatingPower` liefert die Schätzung der Heizperiode
   und die Geräte zum Vorbelegen (die eigenen, sonst die der zuletzt nach Geräten geschätzten Heizperiode); der Abzug
-  steht dort nur, solange er noch die Buchung dieser Anlage und Heizperiode ist (`bookedBy`: beim Messdienst ein Abzug
-  ohne Verweis im Zeitraum einer Stromrechnung, die die Heizperiode berührt, sonst Abzug und Betriebsstrom dieser Anlage
-  und Heizperiode; kein Teil einer aufgeteilten Rechnung). **Erneut buchen mit `replace`** (Kennung des Abzugs) ändert
-  Betrag, Beschreibung und Grundlage beider Positionen über `patchCostItemIn` (Wächter wie im Kostenformular), der Abzug
-  folgt dazu der gewählten Stromrechnung (Zeitraum, Verweis, Verteilung; Fehlendes ausdrücklich geleert); Notiz und
-  Beleg bleiben. 400, wenn der Abzug keine solche Buchung ist, 409, wenn eine der Positionen in einer abgeschlossenen
-  Abrechnung steht; die Summenregel zählt den geänderten Abzug nicht mit, die Rückfrage entfällt (beantwortet beim
-  Anlegen). Ohne `replace` bleibt die Rückfrage `despiteExisting`; sie nennt in `replaceable` den Abzug, wenn genau eine
-  Buchung alles schon Gebuchte umfasst (etwa eine von vor #891 ohne gespeicherte Schätzung), und die Karte bietet dann
-  „Vorhandene Buchung ändern“ neben „Trotzdem anlegen“. Eine gebuchte Heizperiode öffnet die Karte mit ihren Angaben
-  („… ändern“, daneben „Als weitere Buchung anlegen“ für den Kesseltausch); nach dem Buchen hängt Heizkosten.tsx sie mit
+  steht dort nur, solange er noch die Buchung dieser Anlage und Heizperiode ist (`bookedBy`: Abzug und Betriebsstrom
+  dieser Anlage und Heizperiode, kein Teil einer aufgeteilten Rechnung; **beim Messdienst nur der Abzug, auf den die
+  gespeicherte Schätzung genau dieser Anlage und Heizperiode zeigt**, denn ein Messdienst-Abzug nennt weder Anlage noch
+  Heizperiode, und eine Stromrechnung kann Vorder- und Hinterhaus oder zwei Heizperioden Mai bis April dienen;
+  Durchsicht M1). **Erneut buchen mit `replace`** (Kennung des Abzugs) ändert Betrag, Beschreibung und Grundlage beider
+  Positionen über `patchCostItemIn` (Wächter wie im Kostenformular), der Abzug folgt dazu der gewählten Stromrechnung
+  (Zeitraum, Verweis, Verteilung; Fehlendes ausdrücklich geleert); Notiz und Beleg bleiben. **Schlüssel und Ziel des
+  Betriebsstroms übernimmt das Ändern nicht neu** (sie stammen beim Anlegen aus der Brennstoffposition bzw. der
+  Warmwasserbereitung und bleiben, wie sie stehen). Beim Messdienst bleibt „gemeldet“/„nicht gemeldet“ am Abzug, wie der
+  Vermieter es gewählt hat (nur eine fehlende Angabe wird „gemeldet“), und die Beschreibung trägt „, an Messdienst
+  gemeldet“ nur passend dazu (Durchsicht S1; die Steuer rechnet einen nicht gemeldeten hinzu). 400, wenn der Abzug keine
+  solche Buchung ist, 409, wenn eine der Positionen in einer abgeschlossenen Abrechnung steht (geprüft vor der
+  Stromrechnung; derselbe Satz steht vorher als `locked` in der Sicht, und die Karte sperrt „… ändern“ mit diesem Grund,
+  Durchsicht S2). Die Summenregel zählt den geänderten Abzug nicht mit, die Rückfrage entfällt (beantwortet beim
+  Anlegen). Im Verlauf heißt das Ändern „Betriebsstrom der Heizung geändert“ (`routeSentence` mit dem Rumpf, S4). Ohne
+  `replace` bleibt die Rückfrage `despiteExisting`; sie nennt in `replaceable` den Abzug, wenn genau eine Buchung alles
+  schon Gebuchte umfasst (etwa eine von vor #891 ohne gespeicherte Schätzung; beim Messdienst nie ohne Schätzung), und die
+  Karte bietet dann „Vorhandene Buchung ändern“ neben „Trotzdem anlegen“. **„Trotzdem anlegen“ ersetzt die gespeicherte
+  Schätzung der Heizperiode**: Sie zeigt danach auf die neue Buchung, die frühere bleibt als Position stehen und lässt
+  sich nur noch im Kostenformular ändern. Die Warnung „Schon gebucht in dieser Heizperiode“ nennt nur, was über die
+  gespeicherte Schätzung hinaus gebucht ist (S3). Eine gebuchte Heizperiode öffnet die Karte mit ihren Angaben
+  („… ändern“, daneben „Als weitere Buchung anlegen (etwa nach einem Kesseltausch)“); nach dem Buchen hängt Heizkosten.tsx sie mit
   neuem Schlüssel ein. Ein Zeitraumwechsel fasst die Zeilen nicht an: Ihre Schlüssel verweisen dann auf keine
   Heizperiode mehr, vorbelegt werden weiter die Geräte der letzten.
 - **Wärmepumpe und Stromheizung**: keine Hilfe, denn der Strom zur Wärmeerzeugung ist Heizkosten,

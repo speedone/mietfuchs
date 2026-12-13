@@ -11,12 +11,13 @@ import { createHeatingPlant, removeHeatingPlant } from '../src/db/heating.ts'
 import { bookOperatingPower, OperatingPowerQuestion } from '../src/db/operatingPower.ts'
 import { heatingPeriodViews } from '../src/db/co2.ts'
 import { readCostItems } from '../src/db/read.ts'
-import { operatingPowerDevices, operatingPowerEstimates } from '../src/db/schema.ts'
+import { heatingPlants, operatingPowerDevices, operatingPowerEstimates } from '../src/db/schema.ts'
+import { eq } from 'drizzle-orm'
 import { periodKey } from '../../shared/period.ts'
 import type { CostItem, HeatingPeriodView } from '../../shared/types.ts'
 import type { OpenedDatabase } from '../src/db/open.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
-import { closeSettlement, createEntity, HeatingError, removeEntity } from '../src/db/repository.ts'
+import { closeSettlement, createEntity, HeatingError, removeEntity, updateEntity } from '../src/db/repository.ts'
 import { formatZeroStand } from '../testing/frozenStands.ts'
 
 async function withDatabase(work: (opened: OpenedDatabase) => Promise<void>): Promise<void> {
@@ -42,7 +43,7 @@ const schaetzung = (over: Record<string, unknown> = {}) => ({ period: '2025-01',
 
 async function einrichten(opened: OpenedDatabase, method: 'manual' | 'service' = 'manual'): Promise<void> {
   await opened.write(async (db) => {
-    await createHeatingPlant(db, 'hp', 'objekt-1', { energy: 'gas', method })
+    await createHeatingPlant(db, 'hp', 'objekt-1', { name: 'Vorderhaus', energy: 'gas', method })
     for (const c of [strom('strom25', '2025-01'), strom('strom26', '2026-01'), ...(method === 'manual' ? [gas('gas25', '2025-01'), gas('gas26', '2026-01')] : [])]) {
       await createEntity(db, 'costItems', c.id, c.body)
     }
@@ -203,5 +204,85 @@ test('#891: Positionen gelöscht → die Schätzung bleibt ohne Buchung; Anlage 
     const r = await opened.write((db) => removeHeatingPlant(db, 'hp', '2026-12-13'))
     assert.equal(r.removed, true)
     assert.deepEqual([await opened.read((db) => db.select().from(operatingPowerEstimates)), await opened.read((db) => db.select().from(operatingPowerDevices))], [[], []])
+  })
+})
+
+// ---------- Durchsicht #891 ----------
+
+// M1, Probe A: Beim Messdienst zeigt der Abzug auf keine Anlage. Zwei Anlagen am selben Allgemeinstrom: Die Rückfrage von B
+// darf den Abzug von A nicht zum Ändern anbieten, und `replace` darauf ist fremd (sonst zahlten die Mieter A doppelt).
+test('Durchsicht M1: zwei Messdienst-Anlagen am selben Allgemeinstrom ersetzen nicht den Abzug der anderen', async () => {
+  await withDatabase(async (opened) => {
+    await opened.write(async (db) => {
+      await createEntity(db, 'units', 'vh', { propertyId: 'objekt-1', name: 'Vorderhaus EG', areaM2: 80, participates: true })
+      await createEntity(db, 'units', 'hh', { propertyId: 'objekt-1', name: 'Hinterhaus EG', areaM2: 60, participates: true })
+      await createHeatingPlant(db, 'hp', 'objekt-1', { name: 'Vorderhaus', energy: 'gas', method: 'service', units: [{ unitId: 'vh', heatedAreaM2: null }] })
+      await createHeatingPlant(db, 'hp2', 'objekt-1', { name: 'Hinterhaus', energy: 'gas', method: 'service', buildingWith: 'own', units: [{ unitId: 'hh', heatedAreaM2: null }] })
+      await createEntity(db, 'costItems', 'strom25', strom('strom25', '2025-01').body)
+    })
+    const a = await opened.write((db) => bookOperatingPower(db, 'hp', { period: '2025-01', generalItemId: 'strom25', ownCents: 10000, basis: 'Vorderhaus' }, ids)) ?? assert.fail('keine Anlage')
+    const b = { period: '2025-01', generalItemId: 'strom25', ownCents: 5000, basis: 'Hinterhaus' }
+    await assert.rejects(opened.write((db) => bookOperatingPower(db, 'hp2', b, ids)),
+      (e: unknown) => e instanceof OperatingPowerQuestion && e.replaceable === null)
+    await assert.rejects(opened.write((db) => bookOperatingPower(db, 'hp2', { ...b, replace: a.deduction.id }, ids)),
+      (e: unknown) => e instanceof HeatingError && e.status === 400)
+    assert.deepEqual((await markierte(opened)).map((c) => c.amountCents), [-10000])
+    assert.equal((await opened.read((db) => heatingPeriodViews(db, 'hp2', '2025')))?.[0]?.operatingPower?.estimate, null)
+  })
+})
+
+// M1, Probe B: Heizperiode Mai bis April; die Stromrechnung 2025 berührt 2024/25 und 2025/26. Der Abzug von 2024/25 gehört
+// nicht zur Heizperiode 2025/26.
+test('Durchsicht M1: Messdienst Mai–April, der Abzug der Heizperiode 2024/25 wird für 2025/26 nicht angeboten', async () => {
+  await withDatabase(async (opened) => {
+    await opened.write(async (db) => {
+      await createHeatingPlant(db, 'hp', 'objekt-1', { energy: 'gas', method: 'service' })
+      await db.update(heatingPlants).set({ periodStartMonth: 5 }).where(eq(heatingPlants.id, 'hp'))
+      await createEntity(db, 'costItems', 'strom25', strom('strom25', '2025-01').body)
+    })
+    const alt = await opened.write((db) => bookOperatingPower(db, 'hp', { period: '2024-05', generalItemId: 'strom25', ownCents: 10000, basis: '2024/25' }, ids)) ?? assert.fail('keine Anlage')
+    const neu = { period: '2025-05', generalItemId: 'strom25', ownCents: 5000, basis: '2025/26' }
+    await assert.rejects(opened.write((db) => bookOperatingPower(db, 'hp', neu, ids)),
+      (e: unknown) => e instanceof OperatingPowerQuestion && e.replaceable === null)
+    await assert.rejects(opened.write((db) => bookOperatingPower(db, 'hp', { ...neu, replace: alt.deduction.id }, ids)),
+      (e: unknown) => e instanceof HeatingError && e.status === 400)
+    // Die eigene Heizperiode ändert ihn weiter.
+    await opened.write((db) => bookOperatingPower(db, 'hp', { period: '2024-05', generalItemId: 'strom25', ownCents: 12000, basis: '2024/25', replace: alt.deduction.id }, ids))
+    assert.deepEqual((await markierte(opened)).map((c) => c.amountCents), [-12000])
+  })
+})
+
+// S1: Hat der Vermieter am Abzug „nicht gemeldet“ gewählt (er trägt den Betriebsstrom selbst, die Steuer rechnet ihn hinzu),
+// bleibt die Wahl beim Ändern stehen, und die Beschreibung sagt nicht „an Messdienst gemeldet“.
+test('Durchsicht S1: Ändern behält „nicht gemeldet“ am Abzug und schreibt die Beschreibung passend', async () => {
+  await withDatabase(async (opened) => {
+    await einrichten(opened, 'service')
+    const erst = await opened.write((db) => bookOperatingPower(db, 'hp', { period: '2025-01', generalItemId: 'strom25', ownCents: 10000, basis: 'x' }, ids)) ?? assert.fail('keine Anlage')
+    await opened.write((db) => updateEntity(db, 'costItems', erst.deduction.id, { operatingPowerReported: false }))
+    await opened.write((db) => bookOperatingPower(db, 'hp', { period: '2025-01', generalItemId: 'strom25', ownCents: 12000, basis: 'y', replace: erst.deduction.id }, ids))
+    const [abzug] = await markierte(opened)
+    assert.deepEqual([abzug?.amountCents, abzug?.operatingPowerReported, abzug?.description], [-12000, false, 'Abzug Betriebsstrom Heizung (selbst geschätzt)'])
+  })
+})
+
+// S2, Probe C: Der Abzug steht in der Stromrechnung 2024, deren Abrechnung abgeschlossen ist; die Heizperiode 2024/25 ist
+// offen. Die Karte erfährt das vorher (`locked` mit Satz), statt nach dem Klick eine Fehlermeldung zu zeigen.
+test('Durchsicht S2: Abzug in einer abgeschlossenen Abrechnung → die Schätzung ist gesperrt, mit Satz', async () => {
+  await withDatabase(async (opened) => {
+    await opened.write(async (db) => {
+      await createHeatingPlant(db, 'hp', 'objekt-1', { energy: 'gas', method: 'service' })
+      await db.update(heatingPlants).set({ periodStartMonth: 5 }).where(eq(heatingPlants.id, 'hp'))
+      await createEntity(db, 'costItems', 'strom24', strom('strom24', '2024-01').body)
+    })
+    const erst = await opened.write((db) => bookOperatingPower(db, 'hp', { period: '2024-05', generalItemId: 'strom24', ownCents: 10000, basis: 'x' }, ids)) ?? assert.fail('keine Anlage')
+    const offen = await sicht(opened, '2025')
+    assert.equal(offen.operatingPower?.locked, undefined)
+    await opened.write((db) => closeSettlement(db, { id: 'a24', propertyId: 'objekt-1', period: periodKey('2024-01'), closedAt: '2025-03-01T00:00:00Z', sentAt: null, settlement: formatZeroStand({}) }))
+    const v = await sicht(opened, '2025')
+    assert.equal(v.closed, false)
+    assert.equal(v.operatingPower?.estimate?.deductionId, erst.deduction.id)
+    assert.match(v.operatingPower?.locked ?? '', /„Abzug Betriebsstrom Heizung \(selbst geschätzt\), an Messdienst gemeldet“ steht in einer abgeschlossenen Abrechnung/)
+    await assert.rejects(opened.write((db) => bookOperatingPower(db, 'hp', { period: '2024-05', generalItemId: 'strom24', ownCents: 12000, basis: 'y', replace: erst.deduction.id }, ids)),
+      (e: unknown) => e instanceof HeatingError && e.status === 409 && e.message === v.operatingPower?.locked)
   })
 })

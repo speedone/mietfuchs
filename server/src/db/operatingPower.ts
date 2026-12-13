@@ -42,12 +42,16 @@ export type OperatingPowerBooking = { method: OperatingPowerMethod; share: { cen
 // allein (ohne Verweis, im Zeitraum einer Stromrechnung, die die Heizperiode berührt), sonst der Abzug und der
 // Betriebsstrom der Anlage in dieser Heizperiode, auf den er zeigt. `null`, wenn der Abzug keine solche Buchung ist.
 // Ein Teil einer aufgeteilten Rechnung (`sourceId`) zählt nicht: Ihn allein zu ändern, brächte die Teile auseinander.
+// Durchsicht M1: Beim Messdienst nennt der Abzug weder Anlage noch Heizperiode; eine Stromrechnung kann zwei Anlagen
+// (Vorder- und Hinterhaus) oder zwei Heizperioden (Mai bis April) dienen. Er gehört deshalb nur dann zu dieser Buchung,
+// wenn die gespeicherte Schätzung genau dieser Anlage und Heizperiode auf ihn zeigt (`stored`); einen Messdienst-Abzug
+// ohne Schätzung ändert die Karte nie, sonst überschriebe sie womöglich den einer anderen Anlage.
 type Booked = { deduction: CostItem; heating: CostItem | null }
-function bookedBy(items: readonly CostItem[], plant: Pick<HeatingPlant, 'id' | 'propertyId' | 'method'>, h: BillingPeriod, objectRules: PeriodRules, deductionId: string): Booked | null {
+function bookedBy(items: readonly CostItem[], plant: Pick<HeatingPlant, 'id' | 'propertyId' | 'method'>, h: BillingPeriod, objectRules: PeriodRules, deductionId: string, stored: string | null): Booked | null {
   const d = items.find((c) => c.id === deductionId)
   if (!d || d.operatingPower !== 'deduction' || d.propertyId !== plant.propertyId || d.sourceId !== undefined) return null
   if (plant.method === 'service') {
-    if (d.operatingPowerItemId !== undefined) return null
+    if (d.operatingPowerItemId !== undefined || d.id !== stored) return null
     const p = periodOfKey(objectRules, d.period)
     return p && touchesHeatingPeriod(p, h) ? { deduction: d, heating: null } : null
   }
@@ -78,15 +82,28 @@ async function readEstimates(db: Executor, plantId: string): Promise<StoredEstim
 // die Buchung dieser Anlage und Heizperiode ist (sonst böte die Karte ein Ändern an, das der Server ablehnt). Die
 // Geräte sind die dieser Heizperiode, sonst die der zuletzt nach Geräten geschätzten: Die Heizung ändert sich selten,
 // neu kommen nur die Heiztage.
-export async function operatingPowerViewsOf(db: Executor, plant: Pick<HeatingPlant, 'id' | 'propertyId' | 'method'>, objectRules: PeriodRules, items: readonly CostItem[]): Promise<(h: BillingPeriod) => OperatingPowerEstimateView> {
+// Durchsicht S2: `locked` ist der Satz, mit dem das Ändern abgelehnt würde, weil eine Position der Buchung in einer
+// abgeschlossenen Abrechnung steht (dieselbe Prüfung wie beim Buchen, `closedPartText`); die Karte sperrt dann vorher.
+export async function operatingPowerViewsOf(db: Executor, plant: Pick<HeatingPlant, 'id' | 'propertyId' | 'method'>, objectRules: PeriodRules, items: readonly CostItem[]): Promise<(h: BillingPeriod) => Promise<OperatingPowerEstimateView>> {
   const stored = await readEstimates(db, plant.id)
   const latest = stored.filter((s) => s.estimate.devices.length > 0).sort((a, b) => (a.period < b.period ? 1 : a.period > b.period ? -1 : 0))[0]
-  return (h) => {
+  return async (h) => {
     const own = stored.find((s) => s.period === h.key)?.estimate ?? null
-    const booked = own?.deductionId != null && bookedBy(items, plant, h, objectRules, own.deductionId) !== null
+    const booked = own?.deductionId != null ? bookedBy(items, plant, h, objectRules, own.deductionId, own.deductionId) : null
     const estimate = own ? { ...own, deductionId: booked ? own.deductionId : null } : null
-    return { estimate, devices: own && own.devices.length > 0 ? own.devices : (latest?.estimate.devices ?? []) }
+    const locked = booked ? await closedPartText(db, booked) : null
+    return { estimate, devices: own && own.devices.length > 0 ? own.devices : (latest?.estimate.devices ?? []), ...(locked !== null ? { locked } : {}) }
   }
+}
+
+// Der Satz, wenn eine Position der Buchung in einer abgeschlossenen Abrechnung steht; `null` sonst.
+async function closedPartText(db: Executor, booked: Booked): Promise<string | null> {
+  for (const c of [booked.deduction, booked.heating]) {
+    if (c && await itemPeriodClosed(db, c)) {
+      return `„${c.description}“ steht in einer abgeschlossenen Abrechnung und wird dort nicht geändert. Öffnen Sie diese Abrechnung wieder, bevor Sie den Betriebsstrom neu buchen.`
+    }
+  }
+  return null
 }
 
 // #891: Die Schätzung von Anlage und Heizperiode schreiben, in der Transaktion der Buchung. Eine vorhandene Zeile
@@ -163,6 +180,18 @@ export async function bookOperatingPower(db: Database, plantId: string, body: un
     throw new HeatingError(409, 'Die Abrechnung dieser Heizperiode ist abgeschlossen. Öffnen Sie sie wieder, bevor Sie den Betriebsstrom erfassen.')
   }
   const items = await readCostItems(db)
+  // #891: Mit `replace` ändert die Buchung die Positionen, die sie früher angelegt hat (der Abzug nennt sie), statt
+  // zweite anzulegen. Nur eine Buchung derselben Anlage und Heizperiode, und nicht in einer abgeschlossenen Abrechnung.
+  const replaceId = textOf(raw(body, 'replace'))
+  // Durchsicht M1: der Abzug, auf den die gespeicherte Schätzung dieser Anlage und Heizperiode zeigt.
+  const stored = (await readEstimates(db, plant.id)).find((s) => s.period === h.key)?.estimate.deductionId ?? null
+  const target = replaceId === '' ? null : bookedBy(items, plant, h, ctx.objectRules, replaceId, stored)
+  if (replaceId !== '' && !target) {
+    throw new HeatingError(400, 'Die Buchung, die Sie ändern wollen, gehört nicht (mehr) zum Betriebsstrom dieser Anlage und Heizperiode. Bitte laden Sie die Seite neu.')
+  }
+  const closedText = target ? await closedPartText(db, target) : null
+  // Durchsicht S2: vor den Prüfungen der Stromrechnung, damit die Ablehnung den Satz der gesperrten Karte trägt.
+  if (closedText !== null) throw new HeatingError(409, closedText)
   const generalId = textOf(raw(body, 'generalItemId'))
   const general = items.find((c) => c.id === generalId && c.propertyId === plant.propertyId)
   if (!general || general.category !== GENERAL_POWER_CATEGORY || !(general.amountCents > 0) || general.operatingPower !== undefined) {
@@ -206,18 +235,6 @@ export async function bookOperatingPower(db: Database, plantId: string, body: un
       billCents: general.amountCents,
     })
   if ('error' in share) throw new HeatingError(400, share.error)
-  // #891: Mit `replace` ändert die Buchung die Positionen, die sie früher angelegt hat (der Abzug nennt sie), statt
-  // zweite anzulegen. Nur eine Buchung derselben Anlage und Heizperiode, und nicht in einer abgeschlossenen Abrechnung.
-  const replaceId = textOf(raw(body, 'replace'))
-  const target = replaceId === '' ? null : bookedBy(items, plant, h, ctx.objectRules, replaceId)
-  if (replaceId !== '' && !target) {
-    throw new HeatingError(400, 'Die Buchung, die Sie ändern wollen, gehört nicht (mehr) zum Betriebsstrom dieser Anlage und Heizperiode. Bitte laden Sie die Seite neu.')
-  }
-  for (const c of target ? [target.deduction, target.heating] : []) {
-    if (c && await itemPeriodClosed(db, c)) {
-      throw new HeatingError(409, `„${c.description}“ steht in einer abgeschlossenen Abrechnung und wird dort nicht geändert. Öffnen Sie diese Abrechnung wieder, bevor Sie den Betriebsstrom neu buchen.`)
-    }
-  }
   const replaced = new Set(target ? [target.deduction.id, ...(target.heating ? [target.heating.id] : [])] : [])
   // Durchsicht von #252, G-W1: Aus einer Stromrechnung lässt sich nicht mehr abziehen, als sie beträgt;
   // sonst wäre der Allgemeinstrom netto negativ und der Betriebsstrom doppelt verteilt. Ein Abzug, den diese Buchung
@@ -236,7 +253,7 @@ export async function bookOperatingPower(db: Database, plantId: string, body: un
   if (booked.length > 0 && !target && raw(body, 'despiteExisting') !== true) {
     // #891: Ersetzen bietet die Rückfrage nur an, wenn eine einzige Buchung alles Gebuchte umfasst.
     const covering = items.flatMap((c) => {
-      const b = c.operatingPower === 'deduction' && !replaced.has(c.id) ? bookedBy(items, plant, h, ctx.objectRules, c.id) : null
+      const b = c.operatingPower === 'deduction' && !replaced.has(c.id) ? bookedBy(items, plant, h, ctx.objectRules, c.id, stored) : null
       return b && booked.every((x) => x.id === b.deduction.id || x.id === b.heating?.id) ? [b.deduction.id] : []
     })
     throw new OperatingPowerQuestion(`Für diese Heizperiode oder diese Stromrechnung ist schon gebucht: ${booked.map((c) => `„${c.description}“ (${euro(Math.abs(c.amountCents))})`).join(', ')}. Eine zweite Buchung verteilt den Betriebsstrom doppelt. Legen Sie nur dann noch einmal an, wenn es ein weiterer Betriebsstrom ist, etwa nach einem Kesseltausch im Jahr.`,
@@ -281,15 +298,19 @@ export async function bookOperatingPower(db: Database, plantId: string, body: un
   }
   const heatingId = target ? (target.heating?.id ?? null) : heatingBody ? newId() : null
   const deductionId = target ? target.deduction.id : newId()
+  // Durchsicht S1: Beim Messdienst sagt der Abzug, ob er dem Messdienst gemeldet ist (#270; die Steuer rechnet einen nicht
+  // gemeldeten hinzu). Neu angelegt: gemeldet. Geändert: die Wahl des Vermieters bleibt, nur eine fehlende wird gesetzt;
+  // die Beschreibung folgt ihr.
+  const reported = !heatingId && plant.method === 'service' ? (target?.deduction.operatingPowerReported ?? true) : null
   const deductionBody = {
     propertyId: plant.propertyId, period: general.period, category: GENERAL_POWER_CATEGORY,
     // P-K9: Beim Messdienst hat der Abzug kein Gegenstück in Mietfuchs; die Beschreibung sagt, wohin der
     // Betrag gehört. Meldet der Vermieter ihn nicht, trägt er ihn selbst (zulässig, V ZR 166/15 Rn. 15).
-    description: `Abzug Betriebsstrom Heizung (${how})${plant.method === 'service' ? ', an Messdienst gemeldet' : ''}`,
+    description: `Abzug Betriebsstrom Heizung (${how})${reported === true ? ', an Messdienst gemeldet' : ''}`,
     amountCents: -share.cents, ...distributionOf(general),
     operatingPower: 'deduction', operatingPowerBasis, operatingPowerGeneralId: general.id, ...(heatingId ? { operatingPowerItemId: heatingId } : {}),
     // #270, Durchsicht K1: Die Beschreibung sagt „an Messdienst gemeldet“, die Angabe am Abzug ebenso.
-    ...(!heatingId && plant.method === 'service' ? { operatingPowerReported: true } : {}),
+    ...(reported !== null ? { operatingPowerReported: reported } : {}),
   }
   // #891: Was die Karte beim nächsten Öffnen vorbelegt; die Geräte nur beim Weg nach Leistung und Tagen.
   const estimate: OperatingPowerEstimate = {
@@ -315,7 +336,7 @@ export async function bookOperatingPower(db: Database, plantId: string, body: un
         period: general.period, amountCents: -share.cents, description: deductionBody.description, operatingPowerBasis, operatingPowerGeneralId: general.id,
         key: general.key, meterType: general.meterType ?? null, directUnitId: general.directUnitId ?? null, customShares: general.customShares ?? null,
         participantUnitIds: general.participantUnitIds ?? null, meterRest: general.meterRest ?? null,
-        ...(target.heating ? {} : { operatingPowerReported: true }),
+        ...(reported !== null && target.deduction.operatingPowerReported === undefined ? { operatingPowerReported: reported } : {}),
       })
     } else {
       if (heatingBody && heatingId) await insertCostItemIn(tx, heatingId, heatingBody)

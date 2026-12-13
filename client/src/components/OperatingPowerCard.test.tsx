@@ -274,7 +274,7 @@ test('#891: in einer gebuchten Heizperiode lässt sich zusätzlich anlegen (etwa
   vi.stubGlobal('fetch', fetchMock)
   try {
     render(<OperatingPowerCard plant={plant} view={{ ...view, operatingPower: gebucht }} rules={CALENDAR_RULES} items={[strom]} onBooked={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Als weitere Buchung anlegen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Als weitere Buchung anlegen (etwa nach einem Kesseltausch)' }))
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)).replace).toBeUndefined()
   } finally {
@@ -287,5 +287,30 @@ test('#891: in einer abgeschlossenen Heizperiode stehen die gespeicherten Angabe
   expect(screen.getByLabelText(/^Heiztage/)).toHaveProperty('value', '220')
   expect(screen.getByLabelText(/^Heiztage/)).toHaveProperty('disabled', true)
   expect(screen.getByRole('button', { name: /ändern$/ })).toHaveProperty('disabled', true)
-  expect(screen.queryByRole('button', { name: 'Als weitere Buchung anlegen' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Als weitere Buchung anlegen/ })).toBeNull()
+})
+
+// Durchsicht S2: Steht eine Position der gebuchten Schätzung in einer abgeschlossenen Abrechnung, ist „… ändern“ gesperrt
+// und der Grund steht da, statt nach dem Klick eine Fehlermeldung zu zeigen.
+test('Durchsicht S2: gesperrte Schätzung: „… ändern“ gesperrt, mit dem Satz des Servers', () => {
+  const locked = '„Abzug Betriebsstrom Heizung (geschätzt)“ steht in einer abgeschlossenen Abrechnung und wird dort nicht geändert.'
+  render(<OperatingPowerCard plant={plant} view={{ ...view, operatingPower: { ...gebucht, locked } }} rules={CALENDAR_RULES} items={[strom]} onBooked={vi.fn()} />)
+  expect(screen.getByText(locked)).toBeTruthy()
+  expect(screen.getByRole('button', { name: /ändern$/ })).toHaveProperty('disabled', true)
+})
+
+// Durchsicht S3: Die Warnung „Schon gebucht“ nur, wenn mehr gebucht ist als die gespeicherte Schätzung; der Hinweis nennt
+// den Knopf wörtlich.
+test('Durchsicht S3: keine Warnung für die eigene Buchung, wohl für eine weitere; Hinweis nennt den Knopf wörtlich', () => {
+  const bs: CostItem = { id: 'bs', propertyId: 'o', period: periodKey('2025-01'), category: 'Heizung und Warmwasser', description: 'Betriebsstrom Heizung (geschätzt)', amountCents: 14784, key: 'area', heatingPlantId: 'hp', operatingPower: 'included' }
+  const ab: CostItem = { ...strom, id: 'ab', description: 'Abzug Betriebsstrom Heizung (geschätzt)', amountCents: -14784, operatingPower: 'deduction', operatingPowerItemId: 'bs', operatingPowerGeneralId: 'strom' }
+  const { unmount } = render(<OperatingPowerCard plant={plant} view={{ ...view, operatingPower: gebucht }} rules={CALENDAR_RULES} items={[strom, bs, ab]} onBooked={vi.fn()} />)
+  expect(screen.queryByText(/Schon gebucht/)).toBeNull()
+  const knopf = screen.getByRole('button', { name: /ändern$/ }).textContent ?? ''
+  expect(screen.getByText(/ist mit dieser Schätzung gebucht/).textContent).toContain(`klicken Sie auf „${knopf}“`)
+  unmount()
+  const weitere: CostItem = { ...bs, id: 'bs2', description: 'Betriebsstrom alter Kessel' }
+  render(<OperatingPowerCard plant={plant} view={{ ...view, operatingPower: gebucht }} rules={CALENDAR_RULES} items={[strom, bs, ab, weitere]} onBooked={vi.fn()} />)
+  const warnung = screen.getByText(/Schon gebucht/).closest('.notice-item') ?? assert_fail()
+  expect(warnung.textContent).toMatch(/alter Kessel/)
 })

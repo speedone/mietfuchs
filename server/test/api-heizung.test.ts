@@ -1222,6 +1222,9 @@ test('Betriebsstrom über die Route: 201 mit beiden Positionen, 404 ohne Anlage,
     assert.equal(geaendert.status, 200)
     const abzuege = (await s.api<CostItem[]>('/api/costItems')).filter((c) => c.operatingPower === 'deduction')
     assert.deepEqual(abzuege.map((c) => [c.id, c.amountCents]), [[b.deduction.id, -7560]])
+    // Durchsicht S4: Im Verlauf steht das Ändern als Änderung, das erste Buchen als Anlegen.
+    const verlauf = await jsonOf<{ description: string }[]>(await fetch(`${s.base}/api/journal`))
+    assert.deepEqual(verlauf.slice(0, 2).map((g) => g.description), ['Betriebsstrom der Heizung geändert', 'Betriebsstrom der Heizung angelegt'])
   } finally {
     s.stop()
   }

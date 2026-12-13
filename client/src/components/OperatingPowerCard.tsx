@@ -77,7 +77,14 @@ export default function OperatingPowerCard({ plant, view, rules, items, onBooked
   }
 
   const what = service ? 'Abzug' : 'Betriebsstrom und Abzug'
-  const booked = bookedOperatingPower(items, plant.id, { period: String(view.period), from: view.from, to: view.to }, rules)
+  // Durchsicht S3: Die gebuchte Schätzung selbst (Abzug und sein Betriebsstrom) ist keine Warnung wert; gewarnt wird nur
+  // vor dem, was darüber hinaus gebucht ist.
+  const ownBooking = new Set(bookedId === null ? [] : [bookedId, ...items.filter((c) => c.id === bookedId).flatMap((c) => (c.operatingPowerItemId ? [c.operatingPowerItemId] : []))])
+  const booked = bookedOperatingPower(items, plant.id, { period: String(view.period), from: view.from, to: view.to }, rules).filter((c) => !ownBooking.has(c.id))
+  // Der Knopf zum Ändern; der Hinweis nennt ihn wörtlich. Durchsicht S2: gesperrt mit Grund, wenn eine Position der
+  // Buchung in einer abgeschlossenen Abrechnung steht.
+  const changeLabel = preview.ok ? `${what} auf ${fmtEuro(preview.cents)} ändern` : `${what} ändern`
+  const locked = view.operatingPower?.locked ?? null
   return (
     <Card title={<Term id="operatingPower">Betriebsstrom</Term>} level={3}>
       {/* P-K1: Rechtsaussage mit Norm; P-K5: selbst tragen ist zulässig. */}
@@ -104,7 +111,11 @@ export default function OperatingPowerCard({ plant, view, rules, items, onBooked
       )}
       {/* #891: Woher die Angaben kommen; geändert wird die vorhandene Buchung, nicht eine zweite angelegt. */}
       {bookedId !== null ? (
-        <NoticeBox level="hint" action={`Diese Heizperiode ist mit dieser Schätzung gebucht. Ändern Sie die Angaben, ändert Mietfuchs ${service ? 'den Abzug' : 'Betriebsstrom und Abzug'}, statt ${service ? 'ihn' : 'sie'} ein zweites Mal anzulegen.`} />
+        locked !== null ? (
+          <NoticeBox level="warning" action={locked} />
+        ) : (
+          <NoticeBox level="hint" action={`Diese Heizperiode ist mit dieser Schätzung gebucht. Ändern Sie die Angaben und klicken Sie auf „${changeLabel}“; Mietfuchs ändert dann ${service ? 'den Abzug' : 'Betriebsstrom und Abzug'}, statt ${service ? 'ihn' : 'sie'} ein zweites Mal anzulegen.`} />
+        )
       ) : !view.operatingPower?.estimate && (view.operatingPower?.devices.length ?? 0) > 0 && (
         <NoticeBox level="hint" action="Die Geräte aus Ihrer letzten Schätzung sind eingetragen. Prüfen Sie sie und tragen Sie die Heiztage dieser Heizperiode ein." />
       )}
@@ -184,12 +195,12 @@ export default function OperatingPowerCard({ plant, view, rules, items, onBooked
       )}
       {bookedId !== null ? (
         <div className="row">
-          <button type="button" className="btn" disabled={view.closed || busy || !preview.ok} onClick={() => void book({ replace: bookedId })}>
-            {preview.ok ? `${what} auf ${fmtEuro(preview.cents)} ändern` : `${what} ändern`}
+          <button type="button" className="btn" disabled={view.closed || locked !== null || busy || !preview.ok} onClick={() => void book({ replace: bookedId })}>
+            {changeLabel}
           </button>
           {/* Ein weiterer Betriebsstrom derselben Heizperiode, etwa nach einem Kesseltausch: wie bisher mit Rückfrage. */}
           {!view.closed && (
-            <button type="button" className="btn secondary" disabled={busy || !preview.ok} onClick={() => void book()}>Als weitere Buchung anlegen</button>
+            <button type="button" className="btn secondary" disabled={busy || !preview.ok} onClick={() => void book()}>Als weitere Buchung anlegen (etwa nach einem Kesseltausch)</button>
           )}
         </div>
       ) : (

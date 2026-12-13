@@ -198,9 +198,20 @@ export const MULTI_WRITE_ROUTES: Readonly<Record<string, string>> = {
   'POST /api/heating-plants/:id/fuel-invoice': 'Beleg speichern, dann die KI-Auswertung, dann das Rechnungsdatum.',
 }
 
-// `null`: Die Route hat keinen Satz und wird nicht erfasst (index.ts, `journalMeta`).
-export function routeSentence(method: string, route: string): RouteSentence | null {
-  return ROUTE_SENTENCES[`${method} ${route}`] ?? null
+// Durchsicht #891, S4: Mit `replace` ändert die Karte „Betriebsstrom“ eine vorhandene Buchung; der Verlauf soll das
+// nicht „angelegt“ nennen. Der Satz hängt hier am Rumpf der Anfrage.
+const OPERATING_POWER_ROUTE = 'POST /api/heating-plants/:id/operating-power'
+const OPERATING_POWER_CHANGED = s('Betriebsstrom der Heizung geändert', 'cost_items')
+
+// `null`: Die Route hat keinen Satz und wird nicht erfasst (index.ts, `journalMeta`). `body`: der Rumpf der Anfrage, für
+// Routen, deren Satz davon abhängt.
+export function routeSentence(method: string, route: string, body?: unknown): RouteSentence | null {
+  const key = `${method} ${route}`
+  if (key === OPERATING_POWER_ROUTE && body !== null && typeof body === 'object') {
+    const replace: unknown = Reflect.get(body, 'replace')
+    if (typeof replace === 'string' && replace !== '') return OPERATING_POWER_CHANGED
+  }
+  return ROUTE_SENTENCES[key] ?? null
 }
 
 // Sätze, die eine Umbenennung abgelöst hat (#490: Schnellerfassung und Belegordner sind die Seite „Belege“). Gespeichert

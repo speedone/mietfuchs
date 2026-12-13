@@ -761,7 +761,7 @@ const journalMeta = (): JournalMeta | undefined => {
   const routePath: unknown = req.route?.path
   const route = typeof routePath === 'string' ? routePath : req.path
   if (DRY_RUN_ROUTES.has(`${req.method} ${route}`)) return undefined
-  const sentence = routeSentence(req.method, route)
+  const sentence = routeSentence(req.method, route, req.body)
   if (!sentence) {
     console.error(`Änderungsjournal: Die Route ${req.method} ${route} hat keinen Satz und wird nicht erfasst (journalRoutes.ts).`)
     return undefined

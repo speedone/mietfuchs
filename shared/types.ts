@@ -4634,7 +4634,9 @@ export type OperatingPowerEstimate = {
 }
 // #891: was die Karte „Betriebsstrom“ einer Heizperiode zum Vorbelegen bekommt: die Schätzung dieser Heizperiode und die
 // Geräte, mit denen sie vorbelegt ist (die dieser Heizperiode, sonst die der zuletzt nach Geräten geschätzten).
-export type OperatingPowerEstimateView = { estimate: OperatingPowerEstimate | null; devices: OperatingPowerDevice[] }
+// Durchsicht S2: `locked` nennt, warum die gebuchte Schätzung nicht zu ändern ist (eine Position steht in einer
+// abgeschlossenen Abrechnung); fehlt, wenn sie es ist.
+export type OperatingPowerEstimateView = { estimate: OperatingPowerEstimate | null; devices: OperatingPowerDevice[]; locked?: string }
 
 // Was ein Abzug in einer abgeschlossenen Abrechnung den Mietern gebracht hat (P-W3, R2-W2), gelesen am
 // eingefrorenen Stand (`itemTotals`):

@@ -180,7 +180,7 @@ export async function heatingPeriodViews(db: Database, plantId: string, periodPa
       // Karte nicht nach dem Umfang) und ob das Haus eine Vereinbarung nach § 2 zulässt.
       centralHotWater: hotWaterOf(ctx.plant, String(h.key)) !== 'none',
       agreeable,
-      operatingPower: operatingPowerOf(h),
+      operatingPower: await operatingPowerOf(h),
       ownRules: {
         exemption: row?.exemption ?? null, exemptionScope: row?.exemptionScope ?? null, exemptionBillingAgreed: row?.exemptionBillingAgreed ?? null,
         agreedOtherwise: row?.agreedOtherwise ?? null, monthlyInfoElsewhere: row?.monthlyInfoElsewhere ?? null, consumerContract: row?.consumerContract ?? null,
