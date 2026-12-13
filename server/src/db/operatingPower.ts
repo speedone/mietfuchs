@@ -10,26 +10,105 @@
 // der Vermieter sie darlegen (BGH, Versäumnisurteil vom 20.02.2008, VIII ZR 27/07, Leitsatz c).
 import { HEATING_CATEGORY } from '../../../shared/heating.ts'
 import { basisOf, euro, GENERAL_POWER_CATEGORY, operatingPowerRefusal, operatingPowerShare, ownEstimateShare, touchesHeatingPeriod } from '../../../shared/operatingPower.ts'
-import type { CostItem, OperatingPowerDevice } from '../../../shared/types.ts'
+import type { BillingPeriod, CostItem, HeatingPlant, OperatingPowerDevice, OperatingPowerEstimate, OperatingPowerEstimateView, OperatingPowerMethod, PeriodRules } from '../../../shared/types.ts'
 import { periodLabel, periodOfKey, spansTwoYears } from '../../../shared/period.ts'
+import { and, asc, eq, inArray } from 'drizzle-orm'
 import { storedOutflowYear } from '../outflow.ts'
-import type { Database } from './client.ts'
+import type { Database, Executor } from './client.ts'
+import { operatingPowerDevices, operatingPowerEstimates } from './schema.ts'
 import { billingEnergy } from '../../../shared/heatDelivery.ts'
 import { heatingPeriodClosed, heatingPeriodOf, plantContext } from './heatingPeriodContext.ts'
 import { hotWaterOf, selfActive } from '../../../shared/heatingPeriod.ts'
 import { readCostItems } from './read.ts'
-import { has, HeatingError, insertCostItemIn, itemPeriodClosed, raw } from './repository.ts'
+import { has, HeatingError, insertCostItemIn, itemPeriodClosed, patchCostItemIn, raw } from './repository.ts'
 
-export type OperatingPowerMethod = 'estimate' | 'measured' | 'own'
+export type { OperatingPowerMethod }
 
 // Nachprüfung von #252, G2-H1: die Rückfrage wegen vorhandener Buchung, eigens erkennbar, damit die Oberfläche
-// nur hier „Trotzdem anlegen“ anbietet und jede andere 409 als Meldung zeigt.
+// nur hier „Trotzdem anlegen“ anbietet und jede andere 409 als Meldung zeigt. #891: `replaceable` ist der Abzug einer
+// einzigen, eindeutigen Buchung von Anlage und Heizperiode, die sich stattdessen ändern ließe (etwa eine von vor #891,
+// zu der keine Schätzung gespeichert ist); `null`, wenn es keine solche gibt.
 export class OperatingPowerQuestion extends HeatingError {
-  constructor(message: string) {
+  readonly replaceable: string | null
+  constructor(message: string, replaceable: string | null = null) {
     super(409, message)
+    this.replaceable = replaceable
   }
 }
-export type OperatingPowerBooking = { method: OperatingPowerMethod; share: { cents: number; steps: string[] }; heatingItem: CostItem | null; deduction: CostItem }
+// `replaced`: Die Buchung hat vorhandene Positionen geändert (#891), statt neue anzulegen.
+export type OperatingPowerBooking = { method: OperatingPowerMethod; share: { cents: number; steps: string[] }; heatingItem: CostItem | null; deduction: CostItem; replaced: boolean }
+
+// #891: Die Positionen, die die Karte für Anlage und Heizperiode gebucht hat, zu einem Abzug: beim Messdienst der Abzug
+// allein (ohne Verweis, im Zeitraum einer Stromrechnung, die die Heizperiode berührt), sonst der Abzug und der
+// Betriebsstrom der Anlage in dieser Heizperiode, auf den er zeigt. `null`, wenn der Abzug keine solche Buchung ist.
+// Ein Teil einer aufgeteilten Rechnung (`sourceId`) zählt nicht: Ihn allein zu ändern, brächte die Teile auseinander.
+type Booked = { deduction: CostItem; heating: CostItem | null }
+function bookedBy(items: readonly CostItem[], plant: Pick<HeatingPlant, 'id' | 'propertyId' | 'method'>, h: BillingPeriod, objectRules: PeriodRules, deductionId: string): Booked | null {
+  const d = items.find((c) => c.id === deductionId)
+  if (!d || d.operatingPower !== 'deduction' || d.propertyId !== plant.propertyId || d.sourceId !== undefined) return null
+  if (plant.method === 'service') {
+    if (d.operatingPowerItemId !== undefined) return null
+    const p = periodOfKey(objectRules, d.period)
+    return p && touchesHeatingPeriod(p, h) ? { deduction: d, heating: null } : null
+  }
+  const i = items.find((c) => c.id === d.operatingPowerItemId)
+  if (!i || i.operatingPower !== 'included' || i.heatingPlantId !== plant.id || i.period !== h.key || i.sourceId !== undefined) return null
+  return { deduction: d, heating: i }
+}
+
+// #891: die gespeicherten Schätzungen einer Anlage je Heizperiode, mit ihren Geräten in der Reihenfolge der Karte.
+type StoredEstimate = { id: string; period: string; estimate: OperatingPowerEstimate }
+async function readEstimates(db: Executor, plantId: string): Promise<StoredEstimate[]> {
+  const rows = await db.select().from(operatingPowerEstimates).where(eq(operatingPowerEstimates.plantId, plantId))
+  const devices = rows.length === 0 ? [] : await db.select().from(operatingPowerDevices)
+    .where(inArray(operatingPowerDevices.estimateId, rows.map((r) => r.id)))
+    .orderBy(asc(operatingPowerDevices.position))
+  return rows.map((r) => ({
+    id: r.id,
+    period: r.period,
+    estimate: {
+      method: r.method, generalItemId: r.generalItemId, billKwh: r.billKwh, heatingDays: r.heatingDays, measuredKwh: r.measuredKwh,
+      ownCents: r.ownCents, basis: r.basis, deductionId: r.deductionId,
+      devices: devices.filter((d) => d.estimateId === r.id).map((d) => ({ label: d.label, watts: d.watts, hoursPerDay: d.hoursPerDay, days: d.days })),
+    },
+  }))
+}
+
+// #891: Was die Karte „Betriebsstrom“ einer Heizperiode zum Vorbelegen bekommt. Der gebuchte Abzug nur, solange er noch
+// die Buchung dieser Anlage und Heizperiode ist (sonst böte die Karte ein Ändern an, das der Server ablehnt). Die
+// Geräte sind die dieser Heizperiode, sonst die der zuletzt nach Geräten geschätzten: Die Heizung ändert sich selten,
+// neu kommen nur die Heiztage.
+export async function operatingPowerViewsOf(db: Executor, plant: Pick<HeatingPlant, 'id' | 'propertyId' | 'method'>, objectRules: PeriodRules, items: readonly CostItem[]): Promise<(h: BillingPeriod) => OperatingPowerEstimateView> {
+  const stored = await readEstimates(db, plant.id)
+  const latest = stored.filter((s) => s.estimate.devices.length > 0).sort((a, b) => (a.period < b.period ? 1 : a.period > b.period ? -1 : 0))[0]
+  return (h) => {
+    const own = stored.find((s) => s.period === h.key)?.estimate ?? null
+    const booked = own?.deductionId != null && bookedBy(items, plant, h, objectRules, own.deductionId) !== null
+    const estimate = own ? { ...own, deductionId: booked ? own.deductionId : null } : null
+    return { estimate, devices: own && own.devices.length > 0 ? own.devices : (latest?.estimate.devices ?? []) }
+  }
+}
+
+// #891: Die Schätzung von Anlage und Heizperiode schreiben, in der Transaktion der Buchung. Eine vorhandene Zeile
+// wird geändert (ihre Kennung bleibt), die Geräte werden ganz ersetzt.
+async function saveEstimate(tx: Executor, plantId: string, period: string, estimate: OperatingPowerEstimate, newId: () => string): Promise<void> {
+  const values = {
+    method: estimate.method, generalItemId: estimate.generalItemId, deductionId: estimate.deductionId, billKwh: estimate.billKwh,
+    heatingDays: estimate.heatingDays, measuredKwh: estimate.measuredKwh, ownCents: estimate.ownCents, basis: estimate.basis,
+  }
+  const [current] = await tx.select({ id: operatingPowerEstimates.id }).from(operatingPowerEstimates)
+    .where(and(eq(operatingPowerEstimates.plantId, plantId), eq(operatingPowerEstimates.period, period)))
+  const id = current?.id ?? newId()
+  if (current) {
+    await tx.update(operatingPowerEstimates).set(values).where(eq(operatingPowerEstimates.id, id))
+    await tx.delete(operatingPowerDevices).where(eq(operatingPowerDevices.estimateId, id))
+  } else {
+    await tx.insert(operatingPowerEstimates).values({ id, plantId, period, ...values })
+  }
+  if (estimate.devices.length > 0) {
+    await tx.insert(operatingPowerDevices).values(estimate.devices.map((d, position) => ({ estimateId: id, position, label: d.label, watts: d.watts, hoursPerDay: d.hoursPerDay, days: d.days ?? null })))
+  }
+}
 
 const numberOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const textOf = (v: unknown): string => (typeof v === 'string' ? v : '')
@@ -127,9 +206,23 @@ export async function bookOperatingPower(db: Database, plantId: string, body: un
       billCents: general.amountCents,
     })
   if ('error' in share) throw new HeatingError(400, share.error)
+  // #891: Mit `replace` ändert die Buchung die Positionen, die sie früher angelegt hat (der Abzug nennt sie), statt
+  // zweite anzulegen. Nur eine Buchung derselben Anlage und Heizperiode, und nicht in einer abgeschlossenen Abrechnung.
+  const replaceId = textOf(raw(body, 'replace'))
+  const target = replaceId === '' ? null : bookedBy(items, plant, h, ctx.objectRules, replaceId)
+  if (replaceId !== '' && !target) {
+    throw new HeatingError(400, 'Die Buchung, die Sie ändern wollen, gehört nicht (mehr) zum Betriebsstrom dieser Anlage und Heizperiode. Bitte laden Sie die Seite neu.')
+  }
+  for (const c of target ? [target.deduction, target.heating] : []) {
+    if (c && await itemPeriodClosed(db, c)) {
+      throw new HeatingError(409, `„${c.description}“ steht in einer abgeschlossenen Abrechnung und wird dort nicht geändert. Öffnen Sie diese Abrechnung wieder, bevor Sie den Betriebsstrom neu buchen.`)
+    }
+  }
+  const replaced = new Set(target ? [target.deduction.id, ...(target.heating ? [target.heating.id] : [])] : [])
   // Durchsicht von #252, G-W1: Aus einer Stromrechnung lässt sich nicht mehr abziehen, als sie beträgt;
-  // sonst wäre der Allgemeinstrom netto negativ und der Betriebsstrom doppelt verteilt.
-  const fromGeneral = items.filter((c) => c.operatingPowerGeneralId === general.id)
+  // sonst wäre der Allgemeinstrom netto negativ und der Betriebsstrom doppelt verteilt. Ein Abzug, den diese Buchung
+  // ändert, zählt nicht mit (#891).
+  const fromGeneral = items.filter((c) => c.operatingPowerGeneralId === general.id && !replaced.has(c.id))
   const deducted = -fromGeneral.reduce((a, c) => a + c.amountCents, 0)
   if (deducted + share.cents > general.amountCents) {
     throw new HeatingError(400, `Aus der Stromrechnung „${general.description}“ (${euro(general.amountCents)}) sind schon ${euro(deducted)} abgezogen (${fromGeneral.map((c) => `„${c.description}“`).join(', ')}); mit ${euro(share.cents)} wären es ${euro(deducted + share.cents)}, mehr als die Rechnung. Prüfen Sie die vorhandenen Abzüge.`)
@@ -137,9 +230,17 @@ export async function bookOperatingPower(db: Database, plantId: string, body: un
   // Ein zweiter Betriebsstrom derselben Anlage und Heizperiode oder ein zweiter Abzug aus derselben
   // Rechnung ist meist eine doppelte Buchung; nach einem Kesseltausch im Jahr ist er richtig. Deshalb eine
   // Rückfrage und keine Sperre (wie `despiteCandidates` bei der Belegbuchung).
-  const booked = [...items.filter((c) => c.operatingPower === 'included' && c.heatingPlantId === plant.id && c.period === h.key), ...fromGeneral]
-  if (booked.length > 0 && raw(body, 'despiteExisting') !== true) {
-    throw new OperatingPowerQuestion(`Für diese Heizperiode oder diese Stromrechnung ist schon gebucht: ${booked.map((c) => `„${c.description}“ (${euro(Math.abs(c.amountCents))})`).join(', ')}. Eine zweite Buchung verteilt den Betriebsstrom doppelt. Legen Sie nur dann noch einmal an, wenn es ein weiterer Betriebsstrom ist, etwa nach einem Kesseltausch im Jahr.`)
+  const booked = [...items.filter((c) => c.operatingPower === 'included' && c.heatingPlantId === plant.id && c.period === h.key && !replaced.has(c.id)), ...fromGeneral]
+  // #891: Wer eine eigene Buchung ändert, hat die Rückfrage beim Anlegen schon beantwortet; eine weitere Buchung derselben
+  // Heizperiode (etwa nach einem Kesseltausch) bleibt stehen und zählt bei der Summe oben mit.
+  if (booked.length > 0 && !target && raw(body, 'despiteExisting') !== true) {
+    // #891: Ersetzen bietet die Rückfrage nur an, wenn eine einzige Buchung alles Gebuchte umfasst.
+    const covering = items.flatMap((c) => {
+      const b = c.operatingPower === 'deduction' && !replaced.has(c.id) ? bookedBy(items, plant, h, ctx.objectRules, c.id) : null
+      return b && booked.every((x) => x.id === b.deduction.id || x.id === b.heating?.id) ? [b.deduction.id] : []
+    })
+    throw new OperatingPowerQuestion(`Für diese Heizperiode oder diese Stromrechnung ist schon gebucht: ${booked.map((c) => `„${c.description}“ (${euro(Math.abs(c.amountCents))})`).join(', ')}. Eine zweite Buchung verteilt den Betriebsstrom doppelt. Legen Sie nur dann noch einmal an, wenn es ein weiterer Betriebsstrom ist, etwa nach einem Kesseltausch im Jahr.`,
+      covering.length === 1 ? (covering[0] ?? null) : null)
   }
   const how = HOW[method]
   const operatingPowerBasis = basisOf(share.steps)
@@ -178,8 +279,8 @@ export async function bookOperatingPower(db: Database, plantId: string, body: un
       heatingBody = { ...base, ...distributionOf(fuel), ...(fuel.heatingTarget ? { heatingTarget: fuel.heatingTarget } : {}) }
     }
   }
-  const heatingId = heatingBody ? newId() : null
-  const deductionId = newId()
+  const heatingId = target ? (target.heating?.id ?? null) : heatingBody ? newId() : null
+  const deductionId = target ? target.deduction.id : newId()
   const deductionBody = {
     propertyId: plant.propertyId, period: general.period, category: GENERAL_POWER_CATEGORY,
     // P-K9: Beim Messdienst hat der Abzug kein Gegenstück in Mietfuchs; die Beschreibung sagt, wohin der
@@ -190,12 +291,40 @@ export async function bookOperatingPower(db: Database, plantId: string, body: un
     // #270, Durchsicht K1: Die Beschreibung sagt „an Messdienst gemeldet“, die Angabe am Abzug ebenso.
     ...(!heatingId && plant.method === 'service' ? { operatingPowerReported: true } : {}),
   }
+  // #891: Was die Karte beim nächsten Öffnen vorbelegt; die Geräte nur beim Weg nach Leistung und Tagen.
+  const estimate: OperatingPowerEstimate = {
+    method, generalItemId: general.id, deductionId,
+    billKwh: method === 'own' ? null : numberOrNull(raw(body, 'billKwh')),
+    heatingDays: method === 'estimate' ? numberOrNull(raw(body, 'heatingDays')) : null,
+    measuredKwh: method === 'measured' ? measuredKwh : null,
+    ownCents: method === 'own' ? ownCents : null,
+    basis: method === 'own' ? textOf(raw(body, 'basis')).trim() : null,
+    devices: method === 'estimate' ? (devicesOf(raw(body, 'devices')) ?? []).map((d) => ({ ...d, days: d.days ?? null })) : [],
+  }
   await db.transaction(async (tx) => {
-    if (heatingBody && heatingId) await insertCostItemIn(tx, heatingId, heatingBody)
-    await insertCostItemIn(tx, deductionId, deductionBody)
+    if (target) {
+      // #891: Geändert werden Betrag, Beschreibung und Grundlage; der Abzug folgt dazu der gewählten Stromrechnung
+      // (Zeitraum, Verweis, Verteilung, fehlende Angaben ausdrücklich geleert). Was der Vermieter sonst an den Positionen
+      // ergänzt hat (Notiz, Beleg), bleibt.
+      if (heatingBody && target.heating) {
+        await patchCostItemIn(tx, target.heating, {
+          amountCents: share.cents, description: heatingBody.description, operatingPowerBasis, ...(spansTwoYears(h) ? { taxYear } : {}),
+        })
+      }
+      await patchCostItemIn(tx, target.deduction, {
+        period: general.period, amountCents: -share.cents, description: deductionBody.description, operatingPowerBasis, operatingPowerGeneralId: general.id,
+        key: general.key, meterType: general.meterType ?? null, directUnitId: general.directUnitId ?? null, customShares: general.customShares ?? null,
+        participantUnitIds: general.participantUnitIds ?? null, meterRest: general.meterRest ?? null,
+        ...(target.heating ? {} : { operatingPowerReported: true }),
+      })
+    } else {
+      if (heatingBody && heatingId) await insertCostItemIn(tx, heatingId, heatingBody)
+      await insertCostItemIn(tx, deductionId, deductionBody)
+    }
+    await saveEstimate(tx, plant.id, h.key, estimate, newId)
   })
   const after = await readCostItems(db)
   const deduction = after.find((c) => c.id === deductionId)
   if (!deduction) throw new Error('Der Abzug ist nach dem Anlegen nicht auffindbar.')
-  return { method, share: { cents: share.cents, steps: share.steps }, heatingItem: heatingId ? (after.find((c) => c.id === heatingId) ?? null) : null, deduction }
+  return { method, share: { cents: share.cents, steps: share.steps }, heatingItem: heatingId ? (after.find((c) => c.id === heatingId) ?? null) : null, deduction, replaced: target !== null }
 }

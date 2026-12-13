@@ -4,7 +4,7 @@ import { GENERAL_POWER_CATEGORY, operatingPowerShare, ownEstimateShare, touchesH
 import { fmtEuro, parseEuro } from './api'
 import { parseNumberDe } from './numbers'
 import { periodLabel, periodOfKey } from '../../shared/period.ts'
-import type { CostItem, PeriodRules } from './types'
+import type { CostItem, OperatingPowerDevice, OperatingPowerEstimateView, PeriodRules } from './types'
 
 // `days` leer heißt: die Heiztage (P-K8).
 export type DeviceRow = { label: string; watts: string; hours: string; days: string }
@@ -23,6 +23,31 @@ export type OperatingPowerForm = {
 export const emptyOperatingPowerForm = (): OperatingPowerForm => ({
   generalItemId: '', mode: 'estimate', devices: [{ label: 'Umwälzpumpe', watts: '', hours: '', days: '' }], heatingDays: '', measuredKwh: '', billKwh: '', ownAmount: '', basis: '',
 })
+
+// #891: Das Formular, mit dem die Karte öffnet. Mit gespeicherter Schätzung der Heizperiode deren Angaben (die Geräte
+// der Schätzung, beim Messen oder eigenen Betrag die zum Vorbelegen); ohne sie die Geräte der letzten Schätzung und
+// sonst nichts, denn Heiztage und Stromrechnung gehören zur Heizperiode. `generalIds`: die Stromrechnungen der Auswahl;
+// eine gespeicherte, die nicht darin steht, bleibt leer (sonst zeigte das Auswahlfeld still den ersten Eintrag).
+const de = (n: number | null): string => (n === null ? '' : n.toLocaleString('de-DE', { maximumFractionDigits: 6 }))
+const deviceRows = (devices: readonly OperatingPowerDevice[]): DeviceRow[] =>
+  devices.map((d) => ({ label: d.label, watts: de(d.watts), hours: de(d.hoursPerDay), days: de(d.days ?? null) }))
+export function operatingPowerFormOf(view: OperatingPowerEstimateView | undefined, generalIds: readonly string[]): OperatingPowerForm {
+  const empty = emptyOperatingPowerForm()
+  const e = view?.estimate ?? null
+  const devices = e && e.devices.length > 0 ? e.devices : (view?.devices ?? [])
+  const withDevices = devices.length > 0 ? { ...empty, devices: deviceRows(devices) } : empty
+  if (!e) return withDevices
+  return {
+    ...withDevices,
+    mode: e.method,
+    generalItemId: e.generalItemId !== null && generalIds.includes(e.generalItemId) ? e.generalItemId : '',
+    heatingDays: de(e.heatingDays),
+    measuredKwh: de(e.measuredKwh),
+    billKwh: de(e.billKwh),
+    ownAmount: e.ownCents === null ? '' : (e.ownCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    basis: e.basis ?? '',
+  }
+}
 
 // „3.000“ und „45,5“ wie im übrigen Formular; leer oder unlesbar ist null.
 const num = (text: string): number | null => (text.trim() === '' ? null : parseNumberDe(text))

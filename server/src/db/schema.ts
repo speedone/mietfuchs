@@ -77,6 +77,7 @@ import type {
   HeatingPart,
   OperatingPower,
   OperatingPowerHandling,
+  OperatingPowerMethod,
   PreviousSupply,
   HeatingRole,
   HeatingSource,
@@ -144,6 +145,8 @@ export const HEATING_PARTS = exactly<HeatingPart>()(['fuel', 'operating', 'meter
 export const OPERATING_POWER = exactly<OperatingPower>()(['included', 'deduction'] as const)
 // Wie der Betriebsstrom einer Heizanlage erfasst ist (#266); Beschriftungen in shared/operatingPower.ts.
 export const OPERATING_POWER_HANDLINGS = exactly<OperatingPowerHandling>()(['ownMeter', 'deducted', 'landlordPays'] as const)
+// Der Weg einer Schätzung des Betriebsstroms (#891): nach Geräten, mit Zwischenzähler, Betrag selbst geschätzt.
+export const OPERATING_POWER_METHODS = exactly<OperatingPowerMethod>()(['estimate', 'measured', 'own'] as const)
 // Wer vor der Umstellung auf Wärmelieferung versorgte (Heizung PR 16, #213).
 export const PREVIOUS_SUPPLIES = exactly<PreviousSupply>()(['landlord', 'tenant'] as const)
 // Die Art einer Zahlung (#280): Miete oder Nachzahlung/Guthaben aus der Abrechnung.
@@ -3454,5 +3457,56 @@ export const issuedInvoices = sqliteTable(
     check('issued_invoices_e_invoice_known', sql.raw('"e_invoice" IN (0, 1)')),
     check('issued_invoices_corrects_valid', sql.raw(`("kind" = 'K') = ("corrects" IS NOT NULL)`)),
     check('issued_invoices_fingerprint_valid', sql.raw(`length("fingerprint") = 64`)),
+  ],
+)
+
+// Die Schätzung des Betriebsstroms (#891), eine Zeile je Anlage und Heizperiode: was die Karte „Betriebsstrom“ zuletzt
+// gebucht hat, als Vorlage fürs Wiederöffnen und fürs Vorbelegen der nächsten Heizperiode. Keine Rechnung liest sie; die
+// Zahlen stehen an den Positionen. Mit der Anlage fällt sie; wird der Abzug oder die Stromrechnung gelöscht, bleibt sie
+// ohne Verweis stehen (SET NULL), damit die Geräte fürs nächste Jahr bleiben.
+export const operatingPowerEstimates = sqliteTable(
+  'operating_power_estimates',
+  {
+    id: text('id').primaryKey().notNull(),
+    plantId: text('plant_id')
+      .notNull()
+      .references(() => heatingPlants.id, { onDelete: 'cascade' }),
+    period: text('period').notNull(),
+    method: text('method', { enum: OPERATING_POWER_METHODS }).notNull(),
+    generalItemId: text('general_item_id').references((): AnySQLiteColumn => costItems.id, { onDelete: 'set null' }),
+    deductionId: text('deduction_id').references((): AnySQLiteColumn => costItems.id, { onDelete: 'set null' }),
+    billKwh: real('bill_kwh'),
+    heatingDays: integer('heating_days'),
+    measuredKwh: real('measured_kwh'),
+    ownCents: integer('own_cents'),
+    basis: text('basis'),
+  },
+  (t) => [
+    uniqueIndex('operating_power_estimates_plant_period').on(t.plantId, t.period),
+    index('operating_power_estimates_deduction_idx').on(t.deductionId),
+    index('operating_power_estimates_general_idx').on(t.generalItemId),
+    oneOf('operating_power_estimates_method_known', 'method', OPERATING_POWER_METHODS),
+    periodKeyCheck('operating_power_estimates_period_valid', 'period'),
+  ],
+)
+
+// Die Geräte einer Schätzung (#891) in der Reihenfolge der Karte (`position`). `days` leer heißt die Heiztage.
+export const operatingPowerDevices = sqliteTable(
+  'operating_power_devices',
+  {
+    estimateId: text('estimate_id')
+      .notNull()
+      .references(() => operatingPowerEstimates.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    label: text('label').notNull(),
+    watts: real('watts').notNull(),
+    hoursPerDay: real('hours_per_day').notNull(),
+    days: integer('days'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.estimateId, t.position] }),
+    check('operating_power_devices_watts_positive', sql.raw('"watts" > 0')),
+    check('operating_power_devices_hours_valid', sql.raw('"hours_per_day" > 0 AND "hours_per_day" <= 24')),
+    check('operating_power_devices_days_valid', sql.raw('"days" BETWEEN 1 AND 366')),
   ],
 )

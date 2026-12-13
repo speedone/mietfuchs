@@ -28,7 +28,8 @@ import { buildCaretakerTasks, buildSchedule } from './tenancyModel'
 import { anchorOfKey, asDocumentBody, classifyIntake, placeKeyOf } from './intakeClassify'
 import { propertyBody, propertyToForm } from './propertyForm'
 import { tenantNumberBody } from './tenantNumber'
-import type { Property } from './types'
+import type { HeatingPeriodView, HeatingPlant, Property } from './types'
+import { emptyOperatingPowerForm, operatingPowerFormOf, operatingPowerPreview, operatingPowerRequest } from './operatingPowerForm'
 
 type Server = { base: string; stop: () => void; api: <T>(path: string, init?: RequestInit) => Promise<T> }
 const API = new URL('../../server/testing/api.ts', import.meta.url).href
@@ -279,4 +280,29 @@ test('Eingang (#802): ein Dokument aus dem Posteingang mit dem Rumpf aus intakeC
     expect(doc.serial).not.toBeNull()
     expect(doc.tenancyId).toBe(guess.place?.tenancyId ?? null)
   }
+})
+
+// #891: Die Karte „Betriebsstrom“ bucht mit ihrem Rumpf, öffnet mit dem, was der Server gespeichert hat, und ändert die
+// Buchung mit demselben Rumpf und `replace`, ohne eine zweite anzulegen.
+test('Betriebsstrom: geschätzt gebucht, wieder geöffnet und geändert mit dem Rumpf der Karte', async () => {
+  const { plant } = await send<{ plant: HeatingPlant }>('POST', '/api/heating-plants', { name: 'Gas', energy: 'gas', method: 'manual' })
+  await send<CostItem>('POST', '/api/costItems', { period: '2025-01', category: 'Heizung und Warmwasser', description: 'Gas 2025', amountCents: 300000, key: 'area', heatingPart: 'fuel', heatingPlantId: plant.id })
+  const strom = await send<CostItem>('POST', '/api/costItems', { period: '2025-01', category: 'Beleuchtung/Allgemeinstrom', description: 'Hausstrom 2025', amountCents: 105000, key: 'area' })
+  const form = {
+    ...emptyOperatingPowerForm(), generalItemId: strom.id, billKwh: '3.000', heatingDays: '220',
+    devices: [{ label: 'Umwälzpumpe', watts: '45,5', hours: '24', days: '' }, { label: 'Warmwasserpumpe', watts: '25', hours: '2', days: '365' }],
+  }
+  await send('POST', `/api/heating-plants/${plant.id}/operating-power`, operatingPowerRequest(form, '2025-01'))
+  const views = await s.api<HeatingPeriodView[]>(`/api/heating-plants/${plant.id}/periods?period=2025`)
+  const view = views[0]?.operatingPower ?? expect.unreachable('keine gespeicherte Schätzung')
+  const reopened = operatingPowerFormOf(view, [strom.id])
+  expect(reopened).toEqual(form)
+  const bookedId = view.estimate?.deductionId ?? expect.unreachable('kein gebuchter Abzug')
+  const changed = { ...reopened, heatingDays: '200' }
+  const result = await send<{ replaced: boolean; deduction: CostItem }>('POST', `/api/heating-plants/${plant.id}/operating-power`, { ...operatingPowerRequest(changed, '2025-01'), replace: bookedId })
+  expect(result.replaced).toBe(true)
+  const items = (await s.api<CostItem[]>('/api/costItems')).filter((c) => c.operatingPower !== undefined)
+  const preview = operatingPowerPreview(changed, [strom])
+  if (!preview.ok) return expect.unreachable(preview.text)
+  expect(items.map((c) => c.amountCents).sort((a, b) => a - b)).toEqual([-preview.cents, preview.cents])
 })

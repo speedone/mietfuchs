@@ -673,6 +673,7 @@ export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
   heating_plants: 'heating', heating_plant_units: 'heating', heating_periods: 'heating', heating_period_changes: 'heating',
   heating_separate_spans: 'heating', heating_self_spans: 'heating', heating_service_values: 'heating',
   heating_estimates: 'heating', heating_prepayments: 'heating', heating_prepayment_overrides: 'heating',
+  operating_power_estimates: 'heating', operating_power_devices: 'heating',
   fuel_deliveries: 'heating', fuel_delivery_parts: 'heating', fuel_carry_frozen: 'heating', degree_day_values: 'heating',
   co2_statements: 'heating', co2_tenant_reliefs: 'heating', co2_refunds: 'heating', heating_monthly_info: 'heating',
   uploads: 'receipts', assessments: 'receipts', assessment_lines: 'receipts',

@@ -1,9 +1,12 @@
 // Karte „Betriebsstrom“ auf der Seite Heizkosten (Heizung PR 15, #212): Schätzung nach Leistung und
 // Heiztagen, gemessen oder selbst geschätzt, Vorschau, und Betriebsstrom samt Abzug mit einem Klick.
+// #891: Die Schätzung bleibt an der Anlage gespeichert (`view.operatingPower`): Eine gebuchte Heizperiode öffnet mit
+// ihren Angaben, und erneut gebucht ändert sie Betriebsstrom und Abzug (`replace`); eine neue Heizperiode übernimmt die
+// Geräte der letzten Schätzung. Nach dem Buchen lädt die Seite neu und hängt die Karte mit neuem Schlüssel ein.
 import Card from '../components/Card'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError, errorText, fmtEuro } from '../api'
-import { bookedOperatingPower, emptyOperatingPowerForm, generalItemOptions, operatingPowerPreview, operatingPowerRequest } from '../operatingPowerForm'
+import { bookedOperatingPower, generalItemOptions, operatingPowerFormOf, operatingPowerPreview, operatingPowerRequest } from '../operatingPowerForm'
 import { operatingPowerRefusal } from '../../../shared/operatingPower.ts'
 import { useToast } from './feedback'
 import Term from './Term'
@@ -15,16 +18,22 @@ import { useOptionalProperty, withProperty } from '../property'
 
 // `rules`: der Rhythmus des Objekts, nach dem die Stromrechnungen ihren Zeitraum haben (G-K1).
 export default function OperatingPowerCard({ plant, view, rules, items, onBooked }: {
-  plant: Pick<HeatingPlant, 'id' | 'method' | 'energy'> & Partial<Pick<HeatingPlant, 'contracting'>>; view: Pick<HeatingPeriodView, 'period' | 'label' | 'from' | 'to' | 'closed'>; rules: PeriodRules; items: readonly CostItem[]; onBooked: () => void
+  plant: Pick<HeatingPlant, 'id' | 'method' | 'energy'> & Partial<Pick<HeatingPlant, 'contracting'>>; view: Pick<HeatingPeriodView, 'period' | 'label' | 'from' | 'to' | 'closed' | 'operatingPower'>; rules: PeriodRules; items: readonly CostItem[]; onBooked: () => void
 }) {
   const propertyId = useOptionalProperty()?.property?.id
-  const [form, setForm] = useState(emptyOperatingPowerForm)
+  const options = useMemo(() => generalItemOptions(items, view, rules), [items, view, rules])
+  // #891: vorbelegt mit der gespeicherten Schätzung bzw. den Geräten der letzten.
+  const initial = useMemo(() => operatingPowerFormOf(view.operatingPower, options.map((o) => o.value).filter((v) => v !== '')), [view.operatingPower, options])
+  const [form, setForm] = useState(initial)
   const addDevice = useRef<HTMLButtonElement>(null)
   const [busy, setBusy] = useState(false)
-  // Eine angefangene Schätzung zählt als offenes Formular (#346, 7a); nach dem Buchen ist das Formular leer.
-  useOpenWhenDiffers(form, emptyOperatingPowerForm())
-  // Durchsicht von #252, G-W1: die Rückfrage des Servers bei einer zweiten Buchung.
-  const [question, setQuestion] = useState<string | null>(null)
+  // Eine angefangene oder geänderte Schätzung zählt als offenes Formular (#346, 7a); das Vorbelegte nicht.
+  useOpenWhenDiffers(form, initial)
+  // #891: der Abzug der gebuchten Schätzung dieser Heizperiode; erneut gebucht wird er mit dem Betriebsstrom geändert.
+  const bookedId = view.operatingPower?.estimate?.deductionId ?? null
+  // Durchsicht von #252, G-W1: die Rückfrage des Servers bei einer zweiten Buchung; #891 mit dem Abzug einer
+  // eindeutigen Buchung, die sich stattdessen ändern ließe.
+  const [question, setQuestion] = useState<{ text: string; replaceable: string | null } | null>(null)
   // G2-H1: Ändert sich das Formular (etwa die Stromrechnung), gilt die Rückfrage nicht mehr.
   useEffect(() => setQuestion(null), [form])
   const toast = useToast()
@@ -45,20 +54,23 @@ export default function OperatingPowerCard({ plant, view, rules, items, onBooked
   const setDevice = (i: number, key: 'label' | 'watts' | 'hours' | 'days', value: string) =>
     setForm({ ...form, devices: form.devices.map((d, k) => (k === i ? { ...d, [key]: value } : d)) })
 
-  async function book(despiteExisting = false) {
+  // `how`: neu anlegen (mit Rückfrage bei vorhandener Buchung), trotz vorhandener anlegen, oder die Buchung des
+  // genannten Abzugs ändern (#891).
+  async function book(how: { despiteExisting: true } | { replace: string } | null = null) {
     setBusy(true)
     try {
-      const body = { ...operatingPowerRequest(form, String(view.period)), ...(despiteExisting ? { despiteExisting: true } : {}) }
+      const body = { ...operatingPowerRequest(form, String(view.period)), ...(how ?? {}) }
       await api(withProperty(`/api/heating-plants/${plant.id}/operating-power`, propertyId), { method: 'POST', body: JSON.stringify(body) })
       setQuestion(null)
+      const changed = how !== null && 'replace' in how
       toast(service
-        ? 'Der Abzug beim Allgemeinstrom ist angelegt. Melden Sie denselben Betrag Ihrem Messdienst als Betriebsstrom.'
-        : 'Betriebsstrom und Abzug beim Allgemeinstrom sind angelegt.')
-      setForm(emptyOperatingPowerForm())
+        ? `Der Abzug beim Allgemeinstrom ist ${changed ? 'geändert' : 'angelegt'}. Melden Sie denselben Betrag Ihrem Messdienst als Betriebsstrom.`
+        : changed ? 'Betriebsstrom und Abzug beim Allgemeinstrom sind geändert.' : 'Betriebsstrom und Abzug beim Allgemeinstrom sind angelegt.')
       onBooked()
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409 && e.data.question === 'despiteExisting' && !despiteExisting) setQuestion(e.message)
-      else toast(errorText(e), 'error')
+      if (e instanceof ApiError && e.status === 409 && e.data.question === 'despiteExisting' && how === null) {
+        setQuestion({ text: e.message, replaceable: typeof e.data.replaceable === 'string' ? e.data.replaceable : null })
+      } else toast(errorText(e), 'error')
     } finally {
       setBusy(false)
     }
@@ -90,10 +102,16 @@ export default function OperatingPowerCard({ plant, view, rules, items, onBooked
           <ul>{booked.map((c) => <li key={c.id}>{c.description} · {fmtEuro(c.amountCents)}</li>)}</ul>
         </NoticeBox>
       )}
+      {/* #891: Woher die Angaben kommen; geändert wird die vorhandene Buchung, nicht eine zweite angelegt. */}
+      {bookedId !== null ? (
+        <NoticeBox level="hint" action={`Diese Heizperiode ist mit dieser Schätzung gebucht. Ändern Sie die Angaben, ändert Mietfuchs ${service ? 'den Abzug' : 'Betriebsstrom und Abzug'}, statt ${service ? 'ihn' : 'sie'} ein zweites Mal anzulegen.`} />
+      ) : !view.operatingPower?.estimate && (view.operatingPower?.devices.length ?? 0) > 0 && (
+        <NoticeBox level="hint" action="Die Geräte aus Ihrer letzten Schätzung sind eingetragen. Prüfen Sie sie und tragen Sie die Heiztage dieser Heizperiode ein." />
+      )}
       <label className="field">
         <span>Stromrechnung des Hauses</span>
         <select value={form.generalItemId} disabled={view.closed} onChange={(e) => setForm({ ...form, generalItemId: e.target.value })}>
-          {generalItemOptions(items, view, rules).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </label>
       {form.mode !== 'own' && (
@@ -154,13 +172,31 @@ export default function OperatingPowerCard({ plant, view, rules, items, onBooked
       )}
       {question && (
         <NoticeBox level="warning">
-          <p>{question}</p>
-          <button type="button" className="btn" disabled={busy} onClick={() => void book(true)}>Trotzdem anlegen</button>
+          <p>{question.text}</p>
+          <div className="row">
+            {/* #891: eine eindeutige vorhandene Buchung ändern statt eine zweite anzulegen. */}
+            {question.replaceable !== null && (
+              <button type="button" className="btn" disabled={busy} onClick={() => { const replace = question.replaceable; if (replace !== null) void book({ replace }) }}>Vorhandene Buchung ändern</button>
+            )}
+            <button type="button" className={question.replaceable !== null ? 'btn secondary' : 'btn'} disabled={busy} onClick={() => void book({ despiteExisting: true })}>Trotzdem anlegen</button>
+          </div>
         </NoticeBox>
       )}
-      <button type="button" className="btn" disabled={view.closed || busy || !preview.ok} onClick={() => void book()}>
-        {preview.ok ? `${fmtEuro(preview.cents)} als ${what} anlegen` : `${what} anlegen`}
-      </button>
+      {bookedId !== null ? (
+        <div className="row">
+          <button type="button" className="btn" disabled={view.closed || busy || !preview.ok} onClick={() => void book({ replace: bookedId })}>
+            {preview.ok ? `${what} auf ${fmtEuro(preview.cents)} ändern` : `${what} ändern`}
+          </button>
+          {/* Ein weiterer Betriebsstrom derselben Heizperiode, etwa nach einem Kesseltausch: wie bisher mit Rückfrage. */}
+          {!view.closed && (
+            <button type="button" className="btn secondary" disabled={busy || !preview.ok} onClick={() => void book()}>Als weitere Buchung anlegen</button>
+          )}
+        </div>
+      ) : (
+        <button type="button" className="btn" disabled={view.closed || busy || !preview.ok} onClick={() => void book()}>
+          {preview.ok ? `${fmtEuro(preview.cents)} als ${what} anlegen` : `${what} anlegen`}
+        </button>
+      )}
     </Card>
   )
 }

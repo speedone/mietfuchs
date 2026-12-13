@@ -1,6 +1,6 @@
 // Die Karte „Betriebsstrom“ (Heizung PR 15, #212) ohne DOM: Auswahl der Stromrechnung, Vorschau und Rumpf.
 import { expect, test } from 'vitest'
-import { bookedOperatingPower, emptyOperatingPowerForm, generalItemOptions, operatingPowerPreview, operatingPowerRequest, type OperatingPowerForm } from './operatingPowerForm'
+import { bookedOperatingPower, emptyOperatingPowerForm, generalItemOptions, operatingPowerFormOf, operatingPowerPreview, operatingPowerRequest, type OperatingPowerForm } from './operatingPowerForm'
 import { CALENDAR_RULES, periodKey } from '../../shared/period.ts'
 import type { CostItem } from './types'
 
@@ -74,4 +74,53 @@ test('Schon gebucht: Messdienst mit Heizperiode Mai–April zeigt den Abzug aus 
   const ab = (id: string, period: string): CostItem => ({ ...strom, id, period: periodKey(period), description: `Abzug ${id}`, amountCents: -100, operatingPower: 'deduction', operatingPowerGeneralId: 'strom' })
   const liste = bookedOperatingPower([ab('a25', '2025-01'), ab('a24', '2024-01')], 'hp', { period: periodKey('2025-05'), from: '2025-05-01', to: '2026-04-30' }, CALENDAR_RULES)
   expect(liste.map((c) => c.id)).toEqual(['a25'])
+})
+
+// #891: Die Karte öffnet mit der gespeicherten Schätzung der Heizperiode, sonst mit den Geräten der letzten.
+const geraete = [{ label: 'Brenner', watts: 120, hoursPerDay: 6, days: null }, { label: 'Warmwasserpumpe', watts: 25.5, hoursPerDay: 2, days: 365 }]
+const leer = { estimate: null, devices: [] }
+
+test('#891: ohne gespeicherte Schätzung und ohne Geräte das leere Formular', () => {
+  expect(operatingPowerFormOf(undefined, ['strom'])).toEqual(emptyOperatingPowerForm())
+  expect(operatingPowerFormOf(leer, ['strom'])).toEqual(emptyOperatingPowerForm())
+})
+
+test('#891: neue Heizperiode: die Geräte der letzten Schätzung, Heiztage und Rechnung leer', () => {
+  expect(operatingPowerFormOf({ estimate: null, devices: geraete }, ['strom'])).toEqual({
+    ...emptyOperatingPowerForm(),
+    devices: [{ label: 'Brenner', watts: '120', hours: '6', days: '' }, { label: 'Warmwasserpumpe', watts: '25,5', hours: '2', days: '365' }],
+  })
+})
+
+test('#891: gebuchte Schätzung: alle Angaben wieder im Formular, die Vorschau rechnet denselben Betrag', () => {
+  const form = operatingPowerFormOf({
+    estimate: { method: 'estimate', generalItemId: 'strom', billKwh: 3000, heatingDays: 220, measuredKwh: null, ownCents: null, basis: null, devices: geraete, deductionId: 'ab' },
+    devices: geraete,
+  }, ['strom'])
+  expect(form).toMatchObject({ mode: 'estimate', generalItemId: 'strom', billKwh: '3.000', heatingDays: '220' })
+  expect(operatingPowerRequest(form, '2025-01')).toMatchObject({ billKwh: 3000, heatingDays: 220, devices: [{ watts: 120, hoursPerDay: 6, days: null }, { watts: 25.5, hoursPerDay: 2, days: 365 }] })
+})
+
+test('#891: selbst geschätzt und gemessen kommen mit Betrag, Grundlage und kWh zurück; die Geräte der letzten Schätzung bleiben', () => {
+  const own = operatingPowerFormOf({
+    estimate: { method: 'own', generalItemId: 'strom', billKwh: null, heatingDays: null, measuredKwh: null, ownCents: 20000, basis: 'Zwischenablesung', devices: [], deductionId: 'ab' },
+    devices: geraete,
+  }, ['strom'])
+  expect(own).toMatchObject({ mode: 'own', ownAmount: '200,00', basis: 'Zwischenablesung', generalItemId: 'strom' })
+  expect(own.devices.map((d) => d.label)).toEqual(['Brenner', 'Warmwasserpumpe'])
+  const measured = operatingPowerFormOf({
+    estimate: { method: 'measured', generalItemId: 'strom', billKwh: 3000, heatingDays: null, measuredKwh: 412.5, ownCents: null, basis: null, devices: [], deductionId: null },
+    devices: [],
+  }, ['strom'])
+  expect(measured).toMatchObject({ mode: 'measured', measuredKwh: '412,5', billKwh: '3.000' })
+})
+
+// Auswahlfelder zeigen den gespeicherten Wert (client/CLAUDE.md): Steht die Stromrechnung nicht mehr in der Auswahl
+// (gelöscht, anderer Zeitraum), bleibt das Feld leer statt still den ersten Eintrag zu zeigen.
+test('#891: eine gespeicherte Stromrechnung, die nicht mehr zur Auswahl steht, bleibt leer', () => {
+  const form = operatingPowerFormOf({
+    estimate: { method: 'own', generalItemId: 'weg', billKwh: null, heatingDays: null, measuredKwh: null, ownCents: 100, basis: 'x', devices: [], deductionId: null },
+    devices: [],
+  }, ['strom'])
+  expect(form.generalItemId).toBe('')
 })

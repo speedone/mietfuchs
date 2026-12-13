@@ -3911,6 +3911,8 @@ export type HeatingPeriodView = {
   // Durchsicht von #243: bereitet die Anlage Warmwasser (R-K6), und erlaubt das Haus eine Vereinbarung nach § 2 (R-K7)?
   centralHotWater: boolean
   agreeable: boolean
+  // #891: die gespeicherte Schätzung des Betriebsstroms dieser Heizperiode und die Geräte zum Vorbelegen.
+  operatingPower?: OperatingPowerEstimateView
 }
 
 // ---------- Brennstofflieferungen (Heizung PR 7, Entwurf 5.4, 8.2) ----------
@@ -4613,6 +4615,26 @@ export type OperatingPower = 'included' | 'deduction'
 // Betriebstage des Geräts (P-K8, etwa die Warmwasserpumpe das ganze Jahr); fehlt die Angabe, gelten die
 // Heiztage.
 export type OperatingPowerDevice = { label: string; watts: number; hoursPerDay: number; days?: number | null }
+
+// #891: Die Schätzung des Betriebsstroms einer Anlage für eine Heizperiode, wie die Karte „Betriebsstrom“ sie zuletzt
+// gebucht hat: der Weg, die Eingaben und die Geräte (nur beim Weg `estimate`, sonst leer). `deductionId` ist der Abzug,
+// den diese Schätzung gebucht hat und den ein erneutes Buchen ändert; `null`, wenn er gelöscht ist oder nicht mehr zu
+// Anlage und Heizperiode passt. Die Eingaben ändern keine Zahl, sie sind die Vorlage fürs Wiederöffnen.
+export type OperatingPowerMethod = 'estimate' | 'measured' | 'own'
+export type OperatingPowerEstimate = {
+  method: OperatingPowerMethod
+  generalItemId: string | null
+  billKwh: number | null
+  heatingDays: number | null
+  measuredKwh: number | null
+  ownCents: number | null
+  basis: string | null
+  devices: OperatingPowerDevice[]
+  deductionId: string | null
+}
+// #891: was die Karte „Betriebsstrom“ einer Heizperiode zum Vorbelegen bekommt: die Schätzung dieser Heizperiode und die
+// Geräte, mit denen sie vorbelegt ist (die dieser Heizperiode, sonst die der zuletzt nach Geräten geschätzten).
+export type OperatingPowerEstimateView = { estimate: OperatingPowerEstimate | null; devices: OperatingPowerDevice[] }
 
 // Was ein Abzug in einer abgeschlossenen Abrechnung den Mietern gebracht hat (P-W3, R2-W2), gelesen am
 // eingefrorenen Stand (`itemTotals`):

@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import OperatingPowerCard from './OperatingPowerCard'
 import { OpenFormScope, hasOpenForm } from '../testing/openForm'
 import { CALENDAR_RULES, periodKey } from '../../../shared/period.ts'
-import type { CostItem } from '../types'
+import type { CostItem, OperatingPowerEstimateView } from '../types'
 
 afterEach(cleanup)
 
@@ -203,4 +203,89 @@ test('#891 Durchsicht: nach dem Entfernen steht der Fokus auf „+ weiteres Ger�
   remove.focus()
   fireEvent.click(remove)
   expect(document.activeElement).toBe(add)
+})
+
+// #891 b und c: Die gebuchte Schätzung öffnet wieder; erneut gebucht ändert sie Betriebsstrom und Abzug.
+const geraete = [{ label: 'Brenner', watts: 120, hoursPerDay: 6, days: null }, { label: 'Umwälzpumpe', watts: 45, hoursPerDay: 24, days: null }]
+const gebucht: OperatingPowerEstimateView = {
+  estimate: { method: 'estimate', generalItemId: 'strom', billKwh: 3000, heatingDays: 220, measuredKwh: null, ownCents: null, basis: null, devices: geraete, deductionId: 'ab' },
+  devices: geraete,
+}
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+test('#891: gebuchte Schätzung: Angaben vorbelegt, kein offenes Formular, „ändern“ schickt den Abzug als `replace`', async () => {
+  const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => json({ replaced: true }))
+  vi.stubGlobal('fetch', fetchMock)
+  const onBooked = vi.fn()
+  try {
+    render(<OpenFormScope><OperatingPowerCard plant={plant} view={{ ...view, operatingPower: gebucht }} rules={CALENDAR_RULES} items={[strom]} onBooked={onBooked} /></OpenFormScope>)
+    expect(hasOpenForm()).toBe(false)
+    expect((screen.getByLabelText(/Stromrechnung des Hauses/) as HTMLSelectElement).value).toBe('strom')
+    expect(screen.getByLabelText(/^Heiztage/)).toHaveProperty('value', '220')
+    expect(screen.getAllByLabelText('Gerät').map((e) => (e as HTMLInputElement).value)).toEqual(['Brenner', 'Umwälzpumpe'])
+    expect(screen.getByText(/ist mit dieser Schätzung gebucht/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText(/^Heiztage/), { target: { value: '200' } })
+    expect(hasOpenForm()).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: /^Betriebsstrom und Abzug auf .* ändern$/ }))
+    await vi.waitFor(() => expect(onBooked).toHaveBeenCalled())
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({ replace: 'ab', heatingDays: 200 })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test('#891: neue Heizperiode: Geräte der letzten Schätzung vorbelegt, Heiztage leer, mit Satz; angelegt wird wie bisher', () => {
+  render(<OpenFormScope><OperatingPowerCard plant={plant} view={{ ...view, operatingPower: { estimate: null, devices: geraete } }} rules={CALENDAR_RULES} items={[strom]} onBooked={vi.fn()} /></OpenFormScope>)
+  expect(hasOpenForm()).toBe(false)
+  expect(screen.getAllByLabelText('Gerät').map((e) => (e as HTMLInputElement).value)).toEqual(['Brenner', 'Umwälzpumpe'])
+  expect(screen.getAllByLabelText(/Leistung \(W\)/).map((e) => (e as HTMLInputElement).value)).toEqual(['120', '45'])
+  expect(screen.getByLabelText(/^Heiztage/)).toHaveProperty('value', '')
+  expect(screen.getByText(/Geräte aus Ihrer letzten Schätzung/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: /Betriebsstrom und Abzug anlegen$/ })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /ändern$/ })).toBeNull()
+})
+
+test('#891: die Rückfrage bietet das Ändern einer vorhandenen Buchung an, wenn der Server eine nennt', async () => {
+  let calls = 0
+  const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => (++calls === 1
+    ? json({ error: 'Für diese Heizperiode oder diese Stromrechnung ist schon gebucht: „X“.', question: 'despiteExisting', replaceable: 'alt-ab' }, 409)
+    : json({ replaced: true })))
+  vi.stubGlobal('fetch', fetchMock)
+  const onBooked = vi.fn()
+  try {
+    render(<OperatingPowerCard plant={plant} view={view} rules={CALENDAR_RULES} items={[strom]} onBooked={onBooked} />)
+    fireEvent.change(screen.getByLabelText(/Stromrechnung des Hauses/), { target: { value: 'strom' } })
+    fireEvent.click(screen.getByLabelText(/Betrag selbst geschätzt/))
+    fireEvent.change(screen.getByLabelText(/geschätzter Betrag/), { target: { value: '83,16' } })
+    fireEvent.change(screen.getByLabelText(/^Grundlage der Schätzung/), { target: { value: 'x' } })
+    fireEvent.click(screen.getByRole('button', { name: /als Betriebsstrom und Abzug anlegen/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Vorhandene Buchung ändern' }))
+    await vi.waitFor(() => expect(onBooked).toHaveBeenCalled())
+    const body = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))
+    expect(body).toMatchObject({ replace: 'alt-ab', ownCents: 8316 })
+    expect(body.despiteExisting).toBeUndefined()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test('#891: in einer gebuchten Heizperiode lässt sich zusätzlich anlegen (etwa nach einem Kesseltausch), ohne `replace`', async () => {
+  const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => json({}, 201))
+  vi.stubGlobal('fetch', fetchMock)
+  try {
+    render(<OperatingPowerCard plant={plant} view={{ ...view, operatingPower: gebucht }} rules={CALENDAR_RULES} items={[strom]} onBooked={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Als weitere Buchung anlegen' }))
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)).replace).toBeUndefined()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test('#891: in einer abgeschlossenen Heizperiode stehen die gespeicherten Angaben gesperrt da', () => {
+  render(<OperatingPowerCard plant={plant} view={{ ...view, closed: true, operatingPower: gebucht }} rules={CALENDAR_RULES} items={[strom]} onBooked={vi.fn()} />)
+  expect(screen.getByLabelText(/^Heiztage/)).toHaveProperty('value', '220')
+  expect(screen.getByLabelText(/^Heiztage/)).toHaveProperty('disabled', true)
+  expect(screen.getByRole('button', { name: /ändern$/ })).toHaveProperty('disabled', true)
+  expect(screen.queryByRole('button', { name: 'Als weitere Buchung anlegen' })).toBeNull()
 })

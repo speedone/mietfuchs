@@ -322,6 +322,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   // Notiz an der Kostenposition (Discussion #703): eine Spalte ohne Bedingung.
   '0137_notiz_kostenposition': '9af8c7c703fac35cf3bb0c268b10b29b66913108477d1bfcf17cd0516d8eb3d1',
   '0138_mieternummer': '799f4ee7f009117682e5ed26df35c15812832c3d1700402a22e25c4a6f32abdb',
+  // Schätzung des Betriebsstroms an der Heizanlage (#891): zwei neue Tabellen mit Bedingungen, keine Datenanweisung.
+  '0139_betriebsstrom_schaetzung': 'b0801ff72fbd3b4943ecf2208112d1830b72b989e4a6b920eb38fbf138d980e0',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

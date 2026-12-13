@@ -13,6 +13,7 @@
 // Heizkostenabrechnung (`self`).
 //
 // Diese Datei importiert aus repository.ts und read.ts, nie umgekehrt.
+import { operatingPowerViewsOf } from './operatingPower.ts'
 import { lineRowsOf } from './selfLine.ts'
 import { billingEnergy } from '../../../shared/heatDelivery.ts'
 import { selfActive, selfFromOf } from '../heating.ts'
@@ -78,7 +79,10 @@ export async function heatingPeriodViews(db: Database, plantId: string, periodPa
   const hs = [...heatingPeriodsEndingIn(ctx.plantRules, p), ...(current ? [current] : [])]
   const statements = (await readCo2Statements(db)).filter((s) => s.plantId === plantId)
   const rows = await db.select().from(heatingPeriods).where(eq(heatingPeriods.plantId, plantId))
-  const items = (await readCostItems(db)).filter((c) => c.heatingPlantId === plantId && c.category === HEATING_CATEGORY)
+  const allItems = await readCostItems(db)
+  const items = allItems.filter((c) => c.heatingPlantId === plantId && c.category === HEATING_CATEGORY)
+  // #891: die gespeicherte Schätzung des Betriebsstroms je Heizperiode, für die Karte „Betriebsstrom“.
+  const operatingPowerOf = await operatingPowerViewsOf(db, ctx.plant, ctx.objectRules, allItems)
   // Der Vorrat (Heizung PR 8) nur bei Heizöl, Flüssiggas, Pellets, Holz und Kohle; seit Heizung PR 10
   // auch bei der eigenen Heizkostenabrechnung (Entwurf 8.2).
   const stockData = isStockEnergy(billingEnergy(ctx.plant)) ? await readStock(db) : null
@@ -176,6 +180,7 @@ export async function heatingPeriodViews(db: Database, plantId: string, periodPa
       // Karte nicht nach dem Umfang) und ob das Haus eine Vereinbarung nach § 2 zulässt.
       centralHotWater: hotWaterOf(ctx.plant, String(h.key)) !== 'none',
       agreeable,
+      operatingPower: operatingPowerOf(h),
       ownRules: {
         exemption: row?.exemption ?? null, exemptionScope: row?.exemptionScope ?? null, exemptionBillingAgreed: row?.exemptionBillingAgreed ?? null,
         agreedOtherwise: row?.agreedOtherwise ?? null, monthlyInfoElsewhere: row?.monthlyInfoElsewhere ?? null, consumerContract: row?.consumerContract ?? null,

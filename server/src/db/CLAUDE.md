@@ -132,6 +132,13 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   `serviceEnclosed` aufnimmt (Angaben nicht eingetragen, die Abrechnung des Messdienstes liegt bei). Zwei Tabellen in einem Schritt; die Regel „neue Spalte und Bedingung nie in einem Schritt“
   gilt je Tabelle. Keine Datenanweisung; db.json und ältere Backups kommen ohne Angabe an. Beschreibung in
   docs/heizung.md unter „CO₂ beim Messdienst“.
+- **Schätzung des Betriebsstroms** (#891): Schritt 0139 legt `operating_power_estimates` (eindeutig je `plant_id` und
+  `period`, CASCADE mit der Anlage, `general_item_id` und `deduction_id` SET NULL auf `cost_items`) und
+  `operating_power_devices` (je Schätzung und `position`, CASCADE; Leistung über 0, Laufzeit bis 24 Stunden, Tage 1 bis
+  366 oder leer) an, zwei neue Tabellen mit Bedingungen in einem Schritt. Keine Datenanweisung, keine Spalte an
+  bestehenden Tabellen: Nichts am Bestand, an der Verschmelzung oder an den Rechnungen ändert sich; db.json und ältere
+  Backups kommen ohne Schätzung an (die Karte öffnet dann wie bisher leer). Gelesen und geschrieben nur in
+  db/operatingPower.ts; Beschreibung in docs/heizung.md unter „Betriebsstrom der Heizung“.
 - **Löschverhalten**: Eine Wohnung kaskadiert auf Mietverhältnisse, Zähler, Ablesungen, Zahlungen,
   Anteile, Teilnehmer, Einzel- und Eigenbeträge, Pauschalen, `unit_no_connection`.
   `cost_item_contract` (#258) fällt mit der Kostenposition und mit dem Mietverhältnis weg.

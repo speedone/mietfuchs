@@ -301,7 +301,8 @@ export default function Heizkosten({ units, tenancies, onTenanciesChanged, onOpe
                   <HotWaterCard key={`hw:${v.period}:${JSON.stringify(v.hotWater)}:${plant.heatGeneration ?? ''}`} view={v} plant={plant} onSaved={() => void load()} />
                 )}
                 <FuelCard plant={plant} view={v} deliveries={ownedBy(data?.deliveries[plant.id] ?? [], v)} allDeliveries={data?.deliveries[plant.id] ?? []} allItems={data?.items ?? []} units={units} findings={data?.findings[`${plant.id}:${v.period}`] ?? {}} onSaved={() => void load()} onOpenAiSettings={onOpenAiSettings} />
-                <OperatingPowerCard plant={plant} view={v} rules={period.rules} items={data?.items ?? []} onBooked={() => void load()} />
+                {/* #891: neuer Schlüssel nach dem Buchen, damit die Karte mit der gespeicherten Schätzung neu öffnet. */}
+                <OperatingPowerCard key={`op:${v.period}:${JSON.stringify(v.operatingPower ?? null)}`} plant={plant} view={v} rules={period.rules} items={data?.items ?? []} onBooked={() => void load()} />
                 {showsStockCard(plant, v) && <StockCard key={`stock:${v.period}:${JSON.stringify(v.stock?.row ?? null)}`} view={v} co2Fields={asksCo2Facts(plant)} energy={billingEnergy(plant)} vat={!!property && hasVatTenancyIn(tenancies, units, property.id)(v.from, v.to)} onSaved={() => void load()} />}
                 {v.from >= first && asksCo2Facts(plant) && <Co2FactsCard plant={plant} view={v} servedAreaM2={servedArea(plant)} onSaved={() => void load()} />}
                 {plant.method !== 'self' && sheetCard(plant, v)}
