@@ -138,3 +138,13 @@ test('Nachprüfung S4: Erinnerung zur Nachzahlung 5,00 aus netto 10,00 und Steue
   const big = plain(view({ dueCents: 500, dueVatCents: 800, openCents: 500, payments: [] }).paragraphs[0] ?? '')
   expect(big).toContain('(Guthaben netto 3,00 €, Nachzahlung Umsatzsteuer 8,00 €)')
 })
+
+test('#964: Zahlungserinnerung an die Anschrift der Wohnung, wenn der Mieter keine eigene hat', () => {
+  const v = reminderView({
+    claim: claim(), tenancy: { tenantName: 'Jonas Hartmann' }, unit: { address: 'Lindenweg 12a' },
+    property: { name: 'Lindenweg 12', address: 'Lindenweg 12, 12345 Musterstadt' },
+    landlord: { landlordName: 'Klaus Wegener', landlordAddress: '', landlordContact: '', iban: '' }, today: '2026-05-15', payBy: '2026-05-29',
+  })
+  expect(v.head.recipient).toEqual(['Jonas Hartmann', 'Lindenweg 12a', '12345 Musterstadt'])
+  expect(plain(v.subject)).toBe('Zahlungserinnerung: Nachzahlung aus der Abrechnung 2025\nEG rechts, Lindenweg 12a, 12345 Musterstadt')
+})

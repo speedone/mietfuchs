@@ -8,7 +8,7 @@ import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, METER_TYPE_LABELS, UNIT_USA
 import { everRented } from '../../../shared/unitUsage.ts'
 import { CARETAKER_TASKS } from '../../../shared/caretaker.ts'
 import { capital, nominative, unitWordAt, type UnitWord } from '../unitWord'
-import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, kindChangeField, unitKindOptions, areaLabelOf, personsAsked, usesSelf, connectionSummary, connectionTypes, setConnected, DELETE_UNDO, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, type UnitField, type UnitForm } from '../unitForm'
+import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, kindChangeField, unitKindOptions, areaLabelOf, personsAsked, usesSelf, connectionSummary, connectionTypes, setConnected, DELETE_UNDO, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, UNIT_ADDRESS_HINT, type UnitField, type UnitForm } from '../unitForm'
 import { api, ApiError, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { coversWaterNote } from '../heatingPeriodForm'
 import { parkingBody, parkingFormOf, parkingHints, parkingNoneHint, parkingOptions, type ParkingForm } from '../parkingForm'
@@ -132,7 +132,7 @@ const formUnitWord = (units: readonly Unit[], f: Pick<UnitForm, 'kind' | 'kindCh
 const newUnitTitle = (w: UnitWord): string => `${{ f: 'Neue', m: 'Neuer', n: 'Neues' }[w.gender]} ${w.noun}`
 
 // Was die Meldung „inzwischen an anderer Stelle geändert“ an der Wohnung beim Namen nennt (staleRecord.ts).
-const UNIT_STALE_FIELDS: StaleFields = { name: 'Name', areaM2: 'Wohnfläche', rooms: 'Zimmer', floor: 'Etage', propertyId: 'Objekt', kind: 'Art der Einheit' }
+const UNIT_STALE_FIELDS: StaleFields = { name: 'Name', areaM2: 'Wohnfläche', rooms: 'Zimmer', floor: 'Etage', address: 'Anschrift des Eingangs', propertyId: 'Objekt', kind: 'Art der Einheit' }
 
 // Form der Sicherheit (#228) als Auswahl: jeder Wert, den das Formular halten kann, steht in der Liste.
 const DEPOSIT_FORM_OPTIONS: readonly { value: DepositForm | ''; label: string }[] = [
@@ -1564,6 +1564,11 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
             )}
             <Field label="Etage" width="m">
               <input value={unitForm.floor} onChange={(e) => setUnitForm({ ...unitForm, floor: e.target.value })} placeholder="z. B. 1. OG" />
+            </Field>
+            {/* #964: eigene Hausnummer des Eingangs; leer gilt die Anschrift des Objekts. */}
+            <Field label={<Term id="unitAddress">Anschrift des Eingangs</Term>} width="l"
+              hint={UNIT_ADDRESS_HINT}>
+              <input value={unitForm.address} onChange={(e) => setUnitForm({ ...unitForm, address: e.target.value })} placeholder={property?.address.trim() ? `leer: ${property.address.trim()}` : 'z. B. Lindenweg 12a'} />
             </Field>
             {/* Objekt einer Wohnung (#180): ab zwei Objekten; der Wechsel fragt beim Speichern nach. */}
             {propertyChoices.length > 0 && (

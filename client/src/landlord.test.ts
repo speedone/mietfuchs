@@ -147,3 +147,17 @@ test('Cockpit: alle betroffenen Mieter einer Abrechnung, beim Namen', () => {
   expect(addressCheckDetail(closed)).toContain('Die Anschrift von Dora lautet heute anders als beim Abschluss')
   expect(addressFindings({ statements, letters, closed: { sentAt: '2026-02-01' } }, tenancies, haus, '2026-03-01')).toEqual([])
 })
+
+// #964: Ohne eigene Anschrift geht der Brief an die Anschrift der Wohnung. Ein Stand, der noch die des Objekts trägt, ist
+// dann „geändert“; eingefroren vor #415 (Wohnung als Zeile) und nach dem Auszug bleibt „former“.
+test('Anschrift der Wohnung: geprüft wird gegen sie, nicht gegen die des Objekts', () => {
+  const unit = { id: 'u', address: 'Lindenweg 12a' }
+  const atUnit = recipientLines('Anna', null, { address: 'Lindenweg 12a, 12345 Musterstadt' })
+  expect(addressCheck(st, { end: null }, atUnit, haus, '2026-03-01', null, unit)).toBeNull()
+  expect(addressCheck(st, { end: null }, recipientLines('Anna', null, haus), haus, '2026-03-01', null, unit)).toBe('outdated')
+  expect(addressCheck(st, { end: '2025-06-30' }, null, haus, '2026-03-01', null, unit)).toBe('former')
+  expect(addressCheck(st, { end: '2025-06-30' }, ['Anna', 'EG', 'Lindenweg 12', '12345 Musterstadt'], haus, '2026-03-01', null, unit)).toBe('former')
+  const found = addressFindings({ statements: [{ tenancyId: 't', tenantName: 'Anna', unitName: 'EG' }], letters: { t: { recipient: recipientLines('Anna', null, haus) } } },
+    [{ id: 't', unitId: 'u', end: null }], haus, '2026-03-01', [unit])
+  expect(found.map((f) => f.check)).toEqual(['outdated'])
+})

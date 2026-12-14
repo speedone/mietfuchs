@@ -905,7 +905,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       {letterFor && ledger && (() => {
         const t = tenancies.find((x) => x.id === letterFor.tenancyId)
         return t ? (
-          <RentLetterDrawer key={`${letterFor.tenancyId}-${letterFor.start}`} tenancy={t} year={ledger.year} property={property ?? null} start={letterFor.start}
+          <RentLetterDrawer key={`${letterFor.tenancyId}-${letterFor.start}`} tenancy={t} year={ledger.year} property={property ?? null} unit={units.find((u) => u.id === t.unitId) ?? null} start={letterFor.start}
             claims={claims ? claimsForYear(claims.claims, ledger.year, Number(localToday().slice(0, 4))) : []} qrDefault={settings?.printPaymentQr === true}
             landlord={effectiveLandlord(property ?? null, settings ?? { landlordName: '', iban: '', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' })}
             onClose={() => setLetterFor(null)} />
@@ -915,7 +915,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       {reminder && (() => {
         const t = tenancies.find((x) => x.id === reminder.tenancyId)
         return t ? (
-          <SettlementReminderDrawer claim={reminder} tenancy={t} property={property ?? null} onClose={() => setReminder(null)}
+          <SettlementReminderDrawer claim={reminder} tenancy={t} property={property ?? null} unit={units.find((u) => u.id === t.unitId) ?? null} onClose={() => setReminder(null)}
             landlord={effectiveLandlord(property ?? null, settings ?? { landlordName: '', iban: '', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' })} />
         ) : null
       })()}

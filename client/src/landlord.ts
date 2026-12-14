@@ -6,7 +6,7 @@ export { effectiveLandlord } from '../../shared/landlord.ts'
 // Kopfzeile (Rücksendeangabe) und Anschrift des Mieters stehen in shared/landlord.ts, weil der Server sie ins
 // Anschreiben einsetzt und mit ihm einfriert (#415).
 export { footerLine, formerRecipientLines, letterhead, recipientLines, returnLine } from '../../shared/landlord.ts'
-import { formerRecipientLines, recipientLines } from '../../shared/landlord.ts'
+import { formerRecipientLines, premisesOf, recipientLines } from '../../shared/landlord.ts'
 import { andList } from '../../shared/wording.ts'
 import type { Property } from './types'
 
@@ -50,12 +50,15 @@ export function addressCheck(
   property: Pick<Property, 'address'> | null | undefined,
   today: string,
   sentAt: string | null | undefined,
+  // #964: die Wohnung; ihre Anschrift geht der des Objekts vor (`premisesOf`). Der Druck vor #415 trug die des Objekts.
+  unit?: { address?: string | null } | null,
 ): AddressCheck {
   if (sentAt || !tenancy) return null
+  const premises = premisesOf(unit, property)
   // Bis zum Druck nach #415 stand die Wohnung als eigene Zeile in der Anschrift; so eingefroren ist es dieselbe Anschrift.
   const same = (a: readonly string[], t: RecipientTenancy | null) =>
-    sameLines(a, recipientLines(st.tenantName, t, property)) || sameLines(a, formerRecipientLines(st.tenantName, st.unitName, t, property))
-  const shown = printed ?? recipientLines(st.tenantName, tenancy, property)
+    sameLines(a, recipientLines(st.tenantName, t, premises)) || sameLines(a, formerRecipientLines(st.tenantName, st.unitName, t, property))
+  const shown = printed ?? recipientLines(st.tenantName, tenancy, premises)
   if (!same(shown, tenancy)) return 'outdated'
   const movedOut = !!tenancy.end && tenancy.end < today
   return movedOut && same(shown, null) ? 'former' : null
@@ -84,13 +87,16 @@ export function addressNotice(check: Exclude<AddressCheck, null>, tenantName: st
 // Abrechnung ohne Anschreiben druckt die Anschrift von heute.
 export function addressFindings(
   s: { statements: readonly { tenancyId: string, tenantName: string, unitName: string }[], letters?: Record<string, { recipient?: string[] }>, closed?: { sentAt?: string | null } | null },
-  tenancies: readonly ({ id: string } & RecipientTenancy)[],
+  tenancies: readonly ({ id: string, unitId?: string } & RecipientTenancy)[],
   property: Pick<Property, 'address'> | null | undefined,
   today: string,
+  units: readonly { id: string, address?: string | null }[] = [],
 ): { tenancyId: string, tenantName: string, check: Exclude<AddressCheck, null> }[] {
   const out: { tenancyId: string, tenantName: string, check: Exclude<AddressCheck, null> }[] = []
   for (const st of s.statements) {
-    const check = addressCheck(st, tenancies.find((t) => t.id === st.tenancyId), s.letters?.[st.tenancyId]?.recipient, property, today, s.closed?.sentAt)
+    const tenancy = tenancies.find((t) => t.id === st.tenancyId)
+    const unit = units.find((u) => u.id === tenancy?.unitId)
+    const check = addressCheck(st, tenancy, s.letters?.[st.tenancyId]?.recipient, property, today, s.closed?.sentAt, unit)
     if (check) out.push({ tenancyId: st.tenancyId, tenantName: st.tenantName, check })
   }
   return out

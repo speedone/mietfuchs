@@ -31,13 +31,15 @@ export type UnitForm = {
   // Die Wohnung, in der diese Einheit als Zimmer liegt (#573); leer heißt keine.
   parentUnitId: string
   floor: string
+  // #964: Anschrift des Eingangs, leer heißt die des Objekts
+  address: string
   notes: string
   // Das Objekt der Wohnung (#180); leer bei einer neuen, die die Route im gewählten Objekt anlegt.
   propertyId: string
 }
 
 export const EMPTY_UNIT_FORM: UnitForm = {
-  name: '', areaM2: '', usage: 'vermietet', selfPersons: '', mea: '', noConnection: [], usageChanges: [], kind: '', kindChanges: [], rooms: '', parentUnitId: '', floor: '', notes: '', propertyId: '',
+  name: '', areaM2: '', usage: 'vermietet', selfPersons: '', mea: '', noConnection: [], usageChanges: [], kind: '', kindChanges: [], rooms: '', parentUnitId: '', floor: '', address: '', notes: '', propertyId: '',
 }
 
 const numStr = (n: number | undefined | null) => (n != null ? String(n).replace('.', ',') : '')
@@ -57,6 +59,7 @@ export function unitToForm(u: Unit): UnitForm {
     rooms: numStr(u.rooms),
     parentUnitId: u.parentUnitId ?? '',
     floor: u.floor ?? '',
+    address: u.address ?? '',
     notes: u.notes ?? '',
     propertyId: u.propertyId,
   }
@@ -172,6 +175,7 @@ export function buildUnitBody(form: UnitForm, savedPropertyId?: string): UnitBui
       rooms,
       parentUnitId: form.parentUnitId || null,
       floor: form.floor.trim() || null,
+      address: form.address.trim() || null,
       notes: form.notes.trim() || null,
       // Nur beim Bearbeiten und nur ein anderes Objekt (#180): Es verschiebt die Wohnung, der Server prüft, ob das geht.
       ...(form.id && form.propertyId && savedPropertyId !== undefined && form.propertyId !== savedPropertyId ? { propertyId: form.propertyId } : {}),
@@ -442,3 +446,7 @@ export function connectionSummary(noConnection: MeterType[]): string {
   if (sorted.includes('sonstig')) parts.push('ohne Anschluss für Sonstiges')
   return parts.join(', ')
 }
+
+// #964: Hinweis am Feld „Anschrift des Eingangs“. Postleitzahl und Ort ergänzt Mietfuchs aus der Anschrift des Objekts
+// (`unitAddress` in shared/landlord.ts).
+export const UNIT_ADDRESS_HINT = 'Nur nötig, wenn das Objekt mehrere Hausnummern hat, etwa „Lindenweg 12a“; Postleitzahl und Ort ergänzt Mietfuchs aus dem Objekt. Briefe an Mieter ohne eigene Anschrift für den Schriftverkehr gehen dorthin, und die Müllmeldung zählt je Eingang.'

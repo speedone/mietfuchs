@@ -330,7 +330,7 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
   // (gelb), denn erledigen lässt er sich mit einer Angabe am Mietverhältnis. Dieselbe Prüfung steht je Mieter auf der
   // Seite Abrechnung (addressCheck); hier steht sie nur einmal, nicht als Hinweis der Berechnung, denn die kennt keine
   // Kontaktdaten.
-  const addresses = addressFindings(settlement, tenancies, property, today)
+  const addresses = addressFindings(settlement, tenancies, property, today, units)
   if (addresses.length > 0) {
     const only = addresses.length === 1 && addresses[0]?.check === 'former' ? addresses[0] : null
     const allFormer = addresses.every((a) => a.check === 'former')

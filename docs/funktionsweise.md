@@ -19,7 +19,15 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Wartefrist und Kappungsgrenze mit (Wohnung und Stellplatz sind ein Mietverhältnis, BGH VIII ZR 249/23). Unter den
    Wohnungen zeigt **„Belegung ansehen“** (bei mehreren Objekten auch „Belegung aller Objekte ansehen“), welche Einheiten
    heute frei oder vermietet sind und seit oder ab wann, mit Filter nach Art und „Nur freie Einheiten“, und je Einheit
-   aufklappbar alle Mieter mit Zeitraum und Kaltmiete. „Notiz lesen“ in der Zeile öffnet die Notiz zum Mietverhältnis
+   aufklappbar alle Mieter mit Zeitraum und Kaltmiete. Daneben öffnet **„Müllmeldung …“** die Liste, die viele Gemeinden
+   für die Abfallgebühr verlangen: je Wohnung und Monat eines Jahres die Personen, Summe je Eingang und für das Objekt,
+   zum Drucken (A4 quer) und als CSV-Datei. Gezählt wird an einem Tag je Monat (Vorgabe der Monatserste, etwa der 15.
+   wählbar), die Personen kommen aus der Personenstaffel der Mietverhältnisse, eine freie Wohnung steht mit 0 und „frei“
+   da, ein ganz leerer Eingang ist je Monat vermerkt. Selbst genutzte Wohnungen zählen mit ihren Personen, abschaltbar.
+   Hat ein Objekt mehrere Hausnummern, trägst du an der Wohnung die **„Anschrift des Eingangs“** ein (etwa
+   „Lindenweg 12a“; Postleitzahl und Ort kommen aus dem Objekt). Leer gilt die Anschrift des Objekts wie bisher. Sie
+   gruppiert die Müllmeldung und ist die Anschrift der Briefe an Mieter ohne eigene Anschrift für den Schriftverkehr
+   (Abrechnung, Rechnung, Kaution, Mietkonto, Mieterhöhung). „Notiz lesen“ in der Zeile öffnet die Notiz zum Mietverhältnis
    ohne Formular, ebenso bei einer Notiz in den Unterlagen; „Bearbeiten“ führt ins Formular. Eine eigene
    **Mieternummer** (wahlfrei, nach deinem Muster) steht unter dem Namen, die Suche der Unterlagen findet darüber
    Mietverhältnis und Dokumente; dieselbe Nummer an einem zweiten Mietverhältnis sagt das Feld an. Personenzahl, Vorauszahlung, Kaltmiete und Pauschale werden als

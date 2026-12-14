@@ -64,3 +64,9 @@ test('Hinweis zum Einbehalt: entschieden für eine Kaution in Geld, für Sparbuc
   expect(DEPOSIT_RELEASE_HOLD_HINT).toMatch(/für eine Kaution in Geld entschieden/)
   expect(DEPOSIT_RELEASE_HOLD_HINT).toMatch(/ebenso für Sparbuch und Bürgschaft gilt, nimmt Mietfuchs an/)
 })
+
+test('#964: Anschrift der Wohnung vor der des Objekts', () => {
+  const v = depositReleaseView({ tenancy: { ...TENANCY, correspondenceAddress: undefined }, form: 'pledged', unitName: 'EG links', unit: { address: 'Lindenweg 12a' }, property: PROPERTY, landlord: LANDLORD, today: '2026-01-15' })
+  expect(v.head.recipient).toEqual(['Erika Mustermann', 'Lindenweg 12a', '12345 Musterstadt'])
+  expect(v.subject).toBe('Kaution: Freigabe des verpfändeten Sparbuchs\nEG links, Lindenweg 12a, 12345 Musterstadt')
+})

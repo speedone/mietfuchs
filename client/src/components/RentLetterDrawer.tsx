@@ -27,10 +27,12 @@ const kindOptions = (year: number): { value: Kind; label: string }[] => [
   { value: 'reminder', label: 'Zahlungserinnerung' },
 ]
 
-export default function RentLetterDrawer({ tenancy, year, property, landlord, qrDefault, claims, start = 'statement', onClose }: {
+export default function RentLetterDrawer({ tenancy, year, property, unit = null, landlord, qrDefault, claims, start = 'statement', onClose }: {
   tenancy: Pick<Tenancy, 'id' | 'tenantName' | 'correspondenceAddress' | 'letterSalutation' | 'end'>
   year: number
   property: Pick<Property, 'id' | 'name' | 'address'> | null
+  // #964: die Wohnung des Mietverhältnisses, für die Briefanschrift ohne abweichende Anschrift
+  unit?: { address?: string | null } | null
   landlord: EffectiveLandlord
   // Vorbelegung des QR-Codes: die Druckeinstellung der Abrechnung; hier gilt das Häkchen nur für diesen Druck.
   qrDefault: boolean
@@ -71,8 +73,8 @@ export default function RentLetterDrawer({ tenancy, year, property, landlord, qr
   const ownClaims = claims.filter((c) => c.tenancyId === tenancy.id)
   const letter: RentLetterView | null = view === null ? null
     : choice.kind === 'statement'
-      ? { kind: 'statement', letter: rentStatementLetter({ tenancy, property, landlord, view, today, claims: ownClaims }) }
-      : { kind: 'reminder', letter: rentReminderLetter({ tenancy, property, landlord, view, today, payBy: problem === null ? choice.payBy : defaultPayBy(today), extra: choice.extra, qr: choice.qr && qrReason === null }) }
+      ? { kind: 'statement', letter: rentStatementLetter({ tenancy, property, unit, landlord, view, today, claims: ownClaims }) }
+      : { kind: 'reminder', letter: rentReminderLetter({ tenancy, property, unit, landlord, view, today, payBy: problem === null ? choice.payBy : defaultPayBy(today), extra: choice.extra, qr: choice.qr && qrReason === null }) }
   const unitName = view?.statement.unitName ?? ''
   const former = formerAddressText(tenancy, unitName, today)
   const openClaim = ownClaims.find(remindable)

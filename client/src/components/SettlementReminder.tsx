@@ -79,10 +79,12 @@ function ReminderPrint({ title, view, propertyId, onDone }: { title: string; vie
   )
 }
 
-export default function SettlementReminderDrawer({ claim, tenancy, property, landlord, onClose }: {
+export default function SettlementReminderDrawer({ claim, tenancy, property, unit = null, landlord, onClose }: {
   claim: SettlementClaim
   tenancy: Pick<Tenancy, 'tenantName' | 'correspondenceAddress' | 'letterSalutation' | 'end'>
   property: (Pick<Property, 'id' | 'name' | 'address'>) | null
+  // #964: die Wohnung des Mietverhältnisses, für die Briefanschrift ohne abweichende Anschrift
+  unit?: { address?: string | null } | null
   landlord: EffectiveLandlord
   onClose: () => void
 }) {
@@ -100,7 +102,7 @@ export default function SettlementReminderDrawer({ claim, tenancy, property, lan
     return () => { alive = false }
   }, [propertyId])
   const problem = payByProblem(payBy, today)
-  const view = reminderView({ claim, tenancy, property, landlord, today, payBy: problem === null ? payBy : defaultPayBy(today) })
+  const view = reminderView({ claim, tenancy, property, unit, landlord, today, payBy: problem === null ? payBy : defaultPayBy(today) })
   const linesNote = browserLinesNote(pageEdges())
   function print() {
     if (problem !== null) {

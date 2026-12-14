@@ -1242,6 +1242,18 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   `checkSentAt`): nicht vor dem Ende des Zeitraums, nicht nach heute (mit einem Tag Spielraum, weil die Oberfläche in
   der Zeitzone des Browsers rechnet), sonst 400 mit Satz; ein gespeichertes unplausibles bleibt lesbar, unverändert
   annehmbar und leerbar. Die Oberfläche fragt vor jeder Änderung eines gespeicherten Datums, ein Verlauf wird nicht geführt.
+- **`GET /api/waste-report`** (#964, [wasteReport.ts](wasteReport.ts), Typen in shared/wasteReport.ts): die Müllmeldung
+  eines Objekts (`?property=`) für `year=` (vierstellig); `day=` Zähltag 1 bis 31 (Vorgabe 1, in kürzeren Monaten der
+  letzte Tag), `self=0` zählt selbst genutzte Wohnungen nicht, `format=csv` die Datei (BOM, `;`, CRLF, je Eingang eine
+  Zeile „Summe Eingang“, am Ende „Summe gesamt“). Regeln im Kopf von wasteReport.ts: Personen aus `personHistory` am
+  Zähltag, frei 0 mit Status `vacant`, selbst genutzt `selfPersons` (`self`/`selfExcluded`), Nicht-Wohnungen
+  `notDwelling` (ganzjährig: weggelassen), Zimmer unter der Anschrift ihrer Wohnung, die Wohnung mit Zimmern selbst nicht.
+  Gruppiert nach `unitAddress` (shared/landlord.ts), nie nach der Anschrift für den Schriftverkehr.
+  **Anschrift im Brief** (#964): Empfänger ohne eigene Anschrift für den Schriftverkehr und Mietobjekt im Kopf nehmen
+  `premisesOf`/`unitAddress` (shared/landlord.ts: die eigene Anschrift der Wohnung, ohne Postleitzahl ergänzt um Postleitzahl
+  und Ort des Objekts, sonst die des Objekts; ein Zimmer die seiner Wohnung) in shared/letter.ts, invoice.ts,
+  rentIncreaseSave.ts, rentComparables.ts und den Briefen des Clients. Eingefrorene Anschreiben bleiben; vor #415
+  abgeschlossene drucken die Anschrift des Objekts (`formerRecipientLines`). Das CO₂-Blatt bleibt beim Objekt.
 - **`GET /api/settlement-overview`** (#773, [tenantOverview.ts](tenantOverview.ts), Typen in shared/tenantOverview.ts): die Übersicht
   „Ergebnis je Mieter“, je Mietverhältnis das Ergebnis, die Vorauszahlung vor und die nach der Anpassung laut Brief.
   `scope=property` mit `?property=` und `period=`, oder `scope=all` mit `year=` (ohne `?property=`, wie `/api/tax/overview`:

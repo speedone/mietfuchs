@@ -579,3 +579,11 @@ describe('#881: Durchsicht der Einheit nach Art', () => {
     expect(problems({ kind: 'lager', areaM2: '0' }).find((p) => p.field === 'name')?.text).toBe('Lager: Geben Sie einen Namen ein, etwa „Keller 2“.')
   })
 })
+
+test('#964: Anschrift des Eingangs: aus dem Bestand ins Formular, getrimmt in den Rumpf, leer heißt die des Objekts (null)', () => {
+  const f = unitToForm({ id: 'u1', propertyId: 'objekt-1', name: 'W', areaM2: 80, participates: true, address: 'Lindenweg 12a' })
+  expect(f.address).toBe('Lindenweg 12a')
+  expect(EMPTY_UNIT_FORM.address).toBe('')
+  expect(body({ ...EMPTY_UNIT_FORM, name: 'W', areaM2: '80', address: '  Lindenweg 12a ' }).address).toBe('Lindenweg 12a')
+  expect(body({ ...EMPTY_UNIT_FORM, name: 'W', areaM2: '80', address: '  ' }).address).toBeNull()
+})

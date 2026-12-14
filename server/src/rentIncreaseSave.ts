@@ -17,7 +17,7 @@ import type {
   AnnouncedPrepayment, Property, RentEntry, RentIncrease, RentIncreaseBasis, RentIncreaseDecision, RentIncreaseLetterInput, RentIncreasePlan, RentLetterBlock,
   RentIncreaseRequest, RentIncreaseView, Settings, Tenancy, Unit,
 } from '../../shared/types.ts'
-import { effectiveLandlord, footerLine, recipientLines, returnLine } from '../../shared/landlord.ts'
+import { effectiveLandlord, footerLine, premisesOf, recipientLines, returnLine, unitAddress } from '../../shared/landlord.ts'
 import { salutationOf } from '../../shared/letter.ts'
 import { mergeRentLetterTexts } from '../../shared/rentLetterTexts.ts'
 import { rateAtMonth } from '../../shared/monthRate.ts'
@@ -62,7 +62,7 @@ export type BasisInput = {
   plan: RentIncreasePlan
   letter: RentIncreaseLetterInput
   tenancy: Tenancy
-  unit: Pick<Unit, 'name' | 'areaM2'>
+  unit: Pick<Unit, 'name' | 'areaM2'> & Partial<Pick<Unit, 'address'>>
   property: Property | null
   settings: Pick<Settings, 'landlordName' | 'iban' | 'paymentDeadlineDays' | 'landlordAddress' | 'landlordContact'>
   // #793: die freien Texte, Vorgabe, Vorlagen und eigene übereinander (`mergeRentLetterTexts`); ohne Angabe die Vorgaben
@@ -121,9 +121,10 @@ export function buildBasis(i: BasisInput): RentIncreaseBasis {
     letter: i.letter,
     rentCap: plan.kind === 'comparison' ? { answer: capAnswer, answeredOn: i.today } : null,
     sender: { name: landlord.landlordName.trim(), address: landlord.landlordAddress, contact: landlord.landlordContact, returnLine: returnLine(landlord, property), footer: footerLine(landlord) },
-    recipient: recipientLines(i.letter.recipientName, t, property),
+    // #964: abweichende Anschrift am Mietverhältnis, sonst die der Wohnung, sonst die des Objekts
+    recipient: recipientLines(i.letter.recipientName, t, premisesOf(i.unit, property)),
     salutation: salutationOf(i.letter.recipientName, t.letterSalutation),
-    premises: { propertyName: property?.name ?? '', address: (property?.address ?? '').trim(), unitName: i.unit.name, areaM2: i.unit.areaM2 },
+    premises: { propertyName: property?.name ?? '', address: unitAddress(i.unit, property), unitName: i.unit.name, areaM2: i.unit.areaM2 },
     inclusive: t.costModel === 'inclusive' || t.heatingModel === 'inclusive',
     prepayments: {
       operatingCents: rateAtMonth(t.prepayments, month), heatingCents: rateAtMonth(t.heatingPrepayments ?? [], month), flatRateCents: rateAtMonth(t.flatRates ?? [], month),

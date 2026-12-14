@@ -1002,6 +1002,13 @@
       "when": 1797175882087,
       "tag": "0142_anpassung_vorgaben",
       "breakpoints": true
+    },
+    {
+      "idx": 143,
+      "version": "6",
+      "when": 1797222505041,
+      "tag": "0143_anschrift_wohnung",
+      "breakpoints": true
     }
   ]
 }

@@ -25,6 +25,7 @@ import { useSaving } from '../useSaving'
 import DraftActions from '../components/DraftActions'
 import { FieldMessage } from '../components/Field'
 import { effectiveLandlord, footerLine, formerRecipientLines, letterhead, addressCheck, addressFieldWarning, addressNotice, recipientLines, returnLine } from '../landlord'
+import { premisesOf } from '../../../shared/landlord.ts'
 import { localToday } from '../periodForm'
 import { landlordReasonText } from '../landlordReasons'
 import { deviationView } from '../deviation'
@@ -855,7 +856,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                 senderAddress: letter.sender ? (letter.sender.address ?? '') : (landlord?.landlordAddress ?? ''),
                 returnLine: letter.sender?.returnLine ?? (landlord ? returnLine(landlord, property) : letterhead('', property)),
                 // Ohne eingefrorene Anschrift (Abschluss aus der ersten Fassung von #415) wie damals mit der Wohnung als Zeile.
-                recipient: letter.recipient ?? (data.closed ? formerRecipientLines(st.tenantName, st.unitName, tenancy, property) : recipientLines(st.tenantName, tenancy, property)),
+                recipient: letter.recipient ?? (data.closed ? formerRecipientLines(st.tenantName, st.unitName, tenancy, property) : recipientLines(st.tenantName, tenancy, premisesOf(units.find((u) => u.id === tenancy?.unitId), property))),
                 // Informationsblock nach DIN 5008 (Druck, #415): Ansprechpartner, Kontakt, Ort und Datum.
                 info: infoRows(letter.sender ?? { name: landlord?.landlordName ?? '', returnLine: '' }, fmtDate(letterDate)),
                 foldMarks: printFoldMarks,
@@ -875,7 +876,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               const footnote = letter ? footnoteText(letter) : null
               // #229: fehlt nach dem Auszug die neue Anschrift, oder hat sie sich nach dem Abschluss geändert? Verglichen wird
               // mit dem, was gedruckt würde (abgeschlossen also eingefroren).
-              const addressState = addressCheck(st, tenancy, head?.recipient, property, localToday(), data.closed?.sentAt)
+              const addressState = addressCheck(st, tenancy, head?.recipient, property, localToday(), data.closed?.sentAt, units.find((u) => u.id === tenancy?.unitId))
     return { st, letterDate, draftMark, undistributed, legacy, tenancy, stFiles, attachmentsReady, groups, letter, attachmentCount, paragraphs, paymentDays, lockedId, showLetter, print, footerText, head, subject, underTable, footnote, addressState, paymentQr, qrReason }
   }
   const views = data ? data.statements.map((st) => viewOf(data, st)) : []

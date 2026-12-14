@@ -382,6 +382,10 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   die Bedingung `…_block_known` der drei Tabellen der Texte des Anschreibens auf (Neubau wie 0107). Keine Datenanweisung.
   Journal, Rücksprung, Backup und Vorversion nehmen die Spalte mit; der eingefrorene Eingang, der Validator und der Umstieg
   kennen sie nicht. Der Mieterwechsel übernimmt sie nicht (ein neues Mandat erteilt der Nachmieter selbst).
+- **Anschrift des Eingangs** (#964, Schritt 0143): Spalte `units.address`, NULL heißt die Anschrift des Objekts;
+  das Repository schreibt sie getrimmt als eine Zeile (`nullableLine`, leer wird NULL), read.ts lässt NULL weg. Keine
+  Bedingung, keine Datenanweisung. Journal (Beschriftung „Anschrift (Eingang)“), Rücksprung, Backup und Vorversion nehmen
+  die Spalte mit; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht (`NOT_IN_DB_JSON`).
 - **Vorgaben der Anpassung der Vorauszahlung** (#947, Schritt 0142, [letters.ts](letters.ts)): zwei neue Tabellen,
   `letter_adjust_rules` (eine Zeile, `id = 1`) und `property_letter_adjust_rules` (je Objekt, CASCADE mit ihm), je mit
   `raise`, `lower`, `raise_min_cents`, `lower_min_cents`, `step_cents`; NULL je Spalte heißt „Ebene darüber“, ohne jede

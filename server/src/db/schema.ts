@@ -362,6 +362,8 @@ export const units = sqliteTable(
     rooms: integer('rooms'),
     floor: text('floor'),
     notes: text('notes'),
+    // Anschrift des Eingangs (#964), etwa „Lindenweg 12a“; NULL heißt die des Objekts. Ohne Bedingung, getrimmt vom Repository.
+    address: text('address'),
     // Die Wohnung, in der die Einheit als Zimmer liegt (#573); NULL heißt keine. `RESTRICT`: Eine Wohnung mit Zimmern wird
     // nicht still gelöscht (das Repository sagt vorher mit einem Satz, 409). Fremdschlüssel und Bedingung im zweiten Schritt.
     parentUnitId: text('parent_unit_id').references((): AnySQLiteColumn => units.id, { onDelete: 'restrict' }),

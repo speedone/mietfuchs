@@ -140,6 +140,10 @@ export type Unit = {
   // andere verweisen, heißt Wohnung mit Zimmern. Eine Ebene, im selben Objekt.
   parentUnitId?: string | null
   floor?: string // Etage, z. B. „EG“, „1. OG“
+  // Anschrift des Eingangs (#964), etwa „Lindenweg 12a“, wenn das Objekt mehrere Hausnummern hat. Fehlend oder leer: die
+  // Anschrift des Objekts (das bisherige Verhalten). Gelesen nur über `unitAddress` (shared/landlord.ts): Briefanschrift
+  // nach der abweichenden Anschrift am Mietverhältnis, Mietsache im Kopf der Schreiben, Eingänge der Müllmeldung.
+  address?: string
   notes?: string // freie Notiz zur Wohnung
   // Ortsübliche Warmmiete für die Steuer (§ 21 Abs. 2 EStG, #257), als Staffel „ab Monat gilt Wert“. An der Wohnung
   // und nicht am Mietverhältnis: Sie hängt an Art, Lage und Ausstattung der Wohnung und an der Zeit, nicht am Mieter,

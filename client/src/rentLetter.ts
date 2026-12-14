@@ -18,7 +18,7 @@
 // nicht geprüft und steht deshalb nicht im Brief. „ich“ oder „wir“ vermeidet der Text, denn ob mehrere vermieten, weiß hier
 // niemand. Der freie Zusatz kommt aus dem Druckfenster und wird nicht gespeichert.
 import type { EffectiveLandlord } from '../../shared/landlord.ts'
-import { recipientLines, returnLine } from '../../shared/landlord.ts'
+import { premisesOf, recipientLines, returnLine, unitAddress } from '../../shared/landlord.ts'
 import { formatIban, normalizeIban } from '../../shared/iban.ts'
 import { epcBlocked, epcPayload, epcText } from '../../shared/epcQr.ts'
 import { salutationOf } from '../../shared/letter.ts'
@@ -35,6 +35,8 @@ type Frame = { head: Head; salutation: string; greeting: string; signature: stri
 type Input = {
   tenancy: Pick<Tenancy, 'tenantName' | 'correspondenceAddress' | 'letterSalutation'>
   property: Pick<Property, 'name' | 'address'> | null
+  // #964: die Anschrift der Wohnung; Briefanschrift (ohne abweichende am Mietverhältnis) und Betreff nennen sie
+  unit?: { address?: string | null } | null
   landlord: Pick<EffectiveLandlord, 'landlordName' | 'landlordAddress' | 'landlordContact' | 'iban'>
   view: RentStatementView
   today: string
@@ -67,7 +69,7 @@ export type RentReminderLetter = Frame & {
   closing: string
 }
 
-function frameOf(i: Pick<Input, 'tenancy' | 'property' | 'landlord' | 'today'>): Frame {
+function frameOf(i: Pick<Input, 'tenancy' | 'property' | 'unit' | 'landlord' | 'today'>): Frame {
   const name = i.landlord.landlordName.trim()
   const back = returnLine(i.landlord, i.property)
   return {
@@ -75,7 +77,7 @@ function frameOf(i: Pick<Input, 'tenancy' | 'property' | 'landlord' | 'today'>):
       sender: name,
       senderAddress: i.landlord.landlordAddress,
       returnLine: back,
-      recipient: recipientLines(i.tenancy.tenantName, i.tenancy, i.property),
+      recipient: recipientLines(i.tenancy.tenantName, i.tenancy, premisesOf(i.unit, i.property)),
       info: infoRows({ name, returnLine: back, address: i.landlord.landlordAddress, contact: i.landlord.landlordContact }, fmtDate(i.today)),
     },
     salutation: salutationOf(i.tenancy.tenantName, i.tenancy.letterSalutation),
@@ -83,8 +85,8 @@ function frameOf(i: Pick<Input, 'tenancy' | 'property' | 'landlord' | 'today'>):
     signature: name,
   }
 }
-const whereOf = (unitName: string, property: Input['property']): string =>
-  [unitName.trim(), (property?.address ?? '').trim() || (property?.name ?? '').trim()].filter((x) => x !== '' && x !== '-').join(', ')
+const whereOf = (unitName: string, property: Input['property'], unit?: Input['unit']): string =>
+  [unitName.trim(), unitAddress(unit, property) || (property?.name ?? '').trim()].filter((x) => x !== '' && x !== '-').join(', ')
 
 // Der Stand eines Saldos in Worten (positiv vorausbezahlt, negativ Rückstand), wie im Übertrag des Mietkontos.
 const balanceText = (cents: number): string => (cents === 0 ? 'ausgeglichen' : cents < 0 ? `Rückstand ${fmtEuro(-cents)}` : `vorausbezahlt ${fmtEuro(cents)}`)
@@ -99,7 +101,7 @@ export const isPastYear = (year: number, asOf: string): boolean => year < Number
 
 export function rentStatementLetter(i: Input & { claims: readonly SettlementClaim[] }): RentStatementLetter {
   const s = i.view.statement
-  const where = whereOf(s.unitName, i.property)
+  const where = whereOf(s.unitName, i.property, i.unit)
   const asOf = s.asOf ?? i.today
   const past = isPastYear(s.year, asOf)
   const monthsOfRow = s.row?.months ?? []
@@ -166,7 +168,7 @@ export function rentStatementLetter(i: Input & { claims: readonly SettlementClai
 export function rentReminderLetter(i: Input & { payBy: string; extra: string; qr: boolean }): RentReminderLetter {
   const r = i.view.reminder
   const s = i.view.statement
-  const where = whereOf(s.unitName, i.property)
+  const where = whereOf(s.unitName, i.property, i.unit)
   // Gefordert wird, was nach dem Ausgleich bleibt (Rest vom Server). Die Erinnerung **erklärt die Verrechnung** offen
   // (§ 388 BGB, Durchsicht S-c): Wer weniger fordert, weil ihm ein Guthaben gegenübersteht, rechnet auf. Das Mietkonto bucht
   // sie nicht; dort bleibt der Ausgleich Anzeige, solange der Rückstand besteht (`arrearsOffsetNote`). Ist das Guthaben

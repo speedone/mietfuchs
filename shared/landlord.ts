@@ -83,6 +83,26 @@ export function footerLine(landlord: Pick<EffectiveLandlord, 'landlordName' | 'l
 // Die Lage der Wohnung („EG links“) steht nicht in der Anschrift (Druck, #415): Sie gehört in Betreff und Kopf der
 // Abrechnung; die Post stellt nach Name, Straße und Ort zu. Bis dahin stand sie als zweite Zeile da, und so ist sie in
 // abgeschlossenen Abrechnungen eingefroren (`formerRecipientLines`).
+// Die Anschrift einer Wohnung (#964): eingetragen an der Einheit (Hausnummer ihres Eingangs), sonst die des Objekts. Steht
+// an der Wohnung keine Postleitzahl („Lindenweg 12a“), kommen Postleitzahl und Ort des Objekts dazu, denn eingetragen wird
+// meist nur die Hausnummer des Eingangs. Für die Briefanschrift (`recipientLines` mit `{ address: unitAddress(…) }`), die
+// Mietsache im Kopf der Schreiben und die Eingänge der Müllmeldung.
+export function unitAddress(
+  unit: { address?: string | null } | null | undefined,
+  property: Pick<Property, 'address'> | null | undefined,
+): string {
+  const base = (property?.address ?? '').trim()
+  const own = (unit?.address ?? '').trim()
+  if (own === '') return base
+  if (/\b\d{5}\b/.test(own)) return own
+  const place = /(?:^|[,\n]\s*|\s)(\d{5}\b.*)$/s.exec(base)?.[1]?.trim() ?? ''
+  return place === '' ? own : `${own}, ${place}`
+}
+// Wie `unitAddress`, in der Gestalt, die `recipientLines` und `formerRecipientLines` für das Objekt nehmen.
+export const premisesOf = (
+  unit: { address?: string | null } | null | undefined,
+  property: Pick<Property, 'address'> | null | undefined,
+): Pick<Property, 'address'> => ({ address: unitAddress(unit, property) })
 function ownAddressLines(tenancy: { correspondenceAddress?: string } | null | undefined): string[] | null {
   const own = (tenancy?.correspondenceAddress ?? '').trim()
   return own ? own.split(/\s*[\n,]\s*/).filter((l) => l !== '') : null

@@ -682,6 +682,8 @@ function mergeUnit(current: Unit, body: unknown): Unit {
     // Die Wohnung, in der die Einheit als Zimmer liegt (#573); `null` oder leer löst die Verknüpfung.
     parentUnitId: merged(body, 'parentUnitId', current.parentUnitId, (v) => (typeof v === 'string' && v !== '' ? v : undefined)),
     floor: merged(body, 'floor', current.floor, asOptionalText),
+    // Anschrift des Eingangs (#964): eine Zeile, getrimmt; leer oder `null` heißt die des Objekts.
+    ...withValue('address', merged(body, 'address', current.address, (v) => nullableLine(v, 'Die Anschrift der Wohnung') || undefined)),
     notes: merged(body, 'notes', current.notes, asOptionalText),
     localRents: merged(body, 'localRents', current.localRents, readLocalRents),
   }
@@ -3383,7 +3385,7 @@ const orNull = <T>(value: T | undefined): T | null => value ?? null
 const unitRow = (u: Unit) => ({
   id: u.id, propertyId: u.propertyId, name: u.name, areaM2: u.areaM2, participates: u.participates,
   selfUsed: orNull(u.selfUsed), selfPersons: orNull(u.selfPersons), mea: orNull(u.mea), rooms: orNull(u.rooms),
-  floor: orNull(u.floor), notes: orNull(u.notes), parentUnitId: orNull(u.parentUnitId), kind: orNull(u.kind),
+  floor: orNull(u.floor), notes: orNull(u.notes), address: orNull(u.address), parentUnitId: orNull(u.parentUnitId), kind: orNull(u.kind),
 })
 const tenancyRow = (t: Tenancy) => ({
   id: t.id, unitId: t.unitId, tenantName: t.tenantName, tenantNumber: orNull(t.tenantNumber), paymentMethod: t.paymentMethod === 'lastschrift' ? 'lastschrift' as const : null, persons: t.persons, start: t.start, end: t.end,

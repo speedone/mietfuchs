@@ -32,7 +32,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, property =
   tenancy: Tenancy
   entries: DepositEntry[]
   // Für den Brief der Aufstellung: Wohnung und Objekt im Betreff, der Absender aus Objekt und Einstellungen.
-  unit?: Pick<Unit, 'name'>
+  unit?: Pick<Unit, 'name'> & Partial<Pick<Unit, 'address'>>
   property?: Pick<Property, 'id' | 'name' | 'address' | LandlordFields> | null
   settings?: Pick<Settings, LandlordFields> | null
   // Die letzte Abrechnung und was aussteht, für die Aufstellung zum Auszug (GET /api/deposit-entries/statements).
@@ -94,13 +94,13 @@ export default function DepositDrawer({ tenancy, entries, info, unit, property =
     return () => { alive = false }
   }, [propertyId])
   const letter = settlement && tenancy.end !== null && depositLetterView({
-    tenancy, end: tenancy.end, unitName: unit?.name ?? '', property, settlement, today: localToday(),
+    tenancy, end: tenancy.end, unitName: unit?.name ?? '', unit, property, settlement, today: localToday(),
     landlord: effectiveLandlord(property, settings ?? { landlordName: '', iban: '', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' }),
   })
 
   const landlord = effectiveLandlord(property, settings ?? { landlordName: '', iban: '', paymentDeadlineDays: 30, landlordAddress: '', landlordContact: '' })
   const release = releaseForm !== null && tenancy.end !== null
-    ? depositReleaseView({ tenancy: { ...tenancy, end: tenancy.end }, form: releaseForm, unitName: unit?.name ?? '', property, landlord, today: localToday() })
+    ? depositReleaseView({ tenancy: { ...tenancy, end: tenancy.end }, form: releaseForm, unitName: unit?.name ?? '', unit, property, landlord, today: localToday() })
     : null
   const releaseTitle = releaseForm !== null ? depositReleaseTitle(releaseForm, tenancy) : ''
 

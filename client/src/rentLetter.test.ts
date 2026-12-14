@@ -217,3 +217,9 @@ test('Auszug: Nachzahlungen und Guthaben aus Abrechnungen des Mieters stehen get
   // Fremde Posten stehen nie im Brief an diesen Mieter.
   expect(rentStatementLetter({ ...base, view: VIEW, claims: [claim({ tenancyId: 'andere' })] }).claims).toEqual([])
 })
+
+test('#964: Erinnerung an die Anschrift der Wohnung, wenn der Mieter keine eigene hat', () => {
+  const v = reminder({ tenancy: { ...TENANCY, correspondenceAddress: undefined }, unit: { address: 'Lindenweg 12a' } })
+  expect(v.head.recipient).toEqual(['Erika Mustermann', 'Lindenweg 12a', '12345 Musterstadt'])
+  expect(v.subject).toBe('Zahlungserinnerung: Miete\nEG links, Lindenweg 12a, 12345 Musterstadt')
+})

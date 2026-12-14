@@ -134,6 +134,7 @@ import { isEquipmentKind } from '../../shared/equipment.ts'
 import { byNextDue, propertyDuties } from './duties.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { costsByUnit, costsByUnitCsv } from './costsByUnit.ts'
+import { WASTE_COUNT_DAY_DEFAULT, wasteReport, wasteReportCsv } from './wasteReport.ts'
 import { insertWork, listWorks, NO_WORK, removeWork, updateWork, workDoneOf, WorkError } from './db/works.ts'
 import { DamageError, insertDamage, listDamages, NO_DAMAGE, removeDamage, updateDamage } from './db/damages.ts'
 import { acquisitionRelatedSum } from './taxAcquisition.ts'
@@ -4458,6 +4459,34 @@ app.get('/api/costs-by-unit', async (req, res) => {
     return res.type('text/csv; charset=utf-8').send(costsByUnitCsv(result))
   }
   res.json(result)
+})
+
+// Müllmeldung (#964): Personen je Einheit und Monat eines Objekts im Kalenderjahr, Summe je Eingang und gesamt
+// (server/src/wasteReport.ts). `day` ist der Zähltag im Monat (1 bis 31, Vorgabe 1), `self=0` lässt die Selbstnutzung weg.
+app.get('/api/waste-report', async (req, res) => {
+  const rawYear = req.query.year
+  if (typeof rawYear !== 'string' || !/^\d{4}$/.test(rawYear)) return res.status(400).json({ error: 'Ungültiges Jahr' })
+  const rawDay = req.query.day ?? String(WASTE_COUNT_DAY_DEFAULT)
+  const countDay = typeof rawDay === 'string' && /^\d{1,2}$/.test(rawDay) ? Number(rawDay) : NaN
+  if (!(countDay >= 1 && countDay <= 31)) return res.status(400).json({ error: 'Der Zähltag ist ein Tag im Monat von 1 bis 31 (Angabe day).' })
+  const self = req.query.self ?? '1'
+  if (self !== '0' && self !== '1') return res.status(400).json({ error: 'Selbst genutzte Wohnungen zählen mit „1“ oder ohne „0“ (Angabe self).' })
+  const format = req.query.format ?? 'json'
+  if (format !== 'json' && format !== 'csv') return res.status(400).json({ error: 'Das Format ist „json“ oder „csv“ (Angabe format).' })
+  const report = await readData(async (db) => {
+    const propertyId = await propertyOf(db, req)
+    const property = (await readProperties(db)).find((p) => p.id === propertyId)
+    if (property === undefined) throw new RouteProblem(404, 'Dieses Objekt gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
+    const units = (await readUnits(db)).filter((u) => u.propertyId === propertyId)
+    const ids = new Set(units.map((u) => u.id))
+    const tenancies = (await readTenancies(db)).filter((t) => ids.has(t.unitId))
+    return wasteReport({ property, units, tenancies, year: Number(rawYear), countDay, includeSelf: self === '1' })
+  })
+  if (format === 'csv') {
+    res.attachment(`Muellmeldung ${report.propertyName} ${report.year}.csv`)
+    return res.type('text/csv; charset=utf-8').send(wasteReportCsv(report))
+  }
+  res.json(report)
 })
 
 // ---------- Belege & KI-Auswertung ----------

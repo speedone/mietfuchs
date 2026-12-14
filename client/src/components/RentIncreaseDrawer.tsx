@@ -15,6 +15,7 @@ import { withProperty } from '../property'
 import { sameDraft } from '../draft'
 import { effectiveLandlord } from '../landlord'
 import type { EffectiveLandlord } from '../../../shared/landlord.ts'
+import { unitAddress } from '../../../shared/landlord.ts'
 import { RentIncreaseLetterSheet, RentIncreasePrint } from './RentIncreaseLetter'
 import DisclosureButton from './DisclosureButton'
 import { useConfirm, useToast } from './feedback'
@@ -499,7 +500,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
               onRetry={() => void loadRentTemplates()} onRemoveProperty={(b) => void saving.run(() => removePropertyText(b))}
               values={rentTextPreviewValues({
                 kind: value.kind, recipientName: letter.recipientName, letterSalutation: tenancy.letterSalutation, unitName: unit?.name ?? '',
-                address: property?.address ?? '', propertyName: property?.name ?? '', currentCents: lastPlan.currentCents, newCents: lastPlan.newCents,
+                address: unitAddress(unit, property), propertyName: property?.name ?? '', currentCents: lastPlan.currentCents, newCents: lastPlan.newCents,
                 effectiveFrom: lastPlan.effectiveFrom, landlordName: landlord?.landlordName ?? '', today: localToday(),
               })}
               canSaveProperty={propertyId !== undefined} busy={saving.busy}
