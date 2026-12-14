@@ -11,6 +11,17 @@ describe('Ableseliste: Sätze', () => {
     expect(listResultText({ rows: 0, pages: 2, dropped: [] })).toBe('Die KI hat auf 2 Seiten keine Zählerstände gefunden.')
   })
 
+  // Nachprüfung E: Ein gekürzter Text einer Seite wird genannt, denn Zeilen am Ende können fehlen.
+  test('gekürzter Text einer Seite wird genannt', () => {
+    expect(listResultText({ rows: 3, pages: 1, dropped: [], shortened: [1] }))
+      .toBe('Die KI hat 3 Zählerstände gelesen. Darunter sehen Sie, was mit jedem geschieht; gespeichert ist noch nichts. Der Text der Liste war zu lang und wurde gekürzt gelesen; Zeilen am Ende können fehlen. Bitte prüfen Sie, ob jeder Zähler dabei ist, oder teilen Sie die Datei auf.')
+    expect(listResultText({ rows: 3, pages: 4, dropped: [], shortened: [2, 4] }))
+      .toContain('Der Text der Seiten 2 und 4 war zu lang und wurde gekürzt gelesen; Zeilen am Ende dieser Seiten können fehlen.')
+    expect(listResultText({ rows: 3, pages: 4, dropped: [], shortened: [3] }))
+      .toContain('Der Text der Seite 3 war zu lang und wurde gekürzt gelesen; Zeilen am Ende dieser Seite können fehlen.')
+    expect(listResultText({ rows: 3, pages: 4, dropped: [], shortened: [] })).not.toContain('gekürzt')
+  })
+
   test('weggelassene Zeile mit Seite nur bei mehreren Seiten', () => {
     const d = { page: 2, text: 'KW-200 31.12.2025 12', reason: 'Der gelesene Stand 999 steht nicht in der gelesenen Zeile.' }
     expect(droppedText(d, 3)).toBe('Seite 2: „KW-200 31.12.2025 12“: Der gelesene Stand 999 steht nicht in der gelesenen Zeile.')

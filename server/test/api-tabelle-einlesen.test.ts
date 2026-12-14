@@ -379,6 +379,27 @@ test('Ableseliste per KI: zusammen zu große Bilder sind ein Satz, bevor etwas g
   })
 })
 
+// Nachprüfung C: Ohne angekündigte Länge (stückweise gesendet) ließ sich die Summe erst nach dem Lesen prüfen.
+test('Ableseliste per KI: eine Anfrage ohne Länge wird abgelehnt, bevor etwas gelesen wird', async () => {
+  await withOllama(async (s, ollama) => {
+    const http = await import('node:http')
+    const { status, body } = await new Promise<{ status: number, body: string }>((ok, fail) => {
+      const req = http.request(`${s.base}/api/import/readings/read`, { method: 'POST', headers: { 'content-type': 'multipart/form-data; boundary=x', 'transfer-encoding': 'chunked' } }, (res) => {
+        let text = ''
+        res.setEncoding('utf8')
+        res.on('data', (c: string) => { text += c })
+        res.on('end', () => ok({ status: res.statusCode ?? 0, body: text }))
+      })
+      req.on('error', fail)
+      req.write('--x\r\nContent-Disposition: form-data; name="pages"; filename="a.jpg"\r\nContent-Type: image/jpeg\r\n\r\nJPEG\r\n--x--\r\n')
+      req.end()
+    })
+    assert.equal(status, 411)
+    assert.match(body, /Länge/)
+    assert.equal(chatRequests(ollama).length, 0)
+  })
+})
+
 test('Ableseliste per KI: ohne Bestätigung geht keine Liste an einen externen Dienst', async () => {
   await withEnv({ NKA_AI_TIMEOUT: '2' }, async (s) => {
     await putAi(s, { text: ollamaSlot(EXTERNAL) })

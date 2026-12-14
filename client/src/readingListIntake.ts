@@ -77,8 +77,10 @@ export async function buildListUpload(file: File, reader: ListPdfReader = listPd
     if (doc.pageCount > LIST_MAX_PAGES)
       throw readable(`Die Liste hat ${doc.pageCount} Seiten. Mietfuchs liest höchstens ${LIST_MAX_PAGES} Seiten auf einmal; teilen Sie das PDF bitte auf.`)
     const layout: (string | null)[] = []
+    const shortened: number[] = []
     for (let n = 1; n <= doc.pageCount; n++) {
       const text = (await doc.text(n)).trim()
+      if (text.length > LIST_PAGE_TEXT_MAX) shortened.push(n)
       if (text.length >= PDF_TEXT_MIN) layout.push(text.slice(0, LIST_PAGE_TEXT_MAX))
       else {
         layout.push(null)
@@ -86,6 +88,7 @@ export async function buildListUpload(file: File, reader: ListPdfReader = listPd
       }
     }
     form.append('layout', JSON.stringify(layout))
+    if (shortened.length > 0) form.append('shortened', JSON.stringify(shortened))
     return form
   } catch (err) {
     throw readable(pdfMessage(err))

@@ -1706,9 +1706,16 @@ const LIST_TOO_BIG = `Ein Bild der Liste ist größer als ${LIST_IMAGE_MAX_BYTES
 // Browser, dem die Verbindung mitten im Senden geschlossen wird, meldet nur einen Netzfehler statt des Satzes.
 const LIST_TOTAL_MAX_BYTES = 60 * 1024 * 1024
 const LIST_TOTAL_TOO_BIG = `Die Bilder der Liste sind zusammen größer als ${LIST_TOTAL_MAX_BYTES / 1024 / 1024} MB. Bitte teilen Sie die Liste auf oder verkleinern Sie die Fotos.`
+// Ohne angekündigte Länge (stückweise gesendet) ließe sich die Summe erst nach dem Lesen prüfen; ein Browser kündigt
+// sie bei einem Formular immer an, deshalb wird eine solche Anfrage abgelehnt (411), ebenfalls erst nach dem Verwerfen.
+const LIST_LENGTH_MISSING = 'Die Anfrage nennt ihre Länge nicht. Bitte laden Sie die Seite neu und wählen Sie die Datei noch einmal.'
 const listTotalLimit = (req: Request, res: Response, next: NextFunction) => {
-  if (Number(req.headers['content-length'] ?? 0) > LIST_TOTAL_MAX_BYTES + LIST_LAYOUT_ALLOWANCE) {
-    req.on('end', () => res.status(413).json({ error: LIST_TOTAL_TOO_BIG }))
+  const length = req.headers['content-length']
+  const refuse = length === undefined ? { status: 411, error: LIST_LENGTH_MISSING }
+    : Number(length) > LIST_TOTAL_MAX_BYTES + LIST_LAYOUT_ALLOWANCE ? { status: 413, error: LIST_TOTAL_TOO_BIG }
+    : null
+  if (refuse) {
+    req.on('end', () => res.status(refuse.status).json({ error: refuse.error }))
     req.resume()
     return
   }
@@ -1719,7 +1726,7 @@ const LIST_LAYOUT_ALLOWANCE = 4 * 1024 * 1024
 app.post('/api/import/readings/read', listTotalLimit, listUpload.array('pages', READING_LIST_MAX_PAGES), inRequest, async (req, res) => {
   const images = Array.isArray(req.files) ? req.files : []
   if (images.reduce((sum, i) => sum + i.size, 0) > LIST_TOTAL_MAX_BYTES) return res.status(413).json({ error: LIST_TOTAL_TOO_BIG })
-  const read = listPagesOf(bodyObject(req).layout, images)
+  const read = listPagesOf(bodyObject(req).layout, images, bodyObject(req).shortened)
   if ('problem' in read) return res.status(400).json({ error: read.problem })
   const answer = aiResponse(req, res)
   const { signal, stats, onProgress } = answer

@@ -42,6 +42,8 @@ describe('Ableseliste vorbereiten', () => {
     const fd = await buildListUpload(pdf(), reader)
     const layout = JSON.parse(String(fd.get('layout'))) as string[]
     expect(layout[0]?.length).toBe(20000)
+    // Nachprüfung E: Der Server erfährt, welche Seite gekürzt ist, und nennt es.
+    expect(JSON.parse(String(fd.get('shortened')))).toEqual([1])
   })
 
   test('eine eingestellte Bildgröße gilt; mehr Seiten als erlaubt und andere Dateien sind ein Satz', async () => {

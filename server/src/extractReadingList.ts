@@ -12,10 +12,13 @@
 // Die Grenze zum Modell ist `readingListFromAnswer`: Was nicht eine Zeile mit Texten ist, fällt weg. Gegengeprüft
 // wird, ob Stand und Zählernummer in der Zeile stehen, die das Modell als gelesen nennt: der Stand als eine ganze Zahl
 // der Zeile, wie gedruckt, nicht als Teil von Nummer oder Datum, die Nummer als ganze Nummer („KW-10“ ist nicht
-// „KW-100“). Bei einer Seite mit Text gilt dasselbe gegen den Text der Seite, und das Datum muss dort stehen; bei
-// einem Bild gibt es nur die Zeile, die das Modell selbst gelesen hat. Eine Zeile ohne Text lässt sich nicht
-// gegenprüfen und fällt weg. Was durchfällt, ist erfunden oder verlesen und wird mit Grund verworfen. Den Text zeigt
-// die Vorschau neben dem gelesenen Wert, denn ein falsch gelesener Stand verschiebt die Abrechnung.
+// „KW-100“). Ziffern mit Leerzeichen dazwischen („12 345“, „Whg 1 234,5“) sind ein Tausender oder zwei Angaben; das
+// lässt sich nicht entscheiden, und ein Stand daraus fällt weg. Bei einer Seite mit Text gilt dasselbe gegen den Text
+// der Seite, das Datum muss dort als derselbe Tag stehen (31.12.25, 2025-12-31 und „31. Dezember 2025“ sind der
+// 31.12.2025), und hat die Seite Zeilen, stehen Nummer und Stand in derselben; bei einem Bild gibt es nur die Zeile,
+// die das Modell selbst gelesen hat. Eine Zeile ohne Text lässt sich nicht gegenprüfen und fällt weg. Was durchfällt,
+// ist erfunden oder verlesen und wird mit Grund verworfen. Den Text zeigt die Vorschau neben dem gelesenen Wert, denn
+// ein falsch gelesener Stand verschiebt die Abrechnung.
 import type { AiSettings, ReadingListDropped } from '../../shared/types.ts'
 import type { ProviderImage } from './ai/index.ts'
 import { providerError } from './ai/errors.ts'
@@ -114,33 +117,93 @@ function spansOf(line: string, text: string): Span[] {
 }
 // Die Zahlen der Zeile, wie gedruckt: eine Folge aus Ziffern, Punkten und Kommas, die nicht an einem Buchstaben, einer
 // Ziffer oder einem Bindestrich beginnt (die „100“ in „KW-100“ ist keine Zahl der Zeile); eine Einheit darf
-// anschließen. Tausender mit Leerzeichen oder Apostroph („12 345“, „12'345“) sind auch eine Zahl, dann ohne Trenner,
-// wie `valueOf` den Stand schreibt.
-type NumberToken = Span & { text: string }
-function numbersOf(line: string): NumberToken[] {
-  const plain = [...line.matchAll(/(?<![\p{L}\p{N}_\-/.,])\d(?:[\d.,]*\d)?/gu)].map((m) => ({ start: m.index, end: m.index + m[0].length, text: m[0] }))
-  const joined: NumberToken[] = []
-  for (const [i, first] of plain.entries()) {
-    if (!/^\d{1,3}$/.test(first.text)) continue
-    let text = first.text
-    let end = first.end
-    for (const next of plain.slice(i + 1)) {
-      if (!/^[ '’]$/.test(line.slice(end, next.start)) || !/^\d{3}(?:[.,]\d+)?$/.test(next.text)) break
-      text += next.text
-      end = next.end
-      joined.push({ start: first.start, end, text })
-      if (!/^\d{3}$/.test(next.text)) break
+// anschließen. Was zu Zählernummer oder Datum gehört (`taken`), zählt nicht. Folgen auf eine Zahl aus ein bis drei
+// Ziffern Gruppen aus drei, getrennt durch ein Zeichen, ist das eine Zahl, und ihre Gruppen zählen nicht einzeln:
+// mit Apostroph ein Tausender („12'345“ ist 12345, ohne Trenner wie `valueOf` den Stand schreibt), mit Leerzeichen
+// `unsure` („12 345“ kann 12345 sein oder 12 und 345, „Whg 1 234,5“ die Wohnung 1 und 234,5).
+type NumberToken = Span & { text: string; unsure?: { shown: string; parts: string[] } }
+const THOUSANDS_GAP = /^[ \u00a0\u202f'’]$/
+function numbersOf(line: string, taken: readonly Span[] = []): NumberToken[] {
+  const plain = [...line.matchAll(/(?<![\p{L}\p{N}_\-/.,])\d(?:[\d.,]*\d)?/gu)]
+    .map((m) => ({ start: m.index, end: m.index + m[0].length, text: m[0] }))
+    .filter((n) => !taken.some((t) => overlaps(n, t)))
+  const tokens: NumberToken[] = []
+  for (let i = 0; i < plain.length; i++) {
+    const first = plain[i]
+    if (!first) break
+    const parts = [first]
+    while (/^\d{1,3}$/.test(first.text) && parts.every((p) => /^\d{1,3}$/.test(p.text))) {
+      const last = parts[parts.length - 1]
+      const next = plain[i + parts.length]
+      if (!last || !next || !THOUSANDS_GAP.test(line.slice(last.end, next.start)) || !/^\d{3}(?:[.,]\d+)?$/.test(next.text)) break
+      parts.push(next)
     }
+    const last = parts[parts.length - 1] ?? first
+    const gaps = parts.slice(1).map((p, k) => line.slice((parts[k] ?? p).end, p.start))
+    const text = parts.map((p) => p.text).join('')
+    tokens.push(gaps.every((g) => /['’]/.test(g))
+      ? { start: first.start, end: last.end, text }
+      : { start: first.start, end: last.end, text, unsure: { shown: line.slice(first.start, last.end), parts: parts.map((p) => p.text) } })
+    i += parts.length - 1
   }
-  return [...plain, ...joined]
+  return tokens
 }
-// Steht der Stand als eine ganze Zahl im Text, die weder zur Zählernummer noch zum Datum gehört?
-function standIn(text: string, stand: string, meterNumber: string, date: string): boolean {
-  const taken = [...spansOf(text, meterNumber), ...spansOf(text, date)]
-  return numbersOf(text).some((n) => n.text === stand && !taken.some((t) => overlaps(n, t)))
+// Steht der Stand als eine ganze Zahl im Text, die weder zur Zählernummer noch zum Datum gehört? `unsure` mit der
+// Stelle, wenn er nur aus Ziffern mit Leerzeichen dazwischen kommen kann.
+type StandFound = { found: true } | { found: false; unsure?: string }
+function standIn(text: string, stand: string, meterNumber: string, date: string): StandFound {
+  const tokens = numbersOf(text, [...spansOf(text, meterNumber), ...spansOf(text, date)])
+  if (tokens.some((n) => !n.unsure && n.text === stand)) return { found: true }
+  const unsure = tokens.find((n) => n.unsure && n.unsure.parts.some((_, a, parts) => parts.some((__, b) => b >= a && parts.slice(a, b + 1).join('') === stand)))
+  return unsure?.unsure ? { found: false, unsure: unsure.unsure.shown } : { found: false }
 }
 const meterIn = (text: string, meterNumber: string): boolean => meterNumber === '' || spansOf(text, meterNumber).length > 0
-const dateIn = (text: string, date: string): boolean => date === '' || spansOf(text, date).length > 0
+
+// Ein Datum als Tag (JJJJ-MM-TT): 31.12.2025, 31.12.25 (Jahr 2000 bis 2099), 2025-12-31 und „31. Dezember 2025“. Was
+// es nicht gibt, ist kein Tag. So wird das gelesene Datum mit jedem Datum im Text der Seite verglichen.
+const MONTHS = ['januar', 'februar', 'märz', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'dezember']
+const DATE_PATTERN = new RegExp(
+  `(?<![\\p{N}.])(?:(\\d{1,2})\\.\\s?(\\d{1,2})\\.\\s?(\\d{4}|\\d{2})|(\\d{4})-(\\d{1,2})-(\\d{1,2})|(\\d{1,2})\\.\\s*(${MONTHS.join('|')}|jänner|maerz)\\s+(\\d{4}))(?![\\p{N}]|[.,]\\p{N})`,
+  'giu')
+function dayOf(year: string, month: number, day: number): string | null {
+  const full = year.length === 2 ? `20${year}` : year
+  const iso = `${full}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+  const d = new Date(`${iso}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso ? iso : null
+}
+function daysIn(text: string): string[] {
+  const days: string[] = []
+  for (const m of text.matchAll(DATE_PATTERN)) {
+    const name = (m[8] ?? '').toLowerCase()
+    const month = name === '' ? 0 : name === 'jänner' ? 1 : name === 'maerz' ? 3 : MONTHS.indexOf(name) + 1
+    const day = m[1] !== undefined ? dayOf(m[3] ?? '', Number(m[2]), Number(m[1]))
+      : m[4] !== undefined ? dayOf(m[4], Number(m[5]), Number(m[6]))
+      : dayOf(m[9] ?? '', month, Number(m[7]))
+    if (day) days.push(day)
+  }
+  return days
+}
+// Der Tag des gelesenen Datums, wenn es als Ganzes ein Datum ist.
+const dayOfDate = (date: string): string | null => {
+  const days = daysIn(date)
+  return days.length === 1 && date.trim().replace(DATE_PATTERN, '').trim() === '' ? (days[0] ?? null) : null
+}
+const dateIn = (text: string, date: string): boolean => {
+  if (date === '' || spansOf(text, date).length > 0) return true
+  const day = dayOfDate(date)
+  return day !== null && daysIn(text).includes(day)
+}
+const germanDay = (iso: string): string => iso.split('-').reverse().join('.')
+
+// Hat die Seite Zeilen, stehen Nummer und Stand in derselben. Eine Zeile mit der Nummer und einer weiteren Zahl ist
+// eine Zeile der Liste, und der Stand muss darin stehen (sonst stammt er von einem anderen Zähler); steht die Nummer
+// in keiner Zeile mit einer Zahl daneben, liefert die Seite jede Zelle als eigene Zeile, und die Seite gilt als Ganzes.
+function sameLine(pageText: string, stand: string, meterNumber: string, date: string): boolean {
+  if (meterNumber === '') return true
+  const lines = pageText.split('\n').filter((l) => meterIn(l, meterNumber))
+  const rowLines = lines.filter((l) => numbersOf(l, [...spansOf(l, meterNumber), ...spansOf(l, date)]).length > 0)
+  return rowLines.length === 0 || rowLines.some((l) => standIn(l, stand, meterNumber, date).found)
+}
 
 const NOT_A_LIST = 'Die KI hat keine Liste von Zählerständen geliefert. Bitte versuchen Sie es noch einmal oder mit einem anderen Modell.'
 
@@ -165,14 +228,29 @@ export function readingListFromAnswer(answer: Record<string, unknown>, page: num
     const stand = valueOf(value)
     if (stand === null) { drop(`Der gelesene Stand „${value}“ ist keine Zahl.`); continue }
     if (text === '') { drop(`Die KI hat die Zeile zum Stand ${stand} nicht mitgeliefert; ohne sie lässt sich der Stand nicht gegenprüfen.`); continue }
-    if (!standIn(text, stand, meterNumber, date)) { drop(`Der gelesene Stand ${stand} steht nicht in der gelesenen Zeile.`); continue }
+    // Ziffern mit Leerzeichen dazwischen: ein Tausender oder zwei Angaben; ein Stand daraus ist nie sicher.
+    const unsure = (where: string, shown: string) => `In ${where} steht „${shown}“: Ob das Leerzeichen Tausender trennt oder zwei Angaben, lässt sich nicht sicher sagen. Bitte tragen Sie den Stand von Hand ein.`
+    const inLine = standIn(text, stand, meterNumber, date)
+    if (!inLine.found) {
+      drop(inLine.unsure ? unsure('der gelesenen Zeile', inLine.unsure)
+        : typeof item.value === 'number' ? `Die KI hat den Stand als Zahl ${stand} geliefert, nicht wie gedruckt; so steht er nicht in der gelesenen Zeile.`
+        : `Der gelesene Stand ${stand} steht nicht in der gelesenen Zeile.`)
+      continue
+    }
     if (!meterIn(text, meterNumber)) { drop(`Die gelesene Zählernummer ${meterNumber} steht nicht in der gelesenen Zeile.`); continue }
+    let shownDate = date
     if (pageText !== undefined) {
-      if (!standIn(pageText, stand, meterNumber, date)) { drop(`Der gelesene Stand ${stand} steht nicht im Text der Seite.`); continue }
+      const onPage = standIn(pageText, stand, meterNumber, date)
+      if (!onPage.found) { drop(onPage.unsure ? unsure('dem Text der Seite', onPage.unsure) : `Der gelesene Stand ${stand} steht nicht im Text der Seite.`); continue }
       if (!meterIn(pageText, meterNumber)) { drop(`Die gelesene Zählernummer ${meterNumber} steht nicht im Text der Seite.`); continue }
       if (!dateIn(pageText, date)) { drop(`Das gelesene Datum ${date} steht nicht im Text der Seite.`); continue }
+      if (!sameLine(pageText, stand, meterNumber, date)) { drop(`Zählernummer ${meterNumber} und Stand ${stand} stehen im Text der Seite nicht in derselben Zeile.`); continue }
+      // Ein bestätigtes Datum in einer Schreibweise, die das Einlesen nicht kennt („31.12.25“, „31. Dezember 2025“),
+      // geht als 31.12.2025 weiter; es ist derselbe Tag wie auf der Seite.
+      const day = dayOfDate(date)
+      if (day !== null && !/^(\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})$/.test(date)) shownDate = germanDay(day)
     }
-    rows.push({ page, meterNumber, meterName, unit, date, value: stand, text, ...(pageText === undefined ? { fromImage: true as const } : {}) })
+    rows.push({ page, meterNumber, meterName, unit, date: shownDate, value: stand, text, ...(pageText === undefined ? { fromImage: true as const } : {}) })
   }
   return { rows, dropped }
 }
@@ -203,9 +281,10 @@ const NO_PAGE = 'Die Datei enthält keine Seite mit Text oder Bild. Bitte wähle
 
 // `layout` (JSON im Feld `layout`): je Seite ihr Text oder `null` für ein Bild aus `images`, in derselben
 // Reihenfolge. Ohne Angabe ist jedes Bild eine Seite (ein Foto). Eine Seite ohne Text und ohne Bild fällt weg.
-// `total`: die Zahl der Seiten der Liste, auch leerer (für „Seite 2 von 3“ und die Antwort).
-export type ReadingListPages = { pages: ReadingListPage[]; total: number }
-export function listPagesOf(layout: unknown, images: readonly { mimetype: string; buffer: Buffer }[]): ReadingListPages | { problem: string } {
+// `total`: die Zahl der Seiten der Liste, auch leerer (für „Seite 2 von 3“ und die Antwort). `shortened`: die Seiten,
+// deren Text gekürzt ist, hier oder schon im Browser (JSON im Feld `shortened`); dort können Zeilen fehlen.
+export type ReadingListPages = { pages: ReadingListPage[]; total: number; shortened: number[] }
+export function listPagesOf(layout: unknown, images: readonly { mimetype: string; buffer: Buffer }[], shortenedInBrowser?: unknown): ReadingListPages | { problem: string } {
   for (const i of images) if (!IMAGE_TYPES.has(i.mimetype)) return { problem: 'Ein Bild der Liste ist kein JPEG-, PNG- oder WebP-Bild.' }
   let entries: unknown[]
   if (layout === undefined || layout === '') entries = images.map(() => null)
@@ -221,18 +300,32 @@ export function listPagesOf(layout: unknown, images: readonly { mimetype: string
   if (entries.length > READING_LIST_MAX_PAGES) return { problem: `Die Liste hat mehr als ${READING_LIST_MAX_PAGES} Seiten; höchstens ${READING_LIST_MAX_PAGES} Seiten liest Mietfuchs auf einmal. Bitte teilen Sie die Datei auf.` }
   if (entries.filter((e) => e === null).length !== images.length) return { problem: LAYOUT_UNREADABLE }
   const pages: ReadingListPage[] = []
+  const shortened = new Set(pageNumbersOf(shortenedInBrowser).filter((n) => n <= entries.length && typeof entries[n - 1] === 'string'))
   let next = 0
   for (const [i, entry] of entries.entries()) {
     if (entry === null) {
       const img = images[next++]
       if (img) pages.push({ page: i + 1, image: { mimeType: img.mimetype, data: img.buffer.toString('base64') } })
     } else if (typeof entry === 'string') {
-      const text = entry.trim().slice(0, PAGE_TEXT_MAX)
+      const whole = entry.trim()
+      if (whole.length > PAGE_TEXT_MAX) shortened.add(i + 1)
+      const text = whole.slice(0, PAGE_TEXT_MAX)
       if (text !== '') pages.push({ page: i + 1, text })
     } else return { problem: LAYOUT_UNREADABLE }
   }
   if (pages.length === 0) return { problem: NO_PAGE }
-  return { pages, total: entries.length }
+  return { pages, total: entries.length, shortened: [...shortened].sort((a, b) => a - b) }
+}
+
+// Seitenzahlen aus dem Browser: nur ganze Zahlen ab 1, Unlesbares zählt nicht (es ist nur ein Hinweis).
+function pageNumbersOf(raw: unknown): number[] {
+  if (typeof raw !== 'string' || raw === '') return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((n): n is number => Number.isInteger(n) && n >= 1) : []
+  } catch {
+    return []
+  }
 }
 
 // ---------- Ablauf ----------
@@ -240,7 +333,7 @@ export function listPagesOf(layout: unknown, images: readonly { mimetype: string
 export type ReadingListProgress = AskProgressEvent & { page: number; pages: number }
 // `totalMs`: Zeitlimit für die ganze Liste (Voreinstellung `listTimeLimitMs`).
 type ListOptions = Omit<AskOptions, 'onProgress'> & { onProgress?: (event: ReadingListProgress) => void; totalMs?: number }
-export type ReadingListExtraction = { csv: string; rows: number; pages: number; dropped: ReadingListDropped[] }
+export type ReadingListExtraction = { csv: string; rows: number; pages: number; dropped: ReadingListDropped[]; shortened: number[] }
 
 // Eine Seite darf so lange dauern wie ein Beleg (TIMEOUT_SECONDS in extract.ts), die ganze Liste eine Stunde, mit
 // einem längeren Zeitlimit unter „Erweitert“ so lange wie eine Seite. Sonst wären es bei 30 Seiten zehn Stunden.
@@ -250,7 +343,7 @@ const duration = (ms: number): string => (ms >= 60_000 ? `${Math.round(ms / 60_0
 
 // Seite für Seite: Text als Text, ein Bild an den Anbieter für Fotos und Scans (ai/index.ts wählt ihn). Scheitert
 // eine Seite, scheitert das Lesen; eine halbe Liste ergäbe still fehlende Stände. Ebenso nach dem Zeitlimit der Liste.
-export async function extractReadingList({ pages, total }: ReadingListPages, settings: { ai: AiSettings }, { signal, stats, onProgress, totalMs = listTimeLimitMs(settings.ai) }: ListOptions = {}): Promise<ReadingListExtraction> {
+export async function extractReadingList({ pages, total, shortened }: ReadingListPages, settings: { ai: AiSettings }, { signal, stats, onProgress, totalMs = listTimeLimitMs(settings.ai) }: ListOptions = {}): Promise<ReadingListExtraction> {
   const limit = new AbortController()
   const timer = setTimeout(() => limit.abort(), totalMs)
   const combined = signal ? AbortSignal.any([signal, limit.signal]) : limit.signal
@@ -278,5 +371,5 @@ export async function extractReadingList({ pages, total }: ReadingListPages, set
   } finally {
     clearTimeout(timer)
   }
-  return { csv: readingListCsv(rows, { pages: total }), rows: rows.length, pages: total, dropped }
+  return { csv: readingListCsv(rows, { pages: total }), rows: rows.length, pages: total, dropped, shortened }
 }

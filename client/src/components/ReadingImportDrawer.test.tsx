@@ -45,6 +45,7 @@ const LIST_RESULT: ReadingListResult = {
   csv: '\ufeffZählernummer;Zählername;Wohnung;Datum;Stand;Text aus der Datei\r\n',
   rows: 4, pages: 2,
   dropped: [{ page: 1, text: 'KW-200 31.12.2025 12', reason: 'Der gelesene Stand 999 steht nicht in der gelesenen Zeile.' }],
+  shortened: [2],
 }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
@@ -224,7 +225,9 @@ const chooseList = () => {
 test('Ableseliste per KI: Das Foto geht an den Server, die gelesene Liste in die Vorschau mit dem Text der Datei je Zeile', async () => {
   open()
   chooseList()
-  await screen.findByText(/Die KI hat auf 2 Seiten 4 Zählerstände gelesen\./)
+  const said = await screen.findByText(/Die KI hat auf 2 Seiten 4 Zählerstände gelesen\./)
+  // Eine gekürzt gelesene Seite steht im selben Satz.
+  expect(said.textContent).toContain('Der Text der Seite 2 war zu lang und wurde gekürzt gelesen')
   const read = sent.find((s) => s.url === '/api/import/readings/read')
   expect(read?.fields.pages).toBe('Datei liste.jpg')
   expect(read?.fields.requestId).toMatch(/^[0-9a-f]{32}$/)

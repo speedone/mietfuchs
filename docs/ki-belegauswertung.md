@@ -28,8 +28,10 @@ er ihn ohne KI ein (siehe [Funktionsweise](funktionsweise.md)).
 **Ableselisten.** Dieselbe KI liest auf der Seite Zähler unter „Zählerstände einlesen“, „Aus PDF oder Bild lesen
 (KI)“ auch die Ableseliste des Messdienstes oder deine eigene, als PDF oder Foto, auch mehrseitig mit vielen Zählern. Sie
 schreibt nur ab (Zählernummer, Datum, Stand und die Zeile als Text); steht der gelesene Stand nicht als ganze Zahl oder die
-Nummer nicht als ganze Nummer in der gelesenen Zeile (bei einem PDF mit Text auch im Text der Seite), lässt Mietfuchs die
-Zeile weg und nennt sie, ebenso eine Zeile ohne Text. Danach geht die Liste denselben Weg wie eine Tabelle: Vorschau mit
+Nummer nicht als ganze Nummer in der gelesenen Zeile (bei einem PDF mit Text auch im Text der Seite, Nummer und Stand in
+derselben Zeile und das Datum als derselbe Tag), lässt Mietfuchs die Zeile weg und nennt sie, ebenso eine Zeile ohne Text
+und einen Stand mit Leerzeichen zwischen den Ziffern („12 345“), denn ob das eine Zahl ist oder zwei, lässt sich nicht
+sicher sagen. Ist der Text einer Seite länger als 20000 Zeichen, liest Mietfuchs ihn gekürzt und sagt es dir. Danach geht die Liste denselben Weg wie eine Tabelle: Vorschau mit
 dem Text der Datei neben jedem Stand (bei einem Foto „Von der KI gelesene Zeile“; ein Datum aus dem Kopf der Liste ist
 markiert), Auswahl der Zähler, Rückfragen, schon erfasste Stände übersprungen, „Rückgängig“ im Verlauf. Gespeichert wird
 erst mit „Einlesen“, die Liste selbst gar nicht. Für dichte Listen schickt der Browser Seitenbilder mit 1800 Bildpunkten

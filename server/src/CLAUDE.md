@@ -2156,19 +2156,27 @@ Vorschau), Datei im Feld `table` (eigener multer im Arbeitsspeicher, 2 MB), Antw
   Abschluss, Zufallstest Einlesen und Rückgängig zeilengleich).
 - **Ableseliste per KI** (#896, [extractReadingList.ts](extractReadingList.ts)): `POST /api/import/readings/read` (multer im
   Arbeitsspeicher: `pages` bis 30 Bilder, je bis 20 MB und zusammen bis 60 MB, geprüft an der angekündigten Länge vor dem
-  Lesen und an der Summe danach; `layout` als JSON, je Seite der Text oder `null` für das nächste Bild; ein Foto
-  ohne `layout`), Antwort über `aiResponse` als Strom, `ReadingListResult { csv, rows, pages, dropped }`, `pages` ist die
-  Zahl der Seiten der Liste (`listPagesOf` gibt `total`, auch mit leeren Seiten am Ende). **Die KI liest
+  Lesen und an der Summe danach; ohne angekündigte Länge (stückweise gesendet) 411, nach dem Verwerfen des Rumpfs;
+  `layout` als JSON, je Seite der Text oder `null` für das nächste Bild; ein Foto ohne `layout`; `shortened` als JSON,
+  die Seiten, deren Text der Browser auf 20000 Zeichen gekürzt hat), Antwort über `aiResponse` als Strom,
+  `ReadingListResult { csv, rows, pages, dropped, shortened }`, `pages` ist die Zahl der Seiten der Liste (`listPagesOf`
+  gibt `total`, auch mit leeren Seiten am Ende), `shortened` die gekürzt gelesenen Seiten (im Browser oder hier); die
+  Oberfläche nennt sie, denn am Ende können Zeilen fehlen (`listResultText`). **Die KI liest
   nur**: je Seite eine Anfrage (Schritt `readingList`, 1200 s, die ganze Liste höchstens eine Stunde oder das eingestellte
   Zeitlimit, `totalMs`), je Zeile Zählernummer, Bezeichnung, Wohnung, Datum, Stand
   und die Zeile als Text, alles wie gedruckt (der Stand als Text, damit der Plan die Schreibweise entscheidet, auch
   `ambiguousNumber`). **Streng geprüft** (`readingListFromAnswer`, Durchsicht #896): Der Stand muss genau einer Zahl der
   gelesenen Zeile gleichen, wie gedruckt (`numbersOf`: Ziffern, Punkte, Kommas, nicht an Buchstabe oder Bindestrich
-  beginnend; Tausender mit Leerzeichen oder Apostroph zusammen), die nicht zu Nummer oder Datum gehört; eine Zahl aus der
-  Antwort (`98.25`) zählt nur, wenn sie so dasteht. Die Nummer muss als ganze Nummer dastehen (`spansOf`: Grenzen an
-  Buchstaben, Ziffern und daran hängenden Bindestrichen, „KW-10“ nicht in „KW-100“). Bei einer Seite mit Text gilt beides
-  auch gegen den Text der Seite, und das Datum muss dort stehen. Sonst, und ohne Text der Zeile, fällt die Zeile mit Grund
-  in `dropped` (Seite, Text, Satz). Ein Datum, das nur über der Liste steht, gilt für jede Zeile; die Vorschau markiert
+  beginnend), die nicht zu Nummer oder Datum gehört; eine Zahl aus der Antwort (`98.25`) zählt nur, wenn sie so dasteht,
+  sonst mit eigenem Grund. **Gruppen eines Tausenders zählen nie einzeln**: mit Apostroph („12'345“) ist es eine Zahl
+  (12345); mit Leerzeichen („12 345“, „Whg 1 234,5“) ist nicht zu entscheiden, ob ein Tausender oder zwei Angaben, und
+  jeder Stand aus diesen Ziffern fällt weg (lieber von Hand als falsch). Die Nummer muss als ganze Nummer dastehen
+  (`spansOf`: Grenzen an Buchstaben, Ziffern und daran hängenden Bindestrichen, „KW-10“ nicht in „KW-100“). Bei einer
+  Seite mit Text gilt beides auch gegen den Text der Seite, das Datum muss dort als derselbe Tag stehen (`daysIn`:
+  31.12.2025, 31.12.25, 2025-12-31, „31. Dezember 2025“; ein bestätigtes Datum in einer Schreibweise, die der Plan nicht
+  kennt, geht als 31.12.2025 weiter), und hat die Seite Zeilen, stehen Nummer und Stand in derselben (`sameLine`; nennt
+  keine Zeile mit der Nummer eine weitere Zahl, liefert pdf.js jede Zelle als Zeile, und die Seite gilt als Ganzes).
+  Sonst, und ohne Text der Zeile, fällt die Zeile mit Grund in `dropped` (Seite, Text, Satz). Ein Datum, das nur über der Liste steht, gilt für jede Zeile; die Vorschau markiert
   es (`dateNotInLine` in client/src/readingImportView.ts). Zeichen, mit denen ein Tabellenprogramm eine Formel beginnt
   (= + - @, auch nach Tabulator oder Wagenrücklauf), fallen am Anfang der Texte weg, nicht am Stand. Scheitert eine
   Seite, scheitert das Lesen. Der Server gibt die Zeilen als CSV-Datei im Format der Vorlage zurück, mit der Spalte „Text

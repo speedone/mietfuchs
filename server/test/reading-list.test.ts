@@ -33,7 +33,7 @@ test('Antwort: Zeilen werden eingeengt, Zahlen als Text gelesen, Leerraum zusamm
       // Ein Modell schickt Nummer und Stand gern als Zahl; dann gilt die technische Schreibweise.
       { meterNumber: 4711, date: '2025-12-31', value: 1234, text: '4711 Hauptzähler 31.12.2025 1234' },
       // Erfundene Felder kommen nicht weiter, eine Einheit hinter dem Stand fällt weg, ein Leerzeichen als Tausendertrenner auch.
-      { meterNumber: 'WW 7', unit: 'OG', date: '31.12.2025', value: '12 345 m³', text: 'WW 7 OG 31.12.2025 12 345 m³', geheim: 'x' },
+      { meterNumber: 'WW 7', unit: 'OG', date: '31.12.2025', value: "12'345 m³", text: "WW 7 OG 31.12.2025 12'345 m³", geheim: 'x' },
     ],
     weiteres: 'x',
   }, 2)
@@ -41,7 +41,7 @@ test('Antwort: Zeilen werden eingeengt, Zahlen als Text gelesen, Leerraum zusamm
   assert.deepEqual(rows, [
     { page: 2, meterNumber: 'KW-100', meterName: 'Kaltwasser', unit: 'EG links', date: '31.12.2025', value: '1.234,5', text: 'Haus A KW-100 EG links 31.12.2025 1.234,5', fromImage: true },
     { page: 2, meterNumber: '4711', meterName: '', unit: '', date: '2025-12-31', value: '1234', text: '4711 Hauptzähler 31.12.2025 1234', fromImage: true },
-    { page: 2, meterNumber: 'WW 7', meterName: '', unit: 'OG', date: '31.12.2025', value: '12345', text: 'WW 7 OG 31.12.2025 12 345 m³', fromImage: true },
+    { page: 2, meterNumber: 'WW 7', meterName: '', unit: 'OG', date: '31.12.2025', value: '12345', text: "WW 7 OG 31.12.2025 12'345 m³", fromImage: true },
   ])
 })
 
@@ -83,7 +83,7 @@ test('Antwort: der Stand muss als ganze Zahl der Zeile dastehen, wie gedruckt, n
   for (const value of ['123,45', '12.345', '1234', '2025', '100', '31.12', 1.2345, 1234.5]) {
     const { rows, dropped } = read(value)
     assert.deepEqual(rows, [], `${value} ist kein Stand der Zeile`)
-    assert.match(dropped[0]?.reason ?? '', /steht nicht in der gelesenen Zeile/)
+    assert.match(dropped[0]?.reason ?? '', /nicht in der gelesenen Zeile/)
   }
   // Ohne Zählernummer ist die Nummer der Zeile trotzdem kein Stand.
   assert.deepEqual(read('100', '').rows, [])
@@ -92,6 +92,33 @@ test('Antwort: der Stand muss als ganze Zahl der Zeile dastehen, wie gedruckt, n
   assert.deepEqual(readingListFromAnswer({ readings: [{ meterNumber: 'KW-1', date: '31.12.2025', value: 98.25, text: 'KW-1 31.12.2025 98.25' }] }, 1).rows.map((r) => r.value), ['98.25'])
   // Tausender mit Leerzeichen oder Apostroph bleiben eine Zahl, eine Einheit dahinter stört nicht.
   assert.deepEqual(readingListFromAnswer({ readings: [{ meterNumber: 'WW 7', date: '31.12.2025', value: "12'345", text: "WW 7 31.12.2025 12'345m³" }] }, 1).rows.map((r) => r.value), ['12345'])
+})
+
+// Nachprüfung A: Die Gruppen eines Tausenders zählten einzeln, und „Whg 1 234,5“ ergab 1234,5.
+test('Antwort: Gruppen eines Tausenders zählen nicht einzeln, Ziffern mit Leerzeichen dazwischen sind keine sichere Zahl', () => {
+  const read = (value: string, text: string, meterNumber = 'X1') => readingListFromAnswer({ readings: [{ meterNumber, date: '31.12.2025', value, text }] }, 1)
+  for (const value of ['345', '12', '12345', '12 345']) {
+    const { rows, dropped } = read(value, 'WW 7 OG 31.12.2025 12 345 m³', 'WW 7')
+    assert.deepEqual(rows, [], `${value} ist gegen „12 345“ nicht sicher`)
+    assert.match(dropped[0]?.reason ?? '', value === '12345' || value === '12 345' ? /Leerzeichen/ : /steht nicht|Leerzeichen/)
+  }
+  const unit = read('1234,5', 'X1 Whg 1 234,5 31.12.2025')
+  assert.deepEqual(unit.rows, [])
+  assert.match(unit.dropped[0]?.reason ?? '', /Leerzeichen/)
+  assert.deepEqual(read('234,5', 'X1 Whg 1 234,5 31.12.2025').rows, [])
+  // Der Apostroph trennt eindeutig: das Ganze zählt, die Gruppen nicht.
+  assert.deepEqual(read("12'345,5", "X1 31.12.2025 12'345,5").rows.map((r) => r.value), ['12345,5'])
+  assert.deepEqual(read('345,5', "X1 31.12.2025 12'345,5").rows, [])
+  assert.deepEqual(read('12', "X1 31.12.2025 12'345,5").rows, [])
+  // Gehört die Zahl davor zur Zählernummer, ist der Stand allein.
+  assert.deepEqual(read('120', 'WW 7 120 31.12.2025', 'WW 7').rows.map((r) => r.value), ['120'])
+})
+
+// Nachprüfung B: Eine Zahl aus der Antwort, die so nicht gedruckt ist, nennt ihren eigenen Grund.
+test('Antwort: ein Stand, den die KI als Zahl statt wie gedruckt schickt, nennt das als Grund', () => {
+  const { rows, dropped } = readingListFromAnswer({ readings: [{ meterNumber: 'KW-1', date: '31.12.2025', value: 98.25, text: 'KW-1 31.12.2025 98,25' }] }, 1)
+  assert.deepEqual(rows, [])
+  assert.equal(dropped[0]?.reason, 'Die KI hat den Stand als Zahl 98.25 geliefert, nicht wie gedruckt; so steht er nicht in der gelesenen Zeile.')
 })
 
 // Befund 2: „KW-10“ und „1“ gingen gegen „KW-100“ durch; mit beiden Zählern im Bestand landete der Stand am falschen.
@@ -120,6 +147,39 @@ test('Antwort: bei einer Seite mit Text stehen Stand, Nummer und Datum auch im T
   // Das Datum aus der Kopfzeile der Seite ist im Text der Seite; dass es nicht in der Zeile steht, sagt die Vorschau.
   const header = readingListFromAnswer({ readings: [{ meterNumber: 'KW-100', date: '31.12.2025', value: '5', text: 'KW-100 5' }] }, 1, 'Ablesung vom 31.12.2025\nKW-100 5')
   assert.equal(header.rows.length, 1)
+})
+
+// Nachprüfung B: Das Datum zählt als Tag, nicht als Zeichenfolge; „31.12.25“ und „2025-12-31“ sind der 31.12.2025.
+test('Antwort: das Datum einer Seite mit Text wird als Tag verglichen, nicht als Zeichenfolge', () => {
+  const read = (date: string, page = 'Ablesedatum 31.12.2025\nKW-100 EG links 1.234,5') =>
+    readingListFromAnswer({ readings: [{ meterNumber: 'KW-100', date, value: '1.234,5', text: 'KW-100 EG links 1.234,5' }] }, 1, page)
+  for (const date of ['31.12.2025', '31.12.25', '2025-12-31', '31. Dezember 2025']) assert.equal(read(date).rows.length, 1, date)
+  assert.equal(read('31.12.2025', 'Ablesedatum 31.12.25\nKW-100 EG links 1.234,5').rows.length, 1)
+  assert.equal(read('31.12.2025', 'Ablesung am 31. Dezember 2025\nKW-100 EG links 1.234,5').rows.length, 1)
+  assert.deepEqual(read('30.12.2025').dropped.map((d) => d.reason), ['Das gelesene Datum 30.12.2025 steht nicht im Text der Seite.'])
+  assert.deepEqual(read('2025-12-30').dropped.map((d) => d.reason), ['Das gelesene Datum 2025-12-30 steht nicht im Text der Seite.'])
+})
+
+// Nachprüfung D: Nummer und Stand aus zwei Zeilen der Seite (vertauscht) wurden angenommen.
+test('Antwort: stehen auf der Seite Nummer und Stand in Zeilen, müssen sie in derselben Zeile stehen', () => {
+  const page = 'Ablesedatum 31.12.2025\nKW-100 EG links 1.234,5\nKW-200 OG 987'
+  const read = (meterNumber: string, value: string, pageText = page) =>
+    readingListFromAnswer({ readings: [{ meterNumber, date: '31.12.2025', value, text: `${meterNumber} ${value}` }] }, 1, pageText)
+  assert.deepEqual(read('KW-100', '987').dropped.map((d) => d.reason), ['Zählernummer KW-100 und Stand 987 stehen im Text der Seite nicht in derselben Zeile.'])
+  assert.equal(read('KW-200', '987').rows.length, 1)
+  // Liefert die Seite jede Zelle als eigene Zeile, gibt es keine Zeile mit beidem; dann gilt die Seite als Ganzes.
+  assert.equal(read('KW-100', '1.234,5', 'Ablesedatum 31.12.2025\nKW-100\nEG links\n1.234,5\nKW-200\nOG\n987').rows.length, 1)
+})
+
+// Nachprüfung E: Ein gekürzter Text einer Seite wird genannt, denn Zeilen am Ende können fehlen.
+test('Seiten: ein gekürzter Text wird genannt, vom Server wie vom Browser', () => {
+  const long = listPagesOf(JSON.stringify(['kurz genug', 'x'.repeat(20001)]), [])
+  assert.deepEqual('pages' in long ? long.shortened : null, [2])
+  const fromBrowser = listPagesOf(JSON.stringify(['Seite eins', 'Seite zwei']), [], JSON.stringify([1]))
+  assert.deepEqual('pages' in fromBrowser ? fromBrowser.shortened : null, [1])
+  // Unsinn vom Browser zählt nicht.
+  const odd = listPagesOf(JSON.stringify(['Seite eins']), [], JSON.stringify([0, 5, 'x', 1.5]))
+  assert.deepEqual('pages' in odd ? odd.shortened : null, [])
 })
 
 test('Antwort: ohne Liste von Zeilen ist es keine Auswertung', () => {
@@ -210,9 +270,10 @@ test('Seiten: Text je Seite oder ein Bild, in der Reihenfolge der Liste; Ungült
       { page: 3, text: 'Seite drei' },
     ],
     total: 3,
+    shortened: [],
   })
   // Ein Foto allein: ohne Angabe ist jedes Bild eine Seite.
-  assert.deepEqual(listPagesOf(undefined, [image('image/png')]), { pages: [{ page: 1, image: { mimeType: 'image/png', data: Buffer.from('Bild-1').toString('base64') } }], total: 1 })
+  assert.deepEqual(listPagesOf(undefined, [image('image/png')]), { pages: [{ page: 1, image: { mimeType: 'image/png', data: Buffer.from('Bild-1').toString('base64') } }], total: 1, shortened: [] })
   const problem = (layout: unknown, images: ReturnType<typeof image>[]): string => {
     const r = listPagesOf(layout, images)
     return 'problem' in r ? r.problem : assert.fail('angenommen')
@@ -237,8 +298,9 @@ const aiOf = (url: string): { ai: AiSettings } => ({
 test('Lesen: die Zahl der Seiten kommt aus der Liste, nicht von der letzten Seite mit Inhalt', async () => {
   const ollama = await fakeOllama()
   try {
-    const result = await extractReadingList({ pages: [{ page: 1, text: 'Ableseliste Haus A\nKW-100 EG links 31.12.2025 1.120,5' }], total: 3 }, aiOf(ollama.url))
+    const result = await extractReadingList({ pages: [{ page: 1, text: 'Ableseliste Haus A\nKW-100 EG links 31.12.2025 1.120,5' }], total: 3, shortened: [1] }, aiOf(ollama.url))
     assert.equal(result.pages, 3)
+    assert.deepEqual(result.shortened, [1])
     assert.match(JSON.stringify(chatRequests(ollama)[0]?.body.messages), /Seite 1 von 3/)
   } finally {
     ollama.stop()
@@ -251,7 +313,7 @@ test('Lesen: für die ganze Liste gilt ein Zeitlimit, nicht nur je Seite', async
   try {
     const started = Date.now()
     const pages = [{ page: 1, text: 'KW-100 5' }, { page: 2, text: 'KW-200 6' }]
-    await assert.rejects(extractReadingList({ pages, total: 2 }, aiOf(ollama.url), { totalMs: 300 }), (err: Error & { reason?: string }) => {
+    await assert.rejects(extractReadingList({ pages, total: 2, shortened: [] }, aiOf(ollama.url), { totalMs: 300 }), (err: Error & { reason?: string }) => {
       assert.match(err.message, /Das Lesen der Liste hat länger als/)
       assert.equal(err.reason, 'timeout')
       return true

@@ -4990,7 +4990,8 @@ export type ReadingImportDecisions = { meters: Record<string, string>; confirmed
 // Text aus der Datei, die danach denselben Weg geht wie eine eigene CSV-Datei (`/api/import/readings/plan`). `dropped`
 // nennt verworfene Zeilen mit Seite, gelesenem Text und Grund (Stand keine Zahl, nicht in der Zeile).
 export type ReadingListDropped = { page: number; text: string; reason: string }
-export type ReadingListResult = { csv: string; rows: number; pages: number; dropped: ReadingListDropped[] }
+// `shortened`: Seiten, deren Text gekürzt gelesen wurde; dort können Zeilen fehlen.
+export type ReadingListResult = { csv: string; rows: number; pages: number; dropped: ReadingListDropped[]; shortened: number[] }
 
 // Mietverhältnisse aus einer CSV-Datei (#695, zweite Stufe). Zeilen mit derselben Wohnung, demselben Mieter und demselben
 // Einzug sind ein Mietverhältnis; jede Zeile nennt, was ab „Gilt ab“ gilt (ohne Angabe ab Einzug). Die Vorschau nennt je

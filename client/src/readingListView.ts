@@ -6,15 +6,25 @@ import { SKIP_METER } from './readingImportView'
 
 const count = (n: number, one: string, many: string): string => `${n.toLocaleString('de-DE')} ${n === 1 ? one : many}`
 
-// Der Satz nach dem Lesen: wie viele Stände, auf wie vielen Seiten, und was Mietfuchs weggelassen hat.
-export function listResultText({ rows, pages, dropped }: Pick<ReadingListResult, 'rows' | 'pages' | 'dropped'>): string {
+// Seiten, deren Text gekürzt gelesen wurde (über 20000 Zeichen): Zeilen am Ende können fehlen.
+function shortenedText(shortened: readonly number[], pages: number): string {
+  if (shortened.length === 0) return ''
+  const which = pages === 1 ? 'Der Text der Liste'
+    : `Der Text der ${shortened.length === 1 ? 'Seite' : 'Seiten'} ${shortened.length === 1 ? shortened[0] : `${shortened.slice(0, -1).join(', ')} und ${shortened[shortened.length - 1]}`}`
+  const end = pages === 1 ? 'am Ende' : `am Ende ${shortened.length === 1 ? 'dieser Seite' : 'dieser Seiten'}`
+  return ` ${which} war zu lang und wurde gekürzt gelesen; Zeilen ${end} können fehlen. Bitte prüfen Sie, ob jeder Zähler dabei ist, oder teilen Sie die Datei auf.`
+}
+
+// Der Satz nach dem Lesen: wie viele Stände, auf wie vielen Seiten, was Mietfuchs weggelassen hat und welche Seiten
+// nur gekürzt gelesen wurden.
+export function listResultText({ rows, pages, dropped, shortened = [] }: Pick<ReadingListResult, 'rows' | 'pages' | 'dropped'> & Partial<Pick<ReadingListResult, 'shortened'>>): string {
   const where = pages > 1 ? ` auf ${count(pages, 'Seite', 'Seiten')}` : ''
   const read = rows === 0
     ? `Die KI hat${where} keine Zählerstände gefunden.`
     : `Die KI hat${where} ${count(rows, 'Zählerstand', 'Zählerstände')} gelesen. Darunter sehen Sie, was mit jedem geschieht; gespeichert ist noch nichts.`
   const left = dropped.length === 0 ? ''
     : ` ${count(dropped.length, 'gelesene Zeile hat', 'gelesene Zeilen hat')} Mietfuchs weggelassen, weil sie nicht zum Text der Datei ${dropped.length === 1 ? 'passt' : 'passen'}; tragen Sie den Stand bei Bedarf von Hand ein.`
-  return read + left
+  return read + left + shortenedText(shortened, pages)
 }
 
 // Eine weggelassene Zeile mit Ort und Grund.
