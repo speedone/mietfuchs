@@ -81,13 +81,27 @@ const plainNumber = (n: number): string => n.toLocaleString('de-DE', { useGroupi
 
 // Der Stand einer Zeile, wie Mietfuchs ihn gelesen hat: deutsch geschrieben und mit der Einheit des Zählers. Weicht
 // das vom Text der Datei ab, steht beides da („123,456 m³ (Datei: 123.456)“), damit ein falsch gelesener Stand in der
-// Vorschau auffällt. Ohne gelesenen Wert der Text der Datei.
-export function standText(row: Pick<ReadingImportRow, 'value' | 'valueText'>, unit: string | undefined): string {
+// Vorschau auffällt. Ohne gelesenen Wert der Text der Datei. Eine Zeile, die die KI auf einem Bild gelesen hat
+// (`sourceRead`, #896), hat keinen Text der Datei; dann heißt es „von der KI gelesen“.
+export function standText(row: Pick<ReadingImportRow, 'value' | 'valueText' | 'sourceRead'>, unit: string | undefined): string {
   const raw = row.valueText.trim()
   if (row.value === undefined) return raw || '-'
   const read = plainNumber(row.value)
-  return `${read}${unit ? ` ${unit}` : ''}${read === raw ? '' : ` (Datei: ${raw})`}`
+  return `${read}${unit ? ` ${unit}` : ''}${read === raw ? '' : ` (${row.sourceRead ? 'von der KI gelesen' : 'Datei'}: ${raw})`}`
 }
+
+// Die Spalte mit der Zeile einer per KI gelesenen Liste (#896) heißt nach ihrer Herkunft: Text der Datei (Seite mit
+// Text) oder die Zeile, wie die KI sie auf einem Bild gelesen hat.
+export function sourceColumnLabel(rows: readonly Pick<ReadingImportRow, 'sourceText' | 'sourceRead'>[]): string {
+  const read = rows.some((r) => r.sourceText !== undefined && r.sourceRead)
+  const text = rows.some((r) => r.sourceText !== undefined && !r.sourceRead)
+  return read && text ? 'Text aus der Datei oder von der KI gelesene Zeile' : read ? 'Von der KI gelesene Zeile' : 'Text aus der Datei'
+}
+export const DATE_NOT_IN_LINE = 'steht nicht in der Zeile, wohl aus dem Kopf der Liste'
+// Das Datum steht nicht in der gelesenen Zeile: Die KI hat es aus der Kopfzeile der Liste übernommen (so verlangt es
+// der Prompt). Das ist oft richtig, aber nicht geprüft; die Vorschau sagt es deshalb.
+export const dateNotInLine = (row: Pick<ReadingImportRow, 'dateText' | 'sourceText'>): boolean =>
+  row.sourceText !== undefined && row.dateText.trim() !== '' && !row.sourceText.includes(row.dateText.trim())
 
 // Die beiden Lesarten eines mehrdeutigen Stands als Einträge des Auswahlfelds, die mit Nachkommastellen zuerst.
 export function numberOptions(q: Pick<ReadingImportNumberQuestion, 'example' | 'german' | 'technical'>): { value: 'german' | 'technical'; label: string }[] {

@@ -1,7 +1,7 @@
 // Fehler mit Ausweg (#487): je Grund ein Satz, danach immer derselbe Ausweg; die Einstellungen werden nur
 // angeboten, wo sie helfen.
 import { expect, test } from 'vitest'
-import { failureSentence, offersAiSettings, readFailure } from './aiFailure'
+import { failureSentence, offersAiSettings, readFailure, reasonOf, withFailure } from './aiFailure'
 import type { AiFailureReason } from './types'
 
 test('je Grund ein Satz in der Sprache der Oberfläche', () => {
@@ -28,4 +28,11 @@ test('der Grund einer abgelehnten E-Rechnung (#189) kommt mit dem gespeicherten 
   const f = readFailure({ kept: true, file: 'a.pdf', reason: 'unreachable', error: 'x', eInvoiceRefusal: 'Abschlags- und Teilrechnungen übernimmt Mietfuchs nicht.' })
   expect(f?.eInvoiceRefusal).toBe('Abschlags- und Teilrechnungen übernimmt Mietfuchs nicht.')
   expect(readFailure({ kept: true, file: 'a.pdf', reason: 'unreachable' })?.eInvoiceRefusal).toBeUndefined()
+})
+
+test('der Grund kommt auch ohne gespeicherten Beleg an (Ableseliste, #896)', () => {
+  const e = withFailure('x', { reason: 'consent', service: '192.0.2.1:11434', provider: 'ollama' })
+  expect(reasonOf(e)).toEqual({ reason: 'consent', service: '192.0.2.1:11434', provider: 'ollama' })
+  expect(reasonOf(withFailure('x', { reason: 'erfunden' }))).toBeNull()
+  expect(reasonOf(new Error('x'))).toBeNull()
 })

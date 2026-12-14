@@ -157,6 +157,10 @@ describe('Abbrechen über die Kennung', () => {
 describe('Fortschritt in Worten', () => {
   test('vor der ersten Meldung', () => expect(progressText(null)).toBe('Beleg wird übertragen …'))
   test('Modell liest', () => expect(progressText({ step: 'extraction', phase: 'waiting' })).toBe('Modell liest den Beleg …'))
+  test('Ableseliste je Seite (#896)', () => {
+    expect(progressText({ step: 'readingList', phase: 'waiting', page: 2, pages: 5 })).toBe('Modell liest Seite 2 von 5 der Ableseliste …')
+    expect(progressText({ step: 'readingList', phase: 'writing', chars: 1500, page: 1, pages: 1 })).toBe('Modell schreibt die Zählerstände der Liste (1.500 Zeichen) …')
+  })
   test('Modell schreibt, mit Zeichenzahl', () =>
     expect(progressText({ step: 'extraction', phase: 'writing', chars: 1234 })).toBe('Modell schreibt die Auswertung (1.234 Zeichen) …'))
   // Reasoning-Modelle bei OpenAI-kompatiblen Diensten denken vor der Antwort nach

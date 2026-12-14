@@ -705,7 +705,7 @@ function Shell() {
           workStart={workStart} onWorkStartDone={() => setWorkStart(null)} onBackToWork={backToWork} onOpenInbox={() => void navigate('eingang')} onDropToInbox={(files) => void dropToInbox(files)} />}
         {tab === 'mietkonto' && <Mietkonto focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'kontoauszug' && <Kontoauszug />}
-        {tab === 'zaehler' && <Zaehler units={units} focus={focus} onFocusDone={clearFocus} onOpenSettlement={() => void navigate('abrechnung')} />}
+        {tab === 'zaehler' && <Zaehler units={units} focus={focus} onFocusDone={clearFocus} onOpenSettlement={() => void navigate('abrechnung')} onOpenAiSettings={openAiSettings} />}
         {tab === 'eingang' && <Eingang units={units} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)}
           onOpenItem={(item) => void openCostItem(item)} onOpenAiSettings={openAiSettings} onOpenMeters={openMeters} onNewCostItem={(u) => void openNewCostItem(u)}
           onElsewhere={(_, file) => toReceiptElsewhere('unterlagen:ordner', file)} focusFile={receiptFocus} onOpenReceipt={openReceipt}

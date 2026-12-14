@@ -8,9 +8,10 @@ import { appFetch } from './access'
 import { readableMessage } from './api'
 
 // 'serviceStatement' und 'fuelInvoice': Messdienstabrechnung und Lieferantenrechnung (Heizung PR 20)
-export type AiStep = 'extraction' | 'classification' | 'docType' | 'meterReading' | 'serviceStatement' | 'fuelInvoice'
+// 'readingList': Ableseliste (#896), je Seite eine Anfrage, deshalb mit `page` und `pages`
+export type AiStep = 'extraction' | 'classification' | 'docType' | 'meterReading' | 'serviceStatement' | 'fuelInvoice' | 'readingList'
 // 'thinking': ein Reasoning-Modell denkt vor der Antwort nach (nur OpenAI-kompatible Dienste)
-export type AiProgress = { step: AiStep; phase: 'waiting' | 'thinking' | 'writing'; chars?: number }
+export type AiProgress = { step: AiStep; phase: 'waiting' | 'thinking' | 'writing'; chars?: number; page?: number; pages?: number }
 
 // Fortschritt beim Laden eines Modells (#33). `phase` ist der Schritt, den Ollama meldet.
 export type PullProgress = { step: 'pull'; phase: string; completed?: number | null; total?: number | null }
@@ -139,6 +140,12 @@ export function progressText(progress: AiProgress | null): string {
       return 'Kostenarten werden zugeordnet …'
     case 'meterReading':
       return 'Zählerstand wird gelesen …'
+    case 'readingList': {
+      const page = progress.pages && progress.pages > 1 ? `Seite ${progress.page} von ${progress.pages} ` : ''
+      if (progress.phase === 'writing' && progress.chars) return `Modell schreibt die Zählerstände ${page ? `von ${page}` : 'der Liste '}(${progress.chars.toLocaleString('de-DE')} Zeichen) …`
+      if (progress.phase === 'thinking' && progress.chars) return `Modell denkt nach (${progress.chars.toLocaleString('de-DE')} Zeichen) …`
+      return page ? `Modell liest ${page}der Ableseliste …` : 'Modell liest die Ableseliste …'
+    }
     case 'serviceStatement':
     case 'fuelInvoice':
     case 'extraction':

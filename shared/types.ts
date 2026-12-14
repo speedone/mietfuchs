@@ -4960,6 +4960,10 @@ export type ReadingImportRow = {
   message?: string
   choiceKey?: string
   confirmed?: boolean
+  // Die Zeile einer Ableseliste, die per KI gelesen wurde (#896): aus dem Text der Datei (Spalte „Text aus der Datei“)
+  // oder, mit `sourceRead`, wie die KI sie auf einem Bild gelesen hat (Spalte „Von der KI gelesene Zeile“); nur dann.
+  sourceText?: string
+  sourceRead?: true
 }
 // Ein Zähler der Tabelle, den der Bestand nicht eindeutig kennt: `candidates` sind die Zähler zur Wahl (mehrere
 // passende, sonst alle des Objekts), `lines` die Zeilen, die daran hängen.
@@ -4982,6 +4986,12 @@ export type ReadingImportPreview = {
 // Die Antworten: je Zähler der Tabelle (`ReadingImportChoice.key`) die Kennung des gewählten Zählers oder leer für
 // „nicht einlesen“, die Zeilen, deren Rückfrage bestätigt ist, und die Schreibweise mehrdeutiger Stände.
 export type ReadingImportDecisions = { meters: Record<string, string>; confirmed: number[]; numbers?: 'german' | 'technical' }
+// Eine Ableseliste als PDF oder Bild, per KI gelesen (#896): `csv` ist die Tabelle mit den Spalten der Vorlage und dem
+// Text aus der Datei, die danach denselben Weg geht wie eine eigene CSV-Datei (`/api/import/readings/plan`). `dropped`
+// nennt verworfene Zeilen mit Seite, gelesenem Text und Grund (Stand keine Zahl, nicht in der Zeile).
+export type ReadingListDropped = { page: number; text: string; reason: string }
+// `shortened`: Seiten, deren Text gekürzt gelesen wurde; dort können Zeilen fehlen.
+export type ReadingListResult = { csv: string; rows: number; pages: number; dropped: ReadingListDropped[]; shortened: number[] }
 
 // Mietverhältnisse aus einer CSV-Datei (#695, zweite Stufe). Zeilen mit derselben Wohnung, demselben Mieter und demselben
 // Einzug sind ein Mietverhältnis; jede Zeile nennt, was ab „Gilt ab“ gilt (ohne Angabe ab Einzug). Die Vorschau nennt je

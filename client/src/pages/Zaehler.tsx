@@ -38,12 +38,13 @@ import { tenancyUnitWord } from '../tenancyModel'
 const METER_STALE_FIELDS: StaleFields = { name: 'Name', unitId: 'Wohnung', type: 'Zählertyp', meterNumber: 'Zählernummer', unit: 'Einheit', installedOn: 'Eingebaut am' }
 
 // `onOpenSettlement` (#762): der Sprung zur Seite Abrechnung im Hinweis zum abgeschlossenen Stand
-type Props = { units: Unit[]; onOpenSettlement?: () => void } & FocusProps
+// `onOpenAiSettings`: aus dem Fenster „Zählerstände einlesen“ in die KI-Einstellungen (#896)
+type Props = { units: Unit[]; onOpenSettlement?: () => void; onOpenAiSettings?: () => void } & FocusProps
 
 // Die Angaben zur Deckung des Zeitraums (`periodGap` …) kommen mit derselben Antwort und gehören `MeterConsumption`.
 type Consumption = MeterConsumption & { consumption: number }
 
-export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement }: Props) {
+export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, onOpenAiSettings }: Props) {
   const { param, label, period, key, rules } = usePeriod()
   const { property } = useProperty()
   const propertyId = property?.id
@@ -347,7 +348,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement }:
       </LoadGate>
 
       {importing && (
-        <ReadingImportDrawer propertyId={propertyId} onClose={() => setImporting(false)}
+        <ReadingImportDrawer propertyId={propertyId} onClose={() => setImporting(false)} onOpenAiSettings={onOpenAiSettings}
           onDone={(message) => {
             setImporting(false)
             toast(message)
