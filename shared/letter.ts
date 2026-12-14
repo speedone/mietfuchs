@@ -12,7 +12,7 @@ import { DEFAULT_ADJUST_RULES, steppedSuggestion, withheldInfo } from './adjustR
 import { checkIban, formatIban } from './iban.ts'
 import { depositState } from './deposit.ts'
 import { depositMayPassToAcquirer } from './archive.ts'
-import { effectiveLandlord, footerLine, recipientLines, returnLine } from './landlord.ts'
+import { effectiveLandlord, entranceOf, footerLine, premisesOf, recipientLines, returnLine, unitAddress } from './landlord.ts'
 import { rateAtMonth } from './monthRate.ts'
 import { secondPrepaymentLabel } from './heatingModel.ts'
 import { addMonths, monthName } from './monthlyInfo.ts'
@@ -593,7 +593,9 @@ export type LetterSource = {
   taken?: Record<string, TakenStep>
   // Druck (#415): Wohnfläche für den Kopf der Aufstellung und Rechnungsbetrag samt Lohnanteil für die Tabelle nach § 35a
   // EStG. Ohne sie (die Oberfläche, wenn eine Antwort kein Anschreiben trägt) fehlen nur diese Angaben.
-  units?: readonly (Pick<Unit, 'id' | 'areaM2'> & Partial<Pick<Unit, 'propertyId'>>)[]
+  // #964: `address`, die Anschrift der Wohnung, geht in Briefanschrift und Mietsache (`unitAddress`); ein Zimmer nimmt die
+  // seiner Wohnung (`entranceOf` über `parentUnitId`).
+  units?: readonly (Pick<Unit, 'id' | 'areaM2'> & Partial<Pick<Unit, 'propertyId' | 'address' | 'parentUnitId'>>)[]
   costItems?: readonly Pick<CostItem, 'id' | 'amountCents' | 'labor35aCents'>[]
   // #947: die geltenden Vorgaben der Vorlage für die Anpassung (`effectiveAdjustRules`); ohne sie die von Mietfuchs
   adjustRules?: AdjustRules
@@ -880,7 +882,8 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
       : { ...built, adjustment: { ...built.adjustment, beforeCents: shown.cents, ...(built.adjustment.heatingCents == null ? {} : { heatingBeforeCents: shown.heatingCents }) } }
     // #316 (Stelle 13): netto oder brutto wie die Staffel, nur bei einem Mieter mit Umsatzsteuer.
     const withBefore = st.prepaymentBasis === undefined ? dated : { ...dated, adjustment: { ...dated.adjustment, basis: st.prepaymentBasis } }
-    const area = src.units?.find((u) => u.id === st.unitId)?.areaM2 ?? 0
+    const unit = src.units?.find((u) => u.id === st.unitId)
+    const area = unit?.areaM2 ?? 0
     const labor35a: NonNullable<StatementLetter['labor35a']> = {}
     for (const r of st.rows) {
       if ((r.labor35aCents ?? 0) <= 0) continue
@@ -891,8 +894,9 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
     out[st.tenancyId] = {
       ...withBefore,
       sender: { name: landlord.landlordName, returnLine: returnLine(landlord, src.property), address: landlord.landlordAddress, contact: landlord.landlordContact, footer: footerLine(landlord) },
-      recipient: recipientLines(st.tenantName, tenancy, src.property),
-      premises: { address: (src.property?.address ?? '').trim(), areaM2: area > 0 ? area : null },
+      // #964: abweichende Anschrift am Mietverhältnis, sonst die der Wohnung, sonst die des Objekts
+      recipient: recipientLines(st.tenantName, tenancy, premisesOf(entranceOf(unit, src.units ?? []), src.property)),
+      premises: { address: unitAddress(entranceOf(unit, src.units ?? []), src.property), areaM2: area > 0 ? area : null },
       ...(Object.keys(labor35a).length > 0 ? { labor35a } : {}),
       ...(ended ? { ended: true as const } : {}),
       ...(debit ? { debit: true as const } : {}),

@@ -19,12 +19,13 @@
 import type { Property, RentComparableCandidate, RentComparableOffer, RentComparableSkipped, Tenancy, Unit } from '../../shared/types.ts'
 import { compareName } from '../../shared/compareName.ts'
 import { compareText } from './apportion.ts'
+import { entranceOf, unitAddress } from '../../shared/landlord.ts'
 
 export type RentComparablesInput = {
   today: string // 'JJJJ-MM-TT'
   tenancyId: string
   properties: readonly Pick<Property, 'id' | 'name' | 'kind' | 'address'>[]
-  units: readonly Pick<Unit, 'id' | 'propertyId' | 'name' | 'areaM2' | 'floor' | 'parentUnitId'>[]
+  units: readonly Pick<Unit, 'id' | 'propertyId' | 'name' | 'areaM2' | 'floor' | 'parentUnitId' | 'address'>[]
   tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'start' | 'end' | 'persons' | 'baseRents' | 'costModel' | 'heatingModel' | 'parking'>[]
 }
 
@@ -74,7 +75,8 @@ export function rentComparablesOf(input: RentComparablesInput): RentComparableOf
       propertyName,
       sameProperty: u.propertyId === ownUnit.propertyId,
       unitName: u.name,
-      address: oneLine(property?.address ?? ''),
+      // #964: die Anschrift des Eingangs der Vergleichswohnung, ohne sie die des Objekts
+      address: oneLine(unitAddress(entranceOf(u, input.units), property)),
       // Mit Geschoss nur das Geschoss (Durchsicht S3): Der freie Name der Wohnung kann den Namen eines Mieters tragen
       // („Wohnung Müller“) und wiederholte sonst das Geschoss („1. OG, OG rechts“). Ohne Geschoss bleibt nur der Name.
       location: u.floor?.trim() || u.name.trim(),

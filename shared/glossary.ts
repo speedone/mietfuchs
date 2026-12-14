@@ -2153,6 +2153,37 @@ export const GLOSSARY = {
     norm: 'SEPA Core Direct Debit Scheme Rulebook des European Payments Council (EPC016-06), Abschnitt 4.3 und PT-04.02 (Vorabankündigung spätestens 14 Kalendertage vor Fälligkeit, sofern nicht anders vereinbart; auch als Teil einer Rechnung); BGH, Urteil vom 28.05.2008, VIII ZR 261/07 (Nachzahlung fällig mit Zugang einer formell ordnungsgemäßen Abrechnung)',
     needed: 'Nur, wenn das Lastschriftmandat des Mieters auch Nachzahlungen aus der Nebenkostenabrechnung umfasst; deckt es nur die laufende Miete, bitten Sie bei Überweisung wie bisher um Zahlung. Die Abrechnung ist dann die Vorabankündigung (Pre-Notification) des Einzugs: Sie nennt Betrag und Tag und geht spätestens 14 Kalendertage vorher hinaus, wenn Sie mit dem Mieter nichts anderes vereinbart haben. Ziehen Sie erst an dem Tag im Brief ein. Der Tag des Einzugs rechnet ab dem Datum des Briefs. Verschicken Sie den Brief an diesem Tag, oder tragen Sie das Versanddatum ein. Fällt er auf ein Wochenende oder einen Feiertag, bucht die Bank am nächsten Bankarbeitstag. Den Satz zur Nachzahlung bei Lastschrift ändern Sie in der Vorlage des Anschreibens, für alle Objekte, ein Objekt oder einen Mieter; die Platzhalter {Einzugstag} und {Einzugskonto} setzen Tag und Konto ein. Ein eigener Text zur Nachzahlung gilt bei Lastschrift nicht; das sagt die Seite Abrechnung unter „Zu prüfen“. Abrechnungen, die vorher abgeschlossen wurden, behalten ihren Satz.',
   },
+  // #964: Anschrift des Eingangs an der Einheit (shared/landlord.ts, `unitAddress`)
+  unitAddress: {
+    topic: 'tenants',
+    title: 'Anschrift des Eingangs',
+    short: 'Hat ein Objekt mehrere Hausnummern, tragen Sie an jeder Wohnung die Hausnummer ihres Eingangs ein, etwa „Lindenweg 12a“. Leer gilt die Anschrift des Objekts, wie bisher.',
+    points: [
+      'Briefe an einen Mieter ohne eigene Anschrift für den Schriftverkehr gehen an diese Anschrift.',
+      'Die Müllmeldung zählt die Personen je Eingang.',
+      'Postleitzahl und Ort ergänzt Mietfuchs aus dem Objekt, wenn die Angabe keine Postleitzahl trägt.',
+    ],
+    example: 'Objekt „Lindenweg 12, 12345 Musterstadt“, Wohnung EG mit Eingang „Lindenweg 12a“: Das Anschreiben an Frau Becker trägt im Anschriftfeld „Lindenweg 12a“ und „12345 Musterstadt“.',
+    needed: 'Nur, wenn ein Objekt mehrere Hausnummern hat, etwa ein Doppelhaus oder zwei Gebäude, die gemeinsam abrechnen. Ein Zimmer einer Wohnung übernimmt die Anschrift seiner Wohnung. Abrechnungen, die schon abgeschlossen sind, behalten die eingefrorene Anschrift; ist sie noch nicht versandt, sagt die Seite Abrechnung, dass die Anschrift heute anders lautet.',
+  },
+  // #964: Müllmeldung je Objekt und Jahr (server/src/wasteReport.ts)
+  wasteReport: {
+    topic: 'operation',
+    title: 'Müllmeldung',
+    short: 'Eine Liste, wie viele Personen in jedem Monat eines Jahres in jeder Wohnung gewohnt haben, mit Summe je Eingang und für das ganze Objekt. Viele Gemeinden verlangen sie für die Abfallgebühr. Mietfuchs nimmt die Personen aus den Mietverhältnissen, nicht aus dem Melderegister.',
+    points: [
+      'Gezählt wird an einem Tag je Monat, Vorgabe der Monatserste.',
+      'Eine freie Wohnung steht mit 0 und „frei“ da.',
+      'Selbst genutzte Wohnungen zählen mit, abschaltbar.',
+    ],
+    example: 'Familie Becker, zwei Personen, bekommt am 10.03. ein Kind. Gezählt am Monatsersten stehen Januar bis März 2, ab April 3. Gezählt am 15. steht schon im März 3.',
+    more: [
+      'Vor dem Melden prüfen: Überschneiden sich zwei Mietverhältnisse einer Wohnung (Auszug am 30.09., Nachmieter ab 01.09.), zählen beide, und die Zelle trägt „überschneidend“. Fehlt an einem Mietverhältnis die Personenzahl, steht „Personenzahl fehlt“ statt einer 0. Ein Mietverhältnis ohne Einzugsdatum zählt in jedem Monat. Alle drei nennt das Fenster über der Tabelle und die CSV-Datei im Vermerk.',
+      'Je Eingang vermerkt die Liste die Monate ohne Bewohner. Eine Einheit, die das ganze Jahr als Gewerbe vermietet ist, hat keine Bewohner und steht nicht in der Liste; der Eingang kann dann „keine Bewohner“ tragen, obwohl dort vermietet ist. Ein Zimmer einer Wohnung steht mit seinem Namen und dem der Wohnung unter deren Eingang.',
+    ],
+    norm: 'Abfallgebührensatzung Ihrer Gemeinde (nach dem Kommunalabgabengesetz und dem Abfallgesetz Ihres Landes)',
+    needed: 'Wenn Ihre Gemeinde oder der Entsorger die Abfallgebühr nach Personen berechnet und vom Eigentümer eine Meldung verlangt. Stichtag, Form und Frist stehen in der Satzung; wählen Sie den Zähltag danach. Ob eine freie Wohnung mit einer Mindestzahl zählt, regelt ebenfalls die Satzung, Mietfuchs rechnet sie nicht ein. Die Liste öffnen Sie in den Stammdaten unter der Tabelle der Wohnungen mit „Müllmeldung …“; sie lässt sich drucken und als CSV-Datei speichern.',
+  },
   // Datensicherung: das Backup als ZIP-Datei, im Unterschied zu den automatischen Sicherungen im Verlauf
   backup: {
     topic: 'operation',

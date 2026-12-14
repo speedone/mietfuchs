@@ -527,7 +527,7 @@ const TABLE_FIELD_LABELS: Record<string, Record<string, string>> = {
   base_rents: { reason: 'Art der Stufe' },
   rent_increases: { status: 'Stand', kind: 'Art' },
   // #316: Art der Einheit, ihre Staffel ab Tag.
-  units: { kind: 'Art der Einheit' },
+  units: { kind: 'Art der Einheit', address: 'Anschrift (Eingang)' },
   unit_kind_changes: { kind: 'Art der Einheit' },
   equipment: { installed_on: 'Eingebaut seit', quantity: 'Anzahl' },
   works: { done_on: 'Am', kind: 'Art der Arbeit', equipment_id: 'Gerät' },

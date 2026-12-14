@@ -20,7 +20,7 @@
 //   dahin. Den Betrag trägt der Vermieter ein (`depositHoldCents`), Mietfuchs schlägt keinen vor.
 // Wie der Brief zur Kaution nennt er keine Norm, keine Frist und kein „ich“ oder „wir“.
 import type { EffectiveLandlord } from '../../shared/landlord.ts'
-import { recipientLines, returnLine } from '../../shared/landlord.ts'
+import { entranceOf, premisesOf, recipientLines, returnLine, unitAddress, type EntranceUnit } from '../../shared/landlord.ts'
 import { depositReleaseTitle, type DepositReleaseForm } from '../../shared/deposit.ts'
 import { salutationOf } from '../../shared/letter.ts'
 import { fmtDate, fmtEuro } from './api'
@@ -38,13 +38,17 @@ export function depositReleaseView(i: {
   tenancy: Pick<Tenancy, 'tenantName' | 'correspondenceAddress' | 'letterSalutation' | 'depositHoldCents' | 'depositHoldNote'> & { end: string }
   form: DepositReleaseForm
   unitName: string
+  // #964: die Anschrift der Wohnung; Briefanschrift (ohne abweichende am Mietverhältnis) und Betreff nennen sie
+  unit?: EntranceUnit | null
+  // Durchsicht M1: die Einheiten des Objekts, damit ein Zimmer die Anschrift seiner Wohnung bekommt (`entranceOf`)
+  units?: readonly EntranceUnit[]
   property: Pick<Property, 'name' | 'address'> | null
   landlord: Pick<EffectiveLandlord, 'landlordName' | 'landlordAddress' | 'landlordContact'>
   today: string
 }): DepositReleaseView {
   const { tenancy: t, property, landlord } = i
   const name = landlord.landlordName.trim()
-  const where = [i.unitName.trim(), (property?.address ?? '').trim() || (property?.name ?? '').trim()].filter((x) => x !== '').join(', ')
+  const where = [i.unitName.trim(), unitAddress(entranceOf(i.unit, i.units ?? []), property) || (property?.name ?? '').trim()].filter((x) => x !== '').join(', ')
   const back = returnLine(landlord, property)
   const holdCents = t.depositHoldCents ?? 0
   const amount = fmtEuro(holdCents)
@@ -66,7 +70,7 @@ export function depositReleaseView(i: {
       sender: name,
       senderAddress: landlord.landlordAddress,
       returnLine: back,
-      recipient: recipientLines(t.tenantName, t, property),
+      recipient: recipientLines(t.tenantName, t, premisesOf(entranceOf(i.unit, i.units ?? []), property)),
       info: infoRows({ name, returnLine: back, address: landlord.landlordAddress, contact: landlord.landlordContact }, fmtDate(i.today)),
     },
     subject: `Kaution: ${depositReleaseTitle(i.form, t)}${where ? `\n${where}` : ''}`,

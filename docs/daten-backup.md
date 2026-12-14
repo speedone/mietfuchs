@@ -119,7 +119,7 @@ nächsten Abschnitt, welche Umgebungsvariablen unter
 
 ## Exporte und ihre Form
 
-Mietfuchs gibt Daten an sechs Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
+Mietfuchs gibt Daten an sieben Stellen als Datei heraus, die du mit anderen Programmen weiterverarbeiten
 kannst. Für sie gilt die Zusage „Exportformate ändern sich nicht ohne Vorwarnung“; alles andere, was
 Mietfuchs speichert oder druckt (PDF, Belegmappe, die Dateien im Datenordner), ist kein Exportformat.
 Das Backup-ZIP fällt unter die Zusage zu den Daten.
@@ -235,6 +235,17 @@ sonst beim ganzen Haus; nach Fläche wird nichts verteilt. Ohne Zuführung zur E
 alles Übrige (auch Grundsteuer und Versicherung). `davon aus Arbeiten` zählt Positionen, die mit einer eingetragenen
 Arbeit verknüpft sind. Eine Zeile je Wohnung, dann `Ganzes Haus`, zuletzt `Summe <Jahr>`. Die Datei heißt
 `Kosten je Wohnung <Jahr>.csv`. Neue Spalten kommen nur am Ende dazu.
+
+### Müllmeldung als CSV (Seite Stammdaten, Karte „Wohnungen“, „Müllmeldung …“, „Als CSV exportieren“)
+
+Je Objekt und Jahr die Personen jeder Einheit an zwölf Zähltagen, gruppiert nach Eingang. Die Spalten:
+
+`Eingang;Einheit;01.<Jahr>;02.<Jahr>;03.<Jahr>;04.<Jahr>;05.<Jahr>;06.<Jahr>;07.<Jahr>;08.<Jahr>;09.<Jahr>;10.<Jahr>;11.<Jahr>;12.<Jahr>;Personenmonate;Vermerk`
+
+Eine Zeile je Einheit mit der Personenzahl als ganzer Zahl je Monat (0, wenn niemand dort wohnt) und in `Vermerk`
+dem Grund, etwa `frei: 01.2025 bis 03.2025` oder `Personenzahl fehlt: 05.2025`. Unter den Einheiten eines Eingangs steht eine Zeile
+`Summe Eingang`, am Ende `Alle Eingänge` mit `Summe gesamt`. Die Datei heißt `muellmeldung-<Objekt>-<Jahr>.csv`.
+Neue Spalten kommen nur am Ende dazu; der Wortlaut in `Vermerk` ist Anzeige und nicht Teil der Zusage.
 
 ### Belege für die Steuer (Seiten Steuer und Unterlagen, ZIP)
 

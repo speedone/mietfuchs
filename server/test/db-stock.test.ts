@@ -405,7 +405,10 @@ const NOT_IN_DB_JSON = new Set(['period', 'propertyId', 'mea', 'externalMeasure'
   'combineSameCategory',
   // Den Zahlungsweg (#945) kennt die db.json nicht; jedes Mietverhältnis bekommt NULL (Überweisung), die Rundreise prüfen
   // db-repository.test.ts und api-mietverhaeltnis-zahlungsweg.test.ts (Backup).
-  'paymentMethod'])
+  'paymentMethod',
+  // Die Anschrift der Wohnung (#964) kennt die db.json nicht; jede Einheit bekommt NULL (Anschrift des Objekts), die
+  // Rundreise prüfen db-repository.test.ts und api-muellmeldung.test.ts (Backup).
+  'address'])
 
 test('Rundreise: die Probe belegt jede Spalte des Schemas', () => {
   // Der Wächter über dem Wächter. Der Test darunter kann nur finden, was in der Probe steht;

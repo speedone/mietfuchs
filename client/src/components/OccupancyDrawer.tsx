@@ -15,6 +15,7 @@ import Field from './Field'
 import LoadGate from './LoadGate'
 import { NoticeBox } from './Notice'
 import Table from './Table'
+import { WasteReportLauncher } from './WasteReportDrawer'
 
 export type OccupancyScope = 'property' | 'all'
 // `error`: Das Objekt ließ sich nicht laden (Satz des Servers); die übrigen stehen trotzdem da.
@@ -148,10 +149,11 @@ export function OccupancyLauncher({ scope, label }: { scope: OccupancyScope; lab
 export function OccupancyEntry() {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-3 no-print">
-      <p className="muted m-0 min-w-0 flex-1 basis-80">Welche Einheiten heute frei oder vermietet sind und ab wann, mit den Mietern je Einheit.</p>
+      <p className="muted m-0 min-w-0 flex-1 basis-80">Welche Einheiten heute frei oder vermietet sind und ab wann, mit den Mietern je Einheit. Die Müllmeldung zählt die Personen je Monat für die Abfallgebühr.</p>
       <div className="flex flex-wrap gap-2">
         <OccupancyLauncher scope="property" label="Belegung ansehen" />
         <OccupancyLauncher scope="all" label="Belegung aller Objekte ansehen" />
+        <WasteReportLauncher />
       </div>
     </div>
   )

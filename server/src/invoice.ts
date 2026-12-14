@@ -29,7 +29,7 @@ import { newCode, nextFreeNumber } from '../../shared/invoiceNumber.ts'
 import { chargeOf, eInvoiceDue, invoicePayableCents, confirmationFor, landlordStatusAt, prepaymentInvoicedAt, vatStepAt, vatTreatmentAt } from '../../shared/vat.ts'
 import { kindAt } from '../../shared/unitKind.ts'
 import { addMonths } from '../../shared/monthlyInfo.ts'
-import { effectiveLandlord } from '../../shared/landlord.ts'
+import { effectiveLandlord, entranceOf, unitAddress } from '../../shared/landlord.ts'
 import { isVatInvoice, paysByDebit, refundSpanText } from '../../shared/letter.ts'
 import { MISSING_LANDLORD_NAME, MISSING_TAX_ID, missingLandlordAddress, splitAddress } from '../../shared/invoiceAddress.ts'
 import { defaultPermanent } from '../../shared/documents.ts'
@@ -148,7 +148,7 @@ export function invoiceBlockers(st: Statement, ctx: InvoiceContext, correction =
   if (!filled(ctx.landlord.taxNumber) && !filled(ctx.landlord.vatId)) missing.push(MISSING_TAX_ID)
   if (!filled(ctx.buyer.name)) missing.push('der Name des Mieters')
   const buyer = splitAddress(ctx.buyer.address)
-  if (!filled(ctx.buyer.address) || buyer.postcode === '' || buyer.lines.length === 0) missing.push('die vollständige Anschrift des Mieters (Anschrift des Objekts oder abweichende Anschrift am Mietverhältnis)')
+  if (!filled(ctx.buyer.address) || buyer.postcode === '' || buyer.lines.length === 0) missing.push('die vollständige Anschrift des Mieters (Anschrift des Objekts, Anschrift des Eingangs an der Wohnung oder abweichende Anschrift am Mietverhältnis)')
   if (missing.length > 0) out.push(missingNotice(st, missing))
   // R5: Beim Stellplatz hängen Form und Inhalt der Rechnung daran, ob der Mieter ihn als Unternehmer mietet (E-Rechnung
   // nur an Unternehmer, sonst der Hinweis auf seine Aufbewahrungspflicht). Das fragt erst Frage 4; bis dahin nichts
@@ -910,14 +910,17 @@ export function taxedMonthsOf(stock: ContextStock, propertyId: string, tenancyId
 export function invoiceContextOf(stock: ContextStock, propertyId: string, period: BillingPeriod, st: Pick<Statement, 'tenancyId' | 'tenantName' | 'unitName'>, issuedOn: string, heating = false, debit = false): InvoiceContext {
   const property = stock.properties.find((p) => p.id === propertyId) ?? null
   const tenancy = stock.tenancies.find((t) => t.id === st.tenancyId) ?? null
+  // #964: Anschrift der Wohnung (bei einem Zimmer die seiner Wohnung) vor der des Objekts (ohne Einheiten im Bestand die
+  // des Objekts wie bisher)
+  const where = unitAddress(entranceOf(stock.units?.find((u) => u.id === tenancy?.unitId), stock.units ?? []), property)
   const landlord = effectiveLandlord(property, stock.settings)
   const taxNumber = clean(property?.taxNumber) ?? (clean(property?.vatId) === null ? clean(stock.settings.taxNumber) : null)
   const vatId = clean(property?.vatId) ?? (clean(property?.taxNumber) === null ? clean(stock.settings.vatId) : null)
   const steps = property?.ownVatEntity ? property.vatStatus : stock.landlordVatStatus
   return {
     landlord: { name: landlord.landlordName ?? '', address: landlord.landlordAddress, taxNumber, vatId, iban: landlord.iban, smallBusiness: landlordStatusAt(steps, issuedOn) === 'smallBusiness', paymentDeadlineDays: landlord.paymentDeadlineDays ?? 30 },
-    buyer: { name: tenancy?.tenantName ?? st.tenantName, address: clean(tenancy?.correspondenceAddress) ?? property?.address ?? '' },
-    premises: [st.unitName, property?.address].filter(filled).join(', '),
+    buyer: { name: tenancy?.tenantName ?? st.tenantName, address: clean(tenancy?.correspondenceAddress) ?? where },
+    premises: [st.unitName, where].filter(filled).join(', '),
     periodStart: period.from, periodEnd: period.to,
     prepaymentAnswer: prepaymentAnswerAt(tenancy?.prepaymentInvoiced, period.to, heating ? 'heating' : 'operating'),
     propertyCode: property?.code ?? null,

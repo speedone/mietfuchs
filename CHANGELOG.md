@@ -26,6 +26,17 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   gesperrt. Gelöscht wird nach einer Rückfrage für alle in einem Schritt: Der Verlauf führt einen Eintrag („30 Belege
   gelöscht“), und „Rückgängig“ holt alle aus dem Papierkorb zurück. Belege, die an einer Kostenposition hängen, bleiben
   und werden genannt. Auf der Seite Kosten geht das gemeinsame Bearbeiten noch nicht.
+- Müllmeldung und Anschrift des Eingangs ([#964](https://github.com/speedone/mietfuchs/issues/964)): Unter der Tabelle
+  der Wohnungen in den Stammdaten öffnet „Müllmeldung …“ für das Objekt und ein Jahr die Personen je Wohnung und Monat,
+  mit Summe je Eingang und für das Objekt, zum Drucken und als CSV-Datei. Gezählt wird an einem Tag je Monat (Vorgabe
+  der Monatserste, wählbar bis zum 31.), die Personen kommen aus der Personenstaffel der Mietverhältnisse. Eine freie
+  Wohnung steht mit 0 und „frei“ da, Monate ohne Bewohner im Eingang sind vermerkt; selbst genutzte Wohnungen
+  zählen mit ihren Personen und lassen sich abschalten. Überschneidende Mietverhältnisse, eine fehlende Personenzahl
+  und ein fehlendes Einzugsdatum nennt das Fenster vor dem Melden. Neu an der Wohnung ist das Feld „Anschrift des
+  Eingangs“ (leer: die Anschrift des Objekts, wie bisher; ein Zimmer nimmt die seiner Wohnung). Es gruppiert die Müllmeldung und ist die Anschrift der Briefe
+  an Mieter ohne eigene Anschrift für den Schriftverkehr: Abrechnung, Rechnung, Kaution, Mietkonto und Mieterhöhung,
+  dazu die Anschrift einer Vergleichswohnung aus dem eigenen Bestand. Abgeschlossene Abrechnungen behalten ihre
+  Anschrift; ist eine noch nicht versandt und lautet die Anschrift heute anders, sagt es die Seite Abrechnung.
 
 ## [0.23.0] – 2026-12-14
 

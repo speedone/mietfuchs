@@ -598,6 +598,35 @@ export const PRINT_VIEWS = [
     },
   },
   {
+    name: 'muellmeldung',
+    label: 'Müllmeldung, A4 quer (Stammdaten, unter den Wohnungen)',
+    // #964: zwölf Monatsspalten, eine Wohnung mit dem langen Wort als Namen und als Anschrift des Eingangs (Kopf der
+    // Gruppe), dazu eine freie Wohnung („0 frei“). Eigenes Objekt, damit Lindenweg bleibt, wie es ist.
+    landscape: true,
+    async setup(api, ids) {
+      const house = await createHouse(api, {
+        name: 'Müllweg 3', address: 'Müllweg 3, 12345 Musterstadt', flats: [
+          { name: `Wohnung ${LONG_WORD}`, areaM2: 70, floor: 'EG', tenant: 'Familie Becker', start: '2020-03-01', prepay: 5000, rent: 61000 },
+        ],
+      })
+      const units = await api.get(`/api/units${house.q}`)
+      const flat = units[0]
+      await api.put(`/api/units/${flat.id}${house.q}`, { ...flat, address: `Müllweg 3a ${LONG_WORD}` })
+      await api.post(`/api/units${house.q}`, { name: 'OG frei', areaM2: 50, floor: '1. OG', participates: true })
+      ids.muell = house.id
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.muell, 'Müllweg 3')
+      await navigate(page, 'Stammdaten')
+      await clickButton(page, 'Müllmeldung …', 'Knopf „Müllmeldung …“')
+      const sheet = await drawer(page, 'Müllmeldung')
+      await shown(sheet.locator('table'), 'Tabelle im Fenster „Müllmeldung“')
+      await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
+      await untilPrinted(page, 'Müllmeldung')
+      await attached(page.locator('.waste-report-print'), 'Blatt „Müllmeldung“ im Dokument')
+    },
+  },
+  {
     name: 'ergebnis-je-mieter',
     label: 'Ergebnis je Mieter, dieses Objekt (Seite Abrechnung, „Mehr“)',
     // Ein eigenes Objekt mit sehr langem Namen, langen Namen von Mieter und Wohnung (ein Wort ohne Trennstelle), einer

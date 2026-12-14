@@ -101,6 +101,13 @@ test('Anschrift ohne Komma erkannt; der Hinweis nennt, was an der Anschrift fehl
   assert.match(none?.text ?? '', /Ihre Anschrift als Vermieter \(Straße, Postleitzahl und Ort\)/)
 })
 
+// #964, Durchsicht K2: Die Anschrift des Mieters kann aus der Anschrift des Eingangs an der Wohnung kommen; der Hinweis nennt
+// alle drei Stellen, an denen sie zu ergänzen ist.
+test('Anschrift des Mieters fehlt: der Hinweis nennt Objekt, Anschrift des Eingangs und abweichende Anschrift', () => {
+  const [gap] = invoiceBlockers(shopOf(), ctxOf({ buyer: { name: 'Laden GmbH', address: 'Hauptstr. 5' } }))
+  assert.match(gap?.text ?? '', /die vollständige Anschrift des Mieters \(Anschrift des Objekts, Anschrift des Eingangs an der Wohnung oder abweichende Anschrift am Mietverhältnis\)/)
+})
+
 test('fehlende Steuernummer: Rechnung wartet, der Hinweis nennt sie', () => {
   const st = shopOf()
   const [n, ...more] = invoiceBlockers(st, ctxOf({}, { taxNumber: null, vatId: null }))

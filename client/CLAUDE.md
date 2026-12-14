@@ -556,6 +556,18 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   belegt“ nennt (weitere Regeln, Durchsicht S2 bis S6, im Kopf von occupancy.ts). Mieter je Einheit über `DisclosureButton`
   (`describedBy` auf den Namen der Einheit), Kaltmiete heute, am Ende bzw. zu Beginn. Ein Objekt, das sich nicht laden
   lässt, steht mit seinem Satz da, die übrigen bleiben.
+- **Müllmeldung** (#964, [WasteReportDrawer.tsx](src/components/WasteReportDrawer.tsx), Texte in
+  [wasteReportView.ts](src/wasteReportView.ts)): „Müllmeldung …“ in `OccupancyEntry` neben der Belegung. Das Fenster
+  lädt `GET /api/waste-report` (Jahr als `YearField`, Vorjahr vorbelegt; „Gezählt am“ aus `wasteDayOptions`, 1 bis 31;
+  Häkchen für selbst genutzte Wohnungen), rechnet nichts; Drucken und CSV nur, wenn die Antwort zur Auswahl passt
+  (`fresh`). Das Blatt hängt als Portal an `body` (`print-waste-report` in tenant-overview.css), A4 quer über `pageCss`
+  (`WASTE_PRINT_CSS`). `value` ist das Objekt (nur Ansicht, Durchsicht S3). Was vor dem Melden zu prüfen ist (Überschneidung,
+  Personenzahl fehlt, Einzugsdatum fehlt), nennt `wasteIssues` über der Tabelle und im Blatt. Druckbreite: Fall
+  `muellmeldung` in scripts/print-width-views.mjs. Das Feld „Anschrift des
+  Eingangs“ im Formular der Wohnung (`UNIT_ADDRESS_HINT`, unitForm.ts) speist Gruppen und Briefanschrift; die Prüfung der
+  Anschrift vor dem Versand (`addressCheck`/`addressFindings` in landlord.ts) vergleicht mit `premisesOf`. Ein Zimmer
+  nimmt die Anschrift seiner Wohnung über `entranceOf` (shared/landlord.ts); die Briefe des Clients bekommen dafür
+  `units` mit, der Platzhalter des Felds zeigt sie (`unitAddressPlaceholder`).
 - **Notiz zum Lesen** (#886, [NoteReader.tsx](src/components/NoteReader.tsx)): Seitenfenster ohne Formular mit
   „Bearbeiten“ in `actions`, das in das Formular des Aufrufers führt; „Notiz lesen“ an Notizen der Unterlagen und in der
   Zeile eines Mietverhältnisses mit Notiz (Stammdaten). Die Akte zeigt die Notiz offen mit „Notiz bearbeiten“. Beide Wege

@@ -227,6 +227,8 @@ export async function readUnits(db: Executor): Promise<Unit[]> {
     ...(u.parentUnitId === null ? {} : { parentUnitId: u.parentUnitId }),
     floor: orUndefined(u.floor),
     notes: orUndefined(u.notes),
+    // Anschrift des Eingangs (#964): nur mit Wert, die db.json kennt das Feld nicht.
+    ...(u.address === null ? {} : { address: u.address }),
   }))
 }
 

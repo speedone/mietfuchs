@@ -37,3 +37,28 @@
   .tenant-overview-print .overview-part > :is(h3, p) { break-after: avoid; }
   .tenant-overview-print .overview-part { break-inside: auto; }
 }
+
+/* Müllmeldung (#964, WasteReportDrawer.tsx): dasselbe Muster, eigenes Blatt `print-waste-report`, A4 quer (`WASTE_PRINT_CSS`).
+   Am Bildschirm stehen Kopf eines Eingangs und Summen hervorgehoben; zwölf Monatsspalten rollen seitlich (`sticky-first`). */
+.waste-report-print { display: none; }
+.waste-report-table .waste-group-head th { text-align: left; padding-top: var(--space-3); }
+.waste-report-table .waste-sum th, .waste-report-table .waste-sum td { font-weight: var(--weight-strong); }
+.waste-report-table .waste-note td { color: var(--muted); }
+@media print {
+  body.print-waste-report > #root, body.print-waste-report dialog { display: none !important; }
+  body.print-waste-report .waste-report-print { display: block; font-size: 9pt; color: var(--text); }
+  .waste-report-print h2 { font-size: 14pt; margin: 0 0 var(--space-1); }
+  .waste-report-print .overview-head { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
+  .waste-report-print .overview-head > div { display: flex; gap: var(--space-1); }
+  .waste-report-print .overview-head dt { font-weight: var(--weight-strong); }
+  .waste-report-print .overview-head dt::after { content: ':'; }
+  .waste-report-print .overview-head dd { margin: 0; }
+  .waste-report-print table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .waste-report-print th:first-child { width: 16%; }
+  .waste-report-print th, .waste-report-print td { border: 1px solid var(--text); padding: 0.8mm 1mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .waste-report-print th.num, .waste-report-print td.num { text-align: right; }
+  .waste-report-print th { background: none; color: var(--text); }
+  .waste-report-print tr { break-inside: avoid; page-break-inside: avoid; }
+  .waste-report-print thead { display: table-header-group; }
+  .waste-report-print tbody { break-inside: avoid; }
+}

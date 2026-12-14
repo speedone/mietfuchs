@@ -8,7 +8,7 @@ import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS, METER_TYPE_LABELS, UNIT_USA
 import { everRented } from '../../../shared/unitUsage.ts'
 import { CARETAKER_TASKS } from '../../../shared/caretaker.ts'
 import { capital, nominative, unitWordAt, type UnitWord } from '../unitWord'
-import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, kindChangeField, unitKindOptions, areaLabelOf, personsAsked, usesSelf, connectionSummary, connectionTypes, setConnected, DELETE_UNDO, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, type UnitField, type UnitForm } from '../unitForm'
+import { EMPTY_UNIT_FORM, buildUnitBody, usageChangeField, kindChangeField, unitKindOptions, areaLabelOf, personsAsked, usesSelf, connectionSummary, connectionTypes, setConnected, DELETE_UNDO, unitDeleteBlocked, unitDeleteMessage, unitToForm, flatIdsWithRooms, parentUnitOptions, roomCountOf, unitMoveLock, unitMoveQuestion, unitPropertyOptions, waterConnectionAsked, UNIT_ADDRESS_HINT, unitAddressPlaceholder, type UnitField, type UnitForm } from '../unitForm'
 import { api, ApiError, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { coversWaterNote } from '../heatingPeriodForm'
 import { parkingBody, parkingFormOf, parkingHints, parkingNoneHint, parkingOptions, type ParkingForm } from '../parkingForm'
@@ -132,7 +132,7 @@ const formUnitWord = (units: readonly Unit[], f: Pick<UnitForm, 'kind' | 'kindCh
 const newUnitTitle = (w: UnitWord): string => `${{ f: 'Neue', m: 'Neuer', n: 'Neues' }[w.gender]} ${w.noun}`
 
 // Was die Meldung „inzwischen an anderer Stelle geändert“ an der Wohnung beim Namen nennt (staleRecord.ts).
-const UNIT_STALE_FIELDS: StaleFields = { name: 'Name', areaM2: 'Wohnfläche', rooms: 'Zimmer', floor: 'Etage', propertyId: 'Objekt', kind: 'Art der Einheit' }
+const UNIT_STALE_FIELDS: StaleFields = { name: 'Name', areaM2: 'Wohnfläche', rooms: 'Zimmer', floor: 'Etage', address: 'Anschrift des Eingangs', propertyId: 'Objekt', kind: 'Art der Einheit' }
 
 // Form der Sicherheit (#228) als Auswahl: jeder Wert, den das Formular halten kann, steht in der Liste.
 const DEPOSIT_FORM_OPTIONS: readonly { value: DepositForm | ''; label: string }[] = [
@@ -452,6 +452,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     const unitWord = formUnitWord(units, unitForm)
     const move = saved ? unitMoveQuestion({
       name: unitForm.name.trim(), from: saved.propertyId, to: unitForm.propertyId, tenancies: tenancies.filter((t) => t.unitId === saved.id).length,
+      address: unitForm.address,
     }, properties, unitWord) : null
     if (move && !(await confirm(move))) return
     // Lehnt der Server ab (#146), bleibt der Dialog offen und zeigt seinen Satz.
@@ -1565,6 +1566,11 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
             <Field label="Etage" width="m">
               <input value={unitForm.floor} onChange={(e) => setUnitForm({ ...unitForm, floor: e.target.value })} placeholder="z. B. 1. OG" />
             </Field>
+            {/* #964: eigene Hausnummer des Eingangs; leer gilt die Anschrift des Objekts. */}
+            <Field label={<Term id="unitAddress">Anschrift des Eingangs</Term>} width="l"
+              hint={UNIT_ADDRESS_HINT}>
+              <input value={unitForm.address} onChange={(e) => setUnitForm({ ...unitForm, address: e.target.value })} placeholder={unitAddressPlaceholder(unitForm, units, property)} />
+            </Field>
             {/* Objekt einer Wohnung (#180): ab zwei Objekten; der Wechsel fragt beim Speichern nach. */}
             {propertyChoices.length > 0 && (
               <Field label="Objekt" hint={moveLock ?? (moving ? 'Beim Speichern fragt Mietfuchs nach, bevor die Wohnung in das andere Objekt wechselt.' : 'Falsch angelegt oder das Haus aufgeteilt? Hier wechselt die Wohnung samt Mietverhältnissen in ein anderes Objekt.')}>
@@ -1696,7 +1702,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
 
       {depositTenancy && (
         <DepositDrawer tenancy={depositTenancy} entries={entriesOf(depositTenancy.id)} info={depositInfo.find((i) => i.tenancyId === depositTenancy.id)}
-          unit={units.find((u) => u.id === depositTenancy.unitId)} property={property} settings={settings}
+          unit={units.find((u) => u.id === depositTenancy.unitId)} units={units} property={property} settings={settings}
           onChanged={() => { setDepositVersion((v) => v + 1); void reload() }} onClose={() => setDepositFor(null)} />
       )}
 
@@ -1705,7 +1711,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
       )}
 
       {rentIncreaseTenancy && (
-        <RentIncreaseDrawer key={rentIncreaseTenancy.id} tenancy={rentIncreaseTenancy} unit={units.find((u) => u.id === rentIncreaseTenancy.unitId)}
+        <RentIncreaseDrawer key={rentIncreaseTenancy.id} tenancy={rentIncreaseTenancy} unit={units.find((u) => u.id === rentIncreaseTenancy.unitId)} units={units}
           property={property} settings={settings} onClose={() => { setRentIncreaseFor(null); setRentIncreaseKept(null) }}
           // Zustimmung, Versand einer Indexanpassung und Rücknahme ändern die Kaltmiete-Staffel: neu laden, sonst zeigte
           // das Formular den alten Stand und scheiterte beim Speichern an der Marke (409).

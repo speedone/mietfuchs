@@ -15,6 +15,7 @@ import { withProperty } from '../property'
 import { sameDraft } from '../draft'
 import { effectiveLandlord } from '../landlord'
 import type { EffectiveLandlord } from '../../../shared/landlord.ts'
+import { entranceOf, unitAddress } from '../../../shared/landlord.ts'
 import { RentIncreaseLetterSheet, RentIncreasePrint } from './RentIncreaseLetter'
 import DisclosureButton from './DisclosureButton'
 import { useConfirm, useToast } from './feedback'
@@ -47,9 +48,11 @@ const NOT_CALCULATED = 'Mit den geänderten Angaben gibt es noch keine Rechnung;
 // `startKind`: die Vorgabe der Art beim Öffnen; beim Wiederöffnen folgt eine unveränderte Art der neuen Art der Miete (`keptValue`).
 export type RentIncreaseKept = { value: RentIncreaseValue; letter: RentLetterValue; startKind: RentIncreaseKind }
 
-export default function RentIncreaseDrawer({ tenancy, unit, property, settings = null, onClose, onChanged, onEditTenancy, initial }: {
+export default function RentIncreaseDrawer({ tenancy, unit, units = [], property, settings = null, onClose, onChanged, onEditTenancy, initial }: {
   tenancy: Tenancy
   unit: Unit | undefined
+  // Durchsicht M1: die Einheiten des Objekts, damit ein Zimmer die Anschrift seiner Wohnung bekommt
+  units?: readonly Unit[]
   property: Property | null | undefined
   // Für den Hinweis, wenn der heutige Absender vom eingefrorenen abweicht (Durchsicht K2); ohne Einstellungen keiner.
   settings?: Pick<Settings, 'landlordName' | 'iban' | 'paymentDeadlineDays' | 'landlordAddress' | 'landlordContact'> | null
@@ -499,7 +502,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, property, settings =
               onRetry={() => void loadRentTemplates()} onRemoveProperty={(b) => void saving.run(() => removePropertyText(b))}
               values={rentTextPreviewValues({
                 kind: value.kind, recipientName: letter.recipientName, letterSalutation: tenancy.letterSalutation, unitName: unit?.name ?? '',
-                address: property?.address ?? '', propertyName: property?.name ?? '', currentCents: lastPlan.currentCents, newCents: lastPlan.newCents,
+                address: unitAddress(entranceOf(unit, units), property), propertyName: property?.name ?? '', currentCents: lastPlan.currentCents, newCents: lastPlan.newCents,
                 effectiveFrom: lastPlan.effectiveFrom, landlordName: landlord?.landlordName ?? '', today: localToday(),
               })}
               canSaveProperty={propertyId !== undefined} busy={saving.busy}
