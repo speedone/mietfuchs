@@ -33,7 +33,10 @@ derselben Zeile und das Datum als derselbe Tag), lässt Mietfuchs die Zeile weg 
 und einen Stand mit Leerzeichen zwischen den Ziffern („12 345“), denn ob das eine Zahl ist oder zwei, lässt sich nicht
 sicher sagen. Nennt eine Zeile mehrere Daten (Vorjahr und Ablesung), muss der Stand beim gelesenen Datum stehen,
 sonst fällt die Zeile weg; stehen beim Datum mehrere Zahlen, die der Stand sein können (Vorjahresstand, Verbrauch),
-wird die Zeile in der Vorschau eine Rückfrage, die du an der Liste prüfst und mit „Trotzdem einlesen“ bestätigst. Ist der Text einer Seite länger als 20000 Zeichen, liest Mietfuchs ihn gekürzt und sagt es dir. Danach geht die Liste denselben Weg wie eine Tabelle: Vorschau mit
+wird die Zeile in der Vorschau eine Rückfrage, die du an der Liste prüfst und mit „Trotzdem einlesen“ bestätigst;
+ebenso, wenn die Zeile nur ein anderes Datum als das gelesene nennt (etwa die Zeile des Vorjahres). Eine Grenze bleibt:
+Steht in der Zeile nur der Vorjahresstand ohne Datum und das Ablesedatum nur im Kopf der Liste, kann Mietfuchs das nicht
+erkennen; dann ist die Vorschau mit dem Text der Datei neben jedem Stand deine Kontrolle. Ist der Text einer Seite länger als 20000 Zeichen, liest Mietfuchs ihn gekürzt und sagt es dir. Danach geht die Liste denselben Weg wie eine Tabelle: Vorschau mit
 dem Text der Datei neben jedem Stand (bei einem Foto „Von der KI gelesene Zeile“; ein Datum aus dem Kopf der Liste ist
 markiert), Auswahl der Zähler, Rückfragen, schon erfasste Stände übersprungen, „Rückgängig“ im Verlauf. Gespeichert wird
 erst mit „Einlesen“, die Liste selbst gar nicht. Für dichte Listen schickt der Browser Seitenbilder mit 1800 Bildpunkten

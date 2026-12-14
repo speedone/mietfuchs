@@ -395,3 +395,42 @@ test('Antwort: die Wohnung gehört nicht zum Stand', () => {
   assert.deepEqual(dropped, [])
   assert.deepEqual(rows.map((r) => r.value), ['123,5'])
 })
+
+// Durchsicht M1: Nannte die Zeile nur ein Datum und war es nicht das gelesene, ging der Stand still durch.
+test('Antwort: nennt die Zeile nur ein anderes Datum als das gelesene, ist es eine Rückfrage', () => {
+  const read = (text: string, pageText?: string) =>
+    readingListFromAnswer({ readings: [{ meterNumber: 'KW-100', unit: 'EG links', date: '31.12.2025', value: '1.189,3', text }] }, 1, pageText)
+  const question = 'Der gelesene Stand 1.189,3 steht beim 31.12.2024, nicht beim gelesenen Datum 31.12.2025. Bitte prüfen Sie an der Liste, ob das der Stand zum 31.12.2025 ist und nicht ein Vorjahresstand.'
+  // (a) Seite mit einer Zeile je Jahr, die KI nennt die Zeile des Vorjahres mit dem Datum der Ablesung.
+  const page = 'Ablesungen Kaltwasser\nKW-100 EG links 31.12.2024 1.189,3\nKW-100 EG links 31.12.2025 1.234,5'
+  const a = read('KW-100 EG links 31.12.2024 1.189,3', page)
+  assert.deepEqual(a.dropped, [])
+  assert.deepEqual(a.rows.map((r) => r.check), [question])
+  // (b) Foto, auch mit zweistelligem Jahr.
+  assert.deepEqual(read('KW-100 EG links Vorjahr 31.12.2024 1.189,3').rows.map((r) => r.check), [question])
+  assert.deepEqual(read('KW-100 EG links Vorjahr 31.12.24 1.189,3').rows.map((r) => r.check), [question])
+  // (c) Die KI gibt die Zeile gekürzt mit dem gelesenen Datum wieder; die Zeile der Seite ordnet den Stand dem Vorjahr zu.
+  assert.deepEqual(read('KW-100 31.12.2025 1.189,3', page).rows.map((r) => r.check), [question])
+  // Das gelesene Datum in der Zeile: keine Rückfrage.
+  assert.deepEqual(readingListFromAnswer({ readings: [{ meterNumber: 'KW-100', date: '31.12.2025', value: '1.234,5', text: 'KW-100 EG links 31.12.2025 1.234,5' }] }, 1, page).rows.map((r) => r.check), [undefined])
+})
+
+// Durchsicht S1: Eine laufende Nummer am Anfang der Zeile machte jede Zeile zur Rückfrage; Uhrzeit und Monat ebenso.
+test('Antwort: laufende Nummer, Uhrzeit und Monat zählen nicht als Stand', () => {
+  const read = (text: string, value = '1.234,5') =>
+    readingListFromAnswer({ readings: [{ meterNumber: 'KW-100', unit: 'EG links', date: '31.12.2025', value, text }] }, 1)
+  for (const text of [
+    '1 KW-100 EG links 31.12.2025 1.234,5',
+    '12 KW-100 EG links 1.234,5 m³ 31.12.2025',
+    '3. KW-100 EG links 31.12.2025 1.234,5',
+    '| 7 | KW-100 | EG links | 31.12.2025 | 1.234,5',
+    'KW-100 EG links 31.12.2025 10:30 1.234,5',
+    'KW-100 EG links 12/2025 31.12.2025 1.234,5',
+  ]) {
+    const { rows, dropped } = read(text)
+    assert.deepEqual(dropped, [], text)
+    assert.deepEqual(rows.map((r) => [r.value, r.check]), [['1.234,5', undefined]], text)
+  }
+  // Ohne Zählernummer dahinter ist die Zahl am Anfang keine laufende Nummer: Sie kann der Stand sein.
+  assert.deepEqual(readingListFromAnswer({ readings: [{ meterNumber: '4711', date: '31.12.2025', value: '1234', text: '4711 Hauptzähler 31.12.2025 1234' }] }, 1).rows.map((r) => r.check), [undefined])
+})

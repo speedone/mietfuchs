@@ -156,9 +156,21 @@ function numbersOf(line: string, taken: readonly Span[] = []): NumberToken[] {
   return tokens
 }
 // Was im Text nicht der Stand sein kann: Zählernummer, Wohnung („Whg 3 123,5“ ist die Wohnung 3 und 123,5), das gelesene
-// Datum und jedes Datum des Textes.
-const takenIn = (text: string, meterNumber: string, unit: string, date: string): Span[] =>
-  [...spansOf(text, meterNumber), ...spansOf(text, unit), ...spansOf(text, date), ...datesIn(text)]
+// Datum, jedes Datum des Textes, eine Uhrzeit („10:30“), ein Monat („12/2025“) und eine laufende Nummer am Anfang der
+// Zeile („1 KW-100 …“, „3. …“, „| 7 | …“): eine ganze Zahl bis 999, hinter der die Zählernummer steht. Ohne Zählernummer
+// dahinter bleibt die Zahl am Anfang, sie kann der Stand sein.
+const SPAN_PATTERNS = [/(?<![\p{N}:])\d{1,2}:\d{2}(?::\d{2})?(?![\p{N}:])/gu, /(?<![\p{N}./])(?:0?[1-9]|1[0-2])\/(?:\d{4}|\d{2})(?![\p{N}/])/gu]
+function leadingIndex(text: string, meterNumber: string): Span[] {
+  const m = /^[\s|]*(\d{1,3})\.?[\s|]/u.exec(text)
+  if (!m || meterNumber === '') return []
+  const start = m[0].indexOf(m[1] ?? '')
+  const end = start + (m[1] ?? '').length
+  return spansOf(text, meterNumber).some((s) => s.start >= end) ? [{ start, end }] : []
+}
+const takenIn = (text: string, meterNumber: string, unit: string, date: string): Span[] => [
+  ...spansOf(text, meterNumber), ...spansOf(text, unit), ...spansOf(text, date), ...datesIn(text), ...leadingIndex(text, meterNumber),
+  ...SPAN_PATTERNS.flatMap((p) => [...text.matchAll(p)].map((m) => ({ start: m.index, end: m.index + m[0].length }))),
+]
 // Steht der Stand als eine ganze Zahl im Text, die weder zur Zählernummer, zur Wohnung noch zu einem Datum gehört?
 // `unsure` mit der Stelle, wenn er nur aus Ziffern mit Leerzeichen dazwischen kommen kann.
 type StandFound = { found: true } | { found: false; unsure?: string }
@@ -254,6 +266,11 @@ function bindStand(text: string, stand: string, meterNumber: string, unit: strin
     if (at === null) return { ok: false, drop: `Die Zeile nennt mehrere Daten; der gelesene Stand ${stand} steht zwischen zweien und lässt sich keinem sicher zuordnen. ${BY_HAND}` }
     if (at !== day) return { ok: false, drop: `Die Zeile nennt mehrere Daten; der gelesene Stand ${stand} steht beim ${germanDay(at)}, nicht beim gelesenen Datum ${date}. ${BY_HAND}` }
     group = tokens.filter((n) => nearest(n) === day)
+  } else if (dates.length > 0 && date !== '' && (day === null || !dates.some((d) => d.day === day))) {
+    // Ein Datum in der Zeile, und es ist nicht das gelesene (Durchsicht M1): etwa die Zeile des Vorjahres mit dem Datum
+    // der Ablesung. Eine Rückfrage, kein Wegfall: Auch ein Eich- oder Einbaudatum kann das einzige der Zeile sein.
+    const other = dates[0]?.day ?? ''
+    return { ok: false, ask: `Der gelesene Stand ${stand} steht beim ${germanDay(other)}, nicht beim gelesenen Datum ${date}. Bitte prüfen Sie an der Liste, ob das der Stand zum ${date} ist und nicht ein Vorjahresstand.` }
   }
   if (group.length < 2) return { ok: true }
   const when = day !== null ? germanDay(day) : date !== '' ? date : 'Ablesedatum'
