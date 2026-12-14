@@ -24,7 +24,7 @@ import { buildUpload } from './pdfIntake'
 import { api, errorText } from './api'
 import { failureOf } from './aiFailure'
 import { readExifDate, type ReadingCandidate } from './readingCandidate'
-import type { AiFailure, AssessmentView, IntakeResult } from './types'
+import type { AiFailure, AiFailureReason, AssessmentView, IntakeResult } from './types'
 import { isBankFileError, splitFiles } from './belegeView'
 
 // 'gespeichert': Die KI ist gescheitert, der Beleg ist aber gespeichert (Fehler mit Ausweg, #487); `failure`
@@ -77,6 +77,13 @@ export type QueueEntry = QueueBase & {
   data: QueueData
 }
 export type QueuePatch = Partial<Omit<QueueEntry, 'id' | 'fileName' | 'data'>> & { data?: QueueData }
+
+// Scheitert ein Beleg einer Gruppe (`addStoredNames`, #974) an der KI selbst (nicht erreichbar, Adresse, Schlüssel,
+// Guthaben, Zustimmung), schiene derselbe Fehler bei jedem weiteren: Der Rest der Gruppe hält an. Ein Fehler am Beleg
+// selbst (zu lange, unlesbar) betrifft nur ihn. Die Regel gilt in der Schlange, damit sie auch greift, wenn die Seite,
+// die die Gruppe angestoßen hat, nicht mehr offen ist.
+export const stopsBatch = (reason: AiFailureReason): boolean =>
+  reason === 'unreachable' || reason === 'address' || reason === 'key' || reason === 'quota' || reason === 'consent'
 
 const NOT_SAVED = 'Die Auswertung ließ sich nicht speichern. Bitte versuchen Sie es noch einmal; gebucht wurde nichts.'
 
@@ -134,7 +141,12 @@ export class EvaluationQueue {
   // Belege, die schon im Belegordner liegen (Posteingang): Name im Ordner je Eintrag
   private stored = new Map<number, string>()
   private edges = new Map<number, number>()
+  // Der Typ eines Belegs, der ohne Datei in die Schlange kam (`addStoredNames`): wie in der Ablage beschrieben
+  private types = new Map<number, string>()
   private docTypes = new Map<number, 'rechnung'>()
+  // Die Gruppe eines Eintrags aus `addStoredNames` (#974): Scheitert einer an der KI selbst, hält der Rest an.
+  private groups = new Map<number, number>()
+  private nextGroup = 1
   private nextId = 1
   // Abbruch je laufender Auswertung; der Server stoppt dann auch das Modell
   private aborts = new Map<number, AbortController>()
@@ -169,21 +181,25 @@ export class EvaluationQueue {
     this.set(this.entries.map((x) => (x.id === id ? { ...x, ...rest, data: { ...x.data, ...data } } : x)))
   }
 
-  private enqueue(list: { file: File; stored?: string }[], target: QueueTarget) {
+  // Ohne `file` liegt der Beleg nur in der Ablage (`stored`): Er wird geholt, wenn er an der Reihe ist (#974).
+  private enqueue(list: ({ file: File; stored?: string } | { file?: undefined; stored: string; fileName: string; mimeType?: string })[], target: QueueTarget): number[] {
     // Ein Beleg aus der Ablage wird neu ausgewertet: Was die Schlange zu ihm noch zeigt (abgebrochen, gescheitert),
     // ist damit erledigt, sonst stünde er zweimal da.
     for (const { stored } of list) if (stored) this.forgetFile(stored)
     const added: QueueEntry[] = []
-    for (const { file, stored } of list) {
+    for (const item of list) {
       const id = this.nextId++
-      this.files.set(id, file)
-      if (stored) this.stored.set(id, stored)
+      if (item.file) this.files.set(id, item.file)
+      else if (item.mimeType) this.types.set(id, item.mimeType)
+      if (item.stored) this.stored.set(id, item.stored)
       else this.toStore.add(id)
       if (target.pageImageEdge !== undefined) this.edges.set(id, target.pageImageEdge)
       if (target.docType) this.docTypes.set(id, target.docType)
-      added.push({ id, fileName: file.name, status: 'wartend', propertyId: target.propertyId, year: target.year, period: target.period, file: stored, data: {} })
+      const fileName = item.file ? item.file.name : item.fileName
+      added.push({ id, fileName, status: 'wartend', propertyId: target.propertyId, year: target.year, period: target.period, file: item.stored, data: {} })
     }
     if (added.length) this.set([...this.entries, ...added])
+    return added.map((x) => x.id)
   }
 
   // Neue Dateien: nur PDF und Bilder. Ergibt, wie viele übergangen wurden; die Seite sagt es (SKIPPED_FILES).
@@ -193,14 +209,36 @@ export class EvaluationQueue {
     return skipped
   }
   // Belege aus dem Belegordner: An den Server geht nur ihr Name, sonst lägen sie danach doppelt dort.
-  addStored = (list: { file: File; stored: string }[], target: QueueTarget): void => this.enqueue(list, target)
+  addStored = (list: { file: File; stored: string }[], target: QueueTarget): void => { this.enqueue(list, target) }
+  // Mehrere Belege aus dem Belegordner auf einmal (#974): ohne Datei im Browser, jeder wird erst geholt, wenn er an der
+  // Reihe ist. Ergibt die Kennungen der Einträge, in der Reihenfolge der Liste.
+  addStoredNames = (list: { stored: string; fileName: string; mimeType?: string }[], target: QueueTarget): number[] => {
+    const ids = this.enqueue(list.map((x) => ({ ...x, file: undefined })), target)
+    const group = this.nextGroup++
+    for (const id of ids) this.groups.set(id, group)
+    return ids
+  }
+
+  // Der Rest der Gruppe hält an: Die Wartenden verschwinden aus der Schlange, denn ihr Beleg liegt gespeichert unter
+  // „Ohne Position“; als „abgebrochen“ stünde er im Eingang ein zweites Mal da (unter „Zu prüfen“), bis das Verlassen
+  // der Seite räumt. Den Grund trägt der eine gescheiterte Eintrag, der Satz des Eingangs zählt sie als abgebrochen.
+  private stopGroup(id: number) {
+    const group = this.groups.get(id)
+    if (group === undefined) return
+    const rest = this.entries.filter((x) => x.id !== id && x.status === 'wartend' && this.groups.get(x.id) === group)
+    if (rest.length === 0) return
+    for (const x of rest) this.forget(x.id)
+    this.set(this.entries.filter((x) => !rest.includes(x)))
+  }
 
   private forget(id: number) {
     this.toStore.delete(id)
     this.files.delete(id)
     this.stored.delete(id)
     this.edges.delete(id)
+    this.types.delete(id)
     this.docTypes.delete(id)
+    this.groups.delete(id)
     this.kept.delete(id)
   }
 
@@ -349,7 +387,7 @@ export class EvaluationQueue {
       const stored = this.stored.get(id)
       // Ein Beleg aus dem Belegordner ohne Datei im Browser (neuer Versuch): von dort holen, denn ein PDF liest der
       // Browser selbst und schickt Text oder Seitenbilder mit (pdfIntake.ts)
-      const file = given ?? (stored ? await fetchStored(stored, entry.fileName, controller.signal) : null)
+      const file = given ?? (stored ? await fetchStored(stored, entry.fileName, controller.signal, this.types.get(id)) : null)
       if (!file) throw new Error('Die Datei ist nicht mehr da. Bitte laden Sie sie noch einmal hoch.')
       const fd = await buildUpload(file, undefined, this.edges.get(id))
       if (stored) {
@@ -378,6 +416,8 @@ export class EvaluationQueue {
         if (failure) {
           kept = true
           this.stored.set(id, failure.file)
+          // Zuerst den Rest der Gruppe anhalten: Solange dieser Eintrag noch läuft, beginnt kein nächster.
+          if (stopsBatch(failure.reason)) this.stopGroup(id)
           this.patch(id, { status: 'gespeichert', failure, file: failure.file })
         } else this.patch(id, { status: 'fehler', error: errorText(e) })
       }
@@ -391,11 +431,11 @@ export class EvaluationQueue {
   }
 }
 
-async function fetchStored(name: string, fileName: string, signal: AbortSignal): Promise<File> {
+async function fetchStored(name: string, fileName: string, signal: AbortSignal, type?: string): Promise<File> {
   const res = await appFetch(`/uploads/${encodeURIComponent(name)}`, { signal })
   if (!res.ok) throw new Error(`„${fileName}“ ließ sich nicht aus der Ablage der Belege holen (HTTP ${res.status}).`)
   const blob = await res.blob()
-  return new File([blob], fileName, { type: blob.type })
+  return new File([blob], fileName, { type: type || blob.type })
 }
 
 const QueueCtx = createContext<EvaluationQueue | null>(null)
@@ -424,6 +464,7 @@ export function useEvaluationQueue() {
     queue: entries,
     addFiles: queue.addFiles,
     addStored: queue.addStored,
+    addStoredNames: queue.addStoredNames,
     patchEntry: queue.patch,
     remove: queue.remove,
     forgetFile: queue.forgetFile,

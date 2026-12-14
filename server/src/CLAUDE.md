@@ -1169,7 +1169,18 @@ Register, Belegabdeckung und Belegmappe folgen ihm, der Posteingang bleibt beim 
   Zeitraums) oder einem Lohnanteil über dem neuen Betrag nur „Position öffnen“; ein vorhandener
   §35a-Anteil wird genannt. Dateinamen vor `matchCategory` mit NFC normalisieren.
 - **Löschen** gesperrt, solange irgendeine Position irgendeines Objekts auf den Beleg zeigt
-  (`invoiceFilesInUse`).
+  (`invoiceFilesInUse`). **Mehrere auf einmal** (#974, Eingang): `POST /api/uploads/delete` mit `files` (Namen im
+  Belegordner, höchstens 1000) löscht nach denselben Regeln in **einem** Schreibvorgang und antwortet `{ deleted, inUse,
+  missing }`; Verknüpftes und Fehlendes bleibt und wird genannt, 400 nur für einen unbrauchbaren Rumpf. **Entscheidung:
+  eine Sammelroute statt vieler DELETE**, weil 30 einzelne Aufrufe 30 Einträge im Verlauf ergäben: „Rückgängig“ holte
+  nur den letzten zurück, alle nur ein Rücksprung zum Stand vor dem ersten (samt allem, was dazwischen geschah); so steht ein Eintrag („30 Belege gelöscht“, bei einem „Beleg gelöscht: Name“,
+  `retitleCurrentGroup`, Satz ohne Tabelle), dessen Rücksprung alle aus dem Papierkorb holt (api-ruecksprung.test.ts).
+  Auswerten und „Ist keine Rechnung“ brauchen keine eigene Route (Warteschlange bzw. nur die Oberfläche). Der Rumpf
+  dieser Route darf 1 MB groß sein (eigenes `express.json` vor dem allgemeinen, das 100 kB annimmt: 1000 lange Namen
+  passen sonst nicht), über 1000 Namen sagt 400 die Grenze. **Beide Wege nehmen nur Namen, die genau so im Ordner
+  stehen** (`listedUploads` in uploads.ts statt `existsSync`; eine Verknüpfung auf eine Datei zählt wie in `describeFolder`): Unter Windows und macOS träfe ein Name in anderer Groß-
+  und Kleinschreibung oder Unicode-Form dieselbe Datei, ihre Zeile aber nicht. Im Generator der Rücksprung-Invariante
+  steht die Route als Schritt ohne Zufall (revertFlows.ts), damit die festen Startwerte dieselben Schritte treffen.
 - **Backup und Umstieg**: Die Tabelle kommt mit dem Schnappschuss der Datenbank; ein Archiv ohne
   sie ergibt eine leere Tabelle (Praxislauf Fall 13).
 - **Vorschaubilder** ([client/src/previewQueue.ts](../../client/src/previewQueue.ts), pdfPreview.ts): ein gemeinsamer

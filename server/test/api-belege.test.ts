@@ -126,6 +126,58 @@ test('Posteingang (#170): Löschen nimmt die Angaben mit; gelöscht wird nur, wa
   })
 })
 
+// #974: Mehrere Belege aus dem Eingang auf einmal löschen. Was an einer Position hängt oder fehlt, bleibt und wird
+// genannt; der Rest geht in einem Schreibvorgang (ein Eintrag im Verlauf, Rücksprung in api-ruecksprung.test.ts).
+test('Posteingang (#974): mehrere Belege auf einmal löschen; verknüpfte und fehlende bleiben und werden genannt', async () => {
+  await withProperties(async (s, b) => {
+    const a = await uploadBelegFile(s, '%PDF-a', 'a.pdf', { propertyId: 'objekt-1', year: '2025' })
+    const c = await uploadBelegFile(s, '%PDF-c', 'c.pdf', { propertyId: 'objekt-1', year: '2025' })
+    const linked = await uploadBelegFile(s, '%PDF-v', 'v.pdf', { propertyId: 'objekt-1', year: '2025' })
+    await s.api<CostItem>(`/api/costItems?property=${b.id}`, {
+      method: 'POST',
+      body: JSON.stringify({ year: 2025, category: 'Grundsteuer', description: 'GS', amountCents: 100, key: 'area', invoiceFile: linked }),
+    })
+    const res = await postJson(s, '/api/uploads/delete', { files: [a, linked, 'fehlt.pdf', c, a] })
+    assert.equal(res.status, 200)
+    assert.deepEqual(await res.json(), { deleted: [a, c], inUse: [linked], missing: ['fehlt.pdf'] })
+    const left = (await s.api<UploadInfo[]>('/api/uploads')).map((u) => u.file)
+    assert.ok(!left.includes(a) && !left.includes(c) && left.includes(linked))
+    assert.ok(fs.existsSync(path.join(s.dataDir, 'papierkorb', 'uploads', a)) && fs.existsSync(path.join(s.dataDir, 'papierkorb', 'uploads', c)))
+    // Ein Name, der aus dem Belegordner hinausführt, oder ein leerer Rumpf: 400, nichts gelöscht
+    for (const body of [{ files: ['../mietfuchs.sqlite'] }, { files: [] }, { files: 'a.pdf' }, {}, { files: [42] }]) {
+      assert.equal((await postJson(s, '/api/uploads/delete', body)).status, 400, JSON.stringify(body))
+    }
+    assert.ok(fs.existsSync(path.join(s.dataDir, 'uploads', linked)))
+  })
+})
+
+test('Posteingang (#974): 1000 lange Namen passen in einen Rumpf; mehr als 1000 sagt die Grenze', async () => {
+  await withProperties(async (s) => {
+    const a = await uploadBelegFile(s, '%PDF-a', 'a.pdf', { propertyId: 'objekt-1', year: '2025' })
+    // 1000 Namen zu 200 Zeichen sind über 200 kB, mehr als die 100 kB, die express.json() sonst annimmt
+    const long = Array.from({ length: 999 }, (_, i) => `${String(i).padStart(4, '0')}_${'x'.repeat(195)}.pdf`)
+    const res = await postJson(s, '/api/uploads/delete', { files: [a, ...long] })
+    assert.equal(res.status, 200)
+    const body = await res.json() as { deleted: string[]; missing: string[] }
+    assert.deepEqual([body.deleted, body.missing.length], [[a], 999])
+    const over = await postJson(s, '/api/uploads/delete', { files: Array.from({ length: 1001 }, (_, i) => `${i}.pdf`) })
+    assert.equal(over.status, 400)
+    assert.match((await over.json() as { error: string }).error, /höchstens 1000 Belege/)
+  })
+})
+
+test('Posteingang (#974): Löschen nimmt nur Namen, die genau so im Belegordner stehen (Groß/Klein, Unicode-Form)', async () => {
+  await withProperties(async (s) => {
+    const file = await uploadBelegFile(s, '%PDF-ä', 'Bärbel.pdf', { propertyId: 'objekt-1', year: '2025' })
+    const variants = [file.toUpperCase(), file.normalize('NFD'), file.normalize('NFC')].filter((v, i, all) => v !== file && all.indexOf(v) === i)
+    assert.ok(variants.length >= 2, JSON.stringify(variants))
+    const res = await postJson(s, '/api/uploads/delete', { files: variants })
+    assert.deepEqual(await res.json(), { deleted: [], inUse: [], missing: variants })
+    for (const v of variants) assert.equal((await fetch(`${s.base}/api/uploads/${encodeURIComponent(v)}`, { method: 'DELETE' })).status, 404, v)
+    assert.ok(fs.existsSync(path.join(s.dataDir, 'uploads', file)))
+  })
+})
+
 test('Backup (#170): die Angaben zu Belegen kommen mit, auf die Millisekunde', async () => {
   await withProperties(async (s, b) => {
     const file = await uploadBelegFile(s, '%PDF-c', 'Wasser Stadtwerke.pdf', { propertyId: b.id, year: '2025' })

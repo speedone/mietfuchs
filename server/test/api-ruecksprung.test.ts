@@ -357,6 +357,43 @@ test('Papierkorb: Ein gelöschter Beleg liegt im Papierkorb, der Rücksprung hol
   }
 })
 
+// #974: Mehrere Belege aus dem Eingang auf einmal gelöscht stehen als ein Eintrag im Verlauf; ein „Rückgängig“ holt alle
+// zurück, auch einen älteren Beleg ohne Zeile, und dessen Rücknahme legt sie wieder in den Papierkorb.
+test('Papierkorb (#974): mehrere Belege auf einmal gelöscht sind ein Eintrag, ein Rücksprung holt alle zurück', async () => {
+  const s = await startServerIn(tmp())
+  try {
+    const a = await uploadBelegFile(s, '%PDF-1.4 a', 'a.pdf', { propertyId: 'objekt-1', year: '2024' })
+    const b = await uploadBelegFile(s, '%PDF-1.4 b', 'b.pdf', { propertyId: 'objekt-1', year: '2024' })
+    const old = '1700000000000-alt.pdf'
+    fs.writeFileSync(path.join(s.dataDir, 'uploads', old), '%PDF-1.4 alt')
+    const before = await dumpStock(s.dataDir)
+    const entries = (await journalOf(s)).length
+    const res = await send(s, 'POST', '/api/uploads/delete', { files: [a, b, old] })
+    assert.equal(res.status, 200)
+    assert.deepEqual((await res.json() as { deleted: string[] }).deleted, [a, b, old])
+    const list = await journalOf(s)
+    assert.equal(list.length, entries + 1)
+    const top = await newest(s)
+    assert.equal(top.title, '3 Belege gelöscht')
+    const trash = (f: string) => path.join(s.dataDir, 'papierkorb', 'uploads', f)
+    const inUploads = (f: string) => path.join(s.dataDir, 'uploads', f)
+    assert.ok([a, b, old].every((f) => fs.existsSync(trash(f)) && !fs.existsSync(inUploads(f))))
+
+    const preview = await revert(s, top.id)
+    assert.deepEqual(preview.files, { restore: 3, trash: 0 })
+    assert.ok([a, b, old].every((f) => fs.existsSync(inUploads(f)) && !fs.existsSync(trash(f))))
+    // Der Bestand wie vorher; der ältere Beleg trägt jetzt eine Zeile, die ihn beschreibt (wie nach DELETE, siehe unten)
+    const after = await dumpStock(s.dataDir)
+    assert.deepEqual({ ...after, uploads: after.uploads?.slice(0, 2) }, before)
+    assert.match(after.uploads?.[2] ?? '', /1700000000000-alt\.pdf/)
+
+    await revert(s, (await newest(s)).id)
+    assert.ok([a, b, old].every((f) => fs.existsSync(trash(f)) && !fs.existsSync(inUploads(f))))
+  } finally {
+    s.stop()
+  }
+})
+
 test('Papierkorb: Ein älterer Beleg ohne Zeile wird beim Löschen erfasst und kommt zurück', async () => {
   const s = await startServerIn(tmp())
   try {

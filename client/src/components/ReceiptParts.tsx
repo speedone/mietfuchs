@@ -88,8 +88,10 @@ export function ReceiptPreview({ upload, render }: { upload: Pick<UploadInfo, 'f
 
 // Ein Beleg als Karte: Vorschaubild, Name mit Link, Betrag, Hochladezeit und Größe, die Positionen oder die Bedienung
 // eines Belegs ohne Position (`children`), Rechnungsdatum, Doppel-Hinweis und Löschen.
-export function ReceiptItem({ card, renderThumb, jumped, place, hint, onDelete, entryId, children }: {
+export function ReceiptItem({ card, renderThumb, jumped, place, hint, onDelete, entryId, selection, children }: {
   card: ReceiptCard
+  // Auswahl für Aktionen auf mehrere Belege (#974, Eingang „Ohne Position“): ein Kontrollkästchen vor dem Beleg
+  selection?: { checked: boolean; onToggle: () => void }
   // Der Eintrag der Warteschlange, der an dieser Karte steht (gespeichert, nicht ausgewertet): Nach „Erneut versuchen“
   // findet der Fokus die Karte wieder (retryFocus.ts).
   entryId?: number
@@ -106,6 +108,12 @@ export function ReceiptItem({ card, renderThumb, jumped, place, hint, onDelete, 
   return (
     <li className={`receipt-card${jumped ? ' bg-accent-soft border-accent' : ''}`}
       data-file={upload.file} data-jumped={jumped ? 'true' : undefined} data-queue-entry={entryId} tabIndex={entryId === undefined ? undefined : -1}>
+      {selection && (
+        // Das Label ist die Tippfläche (`--target`, am Handy 44 px); das Kästchen selbst bleibt so groß wie jedes andere.
+        <label className="receipt-select">
+          <input type="checkbox" checked={selection.checked} onChange={selection.onToggle} aria-label={`${receiptName(upload)} auswählen`} />
+        </label>
+      )}
       <Thumb upload={upload} render={renderThumb} />
       <div className="receipt-body">
         <div className="receipt-title">
@@ -158,7 +166,7 @@ export const PLACEMENT_FIRST = 'Erst Objekt und Jahr speichern oder verwerfen.'
 // Gesendet wird nur, was sich geändert hat; der Server zieht die Auswertung desselben Belegs nach, solange
 // aus ihr nichts gebucht ist (Belegbuchung).
 type Placement = { propertyId: string; year: string }
-export function InboxPlacement({ upload, properties, yearOptions, hideYear = false, onSave, children }: {
+export function InboxPlacement({ upload, properties, yearOptions, hideYear = false, onSave, onDirty, children }: {
   upload: UploadInfo
   properties: readonly Property[]
   yearOptions: readonly number[]
@@ -166,6 +174,8 @@ export function InboxPlacement({ upload, properties, yearOptions, hideYear = fal
   // (Nachdurchsicht K2); gesendet wird dann nur das Objekt.
   hideYear?: boolean
   onSave: (changes: { propertyId?: string | null; year?: number | null }) => Promise<unknown>
+  // Meldet, ob Objekt oder Jahr ungespeichert sind (#974: die Auswahl übergeht solche Belege beim Auswerten)
+  onDirty?: (dirty: boolean) => void
   // `dirty`: Objekt oder Jahr sind geändert und nicht gespeichert.
   children: (placement: { propertyId: string | null; year: number | null; dirty: boolean }) => ReactNode
 }) {
@@ -174,6 +184,12 @@ export function InboxPlacement({ upload, properties, yearOptions, hideYear = fal
     year: upload.year === null ? '' : String(upload.year),
   }
   const draft = useDraft(saved, { scope: upload.file })
+  const dirty = draft.dirty || draft.saving
+  useEffect(() => {
+    if (!onDirty) return undefined
+    onDirty(dirty)
+    return dirty ? () => onDirty(false) : undefined
+  }, [dirty])
   const name = receiptName(upload)
   const save = (v: Placement) => {
     const changes: { propertyId?: string | null; year?: number | null } = {}
@@ -201,7 +217,7 @@ export function InboxPlacement({ upload, properties, yearOptions, hideYear = fal
         </select>
       )}
       <DraftActions draft={draft} onSave={save} what={hideYear ? `Objekt für ${name}` : properties.length > 1 ? `Objekt und Jahr für ${name}` : `Jahr für ${name}`} />
-      {children({ propertyId: draft.value.propertyId || null, year: draft.value.year ? Number(draft.value.year) : null, dirty: draft.dirty || draft.saving })}
+      {children({ propertyId: draft.value.propertyId || null, year: draft.value.year ? Number(draft.value.year) : null, dirty })}
     </>
   )
 }

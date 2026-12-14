@@ -179,7 +179,7 @@ import {
   readMovedMarker, relocationHome, rememberedFolders, runningFor, samePath, searchProgramFolders, searchRoots, stockKind,
   writeDecision, writeMovedMarker, type CandidateInfo, type FileSize, type MovedMarker,
 } from './relocation.ts'
-import { SCRIPT_REFUSAL, carriesScript, describeFile, describeFolder, hashFile, mimeTypeOf, servedTypeOf, sha256Of as sha256OfBuffer, storedTypeOf, uploadedAtOf } from './uploads.ts'
+import { SCRIPT_REFUSAL, carriesScript, describeFile, describeFolder, hashFile, listedUploads, mimeTypeOf, servedTypeOf, sha256Of as sha256OfBuffer, storedTypeOf, uploadedAtOf } from './uploads.ts'
 import { acceptIban, IbanRefusal } from './iban.ts'
 import { IBAN_LABELS } from '../../shared/iban.ts'
 import { roomView } from '../../shared/rooms.ts'
@@ -287,6 +287,9 @@ app.use((req, res, next) => {
   req.resume()
   res.status(423).json({ error: movedAwayMessage(moved), moved })
 })
+// Mehrere Belege auf einmal löschen (#974) nennt bis zu 1000 Namen; lange Namen sind dann mehr als die 100 kB, die
+// express.json() sonst annimmt. Nur diese Route bekommt mehr, an derselben Stelle wie das allgemeine Lesen.
+app.use('/api/uploads/delete', express.json({ limit: '1mb' }))
 app.use(express.json())
 
 // Die laufende Anfrage, für das Änderungsjournal (#318): `writeData` nimmt daraus Route und Satz
@@ -5179,10 +5182,11 @@ app.put('/api/uploads/:file', async (req, res) => {
 // Beleg gälte als unbenutzt, und der Klick löschte die Rechnung unter einer Kostenposition weg.
 app.delete('/api/uploads/:file', async (req, res) => {
   const name = path.basename(req.params.file) // verhindert Pfad-Ausbrüche
-  const full = path.join(UPLOAD_DIR, name)
   // Nur eine Datei im Belegordner, wie bei PUT: „..“ besteht `basename` und `existsSync`, und
-  // `unlinkSync` auf einen Ordner endete mit 500 (#180).
-  if (name !== req.params.file || !fs.existsSync(full) || !fs.statSync(full).isFile()) return res.status(404).json({ error: 'Datei nicht gefunden' })
+  // `unlinkSync` auf einen Ordner endete mit 500 (#180); `listedUploads` nimmt nur Dateien.
+  // Und nur genau dieser Name (`listedUploads`): Groß/Klein oder eine andere Unicode-Form träfe sonst unter Windows und
+  // macOS die Datei, aber nicht ihre Zeile (#974, Durchsicht).
+  if (name !== req.params.file || !listedUploads(UPLOAD_DIR).has(name)) return res.status(404).json({ error: 'Datei nicht gefunden' })
   // Prüfung und Vergessen in einem Schreibvorgang: Eine Buchung, die dazwischen ankäme, würde
   // sonst mit der Auswertung gelöscht (Kaskade). Die Datei geht erst danach.
   // Ein älterer Beleg hat womöglich keine Zeile („eine fehlende Zeile ist kein Fehler“); sie entsteht hier als
@@ -5206,6 +5210,50 @@ app.delete('/api/uploads/:file', async (req, res) => {
     console.error(`Der Beleg ${name} ließ sich nicht in den Papierkorb legen: ${messageOf(err)}`)
   }
   res.json({ ok: true })
+})
+
+// Mehrere Belege auf einmal löschen (#974, Eingang „Ohne Position“): dieselben Regeln wie DELETE oben, aber in einem
+// Schreibvorgang, also **ein Eintrag im Verlauf** („30 Belege gelöscht“) und ein „Rückgängig“ für alle; 30 einzelne
+// DELETE ergäben 30 Einträge. Was an einer Position hängt (`inUse`) oder fehlt (`missing`), bleibt und wird genannt; der
+// Rest wird gelöscht. 400 nur für einen unbrauchbaren Rumpf.
+const MAX_BATCH_DELETE = 1000
+app.post('/api/uploads/delete', async (req, res) => {
+  const raw = bodyObject(req).files
+  if (!Array.isArray(raw) || raw.length === 0 || !raw.every((f): f is string => typeof f === 'string' && f !== '')) {
+    throw new RouteProblem(400, 'Bitte nennen Sie die Belege, die gelöscht werden sollen.')
+  }
+  if (raw.length > MAX_BATCH_DELETE) {
+    throw new RouteProblem(400, `Auf einmal lassen sich höchstens ${MAX_BATCH_DELETE} Belege löschen. Bitte wählen Sie weniger aus.`)
+  }
+  if (raw.some((f) => path.basename(f) !== f || f === '.' || f === '..')) throw new RouteProblem(400, 'Ein Name nennt keinen Beleg im Belegordner.')
+  const names = [...new Set(raw)]
+  const listed = listedUploads(UPLOAD_DIR)
+  const missing = names.filter((name) => !listed.has(name))
+  const present = names.filter((name) => !missing.includes(name))
+  const described = new Map(present.map((name) => [name, describeFile(UPLOAD_DIR, name)]))
+  const { deleted, inUse } = await writeData(async (db) => {
+    const used = await invoiceFilesInUse(db, present)
+    const deleted = present.filter((name) => !used.has(name))
+    // Der Satz im Verlauf: einer mit seinem Namen wie bei DELETE, mehrere mit ihrer Zahl
+    const only = deleted.length === 1 && deleted[0] !== undefined ? deleted[0] : null
+    const onlyName = only === null ? null : (await uploadRows(db)).get(only)?.originalName || described.get(only)?.originalName || only
+    for (const name of deleted) {
+      const d = described.get(name)
+      if (d) await unjournaled(db, () => recordIfMissing(db, rowOf(d)))
+      await forgetUpload(db, name)
+      await forgetAssessment(db, name)
+    }
+    await retitleCurrentGroup(db, onlyName === null ? `${deleted.length} Belege gelöscht` : `Beleg gelöscht: ${onlyName}`)
+    return { deleted, inUse: present.filter((name) => used.has(name)) }
+  })
+  for (const name of deleted) {
+    try {
+      await moveToTrash(DATA_DIR, 'uploads', name)
+    } catch (err) {
+      console.error(`Der Beleg ${name} ließ sich nicht in den Papierkorb legen: ${messageOf(err)}`)
+    }
+  }
+  res.json({ deleted, inUse, missing })
 })
 
 // ---------- Belege für die Steuer (#170) ----------

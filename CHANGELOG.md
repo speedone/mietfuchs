@@ -17,6 +17,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Rückfragen, schon erfasste Stände werden übersprungen, und im Verlauf nehmen Sie das Einlesen in einem Schritt zurück.
   Gespeichert wird erst mit „Einlesen“. Neu ist dazu „Alle … offenen Zähler nicht einlesen“, etwa für Zähler anderer
   Häuser auf der Liste. Ohne KI bleibt der Weg sichtbar, mit dem Weg zur Einrichtung.
+- Mehrere Belege im Eingang auf einmal bearbeiten ([#974](https://github.com/speedone/mietfuchs/issues/974)): Unter
+  „Ohne Position“ steht vor jedem Beleg ein Kästchen und darüber „Alle auswählen“. Sobald etwas ausgewählt ist, nennt
+  eine Leiste die Zahl und bietet „Per KI auswerten“, „Ist keine Rechnung“ und „Löschen …“ für alle. Ausgewertet wird
+  nacheinander, mit Fortschritt („3 von 30 erledigt“) und „Auswertung abbrechen“; scheitert ein Beleg, laufen die übrigen
+  weiter, und am Ende stehen die nicht ausgewerteten mit Grund da. Scheitert es an der KI selbst (nicht erreichbar,
+  Schlüssel, Guthaben, Bestätigung des Dienstes), hält der Rest an. Ohne erreichbare KI ist „Per KI auswerten“
+  gesperrt. Gelöscht wird nach einer Rückfrage für alle in einem Schritt: Der Verlauf führt einen Eintrag („30 Belege
+  gelöscht“), und „Rückgängig“ holt alle aus dem Papierkorb zurück. Belege, die an einer Kostenposition hängen, bleiben
+  und werden genannt. Auf der Seite Kosten geht das gemeinsame Bearbeiten noch nicht.
 
 ## [0.23.0] – 2026-12-14
 
