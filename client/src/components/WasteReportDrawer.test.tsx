@@ -52,7 +52,8 @@ test('Fenster: Eingang, Personen je Monat, frei und leer; der Zähltag zeigt den
   const table = await within(drawer).findByRole('table')
   expect(table.textContent).toContain('Eingang Lindenweg 12a, 12345 Musterstadt')
   expect(table.textContent).toContain('0 frei')
-  expect(table.textContent).toContain('0 (niemand)')
+  // Die Summe zeigt nur die Zahl (Druckbreite, #964); die leeren Monate nennt die Zeile darunter.
+  expect(table.textContent).not.toContain('(niemand)')
   expect(within(drawer).getByText(/Keine Bewohner: Apr/)).toBeTruthy()
   expect(asked[0]).toContain('property=p1')
   const select = within(drawer).getByRole('combobox', { name: /Gezählt am/ }) as HTMLSelectElement

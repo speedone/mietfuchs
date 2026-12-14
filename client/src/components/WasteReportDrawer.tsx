@@ -47,7 +47,8 @@ export function WasteReportTable({ report: r }: { report: WasteReport }) {
             ))}
             <tr className="waste-sum">
               <th scope="row">Summe Eingang</th>
-              {g.sums.map((s, i) => <td key={i} className="num">{g.empty[i] ? `${s} (niemand)` : s}</td>)}
+              {/* Nur die Zahl: Die Monate ohne Bewohner nennt die Zeile darunter; „0 (niemand)“ ragte im Druck aus der Spalte. */}
+              {g.sums.map((s, i) => <td key={i} className="num">{s}</td>)}
               <td className="num">{g.personMonths}</td>
             </tr>
             {empty && <tr className="waste-note"><td colSpan={14}>{empty}</td></tr>}
