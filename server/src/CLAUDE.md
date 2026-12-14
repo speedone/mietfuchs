@@ -2202,6 +2202,15 @@ Vorschau), Datei im Feld `table` (eigener multer im Arbeitsspeicher, 2 MB), Antw
   31.12.2025, 31.12.25, 2025-12-31, „31. Dezember 2025“; ein bestätigtes Datum in einer Schreibweise, die der Plan nicht
   kennt, geht als 31.12.2025 weiter), und hat die Seite Zeilen, stehen Nummer und Stand in derselben (`sameLine`; nennt
   keine Zeile mit der Nummer eine weitere Zahl, liefert pdf.js jede Zelle als Zeile, und die Seite gilt als Ganzes).
+  Wohnung und jedes Datum der Zeile zählen nie als Stand (`takenIn`; „Whg 3 123,5“). **Stand und Datum gehören
+  zusammen** (`bindStand`, Integrationsdurchsicht S1: ein Vorjahresstand zum Ablesedatum ergab still Verbrauch 0): Jede
+  Zahl der Zeile, die Stand sein kann, gehört zum nächstgelegenen Datum; nennt die Zeile mehrere Tage und steht der Stand
+  nicht beim gelesenen, fällt die Zeile weg. Bleiben beim Datum (oder ohne eigenes Datum in der Zeile) mehrere solche
+  Zahlen, ist es eine **Rückfrage**, kein Wegfall: Spalte `Hinweis der Prüfung` (`READING_CHECK_COLUMN`, nur wenn eine
+  Zeile sie trägt), die der Plan zu den Rückfragen einer sonst neuen Zeile legt (Spalte `check`), eingelesen nur mit
+  „Trotzdem einlesen“. Entschieden so, weil Listen mit Vorjahres- und Ablesespalte unter einem Datum im Kopf üblich sind
+  und ein Wegfall sie ganz von Hand verlangte. Bei einer Seite mit Text gilt das auch für ihre Zeilen mit Nummer und
+  Stand (die KI kann die Zeile gekürzt wiedergeben): fällt der Stand in jeder weg, fällt er weg, sonst Rückfrage.
   Sonst, und ohne Text der Zeile, fällt die Zeile mit Grund in `dropped` (Seite, Text, Satz). Ein Datum, das nur über der Liste steht, gilt für jede Zeile; die Vorschau markiert
   es (`dateNotInLine` in client/src/readingImportView.ts). Zeichen, mit denen ein Tabellenprogramm eine Formel beginnt
   (= + - @, auch nach Tabulator oder Wagenrücklauf), fallen am Anfang der Texte weg, nicht am Stand. Scheitert eine

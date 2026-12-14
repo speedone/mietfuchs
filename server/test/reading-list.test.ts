@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  extractReadingList, listPagesOf, READING_LIST_MAX_PAGES, READING_LIST_PROMPT, READING_LIST_SCHEMA, READING_READ_COLUMN, READING_SOURCE_COLUMN, readingListCsv, readingListFromAnswer,
+  extractReadingList, listPagesOf, READING_CHECK_COLUMN, READING_LIST_MAX_PAGES, READING_LIST_PROMPT, READING_LIST_SCHEMA, READING_READ_COLUMN, READING_SOURCE_COLUMN, readingListCsv, readingListFromAnswer,
   type ReadingListRow,
 } from '../src/extractReadingList.ts'
 import { readCsv } from '../src/tableImport/csv.ts'
@@ -323,4 +323,75 @@ test('Lesen: für die ganze Liste gilt ein Zeitlimit, nicht nur je Seite', async
   } finally {
     ollama.stop()
   }
+})
+
+// Integrationsdurchsicht S1: Der Stand war nicht an sein Datum gebunden. „Vorjahr 31.12.2024 1.189,3 Ablesung
+// 31.12.2025 1.234,5“ mit dem Vorjahresstand zum 31.12.2025 ging durch; steht der Vorjahresstand schon im Bestand,
+// entsteht still Verbrauch 0, und die Kosten wandern zu den anderen Mietern.
+const TWO_DATES = '12345678 Kaltwasser EG links Vorjahr 31.12.2024 1.189,3 Ablesung 31.12.2025 1.234,5'
+test('Prompt: nur der Stand zum Ablesedatum, keine Vorjahresstände, Verbräuche oder Differenzen', () => {
+  assert.match(READING_LIST_PROMPT, /Vorjahr/)
+  assert.match(READING_LIST_PROMPT, /Differenz/)
+  assert.match(READING_LIST_PROMPT, /Verbr/)
+})
+
+test('Antwort: nennt die Zeile mehrere Daten, muss der Stand beim gelesenen Datum stehen', () => {
+  const read = (value: string, date: string, text = TWO_DATES, pageText?: string) =>
+    readingListFromAnswer({ readings: [{ meterNumber: '12345678', meterName: 'Kaltwasser', unit: 'EG links', date, value, text }] }, 1, pageText)
+  const wrong = read('1.189,3', '31.12.2025')
+  assert.deepEqual(wrong.rows, [])
+  assert.deepEqual(wrong.dropped.map((d) => d.reason), ['Die Zeile nennt mehrere Daten; der gelesene Stand 1.189,3 steht beim 31.12.2024, nicht beim gelesenen Datum 31.12.2025. Bitte prüfen Sie die Liste und tragen Sie den Stand von Hand ein.'])
+  // Der Stand beim gelesenen Datum geht durch, auch mit dem Datum in anderer Schreibweise.
+  assert.deepEqual(read('1.234,5', '31.12.2025').rows.map((r) => [r.value, r.check]), [['1.234,5', undefined]])
+  assert.deepEqual(read('1.234,5', '2025-12-31').rows.map((r) => r.value), ['1.234,5'])
+  // Ein gelesenes Datum, das keines der Zeile ist.
+  assert.match(read('1.234,5', '30.12.2025').dropped[0]?.reason ?? '', /mehrere Daten.*30\.12\.2025 ist keines davon/)
+  // Der Vorjahresstand mit dem Vorjahresdatum ist eine echte Ablesung jenes Tages.
+  assert.deepEqual(read('1.189,3', '31.12.2024').rows.map((r) => r.value), ['1.189,3'])
+  // Auch wenn die KI die Zeile gekürzt wiedergibt: Der Text der Seite bindet den Stand.
+  const trimmed = read('1.189,3', '31.12.2025', '12345678 Kaltwasser EG links 31.12.2025 1.189,3', `Ableseliste\n${TWO_DATES}`)
+  assert.deepEqual(trimmed.rows, [])
+  assert.match(trimmed.dropped[0]?.reason ?? '', /beim 31\.12\.2024/)
+})
+
+test('Antwort: mehrere Zahlen, die der Stand sein können, ohne eigenes Datum: Rückfrage statt still angenommen', async () => {
+  const read = (value: string, text: string, pageText?: string, unit = 'EG links') =>
+    readingListFromAnswer({ readings: [{ meterNumber: 'KW-100', meterName: 'Kaltwasser', unit, date: '31.12.2025', value, text }] }, 1, pageText)
+  // Vorjahr und aktueller Stand in zwei Spalten, das Datum einmal in der Zeile oder nur im Kopf der Seite.
+  for (const [text, page] of [['KW-100 EG links 31.12.2025 1.189,3 1.234,5', undefined], ['KW-100 EG links 1.189,3 1.234,5', 'Ablesung 31.12.2025\nKW-100 EG links 1.189,3 1.234,5']] as const) {
+    const { rows, dropped } = read('1.189,3', text, page)
+    assert.deepEqual(dropped, [])
+    assert.equal(rows[0]?.check, 'In der Zeile stehen mehrere Zahlen, die der Stand sein können (1.189,3 und 1.234,5); gelesen wurde 1.189,3. Bitte prüfen Sie an der Liste, ob das der Stand zum 31.12.2025 ist und nicht ein Vorjahresstand oder Verbrauch.')
+  }
+  // Übliche einspaltige Listen gehen ohne Rückfrage durch, auch mit der Wohnung als Zahl (K1) und einer Einheit.
+  for (const [value, text, unit] of [
+    ['1.234,5', 'Haus A | KW-100 | EG links | 31.12.2025 | 1.234,5', 'EG links'],
+    ['123,5', 'KW-100 Whg 3 123,5 31.12.2025', 'Whg 3'],
+    ['123,5', 'KW-100 Whg 3 123,5 m³ 31.12.2025', 'Whg 3'],
+  ] as const) {
+    const { rows, dropped } = read(value, text, undefined, unit)
+    assert.deepEqual(dropped, [], text)
+    assert.deepEqual(rows.map((r) => [r.value, r.check]), [[value, undefined]], text)
+  }
+  // Die Rückfrage geht als Spalte der Tabelle in den Plan und macht die Zeile zur Rückfrage mit „Trotzdem einlesen“.
+  const { rows } = read('1.189,3', 'KW-100 EG links 31.12.2025 1.189,3 1.234,5')
+  const csv = readCsv(Buffer.from(readingListCsv(rows, { pages: 1 }), 'utf8'))
+  if ('problem' in csv) assert.fail(csv.problem)
+  assert.equal(readingTableProblem(csv.table), null)
+  assert.deepEqual(csv.table.header.slice(5), [READING_READ_COLUMN, READING_CHECK_COLUMN])
+  const plan = await planReadingImport(csv.table, STOCK, NO_DECISIONS, CHECKS)
+  assert.equal(plan.rows[0]?.status, 'question')
+  assert.match(plan.rows[0]?.message ?? '', /mehrere Zahlen, die der Stand sein können/)
+  assert.equal(plan.ready, false)
+  const confirmed = await planReadingImport(csv.table, STOCK, { ...NO_DECISIONS, confirmed: [plan.rows[0]?.line ?? 0] }, CHECKS)
+  assert.equal(confirmed.writes.length, 1)
+  // Ohne Rückfrage bleibt die Tabelle, wie sie war.
+  assert.ok(!readingListCsv([row()], { pages: 1 }).includes(READING_CHECK_COLUMN))
+})
+
+// Integrationsdurchsicht K1: Die Wohnung zählte als Zahl der Zeile, „Whg 3 123,5“ war ein Tausender oder zwei Angaben.
+test('Antwort: die Wohnung gehört nicht zum Stand', () => {
+  const { rows, dropped } = readingListFromAnswer({ readings: [{ meterNumber: '4711', unit: 'Whg 3', date: '31.12.2025', value: '123,5', text: 'Nr. 4711 Whg 3 123,5 31.12.2025' }] }, 1)
+  assert.deepEqual(dropped, [])
+  assert.deepEqual(rows.map((r) => r.value), ['123,5'])
 })
