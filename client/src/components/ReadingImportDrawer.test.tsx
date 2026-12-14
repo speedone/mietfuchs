@@ -38,7 +38,9 @@ type Sent = { url: string; fields: Record<string, string> }
 let sent: Sent[]
 let importReply: (fields: Record<string, string>) => Response
 let aiStatus: AiStatus
-let readReply: () => Response
+let readReply: () => Response | Promise<Response>
+// Wie die nachgebaute Vorschau eine gelesene Liste trägt: Text der Datei, von der KI gelesen, oder ohne Text.
+let listSource: 'text' | 'read' | 'none'
 const LIST_RESULT: ReadingListResult = {
   csv: '\ufeffZählernummer;Zählername;Wohnung;Datum;Stand;Text aus der Datei\r\n',
   rows: 4, pages: 2,
@@ -51,6 +53,7 @@ beforeEach(() => {
   importReply = () => json({ ok: true, written: 3, sentence: '3 Zählerstände aus einer Tabelle eingelesen.' })
   aiStatus = { ok: true }
   readReply = () => json(LIST_RESULT)
+  listSource = 'text'
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const fields = init?.body instanceof FormData
       ? Object.fromEntries([...init.body.entries()].map(([k, v]) => [k, typeof v === 'string' ? v : `Datei ${(v as File).name}`]))
@@ -59,7 +62,8 @@ beforeEach(() => {
     if (url.startsWith('/api/import/readings/plan')) {
       const plan = planFor(JSON.parse(fields.decisions ?? '{"meters":{},"confirmed":[]}') as ReadingImportDecisions)
       // Eine gelesene Liste trägt je Zeile den Text der Datei.
-      if (fields.table === 'Datei liste-gelesen.csv') plan.rows = plan.rows.map((r) => ({ ...r, sourceText: `Text der Zeile ${r.line}` }))
+      if (fields.table === 'Datei liste-gelesen.csv' && listSource !== 'none')
+        plan.rows = plan.rows.map((r) => ({ ...r, sourceText: `Text der Zeile ${r.line}`, ...(listSource === 'read' ? { sourceRead: true as const } : {}) }))
       return json(plan)
     }
     if (url.startsWith('/api/import/readings/read')) return readReply()
@@ -233,6 +237,60 @@ test('Ableseliste per KI: Das Foto geht an den Server, die gelesene Liste in die
   expect(screen.getByRole('columnheader', { name: 'Text aus der Datei' })).toBeTruthy()
   expect(within(lineOf(4)).getByText('1234,5 m³ (Datei: 1.234,5)')).toBeTruthy()
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Einlesen' }).disabled).toBe(true)
+})
+
+// Befund 4 und 5 der Durchsicht: Von einem Bild heißt die Spalte, was sie ist; ein Datum aus der Kopfzeile wird genannt.
+test('Ableseliste per KI: Zeilen von einem Bild heißen „Von der KI gelesene Zeile“, ein Datum außerhalb der Zeile wird genannt', async () => {
+  listSource = 'read'
+  open()
+  chooseList()
+  await waitFor(() => expect(within(lineOf(4)).getByText('Text der Zeile 4')).toBeTruthy())
+  expect(screen.getByRole('columnheader', { name: 'Von der KI gelesene Zeile' })).toBeTruthy()
+  expect(screen.queryByRole('columnheader', { name: 'Text aus der Datei' })).toBeNull()
+  expect(within(lineOf(4)).getByText('1234,5 m³ (von der KI gelesen: 1.234,5)')).toBeTruthy()
+  expect(within(lineOf(4)).getByText('steht nicht in der Zeile, wohl aus dem Kopf der Liste')).toBeTruthy()
+})
+
+// Befund 3: Ob die Vorschau eine gelesene Liste zeigt, sagt der Weg, nicht ein Text an den Zeilen. Sonst blieben Zeilen
+// hinter der Grenze von 200 ungesehen, sobald der Text fehlt; und eine eigene Tabelle danach ist keine gelesene Liste.
+test('Ableseliste per KI: die Vorschau der gelesenen Liste gilt nach dem Weg, nicht nach dem Text der Zeilen', async () => {
+  listSource = 'none'
+  open()
+  chooseList()
+  await waitFor(() => expect(lineOf(4)).toBeTruthy())
+  expect(screen.getByRole('columnheader', { name: 'Text aus der Datei' })).toBeTruthy()
+  chooseFile()
+  await waitFor(() => expect(sent.at(-1)?.fields.table).toBe('Datei staende.csv'))
+  await waitFor(() => expect(lineOf(4)).toBeTruthy())
+  expect(screen.queryByRole('columnheader', { name: 'Text aus der Datei' })).toBeNull()
+})
+
+// Befund 10: Beim Start des Lesens verschwindet die alte Vorschau; wählt jemand währenddessen eine Tabelle, gilt sie.
+test('Ableseliste per KI: das Lesen räumt die alte Vorschau, und eine währenddessen gewählte Tabelle bleibt', async () => {
+  let release: (r: Response) => void = () => {}
+  readReply = () => new Promise<Response>((ok) => { release = ok })
+  open()
+  chooseFile()
+  await waitFor(() => expect(lineOf(4)).toBeTruthy())
+  chooseList()
+  await waitFor(() => expect(document.querySelector('tr[data-line="4"]')).toBeNull())
+  // Eine Tabelle während des Lesens: Sie wird geplant, und die Liste, die danach ankommt, verdrängt sie nicht.
+  chooseFile()
+  await waitFor(() => expect(lineOf(4)).toBeTruthy())
+  release(json(LIST_RESULT))
+  await screen.findByText(/Die KI hat auf 2 Seiten 4 Zählerstände gelesen\./)
+  expect(sent.some((s) => s.fields.table === 'Datei liste-gelesen.csv')).toBe(false)
+  expect(screen.queryByRole('columnheader', { name: 'Text aus der Datei' })).toBeNull()
+})
+
+test('Ableseliste per KI: liest die KI nichts, bleibt keine alte Vorschau stehen', async () => {
+  readReply = () => json({ ...LIST_RESULT, rows: 0 })
+  open()
+  chooseFile()
+  await waitFor(() => expect(lineOf(4)).toBeTruthy())
+  chooseList()
+  await screen.findByText(/Die KI hat/)
+  expect(document.querySelector('tr[data-line="4"]')).toBeNull()
 })
 
 test('Ableseliste per KI: Scheitert die KI, steht der Grund mit dem Weg in die KI-Einstellungen da, nichts wird geplant', async () => {

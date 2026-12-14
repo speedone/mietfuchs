@@ -4960,8 +4960,10 @@ export type ReadingImportRow = {
   message?: string
   choiceKey?: string
   confirmed?: boolean
-  // Die Zeile, wie die KI sie in einer Ableseliste gelesen hat (#896, Spalte „Text aus der Datei“); nur dann.
+  // Die Zeile einer Ableseliste, die per KI gelesen wurde (#896): aus dem Text der Datei (Spalte „Text aus der Datei“)
+  // oder, mit `sourceRead`, wie die KI sie auf einem Bild gelesen hat (Spalte „Von der KI gelesene Zeile“); nur dann.
   sourceText?: string
+  sourceRead?: true
 }
 // Ein Zähler der Tabelle, den der Bestand nicht eindeutig kennt: `candidates` sind die Zähler zur Wahl (mehrere
 // passende, sonst alle des Objekts), `lines` die Zeilen, die daran hängen.

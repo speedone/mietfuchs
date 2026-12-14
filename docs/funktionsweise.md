@@ -134,8 +134,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    abgeschlossenen Zeitraum abgelehnt, und im Verlauf nimmst du das Einlesen in einem Schritt zurück.
    Mit einer eingerichteten KI liest „Aus PDF oder Bild lesen (KI)“ im selben Fenster auch eine
    Ableseliste als PDF oder Foto: Die KI schreibt je Zeile Zählernummer, Datum und Stand ab, eine
-   Zeile, deren Stand oder Nummer nicht im gelesenen Text steht, lässt Mietfuchs mit Grund weg, und
-   danach zeigt dieselbe Vorschau jeden Stand neben dem Text der Datei.
+   Zeile, deren Stand oder Nummer nicht genau so in der gelesenen Zeile (bei einem PDF mit Text auch
+   im Text der Seite) steht, lässt Mietfuchs mit Grund weg, und danach zeigt dieselbe Vorschau jeden
+   Stand neben dem Text der Datei, bei einem Foto neben der Zeile, wie die KI sie gelesen hat.
 5. **Heizkosten** (sobald eine Heizanlage angelegt ist): Rechnungen des Versorgers als Lieferungen,
    bei Öl, Flüssiggas, Pellets, Holz und Kohle mit Vorrat; die eigene Heizkostenabrechnung nach
    §§ 7 bis 9 HeizkostenV (Grund- und Verbrauchskosten, Warmwasseranteil gemessen oder nach

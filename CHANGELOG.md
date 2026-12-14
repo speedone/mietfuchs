@@ -11,8 +11,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Zählerstände aus PDF oder Bild per KI einlesen ([#896](https://github.com/speedone/mietfuchs/issues/896)): Im Fenster
   „Zählerstände einlesen“ der Seite Zähler liest „Aus PDF oder Bild lesen (KI)“ die Ableseliste des Messdienstes oder
   Ihre eigene als PDF oder Foto, auch mehrseitig mit vielen Zählern. Die KI schreibt nur ab, je Zeile Zählernummer, Datum,
-  Stand und die Zeile als Text; steht der gelesene Stand oder die Nummer nicht in der Zeile, lässt Mietfuchs sie mit Grund
-  weg. Danach geht es weiter wie mit einer Tabelle: Vorschau mit dem Text der Datei neben jedem Stand, Auswahl der Zähler,
+  Stand und die Zeile als Text; steht der gelesene Stand oder die Nummer nicht genau so in der Zeile (bei einem PDF mit
+  Text auch im Text der Seite), lässt Mietfuchs sie mit Grund weg. Danach geht es weiter wie mit einer Tabelle: Vorschau
+  mit dem Text der Datei neben jedem Stand (bei einem Foto mit der Zeile, wie die KI sie gelesen hat), Auswahl der Zähler,
   Rückfragen, schon erfasste Stände werden übersprungen, und im Verlauf nehmen Sie das Einlesen in einem Schritt zurück.
   Gespeichert wird erst mit „Einlesen“. Neu ist dazu „Alle … offenen Zähler nicht einlesen“, etwa für Zähler anderer
   Häuser auf der Liste. Ohne KI bleibt der Weg sichtbar, mit dem Weg zur Einrichtung.

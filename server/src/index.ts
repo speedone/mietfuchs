@@ -1700,14 +1700,31 @@ app.post('/api/import/readings', tableUpload.single('table'), inRequest, async (
 const LIST_IMAGE_MAX_BYTES = 20 * 1024 * 1024
 const listUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: LIST_IMAGE_MAX_BYTES, files: READING_LIST_MAX_PAGES, fieldSize: 2 * 1024 * 1024 }, defParamCharset: 'utf8' })
 const LIST_TOO_BIG = `Ein Bild der Liste ist größer als ${LIST_IMAGE_MAX_BYTES / 1024 / 1024} MB. Bitte verkleinern Sie das Foto oder wählen Sie das PDF.`
-app.post('/api/import/readings/read', listUpload.array('pages', READING_LIST_MAX_PAGES), inRequest, async (req, res) => {
+// Alle Bilder zusammen: Sie liegen im Arbeitsspeicher, 30 Bilder zu je 20 MB wären 600 MB. Eine Liste aus 30 Seiten
+// mit der Kante 1800 braucht als JPEG rund 15 MB. Geprüft wird die angekündigte Länge vor dem Lesen und die Summe danach
+// (ohne Angabe der Länge). Vor dem Lesen wird der Rumpf verworfen, nicht gespeichert, und erst dann geantwortet: Ein
+// Browser, dem die Verbindung mitten im Senden geschlossen wird, meldet nur einen Netzfehler statt des Satzes.
+const LIST_TOTAL_MAX_BYTES = 60 * 1024 * 1024
+const LIST_TOTAL_TOO_BIG = `Die Bilder der Liste sind zusammen größer als ${LIST_TOTAL_MAX_BYTES / 1024 / 1024} MB. Bitte teilen Sie die Liste auf oder verkleinern Sie die Fotos.`
+const listTotalLimit = (req: Request, res: Response, next: NextFunction) => {
+  if (Number(req.headers['content-length'] ?? 0) > LIST_TOTAL_MAX_BYTES + LIST_LAYOUT_ALLOWANCE) {
+    req.on('end', () => res.status(413).json({ error: LIST_TOTAL_TOO_BIG }))
+    req.resume()
+    return
+  }
+  next()
+}
+// Platz für `layout` (Text der Seiten) und die Ränder der Formularteile neben den Bildern.
+const LIST_LAYOUT_ALLOWANCE = 4 * 1024 * 1024
+app.post('/api/import/readings/read', listTotalLimit, listUpload.array('pages', READING_LIST_MAX_PAGES), inRequest, async (req, res) => {
   const images = Array.isArray(req.files) ? req.files : []
+  if (images.reduce((sum, i) => sum + i.size, 0) > LIST_TOTAL_MAX_BYTES) return res.status(413).json({ error: LIST_TOTAL_TOO_BIG })
   const read = listPagesOf(bodyObject(req).layout, images)
   if ('problem' in read) return res.status(400).json({ error: read.problem })
   const answer = aiResponse(req, res)
   const { signal, stats, onProgress } = answer
   try {
-    const result = await extractReadingList(read.pages, effectiveSettings(), { signal, stats, onProgress })
+    const result = await extractReadingList(read, effectiveSettings(), { signal, stats, onProgress })
     answer.done({ ...result, stats })
   } catch (err) {
     const service = isProviderError(err) ? err.service : undefined

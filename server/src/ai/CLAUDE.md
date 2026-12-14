@@ -100,7 +100,8 @@ Vorschläge**, übernommen wird erst nach Prüfung durch den Menschen. Gilt auch
   CO₂-Betrag in den Rumpf). Kalte Blöcke nur, wenn die Heizperiode dem Objektzeitraum gleicht. Erneut
   ausgelesene Abrechnungen sind nicht vorgehakt.
 - **Ableseliste** ([../extractReadingList.ts](../extractReadingList.ts), #896): `POST /api/import/readings/read`, derselbe
-  Strom, Schritt `readingList` (1200 s), eine Anfrage je Seite, die Fortschrittsereignisse tragen `page` und `pages`. Die
+  Strom, Schritt `readingList` (1200 s je Seite, die ganze Liste höchstens eine Stunde oder so lange wie das eingestellte
+  Zeitlimit, dann `reason: 'timeout'`), eine Anfrage je Seite, die Fortschrittsereignisse tragen `page` und `pages`. Die
   Antwort ist nur eine Liste gelesener Zeilen; was davon nicht im gelesenen Text steht, fällt mit Grund weg (server/src/CLAUDE.md,
   „Einlesen aus einer Tabelle“). Keine Auswertung, kein Beleg. Seitenbilder mit 1800 Bildpunkten (`LIST_EDGE` in
   client/src/readingListIntake.ts, eine eingestellte Kante geht vor), denn Ableselisten sind dicht. Ein Fall im KI-Prüflauf

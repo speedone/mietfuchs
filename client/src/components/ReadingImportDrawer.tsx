@@ -12,7 +12,7 @@ import { aiMode } from '../belegeView'
 import { withProperty } from '../property'
 import { buildListUpload, LIST_ACCEPT, LIST_EDGE } from '../readingListIntake'
 import { droppedText, LIST_PRIVACY, LIST_WITHOUT_AI, listCsvFile, listResultText, openChoiceCount, skipOpenChoices } from '../readingListView'
-import { linesText, numberOptions, numberQuestionHint, readingDecisionsOf, readingDoneText, readingOpenText, readingPreviewText, shownRows, SKIP_METER, standText, STATUS_BADGE, type NumberChoice } from '../readingImportView'
+import { DATE_NOT_IN_LINE, dateNotInLine, linesText, numberOptions, numberQuestionHint, readingDecisionsOf, readingDoneText, readingOpenText, readingPreviewText, shownRows, SKIP_METER, sourceColumnLabel, standText, STATUS_BADGE, type NumberChoice } from '../readingImportView'
 import type { AiStatus, ReadingImportChoice, ReadingImportPreview, ReadingListResult, Settings } from '../types'
 import Drawer from './Drawer'
 import Field from './Field'
@@ -50,6 +50,8 @@ export default function ReadingImportDrawer({ propertyId, onClose, onDone, onOpe
   const [error, setError] = useState<string | null>(null)
   const [stale, setStale] = useState<string | null>(null)
   const seq = useRef(0)
+  // Zählt jede Wahl einer Datei: Eine Liste, die nach einer anderen Wahl ankommt, verdrängt diese nicht.
+  const picks = useRef(0)
   // Die Zähler der ersten Vorschau bleiben als Felder stehen, auch wenn die Antwort sie erledigt.
   const [choices, setChoices] = useState<ReadingImportChoice[]>([])
   const planUrl = withProperty('/api/import/readings/plan', propertyId)
@@ -102,6 +104,7 @@ export default function ReadingImportDrawer({ propertyId, onClose, onDone, onOpe
 
   const choose = (chosen: File | null) => {
     seq.current++
+    picks.current++
     setFile(chosen)
     setAnswers({})
     setConfirmed([])
@@ -122,13 +125,16 @@ export default function ReadingImportDrawer({ propertyId, onClose, onDone, onOpe
     setProgress(null)
     setListOutcome(null)
     setListFailure(null)
+    // Die Vorschau einer vorher gewählten Datei gilt nicht für die Liste, die jetzt gelesen wird.
+    choose(null)
+    const pick = picks.current
     try {
       const body = await buildListUpload(source, undefined, settings?.ai?.pageImageEdge ?? LIST_EDGE)
       const result = await aiRequest<ReadingListResult>('/api/import/readings/read', body, { onProgress: setProgress, signal: mine.signal })
       if (mine.signal.aborted) return
       const csv = listCsvFile(result, source.name)
       setListOutcome({ result, file: csv })
-      if (result.rows > 0) choose(csv)
+      if (result.rows > 0 && picks.current === pick) choose(csv)
     } catch (e) {
       if (mine.signal.aborted || (e instanceof Error && e.name === 'AbortError')) return
       const reason = reasonOf(e)
@@ -167,8 +173,10 @@ export default function ReadingImportDrawer({ propertyId, onClose, onDone, onOpe
     }
   }
 
-  // Aus einer gelesenen Liste steht jede Zeile da: Neben dem gelesenen Stand soll der Text der Datei stehen, Zeile für Zeile.
-  const fromList = preview?.rows.some((r) => r.sourceText !== undefined) ?? false
+  // Aus einer gelesenen Liste steht jede Zeile da: Neben dem gelesenen Stand soll der Text der Datei stehen, Zeile für
+  // Zeile. Ob es eine ist, sagt der Weg (die gewählte Datei ist die gelesene Liste), nicht ein Text an den Zeilen.
+  const fromList = file !== null && listOutcome !== null && file === listOutcome.file
+  const sourceLabel = preview ? sourceColumnLabel(preview.rows) : ''
   const shown = preview ? shownRows(preview.rows, fromList ? Infinity : undefined) : null
   const openChoices = openChoiceCount(choices, answers)
   const open = preview ? readingOpenText(preview.summary) : []
@@ -276,16 +284,16 @@ export default function ReadingImportDrawer({ propertyId, onClose, onDone, onOpe
             </fieldset>
           ))}
           <Table className="stacked" aria-label="Vorschau der Zählerstände">
-            <thead><tr><th>Zeile</th><th>Zähler</th><th>Datum</th><th className="num">Stand</th>{fromList && <th>Text aus der Datei</th>}<th>Ergebnis</th></tr></thead>
+            <thead><tr><th>Zeile</th><th>Zähler</th><th>Datum</th><th className="num">Stand</th>{fromList && <th>{sourceLabel}</th>}<th>Ergebnis</th></tr></thead>
             <tbody>
               {shown.rows.map((r) => (
                 <tr key={r.line} data-line={r.line}>
                   <td data-label="Zeile">{r.line}</td>
                   {/* Immer auch, was die Datei nannte: Ein über die Nummer gefundener Zähler kann anders heißen. */}
                   <td data-label="Zähler">{r.meterId ? <>{labelOf(r.meterId)}{r.meterText && <><br /><span className="muted">{`Datei: ${r.meterText}`}</span></>}</> : r.meterText || '-'}</td>
-                  <td data-label="Datum">{r.dateText || '-'}</td>
+                  <td data-label="Datum">{r.dateText || '-'}{fromList && dateNotInLine(r) && <><br /><span className="muted">{DATE_NOT_IN_LINE}</span></>}</td>
                   <td data-label="Stand" className="num">{standText(r, unitOf(r.meterId))}</td>
-                  {fromList && <td data-label="Text aus der Datei">{r.sourceText ?? '-'}</td>}
+                  {fromList && <td data-label={sourceLabel}>{r.sourceText ?? '-'}{r.sourceRead && sourceLabel !== 'Von der KI gelesene Zeile' && <> <span className="muted">(von der KI gelesen)</span></>}</td>}
                   <td data-label="Ergebnis">
                     <span className={STATUS_BADGE[r.status].className}>{STATUS_BADGE[r.status].text}</span>
                     {r.message && <><br /><span className="muted">{r.message}</span></>}

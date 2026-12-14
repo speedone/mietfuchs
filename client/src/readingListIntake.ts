@@ -7,6 +7,9 @@ import { PDF_TEXT_MIN, pageText } from './pdfIntake'
 
 // Höchstens so viele Seiten liest der Server auf einmal (READING_LIST_MAX_PAGES in server/src/extractReadingList.ts).
 export const LIST_MAX_PAGES = 30
+// So viel Text einer Seite nimmt der Server (PAGE_TEXT_MAX in server/src/extractReadingList.ts); mehr schickt der
+// Browser gar nicht erst.
+export const LIST_PAGE_TEXT_MAX = 20000
 // Ableselisten sind dichte Tabellen mit kleinen Ziffern; die Kante der Belege (1200) reicht dafür oft nicht.
 export const LIST_EDGE = 1800
 
@@ -76,7 +79,7 @@ export async function buildListUpload(file: File, reader: ListPdfReader = listPd
     const layout: (string | null)[] = []
     for (let n = 1; n <= doc.pageCount; n++) {
       const text = (await doc.text(n)).trim()
-      if (text.length >= PDF_TEXT_MIN) layout.push(text)
+      if (text.length >= PDF_TEXT_MIN) layout.push(text.slice(0, LIST_PAGE_TEXT_MAX))
       else {
         layout.push(null)
         form.append('pages', await doc.image(n, edge), `seite-${n}.jpg`)

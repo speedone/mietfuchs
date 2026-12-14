@@ -39,9 +39,10 @@ export const READING_TEMPLATE: readonly (readonly string[])[] = [
   READING_COLUMNS,
   ['12345678', 'Kaltwasser', 'EG links', '31.12.2025', '1.234,5'],
 ]
-type Column = 'number' | 'name' | 'unit' | 'date' | 'value' | 'source'
-// `source`: die Zeile, wie die KI sie in einer Ableseliste gelesen hat (#896, extractReadingList.ts). Sie entscheidet
-// nichts; die Vorschau zeigt sie neben dem gelesenen Wert. Nicht in der Vorlage.
+type Column = 'number' | 'name' | 'unit' | 'date' | 'value' | 'source' | 'read'
+// `source`: die Zeile einer Ableseliste aus dem Text der Datei (#896, extractReadingList.ts), `read`: die Zeile, wie die
+// KI sie auf einem Bild gelesen hat. Sie entscheiden nichts; die Vorschau zeigt sie neben dem gelesenen Wert. Nicht in
+// der Vorlage.
 const COLUMN_NAMES: Record<Column, readonly string[]> = {
   number: ['zaehlernummer', 'zaehlernr', 'nummer', 'geraetenummer'],
   name: ['zaehler', 'zaehlername', 'name', 'bezeichnung'],
@@ -49,10 +50,12 @@ const COLUMN_NAMES: Record<Column, readonly string[]> = {
   date: ['datum', 'ablesedatum', 'abgelesenam'],
   value: ['stand', 'zaehlerstand', 'wert'],
   source: ['textausderdatei'],
+  read: ['vonderkigelesenezeile'],
 }
 const COLUMN_WHAT: Record<Column, string> = {
   number: 'die Zählernummer', name: 'den Zähler', unit: 'die Wohnung', date: 'das Datum', value: 'den Zählerstand',
   source: 'den Text aus der Datei',
+  read: 'die von der KI gelesene Zeile',
 }
 
 // Eine Zählernummer: nur Groß und Klein und Leerraum zählen nicht („x1“ trifft „X 1“). Jedes andere Zeichen gehört
@@ -204,13 +207,14 @@ export async function planReadingImport(
     const name = cell(cells, 'name')
     const unit = cell(cells, 'unit')
     const source = cell(cells, 'source')
+    const read = source === '' ? cell(cells, 'read') : ''
     const base: ReadingImportRow = {
       line,
       meterText: [number === '' ? '' : `Nr. ${number}`, name, unit].filter((p) => p !== '').join(' · '),
       dateText: cell(cells, 'date'),
       valueText: cell(cells, 'value'),
       status: 'rejected',
-      ...(source === '' ? {} : { sourceText: source }),
+      ...(source !== '' ? { sourceText: source } : read !== '' ? { sourceText: read, sourceRead: true as const } : {}),
     }
     const reject = (reason: string, more: Partial<ReadingImportRow> = {}) => rows.push({ ...base, ...more, status: 'rejected', message: `Zeile ${line}: ${reason}` })
     // Mehr gefüllte Zellen, als die Kopfzeile Spalten hat: Die Zeile ist verrutscht, meist durch ein Komma im Stand

@@ -368,6 +368,17 @@ test('Ableseliste per KI: ungültige Seiten sind ein Satz, ohne die KI zu fragen
   })
 })
 
+// Befund 8 der Durchsicht: Jedes Bild durfte 20 MB haben, 30 Bilder lagen dann mit 600 MB im Arbeitsspeicher.
+test('Ableseliste per KI: zusammen zu große Bilder sind ein Satz, bevor etwas gelesen wird', async () => {
+  await withOllama(async (s, ollama) => {
+    const big = () => new Blob([Buffer.alloc(16 * 1024 * 1024)], { type: 'image/jpeg' })
+    const res = await readList(s, listForm(null, [big(), big(), big(), big()]))
+    assert.equal(res.status, 413)
+    assert.match(await errorFrom(res), /zusammen größer als 60 MB/)
+    assert.equal(chatRequests(ollama).length, 0)
+  })
+})
+
 test('Ableseliste per KI: ohne Bestätigung geht keine Liste an einen externen Dienst', async () => {
   await withEnv({ NKA_AI_TIMEOUT: '2' }, async (s) => {
     await putAi(s, { text: ollamaSlot(EXTERNAL) })

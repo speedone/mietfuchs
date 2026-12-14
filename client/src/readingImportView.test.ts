@@ -1,6 +1,6 @@
 // Zählerstände einlesen (#695): Antworten, Sätze und die Auswahl der gezeigten Zeilen, ohne DOM.
 import { expect, test } from 'vitest'
-import { linesText, numberOptions, numberQuestionHint, readingDecisionsOf, readingDoneText, readingOpenText, readingPreviewText, shownRows, SKIP_METER, standText } from './readingImportView'
+import { dateNotInLine, linesText, numberOptions, numberQuestionHint, readingDecisionsOf, readingDoneText, readingOpenText, readingPreviewText, shownRows, SKIP_METER, sourceColumnLabel, standText } from './readingImportView'
 import type { ReadingImportSummary } from './types'
 
 const summary = (over: Partial<ReadingImportSummary> = {}): ReadingImportSummary =>
@@ -60,6 +60,22 @@ test('Stand der Vorschau: der gelesene Wert deutsch mit Einheit, bei Abweichung 
   // Ohne gelesenen Wert (mehrdeutig, abgelehnt) der Text der Datei, nie eine Zahl, die niemand gelesen hat.
   expect(standText({ valueText: '123.456' }, 'm³')).toBe('123.456')
   expect(standText({ valueText: '' }, undefined)).toBe('-')
+  // Befund 4 der Durchsicht (#896): Von einem Bild gibt es keinen Text der Datei, nur was die KI gelesen hat.
+  expect(standText({ value: 1234.5, valueText: '1.234,5', sourceRead: true }, 'kWh')).toBe('1234,5 kWh (von der KI gelesen: 1.234,5)')
+})
+
+test('Ableseliste: die Spalte heißt nach ihrer Herkunft, Text der Datei oder von der KI gelesene Zeile', () => {
+  expect(sourceColumnLabel([{ sourceText: 'a' }, {}])).toBe('Text aus der Datei')
+  expect(sourceColumnLabel([{ sourceText: 'a', sourceRead: true }])).toBe('Von der KI gelesene Zeile')
+  expect(sourceColumnLabel([{ sourceText: 'a' }, { sourceText: 'b', sourceRead: true }])).toBe('Text aus der Datei oder von der KI gelesene Zeile')
+})
+
+// Befund 5: Ein Datum aus der Kopfzeile der Liste steht nicht in der Zeile; die Vorschau sagt es, statt es zu verschweigen.
+test('Ableseliste: ein Datum, das nicht in der gelesenen Zeile steht, wird genannt', () => {
+  expect(dateNotInLine({ dateText: '31.12.2025', sourceText: 'Seite 1: KW-100 31.12.2025 5' })).toBe(false)
+  expect(dateNotInLine({ dateText: '31.12.2025', sourceText: 'KW-100 5' })).toBe(true)
+  expect(dateNotInLine({ dateText: '31.12.2025' })).toBe(false)
+  expect(dateNotInLine({ dateText: '', sourceText: 'KW-100 5' })).toBe(false)
 })
 
 test('Schreibweise wählen: beide Lesarten mit ihrem Zeichen, die mit Nachkommastellen zuerst', () => {

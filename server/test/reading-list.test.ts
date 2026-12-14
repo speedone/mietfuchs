@@ -5,10 +5,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  listPagesOf, READING_LIST_MAX_PAGES, READING_LIST_PROMPT, READING_LIST_SCHEMA, READING_SOURCE_COLUMN, readingListCsv, readingListFromAnswer,
+  extractReadingList, listPagesOf, READING_LIST_MAX_PAGES, READING_LIST_PROMPT, READING_LIST_SCHEMA, READING_READ_COLUMN, READING_SOURCE_COLUMN, readingListCsv, readingListFromAnswer,
   type ReadingListRow,
 } from '../src/extractReadingList.ts'
 import { readCsv } from '../src/tableImport/csv.ts'
+import { chatRequests, fakeOllama, ollamaSlot } from '../testing/api.ts'
+import type { AiSettings } from '../../shared/types.ts'
 import { NO_DECISIONS, planReadingImport, readingTableProblem, type ReadingImportChecks, type ReadingImportStock } from '../src/tableImport/readingImport.ts'
 
 const row = (over: Partial<ReadingListRow> = {}): ReadingListRow =>
@@ -29,7 +31,7 @@ test('Antwort: Zeilen werden eingeengt, Zahlen als Text gelesen, Leerraum zusamm
     readings: [
       { meterNumber: 'KW-100', meterName: 'Kaltwasser', unit: 'EG links', date: '31.12.2025', value: '1.234,5', text: 'Haus A  KW-100   EG links 31.12.2025 1.234,5' },
       // Ein Modell schickt Nummer und Stand gern als Zahl; dann gilt die technische Schreibweise.
-      { meterNumber: 4711, date: '2025-12-31', value: 98.25, text: '4711 Hauptzähler 31.12.2025 98,25' },
+      { meterNumber: 4711, date: '2025-12-31', value: 1234, text: '4711 Hauptzähler 31.12.2025 1234' },
       // Erfundene Felder kommen nicht weiter, eine Einheit hinter dem Stand fällt weg, ein Leerzeichen als Tausendertrenner auch.
       { meterNumber: 'WW 7', unit: 'OG', date: '31.12.2025', value: '12 345 m³', text: 'WW 7 OG 31.12.2025 12 345 m³', geheim: 'x' },
     ],
@@ -37,9 +39,9 @@ test('Antwort: Zeilen werden eingeengt, Zahlen als Text gelesen, Leerraum zusamm
   }, 2)
   assert.deepEqual(dropped, [])
   assert.deepEqual(rows, [
-    { page: 2, meterNumber: 'KW-100', meterName: 'Kaltwasser', unit: 'EG links', date: '31.12.2025', value: '1.234,5', text: 'Haus A KW-100 EG links 31.12.2025 1.234,5' },
-    { page: 2, meterNumber: '4711', meterName: '', unit: '', date: '2025-12-31', value: '98.25', text: '4711 Hauptzähler 31.12.2025 98,25' },
-    { page: 2, meterNumber: 'WW 7', meterName: '', unit: 'OG', date: '31.12.2025', value: '12345', text: 'WW 7 OG 31.12.2025 12 345 m³' },
+    { page: 2, meterNumber: 'KW-100', meterName: 'Kaltwasser', unit: 'EG links', date: '31.12.2025', value: '1.234,5', text: 'Haus A KW-100 EG links 31.12.2025 1.234,5', fromImage: true },
+    { page: 2, meterNumber: '4711', meterName: '', unit: '', date: '2025-12-31', value: '1234', text: '4711 Hauptzähler 31.12.2025 1234', fromImage: true },
+    { page: 2, meterNumber: 'WW 7', meterName: '', unit: 'OG', date: '31.12.2025', value: '12345', text: 'WW 7 OG 31.12.2025 12 345 m³', fromImage: true },
   ])
 })
 
@@ -56,20 +58,68 @@ test('Antwort: Unplausibles wird verworfen und mit Grund genannt, Leeres überga
       { meterNumber: 'KW-100', date: '31.12.2025', value: 'defekt', text: 'KW-100 31.12.2025 defekt' },
       { meterNumber: 'KW-100', date: '31.12.2025', value: '-5', text: 'KW-100 31.12.2025 -5' },
       { meterNumber: ['KW'], date: '31.12.2025', value: '5', text: 'KW 5' },
-      // Ohne Text lässt sich nichts gegenprüfen; die Vorschau zeigt dann nur die gelesenen Felder.
+      // Ohne Text lässt sich nichts gegenprüfen: verworfen, nicht ungeprüft übernommen.
       { meterNumber: 'KW-100', date: '31.12.2025', value: '7', text: '' },
     ],
   }, 1)
-  assert.deepEqual(rows.map((r) => r.value), ['7'])
+  assert.deepEqual(rows, [])
   assert.deepEqual(dropped.map((d) => d.reason), [
     'Der gelesene Stand 1.999 steht nicht in der gelesenen Zeile.',
     'Die gelesene Zählernummer KW-999 steht nicht in der gelesenen Zeile.',
     'Der gelesene Stand „defekt“ ist keine Zahl.',
     'Der gelesene Stand „-5“ ist keine Zahl.',
     'Die Zeile ist nicht lesbar.',
+    'Die KI hat die Zeile zum Stand 7 nicht mitgeliefert; ohne sie lässt sich der Stand nicht gegenprüfen.',
   ])
-  assert.deepEqual(dropped.map((d) => d.page), [1, 1, 1, 1, 1])
+  assert.deepEqual(dropped.map((d) => d.page), [1, 1, 1, 1, 1, 1])
   assert.equal(dropped[0]?.text, 'KW-100 31.12.2025 1.234,5')
+})
+
+// Befund 1 der Durchsicht: Der Stand stand vorher als Teil der Ziffern der Zeile, „123,45“ und „2025“ gingen durch.
+test('Antwort: der Stand muss als ganze Zahl der Zeile dastehen, wie gedruckt, nicht als Teil von Nummer oder Datum', () => {
+  const line = 'KW-100 EG links 31.12.2025 1.234,5'
+  const read = (value: unknown, meterNumber: unknown = 'KW-100') => readingListFromAnswer({ readings: [{ meterNumber, date: '31.12.2025', value, text: line }] }, 1)
+  assert.deepEqual(read('1.234,5').rows.map((r) => r.value), ['1.234,5'])
+  for (const value of ['123,45', '12.345', '1234', '2025', '100', '31.12', 1.2345, 1234.5]) {
+    const { rows, dropped } = read(value)
+    assert.deepEqual(rows, [], `${value} ist kein Stand der Zeile`)
+    assert.match(dropped[0]?.reason ?? '', /steht nicht in der gelesenen Zeile/)
+  }
+  // Ohne Zählernummer ist die Nummer der Zeile trotzdem kein Stand.
+  assert.deepEqual(read('100', '').rows, [])
+  // Eine Zahl aus der Antwort zählt nur, wenn sie so in der Zeile steht.
+  assert.deepEqual(readingListFromAnswer({ readings: [{ meterNumber: 'KW-1', date: '31.12.2025', value: 98.25, text: 'KW-1 31.12.2025 98,25' }] }, 1).rows, [])
+  assert.deepEqual(readingListFromAnswer({ readings: [{ meterNumber: 'KW-1', date: '31.12.2025', value: 98.25, text: 'KW-1 31.12.2025 98.25' }] }, 1).rows.map((r) => r.value), ['98.25'])
+  // Tausender mit Leerzeichen oder Apostroph bleiben eine Zahl, eine Einheit dahinter stört nicht.
+  assert.deepEqual(readingListFromAnswer({ readings: [{ meterNumber: 'WW 7', date: '31.12.2025', value: "12'345", text: "WW 7 31.12.2025 12'345m³" }] }, 1).rows.map((r) => r.value), ['12345'])
+})
+
+// Befund 2: „KW-10“ und „1“ gingen gegen „KW-100“ durch; mit beiden Zählern im Bestand landete der Stand am falschen.
+test('Antwort: die Zählernummer muss als ganze Nummer in der Zeile stehen', () => {
+  const read = (meterNumber: string, text = 'KW-100 EG links 31.12.2025 1.234,5') => readingListFromAnswer({ readings: [{ meterNumber, date: '31.12.2025', value: '1.234,5', text }] }, 1)
+  for (const meterNumber of ['KW-10', '1', '100', 'W-100', 'KW-1000']) {
+    const { rows, dropped } = read(meterNumber)
+    assert.deepEqual(rows, [], `${meterNumber} ist nicht die Nummer der Zeile`)
+    assert.match(dropped[0]?.reason ?? '', /Zählernummer .* steht nicht in der gelesenen Zeile/)
+  }
+  assert.equal(read('kw-100').rows.length, 1, 'Groß und Klein zählen nicht')
+  assert.equal(read('WW 7', 'WW7 31.12.2025 1.234,5').rows.length, 1, 'Leerraum in der Nummer zählt nicht')
+  assert.equal(read('4711', 'Nr. 4711: 31.12.2025 1.234,5').rows.length, 1)
+})
+
+// Befund 4 und 5: Bei einer Seite mit Text prüft der Text der Seite selbst, nicht nur die Zeile, die das Modell nennt.
+test('Antwort: bei einer Seite mit Text stehen Stand, Nummer und Datum auch im Text der Seite', () => {
+  const page = 'Ableseliste Haus A\nKW-100 EG links 31.12.2025 1.234,5\nKW-200 OG 31.12.2025 77'
+  const read = (item: Record<string, unknown>) => readingListFromAnswer({ readings: [{ meterNumber: 'KW-100', date: '31.12.2025', value: '1.234,5', text: 'KW-100 EG links 31.12.2025 1.234,5', ...item }] }, 1, page)
+  assert.equal(read({}).rows.length, 1)
+  assert.equal(read({ meterNumber: 'KW-200', value: '77', text: 'KW-200 OG 31.12.2025 77' }).rows.length, 1)
+  // Das Modell nennt eine Zeile, die so nicht auf der Seite steht.
+  assert.deepEqual(read({ value: '1.999', text: 'KW-100 EG links 31.12.2025 1.999' }).dropped.map((d) => d.reason), ['Der gelesene Stand 1.999 steht nicht im Text der Seite.'])
+  assert.deepEqual(read({ meterNumber: 'KW-300', text: 'KW-300 EG links 31.12.2025 1.234,5' }).dropped.map((d) => d.reason), ['Die gelesene Zählernummer KW-300 steht nicht im Text der Seite.'])
+  assert.deepEqual(read({ date: '30.12.2025' }).dropped.map((d) => d.reason), ['Das gelesene Datum 30.12.2025 steht nicht im Text der Seite.'])
+  // Das Datum aus der Kopfzeile der Seite ist im Text der Seite; dass es nicht in der Zeile steht, sagt die Vorschau.
+  const header = readingListFromAnswer({ readings: [{ meterNumber: 'KW-100', date: '31.12.2025', value: '5', text: 'KW-100 5' }] }, 1, 'Ablesung vom 31.12.2025\nKW-100 5')
+  assert.equal(header.rows.length, 1)
 })
 
 test('Antwort: ohne Liste von Zeilen ist es keine Auswertung', () => {
@@ -82,6 +132,11 @@ test('Antwort: Zeichen, mit denen ein Tabellenprogramm eine Formel beginnt, und 
   const { rows } = readingListFromAnswer({ readings: [{ meterNumber: '=KW1', meterName: '@x\u0007y', date: '31.12.2025', value: '5', text: `=KW1 5 ${'a'.repeat(900)}` }] }, 1)
   assert.equal(rows[0]?.meterNumber, 'KW1')
   assert.equal(rows[0]?.meterName, 'xy')
+  // Befund 6: auch ein Minus, ein Tabulator und ein Wagenrücklauf am Anfang.
+  const more = readingListFromAnswer({ readings: [{ meterNumber: 'KW1', meterName: '\t=x', unit: '\r@y', date: '31.12.2025', value: '5', text: '-2+3+cmd|x KW1 5' }] }, 1)
+  assert.equal(more.rows[0]?.meterName, 'x')
+  assert.equal(more.rows[0]?.unit, 'y')
+  assert.ok(!/^[-=+@\t\r]/.test(more.rows[0]?.text ?? '-'), more.rows[0]?.text)
   assert.ok((rows[0]?.text.length ?? 0) <= 300)
   assert.ok(!rows[0]?.text.startsWith('='))
 })
@@ -100,6 +155,23 @@ test('CSV: die Zeilen werden eine Tabelle mit den Spalten der Vorlage und dem Te
   const one = readCsv(Buffer.from(readingListCsv([row()], { pages: 1 }), 'utf8'))
   if ('problem' in one) assert.fail(one.problem)
   assert.equal(one.table.rows[0]?.cells[5], 'Haus A | KW-100 | EG links | 31.12.2025 | 1.234,5')
+})
+
+// Befund 4: Von einem Bild gibt es keinen Text der Datei, nur die Zeile, wie die KI sie gelesen hat.
+test('CSV: eine Zeile von einem Bild steht in der Spalte der von der KI gelesenen Zeile, die Vorschau weiß es', async () => {
+  const csv = readingListCsv([row(), row({ page: 2, value: '7', text: 'KW-100 31.12.2025 7', fromImage: true })], { pages: 2 })
+  const read = readCsv(Buffer.from(csv, 'utf8'))
+  if ('problem' in read) assert.fail(read.problem)
+  assert.deepEqual(read.table.header, ['Zählernummer', 'Zähler', 'Wohnung', 'Datum', 'Stand', READING_SOURCE_COLUMN, READING_READ_COLUMN])
+  const plan = await planReadingImport(read.table, STOCK, NO_DECISIONS, CHECKS)
+  assert.deepEqual(plan.rows.map((r) => [r.sourceText, r.sourceRead]), [
+    ['Seite 1: Haus A | KW-100 | EG links | 31.12.2025 | 1.234,5', undefined],
+    ['Seite 2: KW-100 31.12.2025 7', true],
+  ])
+  // Nur Bilder: nur die Spalte der gelesenen Zeile.
+  const only = readCsv(Buffer.from(readingListCsv([row({ fromImage: true })], { pages: 1 }), 'utf8'))
+  if ('problem' in only) assert.fail(only.problem)
+  assert.deepEqual(only.table.header.slice(5), [READING_READ_COLUMN])
 })
 
 test('CSV: ohne gelesene Zeile sagt die Tabelle es, statt leer zu planen', () => {
@@ -137,9 +209,10 @@ test('Seiten: Text je Seite oder ein Bild, in der Reihenfolge der Liste; Ungült
       { page: 2, image: { mimeType: 'image/jpeg', data: Buffer.from('Bild-1').toString('base64') } },
       { page: 3, text: 'Seite drei' },
     ],
+    total: 3,
   })
   // Ein Foto allein: ohne Angabe ist jedes Bild eine Seite.
-  assert.deepEqual(listPagesOf(undefined, [image('image/png')]), { pages: [{ page: 1, image: { mimeType: 'image/png', data: Buffer.from('Bild-1').toString('base64') } }] })
+  assert.deepEqual(listPagesOf(undefined, [image('image/png')]), { pages: [{ page: 1, image: { mimeType: 'image/png', data: Buffer.from('Bild-1').toString('base64') } }], total: 1 })
   const problem = (layout: unknown, images: ReturnType<typeof image>[]): string => {
     const r = listPagesOf(layout, images)
     return 'problem' in r ? r.problem : assert.fail('angenommen')
@@ -152,4 +225,40 @@ test('Seiten: Text je Seite oder ein Bild, in der Reihenfolge der Liste; Ungült
   assert.match(problem(undefined, [image('image/svg+xml')]), /Bild/)
   assert.match(problem(JSON.stringify(Array.from({ length: READING_LIST_MAX_PAGES + 1 }, () => 'Text')), []), new RegExp(`höchstens ${READING_LIST_MAX_PAGES} Seiten`))
   assert.match(problem(JSON.stringify(['', '  ']), []), /keine Seite/)
+  // Befund 11: Die Zahl der Seiten ist die der Liste, auch wenn die letzte leer ist.
+  const tail = listPagesOf(JSON.stringify(['Seite eins mit Text', '']), [])
+  assert.deepEqual('pages' in tail ? tail.total : null, 2)
+})
+
+const aiOf = (url: string): { ai: AiSettings } => ({
+  ai: { text: ollamaSlot(url), images: null, timeoutSeconds: null, numCtx: null, maxOutputTokens: null, pageImageEdge: null, jsonMode: 'auto', reasoningEffort: null, extraInstructions: '', consent: {} },
+})
+
+test('Lesen: die Zahl der Seiten kommt aus der Liste, nicht von der letzten Seite mit Inhalt', async () => {
+  const ollama = await fakeOllama()
+  try {
+    const result = await extractReadingList({ pages: [{ page: 1, text: 'Ableseliste Haus A\nKW-100 EG links 31.12.2025 1.120,5' }], total: 3 }, aiOf(ollama.url))
+    assert.equal(result.pages, 3)
+    assert.match(JSON.stringify(chatRequests(ollama)[0]?.body.messages), /Seite 1 von 3/)
+  } finally {
+    ollama.stop()
+  }
+})
+
+// Befund 7: Vorher durfte jede der 30 Seiten 20 Minuten dauern, zusammen zehn Stunden.
+test('Lesen: für die ganze Liste gilt ein Zeitlimit, nicht nur je Seite', async () => {
+  const ollama = await fakeOllama({ chat: 'hang' })
+  try {
+    const started = Date.now()
+    const pages = [{ page: 1, text: 'KW-100 5' }, { page: 2, text: 'KW-200 6' }]
+    await assert.rejects(extractReadingList({ pages, total: 2 }, aiOf(ollama.url), { totalMs: 300 }), (err: Error & { reason?: string }) => {
+      assert.match(err.message, /Das Lesen der Liste hat länger als/)
+      assert.equal(err.reason, 'timeout')
+      return true
+    })
+    assert.ok(Date.now() - started < 5000, 'das Limit gilt sofort')
+    assert.equal(chatRequests(ollama).length, 1, 'nach dem Limit wird keine Seite mehr gefragt')
+  } finally {
+    ollama.stop()
+  }
 })

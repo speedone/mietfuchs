@@ -1625,7 +1625,7 @@ export const GLOSSARY = {
     needed: 'Wenn Sie Stände mehrerer Jahre oder vieler Zähler nachtragen oder sie ohnehin in einer Tabelle führen. Für eine einzelne Ablesung ist das Fenster der Ablesung auf der Seite Zähler der kürzere Weg. Einen Zählerwechsel erfassen Sie immer dort, denn er braucht den Endstand des alten Zählers.',
     // #896: Ableseliste als PDF oder Foto per KI.
     more: [
-      { heading: 'Ableseliste als PDF oder Foto', text: 'Mit einer eingerichteten KI liest Mietfuchs auch die Ableseliste des Messdienstes oder Ihre eigene als PDF oder Foto. Die KI schreibt nur ab: je Zeile Zählernummer, Datum, Stand und die Zeile, wie sie in der Liste steht. Steht der gelesene Stand oder die Nummer nicht in dieser Zeile, lässt Mietfuchs die Zeile weg und nennt sie. Danach zeigt dieselbe Vorschau jeden Stand neben dem Text der Datei; gespeichert wird erst mit „Einlesen“.' },
+      { heading: 'Ableseliste als PDF oder Foto', text: 'Mit einer eingerichteten KI liest Mietfuchs auch die Ableseliste des Messdienstes oder Ihre eigene als PDF oder Foto. Die KI schreibt nur ab: je Zeile Zählernummer, Datum, Stand und die Zeile, wie sie in der Liste steht. Steht der gelesene Stand oder die Nummer nicht genau so in dieser Zeile (bei einem PDF mit Text auch im Text der Seite), lässt Mietfuchs die Zeile weg und nennt sie. Danach zeigt dieselbe Vorschau jeden Stand neben dem Text der Datei, bei einem Foto neben der Zeile, wie die KI sie gelesen hat; gespeichert wird erst mit „Einlesen“.' },
     ],
   },
   // #695, zweite Stufe: Mietverhältnisse aus einer CSV-Datei. Keine Rechtsaussage; das Beispiel rechnet guides.test.ts

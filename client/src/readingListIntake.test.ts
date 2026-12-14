@@ -36,6 +36,14 @@ describe('Ableseliste vorbereiten', () => {
     expect(doc.close).toHaveBeenCalled()
   })
 
+  // Befund 9: Der Server nimmt je Seite höchstens 20000 Zeichen; mehr schickt der Browser gar nicht erst.
+  test('der Text einer Seite wird wie beim Server auf 20000 Zeichen gekürzt', async () => {
+    const { reader } = fakeReader([LONG.repeat(200)])
+    const fd = await buildListUpload(pdf(), reader)
+    const layout = JSON.parse(String(fd.get('layout'))) as string[]
+    expect(layout[0]?.length).toBe(20000)
+  })
+
   test('eine eingestellte Bildgröße gilt; mehr Seiten als erlaubt und andere Dateien sind ein Satz', async () => {
     const { reader, doc } = fakeReader([''])
     await buildListUpload(pdf(), reader, 1600)

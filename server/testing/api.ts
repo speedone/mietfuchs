@@ -584,7 +584,7 @@ export const FAKE_READING_LIST = {
   ],
 }
 export const FAKE_READING_LIST_PAGE_2 = {
-  readings: [{ meterNumber: '', meterName: 'Hauptzähler', unit: 'Haus', date: '31.12.2025', value: 4567.25, text: 'Hauptzähler Haus 31.12.2025 4.567,25' }],
+  readings: [{ meterNumber: '', meterName: 'Hauptzähler', unit: 'Haus', date: '31.12.2025', value: '4.567,25', text: 'Hauptzähler Haus 31.12.2025 4.567,25' }],
 }
 export const FAKE_FUEL = { vendor: 'Stadtwerke Beispielstadt', totalGrossEur: 4067.8, quantityUnit: 'm³', parts: [] }
 

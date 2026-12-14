@@ -2155,14 +2155,25 @@ Vorschau), Datei im Feld `table` (eigener multer im Arbeitsspeicher, 2 MB), Antw
   nimmt genau sie zurück. Tests: reading-import.test.ts (jede Regel), api-tabelle-einlesen.test.ts (Routen, Objekt,
   Abschluss, Zufallstest Einlesen und Rückgängig zeilengleich).
 - **Ableseliste per KI** (#896, [extractReadingList.ts](extractReadingList.ts)): `POST /api/import/readings/read` (multer im
-  Arbeitsspeicher: `pages` bis 30 Bilder, `layout` als JSON, je Seite der Text oder `null` für das nächste Bild; ein Foto
-  ohne `layout`), Antwort über `aiResponse` als Strom, `ReadingListResult { csv, rows, pages, dropped }`. **Die KI liest
-  nur**: je Seite eine Anfrage (Schritt `readingList`, 1200 s), je Zeile Zählernummer, Bezeichnung, Wohnung, Datum, Stand
+  Arbeitsspeicher: `pages` bis 30 Bilder, je bis 20 MB und zusammen bis 60 MB, geprüft an der angekündigten Länge vor dem
+  Lesen und an der Summe danach; `layout` als JSON, je Seite der Text oder `null` für das nächste Bild; ein Foto
+  ohne `layout`), Antwort über `aiResponse` als Strom, `ReadingListResult { csv, rows, pages, dropped }`, `pages` ist die
+  Zahl der Seiten der Liste (`listPagesOf` gibt `total`, auch mit leeren Seiten am Ende). **Die KI liest
+  nur**: je Seite eine Anfrage (Schritt `readingList`, 1200 s, die ganze Liste höchstens eine Stunde oder das eingestellte
+  Zeitlimit, `totalMs`), je Zeile Zählernummer, Bezeichnung, Wohnung, Datum, Stand
   und die Zeile als Text, alles wie gedruckt (der Stand als Text, damit der Plan die Schreibweise entscheidet, auch
-  `ambiguousNumber`). **Streng geprüft** (`readingListFromAnswer`): Steht die Ziffernfolge des Stands oder die Nummer nicht
-  in der gelesenen Zeile, fällt die Zeile mit Grund in `dropped` (Seite, Text, Satz); ein Datum, das nur über der Liste
-  steht, gilt für jede Zeile. Scheitert eine Seite, scheitert das Lesen. Der Server gibt die Zeilen als CSV-Datei im
-  Format der Vorlage zurück, mit der Spalte „Text aus der Datei“; der Plan liest sie als `sourceText` je Zeile. Danach
+  `ambiguousNumber`). **Streng geprüft** (`readingListFromAnswer`, Durchsicht #896): Der Stand muss genau einer Zahl der
+  gelesenen Zeile gleichen, wie gedruckt (`numbersOf`: Ziffern, Punkte, Kommas, nicht an Buchstabe oder Bindestrich
+  beginnend; Tausender mit Leerzeichen oder Apostroph zusammen), die nicht zu Nummer oder Datum gehört; eine Zahl aus der
+  Antwort (`98.25`) zählt nur, wenn sie so dasteht. Die Nummer muss als ganze Nummer dastehen (`spansOf`: Grenzen an
+  Buchstaben, Ziffern und daran hängenden Bindestrichen, „KW-10“ nicht in „KW-100“). Bei einer Seite mit Text gilt beides
+  auch gegen den Text der Seite, und das Datum muss dort stehen. Sonst, und ohne Text der Zeile, fällt die Zeile mit Grund
+  in `dropped` (Seite, Text, Satz). Ein Datum, das nur über der Liste steht, gilt für jede Zeile; die Vorschau markiert
+  es (`dateNotInLine` in client/src/readingImportView.ts). Zeichen, mit denen ein Tabellenprogramm eine Formel beginnt
+  (= + - @, auch nach Tabulator oder Wagenrücklauf), fallen am Anfang der Texte weg, nicht am Stand. Scheitert eine
+  Seite, scheitert das Lesen. Der Server gibt die Zeilen als CSV-Datei im Format der Vorlage zurück, mit der Spalte „Text
+  aus der Datei“ für Seiten mit Text und „Von der KI gelesene Zeile“ für Bilder; der Plan liest beide als `sourceText`,
+  die zweite mit `sourceRead`. Danach
   derselbe Weg wie eine Tabelle: Die Oberfläche schickt die CSV an `…/plan` und `/api/import/readings`, mit allen Regeln
   oben, Verlauf und „Rückgängig“ unverändert. **Gespeichert wird nichts**, auch die Liste nicht (kein Beleg); die
   Bestätigung externer Dienste gilt wie bei Belegen. Ein Zähler, den der Bestand nicht kennt (Liste des Messdienstes mit
