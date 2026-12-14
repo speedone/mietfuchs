@@ -52,11 +52,25 @@ export function readFailure(data: unknown): AiFailure | null {
   }
 }
 
-// Der Fehler, den aiRequest wirft, trägt die Angaben als `failure`.
+// Der Grund ohne gespeicherten Beleg (#896, Ableseliste: Sie wird nie gespeichert). Dann gibt es keinen Ausweg über den
+// Eingang, aber Satz und KI-Einstellungen gelten genauso.
+export type AiReason = Pick<AiFailure, 'reason' | 'service' | 'provider'>
+function readReason(data: unknown): AiReason | null {
+  if (!isObject(data)) return null
+  const reason = REASONS.find((r) => r === data.reason)
+  if (!reason) return null
+  const provider = data.provider === 'ollama' || data.provider === 'openai' ? data.provider : undefined
+  return { reason, ...(typeof data.service === 'string' && data.service ? { service: data.service } : {}), ...(provider ? { provider } : {}) }
+}
+
+// Der Fehler, den aiRequest wirft, trägt die Angaben als `failure`, den Grund allein als `aiReason`.
 export const withFailure = (message: string, data: unknown): Error => {
   const failure = readFailure(data)
-  return failure ? Object.assign(new Error(message), { failure }) : new Error(message)
+  const aiReason = readReason(data)
+  return Object.assign(new Error(message), failure ? { failure } : {}, aiReason ? { aiReason } : {})
 }
+
+export const reasonOf = (e: unknown): AiReason | null => (isObject(e) ? readReason(e.aiReason) : null)
 
 export const failureOf = (e: unknown): AiFailure | null =>
   isObject(e) && isObject(e.failure) ? readFailure(e.failure) : null

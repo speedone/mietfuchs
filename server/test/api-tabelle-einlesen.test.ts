@@ -3,9 +3,9 @@
 // unberührt, und als Zufallstest: Einlesen gefolgt von Rückgängig lässt den Bestand zeilengleich.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { errorFrom, jsonOf, startServer, type Server } from '../testing/api.ts'
+import { EXTERNAL, chatRequests, errorFrom, jsonOf, ollamaSlot, putAi, startServer, withEnv, withOllama, type Server } from '../testing/api.ts'
 import { dumpStock, journalOf, newest, revert } from '../testing/revert.ts'
-import type { Meter, Property, Reading, ReadingImportDecisions, ReadingImportPreview, Unit } from '../../shared/types.ts'
+import type { Meter, Property, Reading, ReadingImportDecisions, ReadingImportPreview, ReadingListResult, Unit } from '../../shared/types.ts'
 
 const jsonPost = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) })
 const formOf = (csv: string | Buffer, fields: Record<string, string> = {}): FormData => {
@@ -318,4 +318,65 @@ test('Zufallstest: Einlesen gefolgt von Rückgängig lässt den Bestand zeilengl
     }
     assert.ok(written > 20, `der Zufallstest hat zu wenig geschrieben (${written})`)
   } finally { s.stop() }
+})
+
+// ---------- Ableseliste aus PDF oder Bild per KI (#896) ----------
+// Die KI liest nur; die Route schreibt nichts und gibt eine CSV-Datei zurück, die danach denselben Weg geht wie eine
+// eigene Tabelle (Vorschau, Einlesen mit Marke, Rückgängig). Der KI-Dienst ist nachgebaut (testing/api.ts).
+const listForm = (layout: (string | null)[] | null, images: Blob[] = []): FormData => {
+  const fd = new FormData()
+  if (layout) fd.append('layout', JSON.stringify(layout))
+  images.forEach((b, i) => fd.append('pages', b, `seite-${i + 1}.jpg`))
+  return fd
+}
+const readList = (s: Server, fd: FormData) => fetch(`${s.base}/api/import/readings/read`, { method: 'POST', body: fd })
+
+test('Ableseliste per KI: zwei Seiten, je eine Anfrage; Erfundenes verworfen; danach Vorschau, Einlesen und Rückgängig wie eine Tabelle', async () => {
+  await withOllama(async (s, ollama) => {
+    const { cold, main } = await house(s)
+    const before = await dumpStock(s.dataDir)
+    const res = await readList(s, listForm(['Ableseliste Haus A\nKW-100 EG links 31.12.2025 1.120,5', null], [new Blob([Buffer.from('JPEG')], { type: 'image/jpeg' })]))
+    assert.equal(res.status, 200, await res.clone().text())
+    const list = await jsonOf<ReadingListResult>(res)
+    assert.deepEqual([list.pages, list.rows], [2, 2])
+    assert.deepEqual(list.dropped, [{ page: 1, text: 'KW-200 31.12.2025 12', reason: 'Der gelesene Stand 999 steht nicht in der gelesenen Zeile.' }])
+    const chats = chatRequests(ollama)
+    assert.equal(chats.length, 2, 'je Seite eine Anfrage')
+    assert.match(JSON.stringify(chats[0]?.body.messages), /TEXT DER LISTE/)
+    assert.equal(chats[1]?.body.messages?.at(-1)?.images?.length, 1, 'die zweite Seite geht als Bild')
+    assert.deepEqual(await dumpStock(s.dataDir), before, 'das Lesen schreibt nichts')
+
+    const preview = await planOf(s, list.csv)
+    assert.deepEqual(preview.rows.map((r) => [r.status, r.meterId, r.value]), [['new', cold.id, 1120.5], ['new', main.id, 4567.25]])
+    assert.deepEqual(preview.rows.map((r) => r.sourceText), ['Seite 1: Haus A | KW-100 | EG links | 31.12.2025 | 1.120,5', 'Seite 2: Hauptzähler Haus 31.12.2025 4.567,25'])
+    const done = await importRaw(s, list.csv, preview.token)
+    assert.equal(done.status, 200, await done.clone().text())
+    assert.equal((await readingsOf(s)).length, 3)
+    await revert(s, (await newest(s)).id)
+    assert.deepEqual(await dumpStock(s.dataDir), before, 'Rückgängig nimmt das Einlesen zurück')
+  })
+})
+
+test('Ableseliste per KI: ungültige Seiten sind ein Satz, ohne die KI zu fragen', async () => {
+  await withOllama(async (s, ollama) => {
+    const keine = await readList(s, listForm(null))
+    assert.equal(keine.status, 400)
+    assert.match(await errorFrom(keine), /keine Seite/)
+    const svg = await readList(s, listForm(null, [new Blob(['<svg/>'], { type: 'image/svg+xml' })]))
+    assert.equal(svg.status, 400)
+    assert.equal(chatRequests(ollama).length, 0)
+  })
+})
+
+test('Ableseliste per KI: ohne Bestätigung geht keine Liste an einen externen Dienst', async () => {
+  await withEnv({ NKA_AI_TIMEOUT: '2' }, async (s) => {
+    await putAi(s, { text: ollamaSlot(EXTERNAL) })
+    const started = Date.now()
+    const res = await readList(s, listForm(['KW-100 31.12.2025 5']))
+    assert.equal(res.status, 502)
+    const body = await jsonOf<{ error?: string, reason?: string, service?: string }>(res)
+    assert.deepEqual([body.reason, body.service], ['consent', '192.0.2.1:11434'])
+    assert.match(body.error ?? '', /bestätigt/)
+    assert.ok(Date.now() - started < 1500, 'ohne Bestätigung keine Verbindung')
+  })
 })

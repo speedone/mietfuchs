@@ -334,6 +334,16 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   unter dem gefundenen Zähler immer, was die Datei schrieb. Welche Zeile was wird, entscheidet nur der Server. Von den
   Zeilen ohne Befund zeigt die Tabelle die ersten 200 (`shownRows`), jede mit Befund immer. Die Mitteilung danach nennt
   den Rückweg über den Verlauf. Das Objekt ist das gewählte (`withProperty`).
+  **„Aus PDF oder Bild lesen (KI)“** (#896, Vorbereitung in [readingListIntake.ts](src/readingListIntake.ts), Texte in
+  [readingListView.ts](src/readingListView.ts)): Ein PDF liest der Browser wie einen Beleg (je Seite die Textebene ab
+  `PDF_TEXT_MIN`, sonst die Seite als JPEG, höchstens 30 Seiten), ein Foto geht als einzige Seite. `aiRequest` an
+  `/api/import/readings/read` mit Fortschritt je Seite und „Lesen abbrechen“; die gelesene CSV nimmt das Fenster wie eine
+  gewählte Datei (`choose`), danach gilt alles oben. Mit `sourceText` zeigt die Vorschau jede Zeile und die Spalte „Text
+  aus der Datei“ neben dem gelesenen Stand. Weggelassene Zeilen stehen mit Seite und Grund da, die gelesene Liste lässt
+  sich herunterladen. „Alle N offenen Zähler nicht einlesen“ (ab zwei offenen Wahlen) setzt jede offene Wahl auf „Nicht
+  einlesen“. Ohne erreichbare KI (`aiMode` 'ohne') bleibt das Feld sichtbar und gesperrt, mit Satz, „KI-Einstellungen
+  öffnen“ (`onOpenAiSettings` aus App.tsx) und „Erneut prüfen“. Ein Fehler der KI nennt seinen Grund über `reasonOf`
+  (aiFailure.ts: `aiReason` am Fehler, auch ohne gespeicherten Beleg).
 - **Mietverhältnisse einlesen** (#695, [TenancyImportDrawer.tsx](src/components/TenancyImportDrawer.tsx), Logik in
   [tenancyImportView.ts](src/tenancyImportView.ts)): „Mietverhältnisse einlesen“ in der Karte „Mietverhältnisse“ der
   Stammdaten (neben „+ Mietverhältnis anlegen“, ohne Wohnung gesperrt mit demselben Grund) öffnet ein Seitenfenster nach

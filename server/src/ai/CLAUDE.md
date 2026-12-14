@@ -99,6 +99,12 @@ Vorschläge**, übernommen wird erst nach Prüfung durch den Menschen. Gilt auch
   gelesen, aber nicht übernommen wird, nennt `fuelChecks` als Satz (sonst ginge ein ungesehener
   CO₂-Betrag in den Rumpf). Kalte Blöcke nur, wenn die Heizperiode dem Objektzeitraum gleicht. Erneut
   ausgelesene Abrechnungen sind nicht vorgehakt.
+- **Ableseliste** ([../extractReadingList.ts](../extractReadingList.ts), #896): `POST /api/import/readings/read`, derselbe
+  Strom, Schritt `readingList` (1200 s), eine Anfrage je Seite, die Fortschrittsereignisse tragen `page` und `pages`. Die
+  Antwort ist nur eine Liste gelesener Zeilen; was davon nicht im gelesenen Text steht, fällt mit Grund weg (server/src/CLAUDE.md,
+  „Einlesen aus einer Tabelle“). Keine Auswertung, kein Beleg. Seitenbilder mit 1800 Bildpunkten (`LIST_EDGE` in
+  client/src/readingListIntake.ts, eine eingestellte Kante geht vor), denn Ableselisten sind dicht. Ein Fall im KI-Prüflauf
+  fehlt bisher: Er bräuchte eine eigene Route im Lauf, eine Bewertung über die CSV und Antworten in fake-ollama.mjs.
 
 ## Bestätigung externer Dienste
 

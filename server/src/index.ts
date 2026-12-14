@@ -53,6 +53,7 @@ import { isEInvoiceDocument, readEInvoice, viewEInvoice, type EInvoiceResult } f
 import type { PositionInputVat } from './eInvoice/toRaw.ts'
 import { normalizeAmounts } from './invoiceAmounts.ts'
 import { extractFuelInvoice, extractServiceStatement } from './extractHeating.ts'
+import { extractReadingList, listPagesOf, READING_LIST_MAX_PAGES } from './extractReadingList.ts'
 import { listOllamaModels, findOllama, defaultCandidates, pullOllamaModel } from './ai/ollama.ts'
 import { createRecommendations } from './ai/recommendations.ts'
 import { listOpenAiModels } from './ai/openai.ts'
@@ -1688,6 +1689,31 @@ app.post('/api/import/readings', tableUpload.single('table'), inRequest, async (
   })
   if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', preview: readingTablePreview(result.stale) })
   res.json({ ok: true, sentence: `${readingImportTitle(result.done)}.`, written: result.done })
+})
+
+// Eine Ableseliste als PDF oder Bild per KI lesen (#896). Die Route schreibt nichts: Sie gibt die gelesenen Zeilen als
+// CSV-Datei zurück, und der Browser plant und liest sie über die beiden Routen oben ein, genau wie eine eigene Tabelle.
+// Das PDF liest der Browser (client/src/readingListIntake.ts): je Seite der Text oder ein Bild (`layout`, Bilder im Feld
+// `pages`), ein Foto als einziges Bild. Alles bleibt im Arbeitsspeicher, nichts kommt in den Belegordner (eine
+// Ableseliste ist kein Beleg). Anbieter und Bestätigung externer Dienste wie bei den Belegen (ai/index.ts), Strom und
+// Abbruch über `aiResponse`. Regeln und Gegenprüfung in extractReadingList.ts.
+const LIST_IMAGE_MAX_BYTES = 20 * 1024 * 1024
+const listUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: LIST_IMAGE_MAX_BYTES, files: READING_LIST_MAX_PAGES, fieldSize: 2 * 1024 * 1024 }, defParamCharset: 'utf8' })
+const LIST_TOO_BIG = `Ein Bild der Liste ist größer als ${LIST_IMAGE_MAX_BYTES / 1024 / 1024} MB. Bitte verkleinern Sie das Foto oder wählen Sie das PDF.`
+app.post('/api/import/readings/read', listUpload.array('pages', READING_LIST_MAX_PAGES), inRequest, async (req, res) => {
+  const images = Array.isArray(req.files) ? req.files : []
+  const read = listPagesOf(bodyObject(req).layout, images)
+  if ('problem' in read) return res.status(400).json({ error: read.problem })
+  const answer = aiResponse(req, res)
+  const { signal, stats, onProgress } = answer
+  try {
+    const result = await extractReadingList(read.pages, effectiveSettings(), { signal, stats, onProgress })
+    answer.done({ ...result, stats })
+  } catch (err) {
+    const service = isProviderError(err) ? err.service : undefined
+    const provider = isProviderError(err) ? err.provider : undefined
+    answer.fail({ error: messageOf(err), reason: reasonOf(err), ...(service ? { service } : {}), ...(provider ? { provider } : {}), stats })
+  }
 })
 
 // Mietverhältnisse aus einer CSV-Datei (#695, zweite Stufe), derselbe Ablauf. Regeln in tableImport/tenancyImport.ts.
@@ -7395,7 +7421,9 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (full) return res.status(507).json({ error: full })
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE' && req.path.startsWith('/bank/')) return res.status(413).json({ error: BANK_TOO_BIG })
+    if (err.code === 'LIMIT_FILE_SIZE' && routePath(req.path) === '/import/readings/read') return res.status(413).json({ error: LIST_TOO_BIG })
     if (err.code === 'LIMIT_FILE_SIZE' && req.path.startsWith('/import/')) return res.status(413).json({ error: TABLE_TOO_BIG })
+    if ((err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') && routePath(req.path) === '/import/readings/read') return res.status(400).json({ error: `Höchstens ${READING_LIST_MAX_PAGES} Seiten liest Mietfuchs auf einmal. Bitte teilen Sie die Datei auf.` })
     const limit = req.path === '/restore' ? RESTORE_MAX_BYTES : req.path.includes('letter-design') ? LETTER_DESIGN_LIMITS.paper : UPLOAD_MAX_BYTES
     const message =
       err.code === 'LIMIT_FILE_SIZE' ? `Die Datei ist größer als ${limit >= 1024 ** 3 ? `${limit / 1024 ** 3} GB` : `${limit / 1024 / 1024} MB`}.`

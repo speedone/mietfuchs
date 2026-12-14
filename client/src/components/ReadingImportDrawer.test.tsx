@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 // Seitenfenster „Zählerstände einlesen“ (#695): Vorschau je Zeile, Zählerwahl und Bestätigung planen neu, „Einlesen“
-// schickt Datei, Antworten und Marke; 409 zeigt die neue Vorschau. Der Server ist nachgebaut.
+// schickt Datei, Antworten und Marke; 409 zeigt die neue Vorschau. Der Server ist nachgebaut. Dazu der Weg „Aus PDF oder
+// Bild lesen (KI)“ (#896): Die gelesene Liste geht als CSV-Datei denselben Weg, mit dem Text der Datei je Zeile.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { UIProvider } from './feedback'
-import type { ReadingImportDecisions, ReadingImportPreview, ReadingImportRow } from '../types'
+import type { AiStatus, ReadingImportDecisions, ReadingImportPreview, ReadingImportRow, ReadingListResult } from '../types'
 import ReadingImportDrawer from './ReadingImportDrawer'
 
 const row = (line: number, status: ReadingImportRow['status'], over: Partial<ReadingImportRow> = {}): ReadingImportRow =>
@@ -36,17 +37,33 @@ function planFor(d: ReadingImportDecisions): ReadingImportPreview {
 type Sent = { url: string; fields: Record<string, string> }
 let sent: Sent[]
 let importReply: (fields: Record<string, string>) => Response
+let aiStatus: AiStatus
+let readReply: () => Response
+const LIST_RESULT: ReadingListResult = {
+  csv: '\ufeffZählernummer;Zählername;Wohnung;Datum;Stand;Text aus der Datei\r\n',
+  rows: 4, pages: 2,
+  dropped: [{ page: 1, text: 'KW-200 31.12.2025 12', reason: 'Der gelesene Stand 999 steht nicht in der gelesenen Zeile.' }],
+}
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
 beforeEach(() => {
   sent = []
   importReply = () => json({ ok: true, written: 3, sentence: '3 Zählerstände aus einer Tabelle eingelesen.' })
+  aiStatus = { ok: true }
+  readReply = () => json(LIST_RESULT)
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const fields = init?.body instanceof FormData
       ? Object.fromEntries([...init.body.entries()].map(([k, v]) => [k, typeof v === 'string' ? v : `Datei ${(v as File).name}`]))
       : {}
-    sent.push({ url, fields })
-    if (url.startsWith('/api/import/readings/plan')) return json(planFor(JSON.parse(fields.decisions ?? '{"meters":{},"confirmed":[]}') as ReadingImportDecisions))
+    if (url.startsWith('/api/import/')) sent.push({ url, fields })
+    if (url.startsWith('/api/import/readings/plan')) {
+      const plan = planFor(JSON.parse(fields.decisions ?? '{"meters":{},"confirmed":[]}') as ReadingImportDecisions)
+      // Eine gelesene Liste trägt je Zeile den Text der Datei.
+      if (fields.table === 'Datei liste-gelesen.csv') plan.rows = plan.rows.map((r) => ({ ...r, sourceText: `Text der Zeile ${r.line}` }))
+      return json(plan)
+    }
+    if (url.startsWith('/api/import/readings/read')) return readReply()
+    if (url.startsWith('/api/ai/status')) return json(aiStatus)
     if (url.startsWith('/api/import/readings')) return importReply(fields)
     return json({ ok: true })
   })
@@ -170,7 +187,7 @@ test('Mehrdeutiger Stand: Die Vorschau fragt nach der Schreibweise, zeigt danach
     const fields = init?.body instanceof FormData
       ? Object.fromEntries([...init.body.entries()].map(([k, v]) => [k, typeof v === 'string' ? v : `Datei ${(v as File).name}`]))
       : {}
-    sent.push({ url, fields })
+    if (url.startsWith('/api/import/')) sent.push({ url, fields })
     if (url.startsWith('/api/import/readings/plan')) return json(planned(JSON.parse(fields.decisions ?? '{}') as ReadingImportDecisions))
     return json({ ok: true, written: 1 })
   })
@@ -194,4 +211,68 @@ test('Mehrdeutiger Stand: Die Vorschau fragt nach der Schreibweise, zeigt danach
   await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
   expect(JSON.parse(sent.at(-1)?.fields.decisions ?? '')).toEqual({ meters: {}, confirmed: [], numbers: 'technical' })
   expect(sent.at(-1)?.fields.token).toBe('marke:technical')
+})
+
+const chooseList = () => {
+  fireEvent.change(screen.getByLabelText('PDF oder Foto der Ableseliste'), { target: { files: [new File(['JPEG'], 'liste.jpg', { type: 'image/jpeg' })] } })
+}
+
+test('Ableseliste per KI: Das Foto geht an den Server, die gelesene Liste in die Vorschau mit dem Text der Datei je Zeile', async () => {
+  open()
+  chooseList()
+  await screen.findByText(/Die KI hat auf 2 Seiten 4 Zählerstände gelesen\./)
+  const read = sent.find((s) => s.url === '/api/import/readings/read')
+  expect(read?.fields.pages).toBe('Datei liste.jpg')
+  expect(read?.fields.requestId).toMatch(/^[0-9a-f]{32}$/)
+  // Weggelassen wird mit Ort und Grund, die gelesene Liste lässt sich herunterladen.
+  expect(screen.getByRole('list', { name: 'Weggelassene Zeilen' }).textContent).toBe('Seite 1: „KW-200 31.12.2025 12“: Der gelesene Stand 999 steht nicht in der gelesenen Zeile.')
+  expect(screen.getByRole('link', { name: 'Gelesene Liste herunterladen (CSV)' }).getAttribute('download')).toBe('liste-gelesen.csv')
+  // Danach derselbe Weg wie eine Tabelle: geplant mit der gelesenen Liste, gelesener Stand neben dem Text der Datei.
+  await waitFor(() => expect(within(lineOf(4)).getByText('Text der Zeile 4')).toBeTruthy())
+  expect(sent.find((s) => s.url.startsWith('/api/import/readings/plan'))?.fields.table).toBe('Datei liste-gelesen.csv')
+  expect(screen.getByRole('columnheader', { name: 'Text aus der Datei' })).toBeTruthy()
+  expect(within(lineOf(4)).getByText('1234,5 m³ (Datei: 1.234,5)')).toBeTruthy()
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Einlesen' }).disabled).toBe(true)
+})
+
+test('Ableseliste per KI: Scheitert die KI, steht der Grund mit dem Weg in die KI-Einstellungen da, nichts wird geplant', async () => {
+  readReply = () => json({ error: 'Bitte bestätigen Sie die Übermittlung in den KI-Einstellungen.', reason: 'consent', service: '192.0.2.1:11434' }, 502)
+  const onOpenAiSettings = vi.fn()
+  render(<UIProvider><ReadingImportDrawer propertyId="objekt-1" onClose={vi.fn()} onDone={vi.fn()} onOpenAiSettings={onOpenAiSettings} /></UIProvider>)
+  chooseList()
+  await screen.findByText(/Die Übermittlung an 192\.0\.2\.1:11434 ist noch nicht bestätigt\./)
+  fireEvent.click(screen.getByRole('button', { name: 'KI-Einstellungen öffnen' }))
+  expect(onOpenAiSettings).toHaveBeenCalledTimes(1)
+  expect(sent.some((s) => s.url.startsWith('/api/import/readings/plan'))).toBe(false)
+  expect(screen.getByLabelText('PDF oder Foto der Ableseliste')).toBeTruthy()
+})
+
+test('Ohne KI bleibt der Weg sichtbar, gesperrt mit dem Hinweis zur Einrichtung; die CSV-Datei geht weiter', async () => {
+  aiStatus = { ok: false, reason: 'unreachable' } as AiStatus
+  const onOpenAiSettings = vi.fn()
+  render(<UIProvider><ReadingImportDrawer propertyId="objekt-1" onClose={vi.fn()} onDone={vi.fn()} onOpenAiSettings={onOpenAiSettings} /></UIProvider>)
+  await screen.findByText(/Eine KI ist nicht eingerichtet oder antwortet gerade nicht\./)
+  const input = screen.getByLabelText<HTMLInputElement>('PDF oder Foto der Ableseliste')
+  expect(input.disabled).toBe(true)
+  expect(document.getElementById(input.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/„KI-Belegauswertung“/)
+  fireEvent.click(screen.getByRole('button', { name: 'KI-Einstellungen öffnen' }))
+  expect(onOpenAiSettings).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('button', { name: 'Erneut prüfen' })).toBeTruthy()
+  expect(screen.getByLabelText<HTMLInputElement>('CSV-Datei mit Zählerständen').disabled).toBe(false)
+})
+
+test('„Alle offenen Zähler nicht einlesen“ beantwortet jede offene Wahl mit „Nicht einlesen“', async () => {
+  const choices = [CHOICE, { ...CHOICE, key: '|fremd|', text: 'Fremd', lines: [6] }]
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const fields = init?.body instanceof FormData ? Object.fromEntries([...init.body.entries()].map(([k, v]) => [k, typeof v === 'string' ? v : 'Datei'])) : {}
+    if (url.startsWith('/api/import/')) sent.push({ url, fields })
+    if (url.startsWith('/api/import/readings/plan')) return json({ ...planFor(JSON.parse(fields.decisions ?? '{}') as ReadingImportDecisions), choices })
+    return json({ ok: true })
+  })
+  open()
+  chooseFile()
+  fireEvent.click(await screen.findByRole('button', { name: 'Alle 2 offenen Zähler nicht einlesen' }))
+  await waitFor(() => expect(JSON.parse(sent.at(-1)?.fields.decisions ?? '{}')).toEqual({ meters: { [CHOICE.key]: '', '|fremd|': '' }, confirmed: [] }))
+  expect(screen.getByLabelText<HTMLSelectElement>(/Welcher Zähler ist „Fremd“\?/).value).toBe('__skip')
+  expect(screen.queryByRole('button', { name: /offenen Zähler nicht einlesen/ })).toBeNull()
 })

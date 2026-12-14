@@ -2154,6 +2154,20 @@ Vorschau), Datei im Feld `table` (eigener multer im Arbeitsspeicher, 2 MB), Antw
   Eintrag im Verlauf mit der Zahl („24 Zählerstände aus einer Tabelle eingelesen“, `retitleCurrentGroup`); „Rückgängig“
   nimmt genau sie zurück. Tests: reading-import.test.ts (jede Regel), api-tabelle-einlesen.test.ts (Routen, Objekt,
   Abschluss, Zufallstest Einlesen und Rückgängig zeilengleich).
+- **Ableseliste per KI** (#896, [extractReadingList.ts](extractReadingList.ts)): `POST /api/import/readings/read` (multer im
+  Arbeitsspeicher: `pages` bis 30 Bilder, `layout` als JSON, je Seite der Text oder `null` für das nächste Bild; ein Foto
+  ohne `layout`), Antwort über `aiResponse` als Strom, `ReadingListResult { csv, rows, pages, dropped }`. **Die KI liest
+  nur**: je Seite eine Anfrage (Schritt `readingList`, 1200 s), je Zeile Zählernummer, Bezeichnung, Wohnung, Datum, Stand
+  und die Zeile als Text, alles wie gedruckt (der Stand als Text, damit der Plan die Schreibweise entscheidet, auch
+  `ambiguousNumber`). **Streng geprüft** (`readingListFromAnswer`): Steht die Ziffernfolge des Stands oder die Nummer nicht
+  in der gelesenen Zeile, fällt die Zeile mit Grund in `dropped` (Seite, Text, Satz); ein Datum, das nur über der Liste
+  steht, gilt für jede Zeile. Scheitert eine Seite, scheitert das Lesen. Der Server gibt die Zeilen als CSV-Datei im
+  Format der Vorlage zurück, mit der Spalte „Text aus der Datei“; der Plan liest sie als `sourceText` je Zeile. Danach
+  derselbe Weg wie eine Tabelle: Die Oberfläche schickt die CSV an `…/plan` und `/api/import/readings`, mit allen Regeln
+  oben, Verlauf und „Rückgängig“ unverändert. **Gespeichert wird nichts**, auch die Liste nicht (kein Beleg); die
+  Bestätigung externer Dienste gilt wie bei Belegen. Ein Zähler, den der Bestand nicht kennt (Liste des Messdienstes mit
+  anderen Häusern), ist eine Wahl, die `ready` sperrt, bis „Nicht einlesen“ gewählt ist. Tests: reading-list.test.ts,
+  api-tabelle-einlesen.test.ts („Ableseliste per KI“).
 - **Mietverhältnisse** (zweite Stufe, [tableImport/tenancyImport.ts](tableImport/tenancyImport.ts), `planTenancyImport`):
   derselbe Ablauf unter `/api/import/tenancies` (`…/plan`, `…/template`). Gemeinsame Bausteine (Spaltennamen, `loose`,
   `parseDay`) in [tableImport/tableText.ts](tableImport/tableText.ts). **Zeilen mit derselben Wohnung, demselben Mieter

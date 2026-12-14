@@ -25,6 +25,14 @@ nicht an, weil sie Programmcode enthalten können.
 ab, weist Mietfuchs ihn ab, ohne ihn zu speichern oder auszuwerten, und führt dich zur Seite Kontoauszug. Dort liest
 er ihn ohne KI ein (siehe [Funktionsweise](funktionsweise.md)).
 
+**Ableselisten.** Dieselbe KI liest auf der Seite Zähler unter „Zählerstände einlesen“, „Aus PDF oder Bild lesen
+(KI)“ auch die Ableseliste des Messdienstes oder deine eigene, als PDF oder Foto, auch mehrseitig mit vielen Zählern. Sie
+schreibt nur ab (Zählernummer, Datum, Stand und die Zeile als Text); steht der gelesene Stand oder die Nummer nicht in der
+gelesenen Zeile, lässt Mietfuchs die Zeile weg und nennt sie. Danach geht die Liste denselben Weg wie eine Tabelle:
+Vorschau mit dem Text der Datei neben jedem Stand, Auswahl der Zähler, Rückfragen, schon erfasste Stände übersprungen,
+„Rückgängig“ im Verlauf. Gespeichert wird erst mit „Einlesen“, die Liste selbst gar nicht. Für dichte Listen schickt der
+Browser Seitenbilder mit 1800 Bildpunkten statt 1200.
+
 Zwei Wege stehen zur Wahl:
 
 - **Auf dem eigenen Rechner** mit [Ollama](https://ollama.com) oder LM Studio. Die Belege

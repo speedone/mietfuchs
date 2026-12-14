@@ -575,6 +575,17 @@ export const FAKE_SERVICE = {
   usersTotalEur: 3944.5, deductionEur: '-87,50', co2: { landlordPercent: 30, totalEur: 291.67, landlordEur: 87.5 }, dhwMethod: 'volumeFormula',
   blocks: [{ title: 'Heizung und Warmwasser', category: 'Heizung und Warmwasser', totalEur: 3944.5, lines: [{ label: 'Mustermann, Erika', amountEur: 1180.25, vacancy: false }] }],
 }
+// #896: eine Ableseliste, erkannt am Schema (`readings`). Seite 1 nennt den Zähler KW-100 und eine erfundene Zeile,
+// deren Stand nicht in ihrem Text steht; Seite 2 (erkannt an „Seite 2 von“ im Prompt) den Hauptzähler mit Stand als Zahl.
+export const FAKE_READING_LIST = {
+  readings: [
+    { meterNumber: 'KW-100', meterName: 'Kaltwasser', unit: 'EG links', date: '31.12.2025', value: '1.120,5', text: 'Haus A | KW-100 | EG links | 31.12.2025 | 1.120,5' },
+    { meterNumber: 'KW-200', meterName: '', unit: '', date: '31.12.2025', value: '999', text: 'KW-200 31.12.2025 12' },
+  ],
+}
+export const FAKE_READING_LIST_PAGE_2 = {
+  readings: [{ meterNumber: '', meterName: 'Hauptzähler', unit: 'Haus', date: '31.12.2025', value: 4567.25, text: 'Hauptzähler Haus 31.12.2025 4.567,25' }],
+}
 export const FAKE_FUEL = { vendor: 'Stadtwerke Beispielstadt', totalGrossEur: 4067.8, quantityUnit: 'm³', parts: [] }
 
 export type FakeModel = { name: string, size?: number, capabilities?: string[], remote_host?: string }
@@ -676,7 +687,9 @@ export async function fakeOllama({ models = [{ name: 'test:latest', capabilities
       const chosen = invoices ? Object.entries(invoices).find(([marker]) => JSON.stringify(json.messages ?? []).includes(marker))?.[1] : undefined
       if (chosen) state.lastInvoice = chosen
       const content = JSON.stringify(
-        json.format?.properties?.blocks
+        json.format?.properties?.readings
+          ? (JSON.stringify(json.messages ?? []).includes('Seite 2 von') ? FAKE_READING_LIST_PAGE_2 : FAKE_READING_LIST)
+        : json.format?.properties?.blocks
           ? FAKE_SERVICE
           : json.format?.properties?.parts
             ? FAKE_FUEL

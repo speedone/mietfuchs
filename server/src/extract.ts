@@ -35,7 +35,7 @@ const photoOf = (filePath: string, mimetype: string): ProviderImage => ({ mimeTy
 // Frage, was auf einem Foto zu sehen ist, ist in der Schnellerfassung der erste Schritt: Er
 // enthält das Laden des Modells und ein Bild. Nur der zweite Durchgang (Kategorien) ist reiner
 // Text und kurz. Das Zeitlimit unter „Erweitert“ (oder NKA_AI_TIMEOUT) gilt für alle Schritte.
-const TIMEOUT_SECONDS: Record<string, number> = { extraction: 1200, classification: 180, docType: 600, meterReading: 600, serviceStatement: 1200, fuelInvoice: 1200 }
+const TIMEOUT_SECONDS: Record<string, number> = { extraction: 1200, classification: 180, docType: 600, meterReading: 600, serviceStatement: 1200, fuelInvoice: 1200, readingList: 1200 }
 const timeoutMs = (step: string, ai: AiSettings): number => (ai.timeoutSeconds ?? TIMEOUT_SECONDS[step]) * 1000
 
 // „Zusätzliche Hinweise an das Modell“ aus den Einstellungen, etwa zu Eigenheiten der eigenen
