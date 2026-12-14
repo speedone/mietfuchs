@@ -25,7 +25,7 @@
 </p>
 
 Mietfuchs nimmt dir die jährliche **Nebenkostenabrechnung** (Betriebskostenabrechnung) ab: Kosten
-und Belege erfassen (optional per lokaler KI-Auswertung), Zählerstände pflegen, die
+und Belege erfassen (optional per KI-Auswertung, auf Wunsch lokal), Zählerstände pflegen, die
 **Heizkostenabrechnung** nach der Heizkostenverordnung erstellen oder die eines Messdienstes
 übernehmen, und am Jahresende eine fertige, centgenau verteilte Abrechnung je Mieter ausdrucken,
 inklusive Mietkonto und Steuer-Übersicht für die **Anlage V**. Gemacht für **private Vermieter**:
@@ -62,6 +62,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 📡 **Baujahr der Kabel- oder Antennenanlage** am Objekt, denn davon hängt ab, ob ihre Kosten nach 2024 noch umlagefähig sind
 - 🗃️ **Erweiterte Stammdaten** (Kontakt, Kaution, Vertragsdatum, Zimmer/Etage, eigene Mieternummer) optional je Mieter und Wohnung
 - 🗓️ **Belegung auf einen Blick:** welche Einheit heute frei oder vermietet ist, an wen und seit wann, je Einheit mit allen früheren Mietern
+- 🗑️ **Müllmeldung** je Objekt und Jahr für die Abfallgebühr: Personen je Wohnung und Monat aus den Mietverhältnissen, Summe je Eingang, zum Drucken und als CSV; bei Häusern mit mehreren Hausnummern trägst du an der Wohnung die „Anschrift des Eingangs“ ein
 - 🚗 **Stellplatz oder Garage am Mietverhältnis:** im selben Vertrag, in der Kaltmiete enthalten oder als eigener Posten mit eigener Staffel
 - 🧹 **Mieter mit Hauswarttätigkeiten:** Kosten für das, was er selbst erledigt, trägt er nicht mit, eine Vergütung wird mit der Miete verrechnet
 - 📦 **Objekte archivieren:** ein verkauftes oder selbst bezogenes Objekt aus dem Alltag nehmen, mit Prüfung, was vor dem Übergang offen ist; Abrechnung und Steuer bleiben unverändert
@@ -74,7 +75,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 🔁 **Kosten aus dem Vorjahr übernehmen:** Positionen samt Umlageschlüssel und Notiz übernehmen, nur den neuen Betrag eintragen; den Schlüssel merkt sich Mietfuchs je Kostenart
 - 🛠️ **§35a-Lohnanteil, Gutschriften, Erhaltungsrücklage** und Reparaturen, die sich für die Steuer einer Einheit zuordnen lassen
 - 📆 **Leerstand und Zeiträume:** Leerstand trägt der Vermieter, eine Rechnung über zwei Zeiträume teilt Mietfuchs nach Tagen auf
-- 📏 **Zähler** mit Jahres- und Zwischenablesung beim Mieterwechsel, Zählerwechsel, geschätzter Ablesung mit Begründung, Plausibilitäts- und Eichfrist-Warnung; Zählerstände und Mietverhältnisse aus einer Tabelle (CSV) einlesen, mit Vorschau und in einem Schritt rückgängig zu machen
+- 📏 **Zähler** mit Jahres- und Zwischenablesung beim Mieterwechsel, Zählerwechsel, geschätzter Ablesung mit Begründung, Plausibilitäts- und Eichfrist-Warnung; Zählerstände und Mietverhältnisse aus einer Tabelle (CSV) einlesen, mit eingerichteter KI auch die Ableseliste des Messdienstes als PDF oder Foto, jeweils mit Vorschau und in einem Schritt rückgängig zu machen
 - 💧 **Allgemeinverbrauch am Hauptzähler** (Treppenhaus, Garten, Messdifferenz) nach Zählern, Fläche, Personen oder Einheiten verteilen, auch über Zähler für einen Teil des Hauses wie den Allgemeinstrom
 
 **Heizung und Warmwasser**
@@ -98,7 +99,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 
 **Belege und Unterlagen**
 
-- 📥 **Eingang für jede Datei:** den ganzen Stapel ablegen, Rechnungen, Zählerfotos und Dokumente gemischt; Verträge, Protokolle und Nachweise schlägt Mietfuchs für die Unterlagen vor, ganze Ordner samt Unterordnern lassen sich einlesen
+- 📥 **Eingang für jede Datei:** den ganzen Stapel ablegen, Rechnungen, Zählerfotos und Dokumente gemischt; Verträge, Protokolle und Nachweise schlägt Mietfuchs für die Unterlagen vor, ganze Ordner samt Unterordnern lassen sich einlesen; mehrere Belege wählst du auf einmal aus und lässt sie nacheinander per KI auswerten, als „keine Rechnung“ markieren oder löschen
 - 🧾 **E-Rechnungen ohne KI:** XRechnung, ZUGFeRD und Factur-X liest Mietfuchs direkt aus der Rechnung, eine XML-Datei zeigt er lesbar an
 - 🗂️ **Ordner** je Objekt, Jahr und Kostenart, mit Suche über alle Jahre und Belegabdeckung („85 % der Kosten belegt“); denselben Beleg erkennt Mietfuchs am Inhalt
 - 📦 **Belegmappe für Mieter** als PDF (Belegeinsicht nach § 556 Abs. 4 BGB) und alle Belege für die Steuer als ZIP

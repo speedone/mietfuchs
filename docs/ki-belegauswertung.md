@@ -39,8 +39,16 @@ Steht in der Zeile nur der Vorjahresstand ohne Datum und das Ablesedatum nur im 
 erkennen; dann ist die Vorschau mit dem Text der Datei neben jedem Stand deine Kontrolle. Ist der Text einer Seite länger als 20000 Zeichen, liest Mietfuchs ihn gekürzt und sagt es dir. Danach geht die Liste denselben Weg wie eine Tabelle: Vorschau mit
 dem Text der Datei neben jedem Stand (bei einem Foto „Von der KI gelesene Zeile“; ein Datum aus dem Kopf der Liste ist
 markiert), Auswahl der Zähler, Rückfragen, schon erfasste Stände übersprungen, „Rückgängig“ im Verlauf. Gespeichert wird
-erst mit „Einlesen“, die Liste selbst gar nicht. Für dichte Listen schickt der Browser Seitenbilder mit 1800 Bildpunkten
+erst mit „Einlesen“, die Liste selbst gar nicht. Bei einem Dienst im Internet geht die Liste (Text und Seitenbilder) erst
+nach der Bestätigung unten dorthin; mit einem Dienst auf dem eigenen Rechner bleibt sie dort. Für dichte Listen schickt der Browser Seitenbilder mit 1800 Bildpunkten
 statt 1200; die Bilder dürfen zusammen höchstens 60 MB groß sein, und die ganze Liste darf höchstens eine Stunde dauern.
+
+**Mehrere Belege auf einmal.** Im Eingang wählst du unter „Ohne Position“ mehrere Belege aus („Alle auswählen“
+nimmt alle) und startest mit „Per KI auswerten“. Mietfuchs wertet sie nacheinander aus und zeigt den Fortschritt;
+„Auswertung abbrechen“ stoppt den Rest. Scheitert ein Beleg an sich (zu lang, unlesbar), laufen die übrigen weiter und
+der Fehler wird am Ende genannt. Scheitert es an der KI selbst, etwa weil sie nicht erreichbar ist, hält der Rest an.
+Nicht ausgewertete Belege bleiben unter „Ohne Position“. Bei einem Dienst im Internet gehen alle ausgewählten Belege
+dorthin, nach der Bestätigung unten.
 
 Zwei Wege stehen zur Wahl:
 
