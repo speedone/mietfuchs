@@ -21,8 +21,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    heute frei oder vermietet sind und seit oder ab wann, mit Filter nach Art und „Nur freie Einheiten“, und je Einheit
    aufklappbar alle Mieter mit Zeitraum und Kaltmiete. Daneben öffnet **„Müllmeldung …“** die Liste, die viele Gemeinden
    für die Abfallgebühr verlangen: je Wohnung und Monat eines Jahres die Personen, Summe je Eingang und für das Objekt,
-   zum Drucken (A4 quer) und als CSV-Datei. Gezählt wird an einem Tag je Monat (Vorgabe der Monatserste, etwa der 15.
-   wählbar), die Personen kommen aus der Personenstaffel der Mietverhältnisse, eine freie Wohnung steht mit 0 und „frei“
+   zum Drucken (A4 quer) und als CSV-Datei. Gezählt wird an einem Tag je Monat (Vorgabe der Monatserste, wählbar ist jeder
+   Tag bis zum 31., in kürzeren Monaten zählt der letzte Tag), die Personen kommen aus der Personenstaffel der Mietverhältnisse, eine freie Wohnung steht mit 0 und „frei“
    da, Monate ohne Bewohner im Eingang sind vermerkt. Selbst genutzte Wohnungen zählen mit ihren Personen, abschaltbar.
    Überschneidende Mietverhältnisse, eine fehlende Personenzahl und ein fehlendes Einzugsdatum nennt das Fenster vor
    dem Melden, die CSV-Datei im Vermerk.
@@ -108,7 +108,11 @@ Kurzfassung steht im [README](../README.md#funktionen).
    auch ohne KI, Betrag, Datum und Positionen kommen direkt aus der Rechnung; eine XML-Datei zeigt er
    geöffnet lesbar an und druckt sie in Belegkopien und Belegmappe mit. Einen Kontoauszug der Bank weist der
    Eingang ab und führt zur Seite Kontoauszug. Darunter steht, was zu prüfen ist, und unter „Ohne Position“ jeder gespeicherte Beleg,
-   den du einer Position zuordnest oder per KI auswerten lässt. Die Seite „Unterlagen“ zeigt in der Ansicht
+   den du einer Position zuordnest oder per KI auswerten lässt. Mehrere Belege dieser Liste wählst du auf einmal
+   aus („Alle auswählen“ nimmt alle): „Per KI auswerten“ wertet sie nacheinander aus, mit Fortschritt und „Auswertung
+   abbrechen“; scheitert ein Beleg an sich, laufen die übrigen weiter, scheitert es an der KI selbst, hält der Rest an und
+   bleibt unter „Ohne Position“. „Ist keine Rechnung“ legt sie als Dokumente zur Bestätigung vor, „Löschen …“ fragt
+   zurück und lässt sich im Verlauf in einem Schritt rückgängig machen; Belege an einer Position bleiben außen vor. Die Seite „Unterlagen“ zeigt in der Ansicht
    **„Nach Kostenart“** alle Belege je
    Objekt und Jahr, mit einem Register je Kostenart, Vorschaubild, Betrag und den Positionen, an
    denen ein Beleg hängt; seine Suche durchsucht alle Objekte und Jahre. Die **Belegabdeckung**
@@ -148,7 +152,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Zeile, deren Stand oder Nummer nicht genau so in der gelesenen Zeile (bei einem PDF mit Text auch
    im Text der Seite) steht oder deren Stand zu einem anderen Datum der Zeile gehört (Vorjahresstand), lässt
    Mietfuchs mit Grund weg, mehrere mögliche Stände in einer Zeile werden eine Rückfrage, und danach zeigt dieselbe Vorschau jeden
-   Stand neben dem Text der Datei, bei einem Foto neben der Zeile, wie die KI sie gelesen hat.
+   Stand neben dem Text der Datei, bei einem Foto neben der Zeile, wie die KI sie gelesen hat. Stehen
+   viele Zähler auf der Liste, die es im Objekt nicht gibt (etwa die eines anderen Hauses), nimmt „Alle N offenen Zähler
+   nicht einlesen“ sie auf einmal heraus; eine getroffene Wahl bleibt.
 5. **Heizkosten** (sobald eine Heizanlage angelegt ist): Rechnungen des Versorgers als Lieferungen,
    bei Öl, Flüssiggas, Pellets, Holz und Kohle mit Vorrat; die eigene Heizkostenabrechnung nach
    §§ 7 bis 9 HeizkostenV (Grund- und Verbrauchskosten, Warmwasseranteil gemessen oder nach
