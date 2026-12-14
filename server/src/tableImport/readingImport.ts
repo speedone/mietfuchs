@@ -39,10 +39,11 @@ export const READING_TEMPLATE: readonly (readonly string[])[] = [
   READING_COLUMNS,
   ['12345678', 'Kaltwasser', 'EG links', '31.12.2025', '1.234,5'],
 ]
-type Column = 'number' | 'name' | 'unit' | 'date' | 'value' | 'source' | 'read'
+type Column = 'number' | 'name' | 'unit' | 'date' | 'value' | 'source' | 'read' | 'check'
 // `source`: die Zeile einer Ableseliste aus dem Text der Datei (#896, extractReadingList.ts), `read`: die Zeile, wie die
 // KI sie auf einem Bild gelesen hat. Sie entscheiden nichts; die Vorschau zeigt sie neben dem gelesenen Wert. Nicht in
-// der Vorlage.
+// der Vorlage. `check`: eine Rückfrage der Gegenprüfung (mehrere Zahlen in der Zeile, die der Stand sein können); sie
+// macht eine sonst neue Zeile zur Rückfrage, eingelesen nur mit „Trotzdem einlesen“.
 const COLUMN_NAMES: Record<Column, readonly string[]> = {
   number: ['zaehlernummer', 'zaehlernr', 'nummer', 'geraetenummer'],
   name: ['zaehler', 'zaehlername', 'name', 'bezeichnung'],
@@ -51,11 +52,13 @@ const COLUMN_NAMES: Record<Column, readonly string[]> = {
   value: ['stand', 'zaehlerstand', 'wert'],
   source: ['textausderdatei'],
   read: ['vonderkigelesenezeile'],
+  check: ['hinweisderpruefung'],
 }
 const COLUMN_WHAT: Record<Column, string> = {
   number: 'die Zählernummer', name: 'den Zähler', unit: 'die Wohnung', date: 'das Datum', value: 'den Zählerstand',
   source: 'den Text aus der Datei',
   read: 'die von der KI gelesene Zeile',
+  check: 'den Hinweis der Prüfung',
 }
 
 // Eine Zählernummer: nur Groß und Klein und Leerraum zählen nicht („x1“ trifft „X 1“). Jedes andere Zeichen gehört
@@ -201,6 +204,7 @@ export async function planReadingImport(
   for (const r of stock.readings) if (r.replacement === true) replacementAt.set(`${r.meterId}|${r.date}`, { oldEnd: r.oldEndValue ?? null, start: r.value })
   const fileAt = new Map<string, { line: number; value: number }>()
   const mismatches = new Map<number, string>()
+  const checkHints = new Map<number, string>()
   const rows: ReadingImportRow[] = []
   for (const { line, cells } of table.rows) {
     const number = cell(cells, 'number')
@@ -296,6 +300,8 @@ export async function planReadingImport(
     if (refused !== null) { reject(refused, known); continue }
     fileAt.set(at, { line, value })
     if (meter.mismatch !== undefined) mismatches.set(line, meter.mismatch)
+    const hint = cell(cells, 'check').trim()
+    if (hint !== '') checkHints.set(line, hint)
     rows.push({ ...base, ...known, status: 'new' })
   }
 
@@ -308,8 +314,10 @@ export async function planReadingImport(
     if (row.status !== 'new' || row.meterId === undefined || row.date === undefined || row.value === undefined) continue
     const meter = meterById.get(row.meterId)
     const mismatch = mismatches.get(row.line)
+    const hint = checkHints.get(row.line)
     const lines = [
       ...(mismatch === undefined ? [] : [mismatch]),
+      ...(hint === undefined ? [] : [hint]),
       ...readingQuestionLines(
         { meterId: row.meterId, date: row.date, value: row.value, replacement: false },
         [...stock.readings, ...candidates.filter((c) => c.line !== row.line)],

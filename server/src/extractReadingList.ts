@@ -16,7 +16,9 @@
 // lässt sich nicht entscheiden, und ein Stand daraus fällt weg. Bei einer Seite mit Text gilt dasselbe gegen den Text
 // der Seite, das Datum muss dort als derselbe Tag stehen (31.12.25, 2025-12-31 und „31. Dezember 2025“ sind der
 // 31.12.2025), und hat die Seite Zeilen, stehen Nummer und Stand in derselben; bei einem Bild gibt es nur die Zeile,
-// die das Modell selbst gelesen hat. Eine Zeile ohne Text lässt sich nicht gegenprüfen und fällt weg. Was durchfällt,
+// die das Modell selbst gelesen hat. Der Stand gehört zu seinem Datum (`bindStand`): Nennt die Zeile mehrere Daten,
+// steht er beim gelesenen, sonst fällt er weg; mehrere mögliche Stände beim selben Datum sind eine Rückfrage. Eine
+// Zeile ohne Text lässt sich nicht gegenprüfen und fällt weg. Was durchfällt,
 // ist erfunden oder verlesen und wird mit Grund verworfen. Den Text zeigt die Vorschau neben dem gelesenen Wert, denn
 // ein falsch gelesener Stand verschiebt die Abrechnung.
 import type { AiSettings, ReadingListDropped } from '../../shared/types.ts'
@@ -29,6 +31,9 @@ import { READING_COLUMNS } from './tableImport/readingImport.ts'
 export const READING_SOURCE_COLUMN = 'Text aus der Datei'
 // Eine Zeile von einem Bild: Text der Datei gibt es nicht, nur was die KI gelesen hat (tableImport/readingImport.ts).
 export const READING_READ_COLUMN = 'Von der KI gelesene Zeile'
+// Eine Rückfrage der Gegenprüfung (mehrere Zahlen in der Zeile, die der Stand sein können): Der Plan macht die Zeile zur
+// Rückfrage, eingelesen wird sie nur mit „Trotzdem einlesen“ (tableImport/readingImport.ts).
+export const READING_CHECK_COLUMN = 'Hinweis der Prüfung'
 // Eine Liste mit mehr Seiten teilt der Vermieter auf; jede Seite ist eine Anfrage an das Modell.
 export const READING_LIST_MAX_PAGES = 30
 // Was eine Seite als Text mitbringt (dieselbe Grenze wie bei einem Beleg, server/src/extract.ts).
@@ -37,8 +42,9 @@ const FIELD_MAX = 100
 const TEXT_MAX = 300
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
-// `fromImage`: Die Zeile kommt von einem Bild, ihren Text hat die KI gelesen (ohne Angabe: Text der Seite).
-export type ReadingListRow = { page: number; meterNumber: string; meterName: string; unit: string; date: string; value: string; text: string; fromImage?: true }
+// `fromImage`: Die Zeile kommt von einem Bild, ihren Text hat die KI gelesen (ohne Angabe: Text der Seite). `check`:
+// die Rückfrage der Gegenprüfung, als Satz.
+export type ReadingListRow = { page: number; meterNumber: string; meterName: string; unit: string; date: string; value: string; text: string; fromImage?: true; check?: string }
 export type ReadingListPage = { page: number; text: string } | { page: number; image: ProviderImage }
 
 const field = (description: string) => ({ type: 'string', description })
@@ -70,8 +76,9 @@ Gib jede Zeile der Liste, die einen Zählerstand nennt, als einen Eintrag in "re
 - "meterName": die Bezeichnung des Zählers (etwa Kaltwasser, Warmwasser, Strom, Wärme), sonst "".
 - "unit": die Wohnung oder Nutzeinheit, wie gedruckt, sonst "".
 - "date": das Ablesedatum, wie gedruckt (etwa 31.12.2025). Steht das Datum nur einmal über der Liste, gilt es für jede Zeile.
-- "value": den Zählerstand, wie gedruckt, mit denselben Punkten und Kommas, ohne Einheit. Rechne nicht um und runde nicht.
+- "value": den Zählerstand zum Ablesedatum ("date"), wie gedruckt, mit denselben Punkten und Kommas, ohne Einheit. Rechne nicht um und runde nicht.
 - "text": die ganze Zeile, wie sie in der Liste steht.
+Nennt eine Zeile mehrere Zahlen (etwa Vorjahresstand, alter Stand, Anfangsstand, Verbrauch, Differenz, Faktor), ist "value" nur der Stand zum Ablesedatum. Ein Vorjahresstand oder alter Stand, ein Verbrauch und eine Differenz sind nie "value"; steht der Vorjahresstand mit eigenem Datum da, gibst du ihn nicht als Stand zum Ablesedatum zurück.
 Erfinde nichts. Eine Zeile, die du nicht sicher lesen kannst, lässt du weg. Überschriften, Kopfzeilen, Summen und Verbräuche sind keine Zählerstände.`
 
 // ---------- Die Antwort des Modells ----------
@@ -148,11 +155,27 @@ function numbersOf(line: string, taken: readonly Span[] = []): NumberToken[] {
   }
   return tokens
 }
-// Steht der Stand als eine ganze Zahl im Text, die weder zur Zählernummer noch zum Datum gehört? `unsure` mit der
-// Stelle, wenn er nur aus Ziffern mit Leerzeichen dazwischen kommen kann.
+// Was im Text nicht der Stand sein kann: Zählernummer, Wohnung („Whg 3 123,5“ ist die Wohnung 3 und 123,5), das gelesene
+// Datum, jedes Datum des Textes, eine Uhrzeit („10:30“), ein Monat („12/2025“) und eine laufende Nummer am Anfang der
+// Zeile („1 KW-100 …“, „3. …“, „| 7 | …“): eine ganze Zahl bis 999, hinter der die Zählernummer steht. Ohne Zählernummer
+// dahinter bleibt die Zahl am Anfang, sie kann der Stand sein.
+const SPAN_PATTERNS = [/(?<![\p{N}:])\d{1,2}:\d{2}(?::\d{2})?(?![\p{N}:])/gu, /(?<![\p{N}./])(?:0?[1-9]|1[0-2])\/(?:\d{4}|\d{2})(?![\p{N}/])/gu]
+function leadingIndex(text: string, meterNumber: string): Span[] {
+  const m = /^[\s|]*(\d{1,3})\.?[\s|]/u.exec(text)
+  if (!m || meterNumber === '') return []
+  const start = m[0].indexOf(m[1] ?? '')
+  const end = start + (m[1] ?? '').length
+  return spansOf(text, meterNumber).some((s) => s.start >= end) ? [{ start, end }] : []
+}
+const takenIn = (text: string, meterNumber: string, unit: string, date: string): Span[] => [
+  ...spansOf(text, meterNumber), ...spansOf(text, unit), ...spansOf(text, date), ...datesIn(text), ...leadingIndex(text, meterNumber),
+  ...SPAN_PATTERNS.flatMap((p) => [...text.matchAll(p)].map((m) => ({ start: m.index, end: m.index + m[0].length }))),
+]
+// Steht der Stand als eine ganze Zahl im Text, die weder zur Zählernummer, zur Wohnung noch zu einem Datum gehört?
+// `unsure` mit der Stelle, wenn er nur aus Ziffern mit Leerzeichen dazwischen kommen kann.
 type StandFound = { found: true } | { found: false; unsure?: string }
-function standIn(text: string, stand: string, meterNumber: string, date: string): StandFound {
-  const tokens = numbersOf(text, [...spansOf(text, meterNumber), ...spansOf(text, date)])
+function standIn(text: string, stand: string, meterNumber: string, unit: string, date: string): StandFound {
+  const tokens = numbersOf(text, takenIn(text, meterNumber, unit, date))
   if (tokens.some((n) => !n.unsure && n.text === stand)) return { found: true }
   const unsure = tokens.find((n) => n.unsure && n.unsure.parts.some((_, a, parts) => parts.some((__, b) => b >= a && parts.slice(a, b + 1).join('') === stand)))
   return unsure?.unsure ? { found: false, unsure: unsure.unsure.shown } : { found: false }
@@ -171,18 +194,20 @@ function dayOf(year: string, month: number, day: number): string | null {
   const d = new Date(`${iso}T00:00:00Z`)
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso ? iso : null
 }
-function daysIn(text: string): string[] {
-  const days: string[] = []
-  for (const m of text.matchAll(DATE_PATTERN)) {
+// Jedes Datum im Text mit seiner Stelle; `day` ist `null`, wenn es den Tag nicht gibt (die Stelle zählt trotzdem nicht
+// als Stand).
+type DateAt = Span & { day: string | null }
+function datesIn(text: string): DateAt[] {
+  return [...text.matchAll(DATE_PATTERN)].map((m) => {
     const name = (m[8] ?? '').toLowerCase()
     const month = name === '' ? 0 : name === 'jänner' ? 1 : name === 'maerz' ? 3 : MONTHS.indexOf(name) + 1
     const day = m[1] !== undefined ? dayOf(m[3] ?? '', Number(m[2]), Number(m[1]))
       : m[4] !== undefined ? dayOf(m[4], Number(m[5]), Number(m[6]))
       : dayOf(m[9] ?? '', month, Number(m[7]))
-    if (day) days.push(day)
-  }
-  return days
+    return { start: m.index, end: m.index + m[0].length, day }
+  })
 }
+const daysIn = (text: string): string[] => datesIn(text).flatMap((d) => (d.day === null ? [] : [d.day]))
 // Der Tag des gelesenen Datums, wenn es als Ganzes ein Datum ist.
 const dayOfDate = (date: string): string | null => {
   const days = daysIn(date)
@@ -198,11 +223,61 @@ const germanDay = (iso: string): string => iso.split('-').reverse().join('.')
 // Hat die Seite Zeilen, stehen Nummer und Stand in derselben. Eine Zeile mit der Nummer und einer weiteren Zahl ist
 // eine Zeile der Liste, und der Stand muss darin stehen (sonst stammt er von einem anderen Zähler); steht die Nummer
 // in keiner Zeile mit einer Zahl daneben, liefert die Seite jede Zelle als eigene Zeile, und die Seite gilt als Ganzes.
-function sameLine(pageText: string, stand: string, meterNumber: string, date: string): boolean {
+function sameLine(pageText: string, stand: string, meterNumber: string, unit: string, date: string): boolean {
   if (meterNumber === '') return true
   const lines = pageText.split('\n').filter((l) => meterIn(l, meterNumber))
-  const rowLines = lines.filter((l) => numbersOf(l, [...spansOf(l, meterNumber), ...spansOf(l, date)]).length > 0)
-  return rowLines.length === 0 || rowLines.some((l) => standIn(l, stand, meterNumber, date).found)
+  const rowLines = lines.filter((l) => numbersOf(l, takenIn(l, meterNumber, unit, date)).length > 0)
+  return rowLines.length === 0 || rowLines.some((l) => standIn(l, stand, meterNumber, unit, date).found)
+}
+
+// Gehört der Stand zum gelesenen Datum (Integrationsdurchsicht S1)? Eine Zeile wie „Vorjahr 31.12.2024 1.189,3 Ablesung
+// 31.12.2025 1.234,5“ trägt zwei Stände; der Vorjahresstand zum 31.12.2025 ergäbe still keinen Verbrauch, und die Kosten
+// wanderten zu den anderen Mietern. Jede Zahl der Zeile, die der Stand sein kann (nicht Nummer, Wohnung oder Datum),
+// gehört zum nächstgelegenen Datum der Zeile (gleich weit von zwei Tagen: zu keinem).
+// - Nennt die Zeile mehrere Tage, muss der Stand beim gelesenen Datum stehen, sonst fällt er weg (`drop`).
+// - Bleiben danach mehrere Zahlen beim selben Datum (oder ohne eigenes Datum: in der Zeile), lässt sich nicht sagen,
+//   welche der Stand ist (Vorjahresstand, Verbrauch, Faktor in einer Spalte daneben). Das ist eine Rückfrage (`ask`), die
+//   der Plan als Zeile mit „Trotzdem einlesen“ zeigt, kein Wegfall: Listen mit Vorjahres- und Ablesespalte unter einem
+//   Datum im Kopf sind beim Messdienst üblich, und von Hand prüft der Vermieter sie neben dem Text der Datei schneller.
+type Binding = { ok: true } | { ok: false; drop: string } | { ok: false; ask: string }
+const BY_HAND = 'Bitte prüfen Sie die Liste und tragen Sie den Stand von Hand ein.'
+const listed = (items: readonly string[]): string => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} und ${items[items.length - 1]}`)
+function bindStand(text: string, stand: string, meterNumber: string, unit: string, date: string): Binding {
+  const tokens = numbersOf(text, takenIn(text, meterNumber, unit, date))
+  const target = tokens.find((n) => !n.unsure && n.text === stand)
+  // Steht der Stand nicht da, entscheidet `standIn`.
+  if (!target) return { ok: true }
+  const dates = datesIn(text).filter((d): d is Span & { day: string } => d.day !== null)
+  const gap = (n: Span, d: Span): number => (n.start >= d.end ? n.start - d.end : d.start - n.end)
+  const nearest = (n: Span): string | null => {
+    let best = Infinity
+    let days = new Set<string>()
+    for (const d of dates) {
+      const g = gap(n, d)
+      if (g < best) { best = g; days = new Set([d.day]) } else if (g === best) days.add(d.day)
+    }
+    return days.size === 1 ? ([...days][0] ?? null) : null
+  }
+  const day = dayOfDate(date)
+  let group = tokens
+  if (new Set(dates.map((d) => d.day)).size >= 2) {
+    if (day === null || !dates.some((d) => d.day === day)) return { ok: false, drop: `Die Zeile nennt mehrere Daten; das gelesene Datum ${date} ist keines davon. ${BY_HAND}` }
+    const at = nearest(target)
+    if (at === null) return { ok: false, drop: `Die Zeile nennt mehrere Daten; der gelesene Stand ${stand} steht zwischen zweien und lässt sich keinem sicher zuordnen. ${BY_HAND}` }
+    if (at !== day) return { ok: false, drop: `Die Zeile nennt mehrere Daten; der gelesene Stand ${stand} steht beim ${germanDay(at)}, nicht beim gelesenen Datum ${date}. ${BY_HAND}` }
+    group = tokens.filter((n) => nearest(n) === day)
+  } else if (dates.length > 0 && date !== '' && (day === null || !dates.some((d) => d.day === day))) {
+    // Ein Datum in der Zeile, und es ist nicht das gelesene (Durchsicht M1): etwa die Zeile des Vorjahres mit dem Datum
+    // der Ablesung. Eine Rückfrage, kein Wegfall: Auch ein Eich- oder Einbaudatum kann das einzige der Zeile sein.
+    const other = dates[0]?.day ?? ''
+    return { ok: false, ask: `Der gelesene Stand ${stand} steht beim ${germanDay(other)}, nicht beim gelesenen Datum ${date}. Bitte prüfen Sie an der Liste, ob das der Stand zum ${date} ist und nicht ein Vorjahresstand.` }
+  }
+  if (group.length < 2) return { ok: true }
+  const when = day !== null ? germanDay(day) : date !== '' ? date : 'Ablesedatum'
+  return {
+    ok: false,
+    ask: `In der Zeile stehen mehrere Zahlen, die der Stand sein können (${listed(group.map((n) => n.unsure?.shown ?? text.slice(n.start, n.end)))}); gelesen wurde ${stand}. Bitte prüfen Sie an der Liste, ob das der Stand zum ${when} ist und nicht ein Vorjahresstand oder Verbrauch.`,
+  }
 }
 
 const NOT_A_LIST = 'Die KI hat keine Liste von Zählerständen geliefert. Bitte versuchen Sie es noch einmal oder mit einem anderen Modell.'
@@ -230,7 +305,7 @@ export function readingListFromAnswer(answer: Record<string, unknown>, page: num
     if (text === '') { drop(`Die KI hat die Zeile zum Stand ${stand} nicht mitgeliefert; ohne sie lässt sich der Stand nicht gegenprüfen.`); continue }
     // Ziffern mit Leerzeichen dazwischen: ein Tausender oder zwei Angaben; ein Stand daraus ist nie sicher.
     const unsure = (where: string, shown: string) => `In ${where} steht „${shown}“: Ob das Leerzeichen Tausender trennt oder zwei Angaben, lässt sich nicht sicher sagen. Bitte tragen Sie den Stand von Hand ein.`
-    const inLine = standIn(text, stand, meterNumber, date)
+    const inLine = standIn(text, stand, meterNumber, unit, date)
     if (!inLine.found) {
       drop(inLine.unsure ? unsure('der gelesenen Zeile', inLine.unsure)
         : typeof item.value === 'number' ? `Die KI hat den Stand als Zahl ${stand} geliefert, nicht wie gedruckt; so steht er nicht in der gelesenen Zeile.`
@@ -240,17 +315,31 @@ export function readingListFromAnswer(answer: Record<string, unknown>, page: num
     if (!meterIn(text, meterNumber)) { drop(`Die gelesene Zählernummer ${meterNumber} steht nicht in der gelesenen Zeile.`); continue }
     let shownDate = date
     if (pageText !== undefined) {
-      const onPage = standIn(pageText, stand, meterNumber, date)
+      const onPage = standIn(pageText, stand, meterNumber, unit, date)
       if (!onPage.found) { drop(onPage.unsure ? unsure('dem Text der Seite', onPage.unsure) : `Der gelesene Stand ${stand} steht nicht im Text der Seite.`); continue }
       if (!meterIn(pageText, meterNumber)) { drop(`Die gelesene Zählernummer ${meterNumber} steht nicht im Text der Seite.`); continue }
       if (!dateIn(pageText, date)) { drop(`Das gelesene Datum ${date} steht nicht im Text der Seite.`); continue }
-      if (!sameLine(pageText, stand, meterNumber, date)) { drop(`Zählernummer ${meterNumber} und Stand ${stand} stehen im Text der Seite nicht in derselben Zeile.`); continue }
+      if (!sameLine(pageText, stand, meterNumber, unit, date)) { drop(`Zählernummer ${meterNumber} und Stand ${stand} stehen im Text der Seite nicht in derselben Zeile.`); continue }
       // Ein bestätigtes Datum in einer Schreibweise, die das Einlesen nicht kennt („31.12.25“, „31. Dezember 2025“),
       // geht als 31.12.2025 weiter; es ist derselbe Tag wie auf der Seite.
       const day = dayOfDate(date)
       if (day !== null && !/^(\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})$/.test(date)) shownDate = germanDay(day)
     }
-    rows.push({ page, meterNumber, meterName, unit, date: shownDate, value: stand, text, ...(pageText === undefined ? { fromImage: true as const } : {}) })
+    // Der Stand gehört zum gelesenen Datum: in der gelesenen Zeile und, bei einer Seite mit Text, in ihren Zeilen mit
+    // Nummer und Stand (die KI kann die Zeile gekürzt wiedergeben). Fällt er in jeder dieser Zeilen der Seite weg, fällt
+    // er weg; bleibt in einer ein Zweifel, ist es eine Rückfrage.
+    const bound = bindStand(text, stand, meterNumber, unit, date)
+    if ('drop' in bound) { drop(bound.drop); continue }
+    const onPage = pageText === undefined || meterNumber === '' ? []
+      : pageText.split('\n').filter((l) => meterIn(l, meterNumber) && standIn(l, stand, meterNumber, unit, date).found).map((l) => bindStand(l, stand, meterNumber, unit, date))
+    const firstDrop = onPage.find((b) => 'drop' in b)
+    if (firstDrop && 'drop' in firstDrop && onPage.every((b) => 'drop' in b)) { drop(firstDrop.drop); continue }
+    const asked = [bound, ...onPage].find((b) => 'ask' in b)
+    const check = asked && 'ask' in asked ? asked.ask : firstDrop && 'drop' in firstDrop ? firstDrop.drop : undefined
+    rows.push({
+      page, meterNumber, meterName, unit, date: shownDate, value: stand, text,
+      ...(pageText === undefined ? { fromImage: true as const } : {}), ...(check !== undefined ? { check } : {}),
+    })
   }
   return { rows, dropped }
 }
@@ -259,17 +348,19 @@ export function readingListFromAnswer(answer: Record<string, unknown>, page: num
 
 // Die Zeilen als CSV-Datei mit den Spalten der Vorlage und dem Text: aus der Datei bei einer Seite mit Text, als von
 // der KI gelesene Zeile bei einem Bild (eigene Spalte, damit die Vorschau es ehrlich benennt); bei mehreren Seiten
-// nennt der Text die Seite. Diese Datei geht danach an `/api/import/readings/plan` wie eine eigene Tabelle.
+// nennt der Text die Seite. Hat eine Zeile eine Rückfrage der Gegenprüfung, steht sie in einer Spalte dahinter. Diese Datei geht danach an `/api/import/readings/plan` wie eine eigene Tabelle.
 export function readingListCsv(rows: readonly ReadingListRow[], { pages }: { pages: number }): string {
   const images = rows.some((r) => r.fromImage)
   const texts = rows.some((r) => !r.fromImage) || !images
+  const checks = rows.some((r) => r.check !== undefined)
   const shown = (r: ReadingListRow) => (pages > 1 ? `Seite ${r.page}: ${r.text}` : r.text)
   return csvTemplate([
-    [...READING_COLUMNS, ...(texts ? [READING_SOURCE_COLUMN] : []), ...(images ? [READING_READ_COLUMN] : [])],
+    [...READING_COLUMNS, ...(texts ? [READING_SOURCE_COLUMN] : []), ...(images ? [READING_READ_COLUMN] : []), ...(checks ? [READING_CHECK_COLUMN] : [])],
     ...rows.map((r) => [
       r.meterNumber, r.meterName, r.unit, r.date, r.value,
       ...(texts ? [r.fromImage ? '' : shown(r)] : []),
       ...(images ? [r.fromImage ? shown(r) : ''] : []),
+      ...(checks ? [r.check ?? ''] : []),
     ]),
   ])
 }
