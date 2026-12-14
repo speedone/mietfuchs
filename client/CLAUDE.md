@@ -130,8 +130,9 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   (`batchStatus`: „3 von 30 erledigt“, „Auswertung abbrechen“ nimmt Wartende heraus und bricht den laufenden ab);
   Fehler je Beleg sammelt der Satz am Ende, ein Fehler der KI selbst (`stopsBatch` in evaluationQueue.ts: nicht
   erreichbar, Adresse, Schlüssel, Guthaben, Zustimmung) hält den Rest an. **Diese Regel gilt in der Schlange**: Jeder
-  Aufruf von `addStoredNames` ist eine Gruppe, und scheitert ein Eintrag so, stehen ihre Wartenden als „abgebrochen“ da,
-  auch wenn der Eingang nicht mehr offen ist. Die Seite führt nur die Kennungen für Fortschritt und Satz: Wer sie
+  Aufruf von `addStoredNames` ist eine Gruppe, und scheitert ein Eintrag so, verschwinden ihre Wartenden aus der
+  Schlange (`stopGroup`; ihr Beleg steht unter „Ohne Position“, als „abgebrochen“ stünde er doppelt da), auch wenn der
+  Eingang nicht mehr offen ist; `batchStatus` zählt einen fehlenden Eintrag als abgebrochen. Die Seite führt nur die Kennungen für Fortschritt und Satz: Wer sie
   verlässt, sieht die Schlange weiter laufen, aber nicht mehr den Satz am Ende. Ein Beleg mit ungespeichertem Objekt
   oder Jahr an der Karte (`InboxPlacement.onDirty`) wird nicht ausgewertet; der Satz neben „Alle auswählen“ nennt ihn
   (`unsavedText`). „Ist keine Rechnung“ wie am einzelnen Beleg (`asDocument`), „Löschen …“ mit

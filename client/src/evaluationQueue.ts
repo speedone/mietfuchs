@@ -219,14 +219,16 @@ export class EvaluationQueue {
     return ids
   }
 
-  // Der Rest der Gruppe hält an: Wartende stehen als „abgebrochen“ da (ihr Beleg liegt weiter unter „Ohne Position“).
+  // Der Rest der Gruppe hält an: Die Wartenden verschwinden aus der Schlange, denn ihr Beleg liegt gespeichert unter
+  // „Ohne Position“; als „abgebrochen“ stünde er im Eingang ein zweites Mal da (unter „Zu prüfen“), bis das Verlassen
+  // der Seite räumt. Den Grund trägt der eine gescheiterte Eintrag, der Satz des Eingangs zählt sie als abgebrochen.
   private stopGroup(id: number) {
     const group = this.groups.get(id)
     if (group === undefined) return
     const rest = this.entries.filter((x) => x.id !== id && x.status === 'wartend' && this.groups.get(x.id) === group)
     if (rest.length === 0) return
     for (const x of rest) this.forget(x.id)
-    this.set(this.entries.map((x) => (rest.includes(x) ? { ...x, status: 'abgebrochen' } : x)))
+    this.set(this.entries.filter((x) => !rest.includes(x)))
   }
 
   private forget(id: number) {

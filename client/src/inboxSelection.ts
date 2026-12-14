@@ -104,7 +104,7 @@ export function deleteResultText(r: DeleteResult, nameOf: (file: string) => stri
 
 export type BatchStatus = {
   total: number
-  // nicht mehr wartend oder laufend (auch: aus der Liste genommen)
+  // nicht mehr wartend oder laufend (auch: aus der Liste genommen, zählt dann als abgebrochen)
   done: number
   ok: number
   cancelled: number
@@ -124,8 +124,9 @@ export function batchStatus(ids: readonly number[], entries: readonly QueueEntry
     if (x?.status === 'wartend') { s.waiting.push(id); continue }
     if (x?.status === 'läuft') { s.running.push(id); continue }
     s.done++
-    if (!x || x.status === 'abgelegt') continue
-    if (x.status === 'abgebrochen') s.cancelled++
+    if (x?.status === 'abgelegt') continue
+    // Nicht mehr in der Schlange (angehalten oder entfernt) heißt: nicht ausgewertet, der Beleg steht unter „Ohne Position“
+    if (!x || x.status === 'abgebrochen') s.cancelled++
     else if (x.status === 'gespeichert' && x.failure) {
       s.failures.push({ fileName: x.fileName, text: failureSentence(x.failure) })
       if (s.stop === null && stopsBatch(x.failure.reason)) s.stop = failureSentence(x.failure)

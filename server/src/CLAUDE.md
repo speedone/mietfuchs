@@ -1178,7 +1178,7 @@ Register, Belegabdeckung und Belegmappe folgen ihm, der Posteingang bleibt beim 
   Auswerten und „Ist keine Rechnung“ brauchen keine eigene Route (Warteschlange bzw. nur die Oberfläche). Der Rumpf
   dieser Route darf 1 MB groß sein (eigenes `express.json` vor dem allgemeinen, das 100 kB annimmt: 1000 lange Namen
   passen sonst nicht), über 1000 Namen sagt 400 die Grenze. **Beide Wege nehmen nur Namen, die genau so im Ordner
-  stehen** (`listedUploads` in uploads.ts statt `existsSync`): Unter Windows und macOS träfe ein Name in anderer Groß-
+  stehen** (`listedUploads` in uploads.ts statt `existsSync`; eine Verknüpfung auf eine Datei zählt wie in `describeFolder`): Unter Windows und macOS träfe ein Name in anderer Groß-
   und Kleinschreibung oder Unicode-Form dieselbe Datei, ihre Zeile aber nicht. Im Generator der Rücksprung-Invariante
   steht die Route als Schritt ohne Zufall (revertFlows.ts), damit die festen Startwerte dieselben Schritte treffen.
 - **Backup und Umstieg**: Die Tabelle kommt mit dem Schnappschuss der Datenbank; ein Archiv ohne

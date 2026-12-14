@@ -102,6 +102,8 @@ describe('„Per KI auswerten“ für die Auswahl', () => {
     expect(batchDone(s)).toBe(false)
     expect(batchProgressText(s)).toBe('Per KI auswerten: 2 von 4 erledigt')
     expect(batchDone(batchStatus([1, 4], entries))).toBe(true)
+    // Nicht mehr in der Schlange (angehalten oder entfernt): nicht ausgewertet, also abgebrochen
+    expect(batchStatus([1, 4], entries).cancelled).toBe(1)
   })
 
   test('Fehler je Beleg werden gesammelt, mit Namen und Grund; abgebrochen ist kein Fehler', () => {

@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { describeFile, describeFolder, hashFile, mimeTypeOf, originalNameOf, uploadedAtOf } from '../src/uploads.ts'
+import { describeFile, describeFolder, hashFile, listedUploads, mimeTypeOf, originalNameOf, uploadedAtOf } from '../src/uploads.ts'
 
 test('Belegordner: der Originalname ist der Name ohne den Zeitstempel davor', () => {
   assert.equal(originalNameOf('1767225600000_Grundsteuer_2025.pdf'), 'Grundsteuer_2025.pdf')
@@ -77,4 +77,29 @@ test('Belegordner: Unterordner und verschwundene Dateien übergeht die Liste', (
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('Belegordner (#974): gelistet ist jede Datei, auch über eine Verknüpfung, kein Ordner, genau so geschrieben', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mf-listed-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'mf-listed-ziel-'))
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }))
+  fs.writeFileSync(path.join(dir, 'Beleg.pdf'), '%PDF')
+  fs.writeFileSync(path.join(outside, 'ziel.pdf'), '%PDF')
+  fs.mkdirSync(path.join(dir, 'ordner'))
+  // Verknüpfungen (Symlinks) gibt es nicht überall; ohne Recht dazu (Windows) prüft der Test nur den Rest
+  let linked = true
+  try {
+    fs.symlinkSync(path.join(outside, 'ziel.pdf'), path.join(dir, 'verlinkt.pdf'))
+    fs.symlinkSync(outside, path.join(dir, 'verlinkter-ordner'))
+    fs.symlinkSync(path.join(outside, 'fehlt.pdf'), path.join(dir, 'kaputt.pdf'))
+  } catch {
+    linked = false
+  }
+  // describeFolder zeigt eine verknüpfte Datei; löschbar muss sie dann auch sein
+  const shown = describeFolder(dir, new Map()).map((u) => u.file).sort()
+  assert.deepEqual([...listedUploads(dir)].sort(), shown)
+  assert.deepEqual([...listedUploads(dir)].sort(), linked ? ['Beleg.pdf', 'verlinkt.pdf'] : ['Beleg.pdf'])
+  assert.equal(listedUploads(dir).has('beleg.pdf'), false)
+  assert.deepEqual([...listedUploads(path.join(dir, 'gibt-es-nicht'))], [])
 })

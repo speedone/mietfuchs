@@ -10,6 +10,7 @@ import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import Eingang from './Eingang'
+import { EvaluationQueueProvider, useEvaluationQueue } from '../evaluationQueue'
 
 vi.mock('../pdfIntake', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../pdfIntake')>()),
@@ -280,4 +281,37 @@ test('nach „Meldung schließen“ steht der Fokus auf „Alle auswählen“', 
   fireEvent.click(within(bar() ?? expect.fail('keine Leiste')).getByRole('button', { name: 'Per KI auswerten' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Meldung schließen' }))
   await waitFor(() => expect(document.activeElement).toBe(all()))
+})
+
+test('hält die Schlange einen Lauf an, während der Eingang zu ist, stehen die übrigen Belege nicht doppelt da', async () => {
+  intake.set('a', { error: 'nicht bestätigt', reason: 'consent', service: 'api.example.com' })
+  // Wie nach „Per KI auswerten“ und dem Wechsel auf eine andere Seite: die Gruppe in der Schlange der App, ohne Eingang
+  let start: () => void = () => {}
+  function Elsewhere() {
+    const { addStoredNames } = useEvaluationQueue()
+    start = () => { addStoredNames(['a', 'b', 'c'].map((f) => ({ stored: f, fileName: `${f}.pdf` })), { propertyId: 'p1', year: YEAR }) }
+    return <p>anderswo</p>
+  }
+  const page = (inbox: boolean) => (
+    <UIProvider>
+      <PeriodProvider>
+        <PropertyProvider>
+          <EvaluationQueueProvider>
+            {inbox ? <Eingang units={[]} settings={LOCAL} onNavigate={() => {}} renderThumb={() => Promise.resolve('')} /> : <Elsewhere />}
+          </EvaluationQueueProvider>
+        </PropertyProvider>
+      </PeriodProvider>
+    </UIProvider>
+  )
+  const { rerender } = render(page(false))
+  await screen.findByText('anderswo')
+  start()
+  await waitFor(() => expect(sent.filter((r) => r.url === '/api/intake').map((r) => r.body.existingFile)).toEqual(['a']))
+  // Die Antwort der KI (Zustimmung fehlt) hält b und c an; dann zurück in den Eingang
+  await new Promise((r) => setTimeout(r, 50))
+  rerender(page(true))
+  expect(await screen.findByRole('checkbox', { name: 'c.pdf auswählen' })).toBeTruthy()
+  expect(screen.getByRole('checkbox', { name: 'b.pdf auswählen' })).toBeTruthy()
+  expect(screen.queryByText('abgebrochen')).toBeNull()
+  expect(sent.filter((r) => r.url === '/api/intake').map((r) => r.body.existingFile)).toEqual(['a'])
 })

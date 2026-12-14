@@ -378,7 +378,9 @@ test('mehrere Belege aus dem Ordner (#974): scheitert es an der KI selbst, hält
   await act(async () => pending[0]?.reject(Object.assign(new Error(failure.error), { failure })))
   await waitFor(() => expect(pending).toHaveLength(2))
   const byId = new Map(result.current.queue.map((x) => [x.id, x]))
-  expect(ids.map((id) => byId.get(id)?.status)).toEqual(['gespeichert', 'abgebrochen', 'abgebrochen'])
+  // Die Angehaltenen verschwinden ganz (ihr Beleg steht unter „Ohne Position“); den Grund trägt der eine gescheiterte
+  expect(ids.map((id) => byId.get(id)?.status)).toEqual(['gespeichert', undefined, undefined])
+  expect(result.current.queue.map((x) => x.fileName)).toEqual(['a.pdf', 'd.pdf'])
   expect(pending[1]?.form.get('existingFile')).toBe('srv-d.pdf')
 })
 

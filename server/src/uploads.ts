@@ -168,10 +168,23 @@ export function describeFolder(dir: string, rows: Map<string, Omit<UploadInfo, '
 // Die Dateien im Belegordner, genau so geschrieben, wie sie dort stehen. Ob ein Name einen Beleg nennt, entscheidet
 // dieser Vergleich und nicht `existsSync`: Unter Windows und macOS fände der Name in anderer Groß- und Kleinschreibung
 // oder anderer Unicode-Form (NFC/NFD) dieselbe Datei, ihre Zeile in der Datenbank aber nicht (#974, Durchsicht).
+// Eine Verknüpfung (Symlink) auf eine Datei zählt wie bei `describeFolder` (statSync folgt ihr), eine auf einen Ordner
+// oder ins Leere nicht.
 export function listedUploads(dir: string): Set<string> {
+  let entries: fs.Dirent[]
   try {
-    return new Set(fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name))
+    entries = fs.readdirSync(dir, { withFileTypes: true })
   } catch {
     return new Set()
   }
+  const isFile = (e: fs.Dirent): boolean => {
+    if (e.isFile()) return true
+    if (!e.isSymbolicLink()) return false
+    try {
+      return fs.statSync(path.join(dir, e.name)).isFile()
+    } catch {
+      return false
+    }
+  }
+  return new Set(entries.filter(isFile).map((e) => e.name))
 }
