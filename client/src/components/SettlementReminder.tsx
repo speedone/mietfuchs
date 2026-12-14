@@ -12,7 +12,7 @@ import { withProperty } from '../property'
 import { defaultPayBy, formerAddressText, payByProblem, REMINDER_IBAN_MISSING, reminderView, type ReminderView } from '../settlementReminder'
 import { NoticeBox } from './Notice'
 import { softBreak } from '../softBreak'
-import type { EffectiveLandlord } from '../../../shared/landlord.ts'
+import type { EffectiveLandlord, EntranceUnit } from '../../../shared/landlord.ts'
 import type { Property, SettlementClaim, Tenancy } from '../types'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
@@ -79,12 +79,14 @@ function ReminderPrint({ title, view, propertyId, onDone }: { title: string; vie
   )
 }
 
-export default function SettlementReminderDrawer({ claim, tenancy, property, unit = null, landlord, onClose }: {
+export default function SettlementReminderDrawer({ claim, tenancy, property, unit = null, units = [], landlord, onClose }: {
   claim: SettlementClaim
   tenancy: Pick<Tenancy, 'tenantName' | 'correspondenceAddress' | 'letterSalutation' | 'end'>
   property: (Pick<Property, 'id' | 'name' | 'address'>) | null
   // #964: die Wohnung des Mietverhältnisses, für die Briefanschrift ohne abweichende Anschrift
-  unit?: { address?: string | null } | null
+  unit?: EntranceUnit | null
+  // Durchsicht M1: die Einheiten des Objekts, damit ein Zimmer die Anschrift seiner Wohnung bekommt
+  units?: readonly EntranceUnit[]
   landlord: EffectiveLandlord
   onClose: () => void
 }) {
@@ -102,7 +104,7 @@ export default function SettlementReminderDrawer({ claim, tenancy, property, uni
     return () => { alive = false }
   }, [propertyId])
   const problem = payByProblem(payBy, today)
-  const view = reminderView({ claim, tenancy, property, unit, landlord, today, payBy: problem === null ? payBy : defaultPayBy(today) })
+  const view = reminderView({ claim, tenancy, property, unit, units, landlord, today, payBy: problem === null ? payBy : defaultPayBy(today) })
   const linesNote = browserLinesNote(pageEdges())
   function print() {
     if (problem !== null) {

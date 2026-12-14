@@ -24,9 +24,16 @@ export function wasteReportPath(propertyId: string | undefined, c: WasteChoice, 
 }
 
 // Was eine Zelle zeigt: die Zahl, bei 0 der Grund. Ohne Zahl nur, was nicht zählt (keine Wohnung).
+// Eine Überschneidung zweier Mietverhältnisse (Durchsicht S1) steht an der Zahl, denn gezählt sind beide.
 export function cellText(c: WasteCell): string {
+  const text = baseCellText(c)
+  return c.overlap ? `${text} (überschneidend)` : text
+}
+
+function baseCellText(c: WasteCell): string {
   switch (c.status) {
     case 'occupied': return String(c.persons)
+    case 'personsMissing': return 'Personenzahl fehlt'
     case 'self': return `${c.persons} selbst`
     case 'vacant': return '0 frei'
     case 'selfExcluded': return '0 selbst, nicht gezählt'
@@ -36,12 +43,29 @@ export function cellText(c: WasteCell): string {
 
 export const WASTE_MONTHS: readonly string[] = MONTH_SHORT
 
-// Der Satz zu den Monaten, in denen ein Eingang ganz leer war, oder `null`.
+const monthsOf = (flags: readonly boolean[]): string[] => flags.flatMap((e, i) => (e ? [MONTH_SHORT[i] ?? ''] : []))
+
+// Der Satz zu den Monaten, in denen im Eingang niemand wohnte, oder `null`. „Keine Bewohner“ statt „ganz leer“ (Durchsicht
+// K5): Ein vermieteter Laden im Eingang hat keine Bewohner, leer ist er nicht.
 export function emptyMonthsText(empty: readonly boolean[]): string | null {
-  const months = empty.flatMap((e, i) => (e ? [MONTH_SHORT[i] ?? ''] : []))
+  const months = monthsOf(empty)
   if (months.length === 0) return null
-  if (months.length === 12) return 'Ganz leer im ganzen Jahr'
-  return `Ganz leer: ${months.join(', ')}`
+  if (months.length === 12) return 'Keine Bewohner im ganzen Jahr'
+  return `Keine Bewohner: ${months.join(', ')}`
+}
+
+// Was vor dem Melden zu prüfen ist (Durchsicht S1, S2, K4), je Einheit ein Satz: überschneidende Mietverhältnisse,
+// fehlende Personenzahl, fehlendes Einzugsdatum. Dieselben Fälle nennt der Vermerk der CSV-Datei.
+export function wasteIssues(r: WasteReport): string[] {
+  return r.groups.flatMap((g) => g.rows.flatMap((row) => {
+    const out: string[] = []
+    const overlap = monthsOf(row.cells.map((c) => c.overlap === true))
+    if (overlap.length > 0) out.push(`${row.unitName}: Zwei Mietverhältnisse überschneiden sich (${overlap.join(', ')}); gezählt sind beide. Prüfen Sie Auszug und Einzug in den Stammdaten.`)
+    const missing = monthsOf(row.cells.map((c) => c.status === 'personsMissing'))
+    if (missing.length > 0) out.push(`${row.unitName}: Beim Mietverhältnis fehlt die Personenzahl (${missing.join(', ')}); gezählt ist 0. Tragen Sie sie im Mietverhältnis ein.`)
+    if (row.missingStart) out.push(`${row.unitName}: Ein Mietverhältnis hat kein Einzugsdatum; es zählt in jedem Monat bis zum Auszug.`)
+    return out
+  }))
 }
 
 // Der Kopf des Blatts: Objekt, Jahr, Zähltag, Selbstnutzung, Erstellt am.

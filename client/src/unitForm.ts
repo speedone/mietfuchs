@@ -8,6 +8,7 @@ import { calendarYearPeriod } from '../../shared/period.ts'
 import { servesUnit } from '../../shared/heatingPeriod.ts'
 import type { Problem } from './formProblems'
 import { andList } from '../../shared/wording.ts'
+import { entranceOf, unitAddress, type EntranceUnit } from '../../shared/landlord.ts'
 import { UNIT_KIND_LABELS, UNIT_KINDS } from '../../shared/unitKind.ts'
 import { FLAT_WORD, accusative, atDative, capital, dative, genitive, itDative, its, located, nominative, unitWordOf, type UnitWord } from './unitWord'
 
@@ -205,7 +206,8 @@ export function unitMoveLock(saved: Pick<UnitForm, 'parentUnitId'>, hasRooms: bo
 
 // Die Rückfrage vor dem Speichern, wenn die Wohnung das Objekt wechselt: was mitwandert und was den Wechsel ablehnt.
 export function unitMoveQuestion(
-  move: { name: string, from: string, to: string, tenancies: number },
+  // Durchsicht K6: `address`, die eingetragene Anschrift des Eingangs; sie wandert mit und gehört womöglich zum alten Objekt.
+  move: { name: string, from: string, to: string, tenancies: number, address?: string },
   properties: readonly Pick<Property, 'id' | 'name'>[],
   // #881: die Einheit nach ihrer Art; ohne Angabe „Wohnung“ wie bisher.
   w: UnitWord = FLAT_WORD,
@@ -221,7 +223,8 @@ export function unitMoveQuestion(
     title: `${w.noun} „${move.name}“ nach „${to}“ verschieben?`,
     message: `${capital(nominative(w))} wechselt von „${from}“ nach „${to}“. Mit ${itDative(w)} wandern ${its(w)}e Angaben (Fläche, Nutzung, Anschlüsse)${tenancies}. ` +
       `Zähler, Kostenpositionen und Heizanlage gehören zum bisherigen Objekt. Hängt daran noch etwas, oder nennt eine abgeschlossene Abrechnung ${accusative(w)}, ` +
-      'lehnt Mietfuchs den Wechsel mit Begründung ab, und es wird nichts gespeichert.',
+      'lehnt Mietfuchs den Wechsel mit Begründung ab, und es wird nichts gespeichert.' +
+      ((move.address ?? '').trim() === '' ? '' : ` Die Anschrift des Eingangs „${(move.address ?? '').trim()}“ bleibt eingetragen; passt sie nicht zum neuen Objekt, ändern oder leeren Sie sie.`),
     confirmLabel: 'Verschieben',
   }
 }
@@ -450,3 +453,11 @@ export function connectionSummary(noConnection: MeterType[]): string {
 // #964: Hinweis am Feld „Anschrift des Eingangs“. Postleitzahl und Ort ergänzt Mietfuchs aus der Anschrift des Objekts
 // (`unitAddress` in shared/landlord.ts).
 export const UNIT_ADDRESS_HINT = 'Nur nötig, wenn das Objekt mehrere Hausnummern hat, etwa „Lindenweg 12a“; Postleitzahl und Ort ergänzt Mietfuchs aus dem Objekt. Briefe an Mieter ohne eigene Anschrift für den Schriftverkehr gehen dorthin, und die Müllmeldung zählt je Eingang.'
+
+// Der Platzhalter des Felds „Anschrift des Eingangs“ (Durchsicht M1): was ohne Angabe gilt, für ein Zimmer die Anschrift
+// seiner Wohnung (`entranceOf`), in einer Zeile.
+export function unitAddressPlaceholder(form: Pick<UnitForm, 'parentUnitId'>, units: readonly EntranceUnit[], property: Pick<Property, 'address'> | null | undefined): string {
+  const fallback = unitAddress(entranceOf({ parentUnitId: form.parentUnitId || null }, units), property)
+    .split(/\r?\n/).map((s) => s.trim()).filter((s) => s !== '').join(', ')
+  return fallback === '' ? 'z. B. Lindenweg 12a' : `leer: ${fallback}`
+}

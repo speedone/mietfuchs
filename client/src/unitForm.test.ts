@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { calendarPeriod, periodKey } from '../../shared/period.ts'
 import type { CostItem, HeatingPlant, MeterType, Tenancy, Unit } from './types'
 import { usageOf } from './types'
-import { EMPTY_UNIT_FORM, buildUnitBody, connectionSummary, connectionTypes, flatIdsWithRooms, parentUnitOptions, roomCountOf, setConnected, unitDeleteBlocked, unitDeleteMessage, unitMoveLock, unitMoveQuestion, unitPropertyOptions, unitToForm, waterConnectionAsked, zeroAreaUnits, missingAreaCheck, unitKindOptions, areaLabelOf, personsAsked, type UnitForm } from './unitForm'
+import { EMPTY_UNIT_FORM, buildUnitBody, connectionSummary, connectionTypes, flatIdsWithRooms, parentUnitOptions, roomCountOf, setConnected, unitDeleteBlocked, unitDeleteMessage, unitMoveLock, unitMoveQuestion, unitPropertyOptions, unitToForm, waterConnectionAsked, zeroAreaUnits, missingAreaCheck, unitKindOptions, areaLabelOf, personsAsked, unitAddressPlaceholder, type UnitForm } from './unitForm'
 import { unitWordOf } from './unitWord'
 
 const form = (patch: Partial<UnitForm> = {}): UnitForm => ({
@@ -586,4 +586,19 @@ test('#964: Anschrift des Eingangs: aus dem Bestand ins Formular, getrimmt in de
   expect(EMPTY_UNIT_FORM.address).toBe('')
   expect(body({ ...EMPTY_UNIT_FORM, name: 'W', areaM2: '80', address: '  Lindenweg 12a ' }).address).toBe('Lindenweg 12a')
   expect(body({ ...EMPTY_UNIT_FORM, name: 'W', areaM2: '80', address: '  ' }).address).toBeNull()
+})
+
+test('Durchsicht M1: Platzhalter der Anschrift des Eingangs; ein Zimmer zeigt die seiner Wohnung', () => {
+  const property = { address: 'Lindenweg 10, 12345 Musterstadt' }
+  const units = [{ id: 'f', address: 'Lindenweg 12a' }]
+  expect(unitAddressPlaceholder({ parentUnitId: '' }, units, property)).toBe('leer: Lindenweg 10, 12345 Musterstadt')
+  expect(unitAddressPlaceholder({ parentUnitId: 'f' }, units, property)).toBe('leer: Lindenweg 12a, 12345 Musterstadt')
+  expect(unitAddressPlaceholder({ parentUnitId: '' }, units, { address: '' })).toBe('z. B. Lindenweg 12a')
+})
+
+test('Durchsicht K6: beim Verschieben nennt die Rückfrage eine eingetragene Anschrift des Eingangs', () => {
+  const props = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]
+  expect(unitMoveQuestion({ name: 'EG', from: 'a', to: 'b', tenancies: 0, address: ' Lindenweg 12a ' }, props)?.message)
+    .toMatch(/Die Anschrift des Eingangs „Lindenweg 12a“ bleibt eingetragen; passt sie nicht zum neuen Objekt, ändern oder leeren Sie sie\.$/)
+  expect(unitMoveQuestion({ name: 'EG', from: 'a', to: 'b', tenancies: 0, address: '' }, props)?.message).not.toMatch(/Anschrift/)
 })

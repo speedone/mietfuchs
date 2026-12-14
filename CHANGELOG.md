@@ -30,9 +30,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   der Wohnungen in den Stammdaten öffnet „Müllmeldung …“ für das Objekt und ein Jahr die Personen je Wohnung und Monat,
   mit Summe je Eingang und für das Objekt, zum Drucken und als CSV-Datei. Gezählt wird an einem Tag je Monat (Vorgabe
   der Monatserste, wählbar bis zum 31.), die Personen kommen aus der Personenstaffel der Mietverhältnisse. Eine freie
-  Wohnung steht mit 0 und „frei“ da, Monate, in denen ein Eingang ganz leer war, sind vermerkt; selbst genutzte
-  Wohnungen zählen mit ihren Personen und lassen sich abschalten. Neu an der Wohnung ist das Feld „Anschrift des
-  Eingangs“ (leer: die Anschrift des Objekts, wie bisher). Es gruppiert die Müllmeldung und ist die Anschrift der Briefe
+  Wohnung steht mit 0 und „frei“ da, Monate ohne Bewohner im Eingang sind vermerkt; selbst genutzte Wohnungen
+  zählen mit ihren Personen und lassen sich abschalten. Überschneidende Mietverhältnisse, eine fehlende Personenzahl
+  und ein fehlendes Einzugsdatum nennt das Fenster vor dem Melden. Neu an der Wohnung ist das Feld „Anschrift des
+  Eingangs“ (leer: die Anschrift des Objekts, wie bisher; ein Zimmer nimmt die seiner Wohnung). Es gruppiert die Müllmeldung und ist die Anschrift der Briefe
   an Mieter ohne eigene Anschrift für den Schriftverkehr: Abrechnung, Rechnung, Kaution, Mietkonto und Mieterhöhung,
   dazu die Anschrift einer Vergleichswohnung aus dem eigenen Bestand. Abgeschlossene Abrechnungen behalten ihre
   Anschrift; ist eine noch nicht versandt und lautet die Anschrift heute anders, sagt es die Seite Abrechnung.

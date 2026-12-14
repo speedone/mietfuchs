@@ -11,7 +11,7 @@
 // sie zuging, weiß Mietfuchs nicht (Entscheidungen in docs/superpowers/specs/2026-10-30-mietkonto-uebertrag-design.md,
 // Abschnitt „Offene Posten aus der Abrechnung“). „ich“ oder „wir“ vermeidet der Text wie die Aufstellung der Kaution.
 import type { EffectiveLandlord } from '../../shared/landlord.ts'
-import { premisesOf, recipientLines, returnLine, unitAddress } from '../../shared/landlord.ts'
+import { entranceOf, premisesOf, recipientLines, returnLine, unitAddress, type EntranceUnit } from '../../shared/landlord.ts'
 import { formatIban, normalizeIban } from '../../shared/iban.ts'
 import { salutationOf } from '../../shared/letter.ts'
 import { fmtDate, fmtEuro } from './api'
@@ -60,14 +60,16 @@ export function reminderView(i: {
   tenancy: Pick<Tenancy, 'tenantName' | 'correspondenceAddress' | 'letterSalutation'>
   property: Pick<Property, 'name' | 'address'> | null
   // #964: die Anschrift der Wohnung; Briefanschrift (ohne abweichende am Mietverhältnis) und Betreff nennen sie
-  unit?: { address?: string | null } | null
+  unit?: EntranceUnit | null
+  // Durchsicht M1: die Einheiten des Objekts, damit ein Zimmer die Anschrift seiner Wohnung bekommt (`entranceOf`)
+  units?: readonly EntranceUnit[]
   landlord: Pick<EffectiveLandlord, 'landlordName' | 'landlordAddress' | 'landlordContact' | 'iban'>
   today: string
   payBy: string
 }): ReminderView {
   const { claim: c, tenancy: t, property, landlord } = i
   const name = landlord.landlordName.trim()
-  const where = [c.unitName.trim(), unitAddress(i.unit, property) || (property?.name ?? '').trim()].filter((x) => x !== '').join(', ')
+  const where = [c.unitName.trim(), unitAddress(entranceOf(i.unit, i.units ?? []), property) || (property?.name ?? '').trim()].filter((x) => x !== '').join(', ')
   const back = returnLine(landlord, property)
   // Verbucht sind nur die Zahlungen; nachgezahlte Vorauszahlungen (#790) stehen für sich.
   // Gezahlt (Mieter an Vermieter) und ausgezahlt (Vermieter an Mieter) je für sich: Wurde die Abrechnung nach einer
@@ -106,7 +108,7 @@ export function reminderView(i: {
       sender: name,
       senderAddress: landlord.landlordAddress,
       returnLine: back,
-      recipient: recipientLines(t.tenantName, t, premisesOf(i.unit, property)),
+      recipient: recipientLines(t.tenantName, t, premisesOf(entranceOf(i.unit, i.units ?? []), property)),
       info: infoRows({ name, returnLine: back, address: landlord.landlordAddress, contact: landlord.landlordContact }, fmtDate(i.today)),
     },
     subject: `Zahlungserinnerung: ${repay ? 'Rückzahlung' : 'Nachzahlung'} aus der ${c.label}${where ? `\n${where}` : ''}`,

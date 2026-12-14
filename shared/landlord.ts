@@ -5,6 +5,7 @@
 // mit diesen Angaben füllt (#415).
 import type { Property, Settings } from './types.ts'
 import { formatIban } from './iban.ts'
+import { splitAddress } from './invoiceAddress.ts'
 
 export type EffectiveLandlord = { landlordName: string, iban: string, paymentDeadlineDays: number, landlordAddress: string, landlordContact: string }
 
@@ -83,10 +84,30 @@ export function footerLine(landlord: Pick<EffectiveLandlord, 'landlordName' | 'l
 // Die Lage der Wohnung („EG links“) steht nicht in der Anschrift (Druck, #415): Sie gehört in Betreff und Kopf der
 // Abrechnung; die Post stellt nach Name, Straße und Ort zu. Bis dahin stand sie als zweite Zeile da, und so ist sie in
 // abgeschlossenen Abrechnungen eingefroren (`formerRecipientLines`).
-// Die Anschrift einer Wohnung (#964): eingetragen an der Einheit (Hausnummer ihres Eingangs), sonst die des Objekts. Steht
-// an der Wohnung keine Postleitzahl („Lindenweg 12a“), kommen Postleitzahl und Ort des Objekts dazu, denn eingetragen wird
-// meist nur die Hausnummer des Eingangs. Für die Briefanschrift (`recipientLines` mit `{ address: unitAddress(…) }`), die
-// Mietsache im Kopf der Schreiben und die Eingänge der Müllmeldung.
+// Die Einheit, deren Anschrift gilt (#964, Durchsicht M1): die eigene Angabe, ohne sie bei einem Zimmer (#573) die seiner
+// Wohnung, denn das Zimmer liegt in deren Eingang. Die einzige Stelle, an der das aufgelöst wird; wer eine Einheit für Brief,
+// Rechnung oder Müllmeldung hat, reicht sie mit der Liste der Einheiten hier durch und gibt das Ergebnis an `unitAddress`.
+// Ohne die Wohnung in der Liste bleibt es beim Zimmer (dann gilt die Anschrift des Objekts).
+export type EntranceUnit = { id?: string; address?: string | null; parentUnitId?: string | null }
+export function entranceOf(unit: EntranceUnit | null | undefined, units: readonly EntranceUnit[]): Pick<EntranceUnit, 'address'> | null {
+  if (!unit) return null
+  if ((unit.address ?? '').trim() !== '' || !unit.parentUnitId) return unit
+  return units.find((u) => u.id === unit.parentUnitId) ?? unit
+}
+
+// Hat eine eingetragene Anschrift schon einen Ort? Eine Postleitzahl (auch „D-12345“) oder ein letzter Teil nach Komma oder
+// Umbruch ohne Ziffer („Lindenweg 12a, Musterstadt“). Eine Angabe nur mit Straße und Hausnummer hat keinen.
+function hasPlace(text: string): boolean {
+  if (/(?:^|[\s,])(?:D-)?\d{5}\b/.test(text)) return true
+  const parts = text.split(/[\n,]/).map((s) => s.trim()).filter((s) => s !== '')
+  return parts.length > 1 && !/\d/.test(parts.at(-1) ?? '')
+}
+
+// Die Anschrift einer Wohnung (#964): eingetragen an der Einheit (Hausnummer ihres Eingangs), sonst die des Objekts. Hat
+// die Angabe keinen Ort („Lindenweg 12a“), kommen Postleitzahl und Ort des Objekts dazu (gelesen mit `splitAddress`, wie die
+// Anschrift einer Rechnung, „D-12345“ ohne Länderkennung), denn eingetragen wird meist nur die Hausnummer des Eingangs. Für
+// die Briefanschrift (`recipientLines` mit `premisesOf`), die Mietsache im Kopf der Schreiben und die Eingänge der
+// Müllmeldung. Ein Zimmer erst über `entranceOf`.
 export function unitAddress(
   unit: { address?: string | null } | null | undefined,
   property: Pick<Property, 'address'> | null | undefined,
@@ -94,9 +115,9 @@ export function unitAddress(
   const base = (property?.address ?? '').trim()
   const own = (unit?.address ?? '').trim()
   if (own === '') return base
-  if (/\b\d{5}\b/.test(own)) return own
-  const place = /(?:^|[,\n]\s*|\s)(\d{5}\b.*)$/s.exec(base)?.[1]?.trim() ?? ''
-  return place === '' ? own : `${own}, ${place}`
+  if (hasPlace(own)) return own
+  const place = splitAddress(base.replace(/(^|[\s,])D-(?=\d{5}\b)/g, '$1'))
+  return place.postcode === '' ? own : `${own}, ${place.postcode} ${place.city}`
 }
 // Wie `unitAddress`, in der Gestalt, die `recipientLines` und `formerRecipientLines` für das Objekt nehmen.
 export const premisesOf = (

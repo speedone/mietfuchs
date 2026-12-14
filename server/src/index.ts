@@ -135,6 +135,7 @@ import { byNextDue, propertyDuties } from './duties.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
 import { costsByUnit, costsByUnitCsv } from './costsByUnit.ts'
 import { WASTE_COUNT_DAY_DEFAULT, wasteReport, wasteReportCsv } from './wasteReport.ts'
+import { wasteReportFilename } from '../../shared/wasteReport.ts'
 import { insertWork, listWorks, NO_WORK, removeWork, updateWork, workDoneOf, WorkError } from './db/works.ts'
 import { DamageError, insertDamage, listDamages, NO_DAMAGE, removeDamage, updateDamage } from './db/damages.ts'
 import { acquisitionRelatedSum } from './taxAcquisition.ts'
@@ -4483,7 +4484,7 @@ app.get('/api/waste-report', async (req, res) => {
     return wasteReport({ property, units, tenancies, year: Number(rawYear), countDay, includeSelf: self === '1' })
   })
   if (format === 'csv') {
-    res.attachment(`Muellmeldung ${report.propertyName} ${report.year}.csv`)
+    res.attachment(wasteReportFilename(report.propertyName, report.year))
     return res.type('text/csv; charset=utf-8').send(wasteReportCsv(report))
   }
   res.json(report)

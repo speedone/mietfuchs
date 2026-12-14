@@ -16,8 +16,8 @@ import { useToast } from './feedback'
 import { localToday } from '../periodForm'
 import { parseYearText } from '../yearText'
 import { startPrint } from '../printJob'
-import { WASTE_DAY_DEFAULT, WASTE_MONTHS, WASTE_SOURCE_NOTE, cellText, emptyMonthsText, wasteDayOptions, wasteHead, wasteReportPath, type WasteChoice } from '../wasteReportView'
-import type { WasteReport } from '../../../shared/wasteReport.ts'
+import { WASTE_DAY_DEFAULT, WASTE_MONTHS, WASTE_SOURCE_NOTE, cellText, emptyMonthsText, wasteDayOptions, wasteHead, wasteIssues, wasteReportPath, type WasteChoice } from '../wasteReportView'
+import { wasteReportFilename, type WasteReport } from '../../../shared/wasteReport.ts'
 
 // A4 quer nur für diesen Druck (wie der Jahresplan, #801): zwölf Monate passen hochkant nicht lesbar.
 export const WASTE_PRINT_CSS = '@page { size: A4 landscape; }'
@@ -47,7 +47,7 @@ export function WasteReportTable({ report: r }: { report: WasteReport }) {
             ))}
             <tr className="waste-sum">
               <th scope="row">Summe Eingang</th>
-              {g.sums.map((s, i) => <td key={i} className="num">{g.empty[i] ? `${s} leer` : s}</td>)}
+              {g.sums.map((s, i) => <td key={i} className="num">{g.empty[i] ? `${s} (niemand)` : s}</td>)}
               <td className="num">{g.personMonths}</td>
             </tr>
             {empty && <tr className="waste-note"><td colSpan={14}>{empty}</td></tr>}
@@ -74,6 +74,7 @@ export function WasteReportSheet({ report }: { report: WasteReport }) {
         {wasteHead(report, localToday()).map((h) => <div key={h.label}><dt>{h.label}</dt><dd>{h.value}</dd></div>)}
       </dl>
       <WasteReportTable report={report} />
+      {wasteIssues(report).map((t) => <p key={t} className="fine">{t}</p>)}
       <p className="fine">{WASTE_SOURCE_NOTE}</p>
     </div>
   )
@@ -126,7 +127,7 @@ export default function WasteReportDrawer({ propertyId, initialYear, onPrint, on
   async function csv() {
     if (!choice) return
     try {
-      await saveDownload(wasteReportPath(propertyId, choice, 'csv'), `muellmeldung-${choice.year}.csv`)
+      await saveDownload(wasteReportPath(propertyId, choice, 'csv'), wasteReportFilename(data?.propertyName ?? '', choice.year))
     } catch (e) {
       toast(errorText(e), 'error')
     }
@@ -140,7 +141,9 @@ export default function WasteReportDrawer({ propertyId, initialYear, onPrint, on
       cancelLabel="Schließen"
       width={1040}
       onClose={onClose}
-      value={{ yearText, day, includeSelf }}
+      // Nur Ansicht (Durchsicht S3): Jahr und Zähltag sind eine Auswahl, keine Eingabe, die verloren ginge. Der Stand ist der
+      // Umfang (das Objekt) wie bei Belegung und Ergebnis je Mieter, sonst fragte Schließen „Änderungen verwerfen?“.
+      value={propertyId}
       actions={<>
         <button className="btn" disabled={!fresh || data.groups.length === 0} onClick={() => data && onPrint(data)}>Drucken</button>
         <button className="btn secondary" disabled={!fresh} onClick={() => void csv()}>Als CSV exportieren</button>
@@ -163,6 +166,9 @@ export default function WasteReportDrawer({ propertyId, initialYear, onPrint, on
       {error !== '' && <NoticeBox level="error" action={error} />}
       {error === '' && data === null && <p className="muted" role="status">Wird geladen …</p>}
       {data && data.groups.length === 0 && <p className="muted">In diesem Objekt gibt es keine Wohnung.</p>}
+      {data && fresh && wasteIssues(data).length > 0 && (
+        <NoticeBox level="warning" title="Vor dem Melden prüfen" action={<><ul>{wasteIssues(data).map((t) => <li key={t}>{t}</li>)}</ul></>} />
+      )}
       {data && data.groups.length > 0 && (
         <div aria-busy={!fresh}>
           <WasteReportTable report={data} />

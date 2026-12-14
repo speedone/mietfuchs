@@ -13,7 +13,7 @@ import { withProperty } from '../property'
 import { PAPER_BROWSER_NOTE } from '../rentIncreaseLetterForm'
 import { reminderQrReason, rentReminderLetter, rentStatementLetter } from '../rentLetter'
 import { defaultPayBy, formerAddressText, payByProblem, remindable, REMINDER_IBAN_MISSING } from '../settlementReminder'
-import type { EffectiveLandlord } from '../../../shared/landlord.ts'
+import type { EffectiveLandlord, EntranceUnit } from '../../../shared/landlord.ts'
 import type { Property, RentStatementView, SettlementClaim, Tenancy } from '../types'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
@@ -27,12 +27,14 @@ const kindOptions = (year: number): { value: Kind; label: string }[] => [
   { value: 'reminder', label: 'Zahlungserinnerung' },
 ]
 
-export default function RentLetterDrawer({ tenancy, year, property, unit = null, landlord, qrDefault, claims, start = 'statement', onClose }: {
+export default function RentLetterDrawer({ tenancy, year, property, unit = null, units = [], landlord, qrDefault, claims, start = 'statement', onClose }: {
   tenancy: Pick<Tenancy, 'id' | 'tenantName' | 'correspondenceAddress' | 'letterSalutation' | 'end'>
   year: number
   property: Pick<Property, 'id' | 'name' | 'address'> | null
   // #964: die Wohnung des Mietverhältnisses, für die Briefanschrift ohne abweichende Anschrift
-  unit?: { address?: string | null } | null
+  unit?: EntranceUnit | null
+  // Durchsicht M1: die Einheiten des Objekts, damit ein Zimmer die Anschrift seiner Wohnung bekommt
+  units?: readonly EntranceUnit[]
   landlord: EffectiveLandlord
   // Vorbelegung des QR-Codes: die Druckeinstellung der Abrechnung; hier gilt das Häkchen nur für diesen Druck.
   qrDefault: boolean
@@ -73,8 +75,8 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
   const ownClaims = claims.filter((c) => c.tenancyId === tenancy.id)
   const letter: RentLetterView | null = view === null ? null
     : choice.kind === 'statement'
-      ? { kind: 'statement', letter: rentStatementLetter({ tenancy, property, unit, landlord, view, today, claims: ownClaims }) }
-      : { kind: 'reminder', letter: rentReminderLetter({ tenancy, property, unit, landlord, view, today, payBy: problem === null ? choice.payBy : defaultPayBy(today), extra: choice.extra, qr: choice.qr && qrReason === null }) }
+      ? { kind: 'statement', letter: rentStatementLetter({ tenancy, property, unit, units, landlord, view, today, claims: ownClaims }) }
+      : { kind: 'reminder', letter: rentReminderLetter({ tenancy, property, unit, units, landlord, view, today, payBy: problem === null ? choice.payBy : defaultPayBy(today), extra: choice.extra, qr: choice.qr && qrReason === null }) }
   const unitName = view?.statement.unitName ?? ''
   const former = formerAddressText(tenancy, unitName, today)
   const openClaim = ownClaims.find(remindable)

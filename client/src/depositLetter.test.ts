@@ -86,3 +86,11 @@ test('#964: ohne eigene Anschrift geht der Brief an die Anschrift der Wohnung, B
   expect(v.subject).toBe('Kaution: Aufstellung zum Auszug\nEG links, Lindenweg 12a, 12345 Musterstadt')
   expect(view({ unit: { address: 'Lindenweg 12a' } }).head.recipient).toEqual(['Erika Mustermann', 'Neue Straße 5', '99999 Anderswo'])
 })
+
+test('Durchsicht M1: Mieter eines Zimmers ohne eigene Anschrift: Brief und Betreff nennen die Anschrift seiner Wohnung', () => {
+  const flatUnit = { id: 'f', address: 'Lindenweg 12a' }
+  const room = { id: 'r', parentUnitId: 'f' }
+  const v = view({ tenancy: { ...TENANCY, correspondenceAddress: undefined }, unitName: 'Zimmer 1 in der Wohnung WG', unit: room, units: [flatUnit, room] })
+  expect(v.head.recipient).toEqual(['Erika Mustermann', 'Lindenweg 12a', '12345 Musterstadt'])
+  expect(v.subject).toBe('Kaution: Aufstellung zum Auszug\nZimmer 1 in der Wohnung WG, Lindenweg 12a, 12345 Musterstadt')
+})

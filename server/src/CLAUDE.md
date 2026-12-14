@@ -1247,11 +1247,14 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   letzte Tag), `self=0` zählt selbst genutzte Wohnungen nicht, `format=csv` die Datei (BOM, `;`, CRLF, je Eingang eine
   Zeile „Summe Eingang“, am Ende „Summe gesamt“). Regeln im Kopf von wasteReport.ts: Personen aus `personHistory` am
   Zähltag, frei 0 mit Status `vacant`, selbst genutzt `selfPersons` (`self`/`selfExcluded`), Nicht-Wohnungen
-  `notDwelling` (ganzjährig: weggelassen), Zimmer unter der Anschrift ihrer Wohnung, die Wohnung mit Zimmern selbst nicht.
-  Gruppiert nach `unitAddress` (shared/landlord.ts), nie nach der Anschrift für den Schriftverkehr.
+  `notDwelling` (ganzjährig: weggelassen), Zimmer unter der Anschrift ihrer Wohnung (`roomName`), die Wohnung mit Zimmern
+  selbst nicht. Gruppiert nach `unitAddress(entranceOf(…))` (shared/landlord.ts), verglichen nach `splitAddress`, nie nach
+  der Anschrift für den Schriftverkehr. Durchsicht: `overlap` an der Zelle (`tenancyOverlaps`, beide zählen),
+  `personsMissing` (Wohnung mit Mietverhältnis ohne Personenzahl), `missingStart` an der Zeile; der Vermerk der CSV
+  nennt alle drei, die Summe je Eingang „keine Bewohner“. Dateiname `wasteReportFilename` (shared/wasteReport.ts).
   **Anschrift im Brief** (#964): Empfänger ohne eigene Anschrift für den Schriftverkehr und Mietobjekt im Kopf nehmen
   `premisesOf`/`unitAddress` (shared/landlord.ts: die eigene Anschrift der Wohnung, ohne Postleitzahl ergänzt um Postleitzahl
-  und Ort des Objekts, sonst die des Objekts; ein Zimmer die seiner Wohnung) in shared/letter.ts, invoice.ts,
+  und Ort des Objekts, sonst die des Objekts; ein Zimmer die seiner Wohnung, aufgelöst allein in `entranceOf`) in shared/letter.ts, invoice.ts,
   rentIncreaseSave.ts, rentComparables.ts und den Briefen des Clients. Eingefrorene Anschreiben bleiben; vor #415
   abgeschlossene drucken die Anschrift des Objekts (`formerRecipientLines`). Das CO₂-Blatt bleibt beim Objekt.
 - **`GET /api/settlement-overview`** (#773, [tenantOverview.ts](tenantOverview.ts), Typen in shared/tenantOverview.ts): die Übersicht

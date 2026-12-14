@@ -6,7 +6,7 @@ export { effectiveLandlord } from '../../shared/landlord.ts'
 // Kopfzeile (Rücksendeangabe) und Anschrift des Mieters stehen in shared/landlord.ts, weil der Server sie ins
 // Anschreiben einsetzt und mit ihm einfriert (#415).
 export { footerLine, formerRecipientLines, letterhead, recipientLines, returnLine } from '../../shared/landlord.ts'
-import { formerRecipientLines, premisesOf, recipientLines } from '../../shared/landlord.ts'
+import { entranceOf, formerRecipientLines, premisesOf, recipientLines, type EntranceUnit } from '../../shared/landlord.ts'
 import { andList } from '../../shared/wording.ts'
 import type { Property } from './types'
 
@@ -90,12 +90,13 @@ export function addressFindings(
   tenancies: readonly ({ id: string, unitId?: string } & RecipientTenancy)[],
   property: Pick<Property, 'address'> | null | undefined,
   today: string,
-  units: readonly { id: string, address?: string | null }[] = [],
+  units: readonly EntranceUnit[] = [],
 ): { tenancyId: string, tenantName: string, check: Exclude<AddressCheck, null> }[] {
   const out: { tenancyId: string, tenantName: string, check: Exclude<AddressCheck, null> }[] = []
   for (const st of s.statements) {
     const tenancy = tenancies.find((t) => t.id === st.tenancyId)
-    const unit = units.find((u) => u.id === tenancy?.unitId)
+    // Durchsicht M1: ein Zimmer mit der Anschrift seiner Wohnung
+    const unit = entranceOf(units.find((u) => u.id === tenancy?.unitId), units)
     const check = addressCheck(st, tenancy, s.letters?.[st.tenancyId]?.recipient, property, today, s.closed?.sentAt, unit)
     if (check) out.push({ tenancyId: st.tenancyId, tenantName: st.tenantName, check })
   }

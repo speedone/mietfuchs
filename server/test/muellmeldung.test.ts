@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import type { Property, Tenancy, Unit } from '../../shared/types.ts'
 import { recipientLines, unitAddress } from '../../shared/landlord.ts'
 import { countDays, wasteReport, wasteReportCsv } from '../src/wasteReport.ts'
+import { wasteReportFilename } from '../../shared/wasteReport.ts'
 
 const property: Pick<Property, 'id' | 'name' | 'address'> = { id: 'p1', name: 'Lindenweg', address: 'Lindenweg 12, 12345 Musterstadt' }
 const unit = (id: string, over: Partial<Unit> = {}): Unit => ({ id, propertyId: 'p1', name: id, areaM2: 50, participates: true, ...over })
@@ -101,7 +102,7 @@ test('Müllmeldung: Selbstnutzung zählt mit ihren Personen, abschaltbar; Zimmer
   ]
   const r = wasteReport({ property, units, tenancies, year: 2025, countDay: 1, includeSelf: true })
   const names = r.groups.flatMap((g) => g.rows.map((x) => x.unitName))
-  assert.deepEqual(names, ['Eigen', 'Umbau', 'Zimmer 1'], 'die Wohnung mit Zimmern und reines Gewerbe stehen nicht da')
+  assert.deepEqual(names, ['Eigen', 'Umbau', 'Zimmer 1 in der Wohnung WG'], 'die Wohnung mit Zimmern und reines Gewerbe stehen nicht da')
   const eigen = r.groups[0]?.rows[0] ?? assert.fail('Zeile fehlt')
   assert.deepEqual(eigen.cells.map((c) => `${c.status}:${c.persons}`).slice(5, 9), ['self:2', 'vacant:0', 'occupied:3', 'occupied:3'])
   const umbau = r.groups[0]?.rows[1] ?? assert.fail('Zeile fehlt')
@@ -125,6 +126,63 @@ test('Müllmeldung als CSV: Kopf, Zeilen je Einheit mit Vermerk, Summe je Eingan
   assert.equal(lines[0], 'Eingang;Einheit;01.2025;02.2025;03.2025;04.2025;05.2025;06.2025;07.2025;08.2025;09.2025;10.2025;11.2025;12.2025;Personenmonate;Vermerk')
   assert.equal(lines[1], `Lindenweg 12, 12345 Musterstadt;'=EG;2;0;0;0;0;0;0;0;0;0;0;0;2;frei: 02.2025 bis 12.2025`)
   assert.equal(lines[2], 'Lindenweg 12, 12345 Musterstadt;OG;0;0;0;0;0;0;0;0;0;0;0;0;0;frei: 01.2025 bis 12.2025')
-  assert.equal(lines[3], 'Lindenweg 12, 12345 Musterstadt;Summe Eingang;2;0;0;0;0;0;0;0;0;0;0;0;2;ganz leer: 02.2025 bis 12.2025')
+  assert.equal(lines[3], 'Lindenweg 12, 12345 Musterstadt;Summe Eingang;2;0;0;0;0;0;0;0;0;0;0;0;2;keine Bewohner: 02.2025 bis 12.2025')
   assert.equal(lines[4], 'Alle Eingänge;Summe gesamt;2;0;0;0;0;0;0;0;0;0;0;0;2;')
+})
+
+test('Durchsicht S1: überschneidende Mietverhältnisse werden gezählt, aber kenntlich gemacht, in der Zelle und im Vermerk', () => {
+  const units = [unit('A')]
+  const tenancies = [
+    tenancy('t1', 'A', '2024-01-01', '2025-09-30', [{ from: '2024-01-01', persons: 2 }]),
+    tenancy('t2', 'A', '2025-09-01', null, [{ from: '2025-09-01', persons: 3 }]),
+  ]
+  const r = wasteReport({ property, units, tenancies, year: 2025, countDay: 1, includeSelf: true })
+  const row = r.groups[0]?.rows[0] ?? assert.fail('Zeile fehlt')
+  assert.deepEqual(row.cells[8], { persons: 5, status: 'occupied', overlap: true })
+  assert.equal(row.cells[7]?.overlap, undefined)
+  assert.equal(row.cells[9]?.overlap, undefined)
+  const lines = wasteReportCsv(r).slice(1).split('\r\n')
+  assert.match(lines[1] ?? '', /Mietverhältnisse überschneiden sich: 09\.2025$/)
+})
+
+test('Durchsicht S2: ein Mietverhältnis ohne Personenzahl in einer Wohnung heißt „Personenzahl fehlt“, nicht bewohnt mit 0', () => {
+  const units = [unit('A'), unit('Laden', { kind: 'gewerbe' })]
+  const tenancies = [
+    tenancy('t1', 'A', '2025-01-01', null, [{ from: '2025-01-01', persons: 0 }]),
+    tenancy('t2', 'Laden', '2025-01-01', null, [{ from: '2025-01-01', persons: 0 }]),
+  ]
+  const r = wasteReport({ property, units, tenancies, year: 2025, countDay: 1, includeSelf: true })
+  assert.equal(r.groups[0]?.rows.length, 1, 'Gewerbe ohne Personen ist keine Wohnung und fehlt')
+  const row = r.groups[0]?.rows[0] ?? assert.fail('Zeile fehlt')
+  assert.deepEqual(row.cells[0], { persons: 0, status: 'personsMissing' })
+  assert.equal(r.groups[0]?.empty[0], false, 'dort wohnt jemand, nur die Zahl fehlt')
+  const lines = wasteReportCsv(r).slice(1).split('\r\n')
+  assert.match(lines[1] ?? '', /;Personenzahl fehlt: 01\.2025 bis 12\.2025$/)
+})
+
+test('Durchsicht S4: dieselbe Anschrift mit Komma, Umbruch oder ohne Trennzeichen ist ein Eingang', () => {
+  const p = { ...property, address: 'Lindenweg 12 12345 Musterstadt' }
+  const units = [
+    unit('A', { address: 'Hof 1\n12345 Musterstadt' }), unit('B', { address: 'Hof 1, 12345 Musterstadt' }), unit('C', { address: 'Hof 1,12345  Musterstadt' }),
+    unit('D'), unit('E', { address: 'Lindenweg 12' }), unit('F', { address: 'lindenweg 12, 12345 Musterstadt' }),
+  ]
+  const r = wasteReport({ property: p, units, tenancies: [], year: 2025, countDay: 1, includeSelf: true })
+  assert.deepEqual(r.groups.map((g) => g.rows.map((x) => x.unitName)), [['A', 'B', 'C'], ['D', 'E', 'F']])
+  assert.equal(r.groups[0]?.address, 'Hof 1, 12345 Musterstadt', 'in einer Zeile')
+})
+
+test('Durchsicht K4: ein Mietverhältnis ohne Einzugsdatum steht im Vermerk', () => {
+  const units = [unit('A')]
+  const tenancies = [tenancy('t1', 'A', '', null, [{ from: '', persons: 2 }])]
+  const r = wasteReport({ property, units, tenancies, year: 2025, countDay: 1, includeSelf: true })
+  const row = r.groups[0]?.rows[0] ?? assert.fail('Zeile fehlt')
+  assert.equal(row.missingStart, true)
+  const lines = wasteReportCsv(r).slice(1).split('\r\n')
+  assert.match(lines[1] ?? '', /;Einzugsdatum fehlt$/)
+})
+
+test('Durchsicht K3: Dateiname mit dem Objekt, ohne Schrägstrich und Sonderzeichen', () => {
+  assert.equal(wasteReportFilename('Haus A/B: "Hof"', 2025), 'muellmeldung-Haus-A-B-Hof-2025.csv')
+  assert.equal(wasteReportFilename('Lindenstraße 3', 2025), 'muellmeldung-Lindenstraße-3-2025.csv')
+  assert.equal(wasteReportFilename('///', 2025), 'muellmeldung-objekt-2025.csv')
 })

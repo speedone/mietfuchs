@@ -23,9 +23,12 @@ Kurzfassung steht im [README](../README.md#funktionen).
    für die Abfallgebühr verlangen: je Wohnung und Monat eines Jahres die Personen, Summe je Eingang und für das Objekt,
    zum Drucken (A4 quer) und als CSV-Datei. Gezählt wird an einem Tag je Monat (Vorgabe der Monatserste, etwa der 15.
    wählbar), die Personen kommen aus der Personenstaffel der Mietverhältnisse, eine freie Wohnung steht mit 0 und „frei“
-   da, ein ganz leerer Eingang ist je Monat vermerkt. Selbst genutzte Wohnungen zählen mit ihren Personen, abschaltbar.
+   da, Monate ohne Bewohner im Eingang sind vermerkt. Selbst genutzte Wohnungen zählen mit ihren Personen, abschaltbar.
+   Überschneidende Mietverhältnisse, eine fehlende Personenzahl und ein fehlendes Einzugsdatum nennt das Fenster vor
+   dem Melden, die CSV-Datei im Vermerk.
    Hat ein Objekt mehrere Hausnummern, trägst du an der Wohnung die **„Anschrift des Eingangs“** ein (etwa
-   „Lindenweg 12a“; Postleitzahl und Ort kommen aus dem Objekt). Leer gilt die Anschrift des Objekts wie bisher. Sie
+   „Lindenweg 12a“; Postleitzahl und Ort kommen aus dem Objekt). Leer gilt die Anschrift des Objekts wie bisher, bei
+   einem Zimmer die seiner Wohnung. Sie
    gruppiert die Müllmeldung und ist die Anschrift der Briefe an Mieter ohne eigene Anschrift für den Schriftverkehr
    (Abrechnung, Rechnung, Kaution, Mietkonto, Mieterhöhung). „Notiz lesen“ in der Zeile öffnet die Notiz zum Mietverhältnis
    ohne Formular, ebenso bei einer Notiz in den Unterlagen; „Bearbeiten“ führt ins Formular. Eine eigene

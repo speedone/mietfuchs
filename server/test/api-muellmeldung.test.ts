@@ -65,7 +65,7 @@ test('GET /api/waste-report: Personen je Einheit und Monat, Eingänge nach der A
     const csv = await fetch(`${s.base}/api/waste-report?property=objekt-1&year=2025&format=csv`)
     assert.equal(csv.status, 200)
     assert.match(csv.headers.get('content-type') ?? '', /text\/csv/)
-    assert.match(csv.headers.get('content-disposition') ?? '', /attachment/)
+    assert.match(csv.headers.get('content-disposition') ?? '', /^attachment; filename="?muellmeldung-[\w-]+-2025\.csv/, 'Durchsicht K3: wie im Fenster, ohne Leer- und Sonderzeichen')
     const bytes = Buffer.from(await csv.arrayBuffer())
     assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'mit BOM, damit die Tabellenkalkulation UTF-8 liest')
     const text = bytes.subarray(3).toString('utf8')

@@ -161,3 +161,12 @@ test('Anschrift der Wohnung: geprüft wird gegen sie, nicht gegen die des Objekt
     [{ id: 't', unitId: 'u', end: null }], haus, '2026-03-01', [unit])
   expect(found.map((f) => f.check)).toEqual(['outdated'])
 })
+
+test('Durchsicht M1: die Prüfung der Anschrift nimmt für ein Zimmer die Anschrift seiner Wohnung', () => {
+  const haus = { address: 'Lindenweg 10, 12345 Musterstadt' }
+  const units = [{ id: 'f', address: 'Lindenweg 12a' }, { id: 'r', parentUnitId: 'f' }]
+  const statements = [{ tenancyId: 't', tenantName: 'Erika', unitName: 'Zimmer 1' }]
+  const tenancies = [{ id: 't', unitId: 'r', end: null }]
+  const letters = { t: { recipient: ['Erika', 'Lindenweg 12a', '12345 Musterstadt'] } }
+  expect(addressFindings({ statements, letters, closed: { sentAt: null } }, tenancies, haus, '2026-03-01', units)).toEqual([])
+})
