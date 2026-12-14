@@ -58,8 +58,30 @@ test('K1: Postleitzahl und Ort aus dem Objekt nur, wenn die eigene Angabe keinen
   assert.equal(unitAddress(own, { address: 'Lindenweg 10\n12345 Musterstadt' }), 'Lindenweg 12a, 12345 Musterstadt')
   assert.equal(unitAddress(own, { address: 'Lindenweg 10 12345 Musterstadt' }), 'Lindenweg 12a, 12345 Musterstadt')
   assert.equal(unitAddress(own, { address: 'Lindenweg 10, D-12345 Musterstadt' }), 'Lindenweg 12a, 12345 Musterstadt')
-  assert.equal(unitAddress({ address: 'Lindenweg 12a, Musterstadt' }, PROPERTY), 'Lindenweg 12a, Musterstadt', 'mit eigenem Ort nichts ergänzen')
+  assert.equal(unitAddress({ address: 'Lindenweg 12a, Musterstadt' }, PROPERTY), 'Lindenweg 12a, Musterstadt, 12345 Musterstadt', 'ohne Postleitzahl wird ergänzt')
   assert.equal(unitAddress({ address: 'Lindenweg 12a, D-12345 Musterstadt' }, PROPERTY), 'Lindenweg 12a, D-12345 Musterstadt')
   assert.equal(unitAddress({ address: 'Birkenweg 3, 54321 Anderswo' }, PROPERTY), 'Birkenweg 3, 54321 Anderswo')
   assert.equal(unitAddress(own, { address: 'Lindenweg 10' }), 'Lindenweg 12a')
+})
+
+test('Nachprüfung: ein Zusatz nach Komma ist kein Ort, Postleitzahl und Ort kommen dazu, Brief und Rechnung bleiben vollständig', () => {
+  assert.equal(unitAddress({ address: 'Lindenweg 12a, Hinterhaus' }, PROPERTY), 'Lindenweg 12a, Hinterhaus, 12345 Musterstadt')
+  assert.equal(unitAddress({ address: 'Lindenweg 12\nAufgang B' }, PROPERTY), 'Lindenweg 12\nAufgang B, 12345 Musterstadt')
+  assert.equal(unitAddress({ address: '' }, PROPERTY), 'Lindenweg 10, 12345 Musterstadt', 'ohne Angabe wie vorher')
+  const flat: Unit = { ...FLAT, address: 'Lindenweg 12a, Hinterhaus' }
+  const out = lettersOf({
+    statements: [{ tenancyId: 't1', unitId: 'r', tenantName: 'Erika', unitName: 'Zimmer 1 in der Wohnung WG', persons: 1, days: 365, personDays: 365, periodStart: '2025-01-01', periodEnd: '2025-12-31', rows: [], totalShareCents: 1, total35aCents: 0, prepaymentCents: 0, prepaymentOverridden: false, suggestedMonthlyCents: 0, balanceCents: -1 }],
+    period: settlementPeriod(calendarYearPeriod(2025)),
+    daysInYear: 365,
+  }, {
+    settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 },
+    property: PROPERTY,
+    tenancies: [{ id: 't1', end: null, prepayments: [], correspondenceAddress: '' }],
+    installation: {}, propertyTexts: {}, own: {}, asOf: '2026-03-15',
+    units: [flat, ROOM],
+  })
+  assert.deepEqual(out.t1?.recipient, ['Erika', 'Lindenweg 12a, Hinterhaus', '12345 Musterstadt'], 'wie die Anschrift des Objekts: getrennt vor der Postleitzahl')
+  const ctx = invoiceContextOf({ settings: SETTINGS, properties: [PROPERTY], tenancies: [TENANCY], units: [{ ...FLAT, address: 'Lindenweg 12, Aufgang B' }, ROOM] }, 'p', calendarYearPeriod(2025),
+    { tenancyId: 't1', tenantName: 'Erika', unitName: 'Zimmer 1' }, '2026-03-15')
+  assert.equal(ctx.buyer.address, 'Lindenweg 12, Aufgang B, 12345 Musterstadt')
 })

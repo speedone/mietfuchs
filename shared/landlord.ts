@@ -95,16 +95,13 @@ export function entranceOf(unit: EntranceUnit | null | undefined, units: readonl
   return units.find((u) => u.id === unit.parentUnitId) ?? unit
 }
 
-// Hat eine eingetragene Anschrift schon einen Ort? Eine Postleitzahl (auch „D-12345“) oder ein letzter Teil nach Komma oder
-// Umbruch ohne Ziffer („Lindenweg 12a, Musterstadt“). Eine Angabe nur mit Straße und Hausnummer hat keinen.
-function hasPlace(text: string): boolean {
-  if (/(?:^|[\s,])(?:D-)?\d{5}\b/.test(text)) return true
-  const parts = text.split(/[\n,]/).map((s) => s.trim()).filter((s) => s !== '')
-  return parts.length > 1 && !/\d/.test(parts.at(-1) ?? '')
-}
+// Hat eine eingetragene Anschrift schon einen Ort? Nur, wenn eine Postleitzahl dasteht (auch „D-12345“). Ein letzter Teil
+// ohne Ziffer ist oft ein Zusatz („Lindenweg 12a, Hinterhaus“, „Aufgang B“) und kein Ort (Nachprüfung #964); dann kommen
+// Postleitzahl und Ort des Objekts dazu, ein doppelt genannter Ort schadet nicht.
+const hasPlace = (text: string): boolean => /(?:^|[\s,])(?:D-)?\d{5}\b/.test(text)
 
 // Die Anschrift einer Wohnung (#964): eingetragen an der Einheit (Hausnummer ihres Eingangs), sonst die des Objekts. Hat
-// die Angabe keinen Ort („Lindenweg 12a“), kommen Postleitzahl und Ort des Objekts dazu (gelesen mit `splitAddress`, wie die
+// die Angabe keine Postleitzahl („Lindenweg 12a“), kommen Postleitzahl und Ort des Objekts dazu (gelesen mit `splitAddress`, wie die
 // Anschrift einer Rechnung, „D-12345“ ohne Länderkennung), denn eingetragen wird meist nur die Hausnummer des Eingangs. Für
 // die Briefanschrift (`recipientLines` mit `premisesOf`), die Mietsache im Kopf der Schreiben und die Eingänge der
 // Müllmeldung. Ein Zimmer erst über `entranceOf`.

@@ -171,6 +171,17 @@ test('Durchsicht S4: dieselbe Anschrift mit Komma, Umbruch oder ohne Trennzeiche
   assert.equal(r.groups[0]?.address, 'Hof 1, 12345 Musterstadt', 'in einer Zeile')
 })
 
+test('Nachprüfung S4: alle Teile der Anschrift zählen, „10 a“ ist „10a“, „12“ nicht „12a“', () => {
+  const p = { ...property, address: 'Gewerbepark, Halle 1, Haus 2, 12345 Musterstadt' }
+  const units = [
+    unit('A', { address: 'Gewerbepark, Halle 1, Haus 2, Eingang 3, 12345 Musterstadt' }), unit('B', { address: 'Gewerbepark, Halle 1, Haus 2, Eingang 4, 12345 Musterstadt' }),
+    unit('C', { address: 'Lindenweg 10a, 12345 Musterstadt' }), unit('D', { address: 'Lindenweg 10 a\n12345 Musterstadt' }),
+    unit('E', { address: 'Lindenweg 12' }), unit('F', { address: 'Lindenweg 12a' }),
+  ]
+  const r = wasteReport({ property: p, units, tenancies: [], year: 2025, countDay: 1, includeSelf: true })
+  assert.deepEqual(r.groups.map((g) => g.rows.map((x) => x.unitName)).sort(), [['A'], ['B'], ['C', 'D'], ['E'], ['F']])
+})
+
 test('Durchsicht K4: ein Mietverhältnis ohne Einzugsdatum steht im Vermerk', () => {
   const units = [unit('A')]
   const tenancies = [tenancy('t1', 'A', '', null, [{ from: '', persons: 2 }])]

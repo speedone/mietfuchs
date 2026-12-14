@@ -47,11 +47,17 @@ const personsOn = (t: Pick<Tenancy, 'persons' | 'personHistory'>, day: string): 
   return persons
 }
 
-// Derselbe Eingang ohne Rücksicht auf Groß, Klein, Leerraum und die Trennung der Zeilen (Durchsicht S4): zerlegt wie die
-// Anschrift einer Rechnung (`splitAddress`), „D-“ vor der Postleitzahl ohne Bedeutung.
+// Derselbe Eingang ohne Rücksicht auf Groß, Klein, Leerraum und die Trennung der Zeilen (Durchsicht S4): alle Teile der
+// Anschrift (`splitAddress` kürzt für die Rechnung auf drei Zeilen, Nachprüfung), Postleitzahl und Ort wie dort erkannt und
+// ans Ende gestellt, „D-“ vor der Postleitzahl ohne Bedeutung, „10 a“ wie „10a“.
+const keyText = (s: string): string => s.replace(/[\n,]+/g, ' ').replace(/\s+/g, ' ').trim().toLocaleLowerCase('de-DE')
+  .replace(/(\d) ([a-zäöü])(?= |$)/g, '$1$2')
 const addressKey = (address: string): string => {
-  const a = splitAddress(address.replace(/(^|[\s,])D-(?=\d{5}\b)/g, '$1'))
-  return [...a.lines, a.postcode, a.city].join('|').replace(/\s+/g, ' ').trim().toLocaleLowerCase('de-DE')
+  const text = keyText(address.replace(/(^|[\s,])D-(?=\d{5}\b)/g, '$1'))
+  const a = splitAddress(text)
+  const place = a.postcode === '' ? '' : keyText(`${a.postcode} ${a.city}`)
+  const at = place === '' ? -1 : text.indexOf(place)
+  return at < 0 ? text : `${keyText(text.slice(0, at) + ' ' + text.slice(at + place.length))}|${place}`
 }
 // Für die Anzeige in einer Zeile
 const oneLine = (address: string): string => address.split(/\r?\n/).map((s) => s.trim()).filter((s) => s !== '').join(', ')

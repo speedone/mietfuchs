@@ -1248,7 +1248,7 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   Zeile „Summe Eingang“, am Ende „Summe gesamt“). Regeln im Kopf von wasteReport.ts: Personen aus `personHistory` am
   Zähltag, frei 0 mit Status `vacant`, selbst genutzt `selfPersons` (`self`/`selfExcluded`), Nicht-Wohnungen
   `notDwelling` (ganzjährig: weggelassen), Zimmer unter der Anschrift ihrer Wohnung (`roomName`), die Wohnung mit Zimmern
-  selbst nicht. Gruppiert nach `unitAddress(entranceOf(…))` (shared/landlord.ts), verglichen nach `splitAddress`, nie nach
+  selbst nicht. Gruppiert nach `unitAddress(entranceOf(…))` (shared/landlord.ts), verglichen über alle Teile (Postleitzahl und Ort nach `splitAddress`, „10 a“ wie „10a“), nie nach
   der Anschrift für den Schriftverkehr. Durchsicht: `overlap` an der Zelle (`tenancyOverlaps`, beide zählen),
   `personsMissing` (Wohnung mit Mietverhältnis ohne Personenzahl), `missingStart` an der Zeile; der Vermerk der CSV
   nennt alle drei, die Summe je Eingang „keine Bewohner“. Dateiname `wasteReportFilename` (shared/wasteReport.ts).
