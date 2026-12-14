@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+## [0.24.0] – 2026-12-14
+
 ### Hinzugefügt
 
 - Zählerstände aus PDF oder Bild per KI einlesen ([#896](https://github.com/speedone/mietfuchs/issues/896)): Im Fenster
@@ -5316,7 +5318,8 @@ Verteilung nach Wohnfläche, Personenzahl, Wohneinheiten, Verbrauch oder Direktz
 druckfertige Abrechnung je Mieter, Mietkonto, Steuerübersicht für die Anlage V, optionale
 KI-Belegauswertung gegen eine lokale Ollama-Instanz, Backup und Wiederherstellung.
 
-[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.23.0...HEAD
+[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/speedone/mietfuchs/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/speedone/mietfuchs/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/speedone/mietfuchs/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/speedone/mietfuchs/compare/v0.20.1...v0.21.0
