@@ -164,3 +164,14 @@ export function describeFolder(dir: string, rows: Map<string, Omit<UploadInfo, '
   }
   return list
 }
+
+// Die Dateien im Belegordner, genau so geschrieben, wie sie dort stehen. Ob ein Name einen Beleg nennt, entscheidet
+// dieser Vergleich und nicht `existsSync`: Unter Windows und macOS fände der Name in anderer Groß- und Kleinschreibung
+// oder anderer Unicode-Form (NFC/NFD) dieselbe Datei, ihre Zeile in der Datenbank aber nicht (#974, Durchsicht).
+export function listedUploads(dir: string): Set<string> {
+  try {
+    return new Set(fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name))
+  } catch {
+    return new Set()
+  }
+}

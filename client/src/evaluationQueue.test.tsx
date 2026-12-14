@@ -347,3 +347,47 @@ test('solange ein Beleg noch nicht gespeichert ist, gilt die Schlange als ungesp
   queue.abortAll()
   open()
 })
+
+// #974: Mehrere Belege aus dem Eingang auf einmal. Die Schlange hält dafür keine Datei im Browser, sie holt jeden Beleg
+// erst, wenn er an der Reihe ist (sonst lägen bei 100 Belegen alle zugleich im Speicher), und nennt die Kennungen der
+// Einträge, damit der Eingang Fortschritt und Abbruch der Auswahl führen kann.
+test('mehrere Belege aus dem Ordner nur mit Namen: geholt wird jeder erst, wenn er an der Reihe ist', async () => {
+  const { result } = renderHook(() => useEvaluationQueue())
+  let ids: number[] = []
+  act(() => { ids = result.current.addStoredNames([{ stored: 'srv-a.pdf', fileName: 'a.pdf', mimeType: 'application/pdf' }, { stored: 'srv-b.pdf', fileName: 'b.pdf' }], target) })
+  expect(ids).toHaveLength(2)
+  expect(result.current.queue.map((x) => [x.id, x.fileName, x.file])).toEqual([[ids[0], 'a.pdf', 'srv-a.pdf'], [ids[1], 'b.pdf', 'srv-b.pdf']])
+  await waitFor(() => expect(pending).toHaveLength(1))
+  expect(result.current.queue.map((x) => x.status)).toEqual(['läuft', 'wartend'])
+  expect(fetched).toEqual(['/uploads/srv-a.pdf'])
+  expect([pending[0]?.form.get('existingFile'), pending[0]?.form.get('propertyId'), pending[0]?.form.get('year')]).toEqual(['srv-a.pdf', 'objekt-1', '2025'])
+  expect(uploads).toEqual([])
+  await act(async () => pending[0]?.resolve(invoice('srv-a.pdf')))
+  await waitFor(() => expect(pending).toHaveLength(2))
+  expect(fetched).toEqual(['/uploads/srv-a.pdf', '/uploads/srv-b.pdf'])
+})
+
+test('mehrere Belege aus dem Ordner (#974): scheitert es an der KI selbst, hält der Rest der Gruppe an, auch ohne Seite', async () => {
+  const { result } = renderHook(() => useEvaluationQueue())
+  let ids: number[] = []
+  act(() => { ids = result.current.addStoredNames([{ stored: 'srv-a.pdf', fileName: 'a.pdf' }, { stored: 'srv-b.pdf', fileName: 'b.pdf' }, { stored: 'srv-c.pdf', fileName: 'c.pdf' }], target) })
+  // Ein Beleg einer anderen Gruppe wartet mit und läuft danach weiter
+  act(() => { result.current.addStoredNames([{ stored: 'srv-d.pdf', fileName: 'd.pdf' }], target) })
+  await waitFor(() => expect(pending).toHaveLength(1))
+  const failure = { error: 'Die Zustimmung fehlt.', file: 'srv-a.pdf', reason: 'consent' as const, kept: true as const }
+  await act(async () => pending[0]?.reject(Object.assign(new Error(failure.error), { failure })))
+  await waitFor(() => expect(pending).toHaveLength(2))
+  const byId = new Map(result.current.queue.map((x) => [x.id, x]))
+  expect(ids.map((id) => byId.get(id)?.status)).toEqual(['gespeichert', 'abgebrochen', 'abgebrochen'])
+  expect(pending[1]?.form.get('existingFile')).toBe('srv-d.pdf')
+})
+
+test('mehrere Belege aus dem Ordner (#974): ein Fehler am einzelnen Beleg hält die Gruppe nicht an', async () => {
+  const { result } = renderHook(() => useEvaluationQueue())
+  act(() => { result.current.addStoredNames([{ stored: 'srv-a.pdf', fileName: 'a.pdf' }, { stored: 'srv-b.pdf', fileName: 'b.pdf' }], target) })
+  await waitFor(() => expect(pending).toHaveLength(1))
+  const failure = { error: 'Zu lang.', file: 'srv-a.pdf', reason: 'timeout' as const, kept: true as const }
+  await act(async () => pending[0]?.reject(Object.assign(new Error(failure.error), { failure })))
+  await waitFor(() => expect(pending).toHaveLength(2))
+  expect(result.current.queue.map((x) => x.status)).toEqual(['gespeichert', 'läuft'])
+})

@@ -117,7 +117,27 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Warteschlange). Ein Beleg mit offener Auswertung hat seine Karte (Löschen, Objekt und Jahr, Zuordnen) an der
   Auswertung. „Per KI auswerten“ wertet am Beleg aus (`addStored`),
   „Weiter prüfen“ springt zur Auswertung (`data-assessment`). Belege ohne Position anderer Objekte oder Jahre nennt eine
-  Zeile mit Sprung (`elsewhereGroups`). **Dokumente im Eingang** (#802 PR 3, Entwurf 8, 14.3, 14.5; Regeln in
+  Zeile mit Sprung (`elsewhereGroups`). **Mehrere auf einmal** (#974, Regeln in [inboxSelection.ts](src/inboxSelection.ts),
+  Bausteine in [InboxBulk.tsx](src/components/InboxBulk.tsx), Test pages/eingangAuswahl.test.tsx): je Karte unter „Ohne
+  Position“ ein Kontrollkästchen (`ReceiptItem.selection`, nicht an der Karte einer Auswertung), darüber „Alle auswählen (N)“
+  mit Teilzustand (`indeterminate`; nimmt auch, was hinter „Ältere anzeigen“ steht), die Zahl als `status` für Vorleser.
+  Die Leiste (`group` „Aktionen für die ausgewählten Belege“) steht nur bei Auswahl; was nicht mehr unter „Ohne Position“
+  steht, fällt aus ihr (`keepPresent`), nach jeder Aktion ist sie leer und der Fokus auf dem Stand der Auswertung, nach
+  „Ist keine Rechnung“ auf „Dokumente bestätigen“, sonst auf „Alle auswählen“ (fehlt es, auf der ersten Überschrift einer
+  Gruppe, `focusAfterBulk`); ebenso nach „Meldung schließen“. Die Tippfläche des Kästchens ist ein Label `receipt-select`
+  (tw.css, `--target`). „Per KI auswerten“ (gesperrt mit Grund bei `aiMode` „ohne“) legt alle mit `addStoredNames` in die eine
+  Schlange (keine Datei im Browser, geholt wird jeder, wenn er an der Reihe ist) und führt nur ihre Kennungen
+  (`batchStatus`: „3 von 30 erledigt“, „Auswertung abbrechen“ nimmt Wartende heraus und bricht den laufenden ab);
+  Fehler je Beleg sammelt der Satz am Ende, ein Fehler der KI selbst (`stopsBatch` in evaluationQueue.ts: nicht
+  erreichbar, Adresse, Schlüssel, Guthaben, Zustimmung) hält den Rest an. **Diese Regel gilt in der Schlange**: Jeder
+  Aufruf von `addStoredNames` ist eine Gruppe, und scheitert ein Eintrag so, stehen ihre Wartenden als „abgebrochen“ da,
+  auch wenn der Eingang nicht mehr offen ist. Die Seite führt nur die Kennungen für Fortschritt und Satz: Wer sie
+  verlässt, sieht die Schlange weiter laufen, aber nicht mehr den Satz am Ende. Ein Beleg mit ungespeichertem Objekt
+  oder Jahr an der Karte (`InboxPlacement.onDirty`) wird nicht ausgewertet; der Satz neben „Alle auswählen“ nennt ihn
+  (`unsavedText`). „Ist keine Rechnung“ wie am einzelnen Beleg (`asDocument`), „Löschen …“ mit
+  einer Rückfrage (`deleteQuestion`) und **einem** Aufruf `POST /api/uploads/delete` (ein Eintrag im Verlauf, siehe
+  server/src/CLAUDE.md, Belege). Ein schon ausgewerteter Beleg bleibt bei Auswerten und „keine Rechnung“ außen vor
+  (`skipText`). **Dokumente im Eingang** (#802 PR 3, Entwurf 8, 14.3, 14.5; Regeln in
   [intakeClassify.ts](src/intakeClassify.ts), Zeilen in [IntakeDocuments.tsx](src/components/IntakeDocuments.tsx)): die
   Ablage nimmt jede Datei; `classifyIntake` entscheidet örtlich (Name, Typ, Pfad): Rechnung (Name, XML) und unklar (PDF
   ohne Hinweis, jedes Bild ohne Art im Namen, denn es kann ein Zählerfoto sein) gehen wie bisher zur Auswertung, ein am

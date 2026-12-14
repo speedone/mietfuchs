@@ -164,6 +164,9 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'POST /api/assessments/:id/book': s('Beleg gebucht', 'cost_items'),
   'PUT /api/uploads/:file': s('Objekt oder Jahr eines Belegs geändert', 'uploads'),
   'DELETE /api/uploads/:file': s('Beleg gelöscht', 'uploads'),
+  // #974: mehrere Belege in einem Schritt. Der Satz nennt danach die Zahl („30 Belege gelöscht“) bzw. bei einem den Namen
+  // (`retitleCurrentGroup`); ohne Tabelle, sonst hängte der Titel den Namen des ersten Belegs an.
+  'POST /api/uploads/delete': s('Belege gelöscht'),
   // #318, Schritt 4: Der Satz wird nach dem Rücksprung durch den genauen ersetzt („Rückgängig: …“, „Zurückgekehrt zum
   // Stand vor …“, db/revert.ts).
   'POST /api/journal/:id/revert': s('Rücksprung im Verlauf'),

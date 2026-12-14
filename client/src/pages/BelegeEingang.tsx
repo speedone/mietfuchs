@@ -4,7 +4,8 @@
 // ausgewertet“, „Zu prüfen“ (Auswertungen mit dem Beleg daneben, Zählerstände) und „Ohne Position“ (gespeicherte
 // Belege: Objekt und Jahr, Zuordnen mit „Betrag prüfen“, „Per KI auswerten“, „Weiter prüfen“, Löschen). Ohne Filter:
 // Der Eingang zeigt alles Offene des gewählten Objekts und Jahres samt Belegen ohne Zuordnung; was anderswo offen ist,
-// nennt je eine Zeile mit dem Sprung dorthin.
+// nennt je eine Zeile mit dem Sprung dorthin. Unter „Ohne Position“ lassen sich mehrere Belege auswählen und gemeinsam
+// auswerten, als Dokument bestätigen oder löschen (#974, inboxSelection.ts, components/InboxBulk.tsx).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { JumpTarget } from '../focus'
 import type { AiStatus, AssessmentView, CostItem, Equipment, LineDecision, Reading, Settings, Tenancy, Unit, UploadInfo, Meter } from '../types'
@@ -47,6 +48,11 @@ import { classifyIntake, placeKeyOf, type IntakeTenancy } from '../intakeClassif
 import { titleFromFileName } from '../documentForm'
 import { localToday } from '../periodForm'
 import IntakeDocuments, { type IntakeDocRow } from '../components/IntakeDocuments'
+import { BatchNotice, BulkBar, SelectAllRow } from '../components/InboxBulk'
+import {
+  batchDone, batchStatus, bulkPlan, deleteQuestion, deleteResultText, keepPresent, selectionState, skipText, toggleAll, toggleFile, unsavedText,
+  type BatchStatus, type DeleteResult,
+} from '../inboxSelection'
 
 type Props = {
   stock: ReceiptStock
@@ -80,7 +86,8 @@ type Props = {
 function Group({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section className="no-print" aria-labelledby={`eingang-${id}`} data-group={id}>
-      <h2 id={`eingang-${id}`} className="text-l font-strong mt-8 mb-3">{title}</h2>
+      {/* tabIndex -1: Ziel des Fokus, wenn eine Aktion für mehrere Belege den Knopf mit dem Fokus mitnimmt (#974) */}
+      <h2 id={`eingang-${id}`} tabIndex={-1} className="text-l font-strong mt-8 mb-3">{title}</h2>
       {children}
     </section>
   )
@@ -176,7 +183,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
 
   // Die eine Warteschlange der App (#490): Sie läuft weiter, wenn man die Seite, das Objekt oder den Zeitraum wechselt.
   // Der Eingang zeigt die Einträge seines Objekts und Zeitraums, die übrigen nennt eine Zeile (OtherQueueEntries).
-  const { queue: all, patchEntry, addFiles, addStored, remove, cancel, retry, takeOff, asInvoice, sweep, forgetFile } = useEvaluationQueue()
+  const { queue: all, patchEntry, addFiles, addStored, addStoredNames, remove, cancel, retry, takeOff, asInvoice, sweep, forgetFile } = useEvaluationQueue()
   const allRef = useRef(all)
   allRef.current = all
   // Wer die Seite verlässt, sieht Erledigtes beim nächsten Mal nicht wieder (übernommen, abgebrochen, abgelegt).
@@ -627,6 +634,102 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
 
   const deleteFile = useDeleteReceipt(async (file) => { forgetKept(file); await reloadAll() }, setError)
 
+  // ---------- Mehrere Belege auf einmal (#974) ----------
+  // Ausgewählt werden Belege unter „Ohne Position“; was dort nicht mehr steht (gelöscht, zugeordnet, wird ausgewertet,
+  // anderes Objekt oder Jahr), fällt aus der Auswahl. „Alle auswählen“ nimmt alle, auch die hinter „Ältere anzeigen“.
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const freeFileList = useMemo(() => freeCards.map((c) => c.upload.file), [freeCards])
+  const chosen = keepPresent(selected, freeFileList)
+  useEffect(() => { if (chosen !== selected) setSelected(chosen) }, [chosen, selected])
+  // Belege, deren Objekt oder Jahr an der Karte ungespeichert ist (`InboxPlacement.onDirty`): Auswerten übergeht sie
+  const [unsavedFiles, setUnsavedFiles] = useState<ReadonlySet<string>>(new Set())
+  const markUnsaved = (file: string, dirty: boolean) => setUnsavedFiles((set) => {
+    if (set.has(file) === dirty) return set
+    const next = new Set(set)
+    if (dirty) next.add(file)
+    else next.delete(file)
+    return next
+  })
+  const plan = bulkPlan(freeCards, chosen, unsavedFiles)
+  // Was eine Aktion übergangen hat, als Satz neben „Alle auswählen“, bis zur nächsten Auswahl
+  const [bulkNote, setBulkNote] = useState('')
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const choose = (next: ReadonlySet<string>) => { setSelected(next); setBulkNote('') }
+  // Nach einer Aktion verschwindet die Leiste samt dem Knopf mit dem Fokus: Er geht auf den Stand der Auswertung, nach
+  // „Ist keine Rechnung“ auf „Dokumente bestätigen“, sonst auf „Alle auswählen“. Steht das nicht mehr da (alle gelöscht),
+  // auf die erste Überschrift einer Gruppe, sonst auf das erste Bedienelement des Eingangs, damit Tastatur und
+  // Vorleser nicht am Anfang der Seite landen.
+  const focusAfterBulk = (where: 'select' | 'batch' | 'document') => setTimeout(() => {
+    const view = document.querySelector('[data-view="eingang"]') ?? document
+    const first = where === 'batch' ? '[data-batch]' : where === 'document' ? '[data-group="dokumente"] > h2' : null
+    const target = (first ? view.querySelector<HTMLElement>(first) : null)
+      ?? view.querySelector<HTMLElement>('[data-select-all]')
+      ?? view.querySelector<HTMLElement>('[data-group] > h2')
+      ?? view.querySelector<HTMLElement>('button:not([disabled]), input:not([disabled]), a[href]')
+    target?.focus()
+  }, 0)
+
+  // „Per KI auswerten“ für die Auswahl: alle in die eine Warteschlange der App, die nacheinander auswertet; der Eingang
+  // führt die Kennungen für Fortschritt, Abbruch und den Satz am Ende (`final`, festgehalten, sobald alles erledigt ist).
+  const [batch, setBatch] = useState<{ ids: number[]; final: BatchStatus | null } | null>(null)
+  const liveBatch = batch ? batchStatus(batch.ids, all) : null
+  const shownBatch = batch?.final ?? liveBatch
+  const evaluateSelected = () => {
+    const list = plan.evaluate
+    setBulkNote([skipText(plan.chosen.length - list.length - plan.unsaved.length), unsavedText(plan.unsaved.length)].filter(Boolean).join(' '))
+    setSelected(new Set())
+    if (list.length === 0) return
+    setError('')
+    const ids = addStoredNames(list.map((u) => ({ stored: u.file, fileName: receiptName(u), ...(u.mimeType ? { mimeType: u.mimeType } : {}) })), target)
+    setBatch((b) => (b && !b.final ? { ids: [...b.ids, ...ids], final: null } : { ids, final: null }))
+    focusAfterBulk('batch')
+  }
+  const stopBatch = (s: BatchStatus) => {
+    for (const id of s.waiting) remove(id)
+    for (const id of s.running) cancel(id)
+  }
+  useEffect(() => {
+    // Scheitert es an der KI selbst, hält die Schlange den Rest an (`stopsBatch`); die Seite liest nur den Stand.
+    if (!batch || batch.final || !liveBatch || !batchDone(liveBatch)) return
+    setBatch({ ...batch, final: liveBatch })
+    // Abgebrochene stehen wieder unter „Ohne Position“; ihr Eintrag in der Schlange ist erledigt.
+    for (const x of all) if (batch.ids.includes(x.id) && x.status === 'abgebrochen' && x.file) forgetFile(x.file)
+  })
+
+  // „Ist keine Rechnung“ für die Auswahl: wie am einzelnen Beleg zur Bestätigung als Dokument
+  const documentSelected = () => {
+    for (const u of plan.document) {
+      asDocument(u)
+      forgetKept(u.file)
+    }
+    setBulkNote(skipText(plan.chosen.length - plan.document.length))
+    setSelected(new Set())
+    focusAfterBulk(plan.document.length > 0 ? 'document' : 'select')
+  }
+
+  // Löschen mit einer Rückfrage für alle, in einem Schritt (ein Eintrag im Verlauf, `POST /api/uploads/delete`)
+  async function deleteSelected() {
+    const files = plan.chosen.map((u) => u.file)
+    if (files.length === 0) return
+    const ok = await confirm({ ...deleteQuestion(files.length), confirmLabel: 'Löschen', danger: true })
+    if (!ok) return
+    setBulkBusy(true)
+    try {
+      const result = await api<DeleteResult>('/api/uploads/delete', { method: 'POST', body: JSON.stringify({ files }) })
+      for (const f of result.deleted) forgetKept(f)
+      setSelected(new Set())
+      setBulkNote('')
+      await reloadAll()
+      const nameOf = (f: string) => receiptName(stock.uploads.find((u) => u.file === f) ?? { file: f, originalName: '' })
+      toast(deleteResultText(result, nameOf), result.inUse.length > 0 || result.missing.length > 0 ? 'error' : undefined)
+      focusAfterBulk('select')
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
   // „Von Hand erfassen“ (#490 PR 3): ins Kostenformular mit dem Beleg (App.tsx). Ohne diesen Weg (Tests der Seite allein)
   // zu Zuordnen, Objekt und Jahr seiner Karte, wie vor PR 3. Ein Beleg, den die Ablage noch nicht kennt (eben gespeichert),
   // geht mit dem Namen aus der Warteschlange und dem gewählten Objekt und Jahr.
@@ -675,6 +778,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
     return (
       <ReceiptItem key={upload.file} card={card} renderThumb={renderThumb} jumped={highlighted === `f:${upload.file}`} hint={hints.get(upload.file)}
         place={properties.length > 1 && upload.propertyId === null ? 'ohne Objekt' : undefined}
+        selection={review ? undefined : { checked: chosen.has(upload.file), onToggle: () => choose(toggleFile(chosen, upload.file)) }}
         onDelete={() => void deleteFile(upload)} entryId={keptEntry?.id}>
         {/* Gespeichert, aber nicht ausgewertet (#487): der Grund und „Erneut versuchen“ an der Karte des Belegs */}
         {keptEntry?.failure && (
@@ -682,7 +786,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
             onRetry={() => { focusAfterRetry(keptEntry.id); retry(keptEntry.id) }} onOpenSettings={onOpenAiSettings} />
         )}
         <div className="receipt-inbox-controls">
-          <InboxPlacement upload={upload} properties={properties} yearOptions={yearOptions} hideYear={review !== null} onSave={(changes) => place(upload, changes)}>
+          <InboxPlacement upload={upload} properties={properties} yearOptions={yearOptions} hideYear={review !== null} onSave={(changes) => place(upload, changes)}
+            onDirty={review ? undefined : (dirty) => markUnsaved(upload.file, dirty)}>
             {(placement) => (
               <>
                 {candidatesFor(placement).length > 0 && (() => {
@@ -995,6 +1100,10 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
         </Group>
       )}
 
+      {shownBatch && (
+        <BatchNotice status={shownBatch} onCancel={() => { if (liveBatch) stopBatch(liveBatch) }} onClose={() => { setBatch(null); focusAfterBulk('select') }} />
+      )}
+
       {running.length > 0 && <Group id="laeuft" title="Wird ausgewertet">{running.map(renderEntry)}</Group>}
 
       {(entryCards.length > 0 || assessments.length > 0) && (
@@ -1016,7 +1125,15 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
             } : undefined} />
           })}
           {freeCards.length > 0 && (
-            <p className="muted">Gespeicherte Belege, die an keiner Kostenposition hängen. Erfassen Sie jeden von Hand, ordnen Sie ihn einer Position zu oder lassen Sie ihn per KI auswerten.</p>
+            <p className="muted">Gespeicherte Belege, die an keiner Kostenposition hängen. Erfassen Sie jeden von Hand, ordnen Sie ihn einer Position zu oder lassen Sie ihn per KI auswerten. Mehrere auf einmal: Wählen Sie sie aus, die Aktionen stehen dann in einer Leiste.</p>
+          )}
+          {freeCards.length > 0 && (
+            <SelectAllRow count={freeCards.length} state={selectionState(chosen, freeFileList)} selected={chosen.size} note={bulkNote}
+              onToggle={() => choose(toggleAll(chosen, freeFileList))} />
+          )}
+          {chosen.size > 0 && (
+            <BulkBar count={chosen.size} aiBlocked={mode === 'ohne'} busy={bulkBusy} onEvaluate={evaluateSelected} onDocument={documentSelected}
+              onDelete={() => void deleteSelected()} onClear={() => { choose(new Set()); focusAfterBulk('select') }} />
           )}
           {inboxShown.shown.length > 0 && <ul ref={inboxList} className="receipt-list">{inboxShown.shown.map((c) => renderInbox(c))}</ul>}
           {inboxShown.hidden > 0 && (

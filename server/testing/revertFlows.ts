@@ -764,6 +764,15 @@ export const STEPS: readonly Step[] = [
   },
   { name: 'Beleg im Posteingang ändern', routes: ['PUT /api/uploads/:file'], run: async (ctx) => { const f = pick(ctx.rng, ctx.uploads); if (f) await send(ctx.s, 'PUT', `/api/uploads/${f}`, { year: ctx.rng() < 0.5 ? 2024 : 2025 }) } },
   { name: 'Beleg löschen', routes: ['DELETE /api/uploads/:file'], run: async (ctx) => { const f = pick(ctx.rng, ctx.uploads); if (f) await send(ctx.s, 'DELETE', `/api/uploads/${f}`) } },
+  {
+    // #974: mehrere Belege in einem Schritt; ein Rücksprung muss alle zusammen zurückholen.
+    name: 'Mehrere Belege löschen', routes: ['POST /api/uploads/delete'],
+    run: async (ctx) => {
+      // Ohne Zufall: Ein weiterer Zug am Zufallsgenerator verschöbe alle folgenden Schritte der festen Startwerte.
+      const files = ctx.uploads.slice(-2)
+      if (files.length > 0) await send(ctx.s, 'POST', '/api/uploads/delete', { files })
+    },
+  },
 ]
 
 // Die Abrechnungen sprechen den Zeitraum mit seinem Schlüssel an (`2025-01`), nicht mit der Jahreszahl: Hat der Schritt
