@@ -11,7 +11,7 @@ import { eq } from 'drizzle-orm'
 import { applyMigrations, connect, loadMigrations, type Connection } from '../src/db/client.ts'
 import type { OpenedDatabase } from '../src/db/open.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
-import { createEntity, findEntity, PeriodError, TaxYearQuestion, updateEntity } from '../src/db/repository.ts'
+import { createEntity, findEntity, PeriodError, ServicePeriodQuestion, TaxYearQuestion, updateEntity } from '../src/db/repository.ts'
 import { periodChanges, properties } from '../src/db/schema.ts'
 import { formatDayRange, spansTwoYears } from '../../shared/period.ts'
 
@@ -159,8 +159,15 @@ test('Eine kalte Rechnung über zwei Zeiträume wird nicht als eine Position ang
     // Heizkosten werden nicht nach Tagen geteilt (G-C1); die Abrechnung warnt (Task 5).
     const heizung = await opened.write((db) => createEntity(db, 'costItems', 'b', item({ category: 'Heizung und Warmwasser', description: 'Wartung', serviceFrom: '2025-01-01', serviceTo: '2025-12-31' })))
     assert.equal(fieldOf(heizung, 'serviceTo'), '2025-12-31')
-    // Ein Leistungszeitraum ganz in einem anderen Zeitraum ist erlaubt (Abflussprinzip bleibt möglich); die Abrechnung warnt.
-    await opened.write((db) => createEntity(db, 'costItems', 'c', item({ serviceFrom: '2024-01-01', serviceTo: '2024-12-31' })))
+    // Ein Leistungszeitraum ganz in einem anderen Zeitraum bleibt erlaubt (Abflussprinzip bleibt möglich), seit #983 nach
+    // Rückfrage (`confirmServicePeriod`); die Abrechnung warnt weiter.
+    await assert.rejects(opened.write((db) => createEntity(db, 'costItems', 'c', item({ serviceFrom: '2024-01-01', serviceTo: '2024-12-31' }))),
+      (err: unknown) => err instanceof ServicePeriodQuestion && err.servicePeriod === '2024-01')
+    await opened.write((db) => createEntity(db, 'costItems', 'c', item({ serviceFrom: '2024-01-01', serviceTo: '2024-12-31', confirmServicePeriod: true })))
+    // Nicht umlagefähige Kosten verteilt die Abrechnung nicht; ihr Zeitraum fehlt keinem Mieter, also keine Rückfrage
+    // (#983, Durchsicht: eine Dachreparatur mit späterem Leistungszeitraum, api-schaeden.test.ts).
+    const repair = await opened.write((db) => createEntity(db, 'costItems', 'd', item({ category: 'Nicht umlagefähig', description: 'Dach', serviceFrom: '2024-03-01', serviceTo: '2024-03-31' })))
+    assert.equal(fieldOf(repair, 'serviceFrom'), '2024-03-01')
   })
 })
 

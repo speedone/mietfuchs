@@ -2471,6 +2471,10 @@ export const assessments = sqliteTable(
     // Der gewählte Abrechnungszeitraum (#208), aus dem gewählten Jahr gebildet, sobald es ein Objekt
     // gibt. Nur mit Objekt (G-B7): Ein Zeitraum ist nur am Objekt bestimmt.
     requestedPeriod: text('requested_period').$type<PeriodKey>(),
+    // Der Leistungszeitraum aus dem Beleg (#983), beide oder keiner; ohne Bedingung (sie bräuchte einen Neubau der
+    // Tabelle), geprüft beim Speichern (`serviceOfExtraction` in index.ts) und beim Lesen (`periodOfService`).
+    serviceFrom: text('service_from'),
+    serviceTo: text('service_to'),
     vendor: text('vendor'),
     invoiceDate: text('invoice_date'),
     totalGrossCents: integer('total_gross_cents'),

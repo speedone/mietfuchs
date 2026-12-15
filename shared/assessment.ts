@@ -3,7 +3,7 @@
 // client/src/costForm.ts); seit der Server die Auswertung speichert und ihre Vorschläge
 // mitliefert, braucht er dieselbe Antwort. Reine Logik ohne Netz und DOM.
 import type { BillingPeriod, CostItem, ExternalMeasure, Meter, PeriodKey, PeriodRules, PropertyKind, StoredAssessment, TrafficLight, Unit } from './types.ts'
-import { calendarContext, calendarPeriod, calendarYearPeriod, isCalendarRules, periodOfKey, periodsBetween, spansTwoYears, type PeriodContext, paymentYear } from './period.ts'
+import { calendarContext, calendarPeriod, calendarYearPeriod, isCalendarRules, periodOfKey, periodOfService, periodsBetween, spansTwoYears, type PeriodContext, paymentYear } from './period.ts'
 import { allocationOf, previousAllocation, type Allocation } from './allocation.ts'
 import { defaultKeyFor, isNotAllocable } from './categories.ts'
 import { sameCostCandidates } from './duplicates.ts'
@@ -192,9 +192,20 @@ export function periodForYear(rules: PeriodRules, year: number): BillingPeriod {
   return best ?? jahr
 }
 
-// Wohin eine Auswertung bucht: in den gewählten Zeitraum, wenn er das Jahr des Belegs berührt; sonst
-// in den des Jahres (`periodForYear`). Beim Kalenderobjekt ergibt das wie bisher das Jahr des Belegs.
-export function bookingPeriod(rules: PeriodRules, a: Pick<StoredAssessment, 'year' | 'requestedPeriod'>): BillingPeriod {
+// Der Zeitraum, in den der Leistungszeitraum einer Auswertung gehört (#983), oder null (siehe `bookingPeriod`).
+export function serviceHomeOfAssessment(rules: PeriodRules, a: Pick<StoredAssessment, 'year'> & Partial<Pick<StoredAssessment, 'serviceFrom' | 'serviceTo'>>): BillingPeriod | null {
+  return a.serviceFrom && Number(a.serviceFrom.slice(0, 4)) === a.year ? periodOfService(rules, a.serviceFrom, a.serviceTo) : null
+}
+
+// Wohin eine Auswertung bucht (#983): in den Zeitraum, in dem der Leistungszeitraum des Belegs ganz liegt
+// (`periodOfService`), gleich was gewählt ist; die Leistung gehört dorthin (Leistungsprinzip, serviceSplit.ts). Das gilt,
+// solange das Jahr der Auswertung das Jahr seines Beginns ist: Wer das Jahr von Hand ändert, hat der KI widersprochen.
+// Sonst, ohne Leistungszeitraum und bei einem über mehrere Zeiträume, wie vor #983: in den gewählten Zeitraum, wenn er
+// das Jahr des Belegs berührt, sonst in den des Jahres (`periodForYear`). Beim Kalenderobjekt ergibt das wie bisher das
+// Jahr des Belegs.
+export function bookingPeriod(rules: PeriodRules, a: Pick<StoredAssessment, 'year' | 'requestedPeriod'> & Partial<Pick<StoredAssessment, 'serviceFrom' | 'serviceTo'>>): BillingPeriod {
+  const home = serviceHomeOfAssessment(rules, a)
+  if (home !== null) return home
   const requested = a.requestedPeriod === null ? null : periodOfKey(rules, a.requestedPeriod)
   if (requested !== null && overlap(requested, calendarYearPeriod(a.year)) > 0) return requested
   return periodForYear(rules, a.year)

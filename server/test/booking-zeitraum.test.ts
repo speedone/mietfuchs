@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { eq } from 'drizzle-orm'
 import { bookingPeriod, bookingTaxYear, periodForYear } from '../../shared/assessment.ts'
-import { CALENDAR_RULES, periodKey } from '../../shared/period.ts'
+import { CALENDAR_RULES, periodKey, periodOfService } from '../../shared/period.ts'
 import type { CostItem, LineDecision, PeriodRules } from '../../shared/types.ts'
 import type { OpenedDatabase } from '../src/db/open.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
@@ -27,6 +27,31 @@ test('Zielzeitraum: Kalenderobjekt wie bisher, Mai bis April nach dem gewählten
   assert.equal(bookingPeriod(MAI, { year: 2025, requestedPeriod: periodKey('2024-05') }).key, '2024-05', 'der gewählte berührt 2025')
   assert.equal(bookingPeriod(MAI, { year: 2025, requestedPeriod: periodKey('2023-05') }).key, '2025-05', 'der gewählte berührt 2025 nicht')
   assert.equal(periodForYear({ startMonth: 9, changes: [] }, 2025).key, '2024-09', 'September bis August: Januar bis August 2025 überwiegt')
+})
+
+// #983: Der Leistungszeitraum des Belegs entscheidet, wenn er ganz in einem Zeitraum liegt; die Auswahl der Seitenleiste
+// und die größte Überschneidung des Jahres nur, wenn er fehlt, über mehrere reicht oder das Jahr von Hand geändert wurde.
+const RUMPF: PeriodRules = { startMonth: 8, changes: ['2027-01'] }
+
+test('Zielzeitraum (#983): nach dem Leistungszeitraum, auch gegen die Auswahl und die größte Überschneidung', () => {
+  const november = { year: 2026, serviceFrom: '2026-11-01', serviceTo: '2026-11-30' }
+  assert.equal(bookingPeriod(RUMPF, { ...november, requestedPeriod: periodKey('2025-08') }).key, '2026-08', 'gewählt war 2025/2026, die Leistung liegt im Rumpf')
+  assert.equal(bookingPeriod(RUMPF, { ...november, requestedPeriod: null }).key, '2026-08', 'ohne Wahl: nicht die größte Überschneidung des Jahres')
+  assert.equal(bookingPeriod(MAI, { year: 2025, serviceFrom: '2025-02-01', serviceTo: '2025-02-28', requestedPeriod: periodKey('2025-05') }).key, '2024-05')
+  // Ohne Leistungszeitraum, über zwei Zeiträume oder mit von Hand geändertem Jahr gilt die Regel von vorher.
+  assert.equal(bookingPeriod(RUMPF, { year: 2026, serviceFrom: null, serviceTo: null, requestedPeriod: periodKey('2025-08') }).key, '2025-08')
+  assert.equal(bookingPeriod(RUMPF, { year: 2026, serviceFrom: '2026-07-01', serviceTo: '2026-08-31', requestedPeriod: periodKey('2025-08') }).key, '2025-08', 'über zwei Zeiträume')
+  assert.equal(bookingPeriod(RUMPF, { year: 2025, serviceFrom: '2026-11-01', serviceTo: '2026-11-30', requestedPeriod: null }).key, periodForYear(RUMPF, 2025).key, 'Jahr von Hand auf 2025 gesetzt')
+  // Das Kalenderobjekt bucht wie bisher ins Jahr des Belegs.
+  assert.equal(bookingPeriod(CALENDAR_RULES, { year: 2026, serviceFrom: '2026-03-01', serviceTo: '2026-05-31', requestedPeriod: periodKey('2025-01') }).key, '2026-01')
+})
+
+test('Zeitraum eines Leistungszeitraums (#983): nur ein ganz enthaltener, sonst keiner', () => {
+  assert.equal(periodOfService(RUMPF, '2026-08-01', '2026-12-31')?.key, '2026-08')
+  assert.equal(periodOfService(RUMPF, '2026-07-31', '2026-08-01'), null, 'über die Grenze')
+  assert.equal(periodOfService(RUMPF, '2026-12-01', '2026-11-01'), null, 'Ende vor Beginn')
+  assert.equal(periodOfService(RUMPF, '2026-11-31', '2026-12-31'), null, 'kein gültiges Datum')
+  assert.equal(periodOfService(CALENDAR_RULES, '2025-01-01', '2025-12-31')?.key, '2025-01')
 })
 
 test('Jahr der Zahlung einer Buchung: aus dem Rechnungsdatum, nur bei einem Zeitraum über zwei Kalenderjahre', () => {

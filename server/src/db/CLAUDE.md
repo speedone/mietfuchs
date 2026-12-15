@@ -386,6 +386,11 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   das Repository schreibt sie getrimmt als eine Zeile (`nullableLine`, leer wird NULL), read.ts lässt NULL weg. Keine
   Bedingung, keine Datenanweisung. Journal (Beschriftung „Anschrift (Eingang)“), Rücksprung, Backup und Vorversion nehmen
   die Spalte mit; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht (`NOT_IN_DB_JSON`).
+- **Leistungszeitraum an der Auswertung** (#983, Schritt 0144): `assessments.service_from` und `service_to`, beide oder
+  keiner, ohne Bedingung (geprüft in `serviceOfExtraction` in index.ts und beim Lesen in `periodOfService`). Keine
+  Datenanweisung: ältere Auswertungen buchen wie vorher nach dem Jahr. Beim erneuten Auswerten zieht er mit dem Jahr, nur
+  solange keine Zeile gebucht ist. Journal, Rücksprung, Backup und Vorversion nehmen die Spalten mit; der eingefrorene
+  Eingang, der Validator und der Umstieg kennen sie nicht.
 - **Vorgaben der Anpassung der Vorauszahlung** (#947, Schritt 0142, [letters.ts](letters.ts)): zwei neue Tabellen,
   `letter_adjust_rules` (eine Zeile, `id = 1`) und `property_letter_adjust_rules` (je Objekt, CASCADE mit ihm), je mit
   `raise`, `lower`, `raise_min_cents`, `lower_min_cents`, `step_cents`; NULL je Spalte heißt „Ebene darüber“, ohne jede

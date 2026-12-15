@@ -860,3 +860,59 @@ test('Belegbuchung (#932): nicht umlagefähig mit gewählter Wohnung steht unter
     assert.deepEqual(byUnit.rows.filter((r) => r.totalCents !== 0).map((r) => [r.name, r.totalCents]), [['EG', 61240]])
   }, { invoices: RECHNUNGEN })
 })
+
+// #983: Ein Beleg mit Leistungszeitraum November 2026, das Objekt rechnet August bis Juli ab und ab Januar 2027 im
+// Kalenderjahr (Rumpf 01.08.–31.12.2026). Gewählt ist 2025/2026; gebucht wird in den Rumpf, nicht in den gewählten
+// Zeitraum und nicht in den mit der größten Überschneidung des Jahres.
+test('Belegbuchung (#983): bucht nach dem Leistungszeitraum in den Rumpf, gleich was gewählt ist', async () => {
+  await withOllama(async (s) => {
+    await inDatabase(s, async (db) => {
+      await db.update(propertiesTable).set({ periodStartMonth: 8 }).where(eq(propertiesTable.id, 'objekt-1'))
+      await db.insert(periodChangesTable).values([{ propertyId: 'objekt-1', fromMonth: '2027-01' }])
+    })
+    const a = assessmentOf(await evaluate(s, 'NOVEMBER', { propertyId: 'objekt-1', year: '2026', period: '2025-08' }))
+    assert.equal(a.targetPeriod, '2026-08', `Ziel ${a.targetLabel}`)
+    // Durchsicht: Das Jahr des Belegs ist das gewählte, nur der Zeitraum folgt dem Leistungszeitraum. Das ist kein
+    // „anderes Jahr“; die Zeile bleibt grün (sonst überginge „Alle grünen übernehmen“ jeden richtigen Beleg im Rumpf).
+    assert.deepEqual(a.lines.map((l) => l.suggestion?.level), ['gruen'], JSON.stringify(a.lines.map((l) => l.suggestion?.reasons)))
+    const decisions = grundsteuer(a)
+    const preview = await jsonOf<BookingPreview>(await postJson(s, `/api/assessments/${a.id}/plan`, { decisions }))
+    assert.equal((await postJson(s, `/api/assessments/${a.id}/book`, { decisions, token: preview.token })).status, 200)
+    const items = await s.api<CostItem[]>('/api/costItems?property=objekt-1')
+    assert.deepEqual(items.filter((i) => i.description.startsWith('Treppenhausreinigung')).map((i) => i.period), ['2026-08'])
+  }, { invoices: RECHNUNGEN })
+})
+
+// #983, Formular: Eine kalte Position, deren Leistungszeitraum ganz in einem anderen Zeitraum liegt, fragt nach
+// (409, `question: 'servicePeriod'`, mit dem Zeitraum, in den sie gehört); bestätigt bleibt sie, wo sie steht.
+test('Kosten (#983): Leistungszeitraum ganz in einem anderen Zeitraum fragt nach, bestätigt wird gespeichert', async () => {
+  const s = await startServer()
+  try {
+    await inDatabase(s, async (db) => {
+      await db.update(propertiesTable).set({ periodStartMonth: 8 }).where(eq(propertiesTable.id, 'objekt-1'))
+      await db.insert(periodChangesTable).values([{ propertyId: 'objekt-1', fromMonth: '2027-01' }])
+    })
+    const body = { period: '2025-08', category: 'Gebäudereinigung', description: 'Reinigung November', amountCents: 24000, key: 'area', serviceFrom: '2026-11-01', serviceTo: '2026-11-30', taxYear: 2026 }
+    const gefragt = await postJson(s, '/api/costItems', body)
+    assert.equal(gefragt.status, 409)
+    const antwort = await jsonOf<{ question?: string; servicePeriod?: string; error: string }>(gefragt)
+    assert.equal(antwort.question, 'servicePeriod')
+    assert.equal(antwort.servicePeriod, '2026-08')
+    assert.match(antwort.error, /01\.08\.–31\.12\.2026/)
+    assert.equal((await s.api<CostItem[]>('/api/costItems')).length, 0, 'nichts gespeichert')
+    // Im richtigen Zeitraum keine Rückfrage, ohne Jahr der Zahlung (der Rumpf liegt in einem Kalenderjahr).
+    const richtig = await s.api<CostItem>('/api/costItems', { method: 'POST', body: JSON.stringify({ ...body, period: '2026-08', taxYear: null }) })
+    assert.equal(richtig.period, '2026-08')
+    // Bestätigt bleibt sie im gewählten Zeitraum; die Abrechnung warnt weiter (`period.item-outside`).
+    const bewusst = await s.api<CostItem>('/api/costItems', { method: 'POST', body: JSON.stringify({ ...body, description: 'Nachberechnung', confirmServicePeriod: true }) })
+    assert.equal(bewusst.period, '2025-08')
+    // Ein unveränderter Leistungszeitraum fragt beim Bearbeiten nicht erneut.
+    const geaendert = await putJson(s, `/api/costItems/${bewusst.id}`, { amountCents: 25000 })
+    assert.equal(geaendert.status, 200, await geaendert.clone().text())
+    // Heizkosten teilt und verschiebt Mietfuchs nicht; dort warnt die Abrechnung (`period.heating-mismatch`).
+    const heizung = await postJson(s, '/api/costItems', { ...body, category: 'Heizung und Warmwasser', description: 'Gas November' })
+    assert.notEqual(heizung.status, 409, await heizung.clone().text())
+  } finally {
+    s.stop()
+  }
+})

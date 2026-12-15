@@ -333,6 +333,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0142_anpassung_vorgaben': '4b54a8c9e2c45b4c8730d84b3082f1ccea1ed04623f56ed57c50b14453d7fe5e',
   // Anschrift der Wohnung (#964): eine Spalte ohne Bedingung.
   '0143_anschrift_wohnung': '380d6f730f1eef7807cb0bddabbb8f677ed83272b90f5fa2dd3dfef3e40dff5e',
+  // Leistungszeitraum an der Auswertung (#983): zwei Spalten ohne Bedingung.
+  '0144_leistungszeitraum_auswertung': 'da137e9af58f9c64ad1bfa902ce9ffcd09b481188b51fb944ef9d8c4abb34f2d',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

@@ -2,9 +2,9 @@
 // Auswahllisten, Validierung und der Rumpf, der an die API geht. Diese Stelle bestimmt, was
 // tatsächlich gespeichert wird - sie ist in client/src/costForm.test.ts geprüft.
 import { smokeDetectorKind, smokeDetectorText } from '../../shared/smokeDetector.ts'
-import type { BillingPeriod, CostItem, CostKey, EquipmentKind, SelfSpanRange, SpreadYears, ExternalMeasure, HeatingEnergy, HeatingPart, HeatingTarget, HotWater, Meter, MeterRest, MeterRestKey, MeterRestTarget, MeterType, PeriodKey, PropertyKind, SplitPreviewPart, Tenancy, Unit } from './types'
+import type { BillingPeriod, CostItem, CostKey, EquipmentKind, SelfSpanRange, SpreadYears, ExternalMeasure, HeatingEnergy, HeatingPart, HeatingTarget, HotWater, Meter, MeterRest, MeterRestKey, MeterRestTarget, MeterType, PeriodKey, PeriodRules, PropertyKind, SplitPreviewPart, Tenancy, Unit } from './types'
 import { CATEGORIES, KEY_LABELS, METER_TYPE_LABELS, defaultKeyFor, isNotAllocable } from './types'
-import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_KEYS } from '../../shared/categories.ts'
+import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_KEYS, isReserveCategory } from '../../shared/categories.ts'
 import { STANDARD_ONLY, standardMisplaced } from '../../shared/meterRest.ts'
 import { BROAD_CATEGORIES, PARTICIPANT_KEYS as SHARED_PARTICIPANT_KEYS, allocationOf, comparablePrevious, previousAllocation, sameAllocation, type Allocation } from '../../shared/allocation.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
@@ -19,13 +19,13 @@ import { selfActive } from '../../shared/heatingPeriod.ts'
 import { rentedWithin, tenancyRentedWithin } from '../../shared/unitUsage.ts'
 import { COST_NOTE_MAX, CREDIT_WITH_AMOUNTS, NEGATIVE_AMOUNT, costItemBody, euro, type CostItemBody, inBasis, pct, showsTaxUnitField, taxUnitOf, type BuildResult, type CostItemDraft } from '../../shared/costItem.ts'
 import { etwByStatement, lastExternalBasis, type KeyContext } from '../../shared/assessment.ts'
-import { calendarContext, calendarPeriod, calendarYearPeriod, spansTwoYears } from '../../shared/period.ts'
+import { calendarContext, calendarPeriod, calendarYearPeriod, periodLabel, periodOfService, servicePeriodQuestion, spansTwoYears } from '../../shared/period.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { caretakerDays, isCaretakerTask } from '../../shared/caretaker.ts'
 import { allowsIncludesWater, COMBINED_LINE_RISK, INCLUDES_WATER_LABEL, waterTwiceText } from '../../shared/includesWater.ts'
 import { WATER_CATEGORY } from '../../shared/heatingModel.ts'
 import { enclosedWay } from '../../shared/co2Probe.ts'
-import { partShare } from '../../shared/splitPart.ts'
+import { isSplitPart, partShare } from '../../shared/splitPart.ts'
 // Seit der Belegbuchung (#170) in shared/, weil der Server dieselben Prüfungen und Vorschläge braucht.
 export { amountProblem, showsTaxUnitField, type BuildResult } from '../../shared/costItem.ts'
 import { amountProblem } from '../../shared/costItem.ts'
@@ -1726,4 +1726,30 @@ export function showsAmountsVat(t: Pick<Tenancy, 'id' | 'vat'>, form: Pick<ItemF
 export function amountsVatKeyHint(form: Pick<ItemForm, 'key' | 'tenancyAmountsVat'>): string | null {
   if (form.key !== 'amounts' || !Object.values(form.tenancyAmountsVat).some((v) => v.trim() !== '')) return null
   return 'Wählen Sie einen anderen Schlüssel, entfällt die eingetragene Umsatzsteuer je Mieter.'
+}
+
+// Der Leistungszeitraum liegt ganz in einem anderen Abrechnungszeitraum als dem gewählten (#983): Das Formular fragt vor dem
+// Speichern und bietet den anderen an (`home`), mit derselben Regel und demselben Satz wie der Server (`periodOfService`,
+// `servicePeriodQuestion`; dort 409 `question: 'servicePeriod'`). `moved` ist das Formular für den anderen Zeitraum: Das Jahr
+// der Zahlung fällt weg, wenn der andere in einem Kalenderjahr liegt und es dessen Jahr ist; reicht er über zwei, braucht er
+// eines, und ohne gibt es kein Verschieben (`null`), nur den Rat, ihn in der Seitenleiste zu wählen. Nicht gefragt wird bei
+// Heizkosten, nicht umlagefähigen Kosten und Rücklagen (die Abrechnung verteilt sie nicht), über mehrere Zeiträume (dafür gibt es „Aufteilen“), an einem Teil einer aufgeteilten Rechnung und wenn
+// Leistungszeitraum und Zeitraum einer gespeicherten Position bleiben.
+// `advice`: ohne Verschieben der Satz, wie die Position in den anderen Zeitraum kommt.
+export type ServiceHome = { home: BillingPeriod; message: string; moved: ItemForm | null; advice?: string }
+export function serviceHomeOf(form: ItemForm, chosen: BillingPeriod, rules: PeriodRules, stored: Pick<CostItem, 'category' | 'serviceFrom' | 'serviceTo' | 'period' | 'sourceId'> | null): ServiceHome | null {
+  if (form.category === HEATING_CATEGORY || isNotAllocable(form.category) || isReserveCategory(form.category) || form.serviceFrom === '' || form.serviceTo === '') return null
+  if (stored && (stored.sourceId !== undefined || isSplitPart(rules, stored))) return null
+  if (stored && stored.category !== HEATING_CATEGORY && stored.serviceFrom === form.serviceFrom && stored.serviceTo === form.serviceTo && stored.period === chosen.key) return null
+  const home = periodOfService(rules, form.serviceFrom, form.serviceTo)
+  if (home === null || home.key === chosen.key) return null
+  const message = servicePeriodQuestion(form.description.trim(), form.serviceFrom, form.serviceTo, home, chosen)
+  const homeYear = home.from.slice(0, 4)
+  const there = `Um sie dort zu speichern, wählen Sie ${periodLabel(home)} in der Seitenleiste`
+  // Einzelbeträge gelten Mietern des gewählten Zeitraums; verschoben fiele der eines Mieters, der dort nicht wohnt, still weg.
+  if (form.key === 'amounts' && Object.values(form.tenancyAmounts).some((v) => v.trim() !== '')) {
+    return { home, message, moved: null, advice: `${there} und tragen die Beträge je Mieter dort ein.` }
+  }
+  if (!spansTwoYears(home)) return { home, message, moved: { ...form, taxYear: form.taxYear === homeYear ? '' : form.taxYear } }
+  return form.taxYear === '' ? { home, message, moved: null, advice: `${there} und geben das Jahr der Zahlung an.` } : { home, message, moved: form }
 }

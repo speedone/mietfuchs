@@ -594,6 +594,9 @@ export type FakeModel = { name: string, size?: number, capabilities?: string[], 
 export type FakeInvoice = {
   vendor: string
   invoiceDate?: string
+  // Leistungszeitraum (#983), wie die KI ihn liest
+  periodStart?: string
+  periodEnd?: string
   totalGrossEur?: number
   positions: { description: string, category: string, amountEur: number | null, labor35aEur?: number | null }[]
 }
@@ -1124,6 +1127,8 @@ export const RECHNUNGEN: Record<string, FakeInvoice> = {
   GARTEN: { vendor: 'Gärtnerei Grün', invoiceDate: '2026-11-30', totalGrossEur: 1450, positions: [{ description: 'Gartenpflege Saison', category: 'Gartenpflege', amountEur: 1450, labor35aEur: null }] },
   // Rechnungsdatum im Februar, kein Leistungszeitraum: Das Jahr aus dem Beleg ist das Folgejahr der Leistung.
   VORJAHR: { vendor: 'Hausmeisterdienst Muster', invoiceDate: '2025-02-10', totalGrossEur: 300, positions: [{ description: 'Hausmeisterdienst', category: 'Hauswart', amountEur: 300 }] },
+  // Leistungszeitraum November 2026 (#983): gehört bei August bis Juli mit Rumpf ab August 2026 in den Rumpf.
+  NOVEMBER: { vendor: 'Reinigung Muster', invoiceDate: '2026-12-03', periodStart: '2026-11-01', periodEnd: '2026-11-30', totalGrossEur: 240, positions: [{ description: 'Treppenhausreinigung November', category: 'Gebäudereinigung', amountEur: 240 }] },
 }
 
 export type Evaluated = { file: string, assessment: AssessmentView | null }

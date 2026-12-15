@@ -11,7 +11,7 @@ import { calendarPeriod, periodContext, periodLabel, periodOfKey } from '../../s
 import { normalizedText, sameCostCandidates } from '../../shared/duplicates.ts'
 import { costItemBody, showsTaxUnitField, type CostItemDraft } from '../../shared/costItem.ts'
 import { isInvoicePart } from '../../shared/splitPart.ts'
-import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, informsOnly, invoiceSumCheck, scorePosition } from '../../shared/assessment.ts'
+import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, informsOnly, invoiceSumCheck, scorePosition, serviceHomeOfAssessment } from '../../shared/assessment.ts'
 
 // Eine Zeile, wie sie aus der KI kommt, noch ohne Nummer und ohne Buchung.
 export type NewLine = Pick<StoredAssessmentLine, 'description' | 'category' | 'categoryGuessed' | 'amountCents' | 'labor35aCents' | 'inputVatCents' | 'inputVatByRate'> & { laborGuessed?: boolean }
@@ -322,7 +322,10 @@ function suggestLine(line: StoredAssessmentLine, a: StoredAssessment, others: re
   // wie bisher.
   const requested = a.requestedPeriod === null ? null : periodOfKey(rules, a.requestedPeriod)
   const requestedYear = a.requestedYear
-  const otherYear = requested !== null ? requested.key !== target.key : requestedYear !== null && requestedYear !== a.year
+  // Folgt der Zeitraum dem Leistungszeitraum (#983) und ist das Jahr des Belegs das gewählte, ist es kein anderes Jahr: Im
+  // Rumpf 01.08.–31.12.2026 gewählt, bildet das Jahr 2026 sonst 2025/2026, und jeder richtige Beleg dort wäre gelb.
+  const byService = serviceHomeOfAssessment(rules, a) !== null && requestedYear === a.year
+  const otherYear = requested !== null ? requested.key !== target.key && !byService : requestedYear !== null && requestedYear !== a.year
   const built = costItemBody(lineDraft(fields, { vendor, invoiceFile: a.file, taxYear: bookingTaxYear(target, a) }, ctx.units), ctx.units, target.key)
   const problem = 'error' in built ? built.error : null
   let level = score.level

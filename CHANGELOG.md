@@ -6,6 +6,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Ein Beleg aus dem Eingang wird in den Abrechnungszeitraum gebucht, in dem seine Leistung erbracht wurde, auch bei einem
+  Rhythmus abweichend vom Kalenderjahr und bei einem Rumpfzeitraum. Vorher entschied nur das Jahr des Belegs, und eine
+  Rechnung für November 2026 landete etwa im Zeitraum 2025/2026 statt im Rumpf 01.08.–31.12.2026. Liegt der
+  Leistungszeitraum einer Kostenposition ganz in einem anderen Abrechnungszeitraum als dem gewählten, fragt Mietfuchs
+  vor dem Speichern und bietet den richtigen an. Auswertungen, die vor dem Update entstanden und noch nicht gebucht sind,
+  buchen wie bisher nach dem Jahr; bitte den Zeitraum dort vor dem Übernehmen prüfen
+  ([#983](https://github.com/speedone/mietfuchs/issues/983)).
+
 ## [0.24.0] – 2026-12-14
 
 ### Hinzugefügt
