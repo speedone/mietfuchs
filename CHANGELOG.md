@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+## [0.24.1] – 2026-12-15
+
 ### Behoben
 
 - Ein Beleg aus dem Eingang wird in den Abrechnungszeitraum gebucht, in dem seine Leistung erbracht wurde, auch bei einem
@@ -5328,7 +5330,8 @@ Verteilung nach Wohnfläche, Personenzahl, Wohneinheiten, Verbrauch oder Direktz
 druckfertige Abrechnung je Mieter, Mietkonto, Steuerübersicht für die Anlage V, optionale
 KI-Belegauswertung gegen eine lokale Ollama-Instanz, Backup und Wiederherstellung.
 
-[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.24.0...HEAD
+[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.24.1...HEAD
+[0.24.1]: https://github.com/speedone/mietfuchs/compare/v0.24.0...v0.24.1
 [0.24.0]: https://github.com/speedone/mietfuchs/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/speedone/mietfuchs/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/speedone/mietfuchs/compare/v0.21.0...v0.22.0
