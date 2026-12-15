@@ -14,6 +14,7 @@ import {
   EMPTY_ITEM_FORM,
   basisUnitsOf,
   buildCostItemBody,
+  serviceHomeOf,
   costKeyOptions,
   heatingTargetOptions,
   customSharesSumText,
@@ -681,11 +682,44 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
       formErrors.report(missing)
       return
     }
+    // #983: Liegt der Leistungszeitraum ganz in einem anderen Abrechnungszeitraum, fragt das Formular, bevor es baut: Wer
+    // verschiebt, speichert in den anderen (`target`), mit allem, was am Zeitraum hängt (Jahr der Zahlung, Mieter des
+    // Zeitraums); wer bleibt, bestätigt dem Server die Rückfrage (`confirmServicePeriod`).
+    const serviceHome = serviceHomeOf(form, period, view.rules, storedItem ?? null)
+    let target = period
+    let entry = form
+    let keepService = false
+    if (serviceHome) {
+      // Hauptknopf (und Fokus) ist der empfohlene Weg: verschieben, wenn es geht; sonst bleibt nur das Lassen.
+      const title = 'Anderer Abrechnungszeitraum?'
+      const keepLabel = `In ${periodLabel(period)} lassen`
+      if (serviceHome.moved) {
+        let keep = false
+        const move = await confirm({
+          title, message: serviceHome.message, confirmLabel: `In ${periodLabel(serviceHome.home)} speichern`,
+          alternativeLabel: keepLabel, onAlternative: () => { keep = true }, cancelLabel: 'Abbrechen',
+        })
+        if (move) {
+          target = serviceHome.home
+          entry = serviceHome.moved
+        } else if (!keep) return
+        else keepService = true
+      } else {
+        const keep = await confirm({
+          title,
+          message: `${serviceHome.message}${serviceHome.advice ? ` ${serviceHome.advice}` : ''}`,
+          confirmLabel: keepLabel, cancelLabel: 'Abbrechen',
+        })
+        if (!keep) return
+        keepService = true
+      }
+    }
+    const targetKey = target.key
     // Heizung PR 16: nach der Energie der Abrechnung (bei Contracting bezahlt in der Regel der Lieferant den Strom des Kessels).
-    const built = buildCostItemBody(form, units, period, tenancies, plantOfForm ? billingEnergy(plantOfForm) : undefined)
+    const built = buildCostItemBody(entry, units, target, tenancies, plantOfForm ? billingEnergy(plantOfForm) : undefined)
     // Die offene Warum-Frage und „Steht nicht im Mietvertrag von:“ ohne Häkchen (#258) stehen am Feld und in der
     // Sammelmeldung, alles andere als Satz.
-    const unticked = untickedChoices(form, whyChosen, units, tenancies, period)
+    const unticked = untickedChoices(entry, whyChosen, units, tenancies, target)
     if ('error' in built && !('problems' in built)) {
       setError(built.error)
       return
@@ -714,7 +748,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
       { ...built.body, ...('period' in heating ? { period: heating.period } : {}), taxYear: 'taxYear' in heating ? heating.taxYear ?? null : built.body.taxYear }, paidOnSpanOfForm)
     // #478 (E2): ebenso ein Jahr der Zahlung außerhalb der üblichen Spanne; beide Rückfragen in einer, bestätigt für beide.
     const taxYearQuestions = taxYearChange(editing ? items.find((i) => i.id === form.id) ?? null : null,
-      { period: 'period' in heating && heating.period ? heating.period : key, taxYear: 'taxYear' in heating ? heating.taxYear ?? null : built.body.taxYear }, paidOnSpanOfForm)
+      { period: 'period' in heating && heating.period ? heating.period : targetKey, taxYear: 'taxYear' in heating ? heating.taxYear ?? null : built.body.taxYear }, paidOnSpanOfForm)
     // #262 PR 3 (E-9): die Verteilung nach § 82b EStDV, dieselbe Rückfrage wie der Server (`spreadQuestions`), mit den
     // übrigen Teilen derselben Rechnung, an die er die Wahl mitschreibt. Seit #493 eine Rückfrage für alles (`joinQuestions`).
     const stored = editing ? items.find((i) => i.id === form.id) ?? null : null
@@ -723,7 +757,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
       .sort((a, b) => (a.period < b.period ? -1 : a.period > b.period ? 1 : 0))
       .map((i) => { const p = periodOfKey(view.rules, i.period); return p === null ? i.period : periodLabel(p) })
     const spreadQuestions = spreadChange(stored, {
-      period: 'period' in heating && heating.period ? heating.period : key, paidOn: built.body.paidOn,
+      period: 'period' in heating && heating.period ? heating.period : targetKey, paidOn: built.body.paidOn,
       taxYear: 'taxYear' in heating ? heating.taxYear ?? null : built.body.taxYear, spreadYears: built.body.spreadYears,
     }, otherParts, property?.spreadRestYear ?? null)
     const questions = joinQuestions(paidOnQuestions, taxYearQuestions, spreadQuestions)
@@ -736,7 +770,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
     }
     // Ein Dialog bestätigt alles, was er gezeigt hat (Kennzeichen des Servers: `paidOn`, `taxYear`, `spread`).
     const confirmed = { confirmPaidOn: true, confirmTaxYear: true, confirmSpread: true }
-    const bodyOf = (): string => JSON.stringify({ ...built.body, ...heating, ...(confirmPaidOn ? confirmed : {}), ...(editing ? ifUnchanged(seenItem.current) : {}) })
+    const bodyOf = (): string => JSON.stringify({ ...built.body, ...heating, ...(keepService ? { confirmServicePeriod: true } : {}), ...(confirmPaidOn ? confirmed : {}), ...(editing ? ifUnchanged(seenItem.current) : {}) })
     // Die Ablehnung des Servers im Fuß des Fensters; die Eingabe bleibt stehen. Kennt das Formular einen älteren Stand
     // oder ist die Position gelöscht, lädt die Liste dahinter neu, damit sie nach dem Schließen den Stand von jetzt zeigt.
     const refused = (e: unknown): void => {
@@ -752,6 +786,13 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
         await send(body)
         return true
       } catch (e) {
+        // #983, Durchsicht: Die Rückfrage zum Leistungszeitraum kommt, wenn das Formular nicht gefragt hat (Bestand oder
+        // Zeitraumregeln inzwischen geändert); bestätigt bleibt die Position im gewählten Zeitraum.
+        if (e instanceof ApiError && e.status === 409 && e.data.question === 'servicePeriod' && (JSON.parse(body) as { confirmServicePeriod?: boolean }).confirmServicePeriod !== true) {
+          const ok = await confirm({ title: 'Anderer Abrechnungszeitraum?', message: e.message, confirmLabel: 'So speichern', cancelLabel: 'Abbrechen' })
+          if (!ok) return false
+          return sendConfirmed(send, JSON.stringify({ ...JSON.parse(body), confirmServicePeriod: true }))
+        }
         if (!(e instanceof ApiError && e.status === 409 && (e.data.question === 'paidOn' || e.data.question === 'taxYear' || e.data.question === 'spread')) || confirmPaidOn) throw e
         const ok = await confirm({ title: titleOf(e.data.question === 'spread'), message: e.message, confirmLabel: 'So speichern', cancelLabel: 'Abbrechen' })
         if (!ok) return false
@@ -824,13 +865,13 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
     // Eine neue Position, für die dieselbe Rechnung schon erfasst sein könnte (shared/duplicates.ts):
     // nachfragen, wie im Eingang. Nur beim Neuanlegen; wer bearbeitet, meint diese.
     if (!editing) {
-      const same = sameCostOf(items, { category: form.category, description: form.description, vendor: form.vendor, amountCents: built.body.amountCents, key: built.body.key, directUnitId: built.body.directUnitId, heatingPart: built.body.heatingPart, invoiceDate: built.body.invoiceDate }, propertyId, key)
+      const same = sameCostOf(items, { category: form.category, description: form.description, vendor: form.vendor, amountCents: built.body.amountCents, key: built.body.key, directUnitId: built.body.directUnitId, heatingPart: built.body.heatingPart, invoiceDate: built.body.invoiceDate }, propertyId, targetKey)
       const first = same[0]
       if (first) {
         let instead = false
         const ok = await confirm({
           title: 'Dieselbe Rechnung?',
-          message: `Für ${label} ist ${same.map(candidateText).join(', ')} schon erfasst. Ist das dieselbe Rechnung? Dann bearbeiten Sie besser die vorhandene Position, sonst wird sie zweimal verteilt.`,
+          message: `Für ${periodLabel(target)} ist ${same.map(candidateText).join(', ')} schon erfasst. Ist das dieselbe Rechnung? Dann bearbeiten Sie besser die vorhandene Position, sonst wird sie zweimal verteilt.`,
           confirmLabel: 'Trotzdem anlegen',
           alternativeLabel: `Stattdessen „${first.description}“ bearbeiten`,
           onAlternative: () => { instead = true },
@@ -860,7 +901,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
     setForm(null)
     await load()
     // Aus dem Beleg angelegt, sagt es die Bestätigung oben (Durchsicht K6)
-    if (!noted) toast(editing ? `„${desc}“ gespeichert.` : `„${desc}“ angelegt.`)
+    if (!noted) toast(target.key !== period.key ? `„${desc}“ in ${periodLabel(target)} gespeichert.` : editing ? `„${desc}“ gespeichert.` : `„${desc}“ angelegt.`)
   }
 
   // Nach dem Speichern einer Position mit Beleg (#490 PR 3): das Rechnungsdatum am Beleg, wenn es sich geändert hat (ein

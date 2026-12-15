@@ -3,7 +3,7 @@
 // nicht sehen können: dass der angezeigte Wert eines Auswahlfelds und der gespeicherte Wert
 // übereinstimmen. Genau diese Lücke war Issue #6 - das Feld zeigte „Sonstig", gespeichert
 // wurde „Kaltwasser".
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Meter, Unit } from '../types'
 import { PeriodProvider } from '../period'
@@ -951,6 +951,35 @@ test('Jahr der Zahlung: Rückfrage des Servers, gespeichert mit Bestätigung', a
   expect(sent[1]?.body).toMatchObject({ taxYear: year + 3, confirmTaxYear: true })
 })
 
+// #983, Durchsicht: Fragt der Server nach dem Leistungszeitraum (409 `question: 'servicePeriod'`), obwohl das Formular
+// nicht gefragt hat (Bestand oder Zeitraumregeln inzwischen geändert), wird sie zur Rückfrage der Seite; bestätigt geht
+// derselbe Rumpf mit `confirmServicePeriod` noch einmal hinaus, statt mit einer Fehlermeldung zu enden.
+test('Leistungszeitraum: Rückfrage des Servers, gespeichert mit Bestätigung', async () => {
+  const year = new Date().getFullYear() - 1
+  costItems = [{ id: 'g1', propertyId: 'objekt-1', period: calendarPeriod(year), category: 'Gartenpflege', description: 'Gartenpflege', amountCents: 22766, key: 'area' }]
+  const question = `Der Leistungszeitraum liegt ganz im Abrechnungszeitraum ${year + 1}.`
+  const answer = (body: unknown, status: number) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    if (method !== 'GET') {
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+      sent.push({ url, method, body })
+      return body.confirmServicePeriod === true ? answer({ ok: true }, 200) : answer({ error: question, question: 'servicePeriod', servicePeriod: `${year + 1}-01` }, 409)
+    }
+    const path = url.split('?')[0]
+    return answer(path === '/api/costItems' ? costItems : path === '/api/properties' ? [{ id: 'objekt-1', name: 'Haus', kind: 'mfh', address: '' }] : [], 200)
+  })
+  render(<PeriodProvider><PropertyProvider><UIProvider><Kosten units={UNITS} settings={null} /></UIProvider></PropertyProvider></PeriodProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: 'Kostenposition bearbeiten' }))
+  fireEvent.change(await screen.findByLabelText(/Beschreibung/i), { target: { value: 'Gartenpflege Herbst' } })
+  fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ }))
+  const dialog = await screen.findByRole('alertdialog', { name: 'Anderer Abrechnungszeitraum?' })
+  expect(dialog.textContent).toContain(question)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'So speichern' }))
+  await waitFor(() => expect(sent).toHaveLength(2))
+  expect(sent[1]?.body).toMatchObject({ description: 'Gartenpflege Herbst', confirmServicePeriod: true })
+})
+
 // Durchsicht M2: Im Kostenformular erreicht Tab jedes Feld, auch hinter „Weitere Angaben“, und den Knopf
 // zum Anlegen. Ein eigener Tab-Ring sperrte die Tastatur vor dem geschlossenen <details> ein.
 test('Seitenfenster: Tab erreicht im Kostenformular Umlageschlüssel, Beleg, „Weitere Angaben“ und „Anlegen“', async () => {
@@ -1622,4 +1651,45 @@ test('Durchsicht #703, S1: gespeicherte Notiz über der Grenze, nur der Betrag g
   fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ }))
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(sent[0]?.body).toMatchObject({ amountCents: 50000, note: merged })
+})
+
+// #983: Liegt der Leistungszeitraum ganz in einem anderen Abrechnungszeitraum, fragt das Formular vor dem Speichern. „In …
+// speichern“ legt die Position dort an, „In … lassen“ schickt die Bestätigung für den Server mit (`confirmServicePeriod`).
+describe('Leistungszeitraum in einem anderen Abrechnungszeitraum (#983)', () => {
+  const fill = (year: number) => {
+    fireEvent.change(screen.getByLabelText(/Beschreibung/i), { target: { value: 'Reinigung März' } })
+    fireEvent.change(screen.getByLabelText(/Betrag/i), { target: { value: '240,00' } })
+    fireEvent.change(screen.getByLabelText(/Leistungszeitraum/), { target: { value: `${year + 1}-03-01` } })
+    fireEvent.change(screen.getByLabelText(/^bis$/), { target: { value: `${year + 1}-03-31` } })
+    fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/i }))
+  }
+  const posts = () => sent.filter((r) => r.method === 'POST' && r.url.startsWith('/api/costItems'))
+  test('„In … speichern“ legt die Position im Zeitraum des Leistungszeitraums an', async () => {
+    const year = new Date().getFullYear() - 1
+    vi.stubGlobal('fetch', splitFetch(year, '', 'split'))
+    await renderKosten()
+    fill(year)
+    const dialog = await screen.findByRole('alertdialog', { name: 'Anderer Abrechnungszeitraum?' })
+    expect(dialog.textContent).toContain(`liegt ganz im Abrechnungszeitraum ${year + 1}`)
+    // Der empfohlene Weg ist der Hauptknopf und hat den Fokus; ein Enter aus Gewohnheit lässt die Kosten nicht im falschen Zeitraum
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: `In ${year + 1} speichern` })))
+    expect(posts()).toHaveLength(0)
+    fireEvent.click(within(dialog).getByRole('button', { name: `In ${year + 1} speichern` }))
+    await waitFor(() => expect(posts()).toHaveLength(1))
+    expect(posts()[0]?.body).toMatchObject({ period: `${year + 1}-01`, serviceFrom: `${year + 1}-03-01` })
+    expect(posts()[0]?.body.confirmServicePeriod).toBeUndefined()
+  })
+  test('„In … lassen“ speichert im gewählten Zeitraum mit Bestätigung, „Abbrechen“ speichert nichts', async () => {
+    const year = new Date().getFullYear() - 1
+    vi.stubGlobal('fetch', splitFetch(year, '', 'split'))
+    await renderKosten()
+    fill(year)
+    fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Anderer Abrechnungszeitraum?' })).getByRole('button', { name: 'Abbrechen' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(posts()).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/i }))
+    fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Anderer Abrechnungszeitraum?' })).getByRole('button', { name: `In ${year} lassen` }))
+    await waitFor(() => expect(posts()).toHaveLength(1))
+    expect(posts()[0]?.body).toMatchObject({ period: `${year}-01`, confirmServicePeriod: true })
+  })
 })

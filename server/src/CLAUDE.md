@@ -984,8 +984,23 @@ Schlüssel** `PeriodKey` (`'JJJJ-MM'`, Monat des Beginns, Markentyp), kein Jahr:
   [periodForm.ts](../../client/src/periodForm.ts)), so passt ein Objektwechsel den Zeitraum von
   selbst an. Beim Kalenderobjekt heißt er „Abrechnungsjahr“ und die Routen bekommen die Jahreszahl;
   bei abweichendem Zeitraum haben Mietkonto und Steuer `CalendarYearSelect`.
-- **Belegbuchung** bucht in `bookingPeriod` (shared/assessment.ts): den gewählten Zeitraum, wenn er
-  das Jahr des Belegs berührt, sonst den mit der größten Überschneidung. Der Zeitraum einer
+- **Belegbuchung** bucht in `bookingPeriod` (shared/assessment.ts): liegt der Leistungszeitraum des Belegs
+  (`assessments.service_from`/`service_to`, Schritt 0144, aus `periodStart`/`periodEnd` der Auswertung, nur gültig und
+  geordnet) ganz in einem Zeitraum und beginnt im Jahr der Auswertung, diesen (#983, `periodOfService` in
+  shared/period.ts, die eine Stelle für „wohin gehört diese Leistung“); sonst wie vorher den gewählten Zeitraum, wenn er
+  das Jahr des Belegs berührt, sonst den mit der größten Überschneidung. Ein von Hand geändertes Jahr gewinnt. Die Ampel
+  wird nur gelb, wenn das Jahr des Belegs vom gewählten abweicht; folgt bloß der Zeitraum dem Leistungszeitraum
+  (`serviceHomeOfAssessment`), bleibt sie grün. Gebuchte
+  Positionen bekommen den Leistungszeitraum nicht mit (Vorschlag nach § 560 und Heizhinweise blieben sonst nicht gleich).
+  **Rückfrage beim Speichern** (`ServicePeriodQuestion` in repository.ts, 409 `question: 'servicePeriod'` mit
+  `servicePeriod`, bestätigt mit `confirmServicePeriod`): eine kalte Position, deren Leistungszeitraum ganz in einem
+  anderen Zeitraum liegt (erlaubt bleibt sie mit Bestätigung, Abflussprinzip); nicht bei Heizkosten, nicht umlagefähigen
+  Kosten und Rücklagen (die Abrechnung verteilt sie nicht), beim Aufteilen, beim Wechsel des Rhythmus, an Teilen einer aufgeteilten
+  Rechnung und wenn Leistungszeitraum und Zeitraum unverändert bleiben. Das Formular fragt vorher mit derselben Regel
+  (`serviceHomeOf` in client/src/costForm.ts) und bietet „In … speichern“ als Hauptknopf an; mit Einzelbeträgen je
+  Mieter oder ohne nötiges Jahr der Zahlung nur den Rat (`advice`), den anderen Zeitraum in der Seitenleiste zu wählen. Vorher meldete nur die Abrechnung
+  `period.item-outside`. Hat das Formular nicht gefragt (Bestand inzwischen geändert), wird die 409 zur Rückfrage der
+  Seite und geht bestätigt noch einmal hinaus (Kosten.tsx, `sendConfirmed`). Der Zeitraum einer
   Auswertung entsteht nach den Regeln des Objekts (`periodForYear`), nie als festes `JJJJ-01`
   (verwaister Schlüssel, und jedes spätere Backup ließe sich nicht wiederherstellen).
 

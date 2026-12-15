@@ -3260,6 +3260,10 @@ export type StoredAssessment = {
   // Der gewählte Abrechnungszeitraum (#208), aus `requestedYear` gebildet, sobald es ein Objekt gibt;
   // ohne Objekt `null`, denn ein Zeitraum ist nur am Objekt bestimmt (G-B7).
   requestedPeriod: PeriodKey | null
+  // Der Leistungszeitraum, den die KI oder die E-Rechnung (BT-73/74) aus dem Beleg gelesen hat (#983), beide oder
+  // keiner, je 'JJJJ-MM-TT'. Er entscheidet über den Zielzeitraum (`bookingPeriod`); vorher galt nur das Jahr.
+  serviceFrom: string | null
+  serviceTo: string | null
   vendor: string | null
   invoiceDate: string | null
   totalGrossCents: number | null

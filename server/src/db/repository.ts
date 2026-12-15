@@ -49,7 +49,7 @@ import type { BillingPeriod, CaretakerTaskSpan, CostItem, EquipmentKind, Externa
 import { usageChangesOf } from '../../../shared/unitUsage.ts'
 import { isUnitKind, kindChangesOf } from '../../../shared/unitKind.ts'
 import { hasKnownUnits, unitKey, unitLabel, unitProblem } from '../../../shared/meterUnits.ts'
-import { CALENDAR_RULES, calendarPeriod, paymentYear, formatDayRange, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodMonths, periodOfKey, periodsBetween, rulesOf, spansTwoYears, startYearOf } from '../../../shared/period.ts'
+import { CALENDAR_RULES, calendarPeriod, paymentYear, formatDayRange, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodMonths, periodOfKey, periodOfService, periodsBetween, servicePeriodQuestion, rulesOf, spansTwoYears, startYearOf } from '../../../shared/period.ts'
 import { heatingPeriodsEndingIn, isObjectPeriod, plantRules, plantSpan, servesUnit, spanOf } from '../../../shared/heatingPeriod.ts'
 import { HEATING_CATEGORY } from '../../../shared/heating.ts'
 import { allowsIncludesWater } from '../../../shared/includesWater.ts'
@@ -1235,6 +1235,18 @@ export class SpreadQuestion extends Error {
   status = 409
 }
 
+// Die Rückfrage zum Leistungszeitraum (#983): Er liegt ganz in einem anderen Abrechnungszeitraum als dem der Position,
+// gespeichert erst mit `confirmServicePeriod: true`. Die Route gibt sie als 409 mit `question: 'servicePeriod'` und dem
+// Zeitraum, in den die Leistung gehört (`servicePeriod`), weiter; der Satz kommt aus shared/period.ts.
+export class ServicePeriodQuestion extends Error {
+  status = 409
+  readonly servicePeriod: PeriodKey
+  constructor(message: string, servicePeriod: PeriodKey) {
+    super(message)
+    this.servicePeriod = servicePeriod
+  }
+}
+
 // Eine Ablehnung rund um die Heizanlage (Heizung PR 4): 400, wenn eine Angabe nicht passt oder eine
 // Funktion erst mit einer späteren Version kommt; 409, wenn sich der Bestand inzwischen geändert hat
 // oder ein abgeschlossener Zeitraum betroffen ist. Die Meldung ist für den Nutzer geschrieben; die
@@ -1878,6 +1890,7 @@ async function requireServiceAndTax(db: Executor, before: CostItem | null, after
   const period = periodOfKey(rules, after.period)
   // Einen Zeitraum, den es nicht gibt, hat `requirePeriods` schon abgelehnt.
   if (period === null) return []
+  requireServiceHome(before, after, rules, period, body, options)
   const asked = requireTaxYear(period, before, after, what, body, options)
   // Ein Teil einer aufgeteilten Rechnung wird nur berichtigt (Durchsicht von #226, C1): Mit einem
   // anderen Leistungszeitraum oder Zeitraum stimmte sein Anteil nicht mehr zum Schnitt nach Tagen,
@@ -1903,6 +1916,27 @@ async function requireServiceAndTax(db: Executor, before: CostItem | null, after
     )
   }
   return asked
+}
+
+// Eine kalte Position, deren Leistungszeitraum ganz in einem anderen Abrechnungszeitraum liegt als ihrem (#983): Rückfrage,
+// vor der Frage nach dem Jahr der Zahlung, denn ein anderer Zeitraum ändert sie. Vorher nahm das Speichern sie still an, und
+// erst die Abrechnung warnte (`period.item-outside`). Bestätigt bleibt sie stehen (etwa eine Nachberechnung, die bewusst im
+// laufenden Zeitraum verteilt wird); die Warnung der Abrechnung bleibt. Nicht gefragt wird bei Heizkosten (eigene Regeln,
+// `period.heating-mismatch`), bei nicht umlagefähigen Kosten und Rücklagen, beim Aufteilen und beim Wechsel des Rhythmus, und wenn Leistungszeitraum und Zeitraum
+// unverändert bleiben (eine bestehende Position lässt sich weiter berichtigen).
+function requireServiceHome(before: CostItem | null, after: CostItem, rules: PeriodRules, period: BillingPeriod, body: unknown, options: CostItemGuardOptions): void {
+  if (after.category === HEATING_CATEGORY || options.splitPart || options.periodChange || raw(body, 'confirmServicePeriod') === true) return
+  // Nicht umlagefähige Kosten und Rücklagen verteilt die Abrechnung nicht; ihr Zeitraum fehlt keinem Mieter.
+  if (isNotAllocable(after.category) || isReserveCategory(after.category)) return
+  const from = after.serviceFrom
+  const to = after.serviceTo
+  if (from === undefined || to === undefined) return
+  if (before !== null && before.category !== HEATING_CATEGORY && before.serviceFrom === from && before.serviceTo === to && before.period === after.period) return
+  // Ein Teil einer aufgeteilten Rechnung wird nur berichtigt; dazu sagt die Prüfung danach ihren eigenen Satz.
+  if (before !== null && (before.sourceId !== undefined || isSplitPart(rules, before))) return
+  const home = periodOfService(rules, from, to)
+  if (home === null || home.key === period.key) return
+  throw new ServicePeriodQuestion(servicePeriodQuestion(after.description, from, to, home, period), home.key)
 }
 
 // Ein Teil einer aufgeteilten Rechnung (#208): eine kalte Position, deren Leistungszeitraum mehr

@@ -128,6 +128,27 @@ export function periodsBetween(rules: PeriodRules, from: string, to: string): Bi
   return result
 }
 
+// Ein Tag als 'JJJJ-MM-TT', den es im Kalender gibt.
+const isCalendarDay = (value: unknown): value is string =>
+  typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
+
+// Der eine Abrechnungszeitraum, in dem ein Leistungszeitraum ganz liegt (#983); reicht er über mehrere, ist er kein
+// gültiges Datum oder endet er vor dem Beginn, keiner. **Die eine Stelle für die Frage „wohin gehört diese Leistung“**:
+// Belegbuchung (`bookingPeriod`), Speichern einer Position (repository.ts) und Formular fragen hier.
+export function periodOfService(rules: PeriodRules, from: string | null | undefined, to: string | null | undefined): BillingPeriod | null {
+  if (!isCalendarDay(from) || !isCalendarDay(to) || from > to) return null
+  const touched = periodsBetween(rules, from, to)
+  return touched.length === 1 ? touched[0] ?? null : null
+}
+
+// Die Rückfrage, wenn eine Position in einem Zeitraum stehen soll, ihr Leistungszeitraum aber ganz in einem anderen liegt
+// (#983). Ein Satz für Server (409 `question: 'servicePeriod'`) und Formular.
+export function servicePeriodQuestion(description: string, from: string, to: string, home: BillingPeriod, chosen: BillingPeriod): string {
+  return `Der Leistungszeitraum ${formatDayRange(from, to)} von „${description}“ liegt ganz im Abrechnungszeitraum ${periodLabel(home)}, ` +
+    `gespeichert werden soll die Position in ${periodLabel(chosen)}. Kosten gehören in den Zeitraum, in dem die Leistung erbracht wurde; ` +
+    `in ${periodLabel(chosen)} verteilt, fehlen sie in ${periodLabel(home)}.`
+}
+
 export function previousPeriod(rules: PeriodRules, period: BillingPeriod): BillingPeriod {
   const r = rhythmOf(rules)
   return periodAt(r, startOf(r, indexOfDate(period.key) - 1))

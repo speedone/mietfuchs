@@ -9,7 +9,11 @@ import { CATEGORIES } from './types'
 import { GEWERBE_ONLY_CATEGORY } from '../../shared/categories.ts'
 import { HEATING_PART_OPTIONS, deductionTaxYear, generalChoices, withGeneralChoice, deductionChoiceOf, deductionChoices, itemToForm as itemToFormOf, OPERATING_POWER_OPTIONS, showsDeductionLink, showsOperatingPower, withDeductionChoice, withOperatingPower, buildCostItemBody as buildBody } from './costForm'
 import type { CostItem as CostItemOf } from './types'
-import { calendarPeriod, calendarYearPeriod, periodKey } from '../../shared/period.ts'
+import { calendarPeriod, calendarYearPeriod, periodKey, periodOfKey } from '../../shared/period.ts'
+import { serviceHomeOf } from './costForm'
+import { HEATING_CATEGORY } from '../../shared/heating.ts'
+import type { BillingPeriod, PeriodRules } from '../../shared/types.ts'
+const periodOf = (rules: PeriodRules, key: string): BillingPeriod => periodOfKey(rules, periodKey(key)) ?? (() => { throw new Error(`kein Zeitraum ${key}`) })()
 import { COST_NOTE_MAX, euro } from '../../shared/costItem.ts'
 import type { CostKey, Meter, MeterRest, MeterType, SplitPreviewPart, Unit } from './types'
 import { KEY_LABELS, matchCategory } from './types'
@@ -2055,5 +2059,49 @@ describe('Notiz (#703)', () => {
     const merged = 'a'.repeat(3002)
     expect(costNoteProblems(merged, merged)).toEqual([])
     expect(costNoteProblems(`${merged}b`, merged)).toHaveLength(1)
+  })
+})
+
+// #983: Liegt der Leistungszeitraum ganz in einem anderen Abrechnungszeitraum, fragt das Formular vor dem Speichern und
+// bietet ihn an; dieselbe Regel wie der Server (`periodOfService`).
+describe('Leistungszeitraum in einem anderen Zeitraum (#983)', () => {
+  const rules = { startMonth: 8, changes: ['2027-01'] }
+  const chosen = periodOf(rules, '2025-08')
+  const form: ItemForm = { ...EMPTY_ITEM_FORM, category: 'Gebäudereinigung', description: 'Reinigung November', serviceFrom: '2026-11-01', serviceTo: '2026-11-30', taxYear: '2026' }
+  test('bietet den Rumpf an; das Jahr der Zahlung fällt dort weg, wenn es das Kalenderjahr des Rumpfs ist', () => {
+    const h = serviceHomeOf(form, chosen, rules, null)
+    expect(h?.home.key).toBe('2026-08')
+    expect(h?.message).toMatch(/liegt ganz im Abrechnungszeitraum 01\.08\.–31\.12\.2026/)
+    expect(h?.moved?.taxYear).toBe('')
+  })
+  test('fragt nicht im richtigen Zeitraum, ohne Leistungszeitraum, bei Heizkosten und nicht umlagefähigen Kosten, über zwei Zeiträume und unverändert', () => {
+    expect(serviceHomeOf(form, periodOf(rules, '2026-08'), rules, null)).toBeNull()
+    expect(serviceHomeOf({ ...form, serviceFrom: '', serviceTo: '' }, chosen, rules, null)).toBeNull()
+    expect(serviceHomeOf({ ...form, category: HEATING_CATEGORY }, chosen, rules, null)).toBeNull()
+    expect(serviceHomeOf({ ...form, category: 'Nicht umlagefähig' }, chosen, rules, null)).toBeNull()
+    expect(serviceHomeOf({ ...form, serviceFrom: '2026-07-01' }, chosen, rules, null)).toBeNull()
+    expect(serviceHomeOf(form, chosen, rules, { category: 'Gebäudereinigung', serviceFrom: '2026-11-01', serviceTo: '2026-11-30', period: periodKey('2025-08') })).toBeNull()
+    expect(serviceHomeOf(form, chosen, rules, { category: 'Gebäudereinigung', serviceFrom: '2026-11-01', serviceTo: '2026-11-30', period: periodKey('2025-08'), sourceId: 'q' })).toBeNull()
+  })
+  // Durchsicht: Ein alter Teil einer aufgeteilten Rechnung (vor #455, ohne Quelle) wechselt den Zeitraum nicht; der
+  // Server lehnt ihn ab (`isSplitPart` in requireServiceHome), das Formular fragt also nicht.
+  test('fragt nicht an einem alten Teil einer aufgeteilten Rechnung ohne Quelle', () => {
+    const legacyPart = { category: 'Gebäudereinigung', serviceFrom: '2026-06-01', serviceTo: '2026-11-30', period: periodKey('2025-08') }
+    expect(serviceHomeOf(form, chosen, rules, legacyPart)).toBeNull()
+  })
+  // Durchsicht: Einzelbeträge gehören zu den Mietern des gewählten Zeitraums; verschoben fiele der Betrag eines Mieters,
+  // der dort nicht wohnt, still weg und ginge an den Vermieter. Dann nur der Rat, im richtigen Zeitraum neu einzutragen.
+  test('mit Einzelbeträgen je Mieter kein Verschieben, sondern der Rat, sie im richtigen Zeitraum einzutragen', () => {
+    const h = serviceHomeOf({ ...form, key: 'amounts', tenancyAmounts: { t1: '120,00' } }, chosen, rules, null)
+    expect(h?.moved).toBeNull()
+    expect(h?.advice).toMatch(/Beträge je Mieter/)
+    expect(serviceHomeOf({ ...form, key: 'amounts', tenancyAmounts: { t1: ' ' } }, chosen, rules, null)?.moved).not.toBeNull()
+  })
+  test('in einen Zeitraum über zwei Kalenderjahre nur mit Jahr der Zahlung', () => {
+    const rumpf = periodOf(rules, '2026-08')
+    const back = { ...form, serviceFrom: '2026-02-01', serviceTo: '2026-02-28' }
+    expect(serviceHomeOf({ ...back, taxYear: '' }, rumpf, rules, null)?.moved).toBeNull()
+    expect(serviceHomeOf({ ...back, taxYear: '' }, rumpf, rules, null)?.advice).toMatch(/Jahr der Zahlung/)
+    expect(serviceHomeOf(back, rumpf, rules, null)?.moved?.taxYear).toBe('2026')
   })
 })
