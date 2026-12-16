@@ -126,13 +126,13 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
     onShowOwn()
     window.scrollTo(0, 0)
   }, [switchTo, announce, onShowOwn])
-  // Wie im Cockpit des Objekts: erst in den Zeitraum des Eintrags, dann an seine Stelle; hier zuvor in sein Objekt.
-  // Mietrückstände und Belege: in das Objekt, dann auf die Seite (#991, Schritt 6)
-  const goTo = useCallback(async (id: string, name: string, tab: NavTarget) => {
-    if (!(await switchTo(id, undefined))) return
+  // Mietrückstände und Belege: in das Objekt (und den Zeitraum), dann auf die Seite (#991, Schritt 6)
+  const goTo = useCallback(async (id: string, name: string, tab: NavTarget, periodKey?: string) => {
+    if (!(await switchTo(id, periodKey))) return
     announce(id, name)
     onNavigate(tab)
   }, [switchTo, announce, onNavigate])
+  // Wie im Cockpit des Objekts: erst in den Zeitraum des Eintrags, dann an seine Stelle; hier zuvor in sein Objekt.
   const follow = useCallback(async (row: OverviewUpcomingRow) => {
     if (!(await switchTo(row.propertyId, row.action.period))) return
     announce(row.propertyId, row.propertyName)
@@ -208,8 +208,8 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
       </Card>
 
       <AllUpcomingCard upcoming={upcoming} currentId={property?.id} onAction={(row) => void follow(row)} />
-      <ArrearsCard properties={properties} onGo={(id, name, tab) => void goTo(id, name, tab)} />
-      <InboxCard properties={properties} onGo={(id, name, tab) => void goTo(id, name, tab)} />
+      <ArrearsCard properties={properties} onGo={(id, name, tab, key) => void goTo(id, name, tab, key)} />
+      <InboxCard properties={properties} onGo={(id, name, tab, key) => void goTo(id, name, tab, key)} />
 
       {rows.length > 0 && rows.every((r) => r.error !== null) && (
         <NoticeBox level="error" action="Der Stand der Objekte ließ sich nicht laden." />

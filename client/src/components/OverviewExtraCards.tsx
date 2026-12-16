@@ -20,27 +20,40 @@ import { softBreak } from '../softBreak'
 import Card from './Card'
 import LoadGate from './LoadGate'
 import Table from './Table'
+import { NoticeBox } from './Notice'
+import { periodKeyOfYear } from '../belegeView'
 
-const nameOf = (p: Property): string => p.name || 'Ohne Namen'
+// Ein archiviertes Objekt steht wie in der Tabelle darüber mit „(archiviert)“ (Durchsicht Schritt 6)
+const nameOf = (p: Property): string => `${p.name || 'Ohne Namen'}${p.archivedOn ? ' (archiviert)' : ''}`
 
-// Ein Objekt wechseln und auf eine Seite springen; `false`, wenn der Wechsel abgelehnt wurde (offenes Formular).
-type Go = (propertyId: string, name: string, tab: NavTarget) => void
+// Ein Objekt (und auf Wunsch einen Zeitraum) wechseln und auf eine Seite springen.
+type Go = (propertyId: string, name: string, tab: NavTarget, periodKey?: string) => void
 
 export function ArrearsCard({ properties, onGo }: { properties: readonly Property[]; onGo: Go }) {
   const [rows, setRows] = useState<ArrearsRow[]>([])
+  // Objekte, deren Mietkonto sich nicht laden ließ (Durchsicht Schritt 6, S3): Die übrigen bleiben stehen.
+  const [failed, setFailed] = useState<string[]>([])
   const year = Number(localToday().slice(0, 4))
   const load = useCallback(async (signal: AbortSignal) => {
     const lists = await Promise.all(properties.map((p) =>
       api<RentLedger>(withProperty(`/api/rentledger/${year}`, p.id), { signal })
-        .then((l) => (l && Array.isArray(l.rows) && Array.isArray(l.carriedOnly) ? arrearsOf(p.id, nameOf(p), l) : []))))
+        .then((l) => (l && Array.isArray(l.rows) && Array.isArray(l.carriedOnly) ? arrearsOf(p.id, nameOf(p), l) : []))
+        .catch((e: unknown) => { if (signal.aborted) throw e; return nameOf(p) })))
     if (signal.aborted) return
-    setRows(lists.flat().sort((a, b) => b.cents - a.cents))
+    setRows(lists.flatMap((l) => (typeof l === 'string' ? [] : l)).sort((a, b) => b.cents - a.cents))
+    setFailed(lists.flatMap((l) => (typeof l === 'string' ? [l] : [])))
   }, [properties, year])
+  // Der Rückstand zählt bis heute; das Mietkonto steht nach dem Sprung deshalb im laufenden Jahr (Durchsicht Schritt 6, S1).
+  const go = (r: ArrearsRow) => {
+    const p = properties.find((x) => x.id === r.propertyId)
+    onGo(r.propertyId, r.propertyName, 'mietkonto', p ? periodKeyOfYear(rulesOf(p), year) : undefined)
+  }
   const { state, retry } = useLoad(load)
   return (
     <Card title="Mietrückstände">
       <LoadGate state={state} retry={retry} what="die Mietkonten">
-        <p className="muted">{arrearsTotalText(rows)} Gezählt ist, was heute fällig und noch offen ist, wie im Mietkonto.</p>
+        <p className="muted">{arrearsTotalText(rows)} Gezählt ist, was heute fällig und noch offen ist, wie im Mietkonto {year}.</p>
+        {failed.map((name) => <NoticeBox key={name} level="error" action={`Das Mietkonto von „${name}“ ließ sich nicht laden. Sein Rückstand fehlt hier.`} />)}
         {rows.length > 0 && (
           <Table className="stacked" aria-label="Mietrückstände">
             <thead>
@@ -56,7 +69,7 @@ export function ArrearsCard({ properties, onGo }: { properties: readonly Propert
                   <td data-label="Objekt">{softBreak(r.propertyName)}</td>
                   <td data-label="Rückstand" className="num">{fmtEuro(r.cents)}</td>
                   <td className="actions no-print">
-                    <button type="button" className="btn small secondary" onClick={() => onGo(r.propertyId, r.propertyName, 'mietkonto')}>
+                    <button type="button" className="btn small secondary" onClick={() => go(r)}>
                       Zum Mietkonto{' '}<span className="sr-only">{r.tenantName}, {r.propertyName}</span>
                     </button>
                   </td>
@@ -75,10 +88,14 @@ export function InboxCard({ properties, onGo }: { properties: readonly Property[
   const stock = useReceiptStock()
   const choice = usePeriodChoice()
   const [open, setOpen] = useState<AssessmentView[]>([])
+  const [openFailed, setOpenFailed] = useState<string[]>([])
   const load = useCallback(async (signal: AbortSignal) => {
-    const lists = await Promise.all(properties.map((p) => loadOpenAssessments(p.id, signal)))
+    const lists = await Promise.all(properties.map((p) => loadOpenAssessments(p.id, signal)
+      .then((l) => (Array.isArray(l) ? l : []))
+      .catch((e: unknown) => { if (signal.aborted) throw e; return nameOf(p) })))
     if (signal.aborted) return
-    setOpen(lists.flat())
+    setOpen(lists.flatMap((l) => (typeof l === 'string' ? [] : l)))
+    setOpenFailed(lists.flatMap((l) => (typeof l === 'string' ? [l] : [])))
   }, [properties])
   const { state, retry } = useLoad(load)
   const cards = useMemo(() => receiptCards(stock.uploads, stock.costItems), [stock.uploads, stock.costItems])
@@ -94,6 +111,7 @@ export function InboxCard({ properties, onGo }: { properties: readonly Property[
   return (
     <Card title="Belege im Eingang">
       <LoadGate state={state.phase === 'ready' ? stock.state : state} retry={state.phase === 'ready' ? stock.retry : retry} what="den Eingang aller Objekte">
+        {openFailed.map((name) => <NoticeBox key={name} level="error" action={`Die offenen Auswertungen von „${name}“ ließen sich nicht laden; die Zahl kann zu klein sein.`} />)}
         {lines.length === 0 ? <p className="muted">In keinem Objekt wartet ein Beleg im Eingang.</p> : (
           <ul className="list-none m-0 p-0" aria-label="Belege im Eingang je Objekt">
             {lines.map(({ property: p, line }) => (

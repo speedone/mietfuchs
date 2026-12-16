@@ -52,6 +52,7 @@ function serve(properties: Property[], upcoming: Record<string, UpcomingDeadline
     calls.push({ path, property: id })
     const p = properties.find((x) => x.id === id) ?? properties[0] ?? HAUS
     const own = extra(path, id)
+    if (own instanceof Response) return own
     if (own !== undefined) return json(own)
     if (path === '/api/properties') return json(properties)
     if (path.startsWith('/api/settlement/')) return json(settlementOf(p))
@@ -212,4 +213,47 @@ test('„Alle Objekte“: Mietrückstände und Belege im Eingang je Objekt, der 
   fireEvent.click(kaya.getByRole('button', { name: /^Zum Mietkonto/ }))
   await waitFor(() => expect(navigate.mock.calls.map((c) => c[0])).toContain('mietkonto'), SLOW)
   expect(localStorage.getItem('mietfuchs.property')).toBe('hof')
+})
+
+const ledgerOf = (rows: unknown[]) => ({ year: 2026, rows, settlementOnly: [], carriedOnly: [], totals: { sollYearCents: 0, paidYearCents: 0, settlementYearCents: 0, openCents: 0, notDemandableCents: 0 } })
+const kayaRow = { tenancyId: 't9', tenantName: 'Kaya', unitName: 'DG', months: [], sollYearCents: 0, paidYearCents: 0, settlementYearCents: 0,
+  balanceCents: 0, dueSollCents: 0, arrearsCents: 120000, notDemandableCents: 0, notDemandable: [], openMonths: 2, openingBalanceCents: 0, closingBalanceCents: 0 }
+
+// Durchsicht Schritt 6, S1: Der Rückstand zählt bis heute; das Mietkonto, in das der Knopf führt, steht deshalb im
+// laufenden Kalenderjahr, nicht im Jahr des gewählten Zeitraums.
+test('„Zum Mietkonto“ führt in das laufende Jahr, in dem der Rückstand gezählt ist', async () => {
+  localStorage.setItem('mietfuchs.cockpit.view', 'all')
+  serve([HAUS, HOF], {}, (path, property) => (path.startsWith('/api/rentledger/') ? ledgerOf(property === 'hof' ? [kayaRow] : []) : undefined))
+  page()
+  const arrears = await screen.findByRole('table', { name: 'Mietrückstände' }, SLOW)
+  fireEvent.click(within(arrears).getByRole('button', { name: /^Zum Mietkonto/ }))
+  const y = Number(today.slice(0, 4))
+  expect(await screen.findByRole('heading', { level: 1, name: `Cockpit · Abrechnung ${y}/${y + 1}` }, SLOW)).toBeTruthy()
+})
+
+// Durchsicht Schritt 6, S2: Der Wechsel des Reiters hängt die andere Ansicht ein; der Fokus bleibt auf dem gewählten Reiter.
+test('mit der Pfeiltaste in „Alle Objekte“ und zurück: der Fokus bleibt auf dem Reiter', async () => {
+  serve([HAUS, HOF])
+  page()
+  const own = await screen.findByRole('tab', { name: `Lindenweg 12 · ${viewOf(HAUS).label}` }, SLOW)
+  own.focus()
+  fireEvent.keyDown(own, { key: 'ArrowRight' })
+  const all = await screen.findByRole('tab', { name: 'Alle Objekte', selected: true }, SLOW)
+  await waitFor(() => expect(document.activeElement).toBe(all), SLOW)
+  fireEvent.keyDown(all, { key: 'ArrowLeft' })
+  await waitFor(() => expect(document.activeElement?.getAttribute('id')).toBe('cockpit-tab-own'), SLOW)
+})
+
+// Durchsicht Schritt 6, S3: Lässt sich das Mietkonto eines Objekts nicht laden, bleiben die übrigen stehen.
+test('Mietrückstände: ein Objekt nicht lesbar, die anderen bleiben mit Satz', async () => {
+  localStorage.setItem('mietfuchs.cockpit.view', 'all')
+  serve([HAUS, HOF], {}, (path, property) => {
+    if (!path.startsWith('/api/rentledger/')) return undefined
+    if (property === 'haus') return new Response(JSON.stringify({ error: 'Kaputt.' }), { status: 500, headers: { 'content-type': 'application/json' } })
+    return ledgerOf([kayaRow])
+  })
+  page()
+  const arrears = await screen.findByRole('table', { name: 'Mietrückstände' }, SLOW)
+  expect(within(arrears).getByText('Kaya')).toBeTruthy()
+  expect(screen.getByText(/Das Mietkonto von „Lindenweg 12“ ließ sich nicht laden/)).toBeTruthy()
 })
