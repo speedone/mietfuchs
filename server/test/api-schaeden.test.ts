@@ -34,7 +34,7 @@ test('Schäden: erfassen mit Voreinstellungen, ändern mit ifUnchanged, erledigt
     assert.equal(damage.doneOn, null)
     assert.equal(damage.unitId, unit.id)
     const [entry] = await journalOf(s, '?limit=1')
-    assert.match(entry?.title ?? '', /Schaden erfasst/)
+    assert.match(entry?.title ?? '', /Schaden angelegt/)
     assert.match(entry?.title ?? '', /Balkontür/)
 
     const changed = await put<Damage>(s, `/api/damages/${damage.id}`, { cause: 'wear', insurance: 'none', status: 'commissioned', ifUnchanged: damage })

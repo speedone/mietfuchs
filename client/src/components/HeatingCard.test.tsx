@@ -215,7 +215,7 @@ test('Zurück von „Nein“ auf „Ja“: erst eine Rückfrage, dass der eigene
   await waitFor(() => expect(screen.queryByRole('alertdialog', { name: 'Brennstoff doch weiter verheizen?' })).toBeNull())
   expect(sent).toHaveLength(0)
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Umstellen' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Weiter verheizen' }))
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(sent[0]?.body).toMatchObject({ takesOverStock: true })
 })
@@ -488,7 +488,7 @@ test('#720: nur eine Wohnung mit eigener Heizung: die Anlage behält die übrige
   const dialog = await screen.findByRole('alertdialog')
   expect(within(dialog).getByText('Wohnung aus der Heizanlage nehmen?')).toBeTruthy()
   expect(within(dialog).getByText(/OG hängt danach nicht mehr an der Heizanlage; für die übrigen Wohnungen bleibt sie bestehen\. Die laufenden Mietverhältnisse von Mieter B werden .* „Weitere Optionen: nur bestimmte Wohnungen beteiligen“/)).toBeTruthy()
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Umstellen' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Aus der Heizanlage nehmen' }))
   await waitFor(() => expect(sent).toHaveLength(2))
   expect(sent.map((s) => [s.method, s.url, s.body])).toEqual([
     ['PUT', '/api/heating-plants/hp1?property=objekt-1', { units: [{ unitId: 'eg', heatedAreaM2: null }] }],

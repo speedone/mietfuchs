@@ -40,7 +40,7 @@ test('Arbeiten: anlegen, ändern, löschen; eine Wartung mit Pflicht setzt die l
     assert.equal(after?.lastDoneOn, '2026-11-20', 'die Arbeit ist die letzte Prüfung')
     assert.ok(after?.nextDue && after.nextDue > '2027-01-01')
     const [entry] = await journalOf(s, '?limit=1')
-    assert.match(entry.title, /Arbeit eingetragen/)
+    assert.match(entry.title, /Arbeit angelegt/)
 
     // Ändern nach Anwesenheit des Schlüssels; mit `ifUnchanged` nur auf dem gesehenen Stand.
     const changed = await put<WorkEntry>(s, `/api/works/${work.id}`, { note: 'Alle drei geprüft', ifUnchanged: work })

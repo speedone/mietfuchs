@@ -273,7 +273,7 @@ test('Konten: Art, Satz zur Lückenlosigkeit, Import zurücknehmen und „nur f�
   await confirmDialog('Zurücknehmen')
   await waitFor(() => expect(sent.some((s) => s.method === 'DELETE' && s.url === '/api/bank/imports/i1')).toBe(true))
   fireEvent.click(screen.getByRole('button', { name: 'Nur für die Vermietung …' }))
-  const dialog = await confirmDialog('Umstellen')
+  const dialog = await confirmDialog('Nur für die Vermietung')
   expect(dialog.textContent).toMatch(/Ab jetzt wird jeder Umsatz dieses Kontos einzeln gespeichert, auch ein privater\./)
   await waitFor(() => expect(sent.find((s) => s.method === 'PUT' && s.url === '/api/bank/accounts/a1')?.body).toEqual({ kind: 'rental', confirm: true }))
 })

@@ -75,7 +75,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
     }
     try {
       const saved = await api<WorkEntry>(withProperty(path, propertyId), { method: creating ? 'POST' : 'PUT', body: JSON.stringify(creating ? result.body : { ...result.body, ...ifUnchanged(seen.current) }) })
-      toast(creating ? `${workKindLabel(result.body.kind)} eingetragen.` : `${workKindLabel(result.body.kind)} gespeichert.`)
+      toast(creating ? `${workKindLabel(result.body.kind)} ${preset?.done ? 'eingetragen' : 'angelegt'}.` : `${workKindLabel(result.body.kind)} gespeichert.`)
       return saved
     } catch (e) {
       errors.show(staleText(e, seen.current, WORK_STALE_FIELDS) ?? errorText(e))

@@ -110,7 +110,7 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
         {/* Drucken und das ZIP stehen oben rechts wie die Knöpfe jeder Seite (#991, ein Ort je Aktion); Jahr, Ansatz und der
             Haken für das ZIP bleiben in der Karte darunter. Gesperrt, solange Jahr und geladene Zahlen nicht zusammengehören
             (#758), sonst druckte der Knopf die Zahlen des alten Jahres unter der Überschrift des neuen. */}
-        <PageHeader context="calendar" title="Steuer (Anlage V)" subtitle={'Jahresübersicht für die Einkünfte aus Vermietung - Einnahmen, Werbungskosten und Überschuss. Als PDF speichern über „Drucken“.'}
+        <PageHeader context="calendar" title="Steuer (Anlage V)" subtitle={'Jahresübersicht für die Einkünfte aus Vermietung - Einnahmen, Werbungskosten und Überschuss. Als PDF speichern über „🖨 Drucken / PDF“.'}
           actions={!empty && (
             <>
               <button className="btn" onClick={print} disabled={!data || !isFresh(loadState) || data.year !== year}>🖨 Drucken / PDF</button>

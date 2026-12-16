@@ -124,7 +124,8 @@ export function useSwitchTo(): (propertyId: string | undefined, periodKey: strin
       const ok = await confirm({
         title: 'Ungespeicherte Änderungen verwerfen?',
         message: 'Sie haben ein Formular offen oder Eingaben noch nicht übernommen. Beim Wechsel wird das geschlossen, ohne zu speichern.',
-        confirmLabel: 'Wechseln',
+        // Wie in der Seitenleiste nennt die Bestätigung das Ziel (elfte Durchsicht, #991)
+        confirmLabel: otherProperty ? 'Objekt wechseln' : 'Zeitraum wechseln',
         cancelLabel: 'Abbrechen',
         danger: true,
       })

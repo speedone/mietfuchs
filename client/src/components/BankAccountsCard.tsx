@@ -105,7 +105,7 @@ export default function BankAccountsCard({ accounts, onChanged }: { accounts: re
           {a.kind === 'mixed' && (
             <div>
               <button type="button" className="btn secondary" onClick={() => void (async () => {
-                const ok = await confirm({ title: 'Konto nur für die Vermietung?', message: RENTAL_QUESTION, confirmLabel: 'Umstellen' })
+                const ok = await confirm({ title: 'Konto nur für die Vermietung?', message: RENTAL_QUESTION, confirmLabel: 'Nur für die Vermietung' })
                 if (ok) await run(() => api(`/api/bank/accounts/${a.id}`, { method: 'PUT', body: JSON.stringify({ kind: 'rental', confirm: true }) }), 'Das Konto gilt jetzt als Konto nur für die Vermietung.')
               })()}>Nur für die Vermietung …</button>
             </div>

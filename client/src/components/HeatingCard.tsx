@@ -231,7 +231,7 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
         : {
             title: unitNames.length === 1 ? 'Wohnung aus der Heizanlage nehmen?' : 'Wohnungen aus der Heizanlage nehmen?',
             message: `${selfSupplyReduceNote(unitNames)}${tenancyNote} ${SELF_SUPPLY_REDUCE_ITEMS}`,
-            confirmLabel: 'Umstellen',
+            confirmLabel: 'Aus der Heizanlage nehmen',
           })
       if (!ok) return true
       let notice: string | null = null
@@ -303,7 +303,7 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
     }
     const back = editingId !== null && takesOverBack(plants.find((p) => p.id === editingId), form)
     if (back) {
-      const ok = await confirm({ title: 'Brennstoff doch weiter verheizen?', message: TAKES_OVER_BACK, confirmLabel: 'Umstellen' })
+      const ok = await confirm({ title: 'Brennstoff doch weiter verheizen?', message: TAKES_OVER_BACK, confirmLabel: 'Weiter verheizen' })
       if (!ok) return
     }
     // „Ich selbst“ (Heizung PR 10): Die Art stellt nur Schritt 7 um; beim Ändern schickt die Karte sie nicht
@@ -320,8 +320,9 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
           if (!(e instanceof ApiError && e.status === 409 && Array.isArray(e.data.items))) throw e
           const ok = await confirm({
             title: 'Positionen nach Wohnfläche verteilen?',
+            // Elfte Durchsicht (#991): Die Bestätigung spricht das Verb ihrer Frage
             message: `${errorText(e)} Ohne eigene Heizkostenabrechnung verteilt Mietfuchs diese Positionen nach Wohnfläche; den Schlüssel ändern Sie danach auf der Seite Kosten.`,
-            confirmLabel: 'Umstellen',
+            confirmLabel: 'Nach Wohnfläche verteilen',
           })
           if (!ok) return
           saved = await api<HeatingPlant>(withProperty(`/api/heating-plants/${editingId}`, propertyId), { method: 'PUT', body: JSON.stringify({ ...body, convertItems: 'area' }) })

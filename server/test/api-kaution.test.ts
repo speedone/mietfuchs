@@ -730,7 +730,7 @@ test('Freigabe der Kaution: Vermerk legt das Schreiben als Dokument ab, nur bei 
   assert.equal(doc.file, null)
   assert.ok(doc.serial, 'mit Nummer')
   assert.match(doc.generatedRef ?? '', /^schreiben:.*#kaution$/)
-  assert.match((await newest(s)).title, /^Schreiben zur Freigabe der Kaution vermerkt/)
+  assert.match((await newest(s)).title, /^Schreiben zur Freigabe der Kaution als versendet markiert/)
 
   await put({ depositForm: 'guarantee', depositHoldCents: 30000, depositHoldNote: 'Nebenkosten 2025' })
   assert.equal((await release()).status, 201)

@@ -179,7 +179,7 @@ test('Mieterhöhung, Versand: neu gerechnet und eingefroren; zu früh gesperrt; 
     assert.equal(sent.basis.sentPlan?.receivedOn, TODAY)
     assert.deepEqual(await c.rents(), [{ from: '2020-01', monthlyCents: 50000 }], 'Vergleichsmiete: erst die Zustimmung schreibt')
     const [top] = await journalOf(c.s, '?limit=1')
-    assert.equal(top?.title.startsWith('Mieterhöhung als versendet gespeichert'), true, top?.title)
+    assert.equal(top?.title.startsWith('Mieterhöhung als versendet markiert'), true, top?.title)
     // Schweigen ist keine Zustimmung: Es bleibt versandt.
     assert.equal((await c.one()).status, 'sent')
     // Ein zweites Mal: nicht mehr Entwurf.

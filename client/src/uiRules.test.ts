@@ -1740,6 +1740,8 @@ test('Wechsel mit offenem Formular fragt überall gleich und als Gefahr (#991)',
       if (/title:\s*'[^']*verwerfen\?'/.test(call) && /Wechsel/.test(call)) {
         if (!call.includes("title: 'Ungespeicherte Änderungen verwerfen?'")) problems.push(`${file}: anderer Titel`)
         if (!/danger:\s*true/.test(call)) problems.push(`${file}: ohne danger`)
+        // Elfte Durchsicht: Die Bestätigung nennt, wohin gewechselt wird, wie in der Seitenleiste
+        if (/confirmLabel:\s*'Wechseln'/.test(call)) problems.push(`${file}: „Wechseln“ ohne Ziel`)
       }
     }
   }
