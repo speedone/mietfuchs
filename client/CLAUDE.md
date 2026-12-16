@@ -56,6 +56,17 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Formular fragt er „Ungespeicherte Änderungen verwerfen?“. Navigation nur aus
   [src/nav.ts](src/nav.ts) (`Tab`, `NAV`, `BOTTOM_TABS`; S22). Nach dem Wechsel in ein Objekt ohne
   Wohnungen steht „Zurück zu …“.
+- **Reiter innerhalb einer Seite nur über den Baustein** [Tabs.tsx](src/components/Tabs.tsx) (#991, Konzept
+  docs/superpowers/specs/2026-12-16-navigation-reiter-texte-design.md; Wächter S35): `Tabs` (W3C-Muster, wandernder
+  `tabIndex`, Pfeiltasten, Pos1, Ende aus [tabs.ts](src/tabs.ts), Zahl `count` und Punkt `attention` mit Text für
+  Vorleser), `TabPanel` (erst beim ersten Öffnen eingehängt, dann nur verborgen, damit Entwürfe den Wechsel überleben;
+  `keepMounted` hängt sofort ein) und `useStoredTab` (Wahl je Sitzung, frühere Kennungen über `migrate`). Ein Sprung
+  nennt den Reiter als `seite:reiter` (`navigate('wartung:geraete')`): Die Reiter, in die gesprungen werden kann, stehen
+  in `PAGE_VIEWS` (nav.ts, mit Beschriftung; nav.ts importiert zur Laufzeit nichts aus dem Client, weil
+  scripts/browser-check.mjs es mit Node lädt), App.tsx setzt einen `ViewJump` ([viewJump.tsx](src/viewJump.tsx)), und
+  `useStoredTab(…, { page })` wählt ihn, auch bei offener Seite. `unterlagen:ordner` bleibt die Ansicht „Nach Kostenart“
+  (`categoryJump`). Ein Schritt einer Anleitung nennt den Reiter mit `view` (shared/guides.ts); Knopf „Zu Seite · Reiter
+  →“ (`guideStepLabel`), Ziel `guideStepTarget`. S36 prüft jedes Ziel aus Anleitungen, `RENAMED` und `PAGE_VIEWS`.
 - **Eine Warteschlange der KI-Auswertung für die App** (#490, [evaluationQueue.ts](src/evaluationQueue.ts)):
   `EvaluationQueueProvider` liegt in App.tsx außerhalb des Fragment-Schlüssels, eine Auswertung überlebt also Seiten-,
   Objekt- und Zeitraumwechsel. Jeder Eintrag trägt Objekt, Jahr und Zeitraum des Hochladens und, sobald bekannt, den
@@ -227,8 +238,8 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   `dutiesOf` ohne Antwort rechnet. „Zuständig“ nennt die Vorgabe nur einmal (`responsibleOptions`). Alle Auswahlfelder
   speisen sich aus Optionen, die den gespeicherten Wert enthalten (Wartung.test.tsx prüft es).
   **Drei Reiter** (Entwurf 2026-12-05 9.1, [maintenanceView.ts](src/maintenanceView.ts)): „Anstehend“ (Voreinstellung),
-  „Geräte“ (die Karten je Bereich oben), „Erledigt & Schäden“; alle eingehängt, Pfeiltasten, Wahl je Sitzung
-  (`mietfuchs.wartung.reiter`). Alte Kennungen leiten über `maintenanceTabFor` weiter (pruefungen → anstehend, ausstattung →
+  „Geräte“ (die Karten je Bereich oben), „Erledigt & Schäden“; über den Baustein Tabs mit `keepMounted` (alle
+  eingehängt), Wahl je Sitzung (`mietfuchs.wartung.reiter`), Sprung `wartung:<Reiter>`. Alte Kennungen leiten über `maintenanceTabFor` weiter (pruefungen → anstehend, ausstattung →
   geraete, arbeiten und schaeden → erledigt, kosten → Karte im Kostenvergleich). **Steckbrief je Wohnung** (9.4,
   [unitProfile.ts](src/unitProfile.ts), [UnitProfile.tsx](src/components/UnitProfile.tsx)): in der Karte jeder Wohnung
   „Steckbrief: <Wohnung>“ (`DisclosureButton`, kein Seitenfenster: nur Anzeige) mit Ausstattung samt Stückzahl, als

@@ -5,7 +5,8 @@
 import { Scanner } from '@tailwindcss/oxide'
 import { compile } from 'tailwindcss'
 import { describe, expect, test } from 'vitest'
-import { NAV } from './nav'
+import { NAV, PAGE_VIEWS, RENAMED, guideStepTarget, splitTarget } from './nav'
+import { GUIDES } from '../../shared/guides.ts'
 import { createButtonLabel } from './propertyView'
 
 const sources = import.meta.glob<string>(['./**/*.tsx', '!./**/*.test.tsx', '!./testing/**'], {
@@ -1312,6 +1313,32 @@ test('S34: was unten angeheftet ist, hält seine Höhe im scroll-padding frei', 
     expect(twCss, `${name}: keine Regel html:has(.${name}) mit scroll-padding-bottom`).toMatch(rule)
   }
   expect(sources['./components/GuideThread.tsx'] ?? '').toMatch(/ResizeObserver[\s\S]*--thread-h/)
+})
+
+// S35 (#991): Reiter gibt es nur über den Baustein components/Tabs.tsx (Tastatur, wandernder tabIndex, gemerkte Wahl,
+// Sprung `seite:reiter`). Eine eigene Reiterleiste liefe auseinander, wie es vor dem Baustein die der Wartung tat.
+const tablist = /role=["{']*tablist/
+test('S35: Reiter nur über den Baustein', () => {
+  // Probe des Prüfers: Er findet die Leiste im Baustein selbst
+  expect(tablist.test(sources['./components/Tabs.tsx'] ?? '')).toBe(true)
+  expect(tablist.test('<div role="tablist">')).toBe(true)
+  expect(tablist.test("role={'tablist'}")).toBe(true)
+  expect(files.filter((file) => file !== './components/Tabs.tsx' && tablist.test(sources[file] ?? ''))).toEqual([])
+})
+
+// S36 (#991): Jedes Ziel ist gültig, das in einer Anleitung, einer früheren Kennung oder einem Reiter steht; splitTarget
+// würfe sonst erst beim Klick.
+test('S36: Jedes Ziel ist gültig', () => {
+  const steps = Object.entries(GUIDES).flatMap(([gid, g]) => g.steps.map((s, i) => ({ id: `${gid}#${i}`, s })))
+  expect(steps.some(({ s }) => s.view !== undefined)).toBe(true)
+  for (const { id, s } of steps) expect(() => guideStepTarget(s), id).not.toThrow()
+  for (const [from, to] of Object.entries(RENAMED)) {
+    expect(() => splitTarget(to), from).not.toThrow()
+    expect(() => splitTarget(from), from).not.toThrow()
+  }
+  for (const [page, views] of Object.entries(PAGE_VIEWS)) {
+    for (const view of Object.keys(views)) expect(splitTarget(`${page}:${view}`)).toEqual({ tab: page, view })
+  }
 })
 
 // Das Lexikon der Hilfe (#488, Teil 3): schmal steht Liste oder Begriff (`data-pane`), breit beide nebeneinander.

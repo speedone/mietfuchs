@@ -6,6 +6,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- Ein Schritt einer Anleitung, der in einem Reiter liegt, führt direkt dorthin, und sein Knopf nennt ihn („Zu
+  Ausstattung & Wartung · Geräte →“). Die Reiterleiste von „Ausstattung & Wartung“ rollt auf schmalen Bildschirmen
+  seitlich, statt umzubrechen ([#991](https://github.com/speedone/mietfuchs/issues/991)).
+
 ## [0.24.1] – 2026-12-15
 
 ### Behoben
