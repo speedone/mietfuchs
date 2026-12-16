@@ -108,6 +108,7 @@ test('Zahlung: wer die Rückfrage ablehnt, bleibt im Objekt des Dialogs', async 
 })
 
 test('Wohnung: in B angefangen, nach dem Wechsel zu A wird sie nicht in A angelegt', async () => {
+  sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'wohnungen')
   localStorage.setItem('mietfuchs.property', 'objekt-2')
   render(<App />)
   fireEvent.click(await screen.findByRole('button', { name: /Stammdaten/ }))
@@ -154,6 +155,7 @@ test('Esc in der Rückfrage bricht nur den Wechsel ab, der Dialog darunter bleib
 })
 
 test('Objektkarte: eine ungespeicherte Änderung im Seitenfenster zählt als offenes Formular', async () => {
+  sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'objekt')
   render(<App />)
   fireEvent.click(await screen.findByRole('button', { name: /Stammdaten/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten (Objekt)' }))

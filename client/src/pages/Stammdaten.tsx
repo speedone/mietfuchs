@@ -30,7 +30,7 @@ import Field from '../components/Field'
 import { useFormError } from '../components/ErrorSummary'
 import { ibanForSave, ibanToInput, storedIbanInvalid } from '../ibanField'
 import { IBAN_LABELS, normalizeIban } from '../../../shared/iban.ts'
-import { asksHeatingModel, noHeatingNote, COST_MODEL_LABELS, HEATING_MODEL_LABELS, selfSupplyKindOptions, selfSupplyTenancyHint, tenancyUnitWord, depositLimitHint, unitKindAtStart, parkingKindLeft, buildPersonHistory, costModelBadge, costModelBody, buildSchedule, defaultTenancyUnitId, EMPTY_RENT_DUE, overlapQuestion, partialMonthNote, prepaymentColumn, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, documentsOnDelete, tenancyCostLinks, tenancyDeleteMessage, tenancyRequired, personsRequired, PERSONS_OPTIONAL_HINT, type RentDueChoice, type RentDueForm, type ScheduleKind, type TenancyField, scheduleField, scheduleLabel, scheduleMonthText, showsFlatRates, startsSchedule, buildCaretakerTasks, type CaretakerTaskRow } from '../tenancyModel'
+import { asksHeatingModel, noHeatingNote, COST_MODEL_LABELS, HEATING_MODEL_LABELS, selfSupplyKindOptions, selfSupplyTenancyHint, tenancyUnitWord, depositLimitHint, unitKindAtStart, parkingKindLeft, buildPersonHistory, costModelBadge, costModelBody, buildSchedule, defaultTenancyUnitId, EMPTY_RENT_DUE, overlapQuestion, partialMonthNote, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, documentsOnDelete, tenancyCostLinks, tenancyDeleteMessage, tenancyRequired, personsRequired, PERSONS_OPTIONAL_HINT, type RentDueChoice, type RentDueForm, type ScheduleKind, type TenancyField, scheduleField, scheduleLabel, scheduleMonthText, showsFlatRates, startsSchedule, buildCaretakerTasks, type CaretakerTaskRow } from '../tenancyModel'
 import { useOpenForm, useProperty, withProperty } from '../property'
 import { buildTenantChange, contactForm, defaultStart, EMPTY_NEW_TENANT, INTERIM_FEE_HINT, INTERIM_GAP_OPTIONS, parseMeterValue, successorHeatingNote, tenantChangeProblems, tenantChangeTexts, tenantChangeReadingQuestion, type ContactForm, type NewTenantForm, type TenantChangeField } from '../tenantChange'
 import { DEADLINE_SENTENCE, ownAddressWarning } from '../landlord'
@@ -65,6 +65,11 @@ import { tenancyStamp } from '../../../shared/tenancyStamp.ts'
 import { ifUnchanged, isStale, staleText, useSeenRecord, type StaleFields } from '../staleRecord'
 import { salutationOf } from '../../../shared/letter.ts'
 import { NoticeBox } from '../components/Notice'
+import { sameDraft } from '../draft'
+import Tabs, { TabPanel, useStoredTab, type TabDef } from '../components/Tabs'
+import { PAGE_VIEWS } from '../nav'
+import { STAMMDATEN_TABS, stammdatenTabOf, type StammdatenTab } from '../stammdatenTabs'
+import { NAME_CHANGE_WARNING, nameChanged, prepaymentNow, scheduleDay, scheduleText } from '../tenancyModel'
 
 type Props = {
   units: Unit[]
@@ -232,7 +237,14 @@ function tenancyToForm(t: Tenancy): TenancyForm {
 // Die Karten der Seite, zu denen ein Sprung führen kann (#554)
 const STAMMDATEN_SECTIONS = ['units', 'tenancies'] as const
 
-export default function Stammdaten({ units, tenancies, settings, reload, focus, onFocusDone }: Props) {
+export default function Stammdaten({ units, tenancies, settings, reload, focus: jumpFocus, onFocusDone }: Props) {
+  // Reiter (#991, Schritt 3). Ohne Wohnung beginnt die Seite beim Objekt, sonst bei den Mietverhältnissen. Ein Sprung
+  // öffnet erst den Reiter seines Ziels; die Empfänger bekommen ihn erst, wenn er offen ist (sonst rollten sie in ein
+  // verborgenes Panel oder verbrauchten ihn, bevor es eingehängt ist).
+  const [tab, setTab] = useStoredTab<StammdatenTab>('mietfuchs.stammdaten.reiter', STAMMDATEN_TABS, units.length === 0 ? 'objekt' : 'mietverhaeltnisse', { page: 'stammdaten' })
+  const wantedTab = stammdatenTabOf(jumpFocus)
+  useEffect(() => { if (wantedTab !== null) setTab(wantedTab) }, [jumpFocus, wantedTab, setTab])
+  const focus = wantedTab === null || wantedTab === tab ? jumpFocus : null
   const toast = useToast()
   // Kein doppeltes Speichern (Durchsicht S1): `busy` an Fenster und Knopf, ein zweiter Aufruf fällt weg.
   const saving = useSaving()
@@ -265,6 +277,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     return () => { live = false }
   }, [tenFormId])
   const [wizardFor, setWizardFor] = useState<Tenancy | null>(null)
+  // Der Name des neuen Mieters, wenn der Mieterwechsel aus dem Formular kam („Mieterwechsel stattdessen“)
+  const [wizardName, setWizardName] = useState('')
   // Der Mieterwechsel ist gespeichert, aber die Ansicht ließ sich nicht neu laden (#150).
   const [staleAfterChange, setStaleAfterChange] = useState(false)
   // Die Fehler der beiden Seitenfenster, im Fuß des Fensters (#346, Schritt 3)
@@ -319,6 +333,24 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
     setRentIncreaseFor(rentIncreaseKept.tenancyId)
   }
   const tenFormOpen = tenForm !== null
+  // „Mieterwechsel stattdessen“ (#991 Schritt 3, Durchsicht): erst die Heizanlagen (scheitert das, bleibt das Formular
+  // stehen), dann fragen, wenn außer dem Namen etwas geändert ist; der eingetippte Name wird der neue Mieter. Kam das
+  // Formular aus dem Fenster „Mieterhöhung“, gehen dessen Eingaben nicht zurück: Ein Mieterwechsel ist keine Erhöhung.
+  const switchToTenantChange = async (t: Tenancy, form: TenancyForm) => {
+    if (!(await plantsReady())) return
+    const shown = (f: TenancyForm) => ({ ...f, tenantName: '', iban: normalizeIban(f.iban) })
+    if (!sameDraft(shown(form), shown(tenancyToForm(t))) && !(await confirm({
+      title: 'Änderungen verwerfen?',
+      message: 'Außer dem Namen haben Sie in diesem Formular etwas geändert. Für den Mieterwechsel wird das Formular geschlossen, ohne zu speichern.',
+      confirmLabel: 'Verwerfen',
+      danger: true,
+    }))) return
+    tenErrors.clear()
+    setTenForm(null)
+    setRentIncreaseKept(null)
+    setWizardName(form.tenantName.trim())
+    setWizardFor(t)
+  }
   // #765: Welche Staffeln unter der Frage nach den Nebenkosten stehen; die Vorauszahlung mit einer leeren Zeile, wenn keine
   // gespeichert ist (vorher stand dann nur „+ Erhöhung ab Monat …“).
   const groups = tenForm ? amountGroups(tenForm) : null
@@ -839,25 +871,15 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         )}
       </td>
       <td data-label="Wohnung">{units.find((u) => u.id === t.unitId)?.name ?? '-'}</td>
+      {/* #991 Schritt 3: heutiger Wert (beendet: am Auszug) und die nächste Änderung; die Staffel steht im Fenster */}
       <td className="num" data-label="Personen">
-        {(t.personHistory ?? []).map((p, i) => (
-          <div key={i}>
-            {(t.personHistory?.length ?? 0) > 1 && <><span className="muted nowrap">ab {fmtDate(p.from)}:</span>{' '}</>}
-            <span className="nowrap">{p.persons}</span>
-          </div>
-        ))}
+        <span className="nowrap">{scheduleText(t.personHistory ?? [], scheduleDay(t, localToday()), (p) => String(p.persons), 'day', t.end) ?? '-'}</span>
       </td>
       <td data-label="Zeitraum">
         {fmtDate(t.start)} – {t.end ? fmtDate(t.end) : 'laufend'}
       </td>
       <td className="num" data-label="Kaltmiete je Monat">
-        {(t.baseRents?.length ?? 0) === 0 && '-'}
-        {(t.baseRents ?? []).map((p, i) => (
-          <div key={i}>
-            {(t.baseRents?.length ?? 0) > 1 && <><span className="muted nowrap">ab {p.from.slice(5, 7)}/{p.from.slice(0, 4)}:</span>{' '}</>}
-            <span className="nowrap">{fmtEuro(p.monthlyCents)}</span>
-          </div>
-        ))}
+        <span className="nowrap">{scheduleText(t.baseRents ?? [], scheduleDay(t, localToday()), (p) => fmtEuro(p.monthlyCents), 'month', t.end) ?? '-'}</span>
         {/* #793: Die Mieterhöhung steht bei der Miete, nicht nur im Menü „Mehr“; dieselbe Regel wie dort (tenancyActions.ts). */}
         {(t.baseRents?.length ?? 0) > 0 && rentIncreaseOpen(t, todayIso()) && (
           <div className="cell-sub no-print">
@@ -876,8 +898,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         )}
       </td>
       <td className="num" data-label="Vorauszahlung je Monat">
-        {prepaymentColumn(t).length === 0 && '-'}
-        {prepaymentColumn(t).map((line, i) => (
+        {prepaymentNow(t, scheduleDay(t, localToday()), t.end).length === 0 && '-'}
+        {prepaymentNow(t, scheduleDay(t, localToday()), t.end).map((line, i) => (
           <div key={i}>
             {line.label !== null && <><span className="muted nowrap">{line.label}</span>{' '}</>}
             <span className="nowrap">{line.amount}</span>
@@ -902,7 +924,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         </button>
         <ActionMenu context={`${t.tenantName} (${units.find((u) => u.id === t.unitId)?.name ?? '-'})`} items={tenancyActions(t, todayIso())} onSelect={(id) => {
           // Der Mieterwechsel wartet auf die Heizanlagen (#758, `plantsReady`), wie vorher sein Knopf
-          if (id === 'change') void plantsReady().then((ok) => { if (ok) setWizardFor(t) })
+          if (id === 'change') void plantsReady().then((ok) => { if (ok) { setWizardName(''); setWizardFor(t) } })
           else if (id === 'deposit') setDepositFor(t.id)
           else if (id === 'documents') setFileFor(t.id)
           else if (id === 'rentIncrease') setRentIncreaseFor(t.id)
@@ -929,6 +951,11 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
       <tbody>{rows.map(tenancyRow)}</tbody>
     </Table>
   )
+  const tabDefs: TabDef<StammdatenTab>[] = STAMMDATEN_TABS.map((id) => ({
+    id,
+    label: PAGE_VIEWS.stammdaten[id],
+    count: id === 'wohnungen' ? units.length : id === 'mietverhaeltnisse' ? tenancies.length : undefined,
+  }))
   // #880: Ist die Personenzahl im offenen Formular Pflicht? Art der Einheit am Einzug, wie beim Speichern.
   const tenPersonsRequired = tenForm === null || personsRequired(unitKindAtStart(units, tenForm.unitId, tenForm.start, localToday()))
 
@@ -940,12 +967,15 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         subtitle="Objekt, Wohnungen und Mietverhältnisse - die Grundlage jeder Abrechnung."
       />
 
-      {/* Fehler beim Löschen (#146); die der Formulare stehen in ihrem Dialog. */}
+      <Tabs label="Bereich der Stammdaten" idPrefix="stammdaten" tabs={tabDefs} value={tab} onChange={setTab} />
 
-      <PropertyCard focus={focus} onFocusDone={onFocusDone} onEditTenancy={(id) => { const t = tenancies.find((x) => x.id === id); if (t) openTenancy(t) }} />
-      <OtherPropertiesCard />
-      <PeriodCard onChanged={afterHeatingOrPeriodChange} />
+      <TabPanel idPrefix="stammdaten" id="objekt" value={tab}>
+        <PropertyCard focus={focus} onFocusDone={onFocusDone} onEditTenancy={(id) => { const t = tenancies.find((x) => x.id === id); if (t) openTenancy(t) }} />
+        <OtherPropertiesCard />
+        <PeriodCard onChanged={afterHeatingOrPeriodChange} />
+      </TabPanel>
 
+      <TabPanel idPrefix="stammdaten" id="wohnungen" value={tab}>
       {/* Neues anlegen steht oben rechts im Kartenkopf (#346 Schritt 7b). */}
       <Card title="Wohnungen" aside={<button ref={newUnitButton} className="btn secondary" onClick={newUnit}>+ Wohnung anlegen</button>} {...jumpAt('units')}>
         {units.length === 0 && <div className="empty">{emptyUnitsText(property?.kind ?? 'mfh')}</div>}
@@ -998,8 +1028,12 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
                     )}
                   </td>
                   <td className="actions no-print">
+                    <span className="nowrap">
                     <button className="icon-btn" data-unit-edit={u.id} title="Bearbeiten" aria-label={`${unitWordAt(units, u, localToday()).noun} bearbeiten`} onClick={() => { unitErrors.clear(); setUnitForm(unitToForm(u)) }}>✎</button>
-                    <button className="icon-btn danger" title="Löschen" aria-label={`${unitWordAt(units, u, localToday()).noun} löschen`} onClick={() => deleteUnit(u)}>🗑</button>
+                    {/* #991 Schritt 3: wie die Mietverhältnisse ✎ und „Mehr“; Seltenes und Zerstörendes steht im Menü */}
+                    <ActionMenu context={u.name} items={[{ id: 'delete', label: `${unitWordAt(units, u, localToday()).noun} löschen …`, reason: null, danger: true }]}
+                      onSelect={() => void deleteUnit(u)} />
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -1012,6 +1046,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         {/* Belegung der Einheiten (#886): frei oder vermietet und ab wann, mit den Mietern je Einheit */}
         {units.length > 0 && <OccupancyEntry />}
       </Card>
+      </TabPanel>
 
       {/* Heizung PR 4: optional, nach den Wohnungen, weil Schritt 4 nach ihnen fragt. */}
       {importingTenancies && (
@@ -1023,8 +1058,11 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
           }} />
       )}
 
-      <HeatingCard units={units} tenancies={tenancies} focus={focus} onFocusDone={onFocusDone} onChanged={afterHeatingOrPeriodChange} />
+      <TabPanel idPrefix="stammdaten" id="heizung" value={tab}>
+        <HeatingCard units={units} tenancies={tenancies} focus={focus} onFocusDone={onFocusDone} onChanged={afterHeatingOrPeriodChange} />
+      </TabPanel>
 
+      <TabPanel idPrefix="stammdaten" id="mietverhaeltnisse" value={tab}>
       <Card
         title="Mietverhältnisse"
         {...jumpAt('tenancies')}
@@ -1055,12 +1093,6 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         {staleAfterChange && (
           <div role="status"><NoticeBox level="warning" action="Der Mieterwechsel ist gespeichert; die Ansicht ließ sich nicht neu laden, bitte Seite neu laden." /></div>
         )}
-        <p className="muted">
-          Personenzahl und Vorauszahlung werden als Staffel erfasst („ab X gilt Y“) - Änderungen
-          wie Geburt, Auszug einzelner Personen oder Vorauszahlungs-Erhöhungen brauchen kein
-          neues Mietverhältnis. Zieht ein Mieter aus und ein neuer ein, wählen Sie in seiner Zeile „Mehr“ und dann
-          „Mieterwechsel“; überschreiben Sie nicht den Namen mit ✎, sonst stünde der neue Mieter in den Jahren des alten.
-        </p>
         {tenancies.length === 0 && <div className="empty">Noch keine Mietverhältnisse angelegt.</div>}
         {tenancies.length > 0 && (
           // Die Tabelle muss in ihre Karte passen (#180): Bei 1.280 px war sie 1.234 px breit in einer
@@ -1081,6 +1113,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
         {/* Übersicht der Kautionen (#886): je Mietverhältnis Ein- und Auszahlungen und Stand, Summe je Objekt */}
         <DepositOverviewEntry hasTenancies={tenancies.length > 0} />
       </Card>
+      </TabPanel>
 
       <FocusTenancyRow jump={jump} />
 
@@ -1104,6 +1137,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
             <Field label="Mieter" required {...tenErrors.field('tenantName')}>
               <input value={tenForm.tenantName} onChange={(e) => setTenForm({ ...tenForm, tenantName: e.target.value })} placeholder="z. B. Familie Müller" />
             </Field>
+            {formTenancy && nameChanged(formTenancy.tenantName, tenForm.tenantName) && (
+              <NoticeBox level="warning" action={(
+                <>
+                  {NAME_CHANGE_WARNING}{' '}
+                  <button type="button" className="btn secondary small" onClick={() => void switchToTenantChange(formTenancy, tenForm)}>Mieterwechsel stattdessen</button>
+                </>
+              )} />
+            )}
             {/* #902: wahlfrei, nach dem eigenen Muster des Vermieters; dieselbe Nummer woanders ist nur ein Hinweis. */}
             <Field label="Mieternummer" width="m" hint="Wahlfrei, nach Ihrem eigenen Muster, etwa für den Abgleich mit Ihrer Buchhaltung."
               notice={tenantNumberClash(tenForm.tenantNumber, tenForm.id, tenantNumbers) ?? undefined}>
@@ -1732,6 +1773,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
           // Ein anderes Mietverhältnis im offenen Fenster ist ein neues Formular (Durchsicht S3)
           key={wizardFor.id}
           tenancy={wizardFor}
+          initialName={wizardName}
           unit={units.find((u) => u.id === wizardFor.unitId)}
           parent={units.find((u) => u.id === units.find((x) => x.id === wizardFor.unitId)?.parentUnitId)}
           plants={plants}
@@ -1761,7 +1803,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus, 
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 
-function TenantChangeDrawer({ tenancy, unit, parent, plants, onClose, onDone }: {
+function TenantChangeDrawer({ tenancy, unit, parent, plants, initialName = '', onClose, onDone }: {
+  initialName?: string
   tenancy: Tenancy
   unit: Unit | undefined
   // Die Wohnung eines Zimmers (#573): Ihre Art gilt für das Zimmer (#880, Personenzahl).
@@ -1778,7 +1821,7 @@ function TenantChangeDrawer({ tenancy, unit, parent, plants, onClose, onDone }: 
   const [vacancy, setVacancy] = useState(false)
   // #229: neue Anschrift, E-Mail und Telefon des ausziehenden Mieters, vorbelegt mit dem Mietverhältnis.
   const [contact, setContact] = useState<ContactForm>(() => contactForm(tenancy))
-  const [newTenant, setNewTenant] = useState<NewTenantForm>(EMPTY_NEW_TENANT)
+  const [newTenant, setNewTenant] = useState<NewTenantForm>(() => ({ ...EMPTY_NEW_TENANT, name: initialName }))
   // #902: für den Hinweis auf dieselbe Mieternummer an einem anderen Mietverhältnis
   const tenantNumbers = useTenantNumbers(true)
   // Der Einzug folgt dem Auszug (Tag danach), bis er selbst geändert wird.

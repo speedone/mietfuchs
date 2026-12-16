@@ -82,8 +82,12 @@ function OccupancyTable({ part, filter }: { part: Part; filter: OccupancyFilter 
   )
 }
 
-export default function OccupancyDrawer({ scope, onClose }: { scope: OccupancyScope; onClose: () => void }) {
+export default function OccupancyDrawer({ scope: initialScope, onClose }: { scope: OccupancyScope; onClose: () => void }) {
   const { properties, property } = useProperty()
+  // #991 Schritt 3: „Alle Objekte“ ist eine Wahl im Fenster (ab zwei nicht archivierten Objekten), kein eigener Knopf.
+  // Eine Ansicht wie die Filter, deshalb nicht Teil von `value`.
+  const [scope, setScope] = useState<OccupancyScope>(initialScope)
+  const several = properties.filter((p) => !isArchived(p)).length >= 2
   const sources = useMemo(() => (scope === 'all' ? properties.filter((p) => !isArchived(p)) : property ? [property] : []), [scope, properties, property])
   const [parts, setParts] = useState<Part[]>([])
   const [filter, setFilter] = useState<OccupancyFilter>({ freeOnly: false, kind: '' })
@@ -108,8 +112,16 @@ export default function OccupancyDrawer({ scope, onClose }: { scope: OccupancySc
   const { state, retry } = useLoad(load)
   return (
     <Drawer open title="Belegung" subtitle={scope === 'all' ? 'Alle Objekte, Stand heute.' : 'Dieses Objekt, Stand heute.'}
-      hint="Esc schließt" cancelLabel="Schließen" width={880} onClose={onClose} value={scope}>
+      hint="Esc schließt" cancelLabel="Schließen" width={880} onClose={onClose} value={initialScope}>
       <div className="field-grid" role="search" aria-label="Belegung filtern">
+        {several && (
+          <Field label="Objekte">
+            <select value={scope} onChange={(e) => setScope(e.target.value === 'all' ? 'all' : 'property')}>
+              <option value="property">{property?.name ?? 'Dieses Objekt'}</option>
+              <option value="all">Alle Objekte</option>
+            </select>
+          </Field>
+        )}
         <Field label="Art">
           <select value={filter.kind} onChange={(e) => setFilter({ ...filter, kind: (OCCUPANCY_KIND_OPTIONS.find((o) => o.value === e.target.value)?.value ?? '') as UnitKind | '' })}>
             {OCCUPANCY_KIND_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -149,10 +161,9 @@ export function OccupancyLauncher({ scope, label }: { scope: OccupancyScope; lab
 export function OccupancyEntry() {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-3 no-print">
-      <p className="muted m-0 min-w-0 flex-1 basis-80">Welche Einheiten heute frei oder vermietet sind und ab wann, mit den Mietern je Einheit. Die Müllmeldung zählt die Personen je Monat für die Abfallgebühr.</p>
+      {/* #991 Schritt 3: ohne Erklärsatz; was die Belegung zeigt, sagt ihr Fenster, „Alle Objekte“ wählt man dort */}
       <div className="flex flex-wrap gap-2">
         <OccupancyLauncher scope="property" label="Belegung ansehen" />
-        <OccupancyLauncher scope="all" label="Belegung aller Objekte ansehen" />
         <WasteReportLauncher />
       </div>
     </div>

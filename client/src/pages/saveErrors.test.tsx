@@ -15,6 +15,7 @@ import { UIProvider } from '../components/feedback'
 import Kosten from './Kosten'
 import Zaehler from './Zaehler'
 import Mietkonto from './Mietkonto'
+import { chooseAction } from '../testing/actionMenu'
 import Stammdaten from './Stammdaten'
 
 const MSG = 'Die Kostenposition gehört zu Objekt A. Bitte wählen Sie eine Wohnung desselben Objekts.'
@@ -115,6 +116,7 @@ test('Mietkonto: die Ablehnung einer Zahlung steht im Dialog', async () => {
 })
 
 test('Stammdaten: die Ablehnung einer Wohnung steht im Dialog', async () => {
+  sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'wohnungen')
   shell(<Stammdaten units={UNITS} tenancies={TENANCIES} settings={null} reload={async () => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: /Wohnung anlegen/i }))
   fireEvent.change(screen.getByLabelText(/^Name/i), { target: { value: 'DG' } })
@@ -171,8 +173,9 @@ test('Kosten: die Ablehnung beim Löschen ist zu sehen', async () => {
 // Alte Meldungen (#146): Eine Meldung gehört zu dem Vorgang, der sie ausgelöst hat. Wer danach ein
 // Formular öffnet oder schließt, soll sie nicht mehr an der falschen Stelle lesen.
 test('Stammdaten: ein Löschfehler oben erscheint nicht im danach geöffneten Formular', async () => {
+  sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'wohnungen')
   shell(<Stammdaten units={UNITS} tenancies={TENANCIES} settings={null} reload={async () => {}} />)
-  fireEvent.click(await screen.findByRole('button', { name: /Wohnung löschen/i }))
+  await chooseAction((await screen.findAllByRole('button', { name: /^Mehr zu / }))[0] as HTMLElement, /^Wohnung löschen/)
   fireEvent.click(await screen.findByRole('button', { name: /^Löschen$/i }))
   await waitFor(() => expect(screen.getByText(MSG)).toBeTruthy())
   fireEvent.click(screen.getByRole('button', { name: /Wohnung bearbeiten/i }))
@@ -182,6 +185,7 @@ test('Stammdaten: ein Löschfehler oben erscheint nicht im danach geöffneten Fo
 })
 
 test('Stammdaten: ein Fehler im Formular steht nach „Abbrechen“ nicht oben auf der Seite', async () => {
+  sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'wohnungen')
   shell(<Stammdaten units={UNITS} tenancies={TENANCIES} settings={null} reload={async () => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: /Wohnung anlegen/i }))
   fireEvent.change(screen.getByLabelText(/^Name/i), { target: { value: 'DG' } })

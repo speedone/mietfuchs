@@ -93,13 +93,16 @@ test('Cockpit abgeschlossen ohne Versand: Frist als Plakette und in der Unterzei
 })
 
 test('Stammdaten ohne Wohnung: der gesperrte Knopf nennt seinen Grund, die Heizung wartet auf die Wohnungen', async () => {
+  // #991 Schritt 3: ohne Wohnung beginnt die Seite im Reiter „Objekt“; Mietverhältnisse und Heizung haben je einen Reiter
   wrap(<Stammdaten units={[]} tenancies={[]} settings={null} reload={async () => {}} />)
+  fireEvent.click(await screen.findByRole('tab', { name: /^Mietverhältnisse/ }, SLOW))
   const add = await screen.findByRole('button', { name: '+ Mietverhältnis anlegen' }, SLOW)
   expect((add as HTMLButtonElement).disabled).toBe(true)
   const reason = document.getElementById(add.getAttribute('aria-describedby') ?? '')
   expect(reason?.textContent).toBe('Legen Sie zuerst eine Wohnung an.')
+  fireEvent.click(screen.getByRole('tab', { name: /^Heizung/ }))
   expect(screen.queryByRole('button', { name: 'Heizung einrichten' })).toBeNull()
-  expect(screen.getByText(/sobald Sie die Wohnungen angelegt haben/)).toBeTruthy()
+  expect(await screen.findByText(/sobald Sie die Wohnungen angelegt haben/)).toBeTruthy()
 })
 
 // Systemprüfung, Leerzustände ohne Weg: Mietkonto und Steuer nannten die fehlende Voraussetzung ohne Knopf.

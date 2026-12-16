@@ -58,6 +58,7 @@ const doubleClick = (name: RegExp) => {
 }
 
 test('Wohnung: Doppelklick auf „Anlegen“ legt genau eine an', async () => {
+  sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'wohnungen')
   shell(<Stammdaten units={UNITS} tenancies={TENANCIES} settings={null} reload={async () => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: /Wohnung anlegen/ }, SLOW))
   const box = screen.getByRole('dialog')

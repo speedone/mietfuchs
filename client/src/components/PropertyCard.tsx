@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ActionMenu, type MenuItem } from './ActionMenu'
 import type { CostItem, Property } from '../types'
 import { inheritQuestion, propertyBody, propertyRentRows, propertySummary, RENT_EXTRA_PURPOSE, RENT_EXTRA_SUMMARY, propertyToForm, spreadRestChange, type PropertyField, type PropertyForm } from '../propertyForm'
 import { api, ApiError, errorText } from '../api'
@@ -22,8 +23,8 @@ const PROPERTY_STALE_FIELDS: StaleFields = { name: 'Bezeichnung', address: 'Adre
 // Die Karte „Objekt“ in den Stammdaten (#92). Sie zeigt die Angaben des gewählten Objekts nur an; „Bearbeiten“
 // oben rechts öffnet ein Seitenfenster mit allen Feldern, wie bei Wohnungen und Mietverhältnissen. Vorher stand
 // hier als einzige Karte der Seite ein offenes Formular mit eigenem „Speichern“. Ein weiteres Objekt legt die
-// Seitenleiste unter dem Umschalter an (NewPropertyDrawer, mit denselben Feldern aus PropertyFields); im Fuß steht
-// nur „Objekt löschen …“.
+// Seitenleiste unter dem Umschalter an (NewPropertyDrawer, mit denselben Feldern aus PropertyFields); „Archivieren …“
+// und „Objekt löschen …“ stehen im Menü „Mehr“ (#991).
 // `focus` (#554): „Hier eintragen“ der Steuer und „Hier beheben“ an Vermieter oder IBAN des Objekts öffnen das Fenster
 // mit dem betroffenen Teil aufgeklappt und dem Fokus in dessen erstem Feld.
 // `onEditTenancy` (Integrationsdurchsicht 0.22): öffnet ein Mietverhältnis der Stammdaten aus der Rückfrage beim Archivieren.
@@ -194,9 +195,20 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
     toast('Objekt wiederhergestellt.')
   }
   const banner = archivedBanner(property)
+  // #991 Schritt 3: „Archivieren …“ und „Objekt löschen …“ stehen im Menü „Mehr“ neben „Bearbeiten“. Archivieren auch beim
+  // einzigen Objekt (#802: wer verkauft, behält Steuer und Unterlagen); löschen erst ab zwei, „…“ weil eine Rückfrage folgt.
+  const menu: MenuItem<'archive' | 'delete'>[] = [
+    ...(banner ? [] : [{ id: 'archive' as const, label: 'Archivieren …', reason: null }]),
+    ...(properties.length > 1 ? [{ id: 'delete' as const, label: 'Objekt löschen …', reason: null, danger: true }] : []),
+  ]
 
   return (
-    <Card title="Objekt" aside={<button ref={editButton} className="btn secondary" onClick={() => open()}>Bearbeiten{' '}<span className="sr-only">(Objekt)</span></button>}>
+    <Card title="Objekt" aside={(
+      <span className="flex flex-wrap items-center justify-end gap-2">
+        <button ref={editButton} className="btn secondary" onClick={() => open()}>Bearbeiten{' '}<span className="sr-only">(Objekt)</span></button>
+        {menu.length > 0 && <ActionMenu context={property.name} items={menu} onSelect={(id) => { if (id === 'archive') setArchiveFor(property.id); else void remove() }} />}
+      </span>
+    )}>
       {banner && (
         <NoticeBox level="info" title={banner}
           action="Steuer, Abrechnung und Mietkonto zeigen das Objekt weiter mit allen Zahlen." fix={{ label: 'Wiederherstellen', onClick: () => void restore() }} />
@@ -209,12 +221,6 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
         <SummaryList rows={propertyRentRows(property)} />
       </details>
       {removeBlocked && <NoticeBox level="warning" title="Objekt lässt sich nicht löschen" action={removeBlocked} />}
-      <div className="row">
-        {/* Archivieren (#802) auch beim einzigen Objekt: Wer verkauft, behält Steuer und Unterlagen. */}
-        {!banner && <button className="btn ghost ml-auto" onClick={() => setArchiveFor(property.id)}>Archivieren …</button>}
-        {/* „…“ weil eine Rückfrage folgt (#346 Schritt 7, M19). */}
-        {properties.length > 1 && <button className={`btn ghost danger-ghost${banner ? ' ml-auto' : ''}`} onClick={remove}>Objekt löschen …</button>}
-      </div>
       {archiveFor === property.id && (
         <ArchiveDrawer property={property} onClose={() => { setArchiveFor(null); setArchiveDraft(null) }}
           {...(archiveDraft?.propertyId === property.id ? { initial: archiveDraft.form } : {})}

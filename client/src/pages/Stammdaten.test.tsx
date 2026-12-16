@@ -92,6 +92,9 @@ const page = (tenancies: Tenancy[] = []) =>
     </PeriodProvider>,
   )
 
+// #991 Schritt 3: Die Stammdaten stehen in Reitern; ein Test wählt vorher den, in dem sein Gegenstand steht.
+const showTab = (id: 'objekt' | 'wohnungen' | 'mietverhaeltnisse' | 'heizung') => sessionStorage.setItem('mietfuchs.stammdaten.reiter', id)
+
 const rowOf = (text: string) => {
   const row = screen.getByText(text).closest('tr')
   if (!row) throw new Error(`keine Zeile für ${text}`)
@@ -143,6 +146,7 @@ test('Mietverhältnisse: ohne frühere kein Abschnitt, ohne laufende ein Satz da
 })
 
 test('Wohnungen: die Miteigentumsanteile stehen in der Liste, sobald eine Wohnung welche hat', async () => {
+  showTab('wohnungen')
   page()
   await screen.findByText('EG', undefined, SLOW)
   expect(screen.getByRole('columnheader', { name: /MEA/ })).toBeTruthy()
@@ -151,6 +155,7 @@ test('Wohnungen: die Miteigentumsanteile stehen in der Liste, sobald eine Wohnun
 })
 
 test('Wohnungen: ohne Miteigentumsanteile und außerhalb einer Eigentumswohnung keine Spalte dafür', async () => {
+  showTab('wohnungen')
   render(
     <PeriodProvider>
       <PropertyProvider>
@@ -165,21 +170,23 @@ test('Wohnungen: ohne Miteigentumsanteile und außerhalb einer Eigentumswohnung 
 })
 
 test('Wohnung löschen: die Frage nennt, was mitgelöscht wird, mit Anzahl', async () => {
+  showTab('wohnungen')
   page([tenancy('t1', 'Müller')])
-  const [first] = await screen.findAllByRole('button', { name: /Wohnung löschen/i }, SLOW)
-  if (!first) throw new Error('kein Löschknopf')
-  fireEvent.click(first)
+  const [first] = await screen.findAllByRole('button', { name: /^Mehr zu EG/ }, SLOW)
+  if (!first) throw new Error('kein Menü')
+  await chooseAction(first, /^Wohnung löschen/)
   const dialog = await screen.findByRole('alertdialog', undefined, SLOW)
   expect(within(dialog).getByText(/2 Mietverhältnisse, 1 Zähler, 4 Ablesungen und 12 Zahlungen/)).toBeTruthy()
 })
 
 // #802 (Entwurf 5.1a): Dokumente bleiben als Voreinstellung; „Dokumente mitlöschen …“ fragt eigens und schickt `documents=delete`.
 test('Wohnung löschen mit Dokumenten: behalten ist die Voreinstellung, mitlöschen fragt eigens', async () => {
+  showTab('wohnungen')
   deps = { ...DEPS, documents: 3, documentsKeptAnyway: 1 }
   page([tenancy('t1', 'Müller')])
-  const [first] = await screen.findAllByRole('button', { name: /Wohnung löschen/i }, SLOW)
-  if (!first) throw new Error('kein Löschknopf')
-  fireEvent.click(first)
+  const [first] = await screen.findAllByRole('button', { name: /^Mehr zu EG/ }, SLOW)
+  if (!first) throw new Error('kein Menü')
+  await chooseAction(first, /^Wohnung löschen/)
   const dialog = await screen.findByRole('alertdialog', undefined, SLOW)
   expect(within(dialog).getByRole('button', { name: 'Löschen, Dokumente behalten' })).toBeTruthy()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Dokumente mitlöschen …' }))
@@ -211,11 +218,13 @@ const openUnit = async (units: Unit[] = UNITS) => {
 }
 
 test('Anschlüsse: ohne Zähler im Objekt und ohne Ausnahme gibt es den Block nicht', async () => {
+  showTab('wohnungen')
   const dialog = await openUnit()
   expect(within(dialog).queryByText(/Anschlüsse dieser Einheit/)).toBeNull()
 })
 
 test('Anschlüsse: mit einem Kaltwasserzähler nur Kaltwasser, angehakt; Häkchen entfernen speichert die Ausnahme', async () => {
+  showTab('wohnungen')
   meters = [meter('kaltwasser')]
   const dialog = await openUnit()
   const box = await within(dialog).findByRole('checkbox', { name: 'Kaltwasser' }, SLOW) as HTMLInputElement
@@ -233,6 +242,7 @@ test('Anschlüsse: mit einem Kaltwasserzähler nur Kaltwasser, angehakt; Häkche
 })
 
 test('Anschlüsse: eine gesetzte Ausnahme ohne Zähler dieser Art bleibt sichtbar und lässt sich zurücknehmen', async () => {
+  showTab('wohnungen')
   const dialog = await openUnit([{ ...UNITS[0]!, noConnection: ['waerme'] }, UNITS[1]!])
   const box = within(dialog).getByRole('checkbox', { name: 'Wärme' }) as HTMLInputElement
   expect(box.checked).toBe(false)
@@ -245,6 +255,7 @@ test('Anschlüsse: eine gesetzte Ausnahme ohne Zähler dieser Art bleibt sichtba
 })
 
 test('Wohnungsliste: eine Ausnahme steht als Kennzeichen an der Wohnung', async () => {
+  showTab('wohnungen')
   render(
     <PeriodProvider>
       <PropertyProvider>
@@ -260,6 +271,7 @@ test('Wohnungsliste: eine Ausnahme steht als Kennzeichen an der Wohnung', async 
 })
 
 test('Nutzung „Eigennutzung“: der Hilfetext verweist auf den Begriff Einliegerwohnung (#142)', async () => {
+  showTab('wohnungen')
   const dialog = await openUnit([{ ...UNITS[0]!, participates: false, selfUsed: true }, UNITS[1]!])
   expect(within(dialog).getByRole('button', { name: 'Einliegerwohnung' })).toBeTruthy()
 })
@@ -345,6 +357,7 @@ test('Laienprobe B1: Speichern schickt die Marke des geladenen Stands mit', asyn
 })
 
 test('Laienprobe B1: nach einer Änderung am Zeitraum der Heizung lädt die Seite die Mietverhältnisse neu', async () => {
+  showTab('heizung')
   plants = [PLANT_MAI]
   answers = {
     '/api/heating-plants/hp1/period/preview': { rules: null, periods: [], newShort: [], blocked: [], groups: [], overrides: [], endsSeparate: [], effects: [], token: 'w1', moves: [] },
@@ -477,6 +490,7 @@ const SPREAD_REST = 'Verkauft, verschenkt, vererbt oder Vermietung beendet im Ja
 const DACH: CostItem = { id: 'dach', propertyId: 'objekt-1', period: periodKey('2026-01'), category: 'Nicht umlagefähig', description: 'Dachsanierung', amountCents: 1_000_000, key: 'area', spreadYears: 5 }
 
 test('Ende der Verteilung: ohne verteilte Position kein Feld', async () => {
+  showTab('objekt')
   costItems = [{ ...DACH, spreadYears: undefined }]
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten (Objekt)' }, SLOW))
@@ -487,6 +501,7 @@ test('Ende der Verteilung: ohne verteilte Position kein Feld', async () => {
 })
 
 test('Ende der Verteilung: mit verteilter Position das Feld, angezeigt wie gespeichert, Rückfrage und bestätigt gesendet', async () => {
+  showTab('objekt')
   costItems = [DACH]
   spreadRestYear = 2035
   page()
@@ -511,6 +526,7 @@ test('Ende der Verteilung: mit verteilter Position das Feld, angezeigt wie gespe
 })
 
 test('Ende der Verteilung: abgebrochene Rückfrage sendet nichts; ohne Änderung des Jahres geht es nicht mit', async () => {
+  showTab('objekt')
   costItems = [DACH]
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten (Objekt)' }, SLOW))
@@ -531,6 +547,7 @@ test('Ende der Verteilung: abgebrochene Rückfrage sendet nichts; ohne Änderung
 })
 
 test('Ende der Verteilung: ein gespeichertes Jahr außerhalb bleibt wählbar, auch nach einer anderen Wahl (K1)', async () => {
+  showTab('objekt')
   costItems = [DACH]
   spreadRestYear = 2035
   page()
@@ -559,6 +576,7 @@ const clearRestYear = async () => {
 }
 
 test('Ende der Verteilung: Rückfrage des Servers (409), „So speichern“ sendet ein zweites PUT mit confirmSpread', async () => {
+  showTab('objekt')
   const ask = await clearRestYear()
   expect(sent.filter((x) => x.method === 'PUT')).toHaveLength(1)
   expect(sent[0]?.body).toMatchObject({ spreadRestYear: null })
@@ -569,6 +587,7 @@ test('Ende der Verteilung: Rückfrage des Servers (409), „So speichern“ send
 })
 
 test('Ende der Verteilung: Rückfrage des Servers abgebrochen, kein zweites PUT', async () => {
+  showTab('objekt')
   const ask = await clearRestYear()
   fireEvent.click(within(ask).getByRole('button', { name: 'Abbrechen' }))
   await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
@@ -577,6 +596,7 @@ test('Ende der Verteilung: Rückfrage des Servers abgebrochen, kein zweites PUT'
 })
 
 test('Ende der Verteilung: scheitert das Laden der Kosten, steht eine Meldung da (K5)', async () => {
+  showTab('objekt')
   costItemsFail = true
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten (Objekt)' }, SLOW))
@@ -586,6 +606,7 @@ test('Ende der Verteilung: scheitert das Laden der Kosten, steht eine Meldung da
 // ---------- Abweichende IBAN des Objekts (#279) ----------
 
 test('Objekt: eine gespeicherte ungültige IBAN steht als Hinweis da und blockiert das Speichern nicht', async () => {
+  showTab('objekt')
   propertyIban = 'DE00 3333'
   page()
   // Schon die Karte sagt es, ohne das Fenster zu öffnen.
@@ -599,6 +620,7 @@ test('Objekt: eine gespeicherte ungültige IBAN steht als Hinweis da und blockie
 })
 
 test('Objekt: eine neue ungültige IBAN wird nicht gespeichert, eine gültige normiert', async () => {
+  showTab('objekt')
   propertyIban = 'DE89370400440532013000'
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten (Objekt)' }, SLOW))
@@ -804,6 +826,7 @@ test('Seitenfenster Mietverhältnis: Umschreiben der IBAN beim Verlassen ist kei
 // ---------- Nutzungswechsel (#259) ----------
 
 test('Nutzungswechsel: eine Zeile ohne Tag meldet sich, mit Tag geht die Staffel im Rumpf mit', async () => {
+  showTab('wohnungen')
   const dialog = await openUnit()
   fireEvent.click(within(dialog).getByRole('button', { name: /Wechsel ab Datum/ }))
   fireEvent.click(within(dialog).getByRole('button', { name: /^Speichern$/ }))
@@ -816,6 +839,7 @@ test('Nutzungswechsel: eine Zeile ohne Tag meldet sich, mit Tag geht die Staffel
 })
 
 test('Nutzungswechsel: die Liste nennt den Tag und die neue Nutzung', async () => {
+  showTab('wohnungen')
   render(
     <PeriodProvider>
       <PropertyProvider>
@@ -831,6 +855,7 @@ test('Nutzungswechsel: die Liste nennt den Tag und die neue Nutzung', async () =
 // ---------- Art der Einheit (#316, #697) ----------
 
 test('Art der Einheit: die Auswahl zeigt das Gespeicherte, ohne Wahl „nicht gewählt“', async () => {
+  showTab('wohnungen')
   const dialog = await openUnit([{ ...UNITS[0]!, kind: 'gewerbe' }, UNITS[1]!])
   const select = within(dialog).getByLabelText<HTMLSelectElement>(/Was ist diese Einheit/)
   expect(select.value).toBe('gewerbe')
@@ -843,6 +868,7 @@ test('Art der Einheit: die Auswahl zeigt das Gespeicherte, ohne Wahl „nicht ge
 })
 
 test('Art der Einheit: bei Gewerbe heißt die Fläche Nutzfläche, Personen entfallen', async () => {
+  showTab('wohnungen')
   const dialog = await openUnit([{ ...UNITS[0]!, participates: false, selfUsed: true, selfPersons: 2 }, UNITS[1]!])
   expect(within(dialog).getByLabelText(/Wohnfläche/)).toBeTruthy()
   expect(within(dialog).getByLabelText(/Personen im eigenen Haushalt/)).toBeTruthy()
@@ -855,6 +881,7 @@ test('Art der Einheit: bei Gewerbe heißt die Fläche Nutzfläche, Personen entf
 })
 
 test('Art der Einheit: neue Einheit ohne Wahl schickt null', async () => {
+  showTab('wohnungen')
   page()
   fireEvent.click(await screen.findByRole('button', { name: /Wohnung anlegen/ }, SLOW))
   const dialog = await screen.findByRole('dialog', undefined, SLOW)
@@ -1289,6 +1316,7 @@ test('#765: Wechsel auf Pauschale bei eingetragener Vorauszahlung bietet die Üb
 // ---------- #765 Punkt 3: Angaben nur für Mieterhöhung und § 43 GModG zugeklappt ----------
 
 test('#765: Karte „Objekt“ zeigt angespannten Wohnungsmarkt und Kappungsgrenze erst unter „Weitere Angaben“, auch im Formular', async () => {
+  showTab('objekt')
   page([])
   const card = (await screen.findByRole('heading', { name: 'Objekt' }, SLOW)).closest('section') as HTMLElement
   const term = await within(card).findByText('Kappungsgrenzen-Verordnung', undefined, SLOW)
@@ -1369,6 +1397,7 @@ test('#765 A1: Wechsel auf „in der Miete enthalten“ mit Vorauszahlung fragt 
 
 // #765 Nacharbeit A7: Mit gespeicherter Antwort ist „Weitere Angaben“ am Objekt im Formular offen.
 test('#765 A7: Objekt mit gespeicherter Antwort zum angespannten Wohnungsmarkt öffnet „Weitere Angaben“ im Formular', async () => {
+  showTab('objekt')
   vi.stubGlobal('fetch', async (url: string) => {
     const path = url.split('?')[0] ?? url
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
@@ -1400,14 +1429,15 @@ test('#765: Heizung auf „in der Miete enthalten“ mit eigener Heizvorauszahlu
 // #758 K6: Scheitern die Kautionsbuchungen oder die Heizanlagen beim Laden, speichert die Seite nichts, das von ihnen abhängt:
 // ein Satz mit „Erneut versuchen“ statt der Löschfrage mit „0 Buchungen“ und statt eines Mieterwechsels ohne Heizvorauszahlung.
 test('Kautionsbuchungen nicht geladen: Wohnung löschen fragt nicht mit 0 Buchungen, sondern bietet „Erneut versuchen“', async () => {
+  showTab('wohnungen')
   const inner = globalThis.fetch
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.startsWith('/api/deposit-entries') && !url.includes('statements')) return new Response(JSON.stringify({ error: 'gesperrt' }), { status: 503, headers: { 'content-type': 'application/json' } })
     return inner(url, init)
   })
   page([tenancy('t1', 'Erika')])
-  const [first] = await screen.findAllByRole('button', { name: /Wohnung löschen/i }, SLOW)
-  fireEvent.click(first as HTMLElement)
+  const [first] = await screen.findAllByRole('button', { name: /^Mehr zu EG/ }, SLOW)
+  await chooseAction(first as HTMLElement, /^Wohnung löschen/)
   const question = await screen.findByRole('alertdialog', undefined, SLOW)
   expect(question.textContent).toContain('Die Kautionsbuchungen nicht geladen')
   expect(within(question).getByRole('button', { name: 'Erneut versuchen' })).toBeTruthy()
@@ -1430,12 +1460,6 @@ test('Heizanlagen nicht geladen: der Mieterwechsel öffnet nicht, sondern bietet
 })
 
 // Nacharbeit #765: Der Satz über der Tabelle nennt den Weg zum Mieterwechsel, damit niemand mit ✎ den Namen überschreibt.
-test('der Satz über den Mietverhältnissen nennt den Weg „Mehr“ und dann „Mieterwechsel“', async () => {
-  page([tenancy('t1', 'Erika')])
-  await screen.findByText('Erika', undefined, SLOW)
-  expect(screen.getByText(/Zieht ein Mieter aus und ein neuer ein, wählen Sie in seiner Zeile „Mehr“ und dann „Mieterwechsel“/)).toBeTruthy()
-})
-
 // Nachprüfung #763: Die Sperre beim Speichern eines Mietverhältnisses hängt nur dann an den Kautionsbuchungen, wenn eine Kaution
 // angegeben ist (nur dann sendet das Formular einen Stand der Kaution, der von ihnen abhängt). Ohne Kaution speichert es.
 test('Kautionsbuchungen nicht geladen: ein Mietverhältnis ohne Kaution speichert trotzdem', async () => {
@@ -1618,9 +1642,11 @@ const kindPage = (tenancies: Tenancy[] = []) =>
   render(<PeriodProvider><PropertyProvider><UIProvider><Stammdaten units={KIND_UNITS} tenancies={tenancies} settings={null} reload={async () => {}} /></UIProvider></PropertyProvider></PeriodProvider>)
 
 test('#881: Karte der Einheiten: Knöpfe, Formular und Mitteilung nach Art', async () => {
+  showTab('wohnungen')
   kindPage()
   expect(await screen.findByRole('button', { name: 'Gewerbeeinheit bearbeiten' }, SLOW)).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Stellplatz löschen' })).toBeTruthy()
+  expect(await menuEntry(screen.getByRole('button', { name: /^Mehr zu P1/ }), 'Stellplatz löschen …')).toBeTruthy()
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
   expect(screen.getByRole('button', { name: 'Wohnung bearbeiten' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Gewerbeeinheit bearbeiten' }))
   const dialog = await screen.findByRole('dialog', { name: 'Gewerbeeinheit bearbeiten' }, SLOW)
@@ -1629,9 +1655,10 @@ test('#881: Karte der Einheiten: Knöpfe, Formular und Mitteilung nach Art', asy
 })
 
 test('#881: Löschfrage einer Gewerbeeinheit nennt sie nach Art', async () => {
+  showTab('wohnungen')
   deps = { ...DEPS, tenancies: 1, meters: 0, readings: 0, payments: 0 }
   kindPage()
-  fireEvent.click(await screen.findByRole('button', { name: 'Gewerbeeinheit löschen' }, SLOW))
+  await chooseAction(await screen.findByRole('button', { name: /^Mehr zu Büro/ }, SLOW), 'Gewerbeeinheit löschen …')
   const question = await screen.findByRole('alertdialog', undefined, SLOW)
   expect(within(question).getByText('Gewerbeeinheit „Büro“ löschen?')).toBeTruthy()
   expect(within(question).getByText(/^Mit der Gewerbeeinheit werden gelöscht: 1 Mietverhältnis\./)).toBeTruthy()

@@ -75,6 +75,16 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Kontextzeile nennt das Objekt nur im Reiter „Verlauf“. Die vier Vorlagen stehen als Karte „Vorlagen für Schreiben“
   mit je einer Zeile ([TemplateRow.tsx](src/components/TemplateRow.tsx): Name, Stand, „Bearbeiten“ mit dem Namen für
   Vorleser); was eine Vorlage ist, sagt ihr Fenster. Seitentests wählen den Reiter vorher über sessionStorage.
+- **Stammdaten in Reitern** (#991, Schritt 3, [stammdatenTabs.ts](src/stammdatenTabs.ts)): Objekt (Karte, Weitere
+  Objekte, Zeitraum), Wohnungen, Mietverhältnisse, Heizung; Zahl an Wohnungen und Mietverhältnissen. Ohne Wohnung beginnt
+  die Seite im Reiter „Objekt“, sonst in „Mietverhältnisse“; gemerkt je Sitzung (`mietfuchs.stammdaten.reiter`). Ein
+  Sprung (`focus`) wählt erst den Reiter (`stammdatenTabOf`), die Karten bekommen ihn erst, wenn der Reiter offen ist.
+  Formulare (Mieterwechsel, Import, Fenster eines Mietverhältnisses aus einem Sprung) hängen außerhalb der Panels. Die
+  Tabelle der Mietverhältnisse zeigt den heutigen Wert und die nächste Stufe (`scheduleText`, `prepaymentNow`, Stichtag
+  `scheduleDay`: heute, nach dem Auszug der letzte Tag). Ein geänderter Name im Formular warnt (`nameChanged`,
+  `NAME_CHANGE_WARNING`) und bietet „Mieterwechsel stattdessen“. Seltene Aktionen (Wohnung löschen, Archivieren, Objekt
+  löschen) stehen im Menü „Mehr“ (`ActionMenu`). Längere Erklärungen hinter ⓘ ([InfoTip.tsx](src/components/InfoTip.tsx),
+  Popover über `usePopover`, Name = Frage). Seitentests wählen den Reiter vorher über sessionStorage.
 - **Eine Warteschlange der KI-Auswertung für die App** (#490, [evaluationQueue.ts](src/evaluationQueue.ts)):
   `EvaluationQueueProvider` liegt in App.tsx außerhalb des Fragment-Schlüssels, eine Auswertung überlebt also Seiten-,
   Objekt- und Zeitraumwechsel. Jeder Eintrag trägt Objekt, Jahr und Zeitraum des Hochladens und, sobald bekannt, den
@@ -224,8 +234,8 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   als ZIP herunterladen“ (`zipHref` mit `tenancy:<id>`) und „Löschen …“ (Rückfrage mit `DISCARD_CAVEAT`, löscht die
   Dokumente ohne Sperre einzeln mit `?confirm=1`). Sätze aus shared/discard.ts.
 - **Objekte archivieren** (#802, Entwurf 15, [archiveForm.ts](src/archiveForm.ts), [ArchiveDrawer.tsx](src/components/ArchiveDrawer.tsx)):
-  „Archivieren …“ in der Karte „Objekt“ (es gibt dort kein Menü „Mehr“; neben „Objekt löschen …“, auch beim einzigen
-  Objekt), Fenster mit Übergang, Grund, Kaufvertrag nur bei „verkauft“, darunter `archiveQuestion`, `privateSaleHint` und
+  „Archivieren …“ im Menü „Mehr“ der Karte „Objekt“ (neben „Objekt löschen …“, das erst ab zwei Objekten steht; seit #991
+  Schritt 3, vorher zwei Knöpfe in der Karte), Fenster mit Übergang, Grund, Kaufvertrag nur bei „verkauft“, darunter `archiveQuestion`, `privateSaleHint` und
   die offenen Punkte aus `archive-check` (mit dem gewählten Grund, `archiveCheckUrl`; ein laufendes Mietverhältnis beim
   Verkauf trägt „Mietverhältnis öffnen“, das das Fenster schließt und über `onEditTenancy` von PropertyCard das Formular
   der Stammdaten öffnet; PropertyCard hebt die Eingaben auf und reicht sie beim erneuten Öffnen als `initial` herein). Archiviert zeigt die Karte das Banner „Archiviert seit …“ mit
@@ -565,8 +575,8 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Heizkostenzeilen getrennt und mit eigener Summe, ein Fehler am Objekt als Satz im Teil. Druckbreite: Fälle `ergebnis-je-mieter`
   in scripts/print-width-views.mjs.
 - **Belegung der Einheiten** (#886, [OccupancyDrawer.tsx](src/components/OccupancyDrawer.tsx), Logik in
-  [occupancy.ts](src/occupancy.ts)): „Belegung ansehen“ und ab zwei nicht archivierten Objekten „Belegung aller Objekte
-  ansehen“ stehen unter der Tabelle der Karte „Wohnungen“ der Stammdaten (`OccupancyEntry`; der Kartenkopf trägt schon
+  [occupancy.ts](src/occupancy.ts)): „Belegung ansehen“ steht unter der Tabelle (ab zwei nicht archivierten Objekten wählt
+  das Feld „Objekte“ im Fenster „Alle Objekte“, #991; eine Ansicht, nicht Teil von `value`) der Karte „Wohnungen“ der Stammdaten (`OccupancyEntry`; der Kartenkopf trägt schon
   „+ Wohnung anlegen“, S27, und die Belegung gehört zu den Einheiten). Das Seitenfenster lädt `/api/units` und
   `/api/tenancies` je Objekt (`useLoad`/`LoadGate`, kein eigener Endpunkt), `value` ist der Umfang (Filter sind Ansicht).
   Regeln in occupancy.ts: ein Mietverhältnis heute geht vor der Nutzung, sonst `usageAt` (selbst genutzt) oder frei seit

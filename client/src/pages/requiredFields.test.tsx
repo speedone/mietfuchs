@@ -88,12 +88,14 @@ test('Mietverhältnis: Mieter, Wohnung, Einzug', async () => {
 })
 
 test('Wohnung: Name und Wohnfläche', async () => {
+  sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'wohnungen')
   shell(<Stammdaten units={UNITS} tenancies={TENANCIES} settings={null} reload={async () => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: /Wohnung anlegen/i }))
   await requiredMatchesMissing(dialog(), () => fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/ })), ['Name', 'Wohnfläche (m²)'])
 })
 
 test('Objekt (Seitenfenster „Objekt bearbeiten“): Bezeichnung', async () => {
+  sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'objekt')
   shell(<Stammdaten units={UNITS} tenancies={TENANCIES} settings={null} reload={async () => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten (Objekt)' }))
   await requiredMatchesMissing(dialog(), () => fireEvent.click(within(dialog()).getByRole('button', { name: /^Speichern$/ })), ['Bezeichnung'])

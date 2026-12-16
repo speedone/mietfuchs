@@ -105,22 +105,29 @@ test('Filter: nur freie, nach Art; das Auswahlfeld zeigt die gewählte Art; ohne
   expect(within(drawer).getByText('Keine Einheit passt zur Auswahl.')).toBeTruthy()
 })
 
-test('ab zwei Objekten: „Belegung aller Objekte ansehen“ lädt jedes nicht archivierte Objekt, je Objekt eine Tabelle', async () => {
+// #991 Schritt 3: Ein Knopf „Belegung ansehen“; ab zwei Objekten wählt das Fenster „Alle Objekte“ (Ansicht, kein Entwurf).
+const allObjects = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Belegung ansehen' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Belegung' })
+  fireEvent.change(within(drawer).getByRole('combobox', { name: 'Objekte' }), { target: { value: 'all' } })
+  return drawer
+}
+
+test('ab zwei Objekten: „Alle Objekte“ im Fenster lädt jedes nicht archivierte Objekt, je Objekt eine Tabelle', async () => {
   properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei'), property('p3', 'Altbau', { archivedOn: '2025-01-01' })]
   renderEntry()
-  fireEvent.click(await screen.findByRole('button', { name: 'Belegung aller Objekte ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Belegung' })
+  expect(screen.queryByRole('button', { name: 'Belegung aller Objekte ansehen' })).toBeNull()
+  const drawer = await allObjects()
   expect(await within(drawer).findByRole('table', { name: 'Belegung, Haus Zwei' })).toBeTruthy()
   expect(within(drawer).getByRole('table', { name: 'Belegung, Haus Eins' })).toBeTruthy()
   expect(within(drawer).queryByRole('table', { name: 'Belegung, Altbau' })).toBeNull()
-  expect(asked.sort()).toEqual(['/api/units?property=p1', '/api/units?property=p2'])
+  expect([...new Set(asked)].sort()).toEqual(['/api/units?property=p1', '/api/units?property=p2'])
 })
 
 test('Durchsicht: ein Objekt, das sich nicht laden lässt, steht mit Satz da; die übrigen bleiben', async () => {
   properties = [property('p1', 'Haus Eins'), property('kaputt', 'Haus Kaputt')]
   renderEntry()
-  fireEvent.click(await screen.findByRole('button', { name: 'Belegung aller Objekte ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Belegung' })
+  const drawer = await allObjects()
   expect(await within(drawer).findByRole('table', { name: 'Belegung, Haus Eins' })).toBeTruthy()
   const broken = within(drawer).getByRole('region', { name: 'Haus Kaputt' })
   expect(text(broken)).toContain('Objekt nicht lesbar.')
@@ -133,4 +140,11 @@ test('Durchsicht: „Mieter (n)“ nennt für Vorleser die Einheit', async () =>
   await within(drawer).findByRole('table', { name: 'Belegung, Haus Eins' })
   const buttons = within(drawer).getAllByRole('button', { name: /^Mieter \(/ })
   expect(buttons.map((b) => b.getAttribute('aria-describedby') && document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent)).toEqual(['Whg A', 'Garage 1'])
+})
+
+test('mit einem Objekt gibt es keine Wahl „Objekte“ im Fenster', async () => {
+  renderEntry()
+  fireEvent.click(await screen.findByRole('button', { name: 'Belegung ansehen' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Belegung' })
+  expect(within(drawer).queryByRole('combobox', { name: 'Objekte' })).toBeNull()
 })
