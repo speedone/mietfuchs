@@ -8,7 +8,7 @@ import type { GuidePage } from '../../shared/guides.ts'
 export type Tab =
   | 'cockpit' | 'zaehler' | 'kosten' | 'mietkonto' | 'kontoauszug'
   | 'heizkosten' | 'abrechnung' | 'uebersicht' | 'steuer'
-  | 'stammdaten' | 'unterlagen' | 'wartung' | 'eingang' | 'einstellungen' | 'verlauf' | 'hilfe'
+  | 'stammdaten' | 'unterlagen' | 'wartung' | 'eingang' | 'einstellungen' | 'hilfe'
 
 // `short` ist die Beschriftung in der unteren Leiste am Handy (#346, Schritt 9), wo fünf Einträge
 // nebeneinander stehen; fehlt sie, gilt `label`.
@@ -50,8 +50,6 @@ export const NAV: { section?: string; items: NavItem[] }[] = [
       // Ausstattung und, ab PR 4, Prüfungen und Termine (#801).
       { id: 'wartung', label: 'Ausstattung & Wartung', icon: '🔧' },
       { id: 'einstellungen', label: 'Einstellungen', icon: '⚙️' },
-      // Das Änderungsjournal (#318, Schritt 3): was wann geändert wurde.
-      { id: 'verlauf', label: 'Verlauf', icon: '🕘' },
       { id: 'hilfe', label: 'Hilfe & Begriffe', icon: '❓' },
     ],
   },
@@ -68,14 +66,20 @@ export type BelegeView = 'eingang' | 'ordner'
 export const PAGE_VIEWS = {
   wartung: { anstehend: 'Anstehend', geraete: 'Geräte', erledigt: 'Erledigt & Schäden' },
   unterlagen: { ordner: 'Nach Kostenart' },
+  // Die Einstellungen in Reitern (#991, Schritt 2); der Verlauf (#318) ist seitdem einer davon, kein Eintrag der Navigation.
+  einstellungen: {
+    briefe: 'Vermieter & Briefe', ki: 'KI-Belegauswertung', daten: 'Daten & Sicherung', verlauf: 'Verlauf',
+    zugang: 'Zugang & Geräte', ueber: 'Über Mietfuchs',
+  },
 } as const satisfies Partial<Record<Tab, Readonly<Record<string, string>>>>
 type ViewPage = keyof typeof PAGE_VIEWS
 export type NavTarget = Tab | { [P in ViewPage]: `${P}:${keyof (typeof PAGE_VIEWS)[P] & string}` }[ViewPage]
 
-// Frühere Kennungen, die noch in einem Sprung stehen können (gemerkte Anleitung, alter Tab): die Seite „Dokumente“ und
-// die Seite „Belege“ mit ihren Ansichten (#802).
+// Frühere Kennungen, die noch in einem Sprung stehen können (gemerkte Anleitung, alter Tab): die Seite „Dokumente“,
+// die Seite „Belege“ mit ihren Ansichten (#802) und die Seite „Verlauf“ (#991).
 export const RENAMED: Readonly<Record<string, NavTarget>> = {
   dokumente: 'unterlagen', belege: 'eingang', 'belege:eingang': 'eingang', 'belege:ordner': 'unterlagen:ordner',
+  verlauf: 'einstellungen:verlauf',
 }
 
 const viewsOf = (tab: string): Readonly<Record<string, string>> | undefined =>

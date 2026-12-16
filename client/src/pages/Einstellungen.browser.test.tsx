@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 // Die Karte „Beim Start“ (#735): womit sich Mietfuchs öffnet. Nur, wo Mietfuchs beim Start selbst einen Browser öffnet;
 // der Server liefert dann `settings.browsers`. Die Wahl ist ein Entwurf, erst „Speichern“ schickt sie.
-import { afterEach, expect, test, vi } from 'vitest'
+import { beforeEach, afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Settings, UpdateStatus } from '../types'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import Einstellungen from './Einstellungen'
+
+// Die Karten stehen im Reiter „Zugang & Geräte“ der Einstellungen (#991).
+beforeEach(() => { sessionStorage.setItem('mietfuchs.einstellungen.reiter', 'zugang') })
 
 vi.setConfig({ testTimeout: 20000 })
 const SLOW = { timeout: 5000 }
@@ -50,7 +53,7 @@ async function card() {
 
 test('ohne Angabe des Servers (Programmfenster, Docker, npm) keine Karte', async () => {
   renderPage(SETTINGS)
-  await screen.findByRole('heading', { name: 'Über Mietfuchs' }, SLOW)
+  await screen.findByRole('heading', { name: 'Termine im Kalender abonnieren' }, SLOW)
   expect(screen.queryByRole('heading', { name: 'Beim Start' })).toBeNull()
 })
 

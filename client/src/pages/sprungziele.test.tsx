@@ -327,7 +327,7 @@ test('ohne Ziel: Stammdaten, Einstellungen und Abrechnung heben nichts hervor un
       <UIProvider><Einstellungen settings={SETTINGS} reload={async () => {}} update={{ status: STATUS, checking: false, checkNow: async () => {} }} /></UIProvider>
     </PropertyProvider>,
   )
-  await screen.findByRole('heading', { name: 'Über Mietfuchs' }, SLOW)
+  await screen.findByRole('heading', { name: 'Vermieter & Zahlung' }, SLOW)
   await new Promise((r) => setTimeout(r, 100))
   expect(document.querySelector('.focus-target')).toBeNull()
   expect(document.activeElement).toBe(document.body)

@@ -49,7 +49,6 @@ import Eingang from './pages/Eingang'
 import Abrechnung from './pages/Abrechnung'
 import Hilfe from './pages/Hilfe'
 import { keepIfEqual, type HelpStock } from './helpSuggestions'
-import Verlauf from './pages/Verlauf'
 import Unterlagen from './pages/Unterlagen'
 import Wartung from './pages/Wartung'
 import Steuer from './pages/Steuer'
@@ -725,7 +724,6 @@ function Shell() {
         {tab === 'heizkosten' && <Heizkosten units={units} tenancies={tenancies} onTenanciesChanged={reload} onOpenReceipt={openReceipt} onOpenAiSettings={openAiSettings}
           focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'steuer' && <Steuer settings={settings} units={units} tenancies={tenancies} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
-        {tab === 'verlauf' && <Verlauf onReverted={reload} />}
         {tab === 'wartung' && <Wartung units={units} tenancies={tenancies} plants={heatingPlants} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)}
           onInvoice={(start) => void openWorkInvoice(start)} />}
         {tab === 'unterlagen' && <Unterlagen onOpenInbox={() => void navigate('eingang')} onOpenItem={(item) => void openCostItem(item)}
@@ -739,7 +737,7 @@ function Shell() {
               onFocusDone={() => { setReceiptFocus(null); setAssessmentFocus(null) }} openPack={packJump} onPackOpened={packJumpDone} />
           )} />}
         {tab === 'einstellungen' && settings && (
-          <Einstellungen settings={settings} reload={reload} update={update} focus={focus} onFocusDone={clearFocus} onNavigate={(t) => void navigate(t)} onOpenRelocation={() => { setRelocationManual(true); window.scrollTo(0, 0) }} />
+          <Einstellungen settings={settings} reload={reload} update={update} focus={focus} onFocusDone={clearFocus} onReverted={reload} onOpenRelocation={() => { setRelocationManual(true); window.scrollTo(0, 0) }} />
         )}
         </LoadGate>}
         {tab === 'hilfe' && <Hilfe onFollow={(g, step) => void followStep(g, step, true)} focusTerm={helpTerm} onFocusTermDone={() => setHelpTerm(null)}

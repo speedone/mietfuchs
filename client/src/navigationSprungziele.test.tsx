@@ -109,7 +109,9 @@ test('„Hier beheben → Heizkosten“ führt zur betroffenen Anlage und hebt s
 
 test('Verlauf: nach „Rückgängig“ zeigen die Stammdaten die wiederhergestellte Wohnung ohne Neuladen', async () => {
   render(<App />)
-  await go(/Verlauf/)
+  // Der Verlauf ist seit #991 ein Reiter der Einstellungen
+  await go(/Einstellungen/)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Verlauf' }, SLOW))
   const details = (await screen.findByText(GROUP.title, undefined, SLOW)).closest('details')
   if (!details) throw new Error('kein Eintrag')
   details.open = true

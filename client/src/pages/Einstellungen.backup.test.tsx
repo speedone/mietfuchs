@@ -10,6 +10,9 @@ import BackupReminder from '../components/BackupReminder'
 import Einstellungen from './Einstellungen'
 import { peekArrivalNotes } from '../relocation'
 
+// Die Karten stehen im Reiter „Daten & Sicherung“ der Einstellungen (#991).
+// (gesetzt in `open`, weil Tests hier den Speicher zwischendurch leeren)
+
 vi.setConfig({ testTimeout: 20000 })
 const SLOW = { timeout: 5000 }
 const SETTINGS: Settings = { houseName: '', address: '', landlordName: '', iban: '', paymentDeadlineDays: 30, ollamaUrl: '', ollamaModel: '' }
@@ -22,6 +25,7 @@ afterEach(() => {
 
 let reloaded: string[] = []
 function open(status: BackupStatus | null, restoreAnswer: () => Response = () => json({ ok: true })) {
+  sessionStorage.setItem('mietfuchs.einstellungen.reiter', 'daten')
   reloaded = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.startsWith('/api/backup/status')) return status ? json(status) : json({ error: 'Nicht gefunden' }, 404)

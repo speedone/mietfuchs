@@ -4,12 +4,15 @@
 // (Microsoft für Windows-Apps, Browser), keine eigene Seite.
 // Wer aus dem Microsoft Store installiert, sieht README und LICENSE nie; die AGPL sieht diese Angaben
 // in einer Oberfläche vor („Appropriate Legal Notices“).
-import { afterEach, expect, test, vi } from 'vitest'
+import { beforeEach, afterEach, expect, test, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import type { Settings, UpdateStatus } from '../types'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import Einstellungen from './Einstellungen'
+
+// Die Karten stehen im Reiter „Über Mietfuchs“ der Einstellungen (#991).
+beforeEach(() => { sessionStorage.setItem('mietfuchs.einstellungen.reiter', 'ueber') })
 
 vi.setConfig({ testTimeout: 20000 })
 const SLOW = { timeout: 5000 }

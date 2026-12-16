@@ -55,3 +55,11 @@ test('Anleitung: Schritt mit Reiter', () => {
   expect(guideStepTarget({})).toBeNull()
   expect(() => guideStepTarget({ page: 'wartung', view: 'x' })).toThrow()
 })
+
+// #991 Schritt 2: Der Verlauf ist ein Reiter der Einstellungen; ein altes Ziel `verlauf` leitet dorthin.
+test('Verlauf ist ein Reiter der Einstellungen', () => {
+  expect(splitTarget('verlauf')).toEqual({ tab: 'einstellungen', view: 'verlauf' })
+  expect(splitTarget('einstellungen:ki')).toEqual({ tab: 'einstellungen', view: 'ki' })
+  expect(NAV.flatMap((g) => g.items.map((i) => i.id))).not.toContain('verlauf')
+  expect(viewLabel('einstellungen', 'daten')).toBe('Daten & Sicherung')
+})
