@@ -7,7 +7,7 @@
 // seitdem im Kostenvergleich (CostsByUnitCard.tsx). Alle Reiter bleiben eingehängt; der gewählte gilt je Sitzung, auch
 // eine Kennung der früheren fünf Reiter (`maintenanceTabFor`). Die Seitenfenster (Gerät, Arbeit, Schaden, Dokument)
 // hält diese Seite für alle Wege; an jeder Gerätezeile und jeder Prüfung „Arbeit eintragen“ und „Dokument ablegen“.
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api, errorText } from '../api'
 import DamageDrawer from '../components/DamageDrawer'
 import DocumentDrawer from '../components/DocumentDrawer'
@@ -44,6 +44,7 @@ import type { Tab } from '../nav'
 import { placeOfDamage } from '../damageForm'
 import { workPresetForDuties, type WorkPreset } from '../workForm'
 import { MAINTENANCE_TAB_LABELS, MAINTENANCE_TABS, maintenanceTabFor, type MaintenanceTab } from '../maintenanceView'
+import Tabs, { TabPanel, useStoredTab, type TabDef } from '../components/Tabs'
 import WartungErledigt from './WartungErledigt'
 import WartungPruefungen, { type WartungFocus } from './WartungPruefungen'
 import DisclosureButton from '../components/DisclosureButton'
@@ -51,18 +52,12 @@ import UnitProfile from '../components/UnitProfile'
 import { showInArchive } from '../unterlagenView'
 
 type View = MaintenanceTab
-const VIEWS = MAINTENANCE_TABS
-const VIEW_LABELS = MAINTENANCE_TAB_LABELS
-// Der gewählte Reiter je Sitzung; eine gemerkte Kennung der früheren Reiter leitet weiter, „kosten“ führt auf „Anstehend“
-// (die Kosten je Wohnung stehen im Kostenvergleich).
-const TAB_KEY = 'mietfuchs.wartung.reiter'
-function storedView(): View {
-  try {
-    const target = maintenanceTabFor(sessionStorage.getItem(TAB_KEY) ?? '')
-    return target && 'tab' in target ? target.tab : 'anstehend'
-  } catch {
-    return 'anstehend'
-  }
+// Die Reiter über den Baustein Tabs (#991); der gewählte gilt je Sitzung. Eine gemerkte Kennung der früheren Reiter leitet
+// weiter, „kosten“ führt auf „Anstehend“ (die Kosten je Wohnung stehen im Kostenvergleich).
+const TAB_DEFS: TabDef<View>[] = MAINTENANCE_TABS.map((id) => ({ id, label: MAINTENANCE_TAB_LABELS[id] }))
+const migrateTab = (raw: string): View | null => {
+  const target = maintenanceTabFor(raw)
+  return target && 'tab' in target ? target.tab : null
 }
 
 type Editing =
@@ -90,11 +85,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const propertyCtx = useOptionalProperty()
   const property = propertyCtx?.property ?? null
   const multipleProperties = (propertyCtx?.properties.length ?? 0) > 1
-  const [view, setViewState] = useState<View>(storedView)
-  const setView = useCallback((v: View) => {
-    setViewState(v)
-    try { sessionStorage.setItem(TAB_KEY, v) } catch { /* ohne Speicher bleibt die Wahl bis zum Verlassen */ }
-  }, [])
+  const [view, setView] = useStoredTab<View>('mietfuchs.wartung.reiter', MAINTENANCE_TABS, 'anstehend', { migrate: migrateTab })
   const [stamp, setStamp] = useState(0)
   const [jump, setJump] = useState<WartungFocus | null>(null)
   // Sprung aus „Demnächst fällig“: in den Reiter „Anstehend“, dort öffnet die Liste den Eintrag.
@@ -107,16 +98,6 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     onFocusDone?.()
   }, [focus, onFocusDone, setView])
   const jumpDone = useCallback(() => setJump(null), [])
-  const tabs = useRef<Record<View, HTMLButtonElement | null>>({ anstehend: null, geraete: null, erledigt: null })
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return
-    e.preventDefault()
-    const at = VIEWS.indexOf(view)
-    const next = e.key === 'Home' ? VIEWS[0] : e.key === 'End' ? VIEWS[VIEWS.length - 1] : VIEWS[(at + (e.key === 'ArrowRight' ? 1 : VIEWS.length - 1)) % VIEWS.length]
-    if (!next) return
-    setView(next)
-    tabs.current[next]?.focus()
-  }
   const propertyId = property?.id ?? null
   const [all, setAll] = useState<Equipment[]>([])
   const [meters, setMeters] = useState<Meter[]>([])
@@ -253,21 +234,13 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
             <button className="btn secondary" onClick={addDamage}>+ Schaden anlegen</button>
           </>
         )} />
-      <div role="tablist" aria-label="Ansicht von Ausstattung und Wartung" className="flex flex-wrap gap-1 border-b border-line mb-4 no-print" onKeyDown={onKey}>
-        {VIEWS.map((v) => (
-          <button key={v} ref={(el) => { tabs.current[v] = el }} type="button" role="tab" id={`wartung-tab-${v}`} aria-controls={`wartung-${v}`}
-            aria-selected={view === v} tabIndex={view === v ? 0 : -1} onClick={() => setView(v)}
-            className="min-h-9 px-4 py-2 -mb-px cursor-pointer border-0 border-b-2 border-solid border-transparent bg-transparent text-m text-muted font-medium hover:text-text aria-selected:border-accent aria-selected:text-text aria-selected:font-strong">
-            {VIEW_LABELS[v]}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" id="wartung-anstehend" aria-labelledby="wartung-tab-anstehend" hidden={view !== 'anstehend'} tabIndex={0}>
+      <Tabs label="Ansicht von Ausstattung und Wartung" idPrefix="wartung" tabs={TAB_DEFS} value={view} onChange={setView} />
+      <TabPanel idPrefix="wartung" id="anstehend" value={view} keepMounted>
         <WartungPruefungen propertyId={propertyId} units={ownUnits} equipment={all} multipleProperties={multipleProperties}
           stamp={stamp} focus={jump} onFocusDone={jumpDone} onWork={workForDuty} onDocument={documentForDuty} onDone={doneForDuties}
           onEquipment={() => setView('geraete')} works={works} onOpenWork={(work) => setEditing({ kind: 'work', work })} />
-      </div>
-      <div role="tabpanel" id="wartung-erledigt" aria-labelledby="wartung-tab-erledigt" hidden={view !== 'erledigt'} tabIndex={0}>
+      </TabPanel>
+      <TabPanel idPrefix="wartung" id="erledigt" value={view} keepMounted>
         <LoadGate state={state} retry={retry} what="die Arbeiten und Schäden">
           <WartungErledigt works={works} damages={damages} units={ownUnits} equipment={all} costItems={costItems} onNewWork={addWork} onNewDamage={addDamage}
             onEditWork={(work) => setEditing({ kind: 'work', work })} onWorkDocument={(work) => setEditing({ kind: 'document', subject: `w:${work.id}` })}
@@ -275,8 +248,8 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
             onDamageDocument={(d) => setEditing({ kind: 'document', subject: `d:${d.id}` })}
             onCosts={onNavigate ? () => onNavigate('uebersicht', { kind: 'section', section: 'costsByUnit' }) : undefined} />
         </LoadGate>
-      </div>
-      <div role="tabpanel" id="wartung-geraete" aria-labelledby="wartung-tab-geraete" hidden={view !== 'geraete'} tabIndex={0}>
+      </TabPanel>
+      <TabPanel idPrefix="wartung" id="geraete" value={view} keepMounted>
       <LoadGate state={state} retry={retry} what="die Ausstattung">
         {all.length === 0 && meters.length === 0 && units !== null && ownUnits.length === 0
           ? (
@@ -372,7 +345,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
             </>
           )}
       </LoadGate>
-      </div>
+      </TabPanel>
       {editing?.kind === 'new' && (
         <EquipmentDrawer propertyId={propertyId} propertyKind={property?.kind ?? null} units={ownUnits} tenancies={ownTenancies} plants={plants ?? []}
           unitId={editing.unitId} onClose={() => setEditing(null)} onSaved={done} />

@@ -191,3 +191,13 @@ test('ohne Wohnungen: „Legen Sie zuerst Wohnungen an“ mit Knopf in die Stamm
   fireEvent.click(screen.getByRole('button', { name: 'Wohnung anlegen' }))
   expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'new', what: 'unit' })
 })
+
+// #991: Der Baustein Tabs liest die gemerkte Wahl; eine frühere Kennung leitet weiter, Unbekanntes öffnet „Anstehend“.
+test('Wartung: eine gemerkte frühere Kennung oder Müll öffnet einen gültigen Reiter', async () => {
+  for (const [stored, expected] of [['ausstattung', 'Geräte'], ['kosten', 'Anstehend'], ['xyz', 'Anstehend']] as const) {
+    sessionStorage.setItem('mietfuchs.wartung.reiter', stored)
+    render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+    expect((await screen.findByRole('tab', { name: expected })).getAttribute('aria-selected')).toBe('true')
+    cleanup()
+  }
+})
