@@ -145,27 +145,26 @@ export default function OccupancyDrawer({ scope: initialScope, onClose }: { scop
 }
 
 // Ein Knopf, der die Belegung öffnet; „alle Objekte“ nur ab zwei nicht archivierten Objekten.
-export function OccupancyLauncher({ scope, label }: { scope: OccupancyScope; label: string }) {
+export function OccupancyLauncher({ scope, label, className = 'btn small secondary' }: { scope: OccupancyScope; label: string; className?: string }) {
   const { properties } = useProperty()
   const [open, setOpen] = useState(false)
   if (scope === 'all' && properties.filter((p) => !isArchived(p)).length < 2) return null
   return (
     <>
-      <button type="button" className="btn small secondary" onClick={() => setOpen(true)}>{label}</button>
+      <button type="button" className={className} onClick={() => setOpen(true)}>{label}</button>
       {open && <OccupancyDrawer scope={scope} onClose={() => setOpen(false)} />}
     </>
   )
 }
 
 // Die Zeile unter der Tabelle der Wohnungen.
+// Im Seitenkopf des Reiters „Wohnungen“ (#991, siebte Durchsicht): beide gelten dem ganzen Reiter, sekundär neben
+// „+ Wohnung anlegen“. Ohne Erklärsatz; was die Belegung zeigt, sagt ihr Fenster, „Alle Objekte“ wählt man dort.
 export function OccupancyEntry() {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-3 no-print">
-      {/* #991 Schritt 3: ohne Erklärsatz; was die Belegung zeigt, sagt ihr Fenster, „Alle Objekte“ wählt man dort */}
-      <div className="flex flex-wrap gap-2">
-        <OccupancyLauncher scope="property" label="Belegung ansehen" />
-        <WasteReportLauncher />
-      </div>
-    </div>
+    <>
+      <OccupancyLauncher scope="property" label="Belegung ansehen" className="btn secondary" />
+      <WasteReportLauncher className="btn secondary" />
+    </>
   )
 }

@@ -191,7 +191,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       { id: 'document' as const, label: 'Dokument anlegen', reason: null },
       { id: 'renew' as const, label: 'Erneuern', reason },
       { id: 'remove' as const, label: 'Ausbauen', reason },
-      { id: 'delete' as const, label: 'Löschen …', reason: null, danger: true },
+      { id: 'delete' as const, label: 'Gerät löschen …', reason: null, danger: true },
     ]
   }
 

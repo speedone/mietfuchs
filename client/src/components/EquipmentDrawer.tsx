@@ -93,7 +93,7 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
   const tenant = form.ownership === 'tenant'
 
   return (
-    <Drawer open title={eq ? `${eq.label} bearbeiten` : 'Gerät anlegen'} width={540} onClose={onClose}
+    <Drawer open title={eq ? `${eq.label} ${removeOn ? 'ausbauen' : 'bearbeiten'}` : 'Gerät anlegen'} width={540} onClose={onClose}
       value={{ form, unitId }} changedFrom={removeOn ? { value: { form: start, unitId } } : undefined}
       busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}
       actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{eq ? 'Speichern' : 'Anlegen'}</button>}>

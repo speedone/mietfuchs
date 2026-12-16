@@ -106,7 +106,7 @@ test('Zahlung: Mietverhältnis, Datum, Betrag', async () => {
   const add = await screen.findByRole('button', { name: '+ Zahlung anlegen' })
   await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(add)
-  await requiredMatchesMissing(dialog(), () => fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ })), ['Mietverhältnis', 'Datum', 'Betrag €'])
+  await requiredMatchesMissing(dialog(), () => fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/ })), ['Mietverhältnis', 'Datum', 'Betrag €'])
 })
 
 test('Kostenposition: Beschreibung und Betrag', async () => {

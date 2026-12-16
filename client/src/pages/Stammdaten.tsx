@@ -970,6 +970,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
         actions={(
           <>
             {tab === 'wohnungen' && <button ref={newUnitButton} className="btn" onClick={newUnit}>+ Wohnung anlegen</button>}
+            {/* Belegung (#886) und Müllmeldung (#964) gelten dem ganzen Reiter: oben rechts, sekundär (siebte Durchsicht) */}
+            {tab === 'wohnungen' && units.length > 0 && <OccupancyEntry />}
             {/* Ohne Wohnung fehlt die Voraussetzung ganz: kein gesperrter Knopf, der Leerzustand führt hin (#991, wie Mietkonto) */}
             {tab === 'mietverhaeltnisse' && units.length > 0 && (
               <>
@@ -1057,8 +1059,6 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
         {units.length > 0 && participating.length === 0 && (
           <NoticeBox level="warning" action={<>Keine Wohnung ist an der Kostenverteilung beteiligt - die Abrechnung wäre leer.</>} />
         )}
-        {/* Belegung der Einheiten (#886): frei oder vermietet und ab wann, mit den Mietern je Einheit */}
-        {units.length > 0 && <OccupancyEntry />}
       </Card>
       </TabPanel>
 

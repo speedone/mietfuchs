@@ -180,13 +180,13 @@ export default function WasteReportDrawer({ propertyId, initialYear, onPrint, on
 }
 
 // Der Knopf; das Fenster gilt dem gewählten Objekt, das Jahr beginnt beim Vorjahr (gemeldet wird meist rückwirkend).
-export function WasteReportLauncher() {
+export function WasteReportLauncher({ className = 'btn small secondary' }: { className?: string } = {}) {
   const { property } = useProperty()
   const [open, setOpen] = useState(false)
   const [printing, setPrinting] = useState<WasteReport | null>(null)
   return (
     <>
-      <button type="button" className="btn small secondary" onClick={() => setOpen(true)}>Müllmeldung …</button>
+      <button type="button" className={className} onClick={() => setOpen(true)}>Müllmeldung …</button>
       {open && <WasteReportDrawer propertyId={property?.id} initialYear={Number(localToday().slice(0, 4)) - 1} onPrint={setPrinting} onClose={() => setOpen(false)} />}
       {printing && <WastePrinter report={printing} onDone={() => setPrinting(null)} />}
     </>

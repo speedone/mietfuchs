@@ -190,7 +190,8 @@ test('die Knöpfe zum Anlegen stehen je Reiter im Seitenkopf, der Primärknopf z
   sessionStorage.setItem(KEY, 'wohnungen')
   page(UNITS, [tenancy('t1', 'Müller')])
   await screen.findAllByRole('tab', undefined, SLOW)
-  expect(names()).toEqual(['P + Wohnung anlegen'])
+  // Belegung und Müllmeldung gelten dem ganzen Reiter (siebte Durchsicht): oben rechts, sekundär
+  expect(names()).toEqual(['P + Wohnung anlegen', 'S Belegung ansehen', 'S Müllmeldung …'])
   expect(screen.getAllByRole('button', { name: '+ Wohnung anlegen' })).toHaveLength(1)
   fireEvent.click(screen.getByRole('tab', { name: /^Mietverhältnisse/ }))
   expect(names()).toEqual(['P + Mietverhältnis anlegen', 'S Mietverhältnisse einlesen'])

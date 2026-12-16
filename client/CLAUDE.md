@@ -213,7 +213,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   (`focusAssessment`/`onOpenAssessment` über App.tsx wie `openReceipt`, in Belege.tsx `recall`, im Eingang
   `recallAssessment` mit `GET /api/assessments/:id`), dieselbe Karte mit `AssessmentReview`, in der sich eine verknüpfte
   Zeile lösen lässt; gehört sie einem anderen Objekt, wird erst gewechselt. An einer angelegten Zeile nennt
-  `AssessmentReview` den Rückweg (Papierkorb in der Kostenliste); „Position öffnen“ geht im Eingang über `onOpenItem`
+  `AssessmentReview` den Rückweg („Löschen …“ in der Kostenliste); „Position öffnen“ geht im Eingang über `onOpenItem`
   (`openCostItem`, wechselt Objekt und Zeitraum). **„Betrag prüfen“** rollt beim Erscheinen in
   den Blick und bekommt den Fokus (`showAmountCheck`); steht er in der ausgeblendeten Ansicht, nennt ihn ein Hinweis über
   den Reitern mit „Zu „Betrag prüfen““ (`onAmountCheck`). **Ohne KI** kann die Seite „nie eingerichtet“ nicht von „nicht
@@ -270,7 +270,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   `houseLabel`, jede Wohnung) eine Karte mit Tabelle; ohne Wohnungen ein Leerzustand mit „Wohnung anlegen“, Ausgebautes
   erst mit „Ausgebaute zeigen“, unter jeder Wohnung ihre Zähler nur zur Ansicht. Anlegen und Bearbeiten im
   EquipmentDrawer (Feld „Wo“ wechselt zwischen Haus und Wohnung, `kindForPlace` hält die Art gültig), „Erneuern“ im
-  RenewEquipmentDrawer, „Ausbauen“ öffnet den Bearbeiten-Drawer mit vorbelegtem „Ausgebaut am“. Beim Anlegen (auch
+  RenewEquipmentDrawer, „Ausbauen“ öffnet den Bearbeiten-Drawer mit vorbelegtem „Ausgebaut am“ unter dem Titel „{Gerät} ausbauen“. Beim Anlegen (auch
   „Rauchwarnmelder für alle Wohnungen“) fragt das Fenster je wiederkehrender Pflicht nach der letzten Prüfung
   („Zuletzt: Abgasmessung“ …, `lastDoneDuties` über `dutiesOf` mit den Antworten des Formulars; ohne Austausch; bei genau
   einer Pflicht „Wann zuletzt geprüft bzw. gewartet?“). Ein Tag für alle setzte die Wartung auch als Abgasmessung. Die Fragen, die über Pflichten entscheiden, stehen offen im Fieldset „Angaben, die
@@ -600,9 +600,9 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Heizkostenzeilen getrennt und mit eigener Summe, ein Fehler am Objekt als Satz im Teil. Druckbreite: Fälle `ergebnis-je-mieter`
   in scripts/print-width-views.mjs.
 - **Belegung der Einheiten** (#886, [OccupancyDrawer.tsx](src/components/OccupancyDrawer.tsx), Logik in
-  [occupancy.ts](src/occupancy.ts)): „Belegung ansehen“ steht unter der Tabelle (ab zwei nicht archivierten Objekten wählt
-  das Feld „Objekte“ im Fenster „Alle Objekte“, #991; eine Ansicht, nicht Teil von `value`) der Karte „Wohnungen“ der Stammdaten (`OccupancyEntry`; der Kartenkopf trägt schon
-  „+ Wohnung anlegen“, S27, und die Belegung gehört zu den Einheiten). Das Seitenfenster lädt `/api/units` und
+  [occupancy.ts](src/occupancy.ts)): „Belegung ansehen“ steht mit „Müllmeldung …“ sekundär oben rechts im
+  Reiter „Wohnungen“ der Stammdaten, hinter „+ Wohnung anlegen“ (`OccupancyEntry`, #991: beide gelten dem ganzen Reiter; ab
+  zwei nicht archivierten Objekten wählt das Feld „Objekte“ im Fenster „Alle Objekte“, eine Ansicht, nicht Teil von `value`). Das Seitenfenster lädt `/api/units` und
   `/api/tenancies` je Objekt (`useLoad`/`LoadGate`, kein eigener Endpunkt), `value` ist der Umfang (Filter sind Ansicht).
   Regeln in occupancy.ts: ein Mietverhältnis heute geht vor der Nutzung, sonst `usageAt` (selbst genutzt) oder frei seit
   dem Tag nach dem letzten Ende; ein künftiges zählt als heute frei („vermietet ab …“); ein Stellplatz am Mietverhältnis
@@ -611,7 +611,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   (`describedBy` auf den Namen der Einheit), Kaltmiete heute, am Ende bzw. zu Beginn. Ein Objekt, das sich nicht laden
   lässt, steht mit seinem Satz da, die übrigen bleiben.
 - **Müllmeldung** (#964, [WasteReportDrawer.tsx](src/components/WasteReportDrawer.tsx), Texte in
-  [wasteReportView.ts](src/wasteReportView.ts)): „Müllmeldung …“ in `OccupancyEntry` neben der Belegung. Das Fenster
+  [wasteReportView.ts](src/wasteReportView.ts)): „Müllmeldung …“ in `OccupancyEntry` neben der Belegung, oben rechts im Reiter „Wohnungen“. Das Fenster
   lädt `GET /api/waste-report` (Jahr als `YearField`, Vorjahr vorbelegt; „Gezählt am“ aus `wasteDayOptions`, 1 bis 31;
   Häkchen für selbst genutzte Wohnungen), rechnet nichts; Drucken und CSV nur, wenn die Antwort zur Auswahl passt
   (`fresh`). Das Blatt hängt als Portal an `body` (`print-waste-report` in tenant-overview.css), A4 quer über `pageCss`

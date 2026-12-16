@@ -177,3 +177,14 @@ test('Reiter „Erledigt & Schäden“: Arbeit mit Kosten; Bearbeiten zeigt den 
   const put = sent.find((s) => s.method === 'PUT')
   expect(put?.body).toMatchObject({ note: 'Nächstes Mal Abgasmessung mit', ifUnchanged: { id: 'w1' } })
 })
+
+// Siebte Durchsicht der Einheitlichkeit (#991): Im Menü „Mehr“ nennt „… löschen …“ das Ding, und „Ausbauen“ öffnet ein
+// Fenster, das so heißt.
+test('Gerätezeile: „Gerät löschen …“ im Menü, „Ausbauen“ öffnet „Gastherme ausbauen“', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Geräte' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Mehr zu Gastherme' }))
+  expect(await screen.findByRole('menuitem', { name: 'Gerät löschen …' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Ausbauen' }))
+  expect(await screen.findByRole('dialog', { name: 'Gastherme ausbauen' })).toBeTruthy()
+})

@@ -46,7 +46,7 @@ export default function LetterTemplateCard({ reload, vatFields = false }: { relo
         <LetterDrawer
           open={open}
           level="installation"
-          title="Vorlage des Anschreibens"
+          title="Vorlage: Anschreiben zur Abrechnung"
           intro={LETTER_TEMPLATE_INTRO}
           base={templates.defaults}
           own={templates.installation}

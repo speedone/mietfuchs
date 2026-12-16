@@ -417,7 +417,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           busy={saving.busy}
           value={form}
           errors={formErrors}
-          actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(savePayment)}>Speichern</button>}
+          actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(savePayment)}>Anlegen</button>}
         >
           {(ledger?.rows.length ?? 0) === 0 && <div className="info">{noRentYearText(year)}</div>}
           <div className="row">

@@ -31,6 +31,8 @@ test('Vorlage: Vorgabe der Anpassung, eigener Text, zurücksetzen und Vorschau m
   expect(await screen.findByText(new RegExp(`1 von ${LETTER_BLOCK_IDS.length} Bausteinen mit eigenem Text`), {}, SLOW)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: '✎ Bearbeiten: Anschreiben zur Abrechnung' }))
   const dialog = await screen.findByRole('dialog', {}, SLOW)
+  // Siebte Durchsicht (#991): wie die Schwesterzeilen „Vorlage: {Zeile}“
+  expect(dialog.getAttribute('aria-label') ?? dialog.querySelector('h2')?.textContent).toBe('Vorlage: Anschreiben zur Abrechnung')
   // Ohne eigenen Betrag: den gibt es nur je Mieter.
   expect(within(dialog).queryByRole('radio', { name: /Eigenen Betrag/ })).toBeNull()
   fireEvent.click(within(dialog).getByRole('radio', { name: /Keine Anpassung/ }))

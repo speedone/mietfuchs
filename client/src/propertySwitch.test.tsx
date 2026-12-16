@@ -88,8 +88,8 @@ test('Zahlung: nach dem Wechsel ist der Dialog zu, und nichts wird ins vorige Ob
   // Rückfrage, weil ein Dialog offen ist
   fireEvent.click(await screen.findByRole('button', { name: /Objekt wechseln/ }))
   await waitFor(() => expect((screen.getByLabelText('Objekt wählen') as HTMLSelectElement).value).toBe('objekt-2'))
-  // Der Dialog ist geschlossen: Es gibt kein „Speichern“ mehr, mit dem die Zahlung an Müller in A ginge.
-  await waitFor(() => expect(screen.queryByRole('button', { name: /^Speichern$/ })).toBeNull())
+  // Der Dialog ist geschlossen: Es gibt kein „Anlegen“ mehr, mit dem die Zahlung an Müller in A ginge.
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^Anlegen$/ })).toBeNull())
   expect(sent).toEqual([])
 })
 
@@ -102,7 +102,7 @@ test('Zahlung: wer die Rückfrage ablehnt, bleibt im Objekt des Dialogs', async 
   expect((screen.getByLabelText('Objekt wählen') as HTMLSelectElement).value).toBe('objekt-1')
   // Der Dialog steht noch, mit der Eingabe, und speichert in A, wo er geöffnet wurde.
   expect((screen.getByLabelText(/^Betrag/) as HTMLInputElement).value).toBe('11,11')
-  fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ }))
+  fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/ }))
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(sent[0].body).toMatchObject({ tenancyId: 't-a', amountCents: 1111 })
 })

@@ -94,7 +94,7 @@ test('Klick auf einen Monat: Zahlung für diesen Monat, vorbelegt mit Rest, Fäl
   const form = await screen.findByRole('dialog', { name: 'Zahlung anlegen' })
   expect((within(form).getByLabelText(/^Datum/) as HTMLInputElement).value).toBe(`${YEAR}-03-05`)
   expect((within(form).getByLabelText(/^Betrag/) as HTMLInputElement).value).toBe('500,00')
-  fireEvent.click(within(form).getByRole('button', { name: /^Speichern$/ }))
+  fireEvent.click(within(form).getByRole('button', { name: /^Anlegen$/ }))
   await waitFor(() => expect(sent.some((s) => s.url === '/api/payments')).toBe(true))
   expect(sent.find((s) => s.url === '/api/payments')?.body).toMatchObject({ tenancyId: 't1', date: `${YEAR}-03-05`, amountCents: 50000, kind: 'rent', designatedMonth: `${YEAR}-03` })
 })
