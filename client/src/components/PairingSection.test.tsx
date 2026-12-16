@@ -68,7 +68,7 @@ test('Liste markiert das eigene Gerät; „Entfernen“ fragt nach und ruft DELE
   fireEvent.click(within(row.closest('li') as HTMLElement).getByRole('button', { name: /^Löschen …/ }))
   const question = await screen.findByRole('alertdialog')
   expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
-  fireEvent.click(within(question).getByRole('button', { name: 'Entfernen' }))
+  fireEvent.click(within(question).getByRole('button', { name: 'Löschen' }))
   await waitFor(() => expect(calls).toContainEqual({ url: '/api/auth/devices/a1', method: 'DELETE' }))
 })
 
@@ -108,7 +108,7 @@ test('Entfernen scheitert: Meldung des Servers', async () => {
   setup(base, devices, { 'DELETE /api/auth/devices/a1': { status: 404, error: 'Dieses Programmfenster ist nicht (mehr) gekoppelt.' } })
   const row = await screen.findByText('Büro-PC')
   fireEvent.click(within(row.closest('li') as HTMLElement).getByRole('button', { name: /^Löschen …/ }))
-  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Entfernen' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Löschen' }))
   expect(await screen.findByText('Dieses Programmfenster ist nicht (mehr) gekoppelt.')).toBeTruthy()
 })
 

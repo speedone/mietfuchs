@@ -60,7 +60,7 @@ export default function PairingSection({ info }: { info: AccessInfo }) {
     else toast('Kopieren ging nicht. Bitte den Code von Hand markieren.', 'error')
   }
   async function remove(d: PairingDevice) {
-    const ok = await confirm({ title: `„${d.name}“ entfernen?`, message: d.current ? REMOVE_CURRENT_TEXT : REMOVE_TEXT, confirmLabel: 'Entfernen', danger: true })
+    const ok = await confirm({ title: `„${d.name}“ löschen?`, message: d.current ? REMOVE_CURRENT_TEXT : REMOVE_TEXT, confirmLabel: 'Löschen', danger: true })
     if (!ok) return
     try {
       await api(`/api/auth/devices/${encodeURIComponent(d.id)}`, { method: 'DELETE' })

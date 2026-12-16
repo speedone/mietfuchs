@@ -97,7 +97,7 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
   }
 
   async function removeDirect(t: Tenancy, from: string) {
-    if (!(await confirm({ title: 'Eintrag entfernen?', message: 'Der Betrag, den der Mieter direkt an Dritte zahlt, wird entfernt; die Quote rechnet dann ohne ihn.', confirmLabel: 'Entfernen', danger: true }))) return
+    if (!(await confirm({ title: 'Direkt gezahlte Kosten löschen?', message: 'Der Betrag, den der Mieter direkt an Dritte zahlt, wird gelöscht; die Quote rechnet dann ohne ihn.', confirmLabel: 'Löschen', danger: true }))) return
     try {
       const rest = withoutDirectCharge(t, from)
       await storeDirect(t.id, rest.length > 0 ? rest : null)
@@ -107,7 +107,7 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
   }
 
   async function remove(unit: Unit, from: string) {
-    if (!(await confirm({ title: 'Eintrag entfernen?', message: 'Der Wert der ortsüblichen Miete wird entfernt. Fehlt danach ein Wert für Monate eines Mietverhältnisses, rechnet die Steuerübersicht für dieses Jahr keine Quote.', confirmLabel: 'Entfernen', danger: true }))) return
+    if (!(await confirm({ title: 'Ortsübliche Miete löschen?', message: 'Der Wert der ortsüblichen Miete wird gelöscht. Fehlt danach ein Wert für Monate eines Mietverhältnisses, rechnet die Steuerübersicht für dieses Jahr keine Quote.', confirmLabel: 'Löschen', danger: true }))) return
     try {
       const rest = withoutLocalRent(unit, from)
       await store(unit.id, rest.length > 0 ? rest : null)

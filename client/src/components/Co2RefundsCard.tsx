@@ -67,7 +67,7 @@ export default function Co2RefundsCard({ propertyId, period, tenancies, units }:
   }
 
   async function remove(id: string) {
-    if (!(await confirm({ title: 'Erstattung löschen?', message: 'Die Erstattung wird gelöscht; eine Gutschrift in einer offenen Abrechnung entfällt.', confirmLabel: 'Löschen' }))) return
+    if (!(await confirm({ title: 'Erstattung löschen?', message: 'Die Erstattung wird gelöscht; eine Gutschrift in einer offenen Abrechnung entfällt.', confirmLabel: 'Löschen', danger: true }))) return
     try {
       await api(withProperty(`/api/co2-refunds/${id}`, propertyId), { method: 'DELETE' })
       await load()

@@ -160,7 +160,9 @@ test('Wechsel entfernen: das Fenster holt die Vorschau ohne den Wechsel, Speiche
   const box = await screen.findByRole('dialog', { name: 'Wechsel ab Mai 2027 entfernen' }, SLOW)
   await within(box).findByText(/Nach dem Wechsel/, {}, SLOW)
   expect(within(box).queryByRole('textbox', { name: 'Neuer Zeitraum beginnt ab Monat' })).toBeNull()
-  save(box)
+  // Achte Durchsicht (#991): Das Fenster bestätigt mit seiner Handlung, nicht mit „Speichern“
+  expect(within(box).queryByRole('button', { name: 'Speichern' })).toBeNull()
+  fireEvent.click(within(box).getByRole('button', { name: 'Entfernen' }))
   await waitFor(() => expect(sent).toHaveLength(2), SLOW)
   expect(sent).toEqual([
     { url: '/api/properties/objekt-1/period/preview', method: 'POST', body: { rules: { startMonth: 1, changes: [] } } },

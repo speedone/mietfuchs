@@ -196,9 +196,9 @@ export default function FuelCard({ plant, view, deliveries, allDeliveries, allIt
       return
     }
     const ok = await confirm({
-      title: 'Lieferung entfernen?',
+      title: 'Lieferung löschen?',
       message: d.estimated ? 'Die Schätzung entfällt; die Abrechnung rechnet ohne sie.' : 'Die Lieferung entfällt; an ihr hängt keine Position.',
-      confirmLabel: 'Entfernen',
+      confirmLabel: 'Löschen',
       danger: true,
     })
     if (!ok) return

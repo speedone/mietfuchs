@@ -71,7 +71,7 @@ const RETIRED = [
   // vierte Durchsicht: dieselbe Aktion heißt überall gleich
   'Rechnung → Kosten', 'Zuordnung entfernen',
   // fünfte Durchsicht: Knöpfe von vor #991, die Texte noch zitierten
-  'Ändern', 'Heizanlage ändern', 'Entfernen …',
+  'Ändern', 'Heizanlage ändern', 'Heizung ändern', 'Entfernen …',
 ]
 test('Meldungen und Anleitungen zitieren keine abgelöste Beschriftung (#346 Schritt 7)', () => {
   const found: string[] = []

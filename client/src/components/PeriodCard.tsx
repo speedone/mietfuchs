@@ -379,7 +379,7 @@ export default function PeriodCard({ onChanged }: { onChanged?: () => Promise<vo
           value={{ form, answers, understood }}
           busy={busy}
           errors={errors}
-          actions={<button className="btn" disabled={busy || !canSave} onClick={() => void apply()}>Speichern</button>}
+          actions={<button className="btn" disabled={busy || !canSave} onClick={() => void apply()}>{open.kind === 'remove' ? 'Entfernen' : 'Speichern'}</button>}
         >
           {open.kind === 'change' && (
             <>

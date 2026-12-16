@@ -574,6 +574,7 @@ const DRAWER_VERB_EXCEPTIONS = new Map<string, { verb: string | readonly string[
   ['./components/ReadingImportDrawer.tsx', { verb: 'Einlesen', why: 'das Fenster liest Zählerstände aus einer Tabelle ein (#695), wie der Kontoauszug; angelegt wird dabei nichts von Hand' }],
   ['./components/TenancyImportDrawer.tsx', { verb: 'Einlesen', why: 'das Fenster liest Mietverhältnisse aus einer Tabelle ein (#695), wie die Zählerstände; „Anlegen“ hieße, es entstehe eines von Hand' }],
   ['./pages/Unterlagen.tsx', { verb: 'Verschieben', why: 'das Fenster „Verschieben nach …“ (#802) legt nichts an und bearbeitet nichts, es ändert den Platz eines Dokuments oder Belegs' }],
+  ['./components/PeriodCard.tsx', { verb: ['Speichern', 'Entfernen'], why: 'das Fenster „Wechsel ab … entfernen“ (achte Durchsicht, #991) bestätigt mit seiner Handlung wie „Archivieren“; das Fenster „Abrechnungszeitraum ändern“ speichert' }],
   ['./components/PrintDrawer.tsx', { verb: 'Drucken', why: 'das Fenster druckt die Abrechnung; die Druckeinstellungen speichert ihr eigenes „Speichern“ am Entwurf' }],
 ])
 // Primärknöpfe im Seitenfenster, die ihren Text aus einem Ausdruck nehmen, mit Grund.
@@ -1684,4 +1685,46 @@ test('S49: „✎ Bearbeiten“ und „Löschen …“ nennen den Datensatz für
     .filter((k) => !(k in NAMED_BY_CONTEXT))
   expect(found).toEqual([])
   for (const k of Object.keys(NAMED_BY_CONTEXT)) expect(found.concat(Object.entries(sources).flatMap(([file, src]) => namelessRowButtons(src).map((t) => `${file}|${t}`)))).toContain(k)
+})
+
+// Achte Durchsicht der Einheitlichkeit (#991): Die Rückfrage spricht das Verb ihres Knopfs. Hinter „Löschen …“ fragt sie
+// „… löschen?“ mit „Löschen“, nicht „… entfernen?“; „Entfernen“ bestätigt nur, wo ein Knopf „… entfernen …“ in derselben
+// Datei steht, sonst mit Grund unten. Eine Rückfrage, die löscht, ist immer `danger` (roter Knopf, Startfokus „Abbrechen“).
+const CONFIRM_REMOVE_EXCEPTIONS = new Map<string, string>([
+  ['./components/HeatingCard.tsx|Heizanlage entfernen?', 'Folge von „Speichern“ beim Umstellen auf eigene Heizung je Wohnung (#720): Mietfuchs entfernt die Anlage selbst, der Vermieter löscht nichts'],
+  ['./components/FuelCard.tsx|Leere Lieferung entfernen?', 'Folge von „Gutschrift zuordnen“: Die Lieferung wurde leer, die Frage räumt auf'],
+])
+const confirmCalls = (src: string): string[] => {
+  const calls: string[] = []
+  // Jedes Objekt, das mit `title:` beginnt, auch in `confirm(bedingung ? { … } : { … })`; eine Rückfrage ist es mit `confirmLabel`
+  for (const m of src.matchAll(/\{\s*title:/g)) {
+    let depth = 0
+    const start = m.index ?? 0
+    for (let i = start; i < src.length; i++) {
+      if (src[i] === '{') depth++
+      else if (src[i] === '}' && --depth === 0) { calls.push(src.slice(start, i + 1)); break }
+    }
+  }
+  return calls.filter((c) => /confirmLabel:/.test(c))
+}
+test('Rückfragen sprechen das Verb ihres Knopfs; wer löscht, fragt als Gefahr (#991)', () => {
+  const problems: string[] = []
+  // Eine Ausnahme gilt genau einer Rückfrage: Ein zweiter, gleich betitelter Weg (Löschen statt Umstellen) fällt auf.
+  const used = new Set<string>()
+  for (const [file, src] of Object.entries(sources)) {
+    for (const call of confirmCalls(src)) {
+      const label = /confirmLabel:\s*'([^']+)'/.exec(call)?.[1]
+      const title = /title:\s*['`]([^'`]+)['`]/.exec(call)?.[1] ?? '?'
+      if (label === 'Löschen' && !/danger:\s*true/.test(call)) problems.push(`${file}: „${title}“ löscht ohne danger`)
+      const key = `${file}|${title}`
+      const excepted = CONFIRM_REMOVE_EXCEPTIONS.has(key) && !used.has(key)
+      if (label === 'Entfernen' && excepted) used.add(key)
+      else if (label === 'Entfernen' && !/entfernen …/.test(src)) problems.push(`${file}: „${title}“ bestätigt mit „Entfernen“, der Knopf heißt nicht „… entfernen …“`)
+    }
+  }
+  expect(problems).toEqual([])
+  for (const key of CONFIRM_REMOVE_EXCEPTIONS.keys()) {
+    const [file, title] = key.split('|')
+    expect(confirmCalls(sources[file ?? ''] ?? '').some((c) => c.includes(`'${title}'`)), `${key}: Ausnahme ohne Rückfrage; streichen`).toBe(true)
+  }
 })

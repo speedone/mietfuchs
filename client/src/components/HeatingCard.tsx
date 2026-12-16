@@ -407,10 +407,10 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
       return
     }
     const ok = await confirm({
-      title: 'Heizanlage entfernen?',
+      title: 'Heizanlage löschen?',
       // Durchsicht von #757 (B4): Hängen noch Zähler an der Anlage, sperrt die Auskunft oben schon vor der Rückfrage.
       message: removalNote(p),
-      confirmLabel: 'Entfernen',
+      confirmLabel: 'Löschen',
       danger: true,
     })
     if (!ok) return
@@ -426,7 +426,7 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
     await loadAll()
     // Durchsicht von #720 (S1): nach einem Kesseltausch auch hier, dass die ersetzte Anlage wieder heizt.
     const before = !plants.some((x) => x.replacesPlantId === p.id) ? plants.find((x) => x.id === p.replacesPlantId) : undefined
-    toast(`Heizanlage entfernt.${notice ? ` ${notice}` : ''}${before ? ` ${replacedHeatsAgain(before)}` : ''}`)
+    toast(`Heizanlage gelöscht.${notice ? ` ${notice}` : ''}${before ? ` ${replacedHeatsAgain(before)}` : ''}`)
   }
 
   const kind = property?.kind ?? 'mfh'
@@ -467,7 +467,8 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
     return p ? periodLabel(p) : key
   }
 
-  const headLabel = plants.length > 0 ? '+ Heizanlage anlegen' : ownHeating ? 'Heizung ändern' : 'Heizung einrichten'
+  // Ohne Anlage legt das Fenster eine an, auch wenn die Mieter heute selbst heizen (achte Durchsicht, #991)
+  const headLabel = plants.length > 0 ? '+ Heizanlage anlegen' : 'Heizung einrichten'
   const headAction = units.length > 0 || plants.length > 0
     ? <button ref={headButton} className={slot ? 'btn' : 'btn small secondary'} onClick={openNew}>{headLabel}</button>
     : undefined

@@ -658,7 +658,7 @@ test('#690: scheitert das Speichern des Belegs, sagt ein Satz, dass nichts gespe
 // #757 Punkt 2: Rückfrage und Server sagen dasselbe. Der Server lehnt das Entfernen ab, solange eine Position an der
 // Lieferung hängt (Fremdschlüssel RESTRICT, db/fuel.ts); die Karte fragt deshalb nicht erst „bleiben stehen“, sondern
 // nennt gleich, was zu tun ist, und schickt nichts.
-test('Lieferung mit verknüpfter Position: kein „Entfernen?“, sondern der Grund, einmal, und nichts wird geschickt (#757)', async () => {
+test('Lieferung mit verknüpfter Position: kein „Löschen?“, sondern der Grund, einmal, und nichts wird geschickt (#757)', async () => {
   render(<UIProvider><FuelCard plant={{ id: 'hp', method: 'manual' }} view={view} deliveries={[gas]} onSaved={() => {}} /></UIProvider>)
   fireEvent.click(screen.getByRole('button', { name: /^Löschen …/ }))
   const alert = await screen.findByRole('alert')
@@ -676,7 +676,7 @@ test('Lehnt der Server das Entfernen ab, steht sein Satz genau einmal da (#757)'
   fireEvent.click(screen.getByRole('button', { name: /^Löschen …/ }))
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).not.toMatch(/ohne Abgrenzung/)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
   await screen.findByRole('alert')
   await waitFor(() => expect(screen.getAllByText(/Die Lieferung ist eingefroren/)).toHaveLength(1))
 })

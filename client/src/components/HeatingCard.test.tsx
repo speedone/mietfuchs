@@ -453,7 +453,7 @@ test('#720: Entfernen gesperrt: der Grund steht im Fenster, keine Rückfrage, ni
 // #757 Punkt 1: „Entfernen …“ versprach „Die Heizpositionen bleiben, nur ohne Heizanlage“, und der Server scheiterte
 // an Positionen nach der Heizkostenverordnung. Die Karte fragt jetzt erst die Auskunft; gesperrt heißt der Satz des
 // Servers statt der Rückfrage, und nichts wird geschickt.
-test('#757: Entfernen gesperrt: statt „Heizanlage entfernen?“ steht der Grund des Servers, und nichts wird gelöscht', async () => {
+test('#757: Entfernen gesperrt: statt „Heizanlage löschen?“ steht der Grund des Servers, und nichts wird gelöscht', async () => {
   plants = [GAS]
   const grund = 'An dieser Heizanlage hängt eine Position mit dem Schlüssel „nach Heizkostenverordnung“: „Gas“ (2025). Ohne Heizanlage gibt es diesen Schlüssel nicht.'
   stubChange(grund)
@@ -473,7 +473,9 @@ test('#757: Entfernen ohne Sperre: die Rückfrage wie bisher, dann wird gelösch
   expect(dialog.textContent).toMatch(/Die Heizpositionen bleiben, wie sie sind, nur ohne Heizanlage\./)
   // Durchsicht von #757 (B4): Zähler an der Anlage sperrt schon die Auskunft; die Rückfrage nennt sie nicht mehr.
   expect(dialog.textContent).not.toMatch(/Zähler der Anlage/)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen' }))
+  // Achte Durchsicht (#991): hinter „Löschen …“ fragt sie „löschen?“ mit „Löschen“
+  expect(within(dialog).getByText('Heizanlage löschen?')).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
   await waitFor(() => expect(sent.map((x) => x.method)).toEqual(['DELETE']))
 })
 
@@ -508,9 +510,11 @@ test('#721: alle laufenden Mietverhältnisse heizen selbst, keine Anlage: die Ka
   expect(card.querySelector('details')?.textContent).toMatch(/Fristen und Hinweispflicht.*binnen \d+ Monaten nach der Abrechnung seines Lieferanten in Textform/)
   // Kein Leerzustand daneben.
   expect(screen.queryByText(/Noch keine Heizung eingerichtet/)).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Heizung einrichten' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Heizung ändern' }))
-  expect(await screen.findByRole('dialog', { name: 'Heizung ändern' })).toBeTruthy()
+  // Achte Durchsicht (#991): Ohne Anlage heißt der Knopf immer „Heizung einrichten“, auch wenn die Mieter selbst heizen;
+  // das Fenster legt eine Anlage an und heißt wie er.
+  expect(screen.getAllByRole('button', { name: 'Heizung einrichten' })).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Heizung einrichten' }))
+  expect(await screen.findByRole('dialog', { name: 'Heizung einrichten' })).toBeTruthy()
 })
 
 test('#721: heizt ein laufendes Mietverhältnis nicht selbst oder gibt es eine Anlage, bleibt die Karte, wie sie war', async () => {
@@ -622,7 +626,7 @@ test('Durchsicht #721 S8: Zustand mit leerer Wohnung nennt nur die vermieteten; 
   render(<PropertyProvider><UIProvider><HeatingCard units={UNITS} tenancies={selbst} /></UIProvider></PropertyProvider>)
   const note = await screen.findByText(/^In den vermieteten Wohnungen heizen die Mieter selbst: Jede Wohnung hat eine eigene Heizung/)
   expect(note.textContent).toMatch(/Ist die Wartung der Thermen im Mietvertrag als umlegbar vereinbart, erfassen Sie sie auf der Seite Kosten unter „Heizung und Warmwasser“ mit Direktzuordnung je Wohnung\./)
-  fireEvent.click(screen.getByRole('button', { name: 'Heizung ändern' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Heizung einrichten' }))
   fireEvent.change(await screen.findByLabelText(/Womit wird geheizt/), { target: { value: 'gas' } })
   fireEvent.change(screen.getByLabelText(/Wer erstellt Ihre Heizkostenabrechnung/), { target: { value: 'service' } })
   fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
