@@ -181,7 +181,7 @@ test('„Zu {Seite} →“ meldet Anleitung und Schritt, damit die App den Faden
   render(<Hilfe onFollow={onFollow} />)
   fireEvent.click(tile(GUIDES.garage.title))
   const guide = document.getElementById('anleitung-garage') ?? expect.fail('Anleitung fehlt')
-  fireEvent.click(within(guide).getByRole('button', { name: 'Zu Kosten →' }))
+  fireEvent.click(within(guide).getByRole('button', { name: 'Zu Kosten · Positionen →' }))
   expect(onFollow).toHaveBeenCalledWith('garage', 4)
 })
 

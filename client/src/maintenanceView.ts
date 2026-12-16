@@ -12,13 +12,13 @@ export type MaintenanceTab = typeof MAINTENANCE_TABS[number]
 export const MAINTENANCE_TAB_LABELS: Readonly<Record<MaintenanceTab, string>> = PAGE_VIEWS.wartung
 
 // Wohin eine Kennung führt, auch eine der früheren Reiter (gemerkt in der Sitzung, alter Sprung).
-export type MaintenanceTarget = { tab: MaintenanceTab } | { page: 'uebersicht'; section: 'costsByUnit' }
+export type MaintenanceTarget = { tab: MaintenanceTab } | { page: 'kosten'; section: 'costsByUnit' }
 const FORMER: Readonly<Record<string, MaintenanceTarget>> = {
   pruefungen: { tab: 'anstehend' },
   ausstattung: { tab: 'geraete' },
   arbeiten: { tab: 'erledigt' },
   schaeden: { tab: 'erledigt' },
-  kosten: { page: 'uebersicht', section: 'costsByUnit' },
+  kosten: { page: 'kosten', section: 'costsByUnit' },
 }
 export function maintenanceTabFor(id: string): MaintenanceTarget | null {
   if ((MAINTENANCE_TABS as readonly string[]).includes(id)) return { tab: id as MaintenanceTab }

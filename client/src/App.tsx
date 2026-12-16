@@ -35,11 +35,9 @@ import Umzug from './pages/Umzug'
 import { arrivalFrom, inWindow, withoutArrival, type Arrival as ArrivalKind, type NewerStockInfo } from './relocation'
 import NewerStock from './components/NewerStock'
 import Arrival from './components/Arrival'
-import Uebersicht from './pages/Uebersicht'
 import Stammdaten from './pages/Stammdaten'
-import Kosten from './pages/Kosten'
-import Mietkonto from './pages/Mietkonto'
-import Kontoauszug from './pages/Kontoauszug'
+import KostenReiter from './pages/KostenReiter'
+import MietkontoReiter from './pages/MietkontoReiter'
 import LoadGate from './components/LoadGate'
 import { useLoad } from './useLoad'
 import { watchReconnect } from './reconnect'
@@ -703,15 +701,13 @@ function Shell() {
         {tab === 'cockpit' && (
           <Cockpit units={units} tenancies={tenancies} settings={settings} updateStatus={update.status} updateDownloads={update.updater?.owner === 'window'} consentHeld={arrival !== null} reload={reload} onNavigate={(t, f) => void navigate(t, f ?? null)} onOpenGuide={(id) => openGuide(id)} overview={cockpitView} />
         )}
-        {tab === 'uebersicht' && <Uebersicht onNavigate={(t) => void navigate(t)} focus={focus} onFocusDone={clearFocus} />}
         {tab === 'stammdaten' && (
           <Stammdaten units={units} tenancies={tenancies} settings={settings} reload={reload} focus={focus} onFocusDone={clearFocus} />
         )}
-        {tab === 'kosten' && <Kosten units={units} settings={settings} tenancies={tenancies} focus={focus} onFocusDone={clearFocus} onOpenSettlement={() => void navigate('abrechnung')}
+        {tab === 'kosten' && <KostenReiter onNavigate={(t) => void navigate(t)} units={units} settings={settings} tenancies={tenancies} focus={focus} onFocusDone={clearFocus} onOpenSettlement={() => void navigate('abrechnung')}
           receiptStart={receiptStart} onReceiptStartDone={() => setReceiptStart(null)}
           workStart={workStart} onWorkStartDone={() => setWorkStart(null)} onBackToWork={backToWork} onOpenInbox={() => void navigate('eingang')} onDropToInbox={(files) => void dropToInbox(files)} />}
-        {tab === 'mietkonto' && <Mietkonto focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
-        {tab === 'kontoauszug' && <Kontoauszug />}
+        {tab === 'mietkonto' && <MietkontoReiter focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'zaehler' && <Zaehler units={units} focus={focus} onFocusDone={clearFocus} onOpenSettlement={() => void navigate('abrechnung')} onOpenAiSettings={openAiSettings} />}
         {tab === 'eingang' && <Eingang units={units} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)}
           onOpenItem={(item) => void openCostItem(item)} onOpenAiSettings={openAiSettings} onOpenMeters={openMeters} onNewCostItem={(u) => void openNewCostItem(u)}

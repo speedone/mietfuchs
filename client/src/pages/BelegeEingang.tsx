@@ -894,7 +894,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
         </div>
 
         {entry.status === 'fehler' && (isBankFileError(entry.error)
-          ? <NoticeBox level="error" action={entry.error}><button type="button" className="btn small secondary" onClick={() => onNavigate('kontoauszug')}>Zur Seite Kontoauszug</button></NoticeBox>
+          ? <NoticeBox level="error" action={entry.error}><button type="button" className="btn small secondary" onClick={() => onNavigate('mietkonto:kontoauszug')}>Zum Kontoauszug</button></NoticeBox>
           : <NoticeBox level="error" action={entry.error} />)}
         {/* Abgebrochen oder gescheitert, der Beleg liegt aber in der Ablage: sagen, wo */}
         {storedNote(entry, places) && <p className="muted" role="status">{storedNote(entry, places)}</p>}
@@ -992,7 +992,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   return (
     <>
       {(error || (stock.error && loadState.phase === 'ready')) && (isBankFileError(error)
-        ? <NoticeBox level="error" action={error}><button type="button" className="btn small secondary" onClick={() => onNavigate('kontoauszug')}>Zur Seite Kontoauszug</button></NoticeBox>
+        ? <NoticeBox level="error" action={error}><button type="button" className="btn small secondary" onClick={() => onNavigate('mietkonto:kontoauszug')}>Zum Kontoauszug</button></NoticeBox>
         : <NoticeBox level="error" action={error || stock.error} />)}
       {pending && <div className="warn">{pending}</div>}
       <AmountCheckBox attach={attach} properties={properties} onOpenItem={onOpenItem} />

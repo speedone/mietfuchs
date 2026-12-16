@@ -25,9 +25,12 @@ import { useSectionJump, type JumpTarget } from '../focus'
 // Mieter dürfen Belege einsehen - größere Sprünge sollte man erklären können.
 const NOTABLE_CHANGE_PCT = 25
 
-type Props = { onNavigate: (tab: NavTarget) => void; focus?: JumpTarget | null; onFocusDone?: () => void }
+// `embedded`: als Reiter „Vergleich zum Vorjahr“ der Seite Kosten (#991, Schritt 4), ohne eigenen Seitenkopf; der Stand
+// der Abrechnung steht dann als Zeile über dem Inhalt (mitgedruckt wie vorher im Untertitel).
+type Props = { onNavigate: (tab: NavTarget) => void; focus?: JumpTarget | null; onFocusDone?: () => void; embedded?: boolean }
+export const COMPARISON_SUBTITLE = 'Kosten im Blick: Jahresvergleich, Auffälligkeiten und der Stand der Abrechnung.'
 
-export default function Uebersicht({ onNavigate, focus, onFocusDone }: Props) {
+export default function Uebersicht({ onNavigate, focus, onFocusDone, embedded = false }: Props) {
   const { key, label, param, at, rules } = usePeriod()
   const { property } = useProperty()
   const propertyId = property?.id
@@ -93,19 +96,16 @@ export default function Uebersicht({ onNavigate, focus, onFocusDone }: Props) {
     return s
   }
 
+  const stand = isFresh(loadState) ? (settlement?.closed
+    ? <span className="badge green">Abrechnung abgeschlossen</span>
+    : <span className="badge gray">Abrechnung im Entwurf</span>) : null
   return (
     <>
       {/* Der Zeitraum steht in der Kontextzeile und wird in der Seitenleiste gewählt (#346 Schritt 8); der Stand der
           Abrechnung steht im Untertitel, damit er mitgedruckt wird. */}
-      <PageHeader
-        title="Kostenvergleich"
-        subtitle={<>
-          Kosten im Blick: Jahresvergleich, Auffälligkeiten und der Stand der Abrechnung.{' '}
-          {isFresh(loadState) && (settlement?.closed
-            ? <span className="badge green">Abrechnung abgeschlossen</span>
-            : <span className="badge gray">Abrechnung im Entwurf</span>)}
-        </>}
-      />
+      {embedded
+        ? stand && <p>{stand}</p>
+        : <PageHeader title="Kostenvergleich" subtitle={<>{COMPARISON_SUBTITLE}{' '}{stand}</>} />}
       <LoadGate state={loadState} retry={retry} what="Kosten und Abrechnungsstand">
       {/* #762: Kacheln und Ergebnis je Mieter aus dem abgeschlossenen Stand, die Tabellen aus der Erfassung von heute */}
       <ClosedStandNote page="vergleich" settlement={settlement} onNavigate={() => onNavigate('abrechnung')} />

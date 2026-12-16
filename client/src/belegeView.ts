@@ -132,5 +132,5 @@ export function discardQuestion(source: AssessmentSource): { title: string; mess
 
 // Kontoauszug (#188): Der Server weist einen Auszug an den Routen der Belege mit diesem Satz ab (422, `bankFile`); der
 // Eingang setzt dann den Knopf zur Seite Kontoauszug daneben.
-export const BANK_FILE_TEXT = 'Das ist ein Kontoauszug. Kontoauszüge lesen Sie auf der Seite Kontoauszug ein.'
+export const BANK_FILE_TEXT = 'Das ist ein Kontoauszug. Kontoauszüge lesen Sie im Mietkonto im Reiter „Kontoauszug einlesen“ ein.'
 export const isBankFileError = (text: string | undefined): boolean => text === BANK_FILE_TEXT

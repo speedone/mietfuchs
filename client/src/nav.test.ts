@@ -65,6 +65,20 @@ test('Verlauf ist ein Reiter der Einstellungen', () => {
   expect(viewLabel('einstellungen', 'daten')).toBe('Daten & Sicherung')
 })
 
+// #991 Schritt 4: Kontoauszug und Kostenvergleich sind Reiter von Mietkonto und Kosten; alte Ziele leiten dorthin.
+test('Kontoauszug und Kostenvergleich sind Reiter', () => {
+  expect(splitTarget('kontoauszug')).toEqual({ tab: 'mietkonto', view: 'kontoauszug' })
+  expect(splitTarget('uebersicht')).toEqual({ tab: 'kosten', view: 'vergleich' })
+  expect(splitTarget('mietkonto:kautionen')).toEqual({ tab: 'mietkonto', view: 'kautionen' })
+  expect(splitTarget('kosten:positionen')).toEqual({ tab: 'kosten', view: 'positionen' })
+  const ids = NAV.flatMap((g) => g.items.map((i) => i.id))
+  expect(ids).not.toContain('kontoauszug')
+  expect(ids).not.toContain('uebersicht')
+  expect(viewLabel('mietkonto', 'kontoauszug')).toBe('Kontoauszug einlesen')
+  expect(viewLabel('kosten', 'vergleich')).toBe('Vergleich zum Vorjahr')
+  expect(guideStepLabel({ page: 'mietkonto', view: 'kontoauszug' })).toBe('Mietkonto · Kontoauszug einlesen')
+})
+
 // #991 Schritt 2: Ein Schritt einer Anleitung auf eine Seite mit Reitern nennt seinen Reiter, sonst führt der Knopf auf
 // den zuletzt gewählten, und die Karte, die der Schritt nennt, steht womöglich nicht da. `unterlagen:ordner` ist eine
 // Ansicht, kein Reiter.

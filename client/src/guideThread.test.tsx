@@ -57,10 +57,10 @@ async function openGuide(id: keyof typeof GUIDES) {
   return waitFor(() => document.getElementById(`anleitung-${id}`) ?? expect.fail('Anleitung fehlt'))
 }
 
-test('„Zu Kosten →“ springt auf Kosten, an den Anfang, und zeigt dort die Leiste mit dem Schritt', async () => {
+test('„Zu Kosten · Positionen →“ springt auf Kosten, an den Anfang, und zeigt dort die Leiste mit dem Schritt', async () => {
   const guide = await openGuide('garage')
   expect(thread()).toBeNull()
-  fireEvent.click(within(guide).getByRole('button', { name: 'Zu Kosten →' }))
+  fireEvent.click(within(guide).getByRole('button', { name: 'Zu Kosten · Positionen →' }))
   await waitFor(() => expect(current()).toMatch(/Kosten$/))
   const bar = await waitFor(() => thread() ?? expect.fail('Leiste fehlt'))
   expect(bar.textContent).toContain(GUIDES.garage.title)
@@ -80,7 +80,7 @@ test('„Zu Kosten →“ springt auf Kosten, an den Anfang, und zeigt dort die 
 
 test('„Nächster Schritt“ springt zur Seite des nächsten Schritts; am letzten fehlt er, der Fokus geht auf „Zurück zur Anleitung“', async () => {
   const guide = await openGuide('garage')
-  fireEvent.click(within(guide).getByRole('button', { name: 'Zu Kosten →' }))
+  fireEvent.click(within(guide).getByRole('button', { name: 'Zu Kosten · Positionen →' }))
   const bar = await waitFor(() => thread() ?? expect.fail('Leiste fehlt'))
   fireEvent.click(within(bar).getByRole('button', { name: 'Nächster Schritt' }))
   await waitFor(() => expect(current()).toMatch(/Stammdaten$/))
@@ -111,7 +111,7 @@ test('„Nächster Schritt“ überspringt Schritte ohne Seite', async () => {
 
 test('„Zurück zur Anleitung“ öffnet die Anleitung mit dem Fokus auf dem Schritt und beendet den Faden', async () => {
   const guide = await openGuide('garage')
-  fireEvent.click(within(guide).getByRole('button', { name: 'Zu Kosten →' }))
+  fireEvent.click(within(guide).getByRole('button', { name: 'Zu Kosten · Positionen →' }))
   const bar = await waitFor(() => thread() ?? expect.fail('Leiste fehlt'))
   fireEvent.click(within(bar).getByRole('button', { name: 'Zurück zur Anleitung' }))
   await screen.findByRole('heading', { name: GUIDES.garage.title, level: 1 })
@@ -122,7 +122,7 @@ test('„Zurück zur Anleitung“ öffnet die Anleitung mit dem Fokus auf dem Sc
 
 test('ein gewöhnlicher Seitenwechsel beendet den Faden, ebenso „Leiste schließen“', async () => {
   const guide = await openGuide('garage')
-  fireEvent.click(within(guide).getByRole('button', { name: 'Zu Kosten →' }))
+  fireEvent.click(within(guide).getByRole('button', { name: 'Zu Kosten · Positionen →' }))
   await waitFor(() => thread() ?? expect.fail('Leiste fehlt'))
   fireEvent.click(within(sidebar()).getByRole('button', { name: /Zähler/ }))
   await waitFor(() => expect(current()).toMatch(/Zähler/))
@@ -131,7 +131,7 @@ test('ein gewöhnlicher Seitenwechsel beendet den Faden, ebenso „Leiste schlie
   fireEvent.click(within(sidebar()).getByRole('button', { name: /Hilfe & Begriffe/ }))
   fireEvent.click((await screen.findByText(GUIDES.garage.title)).closest('button') ?? expect.fail('Kachel fehlt'))
   const again = await waitFor(() => document.getElementById('anleitung-garage') ?? expect.fail('Anleitung fehlt'))
-  fireEvent.click(within(again).getByRole('button', { name: 'Zu Kosten →' }))
+  fireEvent.click(within(again).getByRole('button', { name: 'Zu Kosten · Positionen →' }))
   const bar = await waitFor(() => thread() ?? expect.fail('Leiste fehlt'))
   fireEvent.click(within(bar).getByRole('button', { name: 'Leiste schließen' }))
   await waitFor(() => expect(thread()).toBeNull())
@@ -143,7 +143,7 @@ test('ein gewöhnlicher Seitenwechsel beendet den Faden, ebenso „Leiste schlie
 test('mit offenem Formular fragt der Sprung aus der Leiste; Abbrechen bleibt, Verwerfen springt', async () => {
   // „Pauschale oder Inklusivmiete“: Schritt 5 liegt im Mietkonto
   const guide = await openGuide('flatRate')
-  fireEvent.click(within(guide).getByRole('button', { name: 'Zu Mietkonto →' }))
+  fireEvent.click(within(guide).getByRole('button', { name: 'Zu Mietkonto · Zahlungen →' }))
   const add = await screen.findByRole('button', { name: /Zahlung anlegen/ }, { timeout: 5000 })
   await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(add)
@@ -183,7 +183,7 @@ test('die Leiste zeigt den Text des Schritts, voll unter „Was ist zu tun?“, 
 // Durchsicht von PR 2, K1: Die Anleitung gilt fürs Vorgehen, nicht für ein Objekt oder Jahr.
 test('ein Wechsel des Abrechnungsjahrs behält den Faden', async () => {
   const guide = await openGuide('garage')
-  fireEvent.click(within(guide).getByRole('button', { name: 'Zu Kosten →' }))
+  fireEvent.click(within(guide).getByRole('button', { name: 'Zu Kosten · Positionen →' }))
   await waitFor(() => thread() ?? expect.fail('Leiste fehlt'))
   const year = within(sidebar()).getByLabelText(/Abrechnungsjahr/) as HTMLSelectElement
   const other = [...year.options].find((o) => o.value !== year.value) ?? expect.fail('kein anderes Jahr')

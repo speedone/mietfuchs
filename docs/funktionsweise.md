@@ -88,7 +88,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Kaution, offene Posten, laufende Mietverhältnisse ohne Ende). Danach fehlt das Objekt in den Auswahllisten (außer mit
    „Archivierte anzeigen“), Erinnerungen nach dem Übergang entfallen, und keine Zahl ändert sich; „Wiederherstellen“
    holt es zurück.
-2. **Kosten**: Rechnungen pro Abrechnungsjahr erfassen, manuell oder per
+2. **Kosten** (Reiter Positionen und Vergleich zum Vorjahr): Rechnungen pro Abrechnungsjahr erfassen, manuell oder per
    KI-Belegauswertung. Eine Rechnung kann in mehrere Positionen mit unterschiedlichen
    Umlageschlüsseln zerlegt werden (z. B. Wasserrechnung: Grundgebühr + Verbrauch).
    Optional pro Position: **Lohnanteil nach §35a EStG** (wird dem Mieter bescheinigt). Eine
@@ -107,7 +107,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    sie nur. **E-Rechnungen** (XRechnung als XML-Datei, ZUGFeRD oder Factur-X im PDF) liest Mietfuchs
    auch ohne KI, Betrag, Datum und Positionen kommen direkt aus der Rechnung; eine XML-Datei zeigt er
    geöffnet lesbar an und druckt sie in Belegkopien und Belegmappe mit. Einen Kontoauszug der Bank weist der
-   Eingang ab und führt zur Seite Kontoauszug. Darunter steht, was zu prüfen ist, und unter „Ohne Position“ jeder gespeicherte Beleg,
+   Eingang ab und führt in den Reiter „Kontoauszug einlesen“ des Mietkontos. Darunter steht, was zu prüfen ist, und unter „Ohne Position“ jeder gespeicherte Beleg,
    den du einer Position zuordnest oder per KI auswerten lässt. Mehrere Belege dieser Liste wählst du auf einmal
    aus („Alle auswählen“ nimmt alle): „Per KI auswerten“ wertet sie nacheinander aus, mit Fortschritt und „Auswertung
    abbrechen“; scheitert ein Beleg an sich, laufen die übrigen weiter, scheitert es an der KI selbst, hält der Rest an und
@@ -232,7 +232,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    ein Datum nach heute oder vor dem Ende des Abrechnungszeitraums nimmt Mietfuchs nicht an.
    Die Rückfrage beim Abschließen nennt Zahl und Titel der Warnungen, die noch unter „Zu prüfen“ stehen; Fehler, die
    eine Zahl falsch machen, fragen wie bisher eigens nach. Nach dem Abschluss gibt es zwei Stände: den eingefrorenen
-   (was die Mieter bekommen haben) und die heutige Rechnung. Kosten, Kostenvergleich, Steuer, Zähler, Mietkonto, Cockpit
+   (was die Mieter bekommen haben) und die heutige Rechnung. Kosten (beide Reiter), Steuer, Zähler, Mietkonto, Cockpit
    und das Buchen aus dem Beleg sagen deshalb, welchen Stand sie zeigen (abgeschlossen am …, versendet am …), um wie viel
    die heutige Rechnung je Mieter abweicht, und führen mit einem Knopf zur Seite Abrechnung. „Wieder öffnen …“ sagt
    vorher, was es bedeutet: Bei einer versendeten Abrechnung ist eine neue Fassung eine berichtigte Abrechnung, und soll
@@ -245,7 +245,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Stufe in der Staffel steht. Ergibt die Abrechnung danach einen anderen Betrag, nennt der Brief einen neuen Monat
    (eine Erhöhung wirkt nie rückwirkend), und „Zu prüfen“ sagt es mit beiden Beträgen. Schließt du neu ab und
    wiederholt das Schreiben die schon zugestellte Anpassung, fragt Mietfuchs beim Versand nicht nach dem Monat.
-7. **Mietkonto**: Welche Monate sind bezahlt? Die Kaltmiete wird (wie die Vorauszahlung) als
+7. **Mietkonto** (Reiter Zahlungen, Kontoauszug einlesen und Kautionen): Welche Monate sind bezahlt? Die Kaltmiete wird (wie die Vorauszahlung) als
    Staffel geführt; **Soll = Bruttomiete = Kaltmiete + NK-Vorauszahlung**. Erfasste
    Zahlungseingänge füllen die Monate der Reihe nach, ein Monatsraster zeigt *bezahlt /
    teilweise / offen*, dazu Brutto/Netto-Aufschlüsselung und fällige Rückstände je Mieter. Ein Monat zählt als
@@ -281,7 +281,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    einen Versand gibt es nicht.
    Eine erfasste Zahlung berichtigen Sie mit ✎: Datum, Betrag, Notiz, Art und Monat laut Verwendungszweck lassen sich ändern, das Mietverhältnis nicht
    (falsch zugeordnet heißt löschen und neu anlegen). Ist die Zahlung einem Kontoumsatz zugeordnet, gelten Datum und
-   Betrag der Bank; sie ändern sich erst, wenn Sie auf der Seite Kontoauszug die Zuordnung mit „Lösen …“ aufheben. Eine
+   Betrag der Bank; sie ändern sich erst, wenn Sie im Reiter „Kontoauszug einlesen“ die Zuordnung mit „Lösen …“ aufheben. Eine
    Zahlung aus der Verrechnung der Kaution ändern Sie dort, wo sie entstand.
    Beginnt oder endet ein Mietverhältnis im Lauf eines Monats, setzen Mietkonto und Abrechnung
    Miete und Vorauszahlung dieses Monats nach Kalendertagen an (Einzug am 15.03. bei 150 €
@@ -315,8 +315,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Verrechnungen und Rückzahlungen ergeben den Stand; jede Buchung lässt sich dort ändern. Eine Verrechnung mit Mietrückstand oder Nachzahlung
    legt eine Zahlung im Mietkonto an; Eingang, Zinsen und Rückzahlung stehen weder im Mietkonto noch in der
    Steuerübersicht. Eine als Miete erfasste Kaution buchst du auf der Seite Steuer mit „Als Kaution umbuchen“ um.
-   Unter den Mietverhältnissen zeigt **„Kautionen ansehen“** (bei mehreren Objekten auch „Kautionen aller Objekte
-   ansehen“) alle Kautionen mit vereinbarter Höhe, Form, Eingängen, Erträgen, Verrechnungen und Rückzahlungen und dem
+   Der Reiter **„Kautionen“** des Mietkontos (bei mehreren Objekten mit der Wahl „Alle Objekte“) zeigt alle Kautionen mit vereinbarter Höhe, Form, Eingängen, Erträgen, Verrechnungen und Rückzahlungen und dem
    Stand laut den Kautionsbuchungen, mit Summe je Objekt; ausgezogene Mieter, deren Kaution noch nicht abgerechnet ist,
    stehen vorn.
    Nach dem Auszug gibt es eine druckbare Aufstellung mit Einbehalt und dem, was auszuzahlen bleibt, und das
@@ -338,7 +337,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    gezählt wird sie erst als Kostenposition „Hauswart“, an die ein Hinweis der Abrechnung erinnert; nicht umlagefähige
    Anteile (Reparaturen, Verwaltung) rechnest du nachvollziehbar heraus (BGH VIII ZR 27/07). Ob die Tätigkeit ein
    Arbeitsverhältnis ist (Minijob mit Anmeldung und Abgaben), prüft Mietfuchs nicht.
-9. **Kontoauszug**: Den Auszug deiner Bank als Datei einlesen (camt.052, camt.053, camt.054 oder MT940,
+9. **Kontoauszug** (im Mietkonto der Reiter „Kontoauszug einlesen“): Den Auszug deiner Bank als Datei einlesen (camt.052, camt.053, camt.054 oder MT940,
    auch mehrere in einem ZIP). Eine Vorschau zeigt, was gespeichert wird, und fragt nach, wo Mietfuchs es
    nicht weiß: ein Konto, das noch nie eingelesen wurde, und ein Eingang von einer unbekannten IBAN
    (Mieteingang, Kaution oder privat). Passen Name und Betrag zu genau einem Mietverhältnis, ist die
@@ -379,7 +378,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Einstellungen schaltest du ein Abo ein (was darin steht und wer es abrufen kann, steht in der
    [Datenschutzerklärung](datenschutz.md)). Im Reiter „Erledigt & Schäden“ hältst du Arbeiten mit Tag, Ausführendem und
    Dokumenten fest, die Rechnung als verknüpfte Kostenposition („Rechnung erfassen“), dazu Schäden mit Ursache,
-   Versicherung und Stand. Die Karte „Kosten je Wohnung“ auf der Seite Kostenvergleich zeigt, was je Wohnung im Jahr
+   Versicherung und Stand. Die Karte „Kosten je Wohnung“ im Reiter „Vergleich zum Vorjahr“ der Seite Kosten zeigt, was je Wohnung im Jahr
    bezahlt wurde, getrennt nach Betriebskosten und Erhaltung. Positionen wie die Wartung der Rauchwarnmelder lassen
    sich nach der Anzahl der Geräte umlegen (siehe [Umlageschlüssel](#umlageschlüssel)).
 
@@ -513,9 +512,9 @@ Kesseltausch.
 | --- | --- |
 | [![Unterlagen: nach Kostenart](screenshots/belegordner.png)](screenshots/belegordner.png) | [![Auswertung prüfen](screenshots/auswertung-pruefen.png)](screenshots/auswertung-pruefen.png) |
 
-| Kosten | Kostenvergleich |
+| Kosten | Kosten: Vergleich zum Vorjahr |
 | --- | --- |
-| [![Kosten](screenshots/kosten.png)](screenshots/kosten.png) | [![Kostenvergleich](screenshots/kostenvergleich.png)](screenshots/kostenvergleich.png) |
+| [![Kosten](screenshots/kosten.png)](screenshots/kosten.png) | [![Vergleich zum Vorjahr](screenshots/kostenvergleich.png)](screenshots/kostenvergleich.png) |
 
 | Steuer-Übersicht (Anlage V) mit Eigennutzung | Zähler & Stände |
 | --- | --- |

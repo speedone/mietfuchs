@@ -23,6 +23,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   dorthin. „Wohnung löschen …“, „Archivieren …“ und „Objekt löschen …“ stehen unter „Mehr“, „Belegung aller Objekte“ ist
   eine Wahl im Fenster „Belegung“, und die Erklärung zur Heizung steht hinter ⓘ
   ([#991](https://github.com/speedone/mietfuchs/issues/991)).
+- Das Mietkonto steht in drei Reitern: Zahlungen, Kontoauszug einlesen (vorher die Seite „Kontoauszug“) und Kautionen
+  (vorher das Fenster „Kautionen ansehen“ der Stammdaten, mit der Wahl „Alle Objekte“ ab zwei Objekten). Die Seite
+  Kosten hat die Reiter Positionen und Vergleich zum Vorjahr (vorher die Seite „Kostenvergleich“). Die Knöpfe zum
+  Anlegen stehen im Kopf der Seite beim Reiter, zu dem sie gehören ([#991](https://github.com/speedone/mietfuchs/issues/991)).
 
 ## [0.24.1] – 2026-12-15
 

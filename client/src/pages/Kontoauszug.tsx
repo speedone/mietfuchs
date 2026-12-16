@@ -25,6 +25,12 @@ export const RETENTION_SENTENCE = 'Bewahren Sie die Kontoauszüge Ihrer Bank sel
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
+// Der Untertitel, im Reiter „Kontoauszug einlesen“ des Mietkontos (#991, Schritt 4) im Kopf der Seite Mietkonto.
+export function BankSubtitle() {
+  return <>Den Auszug Ihrer Bank einlesen (<Term id="bankFormats">camt oder MT940</Term>, auch als ZIP) und die Mieteingänge den Mietverhältnissen zuordnen.</>
+}
+
+// Als Reiter des Mietkontos (#991, Schritt 4) stellt der Seitenkopf nur seinen Knopf in den Kopf der Seite (TabActions.tsx).
 export default function Kontoauszug() {
   const confirm = useConfirm()
   const toast = useToast()
@@ -166,9 +172,7 @@ export default function Kontoauszug() {
 
   return (
     <>
-      <PageHeader context="none" title="Kontoauszug"
-        subtitle={<>Den Auszug Ihrer Bank einlesen (<Term id="bankFormats">camt oder MT940</Term>, auch als ZIP) und die Mieteingänge den Mietverhältnissen zuordnen.</>}
-        actions={!empty && loadState.phase !== 'loading' ? <button type="button" className="btn" onClick={choose}>Kontoauszug einlesen</button> : undefined} />
+      <PageHeader context="none" title="Kontoauszug" subtitle={<BankSubtitle />} actions={!empty && loadState.phase !== 'loading' ? <button type="button" className="btn" onClick={choose}>Kontoauszug einlesen</button> : undefined} />
       <input ref={fileInput} type="file" className="sr-only" aria-label="Datei mit Kontoauszügen" accept=".xml,.sta,.txt,.940,.mt940,.zip,.csv"
         onChange={(e) => {
           const chosen = e.target.files?.[0] ?? null

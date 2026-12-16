@@ -1,0 +1,44 @@
+import { useEffect, useState, type ComponentProps } from 'react'
+import PageHeader from '../components/PageHeader'
+import Tabs, { TabPanel, useStoredTab, type TabDef } from '../components/Tabs'
+import { TabActionsSlot } from '../components/TabActions'
+import type { NavTarget } from '../nav'
+import { KOSTEN_TABS, kostenTabOf, type KostenTab } from '../mietkontoTabs'
+import Kosten, { COSTS_SUBTITLE } from './Kosten'
+import Uebersicht, { COMPARISON_SUBTITLE } from './Uebersicht'
+
+// Seite Kosten in Reitern (#991, Schritt 4): Positionen (die bisherige Seite Kosten) und Vergleich zum Vorjahr (vorher
+// die Seite „Kostenvergleich“, samt „Kosten je Wohnung“). Beide stehen im gewählten Zeitraum, die Kontextzeile bleibt
+// also dieselbe. Ein Sprung auf „Kosten je Wohnung“ öffnet den Vergleich, jeder andere die Positionen (`kostenTabOf`).
+const TAB_DEFS: readonly TabDef<KostenTab>[] = [
+  { id: 'positionen', label: 'Positionen' },
+  { id: 'vergleich', label: 'Vergleich zum Vorjahr' },
+]
+
+type Props = ComponentProps<typeof Kosten> & { onNavigate: (tab: NavTarget) => void }
+
+export default function KostenReiter({ onNavigate, ...costs }: Props) {
+  const [tab, setTab] = useStoredTab<KostenTab>('mietfuchs.kosten.reiter', KOSTEN_TABS, 'positionen', { page: 'kosten' })
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  // Ein Beleg oder eine Arbeit, die das Formular öffnen sollen, gehören in die Positionen
+  const wanted = kostenTabOf(costs.focus) ?? (costs.receiptStart || costs.workStart ? 'positionen' : null)
+  useEffect(() => {
+    if (wanted) setTab(wanted)
+  }, [wanted, costs.focus, costs.receiptStart, costs.workStart, setTab])
+  // Jeder Teil bekommt nur das Ziel, das in ihm liegt; das andere könnte er sonst als erledigt melden
+  const focusFor = (id: KostenTab) => (wanted === id ? costs.focus : null)
+  return (
+    <>
+      <PageHeader title="Kosten" subtitle={tab === 'positionen' ? COSTS_SUBTITLE : COMPARISON_SUBTITLE} actions={<div ref={setSlot} className="contents" />} />
+      <Tabs label="Bereich der Kosten" idPrefix="kosten" tabs={TAB_DEFS} value={tab} onChange={setTab} />
+      <TabPanel idPrefix="kosten" id="positionen" value={tab}>
+        <TabActionsSlot element={slot} active={tab === 'positionen'}>
+          <Kosten {...costs} focus={focusFor('positionen')} />
+        </TabActionsSlot>
+      </TabPanel>
+      <TabPanel idPrefix="kosten" id="vergleich" value={tab}>
+        <Uebersicht embedded onNavigate={onNavigate} focus={focusFor('vergleich')} onFocusDone={costs.onFocusDone} />
+      </TabPanel>
+    </>
+  )
+}

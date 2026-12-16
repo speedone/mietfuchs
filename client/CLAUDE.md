@@ -85,6 +85,17 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   `NAME_CHANGE_WARNING`) und bietet „Mieterwechsel stattdessen“. Seltene Aktionen (Wohnung löschen, Archivieren, Objekt
   löschen) stehen im Menü „Mehr“ (`ActionMenu`). Längere Erklärungen hinter ⓘ ([InfoTip.tsx](src/components/InfoTip.tsx),
   Popover über `usePopover`, Name = Frage). Seitentests wählen den Reiter vorher über sessionStorage.
+- **Mietkonto und Kosten in Reitern** (#991, Schritt 4, [mietkontoTabs.ts](src/mietkontoTabs.ts)): Gastseiten
+  [MietkontoReiter.tsx](src/pages/MietkontoReiter.tsx) (Zahlungen, Kontoauszug einlesen, Kautionen) und
+  [KostenReiter.tsx](src/pages/KostenReiter.tsx) (Positionen, Vergleich zum Vorjahr); die bisherigen Seiten Mietkonto,
+  Kontoauszug, Kosten und Uebersicht sind der Inhalt ihres Reiters und rendern mit `embedded` keinen Seitenkopf. Titel,
+  Untertitel und Kontextzeile setzt die Gastseite je Reiter (Zahlungen `calendar`, Kontoauszug `none`, Kautionen
+  `property` bzw. bei „Alle Objekte“ `none`); die Knöpfe behält die eingebettete Seite samt Zustand und stellt sie mit
+  [TabActions.tsx](src/components/TabActions.tsx) (Portal) in den Kopf, nur solange ihr Reiter offen ist. Alte Ziele
+  `kontoauszug` und `uebersicht` leiten über `RENAMED` weiter. Ein Sprung ins Mietkonto öffnet „Zahlungen“, einer auf
+  „Kosten je Wohnung“ den Vergleich, jeder andere Sprung auf die Seite Kosten (auch `receiptStart`, `workStart`) die
+  Positionen (`kostenTabOf`); nur der Reiter, in dem das Ziel liegt, bekommt `focus`. Gemerkt je Sitzung
+  (`mietfuchs.mietkonto.reiter`, `mietfuchs.kosten.reiter`).
 - **Eine Warteschlange der KI-Auswertung für die App** (#490, [evaluationQueue.ts](src/evaluationQueue.ts)):
   `EvaluationQueueProvider` liegt in App.tsx außerhalb des Fragment-Schlüssels, eine Auswertung überlebt also Seiten-,
   Objekt- und Zeitraumwechsel. Jeder Eintrag trägt Objekt, Jahr und Zeitraum des Hochladens und, sobald bekannt, den
@@ -358,7 +369,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   **Anschaffungskosten des Gebäudes** und „Warnen ab (% der Grenze)“ stehen im Formular „Objekt“ unter „Für die Steuer
   (Anlage V)“ (`acquisitionBody`, gesendet nur bei Änderung); mit ihnen nennt der Hinweis der Steuer die Summe
   (`acquisitionSumText`, `acquisitionSumLevel` in taxView.ts).
-- **Seite „Kontoauszug“** (#188, [pages/Kontoauszug.tsx](src/pages/Kontoauszug.tsx), Logik in [bankView.ts](src/bankView.ts)):
+- **Reiter „Kontoauszug einlesen“ des Mietkontos** (#188, seit #991 keine eigene Seite, [pages/Kontoauszug.tsx](src/pages/Kontoauszug.tsx), Logik in [bankView.ts](src/bankView.ts)):
   unabhängig vom gewählten Objekt (`context="none"`), denn ein Konto empfängt Mieten mehrerer Häuser; die
   Mietverhältnisse aller Objekte liefert `GET /api/bank/tenancies`. Einlesen im Seitenfenster
   [BankImportDrawer.tsx](src/components/BankImportDrawer.tsx) (Primärknopf „Einlesen“, Ausnahme in S16): jede Antwort plant
@@ -371,7 +382,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   füllbar; gesendet wird der Monat nur bei Art Miete, ein Text, der kein Monat ist, macht die Zeile unbuchbar (`rowProblem`).
   Steht ein Monat im Feld, sagt ein Satz darunter die Wirkung (`BANK_MONTH_HINT`: Tilgung und Steuerübersicht). Konten in [BankAccountsCard.tsx](src/components/BankAccountsCard.tsx), gemerkte Zahler mit „Entfernen …“ in [BankPayersCard.tsx](src/components/BankPayersCard.tsx). Trägt eine Rückfrage `suggestion`, belegt das Fenster die Antwort vor (nur ohne eigene Antwort) und nennt den Grund am Feld „Mietverhältnis“. **Nichts
   davon geht in den Browserspeicher**: Rückfragen der Vorschau nennen private Umsätze. Der Eingang der Belege setzt an
-  die Ablehnung eines Auszugs (`isBankFileError`) den Knopf „Zur Seite Kontoauszug“.
+  die Ablehnung eines Auszugs (`isBankFileError`) den Knopf „Zum Kontoauszug“ (`mietkonto:kontoauszug`).
 - **Zählerstände einlesen** (#695, [ReadingImportDrawer.tsx](src/components/ReadingImportDrawer.tsx), Logik in
   [readingImportView.ts](src/readingImportView.ts)): „Zählerstände einlesen“ im Seitenkopf der Seite Zähler öffnet ein
   Seitenfenster nach dem Muster des Kontoauszugs (Primärknopf „Einlesen“, Ausnahme in S16): Vorlage als Link mit
@@ -601,12 +612,8 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   „Bearbeiten“ in `actions`, das in das Formular des Aufrufers führt; „Notiz lesen“ an Notizen der Unterlagen und in der
   Zeile eines Mietverhältnisses mit Notiz (Stammdaten). Die Akte zeigt die Notiz offen mit „Notiz bearbeiten“. Beide Wege
   ins Formular setzen `noteJump` (wie `rentJumpField`): „Weitere Angaben …“ offen, Fokus im Notizfeld, nur für dieses Öffnen.
-- **Übersicht der Kautionen** (#886, [DepositOverviewDrawer.tsx](src/components/DepositOverviewDrawer.tsx), Logik in
-  [depositOverview.ts](src/depositOverview.ts)): unter den Tabellen der Karte „Mietverhältnisse“ der Stammdaten
-  (`DepositOverviewEntry`; der Kartenkopf trägt schon zwei Knöpfe, und die Kaution gehört zum Mietverhältnis), Muster wie
-  die Belegung. „Kautionen ansehen“ nur mit Mietverhältnissen im Objekt, „Kautionen aller Objekte ansehen“ ab zwei nicht
-  archivierten Objekten auch ohne; dort stehen archivierte mit „(archiviert)“, solange Kautionsgeld liegt oder etwas zu tun
-  ist. Das Seitenfenster lädt `/api/units`, `/api/tenancies` und `/api/deposit-entries` je Objekt (`useLoad`/`LoadGate`,
+- **Übersicht der Kautionen** (#886, [DepositOverview.tsx](src/components/DepositOverview.tsx), Logik in
+  [depositOverview.ts](src/depositOverview.ts)): seit #991 Schritt 4 der Reiter „Kautionen“ des Mietkontos (vorher ein Seitenfenster aus den Stammdaten). Ab zwei nicht archivierten Objekten wählt das Feld „Objekte“ „Alle Objekte“; dort stehen archivierte mit „(archiviert)“, solange Kautionsgeld liegt oder etwas zu tun ist, und die Kontextzeile nennt kein Objekt (die Wahl hält MietkontoReiter.tsx). Der Reiter lädt `/api/units`, `/api/tenancies` und `/api/deposit-entries` je Objekt (`useLoad`/`LoadGate`,
   kein eigener Endpunkt). **Keine zweite Regel**: Stand und Beträge aus `depositState`, Marke aus `depositStatusLabel`,
   Einbehalt und Auszahlung aus `depositSettlement`, „abrechnen“ aus `depositsAfterMoveOut` (wie „Demnächst fällig“), bei
   `depositMayPassToAcquirer` „abrechnen oder dem Erwerber übergeben“ mit `DEPOSIT_ACQUIRER_TEXT` (upcomingView.ts, auch

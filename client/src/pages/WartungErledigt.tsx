@@ -39,7 +39,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
     return (
       <EmptyState action={{ label: '+ Arbeit anlegen', onClick: onNewWork }} secondary={{ label: '+ Schaden anlegen', onClick: onNewDamage }}>
         Noch keine erledigten Arbeiten und keine Schäden. Tragen Sie Prüfungen, Wartungen und Reparaturen ein; mit der
-        Rechnung als Kostenposition verknüpft, erscheinen sie in „Kosten je Wohnung“ im Kostenvergleich.
+        Rechnung als Kostenposition verknüpft, erscheinen sie in „Kosten je Wohnung“ auf der Seite Kosten im Reiter „Vergleich zum Vorjahr“.
       </EmptyState>
     )
   }

@@ -22,7 +22,7 @@ lesbar an, mit „Drucken / PDF“; die XML-Datei selbst bleibt unverändert der
 nicht an, weil sie Programmcode enthalten können.
 
 **Kontoauszüge gehen nie an eine KI.** Legst du einen Auszug deiner Bank (camt oder MT940, auch als ZIP) im Eingang
-ab, weist Mietfuchs ihn ab, ohne ihn zu speichern oder auszuwerten, und führt dich zur Seite Kontoauszug. Dort liest
+ab, weist Mietfuchs ihn ab, ohne ihn zu speichern oder auszuwerten, und führt dich in den Reiter „Kontoauszug einlesen“ des Mietkontos. Dort liest
 er ihn ohne KI ein (siehe [Funktionsweise](funktionsweise.md)).
 
 **Ableselisten.** Dieselbe KI liest auf der Seite Zähler unter „Zählerstände einlesen“, „Aus PDF oder Bild lesen

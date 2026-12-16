@@ -6,8 +6,8 @@
 import type { GuidePage } from '../../shared/guides.ts'
 
 export type Tab =
-  | 'cockpit' | 'zaehler' | 'kosten' | 'mietkonto' | 'kontoauszug'
-  | 'heizkosten' | 'abrechnung' | 'uebersicht' | 'steuer'
+  | 'cockpit' | 'zaehler' | 'kosten' | 'mietkonto'
+  | 'heizkosten' | 'abrechnung' | 'steuer'
   | 'stammdaten' | 'unterlagen' | 'wartung' | 'eingang' | 'einstellungen' | 'hilfe'
 
 // `short` ist die Beschriftung in der unteren Leiste am Handy (#346, Schritt 9), wo fünf Einträge
@@ -24,9 +24,8 @@ export const NAV: { section?: string; items: NavItem[] }[] = [
       { id: 'eingang', label: 'Eingang', icon: '📥', short: 'Erfassen' },
       { id: 'zaehler', label: 'Zähler & Stände', icon: '🔢', short: 'Zähler' },
       { id: 'kosten', label: 'Kosten', icon: '🧾' },
+      // Mit den Reitern Zahlungen, Kontoauszug einlesen (#188, vorher eine eigene Seite) und Kautionen (#991, Schritt 4).
       { id: 'mietkonto', label: 'Mietkonto', icon: '💶' },
-      // Kontoauszug einlesen und Zahlungen zuordnen (#188), gleich unter dem Mietkonto, in das die Zahlungen gehen.
-      { id: 'kontoauszug', label: 'Kontoauszug', icon: '🏦' },
     ],
   },
   {
@@ -35,7 +34,6 @@ export const NAV: { section?: string; items: NavItem[] }[] = [
       // Heizung PR 6 (Entwurf 11.4): erst ab einer Heizanlage sichtbar, siehe `navFor`.
       { id: 'heizkosten', label: 'Heizkosten', icon: '🔥' },
       { id: 'abrechnung', label: 'Abrechnung', icon: '📄' },
-      { id: 'uebersicht', label: 'Kostenvergleich', icon: '📊' },
       { id: 'steuer', label: 'Steuer (Anlage V)', icon: '🧮' },
     ],
   },
@@ -66,6 +64,9 @@ export type BelegeView = 'eingang' | 'ordner'
 export const PAGE_VIEWS = {
   wartung: { anstehend: 'Anstehend', geraete: 'Geräte', erledigt: 'Erledigt & Schäden' },
   unterlagen: { ordner: 'Nach Kostenart' },
+  // Mietkonto und Kosten in Reitern (#991, Schritt 4); vorher die Seiten „Kontoauszug“ und „Kostenvergleich“.
+  mietkonto: { zahlungen: 'Zahlungen', kontoauszug: 'Kontoauszug einlesen', kautionen: 'Kautionen' },
+  kosten: { positionen: 'Positionen', vergleich: 'Vergleich zum Vorjahr' },
   // Die Stammdaten in Reitern (#991, Schritt 3)
   stammdaten: { objekt: 'Objekt', wohnungen: 'Wohnungen', mietverhaeltnisse: 'Mietverhältnisse', heizung: 'Heizung' },
   // Die Einstellungen in Reitern (#991, Schritt 2); der Verlauf (#318) ist seitdem einer davon, kein Eintrag der Navigation.
@@ -78,10 +79,11 @@ type ViewPage = keyof typeof PAGE_VIEWS
 export type NavTarget = Tab | { [P in ViewPage]: `${P}:${keyof (typeof PAGE_VIEWS)[P] & string}` }[ViewPage]
 
 // Frühere Kennungen, die noch in einem Sprung stehen können (gemerkte Anleitung, alter Tab): die Seite „Dokumente“,
-// die Seite „Belege“ mit ihren Ansichten (#802) und die Seite „Verlauf“ (seit #991 ein Reiter der Einstellungen).
+// die Seite „Belege“ mit ihren Ansichten (#802) und die Seiten „Verlauf“, „Kontoauszug“ und „Kostenvergleich“ (seit #991
+// Reiter von Einstellungen, Mietkonto und Kosten).
 export const RENAMED: Readonly<Record<string, NavTarget>> = {
   dokumente: 'unterlagen', belege: 'eingang', 'belege:eingang': 'eingang', 'belege:ordner': 'unterlagen:ordner',
-  verlauf: 'einstellungen:verlauf',
+  verlauf: 'einstellungen:verlauf', kontoauszug: 'mietkonto:kontoauszug', uebersicht: 'kosten:vergleich',
 }
 
 const viewsOf = (tab: string): Readonly<Record<string, string>> | undefined =>

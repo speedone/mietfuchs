@@ -56,7 +56,6 @@ const PAGES: [RegExp, RegExp][] = [
   [/Kosten$/, /^Kosten$/],
   // Der Eingang (#802, vorher Seite Belege); der Ordner der Belege kommt unten dazu.
   [/Eingang$/, /^Eingang$/],
-  [/Kostenvergleich/, /^Kostenvergleich/],
   [/Zähler/, /^Zähler/],
   [/Mietkonto/, /^Mietkonto/],
   [/Steuer/, /^Steuer/],
@@ -107,7 +106,7 @@ test('kein Auswahlfeld im Inhalt bietet Jahre, Zeiträume oder Objekte an', asyn
 test('die Kontextzeile wird mitgedruckt', async () => {
   render(<App />)
   await screen.findByLabelText('Objekt wählen', {}, SLOW)
-  await go(/Kostenvergleich/, /^Kostenvergleich/)
+  await go(/Kosten$/, /^Kosten$/)
   const line = screen.getByTestId('page-context')
   expect(line.closest('.no-print')).toBeNull()
 })

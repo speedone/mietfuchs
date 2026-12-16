@@ -315,7 +315,7 @@ test('Kontoauszug (#188): nicht zugeordnete Umsätze stehen als Zeile mit Sprung
   const navigate = page({ units: [unit('u1')], tenancies: [tenancy('t1', 'u1')], bankOpen: 3 })
   expect(await screen.findByText(/3 Umsätze aus dem Kontoauszug sind noch nicht zugeordnet\./, {}, SLOW)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Zum Kontoauszug' }))
-  expect(navigate).toHaveBeenCalledWith('kontoauszug')
+  expect(navigate).toHaveBeenCalledWith('mietkonto:kontoauszug')
 })
 
 test('Kontoauszug (#188): ohne offene Umsätze keine Zeile', async () => {

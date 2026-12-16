@@ -229,7 +229,7 @@ test('Zuordnen: eine verknüpfte Zahlung ändert weder Betrag noch Datum noch Mi
   await book(s, asSuggested(await transactions(s)))
   const [p] = await payments(s)
   assert.ok(p)
-  const refusal = 'Diese Zahlung ist einem Kontoumsatz über 850,00 € zugeordnet. Lösen Sie zuerst die Zuordnung auf der Seite Kontoauszug.'
+  const refusal = 'Diese Zahlung ist einem Kontoumsatz über 850,00 € zugeordnet. Lösen Sie zuerst die Zuordnung im Mietkonto im Reiter „Kontoauszug einlesen“.'
   for (const change of [{ amountCents: 70000 }, { amountCents: 90000 }, { date: '2025-06-20' }, { tenancyId: other.id }]) {
     const refused = await json(s, 'PUT', `/api/payments/${p.id}`, { ...p, ...change })
     assert.equal(refused.status, 409, JSON.stringify(change))

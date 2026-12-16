@@ -122,7 +122,7 @@ test('Zuordnen statt Buchen: die Rückfrage nennt, woher die Vorschläge kommen 
 })
 
 test('Kontoauszug (#188): die Ablehnung des Servers wird erkannt, andere Fehler nicht', () => {
-  expect(isBankFileError('Das ist ein Kontoauszug. Kontoauszüge lesen Sie auf der Seite Kontoauszug ein.')).toBe(true)
+  expect(isBankFileError('Das ist ein Kontoauszug. Kontoauszüge lesen Sie im Mietkonto im Reiter „Kontoauszug einlesen“ ein.')).toBe(true)
   expect(isBankFileError('Die Datei ist zu groß.')).toBe(false)
   expect(isBankFileError(undefined)).toBe(false)
 })

@@ -246,7 +246,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
             onEditWork={(work) => setEditing({ kind: 'work', work })} onWorkDocument={(work) => setEditing({ kind: 'document', subject: `w:${work.id}` })}
             onEditDamage={(damage) => setEditing({ kind: 'damage', damage })} onDamageWork={workForDamage}
             onDamageDocument={(d) => setEditing({ kind: 'document', subject: `d:${d.id}` })}
-            onCosts={onNavigate ? () => onNavigate('uebersicht', { kind: 'section', section: 'costsByUnit' }) : undefined} />
+            onCosts={onNavigate ? () => onNavigate('kosten', { kind: 'section', section: 'costsByUnit' }) : undefined} />
         </LoadGate>
       </TabPanel>
       <TabPanel idPrefix="wartung" id="geraete" value={view} keepMounted>

@@ -61,7 +61,7 @@ Im Programm für Windows und macOS öffnet das Menü *Mietfuchs → Datenordner 
 Lässt sich im Datenordner gerade nicht schreiben (Rechte geändert, Datenträger nur lesbar), entsteht das
 Backup über die Oberfläche trotzdem; den Zeitpunkt merkt sich Mietfuchs dann nur, bis es beendet wird.
 
-Eingelesene Kontoauszüge (Seite „Kontoauszug“) stehen in der Datenbank und kommen mit ins Backup:
+Eingelesene Kontoauszüge (Mietkonto, Reiter „Kontoauszug einlesen“) stehen in der Datenbank und kommen mit ins Backup:
 Konten, Importe, Tagessummen, die Umsätze der Vermietung, die Zuordnungen und gemerkte Zahler. Die Datei
 der Bank selbst speichert Mietfuchs nicht; bewahre sie selbst auf.
 
@@ -223,7 +223,7 @@ Beträge sind Euro mit Komma ohne Tausenderpunkt, Datumsangaben `TT.MM.JJJJ`. Di
 `ergebnis-je-mieter-<Objekt oder alle-Objekte>-<Zeitraum oder Jahr>.csv`. **In 1.x kommen neue Spalten nur am Ende dazu**,
 vorhandene behalten Name, Bedeutung und feste Werte; das Changelog nennt jede Änderung.
 
-### Kosten je Wohnung als CSV (Seite „Kostenvergleich“, Karte „Kosten je Wohnung“, „Als CSV exportieren“)
+### Kosten je Wohnung als CSV (Seite „Kosten“, Reiter „Vergleich zum Vorjahr“, Karte „Kosten je Wohnung“, „Als CSV exportieren“)
 
 Je Wohnung und für das ganze Haus, was im Kalenderjahr bezahlt wurde, wie in der Steuerübersicht: Eine Position zählt
 bei einer Wohnung, wenn sie nur diese betrifft (direkt zugeordnet, nur sie beteiligt oder „Betrifft“ in der Steuer),

@@ -44,7 +44,9 @@ import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
 
 const MONTHS = MONTH_SHORT
 
-// `onNavigate`: der Weg in die Stammdaten aus dem Leerzustand (emptyStock.ts)
+// `onNavigate`: der Weg in die Stammdaten aus dem Leerzustand (emptyStock.ts). Als Reiter „Zahlungen“ der Seite
+// Mietkonto (#991, Schritt 4) stellt der Seitenkopf nur seine Knöpfe in den Kopf der Seite (TabActions.tsx).
+export const PAYMENTS_SUBTITLE = 'Welche Monate sind bezahlt? Soll (Bruttomiete) gegen tatsächliche Eingänge - pro Mietverhältnis.'
 export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps & { onNavigate?: (tab: NoticeTab, focus?: JumpTarget) => void } = {}) {
   // Das Mietkonto rechnet im Kalenderjahr (#208, Entwurf 3.11).
   const { calendarYear: year, calendar, label, period } = usePeriod()
@@ -329,11 +331,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
 
   return (
     <>
-      <PageHeader
-        context="calendar"
-        title="Mietkonto"
-        subtitle="Welche Monate sind bezahlt? Soll (Bruttomiete) gegen tatsächliche Eingänge - pro Mietverhältnis."
-        actions={
+      <PageHeader context="calendar" title="Mietkonto" subtitle={PAYMENTS_SUBTITLE} actions={
           <>
             <button
               className="btn"
@@ -353,8 +351,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
             </button>
             {markPaidBlocked !== null && <span id="mark-paid-blocked" className="muted">{markPaidBlocked}</span>}
           </>
-        }
-      />
+        } />
       {error && <NoticeBox level="error" action={error} />}
       {/* #762: welcher Stand? Das Mietkonto führt das Ergebnis der abgeschlossenen Abrechnung, wie es abgeschlossen wurde */}
       <div className="no-print mb-6"><ClosedStandNotesOfYear page="mietkonto" year={year} onNavigate={onNavigate ? () => onNavigate('abrechnung') : undefined} /></div>

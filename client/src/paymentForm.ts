@@ -197,7 +197,7 @@ export const PAYMENT_TENANCY_FIXED_HINT =
 
 export const PAYMENT_BANK_LOCK_HINT =
   'Diese Zahlung ist einem Kontoumsatz zugeordnet; Datum und Betrag gelten so, wie die Bank sie meldet. ' +
-  'Um sie zu ändern, lösen Sie auf der Seite Kontoauszug die Zuordnung mit „Lösen …“ (Antwort „Lösen und Zahlung löschen“) ' +
+  'Um sie zu ändern, lösen Sie im Mietkonto im Reiter „Kontoauszug einlesen“ die Zuordnung mit „Lösen …“ (Antwort „Lösen und Zahlung löschen“) ' +
   'und buchen den Umsatz danach neu, bei Bedarf aufgeteilt.'
 
 export const paymentEditNotes = (p: { fromBank?: true }): string[] =>
