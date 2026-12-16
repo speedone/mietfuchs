@@ -12,7 +12,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent as R
 import PageHeader from '../components/PageHeader'
 import { allGuides, type GuideEntry } from '../guideView'
 import { chooseTerm, chooseTopic, firstSentence, GUIDE_GROUP_LABELS, GUIDE_SECTIONS, guideGroups, guidesWithTerm, jumpToTerm, lexiconEntries, lexiconFilters, lexiconPane, POPULAR_SEARCHES, relatedGuides, relatedTerms, resultCountText, searchHelp, TERM_TOPIC_LABELS, topicCounts, type GuideHit, type GuideSection, type LexiconState, type Segment, type TermHit } from '../helpView'
-import { pageLabel } from '../nav'
+import { guideStepLabel } from '../nav'
 import { suggestGuides, type HelpStock } from '../helpSuggestions'
 import { DISCUSSIONS_URL, NEW_ISSUE_URL, SECURITY_REPORT_URL } from '../../../shared/support.ts'
 import { countOf, plural } from '../../../shared/wording.ts'
@@ -659,7 +659,7 @@ function GuideView({ guide: g, onFollow, onOpenTerm, onOpenGuide }: { guide: Gui
                   <span className="flex-none flex items-center justify-center w-7 h-7 rounded-full bg-primary text-primary-text text-s font-bold tabular-nums">{i + 1}</span>
                   <div className="min-w-0 flex flex-col items-start gap-2">
                     <p className="m-0">{s.text}</p>
-                    {s.page && <button type="button" className="btn small secondary" onClick={() => onFollow(i)}>Zu {pageLabel(s.page)} →</button>}
+                    {s.page && <button type="button" className="btn small secondary" onClick={() => onFollow(i)}>Zu {guideStepLabel(s)} →</button>}
                   </div>
                 </li>
               ))}

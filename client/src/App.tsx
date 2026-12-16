@@ -54,7 +54,7 @@ import Unterlagen from './pages/Unterlagen'
 import Wartung from './pages/Wartung'
 import Steuer from './pages/Steuer'
 import Einstellungen from './pages/Einstellungen'
-import { navFor, splitTarget, tabLabel, type NavTarget, type Tab } from './nav'
+import { guideStepTarget, navFor, splitTarget, tabLabel, type NavTarget, type Tab } from './nav'
 import { ViewJumpProvider, type ViewJump } from './viewJump'
 import { periodKeyOfYear, placeOf } from './belegeView'
 import { localToday } from './periodForm'
@@ -304,9 +304,10 @@ function Shell() {
   // neue Seite beginnt oben, nicht auf der Höhe, auf der die Anleitung stand. Aus der Leiste bleibt der Fokus dort.
   const followStep = useCallback(async (guide: GuideId, step: number, focusTitle = false): Promise<boolean> => {
     const s = GUIDES[guide].steps[step]
-    const page = s?.page
-    if (!page) return false
-    const done = await navigate(page, null, { guide, step })
+    const target = s ? guideStepTarget(s) : null
+    if (!s?.page || !target) return false
+    const page = s.page
+    const done = await navigate(target, null, { guide, step })
     if (done && page !== tab) window.scrollTo(0, 0)
     if (done && focusTitle) setTitleFocus((n) => n + 1)
     return done

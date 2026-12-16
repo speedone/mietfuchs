@@ -691,3 +691,14 @@ test('Lücke mit offenem Issue: „geplant in“ mit dem Link aufs Issue', async
   await screen.findByRole('heading', { name: GUIDES.condo.title, level: 1 })
   expect(screen.getByRole('link', { name: '#102' }).getAttribute('href')).toBe('https://github.com/speedone/mietfuchs/issues/102')
 })
+
+// #991: Der Knopf eines Schritts mit Reiter nennt Seite und Reiter.
+test('Anleitung Rauchwarnmelder: der Knopf nennt den Reiter', () => {
+  const onFollow = vi.fn()
+  render(<Hilfe onFollow={onFollow} />)
+  fireEvent.click(tile(GUIDES.smokeAlarms.title))
+  const guide = document.getElementById('anleitung-smokeAlarms') ?? expect.fail('Anleitung fehlt')
+  fireEvent.click(within(guide).getByRole('button', { name: 'Zu Ausstattung & Wartung · Geräte →' }))
+  expect(onFollow).toHaveBeenCalledWith('smokeAlarms', 1)
+  expect(within(guide).getByRole('button', { name: 'Zu Ausstattung & Wartung · Anstehend →' })).toBeTruthy()
+})

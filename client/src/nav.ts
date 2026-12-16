@@ -108,6 +108,22 @@ export function pageLabel(p: GuidePage): string {
   return tabLabel(guidePageAsTab(p))
 }
 
+// Wohin der Knopf eines Schritts der Anleitung führt (#991): die Seite, mit Reiter `seite:reiter`; ohne Seite nirgends.
+// Ein Reiter, den die Seite nicht hat, wirft wie jedes ungültige Ziel (Wächter S36 prüft alle Anleitungen).
+export function guideStepTarget(s: { page?: GuidePage; view?: string }): NavTarget | null {
+  if (!s.page) return null
+  if (s.view === undefined) return s.page
+  const target = `${s.page}:${s.view}`
+  splitTarget(target)
+  return target as NavTarget
+}
+
+// Die Beschriftung des Knopfs: Seite, mit Reiter „Seite · Reiter“.
+export function guideStepLabel(s: { page?: GuidePage; view?: string }): string {
+  if (!s.page) return ''
+  return s.view === undefined ? pageLabel(s.page) : `${pageLabel(s.page)} · ${viewLabel(guidePageAsTab(s.page), s.view)}`
+}
+
 // Die Seite Heizkosten gibt es erst ab einer Heizanlage (Entwurf 11.1, 11.4): Wer keine hat, sieht
 // keine neue Seite.
 export function navFor(hasHeatingPlant: boolean): typeof NAV {

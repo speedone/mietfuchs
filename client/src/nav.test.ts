@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { NAV, navFor, pageLabel, splitTarget, viewLabel } from './nav'
+import { NAV, guideStepLabel, guideStepTarget, navFor, pageLabel, splitTarget, viewLabel } from './nav'
 
 test('Die Seite Heizkosten erscheint erst mit einer Heizanlage (Heizung PR 6, Entwurf 11.4)', () => {
   const ids = (hasPlant: boolean) => navFor(hasPlant).flatMap((g) => g.items.map((i) => i.id))
@@ -44,4 +44,14 @@ test('Sprung in einen Reiter: seite:reiter, Ansicht der Unterlagen bleibt, Ungü
   expect(() => splitTarget('wartung:geraete:x')).toThrow()
   expect(viewLabel('wartung', 'erledigt')).toBe('Erledigt & Schäden')
   expect(() => viewLabel('wartung', 'foo')).toThrow()
+})
+
+// #991: Ein Schritt einer Anleitung kann den Reiter seiner Seite nennen; Knopf und Sprung nennen ihn mit.
+test('Anleitung: Schritt mit Reiter', () => {
+  expect(guideStepTarget({ page: 'wartung', view: 'geraete' })).toBe('wartung:geraete')
+  expect(guideStepLabel({ page: 'wartung', view: 'geraete' })).toBe('Ausstattung & Wartung · Geräte')
+  expect(guideStepTarget({ page: 'wartung' })).toBe('wartung')
+  expect(guideStepLabel({ page: 'wartung' })).toBe('Ausstattung & Wartung')
+  expect(guideStepTarget({})).toBeNull()
+  expect(() => guideStepTarget({ page: 'wartung', view: 'x' })).toThrow()
 })

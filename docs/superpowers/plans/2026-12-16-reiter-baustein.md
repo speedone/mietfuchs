@@ -17,7 +17,7 @@ Abschnitt 5 „Wächter“, Abschnitt 7 Schritt 1). Issue #991.
 
 ## Global Constraints
 
-- Bezeichner englisch, Kommentare, Oberflächentexte und Testnamen deutsch; Nutzertexte siezen; keine Geviertstriche (—).
+- Bezeichner englisch, Kommentare, Oberflächentexte und Testnamen deutsch; Nutzertexte siezen; keine Geviertstriche.
 - Client-Importe ohne Endung, Importe aus `shared/` mit `.ts`; reine Typimporte mit `import type`; kein `enum`.
 - Keine Änderung an Server, Rechnung, Daten, API. Die Seitenleiste bleibt in diesem Schritt unverändert (16 Einträge).
 - Vor jedem Commit: `npm run typecheck` und die betroffenen Tests grün (Exit-Status prüfen, nicht hinter `grep`).
