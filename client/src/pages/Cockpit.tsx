@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { CostItem, HeatingPlant, HeatingSettlementInfo, Meter, PrepaymentStepPlan, Settings, Settlement, SettlementClaims, Tenancy, Unit, UpcomingDeadlines, UpdateStatus, UploadEntry } from '../types'
 import type { NavTarget } from '../nav'
 import { cockpitClaimText } from '../settlementClaimsView'
@@ -36,7 +36,7 @@ import type { UpcomingAction } from '../upcomingView'
 import { isSubject, type JumpTarget } from '../focus'
 import { BACKUP_TARGET } from '../jumpTargets'
 import type { CockpitViewChoice } from '../cockpitView'
-import CockpitViewField from '../components/CockpitViewField'
+import CockpitTabs, { cockpitOwnLabel } from '../components/CockpitTabs'
 import CockpitOverview from './CockpitOverview'
 
 // Hinweise zur ausgestellten Rechnung, die auch ins Cockpit gehören (#316, S1-7.2, Spezifikation 6.6).
@@ -222,6 +222,7 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
   // Im leeren Bestand der erste Schritt, der fehlt (#346, Schritt 10, N12): Text und Knopf führen dorthin.
   const start = startStep(units, tenancies, label, calendar)
 
+  const inTabs = (content: ReactNode) => (overview ? <CockpitTabs view="own" own={cockpitOwnLabel(property?.name, label)} onChange={overview.choose}>{content}</CockpitTabs> : content)
   return (
     <>
       {/* Sichtprüfung S11/E56: Titel wie in der Navigation, mit dem Objekt darüber wie auf jeder Seite */}
@@ -252,7 +253,8 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
 
       {error && loadState.phase === 'ready' && <NoticeBox level="error" action={error} />}
 
-      {overview && <CockpitViewField view="own" onChange={overview.choose} />}
+      {/* Ab dem zweiten Objekt steht der Inhalt im Reiter des Objekts (#991, Schritt 6) */}
+      {inTabs(<>
 
       {/* #765: Im leeren Cockpit steht der erste Schritt über der Frage zu neuen Versionen. */}
       {!fresh && <UpdateNotices settings={settings} updateStatus={updateStatus} updateDownloads={updateDownloads} consentHeld={consentHeld} reload={reload} />}
@@ -426,6 +428,7 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
         <CalcNotice key={`${p.tenancyId}:${i}`} notice={n} fix={{ label: 'Zur Abrechnung', onClick: () => onNavigate('abrechnung') }} />
       )))}
       <BackupReminder onOpen={() => onNavigate('einstellungen', BACKUP_TARGET)} />
+      </>)}
     </>
   )
 }

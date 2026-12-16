@@ -80,9 +80,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Kosten erstattet (BGH VIII ZR 315/09, VIII ZR 52/18); auch der Ausgangswert muss die Wohnung ohne
    diese Ausstattung betreffen. Das Schreiben nennt Ausgangswert, jedes Merkmal und das Ergebnis.
    Ohne Merkmale rechnet Mietfuchs mit dem eingegebenen Wert wie bisher.
-   Ab dem zweiten Objekt wählst du im **Cockpit** im Feld „Objekt“ zwischen dem gewählten und allen
-   Objekten: je Objekt Zeitraum, Stand der Abrechnung, offene Punkte und nächste Frist, darunter
-   „Demnächst fällig“ über alle Objekte. Wer ein Objekt hat, sieht davon nichts.
+   Ab dem zweiten Objekt hat das **Cockpit** zwei Reiter, das gewählte Objekt und „Alle Objekte“: je
+   Objekt Zeitraum, Stand der Abrechnung, offene Punkte und nächste Frist, das Dringendste zuerst (was
+   nichts offen hat, eingeklappt), darunter „Demnächst fällig“, „Mietrückstände“ und „Belege im Eingang“
+   über alle Objekte. Wer ein Objekt hat, sieht davon nichts.
    Ein verkauftes, übertragenes oder selbst bezogenes Objekt nimmst du in der Karte „Objekt“ unter „Mehr“ mit „Archivieren …“ aus
    dem Alltag: Das Fenster nennt vorher, was bis zum Übergang von Nutzen und Lasten offen ist (Abrechnungen mit Frist,
    Kaution, offene Posten, laufende Mietverhältnisse ohne Ende). Danach fehlt das Objekt in den Auswahllisten (außer mit
