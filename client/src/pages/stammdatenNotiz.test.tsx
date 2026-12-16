@@ -61,7 +61,7 @@ test('Durchsicht S1: „Notiz bearbeiten“ in der Akte klappt im Formular auf u
   fireEvent.click(await screen.findByRole('button', { name: /Mehr/ }))
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Akte (Dokumente)' }))
   const akte = await screen.findByRole('dialog', { name: 'Akte: Mieter a' })
-  fireEvent.click(within(akte).getByRole('button', { name: 'Notiz bearbeiten' }))
+  fireEvent.click(within(akte).getByRole('button', { name: '✎ Bearbeiten: Notiz' }))
   const form = await screen.findByRole('dialog', { name: /Mietverhältnis bearbeiten/ })
   const field = within(form).getByDisplayValue('Schlüssel 2 beim Nachbarn.')
   expect((field.closest('details') as HTMLDetailsElement).open).toBe(true)
@@ -83,7 +83,7 @@ test('Akte: die Notiz steht lesbar darin, „Notiz bearbeiten“ ist ein eigener
   const akte = await screen.findByRole('dialog', { name: 'Akte: Mieter a' })
   const section = within(akte).getByRole('region', { name: 'Notiz' })
   expect(within(section).getByText(/Schlüssel 2/).textContent).toBe('Schlüssel 2\nbeim Nachbarn.')
-  fireEvent.click(within(section).getByRole('button', { name: 'Notiz bearbeiten' }))
+  fireEvent.click(within(section).getByRole('button', { name: '✎ Bearbeiten: Notiz' }))
   expect(edits).toEqual(['a'])
   unmount()
   render(<UIProvider>

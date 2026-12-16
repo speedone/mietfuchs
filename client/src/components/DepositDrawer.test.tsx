@@ -519,11 +519,11 @@ test('#899: ein ungespeicherter Einbehalt sperrt Druck und Vermerk, gespeichert 
   await waitFor(() => expect(sent.at(-1)).toMatchObject({ url: '/api/tenancies/t?property=p', method: 'PUT', body: { depositHoldCents: 30000, depositHoldNote: 'Nebenkosten 2025' } }))
 })
 
-test('#899: Bürgschaft: „Als versendet vermerken“ fragt nach und legt das Schreiben ab', async () => {
+test('#899: Bürgschaft: „Als versendet markieren“ fragt nach und legt das Schreiben ab', async () => {
   const { drawer, onChanged } = openRelease({ ...PLEDGED_MOVED, depositForm: 'guarantee' })
   const section = within(drawer).getByRole('region', { name: 'Rückgabe der Bürgschaft' })
   expect(flat(section)).toContain('an den Bürgen')
-  fireEvent.click(within(section).getByRole('button', { name: 'Als versendet vermerken …' }))
+  fireEvent.click(within(section).getByRole('button', { name: 'Als versendet markieren …' }))
   const ask = await screen.findByRole('alertdialog')
   expect(flat(ask)).toContain('„Rückgabe der Bürgschaft“')
   fireEvent.click(within(ask).getByRole('button', { name: 'Vermerken' }))

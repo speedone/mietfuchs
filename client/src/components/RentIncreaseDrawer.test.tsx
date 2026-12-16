@@ -321,7 +321,7 @@ test('Mieterhöhung, Schreiben: ohne Namen des Vermieters eine Warnung mit beide
 test('Mieterhöhung, Versand: bei einem Schreiben ohne Namen des Vermieters nennt die Rückfrage den Mangel, sonst nicht', async () => {
   increases = [{ ...DRAFT, basis: { ...BASIS, sender: { ...BASIS.sender, name: '' } } }]
   open()
-  fireEvent.click(await screen.findByRole('button', { name: 'Als versendet speichern …' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Als versendet markieren …' }))
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).toMatch(/nennt keinen Namen des Vermieters/)
   expect(dialog.textContent).toMatch(/von Hand/)
@@ -331,7 +331,7 @@ test('Mieterhöhung, Versand: bei einem Schreiben ohne Namen des Vermieters nenn
   cleanup()
   increases = [DRAFT]
   open()
-  fireEvent.click(await screen.findByRole('button', { name: 'Als versendet speichern …' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Als versendet markieren …' }))
   expect((await screen.findByRole('alertdialog')).textContent).not.toMatch(/Namen des Vermieters/)
 })
 
@@ -423,7 +423,7 @@ test('Mieterhöhung: nach Versand und Antwort meldet das Fenster der Seite, dass
   await waitFor(() => expect(sent.some((x) => x.method === 'DELETE')).toBe(true))
   await screen.findByText('Entwurf gelöscht.')
   expect(onChanged).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'Als versendet speichern …' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Als versendet markieren …' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Speichern' }))
   await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
 })
@@ -558,7 +558,7 @@ test('Mieterhöhung: „Versand ungeschehen machen …“ fragt und sendet an di
 test('Mieterhöhung: „Eingetragene Antwort löschen …“ steht nur nach einer Antwort, nicht am Entwurf', async () => {
   increases = [DRAFT]
   open()
-  await screen.findByRole('button', { name: 'Als versendet speichern …' })
+  await screen.findByRole('button', { name: 'Als versendet markieren …' })
   expect(screen.queryByRole('button', { name: /Eingetragene Antwort löschen/ })).toBeNull()
   expect(screen.queryByRole('button', { name: /Versand ungeschehen/ })).toBeNull()
   cleanup()

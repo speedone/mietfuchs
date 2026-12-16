@@ -158,7 +158,7 @@ export default function HeatingInfoCard({ plant, view, onChanged }: { plant: Hea
       </p>
       {!view.closed && (
         <div className="row">
-          <button className="btn secondary" onClick={() => void save()}>Angaben speichern</button>
+          <button className="btn" onClick={() => void save()}>Speichern<span className="sr-only">: Angaben zur Abrechnung</span></button>
         </div>
       )}
     </Card>

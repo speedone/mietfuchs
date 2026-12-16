@@ -571,7 +571,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
                       : (
                         <small>
                           {s.text}{' '}
-                          <button type="button" className="btn secondary" onClick={() => setMeterForm({ ...meterForm, calibratedUntil: String(s.year) })}>Übernehmen</button>
+                          <button type="button" className="btn small secondary" onClick={() => setMeterForm({ ...meterForm, calibratedUntil: String(s.year) })}>Übernehmen</button>
                           <br />
                           <span className="muted">{CALIBRATION_MARK_HELP}</span>
                         </small>

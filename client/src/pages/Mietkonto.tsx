@@ -82,7 +82,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       load().catch(() => { /* das Fenster zeigt den Stand schon */ })
     },
   })
-  // „Offene Monate als bezahlt erfassen“ (#608): Wahl im Seitenfenster, Vorschau des Servers mit Folgenummer je Anfrage.
+  // „Monate als bezahlt erfassen“ (#608): Wahl im Seitenfenster, Vorschau des Servers mit Folgenummer je Anfrage.
   const [markPaid, setMarkPaid] = useState<MarkPaidValue | null>(null)
   const [markPaidPlan, setMarkPaidPlan] = useState<MarkPaidPlan | null>(null)
   // Die Zahl der Monate vor der ersten erfassten Zahlung aus der letzten Vorschau (#888): Das Häkchen bleibt stehen,
@@ -518,7 +518,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       {markPaid && (
         <Drawer
           open
-          title="Offene Monate als bezahlt erfassen"
+          title="Monate als bezahlt erfassen"
           onClose={closeMarkPaid}
           onSubmit={() => void saving.run(createMarkPaid)}
           busy={saving.busy}
@@ -929,7 +929,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
 
       <Card title={<>Zahlungseingänge {year}</>}>
         {yearPayments.length === 0 ? (
-          <div className="empty">Noch keine Zahlungen für {year} erfasst. Zahlen die Mieter pünktlich, erfassen Sie alle Monate mit „Monate als bezahlt erfassen …“ in einem Schritt.</div>
+          <div className="empty">Noch keine Zahlungen für {year} erfasst. Oben rechts mit „+ Zahlung anlegen“; zahlen die Mieter pünktlich, alle Monate mit „Monate als bezahlt erfassen …“ in einem Schritt.</div>
         ) : (
           <>
           {/* „Für Monat“ (#281): leer heißt nach gesetzlicher Reihenfolge; die Hilfe steht einmal über der Tabelle. */}

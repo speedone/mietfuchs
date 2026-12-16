@@ -11,6 +11,7 @@ import { buildArchiveTree, entriesBelow, type ArchiveEntry, type ArchiveInput, t
 import { formatSerial, isRetained } from '../../../shared/documents.ts'
 import { DISCARD_CAVEAT, DISCARD_INTRO } from '../../../shared/discard.ts'
 import type { CostItem, StoredDocument } from '../../../shared/types.ts'
+import { ActionMenu } from '../components/ActionMenu'
 import ArchiveTree from '../components/ArchiveTree'
 import Card from '../components/Card'
 import DocumentDrawer from '../components/DocumentDrawer'
@@ -368,8 +369,11 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
         {record && recordProperty && onOpenRecord && (
           <button type="button" className="btn small secondary" onClick={() => onOpenRecord(recordProperty, record)}>{record.kind === 'damage' ? 'Schaden öffnen' : 'Arbeit öffnen'}</button>
         )}
-        {node.custom && <button type="button" className="btn small ghost" onClick={onRename}>Umbenennen</button>}
-        {node.custom && <button type="button" className="btn small ghost danger-ghost" onClick={onDelete}>Ordner löschen …</button>}
+        {/* Seltene Aktionen eines eigenen Ordners unter „Mehr“, wie in den Stammdaten (#991, dritte Durchsicht) */}
+        {node.custom && (
+          <ActionMenu context={node.label} items={[{ id: 'rename' as const, label: 'Umbenennen …', reason: null }, { id: 'delete' as const, label: 'Ordner löschen …', reason: null, danger: true }]}
+            onSelect={(id) => (id === 'rename' ? onRename() : onDelete())} />
+        )}
       </div>
       {origin !== null && record?.kind === 'damage' && (
         <p className="muted text-s mt-0">Dieser Schaden betrifft das Mietverhältnis und steht auch unter „{origin}“. Was Sie hier ablegen, liegt beim Schaden.</p>

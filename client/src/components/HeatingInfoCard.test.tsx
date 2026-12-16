@@ -30,7 +30,7 @@ test('Ändern meldet die Karte an, Speichern nimmt die Marke weg', async () => {
   expect(hasOpenForm()).toBe(false)
   fireEvent.change(screen.getByLabelText(/Steuern, Abgaben und Zölle/), { target: { value: 'Energiesteuer 312,00 €' } })
   expect(hasOpenForm()).toBe(true)
-  fireEvent.click(screen.getByText('Angaben speichern'))
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern: Angaben zur Abrechnung' }))
   await waitFor(() => expect(changed).toHaveBeenCalled())
   expect(hasOpenForm()).toBe(false)
 })

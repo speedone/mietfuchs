@@ -84,7 +84,7 @@ const openButton = async (): Promise<HTMLButtonElement> => {
   if (!(b instanceof HTMLButtonElement)) return expect.fail('kein Knopf')
   return b
 }
-const drawer = async (): Promise<HTMLElement> => screen.findByRole('dialog', { name: 'Offene Monate als bezahlt erfassen' })
+const drawer = async (): Promise<HTMLElement> => screen.findByRole('dialog', { name: 'Monate als bezahlt erfassen' })
 const plans = () => sent.filter((s) => s.url.endsWith('/mark-paid/plan'))
 
 test('Klick auf einen Monat: Zahlung für diesen Monat, vorbelegt mit Rest, Fälligkeitstag und Monat', async () => {
@@ -120,7 +120,7 @@ test('Monate als bezahlt erfassen: Vorschau aller Mietverhältnisse bis Dezember
   await waitFor(() => expect(sent.some((s) => s.url.endsWith('/mark-paid'))).toBe(true))
   expect(sent.slice(before).find((s) => s.url.endsWith('/mark-paid'))?.body).toEqual({ tenancyIds: ['t1', 't2'], through: `${YEAR}-12`, token: `marke-t1+t2-${YEAR}-12` })
   expect(await screen.findByText('2 Zahlungen angelegt.')).toBeTruthy()
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Offene Monate als bezahlt erfassen' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Monate als bezahlt erfassen' })).toBeNull())
 })
 
 test('Monate als bezahlt erfassen: jede Änderung lädt die Vorschau neu, eine verspätete Antwort zählt nicht', async () => {

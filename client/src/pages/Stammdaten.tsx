@@ -859,7 +859,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
         {/* #886: Die Notiz lässt sich lesen, ohne das Formular zu öffnen */}
         {(t.notes ?? '').trim() !== '' && (
           <div className="cell-sub no-print">
-            <button type="button" className="btn ghost small" onClick={() => setNoteFor(t.id)}>
+            <button type="button" className="btn small secondary" onClick={() => setNoteFor(t.id)}>
               Notiz lesen{' '}<span className="sr-only">von {t.tenantName}</span>
             </button>
           </div>

@@ -350,7 +350,7 @@ export default function PeriodCard({ onChanged }: { onChanged?: () => Promise<vo
   const title = open?.kind === 'remove' ? `Wechsel ab ${changeLabel(open.from)} entfernen` : 'Abrechnungszeitraum ändern'
 
   return (
-    // Wie „Bearbeiten“ an der Karte „Objekt“ steht das Ändern im Kartenkopf (#991, Durchsicht der Einheitlichkeit)
+    // Wie „✎ Bearbeiten“ an der Karte „Objekt“ steht das Ändern im Kartenkopf; „ändern“, weil es eine Einstellung mit Folgen ist (#991)
     <Card title={<><Term id="billingPeriod">Abrechnungszeitraum</Term></>}
       aside={<button className="btn small secondary" onClick={() => start({ kind: 'change' })}>Abrechnungszeitraum ändern</button>}>
       {/* Sichtprüfung E4: der Stand als Satz, die Erklärung darunter statt in derselben Zeile */}
@@ -362,7 +362,7 @@ export default function PeriodCard({ onChanged }: { onChanged?: () => Promise<vo
       {rules.changes.length > 0 && (
         <div className="row">
           {rules.changes.map((c) => (
-            <button key={c} className="btn small secondary" onClick={() => start({ kind: 'remove', from: c })}>Wechsel ab {changeLabel(c)} entfernen …</button>
+            <button key={c} className="btn small ghost danger-ghost" onClick={() => start({ kind: 'remove', from: c })}>Wechsel ab {changeLabel(c)} entfernen …</button>
           ))}
         </div>
       )}

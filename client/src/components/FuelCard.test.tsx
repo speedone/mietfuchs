@@ -420,7 +420,7 @@ test('7a: eine mit der KI gelesene Rechnung ist schon beim Öffnen ein offenes F
 /** Öffnet das Formular einer neuen Lieferung bzw. das der Lieferung `label`; gibt den Bereich des Formulars zurück. */
 const openDelivery = async (label?: string): Promise<HTMLElement> => {
   if (label === undefined) fireEvent.click(screen.getByRole('button', { name: NEW_DELIVERY }))
-  else fireEvent.click(screen.getByRole('button', { name: `Lieferung „${label}“ bearbeiten` }))
+  else fireEvent.click(screen.getByRole('button', { name: `✎ Bearbeiten: Lieferung ${label}` }))
   return deliveryForm()
 }
 const NEW_DELIVERY = '+ Lieferung anlegen'
@@ -660,7 +660,7 @@ test('#690: scheitert das Speichern des Belegs, sagt ein Satz, dass nichts gespe
 // nennt gleich, was zu tun ist, und schickt nichts.
 test('Lieferung mit verknüpfter Position: kein „Entfernen?“, sondern der Grund, einmal, und nichts wird geschickt (#757)', async () => {
   render(<UIProvider><FuelCard plant={{ id: 'hp', method: 'manual' }} view={view} deliveries={[gas]} onSaved={() => {}} /></UIProvider>)
-  fireEvent.click(screen.getByRole('button', { name: 'Löschen …' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Löschen …/ }))
   const alert = await screen.findByRole('alert')
   expect(alert.textContent).toMatch(/An der Lieferung „Gas 2025\/2026“ hängt noch 1 Kostenposition/)
   expect(screen.queryByText(/ohne Abgrenzung/)).toBeNull()
@@ -673,7 +673,7 @@ test('Lehnt der Server das Entfernen ab, steht sein Satz genau einmal da (#757)'
   vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'Die Lieferung ist eingefroren.' }), { status: 409, headers: { 'content-type': 'application/json' } }))
   const ohne: HeatingPeriodView = { ...view, items: view.items.map((i) => ({ ...i, fuelDeliveryId: null })) }
   render(<UIProvider><FuelCard plant={{ id: 'hp', method: 'manual' }} view={ohne} deliveries={[gas]} onSaved={() => {}} /></UIProvider>)
-  fireEvent.click(screen.getByRole('button', { name: 'Löschen …' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Löschen …/ }))
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).not.toMatch(/ohne Abgrenzung/)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen' }))

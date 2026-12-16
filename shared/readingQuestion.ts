@@ -56,7 +56,7 @@ export function readingQuestionLines(
             ? 'Hat der Heizkostenverteiler am Stichtag auf null gesetzt, tragen Sie den Wert davor auf der Seite „Zähler“ unter den Ablesungen bei „Stichtagswert laut Anzeige“ ein; hier lassen Sie das Feld dann leer.'
             : 'Wurde der Zähler getauscht, erfassen Sie den Wechsel auf der Seite „Zähler“ als Ablesung mit dem Haken „Zählerwechsel“; hier lassen Sie das Feld dann leer.'
         : hca
-          ? 'Hat der Heizkostenverteiler am Stichtag auf null gesetzt, tragen Sie den Wert davor unter den Ablesungen bei „Stichtagswert laut Anzeige“ ein und klicken Sie auf „Stichtagswert speichern“.'
+          ? 'Hat der Heizkostenverteiler am Stichtag auf null gesetzt, tragen Sie den Wert davor unter den Ablesungen bei „Stichtagswert laut Anzeige“ ein und klicken Sie auf „Speichern“.'
           : 'Wurde der Zähler getauscht, haken Sie „Zählerwechsel“ an.'
       lines.push(`Der Stand ${text(candidate.value)} liegt unter ${before}${negative} ${advice}`)
     }

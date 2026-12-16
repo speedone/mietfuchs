@@ -324,7 +324,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    (Kautionsversicherung) fließt kein Geld; dort druckst du nach dem Auszug ein **Schreiben zur Freigabe**: Es gibt
    das Pfandrecht am Sparbuch auf (§ 1255 Abs. 1 BGB) bzw. sagt, dass aus der Bürgschaft nichts mehr verlangt wird und
    die Urkunde an den Bürgen zurückgeht. Mit einem Einbehalt gibt es das Sparbuch nur über diesen Betrag hinaus frei
-   bzw. begrenzt die Bürgschaft auf ihn. „Als versendet vermerken …“ legt es unter „Unterlagen“ beim Mietverhältnis ab.
+   bzw. begrenzt die Bürgschaft auf ihn. „Als versendet markieren …“ legt es unter „Unterlagen“ beim Mietverhältnis ab.
    **Mieter mit Hauswarttätigkeiten**: Unter „Hauswarttätigkeiten des Mieters“ am Mietverhältnis trägst du ein, was der
    Mieter selbst erledigt (Treppenhaus und Flure, Gehweg und Winterdienst, Gartenpflege), ab welchem Monat und
    wahlweise bis wann. Bei den Kosten markierst du die Positionen, die genau diese Arbeit betreffen, als „vom Mieter als

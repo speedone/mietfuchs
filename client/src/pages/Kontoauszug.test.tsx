@@ -378,11 +378,11 @@ test('Nachtrag 13.11.: gemerkte Zahler stehen mit Mietverhältnis und lassen sic
   const card = (await screen.findByRole('heading', { name: 'Gemerkte Zahler' })).closest('section') as HTMLElement
   expect(within(card).getByText(/Erika Beispiel, EG \(Haus A\)/)).toBeTruthy()
   expect(within(card).getByText(/DE02120300000000202051/)).toBeTruthy()
-  fireEvent.click(within(card).getByRole('button', { name: /Entfernen …/ }))
+  fireEvent.click(within(card).getByRole('button', { name: /^Löschen …/ }))
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).toMatch(/fragt das Einlesen wieder nach/)
   payers = []
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
   await waitFor(() => expect(posts('/api/bank/payers/p1').map((p) => p.method)).toEqual(['DELETE']))
   await waitFor(() => expect(screen.queryByRole('heading', { name: 'Gemerkte Zahler' })).toBeNull())
 })

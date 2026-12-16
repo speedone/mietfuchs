@@ -1614,10 +1614,10 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                                 title="Tatsächlich gezahlten Betrag erfassen (z. B. bei ausgefallenen Zahlungen)"
                                 onClick={() => setPpEdit({ tenancyId: st.tenancyId, value: (st.prepaymentCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }) })}
                               >
-                                ✎ anpassen
+                                ✎ anpassen<span className="sr-only">{`: Vorauszahlung ${st.tenantName}`}</span>
                               </button>
                               {st.prepaymentOverridden && (
-                                <button className="btn small secondary" onClick={() => void savePpOverride(st.tenancyId, null)}>zurücksetzen</button>
+                                <button className="btn small secondary" onClick={() => void savePpOverride(st.tenancyId, null)}>zurücksetzen<span className="sr-only">{`: Vorauszahlung ${st.tenantName}`}</span></button>
                               )}
                             </>
                           )}

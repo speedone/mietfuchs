@@ -624,7 +624,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   `units` mit, der Platzhalter des Felds zeigt sie (`unitAddressPlaceholder`).
 - **Notiz zum Lesen** (#886, [NoteReader.tsx](src/components/NoteReader.tsx)): Seitenfenster ohne Formular mit
   „Bearbeiten“ in `actions`, das in das Formular des Aufrufers führt; „Notiz lesen“ an Notizen der Unterlagen und in der
-  Zeile eines Mietverhältnisses mit Notiz (Stammdaten). Die Akte zeigt die Notiz offen mit „Notiz bearbeiten“. Beide Wege
+  Zeile eines Mietverhältnisses mit Notiz (Stammdaten). Die Akte zeigt die Notiz offen mit „✎ Bearbeiten“. Beide Wege
   ins Formular setzen `noteJump` (wie `rentJumpField`): „Weitere Angaben …“ offen, Fokus im Notizfeld, nur für dieses Öffnen.
 - **Übersicht der Kautionen** (#886, [DepositOverview.tsx](src/components/DepositOverview.tsx), Logik in
   [depositOverview.ts](src/depositOverview.ts)): seit #991 Schritt 4 der Reiter „Kautionen“ des Mietkontos (vorher ein Seitenfenster aus den Stammdaten). Ab zwei nicht archivierten Objekten wählt das Feld „Objekte“ „Alle Objekte“; dort stehen archivierte mit „(archiviert)“, solange Kautionsgeld liegt oder etwas zu tun ist, und die Kontextzeile nennt kein Objekt (die Wahl hält MietkontoReiter.tsx). Der Reiter lädt `/api/units`, `/api/tenancies` und `/api/deposit-entries` je Objekt (`useLoad`/`LoadGate`,
@@ -1269,7 +1269,7 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   wieder. Nach „Entwurf löschen“ gelten sie wieder als ungespeichert (`saved` zurück). **Ohne Namen des Vermieters
   eine Warnung, keine Sperre** (`rentSenderWarning` in shared/rentIncreaseLetter.ts, § 126b BGB, wie „Absender fehlt“ der
   Abrechnung: Der Name kann von Hand auf den Ausdruck kommen): im Fenster, am Entwurf (`SENDER_MISSING_DRAFT`) und in
-  der Rückfrage vor „Als versendet speichern …“ (`sendQuestion` mit `SENDER_MISSING_SEND`); kein Text behauptet, die Form
+  der Rückfrage vor „Als versendet markieren …“ (`sendQuestion` mit `SENDER_MISSING_SEND`); kein Text behauptet, die Form
   fehle. Das Häkchen zum Briefkopf ist dann gesperrt, geht als „nein“ an den Server und ist nicht verlangt; das Briefpapier erfragt das Fenster
   beim Öffnen (`GET /api/letter-design`), mit Briefpapier bleibt es bei der Warnung `SENDER_ON_PAPER_ONLY`, ein Entwurf ohne
   Namen trägt `SENDER_MISSING_DRAFT`. Fehlt die Art der Miete oder die Antwort zum Ausschluss (`tenancyGap`), öffnet „Hier
@@ -1312,7 +1312,7 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Gedruckt über `startPrint` (Dateiname „Kaution {Mieter}“). **Schreiben zur Freigabe** (#899, Text in
   [depositRelease.ts](src/depositRelease.ts), `DepositReleaseSheet`/`DepositReleasePrint`): bei `pledged`/`guarantee` ab
   dem Mietende eine eigene Region im Fenster mit Einbehalt (nur, wenn die Aufstellung ihn nicht schon zeigt), Druck
-  (Dateiname „Freigabe der Kaution {Mieter}“, dasselbe Blatt `print-deposit`) und „Als versendet vermerken …“; ein
+  (Dateiname „Freigabe der Kaution {Mieter}“, dasselbe Blatt `print-deposit`) und „Als versendet markieren …“; ein
   ungespeicherter Einbehalt sperrt beides mit Satz (`holdUnsavedOf`: geprüft gegen die gespeicherten Cent und den Grund, nicht gegen den Text im Feld). Druckbreite: Fall `kaution-freigabe` (eigenes Haus „Freigabeweg 9“; `kaution` bleibt eine Kaution in Geld). `generatedTarget` führt einen Eintrag mit `#kaution` in das Fenster
   „Kaution“. Vorschau und Mitteilung beim Einlesen
   eines Kontoauszugs bauen `importPreviewText`/`importDoneText` (bankView.ts) aus `summary`, nie aus dem Satz des
@@ -1525,7 +1525,7 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Mit Vorschau
   verwirft **jede Änderung nach der Vorschau die Vorschau** (auch eine verspätete Antwort gilt dann
   nicht, Folgenummer je Anfrage), und ein Satz sagt, dass sie neu nötig ist.
-  Beispiel „Offene Monate als bezahlt erfassen“ im Mietkonto (#608, [markPaidForm.ts](src/markPaidForm.ts)): Die Vorschau
+  Beispiel „Monate als bezahlt erfassen“ im Mietkonto (#608, [markPaidForm.ts](src/markPaidForm.ts)): Die Vorschau
   folgt `value` über einen Effekt; ein Auswahlfeld, dessen `onChange` selbst fragt, hält saveOnChange.test.ts für Speichern.
   Was die Vorschau verhindert, steht als Satz an ihrer Stelle, nicht am Feld: `Field` nimmt die Meldung bei der nächsten
   Eingabe zurück (`onFix`).
@@ -1572,7 +1572,16 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Dokumente legt überall „+ Dokument anlegen“ an (Fensterknopf „Anlegen“), in den Unterlagen oben rechts für den gewählten
   Ordner samt „+ Notiz anlegen“. Eine Karte speichert mit „Speichern“, den Namen der Angabe hört der Vorleser
   (`sr-only`). **Formularzeilen**: Entfernen mit 🗑 (`icon-btn danger`, `aria-label` „… entfernen“), Anfügen mit
-  „+ weitere …“ (`btn small secondary field-add`).
+  „+ weitere …“ (`btn small secondary field-add`). Jeder „✎ Bearbeiten“ und „Löschen …“ nennt den Datensatz für
+  Vorleser (S49; ohne nur, wo Umfeld oder Fenster ihn nennt, Liste `NAMED_BY_CONTEXT`). **„… ändern“ statt
+  „✎ Bearbeiten“** nur für eine Einstellung mit Folgen für die Rechnung (Abrechnungszeitraum, Erfassung, Zeitraum der
+  Heizung); Server, Lexikon und Anleitungen nennen sie so. **Löschen** steht als Zeilenknopf, wo die Liste die Arbeit ist
+  (Zähler, Positionen, Zahlungen, Lieferungen), unter „Mehr“, wo es selten ist (Wohnung, Mietverhältnis, Gerät, eigener
+  Ordner), und nur im Fenster, wo die Zeile schon „✎ Bearbeiten“ und „Mehr“ trägt (Termin, Arbeit, Schaden). In
+  Tabellenzellen kein `ml-auto`, in einer Zeile aus Flex steht die Gefahr damit rechts. Trägt der Kopf einer Karte die
+  Plakette ihres Stands (Mietkonto je Mieter) oder hat eine Ansicht ihre eigene Bedienzeile (Jahresplan mit Jahr), steht
+  die eine Aktion dort statt im Kopf. „✎ anpassen“ an der Vorauszahlung der Abrechnung ist eine Aktion an einem Feld und
+  heißt so, weil Rechentexte und eingefrorene Stände sie nennen. Versand heißt überall „Als versendet markieren“.
   Ein weiteres Objekt legt die Karte „Weitere Objekte“ der Stammdaten an („+ Objekt anlegen“); ab
   zwei Objekten steht als Abkürzung ein „+“ neben dem Umschalter (einzige Ausnahme von S27). Beide
   öffnen dasselbe Fenster (`NewPropertyProvider`) mit denselben Feldern wie „Objekt bearbeiten“

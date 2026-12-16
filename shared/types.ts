@@ -976,7 +976,7 @@ export type RentStatementView = {
   reminder: { asOf: string; open: RentStatementOpenMonth[]; totalCents: number; arrearsOffset?: { cents: number; labels: string[]; remainingCents: number; creditCents: number } }
 }
 
-// „Offene Monate als bezahlt erfassen“ (#608, server/src/markPaid.ts): je offenem Monat bis `through` eine Mietzahlung
+// „Monate als bezahlt erfassen“ (#608, server/src/markPaid.ts): je offenem Monat bis `through` eine Mietzahlung
 // über den offenen Rest, für den Monat laut Verwendungszweck, am Fälligkeitstag. Die Vorschau trägt eine Marke; angelegt
 // wird nur mit ihr.
 export type MarkPaidPayment = {

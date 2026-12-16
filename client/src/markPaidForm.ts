@@ -1,4 +1,4 @@
-// „Offene Monate als bezahlt erfassen“ im Mietkonto (#608), ohne DOM, damit es prüfbar bleibt (markPaidForm.test.ts).
+// „Monate als bezahlt erfassen“ im Mietkonto (#608), ohne DOM, damit es prüfbar bleibt (markPaidForm.test.ts).
 // Den Plan rechnet der Server (server/src/markPaid.ts); hier stehen Auswahl, Vorgaben, die Prüfung vor der Vorschau und
 // die Sätze. Die Seite rendert nur.
 import type { MarkPaidAffectedReason, MarkPaidPlan, RentLedgerRow } from './types'

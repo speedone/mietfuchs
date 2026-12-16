@@ -1638,11 +1638,13 @@ test('S46: Fenstertitel „X anlegen“ statt „Neue X“', () => {
 // S47 (#991, zweite Durchsicht): In Zeilen heißt es überall „✎ Bearbeiten“ und „Löschen …“; „Ändern“, „Entfernen …“ und
 // „Bearbeiten“ ohne Stift sahen auf jeder Karte anders aus.
 export function oldRowVerbs(src: string): string[] {
-  return [...src.matchAll(/<button\b(?:=>|[^>])*>\s*(Ändern|Entfernen(?: …)?|Bearbeiten)\s*<\/button>/g)].map((m) => m[1] ?? '')
+  // Auch mit dem Namen für Vorleser dahinter (dritte Durchsicht: „Entfernen …<span sr-only>“ rutschte durch)
+  return [...src.matchAll(/<button\b(?:=>|[^>])*>\s*(Ändern|Entfernen(?: …)?|Bearbeiten)\s*(?:\{' '\}\s*)?(?:<span className="sr-only">[\s\S]*?<\/span>\s*)?<\/button>/g)].map((m) => m[1] ?? '')
 }
 test('S47: keine Zeilenknöpfe „Ändern“, „Entfernen“, „Bearbeiten“ ohne ✎', () => {
   expect(oldRowVerbs(`<button className="btn small ghost" onClick={x}>Ändern</button>`)).toEqual(['Ändern'])
   expect(oldRowVerbs(`<button className="btn small secondary" onClick={x}>✎ Bearbeiten</button>`)).toEqual([])
+  expect(oldRowVerbs(`<button className="btn small ghost" onClick={x}>Entfernen …<span className="sr-only">{p.iban}</span></button>`)).toEqual(['Entfernen …'])
   const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : oldRowVerbs(src).map((t) => `${file}: ${t}`)))
   expect(found).toEqual([])
 })
@@ -1657,4 +1659,23 @@ test('S48: aria-label an „✎ Bearbeiten“ und „Löschen …“ nennt den D
   expect(namelessRowLabels(`<button className="btn small secondary" aria-label={\`Zähler „\${m.name}“ bearbeiten\`} onClick={x}>✎ Bearbeiten</button>`)).toEqual([])
   const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : namelessRowLabels(src).map((t) => `${file}: ${t}`)))
   expect(found).toEqual([])
+})
+
+// S49 (#991, dritte Durchsicht): „✎ Bearbeiten“ und „Löschen …“ stehen meist in Zeilen; ohne Namen für Vorleser hört man
+// zehnmal „Löschen“ und weiß nicht, welche Zeile. Ohne `sr-only` oder `aria-label` nur, wo das Umfeld den Datensatz nennt.
+const NAMED_BY_CONTEXT: Record<string, string> = {
+  './components/InboxBulk.tsx|Löschen …': 'Leiste „Aktionen für die ausgewählten Belege“, die Zahl der Auswahl steht davor',
+  './components/NoteReader.tsx|✎ Bearbeiten': 'Fuß des Fensters, dessen Titel die Notiz nennt',
+}
+export function namelessRowButtons(src: string): string[] {
+  return [...src.matchAll(/<button\b((?:=>|[^>])*)>\s*(✎ Bearbeiten|Löschen …)\s*<\/button>/g)]
+    .filter((m) => !/aria-label=/.test(m[1] ?? '')).map((m) => m[2] ?? '')
+}
+test('S49: „✎ Bearbeiten“ und „Löschen …“ nennen den Datensatz für Vorleser', () => {
+  expect(namelessRowButtons(`<button className="btn small ghost danger-ghost" onClick={x}>Löschen …</button>`)).toEqual(['Löschen …'])
+  expect(namelessRowButtons(`<button className="btn small ghost danger-ghost" onClick={x}>Löschen …<span className="sr-only">: {d.title}</span></button>`)).toEqual([])
+  const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : namelessRowButtons(src).map((t) => `${file}|${t}`)))
+    .filter((k) => !(k in NAMED_BY_CONTEXT))
+  expect(found).toEqual([])
+  for (const k of Object.keys(NAMED_BY_CONTEXT)) expect(found.concat(Object.entries(sources).flatMap(([file, src]) => namelessRowButtons(src).map((t) => `${file}|${t}`)))).toContain(k)
 })

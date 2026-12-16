@@ -1091,8 +1091,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
             {greenReady > 0 && <><strong>{greenReady}</strong> {plural(greenReady, 'grüner Vorschlag', 'grüne Vorschläge')} bereit.</>}
             {heldBack > 0 && <span className="muted"> {heldBack === 1 ? '1 Beleg mit ungespeichertem Jahr oder geänderter Zeile bleibt außen vor; buchen Sie ihn mit „Vorschau“ und „Buchen“.' : `${heldBack} Belege mit ungespeichertem Jahr oder geänderter Zeile bleiben außen vor; buchen Sie sie mit „Vorschau“ und „Buchen“.`}</span>}
             <div className="grow" />
-            {/* Wie „Alle grünen übernehmen (n)“ der offenen Umsätze: sekundär, mit Zahl; der Primärknopf der Seite steht oben rechts (#991) */}
-            {greenReady > 0 && <button className="btn secondary" disabled={adopting} onClick={() => void adoptAllGreen()}>{`Alle grünen übernehmen (${greenReady})`}</button>}
+            {/* Wie „Alle grünen übernehmen (n)“ der offenen Umsätze: klein und sekundär, mit Zahl; der Primärknopf der Seite steht oben rechts (#991) */}
+            {greenReady > 0 && <button className="btn small secondary" disabled={adopting} onClick={() => void adoptAllGreen()}>{`Alle grünen übernehmen (${greenReady})`}</button>}
           </div>
         )}
       </div>
@@ -1167,7 +1167,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
       )}
 
       {empty && stock.loadedOnce && (
-        <div className="card"><div className="empty">Alles erledigt. Neue Belege legen Sie oben ab; erfasste finden Sie auf der Seite „Unterlagen“, Ansicht „Nach Kostenart“.</div></div>
+        <div className="card"><div className="empty">Alles erledigt. Neue Belege legen Sie oben ab oder wählen sie oben rechts mit „Dateien auswählen“; erfasste finden Sie auf der Seite „Unterlagen“, Ansicht „Nach Kostenart“.</div></div>
       )}
       </LoadGate>
 

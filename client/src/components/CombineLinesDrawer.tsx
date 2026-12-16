@@ -58,7 +58,7 @@ export default function CombineLinesDrawer({ assessment: a, units, keyContext, o
   }
 
   return (
-    <Drawer open title="Eine Position aus allen Zeilen anlegen" subtitle={a.originalName} onClose={onClose} value={draft} busy={saving.busy} errors={errors}
+    <Drawer open title="Alle Zeilen als eine Position anlegen" subtitle={a.originalName} onClose={onClose} value={draft} busy={saving.busy} errors={errors}
       onSubmit={() => void saving.run(create)}
       actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(create)}>Anlegen</button>}>
       <p>Für eine Rechnung, deren Zeilen zusammen eine Kostenposition sind, etwa die Jahresrechnung für Strom, Gas oder Wasser. Gehören die Zeilen zu verschiedenen Kostenarten, schließen Sie das Fenster und wählen Sie je Zeile, was geschieht.</p>

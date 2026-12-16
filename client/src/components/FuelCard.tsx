@@ -342,8 +342,8 @@ export default function FuelCard({ plant, view, deliveries, allDeliveries, allIt
             {!view.closed && !service && credits.has(d.id) && creditBlock(d, credits.get(d.id) ?? 0)}
             {!view.closed && (
               <span className="row">
-                <button className="btn small secondary" aria-label={`Lieferung „${d.label || 'Lieferung'}“ bearbeiten`} onClick={() => open(d)}>✎ Bearbeiten</button>
-                <button className="btn small ghost danger-ghost" onClick={() => void remove(d)}>Löschen …</button>
+                <button className="btn small secondary" onClick={() => open(d)}>✎ Bearbeiten<span className="sr-only">{`: Lieferung ${d.label || ''}`}</span></button>
+                <button className="btn small ghost danger-ghost" onClick={() => void remove(d)}>Löschen …<span className="sr-only">{`: Lieferung ${d.label || ''}`}</span></button>
               </span>
             )}
           </li>

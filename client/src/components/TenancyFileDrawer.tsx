@@ -44,15 +44,14 @@ export default function TenancyFileDrawer({ tenancy, unit, unitNoun = 'Wohnung',
     <Drawer open title={`Akte: ${tenancy.tenantName}`} subtitle={unit ? `${unitNoun} ${unit.name}` : undefined} width={680} cancelLabel="Schließen"
       onClose={onClose} value={adding}>
       <section aria-label="Kaution" className="field-group">
-        <h3>Kaution</h3>
+        {/* Alle drei Abschnitte der Akte mit dem Knopf im Kopf (#991, dritte Durchsicht) */}
+        <CardHeader level={3} title="Kaution" aside={<button type="button" className="btn small secondary" onClick={onOpenDeposit}>Kaution führen</button>} />
         <p className="m-0">{depositLine}</p>
-        <div><button type="button" className="btn small secondary" onClick={onOpenDeposit}>Kaution führen</button></div>
       </section>
       {(tenancy.notes ?? '').trim() !== '' && (
         <section aria-label="Notiz" className="field-group">
-          <h3>Notiz</h3>
+          <CardHeader level={3} title="Notiz" aside={<button type="button" className="btn small secondary" onClick={onEditNote}>✎ Bearbeiten<span className="sr-only">: Notiz</span></button>} />
           <p className="m-0 whitespace-pre-wrap">{tenancy.notes}</p>
-          <div><button type="button" className="btn small secondary" onClick={onEditNote}>Notiz bearbeiten</button></div>
         </section>
       )}
       <section aria-label="Dokumente" className="field-group">

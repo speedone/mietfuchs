@@ -9,6 +9,7 @@ import type { ArchiveInput } from '../../../shared/archiveTree.ts'
 import type { DocumentFolder, Property, StoredDocument, Tenancy, Unit, UploadInfo } from '../../../shared/types.ts'
 import { UNTERLAGEN_KEY, EMPTY_UNTERLAGEN_STATE } from '../unterlagenView'
 import Unterlagen from './Unterlagen'
+import { chooseAction } from '../testing/actionMenu'
 
 const doc = (patch: Partial<StoredDocument>): StoredDocument => ({
   id: 'd1', propertyId: 'p1', unitId: 'u1', tenancyId: 't1', equipmentId: null, workId: null, damageId: null, subjectLabel: 'Mietverhältnis', kind: 'sonstiges',
@@ -394,4 +395,13 @@ test('„+ Unterordner anlegen“ öffnet das Fenster „Unterordner anlegen“'
   await screen.findByRole('navigation', { name: 'Pfad' })
   fireEvent.click(screen.getByRole('button', { name: '+ Unterordner anlegen' }))
   expect(await screen.findByRole('dialog', { name: 'Unterordner anlegen' })).toBeTruthy()
+})
+
+test('Eigener Ordner: „Umbenennen …“ und „Ordner löschen …“ stehen unter „Mehr“, nicht als Knöpfe in der Karte (#991)', async () => {
+  page()
+  await screen.findByRole('navigation', { name: 'Pfad' })
+  expect(screen.queryByRole('button', { name: 'Umbenennen' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Ordner löschen …' })).toBeNull()
+  await chooseAction(screen.getByRole('button', { name: 'Mehr zu Streit Nebenkosten 2025' }), 'Umbenennen …')
+  expect(await screen.findByRole('dialog', { name: 'Ordner umbenennen' })).toBeTruthy()
 })

@@ -1,7 +1,7 @@
 // Seitenfenster „Mieterhöhung“ (#191), geöffnet aus dem Mietverhältnis in den Stammdaten. PR 2: Der Server sagt zu den
 // Eingaben, ob, wann und um wie viel die Miete steigen darf (server/src/rentIncrease.ts), mit Gründen, Herleitung und
 // Warnungen. PR 3: Eingaben für das Schreiben, „Schreiben als Entwurf anlegen“, und die Liste der Verlangen des
-// Mietverhältnisses mit „Schreiben ansehen“, „Drucken“, „Als versendet speichern“ und der Antwort des Mieters, jeweils mit
+// Mietverhältnisses mit „Schreiben ansehen“, „Drucken“, „Als versendet markieren“ und der Antwort des Mieters, jeweils mit
 // Rückfrage (server/src/rentIncreaseSave.ts schreibt). Die Formularlogik steht in rentIncreaseForm.ts und
 // rentIncreaseLetterForm.ts, der Text des Schreibens in rentIncreaseLetter.ts; hier wird nur gerendert.
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
@@ -865,7 +865,7 @@ function IncreaseItem({ x, busy, landlord, onPrint, onSend, onDecide, onDelete, 
           <Field label="Zugang beim Mieter" hint="Der Tag, an dem das Schreiben angekommen ist.">
             <input type="date" value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} />
           </Field>
-          <div className="flex items-end"><button type="button" className="btn secondary" disabled={busy} onClick={() => onSend(receivedOn)}>Als versendet speichern …</button></div>
+          <div className="flex items-end"><button type="button" className="btn secondary" disabled={busy} onClick={() => onSend(receivedOn)}>Als versendet markieren …</button></div>
         </div>
       )}
       {decisions.length > 0 && (

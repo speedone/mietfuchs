@@ -106,7 +106,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
     : null
   const releaseTitle = releaseForm !== null ? depositReleaseTitle(releaseForm, tenancy) : ''
 
-  // Als versendet vermerken (#899): legt das Schreiben als Eintrag „von Mietfuchs“ beim Mietverhältnis ab.
+  // Als versendet markieren (#899): legt das Schreiben als Eintrag „von Mietfuchs“ beim Mietverhältnis ab.
   async function markReleaseSent() {
     const ok = await confirm({
       title: 'Schreiben als versendet vermerken?',
@@ -289,10 +289,10 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
           <div className="flex gap-2 flex-wrap">
             {!holdShown && <button className="btn secondary" disabled={saving.busy} onClick={() => void saving.run(saveHold)}>Einbehalt speichern</button>}
             <button className="btn secondary" disabled={holdUnsaved} aria-describedby={holdUnsaved ? 'deposit-release-unsaved' : undefined} onClick={() => setPrintingRelease(true)}>Schreiben zur Freigabe drucken</button>
-            <button className="btn secondary" disabled={holdUnsaved || saving.busy} aria-describedby={holdUnsaved ? 'deposit-release-unsaved' : undefined} onClick={() => void saving.run(markReleaseSent)}>Als versendet vermerken …</button>
+            <button className="btn secondary" disabled={holdUnsaved || saving.busy} aria-describedby={holdUnsaved ? 'deposit-release-unsaved' : undefined} onClick={() => void saving.run(markReleaseSent)}>Als versendet markieren …</button>
           </div>
           {holdUnsaved && <p className="muted m-0" id="deposit-release-unsaved">{DEPOSIT_RELEASE_HOLD_UNSAVED}</p>}
-          <p className="muted m-0">Das Schreiben zeigt den Stand von heute und wird nicht gespeichert; „Als versendet vermerken“ legt einen Eintrag unter „Unterlagen“ an.</p>
+          <p className="muted m-0">Das Schreiben zeigt den Stand von heute und wird nicht gespeichert; „Als versendet markieren“ legt einen Eintrag unter „Unterlagen“ an.</p>
           {!settlement && linesNote && <p className="muted m-0">{linesNote}</p>}
           {!settlement && paperSkipped && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
           {!settlement && logoNote && <NoticeBox level="info" title={logoNote.title} action={logoNote.text} />}
@@ -317,7 +317,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
                 <td>
                   <div className="flex gap-2">
                     <button className="btn small secondary" disabled={saving.busy || editing?.id === e.id} onClick={() => void startEdit(e)}>✎ Bearbeiten<span className="sr-only">{`: ${depositKindText(e)} vom ${fmtDate(e.date)}`}</span></button>
-                    <button className="btn small ghost danger-ghost ml-auto" disabled={saving.busy} onClick={() => void saving.run(() => remove(e))}>Löschen …<span className="sr-only">{`: ${depositKindText(e)} vom ${fmtDate(e.date)}`}</span></button>
+                    <button className="btn small ghost danger-ghost" disabled={saving.busy} onClick={() => void saving.run(() => remove(e))}>Löschen …<span className="sr-only">{`: ${depositKindText(e)} vom ${fmtDate(e.date)}`}</span></button>
                   </div>
                 </td>
               </tr>

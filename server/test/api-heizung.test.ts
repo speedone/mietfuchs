@@ -1686,7 +1686,7 @@ test('#720: nur eine Wohnung mit eigener Heizung: die Anlage bleibt für die üb
     assert.deepEqual(mehr, [])
     assert.equal(offen?.code, 'co2.self-supply-mixed')
     assert.match(offen?.text ?? '', /Seine Wohnung hängt nicht an dieser Heizanlage: Wählen Sie an der Position auf der Seite Kosten unter „Weitere Optionen: nur bestimmte Wohnungen beteiligen“ nur die Wohnungen der Heizanlage \(EG\)\.$/)
-    assert.doesNotMatch(offen?.text ?? '', /Entfernen Sie die Heizanlage/)
+    assert.doesNotMatch(offen?.text ?? '', /Löschen Sie die Heizanlage/)
     await s.api(`/api/costItems/${gas.id}`, { method: 'PUT', body: JSON.stringify({ participantUnitIds: [eg.id] }) })
     assert.deepEqual((await fehler()).map((n) => `${n.code}: ${n.text}`), [])
   } finally {

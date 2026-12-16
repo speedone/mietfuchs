@@ -185,7 +185,7 @@ test('„zurücksetzen“ entfernt die Korrektur auch, wenn der Server sie nach 
       </PropertyProvider>
     </PeriodProvider>,
   )
-  fireEvent.click(await screen.findByRole('button', { name: /^zurücksetzen$/ }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: /^zurücksetzen/ }, SLOW))
   await waitFor(() => expect(puts).toHaveLength(1), SLOW)
   expect(puts[0]).toEqual({ prepaymentOverrides: { [calendarPeriod(YEAR - 1)]: 40000 } })
 })

@@ -346,7 +346,7 @@ export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onO
               <li key={c.id} className="flex flex-wrap items-center gap-2">
                 <span>→ {c.description}{filter.year === startYearOf(c.period) ? '' : ` (${startYearOf(c.period)})`} · {fmtEuro(c.amountCents)}</span>
                 {onOpenItem && (
-                  <button type="button" className="btn small ghost" onClick={() => onOpenItem(c)}>Position öffnen{' '}<span className="sr-only">({c.description})</span></button>
+                  <button type="button" className="btn small secondary" onClick={() => onOpenItem(c)}>Position öffnen{' '}<span className="sr-only">({c.description})</span></button>
                 )}
                 {canReleaseReceipt(card.upload, c) && (
                   <button type="button" className="btn small ghost danger-ghost ml-auto" onClick={() => void release(card, c)}>

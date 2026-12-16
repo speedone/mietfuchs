@@ -345,7 +345,7 @@ export function sendQuestion(x: Pick<RentIncrease, 'kind' | 'toCents' | 'effecti
   const message = x.kind === 'index'
     ? `Gespeichert wird der Zugang am ${fmtDate(receivedOn)}. Eine Anpassung der Indexmiete wirkt ohne Zustimmung: Mietfuchs trägt die neue Miete von ${fmtEuro(x.toCents)} ab ${monthLabel(x.effectiveFrom)} in die Kaltmiete-Staffel ein.`
     : `Gespeichert wird der Zugang am ${fmtDate(receivedOn)}; Mietfuchs rechnet die Fristen damit neu. Die neue Miete trägt Mietfuchs erst ein, wenn Sie die Zustimmung des Mieters eintragen.`
-  return { title: 'Als versendet speichern?', confirmLabel: 'Speichern', message: nameless ? `${message} ${SENDER_MISSING_SEND}` : message }
+  return { title: 'Als versendet markieren?', confirmLabel: 'Speichern', message: nameless ? `${message} ${SENDER_MISSING_SEND}` : message }
 }
 
 export function decisionQuestion(x: Pick<RentIncrease, 'kind' | 'toCents' | 'effectiveFrom'>, decision: RentIncreaseDecision, agreedCents: number | null): RentQuestion {

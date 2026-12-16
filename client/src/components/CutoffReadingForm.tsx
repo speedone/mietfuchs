@@ -43,7 +43,7 @@ export default function CutoffReadingForm({ meterId, onSaved }: { meterId: strin
           Stichtagswert laut Anzeige
           <input inputMode="decimal" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} className="input-num" />
         </label>
-        <button className="btn secondary" onClick={() => void save()}>Stichtagswert speichern</button>
+        <button className="btn" onClick={() => void save()}>Speichern<span className="sr-only">: Stichtagswert</span></button>
       </div>
       <ErrorSummary errors={errors} />
     </div>

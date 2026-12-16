@@ -176,7 +176,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
         <Card title="Eigene Termine"
           aside={<button type="button" className="btn small secondary" onClick={() => setEditing({ kind: 'reminder', reminder: null })}>+ Termin anlegen</button>}>
           {rows.length === 0
-            ? <p className="muted m-0">Noch keine eigenen Termine. Sie erscheinen in „Demnächst fällig“ im Cockpit.</p>
+            ? <p className="muted m-0">Noch keine eigenen Termine; oben in der Karte mit „+ Termin anlegen“. Sie erscheinen in „Demnächst fällig“ im Cockpit.</p>
             : (
               <Table aria-label="Eigene Termine" className="stacked">
                 <thead>

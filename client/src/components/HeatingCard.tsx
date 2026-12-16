@@ -514,14 +514,14 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
             onChanged={loadAll}
             notify={toast}
             actions={<>
-              <button className="btn small secondary" onClick={() => openEdit(p)}>✎ Bearbeiten</button>
+              <button className="btn small secondary" onClick={() => openEdit(p)}>✎ Bearbeiten<span className="sr-only">{`: ${p.name}`}</span></button>
               {canSwap(p) && <button className="btn small secondary" onClick={() => openSwap(p)}>Heizung erneuert (Kessel getauscht)</button>}
               {p.method === 'manual' && p.supply === 'central' && p.endsOn === null && <button className="btn small secondary" onClick={() => { setError(''); setSelfFor(p) }}>Eigene Heizkostenabrechnung einrichten</button>}
               {/* #690: Die Erfassung der eigenen Abrechnung direkt ändern, ohne den Umweg über „Niemand“. */}
               {/* Durchsicht S3: nur, wo die eigene Abrechnung in der Heizperiode gilt, an der gearbeitet wird. */}
               {p.method === 'self' && p.supply === 'central' && p.endsOn === null && selfActive(p, heatingKeyOf(p)) && <button className="btn small secondary" onClick={() => { setError(''); setCaptureFor(p) }}>Erfassung ändern</button>}
             </>}
-            dangerAction={<button className="btn small ghost danger-ghost" onClick={() => remove(p)}>Löschen …</button>}
+            dangerAction={<button className="btn small ghost danger-ghost" onClick={() => remove(p)}>Löschen …<span className="sr-only">{`: ${p.name}`}</span></button>}
           />
         </div>
       ))}

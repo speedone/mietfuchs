@@ -291,7 +291,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                       return (
                         <div className="muted">
                           <span>Rückgängig machen Sie das auf der Seite Kosten: In der Liste der Kostenpositionen löschen Sie die Position mit dem Papierkorb an ihrer Zeile („Kostenposition löschen“).</span>{' '}
-                          <button type="button" className="btn small ghost" onClick={() => onOpenItem(id)}>Position öffnen{' '}<span className="sr-only">({line.itemDescription ?? line.description})</span></button>
+                          <button type="button" className="btn small secondary" onClick={() => onOpenItem(id)}>Position öffnen{' '}<span className="sr-only">({line.itemDescription ?? line.description})</span></button>
                         </div>
                       )
                     })()}

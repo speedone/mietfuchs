@@ -736,7 +736,7 @@ test('Heizkostenverteiler mit Stand unter dem vorigen: die Rückfrage verweist a
       expect(frage.textContent).not.toMatch(/Zählerwechsel/)
       // Die zitierten Beschriftungen stehen so auf der Seite.
       expect(screen.getByLabelText(/Stichtagswert laut Anzeige/)).toBeTruthy()
-      expect(screen.getByRole('button', { name: 'Stichtagswert speichern', hidden: true })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Speichern: Stichtagswert', hidden: true })).toBeTruthy()
     })
   } finally {
     METERS = before
