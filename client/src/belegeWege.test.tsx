@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+// Ein Knopf der Seitenleiste heißt mit Zahl „Eingang, 1 offen“ (#991 Schritt 5): Ob die Zahl schon da ist, entscheidet die Zeit
+// (in der CI war sie es, lokal nicht), deshalb nehmen die Abfragen beide Namen.
 // Die Wege zum Eingang (#490, Regel 3: kein Klick mehr als vorher; seit #802 eigene Seite statt „Belege“): die Seitenleiste,
 // „Erfassen“ in der unteren Leiste am Handy, ein Sprung aus Cockpit, Leerzustand oder Anleitung. Der Faden einer Anleitung
 // steht auch im Eingang.
@@ -76,7 +78,7 @@ test('Ziele: der Ordner der Belege liegt seit #802 in den Unterlagen, der Eingan
 test('Seitenleiste: „Eingang“ öffnet den Eingang ohne Reiter, auch nach einer gemerkten Ansicht „Ordner“', async () => {
   sessionStorage.setItem('mietfuchs.belege.view', 'ordner')
   render(<App />)
-  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Eingang$/ }))
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /^Eingang(, \d+ offen)?$/ }))
   await screen.findByRole('heading', { level: 1, name: 'Eingang' })
   expect(screen.queryByRole('tab', { name: 'Ordner' })).toBeNull()
   expect(document.querySelector('[data-view="eingang"]')).not.toBeNull()
@@ -124,7 +126,7 @@ test('Von Hand erfassen aus dem Eingang, Beleg eines anderen Objekts: Wechsel do
   const year = new Date().getFullYear() - 1
   uploads = [{ file: '9_fremd.jpg', size: 4, mtime: '2026-01-01T00:00:00.000Z', originalName: 'fremd.jpg', mimeType: 'image/jpeg', uploadedAt: '2026-01-01T00:00:00.000Z', sha256: 'x', propertyId: 'objekt-2', year, invoiceDate: null, kind: 'receipt' }]
   render(<App />)
-  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Eingang$/ }))
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /^Eingang(, \d+ offen)?$/ }))
   const input = await waitFor(() => document.querySelector('main input[type="file"][multiple]') as HTMLInputElement ?? expect.fail('kein Dateifeld'))
   fireEvent.change(input, { target: { files: [new File(['JPEG'], 'fremd.jpg', { type: 'image/jpeg' })] } })
   fireEvent.click((await screen.findAllByRole('button', { name: /Von Hand erfassen/ }))[0] ?? expect.fail('kein Knopf'))
@@ -139,7 +141,7 @@ test('Von Hand erfassen aus dem Eingang, Beleg eines anderen Objekts: Wechsel do
 test('Von Hand erfassen aus dem Eingang: Kostenformular mit dem Beleg, nach „Anlegen“ zurück im Eingang ohne den Beleg', async () => {
   uploads = [{ file: '9_Müllabfuhr.pdf', size: 4, mtime: '2026-01-01T00:00:00.000Z', originalName: 'Müllabfuhr.pdf', mimeType: 'application/pdf', uploadedAt: '2026-01-01T00:00:00.000Z', sha256: 'x', propertyId: null, year: null, invoiceDate: null, kind: 'receipt' }]
   render(<App />)
-  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Eingang$/ }))
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /^Eingang(, \d+ offen)?$/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Müllabfuhr.pdf von Hand erfassen' }))
   const drawer = await screen.findByRole('dialog', { name: 'Neue Kostenposition' })
   expect(screen.getByRole('heading', { level: 1, name: 'Kosten' })).toBeTruthy()
@@ -160,7 +162,7 @@ test('Von Hand erfassen aus dem Eingang: Kostenformular mit dem Beleg, nach „A
 test('Von Hand erfassen an „Gespeichert, nicht ausgewertet“ im Eingang: nach „Anlegen“ ist der Eintrag erledigt', async () => {
   uploads = [{ file: '9_fremd.jpg', size: 4, mtime: '2026-01-01T00:00:00.000Z', originalName: 'fremd.jpg', mimeType: 'image/jpeg', uploadedAt: '2026-01-01T00:00:00.000Z', sha256: 'x', propertyId: null, year: null, invoiceDate: null, kind: 'receipt' }]
   render(<App />)
-  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Eingang$/ }))
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /^Eingang(, \d+ offen)?$/ }))
   const input = await waitFor(() => document.querySelector('main input[aria-label="Dateien auswählen"]') as HTMLInputElement ?? expect.fail('kein Dateifeld'))
   fireEvent.change(input, { target: { files: [new File(['JPEG'], 'fremd.jpg', { type: 'image/jpeg' })] } })
   await screen.findByText('Gespeichert, nicht ausgewertet')
@@ -185,7 +187,7 @@ const bookedBack = async () => within((await screen.findByText(/ist angelegt, de
 const keptUpload = (over: Record<string, unknown>) => ({ file: '9_fremd.jpg', size: 4, mtime: '2026-01-01T00:00:00.000Z', originalName: 'fremd.jpg', mimeType: 'image/jpeg', uploadedAt: '2026-01-01T00:00:00.000Z', sha256: 'x', propertyId: 'objekt-1', year: new Date().getFullYear() - 1, invoiceDate: null, kind: 'receipt', ...over })
 async function manualFromInbox() {
   render(<App />)
-  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Eingang$/ }))
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /^Eingang(, \d+ offen)?$/ }))
   const input = await waitFor(() => document.querySelector('main input[type="file"][multiple]') as HTMLInputElement ?? expect.fail('kein Dateifeld'))
   fireEvent.change(input, { target: { files: [new File(['JPEG'], 'fremd.jpg', { type: 'image/jpeg' })] } })
   fireEvent.click((await screen.findAllByRole('button', { name: /Von Hand erfassen/ }))[0] ?? expect.fail('kein Knopf'))
@@ -222,7 +224,7 @@ test('S4: offene Zuordnung im Eingang: „Von Hand erfassen“ fragt, „Abbrech
   created = [{ id: 'w1', propertyId: 'objekt-1', period: `${year}-01`, category: 'Müllabfuhr', description: 'Müll', amountCents: 1000, key: 'area' }]
   uploads = [keptUpload({ file: '9_Müllabfuhr.pdf', originalName: 'Müllabfuhr.pdf', mimeType: 'application/pdf', propertyId: null, year: null })]
   render(<App />)
-  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Eingang$/ }))
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /^Eingang(, \d+ offen)?$/ }))
   fireEvent.change(await screen.findByLabelText('Müllabfuhr.pdf einer Position zuordnen'), { target: { value: 'w1' } })
   fireEvent.click(screen.getByRole('button', { name: 'Müllabfuhr.pdf von Hand erfassen' }))
   const ask = await screen.findByRole('alertdialog', { name: 'Ungespeicherte Änderungen verwerfen?' })
