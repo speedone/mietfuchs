@@ -269,7 +269,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   **Drei Reiter** (Entwurf 2026-12-05 9.1, [maintenanceView.ts](src/maintenanceView.ts)): „Anstehend“ (Voreinstellung),
   „Geräte“ (die Karten je Bereich oben), „Erledigt & Schäden“; über den Baustein Tabs mit `keepMounted` (alle
   eingehängt), Wahl je Sitzung (`mietfuchs.wartung.reiter`), Sprung `wartung:<Reiter>`. Alte Kennungen leiten über `maintenanceTabFor` weiter (pruefungen → anstehend, ausstattung →
-  geraete, arbeiten und schaeden → erledigt, kosten → Karte im Kostenvergleich). **Steckbrief je Wohnung** (9.4,
+  geraete, arbeiten und schaeden → erledigt, kosten → Karte im Reiter „Vergleich zum Vorjahr“ der Kosten). **Steckbrief je Wohnung** (9.4,
   [unitProfile.ts](src/unitProfile.ts), [UnitProfile.tsx](src/components/UnitProfile.tsx)): in der Karte jeder Wohnung
   „Steckbrief: <Wohnung>“ (`DisclosureButton`, kein Seitenfenster: nur Anzeige) mit Ausstattung samt Stückzahl, als
   Nächstes (Termine der Pflichten der Wohnung samt Eichfrist ihrer Zähler, nach den Regeln des Plans; lädt
@@ -316,7 +316,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   pages/wartungPruefungen.test.tsx.
   **Reiter „Erledigt & Schäden“** (9.5, [WartungErledigt.tsx](src/pages/WartungErledigt.tsx), Reihenfolge `historyRows`):
   Arbeiten und Schäden in einer Liste nach Datum (am selben Tag der Schaden zuerst), Filter „Nur Schäden“ und „Nur offene
-  Schäden“ (Ansicht, speichern nichts), im Kartenkopf „Kosten je Wohnung“ in den Kostenvergleich. **„Kosten je Wohnung“**
+  Schäden“ (Ansicht, speichern nichts), im Kartenkopf „Kosten je Wohnung“ in den Vergleich zum Vorjahr. **„Kosten je Wohnung“**
   ist dort eine Karte ([CostsByUnitCard.tsx](src/components/CostsByUnitCard.tsx), im `LoadGate` der Seite, Sprungziel
   `section`/`costsByUnit`). Zeilen und Fenster der Arbeiten (PR 5, Logik in [workForm.ts](src/workForm.ts)): Arbeiten und
   Kostenpositionen lädt die Seite mit der Ausstattung; das Fenster „Arbeit“ ([WorkDrawer.tsx](src/components/WorkDrawer.tsx),
@@ -345,7 +345,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   „Speichern und Arbeit öffnen“ bzw. „Speichern und Arbeit anlegen“ und speichern vorher (wie im Fenster der Arbeit). Tests: workInvoice.test.ts, pages/kostenAusArbeit.test.tsx,
   pages/wartungSchaeden.test.tsx, Brückentest in formBodies.server.test.ts. „Dokument
   ablegen“ öffnet DocumentDrawer mit dem Gerät als Bezug (`equipmentSubjectOptions`, Wert `e:<Gerät>`). „Kosten je
-  Wohnung“ (Karte im Kostenvergleich) lädt `GET /api/costs-by-unit` für das Kalenderjahr (`CalendarYearSelect`, Ausnahme in S18 wie Mietkonto und
+  Wohnung“ (Karte im Reiter „Vergleich zum Vorjahr“ der Kosten) lädt `GET /api/costs-by-unit` für das Kalenderjahr (`CalendarYearSelect`, Ausnahme in S18 wie Mietkonto und
   Steuer), zeigt `Chart` gestapelt (Betriebskosten, Erhaltung) mit seiner Tabelle, die Positionen je Einheit unter
   `<details>` und „Als CSV exportieren“; gerechnet wird nichts. Eine Jahresauswahl in der Liste der Arbeiten gibt es
   nicht (S18). Tests: workForm.test.ts, pages/wartungArbeiten.test.tsx, pages/Uebersicht.test.tsx.
@@ -656,7 +656,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   entfallen **beim betroffenen Mieter** im Anschreiben und unter der Tabelle Ergebnis und Anpassung
   (`letterParagraphs`/`statementParagraphs` mit dem festen Absatz `provisional`, kein Baustein: LETTER_BLOCKS steht in der
   Datenbank), der Ergebniskasten sagt „vorläufig“, die letzte Zeile der Aufstellung `balanceLabel` ohne Betrag, die
-  Tabelle je Mieter, die Mieterkarten des Cockpits und des Kostenvergleichs „unvollständig“ (`tenantResult`), und „Brief
+  Tabelle je Mieter, die Mieterkarten des Cockpits und des Vergleichs zum Vorjahr „unvollständig“ (`tenantResult`), und „Brief
   kündigt an“ schweigt (`announcedAdjustment`).
   Abgeschlossen gilt das nicht (der Vermieter hat bestätigt, und was zugestellt wurde, druckt wie zugestellt); die
   Rückfrage zum Abschließen sagt deshalb, dass das Anschreiben danach das Ergebnis ohne diese Kosten nennt.
@@ -757,7 +757,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Wohnung ein Satz am Umlageschlüssel (`waterMeterHint` in costForm.ts), mit den Ausnahmen von
   `key.water-not-by-meter` (keine Eigentumswohnung, mindestens zwei genutzte Einheiten); die Auswahl selbst bleibt.
 - **Zwei Stände nach dem Abschluss** (#762, [ClosedStandNote.tsx](src/components/ClosedStandNote.tsx), Texte in
-  [closedStand.ts](src/closedStand.ts)): Kosten, Kostenvergleich, Steuer, Zähler, Mietkonto, Cockpit und `AssessmentReview`
+  [closedStand.ts](src/closedStand.ts)): Kosten (beide Reiter), Steuer, Zähler, Mietkonto, Cockpit und `AssessmentReview`
   (außer auf der Seite Kosten, Zeitraum der Buchung, Sprung mit `useSwitchTo`) zeigen bei abgeschlossener Abrechnung Stand,
   was die Seite zeigt, den Unterschied je Mieter (`deviationSum`, `deviation` des Servers) und einen Knopf zur Abrechnung;
   eine neue Seite mit Zahlen eines Zeitraums bekommt ihn auch. „Wieder öffnen …“ fragt mit `reopenQuestion`, Abschließen
@@ -815,7 +815,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Seitenfenster, ein Teil mit `data-autofocus` geht vor), `section` hebt eine Karte mit `data-jump` hervor
   (`useSectionJump`, `.focus-target`) und setzt den Fokus auf ihr `data-jump-focus` oder ihre Überschrift, `property`
   öffnet „Objekt bearbeiten“ mit dem Teil. Genau ein betroffener Eintrag öffnet sich selbst; ohne eindeutige Stelle
-  (Eingang, Kostenvergleich, „Zur Abrechnung“) bleibt es bei der Seite.
+  (Eingang, Vergleich zum Vorjahr, „Zur Abrechnung“) bleibt es bei der Seite.
   Ein Eintrag ohne Formular, aber mit einem Bereich auf seiner Seite, wird hervorgehoben wie eine Karte
   (`useSubjectJump`, Kennung `data-jump="Art:Kennung"`): `heatingCosts` hebt auf der Seite Heizkosten den Bereich der
   Anlage hervor (mehr als die Anlage nennt der Hinweis nicht), `heatingPlant` mit leerer Kennung

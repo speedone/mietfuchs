@@ -3,7 +3,7 @@
 // Pfeil links/rechts, Pos1 und Ende (Regeln in tabs.ts), die Wahl je Sitzung in sessionStorage.
 // Ein Panel wird erst beim ersten Öffnen eingehängt und bleibt danach eingehängt (nur verborgen), damit Entwürfe den
 // Wechsel überleben und eine Seite nicht alles auf einmal lädt; `keepMounted` hängt es sofort ein.
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { Tab } from '../nav'
 import { nextTab, readStoredTab } from '../tabs'
 import { useViewJump } from '../viewJump'
@@ -77,6 +77,17 @@ export default function Tabs<T extends string>({ label, idPrefix, tabs, value, o
   )
 }
 
+const RevisitContext = createContext(0)
+
+// Lädt neu, sobald der Reiter, in dem der Aufrufer steht, wieder geöffnet wird (nicht beim ersten Öffnen, da lädt die
+// Seite ohnehin). Außerhalb eines Reiters tut es nichts.
+export function useTabRevisit(reload: () => unknown): void {
+  const visits = useContext(RevisitContext)
+  const latest = useRef(reload)
+  useLayoutEffect(() => { latest.current = reload })
+  useEffect(() => { if (visits > 0) void latest.current() }, [visits])
+}
+
 export function TabPanel<T extends string>({ idPrefix, id, value, keepMounted = false, children }: {
   idPrefix: string
   id: T
@@ -84,11 +95,21 @@ export function TabPanel<T extends string>({ idPrefix, id, value, keepMounted = 
   keepMounted?: boolean
   children: ReactNode
 }) {
-  const [opened, setOpened] = useState(keepMounted || value === id)
-  if (!opened && value === id) setOpened(true)
+  const active = value === id
+  const [opened, setOpened] = useState(keepMounted || active)
+  // Wie oft der Reiter wieder geöffnet wurde, nachdem er schon eingehängt war (Durchsicht Schritt 4, M1): Ein Reiter
+  // bleibt eingehängt, damit Entwürfe den Wechsel überleben, sah aber sonst nicht, was ein anderer Reiter geändert hat
+  // (im Kontoauszug gebucht, unter „Zahlungen“ weiter offen). Wer lädt, ruft `useTabRevisit(reload)`.
+  const [visits, setVisits] = useState(0)
+  const [wasActive, setWasActive] = useState(active)
+  if (wasActive !== active) {
+    setWasActive(active)
+    if (active && opened) setVisits((v) => v + 1)
+  }
+  if (!opened && active) setOpened(true)
   return (
-    <div role="tabpanel" id={`${idPrefix}-${id}`} aria-labelledby={`${idPrefix}-tab-${id}`} hidden={value !== id} tabIndex={0}>
-      {(opened || value === id) && children}
+    <div role="tabpanel" id={`${idPrefix}-${id}`} aria-labelledby={`${idPrefix}-tab-${id}`} hidden={!active} tabIndex={0}>
+      <RevisitContext.Provider value={visits}>{(opened || active) && children}</RevisitContext.Provider>
     </div>
   )
 }

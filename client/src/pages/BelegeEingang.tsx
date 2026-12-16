@@ -144,7 +144,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
     }
   }
   // Dokumente speichern (wie „Nur ablegen“, Objekt und Jahr der Auswahl), dann zur Bestätigung stellen
-  // Jede Art von Datei (Word, Tabelle …), nur kein Kontoauszug (dafür die Seite Kontoauszug); der Server lehnt ab, was
+  // Jede Art von Datei (Word, Tabelle …), nur kein Kontoauszug (dafür der Reiter „Kontoauszug einlesen“); der Server lehnt ab, was
   // Skript tragen kann.
   async function storeDocuments(files: File[]) {
     for (const f of files) {
@@ -460,7 +460,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
         await api('/api/upload', { method: 'POST', body: fd })
         done++
       } catch (e) {
-        // Ein Kontoauszug bekommt den Satz mit Knopf zur Seite Kontoauszug (Klicktest B1).
+        // Ein Kontoauszug bekommt den Satz mit Knopf zum Reiter „Kontoauszug einlesen“ (Klicktest B1).
         setError(isBankFileError(errorText(e)) ? errorText(e) : `„${f.name}“ wurde nicht hochgeladen: ${errorText(e)}`)
       }
     }

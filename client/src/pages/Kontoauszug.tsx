@@ -2,6 +2,7 @@
 // Konten. Unabhängig vom gewählten Objekt: Ein Konto empfängt Mieten mehrerer Häuser. Vorschläge, offene Beträge und
 // Sätze kommen vom Server, die Entscheidungen der Zeilen aus bankView.ts. Nichts davon geht in den Browserspeicher.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTabRevisit } from '../components/Tabs'
 import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
@@ -70,6 +71,8 @@ export default function Kontoauszug() {
   }, [])
   const { state: loadState, retry, reload } = useLoad(fetchAll)
   const load = useCallback(() => reload().catch((e: unknown) => setLoadError(loadErrorText(e))), [reload])
+  // Als Reiter des Mietkontos: eine unter „Zahlungen“ gelöschte Zahlung steht hier wieder offen (Durchsicht Schritt 4, M1)
+  useTabRevisit(load)
   const loadDone = useCallback(async () => {
     try {
       setDone(await api<BankTransactionView[]>('/api/bank/transactions?state=done'))

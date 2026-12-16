@@ -249,7 +249,7 @@ export default function Muster() {
         onNewWork={() => toast('Arbeit anlegen geöffnet.')} onNewDamage={() => toast('Schaden anlegen geöffnet.')}
         onEditWork={() => toast('Arbeit geöffnet.')} onWorkDocument={() => toast('Dokument ablegen geöffnet.')}
         onEditDamage={() => toast('Schaden geöffnet.')} onDamageWork={() => toast('Arbeit eintragen geöffnet.')}
-        onDamageDocument={() => toast('Dokument ablegen geöffnet.')} onCosts={() => toast('Kostenvergleich geöffnet.')} />
+        onDamageDocument={() => toast('Dokument ablegen geöffnet.')} onCosts={() => toast('Vergleich zum Vorjahr geöffnet.')} />
 
       <Card title="Seitenfenster" aside={<button className="btn secondary" onClick={() => { setDrawerForm({ name: '' }); setOpen(true) }}>+ Muster anlegen</button>}>
         <p className="muted">„+ … anlegen“ öffnet ein Seitenfenster; Esc mit Eingabe fragt nach.</p>

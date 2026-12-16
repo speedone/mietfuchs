@@ -4,9 +4,10 @@
 // „Kaution“). Lädt Wohnungen, Mietverhältnisse und Kautionsbuchungen über die vorhandenen Routen, für „alle Objekte“ je
 // nicht archiviertem Objekt. Einstieg: Reiter „Kautionen“ des Mietkontos (#991).
 import { Fragment, useCallback, useMemo, useState } from 'react'
+import { useTabRevisit } from './Tabs'
 import { api, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { DEPOSIT_DEADLINE_TEXT } from '../depositForm'
-import { DEPOSIT_ATTENTION_LABELS, depositOverview, type DepositOverviewRow, type DepositOverviewTotals } from '../depositOverview'
+import { DEPOSIT_ATTENTION_LABELS, depositOverview, depositScopeShown, type DepositOverviewRow, type DepositOverviewScope, type DepositOverviewTotals } from '../depositOverview'
 import { localToday } from '../periodForm'
 import { useProperty, withProperty } from '../property'
 import { isArchived } from '../../../shared/archive.ts'
@@ -18,7 +19,7 @@ import LoadGate from './LoadGate'
 import { NoticeBox } from './Notice'
 import Table from './Table'
 
-export type DepositOverviewScope = 'property' | 'all'
+export type { DepositOverviewScope } from '../depositOverview'
 // `error`: Das Objekt ließ sich nicht laden (Satz des Servers); die übrigen stehen trotzdem da.
 type Part = { id: string; name: string; rows: DepositOverviewRow[]; totals: DepositOverviewTotals | null; error: string | null }
 
@@ -124,7 +125,7 @@ function DepositTable({ part }: { part: Part }) {
 export default function DepositOverview({ scope, onScopeChange }: { scope: DepositOverviewScope; onScopeChange: (scope: DepositOverviewScope) => void }) {
   const { properties, property } = useProperty()
   const several = properties.filter((p) => !isArchived(p)).length >= 2
-  const shown: DepositOverviewScope = several ? scope : 'property'
+  const shown = depositScopeShown(scope, properties)
   // „Alle Objekte“ nimmt archivierte mit; sie stehen nur da, solange dort Kautionsgeld liegt oder etwas zu tun ist.
   const sources = useMemo(() => (shown === 'all' ? properties : property ? [property] : []), [shown, properties, property])
   const [parts, setParts] = useState<Part[]>([])
@@ -150,7 +151,9 @@ export default function DepositOverview({ scope, onScopeChange }: { scope: Depos
     if (signal.aborted) return
     setParts(loaded.filter((part) => !part.archived || part.rows.some((r) => (r.balanceCents ?? 0) > 0 || r.attention !== null)))
   }, [sources])
-  const { state, retry } = useLoad(load)
+  const { state, retry, reload } = useLoad(load)
+  // Als Reiter des Mietkontos: eine im Kontoauszug gebuchte Kaution steht beim Zurückkommen da (Durchsicht Schritt 4, M1)
+  useTabRevisit(() => reload().catch(() => {}))
   return (
     <>
       {several && (

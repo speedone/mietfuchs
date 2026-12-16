@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { useTabRevisit } from '../components/Tabs'
 import type { NavTarget } from '../nav'
 import { ClosedStandNote } from '../components/ClosedStandNote'
 import type { CostItem, HeatingPlant, Settlement } from '../types'
@@ -48,7 +49,10 @@ export default function Uebersicht({ onNavigate, focus, onFocusDone, embedded = 
     ])
       .then(([c, s, h]) => { if (signal.aborted) return; setCostItems(c); setSettlement(s); setPlants(h) })
   }, [param, propertyId])
-  const { state: loadState, retry } = useLoad(load)
+  const { state: loadState, retry, reload } = useLoad(load)
+  // Als Reiter der Kosten: zurück aus den Positionen mit deren neuem Stand (Durchsicht Schritt 4, M1); ein Fehler steht
+  // dann wie beim Auffrischen über dem alten Inhalt (LoadGate)
+  useTabRevisit(() => reload().catch(() => {}))
   // Sprung aus „Ausstattung & Wartung“ (Reiter „Erledigt & Schäden“) zu „Kosten je Wohnung“; die Karte lädt selbst.
   const jumpProps = useSectionJump(focus, ['costsByUnit'], loadState.phase === 'ready', onFocusDone)
 

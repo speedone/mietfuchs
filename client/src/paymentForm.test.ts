@@ -194,7 +194,7 @@ describe('Zahlung berichtigen: Art, Monat, Jahr, Hinweise (#764, Nacharbeit)', (
     expect(editSavedText({}, 2025)).toBe('Zahlung gespeichert.')
   })
 
-  test('der Hinweis zur Sperre nennt den Weg mit den Beschriftungen der Seite Kontoauszug', () => {
+  test('der Hinweis zur Sperre nennt den Weg mit den Beschriftungen des Reiters „Kontoauszug einlesen“', () => {
     expect(PAYMENT_BANK_LOCK_HINT).toContain('„Lösen …“')
     expect(PAYMENT_BANK_LOCK_HINT).toContain('„Lösen und Zahlung löschen“')
     expect(PAYMENT_BANK_LOCK_HINT).toContain('bei Bedarf aufgeteilt')

@@ -8,7 +8,7 @@ import { depositState, depositsAfterMoveOut } from '../../shared/deposit.ts'
 import { fmtDate, fmtEuro } from './api'
 import { DEPOSIT_OVER_TEXT, depositKindText, depositStatusLabel, formWithoutMoney, receivedOverAgreed, signedCents } from './depositForm'
 import { DEPOSIT_ACQUIRER_ACTION, DEPOSIT_ACQUIRER_TEXT } from './upcomingView'
-import { depositMayPassToAcquirer } from '../../shared/archive.ts'
+import { depositMayPassToAcquirer, isArchived } from '../../shared/archive.ts'
 import { depositSettlement } from './depositSettlement'
 import { DEPOSIT_FORM_LABELS, DEPOSIT_STATUS_LABELS } from './types'
 import type { DepositEntry, Property, Tenancy, Unit } from './types'
@@ -16,6 +16,12 @@ import type { DepositEntry, Property, Tenancy, Unit } from './types'
 // Was an einer Kaution zu tun ist: `settle` abrechnen (ausgezogen, laut den Buchungen liegt noch Geld), `settleOrHandOver`
 // dasselbe bei einem Mietende am oder nach dem Übergang eines verkauften oder übertragenen Objekts (Satz und Regel wie im
 // Cockpit, `depositMayPassToAcquirer`), `check` prüfen (ausgezogen ohne Buchung, laut Stammdaten noch erhalten).
+// Umfang des Reiters „Kautionen“ (#991, Schritt 4): „Alle Objekte“ nur ab zwei nicht archivierten Objekten, sonst das
+// gewählte. Eine Regel für den Reiter und die Kontextzeile der Seite (Durchsicht Schritt 4, C4).
+export type DepositOverviewScope = 'property' | 'all'
+export const depositScopeShown = (scope: DepositOverviewScope, properties: readonly Pick<Property, 'archivedOn'>[]): DepositOverviewScope =>
+  properties.filter((p) => !isArchived(p)).length >= 2 ? scope : 'property'
+
 export type DepositAttention = 'settle' | 'settleOrHandOver' | 'check'
 export const DEPOSIT_ATTENTION_LABELS: Record<DepositAttention, string> = {
   settle: 'abrechnen',

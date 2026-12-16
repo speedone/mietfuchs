@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTabRevisit } from '../components/Tabs'
 import type { MarkPaidPlan, Payment, PaymentListItem, RentLedger, RentMonth, Settings, SettlementClaim, SettlementClaims, Tenancy, Unit } from '../types'
 import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { isFresh, useLoad } from '../useLoad'
@@ -131,6 +132,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   }, [year, propertyId])
   const { state: loadState, retry, reload } = useLoad(fetchAll)
   const load = useCallback(() => reload().catch((e: unknown) => setError(loadErrorText(e))), [reload])
+  // Als Reiter des Mietkontos: zurück aus dem Kontoauszug zeigt, was dort gebucht wurde (Durchsicht Schritt 4, M1)
+  useTabRevisit(load)
   // Was gespeichert wird, nimmt Jahr und Ziele aus den GELADENEN Daten: Passt das gewählte Jahr nicht zum gezeigten Mietkonto, ist nichts zu buchen
   const fits = ledger !== null && ledger.year === year && isFresh(loadState)
 

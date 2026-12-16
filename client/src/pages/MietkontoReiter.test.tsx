@@ -82,3 +82,23 @@ test('der gewählte Reiter gilt je Sitzung', async () => {
   page()
   await waitFor(() => expect(selected()).toBe('Kontoauszug einlesen'), SLOW)
 })
+
+// Durchsicht Schritt 4, M1: Ein Reiter bleibt eingehängt; zurück in einem Reiter lädt er neu, sonst stünde nach dem
+// Buchen im Kontoauszug der Monat unter „Zahlungen“ weiter offen, und wer ihn dann von Hand bucht, bucht doppelt.
+test('zurück in einem Reiter lädt er seine Daten neu (Zahlungen, Kontoauszug, Kautionen)', async () => {
+  page()
+  const count = (prefix: string) => fetched.filter((u) => u.startsWith(prefix)).length
+  await waitFor(() => expect(count('/api/rentledger/')).toBeGreaterThan(0), SLOW)
+  const tab = (name: string) => fireEvent.click(screen.getByRole('tab', { name }))
+  tab('Kontoauszug einlesen')
+  await waitFor(() => expect(count('/api/bank')).toBeGreaterThan(0), SLOW)
+  tab('Kautionen')
+  await waitFor(() => expect(count('/api/deposit-entries')).toBeGreaterThan(0), SLOW)
+  const ledger = count('/api/rentledger/'), bank = count('/api/bank'), deposits = count('/api/deposit-entries')
+  tab('Zahlungen')
+  await waitFor(() => expect(count('/api/rentledger/')).toBeGreaterThan(ledger), SLOW)
+  tab('Kontoauszug einlesen')
+  await waitFor(() => expect(count('/api/bank')).toBeGreaterThan(bank), SLOW)
+  tab('Kautionen')
+  await waitFor(() => expect(count('/api/deposit-entries')).toBeGreaterThan(deposits), SLOW)
+})

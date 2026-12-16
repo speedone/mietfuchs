@@ -30,7 +30,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
   onEditDamage: (damage: Damage) => void
   onDamageWork: (damage: Damage) => void
   onDamageDocument: (damage: Damage) => void
-  // „Kosten je Wohnung“ steht im Kostenvergleich; ohne Navigation (Seitentests) fehlt der Knopf.
+  // „Kosten je Wohnung“ steht im Vergleich zum Vorjahr der Kosten; ohne Navigation (Seitentests) fehlt der Knopf.
   onCosts?: () => void
 }) {
   const [onlyDamages, setOnlyDamages] = useState(false)

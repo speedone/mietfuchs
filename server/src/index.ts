@@ -413,7 +413,7 @@ const checkPageSizes = (req: Request, res: Response, next: NextFunction): void =
 }
 // Eine XML-Datei als Beleg (#189) bleibt nur liegen, wenn sie eine E-Rechnung ist. multer entscheidet vor dem Schreiben
 // ohne Inhalt; hier wird der Inhalt gelesen und alles andere wieder gelöscht, bevor eine Zeile in `uploads` entsteht.
-// Kontoauszüge gehören auf die Seite Kontoauszug (#188): Bankdaten gehen nie an eine KI. Vor jeder Prüfung und Auswertung
+// Kontoauszüge gehören in den Reiter „Kontoauszug einlesen“ des Mietkontos (#188): Bankdaten gehen nie an eine KI. Vor jeder Prüfung und Auswertung
 // erkannt am Inhalt (`looksLikeBankFile`), nicht am Namen; die Datei, die multer schon abgelegt hat, wird sofort wieder
 // gelöscht, im Belegordner bleibt nichts.
 const BANK_FILE_TEXT = 'Das ist ein Kontoauszug. Kontoauszüge lesen Sie im Mietkonto im Reiter „Kontoauszug einlesen“ ein.'

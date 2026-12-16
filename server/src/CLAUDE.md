@@ -2056,7 +2056,7 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   Nur der Name ist kein Beleg. Der Vorschlag kommt erst in der Route dazu (`withSuggestions`), Plan und Marke bleiben.
   **Gemerkte Zahler** (`tenancy_payers`): `GET /api/bank/payers`, `DELETE /api/bank/payers/:id` (Verlauf „Gemerkten
   Zahler entfernt“); entfernt fragt das nächste Einlesen wieder, Gespeichertes bleibt. Karte „Gemerkte Zahler“ auf der
-  Seite Kontoauszug.
+  Reiter „Kontoauszug einlesen“ des Mietkontos.
 - **Lückenlos** (`bank/coverage.ts`): nur über Auszüge mit Salden, ein enthaltener Auszug zählt nicht; Wortlaut nie
   „Einnahmen vollständig“.
 - **Zuordnen** (`bank/match.ts`, `bank/linkPlan.ts`): Vorschlag nur über die IBAN; `lookupTenancy` liefert Treffer oder

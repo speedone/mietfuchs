@@ -127,7 +127,7 @@ test('Kontoauszug (#188): die Ablehnung des Servers wird erkannt, andere Fehler 
   expect(isBankFileError(undefined)).toBe(false)
 })
 
-test('Durchsicht Teil 3, W5: übergangene Dateien eines Kontoauszugs bekommen den Satz zur Seite Kontoauszug', () => {
+test('Durchsicht Teil 3, W5: übergangene Dateien eines Kontoauszugs bekommen den Satz zum Reiter „Kontoauszug einlesen“', () => {
   const file = (name: string, type = '') => new File(['x'], name, { type })
   expect(skippedText([file('rechnung.pdf', 'application/pdf'), file('auszuege.zip', 'application/zip')])).toBe(BANK_FILE_TEXT)
   expect(skippedText([file('umsaetze.sta')])).toBe(BANK_FILE_TEXT)

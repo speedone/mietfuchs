@@ -3,6 +3,8 @@ import PageHeader from '../components/PageHeader'
 import Tabs, { TabPanel, useStoredTab, type TabDef } from '../components/Tabs'
 import { TabActionsSlot } from '../components/TabActions'
 import DepositOverview, { type DepositOverviewScope } from '../components/DepositOverview'
+import { depositScopeShown } from '../depositOverview'
+import { useProperty } from '../property'
 import type { FocusProps, JumpTarget } from '../focus'
 import type { NoticeTab } from '../notices'
 import { MIETKONTO_TABS, type MietkontoTab } from '../mietkontoTabs'
@@ -23,12 +25,13 @@ const DEPOSIT_SUBTITLE = 'Alle Kautionen mit Ein- und Auszahlungen und dem Stand
 export default function MietkontoReiter({ focus, onFocusDone, onNavigate }: FocusProps & { onNavigate?: (tab: NoticeTab, focus?: JumpTarget) => void }) {
   const [tab, setTab] = useStoredTab<MietkontoTab>('mietfuchs.mietkonto.reiter', MIETKONTO_TABS, 'zahlungen', { page: 'mietkonto' })
   const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const { properties } = useProperty()
   const [depositScope, setDepositScope] = useState<DepositOverviewScope>('property')
   // Jedes Sprungziel des Mietkontos gehört zu den Zahlungen (ein Mietverhältnis, ein Monat)
   useEffect(() => {
     if (focus) setTab('zahlungen')
   }, [focus, setTab])
-  const context = tab === 'zahlungen' ? 'calendar' : tab === 'kautionen' && depositScope === 'property' ? 'property' : 'none'
+  const context = tab === 'zahlungen' ? 'calendar' : tab === 'kautionen' && depositScopeShown(depositScope, properties) === 'property' ? 'property' : 'none'
   const subtitle = tab === 'zahlungen' ? PAYMENTS_SUBTITLE : tab === 'kontoauszug' ? <BankSubtitle /> : DEPOSIT_SUBTITLE
   return (
     <>

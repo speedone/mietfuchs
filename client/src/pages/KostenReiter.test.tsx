@@ -3,7 +3,7 @@
 // Knopf zum Anlegen steht im Kopf der Seite, solange die Positionen offen sind; ein Sprung auf „Kosten je Wohnung“
 // öffnet den Vergleich.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Unit } from '../types'
 import type { JumpTarget } from '../focus'
 import { PeriodProvider } from '../period'
@@ -16,8 +16,11 @@ const SLOW = { timeout: 5000 }
 const KEY = 'mietfuchs.kosten.reiter'
 const UNITS: Unit[] = [{ id: 'u1', propertyId: 'objekt-1', name: 'EG', areaM2: 80, participates: true }]
 
+let fetched: string[] = []
 beforeEach(() => {
+  fetched = []
   vi.stubGlobal('fetch', async (url: string) => {
+    fetched.push(url)
     const path = url.split('?')[0] ?? url
     // Die Abrechnung lässt sich hier nicht laden; der Vergleich steht dann mit seinem Ladefehler da
     if (path.startsWith('/api/settlement')) return new Response(JSON.stringify({ error: 'nicht hier' }), { status: 500, headers: { 'content-type': 'application/json' } })
@@ -72,4 +75,33 @@ test('ein Sprung auf eine neue Position öffnet die Positionen, auch aus dem Ver
   page({ kind: 'new', what: 'costItem' })
   await waitFor(() => expect(selected()).toBe('Positionen'), SLOW)
   expect(await screen.findByRole('dialog', { name: /Kostenposition/ }, SLOW)).toBeTruthy()
+})
+
+// Durchsicht Schritt 4, M1: Nach einer Änderung unter „Positionen“ zeigt der Vergleich die neuen Zahlen.
+test('zurück im Vergleich lädt er neu', async () => {
+  page()
+  const count = () => fetched.filter((u) => u.startsWith('/api/settlement')).length
+  fireEvent.click(await screen.findByRole('tab', { name: 'Vergleich zum Vorjahr' }, SLOW))
+  await waitFor(() => expect(count()).toBeGreaterThan(0), SLOW)
+  const before = count()
+  fireEvent.click(screen.getByRole('tab', { name: 'Positionen' }))
+  fireEvent.click(screen.getByRole('tab', { name: 'Vergleich zum Vorjahr' }))
+  await waitFor(() => expect(count()).toBeGreaterThan(before), SLOW)
+})
+
+// Durchsicht Schritt 4, S2: Kommt der Sprung, während der Vergleich offen und die Positionen schon eingehängt sind,
+// bekommen die Positionen ihn erst, wenn ihr Reiter offen ist; sonst merkte sich das Formular keinen Knopf für den Fokus
+// danach (der Knopf stand noch nicht im Kopf).
+test('Sprung aus dem Vergleich in eine neue Position: nach dem Schließen steht der Fokus auf dem Knopf', async () => {
+  const props = (focus: JumpTarget | null) => <PeriodProvider><PropertyProvider><UIProvider>
+    <KostenReiter units={UNITS} settings={null} focus={focus} onFocusDone={() => {}} onNavigate={() => {}} />
+  </UIProvider></PropertyProvider></PeriodProvider>
+  const { rerender } = render(props(null))
+  await screen.findByRole('button', { name: '+ Kostenposition anlegen' }, SLOW)
+  fireEvent.click(screen.getByRole('tab', { name: 'Vergleich zum Vorjahr' }))
+  await waitFor(() => expect(headActions().textContent).toBe(''), SLOW)
+  rerender(props({ kind: 'new', what: 'costItem' }))
+  const dialog = await screen.findByRole('dialog', { name: /Kostenposition/ }, SLOW)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(document.activeElement?.textContent).toBe('+ Kostenposition anlegen'), SLOW)
 })
