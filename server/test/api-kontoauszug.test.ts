@@ -307,7 +307,7 @@ test('Kontoauszug: ein gemerkter Zahler lässt sich ansehen und entfernen; danac
 
   assert.equal((await fetch(`${s.base}/api/bank/payers/${payers[0].id}`, { method: 'DELETE' })).status, 200)
   assert.deepEqual(await s.api('/api/bank/payers'), [])
-  assert.equal((await newest(s)).description, 'Gemerkten Zahler entfernt')
+  assert.equal((await newest(s)).description, 'Gemerkten Zahler gelöscht')
   assert.equal((await fetch(`${s.base}/api/bank/payers/${payers[0].id}`, { method: 'DELETE' })).status, 404)
 
   // Gespeicherte Umsätze bleiben; ein neuer Auszug mit dieser IBAN fragt wieder

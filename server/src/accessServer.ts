@@ -763,7 +763,7 @@ export function createAccess(options: AccessOptions) {
         })
       }
       if (setting === 'off' || state.mode !== 'password') return noPassword(res)
-      const full = (): void => void res.status(409).json({ error: `Es sind schon ${MAX_DEVICES} Programmfenster gekoppelt. Entfernen Sie zuerst eines in den Einstellungen unter „Anmeldung“.` })
+      const full = (): void => void res.status(409).json({ error: `Es sind schon ${MAX_DEVICES} Programmfenster gekoppelt. Löschen Sie zuerst eines in den Einstellungen unter „Programmfenster koppeln“ mit „Löschen …“.` })
       if (devices.length >= MAX_DEVICES) return full()
       const { name, proof } = bodyOf(req)
       // Der Code, der gestimmt hat, für die Bestätigung unten (er wird beim Treffer verbraucht)

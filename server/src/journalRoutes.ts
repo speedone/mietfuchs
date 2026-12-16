@@ -51,7 +51,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'PUT /api/heating-plants/:id/periods/:period/hot-water': s('Angaben zum Warmwasser gespeichert'),
   'PUT /api/heating-plants/:id/periods/:period/service-values': s('Werte des Ablesedienstes gespeichert'),
   'PUT /api/heating-plants/:id/periods/:period/estimates/:unitId/:part': s('Schätzung nach § 9a gespeichert'),
-  'DELETE /api/heating-plants/:id/periods/:period/estimates/:unitId/:part': s('Schätzung nach § 9a entfernt'),
+  'DELETE /api/heating-plants/:id/periods/:period/estimates/:unitId/:part': s('Schätzung nach § 9a gelöscht'),
   'PUT /api/heating-plants/:id/periods/:period/stock': s('Brennstoffvorrat gespeichert'),
   'DELETE /api/heating-plants/:id/periods/:period/stock': s('Brennstoffvorrat entfernt'),
   'PUT /api/heating-plants/:id/self': s('Eigene Heizkostenabrechnung eingerichtet', 'heating_plants'),
@@ -106,7 +106,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'PUT /api/bank/accounts/:id': s('Konto geändert', 'bank_accounts'),
   'DELETE /api/bank/accounts/:id': s('Konto entfernt', 'bank_accounts'),
   'DELETE /api/bank/imports/:id': s('Import zurückgenommen', 'bank_imports'),
-  'DELETE /api/bank/payers/:id': s('Gemerkten Zahler entfernt', 'tenancy_payers'),
+  'DELETE /api/bank/payers/:id': s('Gemerkten Zahler gelöscht', 'tenancy_payers'),
   // Teil 2: Der Buchungslauf nennt die Zahl (retitleCurrentGroup in db/bank.ts); die Vorschau (…/links/plan) liest nur.
   'POST /api/bank/links': s('Umsätze aus dem Kontoauszug gebucht', 'bank_transaction_links'),
   'DELETE /api/bank/links/:id': s('Zuordnung gelöst', 'bank_transaction_links'),

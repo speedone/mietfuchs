@@ -326,7 +326,7 @@ test('Mieterhöhung, Versand: bei einem Schreiben ohne Namen des Vermieters nenn
   expect(dialog.textContent).toMatch(/nennt keinen Namen des Vermieters/)
   expect(dialog.textContent).toMatch(/von Hand/)
   expect(dialog.textContent).toMatch(/§ 126b BGB/)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Als versendet markieren' }))
   await waitFor(() => expect(sent.some((x) => x.url === '/api/rent-increases/r2/send')).toBe(true))
   cleanup()
   increases = [DRAFT]
@@ -424,7 +424,7 @@ test('Mieterhöhung: nach Versand und Antwort meldet das Fenster der Seite, dass
   await screen.findByText('Entwurf gelöscht.')
   expect(onChanged).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Als versendet markieren …' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Speichern' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Als versendet markieren' }))
   await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
 })
 

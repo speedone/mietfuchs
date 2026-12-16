@@ -401,3 +401,9 @@ test('eine Mitteilung bei offenem Seitenfenster wird im Fenster angesagt', async
   fireEvent.click(within(drawer).getByRole('button', { name: 'Hochladen' }))
   await waitFor(() => expect(within(drawer).getByRole('status').textContent).toBe('Beleg hochgeladen.'))
 })
+
+// Zehnte Durchsicht (#991): Der Fuß sagt nur, was Strg+S wirklich tut. Ohne `onSubmit` tut es nichts.
+test('ohne onSubmit nennt der Fuß Strg+S nicht', () => {
+  render(<UIProvider><Drawer open title="Akte" value={null} onClose={() => {}}><p>Inhalt</p></Drawer></UIProvider>)
+  expect(document.querySelector('.drawer-hint')?.textContent).toBe('Esc schließt')
+})

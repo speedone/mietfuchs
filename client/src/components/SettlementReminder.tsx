@@ -116,7 +116,7 @@ export default function SettlementReminderDrawer({ claim, tenancy, property, uni
   }
   return (
     <Drawer open title={`Zahlungserinnerung an ${claim.tenantName}`} width={620} cancelLabel="Schließen" onClose={onClose}
-      value={{ payBy }} errors={errors} onSubmit={print}
+      value={{ payBy }} errors={errors} onSubmit={print} hint="Strg+S druckt · Esc schließt"
       actions={<button className="btn" onClick={print}>Drucken</button>}>
       <p className="m-0">{view.summary}</p>
       <Field label="Bitte zahlen bis" required hint="Ein Tag Ihrer Wahl; vorgeschlagen sind zwei Wochen ab heute." {...errors.field('payBy')}>

@@ -86,7 +86,7 @@ test('eigene Angaben: jede Auswahl zeigt das Gespeicherte; Wechsel fragt nach un
   fireEvent.click(within(drawer).getByRole('button', { name: /^Speichern$/ }))
   const question = await screen.findByRole('alertdialog', undefined, SLOW)
   expect(question.textContent).toMatch(/Bäckerei/)
-  fireEvent.click(within(question).getByRole('button', { name: 'Ändern' }))
+  fireEvent.click(within(question).getByRole('button', { name: 'Speichern' }))
   await vi.waitFor(() => expect(sent.some((x) => x.body.confirmVatStatus === true)).toBe(true), SLOW)
   expect(sent[0]?.body.vatStatus).toEqual([{ from: '2026-01-01', status: 'regular' }])
 })

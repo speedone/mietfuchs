@@ -211,7 +211,7 @@ export function AiSettings({ settings, reload, jump }: Props) {
     setForm(next)
     const updated = await persist(next)
     if (!updated) return
-    toast('Adresse übernommen.')
+    toast('Adresse gespeichert.')
     await loadStatus(name, slot)
   }
 

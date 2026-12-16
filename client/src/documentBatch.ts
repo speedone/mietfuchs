@@ -98,9 +98,9 @@ export function documentBatch(form: DocumentFormState, files: readonly FileInfo[
   return { bodies }
 }
 
-// Was nach dem Ablegen gesagt wird: alles abgelegt, oder wie viele, und je Datei der Grund.
+// Was nach dem Anlegen gesagt wird (Knopf „Anlegen“): alles angelegt, oder wie viele, und je Datei der Grund.
 export function batchOutcomeText(saved: number, failed: readonly { name: string; error: string }[]): string {
-  if (failed.length === 0) return saved === 1 ? 'Dokument abgelegt.' : `${saved} Dokumente abgelegt.`
+  if (failed.length === 0) return saved === 1 ? 'Dokument angelegt.' : `${saved} Dokumente angelegt.`
   const reasons = failed.map((f) => `„${f.name}“ (${f.error.replace(/\.$/, '')}.)`).join(', ')
-  return `${saved} von ${saved + failed.length} Dateien abgelegt. Nicht abgelegt: ${reasons} Diese Dateien bleiben ausgewählt; Sie können es erneut versuchen.`
+  return `${saved} von ${saved + failed.length} Dateien angelegt. Nicht angelegt: ${reasons} Diese Dateien bleiben ausgewählt; Sie können es erneut versuchen.`
 }

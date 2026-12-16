@@ -3,7 +3,7 @@
 // Vergleichswohnungen, Antworten je Stand.
 import { expect, test } from 'vitest'
 import type { RentComparableCandidate, RentIncreaseBasis, RentIncreasePlan } from './types'
-import { comparableUnitOptions, takeComparable, COMPARABLES_RENT_HINT, COMPARABLES_STOCK_HINT, comparablesSourceLine, comparisonFromComparables, draftUnavailable, followComparables, followPlanRange, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, senderNote, undoStep, UNDO_INTRO, DECISION_LABELS, RENT_INCREASE_STATUS_LABELS, decisionQuestion, type RentLetterValue } from './rentIncreaseLetterForm'
+import { sendQuestion, comparableUnitOptions, takeComparable, COMPARABLES_RENT_HINT, COMPARABLES_STOCK_HINT, comparablesSourceLine, comparisonFromComparables, draftUnavailable, followComparables, followPlanRange, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, senderNote, undoStep, UNDO_INTRO, DECISION_LABELS, RENT_INCREASE_STATUS_LABELS, decisionQuestion, type RentLetterValue } from './rentIncreaseLetterForm'
 
 const start = rentLetterStart({ tenantName: 'Erika Mustermann' })
 const ready: RentLetterValue = {
@@ -302,4 +302,9 @@ test('ein frühester Zugang in der Vergangenheit heißt „sofort möglich“', 
   expect(earliestReceivedText('2017-05-02', '2026-12-07')).toBe('sofort möglich (Sperrfrist endete am 02.05.2017)')
   expect(earliestReceivedText('2026-12-07', '2026-12-07')).toBe('07.12.2026')
   expect(earliestReceivedText('2027-03-01', '2026-12-07')).toBe('01.03.2027')
+})
+
+// Zehnte Durchsicht (#991): Die Rückfrage zum Versand bestätigt mit dem Verb ihres Knopfs, wie bei der Kaution.
+test('sendQuestion bestätigt mit „Als versendet markieren“', () => {
+  expect(sendQuestion({ kind: 'comparison', toCents: 80000, effectiveFrom: '2027-03-01' }, '2026-12-16').confirmLabel).toBe('Als versendet markieren')
 })

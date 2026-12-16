@@ -293,7 +293,7 @@ export default function RentIncreaseDrawer({ tenancy, unit, units = [], property
   }
   async function send(x: RentIncreaseView, receivedOn: string) {
     if (!(await confirm(sendQuestion(x, receivedOn, x.basis.sender.name.trim() === '')))) return
-    await act(withProperty(`/api/rent-increases/${x.id}/send`, propertyId), { method: 'POST', body: JSON.stringify({ receivedOn, token: x.token }) }, 'Als versendet gespeichert.', true)
+    await act(withProperty(`/api/rent-increases/${x.id}/send`, propertyId), { method: 'POST', body: JSON.stringify({ receivedOn, token: x.token }) }, 'Als versendet markiert.', true)
   }
   async function decide(x: RentIncreaseView, decision: RentIncreaseDecision, agreedCents: number | null, decidedOn: string) {
     if (!(await confirm(decisionQuestion(x, decision, agreedCents)))) return

@@ -108,7 +108,7 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
       }
       try {
         const saved = await api<StoredDocument>(withProperty('/api/documents', propertyId), { method: 'POST', body: JSON.stringify({ ...result.body, ...target() }) })
-        toast('Notiz abgelegt.')
+        toast('Notiz angelegt.')
         onSaved(saved)
       } catch (e) {
         errors.show(errorText(e))

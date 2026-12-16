@@ -70,7 +70,7 @@ function hasOpenPopover(box: HTMLElement): boolean {
   })
 }
 
-export default function Drawer({ open, title, subtitle, onClose, value, changedFrom, actions, cancelLabel = 'Abbrechen', busy = false, hint = 'Strg+S speichert · Esc schließt', children, onSubmit, width = 460, errors }: Props) {
+export default function Drawer({ open, title, subtitle, onClose, value, changedFrom, actions, cancelLabel = 'Abbrechen', busy = false, hint, children, onSubmit, width = 460, errors }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   // Der Titel benennt den Dialog für Screenreader (#157).
@@ -239,7 +239,7 @@ export default function Drawer({ open, title, subtitle, onClose, value, changedF
       </div>
       <footer className="drawer-foot flex-wrap">
         {errors && <ErrorSummary errors={errors} className="basis-full m-0 summary-cap" />}
-        <span className="drawer-hint">{hint}</span>
+        <span className="drawer-hint">{hint ?? (onSubmit ? 'Strg+S speichert · Esc schließt' : 'Esc schließt')}</span>
         <span className="spacer" />
         <button type="button" className="btn ghost" onClick={() => void requestClose()} disabled={busy}>{cancelLabel}</button>
         {actions}

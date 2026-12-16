@@ -131,7 +131,7 @@ test('Mehrere Dateien: je Datei ein Dokument mit Datum des Schadens; eine gesche
     ['foto', '2026-06-10', 'Decke', 's1', 'Decke.jpg'],
     ['foto', '2026-06-10', 'Flur', 's1', 'Flur.jpg'],
   ])
-  expect((await screen.findAllByText(/2 von 3 Dateien abgelegt\. Nicht abgelegt: „Decke\.jpg“ \(Die Datei ist größer als 25 MB\.\)/)).length).toBeGreaterThan(0)
+  expect((await screen.findAllByText(/2 von 3 Dateien angelegt\. Nicht angelegt: „Decke\.jpg“ \(Die Datei ist größer als 25 MB\.\)/)).length).toBeGreaterThan(0)
   expect(within(screen.getByRole('list', { name: 'Ausgewählte Dateien' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Decke.jpg'])
   expect(saved).not.toHaveBeenCalled()
 })
