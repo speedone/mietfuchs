@@ -500,7 +500,7 @@ const printing = () => document.body.classList.contains('print-one')
 const printDrawer = async () => screen.findByRole('dialog', { name: 'Drucken' }, SLOW)
 async function printOne() {
   fireEvent.click(await screen.findByRole('button', { name: /^Ansehen/ }, SLOW))
-  fireEvent.click(await screen.findByRole('button', { name: /^🖨 Drucken \(/ }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: /^🖨 Drucken \/ PDF \(/ }, SLOW))
   fireEvent.click(within(await printDrawer()).getByRole('button', { name: 'Drucken' }))
 }
 
@@ -929,6 +929,9 @@ test('Vorschau: Fokus auf die Überschrift, Blättern zum nächsten Mieter, zur�
   fireEvent.click(screen.getByRole('button', { name: 'Ansehen (Meier, EG)' }))
   const heading = await screen.findByRole('heading', { name: 'Vorschau: Meier · EG' }, SLOW)
   await waitFor(() => expect(document.activeElement).toBe(heading))
+  // Durchsicht der Einheitlichkeit (#991): Drucken steht auch in der Vorschau oben rechts, wie in der Übersicht
+  expect([...document.querySelectorAll('.page-head-actions button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim()))
+    .toEqual(['🖨 Drucken / PDF (Meier)', 'Anschreiben bearbeiten'])
   // In der Vorschau keine Übersicht und kein „Zu prüfen“
   expect(screen.queryByRole('table', { name: 'Abrechnungen je Mieter' })).toBeNull()
   // Nur die Abrechnung der Vorschau steht am Bildschirm, die übrigen bleiben für den Druck im Dokument.

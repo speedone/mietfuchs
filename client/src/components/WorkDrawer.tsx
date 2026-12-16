@@ -29,7 +29,7 @@ export const WORK_MONEY_HINT = 'Den Betrag erfassen Sie als Kostenposition auf d
 export default function WorkDrawer({ propertyId, work, preset, units, equipment, costItems, damages = [], today, onSaved, onClose, onStale, onInvoice }: {
   propertyId: string | null
   work: WorkEntry | null
-  // Vorbelegung aus der Zeile, an der „Arbeit eintragen“ gewählt wurde
+  // Vorbelegung aus der Zeile, an der „Arbeit anlegen“ gewählt wurde
   preset?: WorkPreset
   units: readonly Pick<Unit, 'id' | 'name'>[]
   equipment: readonly Equipment[]
@@ -112,7 +112,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
     setForm({ ...form, costItemIds: on ? [...form.costItemIds, id] : form.costItemIds.filter((c) => c !== id) })
 
   return (
-    <Drawer open title={work ? 'Arbeit bearbeiten' : 'Arbeit eintragen'} width={560} onClose={onClose}
+    <Drawer open title={work ? 'Arbeit bearbeiten' : 'Arbeit anlegen'} width={560} onClose={onClose}
       value={form} busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}
       actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{creating ? 'Anlegen' : 'Speichern'}</button>}>
       <div className="field-group">

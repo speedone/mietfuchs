@@ -119,11 +119,13 @@ test('Kosten: eine auf die Seite gezogene Datei geht an den Eingang, die Seite l
 })
 
 // Nacharbeit #765: Auswählen statt Ziehen geht ebenso in den Eingang, ohne Klick mehr als mit der früheren Ablage.
-test('Kosten: „Beleg auswählen …“ öffnet den Dateidialog und gibt die Dateien an den Eingang', async () => {
+test('Kosten: „Belege ablegen …“ steht oben rechts, öffnet den Dateidialog und gibt die Dateien an den Eingang', async () => {
   const onDropToInbox = vi.fn()
   const { container } = render(<PeriodProvider><PropertyProvider><Kosten units={UNITS} settings={null} onOpenInbox={() => {}} onDropToInbox={onDropToInbox} /></PropertyProvider></PeriodProvider>)
-  const choose = await screen.findByRole('button', { name: 'Beleg auswählen …' })
-  const input = container.querySelector<HTMLInputElement>('[data-inbox-referral] input[type="file"]') ?? expect.fail('kein Dateifeld')
+  const choose = await screen.findByRole('button', { name: 'Belege ablegen …' })
+  // #991, ein Ort je Aktion: was die Seite einliest, steht oben rechts hinter dem Primärknopf
+  expect(choose.closest('.page-head-actions')).not.toBeNull()
+  const input = container.querySelector<HTMLInputElement>('input[type="file"][aria-label="Belege für den Eingang auswählen"]') ?? expect.fail('kein Dateifeld')
   const clicked = vi.spyOn(input, 'click')
   fireEvent.click(choose)
   expect(clicked).toHaveBeenCalled()

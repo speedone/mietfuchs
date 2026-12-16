@@ -204,7 +204,11 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
 
   const header = (
     <PageHeader title="Unterlagen" context="none"
-      subtitle="Verträge, Protokolle, Schreiben, Nachweise, Notizen und die Belege Ihrer Kosten, geordnet nach Objekt, Wohnung und Mietverhältnis. Neue Rechnungen zu Kosten legen Sie im Eingang ab." />
+      subtitle="Verträge, Protokolle, Schreiben, Nachweise, Notizen und die Belege Ihrer Kosten, geordnet nach Objekt, Wohnung und Mietverhältnis. Neue Rechnungen zu Kosten legen Sie im Eingang ab."
+      // Ein Ort je Aktion (#991): ein Ordner auf oberster Ebene gilt der ganzen Seite; „+ Unterordner anlegen“ bleibt an der Karte
+      actions={input && input.properties.length > 0
+        ? <button type="button" className="btn" onClick={() => setNaming({ mode: 'create', node: null })}>+ Ordner anlegen</button>
+        : undefined} />
   )
 
   return (
@@ -218,8 +222,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
           ? <EmptyState>Noch kein Objekt angelegt. Die Ordner entstehen aus den Stammdaten.</EmptyState>
           : (
             <div className="flex flex-col md:flex-row gap-4 items-start">
-              <Card className="w-full md:w-80 shrink-0" title="Ordner" level={3}
-                aside={<button type="button" className="btn small secondary" onClick={() => setNaming({ mode: 'create', node: null })}>+ Ordner anlegen</button>}>
+              <Card className="w-full md:w-80 shrink-0" title="Ordner" level={3}>
                 <div className="field-group">
                   <Field label="Suchen" hint="Titel, Art, Mieter, Mieternummer, Wohnung, Dateiname, Belegnummer oder Betrag">
                     <input type="search" value={state.query} onChange={(e) => set({ query: e.target.value })} />
@@ -443,7 +446,7 @@ function EntryRows({ entries, today, busy, docs, onEdit, onRead, onMove, onDelet
                     </label>
                   )}
                   {doc?.kind === 'notiz' && <button type="button" className="btn small secondary" onClick={() => onRead(e)}>Notiz lesen<span className="sr-only">{`: ${e.title}`}</span></button>}
-                  {e.source === 'document' && <button type="button" className="btn small secondary" onClick={() => onEdit(e)}>Bearbeiten<span className="sr-only">{`: ${e.title}`}</span></button>}
+                  {e.source === 'document' && <button type="button" className="btn small secondary" onClick={() => onEdit(e)}>✎ Bearbeiten<span className="sr-only">{`: ${e.title}`}</span></button>}
                   {e.source === 'upload' && onOpenItem && e.costItemId && <button type="button" className="btn small secondary" onClick={() => onOpenItem(e)}>Rechnung → Kosten<span className="sr-only">{`: ${e.title}`}</span></button>}
                   <button type="button" className="btn small ghost" onClick={() => onMove(e)}>Verschieben nach …<span className="sr-only">{` ${e.title}`}</span></button>
                   {e.source === 'document' && (lock

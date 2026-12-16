@@ -91,7 +91,7 @@ test('Klick auf einen Monat: Zahlung für diesen Monat, vorbelegt mit Rest, Fäl
   shell()
   const albers = (await screen.findByText(/^Albers/)).closest('section') ?? document.body
   fireEvent.click(within(albers).getByRole('button', { name: /^Mär/ }))
-  const form = await screen.findByRole('dialog', { name: 'Zahlung erfassen' })
+  const form = await screen.findByRole('dialog', { name: 'Zahlung anlegen' })
   expect((within(form).getByLabelText(/^Datum/) as HTMLInputElement).value).toBe(`${YEAR}-03-05`)
   expect((within(form).getByLabelText(/^Betrag/) as HTMLInputElement).value).toBe('500,00')
   fireEvent.click(within(form).getByRole('button', { name: /^Speichern$/ }))
@@ -200,7 +200,7 @@ test('Monate als bezahlt erfassen: Wahl für Monate vor der ersten erfassten Zah
   const d = await drawer()
   fireEvent.change(within(d).getByRole('textbox', { name: /^Bis Monat/ }), { target: { value: `6.${YEAR}` } })
   expect(await within(d).findByText(`Bis Juni ${YEAR} ist nichts offen. Vor der ersten erfassten Zahlung liegen 6 Monate, die spätere Überweisungen getilgt haben (§ 366 BGB); wurde die Miete damals bezahlt und nur nicht erfasst, setzen Sie unten das Häkchen.`)).toBeTruthy()
-  const name = 'Auch Monate vor der ersten erfassten Zahlung erfassen, damals bar oder anders bezahlt (6)'
+  const name = 'Auch Monate vor der ersten erfassten Zahlung anlegen, damals bar oder anders bezahlt (6)'
   const box = within(d).getByRole('checkbox', { name })
   if (!(box instanceof HTMLInputElement)) return expect.fail('kein Häkchen')
   expect(box.checked).toBe(false)

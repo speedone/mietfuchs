@@ -334,6 +334,17 @@ test('#693: ist der Zeitraum nicht durch Ablesungen gedeckt und meldet das Cockp
   expect(screen.getByRole('dialog', { name: /Neue Ablesung/ }).textContent).toContain('Wasser EG')
 })
 
+// Durchsicht der Einheitlichkeit (#991): Aufgeklappt steht „+ Ablesung anlegen“ im Kopf der Ablesungen; der Hinweis
+// trägt dann keinen zweiten Knopf, sein Satz bleibt.
+test('#693: aufgeklappt steht „+ Ablesung anlegen“ nur einmal', async () => {
+  stubGap([gapRow], [waterCost])
+  renderPage()
+  await screen.findByText('Ohne Ablesung vom 17.12.2025 bis 31.12.2025.', undefined, { timeout: 5000 })
+  fireEvent.click(screen.getByRole('button', { name: /Ablesungen \(\d+\)/ }))
+  await waitFor(() => expect(screen.getAllByRole('button', { name: '+ Ablesung anlegen' })).toHaveLength(1))
+  expect(screen.getByText('Ohne Ablesung vom 17.12.2025 bis 31.12.2025.')).toBeTruthy()
+})
+
 test('#693: kein Satz am Zähler, wo das Cockpit nichts meldet: gedeckt, keine Umlage nach Verbrauch, andere Sparte, nur nicht Umlagefähiges', async () => {
   const cases: [string, unknown[], unknown[]][] = [
     ['gedeckt', [{ ...gapRow, periodCovered: true, periodGap: null }], [waterCost]],

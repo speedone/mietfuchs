@@ -122,6 +122,7 @@ test('Mietkonto ohne Mietverhältnis: der Knopf führt in die Stammdaten zum For
   expect(document.querySelector('[data-empty-state]')?.textContent).toMatch(new RegExp(`Für ${YEAR} gibt es keine Mietverhältnisse`))
   // Bedienprüfung (#991): kein gesperrter „+ Zahlung anlegen“ ohne Grund neben dem Weg des Leerzustands
   expect(screen.queryByRole('button', { name: '+ Zahlung anlegen' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Monate als bezahlt erfassen/ })).toBeNull()
 })
 
 test('Steuer ohne Kosten: „Belege erfassen“ führt in den Eingang und wird nicht gedruckt', async () => {

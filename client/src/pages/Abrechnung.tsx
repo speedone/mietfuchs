@@ -1056,9 +1056,28 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
       <div className="no-print">
         {/* Die Knöpfe der Seite stehen oben rechts wie überall (#991, ein Ort je Aktion): der eine Primärknopf des Zustands
             (abschließen, als versendet markieren, dort dann das Datum), „Drucken“, „Mehr“, „Wieder öffnen …“. Im leeren
-            Zeitraum und in der Vorschau eines Mieters gibt es sie nicht. */}
+            Zeitraum gibt es sie nicht; in der Vorschau eines Mieters stehen dort Drucken und sein Anschreiben. */}
         <PageHeader title="Abrechnung" subtitle={'Die fertige Nebenkostenabrechnung pro Mieter - als PDF speichern über „Drucken“.'}
-          actions={!preview && data && !empty && loadState.phase === 'ready' ? stateActions : undefined} />
+          actions={preview
+            ? (
+              // In der Vorschau eines Mieters: Drucken dieses Mieters und sein Anschreiben, oben rechts wie in der Übersicht
+              // (#991, Durchsicht der Einheitlichkeit); der Grund einer Sperre steht dahinter.
+              <>
+                <button className="btn secondary" onClick={() => openPrint(preview.st.tenancyId)}>
+                  🖨 Drucken / PDF{' '}<span className="sr-only">{`(${preview.st.tenantName})`}</span>
+                </button>
+                <button
+                  className="btn secondary"
+                  disabled={isClosed || !templates}
+                  aria-describedby={isClosed ? preview.lockedId : undefined}
+                  onClick={() => setLetterEdit({ kind: 'tenancy', tenancyId: preview.st.tenancyId })}
+                >
+                  Anschreiben bearbeiten
+                </button>
+                {isClosed && <span id={preview.lockedId} className="muted">{preview.legacy ? 'Vor dem Anschreiben abgeschlossen; gedruckt wird wie bisher.' : 'Abgeschlossen; das Anschreiben ist eingefroren.'}</span>}
+              </>
+            )
+            : data && !empty && loadState.phase === 'ready' ? stateActions : undefined} />
       </div>
       {/* „Mehr“ geht direkt unter dem Seitenkopf auf, dessen Knopf es öffnet */}
       {moreItems && moreOpen && (
@@ -1391,19 +1410,6 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                 />
               )}
               <div className="flex flex-wrap items-center gap-3">
-                <button
-                  className="btn secondary"
-                  disabled={isClosed || !templates}
-                  aria-describedby={isClosed ? preview.lockedId : undefined}
-                  onClick={() => setLetterEdit({ kind: 'tenancy', tenancyId: preview.st.tenancyId })}
-                >
-                  Anschreiben bearbeiten
-                </button>
-                {/* Der Grund steht sichtbar daneben, wie bei anderen gesperrten Knöpfen (Durchsicht K10). */}
-                {isClosed && <span id={preview.lockedId} className="muted">{preview.legacy ? 'Vor dem Anschreiben abgeschlossen; gedruckt wird wie bisher.' : 'Abgeschlossen; das Anschreiben ist eingefroren.'}</span>}
-                <button className="btn secondary" onClick={() => openPrint(preview.st.tenancyId)}>
-                  🖨 Drucken{' '}<span className="sr-only">{`(${preview.st.tenantName})`}</span>
-                </button>
                 <label className="checkline">
                   <input type="checkbox" checked={showSteps} onChange={(e) => setShowSteps(e.target.checked)} />
                   <span>Rechenweg zeigen</span>

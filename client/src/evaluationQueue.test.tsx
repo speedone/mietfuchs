@@ -222,10 +222,10 @@ test('Abbrechen der laufenden Auswertung: der Beleg bleibt gespeichert, der Eint
 })
 
 test('ein gescheiterter Upload ist ein Fehler dieses einen Belegs; die übrigen werden gespeichert und ausgewertet', async () => {
-  uploadRefusal.set('a.pdf', { status: 422, error: 'Das ist ein Kontoauszug. Kontoauszüge lesen Sie im Mietkonto im Reiter „Kontoauszug einlesen“ ein.' })
+  uploadRefusal.set('a.pdf', { status: 422, error: 'Das ist ein Kontoauszug. Kontoauszüge lesen Sie im Mietkonto im Reiter „Kontoauszug“ ein.' })
   const { result } = renderHook(() => useEvaluationQueue())
   act(() => result.current.addFiles([pdf('a.pdf'), pdf('b.pdf')], target))
-  await waitFor(() => expect(result.current.queue[0]).toMatchObject({ status: 'fehler', error: 'Das ist ein Kontoauszug. Kontoauszüge lesen Sie im Mietkonto im Reiter „Kontoauszug einlesen“ ein.' }))
+  await waitFor(() => expect(result.current.queue[0]).toMatchObject({ status: 'fehler', error: 'Das ist ein Kontoauszug. Kontoauszüge lesen Sie im Mietkonto im Reiter „Kontoauszug“ ein.' }))
   expect(result.current.queue[0]?.file).toBeUndefined()
   await waitFor(() => expect(pending).toHaveLength(1))
   expect(pending[0]?.form.get('existingFile')).toBe('srv-b.pdf')

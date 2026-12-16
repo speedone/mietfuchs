@@ -74,7 +74,7 @@ export function emptyPlanText(through: string, paidLater = 0): string {
 
 // Das Häkchen (#888): Monate vor der ersten erfassten Mietzahlung des Mietverhältnisses, die Überweisungen ohne Monat im
 // Verwendungszweck getilgt haben, auch erfassen.
-export const paidLaterLabel = (count: number): string => `Auch Monate vor der ersten erfassten Zahlung erfassen, damals bar oder anders bezahlt (${count})`
+export const paidLaterLabel = (count: number): string => `Auch Monate vor der ersten erfassten Zahlung anlegen, damals bar oder anders bezahlt (${count})`
 export const PAID_LATER_EXPLAIN = 'Diese Monate haben spätere Überweisungen ohne Monat im Verwendungszweck getilgt (§ 366 BGB). Nur richtig, wenn die Miete damals bezahlt wurde, bar oder anders als über das erfasste Konto; die späteren Zahlungen gelten danach den späteren Monaten.'
 
 // Was sich außerhalb der geplanten Monate ändert (Nachprüfung des Servers), je Mietverhältnis und Jahr mit Grund.

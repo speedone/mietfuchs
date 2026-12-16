@@ -54,7 +54,7 @@ type Option = { value: string; label: string }
 export const WORK_KIND_OPTIONS: readonly Option[] = WORK_KINDS.map((k) => ({ value: k, label: WORK_KIND_LABELS[k] }))
 export const workKindLabel = (kind: WorkKind): string => WORK_KIND_LABELS[kind] ?? kind
 
-// Vorbelegt aus der Zeile, an der „Arbeit eintragen“ bzw. „Erledigt eintragen“ gewählt wurde: Gerät (und Pflicht),
+// Vorbelegt aus der Zeile, an der „Arbeit anlegen“ bzw. „Erledigt eintragen“ gewählt wurde: Gerät (und Pflicht),
 // alle Geräte einer Art samt Auswahl, Wohnung oder Haus.
 export type WorkPreset = { place?: string; dutyKey?: string; kind?: WorkKind; damageId?: string; dutyEquipmentIds?: readonly string[] }
 export function workFormOf(work: WorkEntry | null, today: string, preset: WorkPreset = {}, equipment: readonly Pick<Equipment, 'id' | 'kind'>[] = []): WorkForm {

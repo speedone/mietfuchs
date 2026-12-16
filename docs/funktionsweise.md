@@ -108,7 +108,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    sie nur. **E-Rechnungen** (XRechnung als XML-Datei, ZUGFeRD oder Factur-X im PDF) liest Mietfuchs
    auch ohne KI, Betrag, Datum und Positionen kommen direkt aus der Rechnung; eine XML-Datei zeigt er
    geöffnet lesbar an und druckt sie in Belegkopien und Belegmappe mit. Einen Kontoauszug der Bank weist der
-   Eingang ab und führt in den Reiter „Kontoauszug einlesen“ des Mietkontos. Darunter steht, was zu prüfen ist, und unter „Ohne Position“ jeder gespeicherte Beleg,
+   Eingang ab und führt in den Reiter „Kontoauszug“ des Mietkontos. Darunter steht, was zu prüfen ist, und unter „Ohne Position“ jeder gespeicherte Beleg,
    den du einer Position zuordnest oder per KI auswerten lässt. Mehrere Belege dieser Liste wählst du auf einmal
    aus („Alle auswählen“ nimmt alle): „Per KI auswerten“ wertet sie nacheinander aus, mit Fortschritt und „Auswertung
    abbrechen“; scheitert ein Beleg an sich, laufen die übrigen weiter, scheitert es an der KI selbst, hält der Rest an und
@@ -246,7 +246,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Stufe in der Staffel steht. Ergibt die Abrechnung danach einen anderen Betrag, nennt der Brief einen neuen Monat
    (eine Erhöhung wirkt nie rückwirkend), und „Zu prüfen“ sagt es mit beiden Beträgen. Schließt du neu ab und
    wiederholt das Schreiben die schon zugestellte Anpassung, fragt Mietfuchs beim Versand nicht nach dem Monat.
-7. **Mietkonto** (Reiter Zahlungen, Kontoauszug einlesen und Kautionen): Welche Monate sind bezahlt? Die Kaltmiete wird (wie die Vorauszahlung) als
+7. **Mietkonto** (Reiter Zahlungen, Kontoauszug und Kautionen): Welche Monate sind bezahlt? Die Kaltmiete wird (wie die Vorauszahlung) als
    Staffel geführt; **Soll = Bruttomiete = Kaltmiete + NK-Vorauszahlung**. Erfasste
    Zahlungseingänge füllen die Monate der Reihe nach, ein Monatsraster zeigt *bezahlt /
    teilweise / offen*, dazu Brutto/Netto-Aufschlüsselung und fällige Rückstände je Mieter. Ein Monat zählt als
@@ -269,7 +269,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    zu einem gewählten Monat in einem Schritt, auch rückwirkend: je Monat eine Zahlung über den offenen Rest, für diesen
    Monat und am Fälligkeitstag, nach einer Vorschau. Monate vor der ersten erfassten Zahlung eines Mieters, die spätere
    Überweisungen getilgt haben, lässt es aus; wurde die Miete damals bar oder über ein anderes Konto bezahlt und nur
-   nicht erfasst, nimmt das Häkchen „Auch Monate vor der ersten erfassten Zahlung erfassen“ sie mit. Ein Klick auf einen offenen Monat belegt die einzelne Zahlung
+   nicht erfasst, nimmt das Häkchen „Auch Monate vor der ersten erfassten Zahlung anlegen“ sie mit. Ein Klick auf einen offenen Monat belegt die einzelne Zahlung
    ebenso vor. „Auszug oder Zahlungserinnerung drucken …“ an der Karte eines Mieters druckt einen Brief nur an ihn,
    mit Absender, Logo und Briefpapier wie die Abrechnung: den **Auszug** des Jahres (je Monat Soll, angerechnete
    Zahlungen mit Datum und offener Betrag, darunter Nachzahlungen und Guthaben aus Abrechnungen) oder eine
@@ -282,7 +282,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    einen Versand gibt es nicht.
    Eine erfasste Zahlung berichtigen Sie mit ✎: Datum, Betrag, Notiz, Art und Monat laut Verwendungszweck lassen sich ändern, das Mietverhältnis nicht
    (falsch zugeordnet heißt löschen und neu anlegen). Ist die Zahlung einem Kontoumsatz zugeordnet, gelten Datum und
-   Betrag der Bank; sie ändern sich erst, wenn Sie im Reiter „Kontoauszug einlesen“ die Zuordnung mit „Lösen …“ aufheben. Eine
+   Betrag der Bank; sie ändern sich erst, wenn Sie im Reiter „Kontoauszug“ die Zuordnung mit „Lösen …“ aufheben. Eine
    Zahlung aus der Verrechnung der Kaution ändern Sie dort, wo sie entstand.
    Beginnt oder endet ein Mietverhältnis im Lauf eines Monats, setzen Mietkonto und Abrechnung
    Miete und Vorauszahlung dieses Monats nach Kalendertagen an (Einzug am 15.03. bei 150 €
@@ -292,9 +292,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Mieter Nachzahlung oder Guthaben, was dazu als „Abrechnung“ gebucht ist, und der Stand offen oder beglichen. Gezählt
    werden Zahlungen der Art „Abrechnung“: Nennt der Mieter eine Abrechnung, wählst du sie an der Zahlung bei „Für
    Abrechnung“, sonst gleicht die Zahlung die älteste offene aus; eine Miete gleicht den Posten nie aus. Der Posten steht im abgerechneten Jahr, im Jahr des Versands und danach, solange er offen
-   ist, auch für einen ausgezogenen Mieter. „Zahlung erfassen“ belegt Betrag und Art vor, ein Guthaben mit Minus. Wird die Abrechnung wieder
+   ist, auch für einen ausgezogenen Mieter. „Zahlung anlegen“ belegt Betrag und Art vor, ein Guthaben mit Minus. Wird die Abrechnung wieder
    geöffnet, zählt der Posten nicht, und gebuchte Zahlungen stehen als nicht zugeordnet da, bis du erneut abschließt.
-   Zu einer offenen Nachzahlung druckt „Zahlungserinnerung …“ einen sachlichen Brief: Nachzahlung, verbuchte Zahlungen,
+   Zu einer offenen Nachzahlung druckt „Zahlungserinnerung drucken …“ einen sachlichen Brief: Nachzahlung, verbuchte Zahlungen,
    offener Rest und deine Bitte um Zahlung bis zu einem Tag deiner Wahl, mit Konto und Verwendungszweck. Er nennt keine
    Kosten, Zinsen, Fristen des Gesetzes oder Folgen. Das Cockpit nennt nach dem Abschluss den Stand je Mieter, die
    Übersicht „Ergebnis je Mieter“ ebenso.
@@ -338,7 +338,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    gezählt wird sie erst als Kostenposition „Hauswart“, an die ein Hinweis der Abrechnung erinnert; nicht umlagefähige
    Anteile (Reparaturen, Verwaltung) rechnest du nachvollziehbar heraus (BGH VIII ZR 27/07). Ob die Tätigkeit ein
    Arbeitsverhältnis ist (Minijob mit Anmeldung und Abgaben), prüft Mietfuchs nicht.
-9. **Kontoauszug** (im Mietkonto der Reiter „Kontoauszug einlesen“): Den Auszug deiner Bank als Datei einlesen (camt.052, camt.053, camt.054 oder MT940,
+9. **Kontoauszug** (im Mietkonto der Reiter „Kontoauszug“): Den Auszug deiner Bank als Datei einlesen (camt.052, camt.053, camt.054 oder MT940,
    auch mehrere in einem ZIP). Eine Vorschau zeigt, was gespeichert wird, und fragt nach, wo Mietfuchs es
    nicht weiß: ein Konto, das noch nie eingelesen wurde, und ein Eingang von einer unbekannten IBAN
    (Mieteingang, Kaution oder privat). Passen Name und Betrag zu genau einem Mietverhältnis, ist die

@@ -49,7 +49,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   stamp: number
   focus: WartungFocus | null
   onFocusDone: () => void
-  // „Arbeit eintragen“ und „Dokument ablegen“ an einer Prüfung (PR 5, E27); die Seite öffnet das Fenster.
+  // „Arbeit anlegen“ und „Dokument ablegen“ an einer Prüfung (PR 5, E27); die Seite öffnet das Fenster.
   onWork?: (item: DutyListItem) => void
   onDocument?: (item: DutyListItem) => void
   // „Erledigt eintragen“ (Praxisrunde A): eine Prüfung oder eine zusammengefasste Zeile; die Seite öffnet die Arbeit.
@@ -149,7 +149,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
         {groups.length > 0 && (
           <div role="group" aria-label="Ansicht" className="flex gap-2 mb-4 no-print">
             {(['list', 'plan'] as const).map((v) => (
-              <button key={v} type="button" className={shownView === v ? 'btn small' : 'btn small secondary'} aria-pressed={shownView === v}
+              <button key={v} type="button" className="btn small secondary aria-pressed:bg-accent-soft aria-pressed:text-accent-strong aria-pressed:border-accent" aria-pressed={shownView === v}
                 onClick={() => setPlanView(v)}>{VIEW_LABELS[v]}</button>
             ))}
           </div>
@@ -234,7 +234,7 @@ export function DutyGroupCard({ group: g, onSet, onWork, onDocument, onDone }: {
     return next
   })
   const menu = [
-    ...(onWork ? [{ id: 'work' as DutyAction, label: 'Arbeit eintragen', reason: null }] : []),
+    ...(onWork ? [{ id: 'work' as DutyAction, label: 'Arbeit anlegen', reason: null }] : []),
     ...(onDocument ? [{ id: 'document' as DutyAction, label: 'Dokument ablegen', reason: null }] : []),
   ]
   // Erledigt eintragen nur, wo eine Arbeit die Pflicht erledigen kann: am Gerät, nicht ausgeschaltet, kein Austausch
@@ -243,7 +243,7 @@ export function DutyGroupCard({ group: g, onSet, onWork, onDocument, onDone }: {
   const actions = (r: DutyRow) => (
     <>
       {doneable([r]) && (
-        <><button type="button" className="btn small" onClick={() => onDone?.([r.item])}>
+        <><button type="button" className="btn small secondary" onClick={() => onDone?.([r.item])}>
           ✓ Erledigt eintragen<span className="sr-only">{`: ${r.title}, ${r.where}`}</span>
         </button>{' '}</>
       )}
@@ -299,7 +299,7 @@ export function DutyGroupCard({ group: g, onSet, onWork, onDocument, onDone }: {
                   <td data-label="Grundlage">{b.basis}</td>
                   <td>
                     {doneable(b.rows) && (
-                      <button type="button" className="btn small" onClick={() => onDone?.(b.rows.map((r) => r.item))}>
+                      <button type="button" className="btn small secondary" onClick={() => onDone?.(b.rows.map((r) => r.item))}>
                         ✓ Erledigt eintragen<span className="sr-only">{`: ${b.title}, ${b.where}`}</span>
                       </button>
                     )}

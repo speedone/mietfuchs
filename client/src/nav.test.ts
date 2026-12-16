@@ -74,9 +74,9 @@ test('Kontoauszug und Kostenvergleich sind Reiter', () => {
   const ids = NAV.flatMap((g) => g.items.map((i) => i.id))
   expect(ids).not.toContain('kontoauszug')
   expect(ids).not.toContain('uebersicht')
-  expect(viewLabel('mietkonto', 'kontoauszug')).toBe('Kontoauszug einlesen')
+  expect(viewLabel('mietkonto', 'kontoauszug')).toBe('Kontoauszug')
   expect(viewLabel('kosten', 'vergleich')).toBe('Vergleich zum Vorjahr')
-  expect(guideStepLabel({ page: 'mietkonto', view: 'kontoauszug' })).toBe('Mietkonto · Kontoauszug einlesen')
+  expect(guideStepLabel({ page: 'mietkonto', view: 'kontoauszug' })).toBe('Mietkonto · Kontoauszug')
 })
 
 // #991 Schritt 2: Ein Schritt einer Anleitung auf eine Seite mit Reitern nennt seinen Reiter, sonst führt der Knopf auf

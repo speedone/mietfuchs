@@ -253,7 +253,7 @@ export const damageDeleteQuestion = (works: number): string =>
   ].filter(Boolean).join(' ')
 
 // Was am Schaden hängt (Entwurf 10.4, Durchsicht K5): seine Arbeiten und Dokumente als Zeilen im Fenster, das jüngste
-// zuerst. Nur zum Lesen; angelegt wird über „Arbeit eintragen“ und „Dokument ablegen“ an der Zeile.
+// zuerst. Nur zum Lesen; angelegt wird über „Arbeit anlegen“ und „Dokument ablegen“ an der Zeile.
 export function damageRecordLines(
   works: readonly Pick<WorkEntry, 'id' | 'kind' | 'doneOn' | 'contractor'>[],
   documents: readonly Pick<StoredDocument, 'id' | 'title' | 'date'>[],

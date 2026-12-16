@@ -19,7 +19,7 @@ const zip = (() => {
 const XRECHNUNG = fs.readFileSync(path.join(fixtures, 'e-invoice', '01.18a-INVOICE_ubl.xml'))
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n')
 
-const BANK_TEXT = 'Das ist ein Kontoauszug. Kontoauszüge lesen Sie im Mietkonto im Reiter „Kontoauszug einlesen“ ein.'
+const BANK_TEXT = 'Das ist ein Kontoauszug. Kontoauszüge lesen Sie im Mietkonto im Reiter „Kontoauszug“ ein.'
 
 function send(s: Server, route: string, file: Buffer, name: string): Promise<Response> {
   const fd = new FormData()

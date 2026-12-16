@@ -103,7 +103,7 @@ test('Objekt (Seitenfenster „Objekt bearbeiten“): Bezeichnung', async () => 
 
 test('Zahlung: Mietverhältnis, Datum, Betrag', async () => {
   shell(<Mietkonto />)
-  const add = await screen.findByRole('button', { name: /Zahlung anlegen/i })
+  const add = await screen.findByRole('button', { name: '+ Zahlung anlegen' })
   await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(add)
   await requiredMatchesMissing(dialog(), () => fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ })), ['Mietverhältnis', 'Datum', 'Betrag €'])

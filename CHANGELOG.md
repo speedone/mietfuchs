@@ -24,6 +24,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Karte sind überall gleich klein. Doppelte Knöpfe sind weg: „+ Gerät anlegen“ steht nicht mehr zusätzlich an jedem
   Bereich, „Ergebnis je Mieter ansehen“ nur an der Karte „Abrechnungen je Mieter“, ein Leerzustand wiederholt keinen
   Knopf ([#991](https://github.com/speedone/mietfuchs/issues/991)).
+- Knöpfe, zweite Runde: „Ordner einlesen …“ (Eingang), „Aus … übernehmen …“ (Vorjahr) und „Belege ablegen …“ (Kosten),
+  „+ Ordner anlegen“ (Unterlagen) und in der Vorschau eines Mieters Drucken und „Anschreiben bearbeiten“ stehen oben
+  rechts. In Zeilen steht überall „✎ Bearbeiten“ und „Löschen …“ als Wort statt nur ✎ und 🗑, Knöpfe in Zeilen sind
+  klein und nie hervorgehoben. Ein Verb je Sache: „Zahlung anlegen“ und „Arbeit anlegen“ (vorher auch „erfassen“ und
+  „eintragen“), „Zahlungserinnerung drucken …“. Der Reiter im Mietkonto heißt „Kontoauszug“. Leerzustände sagen, wo der
+  Knopf steht
+  ([#991](https://github.com/speedone/mietfuchs/issues/991)).
 - Kürzere Einleitungen auf den Karten: Was nur erklärt, steht hinter ⓘ, Aufforderungen und Folgen bleiben sichtbar.
   Am Handy läuft eine Reiterleiste dort aus, wo noch Reiter folgen; die untere Leiste heißt wie die Seitenleiste
   „Eingang“ (vorher „Erfassen“) und führt zu Cockpit, Eingang, Kosten und Mietkonto, dazu „Alle Seiten“ (vorher

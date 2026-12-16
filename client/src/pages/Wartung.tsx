@@ -6,7 +6,7 @@
 // „Erledigt & Schäden“ (WartungErledigt.tsx): Arbeiten und Schäden in einer Liste nach Datum. „Kosten je Wohnung“ steht
 // seitdem im Vergleich zum Vorjahr der Kosten (CostsByUnitCard.tsx). Alle Reiter bleiben eingehängt; der gewählte gilt je Sitzung, auch
 // eine Kennung der früheren fünf Reiter (`maintenanceTabFor`). Die Seitenfenster (Gerät, Arbeit, Schaden, Dokument)
-// hält diese Seite für alle Wege; an jeder Gerätezeile und jeder Prüfung „Arbeit eintragen“ und „Dokument ablegen“.
+// hält diese Seite für alle Wege; an jeder Gerätezeile und jeder Prüfung „Arbeit anlegen“ und „Dokument ablegen“.
 import { useCallback, useEffect, useState } from 'react'
 import { api, errorText } from '../api'
 import DamageDrawer from '../components/DamageDrawer'
@@ -187,7 +187,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     const replaced = all.some((e) => e.replacesId === eq.id)
     const reason = replaced ? 'Schon erneuert; das neue Gerät steht in der Liste.' : gone ? 'Schon ausgebaut.' : null
     return [
-      { id: 'work' as const, label: 'Arbeit eintragen', reason: null },
+      { id: 'work' as const, label: 'Arbeit anlegen', reason: null },
       { id: 'document' as const, label: 'Dokument ablegen', reason: null },
       { id: 'renew' as const, label: 'Erneuern', reason },
       { id: 'remove' as const, label: 'Ausbauen', reason },

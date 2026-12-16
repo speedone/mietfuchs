@@ -45,7 +45,7 @@ Zählern und Positionen in repository.ts (heating.ts importiert von dort, nie um
   Ohne Anlage verletzten sie `cost_items_heating_system_complete`, und vorher kam dieser Befund als 400 beim Nutzer an.
   Umgestellt wird beim Entfernen nicht: Der Satz nennt die Positionen mit Zeitraum und den Weg über „Niemand“ (dieselbe
   Umstellung nach Wohnfläche mit Rückfrage wie in der Karte, nur für offene Zeiträume), Positionen abgeschlossener
-  Abrechnungen halten die Anlage. „Entfernen …“ in der Karte fragt vorher `GET …/removal` und zeigt eine Sperre statt
+  Abrechnungen halten die Anlage. „Löschen …“ in der Karte fragt vorher `GET …/removal` und zeigt eine Sperre statt
   der Rückfrage, wie das Umstellen auf eigene Heizung je Wohnung (#720). **Ebenso eine getrennte Heizvorauszahlung in
   offenen Zeiträumen** (#760, Sperre `split`, Satz `splitRefusal`; Weg d sperrt schon als `separate`): Gilt an einem
   Mietverhältnis der versorgten Wohnungen in einem nicht abgeschlossenen Zeitraum eine Heizstufe über 0, auch bei
@@ -1115,7 +1115,7 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   der zentralen Heizung mit Vertrag des Mieters und beim Wärmelieferanten steht der lange Text weiter in der Mitteilung.
 - **Ändern einer Anlage auf „Jede Wohnung hat eine eigene Heizung“, Vertrag beim Mieter** (#720, `changeToSelfSupply` in
   HeatingCard.tsx, `selfSupplyChange` in heatingForm.ts): Sind alle Wohnungen der Anlage angehakt, entfernt die Karte sie
-  nach einer Rückfrage (Weg und Sperren von „Entfernen …“; die Sperre fragt sie vorher über
+  nach einer Rückfrage (Weg und Sperren von „Löschen …“; die Sperre fragt sie vorher über
   `GET /api/heating-plants/:id/removal`, gesperrt heißt Meldung im Fenster und keine Änderung), dann erst stellt sie die
   Mietverhältnisse um, auch die künftigen (`selfSupplyOffer` mit `withFuture`). Ist nur ein Teil angehakt, behält die
   Anlage die übrigen Wohnungen (`PUT` mit `units`). **Die Heizpositionen fasst die Karte nie an**: Tragen Selbstversorger

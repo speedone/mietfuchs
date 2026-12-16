@@ -741,7 +741,7 @@ export const PRINT_VIEWS = [
     async open(page, ids) {
       await chooseProperty(page, ids.buchenweg, 'Buchenweg 1')
       await navigate(page, 'Mietkonto')
-      await clickButton(page, 'Zahlungserinnerung', 'Knopf „Zahlungserinnerung …“ im Mietkonto')
+      await clickButton(page, 'Zahlungserinnerung', 'Knopf „Zahlungserinnerung drucken …“ im Mietkonto')
       const sheet = await drawer(page, 'Zahlungserinnerung an')
       await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
       await untilPrinted(page, 'Zahlungserinnerung')

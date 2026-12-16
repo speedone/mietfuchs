@@ -150,7 +150,7 @@ function Fenster() {
   const errors = useFormError<F>()
   if (!form) return null
   return (
-    <Drawer open title="Zahlung erfassen" value={form} onClose={() => setForm(null)} errors={errors}
+    <Drawer open title="Zahlung anlegen" value={form} onClose={() => setForm(null)} errors={errors}
       actions={<button type="button" className="btn" onClick={() => errors.report(check(form))}>Speichern</button>}>
       <Field label="Datum" {...errors.field('date')}>
         <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />

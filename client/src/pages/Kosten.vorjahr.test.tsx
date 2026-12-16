@@ -67,6 +67,8 @@ const renderPage = async (tenancies: Tenancy[] = []) => {
   )
   // Großzügig gewartet: Unter Last (volle Testläufe parallel) kommen Objekt und Kosten später.
   await waitFor(() => expect(screen.getByRole('button', { name: new RegExp(`Aus ${PREV} übernehmen`) })).toBeTruthy(), { timeout: 5000 })
+  // #991, ein Ort je Aktion: das Übernehmen legt Positionen an und steht oben rechts hinter „+ Kostenposition anlegen“
+  expect([...document.querySelectorAll('.page-head-actions button')].map((b) => b.textContent)).toEqual(['+ Kostenposition anlegen', `Aus ${PREV} übernehmen …`])
 }
 const select = (label: RegExp) => screen.getByLabelText(label) as HTMLSelectElement
 

@@ -136,7 +136,7 @@ test('Löschen fragt und schickt die Bestätigung mit', async () => {
 test('„Bearbeiten“ öffnet das Fenster mit dem gespeicherten Stand und „Gilt dauerhaft“', async () => {
   page()
   const row = (await screen.findByRole('link', { name: 'Brief' })).closest('tr') ?? expect.fail('keine Zeile')
-  fireEvent.click(within(row).getByRole('button', { name: 'Bearbeiten: Brief' }))
+  fireEvent.click(within(row).getByRole('button', { name: '✎ Bearbeiten: Brief' }))
   const drawer = await screen.findByRole('dialog', { name: 'Dokument bearbeiten' })
   expect((within(drawer).getByLabelText(/^Titel/) as HTMLInputElement).value).toBe('Brief')
   const permanent = within(drawer).getByLabelText('Gilt dauerhaft') as HTMLInputElement
@@ -376,4 +376,13 @@ test('„Kann weg“: Rückfrage nennt Schäden, deren Unterlagen beim Schaden b
   expect(dialog.textContent).toMatch(/Unterlagen zu Schäden dieses Mietverhältnisses bleiben beim Schaden und werden nicht gelöscht\./)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
   await vi.waitFor(() => expect(sent.filter((s) => s.method === 'DELETE').map((s) => s.url)).toEqual(['/api/documents/vertrag?property=p1']))
+})
+
+// Durchsicht der Einheitlichkeit (#991): „+ Ordner anlegen“ gilt der ganzen Seite und steht oben rechts, einmal;
+// „+ Unterordner anlegen“ bleibt an der Karte des gewählten Ordners.
+test('„+ Ordner anlegen“ steht im Seitenkopf, nicht in der Karte „Ordner“', async () => {
+  page()
+  await screen.findByRole('link', { name: 'Brief' })
+  expect([...document.querySelectorAll('.page-head-actions button')].map((b) => b.textContent)).toEqual(['+ Ordner anlegen'])
+  expect(screen.getAllByRole('button', { name: '+ Ordner anlegen' })).toHaveLength(1)
 })

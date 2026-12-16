@@ -994,7 +994,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   // Ohne Zeigegerät (Handy) lässt sich nichts ziehen; dann nennt der Satz es nicht
   const canDrag = useMediaQuery('(any-pointer: fine)')
   const referral = inboxReferral(countsFresh ? counts : { busy: 0, total: 0 }, canDrag)
-  // „Beleg auswählen …“: derselbe Weg wie das Ziehen, über den Dateidialog (kein Klick mehr als mit der früheren Ablage)
+  // „Belege ablegen …“: derselbe Weg wie das Ziehen, über den Dateidialog (kein Klick mehr als mit der früheren Ablage)
   const chooser = useRef<HTMLInputElement>(null)
   const [dragOver, setDragOver] = useState(false)
   const dropToInbox = useRef(onDropToInbox)
@@ -1041,7 +1041,23 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
 
   return (
     <>
-      <PageHeader title="Kosten" subtitle={COSTS_SUBTITLE} actions={<button ref={newItemButton} className="btn" onClick={() => { setError(''); setForm(newItemForm(units, meters, keyCtx)) }}>+ Kostenposition anlegen</button>} />
+      {/* Ein Ort je Aktion (#991): Anlegen, aus dem Vorjahr übernehmen und Belege ablegen stehen oben rechts, der
+          Primärknopf zuerst; in der Karte darunter bleiben Summe und der Weg in den Eingang. */}
+      <PageHeader title="Kosten" subtitle={COSTS_SUBTITLE} actions={<>
+        <button ref={newItemButton} className="btn" onClick={() => { setError(''); setForm(newItemForm(units, meters, keyCtx)) }}>+ Kostenposition anlegen</button>
+        {previousCount > 0 && !carry && (
+          <button className="btn secondary" onClick={() => { setError(''); setCarry(carryOverRows(items, at, period, { rules: view.rules, plants }, { units, tenancies })) }}>
+            Aus {at.previousLabel} übernehmen …
+          </button>
+        )}
+        {onDropToInbox && (
+          <>
+            <button type="button" className="btn secondary" onClick={() => chooser.current?.click()}>Belege ablegen …</button>
+            <input ref={chooser} type="file" accept={RECEIPT_ACCEPT} multiple className="sr-only" tabIndex={-1} aria-label="Belege für den Eingang auswählen"
+              onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length > 0) onDropToInbox(files) }} />
+          </>
+        )}
+      </>} />
       {error && <NoticeBox level="error" action={error} />}
       {/* Nach dem Anlegen aus dem Beleg (#490 PR 3): Erfolg, kein Hinweis; weiter im Eingang, wenn man von dort kam */}
       {bookedNote && (
@@ -1058,11 +1074,6 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
       <LoadGate state={loadState} retry={retryLoad} what="Kostenpositionen">
       <div className={`card no-print ${dragOver ? 'over outline-2 outline-dashed outline-accent' : ''}`} data-inbox-referral="">
         <div className="row">
-          {previousCount > 0 && !carry && (
-            <button className="btn secondary" onClick={() => { setError(''); setCarry(carryOverRows(items, at, period, { rules: view.rules, plants }, { units, tenancies })) }}>
-              Aus {at.previousLabel} übernehmen …
-            </button>
-          )}
           <div className="grow" />
           <div>
             <div className="muted">Erfasste Kosten {label}</div>
@@ -1073,13 +1084,6 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
         <div className="row center mt-3">
           <p className="muted m-0 flex-1 min-w-64">{referral.text}</p>
           {/* Nach dem Anlegen aus dem Beleg steht derselbe Knopf in der Bestätigung oben, einmal genügt */}
-          {onDropToInbox && (
-            <>
-              <button type="button" className="btn secondary" onClick={() => chooser.current?.click()}>Beleg auswählen …</button>
-              <input ref={chooser} type="file" accept={RECEIPT_ACCEPT} multiple className="sr-only" tabIndex={-1} aria-label="Belege für den Eingang auswählen"
-                onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length > 0) onDropToInbox(files) }} />
-            </>
-          )}
           {onOpenInbox && !bookedNote && <button type="button" className="btn secondary" onClick={onOpenInbox}>Zum Eingang</button>}
         </div>
         {referral.status && <p className="m-0 mt-2" role="status">{referral.status}</p>}
@@ -1209,7 +1213,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
         return rows.length > 0 ? <button className="btn small secondary" onClick={() => setVatRows(rows)}>Umsatzsteuer nachtragen …</button> : undefined
       })()}>
         {vatRows && <UstNachtragen rows={vatRows} propertyId={propertyId ?? null} periodTo={period.to} onClose={() => setVatRows(null)} onSaved={async () => { await load() }} />}
-        {yearItems.length === 0 && <div className="empty">Noch keine Kosten für {label} erfasst.</div>}
+        {yearItems.length === 0 && <div className="empty">Noch keine Kosten für {label} erfasst. Legen Sie oben rechts eine Kostenposition an oder legen Sie Belege im Eingang ab.</div>}
         {yearItems.length > 0 && (
           <Table className="stacked">
             <thead>
@@ -1276,18 +1280,15 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                     {i.paidOn && <div className="muted">bezahlt am {fmtDate(i.paidOn)}</div>}
                   </td>
                   <td className="actions no-print">
-                    <button
-                      className="icon-btn"
-                      title="Bearbeiten"
-                      aria-label="Kostenposition bearbeiten"
+                    <button className="btn small secondary" aria-label="Kostenposition bearbeiten"
                       onClick={() => {
                         setError('')
                         setForm(itemToForm(i))
                       }}
                     >
-                      ✎
+                      ✎ Bearbeiten
                     </button>
-                    <button className="icon-btn danger" title="Löschen" aria-label="Kostenposition löschen" onClick={() => deleteItem(i)}>🗑</button>
+                    <button className="btn small ghost danger-ghost" aria-label="Kostenposition löschen" onClick={() => deleteItem(i)}>Löschen …</button>
                   </td>
                 </tr>
               ))}

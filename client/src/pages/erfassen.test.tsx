@@ -111,7 +111,7 @@ test('Kosten: Wasser/Abwasser bei Kaltwasserzählern schlägt „nach Verbrauch�
 
 test('Mietkonto: eine neue Zahlung im früheren Jahr steht nicht auf heute, sondern im gewählten Jahr', async () => {
   wrap(<Mietkonto />)
-  const knopf = await screen.findByRole('button', { name: /Zahlung anlegen/ }, SLOW)
+  const knopf = await screen.findByRole('button', { name: '+ Zahlung anlegen' }, SLOW)
   await waitFor(() => expect((knopf as HTMLButtonElement).disabled).toBe(false), SLOW)
   fireEvent.click(knopf)
   const datum = screen.getByLabelText(/Datum/) as HTMLInputElement

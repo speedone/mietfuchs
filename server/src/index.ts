@@ -413,10 +413,10 @@ const checkPageSizes = (req: Request, res: Response, next: NextFunction): void =
 }
 // Eine XML-Datei als Beleg (#189) bleibt nur liegen, wenn sie eine E-Rechnung ist. multer entscheidet vor dem Schreiben
 // ohne Inhalt; hier wird der Inhalt gelesen und alles andere wieder gelöscht, bevor eine Zeile in `uploads` entsteht.
-// Kontoauszüge gehören in den Reiter „Kontoauszug einlesen“ des Mietkontos (#188): Bankdaten gehen nie an eine KI. Vor jeder Prüfung und Auswertung
+// Kontoauszüge gehören in den Reiter „Kontoauszug“ des Mietkontos (#188): Bankdaten gehen nie an eine KI. Vor jeder Prüfung und Auswertung
 // erkannt am Inhalt (`looksLikeBankFile`), nicht am Namen; die Datei, die multer schon abgelegt hat, wird sofort wieder
 // gelöscht, im Belegordner bleibt nichts.
-const BANK_FILE_TEXT = 'Das ist ein Kontoauszug. Kontoauszüge lesen Sie im Mietkonto im Reiter „Kontoauszug einlesen“ ein.'
+const BANK_FILE_TEXT = 'Das ist ein Kontoauszug. Kontoauszüge lesen Sie im Mietkonto im Reiter „Kontoauszug“ ein.'
 async function refuseBankFile(req: Request, res: Response, next: NextFunction): Promise<void> {
   const file = storedUpload(req.file ?? filesOf(req).file?.[0])
   if (!file) return next()
@@ -1975,7 +1975,7 @@ async function bankLedgerOf(db: Database, onlyYears?: ReadonlySet<number>, { sol
     },
   }
 }
-// Alle Mietverhältnisse aller Objekte für die Auswahl im Mietkonto im Reiter „Kontoauszug einlesen“: Ein Konto empfängt Mieten mehrerer
+// Alle Mietverhältnisse aller Objekte für die Auswahl im Mietkonto im Reiter „Kontoauszug“: Ein Konto empfängt Mieten mehrerer
 // Häuser. Beschriftung „Mieter, Wohnung (Objekt)“, ausgezogene mit Ende.
 app.get('/api/bank/tenancies', async (_req, res) => {
   res.json(await readData(async (db) => {
@@ -6078,7 +6078,7 @@ async function keepConsent(consent: ConsentSnapshot): Promise<string[]> {
       const rental = await accountsOf('rental')
       await restoreConsent(db, consent)
       const mixed = new Set((await accountsOf('mixed')).map((a) => a.id))
-      return rental.filter((a) => mixed.has(a.id)).map((a) => `Das Konto „${a.name}“ gilt nach dem Einspielen als Mischkonto: Die Bestätigung „nur für die Vermietung“ bringt ein Backup nicht mit. Führen Sie es nur für die Vermietung, stellen Sie es im Mietkonto im Reiter „Kontoauszug einlesen“ in der Karte „Konten“ wieder um.`)
+      return rental.filter((a) => mixed.has(a.id)).map((a) => `Das Konto „${a.name}“ gilt nach dem Einspielen als Mischkonto: Die Bestätigung „nur für die Vermietung“ bringt ein Backup nicht mit. Führen Sie es nur für die Vermietung, stellen Sie es im Mietkonto im Reiter „Kontoauszug“ in der Karte „Konten“ wieder um.`)
     })
   } catch (err) {
     return [`Die Zustimmungen ließen sich nach dem Einspielen nicht angleichen: ${messageOf(err)}`]

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Arbeiten der Seite „Ausstattung & Wartung“ (#801, PR 5): „Arbeit eintragen“ und „Dokument ablegen“ an Gerät und
+// Arbeiten der Seite „Ausstattung & Wartung“ (#801, PR 5): „Arbeit anlegen“ und „Dokument ablegen“ an Gerät und
 // Prüfung (E27), die Liste „Erledigt & Schäden“ mit dem Fenster zum Bearbeiten (gesehener Stand mit). Die Auswahlfelder
 // zeigen den gespeicherten Wert. „Kosten je Wohnung“ steht im Kostenvergleich (Uebersicht.test.tsx).
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -61,11 +61,11 @@ const selectsShowStored = (drawer: HTMLElement) => {
   for (const s of within(drawer).getAllByRole('combobox') as HTMLSelectElement[]) expect(s.selectedOptions[0]?.value).toBe(s.value)
 }
 
-test('„Arbeit eintragen“ an der Gerätezeile: Ort vorbelegt, gespeichert wird über /api/works', async () => {
+test('„Arbeit anlegen“ an der Gerätezeile: Ort vorbelegt, gespeichert wird über /api/works', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
   fireEvent.click(await screen.findByRole('tab', { name: 'Geräte' }))
-  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Gastherme' }), 'Arbeit eintragen')
-  const drawer = await screen.findByRole('dialog', { name: 'Arbeit eintragen' })
+  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Gastherme' }), 'Arbeit anlegen')
+  const drawer = await screen.findByRole('dialog', { name: 'Arbeit anlegen' })
   expect((within(drawer).getByLabelText(/^Wo/) as HTMLSelectElement).value).toBe('equipment:th')
   fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'repair' } })
   fireEvent.change(within(drawer).getByLabelText(/^Am/), { target: { value: '2026-11-30' } })
@@ -78,11 +78,11 @@ test('„Arbeit eintragen“ an der Gerätezeile: Ort vorbelegt, gespeichert wir
   expect(post?.body).toMatchObject({ kind: 'repair', doneOn: '2026-11-30', equipmentId: 'th', dutyKey: null, costItemIds: ['c1'] })
 })
 
-test('„Arbeit eintragen“ an einer Prüfung: Gerät, Art und Pflicht vorbelegt und sichtbar', async () => {
+test('„Arbeit anlegen“ an einer Prüfung: Gerät, Art und Pflicht vorbelegt und sichtbar', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
   fireEvent.click(await screen.findByRole('tab', { name: 'Anstehend' }))
-  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Wartung der Heizung, Gastherme, EG' }), 'Arbeit eintragen')
-  const drawer = await screen.findByRole('dialog', { name: 'Arbeit eintragen' })
+  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Wartung der Heizung, Gastherme, EG' }), 'Arbeit anlegen')
+  const drawer = await screen.findByRole('dialog', { name: 'Arbeit anlegen' })
   expect((within(drawer).getByLabelText(/^Art/) as HTMLSelectElement).value).toBe('inspection')
   expect((within(drawer).getByLabelText(/^Erledigt die Prüfung/) as HTMLSelectElement).value).toBe('heating.maintenance')
   selectsShowStored(drawer)
@@ -91,8 +91,8 @@ test('„Arbeit eintragen“ an einer Prüfung: Gerät, Art und Pflicht vorbeleg
 test('Wechselt die Art auf Reparatur, verschwindet die Pflicht aus Fenster und Rumpf', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
   fireEvent.click(await screen.findByRole('tab', { name: 'Anstehend' }))
-  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Wartung der Heizung, Gastherme, EG' }), 'Arbeit eintragen')
-  const drawer = await screen.findByRole('dialog', { name: 'Arbeit eintragen' })
+  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Wartung der Heizung, Gastherme, EG' }), 'Arbeit anlegen')
+  const drawer = await screen.findByRole('dialog', { name: 'Arbeit anlegen' })
   fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'repair' } })
   expect(within(drawer).queryByLabelText(/^Erledigt die Prüfung/)).toBeNull()
   fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'inspection' } })
@@ -103,8 +103,8 @@ test('Wechselt die Art auf Reparatur, verschwindet die Pflicht aus Fenster und R
 test('Erneuerung an einem Gerät weist auf „Erneuern“ in der Ausstattung hin, an der Wohnung nicht', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
   fireEvent.click(await screen.findByRole('tab', { name: 'Anstehend' }))
-  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Wartung der Heizung, Gastherme, EG' }), 'Arbeit eintragen')
-  const drawer = await screen.findByRole('dialog', { name: 'Arbeit eintragen' })
+  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Wartung der Heizung, Gastherme, EG' }), 'Arbeit anlegen')
+  const drawer = await screen.findByRole('dialog', { name: 'Arbeit anlegen' })
   expect(within(drawer).queryByText(/„Erneuern“/)).toBeNull()
   fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'renewal' } })
   expect(within(drawer).getByText(/„Erneuern“/)).toBeTruthy()

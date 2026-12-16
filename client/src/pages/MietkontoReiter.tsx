@@ -17,7 +17,7 @@ import Kontoauszug, { BankSubtitle } from './Kontoauszug'
 // Häuser, die Kautionen gelten dem Objekt oder allen. Die Knöpfe stellt der Reiter über `TabActions` in den Kopf.
 const TAB_DEFS: readonly TabDef<MietkontoTab>[] = [
   { id: 'zahlungen', label: 'Zahlungen' },
-  { id: 'kontoauszug', label: 'Kontoauszug einlesen' },
+  { id: 'kontoauszug', label: 'Kontoauszug' },
   { id: 'kautionen', label: 'Kautionen' },
 ]
 const DEPOSIT_SUBTITLE = 'Alle Kautionen mit Ein- und Auszahlungen und dem Stand heute.'

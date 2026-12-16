@@ -75,11 +75,11 @@ function GroupDetails({ group, newest, onRevert }: {
       {actions.length > 0 && (
         <div className="row">
           {actions.length === 1 ? (
-            <button className="btn ghost danger-ghost ml-auto" disabled={busy} onClick={() => void start('including')}>Rückgängig …</button>
+            <button className="btn small ghost danger-ghost ml-auto" disabled={busy} onClick={() => void start('including')}>Rückgängig …</button>
           ) : (
             <>
               <button className="btn ghost danger-ghost ml-auto" disabled={busy} onClick={() => void start('including')}>Diese und alle späteren Änderungen zurücknehmen …</button>
-              <button className="btn ghost danger-ghost" disabled={busy} onClick={() => void start('after')}>Nur die späteren Änderungen zurücknehmen …</button>
+              <button className="btn small ghost danger-ghost" disabled={busy} onClick={() => void start('after')}>Nur die späteren Änderungen zurücknehmen …</button>
             </>
           )}
         </div>
@@ -145,7 +145,7 @@ function SnapshotRow({ point, onReturn }: { point: SnapshotPoint, onReturn: (poi
           <span className="muted">·</span> <span className="muted">{fileSize(point.size)}</span>
         </span>
         {/* Welcher Stand, sagt die Zeile (für Vorleser über aria-describedby). */}
-        <button className="btn ghost danger-ghost ml-auto" disabled={busy} aria-describedby={id} onClick={() => void start()}>
+        <button className="btn small ghost danger-ghost ml-auto" disabled={busy} aria-describedby={id} onClick={() => void start()}>
           Zu diesem Stand zurückkehren …
         </button>
       </div>

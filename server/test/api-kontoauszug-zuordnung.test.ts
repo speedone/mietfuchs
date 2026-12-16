@@ -229,7 +229,7 @@ test('Zuordnen: eine verknüpfte Zahlung ändert weder Betrag noch Datum noch Mi
   await book(s, asSuggested(await transactions(s)))
   const [p] = await payments(s)
   assert.ok(p)
-  const refusal = 'Diese Zahlung ist einem Kontoumsatz über 850,00 € zugeordnet. Lösen Sie zuerst die Zuordnung im Mietkonto im Reiter „Kontoauszug einlesen“.'
+  const refusal = 'Diese Zahlung ist einem Kontoumsatz über 850,00 € zugeordnet. Lösen Sie zuerst die Zuordnung im Mietkonto im Reiter „Kontoauszug“.'
   for (const change of [{ amountCents: 70000 }, { amountCents: 90000 }, { date: '2025-06-20' }, { tenancyId: other.id }]) {
     const refused = await json(s, 'PUT', `/api/payments/${p.id}`, { ...p, ...change })
     assert.equal(refused.status, 409, JSON.stringify(change))
@@ -803,8 +803,8 @@ test('#763: die Antwort beim Einlesen bleibt als Vorschlag erhalten, auch ohne �
 }))
 
 // Durchsicht M1 (#763): Der Mieter zahlt 50 € mit dem verlangten Verwendungszweck für die Abrechnung 2025; offen sind 2024
-// noch 100 € und 2025 genau 50 €. Die Zahlung tilgt 2025 (§ 366 Abs. 1 BGB), über den Kontoauszug wie über „Zahlung erfassen“.
-test('#763 M1: eine für 2025 bestimmte Zahlung tilgt 2025 und nicht die ältere 2024, Kontoauszug und Zahlung erfassen', () => withEnv({ NKA_TEST_TODAY: '2026-04-15' }, async (s) => {
+// noch 100 € und 2025 genau 50 €. Die Zahlung tilgt 2025 (§ 366 Abs. 1 BGB), über den Kontoauszug wie über „Zahlung anlegen“.
+test('#763 M1: eine für 2025 bestimmte Zahlung tilgt 2025 und nicht die ältere 2024, Kontoauszug und Zahlung anlegen', () => withEnv({ NKA_TEST_TODAY: '2026-04-15' }, async (s) => {
   const t = await tenancy(s, 'EG', TENANT, { start: '2024-01-01', prepayments: [{ from: '2024-01', monthlyCents: 15000 }], baseRents: [{ from: '2024-01', monthlyCents: 70000 }] })
   await payRent(s, t.id, '2024-01', '2026-04')
   // 1.800 € Vorauszahlung im Jahr: 1.900 € ergeben 100 € Nachzahlung, 1.850 € 50 €.
@@ -822,7 +822,7 @@ test('#763 M1: eine für 2025 bestimmte Zahlung tilgt 2025 und nicht die ältere
   assert.deepEqual(await openOf(), { 'Abrechnung 2024': 10000, 'Abrechnung 2025': 0 }, 'gebucht wie vorgeschlagen: 2025 beglichen, 2024 unverändert')
   assert.deepEqual((await payments(s)).filter((p) => p.kind === 'settlement').map((p) => p.designatedSettlement), [d2025])
 
-  // „Zahlung erfassen“ in der Zeile 2024 schickt die Bestimmung mit.
+  // „Zahlung anlegen“ in der Zeile 2024 schickt die Bestimmung mit.
   const d2024 = (await claims()).find((c) => c.label === 'Abrechnung 2024')?.designation ?? assert.fail('Posten 2024 fehlt')
   await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: t.id, date: '2026-04-01', amountCents: 4000, kind: 'settlement', designatedSettlement: d2024 }) })
   assert.deepEqual(await openOf(), { 'Abrechnung 2024': 6000, 'Abrechnung 2025': 0 })

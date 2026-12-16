@@ -121,7 +121,7 @@ export async function removeBankAccount(db: Database, id: string): Promise<void>
 
 const INSERTION_ORDER = sql`rowid`
 
-// Gemerkte Zahler für die Karte im Mietkonto im Reiter „Kontoauszug einlesen“, je Mietverhältnis in der Reihenfolge des Merkens.
+// Gemerkte Zahler für die Karte im Mietkonto im Reiter „Kontoauszug“, je Mietverhältnis in der Reihenfolge des Merkens.
 export async function readTenancyPayers(db: Executor): Promise<BankPayerView[]> {
   const rows = await db.select().from(tenancyPayers).orderBy(INSERTION_ORDER)
   return rows.map((p) => ({ id: p.id, tenancyId: p.tenancyId, iban: normalizeIban(p.iban), name: p.name }))

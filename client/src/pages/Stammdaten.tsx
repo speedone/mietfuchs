@@ -912,17 +912,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
         {/* #765, Punkt 6: Bearbeiten bleibt als Knopf, die seltenen Aktionen stehen im Menü „Mehr“ (tenancyActions.ts) */}
         <div className="cell-actions">
         <span className="nowrap">
-        <button
-          className="icon-btn"
-          data-tenancy-edit
-          title="Bearbeiten"
+        <button className="btn small secondary" data-tenancy-edit
           aria-label="Mietverhältnis bearbeiten"
           onClick={() => {
             tenErrors.clear()
             setTenForm(tenancyToForm(t))
           }}
         >
-          ✎
+          ✎ Bearbeiten
         </button>
         <ActionMenu context={`${t.tenantName} (${units.find((u) => u.id === t.unitId)?.name ?? '-'})`} items={tenancyActions(t, todayIso())} onSelect={(id) => {
           // Der Mieterwechsel wartet auf die Heizanlagen (#758, `plantsReady`), wie vorher sein Knopf
@@ -974,8 +971,6 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
             {tab === 'wohnungen' && <button ref={newUnitButton} className="btn" onClick={newUnit}>+ Wohnung anlegen</button>}
             {tab === 'mietverhaeltnisse' && (
               <>
-                {/* Ein gesperrter Knopf nennt seinen Grund (#346, Schritt 10, M14). */}
-                {units.length === 0 && <span id="tenancy-needs-unit" className="muted">Legen Sie zuerst eine Wohnung an.</span>}
                 <button ref={newTenancyButton} className="btn" onClick={newTenancy} disabled={units.length === 0}
                   aria-describedby={units.length === 0 ? 'tenancy-needs-unit' : undefined}>
                   + Mietverhältnis anlegen
@@ -984,6 +979,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
                   aria-describedby={units.length === 0 ? 'tenancy-needs-unit' : undefined}>
                   Mietverhältnisse einlesen
                 </button>
+                {/* Ein gesperrter Knopf nennt seinen Grund, hinter den Knöpfen wie im Mietkonto (#991) */}
+                {units.length === 0 && <span id="tenancy-needs-unit" className="muted">Legen Sie zuerst eine Wohnung an.</span>}
               </>
             )}
             <div ref={setHeadSlot} className="contents" />
@@ -1001,7 +998,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
 
       <TabPanel idPrefix="stammdaten" id="wohnungen" value={tab}>
       <Card title="Wohnungen" {...jumpAt('units')}>
-        {units.length === 0 && <div className="empty">{emptyUnitsText(property?.kind ?? 'mfh')}</div>}
+        {units.length === 0 && <div className="empty">{emptyUnitsText(property?.kind ?? 'mfh')} Oben rechts mit „+ Wohnung anlegen“.</div>}
         {units.length > 0 && (
           <Table className="stacked">
             <thead>
@@ -1052,7 +1049,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
                   </td>
                   <td className="actions no-print">
                     <span className="nowrap">
-                    <button className="icon-btn" data-unit-edit={u.id} title="Bearbeiten" aria-label={`${unitWordAt(units, u, localToday()).noun} bearbeiten`} onClick={() => { unitErrors.clear(); setUnitForm(unitToForm(u)) }}>✎</button>
+                    <button className="btn small secondary" data-unit-edit={u.id} aria-label={`${unitWordAt(units, u, localToday()).noun} bearbeiten`} onClick={() => { unitErrors.clear(); setUnitForm(unitToForm(u)) }}>✎ Bearbeiten</button>
                     {/* #991 Schritt 3: wie die Mietverhältnisse ✎ und „Mehr“; Seltenes und Zerstörendes steht im Menü */}
                     <ActionMenu context={u.name} items={[{ id: 'delete', label: `${unitWordAt(units, u, localToday()).noun} löschen …`, reason: null, danger: true }]}
                       onSelect={() => void deleteUnit(u)} />
@@ -1095,7 +1092,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
         {staleAfterChange && (
           <div role="status"><NoticeBox level="warning" action="Der Mieterwechsel ist gespeichert; die Ansicht ließ sich nicht neu laden, bitte Seite neu laden." /></div>
         )}
-        {tenancies.length === 0 && <div className="empty">Noch keine Mietverhältnisse angelegt.</div>}
+        {tenancies.length === 0 && <div className="empty">{units.length === 0 ? 'Noch keine Mietverhältnisse angelegt. Legen Sie zuerst im Reiter „Wohnungen“ eine Wohnung an.' : 'Noch keine Mietverhältnisse angelegt. Oben rechts mit „+ Mietverhältnis anlegen“ oder „Mietverhältnisse einlesen“.'}</div>}
         {tenancies.length > 0 && (
           // Die Tabelle muss in ihre Karte passen (#180): Bei 1.280 px war sie 1.234 px breit in einer
           // Karte von 953 px, und Mieterwechsel, ✎ und 🗑 lagen nur durch Scrollen im Bild. Deshalb

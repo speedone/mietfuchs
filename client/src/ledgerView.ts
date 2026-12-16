@@ -145,7 +145,7 @@ export function bookingDate(year: number, mo: RentMonth, today: Date): string {
   return mo.status !== 'notDue' ? `${month}-01` : now
 }
 
-// Das Datum, mit dem „+ Zahlung erfassen“ vorbelegt (#142). Im laufenden Jahr heute. Ist ein
+// Das Datum, mit dem „+ Zahlung anlegen“ vorbelegt (#142). Im laufenden Jahr heute. Ist ein
 // früheres Jahr gewählt, der 31.12. dieses Jahres: Wer dort nachträgt, meint eine Zahlung dieses
 // Jahres, und mit dem heutigen Datum stünde sie unbemerkt im falschen (für die Steuer zählt das
 // Jahr des Zuflusses). Ein späteres Jahr beginnt mit dem 1. Januar. Örtlich, wie bookingDate.

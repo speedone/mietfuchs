@@ -106,7 +106,7 @@ test('Zähler: die Ablehnung einer Ablesung ist zu sehen', async () => {
 
 test('Mietkonto: die Ablehnung einer Zahlung steht im Dialog', async () => {
   shell(<Mietkonto />)
-  const add = await screen.findByRole('button', { name: /Zahlung anlegen/i })
+  const add = await screen.findByRole('button', { name: '+ Zahlung anlegen' })
   await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(add)
   fireEvent.change(screen.getByLabelText(/^Betrag/i), { target: { value: '11,11' } })
@@ -212,7 +212,7 @@ test('Zähler: ein Löschfehler oben erscheint nicht im danach geöffneten Formu
 
 test('Mietkonto: ein Fehler im Formular steht nach „Abbrechen“ nicht oben auf der Seite', async () => {
   shell(<Mietkonto />)
-  const add = await screen.findByRole('button', { name: /Zahlung anlegen/i })
+  const add = await screen.findByRole('button', { name: '+ Zahlung anlegen' })
   await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(add)
   fireEvent.change(screen.getByLabelText(/^Betrag/i), { target: { value: '11,11' } })
@@ -245,7 +245,7 @@ test('Stammdaten: ein leeres Mietverhältnis nennt Mieter und Einzug je am Feld 
 
 test('Mietkonto: eine leere Zahlung nennt jedes fehlende Feld, nicht einen Sammelsatz', async () => {
   shell(<Mietkonto />)
-  const add = await screen.findByRole('button', { name: /Zahlung anlegen/i })
+  const add = await screen.findByRole('button', { name: '+ Zahlung anlegen' })
   await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(add)
   fireEvent.change(screen.getByLabelText('Datum'), { target: { value: '' } })

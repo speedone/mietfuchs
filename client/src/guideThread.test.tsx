@@ -144,7 +144,7 @@ test('mit offenem Formular fragt der Sprung aus der Leiste; Abbrechen bleibt, Ve
   // „Pauschale oder Inklusivmiete“: Schritt 5 liegt im Mietkonto
   const guide = await openGuide('flatRate')
   fireEvent.click(within(guide).getByRole('button', { name: 'Zu Mietkonto · Zahlungen →' }))
-  const add = await screen.findByRole('button', { name: /Zahlung anlegen/ }, { timeout: 5000 })
+  const add = await screen.findByRole('button', { name: '+ Zahlung anlegen' }, { timeout: 5000 })
   await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(add)
   fireEvent.change(screen.getByLabelText(/^Betrag/), { target: { value: '11,11' } })

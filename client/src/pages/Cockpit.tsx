@@ -401,10 +401,9 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
       </LoadGate>
 
       {bankLine && (
-        <Card title="Kontoauszug">
-          <p>{bankLine}{' '}
-            <button type="button" className="btn small secondary" onClick={() => onNavigate('mietkonto:kontoauszug')}>Zum Kontoauszug</button>
-          </p>
+        <Card title="Kontoauszug"
+          aside={<button type="button" className="btn small secondary" onClick={() => onNavigate('mietkonto:kontoauszug')}>Zum Kontoauszug</button>}>
+          <p>{bankLine}</p>
         </Card>
       )}
 

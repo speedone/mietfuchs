@@ -71,7 +71,7 @@ test('Wohnung: Doppelklick auf „Anlegen“ legt genau eine an', async () => {
 
 test('Zahlung: Doppelklick auf „Speichern“ legt genau eine an', async () => {
   shell(<Mietkonto />)
-  const add = await screen.findByRole('button', { name: /Zahlung anlegen/ }, SLOW)
+  const add = await screen.findByRole('button', { name: '+ Zahlung anlegen' }, SLOW)
   await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false), SLOW)
   fireEvent.click(add)
   const box = screen.getByRole('dialog')

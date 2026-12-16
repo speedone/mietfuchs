@@ -33,7 +33,7 @@ describe('Arbeit: Formular', () => {
     }
   })
 
-  it('ein neues Formular übernimmt die Zeile, an der „Arbeit eintragen“ gewählt wurde', () => {
+  it('ein neues Formular übernimmt die Zeile, an der „Arbeit anlegen“ gewählt wurde', () => {
     expect(workFormOf(null, '2026-12-05', { place: 'equipment:e1', dutyKey: 'heating.maintenance' })).toMatchObject({
       kind: 'inspection', doneOn: '2026-12-05', place: 'equipment:e1', dutyKey: 'heating.maintenance',
     })

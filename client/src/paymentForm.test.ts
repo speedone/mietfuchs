@@ -9,7 +9,7 @@ const tenancies = [
 ]
 const unitName = (id: string) => (id === 'u1' ? 'EG' : '-')
 
-describe('Zahlung erfassen: die Art (#280)', () => {
+describe('Zahlung anlegen: die Art (#280)', () => {
   test('Voreinstellung ist Miete, und jede Art steht in der Auswahl', () => {
     const form = emptyPaymentForm('t1', '2025-06-15')
     expect(form.kind).toBe('rent')
@@ -159,7 +159,7 @@ describe('Zahlung berichtigen: Datum, Betrag, Notiz (#764)', () => {
   test('die Sperre nennt den Weg mit dem Wortlaut des Knopfs', () => {
     expect(paymentEditNotes({ fromBank: true })).toEqual([PAYMENT_TENANCY_FIXED_HINT, PAYMENT_BANK_LOCK_HINT])
     expect(PAYMENT_BANK_LOCK_HINT).toContain('„Lösen …“')
-    expect(PAYMENT_BANK_LOCK_HINT).toContain('Reiter „Kontoauszug einlesen“')
+    expect(PAYMENT_BANK_LOCK_HINT).toContain('Reiter „Kontoauszug“')
     expect(paymentEditNotes({})).toEqual([PAYMENT_TENANCY_FIXED_HINT])
   })
 })
@@ -194,7 +194,7 @@ describe('Zahlung berichtigen: Art, Monat, Jahr, Hinweise (#764, Nacharbeit)', (
     expect(editSavedText({}, 2025)).toBe('Zahlung gespeichert.')
   })
 
-  test('der Hinweis zur Sperre nennt den Weg mit den Beschriftungen des Reiters „Kontoauszug einlesen“', () => {
+  test('der Hinweis zur Sperre nennt den Weg mit den Beschriftungen des Reiters „Kontoauszug“', () => {
     expect(PAYMENT_BANK_LOCK_HINT).toContain('„Lösen …“')
     expect(PAYMENT_BANK_LOCK_HINT).toContain('„Lösen und Zahlung löschen“')
     expect(PAYMENT_BANK_LOCK_HINT).toContain('bei Bedarf aufgeteilt')

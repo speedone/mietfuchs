@@ -122,12 +122,12 @@ test('Zuordnen statt Buchen: die Rückfrage nennt, woher die Vorschläge kommen 
 })
 
 test('Kontoauszug (#188): die Ablehnung des Servers wird erkannt, andere Fehler nicht', () => {
-  expect(isBankFileError('Das ist ein Kontoauszug. Kontoauszüge lesen Sie im Mietkonto im Reiter „Kontoauszug einlesen“ ein.')).toBe(true)
+  expect(isBankFileError('Das ist ein Kontoauszug. Kontoauszüge lesen Sie im Mietkonto im Reiter „Kontoauszug“ ein.')).toBe(true)
   expect(isBankFileError('Die Datei ist zu groß.')).toBe(false)
   expect(isBankFileError(undefined)).toBe(false)
 })
 
-test('Durchsicht Teil 3, W5: übergangene Dateien eines Kontoauszugs bekommen den Satz zum Reiter „Kontoauszug einlesen“', () => {
+test('Durchsicht Teil 3, W5: übergangene Dateien eines Kontoauszugs bekommen den Satz zum Reiter „Kontoauszug“', () => {
   const file = (name: string, type = '') => new File(['x'], name, { type })
   expect(skippedText([file('rechnung.pdf', 'application/pdf'), file('auszuege.zip', 'application/zip')])).toBe(BANK_FILE_TEXT)
   expect(skippedText([file('umsaetze.sta')])).toBe(BANK_FILE_TEXT)

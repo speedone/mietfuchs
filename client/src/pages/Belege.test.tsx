@@ -1321,7 +1321,7 @@ test('Ohne Position: „Von Hand erfassen“ an jedem Beleg, ohne KI als erster 
   )
   const manual = await screen.findByRole('button', { name: 'lose.pdf von Hand erfassen' })
   await screen.findByText(/Ohne KI-Auswertung/)
-  expect(manual.className).toBe('btn')
+  expect(manual.className).toBe('btn secondary') // #991: Primärknopf der Seite steht oben rechts; zuerst steht es weiterhin
   expect(screen.getByRole('button', { name: 'lose.pdf per KI auswerten' }).className).toBe('btn secondary')
   fireEvent.click(manual)
   expect(onNewCostItem).toHaveBeenCalledWith(expect.objectContaining({ file: '4_lose.pdf', originalName: 'lose.pdf', mimeType: 'application/pdf' }))
@@ -1510,4 +1510,14 @@ test('Eingang: „Dateien auswählen“ steht oben rechts und öffnet die Auswah
   const click = vi.spyOn(input, 'click')
   fireEvent.click(document.querySelector('.page-head-actions button') as HTMLElement)
   expect(click).toHaveBeenCalled()
+})
+
+// Durchsicht der Einheitlichkeit (#991): „Ordner einlesen …“ liest ein wie „Dateien auswählen“ und steht deshalb daneben
+// oben rechts, einmal; der Haken „Ordner übernehmen“ bleibt an der Ablage.
+test('Eingang: „Ordner einlesen …“ steht oben rechts hinter „Dateien auswählen“, nur dort', async () => {
+  renderPage('eingang')
+  await waitFor(() => expect([...document.querySelectorAll('.page-head-actions button')].map((b) => `${b.className.includes('secondary') ? 'S' : 'P'} ${b.textContent}`))
+    .toEqual(['P Dateien auswählen', 'S Ordner einlesen …']))
+  expect(screen.getAllByRole('button', { name: 'Ordner einlesen …' })).toHaveLength(1)
+  expect(screen.getByLabelText(/Ordner übernehmen/)).toBeTruthy()
 })

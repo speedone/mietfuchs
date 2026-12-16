@@ -347,15 +347,19 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
               </button>
             )}
             {/* #608: offene Monate in einem Schritt, mit Vorschau; Teilzahlungen bleiben bei „+ Zahlung anlegen“. */}
-            <button
-              className="btn secondary"
-              disabled={!ledger || !fits || markPaidBlocked !== null}
-              aria-describedby={markPaidBlocked !== null ? 'mark-paid-blocked' : undefined}
-              onClick={() => setMarkPaid(markPaidStart(year, new Date(), ledger?.rows ?? []))}
-            >
-              Monate als bezahlt erfassen …
-            </button>
-            {markPaidBlocked !== null && <span id="mark-paid-blocked" className="muted">{markPaidBlocked}</span>}
+            {tenancies.length > 0 && (
+              <>
+                <button
+                  className="btn secondary"
+                  disabled={!ledger || !fits || markPaidBlocked !== null}
+                  aria-describedby={markPaidBlocked !== null ? 'mark-paid-blocked' : undefined}
+                  onClick={() => setMarkPaid(markPaidStart(year, new Date(), ledger?.rows ?? []))}
+                >
+                  Monate als bezahlt erfassen …
+                </button>
+                {markPaidBlocked !== null && <span id="mark-paid-blocked" className="muted">{markPaidBlocked}</span>}
+              </>
+            )}
           </>
         } />
       {error && <NoticeBox level="error" action={error} />}
@@ -407,7 +411,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       {form && (
         <Drawer
           open
-          title="Zahlung erfassen"
+          title="Zahlung anlegen"
           onClose={() => { formErrors.clear(); setForm(null) }}
           onSubmit={() => void saving.run(savePayment)}
           busy={saving.busy}
@@ -625,8 +629,8 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                       <td data-label="Stand"><span className={`badge${v.badge.tone === 'red' ? ' red' : v.badge.tone === 'green' ? ' green' : ''}`}>{v.badge.text}</span></td>
                       <td data-label={form || remindable(c) ? 'Aktionen' : undefined}>
                         <div className="flex gap-2 flex-wrap">
-                          {form && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => { formErrors.clear(); setForm(form) }}>Zahlung erfassen<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
-                          {remindable(c) && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => setReminder(c)}>Zahlungserinnerung …<span className="sr-only">{` an ${c.tenantName}`}</span></button>}
+                          {form && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => { formErrors.clear(); setForm(form) }}>Zahlung anlegen<span className="sr-only">{` für ${c.tenantName}, ${c.label}`}</span></button>}
+                          {remindable(c) && <button type="button" className="btn small secondary" disabled={!fits} onClick={() => setReminder(c)}>Zahlungserinnerung drucken …<span className="sr-only">{` an ${c.tenantName}`}</span></button>}
                         </div>
                       </td>
                     </tr>
@@ -770,7 +774,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                           onClick={() => bookMonth(r.tenancyId, mo)}
                         >
                           {content}
-                          <span className="sr-only">{`: gezahlt ${fmtEuro(mo.paidCents)}${mo.status === 'notDue' ? ', zählt noch nicht als Rückstand' : ''}${parts ? `, ${parts}` : ''}${via ? `, ${via}` : ''}${dueText ? `, ${dueText}` : ''}, Zahlung erfassen`}</span>
+                          <span className="sr-only">{`: gezahlt ${fmtEuro(mo.paidCents)}${mo.status === 'notDue' ? ', zählt noch nicht als Rückstand' : ''}${parts ? `, ${parts}` : ''}${via ? `, ${via}` : ''}${dueText ? `, ${dueText}` : ''}, Zahlung anlegen`}</span>
                         </button>
                       )
                     }
@@ -1046,8 +1050,8 @@ function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, 
       </td>
       <td className="actions no-print">
         {/* Eine Zahlung aus der Kaution ändert die Kautionsbuchung (Betrag und Datum), nicht diese Zeile. */}
-        {!p.fromDeposit && <button className="icon-btn" title="Bearbeiten" aria-label={`${what} bearbeiten`} onClick={() => onEdit(p, value, draft.discard)}>✎</button>}
-        <button className="icon-btn danger" title="Löschen" aria-label="Zahlung löschen" onClick={() => onDelete(p)}>🗑</button>
+        {!p.fromDeposit && <button className="btn small secondary" aria-label={`${what} bearbeiten`} onClick={() => onEdit(p, value, draft.discard)}>✎ Bearbeiten</button>}
+        <button className="btn small ghost danger-ghost" aria-label="Zahlung löschen" onClick={() => onDelete(p)}>Löschen …</button>
       </td>
     </tr>
   )

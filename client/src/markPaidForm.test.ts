@@ -82,7 +82,7 @@ describe('Monate als bezahlt erfassen (#608): Formularlogik', () => {
     expect(withPaidLater(withPaidLater(start, true), false)).toStrictEqual(start)
     expect(markPaidRequest(withPaidLater({ tenancyId: 't1', through: '2024-06' }, true), ROWS, 2024, heute)).toEqual({ body: { tenancyIds: ['t1'], through: '2024-06', includePaidLater: true } })
     expect(markPaidRequest({ tenancyId: 't1', through: '2024-06' }, ROWS, 2024, heute)).toStrictEqual({ body: { tenancyIds: ['t1'], through: '2024-06' } })
-    expect(paidLaterLabel(6)).toBe('Auch Monate vor der ersten erfassten Zahlung erfassen, damals bar oder anders bezahlt (6)')
+    expect(paidLaterLabel(6)).toBe('Auch Monate vor der ersten erfassten Zahlung anlegen, damals bar oder anders bezahlt (6)')
     expect(PAID_LATER_EXPLAIN).toBe('Diese Monate haben spätere Überweisungen ohne Monat im Verwendungszweck getilgt (§ 366 BGB). Nur richtig, wenn die Miete damals bezahlt wurde, bar oder anders als über das erfasste Konto; die späteren Zahlungen gelten danach den späteren Monaten.')
     expect(emptyPlanText('2024-06', 0)).toBe('Bis Juni 2024 ist nichts offen.')
     expect(emptyPlanText('2024-06', 1)).toBe('Bis Juni 2024 ist nichts offen. Vor der ersten erfassten Zahlung liegt ein Monat, den spätere Überweisungen getilgt haben (§ 366 BGB); wurde die Miete damals bezahlt und nur nicht erfasst, setzen Sie unten das Häkchen.')

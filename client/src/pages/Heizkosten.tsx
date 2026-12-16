@@ -211,7 +211,8 @@ export default function Heizkosten({ units, tenancies, onTenanciesChanged, onOpe
   )
   // Das Blatt der CO₂-Angaben zum Weitergeben (Heizung PR 17, #210), sobald es Rechnungen gibt.
   const sheetCard = (plant: HeatingPlant, v: HeatingPeriodView) => asksCo2Facts(plant) && hasSheet(data?.deliveries[plant.id] ?? [], v) && (
-    <Card title="CO₂-Angaben für den Messdienst" level={3} className="no-print">
+    <Card title="CO₂-Angaben für den Messdienst" level={3} className="no-print"
+      aside={<button className="btn small secondary" type="button" onClick={() => void openSheet(plant.id, String(v.period))}>Blatt „CO₂-Angaben für den Messdienst“ öffnen</button>}>
       <p className="muted">
         Ein Blatt mit den CO₂-Angaben dieser Heizperiode zum Ausdrucken oder Weitergeben.{' '}
         <InfoTip label="Was steht auf dem Blatt?">
@@ -219,9 +220,6 @@ export default function Heizkosten({ units, tenancies, onTenanciesChanged, onOpe
           die Gemeinschaft oder Ihr Steuerbüro.
         </InfoTip>
       </p>
-      <div className="row">
-        <button className="btn secondary" type="button" onClick={() => void openSheet(plant.id, String(v.period))}>Blatt „CO₂-Angaben für den Messdienst“ öffnen</button>
-      </div>
     </Card>
   )
   // Ausnahme, Vereinbarung und monatliche Information je Heizperiode (Heizung PR 14). Für Etagenheizungen gilt die

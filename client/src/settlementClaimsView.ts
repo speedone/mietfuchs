@@ -109,7 +109,7 @@ export function claimView(c: SettlementClaim): ClaimView {
   }
 }
 
-// Das Formular „Zahlung erfassen“, vorbelegt mit dem offenen Rest: Art „Abrechnung“, ein Guthaben mit Minus (wie der Satz
+// Das Formular „Zahlung anlegen“, vorbelegt mit dem offenen Rest: Art „Abrechnung“, ein Guthaben mit Minus (wie der Satz
 // unter dem Betrag es verlangt), Notiz mit der Abrechnung. Ohne offenen Rest kein Formular. `date`: heute; ein Tag bis zum
 // Ende des Zeitraums zählte nicht für diese Abrechnung (settlementClaims.ts), deshalb dann der Tag danach.
 const dayAfter = (iso: string): string => {
@@ -157,7 +157,7 @@ export function cockpitClaimText(claims: SettlementClaims | null, period: Period
 // getrennte Heizkosten) und zahlt er nur die Differenz, sind es zwei Zahlungen der Art „Abrechnung“, je für ihre
 // Abrechnung. Je Mieter ein Satz mit den Beträgen aus den Posten; ohne beides keiner.
 // #790, fünfte Durchsicht S2: Beim Guthaben zählt nur, was auszuzahlen bleibt (`payoutCents`), wie in Abzeichen und
-// „Zahlung erfassen“; was sich mit dem Rückstand im Mietkonto ausgleicht, steht nicht noch einmal zur Verrechnung.
+// „Zahlung anlegen“; was sich mit dem Rückstand im Mietkonto ausgleicht, steht nicht noch einmal zur Verrechnung.
 const payoutCents = (c: SettlementClaim): number => (c.openCents < 0 ? c.openCents + (c.rentArrearsOffsetCents ?? 0) : c.openCents)
 export function offsetHints(claims: readonly SettlementClaim[]): string[] {
   const byTenancy = new Map<string, { claim: SettlementClaim; cents: number }[]>()

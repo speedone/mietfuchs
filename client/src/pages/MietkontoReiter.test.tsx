@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Mietkonto in Reitern (#991, Schritt 4): Zahlungen, Kontoauszug einlesen (vorher eine eigene Seite) und Kautionen
+// Mietkonto in Reitern (#991, Schritt 4): Zahlungen, Kontoauszug (vorher eine eigene Seite) und Kautionen
 // (vorher ein Fenster der Stammdaten). Die Knöpfe gehören dem Reiter, die Kontextzeile auch.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -43,7 +43,7 @@ const headActions = () => document.querySelector('.page-head-actions') as HTMLEl
 test('drei Reiter, Zahlungen zuerst; der Knopf „+ Zahlung anlegen“ steht im Seitenkopf', async () => {
   page()
   const tabs = await screen.findAllByRole('tab', {}, SLOW)
-  expect(tabs.map((t) => t.textContent)).toEqual(['Zahlungen', 'Kontoauszug einlesen', 'Kautionen'])
+  expect(tabs.map((t) => t.textContent)).toEqual(['Zahlungen', 'Kontoauszug', 'Kautionen'])
   expect(selected()).toBe('Zahlungen')
   expect(screen.getByRole('heading', { level: 1, name: 'Mietkonto' })).toBeTruthy()
   await waitFor(() => expect(headActions().textContent).toContain('+ Zahlung anlegen'), SLOW)
@@ -52,9 +52,9 @@ test('drei Reiter, Zahlungen zuerst; der Knopf „+ Zahlung anlegen“ steht im 
   expect(fetched.some((u) => u.startsWith('/api/deposit-entries'))).toBe(false)
 })
 
-test('Reiter „Kontoauszug einlesen“: eigene Knöpfe im Kopf, die Kontextzeile ohne Objekt', async () => {
+test('Reiter „Kontoauszug“: eigene Knöpfe im Kopf, die Kontextzeile ohne Objekt', async () => {
   page()
-  fireEvent.click(await screen.findByRole('tab', { name: 'Kontoauszug einlesen' }, SLOW))
+  fireEvent.click(await screen.findByRole('tab', { name: 'Kontoauszug' }, SLOW))
   await waitFor(() => expect(fetched.some((u) => u.startsWith('/api/bank'))).toBe(true), SLOW)
   expect(headActions().textContent).not.toContain('+ Zahlung anlegen')
   expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
@@ -80,7 +80,7 @@ test('ein Sprung auf ein Mietkonto öffnet den Reiter Zahlungen, auch aus einem 
 test('der gewählte Reiter gilt je Sitzung', async () => {
   sessionStorage.setItem(KEY, 'kontoauszug')
   page()
-  await waitFor(() => expect(selected()).toBe('Kontoauszug einlesen'), SLOW)
+  await waitFor(() => expect(selected()).toBe('Kontoauszug'), SLOW)
 })
 
 // Durchsicht Schritt 4, M1: Ein Reiter bleibt eingehängt; zurück in einem Reiter lädt er neu, sonst stünde nach dem
@@ -90,14 +90,14 @@ test('zurück in einem Reiter lädt er seine Daten neu (Zahlungen, Kontoauszug, 
   const count = (prefix: string) => fetched.filter((u) => u.startsWith(prefix)).length
   await waitFor(() => expect(count('/api/rentledger/')).toBeGreaterThan(0), SLOW)
   const tab = (name: string) => fireEvent.click(screen.getByRole('tab', { name }))
-  tab('Kontoauszug einlesen')
+  tab('Kontoauszug')
   await waitFor(() => expect(count('/api/bank')).toBeGreaterThan(0), SLOW)
   tab('Kautionen')
   await waitFor(() => expect(count('/api/deposit-entries')).toBeGreaterThan(0), SLOW)
   const ledger = count('/api/rentledger/'), bank = count('/api/bank'), deposits = count('/api/deposit-entries')
   tab('Zahlungen')
   await waitFor(() => expect(count('/api/rentledger/')).toBeGreaterThan(ledger), SLOW)
-  tab('Kontoauszug einlesen')
+  tab('Kontoauszug')
   await waitFor(() => expect(count('/api/bank')).toBeGreaterThan(bank), SLOW)
   tab('Kautionen')
   await waitFor(() => expect(count('/api/deposit-entries')).toBeGreaterThan(deposits), SLOW)

@@ -61,7 +61,7 @@ Im Programm für Windows und macOS öffnet das Menü *Mietfuchs → Datenordner 
 Lässt sich im Datenordner gerade nicht schreiben (Rechte geändert, Datenträger nur lesbar), entsteht das
 Backup über die Oberfläche trotzdem; den Zeitpunkt merkt sich Mietfuchs dann nur, bis es beendet wird.
 
-Eingelesene Kontoauszüge (Mietkonto, Reiter „Kontoauszug einlesen“) stehen in der Datenbank und kommen mit ins Backup:
+Eingelesene Kontoauszüge (Mietkonto, Reiter „Kontoauszug“) stehen in der Datenbank und kommen mit ins Backup:
 Konten, Importe, Tagessummen, die Umsätze der Vermietung, die Zuordnungen und gemerkte Zahler. Die Datei
 der Bank selbst speichert Mietfuchs nicht; bewahre sie selbst auf.
 

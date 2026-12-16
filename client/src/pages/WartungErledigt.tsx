@@ -104,7 +104,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
                       </button>
                       {' '}
                       <ActionMenu context={r.damage.title}
-                        items={[{ id: 'work' as const, label: 'Arbeit eintragen', reason: null }, { id: 'document' as const, label: 'Dokument ablegen', reason: null }]}
+                        items={[{ id: 'work' as const, label: 'Arbeit anlegen', reason: null }, { id: 'document' as const, label: 'Dokument ablegen', reason: null }]}
                         onSelect={(id: DamageAction) => (id === 'work' ? onDamageWork(r.damage) : onDamageDocument(r.damage))} />
                     </td>
                   </tr>

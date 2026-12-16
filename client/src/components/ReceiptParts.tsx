@@ -129,7 +129,7 @@ export function ReceiptItem({ card, renderThumb, jumped, place, hint, onDelete, 
         {hint && <div className="receipt-hint">⚠ {hint}</div>}
       </div>
       {onDelete && (
-        <button className="icon-btn danger" title="Löschen" aria-label={`Beleg ${receiptName(upload)} löschen`} onClick={onDelete}>🗑</button>
+        <button className="btn small ghost danger-ghost" aria-label={`Beleg ${receiptName(upload)} löschen`} onClick={onDelete}>Löschen …</button>
       )}
     </li>
   )
@@ -361,7 +361,7 @@ export function AmountCheckBox({ attach, properties, onOpenItem }: {
       {amountCheckMode(check.item, rules) === 'form' ? (
         <div className="row center">
           <span>{amountCheckFormReason(check.item, rules)}</span>
-          {onOpenItem && <button className="btn small" onClick={leave}>Position öffnen</button>}
+          {onOpenItem && <button className="btn small secondary" onClick={leave}>Position öffnen</button>}
           <button className="btn small ghost" onClick={() => setCheck(null)}>Schließen</button>
         </div>
       ) : (
@@ -378,7 +378,7 @@ export function AmountCheckBox({ attach, properties, onOpenItem }: {
       {check.problem && (
         <NoticeBox level="error">
           {check.problem}
-          {check.form && onOpenItem && <> <button className="btn small" onClick={leave}>Position öffnen</button></>}
+          {check.form && onOpenItem && <> <button className="btn small secondary" onClick={leave}>Position öffnen</button></>}
         </NoticeBox>
       )}
     </NoticeBox></div>

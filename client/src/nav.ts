@@ -33,7 +33,7 @@ export const NAV: NavGroup[] = [
       { id: 'zaehler', label: 'Zähler', icon: 'meter' },
       // Mit den Reitern Positionen und Vergleich zum Vorjahr (#991, Schritt 4, vorher die Seite „Kostenvergleich“).
       { id: 'kosten', label: 'Kosten', icon: 'receipt' },
-      // Mit den Reitern Zahlungen, Kontoauszug einlesen (#188, vorher eine eigene Seite) und Kautionen (#991, Schritt 4).
+      // Mit den Reitern Zahlungen, Kontoauszug (#188, vorher eine eigene Seite) und Kautionen (#991, Schritt 4).
       { id: 'mietkonto', label: 'Mietkonto', icon: 'wallet' },
     ],
   },
@@ -80,7 +80,7 @@ export const PAGE_VIEWS = {
   wartung: { anstehend: 'Anstehend', geraete: 'Geräte', erledigt: 'Erledigt & Schäden' },
   unterlagen: { ordner: 'Nach Kostenart' },
   // Mietkonto und Kosten in Reitern (#991, Schritt 4); vorher die Seiten „Kontoauszug“ und „Kostenvergleich“.
-  mietkonto: { zahlungen: 'Zahlungen', kontoauszug: 'Kontoauszug einlesen', kautionen: 'Kautionen' },
+  mietkonto: { zahlungen: 'Zahlungen', kontoauszug: 'Kontoauszug', kautionen: 'Kautionen' },
   kosten: { positionen: 'Positionen', vergleich: 'Vergleich zum Vorjahr' },
   // Die Stammdaten in Reitern (#991, Schritt 3)
   stammdaten: { objekt: 'Objekt', wohnungen: 'Wohnungen', mietverhaeltnisse: 'Mietverhältnisse', heizung: 'Heizung' },

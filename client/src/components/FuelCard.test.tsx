@@ -125,7 +125,7 @@ test('Heizöl (Heizung PR 8): Lieferdatum, Menge und Einheit statt Rechnungszeit
   expect(screen.getByText(/mit Lieferdatum und Menge/)).toBeTruthy()
   // Durchsicht von #237, M5: Der Betrag kommt aus der verknüpften Position, und die Karte sagt es.
   expect(screen.getByText(/Den Betrag nimmt Mietfuchs aus der verknüpften Kostenposition; ohne Verknüpfung geht die Bestandsrechnung nicht auf\./)).toBeTruthy()
-  fireEvent.click(screen.getByText('Ändern'))
+  fireEvent.click(screen.getByText('✎ Bearbeiten'))
   expect(screen.queryByLabelText('Rechnungszeitraum von')).toBeNull()
   // M4: Ein leeres Rechnungsdatum ist das Lieferdatum, und das Feld sagt es.
   expect(screen.getByLabelText('Rechnungsdatum (leer: Lieferdatum)')).toBeTruthy()
@@ -194,12 +194,12 @@ test('Contracting mit Wärmepumpe und Gasspitzenkessel: die Lieferung hat die CO
 // Heizung PR 18 (#215, Prüfung M11): Netzentgelte bei Gas, Biobrennstoff auch beim Vorrat, dort nur 0.
 test('Heizung nach § 43: Gas mit Netzentgelten und Biobrennstoff; ohne Merkmal keine Felder', () => {
   render(<FuelCard plant={{ id: 'hp', method: 'manual', energy: 'gas', gmodg43InstalledOn: '2027-03-01' }} view={view} deliveries={[gas]} onSaved={() => {}} />)
-  fireEvent.click(screen.getAllByText('Ändern')[0] ?? assert.fail())
+  fireEvent.click(screen.getAllByText('✎ Bearbeiten')[0] ?? assert.fail())
   expect(screen.getByLabelText(/Netzentgelte laut Rechnung/)).toBeTruthy()
   expect(screen.getByLabelText(/Biobrennstoff, Preisbestandteil nach § 3 Abs\. 1 Nr\. 6/)).toBeTruthy()
   cleanup()
   render(<FuelCard plant={{ id: 'hp', method: 'manual', energy: 'gas', gmodg43InstalledOn: null }} view={view} deliveries={[gas]} onSaved={() => {}} />)
-  fireEvent.click(screen.getAllByText('Ändern')[0] ?? assert.fail())
+  fireEvent.click(screen.getAllByText('✎ Bearbeiten')[0] ?? assert.fail())
   expect(screen.queryByLabelText(/Netzentgelte laut Rechnung/)).toBeNull()
   expect(screen.queryByLabelText(/Biobrennstoff/)).toBeNull()
 })
@@ -254,7 +254,7 @@ const choose = (file = new File(['x'], 'gas.jpg', { type: 'image/jpeg' })) =>
 
 test('Neue Auswahlfelder zeigen den gespeicherten Wert: Einheit der Menge und Bezug der kWh bei Gas (Prüfung M4)', () => {
   render(<FuelCard plant={{ id: 'hp', method: 'manual', energy: 'gas' }} view={view} deliveries={[{ ...gas, quantity: 2890, quantityUnit: 'm3', gasBasis: 'hs' }]} onSaved={() => {}} />)
-  fireEvent.click(screen.getByText('Ändern'))
+  fireEvent.click(screen.getByText('✎ Bearbeiten'))
   expect(auswahl('Einheit der Menge laut Rechnung').value).toBe('m3')
   expect(auswahl('Kilowattstunden der Rechnung berechnet nach').value).toBe('hs')
   expect((screen.getByLabelText('Emissionsfaktor laut Rechnung (kg CO₂ je kWh)') as HTMLInputElement).value).toBe('')
@@ -420,7 +420,7 @@ test('7a: eine mit der KI gelesene Rechnung ist schon beim Öffnen ein offenes F
 /** Öffnet das Formular einer neuen Lieferung bzw. das der Lieferung `label`; gibt den Bereich des Formulars zurück. */
 const openDelivery = async (label?: string): Promise<HTMLElement> => {
   if (label === undefined) fireEvent.click(screen.getByRole('button', { name: NEW_DELIVERY }))
-  else fireEvent.click(screen.getByRole('button', { name: `Lieferung „${label}“ ändern` }))
+  else fireEvent.click(screen.getByRole('button', { name: `Lieferung „${label}“ bearbeiten` }))
   return deliveryForm()
 }
 const NEW_DELIVERY = '+ Lieferung anlegen'
@@ -660,7 +660,7 @@ test('#690: scheitert das Speichern des Belegs, sagt ein Satz, dass nichts gespe
 // nennt gleich, was zu tun ist, und schickt nichts.
 test('Lieferung mit verknüpfter Position: kein „Entfernen?“, sondern der Grund, einmal, und nichts wird geschickt (#757)', async () => {
   render(<UIProvider><FuelCard plant={{ id: 'hp', method: 'manual' }} view={view} deliveries={[gas]} onSaved={() => {}} /></UIProvider>)
-  fireEvent.click(screen.getByRole('button', { name: 'Entfernen …' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Löschen …' }))
   const alert = await screen.findByRole('alert')
   expect(alert.textContent).toMatch(/An der Lieferung „Gas 2025\/2026“ hängt noch 1 Kostenposition/)
   expect(screen.queryByText(/ohne Abgrenzung/)).toBeNull()
@@ -673,7 +673,7 @@ test('Lehnt der Server das Entfernen ab, steht sein Satz genau einmal da (#757)'
   vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'Die Lieferung ist eingefroren.' }), { status: 409, headers: { 'content-type': 'application/json' } }))
   const ohne: HeatingPeriodView = { ...view, items: view.items.map((i) => ({ ...i, fuelDeliveryId: null })) }
   render(<UIProvider><FuelCard plant={{ id: 'hp', method: 'manual' }} view={ohne} deliveries={[gas]} onSaved={() => {}} /></UIProvider>)
-  fireEvent.click(screen.getByRole('button', { name: 'Entfernen …' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Löschen …' }))
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).not.toMatch(/ohne Abgrenzung/)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen' }))

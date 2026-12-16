@@ -951,7 +951,7 @@ export const GLOSSARY = {
       `Auf einem Mischkonto speichert Mietfuchs nur den Eingang der Mieterin einzeln; vom Einkauf weiß es nur, dass der Tag zwei Umsätze mit 850 € Eingang und 49,99 € Ausgang hatte.`,
       `Ist 850 € das Soll des Monats im Mietkonto, steht der Eingang grün da, und „Buchen“ legt die Zahlung am Buchungstag im Mietkonto an.`,
     ],
-    needed: 'Wenn Ihre Bank Kontoauszüge als Datei anbietet (meist beim Export der Umsätze oder beim Kontoauszug als camt oder MT940) und Sie die Mieteingänge nicht abtippen wollen. Kontoauszüge lesen Sie nur im Mietkonto im Reiter „Kontoauszug einlesen“ ein; der Eingang weist sie ab, damit Bankdaten nie an eine KI gehen.',
+    needed: 'Wenn Ihre Bank Kontoauszüge als Datei anbietet (meist beim Export der Umsätze oder beim Kontoauszug als camt oder MT940) und Sie die Mieteingänge nicht abtippen wollen. Kontoauszüge lesen Sie nur im Mietkonto im Reiter „Kontoauszug“ ein; der Eingang weist sie ab, damit Bankdaten nie an eine KI gehen.',
   },
   mixedAccount: {
     topic: 'operation',
@@ -979,7 +979,7 @@ export const GLOSSARY = {
     exampleMore: [
       `Überweist die Tochter später einmal etwas Privates, entfernen Sie das Konto in der Karte „Gemerkte Zahler“ mit „Entfernen …“; danach fragt das Einlesen wieder.`,
     ],
-    needed: 'Wenn jemand anderes als der Mieter selbst die Miete überweist, oder wenn am Mietverhältnis keine IBAN steht. Ein versehentlich gemerktes Konto nehmen Sie im Mietkonto im Reiter „Kontoauszug einlesen“ wieder heraus; schon gespeicherte Umsätze und Zuordnungen bleiben dabei.',
+    needed: 'Wenn jemand anderes als der Mieter selbst die Miete überweist, oder wenn am Mietverhältnis keine IBAN steht. Ein versehentlich gemerktes Konto nehmen Sie im Mietkonto im Reiter „Kontoauszug“ wieder heraus; schon gespeicherte Umsätze und Zuordnungen bleiben dabei.',
   },
   bankFormats: {
     topic: 'operation',

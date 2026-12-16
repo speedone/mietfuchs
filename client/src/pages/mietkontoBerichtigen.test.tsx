@@ -102,7 +102,7 @@ test('Zahlung bearbeiten: einem Kontoumsatz zugeordnet sind Datum und Betrag ges
   const dialog = await edit(/bearbeiten/)
   expect((within(dialog).getByLabelText(/^Betrag/) as HTMLInputElement).disabled).toBe(true)
   expect((within(dialog).getByLabelText(/^Datum/) as HTMLInputElement).disabled).toBe(true)
-  expect(within(dialog).getByText(/lösen Sie im Mietkonto im Reiter „Kontoauszug einlesen“ die Zuordnung mit „Lösen …“/)).toBeTruthy()
+  expect(within(dialog).getByText(/lösen Sie im Mietkonto im Reiter „Kontoauszug“ die Zuordnung mit „Lösen …“/)).toBeTruthy()
   fireEvent.change(within(dialog).getByLabelText(/^Notiz/), { target: { value: 'Dauerauftrag' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
   await waitFor(() => expect(sent).toHaveLength(1))

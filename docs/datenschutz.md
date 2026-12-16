@@ -97,7 +97,7 @@ dieses Zertifikat kennt.
 
 ## Kontoauszüge
 
-Lesen Sie im Mietkonto im Reiter „Kontoauszug einlesen“ den Auszug Ihrer Bank ein, verarbeitet Mietfuchs ihn nur auf Ihrem
+Lesen Sie im Mietkonto im Reiter „Kontoauszug“ den Auszug Ihrer Bank ein, verarbeitet Mietfuchs ihn nur auf Ihrem
 Rechner. Die Datei selbst wird nicht gespeichert. Gespeichert werden je Auszug Zeitraum, Salden und
 Dateiname, je Buchungstag Anzahl und Summen der Umsätze und die einzelnen Umsätze, die zur Vermietung
 gehören, mit Name und IBAN der Gegenseite und Verwendungszweck. Auf einem Konto, das Sie nicht

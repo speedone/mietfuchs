@@ -86,7 +86,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   löschen) stehen im Menü „Mehr“ (`ActionMenu`). Längere Erklärungen hinter ⓘ ([InfoTip.tsx](src/components/InfoTip.tsx),
   Popover über `usePopover`, Name = Frage). Seitentests wählen den Reiter vorher über sessionStorage.
 - **Mietkonto und Kosten in Reitern** (#991, Schritt 4, [mietkontoTabs.ts](src/mietkontoTabs.ts)): Gastseiten
-  [MietkontoReiter.tsx](src/pages/MietkontoReiter.tsx) (Zahlungen, Kontoauszug einlesen, Kautionen) und
+  [MietkontoReiter.tsx](src/pages/MietkontoReiter.tsx) (Zahlungen, Kontoauszug, Kautionen) und
   [KostenReiter.tsx](src/pages/KostenReiter.tsx) (Positionen, Vergleich zum Vorjahr); die bisherigen Seiten Mietkonto,
   Kontoauszug, Kosten und Uebersicht sind der Inhalt ihres Reiters und rendern mit `embedded` keinen Seitenkopf. Titel,
   Untertitel und Kontextzeile setzt die Gastseite je Reiter (Zahlungen `calendar`, Kontoauszug `none`, Kautionen
@@ -223,7 +223,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Seite Eingang; die frühere Ablage der Seite Kosten (Regel 4 aus #490) ist entfallen. Der Eingang kann alles, was sie
   konnte, und mehr (offene Auswertungen vom Server, Zählerfotos, Kontoauszug, „Nur ablegen“, ohne KI nur speichern). Die
   Seite Kosten trägt in der Karte mit der Summe einen Satz und „Zum Eingang“ (nicht, solange die Bestätigung nach dem
-  Anlegen aus dem Beleg ihren eigenen Knopf zeigt), daneben „Beleg auswählen …“ (Dateidialog, derselbe Weg wie das Ziehen),
+  Anlegen aus dem Beleg ihren eigenen Knopf zeigt), oben rechts „Belege ablegen …“ (#991, neben „Aus {Vorjahr} übernehmen …“; Dateidialog, derselbe Weg wie das Ziehen),
   und nennt, was dort für Objekt und Zeitraum ansteht (`inboxOpen`)
   (dafür lädt die Seite den Bestand der Belege, `useReceiptStock`). Den Satz über das Ziehen gibt es nur mit Zeigegerät
   (`any-pointer: fine`). **Eine auf die Seite Kosten gezogene Datei** (Lauscher an `window`, nur mit Dateien und ohne offenen
@@ -332,7 +332,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   ist dort eine Karte ([CostsByUnitCard.tsx](src/components/CostsByUnitCard.tsx), im `LoadGate` der Seite, Sprungziel
   `section`/`costsByUnit`). Zeilen und Fenster der Arbeiten (PR 5, Logik in [workForm.ts](src/workForm.ts)): Arbeiten und
   Kostenpositionen lädt die Seite mit der Ausstattung; das Fenster „Arbeit“ ([WorkDrawer.tsx](src/components/WorkDrawer.tsx),
-  frisch geholt, `ifUnchanged`) hält die Seite für alle Wege: „+ Arbeit anlegen“, ✎ in der Liste, „Arbeit eintragen“ im
+  frisch geholt, `ifUnchanged`) hält die Seite für alle Wege: „+ Arbeit anlegen“, ✎ in der Liste, „Arbeit anlegen“ im
   Menü „Mehr“ jeder Gerätezeile (Ort vorbelegt) und jeder Prüfung (`DutyGroupCard` mit `onWork`/`onDocument`; Gerät,
   Pflicht und Art „Prüfung“ vorbelegt). **Kein Betrag im Fenster**: Es verknüpft Kostenpositionen des Objekts um das Jahr
   der Arbeit (`workCostChoices`, bei Reparatur, Erneuerung und Einbau nicht umlagefähige zuerst; ohne Tag nennt
@@ -364,7 +364,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   **Schäden** (PR 7, Zeilen im Reiter „Erledigt & Schäden“, Fenster
   [DamageDrawer.tsx](src/components/DamageDrawer.tsx), Logik in [damageForm.ts](src/damageForm.ts)): offene zuerst, Kosten
   je Schaden als Summe der Positionen seiner Arbeiten (`damageRows`, jede Position einmal). ✎ öffnet das Fenster
-  (frisch geholt, `ifUnchanged`), „Mehr“ je Zeile „Arbeit eintragen“ (Schaden, Ort und Art Reparatur vorbelegt) und
+  (frisch geholt, `ifUnchanged`), „Mehr“ je Zeile „Arbeit anlegen“ (Schaden, Ort und Art Reparatur vorbelegt) und
   „Dokument ablegen“ (Bezug `d:<Schaden>`); hat die Wohnung des Orts am Tag „bemerkt am“ genau ein Mietverhältnis, ist es
   vorgewählt (`withDamagePlace` über `soleTenancyOf`). **Kein Betrag im Fenster**; bei Ursache „durch den Mieter“ mit
   Mietverhältnis ein Satz und „Zur Kaution“ (`onNavigate` mit `{ kind: 'deposit', tenancyId }` in die Stammdaten), bei
@@ -381,7 +381,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   **Anschaffungskosten des Gebäudes** und „Warnen ab (% der Grenze)“ stehen im Formular „Objekt“ unter „Für die Steuer
   (Anlage V)“ (`acquisitionBody`, gesendet nur bei Änderung); mit ihnen nennt der Hinweis der Steuer die Summe
   (`acquisitionSumText`, `acquisitionSumLevel` in taxView.ts).
-- **Reiter „Kontoauszug einlesen“ des Mietkontos** (#188, seit #991 keine eigene Seite, [pages/Kontoauszug.tsx](src/pages/Kontoauszug.tsx), Logik in [bankView.ts](src/bankView.ts)):
+- **Reiter „Kontoauszug“ des Mietkontos** (#188, seit #991 keine eigene Seite, [pages/Kontoauszug.tsx](src/pages/Kontoauszug.tsx), Logik in [bankView.ts](src/bankView.ts)):
   unabhängig vom gewählten Objekt (`context="none"`), denn ein Konto empfängt Mieten mehrerer Häuser; die
   Mietverhältnisse aller Objekte liefert `GET /api/bank/tenancies`. Einlesen im Seitenfenster
   [BankImportDrawer.tsx](src/components/BankImportDrawer.tsx) (Primärknopf „Einlesen“, Ausnahme in S16): jede Antwort plant
@@ -1559,7 +1559,14 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   (S41), sein Satz nennt ihn („oben rechts mit „+ Gerät anlegen““); ein Knopf im Leerzustand führt nur woandershin.
   Dieselbe Aktion steht nicht an zwei Stellen zugleich (kein „+ Gerät anlegen“ je Bereich neben dem im Kopf; „Ergebnis
   je Mieter ansehen“ nur an der Karte „Abrechnungen je Mieter“, unter „Mehr“ nur „Ergebnis aller Objekte“).
-  Im Fuß einer Karte nur „Speichern“ links und Gefahrknöpfe rechts.
+  Im Fuß einer Karte nur „Speichern“ links und Gefahrknöpfe rechts. Ein kleiner Knopf ist nie primär (S44; Ausnahmen
+  mit Grund in der Liste), und im Seitenkopf steht der Primärknopf zuerst (S43). **Zeilen mit Daten** tragen „✎ Bearbeiten“
+  (`btn small secondary`) und „Löschen …“ (`btn small ghost danger-ghost`) als Wort, der Name für Vorleser nennt den
+  Datensatz (S45); das bloße Symbol bleibt dem Entfernen einer Zeile im Formular. **Ein Verb je Datensatz**: „anlegen“
+  (Zahlung, Arbeit, Kostenposition …), „erfassen“ nur für „Monate als bezahlt erfassen …“ und „Von Hand erfassen“ eines
+  Belegs; abgelöste Beschriftungen stehen in `RETIRED` (server/test/ui-labels.test.ts). Ein Leerzustand nennt den Knopf
+  oben rechts mit Namen. Fehlt die Voraussetzung ganz (Mietkonto ohne Mietverhältnis), steht kein gesperrter Kopfknopf,
+  der Leerzustand führt hin; ein gesperrter Knopf nennt seinen Grund dahinter.
   Ein weiteres Objekt legt die Karte „Weitere Objekte“ der Stammdaten an („+ Objekt anlegen“); ab
   zwei Objekten steht als Abkürzung ein „+“ neben dem Umschalter (einzige Ausnahme von S27). Beide
   öffnen dasselbe Fenster (`NewPropertyProvider`) mit denselben Feldern wie „Objekt bearbeiten“

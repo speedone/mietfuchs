@@ -36,7 +36,7 @@ test('#763: Nachzahlung mit Teilzahlung, beglichen, Guthaben und Auszug', () => 
   expect(claimView(claim({ dueCents: -12000, openCents: 0, payments: [{ paymentId: 'p', date: '2026-03-01', cents: -12000 }] })).badge.text).toBe('erstattet')
 })
 
-test('#763: Zahlung erfassen ist mit dem offenen Rest vorbelegt, ein Guthaben mit Minus', () => {
+test('#763: Zahlung anlegen ist mit dem offenen Rest vorbelegt, ein Guthaben mit Minus', () => {
   expect(claimPaymentForm(claim({ openCents: 20000 }), '2026-04-01')).toEqual({ tenancyId: 't1', date: '2026-04-01', amount: '200,00', note: 'Abrechnung 2025', kind: 'settlement', designatedMonth: '', designatedSettlement: 'objekt:h|2025-01' })
   expect(claimPaymentForm(claim({ dueCents: -12000, openCents: -12000 }), '2026-04-01')?.amount).toBe('-120,00')
   expect(claimPaymentForm(claim({ openCents: 0 }), '2026-04-01')).toBeNull()
@@ -91,7 +91,7 @@ test('B1: Rest gegen die Richtung des Ergebnisses: zurückzufordern bzw. zu erst
 })
 
 // Zweite Durchsicht 1: Ergebnis 0 und eine zugeordnete Auszahlung: Der Server nimmt die Bestimmung an, das Formular setzt sie.
-test('Zweite Durchsicht 1: „Zahlung erfassen“ bestimmt einen Posten mit Ergebnis 0, auf den eine Zahlung zeigt', () => {
+test('Zweite Durchsicht 1: „Zahlung anlegen“ bestimmt einen Posten mit Ergebnis 0, auf den eine Zahlung zeigt', () => {
   const zero = claim({ dueCents: 0, openCents: 11900, designatedPayment: true, payments: [{ paymentId: 'a', date: '2026-03-01', cents: -11900 }] })
   expect(claimPaymentForm(zero, '2026-05-01')).toMatchObject({ amount: '119,00', designatedSettlement: 'objekt:h|2025-01' })
 })
@@ -165,7 +165,7 @@ test('#790 fünfte Durchsicht S2: der Satz zur Differenz nennt nur, was auszuzah
   // Ganz mit dem Rückstand ausgeglichen: kein Guthaben mehr, also kein Satz zur Differenz.
   const evened = claim({ dueCents: 20000, laterPrepaymentCents: 10000, openCents: -10000, rentArrearsOffsetCents: 10000 })
   expect(offsetHints([back, evened])).toEqual([])
-  // Teilweise ausgeglichen: Guthaben und Buchung über den Rest (60 €), wie „Zahlung erfassen“ ihn vorbelegt.
+  // Teilweise ausgeglichen: Guthaben und Buchung über den Rest (60 €), wie „Zahlung anlegen“ ihn vorbelegt.
   const part = claim({ dueCents: 20000, laterPrepaymentCents: 10000, openCents: -10000, rentArrearsOffsetCents: 4000 })
   expect(offsetHints([back, part]).map(plain)).toEqual(['Bei Jonas Hartmann sind eine Nachzahlung von 300,00 € (Abrechnung Heizkosten 2024/2025) und ein Guthaben von 60,00 € (Abrechnung 2025) offen. Zahlt Jonas Hartmann nur die Differenz von 240,00 €, erfassen Sie zwei Zahlungen der Art „Abrechnung“: 300,00 € für die Abrechnung Heizkosten 2024/2025 und -60,00 € für die Abrechnung 2025.'])
 })

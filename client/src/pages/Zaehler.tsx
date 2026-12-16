@@ -299,8 +299,8 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
       <Card title="Zähler">
         {meters.length === 0 && (
           <div className="empty">
-            Noch keine Zähler angelegt. Legen Sie z. B. den Hauptwasserzähler an, um die Jahresstände zu
-            dokumentieren - oder Wohnungszähler, um nach Verbrauch abzurechnen.
+            Noch keine Zähler angelegt. Legen Sie oben rechts mit „+ Zähler anlegen“ z. B. den Hauptwasserzähler an, um die
+            Jahresstände zu dokumentieren, oder Wohnungszähler, um nach Verbrauch abzurechnen.
           </div>
         )}
         {meters.length > 0 && (
@@ -637,8 +637,8 @@ function FragmentRow(props: {
         <td className="actions no-print">
           <DisclosureButton open={open} onToggle={onToggle} closedLabel={`Ablesungen (${readings.length})`} openLabel="Ablesungen schließen" controls={panelId} className="btn small secondary" />
           {' '}
-          <button className="icon-btn" title="Bearbeiten" aria-label="Zähler bearbeiten" onClick={onEdit}>✎</button>
-          <button className="icon-btn danger" title="Löschen" aria-label="Zähler löschen" onClick={onDelete}>🗑</button>
+          <button className="btn small secondary" aria-label="Zähler bearbeiten" onClick={onEdit}>✎ Bearbeiten</button>
+          <button className="btn small ghost danger-ghost" aria-label="Zähler löschen" onClick={onDelete}>Löschen …</button>
         </td>
       </tr>
       {/* Hinweise in eigener Zeile (Sichtprüfung Browserlauf, seit 0.20.0): Am Handy ist die erste Zelle der fette Titel
@@ -655,7 +655,8 @@ function FragmentRow(props: {
             })}
             {/* #693: derselbe Satz und dieselbe Stufe wie die Cockpit-Zeile „Zählerstände“ (rot, also Fehler, notices.ts) und
                 nur an den Zählern, die sie meldet (meterCheck.ts), mit dem Weg zur neuen Ablesung. */}
-            {gap && <NoticeBox level="error" title="Zeitraum nicht durch Ablesungen gedeckt" action={gap} fix={{ label: '+ Ablesung anlegen', onClick: onNewReading }} />}
+            {/* Aufgeklappt steht „+ Ablesung anlegen“ schon im Kopf der Ablesungen darunter: kein zweiter Knopf (#991) */}
+            {gap && <NoticeBox level="error" title="Zeitraum nicht durch Ablesungen gedeckt" action={gap} fix={open ? undefined : { label: '+ Ablesung anlegen', onClick: onNewReading }} />}
           </td>
           <td colSpan={4}></td>
         </tr>
@@ -690,8 +691,8 @@ function FragmentRow(props: {
                       </td>
                       <td className="actions">
                         {/* Ein Stichtagswert hat sein eigenes Formular unter der Liste; das allgemeine Fenster passt nicht zu ihm. */}
-                        {!isCutoffReading(m.type, r) && <button className="icon-btn" title="Bearbeiten" aria-label="Ablesung bearbeiten" onClick={() => onEditReading(r)}>✎</button>}
-                        <button className="icon-btn danger" title="Löschen" aria-label="Ablesung löschen" onClick={() => onDeleteReading(r)}>🗑</button>
+                        {!isCutoffReading(m.type, r) && <button className="btn small secondary" aria-label="Ablesung bearbeiten" onClick={() => onEditReading(r)}>✎ Bearbeiten</button>}
+                        <button className="btn small ghost danger-ghost" aria-label="Ablesung löschen" onClick={() => onDeleteReading(r)}>Löschen …</button>
                       </td>
                     </tr>
                   ))}

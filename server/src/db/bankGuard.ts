@@ -25,7 +25,7 @@ export async function linkedTargetRefusal(
   const [tx] = await db.select({ amountCents: bankTransactions.amountCents }).from(bankTransactions).where(eq(bankTransactions.id, link.transactionId))
   if (!tx) return null
   const what = 'paymentId' in target ? 'Diese Zahlung' : 'Diese Kautionsbuchung'
-  const refusal = `${what} ist einem Kontoumsatz über ${euro(Math.abs(tx.amountCents))} zugeordnet. Lösen Sie zuerst die Zuordnung im Mietkonto im Reiter „Kontoauszug einlesen“.`
+  const refusal = `${what} ist einem Kontoumsatz über ${euro(Math.abs(tx.amountCents))} zugeordnet. Lösen Sie zuerst die Zuordnung im Mietkonto im Reiter „Kontoauszug“.`
   if (after.tenancyId !== before.tenancyId) return refusal
   // Eine Kautionsbuchung behält ihre Art (Durchsicht I1): Aus einer Rückzahlung an den Mieter würde sonst eine Verrechnung,
   // bei der kein Geld fließt, mit einer neuen Mietzahlung daneben. Nur Eingang und Ertrag sind beide Zufluss.
@@ -55,7 +55,7 @@ export async function linkedPaymentRefusal(db: Executor, paymentId: string): Pro
   if (!link) return null
   const [tx] = await db.select({ amountCents: bankTransactions.amountCents }).from(bankTransactions).where(eq(bankTransactions.id, link.transactionId))
   if (!tx) return null
-  return `Diese Zahlung ist einem Kontoumsatz über ${euro(Math.abs(tx.amountCents))} zugeordnet. Lösen Sie zuerst die Zuordnung im Mietkonto im Reiter „Kontoauszug einlesen“.`
+  return `Diese Zahlung ist einem Kontoumsatz über ${euro(Math.abs(tx.amountCents))} zugeordnet. Lösen Sie zuerst die Zuordnung im Mietkonto im Reiter „Kontoauszug“.`
 }
 
 export { signedDeposit }

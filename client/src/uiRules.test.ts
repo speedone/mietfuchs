@@ -1586,3 +1586,37 @@ test('S43: im Seitenkopf der Primärknopf zuerst', () => {
   const found = Object.entries(sources).flatMap(([file, src]) => headerOrderProblems(src).map((p) => `${file}: ${p}`))
   expect(found).toEqual([])
 })
+
+// S44 (#991, Durchsicht der Einheitlichkeit): Ein kleiner Knopf steht in einer Zeile, einer Karte oder einer Leiste und
+// ist nie der Primärknopf; der eine Primärknopf einer Ansicht steht im Seitenkopf oder im Fuß eines Fensters. Erkannt an
+// einer festen Klasse `btn small` ohne `secondary`, `ghost` oder `danger`; Ausdrücke `className={…}` werden mitgelesen.
+export function smallPrimaries(src: string): string[] {
+  return [...src.matchAll(/(["'`])(btn small(?: [\w-]+)*)\1/g)].map((m) => m[2] ?? '')
+    .filter((c) => !/\b(secondary|ghost|danger|danger-ghost|icon-btn)\b/.test(c))
+}
+test('S44: kein kleiner Primärknopf', () => {
+  expect(smallPrimaries(`className="btn small"`)).toEqual(['btn small'])
+  expect(smallPrimaries(`className="btn small secondary"`)).toEqual([])
+  // Ausnahmen mit Grund: der Faden der Anleitung ist eine eigene Leiste, „Nächster Schritt“ ihr Hauptknopf (2, auch
+  // „Zurück zur Anleitung“ am letzten Schritt); „Betrag speichern“ und „Speichern“ der Vorauszahlung speichern das Feld
+  // daneben, wie „Speichern“ im Fuß einer Karte (je 1).
+  const ALLOWED: Record<string, number> = { './components/GuideThread.tsx': 2, './components/ReceiptParts.tsx': 1, './pages/Abrechnung.tsx': 1 }
+  const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : smallPrimaries(src).length > (ALLOWED[file] ?? 0) ? [`${file}: ${smallPrimaries(src).length}`] : []))
+  expect(found).toEqual([])
+})
+
+// S45 (#991, Durchsicht der Einheitlichkeit: „Bearbeiten“ sah auf jeder Seite anders aus): Eine Zeile mit Daten trägt
+// „✎ Bearbeiten“ und „Löschen …“ als Wort (`btn small secondary` bzw. `btn small ghost danger-ghost`), nie als bloßes
+// Symbol; das Symbol allein (`icon-btn`) bleibt dem Entfernen einer Zeile im Formular („Zeile entfernen“, „Teilbetrag
+// entfernen“, „Tätigkeit entfernen“).
+export function iconRowActions(src: string): string[] {
+  return [...src.matchAll(/<button\b[^>]*className="icon-btn[^"]*"[^>]*>/g)].map((m) => m[0])
+    .filter((tag) => !/aria-label="(Zeile|Teilbetrag|Tätigkeit) entfernen"/.test(tag))
+    .map((tag) => /aria-label=(?:"([^"]*)"|\{`([^`]*)`\})/.exec(tag)?.slice(1).find(Boolean) ?? tag.slice(0, 60))
+}
+test('S45: Bearbeiten und Löschen in Zeilen als Wort', () => {
+  expect(iconRowActions(`<button className="icon-btn" title="Bearbeiten" aria-label="Zähler bearbeiten" onClick={onEdit}>`)).toEqual(['Zähler bearbeiten'])
+  expect(iconRowActions(`<button className="icon-btn danger" title="Zeile entfernen" aria-label="Zeile entfernen" onClick={x}>`)).toEqual([])
+  const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : iconRowActions(src).map((l) => `${file}: ${l}`)))
+  expect(found).toEqual([])
+})

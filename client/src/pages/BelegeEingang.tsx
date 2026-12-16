@@ -149,7 +149,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
     }
   }
   // Dokumente speichern (wie „Nur ablegen“, Objekt und Jahr der Auswahl), dann zur Bestätigung stellen
-  // Jede Art von Datei (Word, Tabelle …), nur kein Kontoauszug (dafür der Reiter „Kontoauszug einlesen“); der Server lehnt ab, was
+  // Jede Art von Datei (Word, Tabelle …), nur kein Kontoauszug (dafür der Reiter „Kontoauszug“); der Server lehnt ab, was
   // Skript tragen kann.
   async function storeDocuments(files: File[]) {
     for (const f of files) {
@@ -465,7 +465,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
         await api('/api/upload', { method: 'POST', body: fd })
         done++
       } catch (e) {
-        // Ein Kontoauszug bekommt den Satz mit Knopf zum Reiter „Kontoauszug einlesen“ (Klicktest B1).
+        // Ein Kontoauszug bekommt den Satz mit Knopf zum Reiter „Kontoauszug“ (Klicktest B1).
         setError(isBankFileError(errorText(e)) ? errorText(e) : `„${f.name}“ wurde nicht hochgeladen: ${errorText(e)}`)
       }
     }
@@ -751,8 +751,6 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
     const u = stock.uploads.find((x) => x.file === file)
     onNewCostItem(u ?? { file, originalName: fileName ?? '', mimeType: '', propertyId: propertyId ?? null, year, invoiceDate: null })
   }
-  // Ohne KI ist „Von Hand erfassen“ der erste Weg und trägt den Primärknopf, „Per KI auswerten“ tritt zurück
-  const manualFirst = mode === 'ohne' && !!onNewCostItem
   const focusControls = (file: string) => {
     const card = [...document.querySelectorAll<HTMLElement>('[data-view="eingang"] li.receipt-card')].find((el) => el.dataset.file === file)
     if (!card) return
@@ -829,10 +827,10 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
                   <>
                     {/* Immer, auch ohne Positionen und ohne KI (#487 Teil 2); ohne KI der erste Weg */}
                     {onNewCostItem && (
-                      <button className={manualFirst ? 'btn' : 'btn secondary'} aria-label={`${receiptName(upload)} von Hand erfassen`} disabled={placement.dirty}
+                      <button className="btn secondary" aria-label={`${receiptName(upload)} von Hand erfassen`} disabled={placement.dirty}
                         onClick={() => onNewCostItem(upload)}>Von Hand erfassen</button>
                     )}
-                    <button className={manualFirst ? 'btn secondary' : 'btn'} aria-label={`${receiptName(upload)} per KI auswerten`} disabled={placement.dirty} onClick={() => void evaluate(upload)}>Per KI auswerten</button>
+                    <button className="btn secondary" aria-label={`${receiptName(upload)} per KI auswerten`} disabled={placement.dirty} onClick={() => void evaluate(upload)}>Per KI auswerten</button>
                     {upload.kind !== 'meterPhoto' && (
                       <button className="btn ghost" aria-label={`${receiptName(upload)} ist keine Rechnung`} onClick={() => asDocument(upload)}>Ist keine Rechnung</button>
                     )}
@@ -1021,7 +1019,12 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
           </div>
         )}
 
-        {headSlot && <TabActions slot={headSlot}><button type="button" className="btn" onClick={() => fileInputRef.current?.click()}>Dateien auswählen</button></TabActions>}
+        {headSlot && (
+          <TabActions slot={headSlot}>
+            <button type="button" className="btn" onClick={() => fileInputRef.current?.click()}>Dateien auswählen</button>
+            <button type="button" className="btn secondary" onClick={() => folderInputRef.current?.click()}>Ordner einlesen …</button>
+          </TabActions>
+        )}
         <div
           className={`dropzone ${dragOver ? 'over' : ''}`}
           onClick={() => fileInputRef.current?.click()}
@@ -1048,7 +1051,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
         </div>
         {/* Ordner einlesen (Entwurf 8): Unterordner sind ein Hinweis für den Platz; eigene Ordner nur mit „Ordner übernehmen“ */}
         <div className="row center">
-          <button type="button" className="btn secondary" onClick={() => folderInputRef.current?.click()}>Ordner einlesen …</button>
+          {/* Oben rechts neben „Dateien auswählen“ (#991, ein Ort je Aktion); ohne Seitenkopf (Seitentests) hier */}
+          {!headSlot && <button type="button" className="btn secondary" onClick={() => folderInputRef.current?.click()}>Ordner einlesen …</button>}
           <input ref={folderInputRef} type="file" multiple className="sr-only" aria-label="Ordner einlesen" tabIndex={-1}
             {...{ webkitdirectory: '' }}
             onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void drop(files) }} />

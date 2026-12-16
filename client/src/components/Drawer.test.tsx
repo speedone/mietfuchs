@@ -21,10 +21,10 @@ function Formular({ initial = '', onSaved, nested = false }: { initial?: string;
   const [form, setForm] = useState<{ amount: string } | null>(null)
   return (
     <>
-      <button type="button" onClick={() => setForm({ amount: initial })}>Zahlung erfassen</button>
+      <button type="button" onClick={() => setForm({ amount: initial })}>Zahlung anlegen</button>
       <button type="button">Draußen</button>
       {form && (
-        <Drawer open title="Zahlung erfassen" value={form} onClose={() => setForm(null)} onSubmit={() => { onSaved?.(); setForm(null) }}
+        <Drawer open title="Zahlung anlegen" value={form} onClose={() => setForm(null)} onSubmit={() => { onSaved?.(); setForm(null) }}
           actions={<button type="button" className="btn" onClick={() => { onSaved?.(); setForm(null) }}>Speichern</button>}>
           <label>Betrag <input value={form.amount} onChange={(e) => setForm({ amount: e.target.value })} /></label>
           {nested && <Innen />}
@@ -51,10 +51,10 @@ function Innen() {
 
 const shell = (ui = <Formular />) => render(<UIProvider><OpenFormScope>{ui}</OpenFormScope></UIProvider>)
 const openIt = async () => {
-  const trigger = screen.getByRole('button', { name: 'Zahlung erfassen' })
+  const trigger = screen.getByRole('button', { name: 'Zahlung anlegen' })
   trigger.focus()
   fireEvent.click(trigger)
-  const drawer = await screen.findByRole('dialog', { name: 'Zahlung erfassen' })
+  const drawer = await screen.findByRole('dialog', { name: 'Zahlung anlegen' })
   return { trigger, drawer: drawer as HTMLDialogElement }
 }
 const type = (text: string) => fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: text } })
@@ -65,7 +65,7 @@ test('ein modaler <dialog> mit Titel als Überschrift; das erste Feld hat den Fo
   const { drawer } = await openIt()
   expect(drawer.tagName).toBe('DIALOG')
   expect(drawer.open).toBe(true)
-  expect(within(drawer).getByRole('heading', { level: 2, name: 'Zahlung erfassen' })).toBeTruthy()
+  expect(within(drawer).getByRole('heading', { level: 2, name: 'Zahlung anlegen' })).toBeTruthy()
   expect(document.activeElement).toBe(screen.getByLabelText('Betrag'))
   // „Abbrechen“ und der Hinweis stehen im Fuß, aus dem Baustein
   expect(within(drawer).getByRole('button', { name: 'Abbrechen' })).toBeTruthy()
@@ -93,7 +93,7 @@ test('ein Klick in den Inhalt schließt nicht, auch wenn er daneben endet', asyn
   fireEvent.mouseDown(screen.getByLabelText('Betrag'))
   fireEvent.click(drawer)
   await act(async () => {})
-  expect(screen.getByRole('dialog', { name: 'Zahlung erfassen' })).toBeTruthy()
+  expect(screen.getByRole('dialog', { name: 'Zahlung anlegen' })).toBeTruthy()
 })
 
 test('mit Änderung fragt Esc; Startfokus auf Abbrechen, Enter dort lässt das Fenster mit der Eingabe offen', async () => {
@@ -167,7 +167,7 @@ test('ein verschachtelter Dialog schließt mit seinem close nicht das Fenster', 
   await act(async () => { await new Promise((r) => setTimeout(r, 10)) })
   expect(inner.open).toBe(false)
   expect(drawer.open).toBe(true)
-  expect(screen.getByRole('dialog', { name: 'Zahlung erfassen' })).toBe(drawer)
+  expect(screen.getByRole('dialog', { name: 'Zahlung anlegen' })).toBe(drawer)
   // Auch sein cancel (Esc im inneren Dialog) nicht
   fireEvent.click(screen.getByRole('button', { name: 'Innen öffnen' }))
   await waitFor(() => expect(inner.open).toBe(true))
@@ -230,8 +230,8 @@ test('Vorgaben, die das Formular nach dem Öffnen selbst nachträgt, gelten nich
     useEffect(() => { if (form && form.amount === '') setForm({ amount: '850,00' }) }, [form])
     return (
       <>
-        <button type="button" onClick={() => setForm({ amount: '' })}>Zahlung erfassen</button>
-        {form && <Drawer open title="Zahlung erfassen" value={form} onClose={() => setForm(null)}><label>Betrag <input value={form.amount} onChange={(e) => setForm({ amount: e.target.value })} /></label></Drawer>}
+        <button type="button" onClick={() => setForm({ amount: '' })}>Zahlung anlegen</button>
+        {form && <Drawer open title="Zahlung anlegen" value={form} onClose={() => setForm(null)}><label>Betrag <input value={form.amount} onChange={(e) => setForm({ amount: e.target.value })} /></label></Drawer>}
       </>
     )
   }
@@ -247,7 +247,7 @@ test('ein offener Begriff nimmt Esc für sich, das Fenster bleibt', async () => 
   const closed = vi.fn()
   function MitEsc() {
     return (
-      <Drawer open title="Zahlung erfassen" value={null} onClose={closed}>
+      <Drawer open title="Zahlung anlegen" value={null} onClose={closed}>
         <span role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Escape') e.preventDefault() }}>Begriff</span>
       </Drawer>
     )
@@ -327,8 +327,8 @@ test('wieder geöffnet zählt der neue Stand, nicht der vom letzten Öffnen', as
     const [form, setForm] = useState({ amount: '' })
     return (
       <>
-        <button type="button" onClick={() => { setForm({ amount: round === 0 ? '' : 'Vorgabe' }); setRound(round + 1); setOpen(true) }}>Zahlung erfassen</button>
-        <Drawer open={open} title="Zahlung erfassen" value={form} onClose={() => setOpen(false)}>
+        <button type="button" onClick={() => { setForm({ amount: round === 0 ? '' : 'Vorgabe' }); setRound(round + 1); setOpen(true) }}>Zahlung anlegen</button>
+        <Drawer open={open} title="Zahlung anlegen" value={form} onClose={() => setOpen(false)}>
           <label>Betrag <input value={form.amount} onChange={(e) => setForm({ amount: e.target.value })} /></label>
         </Drawer>
       </>
