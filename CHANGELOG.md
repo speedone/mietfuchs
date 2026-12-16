@@ -27,6 +27,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   (vorher das Fenster „Kautionen ansehen“ der Stammdaten, mit der Wahl „Alle Objekte“ ab zwei Objekten). Die Seite
   Kosten hat die Reiter Positionen und Vergleich zum Vorjahr (vorher die Seite „Kostenvergleich“). Die Knöpfe zum
   Anlegen stehen im Kopf der Seite beim Reiter, zu dem sie gehören ([#991](https://github.com/speedone/mietfuchs/issues/991)).
+- Die Seitenleiste ist kürzer und nach dem geordnet, was man tut: „Laufend“ (Eingang, Zähler, Kosten, Mietkonto),
+  „Jahresabschluss“ (Heizkosten, Abrechnung, Steuer) und „Haus & Verträge“ (Stammdaten, Unterlagen, Ausstattung &
+  Wartung); Einstellungen und Hilfe stehen abgesetzt am Fuß. Statt Emoji tragen die Einträge schlichte Liniensymbole,
+  „Zähler & Stände“ heißt „Zähler“, und am Eingang steht die Zahl dessen, was dort für Objekt und Zeitraum zu tun ist
+  ([#991](https://github.com/speedone/mietfuchs/issues/991)).
 
 ## [0.24.1] – 2026-12-15
 

@@ -1,6 +1,6 @@
 import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_HINT } from '../../../shared/categories.ts'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AssessmentView, CostItem, CostKey, Equipment, ExternalMeasure, HeatingPlant, Meter, MeterType, Settlement, Settings, SplitPreviewPart, Tenancy, Unit, UploadEntry } from '../types'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { CostItem, CostKey, Equipment, ExternalMeasure, HeatingPlant, Meter, MeterType, Settlement, Settings, SplitPreviewPart, Tenancy, Unit, UploadEntry } from '../types'
 import { ClosedStandNote } from '../components/ClosedStandNote'
 import HeatingPeriodSelect from '../components/HeatingPeriodSelect'
 import { chosenHeatingPeriod, heatingItemPeriods, heatingTaxYear, itemsOfPeriod, RUNNING_PERIOD_NOTE } from '../heatingSettlementView'
@@ -97,11 +97,11 @@ import { spreadPartsRefusal } from '../../../shared/spread.ts'
 import { sourceLabels } from '../costSource'
 import { alreadyCarried, carryKeyDetails, carryOverBody, carryOverForm, carryOverRows, withCarryAmount, type CarryRow } from '../carryOver'
 import { api, ApiError, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
-import { isFresh, useLoad } from '../useLoad'
+import { useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
 import { useEvaluationQueue } from '../evaluationQueue'
-import { dragCarriesFiles, inboxOpen, inboxReferral } from '../inboxReferral'
-import { useReceiptStock } from '../receiptStock'
+import { dragCarriesFiles, inboxReferral } from '../inboxReferral'
+import { InboxCountsContext, useInboxCountsContext, useSharedInboxCounts } from '../useInboxCounts'
 import { useMediaQuery } from '../components/MobileNav'
 import Co2RefundsCard from '../components/Co2RefundsCard'
 import { usePeriod } from '../period'
@@ -119,7 +119,6 @@ import Term from '../components/Term'
 import { useToast, useConfirm } from '../components/feedback'
 import Table from '../components/Table'
 import { candidateText } from '../triage'
-import { loadOpenAssessments } from '../assessment'
 import { RECEIPT_ACCEPT } from '../belegeView'
 import { focusOpener, useFocusTarget, useNewTarget, type FocusProps } from '../focus'
 import { NoticeBox } from '../components/Notice'
@@ -131,7 +130,7 @@ import { invoiceDateFromText } from '../invoiceDateText'
 import { adoptPrevious, receiptItemForm, vendorPrevious, type ReceiptStart } from '../receiptForm'
 import { invoiceLinkBody, workInvoiceForm, workInvoiceIntro, type WorkInvoiceStart } from '../workInvoice'
 import type { WorkEntry } from '../../../shared/types.ts'
-import { receiptCards, receiptName, type FolderFilter } from '../receipts'
+import { receiptName } from '../receipts'
 import { compareName } from '../../../shared/compareName.ts'
 import { receiptHref } from '../eInvoiceView'
 import InputVatField from '../components/InputVatField'
@@ -171,7 +170,20 @@ const TARGET_INVALID = 'Ziel: Das gespeicherte Ziel passt nicht dazu, wie die An
 const TARGET_SHORT = 'Ziel neu wählen'
 
 
-export default function Kosten({ units: allUnits, settings, tenancies = [], focus, onFocusDone, receiptStart, onReceiptStartDone, workStart, onWorkStartDone, onBackToWork, onOpenInbox, onDropToInbox, onOpenSettlement, renderThumb = renderThumbnail, readReceiptText = receiptText }: Props) {
+// Die Zahl im Verweis auf den Eingang kommt aus der Schale (InboxCountsContext); allein (Seitentests, Musterseite)
+// rechnet die Seite sie selbst.
+export default function Kosten(props: Props) {
+  return useInboxCountsContext() ? <CostsPage {...props} /> : <OwnInboxCounts><CostsPage {...props} /></OwnInboxCounts>
+}
+
+function OwnInboxCounts({ children }: { children: ReactNode }) {
+  const { key, year } = usePeriod()
+  const { property } = useProperty()
+  const shared = useSharedInboxCounts(property?.id, year, key, null)
+  return <InboxCountsContext.Provider value={shared}>{children}</InboxCountsContext.Provider>
+}
+
+function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDone, receiptStart, onReceiptStartDone, workStart, onWorkStartDone, onBackToWork, onOpenInbox, onDropToInbox, onOpenSettlement, renderThumb = renderThumbnail, readReceiptText = receiptText }: Props) {
   // Der gewählte Abrechnungszeitraum (#208). `year` ist das Kalenderjahr, in dem er beginnt: Belege
   // tragen Kalenderjahre, und der Hinweis zur Kostenart hängt am Jahr.
   const view = usePeriod()
@@ -973,30 +985,13 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
   // eine Rückfrage offen ist, bleibt das Ziehen beim Browser (das Feld „Beleg“ des Formulars nimmt eine Datei selbst).
   // Die Warteschlange braucht die Seite außerdem, um einen eben von Hand gebuchten Beleg aus ihr zu nehmen (`forgetFile`).
   const { queue: all, forgetFile } = useEvaluationQueue()
-  const [openAssessments, setOpenAssessments] = useState<AssessmentView[]>([])
-  const settledKey = all.filter((x) => x.status !== 'wartend' && x.status !== 'läuft').map((x) => `${x.id}:${x.status}`).join('|')
-  // Die offenen Auswertungen des Objekts über das Lademuster (#758): mit Signal, die letzte Antwort zählt; neu gefragt, sobald
-  // ein Eintrag der Warteschlange fertig ist. Scheitert der Abruf, nennt der Verweis keine Zahl (er bleibt ein Weg).
-  const fetchOpenAssessments = useCallback(async (signal: AbortSignal) => {
-    const open = await loadOpenAssessments(propertyId, signal)
-    if (signal.aborted) return
-    setOpenAssessments(open)
-  }, [propertyId])
-  const { state: openState, reload: reloadOpen } = useLoad(fetchOpenAssessments)
-  useEffect(() => { if (settledKey) reloadOpen().catch(() => { /* der Verweis nennt dann keine Zahl */ }) }, [settledKey, reloadOpen])
-  // Belege ohne Position zählen mit, wie am Reiter „Eingang“: dafür der Bestand aller Objekte (receiptStock.ts), neu
-  // geladen, sobald ein Eintrag fertig ist
-  const stock = useReceiptStock()
-  const { properties } = useProperty()
-  const stockReload = stock.reload
-  useEffect(() => { if (settledKey) void stockReload() }, [settledKey, stockReload])
-  const inboxCards = useMemo(() => receiptCards(stock.uploads, stock.costItems), [stock.uploads, stock.costItems])
-  const inboxFilter: FolderFilter = useMemo(() => ({ propertyId: properties.length > 1 && propertyId ? propertyId : 'all', year }), [properties.length, propertyId, year])
+  // Was im Eingang für Objekt und Zeitraum ansteht (useInboxCounts.ts, dieselbe Zahl wie in der Seitenleiste); eine Zahl
+  // nur, wenn Auswertungen und Bestand der Belege zur Auswahl passen, sonst nur der Weg
+  const shared = useInboxCountsContext()
+  const counts = shared?.counts ?? { busy: 0, total: 0 }
+  const countsFresh = shared?.fresh ?? false
   // Ohne Zeigegerät (Handy) lässt sich nichts ziehen; dann nennt der Satz es nicht
   const canDrag = useMediaQuery('(any-pointer: fine)')
-  // Eine Zahl nur, wenn Auswertungen und Bestand der Belege zur Auswahl passen; sonst nur der Weg
-  const countsFresh = isFresh(openState) && isFresh(stock.state) && openState.phase === 'ready' && openState.error === null
-  const counts = inboxOpen({ queue: all, open: openAssessments, cards: inboxCards, filter: inboxFilter, propertyId, period: key })
   const referral = inboxReferral(countsFresh ? counts : { busy: 0, total: 0 }, canDrag)
   // „Beleg auswählen …“: derselbe Weg wie das Ziehen, über den Dateidialog (kein Klick mehr als mit der früheren Ablage)
   const chooser = useRef<HTMLInputElement>(null)

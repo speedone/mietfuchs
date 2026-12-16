@@ -111,7 +111,7 @@ test('✕ und ein Klick daneben schließen das Blatt, ein Klick hinein nicht', a
   render(<App />)
   let dialog = await openMenu()
   // Ein Klick auf den Inhalt landet nicht am <dialog> selbst
-  fireEvent.click(within(dialog).getByText('Sammeln'))
+  fireEvent.click(within(dialog).getByText('Laufend'))
   expect(sheet().open).toBe(true)
   // Der Hintergrund des modalen Blatts gehört zum <dialog>: Ein Klick dorthin trifft ihn selbst
   fireEvent.click(dialog)
@@ -143,7 +143,7 @@ test('die untere Leiste markiert die aktuelle Seite mit aria-current, „Mehr“
   expect(current()).toEqual([expect.stringContaining('Cockpit')])
   fireEvent.click(within(bar()).getByRole('button', { name: 'Zähler' }))
   await waitFor(() => expect(current()).toEqual([expect.stringContaining('Zähler')]))
-  expect(document.querySelector('header')?.textContent).toContain('Zähler & Stände')
+  expect(document.querySelector('header')?.textContent).toContain('Zähler')
   // Eine Seite, die nicht in der Leiste steht: keiner ist „aktuelle Seite“, auch nicht „Mehr“
   const more = within(bar()).getByRole('button', { name: 'Mehr' })
   fireEvent.click(more)

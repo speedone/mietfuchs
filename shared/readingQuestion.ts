@@ -49,12 +49,12 @@ export function readingQuestionLines(
     } else if (candidate.value < previous.value) {
       const advice = opts.tableImport
         ? hca
-          ? 'Hat der Heizkostenverteiler am Stichtag auf null gesetzt, erfassen Sie den Stichtagswert auf der Seite „Zähler & Stände“ von Hand.'
-          : 'Wurde der Zähler getauscht, erfassen Sie den Zählerwechsel auf der Seite „Zähler & Stände“ von Hand.'
+          ? 'Hat der Heizkostenverteiler am Stichtag auf null gesetzt, erfassen Sie den Stichtagswert auf der Seite „Zähler“ von Hand.'
+          : 'Wurde der Zähler getauscht, erfassen Sie den Zählerwechsel auf der Seite „Zähler“ von Hand.'
         : opts.elsewhere
           ? hca
-            ? 'Hat der Heizkostenverteiler am Stichtag auf null gesetzt, tragen Sie den Wert davor auf der Seite „Zähler & Stände“ unter den Ablesungen bei „Stichtagswert laut Anzeige“ ein; hier lassen Sie das Feld dann leer.'
-            : 'Wurde der Zähler getauscht, erfassen Sie den Wechsel auf der Seite „Zähler & Stände“ als Ablesung mit dem Haken „Zählerwechsel“; hier lassen Sie das Feld dann leer.'
+            ? 'Hat der Heizkostenverteiler am Stichtag auf null gesetzt, tragen Sie den Wert davor auf der Seite „Zähler“ unter den Ablesungen bei „Stichtagswert laut Anzeige“ ein; hier lassen Sie das Feld dann leer.'
+            : 'Wurde der Zähler getauscht, erfassen Sie den Wechsel auf der Seite „Zähler“ als Ablesung mit dem Haken „Zählerwechsel“; hier lassen Sie das Feld dann leer.'
         : hca
           ? 'Hat der Heizkostenverteiler am Stichtag auf null gesetzt, tragen Sie den Wert davor unter den Ablesungen bei „Stichtagswert laut Anzeige“ ein und klicken Sie auf „Stichtagswert speichern“.'
           : 'Wurde der Zähler getauscht, haken Sie „Zählerwechsel“ an.'

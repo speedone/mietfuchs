@@ -599,9 +599,9 @@ describe('Vorschlag des Schlüssels je Kostenart (#142)', () => {
   })
 
   // Erste Schritte (#447): Ohne Wohnungszähler fehlt „nach Verbrauch“ in der Auswahl, und niemand sagte, warum.
-  test('Wasser ohne Kaltwasserzähler an einer Wohnung: ein Satz am Schlüssel nennt die Seite Zähler & Stände', () => {
+  test('Wasser ohne Kaltwasserzähler an einer Wohnung: ein Satz am Schlüssel nennt die Seite Zähler', () => {
     const water = { category: 'Wasser/Abwasser', key: 'persons' as CostKey }
-    expect(waterMeterHint(water, [], zwei, 'mfh')).toBe('Haben die Wohnungen Wasserzähler? Legen Sie sie zuerst unter „Zähler & Stände“ an; dann steht hier „nach Verbrauch (Zähler)“ zur Wahl.')
+    expect(waterMeterHint(water, [], zwei, 'mfh')).toBe('Haben die Wohnungen Wasserzähler? Legen Sie sie zuerst unter „Zähler“ an; dann steht hier „nach Verbrauch (Zähler)“ zur Wahl.')
     // Ein Hauptzähler ändert daran nichts
     expect(waterMeterHint(water, [meter(null)], zwei, null)).toMatch(/dann steht hier/)
     // Mit einem Kaltwasserzähler an einer Wohnung, bei anderen Kostenarten und beim gespeicherten Verbrauchsschlüssel kein Satz
@@ -624,7 +624,7 @@ describe('Vorschlag des Schlüssels je Kostenart (#142)', () => {
     const water = { category: 'Wasser/Abwasser', key: 'persons' as CostKey }
     const text = waterMeterHint(water, [meter('a', 'strom')], zwei, 'mfh')
     expect(costKeyOptions(costMeterTypes([meter('a', 'strom')]), 'persons')).toContain('meter')
-    expect(text).toBe('Haben die Wohnungen Wasserzähler? Legen Sie sie zuerst unter „Zähler & Stände“ an; dann lässt sich das Wasser nach Verbrauch mit dem Zählertyp „Kaltwasser“ verteilen.')
+    expect(text).toBe('Haben die Wohnungen Wasserzähler? Legen Sie sie zuerst unter „Zähler“ an; dann lässt sich das Wasser nach Verbrauch mit dem Zählertyp „Kaltwasser“ verteilen.')
   })
 
   test('andere Kostenarten unverändert', () => {

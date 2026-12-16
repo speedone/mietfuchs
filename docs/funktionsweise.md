@@ -516,7 +516,7 @@ Kesseltausch.
 | --- | --- |
 | [![Kosten](screenshots/kosten.png)](screenshots/kosten.png) | [![Vergleich zum Vorjahr](screenshots/kostenvergleich.png)](screenshots/kostenvergleich.png) |
 
-| Steuer-Übersicht (Anlage V) mit Eigennutzung | Zähler & Stände |
+| Steuer-Übersicht (Anlage V) mit Eigennutzung | Zähler |
 | --- | --- |
 | [![Steuer / Anlage V](screenshots/steuer.png)](screenshots/steuer.png) | [![Zähler](screenshots/zaehler.png)](screenshots/zaehler.png) |
 

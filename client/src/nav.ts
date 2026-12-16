@@ -1,7 +1,8 @@
-// Die Seiten der Oberfläche und ihre Navigation, gruppiert nach Arbeitsphase statt als flache
-// Tab-Liste: erst der Überblick, dann „Sammeln“ (übers Jahr laufend), „Abrechnen“ (Jahresende)
-// und „Einrichten“ (Objekt, Einstellungen, Hilfe). Eigene Datei, damit die Anleitungen der Hilfe (#164) ihre Sprünge
-// gegen dieselben Kennungen prüfen können.
+// Die Seiten der Oberfläche und ihre Navigation (#991, Schritt 5; Konzept 2026-12-16 Abschnitt 1): erst der Überblick,
+// dann Abschnitte nach dem, was man tut: „Laufend“ (übers Jahr), „Jahresabschluss“ und „Haus & Verträge“;
+// Einstellungen und Hilfe stehen abgesetzt am Fuß (`foot`), denn sie sind keine Arbeitsphase. Was früher eigene Einträge
+// waren (Kontoauszug, Kostenvergleich, Verlauf), sind Reiter ihrer Seite (`PAGE_VIEWS`). Eigene Datei, damit die
+// Anleitungen der Hilfe (#164) ihre Sprünge gegen dieselben Kennungen prüfen können.
 
 import type { GuidePage } from '../../shared/guides.ts'
 
@@ -10,45 +11,59 @@ export type Tab =
   | 'heizkosten' | 'abrechnung' | 'steuer'
   | 'stammdaten' | 'unterlagen' | 'wartung' | 'eingang' | 'einstellungen' | 'hilfe'
 
+// Die Liniensymbole der Navigation: Kennung hier, die Grafik in components/NavIcon.tsx (eigene Zeichnung, kein Paket).
+export const NAV_ICONS = [
+  'gauge', 'inbox', 'meter', 'receipt', 'wallet', 'flame', 'letter', 'calculator', 'house', 'folder', 'wrench', 'gear', 'help',
+] as const
+export type NavIconName = (typeof NAV_ICONS)[number]
+
 // `short` ist die Beschriftung in der unteren Leiste am Handy (#346, Schritt 9), wo fünf Einträge
 // nebeneinander stehen; fehlt sie, gilt `label`.
-export type NavItem = { id: Tab; label: string; icon: string; short?: string }
-export const NAV: { section?: string; items: NavItem[] }[] = [
-  { items: [{ id: 'cockpit', label: 'Cockpit', icon: '◎' }] },
+export type NavItem = { id: Tab; label: string; icon: NavIconName; short?: string }
+export type NavGroup = { section?: string; foot?: boolean; items: NavItem[] }
+export const NAV: NavGroup[] = [
+  { items: [{ id: 'cockpit', label: 'Cockpit', icon: 'gauge' }] },
   {
-    section: 'Sammeln',
+    section: 'Laufend',
     items: [
       // Der Eingang (#802, Entwurf 2026-12-05 Abschnitte 4 und 8, vorher Seite „Belege“ mit den Ansichten Eingang und
       // Ordner): eine Ablage für jede Datei, Rechnung oder Dokument, und die Arbeitsliste. Den Ordner der Belege zeigen
       // die Unterlagen in der Ansicht „Nach Kostenart“. Am Handy heißt er in der unteren Leiste „Erfassen“.
-      { id: 'eingang', label: 'Eingang', icon: '📥', short: 'Erfassen' },
-      { id: 'zaehler', label: 'Zähler & Stände', icon: '🔢', short: 'Zähler' },
-      { id: 'kosten', label: 'Kosten', icon: '🧾' },
+      { id: 'eingang', label: 'Eingang', icon: 'inbox', short: 'Erfassen' },
+      { id: 'zaehler', label: 'Zähler', icon: 'meter' },
+      // Mit den Reitern Positionen und Vergleich zum Vorjahr (#991, Schritt 4, vorher die Seite „Kostenvergleich“).
+      { id: 'kosten', label: 'Kosten', icon: 'receipt' },
       // Mit den Reitern Zahlungen, Kontoauszug einlesen (#188, vorher eine eigene Seite) und Kautionen (#991, Schritt 4).
-      { id: 'mietkonto', label: 'Mietkonto', icon: '💶' },
+      { id: 'mietkonto', label: 'Mietkonto', icon: 'wallet' },
     ],
   },
   {
-    section: 'Abrechnen',
+    section: 'Jahresabschluss',
     items: [
       // Heizung PR 6 (Entwurf 11.4): erst ab einer Heizanlage sichtbar, siehe `navFor`.
-      { id: 'heizkosten', label: 'Heizkosten', icon: '🔥' },
-      { id: 'abrechnung', label: 'Abrechnung', icon: '📄' },
-      { id: 'steuer', label: 'Steuer (Anlage V)', icon: '🧮' },
+      { id: 'heizkosten', label: 'Heizkosten', icon: 'flame' },
+      { id: 'abrechnung', label: 'Abrechnung', icon: 'letter' },
+      { id: 'steuer', label: 'Steuer (Anlage V)', icon: 'calculator' },
     ],
   },
   {
-    section: 'Einrichten',
+    section: 'Haus & Verträge',
     items: [
-      { id: 'stammdaten', label: 'Stammdaten', icon: '🏠' },
+      { id: 'stammdaten', label: 'Stammdaten', icon: 'house' },
       // Die Unterlagen (#802, Entwurf 2026-12-05 Abschnitt 4): Baum je Objekt, Wohnung und Mietverhältnis mit eigenen
       // Ordnern, Suche, Sichten und ZIP; vorher die Seite „Dokumente“ (Sprungziel `dokumente` leitet weiter). Kein
       // zweiter Belegeingang.
-      { id: 'unterlagen', label: 'Unterlagen', icon: '🗂️' },
+      { id: 'unterlagen', label: 'Unterlagen', icon: 'folder' },
       // Ausstattung und, ab PR 4, Prüfungen und Termine (#801).
-      { id: 'wartung', label: 'Ausstattung & Wartung', icon: '🔧' },
-      { id: 'einstellungen', label: 'Einstellungen', icon: '⚙️' },
-      { id: 'hilfe', label: 'Hilfe & Begriffe', icon: '❓' },
+      { id: 'wartung', label: 'Ausstattung & Wartung', icon: 'wrench' },
+    ],
+  },
+  {
+    foot: true,
+    items: [
+      // Mit dem Reiter „Verlauf“ (#991, Schritt 2, vorher ein eigener Eintrag).
+      { id: 'einstellungen', label: 'Einstellungen', icon: 'gear' },
+      { id: 'hilfe', label: 'Hilfe & Begriffe', icon: 'help' },
     ],
   },
 ]
@@ -134,7 +149,7 @@ export function guideStepLabel(s: { page?: GuidePage; view?: string }): string {
 
 // Die Seite Heizkosten gibt es erst ab einer Heizanlage (Entwurf 11.1, 11.4): Wer keine hat, sieht
 // keine neue Seite.
-export function navFor(hasHeatingPlant: boolean): typeof NAV {
+export function navFor(hasHeatingPlant: boolean): NavGroup[] {
   return NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'heizkosten' || hasHeatingPlant) }))
 }
 

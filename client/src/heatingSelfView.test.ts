@@ -40,7 +40,7 @@ describe('Ampel der Ablesungen (Heizung PR 10, Entwurf 3.5)', () => {
   it('je Topf ohne Gerät ein Satz mit dem Weg zur Seite Zähler; sonst keiner', () => {
     const pot = (over: Partial<SelfHeatingStatement['pots'][number]>) => ({ pot: 'heating', byAreaOnly: true, ...over }) as SelfHeatingStatement['pots'][number]
     expect(missingDevicesLines({ capture: 'hca', pots: [pot({ noDevices: true })] })).toEqual([
-      'Heizung: An keiner Wohnung ist ein Heizkostenverteiler angelegt; verteilt wird deshalb nur nach Fläche. Legen Sie die Geräte auf der Seite „Zähler & Stände“ an und tragen Sie dort die Ablesungen zu Beginn und Ende der Heizperiode ein.',
+      'Heizung: An keiner Wohnung ist ein Heizkostenverteiler angelegt; verteilt wird deshalb nur nach Fläche. Legen Sie die Geräte auf der Seite „Zähler“ an und tragen Sie dort die Ablesungen zu Beginn und Ende der Heizperiode ein.',
     ])
     expect(missingDevicesLines({ capture: 'heatMeter', pots: [pot({ noDevices: true, basisUnit: 'm³' }), pot({ pot: 'water', noDevices: true })] }).map((l) => l.split(';')[0])).toEqual([
       'Heizung: An keiner Wohnung ist ein Wärmezähler angelegt', 'Warmwasser: An keiner Wohnung ist ein Warmwasserzähler angelegt',
@@ -58,7 +58,7 @@ describe('Ampel der Ablesungen (Heizung PR 10, Entwurf 3.5)', () => {
   it('#690: Wohnung ohne Gerät neben Wohnungen mit Gerät: der Satz nennt sie, die Fläche und die Kürzung', () => {
     const pot = (over: Partial<SelfHeatingStatement['pots'][number]>) => ({ pot: 'heating', byAreaOnly: true, ...over }) as SelfHeatingStatement['pots'][number]
     expect(missingDevicesLines({ capture: 'hca', pots: [pot({ unequippedUnits: ['B'] })] })).toEqual([
-      'Heizung: B hat keinen Heizkostenverteiler, die übrigen Wohnungen schon; verteilt wird deshalb nur nach Fläche, und die Mieter dürfen ihren Anteil kürzen (§ 12 Abs. 1 Satz 1 HeizkostenV). Legen Sie das Gerät auf der Seite „Zähler & Stände“ an; war eines eingebaut und ist ausgefallen, legen Sie es dort an und schätzen Sie den Verbrauch unter „Schätzung (§ 9a)“.',
+      'Heizung: B hat keinen Heizkostenverteiler, die übrigen Wohnungen schon; verteilt wird deshalb nur nach Fläche, und die Mieter dürfen ihren Anteil kürzen (§ 12 Abs. 1 Satz 1 HeizkostenV). Legen Sie das Gerät auf der Seite „Zähler“ an; war eines eingebaut und ist ausgefallen, legen Sie es dort an und schätzen Sie den Verbrauch unter „Schätzung (§ 9a)“.',
     ])
     // Bis zur Grenze des § 9a Abs. 2 trägt die Wohnung den Durchschnitt der abgelesenen.
     expect(missingDevicesLines({ capture: 'hca', pots: [pot({ byAreaOnly: false, unequippedUnits: ['B'] })] })[0]).toMatch(/^Heizung: B hat keinen Heizkostenverteiler, die übrigen Wohnungen schon; angesetzt wird für sie der Durchschnitt der abgelesenen Wohnungen, und die Mieter/)

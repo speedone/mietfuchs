@@ -276,7 +276,7 @@ export async function planReadingImport(
         continue
       }
       const old = replacement.oldEnd === null ? '' : `Endstand des alten Zählers ${numberText(replacement.oldEnd)}, `
-      reject(`Am ${germanDate(date)} ist für diesen Zähler ein Zählerwechsel erfasst (${old}Anfangsstand des neuen ${numberText(replacement.start)}). Einen weiteren Stand an diesem Tag liest die Tabelle nicht ein; prüfen Sie den Wechsel auf der Seite „Zähler & Stände“.`, known)
+      reject(`Am ${germanDate(date)} ist für diesen Zähler ein Zählerwechsel erfasst (${old}Anfangsstand des neuen ${numberText(replacement.start)}). Einen weiteren Stand an diesem Tag liest die Tabelle nicht ein; prüfen Sie den Wechsel auf der Seite „Zähler“.`, known)
       continue
     }
     if (stored.includes(value)) {
@@ -284,7 +284,7 @@ export async function planReadingImport(
       continue
     }
     if (stored.length > 0) {
-      reject(`Für diesen Zähler ist am ${germanDate(date)} schon ein anderer Stand erfasst (${numberText(stored[0] ?? 0)}). Welcher stimmt, entscheiden Sie auf der Seite „Zähler & Stände“ an der Ablesung.`, known)
+      reject(`Für diesen Zähler ist am ${germanDate(date)} schon ein anderer Stand erfasst (${numberText(stored[0] ?? 0)}). Welcher stimmt, entscheiden Sie auf der Seite „Zähler“ an der Ablesung.`, known)
       continue
     }
     const earlier = fileAt.get(at)

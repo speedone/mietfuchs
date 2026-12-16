@@ -108,7 +108,7 @@ async function shoot(browser, base) {
   await tall(1700)
   await save('steuer')
 
-  await go('Zähler & Stände')
+  await go('Zähler')
   await save('zaehler')
 
   await go('Stammdaten')

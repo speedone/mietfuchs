@@ -215,7 +215,7 @@ const pot = (over: Record<string, unknown> = {}) => ({ pot: 'heating', costCents
 test('#757: eigene Abrechnung ohne Geräte: nicht „vollständig“, sondern der Satz aus „Was fehlt noch“ mit Sprung zur Seite Zähler', () => {
   const r = selfHeatingReadings({ heating: [selfStatement({ self: { ok: true, capture: 'hca', pots: [pot({ noDevices: true })] } })], notices: [] })
   expect(r).toMatchObject({ state: 'incomplete', target: 'zaehler', plantId: 'hp1' })
-  expect(r?.state === 'incomplete' ? r.lines : []).toEqual(['Heizung: An keiner Wohnung ist ein Heizkostenverteiler angelegt; verteilt wird deshalb nur nach Fläche. Legen Sie die Geräte auf der Seite „Zähler & Stände“ an und tragen Sie dort die Ablesungen zu Beginn und Ende der Heizperiode ein.'])
+  expect(r?.state === 'incomplete' ? r.lines : []).toEqual(['Heizung: An keiner Wohnung ist ein Heizkostenverteiler angelegt; verteilt wird deshalb nur nach Fläche. Legen Sie die Geräte auf der Seite „Zähler“ an und tragen Sie dort die Ablesungen zu Beginn und Ende der Heizperiode ein.'])
   // Werte des Ablesedienstes fehlen: der Sprung führt zur Seite Heizkosten.
   expect(selfHeatingReadings({ heating: [selfStatement({ self: { ok: true, capture: 'serviceValues', pots: [pot({ noDevices: true })] } })], notices: [] }))
     .toMatchObject({ state: 'incomplete', target: 'heizkosten' })

@@ -1092,7 +1092,7 @@ test('Heizkostenverteiler ohne angelegtes Gerät: Ausweis und Hinweis nennen den
     const text = ohne.notices?.find((n) => n.code === 'heating.no-consumption')?.text ?? assert.fail('heating.no-consumption fehlt')
     assert.match(text, /um 15 % kürzen \(§ 12 Abs\. 1 Satz 1 HeizkostenV\)/)
     assert.match(text, /an keiner Wohnung ein Heizkostenverteiler angelegt/)
-    assert.match(text, /Seite „Zähler & Stände“/)
+    assert.match(text, /Seite „Zähler“/)
 
     // Mit Geräten und Ablesungen verschwindet beides.
     for (const [u, wert] of [[eg, 300], [og, 700]] as const) {

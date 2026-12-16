@@ -67,6 +67,8 @@ import type { TermId } from '../../shared/glossary.ts'
 import { GUIDES, type GuideId } from '../../shared/guides.ts'
 import Muster from './pages/Muster'
 import { EvaluationQueueProvider, useEvaluationQueueStore } from './evaluationQueue'
+import { InboxCountsContext, useSharedInboxCounts } from './useInboxCounts'
+import NavIcon from './components/NavIcon'
 
 // Der Faden einer Anleitung: welcher Schritt welcher Anleitung gerade befolgt wird (#488, PR 2).
 type GuideThreadState = { guide: GuideId; step: number }
@@ -466,6 +468,11 @@ function Shell() {
     await access?.reload()
   }
   const propertyId = property?.id
+  // Die Zahl am Eintrag „Eingang“ (#991, Schritt 5): was dort für Objekt und Zeitraum ansteht, dieselbe Zahl wie auf der
+  // Seite. Hier, außerhalb des je Objekt neu aufgestellten Fragments; neu gefragt bei jedem Seitenwechsel, denn Belege
+  // ändern sich auf den Seiten. Die Seiten Kosten und Eingang bekommen sie über `InboxCountsContext`.
+  const inbox = useSharedInboxCounts(propertyId, periodYear, periodKeyNow, tab)
+  const inboxCount = inbox.fresh ? inbox.counts.total : 0
   // Ab dem zweiten Objekt wählt das Cockpit zwischen diesem Objekt und allen (#700); ein Objektwechsel zeigt das Objekt.
   const cockpitView = useCockpitView(propertyId)
   // Das zuletzt gewählte Objekt, für den Reihenfolge-Schutz in reload (#145)
@@ -608,18 +615,21 @@ function Shell() {
       <PeriodSelect className="px-2.5 pb-3" />
 
       {navFor(hasHeatingPlant).map((group, gi) => (
-        <div key={gi} className="nav-group">
+        <div key={gi} className={group.foot ? 'nav-group nav-foot' : 'nav-group'}>
           {group.section && <div className="nav-section">{group.section}</div>}
           {group.items.map((it) => (
             <button key={it.id} className={tab === it.id ? 'active' : ''} aria-current={tab === it.id ? 'page' : undefined}
               onClick={() => { void navigateFromNav(it.id).then((done) => { if (done) close?.() }) }}>
-              <span>{it.icon}</span> {it.label}
+              <NavIcon name={it.icon} /> {it.label}
+              {it.id === 'eingang' && inboxCount > 0 && (
+                <span className="nav-count"><span aria-hidden="true">{inboxCount}</span><span className="sr-only">, {inboxCount} offen</span></span>
+              )}
             </button>
           ))}
         </div>
       ))}
 
-      <div className="foot">
+      <div className="foot nav-foot-follow">
         {/* Im Programmfenster, solange der Zugriff aus dem Heimnetz an ist (#517, K5); führt zur Karte in den Einstellungen */}
         {/* Im Programmfenster, solange es mit einem Mietfuchs im Heimnetz verbunden ist (#528); führt zur Karte in den Einstellungen */}
         {remote && <RemoteHint bridge={remote} onOpen={() => { void navigateFromNav('einstellungen:zugang').then((done) => { if (done) close?.() }) }} />}
@@ -640,6 +650,7 @@ function Shell() {
   const quit = canQuit(update.status) ? <QuitButton onQuit={() => setStopped(true)} /> : null
 
   return (
+    <InboxCountsContext.Provider value={inbox}>
     <TermHelp.Provider value={openHelp}>
       {setup ? (mobile ? (
         <header className="mobile-head no-print pl-4 sticky top-0 z-30 flex items-center gap-2 border-b border-line bg-sidebar">
@@ -746,6 +757,7 @@ function Shell() {
         {thread && <GuideThread guide={thread.guide} step={thread.step} onNext={(step) => followStep(thread.guide, step)} onBack={backToGuide} onClose={closeThread} />}
       </main>
     </TermHelp.Provider>
+    </InboxCountsContext.Provider>
   )
 }
 

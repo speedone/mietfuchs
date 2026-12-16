@@ -134,7 +134,7 @@ test('Ablesung: ein angefangener Zählerstand zählt als offenes Formular', asyn
   // Die Ablesung steht im Seitenfenster (#346 Schritt 7); es hängt am Zähler in A und meldet sich mit der
   // ersten Eingabe an.
   render(<App />)
-  fireEvent.click(await screen.findByRole('button', { name: /Zähler & Stände/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /Zähler/ }))
   fireEvent.click(await screen.findByRole('button', { name: /Ablesungen \(0\)/ }))
   fireEvent.click(screen.getByRole('button', { name: '+ Ablesung anlegen' }))
   fireEvent.change(screen.getByLabelText(/^Zählerstand/), { target: { value: '123' } })
