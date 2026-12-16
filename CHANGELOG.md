@@ -11,6 +11,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Abrechnung: Unter „Mehr“ steht direkt unter der Knopfzeile je Zeile eine Überschrift, eine Zeile Erklärung und
   rechts die Knöpfe, in der Reihenfolge Ergebnis im Überblick, Anschreiben, Logo und Briefpapier, Rechnungen, Daten
   exportieren ([#991](https://github.com/speedone/mietfuchs/issues/991)).
+- Durchsichten nach Rückmeldung: Der Reiter „Kautionen“ des Mietkontos führt je Mieter mit „Kaution führen“ in das
+  Fenster zum Buchen. „Zum Mietkonto“ in „Alle Objekte“ wählt das Kalenderjahr des Rückstands, ohne den
+  Abrechnungszeitraum eines Objekts mit abweichendem Zeitraum zu verstellen. Ein archiviertes Objekt mit offenen Dingen
+  steht in „Alle Objekte“ nicht mehr eingeklappt. Wichtige Folgen stehen wieder sichtbar statt hinter ⓘ (wann die
+  Angabe zur Heizung nötig ist, dass ohne ortsübliche Miete nichts geprüft wird, dass von einem Scan nur vier Seiten
+  gelesen werden). Die Reiterleiste zeigt keine Rollpfeile mehr. Ein Leerzustand wiederholt keinen Knopf aus dem
+  Seitenkopf; „Kontoauszug einlesen“ steht immer oben rechts ([#991](https://github.com/speedone/mietfuchs/issues/991)).
 - Kürzere Einleitungen auf den Karten: Was nur erklärt, steht hinter ⓘ, Aufforderungen und Folgen bleiben sichtbar.
   Am Handy läuft eine Reiterleiste dort aus, wo noch Reiter folgen; die untere Leiste heißt wie die Seitenleiste
   „Eingang“ (vorher „Erfassen“). „Zum Mietkonto“ in „Alle Objekte“ nennt das Jahr und den Wechsel des Objekts

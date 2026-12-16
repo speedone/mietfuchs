@@ -692,7 +692,7 @@ export const GLOSSARY = {
       'Erledigt eine Prüfung oder Wartung eine Prüfpflicht, gilt ihr Tag als letzte Prüfung.',
       'Verknüpfte Kosten stehen im „Vergleich zum Vorjahr“ unter „Kosten je Wohnung“ als Kosten aus Arbeiten.',
     ],
-    example: 'Wartung der Gastherme in Wohnung EG am 04.03.2026, die Rechnung über 189,00 € als Kostenposition verknüpft. Die Wartung gilt als erledigt, und die 189,00 € stehen im Kostenvergleich unter „Kosten je Wohnung“ bei EG.',
+    example: 'Wartung der Gastherme in Wohnung EG am 04.03.2026, die Rechnung über 189,00 € als Kostenposition verknüpft. Die Wartung gilt als erledigt, und die 189,00 € stehen unter „Kosten je Wohnung“ bei EG.',
     needed: 'Wenn Sie festhalten wollen, was wann an Haus und Geräten gemacht wurde. Für die Abrechnung brauchen Sie es nicht.',
     more: [
       { heading: 'Mehrere Geräte auf einmal', text: 'Prüft eine Firma alle Rauchwarnmelder des Hauses, tragen Sie eine Arbeit ein und wählen unter „Erledigt die Prüfung für:“ die Melder; die Prüfung gilt dann für jeden von ihnen als erledigt.' },
@@ -2079,7 +2079,7 @@ export const GLOSSARY = {
     title: 'Rechtsstand',
     short: 'Das Datum, auf dem die Regeln in Mietfuchs stehen, und die Regeln, die im Abrechnungsjahr gelten; beim Abschließen wird er mit der Abrechnung eingefroren.',
     example: 'Eine Abrechnung für 2023 mit Rechtsstand 30.09.2026 nennt die Regel zum Kabelfernsehen, denn 2023 war es bei Anlagen von vor dem 01.12.2021 noch umlagefähig; eine für 2025 nennt sie nicht mehr.',
-    needed: 'Sie müssen nichts tun. Er zeigt, nach welchen Regeln eine Abrechnung erstellt wurde. Werte, die eine Behörde erst später veröffentlicht, etwa den CO₂-Preis des neuen Jahres, können Sie in den Einstellungen mit Quelle selbst eintragen; Mietfuchs braucht sie nur für die Prüfung Ihrer Rechnungen. Bringt ein Update den amtlichen Wert, gilt dieser.',
+    needed: 'Sie müssen nichts tun. Er zeigt, nach welchen Regeln eine Abrechnung erstellt wurde. Werte, die eine Behörde erst später veröffentlicht, etwa den CO₂-Preis des neuen Jahres, können Sie in den Einstellungen im Reiter „Daten & Sicherung“ mit Quelle selbst eintragen; Mietfuchs braucht sie nur für die Prüfung Ihrer Rechnungen. Bringt ein Update den amtlichen Wert, gilt dieser.',
   },
   // #528, Schritt 1: Anmeldung, wenn Mietfuchs von anderen Geräten erreichbar ist
   signIn: {

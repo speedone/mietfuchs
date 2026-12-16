@@ -866,6 +866,11 @@
 
   /* Rollt eine Reiterleiste (am Handy), läuft sie dort aus, wo noch Reiter folgen (Bedienprüfung #991; Tabs.tsx setzt
      `data-more`). Eine Maske statt einer Fläche: Sie nimmt nur die Deckkraft (`--text` ist deckend) und gilt hell wie dunkel. */
+  /* Die Linie unter den Reitern als Schatten nach innen: Ein Rand an der Leiste und `-mb-px` am Reiter ließen die seitlich
+     rollende Leiste auch senkrecht rollen, mit Pfeilen daneben (S40). Der Strich des gewählten Reiters liegt darüber. */
+  .tab-list {
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
   .tab-list[data-more="end"] {
     mask-image: linear-gradient(to right, var(--text) calc(100% - var(--space-8)), transparent);
   }

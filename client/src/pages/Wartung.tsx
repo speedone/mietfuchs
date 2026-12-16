@@ -254,16 +254,16 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
         {all.length === 0 && meters.length === 0 && units !== null && ownUnits.length === 0
           ? (
             // Praxisrunde A: Ohne Wohnungen kommt zuerst die Wohnung; Geräte am Haus gehen trotzdem.
-            <EmptyState action={onNavigate ? { label: 'Wohnung anlegen', onClick: () => onNavigate('stammdaten', NEW_UNIT_TARGET) } : null}
-              secondary={{ label: '+ Gerät anlegen', onClick: () => add(null) }}>
-              Legen Sie zuerst Wohnungen an. Danach erfassen Sie hier, was in Haus und Wohnungen eingebaut ist, und Mietfuchs nennt die Prüfungen.
+            <EmptyState action={onNavigate ? { label: 'Wohnung anlegen', onClick: () => onNavigate('stammdaten', NEW_UNIT_TARGET) } : null}>
+              Legen Sie zuerst Wohnungen an. Danach erfassen Sie hier, was in Haus und Wohnungen eingebaut ist, und Mietfuchs nennt
+              die Prüfungen; Geräte am Haus legen Sie schon jetzt oben rechts mit „+ Gerät anlegen“ an.
             </EmptyState>
           )
           : all.length === 0 && meters.length === 0
           ? (
-            <EmptyState action={{ label: '+ Gerät anlegen', onClick: () => add(null) }}
-              secondary={dwellings.length > 0 ? { label: '+ Rauchwarnmelder für alle Wohnungen anlegen', onClick: () => setEditing({ kind: 'smoke' }) } : null}>
-              Noch keine Ausstattung in diesem Objekt. Ein Jahr genügt als Angabe, wann etwas eingebaut wurde.
+            <EmptyState>
+              Noch keine Ausstattung in diesem Objekt. Legen Sie sie oben rechts mit „+ Gerät anlegen“ an; ein Jahr genügt als
+              Angabe, wann etwas eingebaut wurde.
             </EmptyState>
           )
           : (

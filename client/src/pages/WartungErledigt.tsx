@@ -37,8 +37,9 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
   const [onlyOpen, setOnlyOpen] = useState(false)
   if (works.length === 0 && damages.length === 0) {
     return (
-      <EmptyState action={{ label: '+ Arbeit anlegen', onClick: onNewWork }} secondary={{ label: '+ Schaden anlegen', onClick: onNewDamage }}>
-        Noch keine erledigten Arbeiten und keine Schäden. Tragen Sie Prüfungen, Wartungen und Reparaturen ein; mit der
+      <EmptyState>
+        Noch keine erledigten Arbeiten und keine Schäden. Tragen Sie Prüfungen, Wartungen und Reparaturen oben rechts mit
+        „+ Arbeit anlegen“ ein, Schäden mit „+ Schaden anlegen“; mit der
         Rechnung als Kostenposition verknüpft, erscheinen sie in „Kosten je Wohnung“ auf der Seite Kosten im Reiter „Vergleich zum Vorjahr“.
       </EmptyState>
     )

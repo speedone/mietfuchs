@@ -1485,3 +1485,53 @@ test('S38: kein title an einem Knopf, der gesperrt sein kann', () => {
   expect(titledDisabled('<button onClick={() => { if (a) go() }} disabled={busy}\n  title="T">x</button>')).toHaveLength(1)
   expect(files.flatMap((file) => titledDisabled(sources[file] ?? '').map((b) => `${file}: ${b}`))).toEqual([])
 })
+
+// S39 (#991, Konzept Abschnitt 4: „Aufforderung, Betrag, Frist und Folge bleiben offen“; Vollständigkeitsdurchsicht):
+// Folgen, die beim Kürzen hinter ⓘ gerutscht waren, stehen sichtbar. Je Datei ein Satzteil, der vorkommen muss und
+// nicht im Inhalt eines `<InfoTip>` stehen darf. Die Liste wächst, wenn ein Satz dieser Art dazukommt.
+const VISIBLE_CONSEQUENCES: Record<string, string[]> = {
+  './components/HeatingCard.tsx': ['Messdienst', 'sonst freiwillig'],
+  './components/CheapRentCard.tsx': ['Ohne Eintrag prüft Mietfuchs nichts'],
+  './components/ServiceImportCard.tsx': ['höchstens die ersten vier Seiten'],
+}
+export function outsideInfoTips(src: string): string {
+  return src.replace(/<InfoTip\b[\s\S]*?<\/InfoTip>/g, '')
+}
+test('S39: Folgen stehen sichtbar, nicht hinter ⓘ', () => {
+  expect(outsideInfoTips('a <InfoTip label="x">b</InfoTip> c')).toBe('a  c')
+  const missing = Object.entries(VISIBLE_CONSEQUENCES).flatMap(([file, phrases]) => {
+    const src = sources[file]
+    if (src === undefined) return [`${file}: Datei fehlt`]
+    const shown = outsideInfoTips(src)
+    return phrases.filter((p) => !shown.includes(p)).map((p) => `${file}: „${p}“`)
+  })
+  expect(missing).toEqual([])
+})
+
+// S40 (#991, Rückmeldung zu den Reitern): Die Reiterleiste rollt seitlich (`overflow-x-auto`). Ragt ein Reiter mit
+// negativem Rand über ihre Unterkante (`-mb-px` für den Strich), rollt sie auch senkrecht, und der Browser zeichnet
+// Pfeile daneben. Die Linie der Leiste ist deshalb ein Schatten nach innen, kein Rand, und kein Reiter hat einen negativen Rand.
+test('S40: die Reiterleiste rollt nicht senkrecht', () => {
+  const tabs = sources['./components/Tabs.tsx'] ?? expect.fail('Tabs.tsx fehlt')
+  expect(tabs.match(/className="[^"]*"/g)?.filter((c) => /(^|\s|")-m[a-z]?-/.test(c)) ?? []).toEqual([])
+  expect(tabs).not.toMatch(/tab-list[^"]*\bborder-b\b/)
+})
+
+// S41 (#991, Rückmeldung „mal ist hier der Anlegen-Knopf, mal dort, mal zweimal“): Die Aktion einer Seite oder eines
+// Reiters steht immer oben rechts im Seitenkopf, auch im leeren Zustand. Ein Leerzustand wiederholt keinen Knopf seiner
+// Seite; sein Knopf führt nur woandershin (der fehlende Schritt auf einer anderen Seite oder in einem anderen Reiter).
+// Erkannt: eine Beschriftung des Leerzustands, die in derselben Datei auch ein Knopf ist, und „+ … anlegen“ (öffnet ein
+// Fenster dieser Seite).
+export function emptyStateDuplicates(src: string): string[] {
+  const empties = [...src.matchAll(/<EmptyState\b([\s\S]*?)>/g)].map((m) => m[1] ?? '')
+  const labels = empties.flatMap((body) => [...body.matchAll(/label: '([^']+)'/g)].map((m) => m[1] ?? ''))
+  const outside = src.replace(/<EmptyState\b[\s\S]*?<\/EmptyState>/g, '')
+  const buttons = new Set([...outside.matchAll(/>([^<>{}]+?)(?:<span className="sr-only">[^<]*<\/span>)?<\/button>/g)].map((m) => (m[1] ?? '').trim()))
+  return labels.filter((l) => l.startsWith('+ ') || buttons.has(l))
+}
+test('S41: ein Leerzustand wiederholt keinen Knopf seiner Seite', () => {
+  expect(emptyStateDuplicates(`<button className="btn">Einlesen</button><EmptyState action={{ label: 'Einlesen', onClick: f }}>x</EmptyState>`)).toEqual(['Einlesen'])
+  expect(emptyStateDuplicates(`<EmptyState action={{ label: 'Wohnung anlegen', onClick: () => onNavigate('stammdaten') }}>x</EmptyState>`)).toEqual([])
+  const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : emptyStateDuplicates(src).map((l) => `${file}: ${l}`)))
+  expect(found).toEqual([])
+})

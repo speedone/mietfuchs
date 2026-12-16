@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { PropertyProvider } from '../property'
+import { PeriodProvider } from '../period'
 import { UIProvider } from './feedback'
 import { useState } from 'react'
 import DepositOverview, { type DepositOverviewScope } from './DepositOverview'
@@ -76,11 +77,12 @@ afterEach(() => {
 })
 
 // Seit #991 Schritt 4 ein Reiter des Mietkontos; die Wahl des Umfangs hält die Seite.
+const navigated = vi.fn()
 function Host() {
   const [scope, setScope] = useState<DepositOverviewScope>('property')
-  return <DepositOverview scope={scope} onScopeChange={setScope} />
+  return <DepositOverview scope={scope} onScopeChange={setScope} onNavigate={navigated} />
 }
-const renderOverview = () => render(<UIProvider><PropertyProvider><Host /></PropertyProvider></UIProvider>)
+const renderOverview = () => render(<UIProvider><PeriodProvider><PropertyProvider><Host /></PropertyProvider></PeriodProvider></UIProvider>)
 const chooseAll = async () => fireEvent.change(await screen.findByLabelText('Objekte'), { target: { value: 'all' } })
 const text = (el: Element) => (el.textContent ?? '').replace(/ /g, ' ')
 const cell = (row: Element, label: string) => text(row.querySelector(`td[data-label="${label}"]`) ?? row)
@@ -213,4 +215,15 @@ test('die Wahl „Alle Objekte“ steht erst ab zwei nicht archivierten Objekten
   const select = await screen.findByLabelText('Objekte') as HTMLSelectElement
   expect([...select.options].map((o) => o.textContent)).toEqual(['Haus Drei', 'Alle Objekte'])
   expect(select.value).toBe('property')
+})
+
+// Vollständigkeitsdurchsicht (#991): Gebucht wird im Fenster „Kaution“ der Stammdaten. Vorher stand die Übersicht dort
+// neben dem Menü; als Reiter des Mietkontos führt je Zeile „Kaution führen“ hin, statt nur den Weg zu beschreiben.
+test('„Kaution führen“ je Zeile springt in die Stammdaten zum Fenster „Kaution“ des Mietverhältnisses', async () => {
+  navigated.mockClear()
+  renderOverview()
+  const table = await screen.findByRole('table', { name: 'Kautionen, Haus Eins' })
+  const now = within(table).getAllByRole('row').find((r) => (r.textContent ?? '').includes('Mieter jetzt')) ?? expect.fail('Zeile fehlt')
+  fireEvent.click(within(now as HTMLElement).getByRole('button', { name: 'Kaution führen Mieter jetzt' }))
+  await vi.waitFor(() => expect(navigated).toHaveBeenCalledWith('stammdaten', { kind: 'deposit', tenancyId: 'jetzt' }))
 })

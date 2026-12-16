@@ -48,7 +48,7 @@ export default function MietkontoReiter({ focus, onFocusDone, onNavigate }: Focu
         </TabActionsSlot>
       </TabPanel>
       <TabPanel idPrefix="mietkonto" id="kautionen" value={tab}>
-        <DepositOverview scope={depositScope} onScopeChange={setDepositScope} />
+        <DepositOverview scope={depositScope} onScopeChange={setDepositScope} onNavigate={onNavigate} />
       </TabPanel>
     </>
   )

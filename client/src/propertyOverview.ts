@@ -32,6 +32,8 @@ const STATE_TEXT: Record<OverviewState, string> = { fresh: 'noch nichts erfasst'
 export type OverviewRow = {
   // „<Objekt> (archiviert): n Dinge offen“ (#802), sonst null
   archived: string | null
+  // Was beim Archivieren offen blieb (Zahl aus `archiveOpen`); zählt für die Dringlichkeit wie offene Punkte
+  archiveOpen: number
   propertyId: string
   name: string
   // „Abrechnungsjahr“ oder „Abrechnungszeitraum“, und der Zeitraum des Objekts selbst
@@ -60,7 +62,8 @@ const isDeadline = (row: UpcomingRow, item: UpcomingDeadline): boolean => item.k
 export function overviewRow(load: PropertyLoad, shared: OverviewShared): OverviewRow {
   const { property, view, data } = load
   const archived = property.archivedOn ? archiveCockpitLine(nameOf(property), load.data?.archiveOpen ?? 0) : null
-  const base = { propertyId: property.id, name: nameOf(property), archived, periodKind: view.switcherLabel, periodLabel: view.label }
+  const archiveOpen = property.archivedOn ? load.data?.archiveOpen ?? 0 : 0
+  const base = { propertyId: property.id, name: nameOf(property), archived, archiveOpen, periodKind: view.switcherLabel, periodLabel: view.label }
   if (!data) return { ...base, state: null, stateText: 'nicht lesbar', stateBadge: 'badge red', open: null, openTitles: [], next: null, nextDate: null, error: load.error ?? 'Der Stand ließ sich nicht laden.' }
   const { settlement, upcoming } = data
   const today = upcoming?.today ?? shared.today
@@ -99,7 +102,7 @@ export function overviewRow(load: PropertyLoad, shared: OverviewShared): Overvie
 // Frist, der Rest; innerhalb davon die nächste Frist zuerst, dann der Name. Ruhig ist ein Objekt ohne offene Punkte, ohne
 // Frist, die etwas verlangt, und ohne Fehler; es steht eingeklappt darunter.
 const urgency = (r: OverviewRow): number =>
-  r.next?.level === 'overdue' ? 0 : r.error !== null ? 1 : r.next?.level === 'open' ? 2 : (r.open ?? 0) > 0 ? 3 : 4
+  r.next?.level === 'overdue' ? 0 : r.error !== null ? 1 : r.next?.level === 'open' ? 2 : (r.open ?? 0) > 0 || r.archiveOpen > 0 ? 3 : 4
 export function sortByUrgency(rows: readonly OverviewRow[]): OverviewRow[] {
   const day = (r: OverviewRow): string => r.nextDate ?? '9999-12-31'
   return [...rows].sort((a, b) => urgency(a) - urgency(b) || compareText(day(a), day(b)) || compareName(a.name, b.name))

@@ -1123,7 +1123,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             {exportMore && <TenantOverviewEntry settings={settings} />}
             {letterMore && (
               <MoreRow title="Anschreiben" text={<>
-                {withLetter ? 'Die Vorlage aller Objekte steht in den Einstellungen; hier weichen Sie für dieses Objekt ab, je Mieter mit „Anschreiben bearbeiten“ in seiner Vorschau.' : 'Ohne Anschreiben stehen Ergebnis, Anpassung und Belegeinsicht unter der Tabelle.'}
+                {withLetter ? 'Die Vorlage aller Objekte steht in den Einstellungen; hier weichen Sie für dieses Objekt ab, je Mieter mit „Anschreiben bearbeiten“ in seiner Vorschau.' : 'Ohne Anschreiben stehen Ergebnis, Anpassung und Belegeinsicht unter der Tabelle; ob es mitgedruckt wird, steht in der Vorlage, für alle Objekte in den Einstellungen.'}
                 {isClosed ? ' Abgeschlossen: Das Anschreiben ist eingefroren.' : ''}
               </>}>
                 {propertyId && templates && (

@@ -35,7 +35,7 @@ import {
 import { ErrorSummary, useFormError } from './ErrorSummary'
 
 // Ohne Heizanlage (#991 Schritt 3): eine Zeile vor dem Knopf, der Rest hinter ⓘ.
-const HEATING_EMPTY_LINE = 'Noch keine Heizung eingerichtet. Die Angabe ist freiwillig.'
+const HEATING_EMPTY_LINE = 'Noch keine Heizung eingerichtet. Nötig bei Abrechnung vom Messdienst, eigener Heizkostenabrechnung oder Heizkostenvorauszahlung, sonst freiwillig.'
 const HEATING_EMPTY_MORE = 'Bekommen Sie eine Heizkostenabrechnung von einem Messdienst, rechnen Sie die Heizkosten selbst ab oder zahlen Ihre Mieter eine eigene Heizkostenvorauszahlung? Dann richten Sie hier die Heizung ein: Erst damit gibt es die Seite „Heizkosten“ mit der Aufteilung der CO₂-Kosten und die getrennte Vorauszahlung. Sonst sagt die Abrechnung nur, ob Mieter wegen nicht fernablesbarer Geräte kürzen dürfen.'
 
 // Die Karte „Heizung“ in den Stammdaten (Heizung PR 4, Entwurf 11.2). Ohne Anlage ein Satz und der

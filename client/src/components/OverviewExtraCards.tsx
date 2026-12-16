@@ -14,7 +14,7 @@ import { usePeriodChoice } from '../period'
 import { withProperty } from '../property'
 import { useReceiptStock } from '../receiptStock'
 import { receiptCards } from '../receipts'
-import { rulesOf } from '../../../shared/period.ts'
+import { isCalendarRules, rulesOf } from '../../../shared/period.ts'
 import { useLoad } from '../useLoad'
 import { softBreak } from '../softBreak'
 import Card from './Card'
@@ -27,7 +27,7 @@ import { periodKeyOfYear } from '../belegeView'
 const nameOf = (p: Property): string => `${p.name || 'Ohne Namen'}${p.archivedOn ? ' (archiviert)' : ''}`
 
 // Ein Objekt (und auf Wunsch einen Zeitraum) wechseln und auf eine Seite springen.
-type Go = (propertyId: string, name: string, tab: NavTarget, periodKey?: string) => void
+type Go = (propertyId: string, name: string, tab: NavTarget, periodKey?: string, calendarYear?: number) => void
 
 export function ArrearsCard({ properties, currentId, onGo }: { properties: readonly Property[]; currentId: string | undefined; onGo: Go }) {
   const [rows, setRows] = useState<ArrearsRow[]>([])
@@ -44,9 +44,13 @@ export function ArrearsCard({ properties, currentId, onGo }: { properties: reado
     setFailed(lists.flatMap((l) => (typeof l === 'string' ? [l] : [])))
   }, [properties, year])
   // Der Rückstand zählt bis heute; das Mietkonto steht nach dem Sprung deshalb im laufenden Jahr (Durchsicht Schritt 6, S1).
+  // Beim Kalenderobjekt ist das Jahr der Zeitraum. Bei abweichendem Zeitraum zeigt das Mietkonto das gewählte Kalenderjahr:
+  // Das setzt der Sprung, den Zeitraum lässt er, wie er ist; sonst stünde ein früher gewähltes Jahr mit anderem Rückstand
+  // da, oder der Sprung führte in einen Zeitraum, der noch nicht begonnen hat (Integrationsdurchsicht, M1 und S3).
   const go = (r: ArrearsRow) => {
     const p = properties.find((x) => x.id === r.propertyId)
-    onGo(r.propertyId, r.propertyName, 'mietkonto', p ? periodKeyOfYear(rulesOf(p), year) : undefined)
+    const calendar = !p || isCalendarRules(rulesOf(p))
+    onGo(r.propertyId, r.propertyName, 'mietkonto', p && calendar ? periodKeyOfYear(rulesOf(p), year) : undefined, year)
   }
   const { state, retry } = useLoad(load)
   return (

@@ -18,6 +18,9 @@ import Field from './Field'
 import LoadGate from './LoadGate'
 import { NoticeBox } from './Notice'
 import Table from './Table'
+import { useSwitchTo } from '../period'
+import type { JumpTarget } from '../focus'
+import type { NoticeTab } from '../notices'
 
 export type { DepositOverviewScope } from '../depositOverview'
 // `error`: Das Objekt ließ sich nicht laden (Satz des Servers); die übrigen stehen trotzdem da.
@@ -26,7 +29,8 @@ type Part = { id: string; name: string; rows: DepositOverviewRow[]; totals: Depo
 const tenants = (n: number): string => (n === 1 ? 'Mieter' : 'Mietern')
 const money = (cents: number | null) => (cents === null ? '' : <span className="nowrap">{fmtEuro(cents)}</span>)
 
-function DepositTable({ part }: { part: Part }) {
+// `onOpen`: in die Stammdaten zum Fenster „Kaution“ des Mietverhältnisses (dort wird gebucht).
+function DepositTable({ part, onOpen }: { part: Part; onOpen?: (propertyId: string, tenancyId: string) => void }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   if (part.error !== null) return <NoticeBox level="error" action={`Nicht geladen: ${part.error}`} />
   if (part.rows.length === 0 || part.totals === null) return <p className="muted m-0">Keine Kaution erfasst.</p>
@@ -38,7 +42,7 @@ function DepositTable({ part }: { part: Part }) {
         <thead>
           <tr>
             <th>Mieter</th><th>Vereinbart</th><th className="num">Eingegangen</th><th className="num">Erträge</th>
-            <th className="num">Verrechnet oder ausgezahlt</th><th className="num">Stand</th><th>Status</th><th><span className="sr-only">Buchungen</span></th>
+            <th className="num">Verrechnet oder ausgezahlt</th><th className="num">Stand</th><th>Status</th><th><span className="sr-only">Aktionen</span></th>
           </tr>
         </thead>
         <tbody>
@@ -67,6 +71,11 @@ function DepositTable({ part }: { part: Part }) {
                     {r.notes.map((n) => <div key={n} className="muted cell-sub">{n}</div>)}
                   </td>
                   <td>
+                    {onOpen && (
+                      <button type="button" className="btn small secondary" onClick={() => onOpen(part.id, r.tenancyId)}>
+                        Kaution führen{' '}<span className="sr-only">{r.tenantName}</span>
+                      </button>
+                    )}{' '}
                     {r.entries.length > 0 && (
                       <DisclosureButton open={shown} onToggle={() => toggle(r.tenancyId)} controls={detailId} describedBy={nameId} className="btn small ghost"
                         closedLabel={`Buchungen (${r.entries.length})`} openLabel="Buchungen schließen" />
@@ -122,8 +131,18 @@ function DepositTable({ part }: { part: Part }) {
 // Reiter „Kautionen“ des Mietkontos (#991, Schritt 4; vorher ein Seitenfenster mit zwei Knöpfen in den Stammdaten). „Alle
 // Objekte“ wählt das Feld „Objekte“ ab zwei nicht archivierten Objekten; die Wahl hält die Seite, weil die Kontextzeile
 // von ihr abhängt.
-export default function DepositOverview({ scope, onScopeChange }: { scope: DepositOverviewScope; onScopeChange: (scope: DepositOverviewScope) => void }) {
+export default function DepositOverview({ scope, onScopeChange, onNavigate }: {
+  scope: DepositOverviewScope
+  onScopeChange: (scope: DepositOverviewScope) => void
+  onNavigate?: (tab: NoticeTab, focus?: JumpTarget) => void
+}) {
   const { properties, property } = useProperty()
+  const switchTo = useSwitchTo()
+  // Bei „Alle Objekte“ erst in das Objekt des Mietverhältnisses, dann in die Stammdaten (Vollständigkeitsdurchsicht #991)
+  const open = onNavigate && (async (propertyId: string, tenancyId: string) => {
+    if (!(await switchTo(propertyId, undefined))) return
+    onNavigate('stammdaten', { kind: 'deposit', tenancyId })
+  })
   const several = properties.filter((p) => !isArchived(p)).length >= 2
   const shown = depositScopeShown(scope, properties)
   // „Alle Objekte“ nimmt archivierte mit; sie stehen nur da, solange dort Kautionsgeld liegt oder etwas zu tun ist.
@@ -167,17 +186,16 @@ export default function DepositOverview({ scope, onScopeChange }: { scope: Depos
         </div>
       )}
       <p className="muted">
-        Alle Kautionen mit Ein- und Auszahlungen und dem Stand heute. Der Stand ist, was laut den Kautionsbuchungen bei
-        Ihnen liegt, wie im Fenster „Kaution“ des Mietverhältnisses. Ohne Kautionsbuchung gilt der Stand aus den
-        Stammdaten, und die Kaution zählt nicht in den Summen. Buchen und ändern Sie in den Stammdaten in der Zeile des
-        Mietverhältnisses unter „Mehr“ bei „Kaution führen“.
+        Der Stand ist, was laut den Kautionsbuchungen bei Ihnen liegt, wie im Fenster „Kaution“ des Mietverhältnisses. Ohne
+        Kautionsbuchung gilt der Stand aus den Stammdaten, und die Kaution zählt nicht in den Summen. Buchen und ändern
+        Sie über den Knopf in der Zeile des Mieters.
       </p>
       <LoadGate state={state} retry={retry} what="die Kautionen">
         {parts.length === 0 && <p className="muted">Noch keine Mietverhältnisse.</p>}
         {parts.map((p) => (
           <section key={p.id} aria-label={p.name} className="card mb-4">
             {shown === 'all' && <h2>{p.name}</h2>}
-            <DepositTable part={p} />
+            <DepositTable part={p} onOpen={open} />
           </section>
         ))}
       </LoadGate>

@@ -128,10 +128,9 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
       )}>
       <ErrorSummary errors={loadErrors} />
       <p className="muted">
-        Vermieten Sie eine Wohnung günstiger als üblich, etwa an Angehörige, tragen Sie hier die ortsübliche Warmmiete ein.{' '}
+        Vermieten Sie günstiger als üblich, etwa an Angehörige, tragen Sie die ortsübliche Warmmiete ein. Ohne Eintrag prüft Mietfuchs nichts.{' '}
         <InfoTip label="Was prüft Mietfuchs damit?">
-          Die Steuerübersicht vergleicht damit die vereinbarte Kaltmiete und die gezahlten Umlagen (§ 21 Abs. 2 EStG). Ohne Eintrag
-          prüft Mietfuchs nichts. Das gilt auch für eine vermietete Wohnung außerhalb der Abrechnungseinheit; maßgeblich ist, ob sie
+          Die Steuerübersicht vergleicht damit die vereinbarte Kaltmiete und die gezahlten Umlagen (§ 21 Abs. 2 EStG). Das gilt auch für eine vermietete Wohnung außerhalb der Abrechnungseinheit; maßgeblich ist, ob sie
           im Jahr vermietet ist.
         </InfoTip>
       </p>

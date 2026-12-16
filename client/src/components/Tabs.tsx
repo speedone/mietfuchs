@@ -54,6 +54,9 @@ export default function Tabs<T extends string>({ label, idPrefix, tabs, value, o
   const ids = tabs.map((t) => t.id)
   // Rollt die Leiste (am Handy), zeigt ein auslaufender Rand, wo noch Reiter folgen (Bedienprüfung #991, tw.css `[data-more]`)
   const listRef = useRef<HTMLDivElement>(null)
+  // Neu gemessen wird auch, wenn sich nur eine Beschriftung ändert: Die Leiste behält ihre Größe, ihr Inhalt nicht
+  // (Integrationsdurchsicht, K4).
+  const labels = tabs.map((t) => t.label).join('\u0000')
   const [more, setMore] = useState<'start' | 'end' | 'both' | null>(null)
   const measure = useCallback(() => {
     const el = listRef.current
@@ -69,7 +72,7 @@ export default function Tabs<T extends string>({ label, idPrefix, tabs, value, o
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [measure, tabs.length])
+  }, [measure, labels])
   const onKey = (e: KeyboardEvent) => {
     const next = nextTab(ids, value, e.key)
     if (next === null) return
@@ -81,12 +84,12 @@ export default function Tabs<T extends string>({ label, idPrefix, tabs, value, o
   }
   return (
     <div ref={listRef} role="tablist" aria-label={label} data-more={more ?? undefined} onScroll={measure}
-      className="tab-list flex overflow-x-auto gap-1 border-b border-line mb-4 no-print" onKeyDown={onKey}>
+      className="tab-list flex overflow-x-auto overflow-y-hidden gap-1 mb-4 no-print" onKeyDown={onKey}>
       {tabs.map((t) => (
         <button key={t.id} ref={(el) => { if (el) refs.current.set(t.id, el); else refs.current.delete(t.id) }} type="button" role="tab"
           id={`${idPrefix}-tab-${t.id}`} aria-controls={`${idPrefix}-${t.id}`} aria-selected={value === t.id}
           tabIndex={value === t.id ? 0 : -1} onClick={() => onChange(t.id)}
-          className="shrink-0 whitespace-nowrap min-h-9 px-4 py-2 -mb-px cursor-pointer border-0 border-b-2 border-solid border-transparent bg-transparent text-m text-muted font-medium hover:text-text aria-selected:border-accent aria-selected:text-text aria-selected:font-strong">
+          className="shrink-0 whitespace-nowrap min-h-9 px-4 py-2 cursor-pointer border-0 border-b-2 border-solid border-transparent bg-transparent text-m text-muted font-medium hover:text-text aria-selected:border-accent aria-selected:text-text aria-selected:font-strong">
           {t.label}
           {t.count !== undefined && <> <span className="text-s text-muted">{t.count}</span></>}
           {t.attention && <><span aria-hidden className="ml-1 text-amber">●</span><span className="sr-only">, etwas offen</span></>}

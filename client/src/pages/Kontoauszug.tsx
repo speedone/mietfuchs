@@ -175,7 +175,7 @@ export default function Kontoauszug() {
 
   return (
     <>
-      <PageHeader context="none" title="Kontoauszug" subtitle={<BankSubtitle />} actions={!empty && loadState.phase !== 'loading' ? <button type="button" className="btn" onClick={choose}>Kontoauszug einlesen</button> : undefined} />
+      <PageHeader context="none" title="Kontoauszug" subtitle={<BankSubtitle />} actions={loadState.phase !== 'loading' ? <button type="button" className="btn" onClick={choose}>Kontoauszug einlesen</button> : undefined} />
       <input ref={fileInput} type="file" className="sr-only" aria-label="Datei mit Kontoauszügen" accept=".xml,.sta,.txt,.940,.mt940,.zip,.csv"
         onChange={(e) => {
           const chosen = e.target.files?.[0] ?? null
@@ -186,8 +186,9 @@ export default function Kontoauszug() {
       <p className="muted">{RETENTION_SENTENCE}</p>
       <LoadGate state={loadState} retry={retry} what="Konten und Umsätze">
       {empty && (
-        <EmptyState action={{ label: 'Kontoauszug einlesen', onClick: choose }}>
-          Noch kein Kontoauszug eingelesen. Laden Sie ihn bei Ihrer Bank als Datei herunter; Mietfuchs schlägt danach vor, welcher Eingang zu welchem Mietverhältnis gehört.
+        <EmptyState>
+          Noch kein Kontoauszug eingelesen. Laden Sie ihn bei Ihrer Bank als Datei herunter und lesen Sie ihn oben rechts mit
+          „Kontoauszug einlesen“ ein; Mietfuchs schlägt danach vor, welcher Eingang zu welchem Mietverhältnis gehört.
         </EmptyState>
       )}
       {!empty && accounts !== null && (

@@ -84,6 +84,13 @@ export function useSwitchPeriod(): (value: string) => Promise<boolean> {
   }, [view, setAnchor, hasOpenForm, confirm])
 }
 
+// Das Kalenderjahr für Mietkonto und Steuer setzen, ohne nach dem gewählten Objekt zu fragen: für einen Sprung, der
+// zugleich das Objekt wechselt (Cockpit „Alle Objekte“, „Zum Mietkonto“). Die Wahl gilt für alle Objekte mit
+// abweichendem Zeitraum; beim Kalenderobjekt ist das Jahr der Zeitraum selbst und die Wahl ohne Wirkung.
+export function useSetCalendarYear(): (year: number | null) => void {
+  return useChoice().setCalendarYear
+}
+
 // Das Kalenderjahr für Mietkonto und Steuer. Beim Kalenderobjekt ist es der Zeitraum selbst.
 export function useSwitchCalendarYear(): (year: number) => Promise<boolean> {
   const view = usePeriod()
