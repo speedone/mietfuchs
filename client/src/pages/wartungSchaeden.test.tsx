@@ -214,7 +214,7 @@ test('„Kostenposition anlegen“ im Fenster der Arbeit: unverändert sofort, g
   await waitFor(() => expect(onInvoice).toHaveBeenCalledTimes(1))
   expect(onInvoice.mock.calls[0]?.[0]).toMatchObject({ workId: 'w1', damageId: 's1', damageTitle: 'Balkontür beschädigt', refund: false, kind: 'repair' })
   expect(sent.some((x) => x.method === 'PUT' && x.url.startsWith('/api/works'))).toBe(false)
-  // Browserprüfung: Die Fenster schließen vor dem Sprung, sonst fragt der Seitenwechsel „Offene Eingaben verwerfen?“, und
+  // Browserprüfung: Die Fenster schließen vor dem Sprung, sonst fragt der Seitenwechsel „Ungespeicherte Änderungen verwerfen?“, und
   // ein noch offenes „Arbeit anlegen“ legte die eben gespeicherte Arbeit beim nächsten Klick doppelt an.
   expect(screen.queryByRole('dialog', { name: 'Arbeit bearbeiten' })).toBeNull()
   expect(screen.queryByRole('dialog', { name: 'Schaden bearbeiten' })).toBeNull()

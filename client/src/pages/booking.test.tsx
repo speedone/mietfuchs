@@ -248,7 +248,7 @@ test('eine ausgewertete Rechnung ist gespeichert, der Jahreswechsel fragt deshal
   const jahr = screen.getByRole('combobox', { name: 'Abrechnungsjahr' })
   fireEvent.change(jahr, { target: { value: String(YEAR - 1) } })
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Abrechnungsjahr' })).toHaveProperty('value', String(YEAR - 1)), SLOW)
-  expect(screen.queryByText('Offene Eingaben verwerfen?')).toBeNull()
+  expect(screen.queryByText('Ungespeicherte Änderungen verwerfen?')).toBeNull()
 })
 
 test('eine verworfene Zeile zeigt „verworfen“ und nicht „offen lassen“', async () => {

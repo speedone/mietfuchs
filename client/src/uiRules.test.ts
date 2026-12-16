@@ -1730,3 +1730,18 @@ test('Rückfragen sprechen das Verb ihres Knopfs; wer löscht, fragt als Gefahr 
     expect(confirmCalls(sources[file ?? ''] ?? '').some((c) => c.includes(`'${title}'`)), `${key}: Ausnahme ohne Rückfrage; streichen`).toBe(true)
   }
 })
+
+// Zehnte Durchsicht (#991): Dieselbe Lage, eine Frage. Wer mit offenem Formular Seite, Objekt oder Zeitraum wechselt,
+// liest „Ungespeicherte Änderungen verwerfen?“, rot, weil Eingaben verloren gehen.
+test('Wechsel mit offenem Formular fragt überall gleich und als Gefahr (#991)', () => {
+  const problems: string[] = []
+  for (const [file, src] of Object.entries(sources)) {
+    for (const call of confirmCalls(src)) {
+      if (/title:\s*'[^']*verwerfen\?'/.test(call) && /Wechsel/.test(call)) {
+        if (!call.includes("title: 'Ungespeicherte Änderungen verwerfen?'")) problems.push(`${file}: anderer Titel`)
+        if (!/danger:\s*true/.test(call)) problems.push(`${file}: ohne danger`)
+      }
+    }
+  }
+  expect(problems).toEqual([])
+})

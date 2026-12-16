@@ -72,10 +72,11 @@ export function useSwitchPeriod(): (value: string) => Promise<boolean> {
     if (hasOpenForm()) {
       const next = view.options.find((o) => o.value === value)?.label ?? value
       const ok = await confirm({
-        title: 'Offene Eingaben verwerfen?',
+        title: 'Ungespeicherte Änderungen verwerfen?',
         message: `Sie haben für ${view.label} ein Formular offen oder Eingaben noch nicht übernommen. Beim Wechsel zu ${next} wird das geschlossen, ohne zu speichern.`,
         confirmLabel: view.calendar ? 'Jahr wechseln' : 'Zeitraum wechseln',
         cancelLabel: 'Abbrechen',
+        danger: true,
       })
       if (!ok) return false
     }
@@ -121,10 +122,11 @@ export function useSwitchTo(): (propertyId: string | undefined, periodKey: strin
     if (!otherProperty && !otherPeriod) return true
     if (hasOpenForm()) {
       const ok = await confirm({
-        title: 'Offene Eingaben verwerfen?',
+        title: 'Ungespeicherte Änderungen verwerfen?',
         message: 'Sie haben ein Formular offen oder Eingaben noch nicht übernommen. Beim Wechsel wird das geschlossen, ohne zu speichern.',
         confirmLabel: 'Wechseln',
         cancelLabel: 'Abbrechen',
+        danger: true,
       })
       if (!ok) return false
     }

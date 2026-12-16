@@ -361,7 +361,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
         <WorkDrawer key={editing.work?.id ?? 'new'} propertyId={propertyId} work={editing.work} preset={editing.preset} units={ownUnits} equipment={all}
           costItems={costItems} damages={damages} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()}
           onInvoice={onInvoice ? (work, refund) => {
-            // Erst schließen (gespeichert ist schon), sonst fragte der Sprung „Offene Eingaben verwerfen?“ (Browserprüfung)
+            // Erst schließen (gespeichert ist schon), sonst fragte der Sprung „Ungespeicherte Änderungen verwerfen?“ (Browserprüfung)
             flushSync(() => setEditing(null))
             void reload()
             onInvoice(workInvoiceStart(work, damages.find((d) => d.id === work.damageId) ?? null, refund))
