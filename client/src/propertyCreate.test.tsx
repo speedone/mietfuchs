@@ -92,7 +92,7 @@ const notice = () => screen.findByRole('region', { name: /Neues Objekt/ })
 test('der Dialog erklärt, was ein weiteres Objekt ist, und beschriftet seine Felder', async () => {
   const dialog = await openCreateDialog()
   // Der Dialog trägt seinen Titel als Namen (aria-labelledby).
-  expect(screen.getByRole('dialog', { name: 'Neues Objekt' })).toBe(dialog)
+  expect(screen.getByRole('dialog', { name: 'Objekt anlegen' })).toBe(dialog)
   expect(within(dialog).getByText(/bleibt unverändert/)).toBeTruthy()
   const name = within(dialog).getByLabelText(/^Bezeichnung/) as HTMLInputElement
   expect(name.required).toBe(true)
@@ -114,7 +114,7 @@ const fieldLabels = (dialog: HTMLElement) => within(dialog).getAllByRole('textbo
   .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
   .map((el) => (el.getAttribute('aria-labelledby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ').trim() || el.closest('label')?.textContent?.trim())
 
-test('„Neues Objekt“ und „Objekt bearbeiten“ zeigen dieselben Felder in gleicher Breite', async () => {
+test('„Objekt anlegen“ und „Objekt bearbeiten“ zeigen dieselben Felder in gleicher Breite', async () => {
   const created = await openCreateDialog()
   const createdFields = fieldLabels(created)
   const createdWidth = created.style.width
@@ -158,7 +158,7 @@ test('ab zwei Objekten: die übrigen zum Wechseln, „+“ neben dem Umschalter 
   await waitFor(() => expect((screen.getByLabelText('Objekt wählen') as HTMLSelectElement).value).toBe('objekt-2'))
 
   fireEvent.click(screen.getByRole('button', { name: '+ Weiteres Objekt anlegen' }))
-  expect(screen.getAllByRole('dialog', { name: 'Neues Objekt' })).toHaveLength(1)
+  expect(screen.getAllByRole('dialog', { name: 'Objekt anlegen' })).toHaveLength(1)
 })
 
 test('anlegen → Wechsel, Hinweis nennt das vorige Objekt, „Zurück zu …“ zeigt den Bestand wieder', async () => {
@@ -254,9 +254,9 @@ test('Anlegen klappt, Neuladen scheitert: Meldung im Dialog und kein zweites Obj
   // Schließen und wieder öffnen hebt die Sperre nicht auf, solange die Liste fehlt.
   fireEvent.click(within(dialog).getByRole('button', { name: /^Abbrechen$/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Verwerfen' }))
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Neues Objekt' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Objekt anlegen' })).toBeNull())
   fireEvent.click(screen.getByRole('button', { name: '+ Objekt anlegen' }))
-  const again = screen.getByRole('dialog', { name: 'Neues Objekt' })
+  const again = screen.getByRole('dialog', { name: 'Objekt anlegen' })
   // Neu geöffnet ist das Feld leer; die Sperre gilt trotzdem.
   expect((within(again).getByLabelText(/^Bezeichnung/) as HTMLInputElement).value).toBe('')
   fireEvent.change(within(again).getByLabelText(/^Bezeichnung/), { target: { value: 'Gartenweg 3' } })

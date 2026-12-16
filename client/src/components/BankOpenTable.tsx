@@ -76,7 +76,7 @@ function PartFields({ row, part, index, tenancies, preferred, onChange, onRemove
           {part.amountText !== undefined && <FieldMessage error="Bitte geben Sie einen Betrag ein, etwa 250,00." />}
         </label>
       )}
-      {onRemove && <button type="button" className="btn small secondary" onClick={onRemove}>Teil entfernen</button>}
+      {onRemove && <button type="button" className="icon-btn danger" aria-label="Teil entfernen" onClick={onRemove}>🗑</button>}
     </div>
   )
 }

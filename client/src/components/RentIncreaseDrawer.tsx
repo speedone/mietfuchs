@@ -445,14 +445,12 @@ export default function RentIncreaseDrawer({ tenancy, unit, units = [], property
                   <input type="checkbox" checked={f.byTenant} onChange={(e) => setF({ byTenant: e.target.checked })} />
                   <span>Vom Mieter auf eigene Kosten geschaffen (bleibt außer Betracht)</span>
                 </label>
-                <button type="button" className="btn ghost" onClick={() => set('features', value.features.filter((_, k) => k !== i))}>
-                  Merkmal entfernen<span className="sr-only"> {i + 1}</span>
-                </button>
+                <button type="button" className="icon-btn danger" aria-label={`Merkmal ${i + 1} entfernen`} onClick={() => set('features', value.features.filter((_, k) => k !== i))}>🗑</button>
               </div>
             )
           })}
           <div>
-            <button type="button" className="btn secondary" onClick={() => set('features', [...value.features, emptyFeature()])}>+ weiteres Merkmal</button>
+            <button type="button" className="btn small secondary field-add" onClick={() => set('features', [...value.features, emptyFeature()])}>+ weiteres Merkmal</button>
           </div>
           {unit && (
             <RentEquipmentSection propertyId={propertyId} unitId={unit.id} tenancyId={tenancy.id} features={value.features}

@@ -293,7 +293,7 @@ test('Rechnung mit KI auslesen bei freien Schlüsseln: der Betrag steht als Satz
   expect(screen.getByText(/ohne Umsatzsteuer/)).toBeTruthy()
   expect(screen.queryByLabelText('Rechnungsbetrag')).toBeNull()
   // Eine Teilmenge lässt sich entfernen; danach fehlt sie im Rumpf.
-  fireEvent.click(screen.getAllByText('Teilmenge entfernen')[1] ?? assert.fail())
+  fireEvent.click(screen.getAllByRole('button', { name: 'Teilmenge entfernen' })[1] ?? assert.fail())
   fireEvent.click(screen.getByText('Anlegen'))
   await waitFor(() => expect(sent.find((x) => x.method === 'POST')?.body.parts).toEqual([
     { from: '2025-03-15', to: '2025-12-31', energyKwh: 22410, amountCents: 288577, fixedCents: 16565, emissionsKg: 4065, co2CostCents: 26605 },
@@ -410,7 +410,7 @@ test('7a: eine mit der KI gelesene Rechnung ist schon beim Öffnen ein offenes F
   withExtraction(extraction)
   render(<OpenFormScope><FuelCard plant={{ id: 'hp', method: 'manual', energy: 'gas' }} view={view} deliveries={[]} onSaved={() => {}} /></OpenFormScope>)
   choose()
-  await screen.findByRole('dialog', { name: 'Neue Lieferung' })
+  await screen.findByRole('dialog', { name: 'Lieferung anlegen' })
   expect(hasOpenForm()).toBe(true)
 })
 
@@ -519,12 +519,12 @@ test('S2: Esc in einer mit der KI vorbelegten Lieferung fragt „Änderungen ver
   withExtraction(extraction)
   render(<UIProvider><FuelCard plant={{ id: 'hp', method: 'manual', energy: 'gas' }} view={view} deliveries={[]} onSaved={() => {}} /></UIProvider>)
   choose()
-  const box = await screen.findByRole('dialog', { name: 'Neue Lieferung' })
+  const box = await screen.findByRole('dialog', { name: 'Lieferung anlegen' })
   fireEvent.keyDown(box, { key: 'Escape' })
   const ask = await screen.findByRole('alertdialog', { name: 'Änderungen verwerfen?' })
   fireEvent.click(within(ask).getByRole('button', { name: 'Abbrechen' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(screen.getByRole('dialog', { name: 'Neue Lieferung' })).toBeTruthy()
+  expect(screen.getByRole('dialog', { name: 'Lieferung anlegen' })).toBeTruthy()
 })
 
 // ---------- Fehler mit Ausweg (#487) ----------
@@ -558,7 +558,7 @@ test('Fehler mit Ausweg: die Rechnung bleibt gespeichert, „Erneut versuchen“
   expect(uploads).toHaveLength(1)
   expect([fields[1]?.file, fields[1]?.existingFile, fields[1]?.propertyId]).toEqual(['', 'srv-gas.jpg', 'objekt-1'])
   fireEvent.click(await screen.findByRole('button', { name: 'Von Hand erfassen' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Neue Lieferung' })
+  const dialog = await screen.findByRole('dialog', { name: 'Lieferung anlegen' })
   await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
 })
 
@@ -577,7 +577,7 @@ test('Fehler mit Ausweg: nach „Von Hand erfassen“ und Schließen ohne Speich
   render(<UIProvider><FuelCard plant={{ id: 'hp', method: 'manual', energy: 'gas' }} view={view} deliveries={[]} onSaved={() => {}} /></UIProvider>)
   choose()
   fireEvent.click(await screen.findByRole('button', { name: 'Von Hand erfassen' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Neue Lieferung' })
+  const dialog = await screen.findByRole('dialog', { name: 'Lieferung anlegen' })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(screen.getByText('Gespeichert, nicht ausgewertet')).toBeTruthy()

@@ -891,7 +891,7 @@ const focusedText = (page) => page.evaluate(() => {
   return { tag: el?.tagName?.toLowerCase() ?? '', text: (el?.textContent ?? '').trim(), label: el?.getAttribute?.('aria-label') ?? '', value: el?.value ?? '' }
 })
 
-// Das Seitenfenster „Neue Wohnung“: Eingabe, Esc fragt mit dem Fokus auf „Abbrechen“, Enter lässt das
+// Das Seitenfenster „Wohnung anlegen“: Eingabe, Esc fragt mit dem Fokus auf „Abbrechen“, Enter lässt das
 // Fenster offen, Esc und „Verwerfen“ schließen es, der Fokus geht an den Auslöser zurück.
 async function probeDrawer(page, view, snap) {
   await go(page, view, 'Stammdaten')
@@ -899,7 +899,7 @@ async function probeDrawer(page, view, snap) {
   await page.getByRole('tab', { name: /^Wohnungen/ }).click()
   const opener = page.getByRole('button', { name: '+ Wohnung anlegen' })
   await opener.click()
-  const drawer = page.getByRole('dialog', { name: 'Neue Wohnung' })
+  const drawer = page.getByRole('dialog', { name: 'Wohnung anlegen' })
   await drawer.waitFor({ state: 'visible' })
   await page.waitForTimeout(120)
   const inField = await drawer.evaluate((d) => d.contains((/** @type {any} */ (globalThis)).document.activeElement) && /^(INPUT|SELECT|TEXTAREA)$/.test((/** @type {any} */ (globalThis)).document.activeElement.tagName))
@@ -931,13 +931,13 @@ async function discardDrawer(page, drawer) {
   await drawer.waitFor({ state: 'hidden', timeout: 3000 })
 }
 
-// Das Monatsfeld der Staffel im Seitenfenster „Neues Mietverhältnis“: „3.2025“ getippt wird beim Verlassen
+// Das Monatsfeld der Staffel im Seitenfenster „Mietverhältnis anlegen“: „3.2025“ getippt wird beim Verlassen
 // „März 2025“; das Raster öffnet mit dem Fokus auf März, → und Enter wählen April, Esc schließt nur das Raster.
 async function probeMonth(page, view, snap) {
   await go(page, view, 'Stammdaten')
   await page.getByRole('tab', { name: /^Mietverhältnisse/ }).click()
   await page.getByRole('button', { name: '+ Mietverhältnis anlegen' }).click()
-  const drawer = page.getByRole('dialog', { name: 'Neues Mietverhältnis' })
+  const drawer = page.getByRole('dialog', { name: 'Mietverhältnis anlegen' })
   await drawer.waitFor({ state: 'visible' })
   const field = drawer.locator('.month-field').first()
   const input = field.locator('input')
@@ -1028,7 +1028,7 @@ async function probeTerm(page, view, snap) {
 }
 
 // Eine Fehlermeldung nach dem Speichern liegt im sichtbaren Bereich, nicht unter Kopf oder unterer Leiste,
-// und hat den Fokus: im Seitenfenster „Neue Ablesung“ (#346 Schritt 7) „Anlegen“ ohne Angaben; die Sammelmeldung steht
+// und hat den Fokus: im Seitenfenster „Ablesung anlegen“ (#346 Schritt 7) „Anlegen“ ohne Angaben; die Sammelmeldung steht
 // im Fuß des Fensters über den Knöpfen.
 async function probeError(page, view, snap) {
   await go(page, view, 'Zähler')
@@ -1038,8 +1038,8 @@ async function probeError(page, view, snap) {
   await opener.waitFor({ state: 'visible', timeout: 5000 }).catch(() => fail('Fehler nach Speichern: Auf der Seite Zähler steht kein Knopf „+ Ablesung anlegen“.'))
   await opener.scrollIntoViewIfNeeded()
   await opener.click()
-  const dialog = page.getByRole('dialog', { name: 'Neue Ablesung' })
-  await dialog.waitFor({ state: 'visible', timeout: 5000 }).catch(() => fail('Fehler nach Speichern: Das Fenster „Neue Ablesung“ öffnet nicht.'))
+  const dialog = page.getByRole('dialog', { name: 'Ablesung anlegen' })
+  await dialog.waitFor({ state: 'visible', timeout: 5000 }).catch(() => fail('Fehler nach Speichern: Das Fenster „Ablesung anlegen“ öffnet nicht.'))
   await dialog.getByRole('button', { name: 'Anlegen' }).click()
   const summary = dialog.locator('[data-error-summary]').first()
   await summary.waitFor({ state: 'visible', timeout: 3000 }).catch(() => fail('Fehler nach Speichern: Es erscheint keine Sammelmeldung.'))

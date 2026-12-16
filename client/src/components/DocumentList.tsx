@@ -59,7 +59,7 @@ export default function DocumentList({ docs, today, propertyId, subjects, onChan
               </td>
               <td data-label="Bezug">{d.subjectLabel}{extra && <span className="muted">{` · ${extra}`}</span>}</td>
               <td>
-                <button className="btn small secondary" onClick={() => setEditing(d)}>Bearbeiten<span className="sr-only">{`: ${d.title}`}</span></button>{' '}
+                <button className="btn small secondary" onClick={() => setEditing(d)}>✎ Bearbeiten<span className="sr-only">{`: ${d.title}`}</span></button>{' '}
                 {lock
                   ? <span title={lock}><span aria-hidden="true">🔒 </span>{lock}</span>
                   : <button className="btn small ghost danger-ghost ml-auto" disabled={saving.busy} onClick={() => void saving.run(() => remove(d))}>Löschen …</button>}

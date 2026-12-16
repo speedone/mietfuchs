@@ -11,7 +11,7 @@ import { createButtonLabel } from '../propertyView'
 import { EMPTY_PROPERTY_FORM, inheritQuestion, propertyBody, type PropertyField, type PropertyForm } from '../propertyForm'
 import { useLandlordSettings } from '../useLandlordSettings'
 
-// Das Seitenfenster „Neues Objekt“ (#157): sagt, was ein Objekt ist, dass das bisherige unverändert bleibt und
+// Das Seitenfenster „Objekt anlegen“ (#157): sagt, was ein Objekt ist, dass das bisherige unverändert bleibt und
 // dass danach gewechselt wird. Die Felder sind dieselben wie in „Objekt bearbeiten“ (PropertyFields), ebenso die
 // Breite. Geöffnet aus der Karte „Weitere Objekte“ der Stammdaten und vom „+“ neben dem Umschalter in der
 // Seitenleiste; beide öffnen dasselbe Fenster (`NewPropertyProvider`). Es bleibt eingehängt, auch wenn es zu ist:
@@ -89,7 +89,7 @@ export default function NewPropertyDrawer({ open, onClose }: { open: boolean; on
   return (
     <Drawer
       open={open && draft !== null}
-      title="Neues Objekt"
+      title="Objekt anlegen"
       width={640}
       onClose={() => { if (!creating) onClose() }}
       onSubmit={() => void create()}
@@ -129,5 +129,5 @@ export function NewPropertyProvider({ children }: { children: ReactNode }) {
   )
 }
 
-// Öffnet das Fenster „Neues Objekt“; `null` ohne `NewPropertyProvider` (eine Seite allein im Test).
+// Öffnet das Fenster „Objekt anlegen“; `null` ohne `NewPropertyProvider` (eine Seite allein im Test).
 export const useOpenNewProperty = (): (() => void) | null => useContext(OpenNewProperty)

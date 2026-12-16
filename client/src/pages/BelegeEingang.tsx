@@ -899,7 +899,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
               : <>
                 {/* Hat das Modell eine Rechnung für ein Zählerfoto gehalten (#490) */}
                 {isReading(entry) && <button className="btn small ghost" onClick={() => asInvoice(entry.id)}>Als Rechnung auswerten</button>}
-                <button className="btn small ghost" onClick={() => remove(entry.id)}>Entfernen</button>
+                <button className="btn small ghost" onClick={() => remove(entry.id)}>Aus der Liste nehmen{' '}<span className="sr-only">({entry.fileName})</span></button>
               </>
           )}
         </div>

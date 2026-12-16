@@ -29,7 +29,7 @@ test('Vorlage: Vorgabe der Anpassung, eigener Text, zurücksetzen und Vorschau m
   render(<UIProvider><LetterTemplateCard reload={reload} /></UIProvider>)
   // Die Zahl aus der Liste der Bausteine, nicht fest (#691 brachte einen dazu)
   expect(await screen.findByText(new RegExp(`1 von ${LETTER_BLOCK_IDS.length} Bausteinen mit eigenem Text`), {}, SLOW)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten: Anschreiben zur Abrechnung' }))
+  fireEvent.click(screen.getByRole('button', { name: '✎ Bearbeiten: Anschreiben zur Abrechnung' }))
   const dialog = await screen.findByRole('dialog', {}, SLOW)
   // Ohne eigenen Betrag: den gibt es nur je Mieter.
   expect(within(dialog).queryByRole('radio', { name: /Eigenen Betrag/ })).toBeNull()
@@ -47,7 +47,7 @@ test('Vorlage: Vorgabe der Anpassung, eigener Text, zurücksetzen und Vorschau m
 test('Teil 2: „Anschreiben mitdrucken“ als Vorgabe der Installation, gesendet nur, wenn geändert', async () => {
   render(<UIProvider><LetterTemplateCard reload={async () => {}} /></UIProvider>)
   expect(await screen.findByText(/Anschreiben wird mitgedruckt/, {}, SLOW)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten: Anschreiben zur Abrechnung' }))
+  fireEvent.click(screen.getByRole('button', { name: '✎ Bearbeiten: Anschreiben zur Abrechnung' }))
   const dialog = await screen.findByRole('dialog', {}, SLOW)
   const box = within(dialog).getByRole('checkbox', { name: /Anschreiben mitdrucken/ }) as HTMLInputElement
   expect(box.checked).toBe(true)

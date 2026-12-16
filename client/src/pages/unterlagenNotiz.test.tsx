@@ -58,7 +58,7 @@ test('„Notiz lesen“ zeigt den Text ohne Formular; „Bearbeiten“ im Fenste
   const reader = await screen.findByRole('dialog', { name: 'Telefonat mit Frau Schulz' })
   expect(within(reader).getByText(/Rauchmelder im Flur piept\./).textContent).toBe('Rauchmelder im Flur piept.\nTermin am Montag.')
   expect(within(reader).queryByRole('textbox')).toBeNull()
-  fireEvent.click(within(reader).getByRole('button', { name: 'Bearbeiten' }))
+  fireEvent.click(within(reader).getByRole('button', { name: '✎ Bearbeiten' }))
   const form = await screen.findByRole('dialog', { name: /Notiz|Dokument/ })
   expect((within(form).getByRole('textbox', { name: /Text/ }) as HTMLTextAreaElement).value).toBe('Rauchmelder im Flur piept.\nTermin am Montag.')
   expect(screen.queryByRole('dialog', { name: 'Telefonat mit Frau Schulz' })).toBeNull()

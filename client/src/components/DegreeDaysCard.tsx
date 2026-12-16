@@ -57,7 +57,7 @@ export default function DegreeDaysCard({ propertyId, months, values, onSaved }: 
           </label>
         ))}
       </div>
-      <div className="row"><button className="btn" onClick={() => void save()}>Gradtagzahlen speichern</button></div>
+      <div className="row"><button className="btn" onClick={() => void save()}>Speichern<span className="sr-only">{': Gradtagzahlen'}</span></button></div>
     </Card>
   )
 }

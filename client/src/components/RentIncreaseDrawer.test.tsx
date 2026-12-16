@@ -732,8 +732,8 @@ test('Mieterhöhung, Merkmale (#831): Auswahlfelder zeigen den gewählten Wert, 
     { label: 'Einfachverglasung', kind: 'perM2', amount: -30, byTenant: false },
     { label: 'Bad vom Mieter', kind: 'percent', amount: 1000, byTenant: true },
   ]))
-  fireEvent.click(row(1).getByRole('button', { name: /Merkmal entfernen/ }))
-  fireEvent.click(row(0).getByRole('button', { name: /Merkmal entfernen/ }))
+  fireEvent.click(row(1).getByRole('button', { name: /^Merkmal \d+ entfernen$/ }))
+  fireEvent.click(row(0).getByRole('button', { name: /^Merkmal \d+ entfernen$/ }))
   await waitFor(() => expect('features' in (plans().at(-1)?.body ?? {})).toBe(false))
 })
 

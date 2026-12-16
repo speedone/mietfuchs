@@ -40,7 +40,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   onSaved: () => void
   onClose: () => void
   onStale?: () => void
-  // „Rechnung erfassen“ (Praxisrunde B): ins bestehende Formular der Seite Kosten; die Seite verknüpft danach.
+  // „Kostenposition anlegen“ (Praxisrunde B): ins bestehende Formular der Seite Kosten; die Seite verknüpft danach.
   // `refund` für die Erstattung der Versicherung. Ohne fehlen die Knöpfe.
   onInvoice?: (work: WorkEntry, refund: boolean) => void
 }) {
@@ -190,11 +190,11 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
           {onInvoice && (
             <div className="flex flex-wrap gap-2">
               <button type="button" className="btn small secondary" disabled={saving.busy} onClick={() => void saving.run(() => invoice(false))}>
-                {changed ? (creating ? 'Anlegen und Rechnung erfassen' : 'Speichern und Rechnung erfassen') : 'Rechnung erfassen'}
+                {changed ? 'Speichern und Kostenposition anlegen' : 'Kostenposition anlegen'}
               </button>
               {form.byCommunity && <p className="muted m-0 basis-full">{COMMUNITY_INVOICE_NOTE}</p>}
               {refundOpen && (
-                <button type="button" className="btn small secondary" disabled={saving.busy} onClick={() => void saving.run(() => invoice(true))}>Erstattung erfassen</button>
+                <button type="button" className="btn small secondary" disabled={saving.busy} onClick={() => void saving.run(() => invoice(true))}>Gutschrift der Versicherung anlegen</button>
               )}
             </div>
           )}

@@ -16,7 +16,7 @@ export default function AttachedDocuments({ propertyId, subject, subjectLabel, k
   propertyId: string | null
   // `w:<Arbeit>` oder `d:<Schaden>`
   subject: string
-  // Der Bezug in Worten für die Auswahl im Fenster „Dokument ablegen“
+  // Der Bezug in Worten für die Auswahl im Fenster „Dokument anlegen“
   subjectLabel: string
   // Die Art, die der Ort nahelegt (`documentKindFor`), und der Tag aus dem Kontext (`contextDateOf`)
   kind?: DocumentKind | ''

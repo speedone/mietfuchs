@@ -104,7 +104,7 @@ export default function PairingSection({ info }: { info: AccessInfo }) {
                 <strong>{d.name}</strong>{d.current && <> (dieses Gerät)</>}
                 <br /><span className="muted">{deviceLine(d)}</span>
               </span>
-              <button type="button" className="btn ghost danger-ghost ml-auto" onClick={() => void remove(d)}>Entfernen …</button>
+              <button type="button" className="btn small ghost danger-ghost ml-auto" onClick={() => void remove(d)}>Löschen …<span className="sr-only">{`: ${d.name}`}</span></button>
             </li>
           ))}
         </ul>

@@ -140,7 +140,7 @@ test('Ablesung: ein angefangener Zählerstand zählt als offenes Formular', asyn
   fireEvent.change(screen.getByLabelText(/^Zählerstand/), { target: { value: '123' } })
   switchTo('objekt-2')
   fireEvent.click(await screen.findByRole('button', { name: /Objekt wechseln/ }))
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: /Neue Ablesung/ })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: /Ablesung anlegen/ })).toBeNull())
   expect(sent).toEqual([])
 })
 
@@ -158,7 +158,7 @@ test('Objektkarte: eine ungespeicherte Änderung im Seitenfenster zählt als off
   sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'objekt')
   render(<App />)
   fireEvent.click(await screen.findByRole('button', { name: /Stammdaten/ }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten (Objekt)' }))
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten (Objekt)' }))
   fireEvent.click(await screen.findByLabelText(/Für dieses Objekt abweichend/))
   fireEvent.change(screen.getByLabelText(/^IBAN/), { target: { value: 'DE02120300000000202051' } })
   switchTo('objekt-2')

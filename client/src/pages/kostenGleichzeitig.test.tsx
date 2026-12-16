@@ -56,7 +56,7 @@ afterEach(() => {
 const page = () => render(<PeriodProvider><PropertyProvider><UIProvider><Kosten units={UNITS} settings={null} /></UIProvider></PropertyProvider></PeriodProvider>)
 const openEdit = async () => {
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Kostenposition bearbeiten' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Kostenposition bearbeiten/ }))
   return waitFor(() => screen.getByLabelText(/Beschreibung/i) as HTMLInputElement)
 }
 
@@ -117,7 +117,7 @@ test('Inzwischen gelöscht: der Satz des Servers steht im Fuß des Fensters', as
 // holt die Position beim Öffnen frisch, zeigt den Stand von jetzt und schickt ihn als gesehen mit.
 test('Alte Liste: das Formular zeigt beim Öffnen den Stand von jetzt und wird nicht abgelehnt', async () => {
   page()
-  const edit = await screen.findByRole('button', { name: 'Kostenposition bearbeiten' })
+  const edit = await screen.findByRole('button', { name: /^Kostenposition bearbeiten/ })
   costItems = [{ ...item(), amountCents: 150000, vendor: 'Versicherung AG' }]
   fireEvent.click(edit)
   await waitFor(() => expect((screen.getByLabelText(/Betrag/i) as HTMLInputElement).value).toBe('1.500,00'))
@@ -134,7 +134,7 @@ const amount = () => (screen.getByLabelText(/Betrag/i) as HTMLInputElement).valu
 // Öffnet das Formular mit alter Liste und angehaltenem Abruf; `release` lässt den frischen Stand ankommen.
 const openWithSlowFresh = async (fresh: unknown[]) => {
   page()
-  const edit = await screen.findByRole('button', { name: 'Kostenposition bearbeiten' })
+  const edit = await screen.findByRole('button', { name: /^Kostenposition bearbeiten/ })
   costItems = fresh
   let release = () => {}
   hold = new Promise<void>((resolve) => { release = resolve })

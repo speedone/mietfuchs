@@ -31,7 +31,7 @@ test('Die Wohnung einer Zeile zeigt den gespeicherten Wert, der Wert alle Stelle
   expect((screen.getByLabelText(/Einheit der Heizung/) as HTMLSelectElement).value).toBe('units')
   expect(screen.getByText(/bis zum 31\.12\.2026.*3 % kürzen/)).toBeTruthy()
   expect((screen.getByLabelText(/Heizung \(bewertet\)/) as HTMLInputElement).value).toBe('800,25')
-  fireEvent.click(screen.getByRole('button', { name: 'Werte speichern' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern: Werte' }))
   await waitFor(() => expect(sent.length).toBe(1), { timeout: 5000 })
   expect(sent[0]).toEqual({
     url: '/api/heating-plants/hp/periods/2025-01/service-values', method: 'PUT',
@@ -44,7 +44,7 @@ test('Ohne Werte: je angeschlossene Wohnung eine Zeile über die Heizperiode; ab
   expect((screen.getAllByLabelText(/^Wohnung/) as HTMLSelectElement[]).map((s) => s.value)).toEqual(['a', 'b'])
   cleanup()
   render(<ServiceValuesCard plantId="hp" period={periodKey('2025-01')} from="2025-01-01" to="2025-12-31" closed units={UNITS} values={values} onSaved={() => {}} />)
-  expect(screen.queryByRole('button', { name: 'Werte speichern' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Speichern: Werte' })).toBeNull()
 })
 
 // #346, Schritt 7a
@@ -58,7 +58,7 @@ test('7a: Ändern meldet die Karte an, Speichern nimmt die Marke weg', async () 
   fireEvent.change(heat, { target: { value: '800,25' } })
   expect(hasOpenForm()).toBe(false)
   fireEvent.change(heat, { target: { value: '900' } })
-  fireEvent.click(screen.getByText('Werte speichern'))
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern: Werte' }))
   await waitFor(() => expect(saved).toHaveBeenCalled())
   expect(hasOpenForm()).toBe(false)
 })

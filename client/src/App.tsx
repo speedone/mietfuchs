@@ -398,7 +398,7 @@ function Shell() {
     await goViaProperty(g.propertyId, g.tab, g.focus)
   }
   // „Von Hand erfassen“ an einem gespeicherten Beleg (#490 PR 3, #487 Teil 2): auf die Seite Kosten, in Objekt und Zeitraum
-  // des Belegs (ein Beleg ohne Zuordnung bleibt im gewählten), und dort das Formular „Neue Kostenposition“ mit dem Beleg.
+  // des Belegs (ein Beleg ohne Zuordnung bleibt im gewählten), und dort das Formular „Kostenposition anlegen“ mit dem Beleg.
   // Wechselt dabei das Objekt oder der Zeitraum, hat dessen Rückfrage schon gefragt; sonst fragt der Seitenwechsel.
   const switchTo = useSwitchTo()
   const toastShell = useToast()
@@ -419,7 +419,7 @@ function Shell() {
     }
     if (await navigate('kosten')) setReceiptStart(u)
   }
-  // „Rechnung erfassen“ aus einer Arbeit (Praxisrunde B zu #801): auf die Seite Kosten, in den Zeitraum, in dem der Tag
+  // „Kostenposition anlegen“ aus einer Arbeit (Praxisrunde B zu #801): auf die Seite Kosten, in den Zeitraum, in dem der Tag
   // der Arbeit liegt (ein Satz im Formular sagt den Wechsel), dort das Formular vorbelegt; zurück ins Fenster der Arbeit
   // bzw. des Schadens über ein Sprungziel.
   const [workStart, setWorkStart] = useState<WorkInvoiceStart | null>(null)

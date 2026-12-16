@@ -119,15 +119,15 @@ export default function EstimateCard({ plant, view, self, onChanged }: {
             </span>
             {!view.closed && (e?.stale
               ? <>
-                <button className="btn ghost" onClick={() => start(o)}>Schätzung neu eintragen</button>
-                <button className="btn ghost danger-ghost" onClick={() => remove(o)} aria-label={`Schätzung von ${o.unitName} entfernen`}>Entfernen</button>
+                <button className="btn small secondary" onClick={() => start(o)}>✎ Bearbeiten<span className="sr-only">{`: Schätzung von ${o.unitName}`}</span></button>
+                <button className="btn small ghost danger-ghost" onClick={() => remove(o)}>Löschen<span className="sr-only">{`: Schätzung von ${o.unitName}`}</span></button>
               </>
               : e
               ? <>
-                <button className="btn ghost" onClick={() => start(o)} aria-label={`Schätzung von ${o.unitName} ändern`}>Ändern</button>
-                <button className="btn ghost danger-ghost" onClick={() => remove(o)} aria-label={`Schätzung von ${o.unitName} entfernen`}>Entfernen</button>
+                <button className="btn small secondary" onClick={() => start(o)}>✎ Bearbeiten<span className="sr-only">{`: Schätzung von ${o.unitName}`}</span></button>
+                <button className="btn small ghost danger-ghost" onClick={() => remove(o)}>Löschen<span className="sr-only">{`: Schätzung von ${o.unitName}`}</span></button>
               </>
-              : <button className="btn ghost" onClick={() => start(o)} aria-label={`${o.unitName} schätzen`}>Schätzen</button>)}
+              : <button className="btn small secondary" onClick={() => start(o)}>Schätzung anlegen<span className="sr-only">{`: ${o.unitName}`}</span></button>)}
           </div>
         )
       })}
@@ -138,7 +138,7 @@ export default function EstimateCard({ plant, view, self, onChanged }: {
           {others.map((o) => (
             <div key={`frei-${o.unitId}:${o.part}`} className="row center">
               <span className="grow">{o.unitName}, {POT_TEXT[o.part]}</span>
-              <button className="btn ghost" onClick={() => start(o)} aria-label={`${o.unitName} schätzen`}>Schätzen</button>
+              <button className="btn small secondary" onClick={() => start(o)}>Schätzung anlegen<span className="sr-only">{`: ${o.unitName}`}</span></button>
             </div>
           ))}
         </details>

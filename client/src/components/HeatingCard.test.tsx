@@ -510,7 +510,7 @@ test('#721: alle laufenden Mietverhältnisse heizen selbst, keine Anlage: die Ka
   expect(screen.queryByText(/Noch keine Heizung eingerichtet/)).toBeNull()
   expect(screen.queryByRole('button', { name: 'Heizung einrichten' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Heizung ändern' }))
-  expect(await screen.findByRole('dialog', { name: 'Heizung einrichten' })).toBeTruthy()
+  expect(await screen.findByRole('dialog', { name: 'Heizung ändern' })).toBeTruthy()
 })
 
 test('#721: heizt ein laufendes Mietverhältnis nicht selbst oder gibt es eine Anlage, bleibt die Karte, wie sie war', async () => {

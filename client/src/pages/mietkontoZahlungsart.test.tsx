@@ -284,7 +284,7 @@ test('eine Zahlung aus der Kaution: Art nicht wählbar, Vermerk am Betrag, Lösc
   expect(within(row).getByText('aus der Kaution; ändern Sie sie in den Stammdaten beim Mietverhältnis unter „Mehr“ bei „Kaution führen“')).toBeTruthy()
   // Der Monat laut Verwendungszweck bleibt änderbar.
   expect(within(row).getByLabelText(/Für Monat/)).toBeTruthy()
-  fireEvent.click(within(row).getByRole('button', { name: 'Zahlung löschen' }))
+  fireEvent.click(within(row).getByRole('button', { name: /^Zahlung vom .+ löschen$/ }))
   const question = await screen.findByRole('alertdialog')
   expect(within(question).getByText(/Die Verrechnung in der Kaution fällt mit weg\./)).toBeTruthy()
 })

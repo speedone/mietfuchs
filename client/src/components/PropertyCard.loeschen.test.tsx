@@ -66,7 +66,7 @@ test('#761: anderer Vermieter: Karte nennt die geerbten Werte, Speichern fragt, 
   other = true
   show()
   expect(await screen.findByText('aus den Einstellungen: Hauptstr. 1, 12345 Ort')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten (Objekt)' }))
+  fireEvent.click(screen.getByRole('button', { name: '✎ Bearbeiten (Objekt)' }))
   const drawer = await screen.findByRole('dialog')
   // Gefragt wird, wenn sich der Name in diesem Speichern ändert (Durchsicht).
   fireEvent.change(within(drawer).getByLabelText(/^Vermieter$/), { target: { value: 'Erika und Max Muster-Eltern' } })
@@ -92,7 +92,7 @@ test('#761: Bestand unverändert gespeichert: keine Rückfrage, die Angaben blei
   other = true
   show()
   await screen.findByText('aus den Einstellungen: Hauptstr. 1, 12345 Ort')
-  fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten (Objekt)' }))
+  fireEvent.click(screen.getByRole('button', { name: '✎ Bearbeiten (Objekt)' }))
   const drawer = await screen.findByRole('dialog')
   fireEvent.click(within(drawer).getByRole('button', { name: /^Speichern$/ }))
   await vi.waitFor(() => expect(sent.length).toBe(1))

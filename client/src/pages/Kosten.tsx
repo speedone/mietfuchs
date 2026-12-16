@@ -141,11 +141,11 @@ import UstNachtragen from '../components/UstNachtragen'
 // `tenancies` für die Einzelbeträge je Mietverhältnis (#94); ohne sie gibt es dort nur keine Felder.
 type Props = {
   units: Unit[]; settings: Settings | null; tenancies?: Tenancy[]
-  // Von Hand erfassen aus dem Beleg (#490 PR 3): `receiptStart` öffnet das Formular „Neue Kostenposition“ mit dem Beleg,
+  // Von Hand erfassen aus dem Beleg (#490 PR 3): `receiptStart` öffnet das Formular „Kostenposition anlegen“ mit dem Beleg,
   // sobald Positionen und Zähler da sind, und meldet es mit `onReceiptStartDone`.
   receiptStart?: ReceiptStart | null
   onReceiptStartDone?: () => void
-  // „Rechnung erfassen“ aus einer Arbeit (Praxisrunde B zu #801): öffnet das Formular vorbelegt; nach dem Anlegen
+  // „Kostenposition anlegen“ aus einer Arbeit (Praxisrunde B zu #801): öffnet das Formular vorbelegt; nach dem Anlegen
   // verknüpft die Seite die Position mit der Arbeit (`PUT /api/works/:id`, Teilrumpf) und bietet `onBackToWork` an.
   workStart?: WorkInvoiceStart | null
   onWorkStartDone?: () => void
@@ -442,16 +442,16 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   // Vorher der Fokus auf das ✎ der Position bzw. „+ Kostenposition anlegen“, damit er beim Schließen dorthin
   // zurückkehrt (Durchsicht zu #554).
   useFocusTarget(focus, 'costItem', items, (i) => i.id, (i) => {
-    focusOpener([...document.querySelectorAll<HTMLElement>('tr[data-item]')].find((r) => r.dataset.item === i.id)?.querySelector<HTMLElement>('[aria-label="Kostenposition bearbeiten"]'))
+    focusOpener([...document.querySelectorAll<HTMLElement>('tr[data-item]')].find((r) => r.dataset.item === i.id)?.querySelector<HTMLElement>('[aria-label^="Kostenposition bearbeiten"]'))
     setError('')
     setForm(itemToForm(i))
   }, onFocusDone)
   const newItemButton = useRef<HTMLButtonElement>(null)
-  // „Kosten erfassen“ aus dem Cockpit (#554): das Formular „Neue Kostenposition“ wie „+ Kostenposition anlegen“, sobald
+  // „Kosten erfassen“ aus dem Cockpit (#554): das Formular „Kostenposition anlegen“ wie „+ Kostenposition anlegen“, sobald
   // Positionen und Zähler da sind (sonst fehlte der gemerkte Schlüssel, wie beim Formular aus dem Beleg).
   useNewTarget(focus, 'costItem', itemsLoaded && meterData !== 'loading', () => { focusOpener(newItemButton.current); setError(''); setForm(newItemForm(units, meters, keyCtx)) }, onFocusDone)
 
-  // Von Hand erfassen aus dem Beleg (#490 PR 3, #487 Teil 2): das Formular „Neue Kostenposition“ mit dem Beleg und der
+  // Von Hand erfassen aus dem Beleg (#490 PR 3, #487 Teil 2): das Formular „Kostenposition anlegen“ mit dem Beleg und der
   // Kostenart aus seinem Namen. Gewartet wird auf Positionen, Zähler und Ablage, sonst fehlte der gemerkte Schlüssel.
   // `fromReceipt`: der Beleg, aus dem das offene Formular stammt; nach dem Anlegen sagt die Seite, dass er gebucht ist.
   const [fromReceipt, setFromReceipt] = useState<string | null>(null)
@@ -1213,7 +1213,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
         return rows.length > 0 ? <button className="btn small secondary" onClick={() => setVatRows(rows)}>Umsatzsteuer nachtragen …</button> : undefined
       })()}>
         {vatRows && <UstNachtragen rows={vatRows} propertyId={propertyId ?? null} periodTo={period.to} onClose={() => setVatRows(null)} onSaved={async () => { await load() }} />}
-        {yearItems.length === 0 && <div className="empty">Noch keine Kosten für {label} erfasst. Legen Sie oben rechts eine Kostenposition an oder legen Sie Belege im Eingang ab.</div>}
+        {yearItems.length === 0 && <div className="empty">Noch keine Kosten für {label} erfasst. Legen Sie oben rechts mit „+ Kostenposition anlegen“ eine an, oder legen Sie mit „Belege ablegen …“ Ihre Rechnungen in den Eingang.</div>}
         {yearItems.length > 0 && (
           <Table className="stacked">
             <thead>
@@ -1280,7 +1280,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                     {i.paidOn && <div className="muted">bezahlt am {fmtDate(i.paidOn)}</div>}
                   </td>
                   <td className="actions no-print">
-                    <button className="btn small secondary" aria-label="Kostenposition bearbeiten"
+                    <button className="btn small secondary" aria-label={`Kostenposition bearbeiten: ${i.description}`}
                       onClick={() => {
                         setError('')
                         setForm(itemToForm(i))
@@ -1288,7 +1288,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                     >
                       ✎ Bearbeiten
                     </button>
-                    <button className="btn small ghost danger-ghost" aria-label="Kostenposition löschen" onClick={() => deleteItem(i)}>Löschen …</button>
+                    <button className="btn small ghost danger-ghost" aria-label={`Kostenposition löschen: ${i.description}`} onClick={() => deleteItem(i)}>Löschen …</button>
                   </td>
                 </tr>
               ))}
@@ -1326,7 +1326,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
           // mit eigenem Stand vor der ersten Eingabe (Durchsicht S3).
           key={form.id ?? 'neu'}
           open
-          title={form.id ? 'Kostenposition bearbeiten' : 'Neue Kostenposition'}
+          title={form.id ? 'Kostenposition bearbeiten' : 'Kostenposition anlegen'}
           subtitle={form.id ? form.description : fromReceipt ? `aus dem Beleg ${receiptName(uploadOf(fromReceipt) ?? { file: fromReceipt, originalName: '' })}` : undefined}
           onClose={() => { formErrors.clear(); setForm(null) }}
           onSubmit={() => void saving.run(saveItem)}

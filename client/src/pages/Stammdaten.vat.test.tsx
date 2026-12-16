@@ -73,7 +73,7 @@ function page(tenancies: Tenancy[], settings: Settings | null = null) {
 }
 
 async function openForm(name: string) {
-  const buttons = await screen.findAllByRole('button', { name: 'Mietverhältnis bearbeiten' }, SLOW)
+  const buttons = await screen.findAllByRole('button', { name: /^Mietverhältnis bearbeiten/ }, SLOW)
   const row = buttons.find((b) => b.closest('tr')?.textContent?.includes(name)) ?? buttons[0]
   fireEvent.click(row ?? document.body)
   return screen.findByRole('dialog', undefined, SLOW)

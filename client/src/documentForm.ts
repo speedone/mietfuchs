@@ -59,7 +59,7 @@ export function newDocumentKindOptions(kind: DocumentKind | ''): readonly { valu
 }
 
 // Die Art, die der Ort nahelegt (Bezug wie `subjectOf`): am Schaden ein Foto, an einer Prüfung oder Wartung (Arbeit dieser
-// Art oder „Dokument ablegen“ an einer Prüfpflicht) der Prüfnachweis, in der Akte eines Mietverhältnisses der Mietvertrag,
+// Art oder „Dokument anlegen“ an einer Prüfpflicht) der Prüfnachweis, in der Akte eines Mietverhältnisses der Mietvertrag,
 // solange keiner abgelegt ist. Sonst keine (die Art ist dann zu wählen). Rechnungen bietet die Ablage in 0.22 nicht an
 // (`OFFERED_DOCUMENT_KINDS`), sie gehören in den Belegeingang; deshalb bei einer Reparatur keine Vorbelegung.
 export function documentKindFor(subject: string, ctx: { works?: readonly Pick<WorkEntry, 'id' | 'kind'>[]; duty?: boolean; contractFiled?: boolean } = {}): DocumentKind | '' {

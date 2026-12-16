@@ -107,7 +107,7 @@ export default function HotWaterCard({ view, plant, onSaved }: { view: HeatingPe
           )}
         </>
       )}
-      {!view.closed && <div className="row"><button className="btn" onClick={() => void save()}>Angabe speichern</button></div>}
+      {!view.closed && <div className="row"><button className="btn" onClick={() => void save()}>Speichern<span className="sr-only">{': Angabe'}</span></button></div>}
     </Card>
   )
 }

@@ -24,7 +24,7 @@ test('Ändern meldet die Karte an, Zurückstellen und Speichern nehmen die Marke
   fireEvent.change(jan, { target: { value: '' } })
   expect(hasOpenForm()).toBe(false)
   fireEvent.change(jan, { target: { value: '300' } })
-  fireEvent.click(screen.getByText('Gradtagzahlen speichern'))
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern: Gradtagzahlen' }))
   await waitFor(() => expect(saved).toHaveBeenCalled())
   expect(hasOpenForm()).toBe(false)
 })

@@ -36,7 +36,7 @@ import {
 import { ErrorSummary, useFormError } from './ErrorSummary'
 
 // Ohne Heizanlage (#991 Schritt 3): eine Zeile vor dem Knopf, der Rest hinter ⓘ.
-const HEATING_EMPTY_LINE = 'Noch keine Heizung eingerichtet. Nötig bei Abrechnung vom Messdienst, eigener Heizkostenabrechnung oder Heizkostenvorauszahlung, sonst freiwillig.'
+const HEATING_EMPTY_LINE = 'Noch keine Heizung eingerichtet, oben rechts mit „Heizung einrichten“. Nötig bei Messdienst, eigener Heizkostenabrechnung oder Heizkostenvorauszahlung, sonst freiwillig.'
 const HEATING_EMPTY_MORE = 'Bekommen Sie eine Heizkostenabrechnung von einem Messdienst, rechnen Sie die Heizkosten selbst ab oder zahlen Ihre Mieter eine eigene Heizkostenvorauszahlung? Dann richten Sie hier die Heizung ein: Erst damit gibt es die Seite „Heizkosten“ mit der Aufteilung der CO₂-Kosten und die getrennte Vorauszahlung. Sonst sagt die Abrechnung nur, ob Mieter wegen nicht fernablesbarer Geräte kürzen dürfen.'
 
 // Die Karte „Heizung“ in den Stammdaten (Heizung PR 4, Entwurf 11.2). Ohne Anlage ein Satz und der
@@ -514,14 +514,14 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
             onChanged={loadAll}
             notify={toast}
             actions={<>
-              <button className="btn secondary" onClick={() => openEdit(p)}>✎ Bearbeiten</button>
-              {canSwap(p) && <button className="btn secondary" onClick={() => openSwap(p)}>Heizung erneuert (Kessel getauscht)</button>}
-              {p.method === 'manual' && p.supply === 'central' && p.endsOn === null && <button className="btn secondary" onClick={() => { setError(''); setSelfFor(p) }}>Eigene Heizkostenabrechnung einrichten</button>}
+              <button className="btn small secondary" onClick={() => openEdit(p)}>✎ Bearbeiten</button>
+              {canSwap(p) && <button className="btn small secondary" onClick={() => openSwap(p)}>Heizung erneuert (Kessel getauscht)</button>}
+              {p.method === 'manual' && p.supply === 'central' && p.endsOn === null && <button className="btn small secondary" onClick={() => { setError(''); setSelfFor(p) }}>Eigene Heizkostenabrechnung einrichten</button>}
               {/* #690: Die Erfassung der eigenen Abrechnung direkt ändern, ohne den Umweg über „Niemand“. */}
               {/* Durchsicht S3: nur, wo die eigene Abrechnung in der Heizperiode gilt, an der gearbeitet wird. */}
-              {p.method === 'self' && p.supply === 'central' && p.endsOn === null && selfActive(p, heatingKeyOf(p)) && <button className="btn secondary" onClick={() => { setError(''); setCaptureFor(p) }}>Erfassung ändern</button>}
+              {p.method === 'self' && p.supply === 'central' && p.endsOn === null && selfActive(p, heatingKeyOf(p)) && <button className="btn small secondary" onClick={() => { setError(''); setCaptureFor(p) }}>Erfassung ändern</button>}
             </>}
-            dangerAction={<button className="btn ghost danger-ghost" onClick={() => remove(p)}>Löschen …</button>}
+            dangerAction={<button className="btn small ghost danger-ghost" onClick={() => remove(p)}>Löschen …</button>}
           />
         </div>
       ))}
@@ -530,7 +530,8 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
           // Ein anderer Datensatz im offenen Fenster ist ein neues Formular (Durchsicht S3)
           key={editingId ?? 'neu'}
           open
-          title={editingId ? 'Heizung ändern' : 'Heizung einrichten'}
+          // Das Fenster heißt wie der Knopf, der es öffnet (#991, S46)
+          title={editingId ? 'Heizanlage bearbeiten' : headLabel.replace(/^\+ /, '')}
           onClose={close}
           onSubmit={() => void saving.run(save)}
           busy={saving.busy}

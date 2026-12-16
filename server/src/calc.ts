@@ -10529,11 +10529,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       // sie nicht erfasst (Fehler). Die Karte zeigt die veraltete Schätzung in beiden Fällen mit beiden Knöpfen.
       if (sp.plan.units.find((u) => u.unit.id === e.unitId)?.captured[pot]) {
         warn('heating.estimate-stale-unused',
-          `${head}Sie wird nicht verwendet, gerechnet wird mit den Ablesungen von ${name}. Sie können die Schätzung auf der Seite Heizkosten unter „Schätzung (§ 9a)“ bei ${name} mit „Entfernen“ entfernen, oder mit „Schätzung neu eintragen“ neu eintragen, wenn das Gerät falsch anzeigt.`,
+          `${head}Sie wird nicht verwendet, gerechnet wird mit den Ablesungen von ${name}. Sie können die Schätzung auf der Seite Heizkosten unter „Schätzung (§ 9a)“ bei ${name} mit „Löschen“ entfernen, oder mit „✎ Bearbeiten“ neu eintragen, wenn das Gerät falsch anzeigt.`,
           subject)
       } else {
         warn('heating.estimate-stale',
-          `${head}Mietfuchs rechnet die Schätzung deshalb nicht, und ${name} gilt als nicht erfasst. Wählen Sie auf der Seite Heizkosten unter „Schätzung (§ 9a)“ bei ${name} „Schätzung neu eintragen“.`,
+          `${head}Mietfuchs rechnet die Schätzung deshalb nicht, und ${name} gilt als nicht erfasst. Wählen Sie auf der Seite Heizkosten unter „Schätzung (§ 9a)“ bei ${name} „✎ Bearbeiten“.`,
           subject)
       }
     }

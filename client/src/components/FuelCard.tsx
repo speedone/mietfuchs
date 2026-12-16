@@ -362,7 +362,7 @@ export default function FuelCard({ plant, view, deliveries, allDeliveries, allIt
           // Eine andere Lieferung im offenen Fenster ist ein neues Formular (Durchsicht S3)
           key={editing}
           open
-          title={editing === 'neu' ? 'Neue Lieferung' : 'Lieferung bearbeiten'}
+          title={editing === 'neu' ? 'Lieferung anlegen' : 'Lieferung bearbeiten'}
           subtitle={`Heizperiode ${view.label}`}
           width={560}
           onClose={close}
@@ -466,10 +466,10 @@ export default function FuelCard({ plant, view, deliveries, allDeliveries, allIt
                       />
                     </label>
                   ))}
-                  <button className="btn ghost" type="button" onClick={() => set('parts', form.parts.filter((_, j) => j !== i))}>Teilmenge entfernen</button>
+                  <button className="icon-btn danger" type="button" aria-label="Teilmenge entfernen" onClick={() => set('parts', form.parts.filter((_, j) => j !== i))}>🗑</button>
                 </div>
               ))}
-              <div className="row"><button className="btn secondary" type="button" onClick={() => set('parts', [...form.parts, EMPTY_PART])}>+ weitere Teilmenge</button></div>
+              <div className="row"><button className="btn small secondary field-add" type="button" onClick={() => set('parts', [...form.parts, EMPTY_PART])}>+ weitere Teilmenge</button></div>
             </div>
           )}
           {halfSplit && (

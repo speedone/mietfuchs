@@ -92,14 +92,14 @@ test('Ablegen: „Aufbewahren bis“ lässt sich gleich setzen und kommt mit', a
   expect(sent.find((r) => r.method === 'POST')?.body).toMatchObject({ kind: 'notiz', text: 'Fenster zieht', retainUntil: '2031-01-01' })
 })
 
-test('Akte: das Fenster „Dokument ablegen“ zeigt das Mietverhältnis als Bezug und fragt vor dem Verwerfen', async () => {
+test('Akte: das Fenster „Dokument anlegen“ zeigt das Mietverhältnis als Bezug und fragt vor dem Verwerfen', async () => {
   const tenancy = { id: 't1', unitId: 'u1', tenantName: 'Müller', start: '2021-03-01', end: null } as Tenancy
   render(<UIProvider>
     <TenancyFileDrawer tenancy={tenancy} unit={{ id: 'u1', name: 'EG' }} propertyId="p1" propertyName="Haus" depositLine="Keine Kaution vereinbart."
       onOpenDeposit={() => {}} onEditNote={() => {}} onClose={() => {}} />
   </UIProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Dokument ablegen' }))
-  const inner = await screen.findByRole('dialog', { name: 'Dokument ablegen' })
+  fireEvent.click(await screen.findByRole('button', { name: '+ Dokument anlegen' }))
+  const inner = await screen.findByRole('dialog', { name: 'Dokument anlegen' })
   const subject = within(inner).getByLabelText('Bezug')
   if (!(subject instanceof HTMLSelectElement)) throw new Error('kein Auswahlfeld')
   expect([subject.value, shown(subject)]).toEqual(['t:t1', 'Müller (EG), seit 01.03.2021'])

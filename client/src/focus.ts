@@ -32,7 +32,7 @@ export type JumpTarget =
   // „Demnächst fällig“; die Seite wechselt in den Reiter „Anstehend“.
   | { kind: 'duty'; id: string }
   | { kind: 'reminder'; id: string }
-  // Das Fenster einer Arbeit bzw. eines Schadens, zurück aus „Rechnung erfassen“ auf der Seite Kosten (Praxisrunde B)
+  // Das Fenster einer Arbeit bzw. eines Schadens, zurück aus „Kostenposition anlegen“ auf der Seite Kosten (Praxisrunde B)
   | { kind: 'work'; id: string }
   | { kind: 'damage'; id: string }
   // Praxisrunde A: der Reiter „Anstehend“ ohne einen Eintrag (zusammengefasste Zeile), und „Erledigt eintragen“ für eine

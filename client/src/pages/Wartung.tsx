@@ -6,7 +6,7 @@
 // „Erledigt & Schäden“ (WartungErledigt.tsx): Arbeiten und Schäden in einer Liste nach Datum. „Kosten je Wohnung“ steht
 // seitdem im Vergleich zum Vorjahr der Kosten (CostsByUnitCard.tsx). Alle Reiter bleiben eingehängt; der gewählte gilt je Sitzung, auch
 // eine Kennung der früheren fünf Reiter (`maintenanceTabFor`). Die Seitenfenster (Gerät, Arbeit, Schaden, Dokument)
-// hält diese Seite für alle Wege; an jeder Gerätezeile und jeder Prüfung „Arbeit anlegen“ und „Dokument ablegen“.
+// hält diese Seite für alle Wege; an jeder Gerätezeile und jeder Prüfung „Arbeit anlegen“ und „Dokument anlegen“.
 import { useCallback, useEffect, useState } from 'react'
 import { api, errorText } from '../api'
 import DamageDrawer from '../components/DamageDrawer'
@@ -79,7 +79,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   onFocusDone?: () => void
   // Sprung aus dem Fenster „Schaden“ in die Kaution (#801, PR 7)
   onNavigate?: (tab: Tab, focus?: JumpTarget) => void
-  // „Rechnung erfassen“ im Fenster der Arbeit (Praxisrunde B): App.tsx führt auf die Seite Kosten
+  // „Kostenposition anlegen“ im Fenster der Arbeit (Praxisrunde B): App.tsx führt auf die Seite Kosten
   onInvoice?: (start: WorkInvoiceStart) => void
 }) {
   const propertyCtx = useOptionalProperty()
@@ -145,7 +145,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const areas = equipmentAreas(all, ownUnits, today, withRemoved, property?.kind)
   const hidden = removedCount(all, today)
   const done = () => { setEditing(null); setStamp((n) => n + 1); void reload() }
-  // Zurück aus „Rechnung erfassen“ (Praxisrunde B): das Fenster der Arbeit bzw. des Schadens wieder öffnen, sobald frisch geladen
+  // Zurück aus „Kostenposition anlegen“ (Praxisrunde B): das Fenster der Arbeit bzw. des Schadens wieder öffnen, sobald frisch geladen
   useEffect(() => {
     if (!focus || (focus.kind !== 'work' && focus.kind !== 'damage') || !('id' in focus)) return
     if (state.phase === 'loading' || (state.phase === 'ready' && state.loading)) return
@@ -188,7 +188,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     const reason = replaced ? 'Schon erneuert; das neue Gerät steht in der Liste.' : gone ? 'Schon ausgebaut.' : null
     return [
       { id: 'work' as const, label: 'Arbeit anlegen', reason: null },
-      { id: 'document' as const, label: 'Dokument ablegen', reason: null },
+      { id: 'document' as const, label: 'Dokument anlegen', reason: null },
       { id: 'renew' as const, label: 'Erneuern', reason },
       { id: 'remove' as const, label: 'Ausbauen', reason },
       { id: 'delete' as const, label: 'Löschen …', reason: null, danger: true },
@@ -280,7 +280,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
                   // „+ Gerät anlegen“ steht einmal im Seitenkopf; den Ort wählt das Feld „Wo“ (#991, ein Ort je Aktion)
                   <Card key={area.key} title={area.title}>
                     {area.rows.length === 0
-                      ? <p className="muted m-0">Noch nichts eingetragen.</p>
+                      ? <p className="muted m-0">Noch nichts eingetragen; oben rechts mit „+ Gerät anlegen“.</p>
                       : (
                         <Table aria-label={`Ausstattung: ${area.title}`} className="stacked">
                           <thead>

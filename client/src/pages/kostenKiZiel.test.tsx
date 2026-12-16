@@ -149,7 +149,7 @@ test('Kosten: gezogener Text zählt nicht, und mit offenem Seitenfenster bleibt 
   fireEvent.drop(window, { dataTransfer: { files: [], types: ['text/plain'] } })
   expect(onDropToInbox).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: '+ Kostenposition anlegen' }))
-  await screen.findByRole('dialog', { name: 'Neue Kostenposition' })
+  await screen.findByRole('dialog', { name: 'Kostenposition anlegen' })
   fireEvent.drop(window, fileDrag())
   expect(onDropToInbox).not.toHaveBeenCalled()
 })

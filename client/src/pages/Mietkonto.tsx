@@ -1051,7 +1051,7 @@ function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, 
       <td className="actions no-print">
         {/* Eine Zahlung aus der Kaution ändert die Kautionsbuchung (Betrag und Datum), nicht diese Zeile. */}
         {!p.fromDeposit && <button className="btn small secondary" aria-label={`${what} bearbeiten`} onClick={() => onEdit(p, value, draft.discard)}>✎ Bearbeiten</button>}
-        <button className="btn small ghost danger-ghost" aria-label="Zahlung löschen" onClick={() => onDelete(p)}>Löschen …</button>
+        <button className="btn small ghost danger-ghost" aria-label={`${what} löschen`} onClick={() => onDelete(p)}>Löschen …</button>
       </td>
     </tr>
   )

@@ -1075,7 +1075,7 @@ test('Durchsicht #240, M7: „Heizkosten selbst abrechnen“ nennt die Karte War
 test('Heizung PR 12: „Heizkosten selbst abrechnen“ nennt Heizkostenverteiler mit Skala und Faktor, den Stichtagswert und die Werte des Ablesedienstes; keine Anleitung sagt mehr, Heizkostenverteiler rechne Mietfuchs nicht', () => {
   const g = GUIDES.heatingSelf
   assert.ok(g.steps.some((s) => s.page === 'zaehler' && /„Heizkostenverteiler“.*Skala.*Bewertungsfaktor.*„Stichtagswert speichern“/s.test(s.text)))
-  assert.ok(g.steps.some((s) => s.page === 'heizkosten' && /„Werte des Ablesedienstes“.*„Werte speichern“/.test(s.text)))
+  assert.ok(g.steps.some((s) => s.page === 'heizkosten' && /„Werte des Ablesedienstes“.*„Speichern“/.test(s.text)))
   assert.ok(g.gaps.every((x) => !/Heizkostenverteiler an den Heizkörpern und die Werte eines Ablesedienstes/.test(x.text)))
   for (const id of ids) assert.doesNotMatch(JSON.stringify(GUIDES[id].gaps), /mit Heizkostenverteilern (an den Heizkörpern rechnet Mietfuchs noch nicht|selbst abrechnen)|Eine eigene Heizkostenabrechnung mit Heizkostenverteilern;/, id)
 })

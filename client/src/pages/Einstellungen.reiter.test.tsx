@@ -112,7 +112,7 @@ test('Vorlagen für Schreiben: eine Karte mit vier Zeilen, die Erklärung im Fen
   expect(rows.map((r) => r.querySelector('strong')?.textContent)).toEqual(['Anschreiben zur Abrechnung', 'Schreiben zur Mieterhöhung bis zur Vergleichsmiete', 'Schreiben zur Mieterhöhung bei Indexmiete', 'Logo und Briefpapier'])
   expect(screen.queryByRole('heading', { name: 'Anschreiben zur Abrechnung' })).toBeNull()
   expect(card.textContent).not.toMatch(/Jede Abrechnung beginnt mit einem Brief/)
-  const edit = await screen.findByRole('button', { name: 'Bearbeiten: Anschreiben zur Abrechnung' }, SLOW)
+  const edit = await screen.findByRole('button', { name: '✎ Bearbeiten: Anschreiben zur Abrechnung' }, SLOW)
   fireEvent.click(edit)
   expect((await screen.findByRole('dialog', {}, SLOW)).textContent).toMatch(/Jede Abrechnung beginnt mit einem Brief/)
 })

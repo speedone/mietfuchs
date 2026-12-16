@@ -25,7 +25,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
   onNewWork: () => void
   onNewDamage: () => void
   onEditWork: (work: WorkEntry) => void
-  // „Dokument ablegen“ mit der Arbeit als Bezug (Prüfprotokoll, Rechnung, Foto)
+  // „Dokument anlegen“ mit der Arbeit als Bezug (Prüfprotokoll, Rechnung, Foto)
   onWorkDocument: (work: WorkEntry) => void
   onEditDamage: (damage: Damage) => void
   onDamageWork: (damage: Damage) => void
@@ -79,7 +79,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
                           ✎ Bearbeiten<span className="sr-only">{`: ${r.kind} am ${r.date}`}</span>
                         </button>
                         {' '}
-                        <ActionMenu context={`${r.kind} am ${r.date}`} items={[{ id: 'document', label: 'Dokument ablegen', reason: null }]}
+                        <ActionMenu context={`${r.kind} am ${r.date}`} items={[{ id: 'document', label: 'Dokument anlegen', reason: null }]}
                           onSelect={() => onWorkDocument(r.work)} />
                       </td>
                     </tr>
@@ -104,7 +104,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
                       </button>
                       {' '}
                       <ActionMenu context={r.damage.title}
-                        items={[{ id: 'work' as const, label: 'Arbeit anlegen', reason: null }, { id: 'document' as const, label: 'Dokument ablegen', reason: null }]}
+                        items={[{ id: 'work' as const, label: 'Arbeit anlegen', reason: null }, { id: 'document' as const, label: 'Dokument anlegen', reason: null }]}
                         onSelect={(id: DamageAction) => (id === 'work' ? onDamageWork(r.damage) : onDamageDocument(r.damage))} />
                     </td>
                   </tr>

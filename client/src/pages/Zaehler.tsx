@@ -373,7 +373,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
           // Ein anderer Zähler im offenen Fenster ist ein neues Formular (Durchsicht S3)
           key={`${readingMeter.id}:${editedReading?.id ?? 'neu'}`}
           open
-          title={editedReading ? 'Ablesung bearbeiten' : 'Neue Ablesung'}
+          title={editedReading ? 'Ablesung bearbeiten' : 'Ablesung anlegen'}
           subtitle={`${readingMeter.name}${readingMeter.meterNumber ? `, Nr. ${readingMeter.meterNumber}` : ''}`}
           onClose={closeReading}
           onSubmit={() => void saving.run(() => saveReading(readingMeter.id))}
@@ -442,7 +442,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
           // Ein anderer Datensatz im offenen Fenster ist ein neues Formular (Durchsicht S3)
           key={meterForm.id ?? 'neu'}
           open
-          title={meterForm.id ? 'Zähler bearbeiten' : 'Neuer Zähler'}
+          title={meterForm.id ? 'Zähler bearbeiten' : 'Zähler anlegen'}
           subtitle={meterForm.id ? meterForm.name : undefined}
           onClose={() => { meterErrors.clear(); setMeterForm(null) }}
           onSubmit={() => void saving.run(saveMeter)}
@@ -587,7 +587,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
   )
 }
 
-// Der letzte Stand des Zählers als Anhalt im Fenster „Neue Ablesung“ (Durchsicht K1): Die Liste dahinter ist verdeckt.
+// Der letzte Stand des Zählers als Anhalt im Fenster „Ablesung anlegen“ (Durchsicht K1): Die Liste dahinter ist verdeckt.
 export function lastReadingText(meter: Pick<Meter, 'id' | 'unit'>, readings: readonly Reading[]): string | undefined {
   const last = latestReading(readings.filter((r) => r.meterId === meter.id))
   if (!last) return undefined
@@ -637,8 +637,8 @@ function FragmentRow(props: {
         <td className="actions no-print">
           <DisclosureButton open={open} onToggle={onToggle} closedLabel={`Ablesungen (${readings.length})`} openLabel="Ablesungen schließen" controls={panelId} className="btn small secondary" />
           {' '}
-          <button className="btn small secondary" aria-label="Zähler bearbeiten" onClick={onEdit}>✎ Bearbeiten</button>
-          <button className="btn small ghost danger-ghost" aria-label="Zähler löschen" onClick={onDelete}>Löschen …</button>
+          <button className="btn small secondary" aria-label={`Zähler bearbeiten: ${m.name}`} onClick={onEdit}>✎ Bearbeiten</button>
+          <button className="btn small ghost danger-ghost" aria-label={`Zähler löschen: ${m.name}`} onClick={onDelete}>Löschen …</button>
         </td>
       </tr>
       {/* Hinweise in eigener Zeile (Sichtprüfung Browserlauf, seit 0.20.0): Am Handy ist die erste Zelle der fette Titel
@@ -691,8 +691,8 @@ function FragmentRow(props: {
                       </td>
                       <td className="actions">
                         {/* Ein Stichtagswert hat sein eigenes Formular unter der Liste; das allgemeine Fenster passt nicht zu ihm. */}
-                        {!isCutoffReading(m.type, r) && <button className="btn small secondary" aria-label="Ablesung bearbeiten" onClick={() => onEditReading(r)}>✎ Bearbeiten</button>}
-                        <button className="btn small ghost danger-ghost" aria-label="Ablesung löschen" onClick={() => onDeleteReading(r)}>Löschen …</button>
+                        {!isCutoffReading(m.type, r) && <button className="btn small secondary" aria-label={`Ablesung bearbeiten: ${fmtDate(r.date)}`} onClick={() => onEditReading(r)}>✎ Bearbeiten</button>}
+                        <button className="btn small ghost danger-ghost" aria-label={`Ablesung löschen: ${fmtDate(r.date)}`} onClick={() => onDeleteReading(r)}>Löschen …</button>
                       </td>
                     </tr>
                   ))}

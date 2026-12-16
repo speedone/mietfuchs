@@ -18,7 +18,7 @@ import { LAW_AS_OF, valueAt } from '../../../shared/law/register.ts'
 import { estgAcquisitionRelated, yearsWord } from '../../../shared/law/estg.ts'
 import type { PropertyPart } from '../focus'
 
-// Die Felder eines Objekts, dieselben im Seitenfenster „Neues Objekt“ (NewPropertyDrawer) und „Objekt bearbeiten“
+// Die Felder eines Objekts, dieselben im Seitenfenster „Objekt anlegen“ (NewPropertyDrawer) und „Objekt bearbeiten“
 // (PropertyCard), wie bei Wohnungen und Mietverhältnissen ein Formular für beides. Vorher legte ein schmales
 // Fenster nur Name, Art und Adresse an, in anderer Reihenfolge und mit „Name“ statt „Bezeichnung“.
 export default function PropertyFields({ form, setForm, errors, storedIban, spreadItems = [], part = null, settings = null }: {

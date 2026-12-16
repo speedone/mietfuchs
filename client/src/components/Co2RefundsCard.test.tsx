@@ -38,7 +38,7 @@ const card = () => render(<UIProvider><Co2RefundsCard propertyId="objekt-1" peri
 
 test('Bearbeiten: Auswahl „Verrechnung“ und § 9 zeigen die gespeicherten Werte; Speichern schickt PUT', async () => {
   card()
-  fireEvent.click(await screen.findByText('Bearbeiten'))
+  fireEvent.click(await screen.findByRole('button', { name: /^✎ Bearbeiten/ }))
   const settle = screen.getByLabelText('Verrechnung')
   const restriction = screen.getByLabelText('Beschränkungen (§ 9 CO2KostAufG)')
   const tenant = screen.getByLabelText('Mieter')
@@ -71,14 +71,14 @@ test('Erfassen: vorbelegt mit dem einzigen Mieter, der selbst heizt, und seiner 
 // nach, „Verwerfen“ und Speichern nehmen die Marke weg
 test('7a: das geänderte Seitenfenster meldet sich an, Verwerfen und Speichern nehmen die Marke weg', async () => {
   render(<OpenFormScope><UIProvider><Co2RefundsCard propertyId="objekt-1" period={{ key: periodKey('2025-01'), label: '2025' }} tenancies={TENANCIES} units={UNITS} /></UIProvider></OpenFormScope>)
-  fireEvent.click(await screen.findByText('Bearbeiten'))
+  fireEvent.click(await screen.findByRole('button', { name: /^✎ Bearbeiten/ }))
   expect(hasOpenForm()).toBe(false)
   fireEvent.change(screen.getByLabelText('Betrag laut Anzeige (€)'), { target: { value: '250,00' } })
   expect(hasOpenForm()).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Verwerfen' }))
   await waitFor(() => expect(hasOpenForm()).toBe(false))
-  fireEvent.click(screen.getByText('Bearbeiten'))
+  fireEvent.click(screen.getByRole('button', { name: /^✎ Bearbeiten/ }))
   fireEvent.change(screen.getByLabelText('Betrag laut Anzeige (€)'), { target: { value: '250,00' } })
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Erstattung bearbeiten' })).toBeNull())

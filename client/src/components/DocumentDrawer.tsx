@@ -1,4 +1,4 @@
-// Das Seitenfenster „Dokument ablegen“ (#802, Entwurf 10.5): Datei (oder Notiz), Art, Datum, Bezug, Titel, „Aufbewahren
+// Das Seitenfenster „Dokument anlegen“ (#802, Entwurf 10.5): Datei (oder Notiz), Art, Datum, Bezug, Titel, „Aufbewahren
 // bis“ und der Haken fürs Steuer-ZIP. Logik in documentForm.ts; gespeichert wird über `POST /api/documents`, der Aufrufer
 // lädt danach neu. Mit `doc` dasselbe Fenster zum Bearbeiten (Durchsicht S5, Entwurf 12.2): ohne Datei, `PUT` mit dem
 // Stand, den das Fenster beim Öffnen gesehen hat (`ifUnchanged`); unter Sperre nur Bezug, Haken und Aufbewahrung.
@@ -150,7 +150,7 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
   }
 
   return (
-    <Drawer open title={`${note ? 'Notiz' : 'Dokument'} ${doc ? 'bearbeiten' : 'ablegen'}`} width={520} onClose={onClose}
+    <Drawer open title={`${note ? 'Notiz' : 'Dokument'} ${doc ? 'bearbeiten' : 'anlegen'}`} width={520} onClose={onClose}
       value={{ form, subject, files: files.map((f) => f.name) }} busy={saving.busy} errors={errors}
       onSubmit={() => void saving.run(submit)}
       actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{doc ? 'Speichern' : 'Anlegen'}</button>}>
@@ -200,7 +200,7 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
             </Field>
           )}
         {files.length > 1
-          ? <p className="muted m-0">Jedes Dokument bekommt den Namen seiner Datei als Titel; ändern lässt er sich danach mit „Bearbeiten“.</p>
+          ? <p className="muted m-0">Jedes Dokument bekommt den Namen seiner Datei als Titel; ändern lässt er sich danach mit „✎ Bearbeiten“.</p>
           : (
             <Field label="Titel" required={doc !== undefined} {...errors.field('title')} hint={doc ? undefined : note ? 'Leer heißt „Notiz“.' : 'Leer heißt der Name der Datei.'}>
               <input value={form.title} disabled={lock !== null} onChange={(e) => setForm({ ...form, title: e.target.value, titleTouched: true })} />

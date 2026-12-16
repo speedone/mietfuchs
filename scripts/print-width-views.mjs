@@ -487,7 +487,7 @@ export const PRINT_VIEWS = [
       await clickButton(page, 'Blatt „CO₂-Angaben für den Messdienst“ öffnen', 'Knopf „Blatt „CO₂-Angaben für den Messdienst“ öffnen“')
       await answerQuestion(page)
       await shown(page.locator('.card table'), 'Tabelle des CO₂-Blatts')
-      await clickButton(page.locator('.card'), /^Drucken$/, 'Knopf „Drucken“ am CO₂-Blatt')
+      await clickButton(page, '🖨 Drucken / PDF', 'Knopf „🖨 Drucken / PDF“ am CO₂-Blatt')
       await untilPrinted(page, 'CO₂-Blatt')
     },
   },

@@ -60,7 +60,7 @@ afterEach(() => {
 
 test('Zahlung löschen nennt das gewählte Objekt, damit der Server einen Datensatz eines anderen Objekts ablehnen kann', async () => {
   render(<PeriodProvider><PropertyProvider><UIProvider><Mietkonto /></UIProvider></PropertyProvider></PeriodProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Zahlung löschen' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Zahlung vom .+ löschen$/ }))
   const dialog = await screen.findByRole('alertdialog', { name: 'Zahlung löschen?' })
   const confirm = [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Löschen')
   if (!confirm) throw new Error('Die Rückfrage hat keinen Knopf „Löschen“.')

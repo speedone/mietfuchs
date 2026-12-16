@@ -149,8 +149,8 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
               {(u.localRents ?? []).map((e) => (
                 <li key={e.from}>
                   {localRentLine(e)}
-                  {' '}<button className="btn small secondary" onClick={() => { errors.clear(); setForm(localRentToForm(u.id, e)) }}>Ändern</button>
-                  {' '}<button className="btn small ghost danger-ghost" onClick={() => void remove(u, e.from)}>Entfernen …</button>
+                  {' '}<button className="btn small secondary" onClick={() => { errors.clear(); setForm(localRentToForm(u.id, e)) }}>✎ Bearbeiten<span className="sr-only">{`: ortsübliche Miete ab ${e.from}`}</span></button>
+                  {' '}<button className="btn small ghost danger-ghost" onClick={() => void remove(u, e.from)}>Löschen …<span className="sr-only">{`: ortsübliche Miete ab ${e.from}`}</span></button>
                 </li>
               ))}
             </ul>
@@ -164,8 +164,8 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
                       {(tenancy.directCharges ?? []).map((e) => (
                         <li key={e.from}>
                           {directChargeLine(e)}
-                          {' '}<button className="btn small secondary" onClick={() => { directErrors.clear(); setDirect(directChargeToForm(tenancy.id, e)) }}>Ändern</button>
-                          {' '}<button className="btn small ghost danger-ghost" onClick={() => void removeDirect(tenancy, e.from)}>Entfernen …</button>
+                          {' '}<button className="btn small secondary" onClick={() => { directErrors.clear(); setDirect(directChargeToForm(tenancy.id, e)) }}>✎ Bearbeiten<span className="sr-only">{`: direkt gezahlte Kosten ab ${e.from}`}</span></button>
+                          {' '}<button className="btn small ghost danger-ghost" onClick={() => void removeDirect(tenancy, e.from)}>Löschen …<span className="sr-only">{`: direkt gezahlte Kosten ab ${e.from}`}</span></button>
                         </li>
                       ))}
                     </ul>

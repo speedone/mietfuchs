@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// „Rechnung erfassen“ aus einer Arbeit (Praxisrunde B zu #801): Die Seite Kosten öffnet „Neue Kostenposition“ vorbelegt
+// „Kostenposition anlegen“ aus einer Arbeit (Praxisrunde B zu #801): Die Seite Kosten öffnet „Kostenposition anlegen“ vorbelegt
 // (Reparatur nicht umlagefähig, der Wohnung zugeordnet, Handwerker), sagt woher und einen Wechsel des Zeitraums, legt über
 // die bestehende Route an und verknüpft danach über `PUT /api/works/:id` mit dem frisch gelesenen Stand der Arbeit.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -79,7 +79,7 @@ const select = (box: HTMLElement, label: RegExp) => within(box).getByLabelText(l
 
 test('Rechnung einer Reparatur: vorbelegt und sichtbar, angelegt über /api/costItems, dann mit der Arbeit verknüpft; zurück zum Schaden', async () => {
   const { onDone, onBack, start } = renderPage(false, 'Das Abrechnungsjahr ist jetzt 2025, das Jahr der Arbeit; vorher war 2026 gewählt.')
-  const box = await screen.findByRole('dialog', { name: 'Neue Kostenposition' })
+  const box = await screen.findByRole('dialog', { name: 'Kostenposition anlegen' })
   expect(onDone).toHaveBeenCalledTimes(1)
   expect(within(box).getByText(/^Rechnung zur Arbeit „Reparatur vom 18\.06\./)).toBeTruthy()
   expect(within(box).getByText(/Das Abrechnungsjahr ist jetzt 2025/)).toBeTruthy()
@@ -101,7 +101,7 @@ test('Rechnung einer Reparatur: vorbelegt und sichtbar, angelegt über /api/cost
 test('Erstattung der Versicherung: Gutschrift nicht umlagefähig; scheitert das Verknüpfen, sagt es der Satz mit dem Weg', async () => {
   worksFail = true
   renderPage(true)
-  const box = await screen.findByRole('dialog', { name: 'Neue Kostenposition' })
+  const box = await screen.findByRole('dialog', { name: 'Kostenposition anlegen' })
   expect(within(box).getByText(/Tragen Sie den Betrag mit Minus ein/)).toBeTruthy()
   expect(within(box).queryByText(/Abrechnungsjahr ist jetzt/)).toBeNull()
   expect(select(box, /Kostenart/i).value).toBe('Nicht umlagefähig')
@@ -114,7 +114,7 @@ test('Erstattung der Versicherung: Gutschrift nicht umlagefähig; scheitert das 
 
 test('Durchsicht S1: über zwei Zeiträume aufgeteilt, hängen beide Teile an der Arbeit (ein PUT mit beiden Kennungen)', async () => {
   renderPage()
-  const box = await screen.findByRole('dialog', { name: 'Neue Kostenposition' })
+  const box = await screen.findByRole('dialog', { name: 'Kostenposition anlegen' })
   fireEvent.change(within(box).getByLabelText(/^Betrag/i), { target: { value: '1.240,00' } })
   fireEvent.change(within(box).getByLabelText(/Leistungszeitraum/), { target: { value: `${YEAR}-07-01` } })
   fireEvent.change(within(box).getByLabelText(/^bis$/), { target: { value: `${YEAR + 1}-06-30` } })
@@ -129,7 +129,7 @@ test('Durchsicht S1: über zwei Zeiträume aufgeteilt, hängen beide Teile an de
 test('Durchsicht S2: „Stattdessen … bearbeiten“ aus der Arbeit verknüpft die vorhandene Position beim Speichern', async () => {
   existing = [{ id: 'da', propertyId: 'objekt-1', period: `${YEAR}-01`, category: 'Nicht umlagefähig', description: 'Reparatur: Leitung im Bad', vendor: 'Sanitär Klein', amountCents: 120000, key: 'direct', directUnitId: 'u1' } as CostItem]
   renderPage()
-  const box = await screen.findByRole('dialog', { name: 'Neue Kostenposition' })
+  const box = await screen.findByRole('dialog', { name: 'Kostenposition anlegen' })
   fireEvent.change(within(box).getByLabelText(/^Betrag/i), { target: { value: '1.200,00' } })
   fireEvent.click(within(box).getByRole('button', { name: /^Anlegen$/ }))
   fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Dieselbe Rechnung?' })).getByRole('button', { name: /Stattdessen/ }))

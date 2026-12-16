@@ -49,7 +49,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   stamp: number
   focus: WartungFocus | null
   onFocusDone: () => void
-  // „Arbeit anlegen“ und „Dokument ablegen“ an einer Prüfung (PR 5, E27); die Seite öffnet das Fenster.
+  // „Arbeit anlegen“ und „Dokument anlegen“ an einer Prüfung (PR 5, E27); die Seite öffnet das Fenster.
   onWork?: (item: DutyListItem) => void
   onDocument?: (item: DutyListItem) => void
   // „Erledigt eintragen“ (Praxisrunde A): eine Prüfung oder eine zusammengefasste Zeile; die Seite öffnet die Arbeit.
@@ -235,7 +235,7 @@ export function DutyGroupCard({ group: g, onSet, onWork, onDocument, onDone }: {
   })
   const menu = [
     ...(onWork ? [{ id: 'work' as DutyAction, label: 'Arbeit anlegen', reason: null }] : []),
-    ...(onDocument ? [{ id: 'document' as DutyAction, label: 'Dokument ablegen', reason: null }] : []),
+    ...(onDocument ? [{ id: 'document' as DutyAction, label: 'Dokument anlegen', reason: null }] : []),
   ]
   // Erledigt eintragen nur, wo eine Arbeit die Pflicht erledigen kann: am Gerät, nicht ausgeschaltet, kein Austausch
   // (den erledigt „Erneuern“, `dutyDoneByWork`).

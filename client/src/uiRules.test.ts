@@ -583,8 +583,7 @@ const DRAWER_LABEL_EXCEPTIONS = new Map<string, string>([
 // Gefahrknöpfe ohne Rückfrage (deshalb ohne „…“), mit Grund.
 const DANGER_WITHOUT_QUESTION = new Map<string, string>([
   ['./components/LawOverridesCard.tsx|Eintrag entfernen', 'ein selbst eingetragener Wert, sofort neu einzutragen'],
-  ['./components/EstimateCard.tsx|Entfernen', 'Schätzung nach § 9a, mit „Schätzen“ sofort neu einzutragen'],
-  ['./components/OperatingPowerCard.tsx|Entfernen', 'eine Gerätezeile im ungespeicherten Formular, mit „Abbrechen“ oder „+ weiteres Gerät“ sofort zurück'],
+  ['./components/EstimateCard.tsx|Löschen', 'Schätzung nach § 9a, mit „Schätzung anlegen“ sofort neu einzutragen'],
   ['./components/AiSettings.tsx|Schlüssel löschen', 'der Schlüssel des Dienstes, beim Anbieter jederzeit neu zu holen'],
 ])
 const BANNED_PRIMARY = /^(?:OK|Ok|Übernehmen|Hinzufügen|Umstellen|Abbrechen)$/
@@ -1024,7 +1023,7 @@ const REQUIRED_HELPERS_IN_DRAWER = new Map<string, string>([
   ['./components/DeviceKeyFields.tsx', 'Art der Geräte beim Schlüssel nach Geräten, nur im Seitenfenster der Kostenposition (#801)'],
   ['./components/FuelCard.tsx', 'text() zeichnet die Felder der Lieferung, aufgerufen nur im Seitenfenster (#346 Schritt 7)'],
   ['./components/HcaFields.tsx', 'Skala und Bewertungsfaktor eines Heizkostenverteilers, nur im Seitenfenster des Zählers (#723)'],
-  ['./components/PropertyFields.tsx', 'die Felder eines Objekts, nur in den Seitenfenstern „Neues Objekt“ und „Objekt bearbeiten“'],
+  ['./components/PropertyFields.tsx', 'die Felder eines Objekts, nur in den Seitenfenstern „Objekt anlegen“ und „Objekt bearbeiten“'],
   ['./components/RentIncreaseDrawer.tsx', 'LetterInputs zeichnet die Eingaben des Schreibens einer Mieterhöhung, aufgerufen nur im Seitenfenster (#191 PR 3)'],
   ['./components/VatTenancyFields.tsx', 'die Fragen zur Umsatzsteuer, nur im Seitenfenster des Mietverhältnisses (#316)'],
 ])
@@ -1410,7 +1409,7 @@ test('Mitteilungen stehen am Rechner neben der Seitenleiste, nicht darüber', ()
 })
 
 // #791: Die Sammelmeldung im Fuß eines Seitenfensters belegte am Handy bis zu 40 % der Höhe. Dort höchstens ein Viertel
-// (nachgemessen in Chromium, „Neues Mietverhältnis“ ohne Angaben bei 375 × 667: 167 statt 225 px).
+// (nachgemessen in Chromium, „Mietverhältnis anlegen“ ohne Angaben bei 375 × 667: 167 statt 225 px).
 test('die Sammelmeldung im Seitenfenster belegt am Handy höchstens ein Viertel der Höhe', () => {
   const cap = twCss.slice(twCss.indexOf('@utility summary-cap {'), twCss.indexOf('\n}', twCss.indexOf('@utility summary-cap {')))
   expect(cap).toMatch(/max-height: 40dvh;/)
@@ -1575,7 +1574,8 @@ export function headerOrderProblems(src: string): string[] {
     const classes = [...block.matchAll(/className=\{?["'`](btn\b[^"'`]*)["'`]/g)].map((x) => x[1] ?? '')
     const primary = (c: string) => !/\b(secondary|ghost)\b/.test(c)
     const firstSecondary = classes.findIndex((c) => !primary(c))
-    if (classes.filter(primary).length > 1 && !block.includes('?')) out.push('mehr als ein Primärknopf')
+    // Zwei Primärknöpfe schließen sich aus, wenn sie an einer Bedingung hängen (`?` oder je Reiter `tab === …`)
+    if (classes.filter(primary).length > 1 && !block.includes('?') && !block.includes('tab === ')) out.push('mehr als ein Primärknopf')
     if (firstSecondary >= 0 && classes.slice(firstSecondary).some(primary) && !block.includes(' ? ')) out.push(`Primärknopf nach ${classes[firstSecondary]}`)
   }
   return out
@@ -1611,12 +1611,50 @@ test('S44: kein kleiner Primärknopf', () => {
 // entfernen“, „Tätigkeit entfernen“).
 export function iconRowActions(src: string): string[] {
   return [...src.matchAll(/<button\b[^>]*className="icon-btn[^"]*"[^>]*>/g)].map((m) => m[0])
-    .filter((tag) => !/aria-label="(Zeile|Teilbetrag|Tätigkeit) entfernen"/.test(tag))
+    // Eine Zeile im Formular entfernen: der Name endet auf „entfernen“ („Zeile entfernen“, „Gerät 2 entfernen“)
+    .filter((tag) => !/aria-label=(?:"[^"]*|\{`[^`]*) entfernen["`]/.test(tag))
     .map((tag) => /aria-label=(?:"([^"]*)"|\{`([^`]*)`\})/.exec(tag)?.slice(1).find(Boolean) ?? tag.slice(0, 60))
 }
 test('S45: Bearbeiten und Löschen in Zeilen als Wort', () => {
   expect(iconRowActions(`<button className="icon-btn" title="Bearbeiten" aria-label="Zähler bearbeiten" onClick={onEdit}>`)).toEqual(['Zähler bearbeiten'])
   expect(iconRowActions(`<button className="icon-btn danger" title="Zeile entfernen" aria-label="Zeile entfernen" onClick={x}>`)).toEqual([])
   const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : iconRowActions(src).map((l) => `${file}: ${l}`)))
+  expect(found).toEqual([])
+})
+
+// S46 (#991, zweite Durchsicht der Einheitlichkeit): Ein Seitenfenster heißt wie der Knopf, der es öffnet: „+ Zähler
+// anlegen“ öffnet „Zähler anlegen“, „✎ Bearbeiten“ öffnet „Zähler bearbeiten“; kein „Zähler anlegen“.
+export function newTitles(src: string): string[] {
+  return [...src.matchAll(/\btitle=(\{[^}\n]*\}|"[^"\n]*")/g)].map((m) => m[1] ?? '')
+    .flatMap((t) => [...t.matchAll(/['"`]((?:Neue|Neuer|Neues) [^'"`]+)['"`]/g)].map((x) => x[1] ?? ''))
+}
+test('S46: Fenstertitel „X anlegen“ statt „Neue X“', () => {
+  expect(newTitles(`<Drawer title={id ? 'Zähler bearbeiten' : 'Neuer Zähler'}>`)).toEqual(['Neuer Zähler'])
+  expect(newTitles(`<Drawer title="Zähler anlegen">`)).toEqual([])
+  const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : newTitles(src).map((t) => `${file}: ${t}`)))
+  expect(found).toEqual([])
+})
+
+// S47 (#991, zweite Durchsicht): In Zeilen heißt es überall „✎ Bearbeiten“ und „Löschen …“; „Ändern“, „Entfernen …“ und
+// „Bearbeiten“ ohne Stift sahen auf jeder Karte anders aus.
+export function oldRowVerbs(src: string): string[] {
+  return [...src.matchAll(/<button\b(?:=>|[^>])*>\s*(Ändern|Entfernen(?: …)?|Bearbeiten)\s*<\/button>/g)].map((m) => m[1] ?? '')
+}
+test('S47: keine Zeilenknöpfe „Ändern“, „Entfernen“, „Bearbeiten“ ohne ✎', () => {
+  expect(oldRowVerbs(`<button className="btn small ghost" onClick={x}>Ändern</button>`)).toEqual(['Ändern'])
+  expect(oldRowVerbs(`<button className="btn small secondary" onClick={x}>✎ Bearbeiten</button>`)).toEqual([])
+  const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : oldRowVerbs(src).map((t) => `${file}: ${t}`)))
+  expect(found).toEqual([])
+})
+
+// S48 (#991, zweite Durchsicht): Ein fester Name für Vorleser („Mietverhältnis bearbeiten“) überdeckt die Beschriftung und
+// sagt nicht, welche Zeile gemeint ist. Trägt „✎ Bearbeiten“ oder „Löschen …“ ein aria-label, nennt es den Datensatz.
+export function namelessRowLabels(src: string): string[] {
+  return [...src.matchAll(/<button\b(?:=>|[^>])*?aria-label="([^"]*)"(?:=>|[^>])*>\s*(✎ Bearbeiten|Löschen …)\s*</g)].map((m) => m[1] ?? '')
+}
+test('S48: aria-label an „✎ Bearbeiten“ und „Löschen …“ nennt den Datensatz', () => {
+  expect(namelessRowLabels(`<button className="btn small secondary" aria-label="Zähler bearbeiten" onClick={x}>✎ Bearbeiten</button>`)).toEqual(['Zähler bearbeiten'])
+  expect(namelessRowLabels(`<button className="btn small secondary" aria-label={\`Zähler „\${m.name}“ bearbeiten\`} onClick={x}>✎ Bearbeiten</button>`)).toEqual([])
+  const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : namelessRowLabels(src).map((t) => `${file}: ${t}`)))
   expect(found).toEqual([])
 })

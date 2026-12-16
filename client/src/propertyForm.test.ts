@@ -143,7 +143,7 @@ test('Karte „Objekt“ zum Lesen: ein leerer Text heißt „keine“, nicht �
   expect(rows).toContainEqual({ label: 'IBAN', value: 'keine' })
 })
 
-// Das Fenster „Neues Objekt“ hat dieselben Felder wie „Objekt bearbeiten“. Leer gelassen ergibt jede Angabe ihre
+// Das Fenster „Objekt anlegen“ hat dieselben Felder wie „Objekt bearbeiten“. Leer gelassen ergibt jede Angabe ihre
 // Voreinstellung, also dasselbe Objekt wie vorher aus Name, Art und Adresse allein.
 test('neues Objekt: ohne Bezeichnung nichts, sonst jede weitere Angabe auf ihrer Voreinstellung', () => {
   const empty = propertyBody(EMPTY_PROPERTY_FORM)

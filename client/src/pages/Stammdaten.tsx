@@ -48,6 +48,7 @@ import type { RentTenancyField } from '../rentIncreaseForm'
 import { depositState } from '../../../shared/deposit.ts'
 import { depositStateText, depositStatusLabel } from '../depositForm'
 import { CURRENT_INDEX_BASE, defaultRentReason, EMPTY_RENT_EXTRA, EXCLUSION_HINT, exclusionOf, exclusionOptions, RENT_KIND_HINT, rentKindBody, rentKindOptions, rentReasonOptions, rentRowExtraOf, staggeredGapNote, withRentDetails, type ExclusionChoice, type RentKindChoice, type RentRow } from '../rentKindForm'
+import EmptyState from '../components/EmptyState'
 import PageHeader from '../components/PageHeader'
 import TenancyImportDrawer from '../components/TenancyImportDrawer'
 import { ActionMenu } from '../components/ActionMenu'
@@ -133,8 +134,8 @@ const EMPTY_UNIT: UnitForm = EMPTY_UNIT_FORM
 // #881: Das Wort einer Einheit im Formular nach ihrer Art von heute (Umbau eingerechnet); ein Zimmer nach seiner Wohnung.
 const formUnitWord = (units: readonly Unit[], f: Pick<UnitForm, 'kind' | 'kindChanges' | 'parentUnitId'>): UnitWord =>
   unitWordAt(units, { kind: f.kind || null, kindChanges: f.kindChanges, parentUnitId: f.parentUnitId || null }, localToday())
-// „Neue Wohnung“, „Neuer Stellplatz“, „Neues Lager“
-const newUnitTitle = (w: UnitWord): string => `${{ f: 'Neue', m: 'Neuer', n: 'Neues' }[w.gender]} ${w.noun}`
+// „Wohnung anlegen“, „Stellplatz anlegen“: wie der Knopf, der das Fenster öffnet (#991, S46)
+const newUnitTitle = (w: UnitWord): string => `${w.noun} anlegen`
 
 // Was die Meldung „inzwischen an anderer Stelle geändert“ an der Wohnung beim Namen nennt (staleRecord.ts).
 const UNIT_STALE_FIELDS: StaleFields = { name: 'Name', areaM2: 'Wohnfläche', rooms: 'Zimmer', floor: 'Etage', address: 'Anschrift des Eingangs', propertyId: 'Objekt', kind: 'Art der Einheit' }
@@ -913,7 +914,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
         <div className="cell-actions">
         <span className="nowrap">
         <button className="btn small secondary" data-tenancy-edit
-          aria-label="Mietverhältnis bearbeiten"
+          aria-label={`Mietverhältnis bearbeiten: ${t.tenantName}`}
           onClick={() => {
             tenErrors.clear()
             setTenForm(tenancyToForm(t))
@@ -969,18 +970,11 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
         actions={(
           <>
             {tab === 'wohnungen' && <button ref={newUnitButton} className="btn" onClick={newUnit}>+ Wohnung anlegen</button>}
-            {tab === 'mietverhaeltnisse' && (
+            {/* Ohne Wohnung fehlt die Voraussetzung ganz: kein gesperrter Knopf, der Leerzustand führt hin (#991, wie Mietkonto) */}
+            {tab === 'mietverhaeltnisse' && units.length > 0 && (
               <>
-                <button ref={newTenancyButton} className="btn" onClick={newTenancy} disabled={units.length === 0}
-                  aria-describedby={units.length === 0 ? 'tenancy-needs-unit' : undefined}>
-                  + Mietverhältnis anlegen
-                </button>
-                <button className="btn secondary" onClick={() => setImportingTenancies(true)} disabled={units.length === 0}
-                  aria-describedby={units.length === 0 ? 'tenancy-needs-unit' : undefined}>
-                  Mietverhältnisse einlesen
-                </button>
-                {/* Ein gesperrter Knopf nennt seinen Grund, hinter den Knöpfen wie im Mietkonto (#991) */}
-                {units.length === 0 && <span id="tenancy-needs-unit" className="muted">Legen Sie zuerst eine Wohnung an.</span>}
+                <button ref={newTenancyButton} className="btn" onClick={newTenancy}>+ Mietverhältnis anlegen</button>
+                <button className="btn secondary" onClick={() => setImportingTenancies(true)}>Mietverhältnisse einlesen</button>
               </>
             )}
             <div ref={setHeadSlot} className="contents" />
@@ -1092,7 +1086,12 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
         {staleAfterChange && (
           <div role="status"><NoticeBox level="warning" action="Der Mieterwechsel ist gespeichert; die Ansicht ließ sich nicht neu laden, bitte Seite neu laden." /></div>
         )}
-        {tenancies.length === 0 && <div className="empty">{units.length === 0 ? 'Noch keine Mietverhältnisse angelegt. Legen Sie zuerst im Reiter „Wohnungen“ eine Wohnung an.' : 'Noch keine Mietverhältnisse angelegt. Oben rechts mit „+ Mietverhältnis anlegen“ oder „Mietverhältnisse einlesen“.'}</div>}
+        {tenancies.length === 0 && units.length === 0 && (
+          <EmptyState action={{ label: 'Zu den Wohnungen', onClick: () => setTab('wohnungen') }}>
+            Noch keine Mietverhältnisse angelegt. Ein Mietverhältnis gehört zu einer Wohnung; legen Sie zuerst eine an.
+          </EmptyState>
+        )}
+        {tenancies.length === 0 && units.length > 0 && <div className="empty">Noch keine Mietverhältnisse angelegt. Oben rechts mit „+ Mietverhältnis anlegen“ oder „Mietverhältnisse einlesen“.</div>}
         {tenancies.length > 0 && (
           // Die Tabelle muss in ihre Karte passen (#180): Bei 1.280 px war sie 1.234 px breit in einer
           // Karte von 953 px, und Mieterwechsel, ✎ und 🗑 lagen nur durch Scrollen im Bild. Deshalb
@@ -1120,7 +1119,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
           // Ein anderer Datensatz im offenen Fenster ist ein neues Formular (Durchsicht S3)
           key={tenForm.id ?? 'neu'}
           open
-          title={tenForm.id ? 'Mietverhältnis bearbeiten' : 'Neues Mietverhältnis'}
+          title={tenForm.id ? 'Mietverhältnis bearbeiten' : 'Mietverhältnis anlegen'}
           subtitle={tenForm.id ? tenForm.tenantName : undefined}
           onClose={() => { tenErrors.clear(); setTenForm(null); backToRentIncrease(null) }}
           onSubmit={() => void saving.run(saveTenancy)}

@@ -176,8 +176,8 @@ describe('Arbeit: Kosten verknüpfen', () => {
   })
 
   it('ohne Tag der Arbeit kein Satz über „das Jahr der Arbeit“', () => {
-    expect(workCostEmptyText('')).toBe('Noch keine Kostenposition in diesem Objekt. Erfassen Sie die Rechnung mit „Rechnung erfassen“.')
-    expect(workCostEmptyText('2026-06-18')).toBe('Keine Kostenposition in diesem Objekt aus 2025 bis 2027. Erfassen Sie die Rechnung mit „Rechnung erfassen“.')
+    expect(workCostEmptyText('')).toBe('Noch keine Kostenposition in diesem Objekt. Erfassen Sie die Rechnung mit „Kostenposition anlegen“.')
+    expect(workCostEmptyText('2026-06-18')).toBe('Keine Kostenposition in diesem Objekt aus 2025 bis 2027. Erfassen Sie die Rechnung mit „Kostenposition anlegen“.')
   })
 })
 

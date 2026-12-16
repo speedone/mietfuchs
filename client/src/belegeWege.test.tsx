@@ -130,7 +130,7 @@ test('Von Hand erfassen aus dem Eingang, Beleg eines anderen Objekts: Wechsel do
   const input = await waitFor(() => document.querySelector('main input[type="file"][multiple]') as HTMLInputElement ?? expect.fail('kein Dateifeld'))
   fireEvent.change(input, { target: { files: [new File(['JPEG'], 'fremd.jpg', { type: 'image/jpeg' })] } })
   fireEvent.click((await screen.findAllByRole('button', { name: /Von Hand erfassen/ }))[0] ?? expect.fail('kein Knopf'))
-  const drawer = await screen.findByRole('dialog', { name: 'Neue Kostenposition' })
+  const drawer = await screen.findByRole('dialog', { name: 'Kostenposition anlegen' })
   await waitFor(() => expect((screen.getByLabelText('Objekt wählen') as HTMLSelectElement).value).toBe('objekt-2'))
   expect(drawer.querySelector('[data-receipt-preview]')?.getAttribute('href')).toBe('/uploads/9_fremd.jpg')
   expect(screen.getByRole('heading', { level: 1, name: 'Kosten' })).toBeTruthy()
@@ -143,7 +143,7 @@ test('Von Hand erfassen aus dem Eingang: Kostenformular mit dem Beleg, nach „A
   render(<App />)
   fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /^Eingang(, \d+ offen)?$/ }))
   fireEvent.click(await screen.findByRole('button', { name: 'Müllabfuhr.pdf von Hand erfassen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Neue Kostenposition' })
+  const drawer = await screen.findByRole('dialog', { name: 'Kostenposition anlegen' })
   expect(screen.getByRole('heading', { level: 1, name: 'Kosten' })).toBeTruthy()
   expect(drawer.querySelector('[data-receipt-preview]')?.getAttribute('href')).toBe(`/uploads/${encodeURIComponent('9_Müllabfuhr.pdf')}`)
   expect((within(drawer).getByLabelText(/Kostenart/) as HTMLSelectElement).value).toBe('Müllabfuhr')
@@ -167,7 +167,7 @@ test('Von Hand erfassen an „Gespeichert, nicht ausgewertet“ im Eingang: nach
   fireEvent.change(input, { target: { files: [new File(['JPEG'], 'fremd.jpg', { type: 'image/jpeg' })] } })
   await screen.findByText('Gespeichert, nicht ausgewertet')
   fireEvent.click(screen.getByRole('button', { name: 'Von Hand erfassen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Neue Kostenposition' })
+  const drawer = await screen.findByRole('dialog', { name: 'Kostenposition anlegen' })
   fireEvent.change(within(drawer).getByLabelText(/Kostenart/), { target: { value: 'Gartenpflege' } })
   fireEvent.change(within(drawer).getByLabelText(/Beschreibung/), { target: { value: 'Garten' } })
   fireEvent.change(within(drawer).getByLabelText(/^Betrag/), { target: { value: '90,00' } })
@@ -198,7 +198,7 @@ test('S4: Beleg eines anderen Jahres: erst in dessen Jahr, dann das Formular', a
   const year = new Date().getFullYear() - 2
   uploads = [keptUpload({ year })]
   await manualFromInbox()
-  await screen.findByRole('dialog', { name: 'Neue Kostenposition' })
+  await screen.findByRole('dialog', { name: 'Kostenposition anlegen' })
   await waitFor(() => expect(periodChoice()).toBe(String(year)))
 })
 
@@ -207,7 +207,7 @@ test('S4: Objekt mit Zeitraum Mai bis April: der Zeitraum, der im Jahr des Beleg
   properties = [{ ...PROPERTIES[0], periodRules: { startMonth: 5, changes: [] } } as Property]
   uploads = [keptUpload({ year: year - 1 })]
   await manualFromInbox()
-  await screen.findByRole('dialog', { name: 'Neue Kostenposition' })
+  await screen.findByRole('dialog', { name: 'Kostenposition anlegen' })
   await waitFor(() => expect(periodChoice()).toMatch(new RegExp(`${year - 1}.*${year}`)))
 })
 
@@ -216,7 +216,7 @@ test('K1: das Objekt des Belegs gibt es nicht mehr: eine Meldung, kein Formular 
   uploads = [keptUpload({ propertyId: 'objekt-weg' })]
   await manualFromInbox()
   expect((await screen.findAllByText(/gehört zu einem Objekt, das es nicht mehr gibt/)).length).toBeGreaterThan(0)
-  expect(screen.queryByRole('dialog', { name: 'Neue Kostenposition' })).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'Kostenposition anlegen' })).toBeNull()
 })
 
 test('S4: offene Zuordnung im Eingang: „Von Hand erfassen“ fragt, „Abbrechen“ bleibt im Eingang', async () => {
@@ -231,5 +231,5 @@ test('S4: offene Zuordnung im Eingang: „Von Hand erfassen“ fragt, „Abbrech
   fireEvent.click(within(ask).getByRole('button', { name: 'Abbrechen' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(screen.getByRole('heading', { level: 1, name: 'Eingang' })).toBeTruthy()
-  expect(screen.queryByRole('dialog', { name: 'Neue Kostenposition' })).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'Kostenposition anlegen' })).toBeNull()
 })

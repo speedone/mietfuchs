@@ -101,7 +101,7 @@ test('Zähler: die Ablehnung einer Ablesung ist zu sehen', async () => {
   fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/i }))
   await waitFor(() => expect(sent).toHaveLength(1))
   // Die Ablehnung steht im Seitenfenster, das offen bleibt (#146).
-  await waitFor(() => expect(within(screen.getByRole('dialog', { name: /Neue Ablesung/ })).getByText(MSG)).toBeTruthy())
+  await waitFor(() => expect(within(screen.getByRole('dialog', { name: /Ablesung anlegen/ })).getByText(MSG)).toBeTruthy())
 })
 
 test('Mietkonto: die Ablehnung einer Zahlung steht im Dialog', async () => {
@@ -164,7 +164,7 @@ test('Kosten: die Ablehnung beim Löschen ist zu sehen', async () => {
       ? new Response(JSON.stringify([item]), { status: 200, headers: { 'content-type': 'application/json' } })
       : base(url, init))
   shell(<Kosten units={UNITS} settings={null} />)
-  fireEvent.click(await screen.findByRole('button', { name: /Kostenposition löschen/i }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Kostenposition löschen/i }))
   fireEvent.click(await screen.findByRole('button', { name: /^Löschen$/i }))
   await waitFor(() => expect(sent).toHaveLength(1))
   await waitFor(() => expect(screen.getByText(MSG)).toBeTruthy())
@@ -201,10 +201,10 @@ test('Stammdaten: ein Fehler im Formular steht nach „Abbrechen“ nicht oben a
 
 test('Zähler: ein Löschfehler oben erscheint nicht im danach geöffneten Formular', async () => {
   shell(<Zaehler units={UNITS} />)
-  fireEvent.click(await screen.findByRole('button', { name: /Zähler löschen/i }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Zähler löschen/i }))
   fireEvent.click(await screen.findByRole('button', { name: /^Löschen$/i }))
   await waitFor(() => expect(screen.getByText(MSG)).toBeTruthy())
-  fireEvent.click(screen.getByRole('button', { name: /Zähler bearbeiten/i }))
+  fireEvent.click(screen.getByRole('button', { name: /^Zähler bearbeiten/i }))
   await within(await screen.findByRole('dialog')).findByRole('button', { name: /^Speichern$/i })
   // Der Löschfehler ist eine Mitteilung (H3) und steht nicht im Fenster.
   expect(within(screen.getByRole('dialog')).queryByText(MSG)).toBeNull()
@@ -272,7 +272,7 @@ test('Mietkonto: ein abgelehntes Löschen ist eine Mitteilung, kein Kasten oben 
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
   })
   shell(<Mietkonto />)
-  fireEvent.click(await screen.findByRole('button', { name: /Zahlung löschen/i }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Zahlung vom .+ löschen$/ }))
   fireEvent.click(await screen.findByRole('button', { name: /^Löschen$/i }))
   const toast = await screen.findByText(MSG)
   expect(toast.closest('.toast')).not.toBeNull()

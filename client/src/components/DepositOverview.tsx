@@ -14,12 +14,14 @@ import { isArchived } from '../../../shared/archive.ts'
 import type { DepositEntry, Tenancy, Unit } from '../types'
 import { useLoad } from '../useLoad'
 import DisclosureButton from './DisclosureButton'
+import EmptyState from './EmptyState'
 import Field from './Field'
 import LoadGate from './LoadGate'
 import { NoticeBox } from './Notice'
 import Table from './Table'
 import { useSwitchTo } from '../period'
 import type { JumpTarget } from '../focus'
+import { TENANCIES_TARGET } from '../jumpTargets'
 import type { NoticeTab } from '../notices'
 
 export type { DepositOverviewScope } from '../depositOverview'
@@ -30,10 +32,17 @@ const tenants = (n: number): string => (n === 1 ? 'Mieter' : 'Mietern')
 const money = (cents: number | null) => (cents === null ? '' : <span className="nowrap">{fmtEuro(cents)}</span>)
 
 // `onOpen`: in die Stammdaten zum Fenster „Kaution“ des Mietverhältnisses (dort wird gebucht).
-function DepositTable({ part, onOpen }: { part: Part; onOpen?: (propertyId: string, tenancyId: string) => void }) {
+// `onTenancies`: ohne Kaution in die Mietverhältnisse des Objekts, wo die Kaution eingetragen wird (#991, Leerzustand mit Weg)
+function DepositTable({ part, onOpen, onTenancies }: { part: Part; onOpen?: (propertyId: string, tenancyId: string) => void; onTenancies?: (propertyId: string) => void }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   if (part.error !== null) return <NoticeBox level="error" action={`Nicht geladen: ${part.error}`} />
-  if (part.rows.length === 0 || part.totals === null) return <p className="muted m-0">Keine Kaution erfasst.</p>
+  if (part.rows.length === 0 || part.totals === null) {
+    return (
+      <EmptyState action={onTenancies ? { label: 'Zu den Mietverhältnissen', onClick: () => onTenancies(part.id) } : null}>
+        Keine Kaution erfasst. Die Kaution tragen Sie am Mietverhältnis ein.
+      </EmptyState>
+    )
+  }
   const totals = part.totals
   const toggle = (id: string) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   return (
@@ -143,6 +152,10 @@ export default function DepositOverview({ scope, onScopeChange, onNavigate }: {
     if (!(await switchTo(propertyId, undefined))) return
     onNavigate('stammdaten', { kind: 'deposit', tenancyId })
   })
+  const toTenancies = onNavigate && (async (propertyId: string) => {
+    if (!(await switchTo(propertyId, undefined))) return
+    onNavigate('stammdaten', TENANCIES_TARGET)
+  })
   const several = properties.filter((p) => !isArchived(p)).length >= 2
   const shown = depositScopeShown(scope, properties)
   // „Alle Objekte“ nimmt archivierte mit; sie stehen nur da, solange dort Kautionsgeld liegt oder etwas zu tun ist.
@@ -195,7 +208,7 @@ export default function DepositOverview({ scope, onScopeChange, onNavigate }: {
         {parts.map((p) => (
           <section key={p.id} aria-label={p.name} className="card mb-4">
             {shown === 'all' && <h2>{p.name}</h2>}
-            <DepositTable part={p} onOpen={open} />
+            <DepositTable part={p} onOpen={open} onTenancies={toTenancies} />
           </section>
         ))}
       </LoadGate>

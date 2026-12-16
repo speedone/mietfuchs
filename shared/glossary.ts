@@ -704,7 +704,7 @@ export const GLOSSARY = {
     title: 'Schaden',
     short: 'Ein Schaden an Haus, Wohnung oder Gerät: wann bemerkt, wer ihn gemeldet hat, Ursache und Stand bis erledigt. Kosten stehen nicht am Schaden, sondern an den Arbeiten, die ihn beseitigen, und deren Kostenpositionen.',
     points: [
-      'Fotos und Meldungen hängen Sie mit „Dokument ablegen“ an.',
+      'Fotos und Meldungen hängen Sie mit „Dokument anlegen“ an.',
       'Verursacht ihn der Mieter, führt „Zur Kaution“ in die Kaution.',
       'Eine Erstattung der Versicherung erfassen Sie als Gutschrift.',
     ],

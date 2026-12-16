@@ -1610,14 +1610,14 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                           ) : (
                             <>
                               <button
-                                className="btn small ghost"
+                                className="btn small secondary"
                                 title="Tatsächlich gezahlten Betrag erfassen (z. B. bei ausgefallenen Zahlungen)"
                                 onClick={() => setPpEdit({ tenancyId: st.tenancyId, value: (st.prepaymentCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }) })}
                               >
                                 ✎ anpassen
                               </button>
                               {st.prepaymentOverridden && (
-                                <button className="btn small ghost" onClick={() => void savePpOverride(st.tenancyId, null)}>zurücksetzen</button>
+                                <button className="btn small secondary" onClick={() => void savePpOverride(st.tenancyId, null)}>zurücksetzen</button>
                               )}
                             </>
                           )}

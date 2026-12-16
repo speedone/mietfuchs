@@ -91,7 +91,7 @@ test('Gespeicherte Art ohne Geräte: angezeigt wie gespeichert, mit Zusatz; gese
   }]
   equipment = [{ ...alarm('e1', 'u1', 2), kind: 'windows' }]
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Kostenposition bearbeiten' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Kostenposition bearbeiten/ }))
   await waitFor(() => expect(select(/Umlageschlüssel/i).value).toBe('devices'))
   const kind = select(/Art der Geräte/)
   expect(kind.value).toBe('smokeAlarm')

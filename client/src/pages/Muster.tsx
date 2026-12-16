@@ -224,7 +224,7 @@ export default function Muster() {
 
       {/* Reiter „Anstehend“ der Seite „Ausstattung & Wartung“ (#801, PR 4): Pflicht, Empfehlung, Gemeinschaft */}
       {dutyGroups(DUTY_SAMPLE, '2026-10-21').map((g) => <DutyGroupCard key={g.key} group={g} onSet={() => toast('Einstellen geöffnet.')}
-        onWork={() => toast('Arbeit anlegen geöffnet.')} onDocument={() => toast('Dokument ablegen geöffnet.')} />)}
+        onWork={() => toast('Arbeit anlegen geöffnet.')} onDocument={() => toast('Dokument anlegen geöffnet.')} />)}
       {/* Jahresplan im Reiter „Anstehend“ (#801, Entwurf 2026-12-05 9.3): dieselben Zeilen, Monate als Spalten */}
       <Card title="Jahresplan">
         <YearPlan groups={dutyGroups(DUTY_SAMPLE, '2026-10-21')} works={[]} today="2026-10-21"
@@ -247,9 +247,9 @@ export default function Muster() {
       <WartungErledigt damages={DAMAGE_SAMPLE} units={[{ id: 'u1', name: 'EG links' }]} equipment={[{ id: 'sm', label: 'Rauchwarnmelder' }]}
         works={WORK_SAMPLE} costItems={[{ id: 'c1', amountCents: 42000, vendor: 'Glaserei Klar' }]}
         onNewWork={() => toast('Arbeit anlegen geöffnet.')} onNewDamage={() => toast('Schaden anlegen geöffnet.')}
-        onEditWork={() => toast('Arbeit geöffnet.')} onWorkDocument={() => toast('Dokument ablegen geöffnet.')}
+        onEditWork={() => toast('Arbeit geöffnet.')} onWorkDocument={() => toast('Dokument anlegen geöffnet.')}
         onEditDamage={() => toast('Schaden geöffnet.')} onDamageWork={() => toast('Arbeit anlegen geöffnet.')}
-        onDamageDocument={() => toast('Dokument ablegen geöffnet.')} onCosts={() => toast('Vergleich zum Vorjahr geöffnet.')} />
+        onDamageDocument={() => toast('Dokument anlegen geöffnet.')} onCosts={() => toast('Vergleich zum Vorjahr geöffnet.')} />
 
       <Card title="Seitenfenster" aside={<button className="btn secondary" onClick={() => { setDrawerForm({ name: '' }); setOpen(true) }}>+ Muster anlegen</button>}>
         <p className="muted">„+ … anlegen“ öffnet ein Seitenfenster; Esc mit Eingabe fragt nach.</p>

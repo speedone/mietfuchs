@@ -64,10 +64,10 @@ test('Pfadzeile, Liste mit Nummer, „Als ZIP“ des Ordners und die Liste als K
   expect(within(locked).queryByRole('button', { name: /Löschen/ })).toBeNull()
 })
 
-test('„Dateien ablegen“ legt im gewählten Ordner ab: der Rumpf nennt den Ordner und das Mietverhältnis', async () => {
+test('„+ Dokument anlegen“ legt im gewählten Ordner ab: der Rumpf nennt den Ordner und das Mietverhältnis', async () => {
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Dateien ablegen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Dokument ablegen' })
+  fireEvent.click(await screen.findByRole('button', { name: '+ Dokument anlegen' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Dokument anlegen' })
   expect(within(drawer).getByText(/Streit Nebenkosten 2025/)).toBeTruthy()
   fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'schreiben' } })
   fireEvent.change(within(drawer).getByLabelText('Datei'), { target: { files: [new File(['%PDF'], 'Mahnung.pdf', { type: 'application/pdf' })] } })
@@ -326,8 +326,8 @@ test('Schaden ohne Dokument: Satz statt leerem Ordner, „Schaden öffnen“, im
   const path = await screen.findByRole('navigation', { name: 'Pfad' })
   expect(path.textContent).toBe('Musterstr. 5 › EG links › Schulz (seit 2021) › Schäden › Fenster undicht')
   expect(screen.getByText(/steht auch unter „Musterstr\. 5 › EG links › Schäden“\. Was Sie hier ablegen, liegt beim Schaden\./)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Dateien ablegen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Dokument ablegen' })
+  fireEvent.click(screen.getByRole('button', { name: '+ Dokument anlegen' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Dokument anlegen' })
   fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'foto' } })
   fireEvent.change(within(drawer).getByLabelText('Datei'), { target: { files: [new File(['x'], 'Fenster.jpg', { type: 'image/jpeg' })] } })
   fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
@@ -380,9 +380,18 @@ test('„Kann weg“: Rückfrage nennt Schäden, deren Unterlagen beim Schaden b
 
 // Durchsicht der Einheitlichkeit (#991): „+ Ordner anlegen“ gilt der ganzen Seite und steht oben rechts, einmal;
 // „+ Unterordner anlegen“ bleibt an der Karte des gewählten Ordners.
-test('„+ Ordner anlegen“ steht im Seitenkopf, nicht in der Karte „Ordner“', async () => {
+test('„+ Ordner anlegen“ steht im Seitenkopf, nicht in der Karte „Ordner“; dazu Dokument und Notiz im gewählten Ordner', async () => {
   page()
   await screen.findByRole('link', { name: 'Brief' })
-  expect([...document.querySelectorAll('.page-head-actions button')].map((b) => b.textContent)).toEqual(['+ Ordner anlegen'])
+  expect([...document.querySelectorAll('.page-head-actions button')].map((b) => b.textContent)).toEqual(['+ Dokument anlegen', '+ Notiz anlegen', '+ Ordner anlegen'])
+  expect(screen.getAllByRole('button', { name: '+ Dokument anlegen' })).toHaveLength(1)
   expect(screen.getAllByRole('button', { name: '+ Ordner anlegen' })).toHaveLength(1)
+})
+
+// S46 (#991): Das Fenster heißt wie der Knopf, der es öffnet.
+test('„+ Unterordner anlegen“ öffnet das Fenster „Unterordner anlegen“', async () => {
+  page()
+  await screen.findByRole('navigation', { name: 'Pfad' })
+  fireEvent.click(screen.getByRole('button', { name: '+ Unterordner anlegen' }))
+  expect(await screen.findByRole('dialog', { name: 'Unterordner anlegen' })).toBeTruthy()
 })

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Arbeiten der Seite „Ausstattung & Wartung“ (#801, PR 5): „Arbeit anlegen“ und „Dokument ablegen“ an Gerät und
+// Arbeiten der Seite „Ausstattung & Wartung“ (#801, PR 5): „Arbeit anlegen“ und „Dokument anlegen“ an Gerät und
 // Prüfung (E27), die Liste „Erledigt & Schäden“ mit dem Fenster zum Bearbeiten (gesehener Stand mit). Die Auswahlfelder
 // zeigen den gespeicherten Wert. „Kosten je Wohnung“ steht im Kostenvergleich (Uebersicht.test.tsx).
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -123,12 +123,12 @@ test('Eine gespeicherte Verknüpfung bleibt in der Liste, auch abgewählt und na
   expect((within(drawer).getByLabelText(/Wartung Therme/) as HTMLInputElement).checked).toBe(false)
 })
 
-test('„Dokument ablegen“ an einer Arbeit: Bezug ist die Arbeit', async () => {
+test('„Dokument anlegen“ an einer Arbeit: Bezug ist die Arbeit', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
   fireEvent.click(await screen.findByRole('tab', { name: 'Erledigt & Schäden' }))
   await screen.findByRole('table', { name: 'Erledigt & Schäden' })
-  await chooseAction(screen.getByRole('button', { name: 'Mehr zu Wartung am 04.03.2026' }), 'Dokument ablegen')
-  const drawer = await screen.findByRole('dialog', { name: 'Dokument ablegen' })
+  await chooseAction(screen.getByRole('button', { name: 'Mehr zu Wartung am 04.03.2026' }), 'Dokument anlegen')
+  const drawer = await screen.findByRole('dialog', { name: 'Dokument anlegen' })
   const subject = within(drawer).getByLabelText(/^Bezug/) as HTMLSelectElement
   expect(subject.value).toBe('w:w1')
   expect(subject.selectedOptions[0]?.textContent).toBe('Wartung vom 04.03.2026, Gastherme')
@@ -145,17 +145,17 @@ test('Das Fenster der Arbeit nennt ihre Dokumente und legt dort ab, mit Bezug un
   expect(await within(drawer).findByRole('heading', { name: 'Dokumente (0)' })).toBeTruthy()
   await waitFor(() => expect(sent.some((s) => s.method === 'GET' && s.url.startsWith('/api/documents?work=w1'))).toBe(true))
   fireEvent.click(within(drawer).getByRole('button', { name: '+ Dokument anlegen' }))
-  const inner = await screen.findByRole('dialog', { name: 'Dokument ablegen' })
+  const inner = await screen.findByRole('dialog', { name: 'Dokument anlegen' })
   expect((within(inner).getByLabelText(/^Bezug/) as HTMLSelectElement).value).toBe('w:w1')
   expect((within(inner).getByLabelText(/^Datum/) as HTMLInputElement).value).toBe('2026-03-04')
   expect((within(inner).getByLabelText(/^Art/) as HTMLSelectElement).value).toBe('pruefnachweis')
 })
 
-test('„Dokument ablegen“ an der Gerätezeile: Bezug ist das Gerät', async () => {
+test('„Dokument anlegen“ an der Gerätezeile: Bezug ist das Gerät', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
   fireEvent.click(await screen.findByRole('tab', { name: 'Geräte' }))
-  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Gastherme' }), 'Dokument ablegen')
-  const drawer = await screen.findByRole('dialog', { name: 'Dokument ablegen' })
+  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Gastherme' }), 'Dokument anlegen')
+  const drawer = await screen.findByRole('dialog', { name: 'Dokument anlegen' })
   const subject = within(drawer).getByLabelText(/^Bezug/) as HTMLSelectElement
   expect(subject.value).toBe('e:th')
   expect(subject.selectedOptions[0]?.textContent).toBe('Gastherme (Wohnung EG)')

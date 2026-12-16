@@ -41,7 +41,7 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
   onStale?: () => void
   // Sprung ins Fenster „Kaution“ des Mietverhältnisses
   onDeposit?: (tenancyId: string) => void
-  // Eine Arbeit des Schadens öffnen bzw. eine neue zu ihm anlegen (dort „Rechnung erfassen“); ohne nur die Liste
+  // Eine Arbeit des Schadens öffnen bzw. eine neue zu ihm anlegen (dort „Kostenposition anlegen“); ohne nur die Liste
   onOpenWork?: (workId: string) => void
   onNewWork?: () => void
 }) {

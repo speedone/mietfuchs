@@ -93,17 +93,17 @@ async function expectFormFocused(title: string) {
 
 // ---------- Stammdaten ----------
 
-test('Stammdaten: „Wohnung anlegen“ öffnet das Formular „Neue Wohnung“ mit dem Fokus im ersten Feld', async () => {
+test('Stammdaten: „Wohnung anlegen“ öffnet das Formular „Wohnung anlegen“ mit dem Fokus im ersten Feld', async () => {
   const done = vi.fn()
   stammdaten({ kind: 'new', what: 'unit' }, done)
-  await expectFormFocused('Neue Wohnung')
+  await expectFormFocused('Wohnung anlegen')
   expect(done).toHaveBeenCalled()
 })
 
-test('Stammdaten: „Mietverhältnis anlegen“ öffnet das Formular „Neues Mietverhältnis“ mit dem Fokus im ersten Feld', async () => {
+test('Stammdaten: „Mietverhältnis anlegen“ öffnet das Formular „Mietverhältnis anlegen“ mit dem Fokus im ersten Feld', async () => {
   const done = vi.fn()
   stammdaten({ kind: 'new', what: 'tenancy' }, done)
-  await expectFormFocused('Neues Mietverhältnis')
+  await expectFormFocused('Mietverhältnis anlegen')
   expect(done).toHaveBeenCalled()
 })
 
@@ -207,10 +207,10 @@ test('Abrechnung: „Mietverhältnis anlegen“ bei Kosten ohne Mietverhältnis 
 
 // ---------- Kosten ----------
 
-test('Kosten: „Kosten erfassen“ öffnet das Formular „Neue Kostenposition“ mit dem Fokus im ersten Feld', async () => {
+test('Kosten: „Kosten erfassen“ öffnet das Formular „Kostenposition anlegen“ mit dem Fokus im ersten Feld', async () => {
   const done = vi.fn()
   wrap(<Kosten units={UNITS} settings={null} tenancies={TENANCIES} focus={{ kind: 'new', what: 'costItem' }} onFocusDone={done} />)
-  await expectFormFocused('Neue Kostenposition')
+  await expectFormFocused('Kostenposition anlegen')
   expect(done).toHaveBeenCalled()
 })
 
@@ -262,12 +262,12 @@ const stammdatenOnce = (target: JumpTarget) => wrap(<Once target={target} page={
 
 test('Stammdaten: nach „Wohnung anlegen“ und Esc steht der Fokus auf „+ Wohnung anlegen“, das Fenster bleibt zu', async () => {
   stammdatenOnce({ kind: 'new', what: 'unit' })
-  await closeAndExpectFocus('Neue Wohnung', () => screen.getByRole('button', { name: '+ Wohnung anlegen' }))
+  await closeAndExpectFocus('Wohnung anlegen', () => screen.getByRole('button', { name: '+ Wohnung anlegen' }))
 })
 
 test('Stammdaten: nach „Mietverhältnis anlegen“ und Esc steht der Fokus auf „+ Mietverhältnis anlegen“', async () => {
   stammdatenOnce({ kind: 'new', what: 'tenancy' })
-  await closeAndExpectFocus('Neues Mietverhältnis', () => screen.getByRole('button', { name: '+ Mietverhältnis anlegen' }))
+  await closeAndExpectFocus('Mietverhältnis anlegen', () => screen.getByRole('button', { name: '+ Mietverhältnis anlegen' }))
 })
 
 test('Stammdaten: nach dem Sprung zu einer Wohnung und Esc steht der Fokus auf ihrem ✎', async () => {
@@ -281,7 +281,7 @@ test('Stammdaten: nach dem Sprung zu einer Wohnung und Esc steht der Fokus auf i
 for (const part of ['tax', 'landlord', 'vat'] as const) {
   test(`Stammdaten: nach dem Sprung ins Objekt (${part}) und Esc steht der Fokus auf „Bearbeiten“ des Objekts`, async () => {
     stammdatenOnce({ kind: 'property', part })
-    await closeAndExpectFocus('Objekt bearbeiten', () => screen.getByRole('button', { name: /^Bearbeiten/ }))
+    await closeAndExpectFocus('Objekt bearbeiten', () => screen.getByRole('button', { name: /^✎ Bearbeiten/ }))
   })
 }
 
@@ -289,7 +289,7 @@ test('Kosten: nach „Kosten erfassen“ und Esc steht der Fokus auf „+ Kosten
   wrap(<Once target={{ kind: 'new', what: 'costItem' }} page={(focus, done) => (
     <Kosten units={UNITS} settings={null} tenancies={TENANCIES} focus={focus} onFocusDone={done} />
   )} />)
-  await closeAndExpectFocus('Neue Kostenposition', () => screen.getByRole('button', { name: '+ Kostenposition anlegen' }))
+  await closeAndExpectFocus('Kostenposition anlegen', () => screen.getByRole('button', { name: '+ Kostenposition anlegen' }))
 })
 
 test('Kosten: nach dem Sprung zu einer Position und Esc steht der Fokus auf ihrem ✎', async () => {
@@ -298,7 +298,7 @@ test('Kosten: nach dem Sprung zu einer Position und Esc steht der Fokus auf ihre
   )} />)
   await closeAndExpectFocus('Kostenposition bearbeiten', () => {
     const row = document.querySelector<HTMLElement>('tr[data-item="k2"]') ?? assert.fail('Zeile k2 fehlt')
-    return within(row).getByRole('button', { name: 'Kostenposition bearbeiten' })
+    return within(row).getByRole('button', { name: /^Kostenposition bearbeiten/ })
   })
 })
 
@@ -312,7 +312,7 @@ test('Stammdaten: der Sprung zur Karte geschieht nur einmal, ein neues Zeichnen 
   fireEvent.click(redraw)
   await new Promise((r) => setTimeout(r, 100))
   expect(document.activeElement).toBe(redraw)
-  expect(screen.queryByText('Neue Wohnung')).toBeNull()
+  expect(screen.queryByText('Wohnung anlegen')).toBeNull()
 })
 
 test('ohne Ziel: Stammdaten, Einstellungen und Abrechnung heben nichts hervor und nehmen keinen Fokus', async () => {

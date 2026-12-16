@@ -119,7 +119,7 @@ test('die Ablehnung des Servers steht am Formular', async () => {
 
 test('Löschen fragt nach und ruft dann DELETE', async () => {
   const { onChanged, drawer } = open()
-  fireEvent.click(within(drawer).getAllByRole('button', { name: 'Löschen …' })[0] ?? drawer)
+  fireEvent.click(within(drawer).getAllByRole('button', { name: /^Löschen …/ })[0] ?? drawer)
   expect(sent).toEqual([])
   const question = await screen.findByRole('alertdialog')
   fireEvent.click(within(question).getByRole('button', { name: 'Löschen' }))
@@ -157,12 +157,12 @@ test('während eine Buchung gelöscht wird, sind Anlegen und Löschen gesperrt',
     return new Promise<Response>((resolve) => { release = () => resolve(new Response('{"ok":true}', { status: 200, headers: { 'content-type': 'application/json' } })) })
   })
   const { drawer } = open()
-  fireEvent.click(within(drawer).getAllByRole('button', { name: 'Löschen …' })[0] ?? drawer)
+  fireEvent.click(within(drawer).getAllByRole('button', { name: /^Löschen …/ })[0] ?? drawer)
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Löschen' }))
   await waitFor(() => expect(sent.filter((s) => s.method === 'DELETE')).toHaveLength(1))
   const anlegen = within(drawer).getByRole('button', { name: 'Anlegen' })
   expect(anlegen instanceof HTMLButtonElement && anlegen.disabled).toBe(true)
-  expect(within(drawer).getAllByRole('button', { name: 'Löschen …' }).every((b) => b instanceof HTMLButtonElement && b.disabled)).toBe(true)
+  expect(within(drawer).getAllByRole('button', { name: /^Löschen …/ }).every((b) => b instanceof HTMLButtonElement && b.disabled)).toBe(true)
   release()
 })
 
@@ -331,7 +331,7 @@ test('Löschen einer Verrechnung mit Miete sagt, dass die Zahlung im Mietkonto m
   const bound: DepositEntry = { id: 'v', tenancyId: 't', date: '2026-01-05', kind: 'applied', purpose: 'rent', amountCents: 95000, paymentId: 'p' }
   const { drawer } = open([...ENTRIES.slice(0, 1), bound])
   const row = within(drawer).getAllByRole('row').find((r) => r.textContent?.includes('Mietrückstand')) ?? expect.fail('keine Zeile')
-  fireEvent.click(within(row).getByRole('button', { name: 'Löschen …' }))
+  fireEvent.click(within(row).getByRole('button', { name: /^Löschen …/ }))
   const question = await screen.findByRole('alertdialog')
   expect(question.textContent).toContain('Die Zahlung im Mietkonto fällt mit weg.')
 })
@@ -360,8 +360,8 @@ test('am Einbehalt steht, dass mehr als der Stand nicht zählt', () => {
 test('Ändern lädt die Buchung ins Formular und speichert mit PUT', async () => {
   const { onChanged, drawer } = open()
   const row = within(drawer).getAllByRole('row').find((r) => r.textContent?.includes('erste Rate')) ?? expect.fail('keine Zeile')
-  fireEvent.click(within(row).getByRole('button', { name: 'Ändern' }))
-  expect(screen.getByRole('heading', { name: 'Kautionsbuchung ändern' })).toBeTruthy()
+  fireEvent.click(within(row).getByRole('button', { name: /^✎ Bearbeiten/ }))
+  expect(screen.getByRole('heading', { name: 'Kautionsbuchung bearbeiten' })).toBeTruthy()
   const amount = screen.getByLabelText(/^Betrag/)
   expect(amount instanceof HTMLInputElement && amount.value).toBe('1.600,00')
   const note = screen.getByLabelText('Notiz')
@@ -373,16 +373,16 @@ test('Ändern lädt die Buchung ins Formular und speichert mit PUT', async () =>
   await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
   expect(sent.at(-1)).toMatchObject({ url: '/api/deposit-entries/a', method: 'PUT', body: { tenancyId: 't', date: '2025-01-05', kind: 'received', amountCents: 240000, note: 'erste Rate' } })
   // Danach steht wieder das leere Formular für eine neue Buchung da (das Fenster baut sich neu auf).
-  expect(screen.getByRole('heading', { name: 'Neue Kautionsbuchung' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Kautionsbuchung anlegen' })).toBeTruthy()
 })
 
 test('Ändern lässt sich abbrechen, ohne zu senden', async () => {
   const { drawer } = open()
-  fireEvent.click(within(drawer).getAllByRole('button', { name: 'Ändern' })[1] ?? drawer)
+  fireEvent.click(within(drawer).getAllByRole('button', { name: /^✎ Bearbeiten/ })[1] ?? drawer)
   expect(select('Art').value).toBe('applied')
   expect(select('Verrechnet mit').value).toBe('damage')
   fireEvent.click(screen.getByRole('button', { name: 'Nicht ändern' }))
-  expect(screen.getByRole('heading', { name: 'Neue Kautionsbuchung' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Kautionsbuchung anlegen' })).toBeTruthy()
   const amount = screen.getByLabelText(/^Betrag/)
   expect(amount instanceof HTMLInputElement && amount.value).toBe('')
   expect(sent).toEqual([])
@@ -434,7 +434,7 @@ test('beim Ändern einer Verrechnung mit Miete zählt ihr bisheriger Betrag zum 
   render(<UIProvider><DepositDrawer tenancy={MOVED} entries={[...MOVED_ENTRIES, bound]} info={{ ...INFO, openRentCents: 20000 }} onChanged={onChanged} onClose={vi.fn()} /></UIProvider>)
   const table = screen.getByRole('table', { name: 'Kautionsbuchungen' })
   const row = within(table).getAllByRole('row').find((r) => r.textContent?.includes('Mietrückstand')) ?? expect.fail('keine Zeile')
-  fireEvent.click(within(row).getByRole('button', { name: 'Ändern' }))
+  fireEvent.click(within(row).getByRole('button', { name: /^✎ Bearbeiten/ }))
   // 600 € schon verrechnet, 200 € offen: bis 800 € fragt nichts.
   fireEvent.change(screen.getByLabelText(/^Betrag/), { target: { value: '800' } })
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
@@ -461,7 +461,7 @@ test('bei Stand 0 ohne Einbehalt gibt es kein Feld für einen Einbehalt, die Auf
 // Durchsicht W2: „Ändern“ lädt nur; erst eine Eingabe ist eine Änderung.
 test('nach „Ändern“ ohne Eingabe schließt das Fenster ohne Rückfrage', async () => {
   const { onClose, drawer } = open()
-  fireEvent.click(within(drawer).getAllByRole('button', { name: 'Ändern' })[0] ?? drawer)
+  fireEvent.click(within(drawer).getAllByRole('button', { name: /^✎ Bearbeiten/ })[0] ?? drawer)
   const footerClose = screen.getAllByRole('button', { name: 'Schließen' }).find((b) => b.textContent === 'Schließen') ?? expect.fail('kein Schließen')
   fireEvent.click(footerClose)
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
@@ -472,13 +472,13 @@ test('nach „Ändern“ ohne Eingabe schließt das Fenster ohne Rückfrage', as
 test('„Ändern“ mit angefangener Eingabe fragt nach; Abbrechen behält die Eingabe', async () => {
   const { drawer } = open()
   fireEvent.change(screen.getByLabelText(/^Betrag/), { target: { value: '123' } })
-  fireEvent.click(within(drawer).getAllByRole('button', { name: 'Ändern' })[0] ?? drawer)
+  fireEvent.click(within(drawer).getAllByRole('button', { name: /^✎ Bearbeiten/ })[0] ?? drawer)
   const question = await screen.findByRole('alertdialog')
   fireEvent.click(within(question).getByRole('button', { name: 'Abbrechen' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   const amount = screen.getByLabelText(/^Betrag/)
   expect(amount instanceof HTMLInputElement && amount.value).toBe('123')
-  expect(screen.getByRole('heading', { name: 'Neue Kautionsbuchung' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Kautionsbuchung anlegen' })).toBeTruthy()
 })
 
 // ---------- #899: Schreiben zur Freigabe bei verpfändetem Sparbuch und Bürgschaft ----------

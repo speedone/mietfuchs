@@ -129,7 +129,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   ein Fehler mit Satz. Ein PDF, das der Browser nicht lesen kann (beschädigt, Passwort), ist dagegen jetzt gespeichert
   und steht mit dem Fehler und unter „Ohne Position“ (vorher ging es gar nicht hoch; lieber einer zu viel). Ein
   gescheiterter Upload (auch ein Kontoauszug, 422) ist der Fehler dieses einen Eintrags, die übrigen laufen weiter.
-  „Entfernen“ an einem wartenden, gespeicherten Beleg lässt ihn als „abgebrochen“ stehen (der Beleg bleibt), vor dem
+  „Aus der Liste nehmen“ an einem wartenden, gespeicherten Beleg lässt ihn als „abgebrochen“ stehen (der Beleg bleibt), vor dem
   Upload verschwindet der Eintrag. Seitentests beantworten `/api/upload` mit `uploadAnswer` (testing/storedUpload.ts).
   Dasselbe gilt ohne Warteschlange für die Karten „Lieferungen“ und „Messdienstabrechnung auslesen“ der Seite Heizkosten
   (#690, `storeReceipt` in aiUpload.ts): erst `/api/upload`, dann die Auswertung mit `existingFile`; endet sie ohne Grund
@@ -236,7 +236,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   (shared/archiveTree.ts). Links der Baum nach dem W3C-Muster treeview (eigener Bau, React Aria ist nicht installiert:
   kein Ziehen von Dokumenten zwischen Ordnern, dafür „Verschieben nach …“; Dateien lassen sich auf jeden Platz ziehen, der
   Ablage annimmt), darüber Suche und Ansicht (Ordner, Nach Jahr, Nach Art, Nach Kostenart). Rechts Pfadzeile, „Als ZIP“
-  (`zipHref`), „+ Unterordner anlegen“ im Kartenkopf, „Notiz schreiben“, „Dateien ablegen“ (DocumentDrawer mit `place`
+  (`zipHref`), „+ Unterordner anlegen“ im Kartenkopf, „+ Notiz anlegen“, „+ Dokument anlegen“ (DocumentDrawer mit `place`
   und `files`: Rumpf aus `documentPlaceBody`, ein eigener Ordner mit `folderId`), die Liste `stacked` mit Nummer, Schloss
   statt „Löschen“ und „Verschieben nach …“ (409 `subjectChange` fragt, dann `?confirm=1`). Ansicht, Auswahl, Aufgeklapptes,
   Suche und Sortierung je Sitzung (`mietfuchs.unterlagen`). Der Baum setzt `aria-level`, `aria-posinset` und
@@ -337,8 +337,8 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Pflicht und Art „Prüfung“ vorbelegt). **Kein Betrag im Fenster**: Es verknüpft Kostenpositionen des Objekts um das Jahr
   der Arbeit (`workCostChoices`, bei Reparatur, Erneuerung und Einbau nicht umlagefähige zuerst; ohne Tag nennt
   `workCostEmptyText` kein Jahr) und sagt, dass der Betrag auf der Seite Kosten oder über den Beleg entsteht.
-  **„Rechnung erfassen“** (Praxisrunde B, Logik in [workInvoice.ts](src/workInvoice.ts)): kein neuer Geldweg. Das Fenster
-  speichert eine neue oder geänderte Arbeit vorher („Anlegen und …“/„Speichern und Rechnung erfassen“), dann führt
+  **„Kostenposition anlegen“** (Praxisrunde B, Logik in [workInvoice.ts](src/workInvoice.ts)): kein neuer Geldweg. Das Fenster
+  speichert eine neue oder geänderte Arbeit vorher („Anlegen und …“/„Speichern und Kostenposition anlegen“), dann führt
   `openWorkInvoice` (App.tsx) auf die Seite Kosten, vorher mit `useSwitchTo` in den Zeitraum des Tags aus
   `invoiceTargetDay`: bei der Rechnung der Tag der Arbeit, bei der Erstattung heute, denn sie zählt im Jahr des Eingangs
   (`invoicePeriod`; der Wechsel steht als Satz im Formular, `invoicePeriodNote`, und der Satz der Erstattung bittet um
@@ -350,7 +350,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   bearbeitete vorhandene in einem Aufruf an die frisch gelesene Arbeit (`invoiceLinkBody` mit einer Liste,
   `PUT /api/works/:id` mit `costItemIds` und `ifUnchanged`). Scheitert das, sagt die Bestätigung den Weg. Die
   Bestätigung trägt „Zurück zur Arbeit“ bzw. „Zurück zum Schaden“ (`JumpTarget` `work`/`damage`, Wartung.tsx öffnet das
-  Fenster nach dem Laden). „Erstattung erfassen“ steht nur, wenn der Schaden der Arbeit „Versicherung erstattet“ trägt.
+  Fenster nach dem Laden). „Gutschrift der Versicherung anlegen“ steht nur, wenn der Schaden der Arbeit „Versicherung erstattet“ trägt.
   Beide Fenster zeigen ihre Dokumente mit Link und „+ Dokument anlegen“ ([AttachedDocuments.tsx](src/components/AttachedDocuments.tsx),
   eigener Abruf `?work=`/`?damage=`, mehrere Dateien, Tag aus dem Kontext); das Fenster des Schadens öffnet seine
   Arbeiten und hat „+ Arbeit anlegen“ (beide im Kartenkopf, S27); mit ungespeicherten Eingaben heißen die Knöpfe
@@ -365,7 +365,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   [DamageDrawer.tsx](src/components/DamageDrawer.tsx), Logik in [damageForm.ts](src/damageForm.ts)): offene zuerst, Kosten
   je Schaden als Summe der Positionen seiner Arbeiten (`damageRows`, jede Position einmal). ✎ öffnet das Fenster
   (frisch geholt, `ifUnchanged`), „Mehr“ je Zeile „Arbeit anlegen“ (Schaden, Ort und Art Reparatur vorbelegt) und
-  „Dokument ablegen“ (Bezug `d:<Schaden>`); hat die Wohnung des Orts am Tag „bemerkt am“ genau ein Mietverhältnis, ist es
+  „Dokument anlegen“ (Bezug `d:<Schaden>`); hat die Wohnung des Orts am Tag „bemerkt am“ genau ein Mietverhältnis, ist es
   vorgewählt (`withDamagePlace` über `soleTenancyOf`). **Kein Betrag im Fenster**; bei Ursache „durch den Mieter“ mit
   Mietverhältnis ein Satz und „Zur Kaution“ (`onNavigate` mit `{ kind: 'deposit', tenancyId }` in die Stammdaten), bei
   Versicherung „erstattet“ der Weg über eine Gutschrift. Das Fenster „Arbeit“ hat „Zum Schaden“, sobald es Schäden gibt.
@@ -429,7 +429,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
 - **Von Hand erfassen aus dem Beleg** (#490 PR 3, #487 Teil 2, Logik in [receiptForm.ts](src/receiptForm.ts)): „Von Hand
   erfassen“ steht an jedem Beleg unter „Ohne Position“ (nicht neben „Weiter prüfen“; ohne KI als Primärknopf, gesperrt
   bei ungespeichertem Objekt oder Jahr) und an `KeptReceipt` im Eingang; Zählerfoto (Seite Zähler) und
-  Lieferung („Neue Lieferung“) bleiben, wie sie sind. Es führt über `openNewCostItem` (App.tsx) auf die Seite Kosten,
+  Lieferung („Lieferung anlegen“) bleiben, wie sie sind. Es führt über `openNewCostItem` (App.tsx) auf die Seite Kosten,
   vorher mit `useSwitchTo` in Objekt und Zeitraum des Belegs (`placeOf`); die Seite öffnet `receiptStart`, sobald
   Positionen, Zähler und Ablage da sind. **Entscheidung: Sprung ins vorhandene Formular statt eines Seitenfensters auf der
   Seite Belege.** Das Formular hängt an fast allem, was die Seite Kosten lädt (Positionen für gemerkten Schlüssel, Doppel
@@ -1566,7 +1566,13 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   (Zahlung, Arbeit, Kostenposition …), „erfassen“ nur für „Monate als bezahlt erfassen …“ und „Von Hand erfassen“ eines
   Belegs; abgelöste Beschriftungen stehen in `RETIRED` (server/test/ui-labels.test.ts). Ein Leerzustand nennt den Knopf
   oben rechts mit Namen. Fehlt die Voraussetzung ganz (Mietkonto ohne Mietverhältnis), steht kein gesperrter Kopfknopf,
-  der Leerzustand führt hin; ein gesperrter Knopf nennt seinen Grund dahinter.
+  der Leerzustand führt hin; ein gesperrter Knopf nennt seinen Grund dahinter. **Fenstertitel** sagen, was der Knopf
+  sagt: „Zähler anlegen“, „Kostenposition anlegen“, nie „Neuer …“ (S46); alte Zeilenverben („Ändern“, „Entfernen“, ein
+  nacktes „Bearbeiten“) verbietet S47, ein fester `aria-label` ohne Datensatz an „✎ Bearbeiten“ oder „Löschen …“ S48.
+  Dokumente legt überall „+ Dokument anlegen“ an (Fensterknopf „Anlegen“), in den Unterlagen oben rechts für den gewählten
+  Ordner samt „+ Notiz anlegen“. Eine Karte speichert mit „Speichern“, den Namen der Angabe hört der Vorleser
+  (`sr-only`). **Formularzeilen**: Entfernen mit 🗑 (`icon-btn danger`, `aria-label` „… entfernen“), Anfügen mit
+  „+ weitere …“ (`btn small secondary field-add`).
   Ein weiteres Objekt legt die Karte „Weitere Objekte“ der Stammdaten an („+ Objekt anlegen“); ab
   zwei Objekten steht als Abkürzung ein „+“ neben dem Umschalter (einzige Ausnahme von S27). Beide
   öffnen dasselbe Fenster (`NewPropertyProvider`) mit denselben Feldern wie „Objekt bearbeiten“

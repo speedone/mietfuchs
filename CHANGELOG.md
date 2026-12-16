@@ -29,7 +29,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   rechts. In Zeilen steht überall „✎ Bearbeiten“ und „Löschen …“ als Wort statt nur ✎ und 🗑, Knöpfe in Zeilen sind
   klein und nie hervorgehoben. Ein Verb je Sache: „Zahlung anlegen“ und „Arbeit anlegen“ (vorher auch „erfassen“ und
   „eintragen“), „Zahlungserinnerung drucken …“. Der Reiter im Mietkonto heißt „Kontoauszug“. Leerzustände sagen, wo der
-  Knopf steht
+  Knopf steht, oder führen mit einem Knopf zur Voraussetzung (Mietverhältnisse ohne Wohnung, Kautionen, Vergleich zum
+  Vorjahr). Fenster heißen wie ihr Knopf („Zähler anlegen“ statt „Neuer Zähler“), Dokumente legt überall „+ Dokument
+  anlegen“ an, Karten speichern mit „Speichern“, das CO₂-Blatt druckt oben rechts, und an Schätzung, Kaution, gekoppelten
+  Geräten und Teilmengen stehen dieselben Zeilenknöpfe wie überall
   ([#991](https://github.com/speedone/mietfuchs/issues/991)).
 - Kürzere Einleitungen auf den Karten: Was nur erklärt, steht hinter ⓘ, Aufforderungen und Folgen bleiben sichtbar.
   Am Handy läuft eine Reiterleiste dort aus, wo noch Reiter folgen; die untere Leiste heißt wie die Seitenleiste

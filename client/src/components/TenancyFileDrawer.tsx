@@ -12,6 +12,7 @@ import { isFresh, useLoad } from '../useLoad'
 import DocumentDrawer from './DocumentDrawer'
 import DocumentList from './DocumentList'
 import Drawer from './Drawer'
+import { CardHeader } from './Card'
 import LoadGate from './LoadGate'
 
 export default function TenancyFileDrawer({ tenancy, unit, unitNoun = 'Wohnung', propertyId, propertyName, depositLine, onOpenDeposit, onEditNote, onClose }: {
@@ -55,10 +56,8 @@ export default function TenancyFileDrawer({ tenancy, unit, unitNoun = 'Wohnung',
         </section>
       )}
       <section aria-label="Dokumente" className="field-group">
-        <div className="flex gap-2">
-          <h3>Dokumente ({docs.length})</h3>
-          <button type="button" className="btn small secondary ml-auto" onClick={() => setAdding(true)}>Dokument ablegen</button>
-        </div>
+        {/* Kopf wie in AttachedDocuments (#991): Überschrift mit dem Knopf im Kartenkopf */}
+        <CardHeader level={3} title={`Dokumente (${docs.length})`} aside={<button type="button" className="btn small secondary" onClick={() => setAdding(true)}>+ Dokument anlegen</button>} />
         <LoadGate state={state} retry={retry} what="die Dokumente">
           {docs.length === 0
             ? <p className="muted m-0">Noch keine Dokumente zu diesem Mietverhältnis, etwa Mietvertrag, Übergabeprotokoll oder Schriftwechsel.</p>

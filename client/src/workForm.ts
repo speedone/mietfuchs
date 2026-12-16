@@ -209,7 +209,7 @@ export function workCostChoices(items: readonly Pick<CostItem, 'id' | 'period' |
 
 // Der Satz, wenn nichts zum Verknüpfen da ist. Ohne Tag nennt er kein Jahr (vorher: „um das Jahr der Arbeit“ ohne Jahr).
 export function workCostEmptyText(doneOn: string): string {
-  const next = 'Erfassen Sie die Rechnung mit „Rechnung erfassen“.'
+  const next = 'Erfassen Sie die Rechnung mit „Kostenposition anlegen“.'
   if (!isFullDay(doneOn)) return `Noch keine Kostenposition in diesem Objekt. ${next}`
   const year = Number(doneOn.slice(0, 4))
   return `Keine Kostenposition in diesem Objekt aus ${year - 1} bis ${year + 1}. ${next}`

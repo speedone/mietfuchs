@@ -67,7 +67,7 @@ const RETIRED = [
   '+ Kostenposition manuell erfassen', '+ Zahlung erfassen', '+ weitere Heizanlage',
   'Ablesung speichern', 'Lieferung speichern', 'Lieferung eintragen', 'Mieterwechsel durchführen', 'Zeitraum wechseln',
   // #991, Durchsicht der Einheitlichkeit: ein Verb je Datensatz, „anlegen“
-  'Zahlung erfassen', 'Arbeit eintragen',
+  'Zahlung erfassen', 'Arbeit eintragen', 'Rechnung erfassen', 'Erstattung erfassen',
 ]
 test('Meldungen und Anleitungen zitieren keine abgelöste Beschriftung (#346 Schritt 7)', () => {
   const found: string[] = []

@@ -66,7 +66,7 @@ test('je Bereich eine Karte, Ausgebaute erst auf Wunsch, der Verlauf erneuerter 
   fireEvent.click(screen.getByLabelText('Ausgebaute zeigen (1)'))
   expect(within(eg).getByText('ausgebaut 28.02.2025')).toBeTruthy()
   expect(screen.getByText(/Kaltwasser Küche \(Kaltwasser, Nr\. 123\)/)).toBeTruthy()
-  expect(screen.getByText('Noch nichts eingetragen.')).toBeTruthy()
+  expect(screen.getByText('Noch nichts eingetragen; oben rechts mit „+ Gerät anlegen“.')).toBeTruthy()
 })
 
 test('das Fenster zeigt in jedem Auswahlfeld den gespeicherten Wert und schickt den gesehenen Stand mit', async () => {

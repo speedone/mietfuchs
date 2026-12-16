@@ -47,7 +47,7 @@ const page = (tenancies: Tenancy[]) => render(
 
 const open = async (name: string) => {
   const cell = await screen.findByText(name)
-  fireEvent.click(within(cell.closest('tr') as HTMLElement).getByLabelText('Mietverhältnis bearbeiten'))
+  fireEvent.click(within(cell.closest('tr') as HTMLElement).getByLabelText(/^Mietverhältnis bearbeiten/))
   return screen.findByRole('dialog', { name: /Mietverhältnis bearbeiten/ })
 }
 

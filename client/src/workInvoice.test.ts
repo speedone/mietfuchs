@@ -1,4 +1,4 @@
-// „Rechnung erfassen“ aus einer Arbeit (Praxisrunde B zu #801): Vorbelegung des bestehenden Kostenformulars, Satz zum
+// „Kostenposition anlegen“ aus einer Arbeit (Praxisrunde B zu #801): Vorbelegung des bestehenden Kostenformulars, Satz zum
 // gewechselten Abrechnungsjahr und die Verknüpfung danach über die bestehende Route der Arbeit. Ohne DOM.
 import { describe, expect, it } from 'vitest'
 import type { Unit, WorkEntry } from '../../shared/types.ts'

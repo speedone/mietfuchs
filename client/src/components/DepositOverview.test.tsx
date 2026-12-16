@@ -2,7 +2,7 @@
 // Übersicht der Kautionen (#886): der Knopf unter den Mietverhältnissen, das Seitenfenster mit Zu- und Abflüssen, Stand
 // und Summe je Objekt, „alle Objekte“ nur ab zwei Objekten; dieselben Zahlen wie das Seitenfenster „Kaution“.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { PropertyProvider } from '../property'
 import { PeriodProvider } from '../period'
 import { UIProvider } from './feedback'
@@ -136,6 +136,9 @@ test('alle Objekte ab zwei, ohne archivierte; ein Objekt ohne Kaution mit Leerzu
   expect(within(drawer).getByRole('heading', { name: 'Haus Eins' })).toBeTruthy()
   expect(within(drawer).queryByRole('heading', { name: /Haus Alt/ })).toBeNull()
   expect(text(within(drawer).getByRole('region', { name: 'Haus Drei' }))).toContain('Keine Kaution erfasst.')
+  // Zweite Durchsicht der Einheitlichkeit (#991): Der Leerzustand führt zu den Mietverhältnissen seines Objekts
+  fireEvent.click(within(within(drawer).getByRole('region', { name: 'Haus Drei' })).getByRole('button', { name: 'Zu den Mietverhältnissen' }))
+  await waitFor(() => expect(navigated).toHaveBeenCalledWith('stammdaten', { kind: 'section', section: 'tenancies' }))
   expect(text(within(drawer).getByRole('region', { name: 'Haus Kaputt' }))).toContain('Objekt nicht lesbar.')
 })
 

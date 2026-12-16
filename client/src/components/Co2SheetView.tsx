@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react'
 import { api, errorText } from '../api'
 import { SHEET_COLUMNS, sheetFacts, sheetHead, sheetNotes, sheetRows } from '../co2Sheet'
+import PageHeader from './PageHeader'
 import Table from './Table'
 import type { Co2Sheet } from '../types'
 import { NoticeBox } from './Notice'
@@ -28,18 +29,18 @@ export default function Co2SheetView({ plantId, period, onClose }: { plantId: st
   let counter = 0
   const refs = rows.map((r) => (r.sub !== null || r.note !== null ? ++counter : null))
   return (
+    <>
+    {/* Wie Abrechnung und Steuer: Drucken oben rechts im Seitenkopf, der Rückweg daneben (#991, Durchsicht der Einheitlichkeit) */}
+    <div className="no-print">
+      <PageHeader title="CO₂-Angaben für den Messdienst" context="property"
+        actions={<><button className="btn" type="button" onClick={() => window.print()}>🖨 Drucken / PDF</button>{back}</>} />
+    </div>
     <div className="card">
-      <div className="no-print">
-        <p className="muted">
-          Dieses Blatt fasst die CO₂-Angaben Ihrer Rechnungen für die Heizperiode zusammen. Geben Sie es dem Messdienst, der
-          Gemeinschaft oder Ihrem Steuerbüro, wenn diese die CO₂-Kosten aufteilen sollen. Die Rechnungen stehen vollständig darin, auch
-          wenn sie über die Heizperiode hinausreichen: Abgegrenzt wird beim Messdienst.
-        </p>
-        <div className="row">
-          <button className="btn" type="button" onClick={() => window.print()}>Drucken</button>
-          {back}
-        </div>
-      </div>
+      <p className="muted no-print">
+        Dieses Blatt fasst die CO₂-Angaben Ihrer Rechnungen für die Heizperiode zusammen. Geben Sie es dem Messdienst, der
+        Gemeinschaft oder Ihrem Steuerbüro, wenn diese die CO₂-Kosten aufteilen sollen. Die Rechnungen stehen vollständig darin, auch
+        wenn sie über die Heizperiode hinausreichen: Abgegrenzt wird beim Messdienst.
+      </p>
       <h2>{head.title}</h2>
       {head.lines.map((l) => <p key={l}>{l}</p>)}
       {sheet.deliveries.length === 0
@@ -76,5 +77,6 @@ export default function Co2SheetView({ plantId, period, onClose }: { plantId: st
         </NoticeBox>
       )}
     </div>
+    </>
   )
 }

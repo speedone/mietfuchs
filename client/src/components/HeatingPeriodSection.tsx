@@ -242,9 +242,9 @@ export default function HeatingPeriodSection({ plant, objectRules, hasCalendarDa
       <ul className="facts">{heatingPeriodSummary(plant, objectRules).map((line) => <li key={line}>{line}</li>)}</ul>
       <div className="row">
         {actions}
-        <button className="btn secondary" onClick={() => { setForm(heatingPeriodForm(plant)); setOpen('period') }}>Zeitraum der Heizung ändern</button>
+        <button className="btn small secondary" onClick={() => { setForm(heatingPeriodForm(plant)); setOpen('period') }}>Zeitraum der Heizung ändern</button>
         {separateActions(plant).map((a) => (
-          <button key={a.mode} className="btn secondary" onClick={() => openSeparate(a.mode)}>{a.label}</button>
+          <button key={a.mode} className="btn small secondary" onClick={() => openSeparate(a.mode)}>{a.label}</button>
         ))}
         {/* Gefahr mit Abstand zu den übrigen Knöpfen (#346 Schritt 7, M19) */}
         {dangerAction && <span className="ml-auto">{dangerAction}</span>}

@@ -316,8 +316,8 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
                 <td>{e.note ?? ''}</td>
                 <td>
                   <div className="flex gap-2">
-                    <button className="btn small ghost" disabled={saving.busy || editing?.id === e.id} onClick={() => void startEdit(e)}>Ändern</button>
-                    <button className="btn small ghost danger-ghost ml-auto" disabled={saving.busy} onClick={() => void saving.run(() => remove(e))}>Löschen …</button>
+                    <button className="btn small secondary" disabled={saving.busy || editing?.id === e.id} onClick={() => void startEdit(e)}>✎ Bearbeiten<span className="sr-only">{`: ${depositKindText(e)} vom ${fmtDate(e.date)}`}</span></button>
+                    <button className="btn small ghost danger-ghost ml-auto" disabled={saving.busy} onClick={() => void saving.run(() => remove(e))}>Löschen …<span className="sr-only">{`: ${depositKindText(e)} vom ${fmtDate(e.date)}`}</span></button>
                   </div>
                 </td>
               </tr>
@@ -326,7 +326,7 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
         </Table>
       )}
       <div className="flex gap-2">
-        <h3>{editing ? 'Kautionsbuchung ändern' : 'Neue Kautionsbuchung'}</h3>
+        <h3>{editing ? 'Kautionsbuchung bearbeiten' : 'Kautionsbuchung anlegen'}</h3>
         {editing && <button className="btn small ghost ml-auto" onClick={stopEdit}>Nicht ändern</button>}
       </div>
       {editing?.paymentId && <p className="muted m-0">Die Zahlung im Mietkonto folgt dieser Buchung: Datum, Betrag und Art ziehen mit.</p>}

@@ -1729,7 +1729,7 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
 - **Dokumente am Gerät und an der Arbeit** (PR 5, E27): `POST /api/documents` nimmt `equipmentId` oder `workId`
   (`resolveSubject`: die Arbeit bestimmt Gerät und Wohnung, das Gerät die Wohnung; zusammen mit einem Mietverhältnis
   400), der Bezug in Worten nennt Gerät bzw. Art und Tag der Arbeit. `GET /api/documents` filtert mit `equipment=` und
-  `work=`. Die Oberfläche bietet es an jeder Gerätezeile und Prüfung („Dokument ablegen“).
+  `work=`. Die Oberfläche bietet es an jeder Gerätezeile und Prüfung („Dokument anlegen“).
 - **Kosten je Wohnung** (PR 5, Entwurf 6.5, E11, E19; [costsByUnit.ts](costsByUnit.ts)):
   `GET /api/costs-by-unit?year=&property=` und mit `format=csv` die Datei „Kosten je Wohnung JJJJ.csv“ (Kopfzeile in
   der Kompatibilitätszusage, docs/daten-backup.md). **Keine eigene Regel**: Betrag und Jahr je Position aus

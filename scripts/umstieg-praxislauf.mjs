@@ -1075,7 +1075,7 @@ fall(22, 'Backup von vor 0.22, ohne Dokumente (#802)', async () => {
     gleich((await holen(base, '/api/units')).map((u) => u.name).sort(), ['EG', 'OG'], 'Backup vor 0.22: der Bestand ist da')
     gleich(await holen(base, '/api/documents'), [], 'Backup vor 0.22: die Ablage ist leer und antwortet')
     const neu = await dokumentAblegen(base, { kind: 'mietvertrag', date: '2024-01-01', title: 'Mietvertrag' })
-    gleich(typeof neu.id, 'string', 'Backup vor 0.22: danach lässt sich ein Dokument ablegen')
+    gleich(typeof neu.id, 'string', 'Backup vor 0.22: danach lässt sich ein Dokument anlegen')
     gleich(fs.readdirSync(path.join(dataDir, 'dokumente')).length, 1, 'Backup vor 0.22: die Datei liegt unter „dokumente“')
   })
 })

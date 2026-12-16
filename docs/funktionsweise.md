@@ -378,7 +378,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Cockpit; „Kalenderdatei herunterladen“ gibt die Termine der nächsten zwei Jahre an dein Kalenderprogramm, und in den
    Einstellungen schaltest du ein Abo ein (was darin steht und wer es abrufen kann, steht in der
    [Datenschutzerklärung](datenschutz.md)). Im Reiter „Erledigt & Schäden“ hältst du Arbeiten mit Tag, Ausführendem und
-   Dokumenten fest, die Rechnung als verknüpfte Kostenposition („Rechnung erfassen“), dazu Schäden mit Ursache,
+   Dokumenten fest, die Rechnung als verknüpfte Kostenposition („Kostenposition anlegen“), dazu Schäden mit Ursache,
    Versicherung und Stand. Die Karte „Kosten je Wohnung“ im Reiter „Vergleich zum Vorjahr“ der Seite Kosten zeigt, was je Wohnung im Jahr
    bezahlt wurde, getrennt nach Betriebskosten und Erhaltung. Positionen wie die Wartung der Rauchwarnmelder lassen
    sich nach der Anzahl der Geräte umlegen (siehe [Umlageschlüssel](#umlageschlüssel)).

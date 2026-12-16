@@ -64,7 +64,7 @@ const key = (k: string, shiftKey = false) => press(k, { shiftKey })
 
 test('Zahlung löschen: Startfokus auf Abbrechen, Tab bleibt im Dialog, Enter auf Abbrechen löscht nicht', async () => {
   shell()
-  const trash = await screen.findByRole('button', { name: 'Zahlung löschen' })
+  const trash = await screen.findByRole('button', { name: /^Zahlung vom .+ löschen$/ })
   trash.focus()
   fireEvent.click(trash)
   await screen.findByRole('alertdialog', { name: 'Zahlung löschen?' })
@@ -86,7 +86,7 @@ test('Zahlung löschen: Startfokus auf Abbrechen, Tab bleibt im Dialog, Enter au
 
 test('Zahlung löschen: Esc bricht ab, Enter auf „Löschen“ löscht', async () => {
   shell()
-  const trash = await screen.findByRole('button', { name: 'Zahlung löschen' })
+  const trash = await screen.findByRole('button', { name: /^Zahlung vom .+ löschen$/ })
   fireEvent.click(trash)
   await screen.findByRole('alertdialog')
   key('Escape')
@@ -106,7 +106,7 @@ test('#644: eine Zahlung aus dem Kontoauszug sagt beim Löschen, dass der Umsatz
   PAYMENTS[0] = { ...PAYMENTS[0], fromBank: true } as Payment
   try {
     shell()
-    fireEvent.click(await screen.findByRole('button', { name: 'Zahlung löschen' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Zahlung vom .+ löschen$/ }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Zahlung löschen?' })
     expect(dialog.textContent).toMatch(/aus dem Kontoauszug ist danach wieder offen/)
   } finally {

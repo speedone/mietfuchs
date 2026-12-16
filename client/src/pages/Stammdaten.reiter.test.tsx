@@ -100,7 +100,7 @@ test('Mietverhältnisse: heutiger Wert, eine kommende Änderung mit Pfeil, kein 
 test('Name geändert: Warnung beim Tun mit „Mieterwechsel stattdessen“, Speichern bleibt möglich', async () => {
   sessionStorage.setItem(KEY, 'mietverhaeltnisse')
   page(UNITS, [tenancy('t1', 'Müller')])
-  fireEvent.click(await screen.findByRole('button', { name: 'Mietverhältnis bearbeiten' }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: /^Mietverhältnis bearbeiten/ }, SLOW))
   const dialog = await screen.findByRole('dialog', { name: /Mietverhältnis bearbeiten/ })
   expect(within(dialog).queryByText(/Ist eine andere Person eingezogen\?/)).toBeNull()
   fireEvent.change(within(dialog).getByDisplayValue('Müller'), { target: { value: 'Schmidt' } })
@@ -117,7 +117,7 @@ test('Name geändert: Warnung beim Tun mit „Mieterwechsel stattdessen“, Spei
 test('„Mieterwechsel stattdessen“ mit weiteren Änderungen fragt; „Abbrechen“ lässt das Formular mit den Eingaben stehen', async () => {
   sessionStorage.setItem(KEY, 'mietverhaeltnisse')
   page(UNITS, [tenancy('t1', 'Müller')])
-  fireEvent.click(await screen.findByRole('button', { name: 'Mietverhältnis bearbeiten' }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: /^Mietverhältnis bearbeiten/ }, SLOW))
   const dialog = await screen.findByRole('dialog', { name: /Mietverhältnis bearbeiten/ })
   fireEvent.change(within(dialog).getByLabelText(/^Mieternummer/), { target: { value: 'M-7' } })
   fireEvent.change(within(dialog).getByDisplayValue('Müller'), { target: { value: 'Schmidt' } })
@@ -148,7 +148,7 @@ test('Sprung aus einem anderen Reiter: Mietverhältnis, Wohnung und Objekt öffn
   cleanup()
   sessionStorage.setItem(KEY, 'wohnungen')
   page(UNITS, [], { kind: 'new', what: 'tenancy' } as JumpTarget)
-  expect(await screen.findByRole('dialog', { name: 'Neues Mietverhältnis' }, SLOW)).toBeTruthy()
+  expect(await screen.findByRole('dialog', { name: 'Mietverhältnis anlegen' }, SLOW)).toBeTruthy()
   expect(selected()).toMatch(/^Mietverhältnisse/)
 })
 

@@ -11,7 +11,7 @@ export default function NoteReader({ title, subtitle, text, onEdit, onClose }: {
 }) {
   return (
     <Drawer open title={title} subtitle={subtitle} hint="Esc schließt" cancelLabel="Schließen" width={520} onClose={onClose} value={text}
-      actions={<button type="button" className="btn secondary" onClick={onEdit}>Bearbeiten</button>}>
+      actions={<button type="button" className="btn secondary" onClick={onEdit}>✎ Bearbeiten</button>}>
       <p className="m-0 whitespace-pre-wrap">{text}</p>
     </Drawer>
   )

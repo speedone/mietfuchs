@@ -293,7 +293,7 @@ test('Mietverhältnisse: die Tabelle darf umbrechen, die Symbole bleiben beisamm
   if (!table) throw new Error('keine Tabelle der Mietverhältnisse')
   const forced = [...table.querySelectorAll<HTMLElement>('[style]')].filter((e) => e.style.whiteSpace === 'nowrap')
   expect(forced.map((e) => e.outerHTML.slice(0, 80))).toEqual([])
-  const icons = rowOf('Staffel').getByLabelText('Mietverhältnis bearbeiten').parentElement
+  const icons = rowOf('Staffel').getByLabelText(/^Mietverhältnis bearbeiten/).parentElement
   expect(icons?.classList.contains('nowrap')).toBe(true)
   // #765, Punkt 6: neben ✎ nur noch das Menü „Mehr“ mit den seltenen Aktionen
   expect(icons?.contains(rowOf('Staffel').getByRole('button', { name: /^Mehr zu Staffel/ }))).toBe(true)
@@ -349,7 +349,7 @@ test('#704: aufgeteilt bei gleichem Zeitraum: die Heizstaffel erscheint mit dem 
 test('Laienprobe B1: Speichern schickt die Marke des geladenen Stands mit', async () => {
   const t = tenancy('t1', 'Beispiel', { prepayments: [{ from: '2025-01', monthlyCents: 25000 }] })
   page([t])
-  fireEvent.click(await screen.findByRole('button', { name: 'Mietverhältnis bearbeiten' }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: /^Mietverhältnis bearbeiten/ }, SLOW))
   const dialog = await screen.findByRole('dialog', undefined, SLOW)
   fireEvent.click(within(dialog).getByRole('button', { name: /^Speichern$/ }))
   await vi.waitFor(() => expect(sent).toHaveLength(1))
@@ -387,7 +387,7 @@ test('Laienprobe B1: nach einer Änderung am Zeitraum der Heizung lädt die Seit
 test('Heizvorauszahlung: eigene Gruppe mit Grund und Anlagenname, sonst gar nicht', async () => {
   plants = [{ ...PLANT_MAI, name: 'Gaskessel Keller', separateSettlement: true, separateSpans: [{ from: '2025-05', until: null }] }]
   page([tenancy('t1', 'Beispiel', { prepayments: [{ from: '2025-01', monthlyCents: 25000 }] })])
-  fireEvent.click(await screen.findByRole('button', { name: 'Mietverhältnis bearbeiten' }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: /^Mietverhältnis bearbeiten/ }, SLOW))
   const dialog = await screen.findByRole('dialog', undefined, SLOW)
   const label = await within(dialog).findByText(/Heizvorauszahlung je Monat/, undefined, SLOW)
   const gruppe = label.closest('.field-group') as HTMLElement
@@ -401,7 +401,7 @@ test('Heizvorauszahlung: eigene Gruppe mit Grund und Anlagenname, sonst gar nich
 test('Heizvorauszahlung: ohne getrennte Abrechnung und ohne Eintrag keine Gruppe', async () => {
   plants = [PLANT_MAI]
   page([tenancy('t1', 'Beispiel', { prepayments: [{ from: '2025-01', monthlyCents: 25000 }] })])
-  fireEvent.click(await screen.findByRole('button', { name: 'Mietverhältnis bearbeiten' }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: /^Mietverhältnis bearbeiten/ }, SLOW))
   const dialog = await screen.findByRole('dialog', undefined, SLOW)
   await within(dialog).findByText(/NK-/, undefined, SLOW)
   expect(within(dialog).queryByText(/Heizvorauszahlung je Monat/)).toBeNull()
@@ -412,7 +412,7 @@ test('Heizvorauszahlung: ohne getrennte Abrechnung und ohne Eintrag keine Gruppe
 test('Mieter heizt selbst: Auswahl zeigt den gespeicherten Wert, Hinweis nach § 6 Abs. 2 Satz 6, Speichern schickt selfSupply', async () => {
   page([tenancy('t1', 'Selbst', { heatingModel: 'selfSupply', selfSupplyKind: 'central' })])
   expect((await screen.findByText('Heizung selbst', undefined, SLOW))).toBeTruthy()
-  fireEvent.click(await screen.findByRole('button', { name: 'Mietverhältnis bearbeiten' }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: /^Mietverhältnis bearbeiten/ }, SLOW))
   const dialog = await screen.findByRole('dialog', undefined, SLOW)
   const heat = within(dialog).getByRole('combobox', { name: /Heizung und Warmwasser/ })
   if (!(heat instanceof HTMLSelectElement)) throw new Error('keine Auswahl')
@@ -436,7 +436,7 @@ test('Mieter heizt selbst: Auswahl zeigt den gespeicherten Wert, Hinweis nach §
 const ibanField = () => screen.getByLabelText<HTMLInputElement>(/Mieter-IBAN/)
 const openTenancy = async (name: string) => {
   await screen.findByText(name, undefined, SLOW)
-  fireEvent.click(rowOf(name).getByLabelText('Mietverhältnis bearbeiten'))
+  fireEvent.click(rowOf(name).getByLabelText(/^Mietverhältnis bearbeiten/))
   await screen.findByText('Mietverhältnis bearbeiten', undefined, SLOW)
 }
 
@@ -493,7 +493,7 @@ test('Ende der Verteilung: ohne verteilte Position kein Feld', async () => {
   showTab('objekt')
   costItems = [{ ...DACH, spreadYears: undefined }]
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten (Objekt)' }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten (Objekt)' }, SLOW))
   const dialog = screen.getByRole('dialog', { name: 'Objekt bearbeiten' })
   await vi.waitFor(() => expect(within(dialog).getByLabelText('Adresse')).toBeTruthy())
   // Die Kosten sind geladen (sonst wäre das Fehlen nichts wert): das Fenster fragt sie beim Öffnen ab.
@@ -505,7 +505,7 @@ test('Ende der Verteilung: mit verteilter Position das Feld, angezeigt wie gespe
   costItems = [DACH]
   spreadRestYear = 2035
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten (Objekt)' }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten (Objekt)' }, SLOW))
   const dialog = screen.getByRole('dialog', { name: 'Objekt bearbeiten' })
   const select = await within(dialog).findByLabelText(SPREAD_REST, undefined, SLOW) as HTMLSelectElement
   // Der angezeigte Wert ist der gespeicherte, auch außerhalb der Jahre der Verteilung.
@@ -529,7 +529,7 @@ test('Ende der Verteilung: abgebrochene Rückfrage sendet nichts; ohne Änderung
   showTab('objekt')
   costItems = [DACH]
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten (Objekt)' }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten (Objekt)' }, SLOW))
   const dialog = screen.getByRole('dialog', { name: 'Objekt bearbeiten' })
   const select = await within(dialog).findByLabelText(SPREAD_REST, undefined, SLOW) as HTMLSelectElement
   expect(select.value).toBe('')
@@ -551,7 +551,7 @@ test('Ende der Verteilung: ein gespeichertes Jahr außerhalb bleibt wählbar, au
   costItems = [DACH]
   spreadRestYear = 2035
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten (Objekt)' }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten (Objekt)' }, SLOW))
   const select = await within(screen.getByRole('dialog', { name: 'Objekt bearbeiten' })).findByLabelText(SPREAD_REST, undefined, SLOW) as HTMLSelectElement
   fireEvent.change(select, { target: { value: '2027' } })
   expect([...select.options].map((o) => o.value)).toContain('2035')
@@ -566,7 +566,7 @@ const clearRestYear = async () => {
   spreadRestYear = 2027
   putReplies = [serverAsks]
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten (Objekt)' }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten (Objekt)' }, SLOW))
   const dialog = screen.getByRole('dialog', { name: 'Objekt bearbeiten' })
   fireEvent.change(await within(dialog).findByLabelText(SPREAD_REST, undefined, SLOW), { target: { value: '' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
@@ -599,7 +599,7 @@ test('Ende der Verteilung: scheitert das Laden der Kosten, steht eine Meldung da
   showTab('objekt')
   costItemsFail = true
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten (Objekt)' }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten (Objekt)' }, SLOW))
   expect(await within(screen.getByRole('dialog', { name: 'Objekt bearbeiten' })).findByText(/Die Kosten des Objekts ließen sich nicht laden/, undefined, SLOW)).toBeTruthy()
 })
 
@@ -611,7 +611,7 @@ test('Objekt: eine gespeicherte ungültige IBAN steht als Hinweis da und blockie
   page()
   // Schon die Karte sagt es, ohne das Fenster zu öffnen.
   expect(await screen.findByText(/DE00 3333 \(vermutlich falsch eingetragen, bitte prüfen\)/, undefined, SLOW)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Bearbeiten (Objekt)' }))
+  fireEvent.click(screen.getByRole('button', { name: '✎ Bearbeiten (Objekt)' }))
   const dialog = screen.getByRole('dialog', { name: 'Objekt bearbeiten' })
   expect(within(dialog).getByText(/^Die gespeicherte IBAN ist vermutlich falsch eingetragen\./)).toBeTruthy()
   fireEvent.change(within(dialog).getByLabelText('Adresse'), { target: { value: 'Weg 9' } })
@@ -623,7 +623,7 @@ test('Objekt: eine neue ungültige IBAN wird nicht gespeichert, eine gültige no
   showTab('objekt')
   propertyIban = 'DE89370400440532013000'
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten (Objekt)' }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten (Objekt)' }, SLOW))
   const feld = await screen.findByDisplayValue('DE89 3704 0044 0532 0130 00', undefined, SLOW)
   fireEvent.change(feld, { target: { value: 'DE89 3704 0044 0532 0130 01' } })
   fireEvent.blur(feld)
@@ -643,7 +643,7 @@ test('IBAN: wechselt der Dialog zu einem anderen Mietverhältnis, beginnt das Fe
   fireEvent.blur(ibanField())
   expect(screen.getByRole('alert')).toBeTruthy()
   // Ohne den Dialog zu schließen ein anderes Mietverhältnis öffnen, wie es „Hier beheben →“ tut
-  fireEvent.click(rowOf('Schmidt').getByLabelText('Mietverhältnis bearbeiten'))
+  fireEvent.click(rowOf('Schmidt').getByLabelText(/^Mietverhältnis bearbeiten/))
   await screen.findByDisplayValue('Schmidt', undefined, SLOW)
   fireEvent.change(ibanField(), { target: { value: 'DE00 2' } })
   expect(screen.queryByRole('alert')).toBeNull()
@@ -669,7 +669,7 @@ const monthFields = (root: HTMLElement, label: string) => within(root).getAllByR
 
 test('Staffeln: das Monatsfeld zeigt den gespeicherten Monat, getippt wird gespeichert, was dasteht', async () => {
   page([tenancy('t1', 'Müller', { baseRents: [{ from: '2025-01', monthlyCents: 80000 }], prepayments: [{ from: '2025-01', monthlyCents: 15000 }] })])
-  const [edit] = await screen.findAllByRole('button', { name: /Mietverhältnis bearbeiten/i }, SLOW)
+  const [edit] = await screen.findAllByRole('button', { name: /^Mietverhältnis bearbeiten/i }, SLOW)
   if (!edit) throw new Error('kein Bearbeiten-Knopf')
   fireEvent.click(edit)
   const dialog = await screen.findByRole('dialog', undefined, SLOW)
@@ -688,7 +688,7 @@ test('Staffeln: das Monatsfeld zeigt den gespeicherten Monat, getippt wird gespe
 
 test('Staffeln: leer gilt ab Einzug, ein Monat ohne Jahr wird am Feld und in der Sammelmeldung gemeldet', async () => {
   page([tenancy('t1', 'Müller', { start: '2025-02-01', baseRents: [{ from: '2025-02', monthlyCents: 80000 }] })])
-  const [edit] = await screen.findAllByRole('button', { name: /Mietverhältnis bearbeiten/i }, SLOW)
+  const [edit] = await screen.findAllByRole('button', { name: /^Mietverhältnis bearbeiten/i }, SLOW)
   if (!edit) throw new Error('kein Bearbeiten-Knopf')
   fireEvent.click(edit)
   const dialog = await screen.findByRole('dialog', undefined, SLOW)
@@ -714,7 +714,7 @@ test('Staffeln: leer gilt ab Einzug, ein Monat ohne Jahr wird am Feld und in der
 
 test('Staffeln: bei Einzug am 15. steht unter der Kaltmiete der Anteil im Einzugsmonat, beim 1. nicht', async () => {
   page([tenancy('t1', 'Müller', { start: '2026-10-15', baseRents: [{ from: '2026-10', monthlyCents: 80000 }] })])
-  const [edit] = await screen.findAllByRole('button', { name: /Mietverhältnis bearbeiten/i }, SLOW)
+  const [edit] = await screen.findAllByRole('button', { name: /^Mietverhältnis bearbeiten/i }, SLOW)
   if (!edit) throw new Error('kein Bearbeiten-Knopf')
   fireEvent.click(edit)
   const dialog = await screen.findByRole('dialog', undefined, SLOW)
@@ -727,7 +727,7 @@ test('Staffeln: bei Einzug am 15. steht unter der Kaltmiete der Anteil im Einzug
 // zum Einzugsmonat, und nach „es gilt der letzte“ galten 900 € rückwirkend ab Einzug.
 test('Staffeln: eine Mieterhöhung ohne Monat wird nicht gespeichert, „ab Einzug“ gibt es nur in der ersten Zeile', async () => {
   page([tenancy('t1', 'Müller', { start: '2025-02-01', baseRents: [{ from: '2025-02', monthlyCents: 80000 }] })])
-  const [edit] = await screen.findAllByRole('button', { name: /Mietverhältnis bearbeiten/i }, SLOW)
+  const [edit] = await screen.findAllByRole('button', { name: /^Mietverhältnis bearbeiten/i }, SLOW)
   if (!edit) throw new Error('kein Bearbeiten-Knopf')
   fireEvent.click(edit)
   const dialog = await screen.findByRole('dialog', undefined, SLOW)
@@ -810,7 +810,7 @@ test('Staffeln: ein gespeicherter Wert, der kein Monat ist, steht im Feld und wi
 // Vierergruppen). Das ist keine Änderung des Mietverhältnisses; Esc schließt danach ohne Rückfrage.
 test('Seitenfenster Mietverhältnis: Umschreiben der IBAN beim Verlassen ist keine Änderung', async () => {
   page([tenancy('t1', 'Beispiel', { iban: ' de12 3 ' })])
-  fireEvent.click(await screen.findByRole('button', { name: 'Mietverhältnis bearbeiten' }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: /^Mietverhältnis bearbeiten/ }, SLOW))
   const dialog = await screen.findByRole('dialog', undefined, SLOW)
   const iban = within(dialog).getByLabelText(/Mieter-IBAN/) as HTMLInputElement
   fireEvent.click(iban)
@@ -917,13 +917,13 @@ test('Mietverhältnisse: wandert die gespeicherte Zeile unter „Frühere“, kl
   }
   const { container } = render(<PeriodProvider><PropertyProvider><UIProvider><Host /></UIProvider></PropertyProvider></PeriodProvider>)
   await screen.findByText('Zieht aus', undefined, SLOW)
-  fireEvent.click(rowOf('Zieht aus').getByRole('button', { name: 'Mietverhältnis bearbeiten' }))
+  fireEvent.click(rowOf('Zieht aus').getByRole('button', { name: /^Mietverhältnis bearbeiten/ }))
   const dialog = await screen.findByRole('dialog', undefined, SLOW)
   fireEvent.click(within(dialog).getByRole('button', { name: /^Speichern$/ }))
   await vi.waitFor(() => expect(screen.getByText('Frühere Mietverhältnisse (1)')).toBeTruthy())
   const details = container.querySelector('details:has(table.tenancy-table)') as HTMLDetailsElement | null
   await vi.waitFor(() => expect(details?.open).toBe(true))
-  await vi.waitFor(() => expect(document.activeElement).toBe(rowOf('Zieht aus').getByRole('button', { name: 'Mietverhältnis bearbeiten' })))
+  await vi.waitFor(() => expect(document.activeElement).toBe(rowOf('Zieht aus').getByRole('button', { name: /^Mietverhältnis bearbeiten/ })))
 })
 
 // ---------- Fälligkeit der Miete (#334) ----------
@@ -1007,7 +1007,7 @@ test('Kaution: ohne Kautionsbuchung bleibt alles wie bisher', async () => {
   page([tenancy('t1', 'Erika', { depositCents: 240000, depositStatus: 'erhalten', baseRents: [{ from: '2025-01', monthlyCents: 80000 }] })])
   await screen.findByText('Erika', undefined, SLOW)
   expect(rowOf('Erika').getByText('erhalten')).toBeTruthy()
-  fireEvent.click(rowOf('Erika').getByLabelText('Mietverhältnis bearbeiten'))
+  fireEvent.click(rowOf('Erika').getByLabelText(/^Mietverhältnis bearbeiten/))
   await screen.findByText('Mietverhältnis bearbeiten', undefined, SLOW)
   const status = selectOf('Kautionsstatus')
   expect(status.disabled).toBe(false)
@@ -1024,7 +1024,7 @@ test('Kaution: mit Buchungen ergibt sich der Stand, das Auswahlfeld ist gesperrt
   await screen.findByText('Erika', undefined, SLOW)
   // Die Marke kommt aus den Buchungen, nicht aus dem gespeicherten „offen“.
   expect(await rowOf('Erika').findByText('teilweise erhalten', undefined, SLOW)).toBeTruthy()
-  fireEvent.click(rowOf('Erika').getByLabelText('Mietverhältnis bearbeiten'))
+  fireEvent.click(rowOf('Erika').getByLabelText(/^Mietverhältnis bearbeiten/))
   await screen.findByText('Mietverhältnis bearbeiten', undefined, SLOW)
   expect(selectOf('Kautionsstatus').disabled).toBe(true)
   // Das gesperrte Feld zeigt den Stand aus den Buchungen, wie die Zeile der Liste, nicht den gespeicherten (Durchsicht W1).
@@ -1068,7 +1068,7 @@ test('Kaution: wer die Höhe leert, leert auch den gespeicherten Stand, auch mit
   depositEntries = [{ id: 'd1', tenancyId: 't1', date: '2025-01-05', kind: 'received', amountCents: 80000 }]
   page([tenancy('t1', 'Erika', { depositCents: 240000, depositStatus: 'offen' })])
   await screen.findByText('Erika', undefined, SLOW)
-  fireEvent.click(rowOf('Erika').getByLabelText('Mietverhältnis bearbeiten'))
+  fireEvent.click(rowOf('Erika').getByLabelText(/^Mietverhältnis bearbeiten/))
   await screen.findByText('Mietverhältnis bearbeiten', undefined, SLOW)
   fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Kaution €'), { target: { value: '' } })
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Speichern' }))
@@ -1079,7 +1079,7 @@ test('Kaution: wer die Höhe leert, leert auch den gespeicherten Stand, auch mit
 test('Kaution: Form der Sicherheit zeigt den gespeicherten Wert, „keine Angabe“ leert', async () => {
   page([tenancy('t1', 'Erika', { depositCents: 240000, depositForm: 'pledged' })])
   await screen.findByText('Erika', undefined, SLOW)
-  fireEvent.click(rowOf('Erika').getByLabelText('Mietverhältnis bearbeiten'))
+  fireEvent.click(rowOf('Erika').getByLabelText(/^Mietverhältnis bearbeiten/))
   await screen.findByText('Mietverhältnis bearbeiten', undefined, SLOW)
   const form = selectOf('Form der Sicherheit')
   expect(form.value).toBe('pledged')
@@ -1094,7 +1094,7 @@ test('Kaution: Form der Sicherheit zeigt den gespeicherten Wert, „keine Angabe
 test('Kaution: Hinweis über drei Monatsmieten am Feld, bis zur Grenze keiner', async () => {
   page([tenancy('t1', 'Erika', { depositCents: 250000, baseRents: [{ from: '2025-01', monthlyCents: 80000 }] })])
   await screen.findByText('Erika', undefined, SLOW)
-  fireEvent.click(rowOf('Erika').getByLabelText('Mietverhältnis bearbeiten'))
+  fireEvent.click(rowOf('Erika').getByLabelText(/^Mietverhältnis bearbeiten/))
   await screen.findByText('Mietverhältnis bearbeiten', undefined, SLOW)
   const dialog = within(screen.getByRole('dialog'))
   expect(dialog.getByText(/Mehr als drei Monatsmieten ohne Betriebskosten \(2\.400,00\s€\)\. § 551 Abs\. 1 BGB erlaubt höchstens das Dreifache\./)).toBeTruthy()
@@ -1327,7 +1327,7 @@ test('#765: Karte „Objekt“ zeigt angespannten Wohnungsmarkt und Kappungsgren
   expect(shown.textContent).toMatch(/Mieterhöhung/)
   expect(within(card).getByText('Angespannter Wohnungsmarkt').closest('details')).toBe(shown)
   // Im Formular ebenso: zu, solange nichts beantwortet ist.
-  fireEvent.click(within(card).getByRole('button', { name: /^Bearbeiten/ }))
+  fireEvent.click(within(card).getByRole('button', { name: /^✎ Bearbeiten/ }))
   const dialog = await screen.findByRole('dialog', undefined, SLOW)
   const tight = within(dialog).getByLabelText('Angespannter Wohnungsmarkt')
   const form = tight.closest('details')
@@ -1407,7 +1407,7 @@ test('#765 A7: Objekt mit gespeicherter Antwort zum angespannten Wohnungsmarkt �
   page([])
   const card = (await screen.findByRole('heading', { name: 'Objekt' }, SLOW)).closest('section') as HTMLElement
   await within(card).findByText('Kappungsgrenzen-Verordnung', undefined, SLOW)
-  fireEvent.click(within(card).getByRole('button', { name: /^Bearbeiten/ }))
+  fireEvent.click(within(card).getByRole('button', { name: /^✎ Bearbeiten/ }))
   const dialog = await screen.findByRole('dialog', undefined, SLOW)
   expect(within(dialog).getByLabelText('Angespannter Wohnungsmarkt').closest('details')?.open).toBe(true)
 })

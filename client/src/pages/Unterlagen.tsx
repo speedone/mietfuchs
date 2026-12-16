@@ -1,6 +1,6 @@
 // Seite „Unterlagen“ (#802, Entwurf docs/superpowers/specs/2026-12-05-archiv-und-wartung-ui-design.md, 4, 5, 10): links der
 // Baum aus Stammdaten und eigenen Ordnern (shared/archiveTree.ts, components/ArchiveTree.tsx), rechts der Inhalt des
-// gewählten Ordners mit Pfadzeile, Ablage, Liste, „Als ZIP“, „+ Unterordner“, „+ Notiz“, „Dateien ablegen“. Darüber Suche
+// gewählten Ordners mit Pfadzeile, Ablage, Liste, „Als ZIP“, „+ Unterordner“, „+ Notiz“, „+ Dokument anlegen“. Darüber Suche
 // und Sichten (nach Jahr, nach Art), jede mit „Als ZIP“. Die Seite lädt `GET /api/archive` über alle Objekte; das gewählte
 // Objekt klappt nur seinen Zweig auf. Zustand je Sitzung (unterlagenView.ts). Am Handy (unter `md`) stehen Baum und
 // Inhalt untereinander, die Liste als Karten (`stacked`).
@@ -98,6 +98,8 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
   const path = state.selected ? nodePath(tree, state.selected) : []
   const node = path.at(-1) ?? null
   const hits = state.query.trim() !== '' ? searchArchive(tree, state.query) : null
+  // Der Ordner, dessen Inhalt rechts steht und der Ablage annimmt (für die Knöpfe oben rechts)
+  const folderShown = hits === null && !['category', 'discard', 'year', 'kind'].includes(state.view) && node && canHoldFolders(node) ? node : null
   // Mietverhältnisse, deren Name oder Mieternummer passt (#902), auch ohne Unterlagen im Ordner.
   const tenancyHits = hits !== null ? searchTenancies(tree, state.query) : []
   // Der Ordner der Belege bleibt nach dem ersten Öffnen eingehängt und wird nur verborgen (Durchsicht S2): Seine Entwürfe
@@ -206,8 +208,15 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
     <PageHeader title="Unterlagen" context="none"
       subtitle="Verträge, Protokolle, Schreiben, Nachweise, Notizen und die Belege Ihrer Kosten, geordnet nach Objekt, Wohnung und Mietverhältnis. Neue Rechnungen zu Kosten legen Sie im Eingang ab."
       // Ein Ort je Aktion (#991): ein Ordner auf oberster Ebene gilt der ganzen Seite; „+ Unterordner anlegen“ bleibt an der Karte
+      // Im gewählten Ordner: anlegen, was hineingehört; die Karte des Ordners trägt nur „+ Unterordner anlegen“ (#991, S27)
       actions={input && input.properties.length > 0
-        ? <button type="button" className="btn" onClick={() => setNaming({ mode: 'create', node: null })}>+ Ordner anlegen</button>
+        ? (
+          <>
+            {folderShown && <button type="button" className="btn" onClick={() => setAdding({ node: folderShown, note: false })}>+ Dokument anlegen</button>}
+            {folderShown && <button type="button" className="btn secondary" onClick={() => setAdding({ node: folderShown, note: true })}>+ Notiz anlegen</button>}
+            <button type="button" className={folderShown ? 'btn secondary' : 'btn'} onClick={() => setNaming({ mode: 'create', node: null })}>+ Ordner anlegen</button>
+          </>
+        )
         : undefined} />
   )
 
@@ -355,8 +364,6 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
       <PathLine path={path} onSelect={onSelect} />
       <div className="row flex-wrap gap-2 mb-2">
         <a className="btn small secondary" href={zipHref({ node: node.id })} download>Als ZIP</a>
-        {holds && <button type="button" className="btn small secondary" onClick={() => onAdd(true)}>Notiz schreiben</button>}
-        {holds && <button type="button" className="btn small secondary" onClick={() => onAdd(false)}>Dateien ablegen</button>}
         {node.kind === 'tenancy' && <button type="button" className="btn small secondary" onClick={onPacks}>Mappe für die Abrechnung</button>}
         {record && recordProperty && onOpenRecord && (
           <button type="button" className="btn small secondary" onClick={() => onOpenRecord(recordProperty, record)}>{record.kind === 'damage' ? 'Schaden öffnen' : 'Arbeit öffnen'}</button>
@@ -606,7 +613,7 @@ function FolderNameDrawer({ mode, node, where, onClose, onSaved }: {
     }
   }
   return (
-    <Drawer open title={mode === 'rename' ? 'Ordner umbenennen' : 'Ordner anlegen'} onClose={onClose} value={{ name }} busy={saving.busy}
+    <Drawer open title={mode === 'rename' ? 'Ordner umbenennen' : node ? 'Unterordner anlegen' : 'Ordner anlegen'} onClose={onClose} value={{ name }} busy={saving.busy}
       onSubmit={() => void saving.run(submit)}
       actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{mode === 'rename' ? 'Speichern' : 'Anlegen'}</button>}>
       <div className="field-group">

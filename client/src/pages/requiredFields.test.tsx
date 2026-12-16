@@ -97,7 +97,7 @@ test('Wohnung: Name und Wohnfläche', async () => {
 test('Objekt (Seitenfenster „Objekt bearbeiten“): Bezeichnung', async () => {
   sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'objekt')
   shell(<Stammdaten units={UNITS} tenancies={TENANCIES} settings={null} reload={async () => {}} />)
-  fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten (Objekt)' }))
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten (Objekt)' }))
   await requiredMatchesMissing(dialog(), () => fireEvent.click(within(dialog()).getByRole('button', { name: /^Speichern$/ })), ['Bezeichnung'])
 })
 
@@ -119,7 +119,7 @@ test('Kostenposition: Beschreibung und Betrag', async () => {
 test('Kostenposition aus dem Beleg ohne Kostenart im Namen: Kostenart, Beschreibung und Betrag', async () => {
   shell(<Kosten units={UNITS} settings={null} renderThumb={() => Promise.resolve('')} readReceiptText={async () => ''}
     receiptStart={{ file: '1_scan.pdf', originalName: 'scan.pdf', mimeType: 'application/pdf', propertyId: null, year: null, invoiceDate: null }} />)
-  await screen.findByRole('dialog', { name: 'Neue Kostenposition' })
+  await screen.findByRole('dialog', { name: 'Kostenposition anlegen' })
   await requiredMatchesMissing(dialog(), () => fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/ })), ['Kostenart', 'Beschreibung', 'Betrag €'])
 })
 
