@@ -526,7 +526,7 @@ test('#899: Bürgschaft: „Als versendet markieren“ fragt nach und legt das S
   fireEvent.click(within(section).getByRole('button', { name: 'Als versendet markieren …' }))
   const ask = await screen.findByRole('alertdialog')
   expect(flat(ask)).toContain('„Rückgabe der Bürgschaft“')
-  fireEvent.click(within(ask).getByRole('button', { name: 'Vermerken' }))
+  fireEvent.click(within(ask).getByRole('button', { name: 'Als versendet markieren' }))
   await waitFor(() => expect(onChanged).toHaveBeenCalled())
   expect(sent.at(-1)).toMatchObject({ url: '/api/tenancies/t/deposit-release?property=p', method: 'POST' })
 })

@@ -143,14 +143,14 @@ export function paymentBody(form: PaymentForm): Checked<PaymentBody, PaymentFiel
   }
 }
 
-// Die Bestätigung nach dem Speichern.
+// Die Bestätigung nach dem Anlegen (nur POST), mit dem Verb des Knopfs.
 export function savedText(body: Pick<PaymentBody, 'amountCents' | 'kind'>): string {
   if (body.kind === 'settlement') {
     return body.amountCents < 0
-      ? `Guthaben aus der Abrechnung über ${fmtEuro(-body.amountCents)} erfasst.`
-      : `Nachzahlung aus der Abrechnung über ${fmtEuro(body.amountCents)} erfasst.`
+      ? `Guthaben aus der Abrechnung über ${fmtEuro(-body.amountCents)} angelegt.`
+      : `Nachzahlung aus der Abrechnung über ${fmtEuro(body.amountCents)} angelegt.`
   }
-  return `Zahlung über ${fmtEuro(body.amountCents)} erfasst.`
+  return `Zahlung über ${fmtEuro(body.amountCents)} angelegt.`
 }
 
 // Art und Monat laut Verwendungszweck einer erfassten Zahlung als Entwurf (#281, #309): Gesendet wird nur, was sich

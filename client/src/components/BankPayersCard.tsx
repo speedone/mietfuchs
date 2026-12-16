@@ -31,7 +31,7 @@ export default function BankPayersCard({ payers, tenancies, onChanged }: {
               if (!ok) return
               try {
                 await api(`/api/bank/payers/${p.id}`, { method: 'DELETE' })
-                toast('Gemerkten Zahler entfernt.')
+                toast('Gemerkten Zahler gelöscht.')
                 onChanged()
               } catch (e) {
                 toast(errorText(e), 'error')

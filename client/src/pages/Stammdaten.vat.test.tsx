@@ -113,7 +113,7 @@ test('Kleinunternehmer: die Seite fragt nach und schickt den Verzicht mit', asyn
   expect(sent[0]?.body.vat).toEqual(OPTED.vat)
 })
 
-test('S1-4.4: „kommt hinzu“ mit brutto erfassten Beträgen bietet den Umstieg an, „Speichern“ schickt den Monat', async () => {
+test('S1-4.4: „kommt hinzu“ mit brutto erfassten Beträgen bietet den Umstieg an, „Auf netto umstellen“ schickt den Monat', async () => {
   const gross: Tenancy = {
     ...base('t3', 'u2'), baseRents: [{ from: '2026-01', monthlyCents: 238000 }],
     vat: [{ from: '2026-01', treatment: 'opted', onTop: 'yes', amountsBasis: 'gross', optedAreaM2: null, endReason: null, consentOn: null }],
@@ -128,7 +128,7 @@ test('S1-4.4: „kommt hinzu“ mit brutto erfassten Beträgen bietet den Umstie
   expect(row.textContent).toContain('2.380,00')
   expect(row.textContent).toContain('2.000,00')
   expect(row.textContent).toContain('380,00')
-  fireEvent.click(within(drawer).getByRole('button', { name: /^Speichern$/ }))
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Auf netto umstellen' }))
   await vi.waitFor(() => expect(sent.length).toBe(1), SLOW)
   expect(sent[0]?.url).toBe('/api/tenancies/t3/vat-convert')
   expect(sent[0]?.method).toBe('PUT')

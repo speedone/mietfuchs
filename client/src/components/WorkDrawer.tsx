@@ -112,7 +112,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
     setForm({ ...form, costItemIds: on ? [...form.costItemIds, id] : form.costItemIds.filter((c) => c !== id) })
 
   return (
-    <Drawer open title={work ? 'Arbeit bearbeiten' : 'Arbeit anlegen'} width={560} onClose={onClose}
+    <Drawer open title={work ? 'Arbeit bearbeiten' : preset?.done ? 'Erledigt eintragen' : 'Arbeit anlegen'} width={560} onClose={onClose}
       value={form} busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}
       actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{creating ? 'Anlegen' : 'Speichern'}</button>}>
       <div className="field-group">

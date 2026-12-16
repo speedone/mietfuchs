@@ -73,7 +73,7 @@ export default function EstimateCard({ plant, view, self, onChanged }: {
   async function remove(o: Pick<SelfEstimateOption, 'unitId' | 'part'>) {
     try {
       await api(url(o), { method: 'DELETE' })
-      toast('Schätzung entfernt.')
+      toast('Schätzung gelöscht.')
       setError('')
       onChanged()
     } catch (e) {

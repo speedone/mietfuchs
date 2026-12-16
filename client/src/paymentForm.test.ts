@@ -50,6 +50,9 @@ describe('Zahlung anlegen: die Art (#280)', () => {
     expect(savedText({ amountCents: 15000, kind: 'settlement' })).toMatch(/^Nachzahlung aus der Abrechnung über 150,00/)
     expect(savedText({ amountCents: -20000, kind: 'settlement' })).toMatch(/^Guthaben aus der Abrechnung über 200,00/)
     expect(savedText({ amountCents: 80000, kind: 'rent' })).toMatch(/^Zahlung über 800,00/)
+    // Neunte Durchsicht (#991): nach „Anlegen“ heißt es „angelegt“, wie bei „Monate als bezahlt erfassen“
+    expect(savedText({ amountCents: 80000, kind: 'rent' })).toMatch(/ angelegt\.$/)
+    expect(savedText({ amountCents: 15000, kind: 'settlement' })).toMatch(/ angelegt\.$/)
   })
 })
 

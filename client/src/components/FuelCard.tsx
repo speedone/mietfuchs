@@ -204,7 +204,7 @@ export default function FuelCard({ plant, view, deliveries, allDeliveries, allIt
     if (!ok) return
     try {
       await api(withProperty(`/api/fuel-deliveries/${d.id}`, propertyId), { method: 'DELETE' })
-      toast('Lieferung entfernt.')
+      toast('Lieferung gelöscht.')
       onSaved()
     } catch (e) {
       setError(errorText(e))

@@ -149,7 +149,8 @@ test('„Erledigt eintragen“ öffnet die Arbeit vorbelegt mit Art, Gerät und 
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
   fireEvent.click(await screen.findByRole('tab', { name: 'Anstehend' }))
   fireEvent.click(await screen.findByRole('button', { name: /Erledigt eintragen: Hauptprüfung des Aufzugs, Aufzug/ }))
-  const drawer = await screen.findByRole('dialog')
+  // Neunte Durchsicht (#991): Das Fenster heißt wie sein Knopf
+  const drawer = await screen.findByRole('dialog', { name: 'Erledigt eintragen' })
   expect((within(drawer).getByLabelText(/^Art/) as HTMLSelectElement).value).toBe('inspection')
   expect((within(drawer).getByLabelText(/^Erledigt die Prüfung/) as HTMLSelectElement).value).toBe('elevator.main')
 })

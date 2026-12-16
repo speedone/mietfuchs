@@ -23,6 +23,7 @@ export default function ReadingSheetDrawer({ meters, readings, units, plants, to
     <Drawer
       open
       title="Ableseformular drucken"
+      cancelLabel="Schließen"
       subtitle="Ein Blatt mit den Zählern des Objekts, zum Eintragen von Hand."
       hint="Strg+S druckt · Esc schließt"
       onClose={onClose}

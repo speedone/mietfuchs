@@ -109,9 +109,9 @@ export default function DepositDrawer({ tenancy, entries, info, unit, units = []
   // Als versendet markieren (#899): legt das Schreiben als Eintrag „von Mietfuchs“ beim Mietverhältnis ab.
   async function markReleaseSent() {
     const ok = await confirm({
-      title: 'Schreiben als versendet vermerken?',
+      title: 'Schreiben als versendet markieren?',
       message: `Mietfuchs legt „${releaseTitle}“ mit dem Datum von heute unter „Unterlagen“ beim Mietverhältnis ab. Den Text speichert Mietfuchs nicht; die gedruckte PDF können Sie dort dazulegen.`,
-      confirmLabel: 'Vermerken',
+      confirmLabel: 'Als versendet markieren',
     })
     if (!ok) return
     try {

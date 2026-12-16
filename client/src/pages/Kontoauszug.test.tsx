@@ -197,7 +197,8 @@ test('Offene Umsätze: Zeile mit Ampel und Grund als Text, „Alle grünen über
   expect(rentSelect.value).toBe('t1')
   expect(rentSelect.selectedOptions[0]?.text).toBe('Erika Beispiel, EG (Haus A)')
   fireEvent.click(screen.getByRole('button', { name: 'Alle grünen übernehmen (1)' }))
-  const dialog = await confirmDialog('Buchen')
+  // Neunte Durchsicht (#991): Die Rückfrage bestätigt mit dem Verb ihres Knopfs
+  const dialog = await confirmDialog('Alle grünen übernehmen')
   expect(dialog.textContent).toMatch(/1 Umsatz über 850,00\s€/)
   await waitFor(() => expect(posts('/api/bank/links').length).toBe(1))
   expect(posts('/api/bank/links')[0]?.body).toEqual({ decisions: [{ transactionId: 'x1', parts: [{ tenancyId: 't1', amountCents: 85000, target: { type: 'newPayment', kind: 'rent' } }] }], token: 'link-1' })
@@ -295,7 +296,7 @@ test('Durchsicht W3: eine beiseitegelegte grüne Zeile zählt nicht in „Alle g
   const table = screen.getByRole('table', { name: 'Offene Umsätze' })
   fireEvent.change(within(table).getAllByLabelText('Beiseitelegen')[1] as HTMLSelectElement, { target: { value: 'notRental' } })
   fireEvent.click(screen.getByRole('button', { name: 'Alle grünen übernehmen (1)' }))
-  const dialog = await confirmDialog('Buchen')
+  const dialog = await confirmDialog('Alle grünen übernehmen')
   expect(dialog.textContent).toMatch(/1 Umsatz über 850,00\s€ wird wie vorgeschlagen gebucht/)
   await waitFor(() => expect(posts('/api/bank/links').length).toBe(1))
   expect((posts('/api/bank/links')[0]?.body as { decisions: { transactionId: string }[] }).decisions.map((d) => d.transactionId)).toEqual(['x1'])
@@ -385,6 +386,8 @@ test('Nachtrag 13.11.: gemerkte Zahler stehen mit Mietverhältnis und lassen sic
   fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
   await waitFor(() => expect(posts('/api/bank/payers/p1').map((p) => p.method)).toEqual(['DELETE']))
   await waitFor(() => expect(screen.queryByRole('heading', { name: 'Gemerkte Zahler' })).toBeNull())
+  // Neunte Durchsicht (#991): Die Mitteilung sagt das Verb des Knopfs
+  expect(await screen.findByText('Gemerkten Zahler gelöscht.')).toBeTruthy()
 })
 
 test('#644: auch bei „Kaution“ lässt sich das Konto als Zahler merken, ab Werk an', async () => {
@@ -604,7 +607,7 @@ test('#769: grün über den Betrag zählt bei „Alle grünen übernehmen“, di
   const selects = within(row).getAllByLabelText('Mietverhältnis') as HTMLSelectElement[]
   expect(selects.map((sel) => [sel.value, sel.selectedOptions[0]?.text])).toEqual([['t1', 'Erika Beispiel, EG (Haus A)'], ['t2', 'Max Muster, OG (Haus A)']])
   fireEvent.click(screen.getByRole('button', { name: 'Alle grünen übernehmen (1)' }))
-  const dialog = await confirmDialog('Buchen')
+  const dialog = await confirmDialog('Alle grünen übernehmen')
   expect(dialog.textContent).toMatch(/1 Umsatz über 59,50\s€/)
   await waitFor(() => expect(posts('/api/bank/links').length).toBe(1))
   expect(posts('/api/bank/links')[0]?.body).toEqual({ decisions: [{ transactionId: 'x1', parts: [{ tenancyId: 't2', amountCents: 5950, target: { type: 'newPayment', kind: 'rent' } }] }], token: 'link-1' })

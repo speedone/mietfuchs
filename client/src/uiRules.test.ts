@@ -575,6 +575,8 @@ const DRAWER_VERB_EXCEPTIONS = new Map<string, { verb: string | readonly string[
   ['./components/TenancyImportDrawer.tsx', { verb: 'Einlesen', why: 'das Fenster liest Mietverhältnisse aus einer Tabelle ein (#695), wie die Zählerstände; „Anlegen“ hieße, es entstehe eines von Hand' }],
   ['./pages/Unterlagen.tsx', { verb: 'Verschieben', why: 'das Fenster „Verschieben nach …“ (#802) legt nichts an und bearbeitet nichts, es ändert den Platz eines Dokuments oder Belegs' }],
   ['./components/PeriodCard.tsx', { verb: ['Speichern', 'Entfernen'], why: 'das Fenster „Wechsel ab … entfernen“ (achte Durchsicht, #991) bestätigt mit seiner Handlung wie „Archivieren“; das Fenster „Abrechnungszeitraum ändern“ speichert' }],
+  ['./components/PrepaymentStepsCard.tsx', { verb: 'In die Staffel übernehmen', why: 'das Fenster schreibt angekündigte Vorauszahlungen in die Staffel (#317, neunte Durchsicht #991): eine Handlung, wie Knopf, Titel und Rückfrage sagen' }],
+  ['./components/VatConvertDrawer.tsx', { verb: 'Auf netto umstellen', why: 'das Fenster stellt die Beträge einer Staffel um (#316, neunte Durchsicht #991): eine Handlung, wie Titel und Mitteilung sagen' }],
   ['./components/PrintDrawer.tsx', { verb: 'Drucken', why: 'das Fenster druckt die Abrechnung; die Druckeinstellungen speichert ihr eigenes „Speichern“ am Entwurf' }],
 ])
 // Primärknöpfe im Seitenfenster, die ihren Text aus einem Ausdruck nehmen, mit Grund.

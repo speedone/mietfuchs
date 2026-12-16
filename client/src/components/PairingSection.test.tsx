@@ -70,6 +70,8 @@ test('Liste markiert das eigene Gerät; „Entfernen“ fragt nach und ruft DELE
   expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
   fireEvent.click(within(question).getByRole('button', { name: 'Löschen' }))
   await waitFor(() => expect(calls).toContainEqual({ url: '/api/auth/devices/a1', method: 'DELETE' }))
+  // Neunte Durchsicht (#991): Die Mitteilung sagt das Verb des Knopfs
+  expect(await screen.findByText('Das Programmfenster ist gelöscht.')).toBeTruthy()
 })
 
 test('Code läuft ab: verschwindet, Satz, „Neuen Code anzeigen“, Liste wird neu geladen', async () => {

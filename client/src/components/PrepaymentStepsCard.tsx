@@ -125,7 +125,7 @@ export default function PrepaymentStepsCard({ path, propertyId, onSaved }: Props
           busy={busy}
           errors={errors}
           hint="Strg+S speichert · Esc schließt"
-          actions={<button className="btn" onClick={save} disabled={busy || shown.every((it) => it.state !== 'pending')}>Speichern</button>}
+          actions={<button className="btn" onClick={save} disabled={busy || shown.every((it) => it.state !== 'pending')}>In die Staffel übernehmen</button>}
         >
           <p className="muted">
             Vorgabe ist der Monat, den das Schreiben nennt. § 560 Abs. 4 BGB nennt keine Frist; nach AG Mannheim, Urteil vom

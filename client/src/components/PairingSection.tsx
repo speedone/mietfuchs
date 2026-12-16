@@ -64,7 +64,7 @@ export default function PairingSection({ info }: { info: AccessInfo }) {
     if (!ok) return
     try {
       await api(`/api/auth/devices/${encodeURIComponent(d.id)}`, { method: 'DELETE' })
-      toast('Das Programmfenster ist entfernt.')
+      toast('Das Programmfenster ist gelöscht.')
     } catch (e) {
       toast(errorText(e), 'error')
     }

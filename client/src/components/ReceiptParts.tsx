@@ -275,7 +275,7 @@ export function useAttach(stock: ReceiptStock, properties: readonly Property[], 
   async function attachExisting(c: CostItem, file: string) {
     await attach(c, file)
     await stock.reload()
-    toast(`Beleg an „${c.description}“ angehängt.`)
+    toast(`Beleg der Position „${c.description}“ zugeordnet.`)
   }
   async function attachById(itemId: string, file: string) {
     const c = stock.costItems.find((x) => x.id === itemId)
@@ -293,7 +293,7 @@ export function useAttach(stock: ReceiptStock, properties: readonly Property[], 
       const res = await api<{ file: string }>('/api/upload', { method: 'POST', body: fd })
       await attach(c, res.file)
       await stock.reload()
-      toast(`Beleg an „${c.description}“ angehängt.`)
+      toast(`Beleg der Position „${c.description}“ zugeordnet.`)
     } catch (e) {
       onError(`Der Beleg wurde nicht angehängt: ${errorText(e)}`)
     }

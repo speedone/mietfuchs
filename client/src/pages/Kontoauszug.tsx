@@ -119,7 +119,7 @@ export default function Kontoauszug() {
     const ok = await confirm({
       title: 'Alle grünen übernehmen?',
       message: `${plural(chosen.length, 'Umsatz', 'Umsätze')} über ${fmtEuro(sum)} ${chosen.length === 1 ? 'wird' : 'werden'} wie vorgeschlagen gebucht.`,
-      confirmLabel: 'Buchen',
+      confirmLabel: 'Alle grünen übernehmen',
     })
     if (ok) await book(chosen.map((r) => initialRow(r.tx)))
   }
