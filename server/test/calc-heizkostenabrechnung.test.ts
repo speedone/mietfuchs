@@ -300,7 +300,7 @@ test('Kein Verbrauch erfasst: nur nach Fläche, 15 % auf den Anteil am unerfasst
     // Anteil am Brennstoff im Topf Heizung; Herleitung im Kommentar der Abweichung 15).
     assert.match(text, /um 15 % kürzen \(§ 12 Abs\. 1 Satz 1 HeizkostenV\), hier vom Topf Heizung nach CO₂-Abzug laut Ausweis: Mieter A \(A\) 231,51 €, Mieter B \(B\) 308,68 €, Mieter C1 \(C\) 148,17 € und Mieter C2 \(C\) 83,34 €/)
     // Systemprüfung: Ist gar kein Gerät angelegt, nennt der Hinweis den fehlenden Schritt und der Ausweis den Topf.
-    assert.match(text, /Für Heizung ist an keiner Wohnung ein Wärmezähler angelegt\. Legen Sie die Geräte auf der Seite „Zähler & Stände“ an/)
+    assert.match(text, /Für Heizung ist an keiner Wohnung ein Wärmezähler angelegt\. Legen Sie die Geräte auf der Seite „Zähler“ an/)
     const self = s.heating?.find((h) => h.self)?.self ?? assert.fail('Ausweis fehlt')
     assert.deepEqual(self.pots.map((p) => [p.pot, p.noDevices]), [['heating', true], ['water', undefined]])
     // Die Warmwasserzähler der Wohnungen sind abgelesen: An den Grenzen fehlt nur das Gerät für die Heizung.

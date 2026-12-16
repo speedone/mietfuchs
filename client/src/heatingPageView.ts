@@ -70,7 +70,7 @@ export function lineOf(plant: LinePlant, plants: readonly LinePlant[], to: strin
   const host = members.find((p) => !p.endsOn || p.endsOn >= to) ?? members[members.length - 1]
   return { line, host: host && host.id !== plant.id ? { id: host.id, name: host.name } : null }
 }
-export const TODO_PAGE_LABEL: Record<NonNullable<TodoStep['page']>, string> = { kosten: 'Zur Seite Kosten', zaehler: 'Zur Seite Zähler & Stände', abrechnung: 'Zur Seite Abrechnung' }
+export const TODO_PAGE_LABEL: Record<NonNullable<TodoStep['page']>, string> = { kosten: 'Zur Seite Kosten', zaehler: 'Zur Seite Zähler', abrechnung: 'Zur Seite Abrechnung' }
 // Das Wort zur Farbe, für Vorleser und wer Farben nicht unterscheidet.
 export const TODO_LIGHT_WORD: Record<Light, string> = { green: 'Erledigt', yellow: 'Zu prüfen', red: 'Offen' }
 
@@ -286,7 +286,7 @@ function selfSteps(i: Parameters<typeof selfTodos>[0]): TodoStep[] {
   {
     const title = 'Ablesungen vollständig'
     const byService = (self?.capture ?? view.capture) === 'serviceValues'
-    // Durchsicht S2: Ablesungen führen zur Seite „Zähler & Stände“, Werte des Ablesedienstes zu ihrer Karte hier.
+    // Durchsicht S2: Ablesungen führen zur Seite „Zähler“, Werte des Ablesedienstes zu ihrer Karte hier.
     const toMeters = byService ? { card: 'Werte des Ablesedienstes' } : { page: 'zaehler' as const }
     if (self) {
       const lights = self.units.flatMap((u) => u.boundaries.map(boundaryLight))
@@ -310,7 +310,7 @@ function selfSteps(i: Parameters<typeof selfTodos>[0]): TodoStep[] {
       const incomplete = i.notices.find((n) => n.code === 'heating.self-incomplete')
       steps.push(row(incomplete
         ? { id: 'readings', light: 'red', title, ...toMeters, detail: `Die Abrechnung meldet „${incomplete.title}“ und zeigt deshalb hier keine Ablesungen. Was fehlt, etwa Stände zu Beginn und Ende der Heizperiode, nennt die Seite Abrechnung unter „Zu prüfen“.` }
-        : { id: 'readings', light: 'yellow', title, ...toMeters, detail: `${NOT_CHECKED} Die Stände zu Beginn und Ende der Heizperiode tragen Sie ${byService ? 'unten unter „Werte des Ablesedienstes“' : 'auf der Seite „Zähler & Stände“'} ein.` }))
+        : { id: 'readings', light: 'yellow', title, ...toMeters, detail: `${NOT_CHECKED} Die Stände zu Beginn und Ende der Heizperiode tragen Sie ${byService ? 'unten unter „Werte des Ablesedienstes“' : 'auf der Seite „Zähler“'} ein.` }))
     }
   }
 

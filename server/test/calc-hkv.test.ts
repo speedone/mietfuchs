@@ -414,7 +414,7 @@ test('#690: Wohnung ohne Heizkostenverteiler über der Grenze (B, 80 von 200 m²
   for (const c of ['heating.no-consumption', 'heating.estimate-over-25']) assert.ok(!codes(s).includes(c), c)
   const n = s.notices.find((x) => x.code === 'heating.unit-without-device') ?? assert.fail(`keine Warnung, sondern: ${codes(s).join(', ')}`)
   assert.equal(n.level, 'warning')
-  // #761: behoben wird auf der Seite Zähler („Zähler & Stände“), dorthin führt der Knopf; vorher die Seite Heizkosten.
+  // #761: behoben wird auf der Seite Zähler („Zähler“), dorthin führt der Knopf; vorher die Seite Heizkosten.
   assert.deepEqual(n.subject, { kind: 'heatingDevices', id: 'hp' })
   assert.match(n.text, /^Heizanlage, Heizperiode 2025: B hat keinen Heizkostenverteiler, die übrigen Wohnungen schon\. Nicht erfasst ist der Verbrauch für 80 von 200 m² \(40 %\), mehr als 25 % der maßgeblichen Fläche; die Kosten der Heizung gehen deshalb nur nach Fläche \(wie § 9a Abs\. 2 HeizkostenV\)\./)
   // Die Beträge wie im Hinweis ganz ohne Gerät (dieselbe Verteilung, dieselbe Kürzung „soweit“), getrennt sicher/vorsorglich.
@@ -423,7 +423,7 @@ test('#690: Wohnung ohne Heizkostenverteiler über der Grenze (B, 80 von 200 m²
   assert.match(n.text, new RegExp(`um 15 % kürzen \\(§ 12 Abs\\. 1 Satz 1 HeizkostenV\\), hier vom Topf Heizung nach CO₂-Abzug laut Ausweis: Mieter B \\(B\\) ${amount(refText, 'Mieter B')}\\. `))
   assert.ok(n.text.includes(`Vorsorglich, weil nicht entschieden (Auslegung), auch die übrigen: Mieter A (A) ${amount(refText, 'Mieter A')}, Mieter C1 (C) ${amount(refText, 'Mieter C1')} und Mieter C2 (C) ${amount(refText, 'Mieter C2')}. `), n.text)
   // Der Weg zur Behebung: Gerät anlegen, bei Ausfall oder anderem zwingendem Grund Schätzung nach § 9a.
-  assert.match(n.text, /„Zähler & Stände“.*„Schätzung \(§ 9a\)“/s)
+  assert.match(n.text, /„Zähler“.*„Schätzung \(§ 9a\)“/s)
   const steps = s.statements.flatMap((st) => st.rows.flatMap((r) => r.steps ?? [])).filter((x) => x.label === 'Verbrauchskosten Heizung')
   assert.ok(steps.length > 0 && steps.every((x) => /nicht erfasst für 80 von 200 m² \(B ohne Heizkostenverteiler\).*nur nach Fläche verteilt/.test(x.value)), JSON.stringify(steps))
   // Mit allen Geräten bleibt alles, wie es war.

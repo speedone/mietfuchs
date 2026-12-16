@@ -16,7 +16,7 @@ describe('Anleitungen (#164)', () => {
     for (const g of allGuides()) {
       for (const s of g.steps) if (s.page) expect(navIds).toContain(s.page)
     }
-    expect(pageLabel('zaehler')).toBe('Zähler & Stände')
+    expect(pageLabel('zaehler')).toBe('Zähler')
     expect(pageLabel('steuer')).toBe('Steuer (Anlage V)')
   })
 

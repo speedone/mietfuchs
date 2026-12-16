@@ -96,6 +96,12 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   „Kosten je Wohnung“ den Vergleich, jeder andere Sprung auf die Seite Kosten (auch `receiptStart`, `workStart`) die
   Positionen (`kostenTabOf`); nur der Reiter, in dem das Ziel liegt, bekommt `focus`. Gemerkt je Sitzung
   (`mietfuchs.mietkonto.reiter`, `mietfuchs.kosten.reiter`).
+- **Seitenleiste** (#991, Schritt 5, `NAV` in nav.ts): Cockpit, dann „Laufend“, „Jahresabschluss“, „Haus & Verträge“;
+  Einstellungen und Hilfe in der Gruppe `foot` (`nav-foot`, abgesetzt über dem Fuß). Liniensymbole als Kennung
+  (`NAV_ICONS`), gezeichnet in [NavIcon.tsx](src/components/NavIcon.tsx) (eigene Zeichnung, kein Paket), auch in der
+  unteren Leiste am Handy. Am Eingang die Zahl aus `useInboxCounts` ([useInboxCounts.ts](src/useInboxCounts.ts), dieselbe
+  wie im Verweis der Seite Kosten und am Eingang, `inboxOpen`), in App.tsx außerhalb des Fragments, neu gefragt bei jedem
+  Seitenwechsel und sobald ein Eintrag der Warteschlange fertig ist; Name für Vorleser „Eingang, 2 offen“.
 - **Eine Warteschlange der KI-Auswertung für die App** (#490, [evaluationQueue.ts](src/evaluationQueue.ts)):
   `EvaluationQueueProvider` liegt in App.tsx außerhalb des Fragment-Schlüssels, eine Auswertung überlebt also Seiten-,
   Objekt- und Zeitraumwechsel. Jeder Eintrag trägt Objekt, Jahr und Zeitraum des Hochladens und, sobald bekannt, den

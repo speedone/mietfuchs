@@ -711,7 +711,7 @@ function checkReadings(c: Collector, readings: Collection, meters: Collection, m
       problem(
         c,
         where,
-        `Der Zählerstand ist ${germanNumber(value)}. Ein abgelesener Stand läuft nicht unter null. Bitte berichtigen Sie die Ablesung in der Oberfläche unter „Zähler & Stände“.`,
+        `Der Zählerstand ist ${germanNumber(value)}. Ein abgelesener Stand läuft nicht unter null. Bitte berichtigen Sie die Ablesung in der Oberfläche unter „Zähler“.`,
       )
     } else {
       fields.number('value', 'Zählerstand')

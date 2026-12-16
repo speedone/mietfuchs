@@ -11,7 +11,9 @@ import type { JumpTarget } from '../focus'
 import type { AiStatus, AssessmentView, CostItem, Equipment, LineDecision, Reading, Settings, Tenancy, Unit, UploadInfo, Meter } from '../types'
 import { costDeviceKinds } from '../deviceKeyForm'
 import { calendarPeriod, periodContext, periodOfKey, rulesOf, startYearOf } from '../../../shared/period.ts'
-import { useLoad, combineLoads } from '../useLoad'
+import { useLoad, combineLoads, isFresh } from '../useLoad'
+import { inboxOpen } from '../inboxReferral'
+import { useInboxCountsContext } from '../useInboxCounts'
 import LoadGate from '../components/LoadGate'
 import { api, errorText, fmtEuro, loadErrorText } from '../api'
 import { appFetch } from '../access'
@@ -516,6 +518,14 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   // Was gerade als Dokument zur Bestätigung steht, steht nicht zugleich unter „Ohne Position“
   const freeCards = freeAll.filter((c) => !docFiles.has(c.upload.file))
   const elsewhere = useMemo(() => elsewhereGroups(allCards, filter, shownAssessments), [allCards, filter, shownAssessments])
+  // Die Zahl in der Seitenleiste folgt dieser Seite, solange sie offen ist (Durchsicht Schritt 5, S1): dieselbe Rechnung
+  // (`inboxOpen`) aus dem, was hier steht; ohne frische Daten keine.
+  const reportCount = useInboxCountsContext()?.report
+  const pageCount = loadState.phase === 'ready' && isFresh(loadState)
+    ? inboxOpen({ queue: all, open: assessments, cards: allCards, filter, propertyId, period: key }).total
+    : null
+  useEffect(() => { reportCount?.(pageCount) }, [reportCount, pageCount])
+  useEffect(() => () => reportCount?.(null), [reportCount])
   // Die neuesten 20, darunter „Ältere anzeigen (N)“; ein anderes Objekt oder Jahr beginnt wieder bei 20.
   const inboxScope = `${filter.propertyId}|${filter.year}`
   const [inboxCount, setInboxCount] = useState({ scope: inboxScope, count: INBOX_STEP })

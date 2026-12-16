@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { BOTTOM_TABS, bottomNav, tabLabel, type Tab } from '../nav'
+import NavIcon from './NavIcon'
 
 // Die Navigation am Handy (#346, Schritt 9, Spezifikation Abschnitt 2). Unter 900 px Breite ersetzt
 // sie die Seitenleiste, die dort als 477 px hoher Block über jeder Seite stand (MOB2):
@@ -124,7 +125,7 @@ export default function MobileNav({ tab, context, onNavigate, sheet }: {
         {items.map((it) => (
           <button key={it.id} type="button" className={`${BTN} ${tab === it.id ? ACTIVE : IDLE}`} aria-current={tab === it.id ? 'page' : undefined}
             onClick={() => onNavigate(it.id)}>
-            <span className={`${ICON} ${tab === it.id ? 'bg-accent-soft' : ''}`} aria-hidden="true">{it.icon}</span>
+            <span className={`${ICON} ${tab === it.id ? 'bg-accent-soft' : ''}`} aria-hidden="true"><NavIcon name={it.icon} size={20} /></span>
             <span className="max-w-full truncate">{it.short ?? it.label}</span>
           </button>
         ))}

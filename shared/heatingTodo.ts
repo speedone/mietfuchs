@@ -15,7 +15,7 @@ const step = (s: TodoStepId | 'other'): TodoCodeRule => ({ step: s })
 // Zähler kalter Positionen: Diese Hinweise tragen den Zähler oder die Kostenposition als Bezug, nie die Heizanlage;
 // in der eigenen Heizkostenabrechnung meldet die Berechnung dasselbe als `heating.self-incomplete` an der Anlage.
 const COLD = { skip: 'Verbrauchsschlüssel kalter Positionen und Zähler-Seite; an der Heizanlage steht dafür heating.self-incomplete' }
-const ZAEHLER_PAGE = { skip: 'steht nur auf der Seite „Zähler & Stände“ und im Cockpit, nie an der Abrechnung' }
+const ZAEHLER_PAGE = { skip: 'steht nur auf der Seite „Zähler“ und im Cockpit, nie an der Abrechnung' }
 const SELF_SUPPLY = { skip: 'Mieter mit eigenem Brennstoffvertrag: betrifft das Mietverhältnis, nicht die Heizanlage' }
 const FREE_KEYS = { skip: 'nur bei freien Schlüsseln, nie bei eigener Heizkostenabrechnung' }
 
@@ -84,7 +84,7 @@ export const HEATING_TODO_CODES: Readonly<Record<string, TodoCodeRule>> = {
   'heating.reading-dates-far': step('readings'),
   'heating.no-consumption': step('readings'),
   'heating.reading-estimate-over-25': step('readings'),
-  // #690 Punkt 2: Einer Wohnung fehlt das Gerät; behoben wird es auf „Zähler & Stände“ (Gerät anlegen, ggf. schätzen).
+  // #690 Punkt 2: Einer Wohnung fehlt das Gerät; behoben wird es auf „Zähler“ (Gerät anlegen, ggf. schätzen).
   'heating.unit-without-device': step('readings'),
   'heating.device-cutoff': step('readings'),
   'heating.mixed-capture': step('readings'),

@@ -625,7 +625,7 @@ Gewichten durch `distributeCents`. Tests bauen Beispiel A mit `selfSnapshot()`
   Zähler (über dessen Anlage oder Wohnung), Wohnung und Mieter der versorgenden Anlage zu; was keiner Anlage sicher
   gehört, steht bei jeder als weiterer Hinweis (`loose`), nie „alles erledigt“ daneben. „Kosten erfasst“ ist auch ohne
   eigene Position grün, wenn die Abrechnung Kosten verteilt (übernommener Vorrat). Zeilen mit Karte auf der Seite
-  (Warmwasser, Anteil, § 6a, Werte des Ablesedienstes) springen zur Karte, Ablesungen zur Seite „Zähler & Stände“. Eine
+  (Warmwasser, Anteil, § 6a, Werte des Ablesedienstes) springen zur Karte, Ablesungen zur Seite „Zähler“. Eine
   getrennt abgerechnete Heizperiode zeigt keine rote Zeile. Fehlt der Anteil nach Verbrauch oder liegt er außerhalb der
   Grenzen, meldet die Berechnung `heating.share-invalid` („Anteil nach Verbrauch ungültig“, früher unter
   `heating.self-incomplete`); die Zeile „Anteil“ folgt dem Code, die Zeile „Zählerstände“ im Cockpit nennt ihn weiter
@@ -690,7 +690,7 @@ bewerteten Einheiten ergeben dieselben Beträge, gleich woher (Test).
   `status` beschreibt weiter nur die vorhandenen Zähler; nichts davon unter einer Ausnahme nach § 11, einer
   Vereinbarung nach § 2 oder solange die Verordnung für die Wärmepumpe noch nicht gilt), die Seite Heizkosten zeigt
   statt „abgelesen“ den fehlenden Schritt (`missingDevicesLines`, `estimateIdleText` in client/src/heatingSelfView.ts),
-  und `heating.no-consumption` nennt neben der Kürzung, dass die Geräte auf der Seite „Zähler & Stände“ anzulegen sind.
+  und `heating.no-consumption` nennt neben der Kürzung, dass die Geräte auf der Seite „Zähler“ anzulegen sind.
   Keine Zahl ändert sich.
 - **Eine Wohnung ohne Gerät, die übrigen mit** (#690): Vorher `noMeter` als Fehler, die Anlage gesperrt, alle Kosten beim
   Vermieter. Jetzt steht die Wohnung in `totals[p].unequipped` (planSelf, nur Wohnungen mit Fläche, nicht beim Ablesedienst:

@@ -283,7 +283,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
   return (
     <>
       <PageHeader
-        title="Zähler & Stände"
+        title="Zähler"
         subtitle={'Zählerstände dokumentieren - Jahresablesung, Zwischenablesung beim Mieterwechsel, Zählerwechsel. Wohnungszähler ermöglichen den Umlageschlüssel „nach Verbrauch“.'}
         // Die Seitenaktion steht im Seitenkopf wie „+ Kostenposition anlegen“ (#346 Schritt 7b); vorher unten in der Karte.
         actions={<>

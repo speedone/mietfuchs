@@ -798,7 +798,7 @@ export function suggestedKey(category: string, units: Unit[], meters: Meter[], p
 // Einheiten (vermietet oder selbst genutzt), denn dann änderte der Schlüssel nichts.
 // Der Satz passt zur Auswahl: „nach Verbrauch (Zähler)“ steht schon darin, sobald eine Wohnung einen Zähler anderer
 // Sparte hat (`costKeyOptions`); dann nennt er den Zählertyp statt des Schlüssels.
-const WATER_METER_QUESTION = 'Haben die Wohnungen Wasserzähler? Legen Sie sie zuerst unter „Zähler & Stände“ an;'
+const WATER_METER_QUESTION = 'Haben die Wohnungen Wasserzähler? Legen Sie sie zuerst unter „Zähler“ an;'
 export function waterMeterHint(
   form: Pick<ItemForm, 'category' | 'key'>,
   meters: readonly Pick<Meter, 'type' | 'unitId'>[],

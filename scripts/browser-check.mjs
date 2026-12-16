@@ -1031,7 +1031,7 @@ async function probeTerm(page, view, snap) {
 // und hat den Fokus: im Seitenfenster „Neue Ablesung“ (#346 Schritt 7) „Anlegen“ ohne Angaben; die Sammelmeldung steht
 // im Fuß des Fensters über den Knöpfen.
 async function probeError(page, view, snap) {
-  await go(page, view, 'Zähler & Stände')
+  await go(page, view, 'Zähler')
   // „+ Ablesung anlegen“ steht im aufgeklappten Zähler
   await page.getByRole('button', { name: /^Ablesungen \(/ }).first().click()
   const opener = page.getByRole('button', { name: '+ Ablesung anlegen' }).first()
@@ -1092,7 +1092,7 @@ async function probeMobileNav(page, view, snap) {
   const current = await bar.locator('[aria-current="page"]').innerText().catch(() => '')
   if (!current.includes('Zähler')) fail(`Handy: Nach „Zähler“ in der unteren Leiste ist dort „${current.trim() || 'nichts'}“ markiert.`)
   const head = (await page.locator('.mobile-head > div > div').first().innerText()).trim()
-  if (head !== 'Zähler & Stände') fail(`Handy: Nach „Zähler“ in der unteren Leiste steht im Kopf „${head}“.`)
+  if (head !== 'Zähler') fail(`Handy: Nach „Zähler“ in der unteren Leiste steht im Kopf „${head}“.`)
 }
 
 // ---------- Bericht ----------

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { NAV, PAGE_VIEWS, guideStepLabel, guideStepTarget, navFor, pageLabel, splitTarget, viewLabel } from './nav'
+import { NAV, NAV_ICONS, PAGE_VIEWS, guideStepLabel, guideStepTarget, navFor, pageLabel, splitTarget, viewLabel } from './nav'
 import { GUIDES } from '../../shared/guides.ts'
 
 test('Die Seite Heizkosten erscheint erst mit einer Heizanlage (Heizung PR 6, Entwurf 11.4)', () => {
@@ -13,7 +13,7 @@ test('Die Seite Heizkosten erscheint erst mit einer Heizanlage (Heizung PR 6, En
 // Unterlagen (#802, Entwurf 2026-12-05 Abschnitt 4): Die Seite „Dokumente“ heißt „Unterlagen“ und steht zwischen
 // Stammdaten und Ausstattung & Wartung; ein alter Sprung `dokumente` landet dort.
 test('Unterlagen statt Dokumente, ein alter Sprung leitet weiter', () => {
-  const einrichten = NAV.find((g) => g.section === 'Einrichten')?.items.map((i) => i.id) ?? []
+  const einrichten = NAV.find((g) => g.section === 'Haus & Verträge')?.items.map((i) => i.id) ?? []
   expect(einrichten.slice(0, 3)).toEqual(['stammdaten', 'unterlagen', 'wartung'])
   expect(pageLabel('stammdaten')).toBe('Stammdaten')
   expect(splitTarget('dokumente')).toEqual({ tab: 'unterlagen', view: null })
@@ -88,4 +88,22 @@ test('Anleitungen: ein Schritt auf eine Seite mit Reitern nennt den Reiter', () 
     .filter(({ s }) => s.page !== undefined && tabbed.has(s.page) && s.view === undefined)
     .map(({ g, i }) => `${g} Schritt ${i + 1}`)
   expect(missing).toEqual([])
+})
+
+// #991, Schritt 5 (Konzept Abschnitt 1): Abschnitte nach dem, was man tut; Einstellungen und Hilfe abgesetzt am Fuß;
+// Liniensymbole statt Emoji, die Kennung steht hier, die Grafik in components/NavIcon.tsx.
+test('Seitenleiste: Laufend, Jahresabschluss, Haus & Verträge, Einstellungen und Hilfe am Fuß', () => {
+  expect(NAV.map((g) => g.section ?? (g.foot ? 'Fuß' : ''))).toEqual(['', 'Laufend', 'Jahresabschluss', 'Haus & Verträge', 'Fuß'])
+  expect(NAV.map((g) => g.items.map((i) => i.id))).toEqual([
+    ['cockpit'],
+    ['eingang', 'zaehler', 'kosten', 'mietkonto'],
+    ['heizkosten', 'abrechnung', 'steuer'],
+    ['stammdaten', 'unterlagen', 'wartung'],
+    ['einstellungen', 'hilfe'],
+  ])
+  expect(pageLabel('zaehler')).toBe('Zähler')
+  // Zwölf Einträge, mit Heizkosten dreizehn
+  expect(navFor(false).flatMap((g) => g.items)).toHaveLength(12)
+  for (const item of NAV.flatMap((g) => g.items)) expect(NAV_ICONS, item.id).toContain(item.icon)
+  expect(new Set(NAV.flatMap((g) => g.items.map((i) => i.icon))).size).toBe(13)
 })

@@ -10791,7 +10791,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         ? ''
         : sp.capture === 'serviceValues'
           ? ` Für ${noDevicePots.map((p) => POT_NAME[p]).join(' und ')} sind keine Werte des Ablesedienstes eingetragen. Tragen Sie sie auf der Seite „Heizkosten“ ein.`
-          : ` Für ${noDevicePots.map((p) => POT_NAME[p]).join(' und ')} ist an keiner Wohnung ein ${[...new Set(noDevicePots.map(deviceOf))].join(' bzw. ')} angelegt. Legen Sie die Geräte auf der Seite „Zähler & Stände“ an und tragen Sie dort die Ablesungen zu Beginn und Ende der Heizperiode ein.`
+          : ` Für ${noDevicePots.map((p) => POT_NAME[p]).join(' und ')} ist an keiner Wohnung ein ${[...new Set(noDevicePots.map(deviceOf))].join(' bzw. ')} angelegt. Legen Sie die Geräte auf der Seite „Zähler“ an und tragen Sie dort die Ablesungen zu Beginn und Ende der Heizperiode ein.`
       warn('heating.no-consumption',
         `${where}: Für ${unmeasured.map((p) => POT_NAME[p]).join(' und ')} ist kein Verbrauch erfasst; Mietfuchs verteilt ${unmeasured.length === 1 ? 'diesen Teil' : 'die Kosten'} nur nach ${unmeasured.every((p) => basisUnitOf(sp, p) === 'm³') ? 'umbautem Raum' : unmeasured.some((p) => basisUnitOf(sp, p) === 'm³') ? 'umbautem Raum bzw. Fläche' : 'Fläche'}. ` +
           `Die Heizkostenverordnung verlangt, ${hkvConsumptionShare.describe(share)} nach dem erfassten Verbrauch zu verteilen; sonst darf jeder Mieter seinen Anteil um ${cut} % kürzen (§ 12 Abs. 1 Satz 1 HeizkostenV)${amounts}.${missingCapture}${missingDevices}`,
@@ -10836,7 +10836,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
             `Die Mieter ${one ? 'dieser Wohnung' : 'dieser Wohnungen'} dürfen ihren Anteil an den Kosten ${potText} um ${cut} % kürzen (§ 12 Abs. 1 Satz 1 HeizkostenV)${sure.length > 0 ? `, hier${inPot}: ${andList(sure)}` : ''}. ` +
             (others.length > 0 ? `Vorsorglich, weil nicht entschieden (Auslegung), auch die übrigen: ${andList(others)}. ` : '') +
             'Mietfuchs zieht nichts ab; die Kürzung muss der Mieter erklären. ' +
-            `Legen Sie ${one ? 'das Gerät' : 'die Geräte'} auf der Seite „Zähler & Stände“ an (§ 4 Abs. 1 und 2 HeizkostenV). War eines eingebaut und ist ausgefallen, legen Sie es dort an und schätzen Sie den Verbrauch unter „Schätzung (§ 9a)“.`,
+            `Legen Sie ${one ? 'das Gerät' : 'die Geräte'} auf der Seite „Zähler“ an (§ 4 Abs. 1 und 2 HeizkostenV). War eines eingebaut und ist ausgefallen, legen Sie es dort an und schätzen Sie den Verbrauch unter „Schätzung (§ 9a)“.`,
           { kind: 'heatingDevices', id: plant.id })
       }
     }

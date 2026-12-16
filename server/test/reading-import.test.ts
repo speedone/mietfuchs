@@ -188,7 +188,7 @@ test('Rückfrage wie im Fenster der Ablesung: Rücklauf und Zukunft sind gelb un
   const csv = `${HEAD}KW-100;;;31.12.2025;90\nKW-200;;;31.12.2026;70\nKW-200;;;31.12.2025;60\n`
   const p = await plan(csv)
   assert.deepEqual(p.rows.map((r) => [r.status, r.confirmed]), [['question', false], ['question', false], ['new', undefined]])
-  assert.match(p.rows[0]?.message ?? '', /Der Stand 90 m³ liegt unter dem vorigen Stand 100 m³ vom 31\.12\.2024; der Verbrauch dazwischen wäre negativ\. Wurde der Zähler getauscht, erfassen Sie den Zählerwechsel auf der Seite „Zähler & Stände“ von Hand\./)
+  assert.match(p.rows[0]?.message ?? '', /Der Stand 90 m³ liegt unter dem vorigen Stand 100 m³ vom 31\.12\.2024; der Verbrauch dazwischen wäre negativ\. Wurde der Zähler getauscht, erfassen Sie den Zählerwechsel auf der Seite „Zähler“ von Hand\./)
   assert.match(p.rows[1]?.message ?? '', /Das Datum 31\.12\.2026 liegt in der Zukunft\./)
   assert.deepEqual(p.writes, [{ meterId: 'm2', date: '2025-12-31', value: 60 }])
   assert.equal(p.summary.unconfirmed, 2)
@@ -374,7 +374,7 @@ test('Zählerwechsel am selben Tag: abgelehnt mit dem Wechsel statt „anderer S
   const stock: ReadingImportStock = { ...STOCK, readings: [reading('m1', '2024-12-31', 100), reading('m1', '2025-06-30', 0, { replacement: true, oldEndValue: 130 })] }
   const p = await plan(`${HEAD}KW-100;;;30.06.2025;135\nKW-100;;;30.06.2025;130\nKW-100;;;30.06.2025;0\n`, NO_DECISIONS, {}, stock)
   assert.deepEqual(p.rows.map((r) => r.status), ['rejected', 'duplicate', 'duplicate'])
-  assert.equal(p.rows[0]?.message, 'Zeile 2: Am 30.06.2025 ist für diesen Zähler ein Zählerwechsel erfasst (Endstand des alten Zählers 130, Anfangsstand des neuen 0). Einen weiteren Stand an diesem Tag liest die Tabelle nicht ein; prüfen Sie den Wechsel auf der Seite „Zähler & Stände“.')
+  assert.equal(p.rows[0]?.message, 'Zeile 2: Am 30.06.2025 ist für diesen Zähler ein Zählerwechsel erfasst (Endstand des alten Zählers 130, Anfangsstand des neuen 0). Einen weiteren Stand an diesem Tag liest die Tabelle nicht ein; prüfen Sie den Wechsel auf der Seite „Zähler“.')
   assert.equal(p.rows[1]?.message, 'Dieser Stand steht schon im Zählerwechsel vom 30.06.2025.')
   assert.deepEqual(p.writes, [])
 })

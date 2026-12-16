@@ -278,7 +278,7 @@ describe('Durchsicht: Zeilen', () => {
     const other = notice('heating.self-incomplete', 'error', 'Heizkostenabrechnung unvollständig', { text: 'Heizanlage, Heizperiode 2025: Der Anteil nach Verbrauch liegt außerhalb von 50 bis 70 %.' })
     expect(lightOf(selfTodos({ view: view(), statement: { self: self([boundary()], { ok: false }), info: info() }, notices: [other], deliveries: 1, co2: false }), 'share')).toBe('green')
   })
-  it('S2: Zeilen mit Karte auf dieser Seite springen zur Karte, Ablesungen zur Seite Zähler & Stände', () => {
+  it('S2: Zeilen mit Karte auf dieser Seite springen zur Karte, Ablesungen zur Seite Zähler', () => {
     const n = (code: string, title: string) => notice(code, 'warning', title)
     const steps = selfTodos({
       view: view({ selfHotWater: 'combined', hotWater: { ...view().hotWater, dhwMethod: 'heatMeter' }, distribution: { ...distribution, effective: { heating: 70, water: 70, insulationRule: 'notApplies' } } }),

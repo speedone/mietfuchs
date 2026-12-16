@@ -67,7 +67,7 @@ const EMPTY_TEXT = /Noch keine|noch keine Kosten|Noch kein |Legen Sie zuerst|All
 // [Seite, was geladen wird, Seite, Bereich im DOM (Belege hält beide Ansichten), ob ein leerer Bestand sich darstellen lässt]
 const PAGES: [string, string, () => ReactNode, string?, boolean?][] = [
   ['Cockpit', 'den Abrechnungsstand', () => <Cockpit units={UNITS} tenancies={[]} settings={null} updateStatus={null} reload={async () => {}} onNavigate={() => {}} />],
-  ['Zähler & Stände', 'Zähler und Ablesungen', () => <Zaehler units={UNITS} />],
+  ['Zähler', 'Zähler und Ablesungen', () => <Zaehler units={UNITS} />],
   ['Kosten', 'Kostenpositionen', () => <Kosten units={UNITS} settings={null} />],
   ['Mietkonto', 'Mietkonto und Zahlungen', () => <Mietkonto />],
   ['Kontoauszug', 'Konten und Umsätze', () => <Kontoauszug />],
