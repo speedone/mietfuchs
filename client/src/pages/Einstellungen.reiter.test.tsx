@@ -3,7 +3,8 @@
 // Karte öffnet zuerst ihren Reiter.
 import { afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { Settings } from '../types'
+import type { LetterTemplates, Settings } from '../types'
+import { DEFAULT_LETTER_TEXTS } from '../../../shared/letter.ts'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import { BACKUP_TARGET, LANDLORD_SETTINGS_TARGET } from '../jumpTargets'
@@ -12,6 +13,7 @@ import Einstellungen from './Einstellungen'
 
 vi.setConfig({ testTimeout: 20000 })
 const SLOW = { timeout: 5000 }
+const TEMPLATES: LetterTemplates = { defaults: DEFAULT_LETTER_TEXTS, installation: {}, property: null, adjustDefault: 'suggestion' }
 const SETTINGS: Settings = { houseName: '', address: '', landlordName: '', iban: '', paymentDeadlineDays: 30, ollamaUrl: '', ollamaModel: '' }
 
 let fetched: string[] = []
@@ -19,7 +21,7 @@ function open(focus: JumpTarget | null = null) {
   fetched = []
   vi.stubGlobal('fetch', async (url: string) => {
     fetched.push(url)
-    const body = url.startsWith('/api/properties') ? [{ id: 'p1', name: 'Lindenweg 12' }] : []
+    const body = url.startsWith('/api/letter-texts') ? TEMPLATES : url.startsWith('/api/properties') ? [{ id: 'p1', name: 'Lindenweg 12' }] : []
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
   })
   let done = 0
@@ -93,4 +95,24 @@ test('Der Satz „im Verlauf“ wechselt in den Reiter', async () => {
   const link = await screen.findByRole('link', { name: 'im Verlauf' }, SLOW)
   fireEvent.click(link)
   expect(screen.getByRole('tab', { name: 'Verlauf' }).getAttribute('aria-selected')).toBe('true')
+})
+
+// Spec #991, Abschnitt 3: eine Liste „Vorlagen für Schreiben“ statt vier Karten, je mit Stand und „Bearbeiten“; die
+// Erklärung steht im Fenster, nicht davor auf der Seite.
+test('Vorlagen für Schreiben: eine Karte mit vier Zeilen, die Erklärung im Fenster', async () => {
+  open()
+  const heading = await screen.findByRole('heading', { name: 'Vorlagen für Schreiben' }, SLOW)
+  const card = heading.closest('section')
+  if (!(card instanceof HTMLElement)) throw new Error('Karte fehlt')
+  const rows = await waitFor(() => {
+    const items = [...card.querySelectorAll('li')]
+    expect(items).toHaveLength(4)
+    return items
+  }, SLOW)
+  expect(rows.map((r) => r.querySelector('strong')?.textContent)).toEqual(['Anschreiben zur Abrechnung', 'Schreiben zur Mieterhöhung bis zur Vergleichsmiete', 'Schreiben zur Mieterhöhung bei Indexmiete', 'Logo und Briefpapier'])
+  expect(screen.queryByRole('heading', { name: 'Anschreiben zur Abrechnung' })).toBeNull()
+  expect(card.textContent).not.toMatch(/Jede Abrechnung beginnt mit einem Brief/)
+  const edit = await screen.findByRole('button', { name: 'Bearbeiten: Anschreiben zur Abrechnung' }, SLOW)
+  fireEvent.click(edit)
+  expect((await screen.findByRole('dialog', {}, SLOW)).textContent).toMatch(/Jede Abrechnung beginnt mit einem Brief/)
 })

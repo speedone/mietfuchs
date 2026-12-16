@@ -76,7 +76,7 @@ type ViewPage = keyof typeof PAGE_VIEWS
 export type NavTarget = Tab | { [P in ViewPage]: `${P}:${keyof (typeof PAGE_VIEWS)[P] & string}` }[ViewPage]
 
 // Frühere Kennungen, die noch in einem Sprung stehen können (gemerkte Anleitung, alter Tab): die Seite „Dokumente“,
-// die Seite „Belege“ mit ihren Ansichten (#802) und die Seite „Verlauf“ (#991).
+// die Seite „Belege“ mit ihren Ansichten (#802) und die Seite „Verlauf“ (seit #991 ein Reiter der Einstellungen).
 export const RENAMED: Readonly<Record<string, NavTarget>> = {
   dokumente: 'unterlagen', belege: 'eingang', 'belege:eingang': 'eingang', 'belege:ordner': 'unterlagen:ordner',
   verlauf: 'einstellungen:verlauf',

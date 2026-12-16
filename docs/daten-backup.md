@@ -4,7 +4,7 @@ Alles liegt in einem Datenordner (`mietfuchs.sqlite`, hochgeladene Belege in `up
 und Briefpapier für den Druck in `briefpapier/`, abgelegte Dokumente (Seite „Unterlagen“, Akte eines
 Mietverhältnisses) in `dokumente/`; Angaben zu den Belegen und gespeicherte
 KI-Auswertungen stehen in der Datenbank und kommen mit ins Backup).
-Der Verlauf der Änderungen (Seite „Verlauf“) kommt nur mit, wenn du beim Backup „Verlauf der
+Der Verlauf der Änderungen (Einstellungen, Reiter „Verlauf“) kommt nur mit, wenn du beim Backup „Verlauf der
 Änderungen mitsichern“ anhakst: Er enthält bis zu zwölf Monate lang auch gelöschte Angaben
 früherer Mieter.
 
@@ -47,7 +47,7 @@ Im Programm für Windows und macOS öffnet das Menü *Mietfuchs → Datenordner 
   siehe unten,
 - die automatischen Sicherungen: `vorversionen/` (wöchentlich, die vier jüngsten) und die Sicherungen
   vor einem Update oder vor dem Einspielen (`mietfuchs.sqlite.vor-…`). Sie liegen nur im Datenordner,
-  also auf demselben Rechner wie die Daten, und helfen gegen einen Bedienfehler (Seite „Verlauf“),
+  also auf demselben Rechner wie die Daten, und helfen gegen einen Bedienfehler (Einstellungen, Reiter „Verlauf“),
   nicht gegen den Verlust des Rechners,
 - der Papierkorb gelöschter Belege (`papierkorb/`),
 - der Verlauf der Änderungen, außer du hakst ihn an (oben),

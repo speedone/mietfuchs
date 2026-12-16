@@ -2,7 +2,7 @@
 // Rückmeldung zur Kopplung (#528) im ganzen Programm: Verbunden steht „Verbunden mit …“ in der Seitenleiste, beim ersten
 // Start bietet die Willkommensfrage den Weg ins Heimnetz an.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import App from './App'
 import type { RemoteState } from './desktopRemote'
 
@@ -37,6 +37,16 @@ test('verbunden: „Verbunden mit nas:3001“ in der Seitenleiste', async () => 
   stubWindow({ connected: true, origin: 'https://nas:3001', version: '0.17.0' })
   render(<App />)
   expect(await screen.findByRole('button', { name: /^Verbunden mit nas:3001/ }, { timeout: 5000 })).toBeTruthy()
+})
+
+// #991: Die Karten zum Heimnetz stehen im Reiter „Zugang & Geräte“; der Hinweis öffnet ihn, nicht den gemerkten Reiter
+test('„Verbunden mit …“ öffnet in den Einstellungen den Reiter „Zugang & Geräte“', async () => {
+  stubServer(false)
+  stubWindow({ connected: true, origin: 'https://nas:3001', version: '0.17.0' })
+  render(<App />)
+  fireEvent.click(await screen.findByRole('button', { name: /^Verbunden mit nas:3001/ }, { timeout: 5000 }))
+  const tab = await screen.findByRole('tab', { name: 'Zugang & Geräte' })
+  expect(tab.getAttribute('aria-selected')).toBe('true')
 })
 
 test('erster Start im Fenster: dritter Weg „Mit Mietfuchs im Heimnetz verbinden“', async () => {

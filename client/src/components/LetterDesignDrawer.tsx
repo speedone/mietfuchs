@@ -192,7 +192,9 @@ export default function LetterDesignDrawer({ open, level, title, stored, install
     >
       <p className="muted">
         Logo und Briefpapier gelten für den Druck jeder Abrechnung{level === 'installation' ? ' aller Objekte, solange ein Objekt keine eigene Gestaltung hat' : ' dieses Objekts'}.
-        Sie ändern nur das Aussehen: Was mit dem Abschluss einfriert, sind Zahlen und Texte, nicht die Gestaltung.
+        Das Logo steht oben rechts im Briefkopf, das Briefpapier liegt als Hintergrund; das Anschriftfeld für
+        Fensterumschläge bleibt frei. Sie ändern nur das Aussehen: Was mit dem Abschluss einfriert, sind Zahlen und Texte,
+        nicht die Gestaltung.{level === 'installation' && ' Ein Objekt kann abweichen (Seite Abrechnung, unter „Mehr“).'}
       </p>
       {level === 'property' && (
         <Field label="Gestaltung" width="m">

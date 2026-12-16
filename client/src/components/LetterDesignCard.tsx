@@ -1,11 +1,10 @@
-// Logo und Briefpapier für alle Objekte (#415, Teil 2b), in den Einstellungen. Die Karte zeigt nur an; bearbeitet wird
-// im Seitenfenster (eine Karte, die ein Seitenfenster öffnet, speichert dort).
+// Logo und Briefpapier für alle Objekte (#415, Teil 2b), in den Einstellungen als Zeile der Liste „Vorlagen für
+// Schreiben“ (#991). Die Zeile zeigt nur an; bearbeitet und erklärt wird im Seitenfenster.
 import { useCallback, useEffect, useState } from 'react'
 import type { LetterDesigns } from '../../../shared/types.ts'
 import { api, errorText } from '../api'
-import Card from './Card'
+import TemplateRow from './TemplateRow'
 import LetterDesignDrawer, { designSummary, sendLetterDesign } from './LetterDesignDrawer'
-import { NoticeBox } from './Notice'
 import { asLetterDesigns } from '../letterDesignView'
 import { useToast } from './feedback'
 
@@ -18,13 +17,7 @@ export default function LetterDesignCard() {
   useEffect(() => { void load() }, [load])
 
   return (
-    <Card title="Logo und Briefpapier" aside={designs ? <button className="btn secondary" onClick={() => setOpen(true)}>Gestaltung bearbeiten</button> : undefined}>
-      {error && <NoticeBox level="error" action={`Die Gestaltung ließ sich nicht laden. ${error}`} />}
-      <p className="muted">
-        Ein Logo oben rechts im Briefkopf und ein eigenes Briefpapier als Hintergrund der Abrechnung, für alle Objekte;
-        ein Objekt kann abweichen (Seite Abrechnung). Das Anschriftfeld für Fensterumschläge bleibt frei.
-      </p>
-      {designs && <p className="m-0">{designSummary(designs.installation)}</p>}
+    <TemplateRow title="Logo und Briefpapier" error={error} onEdit={designs ? () => setOpen(true) : null} status={designs && designSummary(designs.installation)}>
       {designs && (
         <LetterDesignDrawer
           open={open}
@@ -41,6 +34,6 @@ export default function LetterDesignCard() {
           }}
         />
       )}
-    </Card>
+    </TemplateRow>
   )
 }

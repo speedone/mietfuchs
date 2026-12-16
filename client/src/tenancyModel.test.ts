@@ -410,7 +410,7 @@ test('Pflichtangaben: ein Auszug vor dem Einzug wird am Feld „Auszug“ gemeld
   expect(tenancyRequired({ ...form, end: '2025-04-30' }, { start: '2025-06-01', end: '2025-03-31' }).map((p) => p.field)).toEqual(['end'])
 })
 
-const UNDO = 'Auf der Seite „Verlauf“ lässt sich das Löschen zurücknehmen: gleich danach für sich allein, später nur zusammen mit allem, was Sie seither geändert haben, längstens zwölf Monate lang und nicht über den Abschluss einer Abrechnung, ein eingespieltes Backup oder ein Update von Mietfuchs hinweg.'
+const UNDO = 'Im Verlauf (Einstellungen, Reiter „Verlauf“) lässt sich das Löschen zurücknehmen: gleich danach für sich allein, später nur zusammen mit allem, was Sie seither geändert haben, längstens zwölf Monate lang und nicht über den Abschluss einer Abrechnung, ein eingespieltes Backup oder ein Update von Mietfuchs hinweg.'
 const INSTEAD = 'Ist der Mieter nur ausgezogen, löschen Sie nicht: Tragen Sie beim Mietverhältnis den Auszug ein, dann bleibt alles erhalten.'
 
 const ELSE = 'Dazu alle weiteren Angaben zu diesem Mietverhältnis, etwa eigene Texte im Anschreiben und CO₂-Erstattungen.'

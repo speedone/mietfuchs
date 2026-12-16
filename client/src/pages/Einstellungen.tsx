@@ -310,10 +310,15 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
         </div>
       </Card>
 
-      <LetterTemplateCard reload={reload} vatFields={installationVatFields(settings, properties)} />
-      <RentLetterTemplateCard kind="comparison" />
-      <RentLetterTemplateCard kind="index" />
-      <LetterDesignCard />
+      {/* Eine Liste statt vier Karten (#991): je Vorlage Stand und „Bearbeiten“, die Erklärung im Fenster */}
+      <Card title="Vorlagen für Schreiben">
+        <ul className="list-none m-0 p-0">
+          <LetterTemplateCard reload={reload} vatFields={installationVatFields(settings, properties)} />
+          <RentLetterTemplateCard kind="comparison" />
+          <RentLetterTemplateCard kind="index" />
+          <LetterDesignCard />
+        </ul>
+      </Card>
 
       {/* Umsatzsteuer (#316): erst mit gespeichertem Status oder Nummer */}
       <VatSettingsCard settings={settings} reload={reload} jump={jumpAt('vat')} />

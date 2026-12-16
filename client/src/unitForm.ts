@@ -285,7 +285,7 @@ export function missingAreaCheck(missing: Unit[], tenancies: Tenancy[], period: 
 // alles Spätere mit; nicht über einen Abschluss, ein Wiederöffnen oder ein Versanddatum, ein eingespieltes Backup oder
 // eine Sicherung und ein Update mit Migration hinweg (dort höchstens über eine ganze Sicherung); aufbewahrt wird er
 // zwölf Monate.
-export const DELETE_UNDO = 'Auf der Seite „Verlauf“ lässt sich das Löschen zurücknehmen: gleich danach für sich allein, später nur zusammen mit allem, ' +
+export const DELETE_UNDO = 'Im Verlauf (Einstellungen, Reiter „Verlauf“) lässt sich das Löschen zurücknehmen: gleich danach für sich allein, später nur zusammen mit allem, ' +
   'was Sie seither geändert haben, längstens zwölf Monate lang und nicht über den Abschluss einer Abrechnung, ein eingespieltes Backup oder ein Update von Mietfuchs hinweg.'
 // Kautionsbuchungen und abgeschlossene Abrechnungen ihrer Mietverhältnisse kennt die Seite schon (Buchungen geladen,
 // Abschlüsse aus `/api/deposit-entries/statements`); fehlt die Angabe, steht nichts davon da.

@@ -53,7 +53,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { navFor } from '../client/src/nav.ts'
+import { navFor, PAGE_VIEWS } from '../client/src/nav.ts'
 import { loadPlaywright, startDemo, startServer, textPdf } from './demo-stock.mjs'
 import { seedBrowserCheck } from './browser-check-stock.mjs'
 
@@ -81,6 +81,9 @@ const PAGES = opt('pages', null) === null ? null : list(opt('pages', '')).filter
 // nur im Objekt „wg“ (browser-check-stock.mjs), ohne Objekt nur im Lindenweg.
 /** @param {string} id @param {string | null} passId */
 const wanted = (id, passId) => PAGES === null || PAGES.includes(id) || (passId !== null && PAGES.includes(`${id}@${passId}`))
+// Ob ein Reiter der Seite gewählt ist (#991): `--pages einstellungen:verlauf`, auch mit Objekt.
+/** @param {string} id @param {string | null} passId */
+const tabWanted = (id, passId) => PAGES !== null && PAGES.some((p) => p.startsWith(`${id}:`) && (!p.includes('@') || (passId !== null && p.endsWith(`@${passId}`))))
 const EXCEPTIONS_FILE = path.join(root, 'scripts', 'browser-check-axe.json')
 // Ob dieser Lauf alles prüft: Nur dann sagt eine kleinere Anzahl, dass eine Ausnahme sinken kann.
 const FULL = PAGES === null && ENGINES.every((e) => engines.includes(e)) && Object.keys(VIEWS).every((v) => views.includes(v)) && THEMES.every((t) => themes.includes(t))
@@ -133,6 +136,13 @@ const staleExceptions = (seen) => axeExceptions.flatMap((ex) => {
 const slug = (label) => label.toLowerCase()
   .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
   .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+// Dateiname zu einer Kennung: „:“ eines Reiters (einstellungen:verlauf) nimmt upload-artifact nicht an
+/** @param {string} id */
+const fileOf = (id) => id.replaceAll(':', '-')
+// Die Reiter der Seiten als Kennung „<seite>:<reiter>“ (#991); `unterlagen:ordner` ist eine Ansicht, kein Reiter.
+/** @param {boolean} heating */
+const tabPages = (heating) => navFor(heating).flatMap((g) => g.items).flatMap((i) => i.id !== 'unterlagen' && Object.hasOwn(PAGE_VIEWS, i.id)
+  ? Object.keys(PAGE_VIEWS[/** @type {keyof typeof PAGE_VIEWS} */ (i.id)]).map((v) => `${slug(i.label)}:${v}`) : [])
 
 async function settle(page) {
   await page.waitForLoadState('networkidle').catch(() => {})
@@ -564,7 +574,7 @@ async function checkCombination(browser, base, combo, AxeBuilder, navLabels, pas
     await runAxe(id)
     // Die ganze Seite; was dafür zu hoch ist (Firefox nimmt höchstens 32767 px, die Hilfe am Handy ist
     // höher), nur das Fenster
-    const shot = path.join(dir, `${id}.png`)
+    const shot = path.join(dir, `${fileOf(id)}.png`)
     await page.screenshot({ path: shot, fullPage: true }).catch(() => page.screenshot({ path: shot }))
     // Die Seitenfenster der Seite öffnen und ihre Felder messen, im ersten Design des Laufs (die Breite hängt nicht
     // am Design)
@@ -578,7 +588,7 @@ async function checkCombination(browser, base, combo, AxeBuilder, navLabels, pas
     for (const label of pageLabels) {
       const base = slug(label)
       // Die Ansicht „Nach Kostenart“ der Unterlagen (#802, vorher Ordner der Belege) misst der Lauf nur von dort aus
-      if (!wanted(base, pass?.id ?? null) && !(base === 'unterlagen' && wanted('unterlagen-kostenart', pass?.id ?? null))) continue
+      if (!wanted(base, pass?.id ?? null) && !tabWanted(base, pass?.id ?? null) && !(base === 'unterlagen' && wanted('unterlagen-kostenart', pass?.id ?? null))) continue
       const id = pass ? `${base}@${pass.id}` : base
       current = id
       try {
@@ -588,7 +598,28 @@ async function checkCombination(browser, base, combo, AxeBuilder, navLabels, pas
         continue
       }
       checkedPages++
-      await measure(id)
+      if (wanted(base, pass?.id ?? null)) await measure(id)
+      // Jeder weitere Reiter der Seite (#991) als eigene Seite „<seite>:<reiter>“: axe, Breite, abgeschnittene Felder wie
+      // die Seite. Danach zurück auf den Reiter von vorher, denn die Wahl gilt je Sitzung.
+      const tabs = await page.locator('main [role="tablist"] [role="tab"]').evaluateAll((els) => els.map((e) => ({ key: e.id.split('-tab-')[1] ?? '', selected: e.getAttribute('aria-selected') === 'true' })))
+      const before = tabs.find((t) => t.selected)
+      for (const tab of tabs) {
+        const tabId = `${base}:${tab.key}`
+        // Der offene Reiter ist mit der Seite gemessen; nur allein verlangt (`--pages einstellungen:briefe`) misst er
+        // hier unter seiner Kennung, sonst zählte der Lauf ihn als geprüft, ohne ihn zu messen
+        if (tab.selected && wanted(base, pass?.id ?? null)) continue
+        if (!wanted(base, pass?.id ?? null) && !wanted(tabId, pass?.id ?? null)) continue
+        if (!tab.selected) {
+          await page.locator(`main [role="tab"][id$="-tab-${tab.key}"]`).click()
+          await settle(page)
+        }
+        await page.evaluate(() => /** @type {any} */ (globalThis).scrollTo(0, 0))
+        await measure(pass ? `${tabId}@${pass.id}` : tabId)
+      }
+      if (before && tabs.length > 1) {
+        await page.locator(`main [role="tab"][id$="-tab-${before.key}"]`).click()
+        await settle(page)
+      }
       if (pass) {
         // Auch auf jeder Seite: das Objekt des Durchgangs (eine Seite ohne Kontextzeile zählt nicht)
         const context = await page.locator('main .page-context').first().textContent({ timeout: 1000 }).catch(() => null)
@@ -838,7 +869,7 @@ async function checkDrawers(page, id, dir, add, reportClipped) {
     await page.waitForTimeout(250)
     n++
     reportClipped(`${id}:fenster`, await clippedFields(page, 'dialog.drawer[open]'), `„${name}“, `)
-    await drawer.screenshot({ path: path.join(dir, `${id}-fenster-${n}.png`) }).catch(() => {})
+    await drawer.screenshot({ path: path.join(dir, `${fileOf(id)}-fenster-${n}.png`) }).catch(() => {})
     await page.keyboard.press('Escape')
     const ask = page.getByRole('alertdialog')
     if (await ask.waitFor({ state: 'visible', timeout: 600 }).then(() => true, () => false)) await ask.getByRole('button', { name: 'Verwerfen' }).click()
@@ -1170,7 +1201,7 @@ async function checkAccessPages(browser, combo, AxeBuilder, pages) {
       }
       const dir = path.join(OUT, engine, `${view}-${theme}`)
       fs.mkdirSync(dir, { recursive: true })
-      await page.screenshot({ path: path.join(dir, `${id}.png`), fullPage: true })
+      await page.screenshot({ path: path.join(dir, `${fileOf(id)}.png`), fullPage: true })
       checkedPages++
     } catch (err) {
       add('Abbruch', err instanceof Error ? err.message.split('\n')[0] : String(err))
@@ -1259,10 +1290,10 @@ async function main() {
         const [pageId, passId, ...rest] = id.split('@')
         const pass = passes.find((p) => p.id === passId)
         // In einem weiteren Objekt gibt es nur die Seiten seiner Navigation; Musterseite, Faden und Lexikon nur einmal
-        const passPages = pass ? [...navFor(pass.heating).flatMap((g) => g.items.map((i) => slug(i.label))), 'unterlagen-kostenart'] : []
+        const passPages = pass ? [...navFor(pass.heating).flatMap((g) => g.items.map((i) => slug(i.label))), 'unterlagen-kostenart', ...tabPages(pass.heating)] : []
         if (rest.length > 0 || (passId !== undefined && !pass)) findings.push({ engine: 'alle', view: '–', theme: '–', page: id, kind: 'Aufruf', text: `--pages nennt „${id}“, der Lauf hat kein solches Objekt (möglich: ${passes.map((p) => p.id).join(', ')}).` })
         else if (pass && !passPages.includes(pageId)) findings.push({ engine: 'alle', view: '–', theme: '–', page: id, kind: 'Aufruf', text: `--pages nennt „${id}“, im Objekt „${pass.name}“ gibt es diese Seite nicht (möglich: ${passPages.join(', ')}).` })
-        else if (!pass && pageId !== 'muster' && pageId !== 'faden' && pageId !== 'lexikon' && pageId !== 'unterlagen-kostenart' && !ACCESS_PAGES.includes(pageId) && !(navLabels ?? []).some((l) => slug(l) === pageId)) findings.push({ engine: 'alle', view: '–', theme: '–', page: id, kind: 'Aufruf', text: `--pages nennt „${id}“, die Navigation hat keine solche Seite (möglich: ${(navLabels ?? expected).map(slug).join(', ')}).` })
+        else if (!pass && pageId !== 'muster' && pageId !== 'faden' && pageId !== 'lexikon' && pageId !== 'unterlagen-kostenart' && !tabPages(true).includes(pageId) && !ACCESS_PAGES.includes(pageId) && !(navLabels ?? []).some((l) => slug(l) === pageId)) findings.push({ engine: 'alle', view: '–', theme: '–', page: id, kind: 'Aufruf', text: `--pages nennt „${id}“, die Navigation hat keine solche Seite (möglich: ${[...(navLabels ?? expected).map(slug), ...tabPages(true)].join(', ')}).` })
       }
     }
     if (checkedPages === 0 && (PAGES === null || PAGES.length > 0)) {

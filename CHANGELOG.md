@@ -11,6 +11,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Ein Schritt einer Anleitung, der in einem Reiter liegt, führt direkt dorthin, und sein Knopf nennt ihn („Zu
   Ausstattung & Wartung · Geräte →“). Die Reiterleiste von „Ausstattung & Wartung“ rollt auf schmalen Bildschirmen
   seitlich, statt umzubrechen ([#991](https://github.com/speedone/mietfuchs/issues/991)).
+- Die Einstellungen stehen in sechs Reitern: Vermieter & Briefe, KI-Belegauswertung, Daten & Sicherung, Verlauf,
+  Zugang & Geräte und Über Mietfuchs. Der Verlauf ist dort ein Reiter und steht nicht mehr in der Seitenleiste; ein
+  Hinweis, der zu einer Karte der Einstellungen führt, öffnet ihren Reiter. Die vier Vorlagen für Schreiben (Anschreiben,
+  zwei Schreiben zur Mieterhöhung, Logo und Briefpapier) stehen als Liste mit Stand und „Bearbeiten“, die Erklärung im
+  Fenster ([#991](https://github.com/speedone/mietfuchs/issues/991)).
 
 ## [0.24.1] – 2026-12-15
 

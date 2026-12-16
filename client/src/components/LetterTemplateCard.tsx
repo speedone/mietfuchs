@@ -1,15 +1,20 @@
-// Die Vorlage des Anschreibens für alle Objekte (#415), in den Einstellungen. Die Karte zeigt nur an;
-// bearbeitet wird im Seitenfenster (eine Karte, die ein Seitenfenster öffnet, speichert dort).
+// Die Vorlage des Anschreibens für alle Objekte (#415), in den Einstellungen als Zeile der Liste „Vorlagen für Schreiben“
+// (#991). Die Zeile zeigt nur an; bearbeitet wird im Seitenfenster, das auch erklärt, was die Vorlage ist.
 import { useCallback, useEffect, useState } from 'react'
 import type { LetterTemplates } from '../types'
 import { ADJUSTMENT_MODES, LETTER_BLOCK_IDS, SAMPLE_LETTER_VALUES } from '../../../shared/letter.ts'
 import { api, errorText } from '../api'
 import { adjustRulesSummary, DEFAULT_ADJUST_RULES } from '../../../shared/adjustRules.ts'
-import Card from './Card'
+import TemplateRow from './TemplateRow'
 import { asTemplates } from '../letterView'
 import LetterDrawer, { type LetterSave } from './LetterDrawer'
-import { NoticeBox } from './Notice'
 import { useToast } from './feedback'
+
+// Früher der Absatz der Karte, jetzt am Anfang des Fensters (#991).
+const LETTER_TEMPLATE_INTRO = 'Jede Abrechnung beginnt mit einem Brief an den Mieter: Betreff, Anrede, Ergebnis mit Zahlungsfrist oder ' +
+  'Erstattung, auf Wunsch die Anpassung der Vorauszahlung, Belegeinsicht und Gruß. Welcher Satz erscheint, entscheidet ' +
+  'Mietfuchs; Sie schreiben nur den Text. Die Vorlage gilt für alle Objekte, solange ein Objekt (Seite Abrechnung, unter ' +
+  '„Mehr“) oder ein Mieter nichts anderes festlegt. Die Vorschau setzt Beispielwerte ein.'
 
 export default function LetterTemplateCard({ reload, vatFields = false }: { reload: () => Promise<void>, vatFields?: boolean }) {
   const [templates, setTemplates] = useState<LetterTemplates | null>(null)
@@ -29,27 +34,20 @@ export default function LetterTemplateCard({ reload, vatFields = false }: { relo
   const own = templates ? LETTER_BLOCK_IDS.filter((b) => typeof templates.installation[b] === 'string').length : 0
   const adjustLabel = ADJUSTMENT_MODES.find((m) => m.id === templates?.adjustDefault)?.label ?? ''
   return (
-    <Card title="Anschreiben zur Abrechnung" aside={templates ? <button className="btn secondary" onClick={() => setOpen(true)}>Vorlage bearbeiten</button> : undefined}>
-      {error && <NoticeBox level="error" action={`Die Vorlage ließ sich nicht laden. ${error}`} />}
-      <p className="muted">
-        Jede Abrechnung beginnt mit einem Brief an den Mieter: Betreff, Anrede, Ergebnis mit Zahlungsfrist oder
-        Erstattung, auf Wunsch die Anpassung der Vorauszahlung, Belegeinsicht und Gruß. Welcher Satz erscheint,
-        entscheidet Mietfuchs; Sie schreiben nur den Text. Ein Objekt kann abweichen (Seite Abrechnung).
-      </p>
-      {templates && (
-        <p className="m-0">
+    <TemplateRow title="Anschreiben zur Abrechnung" error={error} onEdit={templates ? () => setOpen(true) : null} status={templates && (
+        <>
           {own === 0 ? 'Die Texte sind die von Mietfuchs.' : `${own} von ${LETTER_BLOCK_IDS.length} Bausteinen mit eigenem Text.`}
           {' '}Vorgabe für die Vorauszahlung: {adjustLabel}
           {templates.adjustDefault === 'suggestion' ? ` (${adjustRulesSummary(templates.adjustRules?.effective ?? DEFAULT_ADJUST_RULES)})` : ''}.
           {' '}{templates.printLetter === false ? 'Das Anschreiben wird nicht mitgedruckt.' : 'Das Anschreiben wird mitgedruckt.'}
-        </p>
-      )}
+        </>
+      )}>
       {templates && (
         <LetterDrawer
           open={open}
           level="installation"
           title="Vorlage des Anschreibens"
-          intro="Gilt für alle Objekte, solange ein Objekt oder ein Mieter nichts anderes festlegt. Die Vorschau setzt Beispielwerte ein."
+          intro={LETTER_TEMPLATE_INTRO}
           base={templates.defaults}
           own={templates.installation}
           values={SAMPLE_LETTER_VALUES}
@@ -61,6 +59,6 @@ export default function LetterTemplateCard({ reload, vatFields = false }: { relo
           onSave={save}
         />
       )}
-    </Card>
+    </TemplateRow>
   )
 }

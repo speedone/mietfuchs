@@ -1,4 +1,4 @@
-// Die Seite „Verlauf“ (#318): was in Mietfuchs wann geändert wurde, je Aktion ein Eintrag, neueste zuerst. Aufgeklappt
+// Der Verlauf (#318, seit #991 ein Reiter der Einstellungen): was in Mietfuchs wann geändert wurde, je Aktion ein Eintrag, neueste zuerst. Aufgeklappt
 // stehen die geänderten Felder mit den Feldnamen der Oberfläche (journalView.ts). Seit Schritt 4 mit Filtern und dem
 // Rücksprung: „Rückgängig …“ am obersten Eintrag, an jedem anderen „Diese und alle späteren Änderungen zurücknehmen …“
 // und „Nur die späteren Änderungen zurücknehmen …“, jeweils mit Vorschau in einer Rückfrage (journalRevert.ts).

@@ -104,7 +104,7 @@ test('Vorschau, Wohnungswahl und Bestätigung planen neu; „Einlesen“ schickt
   await waitFor(() => expect(sent.at(-1)?.fields.decisions).toBe(JSON.stringify({ units: { dachgeschoss: 'u2' }, confirmed: [3] })))
   await waitFor(() => expect(einlesen().disabled).toBe(false))
   fireEvent.click(einlesen())
-  await waitFor(() => expect(onDone).toHaveBeenCalledWith('2 Mietverhältnisse eingelesen. Unter „Verlauf“ nehmen Sie das Einlesen mit „Rückgängig …“ in einem Schritt zurück.'))
+  await waitFor(() => expect(onDone).toHaveBeenCalledWith('2 Mietverhältnisse eingelesen. Im Verlauf (Einstellungen, Reiter „Verlauf“) nehmen Sie das Einlesen mit „Rückgängig …“ in einem Schritt zurück.'))
   const last = sent.at(-1)
   expect(last?.url).toBe('/api/import/tenancies?property=objekt-1')
   expect(last?.fields.token).toBe(`marke:${JSON.stringify({ units: { dachgeschoss: 'u2' }, confirmed: [3] })}`)

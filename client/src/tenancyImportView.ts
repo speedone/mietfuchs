@@ -58,7 +58,7 @@ export function tenancyOpenText(s: TenancyImportSummary): string[] {
 
 // Die Mitteilung nach dem Einlesen, mit dem Rückweg.
 export const tenancyDoneText = (written: number): string =>
-  `${tenanciesText(written)} eingelesen. Unter „Verlauf“ nehmen Sie das Einlesen mit „Rückgängig …“ in einem Schritt zurück.`
+  `${tenanciesText(written)} eingelesen. Im Verlauf (Einstellungen, Reiter „Verlauf“) nehmen Sie das Einlesen mit „Rückgängig …“ in einem Schritt zurück.`
 
 const monthText = (m: string): string => `${m.slice(5, 7)}.${m.slice(0, 4)}`
 

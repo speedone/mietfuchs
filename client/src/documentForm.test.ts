@@ -129,9 +129,9 @@ describe('Sperre und Aufbewahrung', () => {
 
   test('die Rückfrage vor dem Löschen nennt die Aufbewahrung und den Papierkorb', () => {
     expect(documentDeleteQuestion(doc({ retainUntil: '2030-01-01' }), '2026-06-15')).toBe(
-      '„Mietvertrag“ wird gelöscht. Sie wollten es bis 01.01.2030 aufbewahren. Die Datei liegt danach zwölf Monate im Papierkorb; über die Seite „Verlauf“ lässt sich das Löschen zurücknehmen.')
+      '„Mietvertrag“ wird gelöscht. Sie wollten es bis 01.01.2030 aufbewahren. Die Datei liegt danach zwölf Monate im Papierkorb; im Verlauf (Einstellungen, Reiter „Verlauf“) lässt sich das Löschen zurücknehmen.')
     expect(documentDeleteQuestion(doc({ file: null, kind: 'notiz', title: 'Absprache' }), '2026-06-15')).toBe(
-      '„Absprache“ wird gelöscht. Über die Seite „Verlauf“ lässt sich das Löschen zurücknehmen.')
+      '„Absprache“ wird gelöscht. Im Verlauf (Einstellungen, Reiter „Verlauf“) lässt sich das Löschen zurücknehmen.')
   })
 })
 

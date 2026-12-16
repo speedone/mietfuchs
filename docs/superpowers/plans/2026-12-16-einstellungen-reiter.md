@@ -76,4 +76,4 @@ Karte → Reiter: `landlord`, `vat` → `briefe`; `ai` → `ki`; `backup` → `d
 - [ ] client/CLAUDE.md, scripts/CLAUDE.md, CHANGELOG.
 - [ ] Volle Testreihe, Typprüfung. Commit.
 
-**Bewusst nicht in diesem Schritt** (Ruling): Die Liste „Vorlagen für Schreiben“ statt vier Karten gehört zu den Text-Regeln (Schritt 7). Die vier Karten stehen vorerst unverändert im Reiter „Vermieter & Briefe“.
+**Vorlagen für Schreiben** (Ruling, korrigiert): Der Entwurf legt die Liste in Schritt 2, nicht in die Text-Regeln. Sie steht deshalb in diesem Schritt als Karte „Vorlagen für Schreiben“ mit je einer Zeile (TemplateRow), die Erklärung jeder Vorlage im Fenster.

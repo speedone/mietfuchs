@@ -149,7 +149,7 @@ test('„Nicht einlesen“ und „Trotzdem einlesen“ gehen als Antworten mit; 
   expect(last?.url).toBe('/api/import/readings?property=objekt-1')
   expect(JSON.parse(last?.fields.decisions ?? '')).toEqual(decisions)
   expect(last?.fields.token).toBe(`marke:${JSON.stringify(decisions)}`)
-  expect(onDone).toHaveBeenCalledWith('3 Zählerstände eingelesen. Unter „Verlauf“ nehmen Sie das Einlesen mit „Rückgängig …“ in einem Schritt zurück.')
+  expect(onDone).toHaveBeenCalledWith('3 Zählerstände eingelesen. Im Verlauf (Einstellungen, Reiter „Verlauf“) nehmen Sie das Einlesen mit „Rückgängig …“ in einem Schritt zurück.')
 })
 
 test('409 beim Einlesen: Die neue Vorschau steht da, mit dem Satz des Servers, und nichts gilt als eingelesen', async () => {

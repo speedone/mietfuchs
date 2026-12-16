@@ -67,7 +67,7 @@ describe('Sicherung vor dem Update (#154)', () => {
     expect(hint).toEqual({
       dismissKey: 'mietfuchs.sqlite.vor-0003_heizung@2026-10-01T10:00:00.000Z',
       message: 'Mietfuchs wurde auf Version 0.9.0 aktualisiert. Vorher wurde eine Sicherung Ihrer Daten ' +
-        'angelegt; Sie finden sie unter Verlauf. Wie Sie zur vorigen Version ' +
+        'angelegt; Sie finden sie im Verlauf (Einstellungen, Reiter „Verlauf“). Wie Sie zur vorigen Version ' +
         'zurückkommen, steht in der Anleitung.',
       guideUrl: MIGRATION_GUIDE_URL,
     })

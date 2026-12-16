@@ -624,8 +624,8 @@ function Shell() {
       <div className="foot">
         {/* Im Programmfenster, solange der Zugriff aus dem Heimnetz an ist (#517, K5); führt zur Karte in den Einstellungen */}
         {/* Im Programmfenster, solange es mit einem Mietfuchs im Heimnetz verbunden ist (#528); führt zur Karte in den Einstellungen */}
-        {remote && <RemoteHint bridge={remote} onOpen={() => { void navigateFromNav('einstellungen').then((done) => { if (done) close?.() }) }} />}
-        {network && <NetworkHint bridge={network} onOpen={() => { void navigateFromNav('einstellungen').then((done) => { if (done) close?.() }) }} />}
+        {remote && <RemoteHint bridge={remote} onOpen={() => { void navigateFromNav('einstellungen:zugang').then((done) => { if (done) close?.() }) }} />}
+        {network && <NetworkHint bridge={network} onOpen={() => { void navigateFromNav('einstellungen:zugang').then((done) => { if (done) close?.() }) }} />}
         {/* Im Übergang (#528, Stufe A): ohne Passwort im Netz erreichbar; führt zur Karte „Anmeldung“ */}
         {showsTransitionHint(access?.info ?? null) && <AccessHint onOpen={() => { void navigate('einstellungen', ACCESS_TARGET, null).then((done) => { if (done) close?.() }) }} />}
         {themeButton}

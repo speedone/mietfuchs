@@ -110,7 +110,7 @@ test('nach einem Update steht die Sicherung da, mit Link zur Anleitung, und blei
   }
   const { unmount } = render(<DatabaseNotice />)
   await screen.findByText(/Mietfuchs wurde auf Version 0\.9\.0 aktualisiert/)
-  screen.getByText(/Sie finden sie unter Verlauf/)
+  screen.getByText(/Sie finden sie im Verlauf \(Einstellungen, Reiter „Verlauf“\)/)
   const link = screen.getByRole('link', { name: /Anleitung/ })
   expect(link.getAttribute('href')).toBe(MIGRATION_GUIDE_URL)
   // Nur dieser eine Hinweis: Neben einem Umstieg, den es nicht gab, steht nichts.
@@ -210,7 +210,7 @@ test('am Handy steht „Verstanden“ unter dem Text', async () => {
     database: { ...state({ state: 'none', message: '', notes: [] }), migrated: { steps: 2, backup: 'mietfuchs.sqlite.vor-0001_objekte', at: '2026-10-01T10:00:00.000Z' } },
   }
   render(<DatabaseNotice />)
-  await screen.findByText(/Sie finden sie unter Verlauf/)
+  await screen.findByText(/Sie finden sie im Verlauf \(Einstellungen, Reiter „Verlauf“\)/)
   expect(screen.getByRole('button', { name: 'Verstanden' }).closest('.db-notice-body')).toBeTruthy()
 })
 

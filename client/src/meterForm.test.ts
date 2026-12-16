@@ -363,7 +363,7 @@ test('houseLabel: Hauptzähler oder Teil des Hauses, wie gesendet würde', () =>
 })
 
 test('Löschfrage eines Zählers: wie viele Ablesungen aus welchen Jahren, und dass der Verlauf es zurücknimmt', () => {
-  const undo = 'Auf der Seite „Verlauf“ lässt sich das Löschen zurücknehmen: gleich danach für sich allein, später nur zusammen mit allem, was Sie seither geändert haben, längstens zwölf Monate lang und nicht über den Abschluss einer Abrechnung, ein eingespieltes Backup oder ein Update von Mietfuchs hinweg.'
+  const undo = 'Im Verlauf (Einstellungen, Reiter „Verlauf“) lässt sich das Löschen zurücknehmen: gleich danach für sich allein, später nur zusammen mit allem, was Sie seither geändert haben, längstens zwölf Monate lang und nicht über den Abschluss einer Abrechnung, ein eingespieltes Backup oder ein Update von Mietfuchs hinweg.'
   expect(meterDeleteMessage(['2023-12-31', '2025-12-31', '2024-12-31'])).toBe(
     `Mit dem Zähler werden 3 Ablesungen aus den Jahren 2023 bis 2025 gelöscht. Der Verbrauch dieser Zeit lässt sich danach nicht mehr berechnen; abgeschlossene Abrechnungen bleiben, wie sie sind. ${undo}`,
   )
