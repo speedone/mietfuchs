@@ -298,7 +298,7 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
     ]
     list.push({ title: 'Plausibilität zum Vorjahr', level: 'gelb', tab: notable.missing.length > 0 ? 'kosten' : 'kosten:vergleich',
       ...(notable.missing.length > 0 ? { focus: NEW_COST_ITEM_TARGET } : {}),
-      cta: notable.missing.length > 0 ? 'Kosten erfassen' : 'Vergleich ansehen', detail: settlement.closed ? `${parts.join(' ')} Die abgeschlossene Abrechnung bleibt, wie sie ist; ändern lässt sie sich nur mit „Wieder öffnen“.` : parts.join(' '),
+      cta: notable.missing.length > 0 ? 'Kostenposition anlegen' : 'Vergleich ansehen', detail: settlement.closed ? `${parts.join(' ')} Die abgeschlossene Abrechnung bleibt, wie sie ist; ändern lässt sie sich nur mit „Wieder öffnen“.` : parts.join(' '),
       // #762: abgeschlossen nur eine Hilfe, sie macht den Zeitraum nicht unfertig
       ...(notable.list.length === 0 || settlement.closed ? { hint: true as const } : {}) })
   } else {

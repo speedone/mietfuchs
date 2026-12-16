@@ -231,7 +231,7 @@ test('Ausstattung: Rücksprung und Backup bringen den Stand zurück', async () =
     const zip = Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
     const item = await post<Equipment>(s, '/api/equipment', { unitId: null, kind: 'drinkingWater', quantity: 1, answers: { showers: true } })
     const [entry] = await journalOf(s, '?limit=1')
-    assert.match(entry.title, /Ausstattung/)
+    assert.match(entry.title, /^Gerät angelegt/)
     await revert(s, entry.id)
     assert.deepEqual((await list(s)).map((e) => e.id), [kept.id])
     await restore(s, zip)

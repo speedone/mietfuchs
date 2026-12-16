@@ -1747,3 +1747,20 @@ test('Wechsel mit offenem Formular fragt überall gleich und als Gefahr (#991)',
   }
   expect(problems).toEqual([])
 })
+
+// Zwölfte Durchsicht (#991): Ein Ein-Wort-Knopf einer Rückfrage spricht das Verb ihres Titels („Nach … verschieben?“ →
+// „Verschieben“). Wiederholt der Knopf nur den Titel („Ordner löschen?“ → „Ordner löschen“), heißt er „Löschen“.
+// „Speichern“ bestätigt jede Frage nach einer Änderung und ist ausgenommen; „Umstellen“ antwortet auf „Auf … stellen?“.
+test('Ein-Wort-Knöpfe von Rückfragen sprechen das Verb ihres Titels (#991)', () => {
+  const problems: string[] = []
+  for (const [file, src] of Object.entries(sources)) {
+    for (const call of confirmCalls(src)) {
+      const title = /title:\s*'([^']*)'/.exec(call)?.[1]
+      const label = /confirmLabel:\s*'([^']*)'/.exec(call)?.[1]
+      if (!title || !label) continue
+      if (/ löschen$/.test(label) && title === `${label}?`) problems.push(`${file}: „${label}“ wiederholt den Titel`)
+      if (/^\S+$/.test(label) && label !== 'Speichern' && !title.toLowerCase().includes(label.replace(/^Um/, '').toLowerCase())) problems.push(`${file}: „${title}“ → „${label}“`)
+    }
+  }
+  expect(problems).toEqual([])
+})

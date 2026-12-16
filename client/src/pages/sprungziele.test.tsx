@@ -207,7 +207,7 @@ test('Abrechnung: „Mietverhältnis anlegen“ bei Kosten ohne Mietverhältnis 
 
 // ---------- Kosten ----------
 
-test('Kosten: „Kosten erfassen“ öffnet das Formular „Kostenposition anlegen“ mit dem Fokus im ersten Feld', async () => {
+test('Kosten: „Kostenposition anlegen“ aus dem Cockpit öffnet das Formular „Kostenposition anlegen“ mit dem Fokus im ersten Feld', async () => {
   const done = vi.fn()
   wrap(<Kosten units={UNITS} settings={null} tenancies={TENANCIES} focus={{ kind: 'new', what: 'costItem' }} onFocusDone={done} />)
   await expectFormFocused('Kostenposition anlegen')
@@ -285,7 +285,7 @@ for (const part of ['tax', 'landlord', 'vat'] as const) {
   })
 }
 
-test('Kosten: nach „Kosten erfassen“ und Esc steht der Fokus auf „+ Kostenposition anlegen“', async () => {
+test('Kosten: nach „Kostenposition anlegen“ aus dem Cockpit und Esc steht der Fokus auf „+ Kostenposition anlegen“', async () => {
   wrap(<Once target={{ kind: 'new', what: 'costItem' }} page={(focus, done) => (
     <Kosten units={UNITS} settings={null} tenancies={TENANCIES} focus={focus} onFocusDone={done} />
   )} />)

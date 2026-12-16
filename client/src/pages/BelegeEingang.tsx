@@ -765,7 +765,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   async function attachInstead(v: AssessmentView, itemId: string): Promise<unknown> {
     const ok = await confirm({
       ...discardQuestion(v.source),
-      confirmLabel: 'Zuordnen',
+      // Zwölfte Durchsicht (#991): Der Knopf nennt beides, was er tut
+      confirmLabel: 'Verwerfen und zuordnen',
       cancelLabel: 'Abbrechen',
     })
     if (!ok) return keepDraft

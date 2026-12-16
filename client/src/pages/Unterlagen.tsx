@@ -192,7 +192,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
     const parent = nodePath(tree, n.id).at(-2)?.label ?? 'oberste Ebene'
     const content = entries + folders === 0 ? 'Er ist leer.'
       : `Sein Inhalt (${entries === 1 ? '1 Eintrag' : `${entries} Einträge`}${folders > 0 ? `, ${folders === 1 ? '1 Unterordner' : `${folders} Unterordner`}` : ''}) wandert eine Ebene hoch nach „${parent}“; gelöscht wird nichts davon.`
-    const ok = await confirm({ title: 'Ordner löschen?', message: `Der Ordner „${n.label}“ wird gelöscht. ${content}`, confirmLabel: 'Ordner löschen', danger: true })
+    const ok = await confirm({ title: 'Ordner löschen?', message: `Der Ordner „${n.label}“ wird gelöscht. ${content}`, confirmLabel: 'Löschen', danger: true })
     if (!ok) return
     try {
       await api(`/api/document-folders/${encodeURIComponent(folderIdOf(n))}`, { method: 'DELETE' })
@@ -653,7 +653,7 @@ function MoveDrawer({ entry, targets, onClose, onMoved }: {
       const change = e instanceof ApiError && e.status === 409 ? (e.data.subjectChange as { from: string; to: string } | undefined) : undefined
       if (!change) { setError(errorText(e)); return }
       const ok = await confirm({
-        title: 'Zuordnung ändern?',
+        title: `Nach „${change.to}“ verschieben?`,
         message: `„${entry.title}“ gehört dann zu „${change.to}“ statt zu „${change.from}“. Das gilt auch für die Akte und „Belege für die Steuer“.`,
         confirmLabel: 'Verschieben',
       })

@@ -65,6 +65,8 @@ test('Erfassen: vorbelegt mit dem einzigen Mieter, der selbst heizt, und seiner 
   fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
   await waitFor(() => expect(sent.at(-1)?.method).toBe('POST'))
   expect(sent.at(-1)?.body).toMatchObject({ tenancyId: 't', amountCents: 24000, areaM2: 80, settlePeriod: null })
+  // Zwölfte Durchsicht (#991): „angelegt“ nach „Anlegen“, wie der Verlauf
+  expect(await screen.findByText('Erstattung angelegt.')).toBeTruthy()
 })
 
 // #346, Schritt 7a, seit Schritt 12 im Seitenfenster: Erst eine Änderung meldet das Fenster an; „Abbrechen“ fragt dann

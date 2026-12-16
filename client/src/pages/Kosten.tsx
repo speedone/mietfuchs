@@ -447,7 +447,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     setForm(itemToForm(i))
   }, onFocusDone)
   const newItemButton = useRef<HTMLButtonElement>(null)
-  // „Kosten erfassen“ aus dem Cockpit (#554): das Formular „Kostenposition anlegen“ wie „+ Kostenposition anlegen“, sobald
+  // „Kostenposition anlegen“ aus dem Cockpit (#554): das Formular „Kostenposition anlegen“ wie „+ Kostenposition anlegen“, sobald
   // Positionen und Zähler da sind (sonst fehlte der gemerkte Schlüssel, wie beim Formular aus dem Beleg).
   useNewTarget(focus, 'costItem', itemsLoaded && meterData !== 'loading', () => { focusOpener(newItemButton.current); setError(''); setForm(newItemForm(units, meters, keyCtx)) }, onFocusDone)
 

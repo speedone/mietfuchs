@@ -97,7 +97,7 @@ export default function BankAccountsCard({ accounts, onChanged }: { accounts: re
               {/* Ein Widerruf (Integrationsdurchsicht D3): ab dann wieder Mischkonto; Rücksprung und Backup holen die
                   Bestätigung nicht zurück. */}
               <button type="button" className="btn secondary" onClick={() => void (async () => {
-                const ok = await confirm({ title: 'Zurück zum Mischkonto?', message: MIXED_QUESTION, confirmLabel: 'Zurückstellen' })
+                const ok = await confirm({ title: 'Zurück zum Mischkonto?', message: MIXED_QUESTION, confirmLabel: 'Zurück zum Mischkonto' })
                 if (ok) await run(() => api(`/api/bank/accounts/${a.id}`, { method: 'PUT', body: JSON.stringify({ kind: 'mixed' }) }), 'Das Konto gilt wieder als Mischkonto.')
               })()}>Zurück zum Mischkonto …</button>
             </div>

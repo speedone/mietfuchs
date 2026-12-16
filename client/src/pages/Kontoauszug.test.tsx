@@ -325,7 +325,7 @@ test('Integration D3: ein Konto nur für die Vermietung lässt sich zum Mischkon
   accounts = [account({ kind: 'rental', rentalConfirmedAt: '2025-07-01T08:00:00Z' })]
   renderPage()
   fireEvent.click(await screen.findByRole('button', { name: 'Zurück zum Mischkonto …' }))
-  const dialog = await confirmDialog('Zurückstellen')
+  const dialog = await confirmDialog('Zurück zum Mischkonto')
   expect(dialog.textContent).toMatch(/Bisher einzeln gespeicherte Umsätze bleiben/)
   await waitFor(() => expect(sent.find((s) => s.method === 'PUT' && s.url === '/api/bank/accounts/a1')?.body).toEqual({ kind: 'mixed' }))
 })

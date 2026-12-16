@@ -219,12 +219,14 @@ test('Geschätzte Ablesung bei vollständigen Ständen: „Zählerstände“ gr�
   expect(screen.queryByRole('button', { name: /Stände erfassen/ })).toBeNull()
 })
 
-test('Plausibilität: eine Kostenart des Vorjahres fehlt, „Kosten erfassen“ öffnet das Formular', async () => {
+test('Plausibilität: eine Kostenart des Vorjahres fehlt, „Kostenposition anlegen“ öffnet das Formular', async () => {
   const navigate = page({
     units: [unit('u1')], tenancies: [tenancy('t1', 'u1')],
     items: [item('g0', {}, YEAR - 1), item('w0', { category: 'Wasser/Abwasser' }, YEAR - 1), item('g')],
   })
   await clickRow('Plausibilität zum Vorjahr')
+  // Zwölfte Durchsicht (#991): Der Knopf heißt wie das Fenster, das er öffnet
+  expect(screen.getAllByText(/Kostenposition anlegen/).length).toBeGreaterThan(0)
   expect(navigate).toHaveBeenCalledWith('kosten', { kind: 'new', what: 'costItem' })
 })
 

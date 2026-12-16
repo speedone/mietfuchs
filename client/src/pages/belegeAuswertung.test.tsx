@@ -128,7 +128,7 @@ test('K1: Zuordnen fragt nach, verwirft die Vorschläge, und „Alle grünen üb
   fireEvent.click(card.getByRole('button', { name: 'Speichern (Position für beleg-1.pdf)' }))
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).toMatch(/Die Vorschläge der KI zu diesem Beleg werden verworfen/)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Zuordnen' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Verwerfen und zuordnen' }))
   await waitFor(() => expect(sent.some((r) => r.url === '/api/costItems/gs' && r.method === 'PUT')).toBe(true), SLOW)
   await waitFor(() => expect(screen.queryByRole('button', { name: /^Alle grünen übernehmen \(\d+\)$/ })).toBeNull(), SLOW)
   expect(fake.items.filter((i) => i.category === 'Wasser/Abwasser')).toEqual([])

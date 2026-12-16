@@ -56,7 +56,7 @@ export default function HeatingRulesCard({ plant, view, onChanged }: { plant: He
     const probe = await api<{ later?: { closed: string[] } }>(url, { method: 'PUT', body: JSON.stringify({ ...body, dryRun: true }) })
     const question = laterClosedText(probe?.later?.closed ?? [])
     if (question !== null) {
-      const ok = await confirm({ title: 'Angabe für spätere Heizperioden übernehmen?', message: question, confirmLabel: 'Speichern', cancelLabel: 'Abbrechen' })
+      const ok = await confirm({ title: 'Auch für spätere Heizperioden speichern?', message: question, confirmLabel: 'Speichern', cancelLabel: 'Abbrechen' })
       if (!ok) return keepDraft
     }
     await api(url, { method: 'PUT', body: JSON.stringify(body) })

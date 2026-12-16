@@ -123,3 +123,16 @@ test('Texte nennen kein Fenster mit einem Titel, den es nicht gibt (#991)', () =
   }
   assert.deepEqual(found, [])
 })
+
+// Zwölfte Durchsicht (#991): Knopf und Mitteilung sagen „Als versendet markieren“/„markiert“; kein Text spricht mehr vom
+// Speichern als versendet, auch nicht ohne Anführungszeichen.
+test('Kein Text sagt „als versendet speichern“ (#991)', () => {
+  const found: string[] = []
+  for (const [file, text] of [...sources('server/src'), ...sources('shared'), ...sources('client/src')]) {
+    if (/\.test\.tsx?$/.test(file)) continue
+    // Die Tabelle der umbenannten Sätze nennt den alten Wortlaut absichtlich
+    const code = text.replace(/RENAMED_SENTENCES[^=]*=\s*\{[\s\S]*?\n\}/, '').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
+    if (/als versendet (?:speicher|gespeichert)|versendet gespeichert/i.test(code)) found.push(file)
+  }
+  assert.deepEqual(found, [])
+})

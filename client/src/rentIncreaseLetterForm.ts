@@ -383,8 +383,8 @@ export function undoStep(x: Pick<RentIncrease, 'kind' | 'status' | 'fromCents' |
         question: {
           title: 'Versand ungeschehen machen?', confirmLabel: 'Ungeschehen machen', danger: true,
           message: x.kind === 'index'
-            ? `Das Schreiben ist danach wieder ein Entwurf${x.receivedOn ? `, der Zugang am ${fmtDate(x.receivedOn)} fällt weg` : ''}. ${step} ${kept} Sie können das Schreiben mit dem richtigen Zugang erneut als versendet speichern.`
-            : `Das Schreiben ist danach wieder ein Entwurf${x.receivedOn ? `, der Zugang am ${fmtDate(x.receivedOn)} und die danach gerechneten Fristen fallen weg` : ''}. Die Kaltmiete-Staffel ändert sich nicht. Sie können das Schreiben mit dem richtigen Zugang erneut als versendet speichern.`,
+            ? `Das Schreiben ist danach wieder ein Entwurf${x.receivedOn ? `, der Zugang am ${fmtDate(x.receivedOn)} fällt weg` : ''}. ${step} ${kept} Sie können das Schreiben mit dem richtigen Zugang erneut als versendet markieren.`
+            : `Das Schreiben ist danach wieder ein Entwurf${x.receivedOn ? `, der Zugang am ${fmtDate(x.receivedOn)} und die danach gerechneten Fristen fallen weg` : ''}. Die Kaltmiete-Staffel ändert sich nicht. Sie können das Schreiben mit dem richtigen Zugang erneut als versendet markieren.`,
         },
       }
     case 'agreed':

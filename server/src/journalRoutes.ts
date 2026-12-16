@@ -77,11 +77,11 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'PUT /api/uploads/:file/place': s('Beleg verschoben', 'uploads'),
   'POST /api/uploads/:file/as-document': s('Beleg als Dokument abgelegt', 'documents'),
   'POST /api/documents/:id/attach-pdf': s('PDF an einen Eintrag von Mietfuchs gelegt', 'documents'),
-  'POST /api/equipment': s('Ausstattung angelegt', 'equipment'),
+  'POST /api/equipment': s('Gerät angelegt', 'equipment'),
   'POST /api/equipment/smoke-alarms': s('Rauchwarnmelder für die Wohnungen angelegt'),
-  'PUT /api/equipment/:id': s('Ausstattung geändert', 'equipment'),
-  'POST /api/equipment/:id/renew': s('Ausstattung erneuert', 'equipment'),
-  'DELETE /api/equipment/:id': s('Ausstattung gelöscht', 'equipment'),
+  'PUT /api/equipment/:id': s('Gerät geändert', 'equipment'),
+  'POST /api/equipment/:id/renew': s('Gerät erneuert', 'equipment'),
+  'DELETE /api/equipment/:id': s('Gerät gelöscht', 'equipment'),
   // Prüfungen und eigene Termine (#801, PR 4)
   'PUT /api/equipment/:id/duties/:dutyKey': s('Prüfung eingestellt', 'equipment'),
   'POST /api/custom-reminders': s('Termin angelegt', 'custom_reminders'),
@@ -238,5 +238,18 @@ export function routeSentence(method: string, route: string, body?: unknown): Ro
 export const RENAMED_SENTENCES: Readonly<Record<string, string>> = {
   'Beleg in der Schnellerfassung ausgewertet': 'Beleg mit KI ausgewertet',
   'Beleg im Posteingang geändert': 'Objekt oder Jahr eines Belegs geändert',
+  // #991: Der Verlauf spricht die Wörter der Knöpfe („+ Gerät anlegen“, „Löschen …“, „Als versendet markieren …“)
+  'Ausstattung angelegt': 'Gerät angelegt',
+  'Ausstattung geändert': 'Gerät geändert',
+  'Ausstattung erneuert': 'Gerät erneuert',
+  'Ausstattung gelöscht': 'Gerät gelöscht',
+  'Arbeit eingetragen': 'Arbeit angelegt',
+  'Schaden erfasst': 'Schaden angelegt',
+  'Heizanlage entfernt': 'Heizanlage gelöscht',
+  'Dokument abgelegt': 'Dokument angelegt',
+  'Mieterhöhung als versendet gespeichert': 'Mieterhöhung als versendet markiert',
+  'Schreiben zur Freigabe der Kaution vermerkt': 'Schreiben zur Freigabe der Kaution als versendet markiert',
+  'Schätzung nach § 9a entfernt': 'Schätzung nach § 9a gelöscht',
+  'Gemerkten Zahler entfernt': 'Gemerkten Zahler gelöscht',
 }
 export const currentDescription = (description: string): string => RENAMED_SENTENCES[description] ?? description
