@@ -28,8 +28,8 @@ export const NAV: NavGroup[] = [
     items: [
       // Der Eingang (#802, Entwurf 2026-12-05 Abschnitte 4 und 8, vorher Seite „Belege“ mit den Ansichten Eingang und
       // Ordner): eine Ablage für jede Datei, Rechnung oder Dokument, und die Arbeitsliste. Den Ordner der Belege zeigen
-      // die Unterlagen in der Ansicht „Nach Kostenart“. Am Handy heißt er in der unteren Leiste „Erfassen“.
-      { id: 'eingang', label: 'Eingang', icon: 'inbox', short: 'Erfassen' },
+      // die Unterlagen in der Ansicht „Nach Kostenart“. Am Handy heißt er in der unteren Leiste ebenso (Bedienprüfung #991: zwei Namen für eine Seite).
+      { id: 'eingang', label: 'Eingang', icon: 'inbox' },
       { id: 'zaehler', label: 'Zähler', icon: 'meter' },
       // Mit den Reitern Positionen und Vergleich zum Vorjahr (#991, Schritt 4, vorher die Seite „Kostenvergleich“).
       { id: 'kosten', label: 'Kosten', icon: 'receipt' },

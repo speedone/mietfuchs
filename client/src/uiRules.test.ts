@@ -1446,8 +1446,13 @@ test('Hinweise zum abgeschlossenen Stand halten den Abstand der Blöcke', () => 
 // höchstens INTRO_MAX Zeichen Text (gemessen ohne Ausdrücke in `{…}` und ohne den Inhalt eines ⓘ). Was darüber hinaus
 // erklärt, steht hinter ⓘ (InfoTip), aufklappbar oder im Fenster, das der Knopf öffnet; Aufforderung und Folge bleiben offen.
 const INTRO_MAX = 140
+// Ausdrücke in Klammern bis zur dritten Ebene (`aside={<b onClick={() => { go() }}>}`); `=>` vor allem anderen, sonst
+// endete der Tag am `>` des Pfeils (Durchsicht Schritt 7, M1).
+const BRACED = String.raw`\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}`
+const TAG_BODY = String.raw`(?:=>|${BRACED}|[^<>{}])*?`
+const INTRO = new RegExp(String.raw`<Card\b${TAG_BODY}>\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?(?:<ErrorSummary\b${TAG_BODY}\/>\s*)?<p className="[^"]*\bmuted\b[^"]*"[^>]*>([\s\S]*?)<\/p>`, 'g')
 export function cardIntros(src: string): { length: number; text: string }[] {
-  return [...src.matchAll(/<Card\b(?:[^<>]|=>|\{[^{}]*\})*>\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?<p className="[^"]*\bmuted\b[^"]*"[^>]*>([\s\S]*?)<\/p>/g)].map((m) => {
+  return [...src.matchAll(INTRO)].map((m) => {
     const text = (m[1] ?? '').replace(/<InfoTip\b[\s\S]*?<\/InfoTip>/g, '').replace(/\{[^{}]*\}/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
     return { length: text.length, text }
   })
@@ -1457,6 +1462,10 @@ test('S37: die Einleitung einer Karte ist eine Zeile', () => {
   expect(cardIntros('<Card title="T">\n  <p className="muted">Kurz.</p>')).toEqual([{ length: 5, text: 'Kurz.' }])
   expect(cardIntros('<Card title="T" level={3}>\n<p className="muted no-print">Ein <Term id="x">Begriff</Term>{x} hier<InfoTip label="L">langer Text</InfoTip></p>'))
     .toEqual([{ length: 16, text: 'Ein Begriff hier' }])
+  // Durchsicht Schritt 7, M2: Fehlerliste davor, verschachtelte Klammern in den Angaben, Ausdruck im Titel
+  expect(cardIntros('<Card title="T">\n<ErrorSummary errors={errors} />\n<p className="muted">A</p>')).toHaveLength(1)
+  expect(cardIntros('<Card title="T" aside={<button onClick={() => { go() }}>x</button>}>\n<p className="muted">B</p>')).toHaveLength(1)
+  expect(cardIntros('<Card title={<>Titel {label}</>}>\n<p className="muted">C</p>')).toHaveLength(1)
   const long = files.flatMap((file) => cardIntros(sources[file] ?? '').filter((i) => i.length > INTRO_MAX).map((i) => `${file}: ${i.length} ${i.text.slice(0, 60)}`))
   expect(long).toEqual([])
 })
@@ -1464,12 +1473,15 @@ test('S37: die Einleitung einer Karte ist eine Zeile', () => {
 // S38 (#991, Konzept Abschnitt 4, „title“): Ein `title` an einem Knopf, der gesperrt sein kann, erreicht weder Tastatur
 // noch Touch; der Grund steht sichtbar daneben. Ein Knopf mit Symbol ohne Wort trägt seinen Namen als `aria-label`.
 export function titledDisabled(src: string): string[] {
-  return [...src.matchAll(/<button\b((?:[^<>]|=>|\{[^{}]*\})*?)>/g)]
+  return [...src.matchAll(new RegExp(String.raw`<button\b(${TAG_BODY})>`, 'g'))]
     .filter((m) => /\btitle=/.test(m[1] ?? '') && /\bdisabled\b/.test(m[1] ?? ''))
     .map((m) => (m[0] ?? '').replace(/\s+/g, ' ').slice(0, 120))
 }
 test('S38: kein title an einem Knopf, der gesperrt sein kann', () => {
   expect(titledDisabled('<button type="button" disabled={busy} title="Beenden">x</button>')).toHaveLength(1)
   expect(titledDisabled('<button type="button" onClick={() => go()} title="Beenden">x</button>')).toEqual([])
+  // Durchsicht Schritt 7, M1: ein Pfeil vor `title` und `disabled`
+  expect(titledDisabled('<button onClick={() => go()} disabled title="T">x</button>')).toHaveLength(1)
+  expect(titledDisabled('<button onClick={() => { if (a) go() }} disabled={busy}\n  title="T">x</button>')).toHaveLength(1)
   expect(files.flatMap((file) => titledDisabled(sources[file] ?? '').map((b) => `${file}: ${b}`))).toEqual([])
 })

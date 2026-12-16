@@ -1,6 +1,7 @@
 // Die Karte „Vorrat“ einer Heizperiode (Heizung PR 8, Entwurf 8.2, 11.4). Die Logik steht in
 // stockForm.ts; hier wird nur gezeigt und gespeichert.
 import Card from '../components/Card'
+import InfoTip from './InfoTip'
 import { useState } from 'react'
 import { api, errorText, fmtEuro } from '../api'
 import { useConfirm, useToast } from './feedback'
@@ -94,8 +95,11 @@ export default function StockCard({ view, onSaved, co2Fields = true, energy, vat
     <Card title={<Term id="fuelStock">Vorrat</Term>} level={3}>
       <ErrorSummary errors={errors} />
       <p className="muted">
-        Tragen Sie den Bestand im Tank oder Lager ein, den Anfangsbestand nur in der ersten Heizperiode; danach übernimmt Mietfuchs den
-        Endbestand der Vorperiode. Verbraucht ist Anfangsbestand plus Lieferungen minus Endbestand.
+        Tragen Sie den Bestand im Tank oder Lager ein, den Anfangsbestand nur in der ersten Heizperiode.{' '}
+        <InfoTip label="Wie rechnet Mietfuchs den Verbrauch?">
+          Ab der zweiten Heizperiode übernimmt Mietfuchs den Endbestand der Vorperiode als Anfangsbestand. Verbraucht ist
+          Anfangsbestand plus Lieferungen minus Endbestand.
+        </InfoTip>
       </p>
       {how && <p className="muted">{how}</p>}
       {view.closed && <p className="muted">Diese Heizperiode ist abgeschlossen; der Vorrat lässt sich nicht mehr ändern. Unten steht die Bestandsrechnung, wie sie abgerechnet ist.</p>}

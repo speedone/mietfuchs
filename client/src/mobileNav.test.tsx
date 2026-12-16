@@ -139,7 +139,7 @@ test('die untere Leiste markiert die aktuelle Seite mit aria-current, „Mehr“
   render(<App />)
   await screen.findByTestId('mobile-context')
   const current = () => within(bar()).getAllByRole('button').filter((b) => b.getAttribute('aria-current') === 'page').map((b) => b.textContent)
-  expect(within(bar()).getAllByRole('button').map((b) => b.lastElementChild?.textContent)).toEqual(['Cockpit', 'Erfassen', 'Zähler', 'Stammdaten', 'Mehr'])
+  expect(within(bar()).getAllByRole('button').map((b) => b.lastElementChild?.textContent)).toEqual(['Cockpit', 'Eingang', 'Zähler', 'Stammdaten', 'Mehr'])
   expect(current()).toEqual([expect.stringContaining('Cockpit')])
   fireEvent.click(within(bar()).getByRole('button', { name: 'Zähler' }))
   await waitFor(() => expect(current()).toEqual([expect.stringContaining('Zähler')]))

@@ -208,7 +208,7 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
       </Card>
 
       <AllUpcomingCard upcoming={upcoming} currentId={property?.id} onAction={(row) => void follow(row)} />
-      <ArrearsCard properties={properties} onGo={(id, name, tab, key) => void goTo(id, name, tab, key)} />
+      <ArrearsCard properties={properties} currentId={property?.id} onGo={(id, name, tab, key) => void goTo(id, name, tab, key)} />
       <InboxCard properties={properties} onGo={(id, name, tab, key) => void goTo(id, name, tab, key)} />
 
       {rows.length > 0 && rows.every((r) => r.error !== null) && (

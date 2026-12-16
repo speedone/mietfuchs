@@ -2,7 +2,7 @@
 // Ein Knopf der Seitenleiste heißt mit Zahl „Eingang, 1 offen“ (#991 Schritt 5): Ob die Zahl schon da ist, entscheidet die Zeit
 // (in der CI war sie es, lokal nicht), deshalb nehmen die Abfragen beide Namen.
 // Die Wege zum Eingang (#490, Regel 3: kein Klick mehr als vorher; seit #802 eigene Seite statt „Belege“): die Seitenleiste,
-// „Erfassen“ in der unteren Leiste am Handy, ein Sprung aus Cockpit, Leerzustand oder Anleitung. Der Faden einer Anleitung
+// „Eingang“ in der unteren Leiste am Handy, ein Sprung aus Cockpit, Leerzustand oder Anleitung. Der Faden einer Anleitung
 // steht auch im Eingang.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -85,11 +85,11 @@ test('Seitenleiste: „Eingang“ öffnet den Eingang ohne Reiter, auch nach ein
   expect(document.querySelector('[data-view="ordner"]')).toBeNull()
 })
 
-test('Handy: „Erfassen“ in der unteren Leiste öffnet den Eingang', async () => {
+test('Handy: „Eingang“ in der unteren Leiste öffnet den Eingang', async () => {
   mobile = true
   render(<App />)
   const bar = await screen.findByRole('navigation', { name: 'Schnellzugriff' })
-  fireEvent.click(within(bar).getByRole('button', { name: /Erfassen/ }))
+  fireEvent.click(within(bar).getByRole('button', { name: /^Eingang/ }))
   await screen.findByRole('heading', { level: 1, name: 'Eingang' })
   expect(document.querySelector('[data-view="eingang"]')).not.toBeNull()
 })

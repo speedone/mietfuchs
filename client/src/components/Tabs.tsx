@@ -52,6 +52,24 @@ export default function Tabs<T extends string>({ label, idPrefix, tabs, value, o
 }) {
   const refs = useRef(new Map<T, HTMLButtonElement>())
   const ids = tabs.map((t) => t.id)
+  // Rollt die Leiste (am Handy), zeigt ein auslaufender Rand, wo noch Reiter folgen (Bedienprüfung #991, tw.css `[data-more]`)
+  const listRef = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState<'start' | 'end' | 'both' | null>(null)
+  const measure = useCallback(() => {
+    const el = listRef.current
+    if (!el) return
+    const before = el.scrollLeft > 1
+    const after = el.scrollLeft + el.clientWidth < el.scrollWidth - 1
+    setMore(before && after ? 'both' : before ? 'start' : after ? 'end' : null)
+  }, [])
+  useEffect(() => {
+    measure()
+    const el = listRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [measure, tabs.length])
   const onKey = (e: KeyboardEvent) => {
     const next = nextTab(ids, value, e.key)
     if (next === null) return
@@ -62,7 +80,8 @@ export default function Tabs<T extends string>({ label, idPrefix, tabs, value, o
     el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }
   return (
-    <div role="tablist" aria-label={label} className="flex overflow-x-auto gap-1 border-b border-line mb-4 no-print" onKeyDown={onKey}>
+    <div ref={listRef} role="tablist" aria-label={label} data-more={more ?? undefined} onScroll={measure}
+      className="tab-list flex overflow-x-auto gap-1 border-b border-line mb-4 no-print" onKeyDown={onKey}>
       {tabs.map((t) => (
         <button key={t.id} ref={(el) => { if (el) refs.current.set(t.id, el); else refs.current.delete(t.id) }} type="button" role="tab"
           id={`${idPrefix}-tab-${t.id}`} aria-controls={`${idPrefix}-${t.id}`} aria-selected={value === t.id}

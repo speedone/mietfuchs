@@ -2,6 +2,7 @@
 // HeizkostenV). Je Monat der Stand, der Vergleichswert eines Durchschnittsnutzers mit Quelle und der Tag der
 // Mitteilung; das Blatt je Mieter zum Drucken. Die Logik steht in monthlyInfoForm.ts.
 import { useEffect, useState } from 'react'
+import InfoTip from './InfoTip'
 import { createPortal } from 'react-dom'
 import { api, errorText } from '../api'
 import { useToast } from './feedback'
@@ -91,9 +92,11 @@ export default function MonthlyInfoCard({ plantId, period, propertyName = '', by
     <Card title={<Term id="monthlyConsumptionInfo">Monatliche Verbrauchsinformation</Term>} level={3}>
       <ErrorSummary errors={errors} />
       <p className="muted">
-        Zähler Ihrer Mieter sind aus der Ferne ablesbar. Dann steht jedem Mieter jeden Monat seine Verbrauchsinformation zu. Mietfuchs erstellt sie aus
-        den Zählerständen genau am Monatsende; zukommen lassen müssen Sie sie selbst, als Brief oder E-Mail, und hier vermerken Sie, wann.
-        {' '}{monthlyReferenceHelp(byService)}
+        Jedem Mieter steht jeden Monat seine Verbrauchsinformation zu; zukommen lassen Sie sie selbst und vermerken hier, wann.{' '}
+        <InfoTip label="Wie entsteht die Information?">
+          Die Zähler Ihrer Mieter sind aus der Ferne ablesbar. Mietfuchs erstellt die Information aus den Zählerständen genau am
+          Monatsende; Sie geben sie als Brief oder E-Mail weiter. {monthlyReferenceHelp(byService)}
+        </InfoTip>
       </p>
       {reference && <p className="muted">{reference}</p>}
       {view.dhwTemp.here ? (

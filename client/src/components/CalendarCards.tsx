@@ -54,10 +54,10 @@ export function CalendarFileCard({ propertyId, propertyName, multipleProperties 
   return (
     <Card title="Termine im Kalender">
       <p className="muted">
-        Fristen, Prüfungen und eigene <Term id="calendarFeed">Termine</Term> der nächsten zwei Jahre als Datei für Ihr Kalenderprogramm.{' '}
+        Ihre <Term id="calendarFeed">Termine</Term> der nächsten zwei Jahre als Datei für Ihr Kalenderprogramm, Stand von heute.{' '}
         <InfoTip label="Was steht in der Datei?">
-          Jeder Eintrag aus „Demnächst fällig“ als ganztägiger Termin. Die Datei ist ein Stand von heute; laufend aktuell bleibt der
-          Kalender mit dem Abo in den Einstellungen. {CALENDAR_OVERDUE_TEXT}
+          Fristen, Prüfungen und eigene Termine aus „Demnächst fällig“, je als ganztägiger Termin. Laufend aktuell bleibt der Kalender
+          mit dem Abo in den Einstellungen. {CALENDAR_OVERDUE_TEXT}
         </InfoTip>
       </p>
       {multipleProperties && (

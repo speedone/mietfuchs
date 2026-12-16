@@ -1,6 +1,7 @@
 // Die Karte „Messdienstabrechnung auslesen“ der Seite Heizkosten (Heizung PR 20, #103): Beleg wählen, KI
 // lesen lassen, Ergebnis prüfen und übernehmen. Gespeichert wird erst in der Prüfansicht.
 import Card from '../components/Card'
+import InfoTip from './InfoTip'
 import { useEffect, useRef, useState } from 'react'
 import { useOpenForm, useOptionalProperty, withProperty } from '../property'
 import { errorText } from '../api'
@@ -111,9 +112,11 @@ export default function ServiceImportCard({ plant, view, object, tenancies, unit
     <Card title="Messdienstabrechnung auslesen" level={3}>
       <ErrorSummary errors={errors} />
       <p className="muted">
-        Laden Sie die Heiz- und Warmwasserkostenabrechnung Ihres Messdienstes hoch. Mietfuchs liest Nutzerbeträge, Summen, CO₂-Angaben und
-        die Ermittlung des Warmwassers und schlägt sie vor; die Werte werden erst gespeichert, wenn Sie übernehmen. Bei gescannten Abrechnungen liest
-        Mietfuchs höchstens die ersten vier Seiten. Der Beleg liegt im Eingang, bis Sie die Positionen anlegen.
+        Laden Sie die Heiz- und Warmwasserkostenabrechnung Ihres Messdienstes hoch; gespeichert wird erst, was Sie übernehmen.{' '}
+        <InfoTip label="Was liest Mietfuchs?">
+          Nutzerbeträge, Summen, CO₂-Angaben und die Ermittlung des Warmwassers, als Vorschlag. Bei gescannten Abrechnungen liest
+          Mietfuchs höchstens die ersten vier Seiten. Der Beleg liegt im Eingang, bis Sie die Positionen anlegen.
+        </InfoTip>
       </p>
       {!busy && (
         <label className="field">

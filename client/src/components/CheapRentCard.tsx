@@ -3,6 +3,7 @@
 // Gespeichert wird die ganze Staffel der Wohnung über `PUT /api/units/:id` (`localRents`); gerechnet wird auf dem
 // Server (server/src/cheapRent.ts). Logik ohne DOM in cheapRent.ts.
 import { useCallback, useEffect, useState } from 'react'
+import InfoTip from './InfoTip'
 import { api, errorText, fmtEuro } from '../api'
 import { withProperty } from '../property'
 import { buildDirectCharges, buildLocalRents, directChargeLine, directChargeToForm, emptyDirectChargeForm, emptyLocalRentForm, localRentLine, localRentToForm, rentedUnits, verdictText, withoutDirectCharge, withoutLocalRent, type DirectChargeField, type DirectChargeForm, type LocalRentField, type LocalRentForm } from '../cheapRent'
@@ -127,10 +128,12 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
       )}>
       <ErrorSummary errors={loadErrors} />
       <p className="muted">
-        Vermieten Sie eine Wohnung günstiger als üblich, etwa an Angehörige, tragen Sie hier die ortsübliche Warmmiete ein. Die
-        Steuerübersicht vergleicht damit die vereinbarte Kaltmiete und die gezahlten Umlagen (§ 21 Abs. 2 EStG). Ohne Eintrag prüft
-        Mietfuchs nichts. Das gilt auch für eine vermietete Wohnung außerhalb der Abrechnungseinheit; maßgeblich ist, ob sie im Jahr
-        vermietet ist.
+        Vermieten Sie eine Wohnung günstiger als üblich, etwa an Angehörige, tragen Sie hier die ortsübliche Warmmiete ein.{' '}
+        <InfoTip label="Was prüft Mietfuchs damit?">
+          Die Steuerübersicht vergleicht damit die vereinbarte Kaltmiete und die gezahlten Umlagen (§ 21 Abs. 2 EStG). Ohne Eintrag
+          prüft Mietfuchs nichts. Das gilt auch für eine vermietete Wohnung außerhalb der Abrechnungseinheit; maßgeblich ist, ob sie
+          im Jahr vermietet ist.
+        </InfoTip>
       </p>
       {report && law === null && (
         <p className="muted">{`Für ${year} führt Mietfuchs die Grenzen von § 21 Abs. 2 EStG nicht; die Quote wird erst ab ${FIRST_YEAR} gerechnet.`}</p>

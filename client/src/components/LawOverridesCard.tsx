@@ -2,6 +2,7 @@
 // 4.5). Zugeklappt, denn eintragen muss hier niemand etwas: Mietfuchs braucht die Werte nur für die
 // Prüfung der CO₂-Angaben auf Rechnungen, und das nächste Update bringt den amtlichen Wert ohnehin.
 import { useEffect, useState } from 'react'
+import InfoTip from './InfoTip'
 import { api, errorText } from '../api'
 import { draftOf, earlyHint, fieldLabel, overrideBody, statusText, type OverrideDraft } from '../lawOverrideForm'
 import { useToast } from './feedback'
@@ -48,9 +49,11 @@ export default function LawOverridesCard() {
     <Card title="Rechtswerte, die noch nicht veröffentlicht sind">
       <ErrorSummary errors={errors} />
       <p className="muted">
-        Einige Werte veröffentlicht das Umweltbundesamt erst kurz vor oder nach Jahresbeginn, etwa den CO₂-Preis des neuen Jahres.
-        Mietfuchs braucht sie nur, um die CO₂-Angaben Ihrer Rechnungen zu prüfen; keine Zahl Ihrer Abrechnung hängt daran.
-        Sie müssen hier nichts eintragen. Bringt ein Update den amtlichen Wert, gilt dieser.
+        Sie müssen hier nichts eintragen: Die Werte dienen nur der Prüfung der CO₂-Angaben, keine Zahl Ihrer Abrechnung hängt daran.{' '}
+        <InfoTip label="Wozu dient die Karte?">
+          Einige Werte veröffentlicht das Umweltbundesamt erst kurz vor oder nach Jahresbeginn, etwa den CO₂-Preis des neuen Jahres.
+          Bringt ein Update den amtlichen Wert, gilt dieser.
+        </InfoTip>
       </p>
       <details className="extra-details" open={entered > 0}>
         <summary>{entered > 0 ? `Ihre Einträge (${entered}) und offene Werte` : 'Offene Werte selbst eintragen'}</summary>

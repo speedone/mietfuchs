@@ -8,7 +8,7 @@ import NavIcon from './NavIcon'
 // - ein angehefteter Kopf mit ☰, dem Seitentitel, darunter „Objekt · Zeitraum“, und ⇅,
 // - ein Menüblatt als `<dialog>` mit `showModal()`, das von links kommt und genau das zeigt, was am
 //   Rechner die Seitenleiste zeigt (App.tsx reicht denselben Inhalt herein, keine zweite Liste),
-// - eine untere Leiste mit Cockpit, Erfassen, Zähler, Stammdaten und „Mehr“ (BOTTOM_TABS in nav.ts).
+// - eine untere Leiste mit Cockpit, Eingang, Zähler, Stammdaten und „Mehr“ (BOTTOM_TABS in nav.ts).
 //
 // ⇅ öffnet dasselbe Blatt, mit dem Fokus auf der Auswahl von Objekt bzw. Zeitraum: ein Ort für die
 // Wahl, wie am Rechner (M13), und nicht ein zweites, kleines Blatt mit eigenen Regeln.
