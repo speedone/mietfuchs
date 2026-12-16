@@ -66,6 +66,8 @@ export type BelegeView = 'eingang' | 'ordner'
 export const PAGE_VIEWS = {
   wartung: { anstehend: 'Anstehend', geraete: 'Geräte', erledigt: 'Erledigt & Schäden' },
   unterlagen: { ordner: 'Nach Kostenart' },
+  // Die Stammdaten in Reitern (#991, Schritt 3)
+  stammdaten: { objekt: 'Objekt', wohnungen: 'Wohnungen', mietverhaeltnisse: 'Mietverhältnisse', heizung: 'Heizung' },
   // Die Einstellungen in Reitern (#991, Schritt 2); der Verlauf (#318) ist seitdem einer davon, kein Eintrag der Navigation.
   einstellungen: {
     briefe: 'Vermieter & Briefe', ki: 'KI-Belegauswertung', daten: 'Daten & Sicherung', verlauf: 'Verlauf',

@@ -28,6 +28,8 @@ let failPropertyList: boolean
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
 beforeEach(() => {
+  // #991 Schritt 3: „Weitere Objekte“ steht im Reiter „Objekt“
+  sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'objekt')
   properties = [objekt('objekt-1', 'Haus A')]
   units = { 'objekt-1': [{ id: 'u-a', propertyId: 'objekt-1', name: 'Dachgeschoss links', areaM2: 60, participates: true }] }
   sent = []
@@ -189,6 +191,7 @@ test('anlegen → Wechsel, Hinweis nennt das vorige Objekt, „Zurück zu …“
   await waitFor(() => expect((screen.getByLabelText('Objekt wählen') as HTMLSelectElement).value).toBe('objekt-1'))
   await waitFor(() => expect(screen.queryByRole('region', { name: /Neues Objekt/ })).toBeNull())
   fireEvent.click(screen.getByRole('button', { name: /Stammdaten/ }))
+  fireEvent.click(await screen.findByRole('tab', { name: /^Wohnungen/ }))
   expect((await screen.findAllByText('Dachgeschoss links')).length).toBeGreaterThan(0)
 })
 

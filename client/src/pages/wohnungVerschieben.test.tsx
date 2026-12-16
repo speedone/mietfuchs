@@ -22,6 +22,8 @@ let refusal: string | null = null
 let sent: { url: string; method: string; body: Record<string, unknown> }[] = []
 
 beforeEach(() => {
+  // #991 Schritt 3: die Wohnungen stehen im Reiter „Wohnungen“
+  sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'wohnungen')
   properties = TWO
   refusal = null
   sent = []

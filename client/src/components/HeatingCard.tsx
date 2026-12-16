@@ -8,6 +8,7 @@ import Drawer from './Drawer'
 import { CardHeader } from './Card'
 import { useSaving } from '../useSaving'
 import Term from './Term'
+import InfoTip from './InfoTip'
 import Field from './Field'
 import { perUnitContractQuestion } from '../../../shared/heatingUnitWords.ts'
 import HeatingPeriodSection from './HeatingPeriodSection'
@@ -32,6 +33,10 @@ import {
   selfSupplyItemsNote, replacedHeatsAgain, replacedAlsoRemove, selfSupplyPartial, ownHeatingNote, someUnitUnlet, energyOptions, heatingUnitWords, settlementBackOffer, settlementBackNote, SETTLEMENT_BACK_TITLE,
 } from '../heatingForm'
 import { ErrorSummary, useFormError } from './ErrorSummary'
+
+// Ohne Heizanlage (#991 Schritt 3): eine Zeile vor dem Knopf, der Rest hinter ⓘ.
+const HEATING_EMPTY_LINE = 'Noch keine Heizung eingerichtet. Die Angabe ist freiwillig.'
+const HEATING_EMPTY_MORE = 'Bekommen Sie eine Heizkostenabrechnung von einem Messdienst, rechnen Sie die Heizkosten selbst ab oder zahlen Ihre Mieter eine eigene Heizkostenvorauszahlung? Dann richten Sie hier die Heizung ein: Erst damit gibt es die Seite „Heizkosten“ mit der Aufteilung der CO₂-Kosten und die getrennte Vorauszahlung. Sonst sagt die Abrechnung nur, ob Mieter wegen nicht fernablesbarer Geräte kürzen dürfen.'
 
 // Die Karte „Heizung“ in den Stammdaten (Heizung PR 4, Entwurf 11.2). Ohne Anlage ein Satz und der
 // Knopf „Heizung einrichten“; nichts davon ist Pflicht, und an keiner Zahl ändert sich etwas (11.1).
@@ -478,11 +483,10 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
       )}
       {plants.length === 0 && units.length > 0 && !ownHeating && (
         <>
-          <p className="muted">
-            Bekommen Sie eine Heizkostenabrechnung von einem Messdienst, rechnen Sie die Heizkosten selbst ab oder zahlen
-            Ihre Mieter eine eigene Heizkostenvorauszahlung? Dann richten Sie hier die Heizung ein: Erst damit gibt es die
-            Seite „Heizkosten“ mit der Aufteilung der CO₂-Kosten und die getrennte Vorauszahlung. Sonst ist die Angabe
-            freiwillig; die Abrechnung sagt dann nur, ob Mieter wegen nicht fernablesbarer Geräte kürzen dürfen.
+          {/* #991 Schritt 3: eine Zeile und der Knopf; was die Angabe bringt, steht hinter ⓘ */}
+          <p className="muted flex flex-wrap items-center gap-1">
+            {HEATING_EMPTY_LINE}
+            <InfoTip label="Was bringt die Angabe zur Heizung?">{HEATING_EMPTY_MORE}</InfoTip>
           </p>
           <button className="btn secondary" data-jump-focus="" onClick={openNew}>Heizung einrichten</button>
         </>

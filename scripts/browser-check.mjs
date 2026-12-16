@@ -895,6 +895,8 @@ const focusedText = (page) => page.evaluate(() => {
 // Fenster offen, Esc und „Verwerfen“ schließen es, der Fokus geht an den Auslöser zurück.
 async function probeDrawer(page, view, snap) {
   await go(page, view, 'Stammdaten')
+  // #991: die Wohnungen stehen im Reiter „Wohnungen“, die Seite merkt den Reiter je Sitzung
+  await page.getByRole('tab', { name: /^Wohnungen/ }).click()
   const opener = page.getByRole('button', { name: '+ Wohnung anlegen' })
   await opener.click()
   const drawer = page.getByRole('dialog', { name: 'Neue Wohnung' })
@@ -933,6 +935,7 @@ async function discardDrawer(page, drawer) {
 // „März 2025“; das Raster öffnet mit dem Fokus auf März, → und Enter wählen April, Esc schließt nur das Raster.
 async function probeMonth(page, view, snap) {
   await go(page, view, 'Stammdaten')
+  await page.getByRole('tab', { name: /^Mietverhältnisse/ }).click()
   await page.getByRole('button', { name: '+ Mietverhältnis anlegen' }).click()
   const drawer = page.getByRole('dialog', { name: 'Neues Mietverhältnis' })
   await drawer.waitFor({ state: 'visible' })

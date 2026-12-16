@@ -6,6 +6,7 @@ import { usageAt } from '../../shared/unitUsage.ts'
 import { garageLike, isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
 import { overlapsOf } from '../../shared/tenancyOverlap.ts'
 import { andList } from '../../shared/wording.ts'
+import { compareText } from '../../shared/apportion.ts'
 import type { Problem } from './formProblems'
 import { DELETE_UNDO } from './unitForm'
 import { ANY_UNIT_WORD, FLAT_WORD, UNIT_WORDS, accusative, dative, its, located, nominative, type UnitWord } from './unitWord'
@@ -591,3 +592,41 @@ export function parkingKindLeft(units: readonly (Pick<Unit, 'id'> & KindUnit)[],
     return days.some((d) => kindAt(u, d, u.parentUnitId ? source : undefined) !== 'stellplatz')
   })
 }
+
+// #991 Schritt 3: In der Tabelle der Mietverhältnisse steht je Staffel der Wert von heute (bei einem beendeten der am
+// Auszug) und nur die nächste Änderung; die ganze Staffel steht im Fenster „Mietverhältnis bearbeiten“.
+export function scheduleDay(t: { end: string | null }, today: string): string {
+  return t.end !== null && t.end < today ? t.end : today
+}
+export function scheduleNow<T extends { from: string }>(rows: readonly T[], day: string): { current: T | null; next: T | null } {
+  const sorted = [...rows].sort((a, b) => compareText(a.from, b.from))
+  let current: T | null = null
+  for (const r of sorted) if (r.from <= day) current = r
+  return { current, next: sorted.find((r) => r.from > day) ?? null }
+}
+// „650,00 € → 680,00 € ab 03/2027“; ohne heutigen Wert „600,00 € ab 01/2025“, ohne Staffel `null`. `at`: Kaltmiete,
+// Vorauszahlung und Pauschale gelten ab einem Monat, die Personenzahl ab einem Tag. `until`: das Ende des
+// Mietverhältnisses; eine Stufe danach gilt nie und steht nicht da (Durchsicht).
+export function scheduleText<T extends { from: string }>(rows: readonly T[], day: string, value: (row: T) => string, at: 'month' | 'day', until: string | null = null): string | null {
+  const found = scheduleNow(rows, day)
+  const current = found.current
+  const next = found.next !== null && until !== null && found.next.from > until ? null : found.next
+  const from = (row: T) => (at === 'month' ? `${row.from.slice(5, 7)}/${row.from.slice(0, 4)}` : fmtDate(row.from))
+  if (current === null) return next === null ? null : `${value(next)} ab ${from(next)}`
+  return next === null ? value(current) : `${value(current)} → ${value(next)} ab ${from(next)}`
+}
+// Die Spalte „Vorauszahlung je Monat“ mit dem heutigen Wert je Staffel (#991 Schritt 3; vorher `prepaymentColumn` mit
+// jeder Stufe). Die Pauschale steht dabei wie dort (N15 aus #341).
+export function prepaymentNow(t: Pick<Tenancy, 'prepayments' | 'heatingPrepayments' | 'flatRates'>, day: string, until: string | null = null): { label: string | null; amount: string }[] {
+  const euro = (r: { monthlyCents: number }) => fmtEuro(r.monthlyCents)
+  return [
+    { label: null, amount: scheduleText(t.prepayments, day, euro, 'month', until) },
+    { label: '+ Heizung:', amount: scheduleText(t.heatingPrepayments ?? [], day, euro, 'month', until) },
+    { label: 'Pauschale:', amount: scheduleText(t.flatRates ?? [], day, euro, 'month', until) },
+  ].flatMap((l) => (l.amount === null ? [] : [{ label: l.label, amount: l.amount }]))
+}
+// #991 Schritt 3: Warnung beim Tun statt eines Dauersatzes über der Tabelle. Ändert sich im Formular der Name eines
+// gespeicherten Mietverhältnisses, steht der Satz mit dem Weg „Mieterwechsel stattdessen“; Speichern bleibt möglich
+// (eine Heirat oder ein Tippfehler ändern den Namen ebenso).
+export const NAME_CHANGE_WARNING = 'Ist eine andere Person eingezogen? Dann ist es ein Mieterwechsel: Mit einem neuen Namen hier stünde der neue Mieter auch in den Jahren des bisherigen. Ändern Sie den Namen nur, wenn derselbe Mieter jetzt anders heißt.'
+export const nameChanged = (saved: string | undefined, typed: string): boolean => saved !== undefined && typed.trim() !== '' && typed.trim() !== saved.trim()

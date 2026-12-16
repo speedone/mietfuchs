@@ -88,6 +88,7 @@ const close = async () => {
 const field = (label: RegExp) => within(dialog()).getByLabelText(label) as HTMLInputElement
 
 test('Wohnung: Ablehnung nennt, was sich geändert hat; schließen, öffnen, speichern geht durch', async () => {
+  sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'wohnungen')
   shell(<StammdatenInApp />)
   fireEvent.click(await screen.findByRole('button', { name: /Wohnung bearbeiten/i }))
   fireEvent.change(await screen.findByLabelText(/^Name/i), { target: { value: 'Erdgeschoss' } })
@@ -109,6 +110,7 @@ test('Wohnung: Ablehnung nennt, was sich geändert hat; schließen, öffnen, spe
 })
 
 test('Wohnung: Ein anderer Weg im selben Tab hat gespeichert, die Liste ist alt; das Formular holt den Stand beim Öffnen', async () => {
+  sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'wohnungen')
   shell(<StammdatenInApp />)
   await screen.findByRole('button', { name: /Wohnung bearbeiten/i })
   // Etwa „Ortsübliche Miete“ auf der Seite Steuer: schreibt an der Wohnung, die Liste der App lädt nicht neu.
@@ -209,6 +211,7 @@ const openProperty = async () => {
 }
 
 test('Objekt: Ablehnung nennt, was sich geändert hat; schließen, öffnen, speichern geht durch', async () => {
+  sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'objekt')
   shell(<StammdatenInApp />)
   await openProperty()
   fireEvent.change(field(/^Bezeichnung/i), { target: { value: 'Haus am See' } })
@@ -227,6 +230,7 @@ test('Objekt: Ablehnung nennt, was sich geändert hat; schließen, öffnen, spei
 })
 
 test('Objekt: Ein anderer Weg im selben Tab hat gespeichert (Anschreiben „mitdrucken“); das Formular holt den Stand beim Öffnen', async () => {
+  sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'objekt')
   shell(<StammdatenInApp />)
   await screen.findByRole('button', { name: 'Bearbeiten (Objekt)' })
   elsewhere('/api/properties', { printLetter: false, address: 'Hauptstraße 1' })

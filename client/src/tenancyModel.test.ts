@@ -2,8 +2,9 @@
 import { describe, expect, test } from 'vitest'
 import { DELETE_UNDO } from './unitForm'
 import { parseMonthText } from './monthText'
-import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, unitKindAtStart, parkingKindLeft, buildPersonHistory, buildSchedule, costModelBadge, costModelBody, defaultTenancyUnitId, notSettledText, overlapQuestion, parsePersons, partialMonthNote, prepaymentColumn, scheduleField, scheduleMonthText, showsFlatRates, startsSchedule, EMPTY_RENT_DUE, legalRentDue, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, tenancyCostLinks, documentsOnDelete, tenancyDeleteMessage, tenancyRequired, personsRequired } from './tenancyModel'
+import { COST_MODEL_LABELS, HEATING_MODEL_LABELS, SELF_SUPPLY_TENANCY_HINT, depositLimitHint, unitKindAtStart, parkingKindLeft, buildPersonHistory, buildSchedule, costModelBadge, costModelBody, defaultTenancyUnitId, notSettledText, overlapQuestion, parsePersons, partialMonthNote, prepaymentColumn, scheduleField, scheduleMonthText, showsFlatRates, startsSchedule, EMPTY_RENT_DUE, legalRentDue, rentDueBody, rentDueFormOf, rentDueHint, rentDueOptions, rentDueProblems, tenancyCostLinks, documentsOnDelete, tenancyDeleteMessage, tenancyRequired, personsRequired, scheduleNow, scheduleText, scheduleDay, prepaymentNow } from './tenancyModel'
 import type { Tenancy, Unit } from './types'
+import { fmtEuro } from './api'
 
 test('die Staffel der Pauschale erscheint nur bei einer Pauschale', () => {
   expect(showsFlatRates('flatRate', 'settlement')).toBe(true)
@@ -541,4 +542,51 @@ test('#890 Art weg vom Stellplatz während einer Stufe parking', () => {
   expect(parkingKindLeft(unit([{ from: '2026-09-15', kind: 'wohnung' }]), 'g', [parking, ended], '2026-01-01', '2026-12-13')).toBe(false)
   // Ohne Stufe parking nichts.
   expect(parkingKindLeft(unit([{ from: '2026-09-15', kind: 'wohnung' }]), 'g', [{ ...parking, treatment: 'opted' }], '2026-01-01', '2026-12-13')).toBe(false)
+})
+
+// #991 Schritt 3: Die Tabelle der Mietverhältnisse zeigt den heutigen Wert; eine kommende Änderung bleibt sichtbar,
+// die ganze Staffel steht im Fenster. Ein beendetes Mietverhältnis zeigt den Wert am Auszug.
+test('Staffel in der Tabelle: heutiger Wert, die nächste Änderung mit Pfeil', () => {
+  // Gespeichert wird der Monat (`'JJJJ-MM'`, shared/types.ts), verglichen mit dem Tag
+  const rents = [{ from: '2025-01', monthlyCents: 60000 }, { from: '2026-03', monthlyCents: 65000 }, { from: '2027-03', monthlyCents: 68000 }, { from: '2028-03', monthlyCents: 70000 }]
+  expect(scheduleNow(rents, '2026-12-16')).toEqual({ current: rents[1], next: rents[2] })
+  expect(scheduleNow(rents, '2030-01-01')).toEqual({ current: rents[3], next: null })
+  expect(scheduleNow(rents, '2024-06-01')).toEqual({ current: null, next: rents[0] })
+  expect(scheduleNow([], '2026-12-16')).toEqual({ current: null, next: null })
+  expect(scheduleNow([rents[2]!, rents[0]!], '2026-12-16')).toEqual({ current: rents[0], next: rents[2] })
+  const euro = (r: { monthlyCents: number }) => fmtEuro(r.monthlyCents)
+  expect(scheduleText(rents, '2026-12-16', euro, 'month')).toBe(`${fmtEuro(65000)} → ${fmtEuro(68000)} ab 03/2027`)
+  expect(scheduleText(rents, '2030-01-01', euro, 'month')).toBe(fmtEuro(70000))
+  expect(scheduleText(rents, '2024-06-01', euro, 'month')).toBe(`${fmtEuro(60000)} ab 01/2025`)
+  expect(scheduleText([], '2026-12-16', euro, 'month')).toBeNull()
+  // Die Stufe des laufenden Monats gilt schon am Ersten (wie `rateAtMonth`)
+  expect(scheduleText(rents, '2027-03-01', euro, 'month')).toBe(`${fmtEuro(68000)} → ${fmtEuro(70000)} ab 03/2028`)
+  expect(scheduleText(rents, '2027-02-28', euro, 'month')).toBe(`${fmtEuro(65000)} → ${fmtEuro(68000)} ab 03/2027`)
+  // Durchsicht: Eine Stufe nach dem Auszug gilt nie und steht nicht da; eine im Monat des Auszugs schon
+  expect(scheduleText(rents, '2026-12-16', euro, 'month', '2027-02-28')).toBe(fmtEuro(65000))
+  expect(scheduleText(rents, '2026-12-16', euro, 'month', '2027-03-15')).toBe(`${fmtEuro(65000)} → ${fmtEuro(68000)} ab 03/2027`)
+  const persons = [{ from: '2025-01-01', persons: 2 }, { from: '2027-02-15', persons: 3 }]
+  expect(scheduleText(persons, '2026-12-16', (p) => String(p.persons), 'day')).toBe('2 → 3 ab 15.02.2027')
+})
+
+test('Stand der Tabelle: heute, bei einem beendeten Mietverhältnis der Auszug', () => {
+  expect(scheduleDay({ end: null }, '2026-12-16')).toBe('2026-12-16')
+  expect(scheduleDay({ end: '2027-05-31' }, '2026-12-16')).toBe('2026-12-16')
+  expect(scheduleDay({ end: '2025-05-31' }, '2026-12-16')).toBe('2025-05-31')
+})
+
+test('Vorauszahlung in der Tabelle: je Staffel der heutige Wert, Heizung und Pauschale mit ihrer Beschriftung', () => {
+  const t = {
+    prepayments: [{ from: '2025-01', monthlyCents: 15000 }, { from: '2027-01', monthlyCents: 17000 }],
+    heatingPrepayments: [{ from: '2025-01', monthlyCents: 9000 }],
+    flatRates: [{ from: '2025-01', monthlyCents: 2000 }],
+  }
+  expect(prepaymentNow(t, '2026-12-16')).toEqual([
+    { label: null, amount: `${fmtEuro(15000)} → ${fmtEuro(17000)} ab 01/2027` },
+    { label: '+ Heizung:', amount: fmtEuro(9000) },
+    { label: 'Pauschale:', amount: fmtEuro(2000) },
+  ])
+  expect(prepaymentNow({ prepayments: [] }, '2026-12-16')).toEqual([])
+  // Auszug vor der nächsten Stufe: nur der Wert bis dahin
+  expect(prepaymentNow(t, '2026-12-16', '2026-12-31')[0]).toEqual({ label: null, amount: fmtEuro(15000) })
 })

@@ -9,7 +9,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
 
 ## Die Bereiche
 
-1. **Stammdaten**: Objekte (ab dem zweiten erscheint ein Umschalter), je Objekt alle
+1. **Stammdaten** in vier Reitern (Objekt, Wohnungen, Mietverhältnisse, Heizung): Objekte (ab dem zweiten erscheint ein Umschalter), je Objekt alle
    Wohnungen (auch die selbstgenutzte; sie zählt in die Verteilbasis und ihr Anteil bleibt beim
    Vermieter) und die Mietverhältnisse. Eine Garage oder ein Stellplatz mit eigenem Vertrag bekommt 0 m² und wird an
    0 Personen vermietet. Mietet der Mieter der Wohnung den Stellplatz im selben Vertrag, steht er am Mietverhältnis
@@ -17,7 +17,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Staffel. Der eigene Posten steht im Mietkonto im Soll, in der Steuer bei der Miete ohne Umlagen und nie in der
    Nebenkostenabrechnung; eine Mieterhöhung der Wohnung lässt ihn unverändert, zählt aber seine Erhöhungen bei
    Wartefrist und Kappungsgrenze mit (Wohnung und Stellplatz sind ein Mietverhältnis, BGH VIII ZR 249/23). Unter den
-   Wohnungen zeigt **„Belegung ansehen“** (bei mehreren Objekten auch „Belegung aller Objekte ansehen“), welche Einheiten
+   Wohnungen zeigt **„Belegung ansehen“** (bei mehreren Objekten wählst du im Fenster auch „Alle Objekte“), welche Einheiten
    heute frei oder vermietet sind und seit oder ab wann, mit Filter nach Art und „Nur freie Einheiten“, und je Einheit
    aufklappbar alle Mieter mit Zeitraum und Kaltmiete. Daneben öffnet **„Müllmeldung …“** die Liste, die viele Gemeinden
    für die Abfallgebühr verlangen: je Wohnung und Monat eines Jahres die Personen, Summe je Eingang und für das Objekt,
@@ -83,7 +83,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Ab dem zweiten Objekt wählst du im **Cockpit** im Feld „Objekt“ zwischen dem gewählten und allen
    Objekten: je Objekt Zeitraum, Stand der Abrechnung, offene Punkte und nächste Frist, darunter
    „Demnächst fällig“ über alle Objekte. Wer ein Objekt hat, sieht davon nichts.
-   Ein verkauftes, übertragenes oder selbst bezogenes Objekt nimmst du in der Karte „Objekt“ mit „Archivieren …“ aus
+   Ein verkauftes, übertragenes oder selbst bezogenes Objekt nimmst du in der Karte „Objekt“ unter „Mehr“ mit „Archivieren …“ aus
    dem Alltag: Das Fenster nennt vorher, was bis zum Übergang von Nutzen und Lasten offen ist (Abrechnungen mit Frist,
    Kaution, offene Posten, laufende Mietverhältnisse ohne Ende). Danach fehlt das Objekt in den Auswahllisten (außer mit
    „Archivierte anzeigen“), Erinnerungen nach dem Übergang entfallen, und keine Zahl ändert sich; „Wiederherstellen“

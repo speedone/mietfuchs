@@ -316,6 +316,7 @@ test('Stammdaten: der Sprung zur Karte geschieht nur einmal, ein neues Zeichnen 
 })
 
 test('ohne Ziel: Stammdaten, Einstellungen und Abrechnung heben nichts hervor und nehmen keinen Fokus', async () => {
+  sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'wohnungen')
   stammdaten(null as unknown as JumpTarget)
   await screen.findByRole('heading', { name: 'Wohnungen' }, SLOW)
   await new Promise((r) => setTimeout(r, 100))

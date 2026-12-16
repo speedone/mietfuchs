@@ -87,6 +87,7 @@ const go = async (name: RegExp) => fireEvent.click(within(await sidebar()).getBy
 test('Heizung einrichten: „Heizkosten“ steht sofort in der Navigation, und die Mitteilung nennt die Seite', async () => {
   render(<App />)
   await go(/Stammdaten/)
+  fireEvent.click(await screen.findByRole('tab', { name: /^Heizung/ }, SLOW))
   fireEvent.click(await screen.findByRole('button', { name: 'Heizung einrichten' }, SLOW))
   fireEvent.change(await screen.findByLabelText(/Womit wird geheizt/, undefined, SLOW), { target: { value: 'gas' } })
   fireEvent.change(screen.getByLabelText(/Wer erstellt Ihre Heizkostenabrechnung/), { target: { value: 'service' } })
@@ -120,5 +121,6 @@ test('Verlauf: nach „Rückgängig“ zeigen die Stammdaten die wiederhergestel
   fireEvent.click(within(await screen.findByRole('alertdialog', undefined, SLOW)).getByRole('button', { name: 'Rückgängig machen' }))
   await screen.findByText(/Rückgängig gemacht/, undefined, SLOW)
   await go(/Stammdaten/)
+  fireEvent.click(await screen.findByRole('tab', { name: /^Wohnungen/ }, SLOW))
   expect(await screen.findAllByText('Obergeschoss rechts', undefined, SLOW)).not.toHaveLength(0)
 })

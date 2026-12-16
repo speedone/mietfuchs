@@ -109,7 +109,7 @@ test('eine Kachel öffnet die Anleitung als eigene Ansicht mit Pfad und allen Ab
   const items = within(steps).getAllByRole('listitem')
   expect(items).toHaveLength(GUIDES.granny.steps.length)
   expect(items[0]?.textContent).toMatch(/^1/)
-  expect(within(items[0]!).getByRole('button', { name: 'Zu Stammdaten →' })).toBeTruthy()
+  expect(within(items[0]!).getByRole('button', { name: 'Zu Stammdaten · Objekt →' })).toBeTruthy()
   expect(within(items[6]!).getByRole('button', { name: `Zu ${pageLabel('steuer')} →` })).toBeTruthy()
   // Beispiel, Hinweise mit Rechtsgrundlage als Marke, Lücke mit Issue
   expect(within(guide).getByRole('heading', { name: 'Beispiel' }).parentElement?.textContent).toContain(GUIDES.granny.example)

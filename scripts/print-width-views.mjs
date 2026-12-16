@@ -145,6 +145,12 @@ async function navigate(page, label) {
   await page.waitForLoadState('networkidle')
 }
 
+// Ein Reiter einer Seite (#991): Die Stammdaten merken den Reiter je Sitzung, deshalb wählt jeder Fall seinen.
+async function openTab(page, label) {
+  const tab = await shown(page.getByRole('tab', { name: new RegExp(`^${label}`) }), `Reiter „${label}“`)
+  await tab.click()
+}
+
 /**
  * Ein Knopf nach seinem Text, innerhalb von `scope`.
  * @param {Page | import('playwright').Locator} scope
@@ -306,6 +312,7 @@ export const PRINT_VIEWS = [
     async open(page, ids) {
       await chooseProperty(page, ids.haus, 'Lindenweg 12')
       await navigate(page, 'Stammdaten')
+      await openTab(page, 'Mietverhältnisse')
       const former = await shown(page.locator('details', { has: page.locator('summary', { hasText: 'Frühere Mietverhältnisse' }) }), 'Abschnitt „Frühere Mietverhältnisse“')
       if (!(await former.evaluate((d) => /** @type {any} */ (d).open))) await former.locator('summary').first().click()
       const row = await shown(former.locator('tr', { hasText: 'Jonas Hartmann' }), 'Zeile „Jonas Hartmann“')
@@ -338,6 +345,7 @@ export const PRINT_VIEWS = [
     async open(page, ids) {
       await chooseProperty(page, ids.freigabe, 'Freigabeweg 9')
       await navigate(page, 'Stammdaten')
+      await openTab(page, 'Mietverhältnisse')
       const former = await shown(page.locator('details', { has: page.locator('summary', { hasText: 'Frühere Mietverhältnisse' }) }), 'Abschnitt „Frühere Mietverhältnisse“')
       if (!(await former.evaluate((d) => /** @type {any} */ (d).open))) await former.locator('summary').first().click()
       const row = await shown(former.locator('tr', { hasText: 'Sabine Sparbuch' }), 'Zeile „Sabine Sparbuch“')
@@ -445,6 +453,7 @@ export const PRINT_VIEWS = [
     async open(page, ids) {
       await chooseProperty(page, ids.haus, 'Lindenweg 12')
       await navigate(page, 'Stammdaten')
+      await openTab(page, 'Mietverhältnisse')
       const row = await shown(page.locator('tr', { hasText: 'Familie Yilmaz' }), 'Zeile „Familie Yilmaz“')
       await menuAction(page, row, /^Mieterhöhung$/, 'Eintrag „Mieterhöhung“')
       const win = await shown(page.locator('dialog[open].drawer'), 'Fenster „Mieterhöhung“')
@@ -618,6 +627,7 @@ export const PRINT_VIEWS = [
     async open(page, ids) {
       await chooseProperty(page, ids.muell, 'Müllweg 3')
       await navigate(page, 'Stammdaten')
+      await openTab(page, 'Wohnungen')
       await clickButton(page, 'Müllmeldung …', 'Knopf „Müllmeldung …“')
       const sheet = await drawer(page, 'Müllmeldung')
       await shown(sheet.locator('table'), 'Tabelle im Fenster „Müllmeldung“')

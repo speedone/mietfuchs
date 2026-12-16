@@ -8,6 +8,7 @@ import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import Stammdaten from './Stammdaten'
+import { chooseAction } from '../testing/actionMenu'
 
 vi.setConfig({ testTimeout: 20000 })
 const SLOW = { timeout: 5000 }
@@ -24,6 +25,8 @@ let meters: Meter[] = []
 let sent: { url: string; method: string; body: Record<string, unknown> }[] = []
 
 beforeEach(() => {
+  // #991 Schritt 3: die Wohnungen stehen im Reiter „Wohnungen“
+  sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'wohnungen')
   meters = []
   sent = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -75,7 +78,8 @@ test('Liste: die Zimmer stehen eingerückt unter ihrer Wohnung, die Wohnung nenn
   const flatRow = screen.getAllByText(/^WG/)[0]?.closest('tr')
   expect(flatRow && within(flatRow).getByText('2 Zimmer')).toBeTruthy()
   expect(flatRow && within(flatRow).queryByText('beteiligt')).toBeNull()
-  const roomCell = screen.getByText(/Zimmer 1/).closest('td')
+  // Die Zeile nennt den Namen auch im Menü „Mehr“ (für Vorleser), deshalb die Zelle „Name“
+  const roomCell = [...document.querySelectorAll<HTMLElement>('td[data-label="Name"]')].find((td) => td.textContent?.includes('Zimmer 1'))
   expect(roomCell?.className).toMatch(/pl-6/)
 })
 
@@ -122,7 +126,7 @@ test('Wohnung mit Zimmern löschen: die Oberfläche sagt vorher, dass erst die Z
   page()
   const row = (await screen.findAllByText(/^WG/, undefined, SLOW))[0]?.closest('tr')
   if (!row) throw new Error('keine Zeile')
-  fireEvent.click(within(row).getByRole('button', { name: /Wohnung löschen/ }))
+  await chooseAction(within(row).getByRole('button', { name: /^Mehr/ }), /^Wohnung löschen/)
   const text = await screen.findByText(/In der Wohnung liegen 2 Zimmer/, undefined, SLOW)
   expect(text).toBeTruthy()
   expect(screen.queryByText(/An der Wohnung hängt nichts weiter/)).toBeNull()
@@ -130,6 +134,7 @@ test('Wohnung mit Zimmern löschen: die Oberfläche sagt vorher, dass erst die Z
 })
 
 test('Mietverhältnis anlegen: die Wohnung mit Zimmern steht nicht zur Wahl', async () => {
+  sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'mietverhaeltnisse')
   page()
   fireEvent.click(await screen.findByRole('button', { name: /Mietverhältnis anlegen/ }, SLOW))
   const dialog = await screen.findByRole('dialog', undefined, SLOW)

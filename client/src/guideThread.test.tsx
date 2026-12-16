@@ -102,7 +102,7 @@ test('„Nächster Schritt“ springt zur Seite des nächsten Schritts; am letzt
 test('„Nächster Schritt“ überspringt Schritte ohne Seite', async () => {
   // In „Mehrere Objekte“ liegt Schritt 2 in der Seitenleiste
   const guide = await openGuide('properties')
-  fireEvent.click(within(guide).getAllByRole('button', { name: 'Zu Stammdaten →' })[0]!)
+  fireEvent.click(within(guide).getAllByRole('button', { name: /^Zu Stammdaten( · [^→]+)? →$/ })[0]!)
   const bar = await waitFor(() => thread() ?? expect.fail('Leiste fehlt'))
   expect(bar.textContent).toContain(`Schritt 1 von ${GUIDES.properties.steps.length}`)
   fireEvent.click(within(bar).getByRole('button', { name: 'Nächster Schritt' }))
@@ -165,7 +165,7 @@ test('mit offenem Formular fragt der Sprung aus der Leiste; Abbrechen bleibt, Ve
 // Durchsicht von PR 2, S2: Die Leiste sagt, was zu tun ist, und sagt den Schritt an, auch auf derselben Seite.
 test('die Leiste zeigt den Text des Schritts, voll unter „Was ist zu tun?“, und sagt den Schritt als Status an', async () => {
   const guide = await openGuide('garage')
-  fireEvent.click(within(guide).getAllByRole('button', { name: 'Zu Stammdaten →' })[0]!)
+  fireEvent.click(within(guide).getAllByRole('button', { name: /^Zu Stammdaten( · [^→]+)? →$/ })[0]!)
   const bar = await waitFor(() => thread() ?? expect.fail('Leiste fehlt'))
   const status = within(bar).getByRole('status')
   expect(status.textContent).toBe(`${GUIDES.garage.title} · Schritt 1 von ${GUIDES.garage.steps.length}`)
@@ -200,8 +200,10 @@ test('„Mehr in ‚Hilfe & Begriffe‘ →“ aus einer Erklärung behält den 
   fireEvent.click(within(document.querySelector('dialog.menu-sheet') as HTMLElement).getByRole('button', { name: /Hilfe & Begriffe/ }))
   fireEvent.click((await screen.findByText(GUIDES.flatRate.title)).closest('button') ?? expect.fail('Kachel fehlt'))
   const guide = await waitFor(() => document.getElementById('anleitung-flatRate') ?? expect.fail('Anleitung fehlt'))
-  fireEvent.click(within(guide).getAllByRole('button', { name: 'Zu Stammdaten →' })[0]!)
+  fireEvent.click(within(guide).getAllByRole('button', { name: /^Zu Stammdaten( · [^→]+)? →$/ })[0]!)
   await waitFor(() => thread() ?? expect.fail('Leiste fehlt'))
+  // #991 Schritt 3: Begriffe stehen im Reiter „Objekt“ (Abrechnungszeitraum); der Reiterwechsel lässt den Faden stehen
+  fireEvent.click(await screen.findByRole('tab', { name: /^Objekt/ }))
   const term = await waitFor(() => document.querySelector<HTMLElement>('main .term[role="button"]') ?? expect.fail('kein Begriff auf der Seite'))
   fireEvent.click(term)
   fireEvent.click(screen.getByRole('link', { name: 'Mehr in „Hilfe & Begriffe“ →' }))

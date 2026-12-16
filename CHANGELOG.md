@@ -16,6 +16,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Hinweis, der zu einer Karte der Einstellungen führt, öffnet ihren Reiter. Die vier Vorlagen für Schreiben (Anschreiben,
   zwei Schreiben zur Mieterhöhung, Logo und Briefpapier) stehen als Liste mit Stand und „Bearbeiten“, die Erklärung im
   Fenster ([#991](https://github.com/speedone/mietfuchs/issues/991)).
+- Die Stammdaten stehen in vier Reitern: Objekt, Wohnungen, Mietverhältnisse und Heizung, mit der Zahl der Wohnungen
+  und Mietverhältnisse am Reiter. Die Tabelle der Mietverhältnisse zeigt Personen, Kaltmiete und Vorauszahlung, wie sie
+  heute gelten, und die nächste Stufe mit Monat („650,00 € → 680,00 € ab 03/2027“) statt der ganzen Staffel. Wer im
+  Formular den Namen des Mieters ändert, wird gefragt, ob nicht ein Mieterwechsel gemeint ist, und kommt mit einem Knopf
+  dorthin. „Wohnung löschen …“, „Archivieren …“ und „Objekt löschen …“ stehen unter „Mehr“, „Belegung aller Objekte“ ist
+  eine Wahl im Fenster „Belegung“, und die Erklärung zur Heizung steht hinter ⓘ
+  ([#991](https://github.com/speedone/mietfuchs/issues/991)).
 
 ## [0.24.1] – 2026-12-15
 
