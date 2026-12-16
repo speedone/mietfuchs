@@ -331,12 +331,7 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
       <TabPanel idPrefix="einstellungen" id="daten" value={tab}>
       <Card title={<>Daten &amp; Sicherung</>} {...jumpAt('backup')}>
         <p className="muted">
-          {folder && <>Ihre Daten liegen im Datenordner von Mietfuchs: <code>{folder}</code>. </>}
-          Belege gehen nur an einen externen KI-Dienst, und nur, wenn Sie dem zugestimmt haben; die Update-Prüfung fragt bei
-          GitHub nach der neuesten Version, wenn sie eingeschaltet ist, und sendet dabei keine Daten.
-          Sonst verlässt nichts den Rechner, auf dem Mietfuchs läuft.
-          Ein Backup enthält die Datenbank samt aller hochgeladenen Belege, Logo und Briefpapier als ZIP-Datei;
-          den Verlauf der Änderungen nur, wenn Sie es unten wählen.
+          Ein Backup enthält die Datenbank samt aller Belege, Logo und Briefpapier als ZIP-Datei; den Verlauf nur, wenn Sie es unten wählen.
         </p>
         <div className="row">
           {/* Ein Link, kein Abruf: Ein Archiv mit allen Belegen gehört nicht in den Arbeitsspeicher. Er lädt in einen
@@ -370,6 +365,13 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
           </label>
         </div>
         {backupError && <NoticeBox level="error" title="Das Backup wurde nicht erstellt" action={backupError} />}
+        {/* Wo die Daten liegen und was nach außen geht, unter den Knöpfen (#991, Schritt 7: die Einleitung ist eine Zeile) */}
+        <p className="muted">
+          {folder && <>Ihre Daten liegen im Datenordner von Mietfuchs: <code>{folder}</code>. </>}
+          Belege gehen nur an einen externen KI-Dienst, und nur, wenn Sie dem zugestimmt haben; die Update-Prüfung fragt bei
+          GitHub nach der neuesten Version, wenn sie eingeschaltet ist, und sendet dabei keine Daten.
+          Sonst verlässt nichts den Rechner, auf dem Mietfuchs läuft.
+        </p>
         {backup && (
           <p className="muted" role="status">
             {lastBackupLine(backup)} Ob und wo die Datei gespeichert wurde, sieht Mietfuchs nicht; bewahren Sie Ihr Backup

@@ -23,6 +23,7 @@ import { useOpenForm } from '../property'
 import { ifUnchanged, sameRecord } from '../staleRecord'
 import { AI_KEYS, AI_STALE_FIELDS, keepOwnValues, seenPart, settingsStaleText, staleCurrent } from '../settingsSeen'
 import Card from './Card'
+import InfoTip from './InfoTip'
 
 const README = 'https://github.com/speedone/mietfuchs#ki-belegauswertung'
 const errorText = (e: unknown) => String((e as Error)?.message ?? e)
@@ -262,9 +263,10 @@ export function AiSettings({ settings, reload, jump }: Props) {
   return (
     <Card title="KI-Belegauswertung" {...jump}>
       <p className="muted">
-        Optional. Ein Sprachmodell liest hochgeladene Belege und schlägt Beträge und Kostenarten
-        vor. Übernommen wird erst, was Sie geprüft haben. Am einfachsten läuft das mit Ollama auf
-        diesem Rechner; Dienste im Internet sind schneller, dafür verlassen die Belege das Haus.
+        Optional: Ein Sprachmodell liest Ihre Belege und schlägt Beträge und Kostenarten vor; übernommen wird erst, was Sie prüfen.{' '}
+        <InfoTip label="Welcher Weg passt?">
+          Am einfachsten läuft das mit Ollama auf diesem Rechner; Dienste im Internet sind schneller, dafür verlassen die Belege das Haus.
+        </InfoTip>
       </p>
 
       {slots.map((name) => (

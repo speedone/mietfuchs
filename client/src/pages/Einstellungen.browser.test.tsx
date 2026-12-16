@@ -65,8 +65,10 @@ test('Standardbrowser als Voreinstellung, gefundene Browser zur Wahl, gilt ab de
   expect([...select.options].map((o) => o.textContent)).toEqual(['Standardbrowser', 'Firefox', 'Chromium'])
   expect(select.value).toBe('')
   expect(section.textContent).toMatch(/ab dem nächsten Start/)
-  expect(section.textContent).toMatch(/Standardbrowser Ihres Systems bleibt/)
-  expect(section.textContent).toMatch(/vor der Umgebungsvariablen BROWSER/)
+  // Die Erklärung steht hinter ⓘ (#991, Schritt 7)
+  fireEvent.click(within(section).getByRole('button', { name: 'Was ändert die Wahl?' }))
+  expect(await screen.findByText(/Standardbrowser Ihres Systems bleibt/)).toBeTruthy()
+  expect(screen.getByText(/vor der Umgebungsvariablen BROWSER/)).toBeTruthy()
 
   // Ein Entwurf: Auswählen speichert nichts
   fireEvent.change(select, { target: { value: 'chromium' } })
