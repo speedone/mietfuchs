@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useOptionalProperty } from '../property'
 import { useOptionalPeriod } from '../period'
 import { pageContextLine, type PageContextKind } from '../propertyView'
+import { TabActions, useTabSlot } from './TabActions'
 
 // Einheitlicher Seitenkopf: Kontextzeile, Titel + Untertitel links, Primäraktion(en) rechts. Ersetzt das
 // bisherige Muster (h1 + p.sub einzeln, Aktion irgendwo in der Seite) auf allen Seiten.
@@ -22,10 +23,13 @@ export default function PageHeader({
   actions?: ReactNode
   context?: PageContextKind
 }) {
+  // Als Reiter einer anderen Seite (#991, Schritt 4) nur die Knöpfe, im Kopf der Gastseite (TabActions.tsx)
+  const slot = useTabSlot()
   // Ohne Provider (Tests einzelner Seiten) ohne Objekt bzw. ohne Zeitraum, statt zu werfen.
   const property = useOptionalProperty()?.property ?? null
   const period = useOptionalPeriod()
   const line = pageContextLine(context, property, period)
+  if (slot) return <TabActions slot={slot}>{actions}</TabActions>
   return (
     <div className="page-head">
       <div className="page-head-text">

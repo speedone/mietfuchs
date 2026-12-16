@@ -1,6 +1,6 @@
 // Reiter der Seite „Ausstattung & Wartung“ (#801, Entwurf 2026-12-05-archiv-und-wartung-ui-design.md, Abschnitt 9)
 // ohne React: „Anstehend“, „Geräte“, „Erledigt & Schäden“. Die früheren fünf Reiter (Ausstattung, Prüfungen, Arbeiten,
-// Schäden, Kosten je Wohnung) leiten weiter; „Kosten je Wohnung“ steht seitdem im Kostenvergleich.
+// Schäden, Kosten je Wohnung) leiten weiter; „Kosten je Wohnung“ steht seitdem im Vergleich zum Vorjahr der Kosten.
 import type { DamageRow } from './damageForm'
 import { PAGE_VIEWS } from './nav'
 import type { DutyGroup, DutyGroupKey } from './dutyView'
@@ -12,13 +12,13 @@ export type MaintenanceTab = typeof MAINTENANCE_TABS[number]
 export const MAINTENANCE_TAB_LABELS: Readonly<Record<MaintenanceTab, string>> = PAGE_VIEWS.wartung
 
 // Wohin eine Kennung führt, auch eine der früheren Reiter (gemerkt in der Sitzung, alter Sprung).
-export type MaintenanceTarget = { tab: MaintenanceTab } | { page: 'uebersicht'; section: 'costsByUnit' }
+export type MaintenanceTarget = { tab: MaintenanceTab } | { page: 'kosten'; section: 'costsByUnit' }
 const FORMER: Readonly<Record<string, MaintenanceTarget>> = {
   pruefungen: { tab: 'anstehend' },
   ausstattung: { tab: 'geraete' },
   arbeiten: { tab: 'erledigt' },
   schaeden: { tab: 'erledigt' },
-  kosten: { page: 'uebersicht', section: 'costsByUnit' },
+  kosten: { page: 'kosten', section: 'costsByUnit' },
 }
 export function maintenanceTabFor(id: string): MaintenanceTarget | null {
   if ((MAINTENANCE_TABS as readonly string[]).includes(id)) return { tab: id as MaintenanceTab }

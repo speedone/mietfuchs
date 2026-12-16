@@ -97,7 +97,7 @@ test('☰ öffnet das Blatt, Esc schließt es, und der Fokus steht wieder auf �
   const dialog = await openMenu()
   expect(menuButton().getAttribute('aria-expanded')).toBe('true')
   // Dieselbe Navigation wie am Rechner, samt Objekt, Zeitraum und Design
-  expect(within(dialog).getByRole('button', { name: /Kostenvergleich/ })).toBeTruthy()
+  expect(within(dialog).getByRole('button', { name: /Mietkonto/ })).toBeTruthy()
   expect(within(dialog).getByLabelText('Objekt wählen')).toBeTruthy()
   expect(within(dialog).getByRole('button', { name: /^Design:/ })).toBeTruthy()
   expect(dialog.contains(document.activeElement)).toBe(true)
@@ -189,7 +189,7 @@ test('⇅ öffnet das Blatt auf der Objektwahl; bei offenem Formular fragt der W
 test('am Rechner bleibt die Seitenleiste, ohne Kopf und Leiste', async () => {
   mobile = false
   render(<App />)
-  await screen.findByRole('button', { name: /Kostenvergleich/ })
+  await screen.findByRole('button', { name: /Mietkonto/ })
   expect(document.querySelector('nav.sidebar')).not.toBeNull()
   expect(screen.queryByRole('navigation', { name: 'Schnellzugriff' })).toBeNull()
   expect(document.querySelector('dialog')).toBeNull()

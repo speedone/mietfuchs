@@ -324,7 +324,7 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
               ) : (
                 <button className="btn" onClick={() => onNavigate('abrechnung')}>✓ Zur Abrechnung - abschließen & versenden</button>
               )}
-              <button className="btn ghost" onClick={() => onNavigate('uebersicht')}>Kostenvergleich</button>
+              <button className="btn ghost" onClick={() => onNavigate('kosten:vergleich')}>Vergleich zum Vorjahr</button>
             </div>
           </div>
 
@@ -401,7 +401,7 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
       {bankLine && (
         <Card title="Kontoauszug">
           <p>{bankLine}{' '}
-            <button type="button" className="btn small secondary" onClick={() => onNavigate('kontoauszug')}>Zum Kontoauszug</button>
+            <button type="button" className="btn small secondary" onClick={() => onNavigate('mietkonto:kontoauszug')}>Zum Kontoauszug</button>
           </p>
         </Card>
       )}

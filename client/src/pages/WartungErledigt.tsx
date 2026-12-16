@@ -30,7 +30,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
   onEditDamage: (damage: Damage) => void
   onDamageWork: (damage: Damage) => void
   onDamageDocument: (damage: Damage) => void
-  // „Kosten je Wohnung“ steht im Kostenvergleich; ohne Navigation (Seitentests) fehlt der Knopf.
+  // „Kosten je Wohnung“ steht im Vergleich zum Vorjahr der Kosten; ohne Navigation (Seitentests) fehlt der Knopf.
   onCosts?: () => void
 }) {
   const [onlyDamages, setOnlyDamages] = useState(false)
@@ -39,7 +39,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
     return (
       <EmptyState action={{ label: '+ Arbeit anlegen', onClick: onNewWork }} secondary={{ label: '+ Schaden anlegen', onClick: onNewDamage }}>
         Noch keine erledigten Arbeiten und keine Schäden. Tragen Sie Prüfungen, Wartungen und Reparaturen ein; mit der
-        Rechnung als Kostenposition verknüpft, erscheinen sie in „Kosten je Wohnung“ im Kostenvergleich.
+        Rechnung als Kostenposition verknüpft, erscheinen sie in „Kosten je Wohnung“ auf der Seite Kosten im Reiter „Vergleich zum Vorjahr“.
       </EmptyState>
     )
   }

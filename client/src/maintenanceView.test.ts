@@ -26,7 +26,7 @@ test('alte Reiter leiten weiter, „Kosten je Wohnung“ in den Kostenvergleich'
   expect(maintenanceTabFor('ausstattung')).toEqual({ tab: 'geraete' })
   expect(maintenanceTabFor('arbeiten')).toEqual({ tab: 'erledigt' })
   expect(maintenanceTabFor('schaeden')).toEqual({ tab: 'erledigt' })
-  expect(maintenanceTabFor('kosten')).toEqual({ page: 'uebersicht', section: 'costsByUnit' })
+  expect(maintenanceTabFor('kosten')).toEqual({ page: 'kosten', section: 'costsByUnit' })
   expect(maintenanceTabFor('geraete')).toEqual({ tab: 'geraete' })
   expect(maintenanceTabFor('quatsch')).toBeNull()
 })

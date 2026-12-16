@@ -17,6 +17,7 @@ const sources: Record<string, string> = import.meta.glob<string>(['./components/
 
 const EXCEPTIONS: Record<string, string> = {
   './components/CalendarCards.tsx': 'Nur die Wahl für den Download der Kalenderdatei (Objekte, Namen), die nichts speichert (#801); das Abo schaltet ein Knopf.',
+  './components/DepositOverview.tsx': 'Nur die Wahl „Alle Objekte“ des Reiters „Kautionen“ (#991), eine Ansicht ohne gespeicherten Wert.',
   './components/Database.tsx':'Nur die Wahl der Backup-Datei im Hinweis bei geschlossener Datenbank, die sofort eingespielt wird; kein ungespeicherter Stand.',
   './components/LoginDialog.tsx': 'Nur das Passwort der Anmeldung (#528); es ist kein Stand der Seite, und unter dem modalen Dialog gibt es keinen Seitenwechsel.',
   './components/ServiceImportReview.tsx': 'Teil von ServiceImportCard, die sich anmeldet, solange der Vorschlag offen ist.',

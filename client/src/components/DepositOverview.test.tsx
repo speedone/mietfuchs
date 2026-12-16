@@ -5,7 +5,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { PropertyProvider } from '../property'
 import { UIProvider } from './feedback'
-import { DepositOverviewEntry } from './DepositOverviewDrawer'
+import { useState } from 'react'
+import DepositOverview, { type DepositOverviewScope } from './DepositOverview'
 import DepositDrawer from './DepositDrawer'
 import type { DepositEntry, Property, Tenancy, Unit } from '../types'
 
@@ -74,15 +75,20 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const renderEntry = (hasTenancies = true) => render(<UIProvider><PropertyProvider><DepositOverviewEntry hasTenancies={hasTenancies} /></PropertyProvider></UIProvider>)
+// Seit #991 Schritt 4 ein Reiter des Mietkontos; die Wahl des Umfangs hält die Seite.
+function Host() {
+  const [scope, setScope] = useState<DepositOverviewScope>('property')
+  return <DepositOverview scope={scope} onScopeChange={setScope} />
+}
+const renderOverview = () => render(<UIProvider><PropertyProvider><Host /></PropertyProvider></UIProvider>)
+const chooseAll = async () => fireEvent.change(await screen.findByLabelText('Objekte'), { target: { value: 'all' } })
 const text = (el: Element) => (el.textContent ?? '').replace(/ /g, ' ')
 const cell = (row: Element, label: string) => text(row.querySelector(`td[data-label="${label}"]`) ?? row)
 
 test('ein Objekt: je Mietverhältnis Zu- und Abflüsse und Stand, ausgezogen mit Geld vorn und benannt, Summe, Buchungen aufklappbar', async () => {
-  renderEntry()
-  expect(screen.queryByRole('button', { name: /aller Objekte/ })).toBeNull()
-  fireEvent.click(await screen.findByRole('button', { name: 'Kautionen ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Kautionen' })
+  renderOverview()
+  const drawer = document.body
+  expect(screen.queryByLabelText('Objekte')).toBeNull()
   const table = await within(drawer).findByRole('table', { name: 'Kautionen, Haus Eins' })
   const rows = within(table).getAllByRole('row')
   const body = rows.filter((r) => r.closest('tbody'))
@@ -121,9 +127,9 @@ test('ein Objekt: je Mietverhältnis Zu- und Abflüsse und Stand, ausgezogen mit
 
 test('alle Objekte ab zwei, ohne archivierte; ein Objekt ohne Kaution mit Leerzustand, eines mit Fehler', async () => {
   properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei'), property('p3', 'Haus Drei'), property('kaputt', 'Haus Kaputt'), property('altleer', 'Haus Alt', { archivedOn: '2025-01-01' })]
-  renderEntry()
-  fireEvent.click(await screen.findByRole('button', { name: 'Kautionen aller Objekte ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Kautionen' })
+  renderOverview()
+  await chooseAll()
+  const drawer = document.body
   await within(drawer).findByRole('table', { name: 'Kautionen, Haus Zwei' })
   expect(within(drawer).getByRole('heading', { name: 'Haus Eins' })).toBeTruthy()
   expect(within(drawer).queryByRole('heading', { name: /Haus Alt/ })).toBeNull()
@@ -138,9 +144,9 @@ test('dieselben Zahlen wie das Seitenfenster „Kaution“ des Mietverhältnisse
   const single = await screen.findByRole('dialog', { name: `Kaution von ${t.tenantName}` })
   const sentence = text(single)
   const overviewRow = async () => {
-    renderEntry()
-    fireEvent.click(await screen.findByRole('button', { name: 'Kautionen ansehen' }))
-    const drawer = await screen.findByRole('dialog', { name: 'Kautionen' })
+    cleanup()
+    renderOverview()
+    const drawer = document.body
     const table = await within(drawer).findByRole('table', { name: 'Kautionen, Haus Eins' })
     return within(table).getAllByRole('row').find((r) => text(r).includes(t.tenantName))!
   }
@@ -153,9 +159,8 @@ test('dieselben Zahlen wie das Seitenfenster „Kaution“ des Mietverhältnisse
 
 test('ohne Buchung: Stand laut Stammdaten als eigener Satz, ausgezogen „prüfen“ mit Ausweg und hinter „abrechnen“; Abflüsse ohne Vorzeichen', async () => {
   properties = [property('ohnebuchung', 'Haus Alt')]
-  renderEntry()
-  fireEvent.click(await screen.findByRole('button', { name: 'Kautionen ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Kautionen' })
+  renderOverview()
+  const drawer = document.body
   const table = await within(drawer).findByRole('table', { name: 'Kautionen, Haus Alt' })
   const body = within(table).getAllByRole('row').filter((r) => r.closest('tbody'))
   expect(text(body[0]!)).toContain('Mieter ob3')
@@ -173,9 +178,8 @@ test('ohne Buchung: Stand laut Stammdaten als eigener Satz, ausgezogen „prüfe
 
 test('Verrechnet oder ausgezahlt 0 steht als 0,00 €, nie mit Vorzeichen', async () => {
   properties = [property('p2', 'Haus Zwei')]
-  renderEntry()
-  fireEvent.click(await screen.findByRole('button', { name: 'Kautionen ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Kautionen' })
+  renderOverview()
+  const drawer = document.body
   const table = await within(drawer).findByRole('table', { name: 'Kautionen, Haus Zwei' })
   const row = within(table).getAllByRole('row').find((r) => r.closest('tbody'))!
   const foot = within(table).getAllByRole('row').find((r) => r.closest('tfoot'))!
@@ -187,9 +191,9 @@ test('alle Objekte: ein archiviertes mit Kautionsgeld steht mit „(archiviert)�
   properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei'),
     property('alt', 'Haus Verkauft', { archivedOn: '2026-09-30', archiveReason: 'verkauft' }),
     property('altleer', 'Haus Leer', { archivedOn: '2021-01-01', archiveReason: 'verkauft' })]
-  renderEntry()
-  fireEvent.click(await screen.findByRole('button', { name: 'Kautionen aller Objekte ansehen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Kautionen' })
+  renderOverview()
+  await chooseAll()
+  const drawer = document.body
   const table = await within(drawer).findByRole('table', { name: 'Kautionen, Haus Verkauft (archiviert)' })
   expect(within(drawer).getByRole('heading', { name: 'Haus Verkauft (archiviert)' })).toBeTruthy()
   expect(within(drawer).queryByRole('heading', { name: /Haus Leer/ })).toBeNull()
@@ -198,15 +202,15 @@ test('alle Objekte: ein archiviertes mit Kautionsgeld steht mit „(archiviert)�
   expect(text(row)).toContain('§ 566a BGB')
 })
 
-test('ohne Mietverhältnis im gewählten Objekt: nur „aller Objekte“, und nur ab zwei Objekten', async () => {
-  properties = [property('p3', 'Haus Drei'), property('p2', 'Haus Zwei')]
-  renderEntry(false)
-  expect(await screen.findByRole('button', { name: 'Kautionen aller Objekte ansehen' })).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Kautionen ansehen' })).toBeNull()
+test('die Wahl „Alle Objekte“ steht erst ab zwei nicht archivierten Objekten', async () => {
+  properties = [property('p3', 'Haus Drei'), property('altleer', 'Haus Alt', { archivedOn: '2025-01-01' })]
+  renderOverview()
+  await screen.findByRole('region', { name: 'Haus Drei' })
+  expect(screen.queryByLabelText('Objekte')).toBeNull()
   cleanup()
-  properties = [property('p3', 'Haus Drei')]
-  const { container } = renderEntry(false)
-  await screen.findByText(() => true).catch(() => null)
-  await new Promise((r) => setTimeout(r, 50))
-  expect(container.textContent).toBe('')
+  properties = [property('p3', 'Haus Drei'), property('p2', 'Haus Zwei')]
+  renderOverview()
+  const select = await screen.findByLabelText('Objekte') as HTMLSelectElement
+  expect([...select.options].map((o) => o.textContent)).toEqual(['Haus Drei', 'Alle Objekte'])
+  expect(select.value).toBe('property')
 })

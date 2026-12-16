@@ -2,23 +2,24 @@
 // Objekt; ausgezogene Mieter mit noch nicht abgerechneter Kaution stehen vorn und tragen „abrechnen“. Zum Ansehen, rechnet
 // nichts selbst (depositOverview.ts über depositState und depositSettlement, dieselben Zahlen wie das Seitenfenster
 // „Kaution“). Lädt Wohnungen, Mietverhältnisse und Kautionsbuchungen über die vorhandenen Routen, für „alle Objekte“ je
-// nicht archiviertem Objekt. Einstieg: Karte „Mietverhältnisse“ der Stammdaten.
+// nicht archiviertem Objekt. Einstieg: Reiter „Kautionen“ des Mietkontos (#991).
 import { Fragment, useCallback, useMemo, useState } from 'react'
+import { useTabRevisit } from './Tabs'
 import { api, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { DEPOSIT_DEADLINE_TEXT } from '../depositForm'
-import { DEPOSIT_ATTENTION_LABELS, depositOverview, type DepositOverviewRow, type DepositOverviewTotals } from '../depositOverview'
+import { DEPOSIT_ATTENTION_LABELS, depositOverview, depositScopeShown, type DepositOverviewRow, type DepositOverviewScope, type DepositOverviewTotals } from '../depositOverview'
 import { localToday } from '../periodForm'
 import { useProperty, withProperty } from '../property'
 import { isArchived } from '../../../shared/archive.ts'
 import type { DepositEntry, Tenancy, Unit } from '../types'
 import { useLoad } from '../useLoad'
 import DisclosureButton from './DisclosureButton'
-import Drawer from './Drawer'
+import Field from './Field'
 import LoadGate from './LoadGate'
 import { NoticeBox } from './Notice'
 import Table from './Table'
 
-export type DepositOverviewScope = 'property' | 'all'
+export type { DepositOverviewScope } from '../depositOverview'
 // `error`: Das Objekt ließ sich nicht laden (Satz des Servers); die übrigen stehen trotzdem da.
 type Part = { id: string; name: string; rows: DepositOverviewRow[]; totals: DepositOverviewTotals | null; error: string | null }
 
@@ -118,10 +119,15 @@ function DepositTable({ part }: { part: Part }) {
   )
 }
 
-export default function DepositOverviewDrawer({ scope, onClose }: { scope: DepositOverviewScope; onClose: () => void }) {
+// Reiter „Kautionen“ des Mietkontos (#991, Schritt 4; vorher ein Seitenfenster mit zwei Knöpfen in den Stammdaten). „Alle
+// Objekte“ wählt das Feld „Objekte“ ab zwei nicht archivierten Objekten; die Wahl hält die Seite, weil die Kontextzeile
+// von ihr abhängt.
+export default function DepositOverview({ scope, onScopeChange }: { scope: DepositOverviewScope; onScopeChange: (scope: DepositOverviewScope) => void }) {
   const { properties, property } = useProperty()
+  const several = properties.filter((p) => !isArchived(p)).length >= 2
+  const shown = depositScopeShown(scope, properties)
   // „Alle Objekte“ nimmt archivierte mit; sie stehen nur da, solange dort Kautionsgeld liegt oder etwas zu tun ist.
-  const sources = useMemo(() => (scope === 'all' ? properties : property ? [property] : []), [scope, properties, property])
+  const sources = useMemo(() => (shown === 'all' ? properties : property ? [property] : []), [shown, properties, property])
   const [parts, setParts] = useState<Part[]>([])
   const load = useCallback(async (signal: AbortSignal) => {
     const today = localToday()
@@ -145,52 +151,36 @@ export default function DepositOverviewDrawer({ scope, onClose }: { scope: Depos
     if (signal.aborted) return
     setParts(loaded.filter((part) => !part.archived || part.rows.some((r) => (r.balanceCents ?? 0) > 0 || r.attention !== null)))
   }, [sources])
-  const { state, retry } = useLoad(load)
+  const { state, retry, reload } = useLoad(load)
+  // Als Reiter des Mietkontos: eine im Kontoauszug gebuchte Kaution steht beim Zurückkommen da (Durchsicht Schritt 4, M1)
+  useTabRevisit(() => reload().catch(() => {}))
   return (
-    <Drawer open title="Kautionen" subtitle={scope === 'all' ? 'Alle Objekte, Stand heute.' : 'Dieses Objekt, Stand heute.'}
-      hint="Esc schließt" cancelLabel="Schließen" width={1040} onClose={onClose} value={scope}>
-      <p className="muted fine">
-        Der Stand ist, was laut den Kautionsbuchungen bei Ihnen liegt, wie im Fenster „Kaution“ des Mietverhältnisses. Ohne
-        Kautionsbuchung gilt der Stand aus den Stammdaten, und die Kaution zählt nicht in den Summen. Buchen und ändern Sie
-        in den Stammdaten in der Zeile des Mietverhältnisses unter „Mehr“ bei „Kaution führen“.
+    <>
+      {several && (
+        <div className="field-grid no-print">
+          <Field label="Objekte">
+            <select value={shown} onChange={(e) => onScopeChange(e.target.value === 'all' ? 'all' : 'property')}>
+              <option value="property">{property?.name ?? 'Dieses Objekt'}</option>
+              <option value="all">Alle Objekte</option>
+            </select>
+          </Field>
+        </div>
+      )}
+      <p className="muted">
+        Alle Kautionen mit Ein- und Auszahlungen und dem Stand heute. Der Stand ist, was laut den Kautionsbuchungen bei
+        Ihnen liegt, wie im Fenster „Kaution“ des Mietverhältnisses. Ohne Kautionsbuchung gilt der Stand aus den
+        Stammdaten, und die Kaution zählt nicht in den Summen. Buchen und ändern Sie in den Stammdaten in der Zeile des
+        Mietverhältnisses unter „Mehr“ bei „Kaution führen“.
       </p>
       <LoadGate state={state} retry={retry} what="die Kautionen">
+        {parts.length === 0 && <p className="muted">Noch keine Mietverhältnisse.</p>}
         {parts.map((p) => (
-          <section key={p.id} aria-label={p.name} className="mb-4">
-            {scope === 'all' && <h3>{p.name}</h3>}
+          <section key={p.id} aria-label={p.name} className="card mb-4">
+            {shown === 'all' && <h2>{p.name}</h2>}
             <DepositTable part={p} />
           </section>
         ))}
       </LoadGate>
-    </Drawer>
-  )
-}
-
-// Ein Knopf, der die Übersicht öffnet; „alle Objekte“ nur ab zwei nicht archivierten Objekten.
-export function DepositOverviewLauncher({ scope, label }: { scope: DepositOverviewScope; label: string }) {
-  const { properties } = useProperty()
-  const [open, setOpen] = useState(false)
-  if (scope === 'all' && properties.filter((p) => !isArchived(p)).length < 2) return null
-  return (
-    <>
-      <button type="button" className="btn small secondary" onClick={() => setOpen(true)}>{label}</button>
-      {open && <DepositOverviewDrawer scope={scope} onClose={() => setOpen(false)} />}
     </>
-  )
-}
-
-// Die Zeile unter den Tabellen der Mietverhältnisse. „Kautionen ansehen“ nur mit Mietverhältnissen im gewählten Objekt,
-// „aller Objekte“ ab zwei nicht archivierten Objekten auch ohne.
-export function DepositOverviewEntry({ hasTenancies }: { hasTenancies: boolean }) {
-  const { properties } = useProperty()
-  if (!hasTenancies && properties.filter((p) => !isArchived(p)).length < 2) return null
-  return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-3 no-print">
-      <p className="muted m-0 min-w-0 flex-1 basis-80">Alle Kautionen mit Ein- und Auszahlungen und dem Stand heute.</p>
-      <div className="flex flex-wrap gap-2">
-        {hasTenancies && <DepositOverviewLauncher scope="property" label="Kautionen ansehen" />}
-        <DepositOverviewLauncher scope="all" label="Kautionen aller Objekte ansehen" />
-      </div>
-    </div>
   )
 }

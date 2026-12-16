@@ -350,7 +350,7 @@ export class EvaluationQueue {
       this.storing = null
       if (!this.toStore.delete(id)) return
       this.files.delete(id)
-      // Der Satz zum Kontoauszug bleibt wörtlich, die Seite setzt den Knopf zur Seite Kontoauszug daneben.
+      // Der Satz zum Kontoauszug bleibt wörtlich, die Seite setzt den Knopf zum Reiter „Kontoauszug einlesen“ daneben.
       const text = errorText(e)
       this.patch(id, { status: 'fehler', storing: false, error: isBankFileError(text) ? text : `„${entry.fileName}“ wurde nicht hochgeladen: ${text}` })
     } finally {

@@ -2,7 +2,7 @@
 // Objekt. Der Stand kommt aus `depositState` (shared/deposit.ts), Einbehalt und Auszahlung aus `depositSettlement`, die
 // Hervorhebung nach dem Auszug aus `depositsAfterMoveOut`: nichts wird hier neu gerechnet.
 import { expect, test } from 'vitest'
-import { DEPOSIT_ATTENTION_LABELS, depositOverview } from './depositOverview'
+import { DEPOSIT_ATTENTION_LABELS, depositOverview, depositScopeShown } from './depositOverview'
 import { depositState } from '../../shared/deposit.ts'
 import { depositSettlement } from './depositSettlement'
 import { DEPOSIT_OVER_TEXT, depositStateText } from './depositForm'
@@ -150,4 +150,13 @@ test('Mietende am oder nach dem Übergang eines verkauften Objekts: abrechnen od
   expect(by('l').notes).toContain(DEPOSIT_ACQUIRER_TEXT)
   expect(by('e').attention).toBe('settle')
   expect(DEPOSIT_ATTENTION_LABELS.settleOrHandOver).toBe(DEPOSIT_ACQUIRER_ACTION)
+})
+
+// Durchsicht Schritt 4, C4: Welcher Umfang gilt, entscheidet eine Regel für Reiter und Kontextzeile. Wird nach der Wahl
+// „Alle Objekte“ ein Objekt archiviert, zeigen beide wieder das gewählte Objekt.
+test('Umfang der Kautionen: „Alle Objekte“ nur ab zwei nicht archivierten Objekten', () => {
+  const active = { archivedOn: null }, archived = { archivedOn: '2026-01-01' }
+  expect(depositScopeShown('all', [active, active])).toBe('all')
+  expect(depositScopeShown('all', [active, archived])).toBe('property')
+  expect(depositScopeShown('property', [active, active])).toBe('property')
 })

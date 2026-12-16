@@ -160,6 +160,7 @@ type Props = {
   renderThumb?: typeof renderThumbnail
   readReceiptText?: (file: string, mimeType: string) => Promise<string>
 } & FocusProps
+export const COSTS_SUBTITLE = 'Alle Rechnungen des Abrechnungsjahres erfassen - manuell oder per KI-Belegauswertung.'
 
 // Maßeinheit der Summe der Anteile, für die Vorlagenliste (#141)
 const EXTERNAL_UNIT_LABELS: Record<ExternalMeasure, string> = { mea: 'MEA', area: 'm²', units: 'Einheiten' }
@@ -1044,11 +1045,7 @@ export default function Kosten({ units: allUnits, settings, tenancies = [], focu
 
   return (
     <>
-      <PageHeader
-        title="Kosten"
-        subtitle="Alle Rechnungen des Abrechnungsjahres erfassen - manuell oder per KI-Belegauswertung."
-        actions={<button ref={newItemButton} className="btn" onClick={() => { setError(''); setForm(newItemForm(units, meters, keyCtx)) }}>+ Kostenposition anlegen</button>}
-      />
+      <PageHeader title="Kosten" subtitle={COSTS_SUBTITLE} actions={<button ref={newItemButton} className="btn" onClick={() => { setError(''); setForm(newItemForm(units, meters, keyCtx)) }}>+ Kostenposition anlegen</button>} />
       {error && <NoticeBox level="error" action={error} />}
       {/* Nach dem Anlegen aus dem Beleg (#490 PR 3): Erfolg, kein Hinweis; weiter im Eingang, wenn man von dort kam */}
       {bookedNote && (

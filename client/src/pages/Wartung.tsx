@@ -4,7 +4,7 @@
 // eingebaut ist, je Bereich eine Karte („Ganzes Haus“, dann jede Wohnung), mit „Seit“, Eigentum, Zustand und dem Verlauf
 // erneuerter Geräte; Ausgebaute erst auf Wunsch, unter jeder Wohnung die Zähler zur Ansicht (Logik in equipmentForm.ts).
 // „Erledigt & Schäden“ (WartungErledigt.tsx): Arbeiten und Schäden in einer Liste nach Datum. „Kosten je Wohnung“ steht
-// seitdem im Kostenvergleich (CostsByUnitCard.tsx). Alle Reiter bleiben eingehängt; der gewählte gilt je Sitzung, auch
+// seitdem im Vergleich zum Vorjahr der Kosten (CostsByUnitCard.tsx). Alle Reiter bleiben eingehängt; der gewählte gilt je Sitzung, auch
 // eine Kennung der früheren fünf Reiter (`maintenanceTabFor`). Die Seitenfenster (Gerät, Arbeit, Schaden, Dokument)
 // hält diese Seite für alle Wege; an jeder Gerätezeile und jeder Prüfung „Arbeit eintragen“ und „Dokument ablegen“.
 import { useCallback, useEffect, useState } from 'react'
@@ -53,7 +53,7 @@ import { showInArchive } from '../unterlagenView'
 
 type View = MaintenanceTab
 // Die Reiter über den Baustein Tabs (#991); der gewählte gilt je Sitzung. Eine gemerkte Kennung der früheren Reiter leitet
-// weiter, „kosten“ führt auf „Anstehend“ (die Kosten je Wohnung stehen im Kostenvergleich).
+// weiter, „kosten“ führt auf „Anstehend“ (die Kosten je Wohnung stehen im Vergleich zum Vorjahr der Kosten).
 const TAB_DEFS: TabDef<View>[] = MAINTENANCE_TABS.map((id) => ({ id, label: MAINTENANCE_TAB_LABELS[id] }))
 const migrateTab = (raw: string): View | null => {
   const target = maintenanceTabFor(raw)
@@ -246,7 +246,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
             onEditWork={(work) => setEditing({ kind: 'work', work })} onWorkDocument={(work) => setEditing({ kind: 'document', subject: `w:${work.id}` })}
             onEditDamage={(damage) => setEditing({ kind: 'damage', damage })} onDamageWork={workForDamage}
             onDamageDocument={(d) => setEditing({ kind: 'document', subject: `d:${d.id}` })}
-            onCosts={onNavigate ? () => onNavigate('uebersicht', { kind: 'section', section: 'costsByUnit' }) : undefined} />
+            onCosts={onNavigate ? () => onNavigate('kosten', { kind: 'section', section: 'costsByUnit' }) : undefined} />
         </LoadGate>
       </TabPanel>
       <TabPanel idPrefix="wartung" id="geraete" value={view} keepMounted>
