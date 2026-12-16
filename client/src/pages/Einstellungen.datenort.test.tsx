@@ -13,10 +13,10 @@ const SETTINGS: Settings = { houseName: '', address: '', landlordName: '', iban:
 const database = (file: string) => ({ open: true, file, migrations: 1, detail: '', changeover: { state: 'none', message: '', notes: [] }, migrated: null })
 
 let fetched: string[] = []
-let navigated: string[] = []
 function open(health: unknown) {
   fetched = []
-  navigated = []
+  // Die Karte steht im Reiter „Daten & Sicherung“ (#991)
+  sessionStorage.setItem('mietfuchs.einstellungen.reiter', 'daten')
   vi.stubGlobal('fetch', async (url: string) => {
     fetched.push(url)
     const body = url.startsWith('/healthz') ? health : []
@@ -24,7 +24,7 @@ function open(health: unknown) {
   })
   render(
     <PropertyProvider>
-      <UIProvider><Einstellungen settings={SETTINGS} reload={async () => {}} update={{ status: null, checking: false, checkNow: async () => {} }} onNavigate={(tab) => navigated.push(tab)} /></UIProvider>
+      <UIProvider><Einstellungen settings={SETTINGS} reload={async () => {}} update={{ status: null, checking: false, checkNow: async () => {} }} /></UIProvider>
     </PropertyProvider>,
   )
 }
@@ -40,13 +40,14 @@ test('die Rückfrage vor dem Wiederherstellen nennt die Zustimmungen', async () 
   expect(dialog.textContent).toMatch(/Zustimmungen .*bringt das Backup nicht mit/)
 })
 
-// #318: Die Karte „Automatische Vorversionen“ ist in die Zeitachse des Verlaufs gezogen; hier bleibt ein Satz mit Link.
+// #318: Die Karte „Automatische Vorversionen“ ist in die Zeitachse des Verlaufs gezogen; hier bleibt ein Satz mit Link,
+// der seit #991 in den Reiter „Verlauf“ wechselt.
 test('statt der Vorversionen ein Satz mit Link auf den Verlauf', async () => {
   open({ ok: true })
   const link = await screen.findByRole('link', { name: 'im Verlauf' }, SLOW)
   expect(link.closest('p')?.textContent).toBe('Automatische Sicherungen und frühere Stände finden Sie im Verlauf.')
   fireEvent.click(link)
-  expect(navigated).toEqual(['verlauf'])
+  expect(screen.getByRole('tab', { name: 'Verlauf' }).getAttribute('aria-selected')).toBe('true')
   expect(screen.queryByText(/Automatische Vorversionen/)).toBeNull()
   expect(fetched.some((u) => u.startsWith('/api/prior-versions'))).toBe(false)
 })

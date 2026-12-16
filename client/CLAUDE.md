@@ -66,7 +66,15 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   scripts/browser-check.mjs es mit Node lädt), App.tsx setzt einen `ViewJump` ([viewJump.tsx](src/viewJump.tsx)), und
   `useStoredTab(…, { page })` wählt ihn, auch bei offener Seite. `unterlagen:ordner` bleibt die Ansicht „Nach Kostenart“
   (`categoryJump`). Ein Schritt einer Anleitung nennt den Reiter mit `view` (shared/guides.ts); Knopf „Zu Seite · Reiter
-  →“ (`guideStepLabel`), Ziel `guideStepTarget`. S36 prüft jedes Ziel aus Anleitungen, `RENAMED` und `PAGE_VIEWS`.
+  →“ (`guideStepLabel`), Ziel `guideStepTarget`. S36 prüft jedes Ziel aus Anleitungen, `RENAMED` und `PAGE_VIEWS`; ein
+  Schritt auf eine Seite mit Reitern muss den Reiter nennen (nav.test.ts).
+- **Einstellungen in Reitern** (#991, Schritt 2, [settingsTabs.ts](src/settingsTabs.ts)): Vermieter & Briefe,
+  KI-Belegauswertung, Daten & Sicherung (mit den Rechtswerten), Verlauf, Zugang & Geräte, Über Mietfuchs; gemerkt je
+  Sitzung (`mietfuchs.einstellungen.reiter`), Panels erst beim Öffnen eingehängt. Ein Sprung auf eine Karte (`section`)
+  setzt erst den Reiter (`tabOfSection`), hervorgehoben wird, wenn er offen ist (`ready` von `useSectionJump`). Die
+  Kontextzeile nennt das Objekt nur im Reiter „Verlauf“. Die vier Vorlagen stehen als Karte „Vorlagen für Schreiben“
+  mit je einer Zeile ([TemplateRow.tsx](src/components/TemplateRow.tsx): Name, Stand, „Bearbeiten“ mit dem Namen für
+  Vorleser); was eine Vorlage ist, sagt ihr Fenster. Seitentests wählen den Reiter vorher über sessionStorage.
 - **Eine Warteschlange der KI-Auswertung für die App** (#490, [evaluationQueue.ts](src/evaluationQueue.ts)):
   `EvaluationQueueProvider` liegt in App.tsx außerhalb des Fragment-Schlüssels, eine Auswertung überlebt also Seiten-,
   Objekt- und Zeitraumwechsel. Jeder Eintrag trägt Objekt, Jahr und Zeitraum des Hochladens und, sobald bekannt, den
@@ -1399,7 +1407,8 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   [src/testing/keys.ts](src/testing/keys.ts) (`press`). `<dialog>` hat die Rolle `dialog`, die
   Rückfrage `alertdialog`; wer nach einer Eingabe „Abbrechen“ klickt, bestätigt danach „Verwerfen“.
 - **Verlauf** ([pages/Verlauf.tsx](src/pages/Verlauf.tsx), Logik in [journalRevert.ts](src/journalRevert.ts) und
-  [journalView.ts](src/journalView.ts), #318): Filterzeile über der Liste (`field-grid` mit `Field`: Objekt als „Nur
+  [journalView.ts](src/journalView.ts), #318; seit #991 der Reiter „Verlauf“ der Einstellungen, `embedded` ohne eigenen
+  Seitenkopf, sein Untertitel als erster Absatz; alte Ziele `verlauf` leiten über `RENAMED` weiter): Filterzeile über der Liste (`field-grid` mit `Field`: Objekt als „Nur
   gewähltes Objekt / Alle Objekte“, weil die Seitenleiste das Objekt wählt; Bereich aus `KIND_OPTIONS`; „Von“/„Bis“ als
   Datum, Breite `s`, gerechnet in der Zeitzone des Browsers; Suche nach 300 ms Pause). Ein Filter beginnt die Liste neu,
   Blättern bleibt `before` in Stücken zu 50. Aufgeklappt trägt ein Eintrag Gefahrknöpfe mit Rückfrage (`useConfirm`,
@@ -1429,7 +1438,7 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Seite **immer** neu (`reloadPage`, im Test hineingereicht); die Sätze des Servers stehen danach einmal oben
   (sessionStorage, `keepRestoreNotes`/`readRestoreNotes`, mit try/catch). In den Einstellungen steht an Stelle der
   früheren Karte „Automatische Vorversionen“ nur „Automatische Sicherungen und frühere Stände finden Sie im Verlauf.“
-  mit Link (`onNavigate`); das ZIP-Backup bleibt dort.
+  mit Link, der in den Reiter „Verlauf“ wechselt; das ZIP-Backup bleibt dort.
 
 ## Aufklappen
 

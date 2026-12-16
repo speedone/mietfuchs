@@ -1,4 +1,4 @@
-// Die Seite „Verlauf“ (#318): was in Mietfuchs wann geändert wurde, je Aktion ein Eintrag, neueste zuerst. Aufgeklappt
+// Der Verlauf (#318, seit #991 ein Reiter der Einstellungen): was in Mietfuchs wann geändert wurde, je Aktion ein Eintrag, neueste zuerst. Aufgeklappt
 // stehen die geänderten Felder mit den Feldnamen der Oberfläche (journalView.ts). Seit Schritt 4 mit Filtern und dem
 // Rücksprung: „Rückgängig …“ am obersten Eintrag, an jedem anderen „Diese und alle späteren Änderungen zurücknehmen …“
 // und „Nur die späteren Änderungen zurücknehmen …“, jeweils mit Vorschau in einer Rückfrage (journalRevert.ts).
@@ -196,7 +196,11 @@ function Filters({ filter, onChange, propertyName }: { filter: JournalFilter, on
 
 // `onReverted`: der Bestand der App (Wohnungen, Mietverhältnisse, Heizanlagen, Einstellungen), der nach einem Rücksprung neu
 // zu laden ist; sonst zeigten die Stammdaten den Stand von vorher, bis der Browser neu lädt (Systemprüfung).
-export default function Verlauf({ reloadPage = () => window.location.reload(), onReverted }: { reloadPage?: () => void; onReverted?: () => Promise<void> | void } = {}) {
+const JOURNAL_INTRO = 'Was in Mietfuchs wann geändert wurde, neueste Änderung zuerst, dazwischen die Sicherungen Ihrer Daten. Angezeigt werden die Änderungen dieses Objekts und die, die alle Objekte betreffen (etwa die Einstellungen oder ein gelöschtes Objekt).'
+
+// `embedded`: als Reiter der Einstellungen (#991, Schritt 2), ohne eigenen Seitenkopf; der Satz darunter steht dann als
+// erster Absatz.
+export default function Verlauf({ reloadPage = () => window.location.reload(), onReverted, embedded = false }: { reloadPage?: () => void; onReverted?: () => Promise<void> | void; embedded?: boolean } = {}) {
   const propertyCtx = useOptionalProperty()
   const propertyId = propertyCtx?.property?.id ?? null
   const confirm = useConfirm()
@@ -344,11 +348,7 @@ export default function Verlauf({ reloadPage = () => window.location.reload(), o
   const unfiltered = !filterActive(filter)
   return (
     <>
-      <PageHeader
-        context="property"
-        title="Verlauf"
-        subtitle="Was in Mietfuchs wann geändert wurde, neueste Änderung zuerst, dazwischen die Sicherungen Ihrer Daten. Angezeigt werden die Änderungen dieses Objekts und die, die alle Objekte betreffen (etwa die Einstellungen oder ein gelöschtes Objekt)."
-      />
+      {embedded ? <p>{JOURNAL_INTRO}</p> : <PageHeader context="property" title="Verlauf" subtitle={JOURNAL_INTRO} />}
       {/* Kurz, die Einzelheiten eingeklappt (Durchsicht von PR #442). */}
       <p className="muted">
         Der Verlauf zeigt auch Angaben, die Sie gelöscht haben, etwa Name und IBAN früherer Mieter. Jeder, der Mietfuchs

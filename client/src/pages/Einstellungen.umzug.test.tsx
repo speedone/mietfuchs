@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 // Umzug ins Programmfenster (#517): dauerhaft in den Einstellungen „Daten aus bisherigem Mietfuchs übernehmen …“, nur im
 // Fenster (mit dessen Brücke); im Browser und auf dem Handy nicht.
-import { afterEach, expect, test, vi } from 'vitest'
+import { beforeEach, afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { Settings, UpdateStatus } from '../types'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import Einstellungen from './Einstellungen'
+
+// Die Karten stehen im Reiter „Daten & Sicherung“ der Einstellungen (#991).
+beforeEach(() => { sessionStorage.setItem('mietfuchs.einstellungen.reiter', 'daten') })
 
 vi.setConfig({ testTimeout: 20000 })
 const STATUS: UpdateStatus = { enabled: false, current: '0.14.1', mode: 'desktop', desktopOffer: null, latest: null, available: false, releaseUrl: null, downloadUrl: null, checkedAt: null, error: null }

@@ -29,6 +29,10 @@ import { remoteBridge } from '../desktopRemote'
 import RemoteCard from '../components/RemoteCard'
 import VatSettingsCard from '../components/VatSettingsCard'
 import BrowserCard from '../components/BrowserCard'
+import Tabs, { TabPanel, useStoredTab, type TabDef } from '../components/Tabs'
+import { PAGE_VIEWS } from '../nav'
+import { SETTINGS_TABS, tabOfSection, type SettingsTab } from '../settingsTabs'
+import Verlauf from './Verlauf'
 import { useSectionJump, type FocusProps } from '../focus'
 import { pasteAsLine } from '../pasteLine'
 import { addressFieldGap } from '../../../shared/invoiceAddress.ts'
@@ -40,16 +44,18 @@ const SOURCE_URL = 'https://github.com/speedone/mietfuchs'
 const WEBSITE_URL = 'https://mietfuchs-app.de'
 const LICENSE_URL = `${SOURCE_URL}/blob/main/LICENSE`
 
-// `onNavigate`: Sprung auf eine andere Seite (der Link auf den Verlauf, #318).
+// `onReverted`: nach einem Rücksprung im Reiter „Verlauf“ (#318) lädt die App ihren Bestand neu.
 // `onOpenRelocation`: „Daten aus bisherigem Mietfuchs übernehmen …“ (#517), nur im Programmfenster
 // `focus`: die Karte, zu der ein Sprung führt (#554): Vermieter und IBAN, KI-Belegauswertung, Anleitung zum Update, Backup.
 // `reloadPage`: das Neuladen nach dem Wiederherstellen, im Test hineingereicht.
-type Props = { settings: Settings; reload: () => Promise<void>; update: UpdateState; onNavigate?: (tab: 'verlauf') => void; onOpenRelocation?: () => void; reloadPage?: (arrival: Arrival) => void } & FocusProps
+type Props = { settings: Settings; reload: () => Promise<void>; update: UpdateState; onReverted?: () => Promise<void> | void; onOpenRelocation?: () => void; reloadPage?: (arrival: Arrival) => void } & FocusProps
 
 // Der unsichtbare Rahmen, in den der Backup-Link lädt (siehe dort)
 const BACKUP_FRAME = 'mietfuchs-backup'
 
 const SETTINGS_SECTIONS = ['landlord', 'vat', 'ai', 'about', 'access', 'backup'] as const
+// Die Reiter (#991, Schritt 2); Beschriftungen aus nav.ts, wo ein Sprung `einstellungen:<Reiter>` sie findet.
+const TAB_DEFS: TabDef<SettingsTab>[] = SETTINGS_TABS.map((id) => ({ id, label: PAGE_VIEWS.einstellungen[id] }))
 // Was die Karten dieser Seite aus den Einstellungen der App füllen (settingsSeen.ts, `useFreshSettings`).
 const FRESH_KEYS = [...LANDLORD_KEYS, 'ai'] as const
 
@@ -72,8 +78,13 @@ const shownValue = (key: LandlordKey, value: string): string => (value.trim() ==
 // Felder, dazu der Stand von dort (`now`), der gesehene davor (`before`) und was dort geändert wurde (`theirs`).
 type Pending = { units: LandlordKey[][]; now: LandlordForm; before: LandlordForm; theirs: LandlordKey[] }
 
-export default function Einstellungen({ settings, reload, update, onNavigate, onOpenRelocation, reloadPage = reloadWithArrival, focus, onFocusDone }: Props) {
-  const jumpAt = useSectionJump(focus, SETTINGS_SECTIONS, true, onFocusDone)
+export default function Einstellungen({ settings, reload, update, onReverted, onOpenRelocation, reloadPage = reloadWithArrival, focus, onFocusDone }: Props) {
+  const [tab, setTab] = useStoredTab<SettingsTab>('mietfuchs.einstellungen.reiter', SETTINGS_TABS, 'briefe', { page: 'einstellungen' })
+  // Ein Sprung auf eine Karte öffnet zuerst ihren Reiter; hervorgehoben wird erst, wenn er offen ist (vorher stünde die
+  // Karte nicht im Dokument oder verborgen).
+  const wanted = focus?.kind === 'section' ? tabOfSection(focus.section) : null
+  useEffect(() => { if (wanted !== null) setTab(wanted) }, [focus, wanted, setTab])
+  const jumpAt = useSectionJump(focus, SETTINGS_SECTIONS, wanted === null || wanted === tab, onFocusDone)
   const { properties } = useProperty()
   const toast = useToast()
   const confirm = useConfirm()
@@ -246,8 +257,11 @@ export default function Einstellungen({ settings, reload, update, onNavigate, on
 
   return (
     <>
-      <PageHeader context="none" title="Einstellungen" subtitle="Vermieterdaten für das Anschreiben, KI-Belegauswertung und Updates." />
+      {/* Die Kontextzeile nennt das Objekt nur im Reiter „Verlauf“: Er zeigt die Änderungen dieses Objekts. */}
+      <PageHeader context={tab === 'verlauf' ? 'property' : 'none'} title="Einstellungen" subtitle="Vermieter und Briefe, KI-Belegauswertung, Daten und Sicherung, Verlauf der Änderungen, Zugang und Updates." />
+      <Tabs label="Bereich der Einstellungen" idPrefix="einstellungen" tabs={TAB_DEFS} value={tab} onChange={setTab} />
 
+      <TabPanel idPrefix="einstellungen" id="briefe" value={tab}>
       <Card title={<>Vermieter &amp; Zahlung</>} {...jumpAt('landlord')}>
         <ErrorSummary errors={saveErrors} />
         <p className="muted">
@@ -296,18 +310,25 @@ export default function Einstellungen({ settings, reload, update, onNavigate, on
         </div>
       </Card>
 
-      <LetterTemplateCard reload={reload} vatFields={installationVatFields(settings, properties)} />
-      <RentLetterTemplateCard kind="comparison" />
-      <RentLetterTemplateCard kind="index" />
-      <LetterDesignCard />
+      {/* Eine Liste statt vier Karten (#991): je Vorlage Stand und „Bearbeiten“, die Erklärung im Fenster */}
+      <Card title="Vorlagen für Schreiben">
+        <ul className="list-none m-0 p-0">
+          <LetterTemplateCard reload={reload} vatFields={installationVatFields(settings, properties)} />
+          <RentLetterTemplateCard kind="comparison" />
+          <RentLetterTemplateCard kind="index" />
+          <LetterDesignCard />
+        </ul>
+      </Card>
 
       {/* Umsatzsteuer (#316): erst mit gespeichertem Status oder Nummer */}
       <VatSettingsCard settings={settings} reload={reload} jump={jumpAt('vat')} />
+      </TabPanel>
 
+      <TabPanel idPrefix="einstellungen" id="ki" value={tab}>
       <AiSettings settings={settings} reload={reload} jump={jumpAt('ai')} />
+      </TabPanel>
 
-      <LawOverridesCard />
-
+      <TabPanel idPrefix="einstellungen" id="daten" value={tab}>
       <Card title={<>Daten &amp; Sicherung</>} {...jumpAt('backup')}>
         <p className="muted">
           {folder && <>Ihre Daten liegen im Datenordner von Mietfuchs: <code>{folder}</code>. </>}
@@ -360,7 +381,7 @@ export default function Einstellungen({ settings, reload, update, onNavigate, on
           Verlauf der Änderungen mitsichern
         </label>
         <p className="muted">
-          Der Verlauf (Seite „Verlauf“) enthält bis zu zwölf Monate lang auch gelöschte Angaben, etwa Name, Anschrift
+          Der Verlauf (Reiter „Verlauf“) enthält bis zu zwölf Monate lang auch gelöschte Angaben, etwa Name, Anschrift
           und IBAN früherer Mieter. Ohne dieses Häkchen bleibt er auf diesem Rechner; wählen Sie es nur, wenn das
           Backup den Verlauf mitnehmen soll, und geben Sie ein solches Backup nicht weiter. Die Sicherungen, die
           Mietfuchs vor einem Update und vor dem Einspielen eines Backups im Datenordner anlegt, enthalten den Verlauf
@@ -385,9 +406,18 @@ export default function Einstellungen({ settings, reload, update, onNavigate, on
       {/* Die automatischen Sicherungen stehen seit #318 in der Zeitachse des Verlaufs, mit dem Weg zurück. */}
       <p className="muted">
         Automatische Sicherungen und frühere Stände finden Sie{' '}
-        <a href="#" onClick={(e) => { e.preventDefault(); onNavigate?.('verlauf') }}>im Verlauf</a>.
+        <a href="#" onClick={(e) => { e.preventDefault(); setTab('verlauf') }}>im Verlauf</a>.
       </p>
 
+      {/* Eigene Rechtswerte gehören zu den Daten: Sie ändern, womit Mietfuchs rechnet, und gehen mit ins Backup. */}
+      <LawOverridesCard />
+      </TabPanel>
+
+      <TabPanel idPrefix="einstellungen" id="verlauf" value={tab}>
+        <Verlauf embedded onReverted={onReverted} />
+      </TabPanel>
+
+      <TabPanel idPrefix="einstellungen" id="zugang" value={tab}>
       {/* Abo-Adresse des Kalenders (#801, PR 8) */}
       <CalendarFeedCard />
 
@@ -399,6 +429,9 @@ export default function Einstellungen({ settings, reload, update, onNavigate, on
 
       {/* Die Anmeldung (#528): nur, wenn Mietfuchs im Netz erreichbar ist, ein Passwort hat oder im Übergang steht */}
       <AccessCard jump={jumpAt('access')} />
+      </TabPanel>
+
+      <TabPanel idPrefix="einstellungen" id="ueber" value={tab}>
 
       {/* Am Ende wie der Abschnitt „Info“ einer Windows-App: Version und Updates, dann Urheber und Lizenz. Wer aus dem
           Microsoft Store installiert, sieht README und LICENSE nie; die AGPL sieht Urheber, fehlende Gewähr und den Weg
@@ -419,6 +452,7 @@ export default function Einstellungen({ settings, reload, update, onNavigate, on
           <a href={SOURCE_URL} target="_blank" rel="noreferrer">Quellcode</a>
         </p>
       </Card>
+      </TabPanel>
     </>
   )
 }

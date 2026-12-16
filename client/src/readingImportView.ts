@@ -64,7 +64,7 @@ export function readingOpenText(s: ReadingImportSummary): string[] {
 
 // Die Mitteilung nach dem Einlesen, mit dem Rückweg.
 export const readingDoneText = (written: number): string =>
-  `${readingsText(written)} eingelesen. Unter „Verlauf“ nehmen Sie das Einlesen mit „Rückgängig …“ in einem Schritt zurück.`
+  `${readingsText(written)} eingelesen. Im Verlauf (Einstellungen, Reiter „Verlauf“) nehmen Sie das Einlesen mit „Rückgängig …“ in einem Schritt zurück.`
 
 // Welche Zeilen die Vorschau zeigt: jede mit Befund, von den glatten die ersten `cap`. Der Rest wird gezählt.
 export function shownRows<R extends Pick<ReadingImportRow, 'status'>>(rows: readonly R[], cap = 200): { rows: R[]; hidden: number } {

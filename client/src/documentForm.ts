@@ -215,8 +215,8 @@ export function documentDeleteQuestion(doc: Pick<StoredDocument, 'title' | 'file
   const parts = [`„${doc.title}“ wird gelöscht.`]
   if (doc.retainUntil !== null && isRetained(doc, today)) parts.push(`Sie wollten es bis ${fmtDate(doc.retainUntil)} aufbewahren.`)
   parts.push(doc.file !== null
-    ? 'Die Datei liegt danach zwölf Monate im Papierkorb; über die Seite „Verlauf“ lässt sich das Löschen zurücknehmen.'
-    : 'Über die Seite „Verlauf“ lässt sich das Löschen zurücknehmen.')
+    ? 'Die Datei liegt danach zwölf Monate im Papierkorb; im Verlauf (Einstellungen, Reiter „Verlauf“) lässt sich das Löschen zurücknehmen.'
+    : 'Im Verlauf (Einstellungen, Reiter „Verlauf“) lässt sich das Löschen zurücknehmen.')
   return parts.join(' ')
 }
 

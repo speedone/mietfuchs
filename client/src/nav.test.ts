@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { NAV, guideStepLabel, guideStepTarget, navFor, pageLabel, splitTarget, viewLabel } from './nav'
+import { NAV, PAGE_VIEWS, guideStepLabel, guideStepTarget, navFor, pageLabel, splitTarget, viewLabel } from './nav'
+import { GUIDES } from '../../shared/guides.ts'
 
 test('Die Seite Heizkosten erscheint erst mit einer Heizanlage (Heizung PR 6, Entwurf 11.4)', () => {
   const ids = (hasPlant: boolean) => navFor(hasPlant).flatMap((g) => g.items.map((i) => i.id))
@@ -54,4 +55,23 @@ test('Anleitung: Schritt mit Reiter', () => {
   expect(guideStepLabel({ page: 'wartung' })).toBe('Ausstattung & Wartung')
   expect(guideStepTarget({})).toBeNull()
   expect(() => guideStepTarget({ page: 'wartung', view: 'x' })).toThrow()
+})
+
+// #991 Schritt 2: Der Verlauf ist ein Reiter der Einstellungen; ein altes Ziel `verlauf` leitet dorthin.
+test('Verlauf ist ein Reiter der Einstellungen', () => {
+  expect(splitTarget('verlauf')).toEqual({ tab: 'einstellungen', view: 'verlauf' })
+  expect(splitTarget('einstellungen:ki')).toEqual({ tab: 'einstellungen', view: 'ki' })
+  expect(NAV.flatMap((g) => g.items.map((i) => i.id))).not.toContain('verlauf')
+  expect(viewLabel('einstellungen', 'daten')).toBe('Daten & Sicherung')
+})
+
+// #991 Schritt 2: Ein Schritt einer Anleitung auf eine Seite mit Reitern nennt seinen Reiter, sonst führt der Knopf auf
+// den zuletzt gewählten, und die Karte, die der Schritt nennt, steht womöglich nicht da. `unterlagen:ordner` ist eine
+// Ansicht, kein Reiter.
+test('Anleitungen: ein Schritt auf eine Seite mit Reitern nennt den Reiter', () => {
+  const tabbed = new Set(Object.keys(PAGE_VIEWS).filter((p) => p !== 'unterlagen'))
+  const missing = Object.entries(GUIDES).flatMap(([g, guide]) => guide.steps.map((s, i) => ({ g, i, s })))
+    .filter(({ s }) => s.page !== undefined && tabbed.has(s.page) && s.view === undefined)
+    .map(({ g, i }) => `${g} Schritt ${i + 1}`)
+  expect(missing).toEqual([])
 })

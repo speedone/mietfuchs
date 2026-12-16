@@ -330,7 +330,7 @@ Rechnungen müssen Sie aufbewahren (§ 14b Abs. 1 UStG). Umgekehrt ist nichts zu
 in der Oberfläche, und verändert sie dabei nicht.
 
 Wollen Sie bei der neuen Version bleiben und nur den Stand von vor dem Update zurück, geht das ohne
-Umbenennen: Auf der Seite „Verlauf“ steht die Sicherung als „Vor dem Update auf Version …“ (oder „Vor
+Umbenennen: Im Verlauf (Einstellungen, Reiter „Verlauf“) steht die Sicherung als „Vor dem Update auf Version …“ (oder „Vor
 einem Update“). „Zu diesem Stand zurückkehren …“ spielt sie ein und bringt sie auf den Stand der neuen
 Version; Ihre aktuellen Daten bleiben vorher als `mietfuchs.sqlite.vor-restore` erhalten. Mietfuchs
 behält die Sicherungen vor einem Update aus den letzten zwölf Monaten, mindestens aber die drei
@@ -360,8 +360,8 @@ damit wie früher; was Sie seit dem Umzug im neuen Programm eingetragen haben, f
 
 Unabhängig von Updates legt Mietfuchs höchstens einmal in der Woche eine ganze Kopie der Datenbank
 an, im Datenordner unter `vorversionen/` (Name mit Datum und Uhrzeit in UTC), und behält die vier
-jüngsten. Sie hilft bei einem Bedienfehler, etwa einer versehentlich gelöschten Wohnung: Auf der Seite
-„Verlauf“ steht sie als „Wöchentliche Sicherung“, und „Zu diesem Stand zurückkehren …“ spielt sie ein.
+jüngsten. Sie hilft bei einem Bedienfehler, etwa einer versehentlich gelöschten Wohnung: Im Verlauf
+(Einstellungen, Reiter „Verlauf“) steht sie als „Wöchentliche Sicherung“, und „Zu diesem Stand zurückkehren …“ spielt sie ein.
 Für den Weg zurück zu einer älteren Version taugt sie nicht, denn sie hat schon den Stand der Version,
 die sie angelegt hat. Die Kopien sind nicht im Backup-ZIP und ziehen beim Umzug ins neue Programm
 nicht mit.

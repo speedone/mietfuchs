@@ -1,14 +1,13 @@
 // Die Vorlage der freien Texte im Schreiben zur Mieterhöhung für alle Objekte (#793), in den Einstellungen neben der des
-// Anschreibens, je Art eine Karte (Durchsicht S1): Verlangen bis zur Vergleichsmiete und Erklärung bei Indexmiete. Die Karte zeigt nur an, bearbeitet wird im Seitenfenster. Ein Objekt weicht im Fenster der Mieterhöhung ab
+// Anschreibens, je Art eine Karte (Durchsicht S1): Verlangen bis zur Vergleichsmiete und Erklärung bei Indexmiete. Seit #991 je Art eine Zeile der Liste „Vorlagen für Schreiben“; sie zeigt nur an, bearbeitet und erklärt wird im Seitenfenster. Ein Objekt weicht im Fenster der Mieterhöhung ab
 // („Als Vorlage für dieses Objekt speichern“).
 import { useCallback, useEffect, useState } from 'react'
 import type { RentIncreaseKind, RentLetterTemplates } from '../types'
 import { DEFAULT_RENT_LETTER_TEXTS, RENT_LETTER_BLOCK_IDS, SAMPLE_RENT_LETTER_VALUES } from '../../../shared/rentLetterTexts.ts'
 import { api, errorText } from '../api'
-import Card from './Card'
+import TemplateRow from './TemplateRow'
 import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
-import { NoticeBox } from './Notice'
 import { useToast } from './feedback'
 import { useSaving } from '../useSaving'
 import RentLetterTextFields from './RentLetterTextFields'
@@ -29,14 +28,8 @@ export default function RentLetterTemplateCard({ kind }: { kind: RentIncreaseKin
 
   const own = templates ? RENT_LETTER_BLOCK_IDS.filter((b) => typeof templates.installation[b] === 'string').length : 0
   return (
-    <Card title={RENT_TEMPLATE_TITLES[kind]} aside={templates ? <button className="btn secondary" onClick={() => setOpen(true)}>Vorlage bearbeiten</button> : undefined}>
-      {error && <NoticeBox level="error" action={`Die Vorlage ließ sich nicht laden. ${error}`} />}
-      <p className="muted">
-        Betreff, Anrede, ein Absatz am Anfang, einer am Ende und der Gruß lassen sich frei formulieren.
-        {kind === 'comparison' ? ' Was das Verlangen trägt' : ' Was die Erklärung trägt'}, schreibt Mietfuchs immer selbst. Ein Objekt und jedes einzelne Schreiben können abweichen (Fenster
-        „Mieterhöhung“).
-      </p>
-      {templates && <p className="m-0">{own === 0 ? 'Es gelten die Vorgaben von Mietfuchs.' : `${own} von ${RENT_LETTER_BLOCK_IDS.length} Texten mit eigener Vorlage.`}</p>}
+    <TemplateRow title={RENT_TEMPLATE_TITLES[kind]} error={error} onEdit={templates ? () => setOpen(true) : null}
+      status={templates && (own === 0 ? 'Es gelten die Vorgaben von Mietfuchs.' : `${own} von ${RENT_LETTER_BLOCK_IDS.length} Texten mit eigener Vorlage.`)}>
       {templates && open && (
         <RentTemplateDrawer kind={kind} saved={ownRentTextsOf(templates.installation)} onClose={() => setOpen(false)}
           onSave={async (texts) => {
@@ -46,7 +39,7 @@ export default function RentLetterTemplateCard({ kind }: { kind: RentIncreaseKin
             toast('Vorlage des Schreibens zur Mieterhöhung gespeichert.')
           }} />
       )}
-    </Card>
+    </TemplateRow>
   )
 }
 
@@ -74,7 +67,13 @@ function RentTemplateDrawer({ kind, saved, onClose, onSave }: {
     <Drawer open title={`Vorlage: ${RENT_TEMPLATE_TITLES[kind]}`} width={720} onClose={onClose} onSubmit={save} value={draft} busy={saving.busy}
       errors={errors} hint="Strg+S speichert · Esc schließt"
       actions={<button className="btn" onClick={save} disabled={saving.busy}>Speichern</button>}>
-      <p className="muted">Gilt für alle Objekte, solange ein Objekt oder ein Schreiben nichts anderes festlegt. Die Vorschau setzt Beispielwerte ein.</p>
+      {/* Früher der Absatz der Karte, jetzt hier (#991) */}
+      <p className="muted">
+        Betreff, Anrede, ein Absatz am Anfang, einer am Ende und der Gruß lassen sich frei formulieren.
+        {kind === 'comparison' ? ' Was das Verlangen trägt' : ' Was die Erklärung trägt'}, schreibt Mietfuchs immer selbst.
+        Die Vorlage gilt für alle Objekte, solange ein Objekt oder ein Schreiben nichts anderes festlegt (Fenster
+        „Mieterhöhung“). Die Vorschau setzt Beispielwerte ein.
+      </p>
       <p className="muted">{fixedPartsNote(kind)}</p>
       <p className="muted">{freeTextHint(kind)}</p>
       <RentLetterTextFields own={draft} base={DEFAULT_RENT_LETTER_TEXTS}

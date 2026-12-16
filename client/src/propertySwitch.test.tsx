@@ -196,6 +196,7 @@ test('schnell A → B → A: eine späte Antwort für B überschreibt A nicht', 
 test('KI-Einstellungen: eine ungespeicherte Änderung zählt als offenes Formular', async () => {
   render(<App />)
   fireEvent.click(await screen.findByRole('button', { name: /Einstellungen/ }))
+  fireEvent.click(await screen.findByRole('tab', { name: 'KI-Belegauswertung' }))
   fireEvent.change(await screen.findByLabelText(/Zeitlimit je Schritt/), { target: { value: '120' } })
   switchTo('objekt-2')
   expect(await screen.findByRole('button', { name: /Objekt wechseln/ })).toBeTruthy()
@@ -204,6 +205,7 @@ test('KI-Einstellungen: eine ungespeicherte Änderung zählt als offenes Formula
 test('Einstellungen ohne Änderung: kein offenes Formular', async () => {
   render(<App />)
   fireEvent.click(await screen.findByRole('button', { name: /Einstellungen/ }))
+  fireEvent.click(await screen.findByRole('tab', { name: 'KI-Belegauswertung' }))
   await screen.findByLabelText(/Zeitlimit je Schritt/)
   switchTo('objekt-2')
   await waitFor(() => expect((screen.getByLabelText('Objekt wählen') as HTMLSelectElement).value).toBe('objekt-2'))

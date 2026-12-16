@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 // Die Karte „Zugriff aus dem Heimnetz“ (#517): nur im Programmfenster, also nur mit dessen Brücke
 // (window.mietfuchsDesktop.network), hier nachgebaut. Das Häkchen ist ein Entwurf; erst „Speichern“ schaltet um.
-import { afterEach, expect, test, vi } from 'vitest'
+import { beforeEach, afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { Settings, UpdateStatus } from '../types'
 import type { NetworkBridge, NetworkState } from '../desktopNetwork'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import Einstellungen from './Einstellungen'
+
+// Die Karten stehen im Reiter „Zugang & Geräte“ der Einstellungen (#991).
+beforeEach(() => { sessionStorage.setItem('mietfuchs.einstellungen.reiter', 'zugang') })
 
 vi.setConfig({ testTimeout: 20000 })
 const SLOW = { timeout: 5000 }
@@ -71,11 +74,8 @@ test('Heimnetz im Fenster: Warnung, Einschalten erst mit Speichern, danach die A
   window.mietfuchsDesktop = { print: async () => {}, network: bridge }
   renderPage()
   const card = await findCard()
-  // Vor „Über Mietfuchs“, das die letzte Karte bleibt
-  const cards = [...document.querySelectorAll('section.card')]
-  const about = screen.getByRole('heading', { name: 'Über Mietfuchs' }).closest('section')
-  expect(cards.indexOf(card)).toBe(cards.length - 2)
-  expect(cards[cards.length - 1]).toBe(about)
+  // Im Reiter „Zugang & Geräte“ (#991)
+  expect(card.closest('[role="tabpanel"]')?.id).toBe('einstellungen-zugang')
   const box = await within(card).findByRole('checkbox', { name: 'Zugriff aus dem Heimnetz erlauben' }, SLOW)
   // Ohne Stand des Zugangs (älterer Server) bleibt die Warnung (#528)
   expect(card.textContent).toMatch(/Ohne Passwort kann jeder in Ihrem Heimnetz/)
@@ -127,7 +127,7 @@ test('Heimnetz: Lässt sich der Stand nicht abfragen, sagt die Karte das', async
 
 test('Heimnetz im Browser: ohne Brücke des Fensters keine Karte', async () => {
   renderPage()
-  await screen.findByRole('heading', { name: 'Über Mietfuchs' }, SLOW)
+  await screen.findByRole('heading', { name: 'Termine im Kalender abonnieren' }, SLOW)
   expect(screen.queryByRole('heading', { name: 'Zugriff aus dem Heimnetz' })).toBeNull()
 })
 

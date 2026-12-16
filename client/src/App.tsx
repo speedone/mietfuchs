@@ -49,7 +49,6 @@ import Eingang from './pages/Eingang'
 import Abrechnung from './pages/Abrechnung'
 import Hilfe from './pages/Hilfe'
 import { keepIfEqual, type HelpStock } from './helpSuggestions'
-import Verlauf from './pages/Verlauf'
 import Unterlagen from './pages/Unterlagen'
 import Wartung from './pages/Wartung'
 import Steuer from './pages/Steuer'
@@ -625,8 +624,8 @@ function Shell() {
       <div className="foot">
         {/* Im Programmfenster, solange der Zugriff aus dem Heimnetz an ist (#517, K5); führt zur Karte in den Einstellungen */}
         {/* Im Programmfenster, solange es mit einem Mietfuchs im Heimnetz verbunden ist (#528); führt zur Karte in den Einstellungen */}
-        {remote && <RemoteHint bridge={remote} onOpen={() => { void navigateFromNav('einstellungen').then((done) => { if (done) close?.() }) }} />}
-        {network && <NetworkHint bridge={network} onOpen={() => { void navigateFromNav('einstellungen').then((done) => { if (done) close?.() }) }} />}
+        {remote && <RemoteHint bridge={remote} onOpen={() => { void navigateFromNav('einstellungen:zugang').then((done) => { if (done) close?.() }) }} />}
+        {network && <NetworkHint bridge={network} onOpen={() => { void navigateFromNav('einstellungen:zugang').then((done) => { if (done) close?.() }) }} />}
         {/* Im Übergang (#528, Stufe A): ohne Passwort im Netz erreichbar; führt zur Karte „Anmeldung“ */}
         {showsTransitionHint(access?.info ?? null) && <AccessHint onOpen={() => { void navigate('einstellungen', ACCESS_TARGET, null).then((done) => { if (done) close?.() }) }} />}
         {themeButton}
@@ -725,7 +724,6 @@ function Shell() {
         {tab === 'heizkosten' && <Heizkosten units={units} tenancies={tenancies} onTenanciesChanged={reload} onOpenReceipt={openReceipt} onOpenAiSettings={openAiSettings}
           focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
         {tab === 'steuer' && <Steuer settings={settings} units={units} tenancies={tenancies} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
-        {tab === 'verlauf' && <Verlauf onReverted={reload} />}
         {tab === 'wartung' && <Wartung units={units} tenancies={tenancies} plants={heatingPlants} focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)}
           onInvoice={(start) => void openWorkInvoice(start)} />}
         {tab === 'unterlagen' && <Unterlagen onOpenInbox={() => void navigate('eingang')} onOpenItem={(item) => void openCostItem(item)}
@@ -739,7 +737,7 @@ function Shell() {
               onFocusDone={() => { setReceiptFocus(null); setAssessmentFocus(null) }} openPack={packJump} onPackOpened={packJumpDone} />
           )} />}
         {tab === 'einstellungen' && settings && (
-          <Einstellungen settings={settings} reload={reload} update={update} focus={focus} onFocusDone={clearFocus} onNavigate={(t) => void navigate(t)} onOpenRelocation={() => { setRelocationManual(true); window.scrollTo(0, 0) }} />
+          <Einstellungen settings={settings} reload={reload} update={update} focus={focus} onFocusDone={clearFocus} onReverted={reload} onOpenRelocation={() => { setRelocationManual(true); window.scrollTo(0, 0) }} />
         )}
         </LoadGate>}
         {tab === 'hilfe' && <Hilfe onFollow={(g, step) => void followStep(g, step, true)} focusTerm={helpTerm} onFocusTermDone={() => setHelpTerm(null)}

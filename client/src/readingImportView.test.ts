@@ -33,7 +33,7 @@ test('Was offen ist: Zählerwahl, unbestätigte Rückfragen, nichts einzulesen',
 })
 
 test('Mitteilung danach nennt die Zahl und den Rückweg', () => {
-  expect(readingDoneText(1)).toMatch(/^1 Zählerstand eingelesen\. Unter „Verlauf“/)
+  expect(readingDoneText(1)).toMatch(/^1 Zählerstand eingelesen\. Im Verlauf \(Einstellungen, Reiter „Verlauf“\)/)
   expect(readingDoneText(1234)).toMatch(/^1\.234 Zählerstände eingelesen\./)
 })
 

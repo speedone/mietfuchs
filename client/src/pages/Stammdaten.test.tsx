@@ -1034,7 +1034,7 @@ test('Kaution: die Rückfrage beim Löschen nennt die Kautionsbuchungen', async 
   await chooseAction(rowOf('Erika').getByRole('button', { name: /^Mehr/ }), 'Mietverhältnis löschen …')
   const dialog = await screen.findByRole('alertdialog', undefined, SLOW)
   // Zahl der Buchungen, der Ausweg „Auszug eintragen“ und der Verlauf (Wortlaut in tenancyModel.test.ts).
-  expect(within(dialog).getByText(/werden gelöscht: 1 Kautionsbuchung\. .*Tragen Sie beim Mietverhältnis den Auszug ein.*Seite „Verlauf“/)).toBeTruthy()
+  expect(within(dialog).getByText(/werden gelöscht: 1 Kautionsbuchung\. .*Tragen Sie beim Mietverhältnis den Auszug ein.*Reiter „Verlauf“/)).toBeTruthy()
 })
 
 test('Kaution: wer die Höhe leert, leert auch den gespeicherten Stand, auch mit Buchungen', async () => {

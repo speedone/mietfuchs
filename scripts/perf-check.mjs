@@ -455,11 +455,15 @@ async function pageActions(page, id, view, heapMb) {
     await measureAction(page, 'Ordner: Suche leeren', view, () => search.fill(''), 600000, heapMb)
     await measureAction(page, 'Unterlagen: Ansicht Ordner', view, () => main.getByLabel('Ansicht').selectOption('tree'), 600000, heapMb)
   }
-  if (id === 'verlauf') {
-    await measureAction(page, 'Verlauf: Ältere Änderungen laden', view, () => main.getByRole('button', { name: 'Ältere Änderungen laden' }).click())
-    await measureAction(page, 'Verlauf: Eintrag aufklappen', view, () => main.locator('details summary').first().click())
+  // Der Verlauf ist seit #991 ein Reiter der Einstellungen; er lädt erst beim Öffnen. Gesucht wird nur in seinem Panel,
+  // denn die übrigen Reiter bleiben eingehängt, wenn sie einmal offen waren.
+  if (id === 'einstellungen') {
+    const journal = page.locator('#einstellungen-verlauf')
+    await measureAction(page, 'Einstellungen: Reiter Verlauf öffnen', view, () => main.getByRole('tab', { name: 'Verlauf' }).click())
+    await measureAction(page, 'Verlauf: Ältere Änderungen laden', view, () => journal.getByRole('button', { name: 'Ältere Änderungen laden' }).click())
+    await measureAction(page, 'Verlauf: Eintrag aufklappen', view, () => journal.locator('details summary').first().click())
     // Der erste Eintrag, der sich Schritt für Schritt zurücknehmen lässt (Abschlüsse sind Schranken ohne Knöpfe)
-    const revertable = main.locator('details').filter({ has: main.locator('button:has-text("Diese und alle späteren")') }).first()
+    const revertable = journal.locator('details').filter({ has: page.locator('button:has-text("Diese und alle späteren")') }).first()
     if (await revertable.count()) {
       await revertable.locator('summary').click()
       await measureAction(page, 'Verlauf: älteren Eintrag zurücknehmen, Vorschau bis Rückfrage', view, async () => {
@@ -468,10 +472,10 @@ async function pageActions(page, id, view, heapMb) {
       })
     }
     if (await page.getByRole('alertdialog').isVisible().catch(() => false)) await page.getByRole('alertdialog').getByRole('button', { name: 'Abbrechen' }).click()
-    await measureAction(page, 'Verlauf: Suche „Firma“ (300 ms Pause eingeschlossen)', view, () => main.getByLabel('Suche').fill('Firma'))
-    await measureAction(page, 'Verlauf: Suche leeren', view, () => main.getByLabel('Suche').fill(''))
-    await measureAction(page, 'Verlauf: Bereich Kosten', view, () => main.getByLabel('Bereich').selectOption('costs'))
-    await measureAction(page, 'Verlauf: alle Objekte', view, () => main.getByLabel('Objekt').selectOption({ index: 1 }))
+    await measureAction(page, 'Verlauf: Suche „Firma“ (300 ms Pause eingeschlossen)', view, () => journal.getByLabel('Suche').fill('Firma'))
+    await measureAction(page, 'Verlauf: Suche leeren', view, () => journal.getByLabel('Suche').fill(''))
+    await measureAction(page, 'Verlauf: Bereich Kosten', view, () => journal.getByLabel('Bereich').selectOption('costs'))
+    await measureAction(page, 'Verlauf: alle Objekte', view, () => journal.getByLabel('Objekt').selectOption({ index: 1 }))
   }
   if (id === 'kosten') {
     await measureAction(page, 'Kosten: Formular „+ Kostenposition anlegen“ öffnen', view, async () => {
