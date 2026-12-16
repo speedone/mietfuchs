@@ -12,13 +12,13 @@ import { api, loadErrorText } from '../api'
 import { isFresh, useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
 import { localToday, periodView, type PeriodView } from '../periodForm'
-import { usePeriodChoice, useSwitchTo } from '../period'
+import { usePeriod, usePeriodChoice, useSwitchTo } from '../period'
 import { useProperty, withProperty } from '../property'
 import { rulesOf } from '../../../shared/period.ts'
 import { andList } from '../../../shared/wording.ts'
 import { filesByItem } from '../receipts'
 import { softBreak } from '../softBreak'
-import { overviewRow, overviewSubtitle, upcomingOfAll, type OverviewUpcomingRow, type PropertyLoad } from '../propertyOverview'
+import { overviewRow, overviewSubtitle, sortByUrgency, splitQuiet, upcomingOfAll, type OverviewUpcomingRow, type PropertyLoad } from '../propertyOverview'
 import { BACKUP_TARGET } from '../jumpTargets'
 import PageHeader from '../components/PageHeader'
 import Card from '../components/Card'
@@ -26,7 +26,9 @@ import Table from '../components/Table'
 import { NoticeBox } from '../components/Notice'
 import { AllUpcomingCard } from '../components/UpcomingCard'
 import BackupReminder from '../components/BackupReminder'
-import CockpitViewField from '../components/CockpitViewField'
+import CockpitTabs, { cockpitOwnLabel } from '../components/CockpitTabs'
+import DisclosureButton from '../components/DisclosureButton'
+import { ArrearsCard, InboxCard } from '../components/OverviewExtraCards'
 import { useToast } from '../components/feedback'
 
 type Props = {
@@ -78,6 +80,7 @@ async function loadProperty(property: Property, view: PeriodView, signal: AbortS
 export default function CockpitOverview({ settings, onView, onShowOwn, onNavigate, children }: Props) {
   const { properties, property } = useProperty()
   const choice = usePeriodChoice()
+  const { label: periodLabel } = usePeriod()
   const switchTo = useSwitchTo()
   const toast = useToast()
   const [loads, setLoads] = useState<PropertyLoad[] | null>(null)
@@ -105,8 +108,12 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
       uploadFiles: uploads ? new Set(uploads.map((u) => u.file)) : null,
       bookedFiles: uploads ? filesByItem(uploads) : new Map<string, string[]>(),
     }
-    return loads.map((l) => overviewRow(l, shared))
+    return sortByUrgency(loads.map((l) => overviewRow(l, shared)))
   }, [loads, uploads, settings])
+  // Was nichts offen hat, steht eingeklappt unter den übrigen (#991, Schritt 6)
+  const { busy, quiet } = useMemo(() => splitQuiet(rows), [rows])
+  const [showQuiet, setShowQuiet] = useState(false)
+  const shownRows = busy.length === 0 || showQuiet ? rows : busy
   const upcoming = useMemo(() => (loads ? upcomingOfAll(loads) : null), [loads])
 
   // Der Wechsel in ein anderes Objekt wird gesagt: Die Seitenleiste zeigt ihn, eine Mitteilung nennt ihn.
@@ -120,6 +127,12 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
     window.scrollTo(0, 0)
   }, [switchTo, announce, onShowOwn])
   // Wie im Cockpit des Objekts: erst in den Zeitraum des Eintrags, dann an seine Stelle; hier zuvor in sein Objekt.
+  // Mietrückstände und Belege: in das Objekt, dann auf die Seite (#991, Schritt 6)
+  const goTo = useCallback(async (id: string, name: string, tab: NavTarget) => {
+    if (!(await switchTo(id, undefined))) return
+    announce(id, name)
+    onNavigate(tab)
+  }, [switchTo, announce, onNavigate])
   const follow = useCallback(async (row: OverviewUpcomingRow) => {
     if (!(await switchTo(row.propertyId, row.action.period))) return
     announce(row.propertyId, row.propertyName)
@@ -128,14 +141,14 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
 
   return (
     <>
-      <PageHeader context="none" title="Cockpit · Alle Objekte" subtitle={loadState.phase === 'failed' ? undefined : overviewSubtitle(rows, !isFresh(loadState))} />
-      <CockpitViewField view="all" onChange={onView} />
+      <PageHeader context="none" title="Cockpit" subtitle={loadState.phase === 'failed' ? undefined : overviewSubtitle(rows, !isFresh(loadState))} />
+      <CockpitTabs view="all" own={cockpitOwnLabel(property?.name, periodLabel)} onChange={onView}>
       {children}
 
       <LoadGate state={loadState} retry={retry} what="den Stand aller Objekte">
       <Card title="Stand je Objekt">
         <p className="muted">
-          Je Objekt der Zeitraum, in dem auch sein Cockpit steht, mit denselben Prüfungen wie dort. „Cockpit öffnen“ wechselt in das Objekt.
+          Je Objekt der Zeitraum, in dem auch sein Cockpit steht, mit denselben Prüfungen wie dort; das Dringendste zuerst. „Cockpit öffnen“ wechselt in das Objekt.
         </p>
       <Table className="stacked" aria-label="Stand je Objekt">
           <thead>
@@ -149,7 +162,7 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
+            {shownRows.map((r) => (
               <tr key={r.propertyId} data-row={r.propertyId}>
                 <td data-label="Objekt">
                   {softBreak(r.name)}
@@ -187,9 +200,16 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
             ))}
           </tbody>
         </Table>
+        {busy.length > 0 && quiet.length > 0 && (
+          <DisclosureButton open={showQuiet} onToggle={() => setShowQuiet((v) => !v)} className="btn ghost small"
+            closedLabel={quiet.length === 1 ? '1 Objekt ohne offene Punkte anzeigen' : `${quiet.length} Objekte ohne offene Punkte anzeigen`}
+            openLabel={quiet.length === 1 ? 'Objekt ohne offene Punkte ausblenden' : 'Objekte ohne offene Punkte ausblenden'} />
+        )}
       </Card>
 
       <AllUpcomingCard upcoming={upcoming} currentId={property?.id} onAction={(row) => void follow(row)} />
+      <ArrearsCard properties={properties} onGo={(id, name, tab) => void goTo(id, name, tab)} />
+      <InboxCard properties={properties} onGo={(id, name, tab) => void goTo(id, name, tab)} />
 
       {rows.length > 0 && rows.every((r) => r.error !== null) && (
         <NoticeBox level="error" action="Der Stand der Objekte ließ sich nicht laden." />
@@ -198,6 +218,7 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
 
       {/* Die Erinnerung ans Backup steht einmal, nicht je Objekt */}
       <BackupReminder onOpen={() => onNavigate('einstellungen', BACKUP_TARGET)} />
+      </CockpitTabs>
     </>
   )
 }

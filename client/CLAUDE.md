@@ -790,9 +790,9 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   steht im Seitenfenster als Hinweis, denn solange erinnert das Cockpit nicht.
 - **Cockpit über alle Objekte** (#700, [pages/CockpitOverview.tsx](src/pages/CockpitOverview.tsx), Logik in
   [propertyOverview.ts](src/propertyOverview.ts), Ansicht in [cockpitView.ts](src/cockpitView.ts)): **Wer ein Objekt
-  hat, merkt nichts**; ab dem zweiten steht oben im Cockpit das Feld „Objekt“ mit „Nur gewähltes Objekt / Alle Objekte“
-  ([CockpitViewField.tsx](src/components/CockpitViewField.tsx), wie der Filter im Verlauf; kein eigener Punkt der
-  Navigation, das Objekt selbst wählt weiter nur die Seitenleiste). Die Wahl hält App.tsx (`useCockpitView`, über dem
+  hat, merkt nichts**; ab dem zweiten stehen oben im Cockpit zwei Reiter, „‹Objekt› · ‹Zeitraum›“ und „Alle Objekte“
+  ([CockpitTabs.tsx](src/components/CockpitTabs.tsx), #991 Schritt 6, vorher ein Feld „Objekt“; kein eigener Punkt der
+  Navigation, das Objekt selbst wählt weiter nur die Seitenleiste). Titel beider Ansichten „Cockpit“. Die Wahl hält App.tsx (`useCockpitView`, über dem
   Fragment-Schlüssel) und merkt sie je Browser (`mietfuchs.cockpit.view`); ohne gemerkte Wahl beginnt Mietfuchs im
   Cockpit des gewählten Objekts (Browserlauf, Bildschirmfotos und Druckprüfungen wählen das Objekt über localStorage und
   erwarten dessen Cockpit). Ein Objektwechsel (Zeile der Übersicht, Seitenleiste) zeigt das Cockpit des Objekts, ohne
@@ -800,7 +800,13 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Punkte mit Titeln, nächste Frist, „Cockpit öffnen“), „Demnächst fällig“ über alle (`AllUpcomingCard`, jede Zeile mit
   dem Namen des Objekts; der Knopf einer Zeile aus einem anderen Objekt sagt „· wechselt zu „…““, wechselt mit
   `useSwitchTo` in Objekt und Zeitraum und springt dann; eine Mitteilung nennt den Wechsel), die Frage zu Updates und
-  die Erinnerung ans Backup je einmal. **Keine zweite Regel**: Die Zeilen der Checkliste rechnet
+  die Erinnerung ans Backup je einmal. Die Zeilen stehen nach Dringlichkeit (`sortByUrgency`: abgelaufene Frist, nicht
+  lesbar, offene Frist, offene Punkte, Rest; dann die nächste Frist), was nichts offen hat, eingeklappt darunter
+  (`splitQuiet`, „N Objekte ohne offene Punkte anzeigen“). Dazu „Mietrückstände“ (mahnfähiger Rückstand des Mietkontos je
+  Mietverhältnis, `arrearsOf` in [overviewExtras.ts](src/overviewExtras.ts), aus `/api/rentledger/{Jahr}` je Objekt) und
+  „Belege im Eingang“ (je Objekt die Zahl des Eingangs, `inboxOpen`), beide in
+  [OverviewExtraCards.tsx](src/components/OverviewExtraCards.tsx) mit eigenem Laden und einem Knopf, der in das Objekt
+  wechselt und auf die Seite springt. **Keine zweite Regel**: Die Zeilen der Checkliste rechnet
   [cockpitChecklist.ts](src/cockpitChecklist.ts) (`cockpitChecklist`, rein, „heute“ kommt herein) für das Cockpit des
   Objekts und für die Übersicht; ein Sprung mit Zeitraum ist eine Angabe an der Zeile (`period`), keine Funktion. Die
   Übersicht lädt je Objekt dieselben Routen wie sein Cockpit, nur für den Zeitraum, in dem es nach dem Wechsel stünde

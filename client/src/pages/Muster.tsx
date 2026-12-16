@@ -43,7 +43,7 @@ import { epcPayload } from '../../../shared/epcQr.ts'
 import type { PaymentQrData } from '../paymentQr'
 import { EInvoiceView } from '../components/EInvoiceView'
 import UpcomingCard, { AllUpcomingCard } from '../components/UpcomingCard'
-import CockpitViewField from '../components/CockpitViewField'
+import CockpitTabs from '../components/CockpitTabs'
 import { upcomingRows } from '../upcomingView'
 import { RentIncreasePlanView } from '../components/RentIncreaseDrawer'
 import { dutyGroups } from '../dutyView'
@@ -326,7 +326,7 @@ export default function Muster() {
       />
 
       {/* Cockpit über alle Objekte (#700): der Umschalter und „Demnächst fällig“ mit dem Objekt je Zeile */}
-      <CockpitViewField view="all" onChange={(v) => toast(`Ansicht: ${v === 'all' ? 'Alle Objekte' : 'Nur gewähltes Objekt'}`)} />
+      <CockpitTabs view="all" own="Lindenweg 12 · 2025" onChange={(v) => toast(`Ansicht: ${v === 'all' ? 'Alle Objekte' : 'gewähltes Objekt'}`)}><p className="muted">Inhalt der Ansicht</p></CockpitTabs>
       <AllUpcomingCard
         upcoming={{ today: '2026-11-20', until: '2027-02-18', rows: [
           ...upcomingRows({ today: '2026-11-20', until: '2027-02-18', items: [{ kind: 'calibration', id: 'calibration:m1', date: '2025-12-31', meterId: 'm1', meterName: 'Warmwasser OG' }] })

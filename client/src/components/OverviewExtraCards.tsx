@@ -1,0 +1,112 @@
+// Karten „Mietrückstände“ und „Belege im Eingang“ des Cockpits „Alle Objekte“ (#991, Schritt 6). Jede lädt für sich
+// (useLoad/LoadGate) und rechnet nichts selbst: Rückstand aus dem Mietkonto des Servers, Zahl der Belege mit derselben
+// Rechnung wie der Eingang (`inboxOpen`). Ein Knopf wechselt in das Objekt und springt auf die Seite.
+import { useCallback, useMemo, useState } from 'react'
+import type { AssessmentView, Property, RentLedger } from '../types'
+import type { NavTarget } from '../nav'
+import { api, fmtDate, fmtEuro } from '../api'
+import { loadOpenAssessments } from '../assessment'
+import { useEvaluationQueue } from '../evaluationQueue'
+import { inboxOpen } from '../inboxReferral'
+import { arrearsOf, arrearsTotalText, inboxLine, type ArrearsRow } from '../overviewExtras'
+import { localToday, periodView } from '../periodForm'
+import { usePeriodChoice } from '../period'
+import { withProperty } from '../property'
+import { useReceiptStock } from '../receiptStock'
+import { receiptCards } from '../receipts'
+import { rulesOf } from '../../../shared/period.ts'
+import { useLoad } from '../useLoad'
+import { softBreak } from '../softBreak'
+import Card from './Card'
+import LoadGate from './LoadGate'
+import Table from './Table'
+
+const nameOf = (p: Property): string => p.name || 'Ohne Namen'
+
+// Ein Objekt wechseln und auf eine Seite springen; `false`, wenn der Wechsel abgelehnt wurde (offenes Formular).
+type Go = (propertyId: string, name: string, tab: NavTarget) => void
+
+export function ArrearsCard({ properties, onGo }: { properties: readonly Property[]; onGo: Go }) {
+  const [rows, setRows] = useState<ArrearsRow[]>([])
+  const year = Number(localToday().slice(0, 4))
+  const load = useCallback(async (signal: AbortSignal) => {
+    const lists = await Promise.all(properties.map((p) =>
+      api<RentLedger>(withProperty(`/api/rentledger/${year}`, p.id), { signal })
+        .then((l) => (l && Array.isArray(l.rows) && Array.isArray(l.carriedOnly) ? arrearsOf(p.id, nameOf(p), l) : []))))
+    if (signal.aborted) return
+    setRows(lists.flat().sort((a, b) => b.cents - a.cents))
+  }, [properties, year])
+  const { state, retry } = useLoad(load)
+  return (
+    <Card title="Mietrückstände">
+      <LoadGate state={state} retry={retry} what="die Mietkonten">
+        <p className="muted">{arrearsTotalText(rows)} Gezählt ist, was heute fällig und noch offen ist, wie im Mietkonto.</p>
+        {rows.length > 0 && (
+          <Table className="stacked" aria-label="Mietrückstände">
+            <thead>
+              <tr><th>Mieter</th><th>Objekt</th><th className="num">Rückstand</th><th><span className="sr-only">Aktion</span></th></tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.key}>
+                  <td data-label="Mieter">
+                    {softBreak(r.tenantName)}
+                    <div className="muted cell-sub">{r.unitName}{r.movedOut ? `, ausgezogen am ${fmtDate(r.movedOut)}` : ''}</div>
+                  </td>
+                  <td data-label="Objekt">{softBreak(r.propertyName)}</td>
+                  <td data-label="Rückstand" className="num">{fmtEuro(r.cents)}</td>
+                  <td className="actions no-print">
+                    <button type="button" className="btn small secondary" onClick={() => onGo(r.propertyId, r.propertyName, 'mietkonto')}>
+                      Zum Mietkonto{' '}<span className="sr-only">{r.tenantName}, {r.propertyName}</span>
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </LoadGate>
+    </Card>
+  )
+}
+
+export function InboxCard({ properties, onGo }: { properties: readonly Property[]; onGo: Go }) {
+  const { queue } = useEvaluationQueue()
+  const stock = useReceiptStock()
+  const choice = usePeriodChoice()
+  const [open, setOpen] = useState<AssessmentView[]>([])
+  const load = useCallback(async (signal: AbortSignal) => {
+    const lists = await Promise.all(properties.map((p) => loadOpenAssessments(p.id, signal)))
+    if (signal.aborted) return
+    setOpen(lists.flat())
+  }, [properties])
+  const { state, retry } = useLoad(load)
+  const cards = useMemo(() => receiptCards(stock.uploads, stock.costItems), [stock.uploads, stock.costItems])
+  const lines = useMemo(() => {
+    const today = localToday()
+    return properties.flatMap((p) => {
+      const view = periodView(rulesOf(p), choice, today)
+      const { total } = inboxOpen({ queue, open, cards, filter: { propertyId: p.id, year: view.year }, propertyId: p.id, period: view.key })
+      const line = inboxLine(total)
+      return line ? [{ property: p, line }] : []
+    })
+  }, [properties, choice, queue, open, cards])
+  return (
+    <Card title="Belege im Eingang">
+      <LoadGate state={state.phase === 'ready' ? stock.state : state} retry={state.phase === 'ready' ? stock.retry : retry} what="den Eingang aller Objekte">
+        {lines.length === 0 ? <p className="muted">In keinem Objekt wartet ein Beleg im Eingang.</p> : (
+          <ul className="list-none m-0 p-0" aria-label="Belege im Eingang je Objekt">
+            {lines.map(({ property: p, line }) => (
+              <li key={p.id} className="flex flex-wrap items-center gap-2 py-1">
+                <span><strong>{softBreak(nameOf(p))}</strong>: {line}</span>
+                <button type="button" className="btn small secondary no-print" onClick={() => onGo(p.id, nameOf(p), 'eingang')}>
+                  Zum Eingang{' '}<span className="sr-only">{nameOf(p)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </LoadGate>
+    </Card>
+  )
+}

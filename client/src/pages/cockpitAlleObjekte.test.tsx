@@ -42,7 +42,7 @@ function settlementOf(p: Property): Settlement {
 
 // Jeder Abruf mit Pfad und Objekt, damit ein Test sagen kann, was geladen wurde.
 let calls: { path: string; property: string | null }[] = []
-function serve(properties: Property[], upcoming: Record<string, UpcomingDeadline[]> = {}) {
+function serve(properties: Property[], upcoming: Record<string, UpcomingDeadline[]> = {}, extra: (path: string, property: string | null) => unknown = () => undefined) {
   calls = []
   vi.stubGlobal('fetch', async (url: string) => {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
@@ -51,6 +51,8 @@ function serve(properties: Property[], upcoming: Record<string, UpcomingDeadline
     const id = parsed.searchParams.get('property')
     calls.push({ path, property: id })
     const p = properties.find((x) => x.id === id) ?? properties[0] ?? HAUS
+    const own = extra(path, id)
+    if (own !== undefined) return json(own)
     if (path === '/api/properties') return json(properties)
     if (path.startsWith('/api/settlement/')) return json(settlementOf(p))
     if (path === '/api/costItems') return json([{ id: `${p.id}-k1`, propertyId: p.id, period: viewOf(p).key, category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 10000, key: 'area' }])
@@ -85,7 +87,9 @@ function page(): ReturnType<typeof vi.fn> {
   )
   return navigate
 }
-const viewSelect = () => screen.queryByRole('combobox', { name: 'Objekt' })
+// Ab dem zweiten Objekt zwei Reiter (#991, Schritt 6): das gewählte Objekt mit Zeitraum zuerst, dann „Alle Objekte“
+const viewTabs = () => screen.queryByRole('tablist', { name: 'Ansicht des Cockpits' })
+const selectedView = () => viewTabs()?.querySelector('[aria-selected="true"]')?.textContent ?? null
 const rowOf = async (name: string) => (await screen.findByText(name, { selector: 'td' }, SLOW)).closest('tr') ?? expect.fail(`Zeile ${name} fehlt`)
 
 beforeEach(() => localStorage.clear())
@@ -100,7 +104,7 @@ test('ein Objekt: kein Umschalter und kein Abruf mehr als bisher, auch mit gemer
   page()
   await screen.findByText('Fertigstellung', {}, SLOW)
   await screen.findByText('Noch kein Backup heruntergeladen', {}, SLOW)
-  expect(viewSelect()).toBeNull()
+  expect(viewTabs()).toBeNull()
   expect(screen.queryByText(/Alle Objekte/)).toBeNull()
   expect([...new Set(calls.map((c) => c.path))].sort()).toEqual([
     '/api/backup/status', '/api/bank/open-count', '/api/consumption/' + viewOf(HAUS).param, '/api/costItems', '/api/heating-plants', '/api/heating-settlements',
@@ -112,7 +116,8 @@ test('zwei Objekte: zuerst das Cockpit des gewählten Objekts mit Umschalter, di
   serve([HAUS, HOF])
   page()
   await screen.findByText('Fertigstellung', {}, SLOW)
-  expect((viewSelect() as HTMLSelectElement | null)?.value).toBe('own')
+  expect(within(viewTabs() ?? expect.fail('Reiter fehlen')).getAllByRole('tab').map((t) => t.textContent)).toEqual([`Lindenweg 12 · ${viewOf(HAUS).label}`, 'Alle Objekte'])
+  expect(selectedView()).toBe(`Lindenweg 12 · ${viewOf(HAUS).label}`)
   expect(calls.some((c) => c.property === 'hof')).toBe(false)
 })
 
@@ -121,8 +126,9 @@ test('„Alle Objekte“: je Objekt eine Zeile mit eigenem Zeitraum, Stand, offe
     hof: [{ kind: 'calibration', id: 'calibration:m1', date: '2020-12-31', meterId: 'm1', meterName: 'Wasser EG' }],
   })
   page()
-  fireEvent.change(await screen.findByRole('combobox', { name: 'Objekt' }, SLOW), { target: { value: 'all' } })
-  expect(await screen.findByRole('heading', { level: 1, name: 'Cockpit · Alle Objekte' }, SLOW)).toBeTruthy()
+  fireEvent.click(await screen.findByRole('tab', { name: 'Alle Objekte' }, SLOW))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Cockpit' }, SLOW)).toBeTruthy()
+  expect(selectedView()).toBe('Alle Objekte')
   expect(localStorage.getItem('mietfuchs.cockpit.view')).toBe('all')
 
   const haus = within(await rowOf('Lindenweg 12'))
@@ -141,6 +147,9 @@ test('„Alle Objekte“: je Objekt eine Zeile mit eigenem Zeitraum, Stand, offe
   expect(hof.getByText('Abrechnungszeitraum')).toBeTruthy()
   expect(hof.getByText('Eichfrist Wasser EG')).toBeTruthy()
   expect(hof.getByText('abgelaufen')).toBeTruthy()
+  // Nach Dringlichkeit (#991, Schritt 6): die abgelaufene Frist zuerst, auch vor dem gewählten Objekt
+  const order = [...document.querySelectorAll('table[aria-label="Stand je Objekt"] tbody tr')].map((tr) => tr.getAttribute('data-row'))
+  expect(order).toEqual(['hof', 'haus'])
   // Geladen wurde der Zeitraum des Objekts
   expect(calls.some((c) => c.path === `/api/settlement/${viewOf(HOF).param}` && c.property === 'hof')).toBe(true)
 
@@ -163,7 +172,7 @@ test('„Cockpit öffnen“ wechselt in das Objekt, zeigt dessen Cockpit und sag
   expect(await screen.findAllByText('Objekt gewechselt: „Birkenhof 3“', {}, SLOW)).not.toHaveLength(0)
   // Die gemerkte Wahl bleibt: Gewählt wurde ein Objekt, nicht eine andere Ansicht.
   expect(localStorage.getItem('mietfuchs.cockpit.view')).toBe('all')
-  expect((viewSelect() as HTMLSelectElement | null)?.value).toBe('own')
+  expect(selectedView()).toBe(`Birkenhof 3 · ${viewOf(HOF).label}`)
 })
 
 test('der Knopf eines Eintrags aus einem anderen Objekt wechselt dorthin und springt an die Stelle', async () => {
@@ -174,5 +183,33 @@ test('der Knopf eines Eintrags aus einem anderen Objekt wechselt dorthin und spr
   const navigate = page()
   fireEvent.click(await screen.findByRole('button', { name: /Zähler öffnen/ }, SLOW))
   await waitFor(() => expect(navigate).toHaveBeenCalledWith('zaehler', { kind: 'meter', id: 'm1' }), SLOW)
+  expect(localStorage.getItem('mietfuchs.property')).toBe('hof')
+})
+
+// #991, Schritt 6: Mietrückstände und Belege über alle Objekte, je mit Sprung in das Objekt
+test('„Alle Objekte“: Mietrückstände und Belege im Eingang je Objekt, der Knopf wechselt in das Objekt', async () => {
+  localStorage.setItem('mietfuchs.cockpit.view', 'all')
+  const ledgerRow = { tenancyId: 't9', tenantName: 'Kaya', unitName: 'DG', months: [], sollYearCents: 0, paidYearCents: 0, settlementYearCents: 0,
+    balanceCents: 0, dueSollCents: 0, arrearsCents: 120000, notDemandableCents: 0, notDemandable: [], openMonths: 2, openingBalanceCents: 0, closingBalanceCents: 0 }
+  serve([HAUS, HOF], {}, (path, property) => {
+    if (path.startsWith('/api/rentledger/')) return { year: 2026, rows: property === 'hof' ? [ledgerRow] : [], settlementOnly: [], carriedOnly: [], totals: { sollYearCents: 0, paidYearCents: 0, settlementYearCents: 0, openCents: 0, notDemandableCents: 0 } }
+    if (path === '/api/uploads') return [{
+      file: '9_lose.pdf', size: 2048, mtime: '2026-01-02T10:00:00.000Z', originalName: 'lose.pdf', mimeType: 'application/pdf', uploadedAt: '2026-01-02T10:00:00.000Z',
+      sha256: 'x', propertyId: 'hof', year: viewOf(HOF).year, invoiceDate: null, kind: 'receipt', folderId: null, serial: null,
+    }]
+    return undefined
+  })
+  const navigate = page()
+  const arrears = await screen.findByRole('table', { name: 'Mietrückstände' }, SLOW)
+  const kaya = within(within(arrears).getByText('Kaya').closest('tr') ?? expect.fail('Zeile Kaya fehlt'))
+  expect(kaya.getByText('Birkenhof 3')).toBeTruthy()
+  expect(kaya.getByText('1.200,00 €')).toBeTruthy()
+  expect(screen.getByText(/^1 Mietverhältnis mit Rückstand, zusammen 1.200,00 €\./)).toBeTruthy()
+
+  const receipts = await screen.findByRole('list', { name: 'Belege im Eingang je Objekt' }, SLOW)
+  await waitFor(() => expect(within(receipts).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Birkenhof 3: 1 Eintrag im Eingang offenZum Eingang Birkenhof 3']), SLOW)
+
+  fireEvent.click(kaya.getByRole('button', { name: /^Zum Mietkonto/ }))
+  await waitFor(() => expect(navigate.mock.calls.map((c) => c[0])).toContain('mietkonto'), SLOW)
   expect(localStorage.getItem('mietfuchs.property')).toBe('hof')
 })

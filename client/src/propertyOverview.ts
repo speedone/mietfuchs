@@ -9,6 +9,8 @@ import { checklistSummary, cockpitChecklist, isFreshPeriod, yearItemsOf, type Ch
 import { SENT_CHECK } from './cockpitChecks'
 import { sentAtRefusal } from './sentAtStep'
 import { upcomingEntries, type UpcomingRow } from './upcomingView'
+import { compareText } from '../../shared/apportion.ts'
+import { compareName } from '../../shared/compareName.ts'
 
 // Was die Übersicht je Objekt lädt: dieselben Antworten wie das Cockpit des Objekts, für seinen eigenen Zeitraum.
 export type PropertyData = Pick<ChecklistInput, 'units' | 'tenancies' | 'costItems' | 'meters' | 'consumption' | 'heatingList' | 'plants' | 'steps' | 'claims'> & {
@@ -44,6 +46,8 @@ export type OverviewRow = {
   openTitles: string[]
   // Die nächste Frist mit Datum, in den Worten von „Demnächst fällig“
   next: Pick<UpcomingRow, 'level' | 'levelText' | 'title' | 'when'> | null
+  // Der Tag dieser Frist (ISO), für die Reihenfolge nach Dringlichkeit
+  nextDate: string | null
   error: string | null
 }
 
@@ -57,7 +61,7 @@ export function overviewRow(load: PropertyLoad, shared: OverviewShared): Overvie
   const { property, view, data } = load
   const archived = property.archivedOn ? archiveCockpitLine(nameOf(property), load.data?.archiveOpen ?? 0) : null
   const base = { propertyId: property.id, name: nameOf(property), archived, periodKind: view.switcherLabel, periodLabel: view.label }
-  if (!data) return { ...base, state: null, stateText: 'nicht lesbar', stateBadge: 'badge red', open: null, openTitles: [], next: null, error: load.error ?? 'Der Stand ließ sich nicht laden.' }
+  if (!data) return { ...base, state: null, stateText: 'nicht lesbar', stateBadge: 'badge red', open: null, openTitles: [], next: null, nextDate: null, error: load.error ?? 'Der Stand ließ sich nicht laden.' }
   const { settlement, upcoming } = data
   const today = upcoming?.today ?? shared.today
   const fresh = isFreshPeriod(settlement, yearItemsOf({ costItems: data.costItems, view, plants: data.plants }).length)
@@ -77,16 +81,32 @@ export function overviewRow(load: PropertyLoad, shared: OverviewShared): Overvie
   if (!fresh && !sentAt && sendOpen && settlement.deadline && !items.some((i) => i.kind === 'settlement' && i.period === view.key)) {
     items.push({ kind: 'settlement', id: `settlement:${view.key}`, date: settlement.deadline, period: view.key, label: view.label, closed: !!settlement.closed })
   }
-  const next = upcomingEntries({ today, until: upcoming?.until ?? today, items })
+  const first = upcomingEntries({ today, until: upcoming?.until ?? today, items })
     .filter((x) => isDeadline(x.row, x.item))
-    .sort((a, b) => (a.item.date < b.item.date ? -1 : a.item.date > b.item.date ? 1 : 0))[0]?.row ?? null
+    .sort((a, b) => (a.item.date < b.item.date ? -1 : a.item.date > b.item.date ? 1 : 0))[0]
+  const next = first?.row ?? null
 
   return {
     ...base, state, stateText: STATE_TEXT[state], stateBadge,
     open: fresh ? null : openTitles.length, openTitles: fresh ? [] : openTitles,
     next: next && { level: next.level, levelText: next.levelText, title: next.title, when: next.when },
+    nextDate: first?.item.date ?? null,
     error: null,
   }
+}
+
+// Reihenfolge nach Dringlichkeit (#991, Schritt 6): abgelaufene Frist, nicht lesbar, offene Frist, offene Punkte ohne
+// Frist, der Rest; innerhalb davon die nächste Frist zuerst, dann der Name. Ruhig ist ein Objekt ohne offene Punkte, ohne
+// Frist, die etwas verlangt, und ohne Fehler; es steht eingeklappt darunter.
+const urgency = (r: OverviewRow): number =>
+  r.next?.level === 'overdue' ? 0 : r.error !== null ? 1 : r.next?.level === 'open' ? 2 : (r.open ?? 0) > 0 ? 3 : 4
+export function sortByUrgency(rows: readonly OverviewRow[]): OverviewRow[] {
+  const day = (r: OverviewRow): string => r.nextDate ?? '9999-12-31'
+  return [...rows].sort((a, b) => urgency(a) - urgency(b) || compareText(day(a), day(b)) || compareName(a.name, b.name))
+}
+export function splitQuiet(rows: readonly OverviewRow[]): { busy: OverviewRow[]; quiet: OverviewRow[] } {
+  const quiet = (r: OverviewRow): boolean => urgency(r) === 4
+  return { busy: rows.filter((r) => !quiet(r)), quiet: rows.filter(quiet) }
 }
 
 // „Demnächst fällig“ über alle Objekte: die Einträge jedes Objekts, nach Tag geordnet (wie der Server je Objekt: Tag,

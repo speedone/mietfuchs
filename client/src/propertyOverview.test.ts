@@ -4,7 +4,7 @@ import { assert, expect, test } from 'vitest'
 import type { CostItem, Property, Settings, Settlement, SettlementClaims, Statement, Tenancy, Unit, UpcomingDeadline, UpcomingDeadlines } from './types'
 import { checklistSummary, cockpitChecklist } from './cockpitChecklist'
 import { periodView } from './periodForm'
-import { overviewRow, overviewSubtitle, upcomingOfAll, type OverviewShared, type PropertyLoad } from './propertyOverview'
+import { overviewRow, overviewSubtitle, sortByUrgency, splitQuiet, upcomingOfAll, type OverviewRow, type OverviewShared, type PropertyLoad } from './propertyOverview'
 import { rulesOf, settlementDeadline, settlementPeriod } from '../../shared/period.ts'
 
 const TODAY = '2026-11-21'
@@ -167,4 +167,27 @@ test('„Demnächst fällig“ über alle Objekte: zusammengefasste Prüfungen v
   const b = load(hof, { upcoming: [{ kind: 'calibration', id: 'calibration:m2', date: '2026-12-15', meterId: 'm2', meterName: 'Wasser Hof' }] })
   const all = upcomingOfAll([a, b]) ?? assert.fail('Liste fehlt')
   expect(all.rows.map((r) => r.title)).toEqual(['Betriebsbereitschaft, Rauchwarnmelder: 3 Wohnungen', 'Eichfrist Wasser Hof', 'Eichfrist Wasser EG'])
+})
+
+// #991, Schritt 6 (Konzept Abschnitt 3, Cockpit „Alle Objekte“): nach Dringlichkeit, die nächste Frist zuerst; was nichts
+// offen hat, steht eingeklappt darunter. Ein Objekt, dessen Stand sich nicht laden ließ, gilt nie als ruhig.
+test('Stand je Objekt: nach Dringlichkeit geordnet, Objekte ohne Offenes eingeklappt', () => {
+  const row = (name: string, patch: Partial<OverviewRow>): OverviewRow => ({
+    archived: null, propertyId: name, name, periodKind: 'Abrechnungsjahr', periodLabel: '2025', state: 'draft', stateText: 'Entwurf',
+    stateBadge: 'badge gray', open: 0, openTitles: [], next: null, nextDate: null, error: null, ...patch,
+  })
+  const next = (level: 'overdue' | 'open' | 'info') => ({ level, levelText: level, title: 'Frist', when: 'bald' })
+  const rows = [
+    row('Ruhig', {}),
+    row('Offen ohne Frist', { open: 2 }),
+    row('Frist später', { next: next('open'), nextDate: '2027-03-01' }),
+    row('Abgelaufen', { next: next('overdue'), nextDate: '2026-11-30' }),
+    row('Frist bald', { next: next('open'), nextDate: '2027-01-10', open: 1 }),
+    row('Nicht lesbar', { open: null, error: 'Der Stand ließ sich nicht laden.' }),
+    row('Auch ruhig', { next: next('info'), nextDate: '2027-02-01' }),
+  ]
+  expect(sortByUrgency(rows).map((r) => r.name)).toEqual(['Abgelaufen', 'Nicht lesbar', 'Frist bald', 'Frist später', 'Offen ohne Frist', 'Auch ruhig', 'Ruhig'])
+  const { busy, quiet } = splitQuiet(sortByUrgency(rows))
+  expect(busy.map((r) => r.name)).toEqual(['Abgelaufen', 'Nicht lesbar', 'Frist bald', 'Frist später', 'Offen ohne Frist'])
+  expect(quiet.map((r) => r.name)).toEqual(['Auch ruhig', 'Ruhig'])
 })
