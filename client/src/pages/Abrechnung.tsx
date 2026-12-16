@@ -72,6 +72,7 @@ import { BACK_PAYMENT_DEBIT_PAGE_TEXT, CREDIT_MOVED_OUT_PAGE_TEXT } from '../let
 import { adjustFromFor, backPaymentTextUnused, creditTextUnused, debitDateOf, mergeLetterTexts, printsLetter, renderLetterText, invoiceColumns, invoiceFooter, invoiceMark, invoiceNotes, invoiceSummary, INVOICE_COLUMN_LABELS, letterVatFieldsFor } from '../../../shared/letter.ts'
 import Card from '../components/Card'
 import TenantOverviewEntry, { TenantOverviewLauncher } from '../components/TenantOverviewEntry'
+import MoreRow from '../components/MoreRow'
 import ControlView from '../components/ControlView'
 import Letter, { PrintPages, StatementHead } from '../components/Letter'
 import LetterDesignDrawer, { designSummary, sendLetterDesign } from '../components/LetterDesignDrawer'
@@ -1115,6 +1116,47 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             </div>
           </div>
         )}
+        {moreItems && moreOpen && (
+          // Direkt unter der Knopfzeile, vor den Hinweisen (#991, Rückmeldung nach Schritt 7). Reihenfolge nach Gebrauch: das
+          // Ergebnis ansehen, dann wie der Brief aussieht, Rechnungen, zuletzt die Daten. Jede Zeile ist eine `MoreRow`.
+          <div id={moreId} className="more-panel">
+            {exportMore && <TenantOverviewEntry settings={settings} />}
+            {letterMore && (
+              <MoreRow title="Anschreiben" text={<>
+                {withLetter ? 'Die Vorlage aller Objekte steht in den Einstellungen; hier weichen Sie für dieses Objekt ab, je Mieter mit „Anschreiben bearbeiten“ in seiner Vorschau.' : 'Ohne Anschreiben stehen Ergebnis, Anpassung und Belegeinsicht unter der Tabelle.'}
+                {isClosed ? ' Abgeschlossen: Das Anschreiben ist eingefroren.' : ''}
+              </>}>
+                {propertyId && templates && (
+                  <button className="btn secondary" onClick={() => setLetterEdit({ kind: 'property' })}>Vorlage für dieses Objekt bearbeiten</button>
+                )}
+              </MoreRow>
+            )}
+            {/* Teil 2b: Logo und Briefpapier, die Vorgabe aus den Einstellungen oder eine eigene für dieses Objekt. */}
+            {letterMore && designs && propertyId && (
+              <MoreRow title="Logo und Briefpapier" text={`${designSummary(designs.property ?? designs.installation)}${designs.property ? ' (eigene für dieses Objekt)' : ' (wie in den Einstellungen)'}`}>
+                <button className="btn secondary" onClick={() => setDesignEdit(true)}>Logo und Briefpapier für dieses Objekt</button>
+              </MoreRow>
+            )}
+            {invoicesMore.length > 0 && (
+              <MoreRow title="Rechnungen" text="Je Mieter als ZIP: die E-Rechnung (maßgeblich) und die lesbare PDF, soweit vorhanden.">
+                <div className="grid gap-2">
+                  {invoicesMore.map((r) => (
+                    <div key={r.tenancyId} className="flex flex-wrap items-center gap-2">
+                      <span>{`${r.tenantName}, Nr. ${r.number}`}</span>
+                      <InvoiceDownload number={r.number} onError={(t) => toast(t, 'error')} />
+                    </div>
+                  ))}
+                </div>
+              </MoreRow>
+            )}
+            {exportMore && (
+              <MoreRow title="Daten exportieren" text="Die Zahlen dieser Abrechnung, etwa für ein eigenes Layout (Beträge in JSON in Cent).">
+                <button className="btn secondary" onClick={() => void exportData('json')}>Als JSON exportieren</button>
+                <button className="btn secondary" onClick={() => void exportData('csv')}>Als CSV exportieren</button>
+              </MoreRow>
+            )}
+          </div>
+        )}
         {data && deadlineInfo && data.totalCostsCents > 0 && deadlineInfo.level !== 'ok' && (
           <NoticeBox level={deadlineInfo.level === 'error' ? 'error' : 'warning'} action={deadlineInfo.text} />
         )}
@@ -1130,53 +1172,6 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           </div>
         )}
         {!printDrawer && letterChoice !== null && letterChoice !== letterDefault && <p className="muted m-0">{LETTER_CHOICE_NOTE}</p>}
-        {moreItems && moreOpen && (
-          // Jede Zeile gleich gebaut: Erklärung links, Knöpfe rechts und mittig dazu; schmal rutschen die Knöpfe darunter.
-          <div id={moreId} className="grid border-t border-line divide-y divide-line">
-            {letterMore && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-                <p className="muted m-0 min-w-0 flex-1 basis-80">
-                  {withLetter ? 'Jede Abrechnung beginnt mit einem Brief an den Mieter.' : 'Ohne Anschreiben beginnt die Aufstellung mit Anschrift, Datum und Betreff; Ergebnis, Anpassung und Belegeinsicht stehen unter der Tabelle.'} Die Vorlage für alle Objekte steht unter
-                  „Einstellungen“; hier weichen Sie für dieses Objekt ab, bei einem Mieter mit „Anschreiben bearbeiten“ in seiner Vorschau.
-                  {isClosed ? ' Diese Abrechnung ist abgeschlossen; ihr Anschreiben ist eingefroren.' : ''}
-                </p>
-                {propertyId && templates && (
-                  <button className="btn secondary" onClick={() => setLetterEdit({ kind: 'property' })}>Vorlage für dieses Objekt bearbeiten</button>
-                )}
-              </div>
-            )}
-            {/* Teil 2b: Logo und Briefpapier, die Vorgabe aus den Einstellungen oder eine eigene für dieses Objekt. */}
-            {letterMore && designs && propertyId && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-                <span className="muted min-w-0 flex-1 basis-80">Logo und Briefpapier: {designSummary(designs.property ?? designs.installation)}{designs.property ? ' (eigene für dieses Objekt)' : ' (wie in den Einstellungen)'}</span>
-                <button className="btn secondary" onClick={() => setDesignEdit(true)}>Logo und Briefpapier für dieses Objekt</button>
-              </div>
-            )}
-            {exportMore && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-                <span className="muted min-w-0 flex-1 basis-80">Die Zahlen dieser Abrechnung als Daten, etwa für ein eigenes Layout (Beträge in JSON in Cent).</span>
-                <div className="flex flex-wrap gap-2">
-                  <button className="btn secondary" onClick={() => void exportData('json')}>Als JSON exportieren</button>
-                  <button className="btn secondary" onClick={() => void exportData('csv')}>Als CSV exportieren</button>
-                </div>
-              </div>
-            )}
-            {exportMore && <TenantOverviewEntry settings={settings} />}
-            {invoicesMore.length > 0 && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-                <span className="muted min-w-0 flex-1 basis-80">Die ausgestellten Rechnungen dieser Abrechnung, je Mieter als ZIP: die E-Rechnung (maßgeblich) und die lesbare PDF, soweit vorhanden.</span>
-                <div className="grid gap-2">
-                  {invoicesMore.map((r) => (
-                    <div key={r.tenancyId} className="flex flex-wrap items-center gap-2">
-                      <span>{`${r.tenantName}, Nr. ${r.number}`}</span>
-                      <InvoiceDownload number={r.number} onError={(t) => toast(t, 'error')} />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
       </div>
       )}
       {/* Frühere Abschlüsse (#56), auch ohne Kopfzeile, etwa im leeren Zeitraum (Durchsicht K5). */}

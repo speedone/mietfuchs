@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import TenantOverviewDrawer, { overviewPath, type OverviewScope } from './TenantOverviewDrawer'
 import TenantOverviewTable from './TenantOverviewTable'
+import MoreRow from './MoreRow'
 import { startPrint } from '../printJob'
 import { usePeriod } from '../period'
 import { useProperty } from '../property'
@@ -75,14 +76,9 @@ export function TenantOverviewLauncher({ settings, scope, label, className = 'bt
 // Die Zeile unter „Mehr“.
 export default function TenantOverviewEntry({ settings }: { settings: Settings | null }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-      <p className="muted m-0 min-w-0 flex-1 basis-80">
-        Alle Mieter auf einen Blick: Guthaben, Nachzahlung und die neue Vorauszahlung, die der Brief ankündigt. Zum Ansehen, Drucken und als Datei für eine Tabellenkalkulation.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <TenantOverviewLauncher settings={settings} scope="property" label="Ergebnis je Mieter ansehen" />
-        <TenantOverviewLauncher settings={settings} scope="all" label="Ergebnis aller Objekte ansehen" />
-      </div>
-    </div>
+    <MoreRow title="Ergebnis im Überblick" text="Guthaben, Nachzahlung und neue Vorauszahlung aller Mieter, zum Ansehen, Drucken und als Tabelle.">
+      <TenantOverviewLauncher settings={settings} scope="property" label="Ergebnis je Mieter ansehen" />
+      <TenantOverviewLauncher settings={settings} scope="all" label="Ergebnis aller Objekte ansehen" />
+    </MoreRow>
   )
 }

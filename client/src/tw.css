@@ -824,6 +824,46 @@
     text-align: center;
     box-sizing: border-box;
   }
+  /* Bereich „Mehr“ der Seite Abrechnung (MoreRow.tsx): Zeilen mit Trennlinie, Text links, Knöpfe rechtsbündig in einer
+     Spalte; schmal stehen die Knöpfe unter dem Text (#991, Rückmeldung nach Schritt 7). */
+  .more-panel {
+    display: grid;
+    border-top: 1px solid var(--line);
+    margin-top: var(--space-3);
+  }
+  .more-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2) var(--space-6);
+    padding-block: var(--space-3);
+  }
+  .more-row + .more-row {
+    border-top: 1px solid var(--line);
+  }
+  .more-row-text h3 {
+    margin: 0;
+    font-size: var(--text-base);
+    font-weight: var(--weight-strong);
+  }
+  .more-row-text p {
+    margin: var(--space-1) 0 0;
+  }
+  .more-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+  @media (max-width: 639px) {
+    .more-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .more-row-actions {
+      justify-content: flex-start;
+    }
+  }
+
   /* Rollt eine Reiterleiste (am Handy), läuft sie dort aus, wo noch Reiter folgen (Bedienprüfung #991; Tabs.tsx setzt
      `data-more`). Eine Maske statt einer Fläche: Sie nimmt nur die Deckkraft (`--text` ist deckend) und gilt hell wie dunkel. */
   .tab-list[data-more="end"] {

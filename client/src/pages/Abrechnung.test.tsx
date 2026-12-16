@@ -1555,3 +1555,23 @@ test('PDF: ein Fehler mitten im Lauf nennt den Grund und wie viele Dateien schon
   expect(printing()).toBe(false)
   expect(screen.queryByRole('dialog', { name: 'Drucken' })).not.toBeNull()
 })
+
+// Ordnung unter „Mehr“ (#991, Rückmeldung nach Schritt 7): Der Bereich steht direkt unter der Knopfzeile, vor den Hinweisen
+// zur Frist, und jede Zeile ist gleich gebaut: Überschrift, eine Zeile Erklärung, Knöpfe rechts. Reihenfolge nach Gebrauch.
+test('„Mehr“: direkt unter der Knopfzeile, Zeilen mit Überschrift in fester Reihenfolge', async () => {
+  show()
+  const more = await screen.findByRole('button', { name: 'Mehr' }, SLOW)
+  fireEvent.click(more)
+  const panel = document.getElementById(more.getAttribute('aria-controls') ?? '')
+  if (!panel) return expect.fail('Bereich „Mehr“ fehlt')
+  expect(panel.previousElementSibling?.contains(more)).toBe(true)
+  const titles = within(panel).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+  // Welche Zeilen stehen, hängt am Bestand (ohne Vorlagen keine Zeile „Anschreiben“); die Reihenfolge ist fest.
+  const order = ['Ergebnis im Überblick', 'Anschreiben', 'Logo und Briefpapier', 'Rechnungen', 'Daten exportieren']
+  expect(titles).toEqual(order.filter((t) => titles.includes(t)))
+  expect(titles).toEqual(expect.arrayContaining(['Ergebnis im Überblick', 'Daten exportieren']))
+  for (const row of panel.querySelectorAll(':scope > section')) {
+    expect(row.querySelector(':scope > .more-row-text > h3')).not.toBeNull()
+    expect(row.querySelector(':scope > .more-row-actions button')).not.toBeNull()
+  }
+})

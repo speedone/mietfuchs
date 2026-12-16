@@ -796,7 +796,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   steht im Seitenfenster als Hinweis, denn solange erinnert das Cockpit nicht.
 - **Cockpit über alle Objekte** (#700, [pages/CockpitOverview.tsx](src/pages/CockpitOverview.tsx), Logik in
   [propertyOverview.ts](src/propertyOverview.ts), Ansicht in [cockpitView.ts](src/cockpitView.ts)): **Wer ein Objekt
-  hat, merkt nichts**; ab dem zweiten stehen oben im Cockpit zwei Reiter, „‹Objekt› · ‹Zeitraum›“ und „Alle Objekte“
+  hat, merkt nichts**; ab dem zweiten stehen oben im Cockpit zwei Reiter, „Alle Objekte“ und „‹Objekt› · ‹Zeitraum›“ (ohne gemerkte Wahl offen: das Objekt)
   ([CockpitTabs.tsx](src/components/CockpitTabs.tsx), #991 Schritt 6, vorher ein Feld „Objekt“; kein eigener Punkt der
   Navigation, das Objekt selbst wählt weiter nur die Seitenleiste). Titel beider Ansichten „Cockpit“. Die Wahl hält App.tsx (`useCockpitView`, über dem
   Fragment-Schlüssel) und merkt sie je Browser (`mietfuchs.cockpit.view`); ohne gemerkte Wahl beginnt Mietfuchs im

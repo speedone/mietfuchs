@@ -117,7 +117,7 @@ test('zwei Objekte: zuerst das Cockpit des gewählten Objekts mit Umschalter, di
   serve([HAUS, HOF])
   page()
   await screen.findByText('Fertigstellung', {}, SLOW)
-  expect(within(viewTabs() ?? expect.fail('Reiter fehlen')).getAllByRole('tab').map((t) => t.textContent)).toEqual([`Lindenweg 12 · ${viewOf(HAUS).label}`, 'Alle Objekte'])
+  expect(within(viewTabs() ?? expect.fail('Reiter fehlen')).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Alle Objekte', `Lindenweg 12 · ${viewOf(HAUS).label}`])
   expect(selectedView()).toBe(`Lindenweg 12 · ${viewOf(HAUS).label}`)
   expect(calls.some((c) => c.property === 'hof')).toBe(false)
 })
@@ -240,10 +240,11 @@ test('mit der Pfeiltaste in „Alle Objekte“ und zurück: der Fokus bleibt auf
   page()
   const own = await screen.findByRole('tab', { name: `Lindenweg 12 · ${viewOf(HAUS).label}` }, SLOW)
   own.focus()
-  fireEvent.keyDown(own, { key: 'ArrowRight' })
+  // „Alle Objekte“ steht vorn (Rückmeldung nach Schritt 7): Pfeil links von Objekt dorthin, rechts zurück
+  fireEvent.keyDown(own, { key: 'ArrowLeft' })
   const all = await screen.findByRole('tab', { name: 'Alle Objekte', selected: true }, SLOW)
   await waitFor(() => expect(document.activeElement).toBe(all), SLOW)
-  fireEvent.keyDown(all, { key: 'ArrowLeft' })
+  fireEvent.keyDown(all, { key: 'ArrowRight' })
   await waitFor(() => expect(document.activeElement?.getAttribute('id')).toBe('cockpit-tab-own'), SLOW)
 })
 

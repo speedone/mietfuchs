@@ -80,7 +80,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Kosten erstattet (BGH VIII ZR 315/09, VIII ZR 52/18); auch der Ausgangswert muss die Wohnung ohne
    diese Ausstattung betreffen. Das Schreiben nennt Ausgangswert, jedes Merkmal und das Ergebnis.
    Ohne Merkmale rechnet Mietfuchs mit dem eingegebenen Wert wie bisher.
-   Ab dem zweiten Objekt hat das **Cockpit** zwei Reiter, das gewählte Objekt und „Alle Objekte“: je
+   Ab dem zweiten Objekt hat das **Cockpit** zwei Reiter, „Alle Objekte“ und das gewählte Objekt: je
    Objekt Zeitraum, Stand der Abrechnung, offene Punkte und nächste Frist, das Dringendste zuerst (was
    nichts offen hat, eingeklappt), darunter „Demnächst fällig“, „Mietrückstände“ und „Belege im Eingang“
    über alle Objekte. Wer ein Objekt hat, sieht davon nichts.

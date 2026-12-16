@@ -8,11 +8,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
+- Abrechnung: Unter „Mehr“ steht direkt unter der Knopfzeile je Zeile eine Überschrift, eine Zeile Erklärung und
+  rechts die Knöpfe, in der Reihenfolge Ergebnis im Überblick, Anschreiben, Logo und Briefpapier, Rechnungen, Daten
+  exportieren ([#991](https://github.com/speedone/mietfuchs/issues/991)).
 - Kürzere Einleitungen auf den Karten: Was nur erklärt, steht hinter ⓘ, Aufforderungen und Folgen bleiben sichtbar.
   Am Handy läuft eine Reiterleiste dort aus, wo noch Reiter folgen; die untere Leiste heißt wie die Seitenleiste
   „Eingang“ (vorher „Erfassen“). „Zum Mietkonto“ in „Alle Objekte“ nennt das Jahr und den Wechsel des Objekts
   ([#991](https://github.com/speedone/mietfuchs/issues/991)).
-- Ab dem zweiten Objekt hat das Cockpit zwei Reiter, das gewählte Objekt mit Zeitraum und „Alle Objekte“ (vorher ein
+- Ab dem zweiten Objekt hat das Cockpit zwei Reiter, „Alle Objekte“ und das gewählte Objekt mit Zeitraum (vorher ein
   Feld „Objekt“). „Alle Objekte“ ordnet die Objekte nach Dringlichkeit, klappt die ohne offene Punkte ein und zeigt
   neu die Mietrückstände und die Belege im Eingang je Objekt, jeweils mit Sprung in das Objekt
   ([#991](https://github.com/speedone/mietfuchs/issues/991)).
