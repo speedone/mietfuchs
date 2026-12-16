@@ -209,6 +209,6 @@ test('„Mehr in ‚Hilfe & Begriffe‘ →“ aus einer Erklärung behält den 
   fireEvent.click(screen.getByRole('link', { name: 'Mehr in „Hilfe & Begriffe“ →' }))
   await screen.findByRole('heading', { name: 'Lexikon', level: 1 })
   expect(thread()?.textContent).toContain(`Schritt 1 von ${GUIDES.flatRate.steps.length}`)
-  fireEvent.click(within(screen.getByRole('navigation', { name: 'Schnellzugriff' })).getByRole('button', { name: /Zähler/ }))
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Schnellzugriff' })).getByRole('button', { name: /Kosten/ }))
   await waitFor(() => expect(thread()).toBeNull())
 })

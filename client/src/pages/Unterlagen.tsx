@@ -353,7 +353,7 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
       <div className="row flex-wrap gap-2 mb-2">
         <a className="btn small secondary" href={zipHref({ node: node.id })} download>Als ZIP</a>
         {holds && <button type="button" className="btn small secondary" onClick={() => onAdd(true)}>Notiz schreiben</button>}
-        {holds && <button type="button" className="btn small" onClick={() => onAdd(false)}>Dateien ablegen</button>}
+        {holds && <button type="button" className="btn small secondary" onClick={() => onAdd(false)}>Dateien ablegen</button>}
         {node.kind === 'tenancy' && <button type="button" className="btn small secondary" onClick={onPacks}>Mappe für die Abrechnung</button>}
         {record && recordProperty && onOpenRecord && (
           <button type="button" className="btn small secondary" onClick={() => onOpenRecord(recordProperty, record)}>{record.kind === 'damage' ? 'Schaden öffnen' : 'Arbeit öffnen'}</button>

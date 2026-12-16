@@ -120,6 +120,8 @@ test('Mietkonto ohne Mietverhältnis: der Knopf führt in die Stammdaten zum For
   fireEvent.click(await screen.findByRole('button', { name: 'Mietverhältnis anlegen' }, SLOW))
   expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'new', what: 'tenancy' })
   expect(document.querySelector('[data-empty-state]')?.textContent).toMatch(new RegExp(`Für ${YEAR} gibt es keine Mietverhältnisse`))
+  // Bedienprüfung (#991): kein gesperrter „+ Zahlung anlegen“ ohne Grund neben dem Weg des Leerzustands
+  expect(screen.queryByRole('button', { name: '+ Zahlung anlegen' })).toBeNull()
 })
 
 test('Steuer ohne Kosten: „Belege erfassen“ führt in den Eingang und wird nicht gedruckt', async () => {

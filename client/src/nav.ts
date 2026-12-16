@@ -156,7 +156,7 @@ export function navFor(hasHeatingPlant: boolean): NavGroup[] {
 // Die untere Leiste am Handy (#346, Schritt 9): die Wege, die man vor Ort mit dem Handy geht
 // (Zähler ablesen, Beleg fotografieren), dazu „Mehr“ für das Menüblatt. Die Einträge kommen aus NAV,
 // damit es keine zweite Liste gibt; ein Wächter in uiRules.test.ts verbietet sie anderswo.
-export const BOTTOM_TABS: readonly Tab[] = ['cockpit', 'eingang', 'zaehler', 'stammdaten']
+export const BOTTOM_TABS: readonly Tab[] = ['cockpit', 'eingang', 'kosten', 'mietkonto']
 
 export function bottomNav(): NavItem[] {
   const items = NAV.flatMap((g) => g.items)

@@ -103,7 +103,7 @@ export default function IntakeDocuments({ rows, onRows, units, tenancies, proper
       <p className="muted">Diese Dateien hält Mietfuchs für Dokumente, nicht für Rechnungen. Sie sind gespeichert und gehen an keine KI. Prüfen Sie Art, Platz und Datum; mit „Passt“ liegen sie in den Unterlagen.</p>
       {ready > 1 && (
         <div className="row">
-          <button type="button" className="btn" onClick={() => void confirmAll()}>Alle bestätigen ({ready})</button>
+          <button type="button" className="btn secondary" onClick={() => void confirmAll()}>Alle bestätigen ({ready})</button>
         </div>
       )}
       <RequiredLegend />
@@ -137,7 +137,7 @@ export default function IntakeDocuments({ rows, onRows, units, tenancies, proper
                 </Field>
               </div>
               <div className="row center">
-                <button type="button" className="btn" disabled={row.busy} aria-label={`${row.name}: Passt, in die Unterlagen legen`} onClick={() => void confirmOne(row)}>
+                <button type="button" className="btn small secondary" disabled={row.busy} aria-label={`${row.name}: Passt, in die Unterlagen legen`} onClick={() => void confirmOne(row)}>
                   {row.busy ? 'Wird abgelegt …' : 'Passt'}
                 </button>
                 <button type="button" className="btn secondary" disabled={row.busy} aria-label={`${row.name} ist eine Rechnung oder ein Zählerfoto`} onClick={() => onInvoice(row)}>

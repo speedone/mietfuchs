@@ -158,7 +158,7 @@ function FolderPacks({ propertyId, propertyName, year, chosen, rules, uploads, c
   return (
     <Card title={<>Mappen packen · {year}</>} className="no-print receipt-packs">
       <div className="row receipt-filters">
-        <a className="btn" href={withProperty(`/api/receipts/tax/${year}`, propertyId)} download>🧾 Belege für die Steuer (ZIP)</a>
+        <a className="btn secondary" href={withProperty(`/api/receipts/tax/${year}`, propertyId)} download>🧾 Belege für die Steuer (ZIP)</a>
         <span className="muted">Alle Belege des Jahres nach den Gruppen der Anlage V, auch die nicht umlagefähigen, mit einer Übersicht.</span>
       </div>
       <details ref={details} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>

@@ -1109,7 +1109,7 @@ nicht durch die Abgrenzung; ihr Betrag ist Σ der verknüpften Positionen.
   ohne Anlage, wenn jedes heute laufende Mietverhältnis des Objekts auf „Mieter heizt selbst“ steht (beendete und künftige
   zählen nicht). Ein Satz je Art (`perUnit`, `central`, gemischt), mit einer Wohnung ohne laufendes Mietverhältnis nur
   „In den vermieteten Wohnungen …“ (`someUnitUnlet`), der Lexikonbegriff `co2Refund`, die Fristen zum Aufklappen und
-  „Ändern“ (öffnet die Einrichtung). Entsteht danach eine Anlage des Vermieters, bietet die Karte an, die Mietverhältnisse
+  „Heizung ändern“ oben rechts im Reiter (öffnet die Einrichtung; seit #991 steht der Knopf der Karte im Seitenkopf). Entsteht danach eine Anlage des Vermieters, bietet die Karte an, die Mietverhältnisse
   der versorgten Wohnungen, die noch auf „Mieter heizt selbst“ stehen (laufende und künftige), wieder abzurechnen
   (`settlementBackOffer`); sonst folgt `co2.self-supply-mixed`. Die Mitteilung nach dem Einrichten der Etagenheizung ist kurz; bei
   der zentralen Heizung mit Vertrag des Mieters und beim Wärmelieferanten steht der lange Text weiter in der Mitteilung.

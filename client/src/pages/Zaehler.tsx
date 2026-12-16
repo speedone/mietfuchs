@@ -287,9 +287,9 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
         subtitle={'Zählerstände dokumentieren - Jahresablesung, Zwischenablesung beim Mieterwechsel, Zählerwechsel. Wohnungszähler ermöglichen den Umlageschlüssel „nach Verbrauch“.'}
         // Die Seitenaktion steht im Seitenkopf wie „+ Kostenposition anlegen“ (#346 Schritt 7b); vorher unten in der Karte.
         actions={<>
-          <button className="btn secondary" onClick={() => setSheetChoice(true)}>Ableseformular drucken</button>
-          <button className="btn secondary" onClick={() => setImporting(true)}>Zählerstände einlesen</button>
           <button className="btn" onClick={() => { meterErrors.clear(); setMarkedYear(''); setMeterForm(emptyMeterForm()) }}>+ Zähler anlegen</button>
+          <button className="btn secondary" onClick={() => setImporting(true)}>Zählerstände einlesen</button>
+          <button className="btn secondary" onClick={() => setSheetChoice(true)}>Ableseformular drucken</button>
         </>}
       />
       <LoadGate state={loadState} retry={retry} what="Zähler und Ablesungen">

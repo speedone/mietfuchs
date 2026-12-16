@@ -1087,12 +1087,12 @@ async function probeMobileNav(page, view, snap) {
   const title = (await page.locator('.mobile-head > div > div').first().innerText()).trim()
   if (title !== 'Kosten') fail(`Handy: Nach „Kosten“ im Menüblatt steht im Kopf „${title}“.`)
   const bar = page.locator('nav.bottom-bar')
-  await bar.getByRole('button', { name: 'Zähler' }).click()
+  await bar.getByRole('button', { name: 'Mietkonto' }).click()
   await settle(page)
   const current = await bar.locator('[aria-current="page"]').innerText().catch(() => '')
-  if (!current.includes('Zähler')) fail(`Handy: Nach „Zähler“ in der unteren Leiste ist dort „${current.trim() || 'nichts'}“ markiert.`)
+  if (!current.includes('Mietkonto')) fail(`Handy: Nach „Mietkonto“ in der unteren Leiste ist dort „${current.trim() || 'nichts'}“ markiert.`)
   const head = (await page.locator('.mobile-head > div > div').first().innerText()).trim()
-  if (head !== 'Zähler') fail(`Handy: Nach „Zähler“ in der unteren Leiste steht im Kopf „${head}“.`)
+  if (head !== 'Mietkonto') fail(`Handy: Nach „Mietkonto“ in der unteren Leiste steht im Kopf „${head}“.`)
 }
 
 // ---------- Bericht ----------

@@ -1561,3 +1561,28 @@ test('S42: Knöpfe im Kopf einer Karte sind klein und sekundär', () => {
   const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : offStyleAsideButtons(src).map((c) => `${file}: ${c}`)))
   expect(found).toEqual([])
 })
+
+// S43 (#991, Rückmeldung zu den Knöpfen; Bedienprüfung: „Zähler: Primärknopf zuletzt, Kosten und Mietkonto zuerst“): Im
+// Seitenkopf steht der Primärknopf zuerst, dann die sekundären, höchstens ein Primärknopf. Gelesen wird `actions={…}` im
+// Tag `<PageHeader`; ein bedingter Zweig (`a ? x : y`) zählt wie geschrieben, deshalb nur Knöpfe mit `className="btn…"`.
+export function headerOrderProblems(src: string): string[] {
+  const out: string[] = []
+  for (const m of src.matchAll(/<PageHeader\b/g)) {
+    const at = src.indexOf('actions={', m.index ?? 0)
+    const close = src.indexOf('/>', m.index ?? 0)
+    if (at < 0 || (close >= 0 && close < at && !src.slice(m.index ?? 0, at).includes('actions'))) continue
+    const block = asideBlocks(`aside=${src.slice(at + 'actions='.length)}`)[0] ?? ''
+    const classes = [...block.matchAll(/className=\{?["'`](btn\b[^"'`]*)["'`]/g)].map((x) => x[1] ?? '')
+    const primary = (c: string) => !/\b(secondary|ghost)\b/.test(c)
+    const firstSecondary = classes.findIndex((c) => !primary(c))
+    if (classes.filter(primary).length > 1 && !block.includes('?')) out.push('mehr als ein Primärknopf')
+    if (firstSecondary >= 0 && classes.slice(firstSecondary).some(primary) && !block.includes(' ? ')) out.push(`Primärknopf nach ${classes[firstSecondary]}`)
+  }
+  return out
+}
+test('S43: im Seitenkopf der Primärknopf zuerst', () => {
+  expect(headerOrderProblems(`<PageHeader title="x" actions={<><button className="btn secondary">a</button><button className="btn">b</button></>} />`)).toEqual(['Primärknopf nach btn secondary'])
+  expect(headerOrderProblems(`<PageHeader title="x" actions={<><button className="btn">b</button><button className="btn secondary">a</button></>} />`)).toEqual([])
+  const found = Object.entries(sources).flatMap(([file, src]) => headerOrderProblems(src).map((p) => `${file}: ${p}`))
+  expect(found).toEqual([])
+})

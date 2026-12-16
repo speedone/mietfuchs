@@ -336,13 +336,16 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     <>
       <PageHeader context="calendar" title="Mietkonto" subtitle={PAYMENTS_SUBTITLE} actions={
           <>
-            <button
-              className="btn"
-              onClick={() => { formErrors.clear(); setForm(newPaymentForm(ledger, newPaymentDate(year, new Date()))) }}
-              disabled={tenancies.length === 0 || !fits}
-            >
-              + Zahlung anlegen
-            </button>
+            {/* Ohne Mietverhältnis führt der Leerzustand zum Anlegen; ein gesperrter Knopf ohne Grund stünde nur im Weg (#991) */}
+            {tenancies.length > 0 && (
+              <button
+                className="btn"
+                onClick={() => { formErrors.clear(); setForm(newPaymentForm(ledger, newPaymentDate(year, new Date()))) }}
+                disabled={!fits}
+              >
+                + Zahlung anlegen
+              </button>
+            )}
             {/* #608: offene Monate in einem Schritt, mit Vorschau; Teilzahlungen bleiben bei „+ Zahlung anlegen“. */}
             <button
               className="btn secondary"

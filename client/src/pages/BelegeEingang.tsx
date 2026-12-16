@@ -824,7 +824,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
                 {/* Auswerten nimmt Objekt und Jahr, wie sie gespeichert sind; mit einem Entwurf daran vorbei landete
                     die Auswertung in einem anderen Objekt (Durchsicht zu #309, SOLLTE 3). */}
                 {review ? null : upload.assessment?.open ? (
-                  <button className="btn" aria-label={`${receiptName(upload)} weiter prüfen`} disabled={placement.dirty} onClick={() => void continueChecking(upload)}>Weiter prüfen</button>
+                  <button className="btn secondary" aria-label={`${receiptName(upload)} weiter prüfen`} disabled={placement.dirty} onClick={() => void continueChecking(upload)}>Weiter prüfen</button>
                 ) : !keptEntry && (
                   <>
                     {/* Immer, auch ohne Positionen und ohne KI (#487 Teil 2); ohne KI der erste Weg */}
@@ -1087,7 +1087,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
             {greenReady > 0 && <><strong>{greenReady}</strong> {plural(greenReady, 'grüner Vorschlag', 'grüne Vorschläge')} bereit.</>}
             {heldBack > 0 && <span className="muted"> {heldBack === 1 ? '1 Beleg mit ungespeichertem Jahr oder geänderter Zeile bleibt außen vor; buchen Sie ihn mit „Vorschau“ und „Buchen“.' : `${heldBack} Belege mit ungespeichertem Jahr oder geänderter Zeile bleiben außen vor; buchen Sie sie mit „Vorschau“ und „Buchen“.`}</span>}
             <div className="grow" />
-            {greenReady > 0 && <button className="btn" disabled={adopting} onClick={() => void adoptAllGreen()}>✓ Alle grünen übernehmen</button>}
+            {/* Wie „Alle grünen übernehmen (n)“ der offenen Umsätze: sekundär, mit Zahl; der Primärknopf der Seite steht oben rechts (#991) */}
+            {greenReady > 0 && <button className="btn secondary" disabled={adopting} onClick={() => void adoptAllGreen()}>{`Alle grünen übernehmen (${greenReady})`}</button>}
           </div>
         )}
       </div>
@@ -1172,7 +1173,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
             <span>✓ Übernommen. Weiter geht's auf der Abrechnung oder bei den Kosten.</span>
             <div className="grow" />
             <button className="btn secondary" onClick={() => onNavigate('kosten')}>→ Kosten ansehen</button>
-            <button className="btn" onClick={() => onNavigate('abrechnung')}>→ Zur Abrechnung</button>
+            <button className="btn secondary" onClick={() => onNavigate('abrechnung')}>→ Zur Abrechnung</button>
           </div>
         </div>
       )}

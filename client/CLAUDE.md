@@ -457,7 +457,9 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   schließen (ein Auswahlfeld sendet bei jeder Pfeiltaste `change`). Ein offenes Seitenfenster macht
   Kopf und Leiste inert. Unter 640 px werden Datentabellen zu Karten (`<Table className="stacked">`,
   jede Zelle mit `data-label`, S23), Zahlenraster heften die erste Spalte an (`sticky-first`).
-  Sicherheitsränder über `env(safe-area-inset-*)` an allem, was am Fensterrand steht (S24).
+  Sicherheitsränder über `env(safe-area-inset-*)` an allem, was am Fensterrand steht (S24). Die untere Leiste führt zu
+  den täglichen Seiten (`BOTTOM_TABS`: Cockpit, Eingang, Kosten, Mietkonto) und „Alle Seiten“ (#991, nicht „Mehr“, das
+  heißt schon der Knopf der Abrechnung).
 
 ## Anmeldung (#528)
 

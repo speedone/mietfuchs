@@ -1238,7 +1238,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
             </fieldset>
 
             <div className="field-group">
-              <div className="field-group-label">Kaltmiete je Monat - Staffel (leer = nur NK)</div>
+              <div className="field-group-label">Kaltmiete je Monat (leer lassen, wenn der Mieter nur Nebenkosten zahlt)</div>
               {tenForm.baseRents.map((p, i) => {
                 const setRow = (patch: Partial<RentRow>) => setTenForm({ ...tenForm, baseRents: tenForm.baseRents.map((x, k) => (k === i ? { ...x, ...patch } : x)) })
                 // Indexfelder bei einer Indexmiete, und überall, wo ein Indexwert gespeichert ist (sonst verschwände er still).
@@ -1588,7 +1588,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
             </Field>
             {/* Art der Einheit (#316, #697): ohne Voreinstellung, auch bei neuen Einheiten; ein Zimmer hat die Art seiner Wohnung. */}
             {unitForm.parentUnitId === '' && (
-              <Field label="Was ist diese Einheit?" hint="Ohne Angabe rechnet Mietfuchs wie bisher. Bei Gewerbe, Stellplatz und Lager gelten Regeln für Wohnraum wie Mieterhöhung und Kautionsgrenze nicht.">
+              <Field label="Was ist diese Einheit?" hint="Ohne Angabe gilt sie als Wohnung, ohne Fläche und Personen wie ein Stellplatz. Bei Gewerbe, Stellplatz und Lager gelten Regeln für Wohnraum wie Mieterhöhung und Kautionsgrenze nicht.">
                 <select value={unitForm.kind} onChange={(e) => setUnitForm({ ...unitForm, kind: e.target.value as UnitKind | '' })}>
                   {unitKindOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
