@@ -205,7 +205,7 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
   return (
     <Card title="Objekt" aside={(
       <span className="flex flex-wrap items-center justify-end gap-2">
-        <button ref={editButton} className="btn secondary" onClick={() => open()}>Bearbeiten{' '}<span className="sr-only">(Objekt)</span></button>
+        <button ref={editButton} className="btn small secondary" onClick={() => open()}>Bearbeiten{' '}<span className="sr-only">(Objekt)</span></button>
         {menu.length > 0 && <ActionMenu context={property.name} items={menu} onSelect={(id) => { if (id === 'archive') setArchiveFor(property.id); else void remove() }} />}
       </span>
     )}>

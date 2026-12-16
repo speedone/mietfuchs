@@ -201,3 +201,10 @@ test('Wartung: eine gemerkte frühere Kennung oder Müll öffnet einen gültigen
     cleanup()
   }
 })
+
+// Rückmeldung zu den Knöpfen (#991): „+ Gerät anlegen“ steht einmal, oben rechts; den Ort wählt das Feld „Wo“ im Fenster.
+test('„+ Gerät anlegen“ steht nur im Seitenkopf, nicht noch einmal an jedem Bereich', async () => {
+  await geraete(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  await screen.findByRole('table', { name: 'Ausstattung: Ganzes Haus' })
+  expect(screen.getAllByRole('button', { name: /^\+ Gerät anlegen/ })).toHaveLength(1)
+})

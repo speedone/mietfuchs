@@ -83,7 +83,7 @@ export default function Co2RefundsCard({ propertyId, period, tenancies, units }:
   return (
     <Card title={<><Term id="co2Refund">CO₂-Erstattung</Term> an Mieter, die selbst heizen</>} className="no-print"
       aside={choices.length > 0 && (
-        <button className="btn secondary" onClick={() => { setError(''); setEditing({ id: null, form: emptyRefundForm(first, areaOf(first)) }) }}>+ Erstattung anlegen</button>
+        <button className="btn small secondary" onClick={() => { setError(''); setEditing({ id: null, form: emptyRefundForm(first, areaOf(first)) }) }}>+ Erstattung anlegen</button>
       )}>
       {!editing && <ErrorSummary errors={errors} />}
       <p className="muted">

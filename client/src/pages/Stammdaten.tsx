@@ -66,6 +66,7 @@ import { salutationOf } from '../../../shared/letter.ts'
 import { NoticeBox } from '../components/Notice'
 import { sameDraft } from '../draft'
 import Tabs, { TabPanel, useStoredTab, type TabDef } from '../components/Tabs'
+import { TabActionsSlot } from '../components/TabActions'
 import { PAGE_VIEWS } from '../nav'
 import { STAMMDATEN_TABS, stammdatenTabOf, type StammdatenTab } from '../stammdatenTabs'
 import { NAME_CHANGE_WARNING, nameChanged, prepaymentNow, scheduleDay, scheduleText } from '../tenancyModel'
@@ -240,6 +241,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
   // Reiter (#991, Schritt 3). Ohne Wohnung beginnt die Seite beim Objekt, sonst bei den Mietverhältnissen. Ein Sprung
   // öffnet erst den Reiter seines Ziels; die Empfänger bekommen ihn erst, wenn er offen ist (sonst rollten sie in ein
   // verborgenes Panel oder verbrauchten ihn, bevor es eingehängt ist).
+  // Platz im Seitenkopf für den Knopf der Karte „Heizung“ (TabActions.tsx)
+  const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null)
   const [tab, setTab] = useStoredTab<StammdatenTab>('mietfuchs.stammdaten.reiter', STAMMDATEN_TABS, units.length === 0 ? 'objekt' : 'mietverhaeltnisse', { page: 'stammdaten' })
   const wantedTab = stammdatenTabOf(jumpFocus)
   useEffect(() => { if (wantedTab !== null) setTab(wantedTab) }, [jumpFocus, wantedTab, setTab])
@@ -960,10 +963,32 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
 
   return (
     <>
+      {/* Was ein Reiter anlegt oder einliest, steht oben rechts im Seitenkopf, der Primärknopf zuerst (#991, Regel „ein
+          Ort je Aktion“); die Karte „Heizung“ stellt ihren Knopf über TabActions hinein. */}
       <PageHeader
         context="property"
         title="Stammdaten"
         subtitle="Objekt, Wohnungen und Mietverhältnisse - die Grundlage jeder Abrechnung."
+        actions={(
+          <>
+            {tab === 'wohnungen' && <button ref={newUnitButton} className="btn" onClick={newUnit}>+ Wohnung anlegen</button>}
+            {tab === 'mietverhaeltnisse' && (
+              <>
+                {/* Ein gesperrter Knopf nennt seinen Grund (#346, Schritt 10, M14). */}
+                {units.length === 0 && <span id="tenancy-needs-unit" className="muted">Legen Sie zuerst eine Wohnung an.</span>}
+                <button ref={newTenancyButton} className="btn" onClick={newTenancy} disabled={units.length === 0}
+                  aria-describedby={units.length === 0 ? 'tenancy-needs-unit' : undefined}>
+                  + Mietverhältnis anlegen
+                </button>
+                <button className="btn secondary" onClick={() => setImportingTenancies(true)} disabled={units.length === 0}
+                  aria-describedby={units.length === 0 ? 'tenancy-needs-unit' : undefined}>
+                  Mietverhältnisse einlesen
+                </button>
+              </>
+            )}
+            <div ref={setHeadSlot} className="contents" />
+          </>
+        )}
       />
 
       <Tabs label="Bereich der Stammdaten" idPrefix="stammdaten" tabs={tabDefs} value={tab} onChange={setTab} />
@@ -975,8 +1000,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
       </TabPanel>
 
       <TabPanel idPrefix="stammdaten" id="wohnungen" value={tab}>
-      {/* Neues anlegen steht oben rechts im Kartenkopf (#346 Schritt 7b). */}
-      <Card title="Wohnungen" aside={<button ref={newUnitButton} className="btn secondary" onClick={newUnit}>+ Wohnung anlegen</button>} {...jumpAt('units')}>
+      <Card title="Wohnungen" {...jumpAt('units')}>
         {units.length === 0 && <div className="empty">{emptyUnitsText(property?.kind ?? 'mfh')}</div>}
         {units.length > 0 && (
           <Table className="stacked">
@@ -1058,36 +1082,15 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
       )}
 
       <TabPanel idPrefix="stammdaten" id="heizung" value={tab}>
+        <TabActionsSlot element={headSlot} active={tab === 'heizung'}>
         <HeatingCard units={units} tenancies={tenancies} focus={focus} onFocusDone={onFocusDone} onChanged={afterHeatingOrPeriodChange} />
+        </TabActionsSlot>
       </TabPanel>
 
       <TabPanel idPrefix="stammdaten" id="mietverhaeltnisse" value={tab}>
       <Card
         title="Mietverhältnisse"
         {...jumpAt('tenancies')}
-        aside={(
-          <span className="flex flex-wrap items-center justify-end gap-2">
-            {/* Ein gesperrter Knopf nennt seinen Grund (#346, Schritt 10, M14). */}
-            {units.length === 0 && <span id="tenancy-needs-unit" className="muted">Legen Sie zuerst eine Wohnung an.</span>}
-            <button
-              className="btn secondary"
-              onClick={() => setImportingTenancies(true)}
-              disabled={units.length === 0}
-              aria-describedby={units.length === 0 ? 'tenancy-needs-unit' : undefined}
-            >
-              Mietverhältnisse einlesen
-            </button>
-            <button
-              ref={newTenancyButton}
-              className="btn secondary"
-              onClick={newTenancy}
-              disabled={units.length === 0}
-              aria-describedby={units.length === 0 ? 'tenancy-needs-unit' : undefined}
-            >
-              + Mietverhältnis anlegen
-            </button>
-          </span>
-        )}
       >
         {staleAfterChange && (
           <div role="status"><NoticeBox level="warning" action="Der Mieterwechsel ist gespeichert; die Ansicht ließ sich nicht neu laden, bitte Seite neu laden." /></div>

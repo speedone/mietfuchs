@@ -311,7 +311,7 @@ export default function FuelCard({ plant, view, deliveries, allDeliveries, allIt
 
   return (
     // Neues anlegen oben rechts im Kartenkopf (#346 Schritt 7b); das Auslesen mit der KI bleibt unter der Liste.
-    <Card title={<Term id="accrualPrinciple">Lieferungen</Term>} level={3} aside={!view.closed && editing === null ? <button className="btn secondary" onClick={() => open(null)}>+ Lieferung anlegen</button> : undefined}>
+    <Card title={<Term id="accrualPrinciple">Lieferungen</Term>} level={3} aside={!view.closed && editing === null ? <button className="btn small secondary" onClick={() => open(null)}>+ Lieferung anlegen</button> : undefined}>
       <ErrorSummary errors={errors} />
       {stock ? (
         <p className="muted">

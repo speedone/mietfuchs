@@ -192,7 +192,7 @@ export default function Kontoauszug() {
         </EmptyState>
       )}
       {!empty && accounts !== null && (
-        <Card title="Offene Umsätze" aside={green.length > 0 ? <button type="button" className="btn" disabled={busy} onClick={() => void bookGreen()}>{`Alle grünen übernehmen (${green.length})`}</button> : undefined}>
+        <Card title="Offene Umsätze" aside={green.length > 0 ? <button type="button" className="btn small secondary" disabled={busy} onClick={() => void bookGreen()}>{`Alle grünen übernehmen (${green.length})`}</button> : undefined}>
           {bookError && <NoticeBox level="error" action={bookError} />}
           {rows.length === 0
             ? <p>Alle eingelesenen Umsätze sind zugeordnet oder beiseitegelegt.</p>

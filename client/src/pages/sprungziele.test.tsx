@@ -186,7 +186,7 @@ test('Abrechnung: „Versanddatum eintragen“ setzt den Fokus auf „Als versen
   wrap(<Abrechnung settings={null} units={UNITS} tenancies={TENANCIES} reload={async () => {}} focus={{ kind: 'section', section: 'sentAt' }} onFocusDone={() => {}} />)
   const button = await screen.findByRole('button', { name: 'Als versendet markieren' }, SLOW)
   await waitFor(() => expect(document.activeElement).toBe(button))
-  expect(button.closest('.card')?.classList.contains('focus-target')).toBe(true)
+  expect(button.closest('[data-jump]')?.classList.contains('focus-target')).toBe(true)
 })
 
 test('Abrechnung: „Versanddatum prüfen“ setzt den Fokus in das Feld „versendet am“', async () => {
@@ -194,7 +194,7 @@ test('Abrechnung: „Versanddatum prüfen“ setzt den Fokus in das Feld „vers
   wrap(<Abrechnung settings={null} units={UNITS} tenancies={TENANCIES} reload={async () => {}} focus={{ kind: 'section', section: 'sentAt' }} onFocusDone={() => {}} />)
   const field = await screen.findByLabelText(/versendet am/, {}, SLOW)
   await waitFor(() => expect(document.activeElement).toBe(field))
-  expect(field.closest('.card')?.classList.contains('focus-target')).toBe(true)
+  expect(field.closest('[data-jump]')?.classList.contains('focus-target')).toBe(true)
 })
 
 test('Abrechnung: „Mietverhältnis anlegen“ bei Kosten ohne Mietverhältnis öffnet in den Stammdaten das Formular', async () => {

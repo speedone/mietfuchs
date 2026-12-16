@@ -211,7 +211,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Während des Laufs steht der Fortschritt da („3 von 12“), „Speichern abbrechen“ hält vor der nächsten Datei an. An die
    Unterlagen des Mietverhältnisses legt das die Dateien nicht; dafür gibt es dort „PDF dazulegen …“. Im Browser bleibt
    es beim Druckdialog. Heizkostenabrechnung, Mieterhöhung und Kaution gehen noch über den Druckdialog.
-   Unter „Mehr“ steht **„Ergebnis je Mieter ansehen“** (bei mehreren Objekten auch „Ergebnis aller Objekte ansehen“):
+   An der Karte „Abrechnungen je Mieter“ steht **„Ergebnis je Mieter ansehen“** (bei mehreren Objekten unter „Mehr“ auch „Ergebnis aller Objekte ansehen“):
    eine Liste, je Mietverhältnis mit Guthaben oder Nachzahlung, bisheriger und neuer Vorauszahlung je Monat laut
    Anschreiben, mit Summen am Ende (je Objekt und insgesamt). Sie zeigt die Zahlen der Abrechnung, bei einer
    abgeschlossenen den eingefrorenen Stand, und nennt je Objekt, ob sie Entwurf, abgeschlossen oder versendet ist. Du

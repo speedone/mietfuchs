@@ -8,9 +8,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
-- Abrechnung: Unter „Mehr“ steht direkt unter der Knopfzeile je Zeile eine Überschrift, eine Zeile Erklärung und
-  rechts die Knöpfe, in der Reihenfolge Ergebnis im Überblick, Anschreiben, Logo und Briefpapier, Rechnungen, Daten
-  exportieren ([#991](https://github.com/speedone/mietfuchs/issues/991)).
+- Abrechnung: „Mehr“ geht direkt unter dem Seitenkopf auf, je Zeile eine Überschrift, eine Zeile Erklärung und
+  rechts die Knöpfe, in der Reihenfolge Ergebnis aller Objekte (ab zwei Objekten), Anschreiben, Logo und Briefpapier,
+  Rechnungen, Daten exportieren ([#991](https://github.com/speedone/mietfuchs/issues/991)).
 - Durchsichten nach Rückmeldung: Der Reiter „Kautionen“ des Mietkontos führt je Mieter mit „Kaution führen“ in das
   Fenster zum Buchen. „Zum Mietkonto“ in „Alle Objekte“ wählt das Kalenderjahr des Rückstands, ohne den
   Abrechnungszeitraum eines Objekts mit abweichendem Zeitraum zu verstellen. Ein archiviertes Objekt mit offenen Dingen
@@ -18,6 +18,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Angabe zur Heizung nötig ist, dass ohne ortsübliche Miete nichts geprüft wird, dass von einem Scan nur vier Seiten
   gelesen werden). Die Reiterleiste zeigt keine Rollpfeile mehr. Ein Leerzustand wiederholt keinen Knopf aus dem
   Seitenkopf; „Kontoauszug einlesen“ steht immer oben rechts ([#991](https://github.com/speedone/mietfuchs/issues/991)).
+- Knöpfe einheitlich: Was eine Seite oder ein Reiter anlegt, einliest, druckt oder exportiert, steht auf jeder Seite
+  oben rechts, der Hauptknopf zuerst, auch in den Stammdaten (je Reiter), in der Abrechnung (abschließen, versendet,
+  Drucken, „Mehr“), in der Steuer (Drucken, Belege als ZIP) und im Eingang („Dateien auswählen“). Knöpfe im Kopf einer
+  Karte sind überall gleich klein. Doppelte Knöpfe sind weg: „+ Gerät anlegen“ steht nicht mehr zusätzlich an jedem
+  Bereich, „Ergebnis je Mieter ansehen“ nur an der Karte „Abrechnungen je Mieter“, ein Leerzustand wiederholt keinen
+  Knopf ([#991](https://github.com/speedone/mietfuchs/issues/991)).
 - Kürzere Einleitungen auf den Karten: Was nur erklärt, steht hinter ⓘ, Aufforderungen und Folgen bleiben sichtbar.
   Am Handy läuft eine Reiterleiste dort aus, wo noch Reiter folgen; die untere Leiste heißt wie die Seitenleiste
   „Eingang“ (vorher „Erfassen“). „Zum Mietkonto“ in „Alle Objekte“ nennt das Jahr und den Wechsel des Objekts

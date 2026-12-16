@@ -107,7 +107,17 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
   return (
     <>
       <div className="no-print">
-        <PageHeader context="calendar" title="Steuer (Anlage V)" subtitle={'Jahresübersicht für die Einkünfte aus Vermietung - Einnahmen, Werbungskosten und Überschuss. Als PDF speichern über „Drucken“.'} />
+        {/* Drucken und das ZIP stehen oben rechts wie die Knöpfe jeder Seite (#991, ein Ort je Aktion); Jahr, Ansatz und der
+            Haken für das ZIP bleiben in der Karte darunter. Gesperrt, solange Jahr und geladene Zahlen nicht zusammengehören
+            (#758), sonst druckte der Knopf die Zahlen des alten Jahres unter der Überschrift des neuen. */}
+        <PageHeader context="calendar" title="Steuer (Anlage V)" subtitle={'Jahresübersicht für die Einkünfte aus Vermietung - Einnahmen, Werbungskosten und Überschuss. Als PDF speichern über „Drucken“.'}
+          actions={!empty && (
+            <>
+              <button className="btn" onClick={print} disabled={!data || !isFresh(loadState) || data.year !== year}>🖨 Drucken / PDF</button>
+              {/* Dasselbe ZIP wie in den Unterlagen, Ansicht „Nach Kostenart“ (BelegeOrdner.tsx); hier, wo man es für die Erklärung sucht. */}
+              <a className="btn secondary" href={withProperty(taxReceiptsPath(year, withDocuments), propertyId)} download>🧾 Belege für die Steuer (ZIP)</a>
+            </>
+          )} />
       </div>
       {error && loadState.phase === 'ready' && <NoticeBox level="error" action={error} />}
       {/* #762: Die Steuer rechnet mit den Zahlungen und Kosten von heute, den Eigenanteil aus dem abgeschlossenen Stand */}
@@ -124,11 +134,6 @@ export default function Steuer({ settings, units, tenancies, onNavigate }: Props
             </select>
           </label>
           <div className="field" />
-          {/* Neben dem Gate: gesperrt, solange Jahr und geladene Zahlen nicht zusammengehören (#758), sonst druckte der Knopf
-              die Zahlen des alten Jahres unter der Überschrift des neuen. */}
-          {!empty && <button className="btn secondary" onClick={print} disabled={!data || !isFresh(loadState) || data.year !== year}>🖨 Drucken / PDF</button>}
-          {/* Dasselbe ZIP wie in den Unterlagen, Ansicht „Nach Kostenart“ (BelegeOrdner.tsx); hier, wo man es für die Erklärung sucht. */}
-          {!empty && <a className="btn secondary" href={withProperty(taxReceiptsPath(year, withDocuments), propertyId)} download>🧾 Belege für die Steuer (ZIP)</a>}
           {!empty && (
             <label className="checkline">
               <input type="checkbox" checked={withDocuments} onChange={(e) => setWithDocuments(e.target.checked)} />

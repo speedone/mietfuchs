@@ -1501,3 +1501,13 @@ test('Eingang ohne KI: der Zustand ist ein normaler Weg, mit Verweis auf „Von 
   expect(onNavigate).toHaveBeenCalledWith('kosten')
   expect(screen.getByRole('button', { name: 'Erneut prüfen' })).toBeTruthy()
 })
+
+// Rückmeldung zu den Knöpfen (#991): Auch der Eingang hat seine Aktion oben rechts im Seitenkopf; die Ablage bleibt darunter.
+test('Eingang: „Dateien auswählen“ steht oben rechts und öffnet die Auswahl der Ablage', async () => {
+  renderPage('eingang')
+  await waitFor(() => expect(document.querySelector('.page-head-actions button')?.textContent).toBe('Dateien auswählen'))
+  const input = screen.getByLabelText('Dateien auswählen', { selector: 'input' }) as HTMLInputElement
+  const click = vi.spyOn(input, 'click')
+  fireEvent.click(document.querySelector('.page-head-actions button') as HTMLElement)
+  expect(click).toHaveBeenCalled()
+})

@@ -39,7 +39,7 @@ export function OtherPropertiesView({ current, others, onCreate, onSwitch }: {
   onSwitch: (p: Property) => void
 }) {
   return (
-    <Card title="Weitere Objekte" aside={<button className="btn secondary" onClick={onCreate}>+ Objekt anlegen</button>}>
+    <Card title="Weitere Objekte" aside={<button className="btn small secondary" onClick={onCreate}>+ Objekt anlegen</button>}>
       {others.length === 0 && (
         <p className="muted m-0">
           Vermieten Sie noch ein Haus oder eine Eigentumswohnung? Legen Sie es als eigenes Objekt an, mit eigenen

@@ -73,11 +73,13 @@ export function TenantOverviewLauncher({ settings, scope, label, className = 'bt
   )
 }
 
-// Die Zeile unter „Mehr“.
+// Die Zeile unter „Mehr“: das Ergebnis aller Objekte, ab zwei Objekten. „Ergebnis je Mieter ansehen“ steht an der Karte
+// „Abrechnungen je Mieter“ und nicht noch einmal hier (#991, ein Ort je Aktion).
 export default function TenantOverviewEntry({ settings }: { settings: Settings | null }) {
+  const { properties } = useProperty()
+  if (properties.length < 2) return null
   return (
-    <MoreRow title="Ergebnis im Überblick" text="Guthaben, Nachzahlung und neue Vorauszahlung aller Mieter, zum Ansehen, Drucken und als Tabelle.">
-      <TenantOverviewLauncher settings={settings} scope="property" label="Ergebnis je Mieter ansehen" />
+    <MoreRow title="Ergebnis aller Objekte" text="Guthaben, Nachzahlung und neue Vorauszahlung aller Mieter aller Objekte, zum Ansehen, Drucken und als Tabelle.">
       <TenantOverviewLauncher settings={settings} scope="all" label="Ergebnis aller Objekte ansehen" />
     </MoreRow>
   )

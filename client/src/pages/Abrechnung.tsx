@@ -1001,73 +1001,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   const logoNote = logoPrintNote(planned.logoSpace)
   if (logoNote) printWarnings.push({ code: 'page.logo-space', level: 'info', ...logoNote })
 
-  return (
-    <>
-      <div className="no-print">
-        <PageHeader title="Abrechnung" subtitle={'Die fertige Nebenkostenabrechnung pro Mieter - als PDF speichern über „Drucken“.'} />
-      </div>
-      {error && loadState.phase === 'ready' && <NoticeBox level="error" action={error} />}
-      {/* Teil 2b: Mit Briefpapier ohne Seitenrand, das Papier der Folgeseiten einmal für alle Druckseiten. */}
-      {design.paper && <style>{PAPER_PAGE_CSS}</style>}
-      {/* Auch für Strg+P und das Menü des Browsers, nicht nur im Fenster „Drucken“ (Durchsicht K2 zu PR #443). */}
-      {planned.paperSkipped && <NoticeBox level="info" className="no-print" title="Briefpapier druckt dieser Browser nicht" action={PAPER_BROWSER_TEXT} />}
-      {missingDesign.length > 0 && (
-        <NoticeBox
-          level="warning"
-          className="no-print"
-          title="Logo oder Briefpapier fehlt"
-          action={`${missingDesign.join(', ')}: Die Datei fehlt im Datenordner (etwa nach der Rückkehr zu einer früheren Sicherung). Gedruckt wird ohne; wählen Sie die Datei unter „Logo und Briefpapier“ neu.`}
-        />
-      )}
-
-      {/* Die Wahl „Welche Abrechnung?“ steht vor dem Gate und bleibt bedienbar, während die andere lädt (#758) */}
-      {!preview && data && choices.length > 0 && (
-        <div className="card no-print">
-        {choices.length > 0 && (
-          // Sichtprüfung S7/E44: ein Umschalter, dessen gewählter Teil hervorgehoben ist
-          <div className="segmented no-print" role="group" aria-label="Welche Abrechnung?">
-            <button type="button" aria-pressed={target === null} onClick={() => void switchTarget(null)}>{`Betriebskosten ${label}`}</button>
-            {choices.map((h) => (
-              <button type="button" key={`${h.plantId}|${h.period.key}`} aria-pressed={target?.period === h.period.key} onClick={() => void switchTarget({ plantId: h.plantId, period: h.period.key })}>
-                {`Heizkosten ${h.period.label} (eigene Abrechnung, Frist ${fmtDate(h.deadline)})`}
-              </button>
-            ))}
-          </div>
-        )}
-        </div>
-      )}
-      <LoadGate state={loadState} retry={retry} what="die Abrechnung">
-      {/* Zone 1, die Kopfzeile: welche Abrechnung, ihr Stand und die Frist, rechts der eine Primärknopf des Zustands,
-          „Drucken“ und „Mehr“. Im leeren Zeitraum gibt es nichts zu drucken (N12); den Umschalter zur
-          Heizkostenabrechnung gibt es trotzdem. In der Vorschau eines Mieters steht statt ihrer die Leiste der Vorschau. */}
-      {!preview && data && (!empty || choices.length > 0) && (
-      <div ref={sentAtCard} {...jumpAt('sentAt', 'card no-print')}>
-        {data.separateHeating && data.separateHeating.length > 0 && target === null && (
-          <div className="info no-print">{`Die Heizkosten ${data.separateHeating.map((h) => h.period.label).join(', ')} rechnen Sie getrennt ab; sie stehen nicht in dieser Abrechnung.`}</div>
-        )}
-        {!empty && (
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Mindestbreite für Stand und Frist: Reicht der Platz nicht, rutschen die Knöpfe darunter, statt den Text zu einer schmalen Spalte zu quetschen. */}
-            <div className="min-w-0 flex-1 basis-80">
-              {isClosed ? (
-                <>
-                  {/* Neutral, keine Erfolgsmeldung (#337): Nach dem Abschluss steht der Versand noch aus. */}
-                  <span className="badge">abgeschlossen</span>{' '}
-                  <span className="muted">
-                    am {fmtDate(data.closed!.closedAt.slice(0, 10))} eingefroren - Änderungen an Kosten/Stammdaten wirken sich nicht mehr aus.
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span className="badge gray">Entwurf</span>{' '}
-                  <span className="muted">Die Abrechnung wird laufend neu berechnet. Vor dem Versand abschließen, damit sich der Stand nicht mehr ändert; den Versand halten Sie danach fest.</span>
-                </>
-              )}
-              {/* Die Frist (§ 556 Abs. 3 BGB) in derselben Zeile; läuft sie bald ab oder ist sie abgelaufen, steht sie darunter als Hinweis. */}
-              {deadlineInfo && data.totalCostsCents > 0 && deadlineInfo.level === 'ok' && <div className="muted">{deadlineInfo.text}</div>}
-            </div>
-            {/* Unterkante gleich: Steht das Feld „versendet am“ mit seiner Beschriftung darin, fluchten die Knöpfe mit dem Feld. */}
-            <div className="flex flex-wrap items-end gap-2">
+  const stateActions = data && (
+            <div ref={sentAtCard} {...jumpAt('sentAt', 'flex flex-wrap items-end justify-end gap-2')}>
               {isClosed ? (
                 // Der Versand ist ein eigener Schritt nach dem Abschluss (#337): erst „Als versendet markieren“, dann das
                 // Datum (Vorgabe heute) mit „Speichern“. Ein gespeichertes Datum steht im Feld.
@@ -1114,47 +1049,119 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               {/* Mit Abstand zu „Speichern“ des Versanddatums, rot beim Überfahren und „…“, weil eine Rückfrage folgt (#346 Schritt 7, M19). */}
               {isClosed && <button className="btn ghost danger-ghost ml-auto" onClick={() => void reopenSettlement()}>Wieder öffnen …</button>}
             </div>
+  )
+
+  return (
+    <>
+      <div className="no-print">
+        {/* Die Knöpfe der Seite stehen oben rechts wie überall (#991, ein Ort je Aktion): der eine Primärknopf des Zustands
+            (abschließen, als versendet markieren, dort dann das Datum), „Drucken“, „Mehr“, „Wieder öffnen …“. Im leeren
+            Zeitraum und in der Vorschau eines Mieters gibt es sie nicht. */}
+        <PageHeader title="Abrechnung" subtitle={'Die fertige Nebenkostenabrechnung pro Mieter - als PDF speichern über „Drucken“.'}
+          actions={!preview && data && !empty && loadState.phase === 'ready' ? stateActions : undefined} />
+      </div>
+      {/* „Mehr“ geht direkt unter dem Seitenkopf auf, dessen Knopf es öffnet */}
+      {moreItems && moreOpen && (
+        // Direkt unter der Knopfzeile, vor den Hinweisen (#991, Rückmeldung nach Schritt 7). Reihenfolge nach Gebrauch: das
+        // Ergebnis ansehen, dann wie der Brief aussieht, Rechnungen, zuletzt die Daten. Jede Zeile ist eine `MoreRow`.
+        <div id={moreId} className="more-panel no-print">
+          {exportMore && <TenantOverviewEntry settings={settings} />}
+          {letterMore && (
+            <MoreRow title="Anschreiben" text={<>
+              {withLetter ? 'Die Vorlage aller Objekte steht in den Einstellungen; hier weichen Sie für dieses Objekt ab, je Mieter mit „Anschreiben bearbeiten“ in seiner Vorschau.' : 'Ohne Anschreiben stehen Ergebnis, Anpassung und Belegeinsicht unter der Tabelle; ob es mitgedruckt wird, steht in der Vorlage, für alle Objekte in den Einstellungen.'}
+              {isClosed ? ' Abgeschlossen: Das Anschreiben ist eingefroren.' : ''}
+            </>}>
+              {propertyId && templates && (
+                <button className="btn secondary" onClick={() => setLetterEdit({ kind: 'property' })}>Vorlage für dieses Objekt bearbeiten</button>
+              )}
+            </MoreRow>
+          )}
+          {/* Teil 2b: Logo und Briefpapier, die Vorgabe aus den Einstellungen oder eine eigene für dieses Objekt. */}
+          {letterMore && designs && propertyId && (
+            <MoreRow title="Logo und Briefpapier" text={`${designSummary(designs.property ?? designs.installation)}${designs.property ? ' (eigene für dieses Objekt)' : ' (wie in den Einstellungen)'}`}>
+              <button className="btn secondary" onClick={() => setDesignEdit(true)}>Logo und Briefpapier für dieses Objekt</button>
+            </MoreRow>
+          )}
+          {invoicesMore.length > 0 && (
+            <MoreRow title="Rechnungen" text="Je Mieter als ZIP: die E-Rechnung (maßgeblich) und die lesbare PDF, soweit vorhanden.">
+              <div className="grid gap-2">
+                {invoicesMore.map((r) => (
+                  <div key={r.tenancyId} className="flex flex-wrap items-center gap-2">
+                    <span>{`${r.tenantName}, Nr. ${r.number}`}</span>
+                    <InvoiceDownload number={r.number} onError={(t) => toast(t, 'error')} />
+                  </div>
+                ))}
+              </div>
+            </MoreRow>
+          )}
+          {exportMore && (
+            <MoreRow title="Daten exportieren" text="Die Zahlen dieser Abrechnung, etwa für ein eigenes Layout (Beträge in JSON in Cent).">
+              <button className="btn secondary" onClick={() => void exportData('json')}>Als JSON exportieren</button>
+              <button className="btn secondary" onClick={() => void exportData('csv')}>Als CSV exportieren</button>
+            </MoreRow>
+          )}
+        </div>
+      )}
+      {error && loadState.phase === 'ready' && <NoticeBox level="error" action={error} />}
+      {/* Teil 2b: Mit Briefpapier ohne Seitenrand, das Papier der Folgeseiten einmal für alle Druckseiten. */}
+      {design.paper && <style>{PAPER_PAGE_CSS}</style>}
+      {/* Auch für Strg+P und das Menü des Browsers, nicht nur im Fenster „Drucken“ (Durchsicht K2 zu PR #443). */}
+      {planned.paperSkipped && <NoticeBox level="info" className="no-print" title="Briefpapier druckt dieser Browser nicht" action={PAPER_BROWSER_TEXT} />}
+      {missingDesign.length > 0 && (
+        <NoticeBox
+          level="warning"
+          className="no-print"
+          title="Logo oder Briefpapier fehlt"
+          action={`${missingDesign.join(', ')}: Die Datei fehlt im Datenordner (etwa nach der Rückkehr zu einer früheren Sicherung). Gedruckt wird ohne; wählen Sie die Datei unter „Logo und Briefpapier“ neu.`}
+        />
+      )}
+
+      {/* Die Wahl „Welche Abrechnung?“ steht vor dem Gate und bleibt bedienbar, während die andere lädt (#758) */}
+      {!preview && data && choices.length > 0 && (
+        <div className="card no-print">
+        {choices.length > 0 && (
+          // Sichtprüfung S7/E44: ein Umschalter, dessen gewählter Teil hervorgehoben ist
+          <div className="segmented no-print" role="group" aria-label="Welche Abrechnung?">
+            <button type="button" aria-pressed={target === null} onClick={() => void switchTarget(null)}>{`Betriebskosten ${label}`}</button>
+            {choices.map((h) => (
+              <button type="button" key={`${h.plantId}|${h.period.key}`} aria-pressed={target?.period === h.period.key} onClick={() => void switchTarget({ plantId: h.plantId, period: h.period.key })}>
+                {`Heizkosten ${h.period.label} (eigene Abrechnung, Frist ${fmtDate(h.deadline)})`}
+              </button>
+            ))}
           </div>
         )}
-        {moreItems && moreOpen && (
-          // Direkt unter der Knopfzeile, vor den Hinweisen (#991, Rückmeldung nach Schritt 7). Reihenfolge nach Gebrauch: das
-          // Ergebnis ansehen, dann wie der Brief aussieht, Rechnungen, zuletzt die Daten. Jede Zeile ist eine `MoreRow`.
-          <div id={moreId} className="more-panel">
-            {exportMore && <TenantOverviewEntry settings={settings} />}
-            {letterMore && (
-              <MoreRow title="Anschreiben" text={<>
-                {withLetter ? 'Die Vorlage aller Objekte steht in den Einstellungen; hier weichen Sie für dieses Objekt ab, je Mieter mit „Anschreiben bearbeiten“ in seiner Vorschau.' : 'Ohne Anschreiben stehen Ergebnis, Anpassung und Belegeinsicht unter der Tabelle; ob es mitgedruckt wird, steht in der Vorlage, für alle Objekte in den Einstellungen.'}
-                {isClosed ? ' Abgeschlossen: Das Anschreiben ist eingefroren.' : ''}
-              </>}>
-                {propertyId && templates && (
-                  <button className="btn secondary" onClick={() => setLetterEdit({ kind: 'property' })}>Vorlage für dieses Objekt bearbeiten</button>
-                )}
-              </MoreRow>
-            )}
-            {/* Teil 2b: Logo und Briefpapier, die Vorgabe aus den Einstellungen oder eine eigene für dieses Objekt. */}
-            {letterMore && designs && propertyId && (
-              <MoreRow title="Logo und Briefpapier" text={`${designSummary(designs.property ?? designs.installation)}${designs.property ? ' (eigene für dieses Objekt)' : ' (wie in den Einstellungen)'}`}>
-                <button className="btn secondary" onClick={() => setDesignEdit(true)}>Logo und Briefpapier für dieses Objekt</button>
-              </MoreRow>
-            )}
-            {invoicesMore.length > 0 && (
-              <MoreRow title="Rechnungen" text="Je Mieter als ZIP: die E-Rechnung (maßgeblich) und die lesbare PDF, soweit vorhanden.">
-                <div className="grid gap-2">
-                  {invoicesMore.map((r) => (
-                    <div key={r.tenancyId} className="flex flex-wrap items-center gap-2">
-                      <span>{`${r.tenantName}, Nr. ${r.number}`}</span>
-                      <InvoiceDownload number={r.number} onError={(t) => toast(t, 'error')} />
-                    </div>
-                  ))}
-                </div>
-              </MoreRow>
-            )}
-            {exportMore && (
-              <MoreRow title="Daten exportieren" text="Die Zahlen dieser Abrechnung, etwa für ein eigenes Layout (Beträge in JSON in Cent).">
-                <button className="btn secondary" onClick={() => void exportData('json')}>Als JSON exportieren</button>
-                <button className="btn secondary" onClick={() => void exportData('csv')}>Als CSV exportieren</button>
-              </MoreRow>
-            )}
+        </div>
+      )}
+      <LoadGate state={loadState} retry={retry} what="die Abrechnung">
+      {/* Zone 1, die Kopfzeile: welche Abrechnung, ihr Stand und die Frist, rechts der eine Primärknopf des Zustands,
+          „Drucken“ und „Mehr“. Im leeren Zeitraum gibt es nichts zu drucken (N12); den Umschalter zur
+          Heizkostenabrechnung gibt es trotzdem. In der Vorschau eines Mieters steht statt ihrer die Leiste der Vorschau. */}
+      {!preview && data && (!empty || choices.length > 0) && (
+      <div className="card no-print">
+        {data.separateHeating && data.separateHeating.length > 0 && target === null && (
+          <div className="info no-print">{`Die Heizkosten ${data.separateHeating.map((h) => h.period.label).join(', ')} rechnen Sie getrennt ab; sie stehen nicht in dieser Abrechnung.`}</div>
+        )}
+        {!empty && (
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Mindestbreite für Stand und Frist: Reicht der Platz nicht, rutschen die Knöpfe darunter, statt den Text zu einer schmalen Spalte zu quetschen. */}
+            <div className="min-w-0 flex-1 basis-80">
+              {isClosed ? (
+                <>
+                  {/* Neutral, keine Erfolgsmeldung (#337): Nach dem Abschluss steht der Versand noch aus. */}
+                  <span className="badge">abgeschlossen</span>{' '}
+                  <span className="muted">
+                    am {fmtDate(data.closed!.closedAt.slice(0, 10))} eingefroren - Änderungen an Kosten/Stammdaten wirken sich nicht mehr aus.
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="badge gray">Entwurf</span>{' '}
+                  <span className="muted">Die Abrechnung wird laufend neu berechnet. Vor dem Versand abschließen, damit sich der Stand nicht mehr ändert; den Versand halten Sie danach fest.</span>
+                </>
+              )}
+              {/* Die Frist (§ 556 Abs. 3 BGB) in derselben Zeile; läuft sie bald ab oder ist sie abgelaufen, steht sie darunter als Hinweis. */}
+              {deadlineInfo && data.totalCostsCents > 0 && deadlineInfo.level === 'ok' && <div className="muted">{deadlineInfo.text}</div>}
+            </div>
           </div>
         )}
         {data && deadlineInfo && data.totalCostsCents > 0 && deadlineInfo.level !== 'ok' && (
@@ -1263,7 +1270,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
           {/* Mietverhältnisse mit Pauschale oder Inklusivmiete bekommen keine Abrechnung (#93); sie stehen als Zeile
               „Ohne Abrechnung“ mit ihrem Grund in derselben Tabelle, statt still zu fehlen. */}
           {!preview && rows.length > 0 && (
-            <Card title="Abrechnungen je Mieter" className="no-print" aside={<TenantOverviewLauncher settings={settings} scope="property" label="Ergebnis je Mieter ansehen" />}>
+            <Card title="Abrechnungen je Mieter" className="no-print" aside={<TenantOverviewLauncher settings={settings} scope="property" label="Ergebnis je Mieter ansehen" className="btn small secondary" />}>
               <Table className="stacked" aria-label="Abrechnungen je Mieter">
                 <thead>
                   <tr>

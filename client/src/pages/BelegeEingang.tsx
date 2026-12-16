@@ -49,6 +49,7 @@ import { receiptHref } from '../eInvoiceView'
 import { classifyIntake, placeKeyOf, type IntakeTenancy } from '../intakeClassify'
 import { titleFromFileName } from '../documentForm'
 import { localToday } from '../periodForm'
+import { TabActions, useTabSlot } from '../components/TabActions'
 import IntakeDocuments, { type IntakeDocRow } from '../components/IntakeDocuments'
 import { BatchNotice, BulkBar, SelectAllRow } from '../components/InboxBulk'
 import {
@@ -119,6 +120,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   // Was nach „Alle grünen übernehmen“ noch zu prüfen bleibt (#139)
   const [pending, setPending] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
+  // Platz im Seitenkopf der Seite Eingang (Eingang.tsx); fehlt er (Seitentests ohne Eingang), steht kein Knopf oben.
+  const headSlot = useTabSlot()
   const folderInputRef = useRef<HTMLInputElement>(null)
 
   // ---------- Dokumente (#802, Entwurf 8, 14.3) ----------
@@ -1018,6 +1021,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
           </div>
         )}
 
+        {headSlot && <TabActions slot={headSlot}><button type="button" className="btn" onClick={() => fileInputRef.current?.click()}>Dateien auswählen</button></TabActions>}
         <div
           className={`dropzone ${dragOver ? 'over' : ''}`}
           onClick={() => fileInputRef.current?.click()}

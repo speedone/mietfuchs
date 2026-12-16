@@ -1535,3 +1535,29 @@ test('S41: ein Leerzustand wiederholt keinen Knopf seiner Seite', () => {
   const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : emptyStateDuplicates(src).map((l) => `${file}: ${l}`)))
   expect(found).toEqual([])
 })
+
+// S42 (#991, Rückmeldung zu den Knöpfen): Ein Knopf im Kopf einer Karte (`aside`) gilt nur ihr und sieht überall gleich
+// aus: klein und sekundär (`btn small secondary`, eine Gefahr `btn small ghost danger-ghost`). Der Primärknopf einer Seite
+// steht oben rechts im Seitenkopf. Der Ausdruck in `aside={…}` wird mit gezählten Klammern gelesen.
+export function asideBlocks(src: string): string[] {
+  const out: string[] = []
+  for (const m of src.matchAll(/\baside=\{/g)) {
+    let depth = 0
+    const from = (m.index ?? 0) + 'aside='.length
+    for (let i = from; i < src.length; i++) {
+      if (src[i] === '{') depth++
+      else if (src[i] === '}' && --depth === 0) { out.push(src.slice(from, i + 1)); break }
+    }
+  }
+  return out
+}
+export function offStyleAsideButtons(src: string): string[] {
+  return asideBlocks(src).flatMap((block) => [...block.matchAll(/className="(btn\b[^"]*)"/g)].map((m) => m[1] ?? ''))
+    .filter((c) => !/\bsmall\b/.test(c) || !(/\bsecondary\b/.test(c) || /\bdanger-ghost\b/.test(c)))
+}
+test('S42: Knöpfe im Kopf einer Karte sind klein und sekundär', () => {
+  expect(offStyleAsideButtons(`aside={<button className="btn secondary">x</button>}`)).toEqual(['btn secondary'])
+  expect(offStyleAsideButtons(`aside={(() => { if (a) { return <b className="btn small secondary" /> } })()}`)).toEqual([])
+  const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : offStyleAsideButtons(src).map((c) => `${file}: ${c}`)))
+  expect(found).toEqual([])
+})

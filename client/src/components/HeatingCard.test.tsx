@@ -509,7 +509,7 @@ test('#721: alle laufenden Mietverhältnisse heizen selbst, keine Anlage: die Ka
   // Kein Leerzustand daneben.
   expect(screen.queryByText(/Noch keine Heizung eingerichtet/)).toBeNull()
   expect(screen.queryByRole('button', { name: 'Heizung einrichten' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Ändern' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Heizung ändern' }))
   expect(await screen.findByRole('dialog', { name: 'Heizung einrichten' })).toBeTruthy()
 })
 
@@ -622,7 +622,7 @@ test('Durchsicht #721 S8: Zustand mit leerer Wohnung nennt nur die vermieteten; 
   render(<PropertyProvider><UIProvider><HeatingCard units={UNITS} tenancies={selbst} /></UIProvider></PropertyProvider>)
   const note = await screen.findByText(/^In den vermieteten Wohnungen heizen die Mieter selbst: Jede Wohnung hat eine eigene Heizung/)
   expect(note.textContent).toMatch(/Ist die Wartung der Thermen im Mietvertrag als umlegbar vereinbart, erfassen Sie sie auf der Seite Kosten unter „Heizung und Warmwasser“ mit Direktzuordnung je Wohnung\./)
-  fireEvent.click(screen.getByRole('button', { name: 'Ändern' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Heizung ändern' }))
   fireEvent.change(await screen.findByLabelText(/Womit wird geheizt/), { target: { value: 'gas' } })
   fireEvent.change(screen.getByLabelText(/Wer erstellt Ihre Heizkostenabrechnung/), { target: { value: 'service' } })
   fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))

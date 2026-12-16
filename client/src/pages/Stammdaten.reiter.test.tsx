@@ -181,3 +181,21 @@ test('Heizung: eine Zeile, „Heizung einrichten“ und die Erklärung hinter �
   fireEvent.click(screen.getByRole('button', { name: 'Was bringt die Angabe zur Heizung?' }))
   expect(await screen.findByText(/Erst damit gibt es die Seite „Heizkosten“/)).toBeTruthy()
 })
+
+// Rückmeldung zu den Knöpfen (#991, Regel „ein Ort je Aktion“): Was ein Reiter anlegt oder einliest, steht oben rechts
+// im Seitenkopf, der Primärknopf zuerst; im Kartenkopf steht es nicht noch einmal.
+test('die Knöpfe zum Anlegen stehen je Reiter im Seitenkopf, der Primärknopf zuerst', async () => {
+  const head = () => document.querySelector('.page-head-actions') as HTMLElement | null
+  const names = () => [...(head()?.querySelectorAll('button') ?? [])].map((b) => `${b.className.includes('secondary') ? 'S' : 'P'} ${b.textContent}`)
+  sessionStorage.setItem(KEY, 'wohnungen')
+  page(UNITS, [tenancy('t1', 'Müller')])
+  await screen.findAllByRole('tab', undefined, SLOW)
+  expect(names()).toEqual(['P + Wohnung anlegen'])
+  expect(screen.getAllByRole('button', { name: '+ Wohnung anlegen' })).toHaveLength(1)
+  fireEvent.click(screen.getByRole('tab', { name: /^Mietverhältnisse/ }))
+  expect(names()).toEqual(['P + Mietverhältnis anlegen', 'S Mietverhältnisse einlesen'])
+  fireEvent.click(screen.getByRole('tab', { name: 'Heizung' }))
+  await waitFor(() => expect(names()).toEqual(['P Heizung einrichten']), SLOW)
+  fireEvent.click(screen.getByRole('tab', { name: 'Objekt' }))
+  expect(names()).toEqual([])
+})

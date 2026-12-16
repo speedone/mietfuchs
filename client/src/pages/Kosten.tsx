@@ -1206,7 +1206,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
       <Card title={<>Kostenpositionen {label}</>} aside={(() => {
         // #316 S1-4.3: nur mit Positionen, die einen Mieter mit Umsatzsteuer treffen.
         const rows = nachtragenAll
-        return rows.length > 0 ? <button className="btn secondary" onClick={() => setVatRows(rows)}>Umsatzsteuer nachtragen …</button> : undefined
+        return rows.length > 0 ? <button className="btn small secondary" onClick={() => setVatRows(rows)}>Umsatzsteuer nachtragen …</button> : undefined
       })()}>
         {vatRows && <UstNachtragen rows={vatRows} propertyId={propertyId ?? null} periodTo={period.to} onClose={() => setVatRows(null)} onSaved={async () => { await load() }} />}
         {yearItems.length === 0 && <div className="empty">Noch keine Kosten für {label} erfasst.</div>}

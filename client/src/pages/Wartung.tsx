@@ -277,8 +277,8 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
               {areas.map((area) => {
                 const areaMeters = area.unitId === null ? [] : meters.filter((m) => m.unitId === area.unitId)
                 return (
-                  <Card key={area.key} title={area.title}
-                    aside={<button className="btn small secondary" onClick={() => add(area.unitId)}>+ Gerät anlegen<span className="sr-only">{`: ${area.title}`}</span></button>}>
+                  // „+ Gerät anlegen“ steht einmal im Seitenkopf; den Ort wählt das Feld „Wo“ (#991, ein Ort je Aktion)
+                  <Card key={area.key} title={area.title}>
                     {area.rows.length === 0
                       ? <p className="muted m-0">Noch nichts eingetragen.</p>
                       : (

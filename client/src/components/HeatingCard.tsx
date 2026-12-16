@@ -21,6 +21,7 @@ import { localToday } from '../periodForm'
 import { plantRules, selfActive, servesUnit } from '../../../shared/heatingPeriod.ts'
 import { ApiError } from '../api'
 import { revealJump, useFocusTarget, type FocusProps } from '../focus'
+import { TabActions, useTabSlot } from './TabActions'
 import {
   CAPTURE_OPTIONS, CONTRACT_OPTIONS, ENERGY_OPTIONS, HOW_TO_TELL, asksRemote, INSTALLED_OPTIONS, NEW_DEVICES_AFTER, NEW_INSTALL_OPTIONS, NEW_INSTALL_QUESTION, PER_UNIT_ENERGY_OPTIONS, REMOTE_OPTIONS, TAKES_OVER_BACK, TAKES_OVER_HINT, takesOverBack, TAKES_OVER_OPTIONS, TAKES_OVER_QUESTION, asksNewInstall, asksTakeOver, buildingOptions, canSwap, emptyHeatingForm, emptySwapForm, heatingPlantBody,
   connectionNote, heatingSummary, heatingToForm, NEWER_THAN, swapBody, swapMetersOf, unitValueFields, whoHint, whoOptions, type CaptureAnswer, type EnergyAnswer, type HeatingForm, type PerUnitContract, type SwapForm, type WhoSettles,
@@ -72,6 +73,8 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
   const heatingKeyOf = (p: HeatingPlant): string => periodContaining(plantRules(p, rulesOf(property)), period?.period.to ?? localToday()).key
   // „Hier beheben →“ an einem Hinweis zur Heizanlage (Heizung PR 5): die Karte ins Bild holen.
   const cardRef = useRef<HTMLDivElement>(null)
+  const headButton = useRef<HTMLButtonElement>(null)
+  const slot = useTabSlot()
   useFocusTarget(focus, 'heatingPlant', plants, (p) => p.id, () => cardRef.current?.scrollIntoView?.({ block: 'start' }), onFocusDone)
   // „Heizung einrichten →“ ohne Anlage (leere Kennung, notices.ts) und der Leerzustand der Seite Heizkosten: die Karte
   // hervorheben, ins Bild holen und den Fokus auf „Heizung einrichten“ setzen, sonst auf ihre Überschrift.
@@ -82,7 +85,11 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
     onFocusDone?.()
   }, [focus, onFocusDone])
   useEffect(() => {
-    if (setUpJump > 0) revealJump(cardRef.current)
+    if (setUpJump > 0) {
+      revealJump(cardRef.current)
+      // Der Knopf steht im Seitenkopf; ein Sprung „Heizung einrichten →“ setzt den Fokus dorthin.
+      headButton.current?.focus()
+    }
   }, [setUpJump])
 
   const load = useCallback(async () => {
@@ -460,10 +467,17 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
     return p ? periodLabel(p) : key
   }
 
+  const headLabel = plants.length > 0 ? '+ Heizanlage anlegen' : ownHeating ? 'Heizung ändern' : 'Heizung einrichten'
+  const headAction = units.length > 0 || plants.length > 0
+    ? <button ref={headButton} className={slot ? 'btn' : 'btn small secondary'} onClick={openNew}>{headLabel}</button>
+    : undefined
+
   return (
     <div className={setUpJump > 0 ? 'card focus-target' : 'card'} ref={cardRef}>
-      {/* Eine weitere Anlage legt der Kopf an, oben rechts wie jede Listenaktion (#346 Schritt 7b). */}
-      <CardHeader title={<Term id="heatingSystem">Heizung</Term>} aside={plants.length > 0 ? <button className="btn secondary" onClick={openNew}>+ Heizanlage anlegen</button> : undefined} />
+      {/* Der Knopf des Reiters steht oben rechts im Seitenkopf der Stammdaten (#991, Regel „ein Ort je Aktion“); ohne
+          Reiter (Seitentests) im Kartenkopf. Ohne Wohnung gibt es ihn nicht, der Satz darunter sagt warum. */}
+      <CardHeader title={<Term id="heatingSystem">Heizung</Term>} aside={slot ? undefined : headAction} />
+      {slot && <TabActions slot={slot}>{headAction}</TabActions>}
       {!form && !swap && <ErrorSummary errors={errors} />}
       {/* Leerer Bestand (#346, Schritt 10, M14): Die Einrichtung fragt nach den versorgten Wohnungen. */}
       {plants.length === 0 && units.length === 0 && (
@@ -478,7 +492,6 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
             <summary>{SELF_SUPPLY_REFUND_TITLE}</summary>
             <p className="muted">{SELF_SUPPLY_REFUND}</p>
           </details>
-          <button className="btn secondary" data-jump-focus="" onClick={openNew}>Ändern</button>
         </>
       )}
       {plants.length === 0 && units.length > 0 && !ownHeating && (
@@ -488,7 +501,6 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
             {HEATING_EMPTY_LINE}
             <InfoTip label="Was bringt die Angabe zur Heizung?">{HEATING_EMPTY_MORE}</InfoTip>
           </p>
-          <button className="btn secondary" data-jump-focus="" onClick={openNew}>Heizung einrichten</button>
         </>
       )}
       {plants.map((p) => (

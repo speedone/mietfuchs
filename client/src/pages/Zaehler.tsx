@@ -664,7 +664,7 @@ function FragmentRow(props: {
         <tr id={panelId}>
           <td colSpan={5} className="stack reading-panel">
             {/* Die Listenaktion steht oben rechts im Kopf der Liste (#346 Schritt 7b), vorher unter ihr. */}
-            <CardHeader level={3} title={`Ablesungen ${m.name}`} aside={<button className="btn secondary" onClick={onNewReading}>+ Ablesung anlegen</button>} />
+            <CardHeader level={3} title={`Ablesungen ${m.name}`} aside={<button className="btn small secondary" onClick={onNewReading}>+ Ablesung anlegen</button>} />
             {readings.length > 0 && (
               <Table>
                 <thead>

@@ -219,7 +219,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
           : (
             <div className="flex flex-col md:flex-row gap-4 items-start">
               <Card className="w-full md:w-80 shrink-0" title="Ordner" level={3}
-                aside={<button type="button" className="btn small ghost" onClick={() => setNaming({ mode: 'create', node: null })}>+ Ordner anlegen</button>}>
+                aside={<button type="button" className="btn small secondary" onClick={() => setNaming({ mode: 'create', node: null })}>+ Ordner anlegen</button>}>
                 <div className="field-group">
                   <Field label="Suchen" hint="Titel, Art, Mieter, Mieternummer, Wohnung, Dateiname, Belegnummer oder Betrag">
                     <input type="search" value={state.query} onChange={(e) => set({ query: e.target.value })} />

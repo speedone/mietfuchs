@@ -1567,11 +1567,18 @@ test('„Mehr“: direkt unter der Knopfzeile, Zeilen mit Überschrift in fester
   expect(panel.previousElementSibling?.contains(more)).toBe(true)
   const titles = within(panel).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
   // Welche Zeilen stehen, hängt am Bestand (ohne Vorlagen keine Zeile „Anschreiben“); die Reihenfolge ist fest.
-  const order = ['Ergebnis im Überblick', 'Anschreiben', 'Logo und Briefpapier', 'Rechnungen', 'Daten exportieren']
+  const order = ['Ergebnis aller Objekte', 'Anschreiben', 'Logo und Briefpapier', 'Rechnungen', 'Daten exportieren']
   expect(titles).toEqual(order.filter((t) => titles.includes(t)))
-  expect(titles).toEqual(expect.arrayContaining(['Ergebnis im Überblick', 'Daten exportieren']))
+  expect(titles).toEqual(expect.arrayContaining(['Daten exportieren']))
   for (const row of panel.querySelectorAll(':scope > section')) {
     expect(row.querySelector(':scope > .more-row-text > h3')).not.toBeNull()
     expect(row.querySelector(':scope > .more-row-actions button')).not.toBeNull()
   }
+})
+
+// Bedienprüfung (#991): „Ergebnis je Mieter ansehen“ steht an der Karte „Abrechnungen je Mieter“, nicht noch einmal unter „Mehr“.
+test('„Ergebnis je Mieter ansehen“ steht einmal, auch mit offenem „Mehr“', async () => {
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: 'Mehr' }, SLOW))
+  expect(screen.getAllByRole('button', { name: 'Ergebnis je Mieter ansehen' })).toHaveLength(1)
 })

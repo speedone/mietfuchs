@@ -591,7 +591,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
 - **Ergebnis je Mieter** (#773, [TenantOverviewEntry.tsx](src/components/TenantOverviewEntry.tsx), Seitenfenster
   [TenantOverviewDrawer.tsx](src/components/TenantOverviewDrawer.tsx), Tabelle [TenantOverviewTable.tsx](src/components/TenantOverviewTable.tsx),
   Texte in [tenantOverviewView.ts](src/tenantOverviewView.ts)): Der Knopf „Ergebnis je Mieter ansehen“ steht an der Karte
-  „Abrechnungen je Mieter“ und unter „Mehr“, „Ergebnis aller Objekte ansehen“ unter „Mehr“ und im Leerzustand (ab zwei Objekten).
+  „Abrechnungen je Mieter“ (nicht noch einmal unter „Mehr“, #991), „Ergebnis aller Objekte ansehen“ unter „Mehr“ und im Leerzustand (ab zwei Objekten).
   Das Fenster lädt `GET /api/settlement-overview` (Server: server/src/CLAUDE.md), rechnet nichts und nennt das Ergebnis über
   `resultText`; „Drucken“ hängt ein Blatt als Portal an `body` (`print-tenant-overview`, tenant-overview.css, Kopf mit Vermieter,
   Objekt, Abrechnungsjahr und „Erstellt am“), „Als CSV exportieren“ holt die Datei vom Server. Sechs Spalten, Betriebskosten- und
@@ -1545,8 +1545,19 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   `separator` immer in Rot (`menu-danger`); Breite höchstens 24rem (`action-menu`), am Handy über den Einträgen der Name. Gewählt wird erst, wenn das Menü zu ist und
   den Fokus an „Mehr“ zurückgegeben hat; sonst nähme er dem eben geöffneten Seitenfenster den Fokus. Tests wählen über
   `chooseAction` (src/testing/actionMenu.ts), der Browserlauf öffnet Seitenfenster auch aus dem ersten Menü einer Seite.
-- **Neues anlegen steht oben rechts**: für die Seite in `PageHeader actions`, für eine Karte in
-  `CardHeader aside` (S27). Im Fuß einer Karte nur „Speichern“ links und Gefahrknöpfe rechts.
+- **Ein Ort je Aktion** (#991, Rückmeldung „mal hier, mal dort, mal zweimal“): Was eine Seite oder ein Reiter als
+  Ganzes anlegt, einliest, auswählt, druckt oder exportiert, steht oben rechts im Seitenkopf (`PageHeader actions`; ein
+  Reiter oder ein Baustein, der den Zustand hält, über `TabActionsSlot`/`TabActions`, so Mietkonto, Kosten, Stammdaten
+  mit der Karte „Heizung“, Eingang), **auch im leeren Zustand**, der Primärknopf zuerst, dann die sekundären, die
+  Gefahr (`ml-auto`) zuletzt. Abrechnung: die ganze Gruppe des Zustands (abschließen, als versendet markieren samt
+  Datum, Drucken, Mehr, Wieder öffnen …) mit dem Sprungziel `sentAt`; „Mehr“ geht direkt unter dem Kopf auf. Steuer:
+  Drucken und ZIP oben, Jahr, Ansatz und der Haken des ZIP in der Karte. Was nur einer Karte gilt (Lieferung,
+  Erstattung, eigener Termin, Unterordner, „Alle grünen übernehmen“ der offenen Umsätze), steht in ihrem Kopf,
+  **immer `btn small secondary`** (S42), höchstens ein Knopf. Ein Leerzustand wiederholt keinen Knopf seiner Seite
+  (S41), sein Satz nennt ihn („oben rechts mit „+ Gerät anlegen““); ein Knopf im Leerzustand führt nur woandershin.
+  Dieselbe Aktion steht nicht an zwei Stellen zugleich (kein „+ Gerät anlegen“ je Bereich neben dem im Kopf; „Ergebnis
+  je Mieter ansehen“ nur an der Karte „Abrechnungen je Mieter“, unter „Mehr“ nur „Ergebnis aller Objekte“).
+  Im Fuß einer Karte nur „Speichern“ links und Gefahrknöpfe rechts.
   Ein weiteres Objekt legt die Karte „Weitere Objekte“ der Stammdaten an („+ Objekt anlegen“); ab
   zwei Objekten steht als Abkürzung ein „+“ neben dem Umschalter (einzige Ausnahme von S27). Beide
   öffnen dasselbe Fenster (`NewPropertyProvider`) mit denselben Feldern wie „Objekt bearbeiten“

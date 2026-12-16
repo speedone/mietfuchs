@@ -124,7 +124,7 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
   return (
     <Card title={<Term id="cheapRent">Verbilligte Vermietung</Term>} className="no-print"
       aside={units.length > 0 && (
-        <button className="btn secondary" onClick={() => { errors.clear(); setForm(emptyLocalRentForm(units[0]?.id ?? '', year)) }}>+ Ortsübliche Miete anlegen</button>
+        <button className="btn small secondary" onClick={() => { errors.clear(); setForm(emptyLocalRentForm(units[0]?.id ?? '', year)) }}>+ Ortsübliche Miete anlegen</button>
       )}>
       <ErrorSummary errors={loadErrors} />
       <p className="muted">
