@@ -59,7 +59,7 @@ export default function HeatingSelfSetup({ plant, units = [], period, periodLabe
   return (
     <Drawer
       open
-      title="Heizkosten selbst abrechnen"
+      title="Eigene Heizkostenabrechnung einrichten"
       onClose={onCancel}
       onSubmit={submit}
       value={form}

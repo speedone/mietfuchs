@@ -147,8 +147,8 @@ test('Etagenheizung: „Ich habe den Vertrag“ fragt nach der Energie und legt 
 test('Heizung erneuert (Kessel getauscht): Tag, Energie und Namen gehen an die Route des Tauschs (Heizung PR 9)', async () => {
   plants = [{ ...PLANT, energy: 'oil' }]
   renderCard()
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Heizung erneuert (Kessel getauscht)' })).toBeTruthy())
-  fireEvent.click(screen.getByRole('button', { name: 'Heizung erneuert (Kessel getauscht)' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: /^Heizung erneuert \(Kessel getauscht\)/ })).toBeTruthy())
+  fireEvent.click(screen.getByRole('button', { name: /^Heizung erneuert \(Kessel getauscht\)/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
   await waitFor(() => expect(screen.getByText('Bitte wählen Sie den Tag, an dem die neue Heizung in Betrieb ging.')).toBeTruthy())
   fireEvent.change(screen.getByLabelText('Seit wann heizt die neue Heizung?'), { target: { value: '2025-07-01' } })
@@ -164,8 +164,8 @@ test('Heizung erneuert (Kessel getauscht): Tag, Energie und Namen gehen an die R
 test('Öl → Öl: „Verheizt der neue Kessel den Brennstoff im Tank weiter?“ ist mit Ja vorbelegt und geht mit (Nachprüfung von #238)', async () => {
   plants = [{ ...PLANT, energy: 'oil' }]
   renderCard()
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Heizung erneuert (Kessel getauscht)' })).toBeTruthy())
-  fireEvent.click(screen.getByRole('button', { name: 'Heizung erneuert (Kessel getauscht)' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: /^Heizung erneuert \(Kessel getauscht\)/ })).toBeTruthy())
+  fireEvent.click(screen.getByRole('button', { name: /^Heizung erneuert \(Kessel getauscht\)/ }))
   expect(screen.queryByLabelText(/Verheizt der neue Kessel/)).toBeNull()
   fireEvent.change(screen.getByLabelText('Seit wann heizt die neue Heizung?'), { target: { value: '2025-07-01' } })
   fireEvent.change(screen.getByLabelText('Womit heizt die neue Heizung?'), { target: { value: 'oil' } })
@@ -257,13 +257,13 @@ test('„Ich selbst“ und „Später“: Karte und Mitteilung sagen, dass bis z
   await waitFor(() => expect(screen.getByRole('button', { name: 'Speichern' })).toBeTruthy())
   expect(screen.queryByText(/Abrechnung: Niemand/)).toBeNull()
   expect(screen.getByText('Abrechnung: nach den Umlageschlüsseln der Kostenpositionen, ohne eigene Heizkostenabrechnung')).toBeTruthy()
-  const until = /Die Abrechnung wechselt erst, wenn Sie das Fenster „Heizkosten selbst abrechnen“ speichern; bis dahin verteilt Mietfuchs die Heizkosten nach den Umlageschlüsseln der Kostenpositionen\./
+  const until = /Die Abrechnung wechselt erst, wenn Sie das Fenster „Eigene Heizkostenabrechnung einrichten“ speichern; bis dahin verteilt Mietfuchs die Heizkosten nach den Umlageschlüsseln der Kostenpositionen\./
   expect(screen.getAllByText(until).length).toBeGreaterThan(0)
   fireEvent.click(screen.getByRole('button', { name: 'Später' }))
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Speichern' })).toBeNull())
   // Die Mitteilung nach „Später“ sagt es noch einmal, und die Karte bietet die Einrichtung an.
   await waitFor(() => expect(screen.getAllByText(until).length).toBeGreaterThan(0))
-  expect(screen.getByRole('button', { name: 'Eigene Heizkostenabrechnung einrichten' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: /^Eigene Heizkostenabrechnung einrichten/ })).toBeTruthy()
 })
 
 // Heizung PR 16: Der angezeigte Wert der Auswahl „Wer versorgte vorher?“ ist der gespeicherte, und das Häkchen steht.
@@ -646,9 +646,9 @@ test('#690: eigene Abrechnung: „Erfassung ändern“ zeigt die gespeicherte Er
     return json({ plant: { ...self, capture: 'serviceValues' }, created: [], converted: 0, estimatesNotice: null })
   })
   render(<UIProvider><PropertyProvider><HeatingCard units={UNITS} /></PropertyProvider></UIProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Erfassung ändern' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Erfassung ändern/ }))
   // Die Einrichtung von vorn gibt es bei eigener Abrechnung nicht, den direkten Weg schon.
-  expect(screen.queryByRole('button', { name: 'Eigene Heizkostenabrechnung einrichten' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Eigene Heizkostenabrechnung einrichten/ })).toBeNull()
   // Der angezeigte Wert ist der gespeicherte.
   expect(valueOf(/Womit wird der Verbrauch erfasst/)).toBe('hca')
   expect(screen.getByText(/Teil und Ziel der Heizpositionen bleiben, wie sie sind/)).toBeTruthy()
@@ -677,7 +677,7 @@ test('#690: „Erfassung ändern“ fragt vor einem Wechsel nach, nach dem Erfas
     return json({ plant: { ...self, capture: 'hca' }, created: [], converted: 0, estimatesNotice: null })
   })
   render(<UIProvider><PropertyProvider><HeatingCard units={UNITS} /></PropertyProvider></UIProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Erfassung ändern' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Erfassung ändern/ }))
   fireEvent.change(screen.getByLabelText(/Womit wird der Verbrauch erfasst/), { target: { value: 'hca' } })
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
   let dialog = await screen.findByRole('alertdialog')
@@ -702,7 +702,7 @@ test('#690 S3: „Erfassung ändern“ fehlt, solange die eigene Abrechnung in d
   plants = [later]
   render(<UIProvider><PropertyProvider><HeatingCard units={UNITS} /></PropertyProvider></UIProvider>)
   await screen.findByRole('button', { name: /^✎ Bearbeiten/ })
-  expect(screen.queryByRole('button', { name: 'Erfassung ändern' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Erfassung ändern/ })).toBeNull()
 })
 
 // #881, #882: In einem Objekt mit Gewerbeeinheiten nennt die Karte sie nach ihrer Art.
@@ -730,4 +730,15 @@ test('#881: die Frage nach dem Vertrag nennt die Gewerbeeinheit (Durchsicht S1)'
   fireEvent.click(await screen.findByRole('button', { name: 'Heizung einrichten' }))
   fireEvent.change(await screen.findByLabelText(/Womit wird geheizt/), { target: { value: 'perUnit' } })
   expect(screen.getByLabelText(/^Wer hat den Vertrag für die Heizung in der Gewerbeeinheit\?/)).toBeTruthy()
+})
+
+// Vierte Durchsicht der Einheitlichkeit (#991): Die Knöpfe einer Anlage nennen sie für Vorleser wie „✎ Bearbeiten“,
+// und das Fenster heißt wie sein Knopf.
+test('Knöpfe der Anlage nennen ihren Namen, das Fenster heißt wie der Knopf „Eigene Heizkostenabrechnung einrichten“', async () => {
+  plants = [{ ...PLANT, name: 'Kessel Keller', energy: 'oil' }]
+  renderCard()
+  expect(await screen.findByRole('button', { name: 'Heizung erneuert (Kessel getauscht): Kessel Keller' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Eigene Heizkostenabrechnung einrichten: Kessel Keller' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).getByRole('heading', { name: 'Eigene Heizkostenabrechnung einrichten' })).toBeTruthy()
 })

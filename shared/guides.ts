@@ -503,7 +503,7 @@ const GUIDE_DATA = {
       { page: 'heizkosten', text: 'Gilt für Ihr Haus eine Ausnahme der Heizkostenverordnung, haben Sie im Zweifamilienhaus mit eigener Wohnung etwas anderes vereinbart oder bekommen die Mieter die monatliche Verbrauchsinformation vom Messdienst, geben Sie das in der Karte „Ausnahmen und Vereinbarungen“ an; die Antwort gilt ab dieser Heizperiode.' },
     ],
     result: [
-      'Die Kosten jedes Topfs (Heizung, Warmwasser) gehen zum gewählten Anteil nach Verbrauch, der Rest nach Wohnfläche, bei der Heizung auf Wunsch nach beheizter Fläche oder umbautem Raum (beides tragen Sie je Wohnung in „Heizkosten selbst abrechnen“ ein); bei verbundener Warmwasserbereitung teilt Mietfuchs die gemeinsamen Kosten nach der Wärme für das Warmwasser: gemessen am Warmwasserspeicher oder, wo das Messen unzumutbar wäre, nach den Formeln der Heizkostenverordnung; Brennstoff in Litern, Kilogramm oder Kubikmetern mit dem Heizwert laut Rechnung.',
+      'Die Kosten jedes Topfs (Heizung, Warmwasser) gehen zum gewählten Anteil nach Verbrauch, der Rest nach Wohnfläche, bei der Heizung auf Wunsch nach beheizter Fläche oder umbautem Raum (beides tragen Sie je Wohnung im Fenster „Eigene Heizkostenabrechnung einrichten“ ein); bei verbundener Warmwasserbereitung teilt Mietfuchs die gemeinsamen Kosten nach der Wärme für das Warmwasser: gemessen am Warmwasserspeicher oder, wo das Messen unzumutbar wäre, nach den Formeln der Heizkostenverordnung; Brennstoff in Litern, Kilogramm oder Kubikmetern mit dem Heizwert laut Rechnung.',
       'Beim Mieterwechsel trägt jeder seinen abgelesenen Verbrauch; die Grundkosten der Heizung teilen sich nach Gradtagen, die des Warmwassers nach Tagen.',
       'Leerstand und Eigennutzung sind Nutzer wie Mieter; ihren Anteil tragen Sie. Die Abrechnung druckt den Block „Heizkostenabrechnung“ mit den Preisen je m², kWh und m³, bei Heizkostenverteilern und Ablesedienst je Einheit.',
       'Bei Heizkostenverteilern zählt jedes Gerät mit seinem Bewertungsfaktor; jeder Mieter bekommt seine Geräte mit Einheiten, Skala und Faktor ausgewiesen. Die Werte eines Ablesedienstes zählen wie abgelesen.',
@@ -1013,7 +1013,7 @@ const GUIDE_DATA = {
       { page: 'steuer', text: 'Die Belege der Kosten mit Zusammenstellung je Objekt lädt auf der Seite Steuer „🧾 Belege für die Steuer (ZIP)“; mit dem Häkchen „Verträge und Dokumente mitnehmen“ kommen die Verträge des Jahres dazu.' },
     ],
     result: [
-      'Jedes Dokument und jeder Beleg trägt eine Nummer und steht an genau einem Platz im Baum; Belege der Kosten erscheinen bei ihrer Kostenposition und lassen sich von dort mit „Rechnung → Kosten“ öffnen.',
+      'Jedes Dokument und jeder Beleg trägt eine Nummer und steht an genau einem Platz im Baum; Belege der Kosten erscheinen bei ihrer Kostenposition und lassen sich von dort mit „Position öffnen“ öffnen.',
       'Jeder Ordner lässt sich mit „Als ZIP“ als Ganzes herunterladen, mit allen Ordnern darunter.',
       'Ein Dokument mit Schloss ist aufzubewahren; es lässt sich bis zum genannten Tag nicht löschen.',
     ],

@@ -511,7 +511,7 @@ export const CAPTURE_VIA_SETUP =
   'Womit der Verbrauch erfasst wird, ändert sich nur zum Beginn einer Heizperiode, damit frühere Heizperioden nicht rückwirkend anders rechnen. ' +
   'Ändern Sie es in den Stammdaten in der Karte „Heizung“ mit „Erfassung ändern“; Anteile, Teil und Ziel der Heizpositionen bleiben dabei, wie sie sind.'
 export const AREA_BASIS_VIA_SETUP =
-  'Nach welchem Maßstab die Grundkosten der Heizung verteilt werden, legen Sie bei der eigenen Heizkostenabrechnung in „Heizkosten selbst abrechnen“ fest, ab einer Heizperiode (§ 6 Abs. 4 HeizkostenV). Gespeichert wurde nichts.'
+  'Nach welchem Maßstab die Grundkosten der Heizung verteilt werden, legen Sie bei der eigenen Heizkostenabrechnung im Fenster „Eigene Heizkostenabrechnung einrichten“ fest, ab einer Heizperiode (§ 6 Abs. 4 HeizkostenV). Gespeichert wurde nichts.'
 export const HOT_WATER_VIA_SETUP =
   'Wie das Warmwasser bereitet wird, ändert sich bei der eigenen Heizkostenabrechnung nur zum Beginn einer Heizperiode, damit frühere Heizperioden nicht rückwirkend anders rechnen. ' +
   'Beenden Sie dafür unter „Ändern“ die eigene Heizkostenabrechnung und richten Sie sie mit „Eigene Heizkostenabrechnung einrichten“ ab der Heizperiode neu ein, ab der die Änderung gilt.'

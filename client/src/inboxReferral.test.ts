@@ -68,7 +68,7 @@ test('der Satz sagt, was mit einer hierher gezogenen Datei geschieht, und siezt'
 test('abgelehnter Wechsel: ein Satz statt stillen Verwerfens', () => {
   expect(INBOX_DROP_REFUSED).toMatch(/nicht abgelegt/)
   expect(INBOX_DROP_REFUSED).toMatch(/erneut/)
-  // Der Satz steht auch nach „Belege ablegen …“ da: Er nennt deshalb kein Ziehen
+  // Der Satz steht auch nach „Dateien ablegen …“ da: Er nennt deshalb kein Ziehen
   expect(INBOX_DROP_REFUSED).not.toMatch(/zieh/i)
 })
 

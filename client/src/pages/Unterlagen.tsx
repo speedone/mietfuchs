@@ -38,7 +38,7 @@ import {
 type Props = {
   // Sprung in den Eingang (Satz zur Rechnung im Ablagefenster)
   onOpenInbox?: () => void
-  // Eine Kostenposition öffnen (Beleg „Rechnung → Kosten“, Entwurf 5.2); App.tsx wechselt Objekt und Zeitraum
+  // Eine Kostenposition öffnen (Beleg „Position öffnen“, Entwurf 5.2); App.tsx wechselt Objekt und Zeitraum
   onOpenItem?: (item: CostItem) => void
   today?: string
   // Die Ansicht „Nach Kostenart“: der Ordner der Belege (#802, früher Ansicht der Seite Belege), von App.tsx eingesetzt
@@ -458,7 +458,7 @@ function EntryRows({ entries, today, busy, docs, onEdit, onRead, onMove, onDelet
                   )}
                   {doc?.kind === 'notiz' && <button type="button" className="btn small secondary" onClick={() => onRead(e)}>Notiz lesen<span className="sr-only">{`: ${e.title}`}</span></button>}
                   {e.source === 'document' && <button type="button" className="btn small secondary" onClick={() => onEdit(e)}>✎ Bearbeiten<span className="sr-only">{`: ${e.title}`}</span></button>}
-                  {e.source === 'upload' && onOpenItem && e.costItemId && <button type="button" className="btn small secondary" onClick={() => onOpenItem(e)}>Rechnung → Kosten<span className="sr-only">{`: ${e.title}`}</span></button>}
+                  {e.source === 'upload' && onOpenItem && e.costItemId && <button type="button" className="btn small secondary" onClick={() => onOpenItem(e)}>Position öffnen<span className="sr-only">{`: ${e.title}`}</span></button>}
                   <button type="button" className="btn small ghost" onClick={() => onMove(e)}>Verschieben nach …<span className="sr-only">{` ${e.title}`}</span></button>
                   {e.source === 'document' && (lock
                     ? <span><span aria-hidden="true">🔒 </span>{lock}</span>

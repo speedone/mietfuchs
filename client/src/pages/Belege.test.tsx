@@ -1503,21 +1503,21 @@ test('Eingang ohne KI: der Zustand ist ein normaler Weg, mit Verweis auf „Von 
 })
 
 // Rückmeldung zu den Knöpfen (#991): Auch der Eingang hat seine Aktion oben rechts im Seitenkopf; die Ablage bleibt darunter.
-test('Eingang: „Dateien auswählen“ steht oben rechts und öffnet die Auswahl der Ablage', async () => {
+test('Eingang: „Dateien ablegen …“ steht oben rechts und öffnet die Auswahl der Ablage', async () => {
   renderPage('eingang')
-  await waitFor(() => expect(document.querySelector('.page-head-actions button')?.textContent).toBe('Dateien auswählen'))
+  await waitFor(() => expect(document.querySelector('.page-head-actions button')?.textContent).toBe('Dateien ablegen …'))
   const input = screen.getByLabelText('Dateien auswählen', { selector: 'input' }) as HTMLInputElement
   const click = vi.spyOn(input, 'click')
   fireEvent.click(document.querySelector('.page-head-actions button') as HTMLElement)
   expect(click).toHaveBeenCalled()
 })
 
-// Durchsicht der Einheitlichkeit (#991): „Ordner einlesen …“ liest ein wie „Dateien auswählen“ und steht deshalb daneben
+// Durchsicht der Einheitlichkeit (#991): „Ordner einlesen …“ liest ein wie „Dateien ablegen …“ und steht deshalb daneben
 // oben rechts, einmal; der Haken „Ordner übernehmen“ bleibt an der Ablage.
-test('Eingang: „Ordner einlesen …“ steht oben rechts hinter „Dateien auswählen“, nur dort', async () => {
+test('Eingang: „Ordner einlesen …“ steht oben rechts hinter „Dateien ablegen …“, nur dort', async () => {
   renderPage('eingang')
   await waitFor(() => expect([...document.querySelectorAll('.page-head-actions button')].map((b) => `${b.className.includes('secondary') ? 'S' : 'P'} ${b.textContent}`))
-    .toEqual(['P Dateien auswählen', 'S Ordner einlesen …']))
+    .toEqual(['P Dateien ablegen …', 'S Ordner einlesen …']))
   expect(screen.getAllByRole('button', { name: 'Ordner einlesen …' })).toHaveLength(1)
   expect(screen.getByLabelText(/Ordner übernehmen/)).toBeTruthy()
 })

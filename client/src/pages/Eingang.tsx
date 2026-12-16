@@ -8,7 +8,7 @@ import Belege from './Belege'
 
 type Props = Omit<ComponentProps<typeof Belege>, 'view' | 'makeTenantFolder' | 'openPack' | 'onPackOpened'>
 
-// „Dateien auswählen“ steht oben rechts wie die Aktion jeder Seite (#991, ein Ort je Aktion); die Ablage stellt ihn über
+// „Dateien ablegen …“ steht oben rechts wie die Aktion jeder Seite (#991, ein Ort je Aktion); die Ablage stellt ihn über
 // TabActions in den Kopf, denn sie hält die Dateiauswahl.
 export default function Eingang(props: Props) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)

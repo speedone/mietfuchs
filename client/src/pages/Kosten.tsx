@@ -994,7 +994,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   // Ohne Zeigegerät (Handy) lässt sich nichts ziehen; dann nennt der Satz es nicht
   const canDrag = useMediaQuery('(any-pointer: fine)')
   const referral = inboxReferral(countsFresh ? counts : { busy: 0, total: 0 }, canDrag)
-  // „Belege ablegen …“: derselbe Weg wie das Ziehen, über den Dateidialog (kein Klick mehr als mit der früheren Ablage)
+  // „Dateien ablegen …“: derselbe Weg wie das Ziehen, über den Dateidialog (kein Klick mehr als mit der früheren Ablage)
   const chooser = useRef<HTMLInputElement>(null)
   const [dragOver, setDragOver] = useState(false)
   const dropToInbox = useRef(onDropToInbox)
@@ -1052,7 +1052,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
         )}
         {onDropToInbox && (
           <>
-            <button type="button" className="btn secondary" onClick={() => chooser.current?.click()}>Belege ablegen …</button>
+            <button type="button" className="btn secondary" onClick={() => chooser.current?.click()}>Dateien ablegen …</button>
             <input ref={chooser} type="file" accept={RECEIPT_ACCEPT} multiple className="sr-only" tabIndex={-1} aria-label="Belege für den Eingang auswählen"
               onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length > 0) onDropToInbox(files) }} />
           </>
@@ -1213,7 +1213,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
         return rows.length > 0 ? <button className="btn small secondary" onClick={() => setVatRows(rows)}>Umsatzsteuer nachtragen …</button> : undefined
       })()}>
         {vatRows && <UstNachtragen rows={vatRows} propertyId={propertyId ?? null} periodTo={period.to} onClose={() => setVatRows(null)} onSaved={async () => { await load() }} />}
-        {yearItems.length === 0 && <div className="empty">Noch keine Kosten für {label} erfasst. Legen Sie oben rechts mit „+ Kostenposition anlegen“ eine an, oder legen Sie mit „Belege ablegen …“ Ihre Rechnungen in den Eingang.</div>}
+        {yearItems.length === 0 && <div className="empty">Noch keine Kosten für {label} erfasst. Legen Sie oben rechts mit „+ Kostenposition anlegen“ eine an, oder legen Sie mit „Dateien ablegen …“ Ihre Rechnungen in den Eingang.</div>}
         {yearItems.length > 0 && (
           <Table className="stacked">
             <thead>
@@ -1754,7 +1754,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                     📎 {form.invoiceFile.replace(/^\d+_/, '')}
                   </a>
                   <button className="btn small ghost" onClick={() => setForm({ ...form, invoiceFile: undefined })}>
-                    Zuordnung entfernen
+                    Zuordnung lösen
                   </button>
                 </div>
                 {/* Das Rechnungsdatum gehört zum Beleg (#490 PR 3); ohne KI ein Vorschlag aus dem Text der PDF (#487, 3B) */}

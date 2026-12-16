@@ -270,7 +270,7 @@ test('#322, Durchsicht K2: den Maßstab der Grundkosten ändert bei eigener Abre
     await haus(opened)
     const items = [{ id: 'gas', heatingPart: 'fuel', heatingTarget: 'both' }]
     await opened.write((db) => setUpSelf(db, 'hp', { ...SETUP, items }, '2026-02-01', newId))
-    await assert.rejects(opened.write((db) => updateHeatingPlant(db, 'hp', { areaBasisHeat: 'volume' })), status(409, /Heizkosten selbst abrechnen/))
+    await assert.rejects(opened.write((db) => updateHeatingPlant(db, 'hp', { areaBasisHeat: 'volume' })), status(409, /im Fenster „Eigene Heizkostenabrechnung einrichten“/))
   })
 })
 

@@ -1021,7 +1021,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
 
         {headSlot && (
           <TabActions slot={headSlot}>
-            <button type="button" className="btn" onClick={() => fileInputRef.current?.click()}>Dateien auswählen</button>
+            <button type="button" className="btn" onClick={() => fileInputRef.current?.click()}>Dateien ablegen …</button>
             <button type="button" className="btn secondary" onClick={() => folderInputRef.current?.click()}>Ordner einlesen …</button>
           </TabActions>
         )}
@@ -1051,7 +1051,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
         </div>
         {/* Ordner einlesen (Entwurf 8): Unterordner sind ein Hinweis für den Platz; eigene Ordner nur mit „Ordner übernehmen“ */}
         <div className="row center">
-          {/* Oben rechts neben „Dateien auswählen“ (#991, ein Ort je Aktion); ohne Seitenkopf (Seitentests) hier */}
+          {/* Oben rechts neben „Dateien ablegen …“ (#991, ein Ort je Aktion); ohne Seitenkopf (Seitentests) hier */}
           {!headSlot && <button type="button" className="btn secondary" onClick={() => folderInputRef.current?.click()}>Ordner einlesen …</button>}
           <input ref={folderInputRef} type="file" multiple className="sr-only" aria-label="Ordner einlesen" tabIndex={-1}
             {...{ webkitdirectory: '' }}
@@ -1167,7 +1167,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
       )}
 
       {empty && stock.loadedOnce && (
-        <div className="card"><div className="empty">Alles erledigt. Neue Belege legen Sie oben ab oder wählen sie oben rechts mit „Dateien auswählen“; erfasste finden Sie auf der Seite „Unterlagen“, Ansicht „Nach Kostenart“.</div></div>
+        <div className="card"><div className="empty">Alles erledigt. Neue Belege legen Sie oben ab oder wählen sie oben rechts mit „Dateien ablegen …“; erfasste finden Sie auf der Seite „Unterlagen“, Ansicht „Nach Kostenart“.</div></div>
       )}
       </LoadGate>
 

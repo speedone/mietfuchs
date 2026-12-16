@@ -68,6 +68,8 @@ const RETIRED = [
   'Ablesung speichern', 'Lieferung speichern', 'Lieferung eintragen', 'Mieterwechsel durchführen', 'Zeitraum wechseln',
   // #991, Durchsicht der Einheitlichkeit: ein Verb je Datensatz, „anlegen“
   'Zahlung erfassen', 'Arbeit eintragen', 'Rechnung erfassen', 'Erstattung erfassen', 'Als versendet vermerken', 'Als versendet speichern',
+  // vierte Durchsicht: dieselbe Aktion heißt überall gleich
+  'Rechnung → Kosten', 'Zuordnung entfernen',
 ]
 test('Meldungen und Anleitungen zitieren keine abgelöste Beschriftung (#346 Schritt 7)', () => {
   const found: string[] = []

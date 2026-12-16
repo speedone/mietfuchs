@@ -20,11 +20,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Seitenkopf; „Kontoauszug einlesen“ steht immer oben rechts ([#991](https://github.com/speedone/mietfuchs/issues/991)).
 - Knöpfe einheitlich: Was eine Seite oder ein Reiter anlegt, einliest, druckt oder exportiert, steht auf jeder Seite
   oben rechts, der Hauptknopf zuerst, auch in den Stammdaten (je Reiter), in der Abrechnung (abschließen, versendet,
-  Drucken, „Mehr“), in der Steuer (Drucken, Belege als ZIP) und im Eingang („Dateien auswählen“). Knöpfe im Kopf einer
+  Drucken, „Mehr“), in der Steuer (Drucken, Belege als ZIP) und im Eingang („Dateien ablegen …“). Knöpfe im Kopf einer
   Karte sind überall gleich klein. Doppelte Knöpfe sind weg: „+ Gerät anlegen“ steht nicht mehr zusätzlich an jedem
   Bereich, „Ergebnis je Mieter ansehen“ nur an der Karte „Abrechnungen je Mieter“, ein Leerzustand wiederholt keinen
   Knopf ([#991](https://github.com/speedone/mietfuchs/issues/991)).
-- Knöpfe, zweite Runde: „Ordner einlesen …“ (Eingang), „Aus … übernehmen …“ (Vorjahr) und „Belege ablegen …“ (Kosten),
+- Knöpfe, zweite Runde: „Ordner einlesen …“ (Eingang), „Aus … übernehmen …“ (Vorjahr) und „Dateien ablegen …“ (Kosten, wie im Eingang),
   „+ Ordner anlegen“ (Unterlagen) und in der Vorschau eines Mieters Drucken und „Anschreiben bearbeiten“ stehen oben
   rechts. In Zeilen steht überall „✎ Bearbeiten“ und „Löschen …“ als Wort statt nur ✎ und 🗑, Knöpfe in Zeilen sind
   klein und nie hervorgehoben. Ein Verb je Sache: „Zahlung anlegen“ und „Arbeit anlegen“ (vorher auch „erfassen“ und

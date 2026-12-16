@@ -70,7 +70,7 @@ export default function BankAccountsCard({ accounts, onChanged }: { accounts: re
         <section key={a.id} className="stack" aria-label={a.label}>
           <div className="flex flex-wrap items-baseline gap-2">
             <h3 className="m-0">{a.label}</h3>
-            <button type="button" className="btn ghost" onClick={() => setRenaming(a)}>Umbenennen<span className="sr-only">{` ${a.label}`}</span></button>
+            <button type="button" className="btn small secondary" onClick={() => setRenaming(a)}>Umbenennen<span className="sr-only">{` ${a.label}`}</span></button>
           </div>
           <p className="m-0">{a.iban ?? a.otherId}{' · '}{a.kind === 'mixed'
             ? <><Term id="mixedAccount">Mischkonto</Term>: Private Umsätze stehen nur als Tagessumme da.</>
@@ -80,7 +80,7 @@ export default function BankAccountsCard({ accounts, onChanged }: { accounts: re
             {a.imports.map((i) => (
               <li key={i.id} className="flex flex-wrap items-baseline gap-2">
                 <span>{`${fmtDate(i.fromDate)} bis ${fmtDate(i.toDate)}, ${i.fileName}, eingelesen am ${fmtDate(i.importedAt.slice(0, 10))}`}</span>
-                <button type="button" className="btn ghost danger-ghost ml-auto" onClick={() => void (async () => {
+                <button type="button" className="btn small ghost danger-ghost ml-auto" onClick={() => void (async () => {
                   const ok = await confirm({
                     title: 'Import zurücknehmen?',
                     message: 'Die Umsätze und Tagessummen dieses Auszugs werden entfernt; danach lässt er sich neu einlesen. Sind Umsätze daraus schon Zahlungen zugeordnet, lösen Sie zuerst diese Zuordnungen.',

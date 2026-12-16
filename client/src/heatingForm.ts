@@ -766,7 +766,7 @@ export const connectionNote = (u: Pick<Unit, 'noConnection'>): string | null =>
 // gespeichert (Abweichung 21).
 export const MANUAL_SUMMARY = 'nach den Umlageschlüsseln der Kostenpositionen, ohne eigene Heizkostenabrechnung'
 // Derselbe Satz in Schritt 7 und in der Mitteilung nach „Später“.
-export const SELF_UNTIL_SWITCH = 'Die Abrechnung wechselt erst, wenn Sie das Fenster „Heizkosten selbst abrechnen“ speichern; bis dahin verteilt Mietfuchs die Heizkosten nach den Umlageschlüsseln der Kostenpositionen.'
+export const SELF_UNTIL_SWITCH = 'Die Abrechnung wechselt erst, wenn Sie das Fenster „Eigene Heizkostenabrechnung einrichten“ speichern; bis dahin verteilt Mietfuchs die Heizkosten nach den Umlageschlüsseln der Kostenpositionen.'
 // Systemprüfung 20.11.2026: Mit dem Speichern der eigenen Abrechnung trägt die Heizperiode Angaben, und ihr Zeitraum lässt
 // sich nicht mehr ändern (server/src/db/heatingPeriodChange.ts). Deshalb steht die Reihenfolge vorher da, solange die
 // Heizung im Zeitraum des Objekts rechnet.

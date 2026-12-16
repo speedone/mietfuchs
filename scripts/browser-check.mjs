@@ -357,7 +357,7 @@ const MIN_DRAWERS = 17
 
 // Seitenfenster einer Seite zum Messen: jedes „+ … anlegen“ und je Art das erste „✎ Bearbeiten“ (Name „… bearbeiten“ oder „✎ Bearbeiten: …“), dazu die
 // Knöpfe, die ein Fenster zum Ändern öffnen. Geschlossen wird mit Esc (ohne Eingabe fragt es nicht).
-const DRAWER_OPENERS = /^(\+ .+ anlegen|Abrechnungszeitraum ändern|Ändern|✎ Bearbeiten(: .+)?|Mieterwechsel|Eigene Heizkostenabrechnung einrichten|Heizung erneuert \(Kessel getauscht\)|.+ bearbeiten|🖨 Drucken \/ PDF)$/
+const DRAWER_OPENERS = /^(\+ .+ anlegen|Abrechnungszeitraum ändern|Ändern|✎ Bearbeiten(: .+)?|Mieterwechsel|Eigene Heizkostenabrechnung einrichten(: .+)?|Heizung erneuert \(Kessel getauscht\)(: .+)?|.+ bearbeiten|🖨 Drucken \/ PDF)$/
 // „🖨 Drucken / PDF“ öffnet nur auf der Seite Abrechnung ein Seitenfenster („Drucken“); auf der Seite Steuer druckt er sofort.
 const PRINT_OPENER = '🖨 Drucken / PDF'
 

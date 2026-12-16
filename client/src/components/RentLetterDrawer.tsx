@@ -101,7 +101,7 @@ export default function RentLetterDrawer({ tenancy, year, property, unit = null,
     setPrinting(letter)
   }
   return (
-    <Drawer open title={`Mietkonto von ${tenancy.tenantName} drucken`} width={620} cancelLabel="Schließen" hint="Strg+S druckt · Esc schließt"
+    <Drawer open title={start === 'reminder' ? `Zahlungserinnerung an ${tenancy.tenantName}` : `Auszug oder Zahlungserinnerung: ${tenancy.tenantName}`} width={620} cancelLabel="Schließen" hint="Strg+S druckt · Esc schließt"
       onClose={onClose} onSubmit={print} value={choice} errors={errors}
       actions={<>
         <button className="btn" disabled={blocked !== null} aria-describedby={blocked !== null ? 'rent-letter-blocked' : undefined} onClick={print}>Drucken</button>

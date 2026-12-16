@@ -223,7 +223,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Seite Eingang; die frühere Ablage der Seite Kosten (Regel 4 aus #490) ist entfallen. Der Eingang kann alles, was sie
   konnte, und mehr (offene Auswertungen vom Server, Zählerfotos, Kontoauszug, „Nur ablegen“, ohne KI nur speichern). Die
   Seite Kosten trägt in der Karte mit der Summe einen Satz und „Zum Eingang“ (nicht, solange die Bestätigung nach dem
-  Anlegen aus dem Beleg ihren eigenen Knopf zeigt), oben rechts „Belege ablegen …“ (#991, neben „Aus {Vorjahr} übernehmen …“; Dateidialog, derselbe Weg wie das Ziehen),
+  Anlegen aus dem Beleg ihren eigenen Knopf zeigt), oben rechts „Dateien ablegen …“ (#991, neben „Aus {Vorjahr} übernehmen …“; Dateidialog, derselbe Weg wie das Ziehen),
   und nennt, was dort für Objekt und Zeitraum ansteht (`inboxOpen`)
   (dafür lädt die Seite den Bestand der Belege, `useReceiptStock`). Den Satz über das Ziehen gibt es nur mit Zeigegerät
   (`any-pointer: fine`). **Eine auf die Seite Kosten gezogene Datei** (Lauscher an `window`, nur mit Dateien und ohne offenen
@@ -1582,6 +1582,10 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Plakette ihres Stands (Mietkonto je Mieter) oder hat eine Ansicht ihre eigene Bedienzeile (Jahresplan mit Jahr), steht
   die eine Aktion dort statt im Kopf. „✎ anpassen“ an der Vorauszahlung der Abrechnung ist eine Aktion an einem Feld und
   heißt so, weil Rechentexte und eingefrorene Stände sie nennen. Versand heißt überall „Als versendet markieren“.
+  Dateien in den Eingang heißen überall „Dateien ablegen …“, der Sprung vom Beleg zur Position „Position öffnen“, das
+  Lösen „Zuordnung lösen“; ein Fenster heißt wie sein Knopf (Druck des Mietkontos je nach Einstieg „Auszug oder
+  Zahlungserinnerung: …“ bzw. „Zahlungserinnerung an …“). **Einzige bewusste Doppelung**: „Mieterhöhung“ an der
+  Kaltmiete (#793, nur solange sie möglich ist) und im Menü „Mehr“ der Zeile, das nach dem Auszug den Grund nennt.
   Ein weiteres Objekt legt die Karte „Weitere Objekte“ der Stammdaten an („+ Objekt anlegen“); ab
   zwei Objekten steht als Abkürzung ein „+“ neben dem Umschalter (einzige Ausnahme von S27). Beide
   öffnen dasselbe Fenster (`NewPropertyProvider`) mit denselben Feldern wie „Objekt bearbeiten“
