@@ -54,7 +54,8 @@ import Unterlagen from './pages/Unterlagen'
 import Wartung from './pages/Wartung'
 import Steuer from './pages/Steuer'
 import Einstellungen from './pages/Einstellungen'
-import { navFor, splitTarget, tabLabel, type NavTarget, type Tab } from './nav'
+import { guideStepTarget, navFor, splitTarget, tabLabel, type NavTarget, type Tab } from './nav'
+import { nextViewJump, ViewJumpProvider, type ViewJump } from './viewJump'
 import { periodKeyOfYear, placeOf } from './belegeView'
 import { localToday } from './periodForm'
 import { invoicePeriod, invoicePeriodNote, invoiceTargetDay, type WorkInvoiceStart } from './workInvoice'
@@ -232,6 +233,9 @@ function Shell() {
   // Seite ihn verbraucht hat, wie `focus`. Dazu die Belegmappe für Mieter, die dort aufklappen soll (Entwurf 5.5).
   const [categoryJump, setCategoryJump] = useState(false)
   const categoryJumpDone = useCallback(() => setCategoryJump(false), [])
+  // Sprung in einen Reiter (`wartung:geraete`, #991): die Seite wählt ihn über useStoredTab und meldet ihn erledigt.
+  const [viewJump, setViewJump] = useState<ViewJump | null>(null)
+  const viewJumpDone = useCallback(() => setViewJump(null), [])
   const [packJump, setPackJump] = useState(false)
   const packJumpDone = useCallback(() => setPackJump(false), [])
   const [units, setUnits] = useState<Unit[]>([])
@@ -270,7 +274,8 @@ function Shell() {
   // still weg. Das gilt für die Navigation (Seitenleiste, Menüblatt, untere Leiste) wie für Sprünge aus
   // einer Seite („Hier beheben →“, „Position öffnen“, „Weiter prüfen“, die Anleitung zum Update).
   // Startfokus auf „Abbrechen“. Ergibt, ob gewechselt wurde.
-  // Ein Ziel kann die Ansicht „Nach Kostenart“ der Unterlagen nennen (`unterlagen:ordner`, nav.ts).
+  // Ein Ziel kann einen Reiter der Seite nennen (`wartung:geraete`) oder die Ansicht „Nach Kostenart“ der Unterlagen
+  // (`unterlagen:ordner`, nav.ts).
   const navigate = useCallback(async (target: NavTarget, f: JumpTarget | null = null, th?: GuideThreadState | null): Promise<boolean> => {
     const { tab: t, view } = splitTarget(target)
     if (t !== tab && hasOpenForm()) {
@@ -285,6 +290,7 @@ function Shell() {
     }
     // Der Ordner der Belege ist die Ansicht „Nach Kostenart“ der Unterlagen (#802)
     if (t === 'unterlagen' && view === 'ordner') setCategoryJump(true)
+    setViewJump((j) => nextViewJump(j, t, view))
     setTab(t, f, th)
     return true
   }, [tab, hasOpenForm, confirmLeave, setTab])
@@ -298,9 +304,10 @@ function Shell() {
   // neue Seite beginnt oben, nicht auf der Höhe, auf der die Anleitung stand. Aus der Leiste bleibt der Fokus dort.
   const followStep = useCallback(async (guide: GuideId, step: number, focusTitle = false): Promise<boolean> => {
     const s = GUIDES[guide].steps[step]
-    const page = s?.page
-    if (!page) return false
-    const done = await navigate(page, null, { guide, step })
+    const target = s ? guideStepTarget(s) : null
+    if (!s?.page || !target) return false
+    const page = s.page
+    const done = await navigate(target, null, { guide, step })
     if (done && page !== tab) window.scrollTo(0, 0)
     if (done && focusTitle) setTitleFocus((n) => n + 1)
     return done
@@ -688,6 +695,7 @@ function Shell() {
             Zwischenstände einer Seite gehören zu dem Objekt und Jahr, in dem sie entstanden sind. Die
             Warteschlange der KI-Auswertung liegt darüber (App), sie überlebt den Wechsel (#490). */}
         <Fragment key={`${propertyId ?? ''}:${periodKeyNow}:${remount}`}>
+        <ViewJumpProvider value={viewJump} onDone={viewJumpDone}>
         {/* Solange der Umzug angeboten ist, auf jeder Seite (Durchsicht D4): Eine Eingabe dazwischen machte ihn unmöglich */}
         {relocation === 'offered' && <Umzug onFresh={() => setRelocation('none')} />}
         {relocation === 'none' && relocationManual && <Umzug manual onClose={() => setRelocationManual(false)} />}
@@ -737,6 +745,7 @@ function Shell() {
         {tab === 'hilfe' && <Hilfe onFollow={(g, step) => void followStep(g, step, true)} focusTerm={helpTerm} onFocusTermDone={() => setHelpTerm(null)}
           openGuide={helpGuide} onOpenGuideDone={() => setHelpGuide(null)} stock={helpStock} />}
         </>}
+        </ViewJumpProvider>
         </Fragment>
         {/* Außerhalb der je Objekt und Jahr neu aufgestellten Seite: Die Leiste bleibt zwischen zwei Schritten dieselbe
             und behält den Fokus auf „Nächster Schritt“. */}
