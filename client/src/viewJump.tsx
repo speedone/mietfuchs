@@ -18,3 +18,10 @@ export function useViewJump(page: Tab | undefined): { view: string; seq: number;
   if (!ctx?.value || page === undefined || ctx.value.tab !== page) return null
   return { view: ctx.value.view, seq: ctx.value.seq, done: ctx.onDone }
 }
+
+// Der Sprung nach `navigate(tab, view)`: mit Reiter ein neuer (Folgenummer weiter), ohne Reiter keiner, damit ein Sprung,
+// den keine Seite angenommen hat, nicht später feuert (Durchsicht). `unterlagen:ordner` führt App.tsx über categoryJump.
+export function nextViewJump(prev: ViewJump | null, tab: Tab, view: string | null): ViewJump | null {
+  if (view === null || (tab === 'unterlagen' && view === 'ordner')) return null
+  return { tab, view, seq: (prev?.seq ?? 0) + 1 }
+}

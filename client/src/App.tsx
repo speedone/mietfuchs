@@ -55,7 +55,7 @@ import Wartung from './pages/Wartung'
 import Steuer from './pages/Steuer'
 import Einstellungen from './pages/Einstellungen'
 import { guideStepTarget, navFor, splitTarget, tabLabel, type NavTarget, type Tab } from './nav'
-import { ViewJumpProvider, type ViewJump } from './viewJump'
+import { nextViewJump, ViewJumpProvider, type ViewJump } from './viewJump'
 import { periodKeyOfYear, placeOf } from './belegeView'
 import { localToday } from './periodForm'
 import { invoicePeriod, invoicePeriodNote, invoiceTargetDay, type WorkInvoiceStart } from './workInvoice'
@@ -290,7 +290,7 @@ function Shell() {
     }
     // Der Ordner der Belege ist die Ansicht „Nach Kostenart“ der Unterlagen (#802)
     if (t === 'unterlagen' && view === 'ordner') setCategoryJump(true)
-    else if (view !== null) setViewJump((j) => ({ tab: t, view, seq: (j?.seq ?? 0) + 1 }))
+    setViewJump((j) => nextViewJump(j, t, view))
     setTab(t, f, th)
     return true
   }, [tab, hasOpenForm, confirmLeave, setTab])

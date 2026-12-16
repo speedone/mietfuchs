@@ -7,6 +7,7 @@ import { compile } from 'tailwindcss'
 import { describe, expect, test } from 'vitest'
 import { NAV, PAGE_VIEWS, RENAMED, guideStepTarget, splitTarget } from './nav'
 import { GUIDES } from '../../shared/guides.ts'
+import { MAINTENANCE_TABS } from './maintenanceView'
 import { createButtonLabel } from './propertyView'
 
 const sources = import.meta.glob<string>(['./**/*.tsx', '!./**/*.test.tsx', '!./testing/**'], {
@@ -1336,6 +1337,8 @@ test('S36: Jedes Ziel ist gültig', () => {
     expect(() => splitTarget(to), from).not.toThrow()
     expect(() => splitTarget(from), from).not.toThrow()
   }
+  // Jeder Reiter in PAGE_VIEWS ist ein Reiter der Seite; sonst nähme splitTarget ihn an und die Seite überginge ihn still.
+  expect(Object.keys(PAGE_VIEWS.wartung)).toEqual([...MAINTENANCE_TABS])
   for (const [page, views] of Object.entries(PAGE_VIEWS)) {
     for (const view of Object.keys(views)) expect(splitTarget(`${page}:${view}`)).toEqual({ tab: page, view })
   }
