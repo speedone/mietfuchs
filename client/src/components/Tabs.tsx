@@ -3,8 +3,10 @@
 // Pfeil links/rechts, Pos1 und Ende (Regeln in tabs.ts), die Wahl je Sitzung in sessionStorage.
 // Ein Panel wird erst beim ersten Öffnen eingehängt und bleibt danach eingehängt (nur verborgen), damit Entwürfe den
 // Wechsel überleben und eine Seite nicht alles auf einmal lädt; `keepMounted` hängt es sofort ein.
-import { useCallback, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import type { Tab } from '../nav'
 import { nextTab, readStoredTab } from '../tabs'
+import { useViewJump } from '../viewJump'
 
 export type TabDef<T extends string> = {
   id: T
@@ -16,9 +18,13 @@ export type TabDef<T extends string> = {
 }
 
 // Gewählter Reiter, gemerkt je Sitzung unter `storageKey`. Ohne Speicher (gesperrt) gilt die Wahl bis zum Verlassen.
+// Mit `page` nimmt der Reiter einen Sprung `seite:reiter` an (viewJump.tsx), auch wenn die Seite schon offen ist.
 export function useStoredTab<T extends string>(storageKey: string, ids: readonly T[], fallback: T,
-  opts?: { migrate?: (raw: string) => T | null }): [T, (tab: T) => void] {
+  opts?: { page?: Tab; migrate?: (raw: string) => T | null }): [T, (tab: T) => void] {
+  const jump = useViewJump(opts?.page)
+  const jumpTo = jump && (ids as readonly string[]).includes(jump.view) ? jump.view as T : null
   const [tab, setTabState] = useState<T>(() => {
+    if (jumpTo !== null) return jumpTo
     let raw: string | null = null
     try { raw = sessionStorage.getItem(storageKey) } catch { /* ohne Speicher der erste Reiter */ }
     return readStoredTab(raw, ids, fallback, opts?.migrate)
@@ -27,6 +33,13 @@ export function useStoredTab<T extends string>(storageKey: string, ids: readonly
     setTabState(next)
     try { sessionStorage.setItem(storageKey, next) } catch { /* ohne Speicher bleibt die Wahl bis zum Verlassen */ }
   }, [storageKey])
+  const seq = jump?.seq
+  const done = jump?.done
+  useEffect(() => {
+    if (jumpTo === null || !done) return
+    setTab(jumpTo)
+    done()
+  }, [jumpTo, seq, done, setTab])
   return [tab, setTab]
 }
 

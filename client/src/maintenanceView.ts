@@ -2,12 +2,14 @@
 // ohne React: „Anstehend“, „Geräte“, „Erledigt & Schäden“. Die früheren fünf Reiter (Ausstattung, Prüfungen, Arbeiten,
 // Schäden, Kosten je Wohnung) leiten weiter; „Kosten je Wohnung“ steht seitdem im Kostenvergleich.
 import type { DamageRow } from './damageForm'
+import { PAGE_VIEWS } from './nav'
 import type { DutyGroup, DutyGroupKey } from './dutyView'
 import type { WorkRow } from './workForm'
 
 export const MAINTENANCE_TABS = ['anstehend', 'geraete', 'erledigt'] as const
 export type MaintenanceTab = typeof MAINTENANCE_TABS[number]
-export const MAINTENANCE_TAB_LABELS: Readonly<Record<MaintenanceTab, string>> = { anstehend: 'Anstehend', geraete: 'Geräte', erledigt: 'Erledigt & Schäden' }
+// Die Beschriftungen stehen in nav.ts (PAGE_VIEWS), weil ein Sprung `wartung:geraete` dort geprüft wird (#991).
+export const MAINTENANCE_TAB_LABELS: Readonly<Record<MaintenanceTab, string>> = PAGE_VIEWS.wartung
 
 // Wohin eine Kennung führt, auch eine der früheren Reiter (gemerkt in der Sitzung, alter Sprung).
 export type MaintenanceTarget = { tab: MaintenanceTab } | { page: 'uebersicht'; section: 'costsByUnit' }

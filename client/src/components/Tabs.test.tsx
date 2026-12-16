@@ -3,6 +3,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import Tabs, { TabPanel, useStoredTab, type TabDef } from './Tabs'
+import { ViewJumpProvider, type ViewJump } from '../viewJump'
 
 afterEach(cleanup)
 
@@ -91,4 +92,23 @@ test('Reiter: die Wahl gilt je Sitzung', () => {
   } finally {
     spy.mockRestore()
   }
+})
+
+function JumpPage() {
+  const [tab, setTab] = useStoredTab<Id>('test.sprung', IDS, 'eins', { page: 'wartung' })
+  return <Tabs label="Ansicht" idPrefix="sprung" tabs={DEFS} value={tab} onChange={setTab} />
+}
+
+test('Reiter: ein Sprung wählt den Reiter, auch wenn die Seite schon offen ist', () => {
+  const onDone = vi.fn()
+  const ui = (value: ViewJump | null) => <ViewJumpProvider value={value} onDone={onDone}><JumpPage /></ViewJumpProvider>
+  const { rerender } = render(ui(null))
+  expect(screen.getByRole('tab', { name: 'Eins' }).getAttribute('aria-selected')).toBe('true')
+  rerender(ui({ tab: 'kosten', view: 'drei', seq: 1 }))
+  expect(screen.getByRole('tab', { name: 'Eins' }).getAttribute('aria-selected')).toBe('true')
+  expect(onDone).not.toHaveBeenCalled()
+  rerender(ui({ tab: 'wartung', view: 'drei', seq: 2 }))
+  expect(screen.getByRole('tab', { name: /Drei/ }).getAttribute('aria-selected')).toBe('true')
+  expect(onDone).toHaveBeenCalledTimes(1)
+  expect(sessionStorage.getItem('test.sprung')).toBe('drei')
 })

@@ -85,7 +85,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const propertyCtx = useOptionalProperty()
   const property = propertyCtx?.property ?? null
   const multipleProperties = (propertyCtx?.properties.length ?? 0) > 1
-  const [view, setView] = useStoredTab<View>('mietfuchs.wartung.reiter', MAINTENANCE_TABS, 'anstehend', { migrate: migrateTab })
+  const [view, setView] = useStoredTab<View>('mietfuchs.wartung.reiter', MAINTENANCE_TABS, 'anstehend', { page: 'wartung', migrate: migrateTab })
   const [stamp, setStamp] = useState(0)
   const [jump, setJump] = useState<WartungFocus | null>(null)
   // Sprung aus „Demnächst fällig“: in den Reiter „Anstehend“, dort öffnet die Liste den Eintrag.

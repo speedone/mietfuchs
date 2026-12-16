@@ -60,23 +60,44 @@ export const NAV: { section?: string; items: NavItem[] }[] = [
 // Die beiden Ansichten über die Belege (#490): der Eingang (eigene Seite) und der Ordner, seit #802 die Ansicht „Nach
 // Kostenart“ der Unterlagen. Ein Sprung in den Ordner heißt `unterlagen:ordner`.
 export type BelegeView = 'eingang' | 'ordner'
-export type NavTarget = Tab | 'unterlagen:ordner'
+
+// Reiter einer Seite, in die ein Sprung führen kann (#991): Kennung und Beschriftung. Ein Ziel heißt `seite:reiter`.
+// `unterlagen:ordner` ist kein Reiter, sondern die Ansicht „Nach Kostenart“; App.tsx führt sie eigens. Die Beschriftungen
+// stehen hier und nicht bei der Seite, weil scripts/browser-check.mjs diese Datei unmittelbar mit Node lädt: nav.ts
+// importiert zur Laufzeit nichts aus dem Client (maintenanceView.ts übernimmt die Reiter der Wartung von hier).
+export const PAGE_VIEWS = {
+  wartung: { anstehend: 'Anstehend', geraete: 'Geräte', erledigt: 'Erledigt & Schäden' },
+  unterlagen: { ordner: 'Nach Kostenart' },
+} as const satisfies Partial<Record<Tab, Readonly<Record<string, string>>>>
+type ViewPage = keyof typeof PAGE_VIEWS
+export type NavTarget = Tab | { [P in ViewPage]: `${P}:${keyof (typeof PAGE_VIEWS)[P] & string}` }[ViewPage]
 
 // Frühere Kennungen, die noch in einem Sprung stehen können (gemerkte Anleitung, alter Tab): die Seite „Dokumente“ und
 // die Seite „Belege“ mit ihren Ansichten (#802).
-const RENAMED: Readonly<Record<string, NavTarget>> = {
+export const RENAMED: Readonly<Record<string, NavTarget>> = {
   dokumente: 'unterlagen', belege: 'eingang', 'belege:eingang': 'eingang', 'belege:ordner': 'unterlagen:ordner',
 }
 
-// Ein Ziel ist eine Seite der Navigation, die Unterlagen auch mit der Ansicht „Nach Kostenart“. Ungültiges wirft: Ein
-// Tippfehler fiele sonst still auf die falsche Seite (Durchsicht S4).
-export function splitTarget(target: NavTarget | string): { tab: Tab; view: BelegeView | null } {
-  const [raw, view, ...rest] = (RENAMED[target] ?? target).split(':')
+const viewsOf = (tab: string): Readonly<Record<string, string>> | undefined =>
+  Object.hasOwn(PAGE_VIEWS, tab) ? PAGE_VIEWS[tab as ViewPage] : undefined
+
+// Ein Ziel ist eine Seite der Navigation, wo sie Reiter hat auch mit einem davon. Ungültiges wirft: Ein Tippfehler fiele
+// sonst still auf die falsche Seite (Durchsicht S4).
+export function splitTarget(target: NavTarget | string): { tab: Tab; view: string | null } {
+  const [raw = '', view, ...rest] = (RENAMED[target] ?? target).split(':')
   const known = NAV.some((g) => g.items.some((i) => i.id === raw))
-  if (!known || rest.length > 0 || (view !== undefined && (raw !== 'unterlagen' || view !== 'ordner'))) {
+  const views = viewsOf(raw)
+  if (!known || rest.length > 0 || (view !== undefined && !(views && Object.hasOwn(views, view)))) {
     throw new Error(`Unbekanntes Ziel: ${target}`)
   }
-  return { tab: raw as Tab, view: view === 'ordner' ? 'ordner' : null }
+  return { tab: raw as Tab, view: view ?? null }
+}
+
+// Die Beschriftung eines Reiters, wie sie über der Seite steht.
+export function viewLabel(tab: Tab, view: string): string {
+  const views = viewsOf(tab)
+  if (!views || !Object.hasOwn(views, view)) throw new Error(`Unbekannter Reiter: ${tab}:${view}`)
+  return views[view] ?? view
 }
 
 // Jede Seite einer Anleitung ist eine Seite der Navigation; sonst übersetzt diese Zeile nicht.
