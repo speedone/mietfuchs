@@ -533,7 +533,7 @@ function ViewPanel({ tree, input, state, set, onShow }: {
   return (
     <Card aria-label="Sicht">
       {empty
-        ? <p className="muted m-0">Noch keine Unterlagen.</p>
+        ? <p className="muted m-0">Noch keine Unterlagen. Legen Sie sie in der Ansicht „Ordner“ oben rechts mit „+ Dokument anlegen“ an.</p>
         : (
           <>
             <div className="row flex-wrap gap-2 items-end mb-2">

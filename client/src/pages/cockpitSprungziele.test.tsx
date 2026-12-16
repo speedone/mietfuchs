@@ -144,7 +144,7 @@ test('Abgeschlossene Abrechnung ohne Versanddatum mit dem Hinweis: Verteilbasis 
   expect(row?.textContent).toMatch(/Wieder öffnen/)
   expect(row?.textContent).toMatch(/Wohnung ansehen/)
   // Eine Eintragung ändert den eingefrorenen Stand nicht: Der nächste Schritt ist das Versanddatum
-  fireEvent.click(await screen.findByRole('button', { name: /Nächster Schritt: Versanddatum eintragen/ }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: /Nächster Schritt: Als versendet markieren/ }, SLOW))
   expect(navigate).toHaveBeenCalledWith('abrechnung', { kind: 'section', section: 'sentAt' })
 })
 
@@ -235,7 +235,7 @@ test('Anschrift: zwei Ausgezogene ohne neue Anschrift führen zur Karte „Mietv
   expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'section', section: 'tenancies' })
 })
 
-test('Abgeschlossen ohne Versanddatum: „Versanddatum eintragen“ führt zum Feld „versendet am“', async () => {
+test('Abgeschlossen ohne Versanddatum: „Als versendet markieren“ führt zum Feld „versendet am“', async () => {
   const navigate = page({ units: [unit('u1')], tenancies: [tenancy('t1', 'u1')], settlement: { closed: { closedAt: `${YEAR + 1}-01-10T10:00:00Z`, sentAt: null } } })
   await clickRow('Abgeschlossen & versendet')
   expect(navigate).toHaveBeenCalledWith('abrechnung', { kind: 'section', section: 'sentAt' })

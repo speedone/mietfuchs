@@ -286,7 +286,7 @@ deinem Rechner. Erreicht es das Gerät dabei, entfernt es sich dort aus der List
 es auf dem Gerät unter *Einstellungen → Anmeldung*.
 
 **Gekoppelte Fenster** stehen auf dem Gerät unter *Einstellungen → Anmeldung* mit dem Namen des
-Rechners und dem letzten Kontakt, höchstens 20. „Entfernen …“ meldet eines ab. Passwort ändern und
+Rechners und dem letzten Kontakt, höchstens 20. „Löschen …“ meldet eines ab. Passwort ändern und
 „Auf allen Geräten abmelden“ lassen gekoppelte Fenster angemeldet; ein verlorenes Notebook entfernst
 du deshalb in dieser Liste. Das Zurücksetzen des Passworts (`passwort-zuruecksetzen`) und das
 Ausschalten der Anmeldung entfernen alle.

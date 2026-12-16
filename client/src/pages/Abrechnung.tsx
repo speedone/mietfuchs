@@ -180,7 +180,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   useEffect(() => { setTarget(null); setPreviewId(null) }, [param, propertyId])
   // Das Ziel aus dem Cockpit, sobald die Liste da ist und es darin steht (E45).
   useFocusTarget(focus, 'heatingSettlement', heatingList, (h) => `${h.plantId}|${h.period.key}`, (h) => setTarget({ plantId: h.plantId, period: h.period.key }), onFocusDone)
-  // „Abrechnung ansehen“, „Versanddatum eintragen“ aus dem Cockpit (#554): zur Karte, sobald die Abrechnung geladen ist.
+  // „Abrechnung ansehen“, „Als versendet markieren“ aus dem Cockpit (#554): zur Karte, sobald die Abrechnung geladen ist.
 
   // Export der Abrechnung als Daten (#415, Teil 3): Der Server baut die Datei, hier wird sie nur gespeichert.
   async function exportData(format: 'json' | 'csv') {

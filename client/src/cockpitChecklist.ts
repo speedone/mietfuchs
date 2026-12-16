@@ -362,7 +362,7 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
     const deadlineText = daysLeft >= 0
       ? `Frist am ${fmtDate(settlement.deadline)} (noch ${daysLeft} Tage).`
       : `Frist am ${fmtDate(settlement.deadline)} abgelaufen.`
-    list.push({ title: SENT_CHECK, level: daysLeft < 0 ? 'rot' : 'gelb', tab: 'abrechnung', focus: SENT_AT_TARGET, cta: 'Versanddatum eintragen', followUp: true,
+    list.push({ title: SENT_CHECK, level: daysLeft < 0 ? 'rot' : 'gelb', tab: 'abrechnung', focus: SENT_AT_TARGET, cta: 'Als versendet markieren', followUp: true,
       detail: `Abgeschlossen, aber Versanddatum fehlt - für die §556-Frist nachtragen. ${deadlineText}` })
   } else {
     const deadlineText = daysLeft >= 0

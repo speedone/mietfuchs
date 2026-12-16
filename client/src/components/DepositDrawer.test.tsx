@@ -40,7 +40,7 @@ function open(entries: DepositEntry[] = ENTRIES) {
   const onChanged = vi.fn()
   const onClose = vi.fn()
   render(<UIProvider><DepositDrawer tenancy={TENANCY} entries={entries} onChanged={onChanged} onClose={onClose} /></UIProvider>)
-  return { onChanged, onClose, drawer: screen.getByRole('dialog', { name: 'Kaution von Erika Mustermann' }) }
+  return { onChanged, onClose, drawer: screen.getByRole('dialog', { name: 'Kaution führen: Erika Mustermann' }) }
 }
 const select = (label: string): HTMLSelectElement => {
   const el = screen.getByLabelText(label)
@@ -183,7 +183,7 @@ const LETTER = {
 function openMoved(tenancy: Tenancy = MOVED, letter: Partial<typeof LETTER> = LETTER) {
   const onChanged = vi.fn()
   render(<UIProvider><DepositDrawer tenancy={tenancy} entries={MOVED_ENTRIES} info={INFO} {...letter} onChanged={onChanged} onClose={vi.fn()} /></UIProvider>)
-  return { onChanged, drawer: screen.getByRole('dialog', { name: 'Kaution von Erika Mustermann' }) }
+  return { onChanged, drawer: screen.getByRole('dialog', { name: 'Kaution führen: Erika Mustermann' }) }
 }
 const flat = (el: Element) => (el.textContent ?? '').replace(/\u00a0/g, ' ')
 
@@ -486,7 +486,7 @@ test('„Ändern“ mit angefangener Eingabe fragt nach; Abbrechen behält die E
 function openRelease(tenancy: Tenancy, entries: DepositEntry[] = []) {
   const onChanged = vi.fn()
   render(<UIProvider><DepositDrawer tenancy={tenancy} entries={entries} info={INFO} {...LETTER} onChanged={onChanged} onClose={vi.fn()} /></UIProvider>)
-  return { onChanged, drawer: screen.getByRole('dialog', { name: 'Kaution von Erika Mustermann' }) }
+  return { onChanged, drawer: screen.getByRole('dialog', { name: 'Kaution führen: Erika Mustermann' }) }
 }
 const PLEDGED_MOVED: Tenancy = { ...MOVED, depositHoldCents: undefined, depositHoldNote: undefined }
 

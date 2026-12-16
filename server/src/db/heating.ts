@@ -214,7 +214,7 @@ const emptyHeatingPlant = (id: string, propertyId: string): HeatingPlant => ({
 // #322: Grundkosten nach beheizter Fläche oder umbautem Raum brauchen den Wert an jeder versorgten Wohnung mit Fläche
 // (eine Garage ohne Fläche zählt nicht, Durchsicht S1, dieselbe Regel wie in calc.ts). Die Liste der Wohnungen bleibt, wie
 // eingerichtet (Durchsicht M1); eine später angelegte Wohnung meldet die Abrechnung. Die Meldung nennt Wohnungen und Weg.
-export const BASIS_WAY = 'Eintragen und berichtigen lässt er sich auf der Seite Heizkosten unter „Heizanlage ändern“.'
+export const BASIS_WAY = 'Eintragen und berichtigen lässt er sich in den Stammdaten in der Karte „Heizung“ mit „✎ Bearbeiten“.'
 export const basisMissingText = (basis: 'heatedArea' | 'volume', names: readonly string[]): string =>
   basis === 'volume'
     ? `Für Grundkosten nach dem umbauten Raum (§ 7 Abs. 1 Satz 5 HeizkostenV) tragen Sie bei jeder Wohnung der Heizanlage den umbauten Raum in m³ ein; es fehlt bei: ${andList([...names])}. ${BASIS_WAY}`
@@ -514,7 +514,7 @@ export const AREA_BASIS_VIA_SETUP =
   'Nach welchem Maßstab die Grundkosten der Heizung verteilt werden, legen Sie bei der eigenen Heizkostenabrechnung im Fenster „Eigene Heizkostenabrechnung einrichten“ fest, ab einer Heizperiode (§ 6 Abs. 4 HeizkostenV). Gespeichert wurde nichts.'
 export const HOT_WATER_VIA_SETUP =
   'Wie das Warmwasser bereitet wird, ändert sich bei der eigenen Heizkostenabrechnung nur zum Beginn einer Heizperiode, damit frühere Heizperioden nicht rückwirkend anders rechnen. ' +
-  'Beenden Sie dafür unter „Ändern“ die eigene Heizkostenabrechnung und richten Sie sie mit „Eigene Heizkostenabrechnung einrichten“ ab der Heizperiode neu ein, ab der die Änderung gilt.'
+  'Beenden Sie dafür mit „✎ Bearbeiten“ die eigene Heizkostenabrechnung und richten Sie sie mit „Eigene Heizkostenabrechnung einrichten“ ab der Heizperiode neu ein, ab der die Änderung gilt.'
 
 // Die Zeiträume der eigenen Heizkostenabrechnung, ganz ersetzt wie die Liste der Wohnungen (Durchsicht von #239).
 export async function writeSelfSpans(tx: Executor, plantId: string, spans: readonly SelfSpanRange[]): Promise<void> {
@@ -1047,7 +1047,7 @@ export function heatingSystemRefusal(items: readonly { description: string; peri
   ]
   if (open.length > 0) {
     parts.push(self
-      ? `Klicken Sie zuerst in der Karte „Heizung“${plant ? ` bei der Heizanlage „${plant}“` : ''} auf „Ändern“, wählen Sie bei der Frage, wer die Heizkostenabrechnung erstellt, „Niemand“ und speichern Sie; ` +
+      ? `Klicken Sie zuerst in der Karte „Heizung“${plant ? ` bei der Heizanlage „${plant}“` : ''} auf „✎ Bearbeiten“, wählen Sie bei der Frage, wer die Heizkostenabrechnung erstellt, „Niemand“ und speichern Sie; ` +
         'Mietfuchs verteilt die Positionen noch offener Abrechnungen dann nach Wohnfläche, den Schlüssel ändern Sie danach auf der Seite Kosten.'
       : 'Wählen Sie für diese Positionen zuerst auf der Seite Kosten einen anderen Umlageschlüssel.')
   }

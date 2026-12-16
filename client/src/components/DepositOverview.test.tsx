@@ -146,7 +146,7 @@ test('dieselben Zahlen wie das Seitenfenster „Kaution“ des Mietverhältnisse
   const t = TENANCIES.p1![0]!
   const own = ENTRIES.p1!.filter((e) => e.tenancyId === t.id)
   render(<UIProvider><DepositDrawer tenancy={t} entries={own} onChanged={() => {}} onClose={() => {}} /></UIProvider>)
-  const single = await screen.findByRole('dialog', { name: `Kaution von ${t.tenantName}` })
+  const single = await screen.findByRole('dialog', { name: `Kaution führen: ${t.tenantName}` })
   const sentence = text(single)
   const overviewRow = async () => {
     cleanup()

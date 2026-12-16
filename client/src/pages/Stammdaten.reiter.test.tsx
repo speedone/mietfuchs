@@ -156,7 +156,7 @@ test('Wohnungen: je Zeile „Bearbeiten“ und „Mehr“ mit „Löschen …“
   sessionStorage.setItem(KEY, 'wohnungen')
   page(UNITS)
   const row = within((await screen.findByText('EG', undefined, SLOW)).closest('tr') as HTMLElement)
-  expect(row.getByRole('button', { name: 'Wohnung bearbeiten' })).toBeTruthy()
+  expect(row.getByRole('button', { name: /^Wohnung bearbeiten: / })).toBeTruthy()
   expect(row.queryByRole('button', { name: 'Wohnung löschen' })).toBeNull()
   fireEvent.click(row.getByRole('button', { name: /^Mehr/ }))
   expect(await screen.findByRole('menuitem', { name: /^Wohnung löschen …/ })).toBeTruthy()

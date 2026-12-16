@@ -541,7 +541,7 @@ Gewichten durch `distributeCents`. Tests bauen Beispiel A mit `selfSnapshot()`
   `basisValues`; gelesen wird immer über `unitBasisOf`/`plantUnitValues` (shared/heatingPeriod.ts), und jede Abfrage,
   die aus den Zeilen die Versorgung liest, filtert auf `units_limited` (Durchsicht M1: Eine erzwungene Liste hängte eine
   später angelegte Wohnung still ab). Eingetragen werden die Werte mit `unitValues` in der Einrichtung (`PUT …/self`) und in
-  „Heizanlage ändern“ (`PUT /api/heating-plants/:id`); ein Eintrag in `units` ohne Wert behält den gespeicherten.
+  „Heizanlage bearbeiten“ (`PUT /api/heating-plants/:id`); ein Eintrag in `units` ohne Wert behält den gespeicherten.
   Pflicht sind sie nur an Wohnungen mit Fläche (`guardBasisValues`, die Garage zählt nicht, wie `served` in calc.ts);
   fehlt einer Wohnung der Wert (später angelegt, Archiv), meldet `planSelf` `noBasisValue`, und nichts wird verteilt.
   Die Wohnfläche ersetzt eine fehlende beheizte Fläche nicht mehr. Wechselt eine Wohnung das Objekt, entfallen ihre

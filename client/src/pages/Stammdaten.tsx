@@ -1043,7 +1043,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
                   </td>
                   <td className="actions no-print">
                     <span className="nowrap">
-                    <button className="btn small secondary" data-unit-edit={u.id} aria-label={`${unitWordAt(units, u, localToday()).noun} bearbeiten`} onClick={() => { unitErrors.clear(); setUnitForm(unitToForm(u)) }}>✎ Bearbeiten</button>
+                    <button className="btn small secondary" data-unit-edit={u.id} aria-label={`${unitWordAt(units, u, localToday()).noun} bearbeiten: ${u.name}`} onClick={() => { unitErrors.clear(); setUnitForm(unitToForm(u)) }}>✎ Bearbeiten</button>
                     {/* #991 Schritt 3: wie die Mietverhältnisse ✎ und „Mehr“; Seltenes und Zerstörendes steht im Menü */}
                     <ActionMenu context={u.name} items={[{ id: 'delete', label: `${unitWordAt(units, u, localToday()).noun} löschen …`, reason: null, danger: true }]}
                       onSelect={() => void deleteUnit(u)} />

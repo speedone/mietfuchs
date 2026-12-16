@@ -5813,8 +5813,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
     if (p.kind === 'noBasisValue') {
       return p.basis === 'volume'
-        ? `Die Grundkosten der Heizung werden nach dem umbauten Raum verteilt (§ 7 Abs. 1 Satz 5 HeizkostenV). An ${andList(p.unitNames)} fehlt der umbaute Raum in m³, und die Kosten dieser Heizanlage lassen sich nicht verteilen. Tragen Sie ihn auf der Seite Heizkosten unter „Heizanlage ändern“ ein.`
-        : `Die Grundkosten der Heizung werden nach der beheizten Fläche verteilt (§ 7 Abs. 1 Satz 5 HeizkostenV). An ${andList(p.unitNames)} fehlt die beheizte Fläche in m², und die Kosten dieser Heizanlage lassen sich nicht verteilen. Tragen Sie sie auf der Seite Heizkosten unter „Heizanlage ändern“ ein.`
+        ? `Die Grundkosten der Heizung werden nach dem umbauten Raum verteilt (§ 7 Abs. 1 Satz 5 HeizkostenV). An ${andList(p.unitNames)} fehlt der umbaute Raum in m³, und die Kosten dieser Heizanlage lassen sich nicht verteilen. Tragen Sie ihn in den Stammdaten in der Karte „Heizung“ mit „✎ Bearbeiten“ ein.`
+        : `Die Grundkosten der Heizung werden nach der beheizten Fläche verteilt (§ 7 Abs. 1 Satz 5 HeizkostenV). An ${andList(p.unitNames)} fehlt die beheizte Fläche in m², und die Kosten dieser Heizanlage lassen sich nicht verteilen. Tragen Sie sie in den Stammdaten in der Karte „Heizung“ mit „✎ Bearbeiten“ ein.`
     }
     if (p.kind === 'noArea') {
       return `Für den Topf ${POT_NAME[p.pot]} ist keine Fläche hinterlegt, und die Grundkosten lassen sich nicht verteilen. Tragen Sie die Wohnfläche${p.pot === 'heating' && areaBasisHeat === 'heatedArea' ? ' bzw. die beheizte Fläche' : ''} der Wohnungen ein.`
@@ -11423,7 +11423,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // #720: Die Etagenheizung mit Vertrag des Mieters ist eine andere Antwort; die Karte entfernt die Anlage dann selbst.
         // #881 (Durchsicht M1): Option und Frage nennen die Einheiten wie die Karte (shared/heatingUnitWords.ts), nach ihren
         // Arten am Ende des Zeitraums; ohne Art wortgleich wie bisher.
-        `Hat jede ${heatingWords.one} ihre eigene Therme oder Heizung mit einem Vertrag des Mieters, klicken Sie stattdessen in der Karte „Heizung“ auf „Ändern“, wählen Sie bei „Womit wird geheizt?“ „${perUnitHeatingLabel(heatingWords)}“ ` +
+        `Hat jede ${heatingWords.one} ihre eigene Therme oder Heizung mit einem Vertrag des Mieters, klicken Sie stattdessen in der Karte „Heizung“ auf „✎ Bearbeiten“, wählen Sie bei „Womit wird geheizt?“ „${perUnitHeatingLabel(heatingWords)}“ ` +
         `und bei „${perUnitContractQuestion(heatingWords)}“ „Der Mieter hat den Vertrag, etwa für die Gastherme“; Mietfuchs entfernt die Heizanlage dann nach einer Rückfrage.`
       : 'Bezieht er den Brennstoff selbst, nehmen Sie seine Wohnung aus der Heizanlage.'
     warn('co2.self-supply-mixed',
@@ -12257,7 +12257,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       warn('heating.unit-unserved',
         `Die Wohnung „${u.name}“ hängt an keiner Heizanlage und trägt deshalb keinen Anteil an den Heizkosten ${plantLabel}, die nach der Heizkostenverordnung verteilt werden; die übrigen Nutzer tragen ihn. ` +
           'Das kann nach einem Kesseltausch geschehen sein: Bis Version 0.12 legte der Tausch die Liste der Wohnungen fest, und eine später angelegte Wohnung kam nicht hinein. ' +
-          'Nehmen Sie die Wohnung auf der Seite Heizkosten unter „Heizanlage ändern“ in die Liste ihrer Heizanlage auf. Hat sie keinen Anschluss an die Heizung, nehmen Sie in den Stammdaten bei der Wohnung unter den Anschlüssen das Häkchen bei Wärme heraus.',
+          'Nehmen Sie die Wohnung in den Stammdaten in der Karte „Heizung“ mit „✎ Bearbeiten“ in die Liste ihrer Heizanlage auf. Hat sie keinen Anschluss an die Heizung, nehmen Sie in den Stammdaten bei der Wohnung unter den Anschlüssen das Häkchen bei Wärme heraus.',
         { kind: 'heatingPlant', id: swappedSelf.id })
     }
   }

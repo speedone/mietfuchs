@@ -1651,12 +1651,18 @@ test('S47: keine Zeilenknöpfe „Ändern“, „Entfernen“, „Bearbeiten“ 
 
 // S48 (#991, zweite Durchsicht): Ein fester Name für Vorleser („Mietverhältnis bearbeiten“) überdeckt die Beschriftung und
 // sagt nicht, welche Zeile gemeint ist. Trägt „✎ Bearbeiten“ oder „Löschen …“ ein aria-label, nennt es den Datensatz.
+// Fünfte Durchsicht: auch ein Template-Literal, das nur ein Wort einsetzt (`${noun} bearbeiten`), nennt keinen Datensatz;
+// es muss etwas vom Datensatz einsetzen (Name, Titel, Datum), nicht nur ein Gattungswort.
 export function namelessRowLabels(src: string): string[] {
-  return [...src.matchAll(/<button\b(?:=>|[^>])*?aria-label="([^"]*)"(?:=>|[^>])*>\s*(✎ Bearbeiten|Löschen …)\s*</g)].map((m) => m[1] ?? '')
+  const fixed = [...src.matchAll(/<button\b(?:=>|[^>])*?aria-label="([^"]*)"(?:=>|[^>])*>\s*(✎ Bearbeiten|Löschen …)\s*</g)].map((m) => m[1] ?? '')
+  const templated = [...src.matchAll(/<button\b(?:=>|[^>])*?aria-label=\{`([^`]*)`\}(?:=>|[^>])*>\s*(✎ Bearbeiten|Löschen …)\s*</g)]
+    .map((m) => m[1] ?? '').filter((label) => { const parts = [...label.matchAll(/\$\{([^}]*)\}/g)].map((e) => e[1] ?? ''); return parts.length === 0 || parts.every((e) => /(noun|word|kind)\)?\s*$/i.test(e)) })
+  return [...fixed, ...templated]
 }
 test('S48: aria-label an „✎ Bearbeiten“ und „Löschen …“ nennt den Datensatz', () => {
   expect(namelessRowLabels(`<button className="btn small secondary" aria-label="Zähler bearbeiten" onClick={x}>✎ Bearbeiten</button>`)).toEqual(['Zähler bearbeiten'])
   expect(namelessRowLabels(`<button className="btn small secondary" aria-label={\`Zähler „\${m.name}“ bearbeiten\`} onClick={x}>✎ Bearbeiten</button>`)).toEqual([])
+  expect(namelessRowLabels(`<button className="btn small secondary" aria-label={\`\${unitWordAt(units, u, today).noun} bearbeiten\`} onClick={() => x()}>✎ Bearbeiten</button>`)).toEqual(['${unitWordAt(units, u, today).noun} bearbeiten'])
   const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : namelessRowLabels(src).map((t) => `${file}: ${t}`)))
   expect(found).toEqual([])
 })

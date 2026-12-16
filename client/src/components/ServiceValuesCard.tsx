@@ -58,7 +58,7 @@ export default function ServiceValuesCard({ plantId, period, from, to, closed, u
     <Card title={<>Werte des <Term id="serviceReading">Ablesedienstes</Term></>} level={3}>
       <ErrorSummary errors={errors} />
       {SERVICE_VALUES_HINTS.map((h) => <p className="muted" key={h}>{h}</p>)}
-      {remoteUnknown && <p className="muted">Ob die Geräte aus der Ferne ablesbar sind, tragen Sie in den Stammdaten bei der Heizanlage unter „Ändern“ ein; Mietfuchs kennt die Geräte des Ablesedienstes nicht und braucht die Angabe für die Kürzung nach § 12 Abs. 1 Satz 2 HeizkostenV.</p>}
+      {remoteUnknown && <p className="muted">Ob die Geräte aus der Ferne ablesbar sind, tragen Sie in den Stammdaten bei der Heizanlage mit „✎ Bearbeiten“ ein; Mietfuchs kennt die Geräte des Ablesedienstes nicht und braucht die Angabe für die Kürzung nach § 12 Abs. 1 Satz 2 HeizkostenV.</p>}
       {rows.map((r, i) => (
         <div className="row" key={i}>
           <label className="field">

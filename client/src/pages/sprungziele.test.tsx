@@ -181,7 +181,7 @@ test('Abrechnung: der Sprung zu „Zu prüfen“ hebt die Karte hervor und setzt
 })
 
 // #337: Ohne Versanddatum ist der Schritt „Als versendet markieren“ das Ziel, mit einem gespeicherten das Feld.
-test('Abrechnung: „Versanddatum eintragen“ setzt den Fokus auf „Als versendet markieren“', async () => {
+test('Abrechnung: „Als versendet markieren“ setzt den Fokus auf „Als versendet markieren“', async () => {
   settlement = { ...SETTLEMENT, closed: { closedAt: `${YEAR + 1}-01-15T10:00:00Z`, sentAt: null } }
   wrap(<Abrechnung settings={null} units={UNITS} tenancies={TENANCIES} reload={async () => {}} focus={{ kind: 'section', section: 'sentAt' }} onFocusDone={() => {}} />)
   const button = await screen.findByRole('button', { name: 'Als versendet markieren' }, SLOW)
@@ -274,7 +274,7 @@ test('Stammdaten: nach dem Sprung zu einer Wohnung und Esc steht der Fokus auf i
   stammdatenOnce({ kind: 'unit', id: 'u2' })
   await closeAndExpectFocus('Wohnung bearbeiten', () => {
     const row = screen.getByText('OG').closest('tr') ?? assert.fail('Zeile OG fehlt')
-    return within(row).getByRole('button', { name: 'Wohnung bearbeiten' })
+    return within(row).getByRole('button', { name: /^Wohnung bearbeiten: / })
   })
 })
 

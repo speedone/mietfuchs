@@ -349,7 +349,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Mietfuchs bei diesem Konto künftig nicht mehr. Ohne Merken bleibt das gewählte Mietverhältnis unter „Offene
    Umsätze“ als gelber Vorschlag stehen. Eine CSV-Datei liest Mietfuchs nicht; die Meldung nennt den Weg über camt
    oder MT940 aus dem Online-Banking oder die Erfassung von Hand im Mietkonto. Die Karte „Gemerkte Zahler“ zeigt alle gemerkten Konten
-   und nimmt eines mit „Entfernen …“ wieder heraus. Jedes Konto gilt als **Mischkonto**, bis du es als Konto nur für die
+   und nimmt eines mit „Löschen …“ wieder heraus. Jedes Konto gilt als **Mischkonto**, bis du es als Konto nur für die
    Vermietung bestätigst. Auf einem Mischkonto speichert Mietfuchs nur Umsätze mit deinen Mietern und
    gemerkten Zahlern und Eingänge, die du als Mieteingang oder Kaution einordnest; alles andere nur als
    Summe des Tages. Zweimal eingelesene Tage ändern nichts. Zu jedem offenen Umsatz

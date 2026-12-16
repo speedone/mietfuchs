@@ -977,7 +977,7 @@ export const GLOSSARY = {
     ],
     example: `Die Miete von Familie Yilmaz über 1.280 € kommt vom Konto der Tochter. Beim ersten Einlesen fragt Mietfuchs, Sie wählen „Mieteingang“ und das Mietverhältnis und lassen „Dieses Konto als Zahler merken“ angehakt. Im nächsten Monat schlägt Mietfuchs den Eingang ohne Rückfrage grün vor.`,
     exampleMore: [
-      `Überweist die Tochter später einmal etwas Privates, entfernen Sie das Konto in der Karte „Gemerkte Zahler“ mit „Entfernen …“; danach fragt das Einlesen wieder.`,
+      `Überweist die Tochter später einmal etwas Privates, entfernen Sie das Konto in der Karte „Gemerkte Zahler“ mit „Löschen …“; danach fragt das Einlesen wieder.`,
     ],
     needed: 'Wenn jemand anderes als der Mieter selbst die Miete überweist, oder wenn am Mietverhältnis keine IBAN steht. Ein versehentlich gemerktes Konto nehmen Sie im Mietkonto im Reiter „Kontoauszug“ wieder heraus; schon gespeicherte Umsätze und Zuordnungen bleiben dabei.',
   },

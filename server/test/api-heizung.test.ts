@@ -1539,7 +1539,7 @@ test('#720: Anlage auf eigene Heizung je Wohnung umgestellt: Auskunft zum Entfer
     const gemischt = await fehler()
     assert.deepEqual(gemischt.map((n) => n.code), ['co2.self-supply-mixed', 'co2.self-supply-mixed'])
     // Der Rat nennt jetzt auch die eigene Therme je Wohnung, mit den Beschriftungen der Karte.
-    assert.match(gemischt[0]?.text ?? '', /Hat jede Wohnung ihre eigene Therme oder Heizung mit einem Vertrag des Mieters, .* „Ändern“, .* „Jede Wohnung hat eine eigene Heizung“ .* „Der Mieter hat den Vertrag, etwa für die Gastherme“/)
+    assert.match(gemischt[0]?.text ?? '', /Hat jede Wohnung ihre eigene Therme oder Heizung mit einem Vertrag des Mieters, .* „✎ Bearbeiten“, .* „Jede Wohnung hat eine eigene Heizung“ .* „Der Mieter hat den Vertrag, etwa für die Gastherme“/)
 
     // Auskunft vor der Rückfrage: mit einem Zähler an der Anlage gesperrt, im Wortlaut der Ablehnung beim Entfernen.
     const zaehler = await s.api<Meter>('/api/meters', jsonPost({ name: 'Gaszähler', unitId: null, type: 'sonstig', unit: 'm³', heatingPlantId: plant.id, heatingRole: 'supply' }))
@@ -1760,7 +1760,7 @@ test('Heizanlage mit Positionen nach Heizkostenverordnung entfernen: 409 mit den
     assert.match(text, /„Gas“ \(2025\)/)
     assert.match(text, /Niemand/)
     // Durchsicht von #757 (B2): der Knopf beim Namen und die Anlage, wie die Karte sie nennt.
-    assert.match(text, /in der Karte „Heizung“ bei der Heizanlage „Gaskessel“ auf „Ändern“/)
+    assert.match(text, /in der Karte „Heizung“ bei der Heizanlage „Gaskessel“ auf „✎ Bearbeiten“/)
     assert.doesNotMatch(text, /Heizung ändern/)
     assert.equal(auskunft.blocked, text)
     assert.equal((await s.api<HeatingPlant[]>('/api/heating-plants')).length, 1)

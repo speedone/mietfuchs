@@ -70,6 +70,8 @@ const RETIRED = [
   'Zahlung erfassen', 'Arbeit eintragen', 'Rechnung erfassen', 'Erstattung erfassen', 'Als versendet vermerken', 'Als versendet speichern',
   // vierte Durchsicht: dieselbe Aktion heißt überall gleich
   'Rechnung → Kosten', 'Zuordnung entfernen',
+  // fünfte Durchsicht: Knöpfe von vor #991, die Texte noch zitierten
+  'Ändern', 'Heizanlage ändern', 'Entfernen …',
 ]
 test('Meldungen und Anleitungen zitieren keine abgelöste Beschriftung (#346 Schritt 7)', () => {
   const found: string[] = []

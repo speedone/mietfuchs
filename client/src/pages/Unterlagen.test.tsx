@@ -405,3 +405,12 @@ test('Eigener Ordner: „Umbenennen …“ und „Ordner löschen …“ stehen 
   await chooseAction(screen.getByRole('button', { name: 'Mehr zu Streit Nebenkosten 2025' }), 'Umbenennen …')
   expect(await screen.findByRole('dialog', { name: 'Ordner umbenennen' })).toBeTruthy()
 })
+
+// Fünfte Durchsicht der Einheitlichkeit (#991): Ohne Unterlagen nennt die Sicht „Nach Jahr“ den Weg, denn dort steht
+// kein Knopf oben rechts.
+test('Sicht „Nach Jahr“ ohne Unterlagen nennt den Weg über die Ansicht „Ordner“ und „+ Dokument anlegen“', async () => {
+  sessionStorage.setItem(UNTERLAGEN_KEY, JSON.stringify({ ...EMPTY_UNTERLAGEN_STATE, view: 'year' }))
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ...input(), documents: [], folders: [], uploads: [] }), { status: 200, headers: { 'content-type': 'application/json' } }))
+  page()
+  expect(await screen.findByText('Noch keine Unterlagen. Legen Sie sie in der Ansicht „Ordner“ oben rechts mit „+ Dokument anlegen“ an.')).toBeTruthy()
+})

@@ -211,7 +211,7 @@ const openUnit = async (units: Unit[] = UNITS) => {
     </PeriodProvider>,
   )
   // #881: Der Knopf nennt die Einheit nach ihrer Art.
-  const [first] = await screen.findAllByRole('button', { name: /^(Wohnung|Gewerbeeinheit|Stellplatz|Lager) bearbeiten$/ }, SLOW)
+  const [first] = await screen.findAllByRole('button', { name: /^(Wohnung|Gewerbeeinheit|Stellplatz|Lager) bearbeiten: / }, SLOW)
   if (!first) throw new Error('kein Bearbeiten-Knopf')
   fireEvent.click(first)
   return screen.findByRole('dialog', undefined, SLOW)
@@ -1040,7 +1040,7 @@ test('Kaution: der Knopf „Kaution führen“ öffnet das Seitenfenster', async
   page([tenancy('t1', 'Erika', { depositCents: 240000 })])
   await screen.findByText('Erika', undefined, SLOW)
   await chooseAction(rowOf('Erika').getByRole('button', { name: /^Mehr/ }), 'Kaution führen')
-  expect(await screen.findByRole('dialog', { name: 'Kaution von Erika' }, SLOW)).toBeTruthy()
+  expect(await screen.findByRole('dialog', { name: 'Kaution führen: Erika' }, SLOW)).toBeTruthy()
 })
 
 test('Kaution: auch ohne vereinbarte Höhe lässt sich die Kaution führen', async () => {
@@ -1049,7 +1049,7 @@ test('Kaution: auch ohne vereinbarte Höhe lässt sich die Kaution führen', asy
   // Ohne Höhe und ohne Buchung keine Marke, aber der Knopf: Sonst ließe sich die erste Buchung nicht anlegen (Durchsicht G4).
   expect(rowOf('Erika').queryByText('offen')).toBeNull()
   await chooseAction(rowOf('Erika').getByRole('button', { name: /^Mehr/ }), 'Kaution führen')
-  expect(await screen.findByRole('dialog', { name: 'Kaution von Erika' }, SLOW)).toBeTruthy()
+  expect(await screen.findByRole('dialog', { name: 'Kaution führen: Erika' }, SLOW)).toBeTruthy()
 })
 
 test('Kaution: die Rückfrage beim Löschen nennt die Kautionsbuchungen', async () => {
@@ -1114,7 +1114,7 @@ test('Kaution: der Sprung aus dem Cockpit öffnet das Seitenfenster des Mietverh
       </PropertyProvider>
     </PeriodProvider>,
   )
-  expect(await screen.findByRole('dialog', { name: 'Kaution von Erika' }, SLOW)).toBeTruthy()
+  expect(await screen.findByRole('dialog', { name: 'Kaution führen: Erika' }, SLOW)).toBeTruthy()
   expect(done).toHaveBeenCalled()
 })
 
@@ -1644,11 +1644,11 @@ const kindPage = (tenancies: Tenancy[] = []) =>
 test('#881: Karte der Einheiten: Knöpfe, Formular und Mitteilung nach Art', async () => {
   showTab('wohnungen')
   kindPage()
-  expect(await screen.findByRole('button', { name: 'Gewerbeeinheit bearbeiten' }, SLOW)).toBeTruthy()
+  expect(await screen.findByRole('button', { name: /^Gewerbeeinheit bearbeiten: / }, SLOW)).toBeTruthy()
   expect(await menuEntry(screen.getByRole('button', { name: /^Mehr zu P1/ }), 'Stellplatz löschen …')).toBeTruthy()
   fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
-  expect(screen.getByRole('button', { name: 'Wohnung bearbeiten' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Gewerbeeinheit bearbeiten' }))
+  expect(screen.getByRole('button', { name: /^Wohnung bearbeiten: / })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /^Gewerbeeinheit bearbeiten: / }))
   const dialog = await screen.findByRole('dialog', { name: 'Gewerbeeinheit bearbeiten' }, SLOW)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
   expect(await screen.findAllByText('Gewerbeeinheit „Büro“ gespeichert.', undefined, SLOW)).not.toHaveLength(0)

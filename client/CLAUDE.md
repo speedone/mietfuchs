@@ -1584,7 +1584,9 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   heißt so, weil Rechentexte und eingefrorene Stände sie nennen. Versand heißt überall „Als versendet markieren“.
   Dateien in den Eingang heißen überall „Dateien ablegen …“, der Sprung vom Beleg zur Position „Position öffnen“, das
   Lösen „Zuordnung lösen“; ein Fenster heißt wie sein Knopf (Druck des Mietkontos je nach Einstieg „Auszug oder
-  Zahlungserinnerung: …“ bzw. „Zahlungserinnerung an …“). **Einzige bewusste Doppelung**: „Mieterhöhung“ an der
+  Zahlungserinnerung: …“ bzw. „Zahlungserinnerung an …“). Sprünge zum Versand heißen wie der Knopf („Als versendet markieren“), Fenster einer Aktion aus „Mehr“ tragen ihren Namen
+  („Kaution führen: …“). S48 prüft auch Template-Literale: Ein `aria-label`, das nur ein Gattungswort einsetzt, nennt
+  keinen Datensatz. Texte zitieren keine Knöpfe von vor #991 (RETIRED in ui-labels.test.ts: „Ändern“, „Entfernen …“). **Einzige bewusste Doppelung**: „Mieterhöhung“ an der
   Kaltmiete (#793, nur solange sie möglich ist) und im Menü „Mehr“ der Zeile, das nach dem Auszug den Grund nennt.
   Ein weiteres Objekt legt die Karte „Weitere Objekte“ der Stammdaten an („+ Objekt anlegen“); ab
   zwei Objekten steht als Abkürzung ein „+“ neben dem Umschalter (einzige Ausnahme von S27). Beide

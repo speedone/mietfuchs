@@ -609,7 +609,7 @@ const GUIDE_DATA = {
     steps: [
       { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Öffnen Sie das Mietverhältnis, klappen Sie „Weitere Angaben - Kontakt, Kaution, Vertrag, Mieterhöhung (optional)“ auf und tragen Sie die vereinbarte Höhe bei „Kaution €“ ein, dazu die „Form der Sicherheit“. Liegt die Kaution über drei Monatsmieten ohne Betriebskosten, sagt ein Hinweis am Feld es; gespeichert wird trotzdem.' },
       { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Klicken Sie in der Liste der Mietverhältnisse beim Mieter auf „Mehr“ und dann auf „Kaution führen“. Im Fenster legen Sie jede Zahlung des Mieters mit der Art „Eingang“, Datum und Betrag an; zahlt er in Raten, ist jede Rate ein eigener Eingang. Das Fenster bleibt nach „Anlegen“ offen, und das Datum bleibt stehen.' },
-      { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Zinsen und andere Erträge der Anlage buchen Sie, wie Ihre Bank sie ausweist, mit der Art „Ertrag (Zinsen)“. Mit „Ändern“ an einer Zeile ändern Sie eine Buchung, mit „Löschen …“ entfernen Sie sie.' },
+      { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Zinsen und andere Erträge der Anlage buchen Sie, wie Ihre Bank sie ausweist, mit der Art „Ertrag (Zinsen)“. Mit „✎ Bearbeiten“ an einer Zeile ändern Sie eine Buchung, mit „Löschen …“ entfernen Sie sie.' },
       { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Verrechnen Sie die Kaution mit einer eigenen Forderung, wählen Sie die Art „Verrechnung“ und unter „Verrechnet mit“ den Grund: „Mietrückstand“, „Nachzahlung aus der Abrechnung“, „Schaden“ oder „Sonstiges“.' },
       { page: 'steuer', text: 'Haben Sie die Kaution früher als Mietzahlung erfasst, nennt die Seite Steuer sie unter „Ist das die Kaution?“. Mit „Als Kaution umbuchen“ wird aus der Mietzahlung ein Eingang der Kaution; die Monate, die sie gedeckt hat, sind danach wieder offen.' },
       { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Ist das Mietverhältnis beendet, zeigt das Fenster hinter „Kaution führen“ oben die „Aufstellung zum Auszug“, sobald es Buchungen gibt. Wollen Sie vorerst etwas zurückhalten, etwa bis zur nächsten Nebenkostenabrechnung, tragen Sie „Einbehalt €“ und „Grund“ ein und klicken Sie auf „Einbehalt speichern“. „Aufstellung drucken“ druckt sie als Brief an den Mieter: mit Ihrem Absender, der Anschrift für den Schriftverkehr, Wohnung und Objekt im Betreff, Datum und Unterschriftszeile.' },
@@ -922,7 +922,7 @@ const GUIDE_DATA = {
     ],
     result: [
       'Das Fenster zeigt die Seite des Geräts und startet keinen eigenen Mietfuchs. Beim nächsten Start verbindet es sich wieder, ohne nach dem Passwort zu fragen.',
-      'Auf dem Gerät steht jedes gekoppelte Programmfenster in der Karte „Anmeldung“ mit dem Namen des Rechners und dem letzten Kontakt; „Entfernen …“ meldet es dort ab.',
+      'Auf dem Gerät steht jedes gekoppelte Programmfenster in der Karte „Anmeldung“ mit dem Namen des Rechners und dem letzten Kontakt; „Löschen …“ meldet es dort ab.',
       'Verbunden wählt das Fenster keine Ordner und schaltet keinen Zugriff aus dem Heimnetz, denn die Daten liegen auf dem Gerät. Das Menü öffnet die Adresse des Geräts auf Wunsch im Browser.',
     ],
     example: 'Der Code hat 12 Zeichen in drei Gruppen, etwa K7QM-4XPA-9TRW, und gilt 10 Minuten und nur einmal. Nennt die Adresse keinen Port, nimmt das Fenster 3001, den Port von Docker und Programmdatei; https://nas.fritz.box heißt wie im Browser Port 443. Mit einem Gerät lassen sich bis zu 20 Programmfenster koppeln.',
