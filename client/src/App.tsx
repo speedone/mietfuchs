@@ -131,7 +131,7 @@ function QuitButton({ onQuit, className = 'theme-toggle' }: { onQuit: () => void
   }
 
   return (
-    <button type="button" className={className} onClick={stop} disabled={stopping} title="Mietfuchs beenden">
+    <button type="button" className={className} onClick={stop} disabled={stopping}>
       ⏻ {stopping ? 'Wird beendet …' : 'Mietfuchs beenden'}
     </button>
   )

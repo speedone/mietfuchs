@@ -148,7 +148,7 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
       <LoadGate state={loadState} retry={retry} what="den Stand aller Objekte">
       <Card title="Stand je Objekt">
         <p className="muted">
-          Je Objekt der Zeitraum, in dem auch sein Cockpit steht, mit denselben Prüfungen wie dort; das Dringendste zuerst. „Cockpit öffnen“ wechselt in das Objekt.
+          Je Objekt der Zeitraum seines Cockpits mit denselben Prüfungen wie dort, das Dringendste zuerst.
         </p>
       <Table className="stacked" aria-label="Stand je Objekt">
           <thead>
@@ -208,7 +208,7 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
       </Card>
 
       <AllUpcomingCard upcoming={upcoming} currentId={property?.id} onAction={(row) => void follow(row)} />
-      <ArrearsCard properties={properties} onGo={(id, name, tab, key) => void goTo(id, name, tab, key)} />
+      <ArrearsCard properties={properties} currentId={property?.id} onGo={(id, name, tab, key) => void goTo(id, name, tab, key)} />
       <InboxCard properties={properties} onGo={(id, name, tab, key) => void goTo(id, name, tab, key)} />
 
       {rows.length > 0 && rows.every((r) => r.error !== null) && (

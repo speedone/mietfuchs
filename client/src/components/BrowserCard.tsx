@@ -12,6 +12,7 @@ import { ifUnchanged } from '../staleRecord'
 import { BROWSER_KEYS, BROWSER_STALE_FIELDS, seenPart, settingsStaleText, staleCurrent } from '../settingsSeen'
 import { useToast } from './feedback'
 import Card from './Card'
+import InfoTip from './InfoTip'
 import DraftActions from './DraftActions'
 import Field from './Field'
 
@@ -42,8 +43,10 @@ export default function BrowserCard({ settings, reload }: { settings: Settings, 
   return (
     <Card title="Beim Start">
       <p className="muted">
-        Womit sich Mietfuchs öffnet, wenn Sie es starten. Der Standardbrowser Ihres Systems bleibt, wie er ist. Ein hier
-        gewählter Browser gilt vor der Umgebungsvariablen BROWSER. Die Wahl gilt ab dem nächsten Start von Mietfuchs.
+        Womit sich Mietfuchs öffnet, wenn Sie es starten; die Wahl gilt ab dem nächsten Start.{' '}
+        <InfoTip label="Was ändert die Wahl?">
+          Der Standardbrowser Ihres Systems bleibt, wie er ist. Ein hier gewählter Browser gilt vor der Umgebungsvariablen BROWSER.
+        </InfoTip>
       </p>
       <div className="row">
         <Field label="Mietfuchs öffnen mit" width="l">

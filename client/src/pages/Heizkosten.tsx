@@ -8,6 +8,7 @@
 // (Ausnahmen, Blatt für den Messdienst, die Angaben je Anlage) hinter dem Nötigen; beim Messdienst und bei freien
 // Schlüsseln bleibt die Reihenfolge, wie sie war. Der Untertitel richtet sich nach der Art der Abrechnung.
 import Card from '../components/Card'
+import InfoTip from '../components/InfoTip'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Co2Sheet, CostItem, DegreeDayValue, FuelDelivery, HeatingPeriodView, HeatingPlant, HeatingStatement, Meter, Notice, Tenancy, Unit } from '../types'
 import { api, errorText, loadErrorText } from '../api'
@@ -212,8 +213,11 @@ export default function Heizkosten({ units, tenancies, onTenanciesChanged, onOpe
   const sheetCard = (plant: HeatingPlant, v: HeatingPeriodView) => asksCo2Facts(plant) && hasSheet(data?.deliveries[plant.id] ?? [], v) && (
     <Card title="CO₂-Angaben für den Messdienst" level={3} className="no-print">
       <p className="muted">
-        Ein Blatt mit den CO₂-Angaben Ihrer Rechnungen dieser Heizperiode (kg CO₂, CO₂-Kosten, Energiegehalt, Menge) und den Angaben zum
-        Gebäude, zum Ausdrucken oder Weitergeben an den Messdienst, die Gemeinschaft oder Ihr Steuerbüro.
+        Ein Blatt mit den CO₂-Angaben dieser Heizperiode zum Ausdrucken oder Weitergeben.{' '}
+        <InfoTip label="Was steht auf dem Blatt?">
+          Aus Ihren Rechnungen kg CO₂, CO₂-Kosten, Energiegehalt und Menge, dazu die Angaben zum Gebäude; etwa für den Messdienst,
+          die Gemeinschaft oder Ihr Steuerbüro.
+        </InfoTip>
       </p>
       <div className="row">
         <button className="btn secondary" type="button" onClick={() => void openSheet(plant.id, String(v.period))}>Blatt „CO₂-Angaben für den Messdienst“ öffnen</button>

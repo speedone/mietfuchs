@@ -2,6 +2,7 @@
 // Wetterdienstes für den Ort des Objekts. Fehlt ein Monat, rechnet Mietfuchs mit der
 // Gradtagszahlentabelle (nach den anerkannten Regeln der Technik, § 9b Abs. 2 HeizkostenV).
 import Card from '../components/Card'
+import InfoTip from './InfoTip'
 import { useState } from 'react'
 import { api, errorText } from '../api'
 import { useToast } from './feedback'
@@ -41,8 +42,12 @@ export default function DegreeDaysCard({ propertyId, months, values, onSaved }: 
     <Card title={<><Term id="degreeDays">Gradtagzahlen</Term> Ihres Orts</>}>
       <ErrorSummary errors={errors} />
       <p className="muted">
-        Freiwillig. Mit den Monatswerten des Deutschen Wetterdienstes für Ihren Ort teilt Mietfuchs eine Rechnung genauer auf als mit der
-        Gradtagszahlentabelle. Ein Zählerstand zum Stichtag ist noch genauer. Gemeint ist die Gradtagzahl G20/15 (Raumtemperatur 20 °C, Heizgrenze 15 °C, VDI 3807), die Monatssumme Ihrer nächsten Wetterstation; der Deutsche Wetterdienst veröffentlicht sie in seinem Open-Data-Angebot (Climate Data Center), viele Versorger nennen sie auch.
+        Freiwillig: Mit den Monatswerten des Deutschen Wetterdienstes für Ihren Ort teilt Mietfuchs eine Rechnung genauer auf.{' '}
+        <InfoTip label="Welche Werte sind gemeint?">
+          Genauer als mit der Gradtagszahlentabelle; ein Zählerstand zum Stichtag ist noch genauer. Gemeint ist die Gradtagzahl G20/15
+          (Raumtemperatur 20 °C, Heizgrenze 15 °C, VDI 3807), die Monatssumme Ihrer nächsten Wetterstation; der Deutsche Wetterdienst
+          veröffentlicht sie in seinem Open-Data-Angebot (Climate Data Center), viele Versorger nennen sie auch.
+        </InfoTip>
       </p>
       <div className="row">
         {months.map((m) => (

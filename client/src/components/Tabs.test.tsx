@@ -112,3 +112,22 @@ test('Reiter: ein Sprung wählt den Reiter, auch wenn die Seite schon offen ist'
   expect(onDone).toHaveBeenCalledTimes(1)
   expect(sessionStorage.getItem('test.sprung')).toBe('drei')
 })
+
+// Bedienprüfung #991: Am Handy rollen die Reiter seitlich; dass rechts oder links noch welche folgen, zeigt ein
+// auslaufender Rand (`data-more`), sonst fand niemand „Verlauf“ in den Einstellungen.
+test('Reiter: rollt die Leiste, zeigt ein Rand, auf welcher Seite noch Reiter folgen', () => {
+  render(<Page />)
+  const list = screen.getByRole('tablist', { name: 'Ansicht' })
+  expect(list.getAttribute('data-more')).toBe(null)
+  Object.defineProperty(list, 'scrollWidth', { configurable: true, value: 800 })
+  Object.defineProperty(list, 'clientWidth', { configurable: true, value: 300 })
+  list.scrollLeft = 0
+  fireEvent.scroll(list)
+  expect(list.getAttribute('data-more')).toBe('end')
+  list.scrollLeft = 250
+  fireEvent.scroll(list)
+  expect(list.getAttribute('data-more')).toBe('both')
+  list.scrollLeft = 500
+  fireEvent.scroll(list)
+  expect(list.getAttribute('data-more')).toBe('start')
+})

@@ -355,7 +355,7 @@ export default function PeriodCard({ onChanged }: { onChanged?: () => Promise<vo
       <p>{rhythmText(rules)}.</p>
       <small className="muted">
         Wählen Sie einen anderen Beginn nur, wenn Ihr Mietvertrag oder Ihr Messdienst ihn vorgibt. Weicht nur die Heizung ab,
-        stellen Sie das in der Karte „Heizung“ ein; der Zeitraum der übrigen Kosten bleibt dann, wie er ist.
+        stellen Sie das im Reiter „Heizung“ ein; der Zeitraum der übrigen Kosten bleibt dann, wie er ist.
       </small>
       <div className="row">
         <button className="btn secondary" onClick={() => start({ kind: 'change' })}>Abrechnungszeitraum ändern</button>

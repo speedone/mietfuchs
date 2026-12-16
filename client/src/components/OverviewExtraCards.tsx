@@ -29,7 +29,7 @@ const nameOf = (p: Property): string => `${p.name || 'Ohne Namen'}${p.archivedOn
 // Ein Objekt (und auf Wunsch einen Zeitraum) wechseln und auf eine Seite springen.
 type Go = (propertyId: string, name: string, tab: NavTarget, periodKey?: string) => void
 
-export function ArrearsCard({ properties, onGo }: { properties: readonly Property[]; onGo: Go }) {
+export function ArrearsCard({ properties, currentId, onGo }: { properties: readonly Property[]; currentId: string | undefined; onGo: Go }) {
   const [rows, setRows] = useState<ArrearsRow[]>([])
   // Objekte, deren Mietkonto sich nicht laden ließ (Durchsicht Schritt 6, S3): Die übrigen bleiben stehen.
   const [failed, setFailed] = useState<string[]>([])
@@ -70,7 +70,8 @@ export function ArrearsCard({ properties, onGo }: { properties: readonly Propert
                   <td data-label="Rückstand" className="num">{fmtEuro(r.cents)}</td>
                   <td className="actions no-print">
                     <button type="button" className="btn small secondary" onClick={() => go(r)}>
-                      Zum Mietkonto{' '}<span className="sr-only">{r.tenantName}, {r.propertyName}</span>
+                      {/* Bedienprüfung #991: Jahr und Wechsel des Objekts stehen am Knopf, wie in „Demnächst fällig“ */}
+                      Zum Mietkonto {year}{r.propertyId === currentId ? '' : ` · wechselt zu „${r.propertyName}“`}{' '}<span className="sr-only">{r.tenantName}, {r.propertyName}</span>
                     </button>
                   </td>
                 </tr>

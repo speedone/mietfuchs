@@ -105,7 +105,7 @@ export default function PrepaymentStepsCard({ path, propertyId, onSaved }: Props
       className="no-print"
       aside={pending.length > 1 ? <button className="btn secondary" onClick={() => open(pending.map((it) => it.tenancyId))}>Alle in die Staffel übernehmen</button> : undefined}
     >
-      <p className="muted">Das Anschreiben kündigt die neue Vorauszahlung an (§ 560 Abs. 4 BGB). Hier tragen Sie sie als Stufe in die Staffel des Mietverhältnisses ein; den Monat können Sie dabei ändern.</p>
+      <p className="muted">Tragen Sie die im Anschreiben angekündigte Vorauszahlung (§ 560 Abs. 4 BGB) als Stufe in die Staffel ein; den Monat können Sie ändern.</p>
       {overdue && <NoticeBox level="warning" title="Angekündigt, aber nicht übernommen" action={overdue} />}
       <ul className="m-0">
         {plan.items.map((it) => (

@@ -63,7 +63,7 @@ test('Durchsicht: Die Angaben zum Gebäude gelten für alle Heizperioden und ble
   expect(box.disabled).toBe(false)
   fireEvent.click(box)
   expect(screen.getByRole('button', { name: SAVE })).toBeTruthy()
-  expect(screen.getByText(/wirken auf Heizperioden, die noch nicht abgeschlossen sind/)).toBeTruthy()
+  expect(screen.getByText(/Gilt für alle noch nicht abgeschlossenen Heizperioden dieser Anlage/)).toBeTruthy()
 })
 
 // #346, Schritt 7a und 7: Angaben und Fläche speichern zusammen mit einem „Speichern“; danach ist die Marke weg.

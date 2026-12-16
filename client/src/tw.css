@@ -824,6 +824,17 @@
     text-align: center;
     box-sizing: border-box;
   }
+  /* Rollt eine Reiterleiste (am Handy), läuft sie dort aus, wo noch Reiter folgen (Bedienprüfung #991; Tabs.tsx setzt
+     `data-more`). Eine Maske statt einer Fläche: Sie nimmt nur die Deckkraft (`--text` ist deckend) und gilt hell wie dunkel. */
+  .tab-list[data-more="end"] {
+    mask-image: linear-gradient(to right, var(--text) calc(100% - var(--space-8)), transparent);
+  }
+  .tab-list[data-more="start"] {
+    mask-image: linear-gradient(to left, var(--text) calc(100% - var(--space-8)), transparent);
+  }
+  .tab-list[data-more="both"] {
+    mask-image: linear-gradient(to right, transparent, var(--text) var(--space-8), var(--text) calc(100% - var(--space-8)), transparent);
+  }
   /* Auf dem aktiven Eintrag (Grund `--accent-soft`) auf Kartenweiß, sonst verschwände die Form (Durchsicht Schritt 5) */
   [aria-current="page"] > .nav-count {
     background: var(--card);

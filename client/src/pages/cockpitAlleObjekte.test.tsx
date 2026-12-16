@@ -226,8 +226,11 @@ test('„Zum Mietkonto“ führt in das laufende Jahr, in dem der Rückstand gez
   serve([HAUS, HOF], {}, (path, property) => (path.startsWith('/api/rentledger/') ? ledgerOf(property === 'hof' ? [kayaRow] : []) : undefined))
   page()
   const arrears = await screen.findByRole('table', { name: 'Mietrückstände' }, SLOW)
-  fireEvent.click(within(arrears).getByRole('button', { name: /^Zum Mietkonto/ }))
   const y = Number(today.slice(0, 4))
+  // Bedienprüfung: Der Knopf nennt das Jahr und den Wechsel in das andere Objekt
+  const button = within(arrears).getByRole('button', { name: /^Zum Mietkonto/ })
+  expect(button.textContent).toBe(`Zum Mietkonto ${y} · wechselt zu „Birkenhof 3“ Kaya, Birkenhof 3`)
+  fireEvent.click(button)
   expect(await screen.findByRole('heading', { level: 1, name: `Cockpit · Abrechnung ${y}/${y + 1}` }, SLOW)).toBeTruthy()
 })
 

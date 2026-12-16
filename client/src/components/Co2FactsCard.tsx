@@ -74,7 +74,7 @@ export default function Co2FactsCard({ plant, view, servedAreaM2, onSaved }: { p
   return (
     <Card title={<>CO₂: Angaben zum Gebäude für die <Term id="co2Stage">Einstufung</Term></>} level={3}>
       <ErrorSummary errors={errors} />
-      <p className="muted">Gilt für alle Heizperioden dieser Anlage. Die Angaben wirken auf Heizperioden, die noch nicht abgeschlossen sind; eine abgeschlossene Abrechnung bleibt, wie sie ist.</p>
+      <p className="muted">Gilt für alle noch nicht abgeschlossenen Heizperioden dieser Anlage; eine abgeschlossene Abrechnung bleibt, wie sie ist.</p>
       <label className="checkline">
         <input type="checkbox" checked={nonResidential} disabled={draft.saving} onChange={(e) => edit({ nonResidential: e.target.checked })} />
         Das Gebäude dient überwiegend nicht dem Wohnen (§ 8 CO2KostAufG)

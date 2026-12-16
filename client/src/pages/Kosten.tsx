@@ -1,4 +1,5 @@
 import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_HINT } from '../../../shared/categories.ts'
+import InfoTip from '../components/InfoTip'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CostItem, CostKey, Equipment, ExternalMeasure, HeatingPlant, Meter, MeterType, Settlement, Settings, SplitPreviewPart, Tenancy, Unit, UploadEntry } from '../types'
 import { ClosedStandNote } from '../components/ClosedStandNote'
@@ -1088,9 +1089,10 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
       {carry && (
         <Card title={<>Positionen aus {at.previousLabel} für {label} übernehmen</>} className="no-print">
           <p className="muted">
-            Übernommen werden Kostenart, Beschreibung, Rechnungssteller, der Umlageschlüssel samt
-            Angaben und die Notiz. Tragen Sie je Zeile den Betrag {label} ein; eine Zeile mit Betrag ist angehakt.
-            Angelegt wird erst mit dem Knopf unten, ohne Beleg.
+            Tragen Sie je Zeile den Betrag {label} ein; angelegt wird erst mit dem Knopf unten, ohne Beleg.{' '}
+            <InfoTip label="Was wird übernommen?">
+              Kostenart, Beschreibung, Rechnungssteller, der Umlageschlüssel samt Angaben und die Notiz. Eine Zeile mit Betrag ist angehakt.
+            </InfoTip>
           </p>
           <Table>
             <thead>

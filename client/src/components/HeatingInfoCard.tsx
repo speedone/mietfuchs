@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import InfoTip from './InfoTip'
 import Card from '../components/Card'
 import type { HeatingPeriodView, HeatingPlant } from '../types'
 import { api, errorText } from '../api'
@@ -61,9 +62,11 @@ export default function HeatingInfoCard({ plant, view, onChanged }: { plant: Hea
     <Card title={<Term id="billingInfo">Angaben zur Abrechnung (§ 6a)</Term>} level={3} className="no-print">
       <ErrorSummary errors={errors} />
       <p className="muted">
-        Mietfuchs druckt die Informationen nach § 6a HeizkostenV mit der Abrechnung. Energieträger und Kontaktadressen kennt es selbst, die Entgelte der
-        Erfassung aus den Positionen mit dem Teil „Messdienst, Ablesung, Geräte“; was hier fehlt, nennt die Abrechnung mit der Kürzung, die die Mieter dann
-        erklären dürfen.
+        Mietfuchs druckt die Informationen nach § 6a HeizkostenV mit der Abrechnung; was fehlt, nennt sie mit der Kürzung der Mieter.{' '}
+        <InfoTip label="Woher kommen die Angaben?">
+          Energieträger und Kontaktadressen kennt Mietfuchs selbst, die Entgelte der Erfassung aus den Positionen mit dem Teil
+          „Messdienst, Ablesung, Geräte“.
+        </InfoTip>
       </p>
       {/* Breit genug für den Platzhalter (Durchsicht von #243, R-K11; #346 Schritt 7b) */}
       <label className="field width-full">

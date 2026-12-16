@@ -133,8 +133,8 @@ export default function SelfHeatingCards({ plant, view, self, onChanged }: {
       <ErrorSummary errors={errors} />
       <Card title="Anteil nach Verbrauch" level={3}>
         <p className="muted">
-          Von den Kosten der Heizung und des Warmwassers verteilt Mietfuchs diesen Teil nach dem gemessenen Verbrauch
-          (<Term id="consumptionCosts">Verbrauchskosten</Term>), den Rest nach der Fläche (<Term id="baseCosts">Grundkosten</Term>).
+          Dieser Teil der Heiz- und Warmwasserkosten wird nach Verbrauch verteilt (<Term id="consumptionCosts">Verbrauchskosten</Term>), der
+          Rest nach Fläche (<Term id="baseCosts">Grundkosten</Term>).
         </p>
         {d ? distributionLines(d).map((l) => <p key={l}>{l}</p>) : <p className="muted">Noch kein Anteil festgelegt.</p>}
         {insulationAsked(energy) && (
@@ -184,8 +184,8 @@ export default function SelfHeatingCards({ plant, view, self, onChanged }: {
       {self && (
         <Card title="Ablesungen" level={3}>
           <p className="muted no-print">
-            Je Wohnung die Ablesung zu Beginn und Ende der Heizperiode und bei jedem Mieterwechsel (<Term id="interimReading">Zwischenablesung</Term>).
-            Fehlt eine Zwischenablesung, sagen Sie, warum.
+            Ablesungen je Wohnung zu Beginn und Ende der Heizperiode und bei jedem Mieterwechsel; fehlt eine
+            {' '}<Term id="interimReading">Zwischenablesung</Term>, sagen Sie, warum.
           </p>
           {/* Systemprüfung: Erfassung gewählt, aber kein Gerät angelegt. */}
           {missingDevicesLines(self).map((line) => <div key={line} className="warn">{line}</div>)}

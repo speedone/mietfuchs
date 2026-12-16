@@ -8,6 +8,7 @@ import { CALENDAR_OVERDUE_TEXT } from '../../../shared/calendarTexts.ts'
 import { copyText } from '../copyText'
 import { useLoad } from '../useLoad'
 import Card from './Card'
+import InfoTip from './InfoTip'
 import Field from './Field'
 import LoadGate from './LoadGate'
 import Term from './Term'
@@ -53,9 +54,11 @@ export function CalendarFileCard({ propertyId, propertyName, multipleProperties 
   return (
     <Card title="Termine im Kalender">
       <p className="muted">
-        Alle <Term id="calendarFeed">Termine</Term> aus „Demnächst fällig“ der nächsten zwei Jahre als Datei für Ihr Kalenderprogramm: Fristen, Prüfungen und
-        eigene Termine, je als ganztägiger Termin. Die Datei ist ein Stand von heute; laufend aktuell bleibt der Kalender mit dem
-        Abo in den Einstellungen. {CALENDAR_OVERDUE_TEXT}
+        Ihre <Term id="calendarFeed">Termine</Term> der nächsten zwei Jahre als Datei für Ihr Kalenderprogramm, Stand von heute.{' '}
+        <InfoTip label="Was steht in der Datei?">
+          Fristen, Prüfungen und eigene Termine aus „Demnächst fällig“, je als ganztägiger Termin. Laufend aktuell bleibt der Kalender
+          mit dem Abo in den Einstellungen. {CALENDAR_OVERDUE_TEXT}
+        </InfoTip>
       </p>
       {multipleProperties && (
         <div className="row">
