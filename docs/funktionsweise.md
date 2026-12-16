@@ -95,7 +95,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Optional pro Position: **Lohnanteil nach §35a EStG** (wird dem Mieter bescheinigt). Eine
    Gutschrift wird mit Minus eingetragen. Die Zuführung zur Erhaltungsrücklage einer
    Eigentümergemeinschaft hat eine eigene Kostenart, weil sie steuerlich erst bei Verwendung zählt.
-   „Aus dem Vorjahr übernehmen“ legt die Positionen des Vorjahres mit Kostenart, Beschreibung,
+   „Aus 2024 übernehmen …“ (oben rechts, das Vorjahr im Namen) legt die Positionen des Vorjahres mit Kostenart, Beschreibung,
    Rechnungssteller, Umlageschlüssel und Notiz neu an; du trägst je Zeile nur den neuen Betrag ein.
    In der **Notiz** einer Position hältst du fest, wie die Rechnung hergeleitet ist oder nächstes
    Jahr zu buchen ist; sie erscheint nicht in der Abrechnung.

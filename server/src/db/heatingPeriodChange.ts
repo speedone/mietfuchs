@@ -138,7 +138,7 @@ function recordedRefusal(label: string, recorded: readonly Recorded[], self: boo
   const viaNobody = self && recorded.includes('share')
   const rest = recorded.filter((r) => !(viaNobody && r === 'share'))
   const nobody = viaNobody
-    ? ' Der Anteil nach Verbrauch stammt aus der eigenen Heizkostenabrechnung; so geht es: Öffnen Sie in der Karte „Heizung“ das Fenster „Heizung ändern“, wählen Sie bei der Frage, wer die Heizkostenabrechnung erstellt, „Niemand“ und speichern Sie. ' +
+    ? ' Der Anteil nach Verbrauch stammt aus der eigenen Heizkostenabrechnung; so geht es: Klicken Sie in der Karte „Heizung“ an der Anlage auf „✎ Bearbeiten“, wählen Sie bei der Frage, wer die Heizkostenabrechnung erstellt, „Niemand“ und speichern Sie. ' +
       'Ändern Sie dann den Zeitraum mit „Zeitraum der Heizung ändern“ und richten Sie die eigene Heizkostenabrechnung danach neu ein.'
     : ''
   // Durchsicht K4: wo auf der Seite Heizkosten, mit den Namen der Karten.

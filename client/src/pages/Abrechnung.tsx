@@ -1920,7 +1920,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             <LetterDrawer
               open
               level="property"
-              title={`Anschreiben für „${property?.name || 'dieses Objekt'}“`}
+              title={`Vorlage für „${property?.name || 'dieses Objekt'}“ bearbeiten`}
               intro="Gilt für alle Mieter dieses Objekts, solange Sie für einen Mieter nichts anderes festlegen. Ohne eigenen Text gilt die Vorlage aus den Einstellungen."
               base={mergeLetterTexts(templates.installation)}
               own={templates.property ?? {}}
@@ -1953,7 +1953,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             open
             key={st.tenancyId}
             level="tenancy"
-            title={`Anschreiben an ${st.tenantName}`}
+            title={`Anschreiben bearbeiten: ${st.tenantName}`}
             intro={`Gilt nur für diese Abrechnung von ${st.tenantName}. Mit dem Abschluss friert der Text ein; eine spätere Änderung der Vorlage ändert dann nicht mehr, was zugestellt wurde.`}
             base={mergeLetterTexts(templates.installation, templates.property)}
             own={own?.texts ?? {}}

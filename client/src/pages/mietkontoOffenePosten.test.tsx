@@ -125,7 +125,7 @@ test('#763 K3: ohne IBAN warnt das Fenster der Erinnerung und nennt den Weg; der
 })
 
 // #758 mit #763: Wechselt das Kalenderjahr, während das neue Mietkonto lädt, zeigt die Karte weiter die Posten des GELADENEN
-// Jahres und ist nicht bedienbar; „Zahlung anlegen“, „Zahlung vom … ansehen …“ und „Zahlungserinnerung drucken …“ sind gesperrt.
+// Jahres und ist nicht bedienbar; „Zahlung anlegen“, „Zahlung vom … bearbeiten …“ und „Zahlungserinnerung drucken …“ sind gesperrt.
 test('#763/#758: solange das gewählte Jahr lädt, ist die Karte der Abrechnungen nicht bedienbar', async () => {
   const base = globalThis.fetch as (url: string, init?: RequestInit) => Promise<Response>
   const held: Held[] = []
@@ -140,7 +140,7 @@ test('#763/#758: solange das gewählte Jahr lädt, ist die Karte der Abrechnunge
   }
   render(<PeriodProvider><PropertyProvider><UIProvider><Back /><Mietkonto /></UIProvider></PropertyProvider></PeriodProvider>)
   const table = await screen.findByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })
-  const buttons = () => [/Zahlung anlegen/, /Zahlung vom .* ansehen/, /Zahlungserinnerung/].map((name) => within(table).getByRole('button', { name }) as HTMLButtonElement)
+  const buttons = () => [/Zahlung anlegen/, /Zahlung vom .* bearbeiten/, /Zahlungserinnerung/].map((name) => within(table).getByRole('button', { name }) as HTMLButtonElement)
   await waitFor(() => expect(buttons().every((b) => !b.disabled)).toBe(true))
   fireEvent.click(screen.getByRole('button', { name: 'Jahr zurück' }))
   await waitFor(() => expect(held).toHaveLength(1))

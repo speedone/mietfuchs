@@ -110,3 +110,16 @@ test('#765: „Mieterwechsel“, „Kaution führen“ und „Mieterhöhung“ w
   const top = ['README.md', 'MIGRATION.md'].map((f): [string, string] => [f, fs.readFileSync(path.join(ROOT, f), 'utf8')])
   assert.deepEqual(menuWithoutWay([...sources('server/src'), ...sources('shared'), ...sources('client/src'), ...md, ...top]), [])
 })
+
+// Sechste Durchsicht der Einheitlichkeit (#991): Ein Text, der ein Fenster nennt, nennt es mit seinem Titel. Diese Namen
+// tragen die Fenster nicht (mehr): Die Heizanlage öffnet „✎ Bearbeiten“ („Heizanlage bearbeiten“), die Kaution heißt
+// „Kaution führen: …“, das Anschreiben „Anschreiben bearbeiten: …“.
+const RETIRED_WINDOWS = ['Heizung ändern', 'Kaution', 'Anschreiben']
+test('Texte nennen kein Fenster mit einem Titel, den es nicht gibt (#991)', () => {
+  const found: string[] = []
+  for (const [file, text] of [...sources('server/src'), ...sources('shared')]) {
+    const code = text.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
+    for (const label of RETIRED_WINDOWS) if (code.includes(`Fenster „${label}“`)) found.push(`${file}: Fenster „${label}“`)
+  }
+  assert.deepEqual(found, [])
+})

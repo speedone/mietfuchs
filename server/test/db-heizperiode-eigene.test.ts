@@ -57,7 +57,7 @@ test('Zeitraum der Heizung nach der eigenen Abrechnung: die Ablehnung nennt den 
     assert.equal(blocked.length, 1)
     // #761: Die Sperre nennt, was erfasst ist; das automatische Warmwasser der Einrichtung gehört zum Anteil.
     assert.match(blocked[0], /^Für die Heizperiode 2025 ist erfasst: der Anteil nach Verbrauch\. /)
-    assert.match(blocked[0], /„Heizung ändern“.*„Niemand“.*„Zeitraum der Heizung ändern“.*richten.*danach neu ein\.$/s)
+    assert.match(blocked[0], /an der Anlage auf „✎ Bearbeiten“.*„Niemand“.*„Zeitraum der Heizung ändern“.*richten.*danach neu ein\.$/s)
     assert.doesNotMatch(blocked[0], /späteren Version|Entfernen Sie/)
   })
 })

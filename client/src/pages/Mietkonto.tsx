@@ -619,7 +619,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                           return pay ? (
                             <div key={cp.paymentId}>
                               <button type="button" className="btn small ghost" disabled={!fits} onClick={() => { editErrors.clear(); setEdit({ payment: pay, form: paymentToForm(pay) }) }}>
-                                {`Zahlung vom ${fmtDate(cp.date)} ansehen …`}<span className="sr-only">{` (${c.tenantName}, ${c.label})`}</span>
+                                {`Zahlung vom ${fmtDate(cp.date)} bearbeiten …`}<span className="sr-only">{` (${c.tenantName}, ${c.label})`}</span>
                               </button>
                             </div>
                           ) : null

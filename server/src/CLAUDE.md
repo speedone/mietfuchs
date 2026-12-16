@@ -1614,7 +1614,7 @@ Cockpit und Hinweis der Steuer.
   `withLaterFields`. `openLetters` liest alle Buchungen je Aufruf frisch; auf das Objekt eingegrenzt wäre es nicht
   billiger (`listDepositEntries` liest ebenfalls alle und filtert).
 - **Freigabe bei Sparbuch und Bürgschaft** (#899): `depositReleaseForm` (shared/deposit.ts) gilt nur bei `pledged` und
-  `guarantee` und ab dem Mietende; dann druckt das Fenster „Kaution“ auch ohne Buchung ein Schreiben an den Mieter
+  `guarantee` und ab dem Mietende; dann druckt das Fenster „Kaution führen“ auch ohne Buchung ein Schreiben an den Mieter
   (client/src/depositRelease.ts, fester Text wie der Brief zur Kaution, nichts eingefroren, keine neue Spalte). Mit
   `depositHoldCents` gibt es das Sparbuch nur über den Einbehalt hinaus frei bzw. begrenzt die Bürgschaft auf ihn, Titel
   aus `depositReleaseTitle`. `POST /api/tenancies/:id/deposit-release` (409 bei anderer Form oder vor dem Ende) legt den
@@ -1831,7 +1831,7 @@ components/TenancyFileDrawer.tsx (Akte).
     den Zeitraum der Seitenleiste); jeder Schritt hat eine neue Kennung, eine Sperre gegen doppelte Einträge gibt es
     nicht. Vorschau, Druck, Versanddatum nachtragen und Wiederöffnen legen nichts an, ein neuer Abschluss eine neue Fassung. Eine
     Kautionsabrechnung hat keinen solchen Schritt und erzeugt nichts; das Schreiben zur Freigabe der Kaution (#899) legt
-    „Als versendet markieren“ als `schreiben` mit Ziel `#kaution` ab (Fenster „Kaution“). `GET /api/documents/:id/file` sagt ohne PDF in einem
+    „Als versendet markieren“ als `schreiben` mit Ziel `#kaution` ab (Fenster „Kaution führen“). `GET /api/documents/:id/file` sagt ohne PDF in einem
     Satz, dass die Druckansicht ihn zeigt; `POST /api/documents/:id/attach-pdf` (Formular `file`, nur PDF, nur an einen
     Eintrag ohne Datei, sonst 409; mit `?property=` geprüft wie PUT, die Vorschaltung `RECORD_ROUTES` deckt die Adresse ab) legt die gedruckte Fassung dazu. Test: api-erzeugte-unterlagen.test.ts.
   - **Objekte archivieren** (PR 3, Entwurf 15, shared/archive.ts, [db/archive.ts](db/archive.ts)): `PUT
