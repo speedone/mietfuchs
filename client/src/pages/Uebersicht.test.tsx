@@ -3,7 +3,7 @@
 // Heizperiode standen „2023-05“ und „2024-05“ als eigene Jahre da, die Summe wich von der Kennzahl ab,
 // und die Heizkosten fehlten im Jahr ihrer Abrechnung.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { CostItem, CostsByUnit, Settlement } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
@@ -102,4 +102,26 @@ test('Kosten je Wohnung: Grafik mit Tabelle derselben Zahlen, Positionen und CSV
   expect(screen.getByRole('link', { name: 'Als CSV exportieren' }).getAttribute('href')).toMatch(/^\/api\/costs-by-unit\?year=\d{4}&format=csv/)
   expect(document.querySelector('[data-jump="costsByUnit"]')?.textContent).toContain('Kosten je Wohnung')
   await vi.waitFor(() => expect(done).toHaveBeenCalled())
+})
+
+// #1004: Eine Kostenart, die nur im Vorjahr steht, hatte im Vergleich keinen Knopf
+test('Kostenart nur im Vorjahr: „Aus … übernehmen …“ in ihrer Zeile meldet die Kostenart; offen, nicht abgeschlossen', async () => {
+  items = [
+    item('g1', `${YEAR - 1}-01`, 'Grundsteuer', 50000), item('g2', `${YEAR}-01`, 'Grundsteuer', 60000),
+    item('s1', `${YEAR - 1}-01`, 'Schornsteinfeger', 9000),
+  ]
+  const carried: string[] = []
+  const { unmount } = render(<PeriodProvider><PropertyProvider><Uebersicht onNavigate={() => {}} onCarryOver={(c) => carried.push(c)} /></PropertyProvider></PeriodProvider>)
+  const row = (await screen.findByRole('cell', { name: /^Schornsteinfeger/ }, SLOW)).closest('tr') as HTMLElement
+  fireEvent.click(within(row).getByRole('button', { name: `Aus ${YEAR - 1} übernehmen …: Schornsteinfeger` }))
+  expect(carried).toEqual(['Schornsteinfeger'])
+  // In beiden Jahren erfasst: kein Knopf
+  const both = screen.getByRole('cell', { name: 'Grundsteuer' }).closest('tr') as HTMLElement
+  expect(within(both).queryByRole('button')).toBeNull()
+  unmount()
+  // Abgeschlossen: kein Knopf (die Abrechnung ändert sich nur nach „Wieder öffnen“)
+  settlement = { ...settlement, closed: { closedAt: `${YEAR + 1}-02-01T10:00:00.000Z`, sentAt: null } }
+  render(<PeriodProvider><PropertyProvider><Uebersicht onNavigate={() => {}} onCarryOver={(c) => carried.push(c)} /></PropertyProvider></PeriodProvider>)
+  const closedRow = (await screen.findByRole('cell', { name: /^Schornsteinfeger/ }, SLOW)).closest('tr') as HTMLElement
+  expect(within(closedRow).queryByRole('button')).toBeNull()
 })

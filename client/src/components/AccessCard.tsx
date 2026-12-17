@@ -24,6 +24,7 @@ import PairingSection from './PairingSection'
 import DraftActions from './DraftActions'
 import { useDraft } from '../useDraft'
 import { IDLE_STEPS_MINUTES, SESSION_MAX_HOURS, idleLabel, idleMinutesOf, isIdleMinutes, type IdleMinutes } from '../../../shared/sessionIdle.ts'
+import { SECOND_DEVICE_URL } from '../../../shared/support.ts'
 
 type Action = 'change' | 'setup' | 'logoutAll' | 'off'
 type Form = { action: Action; current: string; code: string; next: NewPassword }
@@ -45,7 +46,23 @@ function problemsOf(info: AccessInfo, form: Form): Problem<AccessField>[] {
   return problems
 }
 
-export default function AccessCard({ jump }: { jump?: JumpProps }) {
+// Ohne Anmeldung, nur auf diesem Rechner und ohne Karten des Heimnetzes (im Browser) sagte der Reiter „Zugang &
+// Geräte“ nichts dazu, wie ein zweites Gerät dazukommt (#1004). `alone`: Einstellungen.tsx zeigt keine Karte des
+// Heimnetzes.
+function SecondDeviceCard() {
+  return (
+    <Card title="Weitere Geräte">
+      <p>Mietfuchs ist im Moment nur auf diesem Rechner erreichbar, ohne Passwort.</p>
+      <p>
+        Für das Handy oder einen zweiten Rechner setzen Sie im Programm für Windows und macOS das Häkchen „Zugriff aus dem
+        Heimnetz“ oder betreiben Mietfuchs auf einem NAS oder Heimserver. Dabei legen Sie ein Passwort fest.
+      </p>
+      <p><a href={SECOND_DEVICE_URL} target="_blank" rel="noreferrer">Anleitung: Zugriff vom Handy oder einem zweiten Rechner</a></p>
+    </Card>
+  )
+}
+
+export default function AccessCard({ jump, alone = false }: { jump?: JumpProps; alone?: boolean }) {
   const access = useAccess()
   const info = access?.info ?? null
   const [form, setForm] = useState<Form | null>(null)
@@ -53,7 +70,8 @@ export default function AccessCard({ jump }: { jump?: JumpProps }) {
   const errors = useFormError<AccessField>()
   const confirm = useConfirm()
   const toast = useToast()
-  if (!access || !info || !showsAccessCard(info)) return null
+  if (!access || !info) return null
+  if (!showsAccessCard(info)) return alone && info.reachable === 'local' && !info.window ? <SecondDeviceCard /> : null
 
   const open = (action: Action) => {
     errors.clear()

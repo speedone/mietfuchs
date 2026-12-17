@@ -9,3 +9,7 @@ export const DISCUSSIONS_URL = `${REPO_URL}/discussions/categories/q-a`
 export const NEW_ISSUE_URL = `${REPO_URL}/issues/new/choose`
 // Sicherheitslücken vertraulich (SECURITY.md)
 export const SECURITY_REPORT_URL = `${REPO_URL}/security/advisories/new`
+
+// Wie das Handy oder ein zweiter Rechner dazukommt (#1004): die Anleitung in docs/installation.md. Ein Wächter
+// (issue-templates.test.ts) prüft, dass es die Überschrift dort gibt.
+export const SECOND_DEVICE_URL = `${REPO_URL}/blob/main/docs/installation.md#zugriff-vom-handy-oder-einem-zweiten-rechner`

@@ -124,3 +124,27 @@ test('Verlauf: nach „Rückgängig“ zeigen die Stammdaten die wiederhergestel
   fireEvent.click(await screen.findByRole('tab', { name: /^Wohnungen/ }, SLOW))
   expect(await screen.findAllByText('Obergeschoss rechts', undefined, SLOW)).not.toHaveLength(0)
 })
+
+// #1004: Nach einem Sprung aus dem Inhalt auf eine andere Seite stand der Fokus auf <body>, die Tabulatortaste begann
+// wieder oben in der Seitenleiste. Ohne eigenes Ziel geht er an den Titel der Zielseite.
+test('„Hier beheben →“ ohne eindeutige Stelle: Der Fokus steht danach auf dem Titel der Zielseite', async () => {
+  plants = [plant('hp1', 'Kessel Vorderhaus')]
+  render(<App />)
+  await go(/Abrechnung/)
+  // Die Anlage des Hinweises gibt es nicht (mehr): nichts hervorzuheben, nichts zu fokussieren
+  fireEvent.click(await screen.findByRole('button', { name: /Hier beheben → Heizkosten/ }, SLOW))
+  const title = await screen.findByRole('heading', { level: 1, name: /^Heizkosten/ }, SLOW)
+  await waitFor(() => expect(document.activeElement).toBe(title), SLOW)
+})
+
+test('Ein Wechsel über die Seitenleiste lässt den Fokus in der Navigation', async () => {
+  render(<App />)
+  await go(/Abrechnung/)
+  await screen.findByRole('heading', { level: 1, name: /Abrechnung/ }, SLOW)
+  const button = within(await sidebar()).getByRole('button', { name: /Stammdaten/ })
+  button.focus()
+  fireEvent.click(button)
+  await screen.findByRole('heading', { level: 1, name: /Stammdaten/ }, SLOW)
+  await new Promise((r) => setTimeout(r, 100))
+  expect(document.activeElement).toBe(button)
+})

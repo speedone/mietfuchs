@@ -43,6 +43,9 @@ export type JumpTarget =
   // `group`: zur Gruppe „Datum der letzten Prüfung fehlt“ (Sammelzeile des Cockpits, Durchsicht S1).
   | { kind: 'duties'; group?: 'missingDate' }
   | { kind: 'dutyDone'; ids: string[] }
+  // „Aus {Vorjahr} übernehmen …“ der Seite Kosten mit dem Fokus auf dem Betrag einer Kostenart, die nur im Vorjahr steht
+  // (#1004, aus dem Vergleich zum Vorjahr und der Zeile „Plausibilität zum Vorjahr“ des Cockpits)
+  | { kind: 'carryOver'; category: string }
 
 // Ein Eintrag des Servers, kein Ziel der Oberfläche
 export const isSubject = (t: JumpTarget): t is NoticeSubject => 'id' in t

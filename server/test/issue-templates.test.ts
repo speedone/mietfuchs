@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { DISCUSSIONS_URL, NEW_ISSUE_URL, SECURITY_REPORT_URL } from '../../shared/support.ts'
+import { DISCUSSIONS_URL, NEW_ISSUE_URL, SECOND_DEVICE_URL, SECURITY_REPORT_URL } from '../../shared/support.ts'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const DIR = path.join(ROOT, '.github/ISSUE_TEMPLATE')
@@ -67,4 +67,13 @@ test('README, Doku und CONTRIBUTING nennen denselben Weg für Fragen und Fehler 
   assert.ok(read('docs/README.md').includes('„Die erste Abrechnung von Anfang bis Ende“'), 'docs/README.md nennt die Anleitung nicht')
   // Die Sprungmarken, auf die App und Release-Notes verlinken, bleiben.
   for (const h of ['## Funktionen', '## Herunterladen', '### macOS', '### Mit Docker', '## KI-Belegauswertung', '## Mitmachen']) assert.ok(readme.includes(`\n${h}\n`), `README: ${h} fehlt`)
+})
+
+// #1004: Die Karte „Weitere Geräte“ der Einstellungen verlinkt einen Abschnitt der Installationsanleitung; die
+// Sprungmarke bildet GitHub aus der Überschrift.
+test('Weitere Geräte: die verlinkte Überschrift steht in docs/installation.md', () => {
+  const [file, anchor] = SECOND_DEVICE_URL.replace(/^.*\/blob\/main\//, '').split('#')
+  if (file === undefined || anchor === undefined) return assert.fail(`Adresse ohne Datei oder Sprungmarke: ${SECOND_DEVICE_URL}`)
+  const slugs = read(file).split('\n').filter((l) => /^#{1,6} /.test(l)).map((l) => l.replace(/^#+ /, '').trim().toLowerCase().replace(/[^\p{L}\p{N} -]/gu, '').replace(/ /g, '-'))
+  assert.ok(slugs.includes(anchor), `Überschrift zu #${anchor} fehlt in ${file}`)
 })

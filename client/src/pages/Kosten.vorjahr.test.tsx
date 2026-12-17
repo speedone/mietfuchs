@@ -277,3 +277,18 @@ test('#703: Aus dem Vorjahr übernehmen zeigt die Notiz der Vorlage und nimmt si
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(sent[0]?.body).toMatchObject({ description: `Müllabfuhr ${YEAR}`, note: 'Gebührenbescheid kommt im Februar' })
 })
+
+// #1004: Eine Kostenart, die nur im Vorjahr steht, führt aus dem Vergleich und dem Cockpit in „Aus … übernehmen“ mit dem
+// Fokus auf ihrem Betrag; vorher öffnete der Weg nur die Positionen.
+test('Sprung „carryOver“: öffnet die Liste zum Übernehmen und setzt den Fokus auf den Betrag der Kostenart', async () => {
+  const done = vi.fn()
+  render(
+    <PeriodProvider><PropertyProvider><UIProvider>
+      <PeriodSelect />
+      <Kosten units={UNITS} settings={null} focus={{ kind: 'carryOver', category: 'Schornsteinfeger' }} onFocusDone={done} />
+    </UIProvider></PropertyProvider></PeriodProvider>,
+  )
+  const amount = await screen.findByLabelText(`Betrag ${YEAR} für Kamin`, undefined, { timeout: 5000 })
+  await waitFor(() => expect(document.activeElement).toBe(amount))
+  expect(done).toHaveBeenCalled()
+})

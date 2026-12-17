@@ -23,7 +23,7 @@ import { calibrationDetail, heatingWithoutConsumption, incompleteDetail, overdue
 import { attentionDetail, attentionLevel, attentionLines, noticesOf } from './notices'
 import { missingAreaCheck, zeroAreaUnits } from './unitForm'
 import { addressCheckDetail, addressFindings, effectiveLandlord } from './landlord'
-import { CHECKS_TARGET, HINTS_TARGET, NEW_COST_ITEM_TARGET, SENT_AT_TARGET, TENANCIES_TARGET, senderFix, soleSubject, unitsTarget } from './jumpTargets'
+import { CHECKS_TARGET, HINTS_TARGET, SENT_AT_TARGET, TENANCIES_TARGET, senderFix, soleSubject, unitsTarget } from './jumpTargets'
 
 // Verbrauchsangaben des Servers (gleiche Form wie auf der Zähler-Seite)
 export type Consumption = MeterConsumption & { consumption: number }
@@ -297,8 +297,9 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
       ...(notable.list.length > 0 ? [`Auffällige Abweichung: ${txt} - Beleg prüfen, Mieter ggf. erklären.`] : []),
     ]
     list.push({ title: 'Plausibilität zum Vorjahr', level: 'gelb', tab: notable.missing.length > 0 ? 'kosten' : 'kosten:vergleich',
-      ...(notable.missing.length > 0 ? { focus: NEW_COST_ITEM_TARGET } : {}),
-      cta: notable.missing.length > 0 ? 'Kostenposition anlegen' : 'Vergleich ansehen', detail: settlement.closed ? `${parts.join(' ')} Die abgeschlossene Abrechnung bleibt, wie sie ist; ändern lässt sie sich nur mit „Wieder öffnen“.` : parts.join(' '),
+      // #1004: in die Liste „Aus {Vorjahr} übernehmen …“ mit dem Fokus auf der ersten fehlenden Kostenart
+      ...(notable.missing[0] !== undefined ? { focus: { kind: 'carryOver' as const, category: notable.missing[0] } } : {}),
+      cta: notable.missing.length > 0 ? `Aus ${at.previousLabel} übernehmen` : 'Vergleich ansehen', detail: settlement.closed ? `${parts.join(' ')} Die abgeschlossene Abrechnung bleibt, wie sie ist; ändern lässt sie sich nur mit „Wieder öffnen“.` : parts.join(' '),
       // #762: abgeschlossen nur eine Hilfe, sie macht den Zeitraum nicht unfertig
       ...(notable.list.length === 0 || settlement.closed ? { hint: true as const } : {}) })
   } else {

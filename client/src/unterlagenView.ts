@@ -239,6 +239,25 @@ const isBound = (n: Pick<ArchiveNode, 'anchor'>): boolean => n.anchor.equipmentI
 
 export type MoveTarget = { id: string; label: string; node: ArchiveNode | null }
 
+// Die Plätze für „+ Dokument anlegen“ ohne gewählten Ordner (#1004): jeder Platz, der Dokumente und eigene Ordner aufnimmt,
+// mit seinem Pfad, ohne Verweise (#892, derselbe Platz wie das Original).
+export type DocumentPlace = { id: string; label: string; propertyId: string | null; fields: Record<string, string> }
+
+export function documentPlaces(tree: readonly ArchiveNode[]): DocumentPlace[] {
+  const out: DocumentPlace[] = []
+  const walk = (n: ArchiveNode, path: string[]): void => {
+    if (n.refOf !== null) return
+    const label = [...path, n.label].join(' › ')
+    if (canHoldFolders(n)) {
+      const body = documentPlaceBody(n)
+      out.push({ id: n.id, label, propertyId: body.propertyId, fields: body.fields })
+    }
+    n.children.forEach((c) => walk(c, [...path, n.label]))
+  }
+  tree.forEach((n) => walk(n, []))
+  return out
+}
+
 // Die Ziele von „Verschieben nach …“ (5.1, 5.2): Ein Beleg geht nur in eigene Ordner seines Objekts oder zurück an den
 // Platz seiner Position (`id` leer); ein Dokument an jeden Platz, eines an Gerät, Schaden oder Arbeit nur an denselben
 // Platz und seine eigenen Ordner. Der jetzige Platz steht nicht in der Liste, ein Verweis (#892) auch nicht: Er ist

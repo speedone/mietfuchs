@@ -14,7 +14,7 @@ afterEach(() => {
 
 const base: AccessInfo = { mode: 'password', required: true, signedIn: true, window: false, device: false, reachable: 'network', envFixed: false, minLength: 15, runtime: 'docker' }
 
-function setup(info: AccessInfo = base, setupCode = '', answer: { status: number; body: unknown } = { status: 200, body: { ok: true } }) {
+function setup(info: AccessInfo = base, setupCode = '', answer: { status: number; body: unknown } = { status: 200, body: { ok: true } }, alone = false) {
   const calls: { url: string; method: string; body: unknown }[] = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     calls.push({ url, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : null })
@@ -22,7 +22,7 @@ function setup(info: AccessInfo = base, setupCode = '', answer: { status: number
   })
   const reload = vi.fn(async () => {})
   const clearSetupCode = vi.fn()
-  render(<UIProvider><AccessContext.Provider value={{ info, reload, setupCode, clearSetupCode }}><AccessCard /></AccessContext.Provider></UIProvider>)
+  render(<UIProvider><AccessContext.Provider value={{ info, reload, setupCode, clearSetupCode }}><AccessCard alone={alone} /></AccessContext.Provider></UIProvider>)
   return { calls, reload, clearSetupCode }
 }
 const drawer = () => screen.getByRole('dialog')
@@ -31,6 +31,17 @@ const type = (label: string, value: string) => fireEvent.change(within(drawer())
 test('lokal ohne Passwort keine Karte', () => {
   setup({ ...base, mode: 'none', reachable: 'local', required: false, signedIn: false })
   expect(screen.queryByRole('heading', { name: 'Anmeldung' })).toBeNull()
+})
+
+// #1004: Im Browser auf diesem Rechner ohne Anmeldung zeigte „Zugang & Geräte“ nichts, was ein zweites Gerät betrifft
+test('lokal ohne Passwort und ohne Karte des Heimnetzes: Karte „Weitere Geräte“ mit dem Weg und der Anleitung', () => {
+  setup({ ...base, mode: 'none', reachable: 'local', required: false, signedIn: false, runtime: 'npm' }, '', undefined, true)
+  expect(screen.queryByRole('heading', { name: 'Anmeldung' })).toBeNull()
+  const card = screen.getByRole('heading', { name: 'Weitere Geräte' }).closest('section') ?? document.body
+  expect(card.textContent).toContain('nur auf diesem Rechner erreichbar')
+  expect(card.textContent).toContain('„Zugriff aus dem Heimnetz“')
+  expect(within(card as HTMLElement).getByRole('link', { name: /Zugriff vom Handy oder einem zweiten Rechner/ }).getAttribute('href'))
+    .toBe('https://github.com/speedone/mietfuchs/blob/main/docs/installation.md#zugriff-vom-handy-oder-einem-zweiten-rechner')
 })
 
 test('Passwort ändern verlangt das bisherige', async () => {

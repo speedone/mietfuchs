@@ -433,3 +433,27 @@ test('Sicht „Nach Jahr“ ohne Unterlagen nennt den Weg über die Ansicht „O
   page()
   expect(await screen.findByText('Noch keine Unterlagen. Legen Sie sie in der Ansicht „Ordner“ oben rechts mit „+ Dokument anlegen“ an.')).toBeTruthy()
 })
+
+// #1004: Ohne gewählten Ordner stand nur „+ Ordner anlegen“ da; wer einen Mietvertrag ablegen wollte, legte einen Ordner
+// „Mietverträge“ an, und der Vertrag fehlte in der Akte des Mietverhältnisses. Jetzt fragt das Fenster nach dem Platz.
+test('Ohne gewählten Ordner: „+ Dokument anlegen“ fragt „Ablage in“ und legt am gewählten Platz ab', async () => {
+  sessionStorage.setItem(UNTERLAGEN_KEY, JSON.stringify({ ...EMPTY_UNTERLAGEN_STATE, selected: null }))
+  page()
+  await screen.findByRole('tree')
+  expect([...document.querySelectorAll('.page-head-actions button')].map((b) => b.textContent)).toEqual(['+ Dokument anlegen', '+ Ordner anlegen'])
+  fireEvent.click(screen.getByRole('button', { name: '+ Dokument anlegen' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Dokument anlegen' })
+  const place = within(drawer).getByLabelText(/^Ablage in/) as HTMLSelectElement
+  expect([...place.options].map((o) => o.textContent)).toContain('Musterstr. 5 › EG links › Schulz (seit 2021)')
+  fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'mietvertrag' } })
+  fireEvent.change(within(drawer).getByLabelText('Datei'), { target: { files: [new File(['%PDF'], 'Mietvertrag.pdf', { type: 'application/pdf' })] } })
+  // Ohne Platz: Meldung am Feld, nichts gesendet
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+  expect((await within(drawer).findByRole('alert')).textContent).toContain('Bitte wählen Sie, wo das Dokument abgelegt wird.')
+  expect(sent.filter((s) => s.method === 'POST')).toEqual([])
+  const option = [...place.options].find((o) => o.textContent === 'Musterstr. 5 › EG links › Schulz (seit 2021)') ?? expect.fail('kein Platz')
+  fireEvent.change(place, { target: { value: option.value } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+  await vi.waitFor(() => expect(sent.find((s) => s.method === 'POST')?.body).toMatchObject({ tenancyId: 't1', kind: 'mietvertrag' }))
+  expect(sent.find((s) => s.method === 'POST')?.url).toBe('/api/documents?property=p1')
+})

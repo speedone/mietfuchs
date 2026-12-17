@@ -220,15 +220,15 @@ test('Geschätzte Ablesung bei vollständigen Ständen: „Zählerstände“ gr�
   expect(screen.queryByRole('button', { name: /Stände erfassen/ })).toBeNull()
 })
 
-test('Plausibilität: eine Kostenart des Vorjahres fehlt, „Kostenposition anlegen“ öffnet das Formular', async () => {
+// #1004: vorher öffnete die Zeile nur ein leeres Formular; jetzt die Liste zum Übernehmen mit der fehlenden Kostenart
+test('Plausibilität: eine Kostenart des Vorjahres fehlt, „Aus … übernehmen …“ führt zu ihr', async () => {
   const navigate = page({
     units: [unit('u1')], tenancies: [tenancy('t1', 'u1')],
     items: [item('g0', {}, YEAR - 1), item('w0', { category: 'Wasser/Abwasser' }, YEAR - 1), item('g')],
   })
   await clickRow('Plausibilität zum Vorjahr')
-  // Zwölfte Durchsicht (#991): Der Knopf heißt wie das Fenster, das er öffnet
-  expect(screen.getAllByText(/Kostenposition anlegen/).length).toBeGreaterThan(0)
-  expect(navigate).toHaveBeenCalledWith('kosten', { kind: 'new', what: 'costItem' })
+  expect(screen.getAllByText(new RegExp(`Aus ${YEAR - 1} übernehmen`)).length).toBeGreaterThan(0)
+  expect(navigate).toHaveBeenCalledWith('kosten', { kind: 'carryOver', category: 'Wasser/Abwasser' })
 })
 
 test('Anschrift: zwei Ausgezogene ohne neue Anschrift führen zur Karte „Mietverhältnisse“', async () => {

@@ -81,6 +81,16 @@ function focusPageTitle() {
   title.focus({ preventScroll: true })
 }
 
+// Nach einem Seitenwechsel aus dem Inhalt (#1004): Der Knopf, der sprang, ist mit der alten Seite weg, und der Fokus
+// stünde auf <body>. Er geht dann an den Titel der neuen Seite, aber nur, wenn ihn nichts anderes hat (ein Sprungziel,
+// ein Seitenfenster). Zeichnet die Seite ihren Titel erst nach dem Laden, wird bis zu einer Sekunde je Bild nachgesehen.
+function focusPageTitleIfLost(tries = 60) {
+  const active = document.activeElement
+  if (active && active !== document.body) return
+  if (document.querySelector('main h1')) focusPageTitle()
+  else if (tries > 0) requestAnimationFrame(() => focusPageTitleIfLost(tries - 1))
+}
+
 // ---------- Dark Mode ----------
 type ThemeChoice = 'system' | 'light' | 'dark'
 const THEME_LABELS: Record<ThemeChoice, string> = { system: 'System', light: 'Hell', dark: 'Dunkel' }
@@ -275,7 +285,9 @@ function Shell() {
   // Startfokus auf „Abbrechen“. Ergibt, ob gewechselt wurde.
   // Ein Ziel kann einen Reiter der Seite nennen (`wartung:geraete`) oder die Ansicht „Nach Kostenart“ der Unterlagen
   // (`unterlagen:ordner`, nav.ts).
-  const navigate = useCallback(async (target: NavTarget, f: JumpTarget | null = null, th?: GuideThreadState | null): Promise<boolean> => {
+  const [lostFocus, setLostFocus] = useState(0)
+  useEffect(() => { if (lostFocus > 0) focusPageTitleIfLost() }, [lostFocus])
+  const navigateWith = useCallback(async (fromNav: boolean, target: NavTarget, f: JumpTarget | null = null, th?: GuideThreadState | null): Promise<boolean> => {
     const { tab: t, view } = splitTarget(target)
     if (t !== tab && hasOpenForm()) {
       const ok = await confirmLeave({
@@ -291,10 +303,13 @@ function Shell() {
     if (t === 'unterlagen' && view === 'ordner') setCategoryJump(true)
     setViewJump((j) => nextViewJump(j, t, view))
     setTab(t, f, th)
+    // Die Navigation behält ihren Fokus (der Knopf in der Seitenleiste bleibt stehen)
+    if (!fromNav && t !== tab) setLostFocus((n) => n + 1)
     return true
   }, [tab, hasOpenForm, confirmLeave, setTab])
+  const navigate = useCallback((target: NavTarget, f: JumpTarget | null = null, th?: GuideThreadState | null) => navigateWith(false, target, f, th), [navigateWith])
   // Die Navigation selbst (Seitenleiste, Menüblatt, untere Leiste) beendet den Faden.
-  const navigateFromNav = useCallback((t: NavTarget) => navigate(t, null, null), [navigate])
+  const navigateFromNav = useCallback((t: NavTarget) => navigateWith(true, t, null, null), [navigateWith])
   // Nach dem Sprung aus der Anleitung steht der Fokus auf dem Titel der Zielseite (Durchsicht von PR 2, S1); `seq`
   // zählt die Sprünge, der Effekt läuft, wenn die neue Seite gezeichnet ist.
   const [titleFocus, setTitleFocus] = useState(0)

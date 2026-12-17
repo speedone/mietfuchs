@@ -29,10 +29,12 @@ const NOTABLE_CHANGE_PCT = 25
 
 // `embedded`: als Reiter „Vergleich zum Vorjahr“ der Seite Kosten (#991, Schritt 4), ohne eigenen Seitenkopf; der Stand
 // der Abrechnung steht dann als Zeile über dem Inhalt (mitgedruckt wie vorher im Untertitel).
-type Props = { onNavigate: (tab: NavTarget) => void; focus?: JumpTarget | null; onFocusDone?: () => void; embedded?: boolean }
+// `onCarryOver`: „Aus {Vorjahr} übernehmen …“ einer Kostenart, die nur im Vorjahr steht (#1004); KostenReiter.tsx öffnet
+// damit die Positionen
+type Props = { onNavigate: (tab: NavTarget) => void; focus?: JumpTarget | null; onFocusDone?: () => void; embedded?: boolean; onCarryOver?: (category: string) => void }
 export const COMPARISON_SUBTITLE = 'Kosten im Blick: Jahresvergleich, Auffälligkeiten und der Stand der Abrechnung.'
 
-export default function Uebersicht({ onNavigate, focus, onFocusDone, embedded = false }: Props) {
+export default function Uebersicht({ onNavigate, focus, onFocusDone, embedded = false, onCarryOver }: Props) {
   const { key, label, param, at, rules } = usePeriod()
   const { property } = useProperty()
   const propertyId = property?.id
@@ -198,7 +200,16 @@ export default function Uebersicht({ onNavigate, focus, onFocusDone, embedded = 
                 const warn = notable.includes(c)
                 return (
                   <tr key={c}>
-                    <td>{c}</td>
+                    <td>
+                      {c}
+                      {onCarryOver && p > 0 && k === 0 && !settlement?.closed && (
+                        <div>
+                          <button type="button" className="btn small ghost" onClick={() => onCarryOver(c)}>
+                            Aus {at.previousLabel} übernehmen …<span className="sr-only">: {c}</span>
+                          </button>
+                        </div>
+                      )}
+                    </td>
                     <td>
                       {hasPrev && <div className="bar prev" style={{ width: `${(p / maxCents) * 100}%` }} title={`${at.previousLabel}: ${fmtEuro(p)}`} />}
                       <div className="bar" style={{ width: `${(k / maxCents) * 100}%` }} title={`${label}: ${fmtEuro(k)}`} />
