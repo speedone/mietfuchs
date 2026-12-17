@@ -174,12 +174,13 @@ test('Monate als bezahlt erfassen: Warnung bei betroffenen Mietverhältnissen, H
   expect(await screen.findByText('Eine Zahlung angelegt.')).toBeTruthy()
 })
 
-test('Monate als bezahlt erfassen: gesperrt ohne Mietverhältnisse im Jahr, mit Grund', async () => {
+// #999: Ohne Mietverhältnis im Jahr sagt der Leerzustand den Grund samt Weg; ein gesperrter Knopf daneben wiederholte ihn.
+test('Monate als bezahlt erfassen: ohne Mietverhältnisse im Jahr kein Knopf, der Satz steht einmal', async () => {
   ledger = ledgerOf([])
   shell()
-  const open = await openButton()
-  await waitFor(() => expect(document.getElementById(open.getAttribute('aria-describedby') ?? '')?.textContent).toBe(`Für ${YEAR} gibt es keine Mietverhältnisse.`))
-  expect(open.disabled).toBe(true)
+  await waitFor(() => expect(document.querySelector('[data-empty-state]')).toBeTruthy())
+  expect(screen.queryByRole('button', { name: /Monate als bezahlt erfassen/ })).toBeNull()
+  expect(document.body.textContent?.split(`Für ${YEAR} gibt es keine Mietverhältnisse.`).length).toBe(2)
 })
 
 // #888: Albers zahlt erst ab Juli über das erfasste Konto; Januar bis Juni haben die Überweisungen getilgt. Wurden sie

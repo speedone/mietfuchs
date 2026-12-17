@@ -171,7 +171,7 @@ function Filters({ filter, onChange, propertyName }: { filter: JournalFilter, on
       {propertyName !== null && (
         <Field label="Objekt">
           <select value={filter.scope} onChange={(e) => onChange({ ...filter, scope: e.target.value === 'all' ? 'all' : 'property' })}>
-            <option value="property">Nur gewähltes Objekt</option>
+            <option value="property">{`Nur „${propertyName || 'Ohne Namen'}“`}</option>
             <option value="all">Alle Objekte</option>
           </select>
         </Field>
@@ -196,7 +196,10 @@ function Filters({ filter, onChange, propertyName }: { filter: JournalFilter, on
 
 // `onReverted`: der Bestand der App (Wohnungen, Mietverhältnisse, Heizanlagen, Einstellungen), der nach einem Rücksprung neu
 // zu laden ist; sonst zeigten die Stammdaten den Stand von vorher, bis der Browser neu lädt (Systemprüfung).
-const JOURNAL_INTRO = 'Was in Mietfuchs wann geändert wurde, neueste Änderung zuerst, dazwischen die Sicherungen Ihrer Daten. Angezeigt werden die Änderungen dieses Objekts und die, die alle Objekte betreffen (etwa die Einstellungen oder ein gelöschtes Objekt).'
+// Die Einleitung folgt dem Filter „Objekt“ (#999): Bei „Alle Objekte“ zeigt der Verlauf alle Änderungen. Den Namen
+// nennen die Kontextzeile und der Filter, hier nicht noch einmal.
+const journalIntro = (all: boolean): string =>
+  `Was in Mietfuchs wann geändert wurde, neueste Änderung zuerst, dazwischen die Sicherungen Ihrer Daten. ${all ? 'Angezeigt werden die Änderungen aller Objekte.' : 'Angezeigt werden die Änderungen dieses Objekts und die, die alle Objekte betreffen (etwa die Einstellungen oder ein gelöschtes Objekt).'}`
 
 // `embedded`: als Reiter der Einstellungen (#991, Schritt 2), ohne eigenen Seitenkopf; der Satz darunter steht dann als
 // erster Absatz.
@@ -348,7 +351,7 @@ export default function Verlauf({ reloadPage = () => window.location.reload(), o
   const unfiltered = !filterActive(filter)
   return (
     <>
-      {embedded ? <p>{JOURNAL_INTRO}</p> : <PageHeader context="property" title="Verlauf" subtitle={JOURNAL_INTRO} />}
+      {embedded ? <p>{journalIntro(filter.scope === 'all')}</p> : <PageHeader context="property" title="Verlauf" subtitle={journalIntro(filter.scope === 'all')} />}
       {/* Kurz, die Einzelheiten eingeklappt (Durchsicht von PR #442). */}
       <p className="muted">
         Der Verlauf zeigt auch Angaben, die Sie gelöscht haben, etwa Name und IBAN früherer Mieter. Jeder, der Mietfuchs

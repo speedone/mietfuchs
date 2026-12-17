@@ -30,6 +30,10 @@ export function isLoopbackOrigin(origin: string): boolean {
 export const FILE_SHARE_TEXT =
   `Ihr Kalenderprogramm kann die Datei an einen Dienst im Internet weitergeben. Deshalb stehen darin ab Werk keine Namen der Mieter und keine Beträge. ${CALENDAR_OWN_TEXT}`
 
+// #999: Datei und Abo stehen auf verschiedenen Seiten; jede Karte nennt den anderen Weg.
+export const FILE_TO_FEED_TEXT = 'Laufend aktuell bleibt Ihr Kalender mit dem Abo unter Einstellungen › Zugang & Geräte.'
+export const FEED_TO_FILE_TEXT = 'Einmalig als Datei, ohne Abo: Ausstattung & Wartung › Anstehend, Karte „Termine im Kalender“.'
+
 export const FEED_SECRET_TEXT =
   `Wer die Adresse kennt, sieht Ihre Termine, ohne Passwort. Darin stehen keine Namen der Mieter und keine Beträge. ${CALENDAR_OWN_TEXT} Geben Sie die Adresse nicht weiter; ist sie in falsche Hände geraten, erzeugen Sie eine neue, dann gilt die alte nicht mehr.`
 

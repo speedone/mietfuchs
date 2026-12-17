@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import Verlauf from './Verlauf'
+import { PropertyProvider } from '../property'
 import { changeTitle, fieldLines, formatValue, type JournalChange, type JournalDetail, type JournalGroup } from '../journalView'
 
 const GROUP: JournalGroup = {
@@ -123,4 +124,20 @@ test('Ältere Änderungen: der Fokus geht auf den ersten neuen Eintrag, auch wen
   const first = await screen.findByText('Älterer Eintrag')
   expect(screen.queryByRole('button', { name: /Ältere Änderungen laden/ })).toBeNull()
   expect(document.activeElement).toBe(first.closest('summary'))
+})
+
+// #999: Der Verlauf steht unter den Einstellungen, zeigt aber das gewählte Objekt. Den Namen trägt die Kontextzeile des
+// Reiters und der Filter; die Einleitung folgt dem Filter und behauptet bei „Alle Objekte“ kein einzelnes Objekt.
+test('Filter nennt das Objekt beim Namen, die Einleitung folgt der Wahl', async () => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    const body = url.startsWith('/api/properties') ? [{ id: 'objekt-1', name: 'Lindenweg 3', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }]
+      : url.startsWith('/api/journal/') ? DETAIL : listed
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+  render(<PropertyProvider><Verlauf embedded /></PropertyProvider>)
+  const option = await screen.findByRole('option', { name: 'Nur „Lindenweg 3“' })
+  expect(screen.getByText(/Angezeigt werden die Änderungen dieses Objekts/)).toBeTruthy()
+  fireEvent.change(option.closest('select')!, { target: { value: 'all' } })
+  expect(await screen.findByText(/Angezeigt werden die Änderungen aller Objekte\./)).toBeTruthy()
+  expect(screen.queryByText(/Angezeigt werden die Änderungen dieses Objekts/)).toBeNull()
 })

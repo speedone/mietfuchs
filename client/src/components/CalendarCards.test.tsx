@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { AccessContext, type AccessInfo } from '../access'
 import { UIProvider } from './feedback'
 import { CalendarFeedCard, CalendarFileCard } from './CalendarCards'
+import { FEED_TO_FILE_TEXT, FILE_TO_FEED_TEXT } from '../calendarView'
 
 afterEach(() => {
   cleanup()
@@ -89,4 +90,13 @@ test('Datei: eine Ablehnung steht als Satz da, ein ausgelassenes Objekt wird gen
   render(<UIProvider><CalendarFileCard propertyId="p1" propertyName="Heilweg 2" multipleProperties /></UIProvider>)
   fireEvent.click(screen.getByRole('button', { name: 'Kalenderdatei herunterladen' }))
   expect((await screen.findAllByText(/„Kaputtweg 1“ fehlt in der Datei/)).length).toBeGreaterThan(0)
+})
+
+// #999: Datei und Abo stehen auf verschiedenen Seiten; jede Karte nennt den anderen Weg sichtbar, nicht nur hinter ⓘ.
+test('Datei und Abo verweisen sichtbar aufeinander', async () => {
+  render(<UIProvider><CalendarFileCard propertyId="p1" propertyName="Lindenstraße 5" multipleProperties={false} /></UIProvider>)
+  expect(screen.getByText(FILE_TO_FEED_TEXT)).toBeTruthy()
+  cleanup()
+  setup(false)
+  expect(await screen.findByText(FEED_TO_FILE_TEXT)).toBeTruthy()
 })

@@ -188,6 +188,15 @@ test('Heizung: eine Zeile, „Heizung einrichten“ und die Erklärung hinter �
   expect(await screen.findByText(/Erst damit gibt es die Seite „Heizkosten“/)).toBeTruthy()
 })
 
+// #999: Ohne Anlage steht unter der Überschrift das ⓘ; ein „?“ des Begriffs an der Überschrift wäre ein zweites Hilfezeichen.
+test('Heizung ohne Anlage: an der Überschrift kein Begriff neben dem ⓘ', async () => {
+  sessionStorage.setItem(KEY, 'heizung')
+  page(UNITS)
+  await screen.findByRole('button', { name: 'Was bringt die Angabe zur Heizung?' }, SLOW)
+  const heading = screen.getByRole('heading', { name: /^Heizung/ })
+  expect(heading.querySelector('[role="button"]')).toBeNull()
+})
+
 // Rückmeldung zu den Knöpfen (#991, Regel „ein Ort je Aktion“): Was ein Reiter anlegt oder einliest, steht oben rechts
 // im Seitenkopf, der Primärknopf zuerst; im Kartenkopf steht es nicht noch einmal.
 test('die Knöpfe zum Anlegen stehen je Reiter im Seitenkopf, der Primärknopf zuerst', async () => {

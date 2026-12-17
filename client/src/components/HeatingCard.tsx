@@ -475,11 +475,13 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
     ? <button ref={headButton} className={slot ? 'btn' : 'btn small secondary'} onClick={openNew}>{headLabel}</button>
     : undefined
 
+  const emptyTip = plants.length === 0 && units.length > 0 && !ownHeating
   return (
     <div className={setUpJump > 0 ? 'card focus-target' : 'card'} ref={cardRef}>
       {/* Der Knopf des Reiters steht oben rechts im Seitenkopf der Stammdaten (#991, Regel „ein Ort je Aktion“); ohne
           Reiter (Seitentests) im Kartenkopf. Ohne Wohnung gibt es ihn nicht, der Satz darunter sagt warum. */}
-      <CardHeader title={<Term id="heatingSystem">Heizung</Term>} aside={slot ? undefined : headAction} />
+      {/* #999: Ohne Anlage erklärt das ⓘ darunter die Angabe; der Begriff an der Überschrift wäre ein zweites Hilfezeichen. */}
+      <CardHeader title={emptyTip ? 'Heizung' : <Term id="heatingSystem">Heizung</Term>} aside={slot ? undefined : headAction} />
       {slot && <TabActions slot={slot}>{headAction}</TabActions>}
       {!form && !swap && <ErrorSummary errors={errors} />}
       {/* Leerer Bestand (#346, Schritt 10, M14): Die Einrichtung fragt nach den versorgten Wohnungen. */}
@@ -497,7 +499,7 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
           </details>
         </>
       )}
-      {plants.length === 0 && units.length > 0 && !ownHeating && (
+      {emptyTip && (
         <>
           {/* #991 Schritt 3: eine Zeile und der Knopf; was die Angabe bringt, steht hinter ⓘ */}
           <p className="muted flex flex-wrap items-center gap-1">
