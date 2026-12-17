@@ -203,3 +203,20 @@ test('Pfade in die Einstellungen nennen zuerst einen Reiter (#991)', async () =>
   }
   assert.deepEqual(found, [])
 })
+
+// Zwanzigste Durchsicht (#991): Knöpfe aus dem Seitenkopf eines Reiters werden nicht in eine Karte verortet, und was
+// unter „Mehr“ steht, wird mit „Mehr“ genannt.
+test('Anleitung und Doku verorten Knöpfe dort, wo sie stehen (#991)', () => {
+  const wrong = [
+    /in der Karte „Mietverhältnisse“ auf „Mietverhältnisse einlesen“/,
+    /Karte „Wohnungen“, „Müllmeldung …“/,
+    /„Mehr“, „Ergebnis je Mieter ansehen“/,
+    /Seite Abrechnung, „Als (JSON|CSV) exportieren“/,
+  ]
+  const found: string[] = []
+  for (const [file, raw] of [...userDocs(), ...sources('shared')]) {
+    const text = raw.replace(/\s+/g, ' ')
+    for (const re of wrong) if (re.test(text)) found.push(`${file}: ${re.source}`)
+  }
+  assert.deepEqual(found, [])
+})

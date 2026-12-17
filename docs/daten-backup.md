@@ -128,7 +128,7 @@ In allen CSV-Dateien gilt: UTF-8 mit Byte-Order-Mark, Semikolon als Trennzeichen
 Beträge in Euro mit Komma und ohne Tausenderpunkt, die Kopfzeile ist Zeile 1. Ein Textfeld, das eine
 Tabellenkalkulation als Formel läse (Beginn mit `=`, `+`, `-` oder `@`), beginnt mit einem Apostroph.
 
-### Abrechnung als JSON (Seite Abrechnung, „Als JSON exportieren“)
+### Abrechnung als JSON (Seite Abrechnung, „Mehr“, „Als JSON exportieren“)
 
 Die Datei nennt ihre Form selbst: `"format": "mietfuchs-abrechnung"` und `"version": 2`; `format`
 bleibt immer gleich. Beträge sind Cent als ganze Zahlen, Datumsangaben `JJJJ-MM-TT`. Für die Form gilt:
@@ -171,7 +171,7 @@ Ein vollständiges Beispiel der Fassung 2 liegt im Quellcode:
 Feld für Feld damit und unterscheidet, ob ein Feld fehlt oder seine Art geändert hat (neue Fassung),
 ob eines dazugekommen ist (erlaubt) oder ob sich nur eine Zahl geändert hat.
 
-### Abrechnung als CSV (Seite Abrechnung, „Als CSV exportieren“)
+### Abrechnung als CSV (Seite Abrechnung, „Mehr“, „Als CSV exportieren“)
 
 Eine Zeile je Position und Mieter, danach je Mieter die Summen. Die Spalten:
 
@@ -186,10 +186,10 @@ etwa `Umsatzsteuer 19 %`), `steuerfrei nach § 4 Nr. 12 UStG` (nur mit steuerfre
 `Geleistete Vorauszahlungen` die Zeilen `Vorauszahlungen netto` und `Umsatzsteuer auf Vorauszahlungen`. Hinweise (Entwurf, Verweis auf das JSON bei
 Heizungsangaben) stehen am Ende nach einer Leerzeile.
 
-### Ergebnis je Mieter als CSV (Seite Abrechnung, „Mehr“, „Ergebnis je Mieter ansehen“, „Als CSV exportieren“)
+### Ergebnis je Mieter als CSV (Seite Abrechnung, Karte „Abrechnungen je Mieter“, „Ergebnis je Mieter ansehen“, „Als CSV exportieren“)
 
-Die Übersicht aller Mieter nach der Abrechnung, für ein Objekt oder (ab zwei Objekten) für alle Objekte eines
-Abrechnungsjahres, als flache Tabelle zum Filtern und Summieren: **eine Zeile je Mietverhältnis und Abrechnung**, ohne
+Die Übersicht aller Mieter nach der Abrechnung, für ein Objekt oder (ab zwei Objekten, unter „Mehr“ mit „Ergebnis aller
+Objekte ansehen“) für alle Objekte eines Abrechnungsjahres, als flache Tabelle zum Filtern und Summieren: **eine Zeile je Mietverhältnis und Abrechnung**, ohne
 Summenzeilen (die Summen stehen im Fenster und im Druck). Die Spalten:
 
 `Objekt;Objekt-Kennung;Mietverhältnis-Kennung;Mieter;Wohnung;Abrechnung;Abrechnungszeitraum;Zeitraum von;Zeitraum bis;Stand;abgeschlossen am;versendet am;Kosten (EUR);Vorauszahlungen (EUR);Ergebnis (EUR);Guthaben (EUR);Nachzahlung (EUR);Anpassung;Vorauszahlung umfasst;Vorauszahlung bisher je Monat (EUR);Vorauszahlung neu je Monat (EUR);Änderung je Monat (EUR);neu ab;davon Heizung bisher je Monat (EUR);davon Heizung neu je Monat (EUR);Bezeichnung des Heizteils;Hinweis;Kosten netto (EUR);steuerfrei (EUR);Umsatzsteuer auf Kosten (EUR);Vorauszahlungen netto (EUR);Umsatzsteuer auf Vorauszahlungen (EUR);Ergebnis netto (EUR);Umsatzsteuer im Ergebnis (EUR);Rechnungsnummer;E-Rechnung`
@@ -236,7 +236,7 @@ alles Übrige (auch Grundsteuer und Versicherung). `davon aus Arbeiten` zählt P
 Arbeit verknüpft sind. Eine Zeile je Wohnung, dann `Ganzes Haus`, zuletzt `Summe <Jahr>`. Die Datei heißt
 `Kosten je Wohnung <Jahr>.csv`. Neue Spalten kommen nur am Ende dazu.
 
-### Müllmeldung als CSV (Seite Stammdaten, Karte „Wohnungen“, „Müllmeldung …“, „Als CSV exportieren“)
+### Müllmeldung als CSV (Seite Stammdaten, Reiter „Wohnungen“, oben rechts „Müllmeldung …“, „Als CSV exportieren“)
 
 Je Objekt und Jahr die Personen jeder Einheit an zwölf Zähltagen, gruppiert nach Eingang. Die Spalten:
 
