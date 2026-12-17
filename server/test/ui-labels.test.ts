@@ -231,3 +231,25 @@ test('„Umbenennen“ heißt überall gleich (#991)', () => {
   const found = [...sources('client/src'), ...sources('shared')].filter(([f, s]) => !/\.test\./.test(f) && s.includes("'Umbenennen …'")).map(([f]) => f)
   assert.deepEqual(found, [])
 })
+
+// Rückmeldung zu #991 („löschen ins Bearbeiten-Fenster, einheitlich überall“): Gelöscht wird im Fenster „… bearbeiten“,
+// links im Fuß (Drawer `remove`), nie über einen Eintrag im Menü „Mehr“ und nie über einen eigenen Knopf im Körper eines
+// Fensters. Ausnahmen sind Zeilen ohne eigenes Fenster (gekoppelte Geräte, gemerkte Zahler, Kautionsbuchungen, Stichtag,
+// Belege im Eingang, „Kann weg“, die Leiste der Auswahl) und Einträge in einer Liste im Fenster („Entwurf löschen …“).
+export function deleteOutsideWindow(files: [string, string][]): string[] {
+  const found: string[] = []
+  for (const [file, text] of files) {
+    if (/\.test\./.test(file)) continue
+    for (const m of text.matchAll(/\bid:\s*'[^']*'(?:\s+as const)?,\s*label:\s*[`'][^`']*löschen …[`']/g)) found.push(`${file}: Menüeintrag ${m[0]}`)
+    if (/Drawer\.tsx$/.test(file) && !/components\/Drawer\.tsx$/.test(file)) {
+      for (const m of text.matchAll(/>\s*(Arbeit|Schaden|Termin|Gerät|Ordner|Objekt|Wohnung|Mietverhältnis|Zähler|Ablesung|Dokument) löschen …</g)) found.push(`${file}: Knopf ${m[0]}`)
+    }
+  }
+  return found
+}
+test('Gelöscht wird im Fenster „Bearbeiten“, nicht über ein Menü (#991)', () => {
+  assert.equal(deleteOutsideWindow([['x.tsx', "{ id: 'delete', label: 'Wohnung löschen …', reason: null }"]]).length, 1)
+  assert.equal(deleteOutsideWindow([['components/WorkDrawer.tsx', '<button>Arbeit löschen …</button>']]).length, 1)
+  assert.equal(deleteOutsideWindow([['x.tsx', "confirm({ title: 'Ordner löschen?', confirmLabel: 'Löschen' })"]]).length, 0)
+  assert.deepEqual(deleteOutsideWindow([...sources('client/src'), ...sources('shared')]), [])
+})

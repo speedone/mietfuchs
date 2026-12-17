@@ -586,7 +586,6 @@ const DRAWER_LABEL_EXCEPTIONS = new Map<string, string>([
 // Gefahrknöpfe ohne Rückfrage (deshalb ohne „…“), mit Grund.
 const DANGER_WITHOUT_QUESTION = new Map<string, string>([
   ['./components/LawOverridesCard.tsx|Eintrag entfernen', 'ein selbst eingetragener Wert, sofort neu einzutragen'],
-  ['./components/EstimateCard.tsx|Löschen', 'Schätzung nach § 9a, mit „Schätzung anlegen“ sofort neu einzutragen'],
   ['./components/AiSettings.tsx|Schlüssel löschen', 'der Schlüssel des Dienstes, beim Anbieter jederzeit neu zu holen'],
 ])
 const BANNED_PRIMARY = /^(?:OK|Ok|Übernehmen|Hinzufügen|Umstellen|Abbrechen)$/

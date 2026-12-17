@@ -192,12 +192,12 @@ export default function Muster() {
             Muster löschen …
           </button>
         </div>
-        {/* Seltene Aktionen einer Zeile im Menü „Mehr“ (#765, Punkt 6) */}
+        {/* Seltene Aktionen einer Zeile im Menü „Mehr“ (#765, Punkt 6); gelöscht wird im Fenster „Bearbeiten“ (#991) */}
         <div className="row">
           <ActionMenu context="Muster" onSelect={(id) => toast(`Gewählt: ${id}`)} items={[
             { id: 'eins', label: 'Mieterwechsel', reason: null },
             { id: 'zwei', label: 'Mieterhöhung', reason: 'Nach dem Auszug ist keine Mieterhöhung mehr möglich.' },
-            { id: 'drei', label: 'Mietverhältnis löschen …', reason: null, danger: true },
+            { id: 'drei', label: 'Akte (Dokumente)', reason: null },
           ]} />
         </div>
       </Card>

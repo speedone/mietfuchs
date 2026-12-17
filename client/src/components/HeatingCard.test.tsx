@@ -450,6 +450,13 @@ test('#720: Entfernen gesperrt: der Grund steht im Fenster, keine Rückfrage, ni
   expect(valueOf(/Womit wird geheizt/)).toBe('perUnit')
 })
 
+// Gelöscht wird im Fenster „Heizanlage bearbeiten“, nicht in der Zeile der Anlage (Rückmeldung zu #991)
+const openPlantDelete = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: /^✎ Bearbeiten/ }))
+  expect(screen.queryByRole('button', { name: /^Löschen …: / })).toBeNull()
+  return within(await screen.findByRole('dialog', { name: 'Heizanlage bearbeiten' })).getByRole('button', { name: 'Löschen …' })
+}
+
 // #757 Punkt 1: „Entfernen …“ versprach „Die Heizpositionen bleiben, nur ohne Heizanlage“, und der Server scheiterte
 // an Positionen nach der Heizkostenverordnung. Die Karte fragt jetzt erst die Auskunft; gesperrt heißt der Satz des
 // Servers statt der Rückfrage, und nichts wird geschickt.
@@ -458,8 +465,8 @@ test('#757: Entfernen gesperrt: statt „Heizanlage löschen?“ steht der Grund
   const grund = 'An dieser Heizanlage hängt eine Position mit dem Schlüssel „nach Heizkostenverordnung“: „Gas“ (2025). Ohne Heizanlage gibt es diesen Schlüssel nicht.'
   stubChange(grund)
   render(<PropertyProvider><UIProvider><HeatingCard units={UNITS} /></UIProvider></PropertyProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: /^Löschen …/ }))
-  expect(await screen.findByText(grund)).toBeTruthy()
+  fireEvent.click(await openPlantDelete())
+  expect(await within(screen.getByRole('dialog', { name: 'Heizanlage bearbeiten' })).findByText(grund)).toBeTruthy()
   expect(screen.queryByRole('alertdialog')).toBeNull()
   expect(sent).toEqual([])
 })
@@ -468,7 +475,7 @@ test('#757: Entfernen ohne Sperre: die Rückfrage wie bisher, dann wird gelösch
   plants = [GAS]
   stubChange(null)
   render(<PropertyProvider><UIProvider><HeatingCard units={UNITS} /></UIProvider></PropertyProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: /^Löschen …/ }))
+  fireEvent.click(await openPlantDelete())
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).toMatch(/Die Heizpositionen bleiben, wie sie sind, nur ohne Heizanlage\./)
   // Durchsicht von #757 (B4): Zähler an der Anlage sperrt schon die Auskunft; die Rückfrage nennt sie nicht mehr.
@@ -527,7 +534,7 @@ test('#721: heizt ein laufendes Mietverhältnis nicht selbst oder gibt es eine A
   plants = [GAS]
   render(<PropertyProvider><UIProvider><HeatingCard units={UNITS} tenancies={[selfTenant('ta', 'eg'), selfTenant('tb', 'og')]} /></UIProvider></PropertyProvider>)
   // „Entfernen …“ gibt es nur an einer Anlage; „Ändern“ trägt auch der Zustand, solange die Anlagen noch laden.
-  expect(await screen.findByRole('button', { name: /^Löschen …/ })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: /^✎ Bearbeiten/ })).toBeTruthy()
   expect(screen.queryByText(/Die Mieter heizen selbst/)).toBeNull()
 })
 
@@ -589,7 +596,7 @@ test('Durchsicht #720 S1: die aktuelle Anlage einer Linie: Rückfrage und Mittei
   fireEvent.change(screen.getByLabelText(/Wer hat den Vertrag für die Heizung in der Wohnung/), { target: { value: 'tenant' } })
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
   const dialog = await screen.findByRole('alertdialog')
-  const satz = /„Ölkessel“ heizt danach wieder ab dem 01\.07\.2025, denn das Entfernen macht den Kesseltausch rückgängig\. Hat jeder Mieter auch dort seine eigene Heizung mit eigenem Vertrag, löschen Sie danach auch „Ölkessel“ mit „Löschen …“/
+  const satz = /„Ölkessel“ heizt danach wieder ab dem 01\.07\.2025, denn das Entfernen macht den Kesseltausch rückgängig\. Hat jeder Mieter auch dort seine eigene Heizung mit eigenem Vertrag, öffnen Sie danach auch „Ölkessel“ mit „✎ Bearbeiten“ und löschen Sie sie dort mit „Löschen …“/
   expect(dialog.textContent).toMatch(satz)
   expect(dialog.textContent?.split('heizt danach wieder')).toHaveLength(2)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen' }))

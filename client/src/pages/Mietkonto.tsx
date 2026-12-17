@@ -25,7 +25,7 @@ import { useFormError } from '../components/ErrorSummary'
 import PageHeader from '../components/PageHeader'
 import { useToast, useConfirm } from '../components/feedback'
 import Table from '../components/Table'
-import { useFocusTarget, useScrollToFocus, type FocusProps, type JumpTarget } from '../focus'
+import { useFocusTarget, useScrollToFocus, useSectionJump, type FocusProps, type JumpTarget } from '../focus'
 import EmptyState from '../components/EmptyState'
 import { ledgerStep } from '../emptyStock'
 import type { NoticeTab } from '../notices'
@@ -116,6 +116,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     setFocusedId(r.tenancyId)
     scrollToFocus()
   }, onFocusDone)
+  const jumpAt = useSectionJump(focus, ['settlementClaims'], ledger !== null && claims !== null, onFocusDone)
 
   // `fetchAll` wirft bei einem Fehler (useLoad, #758); `load` nach dem Speichern zeigt ihn als Satz über der Seite.
   const fetchAll = useCallback((signal: AbortSignal) => {
@@ -176,7 +177,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     }
     setForm(null)
     await load()
-    toast(savedText(built.body))
+    toast(savedText(built.body, year))
   }
 
   async function saveEdit() {
@@ -235,12 +236,16 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       danger: true,
     })
     if (!ok) return
+    const inDrawer = edit?.payment.id === p.id
     try {
       await api(withProperty(`/api/payments/${p.id}`, propertyId), { method: 'DELETE' })
     } catch (e) {
-      toast(errorText(e), 'error')
+      // Aus dem Fenster gelöscht steht der Fehler in dessen Sammelmeldung, sonst als Mitteilung (H3)
+      if (inDrawer) editErrors.show(errorText(e))
+      else toast(errorText(e), 'error')
       return
     }
+    if (inDrawer) { editErrors.clear(); setEdit(null) }
     await load()
     toast('Zahlung gelöscht.')
   }
@@ -476,6 +481,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           busy={saving.busy}
           value={edit.form}
           errors={editErrors}
+          remove={{ onRemove: () => void deletePayment(edit.payment) }}
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(saveEdit)}>Speichern</button>}
         >
           <p><strong>{tenancyName(edit.payment.tenancyId)}</strong></p>
@@ -597,7 +603,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         const loose = claims ? unassignedForYear(claims.unassigned, ledger.year) : []
         if (shown.length === 0 && loose.length === 0) return null
         return (
-          <Card title="Nachzahlungen und Guthaben aus Abrechnungen" data-jump="settlementClaims">
+          <Card title="Nachzahlungen und Guthaben aus Abrechnungen" {...jumpAt('settlementClaims')}>
             <p className="muted">Ergebnis jeder abgeschlossenen Abrechnung; ein <Term id="settlementClaim">Posten</Term> bleibt offen, bis Zahlungen der Art „Abrechnung“ ihn ausgleichen.</p>
             <Table className="stacked" aria-label="Nachzahlungen und Guthaben aus Abrechnungen">
               <thead>
@@ -1051,7 +1057,8 @@ function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, 
       <td className="actions no-print">
         {/* Eine Zahlung aus der Kaution ändert die Kautionsbuchung (Betrag und Datum), nicht diese Zeile. */}
         {!p.fromDeposit && <button className="btn small secondary" aria-label={`${what} bearbeiten`} onClick={() => onEdit(p, value, draft.discard)}>✎ Bearbeiten</button>}
-        <button className="btn small ghost danger-ghost" aria-label={`${what} löschen`} onClick={() => onDelete(p)}>Löschen …</button>
+        {/* Gelöscht wird im Fenster „Zahlung bearbeiten“ (#991); eine Zahlung aus der Kaution hat keins und behält den Knopf */}
+        {p.fromDeposit && <button className="btn small ghost danger-ghost" aria-label={`${what} löschen`} onClick={() => onDelete(p)}>Löschen …</button>}
       </td>
     </tr>
   )

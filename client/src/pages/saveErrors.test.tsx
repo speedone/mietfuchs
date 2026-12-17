@@ -15,6 +15,7 @@ import { UIProvider } from '../components/feedback'
 import Kosten from './Kosten'
 import Zaehler from './Zaehler'
 import Mietkonto from './Mietkonto'
+import { deleteInDrawer } from '../testing/deleteInDrawer'
 import { chooseAction } from '../testing/actionMenu'
 import Stammdaten from './Stammdaten'
 
@@ -164,23 +165,30 @@ test('Kosten: die Ablehnung beim Löschen ist zu sehen', async () => {
       ? new Response(JSON.stringify([item]), { status: 200, headers: { 'content-type': 'application/json' } })
       : base(url, init))
   shell(<Kosten units={UNITS} settings={null} />)
-  fireEvent.click(await screen.findByRole('button', { name: /^Kostenposition löschen/i }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Kostenposition bearbeiten/i }))
+  const drawer = await screen.findByRole('dialog', { name: 'Kostenposition bearbeiten' })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Löschen …' }))
   fireEvent.click(await screen.findByRole('button', { name: /^Löschen$/i }))
   await waitFor(() => expect(sent).toHaveLength(1))
-  await waitFor(() => expect(screen.getByText(MSG)).toBeTruthy())
+  // Im Fenster gelöscht: die Ablehnung steht in seiner Sammelmeldung, das Fenster bleibt offen
+  await waitFor(() => expect(within(drawer).getByText(MSG)).toBeTruthy())
 })
 
 // Alte Meldungen (#146): Eine Meldung gehört zu dem Vorgang, der sie ausgelöst hat. Wer danach ein
 // Formular öffnet oder schließt, soll sie nicht mehr an der falschen Stelle lesen.
-test('Stammdaten: ein Löschfehler oben erscheint nicht im danach geöffneten Formular', async () => {
+// Gelöscht wird im Fenster „Wohnung bearbeiten“ (Rückmeldung zu #991): die Ablehnung steht dort; einmal geschlossen, steht
+// sie im neu geöffneten Fenster nicht mehr.
+test('Stammdaten: ein Löschfehler steht im Fenster und nach dem Schließen nicht mehr im neu geöffneten', async () => {
   sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'wohnungen')
   shell(<Stammdaten units={UNITS} tenancies={TENANCIES} settings={null} reload={async () => {}} />)
-  await chooseAction((await screen.findAllByRole('button', { name: /^Mehr zu / }))[0] as HTMLElement, /^Wohnung löschen/)
+  const edit = (await screen.findAllByRole('button', { name: /^Wohnung bearbeiten/ }))[0] as HTMLElement
+  const drawer = await deleteInDrawer(edit, 'Wohnung bearbeiten')
   fireEvent.click(await screen.findByRole('button', { name: /^Löschen$/i }))
-  await waitFor(() => expect(screen.getByText(MSG)).toBeTruthy())
-  fireEvent.click(screen.getByRole('button', { name: /Wohnung bearbeiten/i }))
+  expect(await within(drawer).findByText(MSG)).toBeTruthy()
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  fireEvent.click(edit)
   await within(await screen.findByRole('dialog')).findByRole('button', { name: /^Speichern$/i })
-  // Der Löschfehler ist eine Mitteilung (H3) und steht nicht im Fenster.
   expect(within(screen.getByRole('dialog')).queryByText(MSG)).toBeNull()
 })
 
@@ -199,14 +207,17 @@ test('Stammdaten: ein Fehler im Formular steht nach „Abbrechen“ nicht oben a
   expect(screen.queryByText(MSG)).toBeNull()
 })
 
-test('Zähler: ein Löschfehler oben erscheint nicht im danach geöffneten Formular', async () => {
+// Gelöscht wird im Fenster „Zähler bearbeiten“ (Rückmeldung zu #991): die Ablehnung steht dort, nach dem Schließen nicht mehr
+test('Zähler: ein Löschfehler steht im Fenster und nach dem Schließen nicht mehr im neu geöffneten', async () => {
   shell(<Zaehler units={UNITS} />)
-  fireEvent.click(await screen.findByRole('button', { name: /^Zähler löschen/i }))
+  const edit = await screen.findByRole('button', { name: /^Zähler bearbeiten/i })
+  const drawer = await deleteInDrawer(edit, 'Zähler bearbeiten')
   fireEvent.click(await screen.findByRole('button', { name: /^Löschen$/i }))
-  await waitFor(() => expect(screen.getByText(MSG)).toBeTruthy())
-  fireEvent.click(screen.getByRole('button', { name: /^Zähler bearbeiten/i }))
+  expect(await within(drawer).findByText(MSG)).toBeTruthy()
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  fireEvent.click(edit)
   await within(await screen.findByRole('dialog')).findByRole('button', { name: /^Speichern$/i })
-  // Der Löschfehler ist eine Mitteilung (H3) und steht nicht im Fenster.
   expect(within(screen.getByRole('dialog')).queryByText(MSG)).toBeNull()
 })
 
@@ -260,7 +271,8 @@ test('Mietkonto: eine leere Zahlung nennt jedes fehlende Feld, nicht einen Samme
 })
 
 // H3: Eine Aktion ohne Formular meldet ihren Fehler als Mitteilung, nicht oben auf der Seite.
-test('Mietkonto: ein abgelehntes Löschen ist eine Mitteilung, kein Kasten oben auf der Seite', async () => {
+// Gelöscht wird im Fenster „Zahlung bearbeiten“ (Rückmeldung zu #991): die Ablehnung steht in seiner Sammelmeldung, nicht oben
+test('Mietkonto: ein abgelehntes Löschen steht im Fenster, kein Kasten oben auf der Seite', async () => {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     if (method !== 'GET') return new Response(JSON.stringify({ error: MSG }), { status: 400, headers: { 'content-type': 'application/json' } })
@@ -272,11 +284,12 @@ test('Mietkonto: ein abgelehntes Löschen ist eine Mitteilung, kein Kasten oben 
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
   })
   shell(<Mietkonto />)
-  fireEvent.click(await screen.findByRole('button', { name: /^Zahlung vom .+ löschen$/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Zahlung vom .+ bearbeiten$/ }))
+  const drawer = await screen.findByRole('dialog', { name: 'Zahlung bearbeiten' })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Löschen …' }))
   fireEvent.click(await screen.findByRole('button', { name: /^Löschen$/i }))
-  const toast = await screen.findByText(MSG)
-  expect(toast.closest('.toast')).not.toBeNull()
-  expect(document.querySelector('.error:not(.toast)')).toBeNull()
+  expect(await within(drawer).findByText(MSG)).toBeTruthy()
+  expect(document.querySelector('main .error')).toBeNull()
 })
 
 // Durchsicht zu #346 Schritt 3, S1: Ein Betrag, der keine Zahl ist, stand ohne Feld in der Sammelmeldung.

@@ -364,6 +364,8 @@ test('Versanddatum: Ändern sendet nichts, „Speichern“ sendet nach der Rück
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Speichern (Versanddatum)' })).toBeNull(), SLOW)
   expect(puts).toEqual([{ sentAt: `${YEAR + 1}-01-01` }])
   expect((await sentAtField()).value).toBe(`${YEAR + 1}-01-01`)
+  // Bedienwege (#991): Das Datum setzt die Frist; wie Abschließen und Wieder öffnen meldet es sich
+  expect(await screen.findByText(`Versanddatum 01.01.${YEAR + 1} gespeichert.`, {}, SLOW)).toBeTruthy()
 })
 
 // #337: Der Versand ist ein eigener Schritt. Ohne Versanddatum steht „Als versendet markieren“, das Feld folgt mit

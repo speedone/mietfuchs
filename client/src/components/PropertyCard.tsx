@@ -24,7 +24,7 @@ const PROPERTY_STALE_FIELDS: StaleFields = { name: 'Bezeichnung', address: 'Adre
 // oben rechts öffnet ein Seitenfenster mit allen Feldern, wie bei Wohnungen und Mietverhältnissen. Vorher stand
 // hier als einzige Karte der Seite ein offenes Formular mit eigenem „Speichern“. Ein weiteres Objekt legt die
 // Seitenleiste unter dem Umschalter an (NewPropertyDrawer, mit denselben Feldern aus PropertyFields); „Archivieren …“
-// und „Objekt löschen …“ stehen im Menü „Mehr“ (#991).
+// steht im Menü „Mehr“, „Löschen …“ im Fenster „Objekt bearbeiten“ (#991).
 // `focus` (#554): „Hier eintragen“ der Steuer und „Hier beheben“ an Vermieter oder IBAN des Objekts öffnen das Fenster
 // mit dem betroffenen Teil aufgeklappt und dem Fokus in dessen erstem Feld.
 // `onEditTenancy` (Integrationsdurchsicht 0.22): öffnet ein Mietverhältnis der Stammdaten aus der Rückfrage beim Archivieren.
@@ -44,12 +44,10 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
   // Warum sich das Objekt nicht löschen lässt (#761), bis zum nächsten Versuch oder Wechsel des Objekts
   // Gemerkt mit dem Objekt, für das er gilt: Nach einem Wechsel steht er nicht mehr da, ohne Effekt, der ihn nach einem
   // schnellen Klick wieder löschen könnte.
-  const [removeBlockedFor, setRemoveBlockedFor] = useState<{ id: string, text: string } | null>(null)
   // Objekt archivieren (#802, Entwurf 15): das Seitenfenster, gemerkt mit dem Objekt, für das es offen ist
   const [archiveFor, setArchiveFor] = useState<string | null>(null)
   // Eingaben des Fensters „Archivieren“, während „Mietverhältnis öffnen“ es geschlossen hat (Durchsicht #802, Befund 9)
   const [archiveDraft, setArchiveDraft] = useState<{ propertyId: string; form: ArchiveForm } | null>(null)
-  const removeBlocked = removeBlockedFor !== null && removeBlockedFor.id === property?.id ? removeBlockedFor.text : null
   // #761: was das Objekt aus den Einstellungen erbt, an den Feldern, in der Karte und in der Rückfrage beim Speichern
   const landlordSettings = useLandlordSettings()
   const jumpRef = useRef({ open, onFocusDone })
@@ -144,6 +142,7 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
     }
   })
 
+  // Gelöscht wird im Fenster „Objekt bearbeiten“ (#991): Sperre und Fehler stehen in dessen Sammelmeldung
   async function remove() {
     if (!property) return
     // #761: erst die Auskunft, was das Löschen sperrt (auch Mietverhältnisse und Zahlungen), statt einer Rückfrage, die das
@@ -151,11 +150,13 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
     let note = ''
     try {
       const removal = await api<{ blocked: string | null; note: string }>(`/api/properties/${property.id}/removal`)
-      setRemoveBlockedFor(removal.blocked ? { id: property.id, text: removal.blocked } : null)
-      if (removal.blocked) return
+      if (removal.blocked) {
+        errors.show(removal.blocked)
+        return
+      }
       note = removal.note
     } catch (err) {
-      toast(errorText(err), 'error')
+      errors.show(errorText(err))
       return
     }
     const ok = await confirm({
@@ -168,10 +169,10 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
     try {
       await api(`/api/properties/${property.id}`, { method: 'DELETE' })
     } catch (err) {
-      // Eine Aktion ohne Formular meldet ihren Fehler als Mitteilung, nicht oben auf der Seite (H3).
-      toast(errorText(err), 'error')
+      errors.show(errorText(err))
       return
     }
+    setForm(null)
     await reload()
     toast('Objekt gelöscht.')
   }
@@ -195,18 +196,17 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
     toast('Objekt wiederhergestellt.')
   }
   const banner = archivedBanner(property)
-  // #991 Schritt 3: „Archivieren …“ und „Objekt löschen …“ stehen im Menü „Mehr“ neben „Bearbeiten“. Archivieren auch beim
-  // einzigen Objekt (#802: wer verkauft, behält Steuer und Unterlagen); löschen erst ab zwei, „…“ weil eine Rückfrage folgt.
-  const menu: MenuItem<'archive' | 'delete'>[] = [
+  // #991 Schritt 3: „Archivieren …“ steht im Menü „Mehr“ neben „Bearbeiten“, auch beim einzigen Objekt (#802: wer
+  // verkauft, behält Steuer und Unterlagen). Gelöscht wird im Fenster „Objekt bearbeiten“, erst ab zwei Objekten.
+  const menu: MenuItem<'archive'>[] = [
     ...(banner ? [] : [{ id: 'archive' as const, label: 'Archivieren …', reason: null }]),
-    ...(properties.length > 1 ? [{ id: 'delete' as const, label: 'Objekt löschen …', reason: null, danger: true }] : []),
   ]
 
   return (
     <Card title="Objekt" aside={(
       <span className="flex flex-wrap items-center justify-end gap-2">
         <button ref={editButton} className="btn small secondary" onClick={() => open()}>✎ Bearbeiten{' '}<span className="sr-only">(Objekt)</span></button>
-        {menu.length > 0 && <ActionMenu context={property.name} items={menu} onSelect={(id) => { if (id === 'archive') setArchiveFor(property.id); else void remove() }} />}
+        {menu.length > 0 && <ActionMenu context={property.name} items={menu} onSelect={() => setArchiveFor(property.id)} />}
       </span>
     )}>
       {banner && (
@@ -220,7 +220,6 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
         <small className="muted">{RENT_EXTRA_PURPOSE}</small>
         <SummaryList rows={propertyRentRows(property)} />
       </details>
-      {removeBlocked && <NoticeBox level="warning" title="Objekt lässt sich nicht löschen" action={removeBlocked} />}
       {archiveFor === property.id && (
         <ArchiveDrawer property={property} onClose={() => { setArchiveFor(null); setArchiveDraft(null) }}
           {...(archiveDraft?.propertyId === property.id ? { initial: archiveDraft.form } : {})}
@@ -237,6 +236,7 @@ export default function PropertyCard({ focus, onFocusDone, onEditTenancy }: Focu
           value={form}
           busy={saving.busy}
           errors={errors}
+          remove={properties.length > 1 ? { onRemove: () => void remove() } : undefined}
           actions={<button className="btn" onClick={() => void save()}>Speichern</button>}
         >
           <PropertyFields form={form} setForm={setForm} errors={errors} storedIban={property.iban} spreadItems={items} part={part} settings={landlordSettings} />

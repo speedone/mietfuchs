@@ -156,7 +156,7 @@ test('zurückgeholte Auswertung: „Position öffnen“ an der angelegten Zeile 
   await showAssessmentFromFolder({ onNavigate, onOpenItem })
   await waitFor(() => expect(document.activeElement?.getAttribute('data-assessment')).toBe(id), SLOW)
   const review = within(document.activeElement as HTMLElement)
-  expect(review.getByText(/Rückgängig machen Sie das auf der Seite Kosten: In der Liste der Kostenpositionen löschen Sie die Position mit „Löschen …“ an ihrer Zeile\./)).toBeTruthy()
+  expect(review.getByText(/Rückgängig machen Sie das auf der Seite Kosten: Öffnen Sie die Position mit „✎ Bearbeiten“ und löschen Sie sie dort mit „Löschen …“\./)).toBeTruthy()
   fireEvent.click(review.getByRole('button', { name: 'Position öffnen (Sperrmüll)' }))
   expect(onOpenItem).toHaveBeenCalledWith(expect.objectContaining({ description: 'Sperrmüll', period: calendarPeriod(YEAR) }))
   expect(onNavigate).not.toHaveBeenCalled()

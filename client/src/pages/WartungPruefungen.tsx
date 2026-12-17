@@ -40,7 +40,7 @@ const BADGE: Record<DutyLevel, string> = { overdue: 'badge red', open: 'badge', 
 type Editing = { kind: 'duty'; item: DutyListItem } | { kind: 'reminder'; reminder: CustomReminder | null }
 export type WartungFocus = { kind: 'duty' | 'reminder'; id: string } | { kind: 'done'; ids: string[] } | { kind: 'group'; key: DutyGroupKey }
 
-export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone, onEquipment, works = [], onOpenWork }: {
+export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone, onEquipment, works = [], onOpenWork, newReminder = 0 }: {
   propertyId: string | null
   units: readonly Unit[]
   equipment: readonly Equipment[]
@@ -59,6 +59,8 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   // Erledigte Arbeiten für den Jahresplan; ein Haken öffnet die Arbeit.
   works?: readonly WorkEntry[]
   onOpenWork?: (work: WorkEntry) => void
+  // „+ Termin anlegen“ steht im Seitenkopf (Bedienwege #991, wie die anderen Reiter); jede neue Zahl öffnet das Fenster
+  newReminder?: number
 }) {
   const [planView, setPlanViewState] = useState<YearPlanView>(storedPlanView)
   // Ein Sprung zur Gruppe zeigt die Liste, ohne die gemerkte Wahl zu ändern (Durchsicht M3); erst die nächste Wahl gilt.
@@ -73,6 +75,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   const [duties, setDuties] = useState<{ today: string; items: DutyListItem[] } | null>(null)
   const [reminders, setReminders] = useState<CustomReminder[] | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
+  useEffect(() => { if (newReminder > 0) setEditing({ kind: 'reminder', reminder: null }) }, [newReminder])
   const [notice, setNotice] = useState('')
   const propertyName = useOptionalProperty()?.properties.find((p) => p.id === propertyId)?.name ?? ''
 
@@ -173,10 +176,9 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
             <DutyGroupCard group={g} onSet={(item) => setEditing({ kind: 'duty', item })} onWork={onWork} onDocument={onDocument} onDone={onDone} />
           </details>
         ))}
-        <Card title="Eigene Termine"
-          aside={<button type="button" className="btn small secondary" onClick={() => setEditing({ kind: 'reminder', reminder: null })}>+ Termin anlegen</button>}>
+        <Card title="Eigene Termine">
           {rows.length === 0
-            ? <p className="muted m-0">Noch keine eigenen Termine; oben in der Karte mit „+ Termin anlegen“. Sie erscheinen in „Demnächst fällig“ im Cockpit.</p>
+            ? <p className="muted m-0">Noch keine eigenen Termine; oben rechts mit „+ Termin anlegen“. Sie erscheinen in „Demnächst fällig“ im Cockpit.</p>
             : (
               <Table aria-label="Eigene Termine" className="stacked">
                 <thead>

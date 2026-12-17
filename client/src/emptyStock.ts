@@ -14,7 +14,11 @@ export type StartStep = {
 }
 
 // Der erste Schritt, der für den Zeitraum `label` fehlt. `calendar` wählt „Jahr“ oder „Zeitraum“.
-export function startStep(units: readonly Unit[], tenancies: readonly Tenancy[], label: string, calendar: boolean): StartStep {
+// `property`: das gewählte Objekt; ohne Bezeichnung und Adresse kommt vor der ersten Wohnung das Objekt (#1001).
+export function startStep(units: readonly Unit[], tenancies: readonly Tenancy[], label: string, calendar: boolean, property?: { name: string; address?: string } | null): StartStep {
+  if (units.length === 0 && property && property.name.trim() === '' && (property.address ?? '').trim() === '') {
+    return { text: 'Geben Sie zuerst Bezeichnung, Adresse und Bundesland Ihres Objekts an. Danach folgen Wohnungen, Mietverhältnisse und Belege.', label: 'Objekt benennen', tab: 'stammdaten', focus: { kind: 'property', part: 'name' } }
+  }
   if (units.length === 0) {
     return { text: 'Legen Sie zuerst eine Wohnung an. Danach folgen die Mietverhältnisse und die Belege.', label: 'Wohnung anlegen', tab: 'stammdaten', focus: NEW_UNIT_TARGET }
   }

@@ -86,3 +86,15 @@ test('7a: das geänderte Seitenfenster meldet sich an, Verwerfen und Speichern n
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Erstattung bearbeiten' })).toBeNull())
   expect(hasOpenForm()).toBe(false)
 })
+
+// Gelöscht wird im Fenster „Erstattung bearbeiten“, nicht in der Zeile (Rückmeldung zu #991)
+test('Löschen im Fenster „Erstattung bearbeiten“: Rückfrage, DELETE, das Fenster schließt', async () => {
+  card()
+  fireEvent.click(await screen.findByRole('button', { name: /^✎ Bearbeiten/ }))
+  expect(screen.queryByRole('button', { name: /^Löschen …: / })).toBeNull()
+  const drawer = screen.getByRole('dialog', { name: 'Erstattung bearbeiten' })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Löschen …' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Erstattung löschen?' })).getByRole('button', { name: 'Löschen' }))
+  await waitFor(() => expect(sent.at(-1)).toMatchObject({ url: '/api/co2-refunds/e?property=objekt-1', method: 'DELETE' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Erstattung bearbeiten' })).toBeNull())
+})

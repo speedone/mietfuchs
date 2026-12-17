@@ -251,3 +251,20 @@ test('„Gutschrift der Versicherung anlegen“ bei Versicherung „erstattet“
   render(<UIProvider><Wartung units={units} tenancies={tenancies} focus={{ kind: 'damage', id: 's1' }} onFocusDone={() => {}} /></UIProvider>)
   expect(await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })).toBeTruthy()
 })
+
+// Einheitlich (Rückmeldung zu #991): „Löschen …“ steht in jedem Fenster „… bearbeiten“ links im Fuß, nicht im Körper
+// und nicht mit eigenem Wort („Schaden löschen …“, „Arbeit löschen …“).
+test('Schaden und Arbeit: „Löschen …“ steht links im Fuß ihres Fensters', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  const table = await openTab()
+  fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
+  const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
+  const footOf = (d: HTMLElement) => within(d.querySelector('footer') as HTMLElement).getAllByRole('button').map((b) => b.textContent)
+  expect(footOf(drawer)).toEqual(['Löschen …', 'Abbrechen', 'Speichern'])
+  expect(within(drawer).queryByRole('button', { name: /^Schaden löschen/ })).toBeNull()
+  const list = await within(drawer).findByRole('list', { name: 'Zu diesem Schaden' })
+  fireEvent.click(within(list).getByRole('button', { name: 'Arbeit: Reparatur am 20.11.2026, Glaserei' }))
+  const work = await screen.findByRole('dialog', { name: 'Arbeit bearbeiten' })
+  expect(footOf(work)[0]).toBe('Löschen …')
+  expect(within(work).queryByRole('button', { name: /^Arbeit löschen/ })).toBeNull()
+})

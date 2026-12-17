@@ -76,6 +76,10 @@ export type DepositOverviewTotals = {
   storedHeldAgreedCents: number
 }
 
+// Laufend oder künftig, ohne vereinbarte Kaution, Form und Buchung: Sie stehen nicht in der Tabelle, aber darunter mit dem
+// Weg zum Eintragen (Bedienwege #991); vorher fehlten sie im Reiter ohne jeden Hinweis.
+export type DepositMissingRow = { tenancyId: string; tenantName: string; unitName: string }
+
 const periodText = (t: Pick<Tenancy, 'start' | 'end'>, today: string): string =>
   t.end !== null ? `${fmtDate(t.start)} bis ${fmtDate(t.end)}` : t.start > today ? `ab ${fmtDate(t.start)}` : `seit ${fmtDate(t.start)}`
 
@@ -88,7 +92,7 @@ export function depositOverview(
   today: string,
   // Archiv des Objekts, für den Hinweis auf den Erwerber (#802)
   archive: Pick<Property, 'archivedOn' | 'archiveReason'> = {},
-): { rows: DepositOverviewRow[]; totals: DepositOverviewTotals } {
+): { rows: DepositOverviewRow[]; totals: DepositOverviewTotals; withoutDeposit: DepositMissingRow[] } {
   const unitName = new Map(units.map((u) => [u.id, u.name]))
   const open = new Map(depositsAfterMoveOut(tenancies, entries, today).map((d) => [d.tenancyId, d]))
   const rows = tenancies.flatMap((t): DepositOverviewRow[] => {
@@ -111,7 +115,7 @@ export function depositOverview(
     if (unsettled && t.end !== null) notes.push(`ausgezogen am ${fmtDate(t.end)}, Kaution noch nicht abgerechnet`)
     if (handOver) notes.push(DEPOSIT_ACQUIRER_TEXT)
     if (check && t.end !== null) {
-      notes.push(`ausgezogen am ${fmtDate(t.end)}; laut Stammdaten ${DEPOSIT_STATUS_LABELS[state.status]}, ohne Kautionsbuchung. Buchen Sie Rückzahlung oder Verrechnung in der Zeile des Mietverhältnisses unter „Mehr“ bei „Kaution führen“, oder setzen Sie beim Mietverhältnis den „Kautionsstatus“ auf „zurückgezahlt“.`)
+      notes.push(`ausgezogen am ${fmtDate(t.end)}; laut Stammdaten ${DEPOSIT_STATUS_LABELS[state.status]}, ohne Kautionsbuchung. Buchen Sie Rückzahlung oder Verrechnung im Fenster „Kaution“ über den Knopf in dieser Zeile, oder setzen Sie beim Mietverhältnis den „Kautionsstatus“ auf „zurückgezahlt“.`)
     }
     if (unsettled && settlement?.hold) notes.push(`einbehalten ${fmtEuro(settlement.hold.cents)} (${settlement.hold.note}), auszuzahlen ${fmtEuro(settlement.payoutCents)}`)
     return [{
@@ -149,8 +153,14 @@ export function depositOverview(
     || compareName(a.unitName, b.unitName)
     || compareName(a.tenantName, b.tenantName))
   const sum = (pick: (r: DepositOverviewRow) => number | null): number => rows.reduce((s, r) => s + (pick(r) ?? 0), 0)
+  const listed = new Set(rows.map((r) => r.tenancyId))
+  const withoutDeposit = tenancies
+    .filter((t) => !listed.has(t.id) && (t.end === null || t.end > today))
+    .map((t) => ({ tenancyId: t.id, tenantName: t.tenantName, unitName: unitName.get(t.unitId) ?? '' }))
+    .sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName))
   return {
     rows,
+    withoutDeposit,
     totals: {
       receivedCents: sum((r) => r.receivedCents),
       interestCents: sum((r) => r.interestCents),

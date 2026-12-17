@@ -2,7 +2,7 @@ import { useState } from 'react'
 import Card from '../components/Card'
 import type { EstimateCause, EstimateMethod, HeatingPeriodView, HeatingPlant, SelfEstimateOption, SelfEstimateView, SelfHeatingStatement } from '../types'
 import { api, errorText, fmtDate } from '../api'
-import { useToast } from './feedback'
+import { useConfirm, useToast } from './feedback'
 import Term from './Term'
 import { CAUSE_OPTIONS, chooseMethod, emptyEstimate, estimateBody, METHOD_OPTIONS, NO_PROPOSAL_TEXT, thresholdLines, WHY_TEXT, type EstimateForm } from '../estimateForm'
 import { hkvEstimateThreshold } from '../../../shared/law/heizkostenv.ts'
@@ -25,6 +25,7 @@ export default function EstimateCard({ plant, view, self, onChanged }: {
 }) {
   const propertyId = useOptionalProperty()?.property?.id
   const toast = useToast()
+  const confirm = useConfirm()
   const [open, setOpen] = useState<SelfEstimateOption | null>(null)
   const [form, setForm] = useState<EstimateForm | null>(null)
   // Fehler als Sammelmeldung oben in der Karte, bei offenem Seitenfenster in dessen Fuß (#346, Schritt 3)
@@ -70,9 +71,13 @@ export default function EstimateCard({ plant, view, self, onChanged }: {
       setError(errorText(e))
     }
   }
-  async function remove(o: Pick<SelfEstimateOption, 'unitId' | 'part'>) {
+  // Gelöscht wird im Fenster „Schätzung bearbeiten“ (#991), wie überall mit Rückfrage
+  async function remove(o: Pick<SelfEstimateOption, 'unitId' | 'part' | 'unitName'>) {
+    const ok = await confirm({ title: 'Schätzung löschen?', message: `Die Schätzung für ${o.unitName}, ${POT_TEXT[o.part]}, wird gelöscht.`, confirmLabel: 'Löschen', danger: true })
+    if (!ok) return
     try {
       await api(url(o), { method: 'DELETE' })
+      setOpen(null)
       toast('Schätzung gelöscht.')
       setError('')
       onChanged()
@@ -117,16 +122,8 @@ export default function EstimateCard({ plant, view, self, onChanged }: {
                   ? `geschätzt ${num(e.value)} ${unit} (${e.confirmed ? 'bestätigt' : 'nicht bestätigt'}; Begründung: „${e.reason}“)${e.replacesMeasured ? '; ersetzt auch abgelesene Zeiten' : ''}`
                   : `${o.why ? WHY_TEXT[o.why] : ''}${o.boundary ? ` zum ${fmtDate(o.boundary)}` : ''}`}
             </span>
-            {!view.closed && (e?.stale
-              ? <>
-                <button className="btn small secondary" onClick={() => start(o)}>✎ Bearbeiten<span className="sr-only">{`: Schätzung von ${o.unitName}`}</span></button>
-                <button className="btn small ghost danger-ghost" onClick={() => remove(o)}>Löschen<span className="sr-only">{`: Schätzung von ${o.unitName}`}</span></button>
-              </>
-              : e
-              ? <>
-                <button className="btn small secondary" onClick={() => start(o)}>✎ Bearbeiten<span className="sr-only">{`: Schätzung von ${o.unitName}`}</span></button>
-                <button className="btn small ghost danger-ghost" onClick={() => remove(o)}>Löschen<span className="sr-only">{`: Schätzung von ${o.unitName}`}</span></button>
-              </>
+            {!view.closed && (e
+              ? <button className="btn small secondary" onClick={() => start(o)}>✎ Bearbeiten<span className="sr-only">{`: Schätzung von ${o.unitName}`}</span></button>
               : <button className="btn small secondary" onClick={() => start(o)}>Schätzung anlegen<span className="sr-only">{`: ${o.unitName}`}</span></button>)}
           </div>
         )
@@ -148,6 +145,7 @@ export default function EstimateCard({ plant, view, self, onChanged }: {
           subtitle={`${open.unitName}, ${POT_TEXT[open.part]}`} width={560}
           onClose={() => { setOpen(null); setError('') }} value={form} busy={saving.busy} errors={errors}
           onSubmit={() => void saving.run(save)}
+          remove={existingOf(open) ? { onRemove: () => void remove(open) } : undefined}
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(save)}>{existingOf(open) ? 'Speichern' : 'Anlegen'}</button>}>
           {pot && thresholdLines(pot, open, threshold).map((l) => <p key={l}>{l}</p>)}
           <label className="field">Weg nach § 9a Abs. 1

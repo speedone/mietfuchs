@@ -190,11 +190,8 @@ export default function FuelCard({ plant, view, deliveries, allDeliveries, allIt
   async function remove(d: FuelDelivery) {
     // #757 Punkt 2: Hängt eine Position an der Lieferung, lehnt der Server ab (Fremdschlüssel RESTRICT). Die Karte sagt
     // denselben Satz gleich, statt erst zu fragen; gezählt über alle Positionen mit Lieferung, auch anderer Zeiträume.
-    const linked = (allItems ?? view.items).filter((i) => i.fuelDeliveryId === d.id).length
-    if (linked > 0) {
-      setError(deliveryLinkedText(d.label, linked))
-      return
-    }
+    // Im Fenster ist der Knopf dann gesperrt und nennt den Grund (`linkedReason`); die Abfrage hier bleibt als Sicherung
+    if (linkedReason(d) !== null) return
     const ok = await confirm({
       title: 'Lieferung löschen?',
       message: d.estimated ? 'Die Schätzung entfällt; die Abrechnung rechnet ohne sie.' : 'Die Lieferung entfällt; an ihr hängt keine Position.',
@@ -204,11 +201,17 @@ export default function FuelCard({ plant, view, deliveries, allDeliveries, allIt
     if (!ok) return
     try {
       await api(withProperty(`/api/fuel-deliveries/${d.id}`, propertyId), { method: 'DELETE' })
+      close()
       toast('Lieferung gelöscht.')
       onSaved()
     } catch (e) {
-      setError(errorText(e))
+      // Gelöscht wird im Fenster „Lieferung bearbeiten“ (#991): der Fehler in dessen Sammelmeldung
+      formErrors.show(errorText(e))
     }
+  }
+  function linkedReason(d: FuelDelivery): string | null {
+    const linked = (allItems ?? view.items).filter((i) => i.fuelDeliveryId === d.id).length
+    return linked > 0 ? deliveryLinkedText(d.label, linked) : null
   }
 
 
@@ -343,7 +346,6 @@ export default function FuelCard({ plant, view, deliveries, allDeliveries, allIt
             {!view.closed && (
               <span className="row">
                 <button className="btn small secondary" onClick={() => open(d)}>✎ Bearbeiten<span className="sr-only">{`: Lieferung ${d.label || ''}`}</span></button>
-                <button className="btn small ghost danger-ghost" onClick={() => void remove(d)}>Löschen …<span className="sr-only">{`: Lieferung ${d.label || ''}`}</span></button>
               </span>
             )}
           </li>
@@ -371,6 +373,7 @@ export default function FuelCard({ plant, view, deliveries, allDeliveries, allIt
           value={form}
           changedFrom={fromAi ? { value: { ...emptyFuelForm(), grade: energy ? defaultGrade(energy) : '' } } : undefined}
           errors={formErrors}
+          remove={(() => { const d = deliveries.find((x) => x.id === editing); return d ? { onRemove: () => void remove(d), reason: linkedReason(d) } : undefined })()}
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(save)}>{editing === 'neu' ? 'Anlegen' : 'Speichern'}</button>}
         >
           {checks.length > 0 && <NoticeBox level="warning"><ul>{checks.map((c) => <li key={c}>{c}</li>)}</ul></NoticeBox>}

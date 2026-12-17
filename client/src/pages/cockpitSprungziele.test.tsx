@@ -31,7 +31,7 @@ const item = (id: string, patch: Partial<CostItem> = {}, year = YEAR): CostItem 
 const meter = (id: string): Meter => ({ id, propertyId: 'objekt-1', name: `Wasser ${id}`, unitId: 'u1', type: 'kaltwasser', unit: 'm³' })
 type Consumption = { meterId: string; consumption: number; readingCount: number; warnings: string[]; notices?: Notice[] }
 
-type Stock = { kind?: string; withUploads?: boolean; steps?: { tenancyId: string; tenantName: string; state: string }[]; units: Unit[]; tenancies: Tenancy[]; settlement?: Partial<Settlement>; items?: CostItem[]; meters?: Meter[]; consumption?: Consumption[]; upcoming?: UpcomingDeadline[]; bankOpen?: number }
+type Stock = { kind?: string; withUploads?: boolean; steps?: { tenancyId: string; tenantName: string; state: string }[]; units: Unit[]; tenancies: Tenancy[]; settlement?: Partial<Settlement>; items?: CostItem[]; meters?: Meter[]; consumption?: Consumption[]; upcoming?: UpcomingDeadline[]; bankOpen?: number; claims?: unknown }
 
 function page(stock: Stock): ReturnType<typeof vi.fn> {
   const settlement: Settlement = {
@@ -51,6 +51,7 @@ function page(stock: Stock): ReturnType<typeof vi.fn> {
     if (path === '/api/upcoming') return json({ today: `${YEAR + 1}-11-20`, until: `${YEAR + 2}-02-18`, items: stock.upcoming ?? [] })
     if (path === '/api/uploads' && stock.withUploads) return json((stock.items ?? []).filter((c) => c.invoiceFile).map((c) => ({ file: c.invoiceFile, costItemIds: [c.id] })))
     if (path === '/api/bank/open-count') return json({ count: stock.bankOpen ?? 0 })
+    if (path === '/api/settlement-claims' && stock.claims) return json(stock.claims)
     if (path === `/api/settlement/${YEAR}/prepayment-steps/plan`) return json({ items: stock.steps ?? [], errors: [], sentAt: null, token: 'm' })
     return json([])
   })
@@ -241,6 +242,19 @@ test('Abgeschlossen ohne Versanddatum: „Als versendet markieren“ führt zum 
   const navigate = page({ units: [unit('u1')], tenancies: [tenancy('t1', 'u1')], settlement: { closed: { closedAt: `${YEAR + 1}-01-10T10:00:00Z`, sentAt: null } } })
   await clickRow('Abgeschlossen & versendet')
   expect(navigate).toHaveBeenCalledWith('abrechnung', { kind: 'section', section: 'sentAt' })
+})
+
+// Bedienwege (#991): Nach dem Abschluss ist bei einem offenen Posten die Zahlung der nächste Schritt; die Karte des Mieters
+// führte trotzdem zur Abrechnung statt zur Karte der Posten im Mietkonto.
+test('Abgeschlossen mit Posten: die Karte des Mieters führt zur Karte „Nachzahlungen und Guthaben“ im Mietkonto', async () => {
+  const claims = { unassigned: [], staleDesignations: [], claims: [{
+    key: 'k1', designation: `objekt:objekt-1|${YEAR}-01`, tenancyId: 't1', tenantName: 'Mieter t1', unitName: 'U1', tenancyEnd: null, label: `Abrechnung ${YEAR}`,
+    source: { kind: 'property', propertyId: 'objekt-1', period: calendarPeriod(YEAR) }, periodTo: `${YEAR}-12-31`,
+    sentAt: `${YEAR + 1}-01-12`, closedOn: `${YEAR + 1}-01-10`, dueCents: 15000, openCents: 15000, payments: [],
+  }] }
+  const navigate = page({ units: [unit('u1')], tenancies: [tenancy('t1', 'u1')], claims, settlement: { closed: { closedAt: `${YEAR + 1}-01-10T10:00:00Z`, sentAt: `${YEAR + 1}-01-12` } } })
+  fireEvent.click(await screen.findByRole('button', { name: /U1 · Mieter t1/ }, SLOW))
+  expect(navigate).toHaveBeenCalledWith('mietkonto', { kind: 'section', section: 'settlementClaims' })
 })
 
 // #337: Ein gespeichertes Versanddatum vor dem Ende des Zeitraums (aus der Zeit vor der Prüfung) ist kein Versand.

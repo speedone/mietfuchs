@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { deleteInDrawer } from '../testing/deleteInDrawer'
 import { chooseAction, menuEntry } from '../testing/actionMenu'
 import type { CostItem, DepositEntry, Meter, PropertyKind, Tenancy, Unit, UnitDependents } from '../types'
 import { PeriodProvider } from '../period'
@@ -172,9 +173,9 @@ test('Wohnungen: ohne Miteigentumsanteile und außerhalb einer Eigentumswohnung 
 test('Wohnung löschen: die Frage nennt, was mitgelöscht wird, mit Anzahl', async () => {
   showTab('wohnungen')
   page([tenancy('t1', 'Müller')])
-  const [first] = await screen.findAllByRole('button', { name: /^Mehr zu EG/ }, SLOW)
-  if (!first) throw new Error('kein Menü')
-  await chooseAction(first, /^Wohnung löschen/)
+  const [first] = await screen.findAllByRole('button', { name: /^Wohnung bearbeiten: EG/ }, SLOW)
+  if (!first) throw new Error('kein Knopf')
+  await deleteInDrawer(first, 'Wohnung bearbeiten')
   const dialog = await screen.findByRole('alertdialog', undefined, SLOW)
   expect(within(dialog).getByText(/2 Mietverhältnisse, 1 Zähler, 4 Ablesungen und 12 Zahlungen/)).toBeTruthy()
 })
@@ -184,9 +185,9 @@ test('Wohnung löschen mit Dokumenten: behalten ist die Voreinstellung, mitlösc
   showTab('wohnungen')
   deps = { ...DEPS, documents: 3, documentsKeptAnyway: 1 }
   page([tenancy('t1', 'Müller')])
-  const [first] = await screen.findAllByRole('button', { name: /^Mehr zu EG/ }, SLOW)
-  if (!first) throw new Error('kein Menü')
-  await chooseAction(first, /^Wohnung löschen/)
+  const [first] = await screen.findAllByRole('button', { name: /^Wohnung bearbeiten: EG/ }, SLOW)
+  if (!first) throw new Error('kein Knopf')
+  await deleteInDrawer(first, 'Wohnung bearbeiten')
   const dialog = await screen.findByRole('alertdialog', undefined, SLOW)
   expect(within(dialog).getByRole('button', { name: 'Löschen, Dokumente behalten' })).toBeTruthy()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Dokumente mitlöschen …' }))
@@ -1058,7 +1059,7 @@ test('Kaution: die Rückfrage beim Löschen nennt die Kautionsbuchungen', async 
   await screen.findByText('Erika', undefined, SLOW)
   // Erst wenn die Buchungen geladen sind (die Zeile zeigt dann ihren Stand), kann die Frage sie zählen.
   await rowOf('Erika').findByText('teilweise erhalten', undefined, SLOW)
-  await chooseAction(rowOf('Erika').getByRole('button', { name: /^Mehr/ }), 'Mietverhältnis löschen …')
+  await deleteInDrawer(rowOf('Erika').getByRole('button', { name: 'Mietverhältnis bearbeiten: Erika' }), 'Mietverhältnis bearbeiten')
   const dialog = await screen.findByRole('alertdialog', undefined, SLOW)
   // Zahl der Buchungen, der Ausweg „Auszug eintragen“ und der Verlauf (Wortlaut in tenancyModel.test.ts).
   expect(within(dialog).getByText(/werden gelöscht: 1 Kautionsbuchung\. .*Tragen Sie beim Mietverhältnis den Auszug ein.*Reiter „Verlauf“/)).toBeTruthy()
@@ -1436,8 +1437,8 @@ test('Kautionsbuchungen nicht geladen: Wohnung löschen fragt nicht mit 0 Buchun
     return inner(url, init)
   })
   page([tenancy('t1', 'Erika')])
-  const [first] = await screen.findAllByRole('button', { name: /^Mehr zu EG/ }, SLOW)
-  await chooseAction(first as HTMLElement, /^Wohnung löschen/)
+  const [first] = await screen.findAllByRole('button', { name: /^Wohnung bearbeiten: EG/ }, SLOW)
+  await deleteInDrawer(first as HTMLElement, 'Wohnung bearbeiten')
   const question = await screen.findByRole('alertdialog', undefined, SLOW)
   expect(question.textContent).toContain('Die Kautionsbuchungen nicht geladen')
   expect(within(question).getByRole('button', { name: 'Erneut versuchen' })).toBeTruthy()
@@ -1645,8 +1646,7 @@ test('#881: Karte der Einheiten: Knöpfe, Formular und Mitteilung nach Art', asy
   showTab('wohnungen')
   kindPage()
   expect(await screen.findByRole('button', { name: /^Gewerbeeinheit bearbeiten: / }, SLOW)).toBeTruthy()
-  expect(await menuEntry(screen.getByRole('button', { name: /^Mehr zu P1/ }), 'Stellplatz löschen …')).toBeTruthy()
-  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+  expect(screen.getByRole('button', { name: /^Stellplatz bearbeiten: P1/ })).toBeTruthy()
   expect(screen.getByRole('button', { name: /^Wohnung bearbeiten: / })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: /^Gewerbeeinheit bearbeiten: / }))
   const dialog = await screen.findByRole('dialog', { name: 'Gewerbeeinheit bearbeiten' }, SLOW)
@@ -1658,7 +1658,7 @@ test('#881: Löschfrage einer Gewerbeeinheit nennt sie nach Art', async () => {
   showTab('wohnungen')
   deps = { ...DEPS, tenancies: 1, meters: 0, readings: 0, payments: 0 }
   kindPage()
-  await chooseAction(await screen.findByRole('button', { name: /^Mehr zu Büro/ }, SLOW), 'Gewerbeeinheit löschen …')
+  await deleteInDrawer(await screen.findByRole('button', { name: /^Gewerbeeinheit bearbeiten: Büro/ }, SLOW), 'Gewerbeeinheit bearbeiten')
   const question = await screen.findByRole('alertdialog', undefined, SLOW)
   expect(within(question).getByText('Gewerbeeinheit „Büro“ löschen?')).toBeTruthy()
   expect(within(question).getByText(/^Mit der Gewerbeeinheit werden gelöscht: 1 Mietverhältnis\./)).toBeTruthy()

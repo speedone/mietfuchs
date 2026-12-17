@@ -423,7 +423,8 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
       setError(errorText(e))
       return
     }
-    setError('')
+    // Gelöscht wird im Fenster „Heizanlage bearbeiten“ (#991); Sperre und Fehler stehen in dessen Sammelmeldung
+    close()
     await loadAll()
     // Durchsicht von #720 (S1): nach einem Kesseltausch auch hier, dass die ersetzte Anlage wieder heizt.
     const before = !plants.some((x) => x.replacesPlantId === p.id) ? plants.find((x) => x.id === p.replacesPlantId) : undefined
@@ -523,7 +524,6 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
               {/* Durchsicht S3: nur, wo die eigene Abrechnung in der Heizperiode gilt, an der gearbeitet wird. */}
               {p.method === 'self' && p.supply === 'central' && p.endsOn === null && selfActive(p, heatingKeyOf(p)) && <button className="btn small secondary" onClick={() => { setError(''); setCaptureFor(p) }}>Erfassung ändern<span className="sr-only">{`: ${p.name}`}</span></button>}
             </>}
-            dangerAction={<button className="btn small ghost danger-ghost" onClick={() => remove(p)}>Löschen …<span className="sr-only">{`: ${p.name}`}</span></button>}
           />
         </div>
       ))}
@@ -539,6 +539,7 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
           busy={saving.busy}
           value={form}
           errors={errors}
+          remove={(() => { const p = editingId ? plants.find((x) => x.id === editingId) : undefined; return p ? { onRemove: () => void remove(p) } : undefined })()}
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(save)}>{editingId ? 'Speichern' : 'Anlegen'}</button>}
         >
           {plants.length > (editingId ? 1 : 0) && (

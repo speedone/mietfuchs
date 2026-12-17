@@ -180,11 +180,22 @@ test('Reiter „Erledigt & Schäden“: Arbeit mit Kosten; Bearbeiten zeigt den 
 
 // Siebte Durchsicht der Einheitlichkeit (#991): Im Menü „Mehr“ nennt „… löschen …“ das Ding, und „Ausbauen“ öffnet ein
 // Fenster, das so heißt.
-test('Gerätezeile: „Gerät löschen …“ im Menü, „Ausbauen“ öffnet „Gastherme ausbauen“', async () => {
+// Gelöscht wird im Fenster „… bearbeiten“, nicht im Menü (Rückmeldung zu #991); „Gastherme ausbauen“ löscht nicht.
+test('Gerätezeile: „Löschen …“ im Fenster „Gastherme bearbeiten“, nicht im Menü; „Ausbauen“ öffnet „Gastherme ausbauen“', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
   fireEvent.click(await screen.findByRole('tab', { name: 'Geräte' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Mehr zu Gastherme' }))
-  expect(await screen.findByRole('menuitem', { name: 'Gerät löschen …' })).toBeTruthy()
+  expect(screen.queryByRole('menuitem', { name: /löschen/ })).toBeNull()
   fireEvent.click(screen.getByRole('menuitem', { name: 'Ausbauen' }))
-  expect(await screen.findByRole('dialog', { name: 'Gastherme ausbauen' })).toBeTruthy()
+  const removal = await screen.findByRole('dialog', { name: 'Gastherme ausbauen' })
+  expect(within(removal).queryByRole('button', { name: 'Löschen …' })).toBeNull()
+  // Vorbelegt geöffnet gilt es als geändert: Schließen fragt „Änderungen verwerfen?“
+  fireEvent.click(within(removal).getByRole('button', { name: 'Abbrechen' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Änderungen verwerfen?' })).getByRole('button', { name: 'Verwerfen' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  fireEvent.click(screen.getByRole('button', { name: /^✎ Bearbeiten: Gastherme/ }))
+  const drawer = await screen.findByRole('dialog', { name: 'Gastherme bearbeiten' })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Löschen …' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog', { name: '„Gastherme“ löschen?' })).getByRole('button', { name: 'Löschen' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Gastherme bearbeiten' })).toBeNull())
 })

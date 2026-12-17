@@ -32,7 +32,6 @@ type Props = {
   notify: (text: string) => void
   // Sichtprüfung E5: Die Aktionen der Anlage stehen in derselben Zeile wie die des Zeitraums.
   actions?: ReactNode
-  dangerAction?: ReactNode
 }
 
 // Bei 409 bringt der Server die neue Vorschau mit (veraltete Marke oder fehlende Angaben, wie beim
@@ -43,7 +42,7 @@ function freshPreview<T>(e: unknown): T | null {
   return p !== null && typeof p === 'object' ? p as T : null
 }
 
-export default function HeatingPeriodSection({ plant, objectRules, hasCalendarData, onChanged, notify, actions, dangerAction }: Props) {
+export default function HeatingPeriodSection({ plant, objectRules, hasCalendarData, onChanged, notify, actions }: Props) {
   const propertyId = useOptionalProperty()?.property?.id
   const [open, setOpen] = useState<'none' | 'period' | 'separate'>('none')
   const [form, setForm] = useState<HeatingPeriodForm>(heatingPeriodForm(plant))
@@ -247,7 +246,6 @@ export default function HeatingPeriodSection({ plant, objectRules, hasCalendarDa
           <button key={a.mode} className="btn small secondary" onClick={() => openSeparate(a.mode)}>{a.label}</button>
         ))}
         {/* Gefahr mit Abstand zu den übrigen Knöpfen (#346 Schritt 7, M19) */}
-        {dangerAction && <span className="ml-auto">{dangerAction}</span>}
       </div>
       {hint && <p className="muted">{hint}</p>}
       <SecondPrepaymentField plant={plant} onChanged={onChanged} notify={notify} />

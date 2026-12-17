@@ -547,6 +547,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     await api(withProperty(paths.close, propertyId), { method: 'PUT', body: JSON.stringify({ sentAt: value || null }) })
     setMarkingScope(null)
     await load()
+    // Das Datum setzt die Frist (§ 556 Abs. 3 BGB): wie Abschließen und Wieder öffnen mit Rückmeldung (Bedienwege #991)
+    toast(value ? `Versanddatum ${fmtDate(value)} gespeichert.` : 'Versanddatum entfernt.')
   }
   const isClosed = !!data?.closed
   // #316 (S1-7.1): Rechnungen der abgeschlossenen Abrechnung, auch der getrennten Heizkostenabrechnung (S1-7.3); die lesbare Fassung (PDF) setzt der
@@ -786,7 +788,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   // Ein Zeitraum ohne Abrechnung, Pauschale und Kosten: kein Entwurf, keine Kennzahlen, nur der erste Schritt (N12).
   // Abgeschlossen bleibt die Karte zum Wiederöffnen (Durchsicht K1).
   const empty = data ? emptySettlement(data) && !data.closed : false
-  const start = startStep(units, tenancies, label, calendar)
+  const start = startStep(units, tenancies, label, calendar, property)
 
   // §556 Abs. 3 BGB: Die Abrechnung muss dem Mieter binnen 12 Monaten nach Ende des
   // Abrechnungszeitraums zugehen, sonst sind Nachforderungen ausgeschlossen. Nach dem

@@ -11,8 +11,23 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Abrechnung: „Mehr“ geht direkt unter dem Seitenkopf auf, je Zeile eine Überschrift, eine Zeile Erklärung und
   rechts die Knöpfe, in der Reihenfolge Ergebnis aller Objekte (ab zwei Objekten), Anschreiben, Logo und Briefpapier,
   Rechnungen, Daten exportieren ([#991](https://github.com/speedone/mietfuchs/issues/991)).
-- Durchsichten nach Rückmeldung: Der Reiter „Kautionen“ des Mietkontos führt je Mieter mit „Kaution führen“ in das
-  Fenster zum Buchen. „Zum Mietkonto“ in „Alle Objekte“ wählt das Kalenderjahr des Rückstands, ohne den
+- Löschen einheitlich im Fenster „Bearbeiten“: Listen tragen je Zeile „✎ Bearbeiten“, „Löschen …“ steht im Fenster
+  links unten, mit derselben Rückfrage; ein gesperrtes Löschen nennt dort seinen Grund. Das gilt für Kostenpositionen,
+  Zahlungen, Zähler und Ablesungen, Wohnungen, Mietverhältnisse, das Objekt, Heizanlagen, Lieferungen, Schätzungen,
+  CO₂-Erstattungen, ortsübliche Mieten, Geräte, Arbeiten, Schäden, Termine, Dokumente und eigene Ordner der Unterlagen
+  (dort jetzt „✎ Bearbeiten“ statt „Mehr“). Im Menü „Mehr“ steht kein Löschen mehr. Was kein eigenes Fenster hat
+  (Kautionsbuchungen, gekoppelte Geräte, gemerkte Zahler, Belege im Eingang), löscht weiter an der Zeile
+  ([#991](https://github.com/speedone/mietfuchs/issues/991)).
+- Bedienwege durchgesehen: Eine neue Zahlung wählt bei mehreren Mietern keinen vor, und eine Zahlung in einem anderen
+  Jahr sagt nach dem Anlegen, wo sie steht. „Schließen“ unter der eingelesenen Messdienstabrechnung fragt, solange
+  CO₂-Angaben, Ermittlung oder Positionen nicht übernommen sind. Versanddatum und Mieterwechsel melden sich nach dem
+  Speichern, der Mieterwechsel mit dem Weg zur Kaution. Cockpit und Mieterkarte führen nach dem Abschluss zur Karte
+  „Nachzahlungen und Guthaben“ im Mietkonto. Der erste Start beginnt mit „Objekt benennen“
+  ([#1001](https://github.com/speedone/mietfuchs/issues/1001)). Nach „Abbrechen“ aus einem Beleg sagt die Seite Kosten,
+  dass er im Eingang bleibt. Mieter ohne eingetragene Kaution stehen im Reiter „Kautionen“ mit „Kaution führen“, und
+  „+ Termin anlegen“ steht in der Wartung oben rechts ([#991](https://github.com/speedone/mietfuchs/issues/991)).
+- Durchsichten nach Rückmeldung: Der Reiter „Kautionen“ des Mietkontos öffnet je Mieter mit „Kaution führen“ das
+  Fenster zum Buchen direkt im Reiter. „Zum Mietkonto“ in „Alle Objekte“ wählt das Kalenderjahr des Rückstands, ohne den
   Abrechnungszeitraum eines Objekts mit abweichendem Zeitraum zu verstellen. Ein archiviertes Objekt mit offenen Dingen
   steht in „Alle Objekte“ nicht mehr eingeklappt. Wichtige Folgen stehen wieder sichtbar statt hinter ⓘ (wann die
   Angabe zur Heizung nötig ist, dass ohne ortsübliche Miete nichts geprüft wird, dass von einem Scan nur vier Seiten

@@ -128,6 +128,25 @@ test('aus dem Beleg: Vorschau oben, Kostenart aus dem Namen, Beleg angehängt; �
   expect(onOpenInbox).toHaveBeenCalled()
 })
 
+// Bedienwege (#991): Nach „Abbrechen“ sagte die Seite nichts, der Fokus ging verloren, der Weg zurück stand nur unten in
+// der Karte mit der Summe.
+test('aus dem Beleg abgebrochen: eine Zeile sagt, dass der Beleg im Eingang bleibt, der Fokus auf „Zum Eingang“', async () => {
+  const u = upload('7_Müllabfuhr_2025.pdf')
+  uploads = [u]
+  const onOpenInbox = vi.fn()
+  renderPage(u, { onOpenInbox })
+  const box = await drawer()
+  fireEvent.click(within(box).getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  const note = await screen.findByText('Nicht angelegt. Der Beleg „Müllabfuhr_2025.pdf“ steht weiter im Eingang unter „Ohne Position“.')
+  const back = within(note.closest('[role="status"]') as HTMLElement).getByRole('button', { name: 'Zum Eingang' })
+  await waitFor(() => expect(document.activeElement).toBe(back))
+  fireEvent.click(back)
+  expect(onOpenInbox).toHaveBeenCalled()
+  // Kein zweiter „Zum Eingang“ in der Karte darunter
+  expect(screen.getAllByRole('button', { name: 'Zum Eingang' })).toHaveLength(1)
+})
+
 test('ohne Kostenart im Namen: die Auswahl zeigt „Bitte wählen“, „Anlegen“ meldet sie am Feld', async () => {
   const u = upload('8_scan0001.pdf')
   uploads = [u]

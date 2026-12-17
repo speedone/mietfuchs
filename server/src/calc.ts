@@ -11418,7 +11418,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const selfWay = served !== undefined
       ? `Seine Wohnung hängt nicht an dieser Heizanlage: Wählen Sie an ${new Set(descriptions).size === 1 ? 'der Position' : 'jeder dieser Positionen'} auf der Seite Kosten unter „Weitere Optionen: nur bestimmte Wohnungen beteiligen“ nur die Wohnungen der Heizanlage${served ? ` (${served})` : ''}.`
       : viaCentral.has(tenancyId)
-      ? 'Bezieht er den Brennstoff dieser zentralen Heizung über einen eigenen Vertrag, legen Sie dafür keine Heizanlage an: Löschen Sie die Heizanlage in den Stammdaten in der Karte „Heizung“ mit „Löschen …“ (die Heizpositionen bleiben, nur ohne Anlage), ' +
+      ? 'Bezieht er den Brennstoff dieser zentralen Heizung über einen eigenen Vertrag, legen Sie dafür keine Heizanlage an: Öffnen Sie die Heizanlage in den Stammdaten in der Karte „Heizung“ mit „✎ Bearbeiten“ und löschen Sie sie dort mit „Löschen …“ (die Heizpositionen bleiben, nur ohne Anlage), ' +
         'klicken Sie dann auf „Heizung einrichten“ und wählen Sie bei „Wer hat den Liefervertrag für den Brennstoff?“ „Der Mieter, der alle angeschlossenen Wohnungen gemietet hat“. ' +
         // #720: Die Etagenheizung mit Vertrag des Mieters ist eine andere Antwort; die Karte entfernt die Anlage dann selbst.
         // #881 (Durchsicht M1): Option und Frage nennen die Einheiten wie die Karte (shared/heatingUnitWords.ts), nach ihren

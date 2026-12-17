@@ -113,6 +113,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
 
   return (
     <Drawer open title={work ? 'Arbeit bearbeiten' : preset?.done ? 'Erledigt eintragen' : 'Arbeit anlegen'} width={560} onClose={onClose}
+      remove={creating ? undefined : { onRemove: () => void remove() }}
       value={form} busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}
       actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{creating ? 'Anlegen' : 'Speichern'}</button>}>
       <div className="field-group">
@@ -213,11 +214,6 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
         {work && (
           <AttachedDocuments propertyId={propertyId} subject={`w:${work.id}`} subjectLabel={`${workKindLabel(work.kind)} vom ${fmtDate(work.doneOn)}`}
             kind={documentKindFor(`w:${work.id}`, { works: [work] })} date={work.doneOn} today={today} />
-        )}
-        {!creating && (
-          <div className="flex gap-2">
-            <button type="button" className="btn ghost danger-ghost ml-auto" disabled={saving.busy} onClick={() => void saving.run(remove)}>Arbeit löschen …</button>
-          </div>
         )}
       </div>
     </Drawer>

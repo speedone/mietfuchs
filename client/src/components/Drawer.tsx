@@ -42,6 +42,12 @@ type Props = {
    * den Knöpfen und ist damit immer sichtbar, auch wenn der Körper gescrollt ist (UI-Durchsicht M5).
    */
   errors?: FormErrors<any>
+  /**
+   * „Löschen …“ des bearbeiteten Eintrags, links im Fuß (Rückmeldung zu #991): Löschen steht im Fenster „Bearbeiten“, nicht
+   * in der Zeile der Liste. Die Rückfrage stellt `onRemove`; ungespeicherte Änderungen fragt das Fenster dabei nicht ab.
+   * `reason`: warum gerade nicht, sichtbar am Knopf.
+   */
+  remove?: { onRemove: () => void; reason?: string | null; label?: string }
 }
 
 // Das Seitenfenster (#346, Schritt 2, Spezifikation Abschnitt 4): ein `<dialog>` mit `showModal()`, von
@@ -70,11 +76,12 @@ function hasOpenPopover(box: HTMLElement): boolean {
   })
 }
 
-export default function Drawer({ open, title, subtitle, onClose, value, changedFrom, actions, cancelLabel = 'Abbrechen', busy = false, hint, children, onSubmit, width = 460, errors }: Props) {
+export default function Drawer({ open, title, subtitle, onClose, value, changedFrom, actions, cancelLabel = 'Abbrechen', busy = false, hint, children, onSubmit, width = 460, errors, remove }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   // Der Titel benennt den Dialog für Screenreader (#157).
   const titleId = useId()
+  const removeReasonId = useId()
   const confirm = useConfirm()
   // Die Pflichtfelder im Fenster melden sich an (#346, Schritt 3); steht eines darin, zeigt das Fenster die
   // Legende „* Pflichtangabe“ über den Feldern. Von selbst statt per Prop, damit kein Fenster sie vergisst.
@@ -239,6 +246,13 @@ export default function Drawer({ open, title, subtitle, onClose, value, changedF
       </div>
       <footer className="drawer-foot flex-wrap">
         {errors && <ErrorSummary errors={errors} className="basis-full m-0 summary-cap" />}
+        {remove && (
+          <>
+            <button type="button" className="btn ghost danger-ghost" onClick={remove.onRemove} disabled={busy || !!remove.reason}
+              aria-describedby={remove.reason ? removeReasonId : undefined}>{remove.label ?? 'Löschen …'}</button>
+            {remove.reason && <small id={removeReasonId} className="muted">{remove.reason}</small>}
+          </>
+        )}
         <span className="drawer-hint">{hint ?? (onSubmit ? 'Strg+S speichert · Esc schließt' : 'Esc schließt')}</span>
         <span className="spacer" />
         <button type="button" className="btn ghost" onClick={() => void requestClose()} disabled={busy}>{cancelLabel}</button>

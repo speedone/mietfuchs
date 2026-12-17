@@ -2,11 +2,10 @@
 // Ein gesperrtes Dokument trägt ein Schloss mit Satz und kein „Löschen“; Löschen fragt immer, bei einer Aufbewahrung mit
 // ihrem Datum, und schickt dann `confirm=1`. „Bearbeiten“ öffnet das Seitenfenster des Dokuments (Durchsicht S5).
 import { useState } from 'react'
-import { api, errorText, fmtDate } from '../api'
+import { api, fmtDate } from '../api'
 import { documentDeleteQuestion, documentFileUrl, documentKindLabel, lockText, sortedDocuments, type SubjectOption } from '../documentForm'
 import { withProperty } from '../property'
 import type { StoredDocument } from '../../../shared/types.ts'
-import { useSaving } from '../useSaving'
 import DocumentDrawer from './DocumentDrawer'
 import { useConfirm, useToast } from './feedback'
 import Table from './Table'
@@ -24,19 +23,17 @@ export default function DocumentList({ docs, today, propertyId, subjects, onChan
 }) {
   const confirm = useConfirm()
   const toast = useToast()
-  const saving = useSaving()
   const [editing, setEditing] = useState<StoredDocument | null>(null)
 
-  async function remove(doc: StoredDocument) {
+  // Gelöscht wird im Fenster „Dokument bearbeiten“ (#991); eine Ablehnung zeigt das Fenster
+  async function remove(doc: StoredDocument): Promise<boolean> {
     const ok = await confirm({ title: 'Dokument löschen?', message: documentDeleteQuestion(doc, today), confirmLabel: 'Löschen', danger: true })
-    if (!ok) return
-    try {
-      await api(withProperty(`/api/documents/${encodeURIComponent(doc.id)}?confirm=1`, propertyId), { method: 'DELETE' })
-      toast('Dokument gelöscht.')
-      onChanged()
-    } catch (e) {
-      toast(errorText(e), 'error')
-    }
+    if (!ok) return false
+    await api(withProperty(`/api/documents/${encodeURIComponent(doc.id)}?confirm=1`, propertyId), { method: 'DELETE' })
+    setEditing(null)
+    toast('Dokument gelöscht.')
+    onChanged()
+    return true
   }
 
   return (
@@ -60,9 +57,7 @@ export default function DocumentList({ docs, today, propertyId, subjects, onChan
               <td data-label="Bezug">{d.subjectLabel}{extra && <span className="muted">{` · ${extra}`}</span>}</td>
               <td>
                 <button className="btn small secondary" onClick={() => setEditing(d)}>✎ Bearbeiten<span className="sr-only">{`: ${d.title}`}</span></button>{' '}
-                {lock
-                  ? <span title={lock}><span aria-hidden="true">🔒 </span>{lock}</span>
-                  : <button className="btn small ghost danger-ghost" disabled={saving.busy} onClick={() => void saving.run(() => remove(d))}>Löschen …<span className="sr-only">{`: ${d.title}`}</span></button>}
+                {lock && <span><span aria-hidden="true">🔒 </span>{lock}</span>}
               </td>
             </tr>
           )
@@ -71,7 +66,8 @@ export default function DocumentList({ docs, today, propertyId, subjects, onChan
     </Table>
     {editing && (
       <DocumentDrawer key={editing.id} propertyId={propertyId} subjects={subjects} subject="p" doc={editing} today={today}
-        onClose={() => setEditing(null)} onSaved={() => { setEditing(null); onChanged() }} onStale={onChanged} />
+        onClose={() => setEditing(null)} onSaved={() => { setEditing(null); onChanged() }} onStale={onChanged}
+        onDelete={() => remove(editing)} deleteReason={lockText(editing, today)} />
     )}
     </>
   )

@@ -30,9 +30,13 @@ const settings = (patch: Partial<Settings> = {}) => ({ landlordName: '', iban: '
 
 let settlement: Settlement
 let propertyLandlord: string | null
+let propertyName: string
+let propertyAddress: string
 
 beforeEach(() => {
   propertyLandlord = null
+  propertyName = 'Lindenweg 12'
+  propertyAddress = 'Lindenweg 12, 12345 Musterstadt'
   settlement = {
     year: YEAR, daysInYear: 365, period: settlementPeriod(calendarYearPeriod(YEAR)), deadline: `${YEAR + 1}-12-31`, landlord: { rows: [], totalCents: 0 },
     selfUsedShareCents: 0, totalCostsCents: 0, warnings: [], notices: [], closed: null, statements: [STATEMENT],
@@ -40,7 +44,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string) => {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     const path = url.split('?')[0] ?? url
-    if (path === '/api/properties') return json([{ id: 'objekt-1', name: 'Lindenweg 12', kind: 'mfh', address: 'Lindenweg 12, 12345 Musterstadt', landlordName: propertyLandlord, iban: null, paymentDeadlineDays: null }])
+    if (path === '/api/properties') return json([{ id: 'objekt-1', name: propertyName, kind: 'mfh', address: propertyAddress, landlordName: propertyLandlord, iban: null, paymentDeadlineDays: null }])
     if (path === `/api/settlement/${YEAR}`) return json(settlement)
     return json([])
   })
@@ -152,6 +156,18 @@ test('leeres Cockpit: Verweis auf die Anleitung zur ersten Abrechnung, und neben
   expect(navigate).toHaveBeenCalledWith('kosten', { kind: 'new', what: 'costItem' })
   // Ohne Weg in die Hilfe (Seitentest ohne App) kein toter Knopf
   expect(screen.queryByRole('button', { name: /^Anleitung:/ })).toBeNull()
+})
+
+// #1001, Bedienwege (#991): Der frische Bestand hat ein Objekt ohne Bezeichnung und Adresse; der erste Schritt fragt danach.
+test('erster Start: „Objekt benennen“ vor „Wohnung anlegen“, der Knopf öffnet das Objekt in den Stammdaten', async () => {
+  settlement = { ...settlement, statements: [] }
+  propertyName = ''
+  propertyAddress = ''
+  const navigate = vi.fn()
+  page({ settings: settings(), units: [], tenancies: [], onNavigate: navigate })
+  fireEvent.click(await screen.findByRole('button', { name: 'Objekt benennen' }, SLOW))
+  expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'property', part: 'name' })
+  expect(screen.queryByRole('button', { name: 'Wohnung anlegen' })).toBeNull()
 })
 
 // #765 Punkt 3: Im leeren Cockpit steht der erste Schritt über der Frage zu neuen Versionen; wer Mietfuchs zum ersten Mal

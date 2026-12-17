@@ -246,6 +246,8 @@ test('#762: nach dem Versand: Übernahme der Vorauszahlung (mit Sprung zur Karte
     ['Zahlungen aus der Abrechnung', 'gelb', 'mietkonto'],
   ])
   expect(after[0]?.focus).toEqual({ kind: 'section', section: 'prepaymentSteps' })
+  // Bedienwege (#991): Die Zeile führt zur Karte der Posten, nicht nur auf die Seite
+  expect(after[1]?.focus).toEqual({ kind: 'section', section: 'settlementClaims' })
   expect(after[0]?.detail).toMatch(/^Der Brief kündigt für Anna Becker eine neue Vorauszahlung an/)
   // Heizkostenposten zählen mit
   expect(after[1]?.detail.replace(/[\u00a0\u202f]/g, ' ')).toBe('Anna Becker (Abrechnung 2025): Nachzahlung 140,54 € noch nicht gebucht; Familie Yilmaz (Abrechnung 2025): Guthaben 180,44 € noch nicht ausgezahlt; Familie Yilmaz (Heizkosten 2024/2025): Nachzahlung 30,00 € noch nicht gebucht. Erfassen Sie sie im Mietkonto als Zahlung der Art „Abrechnung“, sobald sie fließen.')

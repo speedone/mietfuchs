@@ -118,6 +118,13 @@ test('Mieterwechsel: gespeichert, aber die Ansicht lädt nicht neu - Hinweis sta
   expect(sent).toHaveLength(1)
 })
 
+// Bedienwege (#991): Der Wechsel endete ohne Rückmeldung; die Kaution beider Mieter hat danach keinen Hinweis.
+test('Mieterwechsel: gespeichert mit Meldung und den nächsten Schritten zur Kaution', async () => {
+  changeStatus = 200
+  await runWizard(async () => {})
+  expect(await screen.findByText(/^Mieterwechsel gespeichert\. Die Kaution von Müller rechnen Sie unter „Mehr“ bei „Kaution führen“ ab; die Kaution des neuen Mieters tragen Sie an seinem Mietverhältnis mit „✎ Bearbeiten“ ein\.$/, {}, SLOW)).toBeTruthy()
+})
+
 test('Mieterwechsel unter getrennter Heizkostenabrechnung (Durchsicht von #231): die Heizvorauszahlung des Nachmieters geht mit', async () => {
   plants = [{
   id: 'hp1', propertyId: 'objekt-1', name: '', energy: 'gas', supply: 'central', method: 'service', separateSettlement: true,

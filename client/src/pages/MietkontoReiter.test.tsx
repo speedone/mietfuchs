@@ -64,7 +64,7 @@ test('Reiter „Kontoauszug“: eigene Knöpfe im Kopf, die Kontextzeile ohne Ob
 test('Reiter „Kautionen“: die Übersicht der Kautionen des Objekts, Kontextzeile mit dem Objekt', async () => {
   page()
   fireEvent.click(await screen.findByRole('tab', { name: 'Kautionen' }, SLOW))
-  expect(await screen.findByText('Becker', undefined, SLOW)).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Kaution führen Becker' }, SLOW)).toBeTruthy()
   expect(fetched.some((u) => u.startsWith('/api/deposit-entries'))).toBe(true)
   await waitFor(() => expect(screen.getByTestId('page-context').textContent).toContain('Lindenweg 12'), SLOW)
   // Ein Objekt: keine Wahl „Alle Objekte“

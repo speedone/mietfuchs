@@ -10,6 +10,7 @@ import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import { fmtEuro } from '../api'
 import Stammdaten from './Stammdaten'
+import { deleteInDrawer } from '../testing/deleteInDrawer'
 
 vi.setConfig({ testTimeout: 20000 })
 const SLOW = { timeout: 5000 }
@@ -152,25 +153,30 @@ test('Sprung aus einem anderen Reiter: Mietverhältnis, Wohnung und Objekt öffn
   expect(selected()).toMatch(/^Mietverhältnisse/)
 })
 
-test('Wohnungen: je Zeile „Bearbeiten“ und „Mehr“ mit „Löschen …“, kein Papierkorb daneben', async () => {
+// Gelöscht wird im Fenster „Bearbeiten“ (Rückmeldung zu #991); die Wohnung hat sonst keine seltene Aktion, also kein Menü
+test('Wohnungen: je Zeile nur „✎ Bearbeiten“, „Löschen …“ steht im Fenster', async () => {
   sessionStorage.setItem(KEY, 'wohnungen')
   page(UNITS)
   const row = within((await screen.findByText('EG', undefined, SLOW)).closest('tr') as HTMLElement)
-  expect(row.getByRole('button', { name: /^Wohnung bearbeiten: / })).toBeTruthy()
-  expect(row.queryByRole('button', { name: 'Wohnung löschen' })).toBeNull()
-  fireEvent.click(row.getByRole('button', { name: /^Mehr/ }))
-  expect(await screen.findByRole('menuitem', { name: /^Wohnung löschen …/ })).toBeTruthy()
+  expect(row.queryByRole('button', { name: /Löschen|^Mehr/ })).toBeNull()
+  const drawer = await deleteInDrawer(row.getByRole('button', { name: /^Wohnung bearbeiten: / }), 'Wohnung bearbeiten')
+  expect(drawer).toBeTruthy()
+  expect(await screen.findByRole('alertdialog', undefined, SLOW)).toBeTruthy()
 })
 
-test('Objekt: „Archivieren …“ steht im Menü „Mehr“ der Karte, „Objekt löschen …“ erst ab zwei Objekten', async () => {
+test('Objekt: „Archivieren …“ steht im Menü „Mehr“ der Karte, „Löschen …“ im Fenster erst ab zwei Objekten', async () => {
   sessionStorage.setItem(KEY, 'objekt')
   page(UNITS)
   const card = (await screen.findByRole('heading', { name: 'Objekt' }, SLOW)).closest('section, .card') as HTMLElement
   expect(within(card).queryByRole('button', { name: 'Archivieren …' })).toBeNull()
   fireEvent.click(within(card).getByRole('button', { name: /^Mehr/ }))
   expect(await screen.findByRole('menuitem', { name: /^Archivieren …/ })).toBeTruthy()
-  // Das einzige Objekt lässt sich nicht löschen, wie vorher
-  expect(screen.queryByRole('menuitem', { name: /^Objekt löschen …/ })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: /löschen/ })).toBeNull()
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+  // Das einzige Objekt lässt sich nicht löschen, wie vorher; gelöscht wird im Fenster „Objekt bearbeiten“ (#991)
+  fireEvent.click(within(card).getByRole('button', { name: '✎ Bearbeiten (Objekt)' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Objekt bearbeiten' }, SLOW)
+  expect(within(drawer).queryByRole('button', { name: 'Löschen …' })).toBeNull()
 })
 
 test('Heizung: eine Zeile, „Heizung einrichten“ und die Erklärung hinter ⓘ', async () => {

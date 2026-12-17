@@ -25,6 +25,8 @@ const plain = (notes: string[]) => notes.map((n) => n.replace(/\u00a0/g, ' '))
 test('ohne Kaution kein Eintrag; leerer Bestand ergibt keine Zeilen und Summen 0', () => {
   const o = depositOverview([tenancy('x', 'A', '2020-01-01', null)], UNITS, [], TODAY)
   expect(o.rows).toEqual([])
+  // Bedienwege (#991): Wer keine Kaution eingetragen hat, steht nicht in der Tabelle, aber darunter mit dem Weg zum Eintragen
+  expect(o.withoutDeposit).toEqual([{ tenancyId: 'x', tenantName: 'Mieter x', unitName: 'Whg A' }])
   expect(o.totals).toEqual({ receivedCents: 0, interestCents: 0, outCents: 0, balanceCents: 0, agreedOpenCents: 0, unsettledCount: 0, unsettledCents: 0, uncertainCount: 0, storedHeldCount: 0, storedHeldAgreedCents: 0 })
 })
 
@@ -92,10 +94,15 @@ test('ohne Buchung: Stand aus den Stammdaten, keine Beträge, nicht in den Summe
   const by = (id: string) => o.rows.find((r) => r.tenancyId === id)!
   expect(by('n')).toMatchObject({ derived: false, statusLabel: 'erhalten', balanceCents: null, receivedCents: null, attention: null })
   expect(by('g')).toMatchObject({ derived: false, unsettled: false, attention: 'check' })
-  expect(plain(by('g').notes)).toContain('ausgezogen am 31.01.2026; laut Stammdaten erhalten, ohne Kautionsbuchung. Buchen Sie Rückzahlung oder Verrechnung in der Zeile des Mietverhältnisses unter „Mehr“ bei „Kaution führen“, oder setzen Sie beim Mietverhältnis den „Kautionsstatus“ auf „zurückgezahlt“.')
+  expect(plain(by('g').notes)).toContain('ausgezogen am 31.01.2026; laut Stammdaten erhalten, ohne Kautionsbuchung. Buchen Sie Rückzahlung oder Verrechnung im Fenster „Kaution“ über den Knopf in dieser Zeile, oder setzen Sie beim Mietverhältnis den „Kautionsstatus“ auf „zurückgezahlt“.')
   expect(by('b').attention).toBeNull()
   expect(o.rows[0]!.tenancyId).toBe('g')
   expect(o.totals).toMatchObject({ balanceCents: 0, receivedCents: 0, unsettledCount: 0, agreedOpenCents: 90000, uncertainCount: 1, storedHeldCount: 2, storedHeldAgreedCents: 150000 })
+})
+
+test('ohne Kaution: nur laufende und künftige Mietverhältnisse, ausgezogene nicht', () => {
+  const o = depositOverview([tenancy('alt', 'A', '2010-01-01', '2019-12-31'), tenancy('neu', 'B', '2027-01-01', null), tenancy('mit', 'C', '2020-01-01', null, { depositCents: 90000 })], UNITS, [], TODAY)
+  expect(o.withoutDeposit.map((t) => t.tenancyId)).toEqual(['neu'])
 })
 
 test('künftiges Mietverhältnis: „ab“; Form ohne Geld nennt keinen offenen Betrag', () => {

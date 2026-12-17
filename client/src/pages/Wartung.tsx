@@ -69,7 +69,7 @@ type Editing =
   | { kind: 'document'; subject: string; duty?: boolean }
   | { kind: 'damage'; damage: Damage | null }
 
-type RowAction = 'work' | 'document' | 'renew' | 'remove' | 'delete'
+type RowAction = 'work' | 'document' | 'renew' | 'remove'
 
 export default function Wartung({ units, tenancies, plants, focus, onFocusDone, onNavigate, onInvoice }: {
   units: Unit[] | null
@@ -85,6 +85,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const propertyCtx = useOptionalProperty()
   const property = propertyCtx?.property ?? null
   const multipleProperties = (propertyCtx?.properties.length ?? 0) > 1
+  const [newReminder, setNewReminder] = useState(0)
   const [view, setView] = useStoredTab<View>('mietfuchs.wartung.reiter', MAINTENANCE_TABS, 'anstehend', { page: 'wartung', migrate: migrateTab })
   const [stamp, setStamp] = useState(0)
   const [jump, setJump] = useState<WartungFocus | null>(null)
@@ -161,25 +162,23 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     onFocusDone?.()
   }, [focus, onFocusDone, state, works, damages, setView])
 
-  async function remove(eq: Equipment) {
+  // Gelöscht wird im Fenster „… bearbeiten“ (#991); eine Ablehnung zeigt das Fenster
+  async function remove(eq: Equipment): Promise<boolean> {
     const ok = await confirm({ title: `„${eq.label}“ löschen?`, message: equipmentDeleteQuestion(eq), confirmLabel: 'Löschen', danger: true })
-    if (!ok) return
-    try {
-      await api(withProperty(`/api/equipment/${encodeURIComponent(eq.id)}`, propertyId), { method: 'DELETE' })
-      toast(`„${eq.label}“ gelöscht.`)
-      setStamp((n) => n + 1)
-      void reload()
-    } catch (e) {
-      toast(errorText(e), 'error')
-    }
+    if (!ok) return false
+    await api(withProperty(`/api/equipment/${encodeURIComponent(eq.id)}`, propertyId), { method: 'DELETE' })
+    setEditing(null)
+    toast(`„${eq.label}“ gelöscht.`)
+    setStamp((n) => n + 1)
+    void reload()
+    return true
   }
 
   const choose = (eq: Equipment, action: RowAction) => {
     if (action === 'work') setEditing({ kind: 'work', work: null, preset: { place: `equipment:${eq.id}` } })
     else if (action === 'document') setEditing({ kind: 'document', subject: `e:${eq.id}` })
     else if (action === 'renew') setEditing({ kind: 'renew', eq })
-    else if (action === 'remove') setEditing({ kind: 'edit', eq, removeOn: today.split('-').reverse().join('.') })
-    else void saving.run(() => remove(eq))
+    else setEditing({ kind: 'edit', eq, removeOn: today.split('-').reverse().join('.') })
   }
 
   const menuOf = (eq: Equipment) => {
@@ -191,7 +190,6 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       { id: 'document' as const, label: 'Dokument anlegen', reason: null },
       { id: 'renew' as const, label: 'Erneuern', reason },
       { id: 'remove' as const, label: 'Ausbauen', reason },
-      { id: 'delete' as const, label: 'Gerät löschen …', reason: null, danger: true },
     ]
   }
 
@@ -223,7 +221,9 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     <>
       <PageHeader title="Ausstattung & Wartung" context="property"
         subtitle="Was in Haus und Wohnungen eingebaut ist, seit wann, wem es gehört, und welche Prüfungen anstehen."
-        actions={view === 'geraete' ? (
+        actions={view === 'anstehend' ? (
+          <button className="btn" onClick={() => setNewReminder((n) => n + 1)}>+ Termin anlegen</button>
+        ) : view === 'geraete' ? (
           <>
             <button className="btn" onClick={() => add(null)}>+ Gerät anlegen</button>
             {dwellings.length > 0 && <button className="btn secondary" onClick={() => setEditing({ kind: 'smoke' })}>+ Rauchwarnmelder für alle Wohnungen anlegen</button>}
@@ -238,7 +238,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       <TabPanel idPrefix="wartung" id="anstehend" value={view} keepMounted>
         <WartungPruefungen propertyId={propertyId} units={ownUnits} equipment={all} multipleProperties={multipleProperties}
           stamp={stamp} focus={jump} onFocusDone={jumpDone} onWork={workForDuty} onDocument={documentForDuty} onDone={doneForDuties}
-          onEquipment={() => setView('geraete')} works={works} onOpenWork={(work) => setEditing({ kind: 'work', work })} />
+          onEquipment={() => setView('geraete')} works={works} onOpenWork={(work) => setEditing({ kind: 'work', work })} newReminder={newReminder} />
       </TabPanel>
       <TabPanel idPrefix="wartung" id="erledigt" value={view} keepMounted>
         <LoadGate state={state} retry={retry} what="die Arbeiten und Schäden">
@@ -352,7 +352,8 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       )}
       {editing?.kind === 'edit' && (
         <EquipmentDrawer key={editing.eq.id} propertyId={propertyId} propertyKind={property?.kind ?? null} units={ownUnits} tenancies={ownTenancies} plants={plants ?? []}
-          eq={editing.eq} removeOn={editing.removeOn} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} />
+          eq={editing.eq} removeOn={editing.removeOn} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()}
+          onDelete={() => remove(editing.eq)} />
       )}
       {editing?.kind === 'renew' && (
         <RenewEquipmentDrawer key={editing.eq.id} propertyId={propertyId} eq={editing.eq} today={today} onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} />

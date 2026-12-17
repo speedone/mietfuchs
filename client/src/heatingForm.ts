@@ -147,7 +147,7 @@ export const asksFuelContract = (form: Pick<HeatingForm, 'energy' | 'contracting
 // sagt den Weg schon hier.
 export const editFuelContractNote = (form: Pick<HeatingForm, 'energy' | 'contracting'>, editingId: string | null): string | null =>
   editingId !== null && form.energy !== '' && form.energy !== 'perUnit' && SELF_SUPPLY_FUELS.includes(billingEnergy({ energy: form.energy, contracting: form.contracting }))
-    ? 'Hat ein Mieter den Liefervertrag für den Brennstoff dieser Heizung, legen Sie dafür keine Heizanlage an: Klicken Sie unter der Anlage auf ' +
+    ? 'Hat ein Mieter den Liefervertrag für den Brennstoff dieser Heizung, legen Sie dafür keine Heizanlage an: Klicken Sie unten in diesem Fenster auf ' +
       '„Löschen …“ (die Heizpositionen bleiben, nur ohne Anlage), dann auf „Heizung einrichten“, und wählen Sie bei „Wer hat den Liefervertrag für den Brennstoff?“ ' +
       '„Der Mieter, der alle angeschlossenen Wohnungen gemietet hat“.'
     : null
@@ -410,7 +410,7 @@ export function selfSupplyItemsNote(items: readonly { description: string; amoun
 export const replacedHeatsAgain = (before: { name: string; endsOn: string | null }): string =>
   `„${before.name.trim() || 'Die bisherige Heizanlage'}“ heizt danach wieder${before.endsOn ? ` ab dem ${germanDate(dayAfter(before.endsOn))}` : ''}, denn das Entfernen macht den Kesseltausch rückgängig.`
 export const replacedAlsoRemove = (before: { name: string }): string =>
-  `Hat jeder Mieter auch dort seine eigene Heizung mit eigenem Vertrag, löschen Sie danach auch „${before.name.trim() || 'die bisherige Heizanlage'}“ mit „Löschen …“; sonst meldet die Abrechnung für die Mieter, die selbst heizen, einen Fehler.`
+  `Hat jeder Mieter auch dort seine eigene Heizung mit eigenem Vertrag, öffnen Sie danach auch „${before.name.trim() || 'die bisherige Heizanlage'}“ mit „✎ Bearbeiten“ und löschen Sie sie dort mit „Löschen …“; sonst meldet die Abrechnung für die Mieter, die selbst heizen, einen Fehler.`
 // Durchsicht von #720 (S2): Die Anlage ist geändert, ein Mietverhältnis ließ sich danach nicht umstellen.
 export const selfSupplyPartial = (removed: boolean, tenantName: string, reason: string): string =>
   `${removed ? 'Die Heizanlage ist entfernt' : 'Die Heizanlage ist geändert'}; das Mietverhältnis von ${tenantName} ließ sich nicht umstellen: ${reason.trim().replace(/\.$/, '')}. ` +

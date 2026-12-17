@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 // Die Seite „Unterlagen“ (#802, Entwurf 2026-12-05 Abschnitte 5.3, 5.4): Pfadzeile, Ablage im gewählten Ordner, Tastatur
 // des Baums, „Als ZIP“, Suche mit Sprung, Liste als Karten am Handy, Schloss statt „Löschen“ und Löschen mit Rückfrage.
+import { deleteInDrawer } from '../testing/deleteInDrawer'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { UIProvider } from '../components/feedback'
 import type { ArchiveInput } from '../../../shared/archiveTree.ts'
 import type { DocumentFolder, Property, StoredDocument, Tenancy, Unit, UploadInfo } from '../../../shared/types.ts'
 import { UNTERLAGEN_KEY, EMPTY_UNTERLAGEN_STATE } from '../unterlagenView'
 import Unterlagen from './Unterlagen'
-import { chooseAction } from '../testing/actionMenu'
 
 const doc = (patch: Partial<StoredDocument>): StoredDocument => ({
   id: 'd1', propertyId: 'p1', unitId: 'u1', tenancyId: 't1', equipmentId: null, workId: null, damageId: null, subjectLabel: 'Mietverhältnis', kind: 'sonstiges',
@@ -124,14 +124,29 @@ test('Suche nach der Mieternummer (#902) nennt das Mietverhältnis und springt i
   expect((await screen.findByRole('navigation', { name: 'Pfad' })).textContent).toBe('Musterstr. 5 › EG links › Schulz (seit 2021)')
 })
 
-test('Löschen fragt und schickt die Bestätigung mit', async () => {
+// Gelöscht wird im Fenster „Dokument bearbeiten“, nicht in der Zeile (Rückmeldung zu #991)
+test('Löschen im Fenster „Bearbeiten“ fragt, schickt die Bestätigung mit und schließt das Fenster', async () => {
   page()
   const row = (await screen.findByRole('link', { name: 'Brief' })).closest('tr') ?? expect.fail('keine Zeile')
-  fireEvent.click(within(row).getByRole('button', { name: /Löschen/ }))
+  expect(within(row).queryByRole('button', { name: /Löschen/ })).toBeNull()
+  fireEvent.click(within(row).getByRole('button', { name: '✎ Bearbeiten: Brief' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Dokument bearbeiten' })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Löschen …' }))
   const dialog = await screen.findByRole('alertdialog')
   expect(within(dialog).getByText(/„Brief“ wird gelöscht\./)).toBeTruthy()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
   await vi.waitFor(() => expect(sent.some((s) => s.method === 'DELETE' && s.url === '/api/documents/brief?confirm=1&property=p1')).toBe(true))
+  await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Dokument bearbeiten' })).toBeNull())
+})
+
+test('Gesperrtes Dokument: „Löschen …“ im Fenster ist gesperrt und nennt die Aufbewahrungsfrist', async () => {
+  page()
+  const row = (await screen.findByRole('link', { name: 'Rechnung 2025' })).closest('tr') ?? expect.fail('keine Zeile')
+  fireEvent.click(within(row).getByRole('button', { name: '✎ Bearbeiten: Rechnung 2025' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Dokument bearbeiten' })
+  const remove = within(drawer).getByRole('button', { name: 'Löschen …' }) as HTMLButtonElement
+  expect(remove.disabled).toBe(true)
+  expect(document.getElementById(remove.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Aufbewahren mindestens bis 31.12.2099 (§ 14b UStG)')
 })
 
 test('„Bearbeiten“ öffnet das Fenster mit dem gespeicherten Stand und „Gilt dauerhaft“', async () => {
@@ -397,13 +412,17 @@ test('„+ Unterordner anlegen“ öffnet das Fenster „Unterordner anlegen“'
   expect(await screen.findByRole('dialog', { name: 'Unterordner anlegen' })).toBeTruthy()
 })
 
-test('Eigener Ordner: „Umbenennen“ und „Ordner löschen …“ stehen unter „Mehr“, nicht als Knöpfe in der Karte (#991)', async () => {
+// Gelöscht wird im Fenster „Bearbeiten“ (Rückmeldung zu #991): Der eigene Ordner hat „✎ Bearbeiten“, das Fenster
+// „Ordner bearbeiten“ trägt den Namen und „Löschen …“; ein Menü mit nur einem Eintrag gibt es nicht.
+test('Eigener Ordner: „✎ Bearbeiten“ öffnet „Ordner bearbeiten“ mit Namen und „Löschen …“, kein Menü „Mehr“', async () => {
   page()
   await screen.findByRole('navigation', { name: 'Pfad' })
-  expect(screen.queryByRole('button', { name: 'Umbenennen' })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Ordner löschen …' })).toBeNull()
-  await chooseAction(screen.getByRole('button', { name: 'Mehr zu Streit Nebenkosten 2025' }), 'Umbenennen')
-  expect(await screen.findByRole('dialog', { name: 'Ordner umbenennen' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /^Mehr zu Streit/ })).toBeNull()
+  const drawer = await deleteInDrawer(screen.getByRole('button', { name: '✎ Bearbeiten: Streit Nebenkosten 2025' }), 'Ordner bearbeiten')
+  expect((within(drawer).getByRole('textbox', { name: /Name/ }) as HTMLInputElement).value).toBe('Streit Nebenkosten 2025')
+  const ask = await screen.findByRole('alertdialog', { name: 'Ordner löschen?' })
+  fireEvent.click(within(ask).getByRole('button', { name: 'Löschen' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ordner bearbeiten' })).toBeNull())
 })
 
 // Fünfte Durchsicht der Einheitlichkeit (#991): Ohne Unterlagen nennt die Sicht „Nach Jahr“ den Weg, denn dort steht

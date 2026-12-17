@@ -1322,7 +1322,11 @@ test('Löschen einer verteilten Position: die Rückfrage nennt die entfallenden 
   const year = new Date().getFullYear() - 1
   costItems = [verteilteDach(year)]
   render(<PeriodProvider><PropertyProvider><UIProvider><Kosten units={UNITS} settings={null} /></UIProvider></PropertyProvider></PeriodProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: /^Kostenposition löschen/ }))
+  // Gelöscht wird im Fenster „Bearbeiten“, nicht in der Zeile (Rückmeldung zu #991)
+  fireEvent.click(await screen.findByRole('button', { name: /^Kostenposition bearbeiten/ }))
+  expect(screen.queryByRole('button', { name: /^Kostenposition löschen/ })).toBeNull()
+  const drawer = await screen.findByRole('dialog', { name: 'Kostenposition bearbeiten' })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Löschen …' }))
   const dialog = await screen.findByRole('alertdialog', { name: 'Kostenposition löschen?' })
   expect(dialog.textContent).toContain(`Die Anteile ${year + 1} bis ${year + 2} entfallen damit.`)
 })

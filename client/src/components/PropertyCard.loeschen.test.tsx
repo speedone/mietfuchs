@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { Property } from '../types'
 import { PropertyProvider } from '../property'
 import { UIProvider } from './feedback'
-import { chooseAction, menuEntry } from '../testing/actionMenu'
+import { deleteInDrawer } from '../testing/deleteInDrawer'
 import PropertyCard from './PropertyCard'
 
 const property = (id: string, name: string): Property => ({ id, name, kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null })
@@ -41,11 +41,19 @@ afterEach(() => {
 
 const show = () => render(<PropertyProvider><UIProvider><PropertyCard /></UIProvider></PropertyProvider>)
 
-test('#761: gesperrt: der Satz steht in der Karte, keine Rückfrage, nichts gelöscht', async () => {
+// Gelöscht wird im Fenster „Objekt bearbeiten“, nicht im Menü (Rückmeldung zu #991)
+const openDelete = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: /^Mehr/ }))
+  expect(screen.queryByRole('menuitem', { name: /löschen/ })).toBeNull()
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+  return deleteInDrawer(screen.getByRole('button', { name: '✎ Bearbeiten (Objekt)' }), 'Objekt bearbeiten')
+}
+
+test('#761: gesperrt: der Satz steht im Fenster, keine Rückfrage, nichts gelöscht', async () => {
   removal = { blocked: BLOCKED, note: '' }
   show()
-  await chooseAction(await screen.findByRole('button', { name: /^Mehr/ }), 'Objekt löschen …')
-  expect(await screen.findByText(BLOCKED)).toBeTruthy()
+  const drawer = await openDelete()
+  expect(await within(drawer).findByText(BLOCKED)).toBeTruthy()
   expect(screen.queryByRole('alertdialog')).toBeNull()
   expect(sent).toEqual([])
 })
@@ -53,7 +61,7 @@ test('#761: gesperrt: der Satz steht in der Karte, keine Rückfrage, nichts gel�
 test('#761: leer: die Rückfrage nennt die Belege, die bleiben', async () => {
   removal = { blocked: null, note: 'Ein Beleg dieses Objekts bleibt erhalten, danach ohne Objekt.' }
   show()
-  await chooseAction(await screen.findByRole('button', { name: /^Mehr/ }), 'Objekt löschen …')
+  await openDelete()
   const ask = await screen.findByRole('alertdialog', { name: 'Objekt „Gartenweg 3“ löschen?' })
   expect(ask.textContent).toMatch(/Das Objekt ist leer\. Ein Beleg dieses Objekts bleibt erhalten, danach ohne Objekt\./)
   fireEvent.click(within(ask).getByRole('button', { name: 'Löschen' }))

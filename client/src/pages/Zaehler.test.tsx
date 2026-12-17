@@ -752,12 +752,35 @@ test('Stichtagswert eines Heizkostenverteilers: kein „Ablesung bearbeiten“',
       { id: 'r1', meterId: 'm1', date: '2025-06-30', value: 12 },
       { id: 'r2', meterId: 'm1', date: '2025-12-31', value: 0, replacement: true, oldEndValue: 40 },
     ], async () => {
-      expect(screen.getAllByRole('button', { name: /^Ablesung löschen/ })).toHaveLength(2)
+      // Nur der Stichtagswert hat kein Fenster „Bearbeiten“ und behält „Löschen …“ in der Zeile (#991)
+      expect(screen.getAllByRole('button', { name: /^Ablesung löschen/ })).toHaveLength(1)
       expect(screen.getAllByRole('button', { name: /^Ablesung bearbeiten/ })).toHaveLength(1)
     })
   } finally {
     METERS = before
   }
+})
+
+// Gelöscht wird im Fenster „Bearbeiten“, nicht in der Zeile (Rückmeldung zu #991)
+test('Ablesung und Zähler löschen im Fenster „Bearbeiten“; die Zeile hat keinen Knopf dafür', async () => {
+  await withReadings([
+    { id: 'r1', meterId: 'm1', date: '2024-12-31', value: 1000 },
+    { id: 'r2', meterId: 'm1', date: '2025-06-30', value: 1234.5 },
+  ], async () => {
+    expect(screen.queryByRole('button', { name: /^Ablesung löschen/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Zähler löschen/ })).toBeNull()
+    fireEvent.click(screen.getAllByRole('button', { name: /^Ablesung bearbeiten/ })[0] as HTMLElement)
+    const box = screen.getByRole('dialog', { name: /Ablesung bearbeiten/ })
+    fireEvent.click(within(box).getByRole('button', { name: 'Löschen …' }))
+    const ask = await screen.findByRole('alertdialog', { name: 'Ablesung löschen?' })
+    fireEvent.click(within(ask).getByRole('button', { name: 'Löschen' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url.startsWith('/api/readings/r2'))).toBe(true))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Ablesung bearbeiten/ })).toBeNull())
+    fireEvent.click(screen.getAllByRole('button', { name: /^Zähler bearbeiten/ })[0] as HTMLElement)
+    const meterBox = await screen.findByRole('dialog', { name: 'Zähler bearbeiten' })
+    fireEvent.click(within(meterBox).getByRole('button', { name: 'Löschen …' }))
+    expect(await screen.findByRole('alertdialog', { name: /^Zähler „.+“ löschen\?$/ })).toBeTruthy()
+  })
 })
 
 // Aufklappen einheitlich (Durchsicht M1): „Ablesungen (N)“ klappt die Ablesungen auf wie jeder Aufklapper, mit Pfeil

@@ -80,6 +80,16 @@ test('#763: der ausgezogene Mieter steht mit seiner Nachzahlung im Folgejahr, mi
   expect(who.options[who.selectedIndex]?.textContent).toContain('Jonas Hartmann')
 })
 
+// Bedienwege (#991): Cockpit und Abrechnung springen zur Karte der Posten; sie bekommt Hervorhebung und Fokus.
+test('ein Sprung auf „settlementClaims“ hebt die Karte der Posten hervor und setzt den Fokus auf ihre Überschrift', async () => {
+  const done = vi.fn()
+  render(<PeriodProvider><PropertyProvider><UIProvider><Mietkonto focus={{ kind: 'section', section: 'settlementClaims' }} onFocusDone={done} /></UIProvider></PropertyProvider></PeriodProvider>)
+  await screen.findByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })
+  await waitFor(() => expect(document.activeElement?.textContent).toBe('Nachzahlungen und Guthaben aus Abrechnungen'))
+  expect(document.querySelector('[data-jump="settlementClaims"]')?.classList.contains('focus-target')).toBe(true)
+  expect(done).toHaveBeenCalled()
+})
+
 test('#763: Zahlungserinnerung im Seitenfenster mit Vorschau; der Tag muss nach heute liegen', async () => {
   shell()
   const table = await screen.findByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })

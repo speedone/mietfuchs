@@ -110,6 +110,7 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
 
   return (
     <Drawer open title={damage ? 'Schaden bearbeiten' : 'Schaden anlegen'} width={560} onClose={onClose}
+      remove={creating ? undefined : { onRemove: () => void remove() }}
       value={form} busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}
       actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{creating ? 'Anlegen' : 'Speichern'}</button>}>
       <div className="field-group">
@@ -206,11 +207,6 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
         {damage && (
           <AttachedDocuments propertyId={propertyId} subject={`d:${damage.id}`} subjectLabel={`Schaden: ${clipLabel(damage.title, 21)}`} kind="foto"
             date={damage.noticedOn} today={today} />
-        )}
-        {!creating && (
-          <div className="flex gap-2">
-            <button type="button" className="btn ghost danger-ghost ml-auto" disabled={saving.busy} onClick={() => void saving.run(remove)}>Schaden löschen …</button>
-          </div>
         )}
       </div>
     </Drawer>

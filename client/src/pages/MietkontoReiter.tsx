@@ -7,6 +7,7 @@ import { depositScopeShown } from '../depositOverview'
 import { useProperty } from '../property'
 import type { FocusProps, JumpTarget } from '../focus'
 import type { NoticeTab } from '../notices'
+import type { Settings } from '../types'
 import { MIETKONTO_TABS, type MietkontoTab } from '../mietkontoTabs'
 import Mietkonto, { PAYMENTS_SUBTITLE } from './Mietkonto'
 import Kontoauszug, { BankSubtitle } from './Kontoauszug'
@@ -22,7 +23,12 @@ const TAB_DEFS: readonly TabDef<MietkontoTab>[] = [
 ]
 const DEPOSIT_SUBTITLE = 'Alle Kautionen mit Ein- und Auszahlungen und dem Stand heute.'
 
-export default function MietkontoReiter({ focus, onFocusDone, onNavigate }: FocusProps & { onNavigate?: (tab: NoticeTab, focus?: JumpTarget) => void }) {
+export default function MietkontoReiter({ focus, onFocusDone, onNavigate, settings = null, onStockChanged }: FocusProps & {
+  onNavigate?: (tab: NoticeTab, focus?: JumpTarget) => void
+  // Für das Fenster „Kaution“ im Reiter Kautionen: Absender und Neuladen des Bestands wie in den Stammdaten
+  settings?: Settings | null
+  onStockChanged?: () => void
+}) {
   const [tab, setTab] = useStoredTab<MietkontoTab>('mietfuchs.mietkonto.reiter', MIETKONTO_TABS, 'zahlungen', { page: 'mietkonto' })
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const { properties } = useProperty()
@@ -48,7 +54,7 @@ export default function MietkontoReiter({ focus, onFocusDone, onNavigate }: Focu
         </TabActionsSlot>
       </TabPanel>
       <TabPanel idPrefix="mietkonto" id="kautionen" value={tab}>
-        <DepositOverview scope={depositScope} onScopeChange={setDepositScope} onNavigate={onNavigate} />
+        <DepositOverview scope={depositScope} onScopeChange={setDepositScope} onNavigate={onNavigate} settings={settings} onStockChanged={onStockChanged} />
       </TabPanel>
     </>
   )

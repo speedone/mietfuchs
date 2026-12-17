@@ -93,12 +93,17 @@ test('fehlender Endstand: Dialog mit Vorschlag und Flächenanteil, Speichern geh
 test('Entfernen geht an die Anlage, an der die Schätzung steht (Kesseltausch), und die vollständige Wohnung ist unter „Gerät zeigt falsch an“', async () => {
   const calls = mockFetch()
   const onChanged = vi.fn()
-  render(<EstimateCard plant={plant} view={view} self={self} onChanged={onChanged} />)
+  render(<UIProvider><EstimateCard plant={plant} view={view} self={self} onChanged={onChanged} /></UIProvider>)
   expect(screen.getByText(/A, Heizung: geschätzt 9\.000 kWh \(bestätigt; Begründung: „Zähler defekt“\)/)).toBeTruthy()
   expect(screen.getByText('Gerät zeigt falsch an, obwohl alle Stände eingetragen sind')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Schätzung anlegen: D' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Löschen: Schätzung von A' }))
+  // Gelöscht wird im Fenster „Schätzung bearbeiten“ (Rückmeldung zu #991), mit Rückfrage
+  expect(screen.queryByRole('button', { name: /^Löschen/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '✎ Bearbeiten: Schätzung von A' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Schätzung bearbeiten' })).getByRole('button', { name: 'Löschen …' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Schätzung löschen?' })).getByRole('button', { name: 'Löschen' }))
   await waitFor(() => expect(onChanged).toHaveBeenCalled())
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Schätzung bearbeiten' })).toBeNull())
   expect(calls).toEqual([['/api/heating-plants/hp-alt/periods/2025-01/estimates/a/heat', 'DELETE', undefined]])
 })
 
@@ -165,14 +170,16 @@ test('G-I1: eine Schätzung, die nicht zur Erfassung passt, steht mit „✎ Bea
 
 const staleD = { plantId: 'hp', unitId: 'd', unitName: 'D', part: 'heat' as const, value: 4000, method: 'buildingAverage' as const, reason: 'Zähler zeigt falsch an', confirmed: true, cause: 'wrongReading' as const, capture: 'heatMeter' as const, valueUnit: 'kWh' as const, users: 0, kept: 0, complete: false, stale: true }
 
-test('N-I1: eine veraltete Schätzung neben vollständiger Ablesung steht sichtbar da, mit „Löschen“ und „✎ Bearbeiten“', async () => {
+test('N-I1: eine veraltete Schätzung neben vollständiger Ablesung steht sichtbar da, mit „✎ Bearbeiten“ und darin „Löschen …“', async () => {
   const calls = mockFetch()
   const onChanged = vi.fn()
-  render(<EstimateCard plant={plant} view={view} self={{ ...self, estimates: [...(self.estimates ?? []), staleD] }} onChanged={onChanged} />)
+  render(<UIProvider><EstimateCard plant={plant} view={view} self={{ ...self, estimates: [...(self.estimates ?? []), staleD] }} onChanged={onChanged} /></UIProvider>)
   const row = screen.getByText(/D, Heizung: Schätzung in kWh passt nicht mehr/)
   expect(row.closest('details')).toBeNull()
   expect(screen.getByRole('button', { name: '✎ Bearbeiten: Schätzung von D' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Löschen: Schätzung von D' }))
+  fireEvent.click(screen.getByRole('button', { name: '✎ Bearbeiten: Schätzung von D' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Schätzung bearbeiten' })).getByRole('button', { name: 'Löschen …' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Schätzung löschen?' })).getByRole('button', { name: 'Löschen' }))
   await waitFor(() => expect(onChanged).toHaveBeenCalled())
   expect(calls).toEqual([['/api/heating-plants/hp/periods/2025-01/estimates/d/heat', 'DELETE', undefined]])
 })

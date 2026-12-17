@@ -290,7 +290,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                       const id = line.costItemId
                       return (
                         <div className="muted">
-                          <span>Rückgängig machen Sie das auf der Seite Kosten: In der Liste der Kostenpositionen löschen Sie die Position mit „Löschen …“ an ihrer Zeile.</span>{' '}
+                          <span>Rückgängig machen Sie das auf der Seite Kosten: Öffnen Sie die Position mit „✎ Bearbeiten“ und löschen Sie sie dort mit „Löschen …“.</span>{' '}
                           <button type="button" className="btn small secondary" onClick={() => onOpenItem(id)}>Position öffnen{' '}<span className="sr-only">({line.itemDescription ?? line.description})</span></button>
                         </div>
                       )

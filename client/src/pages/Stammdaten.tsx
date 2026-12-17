@@ -536,6 +536,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
   const depositsReady = () => stockReady('Die Kautionsbuchungen', () => depositStockRef.current, () => { setDepositStock('loading'); setDepositVersion((v) => v + 1) })
   const plantsReady = () => stockReady('Die Heizanlagen', () => plantsStockRef.current, () => { setPlantsStock('loading'); setPlantsVersion((v) => v + 1) })
 
+  // Gelöscht wird im Fenster „Wohnung bearbeiten“ (#991): Sperre und Fehler stehen in dessen Sammelmeldung
   async function deleteUnit(u: Unit) {
     if (!(await depositsReady())) return
     // Was mitgelöscht wird, mit Anzahl (#142); ohne Antwort die vollständige Liste ohne Zahlen.
@@ -544,8 +545,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
     const unitWord = unitWordAt(units, u, localToday())
     const blocked = unitDeleteBlocked(deps, unitWord)
     if (blocked) {
-      // Eine Aktion ohne Formular meldet ihren Fehler als Mitteilung, nicht oben auf der Seite (H3).
-      toast(blocked, 'error')
+      unitErrors.show(blocked)
       return
     }
     // Kautionsbuchungen und abgeschlossene Abrechnungen ihrer Mietverhältnisse, aus dem, was die Seite kennt.
@@ -566,9 +566,11 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
     try {
       await api(withProperty(`/api/units/${u.id}${withDocuments ? '?documents=delete' : ''}`, propertyId), { method: 'DELETE' })
     } catch (e) {
-      toast(errorText(e), 'error')
+      unitErrors.show(errorText(e))
       return
     }
+    unitErrors.clear()
+    setUnitForm(null)
     await reload()
     toast(`${unitWord.noun} „${u.name}“ gelöscht.`)
   }
@@ -752,6 +754,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
     backToRentIncrease(savedId)
   }
 
+  // Gelöscht wird im Fenster „Mietverhältnis bearbeiten“ (#991): ein Fehler steht in dessen Sammelmeldung
   async function deleteTenancy(t: Tenancy) {
     // Was mitgelöscht wird und wo es danach fehlt, aus vorhandenen Routen; ohne Antwort der Satz ohne Zahlen.
     const payments = await api<PaymentListItem[]>(withProperty('/api/payments', propertyId)).catch(() => null)
@@ -781,9 +784,11 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
     try {
       await api(withProperty(`/api/tenancies/${t.id}${withDocuments ? '?documents=delete' : ''}`, propertyId), { method: 'DELETE' })
     } catch (e) {
-      toast(errorText(e), 'error')
+      tenErrors.show(errorText(e))
       return
     }
+    tenErrors.clear()
+    setTenForm(null)
     await reload()
     toast(`Mietverhältnis „${t.tenantName}“ gelöscht.`)
   }
@@ -927,8 +932,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
           if (id === 'change') void plantsReady().then((ok) => { if (ok) { setWizardName(''); setWizardFor(t) } })
           else if (id === 'deposit') setDepositFor(t.id)
           else if (id === 'documents') setFileFor(t.id)
-          else if (id === 'rentIncrease') setRentIncreaseFor(t.id)
-          else void deleteTenancy(t)
+          else setRentIncreaseFor(t.id)
         }} />
         </span>
         </div>
@@ -1046,9 +1050,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
                   <td className="actions no-print">
                     <span className="nowrap">
                     <button className="btn small secondary" data-unit-edit={u.id} aria-label={`${unitWordAt(units, u, localToday()).noun} bearbeiten: ${u.name}`} onClick={() => { unitErrors.clear(); setUnitForm(unitToForm(u)) }}>✎ Bearbeiten</button>
-                    {/* #991 Schritt 3: wie die Mietverhältnisse ✎ und „Mehr“; Seltenes und Zerstörendes steht im Menü */}
-                    <ActionMenu context={u.name} items={[{ id: 'delete', label: `${unitWordAt(units, u, localToday()).noun} löschen …`, reason: null, danger: true }]}
-                      onSelect={() => void deleteUnit(u)} />
+                    {/* Gelöscht wird im Fenster „Bearbeiten“ (#991); sonst hat die Wohnung keine seltene Aktion, also kein Menü */}
                     </span>
                   </td>
                 </tr>
@@ -1128,6 +1130,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
           // Die IBAN schreibt das Feld beim Verlassen in Vierergruppen um; das ist keine Änderung (Durchsicht K5)
           value={{ ...tenForm, iban: normalizeIban(tenForm.iban) }}
           errors={tenErrors}
+          remove={(() => { const saved = tenForm.id ? tenancies.find((x) => x.id === tenForm.id) : undefined; return saved ? { onRemove: () => void deleteTenancy(saved) } : undefined })()}
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(saveTenancy)}>{tenForm.id ? 'Speichern' : 'Anlegen'}</button>}
         >
           <div className="row">
@@ -1576,6 +1579,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
           busy={saving.busy}
           value={unitForm}
           errors={unitErrors}
+          remove={(() => { const saved = unitForm.id ? units.find((x) => x.id === unitForm.id) : undefined; return saved ? { onRemove: () => void deleteUnit(saved) } : undefined })()}
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(saveUnit)}>{unitForm.id ? 'Speichern' : 'Anlegen'}</button>}
         >
           <div className="row">
@@ -1777,11 +1781,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
           onClose={() => setWizardFor(null)}
           onDone={async () => {
             savedRef.current = wizardFor.id
+            const former = wizardFor.tenantName
             setWizardFor(null)
             // Gespeichert ist der Wechsel; scheitert nur das Neuladen, sagt die Seite es, statt ihn noch einmal anzubieten (#150).
             try {
               await reload()
               setStaleAfterChange(false)
+              // Bedienwege (#991): Rückmeldung mit den nächsten Schritten; die Kaution fragt der Wechsel selbst nicht ab.
+              toast(`Mieterwechsel gespeichert. Die Kaution von ${former} rechnen Sie unter „Mehr“ bei „Kaution führen“ ab; die Kaution des neuen Mieters tragen Sie an seinem Mietverhältnis mit „✎ Bearbeiten“ ein.`)
             } catch {
               setStaleAfterChange(true)
             }

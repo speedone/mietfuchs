@@ -455,7 +455,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   // Kostenart aus seinem Namen. Gewartet wird auf Positionen, Zähler und Ablage, sonst fehlte der gemerkte Schlüssel.
   // `fromReceipt`: der Beleg, aus dem das offene Formular stammt; nach dem Anlegen sagt die Seite, dass er gebucht ist.
   const [fromReceipt, setFromReceipt] = useState<string | null>(null)
-  const [bookedNote, setBookedNote] = useState<{ text: string; itemId: string | null; work?: WorkInvoiceStart } | null>(null)
+  const [bookedNote, setBookedNote] = useState<{ text: string; itemId: string | null; work?: WorkInvoiceStart; cancelled?: true } | null>(null)
   // Die Arbeit, aus der das offene Formular stammt (Praxisrunde B)
   const [fromWork, setFromWork] = useState<WorkInvoiceStart | null>(null)
   // Die Kostenart aus dem Dateinamen ist ein Vorschlag (Durchsicht S2): gelb, solange sie dasteht
@@ -971,10 +971,12 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     try {
       await api(withProperty(`/api/costItems/${i.id}`, propertyId), { method: 'DELETE' })
     } catch (e) {
-      // Eine Aktion ohne Formular meldet ihren Fehler als Mitteilung, nicht oben auf der Seite (H3).
-      toast(errorText(e), 'error')
+      // Gelöscht wird im Fenster „Bearbeiten“ (#991): der Fehler in dessen Sammelmeldung
+      formErrors.show(errorText(e))
       return
     }
+    formErrors.clear()
+    setForm(null)
     await load()
     toast(`„${i.description}“ gelöscht.`)
   }
@@ -1061,8 +1063,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
       {error && <NoticeBox level="error" action={error} />}
       {/* Nach dem Anlegen aus dem Beleg (#490 PR 3): Erfolg, kein Hinweis; weiter im Eingang, wenn man von dort kam */}
       {bookedNote && (
-        <div ref={bookedRef} className="ok no-print flex flex-wrap items-center gap-2" role="status" tabIndex={-1}>
-          <span>✓ {bookedNote.text}</span>
+        <div ref={bookedRef} className={`${bookedNote.cancelled ? 'card' : 'ok'} no-print flex flex-wrap items-center gap-2`} role="status" tabIndex={-1}>
+          <span>{bookedNote.cancelled ? '' : '✓ '}{bookedNote.text}</span>
           {bookedNote.work && onBackToWork
             ? <button type="button" className="btn small secondary" onClick={() => bookedNote.work && onBackToWork(bookedNote.work)}>{bookedNote.work.damageId ? 'Zurück zum Schaden' : 'Zurück zur Arbeit'}</button>
             : onOpenInbox && <button type="button" className="btn small secondary" onClick={onOpenInbox}>Zum Eingang</button>}
@@ -1288,7 +1290,6 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                     >
                       ✎ Bearbeiten
                     </button>
-                    <button className="btn small ghost danger-ghost" aria-label={`Kostenposition löschen: ${i.description}`} onClick={() => deleteItem(i)}>Löschen …</button>
                   </td>
                 </tr>
               ))}
@@ -1328,7 +1329,12 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
           open
           title={form.id ? 'Kostenposition bearbeiten' : 'Kostenposition anlegen'}
           subtitle={form.id ? form.description : fromReceipt ? `aus dem Beleg ${receiptName(uploadOf(fromReceipt) ?? { file: fromReceipt, originalName: '' })}` : undefined}
-          onClose={() => { formErrors.clear(); setForm(null) }}
+          onClose={() => {
+            formErrors.clear()
+            // Bedienwege (#991): abgebrochen aus dem Beleg sagt die Seite, wo er bleibt, mit dem Weg zurück
+            if (fromReceipt && !form.id) setBookedNote({ text: `Nicht angelegt. Der Beleg „${receiptName(uploadOf(fromReceipt) ?? { file: fromReceipt, originalName: '' })}“ steht weiter im Eingang unter „Ohne Position“.`, itemId: null, cancelled: true })
+            setForm(null)
+          }}
           onSubmit={() => void saving.run(saveItem)}
           busy={saving.busy}
           // Heizanlage und Heizperiode bearbeitet das Fenster neben dem Formular (Durchsicht M3), das Rechnungsdatum des
@@ -1336,6 +1342,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
           // Ohne den gemerkten Vorschlag (`proposed`): Er ist keine Eingabe und darf nicht nach „Änderungen verwerfen?“ fragen.
           value={{ form: withoutProposed(form), heatingPlantId, heatingPeriod, invoiceDate: dateDraft?.value ?? '' }}
           errors={formErrors}
+          remove={(() => { const saved = form.id ? items.find((x) => x.id === form.id) : undefined; return saved ? { onRemove: () => void deleteItem(saved) } : undefined })()}
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(saveItem)}>{form.id ? 'Speichern' : 'Anlegen'}</button>}
         >
           {/* Aus einer Arbeit (Praxisrunde B): woher, was danach geschieht, und ob der Zeitraum gewechselt wurde */}

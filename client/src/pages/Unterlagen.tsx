@@ -19,6 +19,7 @@ import NoteReader from '../components/NoteReader'
 import Drawer from '../components/Drawer'
 import EmptyState from '../components/EmptyState'
 import Field from '../components/Field'
+import { useFormError } from '../components/ErrorSummary'
 import LoadGate from '../components/LoadGate'
 import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
@@ -127,7 +128,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
   const [editing, setEditing] = useState<StoredDocument | null>(null)
   // Eine Notiz zum Lesen (#886), „Bearbeiten“ darin führt nach `editing`
   const [reading, setReading] = useState<StoredDocument | null>(null)
-  const [naming, setNaming] = useState<{ mode: 'create' | 'rename'; node: ArchiveNode | null } | null>(null)
+  const [naming, setNaming] = useState<{ mode: 'create' | 'edit'; node: ArchiveNode | null } | null>(null)
   const [moving, setMoving] = useState<ArchiveEntry | null>(null)
   const confirm = useConfirm()
   const toast = useToast()
@@ -135,18 +136,15 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
   const docById = useMemo(() => new Map((input?.documents ?? []).map((d) => [d.id, d])), [input])
   const itemById = useMemo(() => new Map((input?.costItems ?? []).map((c) => [c.id, c as CostItem])), [input])
 
-  async function removeDocument(e: ArchiveEntry) {
-    const doc = docById.get(e.id)
-    if (!doc) return
+  // Gelöscht wird im Fenster „Dokument bearbeiten“ (#991); eine Ablehnung zeigt das Fenster
+  async function removeDocument(doc: StoredDocument): Promise<boolean> {
     const ok = await confirm({ title: 'Dokument löschen?', message: documentDeleteQuestion(doc, today), confirmLabel: 'Löschen', danger: true })
-    if (!ok) return
-    try {
-      await api(withProperty(`/api/documents/${encodeURIComponent(doc.id)}?confirm=1`, doc.propertyId), { method: 'DELETE' })
-      toast('Dokument gelöscht.')
-      await reload()
-    } catch (err) {
-      toast(errorText(err), 'error')
-    }
+    if (!ok) return false
+    await api(withProperty(`/api/documents/${encodeURIComponent(doc.id)}?confirm=1`, doc.propertyId), { method: 'DELETE' })
+    setEditing(null)
+    toast('Dokument gelöscht.')
+    await reload()
+    return true
   }
 
   // Sicht „Kann weg“ (#802, 5.1a): löscht nach Rückfrage die Dokumente des Ordners eines früheren Mieters, nie eines mit
@@ -187,22 +185,22 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
     }
   }
 
-  async function removeFolder(n: ArchiveNode) {
+  // Gelöscht wird im Fenster „Ordner bearbeiten“ (#991). Ergibt false bei „Abbrechen“, wirft bei einer Ablehnung (die
+  // steht dann im Fenster).
+  async function removeFolder(n: ArchiveNode): Promise<boolean> {
     const { entries, folders } = folderContentCount(n)
     const parent = nodePath(tree, n.id).at(-2)?.label ?? 'oberste Ebene'
     const content = entries + folders === 0 ? 'Er ist leer.'
       : `Sein Inhalt (${entries === 1 ? '1 Eintrag' : `${entries} Einträge`}${folders > 0 ? `, ${folders === 1 ? '1 Unterordner' : `${folders} Unterordner`}` : ''}) wandert eine Ebene hoch nach „${parent}“; gelöscht wird nichts davon.`
     const ok = await confirm({ title: 'Ordner löschen?', message: `Der Ordner „${n.label}“ wird gelöscht. ${content}`, confirmLabel: 'Löschen', danger: true })
-    if (!ok) return
-    try {
-      await api(`/api/document-folders/${encodeURIComponent(folderIdOf(n))}`, { method: 'DELETE' })
-      toast('Ordner gelöscht.')
-      const up = nodePath(tree, n.id).at(-2)
-      set({ selected: up?.id ?? null })
-      await reload()
-    } catch (err) {
-      toast(errorText(err), 'error')
-    }
+    if (!ok) return false
+    await api(`/api/document-folders/${encodeURIComponent(folderIdOf(n))}`, { method: 'DELETE' })
+    setNaming(null)
+    toast('Ordner gelöscht.')
+    const up = nodePath(tree, n.id).at(-2)
+    set({ selected: up?.id ?? null })
+    await reload()
+    return true
   }
 
   const header = (
@@ -274,14 +272,12 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
                           }}
                           onSubfolder={() => setNaming({ mode: 'create', node })}
                           onOpenRecord={onOpenRecord} origin={refOrigin(tree, node)}
-                          onRename={() => setNaming({ mode: 'rename', node })}
-                          onDelete={() => void saving.run(() => removeFolder(node))}
+                          onEdit={() => setNaming({ mode: 'edit', node })}
                           renderRows={(entries) => (
                             <EntryRows entries={entries} today={today} busy={saving.busy} docs={docById}
                               onEdit={(e) => { const d = docById.get(e.id); if (d) setEditing(d) }}
                               onRead={(e) => { const d = docById.get(e.id); if (d) setReading(d) }}
                               onMove={setMoving}
-                              onDelete={(e) => void saving.run(() => removeDocument(e))}
                               onOpenGenerated={onOpenGenerated}
                               onAttach={(e, f) => void saving.run(() => attachPdf(e, f))}
                               onOpenItem={onOpenItem ? (e) => { const c = e.costItemId ? itemById.get(e.costItemId) : undefined; if (c) onOpenItem(c) } : undefined} />
@@ -303,11 +299,13 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
       )}
       {editing && (
         <DocumentDrawer key={editing.id} propertyId={editing.propertyId} subjects={[]} subject="p" doc={editing} today={today}
-          onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void reload() }} onStale={() => void reload()} />
+          onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void reload() }} onStale={() => void reload()}
+          onDelete={() => removeDocument(editing)} deleteReason={lockText(editing, today)} />
       )}
       {naming && (
         <FolderNameDrawer mode={naming.mode} node={naming.node} where={naming.node ? nodePath(tree, naming.node.id).map((n) => n.label).join(' › ') : 'oberste Ebene, für alle Objekte'}
           onClose={() => setNaming(null)}
+          {...(naming.mode === 'edit' && naming.node ? { onDelete: () => removeFolder(naming.node as ArchiveNode) } : {})}
           onSaved={(id) => { setNaming(null); if (id) setState((s) => ({ ...s, selected: id, expanded: [...new Set([...s.expanded, ...(naming.node ? [naming.node.id] : [])])] })); void reload() }} />
       )}
       {moving && (
@@ -337,7 +335,7 @@ function PathLine({ path, onSelect }: { path: ArchiveNode[]; onSelect: (id: stri
   )
 }
 
-function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSubfolder, onRename, onDelete, onOpenRecord, origin = null, renderRows }: {
+function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSubfolder, onEdit, onOpenRecord, origin = null, renderRows }: {
   node: ArchiveNode
   path: ArchiveNode[]
   sort: UnterlagenState['sort']
@@ -346,8 +344,7 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
   onAdd: (note: boolean, files?: File[]) => void
   onPacks: () => void
   onSubfolder: () => void
-  onRename: () => void
-  onDelete: () => void
+  onEdit: () => void
   onOpenRecord?: Props['onOpenRecord']
   // Ort des Originals, wenn der Knoten ein Verweis ist (#892)
   origin?: string | null
@@ -369,10 +366,9 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
         {record && recordProperty && onOpenRecord && (
           <button type="button" className="btn small secondary" onClick={() => onOpenRecord(recordProperty, record)}>{record.kind === 'damage' ? 'Schaden öffnen' : 'Arbeit öffnen'}</button>
         )}
-        {/* Seltene Aktionen eines eigenen Ordners unter „Mehr“, wie in den Stammdaten (#991, dritte Durchsicht) */}
+        {/* Ein eigener Ordner wird bearbeitet wie jeder Eintrag: Name und „Löschen …“ im Fenster (#991) */}
         {node.custom && (
-          <ActionMenu context={node.label} items={[{ id: 'rename' as const, label: 'Umbenennen', reason: null }, { id: 'delete' as const, label: 'Ordner löschen …', reason: null, danger: true }]}
-            onSelect={(id) => (id === 'rename' ? onRename() : onDelete())} />
+          <button type="button" className="btn small secondary" onClick={onEdit}>✎ Bearbeiten<span className="sr-only">: {node.label}</span></button>
         )}
       </div>
       {origin !== null && record?.kind === 'damage' && (
@@ -411,14 +407,13 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
   )
 }
 
-function EntryRows({ entries, today, busy, docs, onEdit, onRead, onMove, onDelete, onOpenItem, onOpenGenerated, onAttach }: {
+function EntryRows({ entries, today, busy, docs, onEdit, onRead, onMove, onOpenItem, onOpenGenerated, onAttach }: {
   entries: ArchiveEntry[]
   today: string
   busy: boolean
   onEdit: (e: ArchiveEntry) => void
   onRead: (e: ArchiveEntry) => void
   onMove: (e: ArchiveEntry) => void
-  onDelete: (e: ArchiveEntry) => void
   onOpenItem?: (e: ArchiveEntry) => void
   onOpenGenerated?: (target: GeneratedTarget) => void
   onAttach: (e: ArchiveEntry, file: File) => void
@@ -460,9 +455,8 @@ function EntryRows({ entries, today, busy, docs, onEdit, onRead, onMove, onDelet
                   {e.source === 'document' && <button type="button" className="btn small secondary" onClick={() => onEdit(e)}>✎ Bearbeiten<span className="sr-only">{`: ${e.title}`}</span></button>}
                   {e.source === 'upload' && onOpenItem && e.costItemId && <button type="button" className="btn small secondary" onClick={() => onOpenItem(e)}>Position öffnen<span className="sr-only">{`: ${e.title}`}</span></button>}
                   <button type="button" className="btn small ghost" onClick={() => onMove(e)}>Verschieben nach …<span className="sr-only">{` ${e.title}`}</span></button>
-                  {e.source === 'document' && (lock
-                    ? <span><span aria-hidden="true">🔒 </span>{lock}</span>
-                    : <button type="button" className="btn small ghost danger-ghost" disabled={busy} onClick={() => onDelete(e)}>Löschen …<span className="sr-only">{` ${e.title}`}</span></button>)}
+                  {/* Gelöscht wird im Fenster „Bearbeiten“ (#991); die Aufbewahrungsfrist bleibt als Auskunft in der Zeile */}
+                  {e.source === 'document' && lock && <span><span aria-hidden="true">🔒 </span>{lock}</span>}
                 </span>
               </td>
             </tr>
@@ -591,21 +585,24 @@ function HitRows({ hits, onShow, label }: { hits: Hit[]; onShow: (nodeId: string
   )
 }
 
-function FolderNameDrawer({ mode, node, where, onClose, onSaved }: {
-  mode: 'create' | 'rename'
+function FolderNameDrawer({ mode, node, where, onClose, onSaved, onDelete }: {
+  mode: 'create' | 'edit'
   node: ArchiveNode | null
   where: string
   onClose: () => void
   onSaved: (selectId: string | null) => void
+  // „Löschen …“ im Fuß beim Bearbeiten; wirft bei einer Ablehnung, die dann in der Sammelmeldung steht
+  onDelete?: () => Promise<boolean>
 }) {
-  const [name, setName] = useState(mode === 'rename' ? node?.label ?? '' : '')
+  const [name, setName] = useState(mode === 'edit' ? node?.label ?? '' : '')
   const [error, setError] = useState('')
   const saving = useSaving()
+  const errors = useFormError()
   async function submit() {
     const trimmed = name.trim()
     if (trimmed === '') { setError('Bitte geben Sie dem Ordner einen Namen.'); return }
     try {
-      if (mode === 'rename' && node) {
+      if (mode === 'edit' && node) {
         await api(`/api/document-folders/${encodeURIComponent(folderIdOf(node))}`, { method: 'PUT', body: JSON.stringify({ name: trimmed }) })
         onSaved(null)
       } else {
@@ -617,9 +614,10 @@ function FolderNameDrawer({ mode, node, where, onClose, onSaved }: {
     }
   }
   return (
-    <Drawer open title={mode === 'rename' ? 'Ordner umbenennen' : node ? 'Unterordner anlegen' : 'Ordner anlegen'} onClose={onClose} value={{ name }} busy={saving.busy}
-      onSubmit={() => void saving.run(submit)}
-      actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{mode === 'rename' ? 'Speichern' : 'Anlegen'}</button>}>
+    <Drawer open title={mode === 'edit' ? 'Ordner bearbeiten' : node ? 'Unterordner anlegen' : 'Ordner anlegen'} onClose={onClose} value={{ name }} busy={saving.busy}
+      onSubmit={() => void saving.run(submit)} errors={errors}
+      remove={onDelete ? { onRemove: () => void onDelete().catch((e: unknown) => errors.show(errorText(e))) } : undefined}
+      actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{mode === 'edit' ? 'Speichern' : 'Anlegen'}</button>}>
       <div className="field-group">
         {mode === 'create' && <p className="m-0"><span className="muted">Neuer Ordner in: </span>{where}</p>}
         <Field label="Name" required error={error || undefined}>

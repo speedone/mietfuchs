@@ -70,6 +70,8 @@ export default function Co2RefundsCard({ propertyId, period, tenancies, units }:
     if (!(await confirm({ title: 'Erstattung löschen?', message: 'Die Erstattung wird gelöscht; eine Gutschrift in einer offenen Abrechnung entfällt.', confirmLabel: 'Löschen', danger: true }))) return
     try {
       await api(withProperty(`/api/co2-refunds/${id}`, propertyId), { method: 'DELETE' })
+      // Gelöscht wird im Fenster „Erstattung bearbeiten“ (#991); ein Fehler steht in dessen Sammelmeldung
+      setEditing(null)
       toast('Erstattung gelöscht.')
       await load()
     } catch (e) {
@@ -101,7 +103,6 @@ export default function Co2RefundsCard({ propertyId, period, tenancies, units }:
               {(r.settlePeriod === null || r.settlePeriod === period.key) && (
                 <>
                   {' '}<button className="btn small secondary" onClick={() => { setError(''); setEditing({ id: r.id, form: refundToForm(r, period.key) }) }}>✎ Bearbeiten<span className="sr-only">{`: Erstattung ${r.tenantName}`}</span></button>
-                  {' '}<button className="btn small ghost danger-ghost" onClick={() => void remove(r.id)}>Löschen …<span className="sr-only">{`: Erstattung ${r.tenantName}`}</span></button>
                 </>
               )}
             </li>
@@ -112,6 +113,7 @@ export default function Co2RefundsCard({ propertyId, period, tenancies, units }:
       {editing && f && (
         <Drawer key={editing.id ?? 'neu'} open title={editing.id ? 'Erstattung bearbeiten' : 'Erstattung anlegen'} width={560}
           onClose={() => { setEditing(null); setError('') }} value={f} busy={saving.busy} errors={errors}
+          remove={editing.id ? { onRemove: () => void remove(editing.id ?? '') } : undefined}
           onSubmit={() => void saving.run(save)}
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(save)}>{editing.id ? 'Speichern' : 'Anlegen'}</button>}>
         <div className="field-group">

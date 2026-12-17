@@ -17,7 +17,10 @@ export type NewForm = 'unit' | 'tenancy' | 'costItem'
 export type SectionId = 'units' | 'tenancies' | 'checks' | 'hints' | 'sentAt' | 'prepaymentSteps' | 'landlord' | 'vat' | 'ai' | 'about' | 'access' | 'backup'
   // „Kosten je Wohnung“ im Vergleich zum Vorjahr der Kosten (#801, Entwurf 2026-12-05 9.1), aus dem Reiter „Erledigt & Schäden“
   | 'costsByUnit'
-export type PropertyPart = 'tax' | 'landlord' | 'vat'
+  // „Nachzahlungen und Guthaben aus Abrechnungen“ im Mietkonto, aus Cockpit und Abrechnung (Bedienwege #991)
+  | 'settlementClaims'
+// `name`: das Formular von oben, Fokus in „Bezeichnung“ (erster Start, #1001)
+export type PropertyPart = 'name' | 'tax' | 'landlord' | 'vat'
 export type JumpTarget =
   | NoticeSubject
   | { kind: 'new'; what: NewForm }
