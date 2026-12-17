@@ -1764,3 +1764,11 @@ test('Ein-Wort-Knöpfe von Rückfragen sprechen das Verb ihres Titels (#991)', (
   }
   expect(problems).toEqual([])
 })
+
+// Vierzehnte Durchsicht (#991): Kein sichtbarer Text nennt die innere Bezeichnung „kein Anschluss: …“; das Formular fragt
+// positiv („Anschlüsse“ mit Häkchen), die Liste sagt „ohne …anschluss“.
+test('Kein Text nennt „kein Anschluss: …“ (#991)', () => {
+  const found = Object.entries(sources).filter(([, src]) =>
+    src.split('\n').some((l) => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(l) && l.includes('„kein Anschluss:')))
+  expect(found.map(([f]) => f)).toEqual([])
+})

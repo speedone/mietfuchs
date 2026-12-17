@@ -221,11 +221,25 @@ const onlyAdjustRules = (body: object): boolean => {
 
 // `null`: Die Route hat keinen Satz und wird nicht erfasst (index.ts, `journalMeta`). `body`: der Rumpf der Anfrage, für
 // Routen, deren Satz davon abhängt.
+const PROPERTY_ARCHIVED = s('Objekt archiviert', 'properties')
+const PROPERTY_RESTORED = s('Objekt wiederhergestellt', 'properties')
+const SEPARATE_ON = s('Getrennte Heizkostenabrechnung eingeschaltet', 'heating_plants')
+const SEPARATE_OFF = s('Getrennte Heizkostenabrechnung ausgeschaltet', 'heating_plants')
+
 export function routeSentence(method: string, route: string, body?: unknown): RouteSentence | null {
   const key = `${method} ${route}`
   if (key === OPERATING_POWER_ROUTE && body !== null && typeof body === 'object') {
     const replace: unknown = Reflect.get(body, 'replace')
     if (typeof replace === 'string' && replace !== '') return OPERATING_POWER_CHANGED
+  }
+  // #991: Der Verlauf sagt, was geschah, wie Knopf und Mitteilung (die Rückfrage zu gleichem Zeitraum benennt index.ts um)
+  if (body !== null && typeof body === 'object') {
+    if (key === 'PUT /api/properties/:id/archive') return Reflect.get(body, 'archivedOn') === null ? PROPERTY_RESTORED : PROPERTY_ARCHIVED
+    if (key === 'PUT /api/heating-plants/:id/separate') {
+      const on: unknown = Reflect.get(body, 'separate')
+      if (on === true) return SEPARATE_ON
+      if (on === false) return SEPARATE_OFF
+    }
   }
   const rulesOnly = LETTER_TEXT_ROUTES[key]
   if (rulesOnly && body !== null && typeof body === 'object' && onlyAdjustRules(body)) return rulesOnly

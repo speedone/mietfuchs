@@ -78,7 +78,7 @@ function GroupDetails({ group, newest, onRevert }: {
             <button className="btn small ghost danger-ghost ml-auto" disabled={busy} onClick={() => void start('including')}>Rückgängig …</button>
           ) : (
             <>
-              <button className="btn ghost danger-ghost ml-auto" disabled={busy} onClick={() => void start('including')}>Diese und alle späteren Änderungen zurücknehmen …</button>
+              <button className="btn small ghost danger-ghost ml-auto" disabled={busy} onClick={() => void start('including')}>Diese und alle späteren Änderungen zurücknehmen …</button>
               <button className="btn small ghost danger-ghost" disabled={busy} onClick={() => void start('after')}>Nur die späteren Änderungen zurücknehmen …</button>
             </>
           )}

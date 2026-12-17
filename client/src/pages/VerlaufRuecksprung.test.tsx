@@ -125,6 +125,8 @@ test('Schranken haben keine Knöpfe, nur lesbare Einträge fragen die Vorschau, 
   expect(within(barrier).getByText(/kein Rücksprung/)).toBeTruthy()
   const old = await open('Wohnung angelegt: alt')
   expect(within(old).getByRole('button', { name: 'Nur die späteren Änderungen zurücknehmen …' })).toBeTruthy()
+  // Vierzehnte Durchsicht (#991): Beide Gefahrknöpfe der Zeile in derselben Größe
+  expect(within(old).getByRole('button', { name: 'Diese und alle späteren Änderungen zurücknehmen …' }).className).toContain('small')
   expect(within(old).getByText(/Schritt für Schritt/)).toBeTruthy()
 })
 
