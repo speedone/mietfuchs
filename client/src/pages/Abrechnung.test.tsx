@@ -111,6 +111,15 @@ test('„✎ anpassen“ schließt mit Verwerfen und mit Esc', async () => {
 })
 
 // UI-Durchsicht H4: Eine ungültige Eingabe wurde stumm verworfen, es geschah einfach nichts.
+// Fünfzehnte Durchsicht (#991): Ein Entwurf am Feld meldet nach „Speichern“ „gespeichert“, wie jede andere Angabe
+test('„✎ anpassen“ mit gültigem Betrag meldet „Gezahlte Vorauszahlung gespeichert.“', async () => {
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /anpassen/ }, SLOW))
+  fireEvent.change(screen.getByLabelText(/Gezahlte Vorauszahlung/), { target: { value: '100,00' } })
+  fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ }))
+  expect(await screen.findByText('Gezahlte Vorauszahlung gespeichert.', {}, SLOW)).toBeTruthy()
+})
+
 test('„✎ anpassen“ mit ungültigem Betrag: Meldung am Feld, nichts gespeichert', async () => {
   const inner = globalThis.fetch
   const writes: string[] = []

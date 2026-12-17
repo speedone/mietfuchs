@@ -612,7 +612,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     setError('')
     setPpEdit(null)
     await Promise.all([load(), reload()])
-    toast(cents === null ? 'Vorauszahlung zurückgesetzt.' : 'Gezahlte Vorauszahlung übernommen.')
+    toast(cents === null ? 'Vorauszahlung zurückgesetzt.' : 'Gezahlte Vorauszahlung gespeichert.')
   }
 
   // Daten und Jahr über eine Referenz: Der Druck hängt nur an printId, sonst öffnete ein Neuladen
@@ -1611,7 +1611,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                             <>
                               <button
                                 className="btn small secondary"
-                                title="Tatsächlich gezahlten Betrag erfassen (z. B. bei ausgefallenen Zahlungen)"
+                                title="Tatsächlich gezahlten Betrag eintragen (z. B. bei ausgefallenen Zahlungen)"
                                 onClick={() => setPpEdit({ tenancyId: st.tenancyId, value: (st.prepaymentCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }) })}
                               >
                                 ✎ anpassen<span className="sr-only">{`: Vorauszahlung ${st.tenantName}`}</span>
