@@ -64,7 +64,9 @@ test('Eine Zahlung ohne Art ist Miete (db.json, eingefrorener Eingang)', () => {
   const mitArt = rentAllYear()
   const a = rentLedger(snapshotOf(source({ payments: [...ohneArt, { id: pid(), tenancyId: 't', date: '2025-06-15', amountCents: -20000 }] }), 2025))
   const b = rentLedger(snapshotOf(source({ payments: [...mitArt, { id: pid(), tenancyId: 't', date: '2025-06-15', amountCents: -20000, kind: 'rent' }] }), 2025))
-  assert.deepEqual(a, b)
+  // Beide Bestände vergeben eigene Kennungen; je Monat zählt nur, wie viele Zahlungen ihn tilgen (`paymentIds`, #1004).
+  const idCounts = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x: unknown) => (k === 'paymentIds' && Array.isArray(x) ? x.length : x)))
+  assert.deepEqual(idCounts(a), idCounts(b))
   assert.equal(rowOf(a.rows).settlementYearCents, 0)
 })
 

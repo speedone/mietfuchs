@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import {
-  EMPTY_FILTER, fileSize, filterActive, isSnapshot, journalQuery, KIND_OPTIONS, revertActions, revertQuestion, snapshotQuestion, snapshotWhen,
+  EMPTY_FILTER, fileSize, filterActive, isSnapshot, journalQuery, KIND_OPTIONS, revertActions, revertQuestion, snapshotQuestion, snapshotWhen, undoRunRefusal,
   type RevertPreview, type SnapshotPreview,
 } from './journalRevert'
 import { JOURNAL_KINDS } from '../../shared/journal.ts'
@@ -98,4 +98,14 @@ test('Sicherungen: Größe und Zeitpunkt, Abfrage mit snapshots=1', () => {
   expect(snapshotWhen(snapshot().snapshot)).toMatch(/^20\.10\.2026, .+ Uhr \(laut Datei\)$/)
   expect(isSnapshot(snapshot().snapshot)).toBe(true)
   expect(new URL(`http://x${journalQuery(EMPTY_FILTER, null, null, 50)}`).searchParams.get('snapshots')).toBe('1')
+})
+
+// #1004: „Rückgängig …“ an der Seite nimmt nur genau diesen Lauf zurück, sonst nennt es den Weg über den Verlauf
+test('undoRunRefusal: nur der eine Lauf als neuester Eintrag, sonst ein Satz mit dem Weg', () => {
+  expect(undoRunRefusal(preview(), 9)).toBeNull()
+  const later = preview({ entries: [{ id: 10, at: '2026-10-24T09:00:00.000Z', title: 'Zahlung angelegt', rows: 1, reverted: false }, ...preview().entries] })
+  expect(undoRunRefusal(later, 9)).toMatch(/^Seitdem hat sich mehr geändert.*Reiter „Verlauf“/)
+  expect(undoRunRefusal(preview({ refusals: ['Gesperrt, weil …'] }), 9)).toBe('Gesperrt, weil …')
+  expect(undoRunRefusal(preview({ entry: { id: 8, firstId: 8, at: '2026-10-24T08:15:00.000Z', title: 'x' } }), 9)).toMatch(/^Seitdem hat sich mehr geändert/)
+  expect(undoRunRefusal({ kind: 'snapshot' } as SnapshotPreview, 9)).toMatch(/^Seitdem hat sich mehr geändert/)
 })

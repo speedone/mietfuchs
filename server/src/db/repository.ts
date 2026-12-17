@@ -80,7 +80,7 @@ import { allowsSpread, isSpreadYears, spreadPartsRefusal, spreadQuestions, sprea
 import { allowsPaidOn, isPaidOnDate, joinQuestions, paidOnQuestions, splitPaidOnQuestions, taxYearQuestions, type YearSpan } from '../../../shared/paidOn.ts'
 import { statedOutflowYear } from '../outflow.ts'
 import type { Database, Executor } from './client.ts'
-import { retitleCurrentGroup } from './journal.ts'
+import { currentGroupId, retitleCurrentGroup } from './journal.ts'
 import {
   readClosedSettlements, readCostItems, readHeatingPlants, readMeters, readPayments, readProperties, readReadings, readTenancies,
   readUnits, type StoredClosedSettlement,
@@ -1669,25 +1669,35 @@ export async function insertEntityIn(tx: Executor, coll: CollectionName, id: str
 // Mehrere Zahlungen in einer Transaktion, ganz oder gar nicht (#608, „Offene Monate als bezahlt erfassen“): je Rumpf
 // dieselbe Verschmelzung und derselbe Wächter wie POST /api/payments. `title` gibt der Gruppe im Verlauf einen Satz mit
 // der Zahl. Ergibt die Kennungen in der Reihenfolge der Rümpfe.
-export async function insertPayments(db: Database, bodies: readonly unknown[], newId: () => string, title: string): Promise<string[]> {
+// Ergibt die Kennungen und die Gruppe im Verlauf (#1004: „Rückgängig“ an der Seite nimmt genau diesen Lauf zurück).
+export async function insertPayments(db: Database, bodies: readonly unknown[], newId: () => string, title: string): Promise<{ ids: string[], groupId: number | null }> {
   const ids = bodies.map(() => newId())
+  let groupId: number | null = null
   await db.transaction(async (tx) => {
     for (const [i, body] of bodies.entries()) await insertEntityIn(tx, 'payments', ids[i] ?? newId(), body)
-    if (bodies.length > 0) await retitleCurrentGroup(tx, title)
+    if (bodies.length > 0) {
+      await retitleCurrentGroup(tx, title)
+      groupId = await currentGroupId(tx)
+    }
   })
-  return ids
+  return { ids, groupId }
 }
 
 // Zählerstände aus einer Tabelle (#695): alle in einer Transaktion, ganz oder gar nicht, je Rumpf dieselbe
 // Verschmelzung und derselbe Wächter wie POST /api/readings. Ein Eintrag im Verlauf mit der Zahl im Satz; „Rückgängig“
 // nimmt genau diese Ablesungen wieder heraus.
-export async function insertReadings(db: Database, bodies: readonly unknown[], newId: () => string, title: string): Promise<string[]> {
+// Ergibt die Kennungen und die Gruppe im Verlauf (#1004: „Rückgängig“ an der Seite nach den Ständen zu einem Stichtag).
+export async function insertReadings(db: Database, bodies: readonly unknown[], newId: () => string, title: string): Promise<{ ids: string[], groupId: number | null }> {
   const ids = bodies.map(() => newId())
+  let groupId: number | null = null
   await db.transaction(async (tx) => {
     for (const [i, body] of bodies.entries()) await insertEntityIn(tx, 'readings', ids[i] ?? newId(), body)
-    if (bodies.length > 0) await retitleCurrentGroup(tx, title)
+    if (bodies.length > 0) {
+      await retitleCurrentGroup(tx, title)
+      groupId = await currentGroupId(tx)
+    }
   })
-  return ids
+  return { ids, groupId }
 }
 
 // Was der Wächter beim Anlegen dieser Ablesung ablehnte, als Satz, ohne zu schreiben; `null`, wenn er sie annähme. Für

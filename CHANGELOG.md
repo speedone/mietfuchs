@@ -6,8 +6,20 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Zähler: „Stände zu einem Stichtag erfassen“ trägt die Stände aller Zähler eines Objekts mit einem Datum in einem
+  Fenster ein; leere Felder bleiben ohne Stand, gespeichert wird alles oder nichts, danach steht „Rückgängig …“ für
+  genau diesen Lauf ([#1004](https://github.com/speedone/mietfuchs/issues/1004)).
+- Rückweg nach einem Sprung: Wer aus einer Seite auf eine andere springt, findet dort oben „← Zurück zu …“ mit dem Namen der Seite;
+  zurück steht die Seite auf derselben Höhe und der Fokus auf dem Knopf, von dem der Sprung ausging
+  ([#1004](https://github.com/speedone/mietfuchs/issues/1004)).
+
 ### Geändert
 
+- Mietkonto: Nach „Monate als bezahlt erfassen“ steht „Rückgängig …“ für genau diesen Lauf. Ein bezahlter Monat führt
+  mit einem Klick zu seinen Zahlungen in „Zahlungseingänge“ und hebt sie hervor
+  ([#1004](https://github.com/speedone/mietfuchs/issues/1004)).
 - Wege zwischen den Seiten ([#1004](https://github.com/speedone/mietfuchs/issues/1004)): Nach einem Sprung aus einer
   Seite (etwa „Hier beheben →“) steht der Fokus auf der Überschrift der Zielseite, nicht mehr am Anfang des Dokuments.
   Eine Kostenart, die nur im Vorjahr steht, führt im Vergleich zum Vorjahr und in der Zeile „Plausibilität zum Vorjahr“

@@ -17,6 +17,8 @@ import Drawer from '../components/Drawer'
 import DisclosureButton from '../components/DisclosureButton'
 import ReadingSheetDrawer from '../components/ReadingSheetDrawer'
 import ReadingImportDrawer from '../components/ReadingImportDrawer'
+import ReadingsOnDateDrawer from '../components/ReadingsOnDateDrawer'
+import UndoRun, { type UndoableRun } from '../components/UndoRun'
 import { SheetPrinter } from '../components/ReadingSheet'
 import { todayIso, type ReadingSheet } from '../readingSheet'
 import { CalcNotice, NoticeBox } from '../components/Notice'
@@ -107,6 +109,9 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
   const [sheetChoice, setSheetChoice] = useState(false)
   // Zählerstände aus einer Tabelle einlesen (#695): ein eigenes Seitenfenster mit Vorschau.
   const [importing, setImporting] = useState(false)
+  // Stände zu einem Stichtag (#1004): das Fenster und danach die Bestätigung mit „Rückgängig …“ für diesen Lauf.
+  const [onDate, setOnDate] = useState(false)
+  const [undoRun, setUndoRun] = useState<UndoableRun | null>(null)
   const [sheet, setSheet] = useState<ReadingSheet | null>(null)
   const closeSheet = useCallback(() => setSheet(null), [])
   const readingError = useFormError<ReadingField>()
@@ -294,11 +299,13 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
         // Die Seitenaktion steht im Seitenkopf wie „+ Kostenposition anlegen“ (#346 Schritt 7b); vorher unten in der Karte.
         actions={<>
           <button className="btn" onClick={() => { meterErrors.clear(); setMarkedYear(''); setMeterForm(emptyMeterForm()) }}>+ Zähler anlegen</button>
+          {meters.length > 0 && <button className="btn secondary" onClick={() => setOnDate(true)}>Stände zu einem Stichtag erfassen</button>}
           <button className="btn secondary" onClick={() => setImporting(true)}>Zählerstände einlesen</button>
           <button className="btn secondary" onClick={() => setSheetChoice(true)}>Ableseformular drucken</button>
         </>}
       />
       <LoadGate state={loadState} retry={retry} what="Zähler und Ablesungen">
+      {undoRun && <div className="mb-6"><UndoRun run={undoRun} onClose={() => setUndoRun(null)} onUndone={async () => { setUndoRun(null); await load() }} /></div>}
       {/* #762: Stände eines abgeschlossenen Zeitraums ändern dessen Abrechnung nicht */}
       <div className="no-print"><ClosedStandNote page="zaehler" onNavigate={onOpenSettlement} /></div>
 
@@ -352,6 +359,16 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
       </Card>
       </LoadGate>
 
+      {onDate && (
+        <ReadingsOnDateDrawer propertyId={propertyId ?? null} meters={meters} readings={readings} today={todayIso()}
+          placeOf={(m) => unitName(m.unitId, m.scope)} onClose={() => setOnDate(false)}
+          onDone={({ groupId, text }) => {
+            setOnDate(false)
+            if (groupId !== null) setUndoRun({ groupId, text })
+            else toast(text)
+            void load()
+          }} />
+      )}
       {importing && (
         <ReadingImportDrawer propertyId={propertyId} onClose={() => setImporting(false)} onOpenAiSettings={onOpenAiSettings}
           onDone={(message) => {

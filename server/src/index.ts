@@ -1696,6 +1696,50 @@ app.post('/api/import/readings', tableUpload.single('table'), inRequest, async (
   res.json({ ok: true, sentence: `${readingImportTitle(result.done)}.`, written: result.done })
 })
 
+// Zählerstände zu einem Stichtag (#1004): alle Zähler eines Objekts mit einem Datum in einer Tabelle. Ganz oder gar
+// nicht, je Stand derselbe Wächter wie POST /api/readings (`readingRefusal`), alle Ablehnungen auf einmal mit dem Namen
+// des Zählers; ein Eintrag im Verlauf, dessen Gruppe die Antwort für „Rückgängig“ nennt.
+const onDateTitle = (n: number, date: string): string =>
+  `${n.toLocaleString('de-DE')} ${n === 1 ? 'Zählerstand' : 'Zählerstände'} zum ${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)} erfasst`
+app.post('/api/readings/on-date', async (req, res) => {
+  const body = bodyObject(req)
+  const date = body.date
+  if (typeof date !== 'string' || !isCalendarDay(date)) throw new RouteProblem(400, 'Bitte geben Sie das Datum der Ablesung an.')
+  const list = Array.isArray(body.readings) ? body.readings : []
+  if (list.length === 0) throw new RouteProblem(400, 'Bitte tragen Sie mindestens einen Zählerstand ein.')
+  const entries = list.map((r: unknown) => (r !== null && typeof r === 'object' ? r as Record<string, unknown> : {}))
+  const meterIds = entries.map((r) => r.meterId)
+  if (meterIds.some((id) => typeof id !== 'string' || id === '')) throw new RouteProblem(400, 'Ein Zählerstand nennt keinen Zähler.')
+  if (new Set(meterIds).size !== meterIds.length) throw new RouteProblem(400, 'Ein Zähler steht zweimal in der Liste.')
+  const result = await writeData(async (db) => {
+    const meters = new Map((await readStock(db)).meters.map((m) => [m.id, m]))
+    const bodies = entries.map((r) => ({ meterId: r.meterId, date, value: r.value, ...(typeof r.note === 'string' && r.note.trim() !== '' ? { note: r.note } : {}) }))
+    const refusals: string[] = []
+    // Ein Lauf gehört zu einem Objekt, auch ohne `?property=` (Durchsicht S4): Die Route ist neu, kein alter Aufrufer
+    // schickt Zähler mehrerer Objekte, und ein Eintrag im Verlauf über zwei Häuser wäre schwer zu verstehen.
+    const found = bodies.map((b) => meters.get(String(b.meterId)))
+    if (found.some((m) => m === undefined)) throw new RouteProblem(400, 'Einen der Zähler gibt es nicht mehr. Bitte laden Sie die Seite neu.')
+    const owners = await Promise.all(bodies.map((b) => propertyOfRecord(db, 'meters', String(b.meterId))))
+    if (new Set(owners).size > 1) throw new RouteProblem(400, 'Die Zähler gehören zu verschiedenen Objekten. Erfassen Sie die Stände je Objekt.')
+    for (const b of bodies) {
+      const meter = meters.get(String(b.meterId))
+      if (!meter) continue
+      await requireReferenceInProperty(db, req, 'meters', b.meterId)
+      if (typeof b.value !== 'number' || !Number.isFinite(b.value) || b.value < 0) {
+        refusals.push(`${meter.name}: Der Zählerstand fehlt oder ist keine Zahl ab 0.`)
+        continue
+      }
+      const refusal = await readingRefusal(db, b)
+      if (refusal !== null) refusals.push(`${meter.name}: ${refusal}`)
+    }
+    if (refusals.length > 0) throw new RouteProblem(400, `${refusals.join(' ')} Gespeichert wurde nichts.`)
+    const title = onDateTitle(bodies.length, date)
+    const { groupId } = await insertReadings(db, bodies, newId, title)
+    return { written: bodies.length, sentence: `${title}.`, groupId }
+  })
+  res.json({ ok: true, ...result })
+})
+
 // Eine Ableseliste als PDF oder Bild per KI lesen (#896). Die Route schreibt nichts: Sie gibt die gelesenen Zeilen als
 // CSV-Datei zurück, und der Browser plant und liest sie über die beiden Routen oben ein, genau wie eine eigene Tabelle.
 // Das PDF liest der Browser (client/src/readingListIntake.ts): je Seite der Text oder ein Bild (`layout`, Bilder im Feld
@@ -4373,11 +4417,11 @@ app.post('/api/rentledger/:year/mark-paid', async (req, res) => {
   const result = await writeData(async (db) => {
     const { plan } = await markPaidPlanOf(db, req, year)
     if (plan.token !== token) return { stale: plan }
-    const ids = await insertPayments(db, markPaidWrites(plan.payments), newId, markPaidTitle(plan.payments.length))
-    return { created: plan.payments.map((p, i) => ({ ...p, id: ids[i] ?? '' })) }
+    const { ids, groupId } = await insertPayments(db, markPaidWrites(plan.payments), newId, markPaidTitle(plan.payments.length))
+    return { created: plan.payments.map((p, i) => ({ ...p, id: ids[i] ?? '' })), groupId }
   })
   if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', plan: result.stale })
-  res.json({ ok: true, count: result.created.length, payments: result.created })
+  res.json({ ok: true, count: result.created.length, groupId: result.groupId, payments: result.created })
 })
 
 // Abrechnung und Steuer je Bestand gemerkt (#651, stockMemo.ts): dieselbe Frage an denselben, eingefrorenen Bestand

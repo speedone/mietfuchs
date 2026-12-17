@@ -425,6 +425,13 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   einlesen“. Ohne erreichbare KI (`aiMode` 'ohne') bleibt das Feld sichtbar und gesperrt, mit Satz, „KI-Einstellungen
   öffnen“ (`onOpenAiSettings` aus App.tsx) und „Erneut prüfen“. Ein Fehler der KI nennt seinen Grund über `reasonOf`
   (aiFailure.ts: `aiReason` am Fehler, auch ohne gespeicherten Beleg).
+- **Stände zu einem Stichtag** (#1004, [ReadingsOnDateDrawer.tsx](src/components/ReadingsOnDateDrawer.tsx), Logik in
+  [readingsOnDate.ts](src/readingsOnDate.ts)): „Stände zu einem Stichtag erfassen“ im Seitenkopf der Seite Zähler (nur mit
+  Zählern) öffnet ein Fenster mit einem Datum und je Zähler einem Feld (Hinweis: Ort und letzter Stand). Leere Felder
+  bleiben ohne Stand; Rückfragen wie bei der einzelnen Ablesung (`readingQuestionLines`) je Zähler mit Namen in einer
+  Frage. Gespeichert in einem Aufruf, danach `UndoRun` mit „Rückgängig …“ für genau diesen Lauf. Zählerwechsel,
+  Schätzung und Stichtagswert bleiben beim Fenster der einzelnen Ablesung. Tests: readingsOnDate.test.ts,
+  pages/zaehlerStichtag.test.tsx.
 - **Mietverhältnisse einlesen** (#695, [TenancyImportDrawer.tsx](src/components/TenancyImportDrawer.tsx), Logik in
   [tenancyImportView.ts](src/tenancyImportView.ts)): „Mietverhältnisse einlesen“ in der Karte „Mietverhältnisse“ der
   Stammdaten (neben „+ Mietverhältnis anlegen“, ohne Wohnung gesperrt mit demselben Grund) öffnet ein Seitenfenster nach
@@ -853,7 +860,16 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   zum Vorjahr setzt es über `onCarryOver` in KostenReiter.tsx (Knopf je Kostenart nur im Vorjahr, nicht abgeschlossen),
   die Zeile „Plausibilität zum Vorjahr“ des Cockpits mit der ersten fehlenden Kostenart. **Fokus nach einem Sprung**:
   Wechselt `navigate` die Seite (nicht aus der Navigation), setzt App.tsx den Fokus auf `main h1`, sofern kein Ziel ihn
-  genommen hat (`focusPageTitleIfLost`).
+  genommen hat (`focusPageTitleIfLost`). **Rückweg** (#1004, [backTrail.ts](src/backTrail.ts)): Ein solcher Sprung legt
+  oben in `main` „← Zurück zu „{Seite}““ an (ein Schritt, der nächste Sprung ersetzt ihn); zurück stellt App.tsx die
+  Höhe her und setzt den Fokus auf den Knopf des Sprungs (`focusKeyOf`/`findByFocusKey`: Text und Stelle unter gleich
+  beschrifteten, gesucht bis fünf Sekunden), sonst auf den Titel. Ohne Fokus beim Klick (Safari, Firefox auf dem Mac)
+  nimmt er den zuletzt gedrückten Knopf (`pressedControl`). Navigation, Faden einer Anleitung, ✕ und ein Wechsel von
+  Objekt oder Zeitraum beenden ihn (gilt nur am `place` des Sprungs); ein Weitergehen bricht das Suchen ab.
+  Offene Fenster und Entwürfe der Ausgangsseite kommen nicht zurück (die Seite wird ausgehängt). Test: backTrail.test.tsx.
+  **Bezahlter Monat** im Mietkonto: Die Zelle ist ein Knopf zu ihren Zahlungen (`RentMonth.paymentIds` aus calc.ts) in
+  „Zahlungseingänge“, die kurz hervorgehoben werden (`JUMP_HIGHLIGHT_MS`) und den Fokus bekommen; eine Rücklastschrift
+  steht mit darunter.
   Ein Eintrag ohne Formular, aber mit einem Bereich auf seiner Seite, wird hervorgehoben wie eine Karte
   (`useSubjectJump`, Kennung `data-jump="Art:Kennung"`): `heatingCosts` hebt auf der Seite Heizkosten den Bereich der
   Anlage hervor (mehr als die Anlage nennt der Hinweis nicht), `heatingPlant` mit leerer Kennung
@@ -1476,8 +1492,10 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   geladen (`onReverted`, das `reload` der App samt Objekten; Zeitraum, Namen, Wohnungen, Mietverhältnisse und
   Heizanlagen können sich geändert haben) und die Liste neu. Zurückgenommene Einträge tragen
   „zurückgenommen“, Schranken haben keine Knöpfe; nur lesbare tragen beide Knöpfe, denn die Vorschau entscheidet, ob
-  der Stand über eine Sicherung erreichbar ist. „Rückgängig“ in der Mitteilung nach einer Speicheraktion gibt es noch
-  nicht (die Mitteilungen haben keine Aktion).
+  der Stand über eine Sicherung erreichbar ist. Mitteilungen haben keine Aktion; nach Läufen mit vielen Einträgen
+  („Monate als bezahlt erfassen“, Stände zu einem Stichtag, #1004) steht stattdessen die Zeile
+  [UndoRun.tsx](src/components/UndoRun.tsx) mit „Rückgängig …“: Sie nimmt nur die Gruppe dieses Laufs zurück
+  (`undoRunRefusal` in journalRevert.ts) und verweist nach weiteren Änderungen auf den Verlauf.
 - **Sicherungspunkte in der Zeitachse** (#318, server/src/db/CLAUDE.md „Sicherungspunkte im Verlauf“): Die Liste kommt
   mit `snapshots=1` (`journalQuery`); `isSnapshot` trennt die Zeilen, geblättert wird ab der ältesten **Gruppe**, und eine
   Seite ist voll, wenn sie 50 Gruppen trägt. Eine Sicherung ist eine eigene, ruhige Zeile (`SnapshotRow`, `data-snapshot`,

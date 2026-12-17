@@ -92,7 +92,9 @@ async function book(s: Server, decisions: unknown): Promise<{ ok: boolean; sente
 }
 
 const payments = (s: Server) => s.api<(Payment & { fromBank?: true })[]>('/api/payments')
-const withoutIds = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x: unknown) => (k === 'id' || k === 'tenancyId' || k === 'paymentId' || k.endsWith('Id') ? undefined : x)))
+// Listen von Kennungen (`paymentIds` eines Monats, #1004) zählen nur mit ihrer Länge: Die Zahlungen beider Wege haben
+// verschiedene Kennungen, aber gleich viele tilgen jeden Monat.
+const withoutIds = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x: unknown) => (k === 'id' || k === 'tenancyId' || k === 'paymentId' || k.endsWith('Id') ? undefined : k.endsWith('Ids') && Array.isArray(x) ? x.length : x)))
 
 // #693: „Miete Juni Whg EG“ nennt den Monat. Er ändert hier nichts an der Tilgung (die erste Zahlung des Objekts, nichts
 // davor offen), deshalb bleibt der Vorschlag grün und ohne Monat.

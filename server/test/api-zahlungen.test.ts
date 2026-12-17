@@ -293,7 +293,7 @@ test('Monate als bezahlt erfassen: Vorschau, Anlegen in einem Schritt mit einem 
 
     const created = await markPaidPost(s, '/api/rentledger/2025/mark-paid', { tenancyIds: [a.id, b.id], through: '2025-03', token: staleBody.plan.token })
     assert.equal(created.status, 200, await created.clone().text())
-    const done = await jsonOf<{ ok: boolean, count: number, payments: (MarkPaidPayment & { id: string })[] }>(created)
+    const done = await jsonOf<{ ok: boolean, count: number, groupId: number | null, payments: (MarkPaidPayment & { id: string })[] }>(created)
     assert.equal(done.count, 4)
     const stored = await s.api<Payment[]>('/api/payments')
     assert.equal(stored.length, 7)
@@ -311,6 +311,8 @@ test('Monate als bezahlt erfassen: Vorschau, Anlegen in einem Schritt mit einem 
     const [newest] = await journalOf(s)
     assert.equal(newest?.title, '4 Mietzahlungen als bezahlt erfasst')
     assert.equal(newest?.rows, 4)
+    // #1004: Die Antwort nennt die Gruppe, damit die Seite genau diesen Lauf zurücknehmen kann
+    assert.equal(done.groupId, newest?.id)
     const again = await post<MarkPaidPlan>('/api/rentledger/2025/mark-paid/plan', { tenancyIds: [a.id, b.id], through: '2025-03' })
     assert.deepEqual(again.payments, [])
     // Rückgängig nimmt alle vier zurück.
@@ -333,7 +335,7 @@ test('Monate als bezahlt erfassen: Zahlungen ganz oder gar nicht; bei einem Fehl
     // Der zweite Rumpf nennt einen Monat außerhalb des Mietverhältnisses: `guardPayment` lehnt ab.
     await assert.rejects(opened.write((db) => insertPayments(db, [good, { ...good, designatedMonth: '2024-12' }], ids, 'x')), /außerhalb des Mietverhältnisses/)
     assert.deepEqual(await opened.read(readPayments), [])
-    assert.deepEqual(await opened.write((db) => insertPayments(db, [good, { ...good, date: '2025-02-05', designatedMonth: '2025-02' }], ids, 'x')), ['p3', 'p4'])
+    assert.deepEqual((await opened.write((db) => insertPayments(db, [good, { ...good, date: '2025-02-05', designatedMonth: '2025-02' }], ids, 'x'))).ids, ['p3', 'p4'])
     assert.equal((await opened.read(readPayments)).length, 2)
   } finally {
     opened.close()

@@ -283,7 +283,8 @@ const VAT_KEYS = new Set(['charge', 'invoice', 'inputVatCents', 'sollVatCents', 
 const VERSION_KEYS = new Set(['version', 'mietfuchsFormat'])
 // Pfade anderer Funktionen, die nach dem Erzeugen der Fixture hinzukamen (#945: Block `backPaymentDebit` im Anschreiben). Sie
 // werden nur übergangen, solange die Fixture sie nicht kennt; nach dem nächsten Erzeugen auf `main` werden sie verglichen.
-const LATER_KEYS = new Set(['backPaymentDebit'])
+// `paymentIds` (#1004): die Zahlungen eines bezahlten Monats im Mietkonto, Kennungen ohne Geld.
+const LATER_KEYS = new Set(['backPaymentDebit', 'paymentIds'])
 
 // Die Übersichts-CSV hat seit S1-6c neun Spalten mehr am Ende (Kopf mit Namen, ohne Umsatzsteuer leer). Nur sie dürfen
 // abweichen: Ausdrücklich geprüft, dass der Kopf genau diese Namen trägt und jede übrige Zeile dort leer ist; sonst bleibt die

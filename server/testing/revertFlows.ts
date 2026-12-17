@@ -743,6 +743,15 @@ export const STEPS: readonly Step[] = [
       if (meter) await importTable(s, 'readings', `Zählernummer;Datum;Stand\r\nTAB-${n};15.01.2026;${n}\r\n`)
     },
   },
+  // Stände zu einem Stichtag (#1004): ein eigener Zähler je Lauf, damit kein anderer Schritt den Tag schon belegt.
+  {
+    name: 'Zählerstände zu einem Stichtag erfassen', routes: ['POST /api/meters', 'POST /api/readings/on-date'],
+    run: async ({ s }) => {
+      const n = ++tableTurn
+      const meter = await json<Row>(await send(s, 'POST', '/api/meters', { propertyId: P, name: `Stichtag ${n}`, meterNumber: `STT-${n}`, unitId: null, type: 'kaltwasser', unit: 'm³' }))
+      if (meter) await send(s, 'POST', `/api/readings/on-date${Q}`, { date: '2026-01-31', readings: [{ meterId: meter.id, value: n }] })
+    },
+  },
   {
     name: 'Mietverhältnisse aus einer Tabelle einlesen', routes: ['POST /api/units', 'POST /api/import/tenancies'],
     run: async ({ s }) => {

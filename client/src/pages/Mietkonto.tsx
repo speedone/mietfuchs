@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { JUMP_HIGHLIGHT_MS } from '../components/ReceiptParts'
 import { useTabRevisit } from '../components/Tabs'
 import type { MarkPaidPlan, Payment, PaymentListItem, RentLedger, RentMonth, Settings, SettlementClaim, SettlementClaims, Tenancy, Unit } from '../types'
 import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText } from '../api'
@@ -24,6 +25,7 @@ import Field from '../components/Field'
 import { useFormError } from '../components/ErrorSummary'
 import PageHeader from '../components/PageHeader'
 import { useToast, useConfirm } from '../components/feedback'
+import UndoRun, { type UndoableRun } from '../components/UndoRun'
 import Table from '../components/Table'
 import { useFocusTarget, useScrollToFocus, useSectionJump, type FocusProps, type JumpTarget } from '../focus'
 import EmptyState from '../components/EmptyState'
@@ -85,6 +87,22 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   // „Monate als bezahlt erfassen“ (#608): Wahl im Seitenfenster, Vorschau des Servers mit Folgenummer je Anfrage.
   const [markPaid, setMarkPaid] = useState<MarkPaidValue | null>(null)
   const [markPaidPlan, setMarkPaidPlan] = useState<MarkPaidPlan | null>(null)
+  // Der zuletzt angelegte Lauf mit „Rückgängig …“ (#1004); gilt nur im Jahr, in dem er angelegt wurde
+  const [undoRun, setUndoRun] = useState<UndoableRun | null>(null)
+  useEffect(() => setUndoRun(null), [year])
+  // Vom bezahlten Monat zu seinen Zahlungen (#1004): hervorgehoben in „Zahlungseingänge“, die erste bekommt den Fokus
+  const [shownPayments, setShownPayments] = useState<{ ids: string[], seq: number }>({ ids: [], seq: 0 })
+  useEffect(() => setShownPayments((s) => ({ ids: [], seq: s.seq })), [year])
+  useEffect(() => {
+    const first = shownPayments.ids[0]
+    if (first === undefined) return
+    const row = document.querySelector<HTMLElement>(`tr[data-payment="${CSS.escape(first)}"]`)
+    row?.scrollIntoView?.({ block: 'center' })
+    row?.focus()
+    // Nur kurz hervorgehoben, wie jeder Sprung (Durchsicht K3); der Fokus bleibt.
+    const t = setTimeout(() => setShownPayments((s) => (s.seq === shownPayments.seq ? { ids: [], seq: s.seq } : s)), JUMP_HIGHLIGHT_MS)
+    return () => clearTimeout(t)
+  }, [shownPayments])
   // Die Zahl der Monate vor der ersten erfassten Zahlung aus der letzten Vorschau (#888): Das Häkchen bleibt stehen,
   // solange die nächste lädt.
   const [paidLaterSeen, setPaidLaterSeen] = useState(0)
@@ -303,11 +321,13 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       return
     }
     let count = 0
+    let groupId: number | null = null
     try {
-      const done = await api<{ count: number }>(withProperty(`/api/rentledger/${year}/mark-paid`, propertyId), {
+      const done = await api<{ count: number, groupId?: number | null }>(withProperty(`/api/rentledger/${year}/mark-paid`, propertyId), {
         method: 'POST', body: JSON.stringify({ ...built.body, token: markPaidPlan.token }),
       })
       count = done.count
+      groupId = done.groupId ?? null
     } catch (e) {
       // 409: Der Stand hat sich seit der Vorschau geändert; die neue Vorschau steht dann da, angelegt ist nichts.
       if (e instanceof ApiError && e.status === 409 && e.data.plan) {
@@ -321,7 +341,9 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     }
     closeMarkPaid()
     await load()
-    toast(createdText(count))
+    // #1004: mit „Rückgängig …“ stehen bleiben, statt als Mitteilung zu verschwinden; ohne Gruppe (ältere Antwort) wie bisher
+    if (groupId !== null) setUndoRun({ groupId, text: createdText(count) })
+    else toast(createdText(count))
   }
 
   const tenancyName = (id: string) => {
@@ -369,6 +391,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         } />
       {error && <NoticeBox level="error" action={error} />}
       {/* #762: welcher Stand? Das Mietkonto führt das Ergebnis der abgeschlossenen Abrechnung, wie es abgeschlossen wurde */}
+      {undoRun && <div className="mb-6"><UndoRun run={undoRun} onClose={() => setUndoRun(null)} onUndone={async () => { setUndoRun(null); await load() }} /></div>}
       <div className="no-print mb-6"><ClosedStandNotesOfYear page="mietkonto" year={year} onNavigate={onNavigate ? () => onNavigate('abrechnung') : undefined} /></div>
 
       {/* Das Abrechnungsjahr wählt die Seitenleiste (#346 Schritt 8). Weicht der Zeitraum vom Kalenderjahr ab, ist
@@ -784,6 +807,17 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                         </button>
                       )
                     }
+                    // Bezahlt (#1004): führt zu den Zahlungen des Jahres, die ihn tilgen; eine aus dem Vorjahr steht nicht in der Liste
+                    const listed = cls === 'paid' ? (mo.paymentIds ?? []).filter((id) => yearPayments.some((p) => p.id === id)) : []
+                    if (listed.length > 0) {
+                      return (
+                        <button type="button" key={mo.month} className={`rent-month ${cls} cursor-pointer`} title={detail}
+                          onClick={() => setShownPayments((s) => ({ ids: listed, seq: s.seq + 1 }))}>
+                          {content}
+                          <span className="sr-only">{`: bezahlt${dueText ? `, ${dueText}` : ''}, zu den Zahlungen`}</span>
+                        </button>
+                      )
+                    }
                     return (
                       <div key={mo.month} className={`rent-month ${cls}`} title={detail}>
                         {content}
@@ -954,7 +988,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
             </thead>
             <tbody>
               {yearPayments.map((p) => (
-                <PaymentRow key={p.id} payment={p} tenancyName={tenancyName(p.tenancyId)} onSaved={load}
+                <PaymentRow key={p.id} payment={p} tenancyName={tenancyName(p.tenancyId)} onSaved={load} shown={shownPayments.ids.includes(p.id)}
                   settlementLabel={p.designatedSettlement ? claims?.claims.find((c) => c.designation === p.designatedSettlement && c.tenancyId === p.tenancyId)?.label ?? null : null}
                   stale={claims?.staleDesignations.some((x) => x.paymentId === p.id) ?? false} onDelete={deletePayment} onEdit={(x, rowDraft, discardRowDraft) => { editErrors.clear(); setEdit({ payment: x, form: { ...paymentToForm(x), kind: rowDraft.kind, designatedMonth: rowDraft.month }, discardRowDraft }) }}
                   outside={ledger?.rows.some((r) => r.designatedOutside?.includes(p.id)) ?? false} />
@@ -973,8 +1007,10 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
 // und „Verwerfen“, wie die übrigen Auswahlfelder; nichts speichert beim Anklicken. Eine Umstellung der Art fragt vor dem
 // Speichern (kindChangeQuestion), denn sie verschiebt den Betrag zwischen den Monaten und „gesondert“. Gesendet wird nur,
 // was sich geändert hat (paymentChangeBody).
-function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, stale = false, onSaved, onDelete, onEdit }: {
+function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, stale = false, shown = false, onSaved, onDelete, onEdit }: {
   payment: PaymentListItem
+  // Hervorgehoben, weil ein bezahlter Monat zu ihr geführt hat (#1004)
+  shown?: boolean
   tenancyName: string
   // #763: die bestimmte Abrechnung einer Zahlung der Art „Abrechnung“, und ob es sie nicht mehr gibt (wieder geöffnet).
   settlementLabel?: string | null
@@ -1010,7 +1046,7 @@ function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, 
   return (
     // Mittig, weil die Auswahl „Art“ höher ist als eine Textzeile: oben ausgerichtet stand der Text über ihrer Mitte
     // (N6 aus #341)
-    <tr className="*:align-middle">
+    <tr className={`*:align-middle${shown ? ' focus-target' : ''}`} data-payment={p.id} tabIndex={-1}>
       <td data-label="Datum">{fmtDate(p.date)}</td>
       <td data-label="Mietverhältnis">{tenancyName}</td>
       <td data-label="Art">
