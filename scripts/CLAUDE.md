@@ -37,7 +37,7 @@ Jeder Server, den ein Skript für eine Prüfung startet, bekommt `NKA_DATA_DIR`,
   Umschalter und unter „Weitere Objekte“. Der Lauf dauert damit gut dreimal so lange (lokal 13 bis 16 Minuten je
   Engine, `timeout-minutes` in release.yml). Dazu gezielte Prüfungen je Objekt (`expect`, Befund
   „Erwartung“): Die geschätzte Ablesung ist auf der Seite Zähler ein Hinweis und kein Fehler, das Cockpit zeigt die
-  Zählerstände grün, Abrechnung und Cockpit nennen abgeschlossen bzw. versendet. Den Fehler aus 0.16.0 (Schätzung
+  Zählerstände grün, Abrechnung und Cockpit nennen abgeschlossen bzw. versendet. Eine Erwartung an einen Reiter steht unter `<seite>:<reiter>` (`stammdaten:wohnungen`) und wird geprüft, während er offen ist; nennt sie einen Reiter, den die Seite nicht hat, ist das ein Befund. Den Fehler aus 0.16.0 (Schätzung
   als roter Fehler, Zählerstände unvollständig) meldet der Lauf so als Fehlermeldung auf der Seite Zähler und als Erwartung auf
   Zähler und Cockpit (nachgeprüft mit zurückgesetztem Fix). Ein neuer Zustand mit eigener
   Darstellung gehört dorthin, nicht nach demo-stock.mjs: Bildschirmfotos und Druck in Safari bleiben, wie sie sind. Jede Seite wird

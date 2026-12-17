@@ -607,14 +607,24 @@ async function checkCombination(browser, base, combo, AxeBuilder, navLabels, pas
         const tabId = `${base}:${tab.key}`
         // Der offene Reiter ist mit der Seite gemessen; nur allein verlangt (`--pages einstellungen:briefe`) misst er
         // hier unter seiner Kennung, sonst zählte der Lauf ihn als geprüft, ohne ihn zu messen
-        if (tab.selected && wanted(base, pass?.id ?? null)) continue
+        const tabPageId = pass ? `${tabId}@${pass.id}` : tabId
+        if (tab.selected && wanted(base, pass?.id ?? null)) {
+          // Erwartungen eines Objekts an einen Reiter stehen unter „<seite>:<reiter>“ (#991)
+          for (const text of await unmetExpectations(page, pass?.expect[tabId] ?? [])) add(tabPageId, 'Erwartung', text)
+          continue
+        }
         if (!wanted(base, pass?.id ?? null) && !wanted(tabId, pass?.id ?? null)) continue
         if (!tab.selected) {
           await page.locator(`main [role="tab"][id$="-tab-${tab.key}"]`).click()
           await settle(page)
         }
         await page.evaluate(() => /** @type {any} */ (globalThis).scrollTo(0, 0))
-        await measure(pass ? `${tabId}@${pass.id}` : tabId)
+        await measure(tabPageId)
+        for (const text of await unmetExpectations(page, pass?.expect[tabId] ?? [])) add(tabPageId, 'Erwartung', text)
+      }
+      // Eine Erwartung an einen Reiter, den die Seite nicht hat, prüfte sonst still nichts
+      for (const key of Object.keys(pass?.expect ?? {})) {
+        if (key.startsWith(`${base}:`) && !tabs.some((t) => `${base}:${t.key}` === key)) add(id, 'Erwartung', `Erwartung an „${key}“, aber die Seite hat diesen Reiter nicht.`)
       }
       if (before && tabs.length > 1) {
         await page.locator(`main [role="tab"][id$="-tab-${before.key}"]`).click()
@@ -647,7 +657,8 @@ async function checkCombination(browser, base, combo, AxeBuilder, navLabels, pas
       await go(page, view, 'Hilfe & Begriffe')
       await page.getByRole('button', { name: /^Garage oder Stellplatz/ }).first().click()
       await page.getByRole('heading', { name: /^Garage oder Stellplatz/, level: 1 }).waitFor({ timeout: 5000 })
-      await page.getByRole('button', { name: 'Zu Kosten →' }).first().click()
+      // Seit #991 nennt der Knopf auch den Reiter („Zu Kosten · Positionen →“, `guideStepLabel`)
+      await page.getByRole('button', { name: 'Zu Kosten · Positionen →' }).first().click()
       const bar = page.getByRole('region', { name: 'Laufende Anleitung' })
       await bar.waitFor({ timeout: 5000 })
       await settle(page)

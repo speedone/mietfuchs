@@ -796,6 +796,22 @@
   }
 }
 
+/* „Löschen …“ an einer Belegkarte (#991, vorher ein 🗑 ohne Wort): Am Handy rückt der Knopf in eine eigene Zeile
+   rechts, sonst nähme er den Auswahlfeldern (Objekt, Position) die Breite, und ihr Eintrag wäre abgeschnitten. */
+@layer components {
+  @media (max-width: 639px) {
+    li:has(> .receipt-delete) {
+      flex-wrap: wrap;
+    }
+    li > :has(+ .receipt-delete) {
+      flex-basis: 10rem;
+    }
+    .receipt-delete {
+      margin-inline-start: auto;
+    }
+  }
+}
+
 /* Seitenleiste (#991, Schritt 5): Einstellungen und Hilfe stehen abgesetzt am Fuß, direkt über dem Fuß mit Design und
    Beenden (`nav-foot-follow` am Fuß, App.tsx); die Liniensymbole (NavIcon.tsx) schrumpfen nicht; die Zahl am Eingang
    steht rechts, in den Farben des aktiven Eintrags (deren Kontrast S6 rechnet). Nur eigene Klassen: Ein Selektor mit einer

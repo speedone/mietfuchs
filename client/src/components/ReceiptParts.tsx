@@ -129,7 +129,7 @@ export function ReceiptItem({ card, renderThumb, jumped, place, hint, onDelete, 
         {hint && <div className="receipt-hint">⚠ {hint}</div>}
       </div>
       {onDelete && (
-        <button className="btn small ghost danger-ghost" aria-label={`Beleg ${receiptName(upload)} löschen`} onClick={onDelete}>Löschen …</button>
+        <button className="btn small ghost danger-ghost receipt-delete" aria-label={`Beleg ${receiptName(upload)} löschen`} onClick={onDelete}>Löschen …</button>
       )}
     </li>
   )
