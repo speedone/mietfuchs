@@ -10,6 +10,8 @@ import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import KostenReiter from './KostenReiter'
+import { calendarPeriod, calendarYearPeriod, settlementPeriod } from '../../../shared/period.ts'
+import type { CostItem, Settlement } from '../types'
 
 vi.setConfig({ testTimeout: 20000 })
 const SLOW = { timeout: 5000 }
@@ -104,4 +106,30 @@ test('Sprung aus dem Vergleich in eine neue Position: nach dem Schließen steht 
   const dialog = await screen.findByRole('dialog', { name: /Kostenposition/ }, SLOW)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
   await waitFor(() => expect(document.activeElement?.textContent).toBe('+ Kostenposition anlegen'), SLOW)
+})
+
+test('ein Sprung „carryOver“ öffnet die Positionen', async () => {
+  sessionStorage.setItem(KEY, 'vergleich')
+  page({ kind: 'carryOver', category: 'Müllabfuhr' })
+  await waitFor(() => expect(selected()).toBe('Positionen'), SLOW)
+})
+
+test('„Aus … übernehmen …“ im Vergleich wechselt in die Positionen und setzt den Fokus auf den Betrag der Kostenart', async () => {
+  const year = new Date().getFullYear() - 1
+  const items: CostItem[] = [{ id: 's1', propertyId: 'objekt-1', period: calendarPeriod(year - 1), category: 'Schornsteinfeger', description: 'Kamin', amountCents: 9000, key: 'area' },
+    { id: 'g2', propertyId: 'objekt-1', period: calendarPeriod(year), category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 60000, key: 'area' }]
+  vi.stubGlobal('fetch', async (url: string) => {
+    const path = url.split('?')[0] ?? url
+    const settlement: Settlement = { year, daysInYear: 365, period: settlementPeriod(calendarYearPeriod(year)), deadline: `${year + 1}-12-31`, statements: [], landlord: { rows: [], totalCents: 0 }, selfUsedShareCents: 0, totalCostsCents: 0, warnings: [], notices: [], closed: null }
+    const body = path === '/api/properties' ? [{ id: 'objekt-1', name: 'Lindenweg 12', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }]
+      : path === '/api/costItems' ? items : path.startsWith('/api/settlement') ? settlement
+      : path === '/api/costs-by-unit' ? { year, totalCents: 0, rows: [] } : []
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+  sessionStorage.setItem(KEY, 'vergleich')
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: `Aus ${year - 1} übernehmen …: Schornsteinfeger` }, SLOW))
+  await waitFor(() => expect(selected()).toBe('Positionen'), SLOW)
+  const amount = await screen.findByLabelText(`Betrag ${year} für Kamin`, undefined, SLOW)
+  await waitFor(() => expect(document.activeElement).toBe(amount), SLOW)
 })

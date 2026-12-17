@@ -430,7 +430,7 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
       {remote && <RemoteCard bridge={remote} />}
 
       {/* Die Anmeldung (#528): nur, wenn Mietfuchs im Netz erreichbar ist, ein Passwort hat oder im Übergang steht */}
-      <AccessCard jump={jumpAt('access')} />
+      <AccessCard jump={jumpAt('access')} alone={!network && !remote} />
       </TabPanel>
 
       <TabPanel idPrefix="einstellungen" id="ueber" value={tab}>

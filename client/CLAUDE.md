@@ -72,7 +72,9 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   KI-Belegauswertung, Daten & Sicherung (mit den Rechtswerten), Verlauf, Zugang & Geräte, Über Mietfuchs; gemerkt je
   Sitzung (`mietfuchs.einstellungen.reiter`), Panels erst beim Öffnen eingehängt. Ein Sprung auf eine Karte (`section`)
   setzt erst den Reiter (`tabOfSection`), hervorgehoben wird, wenn er offen ist (`ready` von `useSectionJump`). Die
-  Kontextzeile nennt das Objekt nur im Reiter „Verlauf“. Die vier Vorlagen stehen als Karte „Vorlagen für Schreiben“
+  Kontextzeile nennt das Objekt nur im Reiter „Verlauf“. Im Reiter „Zugang & Geräte“ steht, solange Mietfuchs nur auf
+  diesem Rechner ohne Passwort läuft (nicht im Fenster, ohne Heimnetz- und Verbindungskarte), die Karte „Weitere Geräte“
+  (`SecondDeviceCard`, #1004) mit dem Link `SECOND_DEVICE_URL` (shared/support.ts, Anker geprüft in issue-templates.test.ts). Die vier Vorlagen stehen als Karte „Vorlagen für Schreiben“
   mit je einer Zeile ([TemplateRow.tsx](src/components/TemplateRow.tsx): Name, Stand, „Bearbeiten“ mit dem Namen für
   Vorleser); was eine Vorlage ist, sagt ihr Fenster. Seitentests wählen den Reiter vorher über sessionStorage.
 - **Stammdaten in Reitern** (#991, Schritt 3, [stammdatenTabs.ts](src/stammdatenTabs.ts)): Objekt (Karte, Weitere
@@ -239,7 +241,8 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   kein Ziehen von Dokumenten zwischen Ordnern, dafür „Verschieben nach …“; Dateien lassen sich auf jeden Platz ziehen, der
   Ablage annimmt), darüber Suche und Ansicht (Ordner, Nach Jahr, Nach Art, Nach Kostenart). Rechts Pfadzeile, „Als ZIP“
   (`zipHref`), „+ Unterordner anlegen“ im Kartenkopf, „+ Notiz anlegen“, „+ Dokument anlegen“ (DocumentDrawer mit `place`
-  und `files`: Rumpf aus `documentPlaceBody`, ein eigener Ordner mit `folderId`), die Liste `stacked` mit Nummer, Schloss
+  und `files`: Rumpf aus `documentPlaceBody`, ein eigener Ordner mit `folderId`; ohne gewählten Ordner mit `places` aus
+  `documentPlaces` und dem Pflichtfeld „Ablage in“, #1004), die Liste `stacked` mit Nummer, Schloss
   statt „Löschen“ und „Verschieben nach …“ (409 `subjectChange` fragt, dann `?confirm=1`). Ansicht, Auswahl, Aufgeklapptes,
   Suche und Sortierung je Sitzung (`mietfuchs.unterlagen`). Der Baum setzt `aria-level`, `aria-posinset` und
   `aria-setsize` (aus `treeRows`); unterhalb von `md` springt die Seite nach der Wahl zum Inhalt, dessen Titel den Fokus
@@ -845,6 +848,12 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   (`useSectionJump`, `.focus-target`) und setzt den Fokus auf ihr `data-jump-focus` oder ihre Überschrift, `property`
   öffnet „Objekt bearbeiten“ mit dem Teil. Genau ein betroffener Eintrag öffnet sich selbst; ohne eindeutige Stelle
   (Eingang, Vergleich zum Vorjahr, „Zur Abrechnung“) bleibt es bei der Seite.
+  `carryOver` (#1004) öffnet auf der Seite Kosten „Aus {Vorjahr} übernehmen“ (eine offene Liste bleibt) und setzt den Fokus
+  auf das Betragsfeld der Kostenart (`data-carry-category`, ohne Betragsfeld auf „Im Formular öffnen“); der Vergleich
+  zum Vorjahr setzt es über `onCarryOver` in KostenReiter.tsx (Knopf je Kostenart nur im Vorjahr, nicht abgeschlossen),
+  die Zeile „Plausibilität zum Vorjahr“ des Cockpits mit der ersten fehlenden Kostenart. **Fokus nach einem Sprung**:
+  Wechselt `navigate` die Seite (nicht aus der Navigation), setzt App.tsx den Fokus auf `main h1`, sofern kein Ziel ihn
+  genommen hat (`focusPageTitleIfLost`).
   Ein Eintrag ohne Formular, aber mit einem Bereich auf seiner Seite, wird hervorgehoben wie eine Karte
   (`useSubjectJump`, Kennung `data-jump="Art:Kennung"`): `heatingCosts` hebt auf der Seite Heizkosten den Bereich der
   Anlage hervor (mehr als die Anlage nennt der Hinweis nicht), `heatingPlant` mit leerer Kennung

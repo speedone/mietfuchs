@@ -8,7 +8,7 @@ import { fmtDate } from './api'
 import { clipLabel } from './damageForm'
 import type { Checked, Problem } from './formProblems'
 
-export type DocumentField = 'kind' | 'file' | 'date' | 'title' | 'text' | 'retainUntil' | 'validUntil'
+export type DocumentField = 'kind' | 'file' | 'date' | 'title' | 'text' | 'retainUntil' | 'validUntil' | 'place'
 
 export type DocumentFormState = {
   // Leer beim Ablegen ohne passende Vorbelegung: Die Art ist dann zu wählen (Pflicht).

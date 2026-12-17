@@ -22,8 +22,9 @@ import Drawer from './Drawer'
 import { useFormError } from './ErrorSummary'
 import { useToast } from './feedback'
 import Field from './Field'
+import type { DocumentPlace } from '../unterlagenView'
 
-export default function DocumentDrawer({ propertyId, subjects: offered, subject: initialSubject, kind: presetKind = '', date: contextDate = null, doc, today = localToday(), onSaved, onClose, onToInbox, onStale, onPartlySaved, place, files: dropped, onDelete, deleteReason = null }: {
+export default function DocumentDrawer({ propertyId: givenPropertyId, subjects: offered, subject: initialSubject, kind: presetKind = '', date: contextDate = null, doc, today = localToday(), onSaved, onClose, onToInbox, onStale, onPartlySaved, place: givenPlace, places, files: dropped, onDelete, deleteReason = null }: {
   propertyId: string | null
   // Die Art beim Ablegen, die der Ort nahelegt (`documentKindFor`); leer heißt zu wählen. Ein Bild wird ohnehin Foto.
   kind?: DocumentKind | ''
@@ -50,11 +51,24 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
   // Ablegen in genau diesen Ordner (Seite Unterlagen, Entwurf 5.3): statt der Auswahl „Bezug“ der Pfad; `fields` sind
   // Bezug und gegebenenfalls `folderId` (unterlagenView.ts `documentPlaceBody`).
   place?: { label: string; fields: Record<string, string> }
+  // Ohne gewählten Ordner (Seite Unterlagen, #1004): die Plätze zur Wahl im Pflichtfeld „Ablage in“; der gewählte gilt
+  // wie `place`, sein Objekt statt `propertyId`.
+  places?: readonly DocumentPlace[]
   // Schon gewählte Dateien, etwa auf einen Ordner der Unterlagen gezogen
   files?: File[]
 }) {
   const [form, setForm] = useState(() => (doc ? formFromDocument(doc) : dropped && dropped.length > 0 ? withFiles(emptyDocumentForm(today, presetKind, contextDate), dropped, today) : emptyDocumentForm(today, presetKind, contextDate)))
   const [subject, setSubject] = useState(() => (doc ? subjectOf(doc) : initialSubject))
+  const [placeId, setPlaceId] = useState('')
+  const chosenPlace = places?.find((p) => p.id === placeId) ?? null
+  const place = givenPlace ?? chosenPlace ?? undefined
+  const propertyId = chosenPlace ? chosenPlace.propertyId : givenPropertyId
+  // Ohne Platz kein Ablegen: sonst landete das Dokument ohne Bezug beim Objekt der Seite
+  const placeMissing = (): boolean => {
+    if (!places || givenPlace || chosenPlace) return false
+    errors.report([{ field: 'place', short: 'fehlt', text: 'Bitte wählen Sie, wo das Dokument abgelegt wird.' }])
+    return true
+  }
   // Der Stand beim Öffnen; die Liste lädt nach dem Speichern neu, gesehen ist dieser.
   const seen = useRef(doc)
   const subjects = doc ? subjectsWith(offered, doc) : offered
@@ -104,6 +118,7 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
 
   async function submit() {
     if (doc) return update(doc)
+    if (placeMissing()) return
     if (note) {
       const result = documentFormBody(form, false)
       if ('problems' in result) {
@@ -155,7 +170,7 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
 
   return (
     <Drawer open title={`${note ? 'Notiz' : 'Dokument'} ${doc ? 'bearbeiten' : 'anlegen'}`} width={520} onClose={onClose}
-      value={{ form, subject, files: files.map((f) => f.name) }} busy={saving.busy} errors={errors}
+      value={{ form, subject, placeId, files: files.map((f) => f.name) }} busy={saving.busy} errors={errors}
       onSubmit={() => void saving.run(submit)}
       remove={doc && onDelete ? { reason: deleteReason, onRemove: () => void onDelete().catch((e: unknown) => errors.show(errorText(e))) } : undefined}
       actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{doc ? 'Speichern' : 'Anlegen'}</button>}>
@@ -192,7 +207,16 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
         <Field label="Datum" required {...errors.field('date')} hint={files.length > 1 && !form.dateTouched && !form.contextDate ? 'Steht im Namen einer Datei ein Datum, gilt es für diese Datei; sonst dieses.' : 'Das Datum des Dokuments, etwa der Tag der Unterschrift.'}>
           <input type="date" value={form.date} disabled={lock !== null} onChange={(e) => setForm({ ...form, date: e.target.value, dateTouched: true })} />
         </Field>
-        {place && !doc
+        {places && !givenPlace && !doc
+          ? (
+            <Field label="Ablage in" required {...errors.field('place')} hint="Ein Mietvertrag gehört zum Mietverhältnis, ein Protokoll zur Wohnung: Dort findet es die Akte.">
+              <select value={placeId} onChange={(e) => setPlaceId(e.target.value)}>
+                <option value="">Bitte wählen …</option>
+                {places.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+              </select>
+            </Field>
+          )
+          : place && !doc
           ? <p className="m-0"><span className="muted">Ablage in: </span>{place.label}</p>
           : (
             <Field label="Bezug">

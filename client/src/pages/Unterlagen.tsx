@@ -31,7 +31,7 @@ import { useOptionalProperty, withProperty } from '../property'
 import { useLoad } from '../useLoad'
 import { useSaving } from '../useSaving'
 import {
-  canHoldFolders, createdFolderId, refOrigin, inboxWaiting, inboxWaitingText, documentPlaceBody, entryKindLabel, folderContentCount, folderCreateBody, folderIdOf, kindsOf, moveTargets, nodePath, placeBody,
+  canHoldFolders, createdFolderId, refOrigin, inboxWaiting, inboxWaitingText, documentPlaceBody, documentPlaces, entryKindLabel, folderContentCount, folderCreateBody, folderIdOf, kindsOf, moveTargets, nodePath, placeBody,
   readUnterlagenState, searchArchive, searchTenancies, sortEntries, SORT_OPTIONS, VIEW_OPTIONS, viewEntries, writeUnterlagenState, yearsOf, zipHref,
   type Hit, type MoveTarget, type TenancyHit, type UnterlagenState,
 } from '../unterlagenView'
@@ -124,7 +124,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
   }, [reveal])
 
   // Fenster: Ablegen (mit Platz und gegebenenfalls gezogenen Dateien), Notiz, Bearbeiten, Ordner, Verschieben
-  const [adding, setAdding] = useState<{ node: ArchiveNode; note: boolean; files?: File[] } | null>(null)
+  const [adding, setAdding] = useState<{ node: ArchiveNode | null; note: boolean; files?: File[] } | null>(null)
   const [editing, setEditing] = useState<StoredDocument | null>(null)
   // Eine Notiz zum Lesen (#886), „Bearbeiten“ darin führt nach `editing`
   const [reading, setReading] = useState<StoredDocument | null>(null)
@@ -211,9 +211,10 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
       actions={input && input.properties.length > 0
         ? (
           <>
-            {folderShown && <button type="button" className="btn" onClick={() => setAdding({ node: folderShown, note: false })}>+ Dokument anlegen</button>}
+            {/* Auch ohne gewählten Ordner (#1004): Das Fenster fragt dann nach dem Platz */}
+            <button type="button" className="btn" onClick={() => setAdding({ node: folderShown, note: false })}>+ Dokument anlegen</button>
             {folderShown && <button type="button" className="btn secondary" onClick={() => setAdding({ node: folderShown, note: true })}>+ Notiz anlegen</button>}
-            <button type="button" className={folderShown ? 'btn secondary' : 'btn'} onClick={() => setNaming({ mode: 'create', node: null })}>+ Ordner anlegen</button>
+            <button type="button" className="btn secondary" onClick={() => setNaming({ mode: 'create', node: null })}>+ Ordner anlegen</button>
           </>
         )
         : undefined} />
@@ -289,8 +290,10 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
           )}
       </LoadGate>
       {adding && (
-        <DocumentDrawer propertyId={adding.node.anchor.propertyId} subjects={[]} subject="p" kind={adding.note ? 'notiz' : ''} files={adding.files}
-          place={{ label: nodePath(tree, adding.node.id).map((n) => n.label).join(' › '), fields: documentPlaceBody(adding.node).fields }}
+        <DocumentDrawer propertyId={adding.node?.anchor.propertyId ?? null} subjects={[]} subject="p" kind={adding.note ? 'notiz' : ''} files={adding.files}
+          {...(adding.node
+            ? { place: { label: nodePath(tree, adding.node.id).map((n) => n.label).join(' › '), fields: documentPlaceBody(adding.node).fields } }
+            : { places: documentPlaces(tree) })}
           onClose={() => setAdding(null)} onSaved={() => { setAdding(null); void reload() }} onPartlySaved={() => void reload()} onToInbox={onOpenInbox} />
       )}
       {reading && (

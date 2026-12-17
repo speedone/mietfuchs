@@ -23,7 +23,7 @@ import { calibrationDetail, heatingWithoutConsumption, incompleteDetail, overdue
 import { attentionDetail, attentionLevel, attentionLines, noticesOf } from './notices'
 import { missingAreaCheck, zeroAreaUnits } from './unitForm'
 import { addressCheckDetail, addressFindings, effectiveLandlord } from './landlord'
-import { CHECKS_TARGET, HINTS_TARGET, NEW_COST_ITEM_TARGET, SENT_AT_TARGET, TENANCIES_TARGET, senderFix, soleSubject, unitsTarget } from './jumpTargets'
+import { CHECKS_TARGET, HINTS_TARGET, SENT_AT_TARGET, TENANCIES_TARGET, senderFix, soleSubject, unitsTarget } from './jumpTargets'
 
 // Verbrauchsangaben des Servers (gleiche Form wie auf der Zähler-Seite)
 export type Consumption = MeterConsumption & { consumption: number }
@@ -296,9 +296,12 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
       ...(notable.missing.length > 0 ? [`In ${at.previousLabel} erfasst, jetzt noch nicht: ${andList(notable.missing)} - fehlt noch eine Rechnung? Fällt eine Kostenart weg, darf sie fehlen.`] : []),
       ...(notable.list.length > 0 ? [`Auffällige Abweichung: ${txt} - Beleg prüfen, Mieter ggf. erklären.`] : []),
     ]
-    list.push({ title: 'Plausibilität zum Vorjahr', level: 'gelb', tab: notable.missing.length > 0 ? 'kosten' : 'kosten:vergleich',
-      ...(notable.missing.length > 0 ? { focus: NEW_COST_ITEM_TARGET } : {}),
-      cta: notable.missing.length > 0 ? 'Kostenposition anlegen' : 'Vergleich ansehen', detail: settlement.closed ? `${parts.join(' ')} Die abgeschlossene Abrechnung bleibt, wie sie ist; ändern lässt sie sich nur mit „Wieder öffnen“.` : parts.join(' '),
+    // #1004: in die Liste „Aus {Vorjahr} übernehmen …“ mit dem Fokus auf der ersten fehlenden Kostenart; abgeschlossen
+    // nicht, wie der Knopf im Vergleich (Durchsicht, Befund 2), denn ändern lässt sich die Abrechnung nur nach „Wieder öffnen“
+    const carry = settlement.closed ? undefined : notable.missing[0]
+    list.push({ title: 'Plausibilität zum Vorjahr', level: 'gelb', tab: carry !== undefined ? 'kosten' : 'kosten:vergleich',
+      ...(carry !== undefined ? { focus: { kind: 'carryOver' as const, category: carry } } : {}),
+      cta: carry !== undefined ? `Aus ${at.previousLabel} übernehmen` : 'Vergleich ansehen', detail: settlement.closed ? `${parts.join(' ')} Die abgeschlossene Abrechnung bleibt, wie sie ist; ändern lässt sie sich nur mit „Wieder öffnen“.` : parts.join(' '),
       // #762: abgeschlossen nur eine Hilfe, sie macht den Zeitraum nicht unfertig
       ...(notable.list.length === 0 || settlement.closed ? { hint: true as const } : {}) })
   } else {
