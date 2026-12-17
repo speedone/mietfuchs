@@ -17,6 +17,8 @@ export const CHECKS_TARGET: JumpTarget = { kind: 'section', section: 'checks' }
 export const HINTS_TARGET: JumpTarget = { kind: 'section', section: 'hints' }
 // Der Versand einer abgeschlossenen Abrechnung: „Als versendet markieren“, mit gespeichertem Datum das Feld „versendet am“ (#337)
 export const SENT_AT_TARGET: JumpTarget = { kind: 'section', section: 'sentAt' }
+// Die Karte der offenen Posten im Mietkonto (Bedienwege #991)
+export const SETTLEMENT_CLAIMS_TARGET: JumpTarget = { kind: 'section', section: 'settlementClaims' }
 // Die Kopfangaben der Anlage V stehen am Objekt, unter „Für die Steuer (Anlage V)“
 export const TAX_HEADER_TARGET: JumpTarget = { kind: 'property', part: 'tax' }
 export const LANDLORD_SETTINGS_TARGET: JumpTarget = { kind: 'section', section: 'landlord' }

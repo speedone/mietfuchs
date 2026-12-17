@@ -796,6 +796,22 @@
   }
 }
 
+/* „Löschen …“ an einer Belegkarte (#991, vorher ein 🗑 ohne Wort): Am Handy rückt der Knopf in eine eigene Zeile
+   rechts, sonst nähme er den Auswahlfeldern (Objekt, Position) die Breite, und ihr Eintrag wäre abgeschnitten. */
+@layer components {
+  @media (max-width: 639px) {
+    li:has(> .receipt-delete) {
+      flex-wrap: wrap;
+    }
+    li > :has(+ .receipt-delete) {
+      flex-basis: 10rem;
+    }
+    .receipt-delete {
+      margin-inline-start: auto;
+    }
+  }
+}
+
 /* Seitenleiste (#991, Schritt 5): Einstellungen und Hilfe stehen abgesetzt am Fuß, direkt über dem Fuß mit Design und
    Beenden (`nav-foot-follow` am Fuß, App.tsx); die Liniensymbole (NavIcon.tsx) schrumpfen nicht; die Zahl am Eingang
    steht rechts, in den Farben des aktiven Eintrags (deren Kontrast S6 rechnet). Nur eigene Klassen: Ein Selektor mit einer
@@ -824,8 +840,53 @@
     text-align: center;
     box-sizing: border-box;
   }
+  /* Bereich „Mehr“ der Seite Abrechnung (MoreRow.tsx): Zeilen mit Trennlinie, Text links, Knöpfe rechtsbündig in einer
+     Spalte; schmal stehen die Knöpfe unter dem Text (#991, Rückmeldung nach Schritt 7). */
+  .more-panel {
+    display: grid;
+    border-top: 1px solid var(--line);
+    margin-top: var(--space-3);
+  }
+  .more-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2) var(--space-6);
+    padding-block: var(--space-3);
+  }
+  .more-row + .more-row {
+    border-top: 1px solid var(--line);
+  }
+  .more-row-text h3 {
+    margin: 0;
+    font-size: var(--text-base);
+    font-weight: var(--weight-strong);
+  }
+  .more-row-text p {
+    margin: var(--space-1) 0 0;
+  }
+  .more-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+  @media (max-width: 639px) {
+    .more-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .more-row-actions {
+      justify-content: flex-start;
+    }
+  }
+
   /* Rollt eine Reiterleiste (am Handy), läuft sie dort aus, wo noch Reiter folgen (Bedienprüfung #991; Tabs.tsx setzt
      `data-more`). Eine Maske statt einer Fläche: Sie nimmt nur die Deckkraft (`--text` ist deckend) und gilt hell wie dunkel. */
+  /* Die Linie unter den Reitern als Schatten nach innen: Ein Rand an der Leiste und `-mb-px` am Reiter ließen die seitlich
+     rollende Leiste auch senkrecht rollen, mit Pfeilen daneben (S40). Der Strich des gewählten Reiters liegt darüber. */
+  .tab-list {
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
   .tab-list[data-more="end"] {
     mask-image: linear-gradient(to right, var(--text) calc(100% - var(--space-8)), transparent);
   }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Von Hand erfassen aus dem Beleg (#490 PR 3, #487 Teil 2): Die Seite Kosten öffnet „Neue Kostenposition“ mit dem Beleg
+// Von Hand erfassen aus dem Beleg (#490 PR 3, #487 Teil 2): Die Seite Kosten öffnet „Kostenposition anlegen“ mit dem Beleg
 // oben als Vorschau, der Kostenart aus seinem Namen (ohne Treffer leer, und die Auswahl zeigt das), dem Rechnungsdatum
 // aus der Textschicht als gelbem Vorschlag und den Angaben des Vorjahres über den Rechnungssteller, nie dem Betrag.
 // Angezeigt muss sein, was gespeichert wird.
@@ -92,7 +92,7 @@ function renderPage(start: ReceiptStart, opts: { text?: string; onOpenInbox?: ()
   )
   return { ...view, onDone, readText }
 }
-const drawer = () => screen.findByRole('dialog', { name: 'Neue Kostenposition' })
+const drawer = () => screen.findByRole('dialog', { name: 'Kostenposition anlegen' })
 const select = (label: RegExp) => screen.getByLabelText(label) as HTMLSelectElement
 
 test('aus dem Beleg: Vorschau oben, Kostenart aus dem Namen, Beleg angehängt; „Anlegen“ bucht ihn', async () => {
@@ -126,6 +126,25 @@ test('aus dem Beleg: Vorschau oben, Kostenart aus dem Namen, Beleg angehängt; �
   expect(back.closest('[role="status"]')?.textContent).toContain('„Müllabfuhr“ ist angelegt, der Beleg „Müllabfuhr_2025.pdf“ hängt daran.')
   fireEvent.click(back)
   expect(onOpenInbox).toHaveBeenCalled()
+})
+
+// Bedienwege (#991): Nach „Abbrechen“ sagte die Seite nichts, der Fokus ging verloren, der Weg zurück stand nur unten in
+// der Karte mit der Summe.
+test('aus dem Beleg abgebrochen: eine Zeile sagt, dass der Beleg im Eingang bleibt, der Fokus auf „Zum Eingang“', async () => {
+  const u = upload('7_Müllabfuhr_2025.pdf')
+  uploads = [u]
+  const onOpenInbox = vi.fn()
+  renderPage(u, { onOpenInbox })
+  const box = await drawer()
+  fireEvent.click(within(box).getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  const note = await screen.findByText('Nicht angelegt. Der Beleg „Müllabfuhr_2025.pdf“ steht weiter im Eingang unter „Ohne Position“.')
+  const back = within(note.closest('[role="status"]') as HTMLElement).getByRole('button', { name: 'Zum Eingang' })
+  await waitFor(() => expect(document.activeElement).toBe(back))
+  fireEvent.click(back)
+  expect(onOpenInbox).toHaveBeenCalled()
+  // Kein zweiter „Zum Eingang“ in der Karte darunter
+  expect(screen.getAllByRole('button', { name: 'Zum Eingang' })).toHaveLength(1)
 })
 
 test('ohne Kostenart im Namen: die Auswahl zeigt „Bitte wählen“, „Anlegen“ meldet sie am Feld', async () => {
@@ -292,7 +311,7 @@ test('S3: eine bestehende Position bearbeiten: kein Vorschlag, kein Datum an den
       <Kosten units={UNITS} settings={null} renderThumb={() => Promise.resolve('')} readReceiptText={readText} />
     </UIProvider></PropertyProvider></PeriodProvider>,
   )
-  fireEvent.click(await screen.findByRole('button', { name: 'Kostenposition bearbeiten' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Kostenposition bearbeiten/ }))
   const box = await screen.findByRole('dialog', { name: 'Kostenposition bearbeiten' })
   fireEvent.change(within(box).getByLabelText(/^Betrag/), { target: { value: '120,00' } })
   await new Promise((r) => setTimeout(r, 50))
@@ -314,7 +333,7 @@ test('S4: gelöschter Beleg: der Satz des Servers im offenen Formular', async ()
   fireEvent.change(within(box).getByLabelText(/^Betrag/), { target: { value: '10,00' } })
   fireEvent.click(within(box).getByRole('button', { name: /^Anlegen$/ }))
   expect(await within(box).findByText(/gibt es nicht \(mehr\)/)).toBeTruthy()
-  expect(screen.getByRole('dialog', { name: 'Neue Kostenposition' })).toBe(box)
+  expect(screen.getByRole('dialog', { name: 'Kostenposition anlegen' })).toBe(box)
   // keine Bestätigung des Anlegens (den Verweis auf den Eingang hat die Seite immer, #765)
   expect(document.querySelector('div.ok')).toBeNull()
 })
@@ -360,7 +379,7 @@ test('K2: Positionen nicht ladbar: eine Meldung statt eines Formulars, der Sprun
   const { onDone } = renderPage(u)
   expect(await screen.findByText(/Das Formular zum Beleg „Müllabfuhr.pdf“ ließ sich nicht öffnen/)).toBeTruthy()
   expect(onDone).toHaveBeenCalledTimes(1)
-  expect(screen.queryByRole('dialog', { name: 'Neue Kostenposition' })).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'Kostenposition anlegen' })).toBeNull()
 })
 
 // K5: Der Hinweis auf das Vorjahr erscheint in einem Live-Bereich, der schon vorher da ist (sonst sagt ihn kein Vorleser an).

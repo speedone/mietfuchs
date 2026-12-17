@@ -294,8 +294,8 @@ export function createAccess(options: AccessOptions) {
     if ('ignored' in envPassword && envPassword.ignored) notes.push(`${envPassword.ignored} wird neben ${source} nicht beachtet.`)
     const skip = (reason: string): void => void startLines.push(...notes, `${source} wird nicht übernommen: ${reason}`)
     if (setting === 'off') return skip('Die Anmeldung ist über NKA_AUTH=off abgeschaltet.')
-    if (state.mode === 'password') return skip(`Für Mietfuchs ist schon ein Passwort festgelegt. Ändern lässt es sich unter Einstellungen → Anmeldung; die Angabe ${source} können Sie entfernen.`)
-    if (state.mode === 'off') return skip('Die Anmeldung ist in der Oberfläche ausgeschaltet. Einschalten lässt sie sich unter Einstellungen → Anmeldung mit dem Einrichtungscode.')
+    if (state.mode === 'password') return skip(`Für Mietfuchs ist schon ein Passwort festgelegt. Ändern lässt es sich unter Einstellungen → Zugang & Geräte → Anmeldung; die Angabe ${source} können Sie entfernen.`)
+    if (state.mode === 'off') return skip('Die Anmeldung ist in der Oberfläche ausgeschaltet. Einschalten lässt sie sich unter Einstellungen → Zugang & Geräte → Anmeldung mit dem Einrichtungscode.')
     const password = 'problem' in envPassword ? null : envPassword.password
     const problem = 'problem' in envPassword ? envPassword.problem : passwordProblem(password)
     if (problem !== null || password === null) {
@@ -331,7 +331,7 @@ export function createAccess(options: AccessOptions) {
     startLines.length = 0
     startLines.push(
       ...notes,
-      `${wasReset ? `Das Passwort ist zurückgesetzt (Datei passwort-zuruecksetzen) und aus ${source} neu festgelegt.` : `Das Passwort für Mietfuchs ist aus ${source} festgelegt.`} Die Angabe gilt nur, solange kein Passwort festgelegt ist; ändern lässt es sich unter Einstellungen → Anmeldung.`,
+      `${wasReset ? `Das Passwort ist zurückgesetzt (Datei passwort-zuruecksetzen) und aus ${source} neu festgelegt.` : `Das Passwort für Mietfuchs ist aus ${source} festgelegt.`} Die Angabe gilt nur, solange kein Passwort festgelegt ist; ändern lässt es sich unter Einstellungen → Zugang & Geräte → Anmeldung.`,
     )
   }
 
@@ -763,7 +763,7 @@ export function createAccess(options: AccessOptions) {
         })
       }
       if (setting === 'off' || state.mode !== 'password') return noPassword(res)
-      const full = (): void => void res.status(409).json({ error: `Es sind schon ${MAX_DEVICES} Programmfenster gekoppelt. Entfernen Sie zuerst eines in den Einstellungen unter „Anmeldung“.` })
+      const full = (): void => void res.status(409).json({ error: `Es sind schon ${MAX_DEVICES} Programmfenster gekoppelt. Löschen Sie zuerst eines in den Einstellungen unter „Programmfenster koppeln“ mit „Löschen …“.` })
       if (devices.length >= MAX_DEVICES) return full()
       const { name, proof } = bodyOf(req)
       // Der Code, der gestimmt hat, für die Bestätigung unten (er wird beim Treffer verbraucht)
@@ -820,11 +820,11 @@ export function createAccess(options: AccessOptions) {
       try {
         save(fileOf('password', state.hash ?? undefined, devices.filter((d) => d.id !== id)))
       } catch (err) {
-        logError(`Das Programmfenster ließ sich nicht entfernen: ${(err as Error).message}`)
-        return res.status(500).json({ error: `Das Programmfenster ließ sich nicht entfernen (${ACCESS_FILE} im Datenordner).` })
+        logError(`Das Programmfenster ließ sich nicht löschen: ${(err as Error).message}`)
+        return res.status(500).json({ error: `Das Programmfenster ließ sich nicht löschen (${ACCESS_FILE} im Datenordner).` })
       }
       seenAt.delete(id)
-      log(`Das Programmfenster „${removed.name}“ ist entfernt.`)
+      log(`Das Programmfenster „${removed.name}“ ist gelöscht.`)
       res.json({ ok: true })
     })
   }

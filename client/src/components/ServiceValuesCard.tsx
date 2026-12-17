@@ -58,7 +58,7 @@ export default function ServiceValuesCard({ plantId, period, from, to, closed, u
     <Card title={<>Werte des <Term id="serviceReading">Ablesedienstes</Term></>} level={3}>
       <ErrorSummary errors={errors} />
       {SERVICE_VALUES_HINTS.map((h) => <p className="muted" key={h}>{h}</p>)}
-      {remoteUnknown && <p className="muted">Ob die Geräte aus der Ferne ablesbar sind, tragen Sie in den Stammdaten bei der Heizanlage unter „Ändern“ ein; Mietfuchs kennt die Geräte des Ablesedienstes nicht und braucht die Angabe für die Kürzung nach § 12 Abs. 1 Satz 2 HeizkostenV.</p>}
+      {remoteUnknown && <p className="muted">Ob die Geräte aus der Ferne ablesbar sind, tragen Sie in den Stammdaten bei der Heizanlage mit „✎ Bearbeiten“ ein; Mietfuchs kennt die Geräte des Ablesedienstes nicht und braucht die Angabe für die Kürzung nach § 12 Abs. 1 Satz 2 HeizkostenV.</p>}
       {rows.map((r, i) => (
         <div className="row" key={i}>
           <label className="field">
@@ -78,13 +78,13 @@ export default function ServiceValuesCard({ plantId, period, from, to, closed, u
             </select>
           </label>
           <label className="field">Warmwasser in m³ (falls genannt)<input inputMode="decimal" className="input-num" value={r.water} disabled={closed} onChange={(e) => set(i, { water: e.target.value })} /></label>
-          {!closed && <button type="button" className="btn ghost" onClick={() => setRows(rows.filter((_, k) => k !== i))}>Zeile entfernen</button>}
+          {!closed && <button type="button" className="icon-btn danger" aria-label="Zeile entfernen" onClick={() => setRows(rows.filter((_, k) => k !== i))}>🗑</button>}
         </div>
       ))}
       {!closed && (
         <div className="row">
-          <button type="button" className="btn ghost" onClick={() => setRows([...rows, emptyServiceRow(from, to, rows[rows.length - 1]?.heatUnit ?? 'units')])}>+ weitere Zeile</button>
-          <button className="btn" onClick={() => void save()}>Werte speichern</button>
+          <button type="button" className="btn small secondary field-add" onClick={() => setRows([...rows, emptyServiceRow(from, to, rows[rows.length - 1]?.heatUnit ?? 'units')])}>+ weitere Zeile</button>
+          <button className="btn" onClick={() => void save()}>Speichern<span className="sr-only">{': Werte'}</span></button>
         </div>
       )}
     </Card>

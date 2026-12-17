@@ -38,7 +38,7 @@ Im Programm für Windows und macOS öffnet das Menü *Mietfuchs → Datenordner 
 
 **Nicht im Backup über die Oberfläche** stehen:
 
-- die API-Schlüssel externer KI-Dienste (`secrets.json`); nach dem Wiederherstellen auf einem anderen
+- die API-Schlüssel externer KI-Dienste (`secrets.json`); nach dem Einspielen auf einem anderen
   Rechner trägst du sie dort neu ein,
 - die Abo-Adresse des Kalenders (nur ihr Hash, ebenfalls in `secrets.json`); auf einem anderen Rechner
   schaltest du das Abo in den Einstellungen neu ein und trägst die neue Adresse im Kalenderprogramm ein.
@@ -61,20 +61,20 @@ Im Programm für Windows und macOS öffnet das Menü *Mietfuchs → Datenordner 
 Lässt sich im Datenordner gerade nicht schreiben (Rechte geändert, Datenträger nur lesbar), entsteht das
 Backup über die Oberfläche trotzdem; den Zeitpunkt merkt sich Mietfuchs dann nur, bis es beendet wird.
 
-Eingelesene Kontoauszüge (Mietkonto, Reiter „Kontoauszug einlesen“) stehen in der Datenbank und kommen mit ins Backup:
+Eingelesene Kontoauszüge (Mietkonto, Reiter „Kontoauszug“) stehen in der Datenbank und kommen mit ins Backup:
 Konten, Importe, Tagessummen, die Umsätze der Vermietung, die Zuordnungen und gemerkte Zahler. Die Datei
 der Bank selbst speichert Mietfuchs nicht; bewahre sie selbst auf.
 
 Das Passwort der Anmeldung steht nur als Hash in `zugang.json` im Datenordner, daneben, solange kein
 Passwort festgelegt ist, `einrichtungscode.txt`. Beides geht **nicht** ins Backup über die Oberfläche,
 nicht in die automatischen Vorversionen und nicht in den Umzug ins Programmfenster: Ein Backup in einer
-Cloud oder auf einem USB-Stick soll niemanden zum Raten einladen. Nach dem Wiederherstellen auf einem
+Cloud oder auf einem USB-Stick soll niemanden zum Raten einladen. Nach dem Einspielen auf einem
 anderen Rechner gilt dessen Anmeldung; auf demselben Rechner bleibt dein Passwort. Kopierst du den
 ganzen Ordner von Hand, kommt `zugang.json` mit.
 
 Ebenso draußen bleibt der Ordner `tls/` mit dem Zertifikat, über das Mietfuchs seit Version 0.17 auch
 HTTPS spricht (für ein [gekoppeltes Programmfenster](installation.md#programmfenster-mit-mietfuchs-im-heimnetz-verbinden)):
-nicht im Backup, nicht in den Vorversionen, nicht im Umzug. Nach dem Wiederherstellen auf einem
+nicht im Backup, nicht in den Vorversionen, nicht im Umzug. Nach dem Einspielen auf einem
 anderen Rechner legt Mietfuchs ein neues Zertifikat an; ein gekoppeltes Fenster meldet dann ein
 anderes Zertifikat als beim Koppeln, und du koppelst es mit einem neuen Code neu. Mit dem ganzen
 Ordner von Hand kommt auch `tls/` mit.
@@ -92,17 +92,17 @@ deine Daten beim ersten Start von selbst in
 Rückweg liegen, daneben ein Protokoll. **Sie ist der Stand zum Zeitpunkt des Umzugs und kein
 mitlaufendes Abbild**: Was du danach erfasst, steht nur noch in der Datenbank. Der Weg zurück ist
 also deine Sicherung, nicht diese Datei. An den beiden Wegen zum Backup (oben) ändert der Umzug
-nichts: Das Backup über die Oberfläche nimmt die Datenbank mit, und beim Wiederherstellen kommt sie
+nichts: Das Backup über die Oberfläche nimmt die Datenbank mit, und beim Einspielen kommt sie
 mit zurück; wer den ganzen Datenordner kopiert, kopiert sie ebenfalls mit.
 
 **Vor jedem Update der Datenbank legt Mietfuchs selbst eine Sicherung an**
 (`mietfuchs.sqlite.vor-…` im Datenordner) und sagt es nach dem Start in der Oberfläche. Wie du
 damit zur vorigen Version zurückkommst, steht in [MIGRATION.md](../MIGRATION.md#zurück-zu-einer-älteren-version).
 
-**Wiederherstellen erwartet das Backup-Archiv**, also die ZIP-Datei, und keine einzelne Datei.
-Alte Archive ohne Datenbank gehen weiterhin: Mietfuchs baut sie dann aus den wiederhergestellten
-Daten neu auf. Wer nur noch eine lose `db.json` von früher hat, packt sie in ein ZIP und stellt
-dieses wieder her. Warum das der verlässlichere Weg ist als das Hineinlegen in den Datenordner,
+**Einspielen erwartet das Backup-Archiv**, also die ZIP-Datei, und keine einzelne Datei.
+Alte Archive ohne Datenbank gehen weiterhin: Mietfuchs baut sie dann aus den eingespielten
+Daten neu auf. Wer nur noch eine lose `db.json` von früher hat, packt sie in ein ZIP und spielt
+dieses ein. Warum das der verlässlichere Weg ist als das Hineinlegen in den Datenordner,
 und wo dieser Ordner liegt, steht in [MIGRATION.md](../MIGRATION.md).
 
 **Ausgestellte Rechnungen bleiben.** Die Rechnungen, die Mietfuchs zur Umsatzsteuer ausgestellt hat, kommen mit ins
@@ -128,7 +128,7 @@ In allen CSV-Dateien gilt: UTF-8 mit Byte-Order-Mark, Semikolon als Trennzeichen
 Beträge in Euro mit Komma und ohne Tausenderpunkt, die Kopfzeile ist Zeile 1. Ein Textfeld, das eine
 Tabellenkalkulation als Formel läse (Beginn mit `=`, `+`, `-` oder `@`), beginnt mit einem Apostroph.
 
-### Abrechnung als JSON (Seite Abrechnung, „Als JSON exportieren“)
+### Abrechnung als JSON (Seite Abrechnung, „Mehr“, „Als JSON exportieren“)
 
 Die Datei nennt ihre Form selbst: `"format": "mietfuchs-abrechnung"` und `"version": 2`; `format`
 bleibt immer gleich. Beträge sind Cent als ganze Zahlen, Datumsangaben `JJJJ-MM-TT`. Für die Form gilt:
@@ -171,7 +171,7 @@ Ein vollständiges Beispiel der Fassung 2 liegt im Quellcode:
 Feld für Feld damit und unterscheidet, ob ein Feld fehlt oder seine Art geändert hat (neue Fassung),
 ob eines dazugekommen ist (erlaubt) oder ob sich nur eine Zahl geändert hat.
 
-### Abrechnung als CSV (Seite Abrechnung, „Als CSV exportieren“)
+### Abrechnung als CSV (Seite Abrechnung, „Mehr“, „Als CSV exportieren“)
 
 Eine Zeile je Position und Mieter, danach je Mieter die Summen. Die Spalten:
 
@@ -186,10 +186,10 @@ etwa `Umsatzsteuer 19 %`), `steuerfrei nach § 4 Nr. 12 UStG` (nur mit steuerfre
 `Geleistete Vorauszahlungen` die Zeilen `Vorauszahlungen netto` und `Umsatzsteuer auf Vorauszahlungen`. Hinweise (Entwurf, Verweis auf das JSON bei
 Heizungsangaben) stehen am Ende nach einer Leerzeile.
 
-### Ergebnis je Mieter als CSV (Seite Abrechnung, „Mehr“, „Ergebnis je Mieter ansehen“, „Als CSV exportieren“)
+### Ergebnis je Mieter als CSV (Seite Abrechnung, Karte „Abrechnungen je Mieter“, „Ergebnis je Mieter ansehen“, „Als CSV exportieren“)
 
-Die Übersicht aller Mieter nach der Abrechnung, für ein Objekt oder (ab zwei Objekten) für alle Objekte eines
-Abrechnungsjahres, als flache Tabelle zum Filtern und Summieren: **eine Zeile je Mietverhältnis und Abrechnung**, ohne
+Die Übersicht aller Mieter nach der Abrechnung, für ein Objekt oder (ab zwei Objekten, unter „Mehr“ mit „Ergebnis aller
+Objekte ansehen“) für alle Objekte eines Abrechnungsjahres, als flache Tabelle zum Filtern und Summieren: **eine Zeile je Mietverhältnis und Abrechnung**, ohne
 Summenzeilen (die Summen stehen im Fenster und im Druck). Die Spalten:
 
 `Objekt;Objekt-Kennung;Mietverhältnis-Kennung;Mieter;Wohnung;Abrechnung;Abrechnungszeitraum;Zeitraum von;Zeitraum bis;Stand;abgeschlossen am;versendet am;Kosten (EUR);Vorauszahlungen (EUR);Ergebnis (EUR);Guthaben (EUR);Nachzahlung (EUR);Anpassung;Vorauszahlung umfasst;Vorauszahlung bisher je Monat (EUR);Vorauszahlung neu je Monat (EUR);Änderung je Monat (EUR);neu ab;davon Heizung bisher je Monat (EUR);davon Heizung neu je Monat (EUR);Bezeichnung des Heizteils;Hinweis;Kosten netto (EUR);steuerfrei (EUR);Umsatzsteuer auf Kosten (EUR);Vorauszahlungen netto (EUR);Umsatzsteuer auf Vorauszahlungen (EUR);Ergebnis netto (EUR);Umsatzsteuer im Ergebnis (EUR);Rechnungsnummer;E-Rechnung`
@@ -236,7 +236,7 @@ alles Übrige (auch Grundsteuer und Versicherung). `davon aus Arbeiten` zählt P
 Arbeit verknüpft sind. Eine Zeile je Wohnung, dann `Ganzes Haus`, zuletzt `Summe <Jahr>`. Die Datei heißt
 `Kosten je Wohnung <Jahr>.csv`. Neue Spalten kommen nur am Ende dazu.
 
-### Müllmeldung als CSV (Seite Stammdaten, Karte „Wohnungen“, „Müllmeldung …“, „Als CSV exportieren“)
+### Müllmeldung als CSV (Seite Stammdaten, Reiter „Wohnungen“, oben rechts „Müllmeldung …“, „Als CSV exportieren“)
 
 Je Objekt und Jahr die Personen jeder Einheit an zwölf Zähltagen, gruppiert nach Eingang. Die Spalten:
 

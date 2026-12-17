@@ -72,16 +72,24 @@ export function useSwitchPeriod(): (value: string) => Promise<boolean> {
     if (hasOpenForm()) {
       const next = view.options.find((o) => o.value === value)?.label ?? value
       const ok = await confirm({
-        title: 'Offene Eingaben verwerfen?',
+        title: 'Ungespeicherte Änderungen verwerfen?',
         message: `Sie haben für ${view.label} ein Formular offen oder Eingaben noch nicht übernommen. Beim Wechsel zu ${next} wird das geschlossen, ohne zu speichern.`,
         confirmLabel: view.calendar ? 'Jahr wechseln' : 'Zeitraum wechseln',
         cancelLabel: 'Abbrechen',
+        danger: true,
       })
       if (!ok) return false
     }
     setAnchor(anchor)
     return true
   }, [view, setAnchor, hasOpenForm, confirm])
+}
+
+// Das Kalenderjahr für Mietkonto und Steuer setzen, ohne nach dem gewählten Objekt zu fragen: für einen Sprung, der
+// zugleich das Objekt wechselt (Cockpit „Alle Objekte“, „Zum Mietkonto“). Die Wahl gilt für alle Objekte mit
+// abweichendem Zeitraum; beim Kalenderobjekt ist das Jahr der Zeitraum selbst und die Wahl ohne Wirkung.
+export function useSetCalendarYear(): (year: number | null) => void {
+  return useChoice().setCalendarYear
 }
 
 // Das Kalenderjahr für Mietkonto und Steuer. Beim Kalenderobjekt ist es der Zeitraum selbst.
@@ -114,10 +122,12 @@ export function useSwitchTo(): (propertyId: string | undefined, periodKey: strin
     if (!otherProperty && !otherPeriod) return true
     if (hasOpenForm()) {
       const ok = await confirm({
-        title: 'Offene Eingaben verwerfen?',
+        title: 'Ungespeicherte Änderungen verwerfen?',
         message: 'Sie haben ein Formular offen oder Eingaben noch nicht übernommen. Beim Wechsel wird das geschlossen, ohne zu speichern.',
-        confirmLabel: 'Wechseln',
+        // Wie in der Seitenleiste nennt die Bestätigung das Ziel (elfte Durchsicht, #991)
+        confirmLabel: otherProperty ? 'Objekt wechseln' : 'Zeitraum wechseln',
         cancelLabel: 'Abbrechen',
+        danger: true,
       })
       if (!ok) return false
     }

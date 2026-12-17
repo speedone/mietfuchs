@@ -28,7 +28,7 @@ describe('vatSettingsForm', () => {
     expect('problems' in r && r.problems.map((p) => p.field)).toEqual(['vatStatus.0.from', 'taxNumber'])
   })
   it('fragt nur bei berührten Mietverhältnissen nach', () => {
-    expect(statusTouchQuestion('Satz', { vatStatusTouches: [{ tenancyId: 't', tenantName: 'A' }] })?.confirmLabel).toBe('Ändern')
+    expect(statusTouchQuestion('Satz', { vatStatusTouches: [{ tenancyId: 't', tenantName: 'A' }] })?.confirmLabel).toBe('Speichern')
     expect(statusTouchQuestion('Satz', { error: 'x' })).toBeNull()
   })
 })

@@ -69,16 +69,16 @@ test('Wohnung: Doppelklick auf „Anlegen“ legt genau eine an', async () => {
   expect(posts).toEqual(['POST /api/units'])
 })
 
-test('Zahlung: Doppelklick auf „Speichern“ legt genau eine an', async () => {
+test('Zahlung: Doppelklick auf „Anlegen“ legt genau eine an', async () => {
   shell(<Mietkonto />)
-  const add = await screen.findByRole('button', { name: /Zahlung anlegen/ }, SLOW)
+  const add = await screen.findByRole('button', { name: '+ Zahlung anlegen' }, SLOW)
   await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false), SLOW)
   fireEvent.click(add)
   const box = screen.getByRole('dialog')
   fireEvent.change(within(box).getByLabelText(/^Mietverhältnis/), { target: { value: 't1' } })
   fireEvent.change(within(box).getByLabelText(/^Datum/), { target: { value: '2025-03-03' } })
   fireEvent.change(within(box).getByLabelText(/^Betrag/), { target: { value: '800' } })
-  doubleClick(/^Speichern$/)
+  doubleClick(/^Anlegen$/)
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW)
   expect(posts).toEqual(['POST /api/payments'])
 })

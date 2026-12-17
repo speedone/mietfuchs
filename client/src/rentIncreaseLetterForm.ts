@@ -297,7 +297,7 @@ export function comparisonFromComparables(v: { comparison: string; comparisonAut
 export function notYetNote(x: { status: RentIncrease['status']; basis: Pick<RentIncreaseBasis, 'plan'> }): string | null {
   const p = x.basis.plan
   if (x.status !== 'draft' || p.state !== 'notYet' || p.earliestReceivedOn === null) return null
-  return `Nicht vor dem ${fmtDate(p.earliestReceivedOn)} zugehen lassen. Ein früherer Zugang hält die gesetzlichen Fristen nicht ein; als versendet speichern lässt sich das Schreiben erst mit einem Zugang ab diesem Tag.`
+  return `Nicht vor dem ${fmtDate(p.earliestReceivedOn)} zugehen lassen. Ein früherer Zugang hält die gesetzlichen Fristen nicht ein; als versendet markieren lässt sich das Schreiben erst mit einem Zugang ab diesem Tag.`
 }
 
 // Weicht der heutige Absender (Einstellungen bzw. Objekt) vom eingefrorenen ab, etwa nach dem Verschieben der Wohnung in
@@ -345,7 +345,7 @@ export function sendQuestion(x: Pick<RentIncrease, 'kind' | 'toCents' | 'effecti
   const message = x.kind === 'index'
     ? `Gespeichert wird der Zugang am ${fmtDate(receivedOn)}. Eine Anpassung der Indexmiete wirkt ohne Zustimmung: Mietfuchs trägt die neue Miete von ${fmtEuro(x.toCents)} ab ${monthLabel(x.effectiveFrom)} in die Kaltmiete-Staffel ein.`
     : `Gespeichert wird der Zugang am ${fmtDate(receivedOn)}; Mietfuchs rechnet die Fristen damit neu. Die neue Miete trägt Mietfuchs erst ein, wenn Sie die Zustimmung des Mieters eintragen.`
-  return { title: 'Als versendet speichern?', confirmLabel: 'Speichern', message: nameless ? `${message} ${SENDER_MISSING_SEND}` : message }
+  return { title: 'Als versendet markieren?', confirmLabel: 'Als versendet markieren', message: nameless ? `${message} ${SENDER_MISSING_SEND}` : message }
 }
 
 export function decisionQuestion(x: Pick<RentIncrease, 'kind' | 'toCents' | 'effectiveFrom'>, decision: RentIncreaseDecision, agreedCents: number | null): RentQuestion {
@@ -383,8 +383,8 @@ export function undoStep(x: Pick<RentIncrease, 'kind' | 'status' | 'fromCents' |
         question: {
           title: 'Versand ungeschehen machen?', confirmLabel: 'Ungeschehen machen', danger: true,
           message: x.kind === 'index'
-            ? `Das Schreiben ist danach wieder ein Entwurf${x.receivedOn ? `, der Zugang am ${fmtDate(x.receivedOn)} fällt weg` : ''}. ${step} ${kept} Sie können das Schreiben mit dem richtigen Zugang erneut als versendet speichern.`
-            : `Das Schreiben ist danach wieder ein Entwurf${x.receivedOn ? `, der Zugang am ${fmtDate(x.receivedOn)} und die danach gerechneten Fristen fallen weg` : ''}. Die Kaltmiete-Staffel ändert sich nicht. Sie können das Schreiben mit dem richtigen Zugang erneut als versendet speichern.`,
+            ? `Das Schreiben ist danach wieder ein Entwurf${x.receivedOn ? `, der Zugang am ${fmtDate(x.receivedOn)} fällt weg` : ''}. ${step} ${kept} Sie können das Schreiben mit dem richtigen Zugang erneut als versendet markieren.`
+            : `Das Schreiben ist danach wieder ein Entwurf${x.receivedOn ? `, der Zugang am ${fmtDate(x.receivedOn)} und die danach gerechneten Fristen fallen weg` : ''}. Die Kaltmiete-Staffel ändert sich nicht. Sie können das Schreiben mit dem richtigen Zugang erneut als versendet markieren.`,
         },
       }
     case 'agreed':

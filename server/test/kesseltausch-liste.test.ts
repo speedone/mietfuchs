@@ -133,7 +133,7 @@ test('Bestand: eigene Heizkostenabrechnung nach Tausch, Wohnung mit Fläche an k
     await bestand(opened, 'self', true)
     const found = await unserved(opened)
     assert.deepEqual(found.map((n) => /„(\w+)“ hängt/.exec(n.text)?.[1]), ['C', 'Leer'], found.map((n) => n.text).join('\n'))
-    assert.match(found[0]?.text ?? '', /trägt deshalb keinen Anteil an den Heizkosten der Heizanlage „Gas“.*die übrigen Nutzer tragen ihn.*„Heizanlage ändern“/s)
+    assert.match(found[0]?.text ?? '', /trägt deshalb keinen Anteil an den Heizkosten der Heizanlage „Gas“.*die übrigen Nutzer tragen ihn.*Karte „Heizung“ mit „✎ Bearbeiten“/s)
     assert.equal(found[0]?.level, 'warning')
     assert.deepEqual(found[0]?.subject, { kind: 'heatingPlant', id: 'k1' })
     // Ohne Heizkosten im Zeitraum kein Hinweis.

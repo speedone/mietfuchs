@@ -2,7 +2,7 @@
 // Ändern und Löschen nennen das gewählte Objekt (#692). Der Server prüft beim Ändern, Löschen und Versenden, ob der
 // Datensatz zum genannten Objekt gehört, und lehnt sonst ab; das wirkt nur, wenn die Oberfläche das Objekt mitschickt.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { Payment, Property, RentLedger, RentMonth, Tenancy, Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
@@ -60,7 +60,8 @@ afterEach(() => {
 
 test('Zahlung löschen nennt das gewählte Objekt, damit der Server einen Datensatz eines anderen Objekts ablehnen kann', async () => {
   render(<PeriodProvider><PropertyProvider><UIProvider><Mietkonto /></UIProvider></PropertyProvider></PeriodProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Zahlung löschen' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Zahlung vom .+ bearbeiten$/ }))
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Zahlung bearbeiten' })).getByRole('button', { name: 'Löschen …' }))
   const dialog = await screen.findByRole('alertdialog', { name: 'Zahlung löschen?' })
   const confirm = [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Löschen')
   if (!confirm) throw new Error('Die Rückfrage hat keinen Knopf „Löschen“.')

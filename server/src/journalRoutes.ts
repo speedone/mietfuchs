@@ -45,13 +45,13 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'POST /api/heating-plants/:id/replace': s('Kesseltausch', 'heating_plants'),
   'POST /api/heating-plants/:id/operating-power': s('Betriebsstrom der Heizung angelegt', 'cost_items'),
   'PUT /api/heating-plants/:id': s('Heizanlage geändert', 'heating_plants'),
-  'DELETE /api/heating-plants/:id': s('Heizanlage entfernt', 'heating_plants'),
+  'DELETE /api/heating-plants/:id': s('Heizanlage gelöscht', 'heating_plants'),
   'PUT /api/heating-plants/:id/periods/:period/co2': s('CO₂-Angaben gespeichert'),
   'DELETE /api/heating-plants/:id/periods/:period/co2': s('CO₂-Angaben entfernt'),
   'PUT /api/heating-plants/:id/periods/:period/hot-water': s('Angaben zum Warmwasser gespeichert'),
   'PUT /api/heating-plants/:id/periods/:period/service-values': s('Werte des Ablesedienstes gespeichert'),
   'PUT /api/heating-plants/:id/periods/:period/estimates/:unitId/:part': s('Schätzung nach § 9a gespeichert'),
-  'DELETE /api/heating-plants/:id/periods/:period/estimates/:unitId/:part': s('Schätzung nach § 9a entfernt'),
+  'DELETE /api/heating-plants/:id/periods/:period/estimates/:unitId/:part': s('Schätzung nach § 9a gelöscht'),
   'PUT /api/heating-plants/:id/periods/:period/stock': s('Brennstoffvorrat gespeichert'),
   'DELETE /api/heating-plants/:id/periods/:period/stock': s('Brennstoffvorrat entfernt'),
   'PUT /api/heating-plants/:id/self': s('Eigene Heizkostenabrechnung eingerichtet', 'heating_plants'),
@@ -66,7 +66,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'POST /api/deposit-entries/from-payment/:paymentId': s('Mietzahlung als Kaution umgebucht', 'deposit_entries'),
   'PUT /api/deposit-entries/:id': s('Kautionsbuchung geändert', 'deposit_entries'),
   'DELETE /api/deposit-entries/:id': s('Kautionsbuchung gelöscht', 'deposit_entries'),
-  'POST /api/documents': s('Dokument abgelegt', 'documents'),
+  'POST /api/documents': s('Dokument angelegt', 'documents'),
   'PUT /api/documents/:id': s('Dokument geändert', 'documents'),
   'DELETE /api/documents/:id': s('Dokument gelöscht', 'documents'),
   // Eigene Ordner der Unterlagen (#802)
@@ -77,27 +77,27 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'PUT /api/uploads/:file/place': s('Beleg verschoben', 'uploads'),
   'POST /api/uploads/:file/as-document': s('Beleg als Dokument abgelegt', 'documents'),
   'POST /api/documents/:id/attach-pdf': s('PDF an einen Eintrag von Mietfuchs gelegt', 'documents'),
-  'POST /api/equipment': s('Ausstattung angelegt', 'equipment'),
+  'POST /api/equipment': s('Gerät angelegt', 'equipment'),
   'POST /api/equipment/smoke-alarms': s('Rauchwarnmelder für die Wohnungen angelegt'),
-  'PUT /api/equipment/:id': s('Ausstattung geändert', 'equipment'),
-  'POST /api/equipment/:id/renew': s('Ausstattung erneuert', 'equipment'),
-  'DELETE /api/equipment/:id': s('Ausstattung gelöscht', 'equipment'),
+  'PUT /api/equipment/:id': s('Gerät geändert', 'equipment'),
+  'POST /api/equipment/:id/renew': s('Gerät erneuert', 'equipment'),
+  'DELETE /api/equipment/:id': s('Gerät gelöscht', 'equipment'),
   // Prüfungen und eigene Termine (#801, PR 4)
   'PUT /api/equipment/:id/duties/:dutyKey': s('Prüfung eingestellt', 'equipment'),
   'POST /api/custom-reminders': s('Termin angelegt', 'custom_reminders'),
   'PUT /api/custom-reminders/:id': s('Termin geändert', 'custom_reminders'),
   'DELETE /api/custom-reminders/:id': s('Termin gelöscht', 'custom_reminders'),
   'POST /api/custom-reminders/:id/done': s('Termin erledigt', 'custom_reminders'),
-  'POST /api/works': s('Arbeit eingetragen', 'works'),
+  'POST /api/works': s('Arbeit angelegt', 'works'),
   'PUT /api/works/:id': s('Arbeit geändert', 'works'),
   'DELETE /api/works/:id': s('Arbeit gelöscht', 'works'),
-  'POST /api/damages': s('Schaden erfasst', 'damages'),
+  'POST /api/damages': s('Schaden angelegt', 'damages'),
   'PUT /api/damages/:id': s('Schaden geändert', 'damages'),
   'DELETE /api/damages/:id': s('Schaden gelöscht', 'damages'),
   // Mieterhöhung (#191, PR 3); die Antwort setzt ihren Satz selbst (Zustimmung, Ablehnung, Rücknahme).
-  'POST /api/tenancies/:id/deposit-release': s('Schreiben zur Freigabe der Kaution vermerkt', 'tenancies'),
+  'POST /api/tenancies/:id/deposit-release': s('Schreiben zur Freigabe der Kaution als versendet markiert', 'tenancies'),
   'POST /api/tenancies/:id/rent-increases': s('Mieterhöhung als Entwurf angelegt', 'rent_increases'),
-  'POST /api/rent-increases/:id/send': s('Mieterhöhung als versendet gespeichert', 'rent_increases'),
+  'POST /api/rent-increases/:id/send': s('Mieterhöhung als versendet markiert', 'rent_increases'),
   'POST /api/rent-increases/:id/status': s('Antwort auf eine Mieterhöhung eingetragen', 'rent_increases'),
   'POST /api/rent-increases/:id/undo': s('Versand oder Antwort der Mieterhöhung zurückgesetzt', 'rent_increases'),
   'DELETE /api/rent-increases/:id': s('Entwurf einer Mieterhöhung gelöscht', 'rent_increases'),
@@ -106,7 +106,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'PUT /api/bank/accounts/:id': s('Konto geändert', 'bank_accounts'),
   'DELETE /api/bank/accounts/:id': s('Konto entfernt', 'bank_accounts'),
   'DELETE /api/bank/imports/:id': s('Import zurückgenommen', 'bank_imports'),
-  'DELETE /api/bank/payers/:id': s('Gemerkten Zahler entfernt', 'tenancy_payers'),
+  'DELETE /api/bank/payers/:id': s('Gemerkten Zahler gelöscht', 'tenancy_payers'),
   // Teil 2: Der Buchungslauf nennt die Zahl (retitleCurrentGroup in db/bank.ts); die Vorschau (…/links/plan) liest nur.
   'POST /api/bank/links': s('Umsätze aus dem Kontoauszug gebucht', 'bank_transaction_links'),
   'DELETE /api/bank/links/:id': s('Zuordnung gelöst', 'bank_transaction_links'),
@@ -123,7 +123,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'POST /api/fuel-deliveries/:id/reassign-credit': s('Gutschrift einer anderen Lieferung zugeordnet', 'fuel_deliveries'),
   'DELETE /api/fuel-deliveries/:id': s('Lieferung gelöscht', 'fuel_deliveries'),
   'PUT /api/properties/:id/degree-days': s('Gradtagzahlen gespeichert'),
-  'PUT /api/heating-plants/:id/period': s('Heizperiode der Anlage umgestellt', 'heating_plants'),
+  'PUT /api/heating-plants/:id/period': s('Zeitraum der Heizung geändert', 'heating_plants'),
   'PUT /api/heating-plants/:id/separate': s('Getrennte Heizkostenabrechnung umgestellt', 'heating_plants'),
   'POST /api/heating-settlement/:plant/:period/close': s('Heizkostenabrechnung abgeschlossen'),
   'PUT /api/heating-settlement/:plant/:period/close': s('Versanddatum der Heizkostenabrechnung gespeichert'),
@@ -221,11 +221,25 @@ const onlyAdjustRules = (body: object): boolean => {
 
 // `null`: Die Route hat keinen Satz und wird nicht erfasst (index.ts, `journalMeta`). `body`: der Rumpf der Anfrage, für
 // Routen, deren Satz davon abhängt.
+const PROPERTY_ARCHIVED = s('Objekt archiviert', 'properties')
+const PROPERTY_RESTORED = s('Objekt wiederhergestellt', 'properties')
+const SEPARATE_ON = s('Getrennte Heizkostenabrechnung eingeschaltet', 'heating_plants')
+const SEPARATE_OFF = s('Getrennte Heizkostenabrechnung ausgeschaltet', 'heating_plants')
+
 export function routeSentence(method: string, route: string, body?: unknown): RouteSentence | null {
   const key = `${method} ${route}`
   if (key === OPERATING_POWER_ROUTE && body !== null && typeof body === 'object') {
     const replace: unknown = Reflect.get(body, 'replace')
     if (typeof replace === 'string' && replace !== '') return OPERATING_POWER_CHANGED
+  }
+  // #991: Der Verlauf sagt, was geschah, wie Knopf und Mitteilung (die Rückfrage zu gleichem Zeitraum benennt index.ts um)
+  if (body !== null && typeof body === 'object') {
+    if (key === 'PUT /api/properties/:id/archive') return Reflect.get(body, 'archivedOn') === null ? PROPERTY_RESTORED : PROPERTY_ARCHIVED
+    if (key === 'PUT /api/heating-plants/:id/separate') {
+      const on: unknown = Reflect.get(body, 'separate')
+      if (on === true) return SEPARATE_ON
+      if (on === false) return SEPARATE_OFF
+    }
   }
   const rulesOnly = LETTER_TEXT_ROUTES[key]
   if (rulesOnly && body !== null && typeof body === 'object' && onlyAdjustRules(body)) return rulesOnly
@@ -238,5 +252,19 @@ export function routeSentence(method: string, route: string, body?: unknown): Ro
 export const RENAMED_SENTENCES: Readonly<Record<string, string>> = {
   'Beleg in der Schnellerfassung ausgewertet': 'Beleg mit KI ausgewertet',
   'Beleg im Posteingang geändert': 'Objekt oder Jahr eines Belegs geändert',
+  // #991: Der Verlauf spricht die Wörter der Knöpfe („+ Gerät anlegen“, „Löschen …“, „Als versendet markieren …“)
+  'Ausstattung angelegt': 'Gerät angelegt',
+  'Ausstattung geändert': 'Gerät geändert',
+  'Ausstattung erneuert': 'Gerät erneuert',
+  'Ausstattung gelöscht': 'Gerät gelöscht',
+  'Arbeit eingetragen': 'Arbeit angelegt',
+  'Schaden erfasst': 'Schaden angelegt',
+  'Heizanlage entfernt': 'Heizanlage gelöscht',
+  'Dokument abgelegt': 'Dokument angelegt',
+  'Mieterhöhung als versendet gespeichert': 'Mieterhöhung als versendet markiert',
+  'Schreiben zur Freigabe der Kaution vermerkt': 'Schreiben zur Freigabe der Kaution als versendet markiert',
+  'Schätzung nach § 9a entfernt': 'Schätzung nach § 9a gelöscht',
+  'Gemerkten Zahler entfernt': 'Gemerkten Zahler gelöscht',
+  'Heizperiode der Anlage umgestellt': 'Zeitraum der Heizung geändert',
 }
 export const currentDescription = (description: string): string => RENAMED_SENTENCES[description] ?? description

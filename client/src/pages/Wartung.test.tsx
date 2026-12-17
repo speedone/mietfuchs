@@ -66,7 +66,7 @@ test('je Bereich eine Karte, Ausgebaute erst auf Wunsch, der Verlauf erneuerter 
   fireEvent.click(screen.getByLabelText('Ausgebaute zeigen (1)'))
   expect(within(eg).getByText('ausgebaut 28.02.2025')).toBeTruthy()
   expect(screen.getByText(/Kaltwasser Küche \(Kaltwasser, Nr\. 123\)/)).toBeTruthy()
-  expect(screen.getByText('Noch nichts eingetragen.')).toBeTruthy()
+  expect(screen.getByText('Noch nichts eingetragen; oben rechts mit „+ Gerät anlegen“.')).toBeTruthy()
 })
 
 test('das Fenster zeigt in jedem Auswahlfeld den gespeicherten Wert und schickt den gesehenen Stand mit', async () => {
@@ -200,4 +200,11 @@ test('Wartung: eine gemerkte frühere Kennung oder Müll öffnet einen gültigen
     expect((await screen.findByRole('tab', { name: expected })).getAttribute('aria-selected')).toBe('true')
     cleanup()
   }
+})
+
+// Rückmeldung zu den Knöpfen (#991): „+ Gerät anlegen“ steht einmal, oben rechts; den Ort wählt das Feld „Wo“ im Fenster.
+test('„+ Gerät anlegen“ steht nur im Seitenkopf, nicht noch einmal an jedem Bereich', async () => {
+  await geraete(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  await screen.findByRole('table', { name: 'Ausstattung: Ganzes Haus' })
+  expect(screen.getAllByRole('button', { name: /^\+ Gerät anlegen/ })).toHaveLength(1)
 })

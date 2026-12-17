@@ -26,7 +26,7 @@ export const RETENTION_SENTENCE = 'Bewahren Sie die Kontoauszüge Ihrer Bank sel
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
-// Der Untertitel, im Reiter „Kontoauszug einlesen“ des Mietkontos (#991, Schritt 4) im Kopf der Seite Mietkonto.
+// Der Untertitel, im Reiter „Kontoauszug“ des Mietkontos (#991, Schritt 4) im Kopf der Seite Mietkonto.
 export function BankSubtitle() {
   return <>Den Auszug Ihrer Bank einlesen (<Term id="bankFormats">camt oder MT940</Term>, auch als ZIP) und die Mieteingänge den Mietverhältnissen zuordnen.</>
 }
@@ -119,7 +119,7 @@ export default function Kontoauszug() {
     const ok = await confirm({
       title: 'Alle grünen übernehmen?',
       message: `${plural(chosen.length, 'Umsatz', 'Umsätze')} über ${fmtEuro(sum)} ${chosen.length === 1 ? 'wird' : 'werden'} wie vorgeschlagen gebucht.`,
-      confirmLabel: 'Buchen',
+      confirmLabel: 'Alle grünen übernehmen',
     })
     if (ok) await book(chosen.map((r) => initialRow(r.tx)))
   }
@@ -169,13 +169,12 @@ export default function Kontoauszug() {
   }
 
   const choose = () => fileInput.current?.click()
-  // Leerzustand (Sichtprüfung vor 0.19): der Knopf zum Einlesen nur dort, nicht zugleich im Seitenkopf; bis zur Antwort
-  // keiner, bei einem Ladefehler der im Kopf.
+  // Leerzustand: Der Knopf zum Einlesen steht immer oben rechts (#991, ein Ort je Aktion), der Leerzustand nennt ihn nur.
   const empty = accounts !== null && accounts.length === 0 && rows.length === 0
 
   return (
     <>
-      <PageHeader context="none" title="Kontoauszug" subtitle={<BankSubtitle />} actions={!empty && loadState.phase !== 'loading' ? <button type="button" className="btn" onClick={choose}>Kontoauszug einlesen</button> : undefined} />
+      <PageHeader context="none" title="Kontoauszug" subtitle={<BankSubtitle />} actions={loadState.phase !== 'loading' ? <button type="button" className="btn" onClick={choose}>Kontoauszug einlesen</button> : undefined} />
       <input ref={fileInput} type="file" className="sr-only" aria-label="Datei mit Kontoauszügen" accept=".xml,.sta,.txt,.940,.mt940,.zip,.csv"
         onChange={(e) => {
           const chosen = e.target.files?.[0] ?? null
@@ -186,12 +185,13 @@ export default function Kontoauszug() {
       <p className="muted">{RETENTION_SENTENCE}</p>
       <LoadGate state={loadState} retry={retry} what="Konten und Umsätze">
       {empty && (
-        <EmptyState action={{ label: 'Kontoauszug einlesen', onClick: choose }}>
-          Noch kein Kontoauszug eingelesen. Laden Sie ihn bei Ihrer Bank als Datei herunter; Mietfuchs schlägt danach vor, welcher Eingang zu welchem Mietverhältnis gehört.
+        <EmptyState>
+          Noch kein Kontoauszug eingelesen. Laden Sie ihn bei Ihrer Bank als Datei herunter und lesen Sie ihn oben rechts mit
+          „Kontoauszug einlesen“ ein; Mietfuchs schlägt danach vor, welcher Eingang zu welchem Mietverhältnis gehört.
         </EmptyState>
       )}
       {!empty && accounts !== null && (
-        <Card title="Offene Umsätze" aside={green.length > 0 ? <button type="button" className="btn" disabled={busy} onClick={() => void bookGreen()}>{`Alle grünen übernehmen (${green.length})`}</button> : undefined}>
+        <Card title="Offene Umsätze" aside={green.length > 0 ? <button type="button" className="btn small secondary" disabled={busy} onClick={() => void bookGreen()}>{`Alle grünen übernehmen (${green.length})`}</button> : undefined}>
           {bookError && <NoticeBox level="error" action={bookError} />}
           {rows.length === 0
             ? <p>Alle eingelesenen Umsätze sind zugeordnet oder beiseitegelegt.</p>
@@ -223,13 +223,13 @@ export default function Kontoauszug() {
                           {tx.links.map((l) => (
                             <div key={l.id} className="flex flex-wrap items-baseline gap-2">
                               <span>{`${l.depositEntryId ? 'Kautionsbuchung' : 'Zahlung'} über ${fmtEuro(l.cents)}`}</span>
-                              <button type="button" className="btn ghost danger-ghost ml-auto" onClick={() => void unlink(l)}>Lösen …<span className="sr-only">{` ${fmtDate(tx.bookingDate)}`}</span></button>
+                              <button type="button" className="btn small ghost danger-ghost ml-auto" onClick={() => void unlink(l)}>Lösen …<span className="sr-only">{` ${fmtDate(tx.bookingDate)}`}</span></button>
                             </div>
                           ))}
                           {tx.setAside !== null && (
                             <div className="flex flex-wrap items-baseline gap-2">
                               {tx.links.length > 0 && <span>{`Rest ${fmtEuro(tx.amountCents - tx.links.reduce((a, l) => a + l.cents, 0))} beiseitegelegt`}</span>}
-                              <button type="button" className="btn ghost" onClick={() => void restore(tx)}>Zurückholen<span className="sr-only">{` ${fmtDate(tx.bookingDate)}`}</span></button>
+                              <button type="button" className="btn small secondary" onClick={() => void restore(tx)}>Zurückholen<span className="sr-only">{` ${fmtDate(tx.bookingDate)}`}</span></button>
                             </div>
                           )}
                         </td>

@@ -158,7 +158,7 @@ function FolderPacks({ propertyId, propertyName, year, chosen, rules, uploads, c
   return (
     <Card title={<>Mappen packen · {year}</>} className="no-print receipt-packs">
       <div className="row receipt-filters">
-        <a className="btn" href={withProperty(`/api/receipts/tax/${year}`, propertyId)} download>🧾 Belege für die Steuer (ZIP)</a>
+        <a className="btn secondary" href={withProperty(`/api/receipts/tax/${year}`, propertyId)} download>🧾 Belege für die Steuer (ZIP)</a>
         <span className="muted">Alle Belege des Jahres nach den Gruppen der Anlage V, auch die nicht umlagefähigen, mit einer Übersicht.</span>
       </div>
       <details ref={details} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
@@ -346,7 +346,7 @@ export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onO
               <li key={c.id} className="flex flex-wrap items-center gap-2">
                 <span>→ {c.description}{filter.year === startYearOf(c.period) ? '' : ` (${startYearOf(c.period)})`} · {fmtEuro(c.amountCents)}</span>
                 {onOpenItem && (
-                  <button type="button" className="btn small ghost" onClick={() => onOpenItem(c)}>Position öffnen{' '}<span className="sr-only">({c.description})</span></button>
+                  <button type="button" className="btn small secondary" onClick={() => onOpenItem(c)}>Position öffnen{' '}<span className="sr-only">({c.description})</span></button>
                 )}
                 {canReleaseReceipt(card.upload, c) && (
                   <button type="button" className="btn small ghost danger-ghost ml-auto" onClick={() => void release(card, c)}>

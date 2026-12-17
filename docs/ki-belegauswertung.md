@@ -22,7 +22,7 @@ lesbar an, mit „Drucken / PDF“; die XML-Datei selbst bleibt unverändert der
 nicht an, weil sie Programmcode enthalten können.
 
 **Kontoauszüge gehen nie an eine KI.** Legst du einen Auszug deiner Bank (camt oder MT940, auch als ZIP) im Eingang
-ab, weist Mietfuchs ihn ab, ohne ihn zu speichern oder auszuwerten, und führt dich in den Reiter „Kontoauszug einlesen“ des Mietkontos. Dort liest
+ab, weist Mietfuchs ihn ab, ohne ihn zu speichern oder auszuwerten, und führt dich in den Reiter „Kontoauszug“ des Mietkontos. Dort liest
 er ihn ohne KI ein (siehe [Funktionsweise](funktionsweise.md)).
 
 **Ableselisten.** Dieselbe KI liest auf der Seite Zähler unter „Zählerstände einlesen“, „Aus PDF oder Bild lesen
@@ -117,7 +117,7 @@ Anbieter, Stand September 2026, und können sich ändern:
 Beleg. Größere Modelle kosten ein Vielfaches, bleiben aber für ein Mietshaus im Cent-Bereich.
 
 **Schlüssel.** Sie liegen in `data/secrets.json` neben der Datenbank, unter Linux und macOS nur
-für den eigenen Benutzer lesbar, und sind **nicht im Backup**. Nach einer Wiederherstellung auf
+für den eigenen Benutzer lesbar, und sind **nicht im Backup**. Nach dem Einspielen eines Backups auf
 einem anderen Rechner trägt man sie dort neu ein. Mietfuchs gibt einen Schlüssel nie an den
 Browser zurück und filtert ihn aus Fehlermeldungen.
 
@@ -154,7 +154,7 @@ oder auf einem Mac mit Apple-Chip geht es deutlich schneller, bei einem Dienst i
 dauert ein Beleg wenige Sekunden. Die Seiten eines Scans schickt Mietfuchs mit 1200 Bildpunkten
 an der langen Kante: Der KI-Prüflauf hat gezeigt, dass mehr die Trefferquote nicht verbessert,
 aber jede Auswertung verlängert. Wer ein Modell mit anderem Bedarf nutzt, ändert den Wert unter
-*Einstellungen → KI → Erweitert* oder mit `NKA_AI_IMAGE_EDGE`; daneben steht, welchem dpi-Wert
+*Einstellungen → KI-Belegauswertung → Erweitert* oder mit `NKA_AI_IMAGE_EDGE`; daneben steht, welchem dpi-Wert
 er bei A4 entspricht. Während der Auswertung zeigt Mietfuchs, was das Modell
 gerade tut und wie lange es schon läuft. Abbrechen stoppt auch das Modell; der Beleg selbst bleibt
 gespeichert und steht im Eingang unter „Ohne Position“, wo du ihn von Hand

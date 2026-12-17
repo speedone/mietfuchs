@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Property, Settings, Settlement, Statement, UpcomingDeadline } from '../types'
-import { PeriodProvider } from '../period'
+import { PeriodProvider, usePeriodChoice, useSetCalendarYear } from '../period'
 import { periodView } from '../periodForm'
 import { rulesOf, settlementDeadline, settlementPeriod } from '../../../shared/period.ts'
 import { PropertyProvider, useProperty } from '../property'
@@ -69,8 +69,13 @@ function serve(properties: Property[], upcoming: Record<string, UpcomingDeadline
 function Harness({ navigate }: { navigate: (tab: string, focus?: unknown) => void }) {
   const { property: current } = useProperty()
   const overview = useCockpitView(current?.id)
+  const setCalendarYear = useSetCalendarYear()
+  const { calendarYear } = usePeriodChoice()
   return (
     <div key={current?.id}>
+      {/* Probe für das Kalenderjahr von Mietkonto und Steuer (Integrationsdurchsicht, M1) */}
+      <output data-testid="calendar-year">{calendarYear}</output>
+      <button type="button" hidden onClick={() => setCalendarYear(2024)}>Kalenderjahr 2024 vorwählen</button>
       <Cockpit units={[]} tenancies={[]} settings={{ landlordName: 'Erika', iban: '', paymentDeadlineDays: 30 } as Settings} updateStatus={null} reload={async () => {}} onNavigate={navigate} overview={overview} />
     </div>
   )
@@ -117,7 +122,7 @@ test('zwei Objekte: zuerst das Cockpit des gewählten Objekts mit Umschalter, di
   serve([HAUS, HOF])
   page()
   await screen.findByText('Fertigstellung', {}, SLOW)
-  expect(within(viewTabs() ?? expect.fail('Reiter fehlen')).getAllByRole('tab').map((t) => t.textContent)).toEqual([`Lindenweg 12 · ${viewOf(HAUS).label}`, 'Alle Objekte'])
+  expect(within(viewTabs() ?? expect.fail('Reiter fehlen')).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Alle Objekte', `Lindenweg 12 · ${viewOf(HAUS).label}`])
   expect(selectedView()).toBe(`Lindenweg 12 · ${viewOf(HAUS).label}`)
   expect(calls.some((c) => c.property === 'hof')).toBe(false)
 })
@@ -231,7 +236,25 @@ test('„Zum Mietkonto“ führt in das laufende Jahr, in dem der Rückstand gez
   const button = within(arrears).getByRole('button', { name: /^Zum Mietkonto/ })
   expect(button.textContent).toBe(`Zum Mietkonto ${y} · wechselt zu „Birkenhof 3“ Kaya, Birkenhof 3`)
   fireEvent.click(button)
-  expect(await screen.findByRole('heading', { level: 1, name: `Cockpit · Abrechnung ${y}/${y + 1}` }, SLOW)).toBeTruthy()
+  // Birkenhof 3 rechnet Mai bis April ab: Das Mietkonto zeigt das Kalenderjahr, der Zeitraum bleibt der des Objekts
+  // (Integrationsdurchsicht, S3: kein Sprung in einen Zeitraum, der noch nicht begonnen hat).
+  expect(await screen.findByRole('heading', { level: 1, name: `Cockpit · Abrechnung ${viewOf(HOF).label}` }, SLOW)).toBeTruthy()
+  expect(screen.getByTestId('calendar-year').textContent).toBe(String(y))
+})
+
+// Integrationsdurchsicht, M1: Ein früher in Mietkonto oder Steuer gewähltes Kalenderjahr gilt für die ganze App. Der
+// Sprung nennt das Jahr am Knopf und muss es setzen, auch bei einem Objekt mit abweichendem Zeitraum (sonst stünde das
+// Mietkonto 2024 mit einem anderen Rückstand da); den Zeitraum lässt er dort, wie er ist.
+test('„Zum Mietkonto 2026“ setzt das Kalenderjahr, auch wenn vorher ein anderes gewählt war', async () => {
+  localStorage.setItem('mietfuchs.cockpit.view', 'all')
+  serve([HAUS, HOF], {}, (path, property) => (path.startsWith('/api/rentledger/') ? ledgerOf(property === 'hof' ? [kayaRow] : []) : undefined))
+  const navigate = page()
+  fireEvent.click(await screen.findByText('Kalenderjahr 2024 vorwählen', {}, SLOW))
+  expect(screen.getByTestId('calendar-year').textContent).toBe('2024')
+  const arrears = await screen.findByRole('table', { name: 'Mietrückstände' }, SLOW)
+  fireEvent.click(within(arrears).getByRole('button', { name: /^Zum Mietkonto/ }))
+  await waitFor(() => expect(navigate.mock.calls.map((c) => c[0])).toContain('mietkonto'), SLOW)
+  expect(screen.getByTestId('calendar-year').textContent).toBe(today.slice(0, 4))
 })
 
 // Durchsicht Schritt 6, S2: Der Wechsel des Reiters hängt die andere Ansicht ein; der Fokus bleibt auf dem gewählten Reiter.
@@ -240,10 +263,11 @@ test('mit der Pfeiltaste in „Alle Objekte“ und zurück: der Fokus bleibt auf
   page()
   const own = await screen.findByRole('tab', { name: `Lindenweg 12 · ${viewOf(HAUS).label}` }, SLOW)
   own.focus()
-  fireEvent.keyDown(own, { key: 'ArrowRight' })
+  // „Alle Objekte“ steht vorn (Rückmeldung nach Schritt 7): Pfeil links von Objekt dorthin, rechts zurück
+  fireEvent.keyDown(own, { key: 'ArrowLeft' })
   const all = await screen.findByRole('tab', { name: 'Alle Objekte', selected: true }, SLOW)
   await waitFor(() => expect(document.activeElement).toBe(all), SLOW)
-  fireEvent.keyDown(all, { key: 'ArrowLeft' })
+  fireEvent.keyDown(all, { key: 'ArrowRight' })
   await waitFor(() => expect(document.activeElement?.getAttribute('id')).toBe('cockpit-tab-own'), SLOW)
 })
 

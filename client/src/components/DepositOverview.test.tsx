@@ -2,8 +2,9 @@
 // Übersicht der Kautionen (#886): der Knopf unter den Mietverhältnissen, das Seitenfenster mit Zu- und Abflüssen, Stand
 // und Summe je Objekt, „alle Objekte“ nur ab zwei Objekten; dieselben Zahlen wie das Seitenfenster „Kaution“.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { PropertyProvider } from '../property'
+import { PeriodProvider } from '../period'
 import { UIProvider } from './feedback'
 import { useState } from 'react'
 import DepositOverview, { type DepositOverviewScope } from './DepositOverview'
@@ -20,6 +21,8 @@ const entry = (id: string, tenancyId: string, date: string, kind: DepositEntry['
   ({ id, tenancyId, date, kind, amountCents, ...extra })
 
 let properties: Property[]
+let sent: { url: string; method: string; body: unknown }[] = []
+let added: DepositEntry[] = []
 const UNITS: Record<string, Unit[]> = { p1: [unit('A', 'p1'), unit('B', 'p1')], p2: [unit('C', 'p2')], p3: [unit('D', 'p3')] }
 const TENANCIES: Record<string, Tenancy[]> = {
   alt: [tenancy('altweg', 'E', '2010-01-01', '2026-09-30', { depositCents: 70000 })],
@@ -57,15 +60,26 @@ beforeEach(() => {
   properties = [property('p1', 'Haus Eins')]
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 11, 12, 12))
-  vi.stubGlobal('fetch', async (url: string) => {
+  sent = []
+  added = []
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     const [path, query = ''] = String(url).split('?')
     const id = new URLSearchParams(query).get('property') ?? ''
+    const method = init?.method ?? 'GET'
+    sent.push({ url: String(url), method, body: init?.body ? JSON.parse(String(init.body)) : null })
+    // Eine Buchung aus dem Fenster steht beim nächsten Laden in den Buchungen ihres Objekts
+    if (path === '/api/deposit-entries' && method === 'POST') {
+      const b = JSON.parse(String(init?.body)) as DepositEntry
+      added.push({ ...b, id: `neu${added.length}`, propertyId: id } as DepositEntry & { propertyId: string })
+      return json({})
+    }
+    if (path === '/api/deposit-entries/statements') return json([])
     if (path === '/api/properties') return json(properties)
     if (id === 'kaputt') return new Response(JSON.stringify({ error: 'Objekt nicht lesbar.' }), { status: 500, headers: { 'content-type': 'application/json' } })
     if (path === '/api/units') return json(UNITS[id] ?? [])
     if (path === '/api/tenancies') return json(TENANCIES[id] ?? [])
-    if (path === '/api/deposit-entries') return json(ENTRIES[id] ?? [])
+    if (path === '/api/deposit-entries') return json([...(ENTRIES[id] ?? []), ...added.filter((e) => (e as DepositEntry & { propertyId: string }).propertyId === id)])
     return json({})
   })
 })
@@ -76,11 +90,12 @@ afterEach(() => {
 })
 
 // Seit #991 Schritt 4 ein Reiter des Mietkontos; die Wahl des Umfangs hält die Seite.
+const navigated = vi.fn()
 function Host() {
   const [scope, setScope] = useState<DepositOverviewScope>('property')
-  return <DepositOverview scope={scope} onScopeChange={setScope} />
+  return <DepositOverview scope={scope} onScopeChange={setScope} onNavigate={navigated} />
 }
-const renderOverview = () => render(<UIProvider><PropertyProvider><Host /></PropertyProvider></UIProvider>)
+const renderOverview = () => render(<UIProvider><PeriodProvider><PropertyProvider><Host /></PropertyProvider></PeriodProvider></UIProvider>)
 const chooseAll = async () => fireEvent.change(await screen.findByLabelText('Objekte'), { target: { value: 'all' } })
 const text = (el: Element) => (el.textContent ?? '').replace(/ /g, ' ')
 const cell = (row: Element, label: string) => text(row.querySelector(`td[data-label="${label}"]`) ?? row)
@@ -134,6 +149,9 @@ test('alle Objekte ab zwei, ohne archivierte; ein Objekt ohne Kaution mit Leerzu
   expect(within(drawer).getByRole('heading', { name: 'Haus Eins' })).toBeTruthy()
   expect(within(drawer).queryByRole('heading', { name: /Haus Alt/ })).toBeNull()
   expect(text(within(drawer).getByRole('region', { name: 'Haus Drei' }))).toContain('Keine Kaution erfasst.')
+  // Zweite Durchsicht der Einheitlichkeit (#991): Der Leerzustand führt zu den Mietverhältnissen seines Objekts
+  fireEvent.click(within(within(drawer).getByRole('region', { name: 'Haus Drei' })).getByRole('button', { name: 'Zu den Mietverhältnissen' }))
+  await waitFor(() => expect(navigated).toHaveBeenCalledWith('stammdaten', { kind: 'section', section: 'tenancies' }))
   expect(text(within(drawer).getByRole('region', { name: 'Haus Kaputt' }))).toContain('Objekt nicht lesbar.')
 })
 
@@ -141,7 +159,7 @@ test('dieselben Zahlen wie das Seitenfenster „Kaution“ des Mietverhältnisse
   const t = TENANCIES.p1![0]!
   const own = ENTRIES.p1!.filter((e) => e.tenancyId === t.id)
   render(<UIProvider><DepositDrawer tenancy={t} entries={own} onChanged={() => {}} onClose={() => {}} /></UIProvider>)
-  const single = await screen.findByRole('dialog', { name: `Kaution von ${t.tenantName}` })
+  const single = await screen.findByRole('dialog', { name: `Kaution führen: ${t.tenantName}` })
   const sentence = text(single)
   const overviewRow = async () => {
     cleanup()
@@ -213,4 +231,48 @@ test('die Wahl „Alle Objekte“ steht erst ab zwei nicht archivierten Objekten
   const select = await screen.findByLabelText('Objekte') as HTMLSelectElement
   expect([...select.options].map((o) => o.textContent)).toEqual(['Haus Drei', 'Alle Objekte'])
   expect(select.value).toBe('property')
+})
+
+// Bedienbarkeit (#991, Wunsch nach dem Durchklicken): „Kaution führen“ öffnet das Fenster „Kaution“ im Reiter, wie
+// „✎ Bearbeiten“ bei den Zahlungen; vorher sprang es in die Stammdaten (bei „Alle Objekte“ sogar in ein anderes Objekt).
+test('„Kaution führen“ öffnet das Fenster „Kaution“ im Reiter, ohne die Seite zu wechseln', async () => {
+  navigated.mockClear()
+  renderOverview()
+  const table = await screen.findByRole('table', { name: 'Kautionen, Haus Eins' })
+  const now = within(table).getAllByRole('row').find((r) => (r.textContent ?? '').includes('Mieter jetzt')) ?? expect.fail('Zeile fehlt')
+  fireEvent.click(within(now as HTMLElement).getByRole('button', { name: 'Kaution führen Mieter jetzt' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Kaution führen: Mieter jetzt' })
+  expect(text(drawer)).toContain('bei Ihnen liegen 1.551,20 €')
+  expect(navigated).not.toHaveBeenCalled()
+})
+
+// Bedienwege (#991): Ein Mieter ohne eingetragene Kaution fehlte im Reiter ganz; jetzt steht er darunter mit demselben Knopf.
+test('ohne eingetragene Kaution: der Mieter steht unter der Übersicht mit „Kaution führen“', async () => {
+  properties = [property('p3', 'Haus Drei')]
+  renderOverview()
+  const list = await screen.findByRole('list', { name: 'Ohne eingetragene Kaution:' })
+  expect(text(list)).toContain('Mieter ohne · Whg D')
+  fireEvent.click(within(list).getByRole('button', { name: 'Kaution führen Mieter ohne' }))
+  expect(await screen.findByRole('dialog', { name: 'Kaution führen: Mieter ohne' })).toBeTruthy()
+})
+
+test('„Alle Objekte“: die Buchung geht an das Objekt der Zeile, die Zeile zeigt danach den neuen Stand', async () => {
+  properties = [property('p1', 'Haus Eins'), property('p2', 'Haus Zwei')]
+  navigated.mockClear()
+  renderOverview()
+  await chooseAll()
+  const table = await screen.findByRole('table', { name: 'Kautionen, Haus Zwei' })
+  const row = () => within(screen.getByRole('table', { name: 'Kautionen, Haus Zwei' })).getAllByRole('row').find((r) => (r.textContent ?? '').includes('Mieter c')) ?? expect.fail('Zeile fehlt')
+  expect(cell(row(), 'Stand')).toBe('900,00 €')
+  fireEvent.click(within(row() as HTMLElement).getByRole('button', { name: 'Kaution führen Mieter c' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Kaution führen: Mieter c' })
+  fireEvent.change(within(drawer).getByLabelText('Datum'), { target: { value: '2026-12-01' } })
+  fireEvent.change(within(drawer).getByLabelText(/^Betrag/), { target: { value: '10' } })
+  fireEvent.change(within(drawer).getByLabelText('Art'), { target: { value: 'interest' } })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(sent.some((s) => s.method === 'POST')).toBe(true))
+  expect(sent.find((s) => s.method === 'POST')).toMatchObject({ url: '/api/deposit-entries?property=p2', body: { tenancyId: 'c', kind: 'interest', amountCents: 1000 } })
+  await waitFor(() => expect(cell(row(), 'Stand')).toBe('910,00 €'))
+  expect(table.isConnected).toBe(true)
+  expect(navigated).not.toHaveBeenCalled()
 })

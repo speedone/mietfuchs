@@ -2,7 +2,7 @@
 // Die Karte „Messdienstabrechnung auslesen“ (Heizung PR 20): Der Beleg geht mit Objekt und Jahr an die Route
 // der Anlage (Prüfung S4), und die Antwort erscheint als Prüfansicht, ohne dass etwas gespeichert wird.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import ServiceImportCard from './ServiceImportCard'
 import { OpenFormScope, hasOpenForm } from '../testing/openForm'
 import { periodKey } from '../../../shared/period.ts'
@@ -90,13 +90,29 @@ test('In einer abgeschlossenen Heizperiode gibt es nichts auszulesen', () => {
 // #346, Schritt 7a: Der Vorschlag der KI zählt als offenes Formular, bis er geschlossen wird; neu holen kostet
 // einen weiteren Lauf.
 test('7a: der Vorschlag meldet die Karte an, „Schließen“ nimmt die Marke weg', async () => {
-  render(<OpenFormScope><ServiceImportCard plant={{ id: 'hp', propertyId: 'objekt-1', units: null }} view={view()} object={{ key: periodKey('2025-01'), from: '2025-01-01', to: '2025-12-31' }} tenancies={TENANCIES} units={UNITS} onSaved={() => {}} /></OpenFormScope>)
+  render(<UIProvider><OpenFormScope><ServiceImportCard plant={{ id: 'hp', propertyId: 'objekt-1', units: null }} view={view()} object={{ key: periodKey('2025-01'), from: '2025-01-01', to: '2025-12-31' }} tenancies={TENANCIES} units={UNITS} onSaved={() => {}} /></OpenFormScope></UIProvider>)
   expect(hasOpenForm()).toBe(false)
   fireEvent.change(screen.getByLabelText('Messdienstabrechnung wählen'), { target: { files: [new File(['x'], 'abrechnung.jpg', { type: 'image/jpeg' })] } })
   await screen.findByLabelText('Zuordnung „Mustermann, Erika“')
   expect(hasOpenForm()).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: 'Schließen' }))
-  expect(hasOpenForm()).toBe(false)
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Vorschlag verwerfen' }))
+  await waitFor(() => expect(hasOpenForm()).toBe(false))
+})
+
+// Bedienwege (#991): Jeder Teil hat seinen eigenen Knopf. Wer nur die Positionen anlegt und schließt, verlor CO₂-Aufteilung
+// und Ermittlung ohne Rückfrage; fehlt die CO₂-Aufteilung, dürfen die Mieter kürzen.
+test('„Schließen“ fragt, solange ein Teil des Vorschlags nicht übernommen ist, und nennt die Teile', async () => {
+  render(<UIProvider><ServiceImportCard plant={{ id: 'hp', propertyId: 'objekt-1', units: null }} view={view()} object={{ key: periodKey('2025-01'), from: '2025-01-01', to: '2025-12-31' }} tenancies={TENANCIES} units={UNITS} onSaved={() => {}} /></UIProvider>)
+  fireEvent.change(screen.getByLabelText('Messdienstabrechnung wählen'), { target: { files: [new File(['x'], 'abrechnung.jpg', { type: 'image/jpeg' })] } })
+  await screen.findByLabelText('Zuordnung „Mustermann, Erika“')
+  fireEvent.click(screen.getByRole('button', { name: 'Schließen' }))
+  const dialog = await screen.findByRole('alertdialog')
+  expect(dialog.textContent).toContain('Vorschlag verwerfen?')
+  expect(dialog.textContent).toContain('Noch nicht übernommen: Positionen, CO₂-Angaben.')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  expect(screen.getByLabelText('Zuordnung „Mustermann, Erika“')).toBeTruthy()
 })
 
 // Praxistest, Durchsicht: Nennt die Abrechnung keine Nutzeinheiten, zählt die Karte die Wohnungen an der Heizung

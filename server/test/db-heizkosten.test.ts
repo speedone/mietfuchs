@@ -198,7 +198,7 @@ test('#322: Grundkosten nach umbautem Raum brauchen bei jeder Wohnung mit Fläch
     await haus(opened)
     const items = [{ id: 'gas', heatingPart: 'fuel', heatingTarget: 'both' }]
     // Ohne Werte abgelehnt, ebenso mit einem fehlenden und mit einem Wert, der kein Rauminhalt ist. Die Meldung nennt den Weg (Durchsicht S3).
-    await assert.rejects(opened.write((db) => setUpSelf(db, 'hp', { ...SETUP, items, areaBasisHeat: 'volume' }, '2026-02-01', newId)), status(400, /umbauten Raum.*m³.*A, B und C.*„Heizanlage ändern“/s))
+    await assert.rejects(opened.write((db) => setUpSelf(db, 'hp', { ...SETUP, items, areaBasisHeat: 'volume' }, '2026-02-01', newId)), status(400, /umbauten Raum.*m³.*A, B und C.*„✎ Bearbeiten“/s))
     const teil = [{ unitId: 'a', volumeM3: 150 }, { unitId: 'b', volumeM3: 200 }]
     await assert.rejects(opened.write((db) => setUpSelf(db, 'hp', { ...SETUP, items, areaBasisHeat: 'volume', unitValues: teil }, '2026-02-01', newId)), status(400, /: C\b/))
     await assert.rejects(opened.write((db) => setUpSelf(db, 'hp', { ...SETUP, items, areaBasisHeat: 'volume', unitValues: [...teil, { unitId: 'c', volumeM3: -5 }] }, '2026-02-01', newId)), status(400, /: C\b/))
@@ -231,7 +231,7 @@ test('#322, Durchsicht M1: eine später angelegte Wohnung ohne Rauminhalt ist ei
     const p = periodOfKey(CALENDAR_RULES, periodKey('2025-01')) ?? assert.fail('kein Zeitraum')
     const missing = async () => computeSettlement(snapshotFor(await opened.read(readStock), 'objekt-1', p)).notices.filter((n) => n.code === 'heating.self-incomplete' && /umbaute Raum/.test(n.text))
     const [n] = await missing()
-    assert.match(n?.text ?? '', /An D fehlt der umbaute Raum in m³.*„Heizanlage ändern“/s)
+    assert.match(n?.text ?? '', /An D fehlt der umbaute Raum in m³.*„✎ Bearbeiten“/s)
     // Die neue Wohnung hängt an der Anlage (Liste „alle“), sie wird nicht still ausgelassen.
     assert.equal((await opened.read(readStock)).heatingPlants.find((x) => x.id === 'hp')?.units, null)
     await opened.write((db) => updateHeatingPlant(db, 'hp', { unitValues: [{ unitId: 'd', volumeM3: 125 }] }))
@@ -270,7 +270,7 @@ test('#322, Durchsicht K2: den Maßstab der Grundkosten ändert bei eigener Abre
     await haus(opened)
     const items = [{ id: 'gas', heatingPart: 'fuel', heatingTarget: 'both' }]
     await opened.write((db) => setUpSelf(db, 'hp', { ...SETUP, items }, '2026-02-01', newId))
-    await assert.rejects(opened.write((db) => updateHeatingPlant(db, 'hp', { areaBasisHeat: 'volume' })), status(409, /Heizkosten selbst abrechnen/))
+    await assert.rejects(opened.write((db) => updateHeatingPlant(db, 'hp', { areaBasisHeat: 'volume' })), status(409, /im Fenster „Eigene Heizkostenabrechnung einrichten“/))
   })
 })
 

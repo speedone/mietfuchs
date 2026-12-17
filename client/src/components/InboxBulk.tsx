@@ -44,7 +44,7 @@ export function BulkBar({ count, aiBlocked, onEvaluate, onDocument, onDelete, on
     <div className="sticky-bar flex-wrap no-print" role="group" aria-label="Aktionen für die ausgewählten Belege">
       <strong>{selectedCountText(count)}</strong>
       <div className="grow" />
-      <button type="button" className="btn" disabled={aiBlocked || busy} aria-describedby={aiBlocked ? reasonId : undefined} onClick={onEvaluate}>Per KI auswerten</button>
+      <button type="button" className="btn secondary" disabled={aiBlocked || busy} aria-describedby={aiBlocked ? reasonId : undefined} onClick={onEvaluate}>Per KI auswerten</button>
       {aiBlocked && <span id={reasonId} className="muted">Die KI ist nicht eingerichtet oder antwortet gerade nicht.</span>}
       <button type="button" className="btn secondary" disabled={busy} onClick={onDocument}>Ist keine Rechnung</button>
       <button type="button" className="btn ghost" onClick={onClear}>Auswahl aufheben</button>

@@ -119,7 +119,7 @@ test('Stammdaten: ein früheres Mietverhältnis klappt seinen Abschnitt auf und 
   expect(row?.textContent).toContain('Vorgänger')
   expect(details?.contains(row ?? null)).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
-  await waitFor(() => expect(document.activeElement).toBe(row?.querySelector('button[aria-label="Mietverhältnis bearbeiten"]')), SLOW)
+  await waitFor(() => expect(document.activeElement).toBe(row?.querySelector('button[aria-label^="Mietverhältnis bearbeiten"]')), SLOW)
 })
 
 test('Stammdaten: die betroffene Wohnung öffnet sich zum Bearbeiten', async () => {

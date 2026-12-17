@@ -149,5 +149,5 @@ export function stockDraftNote(form: Pick<StockForm, 'alreadySettled'>, view: St
   const savedSettled = s.openingSettledCents !== undefined
   if ((form.alreadySettled === 'yes') === savedSettled) return null
   const how = savedSettled ? 'als schon umgelegt (0 €)' : `mit ${s.opening.costCents === null ? 'seinem Wert' : fmtEuro(s.opening.costCents)}`
-  return `Diese Antwort ist noch nicht gespeichert. Bis Sie „Vorrat speichern“ wählen, rechnen die Zeilen unten und die Abrechnung den Anfangsbestand ${how}.`
+  return `Diese Antwort ist noch nicht gespeichert. Bis Sie „Speichern“ wählen, rechnen die Zeilen unten und die Abrechnung den Anfangsbestand ${how}.`
 }

@@ -4,7 +4,7 @@
 // gefährlichen Aktion liegt der Startfokus auf „Abbrechen“, Tab bleibt im Dialog, und nach dem Schließen
 // steht der Fokus wieder auf dem Knopf, der die Rückfrage geöffnet hat.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { Payment, RentLedger, RentMonth, Tenancy, Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
@@ -61,10 +61,17 @@ afterEach(() => {
 const shell = () => render(<PeriodProvider><PropertyProvider><UIProvider><Mietkonto /></UIProvider></PropertyProvider></PeriodProvider>)
 const focusedText = () => document.activeElement?.textContent ?? ''
 const key = (k: string, shiftKey = false) => press(k, { shiftKey })
+// Gelöscht wird im Fenster „Zahlung bearbeiten“ (Rückmeldung zu #991): der Knopf „Löschen …“ in dessen Fuß
+const openDelete = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: /^Zahlung vom .+ bearbeiten$/ }))
+  expect(screen.queryByRole('button', { name: /^Zahlung vom .+ löschen$/ })).toBeNull()
+  const drawer = await screen.findByRole('dialog', { name: 'Zahlung bearbeiten' })
+  return within(drawer).getByRole('button', { name: 'Löschen …' })
+}
 
 test('Zahlung löschen: Startfokus auf Abbrechen, Tab bleibt im Dialog, Enter auf Abbrechen löscht nicht', async () => {
   shell()
-  const trash = await screen.findByRole('button', { name: 'Zahlung löschen' })
+  const trash = await openDelete()
   trash.focus()
   fireEvent.click(trash)
   await screen.findByRole('alertdialog', { name: 'Zahlung löschen?' })
@@ -86,7 +93,7 @@ test('Zahlung löschen: Startfokus auf Abbrechen, Tab bleibt im Dialog, Enter au
 
 test('Zahlung löschen: Esc bricht ab, Enter auf „Löschen“ löscht', async () => {
   shell()
-  const trash = await screen.findByRole('button', { name: 'Zahlung löschen' })
+  const trash = await openDelete()
   fireEvent.click(trash)
   await screen.findByRole('alertdialog')
   key('Escape')
@@ -106,7 +113,7 @@ test('#644: eine Zahlung aus dem Kontoauszug sagt beim Löschen, dass der Umsatz
   PAYMENTS[0] = { ...PAYMENTS[0], fromBank: true } as Payment
   try {
     shell()
-    fireEvent.click(await screen.findByRole('button', { name: 'Zahlung löschen' }))
+    fireEvent.click(await openDelete())
     const dialog = await screen.findByRole('alertdialog', { name: 'Zahlung löschen?' })
     expect(dialog.textContent).toMatch(/aus dem Kontoauszug ist danach wieder offen/)
   } finally {

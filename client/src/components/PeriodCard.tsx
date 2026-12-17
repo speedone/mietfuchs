@@ -350,19 +350,22 @@ export default function PeriodCard({ onChanged }: { onChanged?: () => Promise<vo
   const title = open?.kind === 'remove' ? `Wechsel ab ${changeLabel(open.from)} entfernen` : 'Abrechnungszeitraum ändern'
 
   return (
-    <Card title={<><Term id="billingPeriod">Abrechnungszeitraum</Term></>}>
+    // Wie „✎ Bearbeiten“ an der Karte „Objekt“ steht das Ändern im Kartenkopf; „ändern“, weil es eine Einstellung mit Folgen ist (#991)
+    <Card title={<><Term id="billingPeriod">Abrechnungszeitraum</Term></>}
+      aside={<button className="btn small secondary" onClick={() => start({ kind: 'change' })}>Abrechnungszeitraum ändern</button>}>
       {/* Sichtprüfung E4: der Stand als Satz, die Erklärung darunter statt in derselben Zeile */}
       <p>{rhythmText(rules)}.</p>
       <small className="muted">
         Wählen Sie einen anderen Beginn nur, wenn Ihr Mietvertrag oder Ihr Messdienst ihn vorgibt. Weicht nur die Heizung ab,
         stellen Sie das im Reiter „Heizung“ ein; der Zeitraum der übrigen Kosten bleibt dann, wie er ist.
       </small>
-      <div className="row">
-        <button className="btn secondary" onClick={() => start({ kind: 'change' })}>Abrechnungszeitraum ändern</button>
-        {rules.changes.map((c) => (
-          <button key={c} className="btn secondary" onClick={() => start({ kind: 'remove', from: c })}>Wechsel ab {changeLabel(c)} entfernen …</button>
-        ))}
-      </div>
+      {rules.changes.length > 0 && (
+        <div className="row">
+          {rules.changes.map((c) => (
+            <button key={c} className="btn small ghost danger-ghost" onClick={() => start({ kind: 'remove', from: c })}>Wechsel ab {changeLabel(c)} entfernen …</button>
+          ))}
+        </div>
+      )}
       {open && (
         <Drawer
           key={open.kind === 'remove' ? `entfernen-${open.from}` : 'wechsel'}
@@ -376,7 +379,7 @@ export default function PeriodCard({ onChanged }: { onChanged?: () => Promise<vo
           value={{ form, answers, understood }}
           busy={busy}
           errors={errors}
-          actions={<button className="btn" disabled={busy || !canSave} onClick={() => void apply()}>Speichern</button>}
+          actions={<button className="btn" disabled={busy || !canSave} onClick={() => void apply()}>{open.kind === 'remove' ? 'Entfernen' : 'Speichern'}</button>}
         >
           {open.kind === 'change' && (
             <>

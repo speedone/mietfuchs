@@ -19,6 +19,19 @@ test('erst die Wohnung, dann das Mietverhältnis, dann die Belege', () => {
   expect(startStep([], [], '2025', true).secondary).toBeUndefined()
 })
 
+// #1001, Bedienwege (#991): Ein frischer Bestand hat ein Objekt ohne Bezeichnung und Adresse; Betreff, Briefkopf,
+// Feiertage und Prüfpflichten hängen daran. Vor der ersten Wohnung kommt deshalb das Objekt, aber nur solange beides fehlt.
+test('erster Start: zuerst das Objekt benennen, solange Bezeichnung und Adresse fehlen', () => {
+  const fresh = startStep([], [], '2025', true, { name: '', address: '' })
+  expect(fresh).toMatchObject({ label: 'Objekt benennen', tab: 'stammdaten', focus: { kind: 'property', part: 'name' } })
+  expect(fresh.text).toBe('Geben Sie zuerst Bezeichnung, Adresse und Bundesland Ihres Objekts an. Danach folgen Wohnungen, Mietverhältnisse und Belege.')
+  // Mit Bezeichnung oder Adresse, ohne Objekt (Seitentests) oder mit Wohnungen: wie bisher
+  expect(startStep([], [], '2025', true, { name: 'Lindenweg 12', address: '' }).label).toBe('Wohnung anlegen')
+  expect(startStep([], [], '2025', true, { name: '', address: 'Lindenweg 12, 12345 Musterstadt' }).label).toBe('Wohnung anlegen')
+  expect(startStep([], [], '2025', true).label).toBe('Wohnung anlegen')
+  expect(startStep([unit], [], '2025', true, { name: '', address: '' }).label).toBe('Mietverhältnis anlegen')
+})
+
 test('leer ist nur ein Zeitraum ohne Abrechnung, Pauschale und Kosten', () => {
   expect(emptySettlement({ statements: [], totalCostsCents: 0 })).toBe(true)
   expect(emptySettlement({ statements: [], notSettled: [{}], totalCostsCents: 0 })).toBe(false)

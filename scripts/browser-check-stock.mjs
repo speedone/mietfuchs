@@ -54,7 +54,8 @@ export async function seedBrowserCheck(api, ids) {
         cockpit: [
           { selector: 'main .check-row.gruen .check-title', text: /^Zählerstände$/, why: 'Mit einer geschätzten Ablesung sind die Zählerstände vollständig (grün).' },
         ],
-        stammdaten: [
+        // Seit #991 stehen die Wohnungen im Reiter „Wohnungen“ der Stammdaten
+        'stammdaten:wohnungen': [
           { selector: 'main .badge', text: /^3 Zimmer$/, why: 'Die Wohnung mit Zimmern nennt in den Stammdaten ihre drei Zimmer.' },
           { selector: 'main .badge', text: /^über die Zimmer$/, why: 'Die Wohnung mit Zimmern wird über die Zimmer vermietet.' },
         ],

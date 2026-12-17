@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 // Die Seite „Unterlagen“ (#802, Entwurf 2026-12-05 Abschnitte 5.3, 5.4): Pfadzeile, Ablage im gewählten Ordner, Tastatur
 // des Baums, „Als ZIP“, Suche mit Sprung, Liste als Karten am Handy, Schloss statt „Löschen“ und Löschen mit Rückfrage.
+import { deleteInDrawer } from '../testing/deleteInDrawer'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { UIProvider } from '../components/feedback'
 import type { ArchiveInput } from '../../../shared/archiveTree.ts'
 import type { DocumentFolder, Property, StoredDocument, Tenancy, Unit, UploadInfo } from '../../../shared/types.ts'
@@ -64,10 +65,10 @@ test('Pfadzeile, Liste mit Nummer, „Als ZIP“ des Ordners und die Liste als K
   expect(within(locked).queryByRole('button', { name: /Löschen/ })).toBeNull()
 })
 
-test('„Dateien ablegen“ legt im gewählten Ordner ab: der Rumpf nennt den Ordner und das Mietverhältnis', async () => {
+test('„+ Dokument anlegen“ legt im gewählten Ordner ab: der Rumpf nennt den Ordner und das Mietverhältnis', async () => {
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Dateien ablegen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Dokument ablegen' })
+  fireEvent.click(await screen.findByRole('button', { name: '+ Dokument anlegen' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Dokument anlegen' })
   expect(within(drawer).getByText(/Streit Nebenkosten 2025/)).toBeTruthy()
   fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'schreiben' } })
   fireEvent.change(within(drawer).getByLabelText('Datei'), { target: { files: [new File(['%PDF'], 'Mahnung.pdf', { type: 'application/pdf' })] } })
@@ -123,20 +124,35 @@ test('Suche nach der Mieternummer (#902) nennt das Mietverhältnis und springt i
   expect((await screen.findByRole('navigation', { name: 'Pfad' })).textContent).toBe('Musterstr. 5 › EG links › Schulz (seit 2021)')
 })
 
-test('Löschen fragt und schickt die Bestätigung mit', async () => {
+// Gelöscht wird im Fenster „Dokument bearbeiten“, nicht in der Zeile (Rückmeldung zu #991)
+test('Löschen im Fenster „Bearbeiten“ fragt, schickt die Bestätigung mit und schließt das Fenster', async () => {
   page()
   const row = (await screen.findByRole('link', { name: 'Brief' })).closest('tr') ?? expect.fail('keine Zeile')
-  fireEvent.click(within(row).getByRole('button', { name: /Löschen/ }))
+  expect(within(row).queryByRole('button', { name: /Löschen/ })).toBeNull()
+  fireEvent.click(within(row).getByRole('button', { name: '✎ Bearbeiten: Brief' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Dokument bearbeiten' })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Löschen …' }))
   const dialog = await screen.findByRole('alertdialog')
   expect(within(dialog).getByText(/„Brief“ wird gelöscht\./)).toBeTruthy()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
   await vi.waitFor(() => expect(sent.some((s) => s.method === 'DELETE' && s.url === '/api/documents/brief?confirm=1&property=p1')).toBe(true))
+  await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Dokument bearbeiten' })).toBeNull())
+})
+
+test('Gesperrtes Dokument: „Löschen …“ im Fenster ist gesperrt und nennt die Aufbewahrungsfrist', async () => {
+  page()
+  const row = (await screen.findByRole('link', { name: 'Rechnung 2025' })).closest('tr') ?? expect.fail('keine Zeile')
+  fireEvent.click(within(row).getByRole('button', { name: '✎ Bearbeiten: Rechnung 2025' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Dokument bearbeiten' })
+  const remove = within(drawer).getByRole('button', { name: 'Löschen …' }) as HTMLButtonElement
+  expect(remove.disabled).toBe(true)
+  expect(document.getElementById(remove.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Aufbewahren mindestens bis 31.12.2099 (§ 14b UStG)')
 })
 
 test('„Bearbeiten“ öffnet das Fenster mit dem gespeicherten Stand und „Gilt dauerhaft“', async () => {
   page()
   const row = (await screen.findByRole('link', { name: 'Brief' })).closest('tr') ?? expect.fail('keine Zeile')
-  fireEvent.click(within(row).getByRole('button', { name: 'Bearbeiten: Brief' }))
+  fireEvent.click(within(row).getByRole('button', { name: '✎ Bearbeiten: Brief' }))
   const drawer = await screen.findByRole('dialog', { name: 'Dokument bearbeiten' })
   expect((within(drawer).getByLabelText(/^Titel/) as HTMLInputElement).value).toBe('Brief')
   const permanent = within(drawer).getByLabelText('Gilt dauerhaft') as HTMLInputElement
@@ -326,8 +342,8 @@ test('Schaden ohne Dokument: Satz statt leerem Ordner, „Schaden öffnen“, im
   const path = await screen.findByRole('navigation', { name: 'Pfad' })
   expect(path.textContent).toBe('Musterstr. 5 › EG links › Schulz (seit 2021) › Schäden › Fenster undicht')
   expect(screen.getByText(/steht auch unter „Musterstr\. 5 › EG links › Schäden“\. Was Sie hier ablegen, liegt beim Schaden\./)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Dateien ablegen' }))
-  const drawer = await screen.findByRole('dialog', { name: 'Dokument ablegen' })
+  fireEvent.click(screen.getByRole('button', { name: '+ Dokument anlegen' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Dokument anlegen' })
   fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'foto' } })
   fireEvent.change(within(drawer).getByLabelText('Datei'), { target: { files: [new File(['x'], 'Fenster.jpg', { type: 'image/jpeg' })] } })
   fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
@@ -376,4 +392,44 @@ test('„Kann weg“: Rückfrage nennt Schäden, deren Unterlagen beim Schaden b
   expect(dialog.textContent).toMatch(/Unterlagen zu Schäden dieses Mietverhältnisses bleiben beim Schaden und werden nicht gelöscht\./)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
   await vi.waitFor(() => expect(sent.filter((s) => s.method === 'DELETE').map((s) => s.url)).toEqual(['/api/documents/vertrag?property=p1']))
+})
+
+// Durchsicht der Einheitlichkeit (#991): „+ Ordner anlegen“ gilt der ganzen Seite und steht oben rechts, einmal;
+// „+ Unterordner anlegen“ bleibt an der Karte des gewählten Ordners.
+test('„+ Ordner anlegen“ steht im Seitenkopf, nicht in der Karte „Ordner“; dazu Dokument und Notiz im gewählten Ordner', async () => {
+  page()
+  await screen.findByRole('link', { name: 'Brief' })
+  expect([...document.querySelectorAll('.page-head-actions button')].map((b) => b.textContent)).toEqual(['+ Dokument anlegen', '+ Notiz anlegen', '+ Ordner anlegen'])
+  expect(screen.getAllByRole('button', { name: '+ Dokument anlegen' })).toHaveLength(1)
+  expect(screen.getAllByRole('button', { name: '+ Ordner anlegen' })).toHaveLength(1)
+})
+
+// S46 (#991): Das Fenster heißt wie der Knopf, der es öffnet.
+test('„+ Unterordner anlegen“ öffnet das Fenster „Unterordner anlegen“', async () => {
+  page()
+  await screen.findByRole('navigation', { name: 'Pfad' })
+  fireEvent.click(screen.getByRole('button', { name: '+ Unterordner anlegen' }))
+  expect(await screen.findByRole('dialog', { name: 'Unterordner anlegen' })).toBeTruthy()
+})
+
+// Gelöscht wird im Fenster „Bearbeiten“ (Rückmeldung zu #991): Der eigene Ordner hat „✎ Bearbeiten“, das Fenster
+// „Ordner bearbeiten“ trägt den Namen und „Löschen …“; ein Menü mit nur einem Eintrag gibt es nicht.
+test('Eigener Ordner: „✎ Bearbeiten“ öffnet „Ordner bearbeiten“ mit Namen und „Löschen …“, kein Menü „Mehr“', async () => {
+  page()
+  await screen.findByRole('navigation', { name: 'Pfad' })
+  expect(screen.queryByRole('button', { name: /^Mehr zu Streit/ })).toBeNull()
+  const drawer = await deleteInDrawer(screen.getByRole('button', { name: '✎ Bearbeiten: Streit Nebenkosten 2025' }), 'Ordner bearbeiten')
+  expect((within(drawer).getByRole('textbox', { name: /Name/ }) as HTMLInputElement).value).toBe('Streit Nebenkosten 2025')
+  const ask = await screen.findByRole('alertdialog', { name: 'Ordner löschen?' })
+  fireEvent.click(within(ask).getByRole('button', { name: 'Löschen' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ordner bearbeiten' })).toBeNull())
+})
+
+// Fünfte Durchsicht der Einheitlichkeit (#991): Ohne Unterlagen nennt die Sicht „Nach Jahr“ den Weg, denn dort steht
+// kein Knopf oben rechts.
+test('Sicht „Nach Jahr“ ohne Unterlagen nennt den Weg über die Ansicht „Ordner“ und „+ Dokument anlegen“', async () => {
+  sessionStorage.setItem(UNTERLAGEN_KEY, JSON.stringify({ ...EMPTY_UNTERLAGEN_STATE, view: 'year' }))
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ...input(), documents: [], folders: [], uploads: [] }), { status: 200, headers: { 'content-type': 'application/json' } }))
+  page()
+  expect(await screen.findByText('Noch keine Unterlagen. Legen Sie sie in der Ansicht „Ordner“ oben rechts mit „+ Dokument anlegen“ an.')).toBeTruthy()
 })

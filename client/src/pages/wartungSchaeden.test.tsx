@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Reiter „Erledigt & Schäden“ (früher „Schäden“) der Seite „Ausstattung & Wartung“ (#801, PR 7): Liste mit Kosten aus den Arbeiten, das Fenster zeigt
-// den gespeicherten Stand in jedem Auswahlfeld und schickt ihn mit, „Arbeit eintragen“ belegt Schaden und Ort vor, der
-// Sprung zur Kaution bei Ursache „durch den Mieter“, und „Dokument ablegen“ hängt am Schaden.
+// den gespeicherten Stand in jedem Auswahlfeld und schickt ihn mit, „Arbeit anlegen“ belegt Schaden und Ort vor, der
+// Sprung zur Kaution bei Ursache „durch den Mieter“, und „Dokument anlegen“ hängt am Schaden.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { UIProvider } from '../components/feedback'
@@ -89,11 +89,11 @@ test('Ursache „durch den Mieter“ mit Mietverhältnis: Satz und Sprung zur Ka
   expect(onNavigate).toHaveBeenCalledWith('stammdaten', { kind: 'deposit', tenancyId: 't1' })
 })
 
-test('„Arbeit eintragen“ am Schaden: Schaden, Ort und Reparatur vorbelegt', async () => {
+test('„Arbeit anlegen“ am Schaden: Schaden, Ort und Reparatur vorbelegt', async () => {
   render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
   await openTab()
-  await chooseAction(screen.getByRole('button', { name: /Mehr.*Balkontür beschädigt/ }), 'Arbeit eintragen')
-  const drawer = await screen.findByRole('dialog', { name: 'Arbeit eintragen' })
+  await chooseAction(screen.getByRole('button', { name: /Mehr.*Balkontür beschädigt/ }), 'Arbeit anlegen')
+  const drawer = await screen.findByRole('dialog', { name: 'Arbeit anlegen' })
   expect((within(drawer).getByLabelText(/^Zum Schaden/) as HTMLSelectElement).value).toBe('s1')
   expect((within(drawer).getByLabelText(/^Art/) as HTMLSelectElement).value).toBe('repair')
   expect((within(drawer).getByLabelText(/^Wo/) as HTMLSelectElement).value).toBe('unit:u1')
@@ -102,10 +102,10 @@ test('„Arbeit eintragen“ am Schaden: Schaden, Ort und Reparatur vorbelegt', 
   expect(sent.find((s) => s.method === 'POST')?.body).toMatchObject({ damageId: 's1', unitId: 'u1', kind: 'repair' })
 })
 
-test('„Dokument ablegen“ am Schaden: Bezug ist der Schaden', async () => {
+test('„Dokument anlegen“ am Schaden: Bezug ist der Schaden', async () => {
   render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
   await openTab()
-  await chooseAction(screen.getByRole('button', { name: /Mehr.*Balkontür beschädigt/ }), 'Dokument ablegen')
+  await chooseAction(screen.getByRole('button', { name: /Mehr.*Balkontür beschädigt/ }), 'Dokument anlegen')
   const drawer = await screen.findByRole('dialog')
   const subject = within(drawer).getByLabelText(/^Bezug/) as HTMLSelectElement
   expect(subject.value).toBe('d:s1')
@@ -114,10 +114,10 @@ test('„Dokument ablegen“ am Schaden: Bezug ist der Schaden', async () => {
 
 // Praxisprüfung zu #802: Vorbelegt war „Mietvertrag“ mit Haken fürs Steuer-ZIP; ein Foto des Schadens stand im
 // Steuer-ZIP unter „Verträge“. Angezeigt und gespeichert wird „Foto“, keine Vertragsart, ohne Haken.
-test('„Dokument ablegen“ am Schaden: Art „Foto“, so angezeigt wie gespeichert, ohne Steuer-ZIP', async () => {
+test('„Dokument anlegen“ am Schaden: Art „Foto“, so angezeigt wie gespeichert, ohne Steuer-ZIP', async () => {
   render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
   await openTab()
-  await chooseAction(screen.getByRole('button', { name: /Mehr.*Balkontür beschädigt/ }), 'Dokument ablegen')
+  await chooseAction(screen.getByRole('button', { name: /Mehr.*Balkontür beschädigt/ }), 'Dokument anlegen')
   const drawer = await screen.findByRole('dialog')
   const kind = within(drawer).getByLabelText(/^Art/) as HTMLSelectElement
   expect(kind.value).toBe('foto')
@@ -172,7 +172,7 @@ test('Fenster des Schadens nennt seine Arbeiten und Dokumente (Durchsicht K5, En
   const docs = await within(drawer).findByRole('list', { name: 'Abgelegte Dokumente' })
   expect(within(docs).getByRole('link', { name: 'Foto der Balkontür' }).getAttribute('href')).toBe('/api/documents/d1/file')
   expect(sent.some((x) => x.method === 'GET' && x.url.startsWith('/api/documents') && x.url.includes('damage=s1'))).toBe(true)
-  // Eine Arbeit des Schadens öffnet sich aus dem Fenster (dort „Rechnung erfassen“)
+  // Eine Arbeit des Schadens öffnet sich aus dem Fenster (dort „Kostenposition anlegen“)
   fireEvent.click(within(list).getByRole('button', { name: 'Arbeit: Reparatur am 20.11.2026, Glaserei' }))
   expect(await screen.findByRole('dialog', { name: 'Arbeit bearbeiten' })).toBeTruthy()
 })
@@ -183,7 +183,7 @@ test('„+ Arbeit anlegen“ im Fenster des Schadens: Schaden, Ort und Reparatur
   fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
   const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
   fireEvent.click(await within(drawer).findByRole('button', { name: '+ Arbeit anlegen' }))
-  const work = await screen.findByRole('dialog', { name: 'Arbeit eintragen' })
+  const work = await screen.findByRole('dialog', { name: 'Arbeit anlegen' })
   expect((within(work).getByLabelText(/^Art/) as HTMLSelectElement).value).toBe('repair')
   expect((within(work).getByLabelText(/^Zum Schaden/) as HTMLSelectElement).value).toBe('s1')
 })
@@ -201,7 +201,7 @@ test('Durchsicht S5: geänderter Schaden wird vor dem Sprung in die Arbeit gespe
   expect(sent.find((x) => x.method === 'PUT' && x.url.startsWith('/api/damages/s1'))?.body).toMatchObject({ insurance: 'paid', ifUnchanged: { id: 's1' } })
 })
 
-test('„Rechnung erfassen“ im Fenster der Arbeit: unverändert sofort, geändert erst gespeichert; ohne Erstattung der Versicherung kein Knopf dafür (Praxisrunde B)', async () => {
+test('„Kostenposition anlegen“ im Fenster der Arbeit: unverändert sofort, geändert erst gespeichert; ohne Erstattung der Versicherung kein Knopf dafür (Praxisrunde B)', async () => {
   const onInvoice = vi.fn()
   render(<UIProvider><Wartung units={units} tenancies={tenancies} onInvoice={onInvoice} /></UIProvider>)
   const table = await openTab()
@@ -209,25 +209,25 @@ test('„Rechnung erfassen“ im Fenster der Arbeit: unverändert sofort, geänd
   const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
   fireEvent.click(within(await within(drawer).findByRole('list', { name: 'Zu diesem Schaden' })).getByRole('button', { name: /Arbeit: Reparatur/ }))
   const box = await screen.findByRole('dialog', { name: 'Arbeit bearbeiten' })
-  expect(within(box).queryByRole('button', { name: 'Erstattung erfassen' })).toBeNull()
-  fireEvent.click(within(box).getByRole('button', { name: 'Rechnung erfassen' }))
+  expect(within(box).queryByRole('button', { name: 'Gutschrift der Versicherung anlegen' })).toBeNull()
+  fireEvent.click(within(box).getByRole('button', { name: 'Kostenposition anlegen' }))
   await waitFor(() => expect(onInvoice).toHaveBeenCalledTimes(1))
   expect(onInvoice.mock.calls[0]?.[0]).toMatchObject({ workId: 'w1', damageId: 's1', damageTitle: 'Balkontür beschädigt', refund: false, kind: 'repair' })
   expect(sent.some((x) => x.method === 'PUT' && x.url.startsWith('/api/works'))).toBe(false)
-  // Browserprüfung: Die Fenster schließen vor dem Sprung, sonst fragt der Seitenwechsel „Offene Eingaben verwerfen?“, und
-  // ein noch offenes „Arbeit eintragen“ legte die eben gespeicherte Arbeit beim nächsten Klick doppelt an.
+  // Browserprüfung: Die Fenster schließen vor dem Sprung, sonst fragt der Seitenwechsel „Ungespeicherte Änderungen verwerfen?“, und
+  // ein noch offenes „Arbeit anlegen“ legte die eben gespeicherte Arbeit beim nächsten Klick doppelt an.
   expect(screen.queryByRole('dialog', { name: 'Arbeit bearbeiten' })).toBeNull()
   expect(screen.queryByRole('dialog', { name: 'Schaden bearbeiten' })).toBeNull()
   fireEvent.click(within(await openTab()).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
   fireEvent.click(within(await within(await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })).findByRole('list', { name: 'Zu diesem Schaden' })).getByRole('button', { name: /Arbeit: Reparatur/ }))
   const box2 = await screen.findByRole('dialog', { name: 'Arbeit bearbeiten' })
   fireEvent.change(within(box2).getByLabelText(/^Ausgeführt von/), { target: { value: 'Glaserei Neu' } })
-  fireEvent.click(within(box2).getByRole('button', { name: 'Speichern und Rechnung erfassen' }))
+  fireEvent.click(within(box2).getByRole('button', { name: 'Speichern und Kostenposition anlegen' }))
   await waitFor(() => expect(onInvoice).toHaveBeenCalledTimes(2))
   expect(sent.find((x) => x.method === 'PUT' && x.url.startsWith('/api/works/w1'))?.body).toMatchObject({ contractor: 'Glaserei Neu', ifUnchanged: { id: 'w1' } })
 })
 
-test('„Erstattung erfassen“ bei Versicherung „erstattet“; zurück aus der Seite Kosten öffnet Arbeit bzw. Schaden (Praxisrunde B)', async () => {
+test('„Gutschrift der Versicherung anlegen“ bei Versicherung „erstattet“; zurück aus der Seite Kosten öffnet Arbeit bzw. Schaden (Praxisrunde B)', async () => {
   const paid: Damage = { ...damage, insurance: 'paid' }
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } })
@@ -244,10 +244,27 @@ test('„Erstattung erfassen“ bei Versicherung „erstattet“; zurück aus de
   render(<UIProvider><Wartung units={units} tenancies={tenancies} onInvoice={onInvoice} focus={{ kind: 'work', id: 'w1' }} onFocusDone={done} /></UIProvider>)
   const box = await screen.findByRole('dialog', { name: 'Arbeit bearbeiten' })
   expect(done).toHaveBeenCalled()
-  fireEvent.click(within(box).getByRole('button', { name: 'Erstattung erfassen' }))
+  fireEvent.click(within(box).getByRole('button', { name: 'Gutschrift der Versicherung anlegen' }))
   await waitFor(() => expect(onInvoice).toHaveBeenCalled())
   expect(onInvoice.mock.calls[0]?.[0]).toMatchObject({ refund: true })
   cleanup()
   render(<UIProvider><Wartung units={units} tenancies={tenancies} focus={{ kind: 'damage', id: 's1' }} onFocusDone={() => {}} /></UIProvider>)
   expect(await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })).toBeTruthy()
+})
+
+// Einheitlich (Rückmeldung zu #991): „Löschen …“ steht in jedem Fenster „… bearbeiten“ links im Fuß, nicht im Körper
+// und nicht mit eigenem Wort („Schaden löschen …“, „Arbeit löschen …“).
+test('Schaden und Arbeit: „Löschen …“ steht links im Fuß ihres Fensters', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  const table = await openTab()
+  fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
+  const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
+  const footOf = (d: HTMLElement) => within(d.querySelector('footer') as HTMLElement).getAllByRole('button').map((b) => b.textContent)
+  expect(footOf(drawer)).toEqual(['Löschen …', 'Abbrechen', 'Speichern'])
+  expect(within(drawer).queryByRole('button', { name: /^Schaden löschen/ })).toBeNull()
+  const list = await within(drawer).findByRole('list', { name: 'Zu diesem Schaden' })
+  fireEvent.click(within(list).getByRole('button', { name: 'Arbeit: Reparatur am 20.11.2026, Glaserei' }))
+  const work = await screen.findByRole('dialog', { name: 'Arbeit bearbeiten' })
+  expect(footOf(work)[0]).toBe('Löschen …')
+  expect(within(work).queryByRole('button', { name: /^Arbeit löschen/ })).toBeNull()
 })

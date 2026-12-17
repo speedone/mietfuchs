@@ -144,7 +144,7 @@ test('mit offenem Formular fragt der Sprung aus der Leiste; Abbrechen bleibt, Ve
   // „Pauschale oder Inklusivmiete“: Schritt 5 liegt im Mietkonto
   const guide = await openGuide('flatRate')
   fireEvent.click(within(guide).getByRole('button', { name: 'Zu Mietkonto · Zahlungen →' }))
-  const add = await screen.findByRole('button', { name: /Zahlung anlegen/ }, { timeout: 5000 })
+  const add = await screen.findByRole('button', { name: '+ Zahlung anlegen' }, { timeout: 5000 })
   await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(add)
   fireEvent.change(screen.getByLabelText(/^Betrag/), { target: { value: '11,11' } })
@@ -209,6 +209,6 @@ test('„Mehr in ‚Hilfe & Begriffe‘ →“ aus einer Erklärung behält den 
   fireEvent.click(screen.getByRole('link', { name: 'Mehr in „Hilfe & Begriffe“ →' }))
   await screen.findByRole('heading', { name: 'Lexikon', level: 1 })
   expect(thread()?.textContent).toContain(`Schritt 1 von ${GUIDES.flatRate.steps.length}`)
-  fireEvent.click(within(screen.getByRole('navigation', { name: 'Schnellzugriff' })).getByRole('button', { name: /Zähler/ }))
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Schnellzugriff' })).getByRole('button', { name: /Kosten/ }))
   await waitFor(() => expect(thread()).toBeNull())
 })

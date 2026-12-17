@@ -37,7 +37,7 @@ test('Abrechnungsfrist: abgeschlossen ohne Versanddatum springt zum Versanddatum
   expect(row?.levelText).toBe('abgelaufen')
   expect(row?.when).toBe('Frist am 31.12.2025 abgelaufen')
   expect(row?.detail).toBe('Abgeschlossen, aber nicht als versendet markiert. Ist sie verschickt, tragen Sie das Versanddatum ein. Nach Ablauf der Frist können Sie eine Nachzahlung nur verlangen, wenn Sie die Verspätung nicht zu vertreten haben (§ 556 Abs. 3 Satz 3 BGB); ein Guthaben der Mieter bleibt fällig.')
-  expect(row?.action).toEqual({ label: 'Versanddatum eintragen', tab: 'abrechnung', focus: { kind: 'section', section: 'sentAt' }, period: calendarPeriod(2024) })
+  expect(row?.action).toEqual({ label: 'Als versendet markieren', tab: 'abrechnung', focus: { kind: 'section', section: 'sentAt' }, period: calendarPeriod(2024) })
 })
 
 test('Einwendungsfrist: nur zur Information, als genähert gekennzeichnet', () => {

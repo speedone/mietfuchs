@@ -103,7 +103,7 @@ export default function PrepaymentStepsCard({ path, propertyId, onSaved }: Props
     <Card
       title="Angekündigte Anpassung der Vorauszahlung"
       className="no-print"
-      aside={pending.length > 1 ? <button className="btn secondary" onClick={() => open(pending.map((it) => it.tenancyId))}>Alle in die Staffel übernehmen</button> : undefined}
+      aside={pending.length > 1 ? <button className="btn small secondary" onClick={() => open(pending.map((it) => it.tenancyId))}>Alle in die Staffel übernehmen</button> : undefined}
     >
       <p className="muted">Tragen Sie die im Anschreiben angekündigte Vorauszahlung (§ 560 Abs. 4 BGB) als Stufe in die Staffel ein; den Monat können Sie ändern.</p>
       {overdue && <NoticeBox level="warning" title="Angekündigt, aber nicht übernommen" action={overdue} />}
@@ -125,7 +125,7 @@ export default function PrepaymentStepsCard({ path, propertyId, onSaved }: Props
           busy={busy}
           errors={errors}
           hint="Strg+S speichert · Esc schließt"
-          actions={<button className="btn" onClick={save} disabled={busy || shown.every((it) => it.state !== 'pending')}>Speichern</button>}
+          actions={<button className="btn" onClick={save} disabled={busy || shown.every((it) => it.state !== 'pending')}>In die Staffel übernehmen</button>}
         >
           <p className="muted">
             Vorgabe ist der Monat, den das Schreiben nennt. § 560 Abs. 4 BGB nennt keine Frist; nach AG Mannheim, Urteil vom

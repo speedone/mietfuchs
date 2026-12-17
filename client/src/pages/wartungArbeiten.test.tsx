@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Arbeiten der Seite „Ausstattung & Wartung“ (#801, PR 5): „Arbeit eintragen“ und „Dokument ablegen“ an Gerät und
+// Arbeiten der Seite „Ausstattung & Wartung“ (#801, PR 5): „Arbeit anlegen“ und „Dokument anlegen“ an Gerät und
 // Prüfung (E27), die Liste „Erledigt & Schäden“ mit dem Fenster zum Bearbeiten (gesehener Stand mit). Die Auswahlfelder
 // zeigen den gespeicherten Wert. „Kosten je Wohnung“ steht im Kostenvergleich (Uebersicht.test.tsx).
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -61,11 +61,11 @@ const selectsShowStored = (drawer: HTMLElement) => {
   for (const s of within(drawer).getAllByRole('combobox') as HTMLSelectElement[]) expect(s.selectedOptions[0]?.value).toBe(s.value)
 }
 
-test('„Arbeit eintragen“ an der Gerätezeile: Ort vorbelegt, gespeichert wird über /api/works', async () => {
+test('„Arbeit anlegen“ an der Gerätezeile: Ort vorbelegt, gespeichert wird über /api/works', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
   fireEvent.click(await screen.findByRole('tab', { name: 'Geräte' }))
-  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Gastherme' }), 'Arbeit eintragen')
-  const drawer = await screen.findByRole('dialog', { name: 'Arbeit eintragen' })
+  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Gastherme' }), 'Arbeit anlegen')
+  const drawer = await screen.findByRole('dialog', { name: 'Arbeit anlegen' })
   expect((within(drawer).getByLabelText(/^Wo/) as HTMLSelectElement).value).toBe('equipment:th')
   fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'repair' } })
   fireEvent.change(within(drawer).getByLabelText(/^Am/), { target: { value: '2026-11-30' } })
@@ -78,11 +78,11 @@ test('„Arbeit eintragen“ an der Gerätezeile: Ort vorbelegt, gespeichert wir
   expect(post?.body).toMatchObject({ kind: 'repair', doneOn: '2026-11-30', equipmentId: 'th', dutyKey: null, costItemIds: ['c1'] })
 })
 
-test('„Arbeit eintragen“ an einer Prüfung: Gerät, Art und Pflicht vorbelegt und sichtbar', async () => {
+test('„Arbeit anlegen“ an einer Prüfung: Gerät, Art und Pflicht vorbelegt und sichtbar', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
   fireEvent.click(await screen.findByRole('tab', { name: 'Anstehend' }))
-  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Wartung der Heizung, Gastherme, EG' }), 'Arbeit eintragen')
-  const drawer = await screen.findByRole('dialog', { name: 'Arbeit eintragen' })
+  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Wartung der Heizung, Gastherme, EG' }), 'Arbeit anlegen')
+  const drawer = await screen.findByRole('dialog', { name: 'Arbeit anlegen' })
   expect((within(drawer).getByLabelText(/^Art/) as HTMLSelectElement).value).toBe('inspection')
   expect((within(drawer).getByLabelText(/^Erledigt die Prüfung/) as HTMLSelectElement).value).toBe('heating.maintenance')
   selectsShowStored(drawer)
@@ -91,8 +91,8 @@ test('„Arbeit eintragen“ an einer Prüfung: Gerät, Art und Pflicht vorbeleg
 test('Wechselt die Art auf Reparatur, verschwindet die Pflicht aus Fenster und Rumpf', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
   fireEvent.click(await screen.findByRole('tab', { name: 'Anstehend' }))
-  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Wartung der Heizung, Gastherme, EG' }), 'Arbeit eintragen')
-  const drawer = await screen.findByRole('dialog', { name: 'Arbeit eintragen' })
+  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Wartung der Heizung, Gastherme, EG' }), 'Arbeit anlegen')
+  const drawer = await screen.findByRole('dialog', { name: 'Arbeit anlegen' })
   fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'repair' } })
   expect(within(drawer).queryByLabelText(/^Erledigt die Prüfung/)).toBeNull()
   fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'inspection' } })
@@ -103,8 +103,8 @@ test('Wechselt die Art auf Reparatur, verschwindet die Pflicht aus Fenster und R
 test('Erneuerung an einem Gerät weist auf „Erneuern“ in der Ausstattung hin, an der Wohnung nicht', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
   fireEvent.click(await screen.findByRole('tab', { name: 'Anstehend' }))
-  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Wartung der Heizung, Gastherme, EG' }), 'Arbeit eintragen')
-  const drawer = await screen.findByRole('dialog', { name: 'Arbeit eintragen' })
+  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Wartung der Heizung, Gastherme, EG' }), 'Arbeit anlegen')
+  const drawer = await screen.findByRole('dialog', { name: 'Arbeit anlegen' })
   expect(within(drawer).queryByText(/„Erneuern“/)).toBeNull()
   fireEvent.change(within(drawer).getByLabelText(/^Art/), { target: { value: 'renewal' } })
   expect(within(drawer).getByText(/„Erneuern“/)).toBeTruthy()
@@ -123,12 +123,12 @@ test('Eine gespeicherte Verknüpfung bleibt in der Liste, auch abgewählt und na
   expect((within(drawer).getByLabelText(/Wartung Therme/) as HTMLInputElement).checked).toBe(false)
 })
 
-test('„Dokument ablegen“ an einer Arbeit: Bezug ist die Arbeit', async () => {
+test('„Dokument anlegen“ an einer Arbeit: Bezug ist die Arbeit', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
   fireEvent.click(await screen.findByRole('tab', { name: 'Erledigt & Schäden' }))
   await screen.findByRole('table', { name: 'Erledigt & Schäden' })
-  await chooseAction(screen.getByRole('button', { name: 'Mehr zu Wartung am 04.03.2026' }), 'Dokument ablegen')
-  const drawer = await screen.findByRole('dialog', { name: 'Dokument ablegen' })
+  await chooseAction(screen.getByRole('button', { name: 'Mehr zu Wartung am 04.03.2026' }), 'Dokument anlegen')
+  const drawer = await screen.findByRole('dialog', { name: 'Dokument anlegen' })
   const subject = within(drawer).getByLabelText(/^Bezug/) as HTMLSelectElement
   expect(subject.value).toBe('w:w1')
   expect(subject.selectedOptions[0]?.textContent).toBe('Wartung vom 04.03.2026, Gastherme')
@@ -145,17 +145,17 @@ test('Das Fenster der Arbeit nennt ihre Dokumente und legt dort ab, mit Bezug un
   expect(await within(drawer).findByRole('heading', { name: 'Dokumente (0)' })).toBeTruthy()
   await waitFor(() => expect(sent.some((s) => s.method === 'GET' && s.url.startsWith('/api/documents?work=w1'))).toBe(true))
   fireEvent.click(within(drawer).getByRole('button', { name: '+ Dokument anlegen' }))
-  const inner = await screen.findByRole('dialog', { name: 'Dokument ablegen' })
+  const inner = await screen.findByRole('dialog', { name: 'Dokument anlegen' })
   expect((within(inner).getByLabelText(/^Bezug/) as HTMLSelectElement).value).toBe('w:w1')
   expect((within(inner).getByLabelText(/^Datum/) as HTMLInputElement).value).toBe('2026-03-04')
   expect((within(inner).getByLabelText(/^Art/) as HTMLSelectElement).value).toBe('pruefnachweis')
 })
 
-test('„Dokument ablegen“ an der Gerätezeile: Bezug ist das Gerät', async () => {
+test('„Dokument anlegen“ an der Gerätezeile: Bezug ist das Gerät', async () => {
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
   fireEvent.click(await screen.findByRole('tab', { name: 'Geräte' }))
-  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Gastherme' }), 'Dokument ablegen')
-  const drawer = await screen.findByRole('dialog', { name: 'Dokument ablegen' })
+  await chooseAction(await screen.findByRole('button', { name: 'Mehr zu Gastherme' }), 'Dokument anlegen')
+  const drawer = await screen.findByRole('dialog', { name: 'Dokument anlegen' })
   const subject = within(drawer).getByLabelText(/^Bezug/) as HTMLSelectElement
   expect(subject.value).toBe('e:th')
   expect(subject.selectedOptions[0]?.textContent).toBe('Gastherme (Wohnung EG)')
@@ -176,4 +176,26 @@ test('Reiter „Erledigt & Schäden“: Arbeit mit Kosten; Bearbeiten zeigt den 
   await waitFor(() => expect(sent.some((s) => s.method === 'PUT' && s.url.startsWith('/api/works/w1'))).toBe(true))
   const put = sent.find((s) => s.method === 'PUT')
   expect(put?.body).toMatchObject({ note: 'Nächstes Mal Abgasmessung mit', ifUnchanged: { id: 'w1' } })
+})
+
+// Siebte Durchsicht der Einheitlichkeit (#991): Im Menü „Mehr“ nennt „… löschen …“ das Ding, und „Ausbauen“ öffnet ein
+// Fenster, das so heißt.
+// Gelöscht wird im Fenster „… bearbeiten“, nicht im Menü (Rückmeldung zu #991); „Gastherme ausbauen“ löscht nicht.
+test('Gerätezeile: „Löschen …“ im Fenster „Gastherme bearbeiten“, nicht im Menü; „Ausbauen“ öffnet „Gastherme ausbauen“', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Geräte' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Mehr zu Gastherme' }))
+  expect(screen.queryByRole('menuitem', { name: /löschen/ })).toBeNull()
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Ausbauen' }))
+  const removal = await screen.findByRole('dialog', { name: 'Gastherme ausbauen' })
+  expect(within(removal).queryByRole('button', { name: 'Löschen …' })).toBeNull()
+  // Vorbelegt geöffnet gilt es als geändert: Schließen fragt „Änderungen verwerfen?“
+  fireEvent.click(within(removal).getByRole('button', { name: 'Abbrechen' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Änderungen verwerfen?' })).getByRole('button', { name: 'Verwerfen' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  fireEvent.click(screen.getByRole('button', { name: /^✎ Bearbeiten: Gastherme/ }))
+  const drawer = await screen.findByRole('dialog', { name: 'Gastherme bearbeiten' })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Löschen …' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog', { name: '„Gastherme“ löschen?' })).getByRole('button', { name: 'Löschen' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Gastherme bearbeiten' })).toBeNull())
 })

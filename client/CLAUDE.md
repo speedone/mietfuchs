@@ -82,11 +82,11 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Formulare (Mieterwechsel, Import, Fenster eines Mietverhältnisses aus einem Sprung) hängen außerhalb der Panels. Die
   Tabelle der Mietverhältnisse zeigt den heutigen Wert und die nächste Stufe (`scheduleText`, `prepaymentNow`, Stichtag
   `scheduleDay`: heute, nach dem Auszug der letzte Tag). Ein geänderter Name im Formular warnt (`nameChanged`,
-  `NAME_CHANGE_WARNING`) und bietet „Mieterwechsel stattdessen“. Seltene Aktionen (Wohnung löschen, Archivieren, Objekt
-  löschen) stehen im Menü „Mehr“ (`ActionMenu`). Längere Erklärungen hinter ⓘ ([InfoTip.tsx](src/components/InfoTip.tsx),
+  `NAME_CHANGE_WARNING`) und bietet „Mieterwechsel stattdessen“. Seltene Aktionen (Archivieren, Mieterwechsel …) stehen
+  im Menü „Mehr“ (`ActionMenu`); gelöscht wird im Fenster „… bearbeiten“ (siehe „Löschen im Fenster“). Längere Erklärungen hinter ⓘ ([InfoTip.tsx](src/components/InfoTip.tsx),
   Popover über `usePopover`, Name = Frage). Seitentests wählen den Reiter vorher über sessionStorage.
 - **Mietkonto und Kosten in Reitern** (#991, Schritt 4, [mietkontoTabs.ts](src/mietkontoTabs.ts)): Gastseiten
-  [MietkontoReiter.tsx](src/pages/MietkontoReiter.tsx) (Zahlungen, Kontoauszug einlesen, Kautionen) und
+  [MietkontoReiter.tsx](src/pages/MietkontoReiter.tsx) (Zahlungen, Kontoauszug, Kautionen) und
   [KostenReiter.tsx](src/pages/KostenReiter.tsx) (Positionen, Vergleich zum Vorjahr); die bisherigen Seiten Mietkonto,
   Kontoauszug, Kosten und Uebersicht sind der Inhalt ihres Reiters und rendern mit `embedded` keinen Seitenkopf. Titel,
   Untertitel und Kontextzeile setzt die Gastseite je Reiter (Zahlungen `calendar`, Kontoauszug `none`, Kautionen
@@ -129,11 +129,13 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   ein Fehler mit Satz. Ein PDF, das der Browser nicht lesen kann (beschädigt, Passwort), ist dagegen jetzt gespeichert
   und steht mit dem Fehler und unter „Ohne Position“ (vorher ging es gar nicht hoch; lieber einer zu viel). Ein
   gescheiterter Upload (auch ein Kontoauszug, 422) ist der Fehler dieses einen Eintrags, die übrigen laufen weiter.
-  „Entfernen“ an einem wartenden, gespeicherten Beleg lässt ihn als „abgebrochen“ stehen (der Beleg bleibt), vor dem
+  „Aus der Liste nehmen“ an einem wartenden, gespeicherten Beleg lässt ihn als „abgebrochen“ stehen (der Beleg bleibt), vor dem
   Upload verschwindet der Eintrag. Seitentests beantworten `/api/upload` mit `uploadAnswer` (testing/storedUpload.ts).
   Dasselbe gilt ohne Warteschlange für die Karten „Lieferungen“ und „Messdienstabrechnung auslesen“ der Seite Heizkosten
   (#690, `storeReceipt` in aiUpload.ts): erst `/api/upload`, dann die Auswertung mit `existingFile`; endet sie ohne Grund
-  vom Server (abgebrochen, Verbindung weg), steht `STORED_NOT_EVALUATED` mit „Erneut versuchen“ da.
+  vom Server (abgebrochen, Verbindung weg), steht `STORED_NOT_EVALUATED` mit „Erneut versuchen“ da. „Schließen“ unter dem
+  Vorschlag der Messdienstabrechnung fragt, solange Positionen, CO₂-Angaben oder die Ermittlung des Warmwassers nicht
+  übernommen sind (`onOpenParts` von ServiceImportReview), und nennt die Teile.
   Beide werten über `/api/intake` aus, Kosten mit `docType=rechnung` (keine Frage nach der Belegart;
   Zählerfotos erkennt der Eingang, dort „Als Rechnung auswerten“). `addFiles` ergibt die Zahl übergangener Dateien;
   jede Ablage nennt sie mit `SKIPPED_FILES` (belegeView.ts). Weder eine laufende Auswertung noch ein erkannter Zählerstand
@@ -213,7 +215,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   (`focusAssessment`/`onOpenAssessment` über App.tsx wie `openReceipt`, in Belege.tsx `recall`, im Eingang
   `recallAssessment` mit `GET /api/assessments/:id`), dieselbe Karte mit `AssessmentReview`, in der sich eine verknüpfte
   Zeile lösen lässt; gehört sie einem anderen Objekt, wird erst gewechselt. An einer angelegten Zeile nennt
-  `AssessmentReview` den Rückweg (Papierkorb in der Kostenliste); „Position öffnen“ geht im Eingang über `onOpenItem`
+  `AssessmentReview` den Rückweg („✎ Bearbeiten“, dann „Löschen …“ im Fenster); „Position öffnen“ geht im Eingang über `onOpenItem`
   (`openCostItem`, wechselt Objekt und Zeitraum). **„Betrag prüfen“** rollt beim Erscheinen in
   den Blick und bekommt den Fokus (`showAmountCheck`); steht er in der ausgeblendeten Ansicht, nennt ihn ein Hinweis über
   den Reitern mit „Zu „Betrag prüfen““ (`onAmountCheck`). **Ohne KI** kann die Seite „nie eingerichtet“ nicht von „nicht
@@ -223,7 +225,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Seite Eingang; die frühere Ablage der Seite Kosten (Regel 4 aus #490) ist entfallen. Der Eingang kann alles, was sie
   konnte, und mehr (offene Auswertungen vom Server, Zählerfotos, Kontoauszug, „Nur ablegen“, ohne KI nur speichern). Die
   Seite Kosten trägt in der Karte mit der Summe einen Satz und „Zum Eingang“ (nicht, solange die Bestätigung nach dem
-  Anlegen aus dem Beleg ihren eigenen Knopf zeigt), daneben „Beleg auswählen …“ (Dateidialog, derselbe Weg wie das Ziehen),
+  Anlegen aus dem Beleg ihren eigenen Knopf zeigt), oben rechts „Dateien ablegen …“ (#991, neben „Aus {Vorjahr} übernehmen …“; Dateidialog, derselbe Weg wie das Ziehen),
   und nennt, was dort für Objekt und Zeitraum ansteht (`inboxOpen`)
   (dafür lädt die Seite den Bestand der Belege, `useReceiptStock`). Den Satz über das Ziehen gibt es nur mit Zeigegerät
   (`any-pointer: fine`). **Eine auf die Seite Kosten gezogene Datei** (Lauscher an `window`, nur mit Dateien und ohne offenen
@@ -236,7 +238,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   (shared/archiveTree.ts). Links der Baum nach dem W3C-Muster treeview (eigener Bau, React Aria ist nicht installiert:
   kein Ziehen von Dokumenten zwischen Ordnern, dafür „Verschieben nach …“; Dateien lassen sich auf jeden Platz ziehen, der
   Ablage annimmt), darüber Suche und Ansicht (Ordner, Nach Jahr, Nach Art, Nach Kostenart). Rechts Pfadzeile, „Als ZIP“
-  (`zipHref`), „+ Unterordner anlegen“ im Kartenkopf, „Notiz schreiben“, „Dateien ablegen“ (DocumentDrawer mit `place`
+  (`zipHref`), „+ Unterordner anlegen“ im Kartenkopf, „+ Notiz anlegen“, „+ Dokument anlegen“ (DocumentDrawer mit `place`
   und `files`: Rumpf aus `documentPlaceBody`, ein eigener Ordner mit `folderId`), die Liste `stacked` mit Nummer, Schloss
   statt „Löschen“ und „Verschieben nach …“ (409 `subjectChange` fragt, dann `?confirm=1`). Ansicht, Auswahl, Aufgeklapptes,
   Suche und Sortierung je Sitzung (`mietfuchs.unterlagen`). Der Baum setzt `aria-level`, `aria-posinset` und
@@ -257,8 +259,8 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   als ZIP herunterladen“ (`zipHref` mit `tenancy:<id>`) und „Löschen …“ (Rückfrage mit `DISCARD_CAVEAT`, löscht die
   Dokumente ohne Sperre einzeln mit `?confirm=1`). Sätze aus shared/discard.ts.
 - **Objekte archivieren** (#802, Entwurf 15, [archiveForm.ts](src/archiveForm.ts), [ArchiveDrawer.tsx](src/components/ArchiveDrawer.tsx)):
-  „Archivieren …“ im Menü „Mehr“ der Karte „Objekt“ (neben „Objekt löschen …“, das erst ab zwei Objekten steht; seit #991
-  Schritt 3, vorher zwei Knöpfe in der Karte), Fenster mit Übergang, Grund, Kaufvertrag nur bei „verkauft“, darunter `archiveQuestion`, `privateSaleHint` und
+  „Archivieren …“ im Menü „Mehr“ der Karte „Objekt“ (seit #991 Schritt 3, vorher ein Knopf in der Karte; gelöscht wird
+  im Fenster „Objekt bearbeiten“, erst ab zwei Objekten), Fenster mit Übergang, Grund, Kaufvertrag nur bei „verkauft“, darunter `archiveQuestion`, `privateSaleHint` und
   die offenen Punkte aus `archive-check` (mit dem gewählten Grund, `archiveCheckUrl`; ein laufendes Mietverhältnis beim
   Verkauf trägt „Mietverhältnis öffnen“, das das Fenster schließt und über `onEditTenancy` von PropertyCard das Formular
   der Stammdaten öffnet; PropertyCard hebt die Eingaben auf und reicht sie beim erneuten Öffnen als `initial` herein). Archiviert zeigt die Karte das Banner „Archiviert seit …“ mit
@@ -270,7 +272,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   `houseLabel`, jede Wohnung) eine Karte mit Tabelle; ohne Wohnungen ein Leerzustand mit „Wohnung anlegen“, Ausgebautes
   erst mit „Ausgebaute zeigen“, unter jeder Wohnung ihre Zähler nur zur Ansicht. Anlegen und Bearbeiten im
   EquipmentDrawer (Feld „Wo“ wechselt zwischen Haus und Wohnung, `kindForPlace` hält die Art gültig), „Erneuern“ im
-  RenewEquipmentDrawer, „Ausbauen“ öffnet den Bearbeiten-Drawer mit vorbelegtem „Ausgebaut am“. Beim Anlegen (auch
+  RenewEquipmentDrawer, „Ausbauen“ öffnet den Bearbeiten-Drawer mit vorbelegtem „Ausgebaut am“ unter dem Titel „{Gerät} ausbauen“. Beim Anlegen (auch
   „Rauchwarnmelder für alle Wohnungen“) fragt das Fenster je wiederkehrender Pflicht nach der letzten Prüfung
   („Zuletzt: Abgasmessung“ …, `lastDoneDuties` über `dutiesOf` mit den Antworten des Formulars; ohne Austausch; bei genau
   einer Pflicht „Wann zuletzt geprüft bzw. gewartet?“). Ein Tag für alle setzte die Wartung auch als Abgasmessung. Die Fragen, die über Pflichten entscheiden, stehen offen im Fieldset „Angaben, die
@@ -315,7 +317,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Mieter, Information, ausgeschaltet; zuerst nach Zuständigkeit), gelb oder rot nur mit Grund; die Farbe rechnet für Reiter und Cockpit eine Regel (`dutyLevelAt`: rot nur
   eine gesetzliche Frist, eine Empfehlung erst nach ihrem spätesten Tag gelb, ohne ihn nie), Grundlage je Zeile mit Fundstelle, eine Empfehlung
   ausdrücklich „keine gesetzliche Pflicht“. „Einstellen“ öffnet DutySettingsDrawer (schickt die ganze Zeile, letzte
-  Prüfung nicht vorbelegt; für Altbestand, viele Geräte gehen über die Arbeit), „+ Termin anlegen“ und ✎ den ReminderDrawer („Für alle Objekte“ nur beim Anlegen und ab zwei
+  Prüfung nicht vorbelegt; für Altbestand, viele Geräte gehen über die Arbeit), „+ Termin anlegen“ (oben rechts im Seitenkopf des Reiters, `newReminder`, wie „+ Gerät anlegen“ und „+ Arbeit anlegen“ der anderen Reiter) und ✎ den ReminderDrawer („Für alle Objekte“ nur beim Anlegen und ab zwei
   Objekten). **Gleiche Prüfungen stehen in einer Zeile** (`dutyBundles`: Pflicht, Art, Termin, Stufe und letzte Prüfung
   gleich; „Rauchwarnmelder: 6 Wohnungen“, die Wohnungen hinter `DisclosureButton`), ebenso in „Demnächst fällig“
   (`upcomingRows`, Kennung `bundle:…`, Sprung `{ kind: 'duties' }`; Regel `dutyBundleKey` in shared/dutyBundle.ts, dieselbe wie
@@ -332,13 +334,13 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   ist dort eine Karte ([CostsByUnitCard.tsx](src/components/CostsByUnitCard.tsx), im `LoadGate` der Seite, Sprungziel
   `section`/`costsByUnit`). Zeilen und Fenster der Arbeiten (PR 5, Logik in [workForm.ts](src/workForm.ts)): Arbeiten und
   Kostenpositionen lädt die Seite mit der Ausstattung; das Fenster „Arbeit“ ([WorkDrawer.tsx](src/components/WorkDrawer.tsx),
-  frisch geholt, `ifUnchanged`) hält die Seite für alle Wege: „+ Arbeit anlegen“, ✎ in der Liste, „Arbeit eintragen“ im
+  frisch geholt, `ifUnchanged`) hält die Seite für alle Wege: „+ Arbeit anlegen“, ✎ in der Liste, „Arbeit anlegen“ im
   Menü „Mehr“ jeder Gerätezeile (Ort vorbelegt) und jeder Prüfung (`DutyGroupCard` mit `onWork`/`onDocument`; Gerät,
   Pflicht und Art „Prüfung“ vorbelegt). **Kein Betrag im Fenster**: Es verknüpft Kostenpositionen des Objekts um das Jahr
   der Arbeit (`workCostChoices`, bei Reparatur, Erneuerung und Einbau nicht umlagefähige zuerst; ohne Tag nennt
   `workCostEmptyText` kein Jahr) und sagt, dass der Betrag auf der Seite Kosten oder über den Beleg entsteht.
-  **„Rechnung erfassen“** (Praxisrunde B, Logik in [workInvoice.ts](src/workInvoice.ts)): kein neuer Geldweg. Das Fenster
-  speichert eine neue oder geänderte Arbeit vorher („Anlegen und …“/„Speichern und Rechnung erfassen“), dann führt
+  **„Kostenposition anlegen“** (Praxisrunde B, Logik in [workInvoice.ts](src/workInvoice.ts)): kein neuer Geldweg. Das Fenster
+  speichert eine neue oder geänderte Arbeit vorher („Anlegen und …“/„Speichern und Kostenposition anlegen“), dann führt
   `openWorkInvoice` (App.tsx) auf die Seite Kosten, vorher mit `useSwitchTo` in den Zeitraum des Tags aus
   `invoiceTargetDay`: bei der Rechnung der Tag der Arbeit, bei der Erstattung heute, denn sie zählt im Jahr des Eingangs
   (`invoicePeriod`; der Wechsel steht als Satz im Formular, `invoicePeriodNote`, und der Satz der Erstattung bittet um
@@ -350,7 +352,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   bearbeitete vorhandene in einem Aufruf an die frisch gelesene Arbeit (`invoiceLinkBody` mit einer Liste,
   `PUT /api/works/:id` mit `costItemIds` und `ifUnchanged`). Scheitert das, sagt die Bestätigung den Weg. Die
   Bestätigung trägt „Zurück zur Arbeit“ bzw. „Zurück zum Schaden“ (`JumpTarget` `work`/`damage`, Wartung.tsx öffnet das
-  Fenster nach dem Laden). „Erstattung erfassen“ steht nur, wenn der Schaden der Arbeit „Versicherung erstattet“ trägt.
+  Fenster nach dem Laden). „Gutschrift der Versicherung anlegen“ steht nur, wenn der Schaden der Arbeit „Versicherung erstattet“ trägt.
   Beide Fenster zeigen ihre Dokumente mit Link und „+ Dokument anlegen“ ([AttachedDocuments.tsx](src/components/AttachedDocuments.tsx),
   eigener Abruf `?work=`/`?damage=`, mehrere Dateien, Tag aus dem Kontext); das Fenster des Schadens öffnet seine
   Arbeiten und hat „+ Arbeit anlegen“ (beide im Kartenkopf, S27); mit ungespeicherten Eingaben heißen die Knöpfe
@@ -364,8 +366,8 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   **Schäden** (PR 7, Zeilen im Reiter „Erledigt & Schäden“, Fenster
   [DamageDrawer.tsx](src/components/DamageDrawer.tsx), Logik in [damageForm.ts](src/damageForm.ts)): offene zuerst, Kosten
   je Schaden als Summe der Positionen seiner Arbeiten (`damageRows`, jede Position einmal). ✎ öffnet das Fenster
-  (frisch geholt, `ifUnchanged`), „Mehr“ je Zeile „Arbeit eintragen“ (Schaden, Ort und Art Reparatur vorbelegt) und
-  „Dokument ablegen“ (Bezug `d:<Schaden>`); hat die Wohnung des Orts am Tag „bemerkt am“ genau ein Mietverhältnis, ist es
+  (frisch geholt, `ifUnchanged`), „Mehr“ je Zeile „Arbeit anlegen“ (Schaden, Ort und Art Reparatur vorbelegt) und
+  „Dokument anlegen“ (Bezug `d:<Schaden>`); hat die Wohnung des Orts am Tag „bemerkt am“ genau ein Mietverhältnis, ist es
   vorgewählt (`withDamagePlace` über `soleTenancyOf`). **Kein Betrag im Fenster**; bei Ursache „durch den Mieter“ mit
   Mietverhältnis ein Satz und „Zur Kaution“ (`onNavigate` mit `{ kind: 'deposit', tenancyId }` in die Stammdaten), bei
   Versicherung „erstattet“ der Weg über eine Gutschrift. Das Fenster „Arbeit“ hat „Zum Schaden“, sobald es Schäden gibt.
@@ -381,7 +383,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   **Anschaffungskosten des Gebäudes** und „Warnen ab (% der Grenze)“ stehen im Formular „Objekt“ unter „Für die Steuer
   (Anlage V)“ (`acquisitionBody`, gesendet nur bei Änderung); mit ihnen nennt der Hinweis der Steuer die Summe
   (`acquisitionSumText`, `acquisitionSumLevel` in taxView.ts).
-- **Reiter „Kontoauszug einlesen“ des Mietkontos** (#188, seit #991 keine eigene Seite, [pages/Kontoauszug.tsx](src/pages/Kontoauszug.tsx), Logik in [bankView.ts](src/bankView.ts)):
+- **Reiter „Kontoauszug“ des Mietkontos** (#188, seit #991 keine eigene Seite, [pages/Kontoauszug.tsx](src/pages/Kontoauszug.tsx), Logik in [bankView.ts](src/bankView.ts)):
   unabhängig vom gewählten Objekt (`context="none"`), denn ein Konto empfängt Mieten mehrerer Häuser; die
   Mietverhältnisse aller Objekte liefert `GET /api/bank/tenancies`. Einlesen im Seitenfenster
   [BankImportDrawer.tsx](src/components/BankImportDrawer.tsx) (Primärknopf „Einlesen“, Ausnahme in S16): jede Antwort plant
@@ -429,7 +431,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
 - **Von Hand erfassen aus dem Beleg** (#490 PR 3, #487 Teil 2, Logik in [receiptForm.ts](src/receiptForm.ts)): „Von Hand
   erfassen“ steht an jedem Beleg unter „Ohne Position“ (nicht neben „Weiter prüfen“; ohne KI als Primärknopf, gesperrt
   bei ungespeichertem Objekt oder Jahr) und an `KeptReceipt` im Eingang; Zählerfoto (Seite Zähler) und
-  Lieferung („Neue Lieferung“) bleiben, wie sie sind. Es führt über `openNewCostItem` (App.tsx) auf die Seite Kosten,
+  Lieferung („Lieferung anlegen“) bleiben, wie sie sind. Es führt über `openNewCostItem` (App.tsx) auf die Seite Kosten,
   vorher mit `useSwitchTo` in Objekt und Zeitraum des Belegs (`placeOf`); die Seite öffnet `receiptStart`, sobald
   Positionen, Zähler und Ablage da sind. **Entscheidung: Sprung ins vorhandene Formular statt eines Seitenfensters auf der
   Seite Belege.** Das Formular hängt an fast allem, was die Seite Kosten lädt (Positionen für gemerkten Schlüssel, Doppel
@@ -449,7 +451,8 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   jemand es ändert; nie ein Betrag. **Das Jahr der Zahlung** einer Heizposition richtet sich nur nach einem bestätigten
   oder gespeicherten Datum, nie nach einem Vorschlag; nur vorbelegt (`autoTaxYear`) folgt es jeder Änderung des Datums,
   gewählt bleibt es. Der Server zieht ein am Beleg geändertes Datum in dessen Auswertung mit (`followInvoiceDate`). Nach „Anlegen“ `forgetFile` (der Eintrag der Warteschlange ist erledigt), eine
-  Bestätigung `div.ok` mit Fokus auf „Zum Eingang“.
+  Bestätigung `div.ok` mit Fokus auf „Zum Eingang“; nach „Abbrechen“ dieselbe Zeile ohne Erfolgszeichen (`cancelled`):
+  Der Beleg steht weiter im Eingang unter „Ohne Position“.
 - **Handy** ([MobileNav.tsx](src/components/MobileNav.tsx)): unter 900 px (`MOBILE_QUERY`) statt der
   Seitenleiste ein angehefteter Kopf (☰, Titel, „Objekt · Zeitraum“, ⇅), ein Menüblatt als
   `<dialog>` mit `showModal()` und eine untere Leiste. Gezeichnet nach `matchMedia`, nicht nur per
@@ -457,7 +460,9 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   schließen (ein Auswahlfeld sendet bei jeder Pfeiltaste `change`). Ein offenes Seitenfenster macht
   Kopf und Leiste inert. Unter 640 px werden Datentabellen zu Karten (`<Table className="stacked">`,
   jede Zelle mit `data-label`, S23), Zahlenraster heften die erste Spalte an (`sticky-first`).
-  Sicherheitsränder über `env(safe-area-inset-*)` an allem, was am Fensterrand steht (S24).
+  Sicherheitsränder über `env(safe-area-inset-*)` an allem, was am Fensterrand steht (S24). Die untere Leiste führt zu
+  den täglichen Seiten (`BOTTOM_TABS`: Cockpit, Eingang, Kosten, Mietkonto) und „Alle Seiten“ (#991, nicht „Mehr“, das
+  heißt schon der Knopf der Abrechnung).
 
 ## Anmeldung (#528)
 
@@ -591,16 +596,16 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
 - **Ergebnis je Mieter** (#773, [TenantOverviewEntry.tsx](src/components/TenantOverviewEntry.tsx), Seitenfenster
   [TenantOverviewDrawer.tsx](src/components/TenantOverviewDrawer.tsx), Tabelle [TenantOverviewTable.tsx](src/components/TenantOverviewTable.tsx),
   Texte in [tenantOverviewView.ts](src/tenantOverviewView.ts)): Der Knopf „Ergebnis je Mieter ansehen“ steht an der Karte
-  „Abrechnungen je Mieter“ und unter „Mehr“, „Ergebnis aller Objekte ansehen“ unter „Mehr“ und im Leerzustand (ab zwei Objekten).
+  „Abrechnungen je Mieter“ (nicht noch einmal unter „Mehr“, #991), „Ergebnis aller Objekte ansehen“ unter „Mehr“ und im Leerzustand (ab zwei Objekten).
   Das Fenster lädt `GET /api/settlement-overview` (Server: server/src/CLAUDE.md), rechnet nichts und nennt das Ergebnis über
   `resultText`; „Drucken“ hängt ein Blatt als Portal an `body` (`print-tenant-overview`, tenant-overview.css, Kopf mit Vermieter,
   Objekt, Abrechnungsjahr und „Erstellt am“), „Als CSV exportieren“ holt die Datei vom Server. Sechs Spalten, Betriebskosten- und
   Heizkostenzeilen getrennt und mit eigener Summe, ein Fehler am Objekt als Satz im Teil. Druckbreite: Fälle `ergebnis-je-mieter`
   in scripts/print-width-views.mjs.
 - **Belegung der Einheiten** (#886, [OccupancyDrawer.tsx](src/components/OccupancyDrawer.tsx), Logik in
-  [occupancy.ts](src/occupancy.ts)): „Belegung ansehen“ steht unter der Tabelle (ab zwei nicht archivierten Objekten wählt
-  das Feld „Objekte“ im Fenster „Alle Objekte“, #991; eine Ansicht, nicht Teil von `value`) der Karte „Wohnungen“ der Stammdaten (`OccupancyEntry`; der Kartenkopf trägt schon
-  „+ Wohnung anlegen“, S27, und die Belegung gehört zu den Einheiten). Das Seitenfenster lädt `/api/units` und
+  [occupancy.ts](src/occupancy.ts)): „Belegung ansehen“ steht mit „Müllmeldung …“ sekundär oben rechts im
+  Reiter „Wohnungen“ der Stammdaten, hinter „+ Wohnung anlegen“ (`OccupancyEntry`, #991: beide gelten dem ganzen Reiter; ab
+  zwei nicht archivierten Objekten wählt das Feld „Objekte“ im Fenster „Alle Objekte“, eine Ansicht, nicht Teil von `value`). Das Seitenfenster lädt `/api/units` und
   `/api/tenancies` je Objekt (`useLoad`/`LoadGate`, kein eigener Endpunkt), `value` ist der Umfang (Filter sind Ansicht).
   Regeln in occupancy.ts: ein Mietverhältnis heute geht vor der Nutzung, sonst `usageAt` (selbst genutzt) oder frei seit
   dem Tag nach dem letzten Ende; ein künftiges zählt als heute frei („vermietet ab …“); ein Stellplatz am Mietverhältnis
@@ -609,7 +614,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   (`describedBy` auf den Namen der Einheit), Kaltmiete heute, am Ende bzw. zu Beginn. Ein Objekt, das sich nicht laden
   lässt, steht mit seinem Satz da, die übrigen bleiben.
 - **Müllmeldung** (#964, [WasteReportDrawer.tsx](src/components/WasteReportDrawer.tsx), Texte in
-  [wasteReportView.ts](src/wasteReportView.ts)): „Müllmeldung …“ in `OccupancyEntry` neben der Belegung. Das Fenster
+  [wasteReportView.ts](src/wasteReportView.ts)): „Müllmeldung …“ in `OccupancyEntry` neben der Belegung, oben rechts im Reiter „Wohnungen“. Das Fenster
   lädt `GET /api/waste-report` (Jahr als `YearField`, Vorjahr vorbelegt; „Gezählt am“ aus `wasteDayOptions`, 1 bis 31;
   Häkchen für selbst genutzte Wohnungen), rechnet nichts; Drucken und CSV nur, wenn die Antwort zur Auswahl passt
   (`fresh`). Das Blatt hängt als Portal an `body` (`print-waste-report` in tenant-overview.css), A4 quer über `pageCss`
@@ -622,11 +627,15 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   `units` mit, der Platzhalter des Felds zeigt sie (`unitAddressPlaceholder`).
 - **Notiz zum Lesen** (#886, [NoteReader.tsx](src/components/NoteReader.tsx)): Seitenfenster ohne Formular mit
   „Bearbeiten“ in `actions`, das in das Formular des Aufrufers führt; „Notiz lesen“ an Notizen der Unterlagen und in der
-  Zeile eines Mietverhältnisses mit Notiz (Stammdaten). Die Akte zeigt die Notiz offen mit „Notiz bearbeiten“. Beide Wege
+  Zeile eines Mietverhältnisses mit Notiz (Stammdaten). Die Akte zeigt die Notiz offen mit „✎ Bearbeiten“. Beide Wege
   ins Formular setzen `noteJump` (wie `rentJumpField`): „Weitere Angaben …“ offen, Fokus im Notizfeld, nur für dieses Öffnen.
 - **Übersicht der Kautionen** (#886, [DepositOverview.tsx](src/components/DepositOverview.tsx), Logik in
   [depositOverview.ts](src/depositOverview.ts)): seit #991 Schritt 4 der Reiter „Kautionen“ des Mietkontos (vorher ein Seitenfenster aus den Stammdaten). Ab zwei nicht archivierten Objekten wählt das Feld „Objekte“ „Alle Objekte“; dort stehen archivierte mit „(archiviert)“, solange Kautionsgeld liegt oder etwas zu tun ist, und die Kontextzeile nennt kein Objekt (die Wahl hält MietkontoReiter.tsx). Der Reiter lädt `/api/units`, `/api/tenancies` und `/api/deposit-entries` je Objekt (`useLoad`/`LoadGate`,
-  kein eigener Endpunkt). **Keine zweite Regel**: Stand und Beträge aus `depositState`, Marke aus `depositStatusLabel`,
+  kein eigener Endpunkt). „Kaution führen“ je Zeile öffnet das Fenster „Kaution“ (`DepositDrawer`) im Reiter, mit den
+  Daten der Zeile und ihrem Objekt (bucht auch unter „Alle Objekte“ ohne Objektwechsel); nach jeder Änderung lädt der
+  Reiter neu und die App ihren Bestand (`onStockChanged`, das Fenster ändert auch das Mietverhältnis). Vorher sprang der
+  Knopf in die Stammdaten (#991, Bedienbarkeit). Laufende und künftige Mietverhältnisse ohne Kaution, Form und Buchung stehen
+  nicht in der Tabelle, aber darunter unter „Ohne eingetragene Kaution:“ mit demselben Knopf (`withoutDeposit`). **Keine zweite Regel**: Stand und Beträge aus `depositState`, Marke aus `depositStatusLabel`,
   Einbehalt und Auszahlung aus `depositSettlement`, „abrechnen“ aus `depositsAfterMoveOut` (wie „Demnächst fällig“), bei
   `depositMayPassToAcquirer` „abrechnen oder dem Erwerber übergeben“ mit `DEPOSIT_ACQUIRER_TEXT` (upcomingView.ts, auch
   im Cockpit), „mehr als vereinbart“ mit `DEPOSIT_OVER_TEXT` (depositForm.ts, auch im Fenster „Kaution“). Ohne Buchung
@@ -720,7 +729,8 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Ohne Umlage nach Verbrauch im Zeitraum, also meist im laufenden Jahr, in einem Jahr vor der ersten Ablesung und an
   einem ausgebauten Zähler einer nicht genutzten Sparte, steht nichts da.
 - **Leerzustände** (`EmptyState`, [emptyStock.ts](src/emptyStock.ts)): im leeren Zeitraum der erste
-  fehlende Schritt mit Knopf, ohne Entwurf, Frist, Kennzahlen; ein gesperrter Knopf nennt seinen
+  fehlende Schritt mit Knopf (vor der ersten Wohnung „Objekt benennen“, solange Bezeichnung und Adresse fehlen, #1001;
+  Sprung `{ kind: 'property', part: 'name' }`), ohne Entwurf, Frist, Kennzahlen; ein gesperrter Knopf nennt seinen
   Grund (`aria-describedby`). Ebenso das Mietkonto ohne Mietverhältnis im Jahr (`ledgerStep`), die Steuer ohne
   Kosten (`costsStep`, der Knopf `no-print`), ganz ohne Einnahmen und Kosten statt der Übersicht (`emptyTax`, `taxStep`, #765) und die Seite Heizkosten ohne Heizanlage („Heizung einrichten“): Kein
   Leerzustand nennt eine andere Seite ohne Knopf dorthin. Nach dem Abschluss nennt die Unterzeile des Cockpits Stand und offene
@@ -778,7 +788,8 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   in cockpitChecks.ts, eine Quelle; „Vorauszahlung übernehmen“ springt zur Karte, Ziel `prepaymentSteps`), Karte „Nach dem
   Abschluss“, Unterzeile „noch zu tun“, ohne offenen Schritt „Weiter mit“ dem nächsten Zeitraum. Die Zeile „Zahlungen aus der
   Abrechnung“ nimmt offene Posten als `OpenClaim[]` (Betriebs- und Heizkosten, zu viel, nicht zugeordnet) aus dem Abruf
-  von `GET /api/settlement-claims`, den das Cockpit ohnehin macht (`openClaimsOf`, kein zweiter Abruf). Steuer und Mietkonto zeigen je berührtem Zeitraum
+  von `GET /api/settlement-claims`, den das Cockpit ohnehin macht (`openClaimsOf`, kein zweiter Abruf). Sie und die Karte eines Mieters mit
+  Posten springen zur Karte „Nachzahlungen und Guthaben aus Abrechnungen“ im Mietkonto (`SETTLEMENT_CLAIMS_TARGET`). Steuer und Mietkonto zeigen je berührtem Zeitraum
   einen Hinweis (`ClosedStandNotesOfYear`). Weicht der Brief von der übernommenen Stufe ab, nennt „Zu prüfen“ es
   (`takenConflictNotice`).
 - **„Demnächst fällig“** (#190, [UpcomingCard.tsx](src/components/UpcomingCard.tsx), Texte und Ziele in
@@ -796,7 +807,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   steht im Seitenfenster als Hinweis, denn solange erinnert das Cockpit nicht.
 - **Cockpit über alle Objekte** (#700, [pages/CockpitOverview.tsx](src/pages/CockpitOverview.tsx), Logik in
   [propertyOverview.ts](src/propertyOverview.ts), Ansicht in [cockpitView.ts](src/cockpitView.ts)): **Wer ein Objekt
-  hat, merkt nichts**; ab dem zweiten stehen oben im Cockpit zwei Reiter, „‹Objekt› · ‹Zeitraum›“ und „Alle Objekte“
+  hat, merkt nichts**; ab dem zweiten stehen oben im Cockpit zwei Reiter, „Alle Objekte“ und „‹Objekt› · ‹Zeitraum›“ (ohne gemerkte Wahl offen: das Objekt)
   ([CockpitTabs.tsx](src/components/CockpitTabs.tsx), #991 Schritt 6, vorher ein Feld „Objekt“; kein eigener Punkt der
   Navigation, das Objekt selbst wählt weiter nur die Seitenleiste). Titel beider Ansichten „Cockpit“. Die Wahl hält App.tsx (`useCockpitView`, über dem
   Fragment-Schlüssel) und merkt sie je Browser (`mietfuchs.cockpit.view`); ohne gemerkte Wahl beginnt Mietfuchs im
@@ -1267,7 +1278,7 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   wieder. Nach „Entwurf löschen“ gelten sie wieder als ungespeichert (`saved` zurück). **Ohne Namen des Vermieters
   eine Warnung, keine Sperre** (`rentSenderWarning` in shared/rentIncreaseLetter.ts, § 126b BGB, wie „Absender fehlt“ der
   Abrechnung: Der Name kann von Hand auf den Ausdruck kommen): im Fenster, am Entwurf (`SENDER_MISSING_DRAFT`) und in
-  der Rückfrage vor „Als versendet speichern …“ (`sendQuestion` mit `SENDER_MISSING_SEND`); kein Text behauptet, die Form
+  der Rückfrage vor „Als versendet markieren …“ (`sendQuestion` mit `SENDER_MISSING_SEND`); kein Text behauptet, die Form
   fehle. Das Häkchen zum Briefkopf ist dann gesperrt, geht als „nein“ an den Server und ist nicht verlangt; das Briefpapier erfragt das Fenster
   beim Öffnen (`GET /api/letter-design`), mit Briefpapier bleibt es bei der Warnung `SENDER_ON_PAPER_ONLY`, ein Entwurf ohne
   Namen trägt `SENDER_MISSING_DRAFT`. Fehlt die Art der Miete oder die Antwort zum Ausschluss (`tenancyGap`), öffnet „Hier
@@ -1310,7 +1321,7 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Gedruckt über `startPrint` (Dateiname „Kaution {Mieter}“). **Schreiben zur Freigabe** (#899, Text in
   [depositRelease.ts](src/depositRelease.ts), `DepositReleaseSheet`/`DepositReleasePrint`): bei `pledged`/`guarantee` ab
   dem Mietende eine eigene Region im Fenster mit Einbehalt (nur, wenn die Aufstellung ihn nicht schon zeigt), Druck
-  (Dateiname „Freigabe der Kaution {Mieter}“, dasselbe Blatt `print-deposit`) und „Als versendet vermerken …“; ein
+  (Dateiname „Freigabe der Kaution {Mieter}“, dasselbe Blatt `print-deposit`) und „Als versendet markieren …“; ein
   ungespeicherter Einbehalt sperrt beides mit Satz (`holdUnsavedOf`: geprüft gegen die gespeicherten Cent und den Grund, nicht gegen den Text im Feld). Druckbreite: Fall `kaution-freigabe` (eigenes Haus „Freigabeweg 9“; `kaution` bleibt eine Kaution in Geld). `generatedTarget` führt einen Eintrag mit `#kaution` in das Fenster
   „Kaution“. Vorschau und Mitteilung beim Einlesen
   eines Kontoauszugs bauen `importPreviewText`/`importDoneText` (bankView.ts) aus `summary`, nie aus dem Satz des
@@ -1523,7 +1534,7 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Mit Vorschau
   verwirft **jede Änderung nach der Vorschau die Vorschau** (auch eine verspätete Antwort gilt dann
   nicht, Folgenummer je Anfrage), und ein Satz sagt, dass sie neu nötig ist.
-  Beispiel „Offene Monate als bezahlt erfassen“ im Mietkonto (#608, [markPaidForm.ts](src/markPaidForm.ts)): Die Vorschau
+  Beispiel „Monate als bezahlt erfassen“ im Mietkonto (#608, [markPaidForm.ts](src/markPaidForm.ts)): Die Vorschau
   folgt `value` über einen Effekt; ein Auswahlfeld, dessen `onChange` selbst fragt, hält saveOnChange.test.ts für Speichern.
   Was die Vorschau verhindert, steht als Satz an ihrer Stelle, nicht am Feld: `Field` nimmt die Meldung bei der nächsten
   Eingabe zurück (`onFix`).
@@ -1537,7 +1548,7 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Rückstand ist, nennt eine Zeile darüber mit Sprung (`arrearsList`), der die Karte öffnet und hervorhebt.
 - **Seltene Aktionen einer Zeile im Menü „Mehr“** (#765, Punkt 6, [ActionMenu.tsx](src/components/ActionMenu.tsx), Einträge
   der Mietverhältnisse in [tenancyActions.ts](src/tenancyActions.ts)): Die häufigste Aktion bleibt als Knopf (✎), alles
-  Übrige (Mieterwechsel, Kaution führen, Mieterhöhung, „Mietverhältnis löschen …“) steht im Menü. Gebaut auf `usePopover`
+  Übrige (Mieterwechsel, Akte, Kaution führen, Mieterhöhung) steht im Menü, Löschen nicht (siehe unten). Gebaut auf `usePopover`
   mit `role: 'menu'` (dritter Nutzer in S12), Knopf „Mehr“ mit dem Mieter als `sr-only`, `aria-haspopup="menu"`; Einträge
   `menuitem` mit `tabIndex={-1}` (Pfeiltasten rundum, Pos1, Ende; Tab schließt und gibt den Fokus an „Mehr“), Fokus beginnt
   beim ersten. **Ein gesperrter Eintrag bleibt stehen** (`aria-disabled`, nicht `disabled`, damit er erreichbar ist), sieht
@@ -1545,8 +1556,62 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   `separator` immer in Rot (`menu-danger`); Breite höchstens 24rem (`action-menu`), am Handy über den Einträgen der Name. Gewählt wird erst, wenn das Menü zu ist und
   den Fokus an „Mehr“ zurückgegeben hat; sonst nähme er dem eben geöffneten Seitenfenster den Fokus. Tests wählen über
   `chooseAction` (src/testing/actionMenu.ts), der Browserlauf öffnet Seitenfenster auch aus dem ersten Menü einer Seite.
-- **Neues anlegen steht oben rechts**: für die Seite in `PageHeader actions`, für eine Karte in
-  `CardHeader aside` (S27). Im Fuß einer Karte nur „Speichern“ links und Gefahrknöpfe rechts.
+- **Löschen im Fenster** (Rückmeldung zu #991: „löschen ins Bearbeiten-Fenster, einheitlich überall“): Eine Zeile trägt
+  „✎ Bearbeiten“ und höchstens eine Hauptaktion; „Löschen …“ steht im Fenster „… bearbeiten“ links im Fuß, über das Prop
+  `remove` von `Drawer` (`{ onRemove, reason?, label? }`, Klasse `btn ghost danger-ghost`, vor „Abbrechen“). Die Rückfrage
+  bleibt dieselbe; ein gesperrtes Löschen nennt seinen Grund daneben (`reason`, `aria-describedby`: gesperrtes Dokument,
+  verknüpfte Lieferung). Eine Ablehnung oder Sperre steht in der Sammelmeldung des Fensters (`errors.show`), nach dem
+  Löschen schließt es. **Den Löschaufruf nicht in `saving.run` legen**: Der gesperrte Knopf bekäme nach „Abbrechen“ der
+  Rückfrage den Fokus nicht zurück (confirmFocus.test.tsx). Ausnahmen mit Löschen an der Zeile, weil sie kein eigenes
+  Fenster haben: gekoppelte Programmfenster, gemerkte Zahler, Kautionsbuchungen im Fenster „Kaution“, die
+  Stichtagsablesung, Zahlungen aus der Kaution, Belege im Eingang, die Sicht „Kann weg“, die Leiste der Auswahl; dazu
+  Einträge einer Liste im Fenster („Entwurf löschen …“ der Mieterhöhung). Ein eigener Ordner der Unterlagen hat statt
+  „Mehr“ mit „Umbenennen“ den Knopf „✎ Bearbeiten“ (Fenster „Ordner bearbeiten“), ein Konto des Kontoauszugs statt
+  „Umbenennen“ und „Konto entfernen …“ ebenso („Konto bearbeiten“, gesperrt mit Grund, solange Auszüge daran hängen).
+  Ein laufender Löschaufruf sperrt das Fenster nicht (`busy` bleibt aus, damit der Fokus zurückkommt); bewusst
+  hingenommen, ein zweiter Klick ergibt höchstens eine Ablehnung des Servers. Wächter `deleteOutsideWindow` in
+  server/test/ui-labels.test.ts (kein Menüeintrag „… löschen …“, kein eigener Löschknopf im Körper eines Fensters); Tests
+  öffnen das Fenster mit `deleteInDrawer` (src/testing/deleteInDrawer.ts).
+- **Ein Ort je Aktion** (#991, Rückmeldung „mal hier, mal dort, mal zweimal“): Was eine Seite oder ein Reiter als
+  Ganzes anlegt, einliest, auswählt, druckt oder exportiert, steht oben rechts im Seitenkopf (`PageHeader actions`; ein
+  Reiter oder ein Baustein, der den Zustand hält, über `TabActionsSlot`/`TabActions`, so Mietkonto, Kosten, Stammdaten
+  mit der Karte „Heizung“, Eingang), **auch im leeren Zustand**, der Primärknopf zuerst, dann die sekundären, die
+  Gefahr (`ml-auto`) zuletzt. Abrechnung: die ganze Gruppe des Zustands (abschließen, als versendet markieren samt
+  Datum, Drucken, Mehr, Wieder öffnen …) mit dem Sprungziel `sentAt`; „Mehr“ geht direkt unter dem Kopf auf. Steuer:
+  Drucken und ZIP oben, Jahr, Ansatz und der Haken des ZIP in der Karte. Was nur einer Karte gilt (Lieferung,
+  Erstattung, eigener Termin, Unterordner, „Alle grünen übernehmen“ der offenen Umsätze), steht in ihrem Kopf,
+  **immer `btn small secondary`** (S42), höchstens ein Knopf. Ein Leerzustand wiederholt keinen Knopf seiner Seite
+  (S41), sein Satz nennt ihn („oben rechts mit „+ Gerät anlegen““); ein Knopf im Leerzustand führt nur woandershin.
+  Dieselbe Aktion steht nicht an zwei Stellen zugleich (kein „+ Gerät anlegen“ je Bereich neben dem im Kopf; „Ergebnis
+  je Mieter ansehen“ nur an der Karte „Abrechnungen je Mieter“, unter „Mehr“ nur „Ergebnis aller Objekte“).
+  Im Fuß einer Karte nur „Speichern“ links und Gefahrknöpfe rechts. Ein kleiner Knopf ist nie primär (S44; Ausnahmen
+  mit Grund in der Liste), und im Seitenkopf steht der Primärknopf zuerst (S43). **Zeilen mit Daten** tragen „✎ Bearbeiten“
+  (`btn small secondary`) und „Löschen …“ (`btn small ghost danger-ghost`) als Wort, der Name für Vorleser nennt den
+  Datensatz (S45); das bloße Symbol bleibt dem Entfernen einer Zeile im Formular. **Ein Verb je Datensatz**: „anlegen“
+  (Zahlung, Arbeit, Kostenposition …), „erfassen“ nur für „Monate als bezahlt erfassen …“ und „Von Hand erfassen“ eines
+  Belegs; abgelöste Beschriftungen stehen in `RETIRED` (server/test/ui-labels.test.ts). Ein Leerzustand nennt den Knopf
+  oben rechts mit Namen. Fehlt die Voraussetzung ganz (Mietkonto ohne Mietverhältnis), steht kein gesperrter Kopfknopf,
+  der Leerzustand führt hin; ein gesperrter Knopf nennt seinen Grund dahinter. **Fenstertitel** sagen, was der Knopf
+  sagt: „Zähler anlegen“, „Kostenposition anlegen“, nie „Neuer …“ (S46); alte Zeilenverben („Ändern“, „Entfernen“, ein
+  nacktes „Bearbeiten“) verbietet S47, ein fester `aria-label` ohne Datensatz an „✎ Bearbeiten“ oder „Löschen …“ S48.
+  Dokumente legt überall „+ Dokument anlegen“ an (Fensterknopf „Anlegen“), in den Unterlagen oben rechts für den gewählten
+  Ordner samt „+ Notiz anlegen“. Eine Karte speichert mit „Speichern“, den Namen der Angabe hört der Vorleser
+  (`sr-only`). **Formularzeilen**: Entfernen mit 🗑 (`icon-btn danger`, `aria-label` „… entfernen“), Anfügen mit
+  „+ weitere …“ (`btn small secondary field-add`). Jeder „✎ Bearbeiten“ und „Löschen …“ nennt den Datensatz für
+  Vorleser (S49; ohne nur, wo Umfeld oder Fenster ihn nennt, Liste `NAMED_BY_CONTEXT`). **„… ändern“ statt
+  „✎ Bearbeiten“** nur für eine Einstellung mit Folgen für die Rechnung (Abrechnungszeitraum, Erfassung, Zeitraum der
+  Heizung); Server, Lexikon und Anleitungen nennen sie so. **Löschen** steht im Fenster „… bearbeiten“ links im
+  Fuß, nie in der Zeile oder unter „Mehr“, außer wo die Zeile kein Fenster hat (siehe „Löschen im Fenster“). In
+  Tabellenzellen kein `ml-auto`, in einer Zeile aus Flex steht die Gefahr damit rechts. Trägt der Kopf einer Karte die
+  Plakette ihres Stands (Mietkonto je Mieter) oder hat eine Ansicht ihre eigene Bedienzeile (Jahresplan mit Jahr), steht
+  die eine Aktion dort statt im Kopf. „✎ anpassen“ an der Vorauszahlung der Abrechnung ist eine Aktion an einem Feld und
+  heißt so, weil Rechentexte und eingefrorene Stände sie nennen. Versand heißt überall „Als versendet markieren“.
+  Dateien in den Eingang heißen überall „Dateien ablegen …“, der Sprung vom Beleg zur Position „Position öffnen“, das
+  Lösen „Zuordnung lösen“; ein Fenster heißt wie sein Knopf (Druck des Mietkontos je nach Einstieg „Auszug oder
+  Zahlungserinnerung: …“ bzw. „Zahlungserinnerung an …“). Sprünge zum Versand heißen wie der Knopf („Als versendet markieren“), Fenster einer Aktion aus „Mehr“ tragen ihren Namen
+  („Kaution führen: …“). S48 prüft auch Template-Literale: Ein `aria-label`, das nur ein Gattungswort einsetzt, nennt
+  keinen Datensatz. Texte zitieren keine Knöpfe von vor #991 (RETIRED in ui-labels.test.ts: „Ändern“, „Entfernen …“). **Einzige bewusste Doppelung**: „Mieterhöhung“ an der
+  Kaltmiete (#793, nur solange sie möglich ist) und im Menü „Mehr“ der Zeile, das nach dem Auszug den Grund nennt.
   Ein weiteres Objekt legt die Karte „Weitere Objekte“ der Stammdaten an („+ Objekt anlegen“); ab
   zwei Objekten steht als Abkürzung ein „+“ neben dem Umschalter (einzige Ausnahme von S27). Beide
   öffnen dasselbe Fenster (`NewPropertyProvider`) mit denselben Feldern wie „Objekt bearbeiten“

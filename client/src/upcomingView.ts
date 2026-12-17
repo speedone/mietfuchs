@@ -71,7 +71,7 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
           when: `Anhalt: ${date} (${dueText(item.date, today)})`,
           detail: `${state} ${COMMERCIAL_SETTLEMENT_RULE}`,
           action: item.closed
-            ? { label: 'Versanddatum eintragen', tab: 'abrechnung', focus: SENT_AT_TARGET, period: item.period }
+            ? { label: 'Als versendet markieren', tab: 'abrechnung', focus: SENT_AT_TARGET, period: item.period }
             : { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period },
         })
       }
@@ -83,7 +83,7 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         when: overdue ? `Frist am ${date} abgelaufen` : `Frist bis ${date} (${dueText(item.date, today)})`,
         detail: `${state} ${rule}`,
         action: item.closed
-          ? { label: 'Versanddatum eintragen', tab: 'abrechnung', focus: SENT_AT_TARGET, period: item.period }
+          ? { label: 'Als versendet markieren', tab: 'abrechnung', focus: SENT_AT_TARGET, period: item.period }
           : { label: 'Zur Abrechnung', tab: 'abrechnung', period: item.period },
       })
     }

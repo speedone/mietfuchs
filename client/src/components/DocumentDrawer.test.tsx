@@ -92,14 +92,14 @@ test('Ablegen: „Aufbewahren bis“ lässt sich gleich setzen und kommt mit', a
   expect(sent.find((r) => r.method === 'POST')?.body).toMatchObject({ kind: 'notiz', text: 'Fenster zieht', retainUntil: '2031-01-01' })
 })
 
-test('Akte: das Fenster „Dokument ablegen“ zeigt das Mietverhältnis als Bezug und fragt vor dem Verwerfen', async () => {
+test('Akte: das Fenster „Dokument anlegen“ zeigt das Mietverhältnis als Bezug und fragt vor dem Verwerfen', async () => {
   const tenancy = { id: 't1', unitId: 'u1', tenantName: 'Müller', start: '2021-03-01', end: null } as Tenancy
   render(<UIProvider>
     <TenancyFileDrawer tenancy={tenancy} unit={{ id: 'u1', name: 'EG' }} propertyId="p1" propertyName="Haus" depositLine="Keine Kaution vereinbart."
       onOpenDeposit={() => {}} onEditNote={() => {}} onClose={() => {}} />
   </UIProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Dokument ablegen' }))
-  const inner = await screen.findByRole('dialog', { name: 'Dokument ablegen' })
+  fireEvent.click(await screen.findByRole('button', { name: '+ Dokument anlegen' }))
+  const inner = await screen.findByRole('dialog', { name: 'Dokument anlegen' })
   const subject = within(inner).getByLabelText('Bezug')
   if (!(subject instanceof HTMLSelectElement)) throw new Error('kein Auswahlfeld')
   expect([subject.value, shown(subject)]).toEqual(['t:t1', 'Müller (EG), seit 01.03.2021'])
@@ -131,7 +131,7 @@ test('Mehrere Dateien: je Datei ein Dokument mit Datum des Schadens; eine gesche
     ['foto', '2026-06-10', 'Decke', 's1', 'Decke.jpg'],
     ['foto', '2026-06-10', 'Flur', 's1', 'Flur.jpg'],
   ])
-  expect((await screen.findAllByText(/2 von 3 Dateien abgelegt\. Nicht abgelegt: „Decke\.jpg“ \(Die Datei ist größer als 25 MB\.\)/)).length).toBeGreaterThan(0)
+  expect((await screen.findAllByText(/2 von 3 Dateien angelegt\. Nicht angelegt: „Decke\.jpg“ \(Die Datei ist größer als 25 MB\.\)/)).length).toBeGreaterThan(0)
   expect(within(screen.getByRole('list', { name: 'Ausgewählte Dateien' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Decke.jpg'])
   expect(saved).not.toHaveBeenCalled()
 })

@@ -157,7 +157,7 @@ export default function StockCard({ view, onSaved, co2Fields = true, energy, vat
       {stock.problem && !(view.closed && stock.frozen) && <NoticeBox level="warning" action={stock.problem} />}
       {!view.closed && (
         <div className="row">
-          <button className="btn" disabled={busy} onClick={() => void save()}>Vorrat speichern</button>
+          <button className="btn" disabled={busy} onClick={() => void save()}>Speichern<span className="sr-only">{': Vorrat'}</span></button>
           {!locked && (stock.row.stockUnit !== null || stock.row.closingQuantity !== null) && <button className="btn ghost danger-ghost ml-auto" onClick={() => void remove()}>Vorrat entfernen …</button>}
         </div>
       )}

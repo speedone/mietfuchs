@@ -1,5 +1,5 @@
-// „Rechnung erfassen“ aus einer Arbeit (Praxisrunde B zu #801), ohne React (workInvoice.test.ts). Kein neuer Geldweg:
-// Die Arbeit führt in das bestehende Formular „Neue Kostenposition“ der Seite Kosten (Beleg hochladen oder aus dem
+// „Kostenposition anlegen“ aus einer Arbeit (Praxisrunde B zu #801), ohne React (workInvoice.test.ts). Kein neuer Geldweg:
+// Die Arbeit führt in das bestehende Formular „Kostenposition anlegen“ der Seite Kosten (Beleg hochladen oder aus dem
 // Eingang wählen wie sonst), und nach dem Anlegen hängt die Seite die neue Position über `PUT /api/works/:id` an die
 // Arbeit (`costItemIds`, mit dem gesehenen Stand). Geld steht weiter nie an der Arbeit (E4).
 //

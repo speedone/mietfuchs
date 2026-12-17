@@ -190,25 +190,28 @@ export default function FuelCard({ plant, view, deliveries, allDeliveries, allIt
   async function remove(d: FuelDelivery) {
     // #757 Punkt 2: Hängt eine Position an der Lieferung, lehnt der Server ab (Fremdschlüssel RESTRICT). Die Karte sagt
     // denselben Satz gleich, statt erst zu fragen; gezählt über alle Positionen mit Lieferung, auch anderer Zeiträume.
-    const linked = (allItems ?? view.items).filter((i) => i.fuelDeliveryId === d.id).length
-    if (linked > 0) {
-      setError(deliveryLinkedText(d.label, linked))
-      return
-    }
+    // Im Fenster ist der Knopf dann gesperrt und nennt den Grund (`linkedReason`); die Abfrage hier bleibt als Sicherung
+    if (linkedReason(d) !== null) return
     const ok = await confirm({
-      title: 'Lieferung entfernen?',
+      title: 'Lieferung löschen?',
       message: d.estimated ? 'Die Schätzung entfällt; die Abrechnung rechnet ohne sie.' : 'Die Lieferung entfällt; an ihr hängt keine Position.',
-      confirmLabel: 'Entfernen',
+      confirmLabel: 'Löschen',
       danger: true,
     })
     if (!ok) return
     try {
       await api(withProperty(`/api/fuel-deliveries/${d.id}`, propertyId), { method: 'DELETE' })
-      toast('Lieferung entfernt.')
+      close()
+      toast('Lieferung gelöscht.')
       onSaved()
     } catch (e) {
-      setError(errorText(e))
+      // Gelöscht wird im Fenster „Lieferung bearbeiten“ (#991): der Fehler in dessen Sammelmeldung
+      formErrors.show(errorText(e))
     }
+  }
+  function linkedReason(d: FuelDelivery): string | null {
+    const linked = (allItems ?? view.items).filter((i) => i.fuelDeliveryId === d.id).length
+    return linked > 0 ? deliveryLinkedText(d.label, linked) : null
   }
 
 
@@ -311,7 +314,7 @@ export default function FuelCard({ plant, view, deliveries, allDeliveries, allIt
 
   return (
     // Neues anlegen oben rechts im Kartenkopf (#346 Schritt 7b); das Auslesen mit der KI bleibt unter der Liste.
-    <Card title={<Term id="accrualPrinciple">Lieferungen</Term>} level={3} aside={!view.closed && editing === null ? <button className="btn secondary" onClick={() => open(null)}>+ Lieferung anlegen</button> : undefined}>
+    <Card title={<Term id="accrualPrinciple">Lieferungen</Term>} level={3} aside={!view.closed && editing === null ? <button className="btn small secondary" onClick={() => open(null)}>+ Lieferung anlegen</button> : undefined}>
       <ErrorSummary errors={errors} />
       {stock ? (
         <p className="muted">
@@ -342,8 +345,7 @@ export default function FuelCard({ plant, view, deliveries, allDeliveries, allIt
             {!view.closed && !service && credits.has(d.id) && creditBlock(d, credits.get(d.id) ?? 0)}
             {!view.closed && (
               <span className="row">
-                <button className="btn secondary" aria-label={`Lieferung „${d.label || 'Lieferung'}“ ändern`} onClick={() => open(d)}>Ändern</button>
-                <button className="btn ghost danger-ghost" onClick={() => void remove(d)}>Entfernen …</button>
+                <button className="btn small secondary" onClick={() => open(d)}>✎ Bearbeiten<span className="sr-only">{`: Lieferung ${d.label || ''}`}</span></button>
               </span>
             )}
           </li>
@@ -362,7 +364,7 @@ export default function FuelCard({ plant, view, deliveries, allDeliveries, allIt
           // Eine andere Lieferung im offenen Fenster ist ein neues Formular (Durchsicht S3)
           key={editing}
           open
-          title={editing === 'neu' ? 'Neue Lieferung' : 'Lieferung bearbeiten'}
+          title={editing === 'neu' ? 'Lieferung anlegen' : 'Lieferung bearbeiten'}
           subtitle={`Heizperiode ${view.label}`}
           width={560}
           onClose={close}
@@ -371,6 +373,7 @@ export default function FuelCard({ plant, view, deliveries, allDeliveries, allIt
           value={form}
           changedFrom={fromAi ? { value: { ...emptyFuelForm(), grade: energy ? defaultGrade(energy) : '' } } : undefined}
           errors={formErrors}
+          remove={(() => { const d = deliveries.find((x) => x.id === editing); return d ? { onRemove: () => void remove(d), reason: linkedReason(d) } : undefined })()}
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(save)}>{editing === 'neu' ? 'Anlegen' : 'Speichern'}</button>}
         >
           {checks.length > 0 && <NoticeBox level="warning"><ul>{checks.map((c) => <li key={c}>{c}</li>)}</ul></NoticeBox>}
@@ -466,10 +469,10 @@ export default function FuelCard({ plant, view, deliveries, allDeliveries, allIt
                       />
                     </label>
                   ))}
-                  <button className="btn ghost" type="button" onClick={() => set('parts', form.parts.filter((_, j) => j !== i))}>Teilmenge entfernen</button>
+                  <button className="icon-btn danger" type="button" aria-label="Teilmenge entfernen" onClick={() => set('parts', form.parts.filter((_, j) => j !== i))}>🗑</button>
                 </div>
               ))}
-              <div className="row"><button className="btn secondary" type="button" onClick={() => set('parts', [...form.parts, EMPTY_PART])}>+ weitere Teilmenge</button></div>
+              <div className="row"><button className="btn small secondary field-add" type="button" onClick={() => set('parts', [...form.parts, EMPTY_PART])}>+ weitere Teilmenge</button></div>
             </div>
           )}
           {halfSplit && (

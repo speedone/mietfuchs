@@ -173,7 +173,7 @@ test('„Demnächst fällig“ über alle Objekte: zusammengefasste Prüfungen v
 // offen hat, steht eingeklappt darunter. Ein Objekt, dessen Stand sich nicht laden ließ, gilt nie als ruhig.
 test('Stand je Objekt: nach Dringlichkeit geordnet, Objekte ohne Offenes eingeklappt', () => {
   const row = (name: string, patch: Partial<OverviewRow>): OverviewRow => ({
-    archived: null, propertyId: name, name, periodKind: 'Abrechnungsjahr', periodLabel: '2025', state: 'draft', stateText: 'Entwurf',
+    archived: null, archiveOpen: 0, propertyId: name, name, periodKind: 'Abrechnungsjahr', periodLabel: '2025', state: 'draft', stateText: 'Entwurf',
     stateBadge: 'badge gray', open: 0, openTitles: [], next: null, nextDate: null, error: null, ...patch,
   })
   const next = (level: 'overdue' | 'open' | 'info') => ({ level, levelText: level, title: 'Frist', when: 'bald' })
@@ -190,4 +190,17 @@ test('Stand je Objekt: nach Dringlichkeit geordnet, Objekte ohne Offenes eingekl
   const { busy, quiet } = splitQuiet(sortByUrgency(rows))
   expect(busy.map((r) => r.name)).toEqual(['Abgelaufen', 'Nicht lesbar', 'Frist bald', 'Frist später', 'Offen ohne Frist'])
   expect(quiet.map((r) => r.name)).toEqual(['Auch ruhig', 'Ruhig'])
+})
+
+// Vollständigkeitsdurchsicht (#991): Ein archiviertes Objekt, bei dem vom Archivieren noch etwas offen ist („2 Dinge
+// offen“), ist nicht ruhig und wird nicht eingeklappt; ohne Offenes schon.
+test('Stand je Objekt: archiviert mit offenen Dingen bleibt sichtbar', () => {
+  const row = (name: string, patch: Partial<OverviewRow>): OverviewRow => ({
+    archived: null, archiveOpen: 0, propertyId: name, name, periodKind: 'Abrechnungsjahr', periodLabel: '2025', state: 'draft', stateText: 'Entwurf',
+    stateBadge: 'badge gray', open: 0, openTitles: [], next: null, nextDate: null, error: null, ...patch,
+  })
+  const rows = [row('Verkauft, erledigt', { archived: 'Verkauft (archiviert): nichts offen' }), row('Verkauft, offen', { archived: 'Verkauft (archiviert): 2 Dinge offen', archiveOpen: 2 })]
+  const { busy, quiet } = splitQuiet(sortByUrgency(rows))
+  expect(busy.map((r) => r.name)).toEqual(['Verkauft, offen'])
+  expect(quiet.map((r) => r.name)).toEqual(['Verkauft, erledigt'])
 })

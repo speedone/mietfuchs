@@ -121,6 +121,8 @@ test('Anschreiben bearbeiten: unbekannter Platzhalter am Feld, Chips, eigener Be
   await openPreview()
   fireEvent.click(await screen.findByRole('button', { name: /Anschreiben bearbeiten/ }, SLOW))
   const dialog = await screen.findByRole('dialog', {}, SLOW)
+  // Sechste Durchsicht (#991): Das Fenster heißt wie sein Knopf.
+  expect(dialog.getAttribute('aria-label') ?? dialog.querySelector('h2')?.textContent).toMatch(/^Anschreiben bearbeiten: /)
   const greeting = within(dialog).getByRole('textbox', { name: 'Gruß' })
   fireEvent.change(greeting, { target: { value: 'Gruß {Nam}' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
@@ -434,6 +436,8 @@ test('Teil 2: am Objekt „Anschreiben mitdrucken“ wie die Vorgabe, ja oder ne
   fireEvent.click(await screen.findByRole('button', { name: 'Vorlage für dieses Objekt bearbeiten' }, SLOW))
   const dialog = await screen.findByRole('dialog', {}, SLOW)
   const select = within(dialog).getByRole('combobox', { name: /Anschreiben mitdrucken/ }) as HTMLSelectElement
+  // Sechste Durchsicht (#991): Das Fenster heißt wie sein Knopf.
+  expect(dialog.getAttribute('aria-label') ?? dialog.querySelector('h2')?.textContent).toMatch(/^Vorlage für „.+“ bearbeiten$/)
   expect([...select.options].map((o) => o.text)).toEqual(['Wie in den Einstellungen (ja)', 'Ja', 'Nein'])
   expect(select.value).toBe('inherit')
   fireEvent.change(select, { target: { value: 'no' } })

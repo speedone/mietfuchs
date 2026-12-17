@@ -618,7 +618,7 @@ test.each(RUNNING_DAYS)('#690: eine andere Position im offenen Fenster erbt nich
   render(<PeriodProvider><PropertyProvider><PeriodSelect /><Kosten units={UNITS} settings={null} /></PropertyProvider></PeriodProvider>)
   await waitFor(() => expect(screen.getByRole('button', { name: /Kostenposition anlegen/i })).toBeTruthy())
   fireEvent.change(screen.getByRole('combobox', { name: 'Abrechnungsjahr' }), { target: { value: String(year) } })
-  await screen.findByRole('button', { name: 'Kostenposition bearbeiten' })
+  await screen.findByRole('button', { name: /^Kostenposition bearbeiten/ })
   fireEvent.click(screen.getByRole('button', { name: /Kostenposition anlegen/i }))
   fireEvent.change(select(/Kostenart/i), { target: { value: 'Heizung und Warmwasser' } })
   fireEvent.change(await waitFor(() => select(/^Heizperiode$/)), { target: { value: running } })
@@ -626,7 +626,7 @@ test.each(RUNNING_DAYS)('#690: eine andere Position im offenen Fenster erbt nich
   // In der laufenden Heizperiode setzt das Formular Schlüssel und das einzige Ziel selbst.
   await waitFor(() => expect(ziel().value).toBe('heating'))
   // Ohne zu schließen die gespeicherte Position öffnen (derselbe Übergang wie „Stattdessen … bearbeiten“).
-  fireEvent.click(screen.getByRole('button', { name: 'Kostenposition bearbeiten' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Kostenposition bearbeiten/ }))
   await waitFor(() => expect((screen.getByLabelText(/Beschreibung/i) as HTMLInputElement).value).toBe('Gas Vorjahr'))
   await waitFor(() => expect(select(/^Heizperiode$/).value).toBe(ending))
   await waitFor(() => expect(select(/Umlageschlüssel/i).value).toBe('area'))
@@ -649,7 +649,7 @@ test('Durchsicht #241 Runde 2, H1: Eine Position 2025 behält ihr Ziel, auch wen
   // 2025 mit Warmwasser eingerichtet, seit 2026 ohne.
   plants = [anlage([{ from: '2025-01', until: '2026-01', capture: 'heatMeter', hotWater: 'combined' }, { from: '2026-01', until: null, capture: 'heatMeter', hotWater: 'none' }])]
   render(<PeriodProvider><PropertyProvider><Kosten units={UNITS} settings={null} /></PropertyProvider></PeriodProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Kostenposition bearbeiten' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Kostenposition bearbeiten/ }))
   await waitFor(() => expect(select(/^Ziel(?: \(beim Mieterwechsel\))?$/).value).toBe('both'))
   expect([...select(/^Ziel(?: \(beim Mieterwechsel\))?$/).options].map((o) => o.value)).toEqual(['', 'both', 'heating', 'water'])
   fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ }))
@@ -661,7 +661,7 @@ test('Durchsicht #241 Runde 2, H1: Eine Position 2025 behält ihr Ziel, auch wen
   sent = []
   plants = [anlage([{ from: '2025-01', until: null, capture: 'heatMeter', hotWater: 'none' }])]
   render(<PeriodProvider><PropertyProvider><Kosten units={UNITS} settings={null} /></PropertyProvider></PeriodProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Kostenposition bearbeiten' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Kostenposition bearbeiten/ }))
   // Am Feld schon vor dem Speichern die kurze Fassung (#346, Schritt 3); der Satz steht einmal, in der
   // Sammelmeldung beim Speichern, mit Link aufs Feld (Durchsicht, Kann 9: nicht zweimal angesagt).
   await waitFor(() => expect(select(/^Ziel(?: \(beim Mieterwechsel\))?$/).getAttribute('aria-invalid')).toBe('true'))
@@ -883,13 +883,13 @@ test('Seitenfenster: nur die Heizanlage geändert, Esc fragt „Änderungen verw
     amountCents: 100000, key: 'area', heatingPlantId: 'hp1',
   }]
   render(<PeriodProvider><PropertyProvider><UIProvider><Kosten units={UNITS} settings={null} /></UIProvider></PropertyProvider></PeriodProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Kostenposition bearbeiten' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Kostenposition bearbeiten/ }))
   await waitFor(() => expect(select(/^Heizanlage/).value).toBe('hp1'))
   // Ohne Änderung schließt Esc sofort
   screen.getByLabelText(/Beschreibung/).focus()
   press('Escape')
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  fireEvent.click(screen.getByRole('button', { name: 'Kostenposition bearbeiten' }))
+  fireEvent.click(screen.getByRole('button', { name: /^Kostenposition bearbeiten/ }))
   await waitFor(() => expect(select(/^Heizanlage/).value).toBe('hp1'))
   fireEvent.change(select(/^Heizanlage/), { target: { value: 'hp2' } })
   screen.getByLabelText(/Beschreibung/).focus()
@@ -905,7 +905,7 @@ test('Jahr der Zahlung: das Auswahlfeld zeigt das gespeicherte Jahr, auch im Kal
   for (const stored of [year + 1, year + 7]) {
     costItems = [{ id: 'g1', propertyId: 'objekt-1', period: calendarPeriod(year), category: 'Gartenpflege', description: 'Gartenpflege', amountCents: 22766, key: 'area', taxYear: stored }]
     render(<PeriodProvider><PropertyProvider><UIProvider><Kosten units={UNITS} settings={null} /></UIProvider></PropertyProvider></PeriodProvider>)
-    fireEvent.click(await screen.findByRole('button', { name: 'Kostenposition bearbeiten' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Kostenposition bearbeiten/ }))
     const field = await waitFor(() => select(/Jahr der Zahlung \(Steuer\)/))
     expect(field.value).toBe(String(stored))
     expect(field.selectedOptions[0]?.textContent).toBe(String(stored))
@@ -940,7 +940,7 @@ test('Jahr der Zahlung: Rückfrage des Servers, gespeichert mit Bestätigung', a
     return answer(path === '/api/costItems' ? costItems : path === '/api/properties' ? [{ id: 'objekt-1', name: 'Haus', kind: 'mfh', address: '' }] : [], 200)
   })
   render(<PeriodProvider><PropertyProvider><UIProvider><Kosten units={UNITS} settings={null} /></UIProvider></PropertyProvider></PeriodProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Kostenposition bearbeiten' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Kostenposition bearbeiten/ }))
   const field = await waitFor(() => select(/Jahr der Zahlung \(Steuer\)/))
   fireEvent.change(field, { target: { value: String(year + 3) } })
   fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ }))
@@ -970,7 +970,7 @@ test('Leistungszeitraum: Rückfrage des Servers, gespeichert mit Bestätigung', 
     return answer(path === '/api/costItems' ? costItems : path === '/api/properties' ? [{ id: 'objekt-1', name: 'Haus', kind: 'mfh', address: '' }] : [], 200)
   })
   render(<PeriodProvider><PropertyProvider><UIProvider><Kosten units={UNITS} settings={null} /></UIProvider></PropertyProvider></PeriodProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Kostenposition bearbeiten' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Kostenposition bearbeiten/ }))
   fireEvent.change(await screen.findByLabelText(/Beschreibung/i), { target: { value: 'Gartenpflege Herbst' } })
   fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ }))
   const dialog = await screen.findByRole('alertdialog', { name: 'Anderer Abrechnungszeitraum?' })
@@ -985,7 +985,7 @@ test('Leistungszeitraum: Rückfrage des Servers, gespeichert mit Bestätigung', 
 test('Seitenfenster: Tab erreicht im Kostenformular Umlageschlüssel, Beleg, „Weitere Angaben“ und „Anlegen“', async () => {
   render(<PeriodProvider><PropertyProvider><UIProvider><Kosten units={UNITS} settings={null} /></UIProvider></PropertyProvider></PeriodProvider>)
   fireEvent.click(await screen.findByRole('button', { name: /Kostenposition anlegen/i }))
-  const drawer = await screen.findByRole('dialog', { name: 'Neue Kostenposition' })
+  const drawer = await screen.findByRole('dialog', { name: 'Kostenposition anlegen' })
   const reached = new Set<Element>()
   for (let i = 0; i < tabbables().length + 2; i++) {
     const before = document.activeElement
@@ -1181,7 +1181,7 @@ test('#258: die Meldung bleibt am Feld, solange eine zweite Wohnung noch offen i
 test('#258: das Seitenfenster merkt eine Antwort als Änderung (S12b)', async () => {
   costItems = [{ id: 'c9', propertyId: 'objekt-1', period: calendarPeriod(new Date().getFullYear() - 1), category: 'Aufzug', description: 'Aufzug', amountCents: 10000, key: 'area' }]
   render(<PeriodProvider><PropertyProvider><UIProvider><Kosten units={UNITS_258} settings={null} tenancies={mieter258()} /></UIProvider></PropertyProvider></PeriodProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Kostenposition bearbeiten' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Kostenposition bearbeiten/ }))
   fireEvent.click(screen.getByText('Ein Mieter trägt das laut Mietvertrag nicht …'))
   fireEvent.click(screen.getByLabelText(/Anna Becker \(EG links\)/))
   fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
@@ -1217,7 +1217,7 @@ const verteilteDach = (year: number, over: Record<string, unknown> = {}) => ({
 })
 const renderStored = async () => {
   render(<PeriodProvider><PropertyProvider><UIProvider><Kosten units={UNITS} settings={null} /></UIProvider></PropertyProvider></PeriodProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Kostenposition bearbeiten' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Kostenposition bearbeiten/ }))
 }
 
 test('Verteilung: das Feld nur, wo verteilt werden kann; angelegt ohne Rückfrage, mit Vorschau der Jahre', async () => {
@@ -1322,7 +1322,11 @@ test('Löschen einer verteilten Position: die Rückfrage nennt die entfallenden 
   const year = new Date().getFullYear() - 1
   costItems = [verteilteDach(year)]
   render(<PeriodProvider><PropertyProvider><UIProvider><Kosten units={UNITS} settings={null} /></UIProvider></PropertyProvider></PeriodProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: /Kostenposition löschen/ }))
+  // Gelöscht wird im Fenster „Bearbeiten“, nicht in der Zeile (Rückmeldung zu #991)
+  fireEvent.click(await screen.findByRole('button', { name: /^Kostenposition bearbeiten/ }))
+  expect(screen.queryByRole('button', { name: /^Kostenposition löschen/ })).toBeNull()
+  const drawer = await screen.findByRole('dialog', { name: 'Kostenposition bearbeiten' })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Löschen …' }))
   const dialog = await screen.findByRole('alertdialog', { name: 'Kostenposition löschen?' })
   expect(dialog.textContent).toContain(`Die Anteile ${year + 1} bis ${year + 2} entfallen damit.`)
 })
@@ -1559,12 +1563,12 @@ test('Sammelbetrag (#704): eine gespeicherte Position zeigt den Haken; daneben e
     { id: 'c2', propertyId: 'objekt-1', period, category: 'Wasser/Abwasser', description: 'Stadtwerke Wasser', amountCents: 64000, key: 'persons' },
   ]
   show704()
-  const edit = await screen.findAllByRole('button', { name: 'Kostenposition bearbeiten' })
+  const edit = await screen.findAllByRole('button', { name: /^Kostenposition bearbeiten/ })
   const first = edit[0]
   if (!first) throw new Error('keine Position')
   // Die Liste ist nach Kostenart gruppiert; geöffnet wird die Position mit dem Sammelbetrag.
   const row = screen.getByText('Abrechnung des Messdienstes').closest('tr') ?? screen.getByText('Abrechnung des Messdienstes').closest('li')
-  fireEvent.click(row ? within(row as HTMLElement).getByRole('button', { name: 'Kostenposition bearbeiten' }) : first)
+  fireEvent.click(row ? within(row as HTMLElement).getByRole('button', { name: /^Kostenposition bearbeiten/ }) : first)
   await waitFor(() => expect(haken704().checked).toBe(true))
   expect(screen.getByText(/„Stadtwerke Wasser“ \(640,00\s€\)/)).toBeTruthy()
   expect(screen.getByText(/Prüfen Sie, ob das dieselben Kosten sind/)).toBeTruthy()
@@ -1593,7 +1597,7 @@ test('#703: Notiz in der Liste lesbar, im Formular angezeigt wie gespeichert, ge
   const other = screen.getByText('Müll', { selector: 'td[data-label="Beschreibung"]' }).closest('tr') as HTMLElement
   expect(within(other).queryByText('Notiz')).toBeNull()
 
-  fireEvent.click(within(row as HTMLElement).getByRole('button', { name: 'Kostenposition bearbeiten' }))
+  fireEvent.click(within(row as HTMLElement).getByRole('button', { name: /^Kostenposition bearbeiten/ }))
   const field = await screen.findByLabelText('Notiz') as HTMLTextAreaElement
   expect(field.tagName).toBe('TEXTAREA')
   expect(field.value).toBe('Bescheid kommt im März.\n2/3 Haus A')
@@ -1643,7 +1647,7 @@ test('Durchsicht #703, S1: gespeicherte Notiz über der Grenze, nur der Betrag g
   costItems = [{ id: 'c1', propertyId: 'objekt-1', period: calendarPeriod(year), category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 48000, key: 'area', note: merged }]
   render(<PeriodProvider><PropertyProvider><Kosten units={UNITS} settings={null} /></PropertyProvider></PeriodProvider>)
   const row = (await screen.findByText('Grundsteuer', { selector: 'td[data-label="Beschreibung"]' })).closest('tr') ?? expect.unreachable('keine Zeile')
-  fireEvent.click(within(row as HTMLElement).getByRole('button', { name: 'Kostenposition bearbeiten' }))
+  fireEvent.click(within(row as HTMLElement).getByRole('button', { name: /^Kostenposition bearbeiten/ }))
   const field = await screen.findByLabelText('Notiz') as HTMLTextAreaElement
   expect(field.value).toBe(merged)
   expect(field.getAttribute('aria-invalid')).toBeNull()

@@ -131,3 +131,16 @@ test('Reiter: rollt die Leiste, zeigt ein Rand, auf welcher Seite noch Reiter fo
   fireEvent.scroll(list)
   expect(list.getAttribute('data-more')).toBe('start')
 })
+
+// Integrationsdurchsicht, K4: Wird eine Beschriftung länger (Reiter „‹Objekt› · ‹Zeitraum›“ nach einem Wechsel), ändert sich
+// die Breite des Inhalts ohne Größenänderung der Leiste; der Rand misst trotzdem neu.
+test('Reiter: der Rand misst neu, wenn sich eine Beschriftung ändert', () => {
+  const tabs = (label: string): TabDef<Id>[] => [{ id: 'eins', label }, { id: 'zwei', label: 'Zwei' }]
+  const { rerender } = render(<Tabs label="Ansicht" idPrefix="test" tabs={tabs('Kurz')} value="eins" onChange={() => {}} />)
+  const list = screen.getByRole('tablist', { name: 'Ansicht' })
+  expect(list.getAttribute('data-more')).toBe(null)
+  Object.defineProperty(list, 'scrollWidth', { configurable: true, value: 800 })
+  Object.defineProperty(list, 'clientWidth', { configurable: true, value: 300 })
+  rerender(<Tabs label="Ansicht" idPrefix="test" tabs={tabs('Eine sehr lange Beschriftung')} value="eins" onChange={() => {}} />)
+  expect(list.getAttribute('data-more')).toBe('end')
+})

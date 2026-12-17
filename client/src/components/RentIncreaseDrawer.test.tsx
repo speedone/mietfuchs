@@ -321,17 +321,17 @@ test('Mieterhöhung, Schreiben: ohne Namen des Vermieters eine Warnung mit beide
 test('Mieterhöhung, Versand: bei einem Schreiben ohne Namen des Vermieters nennt die Rückfrage den Mangel, sonst nicht', async () => {
   increases = [{ ...DRAFT, basis: { ...BASIS, sender: { ...BASIS.sender, name: '' } } }]
   open()
-  fireEvent.click(await screen.findByRole('button', { name: 'Als versendet speichern …' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Als versendet markieren …' }))
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).toMatch(/nennt keinen Namen des Vermieters/)
   expect(dialog.textContent).toMatch(/von Hand/)
   expect(dialog.textContent).toMatch(/§ 126b BGB/)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Als versendet markieren' }))
   await waitFor(() => expect(sent.some((x) => x.url === '/api/rent-increases/r2/send')).toBe(true))
   cleanup()
   increases = [DRAFT]
   open()
-  fireEvent.click(await screen.findByRole('button', { name: 'Als versendet speichern …' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Als versendet markieren …' }))
   expect((await screen.findByRole('alertdialog')).textContent).not.toMatch(/Namen des Vermieters/)
 })
 
@@ -423,8 +423,8 @@ test('Mieterhöhung: nach Versand und Antwort meldet das Fenster der Seite, dass
   await waitFor(() => expect(sent.some((x) => x.method === 'DELETE')).toBe(true))
   await screen.findByText('Entwurf gelöscht.')
   expect(onChanged).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole('button', { name: 'Als versendet speichern …' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Speichern' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Als versendet markieren …' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Als versendet markieren' }))
   await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
 })
 
@@ -558,7 +558,7 @@ test('Mieterhöhung: „Versand ungeschehen machen …“ fragt und sendet an di
 test('Mieterhöhung: „Eingetragene Antwort löschen …“ steht nur nach einer Antwort, nicht am Entwurf', async () => {
   increases = [DRAFT]
   open()
-  await screen.findByRole('button', { name: 'Als versendet speichern …' })
+  await screen.findByRole('button', { name: 'Als versendet markieren …' })
   expect(screen.queryByRole('button', { name: /Eingetragene Antwort löschen/ })).toBeNull()
   expect(screen.queryByRole('button', { name: /Versand ungeschehen/ })).toBeNull()
   cleanup()
@@ -732,8 +732,8 @@ test('Mieterhöhung, Merkmale (#831): Auswahlfelder zeigen den gewählten Wert, 
     { label: 'Einfachverglasung', kind: 'perM2', amount: -30, byTenant: false },
     { label: 'Bad vom Mieter', kind: 'percent', amount: 1000, byTenant: true },
   ]))
-  fireEvent.click(row(1).getByRole('button', { name: /Merkmal entfernen/ }))
-  fireEvent.click(row(0).getByRole('button', { name: /Merkmal entfernen/ }))
+  fireEvent.click(row(1).getByRole('button', { name: /^Merkmal \d+ entfernen$/ }))
+  fireEvent.click(row(0).getByRole('button', { name: /^Merkmal \d+ entfernen$/ }))
   await waitFor(() => expect('features' in (plans().at(-1)?.body ?? {})).toBe(false))
 })
 

@@ -25,7 +25,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
   onNewWork: () => void
   onNewDamage: () => void
   onEditWork: (work: WorkEntry) => void
-  // „Dokument ablegen“ mit der Arbeit als Bezug (Prüfprotokoll, Rechnung, Foto)
+  // „Dokument anlegen“ mit der Arbeit als Bezug (Prüfprotokoll, Rechnung, Foto)
   onWorkDocument: (work: WorkEntry) => void
   onEditDamage: (damage: Damage) => void
   onDamageWork: (damage: Damage) => void
@@ -37,8 +37,9 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
   const [onlyOpen, setOnlyOpen] = useState(false)
   if (works.length === 0 && damages.length === 0) {
     return (
-      <EmptyState action={{ label: '+ Arbeit anlegen', onClick: onNewWork }} secondary={{ label: '+ Schaden anlegen', onClick: onNewDamage }}>
-        Noch keine erledigten Arbeiten und keine Schäden. Tragen Sie Prüfungen, Wartungen und Reparaturen ein; mit der
+      <EmptyState>
+        Noch keine erledigten Arbeiten und keine Schäden. Tragen Sie Prüfungen, Wartungen und Reparaturen oben rechts mit
+        „+ Arbeit anlegen“ ein, Schäden mit „+ Schaden anlegen“; mit der
         Rechnung als Kostenposition verknüpft, erscheinen sie in „Kosten je Wohnung“ auf der Seite Kosten im Reiter „Vergleich zum Vorjahr“.
       </EmptyState>
     )
@@ -78,7 +79,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
                           ✎ Bearbeiten<span className="sr-only">{`: ${r.kind} am ${r.date}`}</span>
                         </button>
                         {' '}
-                        <ActionMenu context={`${r.kind} am ${r.date}`} items={[{ id: 'document', label: 'Dokument ablegen', reason: null }]}
+                        <ActionMenu context={`${r.kind} am ${r.date}`} items={[{ id: 'document', label: 'Dokument anlegen', reason: null }]}
                           onSelect={() => onWorkDocument(r.work)} />
                       </td>
                     </tr>
@@ -103,7 +104,7 @@ export default function WartungErledigt({ works, damages, units, equipment, cost
                       </button>
                       {' '}
                       <ActionMenu context={r.damage.title}
-                        items={[{ id: 'work' as const, label: 'Arbeit eintragen', reason: null }, { id: 'document' as const, label: 'Dokument ablegen', reason: null }]}
+                        items={[{ id: 'work' as const, label: 'Arbeit anlegen', reason: null }, { id: 'document' as const, label: 'Dokument anlegen', reason: null }]}
                         onSelect={(id: DamageAction) => (id === 'work' ? onDamageWork(r.damage) : onDamageDocument(r.damage))} />
                     </td>
                   </tr>

@@ -54,9 +54,9 @@ type Option = { value: string; label: string }
 export const WORK_KIND_OPTIONS: readonly Option[] = WORK_KINDS.map((k) => ({ value: k, label: WORK_KIND_LABELS[k] }))
 export const workKindLabel = (kind: WorkKind): string => WORK_KIND_LABELS[kind] ?? kind
 
-// Vorbelegt aus der Zeile, an der „Arbeit eintragen“ bzw. „Erledigt eintragen“ gewählt wurde: Gerät (und Pflicht),
+// Vorbelegt aus der Zeile, an der „Arbeit anlegen“ bzw. „Erledigt eintragen“ gewählt wurde: Gerät (und Pflicht),
 // alle Geräte einer Art samt Auswahl, Wohnung oder Haus.
-export type WorkPreset = { place?: string; dutyKey?: string; kind?: WorkKind; damageId?: string; dutyEquipmentIds?: readonly string[] }
+export type WorkPreset = { place?: string; dutyKey?: string; kind?: WorkKind; damageId?: string; dutyEquipmentIds?: readonly string[]; done?: true }
 export function workFormOf(work: WorkEntry | null, today: string, preset: WorkPreset = {}, equipment: readonly Pick<Equipment, 'id' | 'kind'>[] = []): WorkForm {
   if (!work) {
     const kind: WorkKind | '' = preset.kind ?? (preset.dutyKey ? 'inspection' : '')
@@ -98,10 +98,10 @@ export function workPresetForDuties(items: readonly { equipmentId: string | null
   const first = items[0]
   const kind: WorkKind = first && /Wartung/.test(first.title) ? 'maintenance' : 'inspection'
   const dutyKey = first?.dutyKey ?? ''
-  if (ids.length <= 1) return { place: ids[0] ? `equipment:${ids[0]}` : '', dutyKey, kind }
+  if (ids.length <= 1) return { place: ids[0] ? `equipment:${ids[0]}` : '', dutyKey, kind, done: true }
   // Die Art aus der Ausstattung, sonst aus der Zeile: Ein Sprung aus dem Cockpit kann vor dem Laden der Ausstattung kommen.
   const eqKind = equipment.find((e) => e.id === ids[0])?.kind ?? EQUIPMENT_KINDS.find((k) => k.label === first?.kindLabel)?.kind ?? 'unknown'
-  return { place: `kind:${eqKind}`, dutyKey, kind, dutyEquipmentIds: ids }
+  return { place: `kind:${eqKind}`, dutyKey, kind, dutyEquipmentIds: ids, done: true }
 }
 
 // Ganzes Haus, alle Geräte einer Art, die Wohnungen, die eingebauten Geräte; ein ausgebautes nur, wenn die Arbeit es nennt.
@@ -209,7 +209,7 @@ export function workCostChoices(items: readonly Pick<CostItem, 'id' | 'period' |
 
 // Der Satz, wenn nichts zum Verknüpfen da ist. Ohne Tag nennt er kein Jahr (vorher: „um das Jahr der Arbeit“ ohne Jahr).
 export function workCostEmptyText(doneOn: string): string {
-  const next = 'Erfassen Sie die Rechnung mit „Rechnung erfassen“.'
+  const next = 'Erfassen Sie die Rechnung mit „Kostenposition anlegen“.'
   if (!isFullDay(doneOn)) return `Noch keine Kostenposition in diesem Objekt. ${next}`
   const year = Number(doneOn.slice(0, 4))
   return `Keine Kostenposition in diesem Objekt aus ${year - 1} bis ${year + 1}. ${next}`

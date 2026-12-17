@@ -48,6 +48,7 @@ import type { RentTenancyField } from '../rentIncreaseForm'
 import { depositState } from '../../../shared/deposit.ts'
 import { depositStateText, depositStatusLabel } from '../depositForm'
 import { CURRENT_INDEX_BASE, defaultRentReason, EMPTY_RENT_EXTRA, EXCLUSION_HINT, exclusionOf, exclusionOptions, RENT_KIND_HINT, rentKindBody, rentKindOptions, rentReasonOptions, rentRowExtraOf, staggeredGapNote, withRentDetails, type ExclusionChoice, type RentKindChoice, type RentRow } from '../rentKindForm'
+import EmptyState from '../components/EmptyState'
 import PageHeader from '../components/PageHeader'
 import TenancyImportDrawer from '../components/TenancyImportDrawer'
 import { ActionMenu } from '../components/ActionMenu'
@@ -66,6 +67,7 @@ import { salutationOf } from '../../../shared/letter.ts'
 import { NoticeBox } from '../components/Notice'
 import { sameDraft } from '../draft'
 import Tabs, { TabPanel, useStoredTab, type TabDef } from '../components/Tabs'
+import { TabActionsSlot } from '../components/TabActions'
 import { PAGE_VIEWS } from '../nav'
 import { STAMMDATEN_TABS, stammdatenTabOf, type StammdatenTab } from '../stammdatenTabs'
 import { NAME_CHANGE_WARNING, nameChanged, prepaymentNow, scheduleDay, scheduleText } from '../tenancyModel'
@@ -132,8 +134,8 @@ const EMPTY_UNIT: UnitForm = EMPTY_UNIT_FORM
 // #881: Das Wort einer Einheit im Formular nach ihrer Art von heute (Umbau eingerechnet); ein Zimmer nach seiner Wohnung.
 const formUnitWord = (units: readonly Unit[], f: Pick<UnitForm, 'kind' | 'kindChanges' | 'parentUnitId'>): UnitWord =>
   unitWordAt(units, { kind: f.kind || null, kindChanges: f.kindChanges, parentUnitId: f.parentUnitId || null }, localToday())
-// „Neue Wohnung“, „Neuer Stellplatz“, „Neues Lager“
-const newUnitTitle = (w: UnitWord): string => `${{ f: 'Neue', m: 'Neuer', n: 'Neues' }[w.gender]} ${w.noun}`
+// „Wohnung anlegen“, „Stellplatz anlegen“: wie der Knopf, der das Fenster öffnet (#991, S46)
+const newUnitTitle = (w: UnitWord): string => `${w.noun} anlegen`
 
 // Was die Meldung „inzwischen an anderer Stelle geändert“ an der Wohnung beim Namen nennt (staleRecord.ts).
 const UNIT_STALE_FIELDS: StaleFields = { name: 'Name', areaM2: 'Wohnfläche', rooms: 'Zimmer', floor: 'Etage', address: 'Anschrift des Eingangs', propertyId: 'Objekt', kind: 'Art der Einheit' }
@@ -240,6 +242,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
   // Reiter (#991, Schritt 3). Ohne Wohnung beginnt die Seite beim Objekt, sonst bei den Mietverhältnissen. Ein Sprung
   // öffnet erst den Reiter seines Ziels; die Empfänger bekommen ihn erst, wenn er offen ist (sonst rollten sie in ein
   // verborgenes Panel oder verbrauchten ihn, bevor es eingehängt ist).
+  // Platz im Seitenkopf für den Knopf der Karte „Heizung“ (TabActions.tsx)
+  const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null)
   const [tab, setTab] = useStoredTab<StammdatenTab>('mietfuchs.stammdaten.reiter', STAMMDATEN_TABS, units.length === 0 ? 'objekt' : 'mietverhaeltnisse', { page: 'stammdaten' })
   const wantedTab = stammdatenTabOf(jumpFocus)
   useEffect(() => { if (wantedTab !== null) setTab(wantedTab) }, [jumpFocus, wantedTab, setTab])
@@ -532,6 +536,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
   const depositsReady = () => stockReady('Die Kautionsbuchungen', () => depositStockRef.current, () => { setDepositStock('loading'); setDepositVersion((v) => v + 1) })
   const plantsReady = () => stockReady('Die Heizanlagen', () => plantsStockRef.current, () => { setPlantsStock('loading'); setPlantsVersion((v) => v + 1) })
 
+  // Gelöscht wird im Fenster „Wohnung bearbeiten“ (#991): Sperre und Fehler stehen in dessen Sammelmeldung
   async function deleteUnit(u: Unit) {
     if (!(await depositsReady())) return
     // Was mitgelöscht wird, mit Anzahl (#142); ohne Antwort die vollständige Liste ohne Zahlen.
@@ -540,8 +545,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
     const unitWord = unitWordAt(units, u, localToday())
     const blocked = unitDeleteBlocked(deps, unitWord)
     if (blocked) {
-      // Eine Aktion ohne Formular meldet ihren Fehler als Mitteilung, nicht oben auf der Seite (H3).
-      toast(blocked, 'error')
+      unitErrors.show(blocked)
       return
     }
     // Kautionsbuchungen und abgeschlossene Abrechnungen ihrer Mietverhältnisse, aus dem, was die Seite kennt.
@@ -562,9 +566,11 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
     try {
       await api(withProperty(`/api/units/${u.id}${withDocuments ? '?documents=delete' : ''}`, propertyId), { method: 'DELETE' })
     } catch (e) {
-      toast(errorText(e), 'error')
+      unitErrors.show(errorText(e))
       return
     }
+    unitErrors.clear()
+    setUnitForm(null)
     await reload()
     toast(`${unitWord.noun} „${u.name}“ gelöscht.`)
   }
@@ -748,6 +754,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
     backToRentIncrease(savedId)
   }
 
+  // Gelöscht wird im Fenster „Mietverhältnis bearbeiten“ (#991): ein Fehler steht in dessen Sammelmeldung
   async function deleteTenancy(t: Tenancy) {
     // Was mitgelöscht wird und wo es danach fehlt, aus vorhandenen Routen; ohne Antwort der Satz ohne Zahlen.
     const payments = await api<PaymentListItem[]>(withProperty('/api/payments', propertyId)).catch(() => null)
@@ -777,9 +784,11 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
     try {
       await api(withProperty(`/api/tenancies/${t.id}${withDocuments ? '?documents=delete' : ''}`, propertyId), { method: 'DELETE' })
     } catch (e) {
-      toast(errorText(e), 'error')
+      tenErrors.show(errorText(e))
       return
     }
+    tenErrors.clear()
+    setTenForm(null)
     await reload()
     toast(`Mietverhältnis „${t.tenantName}“ gelöscht.`)
   }
@@ -855,7 +864,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
         {/* #886: Die Notiz lässt sich lesen, ohne das Formular zu öffnen */}
         {(t.notes ?? '').trim() !== '' && (
           <div className="cell-sub no-print">
-            <button type="button" className="btn ghost small" onClick={() => setNoteFor(t.id)}>
+            <button type="button" className="btn small secondary" onClick={() => setNoteFor(t.id)}>
               Notiz lesen{' '}<span className="sr-only">von {t.tenantName}</span>
             </button>
           </div>
@@ -909,25 +918,21 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
         {/* #765, Punkt 6: Bearbeiten bleibt als Knopf, die seltenen Aktionen stehen im Menü „Mehr“ (tenancyActions.ts) */}
         <div className="cell-actions">
         <span className="nowrap">
-        <button
-          className="icon-btn"
-          data-tenancy-edit
-          title="Bearbeiten"
-          aria-label="Mietverhältnis bearbeiten"
+        <button className="btn small secondary" data-tenancy-edit
+          aria-label={`Mietverhältnis bearbeiten: ${t.tenantName}`}
           onClick={() => {
             tenErrors.clear()
             setTenForm(tenancyToForm(t))
           }}
         >
-          ✎
+          ✎ Bearbeiten
         </button>
         <ActionMenu context={`${t.tenantName} (${units.find((u) => u.id === t.unitId)?.name ?? '-'})`} items={tenancyActions(t, todayIso())} onSelect={(id) => {
           // Der Mieterwechsel wartet auf die Heizanlagen (#758, `plantsReady`), wie vorher sein Knopf
           if (id === 'change') void plantsReady().then((ok) => { if (ok) { setWizardName(''); setWizardFor(t) } })
           else if (id === 'deposit') setDepositFor(t.id)
           else if (id === 'documents') setFileFor(t.id)
-          else if (id === 'rentIncrease') setRentIncreaseFor(t.id)
-          else void deleteTenancy(t)
+          else setRentIncreaseFor(t.id)
         }} />
         </span>
         </div>
@@ -960,10 +965,27 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
 
   return (
     <>
+      {/* Was ein Reiter anlegt oder einliest, steht oben rechts im Seitenkopf, der Primärknopf zuerst (#991, Regel „ein
+          Ort je Aktion“); die Karte „Heizung“ stellt ihren Knopf über TabActions hinein. */}
       <PageHeader
         context="property"
         title="Stammdaten"
         subtitle="Objekt, Wohnungen und Mietverhältnisse - die Grundlage jeder Abrechnung."
+        actions={(
+          <>
+            {tab === 'wohnungen' && <button ref={newUnitButton} className="btn" onClick={newUnit}>+ Wohnung anlegen</button>}
+            {/* Belegung (#886) und Müllmeldung (#964) gelten dem ganzen Reiter: oben rechts, sekundär (siebte Durchsicht) */}
+            {tab === 'wohnungen' && units.length > 0 && <OccupancyEntry />}
+            {/* Ohne Wohnung fehlt die Voraussetzung ganz: kein gesperrter Knopf, der Leerzustand führt hin (#991, wie Mietkonto) */}
+            {tab === 'mietverhaeltnisse' && units.length > 0 && (
+              <>
+                <button ref={newTenancyButton} className="btn" onClick={newTenancy}>+ Mietverhältnis anlegen</button>
+                <button className="btn secondary" onClick={() => setImportingTenancies(true)}>Mietverhältnisse einlesen</button>
+              </>
+            )}
+            <div ref={setHeadSlot} className="contents" />
+          </>
+        )}
       />
 
       <Tabs label="Bereich der Stammdaten" idPrefix="stammdaten" tabs={tabDefs} value={tab} onChange={setTab} />
@@ -975,9 +997,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
       </TabPanel>
 
       <TabPanel idPrefix="stammdaten" id="wohnungen" value={tab}>
-      {/* Neues anlegen steht oben rechts im Kartenkopf (#346 Schritt 7b). */}
-      <Card title="Wohnungen" aside={<button ref={newUnitButton} className="btn secondary" onClick={newUnit}>+ Wohnung anlegen</button>} {...jumpAt('units')}>
-        {units.length === 0 && <div className="empty">{emptyUnitsText(property?.kind ?? 'mfh')}</div>}
+      <Card title="Wohnungen" {...jumpAt('units')}>
+        {units.length === 0 && <div className="empty">{emptyUnitsText(property?.kind ?? 'mfh')} Oben rechts mit „+ Wohnung anlegen“.</div>}
         {units.length > 0 && (
           <Table className="stacked">
             <thead>
@@ -1028,10 +1049,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
                   </td>
                   <td className="actions no-print">
                     <span className="nowrap">
-                    <button className="icon-btn" data-unit-edit={u.id} title="Bearbeiten" aria-label={`${unitWordAt(units, u, localToday()).noun} bearbeiten`} onClick={() => { unitErrors.clear(); setUnitForm(unitToForm(u)) }}>✎</button>
-                    {/* #991 Schritt 3: wie die Mietverhältnisse ✎ und „Mehr“; Seltenes und Zerstörendes steht im Menü */}
-                    <ActionMenu context={u.name} items={[{ id: 'delete', label: `${unitWordAt(units, u, localToday()).noun} löschen …`, reason: null, danger: true }]}
-                      onSelect={() => void deleteUnit(u)} />
+                    <button className="btn small secondary" data-unit-edit={u.id} aria-label={`${unitWordAt(units, u, localToday()).noun} bearbeiten: ${u.name}`} onClick={() => { unitErrors.clear(); setUnitForm(unitToForm(u)) }}>✎ Bearbeiten</button>
+                    {/* Gelöscht wird im Fenster „Bearbeiten“ (#991); sonst hat die Wohnung keine seltene Aktion, also kein Menü */}
                     </span>
                   </td>
                 </tr>
@@ -1042,8 +1061,6 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
         {units.length > 0 && participating.length === 0 && (
           <NoticeBox level="warning" action={<>Keine Wohnung ist an der Kostenverteilung beteiligt - die Abrechnung wäre leer.</>} />
         )}
-        {/* Belegung der Einheiten (#886): frei oder vermietet und ab wann, mit den Mietern je Einheit */}
-        {units.length > 0 && <OccupancyEntry />}
       </Card>
       </TabPanel>
 
@@ -1058,41 +1075,25 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
       )}
 
       <TabPanel idPrefix="stammdaten" id="heizung" value={tab}>
+        <TabActionsSlot element={headSlot} active={tab === 'heizung'}>
         <HeatingCard units={units} tenancies={tenancies} focus={focus} onFocusDone={onFocusDone} onChanged={afterHeatingOrPeriodChange} />
+        </TabActionsSlot>
       </TabPanel>
 
       <TabPanel idPrefix="stammdaten" id="mietverhaeltnisse" value={tab}>
       <Card
         title="Mietverhältnisse"
         {...jumpAt('tenancies')}
-        aside={(
-          <span className="flex flex-wrap items-center justify-end gap-2">
-            {/* Ein gesperrter Knopf nennt seinen Grund (#346, Schritt 10, M14). */}
-            {units.length === 0 && <span id="tenancy-needs-unit" className="muted">Legen Sie zuerst eine Wohnung an.</span>}
-            <button
-              className="btn secondary"
-              onClick={() => setImportingTenancies(true)}
-              disabled={units.length === 0}
-              aria-describedby={units.length === 0 ? 'tenancy-needs-unit' : undefined}
-            >
-              Mietverhältnisse einlesen
-            </button>
-            <button
-              ref={newTenancyButton}
-              className="btn secondary"
-              onClick={newTenancy}
-              disabled={units.length === 0}
-              aria-describedby={units.length === 0 ? 'tenancy-needs-unit' : undefined}
-            >
-              + Mietverhältnis anlegen
-            </button>
-          </span>
-        )}
       >
         {staleAfterChange && (
           <div role="status"><NoticeBox level="warning" action="Der Mieterwechsel ist gespeichert; die Ansicht ließ sich nicht neu laden, bitte Seite neu laden." /></div>
         )}
-        {tenancies.length === 0 && <div className="empty">Noch keine Mietverhältnisse angelegt.</div>}
+        {tenancies.length === 0 && units.length === 0 && (
+          <EmptyState action={{ label: 'Zu den Wohnungen', onClick: () => setTab('wohnungen') }}>
+            Noch keine Mietverhältnisse angelegt. Ein Mietverhältnis gehört zu einer Wohnung; legen Sie zuerst eine an.
+          </EmptyState>
+        )}
+        {tenancies.length === 0 && units.length > 0 && <div className="empty">Noch keine Mietverhältnisse angelegt. Oben rechts mit „+ Mietverhältnis anlegen“ oder „Mietverhältnisse einlesen“.</div>}
         {tenancies.length > 0 && (
           // Die Tabelle muss in ihre Karte passen (#180): Bei 1.280 px war sie 1.234 px breit in einer
           // Karte von 953 px, und Mieterwechsel, ✎ und 🗑 lagen nur durch Scrollen im Bild. Deshalb
@@ -1120,7 +1121,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
           // Ein anderer Datensatz im offenen Fenster ist ein neues Formular (Durchsicht S3)
           key={tenForm.id ?? 'neu'}
           open
-          title={tenForm.id ? 'Mietverhältnis bearbeiten' : 'Neues Mietverhältnis'}
+          title={tenForm.id ? 'Mietverhältnis bearbeiten' : 'Mietverhältnis anlegen'}
           subtitle={tenForm.id ? tenForm.tenantName : undefined}
           onClose={() => { tenErrors.clear(); setTenForm(null); backToRentIncrease(null) }}
           onSubmit={() => void saving.run(saveTenancy)}
@@ -1129,6 +1130,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
           // Die IBAN schreibt das Feld beim Verlassen in Vierergruppen um; das ist keine Änderung (Durchsicht K5)
           value={{ ...tenForm, iban: normalizeIban(tenForm.iban) }}
           errors={tenErrors}
+          remove={(() => { const saved = tenForm.id ? tenancies.find((x) => x.id === tenForm.id) : undefined; return saved ? { onRemove: () => void deleteTenancy(saved) } : undefined })()}
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(saveTenancy)}>{tenForm.id ? 'Speichern' : 'Anlegen'}</button>}
         >
           <div className="row">
@@ -1235,7 +1237,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
             </fieldset>
 
             <div className="field-group">
-              <div className="field-group-label">Kaltmiete je Monat - Staffel (leer = nur NK)</div>
+              <div className="field-group-label">Kaltmiete je Monat (leer lassen, wenn der Mieter nur Nebenkosten zahlt)</div>
               {tenForm.baseRents.map((p, i) => {
                 const setRow = (patch: Partial<RentRow>) => setTenForm({ ...tenForm, baseRents: tenForm.baseRents.map((x, k) => (k === i ? { ...x, ...patch } : x)) })
                 // Indexfelder bei einer Indexmiete, und überall, wo ein Indexwert gespeichert ist (sonst verschwände er still).
@@ -1577,6 +1579,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
           busy={saving.busy}
           value={unitForm}
           errors={unitErrors}
+          remove={(() => { const saved = unitForm.id ? units.find((x) => x.id === unitForm.id) : undefined; return saved ? { onRemove: () => void deleteUnit(saved) } : undefined })()}
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(saveUnit)}>{unitForm.id ? 'Speichern' : 'Anlegen'}</button>}
         >
           <div className="row">
@@ -1585,7 +1588,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
             </Field>
             {/* Art der Einheit (#316, #697): ohne Voreinstellung, auch bei neuen Einheiten; ein Zimmer hat die Art seiner Wohnung. */}
             {unitForm.parentUnitId === '' && (
-              <Field label="Was ist diese Einheit?" hint="Ohne Angabe rechnet Mietfuchs wie bisher. Bei Gewerbe, Stellplatz und Lager gelten Regeln für Wohnraum wie Mieterhöhung und Kautionsgrenze nicht.">
+              <Field label="Was ist diese Einheit?" hint="Ohne Angabe gilt sie als Wohnung, ohne Fläche und Personen wie ein Stellplatz. Bei Gewerbe, Stellplatz und Lager gelten Regeln für Wohnraum wie Mieterhöhung und Kautionsgrenze nicht.">
                 <select value={unitForm.kind} onChange={(e) => setUnitForm({ ...unitForm, kind: e.target.value as UnitKind | '' })}>
                   {unitKindOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
@@ -1778,11 +1781,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
           onClose={() => setWizardFor(null)}
           onDone={async () => {
             savedRef.current = wizardFor.id
+            const former = wizardFor.tenantName
             setWizardFor(null)
             // Gespeichert ist der Wechsel; scheitert nur das Neuladen, sagt die Seite es, statt ihn noch einmal anzubieten (#150).
             try {
               await reload()
               setStaleAfterChange(false)
+              // Bedienwege (#991): Rückmeldung mit den nächsten Schritten; die Kaution fragt der Wechsel selbst nicht ab.
+              toast(`Mieterwechsel gespeichert. Die Kaution von ${former} rechnen Sie unter „Mehr“ bei „Kaution führen“ ab; die Kaution des neuen Mieters tragen Sie an seinem Mietverhältnis mit „✎ Bearbeiten“ ein.`)
             } catch {
               setStaleAfterChange(true)
             }

@@ -32,7 +32,7 @@ test('#793 Vorlage der Mieterhöhung: gespeicherter Text im Feld, Meldung am Fel
   expect(await screen.findByText(/1 von 5 Texten mit eigener Vorlage/, {}, SLOW)).toBeTruthy()
   expect(screen.getByText('Schreiben zur Mieterhöhung bis zur Vergleichsmiete')).toBeTruthy()
   expect(gets).toEqual(['/api/rent-letter-texts/comparison'])
-  fireEvent.click(screen.getByRole('button', { name: /^Bearbeiten: Schreiben zur Mieterhöhung/ }))
+  fireEvent.click(screen.getByRole('button', { name: /^✎ Bearbeiten: Schreiben zur Mieterhöhung/ }))
   const dialog = await screen.findByRole('dialog', {}, SLOW)
   const greeting = within(dialog).getByRole('textbox', { name: 'Gruß' }) as HTMLInputElement
   expect(greeting.value).toBe('Viele Grüße')
@@ -63,7 +63,7 @@ test('#793 Vorlage der Mieterhöhung (S1): eine eigene Karte für die Indexmiete
   render(<UIProvider><RentLetterTemplateCard kind="index" /></UIProvider>)
   expect(await screen.findByText('Schreiben zur Mieterhöhung bei Indexmiete', {}, SLOW)).toBeTruthy()
   await waitFor(() => expect(gets).toEqual(['/api/rent-letter-texts/index']), SLOW)
-  fireEvent.click(await screen.findByRole('button', { name: /^Bearbeiten: Schreiben zur Mieterhöhung/ }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: /^✎ Bearbeiten: Schreiben zur Mieterhöhung/ }, SLOW))
   const dialog = await screen.findByRole('dialog', {}, SLOW)
   expect(dialog.textContent).toMatch(/§ 557b Abs\. 3 BGB/)
   expect(dialog.textContent).not.toMatch(/§ 558a/)

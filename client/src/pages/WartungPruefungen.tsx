@@ -40,7 +40,7 @@ const BADGE: Record<DutyLevel, string> = { overdue: 'badge red', open: 'badge', 
 type Editing = { kind: 'duty'; item: DutyListItem } | { kind: 'reminder'; reminder: CustomReminder | null }
 export type WartungFocus = { kind: 'duty' | 'reminder'; id: string } | { kind: 'done'; ids: string[] } | { kind: 'group'; key: DutyGroupKey }
 
-export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone, onEquipment, works = [], onOpenWork }: {
+export default function WartungPruefungen({ propertyId, units, equipment, multipleProperties, stamp, focus, onFocusDone, onWork, onDocument, onDone, onEquipment, works = [], onOpenWork, newReminder = 0 }: {
   propertyId: string | null
   units: readonly Unit[]
   equipment: readonly Equipment[]
@@ -49,7 +49,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   stamp: number
   focus: WartungFocus | null
   onFocusDone: () => void
-  // „Arbeit eintragen“ und „Dokument ablegen“ an einer Prüfung (PR 5, E27); die Seite öffnet das Fenster.
+  // „Arbeit anlegen“ und „Dokument anlegen“ an einer Prüfung (PR 5, E27); die Seite öffnet das Fenster.
   onWork?: (item: DutyListItem) => void
   onDocument?: (item: DutyListItem) => void
   // „Erledigt eintragen“ (Praxisrunde A): eine Prüfung oder eine zusammengefasste Zeile; die Seite öffnet die Arbeit.
@@ -59,6 +59,8 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   // Erledigte Arbeiten für den Jahresplan; ein Haken öffnet die Arbeit.
   works?: readonly WorkEntry[]
   onOpenWork?: (work: WorkEntry) => void
+  // „+ Termin anlegen“ steht im Seitenkopf (Bedienwege #991, wie die anderen Reiter); jede neue Zahl öffnet das Fenster
+  newReminder?: number
 }) {
   const [planView, setPlanViewState] = useState<YearPlanView>(storedPlanView)
   // Ein Sprung zur Gruppe zeigt die Liste, ohne die gemerkte Wahl zu ändern (Durchsicht M3); erst die nächste Wahl gilt.
@@ -73,6 +75,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
   const [duties, setDuties] = useState<{ today: string; items: DutyListItem[] } | null>(null)
   const [reminders, setReminders] = useState<CustomReminder[] | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
+  useEffect(() => { if (newReminder > 0) setEditing({ kind: 'reminder', reminder: null }) }, [newReminder])
   const [notice, setNotice] = useState('')
   const propertyName = useOptionalProperty()?.properties.find((p) => p.id === propertyId)?.name ?? ''
 
@@ -149,7 +152,7 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
         {groups.length > 0 && (
           <div role="group" aria-label="Ansicht" className="flex gap-2 mb-4 no-print">
             {(['list', 'plan'] as const).map((v) => (
-              <button key={v} type="button" className={shownView === v ? 'btn small' : 'btn small secondary'} aria-pressed={shownView === v}
+              <button key={v} type="button" className="btn small secondary aria-pressed:bg-accent-soft aria-pressed:text-accent-strong aria-pressed:border-accent" aria-pressed={shownView === v}
                 onClick={() => setPlanView(v)}>{VIEW_LABELS[v]}</button>
             ))}
           </div>
@@ -173,10 +176,9 @@ export default function WartungPruefungen({ propertyId, units, equipment, multip
             <DutyGroupCard group={g} onSet={(item) => setEditing({ kind: 'duty', item })} onWork={onWork} onDocument={onDocument} onDone={onDone} />
           </details>
         ))}
-        <Card title="Eigene Termine"
-          aside={<button type="button" className="btn small secondary" onClick={() => setEditing({ kind: 'reminder', reminder: null })}>+ Termin anlegen</button>}>
+        <Card title="Eigene Termine">
           {rows.length === 0
-            ? <p className="muted m-0">Noch keine eigenen Termine. Sie erscheinen in „Demnächst fällig“ im Cockpit.</p>
+            ? <p className="muted m-0">Noch keine eigenen Termine; oben rechts mit „+ Termin anlegen“. Sie erscheinen in „Demnächst fällig“ im Cockpit.</p>
             : (
               <Table aria-label="Eigene Termine" className="stacked">
                 <thead>
@@ -234,8 +236,8 @@ export function DutyGroupCard({ group: g, onSet, onWork, onDocument, onDone }: {
     return next
   })
   const menu = [
-    ...(onWork ? [{ id: 'work' as DutyAction, label: 'Arbeit eintragen', reason: null }] : []),
-    ...(onDocument ? [{ id: 'document' as DutyAction, label: 'Dokument ablegen', reason: null }] : []),
+    ...(onWork ? [{ id: 'work' as DutyAction, label: 'Arbeit anlegen', reason: null }] : []),
+    ...(onDocument ? [{ id: 'document' as DutyAction, label: 'Dokument anlegen', reason: null }] : []),
   ]
   // Erledigt eintragen nur, wo eine Arbeit die Pflicht erledigen kann: am Gerät, nicht ausgeschaltet, kein Austausch
   // (den erledigt „Erneuern“, `dutyDoneByWork`).
@@ -243,7 +245,7 @@ export function DutyGroupCard({ group: g, onSet, onWork, onDocument, onDone }: {
   const actions = (r: DutyRow) => (
     <>
       {doneable([r]) && (
-        <><button type="button" className="btn small" onClick={() => onDone?.([r.item])}>
+        <><button type="button" className="btn small secondary" onClick={() => onDone?.([r.item])}>
           ✓ Erledigt eintragen<span className="sr-only">{`: ${r.title}, ${r.where}`}</span>
         </button>{' '}</>
       )}
@@ -299,7 +301,7 @@ export function DutyGroupCard({ group: g, onSet, onWork, onDocument, onDone }: {
                   <td data-label="Grundlage">{b.basis}</td>
                   <td>
                     {doneable(b.rows) && (
-                      <button type="button" className="btn small" onClick={() => onDone?.(b.rows.map((r) => r.item))}>
+                      <button type="button" className="btn small secondary" onClick={() => onDone?.(b.rows.map((r) => r.item))}>
                         ✓ Erledigt eintragen<span className="sr-only">{`: ${b.title}, ${b.where}`}</span>
                       </button>
                     )}

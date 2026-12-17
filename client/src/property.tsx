@@ -166,10 +166,11 @@ export function useSwitchProperty(): (id: string, name?: string) => Promise<bool
     if (hasOpenForm()) {
       const targetName = name ?? properties.find((p) => p.id === id)?.name
       const ok = await confirm({
-        title: 'Offene Eingaben verwerfen?',
+        title: 'Ungespeicherte Änderungen verwerfen?',
         message: `Sie haben in „${property?.name || 'Ohne Namen'}“ ein Formular offen oder eine Belegauswertung noch nicht übernommen. Beim Wechsel zu „${targetName || 'Ohne Namen'}“ wird das geschlossen, ohne zu speichern.`,
         confirmLabel: 'Objekt wechseln',
         cancelLabel: 'Abbrechen',
+        danger: true,
       })
       if (!ok) return false
     }

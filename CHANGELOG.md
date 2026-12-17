@@ -8,11 +8,53 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
+- Abrechnung: „Mehr“ geht direkt unter dem Seitenkopf auf, je Zeile eine Überschrift, eine Zeile Erklärung und
+  rechts die Knöpfe, in der Reihenfolge Ergebnis aller Objekte (ab zwei Objekten), Anschreiben, Logo und Briefpapier,
+  Rechnungen, Daten exportieren ([#991](https://github.com/speedone/mietfuchs/issues/991)).
+- Löschen einheitlich im Fenster „Bearbeiten“: Listen tragen je Zeile „✎ Bearbeiten“, „Löschen …“ steht im Fenster
+  links unten, mit derselben Rückfrage; ein gesperrtes Löschen nennt dort seinen Grund. Das gilt für Kostenpositionen,
+  Zahlungen, Zähler und Ablesungen, Wohnungen, Mietverhältnisse, das Objekt, Heizanlagen, Lieferungen, Schätzungen,
+  CO₂-Erstattungen, ortsübliche Mieten, Geräte, Arbeiten, Schäden, Termine, Dokumente, Konten des Kontoauszugs und eigene Ordner
+  der Unterlagen (Konto und Ordner jetzt mit „✎ Bearbeiten“ statt „Umbenennen“ bzw. „Mehr“). Im Menü „Mehr“ steht kein Löschen mehr. Was kein eigenes Fenster hat
+  (Kautionsbuchungen, gekoppelte Geräte, gemerkte Zahler, Belege im Eingang), löscht weiter an der Zeile
+  ([#991](https://github.com/speedone/mietfuchs/issues/991)).
+- Bedienwege durchgesehen: Eine neue Zahlung wählt bei mehreren Mietern keinen vor, und eine Zahlung in einem anderen
+  Jahr sagt nach dem Anlegen, wo sie steht. „Schließen“ unter der eingelesenen Messdienstabrechnung fragt, solange
+  CO₂-Angaben, Ermittlung oder Positionen nicht übernommen sind. Versanddatum und Mieterwechsel melden sich nach dem
+  Speichern, der Mieterwechsel mit dem Weg zur Kaution. Cockpit und Mieterkarte führen nach dem Abschluss zur Karte
+  „Nachzahlungen und Guthaben“ im Mietkonto. Der erste Start beginnt mit „Objekt benennen“
+  ([#1001](https://github.com/speedone/mietfuchs/issues/1001)). Nach „Abbrechen“ aus einem Beleg sagt die Seite Kosten,
+  dass er im Eingang bleibt. Mieter ohne eingetragene Kaution stehen im Reiter „Kautionen“ mit „Kaution führen“, und
+  „+ Termin anlegen“ steht in der Wartung oben rechts ([#991](https://github.com/speedone/mietfuchs/issues/991)).
+- Durchsichten nach Rückmeldung: Der Reiter „Kautionen“ des Mietkontos öffnet je Mieter mit „Kaution führen“ das
+  Fenster zum Buchen direkt im Reiter. „Zum Mietkonto“ in „Alle Objekte“ wählt das Kalenderjahr des Rückstands, ohne den
+  Abrechnungszeitraum eines Objekts mit abweichendem Zeitraum zu verstellen. Ein archiviertes Objekt mit offenen Dingen
+  steht in „Alle Objekte“ nicht mehr eingeklappt. Wichtige Folgen stehen wieder sichtbar statt hinter ⓘ (wann die
+  Angabe zur Heizung nötig ist, dass ohne ortsübliche Miete nichts geprüft wird, dass von einem Scan nur vier Seiten
+  gelesen werden). Die Reiterleiste zeigt keine Rollpfeile mehr. Ein Leerzustand wiederholt keinen Knopf aus dem
+  Seitenkopf; „Kontoauszug einlesen“ steht immer oben rechts ([#991](https://github.com/speedone/mietfuchs/issues/991)).
+- Knöpfe einheitlich: Was eine Seite oder ein Reiter anlegt, einliest, druckt oder exportiert, steht auf jeder Seite
+  oben rechts, der Hauptknopf zuerst, auch in den Stammdaten (je Reiter), in der Abrechnung (abschließen, versendet,
+  Drucken, „Mehr“), in der Steuer (Drucken, Belege als ZIP) und im Eingang („Dateien ablegen …“). Knöpfe im Kopf einer
+  Karte sind überall gleich klein. Doppelte Knöpfe sind weg: „+ Gerät anlegen“ steht nicht mehr zusätzlich an jedem
+  Bereich, „Ergebnis je Mieter ansehen“ nur an der Karte „Abrechnungen je Mieter“, ein Leerzustand wiederholt keinen
+  Knopf ([#991](https://github.com/speedone/mietfuchs/issues/991)).
+- Knöpfe, zweite Runde: „Ordner einlesen …“ (Eingang), „Aus … übernehmen …“ (Vorjahr) und „Dateien ablegen …“ (Kosten, wie im Eingang),
+  „+ Ordner anlegen“ (Unterlagen) und in der Vorschau eines Mieters Drucken und „Anschreiben bearbeiten“ stehen oben
+  rechts. In Zeilen steht überall „✎ Bearbeiten“ und „Löschen …“ als Wort statt nur ✎ und 🗑, Knöpfe in Zeilen sind
+  klein und nie hervorgehoben. Ein Verb je Sache: „Zahlung anlegen“ und „Arbeit anlegen“ (vorher auch „erfassen“ und
+  „eintragen“), „Zahlungserinnerung drucken …“. Der Reiter im Mietkonto heißt „Kontoauszug“. Leerzustände sagen, wo der
+  Knopf steht, oder führen mit einem Knopf zur Voraussetzung (Mietverhältnisse ohne Wohnung, Kautionen, Vergleich zum
+  Vorjahr). Fenster heißen wie ihr Knopf („Zähler anlegen“ statt „Neuer Zähler“), Dokumente legt überall „+ Dokument
+  anlegen“ an, Karten speichern mit „Speichern“, das CO₂-Blatt druckt oben rechts, und an Schätzung, Kaution, gekoppelten
+  Geräten und Teilmengen stehen dieselben Zeilenknöpfe wie überall
+  ([#991](https://github.com/speedone/mietfuchs/issues/991)).
 - Kürzere Einleitungen auf den Karten: Was nur erklärt, steht hinter ⓘ, Aufforderungen und Folgen bleiben sichtbar.
   Am Handy läuft eine Reiterleiste dort aus, wo noch Reiter folgen; die untere Leiste heißt wie die Seitenleiste
-  „Eingang“ (vorher „Erfassen“). „Zum Mietkonto“ in „Alle Objekte“ nennt das Jahr und den Wechsel des Objekts
+  „Eingang“ (vorher „Erfassen“) und führt zu Cockpit, Eingang, Kosten und Mietkonto, dazu „Alle Seiten“ (vorher
+  „Mehr“, wie der Knopf der Abrechnung). „Zum Mietkonto“ in „Alle Objekte“ nennt das Jahr und den Wechsel des Objekts
   ([#991](https://github.com/speedone/mietfuchs/issues/991)).
-- Ab dem zweiten Objekt hat das Cockpit zwei Reiter, das gewählte Objekt mit Zeitraum und „Alle Objekte“ (vorher ein
+- Ab dem zweiten Objekt hat das Cockpit zwei Reiter, „Alle Objekte“ und das gewählte Objekt mit Zeitraum (vorher ein
   Feld „Objekt“). „Alle Objekte“ ordnet die Objekte nach Dringlichkeit, klappt die ohne offene Punkte ein und zeigt
   neu die Mietrückstände und die Belege im Eingang je Objekt, jeweils mit Sprung in das Objekt
   ([#991](https://github.com/speedone/mietfuchs/issues/991)).
@@ -28,7 +70,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   und Mietverhältnisse am Reiter. Die Tabelle der Mietverhältnisse zeigt Personen, Kaltmiete und Vorauszahlung, wie sie
   heute gelten, und die nächste Stufe mit Monat („650,00 € → 680,00 € ab 03/2027“) statt der ganzen Staffel. Wer im
   Formular den Namen des Mieters ändert, wird gefragt, ob nicht ein Mieterwechsel gemeint ist, und kommt mit einem Knopf
-  dorthin. „Wohnung löschen …“, „Archivieren …“ und „Objekt löschen …“ stehen unter „Mehr“, „Belegung aller Objekte“ ist
+  dorthin. „Archivieren …“ steht unter „Mehr“, „Belegung aller Objekte“ ist
   eine Wahl im Fenster „Belegung“, und die Erklärung zur Heizung steht hinter ⓘ
   ([#991](https://github.com/speedone/mietfuchs/issues/991)).
 - Das Mietkonto steht in drei Reitern: Zahlungen, Kontoauszug einlesen (vorher die Seite „Kontoauszug“) und Kautionen

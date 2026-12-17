@@ -111,6 +111,15 @@ test('„✎ anpassen“ schließt mit Verwerfen und mit Esc', async () => {
 })
 
 // UI-Durchsicht H4: Eine ungültige Eingabe wurde stumm verworfen, es geschah einfach nichts.
+// Fünfzehnte Durchsicht (#991): Ein Entwurf am Feld meldet nach „Speichern“ „gespeichert“, wie jede andere Angabe
+test('„✎ anpassen“ mit gültigem Betrag meldet „Gezahlte Vorauszahlung gespeichert.“', async () => {
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: /anpassen/ }, SLOW))
+  fireEvent.change(screen.getByLabelText(/Gezahlte Vorauszahlung/), { target: { value: '100,00' } })
+  fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ }))
+  expect(await screen.findByText('Gezahlte Vorauszahlung gespeichert.', {}, SLOW)).toBeTruthy()
+})
+
 test('„✎ anpassen“ mit ungültigem Betrag: Meldung am Feld, nichts gespeichert', async () => {
   const inner = globalThis.fetch
   const writes: string[] = []
@@ -185,7 +194,7 @@ test('„zurücksetzen“ entfernt die Korrektur auch, wenn der Server sie nach 
       </PropertyProvider>
     </PeriodProvider>,
   )
-  fireEvent.click(await screen.findByRole('button', { name: /^zurücksetzen$/ }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: /^zurücksetzen/ }, SLOW))
   await waitFor(() => expect(puts).toHaveLength(1), SLOW)
   expect(puts[0]).toEqual({ prepaymentOverrides: { [calendarPeriod(YEAR - 1)]: 40000 } })
 })
@@ -355,6 +364,8 @@ test('Versanddatum: Ändern sendet nichts, „Speichern“ sendet nach der Rück
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Speichern (Versanddatum)' })).toBeNull(), SLOW)
   expect(puts).toEqual([{ sentAt: `${YEAR + 1}-01-01` }])
   expect((await sentAtField()).value).toBe(`${YEAR + 1}-01-01`)
+  // Bedienwege (#991): Das Datum setzt die Frist; wie Abschließen und Wieder öffnen meldet es sich
+  expect(await screen.findByText(`Versanddatum 01.01.${YEAR + 1} gespeichert.`, {}, SLOW)).toBeTruthy()
 })
 
 // #337: Der Versand ist ein eigener Schritt. Ohne Versanddatum steht „Als versendet markieren“, das Feld folgt mit
@@ -454,9 +465,9 @@ test('Versanddatum: ein ungespeichertes Datum fragt beim Wechsel des Jahres nach
   const feld = await sentAtField()
   fireEvent.change(feld, { target: { value: `${YEAR + 1}-01-15` } })
   fireEvent.change(screen.getByLabelText('Abrechnungsjahr'), { target: { value: String(YEAR - 1) } })
-  expect(await screen.findByText('Offene Eingaben verwerfen?', {}, SLOW)).toBeTruthy()
+  expect(await screen.findByText('Ungespeicherte Änderungen verwerfen?', {}, SLOW)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
-  await waitFor(() => expect(screen.queryByText('Offene Eingaben verwerfen?')).toBeNull(), SLOW)
+  await waitFor(() => expect(screen.queryByText('Ungespeicherte Änderungen verwerfen?')).toBeNull(), SLOW)
   // Wer abbricht, bleibt im Jahr und behält seine Eingabe.
   expect((screen.getByLabelText('Abrechnungsjahr') as HTMLSelectElement).value).toBe(String(YEAR))
   expect((await sentAtField()).value).toBe(`${YEAR + 1}-01-15`)
@@ -486,7 +497,7 @@ test('Versanddatum: nach „Wieder öffnen“ bleibt kein unsichtbarer Entwurf z
   await waitFor(() => expect(screen.queryByLabelText(/versendet am/)).toBeNull(), SLOW)
   fireEvent.change(screen.getByLabelText('Abrechnungsjahr'), { target: { value: String(YEAR - 1) } })
   await waitFor(() => expect((screen.getByLabelText('Abrechnungsjahr') as HTMLSelectElement).value).toBe(String(YEAR - 1)), SLOW)
-  expect(screen.queryByText('Offene Eingaben verwerfen?')).toBeNull()
+  expect(screen.queryByText('Ungespeicherte Änderungen verwerfen?')).toBeNull()
   expect(puts).toEqual([])
 })
 
@@ -500,7 +511,7 @@ const printing = () => document.body.classList.contains('print-one')
 const printDrawer = async () => screen.findByRole('dialog', { name: 'Drucken' }, SLOW)
 async function printOne() {
   fireEvent.click(await screen.findByRole('button', { name: /^Ansehen/ }, SLOW))
-  fireEvent.click(await screen.findByRole('button', { name: /^🖨 Drucken \(/ }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: /^🖨 Drucken \/ PDF \(/ }, SLOW))
   fireEvent.click(within(await printDrawer()).getByRole('button', { name: 'Drucken' }))
 }
 
@@ -773,9 +784,9 @@ test('Druckeinstellungen: ungespeichert fragt der Wechsel des Jahres nach (#309)
   expect(screen.getByText(PRINT_DRAFT_NOTE)).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Speichern (Druckeinstellungen)' })).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Abrechnungsjahr'), { target: { value: String(YEAR - 1) } })
-  expect(await screen.findByText('Offene Eingaben verwerfen?', {}, SLOW)).toBeTruthy()
+  expect(await screen.findByText('Ungespeicherte Änderungen verwerfen?', {}, SLOW)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
-  await waitFor(() => expect(screen.queryByText('Offene Eingaben verwerfen?')).toBeNull(), SLOW)
+  await waitFor(() => expect(screen.queryByText('Ungespeicherte Änderungen verwerfen?')).toBeNull(), SLOW)
   await openPrintSettings()
   expect((await foldBox()).checked).toBe(true)
   expect(puts).toEqual([])
@@ -929,6 +940,9 @@ test('Vorschau: Fokus auf die Überschrift, Blättern zum nächsten Mieter, zur�
   fireEvent.click(screen.getByRole('button', { name: 'Ansehen (Meier, EG)' }))
   const heading = await screen.findByRole('heading', { name: 'Vorschau: Meier · EG' }, SLOW)
   await waitFor(() => expect(document.activeElement).toBe(heading))
+  // Durchsicht der Einheitlichkeit (#991): Drucken steht auch in der Vorschau oben rechts, wie in der Übersicht
+  expect([...document.querySelectorAll('.page-head-actions button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim()))
+    .toEqual(['🖨 Drucken / PDF (Meier)', 'Anschreiben bearbeiten'])
   // In der Vorschau keine Übersicht und kein „Zu prüfen“
   expect(screen.queryByRole('table', { name: 'Abrechnungen je Mieter' })).toBeNull()
   // Nur die Abrechnung der Vorschau steht am Bildschirm, die übrigen bleiben für den Druck im Dokument.
@@ -1554,4 +1568,31 @@ test('PDF: ein Fehler mitten im Lauf nennt den Grund und wie viele Dateien schon
   expect(pdf.end).toHaveBeenCalledWith('lauf')
   expect(printing()).toBe(false)
   expect(screen.queryByRole('dialog', { name: 'Drucken' })).not.toBeNull()
+})
+
+// Ordnung unter „Mehr“ (#991, Rückmeldung nach Schritt 7): Der Bereich steht direkt unter der Knopfzeile, vor den Hinweisen
+// zur Frist, und jede Zeile ist gleich gebaut: Überschrift, eine Zeile Erklärung, Knöpfe rechts. Reihenfolge nach Gebrauch.
+test('„Mehr“: direkt unter der Knopfzeile, Zeilen mit Überschrift in fester Reihenfolge', async () => {
+  show()
+  const more = await screen.findByRole('button', { name: 'Mehr' }, SLOW)
+  fireEvent.click(more)
+  const panel = document.getElementById(more.getAttribute('aria-controls') ?? '')
+  if (!panel) return expect.fail('Bereich „Mehr“ fehlt')
+  expect(panel.previousElementSibling?.contains(more)).toBe(true)
+  const titles = within(panel).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+  // Welche Zeilen stehen, hängt am Bestand (ohne Vorlagen keine Zeile „Anschreiben“); die Reihenfolge ist fest.
+  const order = ['Ergebnis aller Objekte', 'Anschreiben', 'Logo und Briefpapier', 'Rechnungen', 'Daten exportieren']
+  expect(titles).toEqual(order.filter((t) => titles.includes(t)))
+  expect(titles).toEqual(expect.arrayContaining(['Daten exportieren']))
+  for (const row of panel.querySelectorAll(':scope > section')) {
+    expect(row.querySelector(':scope > .more-row-text > h3')).not.toBeNull()
+    expect(row.querySelector(':scope > .more-row-actions button')).not.toBeNull()
+  }
+})
+
+// Bedienprüfung (#991): „Ergebnis je Mieter ansehen“ steht an der Karte „Abrechnungen je Mieter“, nicht noch einmal unter „Mehr“.
+test('„Ergebnis je Mieter ansehen“ steht einmal, auch mit offenem „Mehr“', async () => {
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: 'Mehr' }, SLOW))
+  expect(screen.getAllByRole('button', { name: 'Ergebnis je Mieter ansehen' })).toHaveLength(1)
 })

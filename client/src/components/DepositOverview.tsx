@@ -7,29 +7,73 @@ import { Fragment, useCallback, useMemo, useState } from 'react'
 import { useTabRevisit } from './Tabs'
 import { api, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { DEPOSIT_DEADLINE_TEXT } from '../depositForm'
-import { DEPOSIT_ATTENTION_LABELS, depositOverview, depositScopeShown, type DepositOverviewRow, type DepositOverviewScope, type DepositOverviewTotals } from '../depositOverview'
+import { DEPOSIT_ATTENTION_LABELS, depositOverview, depositScopeShown, type DepositMissingRow, type DepositOverviewRow, type DepositOverviewScope, type DepositOverviewTotals } from '../depositOverview'
 import { localToday } from '../periodForm'
 import { useProperty, withProperty } from '../property'
 import { isArchived } from '../../../shared/archive.ts'
-import type { DepositEntry, Tenancy, Unit } from '../types'
+import type { DepositEntry, DepositStatementInfo, Property, Settings, Tenancy, Unit } from '../types'
+import DepositDrawer from './DepositDrawer'
 import { useLoad } from '../useLoad'
 import DisclosureButton from './DisclosureButton'
+import EmptyState from './EmptyState'
 import Field from './Field'
 import LoadGate from './LoadGate'
 import { NoticeBox } from './Notice'
 import Table from './Table'
+import { useSwitchTo } from '../period'
+import type { JumpTarget } from '../focus'
+import { TENANCIES_TARGET } from '../jumpTargets'
+import type { NoticeTab } from '../notices'
 
 export type { DepositOverviewScope } from '../depositOverview'
 // `error`: Das Objekt ließ sich nicht laden (Satz des Servers); die übrigen stehen trotzdem da.
-type Part = { id: string; name: string; rows: DepositOverviewRow[]; totals: DepositOverviewTotals | null; error: string | null }
+type Part = {
+  id: string; name: string; rows: DepositOverviewRow[]; totals: DepositOverviewTotals | null; error: string | null
+  withoutDeposit: DepositMissingRow[]
+  // Was das Fenster „Kaution“ im Reiter braucht (#991): dieselben Daten, aus denen die Zeile gerechnet ist
+  property: Property; units: Unit[]; tenancies: Tenancy[]; entries: DepositEntry[]
+}
 
 const tenants = (n: number): string => (n === 1 ? 'Mieter' : 'Mietern')
 const money = (cents: number | null) => (cents === null ? '' : <span className="nowrap">{fmtEuro(cents)}</span>)
 
-function DepositTable({ part }: { part: Part }) {
+// `onOpen`: in die Stammdaten zum Fenster „Kaution“ des Mietverhältnisses (dort wird gebucht).
+// `onTenancies`: ohne Kaution in die Mietverhältnisse des Objekts, wo die Kaution eingetragen wird (#991, Leerzustand mit Weg)
+// Laufende und künftige Mietverhältnisse ohne eingetragene Kaution (Bedienwege #991): derselbe Knopf wie in der Tabelle
+function MissingDeposits({ part, onOpen }: { part: Part; onOpen?: (propertyId: string, tenancyId: string) => void }) {
+  if (part.withoutDeposit.length === 0) return null
+  return (
+    <div>
+      <p className="m-0" id={`ohne-kaution-${part.id}`}>Ohne eingetragene Kaution:</p>
+      <ul className="m-0" aria-labelledby={`ohne-kaution-${part.id}`}>
+        {part.withoutDeposit.map((t) => (
+          <li key={t.tenancyId} className="flex flex-wrap items-center gap-2">
+            <span>{t.tenantName}{t.unitName && ` · ${t.unitName}`}</span>
+            {onOpen && (
+              <button type="button" className="btn small secondary" onClick={() => onOpen(part.id, t.tenancyId)}>
+                Kaution führen{' '}<span className="sr-only">{t.tenantName}</span>
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function DepositTable({ part, onOpen, onTenancies }: { part: Part; onOpen?: (propertyId: string, tenancyId: string) => void; onTenancies?: (propertyId: string) => void }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   if (part.error !== null) return <NoticeBox level="error" action={`Nicht geladen: ${part.error}`} />
-  if (part.rows.length === 0 || part.totals === null) return <p className="muted m-0">Keine Kaution erfasst.</p>
+  if (part.rows.length === 0 || part.totals === null) {
+    return (
+      <>
+        <EmptyState action={onTenancies ? { label: 'Zu den Mietverhältnissen', onClick: () => onTenancies(part.id) } : null}>
+          Keine Kaution erfasst. Die Kaution tragen Sie am Mietverhältnis ein.
+        </EmptyState>
+        <MissingDeposits part={part} onOpen={onOpen} />
+      </>
+    )
+  }
   const totals = part.totals
   const toggle = (id: string) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   return (
@@ -38,7 +82,7 @@ function DepositTable({ part }: { part: Part }) {
         <thead>
           <tr>
             <th>Mieter</th><th>Vereinbart</th><th className="num">Eingegangen</th><th className="num">Erträge</th>
-            <th className="num">Verrechnet oder ausgezahlt</th><th className="num">Stand</th><th>Status</th><th><span className="sr-only">Buchungen</span></th>
+            <th className="num">Verrechnet oder ausgezahlt</th><th className="num">Stand</th><th>Status</th><th><span className="sr-only">Aktionen</span></th>
           </tr>
         </thead>
         <tbody>
@@ -67,6 +111,11 @@ function DepositTable({ part }: { part: Part }) {
                     {r.notes.map((n) => <div key={n} className="muted cell-sub">{n}</div>)}
                   </td>
                   <td>
+                    {onOpen && (
+                      <button type="button" className="btn small secondary" onClick={() => onOpen(part.id, r.tenancyId)}>
+                        Kaution führen{' '}<span className="sr-only">{r.tenantName}</span>
+                      </button>
+                    )}{' '}
                     {r.entries.length > 0 && (
                       <DisclosureButton open={shown} onToggle={() => toggle(r.tenancyId)} controls={detailId} describedBy={nameId} className="btn small ghost"
                         closedLabel={`Buchungen (${r.entries.length})`} openLabel="Buchungen schließen" />
@@ -115,6 +164,7 @@ function DepositTable({ part }: { part: Part }) {
         {totals.storedHeldCount > 0 && <> Dazu {totals.storedHeldCount} {totals.storedHeldCount === 1 ? 'Kaution' : 'Kautionen'} ohne Buchung, laut Stammdaten erhalten oder teilweise erhalten (vereinbart {money(totals.storedHeldAgreedCents)}).</>}
       </p>
       {totals.unsettledCount > 0 && <p className="muted m-0">{DEPOSIT_DEADLINE_TEXT}</p>}
+      <MissingDeposits part={part} onOpen={onOpen} />
     </>
   )
 }
@@ -122,8 +172,33 @@ function DepositTable({ part }: { part: Part }) {
 // Reiter „Kautionen“ des Mietkontos (#991, Schritt 4; vorher ein Seitenfenster mit zwei Knöpfen in den Stammdaten). „Alle
 // Objekte“ wählt das Feld „Objekte“ ab zwei nicht archivierten Objekten; die Wahl hält die Seite, weil die Kontextzeile
 // von ihr abhängt.
-export default function DepositOverview({ scope, onScopeChange }: { scope: DepositOverviewScope; onScopeChange: (scope: DepositOverviewScope) => void }) {
+export default function DepositOverview({ scope, onScopeChange, onNavigate, settings = null, onStockChanged }: {
+  scope: DepositOverviewScope
+  onScopeChange: (scope: DepositOverviewScope) => void
+  onNavigate?: (tab: NoticeTab, focus?: JumpTarget) => void
+  // Absender der Aufstellung, wie in den Stammdaten
+  settings?: Settings | null
+  // Das Fenster ändert auch das Mietverhältnis (Einbehalt): Danach lädt die App ihren Bestand neu, wie aus den Stammdaten.
+  onStockChanged?: () => void
+}) {
   const { properties, property } = useProperty()
+  const switchTo = useSwitchTo()
+  // „Kaution führen“ öffnet das Fenster „Kaution“ hier im Reiter (#991, Bedienbarkeit): Man bleibt in der Übersicht, auch
+  // bei „Alle Objekte“, denn das Fenster bucht beim Objekt, das es bekommt. Vorher sprang der Knopf in die Stammdaten.
+  const [editing, setEditing] = useState<{ partId: string; tenancyId: string } | null>(null)
+  const [info, setInfo] = useState<DepositStatementInfo[]>([])
+  const loadInfo = (propertyId: string) => {
+    void api<DepositStatementInfo[]>(withProperty('/api/deposit-entries/statements', propertyId)).then(setInfo, () => setInfo([]))
+  }
+  const open = (propertyId: string, tenancyId: string) => {
+    setInfo([])
+    setEditing({ partId: propertyId, tenancyId })
+    loadInfo(propertyId)
+  }
+  const toTenancies = onNavigate && (async (propertyId: string) => {
+    if (!(await switchTo(propertyId, undefined))) return
+    onNavigate('stammdaten', TENANCIES_TARGET)
+  })
   const several = properties.filter((p) => !isArchived(p)).length >= 2
   const shown = depositScopeShown(scope, properties)
   // „Alle Objekte“ nimmt archivierte mit; sie stehen nur da, solange dort Kautionsgeld liegt oder etwas zu tun ist.
@@ -141,11 +216,11 @@ export default function DepositOverview({ scope, onScopeChange }: { scope: Depos
           api<Tenancy[]>(withProperty('/api/tenancies', p.id), { signal }),
           api<DepositEntry[]>(withProperty('/api/deposit-entries', p.id), { signal }),
         ])
-        const { rows, totals } = depositOverview(tenancies, units, entries, today, p)
-        return { id: p.id, name, rows, totals, error: null, archived }
+        const { rows, totals, withoutDeposit } = depositOverview(tenancies, units, entries, today, p)
+        return { id: p.id, name, rows, totals, withoutDeposit, error: null, archived, property: p, units, tenancies, entries }
       } catch (e) {
         if (signal.aborted) throw e
-        return { id: p.id, name, rows: [], totals: null, error: loadErrorText(e), archived }
+        return { id: p.id, name, rows: [], totals: null, withoutDeposit: [], error: loadErrorText(e), archived, property: p, units: [], tenancies: [], entries: [] }
       }
     }))
     if (signal.aborted) return
@@ -154,6 +229,8 @@ export default function DepositOverview({ scope, onScopeChange }: { scope: Depos
   const { state, retry, reload } = useLoad(load)
   // Als Reiter des Mietkontos: eine im Kontoauszug gebuchte Kaution steht beim Zurückkommen da (Durchsicht Schritt 4, M1)
   useTabRevisit(() => reload().catch(() => {}))
+  const editPart = editing ? parts.find((p) => p.id === editing.partId) : undefined
+  const editTenancy = editing ? editPart?.tenancies.find((t) => t.id === editing.tenancyId) : undefined
   return (
     <>
       {several && (
@@ -167,20 +244,25 @@ export default function DepositOverview({ scope, onScopeChange }: { scope: Depos
         </div>
       )}
       <p className="muted">
-        Alle Kautionen mit Ein- und Auszahlungen und dem Stand heute. Der Stand ist, was laut den Kautionsbuchungen bei
-        Ihnen liegt, wie im Fenster „Kaution“ des Mietverhältnisses. Ohne Kautionsbuchung gilt der Stand aus den
-        Stammdaten, und die Kaution zählt nicht in den Summen. Buchen und ändern Sie in den Stammdaten in der Zeile des
-        Mietverhältnisses unter „Mehr“ bei „Kaution führen“.
+        Der Stand ist, was laut den Kautionsbuchungen bei Ihnen liegt, wie im Fenster „Kaution“ des Mietverhältnisses. Ohne
+        Kautionsbuchung gilt der Stand aus den Stammdaten, und die Kaution zählt nicht in den Summen. Buchen und ändern
+        Sie über den Knopf in der Zeile des Mieters.
       </p>
       <LoadGate state={state} retry={retry} what="die Kautionen">
         {parts.length === 0 && <p className="muted">Noch keine Mietverhältnisse.</p>}
         {parts.map((p) => (
           <section key={p.id} aria-label={p.name} className="card mb-4">
             {shown === 'all' && <h2>{p.name}</h2>}
-            <DepositTable part={p} />
+            <DepositTable part={p} onOpen={open} onTenancies={toTenancies} />
           </section>
         ))}
       </LoadGate>
+      {editPart && editTenancy && (
+        <DepositDrawer key={editTenancy.id} tenancy={editTenancy} entries={editPart.entries.filter((e) => e.tenancyId === editTenancy.id)}
+          info={info.find((i) => i.tenancyId === editTenancy.id)} unit={editPart.units.find((u) => u.id === editTenancy.unitId)}
+          units={editPart.units} property={editPart.property} settings={settings}
+          onChanged={() => { void reload().catch(() => {}); loadInfo(editPart.id); onStockChanged?.() }} onClose={() => setEditing(null)} />
+      )}
     </>
   )
 }

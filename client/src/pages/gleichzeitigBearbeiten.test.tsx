@@ -126,14 +126,14 @@ test('Wohnung: Ein anderer Weg im selben Tab hat gespeichert, die Liste ist alt;
 
 test('Zähler: Ablehnung nennt, was sich geändert hat; schließen, öffnen, speichern geht durch', async () => {
   shell(<Zaehler units={[UNIT]} />)
-  fireEvent.click(await screen.findByRole('button', { name: /Zähler bearbeiten/i }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Zähler bearbeiten/i }))
   fireEvent.change(await screen.findByLabelText(/^Name/i), { target: { value: 'Kaltwasser EG' } })
   elsewhere('/api/meters', { meterNumber: 'A-1' })
   save()
   await refused(1, 'Zählernummer')
   expect(puts[0]?.body.ifUnchanged).toEqual(METER)
   await close()
-  fireEvent.click(await screen.findByRole('button', { name: /Zähler bearbeiten/i }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Zähler bearbeiten/i }))
   await waitFor(() => expect(field(/^Zählernummer/i).value).toBe('A-1'))
   fireEvent.change(field(/^Name/i), { target: { value: 'Kaltwasser EG' } })
   save()
@@ -144,9 +144,9 @@ test('Zähler: Ablehnung nennt, was sich geändert hat; schließen, öffnen, spe
 
 test('Zähler: Die Liste ist alt (Zählerwechsel mit Eichjahr von anderer Stelle); das Formular holt den Stand beim Öffnen', async () => {
   shell(<Zaehler units={[UNIT]} />)
-  await screen.findByRole('button', { name: /Zähler bearbeiten/i })
+  await screen.findByRole('button', { name: /^Zähler bearbeiten/i })
   elsewhere('/api/meters', { meterNumber: 'B-2' })
-  fireEvent.click(screen.getByRole('button', { name: /Zähler bearbeiten/i }))
+  fireEvent.click(screen.getByRole('button', { name: /^Zähler bearbeiten/i }))
   await waitFor(() => expect(field(/^Zählernummer/i).value).toBe('B-2'))
   fireEvent.change(field(/^Name/i), { target: { value: 'Kaltwasser EG' } })
   save()
@@ -155,8 +155,8 @@ test('Zähler: Die Liste ist alt (Zählerwechsel mit Eichjahr von anderer Stelle
 })
 
 const openReading = async () => {
-  if (!screen.queryByRole('button', { name: /Ablesung bearbeiten/i })) fireEvent.click(await screen.findByRole('button', { name: /^Ablesungen \(1\)/ }))
-  fireEvent.click(await screen.findByRole('button', { name: /Ablesung bearbeiten/i }))
+  if (!screen.queryByRole('button', { name: /^Ablesung bearbeiten/i })) fireEvent.click(await screen.findByRole('button', { name: /^Ablesungen \(1\)/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Ablesung bearbeiten/i }))
   return screen.findByRole('dialog', { name: 'Ablesung bearbeiten' })
 }
 
@@ -185,7 +185,7 @@ test('Ablesung: Das zweite Fenster überschreibt den berichtigten Stand nicht; s
 test('Ablesung: Die Liste ist alt (ein anderes Fenster hat berichtigt); das Formular holt den Stand beim Öffnen', async () => {
   shell(<Zaehler units={[UNIT]} />)
   fireEvent.click(await screen.findByRole('button', { name: /^Ablesungen \(1\)/ }))
-  await screen.findByRole('button', { name: /Ablesung bearbeiten/i })
+  await screen.findByRole('button', { name: /^Ablesung bearbeiten/i })
   elsewhere('/api/readings', { value: 322 })
   await openReading()
   await waitFor(() => expect(field(/^Zählerstand/i).value).toBe('322'))
@@ -198,7 +198,7 @@ test('Ablesung: Die Liste ist alt (ein anderes Fenster hat berichtigt); das Form
 
 test('Zähler: Die Ablehnung nennt das Einbaudatum beim Namen (Feld „Eingebaut am“)', async () => {
   shell(<Zaehler units={[UNIT]} />)
-  fireEvent.click(await screen.findByRole('button', { name: /Zähler bearbeiten/i }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Zähler bearbeiten/i }))
   fireEvent.change(await screen.findByLabelText(/^Name/i), { target: { value: 'Kaltwasser EG' } })
   elsewhere('/api/meters', { installedOn: '2025-03-01' })
   save()
@@ -206,7 +206,7 @@ test('Zähler: Die Ablehnung nennt das Einbaudatum beim Namen (Feld „Eingebaut
 })
 
 const openProperty = async () => {
-  fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten (Objekt)' }))
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten (Objekt)' }))
   return screen.findByRole('dialog', { name: 'Objekt bearbeiten' })
 }
 
@@ -232,7 +232,7 @@ test('Objekt: Ablehnung nennt, was sich geändert hat; schließen, öffnen, spei
 test('Objekt: Ein anderer Weg im selben Tab hat gespeichert (Anschreiben „mitdrucken“); das Formular holt den Stand beim Öffnen', async () => {
   sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'objekt')
   shell(<StammdatenInApp />)
-  await screen.findByRole('button', { name: 'Bearbeiten (Objekt)' })
+  await screen.findByRole('button', { name: '✎ Bearbeiten (Objekt)' })
   elsewhere('/api/properties', { printLetter: false, address: 'Hauptstraße 1' })
   await openProperty()
   await waitFor(() => expect(field(/^Adresse/i).value).toBe('Hauptstraße 1'))

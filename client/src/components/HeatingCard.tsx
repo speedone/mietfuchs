@@ -21,6 +21,7 @@ import { localToday } from '../periodForm'
 import { plantRules, selfActive, servesUnit } from '../../../shared/heatingPeriod.ts'
 import { ApiError } from '../api'
 import { revealJump, useFocusTarget, type FocusProps } from '../focus'
+import { TabActions, useTabSlot } from './TabActions'
 import {
   CAPTURE_OPTIONS, CONTRACT_OPTIONS, ENERGY_OPTIONS, HOW_TO_TELL, asksRemote, INSTALLED_OPTIONS, NEW_DEVICES_AFTER, NEW_INSTALL_OPTIONS, NEW_INSTALL_QUESTION, PER_UNIT_ENERGY_OPTIONS, REMOTE_OPTIONS, TAKES_OVER_BACK, TAKES_OVER_HINT, takesOverBack, TAKES_OVER_OPTIONS, TAKES_OVER_QUESTION, asksNewInstall, asksTakeOver, buildingOptions, canSwap, emptyHeatingForm, emptySwapForm, heatingPlantBody,
   connectionNote, heatingSummary, heatingToForm, NEWER_THAN, swapBody, swapMetersOf, unitValueFields, whoHint, whoOptions, type CaptureAnswer, type EnergyAnswer, type HeatingForm, type PerUnitContract, type SwapForm, type WhoSettles,
@@ -35,7 +36,7 @@ import {
 import { ErrorSummary, useFormError } from './ErrorSummary'
 
 // Ohne Heizanlage (#991 Schritt 3): eine Zeile vor dem Knopf, der Rest hinter ⓘ.
-const HEATING_EMPTY_LINE = 'Noch keine Heizung eingerichtet. Die Angabe ist freiwillig.'
+const HEATING_EMPTY_LINE = 'Noch keine Heizung eingerichtet, oben rechts mit „Heizung einrichten“. Nötig bei Messdienst, eigener Heizkostenabrechnung oder Heizkostenvorauszahlung, sonst freiwillig.'
 const HEATING_EMPTY_MORE = 'Bekommen Sie eine Heizkostenabrechnung von einem Messdienst, rechnen Sie die Heizkosten selbst ab oder zahlen Ihre Mieter eine eigene Heizkostenvorauszahlung? Dann richten Sie hier die Heizung ein: Erst damit gibt es die Seite „Heizkosten“ mit der Aufteilung der CO₂-Kosten und die getrennte Vorauszahlung. Sonst sagt die Abrechnung nur, ob Mieter wegen nicht fernablesbarer Geräte kürzen dürfen.'
 
 // Die Karte „Heizung“ in den Stammdaten (Heizung PR 4, Entwurf 11.2). Ohne Anlage ein Satz und der
@@ -72,6 +73,8 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
   const heatingKeyOf = (p: HeatingPlant): string => periodContaining(plantRules(p, rulesOf(property)), period?.period.to ?? localToday()).key
   // „Hier beheben →“ an einem Hinweis zur Heizanlage (Heizung PR 5): die Karte ins Bild holen.
   const cardRef = useRef<HTMLDivElement>(null)
+  const headButton = useRef<HTMLButtonElement>(null)
+  const slot = useTabSlot()
   useFocusTarget(focus, 'heatingPlant', plants, (p) => p.id, () => cardRef.current?.scrollIntoView?.({ block: 'start' }), onFocusDone)
   // „Heizung einrichten →“ ohne Anlage (leere Kennung, notices.ts) und der Leerzustand der Seite Heizkosten: die Karte
   // hervorheben, ins Bild holen und den Fokus auf „Heizung einrichten“ setzen, sonst auf ihre Überschrift.
@@ -82,7 +85,11 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
     onFocusDone?.()
   }, [focus, onFocusDone])
   useEffect(() => {
-    if (setUpJump > 0) revealJump(cardRef.current)
+    if (setUpJump > 0) {
+      revealJump(cardRef.current)
+      // Der Knopf steht im Seitenkopf; ein Sprung „Heizung einrichten →“ setzt den Fokus dorthin.
+      headButton.current?.focus()
+    }
   }, [setUpJump])
 
   const load = useCallback(async () => {
@@ -224,7 +231,7 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
         : {
             title: unitNames.length === 1 ? 'Wohnung aus der Heizanlage nehmen?' : 'Wohnungen aus der Heizanlage nehmen?',
             message: `${selfSupplyReduceNote(unitNames)}${tenancyNote} ${SELF_SUPPLY_REDUCE_ITEMS}`,
-            confirmLabel: 'Umstellen',
+            confirmLabel: 'Aus der Heizanlage nehmen',
           })
       if (!ok) return true
       let notice: string | null = null
@@ -296,7 +303,7 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
     }
     const back = editingId !== null && takesOverBack(plants.find((p) => p.id === editingId), form)
     if (back) {
-      const ok = await confirm({ title: 'Brennstoff doch weiter verheizen?', message: TAKES_OVER_BACK, confirmLabel: 'Umstellen' })
+      const ok = await confirm({ title: 'Brennstoff doch weiter verheizen?', message: TAKES_OVER_BACK, confirmLabel: 'Weiter verheizen' })
       if (!ok) return
     }
     // „Ich selbst“ (Heizung PR 10): Die Art stellt nur Schritt 7 um; beim Ändern schickt die Karte sie nicht
@@ -313,8 +320,9 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
           if (!(e instanceof ApiError && e.status === 409 && Array.isArray(e.data.items))) throw e
           const ok = await confirm({
             title: 'Positionen nach Wohnfläche verteilen?',
+            // Elfte Durchsicht (#991): Die Bestätigung spricht das Verb ihrer Frage
             message: `${errorText(e)} Ohne eigene Heizkostenabrechnung verteilt Mietfuchs diese Positionen nach Wohnfläche; den Schlüssel ändern Sie danach auf der Seite Kosten.`,
-            confirmLabel: 'Umstellen',
+            confirmLabel: 'Nach Wohnfläche verteilen',
           })
           if (!ok) return
           saved = await api<HeatingPlant>(withProperty(`/api/heating-plants/${editingId}`, propertyId), { method: 'PUT', body: JSON.stringify({ ...body, convertItems: 'area' }) })
@@ -400,10 +408,10 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
       return
     }
     const ok = await confirm({
-      title: 'Heizanlage entfernen?',
+      title: 'Heizanlage löschen?',
       // Durchsicht von #757 (B4): Hängen noch Zähler an der Anlage, sperrt die Auskunft oben schon vor der Rückfrage.
       message: removalNote(p),
-      confirmLabel: 'Entfernen',
+      confirmLabel: 'Löschen',
       danger: true,
     })
     if (!ok) return
@@ -415,11 +423,12 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
       setError(errorText(e))
       return
     }
-    setError('')
+    // Gelöscht wird im Fenster „Heizanlage bearbeiten“ (#991); Sperre und Fehler stehen in dessen Sammelmeldung
+    close()
     await loadAll()
     // Durchsicht von #720 (S1): nach einem Kesseltausch auch hier, dass die ersetzte Anlage wieder heizt.
     const before = !plants.some((x) => x.replacesPlantId === p.id) ? plants.find((x) => x.id === p.replacesPlantId) : undefined
-    toast(`Heizanlage entfernt.${notice ? ` ${notice}` : ''}${before ? ` ${replacedHeatsAgain(before)}` : ''}`)
+    toast(`Heizanlage gelöscht.${notice ? ` ${notice}` : ''}${before ? ` ${replacedHeatsAgain(before)}` : ''}`)
   }
 
   const kind = property?.kind ?? 'mfh'
@@ -460,10 +469,18 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
     return p ? periodLabel(p) : key
   }
 
+  // Ohne Anlage legt das Fenster eine an, auch wenn die Mieter heute selbst heizen (achte Durchsicht, #991)
+  const headLabel = plants.length > 0 ? '+ Heizanlage anlegen' : 'Heizung einrichten'
+  const headAction = units.length > 0 || plants.length > 0
+    ? <button ref={headButton} className={slot ? 'btn' : 'btn small secondary'} onClick={openNew}>{headLabel}</button>
+    : undefined
+
   return (
     <div className={setUpJump > 0 ? 'card focus-target' : 'card'} ref={cardRef}>
-      {/* Eine weitere Anlage legt der Kopf an, oben rechts wie jede Listenaktion (#346 Schritt 7b). */}
-      <CardHeader title={<Term id="heatingSystem">Heizung</Term>} aside={plants.length > 0 ? <button className="btn secondary" onClick={openNew}>+ Heizanlage anlegen</button> : undefined} />
+      {/* Der Knopf des Reiters steht oben rechts im Seitenkopf der Stammdaten (#991, Regel „ein Ort je Aktion“); ohne
+          Reiter (Seitentests) im Kartenkopf. Ohne Wohnung gibt es ihn nicht, der Satz darunter sagt warum. */}
+      <CardHeader title={<Term id="heatingSystem">Heizung</Term>} aside={slot ? undefined : headAction} />
+      {slot && <TabActions slot={slot}>{headAction}</TabActions>}
       {!form && !swap && <ErrorSummary errors={errors} />}
       {/* Leerer Bestand (#346, Schritt 10, M14): Die Einrichtung fragt nach den versorgten Wohnungen. */}
       {plants.length === 0 && units.length === 0 && (
@@ -478,7 +495,6 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
             <summary>{SELF_SUPPLY_REFUND_TITLE}</summary>
             <p className="muted">{SELF_SUPPLY_REFUND}</p>
           </details>
-          <button className="btn secondary" data-jump-focus="" onClick={openNew}>Ändern</button>
         </>
       )}
       {plants.length === 0 && units.length > 0 && !ownHeating && (
@@ -488,7 +504,6 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
             {HEATING_EMPTY_LINE}
             <InfoTip label="Was bringt die Angabe zur Heizung?">{HEATING_EMPTY_MORE}</InfoTip>
           </p>
-          <button className="btn secondary" data-jump-focus="" onClick={openNew}>Heizung einrichten</button>
         </>
       )}
       {plants.map((p) => (
@@ -502,14 +517,13 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
             onChanged={loadAll}
             notify={toast}
             actions={<>
-              <button className="btn secondary" onClick={() => openEdit(p)}>Ändern</button>
-              {canSwap(p) && <button className="btn secondary" onClick={() => openSwap(p)}>Heizung erneuert (Kessel getauscht)</button>}
-              {p.method === 'manual' && p.supply === 'central' && p.endsOn === null && <button className="btn secondary" onClick={() => { setError(''); setSelfFor(p) }}>Eigene Heizkostenabrechnung einrichten</button>}
+              <button className="btn small secondary" onClick={() => openEdit(p)}>✎ Bearbeiten<span className="sr-only">{`: ${p.name}`}</span></button>
+              {canSwap(p) && <button className="btn small secondary" onClick={() => openSwap(p)}>Heizung erneuert (Kessel getauscht)<span className="sr-only">{`: ${p.name}`}</span></button>}
+              {p.method === 'manual' && p.supply === 'central' && p.endsOn === null && <button className="btn small secondary" onClick={() => { setError(''); setSelfFor(p) }}>Eigene Heizkostenabrechnung einrichten<span className="sr-only">{`: ${p.name}`}</span></button>}
               {/* #690: Die Erfassung der eigenen Abrechnung direkt ändern, ohne den Umweg über „Niemand“. */}
               {/* Durchsicht S3: nur, wo die eigene Abrechnung in der Heizperiode gilt, an der gearbeitet wird. */}
-              {p.method === 'self' && p.supply === 'central' && p.endsOn === null && selfActive(p, heatingKeyOf(p)) && <button className="btn secondary" onClick={() => { setError(''); setCaptureFor(p) }}>Erfassung ändern</button>}
+              {p.method === 'self' && p.supply === 'central' && p.endsOn === null && selfActive(p, heatingKeyOf(p)) && <button className="btn small secondary" onClick={() => { setError(''); setCaptureFor(p) }}>Erfassung ändern<span className="sr-only">{`: ${p.name}`}</span></button>}
             </>}
-            dangerAction={<button className="btn ghost danger-ghost" onClick={() => remove(p)}>Entfernen …</button>}
           />
         </div>
       ))}
@@ -518,12 +532,14 @@ export default function HeatingCard({ units, tenancies, focus, onFocusDone, onCh
           // Ein anderer Datensatz im offenen Fenster ist ein neues Formular (Durchsicht S3)
           key={editingId ?? 'neu'}
           open
-          title={editingId ? 'Heizung ändern' : 'Heizung einrichten'}
+          // Das Fenster heißt wie der Knopf, der es öffnet (#991, S46)
+          title={editingId ? 'Heizanlage bearbeiten' : headLabel.replace(/^\+ /, '')}
           onClose={close}
           onSubmit={() => void saving.run(save)}
           busy={saving.busy}
           value={form}
           errors={errors}
+          remove={(() => { const p = editingId ? plants.find((x) => x.id === editingId) : undefined; return p ? { onRemove: () => void remove(p) } : undefined })()}
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(save)}>{editingId ? 'Speichern' : 'Anlegen'}</button>}
         >
           {plants.length > (editingId ? 1 : 0) && (

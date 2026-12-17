@@ -698,7 +698,7 @@ test('Mietkonto-Auszug: Verrechnung aus der Kaution nach dem 31.12. steht beim M
   }
 })
 
-// #899: Bei verpfändetem Sparbuch oder Bürgschaft legt „Als versendet vermerken“ das Schreiben zur Freigabe als Eintrag
+// #899: Bei verpfändetem Sparbuch oder Bürgschaft legt „Als versendet markieren“ das Schreiben zur Freigabe als Eintrag
 // „von Mietfuchs“ beim Mietverhältnis ab (Art `schreiben`, ohne Datei, mit Nummer, Ziel das Fenster der Kaution); Titel
 // mit Einbehalt als Teilfreigabe. Abgelehnt: Barkaution, laufendes Mietverhältnis, unbekanntes Mietverhältnis.
 test('Freigabe der Kaution: Vermerk legt das Schreiben als Dokument ab, nur bei Sparbuch oder Bürgschaft nach dem Ende', () => withEnv({ NKA_TEST_TODAY: '2026-01-15' }, async (s) => {
@@ -730,7 +730,7 @@ test('Freigabe der Kaution: Vermerk legt das Schreiben als Dokument ab, nur bei 
   assert.equal(doc.file, null)
   assert.ok(doc.serial, 'mit Nummer')
   assert.match(doc.generatedRef ?? '', /^schreiben:.*#kaution$/)
-  assert.match((await newest(s)).title, /^Schreiben zur Freigabe der Kaution vermerkt/)
+  assert.match((await newest(s)).title, /^Schreiben zur Freigabe der Kaution als versendet markiert/)
 
   await put({ depositForm: 'guarantee', depositHoldCents: 30000, depositHoldNote: 'Nebenkosten 2025' })
   assert.equal((await release()).status, 201)

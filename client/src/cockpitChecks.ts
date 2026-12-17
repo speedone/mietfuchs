@@ -249,7 +249,7 @@ export type OpenClaim = {
   // Zahlungen „Abrechnung“ des Mietverhältnisses, die keiner abgeschlossenen Abrechnung zugeordnet sind (Betrag ohne Vorzeichen)
   unassignedCents: number
 }
-export type AfterCloseCheck = { title: string; level: 'gruen' | 'gelb'; detail: string; tab?: 'abrechnung' | 'mietkonto'; focus?: { kind: 'section'; section: 'prepaymentSteps' }; cta?: string; followUp?: true }
+export type AfterCloseCheck = { title: string; level: 'gruen' | 'gelb'; detail: string; tab?: 'abrechnung' | 'mietkonto'; focus?: { kind: 'section'; section: 'prepaymentSteps' | 'settlementClaims' }; cta?: string; followUp?: true }
 export const CLAIMS_CHECK = 'Zahlungen aus der Abrechnung'
 export function afterCloseChecks(i: {
   sentAt: string | null
@@ -323,7 +323,7 @@ function claimsCheck(claims: readonly OpenClaim[]): AfterCloseCheck | null {
   if (parts.length === 0) {
     return { title: CLAIMS_CHECK, level: 'gruen', detail: `Alle Nachzahlungen und Guthaben aus ${andList([...new Set(claims.map((c) => c.label))])} sind gebucht.` }
   }
-  return { title: CLAIMS_CHECK, level: 'gelb', tab: 'mietkonto', cta: 'Zum Mietkonto', followUp: true, detail: parts.join(' ') }
+  return { title: CLAIMS_CHECK, level: 'gelb', tab: 'mietkonto', focus: { kind: 'section', section: 'settlementClaims' }, cta: 'Zum Mietkonto', followUp: true, detail: parts.join(' ') }
 }
 
 // #762 nach #763: die offenen Posten des Cockpits aus der einen Stelle (`GET /api/settlement-claims`, schon im Abruf der Seite):

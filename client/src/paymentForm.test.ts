@@ -9,7 +9,7 @@ const tenancies = [
 ]
 const unitName = (id: string) => (id === 'u1' ? 'EG' : '-')
 
-describe('Zahlung erfassen: die Art (#280)', () => {
+describe('Zahlung anlegen: die Art (#280)', () => {
   test('Voreinstellung ist Miete, und jede Art steht in der Auswahl', () => {
     const form = emptyPaymentForm('t1', '2025-06-15')
     expect(form.kind).toBe('rent')
@@ -50,6 +50,12 @@ describe('Zahlung erfassen: die Art (#280)', () => {
     expect(savedText({ amountCents: 15000, kind: 'settlement' })).toMatch(/^Nachzahlung aus der Abrechnung über 150,00/)
     expect(savedText({ amountCents: -20000, kind: 'settlement' })).toMatch(/^Guthaben aus der Abrechnung über 200,00/)
     expect(savedText({ amountCents: 80000, kind: 'rent' })).toMatch(/^Zahlung über 800,00/)
+    // Neunte Durchsicht (#991): nach „Anlegen“ heißt es „angelegt“, wie bei „Monate als bezahlt erfassen“
+    expect(savedText({ amountCents: 80000, kind: 'rent' })).toMatch(/ angelegt\.$/)
+    expect(savedText({ amountCents: 15000, kind: 'settlement' })).toMatch(/ angelegt\.$/)
+    // Bedienwege (#991): Eine Zahlung in einem anderen Jahr verschwand nach dem Anlegen ohne Hinweis und wurde doppelt erfasst
+    expect(savedText({ amountCents: 80000, kind: 'rent', date: '2026-01-03' }, 2025)).toMatch(/^Zahlung über 800,00\s€ angelegt\. Sie steht im Jahr 2026 und erscheint unter 2025 nicht\.$/)
+    expect(savedText({ amountCents: 80000, kind: 'rent', date: '2025-01-03' }, 2025)).toMatch(/^Zahlung über 800,00\s€ angelegt\.$/)
   })
 })
 
@@ -70,6 +76,14 @@ describe('Durchsicht von #280', () => {
     expect(newPaymentForm(null, '2026-03-01').kind).toBe('settlement')
     expect(newPaymentForm(ledger, '2025-03-01')).toMatchObject({ kind: 'rent', tenancyId: 't1' })
     expect(noRentYearText(2026)).toBe('In 2026 besteht kein Mietverhältnis; hier lassen sich nur Nachzahlungen oder Guthaben aus der Abrechnung erfassen.')
+  })
+
+  // Bedienwege (#991): Bei mehreren Mietern landete ein übersehener Betrag still beim ersten. Nur ein einziges
+  // Mietverhältnis ist eindeutig und bleibt vorgewählt.
+  test('mehrere Mietverhältnisse: eine neue Zahlung beginnt ohne Mieter, eines bleibt vorgewählt', () => {
+    const two = { rows: [{ tenancyId: 't1' }, { tenancyId: 't2' }] }
+    expect(newPaymentForm(two, '2025-03-01')).toMatchObject({ kind: 'rent', tenancyId: '' })
+    expect(newPaymentForm(ledger, '2025-03-01').tenancyId).toBe('t1')
   })
 
   test('M2b: eine Miete für ein Mietverhältnis ohne Zeile wird erkannt, eine Abrechnung nicht', () => {
@@ -159,7 +173,7 @@ describe('Zahlung berichtigen: Datum, Betrag, Notiz (#764)', () => {
   test('die Sperre nennt den Weg mit dem Wortlaut des Knopfs', () => {
     expect(paymentEditNotes({ fromBank: true })).toEqual([PAYMENT_TENANCY_FIXED_HINT, PAYMENT_BANK_LOCK_HINT])
     expect(PAYMENT_BANK_LOCK_HINT).toContain('„Lösen …“')
-    expect(PAYMENT_BANK_LOCK_HINT).toContain('Reiter „Kontoauszug einlesen“')
+    expect(PAYMENT_BANK_LOCK_HINT).toContain('Reiter „Kontoauszug“')
     expect(paymentEditNotes({})).toEqual([PAYMENT_TENANCY_FIXED_HINT])
   })
 })
@@ -194,7 +208,7 @@ describe('Zahlung berichtigen: Art, Monat, Jahr, Hinweise (#764, Nacharbeit)', (
     expect(editSavedText({}, 2025)).toBe('Zahlung gespeichert.')
   })
 
-  test('der Hinweis zur Sperre nennt den Weg mit den Beschriftungen des Reiters „Kontoauszug einlesen“', () => {
+  test('der Hinweis zur Sperre nennt den Weg mit den Beschriftungen des Reiters „Kontoauszug“', () => {
     expect(PAYMENT_BANK_LOCK_HINT).toContain('„Lösen …“')
     expect(PAYMENT_BANK_LOCK_HINT).toContain('„Lösen und Zahlung löschen“')
     expect(PAYMENT_BANK_LOCK_HINT).toContain('bei Bedarf aufgeteilt')

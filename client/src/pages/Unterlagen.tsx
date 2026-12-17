@@ -1,6 +1,6 @@
 // Seite „Unterlagen“ (#802, Entwurf docs/superpowers/specs/2026-12-05-archiv-und-wartung-ui-design.md, 4, 5, 10): links der
 // Baum aus Stammdaten und eigenen Ordnern (shared/archiveTree.ts, components/ArchiveTree.tsx), rechts der Inhalt des
-// gewählten Ordners mit Pfadzeile, Ablage, Liste, „Als ZIP“, „+ Unterordner“, „+ Notiz“, „Dateien ablegen“. Darüber Suche
+// gewählten Ordners mit Pfadzeile, Ablage, Liste, „Als ZIP“, „+ Unterordner“, „+ Notiz“, „+ Dokument anlegen“. Darüber Suche
 // und Sichten (nach Jahr, nach Art), jede mit „Als ZIP“. Die Seite lädt `GET /api/archive` über alle Objekte; das gewählte
 // Objekt klappt nur seinen Zweig auf. Zustand je Sitzung (unterlagenView.ts). Am Handy (unter `md`) stehen Baum und
 // Inhalt untereinander, die Liste als Karten (`stacked`).
@@ -11,6 +11,7 @@ import { buildArchiveTree, entriesBelow, type ArchiveEntry, type ArchiveInput, t
 import { formatSerial, isRetained } from '../../../shared/documents.ts'
 import { DISCARD_CAVEAT, DISCARD_INTRO } from '../../../shared/discard.ts'
 import type { CostItem, StoredDocument } from '../../../shared/types.ts'
+import { ActionMenu } from '../components/ActionMenu'
 import ArchiveTree from '../components/ArchiveTree'
 import Card from '../components/Card'
 import DocumentDrawer from '../components/DocumentDrawer'
@@ -18,6 +19,7 @@ import NoteReader from '../components/NoteReader'
 import Drawer from '../components/Drawer'
 import EmptyState from '../components/EmptyState'
 import Field from '../components/Field'
+import { useFormError } from '../components/ErrorSummary'
 import LoadGate from '../components/LoadGate'
 import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
@@ -37,7 +39,7 @@ import {
 type Props = {
   // Sprung in den Eingang (Satz zur Rechnung im Ablagefenster)
   onOpenInbox?: () => void
-  // Eine Kostenposition öffnen (Beleg „Rechnung → Kosten“, Entwurf 5.2); App.tsx wechselt Objekt und Zeitraum
+  // Eine Kostenposition öffnen (Beleg „Position öffnen“, Entwurf 5.2); App.tsx wechselt Objekt und Zeitraum
   onOpenItem?: (item: CostItem) => void
   today?: string
   // Die Ansicht „Nach Kostenart“: der Ordner der Belege (#802, früher Ansicht der Seite Belege), von App.tsx eingesetzt
@@ -98,6 +100,8 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
   const path = state.selected ? nodePath(tree, state.selected) : []
   const node = path.at(-1) ?? null
   const hits = state.query.trim() !== '' ? searchArchive(tree, state.query) : null
+  // Der Ordner, dessen Inhalt rechts steht und der Ablage annimmt (für die Knöpfe oben rechts)
+  const folderShown = hits === null && !['category', 'discard', 'year', 'kind'].includes(state.view) && node && canHoldFolders(node) ? node : null
   // Mietverhältnisse, deren Name oder Mieternummer passt (#902), auch ohne Unterlagen im Ordner.
   const tenancyHits = hits !== null ? searchTenancies(tree, state.query) : []
   // Der Ordner der Belege bleibt nach dem ersten Öffnen eingehängt und wird nur verborgen (Durchsicht S2): Seine Entwürfe
@@ -124,7 +128,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
   const [editing, setEditing] = useState<StoredDocument | null>(null)
   // Eine Notiz zum Lesen (#886), „Bearbeiten“ darin führt nach `editing`
   const [reading, setReading] = useState<StoredDocument | null>(null)
-  const [naming, setNaming] = useState<{ mode: 'create' | 'rename'; node: ArchiveNode | null } | null>(null)
+  const [naming, setNaming] = useState<{ mode: 'create' | 'edit'; node: ArchiveNode | null } | null>(null)
   const [moving, setMoving] = useState<ArchiveEntry | null>(null)
   const confirm = useConfirm()
   const toast = useToast()
@@ -132,18 +136,15 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
   const docById = useMemo(() => new Map((input?.documents ?? []).map((d) => [d.id, d])), [input])
   const itemById = useMemo(() => new Map((input?.costItems ?? []).map((c) => [c.id, c as CostItem])), [input])
 
-  async function removeDocument(e: ArchiveEntry) {
-    const doc = docById.get(e.id)
-    if (!doc) return
+  // Gelöscht wird im Fenster „Dokument bearbeiten“ (#991); eine Ablehnung zeigt das Fenster
+  async function removeDocument(doc: StoredDocument): Promise<boolean> {
     const ok = await confirm({ title: 'Dokument löschen?', message: documentDeleteQuestion(doc, today), confirmLabel: 'Löschen', danger: true })
-    if (!ok) return
-    try {
-      await api(withProperty(`/api/documents/${encodeURIComponent(doc.id)}?confirm=1`, doc.propertyId), { method: 'DELETE' })
-      toast('Dokument gelöscht.')
-      await reload()
-    } catch (err) {
-      toast(errorText(err), 'error')
-    }
+    if (!ok) return false
+    await api(withProperty(`/api/documents/${encodeURIComponent(doc.id)}?confirm=1`, doc.propertyId), { method: 'DELETE' })
+    setEditing(null)
+    toast('Dokument gelöscht.')
+    await reload()
+    return true
   }
 
   // Sicht „Kann weg“ (#802, 5.1a): löscht nach Rückfrage die Dokumente des Ordners eines früheren Mieters, nie eines mit
@@ -184,27 +185,38 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
     }
   }
 
-  async function removeFolder(n: ArchiveNode) {
+  // Gelöscht wird im Fenster „Ordner bearbeiten“ (#991). Ergibt false bei „Abbrechen“, wirft bei einer Ablehnung (die
+  // steht dann im Fenster).
+  async function removeFolder(n: ArchiveNode): Promise<boolean> {
     const { entries, folders } = folderContentCount(n)
     const parent = nodePath(tree, n.id).at(-2)?.label ?? 'oberste Ebene'
     const content = entries + folders === 0 ? 'Er ist leer.'
       : `Sein Inhalt (${entries === 1 ? '1 Eintrag' : `${entries} Einträge`}${folders > 0 ? `, ${folders === 1 ? '1 Unterordner' : `${folders} Unterordner`}` : ''}) wandert eine Ebene hoch nach „${parent}“; gelöscht wird nichts davon.`
-    const ok = await confirm({ title: 'Ordner löschen?', message: `Der Ordner „${n.label}“ wird gelöscht. ${content}`, confirmLabel: 'Ordner löschen', danger: true })
-    if (!ok) return
-    try {
-      await api(`/api/document-folders/${encodeURIComponent(folderIdOf(n))}`, { method: 'DELETE' })
-      toast('Ordner gelöscht.')
-      const up = nodePath(tree, n.id).at(-2)
-      set({ selected: up?.id ?? null })
-      await reload()
-    } catch (err) {
-      toast(errorText(err), 'error')
-    }
+    const ok = await confirm({ title: 'Ordner löschen?', message: `Der Ordner „${n.label}“ wird gelöscht. ${content}`, confirmLabel: 'Löschen', danger: true })
+    if (!ok) return false
+    await api(`/api/document-folders/${encodeURIComponent(folderIdOf(n))}`, { method: 'DELETE' })
+    setNaming(null)
+    toast('Ordner gelöscht.')
+    const up = nodePath(tree, n.id).at(-2)
+    set({ selected: up?.id ?? null })
+    await reload()
+    return true
   }
 
   const header = (
     <PageHeader title="Unterlagen" context="none"
-      subtitle="Verträge, Protokolle, Schreiben, Nachweise, Notizen und die Belege Ihrer Kosten, geordnet nach Objekt, Wohnung und Mietverhältnis. Neue Rechnungen zu Kosten legen Sie im Eingang ab." />
+      subtitle="Verträge, Protokolle, Schreiben, Nachweise, Notizen und die Belege Ihrer Kosten, geordnet nach Objekt, Wohnung und Mietverhältnis. Neue Rechnungen zu Kosten legen Sie im Eingang ab."
+      // Ein Ort je Aktion (#991): ein Ordner auf oberster Ebene gilt der ganzen Seite; „+ Unterordner anlegen“ bleibt an der Karte
+      // Im gewählten Ordner: anlegen, was hineingehört; die Karte des Ordners trägt nur „+ Unterordner anlegen“ (#991, S27)
+      actions={input && input.properties.length > 0
+        ? (
+          <>
+            {folderShown && <button type="button" className="btn" onClick={() => setAdding({ node: folderShown, note: false })}>+ Dokument anlegen</button>}
+            {folderShown && <button type="button" className="btn secondary" onClick={() => setAdding({ node: folderShown, note: true })}>+ Notiz anlegen</button>}
+            <button type="button" className={folderShown ? 'btn secondary' : 'btn'} onClick={() => setNaming({ mode: 'create', node: null })}>+ Ordner anlegen</button>
+          </>
+        )
+        : undefined} />
   )
 
   return (
@@ -218,8 +230,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
           ? <EmptyState>Noch kein Objekt angelegt. Die Ordner entstehen aus den Stammdaten.</EmptyState>
           : (
             <div className="flex flex-col md:flex-row gap-4 items-start">
-              <Card className="w-full md:w-80 shrink-0" title="Ordner" level={3}
-                aside={<button type="button" className="btn small ghost" onClick={() => setNaming({ mode: 'create', node: null })}>+ Ordner anlegen</button>}>
+              <Card className="w-full md:w-80 shrink-0" title="Ordner" level={3}>
                 <div className="field-group">
                   <Field label="Suchen" hint="Titel, Art, Mieter, Mieternummer, Wohnung, Dateiname, Belegnummer oder Betrag">
                     <input type="search" value={state.query} onChange={(e) => set({ query: e.target.value })} />
@@ -261,14 +272,12 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
                           }}
                           onSubfolder={() => setNaming({ mode: 'create', node })}
                           onOpenRecord={onOpenRecord} origin={refOrigin(tree, node)}
-                          onRename={() => setNaming({ mode: 'rename', node })}
-                          onDelete={() => void saving.run(() => removeFolder(node))}
+                          onEdit={() => setNaming({ mode: 'edit', node })}
                           renderRows={(entries) => (
                             <EntryRows entries={entries} today={today} busy={saving.busy} docs={docById}
                               onEdit={(e) => { const d = docById.get(e.id); if (d) setEditing(d) }}
                               onRead={(e) => { const d = docById.get(e.id); if (d) setReading(d) }}
                               onMove={setMoving}
-                              onDelete={(e) => void saving.run(() => removeDocument(e))}
                               onOpenGenerated={onOpenGenerated}
                               onAttach={(e, f) => void saving.run(() => attachPdf(e, f))}
                               onOpenItem={onOpenItem ? (e) => { const c = e.costItemId ? itemById.get(e.costItemId) : undefined; if (c) onOpenItem(c) } : undefined} />
@@ -290,11 +299,13 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
       )}
       {editing && (
         <DocumentDrawer key={editing.id} propertyId={editing.propertyId} subjects={[]} subject="p" doc={editing} today={today}
-          onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void reload() }} onStale={() => void reload()} />
+          onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void reload() }} onStale={() => void reload()}
+          onDelete={() => removeDocument(editing)} deleteReason={lockText(editing, today)} />
       )}
       {naming && (
         <FolderNameDrawer mode={naming.mode} node={naming.node} where={naming.node ? nodePath(tree, naming.node.id).map((n) => n.label).join(' › ') : 'oberste Ebene, für alle Objekte'}
           onClose={() => setNaming(null)}
+          {...(naming.mode === 'edit' && naming.node ? { onDelete: () => removeFolder(naming.node as ArchiveNode) } : {})}
           onSaved={(id) => { setNaming(null); if (id) setState((s) => ({ ...s, selected: id, expanded: [...new Set([...s.expanded, ...(naming.node ? [naming.node.id] : [])])] })); void reload() }} />
       )}
       {moving && (
@@ -324,7 +335,7 @@ function PathLine({ path, onSelect }: { path: ArchiveNode[]; onSelect: (id: stri
   )
 }
 
-function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSubfolder, onRename, onDelete, onOpenRecord, origin = null, renderRows }: {
+function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSubfolder, onEdit, onOpenRecord, origin = null, renderRows }: {
   node: ArchiveNode
   path: ArchiveNode[]
   sort: UnterlagenState['sort']
@@ -333,8 +344,7 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
   onAdd: (note: boolean, files?: File[]) => void
   onPacks: () => void
   onSubfolder: () => void
-  onRename: () => void
-  onDelete: () => void
+  onEdit: () => void
   onOpenRecord?: Props['onOpenRecord']
   // Ort des Originals, wenn der Knoten ein Verweis ist (#892)
   origin?: string | null
@@ -352,14 +362,14 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
       <PathLine path={path} onSelect={onSelect} />
       <div className="row flex-wrap gap-2 mb-2">
         <a className="btn small secondary" href={zipHref({ node: node.id })} download>Als ZIP</a>
-        {holds && <button type="button" className="btn small secondary" onClick={() => onAdd(true)}>Notiz schreiben</button>}
-        {holds && <button type="button" className="btn small" onClick={() => onAdd(false)}>Dateien ablegen</button>}
         {node.kind === 'tenancy' && <button type="button" className="btn small secondary" onClick={onPacks}>Mappe für die Abrechnung</button>}
         {record && recordProperty && onOpenRecord && (
           <button type="button" className="btn small secondary" onClick={() => onOpenRecord(recordProperty, record)}>{record.kind === 'damage' ? 'Schaden öffnen' : 'Arbeit öffnen'}</button>
         )}
-        {node.custom && <button type="button" className="btn small ghost" onClick={onRename}>Umbenennen</button>}
-        {node.custom && <button type="button" className="btn small ghost danger-ghost" onClick={onDelete}>Ordner löschen …</button>}
+        {/* Ein eigener Ordner wird bearbeitet wie jeder Eintrag: Name und „Löschen …“ im Fenster (#991) */}
+        {node.custom && (
+          <button type="button" className="btn small secondary" onClick={onEdit}>✎ Bearbeiten<span className="sr-only">: {node.label}</span></button>
+        )}
       </div>
       {origin !== null && record?.kind === 'damage' && (
         <p className="muted text-s mt-0">Dieser Schaden betrifft das Mietverhältnis und steht auch unter „{origin}“. Was Sie hier ablegen, liegt beim Schaden.</p>
@@ -397,14 +407,13 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
   )
 }
 
-function EntryRows({ entries, today, busy, docs, onEdit, onRead, onMove, onDelete, onOpenItem, onOpenGenerated, onAttach }: {
+function EntryRows({ entries, today, busy, docs, onEdit, onRead, onMove, onOpenItem, onOpenGenerated, onAttach }: {
   entries: ArchiveEntry[]
   today: string
   busy: boolean
   onEdit: (e: ArchiveEntry) => void
   onRead: (e: ArchiveEntry) => void
   onMove: (e: ArchiveEntry) => void
-  onDelete: (e: ArchiveEntry) => void
   onOpenItem?: (e: ArchiveEntry) => void
   onOpenGenerated?: (target: GeneratedTarget) => void
   onAttach: (e: ArchiveEntry, file: File) => void
@@ -443,12 +452,11 @@ function EntryRows({ entries, today, busy, docs, onEdit, onRead, onMove, onDelet
                     </label>
                   )}
                   {doc?.kind === 'notiz' && <button type="button" className="btn small secondary" onClick={() => onRead(e)}>Notiz lesen<span className="sr-only">{`: ${e.title}`}</span></button>}
-                  {e.source === 'document' && <button type="button" className="btn small secondary" onClick={() => onEdit(e)}>Bearbeiten<span className="sr-only">{`: ${e.title}`}</span></button>}
-                  {e.source === 'upload' && onOpenItem && e.costItemId && <button type="button" className="btn small secondary" onClick={() => onOpenItem(e)}>Rechnung → Kosten<span className="sr-only">{`: ${e.title}`}</span></button>}
+                  {e.source === 'document' && <button type="button" className="btn small secondary" onClick={() => onEdit(e)}>✎ Bearbeiten<span className="sr-only">{`: ${e.title}`}</span></button>}
+                  {e.source === 'upload' && onOpenItem && e.costItemId && <button type="button" className="btn small secondary" onClick={() => onOpenItem(e)}>Position öffnen<span className="sr-only">{`: ${e.title}`}</span></button>}
                   <button type="button" className="btn small ghost" onClick={() => onMove(e)}>Verschieben nach …<span className="sr-only">{` ${e.title}`}</span></button>
-                  {e.source === 'document' && (lock
-                    ? <span><span aria-hidden="true">🔒 </span>{lock}</span>
-                    : <button type="button" className="btn small ghost danger-ghost" disabled={busy} onClick={() => onDelete(e)}>Löschen …<span className="sr-only">{` ${e.title}`}</span></button>)}
+                  {/* Gelöscht wird im Fenster „Bearbeiten“ (#991); die Aufbewahrungsfrist bleibt als Auskunft in der Zeile */}
+                  {e.source === 'document' && lock && <span><span aria-hidden="true">🔒 </span>{lock}</span>}
                 </span>
               </td>
             </tr>
@@ -519,7 +527,7 @@ function ViewPanel({ tree, input, state, set, onShow }: {
   return (
     <Card aria-label="Sicht">
       {empty
-        ? <p className="muted m-0">Noch keine Unterlagen.</p>
+        ? <p className="muted m-0">Noch keine Unterlagen. Legen Sie sie in der Ansicht „Ordner“ oben rechts mit „+ Dokument anlegen“ an.</p>
         : (
           <>
             <div className="row flex-wrap gap-2 items-end mb-2">
@@ -577,21 +585,24 @@ function HitRows({ hits, onShow, label }: { hits: Hit[]; onShow: (nodeId: string
   )
 }
 
-function FolderNameDrawer({ mode, node, where, onClose, onSaved }: {
-  mode: 'create' | 'rename'
+function FolderNameDrawer({ mode, node, where, onClose, onSaved, onDelete }: {
+  mode: 'create' | 'edit'
   node: ArchiveNode | null
   where: string
   onClose: () => void
   onSaved: (selectId: string | null) => void
+  // „Löschen …“ im Fuß beim Bearbeiten; wirft bei einer Ablehnung, die dann in der Sammelmeldung steht
+  onDelete?: () => Promise<boolean>
 }) {
-  const [name, setName] = useState(mode === 'rename' ? node?.label ?? '' : '')
+  const [name, setName] = useState(mode === 'edit' ? node?.label ?? '' : '')
   const [error, setError] = useState('')
   const saving = useSaving()
+  const errors = useFormError()
   async function submit() {
     const trimmed = name.trim()
     if (trimmed === '') { setError('Bitte geben Sie dem Ordner einen Namen.'); return }
     try {
-      if (mode === 'rename' && node) {
+      if (mode === 'edit' && node) {
         await api(`/api/document-folders/${encodeURIComponent(folderIdOf(node))}`, { method: 'PUT', body: JSON.stringify({ name: trimmed }) })
         onSaved(null)
       } else {
@@ -603,9 +614,10 @@ function FolderNameDrawer({ mode, node, where, onClose, onSaved }: {
     }
   }
   return (
-    <Drawer open title={mode === 'rename' ? 'Ordner umbenennen' : 'Ordner anlegen'} onClose={onClose} value={{ name }} busy={saving.busy}
-      onSubmit={() => void saving.run(submit)}
-      actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{mode === 'rename' ? 'Speichern' : 'Anlegen'}</button>}>
+    <Drawer open title={mode === 'edit' ? 'Ordner bearbeiten' : node ? 'Unterordner anlegen' : 'Ordner anlegen'} onClose={onClose} value={{ name }} busy={saving.busy}
+      onSubmit={() => void saving.run(submit)} errors={errors}
+      remove={onDelete ? { onRemove: () => void onDelete().catch((e: unknown) => errors.show(errorText(e))) } : undefined}
+      actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{mode === 'edit' ? 'Speichern' : 'Anlegen'}</button>}>
       <div className="field-group">
         {mode === 'create' && <p className="m-0"><span className="muted">Neuer Ordner in: </span>{where}</p>}
         <Field label="Name" required error={error || undefined}>
@@ -639,7 +651,7 @@ function MoveDrawer({ entry, targets, onClose, onMoved }: {
       const change = e instanceof ApiError && e.status === 409 ? (e.data.subjectChange as { from: string; to: string } | undefined) : undefined
       if (!change) { setError(errorText(e)); return }
       const ok = await confirm({
-        title: 'Zuordnung ändern?',
+        title: `Nach „${change.to}“ verschieben?`,
         message: `„${entry.title}“ gehört dann zu „${change.to}“ statt zu „${change.from}“. Das gilt auch für die Akte und „Belege für die Steuer“.`,
         confirmLabel: 'Verschieben',
       })

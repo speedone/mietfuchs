@@ -194,7 +194,7 @@ describe('Rückfrage: verglichen wird wie die Berechnung die Segmente bildet', (
   test('Heizkostenverteiler: Verweis auf den Stichtagswert statt auf den Zählerwechsel', () => {
     const list: Reading[] = [{ id: 'a', meterId: 'm1', date: '2024-12-31', value: 800 }]
     const q = readingQuestion({ meterId: 'm1', date: '2025-12-31', value: 300, replacement: false }, list, { today: '2026-11-20', unit: 'Einheiten', meterType: 'hkv' })
-    expect(q?.message).toBe('Der Stand 300 Einheiten liegt unter dem vorigen Stand 800 Einheiten vom 31.12.2024; der Verbrauch dazwischen wäre negativ. Hat der Heizkostenverteiler am Stichtag auf null gesetzt, tragen Sie den Wert davor unter den Ablesungen bei „Stichtagswert laut Anzeige“ ein und klicken Sie auf „Stichtagswert speichern“.')
+    expect(q?.message).toBe('Der Stand 300 Einheiten liegt unter dem vorigen Stand 800 Einheiten vom 31.12.2024; der Verbrauch dazwischen wäre negativ. Hat der Heizkostenverteiler am Stichtag auf null gesetzt, tragen Sie den Wert davor unter den Ablesungen bei „Stichtagswert laut Anzeige“ ein und klicken Sie auf „Speichern“.')
     expect(q?.message).not.toMatch(/Zählerwechsel/)
     // Nach einem Stichtagswert nennt die Rückfrage ihn beim Namen.
     const cutoff: Reading[] = [{ id: 's', meterId: 'm1', date: '2025-12-31', value: 0, replacement: true, oldEndValue: 40 }]

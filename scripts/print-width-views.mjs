@@ -366,7 +366,7 @@ export const PRINT_VIEWS = [
       await navigate(page, 'Mietkonto')
       const card = await shown(page.locator('section.card', { has: page.locator('h2', { hasText: 'Anna Becker' }) }), 'Karte „Anna Becker“')
       await clickButton(card, 'Auszug oder Zahlungserinnerung drucken', 'Knopf „Auszug oder Zahlungserinnerung drucken …“')
-      const window = await drawer(page, 'Mietkonto von Anna Becker drucken')
+      const window = await drawer(page, 'Auszug oder Zahlungserinnerung: Anna Becker')
       await clickButton(window, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
       await untilPrinted(page, 'Auszug des Mietkontos')
       await attached(page.locator('.rent-letter-print .letter'), 'Brief des Mietkontos im Dokument')
@@ -390,7 +390,7 @@ export const PRINT_VIEWS = [
       await navigate(page, 'Mietkonto')
       const card = await shown(page.locator('section.card', { has: page.locator('h2', { hasText: 'Anna Becker' }) }), 'Karte „Anna Becker“')
       await clickButton(card, 'Auszug oder Zahlungserinnerung drucken', 'Knopf „Auszug oder Zahlungserinnerung drucken …“')
-      const window = await drawer(page, 'Mietkonto von Anna Becker drucken')
+      const window = await drawer(page, 'Auszug oder Zahlungserinnerung: Anna Becker')
       await clickButton(window, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
       await untilPrinted(page, 'Auszug des Mietkontos')
       await attached(page.locator('.rent-letter-print .letter'), 'Brief des Mietkontos im Dokument')
@@ -408,7 +408,7 @@ export const PRINT_VIEWS = [
       await navigate(page, 'Mietkonto')
       const card = await shown(page.locator('section.card', { has: page.locator('h2', { hasText: 'Anna Becker' }) }), 'Karte „Anna Becker“')
       await clickButton(card, 'Auszug oder Zahlungserinnerung drucken', 'Knopf „Auszug oder Zahlungserinnerung drucken …“')
-      const window = await drawer(page, 'Mietkonto von Anna Becker drucken')
+      const window = await drawer(page, 'Auszug oder Zahlungserinnerung: Anna Becker')
       await window.getByLabel('Was drucken?').selectOption('reminder')
       // Erst wenn Mietkonto und Einstellungen geladen sind, ist der Schalter des QR-Codes entschieden.
       await shown(window.getByText(/Offen aus fälligen Monaten:/), 'Summe der Erinnerung im Fenster')
@@ -487,7 +487,7 @@ export const PRINT_VIEWS = [
       await clickButton(page, 'Blatt „CO₂-Angaben für den Messdienst“ öffnen', 'Knopf „Blatt „CO₂-Angaben für den Messdienst“ öffnen“')
       await answerQuestion(page)
       await shown(page.locator('.card table'), 'Tabelle des CO₂-Blatts')
-      await clickButton(page.locator('.card'), /^Drucken$/, 'Knopf „Drucken“ am CO₂-Blatt')
+      await clickButton(page, '🖨 Drucken / PDF', 'Knopf „🖨 Drucken / PDF“ am CO₂-Blatt')
       await untilPrinted(page, 'CO₂-Blatt')
     },
   },
@@ -741,7 +741,7 @@ export const PRINT_VIEWS = [
     async open(page, ids) {
       await chooseProperty(page, ids.buchenweg, 'Buchenweg 1')
       await navigate(page, 'Mietkonto')
-      await clickButton(page, 'Zahlungserinnerung', 'Knopf „Zahlungserinnerung …“ im Mietkonto')
+      await clickButton(page, 'Zahlungserinnerung', 'Knopf „Zahlungserinnerung drucken …“ im Mietkonto')
       const sheet = await drawer(page, 'Zahlungserinnerung an')
       await clickButton(sheet, /^Drucken$/, 'Knopf „Drucken“ im Fenster')
       await untilPrinted(page, 'Zahlungserinnerung')

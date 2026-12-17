@@ -38,7 +38,7 @@ const card = () => render(<UIProvider><Co2RefundsCard propertyId="objekt-1" peri
 
 test('Bearbeiten: Auswahl „Verrechnung“ und § 9 zeigen die gespeicherten Werte; Speichern schickt PUT', async () => {
   card()
-  fireEvent.click(await screen.findByText('Bearbeiten'))
+  fireEvent.click(await screen.findByRole('button', { name: /^✎ Bearbeiten/ }))
   const settle = screen.getByLabelText('Verrechnung')
   const restriction = screen.getByLabelText('Beschränkungen (§ 9 CO2KostAufG)')
   const tenant = screen.getByLabelText('Mieter')
@@ -65,22 +65,36 @@ test('Erfassen: vorbelegt mit dem einzigen Mieter, der selbst heizt, und seiner 
   fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
   await waitFor(() => expect(sent.at(-1)?.method).toBe('POST'))
   expect(sent.at(-1)?.body).toMatchObject({ tenancyId: 't', amountCents: 24000, areaM2: 80, settlePeriod: null })
+  // Zwölfte Durchsicht (#991): „angelegt“ nach „Anlegen“, wie der Verlauf
+  expect(await screen.findByText('Erstattung angelegt.')).toBeTruthy()
 })
 
 // #346, Schritt 7a, seit Schritt 12 im Seitenfenster: Erst eine Änderung meldet das Fenster an; „Abbrechen“ fragt dann
 // nach, „Verwerfen“ und Speichern nehmen die Marke weg
 test('7a: das geänderte Seitenfenster meldet sich an, Verwerfen und Speichern nehmen die Marke weg', async () => {
   render(<OpenFormScope><UIProvider><Co2RefundsCard propertyId="objekt-1" period={{ key: periodKey('2025-01'), label: '2025' }} tenancies={TENANCIES} units={UNITS} /></UIProvider></OpenFormScope>)
-  fireEvent.click(await screen.findByText('Bearbeiten'))
+  fireEvent.click(await screen.findByRole('button', { name: /^✎ Bearbeiten/ }))
   expect(hasOpenForm()).toBe(false)
   fireEvent.change(screen.getByLabelText('Betrag laut Anzeige (€)'), { target: { value: '250,00' } })
   expect(hasOpenForm()).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Verwerfen' }))
   await waitFor(() => expect(hasOpenForm()).toBe(false))
-  fireEvent.click(screen.getByText('Bearbeiten'))
+  fireEvent.click(screen.getByRole('button', { name: /^✎ Bearbeiten/ }))
   fireEvent.change(screen.getByLabelText('Betrag laut Anzeige (€)'), { target: { value: '250,00' } })
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Erstattung bearbeiten' })).toBeNull())
   expect(hasOpenForm()).toBe(false)
+})
+
+// Gelöscht wird im Fenster „Erstattung bearbeiten“, nicht in der Zeile (Rückmeldung zu #991)
+test('Löschen im Fenster „Erstattung bearbeiten“: Rückfrage, DELETE, das Fenster schließt', async () => {
+  card()
+  fireEvent.click(await screen.findByRole('button', { name: /^✎ Bearbeiten/ }))
+  expect(screen.queryByRole('button', { name: /^Löschen …: / })).toBeNull()
+  const drawer = screen.getByRole('dialog', { name: 'Erstattung bearbeiten' })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Löschen …' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Erstattung löschen?' })).getByRole('button', { name: 'Löschen' }))
+  await waitFor(() => expect(sent.at(-1)).toMatchObject({ url: '/api/co2-refunds/e?property=objekt-1', method: 'DELETE' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Erstattung bearbeiten' })).toBeNull())
 })

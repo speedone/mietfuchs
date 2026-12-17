@@ -111,7 +111,11 @@ test('eigener Termin: Wiederholung zeigt den gespeicherten Abstand, Erledigt rü
   await waitFor(() => expect(sent.some((s) => s.url.startsWith('/api/custom-reminders/r1/done'))).toBe(true))
   expect(await screen.findByText(/nächster Termin am 31\.07\.2028/)).toBeTruthy()
 
-  fireEvent.click(screen.getByRole('button', { name: '+ Termin anlegen' }))
+  // Bedienwege (#991): wie „+ Gerät anlegen“ und „+ Arbeit anlegen“ der anderen Reiter oben rechts, nicht an der Karte
+  const add = screen.getByRole('button', { name: '+ Termin anlegen' })
+  expect(add.closest('.page-head-actions')).not.toBeNull()
+  expect(add.className).toBe('btn')
+  fireEvent.click(add)
   const create = await screen.findByRole('dialog', { name: 'Termin anlegen' })
   fireEvent.change(within(create).getByLabelText(/^Titel/), { target: { value: 'Aufzug Notruf testen' } })
   fireEvent.change(within(create).getByLabelText(/^Am/), { target: { value: '2027-02-01' } })
@@ -149,7 +153,8 @@ test('„Erledigt eintragen“ öffnet die Arbeit vorbelegt mit Art, Gerät und 
   render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
   fireEvent.click(await screen.findByRole('tab', { name: 'Anstehend' }))
   fireEvent.click(await screen.findByRole('button', { name: /Erledigt eintragen: Hauptprüfung des Aufzugs, Aufzug/ }))
-  const drawer = await screen.findByRole('dialog')
+  // Neunte Durchsicht (#991): Das Fenster heißt wie sein Knopf
+  const drawer = await screen.findByRole('dialog', { name: 'Erledigt eintragen' })
   expect((within(drawer).getByLabelText(/^Art/) as HTMLSelectElement).value).toBe('inspection')
   expect((within(drawer).getByLabelText(/^Erledigt die Prüfung/) as HTMLSelectElement).value).toBe('elevator.main')
 })
@@ -168,4 +173,15 @@ test('Sprung aus der Sammelzeile „ohne Datum“ zur Gruppe im Reiter „Ansteh
   await waitFor(() => expect(document.activeElement?.textContent).toBe('Datum der letzten Prüfung fehlt'))
   expect(screen.getByRole('tab', { name: 'Anstehend' }).getAttribute('aria-selected')).toBe('true')
   expect(done).toHaveBeenCalled()
+})
+
+// Einheitlich (Rückmeldung zu #991): „Löschen …“ links im Fuß des Fensters, nicht als „Termin löschen …“ im Körper
+test('Termin: „Löschen …“ steht links im Fuß des Fensters „… bearbeiten“', async () => {
+  render(<UIProvider><Wartung units={units} tenancies={[]} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Anstehend' }))
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Dachrinne reinigen' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Dachrinne reinigen bearbeiten' })
+  const foot = within(drawer.querySelector('footer') as HTMLElement).getAllByRole('button').map((b) => b.textContent)
+  expect(foot[0]).toBe('Löschen …')
+  expect(within(drawer).queryByRole('button', { name: /^Termin löschen/ })).toBeNull()
 })

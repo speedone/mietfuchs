@@ -574,6 +574,9 @@ const DRAWER_VERB_EXCEPTIONS = new Map<string, { verb: string | readonly string[
   ['./components/ReadingImportDrawer.tsx', { verb: 'Einlesen', why: 'das Fenster liest Zählerstände aus einer Tabelle ein (#695), wie der Kontoauszug; angelegt wird dabei nichts von Hand' }],
   ['./components/TenancyImportDrawer.tsx', { verb: 'Einlesen', why: 'das Fenster liest Mietverhältnisse aus einer Tabelle ein (#695), wie die Zählerstände; „Anlegen“ hieße, es entstehe eines von Hand' }],
   ['./pages/Unterlagen.tsx', { verb: 'Verschieben', why: 'das Fenster „Verschieben nach …“ (#802) legt nichts an und bearbeitet nichts, es ändert den Platz eines Dokuments oder Belegs' }],
+  ['./components/PeriodCard.tsx', { verb: ['Speichern', 'Entfernen'], why: 'das Fenster „Wechsel ab … entfernen“ (achte Durchsicht, #991) bestätigt mit seiner Handlung wie „Archivieren“; das Fenster „Abrechnungszeitraum ändern“ speichert' }],
+  ['./components/PrepaymentStepsCard.tsx', { verb: 'In die Staffel übernehmen', why: 'das Fenster schreibt angekündigte Vorauszahlungen in die Staffel (#317, neunte Durchsicht #991): eine Handlung, wie Knopf, Titel und Rückfrage sagen' }],
+  ['./components/VatConvertDrawer.tsx', { verb: 'Auf netto umstellen', why: 'das Fenster stellt die Beträge einer Staffel um (#316, neunte Durchsicht #991): eine Handlung, wie Titel und Mitteilung sagen' }],
   ['./components/PrintDrawer.tsx', { verb: 'Drucken', why: 'das Fenster druckt die Abrechnung; die Druckeinstellungen speichert ihr eigenes „Speichern“ am Entwurf' }],
 ])
 // Primärknöpfe im Seitenfenster, die ihren Text aus einem Ausdruck nehmen, mit Grund.
@@ -583,8 +586,6 @@ const DRAWER_LABEL_EXCEPTIONS = new Map<string, string>([
 // Gefahrknöpfe ohne Rückfrage (deshalb ohne „…“), mit Grund.
 const DANGER_WITHOUT_QUESTION = new Map<string, string>([
   ['./components/LawOverridesCard.tsx|Eintrag entfernen', 'ein selbst eingetragener Wert, sofort neu einzutragen'],
-  ['./components/EstimateCard.tsx|Entfernen', 'Schätzung nach § 9a, mit „Schätzen“ sofort neu einzutragen'],
-  ['./components/OperatingPowerCard.tsx|Entfernen', 'eine Gerätezeile im ungespeicherten Formular, mit „Abbrechen“ oder „+ weiteres Gerät“ sofort zurück'],
   ['./components/AiSettings.tsx|Schlüssel löschen', 'der Schlüssel des Dienstes, beim Anbieter jederzeit neu zu holen'],
 ])
 const BANNED_PRIMARY = /^(?:OK|Ok|Übernehmen|Hinzufügen|Umstellen|Abbrechen)$/
@@ -1024,7 +1025,7 @@ const REQUIRED_HELPERS_IN_DRAWER = new Map<string, string>([
   ['./components/DeviceKeyFields.tsx', 'Art der Geräte beim Schlüssel nach Geräten, nur im Seitenfenster der Kostenposition (#801)'],
   ['./components/FuelCard.tsx', 'text() zeichnet die Felder der Lieferung, aufgerufen nur im Seitenfenster (#346 Schritt 7)'],
   ['./components/HcaFields.tsx', 'Skala und Bewertungsfaktor eines Heizkostenverteilers, nur im Seitenfenster des Zählers (#723)'],
-  ['./components/PropertyFields.tsx', 'die Felder eines Objekts, nur in den Seitenfenstern „Neues Objekt“ und „Objekt bearbeiten“'],
+  ['./components/PropertyFields.tsx', 'die Felder eines Objekts, nur in den Seitenfenstern „Objekt anlegen“ und „Objekt bearbeiten“'],
   ['./components/RentIncreaseDrawer.tsx', 'LetterInputs zeichnet die Eingaben des Schreibens einer Mieterhöhung, aufgerufen nur im Seitenfenster (#191 PR 3)'],
   ['./components/VatTenancyFields.tsx', 'die Fragen zur Umsatzsteuer, nur im Seitenfenster des Mietverhältnisses (#316)'],
 ])
@@ -1410,7 +1411,7 @@ test('Mitteilungen stehen am Rechner neben der Seitenleiste, nicht darüber', ()
 })
 
 // #791: Die Sammelmeldung im Fuß eines Seitenfensters belegte am Handy bis zu 40 % der Höhe. Dort höchstens ein Viertel
-// (nachgemessen in Chromium, „Neues Mietverhältnis“ ohne Angaben bei 375 × 667: 167 statt 225 px).
+// (nachgemessen in Chromium, „Mietverhältnis anlegen“ ohne Angaben bei 375 × 667: 167 statt 225 px).
 test('die Sammelmeldung im Seitenfenster belegt am Handy höchstens ein Viertel der Höhe', () => {
   const cap = twCss.slice(twCss.indexOf('@utility summary-cap {'), twCss.indexOf('\n}', twCss.indexOf('@utility summary-cap {')))
   expect(cap).toMatch(/max-height: 40dvh;/)
@@ -1484,4 +1485,289 @@ test('S38: kein title an einem Knopf, der gesperrt sein kann', () => {
   expect(titledDisabled('<button onClick={() => go()} disabled title="T">x</button>')).toHaveLength(1)
   expect(titledDisabled('<button onClick={() => { if (a) go() }} disabled={busy}\n  title="T">x</button>')).toHaveLength(1)
   expect(files.flatMap((file) => titledDisabled(sources[file] ?? '').map((b) => `${file}: ${b}`))).toEqual([])
+})
+
+// S39 (#991, Konzept Abschnitt 4: „Aufforderung, Betrag, Frist und Folge bleiben offen“; Vollständigkeitsdurchsicht):
+// Folgen, die beim Kürzen hinter ⓘ gerutscht waren, stehen sichtbar. Je Datei ein Satzteil, der vorkommen muss und
+// nicht im Inhalt eines `<InfoTip>` stehen darf. Die Liste wächst, wenn ein Satz dieser Art dazukommt.
+const VISIBLE_CONSEQUENCES: Record<string, string[]> = {
+  './components/HeatingCard.tsx': ['Messdienst', 'sonst freiwillig'],
+  './components/CheapRentCard.tsx': ['Ohne Eintrag prüft Mietfuchs nichts'],
+  './components/ServiceImportCard.tsx': ['höchstens die ersten vier Seiten'],
+}
+export function outsideInfoTips(src: string): string {
+  return src.replace(/<InfoTip\b[\s\S]*?<\/InfoTip>/g, '')
+}
+test('S39: Folgen stehen sichtbar, nicht hinter ⓘ', () => {
+  expect(outsideInfoTips('a <InfoTip label="x">b</InfoTip> c')).toBe('a  c')
+  const missing = Object.entries(VISIBLE_CONSEQUENCES).flatMap(([file, phrases]) => {
+    const src = sources[file]
+    if (src === undefined) return [`${file}: Datei fehlt`]
+    const shown = outsideInfoTips(src)
+    return phrases.filter((p) => !shown.includes(p)).map((p) => `${file}: „${p}“`)
+  })
+  expect(missing).toEqual([])
+})
+
+// S40 (#991, Rückmeldung zu den Reitern): Die Reiterleiste rollt seitlich (`overflow-x-auto`). Ragt ein Reiter mit
+// negativem Rand über ihre Unterkante (`-mb-px` für den Strich), rollt sie auch senkrecht, und der Browser zeichnet
+// Pfeile daneben. Die Linie der Leiste ist deshalb ein Schatten nach innen, kein Rand, und kein Reiter hat einen negativen Rand.
+test('S40: die Reiterleiste rollt nicht senkrecht', () => {
+  const tabs = sources['./components/Tabs.tsx'] ?? expect.fail('Tabs.tsx fehlt')
+  expect(tabs.match(/className="[^"]*"/g)?.filter((c) => /(^|\s|")-m[a-z]?-/.test(c)) ?? []).toEqual([])
+  expect(tabs).not.toMatch(/tab-list[^"]*\bborder-b\b/)
+})
+
+// S41 (#991, Rückmeldung „mal ist hier der Anlegen-Knopf, mal dort, mal zweimal“): Die Aktion einer Seite oder eines
+// Reiters steht immer oben rechts im Seitenkopf, auch im leeren Zustand. Ein Leerzustand wiederholt keinen Knopf seiner
+// Seite; sein Knopf führt nur woandershin (der fehlende Schritt auf einer anderen Seite oder in einem anderen Reiter).
+// Erkannt: eine Beschriftung des Leerzustands, die in derselben Datei auch ein Knopf ist, und „+ … anlegen“ (öffnet ein
+// Fenster dieser Seite).
+export function emptyStateDuplicates(src: string): string[] {
+  const empties = [...src.matchAll(/<EmptyState\b([\s\S]*?)>/g)].map((m) => m[1] ?? '')
+  const labels = empties.flatMap((body) => [...body.matchAll(/label: '([^']+)'/g)].map((m) => m[1] ?? ''))
+  const outside = src.replace(/<EmptyState\b[\s\S]*?<\/EmptyState>/g, '')
+  const buttons = new Set([...outside.matchAll(/>([^<>{}]+?)(?:<span className="sr-only">[^<]*<\/span>)?<\/button>/g)].map((m) => (m[1] ?? '').trim()))
+  return labels.filter((l) => l.startsWith('+ ') || buttons.has(l))
+}
+test('S41: ein Leerzustand wiederholt keinen Knopf seiner Seite', () => {
+  expect(emptyStateDuplicates(`<button className="btn">Einlesen</button><EmptyState action={{ label: 'Einlesen', onClick: f }}>x</EmptyState>`)).toEqual(['Einlesen'])
+  expect(emptyStateDuplicates(`<EmptyState action={{ label: 'Wohnung anlegen', onClick: () => onNavigate('stammdaten') }}>x</EmptyState>`)).toEqual([])
+  const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : emptyStateDuplicates(src).map((l) => `${file}: ${l}`)))
+  expect(found).toEqual([])
+})
+
+// S42 (#991, Rückmeldung zu den Knöpfen): Ein Knopf im Kopf einer Karte (`aside`) gilt nur ihr und sieht überall gleich
+// aus: klein und sekundär (`btn small secondary`, eine Gefahr `btn small ghost danger-ghost`). Der Primärknopf einer Seite
+// steht oben rechts im Seitenkopf. Der Ausdruck in `aside={…}` wird mit gezählten Klammern gelesen.
+export function asideBlocks(src: string): string[] {
+  const out: string[] = []
+  for (const m of src.matchAll(/\baside=\{/g)) {
+    let depth = 0
+    const from = (m.index ?? 0) + 'aside='.length
+    for (let i = from; i < src.length; i++) {
+      if (src[i] === '{') depth++
+      else if (src[i] === '}' && --depth === 0) { out.push(src.slice(from, i + 1)); break }
+    }
+  }
+  return out
+}
+export function offStyleAsideButtons(src: string): string[] {
+  return asideBlocks(src).flatMap((block) => [...block.matchAll(/className="(btn\b[^"]*)"/g)].map((m) => m[1] ?? ''))
+    .filter((c) => !/\bsmall\b/.test(c) || !(/\bsecondary\b/.test(c) || /\bdanger-ghost\b/.test(c)))
+}
+test('S42: Knöpfe im Kopf einer Karte sind klein und sekundär', () => {
+  expect(offStyleAsideButtons(`aside={<button className="btn secondary">x</button>}`)).toEqual(['btn secondary'])
+  expect(offStyleAsideButtons(`aside={(() => { if (a) { return <b className="btn small secondary" /> } })()}`)).toEqual([])
+  const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : offStyleAsideButtons(src).map((c) => `${file}: ${c}`)))
+  expect(found).toEqual([])
+})
+
+// S43 (#991, Rückmeldung zu den Knöpfen; Bedienprüfung: „Zähler: Primärknopf zuletzt, Kosten und Mietkonto zuerst“): Im
+// Seitenkopf steht der Primärknopf zuerst, dann die sekundären, höchstens ein Primärknopf. Gelesen wird `actions={…}` im
+// Tag `<PageHeader`; ein bedingter Zweig (`a ? x : y`) zählt wie geschrieben, deshalb nur Knöpfe mit `className="btn…"`.
+export function headerOrderProblems(src: string): string[] {
+  const out: string[] = []
+  for (const m of src.matchAll(/<PageHeader\b/g)) {
+    const at = src.indexOf('actions={', m.index ?? 0)
+    const close = src.indexOf('/>', m.index ?? 0)
+    if (at < 0 || (close >= 0 && close < at && !src.slice(m.index ?? 0, at).includes('actions'))) continue
+    const block = asideBlocks(`aside=${src.slice(at + 'actions='.length)}`)[0] ?? ''
+    const classes = [...block.matchAll(/className=\{?["'`](btn\b[^"'`]*)["'`]/g)].map((x) => x[1] ?? '')
+    const primary = (c: string) => !/\b(secondary|ghost)\b/.test(c)
+    const firstSecondary = classes.findIndex((c) => !primary(c))
+    // Zwei Primärknöpfe schließen sich aus, wenn sie an einer Bedingung hängen (`?` oder je Reiter `tab === …`)
+    if (classes.filter(primary).length > 1 && !block.includes('?') && !block.includes('tab === ')) out.push('mehr als ein Primärknopf')
+    if (firstSecondary >= 0 && classes.slice(firstSecondary).some(primary) && !block.includes(' ? ')) out.push(`Primärknopf nach ${classes[firstSecondary]}`)
+  }
+  return out
+}
+test('S43: im Seitenkopf der Primärknopf zuerst', () => {
+  expect(headerOrderProblems(`<PageHeader title="x" actions={<><button className="btn secondary">a</button><button className="btn">b</button></>} />`)).toEqual(['Primärknopf nach btn secondary'])
+  expect(headerOrderProblems(`<PageHeader title="x" actions={<><button className="btn">b</button><button className="btn secondary">a</button></>} />`)).toEqual([])
+  const found = Object.entries(sources).flatMap(([file, src]) => headerOrderProblems(src).map((p) => `${file}: ${p}`))
+  expect(found).toEqual([])
+})
+
+// S44 (#991, Durchsicht der Einheitlichkeit): Ein kleiner Knopf steht in einer Zeile, einer Karte oder einer Leiste und
+// ist nie der Primärknopf; der eine Primärknopf einer Ansicht steht im Seitenkopf oder im Fuß eines Fensters. Erkannt an
+// einer festen Klasse `btn small` ohne `secondary`, `ghost` oder `danger`; Ausdrücke `className={…}` werden mitgelesen.
+export function smallPrimaries(src: string): string[] {
+  return [...src.matchAll(/(["'`])(btn small(?: [\w-]+)*)\1/g)].map((m) => m[2] ?? '')
+    .filter((c) => !/\b(secondary|ghost|danger|danger-ghost|icon-btn)\b/.test(c))
+}
+test('S44: kein kleiner Primärknopf', () => {
+  expect(smallPrimaries(`className="btn small"`)).toEqual(['btn small'])
+  expect(smallPrimaries(`className="btn small secondary"`)).toEqual([])
+  // Ausnahmen mit Grund: der Faden der Anleitung ist eine eigene Leiste, „Nächster Schritt“ ihr Hauptknopf (2, auch
+  // „Zurück zur Anleitung“ am letzten Schritt); „Betrag speichern“ und „Speichern“ der Vorauszahlung speichern das Feld
+  // daneben, wie „Speichern“ im Fuß einer Karte (je 1).
+  const ALLOWED: Record<string, number> = { './components/GuideThread.tsx': 2, './components/ReceiptParts.tsx': 1, './pages/Abrechnung.tsx': 1 }
+  const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : smallPrimaries(src).length > (ALLOWED[file] ?? 0) ? [`${file}: ${smallPrimaries(src).length}`] : []))
+  expect(found).toEqual([])
+})
+
+// S45 (#991, Durchsicht der Einheitlichkeit: „Bearbeiten“ sah auf jeder Seite anders aus): Eine Zeile mit Daten trägt
+// „✎ Bearbeiten“ und „Löschen …“ als Wort (`btn small secondary` bzw. `btn small ghost danger-ghost`), nie als bloßes
+// Symbol; das Symbol allein (`icon-btn`) bleibt dem Entfernen einer Zeile im Formular („Zeile entfernen“, „Teilbetrag
+// entfernen“, „Tätigkeit entfernen“).
+export function iconRowActions(src: string): string[] {
+  return [...src.matchAll(/<button\b[^>]*className="icon-btn[^"]*"[^>]*>/g)].map((m) => m[0])
+    // Eine Zeile im Formular entfernen: der Name endet auf „entfernen“ („Zeile entfernen“, „Gerät 2 entfernen“)
+    .filter((tag) => !/aria-label=(?:"[^"]*|\{`[^`]*) entfernen["`]/.test(tag))
+    .map((tag) => /aria-label=(?:"([^"]*)"|\{`([^`]*)`\})/.exec(tag)?.slice(1).find(Boolean) ?? tag.slice(0, 60))
+}
+test('S45: Bearbeiten und Löschen in Zeilen als Wort', () => {
+  expect(iconRowActions(`<button className="icon-btn" title="Bearbeiten" aria-label="Zähler bearbeiten" onClick={onEdit}>`)).toEqual(['Zähler bearbeiten'])
+  expect(iconRowActions(`<button className="icon-btn danger" title="Zeile entfernen" aria-label="Zeile entfernen" onClick={x}>`)).toEqual([])
+  const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : iconRowActions(src).map((l) => `${file}: ${l}`)))
+  expect(found).toEqual([])
+})
+
+// S46 (#991, zweite Durchsicht der Einheitlichkeit): Ein Seitenfenster heißt wie der Knopf, der es öffnet: „+ Zähler
+// anlegen“ öffnet „Zähler anlegen“, „✎ Bearbeiten“ öffnet „Zähler bearbeiten“; kein „Zähler anlegen“.
+export function newTitles(src: string): string[] {
+  return [...src.matchAll(/\btitle=(\{[^}\n]*\}|"[^"\n]*")/g)].map((m) => m[1] ?? '')
+    .flatMap((t) => [...t.matchAll(/['"`]((?:Neue|Neuer|Neues) [^'"`]+)['"`]/g)].map((x) => x[1] ?? ''))
+}
+test('S46: Fenstertitel „X anlegen“ statt „Neue X“', () => {
+  expect(newTitles(`<Drawer title={id ? 'Zähler bearbeiten' : 'Neuer Zähler'}>`)).toEqual(['Neuer Zähler'])
+  expect(newTitles(`<Drawer title="Zähler anlegen">`)).toEqual([])
+  const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : newTitles(src).map((t) => `${file}: ${t}`)))
+  expect(found).toEqual([])
+})
+
+// S47 (#991, zweite Durchsicht): In Zeilen heißt es überall „✎ Bearbeiten“ und „Löschen …“; „Ändern“, „Entfernen …“ und
+// „Bearbeiten“ ohne Stift sahen auf jeder Karte anders aus.
+export function oldRowVerbs(src: string): string[] {
+  // Auch mit dem Namen für Vorleser dahinter (dritte Durchsicht: „Entfernen …<span sr-only>“ rutschte durch)
+  return [...src.matchAll(/<button\b(?:=>|[^>])*>\s*(Ändern|Entfernen(?: …)?|Bearbeiten)\s*(?:\{' '\}\s*)?(?:<span className="sr-only">[\s\S]*?<\/span>\s*)?<\/button>/g)].map((m) => m[1] ?? '')
+}
+test('S47: keine Zeilenknöpfe „Ändern“, „Entfernen“, „Bearbeiten“ ohne ✎', () => {
+  expect(oldRowVerbs(`<button className="btn small ghost" onClick={x}>Ändern</button>`)).toEqual(['Ändern'])
+  expect(oldRowVerbs(`<button className="btn small secondary" onClick={x}>✎ Bearbeiten</button>`)).toEqual([])
+  expect(oldRowVerbs(`<button className="btn small ghost" onClick={x}>Entfernen …<span className="sr-only">{p.iban}</span></button>`)).toEqual(['Entfernen …'])
+  const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : oldRowVerbs(src).map((t) => `${file}: ${t}`)))
+  expect(found).toEqual([])
+})
+
+// S48 (#991, zweite Durchsicht): Ein fester Name für Vorleser („Mietverhältnis bearbeiten“) überdeckt die Beschriftung und
+// sagt nicht, welche Zeile gemeint ist. Trägt „✎ Bearbeiten“ oder „Löschen …“ ein aria-label, nennt es den Datensatz.
+// Fünfte Durchsicht: auch ein Template-Literal, das nur ein Wort einsetzt (`${noun} bearbeiten`), nennt keinen Datensatz;
+// es muss etwas vom Datensatz einsetzen (Name, Titel, Datum), nicht nur ein Gattungswort.
+export function namelessRowLabels(src: string): string[] {
+  const fixed = [...src.matchAll(/<button\b(?:=>|[^>])*?aria-label="([^"]*)"(?:=>|[^>])*>\s*(✎ Bearbeiten|Löschen …)\s*</g)].map((m) => m[1] ?? '')
+  const templated = [...src.matchAll(/<button\b(?:=>|[^>])*?aria-label=\{`([^`]*)`\}(?:=>|[^>])*>\s*(✎ Bearbeiten|Löschen …)\s*</g)]
+    .map((m) => m[1] ?? '').filter((label) => { const parts = [...label.matchAll(/\$\{([^}]*)\}/g)].map((e) => e[1] ?? ''); return parts.length === 0 || parts.every((e) => /(noun|word|kind)\)?\s*$/i.test(e)) })
+  return [...fixed, ...templated]
+}
+test('S48: aria-label an „✎ Bearbeiten“ und „Löschen …“ nennt den Datensatz', () => {
+  expect(namelessRowLabels(`<button className="btn small secondary" aria-label="Zähler bearbeiten" onClick={x}>✎ Bearbeiten</button>`)).toEqual(['Zähler bearbeiten'])
+  expect(namelessRowLabels(`<button className="btn small secondary" aria-label={\`Zähler „\${m.name}“ bearbeiten\`} onClick={x}>✎ Bearbeiten</button>`)).toEqual([])
+  expect(namelessRowLabels(`<button className="btn small secondary" aria-label={\`\${unitWordAt(units, u, today).noun} bearbeiten\`} onClick={() => x()}>✎ Bearbeiten</button>`)).toEqual(['${unitWordAt(units, u, today).noun} bearbeiten'])
+  const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : namelessRowLabels(src).map((t) => `${file}: ${t}`)))
+  expect(found).toEqual([])
+})
+
+// S49 (#991, dritte Durchsicht): „✎ Bearbeiten“ und „Löschen …“ stehen meist in Zeilen; ohne Namen für Vorleser hört man
+// zehnmal „Löschen“ und weiß nicht, welche Zeile. Ohne `sr-only` oder `aria-label` nur, wo das Umfeld den Datensatz nennt.
+const NAMED_BY_CONTEXT: Record<string, string> = {
+  './components/InboxBulk.tsx|Löschen …': 'Leiste „Aktionen für die ausgewählten Belege“, die Zahl der Auswahl steht davor',
+  './components/NoteReader.tsx|✎ Bearbeiten': 'Fuß des Fensters, dessen Titel die Notiz nennt',
+}
+export function namelessRowButtons(src: string): string[] {
+  return [...src.matchAll(/<button\b((?:=>|[^>])*)>\s*(✎ Bearbeiten|Löschen …)\s*<\/button>/g)]
+    .filter((m) => !/aria-label=/.test(m[1] ?? '')).map((m) => m[2] ?? '')
+}
+test('S49: „✎ Bearbeiten“ und „Löschen …“ nennen den Datensatz für Vorleser', () => {
+  expect(namelessRowButtons(`<button className="btn small ghost danger-ghost" onClick={x}>Löschen …</button>`)).toEqual(['Löschen …'])
+  expect(namelessRowButtons(`<button className="btn small ghost danger-ghost" onClick={x}>Löschen …<span className="sr-only">: {d.title}</span></button>`)).toEqual([])
+  const found = Object.entries(sources).flatMap(([file, src]) => (file.includes('Muster') ? [] : namelessRowButtons(src).map((t) => `${file}|${t}`)))
+    .filter((k) => !(k in NAMED_BY_CONTEXT))
+  expect(found).toEqual([])
+  for (const k of Object.keys(NAMED_BY_CONTEXT)) expect(found.concat(Object.entries(sources).flatMap(([file, src]) => namelessRowButtons(src).map((t) => `${file}|${t}`)))).toContain(k)
+})
+
+// Achte Durchsicht der Einheitlichkeit (#991): Die Rückfrage spricht das Verb ihres Knopfs. Hinter „Löschen …“ fragt sie
+// „… löschen?“ mit „Löschen“, nicht „… entfernen?“; „Entfernen“ bestätigt nur, wo ein Knopf „… entfernen …“ in derselben
+// Datei steht, sonst mit Grund unten. Eine Rückfrage, die löscht, ist immer `danger` (roter Knopf, Startfokus „Abbrechen“).
+const CONFIRM_REMOVE_EXCEPTIONS = new Map<string, string>([
+  ['./components/HeatingCard.tsx|Heizanlage entfernen?', 'Folge von „Speichern“ beim Umstellen auf eigene Heizung je Wohnung (#720): Mietfuchs entfernt die Anlage selbst, der Vermieter löscht nichts'],
+  ['./components/FuelCard.tsx|Leere Lieferung entfernen?', 'Folge von „Gutschrift zuordnen“: Die Lieferung wurde leer, die Frage räumt auf'],
+])
+const confirmCalls = (src: string): string[] => {
+  const calls: string[] = []
+  // Jedes Objekt, das mit `title:` beginnt, auch in `confirm(bedingung ? { … } : { … })`; eine Rückfrage ist es mit `confirmLabel`
+  for (const m of src.matchAll(/\{\s*title:/g)) {
+    let depth = 0
+    const start = m.index ?? 0
+    for (let i = start; i < src.length; i++) {
+      if (src[i] === '{') depth++
+      else if (src[i] === '}' && --depth === 0) { calls.push(src.slice(start, i + 1)); break }
+    }
+  }
+  return calls.filter((c) => /confirmLabel:/.test(c))
+}
+test('Rückfragen sprechen das Verb ihres Knopfs; wer löscht, fragt als Gefahr (#991)', () => {
+  const problems: string[] = []
+  // Eine Ausnahme gilt genau einer Rückfrage: Ein zweiter, gleich betitelter Weg (Löschen statt Umstellen) fällt auf.
+  const used = new Set<string>()
+  for (const [file, src] of Object.entries(sources)) {
+    for (const call of confirmCalls(src)) {
+      const label = /confirmLabel:\s*'([^']+)'/.exec(call)?.[1]
+      const title = /title:\s*['`]([^'`]+)['`]/.exec(call)?.[1] ?? '?'
+      if (label === 'Löschen' && !/danger:\s*true/.test(call)) problems.push(`${file}: „${title}“ löscht ohne danger`)
+      const key = `${file}|${title}`
+      const excepted = CONFIRM_REMOVE_EXCEPTIONS.has(key) && !used.has(key)
+      if (label === 'Entfernen' && excepted) used.add(key)
+      else if (label === 'Entfernen' && !/entfernen …/.test(src)) problems.push(`${file}: „${title}“ bestätigt mit „Entfernen“, der Knopf heißt nicht „… entfernen …“`)
+    }
+  }
+  expect(problems).toEqual([])
+  for (const key of CONFIRM_REMOVE_EXCEPTIONS.keys()) {
+    const [file, title] = key.split('|')
+    expect(confirmCalls(sources[file ?? ''] ?? '').some((c) => c.includes(`'${title}'`)), `${key}: Ausnahme ohne Rückfrage; streichen`).toBe(true)
+  }
+})
+
+// Zehnte Durchsicht (#991): Dieselbe Lage, eine Frage. Wer mit offenem Formular Seite, Objekt oder Zeitraum wechselt,
+// liest „Ungespeicherte Änderungen verwerfen?“, rot, weil Eingaben verloren gehen.
+test('Wechsel mit offenem Formular fragt überall gleich und als Gefahr (#991)', () => {
+  const problems: string[] = []
+  for (const [file, src] of Object.entries(sources)) {
+    for (const call of confirmCalls(src)) {
+      if (/title:\s*'[^']*verwerfen\?'/.test(call) && /Wechsel/.test(call)) {
+        if (!call.includes("title: 'Ungespeicherte Änderungen verwerfen?'")) problems.push(`${file}: anderer Titel`)
+        if (!/danger:\s*true/.test(call)) problems.push(`${file}: ohne danger`)
+        // Elfte Durchsicht: Die Bestätigung nennt, wohin gewechselt wird, wie in der Seitenleiste
+        if (/confirmLabel:\s*'Wechseln'/.test(call)) problems.push(`${file}: „Wechseln“ ohne Ziel`)
+      }
+    }
+  }
+  expect(problems).toEqual([])
+})
+
+// Zwölfte Durchsicht (#991): Ein Ein-Wort-Knopf einer Rückfrage spricht das Verb ihres Titels („Nach … verschieben?“ →
+// „Verschieben“). Wiederholt der Knopf nur den Titel („Ordner löschen?“ → „Ordner löschen“), heißt er „Löschen“.
+// „Speichern“ bestätigt jede Frage nach einer Änderung und ist ausgenommen; „Umstellen“ antwortet auf „Auf … stellen?“.
+test('Ein-Wort-Knöpfe von Rückfragen sprechen das Verb ihres Titels (#991)', () => {
+  const problems: string[] = []
+  for (const [file, src] of Object.entries(sources)) {
+    for (const call of confirmCalls(src)) {
+      const title = /title:\s*'([^']*)'/.exec(call)?.[1]
+      const label = /confirmLabel:\s*'([^']*)'/.exec(call)?.[1]
+      if (!title || !label) continue
+      if (/ löschen$/.test(label) && title === `${label}?`) problems.push(`${file}: „${label}“ wiederholt den Titel`)
+      if (/^\S+$/.test(label) && label !== 'Speichern' && !title.toLowerCase().includes(label.replace(/^Um/, '').toLowerCase())) problems.push(`${file}: „${title}“ → „${label}“`)
+    }
+  }
+  expect(problems).toEqual([])
+})
+
+// Vierzehnte Durchsicht (#991): Kein sichtbarer Text nennt die innere Bezeichnung „kein Anschluss: …“; das Formular fragt
+// positiv („Anschlüsse“ mit Häkchen), die Liste sagt „ohne …anschluss“.
+test('Kein Text nennt „kein Anschluss: …“ (#991)', () => {
+  const found = Object.entries(sources).filter(([, src]) =>
+    src.split('\n').some((l) => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(l) && l.includes('„kein Anschluss:')))
+  expect(found.map(([f]) => f)).toEqual([])
 })

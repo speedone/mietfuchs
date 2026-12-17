@@ -33,7 +33,7 @@ export const NAV: NavGroup[] = [
       { id: 'zaehler', label: 'Zähler', icon: 'meter' },
       // Mit den Reitern Positionen und Vergleich zum Vorjahr (#991, Schritt 4, vorher die Seite „Kostenvergleich“).
       { id: 'kosten', label: 'Kosten', icon: 'receipt' },
-      // Mit den Reitern Zahlungen, Kontoauszug einlesen (#188, vorher eine eigene Seite) und Kautionen (#991, Schritt 4).
+      // Mit den Reitern Zahlungen, Kontoauszug (#188, vorher eine eigene Seite) und Kautionen (#991, Schritt 4).
       { id: 'mietkonto', label: 'Mietkonto', icon: 'wallet' },
     ],
   },
@@ -80,7 +80,7 @@ export const PAGE_VIEWS = {
   wartung: { anstehend: 'Anstehend', geraete: 'Geräte', erledigt: 'Erledigt & Schäden' },
   unterlagen: { ordner: 'Nach Kostenart' },
   // Mietkonto und Kosten in Reitern (#991, Schritt 4); vorher die Seiten „Kontoauszug“ und „Kostenvergleich“.
-  mietkonto: { zahlungen: 'Zahlungen', kontoauszug: 'Kontoauszug einlesen', kautionen: 'Kautionen' },
+  mietkonto: { zahlungen: 'Zahlungen', kontoauszug: 'Kontoauszug', kautionen: 'Kautionen' },
   kosten: { positionen: 'Positionen', vergleich: 'Vergleich zum Vorjahr' },
   // Die Stammdaten in Reitern (#991, Schritt 3)
   stammdaten: { objekt: 'Objekt', wohnungen: 'Wohnungen', mietverhaeltnisse: 'Mietverhältnisse', heizung: 'Heizung' },
@@ -156,7 +156,7 @@ export function navFor(hasHeatingPlant: boolean): NavGroup[] {
 // Die untere Leiste am Handy (#346, Schritt 9): die Wege, die man vor Ort mit dem Handy geht
 // (Zähler ablesen, Beleg fotografieren), dazu „Mehr“ für das Menüblatt. Die Einträge kommen aus NAV,
 // damit es keine zweite Liste gibt; ein Wächter in uiRules.test.ts verbietet sie anderswo.
-export const BOTTOM_TABS: readonly Tab[] = ['cockpit', 'eingang', 'zaehler', 'stammdaten']
+export const BOTTOM_TABS: readonly Tab[] = ['cockpit', 'eingang', 'kosten', 'mietkonto']
 
 export function bottomNav(): NavItem[] {
   const items = NAV.flatMap((g) => g.items)

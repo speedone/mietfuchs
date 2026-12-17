@@ -49,6 +49,7 @@ import { receiptHref } from '../eInvoiceView'
 import { classifyIntake, placeKeyOf, type IntakeTenancy } from '../intakeClassify'
 import { titleFromFileName } from '../documentForm'
 import { localToday } from '../periodForm'
+import { TabActions, useTabSlot } from '../components/TabActions'
 import IntakeDocuments, { type IntakeDocRow } from '../components/IntakeDocuments'
 import { BatchNotice, BulkBar, SelectAllRow } from '../components/InboxBulk'
 import {
@@ -119,6 +120,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   // Was nach „Alle grünen übernehmen“ noch zu prüfen bleibt (#139)
   const [pending, setPending] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
+  // Platz im Seitenkopf der Seite Eingang (Eingang.tsx); fehlt er (Seitentests ohne Eingang), steht kein Knopf oben.
+  const headSlot = useTabSlot()
   const folderInputRef = useRef<HTMLInputElement>(null)
 
   // ---------- Dokumente (#802, Entwurf 8, 14.3) ----------
@@ -146,7 +149,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
     }
   }
   // Dokumente speichern (wie „Nur ablegen“, Objekt und Jahr der Auswahl), dann zur Bestätigung stellen
-  // Jede Art von Datei (Word, Tabelle …), nur kein Kontoauszug (dafür der Reiter „Kontoauszug einlesen“); der Server lehnt ab, was
+  // Jede Art von Datei (Word, Tabelle …), nur kein Kontoauszug (dafür der Reiter „Kontoauszug“); der Server lehnt ab, was
   // Skript tragen kann.
   async function storeDocuments(files: File[]) {
     for (const f of files) {
@@ -462,7 +465,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
         await api('/api/upload', { method: 'POST', body: fd })
         done++
       } catch (e) {
-        // Ein Kontoauszug bekommt den Satz mit Knopf zum Reiter „Kontoauszug einlesen“ (Klicktest B1).
+        // Ein Kontoauszug bekommt den Satz mit Knopf zum Reiter „Kontoauszug“ (Klicktest B1).
         setError(isBankFileError(errorText(e)) ? errorText(e) : `„${f.name}“ wurde nicht hochgeladen: ${errorText(e)}`)
       }
     }
@@ -748,8 +751,6 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
     const u = stock.uploads.find((x) => x.file === file)
     onNewCostItem(u ?? { file, originalName: fileName ?? '', mimeType: '', propertyId: propertyId ?? null, year, invoiceDate: null })
   }
-  // Ohne KI ist „Von Hand erfassen“ der erste Weg und trägt den Primärknopf, „Per KI auswerten“ tritt zurück
-  const manualFirst = mode === 'ohne' && !!onNewCostItem
   const focusControls = (file: string) => {
     const card = [...document.querySelectorAll<HTMLElement>('[data-view="eingang"] li.receipt-card')].find((el) => el.dataset.file === file)
     if (!card) return
@@ -764,7 +765,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   async function attachInstead(v: AssessmentView, itemId: string): Promise<unknown> {
     const ok = await confirm({
       ...discardQuestion(v.source),
-      confirmLabel: 'Zuordnen',
+      // Zwölfte Durchsicht (#991): Der Knopf nennt beides, was er tut
+      confirmLabel: 'Verwerfen und zuordnen',
       cancelLabel: 'Abbrechen',
     })
     if (!ok) return keepDraft
@@ -821,15 +823,15 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
                 {/* Auswerten nimmt Objekt und Jahr, wie sie gespeichert sind; mit einem Entwurf daran vorbei landete
                     die Auswertung in einem anderen Objekt (Durchsicht zu #309, SOLLTE 3). */}
                 {review ? null : upload.assessment?.open ? (
-                  <button className="btn" aria-label={`${receiptName(upload)} weiter prüfen`} disabled={placement.dirty} onClick={() => void continueChecking(upload)}>Weiter prüfen</button>
+                  <button className="btn secondary" aria-label={`${receiptName(upload)} weiter prüfen`} disabled={placement.dirty} onClick={() => void continueChecking(upload)}>Weiter prüfen</button>
                 ) : !keptEntry && (
                   <>
                     {/* Immer, auch ohne Positionen und ohne KI (#487 Teil 2); ohne KI der erste Weg */}
                     {onNewCostItem && (
-                      <button className={manualFirst ? 'btn' : 'btn secondary'} aria-label={`${receiptName(upload)} von Hand erfassen`} disabled={placement.dirty}
+                      <button className="btn secondary" aria-label={`${receiptName(upload)} von Hand erfassen`} disabled={placement.dirty}
                         onClick={() => onNewCostItem(upload)}>Von Hand erfassen</button>
                     )}
-                    <button className={manualFirst ? 'btn secondary' : 'btn'} aria-label={`${receiptName(upload)} per KI auswerten`} disabled={placement.dirty} onClick={() => void evaluate(upload)}>Per KI auswerten</button>
+                    <button className="btn secondary" aria-label={`${receiptName(upload)} per KI auswerten`} disabled={placement.dirty} onClick={() => void evaluate(upload)}>Per KI auswerten</button>
                     {upload.kind !== 'meterPhoto' && (
                       <button className="btn ghost" aria-label={`${receiptName(upload)} ist keine Rechnung`} onClick={() => asDocument(upload)}>Ist keine Rechnung</button>
                     )}
@@ -898,7 +900,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
               : <>
                 {/* Hat das Modell eine Rechnung für ein Zählerfoto gehalten (#490) */}
                 {isReading(entry) && <button className="btn small ghost" onClick={() => asInvoice(entry.id)}>Als Rechnung auswerten</button>}
-                <button className="btn small ghost" onClick={() => remove(entry.id)}>Entfernen</button>
+                <button className="btn small ghost" onClick={() => remove(entry.id)}>Aus der Liste nehmen{' '}<span className="sr-only">({entry.fileName})</span></button>
               </>
           )}
         </div>
@@ -1018,6 +1020,12 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
           </div>
         )}
 
+        {headSlot && (
+          <TabActions slot={headSlot}>
+            <button type="button" className="btn" onClick={() => fileInputRef.current?.click()}>Dateien ablegen …</button>
+            <button type="button" className="btn secondary" onClick={() => folderInputRef.current?.click()}>Ordner einlesen …</button>
+          </TabActions>
+        )}
         <div
           className={`dropzone ${dragOver ? 'over' : ''}`}
           onClick={() => fileInputRef.current?.click()}
@@ -1044,7 +1052,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
         </div>
         {/* Ordner einlesen (Entwurf 8): Unterordner sind ein Hinweis für den Platz; eigene Ordner nur mit „Ordner übernehmen“ */}
         <div className="row center">
-          <button type="button" className="btn secondary" onClick={() => folderInputRef.current?.click()}>Ordner einlesen …</button>
+          {/* Oben rechts neben „Dateien ablegen …“ (#991, ein Ort je Aktion); ohne Seitenkopf (Seitentests) hier */}
+          {!headSlot && <button type="button" className="btn secondary" onClick={() => folderInputRef.current?.click()}>Ordner einlesen …</button>}
           <input ref={folderInputRef} type="file" multiple className="sr-only" aria-label="Ordner einlesen" tabIndex={-1}
             {...{ webkitdirectory: '' }}
             onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void drop(files) }} />
@@ -1083,7 +1092,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
             {greenReady > 0 && <><strong>{greenReady}</strong> {plural(greenReady, 'grüner Vorschlag', 'grüne Vorschläge')} bereit.</>}
             {heldBack > 0 && <span className="muted"> {heldBack === 1 ? '1 Beleg mit ungespeichertem Jahr oder geänderter Zeile bleibt außen vor; buchen Sie ihn mit „Vorschau“ und „Buchen“.' : `${heldBack} Belege mit ungespeichertem Jahr oder geänderter Zeile bleiben außen vor; buchen Sie sie mit „Vorschau“ und „Buchen“.`}</span>}
             <div className="grow" />
-            {greenReady > 0 && <button className="btn" disabled={adopting} onClick={() => void adoptAllGreen()}>✓ Alle grünen übernehmen</button>}
+            {/* Wie „Alle grünen übernehmen (n)“ der offenen Umsätze: klein und sekundär, mit Zahl; der Primärknopf der Seite steht oben rechts (#991) */}
+            {greenReady > 0 && <button className="btn small secondary" disabled={adopting} onClick={() => void adoptAllGreen()}>{`Alle grünen übernehmen (${greenReady})`}</button>}
           </div>
         )}
       </div>
@@ -1158,7 +1168,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
       )}
 
       {empty && stock.loadedOnce && (
-        <div className="card"><div className="empty">Alles erledigt. Neue Belege legen Sie oben ab; erfasste finden Sie auf der Seite „Unterlagen“, Ansicht „Nach Kostenart“.</div></div>
+        <div className="card"><div className="empty">Alles erledigt. Neue Belege legen Sie oben ab oder wählen sie oben rechts mit „Dateien ablegen …“; erfasste finden Sie auf der Seite „Unterlagen“, Ansicht „Nach Kostenart“.</div></div>
       )}
       </LoadGate>
 
@@ -1168,7 +1178,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
             <span>✓ Übernommen. Weiter geht's auf der Abrechnung oder bei den Kosten.</span>
             <div className="grow" />
             <button className="btn secondary" onClick={() => onNavigate('kosten')}>→ Kosten ansehen</button>
-            <button className="btn" onClick={() => onNavigate('abrechnung')}>→ Zur Abrechnung</button>
+            <button className="btn secondary" onClick={() => onNavigate('abrechnung')}>→ Zur Abrechnung</button>
           </div>
         </div>
       )}

@@ -93,7 +93,7 @@ test('Kostenformular: „Trotzdem anlegen“ legt an; beim Bearbeiten wird nicht
   await waitFor(() => expect(sent).toHaveLength(1), SLOW)
   expect(sent[0]).toMatchObject({ method: 'POST', body: { description: 'Grundsteuerbescheid', amountCents: 61240 } })
   // Bearbeiten der vorhandenen: keine Rückfrage
-  fireEvent.click((await screen.findAllByRole('button', { name: 'Kostenposition bearbeiten' }, SLOW))[0]!)
+  fireEvent.click((await screen.findAllByRole('button', { name: /^Kostenposition bearbeiten/ }, SLOW))[0]!)
   fireEvent.change(screen.getByLabelText(/Betrag/), { target: { value: '615,00' } })
   fireEvent.click(screen.getByRole('button', { name: /^(Übernehmen|Speichern)$/ }))
   await waitFor(() => expect(sent).toHaveLength(2), SLOW)

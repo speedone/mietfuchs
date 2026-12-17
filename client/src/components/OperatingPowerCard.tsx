@@ -147,13 +147,13 @@ export default function OperatingPowerCard({ plant, view, rules, items, onBooked
               <label className="field"><span>Tage (leer: Heiztage)</span><input inputMode="numeric" value={d.days} disabled={view.closed} onChange={(e) => setDevice(i, 'days', e.target.value)} /></label>
               {/* #891: Eine Zeile ohne Rückfrage entfernen (nichts gespeichert); die einzige bleibt, die Karte braucht ein Gerät. */}
               {form.devices.length > 1 && (
-                <button type="button" className="btn ghost danger-ghost" disabled={view.closed} aria-label={`Gerät ${d.label.trim() || i + 1} entfernen`}
-                  onClick={() => { setForm({ ...form, devices: form.devices.filter((_, k) => k !== i) }); addDevice.current?.focus() }}>Entfernen</button>
+                <button type="button" className="icon-btn danger" disabled={view.closed} aria-label={`Gerät ${d.label.trim() || i + 1} entfernen`}
+                  onClick={() => { setForm({ ...form, devices: form.devices.filter((_, k) => k !== i) }); addDevice.current?.focus() }}>🗑</button>
               )}
             </div>
           ))}
           {/* Durchsicht #891: Nach dem Entfernen verschwindet der Knopf; der Fokus geht hierher statt auf die Seite. */}
-          <button ref={addDevice} type="button" className="btn secondary" disabled={view.closed} onClick={() => setForm({ ...form, devices: [...form.devices, { label: '', watts: '', hours: '', days: '' }] })}>+ weiteres Gerät</button>
+          <button ref={addDevice} type="button" className="btn small secondary field-add" disabled={view.closed} onClick={() => setForm({ ...form, devices: [...form.devices, { label: '', watts: '', hours: '', days: '' }] })}>+ weiteres Gerät</button>
           <label className="field"><span>Heiztage</span><input inputMode="numeric" value={form.heatingDays} disabled={view.closed} onChange={(e) => setForm({ ...form, heatingDays: e.target.value })} /></label>
           <NoticeBox level="hint" action={<>
             Die Leistung steht auf dem Typenschild. Die Umwälzpumpe der Heizung läuft nur in der Heizzeit; eine Pumpe für das Warmwasser läuft auch im Sommer.

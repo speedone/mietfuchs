@@ -197,7 +197,8 @@ test('Offene Umsätze: Zeile mit Ampel und Grund als Text, „Alle grünen über
   expect(rentSelect.value).toBe('t1')
   expect(rentSelect.selectedOptions[0]?.text).toBe('Erika Beispiel, EG (Haus A)')
   fireEvent.click(screen.getByRole('button', { name: 'Alle grünen übernehmen (1)' }))
-  const dialog = await confirmDialog('Buchen')
+  // Neunte Durchsicht (#991): Die Rückfrage bestätigt mit dem Verb ihres Knopfs
+  const dialog = await confirmDialog('Alle grünen übernehmen')
   expect(dialog.textContent).toMatch(/1 Umsatz über 850,00\s€/)
   await waitFor(() => expect(posts('/api/bank/links').length).toBe(1))
   expect(posts('/api/bank/links')[0]?.body).toEqual({ decisions: [{ transactionId: 'x1', parts: [{ tenancyId: 't1', amountCents: 85000, target: { type: 'newPayment', kind: 'rent' } }] }], token: 'link-1' })
@@ -272,7 +273,7 @@ test('Konten: Art, Satz zur Lückenlosigkeit, Import zurücknehmen und „nur f�
   await confirmDialog('Zurücknehmen')
   await waitFor(() => expect(sent.some((s) => s.method === 'DELETE' && s.url === '/api/bank/imports/i1')).toBe(true))
   fireEvent.click(screen.getByRole('button', { name: 'Nur für die Vermietung …' }))
-  const dialog = await confirmDialog('Umstellen')
+  const dialog = await confirmDialog('Nur für die Vermietung')
   expect(dialog.textContent).toMatch(/Ab jetzt wird jeder Umsatz dieses Kontos einzeln gespeichert, auch ein privater\./)
   await waitFor(() => expect(sent.find((s) => s.method === 'PUT' && s.url === '/api/bank/accounts/a1')?.body).toEqual({ kind: 'rental', confirm: true }))
 })
@@ -295,7 +296,7 @@ test('Durchsicht W3: eine beiseitegelegte grüne Zeile zählt nicht in „Alle g
   const table = screen.getByRole('table', { name: 'Offene Umsätze' })
   fireEvent.change(within(table).getAllByLabelText('Beiseitelegen')[1] as HTMLSelectElement, { target: { value: 'notRental' } })
   fireEvent.click(screen.getByRole('button', { name: 'Alle grünen übernehmen (1)' }))
-  const dialog = await confirmDialog('Buchen')
+  const dialog = await confirmDialog('Alle grünen übernehmen')
   expect(dialog.textContent).toMatch(/1 Umsatz über 850,00\s€ wird wie vorgeschlagen gebucht/)
   await waitFor(() => expect(posts('/api/bank/links').length).toBe(1))
   expect((posts('/api/bank/links')[0]?.body as { decisions: { transactionId: string }[] }).decisions.map((d) => d.transactionId)).toEqual(['x1'])
@@ -324,7 +325,7 @@ test('Integration D3: ein Konto nur für die Vermietung lässt sich zum Mischkon
   accounts = [account({ kind: 'rental', rentalConfirmedAt: '2025-07-01T08:00:00Z' })]
   renderPage()
   fireEvent.click(await screen.findByRole('button', { name: 'Zurück zum Mischkonto …' }))
-  const dialog = await confirmDialog('Zurückstellen')
+  const dialog = await confirmDialog('Zurück zum Mischkonto')
   expect(dialog.textContent).toMatch(/Bisher einzeln gespeicherte Umsätze bleiben/)
   await waitFor(() => expect(sent.find((s) => s.method === 'PUT' && s.url === '/api/bank/accounts/a1')?.body).toEqual({ kind: 'mixed' }))
 })
@@ -378,13 +379,15 @@ test('Nachtrag 13.11.: gemerkte Zahler stehen mit Mietverhältnis und lassen sic
   const card = (await screen.findByRole('heading', { name: 'Gemerkte Zahler' })).closest('section') as HTMLElement
   expect(within(card).getByText(/Erika Beispiel, EG \(Haus A\)/)).toBeTruthy()
   expect(within(card).getByText(/DE02120300000000202051/)).toBeTruthy()
-  fireEvent.click(within(card).getByRole('button', { name: /Entfernen …/ }))
+  fireEvent.click(within(card).getByRole('button', { name: /^Löschen …/ }))
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).toMatch(/fragt das Einlesen wieder nach/)
   payers = []
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
   await waitFor(() => expect(posts('/api/bank/payers/p1').map((p) => p.method)).toEqual(['DELETE']))
   await waitFor(() => expect(screen.queryByRole('heading', { name: 'Gemerkte Zahler' })).toBeNull())
+  // Neunte Durchsicht (#991): Die Mitteilung sagt das Verb des Knopfs
+  expect(await screen.findByText('Gemerkten Zahler gelöscht.')).toBeTruthy()
 })
 
 test('#644: auch bei „Kaution“ lässt sich das Konto als Zahler merken, ab Werk an', async () => {
@@ -543,11 +546,17 @@ test('#769: der Haken „als Zahler merken“, den die Wahl eines Mietverhältni
   expect(remember.checked).toBe(true)
 })
 
-test('Konten: umbenennen im Seitenfenster, gesendet wird die Bezeichnung (#764)', async () => {
+// Wie jede Liste (Rückmeldung zu #991): „✎ Bearbeiten“ öffnet „Konto bearbeiten“, darin Bezeichnung und „Löschen …“
+const editAccount = async (label = 'Konto 3000') => {
+  fireEvent.click(await screen.findByRole('button', { name: `✎ Bearbeiten: ${label}` }))
+  return screen.findByRole('dialog', { name: 'Konto bearbeiten' })
+}
+
+test('Konten: Bezeichnung im Fenster „Konto bearbeiten“, gesendet wird die Bezeichnung (#764)', async () => {
   accounts = [account()]
   renderPage()
-  fireEvent.click(await screen.findByRole('button', { name: /^Umbenennen/ }))
-  const dialog = await screen.findByRole('dialog')
+  expect(screen.queryByRole('button', { name: /^Umbenennen|^Konto entfernen/ })).toBeNull()
+  const dialog = await editAccount()
   const field = within(dialog).getByLabelText(/^Bezeichnung/) as HTMLInputElement
   expect(field.value).toBe('Konto 3000')
   fireEvent.change(field, { target: { value: '  Mietkonto Haus A ' } })
@@ -555,36 +564,37 @@ test('Konten: umbenennen im Seitenfenster, gesendet wird die Bezeichnung (#764)'
   await waitFor(() => expect(sent.find((s) => s.method === 'PUT' && s.url === '/api/bank/accounts/a1')?.body).toEqual({ label: 'Mietkonto Haus A' }))
 })
 
-test('Konten: „Konto entfernen …“ ist gesperrt, solange Importe daran hängen, und nennt den Grund', async () => {
+test('Konten: „Löschen …“ ist gesperrt, solange Importe daran hängen, und nennt den Grund im Fenster', async () => {
   accounts = [account()]
   renderPage()
-  const button = await screen.findByRole('button', { name: /^Konto entfernen/ }) as HTMLButtonElement
+  const dialog = await editAccount()
+  const button = within(dialog).getByRole('button', { name: 'Löschen …' }) as HTMLButtonElement
   expect(button.disabled).toBe(true)
-  expect(screen.getByText(/Nehmen Sie zuerst alle Importe mit „Zurücknehmen …“ zurück/)).toBeTruthy()
+  expect(within(dialog).getByText(/Nehmen Sie zuerst alle Importe mit „Zurücknehmen …“ zurück/)).toBeTruthy()
   expect(button.getAttribute('aria-describedby')).toBeTruthy()
 })
 
-test('Konten: ohne Import fragt „Konto entfernen …“ und löscht das Konto', async () => {
+test('Konten: ohne Import fragt „Löschen …“ im Fenster und löscht das Konto', async () => {
   accounts = [account({ imports: [], coverage: null })]
   renderPage()
-  fireEvent.click(await screen.findByRole('button', { name: /^Konto entfernen/ }))
-  const dialog = await screen.findByRole('alertdialog')
-  expect(dialog.textContent).toMatch(/Konto 3000/)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen' }))
+  fireEvent.click(within(await editAccount()).getByRole('button', { name: 'Löschen …' }))
+  const dialog = await screen.findByRole('alertdialog', { name: 'Konto „Konto 3000“ löschen?' })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
   await waitFor(() => expect(sent.some((s) => s.method === 'DELETE' && s.url === '/api/bank/accounts/a1')).toBe(true))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Konto bearbeiten' })).toBeNull())
 })
 
-test('Konten: gibt es weitere Konten, nennt „Konto entfernen …“ die Folge für Umbuchungen (#764)', async () => {
+test('Konten: gibt es weitere Konten, nennt die Rückfrage die Folge für Umbuchungen (#764)', async () => {
   accounts = [account({ imports: [], coverage: null }), account({ id: 'a2', iban: 'DE02120300000000202051', label: 'Zweitkonto', imports: [], coverage: null })]
   renderPage()
-  fireEvent.click((await screen.findAllByRole('button', { name: /^Konto entfernen/ }))[0] as HTMLElement)
+  fireEvent.click(within(await editAccount()).getByRole('button', { name: 'Löschen …' }))
   expect((await screen.findByRole('alertdialog')).textContent).toMatch(/Umbuchungen von diesem Konto auf Ihre anderen Konten erscheinen danach dort als Eingang unbekannter Herkunft/)
 })
 
 test('Konten: das einzige Konto nennt keine Folge für Umbuchungen', async () => {
   accounts = [account({ imports: [], coverage: null })]
   renderPage()
-  fireEvent.click(await screen.findByRole('button', { name: /^Konto entfernen/ }))
+  fireEvent.click(within(await editAccount()).getByRole('button', { name: 'Löschen …' }))
   expect((await screen.findByRole('alertdialog')).textContent).not.toMatch(/Umbuchungen/)
 })
 
@@ -604,7 +614,7 @@ test('#769: grün über den Betrag zählt bei „Alle grünen übernehmen“, di
   const selects = within(row).getAllByLabelText('Mietverhältnis') as HTMLSelectElement[]
   expect(selects.map((sel) => [sel.value, sel.selectedOptions[0]?.text])).toEqual([['t1', 'Erika Beispiel, EG (Haus A)'], ['t2', 'Max Muster, OG (Haus A)']])
   fireEvent.click(screen.getByRole('button', { name: 'Alle grünen übernehmen (1)' }))
-  const dialog = await confirmDialog('Buchen')
+  const dialog = await confirmDialog('Alle grünen übernehmen')
   expect(dialog.textContent).toMatch(/1 Umsatz über 59,50\s€/)
   await waitFor(() => expect(posts('/api/bank/links').length).toBe(1))
   expect(posts('/api/bank/links')[0]?.body).toEqual({ decisions: [{ transactionId: 'x1', parts: [{ tenancyId: 't2', amountCents: 5950, target: { type: 'newPayment', kind: 'rent' } }] }], token: 'link-1' })

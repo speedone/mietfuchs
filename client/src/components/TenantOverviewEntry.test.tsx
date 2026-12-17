@@ -46,7 +46,10 @@ afterEach(() => {
 })
 
 const renderEntry = () => render(
-  <UIProvider><PeriodProvider><PropertyProvider><TenantOverviewEntry settings={SETTINGS} /></PropertyProvider></PeriodProvider></UIProvider>,
+  <UIProvider><PeriodProvider><PropertyProvider>
+    <TenantOverviewLauncher settings={SETTINGS} scope="property" label="Ergebnis je Mieter ansehen" />
+    <TenantOverviewEntry settings={SETTINGS} />
+  </PropertyProvider></PeriodProvider></UIProvider>,
 )
 
 test('ein Objekt: nur „ansehen“ für dieses Objekt, das Fenster zeigt Ergebnis in Worten, bisherige und neue Vorauszahlung', async () => {

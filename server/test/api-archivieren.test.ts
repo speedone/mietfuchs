@@ -49,11 +49,15 @@ test('Archivieren: Übergang, Grund und Kaufvertrag; falsche Angaben 400; Wieder
     assert.equal(ok.status, 200, await ok.clone().text())
     const archived = await propertyOf(s, p.id)
     assert.deepEqual([archived.archivedOn, archived.archiveReason, archived.saleContractOn], ['2026-06-30', 'verkauft', '2026-04-01'])
+    // #991: Der Verlauf sagt, was geschah, wie Knopf und Mitteilung
+    const newest = async () => (await s.api<{ title: string }[]>('/api/journal?limit=1'))[0]?.title ?? ''
+    assert.match(await newest(), /^Objekt archiviert/)
     // `PUT /api/properties/:id` ändert den Schalter nie (Bearbeiten bleibt möglich)
     await s.api(`/api/properties/${p.id}`, { method: 'PUT', body: JSON.stringify({ name: 'Lindenstraße 1', archivedOn: null }) })
     assert.equal((await propertyOf(s, p.id)).archivedOn, '2026-06-30')
     assert.equal((await send(s, 'PUT', '/api/properties/gibtsnicht/archive', { archivedOn: null })).status, 404)
     assert.equal((await send(s, 'PUT', `/api/properties/${p.id}/archive`, { archivedOn: null })).status, 200)
+    assert.match(await newest(), /^Objekt wiederhergestellt/)
     const back = await propertyOf(s, p.id)
     assert.deepEqual([back.archivedOn, back.archiveReason, back.saleContractOn], [undefined, undefined, undefined])
   } finally {

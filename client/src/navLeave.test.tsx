@@ -63,7 +63,7 @@ const question = () => screen.queryByText('Ungespeicherte Änderungen verwerfen?
 async function startPayment(go: (name: RegExp) => void) {
   render(<App />)
   go(/Mietkonto/)
-  const add = await screen.findByRole('button', { name: /Zahlung anlegen/ }, { timeout: 5000 })
+  const add = await screen.findByRole('button', { name: '+ Zahlung anlegen' }, { timeout: 5000 })
   await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(add)
   fireEvent.change(screen.getByLabelText(/^Betrag/), { target: { value: '11,11' } })
@@ -98,7 +98,7 @@ test('Seitenleiste: ohne offenes Formular wechselt die Seite ohne Rückfrage', a
 test('untere Leiste: mit offenem Formular fragt der Wechsel; Abbrechen behält die Eingabe', async () => {
   mobile = true
   await startPayment(async (name) => {
-    fireEvent.click(within(await screen.findByRole('navigation', { name: 'Schnellzugriff' })).getByRole('button', { name: 'Mehr' }))
+    fireEvent.click(within(await screen.findByRole('navigation', { name: 'Schnellzugriff' })).getByRole('button', { name: 'Alle Seiten' }))
     await waitFor(() => expect(sheet().open).toBe(true))
     fireEvent.click(within(sheet()).getByRole('button', { name }))
   })
@@ -115,11 +115,11 @@ test('untere Leiste: mit offenem Formular fragt der Wechsel; Abbrechen behält d
 test('Menüblatt: die Rückfrage liegt über dem Blatt; Abbrechen lässt es offen, Verwerfen wechselt und schließt es', async () => {
   mobile = true
   await startPayment(async (name) => {
-    fireEvent.click(within(await screen.findByRole('navigation', { name: 'Schnellzugriff' })).getByRole('button', { name: 'Mehr' }))
+    fireEvent.click(within(await screen.findByRole('navigation', { name: 'Schnellzugriff' })).getByRole('button', { name: 'Alle Seiten' }))
     await waitFor(() => expect(sheet().open).toBe(true))
     fireEvent.click(within(sheet()).getByRole('button', { name }))
   })
-  fireEvent.click(within(bar()).getByRole('button', { name: 'Mehr' }))
+  fireEvent.click(within(bar()).getByRole('button', { name: 'Alle Seiten' }))
   await waitFor(() => expect(sheet().open).toBe(true))
   const entry = within(sheet()).getByRole('button', { name: /Stammdaten/ })
   entry.focus()
@@ -134,7 +134,8 @@ test('Menüblatt: die Rückfrage liegt über dem Blatt; Abbrechen lässt es offe
   expect((screen.getByLabelText(/^Betrag/) as HTMLInputElement).value).toBe('11,11')
   fireEvent.click(entry)
   fireEvent.click(within((await screen.findByText('Ungespeicherte Änderungen verwerfen?')).closest('.dialog') as HTMLElement).getByRole('button', { name: 'Verwerfen' }))
-  await waitFor(() => expect(within(bar()).getByRole('button', { name: /Stammdaten/ }).getAttribute('aria-current')).toBe('page'))
+  // Stammdaten steht nicht in der unteren Leiste (#991: Cockpit, Eingang, Kosten, Mietkonto); der Kopf nennt die Seite
+  await waitFor(() => expect(document.querySelector('header')?.textContent).toContain('Stammdaten'))
   await waitFor(() => expect(sheet().open).toBe(false))
 })
 

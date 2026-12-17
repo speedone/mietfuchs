@@ -45,7 +45,7 @@ aus mehreren Wörtern vor. Danach melden Sie sich auf jedem Gerät damit an.
 
 **Ohne Passwort weiter:** Wollen Sie (noch) keines, wählen Sie auf derselben Seite „Ohne Passwort
 weiter“. Dann kann jedes Gerät in Ihrem Netz Ihre Daten öffnen und ändern. Ein Passwort legen Sie
-später unter *Einstellungen → Anmeldung* fest; den Code dafür nennen Konsolenfenster bzw. Protokoll
+später unter *Einstellungen → Zugang & Geräte → Anmeldung* fest; den Code dafür nennen Konsolenfenster bzw. Protokoll
 bei jedem Start.
 
 **Passwort vergessen:** Legen Sie im [Datenordner](#wo-der-datenordner-liegt) eine leere Datei mit
@@ -59,7 +59,7 @@ Mietfuchs löscht dann das Passwort, meldet alle Geräte ab, entfernt die Datei 
 Code (Konsolenfenster, Terminal bzw. `docker compose logs mietfuchs`). Ihre Daten bleiben unberührt.
 
 Das Passwort steht in der Datei `zugang.json` im Datenordner, als Hash, nicht im Klartext. Sie geht
-nicht ins Backup und nicht in den Umzug: Nach dem Wiederherstellen auf einem neuen Rechner legen Sie
+nicht ins Backup und nicht in den Umzug: Nach dem Einspielen auf einem neuen Rechner legen Sie
 das Passwort dort neu fest. Ebenso bleibt das Zertifikat im Ordner `tls/` draußen; ein
 [gekoppeltes Programmfenster](docs/installation.md#programmfenster-mit-mietfuchs-im-heimnetz-verbinden)
 meldet nach dem Umzug auf einen neuen Rechner ein anderes Zertifikat (über einen Proxy wie Caddy:
@@ -212,14 +212,14 @@ gearbeitet haben.
 Also die ZIP-Datei, die beim Klick auf „Backup herunterladen (ZIP)“ entsteht.
 
 1. Installieren und starten Sie die neue Version.
-2. Gehen Sie auf **Einstellungen** und wählen Sie **Backup wiederherstellen**.
+2. Gehen Sie auf **Einstellungen** und wählen Sie im Reiter **Daten & Sicherung** **Backup einspielen …**.
 3. Wählen Sie Ihre ZIP-Datei aus.
 
 **Das gilt auch für alte Archive**, die noch keine Datenbank enthalten, weil es sie damals nicht
-gab. Mietfuchs erkennt das und baut die Datenbank aus den wiederhergestellten Daten neu auf, mit
+gab. Mietfuchs erkennt das und baut die Datenbank aus den eingespielten Daten neu auf, mit
 derselben centgenauen Nachrechnung wie oben.
 
-Zwei Dinge, die Sie wissen sollten. Wiederherstellen erwartet das **Archiv**, also die ZIP-Datei,
+Zwei Dinge, die Sie wissen sollten. Einspielen erwartet das **Archiv**, also die ZIP-Datei,
 und keine einzelne Datei. Das hat sich nicht geändert: Mietfuchs nimmt hier seit jeher ein ZIP.
 Gelockert wurde die Anforderung sogar, denn früher musste eine `db.json` darin sein, heute genügt
 eines von beidem. Und Ihr bisheriger Stand wird vorher beiseitegelegt, als

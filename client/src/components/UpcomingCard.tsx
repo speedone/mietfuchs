@@ -32,7 +32,7 @@ function Rows({ scope, until, lines }: { scope: string; until: string; lines: Li
             <div className="muted">{r.detail}</div>
             <div className="flex flex-wrap gap-2">
               {onDone && r.done && (
-                <button type="button" className="btn small" onClick={onDone}>
+                <button type="button" className="btn small secondary" onClick={onDone}>
                   ✓ {r.done.label}<span className="sr-only">: {r.title}</span>
                 </button>
               )}

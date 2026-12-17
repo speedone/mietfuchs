@@ -111,7 +111,7 @@ test('Ungespeicherte Antwort auf „schon umgelegt?“: Karte und Abrechnung rec
   const form = stockToForm(view)
   expect(form.alreadySettled).toBe('yes')
   expect(stockDraftNote(form, view)).toBeNull()
-  expect(stockDraftNote({ ...form, alreadySettled: 'no' }, view)).toBe('Diese Antwort ist noch nicht gespeichert. Bis Sie „Vorrat speichern“ wählen, rechnen die Zeilen unten und die Abrechnung den Anfangsbestand als schon umgelegt (0 €).')
+  expect(stockDraftNote({ ...form, alreadySettled: 'no' }, view)).toBe('Diese Antwort ist noch nicht gespeichert. Bis Sie „Speichern“ wählen, rechnen die Zeilen unten und die Abrechnung den Anfangsbestand als schon umgelegt (0 €).')
   const counted: StockView = { ...view, row: { ...view.row, openingAlreadySettled: false }, statement: BESTAND }
-  expect(stockDraftNote({ ...stockToForm(counted), alreadySettled: 'yes' }, counted)).toBe(`Diese Antwort ist noch nicht gespeichert. Bis Sie „Vorrat speichern“ wählen, rechnen die Zeilen unten und die Abrechnung den Anfangsbestand mit ${fmtEuro(190000)}.`)
+  expect(stockDraftNote({ ...stockToForm(counted), alreadySettled: 'yes' }, counted)).toBe(`Diese Antwort ist noch nicht gespeichert. Bis Sie „Speichern“ wählen, rechnen die Zeilen unten und die Abrechnung den Anfangsbestand mit ${fmtEuro(190000)}.`)
 })

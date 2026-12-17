@@ -8,7 +8,7 @@ import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import Stammdaten from './Stammdaten'
-import { chooseAction } from '../testing/actionMenu'
+import { deleteInDrawer } from '../testing/deleteInDrawer'
 
 vi.setConfig({ testTimeout: 20000 })
 const SLOW = { timeout: 5000 }
@@ -126,7 +126,7 @@ test('Wohnung mit Zimmern löschen: die Oberfläche sagt vorher, dass erst die Z
   page()
   const row = (await screen.findAllByText(/^WG/, undefined, SLOW))[0]?.closest('tr')
   if (!row) throw new Error('keine Zeile')
-  await chooseAction(within(row).getByRole('button', { name: /^Mehr/ }), /^Wohnung löschen/)
+  await deleteInDrawer(within(row).getByRole('button', { name: /^Wohnung bearbeiten: / }), 'Wohnung bearbeiten')
   const text = await screen.findByText(/In der Wohnung liegen 2 Zimmer/, undefined, SLOW)
   expect(text).toBeTruthy()
   expect(screen.queryByText(/An der Wohnung hängt nichts weiter/)).toBeNull()

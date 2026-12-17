@@ -155,6 +155,8 @@ test('Eingang: „Aus der Liste nehmen“ lässt den Beleg liegen, „Beleg zeig
     </PeriodProvider>,
   )
   await upload(container)
+  // Erst gespeichert führt der Knopf zu `takeOff`; vorher nimmt der gleichnamige Knopf den wartenden Eintrag heraus
+  await screen.findByText('gespeichert', { selector: '.badge' })
   const takeOff = await screen.findByRole('button', { name: 'Aus der Liste nehmen (foto.jpg)' })
   // Die Seite lädt ihren Bestand mit dem neuen Zustand des Eintrags neu; dann steht der Beleg unter „Ohne Position“
   hideStored = false

@@ -93,8 +93,11 @@ async function restoreFile() {
   if (!input) throw new Error('kein Dateifeld')
   fireEvent.change(input, { target: { files: [new File(['x'], 'backup.zip', { type: 'application/zip' })] } })
   const dialog = await screen.findByRole('alertdialog', {}, SLOW)
-  const confirm = Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Wiederherstellen')
-  if (!confirm) throw new Error('kein Knopf „Wiederherstellen“')
+  // Sechzehnte Durchsicht (#991): Knopf, Rückfrage, Meldung und Verlauf sagen „einspielen“, wie beim ersten Start
+  expect(dialog.textContent).toMatch(/Backup „backup\.zip“ einspielen\?/)
+  expect(screen.getByText(/⬆ Backup einspielen …/)).toBeTruthy()
+  const confirm = Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Einspielen')
+  if (!confirm) throw new Error('kein Knopf „Einspielen“')
   fireEvent.click(confirm)
 }
 

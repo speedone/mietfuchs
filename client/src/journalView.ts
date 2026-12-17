@@ -131,7 +131,7 @@ const TABLE_LABELS: Record<string, string> = {
   tenancy_letter_adjustments: 'Anpassung im Anschreiben',
   period_changes: 'Wechsel des Abrechnungszeitraums',
   degree_day_values: 'Gradtagzahl',
-  equipment: 'Ausstattung',
+  equipment: 'Gerät',
   equipment_duty_settings: 'Einstellung einer Prüfung',
   custom_reminders: 'Eigener Termin',
   works: 'Erledigte Arbeit',

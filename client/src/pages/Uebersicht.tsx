@@ -15,6 +15,7 @@ import { undistributedOf } from '../undistributed'
 import { isStockEnergy } from '../../../shared/fuelStock.ts'
 import { billingEnergy } from '../../../shared/heatDelivery.ts'
 import { useProperty, withProperty } from '../property'
+import EmptyState from '../components/EmptyState'
 import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
 import { NoticeBox } from '../components/Notice'
@@ -175,10 +176,10 @@ export default function Uebersicht({ onNavigate, focus, onFocusDone, embedded = 
           </p>
         )}
         {categories.length === 0 ? (
-          <div className="empty">
-            Für {label} sind noch keine Kosten erfasst -{' '}
-            <a href="#" onClick={(e) => { e.preventDefault(); onNavigate('eingang') }}>jetzt Belege erfassen</a>.
-          </div>
+          // Leerzustand mit Knopf statt Textlink (#991, zweite Durchsicht der Einheitlichkeit)
+          <EmptyState action={{ label: 'Zum Eingang', onClick: () => onNavigate('eingang') }}>
+            Für {label} sind noch keine Kosten erfasst. Legen Sie Kostenpositionen im Reiter „Positionen“ an oder Belege im Eingang ab.
+          </EmptyState>
         ) : (
           <Table className="chart-table sticky-first">
             <thead>

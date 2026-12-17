@@ -141,11 +141,11 @@ import UstNachtragen from '../components/UstNachtragen'
 // `tenancies` für die Einzelbeträge je Mietverhältnis (#94); ohne sie gibt es dort nur keine Felder.
 type Props = {
   units: Unit[]; settings: Settings | null; tenancies?: Tenancy[]
-  // Von Hand erfassen aus dem Beleg (#490 PR 3): `receiptStart` öffnet das Formular „Neue Kostenposition“ mit dem Beleg,
+  // Von Hand erfassen aus dem Beleg (#490 PR 3): `receiptStart` öffnet das Formular „Kostenposition anlegen“ mit dem Beleg,
   // sobald Positionen und Zähler da sind, und meldet es mit `onReceiptStartDone`.
   receiptStart?: ReceiptStart | null
   onReceiptStartDone?: () => void
-  // „Rechnung erfassen“ aus einer Arbeit (Praxisrunde B zu #801): öffnet das Formular vorbelegt; nach dem Anlegen
+  // „Kostenposition anlegen“ aus einer Arbeit (Praxisrunde B zu #801): öffnet das Formular vorbelegt; nach dem Anlegen
   // verknüpft die Seite die Position mit der Arbeit (`PUT /api/works/:id`, Teilrumpf) und bietet `onBackToWork` an.
   workStart?: WorkInvoiceStart | null
   onWorkStartDone?: () => void
@@ -442,20 +442,20 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   // Vorher der Fokus auf das ✎ der Position bzw. „+ Kostenposition anlegen“, damit er beim Schließen dorthin
   // zurückkehrt (Durchsicht zu #554).
   useFocusTarget(focus, 'costItem', items, (i) => i.id, (i) => {
-    focusOpener([...document.querySelectorAll<HTMLElement>('tr[data-item]')].find((r) => r.dataset.item === i.id)?.querySelector<HTMLElement>('[aria-label="Kostenposition bearbeiten"]'))
+    focusOpener([...document.querySelectorAll<HTMLElement>('tr[data-item]')].find((r) => r.dataset.item === i.id)?.querySelector<HTMLElement>('[aria-label^="Kostenposition bearbeiten"]'))
     setError('')
     setForm(itemToForm(i))
   }, onFocusDone)
   const newItemButton = useRef<HTMLButtonElement>(null)
-  // „Kosten erfassen“ aus dem Cockpit (#554): das Formular „Neue Kostenposition“ wie „+ Kostenposition anlegen“, sobald
+  // „Kostenposition anlegen“ aus dem Cockpit (#554): das Formular „Kostenposition anlegen“ wie „+ Kostenposition anlegen“, sobald
   // Positionen und Zähler da sind (sonst fehlte der gemerkte Schlüssel, wie beim Formular aus dem Beleg).
   useNewTarget(focus, 'costItem', itemsLoaded && meterData !== 'loading', () => { focusOpener(newItemButton.current); setError(''); setForm(newItemForm(units, meters, keyCtx)) }, onFocusDone)
 
-  // Von Hand erfassen aus dem Beleg (#490 PR 3, #487 Teil 2): das Formular „Neue Kostenposition“ mit dem Beleg und der
+  // Von Hand erfassen aus dem Beleg (#490 PR 3, #487 Teil 2): das Formular „Kostenposition anlegen“ mit dem Beleg und der
   // Kostenart aus seinem Namen. Gewartet wird auf Positionen, Zähler und Ablage, sonst fehlte der gemerkte Schlüssel.
   // `fromReceipt`: der Beleg, aus dem das offene Formular stammt; nach dem Anlegen sagt die Seite, dass er gebucht ist.
   const [fromReceipt, setFromReceipt] = useState<string | null>(null)
-  const [bookedNote, setBookedNote] = useState<{ text: string; itemId: string | null; work?: WorkInvoiceStart } | null>(null)
+  const [bookedNote, setBookedNote] = useState<{ text: string; itemId: string | null; work?: WorkInvoiceStart; cancelled?: true } | null>(null)
   // Die Arbeit, aus der das offene Formular stammt (Praxisrunde B)
   const [fromWork, setFromWork] = useState<WorkInvoiceStart | null>(null)
   // Die Kostenart aus dem Dateinamen ist ein Vorschlag (Durchsicht S2): gelb, solange sie dasteht
@@ -971,10 +971,12 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     try {
       await api(withProperty(`/api/costItems/${i.id}`, propertyId), { method: 'DELETE' })
     } catch (e) {
-      // Eine Aktion ohne Formular meldet ihren Fehler als Mitteilung, nicht oben auf der Seite (H3).
-      toast(errorText(e), 'error')
+      // Gelöscht wird im Fenster „Bearbeiten“ (#991): der Fehler in dessen Sammelmeldung
+      formErrors.show(errorText(e))
       return
     }
+    formErrors.clear()
+    setForm(null)
     await load()
     toast(`„${i.description}“ gelöscht.`)
   }
@@ -994,7 +996,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   // Ohne Zeigegerät (Handy) lässt sich nichts ziehen; dann nennt der Satz es nicht
   const canDrag = useMediaQuery('(any-pointer: fine)')
   const referral = inboxReferral(countsFresh ? counts : { busy: 0, total: 0 }, canDrag)
-  // „Beleg auswählen …“: derselbe Weg wie das Ziehen, über den Dateidialog (kein Klick mehr als mit der früheren Ablage)
+  // „Dateien ablegen …“: derselbe Weg wie das Ziehen, über den Dateidialog (kein Klick mehr als mit der früheren Ablage)
   const chooser = useRef<HTMLInputElement>(null)
   const [dragOver, setDragOver] = useState(false)
   const dropToInbox = useRef(onDropToInbox)
@@ -1041,12 +1043,28 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
 
   return (
     <>
-      <PageHeader title="Kosten" subtitle={COSTS_SUBTITLE} actions={<button ref={newItemButton} className="btn" onClick={() => { setError(''); setForm(newItemForm(units, meters, keyCtx)) }}>+ Kostenposition anlegen</button>} />
+      {/* Ein Ort je Aktion (#991): Anlegen, aus dem Vorjahr übernehmen und Belege ablegen stehen oben rechts, der
+          Primärknopf zuerst; in der Karte darunter bleiben Summe und der Weg in den Eingang. */}
+      <PageHeader title="Kosten" subtitle={COSTS_SUBTITLE} actions={<>
+        <button ref={newItemButton} className="btn" onClick={() => { setError(''); setForm(newItemForm(units, meters, keyCtx)) }}>+ Kostenposition anlegen</button>
+        {previousCount > 0 && !carry && (
+          <button className="btn secondary" onClick={() => { setError(''); setCarry(carryOverRows(items, at, period, { rules: view.rules, plants }, { units, tenancies })) }}>
+            Aus {at.previousLabel} übernehmen …
+          </button>
+        )}
+        {onDropToInbox && (
+          <>
+            <button type="button" className="btn secondary" onClick={() => chooser.current?.click()}>Dateien ablegen …</button>
+            <input ref={chooser} type="file" accept={RECEIPT_ACCEPT} multiple className="sr-only" tabIndex={-1} aria-label="Belege für den Eingang auswählen"
+              onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length > 0) onDropToInbox(files) }} />
+          </>
+        )}
+      </>} />
       {error && <NoticeBox level="error" action={error} />}
       {/* Nach dem Anlegen aus dem Beleg (#490 PR 3): Erfolg, kein Hinweis; weiter im Eingang, wenn man von dort kam */}
       {bookedNote && (
-        <div ref={bookedRef} className="ok no-print flex flex-wrap items-center gap-2" role="status" tabIndex={-1}>
-          <span>✓ {bookedNote.text}</span>
+        <div ref={bookedRef} className={`${bookedNote.cancelled ? 'card' : 'ok'} no-print flex flex-wrap items-center gap-2`} role="status" tabIndex={-1}>
+          <span>{bookedNote.cancelled ? '' : '✓ '}{bookedNote.text}</span>
           {bookedNote.work && onBackToWork
             ? <button type="button" className="btn small secondary" onClick={() => bookedNote.work && onBackToWork(bookedNote.work)}>{bookedNote.work.damageId ? 'Zurück zum Schaden' : 'Zurück zur Arbeit'}</button>
             : onOpenInbox && <button type="button" className="btn small secondary" onClick={onOpenInbox}>Zum Eingang</button>}
@@ -1058,11 +1076,6 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
       <LoadGate state={loadState} retry={retryLoad} what="Kostenpositionen">
       <div className={`card no-print ${dragOver ? 'over outline-2 outline-dashed outline-accent' : ''}`} data-inbox-referral="">
         <div className="row">
-          {previousCount > 0 && !carry && (
-            <button className="btn secondary" onClick={() => { setError(''); setCarry(carryOverRows(items, at, period, { rules: view.rules, plants }, { units, tenancies })) }}>
-              Aus {at.previousLabel} übernehmen …
-            </button>
-          )}
           <div className="grow" />
           <div>
             <div className="muted">Erfasste Kosten {label}</div>
@@ -1073,13 +1086,6 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
         <div className="row center mt-3">
           <p className="muted m-0 flex-1 min-w-64">{referral.text}</p>
           {/* Nach dem Anlegen aus dem Beleg steht derselbe Knopf in der Bestätigung oben, einmal genügt */}
-          {onDropToInbox && (
-            <>
-              <button type="button" className="btn secondary" onClick={() => chooser.current?.click()}>Beleg auswählen …</button>
-              <input ref={chooser} type="file" accept={RECEIPT_ACCEPT} multiple className="sr-only" tabIndex={-1} aria-label="Belege für den Eingang auswählen"
-                onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length > 0) onDropToInbox(files) }} />
-            </>
-          )}
           {onOpenInbox && !bookedNote && <button type="button" className="btn secondary" onClick={onOpenInbox}>Zum Eingang</button>}
         </div>
         {referral.status && <p className="m-0 mt-2" role="status">{referral.status}</p>}
@@ -1206,10 +1212,10 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
       <Card title={<>Kostenpositionen {label}</>} aside={(() => {
         // #316 S1-4.3: nur mit Positionen, die einen Mieter mit Umsatzsteuer treffen.
         const rows = nachtragenAll
-        return rows.length > 0 ? <button className="btn secondary" onClick={() => setVatRows(rows)}>Umsatzsteuer nachtragen …</button> : undefined
+        return rows.length > 0 ? <button className="btn small secondary" onClick={() => setVatRows(rows)}>Umsatzsteuer nachtragen …</button> : undefined
       })()}>
         {vatRows && <UstNachtragen rows={vatRows} propertyId={propertyId ?? null} periodTo={period.to} onClose={() => setVatRows(null)} onSaved={async () => { await load() }} />}
-        {yearItems.length === 0 && <div className="empty">Noch keine Kosten für {label} erfasst.</div>}
+        {yearItems.length === 0 && <div className="empty">Noch keine Kosten für {label} erfasst. Legen Sie oben rechts mit „+ Kostenposition anlegen“ eine an, oder legen Sie mit „Dateien ablegen …“ Ihre Rechnungen in den Eingang.</div>}
         {yearItems.length > 0 && (
           <Table className="stacked">
             <thead>
@@ -1276,18 +1282,14 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                     {i.paidOn && <div className="muted">bezahlt am {fmtDate(i.paidOn)}</div>}
                   </td>
                   <td className="actions no-print">
-                    <button
-                      className="icon-btn"
-                      title="Bearbeiten"
-                      aria-label="Kostenposition bearbeiten"
+                    <button className="btn small secondary" aria-label={`Kostenposition bearbeiten: ${i.description}`}
                       onClick={() => {
                         setError('')
                         setForm(itemToForm(i))
                       }}
                     >
-                      ✎
+                      ✎ Bearbeiten
                     </button>
-                    <button className="icon-btn danger" title="Löschen" aria-label="Kostenposition löschen" onClick={() => deleteItem(i)}>🗑</button>
                   </td>
                 </tr>
               ))}
@@ -1325,9 +1327,14 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
           // mit eigenem Stand vor der ersten Eingabe (Durchsicht S3).
           key={form.id ?? 'neu'}
           open
-          title={form.id ? 'Kostenposition bearbeiten' : 'Neue Kostenposition'}
+          title={form.id ? 'Kostenposition bearbeiten' : 'Kostenposition anlegen'}
           subtitle={form.id ? form.description : fromReceipt ? `aus dem Beleg ${receiptName(uploadOf(fromReceipt) ?? { file: fromReceipt, originalName: '' })}` : undefined}
-          onClose={() => { formErrors.clear(); setForm(null) }}
+          onClose={() => {
+            formErrors.clear()
+            // Bedienwege (#991): abgebrochen aus dem Beleg sagt die Seite, wo er bleibt, mit dem Weg zurück
+            if (fromReceipt && !form.id) setBookedNote({ text: `Nicht angelegt. Der Beleg „${receiptName(uploadOf(fromReceipt) ?? { file: fromReceipt, originalName: '' })}“ steht weiter im Eingang unter „Ohne Position“.`, itemId: null, cancelled: true })
+            setForm(null)
+          }}
           onSubmit={() => void saving.run(saveItem)}
           busy={saving.busy}
           // Heizanlage und Heizperiode bearbeitet das Fenster neben dem Formular (Durchsicht M3), das Rechnungsdatum des
@@ -1335,6 +1342,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
           // Ohne den gemerkten Vorschlag (`proposed`): Er ist keine Eingabe und darf nicht nach „Änderungen verwerfen?“ fragen.
           value={{ form: withoutProposed(form), heatingPlantId, heatingPeriod, invoiceDate: dateDraft?.value ?? '' }}
           errors={formErrors}
+          remove={(() => { const saved = form.id ? items.find((x) => x.id === form.id) : undefined; return saved ? { onRemove: () => void deleteItem(saved) } : undefined })()}
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(saveItem)}>{form.id ? 'Speichern' : 'Anlegen'}</button>}
         >
           {/* Aus einer Arbeit (Praxisrunde B): woher, was danach geschieht, und ob der Zeitraum gewechselt wurde */}
@@ -1753,7 +1761,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                     📎 {form.invoiceFile.replace(/^\d+_/, '')}
                   </a>
                   <button className="btn small ghost" onClick={() => setForm({ ...form, invoiceFile: undefined })}>
-                    Zuordnung entfernen
+                    Zuordnung lösen
                   </button>
                 </div>
                 {/* Das Rechnungsdatum gehört zum Beleg (#490 PR 3); ohne KI ein Vorschlag aus dem Text der PDF (#487, 3B) */}

@@ -190,10 +190,12 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
     try {
       await api(withProperty(`/api/meters/${m.id}`, propertyId), { method: 'DELETE' })
     } catch (e) {
-      // Eine Aktion ohne Formular meldet ihren Fehler als Mitteilung, nicht oben auf der Seite (H3).
-      toast(errorText(e), 'error')
+      // Gelöscht wird im Fenster „Zähler bearbeiten“ (#991): der Fehler in dessen Sammelmeldung
+      meterErrors.show(errorText(e))
       return
     }
+    meterErrors.clear()
+    setMeterForm(null)
     await load()
     toast(`Zähler „${m.name}“ gelöscht.`)
   }
@@ -267,12 +269,16 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
       danger: true,
     })
     if (!ok) return
+    const inDrawer = editedReading?.id === r.id
     try {
       await api(withProperty(`/api/readings/${r.id}`, propertyId), { method: 'DELETE' })
     } catch (e) {
-      toast(errorText(e), 'error')
+      // Aus dem Fenster gelöscht in dessen Sammelmeldung, sonst (Stichtagswert in der Zeile) als Mitteilung (H3)
+      if (inDrawer) readingError.show(errorText(e))
+      else toast(errorText(e), 'error')
       return
     }
+    if (inDrawer) closeReading()
     await load()
     toast('Ablesung gelöscht.')
   }
@@ -287,9 +293,9 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
         subtitle={'Zählerstände dokumentieren - Jahresablesung, Zwischenablesung beim Mieterwechsel, Zählerwechsel. Wohnungszähler ermöglichen den Umlageschlüssel „nach Verbrauch“.'}
         // Die Seitenaktion steht im Seitenkopf wie „+ Kostenposition anlegen“ (#346 Schritt 7b); vorher unten in der Karte.
         actions={<>
-          <button className="btn secondary" onClick={() => setSheetChoice(true)}>Ableseformular drucken</button>
-          <button className="btn secondary" onClick={() => setImporting(true)}>Zählerstände einlesen</button>
           <button className="btn" onClick={() => { meterErrors.clear(); setMarkedYear(''); setMeterForm(emptyMeterForm()) }}>+ Zähler anlegen</button>
+          <button className="btn secondary" onClick={() => setImporting(true)}>Zählerstände einlesen</button>
+          <button className="btn secondary" onClick={() => setSheetChoice(true)}>Ableseformular drucken</button>
         </>}
       />
       <LoadGate state={loadState} retry={retry} what="Zähler und Ablesungen">
@@ -299,8 +305,8 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
       <Card title="Zähler">
         {meters.length === 0 && (
           <div className="empty">
-            Noch keine Zähler angelegt. Legen Sie z. B. den Hauptwasserzähler an, um die Jahresstände zu
-            dokumentieren - oder Wohnungszähler, um nach Verbrauch abzurechnen.
+            Noch keine Zähler angelegt. Legen Sie oben rechts mit „+ Zähler anlegen“ z. B. den Hauptwasserzähler an, um die
+            Jahresstände zu dokumentieren, oder Wohnungszähler, um nach Verbrauch abzurechnen.
           </div>
         )}
         {meters.length > 0 && (
@@ -333,7 +339,6 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
                     consumptionLabel={label}
                     onToggle={() => setOpenMeterId(openMeterId === m.id ? null : m.id)}
                     onEdit={() => { meterErrors.clear(); setMarkedYear(''); setMeterForm(meterToForm(m)) }}
-                    onDelete={() => deleteMeter(m)}
                     onNewReading={() => openReading(m.id)}
                     onEditReading={openEditReading}
                     onDeleteReading={deleteReading}
@@ -373,13 +378,14 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
           // Ein anderer Zähler im offenen Fenster ist ein neues Formular (Durchsicht S3)
           key={`${readingMeter.id}:${editedReading?.id ?? 'neu'}`}
           open
-          title={editedReading ? 'Ablesung bearbeiten' : 'Neue Ablesung'}
+          title={editedReading ? 'Ablesung bearbeiten' : 'Ablesung anlegen'}
           subtitle={`${readingMeter.name}${readingMeter.meterNumber ? `, Nr. ${readingMeter.meterNumber}` : ''}`}
           onClose={closeReading}
           onSubmit={() => void saving.run(() => saveReading(readingMeter.id))}
           busy={saving.busy}
           value={readingForm}
           errors={readingError}
+          remove={editedReading ? { onRemove: () => void deleteReading(editedReading) } : undefined}
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(() => saveReading(readingMeter.id))}>{editedReading ? 'Speichern' : 'Anlegen'}</button>}
         >
           <div className="field-grid">
@@ -442,13 +448,14 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
           // Ein anderer Datensatz im offenen Fenster ist ein neues Formular (Durchsicht S3)
           key={meterForm.id ?? 'neu'}
           open
-          title={meterForm.id ? 'Zähler bearbeiten' : 'Neuer Zähler'}
+          title={meterForm.id ? 'Zähler bearbeiten' : 'Zähler anlegen'}
           subtitle={meterForm.id ? meterForm.name : undefined}
           onClose={() => { meterErrors.clear(); setMeterForm(null) }}
           onSubmit={() => void saving.run(saveMeter)}
           busy={saving.busy}
           value={meterForm}
           errors={meterErrors}
+          remove={(() => { const saved = meterForm.id ? meters.find((x) => x.id === meterForm.id) : undefined; return saved ? { onRemove: () => void deleteMeter(saved) } : undefined })()}
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(saveMeter)}>{meterForm.id ? 'Speichern' : 'Anlegen'}</button>}
         >
           <div className="row">
@@ -571,7 +578,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
                       : (
                         <small>
                           {s.text}{' '}
-                          <button type="button" className="btn secondary" onClick={() => setMeterForm({ ...meterForm, calibratedUntil: String(s.year) })}>Übernehmen</button>
+                          <button type="button" className="btn small secondary" onClick={() => setMeterForm({ ...meterForm, calibratedUntil: String(s.year) })}>Übernehmen</button>
                           <br />
                           <span className="muted">{CALIBRATION_MARK_HELP}</span>
                         </small>
@@ -587,7 +594,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
   )
 }
 
-// Der letzte Stand des Zählers als Anhalt im Fenster „Neue Ablesung“ (Durchsicht K1): Die Liste dahinter ist verdeckt.
+// Der letzte Stand des Zählers als Anhalt im Fenster „Ablesung anlegen“ (Durchsicht K1): Die Liste dahinter ist verdeckt.
 export function lastReadingText(meter: Pick<Meter, 'id' | 'unit'>, readings: readonly Reading[]): string | undefined {
   const last = latestReading(readings.filter((r) => r.meterId === meter.id))
   if (!last) return undefined
@@ -607,13 +614,12 @@ function FragmentRow(props: {
   consumptionLabel: string
   onToggle: () => void
   onEdit: () => void
-  onDelete: () => void
   onNewReading: () => void
   onEditReading: (r: Reading) => void
   onDeleteReading: (r: Reading) => void
   onSaved: () => void
 }) {
-  const { meter: m, focused, cons, gap, open, readings, unitName, consumptionLabel, onToggle, onEdit, onDelete, onNewReading, onEditReading, onDeleteReading, onSaved } = props
+  const { meter: m, focused, cons, gap, open, readings, unitName, consumptionLabel, onToggle, onEdit, onNewReading, onEditReading, onDeleteReading, onSaved } = props
   const digits = readingDigits(readings)
   const panelId = useId()
   const hasNotices = (cons?.warnings.length ?? 0) > 0 || !!gap
@@ -637,8 +643,7 @@ function FragmentRow(props: {
         <td className="actions no-print">
           <DisclosureButton open={open} onToggle={onToggle} closedLabel={`Ablesungen (${readings.length})`} openLabel="Ablesungen schließen" controls={panelId} className="btn small secondary" />
           {' '}
-          <button className="icon-btn" title="Bearbeiten" aria-label="Zähler bearbeiten" onClick={onEdit}>✎</button>
-          <button className="icon-btn danger" title="Löschen" aria-label="Zähler löschen" onClick={onDelete}>🗑</button>
+          <button className="btn small secondary" aria-label={`Zähler bearbeiten: ${m.name}`} onClick={onEdit}>✎ Bearbeiten</button>
         </td>
       </tr>
       {/* Hinweise in eigener Zeile (Sichtprüfung Browserlauf, seit 0.20.0): Am Handy ist die erste Zelle der fette Titel
@@ -655,7 +660,8 @@ function FragmentRow(props: {
             })}
             {/* #693: derselbe Satz und dieselbe Stufe wie die Cockpit-Zeile „Zählerstände“ (rot, also Fehler, notices.ts) und
                 nur an den Zählern, die sie meldet (meterCheck.ts), mit dem Weg zur neuen Ablesung. */}
-            {gap && <NoticeBox level="error" title="Zeitraum nicht durch Ablesungen gedeckt" action={gap} fix={{ label: '+ Ablesung anlegen', onClick: onNewReading }} />}
+            {/* Aufgeklappt steht „+ Ablesung anlegen“ schon im Kopf der Ablesungen darunter: kein zweiter Knopf (#991) */}
+            {gap && <NoticeBox level="error" title="Zeitraum nicht durch Ablesungen gedeckt" action={gap} fix={open ? undefined : { label: '+ Ablesung anlegen', onClick: onNewReading }} />}
           </td>
           <td colSpan={4}></td>
         </tr>
@@ -664,7 +670,7 @@ function FragmentRow(props: {
         <tr id={panelId}>
           <td colSpan={5} className="stack reading-panel">
             {/* Die Listenaktion steht oben rechts im Kopf der Liste (#346 Schritt 7b), vorher unter ihr. */}
-            <CardHeader level={3} title={`Ablesungen ${m.name}`} aside={<button className="btn secondary" onClick={onNewReading}>+ Ablesung anlegen</button>} />
+            <CardHeader level={3} title={`Ablesungen ${m.name}`} aside={<button className="btn small secondary" onClick={onNewReading}>+ Ablesung anlegen</button>} />
             {readings.length > 0 && (
               <Table>
                 <thead>
@@ -690,8 +696,9 @@ function FragmentRow(props: {
                       </td>
                       <td className="actions">
                         {/* Ein Stichtagswert hat sein eigenes Formular unter der Liste; das allgemeine Fenster passt nicht zu ihm. */}
-                        {!isCutoffReading(m.type, r) && <button className="icon-btn" title="Bearbeiten" aria-label="Ablesung bearbeiten" onClick={() => onEditReading(r)}>✎</button>}
-                        <button className="icon-btn danger" title="Löschen" aria-label="Ablesung löschen" onClick={() => onDeleteReading(r)}>🗑</button>
+                        {!isCutoffReading(m.type, r) && <button className="btn small secondary" aria-label={`Ablesung bearbeiten: ${fmtDate(r.date)}`} onClick={() => onEditReading(r)}>✎ Bearbeiten</button>}
+                        {/* Gelöscht wird im Fenster „Ablesung bearbeiten“ (#991); der Stichtagswert hat keins und behält den Knopf */}
+                        {isCutoffReading(m.type, r) && <button className="btn small ghost danger-ghost" aria-label={`Ablesung löschen: ${fmtDate(r.date)}`} onClick={() => onDeleteReading(r)}>Löschen …</button>}
                       </td>
                     </tr>
                   ))}

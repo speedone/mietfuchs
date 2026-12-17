@@ -7,7 +7,7 @@ import type { LandlordVatStatus, Settings } from '../types'
 import { api, ApiError } from '../api'
 import { ifUnchanged } from '../staleRecord'
 import { seenPart } from '../settingsSeen'
-import { useDraft } from '../useDraft'
+import { keepDraft, useDraft } from '../useDraft'
 import { isValidVatSettings, showsVatSettings, statusTouchQuestion, vatSettingsBody, vatSettingsFormOf, VAT_STATUS_HINT, VAT_STATUS_OPTIONS, VAT_SETTINGS_KEYS } from '../vatSettingsForm'
 import { problemsText } from '../formProblems'
 import { useConfirm, useToast } from './feedback'
@@ -66,7 +66,7 @@ export default function VatSettingsCard({ settings, reload, jump }: { settings: 
           } catch (e) {
             const question = e instanceof ApiError && e.status === 409 ? statusTouchQuestion(e.message, e.data) : null
             if (question === null) throw e
-            if (!(await confirm(question))) throw new Error('Nicht gespeichert. Ihre Eingabe steht weiter da.')
+            if (!(await confirm(question))) return keepDraft
             await put({ confirmVatStatus: true })
           }
           await reload()

@@ -125,7 +125,7 @@ test('Heizöl (Heizung PR 8): Lieferdatum, Menge und Einheit statt Rechnungszeit
   expect(screen.getByText(/mit Lieferdatum und Menge/)).toBeTruthy()
   // Durchsicht von #237, M5: Der Betrag kommt aus der verknüpften Position, und die Karte sagt es.
   expect(screen.getByText(/Den Betrag nimmt Mietfuchs aus der verknüpften Kostenposition; ohne Verknüpfung geht die Bestandsrechnung nicht auf\./)).toBeTruthy()
-  fireEvent.click(screen.getByText('Ändern'))
+  fireEvent.click(screen.getByText('✎ Bearbeiten'))
   expect(screen.queryByLabelText('Rechnungszeitraum von')).toBeNull()
   // M4: Ein leeres Rechnungsdatum ist das Lieferdatum, und das Feld sagt es.
   expect(screen.getByLabelText('Rechnungsdatum (leer: Lieferdatum)')).toBeTruthy()
@@ -194,12 +194,12 @@ test('Contracting mit Wärmepumpe und Gasspitzenkessel: die Lieferung hat die CO
 // Heizung PR 18 (#215, Prüfung M11): Netzentgelte bei Gas, Biobrennstoff auch beim Vorrat, dort nur 0.
 test('Heizung nach § 43: Gas mit Netzentgelten und Biobrennstoff; ohne Merkmal keine Felder', () => {
   render(<FuelCard plant={{ id: 'hp', method: 'manual', energy: 'gas', gmodg43InstalledOn: '2027-03-01' }} view={view} deliveries={[gas]} onSaved={() => {}} />)
-  fireEvent.click(screen.getAllByText('Ändern')[0] ?? assert.fail())
+  fireEvent.click(screen.getAllByText('✎ Bearbeiten')[0] ?? assert.fail())
   expect(screen.getByLabelText(/Netzentgelte laut Rechnung/)).toBeTruthy()
   expect(screen.getByLabelText(/Biobrennstoff, Preisbestandteil nach § 3 Abs\. 1 Nr\. 6/)).toBeTruthy()
   cleanup()
   render(<FuelCard plant={{ id: 'hp', method: 'manual', energy: 'gas', gmodg43InstalledOn: null }} view={view} deliveries={[gas]} onSaved={() => {}} />)
-  fireEvent.click(screen.getAllByText('Ändern')[0] ?? assert.fail())
+  fireEvent.click(screen.getAllByText('✎ Bearbeiten')[0] ?? assert.fail())
   expect(screen.queryByLabelText(/Netzentgelte laut Rechnung/)).toBeNull()
   expect(screen.queryByLabelText(/Biobrennstoff/)).toBeNull()
 })
@@ -254,7 +254,7 @@ const choose = (file = new File(['x'], 'gas.jpg', { type: 'image/jpeg' })) =>
 
 test('Neue Auswahlfelder zeigen den gespeicherten Wert: Einheit der Menge und Bezug der kWh bei Gas (Prüfung M4)', () => {
   render(<FuelCard plant={{ id: 'hp', method: 'manual', energy: 'gas' }} view={view} deliveries={[{ ...gas, quantity: 2890, quantityUnit: 'm3', gasBasis: 'hs' }]} onSaved={() => {}} />)
-  fireEvent.click(screen.getByText('Ändern'))
+  fireEvent.click(screen.getByText('✎ Bearbeiten'))
   expect(auswahl('Einheit der Menge laut Rechnung').value).toBe('m3')
   expect(auswahl('Kilowattstunden der Rechnung berechnet nach').value).toBe('hs')
   expect((screen.getByLabelText('Emissionsfaktor laut Rechnung (kg CO₂ je kWh)') as HTMLInputElement).value).toBe('')
@@ -293,7 +293,7 @@ test('Rechnung mit KI auslesen bei freien Schlüsseln: der Betrag steht als Satz
   expect(screen.getByText(/ohne Umsatzsteuer/)).toBeTruthy()
   expect(screen.queryByLabelText('Rechnungsbetrag')).toBeNull()
   // Eine Teilmenge lässt sich entfernen; danach fehlt sie im Rumpf.
-  fireEvent.click(screen.getAllByText('Teilmenge entfernen')[1] ?? assert.fail())
+  fireEvent.click(screen.getAllByRole('button', { name: 'Teilmenge entfernen' })[1] ?? assert.fail())
   fireEvent.click(screen.getByText('Anlegen'))
   await waitFor(() => expect(sent.find((x) => x.method === 'POST')?.body.parts).toEqual([
     { from: '2025-03-15', to: '2025-12-31', energyKwh: 22410, amountCents: 288577, fixedCents: 16565, emissionsKg: 4065, co2CostCents: 26605 },
@@ -410,7 +410,7 @@ test('7a: eine mit der KI gelesene Rechnung ist schon beim Öffnen ein offenes F
   withExtraction(extraction)
   render(<OpenFormScope><FuelCard plant={{ id: 'hp', method: 'manual', energy: 'gas' }} view={view} deliveries={[]} onSaved={() => {}} /></OpenFormScope>)
   choose()
-  await screen.findByRole('dialog', { name: 'Neue Lieferung' })
+  await screen.findByRole('dialog', { name: 'Lieferung anlegen' })
   expect(hasOpenForm()).toBe(true)
 })
 
@@ -420,7 +420,7 @@ test('7a: eine mit der KI gelesene Rechnung ist schon beim Öffnen ein offenes F
 /** Öffnet das Formular einer neuen Lieferung bzw. das der Lieferung `label`; gibt den Bereich des Formulars zurück. */
 const openDelivery = async (label?: string): Promise<HTMLElement> => {
   if (label === undefined) fireEvent.click(screen.getByRole('button', { name: NEW_DELIVERY }))
-  else fireEvent.click(screen.getByRole('button', { name: `Lieferung „${label}“ ändern` }))
+  else fireEvent.click(screen.getByRole('button', { name: `✎ Bearbeiten: Lieferung ${label}` }))
   return deliveryForm()
 }
 const NEW_DELIVERY = '+ Lieferung anlegen'
@@ -519,12 +519,12 @@ test('S2: Esc in einer mit der KI vorbelegten Lieferung fragt „Änderungen ver
   withExtraction(extraction)
   render(<UIProvider><FuelCard plant={{ id: 'hp', method: 'manual', energy: 'gas' }} view={view} deliveries={[]} onSaved={() => {}} /></UIProvider>)
   choose()
-  const box = await screen.findByRole('dialog', { name: 'Neue Lieferung' })
+  const box = await screen.findByRole('dialog', { name: 'Lieferung anlegen' })
   fireEvent.keyDown(box, { key: 'Escape' })
   const ask = await screen.findByRole('alertdialog', { name: 'Änderungen verwerfen?' })
   fireEvent.click(within(ask).getByRole('button', { name: 'Abbrechen' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(screen.getByRole('dialog', { name: 'Neue Lieferung' })).toBeTruthy()
+  expect(screen.getByRole('dialog', { name: 'Lieferung anlegen' })).toBeTruthy()
 })
 
 // ---------- Fehler mit Ausweg (#487) ----------
@@ -558,7 +558,7 @@ test('Fehler mit Ausweg: die Rechnung bleibt gespeichert, „Erneut versuchen“
   expect(uploads).toHaveLength(1)
   expect([fields[1]?.file, fields[1]?.existingFile, fields[1]?.propertyId]).toEqual(['', 'srv-gas.jpg', 'objekt-1'])
   fireEvent.click(await screen.findByRole('button', { name: 'Von Hand erfassen' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Neue Lieferung' })
+  const dialog = await screen.findByRole('dialog', { name: 'Lieferung anlegen' })
   await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
 })
 
@@ -577,7 +577,7 @@ test('Fehler mit Ausweg: nach „Von Hand erfassen“ und Schließen ohne Speich
   render(<UIProvider><FuelCard plant={{ id: 'hp', method: 'manual', energy: 'gas' }} view={view} deliveries={[]} onSaved={() => {}} /></UIProvider>)
   choose()
   fireEvent.click(await screen.findByRole('button', { name: 'Von Hand erfassen' }))
-  const dialog = await screen.findByRole('dialog', { name: 'Neue Lieferung' })
+  const dialog = await screen.findByRole('dialog', { name: 'Lieferung anlegen' })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(screen.getByText('Gespeichert, nicht ausgewertet')).toBeTruthy()
@@ -658,13 +658,19 @@ test('#690: scheitert das Speichern des Belegs, sagt ein Satz, dass nichts gespe
 // #757 Punkt 2: Rückfrage und Server sagen dasselbe. Der Server lehnt das Entfernen ab, solange eine Position an der
 // Lieferung hängt (Fremdschlüssel RESTRICT, db/fuel.ts); die Karte fragt deshalb nicht erst „bleiben stehen“, sondern
 // nennt gleich, was zu tun ist, und schickt nichts.
-test('Lieferung mit verknüpfter Position: kein „Entfernen?“, sondern der Grund, einmal, und nichts wird geschickt (#757)', async () => {
+// Gelöscht wird im Fenster „Lieferung bearbeiten“ (Rückmeldung zu #991); mit verknüpfter Position ist der Knopf dort
+// gesperrt und nennt den Grund.
+const openDelete = async () => {
+  expect(screen.queryByRole('button', { name: /^Löschen …/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /^✎ Bearbeiten: Lieferung/ }))
+  return within(await screen.findByRole('dialog', { name: /^Lieferung bearbeiten/ })).getByRole('button', { name: 'Löschen …' }) as HTMLButtonElement
+}
+
+test('Lieferung mit verknüpfter Position: „Löschen …“ gesperrt mit dem Grund, und nichts wird geschickt (#757)', async () => {
   render(<UIProvider><FuelCard plant={{ id: 'hp', method: 'manual' }} view={view} deliveries={[gas]} onSaved={() => {}} /></UIProvider>)
-  fireEvent.click(screen.getByRole('button', { name: 'Entfernen …' }))
-  const alert = await screen.findByRole('alert')
-  expect(alert.textContent).toMatch(/An der Lieferung „Gas 2025\/2026“ hängt noch 1 Kostenposition/)
-  expect(screen.queryByText(/ohne Abgrenzung/)).toBeNull()
-  expect(screen.queryByRole('alertdialog')).toBeNull()
+  const remove = await openDelete()
+  expect(remove.disabled).toBe(true)
+  expect(document.getElementById(remove.getAttribute('aria-describedby') ?? '')?.textContent).toMatch(/An der Lieferung „Gas 2025\/2026“ hängt noch 1 Kostenposition/)
   expect(screen.getAllByText(/hängt noch 1 Kostenposition/)).toHaveLength(1)
   expect(sent.filter((s) => s.method === 'DELETE')).toEqual([])
 })
@@ -673,10 +679,10 @@ test('Lehnt der Server das Entfernen ab, steht sein Satz genau einmal da (#757)'
   vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'Die Lieferung ist eingefroren.' }), { status: 409, headers: { 'content-type': 'application/json' } }))
   const ohne: HeatingPeriodView = { ...view, items: view.items.map((i) => ({ ...i, fuelDeliveryId: null })) }
   render(<UIProvider><FuelCard plant={{ id: 'hp', method: 'manual' }} view={ohne} deliveries={[gas]} onSaved={() => {}} /></UIProvider>)
-  fireEvent.click(screen.getByRole('button', { name: 'Entfernen …' }))
+  fireEvent.click(await openDelete())
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).not.toMatch(/ohne Abgrenzung/)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
   await screen.findByRole('alert')
   await waitFor(() => expect(screen.getAllByText(/Die Lieferung ist eingefroren/)).toHaveLength(1))
 })

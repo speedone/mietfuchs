@@ -23,7 +23,10 @@ const hasExtras = (f: EquipmentFormState): boolean =>
   f.label !== '' || f.manufacturer !== '' || f.model !== '' || f.condition !== '' || f.ownership !== '' || f.responsible !== ''
   || f.heatingPlantId !== '' || f.note !== '' || f.removedOn !== ''
 
-export default function EquipmentDrawer({ propertyId, propertyKind, units, tenancies, plants, eq, unitId: initialUnit = null, removeOn, onSaved, onClose, onStale }: {
+export default function EquipmentDrawer({ propertyId, propertyKind, units, tenancies, plants, eq, unitId: initialUnit = null, removeOn, onSaved, onClose, onStale, onDelete }: {
+  // „Löschen …“ im Fuß beim Bearbeiten (#991: gelöscht wird im Fenster, nicht im Menü). Fragt selbst, ergibt false bei
+  // „Abbrechen“ und wirft bei einer Ablehnung; die steht dann in der Sammelmeldung.
+  onDelete?: () => Promise<boolean>
   propertyId: string | null
   propertyKind: PropertyKind | null
   units: readonly Unit[]
@@ -93,9 +96,10 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
   const tenant = form.ownership === 'tenant'
 
   return (
-    <Drawer open title={eq ? `${eq.label} bearbeiten` : 'Gerät anlegen'} width={540} onClose={onClose}
+    <Drawer open title={eq ? `${eq.label} ${removeOn ? 'ausbauen' : 'bearbeiten'}` : 'Gerät anlegen'} width={540} onClose={onClose}
       value={{ form, unitId }} changedFrom={removeOn ? { value: { form: start, unitId } } : undefined}
       busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}
+      remove={eq && !removeOn && onDelete ? { onRemove: () => void onDelete().catch((e: unknown) => errors.show(errorText(e))) } : undefined}
       actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{eq ? 'Speichern' : 'Anlegen'}</button>}>
       <div className="field-group">
         <Field label="Wo">

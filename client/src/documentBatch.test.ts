@@ -103,9 +103,9 @@ describe('Mehrere Dateien', () => {
   })
 
   test('das Ergebnis in einem Satz, jeder Fehler mit seiner Datei', () => {
-    expect(batchOutcomeText(3, [])).toBe('3 Dokumente abgelegt.')
-    expect(batchOutcomeText(1, [])).toBe('Dokument abgelegt.')
+    expect(batchOutcomeText(3, [])).toBe('3 Dokumente angelegt.')
+    expect(batchOutcomeText(1, [])).toBe('Dokument angelegt.')
     expect(batchOutcomeText(2, [{ name: 'c.pdf', error: 'Die Datei ist größer als 25 MB.' }]))
-      .toBe('2 von 3 Dateien abgelegt. Nicht abgelegt: „c.pdf“ (Die Datei ist größer als 25 MB.) Diese Dateien bleiben ausgewählt; Sie können es erneut versuchen.')
+      .toBe('2 von 3 Dateien angelegt. Nicht angelegt: „c.pdf“ (Die Datei ist größer als 25 MB.) Diese Dateien bleiben ausgewählt; Sie können es erneut versuchen.')
   })
 })

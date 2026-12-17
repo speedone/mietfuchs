@@ -413,8 +413,8 @@ describe('Wer hat den Liefervertrag für den Brennstoff? (Heizung PR 19)', () =>
   test('Abdeckung V27: beim Ändern einer zentralen Anlage mit Gas, Öl, Flüssiggas oder Kohle sagt die Karte, dass bei Brennstoff des Mieters keine Anlage hierher gehört', () => {
     for (const energy of ['gas', 'oil', 'lpg', 'coal'] as const) {
       expect(editFuelContractNote(ausgefuellt({ energy }), 'hp1')).toBe(
-        'Hat ein Mieter den Liefervertrag für den Brennstoff dieser Heizung, legen Sie dafür keine Heizanlage an: Klicken Sie unter der Anlage auf ' +
-          '„Entfernen …“ (die Heizpositionen bleiben, nur ohne Anlage), dann auf „Heizung einrichten“, und wählen Sie bei „Wer hat den Liefervertrag für den Brennstoff?“ ' +
+        'Hat ein Mieter den Liefervertrag für den Brennstoff dieser Heizung, legen Sie dafür keine Heizanlage an: Klicken Sie unten in diesem Fenster auf ' +
+          '„Löschen …“ (die Heizpositionen bleiben, nur ohne Anlage), dann auf „Heizung einrichten“, und wählen Sie bei „Wer hat den Liefervertrag für den Brennstoff?“ ' +
           '„Der Mieter, der alle angeschlossenen Wohnungen gemietet hat“.',
       )
     }

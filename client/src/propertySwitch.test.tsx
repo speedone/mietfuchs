@@ -75,7 +75,7 @@ const switchTo = (id: string) => fireEvent.change(screen.getByLabelText('Objekt 
 async function openPaymentInA() {
   render(<App />)
   fireEvent.click(await screen.findByRole('button', { name: /Mietkonto/ }))
-  const add = await screen.findByRole('button', { name: /Zahlung anlegen/ })
+  const add = await screen.findByRole('button', { name: '+ Zahlung anlegen' })
   await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(add)
   fireEvent.change(screen.getByLabelText(/^Betrag/), { target: { value: '11,11' } })
@@ -88,8 +88,8 @@ test('Zahlung: nach dem Wechsel ist der Dialog zu, und nichts wird ins vorige Ob
   // Rückfrage, weil ein Dialog offen ist
   fireEvent.click(await screen.findByRole('button', { name: /Objekt wechseln/ }))
   await waitFor(() => expect((screen.getByLabelText('Objekt wählen') as HTMLSelectElement).value).toBe('objekt-2'))
-  // Der Dialog ist geschlossen: Es gibt kein „Speichern“ mehr, mit dem die Zahlung an Müller in A ginge.
-  await waitFor(() => expect(screen.queryByRole('button', { name: /^Speichern$/ })).toBeNull())
+  // Der Dialog ist geschlossen: Es gibt kein „Anlegen“ mehr, mit dem die Zahlung an Müller in A ginge.
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^Anlegen$/ })).toBeNull())
   expect(sent).toEqual([])
 })
 
@@ -102,7 +102,7 @@ test('Zahlung: wer die Rückfrage ablehnt, bleibt im Objekt des Dialogs', async 
   expect((screen.getByLabelText('Objekt wählen') as HTMLSelectElement).value).toBe('objekt-1')
   // Der Dialog steht noch, mit der Eingabe, und speichert in A, wo er geöffnet wurde.
   expect((screen.getByLabelText(/^Betrag/) as HTMLInputElement).value).toBe('11,11')
-  fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ }))
+  fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/ }))
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(sent[0].body).toMatchObject({ tenancyId: 't-a', amountCents: 1111 })
 })
@@ -124,7 +124,7 @@ test('Wohnung: in B angefangen, nach dem Wechsel zu A wird sie nicht in A angele
 test('ohne offenen Dialog wechselt das Objekt ohne Rückfrage', async () => {
   render(<App />)
   fireEvent.click(await screen.findByRole('button', { name: /Mietkonto/ }))
-  await screen.findByRole('button', { name: /Zahlung anlegen/ })
+  await screen.findByRole('button', { name: '+ Zahlung anlegen' })
   switchTo('objekt-2')
   await waitFor(() => expect((screen.getByLabelText('Objekt wählen') as HTMLSelectElement).value).toBe('objekt-2'))
   expect(screen.queryByRole('button', { name: /Objekt wechseln/ })).toBeNull()
@@ -140,7 +140,7 @@ test('Ablesung: ein angefangener Zählerstand zählt als offenes Formular', asyn
   fireEvent.change(screen.getByLabelText(/^Zählerstand/), { target: { value: '123' } })
   switchTo('objekt-2')
   fireEvent.click(await screen.findByRole('button', { name: /Objekt wechseln/ }))
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: /Neue Ablesung/ })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: /Ablesung anlegen/ })).toBeNull())
   expect(sent).toEqual([])
 })
 
@@ -158,7 +158,7 @@ test('Objektkarte: eine ungespeicherte Änderung im Seitenfenster zählt als off
   sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'objekt')
   render(<App />)
   fireEvent.click(await screen.findByRole('button', { name: /Stammdaten/ }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten (Objekt)' }))
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten (Objekt)' }))
   fireEvent.click(await screen.findByLabelText(/Für dieses Objekt abweichend/))
   fireEvent.change(screen.getByLabelText(/^IBAN/), { target: { value: 'DE02120300000000202051' } })
   switchTo('objekt-2')
@@ -220,7 +220,7 @@ test('Objektwechsel: solange der Bestand des neuen Objekts lädt, ist die Seite 
   let release = () => {}
   render(<App />)
   fireEvent.click(await screen.findByRole('button', { name: /Mietkonto/ }))
-  await screen.findByRole('button', { name: /Zahlung anlegen/ })
+  await screen.findByRole('button', { name: '+ Zahlung anlegen' })
   unitsGate['objekt-2'] = new Promise<void>((resolve) => { release = resolve })
   switchTo('objekt-2')
   await waitFor(() => expect((screen.getByLabelText('Objekt wählen') as HTMLSelectElement).value).toBe('objekt-2'))

@@ -355,9 +355,9 @@ const fieldExceptionFor = (pageId, name, view) => fieldExceptions.find((ex) => e
 // Kosten 2, Zähler 2, Mietkonto 1, Heizkosten 1); weniger heißt, ein Knopf ist umbenannt oder ein Fenster öffnet nicht.
 const MIN_DRAWERS = 17
 
-// Seitenfenster einer Seite zum Messen: jedes „+ … anlegen“ und je Art das erste ✎ („… bearbeiten“), dazu die
+// Seitenfenster einer Seite zum Messen: jedes „+ … anlegen“ und je Art das erste „✎ Bearbeiten“ (Name „… bearbeiten“ oder „✎ Bearbeiten: …“), dazu die
 // Knöpfe, die ein Fenster zum Ändern öffnen. Geschlossen wird mit Esc (ohne Eingabe fragt es nicht).
-const DRAWER_OPENERS = /^(\+ .+ anlegen|Abrechnungszeitraum ändern|Ändern|Mieterwechsel|Eigene Heizkostenabrechnung einrichten|Heizung erneuert \(Kessel getauscht\)|.+ bearbeiten|🖨 Drucken \/ PDF)$/
+const DRAWER_OPENERS = /^(\+ .+ anlegen|Abrechnungszeitraum ändern|Ändern|✎ Bearbeiten(: .+)?|Mieterwechsel|Eigene Heizkostenabrechnung einrichten(: .+)?|Heizung erneuert \(Kessel getauscht\)(: .+)?|.+ bearbeiten|🖨 Drucken \/ PDF)$/
 // „🖨 Drucken / PDF“ öffnet nur auf der Seite Abrechnung ein Seitenfenster („Drucken“); auf der Seite Steuer druckt er sofort.
 const PRINT_OPENER = '🖨 Drucken / PDF'
 
@@ -607,14 +607,24 @@ async function checkCombination(browser, base, combo, AxeBuilder, navLabels, pas
         const tabId = `${base}:${tab.key}`
         // Der offene Reiter ist mit der Seite gemessen; nur allein verlangt (`--pages einstellungen:briefe`) misst er
         // hier unter seiner Kennung, sonst zählte der Lauf ihn als geprüft, ohne ihn zu messen
-        if (tab.selected && wanted(base, pass?.id ?? null)) continue
+        const tabPageId = pass ? `${tabId}@${pass.id}` : tabId
+        if (tab.selected && wanted(base, pass?.id ?? null)) {
+          // Erwartungen eines Objekts an einen Reiter stehen unter „<seite>:<reiter>“ (#991)
+          for (const text of await unmetExpectations(page, pass?.expect[tabId] ?? [])) add(tabPageId, 'Erwartung', text)
+          continue
+        }
         if (!wanted(base, pass?.id ?? null) && !wanted(tabId, pass?.id ?? null)) continue
         if (!tab.selected) {
           await page.locator(`main [role="tab"][id$="-tab-${tab.key}"]`).click()
           await settle(page)
         }
         await page.evaluate(() => /** @type {any} */ (globalThis).scrollTo(0, 0))
-        await measure(pass ? `${tabId}@${pass.id}` : tabId)
+        await measure(tabPageId)
+        for (const text of await unmetExpectations(page, pass?.expect[tabId] ?? [])) add(tabPageId, 'Erwartung', text)
+      }
+      // Eine Erwartung an einen Reiter, den die Seite nicht hat, prüfte sonst still nichts
+      for (const key of Object.keys(pass?.expect ?? {})) {
+        if (key.startsWith(`${base}:`) && !tabs.some((t) => `${base}:${t.key}` === key)) add(id, 'Erwartung', `Erwartung an „${key}“, aber die Seite hat diesen Reiter nicht.`)
       }
       if (before && tabs.length > 1) {
         await page.locator(`main [role="tab"][id$="-tab-${before.key}"]`).click()
@@ -647,7 +657,8 @@ async function checkCombination(browser, base, combo, AxeBuilder, navLabels, pas
       await go(page, view, 'Hilfe & Begriffe')
       await page.getByRole('button', { name: /^Garage oder Stellplatz/ }).first().click()
       await page.getByRole('heading', { name: /^Garage oder Stellplatz/, level: 1 }).waitFor({ timeout: 5000 })
-      await page.getByRole('button', { name: 'Zu Kosten →' }).first().click()
+      // Seit #991 nennt der Knopf auch den Reiter („Zu Kosten · Positionen →“, `guideStepLabel`)
+      await page.getByRole('button', { name: 'Zu Kosten · Positionen →' }).first().click()
       const bar = page.getByRole('region', { name: 'Laufende Anleitung' })
       await bar.waitFor({ timeout: 5000 })
       await settle(page)
@@ -891,7 +902,7 @@ const focusedText = (page) => page.evaluate(() => {
   return { tag: el?.tagName?.toLowerCase() ?? '', text: (el?.textContent ?? '').trim(), label: el?.getAttribute?.('aria-label') ?? '', value: el?.value ?? '' }
 })
 
-// Das Seitenfenster „Neue Wohnung“: Eingabe, Esc fragt mit dem Fokus auf „Abbrechen“, Enter lässt das
+// Das Seitenfenster „Wohnung anlegen“: Eingabe, Esc fragt mit dem Fokus auf „Abbrechen“, Enter lässt das
 // Fenster offen, Esc und „Verwerfen“ schließen es, der Fokus geht an den Auslöser zurück.
 async function probeDrawer(page, view, snap) {
   await go(page, view, 'Stammdaten')
@@ -899,7 +910,7 @@ async function probeDrawer(page, view, snap) {
   await page.getByRole('tab', { name: /^Wohnungen/ }).click()
   const opener = page.getByRole('button', { name: '+ Wohnung anlegen' })
   await opener.click()
-  const drawer = page.getByRole('dialog', { name: 'Neue Wohnung' })
+  const drawer = page.getByRole('dialog', { name: 'Wohnung anlegen' })
   await drawer.waitFor({ state: 'visible' })
   await page.waitForTimeout(120)
   const inField = await drawer.evaluate((d) => d.contains((/** @type {any} */ (globalThis)).document.activeElement) && /^(INPUT|SELECT|TEXTAREA)$/.test((/** @type {any} */ (globalThis)).document.activeElement.tagName))
@@ -931,13 +942,13 @@ async function discardDrawer(page, drawer) {
   await drawer.waitFor({ state: 'hidden', timeout: 3000 })
 }
 
-// Das Monatsfeld der Staffel im Seitenfenster „Neues Mietverhältnis“: „3.2025“ getippt wird beim Verlassen
+// Das Monatsfeld der Staffel im Seitenfenster „Mietverhältnis anlegen“: „3.2025“ getippt wird beim Verlassen
 // „März 2025“; das Raster öffnet mit dem Fokus auf März, → und Enter wählen April, Esc schließt nur das Raster.
 async function probeMonth(page, view, snap) {
   await go(page, view, 'Stammdaten')
   await page.getByRole('tab', { name: /^Mietverhältnisse/ }).click()
   await page.getByRole('button', { name: '+ Mietverhältnis anlegen' }).click()
-  const drawer = page.getByRole('dialog', { name: 'Neues Mietverhältnis' })
+  const drawer = page.getByRole('dialog', { name: 'Mietverhältnis anlegen' })
   await drawer.waitFor({ state: 'visible' })
   const field = drawer.locator('.month-field').first()
   const input = field.locator('input')
@@ -1028,7 +1039,7 @@ async function probeTerm(page, view, snap) {
 }
 
 // Eine Fehlermeldung nach dem Speichern liegt im sichtbaren Bereich, nicht unter Kopf oder unterer Leiste,
-// und hat den Fokus: im Seitenfenster „Neue Ablesung“ (#346 Schritt 7) „Anlegen“ ohne Angaben; die Sammelmeldung steht
+// und hat den Fokus: im Seitenfenster „Ablesung anlegen“ (#346 Schritt 7) „Anlegen“ ohne Angaben; die Sammelmeldung steht
 // im Fuß des Fensters über den Knöpfen.
 async function probeError(page, view, snap) {
   await go(page, view, 'Zähler')
@@ -1038,8 +1049,8 @@ async function probeError(page, view, snap) {
   await opener.waitFor({ state: 'visible', timeout: 5000 }).catch(() => fail('Fehler nach Speichern: Auf der Seite Zähler steht kein Knopf „+ Ablesung anlegen“.'))
   await opener.scrollIntoViewIfNeeded()
   await opener.click()
-  const dialog = page.getByRole('dialog', { name: 'Neue Ablesung' })
-  await dialog.waitFor({ state: 'visible', timeout: 5000 }).catch(() => fail('Fehler nach Speichern: Das Fenster „Neue Ablesung“ öffnet nicht.'))
+  const dialog = page.getByRole('dialog', { name: 'Ablesung anlegen' })
+  await dialog.waitFor({ state: 'visible', timeout: 5000 }).catch(() => fail('Fehler nach Speichern: Das Fenster „Ablesung anlegen“ öffnet nicht.'))
   await dialog.getByRole('button', { name: 'Anlegen' }).click()
   const summary = dialog.locator('[data-error-summary]').first()
   await summary.waitFor({ state: 'visible', timeout: 3000 }).catch(() => fail('Fehler nach Speichern: Es erscheint keine Sammelmeldung.'))
@@ -1087,12 +1098,12 @@ async function probeMobileNav(page, view, snap) {
   const title = (await page.locator('.mobile-head > div > div').first().innerText()).trim()
   if (title !== 'Kosten') fail(`Handy: Nach „Kosten“ im Menüblatt steht im Kopf „${title}“.`)
   const bar = page.locator('nav.bottom-bar')
-  await bar.getByRole('button', { name: 'Zähler' }).click()
+  await bar.getByRole('button', { name: 'Mietkonto' }).click()
   await settle(page)
   const current = await bar.locator('[aria-current="page"]').innerText().catch(() => '')
-  if (!current.includes('Zähler')) fail(`Handy: Nach „Zähler“ in der unteren Leiste ist dort „${current.trim() || 'nichts'}“ markiert.`)
+  if (!current.includes('Mietkonto')) fail(`Handy: Nach „Mietkonto“ in der unteren Leiste ist dort „${current.trim() || 'nichts'}“ markiert.`)
   const head = (await page.locator('.mobile-head > div > div').first().innerText()).trim()
-  if (head !== 'Zähler') fail(`Handy: Nach „Zähler“ in der unteren Leiste steht im Kopf „${head}“.`)
+  if (head !== 'Mietkonto') fail(`Handy: Nach „Mietkonto“ in der unteren Leiste steht im Kopf „${head}“.`)
 }
 
 // ---------- Bericht ----------

@@ -251,7 +251,7 @@ Mietfuchs läuft vollständig auf deinem Rechner: keine Cloud, kein Konto, kein 
 geht nur die Update-Prüfung, wenn du sie erlaubst, und ein KI-Dienst, wenn du einen einrichtest.
 Alles liegt in einem Datenordner (Datenbank `mietfuchs.sqlite`, Belege, Unterlagen in `dokumente/`, Briefpapier), im Programm
 für Windows in `%USERPROFILE%\Mietfuchs`, auf dem Mac in `~/Library/Application Support/Mietfuchs`;
-die übrigen Orte und das Wiederherstellen stehen unter [Daten & Backup](docs/daten-backup.md), die
+die übrigen Orte und das Einspielen stehen unter [Daten & Backup](docs/daten-backup.md), die
 Datenschutzerklärung in [docs/datenschutz.md](docs/datenschutz.md). **Backup = diesen Ordner
 kopieren**, oder in den Einstellungen auf *Backup herunterladen (ZIP)* klicken.
 

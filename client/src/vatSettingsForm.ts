@@ -60,7 +60,7 @@ export function vatSettingsBody(f: VatSettingsForm, saved: VatSettingsSource | n
 // Die Antwort des Servers auf einen Wechsel, der Mietverhältnisse mit Umsatzsteuer berührt (409 mit `vatStatusTouches`).
 export function statusTouchQuestion(message: string, data: Record<string, unknown>): { title: string; message: string; confirmLabel: string } | null {
   if (!Array.isArray(data.vatStatusTouches) || data.vatStatusTouches.length === 0) return null
-  return { title: 'Status zur Umsatzsteuer ändern?', message, confirmLabel: 'Ändern' }
+  return { title: 'Status zur Umsatzsteuer ändern?', message, confirmLabel: 'Speichern' }
 }
 
 // ---------- Am Objekt ----------

@@ -57,8 +57,8 @@ const valueOf = (label: RegExp): string => {
 test('Bearbeiten: jedes Auswahlfeld zeigt den gespeicherten Wert', async () => {
   plants = [{ ...PLANT, method: 'service' }]
   renderCard()
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Ändern' })).toBeTruthy())
-  fireEvent.click(screen.getByRole('button', { name: 'Ändern' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: /^✎ Bearbeiten/ })).toBeTruthy())
+  fireEvent.click(screen.getByRole('button', { name: /^✎ Bearbeiten/ }))
   expect(valueOf(/Womit wird geheizt/)).toBe('districtHeating')
   expect(valueOf(/Wer erstellt Ihre Heizkostenabrechnung/)).toBe('service')
   expect(valueOf(/aus der Ferne ablesbar/)).toBe('partial')
@@ -87,9 +87,9 @@ test('Einrichten: Fragen ohne Vorauswahl, und das Anlegen nimmt die Positionen d
 test('Laienprobe B8, B9: „Niemand“ fragt nicht nach Fernablesung; Hilfesätze zu Energie, Abrechnung und Wohnungen', async () => {
   plants = [PLANT]
   renderCard()
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Ändern' })).toBeTruthy())
+  await waitFor(() => expect(screen.getByRole('button', { name: /^✎ Bearbeiten/ })).toBeTruthy())
   expect(screen.queryByText(/Aus der Ferne ablesbar/)).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Ändern' }))
+  fireEvent.click(screen.getByRole('button', { name: /^✎ Bearbeiten/ }))
   expect(valueOf(/Wer erstellt Ihre Heizkostenabrechnung/)).toBe('manual')
   expect(screen.queryByLabelText(/aus der Ferne ablesbar/)).toBeNull()
   expect(screen.queryByLabelText(/nach dem 01\.12\.2021 eingebaut/)).toBeNull()
@@ -147,8 +147,8 @@ test('Etagenheizung: „Ich habe den Vertrag“ fragt nach der Energie und legt 
 test('Heizung erneuert (Kessel getauscht): Tag, Energie und Namen gehen an die Route des Tauschs (Heizung PR 9)', async () => {
   plants = [{ ...PLANT, energy: 'oil' }]
   renderCard()
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Heizung erneuert (Kessel getauscht)' })).toBeTruthy())
-  fireEvent.click(screen.getByRole('button', { name: 'Heizung erneuert (Kessel getauscht)' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: /^Heizung erneuert \(Kessel getauscht\)/ })).toBeTruthy())
+  fireEvent.click(screen.getByRole('button', { name: /^Heizung erneuert \(Kessel getauscht\)/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
   await waitFor(() => expect(screen.getByText('Bitte wählen Sie den Tag, an dem die neue Heizung in Betrieb ging.')).toBeTruthy())
   fireEvent.change(screen.getByLabelText('Seit wann heizt die neue Heizung?'), { target: { value: '2025-07-01' } })
@@ -164,8 +164,8 @@ test('Heizung erneuert (Kessel getauscht): Tag, Energie und Namen gehen an die R
 test('Öl → Öl: „Verheizt der neue Kessel den Brennstoff im Tank weiter?“ ist mit Ja vorbelegt und geht mit (Nachprüfung von #238)', async () => {
   plants = [{ ...PLANT, energy: 'oil' }]
   renderCard()
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Heizung erneuert (Kessel getauscht)' })).toBeTruthy())
-  fireEvent.click(screen.getByRole('button', { name: 'Heizung erneuert (Kessel getauscht)' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: /^Heizung erneuert \(Kessel getauscht\)/ })).toBeTruthy())
+  fireEvent.click(screen.getByRole('button', { name: /^Heizung erneuert \(Kessel getauscht\)/ }))
   expect(screen.queryByLabelText(/Verheizt der neue Kessel/)).toBeNull()
   fireEvent.change(screen.getByLabelText('Seit wann heizt die neue Heizung?'), { target: { value: '2025-07-01' } })
   fireEvent.change(screen.getByLabelText('Womit heizt die neue Heizung?'), { target: { value: 'oil' } })
@@ -184,8 +184,8 @@ test('Gebäude: Zeigt die gespeicherte Angabe auf eine stillgelegte Anlage, zeig
     { ...PLANT, id: 'B', name: 'Haus OG', energy: 'gas', units: unitsOf('og'), buildingWith: 'A' },
   ]
   renderCard()
-  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Ändern' })).toHaveLength(3))
-  fireEvent.click(screen.getAllByRole('button', { name: 'Ändern' })[2] as HTMLElement)
+  await waitFor(() => expect(screen.getAllByRole('button', { name: /^✎ Bearbeiten/ })).toHaveLength(3))
+  fireEvent.click(screen.getAllByRole('button', { name: /^✎ Bearbeiten/ })[2] as HTMLElement)
   const select = screen.getByLabelText(/Steht diese Heizanlage im selben Gebäude/)
   if (!(select instanceof HTMLSelectElement)) throw new Error('kein Auswahlfeld')
   expect(select.value).toBe('A')
@@ -193,8 +193,8 @@ test('Gebäude: Zeigt die gespeicherte Angabe auf eine stillgelegte Anlage, zeig
   // Die erste Anlage wird nicht nach dem Gebäude gefragt (I-C).
   cleanup()
   renderCard()
-  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Ändern' })).toHaveLength(3))
-  fireEvent.click(screen.getAllByRole('button', { name: 'Ändern' })[1] as HTMLElement)
+  await waitFor(() => expect(screen.getAllByRole('button', { name: /^✎ Bearbeiten/ })).toHaveLength(3))
+  fireEvent.click(screen.getAllByRole('button', { name: /^✎ Bearbeiten/ })[1] as HTMLElement)
   expect(screen.queryByLabelText(/im selben Gebäude/)).toBeNull()
 })
 
@@ -204,8 +204,8 @@ test('Zurück von „Nein“ auf „Ja“: erst eine Rückfrage, dass der eigene
     { ...PLANT, id: 'neu', name: 'Neuer Kessel', energy: 'oil', method: 'manual', replacesPlantId: 'alt', takesOverStock: false },
   ]
   render(<UIProvider><PropertyProvider><HeatingCard units={UNITS} /></PropertyProvider></UIProvider>)
-  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Ändern' })).toHaveLength(2))
-  fireEvent.click(screen.getAllByRole('button', { name: 'Ändern' })[1] as HTMLElement)
+  await waitFor(() => expect(screen.getAllByRole('button', { name: /^✎ Bearbeiten/ })).toHaveLength(2))
+  fireEvent.click(screen.getAllByRole('button', { name: /^✎ Bearbeiten/ })[1] as HTMLElement)
   expect(valueOf(/Verheizt der neue Kessel/)).toBe('no')
   fireEvent.change(screen.getByLabelText(/Verheizt der neue Kessel/), { target: { value: 'yes' } })
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
@@ -215,7 +215,7 @@ test('Zurück von „Nein“ auf „Ja“: erst eine Rückfrage, dass der eigene
   await waitFor(() => expect(screen.queryByRole('alertdialog', { name: 'Brennstoff doch weiter verheizen?' })).toBeNull())
   expect(sent).toHaveLength(0)
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Umstellen' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Weiter verheizen' }))
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(sent[0]?.body).toMatchObject({ takesOverStock: true })
 })
@@ -223,8 +223,8 @@ test('Zurück von „Nein“ auf „Ja“: erst eine Rückfrage, dass der eigene
 test('Wärmepumpe erst nach dem Stichtag eingebaut: Auswahl und Einbaudatum zeigen den gespeicherten Wert (Heizung PR 10)', async () => {
   plants = [{ ...PLANT, energy: 'heatPump', method: 'service', heatPumpInstalledOn: '2025-03-01' }]
   renderCard()
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Ändern' })).toBeTruthy())
-  fireEvent.click(screen.getByRole('button', { name: 'Ändern' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: /^✎ Bearbeiten/ })).toBeTruthy())
+  fireEvent.click(screen.getByRole('button', { name: /^✎ Bearbeiten/ }))
   expect(valueOf(/Wurde der Verbrauch der Wärmepumpe am 01\.10\.2024 schon erfasst/)).toBe('newer')
   expect((screen.getByLabelText(/Einbaudatum der Wärmepumpe/) as HTMLInputElement).value).toBe('2025-03-01')
 })
@@ -257,21 +257,21 @@ test('„Ich selbst“ und „Später“: Karte und Mitteilung sagen, dass bis z
   await waitFor(() => expect(screen.getByRole('button', { name: 'Speichern' })).toBeTruthy())
   expect(screen.queryByText(/Abrechnung: Niemand/)).toBeNull()
   expect(screen.getByText('Abrechnung: nach den Umlageschlüsseln der Kostenpositionen, ohne eigene Heizkostenabrechnung')).toBeTruthy()
-  const until = /Die Abrechnung wechselt erst, wenn Sie das Fenster „Heizkosten selbst abrechnen“ speichern; bis dahin verteilt Mietfuchs die Heizkosten nach den Umlageschlüsseln der Kostenpositionen\./
+  const until = /Die Abrechnung wechselt erst, wenn Sie das Fenster „Eigene Heizkostenabrechnung einrichten“ speichern; bis dahin verteilt Mietfuchs die Heizkosten nach den Umlageschlüsseln der Kostenpositionen\./
   expect(screen.getAllByText(until).length).toBeGreaterThan(0)
   fireEvent.click(screen.getByRole('button', { name: 'Später' }))
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Speichern' })).toBeNull())
   // Die Mitteilung nach „Später“ sagt es noch einmal, und die Karte bietet die Einrichtung an.
   await waitFor(() => expect(screen.getAllByText(until).length).toBeGreaterThan(0))
-  expect(screen.getByRole('button', { name: 'Eigene Heizkostenabrechnung einrichten' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: /^Eigene Heizkostenabrechnung einrichten/ })).toBeTruthy()
 })
 
 // Heizung PR 16: Der angezeigte Wert der Auswahl „Wer versorgte vorher?“ ist der gespeicherte, und das Häkchen steht.
 test('Wärmelieferung: die Auswahl „Wer versorgte vorher?“ zeigt den gespeicherten Wert', async () => {
   plants = [{ ...PLANT, energy: 'gas', contracting: true, heatDeliverySince: '2025-10-01', previousSupply: 'tenant' }]
   renderCard()
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Ändern' })).toBeTruthy())
-  fireEvent.click(screen.getByRole('button', { name: 'Ändern' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: /^✎ Bearbeiten/ })).toBeTruthy())
+  fireEvent.click(screen.getByRole('button', { name: /^✎ Bearbeiten/ }))
   expect(valueOf(/Wer versorgte vorher/)).toBe('tenant')
   expect((screen.getByLabelText(/Ein Dritter betreibt die Heizung/) as HTMLInputElement).checked).toBe(true)
   expect((screen.getByLabelText(/Tag der Umstellung/) as HTMLInputElement).value).toBe('2025-10-01')
@@ -350,8 +350,8 @@ test('#322, Durchsicht M1: „Ändern“ bei eigener Abrechnung nach umbautem Ra
     return json(plants[0])
   })
   render(<UIProvider><PropertyProvider><HeatingCard units={[...UNITS, { id: 'garage', propertyId: 'objekt-1', name: 'Garage', areaM2: 0, participates: true }]} /></PropertyProvider></UIProvider>)
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Ändern' })).toBeTruthy())
-  fireEvent.click(screen.getByRole('button', { name: 'Ändern' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: /^✎ Bearbeiten/ })).toBeTruthy())
+  fireEvent.click(screen.getByRole('button', { name: /^✎ Bearbeiten/ }))
   expect((screen.getByLabelText(/Umbauter Raum EG in m³/) as HTMLInputElement).value).toBe('200')
   expect(screen.queryByLabelText(/Umbauter Raum Garage/)).toBeNull()
   fireEvent.change(screen.getByLabelText(/Umbauter Raum OG in m³/), { target: { value: '175' } })
@@ -400,7 +400,7 @@ function stubChange(blocked: string | null) {
 }
 async function changeToOwnHeating() {
   render(<PropertyProvider><UIProvider><HeatingCard units={UNITS} /></UIProvider></PropertyProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Ändern' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^✎ Bearbeiten/ }))
   fireEvent.change(screen.getByLabelText(/Womit wird geheizt/), { target: { value: 'perUnit' } })
   fireEvent.change(screen.getByLabelText(/Wer hat den Vertrag für die Heizung in der Wohnung/), { target: { value: 'tenant' } })
 }
@@ -423,7 +423,7 @@ test('#720: Ändern auf eigene Heizung je Wohnung: eine Rückfrage, dann wird di
     ['PUT', '/api/tenancies/tb?property=objekt-1', { heatingModel: 'selfSupply', selfSupplyKind: 'perUnit' }],
   ])
   // Die Karte zeigt die Anlage nicht mehr.
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'Ändern' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^✎ Bearbeiten/ })).toBeNull())
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
@@ -450,16 +450,23 @@ test('#720: Entfernen gesperrt: der Grund steht im Fenster, keine Rückfrage, ni
   expect(valueOf(/Womit wird geheizt/)).toBe('perUnit')
 })
 
+// Gelöscht wird im Fenster „Heizanlage bearbeiten“, nicht in der Zeile der Anlage (Rückmeldung zu #991)
+const openPlantDelete = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: /^✎ Bearbeiten/ }))
+  expect(screen.queryByRole('button', { name: /^Löschen …: / })).toBeNull()
+  return within(await screen.findByRole('dialog', { name: 'Heizanlage bearbeiten' })).getByRole('button', { name: 'Löschen …' })
+}
+
 // #757 Punkt 1: „Entfernen …“ versprach „Die Heizpositionen bleiben, nur ohne Heizanlage“, und der Server scheiterte
 // an Positionen nach der Heizkostenverordnung. Die Karte fragt jetzt erst die Auskunft; gesperrt heißt der Satz des
 // Servers statt der Rückfrage, und nichts wird geschickt.
-test('#757: Entfernen gesperrt: statt „Heizanlage entfernen?“ steht der Grund des Servers, und nichts wird gelöscht', async () => {
+test('#757: Entfernen gesperrt: statt „Heizanlage löschen?“ steht der Grund des Servers, und nichts wird gelöscht', async () => {
   plants = [GAS]
   const grund = 'An dieser Heizanlage hängt eine Position mit dem Schlüssel „nach Heizkostenverordnung“: „Gas“ (2025). Ohne Heizanlage gibt es diesen Schlüssel nicht.'
   stubChange(grund)
   render(<PropertyProvider><UIProvider><HeatingCard units={UNITS} /></UIProvider></PropertyProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Entfernen …' }))
-  expect(await screen.findByText(grund)).toBeTruthy()
+  fireEvent.click(await openPlantDelete())
+  expect(await within(screen.getByRole('dialog', { name: 'Heizanlage bearbeiten' })).findByText(grund)).toBeTruthy()
   expect(screen.queryByRole('alertdialog')).toBeNull()
   expect(sent).toEqual([])
 })
@@ -468,12 +475,14 @@ test('#757: Entfernen ohne Sperre: die Rückfrage wie bisher, dann wird gelösch
   plants = [GAS]
   stubChange(null)
   render(<PropertyProvider><UIProvider><HeatingCard units={UNITS} /></UIProvider></PropertyProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Entfernen …' }))
+  fireEvent.click(await openPlantDelete())
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).toMatch(/Die Heizpositionen bleiben, wie sie sind, nur ohne Heizanlage\./)
   // Durchsicht von #757 (B4): Zähler an der Anlage sperrt schon die Auskunft; die Rückfrage nennt sie nicht mehr.
   expect(dialog.textContent).not.toMatch(/Zähler der Anlage/)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen' }))
+  // Achte Durchsicht (#991): hinter „Löschen …“ fragt sie „löschen?“ mit „Löschen“
+  expect(within(dialog).getByText('Heizanlage löschen?')).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
   await waitFor(() => expect(sent.map((x) => x.method)).toEqual(['DELETE']))
 })
 
@@ -486,7 +495,7 @@ test('#720: nur eine Wohnung mit eigener Heizung: die Anlage behält die übrige
   const dialog = await screen.findByRole('alertdialog')
   expect(within(dialog).getByText('Wohnung aus der Heizanlage nehmen?')).toBeTruthy()
   expect(within(dialog).getByText(/OG hängt danach nicht mehr an der Heizanlage; für die übrigen Wohnungen bleibt sie bestehen\. Die laufenden Mietverhältnisse von Mieter B werden .* „Weitere Optionen: nur bestimmte Wohnungen beteiligen“/)).toBeTruthy()
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Umstellen' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Aus der Heizanlage nehmen' }))
   await waitFor(() => expect(sent).toHaveLength(2))
   expect(sent.map((s) => [s.method, s.url, s.body])).toEqual([
     ['PUT', '/api/heating-plants/hp1?property=objekt-1', { units: [{ unitId: 'eg', heatedAreaM2: null }] }],
@@ -508,8 +517,10 @@ test('#721: alle laufenden Mietverhältnisse heizen selbst, keine Anlage: die Ka
   expect(card.querySelector('details')?.textContent).toMatch(/Fristen und Hinweispflicht.*binnen \d+ Monaten nach der Abrechnung seines Lieferanten in Textform/)
   // Kein Leerzustand daneben.
   expect(screen.queryByText(/Noch keine Heizung eingerichtet/)).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Heizung einrichten' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Ändern' }))
+  // Achte Durchsicht (#991): Ohne Anlage heißt der Knopf immer „Heizung einrichten“, auch wenn die Mieter selbst heizen;
+  // das Fenster legt eine Anlage an und heißt wie er.
+  expect(screen.getAllByRole('button', { name: 'Heizung einrichten' })).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Heizung einrichten' }))
   expect(await screen.findByRole('dialog', { name: 'Heizung einrichten' })).toBeTruthy()
 })
 
@@ -523,7 +534,7 @@ test('#721: heizt ein laufendes Mietverhältnis nicht selbst oder gibt es eine A
   plants = [GAS]
   render(<PropertyProvider><UIProvider><HeatingCard units={UNITS} tenancies={[selfTenant('ta', 'eg'), selfTenant('tb', 'og')]} /></UIProvider></PropertyProvider>)
   // „Entfernen …“ gibt es nur an einer Anlage; „Ändern“ trägt auch der Zustand, solange die Anlagen noch laden.
-  expect(await screen.findByRole('button', { name: 'Entfernen …' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: /^✎ Bearbeiten/ })).toBeTruthy()
   expect(screen.queryByText(/Die Mieter heizen selbst/)).toBeNull()
 })
 
@@ -579,13 +590,13 @@ test('Durchsicht #720 S1: die aktuelle Anlage einer Linie: Rückfrage und Mittei
   stubFlow({})
   render(<PropertyProvider><UIProvider><HeatingCard units={UNITS} /></UIProvider></PropertyProvider>)
   await screen.findAllByText(/Gastherme/)
-  const buttons = await screen.findAllByRole('button', { name: 'Ändern' })
+  const buttons = await screen.findAllByRole('button', { name: /^✎ Bearbeiten/ })
   fireEvent.click(buttons[buttons.length - 1] ?? document.body)
   fireEvent.change(screen.getByLabelText(/Womit wird geheizt/), { target: { value: 'perUnit' } })
   fireEvent.change(screen.getByLabelText(/Wer hat den Vertrag für die Heizung in der Wohnung/), { target: { value: 'tenant' } })
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
   const dialog = await screen.findByRole('alertdialog')
-  const satz = /„Ölkessel“ heizt danach wieder ab dem 01\.07\.2025, denn das Entfernen macht den Kesseltausch rückgängig\. Hat jeder Mieter auch dort seine eigene Heizung mit eigenem Vertrag, entfernen Sie danach auch „Ölkessel“ mit „Entfernen …“/
+  const satz = /„Ölkessel“ heizt danach wieder ab dem 01\.07\.2025, denn das Entfernen macht den Kesseltausch rückgängig\. Hat jeder Mieter auch dort seine eigene Heizung mit eigenem Vertrag, öffnen Sie danach auch „Ölkessel“ mit „✎ Bearbeiten“ und löschen Sie sie dort mit „Löschen …“/
   expect(dialog.textContent).toMatch(satz)
   expect(dialog.textContent?.split('heizt danach wieder')).toHaveLength(2)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Entfernen' }))
@@ -622,7 +633,7 @@ test('Durchsicht #721 S8: Zustand mit leerer Wohnung nennt nur die vermieteten; 
   render(<PropertyProvider><UIProvider><HeatingCard units={UNITS} tenancies={selbst} /></UIProvider></PropertyProvider>)
   const note = await screen.findByText(/^In den vermieteten Wohnungen heizen die Mieter selbst: Jede Wohnung hat eine eigene Heizung/)
   expect(note.textContent).toMatch(/Ist die Wartung der Thermen im Mietvertrag als umlegbar vereinbart, erfassen Sie sie auf der Seite Kosten unter „Heizung und Warmwasser“ mit Direktzuordnung je Wohnung\./)
-  fireEvent.click(screen.getByRole('button', { name: 'Ändern' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Heizung einrichten' }))
   fireEvent.change(await screen.findByLabelText(/Womit wird geheizt/), { target: { value: 'gas' } })
   fireEvent.change(screen.getByLabelText(/Wer erstellt Ihre Heizkostenabrechnung/), { target: { value: 'service' } })
   fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
@@ -646,9 +657,9 @@ test('#690: eigene Abrechnung: „Erfassung ändern“ zeigt die gespeicherte Er
     return json({ plant: { ...self, capture: 'serviceValues' }, created: [], converted: 0, estimatesNotice: null })
   })
   render(<UIProvider><PropertyProvider><HeatingCard units={UNITS} /></PropertyProvider></UIProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Erfassung ändern' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Erfassung ändern/ }))
   // Die Einrichtung von vorn gibt es bei eigener Abrechnung nicht, den direkten Weg schon.
-  expect(screen.queryByRole('button', { name: 'Eigene Heizkostenabrechnung einrichten' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Eigene Heizkostenabrechnung einrichten/ })).toBeNull()
   // Der angezeigte Wert ist der gespeicherte.
   expect(valueOf(/Womit wird der Verbrauch erfasst/)).toBe('hca')
   expect(screen.getByText(/Teil und Ziel der Heizpositionen bleiben, wie sie sind/)).toBeTruthy()
@@ -677,7 +688,7 @@ test('#690: „Erfassung ändern“ fragt vor einem Wechsel nach, nach dem Erfas
     return json({ plant: { ...self, capture: 'hca' }, created: [], converted: 0, estimatesNotice: null })
   })
   render(<UIProvider><PropertyProvider><HeatingCard units={UNITS} /></PropertyProvider></UIProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Erfassung ändern' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Erfassung ändern/ }))
   fireEvent.change(screen.getByLabelText(/Womit wird der Verbrauch erfasst/), { target: { value: 'hca' } })
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
   let dialog = await screen.findByRole('alertdialog')
@@ -701,8 +712,8 @@ test('#690 S3: „Erfassung ändern“ fehlt, solange die eigene Abrechnung in d
   const later: HeatingPlant = { ...PLANT, energy: 'gas', method: 'self', capture: 'hca', selfSpans: [{ from: periodKey('2099-01'), until: null, capture: 'hca', hotWater: 'combined' }] }
   plants = [later]
   render(<UIProvider><PropertyProvider><HeatingCard units={UNITS} /></PropertyProvider></UIProvider>)
-  await screen.findByRole('button', { name: 'Ändern' })
-  expect(screen.queryByRole('button', { name: 'Erfassung ändern' })).toBeNull()
+  await screen.findByRole('button', { name: /^✎ Bearbeiten/ })
+  expect(screen.queryByRole('button', { name: /^Erfassung ändern/ })).toBeNull()
 })
 
 // #881, #882: In einem Objekt mit Gewerbeeinheiten nennt die Karte sie nach ihrer Art.
@@ -730,4 +741,15 @@ test('#881: die Frage nach dem Vertrag nennt die Gewerbeeinheit (Durchsicht S1)'
   fireEvent.click(await screen.findByRole('button', { name: 'Heizung einrichten' }))
   fireEvent.change(await screen.findByLabelText(/Womit wird geheizt/), { target: { value: 'perUnit' } })
   expect(screen.getByLabelText(/^Wer hat den Vertrag für die Heizung in der Gewerbeeinheit\?/)).toBeTruthy()
+})
+
+// Vierte Durchsicht der Einheitlichkeit (#991): Die Knöpfe einer Anlage nennen sie für Vorleser wie „✎ Bearbeiten“,
+// und das Fenster heißt wie sein Knopf.
+test('Knöpfe der Anlage nennen ihren Namen, das Fenster heißt wie der Knopf „Eigene Heizkostenabrechnung einrichten“', async () => {
+  plants = [{ ...PLANT, name: 'Kessel Keller', energy: 'oil' }]
+  renderCard()
+  expect(await screen.findByRole('button', { name: 'Heizung erneuert (Kessel getauscht): Kessel Keller' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Eigene Heizkostenabrechnung einrichten: Kessel Keller' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).getByRole('heading', { name: 'Eigene Heizkostenabrechnung einrichten' })).toBeTruthy()
 })

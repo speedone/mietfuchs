@@ -109,7 +109,7 @@ test('G-I1 (Probe P1): eine Schätzung in kWh zählt nicht, wenn die Heizperiode
   const alt = run(hkvFall([estimate({ value: 12000 })]))
   const n = noticeOf(alt, 'heating.estimate-stale')
   assert.equal(n.level, 'error')
-  assert.match(n.text, /von C .*Wärmezählern in kWh eingetragen.*Heizkostenverteilern in Einheiten.*Schätzung neu eintragen/s)
+  assert.match(n.text, /von C .*Wärmezählern in kWh eingetragen.*Heizkostenverteilern in Einheiten.*„✎ Bearbeiten“/s)
   // Nicht still in der neuen Einheit verteilt: C2 zahlte vorher 1.755,77 € für 12.000 „Einheiten“.
   assert.notEqual(total(alt, 'C2'), 175577)
   assert.ok(usersOfC(alt).every((u) => u.heatingEstimated !== true), 'die alte Schätzung wirkt nicht')
@@ -458,7 +458,7 @@ test('N-I1: eine veraltete Schätzung neben vollständiger Ablesung ist eine War
   assert.ok(!codes(s).includes('heating.estimate-stale'), codes(s).join(', '))
   const n = noticeOf(s, 'heating.estimate-stale-unused')
   assert.equal(n.level, 'warning')
-  assert.match(n.text, /wird nicht verwendet, gerechnet wird mit den Ablesungen von C.*„Entfernen“.*„Schätzung neu eintragen“/s)
+  assert.match(n.text, /wird nicht verwendet, gerechnet wird mit den Ablesungen von C.*„Löschen“.*„✎ Bearbeiten“/s)
   assert.doesNotMatch(n.text, /gilt als nicht erfasst/)
   // Geld wie ganz ohne Schätzung.
   const ohne = run(mitEnde([]))

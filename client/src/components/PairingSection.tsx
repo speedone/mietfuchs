@@ -60,11 +60,11 @@ export default function PairingSection({ info }: { info: AccessInfo }) {
     else toast('Kopieren ging nicht. Bitte den Code von Hand markieren.', 'error')
   }
   async function remove(d: PairingDevice) {
-    const ok = await confirm({ title: `„${d.name}“ entfernen?`, message: d.current ? REMOVE_CURRENT_TEXT : REMOVE_TEXT, confirmLabel: 'Entfernen', danger: true })
+    const ok = await confirm({ title: `„${d.name}“ löschen?`, message: d.current ? REMOVE_CURRENT_TEXT : REMOVE_TEXT, confirmLabel: 'Löschen', danger: true })
     if (!ok) return
     try {
       await api(`/api/auth/devices/${encodeURIComponent(d.id)}`, { method: 'DELETE' })
-      toast('Das Programmfenster ist entfernt.')
+      toast('Das Programmfenster ist gelöscht.')
     } catch (e) {
       toast(errorText(e), 'error')
     }
@@ -91,7 +91,7 @@ export default function PairingSection({ info }: { info: AccessInfo }) {
               <button type="button" className="btn ghost" aria-label="Kopplungscode kopieren" onClick={() => void copy(code.code)}>Kopieren</button>
             </div>
             <p className="muted">{expiresText(code.expiresAt, new Date())}</p>
-            <p>Öffnen Sie im Programmfenster auf dem anderen Rechner Einstellungen → Mietfuchs im Heimnetz, und tragen Sie Adresse und Code ein. {address ? <>Die Adresse ist <code>{address}</code>.</> : 'Die Adresse ist die, unter der Sie Mietfuchs hier im Heimnetz erreichen.'}</p>
+            <p>Öffnen Sie im Programmfenster auf dem anderen Rechner Einstellungen → Zugang &amp; Geräte → Mietfuchs im Heimnetz, und tragen Sie Adresse und Code ein. {address ? <>Die Adresse ist <code>{address}</code>.</> : 'Die Adresse ist die, unter der Sie Mietfuchs hier im Heimnetz erreichen.'}</p>
           </>
         )}
       </div>
@@ -104,7 +104,7 @@ export default function PairingSection({ info }: { info: AccessInfo }) {
                 <strong>{d.name}</strong>{d.current && <> (dieses Gerät)</>}
                 <br /><span className="muted">{deviceLine(d)}</span>
               </span>
-              <button type="button" className="btn ghost danger-ghost ml-auto" onClick={() => void remove(d)}>Entfernen …</button>
+              <button type="button" className="btn small ghost danger-ghost ml-auto" onClick={() => void remove(d)}>Löschen …<span className="sr-only">{`: ${d.name}`}</span></button>
             </li>
           ))}
         </ul>

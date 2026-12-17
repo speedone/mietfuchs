@@ -16,8 +16,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    („Stellplatz oder Garage“): mit der Wohnung vermietet (in der Kaltmiete enthalten) oder als eigener Posten mit eigener
    Staffel. Der eigene Posten steht im Mietkonto im Soll, in der Steuer bei der Miete ohne Umlagen und nie in der
    Nebenkostenabrechnung; eine Mieterhöhung der Wohnung lässt ihn unverändert, zählt aber seine Erhöhungen bei
-   Wartefrist und Kappungsgrenze mit (Wohnung und Stellplatz sind ein Mietverhältnis, BGH VIII ZR 249/23). Unter den
-   Wohnungen zeigt **„Belegung ansehen“** (bei mehreren Objekten wählst du im Fenster auch „Alle Objekte“), welche Einheiten
+   Wartefrist und Kappungsgrenze mit (Wohnung und Stellplatz sind ein Mietverhältnis, BGH VIII ZR 249/23). Oben rechts im
+   Reiter „Wohnungen“ zeigt **„Belegung ansehen“** (bei mehreren Objekten wählst du im Fenster auch „Alle Objekte“), welche Einheiten
    heute frei oder vermietet sind und seit oder ab wann, mit Filter nach Art und „Nur freie Einheiten“, und je Einheit
    aufklappbar alle Mieter mit Zeitraum und Kaltmiete. Daneben öffnet **„Müllmeldung …“** die Liste, die viele Gemeinden
    für die Abfallgebühr verlangen: je Wohnung und Monat eines Jahres die Personen, Summe je Eingang und für das Objekt,
@@ -55,22 +55,22 @@ Kurzfassung steht im [README](../README.md#funktionen).
    womit geheizt wird, wer den Vertrag hat und wer abrechnet: ein Messdienst, du selbst oder
    niemand, weil jede Wohnung ihre eigene Heizung hat. Daraus richtet Mietfuchs die Seite
    **Heizkosten** ein. **Mieterhöhung** am Mietverhältnis (Knopf unter der Kaltmiete oder Menü „Mehr“ in der Zeile, dort auch
-   Mieterwechsel, Kaution und Löschen; ✎ bearbeitet): Gibst du unter „Weitere Angaben“ die Art der Miete an (nach
+   Mieterwechsel und Kaution; ✎ bearbeitet, im Fenster steht auch „Löschen …“): Gibst du unter „Weitere Angaben“ die Art der Miete an (nach
    Vertrag, Staffelmiete, Indexmiete), rechnet Mietfuchs, ab wann und um wie viel die Kaltmiete
    steigen darf (Vergleichsmiete mit Kappungsgrenze nach § 558 BGB oder Indexanpassung nach § 557b
    BGB), erstellt das Schreiben zum Drucken und trägt die neue Miete nach Zustimmung bzw. Versand
    in die Staffel ein. Das Cockpit nennt unter „Demnächst fällig“ die nächste Staffelstufe, den
    frühesten Zugang einer Erhöhung und die Zustimmungs- und Klagefrist eines versandten Verlangens.
    Betreff, Anrede, einen Absatz am Anfang, einen am Ende und den Gruß des Schreibens kannst du selbst formulieren,
-   mit Platzhaltern wie `{Mieter}` oder `{NeueMiete}`: als Vorlage für alle Objekte (Einstellungen, Karten „Schreiben zur
-   Mieterhöhung bis zur Vergleichsmiete“ und „… bei Indexmiete“), für ein Objekt („Als Vorlage für dieses Objekt
+   mit Platzhaltern wie `{Mieter}` oder `{NeueMiete}`: als Vorlage für alle Objekte (Einstellungen, Reiter „Vermieter & Briefe“,
+   Karte „Vorlagen für Schreiben“), für ein Objekt („Als Vorlage für dieses Objekt
    speichern“ im Fenster, „Vorlage des Objekts entfernen“ am Feld) oder nur für ein Schreiben, je Art getrennt. Beträge,
    Monate oder Jahre ohne Platzhalter sind eine Warnung am Feld. Fest
    bleibt, was das Verlangen trägt (Beträge, Begründung, Kappungsgrenze, Fristen, Vorauszahlungen,
    Zustimmungserklärung), denn ein Formfehler kann das Verlangen unwirksam machen (§ 558a Abs. 1, § 558b Abs. 3,
    § 557b Abs. 3 BGB). Ein angelegtes Schreiben behält seine Texte, auch wenn du die Vorlage später änderst.
    Ohne Angabe der Art der Miete bleibt alles, wie es war. Begründest du mit Vergleichswohnungen,
-   wählst du je Wohnung unter „Aus deinem Bestand“ eine deiner übrigen vermieteten Wohnungen, auch
+   wählst du je Wohnung unter „Aus Ihrem Bestand“ eine deiner übrigen vermieteten Wohnungen, auch
    aus anderen Objekten: Mietfuchs übernimmt Anschrift, Geschoss, Fläche und die Kaltmiete je m² des
    laufenden Monats. Jede Angabe lässt sich ändern, und ob die Wohnung vergleichbar ist, entscheidest du.
    Weicht die Wohnung von den Wohnungen ab, aus denen die Vergleichsmiete stammt, trägst du im
@@ -80,7 +80,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Kosten erstattet (BGH VIII ZR 315/09, VIII ZR 52/18); auch der Ausgangswert muss die Wohnung ohne
    diese Ausstattung betreffen. Das Schreiben nennt Ausgangswert, jedes Merkmal und das Ergebnis.
    Ohne Merkmale rechnet Mietfuchs mit dem eingegebenen Wert wie bisher.
-   Ab dem zweiten Objekt hat das **Cockpit** zwei Reiter, das gewählte Objekt und „Alle Objekte“: je
+   Ab dem zweiten Objekt hat das **Cockpit** zwei Reiter, „Alle Objekte“ und das gewählte Objekt: je
    Objekt Zeitraum, Stand der Abrechnung, offene Punkte und nächste Frist, das Dringendste zuerst (was
    nichts offen hat, eingeklappt), darunter „Demnächst fällig“, „Mietrückstände“ und „Belege im Eingang“
    über alle Objekte. Wer ein Objekt hat, sieht davon nichts.
@@ -95,7 +95,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Optional pro Position: **Lohnanteil nach §35a EStG** (wird dem Mieter bescheinigt). Eine
    Gutschrift wird mit Minus eingetragen. Die Zuführung zur Erhaltungsrücklage einer
    Eigentümergemeinschaft hat eine eigene Kostenart, weil sie steuerlich erst bei Verwendung zählt.
-   „Aus dem Vorjahr übernehmen“ legt die Positionen des Vorjahres mit Kostenart, Beschreibung,
+   „Aus 2024 übernehmen …“ (oben rechts, das Vorjahr im Namen) legt die Positionen des Vorjahres mit Kostenart, Beschreibung,
    Rechnungssteller, Umlageschlüssel und Notiz neu an; du trägst je Zeile nur den neuen Betrag ein.
    In der **Notiz** einer Position hältst du fest, wie die Rechnung hergeleitet ist oder nächstes
    Jahr zu buchen ist; sie erscheint nicht in der Abrechnung.
@@ -108,7 +108,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    sie nur. **E-Rechnungen** (XRechnung als XML-Datei, ZUGFeRD oder Factur-X im PDF) liest Mietfuchs
    auch ohne KI, Betrag, Datum und Positionen kommen direkt aus der Rechnung; eine XML-Datei zeigt er
    geöffnet lesbar an und druckt sie in Belegkopien und Belegmappe mit. Einen Kontoauszug der Bank weist der
-   Eingang ab und führt in den Reiter „Kontoauszug einlesen“ des Mietkontos. Darunter steht, was zu prüfen ist, und unter „Ohne Position“ jeder gespeicherte Beleg,
+   Eingang ab und führt in den Reiter „Kontoauszug“ des Mietkontos. Darunter steht, was zu prüfen ist, und unter „Ohne Position“ jeder gespeicherte Beleg,
    den du einer Position zuordnest oder per KI auswerten lässt. Mehrere Belege dieser Liste wählst du auf einmal
    aus („Alle auswählen“ nimmt alle): „Per KI auswerten“ wertet sie nacheinander aus, mit Fortschritt und „Auswertung
    abbrechen“; scheitert ein Beleg an sich, laufen die übrigen weiter, scheitert es an der KI selbst, hält der Rest an und
@@ -211,7 +211,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Während des Laufs steht der Fortschritt da („3 von 12“), „Speichern abbrechen“ hält vor der nächsten Datei an. An die
    Unterlagen des Mietverhältnisses legt das die Dateien nicht; dafür gibt es dort „PDF dazulegen …“. Im Browser bleibt
    es beim Druckdialog. Heizkostenabrechnung, Mieterhöhung und Kaution gehen noch über den Druckdialog.
-   Unter „Mehr“ steht **„Ergebnis je Mieter ansehen“** (bei mehreren Objekten auch „Ergebnis aller Objekte ansehen“):
+   An der Karte „Abrechnungen je Mieter“ steht **„Ergebnis je Mieter ansehen“** (bei mehreren Objekten unter „Mehr“ auch „Ergebnis aller Objekte ansehen“):
    eine Liste, je Mietverhältnis mit Guthaben oder Nachzahlung, bisheriger und neuer Vorauszahlung je Monat laut
    Anschreiben, mit Summen am Ende (je Objekt und insgesamt). Sie zeigt die Zahlen der Abrechnung, bei einer
    abgeschlossenen den eingefrorenen Stand, und nennt je Objekt, ob sie Entwurf, abgeschlossen oder versendet ist. Du
@@ -246,7 +246,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Stufe in der Staffel steht. Ergibt die Abrechnung danach einen anderen Betrag, nennt der Brief einen neuen Monat
    (eine Erhöhung wirkt nie rückwirkend), und „Zu prüfen“ sagt es mit beiden Beträgen. Schließt du neu ab und
    wiederholt das Schreiben die schon zugestellte Anpassung, fragt Mietfuchs beim Versand nicht nach dem Monat.
-7. **Mietkonto** (Reiter Zahlungen, Kontoauszug einlesen und Kautionen): Welche Monate sind bezahlt? Die Kaltmiete wird (wie die Vorauszahlung) als
+7. **Mietkonto** (Reiter Zahlungen, Kontoauszug und Kautionen): Welche Monate sind bezahlt? Die Kaltmiete wird (wie die Vorauszahlung) als
    Staffel geführt; **Soll = Bruttomiete = Kaltmiete + NK-Vorauszahlung**. Erfasste
    Zahlungseingänge füllen die Monate der Reihe nach, ein Monatsraster zeigt *bezahlt /
    teilweise / offen*, dazu Brutto/Netto-Aufschlüsselung und fällige Rückstände je Mieter. Ein Monat zählt als
@@ -269,7 +269,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    zu einem gewählten Monat in einem Schritt, auch rückwirkend: je Monat eine Zahlung über den offenen Rest, für diesen
    Monat und am Fälligkeitstag, nach einer Vorschau. Monate vor der ersten erfassten Zahlung eines Mieters, die spätere
    Überweisungen getilgt haben, lässt es aus; wurde die Miete damals bar oder über ein anderes Konto bezahlt und nur
-   nicht erfasst, nimmt das Häkchen „Auch Monate vor der ersten erfassten Zahlung erfassen“ sie mit. Ein Klick auf einen offenen Monat belegt die einzelne Zahlung
+   nicht erfasst, nimmt das Häkchen „Auch Monate vor der ersten erfassten Zahlung anlegen“ sie mit. Ein Klick auf einen offenen Monat belegt die einzelne Zahlung
    ebenso vor. „Auszug oder Zahlungserinnerung drucken …“ an der Karte eines Mieters druckt einen Brief nur an ihn,
    mit Absender, Logo und Briefpapier wie die Abrechnung: den **Auszug** des Jahres (je Monat Soll, angerechnete
    Zahlungen mit Datum und offener Betrag, darunter Nachzahlungen und Guthaben aus Abrechnungen) oder eine
@@ -282,7 +282,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    einen Versand gibt es nicht.
    Eine erfasste Zahlung berichtigen Sie mit ✎: Datum, Betrag, Notiz, Art und Monat laut Verwendungszweck lassen sich ändern, das Mietverhältnis nicht
    (falsch zugeordnet heißt löschen und neu anlegen). Ist die Zahlung einem Kontoumsatz zugeordnet, gelten Datum und
-   Betrag der Bank; sie ändern sich erst, wenn Sie im Reiter „Kontoauszug einlesen“ die Zuordnung mit „Lösen …“ aufheben. Eine
+   Betrag der Bank; sie ändern sich erst, wenn Sie im Reiter „Kontoauszug“ die Zuordnung mit „Lösen …“ aufheben. Eine
    Zahlung aus der Verrechnung der Kaution ändern Sie dort, wo sie entstand.
    Beginnt oder endet ein Mietverhältnis im Lauf eines Monats, setzen Mietkonto und Abrechnung
    Miete und Vorauszahlung dieses Monats nach Kalendertagen an (Einzug am 15.03. bei 150 €
@@ -292,9 +292,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Mieter Nachzahlung oder Guthaben, was dazu als „Abrechnung“ gebucht ist, und der Stand offen oder beglichen. Gezählt
    werden Zahlungen der Art „Abrechnung“: Nennt der Mieter eine Abrechnung, wählst du sie an der Zahlung bei „Für
    Abrechnung“, sonst gleicht die Zahlung die älteste offene aus; eine Miete gleicht den Posten nie aus. Der Posten steht im abgerechneten Jahr, im Jahr des Versands und danach, solange er offen
-   ist, auch für einen ausgezogenen Mieter. „Zahlung erfassen“ belegt Betrag und Art vor, ein Guthaben mit Minus. Wird die Abrechnung wieder
+   ist, auch für einen ausgezogenen Mieter. „Zahlung anlegen“ belegt Betrag und Art vor, ein Guthaben mit Minus. Wird die Abrechnung wieder
    geöffnet, zählt der Posten nicht, und gebuchte Zahlungen stehen als nicht zugeordnet da, bis du erneut abschließt.
-   Zu einer offenen Nachzahlung druckt „Zahlungserinnerung …“ einen sachlichen Brief: Nachzahlung, verbuchte Zahlungen,
+   Zu einer offenen Nachzahlung druckt „Zahlungserinnerung drucken …“ einen sachlichen Brief: Nachzahlung, verbuchte Zahlungen,
    offener Rest und deine Bitte um Zahlung bis zu einem Tag deiner Wahl, mit Konto und Verwendungszweck. Er nennt keine
    Kosten, Zinsen, Fristen des Gesetzes oder Folgen. Das Cockpit nennt nach dem Abschluss den Stand je Mieter, die
    Übersicht „Ergebnis je Mieter“ ebenso.
@@ -324,7 +324,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    (Kautionsversicherung) fließt kein Geld; dort druckst du nach dem Auszug ein **Schreiben zur Freigabe**: Es gibt
    das Pfandrecht am Sparbuch auf (§ 1255 Abs. 1 BGB) bzw. sagt, dass aus der Bürgschaft nichts mehr verlangt wird und
    die Urkunde an den Bürgen zurückgeht. Mit einem Einbehalt gibt es das Sparbuch nur über diesen Betrag hinaus frei
-   bzw. begrenzt die Bürgschaft auf ihn. „Als versendet vermerken …“ legt es unter „Unterlagen“ beim Mietverhältnis ab.
+   bzw. begrenzt die Bürgschaft auf ihn. „Als versendet markieren …“ legt es unter „Unterlagen“ beim Mietverhältnis ab.
    **Mieter mit Hauswarttätigkeiten**: Unter „Hauswarttätigkeiten des Mieters“ am Mietverhältnis trägst du ein, was der
    Mieter selbst erledigt (Treppenhaus und Flure, Gehweg und Winterdienst, Gartenpflege), ab welchem Monat und
    wahlweise bis wann. Bei den Kosten markierst du die Positionen, die genau diese Arbeit betreffen, als „vom Mieter als
@@ -338,7 +338,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    gezählt wird sie erst als Kostenposition „Hauswart“, an die ein Hinweis der Abrechnung erinnert; nicht umlagefähige
    Anteile (Reparaturen, Verwaltung) rechnest du nachvollziehbar heraus (BGH VIII ZR 27/07). Ob die Tätigkeit ein
    Arbeitsverhältnis ist (Minijob mit Anmeldung und Abgaben), prüft Mietfuchs nicht.
-9. **Kontoauszug** (im Mietkonto der Reiter „Kontoauszug einlesen“): Den Auszug deiner Bank als Datei einlesen (camt.052, camt.053, camt.054 oder MT940,
+9. **Kontoauszug** (im Mietkonto der Reiter „Kontoauszug“): Den Auszug deiner Bank als Datei einlesen (camt.052, camt.053, camt.054 oder MT940,
    auch mehrere in einem ZIP). Eine Vorschau zeigt, was gespeichert wird, und fragt nach, wo Mietfuchs es
    nicht weiß: ein Konto, das noch nie eingelesen wurde, und ein Eingang von einer unbekannten IBAN
    (Mieteingang, Kaution oder privat). Passen Name und Betrag zu genau einem Mietverhältnis, ist die
@@ -349,7 +349,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Mietfuchs bei diesem Konto künftig nicht mehr. Ohne Merken bleibt das gewählte Mietverhältnis unter „Offene
    Umsätze“ als gelber Vorschlag stehen. Eine CSV-Datei liest Mietfuchs nicht; die Meldung nennt den Weg über camt
    oder MT940 aus dem Online-Banking oder die Erfassung von Hand im Mietkonto. Die Karte „Gemerkte Zahler“ zeigt alle gemerkten Konten
-   und nimmt eines mit „Entfernen …“ wieder heraus. Jedes Konto gilt als **Mischkonto**, bis du es als Konto nur für die
+   und nimmt eines mit „Löschen …“ wieder heraus. Jedes Konto gilt als **Mischkonto**, bis du es als Konto nur für die
    Vermietung bestätigst. Auf einem Mischkonto speichert Mietfuchs nur Umsätze mit deinen Mietern und
    gemerkten Zahlern und Eingänge, die du als Mieteingang oder Kaution einordnest; alles andere nur als
    Summe des Tages. Zweimal eingelesene Tage ändern nichts. Zu jedem offenen Umsatz
@@ -378,7 +378,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Cockpit; „Kalenderdatei herunterladen“ gibt die Termine der nächsten zwei Jahre an dein Kalenderprogramm, und in den
    Einstellungen schaltest du ein Abo ein (was darin steht und wer es abrufen kann, steht in der
    [Datenschutzerklärung](datenschutz.md)). Im Reiter „Erledigt & Schäden“ hältst du Arbeiten mit Tag, Ausführendem und
-   Dokumenten fest, die Rechnung als verknüpfte Kostenposition („Rechnung erfassen“), dazu Schäden mit Ursache,
+   Dokumenten fest, die Rechnung als verknüpfte Kostenposition („Kostenposition anlegen“), dazu Schäden mit Ursache,
    Versicherung und Stand. Die Karte „Kosten je Wohnung“ im Reiter „Vergleich zum Vorjahr“ der Seite Kosten zeigt, was je Wohnung im Jahr
    bezahlt wurde, getrennt nach Betriebskosten und Erhaltung. Positionen wie die Wartung der Rauchwarnmelder lassen
    sich nach der Anzahl der Geräte umlegen (siehe [Umlageschlüssel](#umlageschlüssel)).

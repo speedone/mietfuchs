@@ -92,14 +92,18 @@ test('Cockpit abgeschlossen ohne Versand: Frist als Plakette und in der Unterzei
   expect(screen.getByText(/Abgeschlossen, aber Versanddatum fehlt .*Frist am 31\.12\./)).toBeTruthy()
 })
 
-test('Stammdaten ohne Wohnung: der gesperrte Knopf nennt seinen Grund, die Heizung wartet auf die Wohnungen', async () => {
-  // #991 Schritt 3: ohne Wohnung beginnt die Seite im Reiter „Objekt“; Mietverhältnisse und Heizung haben je einen Reiter
+test('Stammdaten ohne Wohnung: kein gesperrter Kopfknopf, der Leerzustand führt zu den Wohnungen; die Heizung wartet', async () => {
+  // #991 Schritt 3: ohne Wohnung beginnt die Seite im Reiter „Objekt“; Mietverhältnisse und Heizung haben je einen Reiter.
+  // Zweite Durchsicht der Einheitlichkeit: Fehlt die Voraussetzung ganz, steht wie im Mietkonto kein gesperrter Knopf oben
+  // rechts, der Leerzustand führt mit Knopf hin.
   wrap(<Stammdaten units={[]} tenancies={[]} settings={null} reload={async () => {}} />)
   fireEvent.click(await screen.findByRole('tab', { name: /^Mietverhältnisse/ }, SLOW))
-  const add = await screen.findByRole('button', { name: '+ Mietverhältnis anlegen' }, SLOW)
-  expect((add as HTMLButtonElement).disabled).toBe(true)
-  const reason = document.getElementById(add.getAttribute('aria-describedby') ?? '')
-  expect(reason?.textContent).toBe('Legen Sie zuerst eine Wohnung an.')
+  const go = await screen.findByRole('button', { name: 'Zu den Wohnungen' }, SLOW)
+  expect(screen.queryByRole('button', { name: '+ Mietverhältnis anlegen' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Mietverhältnisse einlesen' })).toBeNull()
+  fireEvent.click(go)
+  expect(await screen.findByRole('tab', { name: /^Wohnungen/, selected: true })).toBeTruthy()
+  fireEvent.click(screen.getByRole('tab', { name: /^Mietverhältnisse/ }))
   fireEvent.click(screen.getByRole('tab', { name: /^Heizung/ }))
   expect(screen.queryByRole('button', { name: 'Heizung einrichten' })).toBeNull()
   expect(await screen.findByText(/sobald Sie die Wohnungen angelegt haben/)).toBeTruthy()
@@ -120,6 +124,9 @@ test('Mietkonto ohne Mietverhältnis: der Knopf führt in die Stammdaten zum For
   fireEvent.click(await screen.findByRole('button', { name: 'Mietverhältnis anlegen' }, SLOW))
   expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'new', what: 'tenancy' })
   expect(document.querySelector('[data-empty-state]')?.textContent).toMatch(new RegExp(`Für ${YEAR} gibt es keine Mietverhältnisse`))
+  // Bedienprüfung (#991): kein gesperrter „+ Zahlung anlegen“ ohne Grund neben dem Weg des Leerzustands
+  expect(screen.queryByRole('button', { name: '+ Zahlung anlegen' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Monate als bezahlt erfassen/ })).toBeNull()
 })
 
 test('Steuer ohne Kosten: „Belege erfassen“ führt in den Eingang und wird nicht gedruckt', async () => {

@@ -318,6 +318,7 @@ test('#760: Heizstufen einer getrennt abgerechneten Heizperiode bleiben beim Zus
     const pv = await jsonOf<SeparatePreview>(await send(`/api/heating-plants/${plant.id}/separate/preview`, 'POST', on))
     const steps = Object.fromEntries(pv.steps.map((st) => [st.tenancyId, Object.fromEntries(st.rows.map((r) => [r.from, 8000]))]))
     assert.equal((await send(`/api/heating-plants/${plant.id}/separate`, 'PUT', { ...on, answers: { understood: true, steps, token: pv.token } })).status, 200)
+    assert.match((await s.api<{ title: string }[]>('/api/journal?limit=1'))[0]?.title ?? '', /^Getrennte Heizkostenabrechnung eingeschaltet/, 'Verlauf wie die Mitteilung (#991)')
     await s.api('/api/costItems', jsonPost({ period: '2024-05', category: 'Heizung und Warmwasser', key: 'area', heatingPlantId: plant.id, taxYear: 2025, description: 'Gas', amountCents: 200000 }))
     const heizkosten = async () => (await s.api<Settlement>(`/api/heating-settlement/${plant.id}/2024-05`)).statements.map((st) => [st.tenantName, st.prepaymentCents, st.balanceCents])
     const vorher = await heizkosten()
@@ -325,6 +326,7 @@ test('#760: Heizstufen einer getrennt abgerechneten Heizperiode bleiben beim Zus
     const off = await jsonOf<SeparatePreview>(await send(`/api/heating-plants/${plant.id}/separate/preview`, 'POST', { separate: false, until: '2025-05' }))
     assert.deepEqual(off.keep.map((k) => k.period), ['2024-05'])
     assert.equal((await send(`/api/heating-plants/${plant.id}/separate`, 'PUT', { separate: false, until: '2025-05', answers: { merge: true, understood: true, token: off.token } })).status, 200)
+    assert.match((await s.api<{ title: string }[]>('/api/journal?limit=1'))[0]?.title ?? '', /^Getrennte Heizkostenabrechnung ausgeschaltet/, 'Verlauf wie die Mitteilung (#991)')
     const liste = (await s.api<HeatingPlant[]>('/api/heating-plants')).find((p) => p.id === plant.id) ?? assert.fail('keine Anlage')
     assert.deepEqual([liste.separateSettlement, liste.openHeatingSplit], [false, undefined], 'kein Knopf „Vorauszahlung wieder zusammenführen“')
     const merge = await send(`/api/heating-plants/${plant.id}/separate/preview`, 'POST', { separate: false })
@@ -1539,7 +1541,7 @@ test('#720: Anlage auf eigene Heizung je Wohnung umgestellt: Auskunft zum Entfer
     const gemischt = await fehler()
     assert.deepEqual(gemischt.map((n) => n.code), ['co2.self-supply-mixed', 'co2.self-supply-mixed'])
     // Der Rat nennt jetzt auch die eigene Therme je Wohnung, mit den Beschriftungen der Karte.
-    assert.match(gemischt[0]?.text ?? '', /Hat jede Wohnung ihre eigene Therme oder Heizung mit einem Vertrag des Mieters, .* „Ändern“, .* „Jede Wohnung hat eine eigene Heizung“ .* „Der Mieter hat den Vertrag, etwa für die Gastherme“/)
+    assert.match(gemischt[0]?.text ?? '', /Hat jede Wohnung ihre eigene Therme oder Heizung mit einem Vertrag des Mieters, .* „✎ Bearbeiten“, .* „Jede Wohnung hat eine eigene Heizung“ .* „Der Mieter hat den Vertrag, etwa für die Gastherme“/)
 
     // Auskunft vor der Rückfrage: mit einem Zähler an der Anlage gesperrt, im Wortlaut der Ablehnung beim Entfernen.
     const zaehler = await s.api<Meter>('/api/meters', jsonPost({ name: 'Gaszähler', unitId: null, type: 'sonstig', unit: 'm³', heatingPlantId: plant.id, heatingRole: 'supply' }))
@@ -1686,7 +1688,7 @@ test('#720: nur eine Wohnung mit eigener Heizung: die Anlage bleibt für die üb
     assert.deepEqual(mehr, [])
     assert.equal(offen?.code, 'co2.self-supply-mixed')
     assert.match(offen?.text ?? '', /Seine Wohnung hängt nicht an dieser Heizanlage: Wählen Sie an der Position auf der Seite Kosten unter „Weitere Optionen: nur bestimmte Wohnungen beteiligen“ nur die Wohnungen der Heizanlage \(EG\)\.$/)
-    assert.doesNotMatch(offen?.text ?? '', /Entfernen Sie die Heizanlage/)
+    assert.doesNotMatch(offen?.text ?? '', /Löschen Sie die Heizanlage/)
     await s.api(`/api/costItems/${gas.id}`, { method: 'PUT', body: JSON.stringify({ participantUnitIds: [eg.id] }) })
     assert.deepEqual((await fehler()).map((n) => `${n.code}: ${n.text}`), [])
   } finally {
@@ -1760,7 +1762,7 @@ test('Heizanlage mit Positionen nach Heizkostenverordnung entfernen: 409 mit den
     assert.match(text, /„Gas“ \(2025\)/)
     assert.match(text, /Niemand/)
     // Durchsicht von #757 (B2): der Knopf beim Namen und die Anlage, wie die Karte sie nennt.
-    assert.match(text, /in der Karte „Heizung“ bei der Heizanlage „Gaskessel“ auf „Ändern“/)
+    assert.match(text, /in der Karte „Heizung“ bei der Heizanlage „Gaskessel“ auf „✎ Bearbeiten“/)
     assert.doesNotMatch(text, /Heizung ändern/)
     assert.equal(auskunft.blocked, text)
     assert.equal((await s.api<HeatingPlant[]>('/api/heating-plants')).length, 1)

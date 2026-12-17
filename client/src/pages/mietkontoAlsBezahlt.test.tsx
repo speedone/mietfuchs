@@ -84,17 +84,17 @@ const openButton = async (): Promise<HTMLButtonElement> => {
   if (!(b instanceof HTMLButtonElement)) return expect.fail('kein Knopf')
   return b
 }
-const drawer = async (): Promise<HTMLElement> => screen.findByRole('dialog', { name: 'Offene Monate als bezahlt erfassen' })
+const drawer = async (): Promise<HTMLElement> => screen.findByRole('dialog', { name: 'Monate als bezahlt erfassen' })
 const plans = () => sent.filter((s) => s.url.endsWith('/mark-paid/plan'))
 
 test('Klick auf einen Monat: Zahlung für diesen Monat, vorbelegt mit Rest, Fälligkeitstag und Monat', async () => {
   shell()
   const albers = (await screen.findByText(/^Albers/)).closest('section') ?? document.body
   fireEvent.click(within(albers).getByRole('button', { name: /^Mär/ }))
-  const form = await screen.findByRole('dialog', { name: 'Zahlung erfassen' })
+  const form = await screen.findByRole('dialog', { name: 'Zahlung anlegen' })
   expect((within(form).getByLabelText(/^Datum/) as HTMLInputElement).value).toBe(`${YEAR}-03-05`)
   expect((within(form).getByLabelText(/^Betrag/) as HTMLInputElement).value).toBe('500,00')
-  fireEvent.click(within(form).getByRole('button', { name: /^Speichern$/ }))
+  fireEvent.click(within(form).getByRole('button', { name: /^Anlegen$/ }))
   await waitFor(() => expect(sent.some((s) => s.url === '/api/payments')).toBe(true))
   expect(sent.find((s) => s.url === '/api/payments')?.body).toMatchObject({ tenancyId: 't1', date: `${YEAR}-03-05`, amountCents: 50000, kind: 'rent', designatedMonth: `${YEAR}-03` })
 })
@@ -120,7 +120,7 @@ test('Monate als bezahlt erfassen: Vorschau aller Mietverhältnisse bis Dezember
   await waitFor(() => expect(sent.some((s) => s.url.endsWith('/mark-paid'))).toBe(true))
   expect(sent.slice(before).find((s) => s.url.endsWith('/mark-paid'))?.body).toEqual({ tenancyIds: ['t1', 't2'], through: `${YEAR}-12`, token: `marke-t1+t2-${YEAR}-12` })
   expect(await screen.findByText('2 Zahlungen angelegt.')).toBeTruthy()
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Offene Monate als bezahlt erfassen' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Monate als bezahlt erfassen' })).toBeNull())
 })
 
 test('Monate als bezahlt erfassen: jede Änderung lädt die Vorschau neu, eine verspätete Antwort zählt nicht', async () => {
@@ -200,7 +200,7 @@ test('Monate als bezahlt erfassen: Wahl für Monate vor der ersten erfassten Zah
   const d = await drawer()
   fireEvent.change(within(d).getByRole('textbox', { name: /^Bis Monat/ }), { target: { value: `6.${YEAR}` } })
   expect(await within(d).findByText(`Bis Juni ${YEAR} ist nichts offen. Vor der ersten erfassten Zahlung liegen 6 Monate, die spätere Überweisungen getilgt haben (§ 366 BGB); wurde die Miete damals bezahlt und nur nicht erfasst, setzen Sie unten das Häkchen.`)).toBeTruthy()
-  const name = 'Auch Monate vor der ersten erfassten Zahlung erfassen, damals bar oder anders bezahlt (6)'
+  const name = 'Auch Monate vor der ersten erfassten Zahlung anlegen, damals bar oder anders bezahlt (6)'
   const box = within(d).getByRole('checkbox', { name })
   if (!(box instanceof HTMLInputElement)) return expect.fail('kein Häkchen')
   expect(box.checked).toBe(false)

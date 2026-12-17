@@ -424,7 +424,7 @@ export function deviceNameOf(hostname) {
 export async function pair({ address, code, name = deviceNameOf(os.hostname()), timeoutMs = TIMEOUT_MS, ca = systemTrust() }) {
   const where = readAddress(address)
   if ('problem' in where) return where
-  if (!normalizeCode(code)) return { problem: 'Geben Sie den Code ein, den Mietfuchs auf dem Server unter Einstellungen, Anmeldung zeigt.', field: 'code' }
+  if (!normalizeCode(code)) return { problem: 'Geben Sie den Code ein, den Mietfuchs auf dem Server unter Einstellungen → Zugang & Geräte → Anmeldung zeigt.', field: 'code' }
   const target = { host: where.host, port: where.port }
   const shown = where.port === 443 ? where.host : `${where.host.includes(':') ? `[${where.host}]` : where.host}:${where.port}`
   const lost = { problem: `Unter ${shown} ist Mietfuchs nicht erreichbar. Prüfen Sie die Adresse und ob Mietfuchs dort läuft.`, field: /** @type {const} */ ('address') }
@@ -521,7 +521,7 @@ export async function pair({ address, code, name = deviceNameOf(os.hostname()), 
   }
   if (typeof body?.error === 'string' && body.error) {
     // Ohne Passwort am Server sagt die Karte, wo es festgelegt wird
-    if (answer.status === 409 && /Passwort/.test(body.error)) return { problem: `${body.error} Ein Programmfenster koppelt sich nur mit einem Mietfuchs, der durch ein Passwort geschützt ist (dort unter Einstellungen, Anmeldung).` }
+    if (answer.status === 409 && /Passwort/.test(body.error)) return { problem: `${body.error} Ein Programmfenster koppelt sich nur mit einem Mietfuchs, der durch ein Passwort geschützt ist (dort unter Einstellungen → Zugang & Geräte → Anmeldung).` }
     // 400 heißt an dieser Route: Der Code stimmt nicht oder ist abgelaufen. Mit `transport: true` liegt es an der
     // Verbindung (Proxy nicht vertraut, kein HTTPS), nicht am Code. 409 (kein Passwort, zu viele Geräte) und 429
     // (Bremse) betreffen kein Feld.

@@ -66,6 +66,16 @@ const RETIRED = [
   'Übernehmen', 'Hinzufügen', 'Umstellen', 'Tausch speichern', '+ Wohnung hinzufügen', '+ Mietverhältnis hinzufügen', '+ Zähler hinzufügen',
   '+ Kostenposition manuell erfassen', '+ Zahlung erfassen', '+ weitere Heizanlage',
   'Ablesung speichern', 'Lieferung speichern', 'Lieferung eintragen', 'Mieterwechsel durchführen', 'Zeitraum wechseln',
+  // #991, Durchsicht der Einheitlichkeit: ein Verb je Datensatz, „anlegen“
+  'Zahlung erfassen', 'Arbeit eintragen', 'Rechnung erfassen', 'Erstattung erfassen', 'Als versendet vermerken', 'Als versendet speichern',
+  // vierte Durchsicht: dieselbe Aktion heißt überall gleich
+  'Rechnung → Kosten', 'Zuordnung entfernen',
+  // fünfte Durchsicht: Knöpfe von vor #991, die Texte noch zitierten
+  'Ändern', 'Heizanlage ändern', 'Heizung ändern', 'Entfernen …',
+  // dreizehnte Durchsicht: Namen ohne Knopf oder Abschnitt dahinter; die Knöpfe heißen „… ändern“ bzw. „… einschalten“
+  'Zeitraum der Heizung', 'Getrennte Heizkostenabrechnung',
+  // sechzehnte Durchsicht: ein Backup wird überall „eingespielt“
+  'Backup wiederherstellen …', '⬆ Backup wiederherstellen …',
 ]
 test('Meldungen und Anleitungen zitieren keine abgelöste Beschriftung (#346 Schritt 7)', () => {
   const found: string[] = []
@@ -103,4 +113,143 @@ test('#765: „Mieterwechsel“, „Kaution führen“ und „Mieterhöhung“ w
     .map((f): [string, string] => [f, fs.readFileSync(path.join(ROOT, f), 'utf8')])
   const top = ['README.md', 'MIGRATION.md'].map((f): [string, string] => [f, fs.readFileSync(path.join(ROOT, f), 'utf8')])
   assert.deepEqual(menuWithoutWay([...sources('server/src'), ...sources('shared'), ...sources('client/src'), ...md, ...top]), [])
+})
+
+// Sechste Durchsicht der Einheitlichkeit (#991): Ein Text, der ein Fenster nennt, nennt es mit seinem Titel. Diese Namen
+// tragen die Fenster nicht (mehr): Die Heizanlage öffnet „✎ Bearbeiten“ („Heizanlage bearbeiten“), die Kaution heißt
+// „Kaution führen: …“, das Anschreiben „Anschreiben bearbeiten: …“.
+const RETIRED_WINDOWS = ['Heizung ändern', 'Kaution', 'Anschreiben']
+test('Texte nennen kein Fenster mit einem Titel, den es nicht gibt (#991)', () => {
+  const found: string[] = []
+  for (const [file, text] of [...sources('server/src'), ...sources('shared')]) {
+    const code = text.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
+    for (const label of RETIRED_WINDOWS) if (code.includes(`Fenster „${label}“`)) found.push(`${file}: Fenster „${label}“`)
+  }
+  assert.deepEqual(found, [])
+})
+
+// Zwölfte Durchsicht (#991): Knopf und Mitteilung sagen „Als versendet markieren“/„markiert“; kein Text spricht mehr vom
+// Speichern als versendet, auch nicht ohne Anführungszeichen.
+test('Kein Text sagt „als versendet speichern“ (#991)', () => {
+  const found: string[] = []
+  for (const [file, text] of [...sources('server/src'), ...sources('shared'), ...sources('client/src')]) {
+    if (/\.test\.tsx?$/.test(file)) continue
+    // Die Tabelle der umbenannten Sätze nennt den alten Wortlaut absichtlich
+    const code = text.replace(/RENAMED_SENTENCES[^=]*=\s*\{[\s\S]*?\n\}/, '').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
+    if (/als versendet (?:speicher|gespeichert)|versendet gespeichert/i.test(code)) found.push(file)
+  }
+  assert.deepEqual(found, [])
+})
+
+// Siebzehnte Durchsicht (#991): Ein Backup wird „eingespielt“ (Knopf, Rückfrage, Mitteilung, Verlauf, erster Start).
+// „Wiederherstellen“ bleibt dem archivierten Objekt und den Vorlagen bzw. Vorgaben; im Code-Kommentar darf es stehen.
+test('Ein Backup wird in jedem sichtbaren Text eingespielt, nicht wiederhergestellt (#991)', () => {
+  const found: string[] = []
+  for (const [file, text] of [...sources('server/src'), ...sources('shared'), ...sources('client/src')]) {
+    if (/\.test\.tsx?$|\/testing\/|\.md$/.test(file)) continue
+    text.split('\n').forEach((line, i) => {
+      if (/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line)) return
+      if (!/wiederherstell|wiederhergestellt/i.test(line)) return
+      if (/Objekt|archiv|Vorlage|Vorgabe|Template|template/i.test(line)) return
+      // Knopf am archivierten Objekt; eine Zeile des Verlaufs (Rücksprung), kein Backup
+      if (file === 'client/src/components/PropertyCard.tsx' && line.includes("confirmLabel: 'Wiederherstellen'")) return
+      if (file === 'server/src/db/revert.ts' && line.includes('nicht vollständig gespeichert')) return
+      found.push(`${file}:${i + 1}`)
+    })
+  }
+  assert.deepEqual(found, [])
+})
+
+// Achtzehnte Durchsicht (#991): Doku für Nutzer und Programmfenster sprechen wie die Oberfläche. Ein Backup wird
+// eingespielt; ein gekoppeltes Programmfenster wird gelöscht („Löschen …“), nicht entfernt.
+const userDocs = (): [string, string][] => ['README.md', 'MIGRATION.md', ...fs.readdirSync(path.join(ROOT, 'docs')).filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`)]
+  .map((f): [string, string] => [f, fs.readFileSync(path.join(ROOT, f), 'utf8')])
+test('Doku für Nutzer: ein Backup wird eingespielt, ein Programmfenster gelöscht (#991)', () => {
+  const found: string[] = []
+  const files = [...userDocs(), ...sources('desktop/src'), ...sources('server/src'), ...sources('shared')]
+  for (const [file, text] of files) {
+    if (/\.test\.|CLAUDE\.md$/.test(file)) continue
+    // Absätze, nicht Zeilen: Die Doku bricht Sätze um
+    const paragraphs = file.endsWith('.md') ? text.split(/\n\s*\n/) : text.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
+    paragraphs.forEach((para) => {
+      const p = para.replace(/\s+/g, ' ')
+      for (const sentence of p.split(/(?<=[.!?])\s/)) {
+        if (/wiederherstell|wiederhergestellt|Wiederherstellung/i.test(sentence) && /Backup|ZIP|Archiv\b|\*\*Archiv\*\*/.test(sentence) && !/archiviert|Objekt|Vorlage|Vorgabe|Rücksprung/.test(sentence)) found.push(`${file}: ${sentence.slice(0, 80)}`)
+        if (/entfern/i.test(sentence) && /Programmfenster|gekoppelte|Notebook|Fenster dort/.test(sentence)) found.push(`${file}: ${sentence.slice(0, 80)}`)
+      }
+    })
+  }
+  assert.deepEqual(found, [])
+})
+
+// Neunzehnte Durchsicht (#991): Seit die Einstellungen Reiter haben, nennt ein Pfad erst den Reiter
+// („Einstellungen → Zugang & Geräte → Anmeldung“). Gilt für Oberfläche, Server, Programmfenster und Doku für Nutzer.
+test('Pfade in die Einstellungen nennen zuerst einen Reiter (#991)', async () => {
+  const { PAGE_VIEWS } = await import('../../client/src/nav.ts')
+  const tabs: string[] = Object.values(PAGE_VIEWS.einstellungen)
+  const found: string[] = []
+  const files = [...userDocs(), ...sources('desktop/src'), ...sources('server/src'), ...sources('shared'), ...sources('client/src')]
+  for (const [file, raw] of files) {
+    if (/\.test\.|\/testing\/|CLAUDE\.md$/.test(file)) continue
+    const text = raw.replace(/&amp;/g, '&').replace(/\*|_/g, '').replace(/\s+/g, ' ')
+    for (const m of text.matchAll(/Einstellungen\s*→\s*(?:Reiter\s*„)?([^→„“]+?)(?=\s*(?:→|“|$)|[,.;:)]|\s(?:fest|ein|legst|änderst|geht|mit|dort|ab)\b)/g)) {
+      const next = (m[1] ?? '').trim()
+      // Einstellungen des Betriebssystems (Windows, macOS, Browser) sind keine von Mietfuchs
+      if (/^(?:Apps|Allgemein|Sicherheit|Datenschutz & Sicherheit|Netzwerk und Internet|System)\b/.test(next)) continue
+      if (!tabs.includes(next)) found.push(`${file}: Einstellungen → ${next}`)
+    }
+    // Die Kommaform („unter Einstellungen, Anmeldung“) ist derselbe Pfad ohne Reiter
+    for (const m of text.matchAll(/Einstellungen, (Anmeldung|Beim Start|Mietfuchs im Heimnetz|Programmfenster koppeln)\b/g)) found.push(`${file}: Einstellungen, ${m[1]}`)
+  }
+  assert.deepEqual(found, [])
+})
+
+// Zwanzigste Durchsicht (#991): Knöpfe aus dem Seitenkopf eines Reiters werden nicht in eine Karte verortet, und was
+// unter „Mehr“ steht, wird mit „Mehr“ genannt.
+test('Anleitung und Doku verorten Knöpfe dort, wo sie stehen (#991)', () => {
+  const wrong = [
+    /in der Karte „Mietverhältnisse“ auf „Mietverhältnisse einlesen“/,
+    /Karte „Wohnungen“, „Müllmeldung …“/,
+    /„Mehr“, „Ergebnis je Mieter ansehen“/,
+    /Seite Abrechnung, „Als (JSON|CSV) exportieren“/,
+    // Einundzwanzigste Durchsicht
+    /unter „Mehr“ mit „Ergebnis je Mieter ansehen“/,
+    /Knopf über der Liste/,
+    /unter der Tabelle der Wohnungen/,
+    /Unter den Wohnungen zeigt/,
+  ]
+  const found: string[] = []
+  for (const [file, raw] of [...userDocs(), ...sources('shared')]) {
+    const text = raw.replace(/\s+/g, ' ')
+    for (const re of wrong) if (re.test(text)) found.push(`${file}: ${re.source}`)
+  }
+  assert.deepEqual(found, [])
+})
+
+// Einundzwanzigste Durchsicht (#991): „Umbenennen“ öffnet nur ein Fenster und trägt deshalb kein „…“.
+test('„Umbenennen“ heißt überall gleich (#991)', () => {
+  const found = [...sources('client/src'), ...sources('shared')].filter(([f, s]) => !/\.test\./.test(f) && s.includes("'Umbenennen …'")).map(([f]) => f)
+  assert.deepEqual(found, [])
+})
+
+// Rückmeldung zu #991 („löschen ins Bearbeiten-Fenster, einheitlich überall“): Gelöscht wird im Fenster „… bearbeiten“,
+// links im Fuß (Drawer `remove`), nie über einen Eintrag im Menü „Mehr“ und nie über einen eigenen Knopf im Körper eines
+// Fensters. Ausnahmen sind Zeilen ohne eigenes Fenster (gekoppelte Geräte, gemerkte Zahler, Kautionsbuchungen, Stichtag,
+// Belege im Eingang, „Kann weg“, die Leiste der Auswahl) und Einträge in einer Liste im Fenster („Entwurf löschen …“).
+export function deleteOutsideWindow(files: [string, string][]): string[] {
+  const found: string[] = []
+  for (const [file, text] of files) {
+    if (/\.test\./.test(file)) continue
+    for (const m of text.matchAll(/\bid:\s*'[^']*'(?:\s+as const)?,\s*label:\s*[`'][^`']*löschen …[`']/g)) found.push(`${file}: Menüeintrag ${m[0]}`)
+    if (/Drawer\.tsx$/.test(file) && !/components\/Drawer\.tsx$/.test(file)) {
+      for (const m of text.matchAll(/>\s*(Arbeit|Schaden|Termin|Gerät|Ordner|Objekt|Wohnung|Mietverhältnis|Zähler|Ablesung|Dokument) löschen …</g)) found.push(`${file}: Knopf ${m[0]}`)
+    }
+  }
+  return found
+}
+test('Gelöscht wird im Fenster „Bearbeiten“, nicht über ein Menü (#991)', () => {
+  assert.equal(deleteOutsideWindow([['x.tsx', "{ id: 'delete', label: 'Wohnung löschen …', reason: null }"]]).length, 1)
+  assert.equal(deleteOutsideWindow([['components/WorkDrawer.tsx', '<button>Arbeit löschen …</button>']]).length, 1)
+  assert.equal(deleteOutsideWindow([['x.tsx', "confirm({ title: 'Ordner löschen?', confirmLabel: 'Löschen' })"]]).length, 0)
+  assert.deepEqual(deleteOutsideWindow([...sources('client/src'), ...sources('shared')]), [])
 })

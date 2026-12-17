@@ -97,22 +97,28 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
   }
 
   async function removeDirect(t: Tenancy, from: string) {
-    if (!(await confirm({ title: 'Eintrag entfernen?', message: 'Der Betrag, den der Mieter direkt an Dritte zahlt, wird entfernt; die Quote rechnet dann ohne ihn.', confirmLabel: 'Entfernen', danger: true }))) return
+    if (!(await confirm({ title: 'Direkt gezahlte Kosten löschen?', message: 'Der Betrag, den der Mieter direkt an Dritte zahlt, wird gelöscht; die Quote rechnet dann ohne ihn.', confirmLabel: 'Löschen', danger: true }))) return
     try {
       const rest = withoutDirectCharge(t, from)
       await storeDirect(t.id, rest.length > 0 ? rest : null)
+      // Gelöscht wird im Fenster „Direkt gezahlte Kosten bearbeiten“ (#991); ein Fehler steht in dessen Sammelmeldung
+      setDirect(null)
+      directErrors.clear()
     } catch (e) {
-      toast(errorText(e), 'error')
+      directErrors.show(errorText(e))
     }
   }
 
   async function remove(unit: Unit, from: string) {
-    if (!(await confirm({ title: 'Eintrag entfernen?', message: 'Der Wert der ortsüblichen Miete wird entfernt. Fehlt danach ein Wert für Monate eines Mietverhältnisses, rechnet die Steuerübersicht für dieses Jahr keine Quote.', confirmLabel: 'Entfernen', danger: true }))) return
+    if (!(await confirm({ title: 'Ortsübliche Miete löschen?', message: 'Der Wert der ortsüblichen Miete wird gelöscht. Fehlt danach ein Wert für Monate eines Mietverhältnisses, rechnet die Steuerübersicht für dieses Jahr keine Quote.', confirmLabel: 'Löschen', danger: true }))) return
     try {
       const rest = withoutLocalRent(unit, from)
       await store(unit.id, rest.length > 0 ? rest : null)
+      // Gelöscht wird im Fenster „Ortsübliche Miete bearbeiten“ (#991); ein Fehler steht in dessen Sammelmeldung
+      setForm(null)
+      errors.clear()
     } catch (e) {
-      toast(errorText(e), 'error')
+      errors.show(errorText(e))
     }
   }
 
@@ -124,14 +130,13 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
   return (
     <Card title={<Term id="cheapRent">Verbilligte Vermietung</Term>} className="no-print"
       aside={units.length > 0 && (
-        <button className="btn secondary" onClick={() => { errors.clear(); setForm(emptyLocalRentForm(units[0]?.id ?? '', year)) }}>+ Ortsübliche Miete anlegen</button>
+        <button className="btn small secondary" onClick={() => { errors.clear(); setForm(emptyLocalRentForm(units[0]?.id ?? '', year)) }}>+ Ortsübliche Miete anlegen</button>
       )}>
       <ErrorSummary errors={loadErrors} />
       <p className="muted">
-        Vermieten Sie eine Wohnung günstiger als üblich, etwa an Angehörige, tragen Sie hier die ortsübliche Warmmiete ein.{' '}
+        Vermieten Sie günstiger als üblich, etwa an Angehörige, tragen Sie die ortsübliche Warmmiete ein. Ohne Eintrag prüft Mietfuchs nichts.{' '}
         <InfoTip label="Was prüft Mietfuchs damit?">
-          Die Steuerübersicht vergleicht damit die vereinbarte Kaltmiete und die gezahlten Umlagen (§ 21 Abs. 2 EStG). Ohne Eintrag
-          prüft Mietfuchs nichts. Das gilt auch für eine vermietete Wohnung außerhalb der Abrechnungseinheit; maßgeblich ist, ob sie
+          Die Steuerübersicht vergleicht damit die vereinbarte Kaltmiete und die gezahlten Umlagen (§ 21 Abs. 2 EStG). Das gilt auch für eine vermietete Wohnung außerhalb der Abrechnungseinheit; maßgeblich ist, ob sie
           im Jahr vermietet ist.
         </InfoTip>
       </p>
@@ -150,8 +155,7 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
               {(u.localRents ?? []).map((e) => (
                 <li key={e.from}>
                   {localRentLine(e)}
-                  {' '}<button className="btn small secondary" onClick={() => { errors.clear(); setForm(localRentToForm(u.id, e)) }}>Ändern</button>
-                  {' '}<button className="btn small ghost danger-ghost" onClick={() => void remove(u, e.from)}>Entfernen …</button>
+                  {' '}<button className="btn small secondary" onClick={() => { errors.clear(); setForm(localRentToForm(u.id, e)) }}>✎ Bearbeiten<span className="sr-only">{`: ortsübliche Miete ab ${e.from}`}</span></button>
                 </li>
               ))}
             </ul>
@@ -165,8 +169,7 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
                       {(tenancy.directCharges ?? []).map((e) => (
                         <li key={e.from}>
                           {directChargeLine(e)}
-                          {' '}<button className="btn small secondary" onClick={() => { directErrors.clear(); setDirect(directChargeToForm(tenancy.id, e)) }}>Ändern</button>
-                          {' '}<button className="btn small ghost danger-ghost" onClick={() => void removeDirect(tenancy, e.from)}>Entfernen …</button>
+                          {' '}<button className="btn small secondary" onClick={() => { directErrors.clear(); setDirect(directChargeToForm(tenancy.id, e)) }}>✎ Bearbeiten<span className="sr-only">{`: direkt gezahlte Kosten ab ${e.from}`}</span></button>
                         </li>
                       ))}
                     </ul>
@@ -190,6 +193,7 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
         <Drawer key={`${direct.tenancyId}:${direct.originalFrom || 'neu'}`} open title={direct.originalFrom ? 'Direkt gezahlte Kosten bearbeiten' : 'Direkt gezahlte Kosten anlegen'} width={520}
           subtitle={tenancies.find((t) => t.id === direct.tenancyId)?.tenantName}
           onClose={() => { setDirect(null); directErrors.clear() }} value={direct} busy={saving.busy} errors={directErrors}
+          remove={(() => { const t = direct.originalFrom ? tenancies.find((x) => x.id === direct.tenancyId) : undefined; return t ? { onRemove: () => void removeDirect(t, direct.originalFrom) } : undefined })()}
           onSubmit={() => void saving.run(saveDirect)}
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(saveDirect)}>{direct.originalFrom ? 'Speichern' : 'Anlegen'}</button>}>
           <p className="muted">
@@ -215,6 +219,7 @@ export default function CheapRentCard({ propertyId, year, report, onSaved }: {
       {form && (
         <Drawer key={form.originalFrom || 'neu'} open title={form.originalFrom ? 'Ortsübliche Miete bearbeiten' : 'Ortsübliche Miete anlegen'} width={520}
           onClose={() => { setForm(null); errors.clear() }} value={form} busy={saving.busy} errors={errors}
+          remove={(() => { const u = form.originalFrom ? units.find((x) => x.id === form.unitId) : undefined; return u ? { onRemove: () => void remove(u, form.originalFrom) } : undefined })()}
           onSubmit={() => void saving.run(save)}
           actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(save)}>{form.originalFrom ? 'Speichern' : 'Anlegen'}</button>}>
           <div className="field-grid">

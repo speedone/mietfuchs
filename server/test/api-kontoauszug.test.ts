@@ -261,7 +261,7 @@ test('Kontoauszug: Backup in einen frischen Ordner nennt das Konto, das wieder a
     assert.equal(r.status, 200, JSON.stringify(r.body))
     assert.equal((await accounts(fresh))[0]?.kind, 'mixed')
     const notes = (r.body as { notes?: string[] }).notes ?? []
-    assert.deepEqual(notes, ['Das Konto „Mietkonto“ gilt nach dem Einspielen als Mischkonto: Die Bestätigung „nur für die Vermietung“ bringt ein Backup nicht mit. Führen Sie es nur für die Vermietung, stellen Sie es im Mietkonto im Reiter „Kontoauszug einlesen“ in der Karte „Konten“ wieder um.'])
+    assert.deepEqual(notes, ['Das Konto „Mietkonto“ gilt nach dem Einspielen als Mischkonto: Die Bestätigung „nur für die Vermietung“ bringt ein Backup nicht mit. Führen Sie es nur für die Vermietung, stellen Sie es im Mietkonto im Reiter „Kontoauszug“ in der Karte „Konten“ wieder um.'])
     // Ohne Konto nur für die Vermietung im Backup kein Satz.
     const plain = await restore(fresh, Buffer.from(await (await fetch(`${fresh.base}/api/backup`)).arrayBuffer()))
     assert.deepEqual((plain.body as { notes?: string[] }).notes, [])
@@ -307,7 +307,7 @@ test('Kontoauszug: ein gemerkter Zahler lässt sich ansehen und entfernen; danac
 
   assert.equal((await fetch(`${s.base}/api/bank/payers/${payers[0].id}`, { method: 'DELETE' })).status, 200)
   assert.deepEqual(await s.api('/api/bank/payers'), [])
-  assert.equal((await newest(s)).description, 'Gemerkten Zahler entfernt')
+  assert.equal((await newest(s)).description, 'Gemerkten Zahler gelöscht')
   assert.equal((await fetch(`${s.base}/api/bank/payers/${payers[0].id}`, { method: 'DELETE' })).status, 404)
 
   // Gespeicherte Umsätze bleiben; ein neuer Auszug mit dieser IBAN fragt wieder

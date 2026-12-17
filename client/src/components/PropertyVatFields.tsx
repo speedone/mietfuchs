@@ -1,4 +1,4 @@
-// Umsatzsteuer am Objekt (#316, Plan S1-4.2) im Seitenfenster „Objekt bearbeiten“ bzw. „Neues Objekt“. Logik in
+// Umsatzsteuer am Objekt (#316, Plan S1-4.2) im Seitenfenster „Objekt bearbeiten“ bzw. „Objekt anlegen“. Logik in
 // vatSettingsForm.ts. Zugeklappt und nur da, wenn Einstellungen oder Objekt schon Angaben zur Umsatzsteuer haben; wer
 // keine Umsatzsteuer hat, sieht nichts. Status, Steuernummer und USt-IdNr. nur mit „Hat eigene Angaben“.
 import type { LandlordVatStatus } from '../types'

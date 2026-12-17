@@ -12,7 +12,7 @@ import { api, loadErrorText } from '../api'
 import { isFresh, useLoad } from '../useLoad'
 import LoadGate from '../components/LoadGate'
 import { localToday, periodView, type PeriodView } from '../periodForm'
-import { usePeriod, usePeriodChoice, useSwitchTo } from '../period'
+import { usePeriod, usePeriodChoice, useSetCalendarYear, useSwitchTo } from '../period'
 import { useProperty, withProperty } from '../property'
 import { rulesOf } from '../../../shared/period.ts'
 import { andList } from '../../../shared/wording.ts'
@@ -127,11 +127,13 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
     window.scrollTo(0, 0)
   }, [switchTo, announce, onShowOwn])
   // Mietrückstände und Belege: in das Objekt (und den Zeitraum), dann auf die Seite (#991, Schritt 6)
-  const goTo = useCallback(async (id: string, name: string, tab: NavTarget, periodKey?: string) => {
+  const setCalendarYear = useSetCalendarYear()
+  const goTo = useCallback(async (id: string, name: string, tab: NavTarget, periodKey?: string, calendarYear?: number) => {
     if (!(await switchTo(id, periodKey))) return
+    if (calendarYear !== undefined) setCalendarYear(calendarYear)
     announce(id, name)
     onNavigate(tab)
-  }, [switchTo, announce, onNavigate])
+  }, [switchTo, setCalendarYear, announce, onNavigate])
   // Wie im Cockpit des Objekts: erst in den Zeitraum des Eintrags, dann an seine Stelle; hier zuvor in sein Objekt.
   const follow = useCallback(async (row: OverviewUpcomingRow) => {
     if (!(await switchTo(row.propertyId, row.action.period))) return
@@ -208,7 +210,7 @@ export default function CockpitOverview({ settings, onView, onShowOwn, onNavigat
       </Card>
 
       <AllUpcomingCard upcoming={upcoming} currentId={property?.id} onAction={(row) => void follow(row)} />
-      <ArrearsCard properties={properties} currentId={property?.id} onGo={(id, name, tab, key) => void goTo(id, name, tab, key)} />
+      <ArrearsCard properties={properties} currentId={property?.id} onGo={(id, name, tab, key, year) => void goTo(id, name, tab, key, year)} />
       <InboxCard properties={properties} onGo={(id, name, tab, key) => void goTo(id, name, tab, key)} />
 
       {rows.length > 0 && rows.every((r) => r.error !== null) && (

@@ -74,7 +74,7 @@ const shownText = (el: HTMLSelectElement): string => el.options[el.selectedIndex
 
 test('Mietkonto: die Art steht auf Miete, „Abrechnung“ bietet den ausgezogenen Mieter an und wird gesendet', async () => {
   shell()
-  const add = await screen.findByRole('button', { name: /Zahlung anlegen/i })
+  const add = await screen.findByRole('button', { name: '+ Zahlung anlegen' })
   await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(add)
   const art = select(/^Art$/)
@@ -92,7 +92,7 @@ test('Mietkonto: die Art steht auf Miete, „Abrechnung“ bietet den ausgezogen
   fireEvent.change(screen.getByLabelText(/^Betrag/i), { target: { value: '-50,00' } })
   // Ein Guthaben: dazu der Satz zur Verrechnung mit der Miete (Durchsicht M1).
   expect(screen.getByText(/mit der Miete verrechnet, tragen Sie die Miete in voller Höhe als „Miete“ ein/)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: /^Speichern$/i }))
+  fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/i }))
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(sent[0]?.body).toMatchObject({ tenancyId: 't0', amountCents: -5000, kind: 'settlement' })
 })
@@ -204,7 +204,7 @@ test('Mietkonto: +150 € und −150 € aus der Abrechnung heben sich auf und s
 test('Mietkonto: ohne Mietverhältnis im Jahr beginnt das Formular mit „Abrechnung“ und sagt warum (Durchsicht M2b)', async () => {
   ledger = { ...LEDGER, rows: [], totals: { sollYearCents: 0, paidYearCents: 0, settlementYearCents: 12345, openCents: 0, notDemandableCents: 0 } }
   shell()
-  const add = await screen.findByRole('button', { name: /Zahlung anlegen/i })
+  const add = await screen.findByRole('button', { name: '+ Zahlung anlegen' })
   await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(add)
   expect(select(/^Art$/).value).toBe('settlement')
@@ -213,7 +213,7 @@ test('Mietkonto: ohne Mietverhältnis im Jahr beginnt das Formular mit „Abrech
 
 test('Mietkonto: ausgezogener Mieter unter „Abrechnung“ gewählt, zurück auf „Miete“: erst die Rückfrage, Abbrechen speichert nichts (Durchsicht M2b)', async () => {
   shell()
-  const add = await screen.findByRole('button', { name: /Zahlung anlegen/i })
+  const add = await screen.findByRole('button', { name: '+ Zahlung anlegen' })
   await waitFor(() => expect((add as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(add)
   fireEvent.change(select(/^Art$/), { target: { value: 'settlement' } })
@@ -223,13 +223,13 @@ test('Mietkonto: ausgezogener Mieter unter „Abrechnung“ gewählt, zurück au
   expect(select(/^Mietverhältnis/).value).toBe('t0')
   expect(shownText(select(/^Mietverhältnis/))).toBe('Schmidt · EG')
   fireEvent.change(screen.getByLabelText(/^Betrag/i), { target: { value: '800' } })
-  fireEvent.click(screen.getByRole('button', { name: /^Speichern$/i }))
+  fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/i }))
   const frage = (await screen.findByText(/Das Mietverhältnis von Schmidt besteht in \d{4} nicht/)).closest('.dialog')
   if (!(frage instanceof HTMLElement)) return expect.fail('keine Rückfrage')
   fireEvent.click(within(frage).getByRole('button', { name: /^Abbrechen$/i }))
   await waitFor(() => expect(screen.queryByText(/Das Mietverhältnis von Schmidt besteht/)).toBeNull())
   expect(sent).toHaveLength(0)
-  fireEvent.click(screen.getByRole('button', { name: /^Speichern$/i }))
+  fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/i }))
   fireEvent.click(await screen.findByRole('button', { name: /Trotzdem als Miete speichern/ }))
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(sent[0]?.body).toMatchObject({ tenancyId: 't0', kind: 'rent', amountCents: 80000 })
@@ -241,7 +241,7 @@ test('Mietkonto: ein offener Monat ist ein Knopf und öffnet die Zahlung mit dem
   ledger = { ...LEDGER, rows: LEDGER.rows.map((r) => ({ ...r, months: r.months.map((m) => m.month === 3 ? { ...m, paidCents: 30000, status: 'partial' as const, openRentCents: 50000 } : m) })) }
   shell()
   // Seit #281 nennt der Name auch, was offen ist (Reihenfolge der Tilgung).
-  const march = await screen.findByRole('button', { name: /^Mär\s?800,00\s€: gezahlt 300,00\s€, offen: Vorauszahlung 0,00\s€, Kaltmiete 500,00\s€, Zahlung erfassen$/ })
+  const march = await screen.findByRole('button', { name: /^Mär\s?800,00\s€: gezahlt 300,00\s€, offen: Vorauszahlung 0,00\s€, Kaltmiete 500,00\s€, Zahlung anlegen$/ })
   // Der Zusatz steht unsichtbar hinter dem sichtbaren Text, nicht als aria-label (client/CLAUDE.md, WCAG 2.5.3).
   expect(march.getAttribute('aria-label')).toBeNull()
   expect(march.textContent).toContain('800,00')
@@ -284,7 +284,7 @@ test('eine Zahlung aus der Kaution: Art nicht wählbar, Vermerk am Betrag, Lösc
   expect(within(row).getByText('aus der Kaution; ändern Sie sie in den Stammdaten beim Mietverhältnis unter „Mehr“ bei „Kaution führen“')).toBeTruthy()
   // Der Monat laut Verwendungszweck bleibt änderbar.
   expect(within(row).getByLabelText(/Für Monat/)).toBeTruthy()
-  fireEvent.click(within(row).getByRole('button', { name: 'Zahlung löschen' }))
+  fireEvent.click(within(row).getByRole('button', { name: /^Zahlung vom .+ löschen$/ }))
   const question = await screen.findByRole('alertdialog')
   expect(within(question).getByText(/Die Verrechnung in der Kaution fällt mit weg\./)).toBeTruthy()
 })

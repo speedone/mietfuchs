@@ -96,8 +96,8 @@ export const CHANGEOVER_PENDING =
 export const CHANGEOVER_NOT_TAKEN =
   'Ihre Daten aus der Datei db.json sind noch nicht übernommen, deshalb zeigt Mietfuchs sie gerade ' +
   'nicht an; sonst entstünde neben ihnen ein zweiter, leerer Bestand. So übernehmen Sie sie: Packen ' +
-  'Sie die Datei db.json in ein ZIP-Archiv und stellen Sie es unter Einstellungen mit „Backup ' +
-  'wiederherstellen …“ wieder her.'
+  'Sie die Datei db.json in ein ZIP-Archiv und spielen Sie es unter Einstellungen im Reiter „Daten & Sicherung“ ' +
+  'mit „⬆ Backup einspielen …“ ein.'
 
 // Der Grund, oder `null`, wenn die Datenbank den Bestand trägt.
 export function databaseUnavailable(database: DatabaseState): string | null {

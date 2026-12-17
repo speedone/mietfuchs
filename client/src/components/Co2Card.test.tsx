@@ -60,7 +60,7 @@ test('Speichern schickt die Methode und die Beträge an die Heizperiode', async 
   const saved = vi.fn()
   render(<Co2Card view={view(shown)} tenancies={TENANCIES} unitsCount={1} onSaved={saved} />)
   expect(screen.getByText(/^Probe:/).textContent).toMatch(/✓$/)
-  fireEvent.click(screen.getByText('CO₂-Angaben speichern'))
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern: CO₂-Angaben' }))
   await waitFor(() => expect(saved).toHaveBeenCalled())
   expect(sent[0]?.url).toBe('/api/heating-plants/hp/periods/2025-01/co2')
   expect(sent[0]?.body).toMatchObject({ method: 'serviceShown', serviceUsersTotalCents: 100500, serviceLandlordCents: 500, serviceUnitsCount: 1 })
@@ -78,7 +78,7 @@ test('Felder mit Fundort statt Formelzeichen (Durchsicht M3, I3)', () => {
 test('B20: Geht die Probe nicht auf, fragt Speichern nach, statt still zu speichern', async () => {
   render(<UIProvider><Co2Card view={view({ ...shown, serviceUsersTotalCents: 90000 })} tenancies={TENANCIES} unitsCount={1} onSaved={() => {}} /></UIProvider>)
   expect(screen.getByText(/^Probe:/).textContent).toMatch(/✗/)
-  fireEvent.click(screen.getByText('CO₂-Angaben speichern'))
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern: CO₂-Angaben' }))
   expect(await screen.findByText('Die Probe geht nicht auf')).toBeTruthy()
   expect(sent).toHaveLength(0)
   fireEvent.click(screen.getByRole('button', { name: 'Trotzdem speichern' }))
@@ -87,7 +87,7 @@ test('B20: Geht die Probe nicht auf, fragt Speichern nach, statt still zu speich
 
 test('Rückfrage zur Probe: Endet die Probe mit einem Punkt, folgt kein zweiter', async () => {
   render(<UIProvider><Co2Card view={view({ ...shown, serviceUsersTotalCents: 100000 })} tenancies={TENANCIES} unitsCount={1} onSaved={() => {}} /></UIProvider>)
-  fireEvent.click(screen.getByText('CO₂-Angaben speichern'))
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern: CO₂-Angaben' }))
   const message = (await screen.findByText(/Solange die Probe nicht aufgeht/)).textContent ?? ''
   expect(message).toMatch(/auf der Seite Kosten\. Solange/)
   expect(message).not.toMatch(/\.\./)
@@ -146,7 +146,7 @@ test('7a: Ändern meldet die Karte an, Zurückstellen und Speichern nehmen die M
   const before = (betrag as HTMLInputElement).value
   fireEvent.change(betrag, { target: { value: `${before}1` } })
   expect(hasOpenForm()).toBe(true)
-  fireEvent.click(screen.getByText('CO₂-Angaben speichern'))
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern: CO₂-Angaben' }))
   const trotzdem = await screen.findByRole('button', { name: 'Trotzdem speichern' }).catch(() => null)
   if (trotzdem) fireEvent.click(trotzdem)
   await waitFor(() => expect(saved).toHaveBeenCalled())

@@ -179,10 +179,10 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
 
   async function restore(file: File) {
     const ok = await confirm({
-      title: `Backup „${file.name}“ wiederherstellen?`,
+      title: `Backup „${file.name}“ einspielen?`,
       message: 'Alle aktuellen Daten werden durch den Stand aus dem Backup ersetzt. ' +
         'Zustimmungen (Übermittlung an einen KI-Dienst, Abfrage nach Updates, ein Bankkonto „nur für die Vermietung“) bringt das Backup nicht mit: Es gelten die von jetzt, auf einem neuen Rechner also keine; ein solches Konto gilt dann als Mischkonto.',
-      confirmLabel: 'Wiederherstellen',
+      confirmLabel: 'Einspielen',
       danger: true,
     })
     if (!ok) return
@@ -198,7 +198,7 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
       keepArrivalNotes(antwort?.notes ?? [])
       // Wie nach Umzug und neuerem Stand: neu laden, und danach steht einmal oben „Ihr Backup ist eingespielt“ mit dem,
       // was da ist (`reloadWithArrival`, Arrival.tsx). Vorher lud die Seite ins Cockpit, ohne ein Wort der Bestätigung.
-      setRestoreMsg('Backup wiederhergestellt - die Seite wird neu geladen …')
+      setRestoreMsg('Backup eingespielt - die Seite wird neu geladen …')
       reloadPage('backup')
     } catch (e) {
       setRestoreMsg(`Fehler: ${String((e as Error).message)}`)
@@ -355,7 +355,7 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
             }}
           />
           <label className="btn secondary">
-            {restoring && <span className="spinner" />}⬆ Backup wiederherstellen …
+            {restoring && <span className="spinner" />}⬆ Backup einspielen …
             <input
               type="file"
               accept=".zip,application/zip"
@@ -399,7 +399,7 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
           </p>
         )}
         <p className="muted">
-          Beim Wiederherstellen werden die aktuellen Daten <strong>überschrieben</strong> (eine
+          Beim Einspielen werden die aktuellen Daten <strong>überschrieben</strong> (eine
           Sicherheitskopie des vorherigen Stands bleibt als{' '}
           <code>mietfuchs.sqlite.vor-restore</code> im Datenordner erhalten).
         </p>

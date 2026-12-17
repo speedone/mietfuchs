@@ -102,12 +102,12 @@ export default function HotWaterCard({ view, plant, onSaved }: { view: HeatingPe
           {choice === 'areaFormula' && (
             <p className="muted">
               Mietfuchs rechnet mit der Wohnfläche der Wohnungen mit Warmwasser: {numberText(view.hotWaterBasis.suppliedAreaM2)} m². Die Fläche ist nur erlaubt,
-              wenn auch das Warmwasser nicht gemessen werden kann (§ 9 Abs. 2 Satz 4 HeizkostenV). Wohnungen mit „kein Anschluss: Warmwasser“ zählen nicht mit.
+              wenn auch das Warmwasser nicht gemessen werden kann (§ 9 Abs. 2 Satz 4 HeizkostenV). Wohnungen ohne Warmwasseranschluss (ohne Häkchen „Warmwasser“ unter „Weitere Angaben - Anschlüsse“ der Wohnung) zählen nicht mit.
             </p>
           )}
         </>
       )}
-      {!view.closed && <div className="row"><button className="btn" onClick={() => void save()}>Angabe speichern</button></div>}
+      {!view.closed && <div className="row"><button className="btn" onClick={() => void save()}>Speichern<span className="sr-only">{': Angabe'}</span></button></div>}
     </Card>
   )
 }

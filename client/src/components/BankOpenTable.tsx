@@ -76,7 +76,7 @@ function PartFields({ row, part, index, tenancies, preferred, onChange, onRemove
           {part.amountText !== undefined && <FieldMessage error="Bitte geben Sie einen Betrag ein, etwa 250,00." />}
         </label>
       )}
-      {onRemove && <button type="button" className="btn ghost" onClick={onRemove}>Teil entfernen</button>}
+      {onRemove && <button type="button" className="icon-btn danger" aria-label="Teil entfernen" onClick={onRemove}>🗑</button>}
     </div>
   )
 }
@@ -141,7 +141,7 @@ export default function BankOpenTable({ rows, tenancies, problems, busy, onChang
                     {tx.links.map((l) => (
                       <p key={l.id} className="flex flex-wrap items-baseline gap-2">
                         <span>{`Schon zugeordnet: ${l.depositEntryId ? 'Kautionsbuchung' : 'Zahlung'} über ${fmtEuro(Math.abs(l.cents))} (${tenancyLabel(l.tenancyId)})`}</span>
-                        <button type="button" className="btn ghost danger-ghost ml-auto" onClick={() => onUnlink(l)}>Lösen …<span className="sr-only">{` ${fmtDate(tx.bookingDate)}`}</span></button>
+                        <button type="button" className="btn small ghost danger-ghost ml-auto" onClick={() => onUnlink(l)}>Lösen …<span className="sr-only">{` ${fmtDate(tx.bookingDate)}`}</span></button>
                       </p>
                     ))}
                     {row.setAside === null && row.parts.map((part, i) => {
@@ -154,7 +154,7 @@ export default function BankOpenTable({ rows, tenancies, problems, busy, onChang
                         : fields
                     })}
                     {row.setAside === null && (
-                      <button type="button" className="btn ghost" onClick={() => onChange(tx.id, addPart(row, `${tx.id}:${++partSeq}`))}>+ weiterer Teil</button>
+                      <button type="button" className="btn small secondary" onClick={() => onChange(tx.id, addPart(row, `${tx.id}:${++partSeq}`))}>+ weiterer Teil</button>
                     )}
                     {row.parts.length > 1 && rest !== 0 && <p className="muted">{`Rest ${fmtEuro(rest)} bleibt offen.`}</p>}
                     <label className="field">

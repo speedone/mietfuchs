@@ -29,7 +29,7 @@ export const WORK_MONEY_HINT = 'Den Betrag erfassen Sie als Kostenposition auf d
 export default function WorkDrawer({ propertyId, work, preset, units, equipment, costItems, damages = [], today, onSaved, onClose, onStale, onInvoice }: {
   propertyId: string | null
   work: WorkEntry | null
-  // Vorbelegung aus der Zeile, an der „Arbeit eintragen“ gewählt wurde
+  // Vorbelegung aus der Zeile, an der „Arbeit anlegen“ gewählt wurde
   preset?: WorkPreset
   units: readonly Pick<Unit, 'id' | 'name'>[]
   equipment: readonly Equipment[]
@@ -40,7 +40,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
   onSaved: () => void
   onClose: () => void
   onStale?: () => void
-  // „Rechnung erfassen“ (Praxisrunde B): ins bestehende Formular der Seite Kosten; die Seite verknüpft danach.
+  // „Kostenposition anlegen“ (Praxisrunde B): ins bestehende Formular der Seite Kosten; die Seite verknüpft danach.
   // `refund` für die Erstattung der Versicherung. Ohne fehlen die Knöpfe.
   onInvoice?: (work: WorkEntry, refund: boolean) => void
 }) {
@@ -75,7 +75,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
     }
     try {
       const saved = await api<WorkEntry>(withProperty(path, propertyId), { method: creating ? 'POST' : 'PUT', body: JSON.stringify(creating ? result.body : { ...result.body, ...ifUnchanged(seen.current) }) })
-      toast(creating ? `${workKindLabel(result.body.kind)} eingetragen.` : `${workKindLabel(result.body.kind)} gespeichert.`)
+      toast(creating ? `${workKindLabel(result.body.kind)} ${preset?.done ? 'eingetragen' : 'angelegt'}.` : `${workKindLabel(result.body.kind)} gespeichert.`)
       return saved
     } catch (e) {
       errors.show(staleText(e, seen.current, WORK_STALE_FIELDS) ?? errorText(e))
@@ -112,7 +112,8 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
     setForm({ ...form, costItemIds: on ? [...form.costItemIds, id] : form.costItemIds.filter((c) => c !== id) })
 
   return (
-    <Drawer open title={work ? 'Arbeit bearbeiten' : 'Arbeit eintragen'} width={560} onClose={onClose}
+    <Drawer open title={work ? 'Arbeit bearbeiten' : preset?.done ? 'Erledigt eintragen' : 'Arbeit anlegen'} width={560} onClose={onClose}
+      remove={creating ? undefined : { onRemove: () => void remove() }}
       value={form} busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}
       actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{creating ? 'Anlegen' : 'Speichern'}</button>}>
       <div className="field-group">
@@ -190,11 +191,11 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
           {onInvoice && (
             <div className="flex flex-wrap gap-2">
               <button type="button" className="btn small secondary" disabled={saving.busy} onClick={() => void saving.run(() => invoice(false))}>
-                {changed ? (creating ? 'Anlegen und Rechnung erfassen' : 'Speichern und Rechnung erfassen') : 'Rechnung erfassen'}
+                {changed ? 'Speichern und Kostenposition anlegen' : 'Kostenposition anlegen'}
               </button>
               {form.byCommunity && <p className="muted m-0 basis-full">{COMMUNITY_INVOICE_NOTE}</p>}
               {refundOpen && (
-                <button type="button" className="btn small secondary" disabled={saving.busy} onClick={() => void saving.run(() => invoice(true))}>Erstattung erfassen</button>
+                <button type="button" className="btn small secondary" disabled={saving.busy} onClick={() => void saving.run(() => invoice(true))}>Gutschrift der Versicherung anlegen</button>
               )}
             </div>
           )}
@@ -213,11 +214,6 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
         {work && (
           <AttachedDocuments propertyId={propertyId} subject={`w:${work.id}`} subjectLabel={`${workKindLabel(work.kind)} vom ${fmtDate(work.doneOn)}`}
             kind={documentKindFor(`w:${work.id}`, { works: [work] })} date={work.doneOn} today={today} />
-        )}
-        {!creating && (
-          <div className="flex gap-2">
-            <button type="button" className="btn ghost danger-ghost ml-auto" disabled={saving.busy} onClick={() => void saving.run(remove)}>Arbeit löschen …</button>
-          </div>
         )}
       </div>
     </Drawer>

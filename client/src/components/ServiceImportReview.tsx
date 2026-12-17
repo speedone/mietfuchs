@@ -1,7 +1,7 @@
 // Prüfansicht einer ausgelesenen Messdienstabrechnung (Heizung PR 20, #103). Nichts ist gespeichert, bis der
 // Vermieter einen der drei Knöpfe wählt; jeder Knopf schreibt über die bestehende Route. Die Logik steht in
 // serviceImport.ts.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, errorText, fmtEuro } from '../api'
 import { useConfirm, useToast } from './feedback'
 import Table from './Table'
@@ -20,7 +20,7 @@ import { ErrorSummary, useFormError } from './ErrorSummary'
 import { NoticeBox } from './Notice'
 import { useOptionalProperty, withProperty } from '../property'
 
-export default function ServiceImportReview({ x, file, ctx, view, co2 = true, onDone }: {
+export default function ServiceImportReview({ x, file, ctx, view, co2 = true, onDone, onOpenParts }: {
   x: ServiceStatementExtraction
   file: string
   ctx: ImportContext
@@ -28,6 +28,8 @@ export default function ServiceImportReview({ x, file, ctx, view, co2 = true, on
   // Sind für diese Heizperiode CO₂-Kosten aufzuteilen (wie die Karte „CO₂-Kosten“)? Sonst keine Frage danach.
   co2?: boolean
   onDone: () => void
+  // Was noch nicht übernommen ist, für die Rückfrage beim Schließen (Bedienwege #991)
+  onOpenParts?: (parts: string[]) => void
 }) {
   const propertyId = useOptionalProperty()?.property?.id
   const [drafts, setDrafts] = useState<BlockDraft[]>(() => draftsOf(x, ctx))
@@ -35,11 +37,22 @@ export default function ServiceImportReview({ x, file, ctx, view, co2 = true, on
   // Die eben angelegte Heizposition, mit der die CO₂-Angaben verknüpft werden (Prüfung S5).
   const [heatingItemId, setHeatingItemId] = useState<string | undefined>(undefined)
   const [busy, setBusy] = useState(false)
+  const [co2Saved, setCo2Saved] = useState(false)
+  const [hotWaterSaved, setHotWaterSaved] = useState(false)
   // Fehler als Sammelmeldung oben in der Karte (#346, Schritt 3)
   const errors = useFormError()
   const setError = errors.set
   const toast = useToast()
   const confirm = useConfirm()
+  // Ein angelegter Block verliert seinen Haken; was noch einen trägt, ist offen
+  const positionsOpen = x.blocks.length > 0 && drafts.some((d) => d.include)
+  const openParts = [
+    ...(positionsOpen ? ['Positionen'] : []),
+    ...(co2 && !co2Saved ? ['CO₂-Angaben'] : []),
+    ...(x.dhwMethod && !hotWaterSaved ? ['Ermittlung des Warmwassers'] : []),
+  ]
+  const openKey = openParts.join('|')
+  useEffect(() => { onOpenParts?.(openKey ? openKey.split('|') : []) }, [openKey, onOpenParts])
   const options = targetOptions(ctx)
   const checks = serviceChecks(x, ctx)
   const setDraft = (i: number, next: Partial<BlockDraft>) => setDrafts((all) => all.map((d, k) => (k === i ? { ...d, ...next } : d)))
@@ -111,6 +124,7 @@ export default function ServiceImportReview({ x, file, ctx, view, co2 = true, on
       await api(withProperty(`/api/heating-plants/${ctx.plantId}/periods/${ctx.heating.key}/co2`, propertyId), { method: 'PUT', body: JSON.stringify(r.body) })
       setError('')
       toast('CO₂-Angaben gespeichert.')
+      setCo2Saved(true)
       onDone()
     } catch (e) {
       setError(errorText(e))
@@ -123,6 +137,7 @@ export default function ServiceImportReview({ x, file, ctx, view, co2 = true, on
       await api(withProperty(`/api/heating-plants/${ctx.plantId}/periods/${ctx.heating.key}/hot-water`, propertyId), { method: 'PUT', body: JSON.stringify({ dhwMethod: x.dhwMethod }) })
       setError('')
       toast('Angabe zum Warmwasser gespeichert.')
+      setHotWaterSaved(true)
       onDone()
     } catch (e) {
       setError(errorText(e))

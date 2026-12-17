@@ -1,4 +1,4 @@
-// Das Seitenfenster „Dokument ablegen“ (#802, Entwurf 10.5): Datei (oder Notiz), Art, Datum, Bezug, Titel, „Aufbewahren
+// Das Seitenfenster „Dokument anlegen“ (#802, Entwurf 10.5): Datei (oder Notiz), Art, Datum, Bezug, Titel, „Aufbewahren
 // bis“ und der Haken fürs Steuer-ZIP. Logik in documentForm.ts; gespeichert wird über `POST /api/documents`, der Aufrufer
 // lädt danach neu. Mit `doc` dasselbe Fenster zum Bearbeiten (Durchsicht S5, Entwurf 12.2): ohne Datei, `PUT` mit dem
 // Stand, den das Fenster beim Öffnen gesehen hat (`ifUnchanged`); unter Sperre nur Bezug, Haken und Aufbewahrung.
@@ -23,7 +23,7 @@ import { useFormError } from './ErrorSummary'
 import { useToast } from './feedback'
 import Field from './Field'
 
-export default function DocumentDrawer({ propertyId, subjects: offered, subject: initialSubject, kind: presetKind = '', date: contextDate = null, doc, today = localToday(), onSaved, onClose, onToInbox, onStale, onPartlySaved, place, files: dropped }: {
+export default function DocumentDrawer({ propertyId, subjects: offered, subject: initialSubject, kind: presetKind = '', date: contextDate = null, doc, today = localToday(), onSaved, onClose, onToInbox, onStale, onPartlySaved, place, files: dropped, onDelete, deleteReason = null }: {
   propertyId: string | null
   // Die Art beim Ablegen, die der Ort nahelegt (`documentKindFor`); leer heißt zu wählen. Ein Bild wird ohnehin Foto.
   kind?: DocumentKind | ''
@@ -34,6 +34,10 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
   subject: string
   // Das gespeicherte Dokument zum Bearbeiten; ohne wird abgelegt.
   doc?: StoredDocument
+  // „Löschen …“ im Fuß (#991: gelöscht wird im Fenster, nicht in der Zeile). Fragt selbst, ergibt false bei „Abbrechen“
+  // und wirft bei einer Ablehnung; die steht dann in der Sammelmeldung. `deleteReason`: warum gerade nicht (Sperre).
+  onDelete?: () => Promise<boolean>
+  deleteReason?: string | null
   today?: string
   // Nach einer Ablehnung wegen eines inzwischen geänderten Stands: Die Seite lädt ihre Liste neu.
   onStale?: () => void
@@ -108,7 +112,7 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
       }
       try {
         const saved = await api<StoredDocument>(withProperty('/api/documents', propertyId), { method: 'POST', body: JSON.stringify({ ...result.body, ...target() }) })
-        toast('Notiz abgelegt.')
+        toast('Notiz angelegt.')
         onSaved(saved)
       } catch (e) {
         errors.show(errorText(e))
@@ -150,9 +154,10 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
   }
 
   return (
-    <Drawer open title={`${note ? 'Notiz' : 'Dokument'} ${doc ? 'bearbeiten' : 'ablegen'}`} width={520} onClose={onClose}
+    <Drawer open title={`${note ? 'Notiz' : 'Dokument'} ${doc ? 'bearbeiten' : 'anlegen'}`} width={520} onClose={onClose}
       value={{ form, subject, files: files.map((f) => f.name) }} busy={saving.busy} errors={errors}
       onSubmit={() => void saving.run(submit)}
+      remove={doc && onDelete ? { reason: deleteReason, onRemove: () => void onDelete().catch((e: unknown) => errors.show(errorText(e))) } : undefined}
       actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{doc ? 'Speichern' : 'Anlegen'}</button>}>
       <div className="field-group">
         {lock && <p className="m-0"><span aria-hidden="true">🔒 </span>{lock}. Art, Datum und Titel bleiben deshalb, wie sie sind.</p>}
@@ -200,7 +205,7 @@ export default function DocumentDrawer({ propertyId, subjects: offered, subject:
             </Field>
           )}
         {files.length > 1
-          ? <p className="muted m-0">Jedes Dokument bekommt den Namen seiner Datei als Titel; ändern lässt er sich danach mit „Bearbeiten“.</p>
+          ? <p className="muted m-0">Jedes Dokument bekommt den Namen seiner Datei als Titel; ändern lässt er sich danach mit „✎ Bearbeiten“.</p>
           : (
             <Field label="Titel" required={doc !== undefined} {...errors.field('title')} hint={doc ? undefined : note ? 'Leer heißt „Notiz“.' : 'Leer heißt der Name der Datei.'}>
               <input value={form.title} disabled={lock !== null} onChange={(e) => setForm({ ...form, title: e.target.value, titleTouched: true })} />

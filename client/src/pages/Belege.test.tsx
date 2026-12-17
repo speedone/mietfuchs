@@ -1321,7 +1321,7 @@ test('Ohne Position: „Von Hand erfassen“ an jedem Beleg, ohne KI als erster 
   )
   const manual = await screen.findByRole('button', { name: 'lose.pdf von Hand erfassen' })
   await screen.findByText(/Ohne KI-Auswertung/)
-  expect(manual.className).toBe('btn')
+  expect(manual.className).toBe('btn secondary') // #991: Primärknopf der Seite steht oben rechts; zuerst steht es weiterhin
   expect(screen.getByRole('button', { name: 'lose.pdf per KI auswerten' }).className).toBe('btn secondary')
   fireEvent.click(manual)
   expect(onNewCostItem).toHaveBeenCalledWith(expect.objectContaining({ file: '4_lose.pdf', originalName: 'lose.pdf', mimeType: 'application/pdf' }))
@@ -1500,4 +1500,24 @@ test('Eingang ohne KI: der Zustand ist ein normaler Weg, mit Verweis auf „Von 
   fireEvent.click(screen.getByRole('button', { name: 'Zur Seite Kosten' }))
   expect(onNavigate).toHaveBeenCalledWith('kosten')
   expect(screen.getByRole('button', { name: 'Erneut prüfen' })).toBeTruthy()
+})
+
+// Rückmeldung zu den Knöpfen (#991): Auch der Eingang hat seine Aktion oben rechts im Seitenkopf; die Ablage bleibt darunter.
+test('Eingang: „Dateien ablegen …“ steht oben rechts und öffnet die Auswahl der Ablage', async () => {
+  renderPage('eingang')
+  await waitFor(() => expect(document.querySelector('.page-head-actions button')?.textContent).toBe('Dateien ablegen …'))
+  const input = screen.getByLabelText('Dateien auswählen', { selector: 'input' }) as HTMLInputElement
+  const click = vi.spyOn(input, 'click')
+  fireEvent.click(document.querySelector('.page-head-actions button') as HTMLElement)
+  expect(click).toHaveBeenCalled()
+})
+
+// Durchsicht der Einheitlichkeit (#991): „Ordner einlesen …“ liest ein wie „Dateien ablegen …“ und steht deshalb daneben
+// oben rechts, einmal; der Haken „Ordner übernehmen“ bleibt an der Ablage.
+test('Eingang: „Ordner einlesen …“ steht oben rechts hinter „Dateien ablegen …“, nur dort', async () => {
+  renderPage('eingang')
+  await waitFor(() => expect([...document.querySelectorAll('.page-head-actions button')].map((b) => `${b.className.includes('secondary') ? 'S' : 'P'} ${b.textContent}`))
+    .toEqual(['P Dateien ablegen …', 'S Ordner einlesen …']))
+  expect(screen.getAllByRole('button', { name: 'Ordner einlesen …' })).toHaveLength(1)
+  expect(screen.getByLabelText(/Ordner übernehmen/)).toBeTruthy()
 })

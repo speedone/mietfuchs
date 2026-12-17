@@ -38,7 +38,7 @@ export function pageContextLine(kind: PageContextKind, property: Pick<Property, 
   return line === '' ? null : line
 }
 
-// ---------- Das Seitenfenster „Neues Objekt“ ----------
+// ---------- Das Seitenfenster „Objekt anlegen“ ----------
 
 // Die Felder sind dieselben wie beim Bearbeiten (propertyForm.ts, PropertyFields); hier steht nur, was das Anlegen
 // eigens hat.

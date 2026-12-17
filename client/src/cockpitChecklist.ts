@@ -298,7 +298,7 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
     ]
     list.push({ title: 'Plausibilität zum Vorjahr', level: 'gelb', tab: notable.missing.length > 0 ? 'kosten' : 'kosten:vergleich',
       ...(notable.missing.length > 0 ? { focus: NEW_COST_ITEM_TARGET } : {}),
-      cta: notable.missing.length > 0 ? 'Kosten erfassen' : 'Vergleich ansehen', detail: settlement.closed ? `${parts.join(' ')} Die abgeschlossene Abrechnung bleibt, wie sie ist; ändern lässt sie sich nur mit „Wieder öffnen“.` : parts.join(' '),
+      cta: notable.missing.length > 0 ? 'Kostenposition anlegen' : 'Vergleich ansehen', detail: settlement.closed ? `${parts.join(' ')} Die abgeschlossene Abrechnung bleibt, wie sie ist; ändern lässt sie sich nur mit „Wieder öffnen“.` : parts.join(' '),
       // #762: abgeschlossen nur eine Hilfe, sie macht den Zeitraum nicht unfertig
       ...(notable.list.length === 0 || settlement.closed ? { hint: true as const } : {}) })
   } else {
@@ -362,7 +362,7 @@ export function cockpitChecklist(input: ChecklistInput): Check[] {
     const deadlineText = daysLeft >= 0
       ? `Frist am ${fmtDate(settlement.deadline)} (noch ${daysLeft} Tage).`
       : `Frist am ${fmtDate(settlement.deadline)} abgelaufen.`
-    list.push({ title: SENT_CHECK, level: daysLeft < 0 ? 'rot' : 'gelb', tab: 'abrechnung', focus: SENT_AT_TARGET, cta: 'Versanddatum eintragen', followUp: true,
+    list.push({ title: SENT_CHECK, level: daysLeft < 0 ? 'rot' : 'gelb', tab: 'abrechnung', focus: SENT_AT_TARGET, cta: 'Als versendet markieren', followUp: true,
       detail: `Abgeschlossen, aber Versanddatum fehlt - für die §556-Frist nachtragen. ${deadlineText}` })
   } else {
     const deadlineText = daysLeft >= 0

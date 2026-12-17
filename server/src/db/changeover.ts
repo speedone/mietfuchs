@@ -376,8 +376,8 @@ export async function runChangeover(options: ChangeoverOptions): Promise<Changeo
       // Wohnung ändern.
       const onlySettings = filled === 'Einstellungen' || filled === 'KI-Plätze'
       const way =
-        'Packen Sie die Datei db.json dazu in ein ZIP-Archiv und stellen Sie es unter Einstellungen ' +
-        'mit „Backup wiederherstellen …“ wieder her. Dort wird geprüft und nachgerechnet, bevor etwas ' +
+        'Packen Sie die Datei db.json dazu in ein ZIP-Archiv und spielen Sie es unter Einstellungen ' +
+        'mit „⬆ Backup einspielen …“ ein. Dort wird geprüft und nachgerechnet, bevor etwas ' +
         'ersetzt wird; ersetzt wird dann aber der ganze jetzige Stand, der bisherige bleibt als ' +
         'mietfuchs.sqlite.vor-restore im Datenordner.'
       return {

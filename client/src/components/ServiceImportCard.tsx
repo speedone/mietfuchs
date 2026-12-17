@@ -15,6 +15,7 @@ import { startYearOf } from '../../../shared/period.ts'
 import { servesUnit } from '../../../shared/heatingPeriod.ts'
 import type { AiFailure, BillingPeriod, CostItem, HeatingPeriodView, HeatingPlant, ServiceExtractResult, Tenancy, Unit } from '../types'
 import { ErrorSummary, useFormError } from './ErrorSummary'
+import { useConfirm } from './feedback'
 
 export default function ServiceImportCard({ plant, view, object, tenancies, units, items = [], co2 = true, onSaved, onOpenReceipt, onOpenAiSettings }: {
   plant: Pick<HeatingPlant, 'id' | 'propertyId' | 'units'>
@@ -35,6 +36,22 @@ export default function ServiceImportCard({ plant, view, object, tenancies, unit
 }) {
   const propertyId = useOptionalProperty()?.property?.id
   const [result, setResult] = useState<ServiceExtractResult | null>(null)
+  const [openParts, setOpenParts] = useState<string[]>([])
+  const confirm = useConfirm()
+  // Jeder Teil hat seinen eigenen Knopf; was nicht übernommen ist, ginge beim Schließen still verloren (Bedienwege #991)
+  async function closeResult() {
+    if (openParts.length > 0) {
+      const ok = await confirm({
+        title: 'Vorschlag verwerfen?',
+        message: `Noch nicht übernommen: ${openParts.join(', ')}. Ein neuer Vorschlag kostet einen weiteren Lauf der KI.`,
+        confirmLabel: 'Vorschlag verwerfen',
+        danger: true,
+      })
+      if (!ok) return
+    }
+    setOpenParts([])
+    setResult(null)
+  }
   const [progress, setProgress] = useState<AiProgress | null>(null)
   const [busy, setBusy] = useState(false)
   // Fehler als Sammelmeldung oben in der Karte (#346, Schritt 3)
@@ -114,10 +131,11 @@ export default function ServiceImportCard({ plant, view, object, tenancies, unit
       <p className="muted">
         Laden Sie die Heiz- und Warmwasserkostenabrechnung Ihres Messdienstes hoch; gespeichert wird erst, was Sie übernehmen.{' '}
         <InfoTip label="Was liest Mietfuchs?">
-          Nutzerbeträge, Summen, CO₂-Angaben und die Ermittlung des Warmwassers, als Vorschlag. Bei gescannten Abrechnungen liest
-          Mietfuchs höchstens die ersten vier Seiten. Der Beleg liegt im Eingang, bis Sie die Positionen anlegen.
+          Nutzerbeträge, Summen, CO₂-Angaben und die Ermittlung des Warmwassers, als Vorschlag. Der Beleg liegt im Eingang, bis
+          Sie die Positionen anlegen.
         </InfoTip>
       </p>
+      <p className="muted">Von einer gescannten Abrechnung liest Mietfuchs höchstens die ersten vier Seiten.</p>
       {!busy && (
         <label className="field">
           Abrechnung wählen (PDF oder Foto)
@@ -141,10 +159,10 @@ export default function ServiceImportCard({ plant, view, object, tenancies, unit
           </div>
         )}
       </div>
-      {result && <ServiceImportReview key={result.file} x={result.extraction} file={result.file} ctx={ctx} view={view} co2={co2} onDone={onSaved} />}
+      {result && <ServiceImportReview key={result.file} x={result.extraction} file={result.file} ctx={ctx} view={view} co2={co2} onDone={onSaved} onOpenParts={setOpenParts} />}
       {result && (
         <div className="row">
-          <button type="button" className="btn secondary" onClick={() => setResult(null)}>Schließen</button>
+          <button type="button" className="btn secondary" onClick={() => void closeResult()}>Schließen</button>
         </div>
       )}
     </Card>

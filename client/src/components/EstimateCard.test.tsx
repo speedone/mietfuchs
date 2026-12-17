@@ -51,7 +51,7 @@ test('ohne angelegtes Gerät sagt die Karte, dass erst Geräte anzulegen sind', 
 
 test('die Auswahlfelder zeigen den gespeicherten Weg und die gewählte Wohnung', () => {
   render(<EstimateCard plant={plant} view={view} self={self} onChanged={() => {}} />)
-  fireEvent.click(screen.getByRole('button', { name: 'Schätzung von A ändern' }))
+  fireEvent.click(screen.getByRole('button', { name: '✎ Bearbeiten: Schätzung von A' }))
   const weg = screen.getByLabelText('Weg nach § 9a Abs. 1') as HTMLSelectElement
   expect(weg.value).toBe('comparableUnit')
   const wohnung = screen.getByLabelText('Vergleichbare Wohnung') as HTMLSelectElement
@@ -69,7 +69,7 @@ test('fehlender Endstand: Dialog mit Vorschlag und Flächenanteil, Speichern geh
   const onChanged = vi.fn()
   render(<EstimateCard plant={plant} view={view} self={self} onChanged={onChanged} />)
   expect(screen.getByText(/C, Heizung: Stand fehlt zum 31\.12\.2025/)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'C schätzen' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Schätzung anlegen: C' }))
   expect((screen.getByLabelText(/Geschätzter Verbrauch in kWh/) as HTMLInputElement).value).toBe('12000')
   // A ist schon geschätzt (60 m²), mit C sind es 120 von 200 m².
   expect(screen.getByText(/120 von 200 m², also 60 %/)).toBeTruthy()
@@ -93,19 +93,24 @@ test('fehlender Endstand: Dialog mit Vorschlag und Flächenanteil, Speichern geh
 test('Entfernen geht an die Anlage, an der die Schätzung steht (Kesseltausch), und die vollständige Wohnung ist unter „Gerät zeigt falsch an“', async () => {
   const calls = mockFetch()
   const onChanged = vi.fn()
-  render(<EstimateCard plant={plant} view={view} self={self} onChanged={onChanged} />)
+  render(<UIProvider><EstimateCard plant={plant} view={view} self={self} onChanged={onChanged} /></UIProvider>)
   expect(screen.getByText(/A, Heizung: geschätzt 9\.000 kWh \(bestätigt; Begründung: „Zähler defekt“\)/)).toBeTruthy()
   expect(screen.getByText('Gerät zeigt falsch an, obwohl alle Stände eingetragen sind')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'D schätzen' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Schätzung von A entfernen' }))
+  expect(screen.getByRole('button', { name: 'Schätzung anlegen: D' })).toBeTruthy()
+  // Gelöscht wird im Fenster „Schätzung bearbeiten“ (Rückmeldung zu #991), mit Rückfrage
+  expect(screen.queryByRole('button', { name: /^Löschen/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '✎ Bearbeiten: Schätzung von A' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Schätzung bearbeiten' })).getByRole('button', { name: 'Löschen …' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Schätzung löschen?' })).getByRole('button', { name: 'Löschen' }))
   await waitFor(() => expect(onChanged).toHaveBeenCalled())
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Schätzung bearbeiten' })).toBeNull())
   expect(calls).toEqual([['/api/heating-plants/hp-alt/periods/2025-01/estimates/a/heat', 'DELETE', undefined]])
 })
 
 test('abgeschlossene Heizperiode: nur anzeigen; ohne Angaben (Abrechnung vor Heizung PR 13) keine Karte', () => {
   render(<EstimateCard plant={plant} view={{ ...view, closed: true }} self={self} onChanged={() => {}} />)
   expect(screen.getByText(/A, Heizung: geschätzt/)).toBeTruthy()
-  expect(screen.queryByRole('button', { name: /schätzen|ändern|entfernen/i })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Schätzung anlegen|Bearbeiten|Löschen/ })).toBeNull()
   cleanup()
   const { container } = render(<EstimateCard plant={plant} view={view} self={{ ...self, estimates: undefined, estimateOptions: undefined }} onChanged={() => {}} />)
   expect(container.textContent).toBe('')
@@ -117,7 +122,7 @@ test('R-I1/R-I3/R-M3: Wortlaut des § 9a, Grund als Auswahl, Hinweis zur Begrün
   const { container } = render(<EstimateCard plant={plant} view={view} self={self} onChanged={() => {}} />)
   expect(container.textContent).toMatch(/nicht ordnungsgemäß erfasst/)
   expect(container.textContent).not.toMatch(/nicht mehr ablesen|ließ sich nicht mehr ablesen/)
-  fireEvent.click(screen.getByRole('button', { name: 'C schätzen' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Schätzung anlegen: C' }))
   const grund = screen.getByLabelText('Grund nach § 9a Abs. 1') as HTMLSelectElement
   expect(grund.value).toBe('deviceFailure')
   expect([...grund.options].map((o) => o.textContent)).toEqual(['Gerät ausgefallen', 'Gerät zeigt falsch an', 'Ablesung nicht möglich', 'anderer zwingender Grund'])
@@ -130,14 +135,14 @@ test('R-I1/R-I3/R-M3: Wortlaut des § 9a, Grund als Auswahl, Hinweis zur Begrün
 
 test('R-I1: unter „Gerät zeigt falsch an“ ist dieser Grund vorgewählt; bei Heizkostenverteilern heißt das Feld „bewertete Einheiten“', () => {
   render(<EstimateCard plant={plant} view={view} self={{ ...self, pots: [{ ...self.pots[0]!, consumptionUnit: 'Einheiten' }] }} onChanged={() => {}} />)
-  fireEvent.click(screen.getByRole('button', { name: 'D schätzen' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Schätzung anlegen: D' }))
   expect((screen.getByLabelText('Grund nach § 9a Abs. 1') as HTMLSelectElement).value).toBe('wrongReading')
   expect(screen.getByLabelText(/Geschätzter Verbrauch in bewerteten Einheiten \(Ablesewert × Bewertungsfaktor\)/)).toBeTruthy()
 })
 
 test('R-M1: die vergleichbare Wohnung nennt die Einheit je m²', () => {
   render(<EstimateCard plant={plant} view={view} self={self} onChanged={() => {}} />)
-  fireEvent.click(screen.getByRole('button', { name: 'C schätzen' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Schätzung anlegen: C' }))
   fireEvent.change(screen.getByLabelText('Weg nach § 9a Abs. 1'), { target: { value: 'comparableUnit' } })
   expect(screen.getByRole('option', { name: 'B (150 kWh je m²)' })).toBeTruthy()
 })
@@ -145,17 +150,17 @@ test('R-M1: die vergleichbare Wohnung nennt die Einheit je m²', () => {
 test('R-M2: ohne Bestätigung gespeichert sagt die Meldung das', async () => {
   mockFetch()
   render(<UIProvider><EstimateCard plant={plant} view={view} self={self} onChanged={() => {}} /></UIProvider>)
-  fireEvent.click(screen.getByRole('button', { name: 'C schätzen' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Schätzung anlegen: C' }))
   fireEvent.change(screen.getByLabelText('Begründung'), { target: { value: 'Wärmezähler defekt' } })
   fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
   await waitFor(() => expect(screen.getByText(/Gespeichert, aber noch nicht bestätigt; die Abrechnung meldet das/)).toBeTruthy())
 })
 
-test('G-I1: eine Schätzung, die nicht zur Erfassung passt, steht mit „Schätzung neu eintragen“ da und wird mit dem Vorschlag neu eingetragen', () => {
+test('G-I1: eine Schätzung, die nicht zur Erfassung passt, steht mit „✎ Bearbeiten“ da und wird mit dem Vorschlag neu eingetragen', () => {
   const stale = { ...self, estimates: [{ plantId: 'hp', unitId: 'c', unitName: 'C', part: 'heat' as const, value: 12000, method: 'buildingAverage' as const, reason: 'Zähler defekt', confirmed: true, cause: 'deviceFailure' as const, capture: 'hca' as const, valueUnit: 'Einheiten' as const, users: 0, kept: 0, complete: false, stale: true }] }
   render(<EstimateCard plant={plant} view={view} self={stale} onChanged={() => {}} />)
   expect(screen.getByText(/C, Heizung: Schätzung in Einheiten passt nicht mehr zur Erfassung/)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Schätzung neu eintragen' }))
+  fireEvent.click(screen.getByRole('button', { name: '✎ Bearbeiten: Schätzung von C' }))
   expect((screen.getByLabelText(/Geschätzter Verbrauch/) as HTMLInputElement).value).toBe('12000')
   expect((screen.getByLabelText('Begründung') as HTMLInputElement).value).toBe('Zähler defekt')
   expect((screen.getByLabelText(/Der Verbrauch ließ sich nicht ordnungsgemäß erfassen/) as HTMLInputElement).checked).toBe(false)
@@ -165,14 +170,16 @@ test('G-I1: eine Schätzung, die nicht zur Erfassung passt, steht mit „Schätz
 
 const staleD = { plantId: 'hp', unitId: 'd', unitName: 'D', part: 'heat' as const, value: 4000, method: 'buildingAverage' as const, reason: 'Zähler zeigt falsch an', confirmed: true, cause: 'wrongReading' as const, capture: 'heatMeter' as const, valueUnit: 'kWh' as const, users: 0, kept: 0, complete: false, stale: true }
 
-test('N-I1: eine veraltete Schätzung neben vollständiger Ablesung steht sichtbar da, mit „Entfernen“ und „Schätzung neu eintragen“', async () => {
+test('N-I1: eine veraltete Schätzung neben vollständiger Ablesung steht sichtbar da, mit „✎ Bearbeiten“ und darin „Löschen …“', async () => {
   const calls = mockFetch()
   const onChanged = vi.fn()
-  render(<EstimateCard plant={plant} view={view} self={{ ...self, estimates: [...(self.estimates ?? []), staleD] }} onChanged={onChanged} />)
+  render(<UIProvider><EstimateCard plant={plant} view={view} self={{ ...self, estimates: [...(self.estimates ?? []), staleD] }} onChanged={onChanged} /></UIProvider>)
   const row = screen.getByText(/D, Heizung: Schätzung in kWh passt nicht mehr/)
   expect(row.closest('details')).toBeNull()
-  expect(screen.getByRole('button', { name: 'Schätzung neu eintragen' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Schätzung von D entfernen' }))
+  expect(screen.getByRole('button', { name: '✎ Bearbeiten: Schätzung von D' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '✎ Bearbeiten: Schätzung von D' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Schätzung bearbeiten' })).getByRole('button', { name: 'Löschen …' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Schätzung löschen?' })).getByRole('button', { name: 'Löschen' }))
   await waitFor(() => expect(onChanged).toHaveBeenCalled())
   expect(calls).toEqual([['/api/heating-plants/hp/periods/2025-01/estimates/d/heat', 'DELETE', undefined]])
 })
@@ -194,7 +201,7 @@ test('N-M3/N2-M1: beim Ablesedienst ohne Werte ist die Einheit eine Pflichtauswa
   const { serviceValues: _none, ...base } = { ...self, serviceValues: undefined }
   const dienst = { ...base, capture: 'serviceValues' as const, pots: [{ ...self.pots[0]!, consumptionUnit: 'Einheiten' as const }] } as SelfHeatingStatement
   render(<EstimateCard plant={plant} view={view} self={dienst} onChanged={() => {}} />)
-  fireEvent.click(screen.getByRole('button', { name: 'C schätzen' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Schätzung anlegen: C' }))
   const einheit = screen.getByLabelText('Einheit der Schätzung') as HTMLSelectElement
   expect(einheit.value).toBe('')
   fireEvent.change(screen.getByLabelText('Begründung'), { target: { value: 'Werte fehlen' } })
@@ -209,7 +216,7 @@ test('N-M3/N2-M1: beim Ablesedienst ohne Werte ist die Einheit eine Pflichtauswa
   cleanup()
   const mitWerten = { ...dienst, pots: [{ ...self.pots[0]!, consumptionUnit: 'kWh' as const }], serviceValues: [{ plantId: 'hp', period: '2025-01', unitId: 'a', from: '2025-01-01', to: '2025-12-31', heatValue: 12000, waterValue: null, heatUnit: 'kWh' as const }] } as unknown as SelfHeatingStatement
   render(<EstimateCard plant={plant} view={view} self={mitWerten} onChanged={() => {}} />)
-  fireEvent.click(screen.getByRole('button', { name: 'C schätzen' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Schätzung anlegen: C' }))
   expect(screen.queryByLabelText('Einheit der Schätzung')).toBeNull()
   expect(screen.getByLabelText(/Geschätzter Verbrauch in kWh, wie der Ablesedienst die Heizung nennt/)).toBeTruthy()
 })
@@ -220,7 +227,7 @@ test('7a: das geänderte Seitenfenster meldet sich an, Verwerfen und Speichern n
   mockFetch()
   const onChanged = vi.fn()
   render(<OpenFormScope><UIProvider><EstimateCard plant={plant} view={view} self={self} onChanged={onChanged} /></UIProvider></OpenFormScope>)
-  fireEvent.click(screen.getByRole('button', { name: 'C schätzen' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Schätzung anlegen: C' }))
   expect(hasOpenForm()).toBe(false)
   fireEvent.change(screen.getByLabelText(/Geschätzter Verbrauch in kWh/), { target: { value: '11000' } })
   expect(hasOpenForm()).toBe(true)
@@ -228,7 +235,7 @@ test('7a: das geänderte Seitenfenster meldet sich an, Verwerfen und Speichern n
   fireEvent.click(await screen.findByRole('button', { name: 'Verwerfen' }))
   await waitFor(() => expect(hasOpenForm()).toBe(false))
   expect(screen.queryByRole('dialog', { name: 'Schätzung anlegen' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'C schätzen' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Schätzung anlegen: C' }))
   fireEvent.change(screen.getByLabelText(/Geschätzter Verbrauch in kWh/), { target: { value: '11000' } })
   fireEvent.change(screen.getByLabelText('Begründung'), { target: { value: 'Zähler defekt' } })
   fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
@@ -242,7 +249,7 @@ test('M18: Schätzen öffnet „Schätzung anlegen“, Ändern „Schätzung bea
   const calls = mockFetch()
   const onChanged = vi.fn()
   render(<UIProvider><EstimateCard plant={plant} view={view} self={self} onChanged={onChanged} /></UIProvider>)
-  fireEvent.click(screen.getByRole('button', { name: 'C schätzen' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Schätzung anlegen: C' }))
   const neu = screen.getByRole('dialog', { name: 'Schätzung anlegen' })
   expect(within(neu).getByText('C, Heizung')).toBeTruthy()
   expect(within(neu).getByRole('button', { name: 'Anlegen' })).toBeTruthy()
@@ -251,7 +258,7 @@ test('M18: Schätzen öffnet „Schätzung anlegen“, Ändern „Schätzung bea
   fireEvent.click(within(neu).getByRole('button', { name: 'Abbrechen' }))
   expect(screen.queryByRole('alertdialog')).toBeNull()
   expect(screen.queryByRole('dialog', { name: 'Schätzung anlegen' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Schätzung von A ändern' }))
+  fireEvent.click(screen.getByRole('button', { name: '✎ Bearbeiten: Schätzung von A' }))
   const edit = screen.getByRole('dialog', { name: 'Schätzung bearbeiten' })
   expect(within(edit).getByText('A, Heizung')).toBeTruthy()
   fireEvent.click(within(edit).getByRole('button', { name: 'Speichern' }))
@@ -264,7 +271,7 @@ test('M18: Schätzen öffnet „Schätzung anlegen“, Ändern „Schätzung bea
 test('M18: ein Fehler beim Speichern steht im Seitenfenster, die Eingaben bleiben', () => {
   const calls = mockFetch()
   render(<UIProvider><EstimateCard plant={plant} view={view} self={self} onChanged={() => {}} /></UIProvider>)
-  fireEvent.click(screen.getByRole('button', { name: 'C schätzen' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Schätzung anlegen: C' }))
   fireEvent.change(screen.getByLabelText(/Geschätzter Verbrauch in kWh/), { target: { value: '11000' } })
   fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
   const drawer = screen.getByRole('dialog', { name: 'Schätzung anlegen' })

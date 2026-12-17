@@ -26,17 +26,17 @@ export default function BankPayersCard({ payers, tenancies, onChanged }: {
           <li key={p.id} className="flex flex-wrap items-baseline gap-2">
             {/* Der Name aus dem Auszug nur, wenn er nicht schon vorn im Mietverhältnis steht (Klicktest 13.11.). */}
             <span>{`${labelOf(p.tenancyId)}: Konto ${p.iban}${p.name && !labelOf(p.tenancyId).startsWith(p.name) ? ` (${p.name})` : ''}`}</span>
-            <button type="button" className="btn ghost danger-ghost ml-auto" onClick={() => void (async () => {
-              const ok = await confirm({ title: 'Gemerkten Zahler entfernen?', message: PAYER_REMOVE_QUESTION, confirmLabel: 'Entfernen', danger: true })
+            <button type="button" className="btn small ghost danger-ghost ml-auto" onClick={() => void (async () => {
+              const ok = await confirm({ title: 'Gemerkten Zahler löschen?', message: PAYER_REMOVE_QUESTION, confirmLabel: 'Löschen', danger: true })
               if (!ok) return
               try {
                 await api(`/api/bank/payers/${p.id}`, { method: 'DELETE' })
-                toast('Gemerkten Zahler entfernt.')
+                toast('Gemerkten Zahler gelöscht.')
                 onChanged()
               } catch (e) {
                 toast(errorText(e), 'error')
               }
-            })()}>Entfernen …<span className="sr-only">{` ${p.name ?? p.iban}`}</span></button>
+            })()}>Löschen …<span className="sr-only">{`: ${p.name ?? p.iban}`}</span></button>
           </li>
         ))}
       </ul>

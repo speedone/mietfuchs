@@ -312,7 +312,7 @@ const OWN_CHECK_MESSAGES: Readonly<Record<string, string>> = {
   deposit_entries_payment_valid: 'Eine Zahlung gehört nur zu einer Verrechnung mit Miete oder Abrechnung. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',
   deposit_entries_date_valid: 'Der Tag der Kautionsbuchung ist kein Datum in der Form JJJJ-MM-TT. Bitte wählen Sie ihn im Kalender.',
   // Kontoauszug (#188); bank/importPlan.ts und db/bank.ts prüfen vorher, jede dieser Meldungen ist ein Fehler im Programm.
-  bank_accounts_rental_valid: 'Ein Konto nur für die Vermietung braucht Ihre Bestätigung. Bitte stellen Sie es im Mietkonto im Reiter „Kontoauszug einlesen“ um.',
+  bank_accounts_rental_valid: 'Ein Konto nur für die Vermietung braucht Ihre Bestätigung. Bitte stellen Sie es im Mietkonto im Reiter „Kontoauszug“ um.',
   bank_accounts_identity_complete: 'Ein Konto ohne IBAN und ohne Kontokennung lässt sich nicht speichern. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',
   bank_imports_from_valid: 'Der Beginn des Auszugs ist kein Datum in der Form JJJJ-MM-TT. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',
   bank_imports_to_valid: 'Das Ende des Auszugs ist kein Datum in der Form JJJJ-MM-TT. Das ist ein Fehler in Mietfuchs und keiner in Ihren Daten. Bitte melden Sie ihn.',

@@ -116,7 +116,7 @@ test('Kostenposition: die Wohnung mit Zimmern steht nicht in der Direktzuordnung
 test('Kostenposition: eine gespeicherte Direktzuordnung an die Wohnung bleibt sichtbar', async () => {
   costItems = [{ id: 'c9', propertyId: 'objekt-1', period: '2025-01', category: 'Wasser/Abwasser', description: 'Alt', amountCents: 100, key: 'direct', directUnitId: 'wg' }]
   render(<PeriodProvider><PropertyProvider><Kosten units={UNITS} settings={null} /></PropertyProvider></PeriodProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: 'Kostenposition bearbeiten' }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: /^Kostenposition bearbeiten/ }, SLOW))
   const direct = await waitFor(() => labelled(/Zugeordnet zu|Wohnung/i))
   expect(direct.value).toBe('wg')
   expect([...direct.options].map((o) => o.value)).toContain('wg')

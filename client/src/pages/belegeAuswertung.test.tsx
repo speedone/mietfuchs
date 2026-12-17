@@ -123,14 +123,14 @@ test('S-A: in ein anderes Objekt verschoben, hinterlässt die Auswertung kein �
 
 test('K1: Zuordnen fragt nach, verwirft die Vorschläge, und „Alle grünen übernehmen“ bucht den Beleg nicht', async () => {
   const card = await evaluated()
-  expect(await screen.findByRole('button', { name: '✓ Alle grünen übernehmen' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: /^Alle grünen übernehmen \(\d+\)$/ })).toBeTruthy()
   fireEvent.change(card.getByLabelText('beleg-1.pdf einer Position zuordnen'), { target: { value: 'gs' } })
   fireEvent.click(card.getByRole('button', { name: 'Speichern (Position für beleg-1.pdf)' }))
   const dialog = await screen.findByRole('alertdialog')
   expect(dialog.textContent).toMatch(/Die Vorschläge der KI zu diesem Beleg werden verworfen/)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Zuordnen' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Verwerfen und zuordnen' }))
   await waitFor(() => expect(sent.some((r) => r.url === '/api/costItems/gs' && r.method === 'PUT')).toBe(true), SLOW)
-  await waitFor(() => expect(screen.queryByRole('button', { name: '✓ Alle grünen übernehmen' })).toBeNull(), SLOW)
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^Alle grünen übernehmen \(\d+\)$/ })).toBeNull(), SLOW)
   expect(fake.items.filter((i) => i.category === 'Wasser/Abwasser')).toEqual([])
   expect(fake.assessments.find((a) => a.file === 'beleg-1.pdf')?.lines.map((l) => l.state)).toEqual(['dismissed'])
 })

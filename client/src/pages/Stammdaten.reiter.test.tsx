@@ -10,6 +10,7 @@ import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import { fmtEuro } from '../api'
 import Stammdaten from './Stammdaten'
+import { deleteInDrawer } from '../testing/deleteInDrawer'
 
 vi.setConfig({ testTimeout: 20000 })
 const SLOW = { timeout: 5000 }
@@ -100,7 +101,7 @@ test('Mietverhältnisse: heutiger Wert, eine kommende Änderung mit Pfeil, kein 
 test('Name geändert: Warnung beim Tun mit „Mieterwechsel stattdessen“, Speichern bleibt möglich', async () => {
   sessionStorage.setItem(KEY, 'mietverhaeltnisse')
   page(UNITS, [tenancy('t1', 'Müller')])
-  fireEvent.click(await screen.findByRole('button', { name: 'Mietverhältnis bearbeiten' }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: /^Mietverhältnis bearbeiten/ }, SLOW))
   const dialog = await screen.findByRole('dialog', { name: /Mietverhältnis bearbeiten/ })
   expect(within(dialog).queryByText(/Ist eine andere Person eingezogen\?/)).toBeNull()
   fireEvent.change(within(dialog).getByDisplayValue('Müller'), { target: { value: 'Schmidt' } })
@@ -117,7 +118,7 @@ test('Name geändert: Warnung beim Tun mit „Mieterwechsel stattdessen“, Spei
 test('„Mieterwechsel stattdessen“ mit weiteren Änderungen fragt; „Abbrechen“ lässt das Formular mit den Eingaben stehen', async () => {
   sessionStorage.setItem(KEY, 'mietverhaeltnisse')
   page(UNITS, [tenancy('t1', 'Müller')])
-  fireEvent.click(await screen.findByRole('button', { name: 'Mietverhältnis bearbeiten' }, SLOW))
+  fireEvent.click(await screen.findByRole('button', { name: /^Mietverhältnis bearbeiten/ }, SLOW))
   const dialog = await screen.findByRole('dialog', { name: /Mietverhältnis bearbeiten/ })
   fireEvent.change(within(dialog).getByLabelText(/^Mieternummer/), { target: { value: 'M-7' } })
   fireEvent.change(within(dialog).getByDisplayValue('Müller'), { target: { value: 'Schmidt' } })
@@ -148,29 +149,34 @@ test('Sprung aus einem anderen Reiter: Mietverhältnis, Wohnung und Objekt öffn
   cleanup()
   sessionStorage.setItem(KEY, 'wohnungen')
   page(UNITS, [], { kind: 'new', what: 'tenancy' } as JumpTarget)
-  expect(await screen.findByRole('dialog', { name: 'Neues Mietverhältnis' }, SLOW)).toBeTruthy()
+  expect(await screen.findByRole('dialog', { name: 'Mietverhältnis anlegen' }, SLOW)).toBeTruthy()
   expect(selected()).toMatch(/^Mietverhältnisse/)
 })
 
-test('Wohnungen: je Zeile „Bearbeiten“ und „Mehr“ mit „Löschen …“, kein Papierkorb daneben', async () => {
+// Gelöscht wird im Fenster „Bearbeiten“ (Rückmeldung zu #991); die Wohnung hat sonst keine seltene Aktion, also kein Menü
+test('Wohnungen: je Zeile nur „✎ Bearbeiten“, „Löschen …“ steht im Fenster', async () => {
   sessionStorage.setItem(KEY, 'wohnungen')
   page(UNITS)
   const row = within((await screen.findByText('EG', undefined, SLOW)).closest('tr') as HTMLElement)
-  expect(row.getByRole('button', { name: 'Wohnung bearbeiten' })).toBeTruthy()
-  expect(row.queryByRole('button', { name: 'Wohnung löschen' })).toBeNull()
-  fireEvent.click(row.getByRole('button', { name: /^Mehr/ }))
-  expect(await screen.findByRole('menuitem', { name: /^Wohnung löschen …/ })).toBeTruthy()
+  expect(row.queryByRole('button', { name: /Löschen|^Mehr/ })).toBeNull()
+  const drawer = await deleteInDrawer(row.getByRole('button', { name: /^Wohnung bearbeiten: / }), 'Wohnung bearbeiten')
+  expect(drawer).toBeTruthy()
+  expect(await screen.findByRole('alertdialog', undefined, SLOW)).toBeTruthy()
 })
 
-test('Objekt: „Archivieren …“ steht im Menü „Mehr“ der Karte, „Objekt löschen …“ erst ab zwei Objekten', async () => {
+test('Objekt: „Archivieren …“ steht im Menü „Mehr“ der Karte, „Löschen …“ im Fenster erst ab zwei Objekten', async () => {
   sessionStorage.setItem(KEY, 'objekt')
   page(UNITS)
   const card = (await screen.findByRole('heading', { name: 'Objekt' }, SLOW)).closest('section, .card') as HTMLElement
   expect(within(card).queryByRole('button', { name: 'Archivieren …' })).toBeNull()
   fireEvent.click(within(card).getByRole('button', { name: /^Mehr/ }))
   expect(await screen.findByRole('menuitem', { name: /^Archivieren …/ })).toBeTruthy()
-  // Das einzige Objekt lässt sich nicht löschen, wie vorher
-  expect(screen.queryByRole('menuitem', { name: /^Objekt löschen …/ })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: /löschen/ })).toBeNull()
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+  // Das einzige Objekt lässt sich nicht löschen, wie vorher; gelöscht wird im Fenster „Objekt bearbeiten“ (#991)
+  fireEvent.click(within(card).getByRole('button', { name: '✎ Bearbeiten (Objekt)' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Objekt bearbeiten' }, SLOW)
+  expect(within(drawer).queryByRole('button', { name: 'Löschen …' })).toBeNull()
 })
 
 test('Heizung: eine Zeile, „Heizung einrichten“ und die Erklärung hinter ⓘ', async () => {
@@ -180,4 +186,23 @@ test('Heizung: eine Zeile, „Heizung einrichten“ und die Erklärung hinter �
   expect(screen.queryByText(/Erst damit gibt es die Seite „Heizkosten“/)).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Was bringt die Angabe zur Heizung?' }))
   expect(await screen.findByText(/Erst damit gibt es die Seite „Heizkosten“/)).toBeTruthy()
+})
+
+// Rückmeldung zu den Knöpfen (#991, Regel „ein Ort je Aktion“): Was ein Reiter anlegt oder einliest, steht oben rechts
+// im Seitenkopf, der Primärknopf zuerst; im Kartenkopf steht es nicht noch einmal.
+test('die Knöpfe zum Anlegen stehen je Reiter im Seitenkopf, der Primärknopf zuerst', async () => {
+  const head = () => document.querySelector('.page-head-actions') as HTMLElement | null
+  const names = () => [...(head()?.querySelectorAll('button') ?? [])].map((b) => `${b.className.includes('secondary') ? 'S' : 'P'} ${b.textContent}`)
+  sessionStorage.setItem(KEY, 'wohnungen')
+  page(UNITS, [tenancy('t1', 'Müller')])
+  await screen.findAllByRole('tab', undefined, SLOW)
+  // Belegung und Müllmeldung gelten dem ganzen Reiter (siebte Durchsicht): oben rechts, sekundär
+  expect(names()).toEqual(['P + Wohnung anlegen', 'S Belegung ansehen', 'S Müllmeldung …'])
+  expect(screen.getAllByRole('button', { name: '+ Wohnung anlegen' })).toHaveLength(1)
+  fireEvent.click(screen.getByRole('tab', { name: /^Mietverhältnisse/ }))
+  expect(names()).toEqual(['P + Mietverhältnis anlegen', 'S Mietverhältnisse einlesen'])
+  fireEvent.click(screen.getByRole('tab', { name: 'Heizung' }))
+  await waitFor(() => expect(names()).toEqual(['P Heizung einrichten']), SLOW)
+  fireEvent.click(screen.getByRole('tab', { name: 'Objekt' }))
+  expect(names()).toEqual([])
 })

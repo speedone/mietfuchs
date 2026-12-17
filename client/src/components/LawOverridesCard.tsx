@@ -33,7 +33,7 @@ export default function LawOverridesCard() {
     await api(`/api/law-overrides/${encodeURIComponent(s.paramId)}/${s.year}`, { method: 'PUT', body: JSON.stringify(r.body) })
     setError('')
     await load()
-    toast('Eingetragen')
+    toast('Gespeichert.')
   }
   async function remove(s: LawOverrideSlot) {
     try {

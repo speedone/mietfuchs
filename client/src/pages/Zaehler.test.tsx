@@ -179,7 +179,7 @@ test('ein Zähler der Anlage zeigt seine gespeicherte Rolle', async () => {
   plants = [{ id: 'p1', propertyId: 'objekt-1', name: '', energy: 'gas', method: 'service', periodStartMonth: null, periodChanges: [], separateSpans: [], units: null }]
   try {
     render(<PeriodProvider><PropertyProvider><Zaehler units={UNITS} /></PropertyProvider></PeriodProvider>)
-    fireEvent.click(await screen.findByRole('button', { name: 'Zähler bearbeiten' }, { timeout: 5000 }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Zähler bearbeiten/ }, { timeout: 5000 }))
     const select = (await screen.findByRole('combobox', { name: /Gehört zur Heizanlage/ })) as HTMLSelectElement
     expect(select.value).toBe('supply')
     expect(select.selectedOptions[0]?.textContent).toMatch(/^bisher: Versorgungszähler/)
@@ -196,7 +196,7 @@ test('Zähler für einen Teil des Hauses: die Zuordnung behauptet nicht „Haupt
   try {
     renderPage()
     expect(await screen.findByText('Haus (Teil des Hauses)', undefined, { timeout: 5000 })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Zähler bearbeiten' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Zähler bearbeiten/ }))
     const zuordnung = (await screen.findByRole('combobox', { name: /^Zuordnung/ })) as HTMLSelectElement
     expect(zuordnung.value).toBe('')
     expect(zuordnung.selectedOptions[0]?.textContent).toBe('Haus (Teil des Hauses)')
@@ -331,7 +331,18 @@ test('#693: ist der Zeitraum nicht durch Ablesungen gedeckt und meldet das Cockp
   // Die Verbrauchszahl bleibt stehen: Sie ist, was die Ablesungen hergeben.
   expect(screen.getByText(/^80\sm³$/)).toBeTruthy()
   fireEvent.click(within(box).getByRole('button', { name: '+ Ablesung anlegen' }))
-  expect(screen.getByRole('dialog', { name: /Neue Ablesung/ }).textContent).toContain('Wasser EG')
+  expect(screen.getByRole('dialog', { name: /Ablesung anlegen/ }).textContent).toContain('Wasser EG')
+})
+
+// Durchsicht der Einheitlichkeit (#991): Aufgeklappt steht „+ Ablesung anlegen“ im Kopf der Ablesungen; der Hinweis
+// trägt dann keinen zweiten Knopf, sein Satz bleibt.
+test('#693: aufgeklappt steht „+ Ablesung anlegen“ nur einmal', async () => {
+  stubGap([gapRow], [waterCost])
+  renderPage()
+  await screen.findByText('Ohne Ablesung vom 17.12.2025 bis 31.12.2025.', undefined, { timeout: 5000 })
+  fireEvent.click(screen.getByRole('button', { name: /Ablesungen \(\d+\)/ }))
+  await waitFor(() => expect(screen.getAllByRole('button', { name: '+ Ablesung anlegen' })).toHaveLength(1))
+  expect(screen.getByText('Ohne Ablesung vom 17.12.2025 bis 31.12.2025.')).toBeTruthy()
 })
 
 test('#693: kein Satz am Zähler, wo das Cockpit nichts meldet: gedeckt, keine Umlage nach Verbrauch, andere Sparte, nur nicht Umlagefähiges', async () => {
@@ -379,7 +390,7 @@ const openReadingForm = async (): Promise<HTMLElement> => {
   renderPage()
   fireEvent.click(await screen.findByRole('button', { name: /Ablesungen \(0\)/ }, { timeout: 5000 }))
   fireEvent.click(screen.getByRole('button', { name: '+ Ablesung anlegen' }))
-  return screen.getByRole('dialog', { name: /Neue Ablesung/ })
+  return screen.getByRole('dialog', { name: /Ablesung anlegen/ })
 }
 const saveReadingIn = (box: HTMLElement) => fireEvent.click(within(box).getByRole('button', { name: 'Anlegen' }))
 
@@ -512,7 +523,7 @@ test('Zähler: Doppelklick auf „Anlegen“ legt genau einen an', async () => {
   expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
 })
 
-// Durchsicht K1: Im Fenster „Neue Ablesung“ steht der letzte Stand als Anhalt, denn die Liste dahinter ist verdeckt.
+// Durchsicht K1: Im Fenster „Ablesung anlegen“ steht der letzte Stand als Anhalt, denn die Liste dahinter ist verdeckt.
 test('Ablesung: das Fenster nennt den letzten Stand des Zählers', async () => {
   readings = [
     { id: 'r1', meterId: 'm1', date: '2024-12-31', value: 1234.5 },
@@ -522,7 +533,7 @@ test('Ablesung: das Fenster nennt den letzten Stand des Zählers', async () => {
   renderPage()
   fireEvent.click(await screen.findByRole('button', { name: /Ablesungen \(2\)/ }, { timeout: 5000 }))
   fireEvent.click(screen.getByRole('button', { name: '+ Ablesung anlegen' }))
-  const box = screen.getByRole('dialog', { name: /Neue Ablesung/ })
+  const box = screen.getByRole('dialog', { name: /Ablesung anlegen/ })
   expect(within(box).getByText('Letzter Stand: 1.234,5 m³ am 31.12.2024')).toBeTruthy()
 })
 
@@ -546,7 +557,7 @@ test('Ablesung bearbeiten: das Fenster zeigt die gespeicherten Werte und speiche
     { id: 'r2', meterId: 'm1', date: '2025-06-30', value: 1234.5, note: 'Zwischenablesung' },
   ], async () => {
     // Die jüngste Ablesung steht oben.
-    fireEvent.click(screen.getAllByRole('button', { name: 'Ablesung bearbeiten' })[0] as HTMLElement)
+    fireEvent.click(screen.getAllByRole('button', { name: /^Ablesung bearbeiten/ })[0] as HTMLElement)
     const box = screen.getByRole('dialog', { name: /Ablesung bearbeiten/ })
     expect((within(box).getByLabelText(/^Datum/) as HTMLInputElement).value).toBe('2025-06-30')
     const stand = within(box).getByLabelText(/^Zählerstand/) as HTMLInputElement
@@ -569,7 +580,7 @@ test('Ablesung bearbeiten: das Fenster zeigt die gespeicherten Werte und speiche
 // das Eichjahr steht.
 test('Ablesung bearbeiten: beim Zählerwechsel kein Feld für das Eichjahr, sondern der Weg dorthin', async () => {
   await withReadings([{ id: 'r1', meterId: 'm1', date: '2025-07-01', value: 3, replacement: true, oldEndValue: 980 }], async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Ablesung bearbeiten' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Ablesung bearbeiten/ }))
     const box = screen.getByRole('dialog', { name: /Ablesung bearbeiten/ })
     expect((within(box).getByLabelText(/Zählerwechsel/) as HTMLInputElement).checked).toBe(true)
     expect((within(box).getByLabelText(/^Endstand alter Zähler/) as HTMLInputElement).value).toBe('980')
@@ -581,7 +592,7 @@ test('Ablesung bearbeiten: beim Zählerwechsel kein Feld für das Eichjahr, sond
 test('Stand unter dem vorigen Stand: Rückfrage; „Abbrechen“ speichert nichts, „Trotzdem anlegen“ speichert', async () => {
   await withReadings([{ id: 'r1', meterId: 'm1', date: '2025-12-31', value: 450.8 }], async () => {
     fireEvent.click(screen.getByRole('button', { name: '+ Ablesung anlegen' }))
-    const box = screen.getByRole('dialog', { name: /Neue Ablesung/ })
+    const box = screen.getByRole('dialog', { name: /Ablesung anlegen/ })
     fireEvent.change(within(box).getByLabelText(/^Datum/), { target: { value: '2026-06-30' } })
     fireEvent.change(within(box).getByLabelText(/^Zählerstand/), { target: { value: '12,5' } })
     saveReadingIn(box)
@@ -603,7 +614,7 @@ test('Stand unter dem vorigen Stand: Rückfrage; „Abbrechen“ speichert nicht
 test('Stand unter dem vorigen Stand mit Zählerwechsel: keine Rückfrage', async () => {
   await withReadings([{ id: 'r1', meterId: 'm1', date: '2025-12-31', value: 450.8 }], async () => {
     fireEvent.click(screen.getByRole('button', { name: '+ Ablesung anlegen' }))
-    const box = screen.getByRole('dialog', { name: /Neue Ablesung/ })
+    const box = screen.getByRole('dialog', { name: /Ablesung anlegen/ })
     fireEvent.change(within(box).getByLabelText(/^Datum/), { target: { value: '2026-06-30' } })
     fireEvent.click(within(box).getByLabelText(/Zählerwechsel/))
     fireEvent.change(within(box).getByLabelText(/^Startstand neuer Zähler/), { target: { value: '12,5' } })
@@ -629,7 +640,7 @@ test('Ablesung bearbeiten: die Rückfrage heißt „Trotzdem speichern“ und ve
     { id: 'r1', meterId: 'm1', date: '2024-12-31', value: 400 },
     { id: 'r2', meterId: 'm1', date: '2025-12-31', value: 450.8 },
   ], async () => {
-    fireEvent.click(screen.getAllByRole('button', { name: 'Ablesung bearbeiten' })[0] as HTMLElement)
+    fireEvent.click(screen.getAllByRole('button', { name: /^Ablesung bearbeiten/ })[0] as HTMLElement)
     const box = screen.getByRole('dialog', { name: /Ablesung bearbeiten/ })
     fireEvent.change(within(box).getByLabelText(/^Zählerstand/), { target: { value: '39,9' } })
     fireEvent.click(within(box).getByRole('button', { name: 'Speichern' }))
@@ -641,7 +652,7 @@ test('Ablesung bearbeiten: die Rückfrage heißt „Trotzdem speichern“ und ve
   })
 })
 
-/** Öffnet „Neue Ablesung“ im Abrechnungsjahr `year`; ohne Wahl steht die Seite im Vorjahr. */
+/** Öffnet „Ablesung anlegen“ im Abrechnungsjahr `year`; ohne Wahl steht die Seite im Vorjahr. */
 const openReadingFormIn = async (year: number): Promise<HTMLElement> => {
   render(
     <UIProvider>
@@ -659,12 +670,12 @@ const openReadingFormIn = async (year: number): Promise<HTMLElement> => {
   await waitFor(() => expect(select.value).toBe(String(year)))
   fireEvent.click(await screen.findByRole('button', { name: /Ablesungen \(0\)/ }))
   fireEvent.click(await screen.findByRole('button', { name: '+ Ablesung anlegen' }))
-  return screen.getByRole('dialog', { name: /Neue Ablesung/ })
+  return screen.getByRole('dialog', { name: /Ablesung anlegen/ })
 }
 const thisYear = () => Number(todayIso().slice(0, 4))
 
 // Vorbelegt ist nicht geändert: Wer das Fenster ohne Eingabe schließt, wird nicht nach „Verwerfen“ gefragt.
-test('Neue Ablesung im laufenden Zeitraum: das Datum ist mit heute vorbelegt, und ohne Eingabe schließt das Fenster ohne Rückfrage', async () => {
+test('Ablesung anlegen im laufenden Zeitraum: das Datum ist mit heute vorbelegt, und ohne Eingabe schließt das Fenster ohne Rückfrage', async () => {
   stubWithUrls()
   const box = await openReadingFormIn(thisYear())
   const date = within(box).getByLabelText(/^Datum/) as HTMLInputElement
@@ -676,7 +687,7 @@ test('Neue Ablesung im laufenden Zeitraum: das Datum ist mit heute vorbelegt, un
   expect(screen.queryByRole('alertdialog')).toBeNull()
 })
 
-test('Neue Ablesung: der Hinweis zum vorbelegten Datum verschwindet, sobald das Datum geändert ist', async () => {
+test('Ablesung anlegen: der Hinweis zum vorbelegten Datum verschwindet, sobald das Datum geändert ist', async () => {
   stubWithUrls()
   const box = await openReadingFormIn(thisYear())
   const date = within(box).getByLabelText(/^Datum/) as HTMLInputElement
@@ -687,7 +698,7 @@ test('Neue Ablesung: der Hinweis zum vorbelegten Datum verschwindet, sobald das 
 
 // Durchsicht: Wer im Januar die Jahresablesung des abgelaufenen Zeitraums einträgt, bekam heute vorbelegt; übersehen
 // verschob das Geld zwischen den Mietern. Liegt heute nicht im gewählten Zeitraum, bleibt das Pflichtfeld leer.
-test('Neue Ablesung in einem anderen Zeitraum als dem heutigen: das Datum bleibt leer, ohne Hinweis', async () => {
+test('Ablesung anlegen in einem anderen Zeitraum als dem heutigen: das Datum bleibt leer, ohne Hinweis', async () => {
   stubWithUrls()
   const box = await openReadingFormIn(thisYear() - 1)
   const date = within(box).getByLabelText(/^Datum/) as HTMLInputElement
@@ -699,7 +710,7 @@ test('Neue Ablesung in einem anderen Zeitraum als dem heutigen: das Datum bleibt
 test('Zählerwechsel mit Endstand unter dem vorigen Stand: Rückfrage nennt den Endstand', async () => {
   await withReadings([{ id: 'r1', meterId: 'm1', date: '2025-12-31', value: 450.8 }], async () => {
     fireEvent.click(screen.getByRole('button', { name: '+ Ablesung anlegen' }))
-    const box = screen.getByRole('dialog', { name: /Neue Ablesung/ })
+    const box = screen.getByRole('dialog', { name: /Ablesung anlegen/ })
     fireEvent.change(within(box).getByLabelText(/^Datum/), { target: { value: '2026-06-30' } })
     fireEvent.click(within(box).getByLabelText(/Zählerwechsel/))
     fireEvent.change(within(box).getByLabelText(/^Startstand neuer Zähler/), { target: { value: '2' } })
@@ -716,7 +727,7 @@ test('Heizkostenverteiler mit Stand unter dem vorigen: die Rückfrage verweist a
   try {
     await withReadings([{ id: 'r1', meterId: 'm1', date: '2024-12-31', value: 800 }], async () => {
       fireEvent.click(screen.getByRole('button', { name: '+ Ablesung anlegen' }))
-      const box = screen.getByRole('dialog', { name: /Neue Ablesung/ })
+      const box = screen.getByRole('dialog', { name: /Ablesung anlegen/ })
       fireEvent.change(within(box).getByLabelText(/^Datum/), { target: { value: '2025-12-31' } })
       fireEvent.change(within(box).getByLabelText(/^Zählerstand/), { target: { value: '300' } })
       saveReadingIn(box)
@@ -725,7 +736,7 @@ test('Heizkostenverteiler mit Stand unter dem vorigen: die Rückfrage verweist a
       expect(frage.textContent).not.toMatch(/Zählerwechsel/)
       // Die zitierten Beschriftungen stehen so auf der Seite.
       expect(screen.getByLabelText(/Stichtagswert laut Anzeige/)).toBeTruthy()
-      expect(screen.getByRole('button', { name: 'Stichtagswert speichern', hidden: true })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Speichern: Stichtagswert', hidden: true })).toBeTruthy()
     })
   } finally {
     METERS = before
@@ -741,12 +752,35 @@ test('Stichtagswert eines Heizkostenverteilers: kein „Ablesung bearbeiten“',
       { id: 'r1', meterId: 'm1', date: '2025-06-30', value: 12 },
       { id: 'r2', meterId: 'm1', date: '2025-12-31', value: 0, replacement: true, oldEndValue: 40 },
     ], async () => {
-      expect(screen.getAllByRole('button', { name: 'Ablesung löschen' })).toHaveLength(2)
-      expect(screen.getAllByRole('button', { name: 'Ablesung bearbeiten' })).toHaveLength(1)
+      // Nur der Stichtagswert hat kein Fenster „Bearbeiten“ und behält „Löschen …“ in der Zeile (#991)
+      expect(screen.getAllByRole('button', { name: /^Ablesung löschen/ })).toHaveLength(1)
+      expect(screen.getAllByRole('button', { name: /^Ablesung bearbeiten/ })).toHaveLength(1)
     })
   } finally {
     METERS = before
   }
+})
+
+// Gelöscht wird im Fenster „Bearbeiten“, nicht in der Zeile (Rückmeldung zu #991)
+test('Ablesung und Zähler löschen im Fenster „Bearbeiten“; die Zeile hat keinen Knopf dafür', async () => {
+  await withReadings([
+    { id: 'r1', meterId: 'm1', date: '2024-12-31', value: 1000 },
+    { id: 'r2', meterId: 'm1', date: '2025-06-30', value: 1234.5 },
+  ], async () => {
+    expect(screen.queryByRole('button', { name: /^Ablesung löschen/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Zähler löschen/ })).toBeNull()
+    fireEvent.click(screen.getAllByRole('button', { name: /^Ablesung bearbeiten/ })[0] as HTMLElement)
+    const box = screen.getByRole('dialog', { name: /Ablesung bearbeiten/ })
+    fireEvent.click(within(box).getByRole('button', { name: 'Löschen …' }))
+    const ask = await screen.findByRole('alertdialog', { name: 'Ablesung löschen?' })
+    fireEvent.click(within(ask).getByRole('button', { name: 'Löschen' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url.startsWith('/api/readings/r2'))).toBe(true))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Ablesung bearbeiten/ })).toBeNull())
+    fireEvent.click(screen.getAllByRole('button', { name: /^Zähler bearbeiten/ })[0] as HTMLElement)
+    const meterBox = await screen.findByRole('dialog', { name: 'Zähler bearbeiten' })
+    fireEvent.click(within(meterBox).getByRole('button', { name: 'Löschen …' }))
+    expect(await screen.findByRole('alertdialog', { name: /^Zähler „.+“ löschen\?$/ })).toBeTruthy()
+  })
 })
 
 // Aufklappen einheitlich (Durchsicht M1): „Ablesungen (N)“ klappt die Ablesungen auf wie jeder Aufklapper, mit Pfeil
@@ -780,7 +814,7 @@ test('#804: Wärmezähler einer Wohnung, „Aus der Ferne ablesbar?“ auf „Ne
   plants = [{ id: 'p1', propertyId: 'objekt-1', name: '', energy: 'gas', method: 'self', periodStartMonth: null, periodChanges: [], separateSpans: [], units: null }]
   try {
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: 'Zähler bearbeiten' }, { timeout: 5000 }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Zähler bearbeiten/ }, { timeout: 5000 }))
     const remote = (await screen.findByRole('combobox', { name: /Aus der Ferne ablesbar/ })) as HTMLSelectElement
     expect(remote.value).toBe('')
     fireEvent.change(remote, { target: { value: 'no' } })

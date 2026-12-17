@@ -988,7 +988,7 @@ export function costNoteProblems(note: string, stored: string | undefined): Prob
   if (text.length <= COST_NOTE_MAX || text === stored) return []
   return [{ field: 'note', short: `Zu lang: ${count(text.length)} von ${count(COST_NOTE_MAX)} Zeichen`, text: `Notiz: Sie ist mit ${count(text.length)} Zeichen zu lang (höchstens ${count(COST_NOTE_MAX)}). Bitte kürzen Sie sie.` }]
 }
-export const COST_NOTE_HINT = 'Nur für Sie, etwa wie die Rechnung aufgeteilt ist oder wie sie nächstes Jahr zu buchen ist. Sie erscheint nicht in der Abrechnung und wird bei „Aus dem Vorjahr übernehmen“ mitgenommen.'
+export const COST_NOTE_HINT = 'Nur für Sie, etwa wie die Rechnung aufgeteilt ist oder wie sie nächstes Jahr zu buchen ist. Sie erscheint nicht in der Abrechnung und kommt mit, wenn Sie die Positionen aus dem Vorjahr übernehmen.'
 
 // ---------- Enthaltene Umsatzsteuer (#316, S1-4.3) ----------
 // Ohne Angabe und ohne Gespeichertes kein Schlüssel: Eine Position ohne Umsatzsteuer wird gespeichert wie bisher.

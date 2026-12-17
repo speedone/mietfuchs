@@ -1,4 +1,4 @@
-// Das Formular „Zahlung erfassen“ im Mietkonto (#280), ohne DOM, damit es prüfbar bleibt
+// Das Formular „Zahlung anlegen“ im Mietkonto (#280), ohne DOM, damit es prüfbar bleibt
 // (paymentForm.test.ts). Die Seite rendert nur.
 
 import type { Payment, PaymentKind, RentLedgerRow, SettlementClaim, Tenancy } from './types'
@@ -52,8 +52,10 @@ export const noRentYearText = (year: number): string =>
   `In ${year} besteht kein Mietverhältnis; hier lassen sich nur Nachzahlungen oder Guthaben aus der Abrechnung erfassen.`
 
 export function newPaymentForm(ledger: { rows: readonly Pick<RentLedgerRow, 'tenancyId'>[] } | null, date: string): PaymentForm {
-  const first = ledger?.rows[0]?.tenancyId
-  return first === undefined ? { ...emptyPaymentForm('', date), kind: 'settlement' } : emptyPaymentForm(first, date)
+  const rows = ledger?.rows ?? []
+  if (rows.length === 0) return { ...emptyPaymentForm('', date), kind: 'settlement' }
+  // Vorgewählt nur, wenn eindeutig (Bedienwege #991): Bei mehreren Mietern landete ein übersehener Betrag beim ersten.
+  return emptyPaymentForm(rows.length === 1 ? rows[0]?.tenancyId ?? '' : '', date)
 }
 
 // Eine Miete für ein Mietverhältnis ohne Zeile im Mietkonto des Jahres (Durchsicht M2b): Das geht,
@@ -143,14 +145,19 @@ export function paymentBody(form: PaymentForm): Checked<PaymentBody, PaymentFiel
   }
 }
 
-// Die Bestätigung nach dem Speichern.
-export function savedText(body: Pick<PaymentBody, 'amountCents' | 'kind'>): string {
-  if (body.kind === 'settlement') {
-    return body.amountCents < 0
-      ? `Guthaben aus der Abrechnung über ${fmtEuro(-body.amountCents)} erfasst.`
-      : `Nachzahlung aus der Abrechnung über ${fmtEuro(body.amountCents)} erfasst.`
-  }
-  return `Zahlung über ${fmtEuro(body.amountCents)} erfasst.`
+// Die Bestätigung nach dem Anlegen (nur POST), mit dem Verb des Knopfs.
+// Liegt sie in einem anderen Jahr als dem gezeigten, sagt die Meldung, wo sie steht (wie `editSavedText`): Sonst
+// verschwand sie ohne Hinweis und wurde doppelt erfasst (Bedienwege #991).
+export function savedText(body: Pick<PaymentBody, 'amountCents' | 'kind'> & { date?: string }, shownYear?: number): string {
+  const text = body.kind === 'settlement'
+    ? body.amountCents < 0
+      ? `Guthaben aus der Abrechnung über ${fmtEuro(-body.amountCents)} angelegt.`
+      : `Nachzahlung aus der Abrechnung über ${fmtEuro(body.amountCents)} angelegt.`
+    : `Zahlung über ${fmtEuro(body.amountCents)} angelegt.`
+  const year = body.date?.slice(0, 4)
+  return shownYear !== undefined && year !== undefined && year !== String(shownYear)
+    ? `${text} Sie steht im Jahr ${year} und erscheint unter ${shownYear} nicht.`
+    : text
 }
 
 // Art und Monat laut Verwendungszweck einer erfassten Zahlung als Entwurf (#281, #309): Gesendet wird nur, was sich
@@ -197,7 +204,7 @@ export const PAYMENT_TENANCY_FIXED_HINT =
 
 export const PAYMENT_BANK_LOCK_HINT =
   'Diese Zahlung ist einem Kontoumsatz zugeordnet; Datum und Betrag gelten so, wie die Bank sie meldet. ' +
-  'Um sie zu ändern, lösen Sie im Mietkonto im Reiter „Kontoauszug einlesen“ die Zuordnung mit „Lösen …“ (Antwort „Lösen und Zahlung löschen“) ' +
+  'Um sie zu ändern, lösen Sie im Mietkonto im Reiter „Kontoauszug“ die Zuordnung mit „Lösen …“ (Antwort „Lösen und Zahlung löschen“) ' +
   'und buchen den Umsatz danach neu, bei Bedarf aufgeteilt.'
 
 export const paymentEditNotes = (p: { fromBank?: true }): string[] =>

@@ -398,7 +398,7 @@ function Shell() {
     await goViaProperty(g.propertyId, g.tab, g.focus)
   }
   // „Von Hand erfassen“ an einem gespeicherten Beleg (#490 PR 3, #487 Teil 2): auf die Seite Kosten, in Objekt und Zeitraum
-  // des Belegs (ein Beleg ohne Zuordnung bleibt im gewählten), und dort das Formular „Neue Kostenposition“ mit dem Beleg.
+  // des Belegs (ein Beleg ohne Zuordnung bleibt im gewählten), und dort das Formular „Kostenposition anlegen“ mit dem Beleg.
   // Wechselt dabei das Objekt oder der Zeitraum, hat dessen Rückfrage schon gefragt; sonst fragt der Seitenwechsel.
   const switchTo = useSwitchTo()
   const toastShell = useToast()
@@ -419,7 +419,7 @@ function Shell() {
     }
     if (await navigate('kosten')) setReceiptStart(u)
   }
-  // „Rechnung erfassen“ aus einer Arbeit (Praxisrunde B zu #801): auf die Seite Kosten, in den Zeitraum, in dem der Tag
+  // „Kostenposition anlegen“ aus einer Arbeit (Praxisrunde B zu #801): auf die Seite Kosten, in den Zeitraum, in dem der Tag
   // der Arbeit liegt (ein Satz im Formular sagt den Wechsel), dort das Formular vorbelegt; zurück ins Fenster der Arbeit
   // bzw. des Schadens über ein Sprungziel.
   const [workStart, setWorkStart] = useState<WorkInvoiceStart | null>(null)
@@ -718,7 +718,7 @@ function Shell() {
         {tab === 'kosten' && <KostenReiter onNavigate={(t) => void navigate(t)} units={units} settings={settings} tenancies={tenancies} focus={focus} onFocusDone={clearFocus} onOpenSettlement={() => void navigate('abrechnung')}
           receiptStart={receiptStart} onReceiptStartDone={() => setReceiptStart(null)}
           workStart={workStart} onWorkStartDone={() => setWorkStart(null)} onBackToWork={backToWork} onOpenInbox={() => void navigate('eingang')} onDropToInbox={(files) => void dropToInbox(files)} />}
-        {tab === 'mietkonto' && <MietkontoReiter focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} />}
+        {tab === 'mietkonto' && <MietkontoReiter focus={focus} onFocusDone={clearFocus} onNavigate={(t, f) => void navigate(t, f ?? null)} settings={settings} onStockChanged={() => void reload().catch(() => {})} />}
         {tab === 'zaehler' && <Zaehler units={units} focus={focus} onFocusDone={clearFocus} onOpenSettlement={() => void navigate('abrechnung')} onOpenAiSettings={openAiSettings} />}
         {tab === 'eingang' && <Eingang units={units} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)}
           onOpenItem={(item) => void openCostItem(item)} onOpenAiSettings={openAiSettings} onOpenMeters={openMeters} onNewCostItem={(u) => void openNewCostItem(u)}

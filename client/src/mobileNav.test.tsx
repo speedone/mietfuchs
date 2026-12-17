@@ -135,17 +135,17 @@ test('ein Eintrag im Blatt wechselt die Seite und schließt das Blatt', async ()
   expect(within(again).getByRole('button', { name: /Mietkonto/ }).getAttribute('aria-current')).toBe('page')
 })
 
-test('die untere Leiste markiert die aktuelle Seite mit aria-current, „Mehr“ öffnet das Blatt', async () => {
+test('die untere Leiste markiert die aktuelle Seite mit aria-current, „Alle Seiten“ öffnet das Blatt', async () => {
   render(<App />)
   await screen.findByTestId('mobile-context')
   const current = () => within(bar()).getAllByRole('button').filter((b) => b.getAttribute('aria-current') === 'page').map((b) => b.textContent)
-  expect(within(bar()).getAllByRole('button').map((b) => b.lastElementChild?.textContent)).toEqual(['Cockpit', 'Eingang', 'Zähler', 'Stammdaten', 'Mehr'])
+  expect(within(bar()).getAllByRole('button').map((b) => b.lastElementChild?.textContent)).toEqual(['Cockpit', 'Eingang', 'Kosten', 'Mietkonto', 'Alle Seiten'])
   expect(current()).toEqual([expect.stringContaining('Cockpit')])
-  fireEvent.click(within(bar()).getByRole('button', { name: 'Zähler' }))
-  await waitFor(() => expect(current()).toEqual([expect.stringContaining('Zähler')]))
-  expect(document.querySelector('header')?.textContent).toContain('Zähler')
-  // Eine Seite, die nicht in der Leiste steht: keiner ist „aktuelle Seite“, auch nicht „Mehr“
-  const more = within(bar()).getByRole('button', { name: 'Mehr' })
+  fireEvent.click(within(bar()).getByRole('button', { name: 'Kosten' }))
+  await waitFor(() => expect(current()).toEqual([expect.stringContaining('Kosten')]))
+  expect(document.querySelector('header')?.textContent).toContain('Kosten')
+  // Eine Seite, die nicht in der Leiste steht: keiner ist „aktuelle Seite“, auch nicht „Alle Seiten“
+  const more = within(bar()).getByRole('button', { name: 'Alle Seiten' })
   fireEvent.click(more)
   await waitFor(() => expect(sheet().open).toBe(true))
   fireEvent.click(within(sheet()).getByRole('button', { name: /Hilfe/ }))
@@ -158,7 +158,7 @@ test('⇅ öffnet das Blatt auf der Objektwahl; bei offenem Formular fragt der W
   render(<App />)
   await screen.findByTestId('mobile-context')
   // Ein offenes Formular im Objekt Lindenweg 12
-  fireEvent.click(within(bar()).getByRole('button', { name: 'Mehr' }))
+  fireEvent.click(within(bar()).getByRole('button', { name: 'Alle Seiten' }))
   await waitFor(() => expect(sheet().open).toBe(true))
   fireEvent.click(within(sheet()).getByRole('button', { name: /Einstellungen/ }))
   fireEvent.change(await screen.findByLabelText('Name des Vermieters'), { target: { value: 'Erika Muster' } })
@@ -222,7 +222,7 @@ test('Objektwahl im Blatt ohne offenes Formular: das Blatt bleibt offen, auch ü
 async function openPaymentForm() {
   render(<App />)
   await screen.findByTestId('mobile-context')
-  fireEvent.click(within(bar()).getByRole('button', { name: 'Mehr' }))
+  fireEvent.click(within(bar()).getByRole('button', { name: 'Alle Seiten' }))
   await waitFor(() => expect(sheet().open).toBe(true))
   fireEvent.click(within(sheet()).getByRole('button', { name: /Einstellungen/ }))
   fireEvent.change(await screen.findByLabelText('Name des Vermieters'), { target: { value: 'Erika Muster' } })
@@ -317,16 +317,16 @@ test('Rückfrage aus dem Blatt, dann breiter: nach Abbrechen steht der Fokus in 
   expect(document.activeElement).toBe(within(screen.getByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Einstellungen/ }))
 })
 
-// Das „+“ neben dem Umschalter im Menüblatt: erst schließt das Blatt, dann öffnet das Fenster „Neues Objekt“. Zwei
+// Das „+“ neben dem Umschalter im Menüblatt: erst schließt das Blatt, dann öffnet das Fenster „Objekt anlegen“. Zwei
 // modale Dialoge übereinander ließen das Fenster hinter dem Blatt stehen. Geschlossen kehrt der Fokus auf ☰ zurück.
-test('„+“ im Menüblatt schließt das Blatt und öffnet „Neues Objekt“; danach steht der Fokus auf ☰', async () => {
+test('„+“ im Menüblatt schließt das Blatt und öffnet „Objekt anlegen“; danach steht der Fokus auf ☰', async () => {
   render(<App />)
   fireEvent.click(await screen.findByRole('button', { name: 'Menü' }))
   const sheet = screen.getByRole('dialog', { name: 'Menü' })
   fireEvent.click(within(sheet).getByRole('button', { name: '+ Weiteres Objekt anlegen' }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Menü' })).toBeNull())
-  const created = screen.getByRole('dialog', { name: 'Neues Objekt' })
+  const created = screen.getByRole('dialog', { name: 'Objekt anlegen' })
   fireEvent.click(within(created).getByRole('button', { name: /^Abbrechen$/ }))
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Neues Objekt' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Objekt anlegen' })).toBeNull())
   await waitFor(() => expect(document.activeElement).toBe(menuButton()))
 })

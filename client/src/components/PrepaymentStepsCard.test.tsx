@@ -62,7 +62,7 @@ test('#317: Stand je Mieter und Übernehmen mit geändertem Monat und Marke', as
   fireEvent.change(month, { target: { value: '6.2026' } })
   fireEvent.blur(month)
   await waitFor(() => expect(posts.some((p) => p.url.endsWith('/plan') && (p.body.months as Record<string, string> | undefined)?.t1 === '2026-06')).toBe(true), SLOW)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'In die Staffel übernehmen' }))
   await waitFor(() => expect(saved).toBe(1), SLOW)
   expect(posts.find((p) => p.url === '/api/settlement/2025/prepayment-steps')?.body).toEqual({ tenancyIds: ['t1'], months: { t1: '2026-06' }, token: 'marke-1' })
   await waitFor(async () => expect(plain((await cardOf()).textContent)).toContain('steht in der Staffel'), SLOW)
@@ -76,7 +76,7 @@ test('#317: angekündigt, aber nicht übernommen; Rückfrage bei vorhandener Stu
   fireEvent.click(within(card).getByRole('button', { name: 'Alle in die Staffel übernehmen' }))
   const dialog = await screen.findByRole('dialog', { name: 'In die Staffel übernehmen' }, SLOW)
   expect(within(dialog).getAllByRole('textbox', { name: /Ab Monat/ })).toHaveLength(2)
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'In die Staffel übernehmen' }))
   const question = await screen.findByRole('alertdialog', {}, SLOW)
   expect(plain(question.textContent)).toMatch(/Erika: Ab Mai 2026 steht in der Staffel schon 45,00 € ab Mai 2026\..*203 C 73\/23/)
   // K2: das Verb nennt die Handlung
@@ -95,7 +95,7 @@ test('M2: ein ungültiger Monat steht am Feld, gesendet wird nichts', async () =
     const month = within(dialog).getByRole('textbox', { name: /Ab Monat/ })
     fireEvent.change(month, { target: { value } })
     fireEvent.blur(month)
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'In die Staffel übernehmen' }))
     await waitFor(() => expect(month.getAttribute('aria-invalid')).toBe('true'), SLOW)
   }
   expect(posts.some((p) => p.url === '/api/settlement/2025/prepayment-steps')).toBe(false)

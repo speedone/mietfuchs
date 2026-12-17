@@ -24,7 +24,7 @@ export default function TemplateRow({ title, status, error, onEdit, children }: 
       </div>
       {onEdit && (
         <button type="button" className="btn secondary small" onClick={onEdit}>
-          Bearbeiten<span className="sr-only">: {title}</span>
+          ✎ Bearbeiten<span className="sr-only">: {title}</span>
         </button>
       )}
       {children}

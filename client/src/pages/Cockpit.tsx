@@ -34,7 +34,7 @@ import UpcomingCard from '../components/UpcomingCard'
 import BackupReminder from '../components/BackupReminder'
 import type { UpcomingAction } from '../upcomingView'
 import { isSubject, type JumpTarget } from '../focus'
-import { BACKUP_TARGET } from '../jumpTargets'
+import { BACKUP_TARGET, SETTLEMENT_CLAIMS_TARGET } from '../jumpTargets'
 import type { CockpitViewChoice } from '../cockpitView'
 import CockpitTabs, { cockpitOwnLabel } from '../components/CockpitTabs'
 import CockpitOverview from './CockpitOverview'
@@ -220,7 +220,7 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
   // Mit Pauschal- oder Inklusivmietern ist der Zeitraum nicht leer (Durchsicht K2).
   const fresh = settlement && isFreshPeriod(settlement, yearItems.length)
   // Im leeren Bestand der erste Schritt, der fehlt (#346, Schritt 10, N12): Text und Knopf führen dorthin.
-  const start = startStep(units, tenancies, label, calendar)
+  const start = startStep(units, tenancies, label, calendar, property)
 
   const inTabs = (content: ReactNode) => (overview ? <CockpitTabs view="own" own={cockpitOwnLabel(property?.name, label)} onChange={overview.choose}>{content}</CockpitTabs> : content)
   return (
@@ -364,8 +364,10 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
                   const isCredit = st.balanceCents >= 0
                   // #760 (Durchsicht B): mit nicht verteilten Kosten „unvollständig“ wie die Seite Abrechnung (`tenantResult`)
                   const open = tenantResult(st.balanceCents, undistributedOf(settlement, st.tenancyId))
+                  // Bedienwege (#991): Nach dem Abschluss mit einem Posten ist die Zahlung dran, also zur Karte im Mietkonto
+                  const claimText = settlement.closed ? cockpitClaimText(claims, key, st.tenancyId) : null
                   return (
-                    <button key={st.tenancyId} className="tenant-card" onClick={() => onNavigate('abrechnung')}>
+                    <button key={st.tenancyId} className="tenant-card" onClick={() => (claimText ? onNavigate('mietkonto', SETTLEMENT_CLAIMS_TARGET) : onNavigate('abrechnung'))}>
                       <div className="muted">{st.unitName} · {st.tenantName}</div>
                       {open.note ? (
                         <>
@@ -380,7 +382,7 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
                           <div className="muted">{isCredit ? 'Guthaben' : 'Nachzahlung'}</div>
                         </>
                       )}
-                      {settlement.closed && cockpitClaimText(claims, key, st.tenancyId) && <div className="muted">{cockpitClaimText(claims, key, st.tenancyId)}</div>}
+                      {claimText && <div className="muted">{claimText}</div>}
                     </button>
                   )
                 })}
@@ -401,10 +403,9 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
       </LoadGate>
 
       {bankLine && (
-        <Card title="Kontoauszug">
-          <p>{bankLine}{' '}
-            <button type="button" className="btn small secondary" onClick={() => onNavigate('mietkonto:kontoauszug')}>Zum Kontoauszug</button>
-          </p>
+        <Card title="Kontoauszug"
+          aside={<button type="button" className="btn small secondary" onClick={() => onNavigate('mietkonto:kontoauszug')}>Zum Kontoauszug</button>}>
+          <p>{bankLine}</p>
         </Card>
       )}
 

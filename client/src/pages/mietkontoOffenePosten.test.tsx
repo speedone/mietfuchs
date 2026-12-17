@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Ergebnis der abgeschlossenen Abrechnung als offener Posten im Mietkonto (#763): die Karte mit Stand, auch für den
-// ausgezogenen Mieter, „Zahlung erfassen“ mit dem offenen Rest und die Zahlungserinnerung.
+// ausgezogenen Mieter, „Zahlung anlegen“ mit dem offenen Rest und die Zahlungserinnerung.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { periodKey } from '../../../shared/period.ts'
@@ -71,13 +71,23 @@ test('#763: der ausgezogene Mieter steht mit seiner Nachzahlung im Folgejahr, mi
   expect(text).toContain('Nachzahlung 300,00 €')
   expect(text).toContain('200,00 € offen')
   expect(text).toContain(`ausgezogen am 30.06.${YEAR - 1}`)
-  fireEvent.click(within(table).getByRole('button', { name: /Zahlung erfassen/ }))
+  fireEvent.click(within(table).getByRole('button', { name: /Zahlung anlegen/ }))
   const amount = await screen.findByLabelText(/Betrag/)
   expect((amount as HTMLInputElement).value).toBe('200,00')
   const art = screen.getByLabelText(/^Art$/) as HTMLSelectElement
   expect(art.options[art.selectedIndex]?.textContent).toBe('Nachzahlung oder Guthaben aus der Abrechnung')
   const who = screen.getByLabelText(/Mietverhältnis/) as HTMLSelectElement
   expect(who.options[who.selectedIndex]?.textContent).toContain('Jonas Hartmann')
+})
+
+// Bedienwege (#991): Cockpit und Abrechnung springen zur Karte der Posten; sie bekommt Hervorhebung und Fokus.
+test('ein Sprung auf „settlementClaims“ hebt die Karte der Posten hervor und setzt den Fokus auf ihre Überschrift', async () => {
+  const done = vi.fn()
+  render(<PeriodProvider><PropertyProvider><UIProvider><Mietkonto focus={{ kind: 'section', section: 'settlementClaims' }} onFocusDone={done} /></UIProvider></PropertyProvider></PeriodProvider>)
+  await screen.findByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })
+  await waitFor(() => expect(document.activeElement?.textContent).toBe('Nachzahlungen und Guthaben aus Abrechnungen'))
+  expect(document.querySelector('[data-jump="settlementClaims"]')?.classList.contains('focus-target')).toBe(true)
+  expect(done).toHaveBeenCalled()
 })
 
 test('#763: Zahlungserinnerung im Seitenfenster mit Vorschau; der Tag muss nach heute liegen', async () => {
@@ -101,14 +111,14 @@ test('#763: ohne Posten keine Karte', async () => {
   expect(screen.queryByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })).toBeNull()
 })
 
-test('#763 M1: „Zahlung erfassen“ in der Zeile bestimmt die Abrechnung; die Auswahl zeigt sie, gesendet wird sie', async () => {
+test('#763 M1: „Zahlung anlegen“ in der Zeile bestimmt die Abrechnung; die Auswahl zeigt sie, gesendet wird sie', async () => {
   shell()
   const table = await screen.findByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })
-  fireEvent.click(within(table).getByRole('button', { name: /Zahlung erfassen/ }))
+  fireEvent.click(within(table).getByRole('button', { name: /Zahlung anlegen/ }))
   const select = await screen.findByLabelText(/Für Abrechnung/) as HTMLSelectElement
   expect(select.value).toBe(`objekt:objekt-1|${YEAR - 1}-01`)
   expect(plain(select.options[select.selectedIndex]?.textContent)).toBe(`Abrechnung ${YEAR - 1} (offen 200,00 €)`)
-  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
   await waitFor(() => expect(sent.some((x) => x.method === 'POST')).toBe(true))
   expect(sent.find((x) => x.method === 'POST')?.body).toMatchObject({ kind: 'settlement', amountCents: 20000, designatedSettlement: `objekt:objekt-1|${YEAR - 1}-01` })
 })
@@ -125,7 +135,7 @@ test('#763 K3: ohne IBAN warnt das Fenster der Erinnerung und nennt den Weg; der
 })
 
 // #758 mit #763: Wechselt das Kalenderjahr, während das neue Mietkonto lädt, zeigt die Karte weiter die Posten des GELADENEN
-// Jahres und ist nicht bedienbar; „Zahlung erfassen“, „Zahlung vom … ansehen …“ und „Zahlungserinnerung …“ sind gesperrt.
+// Jahres und ist nicht bedienbar; „Zahlung anlegen“, „Zahlung vom … bearbeiten …“ und „Zahlungserinnerung drucken …“ sind gesperrt.
 test('#763/#758: solange das gewählte Jahr lädt, ist die Karte der Abrechnungen nicht bedienbar', async () => {
   const base = globalThis.fetch as (url: string, init?: RequestInit) => Promise<Response>
   const held: Held[] = []
@@ -140,7 +150,7 @@ test('#763/#758: solange das gewählte Jahr lädt, ist die Karte der Abrechnunge
   }
   render(<PeriodProvider><PropertyProvider><UIProvider><Back /><Mietkonto /></UIProvider></PropertyProvider></PeriodProvider>)
   const table = await screen.findByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })
-  const buttons = () => [/Zahlung erfassen/, /Zahlung vom .* ansehen/, /Zahlungserinnerung/].map((name) => within(table).getByRole('button', { name }) as HTMLButtonElement)
+  const buttons = () => [/Zahlung anlegen/, /Zahlung vom .* bearbeiten/, /Zahlungserinnerung/].map((name) => within(table).getByRole('button', { name }) as HTMLButtonElement)
   await waitFor(() => expect(buttons().every((b) => !b.disabled)).toBe(true))
   fireEvent.click(screen.getByRole('button', { name: 'Jahr zurück' }))
   await waitFor(() => expect(held).toHaveLength(1))
@@ -160,7 +170,7 @@ test('#790 achte Durchsicht: Ausgleich ist Anzeige, kein Knopf zum Verrechnen un
   shell()
   const table = await screen.findByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })
   expect(within(table).queryByRole('button', { name: /verrechnen/i })).toBeNull()
-  expect(within(table).queryByRole('button', { name: /Zahlung erfassen/ })).toBeNull()
+  expect(within(table).queryByRole('button', { name: /Zahlung anlegen/ })).toBeNull()
   expect(plain(table.textContent)).toContain('gleicht Rückstand aus')
 })
 
@@ -169,17 +179,17 @@ test('#790 achte Durchsicht: Ausgleich ist Anzeige, kein Knopf zum Verrechnen un
 test('B2: Auszahlung gegen die offene Nachzahlung fragt vor dem Speichern', async () => {
   shell()
   const table = await screen.findByRole('table', { name: 'Nachzahlungen und Guthaben aus Abrechnungen' })
-  fireEvent.click(within(table).getByRole('button', { name: /Zahlung erfassen/ }))
+  fireEvent.click(within(table).getByRole('button', { name: /Zahlung anlegen/ }))
   const amount = await screen.findByLabelText(/Betrag/)
   fireEvent.change(amount, { target: { value: '-50,00' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
   const dialog = (await screen.findByText(/schuldet Jonas Hartmann Ihnen noch 200,00/)).closest('.dialog')
   if (!(dialog instanceof HTMLElement)) return expect.fail('keine Rückfrage')
   expect(plain(dialog.textContent)).toContain('Zahlung dieser Abrechnung zuordnen?')
   fireEvent.click(within(dialog).getByRole('button', { name: /^Abbrechen$/i }))
   await waitFor(() => expect(screen.queryByText(/schuldet Jonas Hartmann Ihnen noch 200,00/)).toBeNull())
   expect(sent).toEqual([])
-  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Trotzdem zuordnen' }))
   await waitFor(() => expect(sent.find((x) => x.method === 'POST')?.body).toMatchObject({ amountCents: -5000, designatedSettlement: `objekt:objekt-1|${YEAR - 1}-01` }))
 })

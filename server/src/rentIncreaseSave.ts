@@ -185,8 +185,8 @@ const PRINTED: readonly { label: string; of: (p: RentIncreasePlan) => unknown; s
 // gedruckte Schreiben dieselben Zahlen und Fristen nennt (sonst 409); `null`, wenn ja.
 export function sendProblem(x: RentIncrease, plan: RentIncreasePlan, receivedOn: string, today: string): RentIncreaseError | null {
   const no = (message: string) => new RentIncreaseError(400, message)
-  if (x.status !== 'draft') return no('Das Schreiben ist schon als versendet gespeichert. Bitte laden Sie die Seite neu.')
-  if (compareText(receivedOn, today) > 0) return no(`Der Zugang am ${germanDate(receivedOn)} liegt in der Zukunft. Speichern Sie das Schreiben als versendet, sobald es beim Mieter angekommen ist.`)
+  if (x.status !== 'draft') return no('Das Schreiben ist schon als versendet markiert. Bitte laden Sie die Seite neu.')
+  if (compareText(receivedOn, today) > 0) return no(`Der Zugang am ${germanDate(receivedOn)} liegt in der Zukunft. Markieren Sie das Schreiben als versendet, sobald es beim Mieter angekommen ist.`)
   if (compareText(receivedOn, x.createdOn) < 0) return no(`Der Zugang am ${germanDate(receivedOn)} liegt vor dem Tag des Schreibens (${germanDate(x.createdOn)}).`)
   if (plan.state !== 'possible') {
     return no(`Bei Zugang am ${germanDate(receivedOn)} ist die Erhöhung so nicht möglich. ${plan.refusals.join(' ')}`.trim())

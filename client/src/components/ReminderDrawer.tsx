@@ -1,6 +1,6 @@
 // Eigener Termin (#801, PR 4, Entwurf 9.2): Titel, Tag, Wiederholung, Ort (Objekt, Wohnung oder Gerät) und Notiz; „für
 // alle Objekte“ nur beim Anlegen (der Server lehnt einen Wechsel ab). Beim Bearbeiten steht „Erledigt“ neben
-// „Speichern“ und „Termin löschen …“ im Körper (S12b); „Erledigt“ rückt einen wiederkehrenden Termin weiter, einen einmaligen schließt es. Logik in dutyForm.ts.
+// „Speichern“ im Fuß, „Löschen …“ links daneben (Drawer `remove`, #991); „Erledigt“ rückt einen wiederkehrenden Termin weiter, einen einmaligen schließt es. Logik in dutyForm.ts.
 // Beim Öffnen holt es den Termin frisch und schickt den gezeigten Stand als `ifUnchanged` mit (Durchsicht S1).
 import { useState } from 'react'
 import { api, errorText } from '../api'
@@ -88,6 +88,7 @@ export default function ReminderDrawer({ propertyId, reminder, units, equipment,
 
   return (
     <Drawer open title={reminder ? `${reminder.title} bearbeiten` : 'Termin anlegen'} width={520} onClose={onClose}
+      remove={creating ? undefined : { onRemove: () => void remove() }}
       value={form} busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}
       actions={(
         <>
@@ -132,11 +133,6 @@ export default function ReminderDrawer({ propertyId, reminder, units, equipment,
         <Field label="Notiz" {...errors.field('note')}>
           <textarea rows={3} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
         </Field>
-        {!creating && (
-          <div className="flex gap-2">
-            <button type="button" className="btn ghost danger-ghost ml-auto" disabled={saving.busy} onClick={() => void saving.run(remove)}>Termin löschen …</button>
-          </div>
-        )}
       </div>
     </Drawer>
   )

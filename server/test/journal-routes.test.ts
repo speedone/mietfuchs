@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { DRY_RUN_ROUTES, MULTI_WRITE_ROUTES, ROUTE_SENTENCES } from '../src/journalRoutes.ts'
+import { DRY_RUN_ROUTES, MULTI_WRITE_ROUTES, ROUTE_SENTENCES, currentDescription } from '../src/journalRoutes.ts'
 import { serverRoot } from '../testing/api.ts'
 
 const COLLECTIONS = ['units', 'tenancies', 'costItems', 'meters', 'readings', 'payments']
@@ -109,4 +109,24 @@ test('Verlauf: kein Satz nennt Schnellerfassung, Belegordner oder Posteingang', 
   const old = Object.entries(ROUTE_SENTENCES).filter(([, s]) => /Schnellerfassung|Belegordner|Posteingang/.test(s.text))
   assert.deepEqual(old, [])
   assert.equal(ROUTE_SENTENCES['POST /api/intake']?.text, 'Beleg mit KI ausgewertet')
+})
+
+// #991, elfte und zwölfte Durchsicht: Der Verlauf spricht die Wörter der Knöpfe. Ältere Einträge tragen den alten Satz
+// und erscheinen im neuen; der neue Satz ist der Satz der Route.
+test('Umbenannte Sätze des Verlaufs erscheinen im Wortlaut der Knöpfe (#991)', () => {
+  const pairs: [string, string][] = [
+    ['Ausstattung angelegt', 'POST /api/equipment'], ['Ausstattung geändert', 'PUT /api/equipment/:id'],
+    ['Ausstattung erneuert', 'POST /api/equipment/:id/renew'], ['Ausstattung gelöscht', 'DELETE /api/equipment/:id'],
+    ['Arbeit eingetragen', 'POST /api/works'], ['Schaden erfasst', 'POST /api/damages'],
+    ['Heizanlage entfernt', 'DELETE /api/heating-plants/:id'], ['Dokument abgelegt', 'POST /api/documents'],
+    ['Mieterhöhung als versendet gespeichert', 'POST /api/rent-increases/:id/send'],
+    ['Schreiben zur Freigabe der Kaution vermerkt', 'POST /api/tenancies/:id/deposit-release'],
+    ['Heizperiode der Anlage umgestellt', 'PUT /api/heating-plants/:id/period'],
+  ]
+  for (const [old, route] of pairs) {
+    const now = ROUTE_SENTENCES[route]?.text
+    assert.ok(now && now !== old, route)
+    assert.equal(currentDescription(old), now, old)
+  }
+  assert.equal(ROUTE_SENTENCES['POST /api/equipment']?.text, 'Gerät angelegt')
 })

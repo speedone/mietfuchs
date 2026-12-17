@@ -692,7 +692,7 @@ export const GLOSSARY = {
       'Erledigt eine Prüfung oder Wartung eine Prüfpflicht, gilt ihr Tag als letzte Prüfung.',
       'Verknüpfte Kosten stehen im „Vergleich zum Vorjahr“ unter „Kosten je Wohnung“ als Kosten aus Arbeiten.',
     ],
-    example: 'Wartung der Gastherme in Wohnung EG am 04.03.2026, die Rechnung über 189,00 € als Kostenposition verknüpft. Die Wartung gilt als erledigt, und die 189,00 € stehen im Kostenvergleich unter „Kosten je Wohnung“ bei EG.',
+    example: 'Wartung der Gastherme in Wohnung EG am 04.03.2026, die Rechnung über 189,00 € als Kostenposition verknüpft. Die Wartung gilt als erledigt, und die 189,00 € stehen unter „Kosten je Wohnung“ bei EG.',
     needed: 'Wenn Sie festhalten wollen, was wann an Haus und Geräten gemacht wurde. Für die Abrechnung brauchen Sie es nicht.',
     more: [
       { heading: 'Mehrere Geräte auf einmal', text: 'Prüft eine Firma alle Rauchwarnmelder des Hauses, tragen Sie eine Arbeit ein und wählen unter „Erledigt die Prüfung für:“ die Melder; die Prüfung gilt dann für jeden von ihnen als erledigt.' },
@@ -704,7 +704,7 @@ export const GLOSSARY = {
     title: 'Schaden',
     short: 'Ein Schaden an Haus, Wohnung oder Gerät: wann bemerkt, wer ihn gemeldet hat, Ursache und Stand bis erledigt. Kosten stehen nicht am Schaden, sondern an den Arbeiten, die ihn beseitigen, und deren Kostenpositionen.',
     points: [
-      'Fotos und Meldungen hängen Sie mit „Dokument ablegen“ an.',
+      'Fotos und Meldungen hängen Sie mit „Dokument anlegen“ an.',
       'Verursacht ihn der Mieter, führt „Zur Kaution“ in die Kaution.',
       'Eine Erstattung der Versicherung erfassen Sie als Gutschrift.',
     ],
@@ -804,7 +804,7 @@ export const GLOSSARY = {
       { heading: `Raten`, text: `Die erste Rate zahlt der Mieter zu Beginn des Mietverhältnisses, die weiteren mit den unmittelbar folgenden Mieten.` },
       { heading: `Mit Stellplatz`, text: `Mietet der Mieter einen Stellplatz als eigenen Posten im selben Vertrag, rechnet Mietfuchs dessen Miete zur Monatsmiete: 600 € Kaltmiete und 50 € Stellplatz ergeben höchstens 1.950 €. Das leitet Mietfuchs daraus ab, dass Wohnung und Stellplatz in einem Vertrag ein Mietverhältnis sind; ausdrücklich entschieden ist es nicht.` },
       { heading: `Anlage und Erträge`, text: `Eine Geldsumme legen Sie getrennt von Ihrem Vermögen bei einem Kreditinstitut zum üblichen Zinssatz für Spareinlagen mit dreimonatiger Kündigungsfrist an, oder in einer anderen Form, die Sie mit dem Mieter vereinbart haben; die Erträge stehen dem Mieter zu und erhöhen die Sicherheit.` },
-      { heading: `Sparbuch und Bürgschaft`, text: `Bei einem verpfändeten Sparbuch oder einer Bürgschaft (auch als Kautionsversicherung) liegt kein Geld bei Ihnen. Nach dem Auszug druckt das Fenster „Kaution“ ein Schreiben zur Freigabe: Das Pfandrecht heben Sie durch Erklärung gegenüber dem Verpfänder auf, die Bürgschaftsurkunde geht an den Bürgen zurück. Mit einem Einbehalt gibt das Schreiben nur frei, was darüber hinausgeht.` },
+      { heading: `Sparbuch und Bürgschaft`, text: `Bei einem verpfändeten Sparbuch oder einer Bürgschaft (auch als Kautionsversicherung) liegt kein Geld bei Ihnen. Nach dem Auszug druckt das Fenster „Kaution führen“ ein Schreiben zur Freigabe: Das Pfandrecht heben Sie durch Erklärung gegenüber dem Verpfänder auf, die Bürgschaftsurkunde geht an den Bürgen zurück. Mit einem Einbehalt gibt das Schreiben nur frei, was darüber hinausgeht.` },
       { heading: `Einbehalten und Verrechnen`, text: `Behalten Sie sie für einen Schaden oder eine andere Forderung ein, ist das eine Einnahme aus Vermietung; tragen Sie sie selbst in der Anlage V ein. Verrechnen Sie sie mit einem Mietrückstand oder einer Nachzahlung aus der Abrechnung, behandelt Mietfuchs das wie eine Zahlung an diesem Tag: Es legt sie im Mietkonto an, und die Steuerübersicht zählt sie wie jede andere.` },
     ],
     example: 'Kaltmiete 800 €: höchstens 2.400 € Kaution, zahlbar in drei Raten zu 800 €. Sind zwei Raten eingegangen, zeigt Mietfuchs „teilweise erhalten“ und 1.600 € bei Ihnen; mit 12,34 € Zinsen liegen nach der dritten Rate 2.412,34 € bei Ihnen.',
@@ -951,7 +951,7 @@ export const GLOSSARY = {
       `Auf einem Mischkonto speichert Mietfuchs nur den Eingang der Mieterin einzeln; vom Einkauf weiß es nur, dass der Tag zwei Umsätze mit 850 € Eingang und 49,99 € Ausgang hatte.`,
       `Ist 850 € das Soll des Monats im Mietkonto, steht der Eingang grün da, und „Buchen“ legt die Zahlung am Buchungstag im Mietkonto an.`,
     ],
-    needed: 'Wenn Ihre Bank Kontoauszüge als Datei anbietet (meist beim Export der Umsätze oder beim Kontoauszug als camt oder MT940) und Sie die Mieteingänge nicht abtippen wollen. Kontoauszüge lesen Sie nur im Mietkonto im Reiter „Kontoauszug einlesen“ ein; der Eingang weist sie ab, damit Bankdaten nie an eine KI gehen.',
+    needed: 'Wenn Ihre Bank Kontoauszüge als Datei anbietet (meist beim Export der Umsätze oder beim Kontoauszug als camt oder MT940) und Sie die Mieteingänge nicht abtippen wollen. Kontoauszüge lesen Sie nur im Mietkonto im Reiter „Kontoauszug“ ein; der Eingang weist sie ab, damit Bankdaten nie an eine KI gehen.',
   },
   mixedAccount: {
     topic: 'operation',
@@ -977,9 +977,9 @@ export const GLOSSARY = {
     ],
     example: `Die Miete von Familie Yilmaz über 1.280 € kommt vom Konto der Tochter. Beim ersten Einlesen fragt Mietfuchs, Sie wählen „Mieteingang“ und das Mietverhältnis und lassen „Dieses Konto als Zahler merken“ angehakt. Im nächsten Monat schlägt Mietfuchs den Eingang ohne Rückfrage grün vor.`,
     exampleMore: [
-      `Überweist die Tochter später einmal etwas Privates, entfernen Sie das Konto in der Karte „Gemerkte Zahler“ mit „Entfernen …“; danach fragt das Einlesen wieder.`,
+      `Überweist die Tochter später einmal etwas Privates, entfernen Sie das Konto in der Karte „Gemerkte Zahler“ mit „Löschen …“; danach fragt das Einlesen wieder.`,
     ],
-    needed: 'Wenn jemand anderes als der Mieter selbst die Miete überweist, oder wenn am Mietverhältnis keine IBAN steht. Ein versehentlich gemerktes Konto nehmen Sie im Mietkonto im Reiter „Kontoauszug einlesen“ wieder heraus; schon gespeicherte Umsätze und Zuordnungen bleiben dabei.',
+    needed: 'Wenn jemand anderes als der Mieter selbst die Miete überweist, oder wenn am Mietverhältnis keine IBAN steht. Ein versehentlich gemerktes Konto nehmen Sie im Mietkonto im Reiter „Kontoauszug“ wieder heraus; schon gespeicherte Umsätze und Zuordnungen bleiben dabei.',
   },
   bankFormats: {
     topic: 'operation',
@@ -2079,7 +2079,7 @@ export const GLOSSARY = {
     title: 'Rechtsstand',
     short: 'Das Datum, auf dem die Regeln in Mietfuchs stehen, und die Regeln, die im Abrechnungsjahr gelten; beim Abschließen wird er mit der Abrechnung eingefroren.',
     example: 'Eine Abrechnung für 2023 mit Rechtsstand 30.09.2026 nennt die Regel zum Kabelfernsehen, denn 2023 war es bei Anlagen von vor dem 01.12.2021 noch umlagefähig; eine für 2025 nennt sie nicht mehr.',
-    needed: 'Sie müssen nichts tun. Er zeigt, nach welchen Regeln eine Abrechnung erstellt wurde. Werte, die eine Behörde erst später veröffentlicht, etwa den CO₂-Preis des neuen Jahres, können Sie in den Einstellungen mit Quelle selbst eintragen; Mietfuchs braucht sie nur für die Prüfung Ihrer Rechnungen. Bringt ein Update den amtlichen Wert, gilt dieser.',
+    needed: 'Sie müssen nichts tun. Er zeigt, nach welchen Regeln eine Abrechnung erstellt wurde. Werte, die eine Behörde erst später veröffentlicht, etwa den CO₂-Preis des neuen Jahres, können Sie in den Einstellungen im Reiter „Daten & Sicherung“ mit Quelle selbst eintragen; Mietfuchs braucht sie nur für die Prüfung Ihrer Rechnungen. Bringt ein Update den amtlichen Wert, gilt dieser.',
   },
   // #528, Schritt 1: Anmeldung, wenn Mietfuchs von anderen Geräten erreichbar ist
   signIn: {
@@ -2138,7 +2138,7 @@ export const GLOSSARY = {
       `Liegt laut den Buchungen unter „Mehr“ bei „Kaution führen“ noch eine Kaution in Geld bei Ihnen, folgt der Satz „Über Ihre Kaution wird gesondert abgerechnet.“, ebenso bei einer Nachzahlung oder einem ausgeglichenen Ergebnis. Ohne Buchungen zählt der Kautionsstatus am Mietverhältnis, „erhalten“ oder „teilweise erhalten“. Der Satz entfällt, sobald Sie die Rückzahlung buchen oder, ohne Buchungen, den Kautionsstatus „zurückgezahlt“ wählen.`,
       `Bei einem Mieter, der weiter wohnt, bleibt der Satz zur Verrechnung mit der nächsten Mietzahlung.`,
     ],
-    needed: 'Mietfuchs wählt ihn von selbst, wenn das Mietverhältnis im abgerechneten Zeitraum oder vor dem Tag des Briefs endet. Zieht der Mieter nur innerhalb desselben Objekts in eine andere Wohnung um (ein neues Mietverhältnis mit demselben Namen, das am Tag des Briefs läuft), gilt er als nicht ausgezogen. Den Text ändern Sie in der Vorlage des Anschreibens, für alle Objekte, ein Objekt oder einen Mieter; die Platzhalter {BankverbindungMieter} und {Kaution} setzen die beiden Sätze ein. Haben Sie beim Mieter selbst einen eigenen Text zum Guthaben geschrieben, gilt dieser auch nach dem Auszug, solange es für ihn keinen eigenen zum Guthaben nach dem Auszug gibt. Ein eigener Text zum Guthaben in der Vorlage oder am Objekt gilt dagegen nicht für Ausgezogene; das Fenster „Anschreiben“ und die Hinweise der Seite Abrechnung sagen es. Abrechnungen, die vorher abgeschlossen wurden, behalten ihren Satz.',
+    needed: 'Mietfuchs wählt ihn von selbst, wenn das Mietverhältnis im abgerechneten Zeitraum oder vor dem Tag des Briefs endet. Zieht der Mieter nur innerhalb desselben Objekts in eine andere Wohnung um (ein neues Mietverhältnis mit demselben Namen, das am Tag des Briefs läuft), gilt er als nicht ausgezogen. Den Text ändern Sie in der Vorlage des Anschreibens, für alle Objekte, ein Objekt oder einen Mieter; die Platzhalter {BankverbindungMieter} und {Kaution} setzen die beiden Sätze ein. Haben Sie beim Mieter selbst einen eigenen Text zum Guthaben geschrieben, gilt dieser auch nach dem Auszug, solange es für ihn keinen eigenen zum Guthaben nach dem Auszug gibt. Ein eigener Text zum Guthaben in der Vorlage oder am Objekt gilt dagegen nicht für Ausgezogene; das Fenster „Anschreiben bearbeiten“ und die Hinweise der Seite Abrechnung sagen es. Abrechnungen, die vorher abgeschlossen wurden, behalten ihren Satz.',
   },
   // #945: Zahlungsweg Lastschrift und der Baustein des Anschreibens für eine Nachzahlung, die eingezogen wird
   directDebit: {
@@ -2182,7 +2182,7 @@ export const GLOSSARY = {
       'Je Eingang vermerkt die Liste die Monate ohne Bewohner. Eine Einheit, die das ganze Jahr als Gewerbe vermietet ist, hat keine Bewohner und steht nicht in der Liste; der Eingang kann dann „keine Bewohner“ tragen, obwohl dort vermietet ist. Ein Zimmer einer Wohnung steht mit seinem Namen und dem der Wohnung unter deren Eingang.',
     ],
     norm: 'Abfallgebührensatzung Ihrer Gemeinde (nach dem Kommunalabgabengesetz und dem Abfallgesetz Ihres Landes)',
-    needed: 'Wenn Ihre Gemeinde oder der Entsorger die Abfallgebühr nach Personen berechnet und vom Eigentümer eine Meldung verlangt. Stichtag, Form und Frist stehen in der Satzung; wählen Sie den Zähltag danach. Ob eine freie Wohnung mit einer Mindestzahl zählt, regelt ebenfalls die Satzung, Mietfuchs rechnet sie nicht ein. Die Liste öffnen Sie in den Stammdaten unter der Tabelle der Wohnungen mit „Müllmeldung …“; sie lässt sich drucken und als CSV-Datei speichern.',
+    needed: 'Wenn Ihre Gemeinde oder der Entsorger die Abfallgebühr nach Personen berechnet und vom Eigentümer eine Meldung verlangt. Stichtag, Form und Frist stehen in der Satzung; wählen Sie den Zähltag danach. Ob eine freie Wohnung mit einer Mindestzahl zählt, regelt ebenfalls die Satzung, Mietfuchs rechnet sie nicht ein. Die Liste öffnen Sie in den Stammdaten oben rechts im Reiter „Wohnungen“ mit „Müllmeldung …“; sie lässt sich drucken und als CSV-Datei speichern.',
   },
   // Datensicherung: das Backup als ZIP-Datei, im Unterschied zu den automatischen Sicherungen im Verlauf
   backup: {

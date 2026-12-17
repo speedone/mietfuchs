@@ -21,7 +21,6 @@ const asWholeLabel = (all: string, label: string) => new RegExp(`(?:>\\s*|['"\`]
 // Zitate, die keine Beschriftung von Mietfuchs sind, mit Grund.
 const NOT_UI: Record<string, string> = {
   'auf „Mieter heizt selbst“': 'Anfang der Option „Mieter heizt selbst (eigener Vertrag …)“ (tenancyModel.ts), gekürzt zitiert',
-  'mit „kein Anschluss: Warmwasser“': 'Angabe an der Wohnung, aus Häkchen und Zählerart zusammengesetzt (unitForm.ts)',
   'mit „auf Anfrage“': 'Text im Deckblatt der Belegmappe, keine Beschriftung',
   'mit „Updates abrufen“': 'Knopf im Microsoft Store unter „Bibliothek“ (update.ts, Store-Fassung), nicht in Mietfuchs',
 }

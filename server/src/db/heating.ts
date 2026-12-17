@@ -51,8 +51,8 @@ import {
 
 // Die Sätze der Sperren. Jeder sagt, was bis dahin geht.
 const LATER = {
-  rhythm: 'Den Zeitraum der Heizung stellen Sie nach dem Anlegen unter „Zeitraum der Heizung“ ein; eine Vorschau zeigt, was mit Ihren Heizpositionen geschieht.',
-  separateVia: 'Ob die Heizkosten getrennt abgerechnet werden, stellen Sie bei einer eigenen Heizperiode unter „Getrennte Heizkostenabrechnung“ ein; eine Vorschau zeigt, wie die Vorauszahlung aufgeteilt wird.',
+  rhythm: 'Den Zeitraum der Heizung stellen Sie nach dem Anlegen in der Karte „Heizung“ mit „Zeitraum der Heizung ändern“ ein; eine Vorschau zeigt, was mit Ihren Heizpositionen geschieht.',
+  separateVia: 'Ob die Heizkosten getrennt abgerechnet werden, stellen Sie bei einer eigenen Heizperiode in der Karte „Heizung“ mit „Getrennte Heizkostenabrechnung einschalten“ ein; eine Vorschau zeigt, wie die Vorauszahlung aufgeteilt wird.',
 }
 
 // Der Verweis auf den Kesseltausch (Heizung PR 9) in den Sätzen, die einen Wechsel des Energieträgers sperren.
@@ -214,7 +214,7 @@ const emptyHeatingPlant = (id: string, propertyId: string): HeatingPlant => ({
 // #322: Grundkosten nach beheizter Fläche oder umbautem Raum brauchen den Wert an jeder versorgten Wohnung mit Fläche
 // (eine Garage ohne Fläche zählt nicht, Durchsicht S1, dieselbe Regel wie in calc.ts). Die Liste der Wohnungen bleibt, wie
 // eingerichtet (Durchsicht M1); eine später angelegte Wohnung meldet die Abrechnung. Die Meldung nennt Wohnungen und Weg.
-export const BASIS_WAY = 'Eintragen und berichtigen lässt er sich auf der Seite Heizkosten unter „Heizanlage ändern“.'
+export const BASIS_WAY = 'Eintragen und berichtigen lässt er sich in den Stammdaten in der Karte „Heizung“ mit „✎ Bearbeiten“.'
 export const basisMissingText = (basis: 'heatedArea' | 'volume', names: readonly string[]): string =>
   basis === 'volume'
     ? `Für Grundkosten nach dem umbauten Raum (§ 7 Abs. 1 Satz 5 HeizkostenV) tragen Sie bei jeder Wohnung der Heizanlage den umbauten Raum in m³ ein; es fehlt bei: ${andList([...names])}. ${BASIS_WAY}`
@@ -511,10 +511,10 @@ export const CAPTURE_VIA_SETUP =
   'Womit der Verbrauch erfasst wird, ändert sich nur zum Beginn einer Heizperiode, damit frühere Heizperioden nicht rückwirkend anders rechnen. ' +
   'Ändern Sie es in den Stammdaten in der Karte „Heizung“ mit „Erfassung ändern“; Anteile, Teil und Ziel der Heizpositionen bleiben dabei, wie sie sind.'
 export const AREA_BASIS_VIA_SETUP =
-  'Nach welchem Maßstab die Grundkosten der Heizung verteilt werden, legen Sie bei der eigenen Heizkostenabrechnung in „Heizkosten selbst abrechnen“ fest, ab einer Heizperiode (§ 6 Abs. 4 HeizkostenV). Gespeichert wurde nichts.'
+  'Nach welchem Maßstab die Grundkosten der Heizung verteilt werden, legen Sie bei der eigenen Heizkostenabrechnung im Fenster „Eigene Heizkostenabrechnung einrichten“ fest, ab einer Heizperiode (§ 6 Abs. 4 HeizkostenV). Gespeichert wurde nichts.'
 export const HOT_WATER_VIA_SETUP =
   'Wie das Warmwasser bereitet wird, ändert sich bei der eigenen Heizkostenabrechnung nur zum Beginn einer Heizperiode, damit frühere Heizperioden nicht rückwirkend anders rechnen. ' +
-  'Beenden Sie dafür unter „Ändern“ die eigene Heizkostenabrechnung und richten Sie sie mit „Eigene Heizkostenabrechnung einrichten“ ab der Heizperiode neu ein, ab der die Änderung gilt.'
+  'Beenden Sie dafür mit „✎ Bearbeiten“ die eigene Heizkostenabrechnung und richten Sie sie mit „Eigene Heizkostenabrechnung einrichten“ ab der Heizperiode neu ein, ab der die Änderung gilt.'
 
 // Die Zeiträume der eigenen Heizkostenabrechnung, ganz ersetzt wie die Liste der Wohnungen (Durchsicht von #239).
 export async function writeSelfSpans(tx: Executor, plantId: string, spans: readonly SelfSpanRange[]): Promise<void> {
@@ -1047,7 +1047,7 @@ export function heatingSystemRefusal(items: readonly { description: string; peri
   ]
   if (open.length > 0) {
     parts.push(self
-      ? `Klicken Sie zuerst in der Karte „Heizung“${plant ? ` bei der Heizanlage „${plant}“` : ''} auf „Ändern“, wählen Sie bei der Frage, wer die Heizkostenabrechnung erstellt, „Niemand“ und speichern Sie; ` +
+      ? `Klicken Sie zuerst in der Karte „Heizung“${plant ? ` bei der Heizanlage „${plant}“` : ''} auf „✎ Bearbeiten“, wählen Sie bei der Frage, wer die Heizkostenabrechnung erstellt, „Niemand“ und speichern Sie; ` +
         'Mietfuchs verteilt die Positionen noch offener Abrechnungen dann nach Wohnfläche, den Schlüssel ändern Sie danach auf der Seite Kosten.'
       : 'Wählen Sie für diese Positionen zuerst auf der Seite Kosten einen anderen Umlageschlüssel.')
   }

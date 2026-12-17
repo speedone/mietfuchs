@@ -1614,7 +1614,7 @@ Cockpit und Hinweis der Steuer.
   `withLaterFields`. `openLetters` liest alle Buchungen je Aufruf frisch; auf das Objekt eingegrenzt wäre es nicht
   billiger (`listDepositEntries` liest ebenfalls alle und filtert).
 - **Freigabe bei Sparbuch und Bürgschaft** (#899): `depositReleaseForm` (shared/deposit.ts) gilt nur bei `pledged` und
-  `guarantee` und ab dem Mietende; dann druckt das Fenster „Kaution“ auch ohne Buchung ein Schreiben an den Mieter
+  `guarantee` und ab dem Mietende; dann druckt das Fenster „Kaution führen“ auch ohne Buchung ein Schreiben an den Mieter
   (client/src/depositRelease.ts, fester Text wie der Brief zur Kaution, nichts eingefroren, keine neue Spalte). Mit
   `depositHoldCents` gibt es das Sparbuch nur über den Einbehalt hinaus frei bzw. begrenzt die Bürgschaft auf ihn, Titel
   aus `depositReleaseTitle`. `POST /api/tenancies/:id/deposit-release` (409 bei anderer Form oder vor dem Ende) legt den
@@ -1729,7 +1729,7 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
 - **Dokumente am Gerät und an der Arbeit** (PR 5, E27): `POST /api/documents` nimmt `equipmentId` oder `workId`
   (`resolveSubject`: die Arbeit bestimmt Gerät und Wohnung, das Gerät die Wohnung; zusammen mit einem Mietverhältnis
   400), der Bezug in Worten nennt Gerät bzw. Art und Tag der Arbeit. `GET /api/documents` filtert mit `equipment=` und
-  `work=`. Die Oberfläche bietet es an jeder Gerätezeile und Prüfung („Dokument ablegen“).
+  `work=`. Die Oberfläche bietet es an jeder Gerätezeile und Prüfung („Dokument anlegen“).
 - **Kosten je Wohnung** (PR 5, Entwurf 6.5, E11, E19; [costsByUnit.ts](costsByUnit.ts)):
   `GET /api/costs-by-unit?year=&property=` und mit `format=csv` die Datei „Kosten je Wohnung JJJJ.csv“ (Kopfzeile in
   der Kompatibilitätszusage, docs/daten-backup.md). **Keine eigene Regel**: Betrag und Jahr je Position aus
@@ -1831,7 +1831,7 @@ components/TenancyFileDrawer.tsx (Akte).
     den Zeitraum der Seitenleiste); jeder Schritt hat eine neue Kennung, eine Sperre gegen doppelte Einträge gibt es
     nicht. Vorschau, Druck, Versanddatum nachtragen und Wiederöffnen legen nichts an, ein neuer Abschluss eine neue Fassung. Eine
     Kautionsabrechnung hat keinen solchen Schritt und erzeugt nichts; das Schreiben zur Freigabe der Kaution (#899) legt
-    „Als versendet vermerken“ als `schreiben` mit Ziel `#kaution` ab (Fenster „Kaution“). `GET /api/documents/:id/file` sagt ohne PDF in einem
+    „Als versendet markieren“ als `schreiben` mit Ziel `#kaution` ab (Fenster „Kaution führen“). `GET /api/documents/:id/file` sagt ohne PDF in einem
     Satz, dass die Druckansicht ihn zeigt; `POST /api/documents/:id/attach-pdf` (Formular `file`, nur PDF, nur an einen
     Eintrag ohne Datei, sonst 409; mit `?property=` geprüft wie PUT, die Vorschaltung `RECORD_ROUTES` deckt die Adresse ab) legt die gedruckte Fassung dazu. Test: api-erzeugte-unterlagen.test.ts.
   - **Objekte archivieren** (PR 3, Entwurf 15, shared/archive.ts, [db/archive.ts](db/archive.ts)): `PUT
@@ -2056,7 +2056,7 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   Nur der Name ist kein Beleg. Der Vorschlag kommt erst in der Route dazu (`withSuggestions`), Plan und Marke bleiben.
   **Gemerkte Zahler** (`tenancy_payers`): `GET /api/bank/payers`, `DELETE /api/bank/payers/:id` (Verlauf „Gemerkten
   Zahler entfernt“); entfernt fragt das nächste Einlesen wieder, Gespeichertes bleibt. Karte „Gemerkte Zahler“ auf der
-  Reiter „Kontoauszug einlesen“ des Mietkontos.
+  Reiter „Kontoauszug“ des Mietkontos.
 - **Lückenlos** (`bank/coverage.ts`): nur über Auszüge mit Salden, ein enthaltener Auszug zählt nicht; Wortlaut nie
   „Einnahmen vollständig“.
 - **Zuordnen** (`bank/match.ts`, `bank/linkPlan.ts`): Vorschlag nur über die IBAN; `lookupTenancy` liefert Treffer oder
@@ -2150,7 +2150,7 @@ Entwurf: docs/superpowers/specs/2026-11-12-kontoauszug-design.md. Tabellen in se
   also verwaist nichts). Das Zurücknehmen des letzten Imports lässt das Konto stehen.
 - **Wächter an Zielen** (`db/bankGuard.ts`): Eine verknüpfte **Zahlung** ändert weder Betrag noch Datum noch
   Mietverhältnis (#764, `linkedPaymentRefusal`: der Umsatz der Bank ist die Wahrheit; Notiz und Monat bleiben frei, Weg
-  „Lösen …“ im Reiter „Kontoauszug einlesen“ des Mietkontos). Eine verknüpfte Kautionsbuchung lässt sich senken, aber nicht
+  „Lösen …“ im Reiter „Kontoauszug“ des Mietkontos). Eine verknüpfte Kautionsbuchung lässt sich senken, aber nicht
   über den Umsatz heben, die Art wechseln (außer Eingang und Ertrag) oder umhängen; „Ist das die Kaution?“ hängt die
   Zuordnung mit um. Lösen (`DELETE /api/bank/links/:id`) löscht das Ziel nur, wenn es aus dem Umsatz entstand.
 

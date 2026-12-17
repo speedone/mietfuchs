@@ -33,7 +33,7 @@ describe('Arbeit: Formular', () => {
     }
   })
 
-  it('ein neues Formular übernimmt die Zeile, an der „Arbeit eintragen“ gewählt wurde', () => {
+  it('ein neues Formular übernimmt die Zeile, an der „Arbeit anlegen“ gewählt wurde', () => {
     expect(workFormOf(null, '2026-12-05', { place: 'equipment:e1', dutyKey: 'heating.maintenance' })).toMatchObject({
       kind: 'inspection', doneOn: '2026-12-05', place: 'equipment:e1', dutyKey: 'heating.maintenance',
     })
@@ -141,8 +141,8 @@ describe('Arbeit: Sammelerledigung für mehrere Geräte', () => {
   it('„Erledigt eintragen“: ein Gerät ergibt die Arbeit am Gerät, mehrere die Arbeit an der Art; Art nach der Pflicht', () => {
     const one = { equipmentId: 'a1', dutyKey: 'smokeAlarm.inspection', title: 'Inspektion und Wartung der Rauchwarnmelder' }
     const two = { ...one, equipmentId: 'a2' }
-    expect(workPresetForDuties([one], all)).toEqual({ place: 'equipment:a1', dutyKey: 'smokeAlarm.inspection', kind: 'maintenance' })
-    expect(workPresetForDuties([one, two], all)).toEqual({ place: 'kind:smokeAlarm', dutyKey: 'smokeAlarm.inspection', kind: 'maintenance', dutyEquipmentIds: ['a1', 'a2'] })
+    expect(workPresetForDuties([one], all)).toEqual({ place: 'equipment:a1', dutyKey: 'smokeAlarm.inspection', kind: 'maintenance', done: true })
+    expect(workPresetForDuties([one, two], all)).toEqual({ place: 'kind:smokeAlarm', dutyKey: 'smokeAlarm.inspection', kind: 'maintenance', dutyEquipmentIds: ['a1', 'a2'], done: true })
     expect(workPresetForDuties([{ equipmentId: 'e1', dutyKey: 'heating.measurement', title: 'Abgasmessung' }], all).kind).toBe('inspection')
     // Aus dem Cockpit kommt der Sprung, bevor die Seite die Ausstattung geladen hat: die Art aus der Zeile selbst.
     const early = [{ ...one, kindLabel: 'Rauchwarnmelder' }, { ...two, kindLabel: 'Rauchwarnmelder' }]
@@ -176,8 +176,8 @@ describe('Arbeit: Kosten verknüpfen', () => {
   })
 
   it('ohne Tag der Arbeit kein Satz über „das Jahr der Arbeit“', () => {
-    expect(workCostEmptyText('')).toBe('Noch keine Kostenposition in diesem Objekt. Erfassen Sie die Rechnung mit „Rechnung erfassen“.')
-    expect(workCostEmptyText('2026-06-18')).toBe('Keine Kostenposition in diesem Objekt aus 2025 bis 2027. Erfassen Sie die Rechnung mit „Rechnung erfassen“.')
+    expect(workCostEmptyText('')).toBe('Noch keine Kostenposition in diesem Objekt. Erfassen Sie die Rechnung mit „Kostenposition anlegen“.')
+    expect(workCostEmptyText('2026-06-18')).toBe('Keine Kostenposition in diesem Objekt aus 2025 bis 2027. Erfassen Sie die Rechnung mit „Kostenposition anlegen“.')
   })
 })
 

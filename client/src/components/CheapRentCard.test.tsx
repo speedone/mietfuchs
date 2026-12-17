@@ -80,3 +80,16 @@ test('direkt an Dritte gezahlte Kosten: im selben Fenster der Karte, gespeichert
   expect(sent.at(-1)).toEqual({ url: '/api/tenancies/t?property=p', method: 'PUT', body: { directCharges: [{ from: '2025-01', monthlyCents: 15000 }] } })
   await waitFor(() => expect(onSaved).toHaveBeenCalled())
 })
+
+// Gelöscht wird im Fenster „… bearbeiten“, nicht in der Zeile (Rückmeldung zu #991)
+test('ortsübliche Miete löschen im Fenster „Ortsübliche Miete bearbeiten“: Rückfrage, die Staffel ohne den Eintrag, Fenster zu', async () => {
+  card()
+  await screen.findByText(/Mietspiegel 2023, Stand 01\.04\.2022/)
+  expect(screen.queryByRole('button', { name: /^Löschen …/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /^✎ Bearbeiten: ortsübliche Miete/ }))
+  const drawer = screen.getByRole('dialog', { name: 'Ortsübliche Miete bearbeiten' })
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Löschen …' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog', { name: 'Ortsübliche Miete löschen?' })).getByRole('button', { name: 'Löschen' }))
+  await waitFor(() => expect(sent.at(-1)).toMatchObject({ method: 'PUT', body: { localRents: null } }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ortsübliche Miete bearbeiten' })).toBeNull())
+})

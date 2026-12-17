@@ -43,7 +43,8 @@ export default function VatConvertDrawer({ tenancy, context, propertyId, onClose
   return (
     <Drawer open title="Beträge auf netto umstellen" subtitle={tenancy.tenantName} width={640} onClose={onClose} onSubmit={() => void save()}
       value={tenancy.id} busy={saving.busy} errors={errors}
-      actions={preview === null ? undefined : <button className="btn" onClick={() => void save()}>Speichern</button>}>
+      cancelLabel={preview === null ? 'Schließen' : 'Abbrechen'}
+      actions={preview === null ? undefined : <button className="btn" onClick={() => void save()}>Auf netto umstellen</button>}>
       {found !== null && 'refused' in found ? (
         <>
           <p>Umstellen lässt sich hier nichts: In keinem Monat dieser Stufe berechnet Mietfuchs Umsatzsteuer.</p>

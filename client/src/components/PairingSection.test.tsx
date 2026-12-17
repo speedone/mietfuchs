@@ -65,11 +65,13 @@ test('Liste markiert das eigene Gerät; „Entfernen“ fragt nach und ruft DELE
   const { calls } = setup()
   const row = await screen.findByText('Büro-PC')
   expect(document.body.textContent).toContain('dieses Gerät')
-  fireEvent.click(within(row.closest('li') as HTMLElement).getByRole('button', { name: 'Entfernen …' }))
+  fireEvent.click(within(row.closest('li') as HTMLElement).getByRole('button', { name: /^Löschen …/ }))
   const question = await screen.findByRole('alertdialog')
   expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
-  fireEvent.click(within(question).getByRole('button', { name: 'Entfernen' }))
+  fireEvent.click(within(question).getByRole('button', { name: 'Löschen' }))
   await waitFor(() => expect(calls).toContainEqual({ url: '/api/auth/devices/a1', method: 'DELETE' }))
+  // Neunte Durchsicht (#991): Die Mitteilung sagt das Verb des Knopfs
+  expect(await screen.findByText('Das Programmfenster ist gelöscht.')).toBeTruthy()
 })
 
 test('Code läuft ab: verschwindet, Satz, „Neuen Code anzeigen“, Liste wird neu geladen', async () => {
@@ -88,7 +90,7 @@ test('Code läuft ab: verschwindet, Satz, „Neuen Code anzeigen“, Liste wird 
 test('das eigene Gerät entfernen: eigener Rückfragetext', async () => {
   setup()
   const row = await screen.findByText('Laptop')
-  fireEvent.click(within(row.closest('li') as HTMLElement).getByRole('button', { name: 'Entfernen …' }))
+  fireEvent.click(within(row.closest('li') as HTMLElement).getByRole('button', { name: /^Löschen …/ }))
   expect((await screen.findByRole('alertdialog')).textContent).toContain('Sie arbeiten gerade in diesem Programmfenster.')
 })
 
@@ -107,8 +109,8 @@ test('409 beim Code: der Satz des Servers steht da', async () => {
 test('Entfernen scheitert: Meldung des Servers', async () => {
   setup(base, devices, { 'DELETE /api/auth/devices/a1': { status: 404, error: 'Dieses Programmfenster ist nicht (mehr) gekoppelt.' } })
   const row = await screen.findByText('Büro-PC')
-  fireEvent.click(within(row.closest('li') as HTMLElement).getByRole('button', { name: 'Entfernen …' }))
-  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Entfernen' }))
+  fireEvent.click(within(row.closest('li') as HTMLElement).getByRole('button', { name: /^Löschen …/ }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Löschen' }))
   expect(await screen.findByText('Dieses Programmfenster ist nicht (mehr) gekoppelt.')).toBeTruthy()
 })
 

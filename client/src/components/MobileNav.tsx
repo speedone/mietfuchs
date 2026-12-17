@@ -8,7 +8,8 @@ import NavIcon from './NavIcon'
 // - ein angehefteter Kopf mit ☰, dem Seitentitel, darunter „Objekt · Zeitraum“, und ⇅,
 // - ein Menüblatt als `<dialog>` mit `showModal()`, das von links kommt und genau das zeigt, was am
 //   Rechner die Seitenleiste zeigt (App.tsx reicht denselben Inhalt herein, keine zweite Liste),
-// - eine untere Leiste mit Cockpit, Eingang, Zähler, Stammdaten und „Mehr“ (BOTTOM_TABS in nav.ts).
+// - eine untere Leiste mit Cockpit, Eingang, Kosten, Mietkonto und „Alle Seiten“ (BOTTOM_TABS in nav.ts; #991: die
+//   täglichen Seiten, „Alle Seiten“ statt „Mehr“, denn die Abrechnung hat einen Knopf „Mehr“).
 //
 // ⇅ öffnet dasselbe Blatt, mit dem Fokus auf der Auswahl von Objekt bzw. Zeitraum: ein Ort für die
 // Wahl, wie am Rechner (M13), und nicht ein zweites, kleines Blatt mit eigenen Regeln.
@@ -132,7 +133,7 @@ export default function MobileNav({ tab, context, onNavigate, sheet }: {
         <button type="button" className={`${BTN} ${elsewhere ? ACTIVE : IDLE}`} aria-haspopup="dialog" aria-expanded={opened !== null} aria-controls={sheetId}
           onClick={(e) => open(e.currentTarget, 'menu')}>
           <span className={`${ICON} ${elsewhere ? 'bg-accent-soft' : ''}`} aria-hidden="true">⋯</span>
-          <span className="max-w-full truncate">Mehr</span>
+          <span className="max-w-full truncate">Alle Seiten</span>
         </button>
       </nav>
     </>

@@ -149,7 +149,7 @@ function MonthRow({ month: m, onSave, onPrint }: { month: MonthlyInfoMonth; onSa
       <td><input aria-label={`Mitgeteilt am ${label}`} type="date" value={f.sentOn} disabled={draft.saving} onChange={(e) => set('sentOn', e.target.value)} /></td>
       <td className="row">
         <DraftActions draft={draft} onSave={onSave} what={label} />
-        {m.due && m.users.length > 0 && <button className="btn secondary" type="button" onClick={onPrint}>Drucken</button>}
+        {m.due && m.users.length > 0 && <button className="btn small secondary" type="button" onClick={onPrint}>Drucken</button>}
       </td>
     </tr>
   )
