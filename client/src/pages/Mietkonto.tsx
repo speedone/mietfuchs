@@ -24,6 +24,7 @@ import Field from '../components/Field'
 import { useFormError } from '../components/ErrorSummary'
 import PageHeader from '../components/PageHeader'
 import { useToast, useConfirm } from '../components/feedback'
+import UndoRun, { type UndoableRun } from '../components/UndoRun'
 import Table from '../components/Table'
 import { useFocusTarget, useScrollToFocus, useSectionJump, type FocusProps, type JumpTarget } from '../focus'
 import EmptyState from '../components/EmptyState'
@@ -85,6 +86,9 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   // „Monate als bezahlt erfassen“ (#608): Wahl im Seitenfenster, Vorschau des Servers mit Folgenummer je Anfrage.
   const [markPaid, setMarkPaid] = useState<MarkPaidValue | null>(null)
   const [markPaidPlan, setMarkPaidPlan] = useState<MarkPaidPlan | null>(null)
+  // Der zuletzt angelegte Lauf mit „Rückgängig …“ (#1004); gilt nur im Jahr, in dem er angelegt wurde
+  const [undoRun, setUndoRun] = useState<UndoableRun | null>(null)
+  useEffect(() => setUndoRun(null), [year])
   // Die Zahl der Monate vor der ersten erfassten Zahlung aus der letzten Vorschau (#888): Das Häkchen bleibt stehen,
   // solange die nächste lädt.
   const [paidLaterSeen, setPaidLaterSeen] = useState(0)
@@ -303,11 +307,13 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       return
     }
     let count = 0
+    let groupId: number | null = null
     try {
-      const done = await api<{ count: number }>(withProperty(`/api/rentledger/${year}/mark-paid`, propertyId), {
+      const done = await api<{ count: number, groupId?: number | null }>(withProperty(`/api/rentledger/${year}/mark-paid`, propertyId), {
         method: 'POST', body: JSON.stringify({ ...built.body, token: markPaidPlan.token }),
       })
       count = done.count
+      groupId = done.groupId ?? null
     } catch (e) {
       // 409: Der Stand hat sich seit der Vorschau geändert; die neue Vorschau steht dann da, angelegt ist nichts.
       if (e instanceof ApiError && e.status === 409 && e.data.plan) {
@@ -321,7 +327,9 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     }
     closeMarkPaid()
     await load()
-    toast(createdText(count))
+    // #1004: mit „Rückgängig …“ stehen bleiben, statt als Mitteilung zu verschwinden; ohne Gruppe (ältere Antwort) wie bisher
+    if (groupId !== null) setUndoRun({ groupId, text: createdText(count) })
+    else toast(createdText(count))
   }
 
   const tenancyName = (id: string) => {
@@ -369,6 +377,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         } />
       {error && <NoticeBox level="error" action={error} />}
       {/* #762: welcher Stand? Das Mietkonto führt das Ergebnis der abgeschlossenen Abrechnung, wie es abgeschlossen wurde */}
+      {undoRun && <div className="mb-6"><UndoRun run={undoRun} onClose={() => setUndoRun(null)} onUndone={async () => { setUndoRun(null); await load() }} /></div>}
       <div className="no-print mb-6"><ClosedStandNotesOfYear page="mietkonto" year={year} onNavigate={onNavigate ? () => onNavigate('abrechnung') : undefined} /></div>
 
       {/* Das Abrechnungsjahr wählt die Seitenleiste (#346 Schritt 8). Weicht der Zeitraum vom Kalenderjahr ab, ist

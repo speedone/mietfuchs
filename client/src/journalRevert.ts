@@ -242,3 +242,14 @@ export function revertedMessage(preview: RevertPreview): string {
     ? `Rückgängig gemacht: „${preview.entries[0]?.title ?? preview.entry.title}“.`
     : `${n} Einträge zurückgenommen. Der Rücksprung steht oben im Verlauf und lässt sich dort wieder rückgängig machen.`
 }
+
+// „Rückgängig …“ an der Seite, die einen Lauf angelegt hat (#1004, „Monate als bezahlt erfassen“): nur, wenn die Vorschau
+// genau diesen einen Eintrag zurücknähme. Kam seitdem etwas dazu, nähme `including` es mit; dann der Weg über den Verlauf,
+// wo die Rückfrage alles nennt. Ergibt den Satz, warum nicht, oder `null`.
+export const UNDO_LATER_TEXT = 'Seitdem hat sich mehr geändert. Zurücknehmen lässt sich der Lauf jetzt im Verlauf (Einstellungen, Reiter „Verlauf“), wo die Rückfrage jede spätere Änderung nennt.'
+export function undoRunRefusal(preview: RevertPreview | SnapshotPreview, groupId: number): string | null {
+  if (preview.kind !== 'journal') return UNDO_LATER_TEXT
+  if (preview.refusals.length > 0) return preview.refusals.join(' ')
+  if (preview.entry.id !== groupId || preview.entries.length !== 1 || preview.entries[0]?.id !== groupId) return UNDO_LATER_TEXT
+  return null
+}

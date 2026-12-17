@@ -221,3 +221,54 @@ test('Monate als bezahlt erfassen: Wahl für Monate vor der ersten erfassten Zah
   await waitFor(() => expect(sent.some((s) => s.url.endsWith('/mark-paid'))).toBe(true))
   expect(sent.find((s) => s.url.endsWith('/mark-paid'))?.body).toEqual({ tenancyIds: ['t1', 't2'], through: `${YEAR}-06`, includePaidLater: true, token: 'mit-frueher' })
 })
+
+// #1004: Ein Fehlgriff erzeugte bis zu Mieter × Monate Zahlungen, die einzeln zu löschen waren
+const revertPreview = (entries: { id: number, title: string }[]) => ({
+  kind: 'journal', mode: 'including', entry: { id: 9, firstId: 9, at: `${YEAR + 1}-01-15T10:00:00Z`, title: '2 Mietzahlungen als bezahlt erfasst' }, startId: 9,
+  entries: entries.map((e) => ({ ...e, at: `${YEAR + 1}-01-15T10:00:00Z`, rows: 2, reverted: false })), changes: 2, refusals: [],
+  files: { restore: 0, trash: 0 }, notes: [], frozen: [], token: 'rueck-9',
+})
+const createAndUndo = async (): Promise<HTMLElement> => {
+  createReply = () => json({ ok: true, count: 2, groupId: 9, payments: [] })
+  shell()
+  const open = await openButton()
+  await waitFor(() => expect(open.disabled).toBe(false))
+  fireEvent.click(open)
+  const d = await drawer()
+  await within(d).findByRole('table')
+  fireEvent.click(within(d).getByRole('button', { name: /^Anlegen$/ }))
+  const line = (await screen.findByText('2 Zahlungen angelegt.')).closest('[role="status"]') as HTMLElement
+  fireEvent.click(within(line).getByRole('button', { name: 'Rückgängig …' }))
+  return line
+}
+
+test('Monate als bezahlt erfassen: „Rückgängig …“ nimmt genau diesen Lauf zurück, mit Rückfrage', async () => {
+  let reverted = false
+  const inner = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url === '/api/journal/9/revert/preview') { sent.push({ url, method: 'POST', body: JSON.parse(String(init?.body)) }); return json(revertPreview([{ id: 9, title: '2 Mietzahlungen als bezahlt erfasst' }])) }
+    if (url === '/api/journal/9/revert') { sent.push({ url, method: 'POST', body: JSON.parse(String(init?.body)) }); reverted = true; return json({ ok: true }) }
+    return inner(url, init)
+  })
+  await createAndUndo()
+  expect(sent.find((s) => s.url === '/api/journal/9/revert/preview')?.body).toEqual({ mode: 'including' })
+  const ask = await screen.findByRole('alertdialog', { name: '„2 Mietzahlungen als bezahlt erfasst“ rückgängig machen?' })
+  const loads = sent.length
+  fireEvent.click(within(ask).getByRole('button', { name: 'Rückgängig machen' }))
+  await waitFor(() => expect(reverted).toBe(true))
+  expect(sent.slice(loads).find((s) => s.url === '/api/journal/9/revert')?.body).toEqual({ mode: 'including', token: 'rueck-9' })
+  expect(await screen.findByText('Rückgängig gemacht: „2 Mietzahlungen als bezahlt erfasst“.')).toBeTruthy()
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Rückgängig …' })).toBeNull())
+})
+
+test('Monate als bezahlt erfassen: Rückgängig nach weiteren Änderungen nur über den Verlauf', async () => {
+  const inner = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url === '/api/journal/9/revert/preview') return json(revertPreview([{ id: 10, title: 'Zahlung angelegt' }, { id: 9, title: '2 Mietzahlungen als bezahlt erfasst' }]))
+    if (url === '/api/journal/9/revert') return expect.fail('nichts zurücknehmen')
+    return inner(url, init)
+  })
+  const line = await createAndUndo()
+  expect((await within(line).findByText(/Seitdem hat sich mehr geändert/)).textContent).toContain('Reiter „Verlauf“')
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+})

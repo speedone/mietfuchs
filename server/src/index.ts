@@ -4373,11 +4373,11 @@ app.post('/api/rentledger/:year/mark-paid', async (req, res) => {
   const result = await writeData(async (db) => {
     const { plan } = await markPaidPlanOf(db, req, year)
     if (plan.token !== token) return { stale: plan }
-    const ids = await insertPayments(db, markPaidWrites(plan.payments), newId, markPaidTitle(plan.payments.length))
-    return { created: plan.payments.map((p, i) => ({ ...p, id: ids[i] ?? '' })) }
+    const { ids, groupId } = await insertPayments(db, markPaidWrites(plan.payments), newId, markPaidTitle(plan.payments.length))
+    return { created: plan.payments.map((p, i) => ({ ...p, id: ids[i] ?? '' })), groupId }
   })
   if ('stale' in result) return res.status(409).json({ error: 'Der Stand hat sich geändert. Bitte prüfen Sie die Vorschau noch einmal.', plan: result.stale })
-  res.json({ ok: true, count: result.created.length, payments: result.created })
+  res.json({ ok: true, count: result.created.length, groupId: result.groupId, payments: result.created })
 })
 
 // Abrechnung und Steuer je Bestand gemerkt (#651, stockMemo.ts): dieselbe Frage an denselben, eingefrorenen Bestand
