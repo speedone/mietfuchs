@@ -55,7 +55,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    womit geheizt wird, wer den Vertrag hat und wer abrechnet: ein Messdienst, du selbst oder
    niemand, weil jede Wohnung ihre eigene Heizung hat. Daraus richtet Mietfuchs die Seite
    **Heizkosten** ein. **Mieterhöhung** am Mietverhältnis (Knopf unter der Kaltmiete oder Menü „Mehr“ in der Zeile, dort auch
-   Mieterwechsel und Kaution; ✎ bearbeitet, im Fenster steht auch „Löschen …“): Gibst du unter „Weitere Angaben“ die Art der Miete an (nach
+   Mieterwechsel und Kaution; „✎ Bearbeiten“ öffnet das Fenster, in dem auch „Löschen …“ steht): Gibst du unter „Weitere Angaben“ die Art der Miete an (nach
    Vertrag, Staffelmiete, Indexmiete), rechnet Mietfuchs, ab wann und um wie viel die Kaltmiete
    steigen darf (Vergleichsmiete mit Kappungsgrenze nach § 558 BGB oder Indexanpassung nach § 557b
    BGB), erstellt das Schreiben zum Drucken und trägt die neue Miete nach Zustimmung bzw. Versand
@@ -148,6 +148,9 @@ Kurzfassung steht im [README](../README.md#funktionen).
    (Spalten Zählernummer, Zähler, Wohnung, Datum, Stand; eine Vorlage gibt es im Fenster): Eine Vorschau
    zeigt je Zeile, was geschieht, schon erfasste Stände werden übersprungen, Zeilen in einem
    abgeschlossenen Zeitraum abgelehnt, und im Verlauf nimmst du das Einlesen in einem Schritt zurück.
+   Zum Jahresende trägst du die Stände aller Zähler eines Objekts mit „Stände zu einem Stichtag erfassen“ in einem
+   Fenster ein: ein Datum für alle, leere Felder bleiben ohne Stand, gespeichert wird alles oder nichts, und
+   „Rückgängig …“ nimmt genau diesen Lauf zurück.
    Mit einer eingerichteten KI liest „Aus PDF oder Bild lesen (KI)“ im selben Fenster auch eine
    Ableseliste als PDF oder Foto: Die KI schreibt je Zeile Zählernummer, Datum und Stand ab, eine
    Zeile, deren Stand oder Nummer nicht genau so in der gelesenen Zeile (bei einem PDF mit Text auch
@@ -267,10 +270,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    einzeln zu fordern. In beiden Fällen fordert Mietfuchs den Betrag nie doppelt.
    Gehen die Mieten pünktlich und in voller Höhe ein, erfasst „Monate als bezahlt erfassen …“ alle offenen, schon fälligen Monate bis
    zu einem gewählten Monat in einem Schritt, auch rückwirkend: je Monat eine Zahlung über den offenen Rest, für diesen
-   Monat und am Fälligkeitstag, nach einer Vorschau. Monate vor der ersten erfassten Zahlung eines Mieters, die spätere
+   Monat und am Fälligkeitstag, nach einer Vorschau. Danach steht „Rückgängig …“ für genau diesen Lauf. Monate vor der ersten erfassten Zahlung eines Mieters, die spätere
    Überweisungen getilgt haben, lässt es aus; wurde die Miete damals bar oder über ein anderes Konto bezahlt und nur
    nicht erfasst, nimmt das Häkchen „Auch Monate vor der ersten erfassten Zahlung anlegen“ sie mit. Ein Klick auf einen offenen Monat belegt die einzelne Zahlung
-   ebenso vor. „Auszug oder Zahlungserinnerung drucken …“ an der Karte eines Mieters druckt einen Brief nur an ihn,
+   ebenso vor; ein Klick auf einen bezahlten Monat hebt seine Zahlungen in „Zahlungseingänge“ hervor. „Auszug oder Zahlungserinnerung drucken …“ an der Karte eines Mieters druckt einen Brief nur an ihn,
    mit Absender, Logo und Briefpapier wie die Abrechnung: den **Auszug** des Jahres (je Monat Soll, angerechnete
    Zahlungen mit Datum und offener Betrag, darunter Nachzahlungen und Guthaben aus Abrechnungen) oder eine
    **Zahlungserinnerung** mit den offenen Monaten, ihrer Fälligkeit, der Summe, deiner Bankverbindung, einem Tag, bis
@@ -280,10 +283,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    „aus der Kaution“. Gespeichert wird nichts. Die Erinnerung bittet sachlich um Zahlung, mit einem freien Absatz von dir; sie nennt
    keine Folgen (Verzug, Zinsen, Kündigung), denn ob ein Mieter in Verzug ist, prüft Mietfuchs nicht. Mahnstufen und
    einen Versand gibt es nicht.
-   Eine erfasste Zahlung berichtigen Sie mit ✎: Datum, Betrag, Notiz, Art und Monat laut Verwendungszweck lassen sich ändern, das Mietverhältnis nicht
+   Eine erfasste Zahlung berichtigst du mit „✎ Bearbeiten“: Datum, Betrag, Notiz, Art und Monat laut Verwendungszweck lassen sich ändern, das Mietverhältnis nicht
    (falsch zugeordnet heißt löschen und neu anlegen). Ist die Zahlung einem Kontoumsatz zugeordnet, gelten Datum und
-   Betrag der Bank; sie ändern sich erst, wenn Sie im Reiter „Kontoauszug“ die Zuordnung mit „Lösen …“ aufheben. Eine
-   Zahlung aus der Verrechnung der Kaution ändern Sie dort, wo sie entstand.
+   Betrag der Bank; sie ändern sich erst, wenn du im Reiter „Kontoauszug“ die Zuordnung mit „Lösen …“ aufhebst. Eine
+   Zahlung aus der Verrechnung der Kaution änderst du dort, wo sie entstand.
    Beginnt oder endet ein Mietverhältnis im Lauf eines Monats, setzen Mietkonto und Abrechnung
    Miete und Vorauszahlung dieses Monats nach Kalendertagen an (Einzug am 15.03. bei 150 €
    Vorauszahlung: 17 von 31 Tagen, 82,26 €); das ist eine Auslegung, ein Hinweis nennt den Betrag,
@@ -376,7 +379,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Aufzugs, je mit Rechtsgrundlage; eine Empfehlung steht als solche da. Dazu kommen eigene Termine, auf Wunsch
    wiederkehrend, als Liste oder als „Jahresplan“ zum Drucken. Was ansteht, steht auch unter „Demnächst fällig“ im
    Cockpit; „Kalenderdatei herunterladen“ gibt die Termine der nächsten zwei Jahre an dein Kalenderprogramm, und in den
-   Einstellungen schaltest du ein Abo ein (was darin steht und wer es abrufen kann, steht in der
+   Einstellungen (Reiter „Zugang & Geräte“) schaltest du ein Abo ein (was darin steht und wer es abrufen kann, steht in der
    [Datenschutzerklärung](datenschutz.md)). Im Reiter „Erledigt & Schäden“ hältst du Arbeiten mit Tag, Ausführendem und
    Dokumenten fest, die Rechnung als verknüpfte Kostenposition („Kostenposition anlegen“), dazu Schäden mit Ursache,
    Versicherung und Stand. Die Karte „Kosten je Wohnung“ im Reiter „Vergleich zum Vorjahr“ der Seite Kosten zeigt, was je Wohnung im Jahr

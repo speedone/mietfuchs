@@ -62,7 +62,7 @@ Zwei Wege stehen zur Wahl:
 
 1. **Ollama installieren** von [ollama.com/download](https://ollama.com/download) (Windows,
    macOS, Linux). Danach läuft Ollama im Hintergrund.
-2. **In Mietfuchs einrichten:** *Einstellungen*, Karte „KI-Belegauswertung“. Voreingestellt ist
+2. **In Mietfuchs einrichten:** *Einstellungen*, Reiter „KI-Belegauswertung“. Voreingestellt ist
    „Ollama auf diesem Rechner“. Mietfuchs findet Ollama unter `http://localhost:11434` selbst
    und listet die installierten Modelle auf, jeweils mit Größe und ob sie Bilder verstehen.
    Antwortet Ollama unter einer anderen üblichen Adresse, schlägt Mietfuchs sie zur Übernahme
@@ -72,7 +72,7 @@ Zwei Wege stehen zur Wahl:
    und Abbrechen; ein abgebrochener Download geht später dort weiter, wo er aufgehört hat.
    Lieber im Terminal? Dann `ollama pull qwen3.5:4b` (voreingestellt, 3,4 GB). Den passenden
    Befehl zeigt Mietfuchs auch an.
-4. **Ausprobieren:** im Eingang der Seite *Belege* einen Beleg in die Fläche ziehen, oder dort bei
+4. **Ausprobieren:** auf der Seite *Eingang* einen Beleg in die Fläche ziehen, oder dort bei
    einem Beleg unter „Ohne Position“ „Per KI auswerten“ wählen. Ziehst du den Beleg auf die Seite
    *Kosten*, bringt Mietfuchs ihn in den Eingang.
 

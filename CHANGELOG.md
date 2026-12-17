@@ -28,7 +28,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Wege zwischen den Seiten ([#1004](https://github.com/speedone/mietfuchs/issues/1004)): Nach einem Sprung aus einer
   Seite (etwa „Hier beheben →“) steht der Fokus auf der Überschrift der Zielseite, nicht mehr am Anfang des Dokuments.
   Eine Kostenart, die nur im Vorjahr steht, führt im Vergleich zum Vorjahr und in der Zeile „Plausibilität zum Vorjahr“
-  des Cockpits mit „Aus {Vorjahr} übernehmen“ in die Liste zum Übernehmen, der Fokus auf ihrem Betrag. In den
+  des Cockpits mit „Aus {Vorjahr} übernehmen …“ in die Liste zum Übernehmen, der Fokus auf ihrem Betrag. In den
   Unterlagen steht „+ Dokument anlegen“ auch ohne gewählten Ordner; das Fenster fragt dann „Ablage in“. Unter
   „Zugang & Geräte“ sagt die Karte „Weitere Geräte“, wie ein Handy oder zweiter Rechner Mietfuchs erreicht.
 - Abrechnung: „Mehr“ geht direkt unter dem Seitenkopf auf, je Zeile eine Überschrift, eine Zeile Erklärung und
@@ -96,7 +96,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   dorthin. „Archivieren …“ steht unter „Mehr“, „Belegung aller Objekte“ ist
   eine Wahl im Fenster „Belegung“, und die Erklärung zur Heizung steht hinter ⓘ
   ([#991](https://github.com/speedone/mietfuchs/issues/991)).
-- Das Mietkonto steht in drei Reitern: Zahlungen, Kontoauszug einlesen (vorher die Seite „Kontoauszug“) und Kautionen
+- Das Mietkonto steht in drei Reitern: Zahlungen, Kontoauszug (vorher die Seite „Kontoauszug“) und Kautionen
   (vorher das Fenster „Kautionen ansehen“ der Stammdaten, mit der Wahl „Alle Objekte“ ab zwei Objekten). Die Seite
   Kosten hat die Reiter Positionen und Vergleich zum Vorjahr (vorher die Seite „Kostenvergleich“). Die Knöpfe zum
   Anlegen stehen im Kopf der Seite beim Reiter, zu dem sie gehören ([#991](https://github.com/speedone/mietfuchs/issues/991)).
