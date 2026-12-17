@@ -212,7 +212,7 @@ gearbeitet haben.
 Also die ZIP-Datei, die beim Klick auf „Backup herunterladen (ZIP)“ entsteht.
 
 1. Installieren und starten Sie die neue Version.
-2. Gehen Sie auf **Einstellungen** und wählen Sie **Backup wiederherstellen**.
+2. Gehen Sie auf **Einstellungen** und wählen Sie im Reiter **Daten & Sicherung** **Backup einspielen …**.
 3. Wählen Sie Ihre ZIP-Datei aus.
 
 **Das gilt auch für alte Archive**, die noch keine Datenbank enthalten, weil es sie damals nicht

@@ -74,6 +74,8 @@ const RETIRED = [
   'Ändern', 'Heizanlage ändern', 'Heizung ändern', 'Entfernen …',
   // dreizehnte Durchsicht: Namen ohne Knopf oder Abschnitt dahinter; die Knöpfe heißen „… ändern“ bzw. „… einschalten“
   'Zeitraum der Heizung', 'Getrennte Heizkostenabrechnung',
+  // sechzehnte Durchsicht: ein Backup wird überall „eingespielt“
+  'Backup wiederherstellen …', '⬆ Backup wiederherstellen …',
 ]
 test('Meldungen und Anleitungen zitieren keine abgelöste Beschriftung (#346 Schritt 7)', () => {
   const found: string[] = []
