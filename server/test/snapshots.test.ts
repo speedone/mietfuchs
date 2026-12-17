@@ -101,15 +101,19 @@ test('Sicherungspunkte: Versionen je Schritt aus den veröffentlichten Versionen
   assert.equal(versionBringing(12), '0.10.0')
   assert.equal(versionBringing(62), '0.12.0')
   assert.equal(versionBringing(63), '0.13.0')
-  // Ein Schritt nach der jüngsten veröffentlichten Version gehört noch zu keiner.
+  // Ein Schritt nach der jüngsten veröffentlichten Version gehört noch zu keiner. Den letzten Schritt brachte die erste
+  // Version mit dieser Zahl; eine Nebenversion ohne neuen Schritt (0.25.0) bringt keinen.
   const last = RELEASE_STEPS.at(-1) ?? assert.fail('RELEASE_STEPS leer')
-  assert.equal(versionBringing(last.steps - 1), last.version)
+  const bringer = RELEASE_STEPS.find((r) => r.steps === last.steps) ?? assert.fail('kein Eintrag mit dieser Zahl')
+  assert.equal(versionBringing(last.steps - 1), bringer.version)
   assert.equal(versionBringing(last.steps), null)
   assert.equal(releaseStepsOf('0.11.3'), 56)
   assert.equal(releaseStepsOf('0.12.0'), 63)
   assert.equal(releaseStepsOf('0.7.1'), 0)
-  // Die Liste steigt, und keine Version nennt mehr Schritte, als es gibt.
-  for (let i = 1; i < RELEASE_STEPS.length; i++) assert.ok(RELEASE_STEPS[i].steps > RELEASE_STEPS[i - 1].steps, RELEASE_STEPS[i].version)
+  // Die Liste fällt nie (eine Nebenversion ohne neuen Schritt nennt dieselbe Zahl), und keine Version nennt mehr Schritte,
+  // als es gibt.
+  for (let i = 1; i < RELEASE_STEPS.length; i++) assert.ok(RELEASE_STEPS[i].steps >= RELEASE_STEPS[i - 1].steps, RELEASE_STEPS[i].version)
+  assert.equal(releaseStepsOf('0.25.0'), 145)
   assert.ok(RELEASE_STEPS.every((r) => r.steps <= count))
 })
 

@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+## [0.25.0] – 2026-12-17
+
 ### Hinzugefügt
 
 - Zähler: „Stände zu einem Stichtag erfassen“ trägt die Stände aller Zähler eines Objekts mit einem Datum in einem
@@ -5430,7 +5432,8 @@ Verteilung nach Wohnfläche, Personenzahl, Wohneinheiten, Verbrauch oder Direktz
 druckfertige Abrechnung je Mieter, Mietkonto, Steuerübersicht für die Anlage V, optionale
 KI-Belegauswertung gegen eine lokale Ollama-Instanz, Backup und Wiederherstellung.
 
-[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.24.1...HEAD
+[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/speedone/mietfuchs/compare/v0.24.1...v0.25.0
 [0.24.1]: https://github.com/speedone/mietfuchs/compare/v0.24.0...v0.24.1
 [0.24.0]: https://github.com/speedone/mietfuchs/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/speedone/mietfuchs/compare/v0.22.0...v0.23.0
