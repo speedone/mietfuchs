@@ -90,7 +90,7 @@ gekoppeltem Fenster merkt sich der Server in `zugang.json` den Namen des Rechner
 wurde und wann es sich zuletzt gemeldet hat (höchstens stündlich gespeichert), dazu einen Hash des
 Geräteschlüssels, nie den Schlüssel selbst. Unter *Einstellungen → Anmeldung* sehen und entfernen Sie
 gekoppelte Fenster; Zurücksetzen und Ausschalten der Anmeldung entfernen alle. Wie `zugang.json` geht
-`tls/` nicht in Backups, Vorversionen und den Umzug ein: Nach dem Wiederherstellen auf einem anderen
+`tls/` nicht in Backups, Vorversionen und den Umzug ein: Nach dem Einspielen auf einem anderen
 Rechner entsteht ein neues Zertifikat, und gekoppelte Fenster koppeln Sie neu. Im Browser bleibt die
 Verbindung über `http://`; die Adresse mit `https://` zeigt dort nur eine Warnung, weil kein Browser
 dieses Zertifikat kennt.

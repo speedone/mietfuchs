@@ -206,7 +206,7 @@ export async function archiveDatabaseProblem(file: string, source: DatabaseSourc
     // #238, C2); die Nachfolgerin gilt dann als Anlage ohne Vorgängerin.
     const geradegerueckt = await straightenHeatingPlants(connection.db)
     if (geradegerueckt.length > 0) {
-      console.warn(`Wiederherstellen: ${geradegerueckt.map((n) => `„${n}“`).join(', ')} verwies auf eine Heizanlage, die es ${w.inThis} nicht mehr gibt (Vorgängerin oder Gebäude); der Verweis wurde entfernt.`)
+      console.warn(`${geradegerueckt.map((n) => `„${n}“`).join(', ')} verwies auf eine Heizanlage, die es ${w.inThis} nicht mehr gibt (Vorgängerin oder Gebäude); der Verweis wurde entfernt.`)
     }
     const heizung = await heatingPlantViolations(connection.db)
     if (heizung.length > 0) {

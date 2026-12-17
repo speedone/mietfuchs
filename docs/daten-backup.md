@@ -38,7 +38,7 @@ Im Programm für Windows und macOS öffnet das Menü *Mietfuchs → Datenordner 
 
 **Nicht im Backup über die Oberfläche** stehen:
 
-- die API-Schlüssel externer KI-Dienste (`secrets.json`); nach dem Wiederherstellen auf einem anderen
+- die API-Schlüssel externer KI-Dienste (`secrets.json`); nach dem Einspielen auf einem anderen
   Rechner trägst du sie dort neu ein,
 - die Abo-Adresse des Kalenders (nur ihr Hash, ebenfalls in `secrets.json`); auf einem anderen Rechner
   schaltest du das Abo in den Einstellungen neu ein und trägst die neue Adresse im Kalenderprogramm ein.
@@ -68,13 +68,13 @@ der Bank selbst speichert Mietfuchs nicht; bewahre sie selbst auf.
 Das Passwort der Anmeldung steht nur als Hash in `zugang.json` im Datenordner, daneben, solange kein
 Passwort festgelegt ist, `einrichtungscode.txt`. Beides geht **nicht** ins Backup über die Oberfläche,
 nicht in die automatischen Vorversionen und nicht in den Umzug ins Programmfenster: Ein Backup in einer
-Cloud oder auf einem USB-Stick soll niemanden zum Raten einladen. Nach dem Wiederherstellen auf einem
+Cloud oder auf einem USB-Stick soll niemanden zum Raten einladen. Nach dem Einspielen auf einem
 anderen Rechner gilt dessen Anmeldung; auf demselben Rechner bleibt dein Passwort. Kopierst du den
 ganzen Ordner von Hand, kommt `zugang.json` mit.
 
 Ebenso draußen bleibt der Ordner `tls/` mit dem Zertifikat, über das Mietfuchs seit Version 0.17 auch
 HTTPS spricht (für ein [gekoppeltes Programmfenster](installation.md#programmfenster-mit-mietfuchs-im-heimnetz-verbinden)):
-nicht im Backup, nicht in den Vorversionen, nicht im Umzug. Nach dem Wiederherstellen auf einem
+nicht im Backup, nicht in den Vorversionen, nicht im Umzug. Nach dem Einspielen auf einem
 anderen Rechner legt Mietfuchs ein neues Zertifikat an; ein gekoppeltes Fenster meldet dann ein
 anderes Zertifikat als beim Koppeln, und du koppelst es mit einem neuen Code neu. Mit dem ganzen
 Ordner von Hand kommt auch `tls/` mit.
@@ -92,7 +92,7 @@ deine Daten beim ersten Start von selbst in
 Rückweg liegen, daneben ein Protokoll. **Sie ist der Stand zum Zeitpunkt des Umzugs und kein
 mitlaufendes Abbild**: Was du danach erfasst, steht nur noch in der Datenbank. Der Weg zurück ist
 also deine Sicherung, nicht diese Datei. An den beiden Wegen zum Backup (oben) ändert der Umzug
-nichts: Das Backup über die Oberfläche nimmt die Datenbank mit, und beim Wiederherstellen kommt sie
+nichts: Das Backup über die Oberfläche nimmt die Datenbank mit, und beim Einspielen kommt sie
 mit zurück; wer den ganzen Datenordner kopiert, kopiert sie ebenfalls mit.
 
 **Vor jedem Update der Datenbank legt Mietfuchs selbst eine Sicherung an**
@@ -100,9 +100,9 @@ mit zurück; wer den ganzen Datenordner kopiert, kopiert sie ebenfalls mit.
 damit zur vorigen Version zurückkommst, steht in [MIGRATION.md](../MIGRATION.md#zurück-zu-einer-älteren-version).
 
 **Wiederherstellen erwartet das Backup-Archiv**, also die ZIP-Datei, und keine einzelne Datei.
-Alte Archive ohne Datenbank gehen weiterhin: Mietfuchs baut sie dann aus den wiederhergestellten
-Daten neu auf. Wer nur noch eine lose `db.json` von früher hat, packt sie in ein ZIP und stellt
-dieses wieder her. Warum das der verlässlichere Weg ist als das Hineinlegen in den Datenordner,
+Alte Archive ohne Datenbank gehen weiterhin: Mietfuchs baut sie dann aus den eingespielten
+Daten neu auf. Wer nur noch eine lose `db.json` von früher hat, packt sie in ein ZIP und spielt
+dieses ein. Warum das der verlässlichere Weg ist als das Hineinlegen in den Datenordner,
 und wo dieser Ordner liegt, steht in [MIGRATION.md](../MIGRATION.md).
 
 **Ausgestellte Rechnungen bleiben.** Die Rechnungen, die Mietfuchs zur Umsatzsteuer ausgestellt hat, kommen mit ins

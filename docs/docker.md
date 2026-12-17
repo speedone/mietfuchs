@@ -310,7 +310,7 @@ Proxy). Als Adresse gibst du im Fenster ein, was im Browser in der Adresszeile s
   es ihn kennt; fehlt diese Bestätigung, koppelt das Fenster nicht. Ein Gerät dazwischen fällt so in
   beide Richtungen auf.
 - **Das Zertifikat bleibt**, solange das Volume `mietfuchs-data` besteht, auch über Updates des
-  Containers. Das Backup über die Oberfläche nimmt es nicht mit; nach dem Wiederherstellen in einem
+  Containers. Das Backup über die Oberfläche nimmt es nicht mit; nach dem Einspielen in einem
   neuen Volume entsteht ein neues, und du koppelst die Fenster neu. Sicherst du das ganze Volume
   ([Daten sichern](#daten-sichern)), kommt es mit.
 - Im Browser zeigt `https://<gerät>:3001` nur eine Warnung, weil kein Browser dieses Zertifikat

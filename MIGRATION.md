@@ -59,7 +59,7 @@ Mietfuchs löscht dann das Passwort, meldet alle Geräte ab, entfernt die Datei 
 Code (Konsolenfenster, Terminal bzw. `docker compose logs mietfuchs`). Ihre Daten bleiben unberührt.
 
 Das Passwort steht in der Datei `zugang.json` im Datenordner, als Hash, nicht im Klartext. Sie geht
-nicht ins Backup und nicht in den Umzug: Nach dem Wiederherstellen auf einem neuen Rechner legen Sie
+nicht ins Backup und nicht in den Umzug: Nach dem Einspielen auf einem neuen Rechner legen Sie
 das Passwort dort neu fest. Ebenso bleibt das Zertifikat im Ordner `tls/` draußen; ein
 [gekoppeltes Programmfenster](docs/installation.md#programmfenster-mit-mietfuchs-im-heimnetz-verbinden)
 meldet nach dem Umzug auf einen neuen Rechner ein anderes Zertifikat (über einen Proxy wie Caddy:
@@ -216,7 +216,7 @@ Also die ZIP-Datei, die beim Klick auf „Backup herunterladen (ZIP)“ entsteht
 3. Wählen Sie Ihre ZIP-Datei aus.
 
 **Das gilt auch für alte Archive**, die noch keine Datenbank enthalten, weil es sie damals nicht
-gab. Mietfuchs erkennt das und baut die Datenbank aus den wiederhergestellten Daten neu auf, mit
+gab. Mietfuchs erkennt das und baut die Datenbank aus den eingespielten Daten neu auf, mit
 derselben centgenauen Nachrechnung wie oben.
 
 Zwei Dinge, die Sie wissen sollten. Wiederherstellen erwartet das **Archiv**, also die ZIP-Datei,

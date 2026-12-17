@@ -5968,7 +5968,7 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
     openProblem = null
   } catch (err) {
     openProblem = messageOf(err)
-    return [`Die Datenbank ließ sich nach dem Wiederherstellen nicht öffnen: ${openProblem}`]
+    return [`Die Datenbank ließ sich nach dem Einspielen des Backups nicht öffnen: ${openProblem}`]
   }
 
   if (staged) {
@@ -5978,7 +5978,7 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
     // zwar ausgerechnet nach der Wiederherstellung, die das Problem behoben hat.
     changeover = {
       state: 'none',
-      message: 'Die wiederhergestellte Sicherung hat ihre Datenbank mitgebracht; es war nichts zu übernehmen.',
+      message: 'Das eingespielte Backup hat seine Datenbank mitgebracht; es war nichts zu übernehmen.',
       notes: [], protocol: null, database,
     }
     await markBarrier(barrier, at, barrierText)
@@ -5995,7 +5995,7 @@ async function restoreDatabase(prepared: string | null, barrier: 'restore' | 'pr
   })
   changeover = rebuilt
   database = rebuilt.database
-  if (!database) openProblem = 'nach dem Wiederherstellen nicht wieder geöffnet'
+  if (!database) openProblem = 'nach dem Einspielen des Backups nicht wieder geöffnet'
   else await markBarrier(barrier, at, barrierText)
   return rebuilt.state === 'failed' ? [rebuilt.message] : [...rebuilt.notes, ...await keepConsent(consent), ...await keepSerials(serials), ...await keepLockedAfter(locked), ...await reconcileAfterRestore()]
 }
@@ -6132,7 +6132,7 @@ function restoreGate(req: Request, res: Response, next: NextFunction): void {
     res.status(status).json({ error })
   }
   if (shuttingDown) return refuse(503, SHUTTING_DOWN)
-  if (restoreRunning) return refuse(409, 'Es läuft gerade eine Wiederherstellung. Bitte warten Sie, bis sie fertig ist.')
+  if (restoreRunning) return refuse(409, 'Es wird gerade ein Backup eingespielt. Bitte warten Sie, bis es fertig ist.')
   const length = Number(req.headers['content-length'])
   const free = freeBytes(DATA_DIR)
   if (free !== null && Number.isFinite(length) && length > free) {
@@ -6156,7 +6156,7 @@ app.post('/api/restore', restoreGate, restoreUpload.single('file'), async (req, 
     if (shuttingDown) return res.status(503).json({ error: SHUTTING_DOWN })
     if (restoreRunning) {
       return res.status(409).json({
-        error: 'Es läuft gerade eine Wiederherstellung. Bitte warten Sie, bis sie fertig ist.',
+        error: 'Es wird gerade ein Backup eingespielt. Bitte warten Sie, bis es fertig ist.',
       })
     }
     // Die Marke steht schon vor dem Lesen, denn das Lesen ist jetzt ein Vorgang mit Pausen
@@ -6319,7 +6319,7 @@ async function applyBackup(backup: ReadBackup, stagedDatabase: string | null, co
   try {
     await refreshSettings()
   } catch (err) {
-    notes = [...notes, `Die Einstellungen ließen sich nach dem Wiederherstellen nicht lesen: ${messageOf(err)}`]
+    notes = [...notes, `Die Einstellungen ließen sich nach dem Einspielen des Backups nicht lesen: ${messageOf(err)}`]
   }
   // Logo und Briefpapier, auf die der eingespielte Stand nicht verweist, bleiben liegen (Durchsicht zu PR #436, S3): Die
   // Sicherung `mietfuchs.sqlite.vor-restore` verweist noch auf sie. Ins nächste Backup kommen sie nicht.
@@ -6580,7 +6580,7 @@ app.post('/api/relocation/restore-backup', async (req, res) => {
   const choice = classifyChoice(file, process.platform)
   if (!choice || !('backup' in choice)) return res.status(400).json({ error: 'Das ist kein Backup.' })
   if (shuttingDown) return res.status(503).json({ error: SHUTTING_DOWN })
-  if (restoreRunning) return res.status(409).json({ error: 'Es läuft gerade eine Übernahme oder Wiederherstellung. Bitte warten Sie, bis sie fertig ist.' })
+  if (restoreRunning) return res.status(409).json({ error: 'Es läuft gerade eine Übernahme, oder ein Backup wird eingespielt. Bitte warten Sie, bis das fertig ist.' })
   restoreRunning = true
   const staging = path.join(DATA_DIR, `restore-${newId()}`)
   try {
@@ -6684,7 +6684,7 @@ function checkCancel(): void {
 type AdoptMode = 'first' | 'replace' | 'again'
 async function runAdopt(res: Response, folder: string, mode: AdoptMode): Promise<void> {
   if (shuttingDown) return void res.status(503).json({ error: SHUTTING_DOWN })
-  if (restoreRunning) return void res.status(409).json({ error: 'Es läuft gerade eine Übernahme oder Wiederherstellung. Bitte warten Sie, bis sie fertig ist.' })
+  if (restoreRunning) return void res.status(409).json({ error: 'Es läuft gerade eine Übernahme, oder ein Backup wird eingespielt. Bitte warten Sie, bis das fertig ist.' })
   restoreRunning = true
   adoptCancel = false
   const staging = path.join(DATA_DIR, `restore-${newId()}`)
@@ -7237,7 +7237,7 @@ app.post('/api/prior-versions/:name/restore', async (req, res) => {
   if (!found) return
   const source = snapshotFile(DATA_DIR, found)
   if (shuttingDown) return res.status(503).json({ error: SHUTTING_DOWN })
-  if (restoreRunning) return res.status(409).json({ error: 'Es läuft gerade eine Wiederherstellung. Bitte warten Sie, bis sie fertig ist.' })
+  if (restoreRunning) return res.status(409).json({ error: 'Es wird gerade ein Backup eingespielt. Bitte warten Sie, bis es fertig ist.' })
   const blocked = revertBlocked()
   if (bodyObject(req).token !== await snapshotToken(DATA_DIR, found, stockDatabase()) || blocked.length > 0) {
     return res.status(409).json({
@@ -7476,12 +7476,12 @@ const QUIT_RESTORE_WAIT_MS = 120_000
 
 async function waitForRestore(): Promise<void> {
   if (!restoreRunning) return
-  console.log('Mietfuchs beendet sich, sobald das laufende Wiederherstellen oder die Übernahme fertig ist.')
+  console.log('Mietfuchs beendet sich, sobald das Einspielen des Backups oder die Übernahme fertig ist.')
   // Eine Übernahme, die noch kopiert, bricht ab; das Kopieren ist ohne Folgen und der Ordner bleibt leer
   adoptCancel = true
   const deadline = Date.now() + QUIT_RESTORE_WAIT_MS
   while (restoreRunning && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 100))
-  if (restoreRunning) console.error(`Das Wiederherstellen lief nach ${QUIT_RESTORE_WAIT_MS / 1000} Sekunden noch. Mietfuchs schließt trotzdem.`)
+  if (restoreRunning) console.error(`Das Einspielen des Backups lief nach ${QUIT_RESTORE_WAIT_MS / 1000} Sekunden noch. Mietfuchs schließt trotzdem.`)
 }
 
 function drainAndExit(): void {

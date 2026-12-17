@@ -140,3 +140,22 @@ test('Kein Text sagt „als versendet speichern“ (#991)', () => {
   }
   assert.deepEqual(found, [])
 })
+
+// Siebzehnte Durchsicht (#991): Ein Backup wird „eingespielt“ (Knopf, Rückfrage, Mitteilung, Verlauf, erster Start).
+// „Wiederherstellen“ bleibt dem archivierten Objekt und den Vorlagen bzw. Vorgaben; im Code-Kommentar darf es stehen.
+test('Ein Backup wird in jedem sichtbaren Text eingespielt, nicht wiederhergestellt (#991)', () => {
+  const found: string[] = []
+  for (const [file, text] of [...sources('server/src'), ...sources('shared'), ...sources('client/src')]) {
+    if (/\.test\.tsx?$|\/testing\/|\.md$/.test(file)) continue
+    text.split('\n').forEach((line, i) => {
+      if (/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line)) return
+      if (!/wiederherstell|wiederhergestellt/i.test(line)) return
+      if (/Objekt|archiv|Vorlage|Vorgabe|Template|template/i.test(line)) return
+      // Knopf am archivierten Objekt; eine Zeile des Verlaufs (Rücksprung), kein Backup
+      if (file === 'client/src/components/PropertyCard.tsx' && line.includes("confirmLabel: 'Wiederherstellen'")) return
+      if (file === 'server/src/db/revert.ts' && line.includes('nicht vollständig gespeichert')) return
+      found.push(`${file}:${i + 1}`)
+    })
+  }
+  assert.deepEqual(found, [])
+})

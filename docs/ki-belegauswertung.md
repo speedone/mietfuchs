@@ -117,7 +117,7 @@ Anbieter, Stand September 2026, und können sich ändern:
 Beleg. Größere Modelle kosten ein Vielfaches, bleiben aber für ein Mietshaus im Cent-Bereich.
 
 **Schlüssel.** Sie liegen in `data/secrets.json` neben der Datenbank, unter Linux und macOS nur
-für den eigenen Benutzer lesbar, und sind **nicht im Backup**. Nach einer Wiederherstellung auf
+für den eigenen Benutzer lesbar, und sind **nicht im Backup**. Nach dem Einspielen eines Backups auf
 einem anderen Rechner trägt man sie dort neu ein. Mietfuchs gibt einen Schlüssel nie an den
 Browser zurück und filtert ihn aus Fehlermeldungen.
 

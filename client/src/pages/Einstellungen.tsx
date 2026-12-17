@@ -198,7 +198,7 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
       keepArrivalNotes(antwort?.notes ?? [])
       // Wie nach Umzug und neuerem Stand: neu laden, und danach steht einmal oben „Ihr Backup ist eingespielt“ mit dem,
       // was da ist (`reloadWithArrival`, Arrival.tsx). Vorher lud die Seite ins Cockpit, ohne ein Wort der Bestätigung.
-      setRestoreMsg('Backup wiederhergestellt - die Seite wird neu geladen …')
+      setRestoreMsg('Backup eingespielt - die Seite wird neu geladen …')
       reloadPage('backup')
     } catch (e) {
       setRestoreMsg(`Fehler: ${String((e as Error).message)}`)

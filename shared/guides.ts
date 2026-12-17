@@ -928,7 +928,7 @@ const GUIDE_DATA = {
     example: 'Der Code hat 12 Zeichen in drei Gruppen, etwa K7QM-4XPA-9TRW, und gilt 10 Minuten und nur einmal. Nennt die Adresse keinen Port, nimmt das Fenster 3001, den Port von Docker und Programmdatei; https://nas.fritz.box heißt wie im Browser Port 443. Mit einem Gerät lassen sich bis zu 20 Programmfenster koppeln.',
     caveats: [
       { text: 'Über einen Proxy wie Caddy geben Sie die Adresse mit https:// davor ein. Das Fenster koppelt dann nur, wenn dieser Rechner das Zertifikat des Proxys kennt (bei Caddy mit tls internal das installierte Stammzertifikat root.crt) oder der Proxy das Zertifikat von Mietfuchs ausliefert, und wenn Mietfuchs dem Proxy vertraut (NKA_TRUST_PROXY, in compose.caddy.yml schon gesetzt). Fehlt etwas davon, sagt das Fenster beim Verbinden, was. Fragt der Proxy selbst nach einem Passwort (basic_auth), lässt sich kein Fenster koppeln; die Anleitung zu Docker beschreibt alle Wege.' },
-      { text: 'Sagt das Fenster beim Start, der Server zeige ein anderes Zertifikat als beim Koppeln, verbinden Sie sich nicht, solange Sie den Grund nicht kennen. Wurde Mietfuchs dort neu eingerichtet oder ein Backup auf einem neuen Gerät wiederhergestellt, trennen Sie die Verbindung und koppeln mit einem neuen Code neu.' },
+      { text: 'Sagt das Fenster beim Start, der Server zeige ein anderes Zertifikat als beim Koppeln, verbinden Sie sich nicht, solange Sie den Grund nicht kennen. Wurde Mietfuchs dort neu eingerichtet oder ein Backup auf einem neuen Gerät eingespielt, trennen Sie die Verbindung und koppeln mit einem neuen Code neu.' },
       { text: 'Passwort ändern und „Auf allen Geräten abmelden“ lassen gekoppelte Fenster angemeldet. Ein verlorenes Notebook entfernen Sie deshalb in der Liste der gekoppelten Fenster; das Zurücksetzen des Passworts entfernt alle.' },
       { text: 'Fenster und Gerät sollten dieselbe Version haben. Weichen sie ab, sagt das Fenster es beim Start; aktualisieren Sie dann das ältere der beiden.' },
     ],
@@ -938,10 +938,10 @@ const GUIDE_DATA = {
     ],
     terms: ['signIn', 'pairingCode'],
   },
-  // Datensicherung: Backup herunterladen, aufbewahren, wiederherstellen; der Unterschied zu den Sicherungen im Verlauf.
+  // Datensicherung: Backup herunterladen, aufbewahren, einspielen; der Unterschied zu den Sicherungen im Verlauf.
   backup: {
     group: 'operation',
-    title: 'Backup herunterladen, aufbewahren und wiederherstellen',
+    title: 'Backup herunterladen, aufbewahren und einspielen',
     applies: 'Mietfuchs speichert alles auf Ihrem eigenen Rechner oder Gerät, nirgends sonst. Geht er kaputt, wird er gestohlen oder löschen Sie den Datenordner, sind die Daten weg, wenn es kein Backup an einem anderen Ort gibt. Das betrifft jeden, der Mietfuchs benutzt.',
     steps: [
       { page: 'einstellungen', view: 'daten', text: 'Öffnen Sie in den Einstellungen die Karte „Daten & Sicherung“ und klicken Sie auf „⬇ Backup herunterladen (ZIP)“. Der Browser speichert eine Datei, deren Name mit mietfuchs-backup beginnt und das Datum trägt, meist im Ordner Downloads.' },
@@ -953,12 +953,12 @@ const GUIDE_DATA = {
     result: [
       'Das Backup ist eine ZIP-Datei mit der Datenbank, allen hochgeladenen Belegen sowie Logo und Briefpapier. Die Karte „Daten & Sicherung“ nennt danach, wann zuletzt ein Backup heruntergeladen wurde; ob und wo Sie die Datei gespeichert haben, sieht Mietfuchs nicht.',
       'Das Cockpit erinnert mit einem Hinweis, wenn es Daten gibt und noch kein Backup heruntergeladen wurde, das letzte zu lange her ist oder seither eine Abrechnung abgeschlossen wurde.',
-      'Nach dem Wiederherstellen lädt die Seite neu und zeigt einmal „Ihr Backup ist eingespielt“. Den Stand von vorher behält Mietfuchs als Sicherheitskopie mit dem Namen mietfuchs.sqlite.vor-restore im Datenordner.',
+      'Nach dem Einspielen lädt die Seite neu und zeigt einmal „Ihr Backup ist eingespielt“. Den Stand von vorher behält Mietfuchs als Sicherheitskopie mit dem Namen mietfuchs.sqlite.vor-restore im Datenordner.',
       'Lässt sich eine Datei nicht einspielen, etwa weil der Download unvollständig war, sagt Mietfuchs das und ändert nichts an Ihren Daten.',
     ],
     example: 'Das Cockpit erinnert, wenn das letzte Backup älter als 30 Tage ist. Unabhängig davon legt Mietfuchs selbst höchstens alle 7 Tage eine Sicherung im Datenordner an und behält davon die 4 jüngsten; der Verlauf der Änderungen reicht 12 Monate zurück. Beides liegt auf demselben Rechner wie Ihre Daten.',
     caveats: [
-      { text: 'Nicht im Backup stehen die API-Schlüssel externer KI-Dienste, das Passwort der Anmeldung, das Zertifikat für die verschlüsselte Verbindung und die automatischen Sicherungen aus dem Verlauf. Nach dem Wiederherstellen auf einem anderen Rechner tragen Sie den API-Schlüssel dort neu ein und legen das Passwort neu fest; ein gekoppeltes Programmfenster koppeln Sie neu.' },
+      { text: 'Nicht im Backup stehen die API-Schlüssel externer KI-Dienste, das Passwort der Anmeldung, das Zertifikat für die verschlüsselte Verbindung und die automatischen Sicherungen aus dem Verlauf. Nach dem Einspielen auf einem anderen Rechner tragen Sie den API-Schlüssel dort neu ein und legen das Passwort neu fest; ein gekoppeltes Programmfenster koppeln Sie neu.' },
       { text: 'Zustimmungen (Übermittlung an einen KI-Dienst, Abfrage nach Updates, ein Bankkonto „nur für die Vermietung“) bringt ein Backup nicht mit. Es gelten die des Rechners, auf dem Sie es einspielen, auf einem neuen also keine; ein solches Konto gilt dann als Mischkonto, und Sie stellen es im Mietkonto im Reiter „Kontoauszug“ wieder um.' },
       { text: 'Die automatischen Sicherungen im Verlauf ersetzen kein Backup. Sie liegen im selben Datenordner wie Ihre Daten und gehen bei einem Defekt der Festplatte, einem Diebstahl oder dem Löschen des Ordners mit verloren. Sie helfen gegen einen Bedienfehler, das Backup gegen den Verlust des Rechners.' },
       { text: 'Ein Backup enthält Namen, Anschriften, Bankverbindungen und Belege Ihrer Mieter und ist nicht verschlüsselt. Bewahren Sie es so sorgfältig auf wie Ihre Papierordner, und legen Sie es nur dann in einen Speicher im Internet, wenn Sie es vorher selbst verschlüsseln.' },

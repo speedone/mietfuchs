@@ -294,7 +294,7 @@ Ausschalten der Anmeldung entfernen alle.
 **Wenn es hakt:** Ist das Gerät nicht erreichbar, kennt es das Fenster nicht mehr oder zeigt es ein
 anderes Zertifikat als beim Koppeln, fragt das Fenster nach „Erneut versuchen“, „Verbindung trennen“
 oder „Beenden“. Ein anderes Zertifikat entsteht, wenn Mietfuchs dort neu eingerichtet wurde, etwa
-nach dem Wiederherstellen eines Backups auf einem neuen Gerät (das Zertifikat geht nicht ins
+nach dem Einspielen eines Backups auf einem neuen Gerät (das Zertifikat geht nicht ins
 Backup). Dann trennst du die Verbindung und koppelst mit einem neuen Code neu. Kennst du den Grund
 nicht, verbinde dich nicht. Haben Fenster und Gerät verschiedene Versionen (etwa 0.17 und 0.18),
 sagt das Fenster es beim Start; aktualisiere dann das ältere.
