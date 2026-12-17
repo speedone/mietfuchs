@@ -55,7 +55,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    womit geheizt wird, wer den Vertrag hat und wer abrechnet: ein Messdienst, du selbst oder
    niemand, weil jede Wohnung ihre eigene Heizung hat. Daraus richtet Mietfuchs die Seite
    **Heizkosten** ein. **Mieterhöhung** am Mietverhältnis (Knopf unter der Kaltmiete oder Menü „Mehr“ in der Zeile, dort auch
-   Mieterwechsel, Kaution und Löschen; ✎ bearbeitet): Gibst du unter „Weitere Angaben“ die Art der Miete an (nach
+   Mieterwechsel und Kaution; ✎ bearbeitet, im Fenster steht auch „Löschen …“): Gibst du unter „Weitere Angaben“ die Art der Miete an (nach
    Vertrag, Staffelmiete, Indexmiete), rechnet Mietfuchs, ab wann und um wie viel die Kaltmiete
    steigen darf (Vergleichsmiete mit Kappungsgrenze nach § 558 BGB oder Indexanpassung nach § 557b
    BGB), erstellt das Schreiben zum Drucken und trägt die neue Miete nach Zustimmung bzw. Versand

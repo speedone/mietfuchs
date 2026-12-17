@@ -1566,7 +1566,10 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   Fenster haben: gekoppelte Programmfenster, gemerkte Zahler, Kautionsbuchungen im Fenster „Kaution“, die
   Stichtagsablesung, Zahlungen aus der Kaution, Belege im Eingang, die Sicht „Kann weg“, die Leiste der Auswahl; dazu
   Einträge einer Liste im Fenster („Entwurf löschen …“ der Mieterhöhung). Ein eigener Ordner der Unterlagen hat statt
-  „Mehr“ mit „Umbenennen“ den Knopf „✎ Bearbeiten“ (Fenster „Ordner bearbeiten“). Wächter `deleteOutsideWindow` in
+  „Mehr“ mit „Umbenennen“ den Knopf „✎ Bearbeiten“ (Fenster „Ordner bearbeiten“), ein Konto des Kontoauszugs statt
+  „Umbenennen“ und „Konto entfernen …“ ebenso („Konto bearbeiten“, gesperrt mit Grund, solange Auszüge daran hängen).
+  Ein laufender Löschaufruf sperrt das Fenster nicht (`busy` bleibt aus, damit der Fokus zurückkommt); bewusst
+  hingenommen, ein zweiter Klick ergibt höchstens eine Ablehnung des Servers. Wächter `deleteOutsideWindow` in
   server/test/ui-labels.test.ts (kein Menüeintrag „… löschen …“, kein eigener Löschknopf im Körper eines Fensters); Tests
   öffnen das Fenster mit `deleteInDrawer` (src/testing/deleteInDrawer.ts).
 - **Ein Ort je Aktion** (#991, Rückmeldung „mal hier, mal dort, mal zweimal“): Was eine Seite oder ein Reiter als
@@ -1597,9 +1600,8 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   „+ weitere …“ (`btn small secondary field-add`). Jeder „✎ Bearbeiten“ und „Löschen …“ nennt den Datensatz für
   Vorleser (S49; ohne nur, wo Umfeld oder Fenster ihn nennt, Liste `NAMED_BY_CONTEXT`). **„… ändern“ statt
   „✎ Bearbeiten“** nur für eine Einstellung mit Folgen für die Rechnung (Abrechnungszeitraum, Erfassung, Zeitraum der
-  Heizung); Server, Lexikon und Anleitungen nennen sie so. **Löschen** steht als Zeilenknopf, wo die Liste die Arbeit ist
-  (Zähler, Positionen, Zahlungen, Lieferungen), unter „Mehr“, wo es selten ist (Wohnung, Mietverhältnis, Gerät, eigener
-  Ordner), und nur im Fenster, wo die Zeile schon „✎ Bearbeiten“ und „Mehr“ trägt (Termin, Arbeit, Schaden). In
+  Heizung); Server, Lexikon und Anleitungen nennen sie so. **Löschen** steht im Fenster „… bearbeiten“ links im
+  Fuß, nie in der Zeile oder unter „Mehr“, außer wo die Zeile kein Fenster hat (siehe „Löschen im Fenster“). In
   Tabellenzellen kein `ml-auto`, in einer Zeile aus Flex steht die Gefahr damit rechts. Trägt der Kopf einer Karte die
   Plakette ihres Stands (Mietkonto je Mieter) oder hat eine Ansicht ihre eigene Bedienzeile (Jahresplan mit Jahr), steht
   die eine Aktion dort statt im Kopf. „✎ anpassen“ an der Vorauszahlung der Abrechnung ist eine Aktion an einem Feld und

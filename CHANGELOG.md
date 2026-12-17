@@ -14,8 +14,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Löschen einheitlich im Fenster „Bearbeiten“: Listen tragen je Zeile „✎ Bearbeiten“, „Löschen …“ steht im Fenster
   links unten, mit derselben Rückfrage; ein gesperrtes Löschen nennt dort seinen Grund. Das gilt für Kostenpositionen,
   Zahlungen, Zähler und Ablesungen, Wohnungen, Mietverhältnisse, das Objekt, Heizanlagen, Lieferungen, Schätzungen,
-  CO₂-Erstattungen, ortsübliche Mieten, Geräte, Arbeiten, Schäden, Termine, Dokumente und eigene Ordner der Unterlagen
-  (dort jetzt „✎ Bearbeiten“ statt „Mehr“). Im Menü „Mehr“ steht kein Löschen mehr. Was kein eigenes Fenster hat
+  CO₂-Erstattungen, ortsübliche Mieten, Geräte, Arbeiten, Schäden, Termine, Dokumente, Konten des Kontoauszugs und eigene Ordner
+  der Unterlagen (Konto und Ordner jetzt mit „✎ Bearbeiten“ statt „Umbenennen“ bzw. „Mehr“). Im Menü „Mehr“ steht kein Löschen mehr. Was kein eigenes Fenster hat
   (Kautionsbuchungen, gekoppelte Geräte, gemerkte Zahler, Belege im Eingang), löscht weiter an der Zeile
   ([#991](https://github.com/speedone/mietfuchs/issues/991)).
 - Bedienwege durchgesehen: Eine neue Zahlung wählt bei mehreren Mietern keinen vor, und eine Zahlung in einem anderen
@@ -70,7 +70,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   und Mietverhältnisse am Reiter. Die Tabelle der Mietverhältnisse zeigt Personen, Kaltmiete und Vorauszahlung, wie sie
   heute gelten, und die nächste Stufe mit Monat („650,00 € → 680,00 € ab 03/2027“) statt der ganzen Staffel. Wer im
   Formular den Namen des Mieters ändert, wird gefragt, ob nicht ein Mieterwechsel gemeint ist, und kommt mit einem Knopf
-  dorthin. „Wohnung löschen …“, „Archivieren …“ und „Objekt löschen …“ stehen unter „Mehr“, „Belegung aller Objekte“ ist
+  dorthin. „Archivieren …“ steht unter „Mehr“, „Belegung aller Objekte“ ist
   eine Wahl im Fenster „Belegung“, und die Erklärung zur Heizung steht hinter ⓘ
   ([#991](https://github.com/speedone/mietfuchs/issues/991)).
 - Das Mietkonto steht in drei Reitern: Zahlungen, Kontoauszug einlesen (vorher die Seite „Kontoauszug“) und Kautionen

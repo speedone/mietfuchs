@@ -226,7 +226,7 @@ test('Anleitung und Doku verorten Knöpfe dort, wo sie stehen (#991)', () => {
   assert.deepEqual(found, [])
 })
 
-// Einundzwanzigste Durchsicht (#991): „Umbenennen“ öffnet nur ein Fenster und trägt deshalb kein „…“, wie am Konto.
+// Einundzwanzigste Durchsicht (#991): „Umbenennen“ öffnet nur ein Fenster und trägt deshalb kein „…“.
 test('„Umbenennen“ heißt überall gleich (#991)', () => {
   const found = [...sources('client/src'), ...sources('shared')].filter(([f, s]) => !/\.test\./.test(f) && s.includes("'Umbenennen …'")).map(([f]) => f)
   assert.deepEqual(found, [])
