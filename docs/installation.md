@@ -210,14 +210,14 @@ Die Adresse ist eine andere als bei der bisherigen Programmdatei und der Store-F
 
 Das Handy meldet sich mit dem Passwort an, das Fenster am PC selbst braucht keines und bleibt
 angemeldet. Die Anmeldung im Browser endet nach 30 Minuten ohne Nutzung (Tippen, Klicken und Blättern zählen),
-spätestens nach 8 Stunden; die Zeit stellst du unter *Einstellungen → Anmeldung → Automatisch
+spätestens nach 8 Stunden; die Zeit stellst du unter *Einstellungen → Zugang & Geräte → Anmeldung → Automatisch
 abmelden nach* ein. Ein Neustart von Mietfuchs meldet alle Geräte ab; die offene Seite verdeckt sich
-dann und fragt nach dem Passwort, und was du eingegeben hast, bleibt stehen. Ändern, abschalten oder auf allen Geräten abmelden geht unter *Einstellungen →
+dann und fragt nach dem Passwort, und was du eingegeben hast, bleibt stehen. Ändern, abschalten oder auf allen Geräten abmelden geht unter *Einstellungen → Zugang & Geräte →
 Anmeldung*. Lässt du das Passwort weg („Ohne Passwort weiter“), kann jeder in deinem Heimnetz deine
 Daten öffnen und ändern. Auch mit Passwort lässt sich über `http://` im Heimnetz mitlesen, das
 Passwort eingeschlossen: Erlaube den Zugriff nur in einem Netz, dem du vertraust. Hattest du den
 Zugriff schon vor Version 0.17 an, bleibt er offen wie bisher; unten in der Seitenleiste steht dann
-„Ohne Passwort im Netz“, und unter *Einstellungen → Anmeldung* legst du ein Passwort fest. Ab
+„Ohne Passwort im Netz“, und unter *Einstellungen → Zugang & Geräte → Anmeldung* legst du ein Passwort fest. Ab
 Version 1.0.0-rc.1, der ersten Testversion von 1.0, verlangt Mietfuchs dort ein Passwort.
 
 **Tipp: Mietfuchs auf den Startbildschirm legen.**
@@ -245,9 +245,9 @@ weder eine Domain noch ein Zertifikat zum Installieren, und am Router änderst d
 Voraussetzungen: Mietfuchs ab Version 0.17 auf beiden Seiten, und auf dem Gerät ist ein Passwort
 festgelegt (siehe [Erster Start: Passwort festlegen](docker.md#erster-start-passwort-festlegen)).
 
-1. **Auf dem Gerät**, im Browser: *Einstellungen → Anmeldung → Programmfenster koppeln* →
+1. **Auf dem Gerät**, im Browser: *Einstellungen → Zugang & Geräte → Anmeldung → Programmfenster koppeln* →
    „Code anzeigen“. Der Code gilt 10 Minuten und nur einmal.
-2. **Im Programmfenster** auf deinem PC oder Mac: *Einstellungen → Mietfuchs im Heimnetz*. Unter
+2. **Im Programmfenster** auf deinem PC oder Mac: *Einstellungen → Zugang & Geräte → Mietfuchs im Heimnetz*. Unter
    „Adresse“ trägst du ein, wie du Mietfuchs auf dem Gerät im Browser öffnest, etwa `nas:3001`,
    `192.168.178.23:3001` oder hinter Caddy `https://nas.fritz.box`, unter „Code“ den eben gezeigten
    Code, dann „Verbinden“.
@@ -444,7 +444,7 @@ eingetragen, wie bei der [Programmdatei](#bisherige-programmdatei-ohne-installat
 zweiter Klick im Menü holt einfach die laufende Oberfläche nach vorn.
 
 **Mit welchem Browser:** Ohne weitere Angabe öffnet sich Mietfuchs im Standardbrowser deines Systems.
-Soll es ein anderer sein, ohne den Standardbrowser zu ändern, wählst du ihn unter *Einstellungen →
+Soll es ein anderer sein, ohne den Standardbrowser zu ändern, wählst du ihn unter *Einstellungen → Zugang & Geräte →
 Beim Start → Mietfuchs öffnen mit*; zur Wahl stehen die Browser, die Mietfuchs auf dem Rechner findet
 (Firefox, Chromium, Google Chrome, Microsoft Edge, Brave, auch als Snap oder Flatpak). Die Wahl gilt ab
 dem nächsten Start, auch für den zweiten Klick im Menü. Alternativ beachtet Mietfuchs die übliche
@@ -537,7 +537,7 @@ Adresse und Anmeldung setzt das Fenster dort selbst.
 | `NKA_OLLAMA_URL` | Adresse von Ollama; gilt, solange Ollama der Anbieter ist und `NKA_AI_URL` fehlt. | `http://localhost:11434` |
 | `NKA_OLLAMA_MODEL` | Modell für Ollama; gilt, solange `NKA_AI_MODEL` fehlt. | wie in den Einstellungen |
 | `NKA_OLLAMA_NUM_CTX` | Kontextgröße für Ollama in Token. | `16384` |
-| `BROWSER` | Womit sich die Programmdatei und das Linux-Paket beim Start öffnen: ein Programmname oder Pfad, mehrere getrennt mit `:` (unter Windows `;`), der erste vorhandene gilt. `%s` steht für die Adresse, sonst kommt sie als letztes Argument dazu. Gestartet wird ohne Shell, unter Windows deshalb nur eine `.exe` (keine `.cmd` oder `.bat`). Ein Browser fürs Terminal (`w3m`, `lynx`) öffnet kein Fenster, weil Mietfuchs ohne Terminal startet. Eine Wahl unter *Einstellungen → Beim Start* geht vor. | der Standardbrowser |
+| `BROWSER` | Womit sich die Programmdatei und das Linux-Paket beim Start öffnen: ein Programmname oder Pfad, mehrere getrennt mit `:` (unter Windows `;`), der erste vorhandene gilt. `%s` steht für die Adresse, sonst kommt sie als letztes Argument dazu. Gestartet wird ohne Shell, unter Windows deshalb nur eine `.exe` (keine `.cmd` oder `.bat`). Ein Browser fürs Terminal (`w3m`, `lynx`) öffnet kein Fenster, weil Mietfuchs ohne Terminal startet. Eine Wahl unter *Einstellungen → Zugang & Geräte → Beim Start* geht vor. | der Standardbrowser |
 
 **Nicht Teil der Zusage** sind Variablen, die Mietfuchs für sich selbst setzt oder die nur Prüfläufe
 brauchen. Sie können sich jederzeit ändern oder wegfallen; setz sie nicht selbst:

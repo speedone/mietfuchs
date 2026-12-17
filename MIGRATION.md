@@ -45,7 +45,7 @@ aus mehreren Wörtern vor. Danach melden Sie sich auf jedem Gerät damit an.
 
 **Ohne Passwort weiter:** Wollen Sie (noch) keines, wählen Sie auf derselben Seite „Ohne Passwort
 weiter“. Dann kann jedes Gerät in Ihrem Netz Ihre Daten öffnen und ändern. Ein Passwort legen Sie
-später unter *Einstellungen → Anmeldung* fest; den Code dafür nennen Konsolenfenster bzw. Protokoll
+später unter *Einstellungen → Zugang & Geräte → Anmeldung* fest; den Code dafür nennen Konsolenfenster bzw. Protokoll
 bei jedem Start.
 
 **Passwort vergessen:** Legen Sie im [Datenordner](#wo-der-datenordner-liegt) eine leere Datei mit

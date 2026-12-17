@@ -294,8 +294,8 @@ export function createAccess(options: AccessOptions) {
     if ('ignored' in envPassword && envPassword.ignored) notes.push(`${envPassword.ignored} wird neben ${source} nicht beachtet.`)
     const skip = (reason: string): void => void startLines.push(...notes, `${source} wird nicht übernommen: ${reason}`)
     if (setting === 'off') return skip('Die Anmeldung ist über NKA_AUTH=off abgeschaltet.')
-    if (state.mode === 'password') return skip(`Für Mietfuchs ist schon ein Passwort festgelegt. Ändern lässt es sich unter Einstellungen → Anmeldung; die Angabe ${source} können Sie entfernen.`)
-    if (state.mode === 'off') return skip('Die Anmeldung ist in der Oberfläche ausgeschaltet. Einschalten lässt sie sich unter Einstellungen → Anmeldung mit dem Einrichtungscode.')
+    if (state.mode === 'password') return skip(`Für Mietfuchs ist schon ein Passwort festgelegt. Ändern lässt es sich unter Einstellungen → Zugang & Geräte → Anmeldung; die Angabe ${source} können Sie entfernen.`)
+    if (state.mode === 'off') return skip('Die Anmeldung ist in der Oberfläche ausgeschaltet. Einschalten lässt sie sich unter Einstellungen → Zugang & Geräte → Anmeldung mit dem Einrichtungscode.')
     const password = 'problem' in envPassword ? null : envPassword.password
     const problem = 'problem' in envPassword ? envPassword.problem : passwordProblem(password)
     if (problem !== null || password === null) {
@@ -331,7 +331,7 @@ export function createAccess(options: AccessOptions) {
     startLines.length = 0
     startLines.push(
       ...notes,
-      `${wasReset ? `Das Passwort ist zurückgesetzt (Datei passwort-zuruecksetzen) und aus ${source} neu festgelegt.` : `Das Passwort für Mietfuchs ist aus ${source} festgelegt.`} Die Angabe gilt nur, solange kein Passwort festgelegt ist; ändern lässt es sich unter Einstellungen → Anmeldung.`,
+      `${wasReset ? `Das Passwort ist zurückgesetzt (Datei passwort-zuruecksetzen) und aus ${source} neu festgelegt.` : `Das Passwort für Mietfuchs ist aus ${source} festgelegt.`} Die Angabe gilt nur, solange kein Passwort festgelegt ist; ändern lässt es sich unter Einstellungen → Zugang & Geräte → Anmeldung.`,
     )
   }
 

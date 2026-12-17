@@ -91,7 +91,7 @@ export default function PairingSection({ info }: { info: AccessInfo }) {
               <button type="button" className="btn ghost" aria-label="Kopplungscode kopieren" onClick={() => void copy(code.code)}>Kopieren</button>
             </div>
             <p className="muted">{expiresText(code.expiresAt, new Date())}</p>
-            <p>Öffnen Sie im Programmfenster auf dem anderen Rechner Einstellungen → Mietfuchs im Heimnetz, und tragen Sie Adresse und Code ein. {address ? <>Die Adresse ist <code>{address}</code>.</> : 'Die Adresse ist die, unter der Sie Mietfuchs hier im Heimnetz erreichen.'}</p>
+            <p>Öffnen Sie im Programmfenster auf dem anderen Rechner Einstellungen → Zugang &amp; Geräte → Mietfuchs im Heimnetz, und tragen Sie Adresse und Code ein. {address ? <>Die Adresse ist <code>{address}</code>.</> : 'Die Adresse ist die, unter der Sie Mietfuchs hier im Heimnetz erreichen.'}</p>
           </>
         )}
       </div>

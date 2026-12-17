@@ -181,3 +181,25 @@ test('Doku für Nutzer: ein Backup wird eingespielt, ein Programmfenster gelösc
   }
   assert.deepEqual(found, [])
 })
+
+// Neunzehnte Durchsicht (#991): Seit die Einstellungen Reiter haben, nennt ein Pfad erst den Reiter
+// („Einstellungen → Zugang & Geräte → Anmeldung“). Gilt für Oberfläche, Server, Programmfenster und Doku für Nutzer.
+test('Pfade in die Einstellungen nennen zuerst einen Reiter (#991)', async () => {
+  const { PAGE_VIEWS } = await import('../../client/src/nav.ts')
+  const tabs: string[] = Object.values(PAGE_VIEWS.einstellungen)
+  const found: string[] = []
+  const files = [...userDocs(), ...sources('desktop/src'), ...sources('server/src'), ...sources('shared'), ...sources('client/src')]
+  for (const [file, raw] of files) {
+    if (/\.test\.|\/testing\/|CLAUDE\.md$/.test(file)) continue
+    const text = raw.replace(/&amp;/g, '&').replace(/\*|_/g, '').replace(/\s+/g, ' ')
+    for (const m of text.matchAll(/Einstellungen\s*→\s*(?:Reiter\s*„)?([^→„“]+?)(?=\s*(?:→|“|$)|[,.;:)]|\s(?:fest|ein|legst|änderst|geht|mit|dort|ab)\b)/g)) {
+      const next = (m[1] ?? '').trim()
+      // Einstellungen des Betriebssystems (Windows, macOS, Browser) sind keine von Mietfuchs
+      if (/^(?:Apps|Allgemein|Sicherheit|Datenschutz & Sicherheit|Netzwerk und Internet|System)\b/.test(next)) continue
+      if (!tabs.includes(next)) found.push(`${file}: Einstellungen → ${next}`)
+    }
+    // Die Kommaform („unter Einstellungen, Anmeldung“) ist derselbe Pfad ohne Reiter
+    for (const m of text.matchAll(/Einstellungen, (Anmeldung|Beim Start|Mietfuchs im Heimnetz|Programmfenster koppeln)\b/g)) found.push(`${file}: Einstellungen, ${m[1]}`)
+  }
+  assert.deepEqual(found, [])
+})

@@ -51,14 +51,14 @@ jemand Daten. Trotzdem gilt:
    jeder Neustart vor der Einrichtung erzeugt einen neuen.
 3. Jedes Gerät meldet sich danach mit dem Passwort an. Die Anmeldung endet nach 30 Minuten ohne
    Nutzung (Tippen, Klicken und Blättern zählen, bloßes Offenstehen nicht), spätestens nach 8 Stunden; ein
-   Neustart des Containers meldet alle Geräte ab. Die Zeit stellst du unter *Einstellungen →
+   Neustart des Containers meldet alle Geräte ab. Die Zeit stellst du unter *Einstellungen → Zugang & Geräte →
    Anmeldung → Automatisch abmelden nach* ein (15 Minuten bis 8 Stunden; sie steht in `zugang.json`
    im Datenordner, nicht im Backup). Kurz vor dem Ende fragt die Seite mit „Angemeldet bleiben“ nach;
    ist die Anmeldung abgelaufen, verdeckt sie sich und fragt nach dem Passwort, was du eingegeben
    hast, bleibt stehen. An- und Abmelden wirkt sofort in allen Tabs desselben Browsers.
 
 „Ohne Passwort weiter“ auf derselben Seite lässt Mietfuchs offen wie früher; ein Passwort legst du
-dann später unter *Einstellungen → Anmeldung* fest, mit dem Code, den das Protokoll bei jedem Start
+dann später unter *Einstellungen → Zugang & Geräte → Anmeldung* fest, mit dem Code, den das Protokoll bei jedem Start
 nennt. Dort änderst du auch das Passwort, meldest alle anderen Geräte ab oder schaltest die
 Anmeldung aus. Nach Fehlversuchen wird Mietfuchs langsamer (ab dem fünften eine
 Sekunde Wartezeit, je weiterem doppelt so lang, höchstens eine Minute), es sperrt aber nie aus.
@@ -85,7 +85,7 @@ secrets:
 in `docker inspect`; sind beide gesetzt, gilt die Datei. Es gelten dieselben Regeln wie im Browser
 (15 bis 128 Zeichen); ein Zeilenumbruch am Ende der Datei zählt nicht. Mietfuchs übernimmt es **nur,
 solange nichts entschieden ist**: beim ersten Start, bei bestehenden Daten ohne Passwort und nach dem
-Zurücksetzen. Ein Passwort, das du später unter *Einstellungen → Anmeldung* änderst, und eine dort
+Zurücksetzen. Ein Passwort, das du später unter *Einstellungen → Zugang & Geräte → Anmeldung* änderst, und eine dort
 ausgeschaltete Anmeldung bleiben; die Angabe kannst du danach entfernen. Mit `NKA_AUTH=off` wird es
 nicht übernommen. Ist die Angabe unbrauchbar (Datei fehlt, Passwort zu kurz), startet Mietfuchs
 geschützt in der Einrichtung mit Code, auch mit bestehenden Daten. Das Protokoll sagt bei jedem
@@ -127,7 +127,7 @@ Mit `NKA_AUTH=on` oder `off` zeigt die Karte in den Einstellungen nur noch an, w
 
 Ein Volume, das schon Daten hatte, bleibt nach dem Update **offen wie bisher**: Unten in der
 Seitenleiste steht „Ohne Passwort im Netz“, und das Protokoll nennt einen Einrichtungscode. Mit
-ihm legst du unter *Einstellungen → Anmeldung* ein Passwort fest, ab dann gilt es. **Ab Version
+ihm legst du unter *Einstellungen → Zugang & Geräte → Anmeldung* ein Passwort fest, ab dann gilt es. **Ab Version
 1.0.0-rc.1, der ersten Testversion von 1.0, verlangt Mietfuchs hier ein Passwort.** Für die Daten selbst ist nichts zu tun.
 
 ## Welche Datei nehme ich?
@@ -485,7 +485,7 @@ Heimnetz, und du öffnest Mietfuchs wie zu Hause unter `http://<gerät>:3001`, a
 
 ## Daten sichern
 
-Am einfachsten über die Oberfläche: *Einstellungen → Backup herunterladen (ZIP)*. Wie du ein Backup
+Am einfachsten über die Oberfläche: *Einstellungen → Daten & Sicherung → Backup herunterladen (ZIP)*. Wie du ein Backup
 wieder einspielst, steht unter [Daten & Backup](daten-backup.md).
 
 Das ganze Volume sicherst du mit einem kurzen Container. Compose stellt dem Volume den Namen des

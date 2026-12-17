@@ -87,7 +87,7 @@ export default function RemoteCard({ bridge }: { bridge: RemoteBridge }) {
         <form noValidate onSubmit={(e) => { e.preventDefault(); void connect() }}>
           <p className="muted">
             Statt der Daten auf diesem Rechner zeigt das Fenster einen Mietfuchs, der im Heimnetz läuft, etwa auf einem
-            NAS. Den Code nennt der andere Mietfuchs unter Einstellungen → Anmeldung → Programmfenster koppeln.
+            NAS. Den Code nennt der andere Mietfuchs unter Einstellungen → Zugang &amp; Geräte → Anmeldung → Programmfenster koppeln.
           </p>
           <ErrorSummary errors={errors} />
           <Field label="Adresse" width="m" hint="etwa nas:3001, 192.168.1.5:3001 oder https://nas.fritz.box" {...errors.field('address')}>
