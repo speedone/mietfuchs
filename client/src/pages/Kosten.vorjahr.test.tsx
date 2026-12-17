@@ -292,3 +292,38 @@ test('Sprung „carryOver“: öffnet die Liste zum Übernehmen und setzt den Fo
   await waitFor(() => expect(document.activeElement).toBe(amount))
   expect(done).toHaveBeenCalled()
 })
+
+// Durchsicht #1004, Befund 1: Die Zeilen zum Übernehmen hängen an den Heizanlagen (eigene Heizperiode). Kam der Sprung
+// vor ihnen, entstand die Liste ohne Anlage und blieb so.
+test('Sprung „carryOver“ wartet auf die Heizanlagen, bevor er die Liste baut', async () => {
+  const inner = globalThis.fetch
+  let release: () => void = () => {}
+  const held = new Promise<void>((r) => { release = r })
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.split('?')[0] === '/api/heating-plants') await held
+    return inner(url, init)
+  })
+  render(
+    <PeriodProvider><PropertyProvider><UIProvider>
+      <PeriodSelect />
+      <Kosten units={UNITS} settings={null} focus={{ kind: 'carryOver', category: 'Schornsteinfeger' }} onFocusDone={() => {}} />
+    </UIProvider></PropertyProvider></PeriodProvider>,
+  )
+  await screen.findByRole('button', { name: `Aus ${PREV} übernehmen …` }, { timeout: 5000 })
+  expect(screen.queryByLabelText(`Betrag ${YEAR} für Kamin`)).toBeNull()
+  release()
+  const amount = await screen.findByLabelText(`Betrag ${YEAR} für Kamin`, undefined, { timeout: 5000 })
+  await waitFor(() => expect(document.activeElement).toBe(amount))
+})
+
+// Durchsicht #1004, Befund 3: Hat die Kostenart keine Zeile in der Liste, ging der Fokus verloren
+test('Sprung „carryOver“ ohne Zeile der Kostenart: Fokus auf der Überschrift der Liste', async () => {
+  render(
+    <PeriodProvider><PropertyProvider><UIProvider>
+      <PeriodSelect />
+      <Kosten units={UNITS} settings={null} focus={{ kind: 'carryOver', category: 'Aufzug' }} onFocusDone={() => {}} />
+    </UIProvider></PropertyProvider></PeriodProvider>,
+  )
+  const head = await screen.findByText(`Positionen aus ${PREV} für ${YEAR} übernehmen`, undefined, { timeout: 5000 })
+  await waitFor(() => expect(document.activeElement).toBe(head))
+})

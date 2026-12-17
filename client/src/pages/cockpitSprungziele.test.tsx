@@ -231,6 +231,17 @@ test('Plausibilität: eine Kostenart des Vorjahres fehlt, „Aus … übernehmen
   expect(navigate).toHaveBeenCalledWith('kosten', { kind: 'carryOver', category: 'Wasser/Abwasser' })
 })
 
+// Durchsicht #1004, Befund 2: Der Vergleich zeigt abgeschlossen keinen Knopf zum Übernehmen; das Cockpit auch nicht
+test('Plausibilität abgeschlossen: kein „Aus … übernehmen“, die Zeile führt in den Vergleich', async () => {
+  const navigate = page({
+    units: [unit('u1')], tenancies: [tenancy('t1', 'u1')], settlement: { closed: { closedAt: `${YEAR + 1}-01-10T10:00:00Z`, sentAt: null } },
+    items: [item('g0', {}, YEAR - 1), item('w0', { category: 'Wasser/Abwasser' }, YEAR - 1), item('g')],
+  })
+  await clickRow('Plausibilität zum Vorjahr')
+  expect(screen.queryAllByText(new RegExp(`Aus ${YEAR - 1} übernehmen`))).toEqual([])
+  expect(navigate).toHaveBeenCalledWith('kosten:vergleich', undefined)
+})
+
 test('Anschrift: zwei Ausgezogene ohne neue Anschrift führen zur Karte „Mietverhältnisse“', async () => {
   const gone = { end: `${YEAR}-06-30` }
   const navigate = page({ units: [unit('u1'), unit('u2')], tenancies: [tenancy('t1', 'u1', gone), tenancy('t2', 'u2', gone)] })

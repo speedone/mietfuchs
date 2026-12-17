@@ -218,9 +218,11 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   const formErrors = useFormError<CostField>()
   // Heizung PR 5: Heizpositionen einer Anlage mit eigener Heizperiode tragen deren Schlüssel.
   const [plants, setPlants] = useState<HeatingPlant[]>([])
+  // Die Zeilen zum Übernehmen hängen an den Anlagen (eigene Heizperiode); ein Sprung dorthin wartet auf sie (#1004)
+  const [plantsLoaded, setPlantsLoaded] = useState(false)
   const [heatingPeriod, setHeatingPeriod] = useState('')
   useEffect(() => {
-    api<HeatingPlant[]>(withProperty('/api/heating-plants', propertyId)).then(setPlants).catch(() => setPlants([]))
+    api<HeatingPlant[]>(withProperty('/api/heating-plants', propertyId)).then(setPlants).catch(() => setPlants([])).finally(() => setPlantsLoaded(true))
   }, [propertyId])
   // #690: mit der laufenden Heizperiode, wenn sie erst nach dem gewählten Zeitraum endet.
   const heatingOptions = heatingItemPeriods(plants, view.rules, period, localToday())
@@ -454,18 +456,19 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   // (offen bleibt sie, wie sie ist) und den Fokus auf den Betrag dieser Kostenart setzen, sobald die Zeile gezeichnet ist.
   const [carryFocus, setCarryFocus] = useState<string | null>(null)
   useEffect(() => {
-    if (!itemsLoaded || focus?.kind !== 'carryOver') return
+    if (!itemsLoaded || !plantsLoaded || focus?.kind !== 'carryOver') return
     setError('')
     setCarry((open) => open ?? carryOverRows(items, at, period, { rules: view.rules, plants }, { units, tenancies }))
     setCarryFocus(focus.category)
     onFocusDone?.()
   // Nur beim Sprung, nicht bei jeder Eingabe: Bestand und Zeitraum stehen, sobald die Positionen geladen sind
-  }, [focus, itemsLoaded])
+  }, [focus, itemsLoaded, plantsLoaded])
   useEffect(() => {
     if (carryFocus === null || !carry) return
     setCarryFocus(null)
     const row = [...document.querySelectorAll<HTMLElement>('[data-carry-category]')].find((e) => e.dataset.carryCategory === carryFocus)
-    row?.focus()
+    // Keine Zeile der Kostenart (schon übernommen): dann die Überschrift der Liste, damit der Fokus nicht verloren geht
+    ;(row ?? document.querySelector<HTMLElement>('[data-carry-head]'))?.focus()
   }, [carry, carryFocus])
 
   // Von Hand erfassen aus dem Beleg (#490 PR 3, #487 Teil 2): das Formular „Kostenposition anlegen“ mit dem Beleg und der
@@ -1110,7 +1113,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
 
 
       {carry && (
-        <Card title={<>Positionen aus {at.previousLabel} für {label} übernehmen</>} className="no-print">
+        <Card title={<span data-carry-head tabIndex={-1}>Positionen aus {at.previousLabel} für {label} übernehmen</span>} className="no-print">
           <p className="muted">
             Tragen Sie je Zeile den Betrag {label} ein; angelegt wird erst mit dem Knopf unten, ohne Beleg.{' '}
             <InfoTip label="Was wird übernommen?">
