@@ -2195,10 +2195,11 @@ Vorschau), Datei im Feld `table` (eigener multer im Arbeitsspeicher, 2 MB), Antw
   Eintrag im Verlauf mit der Zahl („24 Zählerstände aus einer Tabelle eingelesen“, `retitleCurrentGroup`); „Rückgängig“
   nimmt genau sie zurück. Tests: reading-import.test.ts (jede Regel), api-tabelle-einlesen.test.ts (Routen, Objekt,
   Abschluss, Zufallstest Einlesen und Rückgängig zeilengleich).
-- **Stände zu einem Stichtag** (#1004, `POST /api/readings/on-date`, Rumpf `{ date, readings: [{ meterId, value }], note? }`):
+- **Stände zu einem Stichtag** (#1004, `POST /api/readings/on-date`, Rumpf `{ date, readings: [{ meterId, value, note? }] }`):
   alle Zähler eines Objekts mit einem Datum, über denselben Weg (`insertReadings`, ein Eintrag im Verlauf „N
   Zählerstände zum TT.MM.JJJJ erfasst“). Ganz oder gar nicht: Jede Zeile geht durch `readingRefusal` und muss einen Stand
-  ab 0 tragen; jede Ablehnung nennt den Zähler, alle zusammen in einer 400 mit „Gespeichert wurde nichts.“. Die Antwort
+  ab 0 tragen; jede Ablehnung nennt den Zähler, alle zusammen in einer 400 mit „Gespeichert wurde nichts.“. Alle Zähler
+  gehören zu einem Objekt, auch ohne `?property=` (400); ein Tag, den es nicht gibt, ist ein Satz vorab. Die Antwort
   nennt `groupId` für „Rückgängig …“ genau dieses Laufs. Fragen wie Rückgang oder doppelter Tag stellt nur die
   Oberfläche (client/src/readingsOnDate.ts). Tests: api-staende-stichtag.test.ts, Schritt in revertFlows.ts.
 - **Ableseliste per KI** (#896, [extractReadingList.ts](extractReadingList.ts)): `POST /api/import/readings/read` (multer im

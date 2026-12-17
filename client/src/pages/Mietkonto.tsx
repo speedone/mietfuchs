@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { JUMP_HIGHLIGHT_MS } from '../components/ReceiptParts'
 import { useTabRevisit } from '../components/Tabs'
 import type { MarkPaidPlan, Payment, PaymentListItem, RentLedger, RentMonth, Settings, SettlementClaim, SettlementClaims, Tenancy, Unit } from '../types'
 import { api, ApiError, errorText, fmtDate, fmtEuro, loadErrorText } from '../api'
@@ -98,6 +99,9 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     const row = document.querySelector<HTMLElement>(`tr[data-payment="${CSS.escape(first)}"]`)
     row?.scrollIntoView?.({ block: 'center' })
     row?.focus()
+    // Nur kurz hervorgehoben, wie jeder Sprung (Durchsicht K3); der Fokus bleibt.
+    const t = setTimeout(() => setShownPayments((s) => (s.seq === shownPayments.seq ? { ids: [], seq: s.seq } : s)), JUMP_HIGHLIGHT_MS)
+    return () => clearTimeout(t)
   }, [shownPayments])
   // Die Zahl der Monate vor der ersten erfassten Zahlung aus der letzten Vorschau (#888): Das Häkchen bleibt stehen,
   // solange die nächste lädt.

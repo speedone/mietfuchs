@@ -63,7 +63,7 @@ import MobileNav, { MOBILE_QUERY, useMediaQuery } from './components/MobileNav'
 import Heizkosten from './pages/Heizkosten'
 import { TermHelp } from './components/Term'
 import GuideThread from './components/GuideThread'
-import { findByFocusKey, focusKeyOf, type FocusKey } from './backTrail'
+import { findByFocusKey, focusKeyOf, pressedControl, type FocusKey } from './backTrail'
 import type { TermId } from '../../shared/glossary.ts'
 import { GUIDES, type GuideId } from '../../shared/guides.ts'
 import Muster from './pages/Muster'
@@ -291,7 +291,23 @@ function Shell() {
   // Rückweg nach einem Sprung (#1004, backTrail.ts): die Seite, von der ein Sprung aus dem Inhalt kam, ihre Höhe und
   // der Knopf des Sprungs. Die Navigation beendet ihn, ebenso ein Sprung mit dem Faden einer Anleitung (die hat ihren
   // eigenen Rückweg); ein weiterer Sprung ersetzt ihn.
-  const [trail, setTrail] = useState<{ tab: Tab; key: FocusKey | null; scrollY: number } | null>(null)
+  // Er gilt nur in Objekt und Zeitraum, in denen gesprungen wurde (`place`, Durchsicht S3): Danach ist die Seite eine
+  // andere, und ein gleich beschrifteter Knopf dort wäre der falsche.
+  const [trail, setTrail] = useState<{ tab: Tab; place: string; key: FocusKey | null; scrollY: number } | null>(null)
+  // Objekt, Zeitraum und Neuaufbau der Seite, gesetzt weiter unten, wo alle drei bekannt sind.
+  const placeRef = useRef('')
+  // Der zuletzt gedrückte Knopf in `main` (Durchsicht S2), Ersatz für den Fokus, den Safari beim Klick nicht setzt.
+  const pressedRef = useRef<Element | null>(null)
+  useEffect(() => {
+    const remember = (e: PointerEvent) => { pressedRef.current = pressedControl(e.target) }
+    document.addEventListener('pointerdown', remember, true)
+    return () => document.removeEventListener('pointerdown', remember, true)
+  }, [])
+  // Die gezeigte Seite und die Nummer des letzten „Zurück“ (Durchsicht K4): Ein Wiederherstellen, das noch sucht, hört auf,
+  // sobald jemand weitergeht oder erneut zurückgeht.
+  const tabRef = useRef(tab)
+  tabRef.current = tab
+  const backSeq = useRef(0)
   const navigateWith = useCallback(async (fromNav: boolean, target: NavTarget, f: JumpTarget | null = null, th?: GuideThreadState | null): Promise<boolean> => {
     const { tab: t, view } = splitTarget(target)
     if (t !== tab && hasOpenForm()) {
@@ -308,7 +324,12 @@ function Shell() {
     if (t === 'unterlagen' && view === 'ordner') setCategoryJump(true)
     setViewJump((j) => nextViewJump(j, t, view))
     if (fromNav || th !== undefined) setTrail(null)
-    else if (t !== tab) setTrail({ tab, key: focusKeyOf(document.activeElement, document.querySelector('main')), scrollY: window.scrollY })
+    else if (t !== tab) {
+      const main = document.querySelector('main')
+      const active = document.activeElement
+      const from = active && active !== document.body ? active : pressedRef.current
+      setTrail({ tab, place: placeRef.current, key: focusKeyOf(from, main), scrollY: window.scrollY })
+    }
     setTab(t, f, th)
     // Die Navigation behält ihren Fokus (der Knopf in der Seitenleiste bleibt stehen)
     if (!fromNav && t !== tab) setLostFocus((n) => n + 1)
@@ -322,13 +343,20 @@ function Shell() {
   const backFromTrail = useCallback(async () => {
     if (!trail) return
     if (!(await navigateWith(true, trail.tab, null, undefined))) return
-    const { key, scrollY } = trail
+    const { tab: target, key, scrollY } = trail
+    const seq = ++backSeq.current
     const started = Date.now()
+    // Ohne Knopf (Sprung von außerhalb von `main`) zählt die Höhe, sobald die Seite ihren Titel zeigt (Durchsicht S2).
     const restore = () => {
-      const el = findByFocusKey(document.querySelector('main'), key)
+      if (seq !== backSeq.current || tabRef.current !== target) return
+      const main = document.querySelector('main')
+      const el = key ? findByFocusKey(main, key) : null
       if (el) {
         window.scrollTo(0, scrollY)
         el.focus({ preventScroll: true })
+      } else if (!key && document.querySelector('main h1')) {
+        window.scrollTo(0, scrollY)
+        focusPageTitle()
       } else if (Date.now() - started < 5000) window.setTimeout(restore, 50)
       else focusPageTitleIfLost()
     }
@@ -562,6 +590,8 @@ function Shell() {
   // Nach der Anmeldung im Dialog (#528): Was beim Laden am 401 scheiterte, steht sonst leer da. Ohne offenes Formular wird
   // die Seite neu eingehängt und der Bestand neu geladen; mit offenem Formular bleibt alles stehen, wie der Dialog sagt.
   const [remount, setRemount] = useState(0)
+  const place = `${propertyId ?? ''}:${periodKeyNow}:${remount}`
+  placeRef.current = place
   useEffect(() => onSignedInAgain(() => {
     if (hasOpenForm()) return
     setRemount((n) => n + 1)
@@ -741,7 +771,7 @@ function Shell() {
         {/* Je Objekt und Jahr neu aufgestellt (#145, Durchsicht zu #141): Formulare und
             Zwischenstände einer Seite gehören zu dem Objekt und Jahr, in dem sie entstanden sind. Die
             Warteschlange der KI-Auswertung liegt darüber (App), sie überlebt den Wechsel (#490). */}
-        {trail && (
+        {trail && trail.place === place && (
           <nav aria-label="Rückweg" className="no-print mb-3 flex items-center gap-1">
             <button type="button" className="btn ghost small" onClick={() => void backFromTrail()}><span aria-hidden="true">← </span>Zurück zu „{tabLabel(trail.tab)}“</button>
             <button type="button" className="btn ghost small" aria-label="Rückweg ausblenden" onClick={() => { setTrail(null); focusPageTitle() }}>✕</button>

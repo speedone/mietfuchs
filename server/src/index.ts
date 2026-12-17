@@ -1704,7 +1704,7 @@ const onDateTitle = (n: number, date: string): string =>
 app.post('/api/readings/on-date', async (req, res) => {
   const body = bodyObject(req)
   const date = body.date
-  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new RouteProblem(400, 'Bitte geben Sie das Datum der Ablesung an.')
+  if (typeof date !== 'string' || !isCalendarDay(date)) throw new RouteProblem(400, 'Bitte geben Sie das Datum der Ablesung an.')
   const list = Array.isArray(body.readings) ? body.readings : []
   if (list.length === 0) throw new RouteProblem(400, 'Bitte tragen Sie mindestens einen Zählerstand ein.')
   const entries = list.map((r: unknown) => (r !== null && typeof r === 'object' ? r as Record<string, unknown> : {}))
@@ -1715,9 +1715,15 @@ app.post('/api/readings/on-date', async (req, res) => {
     const meters = new Map((await readStock(db)).meters.map((m) => [m.id, m]))
     const bodies = entries.map((r) => ({ meterId: r.meterId, date, value: r.value, ...(typeof r.note === 'string' && r.note.trim() !== '' ? { note: r.note } : {}) }))
     const refusals: string[] = []
+    // Ein Lauf gehört zu einem Objekt, auch ohne `?property=` (Durchsicht S4): Die Route ist neu, kein alter Aufrufer
+    // schickt Zähler mehrerer Objekte, und ein Eintrag im Verlauf über zwei Häuser wäre schwer zu verstehen.
+    const found = bodies.map((b) => meters.get(String(b.meterId)))
+    if (found.some((m) => m === undefined)) throw new RouteProblem(400, 'Einen der Zähler gibt es nicht mehr. Bitte laden Sie die Seite neu.')
+    const owners = await Promise.all(bodies.map((b) => propertyOfRecord(db, 'meters', String(b.meterId))))
+    if (new Set(owners).size > 1) throw new RouteProblem(400, 'Die Zähler gehören zu verschiedenen Objekten. Erfassen Sie die Stände je Objekt.')
     for (const b of bodies) {
       const meter = meters.get(String(b.meterId))
-      if (!meter) throw new RouteProblem(400, 'Einen der Zähler gibt es nicht mehr. Bitte laden Sie die Seite neu.')
+      if (!meter) continue
       await requireReferenceInProperty(db, req, 'meters', b.meterId)
       if (typeof b.value !== 'number' || !Number.isFinite(b.value) || b.value < 0) {
         refusals.push(`${meter.name}: Der Zählerstand fehlt oder ist keine Zahl ab 0.`)

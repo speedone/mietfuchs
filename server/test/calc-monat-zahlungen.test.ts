@@ -29,3 +29,17 @@ test('Mietkonto: jeder Monat nennt die Zahlungen, die ihn tilgen, auch eine aus 
   // Nach dem Jahresende gezahlt zählt im Mietkonto des Jahres nicht, also auch nicht hier.
   assert.equal(row.months.some((m) => m.paymentIds?.includes('spaet')), false)
 })
+
+// Durchsicht S1: Eine Rücklastschrift nimmt eine Zahlung zurück, unter ihrer eigenen Kennung. Der Monat nennt sie mit,
+// sonst stünden zwei Zahlungen über zusammen das doppelte Soll da und die Rücknahme fehlte.
+test('Mietkonto: ein Monat mit Rücklastschrift nennt auch sie, in der Reihenfolge der Tilgung', () => {
+  const row = rowOf([
+    { id: 'a', tenancyId: 'm', date: '2025-01-03', amountCents: 60000 },
+    { id: 'b', tenancyId: 'm', date: '2025-02-03', amountCents: 60000 },
+    { id: 'r', tenancyId: 'm', date: '2025-02-10', amountCents: -60000 },
+    { id: 'c', tenancyId: 'm', date: '2025-02-20', amountCents: 60000 },
+  ])
+  const feb = row.months[1] ?? assert.fail('kein Februar')
+  assert.equal(feb.paidCents, 60000)
+  assert.deepEqual(feb.paymentIds, ['b', 'r', 'c'])
+})

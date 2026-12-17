@@ -88,3 +88,14 @@ test('Stichtag: ohne Stand eine Meldung, nichts gesendet', async () => {
   expect(await within(dialog).findAllByText('Bitte tragen Sie mindestens einen Zählerstand ein.')).not.toHaveLength(0)
   expect(posted).toHaveLength(0)
 })
+
+// Durchsicht K5: Ein Feld eintippen und wieder leeren ist keine Änderung; „Abbrechen“ schließt ohne Rückfrage.
+test('Stichtag: getippt und wieder geleert gilt nicht als geändert', async () => {
+  const dialog = await openDrawer()
+  const field = within(dialog).getByLabelText(/^Stand Hauptzähler/)
+  fireEvent.change(field, { target: { value: '150' } })
+  fireEvent.change(field, { target: { value: '' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: /Stände zu einem Stichtag/ })).toBeNull())
+  expect(screen.queryByText('Änderungen verwerfen?')).toBeNull()
+})

@@ -3,13 +3,14 @@
 // Fälligkeitstag und Monat; „Monate als bezahlt erfassen …“ öffnet ein Seitenfenster mit Vorschau des Servers und legt
 // mit dessen Marke an. Gesperrt ohne Mietverhältnisse im Jahr.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { MarkPaidPlan, Payment, RentLedger, RentLedgerRow, RentMonth, Tenancy, Unit } from '../types'
 import { PeriodProvider } from '../period'
 import { PropertyProvider } from '../property'
 import { UIProvider } from '../components/feedback'
 import { fmtEuro } from '../api'
 import Mietkonto from './Mietkonto'
+import { JUMP_HIGHLIGHT_MS } from '../components/ReceiptParts'
 
 // Ein abgelaufenes Jahr: Vorgabe „Bis Monat“ ist Dezember, kein Fälligkeitstag liegt nach heute.
 const YEAR = new Date().getFullYear() - 1
@@ -288,9 +289,15 @@ test('Bezahlter Monat: führt zu seinen Zahlungen in „Zahlungseingänge“ und
   // Januar tilgt eine Zahlung aus dem Vorjahr, die die Liste des Jahres nicht zeigt: kein Knopf
   await within(brandt).findByRole('button', { name: /^Feb.*zu den Zahlungen$/ })
   expect(within(brandt).queryByRole('button', { name: /^Jan/ })).toBeNull()
-  fireEvent.click(within(brandt).getByRole('button', { name: /^Feb.*zu den Zahlungen$/ }))
-  const rows = [...document.querySelectorAll('tr.focus-target')].map((r) => r.getAttribute('data-payment'))
-  expect(rows.sort()).toEqual(['z2', 'z3'])
-  // Den Fokus bekommt die erste Zahlung in der Reihenfolge der Tilgung; die Liste steht neueste zuerst
-  expect(document.activeElement?.getAttribute('data-payment')).toBe('z2')
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+  try {
+    fireEvent.click(within(brandt).getByRole('button', { name: /^Feb.*zu den Zahlungen$/ }))
+    const rows = [...document.querySelectorAll('tr.focus-target')].map((r) => r.getAttribute('data-payment'))
+    expect(rows.sort()).toEqual(['z2', 'z3'])
+    // Den Fokus bekommt die erste Zahlung in der Reihenfolge der Tilgung; die Liste steht neueste zuerst
+    expect(document.activeElement?.getAttribute('data-payment')).toBe('z2')
+    // Hervorgehoben nur kurz, wie jeder Sprung (JUMP_HIGHLIGHT_MS, Durchsicht K3)
+    act(() => { vi.advanceTimersByTime(JUMP_HIGHLIGHT_MS) })
+    expect(document.querySelectorAll('tr.focus-target')).toHaveLength(0)
+  } finally { vi.useRealTimers() }
 })

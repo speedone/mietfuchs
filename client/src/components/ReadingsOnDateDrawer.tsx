@@ -12,6 +12,12 @@ import type { Meter, Reading } from '../types'
 import { latestReading } from '../../../shared/readingQuestion.ts'
 import { buildOnDateBody, onDateCreatedText, onDateQuestion, type OnDateField, type OnDateForm } from '../readingsOnDate'
 
+// Ein geleertes Feld fällt aus `values` (Durchsicht K5): Sonst gälte das Fenster nach Tippen und Leeren als geändert.
+function withValue(values: Record<string, string>, id: string, text: string): Record<string, string> {
+  const { [id]: _, ...rest } = values
+  return text === '' ? rest : { ...rest, [id]: text }
+}
+
 export type OnDateResult = { groupId: number | null; text: string }
 
 export default function ReadingsOnDateDrawer({ propertyId, meters, readings, today, placeOf, onClose, onDone }: {
@@ -69,7 +75,7 @@ export default function ReadingsOnDateDrawer({ propertyId, meters, readings, tod
       {meters.map((m) => (
         <Field key={m.id} label={`Stand ${m.name}`} hint={`${placeOf(m)} · ${lastText(m)}`} {...errors.field(`value:${m.id}`)}>
           <input inputMode="decimal" value={form.values[m.id] ?? ''}
-            onChange={(e) => setForm({ ...form, values: { ...form.values, [m.id]: e.target.value } })} />
+            onChange={(e) => setForm({ ...form, values: withValue(form.values, m.id, e.target.value) })} />
         </Field>
       ))}
       <p className="muted">Einen Zählerwechsel, eine Schätzung oder einen Stichtagswert erfassen Sie am Zähler mit „+ Ablesung anlegen“.</p>

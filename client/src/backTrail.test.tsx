@@ -8,7 +8,10 @@ import type { Property, Tenancy, Unit } from './types'
 import App from './App'
 import { focusKeyOf, findByFocusKey } from './backTrail'
 
-const PROPERTIES: Property[] = [{ id: 'objekt-1', name: 'Lindenweg 12', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null }]
+const PROPERTIES: Property[] = [
+  { id: 'objekt-1', name: 'Lindenweg 12', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null },
+  { id: 'objekt-2', name: 'Birkenweg 3', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null },
+]
 const UNITS: Unit[] = [{ id: 'u-a', propertyId: 'objekt-1', name: 'DG', areaM2: 60, participates: true }]
 const TENANCIES: Tenancy[] = [{ id: 't-a', unitId: 'u-a', tenantName: 'Müller', persons: 1, personHistory: [{ from: '2020-01-01', persons: 1 }], start: '2020-01-01', end: '2020-12-31', prepayments: [], prepaymentOverrides: {}, baseRents: [] }]
 
@@ -46,6 +49,31 @@ test('Rückweg: nach dem Sprung „Zurück zu „Mietkonto““, zurück mit de
   expect(screen.getByRole('heading', { level: 1, name: 'Stammdaten' })).toBeTruthy()
   fireEvent.click(back)
   await waitFor(() => expect(document.activeElement?.textContent).toBe('Mietverhältnisse prüfen'))
+  expect(screen.queryByRole('button', { name: /Zurück zu „/ })).toBeNull()
+})
+
+// Durchsicht S2: Safari und Firefox auf dem Mac fokussieren beim Klick keinen Knopf; der Rückweg merkt sich deshalb
+// auch den zuletzt gedrückten Knopf in `main`.
+test('Rückweg: auch ohne Fokus beim Klick steht der Fokus danach wieder auf dem Knopf des Sprungs', async () => {
+  render(<App />)
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Mietkonto/ }))
+  const jump = await screen.findByRole('button', { name: 'Mietverhältnisse prüfen' }, { timeout: 5000 })
+  ;(document.activeElement as HTMLElement | null)?.blur()
+  fireEvent.pointerDown(jump)
+  fireEvent.click(jump)
+  fireEvent.click(await screen.findByRole('button', { name: /Zurück zu „Mietkonto“/ }))
+  await waitFor(() => expect(document.activeElement?.textContent).toBe('Mietverhältnisse prüfen'))
+})
+
+// Durchsicht S3: Nach einem Wechsel des Objekts führte der Rückweg auf die Seite eines anderen Objekts und konnte dort
+// einen gleich beschrifteten Knopf fokussieren. Er gilt nur im Objekt und Zeitraum, in dem gesprungen wurde.
+test('Rückweg: ein Wechsel des Objekts beendet ihn', async () => {
+  render(<App />)
+  fireEvent.click(within(await screen.findByRole('navigation', { name: 'Hauptnavigation' })).getByRole('button', { name: /Mietkonto/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Mietverhältnisse prüfen' }, { timeout: 5000 }))
+  await screen.findByRole('button', { name: /Zurück zu „Mietkonto“/ })
+  fireEvent.change(screen.getByLabelText('Objekt wählen'), { target: { value: 'objekt-2' } })
+  await waitFor(() => expect((screen.getByLabelText('Objekt wählen') as HTMLSelectElement).value).toBe('objekt-2'))
   expect(screen.queryByRole('button', { name: /Zurück zu „/ })).toBeNull()
 })
 

@@ -863,10 +863,13 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   genommen hat (`focusPageTitleIfLost`). **Rückweg** (#1004, [backTrail.ts](src/backTrail.ts)): Ein solcher Sprung legt
   oben in `main` „← Zurück zu „{Seite}““ an (ein Schritt, der nächste Sprung ersetzt ihn); zurück stellt App.tsx die
   Höhe her und setzt den Fokus auf den Knopf des Sprungs (`focusKeyOf`/`findByFocusKey`: Text und Stelle unter gleich
-  beschrifteten, gesucht bis fünf Sekunden), sonst auf den Titel. Navigation, Faden einer Anleitung und ✕ beenden ihn.
+  beschrifteten, gesucht bis fünf Sekunden), sonst auf den Titel. Ohne Fokus beim Klick (Safari, Firefox auf dem Mac)
+  nimmt er den zuletzt gedrückten Knopf (`pressedControl`). Navigation, Faden einer Anleitung, ✕ und ein Wechsel von
+  Objekt oder Zeitraum beenden ihn (gilt nur am `place` des Sprungs); ein Weitergehen bricht das Suchen ab.
   Offene Fenster und Entwürfe der Ausgangsseite kommen nicht zurück (die Seite wird ausgehängt). Test: backTrail.test.tsx.
   **Bezahlter Monat** im Mietkonto: Die Zelle ist ein Knopf zu ihren Zahlungen (`RentMonth.paymentIds` aus calc.ts) in
-  „Zahlungseingänge“, die hervorgehoben werden und den Fokus bekommen.
+  „Zahlungseingänge“, die kurz hervorgehoben werden (`JUMP_HIGHLIGHT_MS`) und den Fokus bekommen; eine Rücklastschrift
+  steht mit darunter.
   Ein Eintrag ohne Formular, aber mit einem Bereich auf seiner Seite, wird hervorgehoben wie eine Karte
   (`useSubjectJump`, Kennung `data-jump="Art:Kennung"`): `heatingCosts` hebt auf der Seite Heizkosten den Bereich der
   Anlage hervor (mehr als die Anlage nennt der Hinweis nicht), `heatingPlant` mit leerer Kennung
@@ -1489,8 +1492,10 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   geladen (`onReverted`, das `reload` der App samt Objekten; Zeitraum, Namen, Wohnungen, Mietverhältnisse und
   Heizanlagen können sich geändert haben) und die Liste neu. Zurückgenommene Einträge tragen
   „zurückgenommen“, Schranken haben keine Knöpfe; nur lesbare tragen beide Knöpfe, denn die Vorschau entscheidet, ob
-  der Stand über eine Sicherung erreichbar ist. „Rückgängig“ in der Mitteilung nach einer Speicheraktion gibt es noch
-  nicht (die Mitteilungen haben keine Aktion).
+  der Stand über eine Sicherung erreichbar ist. Mitteilungen haben keine Aktion; nach Läufen mit vielen Einträgen
+  („Monate als bezahlt erfassen“, Stände zu einem Stichtag, #1004) steht stattdessen die Zeile
+  [UndoRun.tsx](src/components/UndoRun.tsx) mit „Rückgängig …“: Sie nimmt nur die Gruppe dieses Laufs zurück
+  (`undoRunRefusal` in journalRevert.ts) und verweist nach weiteren Änderungen auf den Verlauf.
 - **Sicherungspunkte in der Zeitachse** (#318, server/src/db/CLAUDE.md „Sicherungspunkte im Verlauf“): Die Liste kommt
   mit `snapshots=1` (`journalQuery`); `isSnapshot` trennt die Zeilen, geblättert wird ab der ältesten **Gruppe**, und eine
   Seite ist voll, wenn sie 50 Gruppen trägt. Eine Sicherung ist eine eigene, ruhige Zeile (`SnapshotRow`, `data-snapshot`,

@@ -1630,6 +1630,7 @@ export function ledgerRows(
       // Umsatzsteuer (#316, S1-5): davon Steuer im Soll und die Steuer im Gezahlten, nur bei einer Steuerstaffel.
       const vatOf = vatLedgerOf(t, account.slices, span.to)
       // Welche Zahlungen einen Monat tilgen (#1004: vom bezahlten Monat zu seiner Zahlung), bis zum selben Tag wie `paidCents`.
+      // Eine Rücklastschrift bucht ihre Rücknahme unter ihrer eigenen Kennung; sie zählt mit (jede Zahlung mit Anteil ≠ 0).
       const paymentsUntil = options.paymentsUntil === undefined ? span.to : minText(options.paymentsUntil, span.to)
       const paymentsOfMonth = new Map<string, Map<string, number>>()
       for (const sl of account.slices) {
@@ -1638,7 +1639,7 @@ export function ledgerRows(
         byPayment.set(sl.paymentId, (byPayment.get(sl.paymentId) ?? 0) + sl.cents)
         paymentsOfMonth.set(sl.month, byPayment)
       }
-      const paymentIdsOf = (mm: string): string[] => [...(paymentsOfMonth.get(mm) ?? new Map<string, number>())].filter(([, cents]) => cents > 0).map(([id]) => id)
+      const paymentIdsOf = (mm: string): string[] => [...(paymentsOfMonth.get(mm) ?? new Map<string, number>())].filter(([, cents]) => cents !== 0).map(([id]) => id)
       const rowMonths = months.map((mm, k): RentMonth => {
         // Dieselbe Monatsregel wie die Abrechnung (#311): im angebrochenen Monat anteilig. Das Soll je
         // Bestandteil kommt aus `monthSoll` (shared/monthRate.ts), derselben Stelle wie die Tilgung (#312).

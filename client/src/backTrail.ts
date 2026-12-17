@@ -27,3 +27,8 @@ export function findByFocusKey(root: Element | null, key: FocusKey | null): HTML
   const same = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((e) => labelOf(e) === key.text)
   return same[key.index] ?? null
 }
+
+// Der Knopf unter dem Zeiger beim Drücken (Durchsicht S2): Safari und Firefox auf dem Mac setzen beim Klick keinen Fokus
+// auf einen Knopf, `document.activeElement` ist dann `<body>`. App.tsx merkt sich deshalb, was zuletzt gedrückt wurde.
+export const pressedControl = (target: EventTarget | null): Element | null =>
+  target instanceof Element ? target.closest(FOCUSABLE) : null

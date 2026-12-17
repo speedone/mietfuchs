@@ -59,3 +59,33 @@ test('Stände zu einem Stichtag: ohne Datum, ohne Stände, doppelter Zähler ode
     ]) assert.equal((await post(s, body)).status, 400, JSON.stringify(body))
   } finally { s.stop() }
 })
+
+// Durchsicht S4: Ein Lauf gehört zu einem Objekt, auch ohne `?property=` (die Route ist neu, kein alter Aufrufer).
+test('Stände zu einem Stichtag: Zähler aus zwei Objekten in einem Lauf sind 400, nichts wird geschrieben', async () => {
+  const s = await startServer()
+  try {
+    const { cold } = await house(s)
+    const other = await s.api<{ id: string }>('/api/properties', jsonPost({ name: 'Zweites Haus' }))
+    const far = await s.api<Meter>(`/api/meters?property=${other.id}`, jsonPost({ propertyId: other.id, name: 'Strom', unitId: null, type: 'strom', unit: 'kWh' }))
+    const before = await dumpStock(s.dataDir)
+    const res = await post(s, { date: '2025-12-31', readings: [{ meterId: cold.id, value: 120 }, { meterId: far.id, value: 5 }] })
+    assert.equal(res.status, 400)
+    assert.match(await errorFrom(res), /Objekt/)
+    assert.deepEqual(await dumpStock(s.dataDir), before)
+  } finally { s.stop() }
+})
+
+// Durchsicht K1, K2: Die Notiz steht je Stand; ein Tag, den es nicht gibt, ist ein Satz, nicht einer je Zähler.
+test('Stände zu einem Stichtag: Notiz je Stand, ein unmögliches Datum einmal gemeldet', async () => {
+  const s = await startServer()
+  try {
+    const { cold, main } = await house(s)
+    const bad = await post(s, { date: '2025-02-30', readings: [{ meterId: cold.id, value: 1 }, { meterId: main.id, value: 2 }] })
+    assert.equal(bad.status, 400)
+    assert.equal(await errorFrom(bad), 'Bitte geben Sie das Datum der Ablesung an.')
+    const res = await post(s, { date: '2025-12-31', readings: [{ meterId: cold.id, value: 130, note: 'abgelesen vom Mieter' }] })
+    assert.equal(res.status, 200)
+    const stored = (await s.api<Reading[]>('/api/readings')).find((r) => r.date === '2025-12-31') ?? assert.fail('kein Stand')
+    assert.equal(stored.note, 'abgelesen vom Mieter')
+  } finally { s.stop() }
+})
