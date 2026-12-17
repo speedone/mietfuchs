@@ -212,11 +212,22 @@ test('Anleitung und Doku verorten Knöpfe dort, wo sie stehen (#991)', () => {
     /Karte „Wohnungen“, „Müllmeldung …“/,
     /„Mehr“, „Ergebnis je Mieter ansehen“/,
     /Seite Abrechnung, „Als (JSON|CSV) exportieren“/,
+    // Einundzwanzigste Durchsicht
+    /unter „Mehr“ mit „Ergebnis je Mieter ansehen“/,
+    /Knopf über der Liste/,
+    /unter der Tabelle der Wohnungen/,
+    /Unter den Wohnungen zeigt/,
   ]
   const found: string[] = []
   for (const [file, raw] of [...userDocs(), ...sources('shared')]) {
     const text = raw.replace(/\s+/g, ' ')
     for (const re of wrong) if (re.test(text)) found.push(`${file}: ${re.source}`)
   }
+  assert.deepEqual(found, [])
+})
+
+// Einundzwanzigste Durchsicht (#991): „Umbenennen“ öffnet nur ein Fenster und trägt deshalb kein „…“, wie am Konto.
+test('„Umbenennen“ heißt überall gleich (#991)', () => {
+  const found = [...sources('client/src'), ...sources('shared')].filter(([f, s]) => !/\.test\./.test(f) && s.includes("'Umbenennen …'")).map(([f]) => f)
   assert.deepEqual(found, [])
 })

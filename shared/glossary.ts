@@ -2182,7 +2182,7 @@ export const GLOSSARY = {
       'Je Eingang vermerkt die Liste die Monate ohne Bewohner. Eine Einheit, die das ganze Jahr als Gewerbe vermietet ist, hat keine Bewohner und steht nicht in der Liste; der Eingang kann dann „keine Bewohner“ tragen, obwohl dort vermietet ist. Ein Zimmer einer Wohnung steht mit seinem Namen und dem der Wohnung unter deren Eingang.',
     ],
     norm: 'Abfallgebührensatzung Ihrer Gemeinde (nach dem Kommunalabgabengesetz und dem Abfallgesetz Ihres Landes)',
-    needed: 'Wenn Ihre Gemeinde oder der Entsorger die Abfallgebühr nach Personen berechnet und vom Eigentümer eine Meldung verlangt. Stichtag, Form und Frist stehen in der Satzung; wählen Sie den Zähltag danach. Ob eine freie Wohnung mit einer Mindestzahl zählt, regelt ebenfalls die Satzung, Mietfuchs rechnet sie nicht ein. Die Liste öffnen Sie in den Stammdaten unter der Tabelle der Wohnungen mit „Müllmeldung …“; sie lässt sich drucken und als CSV-Datei speichern.',
+    needed: 'Wenn Ihre Gemeinde oder der Entsorger die Abfallgebühr nach Personen berechnet und vom Eigentümer eine Meldung verlangt. Stichtag, Form und Frist stehen in der Satzung; wählen Sie den Zähltag danach. Ob eine freie Wohnung mit einer Mindestzahl zählt, regelt ebenfalls die Satzung, Mietfuchs rechnet sie nicht ein. Die Liste öffnen Sie in den Stammdaten oben rechts im Reiter „Wohnungen“ mit „Müllmeldung …“; sie lässt sich drucken und als CSV-Datei speichern.',
   },
   // Datensicherung: das Backup als ZIP-Datei, im Unterschied zu den automatischen Sicherungen im Verlauf
   backup: {

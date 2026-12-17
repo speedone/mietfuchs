@@ -371,7 +371,7 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
         )}
         {/* Seltene Aktionen eines eigenen Ordners unter „Mehr“, wie in den Stammdaten (#991, dritte Durchsicht) */}
         {node.custom && (
-          <ActionMenu context={node.label} items={[{ id: 'rename' as const, label: 'Umbenennen …', reason: null }, { id: 'delete' as const, label: 'Ordner löschen …', reason: null, danger: true }]}
+          <ActionMenu context={node.label} items={[{ id: 'rename' as const, label: 'Umbenennen', reason: null }, { id: 'delete' as const, label: 'Ordner löschen …', reason: null, danger: true }]}
             onSelect={(id) => (id === 'rename' ? onRename() : onDelete())} />
         )}
       </div>

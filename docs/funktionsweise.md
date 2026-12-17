@@ -16,8 +16,8 @@ Kurzfassung steht im [README](../README.md#funktionen).
    („Stellplatz oder Garage“): mit der Wohnung vermietet (in der Kaltmiete enthalten) oder als eigener Posten mit eigener
    Staffel. Der eigene Posten steht im Mietkonto im Soll, in der Steuer bei der Miete ohne Umlagen und nie in der
    Nebenkostenabrechnung; eine Mieterhöhung der Wohnung lässt ihn unverändert, zählt aber seine Erhöhungen bei
-   Wartefrist und Kappungsgrenze mit (Wohnung und Stellplatz sind ein Mietverhältnis, BGH VIII ZR 249/23). Unter den
-   Wohnungen zeigt **„Belegung ansehen“** (bei mehreren Objekten wählst du im Fenster auch „Alle Objekte“), welche Einheiten
+   Wartefrist und Kappungsgrenze mit (Wohnung und Stellplatz sind ein Mietverhältnis, BGH VIII ZR 249/23). Oben rechts im
+   Reiter „Wohnungen“ zeigt **„Belegung ansehen“** (bei mehreren Objekten wählst du im Fenster auch „Alle Objekte“), welche Einheiten
    heute frei oder vermietet sind und seit oder ab wann, mit Filter nach Art und „Nur freie Einheiten“, und je Einheit
    aufklappbar alle Mieter mit Zeitraum und Kaltmiete. Daneben öffnet **„Müllmeldung …“** die Liste, die viele Gemeinden
    für die Abfallgebühr verlangen: je Wohnung und Monat eines Jahres die Personen, Summe je Eingang und für das Objekt,

@@ -397,12 +397,12 @@ test('„+ Unterordner anlegen“ öffnet das Fenster „Unterordner anlegen“'
   expect(await screen.findByRole('dialog', { name: 'Unterordner anlegen' })).toBeTruthy()
 })
 
-test('Eigener Ordner: „Umbenennen …“ und „Ordner löschen …“ stehen unter „Mehr“, nicht als Knöpfe in der Karte (#991)', async () => {
+test('Eigener Ordner: „Umbenennen“ und „Ordner löschen …“ stehen unter „Mehr“, nicht als Knöpfe in der Karte (#991)', async () => {
   page()
   await screen.findByRole('navigation', { name: 'Pfad' })
   expect(screen.queryByRole('button', { name: 'Umbenennen' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Ordner löschen …' })).toBeNull()
-  await chooseAction(screen.getByRole('button', { name: 'Mehr zu Streit Nebenkosten 2025' }), 'Umbenennen …')
+  await chooseAction(screen.getByRole('button', { name: 'Mehr zu Streit Nebenkosten 2025' }), 'Umbenennen')
   expect(await screen.findByRole('dialog', { name: 'Ordner umbenennen' })).toBeTruthy()
 })
 
