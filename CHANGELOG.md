@@ -17,6 +17,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
+- Kleinigkeiten aus der Bedienprüfung als Neuling: Das leere Mietkonto eines Jahres ohne Mietverhältnis sagt seinen
+  Satz nur noch einmal, ohne gesperrten Knopf daneben; der Reiter „Kautionen“ beginnt mit einer Zeile, die Herkunft des
+  Stands steht hinter ⓘ; die Karte „Heizung“ ohne Anlage trägt nur ein Hilfezeichen; die Kalenderdatei in der Wartung und
+  das Kalender-Abo in den Einstellungen verweisen sichtbar aufeinander; der Filter des Verlaufs nennt das Objekt beim Namen,
+  und seine Einleitung stimmt auch bei „Alle Objekte“ ([#999](https://github.com/speedone/mietfuchs/issues/999)).
 - Mietkonto: Nach „Monate als bezahlt erfassen“ steht „Rückgängig …“ für genau diesen Lauf. Ein bezahlter Monat führt
   mit einem Klick zu seinen Zahlungen in „Zahlungseingänge“ und hebt sie hervor
   ([#1004](https://github.com/speedone/mietfuchs/issues/1004)).

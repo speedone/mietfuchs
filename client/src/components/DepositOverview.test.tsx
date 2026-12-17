@@ -276,3 +276,13 @@ test('„Alle Objekte“: die Buchung geht an das Objekt der Zeile, die Zeile ze
   expect(table.isConnected).toBe(true)
   expect(navigated).not.toHaveBeenCalled()
 })
+
+// #999: Die Einleitung sagt nicht in der Karte noch einmal, was der Untertitel und der Knopf der Zeile sagen; die Herkunft
+// des Stands steht hinter ⓘ.
+test('Einleitung: eine kurze Zeile, die Herkunft des Stands hinter ⓘ, kein Satz über den Knopf', async () => {
+  renderOverview()
+  await screen.findByRole('table', { name: 'Kautionen, Haus Eins' })
+  expect(document.body.textContent).not.toContain('Buchen und ändern Sie über den Knopf')
+  const tip = screen.getByRole('button', { name: 'Woher kommt der Stand?' })
+  expect(tip.closest('p')?.textContent?.replace('ⓘ', '').trim()).toBe('Der Stand folgt den Kautionsbuchungen.')
+})

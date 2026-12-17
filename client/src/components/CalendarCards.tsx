@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react'
 import { api, errorText, readableMessage } from '../api'
 import { appFetch, useAccess } from '../access'
-import { calendarFileHref, feedAddress, feedReachText, FEED_SECRET_TEXT, FILE_SHARE_TEXT, isLoopbackOrigin, skippedText } from '../calendarView'
+import { calendarFileHref, feedAddress, feedReachText, FEED_SECRET_TEXT, FEED_TO_FILE_TEXT, FILE_SHARE_TEXT, FILE_TO_FEED_TEXT, isLoopbackOrigin, skippedText } from '../calendarView'
 import { CALENDAR_OVERDUE_TEXT } from '../../../shared/calendarTexts.ts'
 import { copyText } from '../copyText'
 import { useLoad } from '../useLoad'
@@ -56,8 +56,7 @@ export function CalendarFileCard({ propertyId, propertyName, multipleProperties 
       <p className="muted">
         Ihre <Term id="calendarFeed">Termine</Term> der nächsten zwei Jahre als Datei für Ihr Kalenderprogramm, Stand von heute.{' '}
         <InfoTip label="Was steht in der Datei?">
-          Fristen, Prüfungen und eigene Termine aus „Demnächst fällig“, je als ganztägiger Termin. Laufend aktuell bleibt der Kalender
-          mit dem Abo in den Einstellungen. {CALENDAR_OVERDUE_TEXT}
+          Fristen, Prüfungen und eigene Termine aus „Demnächst fällig“, je als ganztägiger Termin. {CALENDAR_OVERDUE_TEXT}
         </InfoTip>
       </p>
       {multipleProperties && (
@@ -74,6 +73,7 @@ export function CalendarFileCard({ propertyId, propertyName, multipleProperties 
         <input type="checkbox" checked={names} onChange={(e) => setNames(e.target.checked)} />
         Namen der Mieter und Notizen aufnehmen
       </label>
+      <p className="muted">{FILE_TO_FEED_TEXT}</p>
       <p className="muted">{FILE_SHARE_TEXT}{names ? ' Mit diesem Häkchen stehen Namen und Notizen in der Beschreibung der Termine.' : ''}</p>
       {skipped.length > 0 && <p className="muted">{skippedText(skipped)}</p>}
       <button type="button" className="btn secondary" disabled={busy} onClick={() => void download()}>Kalenderdatei herunterladen</button>
@@ -170,6 +170,7 @@ export function CalendarFeedCard() {
           Mit einer <Term id="calendarFeed">Abo-Adresse</Term> holt sich Ihr Kalenderprogramm die Termine aus „Demnächst fällig“ selbst und bleibt aktuell.
         </p>
         <p className="muted">{FEED_SECRET_TEXT} {CALENDAR_OVERDUE_TEXT}</p>
+        <p className="muted">{FEED_TO_FILE_TEXT}</p>
         <p className="muted">{reach}</p>
         {!enabled && (
           <button type="button" className="btn secondary" disabled={busy} onClick={() => void create(false)}>Abo einschalten</button>

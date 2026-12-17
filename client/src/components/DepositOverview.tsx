@@ -17,6 +17,7 @@ import { useLoad } from '../useLoad'
 import DisclosureButton from './DisclosureButton'
 import EmptyState from './EmptyState'
 import Field from './Field'
+import InfoTip from './InfoTip'
 import LoadGate from './LoadGate'
 import { NoticeBox } from './Notice'
 import Table from './Table'
@@ -243,10 +244,14 @@ export default function DepositOverview({ scope, onScopeChange, onNavigate, sett
           </Field>
         </div>
       )}
+      {/* #999: eine Zeile; was der Untertitel und „Kaution führen“ in der Zeile sagen, steht hier nicht noch einmal */}
       <p className="muted">
-        Der Stand ist, was laut den Kautionsbuchungen bei Ihnen liegt, wie im Fenster „Kaution“ des Mietverhältnisses. Ohne
-        Kautionsbuchung gilt der Stand aus den Stammdaten, und die Kaution zählt nicht in den Summen. Buchen und ändern
-        Sie über den Knopf in der Zeile des Mieters.
+        Der Stand folgt den Kautionsbuchungen.{' '}
+        <InfoTip label="Woher kommt der Stand?">
+          Der Stand ist, was laut den Kautionsbuchungen bei Ihnen liegt, wie im Fenster „Kaution“ des Mietverhältnisses. Ohne
+          Kautionsbuchung gilt der Stand aus den Stammdaten, und die Kaution zählt nicht in den Summen; der Satz unter der
+          Tabelle nennt die, die laut Stammdaten erhalten sind.
+        </InfoTip>
       </p>
       <LoadGate state={state} retry={retry} what="die Kautionen">
         {parts.length === 0 && <p className="muted">Noch keine Mietverhältnisse.</p>}

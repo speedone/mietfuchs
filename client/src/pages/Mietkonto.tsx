@@ -373,8 +373,9 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                 + Zahlung anlegen
               </button>
             )}
-            {/* #608: offene Monate in einem Schritt, mit Vorschau; Teilzahlungen bleiben bei „+ Zahlung anlegen“. */}
-            {tenancies.length > 0 && (
+            {/* #608: offene Monate in einem Schritt, mit Vorschau; Teilzahlungen bleiben bei „+ Zahlung anlegen“. Ohne
+                Mietverhältnis im Jahr sagt der Leerzustand den Grund mit Weg, der gesperrte Knopf wiederholte ihn (#999). */}
+            {tenancies.length > 0 && ledger?.rows.length !== 0 && (
               <>
                 <button
                   className="btn secondary"

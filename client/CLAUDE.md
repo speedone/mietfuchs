@@ -72,7 +72,8 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   KI-Belegauswertung, Daten & Sicherung (mit den Rechtswerten), Verlauf, Zugang & Geräte, Über Mietfuchs; gemerkt je
   Sitzung (`mietfuchs.einstellungen.reiter`), Panels erst beim Öffnen eingehängt. Ein Sprung auf eine Karte (`section`)
   setzt erst den Reiter (`tabOfSection`), hervorgehoben wird, wenn er offen ist (`ready` von `useSectionJump`). Die
-  Kontextzeile nennt das Objekt nur im Reiter „Verlauf“. Im Reiter „Zugang & Geräte“ steht, solange Mietfuchs nur auf
+  Kontextzeile nennt das Objekt nur im Reiter „Verlauf“; dort nennt es auch der Filter („Nur „…““), die Einleitung folgt
+  dessen Wahl (#999). Im Reiter „Zugang & Geräte“ steht, solange Mietfuchs nur auf
   diesem Rechner ohne Passwort läuft (nicht im Fenster, ohne Heimnetz- und Verbindungskarte), die Karte „Weitere Geräte“
   (`SecondDeviceCard`, #1004) mit dem Link `SECOND_DEVICE_URL` (shared/support.ts, Anker geprüft in issue-templates.test.ts). Die vier Vorlagen stehen als Karte „Vorlagen für Schreiben“
   mit je einer Zeile ([TemplateRow.tsx](src/components/TemplateRow.tsx): Name, Stand, „Bearbeiten“ mit dem Namen für
@@ -381,7 +382,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   im Kalender abonnieren“: „Abo einschalten“, die Adresse nur nach dem Erzeugen (der Server speichert nur den Hash) mit
   „Adresse kopieren“ (`copyText`), „Neue Adresse erzeugen …“ und „Abo ausschalten …“ mit Rückfrage `danger`. Wer die
   Adresse erreicht, sagt `feedReachText` aus `reachable`/`window` von `GET /api/auth` und ob die Seite über diesen
-  Rechner geöffnet ist. Kein Name eines Kalenderprogramms, nur „Ihr Kalenderprogramm“. Tests: calendarView.test.ts,
+  Rechner geöffnet ist. Jede der beiden Karten verweist sichtbar auf die andere (`FILE_TO_FEED_TEXT`, `FEED_TO_FILE_TEXT`, #999). Kein Name eines Kalenderprogramms, nur „Ihr Kalenderprogramm“. Tests: calendarView.test.ts,
   components/CalendarCards.test.tsx.
   **Anschaffungskosten des Gebäudes** und „Warnen ab (% der Grenze)“ stehen im Formular „Objekt“ unter „Für die Steuer
   (Anlage V)“ (`acquisitionBody`, gesendet nur bei Änderung); mit ihnen nennt der Hinweis der Steuer die Summe
