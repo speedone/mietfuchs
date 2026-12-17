@@ -114,6 +114,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   // #695: Der Satz nennt danach die Zahl („24 Zählerstände aus einer Tabelle eingelesen“, `retitleCurrentGroup`); die
   // Vorschau (…/plan) liest nur.
   'POST /api/import/readings': s('Zählerstände aus einer Tabelle eingelesen', 'readings'),
+  'POST /api/readings/on-date': s('Zählerstände zu einem Stichtag erfasst', 'readings'),
   'POST /api/import/tenancies': s('Mietverhältnisse aus einer Tabelle eingelesen', 'tenancies'),
   'POST /api/co2-refunds': s('CO₂-Erstattung angelegt'),
   'PUT /api/co2-refunds/:id': s('CO₂-Erstattung geändert'),

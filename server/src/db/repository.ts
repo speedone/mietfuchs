@@ -1686,13 +1686,18 @@ export async function insertPayments(db: Database, bodies: readonly unknown[], n
 // Zählerstände aus einer Tabelle (#695): alle in einer Transaktion, ganz oder gar nicht, je Rumpf dieselbe
 // Verschmelzung und derselbe Wächter wie POST /api/readings. Ein Eintrag im Verlauf mit der Zahl im Satz; „Rückgängig“
 // nimmt genau diese Ablesungen wieder heraus.
-export async function insertReadings(db: Database, bodies: readonly unknown[], newId: () => string, title: string): Promise<string[]> {
+// Ergibt die Kennungen und die Gruppe im Verlauf (#1004: „Rückgängig“ an der Seite nach den Ständen zu einem Stichtag).
+export async function insertReadings(db: Database, bodies: readonly unknown[], newId: () => string, title: string): Promise<{ ids: string[], groupId: number | null }> {
   const ids = bodies.map(() => newId())
+  let groupId: number | null = null
   await db.transaction(async (tx) => {
     for (const [i, body] of bodies.entries()) await insertEntityIn(tx, 'readings', ids[i] ?? newId(), body)
-    if (bodies.length > 0) await retitleCurrentGroup(tx, title)
+    if (bodies.length > 0) {
+      await retitleCurrentGroup(tx, title)
+      groupId = await currentGroupId(tx)
+    }
   })
-  return ids
+  return { ids, groupId }
 }
 
 // Was der Wächter beim Anlegen dieser Ablesung ablehnte, als Satz, ohne zu schreiben; `null`, wenn er sie annähme. Für
