@@ -63,6 +63,7 @@ import MobileNav, { MOBILE_QUERY, useMediaQuery } from './components/MobileNav'
 import Heizkosten from './pages/Heizkosten'
 import { TermHelp } from './components/Term'
 import GuideThread from './components/GuideThread'
+import { findByFocusKey, focusKeyOf, type FocusKey } from './backTrail'
 import type { TermId } from '../../shared/glossary.ts'
 import { GUIDES, type GuideId } from '../../shared/guides.ts'
 import Muster from './pages/Muster'
@@ -287,6 +288,10 @@ function Shell() {
   // (`unterlagen:ordner`, nav.ts).
   const [lostFocus, setLostFocus] = useState(0)
   useEffect(() => { if (lostFocus > 0) focusPageTitleIfLost() }, [lostFocus])
+  // Rückweg nach einem Sprung (#1004, backTrail.ts): die Seite, von der ein Sprung aus dem Inhalt kam, ihre Höhe und
+  // der Knopf des Sprungs. Die Navigation beendet ihn, ebenso ein Sprung mit dem Faden einer Anleitung (die hat ihren
+  // eigenen Rückweg); ein weiterer Sprung ersetzt ihn.
+  const [trail, setTrail] = useState<{ tab: Tab; key: FocusKey | null; scrollY: number } | null>(null)
   const navigateWith = useCallback(async (fromNav: boolean, target: NavTarget, f: JumpTarget | null = null, th?: GuideThreadState | null): Promise<boolean> => {
     const { tab: t, view } = splitTarget(target)
     if (t !== tab && hasOpenForm()) {
@@ -302,6 +307,8 @@ function Shell() {
     // Der Ordner der Belege ist die Ansicht „Nach Kostenart“ der Unterlagen (#802)
     if (t === 'unterlagen' && view === 'ordner') setCategoryJump(true)
     setViewJump((j) => nextViewJump(j, t, view))
+    if (fromNav || th !== undefined) setTrail(null)
+    else if (t !== tab) setTrail({ tab, key: focusKeyOf(document.activeElement, document.querySelector('main')), scrollY: window.scrollY })
     setTab(t, f, th)
     // Die Navigation behält ihren Fokus (der Knopf in der Seitenleiste bleibt stehen)
     if (!fromNav && t !== tab) setLostFocus((n) => n + 1)
@@ -310,6 +317,23 @@ function Shell() {
   const navigate = useCallback((target: NavTarget, f: JumpTarget | null = null, th?: GuideThreadState | null) => navigateWith(false, target, f, th), [navigateWith])
   // Die Navigation selbst (Seitenleiste, Menüblatt, untere Leiste) beendet den Faden.
   const navigateFromNav = useCallback((t: NavTarget) => navigateWith(true, t, null, null), [navigateWith])
+  // „← Zurück zu …“: wie die Navigation (kein neuer Rückweg, der Faden bleibt), danach Höhe und Fokus von vorher. Die
+  // Seite lädt erst; gesucht wird bis zu fünf Sekunden, dann steht der Fokus auf ihrem Titel.
+  const backFromTrail = useCallback(async () => {
+    if (!trail) return
+    if (!(await navigateWith(true, trail.tab, null, undefined))) return
+    const { key, scrollY } = trail
+    const started = Date.now()
+    const restore = () => {
+      const el = findByFocusKey(document.querySelector('main'), key)
+      if (el) {
+        window.scrollTo(0, scrollY)
+        el.focus({ preventScroll: true })
+      } else if (Date.now() - started < 5000) window.setTimeout(restore, 50)
+      else focusPageTitleIfLost()
+    }
+    window.setTimeout(restore, 0)
+  }, [trail, navigateWith])
   // Nach dem Sprung aus der Anleitung steht der Fokus auf dem Titel der Zielseite (Durchsicht von PR 2, S1); `seq`
   // zählt die Sprünge, der Effekt läuft, wenn die neue Seite gezeichnet ist.
   const [titleFocus, setTitleFocus] = useState(0)
@@ -717,6 +741,12 @@ function Shell() {
         {/* Je Objekt und Jahr neu aufgestellt (#145, Durchsicht zu #141): Formulare und
             Zwischenstände einer Seite gehören zu dem Objekt und Jahr, in dem sie entstanden sind. Die
             Warteschlange der KI-Auswertung liegt darüber (App), sie überlebt den Wechsel (#490). */}
+        {trail && (
+          <nav aria-label="Rückweg" className="no-print mb-3 flex items-center gap-1">
+            <button type="button" className="btn ghost small" onClick={() => void backFromTrail()}><span aria-hidden="true">← </span>Zurück zu „{tabLabel(trail.tab)}“</button>
+            <button type="button" className="btn ghost small" aria-label="Rückweg ausblenden" onClick={() => { setTrail(null); focusPageTitle() }}>✕</button>
+          </nav>
+        )}
         <Fragment key={`${propertyId ?? ''}:${periodKeyNow}:${remount}`}>
         <ViewJumpProvider value={viewJump} onDone={viewJumpDone}>
         {/* Solange der Umzug angeboten ist, auf jeder Seite (Durchsicht D4): Eine Eingabe dazwischen machte ihn unmöglich */}
