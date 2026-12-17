@@ -488,7 +488,7 @@ async function remoteTrouble(reason) {
     },
     key: {
       message: `Mietfuchs unter ${where} kennt dieses Programmfenster nicht mehr.`,
-      detail: 'Vermutlich wurde es dort in den Einstellungen unter „Anmeldung“ entfernt, oder die Anmeldung wurde zurückgesetzt. Trennen Sie die Verbindung und koppeln Sie mit einem neuen Code neu.',
+      detail: 'Vermutlich wurde es dort in den Einstellungen unter „Anmeldung“ gelöscht, oder die Anmeldung wurde zurückgesetzt. Trennen Sie die Verbindung und koppeln Sie mit einem neuen Code neu.',
     },
   }[reason]
   /** @type {Electron.MessageBoxOptions} */

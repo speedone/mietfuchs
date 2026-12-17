@@ -219,7 +219,7 @@ Also die ZIP-Datei, die beim Klick auf „Backup herunterladen (ZIP)“ entsteht
 gab. Mietfuchs erkennt das und baut die Datenbank aus den eingespielten Daten neu auf, mit
 derselben centgenauen Nachrechnung wie oben.
 
-Zwei Dinge, die Sie wissen sollten. Wiederherstellen erwartet das **Archiv**, also die ZIP-Datei,
+Zwei Dinge, die Sie wissen sollten. Einspielen erwartet das **Archiv**, also die ZIP-Datei,
 und keine einzelne Datei. Das hat sich nicht geändert: Mietfuchs nimmt hier seit jeher ein ZIP.
 Gelockert wurde die Anforderung sogar, denn früher musste eine `db.json` darin sein, heute genügt
 eines von beidem. Und Ihr bisheriger Stand wird vorher beiseitegelegt, als

@@ -918,7 +918,7 @@ const GUIDE_DATA = {
       { text: 'Auf dem Gerät im Heimnetz läuft Mietfuchs ab Version 0.17 mit einem Passwort. Ohne Passwort lässt sich kein Fenster koppeln; wie Sie eines festlegen, steht in der Anleitung zur Anmeldung mit Passwort.' },
       { page: 'einstellungen', view: 'zugang', text: 'Öffnen Sie Mietfuchs auf dem Gerät im Browser, unter Einstellungen die Karte „Anmeldung“, und klicken Sie im Abschnitt „Programmfenster koppeln“ auf „Code anzeigen“.' },
       { page: 'einstellungen', view: 'zugang', text: 'Öffnen Sie im Programmfenster auf Ihrem PC oder Mac die Einstellungen. Tragen Sie in der Karte „Mietfuchs im Heimnetz“ unter „Adresse“ die Adresse des Geräts ein, so wie Sie Mietfuchs dort im Browser öffnen, etwa nas:3001, 192.168.178.23:3001 oder hinter einem Proxy wie Caddy https://nas.fritz.box, unter „Code“ den eben gezeigten Code, und klicken Sie auf „Verbinden“.' },
-      { page: 'einstellungen', view: 'zugang', text: 'Zurück zu den Daten auf Ihrem Rechner geht es in derselben Karte mit „Verbindung trennen“, oder im Menü Mietfuchs, falls die Seite des Geräts nicht lädt.' },
+      { page: 'einstellungen', view: 'zugang', text: 'Zurück zu den Daten auf Ihrem Rechner geht es in derselben Karte mit „Verbindung trennen …“, oder im Menü Mietfuchs, falls die Seite des Geräts nicht lädt.' },
     ],
     result: [
       'Das Fenster zeigt die Seite des Geräts und startet keinen eigenen Mietfuchs. Beim nächsten Start verbindet es sich wieder, ohne nach dem Passwort zu fragen.',
@@ -929,7 +929,7 @@ const GUIDE_DATA = {
     caveats: [
       { text: 'Über einen Proxy wie Caddy geben Sie die Adresse mit https:// davor ein. Das Fenster koppelt dann nur, wenn dieser Rechner das Zertifikat des Proxys kennt (bei Caddy mit tls internal das installierte Stammzertifikat root.crt) oder der Proxy das Zertifikat von Mietfuchs ausliefert, und wenn Mietfuchs dem Proxy vertraut (NKA_TRUST_PROXY, in compose.caddy.yml schon gesetzt). Fehlt etwas davon, sagt das Fenster beim Verbinden, was. Fragt der Proxy selbst nach einem Passwort (basic_auth), lässt sich kein Fenster koppeln; die Anleitung zu Docker beschreibt alle Wege.' },
       { text: 'Sagt das Fenster beim Start, der Server zeige ein anderes Zertifikat als beim Koppeln, verbinden Sie sich nicht, solange Sie den Grund nicht kennen. Wurde Mietfuchs dort neu eingerichtet oder ein Backup auf einem neuen Gerät eingespielt, trennen Sie die Verbindung und koppeln mit einem neuen Code neu.' },
-      { text: 'Passwort ändern und „Auf allen Geräten abmelden“ lassen gekoppelte Fenster angemeldet. Ein verlorenes Notebook entfernen Sie deshalb in der Liste der gekoppelten Fenster; das Zurücksetzen des Passworts entfernt alle.' },
+      { text: 'Passwort ändern und „Auf allen Geräten abmelden“ lassen gekoppelte Fenster angemeldet. Ein verlorenes Notebook löschen Sie deshalb mit „Löschen …“ in der Liste der gekoppelten Fenster; das Zurücksetzen des Passworts löscht alle.' },
       { text: 'Fenster und Gerät sollten dieselbe Version haben. Weichen sie ab, sagt das Fenster es beim Start; aktualisieren Sie dann das ältere der beiden.' },
     ],
     gaps: [

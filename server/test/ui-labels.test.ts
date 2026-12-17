@@ -159,3 +159,25 @@ test('Ein Backup wird in jedem sichtbaren Text eingespielt, nicht wiederhergeste
   }
   assert.deepEqual(found, [])
 })
+
+// Achtzehnte Durchsicht (#991): Doku für Nutzer und Programmfenster sprechen wie die Oberfläche. Ein Backup wird
+// eingespielt; ein gekoppeltes Programmfenster wird gelöscht („Löschen …“), nicht entfernt.
+const userDocs = (): [string, string][] => ['README.md', 'MIGRATION.md', ...fs.readdirSync(path.join(ROOT, 'docs')).filter((f) => f.endsWith('.md')).map((f) => `docs/${f}`)]
+  .map((f): [string, string] => [f, fs.readFileSync(path.join(ROOT, f), 'utf8')])
+test('Doku für Nutzer: ein Backup wird eingespielt, ein Programmfenster gelöscht (#991)', () => {
+  const found: string[] = []
+  const files = [...userDocs(), ...sources('desktop/src'), ...sources('server/src'), ...sources('shared')]
+  for (const [file, text] of files) {
+    if (/\.test\.|CLAUDE\.md$/.test(file)) continue
+    // Absätze, nicht Zeilen: Die Doku bricht Sätze um
+    const paragraphs = file.endsWith('.md') ? text.split(/\n\s*\n/) : text.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
+    paragraphs.forEach((para) => {
+      const p = para.replace(/\s+/g, ' ')
+      for (const sentence of p.split(/(?<=[.!?])\s/)) {
+        if (/wiederherstell|wiederhergestellt|Wiederherstellung/i.test(sentence) && /Backup|ZIP|Archiv\b|\*\*Archiv\*\*/.test(sentence) && !/archiviert|Objekt|Vorlage|Vorgabe|Rücksprung/.test(sentence)) found.push(`${file}: ${sentence.slice(0, 80)}`)
+        if (/entfern/i.test(sentence) && /Programmfenster|gekoppelte|Notebook|Fenster dort/.test(sentence)) found.push(`${file}: ${sentence.slice(0, 80)}`)
+      }
+    })
+  }
+  assert.deepEqual(found, [])
+})

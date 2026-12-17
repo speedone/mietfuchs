@@ -99,7 +99,7 @@ mit zurück; wer den ganzen Datenordner kopiert, kopiert sie ebenfalls mit.
 (`mietfuchs.sqlite.vor-…` im Datenordner) und sagt es nach dem Start in der Oberfläche. Wie du
 damit zur vorigen Version zurückkommst, steht in [MIGRATION.md](../MIGRATION.md#zurück-zu-einer-älteren-version).
 
-**Wiederherstellen erwartet das Backup-Archiv**, also die ZIP-Datei, und keine einzelne Datei.
+**Einspielen erwartet das Backup-Archiv**, also die ZIP-Datei, und keine einzelne Datei.
 Alte Archive ohne Datenbank gehen weiterhin: Mietfuchs baut sie dann aus den eingespielten
 Daten neu auf. Wer nur noch eine lose `db.json` von früher hat, packt sie in ein ZIP und spielt
 dieses ein. Warum das der verlässlichere Weg ist als das Hineinlegen in den Datenordner,

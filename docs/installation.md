@@ -280,16 +280,16 @@ Rechner in dem Ordner, den du im Fenster wählst. *Mietfuchs → Im Browser öff
 öffnet die Adresse des Geräts über `http://` im Browser. Ob das Fenster nach Updates schaut, folgt
 der Einstellung auf dem Gerät.
 
-**Trennen:** in derselben Karte mit „Verbindung trennen“, oder im Menü *Mietfuchs → Verbindung
+**Trennen:** in derselben Karte mit „Verbindung trennen …“, oder im Menü *Mietfuchs → Verbindung
 trennen*, falls die Seite des Geräts nicht lädt. Danach zeigt das Fenster wieder die Daten auf
-deinem Rechner. Erreicht es das Gerät dabei, entfernt es sich dort aus der Liste; sonst entfernst du
-es auf dem Gerät unter *Einstellungen → Anmeldung*.
+deinem Rechner. Erreicht es das Gerät dabei, verschwindet es dort aus der Liste; sonst löschst du
+es auf dem Gerät unter *Einstellungen → Zugang & Geräte → Anmeldung*.
 
-**Gekoppelte Fenster** stehen auf dem Gerät unter *Einstellungen → Anmeldung* mit dem Namen des
+**Gekoppelte Fenster** stehen auf dem Gerät unter *Einstellungen → Zugang & Geräte → Anmeldung* mit dem Namen des
 Rechners und dem letzten Kontakt, höchstens 20. „Löschen …“ meldet eines ab. Passwort ändern und
-„Auf allen Geräten abmelden“ lassen gekoppelte Fenster angemeldet; ein verlorenes Notebook entfernst
+„Auf allen Geräten abmelden“ lassen gekoppelte Fenster angemeldet; ein verlorenes Notebook löschst
 du deshalb in dieser Liste. Das Zurücksetzen des Passworts (`passwort-zuruecksetzen`) und das
-Ausschalten der Anmeldung entfernen alle.
+Ausschalten der Anmeldung löschen alle.
 
 **Wenn es hakt:** Ist das Gerät nicht erreichbar, kennt es das Fenster nicht mehr oder zeigt es ein
 anderes Zertifikat als beim Koppeln, fragt das Fenster nach „Erneut versuchen“, „Verbindung trennen“

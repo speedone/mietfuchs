@@ -31,7 +31,7 @@ Mietfuchs dessen Fingerabdruck (über einen Proxy wie Caddy mit eigenem Zertifik
 Kennung, unter der der Server das Fenster führt, die Version des Servers beim Koppeln und der
 Geräteschlüssel, mit dem sich das Fenster dort anmeldet. Die Datei ist nur für Ihr Benutzerkonto lesbar, aber nicht eigens verschlüsselt, wie die
 übrigen Daten in Ihrem Benutzerordner; einen Geräteschlüssel machen Sie am Server wirkungslos, indem
-Sie das Fenster dort entfernen (unten). Der Installer für Windows
+Sie das Fenster dort löschen (unten). Der Installer für Windows
 legt eine Kopie von sich unter `%LOCALAPPDATA%\mietfuchs-updater` ab, damit Updates nur die geänderten
 Teile laden, und schreibt beim Installieren ein Zeitprotokoll nach `%TEMP%\mietfuchs-installation.log`.
 Auch diese Dateien verlassen Ihren Rechner nicht.
@@ -88,8 +88,8 @@ Heimnetz, etwa auf einem NAS. Beim Koppeln beweist ein Code aus den Einstellunge
 das Fenster mit dem richtigen Server spricht; der Code selbst geht nicht über das Netz. Je
 gekoppeltem Fenster merkt sich der Server in `zugang.json` den Namen des Rechners, wann es gekoppelt
 wurde und wann es sich zuletzt gemeldet hat (höchstens stündlich gespeichert), dazu einen Hash des
-Geräteschlüssels, nie den Schlüssel selbst. Unter *Einstellungen → Anmeldung* sehen und entfernen Sie
-gekoppelte Fenster; Zurücksetzen und Ausschalten der Anmeldung entfernen alle. Wie `zugang.json` geht
+Geräteschlüssels, nie den Schlüssel selbst. Unter *Einstellungen → Zugang & Geräte → Anmeldung* sehen und löschen Sie
+gekoppelte Fenster; Zurücksetzen und Ausschalten der Anmeldung löschen alle. Wie `zugang.json` geht
 `tls/` nicht in Backups, Vorversionen und den Umzug ein: Nach dem Einspielen auf einem anderen
 Rechner entsteht ein neues Zertifikat, und gekoppelte Fenster koppeln Sie neu. Im Browser bleibt die
 Verbindung über `http://`; die Adresse mit `https://` zeigt dort nur eine Warnung, weil kein Browser

@@ -820,11 +820,11 @@ export function createAccess(options: AccessOptions) {
       try {
         save(fileOf('password', state.hash ?? undefined, devices.filter((d) => d.id !== id)))
       } catch (err) {
-        logError(`Das Programmfenster ließ sich nicht entfernen: ${(err as Error).message}`)
-        return res.status(500).json({ error: `Das Programmfenster ließ sich nicht entfernen (${ACCESS_FILE} im Datenordner).` })
+        logError(`Das Programmfenster ließ sich nicht löschen: ${(err as Error).message}`)
+        return res.status(500).json({ error: `Das Programmfenster ließ sich nicht löschen (${ACCESS_FILE} im Datenordner).` })
       }
       seenAt.delete(id)
-      log(`Das Programmfenster „${removed.name}“ ist entfernt.`)
+      log(`Das Programmfenster „${removed.name}“ ist gelöscht.`)
       res.json({ ok: true })
     })
   }
