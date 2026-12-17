@@ -89,6 +89,16 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
   // Der zuletzt angelegte Lauf mit „Rückgängig …“ (#1004); gilt nur im Jahr, in dem er angelegt wurde
   const [undoRun, setUndoRun] = useState<UndoableRun | null>(null)
   useEffect(() => setUndoRun(null), [year])
+  // Vom bezahlten Monat zu seinen Zahlungen (#1004): hervorgehoben in „Zahlungseingänge“, die erste bekommt den Fokus
+  const [shownPayments, setShownPayments] = useState<{ ids: string[], seq: number }>({ ids: [], seq: 0 })
+  useEffect(() => setShownPayments((s) => ({ ids: [], seq: s.seq })), [year])
+  useEffect(() => {
+    const first = shownPayments.ids[0]
+    if (first === undefined) return
+    const row = document.querySelector<HTMLElement>(`tr[data-payment="${CSS.escape(first)}"]`)
+    row?.scrollIntoView?.({ block: 'center' })
+    row?.focus()
+  }, [shownPayments])
   // Die Zahl der Monate vor der ersten erfassten Zahlung aus der letzten Vorschau (#888): Das Häkchen bleibt stehen,
   // solange die nächste lädt.
   const [paidLaterSeen, setPaidLaterSeen] = useState(0)
@@ -793,6 +803,17 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                         </button>
                       )
                     }
+                    // Bezahlt (#1004): führt zu den Zahlungen des Jahres, die ihn tilgen; eine aus dem Vorjahr steht nicht in der Liste
+                    const listed = cls === 'paid' ? (mo.paymentIds ?? []).filter((id) => yearPayments.some((p) => p.id === id)) : []
+                    if (listed.length > 0) {
+                      return (
+                        <button type="button" key={mo.month} className={`rent-month ${cls} cursor-pointer`} title={detail}
+                          onClick={() => setShownPayments((s) => ({ ids: listed, seq: s.seq + 1 }))}>
+                          {content}
+                          <span className="sr-only">{`: bezahlt${dueText ? `, ${dueText}` : ''}, zu den Zahlungen`}</span>
+                        </button>
+                      )
+                    }
                     return (
                       <div key={mo.month} className={`rent-month ${cls}`} title={detail}>
                         {content}
@@ -963,7 +984,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
             </thead>
             <tbody>
               {yearPayments.map((p) => (
-                <PaymentRow key={p.id} payment={p} tenancyName={tenancyName(p.tenancyId)} onSaved={load}
+                <PaymentRow key={p.id} payment={p} tenancyName={tenancyName(p.tenancyId)} onSaved={load} shown={shownPayments.ids.includes(p.id)}
                   settlementLabel={p.designatedSettlement ? claims?.claims.find((c) => c.designation === p.designatedSettlement && c.tenancyId === p.tenancyId)?.label ?? null : null}
                   stale={claims?.staleDesignations.some((x) => x.paymentId === p.id) ?? false} onDelete={deletePayment} onEdit={(x, rowDraft, discardRowDraft) => { editErrors.clear(); setEdit({ payment: x, form: { ...paymentToForm(x), kind: rowDraft.kind, designatedMonth: rowDraft.month }, discardRowDraft }) }}
                   outside={ledger?.rows.some((r) => r.designatedOutside?.includes(p.id)) ?? false} />
@@ -982,8 +1003,10 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
 // und „Verwerfen“, wie die übrigen Auswahlfelder; nichts speichert beim Anklicken. Eine Umstellung der Art fragt vor dem
 // Speichern (kindChangeQuestion), denn sie verschiebt den Betrag zwischen den Monaten und „gesondert“. Gesendet wird nur,
 // was sich geändert hat (paymentChangeBody).
-function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, stale = false, onSaved, onDelete, onEdit }: {
+function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, stale = false, shown = false, onSaved, onDelete, onEdit }: {
   payment: PaymentListItem
+  // Hervorgehoben, weil ein bezahlter Monat zu ihr geführt hat (#1004)
+  shown?: boolean
   tenancyName: string
   // #763: die bestimmte Abrechnung einer Zahlung der Art „Abrechnung“, und ob es sie nicht mehr gibt (wieder geöffnet).
   settlementLabel?: string | null
@@ -1019,7 +1042,7 @@ function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, 
   return (
     // Mittig, weil die Auswahl „Art“ höher ist als eine Textzeile: oben ausgerichtet stand der Text über ihrer Mitte
     // (N6 aus #341)
-    <tr className="*:align-middle">
+    <tr className={`*:align-middle${shown ? ' focus-target' : ''}`} data-payment={p.id} tabIndex={-1}>
       <td data-label="Datum">{fmtDate(p.date)}</td>
       <td data-label="Mietverhältnis">{tenancyName}</td>
       <td data-label="Art">

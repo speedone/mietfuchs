@@ -829,6 +829,8 @@ export type RentMonth = {
   // im Gezahlten (`vatInPaid`, kumulativ je Monat und Bestandteil) mit Datum bis zum 31.12. des Jahres.
   sollVatCents?: number
   paidVatCents?: number
+  // Die Zahlungen, die den Monat bis zum Stichtag tilgen (#1004), in der Reihenfolge der Tilgung; fehlt ohne Zahlung.
+  paymentIds?: string[]
 }
 
 // Warum eine offene Vorauszahlung nicht mehr einzeln einforderbar ist (#281, E5; BGH VIII ZR 84/17 Rn. 53):

@@ -363,7 +363,7 @@ label.checkline span.term { display: inline; }
 .rent-month.none { color: var(--muted); }
 /* noch nicht fällig (#133): neutral, aber buchbar (Vorauszahlung) */
 .rent-month.notDue { color: var(--muted); border-style: dashed; cursor: pointer; }
-.rent-month:is(.notDue, .partial, .open):hover { outline: 2px solid var(--accent); }
+.rent-month:is(.notDue, .partial, .open, button.paid):hover { outline: 2px solid var(--accent); }
 @media (max-width: 720px) { .rent-grid { grid-template-columns: repeat(6, 1fr); } }
 /* Sechs Monate mit Betrag passen auf dem Handy nicht in die Karte (#137), vier schon. */
 @media (max-width: 480px) { .rent-grid { grid-template-columns: repeat(4, 1fr); } }

@@ -272,3 +272,25 @@ test('Monate als bezahlt erfassen: Rückgängig nach weiteren Änderungen nur ü
   expect((await within(line).findByText(/Seitdem hat sich mehr geändert/)).textContent).toContain('Reiter „Verlauf“')
   expect(screen.queryByRole('alertdialog')).toBeNull()
 })
+
+// #1004: Von einem bezahlten Monat zu seiner Zahlung; die Liste „Zahlungseingänge“ steht unter allen Mieterkarten
+test('Bezahlter Monat: führt zu seinen Zahlungen in „Zahlungseingänge“ und hebt sie hervor', async () => {
+  const paidRow = row('t2', 'Brandt', 'OG', () => 80000)
+  ledger = ledgerOf([{ ...paidRow, months: paidRow.months.map((m) => (m.month === 2 ? { ...m, paymentIds: ['z2', 'z3'] } : m.month === 1 ? { ...m, paymentIds: ['vorjahr'] } : m)) }])
+  const pay = (id: string, date: string, amountCents: number): Payment => ({ id, tenancyId: 't2', date, amountCents, kind: 'rent' })
+  const inner = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+    url.split('?')[0] === '/api/payments' && (init?.method ?? 'GET') === 'GET'
+      ? json([pay('z2', `${YEAR}-02-03`, 50000), pay('z3', `${YEAR}-02-20`, 30000), pay('z9', `${YEAR}-03-03`, 80000)])
+      : inner(url, init))
+  shell()
+  const brandt = (await screen.findAllByText(/^Brandt/)).map((e) => e.closest('section')).find((x) => x !== null) ?? expect.fail('keine Karte')
+  // Januar tilgt eine Zahlung aus dem Vorjahr, die die Liste des Jahres nicht zeigt: kein Knopf
+  await within(brandt).findByRole('button', { name: /^Feb.*zu den Zahlungen$/ })
+  expect(within(brandt).queryByRole('button', { name: /^Jan/ })).toBeNull()
+  fireEvent.click(within(brandt).getByRole('button', { name: /^Feb.*zu den Zahlungen$/ }))
+  const rows = [...document.querySelectorAll('tr.focus-target')].map((r) => r.getAttribute('data-payment'))
+  expect(rows.sort()).toEqual(['z2', 'z3'])
+  // Den Fokus bekommt die erste Zahlung in der Reihenfolge der Tilgung; die Liste steht neueste zuerst
+  expect(document.activeElement?.getAttribute('data-payment')).toBe('z2')
+})
