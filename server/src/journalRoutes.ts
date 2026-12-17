@@ -123,7 +123,7 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'POST /api/fuel-deliveries/:id/reassign-credit': s('Gutschrift einer anderen Lieferung zugeordnet', 'fuel_deliveries'),
   'DELETE /api/fuel-deliveries/:id': s('Lieferung gelöscht', 'fuel_deliveries'),
   'PUT /api/properties/:id/degree-days': s('Gradtagzahlen gespeichert'),
-  'PUT /api/heating-plants/:id/period': s('Heizperiode der Anlage umgestellt', 'heating_plants'),
+  'PUT /api/heating-plants/:id/period': s('Zeitraum der Heizung geändert', 'heating_plants'),
   'PUT /api/heating-plants/:id/separate': s('Getrennte Heizkostenabrechnung umgestellt', 'heating_plants'),
   'POST /api/heating-settlement/:plant/:period/close': s('Heizkostenabrechnung abgeschlossen'),
   'PUT /api/heating-settlement/:plant/:period/close': s('Versanddatum der Heizkostenabrechnung gespeichert'),
@@ -251,5 +251,6 @@ export const RENAMED_SENTENCES: Readonly<Record<string, string>> = {
   'Schreiben zur Freigabe der Kaution vermerkt': 'Schreiben zur Freigabe der Kaution als versendet markiert',
   'Schätzung nach § 9a entfernt': 'Schätzung nach § 9a gelöscht',
   'Gemerkten Zahler entfernt': 'Gemerkten Zahler gelöscht',
+  'Heizperiode der Anlage umgestellt': 'Zeitraum der Heizung geändert',
 }
 export const currentDescription = (description: string): string => RENAMED_SENTENCES[description] ?? description

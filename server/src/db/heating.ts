@@ -51,8 +51,8 @@ import {
 
 // Die Sätze der Sperren. Jeder sagt, was bis dahin geht.
 const LATER = {
-  rhythm: 'Den Zeitraum der Heizung stellen Sie nach dem Anlegen unter „Zeitraum der Heizung“ ein; eine Vorschau zeigt, was mit Ihren Heizpositionen geschieht.',
-  separateVia: 'Ob die Heizkosten getrennt abgerechnet werden, stellen Sie bei einer eigenen Heizperiode unter „Getrennte Heizkostenabrechnung“ ein; eine Vorschau zeigt, wie die Vorauszahlung aufgeteilt wird.',
+  rhythm: 'Den Zeitraum der Heizung stellen Sie nach dem Anlegen in der Karte „Heizung“ mit „Zeitraum der Heizung ändern“ ein; eine Vorschau zeigt, was mit Ihren Heizpositionen geschieht.',
+  separateVia: 'Ob die Heizkosten getrennt abgerechnet werden, stellen Sie bei einer eigenen Heizperiode in der Karte „Heizung“ mit „Getrennte Heizkostenabrechnung einschalten“ ein; eine Vorschau zeigt, wie die Vorauszahlung aufgeteilt wird.',
 }
 
 // Der Verweis auf den Kesseltausch (Heizung PR 9) in den Sätzen, die einen Wechsel des Energieträgers sperren.

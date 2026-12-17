@@ -121,6 +121,7 @@ test('Umbenannte Sätze des Verlaufs erscheinen im Wortlaut der Knöpfe (#991)',
     ['Heizanlage entfernt', 'DELETE /api/heating-plants/:id'], ['Dokument abgelegt', 'POST /api/documents'],
     ['Mieterhöhung als versendet gespeichert', 'POST /api/rent-increases/:id/send'],
     ['Schreiben zur Freigabe der Kaution vermerkt', 'POST /api/tenancies/:id/deposit-release'],
+    ['Heizperiode der Anlage umgestellt', 'PUT /api/heating-plants/:id/period'],
   ]
   for (const [old, route] of pairs) {
     const now = ROUTE_SENTENCES[route]?.text
