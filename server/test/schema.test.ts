@@ -89,7 +89,7 @@ type _KindLists = Assert<Equals<(typeof schema.UNIT_KINDS)[number], (typeof SHAR
 // die Pauschale (#93).
 // Heizstaffel und Heizkorrektur (Heizung PR 5) stehen ebenfalls in eigenen Tabellen.
 // Die Hauswarttätigkeiten und ihre Vergütung (#830) ebenso, und die drei Listen der Umsatzsteuer (#316).
-type TenancyColumns = Omit<Tenancy, 'personHistory' | 'prepayments' | 'baseRents' | 'prepaymentOverrides' | 'flatRates' | 'heatingPrepayments' | 'heatingPrepaymentOverrides' | 'directCharges' | 'parking' | 'parkingLabel' | 'parkingRents' | 'caretakerTasks' | 'caretakerFees' | 'vat' | 'vatConfirmations' | 'prepaymentInvoiced'>
+type TenancyColumns = Omit<Tenancy, 'personHistory' | 'prepayments' | 'baseRents' | 'prepaymentOverrides' | 'flatRates' | 'heatingPrepayments' | 'heatingPrepaymentOverrides' | 'directCharges' | 'parking' | 'parkingLabel' | 'parkingRents' | 'caretakerTasks' | 'caretakerFees' | 'smallRepair' | 'vat' | 'vatConfirmations' | 'prepaymentInvoiced'>
 type _Tenancies = Assert<Matches<typeof schema.tenancies.$inferSelect, TenancyColumns>>
 
 type _PersonHistory = Assert<Matches<Omit<typeof schema.personHistory.$inferSelect, 'tenancyId'>, PersonEntry>>
@@ -128,7 +128,7 @@ type _OverrideAmount = Assert<Equals<OverrideRow['amountCents'], Tenancy['prepay
 // Hauswart erledigt“ (#830, cost_item_caretaker), die Art der Geräte und die Vereinbarung des Schlüssels nach Geräten
 // (#801, cost_item_device, cost_item_key_agreed).
 // Die enthaltene Steuer je Satz (#316) steht als JSON in einer Spalte.
-type CostItemColumns = Omit<CostItem, 'customShares' | 'participantUnitIds' | 'tenancyAmounts' | 'tenancyAmountsVat' | 'selfAmounts' | 'externalBasis' | 'notAgreedTenancyIds' | 'namedTenancyIds' | 'doneByCaretaker' | 'deviceKind' | 'keyAgreedTenancyIds' | 'meterRest' | 'inputVatByRate'> & {
+type CostItemColumns = Omit<CostItem, 'customShares' | 'participantUnitIds' | 'tenancyAmounts' | 'tenancyAmountsVat' | 'selfAmounts' | 'externalBasis' | 'notAgreedTenancyIds' | 'namedTenancyIds' | 'doneByCaretaker' | 'smallRepair' | 'deviceKind' | 'keyAgreedTenancyIds' | 'meterRest' | 'inputVatByRate'> & {
   inputVatByRate?: string | null
   externalMeasure?: ExternalBasis['measure']
   externalTotal?: ExternalBasis['total']
@@ -353,6 +353,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'cost_item_participants',
       'cost_item_self_amounts',
       'cost_item_shares',
+      'cost_item_small_repair',
       'cost_items',
       'cost_sources',
       'custom_reminders',
@@ -418,6 +419,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'tenancy_parking',
       'tenancy_payers',
       'tenancy_prepayment_invoiced',
+      'tenancy_small_repair',
       'tenancy_vat',
       'tenancy_vat_confirmations',
       'unit_kind_changes',

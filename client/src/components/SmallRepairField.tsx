@@ -1,0 +1,70 @@
+// Kleinreparatur des Mieters an einer Kostenposition „Nicht umlagefähig“ (#982): Mieter, Tag der Reparatur, Tag der
+// Zahlung und die Vorschau, was der Mieter davon trägt und was bis zur Jahresgrenze bleibt. Regeln in smallRepairForm.ts.
+import { useEffect, useState } from 'react'
+import { api } from '../api'
+import { withProperty } from '../property'
+import Field from './Field'
+import Term from './Term'
+import type { SmallRepairOverviewRow } from '../../../shared/smallRepair.ts'
+import { yearOfRepair } from '../../../shared/smallRepair.ts'
+import { parseEuro } from '../api'
+import {
+  SMALL_REPAIR_LABEL, showsSmallRepair, smallRepairPreview, smallRepairPreviewText, smallRepairTenancyOptions, type SmallRepairAssignForm,
+} from '../smallRepairForm'
+import type { Tenancy, Unit } from '../types'
+
+type Props = {
+  category: string
+  value: SmallRepairAssignForm
+  onChange: (next: SmallRepairAssignForm) => void
+  units: readonly Pick<Unit, 'id' | 'name'>[]
+  tenancies: readonly Tenancy[] | undefined
+  propertyId: string | undefined
+  itemId: string | null
+  amount: string
+  description: string
+  error?: string
+  onFix?: () => void
+}
+
+export default function SmallRepairField({ category, value, onChange, units, tenancies, propertyId, itemId, amount, description, error, onFix }: Props) {
+  const options = smallRepairTenancyOptions(units, tenancies, value.tenancyId)
+  const year = /^\d{4}-\d{2}-\d{2}$/.test(value.repairedOn) ? yearOfRepair(value.repairedOn) : null
+  const [rows, setRows] = useState<{ year: number; rows: SmallRepairOverviewRow[] } | null>(null)
+  const shown = showsSmallRepair(category, options, value)
+  useEffect(() => {
+    if (!shown || year === null || value.tenancyId === '') return
+    const ctrl = new AbortController()
+    api<{ year: number; rows: SmallRepairOverviewRow[] }>(withProperty(`/api/small-repairs?year=${year}`, propertyId), { signal: ctrl.signal })
+      .then((r) => { if (!ctrl.signal.aborted) setRows(r) })
+      .catch(() => { if (!ctrl.signal.aborted) setRows(null) })
+    return () => ctrl.abort()
+  }, [shown, year, value.tenancyId, propertyId])
+  if (!shown) return null
+  const tenancy = tenancies?.find((t) => t.id === value.tenancyId)
+  const row = rows !== null && rows.year === year ? rows.rows.find((r) => r.tenancyId === value.tenancyId) : undefined
+  const preview = year === null ? null : smallRepairPreview(value, itemId, parseEuro(amount), description, tenancy, row)
+  return (
+    <fieldset className="field basis-full">
+      <legend>{SMALL_REPAIR_LABEL} (<Term id="smallRepairClause">Kleinreparaturklausel</Term>)</legend>
+      <div className="field-grid">
+        <Field label="Mieter" error={error} onFix={onFix}>
+          <select value={value.tenancyId} onChange={(e) => onChange({ ...value, tenancyId: options.find((o) => o.value === e.target.value)?.value ?? '' })}>
+            {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </Field>
+        {value.tenancyId !== '' && (
+          <>
+            <Field label="Tag der Reparatur" required hint="Zählt für das Jahr der Jahresgrenze.">
+              <input type="date" value={value.repairedOn} onChange={(e) => onChange({ ...value, repairedOn: e.target.value })} />
+            </Field>
+            <Field label="Vom Mieter bezahlt am (optional)" hint="Erst dann zählt die Erstattung als Einnahme in der Steuer.">
+              <input type="date" value={value.paidOn} onChange={(e) => onChange({ ...value, paidOn: e.target.value })} />
+            </Field>
+          </>
+        )}
+      </div>
+      {preview !== null && year !== null && <div className="muted">{smallRepairPreviewText(preview, year)}</div>}
+    </fieldset>
+  )
+}

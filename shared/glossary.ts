@@ -619,6 +619,26 @@ export const GLOSSARY = {
     norm: '§ 556 Abs. 1 BGB; § 1 Abs. 1 BetrKV (nur laufend entstehende Kosten; fiktive Kosten nach Satz 2 nur für Sach- und Arbeitsleistungen des Eigentümers, BGH, Urteil vom 14.11.2012, VIII ZR 41/12); § 2 Nr. 8, 9, 10 und 14 BetrKV; zum Abzug der nicht umlagefähigen Anteile der Hauswartkosten BGH, Urteil vom 20.02.2008, VIII ZR 27/07. Dass der Anteil des Mieters beim Vermieter bleibt, ist eine Auslegung von Mietfuchs nach dem Grundsatz zum Leerstand (BGH, Urteil vom 31.05.2006, VIII ZR 159/05).',
     needed: 'Wenn ein Mieter Arbeiten im Haus selbst übernimmt oder dafür eine Vergütung erhält. Die Tätigkeit tragen Sie beim Mietverhältnis mit dem Monat ein, ab dem er sie erledigt, und wenn sie endet, mit dem letzten Monat. Bei den Kosten markieren Sie nur die Positionen als „vom Mieter als Hauswart erledigt“, die genau diese Arbeit betreffen: Gebühren der Gemeinde, Material oder eine Firma für andere Arbeiten der Kostenart trägt er wie jeder andere. Für die Monate, in denen er die Arbeit erledigt, entfällt sein Anteil nach Tagen. Die Vergütung ist umlagefähig, soweit sie nicht auf Instandhaltung, Instandsetzung, Erneuerung, Schönheitsreparaturen oder Verwaltung entfällt; diesen Teil erfassen Sie gesondert als „Nicht umlagefähig“ und können zeigen, wie Sie ihn ermittelt haben. Soweit der Hauswart Arbeiten wie Reinigung, Winterdienst oder Gartenpflege erledigt, dürfen Kosten für diese Arbeitsleistungen nicht zusätzlich angesetzt werden (§ 2 Nr. 14 BetrKV). Die eigene Arbeit des Mieters dürfen Sie nicht als Kosten ansetzen. Dass die verrechnete Vergütung steuerlich als eingenommene Miete und zugleich als Ausgabe zählt, ist eine Auslegung von Mietfuchs; ob die Tätigkeit ein Arbeitsverhältnis ist, etwa ein Minijob mit Anmeldung und Abgaben, prüft Mietfuchs nicht. Fragen Sie im Zweifel Ihre Steuerberatung.',
   },
+  // #982: Kleinreparaturklausel (Entwurf docs/superpowers/specs/2026-12-18-kleinreparatur-design.md). BGH VIII ZR 91/88
+  // (Haufe) und VIII ZR 129/91 (juraLIB) gelesen am 18.12.2026; die Beispiele rechnet kleinreparatur.test.ts nach.
+  smallRepairClause: {
+    topic: 'costs',
+    title: 'Kleinreparaturklausel',
+    short: 'Nach dieser Klausel zahlt der Mieter kleine Reparaturen an Dingen, die er häufig benutzt, etwa Wasserhähne oder Fenstergriffe. Wirksam ist sie nur mit einer Grenze je Reparatur und einer für das Jahr.',
+    points: [
+      'Rechnung über der Grenze je Reparatur: Der Mieter zahlt nichts davon.',
+      'Jahresgrenze erreicht: Er zahlt nur den Rest bis zur Grenze.',
+      'Sie beauftragen die Handwerker; eine Pflicht des Mieters dazu ist unwirksam.',
+    ],
+    example: 'Grenze 100 € je Reparatur, 300 € im Jahr. Wasserhahn 80 €: der Mieter zahlt 80 €. Therme 450 €: er zahlt nichts. Nach 280 € im Jahr kostet ein Griff 60 €: er zahlt 20 €, Sie 40 €.',
+    norm: '§ 535 Abs. 1 Satz 2, § 307 Abs. 1, § 306 Abs. 2 BGB; BGH, Urteil vom 07.06.1989, VIII ZR 91/88; BGH, Urteil vom 06.05.1992, VIII ZR 129/91',
+    needed: 'Wenn Ihr Mietvertrag eine solche Klausel enthält und Sie eine Reparatur dem Mieter in Rechnung stellen wollen. Tragen Sie die Grenzen beim Mietverhältnis ein, wie sie im Vertrag stehen, und ordnen Sie die Reparatur auf der Seite Kosten dem Mieter zu. Ob die Reparatur einen Gegenstand des häufigen Zugriffs betrifft, prüft Mietfuchs nicht.',
+    more: [
+      { heading: 'Welche Grenzen halten', text: 'Einen Betrag in Euro nennt der Bundesgerichtshof nicht. Amtsgerichte haben 100 € je Reparatur gehalten; 120 € wurden teils gehalten, teils verworfen. Bei der Jahresgrenze wurden 6 % der Jahresmiete gehalten, 8 % teils verworfen. Liegt eine Grenze darüber, warnt Mietfuchs, rechnet aber nach Ihrem Vertrag. Ist eine Grenze zu hoch oder fehlt die Jahresgrenze, ist die ganze Klausel unwirksam; der Mieter zahlt dann nichts, und die Klausel wird nicht auf eine zulässige Grenze gekürzt.' },
+      { heading: 'Kalenderjahr oder Mietjahr', text: 'Mietfuchs rechnet die Jahresgrenze nach Kalenderjahren, gezählt nach dem Tag der Reparatur. Stehen ein Betrag und ein Anteil der Jahresmiete im Vertrag, gilt der kleinere. Die Jahresmiete zählt nur die Monate, in denen das Mietverhältnis besteht.' },
+      { heading: 'Steuer', text: 'Die Reparatur bleibt in voller Höhe Werbungskosten. Was der Mieter erstattet, ist eine Einnahme in dem Jahr, in dem das Geld eingeht (§ 8 Abs. 1 Satz 2 EStG). Tragen Sie deshalb an der Position ein, wann er gezahlt hat. In welche Zeile der Anlage V die Erstattung gehört, nennt die Anleitung nicht ausdrücklich; naheliegend sind die sonstigen Einnahmen. Fragen Sie im Zweifel Ihre Steuerberatung.' },
+    ],
+  },
   // #714: Rauchwarnmelder. Beide Leitsätze gelesen am 27.11.2026 (bundesgerichtshof.de).
   smokeDetectors: {
     topic: 'costs',

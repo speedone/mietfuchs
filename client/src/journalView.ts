@@ -103,6 +103,9 @@ const TABLE_LABELS: Record<string, string> = {
   parking_rents: 'Miete des Stellplatzes',
   tenancy_caretaker_tasks: 'Hauswarttätigkeit',
   tenancy_caretaker_fees: 'Vergütung für Hauswarttätigkeiten',
+  // #982: Kleinreparaturklausel am Mietverhältnis und die dem Mieter zugeordnete Reparatur an der Position.
+  tenancy_small_repair: 'Kleinreparaturklausel',
+  cost_item_small_repair: 'Kleinreparatur des Mieters',
   settings: 'Einstellungen',
   ai_slots: 'KI-Anbieter',
   closed_settlements: 'Abgeschlossene Abrechnung',
@@ -169,6 +172,12 @@ const TABLE_LABELS: Record<string, string> = {
 
 // Die Beschriftungen der Felder, wie sie in den Formularen stehen.
 const FIELD_LABELS: Record<string, string> = {
+  // #982: Kleinreparaturklausel und Tag der Reparatur.
+  per_repair_cents: 'Grenze je Reparatur',
+  year_cents: 'Jahresgrenze',
+  year_percent_tenths: 'Jahresgrenze in Zehntelprozent der Jahresmiete',
+  year_basis: 'Jahresmiete',
+  repaired_on: 'Repariert am',
   // #947: Vorgaben zur Anpassung der Vorauszahlung, wie in der Vorlage des Anschreibens
   raise: 'Erhöhungen vorschlagen',
   lower: 'Senkungen vorschlagen',
@@ -500,6 +509,7 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   bank_accounts: { kind: { mixed: 'Mischkonto', rental: 'nur für die Vermietung' } },
   bank_transactions: { purpose: {}, set_aside: { transfer: 'Umbuchung zwischen eigenen Konten', notRental: 'gehört nicht zur Vermietung', other: 'anderer Grund' }, answer_as: { rent: 'Miete', deposit: 'Kaution' } },
   properties: { kind: asLabels(PROPERTY_KIND_LABELS) },
+  tenancy_small_repair: { year_basis: { cold: 'Nettokaltmiete', gross: 'Miete samt Vorauszahlungen' } },
   // #945: wie in der Auswahl „Zahlungsweg“; ohne Angabe (NULL) ist es Überweisung.
   tenancies: { payment_method: Object.fromEntries(PAYMENT_METHOD_OPTIONS.map((o) => [o.value, o.label])) },
   units: { kind: asLabels(UNIT_KIND_LABELS) },
@@ -536,6 +546,8 @@ const TABLE_FIELD_LABELS: Record<string, Record<string, string>> = {
   equipment: { installed_on: 'Eingebaut seit', quantity: 'Anzahl' },
   works: { done_on: 'Am', kind: 'Art der Arbeit', equipment_id: 'Gerät' },
   operating_power_estimates: { period: 'Heizperiode', basis: 'Grundlage' },
+  // #982: an der Kleinreparatur ist der Tag der Zahlung der des Mieters.
+  cost_item_small_repair: { paid_on: 'Vom Mieter bezahlt am' },
   damages: { title: 'Titel', status: 'Stand', cause: 'Ursache', equipment_id: 'Gerät', tenancy_id: 'Mietverhältnis' },
 }
 export const fieldLabel = (column: string, table?: string): string => (table ? TABLE_FIELD_LABELS[table]?.[column] : undefined) ?? FIELD_LABELS[column] ?? column

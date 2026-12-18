@@ -314,7 +314,10 @@ function strip(x: unknown, fixture: unknown, key = ''): unknown {
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(x)) {
     if (VAT_KEYS.has(k) || (LATER_KEYS.has(k) && !(k in f))) continue
-    out[k] = VERSION_KEYS.has(k) && k in f ? f[k] : strip(v, f[k], k)
+    // Der Rechtsstand (`legalBasis.asOf` = LAW_AS_OF) folgt jedem neuen Wert im Register (#982: 18.12.2026), nicht der
+    // Umsatzsteuer; er nimmt wie die Fassung den Wert der Fixture an, bis sie auf `main` neu erzeugt ist.
+    const asOfOfLaw = key === 'legalBasis' && k === 'asOf'
+    out[k] = (VERSION_KEYS.has(k) || asOfOfLaw) && k in f ? f[k] : strip(v, f[k], k)
   }
   return out
 }

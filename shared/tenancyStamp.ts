@@ -16,7 +16,7 @@ import type { RentEntry, Tenancy } from './types.ts'
 // bräuchte eine Migration, die Marke nicht. Erfasst sind genau die Felder, die das Formular ganz
 // ersetzt und die ein anderer Weg ändern kann, dazu die Hauswarttätigkeiten (#830), nur wenn gesetzt, damit
 // bestehende Marken gleich bleiben.
-type StampSource = Pick<Tenancy, 'start' | 'end' | 'prepayments' | 'heatingPrepayments' | 'flatRates' | 'baseRents' | 'personHistory' | 'rentKind' | 'rentIncreaseExcluded' | 'caretakerTasks' | 'caretakerFees'>
+type StampSource = Pick<Tenancy, 'start' | 'end' | 'prepayments' | 'heatingPrepayments' | 'flatRates' | 'baseRents' | 'personHistory' | 'rentKind' | 'rentIncreaseExcluded' | 'caretakerTasks' | 'caretakerFees' | 'smallRepair'>
 
 const schedule = (rows: readonly { from: string; monthlyCents: number }[] | undefined): string[] =>
   (rows ?? []).map((r) => `${r.from}=${r.monthlyCents}`).sort()
@@ -42,6 +42,10 @@ export function tenancyStamp(t: StampSource): string {
     // Hauswarttätigkeiten und Vergütung (#830): Das Formular ersetzt beide ganz. Nur angehängt, wenn gesetzt.
     ...((t.caretakerTasks ?? []).length > 0 || (t.caretakerFees ?? []).length > 0
       ? [(t.caretakerTasks ?? []).map((x) => `${x.task}:${x.from}-${x.until ?? ''}`).sort(), schedule(t.caretakerFees)]
+      : []),
+    // Kleinreparaturklausel (#982): Das Formular ersetzt sie ganz. Nur angehängt, wenn gesetzt.
+    ...(t.smallRepair !== undefined
+      ? [{ smallRepair: [t.smallRepair.perRepairCents, t.smallRepair.yearCents ?? null, t.smallRepair.yearPercentTenths ?? null, t.smallRepair.yearBasis ?? null] }]
       : []),
   ])
 }

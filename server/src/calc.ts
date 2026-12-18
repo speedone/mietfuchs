@@ -1,5 +1,6 @@
 // Berechnungs-Engine für die Nebenkostenabrechnung.
 // Alle Beträge werden in Cent (Integer) gerechnet, um Gleitkomma-Fehler zu vermeiden.
+import { smallRepairIncome } from '../../shared/smallRepair.ts'
 import { compareName } from '../../shared/compareName.ts'
 import type {
   AppliedValue,
@@ -2147,7 +2148,7 @@ const shiftIsoDay = (iso: string, days: number): string => {
 // (Abs. 2) und die Anteile aus Vorjahren (`carriedRates`). Ohne sie rechnet die Übersicht nur die Verteilungen, die in
 // diesem Jahr beginnen (E-6).
 // `holidaysChecked` nur für Tests (#334): ersetzt `holidaysCheckedOn` bei der Zehn-Tage-Regel mit festem Tag.
-export type TaxReportOptions = { asOf?: string; linkable?: readonly SnapshotCostItem[]; foreignQuota?: ForeignHeatQuota; received?: boolean; restYear?: number | null; carriedRates?: readonly CarriedRate[]; holidaysChecked?: (date: string) => boolean; settlementVat?: ReadonlyMap<string, number> }
+export type TaxReportOptions = { smallRepairCents?: number; asOf?: string; linkable?: readonly SnapshotCostItem[]; foreignQuota?: ForeignHeatQuota; received?: boolean; restYear?: number | null; carriedRates?: readonly CarriedRate[]; holidaysChecked?: (date: string) => boolean; settlementVat?: ReadonlyMap<string, number> }
 
 // Ein Anteil einer Verteilung aus dem Jahr ihres Abflusses (#262 PR 2, E-6): die Zeile der Position in der Übersicht
 // jenes Jahres (`from`, mit `spread`), die Position selbst (Schlüssel und Einheiten für die Kürzung bei verbilligter
@@ -2595,6 +2596,11 @@ export function taxReport(snapshot: Snapshot, parts?: readonly TaxPart[], option
       const m = models[i]
       return m !== undefined && isInclusiveModel(m)
     })
+    // #982: Erstattungen für Kleinreparaturen, sonstige Einnahmen im Jahr des Zuflusses (`smallRepairIncome`).
+    if (options.smallRepairCents) {
+      received.smallRepairCents = options.smallRepairCents
+      received.totalCents += options.smallRepairCents
+    }
   }
 
   // Die Abrechnung desselben Jahres, einmal gerechnet. Aus ihr kommen zwei Angaben, und beide
@@ -3362,7 +3368,11 @@ export function taxReportFor(source: Parameters<typeof snapshotFor>[0], property
   const restYear = source.properties?.find((p) => p.id === propertyId)?.spreadRestYear ?? null
   const { carried, ...rest } = options
   const carriedRatesOf = carried === false ? [] : carriedRates(source, propertyId, year, all, restYear)
+  // #982: was Mieter für Kleinreparaturen erstattet haben, aus allen Positionen des Objekts (gezahlt kann in einem
+  // späteren Jahr sein als repariert).
+  const smallRepairCents = smallRepairIncome(source.tenancies, all, year)
   return taxReport(calendar, parts, {
+    ...(smallRepairCents !== 0 ? { smallRepairCents } : {}),
     linkable: all, foreignQuota: foreignHeatQuota(source, propertyId, year, all), restYear, ...(carriedRatesOf.length > 0 ? { carriedRates: carriedRatesOf } : {}), ...rest,
   })
 }

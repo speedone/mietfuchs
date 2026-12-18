@@ -2677,6 +2677,34 @@ bleibt im Verteilschlüssel, **der Anteil fällt nie auf die anderen Mieter** (Z
 calc.test.ts). Der Server lehnt beide Listen bei Heizung, Nicht umlagefähig und Rücklage ab.
 Hinweise: `allocation.not-agreed` (nur Info), `allocation.other-unanswered` (färbt das Cockpit).
 
+### Kleinreparaturklausel (#982)
+
+Entwurf mit Fundstellen: docs/superpowers/specs/2026-12-18-kleinreparatur-design.md. Am Mietverhältnis `smallRepair`
+(`SmallRepairClause`, wie im Vertrag), an einer Position „Nicht umlagefähig“ `smallRepair` (`SmallRepairAssignment`:
+Mietverhältnis, Tag der Reparatur, wahlweise Tag der Zahlung). Die Betriebskostenabrechnung liest beides nicht (Reparaturen
+sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich nichts.
+
+- **Rechnung** ([shared/smallRepair.ts](../../shared/smallRepair.ts), `smallRepairYear`): je Mietverhältnis und
+  Kalenderjahr des Tags der Reparatur, Reihenfolge Tag, dann Kennung. Über der Grenze je Reparatur trägt der Mieter nichts
+  (BGH VIII ZR 91/88, keine Beteiligung an teureren Reparaturen), sonst bis zur Jahresgrenze; ohne Jahresgrenze nichts
+  (unwirksam); Betrag und Anteil zusammen: der kleinere. Die Jahresmiete zählt nur die Monate des Mietverhältnisses
+  (`rateInMonth`), bei `gross` samt Vorauszahlungen.
+- **Wächter** (`guardSmallRepair` in repository.ts): nur „Nicht umlagefähig“, keine aufgeteilte Rechnung (`sourceId`),
+  Mietverhältnis im selben Objekt; eine neue oder geänderte Zuordnung braucht die Klausel und einen Tag innerhalb des
+  Mietverhältnisses (eine gespeicherte bleibt, auch wenn die Klausel später fällt, und trägt dann `noClause`). Eine Wohnung
+  oder ein Mietverhältnis mit zugeordneter Kleinreparatur wechselt das Objekt nicht (`guardUnit`, `guardTenancyMove`);
+  `crossPropertyViolations` prüft es beim Wiederherstellen und Rücksprung.
+- **Warnungen** (`smallRepairClauseNotes`): über `practice.small-repair-per-repair` (100 €) bzw.
+  `practice.small-repair-year-percent` (6 %) strittig mit Fundstellen, ohne Jahresgrenze unwirksam. Mietfuchs rechnet nach
+  dem Vertrag und berät nicht.
+- **Route** `GET /api/small-repairs?property=&year=`: je Mietverhältnis mit Klausel oder Reparatur im Jahr die Zeilen,
+  angerechnet, verbleibend, bezahlt und offen, mit Warnungen.
+- **Steuer** (`smallRepairIncome`, `taxReportFor`): Die Erstattung ist Einnahme im Jahr von `paidOn` (§ 8 Abs. 1 Satz 2,
+  § 11 Abs. 1 EStG), `received.smallRepairCents`, in `totalCents` (Zeile 32) enthalten; die Reparatur bleibt Werbungskosten.
+  Gesamtsicht, Einnahmen.csv und Steuerseite zeigen eine eigene Zeile ohne Nummer des Vordrucks.
+- **Nicht umgesetzt**: Forderung im Mietkonto bzw. in den offenen Posten (Entwurf, Abschnitt „Abgeschnitten“); bis
+  dahin hält `paidOn` den Eingang fest.
+
 ### Mieter mit Hauswarttätigkeiten (#830)
 
 Am Mietverhältnis `caretakerTasks` (je Eintrag Art `Gebäudereinigung`, `Straßenreinigung` oder `Gartenpflege`, ab

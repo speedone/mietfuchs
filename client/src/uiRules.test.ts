@@ -1026,6 +1026,7 @@ const REQUIRED_HELPERS_IN_DRAWER = new Map<string, string>([
   ['./components/FuelCard.tsx', 'text() zeichnet die Felder der Lieferung, aufgerufen nur im Seitenfenster (#346 Schritt 7)'],
   ['./components/HcaFields.tsx', 'Skala und Bewertungsfaktor eines Heizkostenverteilers, nur im Seitenfenster des Zählers (#723)'],
   ['./components/PropertyFields.tsx', 'die Felder eines Objekts, nur in den Seitenfenstern „Objekt anlegen“ und „Objekt bearbeiten“'],
+  ['./components/SmallRepairField.tsx', 'Zuordnung einer Kleinreparatur zum Mieter, nur im Seitenfenster der Kostenposition (#982)'],
   ['./components/RentIncreaseDrawer.tsx', 'LetterInputs zeichnet die Eingaben des Schreibens einer Mieterhöhung, aufgerufen nur im Seitenfenster (#191 PR 3)'],
   ['./components/VatTenancyFields.tsx', 'die Fragen zur Umsatzsteuer, nur im Seitenfenster des Mietverhältnisses (#316)'],
 ])

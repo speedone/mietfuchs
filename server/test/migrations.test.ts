@@ -337,6 +337,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0144_leistungszeitraum_auswertung': 'da137e9af58f9c64ad1bfa902ce9ffcd09b481188b51fb944ef9d8c4abb34f2d',
   // Aufrechnung im Anschreiben (#1013): zwei neue Tabellen (die Wahl mit dem Tag der Bestätigung), Spalte an payments ohne Bedingung, Baustein creditOffset (Neubau der drei Texttabellen).
   '0145_aufrechnung_anschreiben': '6425a5ce0bcb2e831f992e931e11672923e966ed3514a507b179cab9fd0ec0c7',
+  // Kleinreparaturklausel (#982): zwei neue Tabellen mit Bedingungen, keine Datenanweisung.
+  '0146_kleinreparatur': '2b9aa827c2aadce5c095c28b121315e39e1bb34b1f81943ecc23947e041936e9',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

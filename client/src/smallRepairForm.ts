@@ -1,0 +1,135 @@
+// Kleinreparaturklausel im Formular (#982): die Klausel am Mietverhältnis (Stammdaten) und die Zuordnung einer Reparatur
+// an der Kostenposition (Seite Kosten). Rechnen und Prüfen tut shared/smallRepair.ts; hier stehen Zustand, Rumpf, Optionen
+// der Auswahlfelder und Texte.
+import { fmtEuro, parseEuro } from './api'
+import {
+  readSmallRepairAssignment, readSmallRepairClause, smallRepairYear, SMALL_REPAIR_CATEGORY, yearOfRepair,
+  type SmallRepairLine, type SmallRepairOverviewRow, type SmallRepairReason,
+} from '../../shared/smallRepair.ts'
+import type { CostItem, SmallRepairAssignment, SmallRepairClause, SmallRepairYearBasis, Tenancy, Unit } from './types'
+
+// ---------- Klausel am Mietverhältnis ----------
+
+export type SmallRepairClauseForm = { enabled: boolean; perRepair: string; yearAmount: string; yearPercent: string; yearBasis: SmallRepairYearBasis }
+
+export const EMPTY_SMALL_REPAIR_CLAUSE: SmallRepairClauseForm = { enabled: false, perRepair: '', yearAmount: '', yearPercent: '', yearBasis: 'cold' }
+
+export const SMALL_REPAIR_BASIS_OPTIONS: readonly { value: SmallRepairYearBasis; label: string }[] = [
+  { value: 'cold', label: 'Nettokaltmiete' },
+  { value: 'gross', label: 'Miete samt Vorauszahlungen' },
+]
+
+const centsText = (cents: number | undefined): string => (cents === undefined ? '' : (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+const tenthsText = (tenths: number | undefined): string => (tenths === undefined ? '' : (tenths / 10).toLocaleString('de-DE'))
+
+export function smallRepairClauseFormOf(clause: SmallRepairClause | undefined): SmallRepairClauseForm {
+  if (clause === undefined) return EMPTY_SMALL_REPAIR_CLAUSE
+  return {
+    enabled: true, perRepair: centsText(clause.perRepairCents), yearAmount: centsText(clause.yearCents),
+    yearPercent: tenthsText(clause.yearPercentTenths), yearBasis: clause.yearBasis ?? 'cold',
+  }
+}
+
+// Prozent mit Komma oder Punkt, auf ein Zehntel genau.
+function parsePercentTenths(text: string): number | null {
+  const t = text.trim().replace('%', '').trim().replace(',', '.')
+  if (!/^\d+(\.\d)?$/.test(t)) return null
+  return Math.round(Number(t) * 10)
+}
+
+// Der Rumpf für `smallRepair` am Mietverhältnis: `null` ohne Klausel, sonst die geprüfte Klausel; ein Fehler ist ein Satz.
+export function smallRepairClauseBody(form: SmallRepairClauseForm): { clause: SmallRepairClause | null } | { problem: string } {
+  if (!form.enabled) return { clause: null }
+  const perRepairCents = parseEuro(form.perRepair)
+  if (perRepairCents === null) return { problem: 'Kleinreparaturklausel: Geben Sie die Grenze je Reparatur als Betrag an, etwa 100,00.' }
+  const yearCents = form.yearAmount.trim() === '' ? undefined : parseEuro(form.yearAmount)
+  if (yearCents === null) return { problem: 'Kleinreparaturklausel: Die Jahresgrenze ist kein Betrag.' }
+  const yearPercentTenths = form.yearPercent.trim() === '' ? undefined : parsePercentTenths(form.yearPercent)
+  if (yearPercentTenths === null) return { problem: 'Kleinreparaturklausel: Der Anteil der Jahresmiete ist keine Zahl, etwa 6 oder 6,5.' }
+  const read = readSmallRepairClause({
+    perRepairCents, ...(yearCents !== undefined ? { yearCents } : {}),
+    ...(yearPercentTenths !== undefined ? { yearPercentTenths, yearBasis: form.yearBasis } : {}),
+  })
+  return 'problem' in read ? read : { clause: read.clause ?? null }
+}
+
+export function smallRepairClauseText(clause: SmallRepairClause): string {
+  const year = [
+    ...(clause.yearCents !== undefined ? [fmtEuro(clause.yearCents)] : []),
+    ...(clause.yearPercentTenths !== undefined
+      ? [`${tenthsText(clause.yearPercentTenths)} % der ${clause.yearBasis === 'gross' ? 'Miete samt Vorauszahlungen' : 'Nettokaltmiete'}`]
+      : []),
+  ]
+  return `bis ${fmtEuro(clause.perRepairCents)} je Reparatur, ${year.length > 0 ? `höchstens ${year.join(' bzw. ')} im Jahr${year.length > 1 ? ' (der kleinere Betrag)' : ''}` : 'ohne Jahresgrenze'}`
+}
+
+// ---------- Zuordnung an der Kostenposition ----------
+
+export type SmallRepairAssignForm = { tenancyId: string; repairedOn: string; paidOn: string }
+
+export const EMPTY_SMALL_REPAIR_ASSIGN: SmallRepairAssignForm = { tenancyId: '', repairedOn: '', paidOn: '' }
+
+export const SMALL_REPAIR_LABEL = 'Kleinreparatur des Mieters'
+
+export function smallRepairAssignFormOf(a: SmallRepairAssignment | undefined): SmallRepairAssignForm {
+  return a === undefined ? EMPTY_SMALL_REPAIR_ASSIGN : { tenancyId: a.tenancyId, repairedOn: a.repairedOn, paidOn: a.paidOn ?? '' }
+}
+
+// Die Mietverhältnisse des Objekts mit Klausel, dazu immer das gespeicherte (auch ohne Klausel), damit das Auswahlfeld
+// zeigt, was gespeichert ist; vorne „kein Mieter“.
+export function smallRepairTenancyOptions(
+  units: readonly Pick<Unit, 'id' | 'name'>[], tenancies: readonly Tenancy[] | undefined, saved: string,
+): { value: string; label: string }[] {
+  const unitName = new Map(units.map((u) => [u.id, u.name]))
+  const list = (tenancies ?? []).filter((t) => unitName.has(t.unitId) && (t.smallRepair !== undefined || t.id === saved))
+  return [
+    { value: '', label: 'keinem Mieter zugeordnet' },
+    ...list.map((t) => ({ value: t.id, label: `${unitName.get(t.unitId) ?? ''}: ${t.tenantName}${t.smallRepair === undefined ? ' (ohne Klausel)' : ''}` })),
+  ]
+}
+
+// Die Zuordnung steht nur an „Nicht umlagefähig“ und nur, wenn es einen Mieter mit Klausel gibt oder schon eine gespeichert ist.
+export const showsSmallRepair = (category: string, options: readonly { value: string }[], form: SmallRepairAssignForm): boolean =>
+  category === SMALL_REPAIR_CATEGORY && (options.length > 1 || form.tenancyId !== '')
+
+// Der Rumpf für `smallRepair` an der Position: `null` ohne Mieter; der Tag der Reparatur ist dann Pflicht.
+export function smallRepairAssignBody(category: string, form: SmallRepairAssignForm): { assignment: SmallRepairAssignment | null } | { problem: string } {
+  if (category !== SMALL_REPAIR_CATEGORY || form.tenancyId === '') return { assignment: null }
+  const read = readSmallRepairAssignment({ tenancyId: form.tenancyId, repairedOn: form.repairedOn, ...(form.paidOn !== '' ? { paidOn: form.paidOn } : {}) })
+  return 'problem' in read ? read : { assignment: read.assignment ?? null }
+}
+
+const REASON_TEXT: Record<SmallRepairReason, string> = {
+  full: 'Der Mieter trägt die Rechnung ganz.',
+  yearCapPartial: 'Der Mieter trägt nur den Rest bis zur Jahresgrenze; den Rest tragen Sie.',
+  yearCapReached: 'Die Jahresgrenze ist schon erreicht; der Mieter trägt nichts mehr.',
+  overPerRepair: 'Die Rechnung liegt über der Grenze je Reparatur. Dann trägt der Mieter nichts, auch nicht bis zur Grenze: Eine Beteiligung an teureren Reparaturen ist unwirksam (BGH VIII ZR 91/88).',
+  noYearCap: 'Die Klausel nennt keine Jahresgrenze und ist deshalb unwirksam (BGH VIII ZR 91/88); der Mieter trägt nichts.',
+  noClause: 'Am Mietverhältnis ist keine Kleinreparaturklausel eingetragen; der Mieter trägt nichts.',
+  credit: 'Eine Gutschrift trägt der Mieter nicht.',
+}
+
+export const smallRepairReasonText = (reason: SmallRepairReason): string => REASON_TEXT[reason]
+
+// Was die Position nach dem Speichern ergäbe, mit den übrigen Reparaturen des Jahres aus der Route: Anteil des Mieters,
+// Grund, angerechnet und was bis zur Jahresgrenze bleibt.
+export function smallRepairPreview(
+  form: SmallRepairAssignForm, itemId: string | null, amountCents: number | null, description: string,
+  tenancy: Tenancy | undefined, row: SmallRepairOverviewRow | undefined,
+): { line: SmallRepairLine; chargedCents: number; remainingCents: number | null; yearLimitCents: number | null } | null {
+  if (tenancy === undefined || amountCents === null || !/^\d{4}-\d{2}-\d{2}$/.test(form.repairedOn)) return null
+  const self = itemId ?? 'neu'
+  const others: Pick<CostItem, 'id' | 'description' | 'amountCents' | 'smallRepair'>[] = (row?.lines ?? [])
+    .filter((l) => l.costItemId !== self)
+    .map((l) => ({ id: l.costItemId, description: l.description, amountCents: l.amountCents, smallRepair: { tenancyId: tenancy.id, repairedOn: l.repairedOn } }))
+  const mine = { id: self, description, amountCents, smallRepair: { tenancyId: tenancy.id, repairedOn: form.repairedOn } }
+  const y = smallRepairYear(tenancy, [...others, mine], yearOfRepair(form.repairedOn))
+  const line = y.lines.find((l) => l.costItemId === self)
+  return line === undefined ? null : { line, chargedCents: y.chargedCents, remainingCents: y.remainingCents, yearLimitCents: y.yearLimitCents }
+}
+
+export function smallRepairPreviewText(p: NonNullable<ReturnType<typeof smallRepairPreview>>, year: number): string {
+  const share = `Anteil des Mieters: ${fmtEuro(p.line.tenantCents)}. ${smallRepairReasonText(p.line.reason)}`
+  if (p.yearLimitCents === null || p.remainingCents === null) return share
+  return `${share} Im Jahr ${year} angerechnet: ${fmtEuro(p.chargedCents)} von ${fmtEuro(p.yearLimitCents)}, es bleiben ${fmtEuro(p.remainingCents)}.`
+}

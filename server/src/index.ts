@@ -1,3 +1,4 @@
+import { smallRepairClauseNotes, smallRepairYear, yearOfRepair, type SmallRepairOverviewRow } from '../../shared/smallRepair.ts'
 import express, { type NextFunction, type Request, type Response } from 'express'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import crypto from 'node:crypto'
@@ -4615,6 +4616,32 @@ app.get('/api/costs-by-unit', async (req, res) => {
     return res.type('text/csv; charset=utf-8').send(costsByUnitCsv(result))
   }
   res.json(result)
+})
+
+// Kleinreparaturen (#982): je Mietverhältnis des Objekts mit Klausel oder zugeordneter Reparatur im Kalenderjahr, was
+// angerechnet ist und was bis zur Jahresgrenze bleibt (shared/smallRepair.ts), mit den Warnungen zur Klausel.
+app.get('/api/small-repairs', async (req, res) => {
+  const raw = req.query.year
+  const year = typeof raw === 'string' && /^\d{4}$/.test(raw) ? Number(raw) : NaN
+  if (!Number.isInteger(year)) return res.status(400).json({ error: 'Ungültiges Jahr' })
+  const rows = await readData(async (db) => {
+    const propertyId = await propertyOf(db, req)
+    const stock = await readStock(db)
+    const allUnits: readonly Unit[] = stock.units
+    const allCosts: readonly CostItem[] = stock.costItems
+    const units = new Map(allUnits.filter((u) => u.propertyId === propertyId).map((u) => [u.id, u]))
+    const items = allCosts.filter((c) => c.propertyId === propertyId)
+    return stock.tenancies
+      .filter((t) => units.has(t.unitId))
+      .filter((t) => t.smallRepair !== undefined || items.some((c) => c.smallRepair?.tenancyId === t.id && yearOfRepair(c.smallRepair.repairedOn) === year))
+      .map((t): SmallRepairOverviewRow => ({
+        ...smallRepairYear(t, items, year),
+        tenantName: t.tenantName, unitName: units.get(t.unitId)?.name ?? '',
+        clause: t.smallRepair ?? null, notes: t.smallRepair ? smallRepairClauseNotes(t.smallRepair) : [],
+      }))
+      .sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName) || compareText(a.tenancyId, b.tenancyId))
+  })
+  res.json({ year, rows })
 })
 
 // Müllmeldung (#964): Personen je Einheit und Monat eines Objekts im Kalenderjahr, Summe je Eingang und gesamt

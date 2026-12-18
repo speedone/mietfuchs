@@ -61,6 +61,8 @@ export const SPLIT_FIELDS = {
   category: 'same', vendor: 'same', key: 'same', directUnitId: 'same', meterType: 'same', customShares: 'same',
   participantUnitIds: 'same', notAgreedTenancyIds: 'same', namedTenancyIds: 'same',
   // Vom Mieter als Hauswart erledigt (#830): eine Angabe zur Rechnung, jeder Teil trägt sie.
+  // Kleinreparatur des Mieters (#982): nur an einer Rechnung ohne Teile (`guardSmallRepair`); ein Teil trüge sie nie.
+  smallRepair: 'same',
   doneByCaretaker: 'same', invoiceFile: 'same', deviceKind: 'same', keyAgreedTenancyIds: 'same',
   // Bezugszähler und Rest (#98): Zähler und Verteilung der Rechnung, jeder Teil trägt dieselbe Angabe.
   meterRest: 'same',

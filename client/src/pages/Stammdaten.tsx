@@ -55,6 +55,8 @@ import { ActionMenu } from '../components/ActionMenu'
 import { rentIncreaseOpen, tenancyActions } from '../tenancyActions'
 import { emptyUnitsText } from '../propertyView'
 import Term from '../components/Term'
+import { EMPTY_SMALL_REPAIR_CLAUSE, SMALL_REPAIR_BASIS_OPTIONS, smallRepairClauseBody, smallRepairClauseFormOf, type SmallRepairClauseForm } from '../smallRepairForm'
+import { smallRepairClauseNotes } from '../../../shared/smallRepair.ts'
 import { useToast, useConfirm } from '../components/feedback'
 import MonthField from '../components/MonthField'
 import Table from '../components/Table'
@@ -64,7 +66,7 @@ import { splitTenancies } from '../tenancyList'
 import { tenancyStamp } from '../../../shared/tenancyStamp.ts'
 import { ifUnchanged, isStale, staleText, useSeenRecord, type StaleFields } from '../staleRecord'
 import { salutationOf } from '../../../shared/letter.ts'
-import { NoticeBox } from '../components/Notice'
+import { NoticeBox, TextNotice } from '../components/Notice'
 import { sameDraft } from '../draft'
 import Tabs, { TabPanel, useStoredTab, type TabDef } from '../components/Tabs'
 import { TabActionsSlot } from '../components/TabActions'
@@ -126,6 +128,8 @@ type TenancyForm = ParkingForm & {
   // #830: Hauswarttätigkeiten des Mieters und die mit der Miete verrechnete Vergütung je Monat
   caretakerTasks: CaretakerTaskRow[]
   caretakerFees: { from: string; amount: string }[]
+  // #982: Kleinreparaturklausel
+  smallRepair: SmallRepairClauseForm
   // Die Marke des Stands, aus dem das Formular gefüllt wurde (Laienprobe B1, shared/tenancyStamp.ts).
   stamp?: string
 }
@@ -160,6 +164,7 @@ const EMPTY_TENANCY_EXTRA = {
   vat: vatFormOf({}, new Date().getFullYear()),
   caretakerTasks: [] as CaretakerTaskRow[],
   caretakerFees: [] as { from: string; amount: string }[],
+  smallRepair: EMPTY_SMALL_REPAIR_CLAUSE,
   rentDue: EMPTY_RENT_DUE,
   rentKind: '' as RentKindChoice,
   rentIncreaseExcluded: '' as ExclusionChoice,
@@ -231,6 +236,7 @@ function tenancyToForm(t: Tenancy): TenancyForm {
       from: scheduleMonthText(p.from),
       amount: (p.monthlyCents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 }),
     })),
+    smallRepair: smallRepairClauseFormOf(t.smallRepair),
     stamp: tenancyStamp(t),
   }
 }
@@ -614,6 +620,12 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
       toast(caretaker.problem, 'error')
       return
     }
+    // #982: Kleinreparaturklausel
+    const smallRepair = smallRepairClauseBody(tenForm.smallRepair)
+    if ('problem' in smallRepair) {
+      toast(smallRepair.problem, 'error')
+      return
+    }
     // #316: Umsatzsteuer, ohne Option kein Schlüssel im Rumpf
     const lostVat = tenInvoices !== null && tenInvoices.id === tenForm.id ? lostTaxOf(tenInvoices.invoices, tenForm.vat, tenForm.start, tenForm.end) : null
     const vat = vatBody(tenForm.vat, tenForm.start, localToday(), lostVat?.from ?? null, startKind)
@@ -697,6 +709,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
       // #830: ohne Tätigkeit null (entfernt), die Staffel ganz ersetzt
       caretakerTasks: caretaker.tasks,
       caretakerFees: fee.schedule,
+      // #982: ohne Klausel null (entfernt)
+      smallRepair: smallRepair.clause,
       // Laienprobe B1: Hat sich der Stand inzwischen geändert, lehnt der Server ab, statt ihn zu ersetzen.
       ...(tenForm.stamp ? { ifUnchanged: tenForm.stamp } : {}),
     }
@@ -1561,6 +1575,41 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
                   </div>
                 ))}
                 <button className="btn small secondary field-add" onClick={() => setTenForm({ ...tenForm, caretakerFees: [...(tenForm.caretakerFees.length > 0 ? tenForm.caretakerFees : [{ from: '', amount: '' }]), { from: '', amount: '' }] })}>+ Änderung ab Monat …</button>
+              </div>
+            </details>
+            {/* #982: Kleinreparaturklausel, wie im Mietvertrag; die Reparaturen ordnen Sie auf der Seite Kosten zu. */}
+            <details className="extra-details" style={{ width: '100%' }} open={tenForm.smallRepair.enabled || undefined}>
+              <summary>Kleinreparaturklausel (optional)</summary>
+              <div className="field-grid">
+                <label className="checkline basis-full">
+                  <input type="checkbox" checked={tenForm.smallRepair.enabled} onChange={(e) => setTenForm({ ...tenForm, smallRepair: { ...tenForm.smallRepair, enabled: e.target.checked } })} />
+                  <span>Der Mietvertrag enthält eine <Term id="smallRepairClause">Kleinreparaturklausel</Term></span>
+                </label>
+                {tenForm.smallRepair.enabled && (
+                  <>
+                    <Field label="Grenze je Reparatur €" required>
+                      <input inputMode="decimal" value={tenForm.smallRepair.perRepair} placeholder="z. B. 100,00" onChange={(e) => setTenForm({ ...tenForm, smallRepair: { ...tenForm.smallRepair, perRepair: e.target.value } })} />
+                    </Field>
+                    <Field label="Jahresgrenze € (optional)" hint="Betrag laut Vertrag">
+                      <input inputMode="decimal" value={tenForm.smallRepair.yearAmount} placeholder="z. B. 300,00" onChange={(e) => setTenForm({ ...tenForm, smallRepair: { ...tenForm.smallRepair, yearAmount: e.target.value } })} />
+                    </Field>
+                    <Field label="oder % der Jahresmiete (optional)" hint="Stehen beide da, gilt der kleinere Betrag.">
+                      <input inputMode="decimal" value={tenForm.smallRepair.yearPercent} placeholder="z. B. 6" onChange={(e) => setTenForm({ ...tenForm, smallRepair: { ...tenForm.smallRepair, yearPercent: e.target.value } })} />
+                    </Field>
+                    {tenForm.smallRepair.yearPercent.trim() !== '' && (
+                      <Field label="Jahresmiete">
+                        <select value={tenForm.smallRepair.yearBasis} onChange={(e) => setTenForm({ ...tenForm, smallRepair: { ...tenForm.smallRepair, yearBasis: SMALL_REPAIR_BASIS_OPTIONS.find((o) => o.value === e.target.value)?.value ?? 'cold' } })}>
+                          {SMALL_REPAIR_BASIS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                        </select>
+                      </Field>
+                    )}
+                    {(() => {
+                      const body = smallRepairClauseBody(tenForm.smallRepair)
+                      const notes = 'clause' in body && body.clause ? smallRepairClauseNotes(body.clause) : []
+                      return notes.map((n) => <TextNotice key={n} level="warning" className="basis-full" text={n} />)
+                    })()}
+                  </>
+                )}
               </div>
             </details>
           </div>

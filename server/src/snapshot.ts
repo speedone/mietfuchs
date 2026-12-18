@@ -80,6 +80,8 @@ export type SnapshotTenancy = Pick<
   // verrechnete Vergütung (Hinweis der Abrechnung; Mietkonto und Steuer über die Verrechnung in `payments`).
   | 'caretakerTasks'
   | 'caretakerFees'
+  // Kleinreparaturklausel (#982), nur für die Einnahmen der Steuer (`smallRepairIncome`).
+  | 'smallRepair'
   // Die vereinbarte Kaution, nur für den Hinweis der Steuer auf eine als Miete erfasste Kaution (#312 PR 2, E9).
   | 'depositCents'
   // Heizstaffel und Heizkorrekturen (Heizung PR 5)
@@ -120,6 +122,8 @@ export type SnapshotCostItem = Pick<
   | 'serviceFrom'
   | 'serviceTo'
   | 'taxYear'
+  // Kleinreparatur des Mieters (#982), nur für die Einnahmen der Steuer; die Abrechnung liest es nicht.
+  | 'smallRepair'
   // Das Zahlungsdatum für die Steuer (#255, PR 3); die Abrechnung liest es nicht.
   | 'paidOn'
   // Die Verteilung nach § 82b EStDV (#262), nur für die Steuer über `deductionPlan` (outflow.ts); die Abrechnung liest

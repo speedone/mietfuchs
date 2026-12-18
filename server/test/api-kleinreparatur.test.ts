@@ -1,0 +1,92 @@
+// Kleinreparaturklausel über die Routen (#982): Die Klausel steht am Mietverhältnis (Teilrumpf lässt sie stehen, `null`
+// entfernt sie, Unsinn ist eine 400 mit Satz), die Zuordnung einer Reparatur an der Kostenposition (nur „Nicht
+// umlagefähig“, nur mit Klausel, nur im Mietverhältnis). `GET /api/small-repairs` nennt je Mietverhältnis und Jahr, was
+// angerechnet ist und was bleibt; die Steuer zählt die Erstattung als Einnahme.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import type { CostItem, Property, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
+import type { SmallRepairOverviewRow } from '../../shared/smallRepair.ts'
+import { SMALL_REPAIR_MAX_CENTS, SMALL_REPAIR_MAX_PERCENT_TENTHS } from '../../shared/smallRepair.ts'
+import { SMALL_REPAIR_MAX_CENTS as DB_MAX_CENTS, SMALL_REPAIR_MAX_PERCENT_TENTHS as DB_MAX_PERCENT } from '../src/db/schema.ts'
+import { jsonOf, startServer } from '../testing/api.ts'
+
+test('Kleinreparatur: Grenzen der Eingabe sind in shared und in den CHECKs dieselben', () => {
+  assert.equal(DB_MAX_CENTS, SMALL_REPAIR_MAX_CENTS)
+  assert.equal(DB_MAX_PERCENT, SMALL_REPAIR_MAX_PERCENT_TENTHS)
+})
+
+test('Kleinreparatur: Klausel und Zuordnung gespeichert, geprüft und je Jahr ausgewertet; Steuer zählt die Erstattung', async () => {
+  const s = await startServer()
+  try {
+    const post = <T>(route: string, body: unknown) => s.api<T>(route, { method: 'POST', body: JSON.stringify(body) })
+    const put = <T>(route: string, body: unknown) => s.api<T>(route, { method: 'PUT', body: JSON.stringify(body) })
+    const raw = (method: string, route: string, body: unknown) => fetch(`${s.base}${route}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    const eg = await post<Unit>('/api/units', { name: 'EG', areaM2: 50, participates: true })
+    const a = await post<Tenancy>('/api/tenancies', {
+      unitId: eg.id, tenantName: 'Becker', persons: 1, start: '2025-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 50000 }],
+    })
+    assert.equal(a.smallRepair, undefined, 'ohne Angabe keine Klausel')
+    const itemBody = { year: 2026, category: 'Nicht umlagefähig', description: 'Wasserhahn', amountCents: 8000, key: 'direct', directUnitId: eg.id, paidOn: '2026-03-10' }
+
+    // Ohne Klausel keine Zuordnung.
+    const without = await raw('POST', '/api/costItems', { ...itemBody, smallRepair: { tenancyId: a.id, repairedOn: '2026-03-01' } })
+    assert.equal(without.status, 400)
+    assert.match((await jsonOf<{ error: string }>(without)).error, /keine Kleinreparaturklausel/)
+
+    const t1 = await put<Tenancy>(`/api/tenancies/${a.id}`, { smallRepair: { perRepairCents: 10000, yearPercentTenths: 10 } })
+    assert.deepEqual(t1.smallRepair, { perRepairCents: 10000, yearPercentTenths: 10, yearBasis: 'cold' }, 'Bezug ohne Angabe Nettokaltmiete')
+    const t2 = await put<Tenancy>(`/api/tenancies/${a.id}`, { tenantName: 'Becker, Anna' })
+    assert.deepEqual(t2.smallRepair, t1.smallRepair, 'ein Teilrumpf lässt die Klausel stehen')
+    for (const [body, text] of [
+      [{ smallRepair: { yearCents: 30000 } }, /Grenze je Reparatur/],
+      [{ smallRepair: { perRepairCents: SMALL_REPAIR_MAX_CENTS + 1, yearCents: 30000 } }, /Grenze je Reparatur/],
+      [{ smallRepair: { perRepairCents: 10000, yearPercentTenths: 0 } }, /Anteil/],
+      [{ smallRepair: { perRepairCents: 10000, yearCents: 30000, yearBasis: 'cold' } }, /nur mit einem Anteil/],
+      [{ smallRepair: 'ja' }, /^Kleinreparaturklausel: /],
+    ] as const) {
+      const res = await raw('PUT', `/api/tenancies/${a.id}`, body)
+      assert.equal(res.status, 400, JSON.stringify(body))
+      assert.match((await jsonOf<{ error: string }>(res)).error, text)
+    }
+
+    const item = await post<CostItem>('/api/costItems', { ...itemBody, smallRepair: { tenancyId: a.id, repairedOn: '2026-03-01', paidOn: '2026-03-20' } })
+    assert.deepEqual(item.smallRepair, { tenancyId: a.id, repairedOn: '2026-03-01', paidOn: '2026-03-20' })
+    const kept = await put<CostItem>(`/api/costItems/${item.id}`, { description: 'Wasserhahn Bad' })
+    assert.deepEqual(kept.smallRepair, item.smallRepair, 'ein Teilrumpf lässt die Zuordnung stehen')
+    for (const [route, method, body, text] of [
+      ['/api/costItems', 'POST', { ...itemBody, category: 'Gartenpflege', key: 'area', smallRepair: { tenancyId: a.id, repairedOn: '2026-03-01' } }, /Nicht umlagefähig/],
+      ['/api/costItems', 'POST', { ...itemBody, smallRepair: { tenancyId: a.id, repairedOn: '2024-12-01' } }, /außerhalb des Mietverhältnisses/],
+      ['/api/costItems', 'POST', { ...itemBody, smallRepair: { tenancyId: a.id, repairedOn: '01.03.2026' } }, /Tag der Reparatur/],
+      ['/api/costItems', 'POST', { ...itemBody, smallRepair: { tenancyId: 'gibt-es-nicht', repairedOn: '2026-03-01' } }, /gibt es nicht/],
+    ] as const) {
+      const res = await raw(method, route, body)
+      assert.equal(res.status, 400, JSON.stringify(body))
+      assert.match((await jsonOf<{ error: string }>(res)).error, text)
+    }
+
+    const over = await s.api<{ year: number; rows: SmallRepairOverviewRow[] }>('/api/small-repairs?year=2026')
+    const [row] = over.rows
+    assert.equal(over.rows.length, 1)
+    assert.equal(row?.yearLimitCents, 6000, '1 % von 12 × 500 €')
+    assert.equal(row?.chargedCents, 6000, 'Rechnung über der Jahresgrenze: nur der Rest bis zur Grenze')
+    assert.equal(row?.lines[0]?.reason, 'yearCapPartial')
+    assert.deepEqual(row?.notes, [])
+    assert.equal((await fetch(`${s.base}/api/small-repairs?year=26`)).status, 400)
+
+    const tax = await s.api<TaxReport>('/api/taxreport/2026')
+    assert.equal(tax.income.received?.smallRepairCents, 6000, 'Erstattung als Einnahme im Jahr der Zahlung')
+
+    // Eine Wohnung, deren Mietverhältnis eine Kleinreparatur trägt, wechselt das Objekt nicht (crossPropertyViolations).
+    const other = await post<Property>('/api/properties', { name: 'Gartenweg 3' })
+    const moved = await raw('PUT', `/api/units/${eg.id}?property=${eg.propertyId}`, { propertyId: other.id })
+    assert.equal(moved.status, 400)
+    assert.match((await jsonOf<{ error: string }>(moved)).error, /Kleinreparaturen/)
+
+    const cleared = await put<CostItem>(`/api/costItems/${item.id}?property=${eg.propertyId}`, { smallRepair: null })
+    assert.equal(cleared.smallRepair, undefined, 'null entfernt die Zuordnung')
+    const t3 = await put<Tenancy>(`/api/tenancies/${a.id}?property=${eg.propertyId}`, { smallRepair: null })
+    assert.equal(t3.smallRepair, undefined, 'null entfernt die Klausel')
+  } finally {
+    await s.stop()
+  }
+})

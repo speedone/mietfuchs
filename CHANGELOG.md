@@ -29,6 +29,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Belegs dorthin, die Zeile bleibt gelb; Vorschau und gelbe Zeile nennen diesen Weg, die Vorschau nennt je Position den
   Zeitraum, und ist er abgeschlossen, sagt sie es für jede Zeile, auch eine neu angelegte. „Von Hand erfassen“
   öffnet den Zeitraum, in dem das Rechnungsdatum liegt ([#985](https://github.com/speedone/mietfuchs/issues/985)).
+- Kleinreparaturklausel: Am Mietverhältnis lassen sich die Grenze je Reparatur und die Jahresgrenze (Betrag oder Anteil
+  der Jahresmiete) eintragen, wie sie im Vertrag stehen. Eine nicht umlagefähige Reparatur lässt sich dem Mieter
+  zuordnen; Mietfuchs zeigt, was er davon trägt und was bis zur Jahresgrenze bleibt, und warnt mit Fundstelle, wenn die
+  Grenzen über dem liegen, was Gerichte gehalten haben. Die Erstattung zählt in der Steuer als Einnahme im Jahr der
+  Zahlung ([#982](https://github.com/speedone/mietfuchs/issues/982)).
 
 ## [0.25.0] – 2026-12-17
 

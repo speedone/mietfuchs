@@ -251,3 +251,50 @@ export const practicePrivateSaleMarginMonths: LawParam<number, 'periodStart'> = 
   }],
   describe: (v) => `Hinweis ohne Tag des Verkaufsvertrags bis ${v} Monate nach den zehn Jahren`,
 }
+
+// **Kleinreparaturklausel: Warnschwellen (#982, Entwurf docs/superpowers/specs/2026-12-18-kleinreparatur-design.md).**
+// Einen Höchstbetrag in Euro nennt der BGH nicht (BGH VIII ZR 91/88: 100 DM je Reparatur „unter den gegenwärtigen
+// wirtschaftlichen Verhältnissen“ zulässig; Jahresgrenze im Schrifttum „300 DM bis zu 8 % der Jahresmiete“). Die
+// Amtsgerichte sind uneinheitlich: 100 € gehalten (AG Braunschweig 116 C 196/05, AG Stuttgart-Bad Cannstatt 2 C 1438/13),
+// 120 € gehalten (AG Neukölln 10 C 332/12, AG Schöneberg 106 C 46/17) und verworfen (AG Bingen 25 C 19/13); 8 % der
+// Jahresmiete gehalten (AG Würzburg 13 C 670/10) und verworfen (AG Stuttgart-Bad Cannstatt), 6 % gehalten (AG Neukölln).
+// Mietfuchs rechnet nach dem Vertrag und warnt darüber; die Schwellen sind die Werte, die bisher kein gelesenes Urteil
+// verworfen hat.
+export const practiceSmallRepairPerRepair: LawParam<number, 'eventDate'> = {
+  id: 'practice.small-repair-per-repair',
+  title: 'Kleinreparatur: Grenze je Reparatur, ab der Mietfuchs warnt',
+  norm: 'Auslegung zu § 307 Abs. 1 BGB',
+  timing: 'eventDate',
+  versions: [{
+    value: 10000,
+    source: {
+      rank: 'interpretation',
+      cite: 'BGH VIII ZR 91/88 (100 DM); AG Braunschweig 116 C 196/05 (100 €); AG Bingen 25 C 19/13 (120 € unwirksam, zulässig 75 bis 100 €)',
+      url: 'https://www.ra-kotz.de/kleinreparaturklausel-obergrenze-fuer-mieter-tragende-einzelreparaturen.htm',
+      retrieved: '2026-12-18',
+      checked: 'adopted',
+    },
+    enacted: 'Festlegung von Mietfuchs (#982)',
+  }],
+  describe: (v) => `Warnung über ${(v / 100).toLocaleString('de-DE')} € je Reparatur`,
+}
+
+export const practiceSmallRepairYearPercent: LawParam<number, 'eventDate'> = {
+  id: 'practice.small-repair-year-percent',
+  title: 'Kleinreparatur: Jahresgrenze in Prozent der Jahresmiete, ab der Mietfuchs warnt',
+  norm: 'Auslegung zu § 307 Abs. 1 BGB',
+  timing: 'eventDate',
+  versions: [{
+    // in Zehntelprozent
+    value: 60,
+    source: {
+      rank: 'interpretation',
+      cite: 'AG Neukölln 10 C 332/12 (6 % gehalten); AG Stuttgart-Bad Cannstatt 2 C 1438/13 (8 % unwirksam, höchstens 6 %)',
+      url: 'https://www.ra-kotz.de/kleinreparaturklausel-fuer-erfolglose-wartung-durchlauferhitzers.htm',
+      retrieved: '2026-12-18',
+      checked: 'adopted',
+    },
+    enacted: 'Festlegung von Mietfuchs (#982)',
+  }],
+  describe: (v) => `Warnung über ${(v / 10).toLocaleString('de-DE')} % der Jahresmiete`,
+}

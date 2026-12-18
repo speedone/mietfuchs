@@ -314,6 +314,9 @@ export type Tenancy = {
   // Steuer als zugeflossene Miete (server/src/caretaker.ts). Umgelegt wird sie nur als Kostenposition „Hauswart“, die der
   // Vermieter erfasst (§ 2 Nr. 14 BetrKV); daran erinnert der Hinweis `caretaker.fee`. Fehlend heißt keine Vergütung.
   caretakerFees?: PrepaymentEntry[]
+  // Kleinreparaturklausel (#982): die Grenzen, wie sie im Vertrag stehen. Fehlend heißt keine Klausel, und nichts ändert
+  // sich. Gerechnet in shared/smallRepair.ts.
+  smallRepair?: SmallRepairClause
   // Umsatzsteuer (#316, Stufe 1): die Steuerstaffel ab Monat, die jährliche Bestätigung der Nutzung (Frage 3) und ob
   // über die Vorauszahlungen Rechnungen bestehen (Frage 10); fehlend heißt keine Angabe und rechnet wie bisher. Ein
   // Mieterwechsel übernimmt nichts davon (Spezifikation, Stelle 58). `code`: Kurzzeichen für die Rechnungsnummer
@@ -1119,6 +1122,26 @@ export type HeatingPart = 'fuel' | 'operating' | 'metering'
 // Weitere Regeln (#95, #141, #262, #292) kommen in 1.x als zusätzliche Werte dazu.
 export type SourceRule = 'days'
 
+// Kleinreparaturklausel am Mietverhältnis (#982, Entwurf docs/superpowers/specs/2026-12-18-kleinreparatur-design.md):
+// Grenze je Reparatur und Jahresgrenze, so wie sie im Vertrag stehen. Die Jahresgrenze als Betrag (`yearCents`), als
+// Anteil der Jahresmiete (`yearPercentTenths` in Zehntelprozent, 80 = 8 %, mit `yearBasis`: `cold` Nettokaltmiete,
+// `gross` Miete samt Vorauszahlungen) oder beides (dann gilt der kleinere Wert). Ohne beides ist die Klausel unwirksam
+// (BGH VIII ZR 129/91), gespeichert wird sie trotzdem.
+export type SmallRepairYearBasis = 'cold' | 'gross'
+export type SmallRepairClause = {
+  perRepairCents: number
+  yearCents?: number
+  yearPercentTenths?: number
+  yearBasis?: SmallRepairYearBasis
+}
+// Zuordnung einer Reparatur an den Mieter (#982): Tag der Reparatur (bestimmt das Jahr der Jahresgrenze) und, sobald der
+// Mieter seinen Anteil gezahlt hat, der Tag der Zahlung (für die Steuer: § 11 Abs. 1 EStG).
+export type SmallRepairAssignment = {
+  tenancyId: string
+  repairedOn: string
+  paidOn?: string
+}
+
 export type CostItem = {
   id: string
   propertyId: string
@@ -1187,6 +1210,10 @@ export type CostItem = {
   // passender Hauswarttätigkeit (`Tenancy.caretakerTasks`). Ein Gebührenbescheid oder eine Firma für andere Arbeiten
   // derselben Kostenart befreit ihn nicht. Fehlend heißt nicht markiert.
   doneByCaretaker?: true
+  // Kleinreparatur (#982): Die Reparatur ist dem Mieter im Rahmen seiner Kleinreparaturklausel zugeordnet. Was er davon
+  // trägt, rechnet shared/smallRepair.ts aus Klausel, Betrag und den übrigen Reparaturen des Jahres. Fehlend heißt nicht
+  // zugeordnet.
+  smallRepair?: SmallRepairAssignment
   // Bezugszähler und verteilter Rest (#98), nur beim Schlüssel `meter`; fehlend heißt wie bisher.
   meterRest?: MeterRest | null
   // Wie der Zähler einer Wohnung auf ihre Zimmer geht (#573), nur beim Schlüssel `meter`; fehlend heißt `area`.
@@ -2592,6 +2619,9 @@ export type TaxReceived = {
   vatSoll?: TaxVatSoll
   // Zeile 32: die Summe der Zeilen, `paidCents` − `turnOfYear.forwardCents` + `turnOfYear.fromPreviousCents` (Durchsicht
   // von #312 PR 3, S1: eine Quelle für die maßgebliche Summe).
+  // Erstattungen der Mieter für Kleinreparaturen (#982), zugeflossen im Jahr (Tag der Zahlung an der Zuordnung): sonstige
+  // Einnahme nach § 8 Abs. 1 Satz 2 EStG, in `totalCents` enthalten. Nur ≠ 0.
+  smallRepairCents?: number
   totalCents: number
   // Mietzahlungen an ein Mietverhältnis, das der Schnappschuss nicht führt (in `rentCents` und `unallocatedCents`
   // enthalten, aber in keiner Zeile von `byTenancy`); nach `snapshotFor` immer 0.

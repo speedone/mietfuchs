@@ -1,3 +1,4 @@
+import SmallRepairField from '../components/SmallRepairField'
 import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_HINT } from '../../../shared/categories.ts'
 import InfoTip from '../components/InfoTip'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -1479,6 +1480,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                 </div>
               )
             })()}
+            {/* #982: Kleinreparatur des Mieters, nur an „Nicht umlagefähig“ und nur mit einem Mieter mit Klausel. */}
+            <SmallRepairField category={form.category} value={form.smallRepair} onChange={(smallRepair) => setForm({ ...form, smallRepair })} units={units} tenancies={tenancies} propertyId={propertyId} itemId={form.id ?? null} amount={form.amount} description={form.description} {...formErrors.field('smallRepair')} />
             {/* Betriebsstrom (Heizung PR 15): sichtbar ohne Aufklappen, wer ihn braucht. */}
             <OperatingPowerFields form={form} items={items} periodKey={key} plantEnergy={plantOfForm ? billingEnergy(plantOfForm) : undefined} service={serviceReceivesOperatingPower(plants, period)} onChange={setForm} />
             <details className="extra-details" open={!!(selfPlant || form.serviceFrom || form.serviceTo || form.taxYear || form.paidOn || form.heatingPart !== '' || showTaxYear || form.spreadYears !== '' || droppedSpreadText(storedItem, form))}>
