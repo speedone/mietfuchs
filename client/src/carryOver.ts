@@ -156,9 +156,12 @@ export function carryOverRows(items: readonly CostItem[], at: number | PeriodCon
     // Das Jahr der Zahlung einer Heizposition richtet sich nach ihrer Heizperiode (wie im Formular):
     // verschoben aus der Vorlage, in deren Spanne geklemmt; ohne Angabe fragt das Formular.
     const heatingTax = h && h !== 'ask' ? taxYearIn(h, source) : ''
+    // Ein fester Vorwegabzug für Gewerbe (#1015) gehört zur einen Rechnung; übernommen wird nur die Art, den Betrag trägt
+    // man im Formular neu ein. Ein Prozentsatz gilt weiter wie der Schlüssel.
     const formReason = h === 'ask'
       ? 'Im Abrechnungszeitraum enden keine oder mehrere Heizperioden dieser Anlage. Bitte wählen Sie die Heizperiode im Formular („Im Formular öffnen“).'
-      : h && heatingTax === null ? 'Bitte geben Sie das Jahr der Zahlung im Formular an („Im Formular öffnen“).' : undefined
+      : h && heatingTax === null ? 'Bitte geben Sie das Jahr der Zahlung im Formular an („Im Formular öffnen“).'
+      : source.commercialShare?.mode === 'amount' ? 'Bitte tragen Sie den Betrag des Vorwegabzugs für Gewerbe im Formular neu ein („Im Formular öffnen“).' : undefined
     const where = h && h !== 'ask'
       ? `Heizperiode ${periodLabel({ key: h.period, from: h.from, to: h.to, short: h.short })}${h.short ? '' : ` (${formatDayRange(h.from, h.to)})`}${heatingTax ? `, Jahr der Zahlung ${heatingTax}` : ''}.`
       : ''
@@ -268,6 +271,8 @@ export function carryOverForm(row: CarryRow): ItemForm {
     // Enthaltene Umsatzsteuer und Rechnungsdatum gehören zur einen Rechnung (#316, S1-4.3); die neue hat ihre eigenen.
     inputVat: EMPTY_INPUT_VAT_FORM,
     inputVatHad: false,
+    // Vorwegabzug (#1015): ein fester Betrag gilt der einen Rechnung, die Art bleibt, der Betrag wird neu eingetragen.
+    ...(row.source.commercialShare?.mode === 'amount' ? { commercialValue: '' } : {}),
   }
 }
 

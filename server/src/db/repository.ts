@@ -45,7 +45,7 @@ import { selfActive, selfFromOf } from '../heating.ts'
 import { captureOf, coversPeriod, hotWaterOf } from '../hca.ts'
 import { and, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
-import type { BillingPeriod, CaretakerTaskSpan, CostItem, EquipmentKind, ExternalBasis, FederalState, HeatingPlant, HeatingPrepaymentOverride, InterimGapStatus, LocalRentEntry, Meter, MeterType, Payment, PeriodKey, PeriodRules, PersonEntry, PrepaymentEntry, Property, Reading, RentEntry, SplitPreviewPart, SpreadYears, Tenancy, Unit, UnitDependents, UnitKind, UnitKindChange, UsageChange, RentChangeReason, RentIndexValue, RentKind } from '../../../shared/types.ts'
+import type { BillingPeriod, CaretakerTaskSpan, CommercialShare, CostItem, EquipmentKind, ExternalBasis, FederalState, HeatingPlant, HeatingPrepaymentOverride, InterimGapStatus, LocalRentEntry, Meter, MeterType, Payment, PeriodKey, PeriodRules, PersonEntry, PrepaymentEntry, Property, Reading, RentEntry, SplitPreviewPart, SpreadYears, Tenancy, Unit, UnitDependents, UnitKind, UnitKindChange, UsageChange, RentChangeReason, RentIndexValue, RentKind } from '../../../shared/types.ts'
 import { usageChangesOf } from '../../../shared/unitUsage.ts'
 import { isUnitKind, kindChangesOf } from '../../../shared/unitKind.ts'
 import { hasKnownUnits, unitKey, unitLabel, unitProblem } from '../../../shared/meterUnits.ts'
@@ -56,7 +56,9 @@ import { allowsIncludesWater } from '../../../shared/includesWater.ts'
 import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_KEYS, GEWERBE_ONLY_KEYS_TEXT, isNotAllocable, isReserveCategory, RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY } from '../../../shared/categories.ts'
 import { isFederalState } from '../../../shared/states.ts'
 import { isCaretakerTask, overlappingCaretakerSpans } from '../../../shared/caretaker.ts'
+import { readSmallRepairAssignment, readSmallRepairClause, SMALL_REPAIR_CATEGORY } from '../../../shared/smallRepair.ts'
 import { isDeviceKeyKind } from '../../../shared/deviceKey.ts'
+import { allowsCommercialShare, commercialShareProblem } from '../../../shared/commercialShare.ts'
 // Steht für eine Art, die kein Text ist; `guardDeviceKey` lehnt sie mit Satz ab.
 const NOT_A_KIND = '' as EquipmentKind
 import { euro as operatingPowerEuro, GENERAL_POWER_CATEGORY, POWER_GENERATED } from '../../../shared/operatingPower.ts'
@@ -88,7 +90,7 @@ import {
 import {
   aiSlots, assessmentLines, assessments, baseRents, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
   HCA_SCALES, HEATING_PARTS, OPERATING_POWER, HEATING_ROLES, HEATING_TARGETS, INTERIM_GAP_STATUS, interimReadingGaps, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingSelfSpans, heatingPrepaymentOverrides, heatingPrepayments, heatingSeparateSpans, heatingServiceValues, heatingEstimates,
-  flatRates, tenancyDirectCharges, tenancyParking, parkingRents, PARKING_MODES, tenancyCaretakerTasks, tenancyCaretakerFees, costItemCaretaker, costItemDevice, costItemKeyAgreed, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
+  flatRates, tenancyDirectCharges, tenancyParking, parkingRents, PARKING_MODES, tenancyCaretakerTasks, tenancyCaretakerFees, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemCommercialShare, costItemDevice, costItemKeyAgreed, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
   readings, rentIncreases, settings, tenancies, issuedInvoices, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads, damages, documentFolders, operatingPowerEstimates,
 } from './schema.ts'
 import { linkedPaymentRefusal } from './bankGuard.ts'
@@ -447,6 +449,20 @@ function readTenancyIds(value: unknown): string[] {
   return [...new Set(value.filter((v): v is string => typeof v === 'string' && v !== ''))]
 }
 
+// Vorwegabzug für Gewerbe (#1015): `null` entfernt ihn; eine Angabe, die sich nicht lesen lässt, ist eine 400 mit Satz und
+// wird nicht still verworfen (sonst rechnete die Abrechnung ohne den gewollten Vorwegabzug).
+function readCommercialShare(value: unknown): CommercialShare | undefined {
+  if (value === null || value === undefined) return undefined
+  const v = value as { mode?: unknown; amountCents?: unknown; basisPoints?: unknown }
+  if (typeof value === 'object' && v.mode === 'amount' && typeof v.amountCents === 'number' && Number.isInteger(v.amountCents)) {
+    return { mode: 'amount', amountCents: v.amountCents }
+  }
+  if (typeof value === 'object' && v.mode === 'percent' && typeof v.basisPoints === 'number' && Number.isInteger(v.basisPoints)) {
+    return { mode: 'percent', basisPoints: v.basisPoints }
+  }
+  throw new ContractError('Der Vorwegabzug für Gewerbe ist entweder ein Betrag in ganzen Cent oder ein Anteil in Hundertstel Prozent.')
+}
+
 // Einzelbeträge je Mietverhältnis (#94). Ganze Cent; ein negativer bleibt stehen und wird von
 // der Datenbank abgewiesen, damit der Nutzer die Meldung dazu bekommt statt eines still
 // verschwundenen Betrags.
@@ -740,6 +756,12 @@ function mergeTenancy(current: Tenancy, body: unknown): Tenancy {
     // #830: Hauswarttätigkeiten und ihre verrechnete Vergütung, je ganz ersetzt; `null` oder leer entfernt.
     caretakerTasks: merged(body, 'caretakerTasks', current.caretakerTasks, readCaretakerTasks),
     caretakerFees: merged(body, 'caretakerFees', current.caretakerFees, readCaretakerFees),
+    // #982: Kleinreparaturklausel, ganz ersetzt; `null` entfernt.
+    ...withValue('smallRepair', merged(body, 'smallRepair', current.smallRepair, (v) => {
+      const read = readSmallRepairClause(v)
+      if ('problem' in read) throw new LocalRentError(read.problem)
+      return read.clause
+    })),
     // Heizstaffel und Heizkorrekturen (Heizung PR 5): wie die Pauschale ganz ersetzt.
     heatingPrepayments: merged(body, 'heatingPrepayments', current.heatingPrepayments, (v) => (v === null ? undefined : readSchedule<PrepaymentEntry>(v, moneyEntry))),
     heatingPrepaymentOverrides: merged(body, 'heatingPrepaymentOverrides', current.heatingPrepaymentOverrides, readHeatingOverrides),
@@ -835,10 +857,24 @@ function mergeCostItem(current: CostItem, body: unknown): CostItem {
   // (geradegerückt statt abgelehnt: ein alter Tab schickt das Feld nicht mit).
   const caretakerKept = category === current.category ? current.doneByCaretaker : undefined
   const doneByCaretaker = isCaretakerTask(category) && merged(body, 'doneByCaretaker', caretakerKept, (v) => (v === true ? true : undefined)) === true
+  // #982: Kleinreparatur des Mieters. Wechselt die Kostenart, fällt die Zuordnung weg, außer der Rumpf nennt sie (dann
+  // prüft `guardSmallRepair` die Kostenart). Ist die Erstattung schon bezahlt, lehnt der Wechsel ab (Gegenprüfung): Mit der
+  // Zuordnung fiele die zugeflossene Erstattung still aus der Steuer. Die Route nennt eine weggefallene unbezahlte.
+  if (category !== current.category && current.smallRepair?.paidOn !== undefined) throw new SmallRepairPaidError(SMALL_REPAIR_PAID_CATEGORY)
+  const smallRepair = merged(body, 'smallRepair', category === current.category ? current.smallRepair : undefined, (v) => {
+    const read = readSmallRepairAssignment(v)
+    if ('problem' in read) throw new LocalRentError(read.problem)
+    return read.assignment
+  })
   // #801: Art der Geräte und vereinbarte Mietverhältnisse, nur beim Schlüssel nach Geräten. Wechselt der Schlüssel weg,
   // fallen beide weg (geradegerückt wie die Direktzuordnung); ob die Art passt, prüft `guardDeviceKey`.
   const deviceKind = key !== 'devices' ? undefined : merged(body, 'deviceKind', current.deviceKind, (v) => (v === null || v === undefined ? undefined : typeof v === 'string' ? v as EquipmentKind : NOT_A_KIND))
   const keyAgreed = key !== 'devices' ? undefined : merged(body, 'keyAgreedTenancyIds', current.keyAgreedTenancyIds ?? undefined, (v) => (v === null ? undefined : readTenancyIds(v)))
+  // #1015: Vorwegabzug für Gewerbe. Passt er nach einem Wechsel von Schlüssel oder Kostenart nicht mehr und nennt der Rumpf
+  // ihn nicht, fällt er weg (geradegerückt wie die Art der Geräte); ausdrücklich geschickt prüft ihn `guardCostItem`.
+  const commercial = merged(body, 'commercialShare', current.commercialShare, readCommercialShare)
+  const commercialKept = commercial !== undefined && (has(body, 'commercialShare') ||
+    allowsCommercialShare({ category, key, operatingPower: operatingPower ?? null }))
   return {
     id: current.id,
     propertyId: mergedProperty(body, current.propertyId),
@@ -864,8 +900,10 @@ function mergeCostItem(current: CostItem, body: unknown): CostItem {
     ...(notAgreed === undefined ? {} : { notAgreedTenancyIds: notAgreed }),
     ...(named === undefined ? {} : { namedTenancyIds: named }),
     ...(doneByCaretaker ? { doneByCaretaker: true as const } : {}),
+    ...(smallRepair === undefined ? {} : { smallRepair }),
     ...(deviceKind === undefined ? {} : { deviceKind }),
     ...(key === 'devices' ? { keyAgreedTenancyIds: keyAgreed ?? [] } : {}),
+    ...(commercialKept ? { commercialShare: commercial } : {}),
     ...(meterRest === undefined ? {} : { meterRest }),
     ...roomSplitField(roomSplitOf(key, has(body, 'roomSplit') ? raw(body, 'roomSplit') : current.roomSplit)),
     labor35aCents: merged(body, 'labor35aCents', current.labor35aCents, asOptionalNumber),
@@ -1180,6 +1218,14 @@ export async function replaceBoundPaymentIn(tx: Executor, id: string, patch: Par
 export class ContractError extends Error {
   status = 400
 }
+
+// Kostenart einer Position mit bezahlter Kleinreparatur (#982, Gegenprüfung): 409, erst die Zahlung entfernen.
+export class SmallRepairPaidError extends ContractError {
+  override status = 409
+}
+export const SMALL_REPAIR_PAID_CATEGORY = 'Die Kleinreparatur an dieser Position ist als bezahlt eingetragen. Ändern Sie die Kostenart erst, wenn Sie die Zahlung an der Kleinreparatur entfernt haben; sonst fiele die erhaltene Erstattung aus der Steuer.'
+export const smallRepairDroppedText = (tenantName: string): string =>
+  `Die Zuordnung als Kleinreparatur${tenantName !== '' ? ` (${tenantName})` : ''} ist entfernt, denn eine Kleinreparatur gibt es nur bei der Kostenart „${SMALL_REPAIR_CATEGORY}“.`
 
 // Ein frisch angelegter Datensatz ist ein leerer, in den derselbe Rumpf verschmolzen wird. Damit
 // gibt es Anlegen und Ändern nur einmal, und ein Feld, das beim Anlegen anders behandelt würde
@@ -2311,6 +2357,8 @@ async function guardCostItem(db: Executor, before: CostItem | null, after: CostI
   await guardCostItemHeating(db, before, after)
   await guardMeterRest(db, after)
   await guardDeviceKey(db, after)
+  await guardSmallRepair(db, before, after)
+  guardCommercialShare(after)
   guardAmountsVat(after)
   if (after.category === GEWERBE_ONLY_CATEGORY && !GEWERBE_ONLY_KEYS.includes(after.key)) throw new ContractError(`„${after.description || 'Kostenposition'}“: ${GEWERBE_ONLY_KEYS_TEXT}`)
   await guardRoomRecipients(db, after)
@@ -2318,9 +2366,44 @@ async function guardCostItem(db: Executor, before: CostItem | null, after: CostI
   await guardOperatingPower(db, before, after, options)
 }
 
+// Für die Löschfrage des Mietverhältnisses (Durchsicht S5 zu #982): wie viele Reparaturen ihm als Kleinreparatur
+// zugeordnet sind, davon bezahlt (deren Erstattung zählt in der Steuer und fehlt nach dem Löschen).
+export async function tenancySmallRepairCounts(db: Executor, tenancyId: string): Promise<{ smallRepairs: number; smallRepairsPaid: number }> {
+  const rows = await db.select({ paidOn: costItemSmallRepair.paidOn }).from(costItemSmallRepair).where(eq(costItemSmallRepair.tenancyId, tenancyId))
+  return { smallRepairs: rows.length, smallRepairsPaid: rows.filter((r) => r.paidOn !== null).length }
+}
+
+// Kleinreparatur des Mieters (#982): nur an einer Rechnung der Kostenart „Nicht umlagefähig“, die nicht in Teile
+// aufgeteilt ist (die Grenze je Reparatur misst die ganze Rechnung), an einem Mietverhältnis desselben Objekts. Neu oder
+// mit anderem Mieter oder Tag nur, wenn das Mietverhältnis eine Klausel hat und am Tag der Reparatur besteht; eine
+// bestehende Zuordnung bleibt speicherbar, auch wenn die Klausel inzwischen fehlt (der Mieter trägt dann nichts).
+async function guardSmallRepair(db: Executor, before: CostItem | null, after: CostItem): Promise<void> {
+  const a = after.smallRepair
+  if (a === undefined) return
+  const what = `„${after.description || 'Kostenposition'}“: `
+  if (after.category !== SMALL_REPAIR_CATEGORY) throw new ContractError(`${what}Eine Kleinreparatur ordnen Sie nur einer Reparatur der Kostenart „${SMALL_REPAIR_CATEGORY}“ zu.`)
+  if (after.sourceId !== undefined) throw new ContractError(`${what}Die Rechnung ist auf mehrere Abrechnungszeiträume aufgeteilt. Eine Kleinreparatur ordnen Sie nur einer ganzen Rechnung zu, denn die Grenze je Reparatur gilt für die ganze Rechnung.`)
+  const [t] = await db.select({ unitId: tenancies.unitId, start: tenancies.start, end: tenancies.end }).from(tenancies).where(eq(tenancies.id, a.tenancyId))
+  if (t === undefined) throw new ContractError(`${what}Das Mietverhältnis der Kleinreparatur gibt es nicht (mehr).`)
+  await sameProperty(db, after.propertyId, [t.unitId], 'Die Kostenposition')
+  const b = before?.smallRepair
+  if (b !== undefined && b.tenancyId === a.tenancyId && b.repairedOn === a.repairedOn) return
+  const [clause] = await db.select({ id: tenancySmallRepair.tenancyId }).from(tenancySmallRepair).where(eq(tenancySmallRepair.tenancyId, a.tenancyId))
+  if (clause === undefined) throw new ContractError(`${what}Am Mietverhältnis ist keine Kleinreparaturklausel eingetragen. Tragen Sie sie zuerst in den Stammdaten ein (Mietverhältnis bearbeiten, „Kleinreparaturklausel“).`)
+  if (a.repairedOn < t.start || (t.end !== null && a.repairedOn > t.end)) throw new ContractError(`${what}Der Tag der Reparatur liegt außerhalb des Mietverhältnisses.`)
+}
+
 // Schlüssel nach Anzahl der Geräte (#801, Entwurf 7.1): nur bei umlagefähigen Kostenarten außer „Heizung und
 // Warmwasser“ (HeizkostenV), ohne Einzelbeträge und Gemeinschaftsabrechnung, mit einer Art, die an einer Wohnung steht
 // (nie „Sonstiges“, `DEVICE_KEY_KINDS`). Die vereinbarten Mietverhältnisse gehören zum Objekt der Position.
+// Vorwegabzug für Gewerbe (#1015): Schlüssel, Kostenart und Betrag nach `commercialShareProblem` (shared/commercialShare.ts),
+// dieselbe Prüfung wie im Formular.
+function guardCommercialShare(after: CostItem): void {
+  if (after.commercialShare === undefined) return
+  const problem = commercialShareProblem(after, after.commercialShare)
+  if (problem !== null) throw new ContractError(problem)
+}
+
 // Umsatzsteuer je Einzelbetrag (#316, S1-6d, Spezifikation 6.5): nur beim Schlüssel „Einzelbeträge“, nur für ein
 // Mietverhältnis mit Einzelbetrag und zwischen 0 und diesem Betrag.
 function guardAmountsVat(after: CostItem): void {
@@ -2709,6 +2792,13 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
     .innerJoin(tenancies, eq(costItemKeyAgreed.tenancyId, tenancies.id))
     .where(eq(tenancies.unitId, after.id))
   if ((geraete[0]?.n ?? 0) > 0) haengt.push('Vereinbarungen ihrer Mietverhältnisse zum Schlüssel nach Geräten')
+  // #982: Kleinreparaturen ihrer Mietverhältnisse sind Kostenpositionen des bisherigen Objekts.
+  const kleinreparaturen = await db
+    .select({ n: count() })
+    .from(costItemSmallRepair)
+    .innerJoin(tenancies, eq(costItemSmallRepair.tenancyId, tenancies.id))
+    .where(eq(tenancies.unitId, after.id))
+  if ((kleinreparaturen[0]?.n ?? 0) > 0) haengt.push('Kleinreparaturen ihrer Mietverhältnisse')
   // Schätzungen nach § 9a und Werte eines Ablesedienstes gehören zur Heizanlage des bisherigen Objekts
   // (Durchsicht von #242, G-I3); ohne Zähler griff keine der Prüfungen darüber, und das eigene Backup wurde
   // danach beim Wiederherstellen abgelehnt.
@@ -2868,6 +2958,11 @@ async function guardTenancyMove(db: Executor, before: Tenancy | null, after: Ten
   const co2 = await db.select({ n: count() }).from(co2TenantReliefs).where(eq(co2TenantReliefs.tenancyId, after.id))
   // #801, PR 7: Ein Schaden des bisherigen Objekts nennt das Mietverhältnis als Verursacher bzw. Betroffenen.
   const schaeden = await db.select({ n: count() }).from(damages).where(eq(damages.tenancyId, after.id))
+  // #982: Eine Kleinreparatur ist eine Kostenposition des bisherigen Objekts.
+  const kleinreparaturen = await db.select({ n: count() }).from(costItemSmallRepair).where(eq(costItemSmallRepair.tenancyId, after.id))
+  if ((kleinreparaturen[0]?.n ?? 0) > 0) {
+    throw new CrossPropertyError(`Das Mietverhältnis „${after.tenantName}“ kann nicht in eine Wohnung eines anderen Objekts wechseln, weil ihm Kleinreparaturen des bisherigen Objekts zugeordnet sind. Bitte lösen Sie die Zuordnung zuerst an den Kostenpositionen.`)
+  }
   if ((schaeden[0]?.n ?? 0) > 0) {
     throw new CrossPropertyError(`Das Mietverhältnis „${after.tenantName}“ kann nicht in eine Wohnung eines anderen Objekts wechseln, weil ein Schaden des bisherigen Objekts es nennt. Bitte entfernen Sie es zuerst beim Schaden.`)
   }
@@ -3007,6 +3102,15 @@ export async function crossPropertyViolations(db: Executor): Promise<string[]> {
     .innerJoin(units, eq(tenancies.unitId, units.id))
     .where(ne(costItems.propertyId, units.propertyId))
   for (const c of geraete) befunde.push(`Die Kostenposition „${c.description}“ hat eine Vereinbarung zum Schlüssel nach Geräten für ein Mietverhältnis eines anderen Objekts.`)
+  // #982: Eine Kleinreparatur gehört zu einem Mietverhältnis im Objekt der Position.
+  const kleinreparatur = await db
+    .select({ description: costItems.description })
+    .from(costItemSmallRepair)
+    .innerJoin(costItems, eq(costItemSmallRepair.costItemId, costItems.id))
+    .innerJoin(tenancies, eq(costItemSmallRepair.tenancyId, tenancies.id))
+    .innerJoin(units, eq(tenancies.unitId, units.id))
+    .where(ne(costItems.propertyId, units.propertyId))
+  for (const c of kleinreparatur) befunde.push(`Die Kostenposition „${c.description}“ ist als Kleinreparatur einem Mietverhältnis eines anderen Objekts zugeordnet.`)
   const eigen = await db
     .select({ description: costItems.description })
     .from(costItemSelfAmounts)
@@ -3347,6 +3451,8 @@ export async function unitDependents(db: Executor, unitId: string, today: string
     await n(db.select({ n: count() }).from(costItemContract).where(inArray(costItemContract.tenancyId, ihreMietverhaeltnisse))) +
     // #801: die Vereinbarungen zum Schlüssel nach Geräten, die mit ihnen wegfallen.
     await n(db.select({ n: count() }).from(costItemKeyAgreed).where(inArray(costItemKeyAgreed.tenancyId, ihreMietverhaeltnisse))) +
+    // #982: Zuordnungen von Kleinreparaturen, die mit ihnen wegfallen.
+    await n(db.select({ n: count() }).from(costItemSmallRepair).where(inArray(costItemSmallRepair.tenancyId, ihreMietverhaeltnisse))) +
     // #98: Empfänger des Allgemeinverbrauchs und Gruppen der Zwischenzähler, aus denen die Wohnung fällt.
     await meterRestUnitLinks(db, unitId)
   return {
@@ -3525,6 +3631,11 @@ async function writeTenancyChildren(db: Executor, t: Tenancy): Promise<void> {
   await db.delete(tenancyCaretakerFees).where(eq(tenancyCaretakerFees.tenancyId, t.id))
   const verguetung = byFrom(t.caretakerFees ?? [])
   if (verguetung.length > 0) await db.insert(tenancyCaretakerFees).values(verguetung.map((e) => ({ tenancyId: t.id, from: e.from, monthlyCents: e.monthlyCents })))
+  await db.delete(tenancySmallRepair).where(eq(tenancySmallRepair.tenancyId, t.id))
+  if (t.smallRepair !== undefined) {
+    const k = t.smallRepair
+    await db.insert(tenancySmallRepair).values({ tenancyId: t.id, perRepairCents: k.perRepairCents, yearCents: k.yearCents ?? null, yearPercentTenths: k.yearPercentTenths ?? null, yearBasis: k.yearBasis ?? null })
+  }
   await db.delete(flatRates).where(eq(flatRates.tenancyId, t.id))
   const pauschalen = byFrom(t.flatRates ?? [])
   if (pauschalen.length > 0) {
@@ -3595,12 +3706,23 @@ async function writeCostItemShares(db: Executor, c: CostItem): Promise<void> {
   if (vertrag.length > 0) await db.insert(costItemContract).values(vertrag)
   await db.delete(costItemCaretaker).where(eq(costItemCaretaker.costItemId, c.id))
   if (c.doneByCaretaker === true) await db.insert(costItemCaretaker).values({ costItemId: c.id })
+  // #982: dem Mieter als Kleinreparatur zugeordnet.
+  await db.delete(costItemSmallRepair).where(eq(costItemSmallRepair.costItemId, c.id))
+  if (c.smallRepair !== undefined) await db.insert(costItemSmallRepair).values({ costItemId: c.id, tenancyId: c.smallRepair.tenancyId, repairedOn: c.smallRepair.repairedOn, paidOn: c.smallRepair.paidOn ?? null, paidCents: c.smallRepair.paidCents ?? null })
   // #801: Schlüssel nach Geräten; außerhalb fallen beide Tabellen leer.
   await db.delete(costItemDevice).where(eq(costItemDevice.costItemId, c.id))
   if (c.key === 'devices' && c.deviceKind !== undefined) await db.insert(costItemDevice).values({ costItemId: c.id, deviceKind: c.deviceKind })
   await db.delete(costItemKeyAgreed).where(eq(costItemKeyAgreed.costItemId, c.id))
   const agreed = c.key === 'devices' ? [...new Set(c.keyAgreedTenancyIds ?? [])] : []
   if (agreed.length > 0) await db.insert(costItemKeyAgreed).values(agreed.map((tenancyId) => ({ costItemId: c.id, tenancyId })))
+  // #1015: Vorwegabzug für Gewerbe, ganz ersetzt.
+  await db.delete(costItemCommercialShare).where(eq(costItemCommercialShare.costItemId, c.id))
+  const share = c.commercialShare
+  if (share !== undefined) {
+    await db.insert(costItemCommercialShare).values(share.mode === 'amount'
+      ? { costItemId: c.id, mode: 'amount', amountCents: share.amountCents, basisPoints: null }
+      : { costItemId: c.id, mode: 'percent', amountCents: null, basisPoints: share.basisPoints })
+  }
 }
 
 // ---------- Ein Deskriptor je Sammlung ----------

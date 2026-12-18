@@ -6,6 +6,7 @@
 // gibt ihr eine Beschriftung (#96 PR 2 und #262 PR 1 erweitern den Wächter um ihre Spalten).
 import { describe, expect, test } from 'vitest'
 import { fieldLabel, formatValue, tableLabel } from './journalView'
+import { fmtEuro } from './api'
 
 // Gelesen mit node:fs wie in uiRules.test.ts.
 const fsModule = 'node:fs'
@@ -250,4 +251,11 @@ test('#988: Ratenvereinbarung im Verlauf mit Namen, Betrag, Monat und Verfallkla
   expect(formatValue('month', '2026-11', 'installment_plan_months')).toBe('November 2026')
   expect(formatValue('acceleration', 0, 'installment_plans')).toBe('nein')
   expect(formatValue('subject', 'arrears', 'installment_plans')).toBe('Mietrückstand')
+})
+
+test('Verlauf: Kleinreparatur, gezahlter Betrag und Jahresgrenze in Prozent (#982, Durchsicht)', () => {
+  expect(fieldLabel('paid_cents', 'cost_item_small_repair')).toBe('Vom Mieter bezahlter Betrag')
+  expect(formatValue('paid_cents', 5000, 'cost_item_small_repair')).toBe(fmtEuro(5000))
+  expect(fieldLabel('year_percent_tenths')).toBe('Jahresgrenze in Prozent der Jahresmiete')
+  expect(formatValue('year_percent_tenths', 65, 'tenancy_small_repair')).toBe('6,5 %')
 })

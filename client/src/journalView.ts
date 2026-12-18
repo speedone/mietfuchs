@@ -89,6 +89,7 @@ const TABLE_LABELS: Record<string, string> = {
   cost_item_caretaker: 'Vom Mieter als Hauswart erledigt',
   cost_item_device: 'Art der Geräte (Schlüssel nach Geräten)',
   cost_item_key_agreed: 'Schlüssel nach Geräten vereinbart',
+  cost_item_commercial_share: 'Vorwegabzug für Gewerbe',
   cost_sources: 'Aufgeteilte Rechnung',
   cost_item_meter_rest: 'Bezugszähler und Rest',
   cost_item_meter_rest_units: 'Empfänger des Rests',
@@ -103,6 +104,9 @@ const TABLE_LABELS: Record<string, string> = {
   parking_rents: 'Miete des Stellplatzes',
   tenancy_caretaker_tasks: 'Hauswarttätigkeit',
   tenancy_caretaker_fees: 'Vergütung für Hauswarttätigkeiten',
+  // #982: Kleinreparaturklausel am Mietverhältnis und die dem Mieter zugeordnete Reparatur an der Position.
+  tenancy_small_repair: 'Kleinreparaturklausel',
+  cost_item_small_repair: 'Kleinreparatur des Mieters',
   settings: 'Einstellungen',
   ai_slots: 'KI-Anbieter',
   closed_settlements: 'Abgeschlossene Abrechnung',
@@ -180,6 +184,13 @@ const FIELD_LABELS: Record<string, string> = {
   total_cents: 'Betrag',
   acceleration: 'Verfallklausel',
   plan_id: 'Ratenvereinbarung',
+  // #982: Kleinreparaturklausel und Tag der Reparatur.
+  per_repair_cents: 'Grenze je Reparatur',
+  year_cents: 'Jahresgrenze',
+  year_percent_tenths: 'Jahresgrenze in Prozent der Jahresmiete',
+  year_basis: 'Jahresmiete',
+  repaired_on: 'Repariert am',
+  paid_cents: 'Bezahlter Betrag',
   // #947: Vorgaben zur Anpassung der Vorauszahlung, wie in der Vorlage des Anschreibens
   raise: 'Erhöhungen vorschlagen',
   lower: 'Senkungen vorschlagen',
@@ -419,6 +430,8 @@ const FIELD_LABELS: Record<string, string> = {
   meter_type: 'Zählertyp',
   // #801: die Art der Geräte beim Schlüssel nach Geräten (cost_item_device)
   device_kind: 'Art der Geräte',
+  // #1015: Vorwegabzug für Gewerbe (cost_item_commercial_share)
+  basis_points: 'Anteil (Hundertstel Prozent)',
   heating_part: 'Teil der Heizkosten',
   energy: 'Energieträger',
   block: 'Baustein',
@@ -512,6 +525,7 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   bank_accounts: { kind: { mixed: 'Mischkonto', rental: 'nur für die Vermietung' } },
   bank_transactions: { purpose: {}, set_aside: { transfer: 'Umbuchung zwischen eigenen Konten', notRental: 'gehört nicht zur Vermietung', other: 'anderer Grund' }, answer_as: { rent: 'Miete', deposit: 'Kaution' } },
   properties: { kind: asLabels(PROPERTY_KIND_LABELS) },
+  tenancy_small_repair: { year_basis: { cold: 'Nettokaltmiete', gross: 'Miete samt Vorauszahlungen' } },
   // #945: wie in der Auswahl „Zahlungsweg“; ohne Angabe (NULL) ist es Überweisung.
   tenancies: { payment_method: Object.fromEntries(PAYMENT_METHOD_OPTIONS.map((o) => [o.value, o.label])) },
   units: { kind: asLabels(UNIT_KIND_LABELS) },
@@ -522,6 +536,8 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   unit_kind_changes: { kind: asLabels(UNIT_KIND_LABELS) },
   settings: { open_with: BROWSER_LABELS },
   cost_sources: { rule: { days: 'Nach Tagen je Abrechnungszeitraum' } },
+  // #1015: Vorwegabzug für Gewerbe
+  cost_item_commercial_share: { mode: { amount: 'fester Betrag', percent: 'Prozentsatz' } },
   cost_items: { room_split: { area: 'Fläche', persons: 'Personentagen' } },
   assessments: { source: { ki: 'KI', 'e-rechnung': 'E-Rechnung' } },
   // Bezugszähler und Rest (#98): der Rest hat zusätzlich zwei Ziele beim Vermieter.
@@ -551,6 +567,9 @@ const TABLE_FIELD_LABELS: Record<string, Record<string, string>> = {
   // #988: `month` und `cents` nur hier beschriftet; an anderen Tabellen bedeuten sie anderes.
   installment_plan_rates: { due_on: 'Fällig am', cents: 'Betrag' },
   installment_plan_months: { month: 'Monat', cents: 'Offene Miete' },
+  // #982: an der Kleinreparatur ist der Tag der Zahlung der des Mieters.
+  cost_item_small_repair: { paid_on: 'Vom Mieter bezahlt am', paid_cents: 'Vom Mieter bezahlter Betrag' },
+  cost_item_commercial_share: { mode: 'Vorwegabzug als' },
   damages: { title: 'Titel', status: 'Stand', cause: 'Ursache', equipment_id: 'Gerät', tenancy_id: 'Mietverhältnis' },
 }
 export const fieldLabel = (column: string, table?: string): string => (table ? TABLE_FIELD_LABELS[table]?.[column] : undefined) ?? FIELD_LABELS[column] ?? column
@@ -594,6 +613,8 @@ export function formatValue(column: string, value: unknown, table?: string, refs
   if (typeof value === 'number' && BOOLEAN_COLUMNS.has(column)) return value ? 'ja' : 'nein'
   // Der Indexwert einer Stufe (#191) steht in Zehnteln.
   if (typeof value === 'number' && column === 'index_tenths') return indexValueText(value / 10)
+  // Die Jahresgrenze der Kleinreparaturklausel (#982) steht in Zehntelprozent.
+  if (typeof value === 'number' && column === 'year_percent_tenths') return `${(value / 10).toLocaleString('de-DE')} %`
   // Die Wiederholung eines eigenen Termins wie in seinem Fenster (Durchsicht K2).
   if (typeof value === 'number' && column === 'repeat_months') return repeatOptions(String(value)).find((o) => o.value === String(value))?.label ?? String(value)
   if (column === 'e_invoice_notes' && typeof value === 'string') return notesText(value)

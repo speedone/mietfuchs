@@ -98,7 +98,7 @@ keine Zahlungsart gibt; das braucht erst eine Zahlungsart oder einen Bezug auf `
 „Demnächst fällig“ (Art `installment` je Rate mit offenem Betrag, überfällig oder im Fenster) und im Kalender ohne
 Betrag (`wordingOf`, `calendarUid` mit Vereinbarung und Fälligkeit).
 
-## Datenmodell (Schritt 0146)
+## Datenmodell (Schritt 0148)
 
 - `installment_plans`: `id`, `tenancy_id` (CASCADE), `subject` (`settlement` | `arrears`), `designation` (Schlüssel der
   Abrechnung wie `payments.designated_settlement`, genau bei `settlement`), `agreed_on` (Tag der Vereinbarung),

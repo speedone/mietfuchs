@@ -14,7 +14,7 @@ import { hkvConsumptionShare, hkvConsumptionShareForced, hkvCutInformation, hkvC
 import { messevCalibrationYears } from './messev.ts'
 import { awsvHeatingOilWgk, awsvTankInspection, betrsichvElevatorInterim, betrsichvElevatorMain, bimschvFirstMeasurement, bimschvMeasurementOilGas, bimschvMeasurementSolid, din14676Inspection, din14676Replacement, gmodgHeatPumpCheck, gmodgHeatingCheck, gmodgHydraulicBalance, gmodgMaintenance, gmodgOptimizationFollowup, kuoIntervals, practiceBackflowService, practiceExtinguisherService, practiceGasPipeCheck, practiceHeatingServiceMonths, practicePlaygroundInspection, schfhwgInspection, trinkwvLegionella, trinkwvRecordRetention, SMOKE_ALARM_BY_STATE } from './maintenance.ts'
 import { practicePrivateSaleMarginMonths, practiceRentIncreaseRounding, practiceVpiSeries } from './practice.ts'
-import { practiceBankClosedDays, practiceObjectionEndOfMonth, practiceCreditBookingDays, practiceEvaporatorWindow, practiceMeterRestHigh, practiceReadingOffWarning, practiceVacancyPersons } from './practice.ts'
+import { practiceBankClosedDays, practiceObjectionEndOfMonth, practiceCreditBookingDays, practiceEvaporatorWindow, practiceMeterRestHigh, practiceReadingOffWarning, practiceVacancyPersons, practiceSmallRepairPerRepair, practiceSmallRepairYearPercent } from './practice.ts'
 import { ustgAdvanceReturnDay, ustgEInvoiceTolerance, ustgEInvoiceTransition, ustgGasHeatNetworkRate, ustgInvoiceDueMonths, ustgInvoiceRetentionYears, ustgReducedRate, ustgSmallBusiness, ustgSmallInvoiceLimit, ustgStandardRate } from './ustg.ts'
 
 export const LAW_PARAMS: readonly LawParam<LawValue, Timing>[] = [
@@ -111,6 +111,9 @@ export const LAW_PARAMS: readonly LawParam<LawValue, Timing>[] = [
   bgbDepositMaxMonths,
   bgbObjectionMonths,
   practiceObjectionEndOfMonth,
+  // Kleinreparaturklausel (#982)
+  practiceSmallRepairPerRepair,
+  practiceSmallRepairYearPercent,
   // Mieterhöhung (#191)
   bgbRentIncreaseWaitMonths,
   bgbRentIncreaseLockMonths,

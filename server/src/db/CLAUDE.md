@@ -395,7 +395,7 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   client/src/journalView.ts), Rücksprung (Schritt „Anschreiben an einen Mieter“ wählt sie manchmal, „Abrechnung 2021 mit
   Aufrechnung abschließen“ bucht sicher; der Lauf mit Abschluss prüft beide Tabellen und die Spalte), Backup und
   Vorversion nehmen die Tabellen mit; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht.
-- **Ratenvereinbarung** (#988, Schritt 0146, [installments.ts](installments.ts)): drei neue Tabellen mit Bedingungen in
+- **Ratenvereinbarung** (#988, Schritt 0148, [installments.ts](installments.ts)): drei neue Tabellen mit Bedingungen in
   einem Schritt, `installment_plans` (Mietverhältnis CASCADE, `subject` `settlement`/`arrears`, `designation` genau bei
   `settlement`, Betrag über 0, Tag als Datum, `acceleration` 0/1, `created_on` als Datum: der Tag des Anlegens, nur
   vom Server gesetzt, ab ihm zählen Zahlungen als Rate; `agreed_on` ist nur der gedruckte Tag), `installment_plan_rates` (je Vereinbarung und
@@ -408,6 +408,22 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   Datenanweisung: ältere Auswertungen buchen wie vorher nach dem Jahr. Beim erneuten Auswerten zieht er mit dem Jahr, nur
   solange keine Zeile gebucht ist. Journal, Rücksprung, Backup und Vorversion nehmen die Spalten mit; der eingefrorene
   Eingang, der Validator und der Umstieg kennen sie nicht.
+- **Kleinreparaturklausel** (#982, Schritt 0146): `tenancy_small_repair` (je Mietverhältnis höchstens eine Zeile,
+  CASCADE mit ihm: Grenze je Reparatur, wahlweise Jahresgrenze in Cent und Anteil der Jahresmiete in Zehntelprozent mit
+  Bezug `cold`/`gross`, mindestens eine der beiden Jahresgrenzen ist keine Pflicht, denn ein Vertrag ohne ist unwirksam und
+  soll trotzdem stehen) und `cost_item_small_repair` (Zuordnung der Position zum Mietverhältnis mit `repaired_on` und
+  wahlweise `paid_on` mit `paid_cents`, nur zusammen, CHECK `cost_item_small_repair_paid_valid`, CASCADE mit beiden). Die Grenzen der Eingabe stehen als CHECK und gleich in shared/smallRepair.ts
+  (api-kleinreparatur.test.ts vergleicht). Keine Datenanweisung. Beide Tabellen schreibt das Repository neu
+  (`writeTenancyChildren`, `writeCostItemShares`); Journal (`units` bzw. `costs`), Rücksprung, Backup und Vorversion nehmen
+  sie mit; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht.
+- **Vorwegabzug für Gewerbe** (#1015, Schritt 0147): neue Tabelle `cost_item_commercial_share` (eine Zeile je Position,
+  CASCADE mit ihr), `mode` `amount` oder `percent` mit `amount_cents` bzw. `basis_points`; Bedingungen `…_mode_known` und
+  `…_complete` (genau das Feld der Art, Betrag nicht 0, Prozent 1 bis 10.000 Basispunkte). Keine Zeile heißt kein Vorwegabzug.
+  Was erlaubt ist (Schlüssel, Kostenart, Vorzeichen, Betrag), prüft das Repository mit `commercialShareProblem`
+  (shared/commercialShare.ts), nicht die Datenbank; read.ts liest eine Zeile nur mit dem Feld ihrer Art. Keine
+  Datenanweisung. Journal (Gruppe der Kosten), Rücksprung, Backup und Vorversion nehmen die Tabelle mit; der eingefrorene
+  Eingang, der Validator und der Umstieg kennen sie nicht (die db.json kannte keinen Vorwegabzug). Teile einer Rechnung
+  tragen dieselbe Zeile (`whole` in SPLIT_FIELDS).
 - **Vorgaben der Anpassung der Vorauszahlung** (#947, Schritt 0142, [letters.ts](letters.ts)): zwei neue Tabellen,
   `letter_adjust_rules` (eine Zeile, `id = 1`) und `property_letter_adjust_rules` (je Objekt, CASCADE mit ihm), je mit
   `raise`, `lower`, `raise_min_cents`, `lower_min_cents`, `step_cents`; NULL je Spalte heißt „Ebene darüber“, ohne jede

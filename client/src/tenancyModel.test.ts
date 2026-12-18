@@ -590,3 +590,16 @@ test('Vorauszahlung in der Tabelle: je Staffel der heutige Wert, Heizung und Pau
   // Auszug vor der nächsten Stufe: nur der Wert bis dahin
   expect(prepaymentNow(t, '2026-12-16', '2026-12-31')[0]).toEqual({ label: null, amount: fmtEuro(15000) })
 })
+
+// Durchsicht S5 zu #982: Mit dem Mietverhältnis fallen seine Zuordnungen als Kleinreparatur weg; waren davon welche
+// bezahlt, zählt die Steuerübersicht diese Erstattungen nicht mehr als Einnahme.
+test('Löschfrage eines Mietverhältnisses: Kleinreparaturen und ihre Folge für die Steuer (#982, Durchsicht S5)', () => {
+  expect(tenancyDeleteMessage({ ...facts, smallRepairs: { count: 2, paid: 1 } })).toBe(
+    `Mit dem Mietverhältnis werden gelöscht: 2 Zuordnungen als Kleinreparatur. ${ELSE} ` +
+      'Die Steuerübersicht zählt die bezahlten Kleinreparaturen danach nicht mehr als Einnahme. ' +
+      `${INSTEAD} ${UNDO}`,
+  )
+  expect(tenancyDeleteMessage({ ...facts, smallRepairs: { count: 1, paid: 0 } })).toBe(
+    `Mit dem Mietverhältnis werden gelöscht: 1 Zuordnung als Kleinreparatur. ${ELSE} ${INSTEAD} ${UNDO}`,
+  )
+})

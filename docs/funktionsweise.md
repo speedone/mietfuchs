@@ -406,7 +406,18 @@ Speichern, ob du Kleinunternehmer oder regelbesteuert bist; als Kleinunternehmer
 Abrechnung und Steuer rechnen sie dann mit; die Rechnung für den Stellplatz stellst du noch selbst aus. Auf der Seite Steuer steht die im Jahr vereinnahmte
 Umsatzsteuer als eigene Zeile der Einnahmen, Mieten und Umlagen ohne sie; vom Finanzamt erstattete und an das Finanzamt
 gezahlte Umsatzsteuer kennt Mietfuchs nicht, und es erstellt keine Umsatzsteuer-Voranmeldung; eine Option nur
-für einen Teil der Räume, den Vorwegabzug an einer Kostenposition sowie Dauer- und Restrechnung rechnet es nicht.
+für einen Teil der Räume sowie Dauer- und Restrechnung rechnet es nicht.
+
+**Vorwegabzug für Gewerbe** ([#1015](https://github.com/speedone/mietfuchs/issues/1015)): An einer Kostenposition nach
+Fläche, Personen, Einheiten oder Anzahl der Geräte trägst du unter „Vorwegabzug für Gewerbe“ einen festen Betrag oder
+einen Prozentsatz der Rechnung ein (ein Betrag brutto wie die Rechnung). Dieser Teil geht vorweg an die Einheiten, die
+als Gewerbe gewählt sind (unter mehreren nach Fläche, bei „nach Einheiten“ nach Einheiten), den Rest verteilt der
+Schlüssel unter den übrigen. Ist eine Einheit nur einen Teil des Zeitraums Gewerbe, zählt sie an diesen Tagen zu den
+Gewerbeeinheiten und an den übrigen zum Rest, gewogen nach Fläche mal Tagen. Ein Abzug des Betriebsstroms folgt dem
+Vorwegabzug seiner Stromrechnung im selben Verhältnis.
+Die Spalte „Gesamtkosten“ bleibt der Rechnungsbetrag, die Zeile nennt den Abzug, der Rechenweg beide Schritte. Ob ein
+Vorwegabzug geboten ist, entscheidet Mietfuchs nicht; das Lexikon erklärt die Lage. Nicht bei Heizkosten (Heizkostenverordnung) und nicht nach
+Verbrauch: Gemessenes ziehst du über einen Zwischenzähler am Bezugszähler ab.
 
 Wie du deine Lage anlegst, steht in Mietfuchs unter **Hilfe & Begriffe**: Anleitungen für das Haus
 mit Einliegerwohnung, das Mehrfamilienhaus, die vermietete Eigentumswohnung mit

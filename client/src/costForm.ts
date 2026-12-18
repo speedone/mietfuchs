@@ -1,13 +1,15 @@
 // Entscheidungslogik des Kostenposition-Formulars, bewusst getrennt von der Darstellung:
 // Auswahllisten, Validierung und der Rumpf, der an die API geht. Diese Stelle bestimmt, was
 // tatsächlich gespeichert wird - sie ist in client/src/costForm.test.ts geprüft.
+import { EMPTY_SMALL_REPAIR_ASSIGN, smallRepairAssignBody, smallRepairAssignFormOf, type SmallRepairAssignForm } from './smallRepairForm'
 import { smokeDetectorKind, smokeDetectorText } from '../../shared/smokeDetector.ts'
-import type { BillingPeriod, CostItem, CostKey, EquipmentKind, SelfSpanRange, SpreadYears, ExternalMeasure, HeatingEnergy, HeatingPart, HeatingTarget, HotWater, Meter, MeterRest, MeterRestKey, MeterRestTarget, MeterType, PeriodKey, PeriodRules, PropertyKind, SplitPreviewPart, Tenancy, Unit } from './types'
+import type { BillingPeriod, CommercialShare, CostItem, CostKey, EquipmentKind, SelfSpanRange, SpreadYears, ExternalMeasure, HeatingEnergy, HeatingPart, HeatingTarget, HotWater, Meter, MeterRest, MeterRestKey, MeterRestTarget, MeterType, PeriodKey, PeriodRules, PropertyKind, SmallRepairAssignment, SplitPreviewPart, Tenancy, Unit } from './types'
 import { CATEGORIES, KEY_LABELS, METER_TYPE_LABELS, defaultKeyFor, isNotAllocable } from './types'
 import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_KEYS, isReserveCategory } from '../../shared/categories.ts'
 import { STANDARD_ONLY, standardMisplaced } from '../../shared/meterRest.ts'
 import { BROAD_CATEGORIES, PARTICIPANT_KEYS as SHARED_PARTICIPANT_KEYS, allocationOf, comparablePrevious, previousAllocation, sameAllocation, type Allocation } from '../../shared/allocation.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
+import { commercialFormOf, commercialShareProblems, readCommercialShare, showsCommercialShare, signed, type CommercialMode } from './commercialShareForm'
 import { changeLabel } from './periodForm'
 import { deductionReported, GENERAL_POWER_CATEGORY, OPERATING_PART_LABEL, OPERATING_POWER_INCLUDED_YES, OPERATING_POWER_KEPT, OPERATING_POWER_REPORTED, POWER_GENERATED } from '../../shared/operatingPower.ts'
 import { heatingKindOf, type HeatingKind } from '../../shared/heatingKind.ts'
@@ -114,6 +116,8 @@ export type ItemForm = {
   // Vom Mieter als Hauswart erledigt (#830, Durchsicht M2): nur an dieser Position trägt ein Mieter mit passender
   // Hauswarttätigkeit nicht mit. Gesendet bei den Kostenarten der Tätigkeiten, sonst `false`.
   doneByCaretaker: boolean
+  // Kleinreparatur des Mieters (#982): nur bei „Nicht umlagefähig“ gesendet, sonst `null`.
+  smallRepair: SmallRepairAssignForm
   // Der ganze Stand des Formulars einer neuen Position direkt nach dem Vorschlag (`proposal`), für die späte Vorbelegung
   // (`withLateContext`); `null` bei einer bestehenden Position, nach einer Wahl des Schlüssels und bei übernommenen
   // Angaben. Wird nicht gesendet und zählt nicht als Änderung im Seitenfenster (`withoutProposed`).
@@ -126,6 +130,9 @@ export type ItemForm = {
   deviceAgreement: '' | 'all' | 'some' | 'none'
   // Notiz des Vermieters (#703), wie eingetippt; gesendet getrimmt, leer als `null`. Kommt mit der Übernahme ins Folgejahr.
   note: string
+  // Vorwegabzug für Gewerbe (#1015, commercialShareForm.ts): Art (leer heißt keiner) und Eingabe, wie getippt.
+  commercialMode: CommercialMode
+  commercialValue: string
 }
 
 type ProposedForm = Omit<ItemForm, 'proposed'>
@@ -192,10 +199,13 @@ export const EMPTY_ITEM_FORM: ItemForm = {
   proposed: null,
   includesWater: false,
   doneByCaretaker: false,
+  smallRepair: EMPTY_SMALL_REPAIR_ASSIGN,
   deviceKind: '',
   keyAgreed: [],
   deviceAgreement: '',
   note: '',
+  commercialMode: '',
+  commercialValue: '',
 }
 
 // Formular aus einer gespeicherten Position füllen
@@ -210,6 +220,7 @@ export const COST_STALE_FIELDS: StaleFields = {
   key: 'Umlageschlüssel',
   invoiceFile: 'Beleg',
   note: 'Notiz',
+  commercialShare: 'Vorwegabzug für Gewerbe',
 }
 
 export function itemToForm(i: CostItem): ItemForm {
@@ -257,10 +268,12 @@ export function itemToForm(i: CostItem): ItemForm {
     proposed: null,
     includesWater: i.includesWater === true,
     doneByCaretaker: i.doneByCaretaker === true,
+    smallRepair: smallRepairAssignFormOf(i.smallRepair),
     deviceKind: i.deviceKind ?? '',
     keyAgreed: i.keyAgreedTenancyIds ?? [],
     deviceAgreement: '',
     note: i.note ?? '',
+    ...commercialFormOf(i.commercialShare),
   }
 }
 
@@ -950,8 +963,10 @@ function draftOf(form: ItemForm, units: Unit[], tenancies: Tenancy[] | undefined
 // Belegbuchung und KI-Auswertung nie vorbelegen.
 // Dazu Bezugszähler und Rest (#98): die Angabe, wo das Formular sie zeigt (`showsMeterRest`), sonst `null`, das eine
 // gespeicherte entfernt.
-export type FormBody = CostItemBody & Partial<Pick<CostItem, 'inputVatCents' | 'inputVatByRate' | 'invoiceDate'>> & { spreadYears: SpreadYears | null; meterRest: MeterRest | null; roomSplit: RoomSplit | null; includesWater: boolean; doneByCaretaker: boolean; note: string | null }
-export function buildCostItemBody(form: ItemForm, units: Unit[], period: number | BillingPeriod, tenancies?: Tenancy[], plantEnergy?: HeatingEnergy): { error: string } | { body: FormBody } | { error: string, problems: Problem<'participants' | 'meterRest' | 'inputVat'>[] } {
+// Dazu der Vorwegabzug für Gewerbe (#1015): die Angabe, wo das Formular sie zeigt, sonst `null`, das eine gespeicherte
+// entfernt.
+export type FormBody = CostItemBody & Partial<Pick<CostItem, 'inputVatCents' | 'inputVatByRate' | 'invoiceDate'>> & { spreadYears: SpreadYears | null; meterRest: MeterRest | null; roomSplit: RoomSplit | null; includesWater: boolean; doneByCaretaker: boolean; smallRepair: SmallRepairAssignment | null; note: string | null; commercialShare: CommercialShare | null }
+export function buildCostItemBody(form: ItemForm, units: Unit[], period: number | BillingPeriod, tenancies?: Tenancy[], plantEnergy?: HeatingEnergy): { error: string } | { body: FormBody } | { error: string, problems: Problem<'participants' | 'meterRest' | 'inputVat' | 'smallRepair' | 'commercialShare'>[] } {
   // Eine Jahreszahl ist das Kalenderjahr (Tests, Kalenderobjekt); sonst der gewählte Zeitraum (#208).
   const p = typeof period === 'number' ? calendarYearPeriod(period) : period
   // Eine abgewählte Wohnung ohne Antwort (#258): „Speichern“ meldet es am Feld, wie jede Pflichtangabe.
@@ -962,12 +977,23 @@ export function buildCostItemBody(form: ItemForm, units: Unit[], period: number 
   }
   const rest = meterRestProblems(form, units)
   if (rest.length > 0) return { error: rest.map((x) => x.text).join(' '), problems: rest }
+  const commercialShown = showsCommercialShare(form, units)
+  const commercial = commercialShown ? commercialShareProblems(form) : []
+  if (commercial.length > 0) return { error: commercial.map((x) => x.text).join(' '), problems: commercial }
   const result = costItemBody(draftOf(form, units, tenancies, p), units, p.key)
   const vat = 'body' in result ? inputVatBody(form, result.body.amountCents) : {}
   if ('problem' in vat) return { error: vat.problem, problems: [{ field: 'inputVat', short: 'Bitte prüfen', text: vat.problem }] }
+  const small = smallRepairAssignBody(form.category, form.smallRepair)
+  if ('problem' in small) return { error: small.problem, problems: [{ field: 'smallRepair', short: 'Bitte prüfen', text: small.problem }] }
   return 'body' in result
-    ? { body: { ...vat, ...withSpread(withKeyAgreement(withContractAgreement(withOperatingPower(result.body, form, plantEnergy), form, units, tenancies, p), form, units, tenancies, p), form), meterRest: showsMeterRest(form) ? form.meterRest : null, roomSplit: form.key === 'meter' && form.roomSplit === 'persons' ? 'persons' : null, includesWater: showsIncludesWater(form) && form.includesWater, doneByCaretaker: isCaretakerTask(form.category) && form.doneByCaretaker, note: noteBody(form) } }
+    ? { body: { ...vat, ...withSpread(withKeyAgreement(withContractAgreement(withOperatingPower(result.body, form, plantEnergy), form, units, tenancies, p), form, units, tenancies, p), form), meterRest: showsMeterRest(form) ? form.meterRest : null, roomSplit: form.key === 'meter' && form.roomSplit === 'persons' ? 'persons' : null, includesWater: showsIncludesWater(form) && form.includesWater, doneByCaretaker: isCaretakerTask(form.category) && form.doneByCaretaker, smallRepair: small.assignment, note: noteBody(form), commercialShare: commercialShown ? commercialBody(form, result.body.amountCents) : null } }
     : result
+}
+
+// Der Vorwegabzug (#1015) im Rumpf, mit dem Vorzeichen der Rechnung; ohne Angabe `null`. Geprüft ist er schon.
+function commercialBody(form: ItemForm, amountCents: number): CommercialShare | null {
+  const read = readCommercialShare(form)
+  return read === null || 'unreadable' in read ? null : signed(read, amountCents)
 }
 
 // Die Notiz (#703): getrimmt, leer als `null`, das eine gespeicherte entfernt (der Server prüft die Länge, `readCostNote`).
@@ -1366,7 +1392,7 @@ export const paidOnTenDayHint = (form: Pick<ItemForm, 'paidOn' | 'category'>): b
 // Die Angaben der Kostenposition, die ein eigenes Feld haben, alle auf einmal (#346, Schritt 3, Durchsicht S1):
 // Beschreibung, Betrag (leer oder keine Zahl), Lohnanteil (dieselbe Regel wie in shared/costItem.ts) und Ziel.
 // `participants`: die Warum-Frage unter einer abgewählten Wohnung (#258).
-export type CostField = 'category' | 'description' | 'amount' | 'labor35a' | 'target' | 'participants' | 'meterRest' | 'inputVat' | 'note'
+export type CostField = 'category' | 'description' | 'amount' | 'labor35a' | 'target' | 'participants' | 'meterRest' | 'inputVat' | 'smallRepair' | 'note' | 'commercialShare'
 export function costFieldProblems(form: { description: string; amount: string; labor35a: string; category: string }, target: { text: string; short: string } | null): Problem<CostField>[] {
   const problems: Problem<CostField>[] = []
   // Leer nur, wenn ein Beleg keine Kostenart nannte (#490 PR 3): Die Auswahl zeigt dann die leere Wahl.

@@ -1243,8 +1243,8 @@ test('#697, #316: Anleitung „Haus mit Laden, Praxis oder Büro“ nennt § 578
   assert.equal(commercial.norm, '§ 578 Abs. 1 und 2 BGB; BGH XII ZR 22/07 vom 27.01.2010, Leitsätze 1 und 2, Rn. 38, 39')
   // S1-7: mit Option ist die Abrechnung die Rechnung (vorher, Durchsicht S6: der Druck sei keine)
   assert.ok(g.result.some((r) => r.includes('ist seine Abrechnung eine Rechnung mit Umsatzsteuer')))
-  // S1-1: die Art der Einheit gibt es; offen bleiben Vorwegabzug und Steuerübersicht
-  assert.deepEqual(g.gaps.map((x) => x.issue), [697, 316])
+  // S1-1: die Art der Einheit gibt es; #1015: den Vorwegabzug auch; offen bleibt die Steuerübersicht
+  assert.deepEqual(g.gaps.map((x) => x.issue), [316])
   assert.doesNotMatch(JSON.stringify(g), /keine eigene Art der Einheit|nennen den Laden „Wohnung“/)
   assert.ok(g.steps.some((s) => s.text.includes('„Gewerbe (Laden, Praxis, Büro)“')))
 })

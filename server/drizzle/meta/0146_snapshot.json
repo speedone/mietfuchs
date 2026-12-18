@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "6cd868ab-c716-4133-8d0a-f1eb6b3ca049",
+  "id": "44b590d6-94d1-4026-aa5c-683ecc4c7358",
   "prevId": "11870d5a-3bc5-4a7b-b0f9-19866f195a6c",
   "tables": {
     "ai_slots": {
@@ -3079,6 +3079,99 @@
         "cost_item_shares_percent_not_negative": {
           "name": "cost_item_shares_percent_not_negative",
           "value": "\"percent\" >= 0"
+        }
+      }
+    },
+    "cost_item_small_repair": {
+      "name": "cost_item_small_repair",
+      "columns": {
+        "cost_item_id": {
+          "name": "cost_item_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tenancy_id": {
+          "name": "tenancy_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "repaired_on": {
+          "name": "repaired_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "paid_on": {
+          "name": "paid_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "paid_cents": {
+          "name": "paid_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "cost_item_small_repair_tenancy_idx": {
+          "name": "cost_item_small_repair_tenancy_idx",
+          "columns": [
+            "tenancy_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "cost_item_small_repair_cost_item_id_cost_items_id_fk": {
+          "name": "cost_item_small_repair_cost_item_id_cost_items_id_fk",
+          "tableFrom": "cost_item_small_repair",
+          "tableTo": "cost_items",
+          "columnsFrom": [
+            "cost_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "cost_item_small_repair_tenancy_id_tenancies_id_fk": {
+          "name": "cost_item_small_repair_tenancy_id_tenancies_id_fk",
+          "tableFrom": "cost_item_small_repair",
+          "tableTo": "tenancies",
+          "columnsFrom": [
+            "tenancy_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "cost_item_small_repair_repaired_on_valid": {
+          "name": "cost_item_small_repair_repaired_on_valid",
+          "value": "\"repaired_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
+        },
+        "cost_item_small_repair_paid_on_valid": {
+          "name": "cost_item_small_repair_paid_on_valid",
+          "value": "\"paid_on\" IS NULL OR \"paid_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
+        },
+        "cost_item_small_repair_paid_valid": {
+          "name": "cost_item_small_repair_paid_valid",
+          "value": "(\"paid_on\" IS NULL AND \"paid_cents\" IS NULL) OR (\"paid_on\" IS NOT NULL AND \"paid_cents\" BETWEEN 1 AND 1000000)"
         }
       }
     },
@@ -7361,254 +7454,6 @@
         }
       }
     },
-    "installment_plan_months": {
-      "name": "installment_plan_months",
-      "columns": {
-        "plan_id": {
-          "name": "plan_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "month": {
-          "name": "month",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "cents": {
-          "name": "cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "installment_plan_months_plan_id_installment_plans_id_fk": {
-          "name": "installment_plan_months_plan_id_installment_plans_id_fk",
-          "tableFrom": "installment_plan_months",
-          "tableTo": "installment_plans",
-          "columnsFrom": [
-            "plan_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "installment_plan_months_plan_id_month_pk": {
-          "columns": [
-            "plan_id",
-            "month"
-          ],
-          "name": "installment_plan_months_plan_id_month_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "installment_plan_months_cents_positive": {
-          "name": "installment_plan_months_cents_positive",
-          "value": "\"cents\" > 0"
-        },
-        "installment_plan_months_month_valid": {
-          "name": "installment_plan_months_month_valid",
-          "value": "\"month\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND CAST(substr(\"month\", 6, 2) AS INTEGER) BETWEEN 1 AND 12"
-        }
-      }
-    },
-    "installment_plan_rates": {
-      "name": "installment_plan_rates",
-      "columns": {
-        "plan_id": {
-          "name": "plan_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "due_on": {
-          "name": "due_on",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "cents": {
-          "name": "cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "installment_plan_rates_plan_id_installment_plans_id_fk": {
-          "name": "installment_plan_rates_plan_id_installment_plans_id_fk",
-          "tableFrom": "installment_plan_rates",
-          "tableTo": "installment_plans",
-          "columnsFrom": [
-            "plan_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "installment_plan_rates_plan_id_position_pk": {
-          "columns": [
-            "plan_id",
-            "position"
-          ],
-          "name": "installment_plan_rates_plan_id_position_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "installment_plan_rates_cents_positive": {
-          "name": "installment_plan_rates_cents_positive",
-          "value": "\"cents\" > 0"
-        },
-        "installment_plan_rates_due_on_valid": {
-          "name": "installment_plan_rates_due_on_valid",
-          "value": "\"due_on\" IS NULL OR \"due_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
-        }
-      }
-    },
-    "installment_plans": {
-      "name": "installment_plans",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "tenancy_id": {
-          "name": "tenancy_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "subject": {
-          "name": "subject",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "designation": {
-          "name": "designation",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "agreed_on": {
-          "name": "agreed_on",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_on": {
-          "name": "created_on",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "total_cents": {
-          "name": "total_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "acceleration": {
-          "name": "acceleration",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "installment_plans_tenancy_idx": {
-          "name": "installment_plans_tenancy_idx",
-          "columns": [
-            "tenancy_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "installment_plans_tenancy_id_tenancies_id_fk": {
-          "name": "installment_plans_tenancy_id_tenancies_id_fk",
-          "tableFrom": "installment_plans",
-          "tableTo": "tenancies",
-          "columnsFrom": [
-            "tenancy_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "installment_plans_subject_known": {
-          "name": "installment_plans_subject_known",
-          "value": "\"subject\" IN ('settlement', 'arrears')"
-        },
-        "installment_plans_designation_valid": {
-          "name": "installment_plans_designation_valid",
-          "value": "(\"subject\" = 'settlement') = (\"designation\" IS NOT NULL AND length(\"designation\") > 0)"
-        },
-        "installment_plans_total_positive": {
-          "name": "installment_plans_total_positive",
-          "value": "\"total_cents\" > 0"
-        },
-        "installment_plans_agreed_on_valid": {
-          "name": "installment_plans_agreed_on_valid",
-          "value": "\"agreed_on\" IS NULL OR \"agreed_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
-        },
-        "installment_plans_created_on_valid": {
-          "name": "installment_plans_created_on_valid",
-          "value": "\"created_on\" IS NULL OR \"created_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
-        }
-      }
-    },
     "interim_reading_gaps": {
       "name": "interim_reading_gaps",
       "columns": {
@@ -11326,6 +11171,86 @@
         "tenancy_prepayment_invoiced_answer_known": {
           "name": "tenancy_prepayment_invoiced_answer_known",
           "value": "\"answer\" IN ('yes', 'no', 'unknown')"
+        }
+      }
+    },
+    "tenancy_small_repair": {
+      "name": "tenancy_small_repair",
+      "columns": {
+        "tenancy_id": {
+          "name": "tenancy_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "per_repair_cents": {
+          "name": "per_repair_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "year_cents": {
+          "name": "year_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "year_percent_tenths": {
+          "name": "year_percent_tenths",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "year_basis": {
+          "name": "year_basis",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "tenancy_small_repair_tenancy_id_tenancies_id_fk": {
+          "name": "tenancy_small_repair_tenancy_id_tenancies_id_fk",
+          "tableFrom": "tenancy_small_repair",
+          "tableTo": "tenancies",
+          "columnsFrom": [
+            "tenancy_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "tenancy_small_repair_per_repair_valid": {
+          "name": "tenancy_small_repair_per_repair_valid",
+          "value": "\"per_repair_cents\" BETWEEN 1 AND 1000000"
+        },
+        "tenancy_small_repair_year_valid": {
+          "name": "tenancy_small_repair_year_valid",
+          "value": "\"year_cents\" IS NULL OR \"year_cents\" BETWEEN 1 AND 1000000"
+        },
+        "tenancy_small_repair_percent_valid": {
+          "name": "tenancy_small_repair_percent_valid",
+          "value": "\"year_percent_tenths\" IS NULL OR \"year_percent_tenths\" BETWEEN 1 AND 1000"
+        },
+        "tenancy_small_repair_basis_known": {
+          "name": "tenancy_small_repair_basis_known",
+          "value": "\"year_basis\" IN ('cold', 'gross')"
+        },
+        "tenancy_small_repair_basis_valid": {
+          "name": "tenancy_small_repair_basis_valid",
+          "value": "\"year_basis\" IS NULL OR \"year_percent_tenths\" IS NOT NULL"
         }
       }
     },

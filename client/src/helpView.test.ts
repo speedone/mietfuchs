@@ -290,11 +290,13 @@ describe('Umsatzsteuer, Stufe 0 (#316)', () => {
     expect(text).toContain('Mietfuchs erklärt hier nur die Rechtslage und ersetzt keine Steuerberatung.')
   })
 
-  test('Anleitung gemischt genutztes Haus: ähnliche Anleitungen, Lücke Umsatzsteuer mit #316 und Vorwegabzug mit #697', () => {
+  test('Anleitung gemischt genutztes Haus: ähnliche Anleitungen, Lücke Umsatzsteuer mit #316; den Vorwegabzug gibt es (#1015)', () => {
     expect(relatedGuides('mixedUseHouse').length).toBeGreaterThan(0)
     const g = GUIDES.mixedUseHouse
     expect(g.gaps.some((x) => x.text.includes('Umsatzsteuer-Voranmeldung') && x.issue === 316)).toBe(true)
-    expect(g.gaps.some((x) => x.issue === 697 && x.text.includes('Vorwegabzug'))).toBe(true)
+    expect(g.gaps.some((x) => x.text.includes('Vorwegabzug'))).toBe(false)
+    expect(g.steps.some((x) => x.text.includes('„Vorwegabzug für Gewerbe“'))).toBe(true)
+    expect(g.terms).toContain('commercialPreDeduction')
     expect(g.terms).toContain('eInvoice2026')
     expect(g.terms).toContain('optionEnd')
     // die Anleitung zur Garage nennt die Rechnung in ihrer Lücke zu #316 (#890: gerechnet wird die Steuer schon)
@@ -388,11 +390,12 @@ describe('Umsatzsteuer, Stufe 1 (#316, S1-9)', () => {
   })
 
   // #890: Den Stellplatz rechnet Mietfuchs jetzt; er steht nicht mehr unter den Lücken des Ladens.
-  test('„Was Mietfuchs (noch) nicht kann“ nennt Anlage V, Voranmeldung, Vorwegabzug, Teiloption, Dauerrechnung und Restrechnung, ohne Zusage', () => {
+  test('„Was Mietfuchs (noch) nicht kann“ nennt Anlage V, Voranmeldung, Teiloption, Dauerrechnung und Restrechnung, ohne Zusage; den Vorwegabzug gibt es (#1015)', () => {
     const gaps = GUIDES.vatShop.gaps.map((x) => x.text).join(' ')
     expect(gaps).not.toContain('Stellplatz')
-    for (const part of ['Anlage V', 'Voranmeldung', 'Vorwegabzug', 'Teil der Räume', 'Dauerrechnung', 'Restrechnung']) expect(gaps).toContain(part)
-    expect(GUIDES.vatShop.gaps.every((x) => x.issue === 316 || x.issue === 697)).toBe(true)
+    for (const part of ['Anlage V', 'Voranmeldung', 'Teil der Räume', 'Dauerrechnung', 'Restrechnung']) expect(gaps).toContain(part)
+    expect(gaps).not.toContain('Vorwegabzug')
+    expect(GUIDES.vatShop.gaps.every((x) => x.issue === 316)).toBe(true)
     // keine Zusage für spätere Fassungen, in keiner Anleitung und keinem Eintrag zur Umsatzsteuer
     const vatTexts = JSON.stringify([GUIDES.vatShop, GUIDES.mixedUseHouse, GUIDES.garage, ...NEW_TERMS.map((id) => GLOSSARY[id])])
     expect(vatTexts).not.toMatch(/nächste[nmr]? (Release|Fassung|Version)|spätere[nmr]? (Release|Fassung|Version|Stufe)|kommt später|folgt später|demnächst|in Kürze|(?<![a-zäöüß])bald\b/i)
