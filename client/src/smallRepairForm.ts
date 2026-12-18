@@ -65,14 +65,15 @@ export function smallRepairClauseText(clause: SmallRepairClause): string {
 
 // ---------- Zuordnung an der Kostenposition ----------
 
-export type SmallRepairAssignForm = { tenancyId: string; repairedOn: string; paidOn: string }
+// `paid` ist der gezahlte Betrag als Text (Durchsicht M1), nur zusammen mit `paidOn`.
+export type SmallRepairAssignForm = { tenancyId: string; repairedOn: string; paidOn: string; paid: string }
 
-export const EMPTY_SMALL_REPAIR_ASSIGN: SmallRepairAssignForm = { tenancyId: '', repairedOn: '', paidOn: '' }
+export const EMPTY_SMALL_REPAIR_ASSIGN: SmallRepairAssignForm = { tenancyId: '', repairedOn: '', paidOn: '', paid: '' }
 
 export const SMALL_REPAIR_LABEL = 'Kleinreparatur des Mieters'
 
 export function smallRepairAssignFormOf(a: SmallRepairAssignment | undefined): SmallRepairAssignForm {
-  return a === undefined ? EMPTY_SMALL_REPAIR_ASSIGN : { tenancyId: a.tenancyId, repairedOn: a.repairedOn, paidOn: a.paidOn ?? '' }
+  return a === undefined ? EMPTY_SMALL_REPAIR_ASSIGN : { tenancyId: a.tenancyId, repairedOn: a.repairedOn, paidOn: a.paidOn ?? '', paid: centsText(a.paidCents) }
 }
 
 // Die Mietverhältnisse des Objekts mit Klausel, dazu immer das gespeicherte (auch ohne Klausel), damit das Auswahlfeld
@@ -95,8 +96,29 @@ export const showsSmallRepair = (category: string, options: readonly { value: st
 // Der Rumpf für `smallRepair` an der Position: `null` ohne Mieter; der Tag der Reparatur ist dann Pflicht.
 export function smallRepairAssignBody(category: string, form: SmallRepairAssignForm): { assignment: SmallRepairAssignment | null } | { problem: string } {
   if (category !== SMALL_REPAIR_CATEGORY || form.tenancyId === '') return { assignment: null }
-  const read = readSmallRepairAssignment({ tenancyId: form.tenancyId, repairedOn: form.repairedOn, ...(form.paidOn !== '' ? { paidOn: form.paidOn } : {}) })
+  const paidCents = form.paidOn === '' || form.paid.trim() === '' ? undefined : parseEuro(form.paid)
+  if (paidCents === null) return { problem: 'Kleinreparatur: Der gezahlte Betrag ist kein Betrag, etwa 60,00.' }
+  const read = readSmallRepairAssignment({
+    tenancyId: form.tenancyId, repairedOn: form.repairedOn, ...(form.paidOn !== '' ? { paidOn: form.paidOn } : {}), ...(paidCents !== undefined ? { paidCents } : {}),
+  })
   return 'problem' in read ? read : { assignment: read.assignment ?? null }
+}
+
+// Der gezahlte Betrag folgt dem Tag der Zahlung (Durchsicht M1): Wird der Tag zum ersten Mal gesetzt und ist noch kein
+// Betrag eingetragen, steht der gerechnete Anteil darin (`shareCents` aus der Vorschau); ein eingetragener Betrag bleibt.
+// Ohne Tag gibt es keinen Betrag.
+export function withPaidDefault(before: SmallRepairAssignForm, next: SmallRepairAssignForm, shareCents: number | null): SmallRepairAssignForm {
+  if (next.paidOn === '') return { ...next, paid: '' }
+  if (before.paidOn === '' && next.paid.trim() === '' && shareCents !== null) return { ...next, paid: centsText(shareCents) }
+  return next
+}
+
+// Hinweis, wenn der gezahlte Betrag vom gerechneten Anteil abweicht (Teilzahlung oder später verschobener Anteil).
+export function smallRepairPaidNote(paid: string, paidOn: string, shareCents: number | null): string | null {
+  if (paidOn === '' || shareCents === null) return null
+  const cents = parseEuro(paid)
+  if (cents === null || cents === shareCents) return null
+  return `Gezahlt ${fmtEuro(cents)}, der Anteil des Mieters ist ${fmtEuro(shareCents)}. Die Steuer nimmt den gezahlten Betrag; prüfen Sie, ob eine Teilzahlung gemeint ist oder der Anteil sich durch eine weitere Reparatur verschoben hat.`
 }
 
 const REASON_TEXT: Record<SmallRepairReason, string> = {

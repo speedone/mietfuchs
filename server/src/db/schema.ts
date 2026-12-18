@@ -1707,9 +1707,10 @@ export const tenancySmallRepair = sqliteTable(
 )
 
 // Eine Reparatur, die dem Mieter im Rahmen seiner Kleinreparaturklausel zugeordnet ist (#982, Schritt 0145): eine Zeile
-// je Position, CASCADE mit Position und Mietverhältnis. Kein Betrag: Was der Mieter trägt, rechnet shared/smallRepair.ts
-// aus Klausel, Betrag der Position und den übrigen Reparaturen des Jahres. `repaired_on` bestimmt das Jahr der
-// Jahresgrenze, `paid_on` ist der Tag, an dem der Mieter seinen Anteil gezahlt hat (leer: offen).
+// je Position, CASCADE mit Position und Mietverhältnis. Was der Mieter trägt, rechnet shared/smallRepair.ts aus Klausel,
+// Betrag der Position und den übrigen Reparaturen des Jahres. `repaired_on` bestimmt das Jahr der Jahresgrenze,
+// `paid_on` und `paid_cents` sind Tag und Betrag der Zahlung des Mieters (beide leer: offen); die Steuer nimmt den
+// gezahlten Betrag, nicht den gerechneten Anteil (Durchsicht M1).
 export const costItemSmallRepair = sqliteTable(
   'cost_item_small_repair',
   {
@@ -1721,11 +1722,14 @@ export const costItemSmallRepair = sqliteTable(
       .references(() => tenancies.id, { onDelete: 'cascade' }),
     repairedOn: text('repaired_on').notNull(),
     paidOn: text('paid_on'),
+    paidCents: integer('paid_cents'),
   },
   (t) => [
     index('cost_item_small_repair_tenancy_idx').on(t.tenancyId),
     check('cost_item_small_repair_repaired_on_valid', sql.raw(`"repaired_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`)),
     isoDate('cost_item_small_repair_paid_on_valid', 'paid_on'),
+    // Tag und Betrag der Zahlung nur zusammen (Durchsicht M1).
+    check('cost_item_small_repair_paid_valid', sql.raw(`("paid_on" IS NULL AND "paid_cents" IS NULL) OR ("paid_on" IS NOT NULL AND "paid_cents" BETWEEN 1 AND ${SMALL_REPAIR_MAX_CENTS})`)),
   ],
 )
 

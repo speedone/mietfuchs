@@ -1135,11 +1135,15 @@ export type SmallRepairClause = {
   yearBasis?: SmallRepairYearBasis
 }
 // Zuordnung einer Reparatur an den Mieter (#982): Tag der Reparatur (bestimmt das Jahr der Jahresgrenze) und, sobald der
-// Mieter seinen Anteil gezahlt hat, der Tag der Zahlung (für die Steuer: § 11 Abs. 1 EStG).
+// Mieter gezahlt hat, Tag und Betrag der Zahlung, immer zusammen. Die Steuer nimmt ausschließlich diesen Betrag zum Tag
+// der Zahlung (§ 11 Abs. 1 EStG, Durchsicht M1), nicht den gerechneten Anteil: Der verschiebt sich, wenn später im selben
+// Jahr eine früher erledigte Reparatur dazukommt, das Zugeflossene nicht. Das Formular belegt den Betrag mit dem
+// gerechneten Anteil vor; weicht er ab (Teilzahlung), weist die Position darauf hin.
 export type SmallRepairAssignment = {
   tenancyId: string
   repairedOn: string
   paidOn?: string
+  paidCents?: number
 }
 
 export type CostItem = {

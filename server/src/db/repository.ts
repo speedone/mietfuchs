@@ -3661,7 +3661,7 @@ async function writeCostItemShares(db: Executor, c: CostItem): Promise<void> {
   if (c.doneByCaretaker === true) await db.insert(costItemCaretaker).values({ costItemId: c.id })
   // #982: dem Mieter als Kleinreparatur zugeordnet.
   await db.delete(costItemSmallRepair).where(eq(costItemSmallRepair.costItemId, c.id))
-  if (c.smallRepair !== undefined) await db.insert(costItemSmallRepair).values({ costItemId: c.id, tenancyId: c.smallRepair.tenancyId, repairedOn: c.smallRepair.repairedOn, paidOn: c.smallRepair.paidOn ?? null })
+  if (c.smallRepair !== undefined) await db.insert(costItemSmallRepair).values({ costItemId: c.id, tenancyId: c.smallRepair.tenancyId, repairedOn: c.smallRepair.repairedOn, paidOn: c.smallRepair.paidOn ?? null, paidCents: c.smallRepair.paidCents ?? null })
   // #801: Schlüssel nach Geräten; außerhalb fallen beide Tabellen leer.
   await db.delete(costItemDevice).where(eq(costItemDevice.costItemId, c.id))
   if (c.key === 'devices' && c.deviceKind !== undefined) await db.insert(costItemDevice).values({ costItemId: c.id, deviceKind: c.deviceKind })

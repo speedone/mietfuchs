@@ -1,6 +1,6 @@
 // Kleinreparaturklausel in der Steuer (#982): Was der Mieter für eine Kleinreparatur erstattet, ist Einnahme aus
 // Vermietung und Verpachtung im Jahr des Zuflusses (§ 8 Abs. 1 Satz 2 EStG „nachträgliche Kostenerstattungen“, § 11
-// Abs. 1 EStG); die Reparatur bleibt in voller Höhe Werbungskosten (Erhaltungsaufwand). Ohne Zahlungstag nichts.
+// Abs. 1 EStG); die Reparatur bleibt in voller Höhe Werbungskosten (Erhaltungsaufwand). Maßgeblich ist der gezahlte Betrag zum Tag der Zahlung (Durchsicht M1); ohne Zahlung nichts.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { taxReportFor } from '../src/calc.ts'
@@ -29,7 +29,7 @@ const haus = (costItems: Item[], clause = true): Source => ({
 
 test('Kleinreparatur: die Erstattung des Mieters ist Einnahme im Jahr des Zuflusses, die Reparatur bleibt Werbungskosten', () => {
   const ohne = taxReportFor(haus([repair('r1', 8000)]), 'objekt-1', 2026)
-  const mit = taxReportFor(haus([repair('r1', 8000, { tenancyId: 't1', repairedOn: '2026-03-01', paidOn: '2026-04-02' })]), 'objekt-1', 2026)
+  const mit = taxReportFor(haus([repair('r1', 8000, { tenancyId: 't1', repairedOn: '2026-03-01', paidOn: '2026-04-02', paidCents: 8000 })]), 'objekt-1', 2026)
   assert.equal(mit.expenses.deductibleCents, ohne.expenses.deductibleCents, 'Werbungskosten unverändert')
   const received = mit.income.received ?? assert.fail('Einnahmen nach Zufluss fehlen')
   assert.equal(received.smallRepairCents, 8000)
@@ -41,14 +41,14 @@ test('Kleinreparatur: die Erstattung des Mieters ist Einnahme im Jahr des Zuflus
   assert.equal(ohne.income.received?.smallRepairCents, undefined, 'ohne Erstattung kein Feld')
 })
 
-test('Kleinreparatur: gezahlt im Folgejahr zählt im Folgejahr; ohne Zahlungstag, über der Grenze oder ohne Klausel nichts', () => {
-  const spät = haus([repair('r1', 8000, { tenancyId: 't1', repairedOn: '2026-12-01', paidOn: '2027-01-15' })])
+test('Kleinreparatur: gezahlt im Folgejahr zählt im Folgejahr; ohne Zahlung nichts, gezahlt zählt auch über der Grenze', () => {
+  const spät = haus([repair('r1', 8000, { tenancyId: 't1', repairedOn: '2026-12-01', paidOn: '2027-01-15', paidCents: 8000 })])
   assert.equal(taxReportFor(spät, 'objekt-1', 2026).income.received?.smallRepairCents, undefined)
   assert.equal(taxReportFor(spät, 'objekt-1', 2027).income.received?.smallRepairCents, 8000)
   const offen = haus([repair('r1', 8000, { tenancyId: 't1', repairedOn: '2026-03-01' })])
   assert.equal(taxReportFor(offen, 'objekt-1', 2026).income.received?.smallRepairCents, undefined)
-  const teuer = haus([repair('r1', 12000, { tenancyId: 't1', repairedOn: '2026-03-01', paidOn: '2026-04-02' })])
-  assert.equal(taxReportFor(teuer, 'objekt-1', 2026).income.received?.smallRepairCents, undefined)
-  const ohneKlausel = haus([repair('r1', 8000, { tenancyId: 't1', repairedOn: '2026-03-01', paidOn: '2026-04-02' })], false)
-  assert.equal(taxReportFor(ohneKlausel, 'objekt-1', 2026).income.received?.smallRepairCents, undefined)
+  // Gezahlt ist gezahlt (Durchsicht M1): Auch wenn die Rechnung über der Grenze liegt oder die Klausel fehlt, ist der
+  // gezahlte Betrag zugeflossen; die Position weist auf die Abweichung hin (`paidDiffers`).
+  const teuer = haus([repair('r1', 12000, { tenancyId: 't1', repairedOn: '2026-03-01', paidOn: '2026-04-02', paidCents: 8000 })])
+  assert.equal(taxReportFor(teuer, 'objekt-1', 2026).income.received?.smallRepairCents, 8000)
 })

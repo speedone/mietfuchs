@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "5150b545-df9e-4a80-9560-a914d77dd416",
+  "id": "44b590d6-94d1-4026-aa5c-683ecc4c7358",
   "prevId": "11870d5a-3bc5-4a7b-b0f9-19866f195a6c",
   "tables": {
     "ai_slots": {
@@ -3112,6 +3112,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "paid_cents": {
+          "name": "paid_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -3161,6 +3168,10 @@
         "cost_item_small_repair_paid_on_valid": {
           "name": "cost_item_small_repair_paid_on_valid",
           "value": "\"paid_on\" IS NULL OR \"paid_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
+        },
+        "cost_item_small_repair_paid_valid": {
+          "name": "cost_item_small_repair_paid_valid",
+          "value": "(\"paid_on\" IS NULL AND \"paid_cents\" IS NULL) OR (\"paid_on\" IS NOT NULL AND \"paid_cents\" BETWEEN 1 AND 1000000)"
         }
       }
     },

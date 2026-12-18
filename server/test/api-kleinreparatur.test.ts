@@ -49,8 +49,9 @@ test('Kleinreparatur: Klausel und Zuordnung gespeichert, geprüft und je Jahr au
       assert.match((await jsonOf<{ error: string }>(res)).error, text)
     }
 
-    const item = await post<CostItem>('/api/costItems', { ...itemBody, smallRepair: { tenancyId: a.id, repairedOn: '2026-03-01', paidOn: '2026-03-20' } })
-    assert.deepEqual(item.smallRepair, { tenancyId: a.id, repairedOn: '2026-03-01', paidOn: '2026-03-20' })
+    // Teilzahlung (Durchsicht M1): gespeichert wird der gezahlte Betrag, die Steuer nimmt genau ihn.
+    const item = await post<CostItem>('/api/costItems', { ...itemBody, smallRepair: { tenancyId: a.id, repairedOn: '2026-03-01', paidOn: '2026-03-20', paidCents: 5000 } })
+    assert.deepEqual(item.smallRepair, { tenancyId: a.id, repairedOn: '2026-03-01', paidOn: '2026-03-20', paidCents: 5000 })
     const kept = await put<CostItem>(`/api/costItems/${item.id}`, { description: 'Wasserhahn Bad' })
     assert.deepEqual(kept.smallRepair, item.smallRepair, 'ein Teilrumpf lässt die Zuordnung stehen')
     for (const [route, method, body, text] of [
@@ -58,6 +59,7 @@ test('Kleinreparatur: Klausel und Zuordnung gespeichert, geprüft und je Jahr au
       ['/api/costItems', 'POST', { ...itemBody, smallRepair: { tenancyId: a.id, repairedOn: '2024-12-01' } }, /außerhalb des Mietverhältnisses/],
       ['/api/costItems', 'POST', { ...itemBody, smallRepair: { tenancyId: a.id, repairedOn: '01.03.2026' } }, /Tag der Reparatur/],
       ['/api/costItems', 'POST', { ...itemBody, smallRepair: { tenancyId: 'gibt-es-nicht', repairedOn: '2026-03-01' } }, /gibt es nicht/],
+      ['/api/costItems', 'POST', { ...itemBody, smallRepair: { tenancyId: a.id, repairedOn: '2026-03-01', paidOn: '2026-03-20' } }, /gezahlten Betrag/],
     ] as const) {
       const res = await raw(method, route, body)
       assert.equal(res.status, 400, JSON.stringify(body))
@@ -70,11 +72,15 @@ test('Kleinreparatur: Klausel und Zuordnung gespeichert, geprüft und je Jahr au
     assert.equal(row?.yearLimitCents, 6000, '1 % von 12 × 500 €')
     assert.equal(row?.chargedCents, 6000, 'Rechnung über der Jahresgrenze: nur der Rest bis zur Grenze')
     assert.equal(row?.lines[0]?.reason, 'yearCapPartial')
+    assert.equal(row?.lines[0]?.paidCents, 5000)
+    assert.equal(row?.lines[0]?.paidDiffers, true, 'gezahlt weicht vom Anteil ab')
+    assert.equal(row?.paidCents, 5000)
+    assert.equal(row?.openCents, 1000)
     assert.deepEqual(row?.notes, [])
     assert.equal((await fetch(`${s.base}/api/small-repairs?year=26`)).status, 400)
 
     const tax = await s.api<TaxReport>('/api/taxreport/2026')
-    assert.equal(tax.income.received?.smallRepairCents, 6000, 'Erstattung als Einnahme im Jahr der Zahlung')
+    assert.equal(tax.income.received?.smallRepairCents, 5000, 'der gezahlte Betrag als Einnahme im Jahr der Zahlung')
 
     // Eine Wohnung, deren Mietverhältnis eine Kleinreparatur trägt, wechselt das Objekt nicht (crossPropertyViolations).
     const other = await post<Property>('/api/properties', { name: 'Gartenweg 3' })

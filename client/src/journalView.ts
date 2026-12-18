@@ -175,9 +175,10 @@ const FIELD_LABELS: Record<string, string> = {
   // #982: Kleinreparaturklausel und Tag der Reparatur.
   per_repair_cents: 'Grenze je Reparatur',
   year_cents: 'Jahresgrenze',
-  year_percent_tenths: 'Jahresgrenze in Zehntelprozent der Jahresmiete',
+  year_percent_tenths: 'Jahresgrenze in Prozent der Jahresmiete',
   year_basis: 'Jahresmiete',
   repaired_on: 'Repariert am',
+  paid_cents: 'Bezahlter Betrag',
   // #947: Vorgaben zur Anpassung der Vorauszahlung, wie in der Vorlage des Anschreibens
   raise: 'Erhöhungen vorschlagen',
   lower: 'Senkungen vorschlagen',
@@ -547,7 +548,7 @@ const TABLE_FIELD_LABELS: Record<string, Record<string, string>> = {
   works: { done_on: 'Am', kind: 'Art der Arbeit', equipment_id: 'Gerät' },
   operating_power_estimates: { period: 'Heizperiode', basis: 'Grundlage' },
   // #982: an der Kleinreparatur ist der Tag der Zahlung der des Mieters.
-  cost_item_small_repair: { paid_on: 'Vom Mieter bezahlt am' },
+  cost_item_small_repair: { paid_on: 'Vom Mieter bezahlt am', paid_cents: 'Vom Mieter bezahlter Betrag' },
   damages: { title: 'Titel', status: 'Stand', cause: 'Ursache', equipment_id: 'Gerät', tenancy_id: 'Mietverhältnis' },
 }
 export const fieldLabel = (column: string, table?: string): string => (table ? TABLE_FIELD_LABELS[table]?.[column] : undefined) ?? FIELD_LABELS[column] ?? column
@@ -588,6 +589,8 @@ export function formatValue(column: string, value: unknown, table?: string, refs
   if (typeof value === 'number' && BOOLEAN_COLUMNS.has(column)) return value ? 'ja' : 'nein'
   // Der Indexwert einer Stufe (#191) steht in Zehnteln.
   if (typeof value === 'number' && column === 'index_tenths') return indexValueText(value / 10)
+  // Die Jahresgrenze der Kleinreparaturklausel (#982) steht in Zehntelprozent.
+  if (typeof value === 'number' && column === 'year_percent_tenths') return `${(value / 10).toLocaleString('de-DE')} %`
   // Die Wiederholung eines eigenen Termins wie in seinem Fenster (Durchsicht K2).
   if (typeof value === 'number' && column === 'repeat_months') return repeatOptions(String(value)).find((o) => o.value === String(value))?.label ?? String(value)
   if (column === 'e_invoice_notes' && typeof value === 'string') return notesText(value)

@@ -7,8 +7,9 @@
 //   - Ohne Jahresgrenze ist die Klausel unwirksam (BGH VIII ZR 91/88, bestätigt in VIII ZR 129/91), der Mieter trägt nichts (Entwurf 2.6).
 //   - Eine Gutschrift (Betrag unter 0) trägt der Mieter nie.
 //
-// Die Reihenfolge innerhalb des Jahres ist der Tag der Reparatur, am selben Tag die Kennung (`compareText`): Wer zuerst
-// repariert wurde, zählt zuerst gegen die Jahresgrenze. Strittige Werte (Höhe der Grenzen) entscheidet Mietfuchs nicht,
+// Die Reihenfolge innerhalb des Jahres ist der Tag der Reparatur, am selben Tag der kleinere Betrag, dann die Kennung
+// (`compareText`): Wer zuerst repariert wurde, zählt zuerst gegen die Jahresgrenze. Der Betrag vor der Kennung, weil die
+// Vorschau im Formular die Kennung einer neuen Position noch nicht kennt und sonst anders sortierte als der Server. Strittige Werte (Höhe der Grenzen) entscheidet Mietfuchs nicht,
 // es warnt mit Fundstelle (`smallRepairClauseNotes`).
 import { compareText } from './apportion.ts'
 import { monthSoll, rateInMonth } from './monthRate.ts'
@@ -50,6 +51,11 @@ export type SmallRepairLine = {
   tenantCents: number
   reason: SmallRepairReason
   paidOn: string | null
+  // Der gezahlte Betrag, wie er an der Zuordnung steht; `null` ohne Zahlung.
+  paidCents: number | null
+  // Gezahlt, aber nicht der gerechnete Anteil (Teilzahlung oder später verschobener Anteil): Hinweis an der Position und
+  // in der Übersicht (Durchsicht M1).
+  paidDiffers: boolean
 }
 
 export type SmallRepairYear = {
@@ -62,7 +68,7 @@ export type SmallRepairYear = {
   chargedCents: number
   // Was bis zur Jahresgrenze bleibt (nie unter 0); `null` ohne Jahresgrenze.
   remainingCents: number | null
-  // Davon schon bezahlt (mit Tag der Zahlung) und noch offen.
+  // Gezahlt (Summe der gespeicherten Beträge) und was vom Angerechneten noch offen ist (nie unter 0).
   paidCents: number
   openCents: number
   lines: SmallRepairLine[]
@@ -107,13 +113,14 @@ export function smallRepairYear(
   const own = items
     .filter((c) => c.smallRepair?.tenancyId === t.id && yearOfRepair(c.smallRepair.repairedOn) === year)
     .slice()
-    .sort((a, b) => compareText(a.smallRepair?.repairedOn ?? '', b.smallRepair?.repairedOn ?? '') || compareText(a.id, b.id))
+    .sort((a, b) => compareText(a.smallRepair?.repairedOn ?? '', b.smallRepair?.repairedOn ?? '') || a.amountCents - b.amountCents || compareText(a.id, b.id))
   const { limitCents, rentCents } = clause ? smallRepairYearLimit(t, clause, year) : { limitCents: null, rentCents: null }
   let charged = 0
   const lines: SmallRepairLine[] = own.map((c) => {
     const a = c.smallRepair
-    const base = { costItemId: c.id, description: c.description, repairedOn: a?.repairedOn ?? '', amountCents: c.amountCents, paidOn: a?.paidOn ?? null }
-    const line = (tenantCents: number, reason: SmallRepairReason): SmallRepairLine => ({ ...base, tenantCents, reason })
+    const paidCents = a?.paidOn !== undefined && a.paidCents !== undefined ? a.paidCents : null
+    const base = { costItemId: c.id, description: c.description, repairedOn: a?.repairedOn ?? '', amountCents: c.amountCents, paidOn: a?.paidOn ?? null, paidCents }
+    const line = (tenantCents: number, reason: SmallRepairReason): SmallRepairLine => ({ ...base, tenantCents, reason, paidDiffers: paidCents !== null && paidCents !== tenantCents })
     if (!clause) return line(0, 'noClause')
     if (c.amountCents < 0) return line(0, 'credit')
     if (c.amountCents > clause.perRepairCents) return line(0, 'overPerRepair')
@@ -124,7 +131,7 @@ export function smallRepairYear(
     charged += share
     return line(share, share < c.amountCents ? 'yearCapPartial' : 'full')
   })
-  const paidCents = lines.reduce((s, l) => s + (l.paidOn !== null ? l.tenantCents : 0), 0)
+  const paidCents = lines.reduce((s, l) => s + (l.paidCents ?? 0), 0)
   return {
     tenancyId: t.id,
     year,
@@ -133,7 +140,7 @@ export function smallRepairYear(
     chargedCents: charged,
     remainingCents: limitCents === null ? null : Math.max(0, limitCents - charged),
     paidCents,
-    openCents: charged - paidCents,
+    openCents: Math.max(0, charged - paidCents),
     lines,
   }
 }
@@ -151,19 +158,22 @@ export function smallRepairShareOf(
   return smallRepairYear(t, items, yearOfRepair(a.repairedOn)).lines.find((l) => l.costItemId === item.id) ?? null
 }
 
-// Erstattungen der Mieter für Kleinreparaturen, die im Kalenderjahr zugeflossen sind (Tag `paidOn`). Steuerlich sind sie
-// Einnahmen aus Vermietung und Verpachtung im Jahr des Zuflusses (§ 8 Abs. 1 Satz 2, § 11 Abs. 1 EStG: „nachträgliche
-// Kostenerstattungen“); die Reparatur bleibt in voller Höhe Werbungskosten. Ohne `paidOn` ist nichts zugeflossen.
+// Erstattungen der Mieter für Kleinreparaturen, die im Kalenderjahr zugeflossen sind: der gespeicherte Betrag zum Tag der
+// Zahlung (Durchsicht M1), nicht der gerechnete Anteil. Steuerlich sind sie Einnahmen aus Vermietung und Verpachtung im
+// Jahr des Zuflusses (§ 8 Abs. 1 Satz 2, § 11 Abs. 1 EStG: „nachträgliche Kostenerstattungen“); die Reparatur bleibt in
+// voller Höhe Werbungskosten. Ohne Tag der Zahlung ist nichts zugeflossen. Die Mietverhältnisse braucht es nur, damit
+// eine Zuordnung an ein Mietverhältnis außerhalb des Bestands (Schnappschuss eines Objekts) nicht zählt.
 export function smallRepairIncome(
-  tenancies: readonly Parameters<typeof smallRepairYear>[0][],
-  items: Parameters<typeof smallRepairYear>[1],
+  tenancies: readonly Pick<Tenancy, 'id'>[],
+  items: readonly Pick<CostItem, 'smallRepair'>[],
   year: number,
 ): number {
+  const known = new Set(tenancies.map((t) => t.id))
   let cents = 0
   for (const item of items) {
-    const paidOn = item.smallRepair?.paidOn
-    if (paidOn === undefined || Number(paidOn.slice(0, 4)) !== year) continue
-    cents += smallRepairShareOf(item, tenancies, items)?.tenantCents ?? 0
+    const a = item.smallRepair
+    if (a?.paidOn === undefined || a.paidCents === undefined || !known.has(a.tenancyId) || Number(a.paidOn.slice(0, 4)) !== year) continue
+    cents += a.paidCents
   }
   return cents
 }
@@ -205,8 +215,13 @@ export function readSmallRepairAssignment(value: unknown): { assignment: SmallRe
   if (typeof v.tenancyId !== 'string' || v.tenancyId === '') return { problem: 'Kleinreparatur: Wählen Sie den Mieter, dem die Reparatur zugeordnet ist.' }
   if (typeof v.repairedOn !== 'string' || !DAY.test(v.repairedOn)) return { problem: 'Kleinreparatur: Geben Sie den Tag der Reparatur an, etwa 15.03.2026.' }
   const paidOn = v.paidOn ?? undefined
+  const paidCents = v.paidCents ?? undefined
   if (paidOn !== undefined && (typeof paidOn !== 'string' || !DAY.test(paidOn))) return { problem: 'Kleinreparatur: Der Tag, an dem der Mieter gezahlt hat, fehlt in der richtigen Form.' }
-  return { assignment: { tenancyId: v.tenancyId, repairedOn: v.repairedOn, ...(paidOn !== undefined ? { paidOn } : {}) } }
+  if (paidOn === undefined && paidCents !== undefined) return { problem: 'Kleinreparatur: Geben Sie zum gezahlten Betrag den Tag an, an dem der Mieter gezahlt hat.' }
+  if (paidOn === undefined) return { assignment: { tenancyId: v.tenancyId, repairedOn: v.repairedOn } }
+  if (!isCents(paidCents, SMALL_REPAIR_MAX_CENTS)) return { problem: 'Kleinreparatur: Geben Sie zum Tag der Zahlung den gezahlten Betrag an (über 0 €, höchstens 10.000 €).' }
+  if (paidOn < v.repairedOn) return { problem: 'Kleinreparatur: Der Tag der Zahlung liegt vor dem Tag der Reparatur.' }
+  return { assignment: { tenancyId: v.tenancyId, repairedOn: v.repairedOn, paidOn, paidCents } }
 }
 
 // ---------- Warnungen zur Klausel (Entwurf 3) ----------

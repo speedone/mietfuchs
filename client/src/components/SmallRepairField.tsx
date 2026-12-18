@@ -9,7 +9,8 @@ import type { SmallRepairOverviewRow } from '../../../shared/smallRepair.ts'
 import { yearOfRepair } from '../../../shared/smallRepair.ts'
 import { parseEuro } from '../api'
 import {
-  SMALL_REPAIR_LABEL, showsSmallRepair, smallRepairPreview, smallRepairPreviewText, smallRepairTenancyOptions, type SmallRepairAssignForm,
+  SMALL_REPAIR_LABEL, showsSmallRepair, smallRepairPaidNote, smallRepairPreview, smallRepairPreviewText, smallRepairTenancyOptions, withPaidDefault,
+  type SmallRepairAssignForm,
 } from '../smallRepairForm'
 import type { Tenancy, Unit } from '../types'
 
@@ -44,6 +45,8 @@ export default function SmallRepairField({ category, value, onChange, units, ten
   const tenancy = tenancies?.find((t) => t.id === value.tenancyId)
   const row = rows !== null && rows.year === year ? rows.rows.find((r) => r.tenancyId === value.tenancyId) : undefined
   const preview = year === null ? null : smallRepairPreview(value, itemId, parseEuro(amount), description, tenancy, row)
+  const share = preview?.line.tenantCents ?? null
+  const paidNote = smallRepairPaidNote(value.paid, value.paidOn, share)
   return (
     <fieldset className="field basis-full">
       <legend>{SMALL_REPAIR_LABEL} (<Term id="smallRepairClause">Kleinreparaturklausel</Term>)</legend>
@@ -59,8 +62,13 @@ export default function SmallRepairField({ category, value, onChange, units, ten
               <input type="date" value={value.repairedOn} onChange={(e) => onChange({ ...value, repairedOn: e.target.value })} />
             </Field>
             <Field label="Vom Mieter bezahlt am (optional)" hint="Erst dann zählt die Erstattung als Einnahme in der Steuer.">
-              <input type="date" value={value.paidOn} onChange={(e) => onChange({ ...value, paidOn: e.target.value })} />
+              <input type="date" value={value.paidOn} onChange={(e) => onChange(withPaidDefault(value, { ...value, paidOn: e.target.value }, share))} />
             </Field>
+            {value.paidOn !== '' && (
+              <Field label="Gezahlter Betrag" required hint="Vorbelegt mit dem Anteil des Mieters; bei einer Teilzahlung den gezahlten Betrag." notice={paidNote ?? undefined}>
+                <input inputMode="decimal" value={value.paid} placeholder="z. B. 60,00" onChange={(e) => onChange({ ...value, paid: e.target.value })} />
+              </Field>
+            )}
           </>
         )}
       </div>

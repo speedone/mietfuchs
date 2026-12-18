@@ -3,10 +3,12 @@ CREATE TABLE `cost_item_small_repair` (
 	`tenancy_id` text NOT NULL,
 	`repaired_on` text NOT NULL,
 	`paid_on` text,
+	`paid_cents` integer,
 	FOREIGN KEY (`cost_item_id`) REFERENCES `cost_items`(`id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`tenancy_id`) REFERENCES `tenancies`(`id`) ON UPDATE no action ON DELETE cascade,
 	CONSTRAINT "cost_item_small_repair_repaired_on_valid" CHECK("repaired_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
-	CONSTRAINT "cost_item_small_repair_paid_on_valid" CHECK("paid_on" IS NULL OR "paid_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')
+	CONSTRAINT "cost_item_small_repair_paid_on_valid" CHECK("paid_on" IS NULL OR "paid_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+	CONSTRAINT "cost_item_small_repair_paid_valid" CHECK(("paid_on" IS NULL AND "paid_cents" IS NULL) OR ("paid_on" IS NOT NULL AND "paid_cents" BETWEEN 1 AND 1000000))
 );
 --> statement-breakpoint
 CREATE INDEX `cost_item_small_repair_tenancy_idx` ON `cost_item_small_repair` (`tenancy_id`);--> statement-breakpoint

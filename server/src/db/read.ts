@@ -406,7 +406,7 @@ export async function readCostItems(db: Executor): Promise<CostItem[]> {
   const byCaretaker = new Set((await db.select().from(costItemCaretaker)).map((r) => r.costItemId))
   // #982: dem Mieter als Kleinreparatur zugeordnet, eine Zeile je Position
   const smallRepairOf = new Map((await db.select().from(costItemSmallRepair)).map((r) => [r.costItemId, {
-    tenancyId: r.tenancyId, repairedOn: r.repairedOn, ...(r.paidOn === null ? {} : { paidOn: r.paidOn }),
+    tenancyId: r.tenancyId, repairedOn: r.repairedOn, ...(r.paidOn === null || r.paidCents === null ? {} : { paidOn: r.paidOn, paidCents: r.paidCents }),
   }]))
   // #801: Art der Geräte und vereinbarte Mietverhältnisse des Schlüssels nach Geräten. Eine unbekannte Art (spätere
   // Fassung) fehlt, dann verteilt die Position nicht (`devices.none`).
