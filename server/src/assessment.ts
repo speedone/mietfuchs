@@ -7,10 +7,11 @@ import type {
   StoredAssessment, StoredAssessmentLine, Unit, VatByRate,
 } from '../../shared/types.ts'
 import { isNotAllocable, matchCategory } from '../../shared/categories.ts'
-import { calendarPeriod, formatDayRange, periodContext, periodLabel } from '../../shared/period.ts'
+import { calendarPeriod, formatDayRange, periodContext, periodLabel, periodOfKey } from '../../shared/period.ts'
 import { normalizedText, sameCostCandidates } from '../../shared/duplicates.ts'
 import { costItemBody, euro, showsTaxUnitField, type CostItemDraft } from '../../shared/costItem.ts'
 import { isInvoicePart } from '../../shared/splitPart.ts'
+import { compareText } from '../../shared/apportion.ts'
 import { SPLIT_TIE, splitByService } from './serviceSplit.ts'
 import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, chosenOtherPeriod, informsOnly, invoiceSumCheck, otherPeriodReason, scorePosition, serviceSplitOf } from '../../shared/assessment.ts'
 
@@ -130,8 +131,14 @@ const boundOf = (record: { assessment: StoredAssessment; lines: readonly StoredA
 
 // Die Positionen, die aus dieser Auswertung gebucht sind. Sie sind für ihre übrigen Zeilen keine
 // Doppelung: Frischwasser und Abwasser sind zwei Zeilen einer Rechnung.
-export const ownItemIds = (lines: readonly StoredAssessmentLine[]): string[] =>
-  [...new Set(lines.flatMap((l) => (l.costItemId ? [l.costItemId] : [])))]
+// Mit `items` auch alle Teile einer Quelle, an deren Teil eine Zeile hängt (#1027, Durchsicht M1): Die übrigen Teile
+// tragen denselben Beleg und sind keine Doppelung, weder in der Ansicht noch im Planer.
+export const ownItemIds = (lines: readonly StoredAssessmentLine[], items: readonly Pick<CostItem, 'id' | 'sourceId'>[] = []): string[] => {
+  const ids = new Set(lines.flatMap((l) => (l.costItemId ? [l.costItemId] : [])))
+  const sources = new Set(items.flatMap((i) => (ids.has(i.id) && i.sourceId ? [i.sourceId] : [])))
+  for (const i of items) if (i.sourceId && sources.has(i.sourceId)) ids.add(i.id)
+  return [...ids]
+}
 
 const toCents = (eur: number | null | undefined): number | null =>
   typeof eur === 'number' && Number.isFinite(eur) ? Math.round(eur * 100) : null
@@ -269,6 +276,8 @@ export type DescribeContext = {
   // Rechnungsnummern anderer Auswertungen (E-Rechnung, #189), um dieselbe Rechnung in einem zweiten Beleg zu erkennen
   // (etwa als ZUGFeRD-PDF und später als anderes PDF). Fehlt die Liste, wird nicht verglichen.
   otherInvoices?: readonly OtherInvoice[]
+  // Die abgeschlossenen Zeiträume des Objekts, für den Satz einer geteilten Zeile (#1027)
+  closed?: readonly PeriodKey[]
 }
 
 export type OtherInvoice = { file: string, vendor: string | null, invoiceNumber: string, invoiceDate: string | null, originalName: string }
@@ -285,7 +294,7 @@ type TargetContext = Pick<DescribeContext, 'items' | 'booked' | 'twinNames' | 'r
 function targetsOf(record: { assessment: StoredAssessment; lines: readonly StoredAssessmentLine[] }, ctx: TargetContext, openOnly = false): Map<number, CostItem | null> {
   const a = boundOf(record, ctx.items)
   const target = bookingPeriod(ctx.rules, a).key
-  const own = new Set(ownItemIds(record.lines))
+  const own = new Set(ownItemIds(record.lines, ctx.items))
   const others = ctx.items.filter((i) => !own.has(i.id))
   const ownItems = ctx.items.filter((i) => own.has(i.id))
   return new Map(record.lines.filter((l) => lineState(l) === 'open' || (!openOnly && lineState(l) === 'dismissed')).map((l) => {
@@ -323,22 +332,30 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
     key: defaults.key, allocation: defaults.allocation, externalTotalCents: null,
   }
   const pool = candidatePool(others, line.amountCents, ctx.booked)
-  const { candidates: dated, ...holders } = lineCandidates(others, a, line, ctx.booked, { own: line.reassessed ? ownItems : [], twinFiles: [...ctx.twinNames.keys()], target: target.key })
+  const { candidates: atTarget, ...holders } = lineCandidates(others, a, line, ctx.booked, { own: line.reassessed ? ownItems : [], twinFiles: [...ctx.twinNames.keys()], target: target.key })
+  // Wird die Zeile nach Tagen geteilt (#1027, Durchsicht S3), zählen die Positionen in jedem Zeitraum eines Teils.
+  const splitPeriods = serviceSplitOf(rules, a, line.category)?.map((p) => p.key) ?? null
+  const dated = splitPeriods === null ? atTarget : [...new Set(splitPeriods.flatMap((key) =>
+    key === target.key ? atTarget : lineCandidates(others, a, line, ctx.booked, { own: [], twinFiles: [...ctx.twinNames.keys()], target: key }).candidates))]
   // Positionen im gewählten Zeitraum, wenn nur das Rechnungsdatum woandershin bucht (#985, Durchsicht S1): hinter denen
   // des Datumszeitraums, nie vorgewählt (die Zeile ist gelb); Verknüpfen damit macht ihn zum Ziel (`planBooking`).
   const chosen = chosenOtherPeriod(rules, a, target)
   const asChosen = chosen === null ? [] : lineCandidates(others, a, line, ctx.booked, { own: [], twinFiles: [...ctx.twinNames.keys()], target: chosen.key }).candidates
   const candidates = [...dated, ...asChosen.filter((c) => !dated.includes(c))]
   const amount = line.amountCents ?? 0
+  // Eine geteilte Zeile kommt nur mit ihrem Teil in den Zielzeitraum; die Abweichung zum Vorjahr rechnet mit ihm.
+  const partInTarget = splitPeriods === null || !a.serviceFrom || !a.serviceTo ? null
+    : splitByService(rules, { id: SPLIT_TIE, description: line.description, amountCents: amount, serviceFrom: a.serviceFrom, serviceTo: a.serviceTo }).find((p) => p.period.key === target.key)?.amountCents ?? null
   const score = scorePosition({
     category: line.category, description: line.description, amountCents: amount, labor35aCents: line.labor35aCents ?? 0,
     matchedByDesc: line.categoryGuessed, vendor, detectedYear: a.detectedYear, targetYear: a.year, targetPeriod: target.key, existingItems: pool,
-    priorYearDeviationPct: categoryDeviationPct(ctx.items, line.category, at, deviation.amountCents, deviation.replacedCents),
+    ...(splitPeriods !== null ? { splitPeriods } : {}),
+    priorYearDeviationPct: categoryDeviationPct(ctx.items, line.category, at, partInTarget ?? deviation.amountCents, deviation.replacedCents),
   })
   // Gelb, wenn nicht in den gewählten Zeitraum gebucht wird; Regel und Satz in `otherPeriodReason` (shared/assessment.ts).
   // Wird die Zeile nach Tagen geteilt (#1027), sagt der Satz das mit den Teilen; gelb ist sie dann immer und nie vorab
   // angehakt, denn ein Teil kommt in einen anderen als den gewählten Zeitraum, und gebucht wird nie ungesehen dorthin.
-  const split = splitReason(rules, a, line)
+  const split = splitReason(rules, a, line, ctx.closed ?? [])
   const otherReason = split ?? otherPeriodReason(rules, a, target)
   const built = costItemBody(lineDraft(fields, { vendor, invoiceFile: a.file, taxYear: bookingTaxYear(target, a) }, ctx.units), ctx.units, target.key)
   const problem = 'error' in built ? built.error : null
@@ -399,11 +416,12 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
   // beiden Seiten, kein Betrag, der an weiteren Angaben hängt, kein Teil einer aufgeteilten Rechnung, keine Position, an
   // der schon ein Beleg gleichen Inhalts gebucht ist. Bei einer erneut
   // ausgewerteten Zeile sind dieselben Positionen schon Kandidaten (rot, mit Rückfrage) und stehen hier nicht noch einmal.
-  // Eine nach Tagen geteilte Zeile (#1027) addiert sich nur zu Teilen, die dieser Beleg schon geteilt angelegt hat
-  // (gleicher Leistungszeitraum, `receiptSourceOf` in bookingPlan.ts); dort gilt die Summenregel über alle Teile.
-  const ownPart = (i: CostItem): boolean => split !== null
-    ? i.sourceId !== undefined && i.serviceFrom === a.serviceFrom && i.serviceTo === a.serviceTo
-    : !isInvoicePart(rules, i)
+  // Zu Teilen, die dieser Beleg schon geteilt angelegt hat (#1027, gleicher Leistungszeitraum, `receiptSourceOf` in
+  // bookingPlan.ts), addiert sich eine Zeile über die Summenregel aller Teile.
+  // Durchsicht M2: Es entscheidet das Ziel, nicht die Kostenart der Zeile. Ein Teil, den dieser Beleg geteilt angelegt
+  // hat, nimmt jede Zeile auf; eine ungeteilte Position dieses Belegs ebenso, auch eine Zeile, die selbst geteilt würde.
+  const ownPart = (i: CostItem): boolean =>
+    (i.sourceId !== undefined && i.serviceFrom === a.serviceFrom && i.serviceTo === a.serviceTo) || !isInvoicePart(rules, i)
   const sameReceipt = line.reassessed || (line.amountCents !== null && line.amountCents < 0) ? [] : ownItems.filter((i) =>
     i.period === target.key && !carriesCredit(i, ctx.booked) && i.key !== 'amounts' && i.key !== 'external' && ownPart(i) &&
     !ctx.booked.some((l) => l.costItemId === i.id && l.file !== undefined && ctx.twinNames.has(l.file)))
@@ -426,15 +444,34 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
 
 // Der Satz zu einer Zeile, die das Buchen nach Tagen teilt (#1027), mit den Teilen, wie die Vorschau sie bucht
 // (`splitByService` mit dem Schlüssel des Formulars), oder null.
-function splitReason(rules: PeriodRules, a: StoredAssessment, line: StoredAssessmentLine): string | null {
+// Ohne gelesenen Betrag nennt er nur die Zeiträume (kein „0,00 €“); einen Teil in einem abgeschlossenen Zeitraum nennt er
+// mit. Ein berichtigter Betrag oder eine andere Kostenart zählen erst in der Vorschau, die mit den Angaben der Karte rechnet.
+// Der Ausweg für die Abrechnung nach Zahlung steht dabei (Durchsicht S5).
+function splitReason(rules: PeriodRules, a: StoredAssessment, line: StoredAssessmentLine, closed: readonly PeriodKey[]): string | null {
   if (serviceSplitOf(rules, a, line.category) === null || !a.serviceFrom || !a.serviceTo) return null
   const parts = splitByService(rules, { id: SPLIT_TIE, description: line.description, amountCents: line.amountCents ?? 0, serviceFrom: a.serviceFrom, serviceTo: a.serviceTo })
-  return `Leistungszeitraum ${formatDayRange(a.serviceFrom, a.serviceTo)} reicht über ${parts.length} Abrechnungszeiträume - wird nach Tagen geteilt: ${parts.map((p) => `${periodLabel(p.period)}: ${euro(p.amountCents)}`).join(', ')}`
+  const shown = parts.map((p) => (line.amountCents === null ? periodLabel(p.period) : `${periodLabel(p.period)}: ${euro(p.amountCents)}`)).join(', ')
+  const closedParts = parts.filter((p) => closed.includes(p.period.key)).map((p) => periodLabel(p.period))
+  return `Leistungszeitraum ${formatDayRange(a.serviceFrom, a.serviceTo)} reicht über ${parts.length} Abrechnungszeiträume - wird nach Tagen geteilt: ${shown}` +
+    (closedParts.length > 0 ? `. Abgeschlossen ist ${closedParts.join(', ')}; die Abrechnung dort bleibt eingefroren` : '') +
+    '. Wer nach Zahlung abrechnet, ändert das Jahr der Buchung; dann wird nicht geteilt'
+}
+
+// Die Teile der Quelle, an deren Teil eine gebuchte Zeile hängt (#1027, Durchsicht S4), der Reihe nach; nur bei mehr als einem.
+function partsOf(costItemId: string | null, ctx: DescribeContext): Pick<AssessmentLine, 'itemParts'> {
+  const item = costItemId ? ctx.items.find((i) => i.id === costItemId) : undefined
+  if (!item?.sourceId) return {}
+  const parts = ctx.items.filter((i) => i.sourceId === item.sourceId).sort((x, y) => compareText(x.period, y.period))
+  if (parts.length < 2) return {}
+  return { itemParts: parts.map((p) => {
+    const period = periodOfKey(ctx.rules, p.period)
+    return { id: p.id, description: p.description, amountCents: p.amountCents, periodLabel: period ? periodLabel(period) : p.period }
+  }) }
 }
 
 export function describeAssessment(record: { assessment: StoredAssessment; lines: readonly StoredAssessmentLine[] }, ctx: DescribeContext): AssessmentView {
   const a = boundOf(record, ctx.items)
-  const own = new Set(ownItemIds(record.lines))
+  const own = new Set(ownItemIds(record.lines, ctx.items))
   const others = ctx.items.filter((i) => !own.has(i.id))
   const ownItems = ctx.items.filter((i) => own.has(i.id))
   // Die Position, die jede offene oder verworfene Zeile beim Verknüpfen ersetzte (`replacedByLinking`).
@@ -463,6 +500,7 @@ export function describeAssessment(record: { assessment: StoredAssessment; lines
       ...rest,
       state,
       itemDescription: l.costItemId ? ctx.items.find((i) => i.id === l.costItemId)?.description ?? null : null,
+      ...partsOf(l.costItemId, ctx),
       suggestion: state === 'open' || state === 'dismissed' ? suggestLine(l, a, others, ownItems, ctx, deviationBasis(l)) : null,
     }
   })

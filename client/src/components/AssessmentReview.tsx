@@ -279,7 +279,10 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                   <td><span className="ampel gruen" /></td>
                   <td colSpan={3}>
                     {line.description} · {line.category}
-                    <div className="muted">{line.state === 'created' ? `✓ angelegt als „${line.itemDescription ?? '?'}“` : `✓ verknüpft mit „${line.itemDescription ?? '?'}“`}</div>
+                    <div className="muted">{line.itemParts
+                      // Nach Tagen geteilt (#1027, Durchsicht S4): alle Teile mit Zeitraum und Betrag.
+                      ? `✓ ${line.state === 'created' ? `angelegt als ${line.itemParts.length} Teile` : `verknüpft mit den ${line.itemParts.length} Teilen`}: ${line.itemParts.map((p) => `${p.periodLabel} ${fmtEuro(p.amountCents)}`).join(', ')}`
+                      : line.state === 'created' ? `✓ angelegt als „${line.itemDescription ?? '?'}“` : `✓ verknüpft mit „${line.itemDescription ?? '?'}“`}</div>
                     {line.state === 'linked' && (
                       <label className="checkline badge-next">
                         <input type="checkbox" aria-label={`„${line.description}“ lösen`} checked={row.action === 'release'}
@@ -292,7 +295,9 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                       const id = line.costItemId
                       return (
                         <div className="muted">
-                          <span>Rückgängig machen Sie das auf der Seite Kosten: Öffnen Sie die Position mit „✎ Bearbeiten“ und löschen Sie sie dort mit „Löschen …“.</span>{' '}
+                          <span>{line.itemParts
+                            ? `Rückgängig: alle ${line.itemParts.length} Teile löschen. Das geht auf der Seite Kosten: Öffnen Sie jeden Teil mit „✎ Bearbeiten“ und löschen Sie ihn dort mit „Löschen …“; mit dem letzten ist die Zeile wieder offen.`
+                            : 'Rückgängig machen Sie das auf der Seite Kosten: Öffnen Sie die Position mit „✎ Bearbeiten“ und löschen Sie sie dort mit „Löschen …“.'}</span>{' '}
                           <button type="button" className="btn small secondary" onClick={() => onOpenItem(id)}>Position öffnen{' '}<span className="sr-only">({line.itemDescription ?? line.description})</span></button>
                         </div>
                       )

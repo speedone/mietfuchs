@@ -16,7 +16,7 @@ import type {
 import type { Allocation } from '../../shared/allocation.ts'
 import { formatDayRange, isCalendarRules, periodLabel, periodOfKey, startYearOf } from '../../shared/period.ts'
 import { amountProblem, closedPeriodNotice, costItemBody, euro, showsTaxUnitField, type CostItemBody } from '../../shared/costItem.ts'
-import { bookingPeriod, bookingTaxYear, candidateText, chosenOtherPeriod, serviceSplitOf } from '../../shared/assessment.ts'
+import { bookingPeriod, bookingTaxYear, candidateText, chosenOtherPeriod, serviceSplitOf, unsplitByYear } from '../../shared/assessment.ts'
 import { sameCostCandidates } from '../../shared/duplicates.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { heatingPeriodsEndingIn } from '../../shared/heatingPeriod.ts'
@@ -148,7 +148,7 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
   const createWrites: BookingWrite[] = []
   const touched: string[] = []
   const itemById = new Map(input.items.map((i) => [i.id, i]))
-  const own = new Set(ownItemIds(input.lines))
+  const own = new Set(ownItemIds(input.lines, input.items))
   const others = input.items.filter((i) => i.propertyId === a.propertyId && !own.has(i.id))
   const twinBooked = input.booked.some((l) => input.twinFiles.includes(l.file))
   const seen = new Set<number>()
@@ -162,11 +162,17 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
   // oder (bei einer erneuten Auswertung) eine schon gebuchte Zeile dieses Belegs an einer Position, gleich welcher
   // Kostenart, ist die Rechnung womöglich schon erfasst (dieselbe Regel wie in der Ansicht, `lineCandidates`).
   // `split`: Die Zeile wird nach Tagen geteilt (#1027); verknüpfen lässt sie sich dann nicht, der Rat lautet anders.
-  const confirmCreate = (at: BillingPeriod, d: LineDecision, line: StoredAssessmentLine, body: CostItemBody, split: boolean): PreviewProblem | null => {
+  const confirmCreate = (ats: readonly BillingPeriod[], d: LineDecision, line: StoredAssessmentLine, body: CostItemBody, split: boolean): PreviewProblem | null => {
+    const first = ats[0]
+    if (!first) return null
     const pool = candidatePool(others, body.amountCents, input.booked)
-    const candidates = sameCostCandidates(pool, { propertyId: a.propertyId, period: at.key, category: body.category, description: body.description, vendor: a.vendor ?? '' })
+    // Durchsicht S3: je Zeitraum eines Teils die Positionen, die dieselbe Rechnung sein könnten, alle genannt.
+    const found = ats.flatMap((at) => {
+      const candidates = sameCostCandidates(pool, { propertyId: a.propertyId, period: at.key, category: body.category, description: body.description, vendor: a.vendor ?? '' })
+      return candidates.length > 0 ? [{ at, candidates }] : []
+    })
     const ownItems = line.reassessed ? input.items.filter((i) => own.has(i.id)) : []
-    const held = lineCandidates(others, a, body, input.booked, { own: ownItems, twinFiles: input.twinFiles, target: at.key })
+    const held = lineCandidates(others, a, body, input.booked, { own: ownItems, twinFiles: input.twinFiles, target: first.key })
     if (held.own.length > 0) {
       return { idx: d.idx, message: `Dieser Beleg ist schon gebucht (an ${held.own.map((i) => quote(i.description)).join(', ')}). Ist ${quote(body.description)} dort schon enthalten, legen Sie die Zeile nicht noch einmal an, sonst wird die Rechnung zweimal verteilt; verwerfen Sie sie. Legen Sie sie nur an, wenn sie dort nicht enthalten ist.` }
     }
@@ -174,15 +180,17 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
       const texts = [...(held.attached.length > 0 ? [attachedText(held.attached)] : []), ...(held.twin.length > 0 ? [twinText(held.twin, (f) => input.fileNames.get(f) ?? f)] : [])]
       return { idx: d.idx, message: `${texts.join(' ')} Ist ${quote(body.description)} dort schon enthalten, legen Sie die Zeile nicht noch einmal an, sonst wird die Rechnung zweimal verteilt; ${split ? 'verwerfen Sie sie' : 'verknüpfen Sie sie besser oder verwerfen Sie sie'}. Legen Sie sie nur an, wenn sie dort nicht enthalten ist.` }
     }
-    if (candidates.length > 0 && body.amountCents < 0) {
+    const standing = found.map((f) => `für ${periodLabel(f.at)} steht schon ${f.candidates.map(candidateText).join(', ')}`).join('; ')
+    const Standing = standing.charAt(0).toUpperCase() + standing.slice(1)
+    if (found.length > 0 && body.amountCents < 0) {
       // Eine Gutschrift wird nie verknüpft; die Rückfrage rät deshalb nicht dazu.
-      return { idx: d.idx, message: `Für ${periodLabel(at)} steht schon ${candidates.map(candidateText).join(', ')}, eine Gutschrift derselben Kostenart wie ${quote(body.description)}. Ist es dieselbe Gutschrift, legen Sie sie nicht noch einmal an, sonst wird sie zweimal abgezogen. Ist es eine zweite Gutschrift, legen Sie sie als neue Position an.` }
+      return { idx: d.idx, message: `${Standing}, eine Gutschrift derselben Kostenart wie ${quote(body.description)}. Ist es dieselbe Gutschrift, legen Sie sie nicht noch einmal an, sonst wird sie zweimal abgezogen. Ist es eine zweite Gutschrift, legen Sie sie als neue Position an.` }
     }
-    if (candidates.length > 0) {
+    if (found.length > 0) {
       const same = split
         ? 'Ist es dieselbe Rechnung (etwa eine Schätzung), legen Sie sie nicht zusätzlich an, sonst wird sie zweimal verteilt: Verknüpfen lässt sich eine Rechnung, die nach Tagen geteilt wird, nicht; löschen Sie dann die vorhandene Position und legen Sie die Rechnung hier an.'
         : 'Ist es dieselbe Rechnung, verknüpfen Sie den Beleg besser mit ihr, sonst wird sie zweimal verteilt.'
-      return { idx: d.idx, message: `Für ${periodLabel(at)} steht schon ${candidates.map(candidateText).join(', ')}, dieselbe Kostenart wie ${quote(body.description)}. ${same} Ist es eine zweite Rechnung, legen Sie sie als neue Position an.` }
+      return { idx: d.idx, message: `${Standing}, dieselbe Kostenart wie ${quote(body.description)}. ${same} Ist es eine zweite Rechnung, legen Sie sie als neue Position an.` }
     }
     if (twinBooked) return { idx: d.idx, message: `Ein Beleg mit gleichem Inhalt ist schon gebucht. Legen Sie ${quote(body.description)} nur an, wenn es wirklich eine zweite Rechnung ist.` }
     return null
@@ -296,17 +304,20 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
       // gilt dann je Zeitraum eines Teils.
       const split = serviceSplitOf(input.rules, a, body.category)
       if (!d.despiteCandidates) {
-        for (const at of split ?? [targetPeriod]) {
-          const asked = confirmCreate(at, d, line, body, split !== null)
-          if (asked !== null) {
-            confirm.push(asked)
-            break
-          }
+        const asked = confirmCreate(split ?? [targetPeriod], d, line, body, split !== null)
+        if (asked !== null) confirm.push(asked)
+        // Liegt der Zielzeitraum unter keinem Teil (die übrigen Zeilen des Belegs sind anderswo gebucht), hängt die Zeile
+        // nicht still am ersten Teil: Rückfrage, denn danach folgt der ganze Beleg diesem Teil (`bookedPeriodOf`).
+        else if (split !== null && !split.some((p) => p.key === targetPeriod.key) && split[0]) {
+          confirm.push({ idx: d.idx, message: `${quote(body.description)} wird nach Tagen auf ${split.map(periodLabel).join(', ')} geteilt; die Zeilen dieses Belegs stehen aber in ${periodLabel(targetPeriod)}. Die Zeile hängt dann am Teil in ${periodLabel(split[0])}. Buchen Sie nur, wenn die Rechnung in diese Zeiträume gehört.` })
         }
       }
       if (split !== null && a.serviceFrom && a.serviceTo) {
         createSplit(d.idx, line, body, a.serviceFrom, a.serviceTo, d.fields.labor35aCents)
         continue
+      }
+      if (unsplitByYear(input.rules, a, body.category) && a.serviceFrom && a.serviceTo) {
+        notices.push(`${quote(body.description)}: Der Leistungszeitraum ${formatDayRange(a.serviceFrom, a.serviceTo)} reicht über mehrere Abrechnungszeiträume, wird aber nicht nach Tagen geteilt, weil das Jahr der Buchung von Hand auf ${a.year} geändert ist (Abrechnung nach Zahlung). Die ganze Rechnung kommt nach ${periodLabel(targetPeriod)}.`)
       }
       // Das Jahr der Zahlung nennt die Vorschau (Durchsicht von #231): bei einer Heizposition mit eigener
       // Heizperiode deren Jahr, sonst das der Buchung, und ob das Rechnungsdatum außerhalb lag.
@@ -366,8 +377,11 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
       // angelegt hat (`receiptSourceOf`): Dann gilt die Summenregel über die Quelle, die Summe der Zeilen wird neu nach
       // Tagen geteilt, und die Zeile hängt am Teil des Zielzeitraums. Mit jeder anderen Position nicht, denn deren Betrag
       // ist ein Zeitraum, die Zeile aber die ganze Rechnung.
-      const viaSource = serviceSplitOf(input.rules, a, line.category) !== null ? receiptSourceOf(chosen) : null
-      if (serviceSplitOf(input.rules, a, line.category) !== null && viaSource === null && a.serviceFrom && a.serviceTo) {
+      // Durchsicht M2: Bei einer Position dieses Belegs entscheidet das Ziel, nicht die Kostenart der Zeile. Ein Teil
+      // einer Quelle dieses Belegs nimmt jede Zeile über die Summenregel aller Teile auf, eine ungeteilte Position
+      // verknüpft wie bisher, auch mit einer Zeile, die selbst geteilt würde.
+      const viaSource = receiptSourceOf(chosen)
+      if (serviceSplitOf(input.rules, a, line.category) !== null && viaSource === null && !own.has(chosen.id) && a.serviceFrom && a.serviceTo) {
         errors.push({ idx: d.idx, message: `${named(line)}: Der Leistungszeitraum ${formatDayRange(a.serviceFrom, a.serviceTo)} reicht über mehrere Abrechnungszeiträume, die Rechnung wird deshalb nach Tagen geteilt. Verknüpfen lässt sie sich nur mit Teilen, die dieser Beleg schon geteilt angelegt hat; legen Sie sie sonst als neue Position an (je Zeitraum ein Teil). Ist ${quote(chosen.description)} dieselbe Rechnung (etwa eine Schätzung), löschen Sie sie danach.` })
         continue
       }
@@ -496,15 +510,22 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
     const fresh = splitByService(input.rules, {
       id: SPLIT_TIE, description: first.description, amountCents: sum, ...(labor ? { labor35aCents: labor } : {}), serviceFrom: t.serviceFrom, serviceTo: t.serviceTo,
     })
-    if (fresh.length !== parts.length || fresh.some((f, i) => f.period.key !== parts[i]?.period)) {
-      errors.push({ idx: null, message: `${name}: Die Teile passen nicht mehr zum Leistungszeitraum (ein Teil wurde gelöscht oder der Abrechnungszeitraum geändert). Öffnen Sie die Positionen und berichtigen Sie sie dort, oder legen Sie die Zeile als eigene Position an.` })
+    // Durchsicht S2: Ist ein Teil gelöscht, bekommen die übrigen ihren Anteil nach Tagen an der neuen Summe; der Anteil
+    // des gelöschten Zeitraums bleibt weg, wie der Nutzer ihn weggenommen hat. Liegt ein Teil in keinem Zeitraum der
+    // Teilung mehr (der Rhythmus wurde geändert), lässt sich nichts neu teilen.
+    const freshOf = new Map(fresh.map((f, i) => [f.period.key, i]))
+    if (parts.some((p) => !freshOf.has(p.period))) {
+      errors.push({ idx: null, message: `${name}: Die Teile passen nicht mehr zu den Abrechnungszeiträumen (der Rhythmus wurde geändert), deshalb lässt sich die Summe nicht neu nach Tagen teilen. Löschen Sie die übrigen Teile; dann sind die Zeilen wieder offen und lassen sich neu buchen.` })
       return true
     }
     const known = links.map((l) => vatOfLine(l, l.amountCents))
     const vat = known.every((k): k is LineVat => k !== null) ? sumLineVat(known) : null
     const shares = vat === null ? [] : splitInputVatParts(vat, fresh.map((f) => f.amountCents))
-    notices.push(`${name}: Summe der Zeilen ${euro(sum)}, nach Tagen geteilt wie beim Anlegen: ${fresh.map((f) => `${periodLabel(f.period)}: ${euro(f.amountCents)}`).join(', ')}.`)
-    for (const [i, part] of parts.entries()) {
+    const kept = parts.flatMap((p) => { const i = freshOf.get(p.period); return i === undefined ? [] : [fresh[i]] }).filter((f): f is NonNullable<typeof f> => f !== undefined)
+    notices.push(`${name}: Summe der Zeilen ${euro(sum)}, nach Tagen geteilt wie beim Anlegen: ${kept.map((f) => `${periodLabel(f.period)}: ${euro(f.amountCents)}`).join(', ')}.` +
+      (kept.length < fresh.length ? ` Der Anteil für ${fresh.filter((f) => !kept.includes(f)).map((f) => periodLabel(f.period)).join(', ')} fehlt, denn dieser Teil ist gelöscht.` : ''))
+    for (const part of parts) {
+      const i = freshOf.get(part.period) ?? -1
       const f = fresh[i]
       if (!f) continue
       const share = shares[i]

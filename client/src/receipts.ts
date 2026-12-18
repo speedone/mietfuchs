@@ -81,12 +81,15 @@ export function receiptCards(uploads: ReceiptUpload[], items: CostItem[]): Recei
       const c = items.find((i) => i.id === id)
       if (c && !linked.includes(c)) linked.push(c)
     }
+    // Die übrigen Teile einer Quelle, an deren Teil eine Zeile dieses Belegs hängt (#1027, Durchsicht S1), zählen nicht:
+    // Die Zeile trägt die ganze Rechnung.
+    const bookedSources = new Set(linked.flatMap((c) => (c.sourceId && upload.bookedCents?.[c.id] !== undefined ? [c.sourceId] : [])))
     return {
       upload,
       items: linked,
       vendor: linked.find((c) => c.vendor)?.vendor ?? null,
       // Bei gebuchten Zeilen die Summe dieses Belegs, sonst der Betrag der Position (#170)
-      amountCents: linked.reduce((a, c) => a + (upload.bookedCents?.[c.id] ?? c.amountCents), 0),
+      amountCents: linked.reduce((a, c) => a + (upload.bookedCents?.[c.id] ?? (c.sourceId && bookedSources.has(c.sourceId) ? 0 : c.amountCents)), 0),
       propertyIds: [...new Set(linked.map((c) => c.propertyId))],
       years: [...new Set(linked.map((c) => startYearOf(c.period)))].sort((a, b) => b - a),
     }

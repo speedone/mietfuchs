@@ -3357,6 +3357,9 @@ export type LineSuggestion = {
 export type AssessmentLine = Omit<StoredAssessmentLine, 'assessmentId'> & {
   state: AssessmentLineState
   itemDescription: string | null
+  // Hängt die Zeile an einem Teil einer nach Tagen geteilten Rechnung (#1027, Durchsicht S4): alle Teile der Quelle mit
+  // ihrem Zeitraum, der Reihe nach. Fehlt das Feld, hängt sie an einer ungeteilten Position.
+  itemParts?: { id: string; description: string; amountCents: number; periodLabel: string }[]
   suggestion: LineSuggestion | null
 }
 

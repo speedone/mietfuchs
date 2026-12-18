@@ -37,7 +37,7 @@ verhält sich ein Wechsel des Rhythmus mit ihnen wie mit Teilen aus dem Formular
 - **Ampel gelb, nie vorab angehakt.** Ein Teil landet außerhalb des gewählten Zeitraums; der Satz nennt Leistungszeitraum
   und je Zeitraum den Betrag („… wird nach Tagen geteilt: 2025/2026: 181,00 €, 2026/2027: 184,00 €“). „Alle grünen
   übernehmen“ bucht sie also nicht still.
-- **Die Zeile zeigt auf den Teil im Zielzeitraum** (`bookingPeriod`), sonst auf den ersten. So bleibt die Bindung der
+- **Die Zeile zeigt auf den Teil im Zielzeitraum** (`bookingPeriod`), sonst auf den ersten (nach Rückfrage, siehe unten). So bleibt die Bindung der
   übrigen Zeilen des Belegs (`bookedPeriodOf`) wie bisher. Wird dieser Teil gelöscht, wandert die Zeile zu einem
   übrigen Teil derselben Quelle (`moveBookedLines` in repository.ts); erst mit dem letzten Teil ist sie wieder offen.
 - **Abgeschlossener Zeitraum**: Hinweis je Teil in der Vorschau, gebucht wird trotzdem (wie jede neue Zeile im Eingang).
@@ -53,6 +53,40 @@ verhält sich ein Wechsel des Rhythmus mit ihnen wie mit Teilen aus dem Formular
 - **KI-Auswertung**: Der Leistungszeitraum kam schon mit #983 an die Auswertung (`serviceOfExtraction`); nichts geändert.
 - **Rücksprung**: Teile, Quelle und gebuchte Zeile entstehen in einer Gruppe des Verlaufs; ein Rücksprung stellt den
   Stand zeilengleich her (api-belegbuchung.test.ts).
+
+## Nach der Durchsicht vor dem PR
+
+Entschieden in der Durchsicht mit frischem Kontext, umgesetzt je mit vorher rotem Test (booking-teilen.test.ts,
+„Durchsicht …“; client receipts.test.ts und booking.test.tsx):
+
+- **M1, eigene Positionen**: Alle Teile einer Quelle, an deren Teil eine Zeile des Belegs hängt, sind eigene Positionen,
+  in der Ansicht wie im Planer (`ownItemIds(lines, items)`). Vorher stand der andere Teil unter `others`, trug denselben
+  Beleg und machte eine weitere Zeile des Bescheids rot („hängt schon an …“).
+- **M2, das Ziel entscheidet**: Beim Verknüpfen mit einer eigenen Position dieses Belegs richtet sich die Behandlung
+  nach dem Ziel, nicht nach der Kostenart der Zeile. Ein Teil einer Quelle dieses Belegs nimmt jede Zeile über die
+  Summenregel der Quelle auf (auch eine Heizkostenzeile, die selbst nie geteilt würde); eine ungeteilte Position
+  verknüpft wie vor dem Zweig, auch mit einer Zeile, die selbst geteilt würde (Messentgelt zur Gasrechnung).
+- **S1, Betrag im Ordner**: Ein Beleg mit gebuchten Zeilen zählt die übrigen Teile derselben Quelle nicht mit
+  (`receiptCards`); vorher 546 € statt 365 €.
+- **S2, Lösen nach gelöschtem Teil**: Die Summenregel teilt den Rest auf die vorhandenen Teile, je mit ihrem Anteil
+  nach Tagen; der Anteil des gelöschten Zeitraums bleibt weg, die Vorschau sagt es. Liegt ein Teil in keinem Zeitraum
+  der Teilung mehr (Rhythmus geändert), lehnt der Plan mit dem Ausweg „die übrigen Teile löschen“ ab.
+- **S3, alle Zeiträume**: Rückfrage und Ansicht nennen vorhandene Positionen in jedem Zeitraum eines Teils
+  (`confirmCreate` über alle Zeiträume, `scorePosition` mit `splitPeriods`); der Satz der Ansicht rät dann nicht zum
+  Verknüpfen, sondern zum Löschen der vorhandenen nach dem Buchen oder zum Verwerfen.
+- **S4, angelegte Zeile**: „angelegt als N Teile: …“ mit Zeitraum und Betrag je Teil (`AssessmentLine.itemParts`) und
+  „Rückgängig: alle N Teile löschen“.
+- **S5, Jahr von Hand**: Die Regel bleibt (Abflussprinzip, BGH VIII ZR 49/07): Ein von Hand geändertes Jahr teilt nicht.
+  Der gelbe Satz nennt den Ausweg („Wer nach Zahlung abrechnet, ändert das Jahr der Buchung; dann wird nicht geteilt“),
+  die Vorschau nennt den Grund, wenn deshalb nicht geteilt wird (`unsplitByYear`).
+- **S6**: Tests für Umsatzsteuer je Teil (1.190 € mit 190 € USt, nur 2026/27 optiert: 590,11 / 599,89 €, 95,78 € nur am
+  zweiten Teil), Gutschrift und drei Zeiträume (247,95 / 500,00 / 252,05 €, Jahr der Zahlung geklemmt).
+- **Kleineres**: Ohne gelesenen Betrag nennt der gelbe Satz nur die Zeiträume; ein Teil in einem abgeschlossenen
+  Zeitraum steht im Satz. Mit berichtigtem Betrag oder anderer Kostenart rechnet erst die Vorschau (sie nimmt die Angaben
+  der Karte); die Ansicht kennt nur die gelesene Zeile. Liegt der Zielzeitraum unter keinem Teil, fragt die Vorschau,
+  statt die Zeile still an den ersten Teil zu hängen. Die Abweichung zum Vorjahr rechnet mit dem Teil im Zielzeitraum.
+  Das Orakel der Zufallsinvariante bildet die Zeiträume selbst aus den Regeln und prüft den Empfänger des Restcents.
+  Der CHANGELOG nennt, dass `moveBookedLines` für jede Quelle gilt.
 
 ## Bestehende Buchungen
 

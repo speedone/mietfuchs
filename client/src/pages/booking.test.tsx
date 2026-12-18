@@ -525,6 +525,22 @@ test('#1027: der Hinweis an einer geteilten Zeile sagt, dass sie mit einer ander
   expect(screen.queryByText(/laut Gemeinschaftsabrechnung/)).toBeNull()
 })
 
+// #1027, Durchsicht S4: Eine geteilt angelegte Zeile nennt ihre Teile mit Betrag und den Rückweg über alle Teile.
+test('#1027: eine geteilt angelegte Zeile nennt alle Teile und „Rückgängig: alle Teile löschen“', () => {
+  const base = crafted({})
+  const line = base.lines[0] ?? assert.fail('keine Zeile')
+  const view: AssessmentView = { ...base, lines: [{
+    ...line, state: 'created', booking: 'created', costItemId: 'p2', suggestion: null, itemDescription: 'Hausmeister (anteilig 01.07.–31.12.2026)',
+    itemParts: [
+      { id: 'p1', description: 'Hausmeister (anteilig 01.01.–30.06.2026)', amountCents: 14877, periodLabel: '2025/2026' },
+      { id: 'p2', description: 'Hausmeister (anteilig 01.07.–31.12.2026)', amountCents: 15123, periodLabel: '2026/2027' },
+    ],
+  }] }
+  render(<UIProvider><AssessmentReview assessment={view} units={UNITS} onChange={() => {}} onOpenItem={() => {}} /></UIProvider>)
+  expect(screen.getByText(/angelegt als 2 Teile: 2025\/2026 148,77 €, 2026\/2027 151,23 €/)).toBeTruthy()
+  expect(screen.getByText(/Rückgängig: alle 2 Teile löschen/)).toBeTruthy()
+})
+
 // ---------- Integrationsdurchsicht ----------
 
 test('H1: eine erneut ausgewertete Zeile an eine schon aus diesem Beleg gebuchte Position verknüpfen fragt mit „Trotzdem verknüpfen“ nach', async () => {

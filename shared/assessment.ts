@@ -41,6 +41,9 @@ export type PositionCtx = {
   description?: string // für die Frage, ob dieselbe Rechnung schon erfasst ist
   // Der Zeitraum, in den gebucht wird (#208). Fehlt er, der Kalenderzeitraum des Jahres.
   targetPeriod?: PeriodKey
+  // Wird die Zeile nach Tagen geteilt (#1027, Durchsicht S3): alle Zeiträume ihrer Teile, statt nur `targetPeriod`.
+  // Verknüpfen lässt sie sich dann mit keiner vorhandenen Position, der Rat lautet anders.
+  splitPeriods?: readonly PeriodKey[]
 }
 
 export const candidateText = (i: CostItem): string => `„${i.description}“ (${euro(i.amountCents)}${i.invoiceFile ? '' : ', ohne Beleg'})`
@@ -58,22 +61,25 @@ export function scorePosition(ctx: PositionCtx): { level: TrafficLight; reasons:
   const vendor = ctx.vendor.trim().toLowerCase()
   const year = ctx.detectedYear ?? ctx.targetYear
   const period = ctx.targetPeriod ?? calendarPeriod(year)
+  const periods = ctx.splitPeriods ?? [period]
   if (vendor && ctx.amountCents !== 0) {
     const dupe = ctx.existingItems.some(
-      (it) => it.period === period && it.amountCents === ctx.amountCents && (it.vendor ?? '').trim().toLowerCase() === vendor,
+      (it) => periods.includes(it.period) && it.amountCents === ctx.amountCents && (it.vendor ?? '').trim().toLowerCase() === vendor,
     )
     if (dupe) s.bump('rot', 'mögliche Dublette - gleicher Betrag, Steller und Jahr existiert bereits')
   }
 
   // Schon eine Position, die dieselbe Rechnung sein könnte, etwa aus dem Vorjahr übernommen
   // (shared/duplicates.ts)? Nie grün: verknüpfen oder bewusst als neue Position anlegen.
-  const candidates = sameCostCandidates(ctx.existingItems, { category: ctx.category, description: ctx.description ?? '', vendor: ctx.vendor, period, amountCents: ctx.amountCents })
+  const candidates = periods.flatMap((p) => sameCostCandidates(ctx.existingItems, { category: ctx.category, description: ctx.description ?? '', vendor: ctx.vendor, period: p, amountCents: ctx.amountCents }))
   // Eine Gutschrift wird nie verknüpft (Belegbuchung, #170), der Rat lautet für sie anders. Gefragt
   // wird mit dem Betrag: Eine Gutschrift ist nie dieselbe wie eine Rechnung (rc.1).
   if (candidates.length > 0) {
     s.bump('gelb', ctx.amountCents < 0
       ? `schon erfasst: ${candidates.map(candidateText).join(', ')} - ist es dieselbe Gutschrift, nicht noch einmal anlegen`
-      : `schon erfasst: ${candidates.map(candidateText).join(', ')} - verknüpfen oder bewusst als neue Position anlegen`)
+      : ctx.splitPeriods
+        ? `schon erfasst: ${candidates.map(candidateText).join(', ')} - ist es dieselbe Rechnung (etwa eine Schätzung), die vorhandene nach dem Buchen löschen oder die Zeile verwerfen; verknüpfen lässt sich eine geteilte Rechnung damit nicht`
+        : `schon erfasst: ${candidates.map(candidateText).join(', ')} - verknüpfen oder bewusst als neue Position anlegen`)
   }
 
   if (ctx.matchedByDesc) s.bump('gelb', 'Kategorie nur über die Beschreibung erraten')
@@ -299,6 +305,14 @@ export function serviceSplitOf(rules: PeriodRules, a: Pick<StoredAssessment, 'ye
   if (category === HEATING_CATEGORY || !a.serviceFrom || Number(a.serviceFrom.slice(0, 4)) !== a.year) return null
   const periods = periodsOfService(rules, a.serviceFrom, a.serviceTo)
   return periods.length > 1 ? periods : null
+}
+
+// Würde die Zeile nach Tagen geteilt, wenn das Jahr nicht von Hand geändert wäre (#1027, Durchsicht S5)? Dann sagt die
+// Vorschau, warum nicht geteilt wird. Die Regel bleibt: Wer nach Zahlung abrechnet (Abflussprinzip, BGH VIII ZR 49/07),
+// ändert das Jahr der Buchung.
+export function unsplitByYear(rules: PeriodRules, a: Pick<StoredAssessment, 'year'> & Partial<Pick<StoredAssessment, 'serviceFrom' | 'serviceTo'>>, category: string): boolean {
+  if (category === HEATING_CATEGORY || !a.serviceFrom || Number(a.serviceFrom.slice(0, 4)) === a.year) return false
+  return periodsOfService(rules, a.serviceFrom, a.serviceTo).length > 1
 }
 
 // ---------- Notizen einer E-Rechnung (#189) ----------

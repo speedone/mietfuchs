@@ -1014,10 +1014,15 @@ Schlüssel** `PeriodKey` (`'JJJJ-MM'`, Monat des Beginns, Markentyp), kein Jahr:
   bookingPlan.ts teilt mit `splitByService` und `SPLIT_TIE` wie das Formular (centgenau gleich), eine Quelle
   (`createSource`), jeder Teil mit ganzem Leistungszeitraum, Jahr der Zahlung je Teil (`bookingTaxYear`), Umsatzsteuer
   nach Beträgen und nur mit Mietverhältnis mit Umsatzsteuer im Zeitraum des Teils, Hinweis je abgeschlossenem Teil.
-  Verknüpfen nur mit Teilen, die derselbe Beleg geteilt angelegt hat (`receiptSourceOf`); dann gilt die Summenregel über
-  die Quelle, die Summe wird neu nach Tagen geteilt (`sumOverSource`), mit jeder anderen Position lehnt der Plan ab; Ampel gelb (`splitReason` in assessment.ts nennt die Teile), nie
-  vorab angehakt. Die Zeile zeigt auf den Teil im Zielzeitraum, sonst den ersten; wird er gelöscht, wandert sie zu einem
-  übrigen Teil (`moveBookedLines` in repository.ts). Tests booking-teilen.test.ts.
+  Alle Teile einer Quelle, an der eine Zeile des Belegs hängt, sind eigene Positionen (`ownItemIds(lines, items)`).
+  Beim Verknüpfen mit einer eigenen Position entscheidet das Ziel, nicht die Kostenart der Zeile: ein Teil einer Quelle
+  dieses Belegs (`receiptSourceOf`) über die Summenregel der Quelle, die Summe neu nach Tagen geteilt auf die vorhandenen
+  Teile (`sumOverSource`), eine ungeteilte wie bisher; eine geteilte Zeile mit einer fremden Position lehnt der Plan ab.
+  Ampel gelb (`splitReason` in assessment.ts nennt Teile, abgeschlossene Zeiträume und den Ausweg „Jahr der Buchung
+  ändern“), nie vorab angehakt; Kandidaten und Rückfrage über alle Zeiträume der Teile. Die Zeile zeigt auf den Teil im
+  Zielzeitraum, liegt er unter keinem, fragt die Vorschau; die Ansicht nennt alle Teile (`itemParts`). Wird der Teil
+  gelöscht, wandert die Zeile zu einem übrigen Teil (`moveBookedLines` in repository.ts). Ein von Hand geändertes Jahr
+  teilt nicht, die Vorschau sagt es (`unsplitByYear`). Tests booking-teilen.test.ts.
   **Rückfrage beim Speichern** (`ServicePeriodQuestion` in repository.ts, 409 `question: 'servicePeriod'` mit
   `servicePeriod`, bestätigt mit `confirmServicePeriod`): eine kalte Position, deren Leistungszeitraum ganz in einem
   anderen Zeitraum liegt (erlaubt bleibt sie mit Bestätigung, Abflussprinzip); nicht bei Heizkosten, nicht umlagefähigen

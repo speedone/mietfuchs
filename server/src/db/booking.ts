@@ -144,6 +144,7 @@ function viewOf(record: AssessmentRecord, ctx: Context, peers: readonly Peer[]):
     peerTargets: peerTargetsFor(record, peers, ctx),
     rules: rulesFor(ctx, a.propertyId),
     otherInvoices: earlierInvoices(ctx, a.file),
+    closed: (scoped?.closedSettlements ?? []).map((c) => c.period),
   })
   return inputVatApplies(ctx, a, view.targetPeriod) ? { ...view, inputVatApplies: true } : view
 }
