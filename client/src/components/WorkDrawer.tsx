@@ -152,7 +152,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
         )}
         {targets && (
           <fieldset className="field-group" id={errors.field('dutyEquipmentIds').id} tabIndex={-1}>
-            <legend>Erledigt die Prüfung für:</legend>
+            <legend className="field-legend">Erledigt die Prüfung für:</legend>
             <p className="muted m-0">Für jedes angehakte Gerät gilt dieser Tag als letzte Prüfung.</p>
             {errors.field('dutyEquipmentIds').error && <FieldMessage error={errors.field('dutyEquipmentIds').error ?? ''} />}
             {targets.map((t) => (
@@ -186,7 +186,7 @@ export default function WorkDrawer({ propertyId, work, preset, units, equipment,
           <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
         </Field>
         <fieldset className="field-group">
-          <legend>Kosten</legend>
+          <legend className="field-legend">Kosten</legend>
           <p className="muted m-0">{WORK_MONEY_HINT}</p>
           {onInvoice && (
             <div className="flex flex-wrap gap-2">

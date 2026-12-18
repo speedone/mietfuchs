@@ -130,7 +130,7 @@ export default function OperatingPowerCard({ plant, view, rules, items, onBooked
       )}
       {/* UI-Durchsicht N8: je Möglichkeit eine Zeile statt dreier Optionsfelder in einer gedrängten Zeile (#346 Schritt 7). */}
       <fieldset className="grid gap-2">
-        <legend>Wie bestimmen Sie den Betriebsstrom?</legend>
+        <legend className="field-legend">Wie bestimmen Sie den Betriebsstrom?</legend>
         <label className="checkline"><input type="radio" name={`op-mode-${plant.id}-${view.period}`} checked={form.mode === 'estimate'} disabled={view.closed} onChange={() => setForm({ ...form, mode: 'estimate' })} /> geschätzt nach Leistung und Heiztagen</label>
         <label className="checkline"><input type="radio" name={`op-mode-${plant.id}-${view.period}`} checked={form.mode === 'measured'} disabled={view.closed} onChange={() => setForm({ ...form, mode: 'measured' })} /> gemessen mit Zwischenzähler</label>
         {/* P-W2: dritter Weg, ohne vorgegebenen Prozentsatz. */}

@@ -449,7 +449,11 @@ async function coveredByThread(page, engine) {
       // WebKit rollt zum Fokus erst mit dem nächsten Zeichnen (nachgemessen vor 0.26.0: unmittelbar nach der Taste
       // lag der Knopf noch an alter Stelle unter der Leiste, zwei Bilder später über ihr). Gemessen wird deshalb, was
       // man sieht: nach zwei Bildern.
-      await new Promise((done) => win.requestAnimationFrame(() => win.requestAnimationFrame(done)))
+      // Mit Zeitlimit: in einem verdeckten Fenster feuert requestAnimationFrame nicht und das Warten hinge.
+      await Promise.race([
+        new Promise((done) => win.requestAnimationFrame(() => win.requestAnimationFrame(done))),
+        new Promise((done) => setTimeout(done, 250)),
+      ])
       const doc = win.document
       const el = doc.activeElement
       const bar = doc.querySelector('.guide-thread-sticky')

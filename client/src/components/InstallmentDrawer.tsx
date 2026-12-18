@@ -302,7 +302,7 @@ export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
                   {`${monthLabel(m.month)}: offen ${fmtEuro(m.cents)}`}
                 </label>
               ))}
-              <p className="muted m-0">{ARREARS_HINT}</p>
+              <p className="muted">{ARREARS_HINT}</p>
             </fieldset>
           )}
         </>
@@ -321,12 +321,12 @@ export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
           </Field>
         </div>
         <div><button type="button" className="btn small secondary" onClick={onSuggest}>Raten vorschlagen</button></div>
-        <p className="muted m-0">Der Vorschlag ersetzt die Raten unten; danach lassen sich Tage und Beträge einzeln ändern.</p>
+        <p className="muted">Der Vorschlag ersetzt die Raten unten; danach lassen sich Tage und Beträge einzeln ändern.</p>
       </fieldset>
       <fieldset className="field-group" id={errors.field('rates').id} tabIndex={-1}>
         <legend className="field-legend">Raten</legend>
         {errors.field('rates').error && <FieldMessage error={errors.field('rates').error ?? ''} />}
-        {form.rates.length === 0 && <p className="muted m-0">Noch keine Raten. Legen Sie sie mit „Raten vorschlagen“ an.</p>}
+        {form.rates.length === 0 && <p className="muted">Noch keine Raten. Legen Sie sie mit „Raten vorschlagen“ an.</p>}
         {form.rates.map((r, k) => (
           <div key={k} className="field-grid">
             <Field label={`${k + 1}. Rate fällig am`} required width="s" {...errors.field(`due-${k}`)}>
@@ -337,13 +337,13 @@ export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
             </Field>
           </div>
         ))}
-        {diff && <p className="m-0" role="status">{diff}</p>}
+        {diff && <p role="status">{diff}</p>}
       </fieldset>
       <label className="checkline">
         <input type="checkbox" checked={form.acceleration} onChange={(e) => setForm({ ...form, acceleration: e.target.checked })} />{' '}
         {ACCELERATION_LABEL}
       </label>
-      <p className="muted m-0">{ACCELERATION_HINT}</p>
+      <p className="muted">{ACCELERATION_HINT}</p>
       <Field label="Notiz" {...errors.field('note')}>
         <textarea value={form.note} rows={2} onChange={(e) => setForm({ ...form, note: e.target.value })} />
       </Field>

@@ -57,7 +57,7 @@ export function WhyQuestion({ form, unit, units, tenancies, period, onChange, fi
   const errorId = field?.error ? `${name}-error` : undefined
   return (
     <fieldset className="basis-full grid gap-2" aria-describedby={errorId}>
-      <legend className="font-strong">{`Warum trägt ${unit.name} diese Kosten nicht?`}</legend>
+      <legend className="field-legend">{`Warum trägt ${unit.name} diese Kosten nicht?`}</legend>
       {field?.error && <FieldMessage id={errorId} error={field.error} />}
       <label className="checkline">
         <input type="radio" name={name} checked={false} id={first ? field?.id : undefined} aria-invalid={field?.error ? true : undefined} onChange={() => choose('notConcerned')} />
@@ -118,7 +118,7 @@ export default function ContractAgreementFields({ form, units, tenancies, period
         {scope === 'mixed' && NAMED_MIXED_SENTENCES.map((t) => <small key={t} className="muted">{t}</small>)}
         {rows.map((r) => (
           <fieldset key={r.tenancyId}>
-            <legend>{label(r)}</legend>
+            <legend className="field-legend">{label(r)}</legend>
             <div className="checks">
             <label className="checkline">
               <input type="radio" name={`named-${r.tenancyId}`} checked={form.named.includes(r.tenancyId)} onChange={() => onChange(withNamed(form, r.tenancyId, true))} /> Ja

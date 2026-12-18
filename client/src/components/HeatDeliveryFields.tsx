@@ -10,7 +10,7 @@ export type HeatDeliveryValues = { deliverySince: string; previousSupply: '' | P
 export default function HeatDeliveryFields({ values, onChange }: { values: HeatDeliveryValues; onChange: (v: HeatDeliveryValues) => void }) {
   return (
     <fieldset>
-      <legend>Umstellung auf <Term id="heatDelivery">Wärmelieferung</Term> während laufender Mietverhältnisse</legend>
+      <legend className="field-legend">Umstellung auf <Term id="heatDelivery">Wärmelieferung</Term> während laufender Mietverhältnisse</legend>
       <p className="muted">{SWITCH_HINT}</p>
       <label className="field">
         Tag der Umstellung
