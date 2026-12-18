@@ -1,9 +1,10 @@
 // Kleinreparaturklausel im Formular (#982): die Klausel am Mietverhältnis (Stammdaten) und die Zuordnung einer Reparatur
 // an der Kostenposition (Seite Kosten). Rechnen und Prüfen tut shared/smallRepair.ts; hier stehen Zustand, Rumpf, Optionen
 // der Auswahlfelder und Texte.
-import { fmtEuro, parseEuro } from './api'
+import { fmtDate, fmtEuro, parseEuro } from './api'
 import {
-  readSmallRepairAssignment, readSmallRepairClause, smallRepairYear, SMALL_REPAIR_CATEGORY, yearOfRepair,
+  readSmallRepairAssignment, readSmallRepairClause, smallRepairClauseNotes, smallRepairCommercial, smallRepairDoubleText, smallRepairOpted, smallRepairYear,
+  SMALL_REPAIR_CATEGORY, yearOfRepair,
   type SmallRepairLine, type SmallRepairOverviewRow, type SmallRepairReason,
 } from '../../shared/smallRepair.ts'
 import type { CostItem, SmallRepairAssignment, SmallRepairClause, SmallRepairYearBasis, Tenancy, Unit } from './types'
@@ -14,10 +15,13 @@ export type SmallRepairClauseForm = { enabled: boolean; perRepair: string; yearA
 
 export const EMPTY_SMALL_REPAIR_CLAUSE: SmallRepairClauseForm = { enabled: false, perRepair: '', yearAmount: '', yearPercent: '', yearBasis: 'cold' }
 
-export const SMALL_REPAIR_BASIS_OPTIONS: readonly { value: SmallRepairYearBasis; label: string }[] = [
-  { value: 'cold', label: 'Nettokaltmiete' },
+// Bei einer Inklusivmiete (Durchsicht S3) ist die Kaltmiete der Staffel die Inklusivmiete; das Auswahlfeld nennt sie so.
+export const smallRepairBasisOptions = (inclusive: boolean): readonly { value: SmallRepairYearBasis; label: string }[] => [
+  { value: 'cold', label: inclusive ? 'Inklusivmiete' : 'Nettokaltmiete' },
   { value: 'gross', label: 'Miete samt Vorauszahlungen' },
 ]
+
+export const SMALL_REPAIR_INCLUSIVE_HINT = 'Die Inklusivmiete enthält die Betriebskosten. Die Jahresmiete ist damit höher als eine Nettokaltmiete, und ein Anteil davon ergibt eine höhere Jahresgrenze.'
 
 const centsText = (cents: number | undefined): string => (cents === undefined ? '' : (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
 const tenthsText = (tenths: number | undefined): string => (tenths === undefined ? '' : (tenths / 10).toLocaleString('de-DE'))
@@ -53,14 +57,30 @@ export function smallRepairClauseBody(form: SmallRepairClauseForm): { clause: Sm
   return 'problem' in read ? read : { clause: read.clause ?? null }
 }
 
-export function smallRepairClauseText(clause: SmallRepairClause): string {
+export function smallRepairClauseText(clause: SmallRepairClause, inclusive = false): string {
   const year = [
     ...(clause.yearCents !== undefined ? [fmtEuro(clause.yearCents)] : []),
     ...(clause.yearPercentTenths !== undefined
-      ? [`${tenthsText(clause.yearPercentTenths)} % der ${clause.yearBasis === 'gross' ? 'Miete samt Vorauszahlungen' : 'Nettokaltmiete'}`]
+      ? [`${tenthsText(clause.yearPercentTenths)} % der ${clause.yearBasis === 'gross' ? 'Miete samt Vorauszahlungen' : inclusive ? 'Inklusivmiete' : 'Nettokaltmiete'}`]
       : []),
   ]
   return `bis ${fmtEuro(clause.perRepairCents)} je Reparatur, ${year.length > 0 ? `höchstens ${year.join(' bzw. ')} im Jahr${year.length > 1 ? ' (der kleinere Betrag)' : ''}` : 'ohne Jahresgrenze'}`
+}
+
+// Gewerbe und Option zur Umsatzsteuer für die Warnungen im Formular (Durchsicht S1, S2): die Einheit des Formulars und
+// die Steuerstaffel des gespeicherten Mietverhältnisses (das Formular ändert sie an anderer Stelle).
+export function smallRepairFormContext(
+  form: { unitId: string; start: string; end: string }, saved: Pick<Tenancy, 'vat'> | undefined, units: readonly Pick<Unit, 'id' | 'kind' | 'kindChanges' | 'parentUnitId'>[],
+): { commercial: boolean; opted: boolean } {
+  const unit = units.find((u) => u.id === form.unitId)
+  const parent = unit?.parentUnitId ? units.find((u) => u.id === unit.parentUnitId) : undefined
+  const t = { start: form.start, end: form.end === '' ? null : form.end, vat: saved?.vat }
+  return { commercial: unit !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(form.start) && smallRepairCommercial(t, unit, parent) || smallRepairOpted(t), opted: smallRepairOpted(t) }
+}
+
+export function smallRepairFormNotes(form: SmallRepairClauseForm, ctx: { commercial: boolean; opted: boolean }): string[] {
+  const body = smallRepairClauseBody(form)
+  return 'clause' in body && body.clause ? smallRepairClauseNotes(body.clause, ctx) : []
 }
 
 // ---------- Zuordnung an der Kostenposition ----------
@@ -125,10 +145,11 @@ const REASON_TEXT: Record<SmallRepairReason, string> = {
   full: 'Der Mieter trägt die Rechnung ganz.',
   yearCapPartial: 'Der Mieter trägt nur den Rest bis zur Jahresgrenze; den Rest tragen Sie.',
   yearCapReached: 'Die Jahresgrenze ist schon erreicht; der Mieter trägt nichts mehr.',
-  overPerRepair: 'Die Rechnung liegt über der Grenze je Reparatur. Dann trägt der Mieter nichts, auch nicht bis zur Grenze: Eine Beteiligung an teureren Reparaturen ist unwirksam (BGH VIII ZR 91/88).',
+  overPerRepair: 'Die Rechnung liegt über der Grenze je Reparatur. Dann trägt der Mieter nichts, auch nicht bis zur Grenze; bei Wohnraum ist eine Beteiligung an teureren Reparaturen unwirksam (BGH VIII ZR 91/88).',
   noYearCap: 'Die Klausel nennt keine Jahresgrenze und ist deshalb unwirksam (BGH VIII ZR 91/88); der Mieter trägt nichts.',
   noClause: 'Am Mietverhältnis ist keine Kleinreparaturklausel eingetragen; der Mieter trägt nichts.',
   credit: 'Eine Gutschrift trägt der Mieter nicht.',
+  commercial: 'Gewerberaum ohne Jahresgrenze: Mietfuchs rechnet nach dem Vertrag, der Mieter trägt die Rechnung.',
 }
 
 export const smallRepairReasonText = (reason: SmallRepairReason): string => REASON_TEXT[reason]
@@ -145,7 +166,7 @@ export function smallRepairPreview(
     .filter((l) => l.costItemId !== self)
     .map((l) => ({ id: l.costItemId, description: l.description, amountCents: l.amountCents, smallRepair: { tenancyId: tenancy.id, repairedOn: l.repairedOn } }))
   const mine = { id: self, description, amountCents, smallRepair: { tenancyId: tenancy.id, repairedOn: form.repairedOn } }
-  const y = smallRepairYear(tenancy, [...others, mine], yearOfRepair(form.repairedOn))
+  const y = smallRepairYear(tenancy, [...others, mine], yearOfRepair(form.repairedOn), { commercial: row?.commercial ?? false })
   const line = y.lines.find((l) => l.costItemId === self)
   return line === undefined ? null : { line, chargedCents: y.chargedCents, remainingCents: y.remainingCents, yearLimitCents: y.yearLimitCents }
 }
@@ -154,4 +175,42 @@ export function smallRepairPreviewText(p: NonNullable<ReturnType<typeof smallRep
   const share = `Anteil des Mieters: ${fmtEuro(p.line.tenantCents)}. ${smallRepairReasonText(p.line.reason)}`
   if (p.yearLimitCents === null || p.remainingCents === null) return share
   return `${share} Im Jahr ${year} angerechnet: ${fmtEuro(p.chargedCents)} von ${fmtEuro(p.yearLimitCents)}, es bleiben ${fmtEuro(p.remainingCents)}.`
+}
+
+// Anleitung am Tag der Zahlung (Durchsicht M2): Der Kontoabgleich kennt die Kleinreparatur nicht als Ziel.
+export const SMALL_REPAIR_PAID_HINT = 'Erst dann zählt die Erstattung als Einnahme in der Steuer. Die Überweisung im Kontoabgleich nicht als Miete zuordnen, sonst zählt sie doppelt.'
+
+// Verdacht auf Doppelzählung an einer gespeicherten Position, aus der Übersicht des Jahres (`doubleCount` des Servers).
+export function smallRepairDoubleNote(row: Pick<SmallRepairOverviewRow, 'doubleCount'> | undefined, itemId: string | null): string | null {
+  if (row === undefined || itemId === null) return null
+  const hit = row.doubleCount.find((d) => d.costItemId === itemId)
+  return hit === undefined ? null : smallRepairDoubleText(hit)
+}
+
+// ---------- Übersicht je Mietverhältnis und Jahr (Durchsicht S6) ----------
+
+export type SmallRepairOverviewLine = { costItemId: string; description: string; repairedOn: string; share: string; reason: string; paid: string; notes: string[] }
+
+// Was die Karte in den Stammdaten zeigt: die Summen des Jahres als Satz und je Reparatur Anteil, Grund, Zahlung und die
+// Hinweise (gezahlt weicht ab, Verdacht auf Doppelzählung). Gerechnet hat der Server.
+export function smallRepairOverview(row: SmallRepairOverviewRow): { summary: string; lines: SmallRepairOverviewLine[] } {
+  const sums = `Angerechnet ${fmtEuro(row.chargedCents)}, bezahlt ${fmtEuro(row.paidCents)}, offen ${fmtEuro(row.openCents)}.`
+  const limit = row.yearLimitCents !== null && row.remainingCents !== null
+    ? ` Bis zur Jahresgrenze von ${fmtEuro(row.yearLimitCents)} bleiben ${fmtEuro(row.remainingCents)}.`
+    : ''
+  return {
+    summary: sums + limit,
+    lines: row.lines.map((l) => ({
+      costItemId: l.costItemId,
+      description: l.description,
+      repairedOn: l.repairedOn,
+      share: `${fmtEuro(l.tenantCents)} von ${fmtEuro(l.amountCents)}`,
+      reason: smallRepairReasonText(l.reason),
+      paid: l.paidOn !== null && l.paidCents !== null ? `${fmtEuro(l.paidCents)} am ${fmtDate(l.paidOn)}` : 'offen',
+      notes: [
+        ...(l.paidDiffers && l.paidCents !== null && l.paidOn !== null ? [smallRepairPaidNote(centsText(l.paidCents), l.paidOn, l.tenantCents) ?? ''] : []),
+        ...(smallRepairDoubleNote(row, l.costItemId) !== null ? [smallRepairDoubleNote(row, l.costItemId) ?? ''] : []),
+      ].filter((n) => n !== ''),
+    })),
+  }
 }

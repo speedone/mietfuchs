@@ -19,31 +19,25 @@ Rangfolge der Quellen: Gesetz, BGH, Instanzgerichte, Kommentarpraxis.
 
 ### 1.2 BGH
 
-- **BGH, Urteil vom 07.06.1989, VIII ZR 91/88 (BGHZ 108, 1)**: Eine Kostenbeteiligung an Kleinreparaturen ist nur
+- **BGH, Urteil vom 07.06.1989, VIII ZR 91/88 (BGHZ 108, 1)**, gelesen bei
+  https://haufe.de/id/entscheidung/bgh-urteil-vom-07061989-viii-zr-9188-HI537558.html: Eine Kostenbeteiligung an Kleinreparaturen ist nur
   wirksam, wenn sie sich auf Gegenstände bezieht, die dem häufigen Zugriff des Mieters ausgesetzt sind, einen Höchstbetrag
   je Reparatur nennt und einen Höchstbetrag für mehrere Reparaturen im Jahr. An teureren Reparaturen darf der Mieter auch
-  nicht bis zur Grenze beteiligt werden (Leitsatz b). 100 DM je Reparatur hielt der BGH damals für zulässig.
-- **BGH, Urteil vom 06.05.1992, VIII ZR 129/91 (BGHZ 118, 194)**: Eine Vornahmeklausel (der Mieter muss die Reparatur
+  nicht bis zur Grenze beteiligt werden (Leitsatz b). 100 DM je Reparatur beanstandete der BGH nicht; Jahresgrenzen von „300 DM bis zu 8 % der Jahresmiete“ referiert er ohne
+  Beanstandung. Eine geltungserhaltende Reduktion lehnt er ab.
+- **BGH, Urteil vom 06.05.1992, VIII ZR 129/91 (BGHZ 118, 194)**, Auszüge gelesen bei https://dejure.org/1992,647: Eine Vornahmeklausel (der Mieter muss die Reparatur
   selbst beauftragen) ist unwirksam; die Voraussetzungen aus VIII ZR 91/88 gelten fort.
-- BGH, Urteil vom 15.05.1991, VIII ZR 38/90 (Thermenwartung ohne Obergrenze unwirksam); dazu VIII ZR 119/12. Ein häufig
-  genanntes Aktenzeichen „VIII ZR 38/89“ gibt es nicht.
 
 ### 1.3 Höhe der Grenzen (strittig)
 
-Einen Eurobetrag nennt der BGH nicht. Amtsgerichte:
+Einen Eurobetrag nennt der BGH nicht. Genannt werden nur Entscheidungen, deren Wortlaut oder eine Wiedergabe mit
+Begründung gelesen ist (Durchsicht M3; vorher standen hier Aktenzeichen aus Sekundärlisten, die entfallen sind):
 
-| Gericht | Grenze je Reparatur | Jahresgrenze | Ergebnis |
-| --- | --- | --- | --- |
-| AG Braunschweig 116 C 196/05 | 100 € | 8 % | gehalten |
-| AG Würzburg 13 C 670/10 | 110 € | 8 % | gehalten |
-| AG Neukölln 10 C 332/12 | 120 € | 6 % | gehalten |
-| AG Schöneberg 106 C 46/17 | 120 € | | gehalten |
-| AG Stuttgart-Bad Cannstatt 2 C 1438/13 | 100 € | 8 % | 8 % unwirksam, höchstens 6 % |
-| AG Berlin-Mitte 15 C 256/19 | 100 bis 150 € | 8 % | gehalten |
-| AG Bingen 25 C 19/13 | 120 € | | unwirksam, zulässig 75 bis 100 € |
-| AG Lichtenberg 3 C 273/06 | 200 DM | 10 % | unwirksam |
-
-AG Lichtenberg 10 C 389/05: keine Beteiligung an teureren Reparaturen. AG Zossen 4 C 50/15 zu den Gegenständen.
+| Gericht | Grenze je Reparatur | Jahresgrenze | Ergebnis | gelesen |
+| --- | --- | --- | --- | --- |
+| AG Neukölln, Urteil vom 05.06.2013, 10 C 332/12 | 120 € | 6 % | gehalten | https://www.ra-kotz.de/kleinreparaturklausel-fuer-erfolglose-wartung-durchlauferhitzers.htm |
+| AG Würzburg, Urteil vom 17.05.2010, 13 C 670/10 (WuM 2010, 561) | 110 € | 8 % | gehalten | zitiert in der Entscheidung des AG Neukölln (dieselbe Seite) |
+| AG Bingen, Urteil vom 04.04.2013, 25 C 19/13 | 120 € | | unwirksam, zulässig 75 bis 100 € | https://www.ra-kotz.de/kleinreparaturklausel-obergrenze-fuer-mieter-tragende-einzelreparaturen.htm |
 
 **Strittig und nicht geklärt**: die Höhe der Grenzen, die Bezugsgröße der Jahresgrenze (Nettokalt- oder Bruttomiete),
 und ob „Jahr“ das Kalender- oder das Mietjahr meint.
@@ -67,7 +61,9 @@ ist für Vermieter ohne Vorkenntnisse eindeutig).
 
 ### 2.3 Reihenfolge
 
-Innerhalb eines Jahres zählt zuerst, was zuerst repariert wurde; am selben Tag die Kennung.
+Innerhalb eines Jahres zählt zuerst, was zuerst repariert wurde; am selben Tag die kleinere Rechnung, dann die
+Kennung. So rechnet die Vorschau im Formular vor dem Speichern (die neue Position hat noch keine Kennung) wie der Server
+danach (Durchsicht, KANN).
 
 ### 2.4 Über der Grenze je Reparatur
 
@@ -88,18 +84,76 @@ Vertrag steht, und sagt es.
 
 Eine Position mit Betrag unter 0 trägt der Mieter nie.
 
+### 2.8 Gezahlter Betrag (Durchsicht M1)
+
+An der Zuordnung stehen Tag (`paidOn`) und Betrag (`paidCents`) der Zahlung, immer zusammen (CHECK
+`cost_item_small_repair_paid_valid`, 1 Cent bis 10.000 €), nie vor dem Tag der Reparatur. Das Formular belegt den Betrag
+mit dem gerechneten Anteil vor, er bleibt änderbar (Teilzahlung). Die Steuer nimmt nur den gespeicherten Betrag zum Tag
+der Zahlung, nie den gerechneten Anteil: Der verschiebt sich, wenn später eine früher erledigte Reparatur desselben
+Jahres dazukommt, das Zugeflossene nicht (§ 11 Abs. 1 EStG). Weicht er vom Anteil ab, sagen es Position und Übersicht.
+Ohne Tag der Zahlung keine Einnahme. Migration 0145 war unveröffentlicht und wurde dafür neu erzeugt.
+
+### 2.9 Kontoabgleich (Durchsicht M2)
+
+Der Kontoabgleich kennt als Ziel eines Eingangs nur eine Zahlung im Mietkonto oder eine Kautionsbuchung
+(`bank_transaction_links`, CHECK `bank_transaction_links_target_valid`; `BANK_ANSWER_AS` = Miete, Kaution). Ein drittes
+Ziel hieße: neue Spalte samt CHECK, Planung, Rückfragen, Rücksprung, Backup und Leser des Kontoabgleichs für einen
+seltenen Eingang. Gewählt ist der kleinste Weg: Hinweis am Feld „Bezahlt am“ und im Lexikon (die Überweisung nicht als
+Miete zuordnen), dazu ein Verdacht auf Doppelzählung (`smallRepairDoubleCount`): eine Mietzahlung desselben
+Mietverhältnisses in genau der Höhe des gezahlten Betrags bis 14 Tage um den Tag der Zahlung, die nächste je Zuordnung.
+Er steht an der Position und in der Übersicht und nennt den Ausweg (Mietzahlung im Mietkonto löschen). Das eigene Ziel
+im Kontoabgleich gehört zum Folgeschritt in Abschnitt 5.
+
+### 2.10 Gewerbe (Durchsicht S1)
+
+Die Rechtsprechung oben betrifft Wohnraum in vorformulierten Verträgen. Gewerblich ist ein Mietverhältnis für die
+Kleinreparatur, wenn es zur Umsatzsteuer optiert hat oder seine Einheit im Mietverhältnis Tage als Gewerbe, Stellplatz
+oder Lager hat (`smallRepairCommercial`, über `daysOfKind`). Dann rechnet Mietfuchs nach dem Vertrag: keine Warnung zu
+den Grenzen, kein „unwirksam“, ohne Jahresgrenze der volle Betrag bis zur Grenze je Reparatur (Grund `commercial`), nur
+ein Hinweis, dass die Urteile Wohnraum betreffen. Die Texte für Wohnraum tragen den Zusatz, dass sie für vorformulierte
+Verträge gelten und eine Individualvereinbarung anders zu beurteilen sein kann (§ 305 Abs. 1 Satz 3 BGB).
+
+### 2.11 Umsatzsteuer (Durchsicht S2)
+
+Mit Vorsteuer an der Position (`inputVatCents` > 0) gelten Grenzen und Anteil für den Nettobetrag
+(`smallRepairBase`): Die Vorsteuer bekommt der Vermieter vom Finanzamt zurück, belastet ist er nur netto; auf den
+Bruttobetrag gerechnet trüge der Mieter einen Aufwand, den der Vermieter nicht hat. Bei einem optierten Mietverhältnis
+sagt ein Hinweis, dass die Erstattung zum steuerpflichtigen Entgelt gehört (§ 10 Abs. 1 Satz 2 UStG); eine Rechnung
+darüber stellt Mietfuchs nicht aus.
+
+### 2.12 Inklusivmiete (Durchsicht S3)
+
+Bei einer Inklusivmiete heißt die Wahl `cold` „Inklusivmiete“ statt „Nettokaltmiete“, mit dem Satz, dass die Grundlage
+dann höher ist (Betriebskosten sind darin enthalten).
+
+### 2.13 Übersicht und Löschen (Durchsicht S5, S6)
+
+In den Stammdaten steht beim Mietverhältnis mit Klausel eine Übersicht je Kalenderjahr (`GET /api/small-repairs`):
+angerechnet, bezahlt, offen, Rest bis zur Jahresgrenze, je Reparatur der Grund. Ohne Klausel nichts. Die Löschfrage
+eines Mietverhältnisses nennt seine Zuordnungen (`GET /api/tenancies/:id/dependents`, `smallRepairs`,
+`smallRepairsPaid`) und, wenn welche bezahlt sind, dass die Steuerübersicht sie danach nicht mehr als Einnahme zählt.
+
+### 2.14 Verbilligte Vermietung
+
+Mietfuchs nimmt die Erstattung nicht in den Vergleich mit der ortsüblichen Miete, den die Steuerübersicht für
+Angehörige anstellt. Das ist eine Auslegung: § 21 Abs. 2 EStG vergleicht das Entgelt für die Überlassung der Wohnung;
+die Erstattung ersetzt einen Aufwand des Vermieters und ist keine Gegenleistung für die Überlassung. Sie zählt als eigene Einnahme in Zeile 32 und wird nicht
+auf Angehörige und Fremde aufgeteilt.
+
 ## 3. Warnungen
 
-Registerparameter (Rang `interpretation`, shared/law/practice.ts): `practice.small-repair-per-repair` (100 €) und
-`practice.small-repair-year-percent` (6 %), die höchsten Werte, die kein gelesenes Urteil verworfen hat. Darüber warnt
-Mietfuchs mit Fundstellen (`smallRepairClauseNotes`), rechnet aber nach dem Vertrag. Ohne Jahresgrenze Hinweis
-„unwirksam“. Ob ein Gegenstand dem häufigen Zugriff unterliegt, prüft Mietfuchs nicht; das Lexikon sagt es.
+Registerparameter (Rang `interpretation`, shared/law/practice.ts): `practice.small-repair-per-repair` (100 €, darüber
+strittig: Neukölln hielt 120 €, Bingen nicht) und `practice.small-repair-year-percent` (8 %, Durchsicht M3: eine
+gesicherte Obergrenze gibt es nicht, Gerichte haben bis 8 % gehalten, und der BGH referiert Grenzen bis 8 % ohne
+Beanstandung). Darüber warnt Mietfuchs mit Fundstellen (`smallRepairClauseNotes`), rechnet aber nach dem Vertrag. Ohne
+Jahresgrenze Hinweis „unwirksam“. Bei Gewerbe keine dieser Warnungen (2.10). Ob ein Gegenstand dem häufigen Zugriff
+unterliegt, prüft Mietfuchs nicht; das Lexikon sagt es.
 
 ## 4. Steuer
 
 Die Reparatur bleibt in voller Höhe Werbungskosten. Die Erstattung des Mieters ist Einnahme bei Vermietung und
 Verpachtung im Jahr des Zuflusses (§ 8 Abs. 1 Satz 2, § 11 Abs. 1 EStG; EStH 2024 H 21.2 zu Umlagen entsprechend).
-Mietfuchs zählt sie nur mit Tag der Zahlung (`paidOn`), in `received.smallRepairCents`, enthalten in der Summe (Zeile 32).
+Mietfuchs zählt nur den gezahlten Betrag mit Tag der Zahlung (`paidOn`, `paidCents`), in `received.smallRepairCents`, enthalten in der Summe (Zeile 32).
 Die Zeile des Vordrucks nennt Mietfuchs nicht: „sonstige Einnahmen“ (Zeile 30) liegt nahe, ist aber nicht amtlich belegt.
 
 ## 5. Abgeschnitten
@@ -108,3 +162,6 @@ Die Forderung im Mietkonto bzw. in den offenen Posten (eigene Art der Forderung,
 Zahlungserinnerung, Steuer aus dem Mietkonto statt aus `paidOn`) ist ein eigener Schritt: Er berührt die Tilgung, die
 Steuer über das Mietkonto und mehrere Leser eingefrorener Stände. Bis dahin hält `paidOn` an der Position fest, wann der
 Mieter gezahlt hat; die Übersicht `GET /api/small-repairs` nennt bezahlt und offen.
+
+Für diesen Schritt ist ein Folgeissue vorgesehen (Forderung im Mietkonto samt eigenem Ziel im Kontoabgleich, 2.9); es
+ist noch nicht angelegt.

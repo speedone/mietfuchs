@@ -55,8 +55,8 @@ import { ActionMenu } from '../components/ActionMenu'
 import { rentIncreaseOpen, tenancyActions } from '../tenancyActions'
 import { emptyUnitsText } from '../propertyView'
 import Term from '../components/Term'
-import { EMPTY_SMALL_REPAIR_CLAUSE, SMALL_REPAIR_BASIS_OPTIONS, smallRepairClauseBody, smallRepairClauseFormOf, type SmallRepairClauseForm } from '../smallRepairForm'
-import { smallRepairClauseNotes } from '../../../shared/smallRepair.ts'
+import { EMPTY_SMALL_REPAIR_CLAUSE, SMALL_REPAIR_INCLUSIVE_HINT, smallRepairBasisOptions, smallRepairClauseBody, smallRepairClauseFormOf, smallRepairFormContext, smallRepairFormNotes, type SmallRepairClauseForm } from '../smallRepairForm'
+import SmallRepairYearView from '../components/SmallRepairYearView'
 import { useToast, useConfirm } from '../components/feedback'
 import MonthField from '../components/MonthField'
 import Table from '../components/Table'
@@ -775,7 +775,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
     const mine = Array.isArray(payments) ? payments.filter((p) => p.tenancyId === t.id) : null
     const increases = await api<unknown[]>(withProperty(`/api/tenancies/${t.id}/rent-increases`, propertyId)).catch(() => null)
     // Dokumente (#802, Entwurf 5.1a): Voreinstellung behalten; „mitlöschen“ fragt eigens.
-    const counts = await api<{ documents: number; documentsKeptAnyway: number }>(withProperty(`/api/tenancies/${t.id}/dependents`, propertyId)).catch(() => null)
+    const counts = await api<{ documents: number; documentsKeptAnyway: number; smallRepairs?: number; smallRepairsPaid?: number }>(withProperty(`/api/tenancies/${t.id}/dependents`, propertyId)).catch(() => null)
     const docChoice = counts ? documentsOnDelete('tenancy', counts, tenancyUnitWord(units, t.unitId, t.start, localToday())) : null
     let withDocuments = false
     const ok = await confirm({
@@ -788,6 +788,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
         depositEntries: depositEntries.filter((e) => e.tenancyId === t.id).length,
         closed: await closedLabelsOf(new Set([t.id])),
         documents: docChoice?.keep,
+        ...(counts?.smallRepairs ? { smallRepairs: { count: counts.smallRepairs, paid: counts.smallRepairsPaid ?? 0 } } : {}),
       }),
       confirmLabel: docChoice ? 'Löschen, Dokumente behalten' : 'Löschen',
       danger: true,
@@ -1597,18 +1598,19 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
                       <input inputMode="decimal" value={tenForm.smallRepair.yearPercent} placeholder="z. B. 6" onChange={(e) => setTenForm({ ...tenForm, smallRepair: { ...tenForm.smallRepair, yearPercent: e.target.value } })} />
                     </Field>
                     {tenForm.smallRepair.yearPercent.trim() !== '' && (
-                      <Field label="Jahresmiete">
-                        <select value={tenForm.smallRepair.yearBasis} onChange={(e) => setTenForm({ ...tenForm, smallRepair: { ...tenForm.smallRepair, yearBasis: SMALL_REPAIR_BASIS_OPTIONS.find((o) => o.value === e.target.value)?.value ?? 'cold' } })}>
-                          {SMALL_REPAIR_BASIS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      <Field label="Jahresmiete" hint={tenForm.costModel === 'inclusive' && tenForm.smallRepair.yearBasis === 'cold' ? SMALL_REPAIR_INCLUSIVE_HINT : undefined}>
+                        <select value={tenForm.smallRepair.yearBasis} onChange={(e) => setTenForm({ ...tenForm, smallRepair: { ...tenForm.smallRepair, yearBasis: smallRepairBasisOptions(tenForm.costModel === 'inclusive').find((o) => o.value === e.target.value)?.value ?? 'cold' } })}>
+                          {smallRepairBasisOptions(tenForm.costModel === 'inclusive').map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                         </select>
                       </Field>
                     )}
-                    {(() => {
-                      const body = smallRepairClauseBody(tenForm.smallRepair)
-                      const notes = 'clause' in body && body.clause ? smallRepairClauseNotes(body.clause) : []
-                      return notes.map((n) => <TextNotice key={n} level="warning" className="basis-full" text={n} />)
-                    })()}
+                    {smallRepairFormNotes(tenForm.smallRepair, smallRepairFormContext(tenForm, tenancies.find((t) => t.id === tenForm.id), units))
+                      .map((n) => <TextNotice key={n} level="warning" className="basis-full" text={n} />)}
                   </>
+                )}
+                {/* Durchsicht S6: was im Jahr angerechnet, bezahlt und offen ist; nur am gespeicherten Mietverhältnis mit Klausel. */}
+                {tenForm.id !== undefined && tenancies.find((t) => t.id === tenForm.id)?.smallRepair !== undefined && (
+                  <SmallRepairYearView tenancyId={tenForm.id} propertyId={propertyId ?? undefined} />
                 )}
               </div>
             </details>

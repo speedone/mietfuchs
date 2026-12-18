@@ -1126,7 +1126,7 @@ export type SourceRule = 'days'
 // Grenze je Reparatur und Jahresgrenze, so wie sie im Vertrag stehen. Die Jahresgrenze als Betrag (`yearCents`), als
 // Anteil der Jahresmiete (`yearPercentTenths` in Zehntelprozent, 80 = 8 %, mit `yearBasis`: `cold` Nettokaltmiete,
 // `gross` Miete samt Vorauszahlungen) oder beides (dann gilt der kleinere Wert). Ohne beides ist die Klausel unwirksam
-// (BGH VIII ZR 129/91), gespeichert wird sie trotzdem.
+// (BGH, Urteil vom 07.06.1989, VIII ZR 91/88), gespeichert wird sie trotzdem.
 export type SmallRepairYearBasis = 'cold' | 'gross'
 export type SmallRepairClause = {
   perRepairCents: number
@@ -2621,11 +2621,11 @@ export type TaxReceived = {
   // Die Umsatzsteuer im Soll des Jahres (#884), getrennt nach Miete ohne Umlagen und Umlagen, die Angehörigen eigens
   // (wie `relatives`); sie steckt im Soll von `income`. Nur mit Steuerstaffel.
   vatSoll?: TaxVatSoll
-  // Zeile 32: die Summe der Zeilen, `paidCents` − `turnOfYear.forwardCents` + `turnOfYear.fromPreviousCents` (Durchsicht
-  // von #312 PR 3, S1: eine Quelle für die maßgebliche Summe).
-  // Erstattungen der Mieter für Kleinreparaturen (#982), zugeflossen im Jahr (Tag der Zahlung an der Zuordnung): sonstige
-  // Einnahme nach § 8 Abs. 1 Satz 2 EStG, in `totalCents` enthalten. Nur ≠ 0.
+  // Erstattungen der Mieter für Kleinreparaturen (#982), zugeflossen im Jahr (Tag und Betrag der Zahlung an der
+  // Zuordnung): sonstige Einnahme nach § 8 Abs. 1 Satz 2 EStG, in `totalCents` enthalten. Nur ≠ 0.
   smallRepairCents?: number
+  // Zeile 32: die Summe der Zeilen, `paidCents` − `turnOfYear.forwardCents` + `turnOfYear.fromPreviousCents` +
+  // `smallRepairCents` (Durchsicht von #312 PR 3, S1: eine Quelle für die maßgebliche Summe; Kleinreparaturen #982).
   totalCents: number
   // Mietzahlungen an ein Mietverhältnis, das der Schnappschuss nicht führt (in `rentCents` und `unallocatedCents`
   // enthalten, aber in keiner Zeile von `byTenancy`); nach `snapshotFor` immer 0.

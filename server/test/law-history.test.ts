@@ -168,7 +168,7 @@ const SHIPPED: readonly string[] = [
   'practice.objection-end-of-month|||true',
   // Kleinreparaturklausel (#982)
   'practice.small-repair-per-repair|||10000',
-  'practice.small-repair-year-percent|||60',
+  'practice.small-repair-year-percent|||80',
   // Mieterhöhung (#191)
   'bgb.rent-increase-wait-months|||15',
   'bgb.rent-increase-lock-months|||12',

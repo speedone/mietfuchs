@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Tenancy } from './types'
 import {
-  smallRepairPaidNote, withPaidDefault,
+  smallRepairBasisOptions, SMALL_REPAIR_INCLUSIVE_HINT, smallRepairFormContext, smallRepairFormNotes, smallRepairOverview,
+  smallRepairDoubleNote, smallRepairPaidNote, withPaidDefault, SMALL_REPAIR_PAID_HINT,
   EMPTY_SMALL_REPAIR_ASSIGN, EMPTY_SMALL_REPAIR_CLAUSE, showsSmallRepair, smallRepairAssignBody, smallRepairClauseBody, smallRepairClauseFormOf,
   smallRepairClauseText, smallRepairPreview, smallRepairPreviewText, smallRepairTenancyOptions,
 } from './smallRepairForm'
@@ -56,7 +57,7 @@ describe('Zuordnung an der Kostenposition', () => {
     const t = tenancy('a', true)
     const row = {
       tenancyId: 'a', year: 2026, yearLimitCents: 15000, yearRentCents: null, chargedCents: 9000, remainingCents: 6000, paidCents: 0, openCents: 9000,
-      tenantName: 'Mieter a', unitName: 'EG', clause: t.smallRepair ?? null, notes: [],
+      tenantName: 'Mieter a', unitName: 'EG', clause: t.smallRepair ?? null, notes: [], doubleCount: [], commercial: false,
       lines: [{ costItemId: 'x', description: 'Hahn', repairedOn: '2026-02-01', amountCents: 9000, tenantCents: 9000, reason: 'full' as const, paidOn: null, paidCents: null, paidDiffers: false }],
     }
     const p = smallRepairPreview({ tenancyId: 'a', repairedOn: '2026-05-01', paidOn: '', paid: '' }, null, 8000, 'Spülkasten', t, row)
@@ -87,5 +88,69 @@ describe('Gezahlter Betrag (Durchsicht M1)', () => {
     expect(smallRepairPaidNote('60,00', '2026-03-20', 6000)).toBeNull()
     expect(smallRepairPaidNote('30,00', '', 6000)).toBeNull()
     expect(smallRepairPaidNote('30,00', '2026-03-20', null)).toBeNull()
+  })
+})
+
+describe('Doppelzählung (Durchsicht M2)', () => {
+  it('nennt den Verdacht nur an der betroffenen Position; der Hinweis am Feld nennt den Kontoabgleich', () => {
+    const row = { doubleCount: [{ costItemId: 'x', paymentId: 'p', date: '2026-03-25', amountCents: 5000 }] }
+    expect(smallRepairDoubleNote(row, 'x')).toMatch(/25\.03\.2026.*doppelt/)
+    expect(smallRepairDoubleNote(row, 'y')).toBeNull()
+    expect(smallRepairDoubleNote(undefined, 'x')).toBeNull()
+    expect(smallRepairDoubleNote(row, null)).toBeNull()
+    expect(SMALL_REPAIR_PAID_HINT).toMatch(/Kontoabgleich nicht als Miete/)
+  })
+})
+
+describe('Inklusivmiete (Durchsicht S3)', () => {
+  it('nennt die Bezugsgröße „Inklusivmiete“ und sagt, dass sie höher ist', () => {
+    expect(smallRepairBasisOptions(false).map((o) => o.label)).toEqual(['Nettokaltmiete', 'Miete samt Vorauszahlungen'])
+    expect(smallRepairBasisOptions(true).map((o) => o.label)).toEqual(['Inklusivmiete', 'Miete samt Vorauszahlungen'])
+    expect(SMALL_REPAIR_INCLUSIVE_HINT).toMatch(/höher/)
+    expect(plain(smallRepairClauseText({ perRepairCents: 10000, yearPercentTenths: 60, yearBasis: 'cold' }, true))).toContain('6 % der Inklusivmiete')
+  })
+})
+
+describe('Gewerbe und Umsatzsteuer im Formular (Durchsicht S1, S2)', () => {
+  const units = [{ id: 'u1', name: 'Laden', kind: 'gewerbe' as const }, { id: 'u2', name: 'EG', kind: 'wohnung' as const }]
+  it('Gewerbeeinheit: nur der Hinweis zu Wohnraum, keine Warnung „unwirksam“', () => {
+    const ctx = smallRepairFormContext({ unitId: 'u1', start: '2025-01-01', end: '' }, undefined, units)
+    expect(ctx).toEqual({ commercial: true, opted: false })
+    const notes = smallRepairFormNotes({ ...EMPTY_SMALL_REPAIR_CLAUSE, enabled: true, perRepair: '150' }, ctx)
+    expect(notes).toHaveLength(1)
+    expect(notes[0]).toMatch(/Wohnraum/)
+    expect(smallRepairFormContext({ unitId: 'u2', start: '2025-01-01', end: '' }, undefined, units)).toEqual({ commercial: false, opted: false })
+  })
+  it('Option zur Umsatzsteuer am gespeicherten Mietverhältnis: Hinweis auf das steuerpflichtige Entgelt', () => {
+    const saved = { ...tenancy('a', true), vat: [{ from: '2025-01', treatment: 'opted' as const, onTop: 'yes' as const, optedAreaM2: null, endReason: null, consentOn: null }] }
+    const ctx = smallRepairFormContext({ unitId: 'u2', start: '2025-01-01', end: '' }, saved, units)
+    expect(ctx).toEqual({ commercial: true, opted: true })
+    expect(smallRepairFormNotes({ ...EMPTY_SMALL_REPAIR_CLAUSE, enabled: true, perRepair: '100', yearAmount: '300' }, ctx).join(' ')).toMatch(/steuerpflichtigen Entgelts/)
+  })
+})
+
+describe('Übersicht je Jahr (Durchsicht S6)', () => {
+  const row = {
+    tenancyId: 'a', year: 2026, yearLimitCents: 15000, yearRentCents: null, chargedCents: 15000, remainingCents: 0, paidCents: 5000, openCents: 10000,
+    tenantName: 'Mieter a', unitName: 'EG', clause: { perRepairCents: 10000, yearCents: 15000 }, notes: [], commercial: false,
+    doubleCount: [{ costItemId: 'y', paymentId: 'p', date: '2026-05-10', amountCents: 5000 }],
+    lines: [
+      { costItemId: 'x', description: 'Hahn', repairedOn: '2026-02-01', amountCents: 9000, tenantCents: 9000, reason: 'full' as const, paidOn: null, paidCents: null, paidDiffers: false },
+      { costItemId: 'y', description: 'Griff', repairedOn: '2026-05-01', amountCents: 8000, tenantCents: 6000, reason: 'yearCapPartial' as const, paidOn: '2026-05-10', paidCents: 5000, paidDiffers: true },
+    ],
+  }
+  it('Summen und je Reparatur Anteil, Grund, Zahlung und Hinweise', () => {
+    const v = smallRepairOverview(row)
+    expect(plain(v.summary)).toBe('Angerechnet 150,00 €, bezahlt 50,00 €, offen 100,00 €. Bis zur Jahresgrenze von 150,00 € bleiben 0,00 €.')
+    expect(v.lines).toHaveLength(2)
+    expect(plain(v.lines[1]?.share ?? '')).toBe('60,00 € von 80,00 €')
+    expect(v.lines[1]?.reason).toMatch(/Rest bis zur Jahresgrenze/)
+    expect(plain(v.lines[1]?.paid ?? '')).toBe('50,00 € am 10.05.2026')
+    expect(plain(v.lines[1]?.notes.join(' ') ?? '')).toMatch(/Gezahlt 50,00 €, der Anteil des Mieters ist 60,00 €/)
+    expect(v.lines[1]?.notes.join(' ')).toMatch(/doppelt/)
+    expect(v.lines[0]?.paid).toBe('offen')
+  })
+  it('ohne Jahresgrenze ohne Satz zur Grenze', () => {
+    expect(plain(smallRepairOverview({ ...row, yearLimitCents: null, remainingCents: null }).summary)).toBe('Angerechnet 150,00 €, bezahlt 50,00 €, offen 100,00 €.')
   })
 })

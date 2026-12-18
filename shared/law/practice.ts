@@ -253,13 +253,15 @@ export const practicePrivateSaleMarginMonths: LawParam<number, 'periodStart'> = 
 }
 
 // **Kleinreparaturklausel: Warnschwellen (#982, Entwurf docs/superpowers/specs/2026-12-18-kleinreparatur-design.md).**
-// Einen Höchstbetrag in Euro nennt der BGH nicht (BGH VIII ZR 91/88: 100 DM je Reparatur „unter den gegenwärtigen
-// wirtschaftlichen Verhältnissen“ zulässig; Jahresgrenze im Schrifttum „300 DM bis zu 8 % der Jahresmiete“). Die
-// Amtsgerichte sind uneinheitlich: 100 € gehalten (AG Braunschweig 116 C 196/05, AG Stuttgart-Bad Cannstatt 2 C 1438/13),
-// 120 € gehalten (AG Neukölln 10 C 332/12, AG Schöneberg 106 C 46/17) und verworfen (AG Bingen 25 C 19/13); 8 % der
-// Jahresmiete gehalten (AG Würzburg 13 C 670/10) und verworfen (AG Stuttgart-Bad Cannstatt), 6 % gehalten (AG Neukölln).
-// Mietfuchs rechnet nach dem Vertrag und warnt darüber; die Schwellen sind die Werte, die bisher kein gelesenes Urteil
-// verworfen hat.
+// Nur selbst gelesene Fundstellen (Durchsicht M3, gelesen am 18.12.2026):
+//   - BGH VIII ZR 91/88 (Haufe, Volltext): 100 DM je Reparatur „unter den gegenwärtigen wirtschaftlichen Verhältnissen“
+//     nicht beanstandet; für die Jahresgrenze referiert er aus dem Schrifttum „300 DM bis zu 8 % der Jahresmiete“, ohne zu
+//     beanstanden, und lässt die Form der Grenze offen.
+//   - AG Neukölln 10 C 332/12 (ra-kotz.de): 120 € je Reparatur und 6 % der Jahresnettomiete wirksam; zitiert AG Würzburg
+//     13 C 670/10 (WuM 2010, 561) mit 110 € und 8 % der Jahresgrundmiete als wirksam.
+//   - AG Bingen 25 C 19/13 (ra-kotz.de): 120 € je Reparatur unwirksam, zulässig 75 bis 100 €.
+// Eine gesicherte Obergrenze gibt es nicht. Mietfuchs rechnet nach dem Vertrag und warnt über 100 € je Reparatur (120 €
+// ist strittig) und über 8 % der Jahresmiete (bis 8 % gehalten).
 export const practiceSmallRepairPerRepair: LawParam<number, 'eventDate'> = {
   id: 'practice.small-repair-per-repair',
   title: 'Kleinreparatur: Grenze je Reparatur, ab der Mietfuchs warnt',
@@ -269,7 +271,7 @@ export const practiceSmallRepairPerRepair: LawParam<number, 'eventDate'> = {
     value: 10000,
     source: {
       rank: 'interpretation',
-      cite: 'BGH VIII ZR 91/88 (100 DM); AG Braunschweig 116 C 196/05 (100 €); AG Bingen 25 C 19/13 (120 € unwirksam, zulässig 75 bis 100 €)',
+      cite: 'AG Bingen, Urteil vom 04.04.2013, 25 C 19/13 (120 € je Reparatur unwirksam, zulässig 75 bis 100 €)',
       url: 'https://www.ra-kotz.de/kleinreparaturklausel-obergrenze-fuer-mieter-tragende-einzelreparaturen.htm',
       retrieved: '2026-12-18',
       checked: 'adopted',
@@ -286,10 +288,10 @@ export const practiceSmallRepairYearPercent: LawParam<number, 'eventDate'> = {
   timing: 'eventDate',
   versions: [{
     // in Zehntelprozent
-    value: 60,
+    value: 80,
     source: {
       rank: 'interpretation',
-      cite: 'AG Neukölln 10 C 332/12 (6 % gehalten); AG Stuttgart-Bad Cannstatt 2 C 1438/13 (8 % unwirksam, höchstens 6 %)',
+      cite: 'AG Neukölln, Urteil vom 05.06.2013, 10 C 332/12 (6 % gehalten), mit AG Würzburg, Urteil vom 17.05.2010, 13 C 670/10 (8 % gehalten)',
       url: 'https://www.ra-kotz.de/kleinreparaturklausel-fuer-erfolglose-wartung-durchlauferhitzers.htm',
       retrieved: '2026-12-18',
       checked: 'adopted',

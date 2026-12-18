@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { CostItem, SmallRepairClause, Tenancy } from '../../shared/types.ts'
-import { readSmallRepairAssignment, smallRepairClauseNotes, smallRepairIncome, smallRepairShareOf, smallRepairYear, smallRepairYearLimit, smallRepairYearRent } from '../../shared/smallRepair.ts'
+import { readSmallRepairAssignment, smallRepairCommercial, smallRepairDoubleCount, smallRepairDoubleText, smallRepairClauseNotes, smallRepairIncome, smallRepairYear, smallRepairYearLimit, smallRepairYearRent } from '../../shared/smallRepair.ts'
 
 const tenancy = (smallRepair: SmallRepairClause | undefined, over: Partial<Tenancy> = {}): Tenancy => ({
   id: 't1', unitId: 'u1', tenantName: 'Becker', persons: 1, personHistory: [], start: '2024-01-01', end: null,
@@ -81,8 +81,7 @@ test('Kleinreparatur: bezahlt und offen, Anteil je Position', () => {
   assert.equal(y.paidCents, 8000)
   assert.equal(y.openCents, 6000)
   assert.equal(y.lines.length, 2, 'nur zugeordnete Positionen')
-  assert.equal(smallRepairShareOf(items[1] as CostItem, [t], items)?.tenantCents, 6000)
-  assert.equal(smallRepairShareOf(items[2] as CostItem, [t], items), null)
+  assert.equal(y.lines.find((l) => l.costItemId === 'b')?.tenantCents, 6000)
 })
 
 test('Kleinreparatur: Warnungen nennen Fundstellen; ohne Jahresgrenze unwirksam, hohe Grenzen strittig', () => {
@@ -90,10 +89,18 @@ test('Kleinreparatur: Warnungen nennen Fundstellen; ohne Jahresgrenze unwirksam,
   assert.deepEqual(smallRepairClauseNotes({ perRepairCents: 7500, yearPercentTenths: 60, yearBasis: 'cold' }), [])
   const [ohne] = smallRepairClauseNotes({ perRepairCents: 10000 })
   assert.match(ohne ?? '', /unwirksam \(BGH VIII ZR 91\/88/)
-  const hoch = smallRepairClauseNotes({ perRepairCents: 15000, yearPercentTenths: 80, yearBasis: 'cold' })
+  // Durchsicht M3: 8 % der Jahresmiete ist gehalten worden, gewarnt wird erst darüber; nur gelesene Fundstellen.
+  assert.deepEqual(smallRepairClauseNotes({ perRepairCents: 10000, yearPercentTenths: 80, yearBasis: 'cold' }), [])
+  const hoch = smallRepairClauseNotes({ perRepairCents: 15000, yearPercentTenths: 90, yearBasis: 'cold' })
   assert.equal(hoch.length, 2)
-  assert.match(hoch[0] ?? '', /150,00 €.*AG Bingen 25 C 19\/13/)
-  assert.match(hoch[1] ?? '', /8 %.*AG Stuttgart-Bad Cannstatt/)
+  assert.match(hoch[0] ?? '', /150,00 €.*AG Neukölln 10 C 332\/12.*AG Bingen 25 C 19\/13/)
+  assert.match(hoch[1] ?? '', /9 %.*Eine gesicherte Obergrenze gibt es nicht; Gerichte haben bis 8 % der Jahresmiete gehalten/)
+  assert.match(hoch[1] ?? '', /AG Würzburg 13 C 670\/10/)
+  for (const n of [...hoch, ohne ?? '']) {
+    assert.doesNotMatch(n, /Stuttgart|Schöneberg|Berlin-Mitte|Lichtenberg|Braunschweig/)
+    // Durchsicht S1: Die Rechtsprechung betrifft vorformulierte Verträge.
+    assert.match(n, /in einem vorformulierten Mietvertrag; eine einzeln ausgehandelte Vereinbarung kann anders zu beurteilen sein/)
+  }
 })
 
 test('Kleinreparatur: Einnahme nur mit Zahlungstag im Jahr und nur der Anteil des Mieters', () => {
@@ -145,4 +152,58 @@ test('Kleinreparatur (Durchsicht, KANN): am selben Tag zählt die kleinere Rechn
   const t = tenancy({ perRepairCents: 10000, yearCents: 10000 })
   const y = smallRepairYear(t, [repair('a', 9000, '2026-03-01'), repair('z', 5000, '2026-03-01')], 2026)
   assert.deepEqual(y.lines.map((l) => [l.costItemId, l.tenantCents]), [['z', 5000], ['a', 5000]])
+})
+
+test('Kleinreparatur (Durchsicht M2): Verdacht auf Doppelzählung bei einer Mietzahlung gleicher Höhe bis 14 Tage um die Zahlung', () => {
+  const t = tenancy({ perRepairCents: 10000, yearCents: 30000 })
+  const y = smallRepairYear(t, [repair('a', 8000, '2026-03-01', { paidOn: '2026-03-20', paidCents: 8000 }), repair('b', 6000, '2026-04-01')], 2026)
+  const pay = (id: string, date: string, amountCents: number, over: { tenancyId?: string; kind?: 'rent' | 'settlement' } = {}) =>
+    ({ id, tenancyId: over.tenancyId ?? 't1', date, amountCents, kind: over.kind ?? 'rent' as const })
+  const found = smallRepairDoubleCount(y, [
+    pay('p1', '2026-04-03', 8000), // 14 Tage danach: Verdacht
+    pay('p2', '2026-04-04', 8000), // 15 Tage: nein
+    pay('p3', '2026-03-20', 8001), // anderer Betrag
+    pay('p4', '2026-03-20', 8000, { tenancyId: 't2' }), // anderes Mietverhältnis
+    pay('p5', '2026-03-20', 8000, { kind: 'settlement' }), // keine Mietzahlung
+    pay('p6', '2026-03-06', 6000), // b ist nicht bezahlt
+  ])
+  assert.deepEqual(found, [{ costItemId: 'a', paymentId: 'p1', date: '2026-04-03', amountCents: 8000 }])
+  const text = smallRepairDoubleText(found[0] ?? assert.fail('kein Verdacht'))
+  assert.match(text, /03\.04\.2026/)
+  assert.match(text, /Kontoabgleich/)
+  assert.match(text, /doppelt/)
+})
+
+test('Kleinreparatur (Durchsicht S1): bei Gewerbe nach dem Vertrag, ohne „unwirksam“ und ohne 0 €, nur ein Hinweis', () => {
+  const t = tenancy({ perRepairCents: 10000 })
+  const items = [repair('a', 8000, '2026-03-01'), repair('b', 9000, '2026-04-01'), repair('c', 12000, '2026-05-01')]
+  const y = smallRepairYear(t, items, 2026, { commercial: true })
+  assert.deepEqual(y.lines.map((l) => [l.costItemId, l.tenantCents, l.reason]), [['a', 8000, 'commercial'], ['b', 9000, 'commercial'], ['c', 0, 'overPerRepair']])
+  assert.equal(y.chargedCents, 17000)
+  const notes = smallRepairClauseNotes({ perRepairCents: 15000 }, { commercial: true })
+  assert.equal(notes.length, 1)
+  assert.match(notes[0] ?? '', /Wohnraum/)
+  assert.doesNotMatch(notes[0] ?? '', /unwirksam/)
+  // Gewerbe heißt: Einheit irgendwann im Mietverhältnis Gewerbe, oder Umsatzsteuer mit Option.
+  const wohnung = { kind: 'wohnung' as const }
+  assert.equal(smallRepairCommercial(tenancy(undefined), wohnung), false)
+  assert.equal(smallRepairCommercial(tenancy(undefined), { kind: 'gewerbe' as const }), true)
+  // Wie überall in Mietfuchs (`isNonResidential`): auch Stellplatz und Lager sind kein Wohnraum.
+  assert.equal(smallRepairCommercial(tenancy(undefined), { kind: 'stellplatz' as const }), true)
+  assert.equal(smallRepairCommercial(tenancy(undefined), { kind: 'lager' as const }), true)
+  assert.equal(smallRepairCommercial(tenancy(undefined), { kind: 'wohnung' as const, kindChanges: [{ from: '2025-06-01', kind: 'gewerbe' as const }] }), true)
+  assert.equal(smallRepairCommercial(tenancy(undefined, { vat: [{ from: '2025-01', treatment: 'opted', onTop: 'yes', optedAreaM2: null, endReason: null, consentOn: null }] }), wohnung), true)
+})
+
+test('Kleinreparatur (Durchsicht S2): mit Vorsteuerabzug zählt der Nettobetrag; mit Option der Hinweis auf das steuerpflichtige Entgelt', () => {
+  const t = tenancy({ perRepairCents: 10000, yearCents: 30000 })
+  const brutto = { id: 'a', description: 'Hahn', amountCents: 11900, inputVatCents: 1900, smallRepair: { tenancyId: 't1', repairedOn: '2026-03-01' } }
+  const y = smallRepairYear(t, [brutto], 2026)
+  assert.equal(y.lines[0]?.reason, 'full', 'netto 100 € liegt nicht über der Grenze')
+  assert.equal(y.lines[0]?.tenantCents, 10000)
+  assert.equal(y.lines[0]?.amountCents, 10000, 'die Zeile nennt den Betrag, an dem gemessen wird')
+  const ohneVorsteuer = smallRepairYear(t, [{ ...brutto, inputVatCents: null }], 2026)
+  assert.equal(ohneVorsteuer.lines[0]?.reason, 'overPerRepair', 'ohne Vorsteuerabzug zählt der Bruttobetrag')
+  const opted = smallRepairClauseNotes({ perRepairCents: 10000, yearCents: 30000 }, { commercial: true, opted: true })
+  assert.ok(opted.some((n) => /Teil des steuerpflichtigen Entgelts/.test(n)))
 })

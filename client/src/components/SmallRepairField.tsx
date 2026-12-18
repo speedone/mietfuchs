@@ -5,11 +5,12 @@ import { api } from '../api'
 import { withProperty } from '../property'
 import Field from './Field'
 import Term from './Term'
+import { NoticeBox } from './Notice'
 import type { SmallRepairOverviewRow } from '../../../shared/smallRepair.ts'
 import { yearOfRepair } from '../../../shared/smallRepair.ts'
 import { parseEuro } from '../api'
 import {
-  SMALL_REPAIR_LABEL, showsSmallRepair, smallRepairPaidNote, smallRepairPreview, smallRepairPreviewText, smallRepairTenancyOptions, withPaidDefault,
+  SMALL_REPAIR_LABEL, showsSmallRepair, smallRepairDoubleNote, smallRepairPaidNote, smallRepairPreview, smallRepairPreviewText, smallRepairTenancyOptions, withPaidDefault, SMALL_REPAIR_PAID_HINT,
   type SmallRepairAssignForm,
 } from '../smallRepairForm'
 import type { Tenancy, Unit } from '../types'
@@ -47,6 +48,7 @@ export default function SmallRepairField({ category, value, onChange, units, ten
   const preview = year === null ? null : smallRepairPreview(value, itemId, parseEuro(amount), description, tenancy, row)
   const share = preview?.line.tenantCents ?? null
   const paidNote = smallRepairPaidNote(value.paid, value.paidOn, share)
+  const doubleNote = value.paidOn === '' ? null : smallRepairDoubleNote(row, itemId)
   return (
     <fieldset className="field basis-full">
       <legend>{SMALL_REPAIR_LABEL} (<Term id="smallRepairClause">Kleinreparaturklausel</Term>)</legend>
@@ -61,7 +63,7 @@ export default function SmallRepairField({ category, value, onChange, units, ten
             <Field label="Tag der Reparatur" required hint="Zählt für das Jahr der Jahresgrenze.">
               <input type="date" value={value.repairedOn} onChange={(e) => onChange({ ...value, repairedOn: e.target.value })} />
             </Field>
-            <Field label="Vom Mieter bezahlt am (optional)" hint="Erst dann zählt die Erstattung als Einnahme in der Steuer.">
+            <Field label="Vom Mieter bezahlt am (optional)" hint={SMALL_REPAIR_PAID_HINT}>
               <input type="date" value={value.paidOn} onChange={(e) => onChange(withPaidDefault(value, { ...value, paidOn: e.target.value }, share))} />
             </Field>
             {value.paidOn !== '' && (
@@ -73,6 +75,7 @@ export default function SmallRepairField({ category, value, onChange, units, ten
         )}
       </div>
       {preview !== null && year !== null && <div className="muted">{smallRepairPreviewText(preview, year)}</div>}
+      {doubleNote !== null && <NoticeBox level="warning" title="Zahlung doppelt erfasst?">{doubleNote}</NoticeBox>}
     </fieldset>
   )
 }

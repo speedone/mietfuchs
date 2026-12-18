@@ -2334,6 +2334,13 @@ async function guardCostItem(db: Executor, before: CostItem | null, after: CostI
   await guardOperatingPower(db, before, after, options)
 }
 
+// Für die Löschfrage des Mietverhältnisses (Durchsicht S5 zu #982): wie viele Reparaturen ihm als Kleinreparatur
+// zugeordnet sind, davon bezahlt (deren Erstattung zählt in der Steuer und fehlt nach dem Löschen).
+export async function tenancySmallRepairCounts(db: Executor, tenancyId: string): Promise<{ smallRepairs: number; smallRepairsPaid: number }> {
+  const rows = await db.select({ paidOn: costItemSmallRepair.paidOn }).from(costItemSmallRepair).where(eq(costItemSmallRepair.tenancyId, tenancyId))
+  return { smallRepairs: rows.length, smallRepairsPaid: rows.filter((r) => r.paidOn !== null).length }
+}
+
 // Kleinreparatur des Mieters (#982): nur an einer Rechnung der Kostenart „Nicht umlagefähig“, die nicht in Teile
 // aufgeteilt ist (die Grenze je Reparatur misst die ganze Rechnung), an einem Mietverhältnis desselben Objekts. Neu oder
 // mit anderem Mieter oder Tag nur, wenn das Mietverhältnis eine Klausel hat und am Tag der Reparatur besteht; eine

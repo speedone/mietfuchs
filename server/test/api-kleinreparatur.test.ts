@@ -79,6 +79,18 @@ test('Kleinreparatur: Klausel und Zuordnung gespeichert, geprüft und je Jahr au
     assert.deepEqual(row?.notes, [])
     assert.equal((await fetch(`${s.base}/api/small-repairs?year=26`)).status, 400)
 
+    assert.deepEqual(row?.doubleCount, [], 'ohne Mietzahlung gleicher Höhe kein Verdacht')
+    // Dieselbe Überweisung auch als Miete erfasst (Durchsicht M2): Die Übersicht nennt den Verdacht.
+    await post('/api/payments', { tenancyId: a.id, date: '2026-03-25', amountCents: 5000, kind: 'rent' })
+    const again = await s.api<{ year: number; rows: SmallRepairOverviewRow[] }>('/api/small-repairs?year=2026')
+    assert.equal(again.rows[0]?.doubleCount.length, 1)
+    assert.equal(again.rows[0]?.doubleCount[0]?.costItemId, item.id)
+
+    // Durchsicht S5: Die Löschfrage des Mietverhältnisses zählt die Zuordnungen mit, davon die bezahlten.
+    const deps = await s.api<{ smallRepairs: number; smallRepairsPaid: number }>(`/api/tenancies/${a.id}/dependents`)
+    assert.equal(deps.smallRepairs, 1)
+    assert.equal(deps.smallRepairsPaid, 1)
+
     const tax = await s.api<TaxReport>('/api/taxreport/2026')
     assert.equal(tax.income.received?.smallRepairCents, 5000, 'der gezahlte Betrag als Einnahme im Jahr der Zahlung')
 
@@ -92,6 +104,31 @@ test('Kleinreparatur: Klausel und Zuordnung gespeichert, geprüft und je Jahr au
     assert.equal(cleared.smallRepair, undefined, 'null entfernt die Zuordnung')
     const t3 = await put<Tenancy>(`/api/tenancies/${a.id}?property=${eg.propertyId}`, { smallRepair: null })
     assert.equal(t3.smallRepair, undefined, 'null entfernt die Klausel')
+  } finally {
+    await s.stop()
+  }
+})
+
+test('Kleinreparatur (Durchsicht S1): eine Gewerbeeinheit rechnet nach dem Vertrag, auch ohne Jahresgrenze', async () => {
+  const s = await startServer()
+  try {
+    const post = <T>(route: string, body: unknown) => s.api<T>(route, { method: 'POST', body: JSON.stringify(body) })
+    const laden = await post<Unit>('/api/units', { name: 'Laden', areaM2: 80, participates: true, kind: 'gewerbe' })
+    const t = await post<Tenancy>('/api/tenancies', {
+      unitId: laden.id, tenantName: 'Bäckerei', persons: 1, start: '2025-01-01', end: null, prepayments: [], prepaymentOverrides: {},
+      baseRents: [{ from: '2025-01', monthlyCents: 100000 }], smallRepair: { perRepairCents: 15000 },
+    })
+    await post<CostItem>('/api/costItems', {
+      year: 2026, category: 'Nicht umlagefähig', description: 'Tür', amountCents: 12000, key: 'direct', directUnitId: laden.id,
+      smallRepair: { tenancyId: t.id, repairedOn: '2026-03-01' },
+    })
+    const over = await s.api<{ year: number; rows: SmallRepairOverviewRow[] }>('/api/small-repairs?year=2026')
+    const row = over.rows[0] ?? assert.fail('keine Zeile')
+    assert.equal(row.commercial, true)
+    assert.equal(row.chargedCents, 12000, 'nach dem Vertrag, nicht 0 €')
+    assert.equal(row.lines[0]?.reason, 'commercial')
+    assert.equal(row.notes.length, 1)
+    assert.match(row.notes[0] ?? '', /Wohnraum/)
   } finally {
     await s.stop()
   }

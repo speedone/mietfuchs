@@ -2681,11 +2681,14 @@ Hinweise: `allocation.not-agreed` (nur Info), `allocation.other-unanswered` (fä
 
 Entwurf mit Fundstellen: docs/superpowers/specs/2026-12-18-kleinreparatur-design.md. Am Mietverhältnis `smallRepair`
 (`SmallRepairClause`, wie im Vertrag), an einer Position „Nicht umlagefähig“ `smallRepair` (`SmallRepairAssignment`:
-Mietverhältnis, Tag der Reparatur, wahlweise Tag der Zahlung). Die Betriebskostenabrechnung liest beides nicht (Reparaturen
+Mietverhältnis, Tag der Reparatur, wahlweise Tag und Betrag der Zahlung, nur zusammen und nicht vor der Reparatur). Die Betriebskostenabrechnung liest beides nicht (Reparaturen
 sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich nichts.
 
 - **Rechnung** ([shared/smallRepair.ts](../../shared/smallRepair.ts), `smallRepairYear`): je Mietverhältnis und
-  Kalenderjahr des Tags der Reparatur, Reihenfolge Tag, dann Kennung. Über der Grenze je Reparatur trägt der Mieter nichts
+  Kalenderjahr des Tags der Reparatur, Reihenfolge Tag, kleinerer Betrag, Kennung (wie die Vorschau vor dem Speichern). Mit
+  Vorsteuer an der Position zählt der Nettobetrag (`smallRepairBase`). Gewerbe (Option zur Umsatzsteuer oder Tage als Gewerbe,
+  Stellplatz, Lager, `smallRepairCommercial`) rechnet nach dem Vertrag, ohne Jahresgrenze der volle Betrag bis zur Grenze je
+  Reparatur (Grund `commercial`). Über der Grenze je Reparatur trägt der Mieter nichts
   (BGH VIII ZR 91/88, keine Beteiligung an teureren Reparaturen), sonst bis zur Jahresgrenze; ohne Jahresgrenze nichts
   (unwirksam); Betrag und Anteil zusammen: der kleinere. Die Jahresmiete zählt nur die Monate des Mietverhältnisses
   (`rateInMonth`), bei `gross` samt Vorauszahlungen.
@@ -2695,12 +2698,17 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   oder ein Mietverhältnis mit zugeordneter Kleinreparatur wechselt das Objekt nicht (`guardUnit`, `guardTenancyMove`);
   `crossPropertyViolations` prüft es beim Wiederherstellen und Rücksprung.
 - **Warnungen** (`smallRepairClauseNotes`): über `practice.small-repair-per-repair` (100 €) bzw.
-  `practice.small-repair-year-percent` (6 %) strittig mit Fundstellen, ohne Jahresgrenze unwirksam. Mietfuchs rechnet nach
-  dem Vertrag und berät nicht.
+  `practice.small-repair-year-percent` (über 8 %: keine gesicherte Obergrenze, gehalten bis 8 %) mit gelesenen Fundstellen,
+  ohne Jahresgrenze unwirksam, je mit dem Zusatz zum vorformulierten Vertrag; bei Gewerbe nur der Hinweis, dass die Urteile
+  Wohnraum betreffen, bei Option zur Umsatzsteuer § 10 Abs. 1 Satz 2 UStG. Mietfuchs rechnet nach dem Vertrag und berät nicht.
+- **Doppelzählung** (`smallRepairDoubleCount`, Durchsicht M2): Der Kontoabgleich kennt kein Ziel „Kleinreparatur“; eine
+  Mietzahlung desselben Mietverhältnisses in Höhe des gezahlten Betrags bis 14 Tage um den Tag der Zahlung steht als
+  Verdacht an Position und Übersicht (`doubleCount`).
 - **Route** `GET /api/small-repairs?property=&year=`: je Mietverhältnis mit Klausel oder Reparatur im Jahr die Zeilen,
-  angerechnet, verbleibend, bezahlt und offen, mit Warnungen.
-- **Steuer** (`smallRepairIncome`, `taxReportFor`): Die Erstattung ist Einnahme im Jahr von `paidOn` (§ 8 Abs. 1 Satz 2,
-  § 11 Abs. 1 EStG), `received.smallRepairCents`, in `totalCents` (Zeile 32) enthalten; die Reparatur bleibt Werbungskosten.
+  angerechnet, verbleibend, bezahlt und offen, mit Warnungen; die Stammdaten zeigen sie je Jahr beim Mietverhältnis.
+  `GET /api/tenancies/:id/dependents` zählt die Zuordnungen (`smallRepairs`, `smallRepairsPaid`) für die Löschfrage.
+- **Steuer** (`smallRepairIncome`, `taxReportFor`): Die Erstattung ist Einnahme in Höhe von `paidCents` im Jahr von `paidOn`, nie der gerechnete Anteil (§ 8 Abs. 1 Satz 2,
+  § 11 Abs. 1 EStG), `received.smallRepairCents`, in `totalCents` (Zeile 32) enthalten (Invariante in invariant-steuer-zufluss.test.ts); die Reparatur bleibt Werbungskosten.
   Gesamtsicht, Einnahmen.csv und Steuerseite zeigen eine eigene Zeile ohne Nummer des Vordrucks.
 - **Nicht umgesetzt**: Forderung im Mietkonto bzw. in den offenen Posten (Entwurf, Abschnitt „Abgeschnitten“); bis
   dahin hält `paidOn` den Eingang fest.

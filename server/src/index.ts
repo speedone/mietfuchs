@@ -1,4 +1,4 @@
-import { smallRepairClauseNotes, smallRepairYear, yearOfRepair, type SmallRepairOverviewRow } from '../../shared/smallRepair.ts'
+import { smallRepairClauseNotes, smallRepairCommercial, smallRepairDoubleCount, smallRepairOpted, smallRepairYear, yearOfRepair, type SmallRepairOverviewRow } from '../../shared/smallRepair.ts'
 import express, { type NextFunction, type Request, type Response } from 'express'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import crypto from 'node:crypto'
@@ -95,7 +95,7 @@ import {
 import {
   changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, saveCostItemSplit, setCostItemsInputVat, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
   findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
-  TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, isCalendarDay, type CollectionName,
+  TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, isCalendarDay, type CollectionName, tenancySmallRepairCounts,
 } from './db/repository.ts'
 import { recordMark } from '../../shared/recordMark.ts'
 import { MeterRestError } from './db/meterRest.ts'
@@ -1113,7 +1113,13 @@ app.get('/api/units/:id/dependents', async (req, res) => {
 })
 // Was das Löschen eines Mietverhältnisses mit seinen Unterlagen macht (#802, Entwurf 5.1a), für die Löschfrage.
 app.get('/api/tenancies/:id/dependents', async (req, res) => {
-  const counts = await readData(async (db) => ((await readTenancies(db)).some((t) => t.id === req.params.id) ? tenancyDocumentCounts(db, req.params.id, today()) : null))
+  const counts = await readData(async (db) => {
+    if (!(await readTenancies(db)).some((t) => t.id === req.params.id)) return null
+    // Durchsicht S5 zu #982: Zuordnungen von Kleinreparaturen gehen mit, die bezahlten verlassen die Steuer. Nur genannt,
+    // wenn es welche gibt (ohne bleibt die Antwort wie bisher).
+    const repairs = await tenancySmallRepairCounts(db, req.params.id)
+    return { ...(await tenancyDocumentCounts(db, req.params.id, today())), ...(repairs.smallRepairs > 0 ? repairs : {}) }
+  })
   if (!counts) return res.status(404).json({ error: 'Dieses Mietverhältnis gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
   res.json(counts)
 })
@@ -4634,11 +4640,21 @@ app.get('/api/small-repairs', async (req, res) => {
     return stock.tenancies
       .filter((t) => units.has(t.unitId))
       .filter((t) => t.smallRepair !== undefined || items.some((c) => c.smallRepair?.tenancyId === t.id && yearOfRepair(c.smallRepair.repairedOn) === year))
-      .map((t): SmallRepairOverviewRow => ({
-        ...smallRepairYear(t, items, year),
-        tenantName: t.tenantName, unitName: units.get(t.unitId)?.name ?? '',
-        clause: t.smallRepair ?? null, notes: t.smallRepair ? smallRepairClauseNotes(t.smallRepair) : [],
-      }))
+      .map((t): SmallRepairOverviewRow => {
+        const unit = units.get(t.unitId)
+        const parent = unit?.parentUnitId ? allUnits.find((u) => u.id === unit.parentUnitId) : undefined
+        // Durchsicht S1/S2: Gewerbe rechnet nach dem Vertrag, Option zur Umsatzsteuer bekommt ihren Hinweis.
+        const commercial = unit !== undefined && smallRepairCommercial(t, unit, parent)
+        const y = smallRepairYear(t, items, year, { commercial })
+        return {
+          ...y,
+          commercial,
+          tenantName: t.tenantName, unitName: unit?.name ?? '',
+          clause: t.smallRepair ?? null, notes: t.smallRepair ? smallRepairClauseNotes(t.smallRepair, { commercial, opted: smallRepairOpted(t) }) : [],
+          // Durchsicht M2: Mietzahlung in Höhe einer Erstattung kurz vor oder nach ihr.
+          doubleCount: smallRepairDoubleCount(y, stock.payments),
+        }
+      })
       .sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName) || compareText(a.tenancyId, b.tenancyId))
   })
   res.json({ year, rows })

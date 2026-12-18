@@ -13,9 +13,10 @@
 // es warnt mit Fundstelle (`smallRepairClauseNotes`).
 import { compareText } from './apportion.ts'
 import { monthSoll, rateInMonth } from './monthRate.ts'
-import type { CostItem, SmallRepairAssignment, SmallRepairClause, Tenancy } from './types.ts'
+import type { CostItem, Payment, SmallRepairAssignment, SmallRepairClause, Tenancy } from './types.ts'
 import { practiceSmallRepairPerRepair, practiceSmallRepairYearPercent } from './law/practice.ts'
 import { LAW_AS_OF, valueAt } from './law/register.ts'
+import { daysOfKind, type KindUnit } from './unitKind.ts'
 
 // Nur eine Reparatur der Kostenart „Nicht umlagefähig“ lässt sich dem Mieter zuordnen: Reparaturen sind keine
 // Betriebskosten (§ 1 Abs. 2 Nr. 2 BetrKV), und eine Entnahme aus der Erhaltungsrücklage betrifft das gemeinschaftliche
@@ -42,11 +43,15 @@ export type SmallRepairReason =
   | 'noClause'
   // Gutschrift: Er trägt nichts.
   | 'credit'
+  // Gewerbe ohne Jahresgrenze (Durchsicht S1): Er trägt die Rechnung nach dem Vertrag; die Rechtsprechung zur
+  // Unwirksamkeit ohne Jahresgrenze betrifft Wohnraum.
+  | 'commercial'
 
 export type SmallRepairLine = {
   costItemId: string
   description: string
   repairedOn: string
+  // Der Betrag, an dem die Grenzen gemessen werden: ohne die Vorsteuer, wenn die Position sie nennt (Durchsicht S2).
   amountCents: number
   tenantCents: number
   reason: SmallRepairReason
@@ -102,17 +107,36 @@ export function smallRepairYearLimit(t: Pick<Tenancy, 'start' | 'end' | 'baseRen
 
 export const yearOfRepair = (repairedOn: string): number => Number(repairedOn.slice(0, 4))
 
+// Gewerbe im Sinne der Kleinreparatur (Durchsicht S1): Die Einheit ist während des Mietverhältnisses (irgendwann) Gewerbe,
+// Stellplatz oder Lager (kein Wohnraum, wie `isNonResidential`), oder das Mietverhältnis ist mit Umsatzsteuer optiert (§ 9 UStG setzt eine Nutzung für Umsätze voraus, die den
+// Vorsteuerabzug nicht ausschließen, also keine reine Wohnnutzung). Gemischte Nutzung zählt damit als Gewerbe.
+export function smallRepairCommercial(t: Pick<Tenancy, 'start' | 'end' | 'vat'>, unit: KindUnit, parent?: Pick<KindUnit, 'kind' | 'kindChanges'>): boolean {
+  if ((t.vat ?? []).some((v) => v.treatment === 'opted')) return true
+  const to = t.end ?? '2999-12-31'
+  return (['gewerbe', 'stellplatz', 'lager'] as const).some((kind) => daysOfKind(unit, kind, t.start, to, parent) > 0)
+}
+
+export const smallRepairOpted = (t: Pick<Tenancy, 'vat'>): boolean => (t.vat ?? []).some((v) => v.treatment === 'opted')
+
+// Der Betrag einer Rechnung, an dem die Grenzen gemessen werden (Durchsicht S2): Wer die Vorsteuer abzieht, trägt nur den
+// Nettobetrag, und die Grenze der Klausel misst, was die Reparatur den Vermieter kostet. Ohne Vorsteuerabzug (Wohnraum,
+// steuerfrei nach § 4 Nr. 12 UStG) ist das der Bruttobetrag. Nennt die Position keine Vorsteuer, gilt der Rechnungsbetrag.
+export const smallRepairBase = (c: Pick<CostItem, 'amountCents' | 'inputVatCents'>): number =>
+  c.inputVatCents !== undefined && c.inputVatCents !== null && c.inputVatCents > 0 ? c.amountCents - c.inputVatCents : c.amountCents
+
 // Was der Mieter je zugeordneter Reparatur eines Jahres trägt. `items` darf alle Positionen enthalten; gezählt werden
-// nur die diesem Mietverhältnis zugeordneten mit Reparatur in `year`.
+// nur die diesem Mietverhältnis zugeordneten mit Reparatur in `year`. `commercial` (`smallRepairCommercial`): ohne
+// Jahresgrenze nach dem Vertrag statt nichts.
 export function smallRepairYear(
   t: Pick<Tenancy, 'id' | 'start' | 'end' | 'baseRents' | 'prepayments' | 'flatRates' | 'heatingPrepayments' | 'parking' | 'parkingRents' | 'smallRepair'>,
-  items: readonly Pick<CostItem, 'id' | 'description' | 'amountCents' | 'smallRepair'>[],
+  items: readonly (Pick<CostItem, 'id' | 'description' | 'amountCents' | 'smallRepair'> & Partial<Pick<CostItem, 'inputVatCents'>>)[],
   year: number,
+  options: { commercial?: boolean } = {},
 ): SmallRepairYear {
   const clause = t.smallRepair
   const own = items
     .filter((c) => c.smallRepair?.tenancyId === t.id && yearOfRepair(c.smallRepair.repairedOn) === year)
-    .slice()
+    .map((c) => ({ ...c, amountCents: smallRepairBase(c) }))
     .sort((a, b) => compareText(a.smallRepair?.repairedOn ?? '', b.smallRepair?.repairedOn ?? '') || a.amountCents - b.amountCents || compareText(a.id, b.id))
   const { limitCents, rentCents } = clause ? smallRepairYearLimit(t, clause, year) : { limitCents: null, rentCents: null }
   let charged = 0
@@ -124,7 +148,11 @@ export function smallRepairYear(
     if (!clause) return line(0, 'noClause')
     if (c.amountCents < 0) return line(0, 'credit')
     if (c.amountCents > clause.perRepairCents) return line(0, 'overPerRepair')
-    if (limitCents === null) return line(0, 'noYearCap')
+    if (limitCents === null) {
+      if (!options.commercial) return line(0, 'noYearCap')
+      charged += c.amountCents
+      return line(c.amountCents, 'commercial')
+    }
     const left = Math.max(0, limitCents - charged)
     if (left === 0) return line(0, 'yearCapReached')
     const share = Math.min(c.amountCents, left)
@@ -145,19 +173,6 @@ export function smallRepairYear(
   }
 }
 
-// Der Anteil des Mieters an einer Position (für Steuer und Formular): aus dem Jahr ihrer Reparatur.
-export function smallRepairShareOf(
-  item: Pick<CostItem, 'id' | 'smallRepair'>,
-  tenancies: readonly Parameters<typeof smallRepairYear>[0][],
-  items: Parameters<typeof smallRepairYear>[1],
-): SmallRepairLine | null {
-  const a = item.smallRepair
-  if (!a) return null
-  const t = tenancies.find((x) => x.id === a.tenancyId)
-  if (!t) return null
-  return smallRepairYear(t, items, yearOfRepair(a.repairedOn)).lines.find((l) => l.costItemId === item.id) ?? null
-}
-
 // Erstattungen der Mieter für Kleinreparaturen, die im Kalenderjahr zugeflossen sind: der gespeicherte Betrag zum Tag der
 // Zahlung (Durchsicht M1), nicht der gerechnete Anteil. Steuerlich sind sie Einnahmen aus Vermietung und Verpachtung im
 // Jahr des Zuflusses (§ 8 Abs. 1 Satz 2, § 11 Abs. 1 EStG: „nachträgliche Kostenerstattungen“); die Reparatur bleibt in
@@ -176,6 +191,42 @@ export function smallRepairIncome(
     cents += a.paidCents
   }
   return cents
+}
+
+// ---------- Verdacht auf Doppelzählung (Durchsicht M2) ----------
+
+// Der Kontoabgleich kennt als Ziel eines Eingangs nur eine Zahlung im Mietkonto oder eine Kautionsbuchung
+// (`bank_transaction_links`), keine Kleinreparatur. Ordnet der Vermieter die Überweisung der Erstattung dort dem
+// Mietverhältnis als Miete zu und trägt sie zugleich an der Reparatur ein, zählt sie in der Steuer doppelt (als Miete und
+// als Erstattung) und tilgt im Mietkonto Miete, die nicht gezahlt ist. Ein eigenes Ziel im Kontoabgleich wäre ein Umbau
+// von Verknüpfung, Vorschlag, Rückgängig und Oberfläche des Abgleichs; Mietfuchs warnt deshalb (Entwurf 2.8): eine
+// Mietzahlung desselben Mietverhältnisses in Höhe des gezahlten Betrags bis 14 Tage vor oder nach dem Tag der Zahlung.
+export const SMALL_REPAIR_DOUBLE_DAYS = 14
+
+export type SmallRepairDouble = { costItemId: string; paymentId: string; date: string; amountCents: number }
+
+const dayNumber = (iso: string): number => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))) / 86_400_000
+
+export function smallRepairDoubleCount(
+  year: Pick<SmallRepairYear, 'tenancyId' | 'lines'>,
+  payments: readonly Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents' | 'kind'>[],
+): SmallRepairDouble[] {
+  const out: SmallRepairDouble[] = []
+  for (const line of year.lines) {
+    if (line.paidOn === null || line.paidCents === null) continue
+    const day = dayNumber(line.paidOn)
+    const hit = payments
+      .filter((p) => p.tenancyId === year.tenancyId && p.kind === 'rent' && p.amountCents === line.paidCents && Math.abs(dayNumber(p.date) - day) <= SMALL_REPAIR_DOUBLE_DAYS)
+      .sort((a, b) => Math.abs(dayNumber(a.date) - day) - Math.abs(dayNumber(b.date) - day) || compareText(a.date, b.date) || compareText(a.id, b.id))[0]
+    if (hit) out.push({ costItemId: line.costItemId, paymentId: hit.id, date: hit.date, amountCents: hit.amountCents })
+  }
+  return out
+}
+
+const dateText = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
+
+export function smallRepairDoubleText(d: SmallRepairDouble): string {
+  return `Am ${dateText(d.date)} steht im Mietkonto eine Mietzahlung über ${euroText(d.amountCents)}, so viel, wie der Mieter für diese Reparatur gezahlt hat. Ist es dieselbe Überweisung, zählt sie doppelt: als Miete und als Erstattung. Ordnen Sie die Überweisung im Kontoabgleich dann nicht als Miete zu, sondern lassen Sie sie offen und tragen Sie die Zahlung nur hier ein; eine schon angelegte Mietzahlung löschen Sie im Mietkonto.`
 }
 
 // ---------- Eingabe prüfen (Server und Formular) ----------
@@ -229,23 +280,37 @@ export function readSmallRepairAssignment(value: unknown): { assignment: SmallRe
 const euroText = (cents: number): string => `${(cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
 const percentText = (tenths: number): string => `${(tenths / 10).toLocaleString('de-DE')} %`
 
-// Was an der Klausel rechtlich angreifbar ist, je ein Satz mit Fundstelle. Mietfuchs rechnet trotzdem nach dem Vertrag
-// (außer ohne Jahresgrenze: dann nichts, gesicherte Rechtsprechung).
-export function smallRepairClauseNotes(clause: SmallRepairClause): string[] {
+// Die Rechtsprechung zur Kleinreparaturklausel prüft Formularverträge (§ 307 Abs. 1 BGB); eine einzeln ausgehandelte
+// Vereinbarung ist keine Allgemeine Geschäftsbedingung (§ 305 Abs. 1 Satz 3 BGB). Jeder Satz zu Wohnraum sagt das.
+const PREFORMULATED = 'Das gilt in einem vorformulierten Mietvertrag; eine einzeln ausgehandelte Vereinbarung kann anders zu beurteilen sein (§ 305 Abs. 1 Satz 3 BGB).'
+
+// Was an der Klausel rechtlich angreifbar ist, je ein Satz mit Fundstelle (Durchsicht M3: nur selbst gelesene, Register
+// in shared/law/practice.ts). Mietfuchs rechnet trotzdem nach dem Vertrag (außer ohne Jahresgrenze bei Wohnraum: dann
+// nichts, gesicherte Rechtsprechung). Bei Gewerbe (Durchsicht S1) nur ein Hinweis, dass die Urteile Wohnraum betreffen;
+// mit Option zur Umsatzsteuer (Durchsicht S2) dazu, dass die Erstattung Teil des steuerpflichtigen Entgelts ist.
+export function smallRepairClauseNotes(clause: SmallRepairClause, options: { commercial?: boolean; opted?: boolean } = {}): string[] {
   const notes: string[] = []
-  if (clause.yearCents === undefined && clause.yearPercentTenths === undefined) {
-    notes.push('Ohne Höchstbetrag für alle Kleinreparaturen eines Jahres ist die Klausel unwirksam (BGH VIII ZR 91/88, bestätigt in VIII ZR 129/91). Mietfuchs rechnet dem Mieter deshalb nichts an.')
+  if (options.commercial) {
+    notes.push('Die Urteile zu den Grenzen der Kleinreparaturklausel, auf die Mietfuchs sich stützt, betreffen Wohnraum. Bei Gewerberaum rechnet Mietfuchs deshalb nach Ihrem Vertrag, auch ohne Jahresgrenze, und warnt nicht vor zu hohen Grenzen.')
+  } else {
+    if (clause.yearCents === undefined && clause.yearPercentTenths === undefined) {
+      notes.push(`Ohne Höchstbetrag für alle Kleinreparaturen eines Jahres ist die Klausel unwirksam (BGH VIII ZR 91/88, bestätigt in VIII ZR 129/91). ${PREFORMULATED} Mietfuchs rechnet dem Mieter deshalb nichts an.`)
+    }
+    const perRepair = valueAt(practiceSmallRepairPerRepair, LAW_AS_OF)
+    if (clause.perRepairCents > perRepair) {
+      notes.push(`Die Grenze je Reparatur von ${euroText(clause.perRepairCents)} liegt über ${euroText(perRepair)}. Das ist strittig: 120 € wurden gehalten (AG Neukölln 10 C 332/12) und verworfen (AG Bingen 25 C 19/13, das 75 bis 100 € für zulässig hielt). Ist die Grenze zu hoch, ist die ganze Klausel unwirksam, und der Mieter trägt nichts (§ 306 Abs. 2 BGB, keine geltungserhaltende Reduktion). ${PREFORMULATED} Mietfuchs rechnet nach Ihrem Vertrag.`)
+    }
+    const percent = valueAt(practiceSmallRepairYearPercent, LAW_AS_OF)
+    if (clause.yearPercentTenths !== undefined && clause.yearPercentTenths > percent) {
+      notes.push(`Die Jahresgrenze von ${percentText(clause.yearPercentTenths)} der Jahresmiete liegt über ${percentText(percent)}. Eine gesicherte Obergrenze gibt es nicht; Gerichte haben bis 8 % der Jahresmiete gehalten (AG Würzburg 13 C 670/10; der BGH referiert in VIII ZR 91/88 Grenzen bis 8 % ohne Beanstandung). Ist die Grenze zu hoch, ist die ganze Klausel unwirksam. ${PREFORMULATED} Mietfuchs rechnet nach Ihrem Vertrag.`)
+    }
   }
-  const perRepair = valueAt(practiceSmallRepairPerRepair, LAW_AS_OF)
-  if (clause.perRepairCents > perRepair) {
-    notes.push(`Die Grenze je Reparatur von ${euroText(clause.perRepairCents)} liegt über ${euroText(perRepair)}. Das ist strittig: Amtsgerichte haben 120 € gehalten (AG Neukölln 10 C 332/12) und verworfen (AG Bingen 25 C 19/13). Ist die Grenze zu hoch, ist die ganze Klausel unwirksam, und der Mieter trägt nichts (§ 306 Abs. 2 BGB, keine geltungserhaltende Reduktion). Mietfuchs rechnet nach Ihrem Vertrag.`)
-  }
-  const percent = valueAt(practiceSmallRepairYearPercent, LAW_AS_OF)
-  if (clause.yearPercentTenths !== undefined && clause.yearPercentTenths > percent) {
-    notes.push(`Die Jahresgrenze von ${percentText(clause.yearPercentTenths)} der Jahresmiete liegt über ${percentText(percent)}. Das ist strittig: 8 % wurden gehalten (AG Würzburg 13 C 670/10) und verworfen (AG Stuttgart-Bad Cannstatt 2 C 1438/13). Ist die Grenze zu hoch, ist die ganze Klausel unwirksam. Mietfuchs rechnet nach Ihrem Vertrag.`)
+  if (options.opted) {
+    notes.push('Das Mietverhältnis ist mit Umsatzsteuer vermietet: Die Erstattung einer Kleinreparatur ist Teil des steuerpflichtigen Entgelts (§ 10 Abs. 1 Satz 2 UStG). Stellen Sie sie mit Umsatzsteuer in Rechnung und melden Sie die Steuer an; Mietfuchs rechnet die Umsatzsteuer auf die Erstattung nicht aus. Die Grenzen misst Mietfuchs am Nettobetrag, wenn die Position die Vorsteuer nennt.')
   }
   return notes
 }
 
 // Je Mietverhältnis mit Klausel oder zugeordneter Reparatur im Jahr (Route `GET /api/small-repairs`).
-export type SmallRepairOverviewRow = SmallRepairYear & { tenantName: string; unitName: string; clause: SmallRepairClause | null; notes: string[] }
+// `commercial` (Durchsicht S1), damit die Vorschau im Formular wie der Server rechnet.
+export type SmallRepairOverviewRow = SmallRepairYear & { tenantName: string; unitName: string; clause: SmallRepairClause | null; notes: string[]; doubleCount: SmallRepairDouble[]; commercial: boolean }

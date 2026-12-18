@@ -363,6 +363,8 @@ export type TenancyDeleteFacts = {
   rentIncreases: number | null
   // Der Satz zu den Dokumenten (`documentsOnDelete(…).keep`, #802); steht wie beim Löschen der Wohnung vor `DELETE_UNDO`
   documents?: string
+  // Zuordnungen als Kleinreparatur und davon bezahlte (#982, Durchsicht S5; `GET /api/tenancies/:id/dependents`)
+  smallRepairs?: { count: number; paid: number }
 }
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
 export function tenancyDeleteMessage(facts: TenancyDeleteFacts): string {
@@ -379,6 +381,7 @@ export function tenancyDeleteMessage(facts: TenancyDeleteFacts): string {
     ...n(facts.depositEntries, 'Kautionsbuchung', 'Kautionsbuchungen'),
     ...n(facts.rentIncreases ?? 0, 'Mieterhöhung', 'Mieterhöhungen'),
     ...n(facts.costItemLinks, 'Angabe an einer Kostenposition', 'Angaben an Kostenpositionen').map((t) => `${t} (Einzelbeträge, Angaben zum Mietvertrag)`),
+    ...n(facts.smallRepairs?.count ?? 0, 'Zuordnung als Kleinreparatur', 'Zuordnungen als Kleinreparatur'),
   ]
   const head = dates === null
     ? 'Mit dem Mietverhältnis werden auch seine Zahlungen samt Zuordnungen zum Kontoauszug, seine Kautionsbuchungen, Mieterhöhungen und alle weiteren Angaben zu diesem Mietverhältnis gelöscht.'
@@ -390,12 +393,13 @@ export function tenancyDeleteMessage(facts: TenancyDeleteFacts): string {
   const ledger = dates === null || count > 0
     ? ` Mietkonto und Steuerübersicht ${years ?? 'der betroffenen Jahre'} zeigen diese Zahlungen danach nicht mehr, die eingenommene Miete sinkt dort entsprechend.`
     : ''
+  const repairs = (facts.smallRepairs?.paid ?? 0) > 0 ? ' Die Steuerübersicht zählt die bezahlten Kleinreparaturen danach nicht mehr als Einnahme.' : ''
   const open = facts.costItemLinks > 0 ? ' Eine offene Abrechnung rechnet danach ohne die Angaben an den Kostenpositionen.' : ''
   const reopened = 'führt den Mieter aber nicht mehr, sobald Sie sie wieder öffnen.'
   const closed = facts.closed === null
     ? ` Steht das Mietverhältnis in einer abgeschlossenen Abrechnung, bleibt sie, wie sie ist, ${reopened}`
     : facts.closed.length > 0 ? ` Das Mietverhältnis steht in einer abgeschlossenen Abrechnung (zuletzt ${andList([...facts.closed])}); sie bleibt, wie sie ist, ${reopened}` : ''
-  return `${head}${ledger}${open}${closed} Ist der Mieter nur ausgezogen, löschen Sie nicht: Tragen Sie beim Mietverhältnis den Auszug ein, dann bleibt alles erhalten.${facts.documents ? ` ${facts.documents}` : ''} ${DELETE_UNDO}`
+  return `${head}${ledger}${repairs}${open}${closed} Ist der Mieter nur ausgezogen, löschen Sie nicht: Tragen Sie beim Mietverhältnis den Auszug ein, dann bleibt alles erhalten.${facts.documents ? ` ${facts.documents}` : ''} ${DELETE_UNDO}`
 }
 
 // Wie viele Angaben an Kostenpositionen ein Mietverhältnis nennen: je Position ein Einzelbetrag, „nicht vereinbart“,

@@ -404,7 +404,7 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   CASCADE mit ihm: Grenze je Reparatur, wahlweise Jahresgrenze in Cent und Anteil der Jahresmiete in Zehntelprozent mit
   Bezug `cold`/`gross`, mindestens eine der beiden Jahresgrenzen ist keine Pflicht, denn ein Vertrag ohne ist unwirksam und
   soll trotzdem stehen) und `cost_item_small_repair` (Zuordnung der Position zum Mietverhältnis mit `repaired_on` und
-  wahlweise `paid_on`, CASCADE mit beiden). Die Grenzen der Eingabe stehen als CHECK und gleich in shared/smallRepair.ts
+  wahlweise `paid_on` mit `paid_cents`, nur zusammen, CHECK `cost_item_small_repair_paid_valid`, CASCADE mit beiden). Die Grenzen der Eingabe stehen als CHECK und gleich in shared/smallRepair.ts
   (api-kleinreparatur.test.ts vergleicht). Keine Datenanweisung. Beide Tabellen schreibt das Repository neu
   (`writeTenancyChildren`, `writeCostItemShares`); Journal (`units` bzw. `costs`), Rücksprung, Backup und Vorversion nehmen
   sie mit; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht.
