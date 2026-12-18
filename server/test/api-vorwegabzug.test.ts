@@ -1,4 +1,4 @@
-// Integrationstests gegen den echten Server: Vorwegabzug für Gewerbe (#1015, Schritt 0145). Speichern und Lesen als Betrag
+// Integrationstests gegen den echten Server: Vorwegabzug für Gewerbe (#1015, Schritt 0147). Speichern und Lesen als Betrag
 // oder Prozentsatz, die Prüfungen des Repositorys (400 mit Satz), das Wegfallen beim Wechsel auf einen Schlüssel ohne
 // Vorwegabzug, die Abrechnung, Rücksprung und Backup.
 import { test } from 'node:test'
