@@ -1681,7 +1681,7 @@ export const costItemCaretaker = sqliteTable('cost_item_caretaker', {
     .references(() => costItems.id, { onDelete: 'cascade' }),
 })
 
-// Kleinreparaturklausel des Mietverhältnisses (#982, Schritt 0145, Entwurf
+// Kleinreparaturklausel des Mietverhältnisses (#982, Schritt 0146, Entwurf
 // docs/superpowers/specs/2026-12-18-kleinreparatur-design.md): Grenzen, wie sie im Vertrag stehen. Eine Zeile je
 // Mietverhältnis mit Klausel, ohne Zeile keine. Eine eigene Tabelle statt Spalten an `tenancies`, damit die Bedingungen
 // ohne Neubau von `tenancies` stehen. Die Jahresgrenze darf fehlen (Klausel unwirksam, gespeichert wird sie trotzdem).
@@ -1706,7 +1706,7 @@ export const tenancySmallRepair = sqliteTable(
   ],
 )
 
-// Eine Reparatur, die dem Mieter im Rahmen seiner Kleinreparaturklausel zugeordnet ist (#982, Schritt 0145): eine Zeile
+// Eine Reparatur, die dem Mieter im Rahmen seiner Kleinreparaturklausel zugeordnet ist (#982, Schritt 0146): eine Zeile
 // je Position, CASCADE mit Position und Mietverhältnis. Was der Mieter trägt, rechnet shared/smallRepair.ts aus Klausel,
 // Betrag der Position und den übrigen Reparaturen des Jahres. `repaired_on` bestimmt das Jahr der Jahresgrenze,
 // `paid_on` und `paid_cents` sind Tag und Betrag der Zahlung des Mieters (beide leer: offen); die Steuer nimmt den

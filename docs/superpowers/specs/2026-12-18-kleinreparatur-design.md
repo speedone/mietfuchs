@@ -91,7 +91,7 @@ An der Zuordnung stehen Tag (`paidOn`) und Betrag (`paidCents`) der Zahlung, imm
 mit dem gerechneten Anteil vor, er bleibt änderbar (Teilzahlung). Die Steuer nimmt nur den gespeicherten Betrag zum Tag
 der Zahlung, nie den gerechneten Anteil: Der verschiebt sich, wenn später eine früher erledigte Reparatur desselben
 Jahres dazukommt, das Zugeflossene nicht (§ 11 Abs. 1 EStG). Weicht er vom Anteil ab, sagen es Position und Übersicht.
-Ohne Tag der Zahlung keine Einnahme. Migration 0145 war unveröffentlicht und wurde dafür neu erzeugt.
+Ohne Tag der Zahlung keine Einnahme. Die Migration war unveröffentlicht und wurde dafür neu erzeugt; nach dem Merge von #1020 heißt sie 0146.
 
 ### 2.9 Kontoabgleich (Durchsicht M2)
 
