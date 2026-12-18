@@ -16,7 +16,7 @@ import type {
 import type { Allocation } from '../../shared/allocation.ts'
 import { formatDayRange, isCalendarRules, periodLabel, periodOfKey, startYearOf } from '../../shared/period.ts'
 import { amountProblem, closedPeriodNotice, costItemBody, euro, showsTaxUnitField, type CostItemBody } from '../../shared/costItem.ts'
-import { bookingPeriod, bookingTaxYear, candidateText, chosenOtherPeriod, serviceSplitOf, unsplitByYear } from '../../shared/assessment.ts'
+import { bookingPeriod, bookingTaxYear, candidateText, chosenOtherPeriod, heatingSwitchText, serviceSplitOf, unsplitByYear } from '../../shared/assessment.ts'
 import { sameCostCandidates } from '../../shared/duplicates.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { heatingPeriodsEndingIn } from '../../shared/heatingPeriod.ts'
@@ -380,8 +380,15 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
       // Durchsicht M2: Bei einer Position dieses Belegs entscheidet das Ziel, nicht die Kostenart der Zeile. Ein Teil
       // einer Quelle dieses Belegs nimmt jede Zeile über die Summenregel aller Teile auf, eine ungeteilte Position
       // verknüpft wie bisher, auch mit einer Zeile, die selbst geteilt würde.
+      // Durchsicht N1: Auch eine ungeteilte Position dieses Belegs nimmt eine Zeile, die selbst geteilt würde, nicht auf.
+      // Verknüpfen ist nur zulässig, wenn die Zeile dieselbe Behandlung bekommt wie ohne; sonst landete der Anteil der
+      // übrigen Zeiträume still in einem.
       const viaSource = receiptSourceOf(chosen)
-      if (serviceSplitOf(input.rules, a, line.category) !== null && viaSource === null && !own.has(chosen.id) && a.serviceFrom && a.serviceTo) {
+      if (serviceSplitOf(input.rules, a, line.category) !== null && viaSource === null && own.has(chosen.id)) {
+        errors.push({ idx: d.idx, message: `${named(line)}: Diese Zeile wird nach Tagen auf mehrere Abrechnungszeiträume geteilt; die gewählte Position ist nicht geteilt. Legen Sie sie als neue Position an.` })
+        continue
+      }
+      if (serviceSplitOf(input.rules, a, line.category) !== null && viaSource === null && a.serviceFrom && a.serviceTo) {
         errors.push({ idx: d.idx, message: `${named(line)}: Der Leistungszeitraum ${formatDayRange(a.serviceFrom, a.serviceTo)} reicht über mehrere Abrechnungszeiträume, die Rechnung wird deshalb nach Tagen geteilt. Verknüpfen lässt sie sich nur mit Teilen, die dieser Beleg schon geteilt angelegt hat; legen Sie sie sonst als neue Position an (je Zeitraum ein Teil). Ist ${quote(chosen.description)} dieselbe Rechnung (etwa eine Schätzung), löschen Sie sie danach.` })
         continue
       }
@@ -424,6 +431,9 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
         errors.push({ idx: d.idx, message: `${quote(target.description)} enthält diesen Beleg schon: Ein Beleg mit gleichem Inhalt ist mit ihr verknüpft. Ein zweites Verknüpfen zählte die Rechnung doppelt.` })
         continue
       }
+      // Durchsicht N2: Wechselt die Zeile zwischen Heizung und kalten Kosten, nur nach Rückfrage.
+      const switched = heatingSwitchText(line.category, target.category)
+      if (switched !== null && !d.despiteCandidates) confirm.push({ idx: d.idx, message: `${named(line)} mit ${quote(target.description)} verknüpfen: ${switched}` })
       if (line.reassessed && own.has(target.id) && !d.despiteCandidates) {
         // Erlaubt, denn es kann eine weitere Zeile derselben Rechnung sein; aber nur nach
         // ausdrücklicher Bestätigung wie beim Anlegen, denn Verknüpfen addiert (H1).

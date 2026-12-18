@@ -3360,6 +3360,9 @@ export type AssessmentLine = Omit<StoredAssessmentLine, 'assessmentId'> & {
   // Hängt die Zeile an einem Teil einer nach Tagen geteilten Rechnung (#1027, Durchsicht S4): alle Teile der Quelle mit
   // ihrem Zeitraum, der Reihe nach. Fehlt das Feld, hängt sie an einer ungeteilten Position.
   itemParts?: { id: string; description: string; amountCents: number; periodLabel: string }[]
+  // Sind Teile dieser Quelle gelöscht (weniger Teile als Zeiträume): Die Ansicht nennt dann die übrigen statt des
+  // Betrags der Zeile.
+  partsDeleted?: true
   suggestion: LineSuggestion | null
 }
 

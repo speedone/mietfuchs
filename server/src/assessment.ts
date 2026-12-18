@@ -7,13 +7,13 @@ import type {
   StoredAssessment, StoredAssessmentLine, Unit, VatByRate,
 } from '../../shared/types.ts'
 import { isNotAllocable, matchCategory } from '../../shared/categories.ts'
-import { calendarPeriod, formatDayRange, periodContext, periodLabel, periodOfKey } from '../../shared/period.ts'
+import { calendarPeriod, formatDayRange, periodContext, periodLabel, periodOfKey, periodsOfService } from '../../shared/period.ts'
 import { normalizedText, sameCostCandidates } from '../../shared/duplicates.ts'
 import { costItemBody, euro, showsTaxUnitField, type CostItemDraft } from '../../shared/costItem.ts'
 import { isInvoicePart } from '../../shared/splitPart.ts'
 import { compareText } from '../../shared/apportion.ts'
 import { SPLIT_TIE, splitByService } from './serviceSplit.ts'
-import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, chosenOtherPeriod, informsOnly, invoiceSumCheck, otherPeriodReason, scorePosition, serviceSplitOf } from '../../shared/assessment.ts'
+import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, chosenOtherPeriod, heatingSwitchText, informsOnly, invoiceSumCheck, otherPeriodReason, scorePosition, serviceSplitOf } from '../../shared/assessment.ts'
 
 // Eine Zeile, wie sie aus der KI kommt, noch ohne Nummer und ohne Buchung.
 export type NewLine = Pick<StoredAssessmentLine, 'description' | 'category' | 'categoryGuessed' | 'amountCents' | 'labor35aCents' | 'inputVatCents' | 'inputVatByRate'> & { laborGuessed?: boolean }
@@ -418,13 +418,23 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
   // ausgewerteten Zeile sind dieselben Positionen schon Kandidaten (rot, mit Rückfrage) und stehen hier nicht noch einmal.
   // Zu Teilen, die dieser Beleg schon geteilt angelegt hat (#1027, gleicher Leistungszeitraum, `receiptSourceOf` in
   // bookingPlan.ts), addiert sich eine Zeile über die Summenregel aller Teile.
-  // Durchsicht M2: Es entscheidet das Ziel, nicht die Kostenart der Zeile. Ein Teil, den dieser Beleg geteilt angelegt
-  // hat, nimmt jede Zeile auf; eine ungeteilte Position dieses Belegs ebenso, auch eine Zeile, die selbst geteilt würde.
+  // Durchsicht M2: Ein Teil, den dieser Beleg geteilt angelegt hat, nimmt jede Zeile auf. Eine ungeteilte Position
+  // dieses Belegs nur eine Zeile, die selbst nicht geteilt würde (Durchsicht N1: sonst fiele die Teilung still weg).
   const ownPart = (i: CostItem): boolean =>
-    (i.sourceId !== undefined && i.serviceFrom === a.serviceFrom && i.serviceTo === a.serviceTo) || !isInvoicePart(rules, i)
+    (i.sourceId !== undefined && i.serviceFrom === a.serviceFrom && i.serviceTo === a.serviceTo) || (splitPeriods === null && !isInvoicePart(rules, i))
   const sameReceipt = line.reassessed || (line.amountCents !== null && line.amountCents < 0) ? [] : ownItems.filter((i) =>
     i.period === target.key && !carriesCredit(i, ctx.booked) && i.key !== 'amounts' && i.key !== 'external' && ownPart(i) &&
     !ctx.booked.some((l) => l.costItemId === i.id && l.file !== undefined && ctx.twinNames.has(l.file)))
+  // Wechselt die Zeile mit einem dieser Ziele zwischen Heizung und kalten Kosten (Durchsicht N2), ist sie gelb und nie
+  // vorgewählt; die Vorschau fragt dann (`planBooking`).
+  const switches = sameReceipt.flatMap((i) => {
+    const text = heatingSwitchText(line.category, i.category)
+    return text === null ? [] : [`Verknüpfen mit „${i.description}“: ${text}`]
+  })
+  if (switches.length > 0) {
+    if (level === 'gruen') level = 'gelb'
+    reasons.push(...switches)
+  }
   return {
     fields,
     candidates: candidates.map((c) => ({
@@ -438,7 +448,7 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
     sameReceipt: sameReceipt.map((c) => ({ id: c.id, description: c.description, amountCents: c.amountCents, invoiceFile: c.invoiceFile ?? null, key: c.key, formOnly: false })),
     level,
     reasons,
-    preselected: ctx.twinOf === null && otherReason === null && !line.laborGuessed && info.length === 0 && aiRowPreselected({ category: line.category, preselect: aiPositionPreselect(defaults), problem, level, candidates }),
+    preselected: ctx.twinOf === null && otherReason === null && switches.length === 0 && !line.laborGuessed && info.length === 0 && aiRowPreselected({ category: line.category, preselect: aiPositionPreselect(defaults), problem, level, candidates }),
   }
 }
 
@@ -447,26 +457,33 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
 // Ohne gelesenen Betrag nennt er nur die Zeiträume (kein „0,00 €“); einen Teil in einem abgeschlossenen Zeitraum nennt er
 // mit. Ein berichtigter Betrag oder eine andere Kostenart zählen erst in der Vorschau, die mit den Angaben der Karte rechnet.
 // Der Ausweg für die Abrechnung nach Zahlung steht dabei (Durchsicht S5).
-function splitReason(rules: PeriodRules, a: StoredAssessment, line: StoredAssessmentLine, closed: readonly PeriodKey[]): string | null {
+// Hängen schon Zeilen dieses Belegs an einem Teil außerhalb des gewählten Zeitraums (etwa nach dem Löschen eines Teils,
+// Durchsicht S2b), nennt er ihn: Dort hängt dann auch diese Zeile.
+function splitReason(rules: PeriodRules, a: BoundAssessment, line: StoredAssessmentLine, closed: readonly PeriodKey[]): string | null {
   if (serviceSplitOf(rules, a, line.category) === null || !a.serviceFrom || !a.serviceTo) return null
   const parts = splitByService(rules, { id: SPLIT_TIE, description: line.description, amountCents: line.amountCents ?? 0, serviceFrom: a.serviceFrom, serviceTo: a.serviceTo })
   const shown = parts.map((p) => (line.amountCents === null ? periodLabel(p.period) : `${periodLabel(p.period)}: ${euro(p.amountCents)}`)).join(', ')
   const closedParts = parts.filter((p) => closed.includes(p.period.key)).map((p) => periodLabel(p.period))
+  const bound = a.bookedPeriod === null ? null : periodOfKey(rules, a.bookedPeriod)
   return `Leistungszeitraum ${formatDayRange(a.serviceFrom, a.serviceTo)} reicht über ${parts.length} Abrechnungszeiträume - wird nach Tagen geteilt: ${shown}` +
     (closedParts.length > 0 ? `. Abgeschlossen ist ${closedParts.join(', ')}; die Abrechnung dort bleibt eingefroren` : '') +
+    (bound !== null && bound.key !== a.requestedPeriod ? `. Zeilen dieses Belegs hängen am Teil in ${periodLabel(bound)}; diese Zeile hängt dann auch dort` : '') +
     '. Wer nach Zahlung abrechnet, ändert das Jahr der Buchung; dann wird nicht geteilt'
 }
 
-// Die Teile der Quelle, an deren Teil eine gebuchte Zeile hängt (#1027, Durchsicht S4), der Reihe nach; nur bei mehr als einem.
-function partsOf(costItemId: string | null, ctx: DescribeContext): Pick<AssessmentLine, 'itemParts'> {
+// Die Teile der Quelle, an deren Teil eine gebuchte Zeile hängt (#1027, Durchsicht S4), der Reihe nach; bei mehr als
+// einem, oder wenn Teile gelöscht sind (`partsDeleted`: weniger Teile als Zeiträume des Leistungszeitraums). Dann zeigt
+// die Ansicht den übrigen Teil statt des Betrags der Zeile, der nicht mehr in den Kosten steht.
+function partsOf(costItemId: string | null, ctx: DescribeContext): Pick<AssessmentLine, 'itemParts' | 'partsDeleted'> {
   const item = costItemId ? ctx.items.find((i) => i.id === costItemId) : undefined
   if (!item?.sourceId) return {}
   const parts = ctx.items.filter((i) => i.sourceId === item.sourceId).sort((x, y) => compareText(x.period, y.period))
-  if (parts.length < 2) return {}
+  const deleted = periodsOfService(ctx.rules, item.serviceFrom, item.serviceTo).length > parts.length
+  if (parts.length < 2 && !deleted) return {}
   return { itemParts: parts.map((p) => {
     const period = periodOfKey(ctx.rules, p.period)
     return { id: p.id, description: p.description, amountCents: p.amountCents, periodLabel: period ? periodLabel(period) : p.period }
-  }) }
+  }), ...(deleted ? { partsDeleted: true as const } : {}) }
 }
 
 export function describeAssessment(record: { assessment: StoredAssessment; lines: readonly StoredAssessmentLine[] }, ctx: DescribeContext): AssessmentView {

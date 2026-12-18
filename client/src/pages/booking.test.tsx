@@ -541,6 +541,23 @@ test('#1027: eine geteilt angelegte Zeile nennt alle Teile und „Rückgängig: 
   expect(screen.getByText(/Rückgängig: alle 2 Teile löschen/)).toBeTruthy()
 })
 
+// #1027, Durchsicht (KANN): Sind Teile gelöscht, nennt die Zeile den übrigen Teil und „übrige Teile gelöscht“ statt des
+// Betrags der Zeile, der so nicht mehr in den Kosten steht.
+test('#1027: nach dem Löschen bis auf einen Teil zeigt die Zeile „übrige Teile gelöscht“ statt des Zeilenbetrags', () => {
+  const base = crafted({})
+  const line = base.lines[0] ?? assert.fail('keine Zeile')
+  const view: AssessmentView = { ...base, lines: [{
+    ...line, amountCents: 30000, state: 'created', booking: 'created', costItemId: 'p2', suggestion: null, itemDescription: 'Hausmeister (anteilig 01.07.–31.12.2026)',
+    itemParts: [{ id: 'p2', description: 'Hausmeister (anteilig 01.07.–31.12.2026)', amountCents: 15123, periodLabel: '2026/2027' }],
+    partsDeleted: true,
+  }] }
+  render(<UIProvider><AssessmentReview assessment={view} units={UNITS} onChange={() => {}} onOpenItem={() => {}} /></UIProvider>)
+  expect(screen.getByText(/angelegt; übrig ist 2026\/2027 151,23 €/)).toBeTruthy()
+  expect(screen.getAllByText(/übrige Teile gelöscht/).length).toBeGreaterThan(0)
+  expect(screen.queryByText(/300,00/)).toBeNull()
+  expect(screen.getByText(/Rückgängig: den übrigen Teil löschen/)).toBeTruthy()
+})
+
 // ---------- Integrationsdurchsicht ----------
 
 test('H1: eine erneut ausgewertete Zeile an eine schon aus diesem Beleg gebuchte Position verknüpfen fragt mit „Trotzdem verknüpfen“ nach', async () => {

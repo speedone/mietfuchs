@@ -88,6 +88,30 @@ Entschieden in der Durchsicht mit frischem Kontext, umgesetzt je mit vorher rote
   Das Orakel der Zufallsinvariante bildet die Zeiträume selbst aus den Regeln und prüft den Empfänger des Restcents.
   Der CHANGELOG nennt, dass `moveBookedLines` für jede Quelle gilt.
 
+## Nach der zweiten Durchsicht
+
+Entschieden in der zweiten Durchsicht, umgesetzt je mit vorher rotem Test (booking-teilen.test.ts, „Durchsicht N1/N2/S2b“;
+client booking.test.tsx):
+
+- **N1, geteilt bleibt geteilt** (ersetzt den zweiten Teil von M2): Verknüpfen ist nur zulässig, wenn die Zeile dieselbe
+  Behandlung bekommt wie ohne Verknüpfen. Eine Zeile, die selbst geteilt würde, kommt nicht in eine ungeteilte Position
+  desselben Belegs; der Planer lehnt ab („Diese Zeile wird nach Tagen auf mehrere Abrechnungszeiträume geteilt; die
+  gewählte Position ist nicht geteilt. Legen Sie sie als neue Position an.“), und `ownPart`/`sameReceipt` bieten solche
+  Ziele nicht an, auch nicht über „Alle offenen Zeilen verknüpfen“. Vorher fiel die Teilung still weg.
+- **N2, Wechsel zwischen Heizung und kalten Kosten**: Wechselt eine Zeile beim Verknüpfen zwischen „Heizung und
+  Warmwasser“ und einer kalten Kostenart (in beide Richtungen, geteilt oder nicht), ist sie gelb und nicht vorgewählt,
+  und die Vorschau fragt mit dem Satz aus `heatingSwitchText` (shared/assessment.ts), etwa „Die Kostenart der Zeile
+  (Heizung und Warmwasser) wird zu Wasser/Abwasser; sie wird dann nicht nach Verbrauch verteilt.“ Ein Wechsel innerhalb
+  der kalten Kosten bleibt wie bisher.
+- **S2b, Erbe nach dem Löschen**: Wird der Teil gelöscht, an dem die Zeilen hängen, wandern sie zum Teil im Zeitraum des
+  gelöschten mit dem größten Betrag, sonst zum zeitlich nächsten (bei Gleichstand dem früheren); vorher zum frühesten.
+  Liegt er nicht im gewählten Zeitraum, nennt ihn der gelbe Satz („Zeilen dieses Belegs hängen am Teil in …“).
+- **Gelöschte Teile**: Fehlen Teile der Quelle, nennt die gebuchte Zeile „übrige Teile gelöscht“ statt des
+  Zeilenbetrags (`AssessmentLine.partsDeleted`), auch wenn nur ein Teil übrig ist.
+- **Tests**: Die Zufallsinvariante prüft auch Jahr der Zahlung und Umsatzsteuer je Teil und ein von Hand geändertes Jahr;
+  eine zweite Invariante verknüpft und löst Zeilen über die Quelle (auch nach gelöschtem Teil) gegen ein Anlegen mit der
+  Summe; ein Clienttest prüft „Alle offenen Zeilen verknüpfen“ in einer geteilten Rechnung.
+
 ## Bestehende Buchungen
 
 Eine Buchung ohne Leistungszeitraum über mehrere Zeiträume ändert sich nicht. Bereits gebuchte Belege werden nicht

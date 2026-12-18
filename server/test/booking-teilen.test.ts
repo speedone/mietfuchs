@@ -209,8 +209,36 @@ test('Wird der Teil gelöscht, an dem die Zeile hängt, wandert sie zu einem üb
     assert.equal(v.lines[0]?.state, 'created', 'der Beleg bleibt gebucht, solange ein Teil der Rechnung steht')
     const rest = await fromReceipt(w, 'g.pdf')
     assert.deepEqual(rest.map((c) => c.id), [v.lines[0]?.costItemId])
+    // Durchsicht (KANN): Die Ansicht nennt den übrigen Teil und dass die übrigen gelöscht sind, nicht den Betrag der Zeile.
+    assert.deepEqual([v.lines[0]?.itemParts?.map((p) => [p.periodLabel, p.amountCents]), v.lines[0]?.partsDeleted], [[['2025/2026', 18100]], true])
     await w.opened.write((db) => removeEntity(db, 'costItems', rest[0]?.id ?? assert.fail()))
     assert.equal((await w.opened.read((db) => viewAssessment(db, r.assessment.id, w.uploadDir))).lines[0]?.state, 'open', 'mit dem letzten Teil ist die Zeile wieder offen')
+  })
+})
+
+// Durchsicht S2b: Wird der Teil gelöscht, an dem die Zeilen hängen, gehen sie an den Teil im selben Zeitraum mit dem
+// größten Betrag, sonst an den zeitlich nächsten (bei Gleichstand den früheren), nicht an den frühesten. Der gelbe Satz
+// der offenen Zeilen nennt den Teil, an dem sie dann hängen.
+test('Durchsicht S2b (#1027): nach dem Löschen hängen die Zeilen am zeitlich nächsten Teil, der gelbe Satz nennt ihn', async () => {
+  await withWorld(async (w) => {
+    await w.opened.write(async (db) => { await db.insert(periodChangesTable).values([{ propertyId: 'objekt-1', fromMonth: '2027-01' }]) })
+    const r = await receipt(w, 'abgaben.pdf', {
+      serviceTo: '2027-12-31',
+      lines: [
+        { description: 'Grundsteuer', category: 'Grundsteuer', categoryGuessed: false, amountCents: 73000, labor35aCents: null },
+        { description: 'Grundsteuer Nachtrag', category: 'Grundsteuer', categoryGuessed: false, amountCents: 1000, labor35aCents: null },
+      ],
+    })
+    await book(w, r, [{ idx: 0, action: 'create', fields: fields('Grundsteuer', 'Grundsteuer', 73000) }])
+    const parts = await fromReceipt(w, 'abgaben.pdf')
+    assert.deepEqual(parts.map((c) => c.period), ['2025-07', '2026-07', '2027-01'])
+    const home = (await view(w, r)).lines[0]?.costItemId ?? assert.fail('nicht gebucht')
+    assert.equal(parts.find((c) => c.id === home)?.period, '2026-07')
+    await w.opened.write((db) => removeEntity(db, 'costItems', home))
+    const v = await view(w, r)
+    assert.equal(parts.find((c) => c.id === v.lines[0]?.costItemId)?.period, '2027-01', 'der zeitlich nächste Teil, nicht der früheste')
+    const reasons = v.lines[1]?.suggestion?.reasons ?? assert.fail('kein Vorschlag')
+    assert.ok(reasons.some((x) => /hängen am Teil in 2027/.test(x)), reasons.join(' | '))
   })
 })
 
@@ -264,6 +292,8 @@ test('Invariante (#1027): zufällige Rhythmen mit Rumpf, Teile nach Tagen aus ei
   const rng = rngOf(1027)
   const int = (lo: number, hi: number): number => lo + Math.floor(rng() * (hi - lo + 1))
   let splitRuns = 0
+  let handRuns = 0
+  let vatRuns = 0
   for (let run = 0; run < 400; run++) {
     const changes = [...new Set(Array.from({ length: int(0, 2) }, () => `${int(2023, 2028)}-${pad(int(1, 12))}`))].sort()
     const rules: PeriodRules = rng() < 0.15 ? CALENDAR_RULES : { startMonth: int(1, 12), changes }
@@ -282,16 +312,29 @@ test('Invariante (#1027): zufällige Rhythmen mit Rumpf, Teile nach Tagen aus ei
     })
     const total = daysOf(serviceFrom, serviceTo)
     const where = `Lauf ${run}: ${JSON.stringify(rules)}, Leistung ${serviceFrom}-${serviceTo}, ${amount} ct`
-    const a = assessmentOf({ year, serviceFrom, serviceTo, invoiceDate: serviceTo, requestedPeriod: overlapping[0] ? periodKey(overlapping[0].key) : null, requestedYear: year })
+    // Rechnungsdatum bis über ein Jahr nach dem Ende (Jahr der Zahlung je Teil, geklemmt), Umsatzsteuer nur in manchen
+    // Zeiträumen, und in manchen Läufen ein von Hand geändertes Jahr (Durchsicht S5: dann wird nicht geteilt).
+    const invoiceDate = new Date(Date.parse(`${serviceTo}T00:00:00Z`) + int(0, 500) * MS_DAY).toISOString().slice(0, 10)
+    const vat = rng() < 0.5 ? Math.floor((amount * 19) / 119) : null
+    const parity = int(0, 1)
+    const vatIn = (from: string): boolean => (Number(from.slice(0, 4)) + Number(from.slice(5, 7))) % 2 === parity
+    const handYear = rng() < 0.15
+    const bookYear = handYear ? year + 1 : year
+    const a = assessmentOf({ year: bookYear, serviceFrom, serviceTo, invoiceDate, requestedPeriod: overlapping[0] ? periodKey(overlapping[0].key) : null, requestedYear: bookYear })
+    const line: StoredAssessmentLine = { ...lineOf(amount, labor), ...(vat !== null ? { inputVatCents: vat, inputVatByRate: [{ rate: 19, included: true, netCents: amount - vat, vatCents: vat }] } : {}) }
     let n = 0
     const planned = planBooking({
-      assessment: a, lines: [lineOf(amount, labor)], items: [], booked: [], units: [], twinFiles: [], fileNames: new Map(), closed: [], rules,
+      assessment: a, lines: [line], items: [], booked: [], units: [], twinFiles: [], fileNames: new Map(), closed: [], rules, vatTenancyIn: (from) => vatIn(from),
     }, [{ idx: 0, action: 'create', despiteCandidates: true, fields: fields('Reinigung', 'Gebäudereinigung', amount, { labor35aCents: labor }) }], () => `p-${++n}`)
     assert.deepEqual(planned.preview.errors, [], where)
     const creates = planned.writes.flatMap((x) => (x.kind === 'createItem' ? [x.body] : []))
-    if (overlapping.length < 2) {
+    if (overlapping.length < 2 || handYear) {
       assert.equal(creates.length, 1, where)
       assert.equal(creates[0]?.amountCents, amount, where)
+      if (handYear && overlapping.length >= 2) {
+        handRuns += 1
+        assert.ok(planned.preview.notices.some((x) => /nicht nach Tagen geteilt/.test(x)), `${where}: Satz zum geänderten Jahr`)
+      }
       continue
     }
     splitRuns += 1
@@ -306,8 +349,35 @@ test('Invariante (#1027): zufällige Rhythmen mit Rumpf, Teile nach Tagen aus ei
     assert.equal(sources.length, 1, where)
     const lineWrite = planned.writes.find((x) => x.kind === 'line')
     assert.ok(lineWrite?.kind === 'line' && planned.writes.some((x) => x.kind === 'createItem' && x.id === lineWrite.change.costItemId && x.sourceId === sources[0]), where)
+    // Jahr der Zahlung je Teil: nur bei einem Zeitraum über zwei Kalenderjahre, das Jahr des Rechnungsdatums, geklemmt auf
+    // Beginn bis ein Jahr nach dem Ende des Zeitraums.
+    const span = new Map(all.map((p) => [p.key, p]))
+    assert.deepEqual(creates.map((c) => c.taxYear ?? null), overlapping.map((o) => {
+      const p = span.get(o.key) ?? assert.fail(o.key)
+      const first = Number(p.from.slice(0, 4))
+      const last = Number(p.to.slice(0, 4))
+      return first === last ? null : Math.min(last + 1, Math.max(first, Number(invoiceDate.slice(0, 4))))
+    }), `${where}: Jahr der Zahlung je Teil`)
+    // Umsatzsteuer je Teil: nach dem Betrag des Teils (abgerundet oder aufgerundet vom genauen Anteil), nur in Zeiträumen
+    // mit Umsatzsteuer; je Satz dieselbe Steuer.
+    if (vat !== null) {
+      let shared = 0
+      creates.forEach((c, k) => {
+        const o = overlapping[k] ?? assert.fail('kein Zeitraum')
+        if (!vatIn(span.get(o.key)?.from ?? '')) { assert.equal(c.inputVatCents ?? null, null, `${where}: keine Steuer in ${o.key}`); return }
+        const exact = (vat * c.amountCents) / amount
+        const got = c.inputVatCents ?? assert.fail(`${where}: Steuer fehlt in ${o.key}`)
+        assert.ok(got === Math.floor(exact) || got === Math.ceil(exact), `${where}: Steuer ${got} statt ${exact} in ${o.key}`)
+        assert.equal(c.inputVatByRate?.reduce((t, r) => t + r.vatCents, 0), got, `${where}: Steuer je Satz in ${o.key}`)
+        shared += got
+      })
+      if (creates.every((c, k) => vatIn(span.get(overlapping[k]?.key ?? '')?.from ?? ''))) assert.equal(shared, vat, `${where}: Steuersumme`)
+      vatRuns += 1
+    }
   }
   assert.ok(splitRuns > 100, `zu wenige geteilte Läufe: ${splitRuns}`)
+  assert.ok(handRuns > 10, `zu wenige Läufe mit geändertem Jahr: ${handRuns}`)
+  assert.ok(vatRuns > 50, `zu wenige Läufe mit Umsatzsteuer: ${vatRuns}`)
 })
 
 // ---------- Durchsicht vor dem PR ----------
@@ -332,7 +402,10 @@ test('Durchsicht M1 (#1027): eine weitere Zeile desselben Bescheids gilt nicht a
   })
 })
 
-test('Durchsicht M2a (#1027): eine Heizkostenzeile verknüpft mit dem Teil einer geteilten Rechnung desselben Belegs', async () => {
+const SWITCH_TO_COLD = 'Die Kostenart der Zeile (Heizung und Warmwasser) wird zu Wasser/Abwasser; sie wird dann nicht nach Verbrauch verteilt.'
+const SWITCH_TO_HEATING = 'Die Kostenart der Zeile (Wasser/Abwasser) wird zu Heizung und Warmwasser; sie wird dann mit den Heizkosten nach der Heizkostenverordnung verteilt.'
+
+test('Durchsicht M2a, N2 (#1027): eine Heizkostenzeile in den Teil einer geteilten kalten Rechnung nur nach Rückfrage, gelb und nicht vorgewählt', async () => {
   await withWorld(async (w) => {
     const r = await receipt(w, 'wasser.pdf', {
       year: 2025, detectedYear: 2025, requestedYear: 2025, requestedPeriod: periodKey('2025-01'), invoiceDate: '2026-05-15', serviceFrom: '2025-05-01', serviceTo: '2026-04-30',
@@ -343,31 +416,65 @@ test('Durchsicht M2a (#1027): eine Heizkostenzeile verknüpft mit dem Teil einer
     })
     await book(w, r, [{ idx: 0, action: 'create', fields: fields('Wasser', 'Wasser/Abwasser', 120000) }])
     const home = (await view(w, r)).lines[0]?.costItemId ?? assert.fail('nicht gebucht')
-    const { preview, outcome } = await book(w, r, [{ idx: 1, action: 'link', costItemId: home }])
-    assert.deepEqual(preview.errors, [])
+    const s = (await view(w, r)).lines[1]?.suggestion ?? assert.fail('kein Vorschlag')
+    assert.deepEqual(s.sameReceipt?.map((c) => c.id), [home])
+    assert.equal(s.level, 'gelb', s.reasons.join(' | '))
+    assert.equal(s.preselected, false)
+    assert.ok(s.reasons.some((x) => x.includes(SWITCH_TO_COLD)), s.reasons.join(' | '))
+    const asked = await w.opened.read((db) => previewBooking(db, r.assessment.id, [{ idx: 1, action: 'link', costItemId: home }], w.uploadDir))
+    assert.deepEqual(asked.errors, [])
+    assert.equal(asked.confirm.length, 1, JSON.stringify(asked))
+    assert.ok(asked.confirm[0]?.message.includes(SWITCH_TO_COLD), asked.confirm[0]?.message)
+    const { preview, outcome } = await book(w, r, [{ idx: 1, action: 'link', costItemId: home, despiteCandidates: true }])
+    assert.deepEqual([preview.errors, preview.confirm], [[], []])
     assert.equal(outcome.kind, 'done')
     const whole = splitByService(CAL, { id: SPLIT_TIE, description: 'x', amountCents: 126000, serviceFrom: '2025-05-01', serviceTo: '2026-04-30' })
     assert.deepEqual((await fromReceipt(w, 'wasser.pdf')).map((c) => [c.period, c.amountCents]), whole.map((p) => [p.period.key, p.amountCents]))
   }, 1)
 })
 
-test('Durchsicht M2b (#1027): eine geteilte Zeile verknüpft mit einer ungeteilten Position desselben Belegs wie bisher', async () => {
+test('Durchsicht N2 (#1027): umgekehrt eine kalte Zeile in eine Heizposition desselben Belegs ebenso nur nach Rückfrage', async () => {
   await withWorld(async (w) => {
     const r = await receipt(w, 'gas.pdf', {
-      year: 2025, detectedYear: 2025, requestedYear: 2025, requestedPeriod: periodKey('2025-01'), invoiceDate: '2026-05-15', serviceFrom: '2025-05-01', serviceTo: '2026-04-30',
+      year: 2025, detectedYear: 2025, requestedYear: 2025, requestedPeriod: periodKey('2025-01'), invoiceDate: '2026-01-15', serviceFrom: '2025-01-01', serviceTo: '2025-12-31',
       lines: [
         { description: 'Gas', category: 'Heizung und Warmwasser', categoryGuessed: false, amountCents: 200000, labor35aCents: null },
-        { description: 'Messentgelt', category: 'Sonstige Betriebskosten', categoryGuessed: false, amountCents: 3000, labor35aCents: null },
+        { description: 'Wasserzähler', category: 'Wasser/Abwasser', categoryGuessed: false, amountCents: 3000, labor35aCents: null },
       ],
     })
     await book(w, r, [{ idx: 0, action: 'create', fields: fields('Gas', 'Heizung und Warmwasser', 200000) }])
     const gas = (await view(w, r)).lines[0]?.costItemId ?? assert.fail('nicht gebucht')
-    const v = (await view(w, r)).lines[1]?.suggestion ?? assert.fail('kein Vorschlag')
-    assert.deepEqual(v.sameReceipt?.map((c) => c.id), [gas], 'die Gasposition steht zum Addieren bereit')
-    const { preview, outcome } = await book(w, r, [{ idx: 1, action: 'link', costItemId: gas }])
-    assert.deepEqual(preview.errors, [])
+    const s = (await view(w, r)).lines[1]?.suggestion ?? assert.fail('kein Vorschlag')
+    assert.deepEqual(s.sameReceipt?.map((c) => c.id), [gas])
+    assert.equal(s.level, 'gelb', s.reasons.join(' | '))
+    assert.equal(s.preselected, false)
+    assert.ok(s.reasons.some((x) => x.includes(SWITCH_TO_HEATING)), s.reasons.join(' | '))
+    const asked = await w.opened.read((db) => previewBooking(db, r.assessment.id, [{ idx: 1, action: 'link', costItemId: gas }], w.uploadDir))
+    assert.ok(asked.confirm.some((c) => c.message.includes(SWITCH_TO_HEATING)), JSON.stringify(asked))
+    const { outcome } = await book(w, r, [{ idx: 1, action: 'link', costItemId: gas, despiteCandidates: true }])
     assert.equal(outcome.kind, 'done')
     assert.deepEqual((await fromReceipt(w, 'gas.pdf')).map((c) => [c.period, c.amountCents]), [['2025-01', 203000]])
+  }, 1)
+})
+
+const N1_SENTENCE = 'Diese Zeile wird nach Tagen auf mehrere Abrechnungszeiträume geteilt; die gewählte Position ist nicht geteilt. Legen Sie sie als neue Position an.'
+
+test('Durchsicht M2b, N1 (#1027): eine Zeile, die geteilt würde, kommt nicht in eine ungeteilte Position desselben Belegs', async () => {
+  await withWorld(async (w) => {
+    const r = await receipt(w, 'waerme.pdf', {
+      year: 2025, detectedYear: 2025, requestedYear: 2025, requestedPeriod: periodKey('2025-01'), invoiceDate: '2026-05-15', serviceFrom: '2025-05-01', serviceTo: '2026-04-30',
+      lines: [
+        { description: 'Zählermiete Wärme', category: 'Heizung und Warmwasser', categoryGuessed: false, amountCents: 6000, labor35aCents: null },
+        { description: 'Wasser', category: 'Wasser/Abwasser', categoryGuessed: false, amountCents: 120000, labor35aCents: null },
+      ],
+    })
+    await book(w, r, [{ idx: 0, action: 'create', fields: fields('Zählermiete Wärme', 'Heizung und Warmwasser', 6000) }])
+    const heat = (await view(w, r)).lines[0]?.costItemId ?? assert.fail('nicht gebucht')
+    const s = (await view(w, r)).lines[1]?.suggestion ?? assert.fail('kein Vorschlag')
+    assert.deepEqual(s.sameReceipt ?? [], [], 'die ungeteilte Heizposition steht nicht zum Addieren bereit')
+    const preview = await w.opened.read((db) => previewBooking(db, r.assessment.id, [{ idx: 1, action: 'link', costItemId: heat, despiteCandidates: true }], w.uploadDir))
+    assert.deepEqual(preview.errors.map((e) => e.message.includes(N1_SENTENCE)), [true], JSON.stringify(preview.errors))
+    assert.deepEqual((await fromReceipt(w, 'waerme.pdf')).map((c) => [c.period, c.amountCents]), [['2025-01', 6000]])
   }, 1)
 })
 
@@ -419,6 +526,52 @@ test('Durchsicht S5 (#1027): ein von Hand geändertes Jahr teilt nicht, Ampel un
     assert.ok(preview.notices.some((n) => /nicht nach Tagen geteilt/.test(n) && n.includes('Jahr')), preview.notices.join(' | '))
     assert.equal(outcome.kind, 'done')
     assert.equal((await fromReceipt(w, 'h.pdf')).length, 1)
+  })
+})
+
+// Invariante der Summenregel über die Quelle (`sumOverSource`): k Zeilen anlegen bzw. verknüpfen, einige wieder lösen; die
+// Teile sind dann, was ein einziges Anlegen mit der Summe der gebuchten Zeilen ergäbe. Mit einem gelöschten Teil bekommt
+// der übrige seinen Anteil an dieser Summe, der gelöschte Zeitraum fällt weg.
+test('Invariante (#1027): Verknüpfen und Lösen über die Quelle gleicht einem Anlegen mit der Summe, auch mit gelöschtem Teil', async () => {
+  const rng = rngOf(10271)
+  const int = (lo: number, hi: number): number => lo + Math.floor(rng() * (hi - lo + 1))
+  await withWorld(async (w) => {
+    for (let run = 0; run < 8; run++) {
+      const amounts = Array.from({ length: int(2, 4) }, () => int(1, 500_000))
+      const file = `lauf-${run}.pdf`
+      const r = await receipt(w, file, { lines: amounts.map((amountCents, i) => ({ description: `Grundsteuer ${i}`, category: 'Grundsteuer', categoryGuessed: false, amountCents, labor35aCents: null })) })
+      await book(w, r, [{ idx: 0, action: 'create', despiteCandidates: true, fields: fields('Grundsteuer 0', 'Grundsteuer', amounts[0] ?? 0) }])
+      const home = (await view(w, r)).lines[0]?.costItemId ?? assert.fail('nicht gebucht')
+      const deleted = run % 2 === 1
+      let gonePeriod: string | null = null
+      if (deleted) {
+        const other = (await fromReceipt(w, file)).find((c) => c.id !== home) ?? assert.fail('kein zweiter Teil')
+        gonePeriod = other.period
+        await w.opened.write((db) => removeEntity(db, 'costItems', other.id))
+      }
+      const where = `Lauf ${run}: ${amounts.join(', ')}${deleted ? ', ein Teil gelöscht' : ''}`
+      const expect = async (booked: readonly number[]) => {
+        const sum = booked.reduce((t, i) => t + (amounts[i] ?? 0), 0)
+        const whole = splitByService(RULES_JULY, { id: SPLIT_TIE, description: 'x', amountCents: sum, serviceFrom: '2026-01-01', serviceTo: '2026-12-31' })
+          .filter((p) => p.period.key !== gonePeriod)
+        assert.deepEqual((await fromReceipt(w, file)).map((c) => [c.period, c.amountCents]), whole.map((p) => [p.period.key, p.amountCents]), `${where}: gebucht ${booked.join(', ')}`)
+      }
+      const parts = await fromReceipt(w, file)
+      const linked: number[] = []
+      for (let i = 1; i < amounts.length; i++) {
+        const target = parts[int(0, parts.length - 1)] ?? assert.fail('kein Teil')
+        const { preview } = await book(w, r, [{ idx: i, action: 'link', costItemId: target.id }])
+        assert.deepEqual(preview.errors, [], where)
+        linked.push(i)
+      }
+      await expect([0, ...linked])
+      const released = linked.filter(() => rng() < 0.5)
+      if (released.length > 0) {
+        const { preview } = await book(w, r, released.map((idx) => ({ idx, action: 'release' as const })))
+        assert.deepEqual(preview.errors, [], where)
+      }
+      await expect([0, ...linked.filter((i) => !released.includes(i))])
+    }
   })
 })
 

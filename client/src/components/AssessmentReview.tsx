@@ -279,7 +279,10 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                   <td><span className="ampel gruen" /></td>
                   <td colSpan={3}>
                     {line.description} · {line.category}
-                    <div className="muted">{line.itemParts
+                    <div className="muted">{line.itemParts && line.partsDeleted
+                      // Teile gelöscht (#1027): nur, was übrig ist; der Betrag der Zeile steht so nicht mehr in den Kosten.
+                      ? `✓ ${line.state === 'created' ? 'angelegt' : 'verknüpft'}; übrig ist ${line.itemParts.map((p) => `${p.periodLabel} ${fmtEuro(p.amountCents)}`).join(', ')}, übrige Teile gelöscht`
+                      : line.itemParts
                       // Nach Tagen geteilt (#1027, Durchsicht S4): alle Teile mit Zeitraum und Betrag.
                       ? `✓ ${line.state === 'created' ? `angelegt als ${line.itemParts.length} Teile` : `verknüpft mit den ${line.itemParts.length} Teilen`}: ${line.itemParts.map((p) => `${p.periodLabel} ${fmtEuro(p.amountCents)}`).join(', ')}`
                       : line.state === 'created' ? `✓ angelegt als „${line.itemDescription ?? '?'}“` : `✓ verknüpft mit „${line.itemDescription ?? '?'}“`}</div>
@@ -296,7 +299,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                       return (
                         <div className="muted">
                           <span>{line.itemParts
-                            ? `Rückgängig: alle ${line.itemParts.length} Teile löschen. Das geht auf der Seite Kosten: Öffnen Sie jeden Teil mit „✎ Bearbeiten“ und löschen Sie ihn dort mit „Löschen …“; mit dem letzten ist die Zeile wieder offen.`
+                            ? `Rückgängig: ${line.itemParts.length === 1 ? 'den übrigen Teil' : `alle ${line.itemParts.length} Teile`} löschen. Das geht auf der Seite Kosten: Öffnen Sie jeden Teil mit „✎ Bearbeiten“ und löschen Sie ihn dort mit „Löschen …“; mit dem letzten ist die Zeile wieder offen.`
                             : 'Rückgängig machen Sie das auf der Seite Kosten: Öffnen Sie die Position mit „✎ Bearbeiten“ und löschen Sie sie dort mit „Löschen …“.'}</span>{' '}
                           <button type="button" className="btn small secondary" onClick={() => onOpenItem(id)}>Position öffnen{' '}<span className="sr-only">({line.itemDescription ?? line.description})</span></button>
                         </div>
@@ -304,7 +307,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                     })()}
                   </td>
                   <td className="num">
-                    {line.amountCents === null ? '-' : fmtEuro(line.amountCents)}
+                    {line.partsDeleted ? 'übrige Teile gelöscht' : line.amountCents === null ? '-' : fmtEuro(line.amountCents)}
                     <div className="muted">{line.labor35aCents === null ? '-' : fmtEuro(line.labor35aCents)}</div>
                   </td>
                 </tr></tbody>

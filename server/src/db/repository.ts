@@ -3995,8 +3995,16 @@ export async function insertCostSource(tx: Executor, propertyId: string, id: str
 // (#1027), wie beim Wechsel des Rhythmus (`rewriteCostItemFamily`): Mit `SET NULL` stünde der Beleg sonst wieder offen im
 // Eingang, obwohl die übrigen Teile der Rechnung in den Kosten stehen, und ließe sich ein zweites Mal buchen (#184). Erst
 // mit dem letzten Teil ist die Zeile wieder offen.
+// Erbe ist der Teil im Zeitraum des gelöschten mit dem größten Betrag, sonst der zeitlich nächste, bei Gleichstand der
+// frühere (Durchsicht S2b): Der früheste Teil zöge die übrigen Zeilen des Belegs sonst in einen fernen Zeitraum.
 async function moveBookedLines(tx: Executor, id: string, sourceId: string): Promise<void> {
-  const [heir] = await tx.select({ id: costItems.id }).from(costItems).where(and(eq(costItems.sourceId, sourceId), ne(costItems.id, id))).orderBy(costItems.period).limit(1)
+  const [gone] = await tx.select({ period: costItems.period }).from(costItems).where(eq(costItems.id, id))
+  const siblings = await tx.select({ id: costItems.id, period: costItems.period, amountCents: costItems.amountCents }).from(costItems)
+    .where(and(eq(costItems.sourceId, sourceId), ne(costItems.id, id)))
+  const month = (key: string): number => Number(key.slice(0, 4)) * 12 + Number(key.slice(5, 7))
+  const at = gone === undefined ? 0 : month(gone.period)
+  const heir = [...siblings].sort((x, y) => Math.abs(month(x.period) - at) - Math.abs(month(y.period) - at)
+    || Math.abs(y.amountCents) - Math.abs(x.amountCents) || compareText(x.period, y.period) || compareText(x.id, y.id))[0]
   if (heir !== undefined) await tx.update(assessmentLines).set({ costItemId: heir.id }).where(eq(assessmentLines.costItemId, id))
 }
 

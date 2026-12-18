@@ -23,10 +23,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   das Kalenderjahr in einem Objekt, das Juli bis Juni abrechnet, oder eine Rechnung Dezember bis November) werden nach
   Tagen geteilt gebucht, centgenau wie beim Erfassen von Hand. Vorher landete die ganze Rechnung in einem Zeitraum. Die
   Zeile ist gelb und nennt die Teile samt Ausweg für die Abrechnung nach Zahlung (Jahr der Buchung ändern, dann wird
-  nicht geteilt); weitere Zeilen desselben Belegs lassen sich zu den Teilen addieren, mit einer fremden Position
-  verknüpfen lässt sie sich nicht. Die gebuchte Zeile nennt alle Teile mit Betrag. Heizkosten werden wie bisher nicht
-  geteilt. Geändert für jede aufgeteilte Rechnung: Wird der Teil gelöscht, an dem eine Zeile aus dem Eingang hängt,
-  wandert die Zeile zu einem übrigen Teil; offen ist sie erst wieder mit dem letzten Teil, vorher sofort
+  nicht geteilt); weitere Zeilen desselben Belegs lassen sich zu den Teilen addieren, mit einer fremden oder einer
+  ungeteilten Position verknüpfen lässt sie sich nicht. Die gebuchte Zeile nennt alle Teile mit Betrag. Heizkosten werden
+  wie bisher nicht geteilt. Wechselt eine Zeile beim Verknüpfen zwischen Heizkosten und kalten Kosten, ist sie gelb und
+  die Vorschau fragt nach. Geändert für jede aufgeteilte Rechnung: Wird der Teil gelöscht, an dem eine Zeile aus dem
+  Eingang hängt, wandert die Zeile zum Teil im selben oder im zeitlich nächsten Zeitraum; offen ist sie erst wieder mit
+  dem letzten Teil, vorher sofort
   ([#1027](https://github.com/speedone/mietfuchs/issues/1027)).
 
 ## [0.25.0] – 2026-12-17

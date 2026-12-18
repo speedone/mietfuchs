@@ -315,6 +315,17 @@ export function unsplitByYear(rules: PeriodRules, a: Pick<StoredAssessment, 'yea
   return periodsOfService(rules, a.serviceFrom, a.serviceTo).length > 1
 }
 
+// Wechselt eine Zeile beim Verknüpfen zwischen Heizung und kalten Kosten (#1027, Durchsicht N2), in beiden Richtungen?
+// Dann der Satz dazu, sonst null. Die Zeile nimmt die Kostenart der Position an; als Heizkosten verteilt die
+// Heizkostenverordnung, als kalte Kosten nicht. Ein Wechsel innerhalb der kalten Kosten bleibt ohne Satz wie bisher.
+export function heatingSwitchText(lineCategory: string, targetCategory: string): string | null {
+  const fromHeating = lineCategory === HEATING_CATEGORY
+  if (fromHeating === (targetCategory === HEATING_CATEGORY)) return null
+  return fromHeating
+    ? `Die Kostenart der Zeile (${lineCategory}) wird zu ${targetCategory}; sie wird dann nicht nach Verbrauch verteilt.`
+    : `Die Kostenart der Zeile (${lineCategory}) wird zu ${targetCategory}; sie wird dann mit den Heizkosten nach der Heizkostenverordnung verteilt.`
+}
+
 // ---------- Notizen einer E-Rechnung (#189) ----------
 
 // Eine Notiz, die nur informiert: Sie stellt keinen Betrag der Zeilen in Frage. Heute genau eine, die zu bereits
