@@ -7,13 +7,13 @@ import type {
   StoredAssessment, StoredAssessmentLine, Unit, VatByRate,
 } from '../../shared/types.ts'
 import { isNotAllocable, matchCategory } from '../../shared/categories.ts'
-import { calendarPeriod, formatDayRange, periodContext, periodLabel, periodOfKey, periodsOfService } from '../../shared/period.ts'
+import { calendarPeriod, formatDayRange, periodContext, periodLabel, periodOfKey } from '../../shared/period.ts'
 import { normalizedText, sameCostCandidates } from '../../shared/duplicates.ts'
 import { costItemBody, euro, showsTaxUnitField, type CostItemDraft } from '../../shared/costItem.ts'
 import { isInvoicePart } from '../../shared/splitPart.ts'
 import { compareText } from '../../shared/apportion.ts'
 import { SPLIT_TIE, splitByService } from './serviceSplit.ts'
-import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, chosenOtherPeriod, heatingSwitchText, informsOnly, invoiceSumCheck, otherPeriodReason, scorePosition, serviceSplitOf } from '../../shared/assessment.ts'
+import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, chosenOtherPeriod, informsOnly, invoiceSumCheck, otherPeriodReason, scorePosition, serviceSplitOf } from '../../shared/assessment.ts'
 
 // Eine Zeile, wie sie aus der KI kommt, noch ohne Nummer und ohne Buchung.
 export type NewLine = Pick<StoredAssessmentLine, 'description' | 'category' | 'categoryGuessed' | 'amountCents' | 'labor35aCents' | 'inputVatCents' | 'inputVatByRate'> & { laborGuessed?: boolean }
@@ -425,16 +425,11 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
   const sameReceipt = line.reassessed || (line.amountCents !== null && line.amountCents < 0) ? [] : ownItems.filter((i) =>
     i.period === target.key && !carriesCredit(i, ctx.booked) && i.key !== 'amounts' && i.key !== 'external' && ownPart(i) &&
     !ctx.booked.some((l) => l.costItemId === i.id && l.file !== undefined && ctx.twinNames.has(l.file)))
-  // Wechselt die Zeile mit einem dieser Ziele zwischen Heizung und kalten Kosten (Durchsicht N2), ist sie gelb und nie
-  // vorgewählt; die Vorschau fragt dann (`planBooking`).
-  const switches = sameReceipt.flatMap((i) => {
-    const text = heatingSwitchText(line.category, i.category)
-    return text === null ? [] : [`Verknüpfen mit „${i.description}“: ${text}`]
-  })
-  if (switches.length > 0) {
-    if (level === 'gruen') level = 'gelb'
-    reasons.push(...switches)
-  }
+  // Wechsel zwischen Heizung und kalten Kosten beim Verknüpfen (Durchsicht N2): Ampel und Vorwahl stufen nur ab, wenn
+  // die vorgeschlagene Aktion das Verknüpfen mit einem Ziel der anderen Art ist. Die Ansicht schlägt nur das Anlegen vor
+  // (vorgewählt) oder nichts, nie das Verknüpfen; ein solches Ziel unter `sameReceipt` ändert hier also nichts (zweite
+  // Gegenprüfung: sonst fiele etwa Wasser neben angelegtem Gas aus „Alle grünen übernehmen“). Gefragt wird in der
+  // Vorschau, wenn wirklich verknüpft wird (`planBooking`, `heatingSwitchText`).
   return {
     fields,
     candidates: candidates.map((c) => ({
@@ -448,7 +443,7 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
     sameReceipt: sameReceipt.map((c) => ({ id: c.id, description: c.description, amountCents: c.amountCents, invoiceFile: c.invoiceFile ?? null, key: c.key, formOnly: false })),
     level,
     reasons,
-    preselected: ctx.twinOf === null && otherReason === null && switches.length === 0 && !line.laborGuessed && info.length === 0 && aiRowPreselected({ category: line.category, preselect: aiPositionPreselect(defaults), problem, level, candidates }),
+    preselected: ctx.twinOf === null && otherReason === null && !line.laborGuessed && info.length === 0 && aiRowPreselected({ category: line.category, preselect: aiPositionPreselect(defaults), problem, level, candidates }),
   }
 }
 
@@ -472,13 +467,18 @@ function splitReason(rules: PeriodRules, a: BoundAssessment, line: StoredAssessm
 }
 
 // Die Teile der Quelle, an deren Teil eine gebuchte Zeile hängt (#1027, Durchsicht S4), der Reihe nach; bei mehr als
-// einem, oder wenn Teile gelöscht sind (`partsDeleted`: weniger Teile als Zeiträume des Leistungszeitraums). Dann zeigt
-// die Ansicht den übrigen Teil statt des Betrags der Zeile, der nicht mehr in den Kosten steht.
+// einem, oder wenn Teile gelöscht sind (`partsDeleted`). Dann zeigt die Ansicht den übrigen Teil statt des Betrags der
+// Zeile, der nicht mehr in den Kosten steht. Gelöscht heißt (zweite Gegenprüfung): Einem Zeitraum des Leistungszeitraums
+// fehlt ein Teil, obwohl die Teilung der Summe nach Tagen ihm einen Betrag gäbe. Die bloße Zahl der Zeiträume zählt nicht:
+// Zwei Teile im selben Zeitraum (je Jahr der Zahlung) verdeckten sonst einen gelöschten, und einen Zeitraum ohne Anteil
+// darf es ohne Teil geben. Ob ein Teil gelöscht wurde, hält die Datenbank nicht fest; das ist die vorsichtige Lesart.
 function partsOf(costItemId: string | null, ctx: DescribeContext): Pick<AssessmentLine, 'itemParts' | 'partsDeleted'> {
   const item = costItemId ? ctx.items.find((i) => i.id === costItemId) : undefined
   if (!item?.sourceId) return {}
   const parts = ctx.items.filter((i) => i.sourceId === item.sourceId).sort((x, y) => compareText(x.period, y.period))
-  const deleted = periodsOfService(ctx.rules, item.serviceFrom, item.serviceTo).length > parts.length
+  const deleted = item.serviceFrom !== undefined && item.serviceTo !== undefined && splitByService(ctx.rules, {
+    id: SPLIT_TIE, description: item.description, amountCents: parts.reduce((sum, p) => sum + p.amountCents, 0), serviceFrom: item.serviceFrom, serviceTo: item.serviceTo,
+  }).some((share) => share.amountCents !== 0 && !parts.some((p) => p.period === share.period.key))
   if (parts.length < 2 && !deleted) return {}
   return { itemParts: parts.map((p) => {
     const period = periodOfKey(ctx.rules, p.period)

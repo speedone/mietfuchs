@@ -25,8 +25,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Zeile ist gelb und nennt die Teile samt Ausweg für die Abrechnung nach Zahlung (Jahr der Buchung ändern, dann wird
   nicht geteilt); weitere Zeilen desselben Belegs lassen sich zu den Teilen addieren, mit einer fremden oder einer
   ungeteilten Position verknüpfen lässt sie sich nicht. Die gebuchte Zeile nennt alle Teile mit Betrag. Heizkosten werden
-  wie bisher nicht geteilt. Wechselt eine Zeile beim Verknüpfen zwischen Heizkosten und kalten Kosten, ist sie gelb und
-  die Vorschau fragt nach. Geändert für jede aufgeteilte Rechnung: Wird der Teil gelöscht, an dem eine Zeile aus dem
+  wie bisher nicht geteilt. Wechselt eine Zeile beim Verknüpfen zwischen Heizkosten und kalten Kosten, fragt die
+  Vorschau nach. Geändert für jede aufgeteilte Rechnung: Wird der Teil gelöscht, an dem eine Zeile aus dem
   Eingang hängt, wandert die Zeile zum Teil im selben oder im zeitlich nächsten Zeitraum; offen ist sie erst wieder mit
   dem letzten Teil, vorher sofort
   ([#1027](https://github.com/speedone/mietfuchs/issues/1027)).

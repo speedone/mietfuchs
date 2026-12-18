@@ -16,6 +16,7 @@ import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { closeSettlement, createEntity, previewCostItemSplit, removeEntity } from '../src/db/repository.ts'
 import { costSources, periodChanges as periodChangesTable, properties } from '../src/db/schema.ts'
 import { readStock } from '../src/db/read.ts'
+import { applyPeriodChange, previewPeriodChange } from '../src/db/periodChange.ts'
 import { saveAssessment, type AssessmentRecord, type NewAssessment } from '../src/db/assessments.ts'
 import { bookAssessment, previewBooking, viewAssessment } from '../src/db/booking.ts'
 import { planBooking } from '../src/bookingPlan.ts'
@@ -216,6 +217,39 @@ test('Wird der Teil gelöscht, an dem die Zeile hängt, wandert sie zu einem üb
   })
 })
 
+// Zweite Gegenprüfung (#1027, KANN): „übrige Teile gelöscht“ nur nach einem gelöschten Teil. Ein Wechsel des Rhythmus,
+// auch mit abgeschlossenem Zeitraum, löscht keinen; danach darf die Zeile es nicht sagen, wie viele Zeiträume der
+// Leistungszeitraum jetzt auch berührt.
+test('Gegenprüfung (#1027): nach einem Wechsel des Rhythmus ohne gelöschten Teil heißt es nie „übrige Teile gelöscht“', async () => {
+  const rng = rngOf(10272)
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rng() * xs.length)] ?? assert.fail('leer')
+  let runs = 0
+  for (let run = 0; run < 40; run++) {
+    const from = pick(['2025-08-01', '2025-11-15', '2026-01-01', '2026-03-01'])
+    const to = pick(['2026-09-30', '2026-12-31', '2027-02-28'])
+    const change = pick([['2026-01'], ['2026-04'], ['2026-10'], ['2027-01'], ['2027-04'], ['2025-10'], ['2026-02', '2026-09'], ['2026-04', '2027-01']])
+    const closed = pick(['', '2025-07', '2026-07'])
+    await withWorld(async (w) => {
+      const r = await receipt(w, 'r.pdf', { serviceFrom: from, serviceTo: to, invoiceDate: '2026-02-15' })
+      await book(w, r, [{ idx: 0, action: 'create', fields: fields('Grundsteuer 2026', 'Grundsteuer', 36500) }])
+      if (closed !== '') await w.opened.write((db) => closeSettlement(db, { id: 's', propertyId: 'objekt-1', period: periodKey(closed), closedAt: '2026-08-01T00:00:00.000Z', sentAt: null, settlement: formatZeroStand({}) }))
+      const rules: PeriodRules = { startMonth: 7, changes: change }
+      const v = await w.opened.read((db) => previewPeriodChange(db, 'objekt-1', rules, '2026-12-18'))
+      if (v === null || v.blocked.length > 0) return
+      const groups = Object.fromEntries(v.groups.map((g) => [g.id, g.suggested || g.options[0]?.key || '']))
+      const done = await w.opened.write((db) => applyPeriodChange(db, 'objekt-1', rules, { understood: true, groups, overrides: {}, taxYears: {}, token: v.token }, newId, '2026-12-18'))
+      if (done === null || 'error' in done) return
+      runs++
+      const parts = (await fromReceipt(w, 'r.pdf')).map((c) => [c.period, c.amountCents])
+      const line = (await w.opened.read((db) => viewAssessment(db, r.assessment.id, w.uploadDir))).lines[0]
+      const label = `${from}..${to}, Wechsel ${change.join(', ')}${closed !== '' ? `, ${closed} abgeschlossen` : ''}: ${JSON.stringify(parts)}`
+      assert.equal(line?.state, 'created', label)
+      assert.equal(line?.partsDeleted, undefined, label)
+    })
+  }
+  assert.ok(runs > 10, `nur ${runs} Wechsel liefen`)
+})
+
 // Durchsicht S2b: Wird der Teil gelöscht, an dem die Zeilen hängen, gehen sie an den Teil im selben Zeitraum mit dem
 // größten Betrag, sonst an den zeitlich nächsten (bei Gleichstand den früheren), nicht an den frühesten. Der gelbe Satz
 // der offenen Zeilen nennt den Teil, an dem sie dann hängen.
@@ -405,7 +439,7 @@ test('Durchsicht M1 (#1027): eine weitere Zeile desselben Bescheids gilt nicht a
 const SWITCH_TO_COLD = 'Die Kostenart der Zeile (Heizung und Warmwasser) wird zu Wasser/Abwasser; sie wird dann nicht nach Verbrauch verteilt.'
 const SWITCH_TO_HEATING = 'Die Kostenart der Zeile (Wasser/Abwasser) wird zu Heizung und Warmwasser; sie wird dann mit den Heizkosten nach der Heizkostenverordnung verteilt.'
 
-test('Durchsicht M2a, N2 (#1027): eine Heizkostenzeile in den Teil einer geteilten kalten Rechnung nur nach Rückfrage, gelb und nicht vorgewählt', async () => {
+test('Durchsicht M2a, N2 (#1027): eine Heizkostenzeile in den Teil einer geteilten kalten Rechnung nur nach Rückfrage; die Ansicht stuft nicht ab', async () => {
   await withWorld(async (w) => {
     const r = await receipt(w, 'wasser.pdf', {
       year: 2025, detectedYear: 2025, requestedYear: 2025, requestedPeriod: periodKey('2025-01'), invoiceDate: '2026-05-15', serviceFrom: '2025-05-01', serviceTo: '2026-04-30',
@@ -418,9 +452,8 @@ test('Durchsicht M2a, N2 (#1027): eine Heizkostenzeile in den Teil einer geteilt
     const home = (await view(w, r)).lines[0]?.costItemId ?? assert.fail('nicht gebucht')
     const s = (await view(w, r)).lines[1]?.suggestion ?? assert.fail('kein Vorschlag')
     assert.deepEqual(s.sameReceipt?.map((c) => c.id), [home])
-    assert.equal(s.level, 'gelb', s.reasons.join(' | '))
-    assert.equal(s.preselected, false)
-    assert.ok(s.reasons.some((x) => x.includes(SWITCH_TO_COLD)), s.reasons.join(' | '))
+    // Zweite Gegenprüfung: Die Ansicht schlägt das Anlegen vor, nicht das Verknüpfen; das Ziel stuft nicht ab.
+    assert.ok(!s.reasons.some((x) => x.includes(SWITCH_TO_COLD)), s.reasons.join(' | '))
     const asked = await w.opened.read((db) => previewBooking(db, r.assessment.id, [{ idx: 1, action: 'link', costItemId: home }], w.uploadDir))
     assert.deepEqual(asked.errors, [])
     assert.equal(asked.confirm.length, 1, JSON.stringify(asked))
@@ -446,9 +479,7 @@ test('Durchsicht N2 (#1027): umgekehrt eine kalte Zeile in eine Heizposition des
     const gas = (await view(w, r)).lines[0]?.costItemId ?? assert.fail('nicht gebucht')
     const s = (await view(w, r)).lines[1]?.suggestion ?? assert.fail('kein Vorschlag')
     assert.deepEqual(s.sameReceipt?.map((c) => c.id), [gas])
-    assert.equal(s.level, 'gelb', s.reasons.join(' | '))
-    assert.equal(s.preselected, false)
-    assert.ok(s.reasons.some((x) => x.includes(SWITCH_TO_HEATING)), s.reasons.join(' | '))
+    assert.deepEqual([s.level, s.preselected], ['gruen', true], s.reasons.join(' | '))
     const asked = await w.opened.read((db) => previewBooking(db, r.assessment.id, [{ idx: 1, action: 'link', costItemId: gas }], w.uploadDir))
     assert.ok(asked.confirm.some((c) => c.message.includes(SWITCH_TO_HEATING)), JSON.stringify(asked))
     const { outcome } = await book(w, r, [{ idx: 1, action: 'link', costItemId: gas, despiteCandidates: true }])
@@ -458,6 +489,32 @@ test('Durchsicht N2 (#1027): umgekehrt eine kalte Zeile in eine Heizposition des
 })
 
 const N1_SENTENCE = 'Diese Zeile wird nach Tagen auf mehrere Abrechnungszeiträume geteilt; die gewählte Position ist nicht geteilt. Legen Sie sie als neue Position an.'
+
+// Zweite Gegenprüfung (#1027): Die Ansicht schlägt nie das Verknüpfen vor (vorgewählt heißt anlegen). Ein Ziel der
+// anderen Art unter den Positionen dieses Belegs stuft deshalb weder Ampel noch Vorwahl ab; gefragt wird erst in der
+// Vorschau, wenn wirklich verknüpft wird.
+test('Gegenprüfung (#1027): Stadtwerke ohne Leistungszeitraum, Gas angelegt: Wasser und Abwasser bleiben grün und vorgewählt', async () => {
+  await withWorld(async (w) => {
+    const r = await receipt(w, 'stadtwerke.pdf', {
+      year: 2025, detectedYear: 2025, requestedYear: 2025, requestedPeriod: periodKey('2025-01'), invoiceDate: '2025-12-15', serviceFrom: null, serviceTo: null,
+      lines: [
+        { description: 'Gas', category: 'Heizung und Warmwasser', categoryGuessed: false, amountCents: 200000, labor35aCents: null },
+        { description: 'Wasser', category: 'Wasser/Abwasser', categoryGuessed: false, amountCents: 40000, labor35aCents: null },
+        { description: 'Abwasser', category: 'Wasser/Abwasser', categoryGuessed: false, amountCents: 30000, labor35aCents: null },
+      ],
+    })
+    const before = (await view(w, r)).lines.slice(1).map((l) => [l.suggestion?.level, l.suggestion?.preselected])
+    await book(w, r, [{ idx: 0, action: 'create', fields: fields('Gas', 'Heizung und Warmwasser', 200000) }])
+    const gas = (await view(w, r)).lines[0]?.costItemId ?? assert.fail('nicht gebucht')
+    const after = (await view(w, r)).lines.slice(1)
+    assert.deepEqual(after.map((l) => [l.suggestion?.level, l.suggestion?.preselected]), before)
+    assert.deepEqual(after.map((l) => l.suggestion?.level), ['gruen', 'gruen'])
+    assert.ok(after.every((l) => !(l.suggestion?.reasons ?? []).some((x) => x.includes(SWITCH_TO_HEATING))))
+    // Wer doch verknüpft, wird in der Vorschau gefragt.
+    const asked = await w.opened.read((db) => previewBooking(db, r.assessment.id, [{ idx: 1, action: 'link', costItemId: gas }], w.uploadDir))
+    assert.ok(asked.confirm.some((c) => c.message.includes(SWITCH_TO_HEATING)), JSON.stringify(asked))
+  }, 1)
+})
 
 test('Durchsicht M2b, N1 (#1027): eine Zeile, die geteilt würde, kommt nicht in eine ungeteilte Position desselben Belegs', async () => {
   await withWorld(async (w) => {

@@ -1019,14 +1019,14 @@ Schlüssel** `PeriodKey` (`'JJJJ-MM'`, Monat des Beginns, Markentyp), kein Jahr:
   dieses Belegs (`receiptSourceOf`) über die Summenregel der Quelle, die Summe neu nach Tagen geteilt auf die vorhandenen
   Teile (`sumOverSource`), eine ungeteilte wie bisher, aber nie mit einer Zeile, die selbst geteilt würde (Durchsicht N1:
   Ablehnung mit Satz, `ownPart`/`sameReceipt` bieten sie nicht an); eine geteilte Zeile mit einer fremden Position lehnt
-  der Plan ab. Wechselt die Zeile dabei zwischen Heizung und kalten Kosten (`heatingSwitchText`, N2), ist sie gelb, nicht
-  vorgewählt, und die Vorschau fragt.
+  der Plan ab. Wechselt die Zeile dabei zwischen Heizung und kalten Kosten (`heatingSwitchText`, N2), fragt die Vorschau;
+  Ampel und Vorwahl stufen deshalb nicht ab, denn die Ansicht schlägt nur das Anlegen vor.
   Ampel gelb (`splitReason` in assessment.ts nennt Teile, abgeschlossene Zeiträume und den Ausweg „Jahr der Buchung
   ändern“), nie vorab angehakt; Kandidaten und Rückfrage über alle Zeiträume der Teile. Die Zeile zeigt auf den Teil im
   Zielzeitraum, liegt er unter keinem, fragt die Vorschau; die Ansicht nennt alle Teile (`itemParts`). Wird der Teil
   gelöscht, wandert die Zeile zum Teil im Zeitraum des gelöschten mit dem größten Betrag, sonst zum zeitlich nächsten
   (`moveBookedLines` in repository.ts, S2b); der gelbe Satz nennt ihn, und die Zeile sagt „übrige Teile gelöscht“
-  (`partsDeleted`). Ein von Hand geändertes Jahr
+  (`partsDeleted`: einem Zeitraum fehlt ein Teil, den die Teilung der Summe nach Tagen mit Betrag ergäbe). Ein von Hand geändertes Jahr
   teilt nicht, die Vorschau sagt es (`unsplitByYear`). Tests booking-teilen.test.ts.
   **Rückfrage beim Speichern** (`ServicePeriodQuestion` in repository.ts, 409 `question: 'servicePeriod'` mit
   `servicePeriod`, bestätigt mit `confirmServicePeriod`): eine kalte Position, deren Leistungszeitraum ganz in einem

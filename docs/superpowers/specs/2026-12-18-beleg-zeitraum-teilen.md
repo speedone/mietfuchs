@@ -99,15 +99,21 @@ client booking.test.tsx):
   gewählte Position ist nicht geteilt. Legen Sie sie als neue Position an.“), und `ownPart`/`sameReceipt` bieten solche
   Ziele nicht an, auch nicht über „Alle offenen Zeilen verknüpfen“. Vorher fiel die Teilung still weg.
 - **N2, Wechsel zwischen Heizung und kalten Kosten**: Wechselt eine Zeile beim Verknüpfen zwischen „Heizung und
-  Warmwasser“ und einer kalten Kostenart (in beide Richtungen, geteilt oder nicht), ist sie gelb und nicht vorgewählt,
-  und die Vorschau fragt mit dem Satz aus `heatingSwitchText` (shared/assessment.ts), etwa „Die Kostenart der Zeile
-  (Heizung und Warmwasser) wird zu Wasser/Abwasser; sie wird dann nicht nach Verbrauch verteilt.“ Ein Wechsel innerhalb
-  der kalten Kosten bleibt wie bisher.
+  Warmwasser“ und einer kalten Kostenart (in beide Richtungen, geteilt oder nicht), fragt die Vorschau mit dem Satz aus
+  `heatingSwitchText` (shared/assessment.ts), etwa „Die Kostenart der Zeile (Heizung und Warmwasser) wird zu
+  Wasser/Abwasser; sie wird dann nicht nach Verbrauch verteilt.“ Ein Wechsel innerhalb der kalten Kosten bleibt wie
+  bisher. **Zweite Gegenprüfung**: Ampel und Vorwahl der Ansicht stufen nur ab, wenn die vorgeschlagene Aktion der Zeile
+  das Verknüpfen mit einem Ziel der anderen Art ist. Die Ansicht schlägt nur das Anlegen vor, ein solches Ziel unter den
+  angebotenen ändert also nichts (sonst fielen Wasser und Abwasser einer Stadtwerke-Rechnung ohne Leistungszeitraum aus
+  „Alle grünen übernehmen“, sobald Gas angelegt ist).
 - **S2b, Erbe nach dem Löschen**: Wird der Teil gelöscht, an dem die Zeilen hängen, wandern sie zum Teil im Zeitraum des
   gelöschten mit dem größten Betrag, sonst zum zeitlich nächsten (bei Gleichstand dem früheren); vorher zum frühesten.
   Liegt er nicht im gewählten Zeitraum, nennt ihn der gelbe Satz („Zeilen dieses Belegs hängen am Teil in …“).
 - **Gelöschte Teile**: Fehlen Teile der Quelle, nennt die gebuchte Zeile „übrige Teile gelöscht“ statt des
-  Zeilenbetrags (`AssessmentLine.partsDeleted`), auch wenn nur ein Teil übrig ist.
+  Zeilenbetrags (`AssessmentLine.partsDeleted`), auch wenn nur ein Teil übrig ist. Gelöscht heißt (zweite
+  Gegenprüfung): Einem Zeitraum des Leistungszeitraums fehlt ein Teil, den die Teilung der Summe nach Tagen mit Betrag
+  ergäbe; nicht die bloße Zahl der Zeiträume. Die Datenbank hält kein Löschen fest, das ist die vorsichtige Lesart; nach
+  Wechseln des Rhythmus (auch mit abgeschlossenem Zeitraum) schlägt sie nicht an (Zufallstest).
 - **Tests**: Die Zufallsinvariante prüft auch Jahr der Zahlung und Umsatzsteuer je Teil und ein von Hand geändertes Jahr;
   eine zweite Invariante verknüpft und löst Zeilen über die Quelle (auch nach gelöschtem Teil) gegen ein Anlegen mit der
   Summe; ein Clienttest prüft „Alle offenen Zeilen verknüpfen“ in einer geteilten Rechnung.
