@@ -150,6 +150,15 @@ Eine Stelle, rein: `server/src/installments.ts`.
   Mietverhältnisses vor „ohne Forderung“. Eine Zahlung mit Monat bleibt, wie sie ist (§ 366 Abs. 1 BGB). Zahlungen bis
   einschließlich `created_on` tilgen wie bisher: Was am Tag des Anlegens gezahlt ist, steckt im vereinbarten Betrag. Mehrere Vereinbarungen mit Raten am selben Tag: jede Rate an ihrem Tag, unter fälligen
   der ältere Monat zuerst (rentAllocation-stundung.test.ts, S7).
+- **Raten gelten der Gesamtsumme, nicht einzelnen Monaten.** Die Vereinbarung nennt Beträge und Tage; welche Monate
+  vereinbart sind, bestimmt nur, was gestundet ist. Gezahlt auf die Vereinbarung ist, was von ihren Monaten nicht mehr
+  offen ist. Eine Zahlung mit Bestimmung auf einen vereinbarten Monat, auch einen späteren als den ältesten noch offenen,
+  gilt deshalb als Rate; ebenso die gebundene Buchung einer Aufrechnung im Anschreiben (#1013, Grundmiete mit Bestimmung
+  des Monats), die einen gestundeten Monat tilgt wie ohne Vereinbarung.
+- **Aufrechnung im Anschreiben** (#1013, `baseRentArrears`): Gestundetes ist nicht fällig und taugt nicht zur Aufrechnung
+  (§ 387 BGB). In einem Monat der Vereinbarung ist höchstens sein Rückstand aufrechenbar (der Teil überfälliger Raten);
+  welcher Bestandteil gestundet ist, sagt die Vereinbarung nicht, die Grundmiete geht bis zu diesem Betrag. Beide
+  Richtungen in calc-ratenzahlung.test.ts.
 - **Rückstand** (`tenancyAccount`): Mit Stichtag zählt von den Monaten der Vereinbarung nicht, was gestundet ist (oben);
   es steht als `deferredCents` an der Zeile, Status `notDue`, wenn alles Offene gestundet ist. Ohne Stichtag (Steuer,
   Regression) wie bisher.

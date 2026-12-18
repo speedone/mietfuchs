@@ -2076,7 +2076,14 @@ export function baseRentArrears(snapshot: Snapshot, tenancyId: string, options: 
   const spanLast = periodMonths(span).at(-1) ?? span.to.slice(0, 7)
   return [...account.coverage.values()]
     .filter((c) => compareText(c.month, spanLast) <= 0 && monthIsArrears(t, c.month, due))
-    .map((c) => ({ month: c.month, cents: c.soll.baseRent - c.paid.baseRent }))
+    // #988: Gestundetes ist nicht fällig und taugt nicht zur Aufrechnung (§ 387 BGB). In einem Monat einer
+    // Ratenvereinbarung ist höchstens sein Rückstand aufrechenbar, also der Teil überfälliger Raten; welcher Bestandteil
+    // gestundet ist, sagt die Vereinbarung nicht (Raten gelten der Gesamtsumme), die Grundmiete geht bis zu diesem Betrag.
+    .map((c) => {
+      const open = c.soll.baseRent - c.paid.baseRent
+      const deferred = account.deferredByMonth.get(c.month) ?? 0
+      return { month: c.month, cents: deferred > 0 ? Math.min(open, account.arrearsByMonth.get(c.month) ?? 0) : open }
+    })
     .filter((o) => o.cents > 0)
     .sort((a, b) => compareText(a.month, b.month))
 }

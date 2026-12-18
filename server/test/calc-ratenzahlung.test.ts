@@ -2,9 +2,11 @@
 // schon; ohne Stichtag (Steuer) wie bisher.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { rentLedger, rentStatement, taxReport } from '../src/calc.ts'
+import { baseRentArrears, rentLedger, rentOpenByMonth, rentStatement, taxReport } from '../src/calc.ts'
+import { deferredRentOf, planViews } from '../src/installments.ts'
+import { allocateRentPayments } from '../src/rentAllocation.ts'
 import { snapshotOf, type Snapshot, type SnapshotPayment, type SnapshotTenancy } from '../src/snapshot.ts'
-import type { RentLedgerRow, RentMonth } from '../../shared/types.ts'
+import type { InstallmentPlan, RentLedgerRow, RentMonth } from '../../shared/types.ts'
 import type { DeferredRent } from '../src/rentAllocation.ts'
 
 let seq = 0
@@ -97,4 +99,57 @@ test('Steuer: 800 € am 28.12.2025 bei gestundetem November tilgen die Rate vom
   // im Jahr ihrer wirtschaftlichen Zugehörigkeit zählt.
   assert.equal(receivedIn([deferral], 2025), 200000)
   assert.equal(receivedIn([deferral], 2026), 40000)
+})
+
+// Aufrechnung im Anschreiben (#1013) in einem gestundeten Monat: Die gebundene Buchung trägt die Bestimmung des Monats und
+// des Bestandteils (§ 366 Abs. 1 BGB) und tilgt die Grundmiete dieses Monats, auch wenn er gestundet ist; die Stundung
+// begrenzt nur die Tilgung ohne Bestimmung. Raten sind Beträge auf die Gesamtsumme, keinem Monat zugeordnet: Die 300 €
+// zählen als Zahlung auf die Vereinbarung, das Fenster und das Mietkonto sagen dasselbe.
+test('Aufrechnung: eine gebundene Grundmiete im gestundeten November tilgt ihn und zählt als Rate; Fenster gleich Mietkonto', () => {
+  const plan: InstallmentPlan = {
+    id: 'r1', tenancyId: 't', subject: 'arrears', agreedOn: '2025-12-20', createdOn: '2025-12-20', totalCents: 80000,
+    rates: [{ dueOn: '2026-01-15', cents: 40000 }, { dueOn: '2026-02-15', cents: 40000 }],
+    months: [{ month: '2025-11', cents: 80000 }], acceleration: false,
+  }
+  const deferred = deferredRentOf([plan], 't')
+  assert.deepEqual(deferred, [deferral])
+  const offset: SnapshotPayment = { ...pay('2026-01-05', 30000), designatedMonth: '2025-11', designatedComponent: 'baseRent' }
+  const list = [pay('2025-10-02', 80000), pay('2025-12-22', 80000), pay('2026-01-05', 80000), offset]
+  const s = snapshot(deferred, 2026, list)
+  // Die Buchung landet ganz auf der Grundmiete des Novembers, nichts auf dem Januar oder einer Vorauszahlung.
+  const slices = allocateRentPayments(tenancy(deferred), list).filter((x) => x.paymentId === offset.id)
+  assert.deepEqual(slices.map((x) => [x.month, x.component, x.cents]), [['2025-11', 'baseRent', 30000]])
+  const viewAt = (today: string) => {
+    const open = rentOpenByMonth(s, 't', { asOf: today, holidaysChecked: () => true })
+    const all = allocateRentPayments(tenancy(deferred), list)
+    const [view] = planViews([plan], { today, claims: [], slicesOf: () => all, openOf: () => open, names: () => ({ tenantName: 'M', unitName: 'EG' }) })
+    return { view: view ?? assert.fail('keine Vereinbarung'), open }
+  }
+  // Vor der ersten Rate: November offen 500 €, alles gestundet, kein Rückstand; 300 € auf die erste Rate gezahlt.
+  const before = viewAt('2026-01-14')
+  assert.equal(before.open.get('2025-11'), 50000)
+  assert.deepEqual(before.view.rates.map((r) => r.paidCents), [30000, 0])
+  assert.equal(before.view.overdueCents, 0)
+  assert.equal(before.view.capped, undefined)
+  assert.equal(rowOf(s, '2026-01-14').arrearsCents, 0)
+  // Nach der ersten Rate: 100 € überfällig, und genau so viel steht im Mietkonto als Rückstand.
+  const after = viewAt('2026-01-16')
+  assert.equal(after.view.overdueCents, 10000)
+  const r = rowOf(s, '2026-01-16')
+  assert.equal(r.arrearsCents, 10000)
+  assert.equal(monthOf(r, 1).status, 'paid')
+  const statement = rentStatement(s, 't', { asOf: '2026-01-16', holidaysChecked: () => true })
+  assert.equal(statement?.openTotalCents, 10000)
+})
+
+// Gegenrichtung: Die Aufrechnung im Anschreiben (#1013) misst die offene Grundmiete fälliger Monate (`baseRentArrears`).
+// Gestundetes ist nicht fällig und taugt nicht zur Aufrechnung (§ 387 BGB: die Forderung des Aufrechnenden muss fällig
+// sein); aufgerechnet wird höchstens der überfällige Teil des Monats.
+test('Aufrechnung: gestundete Grundmiete ist nicht aufrechenbar, nur der Teil einer überfälligen Rate', () => {
+  const open = (deferred: DeferredRent[], day: string) => baseRentArrears(snapshot(deferred, 2026), 't', { asOf: day, holidaysChecked: () => true })
+  assert.deepEqual(open([deferral], '2026-01-14'), [])
+  // Ab dem 16.01. ist die erste Rate (400 €) überfällig; von der Grundmiete des Novembers (600 €) sind 400 € aufrechenbar.
+  assert.deepEqual(open([deferral], '2026-01-16'), [{ month: '2025-11', cents: 40000 }])
+  // Nach der zweiten Rate ist nichts mehr gestundet: der November ganz, dazu der unbezahlte Februar.
+  assert.deepEqual(open([deferral], '2026-02-16'), [{ month: '2025-11', cents: 60000 }, { month: '2026-02', cents: 60000 }])
 })

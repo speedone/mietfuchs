@@ -1714,9 +1714,10 @@ bestimmter Monate (`'arrears'`, `months` mit dem beim Anlegen offenen Betrag). K
   (Nachzahlung: offene Posten; Monat: `rentStatement` heute, dieselbe Zahl wie die Zahlungserinnerung). Ein `PUT` ändert
   Tag, Raten (gleiche Summe), Verfallklausel und Notiz, nie Gegenstand, Betrag oder Monate.
 - **Stand** ([installments.ts](installments.ts), rein): `planStatus` verteilt das Gezahlte der Reihe nach auf die Raten;
-  überfällig ab dem Tag nach der Fälligkeit, ohne Bankgeschäftstage. Gezahlt heißt bei der Nachzahlung, was die offenen
-  Posten dem Posten ab dem Tag der Vereinbarung anrechnen, beim Rückstand, was die Tilgung ab dem Tag auf die Monate
-  bucht (`rentSlicesOf` in calc.ts), je Monat höchstens der vereinbarte Betrag. Die Verfallklausel nennt nur
+  überfällig ab dem Tag nach der Fälligkeit, ohne Bankgeschäftstage. Gezahlt heißt vereinbart minus noch offen (`paidOf`,
+  `openLimitOf`: bei der Nachzahlung das Offene des Postens, beim Rückstand je Monat höchstens der vereinbarte Betrag aus
+  `rentOpenByMonth`). Raten gelten der Gesamtsumme, keinem Monat: Eine Zahlung mit Bestimmung auf einen vereinbarten
+  Monat, auch die gebundene Buchung einer Aufrechnung im Anschreiben (#1013), zählt als Rate. Die Verfallklausel nennt nur
   `lapsedOn`; Mietfuchs stellt den Rest nie von selbst fällig.
 - **Stundung in der Tilgung** (`deferredRent` am Mietverhältnis, gesetzt in `snapshotFor` über `withDeferred`, nur mit
   Vereinbarung über einen Rückstand): Eine Zahlung ohne Bestimmung ab dem Tag der Vereinbarung tilgt von einem Monat der
@@ -1728,6 +1729,8 @@ bestimmter Monate (`'arrears'`, `months` mit dem beim Anlegen offenen Betrag). K
   der Rest steht als `RentMonth.deferredCents`, Status `notDue`, wenn alles Offene gestundet ist. Ohne Stichtag (Steuer)
   wie bisher. Offene Posten tragen `installmentPlanId` und `installmentOverdueCents` (`withInstallments` in
   `claimsViewOf`); die Zahlungserinnerung zum Posten fordert nur Überfälliges.
+- **Aufrechnung im Anschreiben** (#1013): `baseRentArrears` nimmt von einem Monat der Vereinbarung höchstens seinen
+  Rückstand (Teil überfälliger Raten); Gestundetes ist nicht fällig und nicht aufrechenbar (§ 387 BGB).
 - **Steuer**: keine eigene Regel, Zufluss am Tag der Zahlung.
 - Tests: installments.test.ts, rentAllocation-stundung.test.ts, calc-ratenzahlung.test.ts, api-ratenzahlung.test.ts,
   invariant-ratenzahlung.test.ts.
