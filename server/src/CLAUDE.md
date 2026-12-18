@@ -1026,7 +1026,28 @@ Schlüssel** `PeriodKey` (`'JJJJ-MM'`, Monat des Beginns, Markentyp), kein Jahr:
   client/src/belegeView.ts). Vorher galt die größte Überschneidung, und bei Oktober
   bis September oder nach einem Rumpf war der Vorgänger gewählt. Liste aller Stellen, an denen aus einem Datum ein Jahr
   wird: docs/superpowers/specs/2026-12-18-datum-zu-jahr-durchsicht.md. Gebuchte
-  Positionen bekommen den Leistungszeitraum nicht mit (Vorschlag nach § 560 und Heizhinweise blieben sonst nicht gleich).
+  Positionen bekommen den Leistungszeitraum nicht mit (Vorschlag nach § 560 und Heizhinweise blieben sonst nicht gleich),
+  außer den Teilen einer geteilten Zeile. **Leistungszeitraum über mehrere Zeiträume** (#1027, Entwurf
+  docs/superpowers/specs/2026-12-18-beleg-zeitraum-teilen.md): `serviceSplitOf` (shared/assessment.ts, über
+  `periodsOfService`; nicht bei Heizkosten, nicht bei nicht umlagefähigen Kosten, denn eine Kleinreparatur (#982)
+  verlangt eine ganze Rechnung, nicht bei von Hand geändertem Jahr) entscheidet, `createSplit` in
+  bookingPlan.ts teilt mit `splitByService` und `SPLIT_TIE` wie das Formular (centgenau gleich), eine Quelle
+  (`createSource`), jeder Teil mit ganzem Leistungszeitraum, Jahr der Zahlung je Teil (`bookingTaxYear`), Umsatzsteuer
+  nach Beträgen und nur mit Mietverhältnis mit Umsatzsteuer im Zeitraum des Teils, Hinweis je abgeschlossenem Teil.
+  Alle Teile einer Quelle, an der eine Zeile des Belegs hängt, sind eigene Positionen (`ownItemIds(lines, items)`).
+  Beim Verknüpfen mit einer eigenen Position entscheidet das Ziel, nicht die Kostenart der Zeile: ein Teil einer Quelle
+  dieses Belegs (`receiptSourceOf`) über die Summenregel der Quelle, die Summe neu nach Tagen geteilt auf die vorhandenen
+  Teile (`sumOverSource`), eine ungeteilte wie bisher, aber nie mit einer Zeile, die selbst geteilt würde (Durchsicht N1:
+  Ablehnung mit Satz, `ownPart`/`sameReceipt` bieten sie nicht an); eine geteilte Zeile mit einer fremden Position lehnt
+  der Plan ab. Wechselt die Zeile dabei zwischen Heizung und kalten Kosten (`heatingSwitchText`, N2), fragt die Vorschau;
+  Ampel und Vorwahl stufen deshalb nicht ab, denn die Ansicht schlägt nur das Anlegen vor.
+  Ampel gelb (`splitReason` in assessment.ts nennt Teile, abgeschlossene Zeiträume und den Ausweg „Jahr der Buchung
+  ändern“), nie vorab angehakt; Kandidaten und Rückfrage über alle Zeiträume der Teile. Die Zeile zeigt auf den Teil im
+  Zielzeitraum, liegt er unter keinem, fragt die Vorschau; die Ansicht nennt alle Teile (`itemParts`). Wird der Teil
+  gelöscht, wandert die Zeile zum Teil im Zeitraum des gelöschten mit dem größten Betrag, sonst zum zeitlich nächsten
+  (`moveBookedLines` in repository.ts, S2b); der gelbe Satz nennt ihn, und die Zeile sagt „übrige Teile gelöscht“
+  (`partsDeleted`: einem Zeitraum fehlt ein Teil, den die Teilung der Summe nach Tagen mit Betrag ergäbe). Ein von Hand geändertes Jahr
+  teilt nicht, die Vorschau sagt es (`unsplitByYear`). Tests booking-teilen.test.ts.
   **Rückfrage beim Speichern** (`ServicePeriodQuestion` in repository.ts, 409 `question: 'servicePeriod'` mit
   `servicePeriod`, bestätigt mit `confirmServicePeriod`): eine kalte Position, deren Leistungszeitraum ganz in einem
   anderen Zeitraum liegt (erlaubt bleibt sie mit Bestätigung, Abflussprinzip); nicht bei Heizkosten, nicht umlagefähigen

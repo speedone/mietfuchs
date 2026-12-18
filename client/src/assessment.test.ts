@@ -169,6 +169,24 @@ describe('Alle Zeilen als eine Position', () => {
     ])
     expect([1, 2].map((i) => linkAllRows(partial, initialRows(partial), 'zwei')[i]?.action)).toEqual(['link:zwei', ''])
   })
+
+  // #1027: Bei einer geteilten Rechnung bietet der Server jeder offenen Zeile alle Teile an; der Knopf verknüpft alle offenen
+  // Zeilen mit dem ersten Teil, der Planer verteilt die Summe dann über die Quelle. Eine Zeile, der der Server keinen Teil
+  // anbietet (Heizung, N1), bleibt offen.
+  it('#1027: in einer geteilten Rechnung verknüpft „Alle offenen Zeilen“ jede angebotene Zeile mit demselben Teil', () => {
+    const part2025: LineCandidate = { ...KANDIDAT, id: 'teil-2025', description: 'Grundsteuer (anteilig 01.07.-31.12.2025)', invoiceFile: 'g.pdf' }
+    const part2026: LineCandidate = { ...KANDIDAT, id: 'teil-2026', description: 'Grundsteuer (anteilig 01.01.-30.06.2026)', invoiceFile: 'g.pdf' }
+    const open = (idx: number, amountCents: number, sameReceipt: LineCandidate[]) =>
+      line(idx, { amountCents, suggestion: suggestion({ fields: fields(amountCents), sameReceipt, level: 'gelb', preselected: false }) })
+    const split = view([
+      line(0, { state: 'created', costItemId: 'teil-2025', suggestion: null, itemParts: [{ id: 'teil-2025', description: 'Grundsteuer', periodLabel: '2025', amountCents: 36500 }, { id: 'teil-2026', description: 'Grundsteuer', periodLabel: '2026', amountCents: 36500 }] }),
+      open(1, 1000, [part2025, part2026]), open(2, 2000, [part2025, part2026]), open(3, 3000, []),
+    ])
+    expect(sameReceiptTargets(split).map((c) => c.id)).toEqual(['teil-2025', 'teil-2026'])
+    const rows = linkAllRows(split, initialRows(split), 'teil-2025')
+    expect([1, 2, 3].map((i) => rows[i]?.action)).toEqual(['link:teil-2025', 'link:teil-2025', ''])
+    expect(decisionsOf(split, rows).map((d) => [d.idx, d.action, d.action === 'link' ? d.costItemId : null])).toEqual([[1, 'link', 'teil-2025'], [2, 'link', 'teil-2025']])
+  })
 })
 
 describe('Zeilenentwurf', () => {

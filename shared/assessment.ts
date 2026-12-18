@@ -3,7 +3,8 @@
 // client/src/costForm.ts); seit der Server die Auswertung speichert und ihre Vorschläge
 // mitliefert, braucht er dieselbe Antwort. Reine Logik ohne Netz und DOM.
 import type { BillingPeriod, CostItem, ExternalMeasure, Meter, PeriodKey, PeriodRules, PropertyKind, StoredAssessment, TrafficLight, Unit } from './types.ts'
-import { calendarContext, calendarPeriod, calendarYearPeriod, formatDayRange, isCalendarRules, periodContaining, periodLabel, periodOfKey, periodOfService, periodsBetween, spansTwoYears, startYearOf, type PeriodContext, paymentYear } from './period.ts'
+import { calendarContext, calendarPeriod, calendarYearPeriod, formatDayRange, isCalendarRules, periodContaining, periodLabel, periodOfKey, periodOfService, periodsBetween, periodsOfService, spansTwoYears, startYearOf, type PeriodContext, paymentYear } from './period.ts'
+import { HEATING_CATEGORY } from './heating.ts'
 import { allocationOf, previousAllocation, type Allocation } from './allocation.ts'
 import { defaultKeyFor, isNotAllocable } from './categories.ts'
 import { sameCostCandidates } from './duplicates.ts'
@@ -40,6 +41,9 @@ export type PositionCtx = {
   description?: string // für die Frage, ob dieselbe Rechnung schon erfasst ist
   // Der Zeitraum, in den gebucht wird (#208). Fehlt er, der Kalenderzeitraum des Jahres.
   targetPeriod?: PeriodKey
+  // Wird die Zeile nach Tagen geteilt (#1027, Durchsicht S3): alle Zeiträume ihrer Teile, statt nur `targetPeriod`.
+  // Verknüpfen lässt sie sich dann mit keiner vorhandenen Position, der Rat lautet anders.
+  splitPeriods?: readonly PeriodKey[]
 }
 
 export const candidateText = (i: CostItem): string => `„${i.description}“ (${euro(i.amountCents)}${i.invoiceFile ? '' : ', ohne Beleg'})`
@@ -57,22 +61,25 @@ export function scorePosition(ctx: PositionCtx): { level: TrafficLight; reasons:
   const vendor = ctx.vendor.trim().toLowerCase()
   const year = ctx.detectedYear ?? ctx.targetYear
   const period = ctx.targetPeriod ?? calendarPeriod(year)
+  const periods = ctx.splitPeriods ?? [period]
   if (vendor && ctx.amountCents !== 0) {
     const dupe = ctx.existingItems.some(
-      (it) => it.period === period && it.amountCents === ctx.amountCents && (it.vendor ?? '').trim().toLowerCase() === vendor,
+      (it) => periods.includes(it.period) && it.amountCents === ctx.amountCents && (it.vendor ?? '').trim().toLowerCase() === vendor,
     )
     if (dupe) s.bump('rot', 'mögliche Dublette - gleicher Betrag, Steller und Jahr existiert bereits')
   }
 
   // Schon eine Position, die dieselbe Rechnung sein könnte, etwa aus dem Vorjahr übernommen
   // (shared/duplicates.ts)? Nie grün: verknüpfen oder bewusst als neue Position anlegen.
-  const candidates = sameCostCandidates(ctx.existingItems, { category: ctx.category, description: ctx.description ?? '', vendor: ctx.vendor, period, amountCents: ctx.amountCents })
+  const candidates = periods.flatMap((p) => sameCostCandidates(ctx.existingItems, { category: ctx.category, description: ctx.description ?? '', vendor: ctx.vendor, period: p, amountCents: ctx.amountCents }))
   // Eine Gutschrift wird nie verknüpft (Belegbuchung, #170), der Rat lautet für sie anders. Gefragt
   // wird mit dem Betrag: Eine Gutschrift ist nie dieselbe wie eine Rechnung (rc.1).
   if (candidates.length > 0) {
     s.bump('gelb', ctx.amountCents < 0
       ? `schon erfasst: ${candidates.map(candidateText).join(', ')} - ist es dieselbe Gutschrift, nicht noch einmal anlegen`
-      : `schon erfasst: ${candidates.map(candidateText).join(', ')} - verknüpfen oder bewusst als neue Position anlegen`)
+      : ctx.splitPeriods
+        ? `schon erfasst: ${candidates.map(candidateText).join(', ')} - ist es dieselbe Rechnung (etwa eine Schätzung), die vorhandene nach dem Buchen löschen oder die Zeile verwerfen; verknüpfen lässt sich eine geteilte Rechnung damit nicht`
+        : `schon erfasst: ${candidates.map(candidateText).join(', ')} - verknüpfen oder bewusst als neue Position anlegen`)
   }
 
   if (ctx.matchedByDesc) s.bump('gelb', 'Kategorie nur über die Beschreibung erraten')
@@ -200,7 +207,8 @@ export function serviceHomeOfAssessment(rules: PeriodRules, a: Pick<StoredAssess
 // Der Tag, aus dem das Jahr einer Auswertung stammt, wenn sie keinen Leistungszeitraum hat (#985): das Rechnungsdatum,
 // solange sein Jahr das der Auswertung ist. Ein von Hand geändertes Jahr hat dem Beleg widersprochen, dann zählt nur das
 // Jahr (wie bei `serviceHomeOfAssessment`). Mit Leistungszeitraum entscheidet er; reicht er über mehrere Zeiträume, bleibt
-// es bei der Regel nach dem Jahr (Teilung nach Tagen beim Buchen gibt es nicht, Durchsicht #985, Nicht behoben 1).
+// es für den Zielzeitraum bei der Regel nach dem Jahr; die Zeile selbst wird dann nach Tagen geteilt (#1027,
+// `serviceSplitOf`), und der Zielzeitraum bestimmt nur, an welchem Teil sie hängt.
 export function invoiceDayOfAssessment(a: Pick<StoredAssessment, 'year' | 'invoiceDate'> & Partial<Pick<StoredAssessment, 'serviceFrom'>>): string | null {
   if (a.serviceFrom || a.invoiceDate == null || !/^\d{4}-\d{2}-\d{2}$/.test(a.invoiceDate)) return null
   return Number(a.invoiceDate.slice(0, 4)) === a.year ? a.invoiceDate : null
@@ -284,6 +292,40 @@ export function bookingTaxYear(period: BillingPeriod, a: Pick<StoredAssessment, 
   // Dieselbe Regel wie bei Heizpositionen (`paymentYear`, Durchsicht von #231); ohne Rechnungsdatum
   // gilt hier das Jahr des Belegs.
   return paymentYear(period, a.invoiceDate, a.year).year
+}
+
+// ---------- Ein Leistungszeitraum über mehrere Abrechnungszeiträume (#1027) ----------
+
+// Die Zeiträume, auf die das Buchen eine Zeile dieser Auswertung nach Tagen teilt, oder null. Dieselbe Regel wie das
+// Formular (`needsSplitCheck` in client/src/costForm.ts, serviceSplit.ts): ein gültiger Leistungszeitraum, der mehr als
+// einen Zeitraum berührt, nie Heizkosten (BGH VIII ZR 156/11). Wie bei `serviceHomeOfAssessment` nur, solange das Jahr
+// der Auswertung das Jahr seines Beginns ist: Wer das Jahr von Hand ändert, hat dem Beleg widersprochen, dann bucht die
+// Zeile wie vorher ganz in den Zielzeitraum. Nicht umlagefähige Kosten auch nicht (Zusammenspiel mit #982): Eine
+// Kleinreparatur ordnet `guardSmallRepair` nur einer ganzen Rechnung zu, und die Abrechnung verteilt sie ohnehin nicht
+// (wie die Rückfrage zum Leistungszeitraum beim Speichern, `ServicePeriodQuestion` in server/src/db/repository.ts).
+export function serviceSplitOf(rules: PeriodRules, a: Pick<StoredAssessment, 'year'> & Partial<Pick<StoredAssessment, 'serviceFrom' | 'serviceTo'>>, category: string): BillingPeriod[] | null {
+  if (category === HEATING_CATEGORY || isNotAllocable(category) || !a.serviceFrom || Number(a.serviceFrom.slice(0, 4)) !== a.year) return null
+  const periods = periodsOfService(rules, a.serviceFrom, a.serviceTo)
+  return periods.length > 1 ? periods : null
+}
+
+// Würde die Zeile nach Tagen geteilt, wenn das Jahr nicht von Hand geändert wäre (#1027, Durchsicht S5)? Dann sagt die
+// Vorschau, warum nicht geteilt wird. Die Regel bleibt: Wer nach Zahlung abrechnet (Abflussprinzip, BGH VIII ZR 49/07),
+// ändert das Jahr der Buchung.
+export function unsplitByYear(rules: PeriodRules, a: Pick<StoredAssessment, 'year'> & Partial<Pick<StoredAssessment, 'serviceFrom' | 'serviceTo'>>, category: string): boolean {
+  if (category === HEATING_CATEGORY || isNotAllocable(category) || !a.serviceFrom || Number(a.serviceFrom.slice(0, 4)) === a.year) return false
+  return periodsOfService(rules, a.serviceFrom, a.serviceTo).length > 1
+}
+
+// Wechselt eine Zeile beim Verknüpfen zwischen Heizung und kalten Kosten (#1027, Durchsicht N2), in beiden Richtungen?
+// Dann der Satz dazu, sonst null. Die Zeile nimmt die Kostenart der Position an; als Heizkosten verteilt die
+// Heizkostenverordnung, als kalte Kosten nicht. Ein Wechsel innerhalb der kalten Kosten bleibt ohne Satz wie bisher.
+export function heatingSwitchText(lineCategory: string, targetCategory: string): string | null {
+  const fromHeating = lineCategory === HEATING_CATEGORY
+  if (fromHeating === (targetCategory === HEATING_CATEGORY)) return null
+  return fromHeating
+    ? `Die Kostenart der Zeile (${lineCategory}) wird zu ${targetCategory}; sie wird dann nicht nach Verbrauch verteilt.`
+    : `Die Kostenart der Zeile (${lineCategory}) wird zu ${targetCategory}; sie wird dann mit den Heizkosten nach der Heizkostenverordnung verteilt.`
 }
 
 // ---------- Notizen einer E-Rechnung (#189) ----------

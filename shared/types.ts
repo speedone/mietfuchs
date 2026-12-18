@@ -3479,7 +3479,8 @@ export type LineDecision =
 // Eine Position, die dieselbe Rechnung sein könnte (shared/duplicates.ts). `formOnly`: Ihr Betrag
 // hängt an weiteren Angaben (Einzelbeträge, Gemeinschaft, Teil einer aufgeteilten Rechnung), sie wird im Formular gepflegt.
 // `part`: Sie ist ein Teil einer aufgeteilten Rechnung (#455), ihr Betrag nur der Anteil ihres Zeitraums.
-export type LineCandidate = { id: string; description: string; amountCents: number; invoiceFile: string | null; key: CostKey; formOnly: boolean; part?: boolean }
+// `splitLine`: Die Zeile selbst wird nach Tagen geteilt (#1027) und nur neu angelegt; die Position wird dann nur geöffnet.
+export type LineCandidate = { id: string; description: string; amountCents: number; invoiceFile: string | null; key: CostKey; formOnly: boolean; part?: boolean; splitLine?: boolean }
 
 export type LineSuggestion = {
   fields: LineFields
@@ -3498,6 +3499,12 @@ export type LineSuggestion = {
 export type AssessmentLine = Omit<StoredAssessmentLine, 'assessmentId'> & {
   state: AssessmentLineState
   itemDescription: string | null
+  // Hängt die Zeile an einem Teil einer nach Tagen geteilten Rechnung (#1027, Durchsicht S4): alle Teile der Quelle mit
+  // ihrem Zeitraum, der Reihe nach. Fehlt das Feld, hängt sie an einer ungeteilten Position.
+  itemParts?: { id: string; description: string; amountCents: number; periodLabel: string }[]
+  // Sind Teile dieser Quelle gelöscht (weniger Teile als Zeiträume): Die Ansicht nennt dann die übrigen statt des
+  // Betrags der Zeile.
+  partsDeleted?: true
   suggestion: LineSuggestion | null
 }
 

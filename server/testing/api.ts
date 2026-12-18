@@ -1131,6 +1131,8 @@ export const RECHNUNGEN: Record<string, FakeInvoice> = {
   NOVEMBER: { vendor: 'Reinigung Muster', invoiceDate: '2026-12-03', periodStart: '2026-11-01', periodEnd: '2026-11-30', totalGrossEur: 240, positions: [{ description: 'Treppenhausreinigung November', category: 'Gebäudereinigung', amountEur: 240 }] },
   // Rechnungsdatum Dezember 2026, kein Leistungszeitraum (#985): gehört im selben Objekt ebenso in den Rumpf.
   DEZEMBER: { vendor: 'Reinigung Muster', invoiceDate: '2026-12-03', totalGrossEur: 180, positions: [{ description: 'Treppenhausreinigung', category: 'Gebäudereinigung', amountEur: 180 }] },
+  // Jahresbescheid über das Kalenderjahr 2026 (#1027): im Objekt Juli bis Juni zwei Zeiträume, nach Tagen geteilt.
+  JAHRESBESCHEID: { vendor: 'Stadt Musterstadt', invoiceDate: '2026-01-20', periodStart: '2026-01-01', periodEnd: '2026-12-31', totalGrossEur: 365, positions: [{ description: 'Grundsteuer 2026', category: 'Grundsteuer', amountEur: 365 }] },
 }
 
 export type Evaluated = { file: string, assessment: AssessmentView | null }

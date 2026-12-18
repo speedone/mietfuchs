@@ -517,6 +517,47 @@ test('#455: der Hinweis zu einem Teil einer aufgeteilten Rechnung nennt den Teil
   expect(screen.getByText(/verwerfen Sie diese Zeile hier danach/)).toBeTruthy()
 })
 
+// #1027: Eine Zeile, die nach Tagen geteilt wird, lässt sich nur neu anlegen; der Hinweis zur gleichnamigen Position sagt das.
+test('#1027: der Hinweis an einer geteilten Zeile sagt, dass sie mit einer anderen Position nicht verknüpft wird', () => {
+  const view = crafted({}, { candidates: [{ id: 'gs', description: 'Grundsteuer Schätzung', amountCents: 36000, invoiceFile: null, key: 'area', formOnly: true, splitLine: true }] })
+  render(<UIProvider><AssessmentReview assessment={view} units={UNITS} onChange={() => {}} onOpenItem={() => {}} /></UIProvider>)
+  expect(screen.getByText(/geteilt; mit „Grundsteuer Schätzung“ lässt sie sich deshalb nicht verknüpfen/)).toBeTruthy()
+  expect(screen.queryByText(/laut Gemeinschaftsabrechnung/)).toBeNull()
+})
+
+// #1027, Durchsicht S4: Eine geteilt angelegte Zeile nennt ihre Teile mit Betrag und den Rückweg über alle Teile.
+test('#1027: eine geteilt angelegte Zeile nennt alle Teile und „Rückgängig: alle Teile löschen“', () => {
+  const base = crafted({})
+  const line = base.lines[0] ?? assert.fail('keine Zeile')
+  const view: AssessmentView = { ...base, lines: [{
+    ...line, state: 'created', booking: 'created', costItemId: 'p2', suggestion: null, itemDescription: 'Hausmeister (anteilig 01.07.–31.12.2026)',
+    itemParts: [
+      { id: 'p1', description: 'Hausmeister (anteilig 01.01.–30.06.2026)', amountCents: 14877, periodLabel: '2025/2026' },
+      { id: 'p2', description: 'Hausmeister (anteilig 01.07.–31.12.2026)', amountCents: 15123, periodLabel: '2026/2027' },
+    ],
+  }] }
+  render(<UIProvider><AssessmentReview assessment={view} units={UNITS} onChange={() => {}} onOpenItem={() => {}} /></UIProvider>)
+  expect(screen.getByText(/angelegt als 2 Teile: 2025\/2026 148,77 €, 2026\/2027 151,23 €/)).toBeTruthy()
+  expect(screen.getByText(/Rückgängig: alle 2 Teile löschen/)).toBeTruthy()
+})
+
+// #1027, Durchsicht (KANN): Sind Teile gelöscht, nennt die Zeile den übrigen Teil und „übrige Teile gelöscht“ statt des
+// Betrags der Zeile, der so nicht mehr in den Kosten steht.
+test('#1027: nach dem Löschen bis auf einen Teil zeigt die Zeile „übrige Teile gelöscht“ statt des Zeilenbetrags', () => {
+  const base = crafted({})
+  const line = base.lines[0] ?? assert.fail('keine Zeile')
+  const view: AssessmentView = { ...base, lines: [{
+    ...line, amountCents: 30000, state: 'created', booking: 'created', costItemId: 'p2', suggestion: null, itemDescription: 'Hausmeister (anteilig 01.07.–31.12.2026)',
+    itemParts: [{ id: 'p2', description: 'Hausmeister (anteilig 01.07.–31.12.2026)', amountCents: 15123, periodLabel: '2026/2027' }],
+    partsDeleted: true,
+  }] }
+  render(<UIProvider><AssessmentReview assessment={view} units={UNITS} onChange={() => {}} onOpenItem={() => {}} /></UIProvider>)
+  expect(screen.getByText(/angelegt; übrig ist 2026\/2027 151,23 €/)).toBeTruthy()
+  expect(screen.getAllByText(/übrige Teile gelöscht/).length).toBeGreaterThan(0)
+  expect(screen.queryByText(/300,00/)).toBeNull()
+  expect(screen.getByText(/Rückgängig: den übrigen Teil löschen/)).toBeTruthy()
+})
+
 // ---------- Integrationsdurchsicht ----------
 
 test('H1: eine erneut ausgewertete Zeile an eine schon aus diesem Beleg gebuchte Position verknüpfen fragt mit „Trotzdem verknüpfen“ nach', async () => {

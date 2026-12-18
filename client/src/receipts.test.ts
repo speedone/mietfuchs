@@ -407,6 +407,15 @@ describe('Belegbuchung (#170): Belege, die über eine verknüpfte Zeile an einer
     expect(receiptCards([abschlag], [position])[0]?.amountCents).toBe(162000)
   })
 
+  // #1027, Durchsicht S1: Eine geteilt gebuchte Zeile hängt an einem Teil; der andere Teil trägt denselben Beleg und
+  // zählte sonst mit seinem Betrag ein zweites Mal (546 € statt 365 €).
+  it('#1027: eine geteilt gebuchte Zeile zählt ihre Summe einmal, der übrige Teil derselben Quelle nicht dazu', () => {
+    const a = item('a', { category: 'Grundsteuer', invoiceFile: '1_bescheid.pdf', amountCents: 18100, sourceId: 'q' })
+    const b = item('b', { category: 'Grundsteuer', invoiceFile: '1_bescheid.pdf', amountCents: 18400, sourceId: 'q' })
+    const bescheid = { ...upload('1_bescheid.pdf'), bookedItemIds: ['b'], bookedCents: { b: 36500 } }
+    expect(receiptCards([bescheid], [a, b])[0]?.amountCents).toBe(36500)
+  })
+
   it('E5: nach dem Lösen der Zeile von Beleg A zählt A nicht mehr, auch wenn Beleg B an der Position hängt', () => {
     // A hängt nur noch über seine Auswertung (offen, ohne gebuchte Zeile); B ist gebucht und der
     // Beleg der Position.
