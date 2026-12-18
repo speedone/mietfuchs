@@ -424,6 +424,17 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
         rest = payClass(p, k, CLASS_B, rest, true)
       }
     }
+    // #1013, Durchsicht S2: Eine Buchung, die nur die Grundmiete tilgt (Aufrechnung im Anschreiben), tilgt auch mit ihrem
+    //    Rest nie eine Vorauszahlung: nur die Grundmiete fälliger Monate, älteste zuerst, sonst bleibt sie ohne Forderung.
+    if (p.designatedComponent === 'baseRent') {
+      const dueUntil = last === null ? paidMonth : Math.min(paidMonth, last)
+      for (let k = first; k <= dueUntil && rest > 0; k++) rest = payClass(p, k, ['baseRent'], rest)
+      if (rest > 0) {
+        emit(p, null, 'unallocated', rest)
+        stack.push({ month: null, components: ['unallocated'], parts: [rest], paidOn: p.date })
+      }
+      return
+    }
     // 2. Fällige Monate: zuerst alle offenen A-Teile, ältester zuerst, dann alle B-Teile (Rn. 57).
     const dueLast = last === null ? paidMonth : Math.min(paidMonth, last)
     for (const comps of [CLASS_A, CLASS_B]) {
@@ -471,8 +482,11 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
 
   // Nach Datum, am selben Tag die negativen zuerst (sie gehören zu einer früheren Zahlung), dann nach Kennung (Zeichen
   // für Zeichen, #70): unabhängig von der Eingabereihenfolge.
+  // #1013: Eine Buchung, die nur Grundmiete tilgt (Aufrechnung im Anschreiben), kommt am selben Tag nach den übrigen:
+  // Gemessen wurde sie nach allen Zahlungen bis zum Versanddatum, diesen Tag eingeschlossen (`stockAsOf`).
   const negativeFirst = (a: AllocationPayment, b: AllocationPayment): number => Number(b.amountCents < 0) - Number(a.amountCents < 0)
-  const ordered = payments.filter(isRent).slice().sort((a, b) => compareText(a.date, b.date) || negativeFirst(a, b) || compareText(a.id, b.id))
+  const offsetLast = (a: AllocationPayment, b: AllocationPayment): number => Number(a.designatedComponent === 'baseRent') - Number(b.designatedComponent === 'baseRent')
+  const ordered = payments.filter(isRent).slice().sort((a, b) => compareText(a.date, b.date) || negativeFirst(a, b) || offsetLast(a, b) || compareText(a.id, b.id))
   for (const p of ordered) {
     if (p.amountCents > 0) allocate(p)
     else if (p.amountCents < 0) reverse(p)

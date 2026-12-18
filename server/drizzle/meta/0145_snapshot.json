@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4b6d2de4-0417-47f8-b8cf-0200ba8cd055",
+  "id": "11870d5a-3bc5-4a7b-b0f9-19866f195a6c",
   "prevId": "82669ab8-241f-497f-bd71-5146e1a59df5",
   "tables": {
     "ai_slots": {
@@ -10688,6 +10688,13 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "benefits_confirmed_on": {
+          "name": "benefits_confirmed_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
         }
       },
       "indexes": {},
@@ -10720,6 +10727,10 @@
         "tenancy_letter_offsets_doc_complete": {
           "name": "tenancy_letter_offsets_doc_complete",
           "value": "length(\"doc\") > 0"
+        },
+        "tenancy_letter_offsets_confirmed_valid": {
+          "name": "tenancy_letter_offsets_confirmed_valid",
+          "value": "length(\"benefits_confirmed_on\") = 10"
         }
       }
     },

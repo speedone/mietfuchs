@@ -401,13 +401,31 @@ test('Tilgung: Vorauszahlungen im Saldo einer Abrechnung tilgt nur eine Zahlung 
 // #1013: Die Aufrechnung im Anschreiben tilgt die Grundmiete des genannten Monats, nicht dessen Vorauszahlung (der
 // Aufrechnende bestimmt, § 396 Abs. 1 BGB). Die gebundene Buchung trägt dafür `designatedComponent: 'baseRent'`; ohne die
 // Angabe gilt wie bisher die Bestimmung des Monats (zuerst Vorauszahlung, VIII ZR 84/17 Rn. 56).
-test('#1013: eine Zahlung mit bestimmtem Bestandteil tilgt nur die Grundmiete ihres Monats, ein Rest geht wie sonst', () => {
+// Durchsicht S2: Auch ein Rest tilgt nie eine Vorauszahlung, nur die Grundmiete fälliger Monate (älteste zuerst); sonst
+// bleibt er Überzahlung. Die Aufrechnung erklärt nur gegen die Grundmiete.
+test('#1013: eine Zahlung mit bestimmtem Bestandteil tilgt nur Grundmiete, ein Rest nur ältere Grundmiete oder bleibt übrig', () => {
   const offset = allocateRentPayments(standard(), [rentPayment('a', '2025-03-10', 70000, { designatedMonth: '2025-02', designatedComponent: 'baseRent' })])
   assert.equal(sumOf(offset, 'baseRent', (s) => s.month === '2025-02'), 60000)
   assert.equal(sumOf(offset, 'prepayment', (s) => s.month === '2025-02'), 0)
-  // Der Rest von 100 € geht nach § 366 Abs. 2 BGB: zuerst die älteste offene Vorauszahlung (Januar)
-  assert.equal(sumOf(offset, 'prepayment', (s) => s.month === '2025-01'), 10000)
+  assert.equal(sumOf(offset, 'prepayment', () => true), 0, 'keine Vorauszahlung')
+  assert.equal(sumOf(offset, 'baseRent', (s) => s.month === '2025-01'), 10000)
+  // Ist der Monat schon bezahlt und alle übrige Grundmiete auch, bleibt die Buchung ganz ohne Forderung.
+  const paid = [1, 2, 3].map((m) => rentPayment(`p${m}`, `2025-0${m}-02`, 80000))
+  const late = allocateRentPayments(standard(), [...paid, rentPayment('a', '2025-03-10', 60000, { designatedMonth: '2025-02', designatedComponent: 'baseRent' })])
+  assert.equal(late.filter((s) => s.paymentId === 'a' && s.component !== 'unallocated').reduce((a, s) => a + s.cents, 0), 0)
+  assert.equal(sumOf(late, 'unallocated', (s) => s.paymentId === 'a'), 60000)
   const plain = allocateRentPayments(standard(), [rentPayment('a', '2025-03-10', 70000, { designatedMonth: '2025-02' })])
   assert.equal(sumOf(plain, 'prepayment', (s) => s.month === '2025-02'), 20000)
   assert.equal(sumOf(plain, 'baseRent', (s) => s.month === '2025-02'), 50000)
+})
+
+// #1013, Invariante G-S6 (Startwert 501): Gemessen wird die Aufrechnung nach allen Zahlungen bis zum Versanddatum, diesen
+// Tag eingeschlossen. Eine Zahlung des Mieters am selben Tag tilgt deshalb, als gäbe es die Aufrechnung nicht; die
+// Buchung der Aufrechnung kommt am selben Tag nach ihr, gleich wie die Kennungen fallen.
+test('#1013: am Versanddatum tilgt die Zahlung des Mieters vor der Aufrechnung', () => {
+  const own = rentPayment('z', '2025-03-10', 150000)
+  const offset = rentPayment('a', '2025-03-10', 40000, { designatedMonth: '2025-01', designatedComponent: 'baseRent' })
+  const alone = allocateRentPayments(standard(), [own]).filter((s) => s.paymentId === 'z')
+  const together = allocateRentPayments(standard(), [own, offset]).filter((s) => s.paymentId === 'z')
+  assert.deepEqual(together, alone)
 })

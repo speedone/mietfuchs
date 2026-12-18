@@ -303,7 +303,7 @@ export const STEPS: readonly Step[] = [
     // #1013: manchmal mit gewählter Aufrechnung (Zeile in tenancy_letter_offsets), damit der Rücksprung sie mitnimmt;
     // entschieden am Wort, nicht mit einem weiteren Zufallswert, damit die festen Startwerte dieselben Schritte treffen.
     name: 'Anschreiben an einen Mieter', routes: ['PUT /api/settlement/:period/letters/:tenancyId'],
-    run: async (ctx) => { const t = pick(ctx.rng, ctx.tenancies); if (t) { const w = word(ctx.rng); await send(ctx.s, 'PUT', `/api/settlement/2025-01/letters/${t.id}${Q}`, { texts: { greeting: `Bis bald, ${w}` }, ...(w.length % 3 === 0 ? { offset: true } : {}) }) } },
+    run: async (ctx) => { const t = pick(ctx.rng, ctx.tenancies); if (t) { const w = word(ctx.rng); await send(ctx.s, 'PUT', `/api/settlement/2025-01/letters/${t.id}${Q}`, { texts: { greeting: `Bis bald, ${w}` }, ...(w.length % 3 === 0 ? { offset: true, offsetBenefitsConfirmed: true } : {}) }) } },
   },
   {
     name: 'Fehlende Zwischenablesung beantworten und entfernen', routes: ['PUT /api/units/:id/interim-gaps/:date', 'DELETE /api/units/:id/interim-gaps/:date'],
@@ -815,6 +815,28 @@ export const CLOSING_STEPS: readonly Step[] = [
       const plan = await json<{ token: string, items: { tenancyId: string, state: string }[] }>(await send(s, 'POST', `/api/settlement/2024-01/prepayment-steps/plan${Q}`, {}))
       const ids = plan?.items.filter((i) => i.state === 'pending').map((i) => i.tenancyId) ?? []
       if (plan && ids.length > 0) await send(s, 'POST', `/api/settlement/2024-01/prepayment-steps${Q}`, { tenancyIds: ids, token: plan.token })
+    },
+  },
+  // #1013, Durchsicht D-S4: eine Aufrechnung, die sicher bucht (gebundene Buchungen in letter_offset_payments und eine
+  // Miete mit `designated_component`). Eigener Bestand in 2021/2022, den kein anderer Schritt berührt: 700 € Kaltmiete,
+  // 150 € Vorauszahlung, 2021 alles gezahlt, 1.200 € Grundsteuer ergeben 600 € Guthaben; im Januar 2022 nur die
+  // Vorauszahlung. Abgeschlossen mit Versanddatum 24.02.2022. Ohne Zug aus `ctx.rng` und nur im festen Teil.
+  {
+    name: 'Abrechnung 2021 mit Aufrechnung abschließen', routes: ['PUT /api/settlement/:period/letters/:tenancyId'], fixedOnly: true,
+    run: async ({ s }) => {
+      const unit = await json<Row>(await send(s, 'POST', '/api/units', { propertyId: P, name: 'Altbau 2021', areaM2: 80, participates: true, selfUsed: false }))
+      if (!unit) return
+      const t = await json<Row>(await send(s, 'POST', '/api/tenancies', { unitId: unit.id, tenantName: 'Mieter Altbau', persons: 1, start: '2021-01-01', end: '2022-06-30', prepayments: [{ from: '2021-01', monthlyCents: 15000 }], baseRents: [{ from: '2021-01', monthlyCents: 70000 }] }))
+      if (!t) return
+      for (let m = 1; m <= 12; m++) await send(s, 'POST', '/api/payments', { tenancyId: t.id, date: `2021-${String(m).padStart(2, '0')}-02`, amountCents: 85000 })
+      await send(s, 'POST', '/api/payments', { tenancyId: t.id, date: '2022-01-02', amountCents: 15000 })
+      await send(s, 'POST', '/api/costItems', { propertyId: P, period: '2021-01', category: 'Grundsteuer', description: 'Grundsteuer 2021', amountCents: 120000, key: 'direct', directUnitId: unit.id })
+      await send(s, 'PUT', `/api/settlement/2021-01/letters/${t.id}${Q}`, { texts: {}, offset: true, offsetBenefitsConfirmed: true })
+      let closed = await send(s, 'POST', `/api/settlement/2021-01/close${Q}`, { sentAt: '2022-02-24' })
+      if (closed.status === 409) {
+        const question = await json<{ errorToken?: string }>(closed)
+        if (question?.errorToken) closed = await send(s, 'POST', `/api/settlement/2021-01/close${Q}`, { sentAt: '2022-02-24', despiteErrors: question.errorToken })
+      }
     },
   },
   // Einträge „von Mietfuchs“ (#802, PR 3): Der Abschluss legt je Mieter einen Eintrag ohne Datei an; „PDF dazulegen“

@@ -11,9 +11,11 @@ CREATE INDEX `letter_offset_payments_doc` ON `letter_offset_payments` (`doc`);--
 CREATE TABLE `tenancy_letter_offsets` (
 	`tenancy_id` text NOT NULL,
 	`doc` text NOT NULL,
+	`benefits_confirmed_on` text NOT NULL,
 	PRIMARY KEY(`tenancy_id`, `doc`),
 	FOREIGN KEY (`tenancy_id`) REFERENCES `tenancies`(`id`) ON UPDATE no action ON DELETE cascade,
-	CONSTRAINT "tenancy_letter_offsets_doc_complete" CHECK(length("doc") > 0)
+	CONSTRAINT "tenancy_letter_offsets_doc_complete" CHECK(length("doc") > 0),
+	CONSTRAINT "tenancy_letter_offsets_confirmed_valid" CHECK(length("benefits_confirmed_on") = 10)
 );
 --> statement-breakpoint
 PRAGMA foreign_keys=OFF;--> statement-breakpoint

@@ -25,7 +25,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Monate aufrechnen, statt es auszuzahlen. Der Brief nennt Monate und Beträge, die älteste zuerst, und den Rest; nie
   vorgewählt, nie gegen Vorauszahlungen. Mit dem Versanddatum bucht Mietfuchs die Aufrechnung im Mietkonto (Miete des
   Monats und Erstattung des Guthabens, zusammen 0,00 €), ist ein Monat inzwischen bezahlt, fragt es nach; ohne
-  Versanddatum oder nach dem Wiederöffnen entfallen die Buchungen. Für die Steuer zählt beides im Jahr des Versands
+  Versanddatum oder nach dem Wiederöffnen entfallen die Buchungen. Für die Steuer zählt beides im Jahr des Versands.
+  Wählbar erst mit der Bestätigung, dass der Mieter kein Bürgergeld und keine Sozialhilfe für die Unterkunft bezieht
   ([#1013](https://github.com/speedone/mietfuchs/issues/1013)).
 
 ## [0.25.0] – 2026-12-17

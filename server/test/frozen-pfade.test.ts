@@ -124,7 +124,7 @@ test('Jeder Pfad des Speicherformats kommt in einem frisch abgeschlossenen Stand
         prepayments: [{ from: '2024-01', monthlyCents: 30000 }], baseRents: [{ from: '2024-01', monthlyCents: 50000 }] })
       for (let m = 1; m <= 12; m++) await api.post(`/api/payments${hq}`, { tenancyId: t.id, date: `2025-${String(m).padStart(2, '0')}-02`, amountCents: 80000 })
       await api.post(`/api/costItems${hq}`, { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 120000, key: 'area' })
-      await api.put(`/api/settlement/2025/letters/${t.id}${hq}`, { texts: {}, offset: true })
+      await api.put(`/api/settlement/2025/letters/${t.id}${hq}`, { texts: {}, offset: true, offsetBenefitsConfirmed: true })
       await api.post(`/api/settlement/2025/close${hq}`, { sentAt: '2026-03-20' })
     }
     for (const name of ['Ulmenhof 7', 'Birkenweg 3']) {

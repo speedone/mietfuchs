@@ -1236,12 +1236,12 @@ test('#1013: Aufrechnung nur bei Wahl, Guthaben und offener Grundmiete; Monate e
   assert.deepEqual(blockOf(more, 120000), ['creditOffset'])
   assert.deepEqual(statementBlocks(more, 120000, 0).filter((b) => b.startsWith('credit')), ['creditOffset'])
   assert.equal(plain(more.texts.creditOffset),
-    'Es ergibt sich ein Guthaben von 1.200,00 €. Gegen Ihren Anspruch darauf rechne ich hiermit mit der offenen Grundmiete (Nettokaltmiete) für Januar 2026 in Höhe von 500,00 € und für Februar 2026 in Höhe von 500,00 € auf. Den verbleibenden Betrag von 200,00 € erstatte ich Ihnen.')
+    'Es ergibt sich ein Guthaben von 1.200,00 €. Gegen Ihren Anspruch darauf rechne ich hiermit mit der offenen Grundmiete für Januar 2026 in Höhe von 500,00 € und für Februar 2026 in Höhe von 500,00 € auf. Den verbleibenden Betrag von 200,00 € erstatte ich Ihnen.')
   // Guthaben kleiner: der älteste Monat ganz, der nächste zum Teil, danach bleibt Grundmiete offen
   const less = of(70000, twoMonths, true)
   assert.deepEqual(less.offset, { months: [{ month: '2026-01', cents: 50000 }, { month: '2026-02', cents: 20000 }], cents: 70000, creditCents: 70000, openAfterCents: 30000 })
   assert.match(plain(less.texts.creditOffset), /für Januar 2026 in Höhe von 500,00 € und für Februar 2026 in Höhe von 200,00 € auf\./)
-  assert.match(plain(less.texts.creditOffset), /Von der offenen Grundmiete bleiben danach 300,00 € offen\. Bitte überweisen Sie diesen Betrag\.$/)
+  assert.match(plain(less.texts.creditOffset), /Von der offenen Grundmiete bleiben danach 300,00 € offen\. Bitte überweisen Sie diesen Betrag innerhalb von 30 Tagen nach Zugang dieses Schreibens\.$/)
   // Genau gleich: ausgeglichen
   const same = of(50000, [{ month: '2026-01', cents: 50000 }], true)
   assert.match(plain(same.texts.creditOffset), /für Januar 2026 in Höhe von 500,00 € auf\. Damit sind Ihr Guthaben und die genannte Miete ausgeglichen\.$/)
@@ -1276,6 +1276,29 @@ test('#1013: Aufrechnung nur bei Wahl, Guthaben und offener Grundmiete; Monate e
   assert.equal(plain(of(120000, twoMonths, true, { installation: { creditOffset: 'Aufgerechnet {Aufrechnung}.' } }).texts.creditOffset), 'Aufgerechnet für Januar 2026 in Höhe von 500,00 € und für Februar 2026 in Höhe von 500,00 €.')
   assert.equal(plain(resolveTemplate(DEFAULT_LETTER_TEXTS.creditOffset, SAMPLE_LETTER_VALUES)).includes('{'), false)
   assert.equal(LETTER_BLOCK_IDS.includes('creditOffset'), true)
+})
+
+// Durchsicht S5: Nach dem Auszug ersetzt `creditOffset` den Baustein `creditMovedOut`; die Sätze zur Bankverbindung des
+// Mieters und zur Kaution bleiben. Bleibt Grundmiete offen, nennt der Satz Frist und Konto wie `backPayment`.
+test('#1013 S5: Aufrechnung nach dem Auszug behält Bankverbindung und Kaution; ein Rest nennt Frist und Konto', () => {
+  const [st] = oneStatement.statements
+  if (!st) return assert.fail('kein Mieter')
+  const of = (balanceCents: number, end: string | null, iban: string) => lettersOf({ ...oneStatement, statements: [{ ...st, balanceCents }] }, {
+    settings: { landlordName: 'Max', iban, paymentDeadlineDays: 14 },
+    property: house,
+    tenancies: [{ id: 't1', end, prepayments: [], correspondenceAddress: '', iban: 'DE89370400440532013000' }],
+    deposits: [{ id: 'd1', tenancyId: 't1', date: '2020-01-01', kind: 'received', amountCents: 150000 }],
+    installation: {}, propertyTexts: {}, own: { t1: { texts: {}, adjustment: null, offset: true } }, asOf: '2026-03-15',
+    openBaseRent: { t1: [{ month: '2025-11', cents: 50000 }] },
+  }).t1 ?? assert.fail('kein Anschreiben')
+  // Guthaben bleibt: Erstattung mit der Bankverbindung des Mieters, dann der Satz zur Kaution
+  assert.equal(plain(of(80000, '2025-12-31', '').texts.creditOffset),
+    'Es ergibt sich ein Guthaben von 800,00 €. Gegen Ihren Anspruch darauf rechne ich hiermit mit der offenen Grundmiete für November 2025 in Höhe von 500,00 € auf. Den verbleibenden Betrag von 300,00 € überweise ich Ihnen; als Ihre Bankverbindung ist das Konto mit der IBAN-Endung 3000 hinterlegt. Bitte teilen Sie mit, falls der Betrag auf ein anderes Konto gehen soll. Über Ihre Kaution wird gesondert abgerechnet.')
+  // Grundmiete bleibt offen: Frist und Konto wie bei der Nachzahlung
+  assert.equal(plain(of(20000, '2025-12-31', 'DE02120300000000202051').texts.creditOffset),
+    'Es ergibt sich ein Guthaben von 200,00 €. Gegen Ihren Anspruch darauf rechne ich hiermit mit der offenen Grundmiete für November 2025 in Höhe von 200,00 € auf. Von der offenen Grundmiete bleiben danach 300,00 € offen. Bitte überweisen Sie diesen Betrag innerhalb von 14 Tagen nach Zugang dieses Schreibens auf das Konto DE02 1203 0000 0000 2020 51 (Max). Über Ihre Kaution wird gesondert abgerechnet.')
+  // Laufendes Mietverhältnis: Erstattung wie bisher, kein Satz zur Kaution
+  assert.equal(plain(of(80000, null, '').texts.creditOffset).endsWith('Den verbleibenden Betrag von 300,00 € erstatte ich Ihnen.'), true)
 })
 
 test('#1013: drei Monate stehen als Aufzählung mit „und“ vor dem letzten', () => {

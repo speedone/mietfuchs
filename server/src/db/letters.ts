@@ -92,8 +92,12 @@ export async function readTenancyLetters(db: Executor, doc: string, tenancyIds: 
 
 // `adjustment`: `undefined` lässt sie, `null` nimmt die eigene Wahl weg (die Vorgabe gilt).
 // `offset` (#1013): `undefined` lässt die Wahl der Aufrechnung, `true` setzt sie, `false` nimmt sie weg.
-export async function saveTenancyLetter(db: Executor, tenancyId: string, doc: string, changes: TextChanges, adjustment: LetterAdjustment | null | undefined, offset?: boolean): Promise<void> {
-  if (offset === true) await db.insert(tenancyLetterOffsets).values({ tenancyId, doc }).onConflictDoNothing()
+// `day`: der Tag der Bestätigung zu Bürgergeld und Sozialhilfe, der mit der Wahl gespeichert wird (Durchsicht S4a).
+export async function saveTenancyLetter(db: Executor, tenancyId: string, doc: string, changes: TextChanges, adjustment: LetterAdjustment | null | undefined, offset?: boolean, day?: string): Promise<void> {
+  if (offset === true) {
+    if (day === undefined) throw new Error('Die Aufrechnung braucht den Tag der Bestätigung.')
+    await db.insert(tenancyLetterOffsets).values({ tenancyId, doc, benefitsConfirmedOn: day }).onConflictDoNothing()
+  }
   if (offset === false) await db.delete(tenancyLetterOffsets).where(and(eq(tenancyLetterOffsets.tenancyId, tenancyId), eq(tenancyLetterOffsets.doc, doc)))
   for (const [block, text] of Object.entries(changes) as [LetterBlock, string | null][]) {
     const where = and(eq(tenancyLetterTexts.tenancyId, tenancyId), eq(tenancyLetterTexts.doc, doc), eq(tenancyLetterTexts.block, block))

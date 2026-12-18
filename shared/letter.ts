@@ -121,13 +121,13 @@ export const LETTER_FIELDS: readonly LetterFieldInfo[] = [
   // #903: Mit IBAN am Mietverhältnis nur deren letzte vier Stellen, nie die ganze (wie der Brief zur Kaution).
   { id: 'BankverbindungMieter', label: 'Bankverbindung des Mieters, setzt einen Satz nach „;“ fort und beginnt klein: Endung der beim Mietverhältnis hinterlegten IBAN mit der Bitte um Nachricht bei einem anderen Konto, sonst die Bitte um die Bankverbindung', example: ASK_ACCOUNT, only: ['creditMovedOut'] },
   // #897: nur nach dem Auszug und solange eine Kaution in Geld nicht abgerechnet ist, sonst leer.
-  { id: 'Kaution', label: 'Satz zur Kaution nach dem Auszug, leer ohne Kaution in Geld, die noch nicht abgerechnet ist', example: DEPOSIT_SENTENCE, only: ['creditMovedOut', 'backPayment', 'backPaymentDebit', 'balanced'] },
+  { id: 'Kaution', label: 'Satz zur Kaution nach dem Auszug, leer ohne Kaution in Geld, die noch nicht abgerechnet ist', example: DEPOSIT_SENTENCE, only: ['creditMovedOut', 'creditOffset', 'backPayment', 'backPaymentDebit', 'balanced'] },
   // #945: nur bei Lastschrift. Der Tag entsteht beim Druck aus dem Datum des Briefs (`debitDateOf`).
   { id: 'Einzugstag', label: 'Tag des Einzugs: Datum des Briefs plus Zahlungsfrist, mindestens 14 Tage', example: '14.04.2026', only: ['backPaymentDebit'] },
   { id: 'Einzugskonto', label: '„von Ihrem Konto“, mit hinterlegter IBAN des Mieters samt deren letzten vier Stellen', example: 'von Ihrem Konto mit der IBAN-Endung 3000', only: ['backPaymentDebit'] },
   // #1013: nur bei gewählter Aufrechnung.
   { id: 'Aufrechnung', label: 'die aufgerechneten Monate mit Beträgen, älteste zuerst', example: 'für Februar 2026 in Höhe von 500,00 €', only: ['creditOffset'] },
-  { id: 'AufrechnungRest', label: 'Satz zum Rest: was vom Guthaben erstattet wird oder was an Grundmiete offen bleibt', example: 'Den verbleibenden Betrag von 40,00 € erstatte ich Ihnen.', only: ['creditOffset'] },
+  { id: 'AufrechnungRest', label: 'Satz zum Rest: was vom Guthaben erstattet wird (nach dem Auszug mit der Bankverbindung des Mieters) oder was an Grundmiete offen bleibt, mit Frist und Konto', example: 'Den verbleibenden Betrag von 40,00 € erstatte ich Ihnen.', only: ['creditOffset'] },
 ]
 export const LETTER_FIELD_IDS: readonly LetterField[] = LETTER_FIELDS.map((f) => f.id)
 const isField = (x: string): x is LetterField => (LETTER_FIELD_IDS as readonly string[]).includes(x)
@@ -177,7 +177,8 @@ export const DEFAULT_LETTER_TEXTS: Record<LetterBlock, string> = {
   backPaymentDebit: 'Es ergibt sich eine Nachzahlung von {Betrag}. Sie wird am {Einzugstag} per Lastschrift {Einzugskonto} eingezogen. Bitte melden Sie vorher eine geänderte Bankverbindung. {Kaution}',
   // #1013: Erklärung der Aufrechnung (§ 388 BGB) mit Monat und Betrag je Monat; die Forderung des Vermieters ist nur die
   // Grundmiete, nie eine Vorauszahlung (nach Abrechnungsreife nicht mehr einzeln zu verlangen, BGH VIII ZR 258/09).
-  creditOffset: 'Es ergibt sich ein Guthaben von {Betrag}. Gegen Ihren Anspruch darauf rechne ich hiermit mit der offenen Grundmiete (Nettokaltmiete) {Aufrechnung} auf. {AufrechnungRest}',
+  // Durchsicht S5: `{Kaution}` wie bei `creditMovedOut`, denn nach dem Auszug ersetzt dieser Baustein jenen.
+  creditOffset: 'Es ergibt sich ein Guthaben von {Betrag}. Gegen Ihren Anspruch darauf rechne ich hiermit mit der offenen Grundmiete {Aufrechnung} auf. {AufrechnungRest} {Kaution}',
   balanced: 'Ihre Vorauszahlungen decken Ihre Kosten genau; es ergibt sich weder eine Nachzahlung noch ein Guthaben. {Kaution}',
   // `{Aufteilung}` (#704) ist ohne getrennte Vorauszahlung leer und nimmt dann das Leerzeichen davor mit: Der Satz bleibt wortgleich.
   adjustSuggestion: 'Auf Basis dieser Abrechnung wird die {Vorauszahlungsart} gemäß § 560 Abs. 4 BGB ab {AnpassungAb} auf {VorauszahlungNeu} angepasst ({Grundlage}). {Aufteilung}',
@@ -329,12 +330,21 @@ export type LetterFacts = {
   debit?: boolean
   // #1013: die Aufrechnung, wenn gewählt und möglich (`offsetOf`); nur dann tragen `{Aufrechnung}` und `{AufrechnungRest}` Text.
   offset?: LetterOffset
+  // #1013, Durchsicht S5: Das Mietverhältnis ist beendet (`endedBy`); der Rest eines Guthabens wird dann überwiesen.
+  ended?: boolean
 }
 
 // #1013: Die Aufrechnung eines Guthabens gegen offene Grundmiete fälliger Monate. Nur bei einem Guthaben und offener
 // Grundmiete; die Monate älteste zuerst, je Monat höchstens die offene Grundmiete, bis das Guthaben aufgebraucht ist. Der
 // Vermieter bestimmt als Aufrechnender, welche Forderung erlischt (§ 396 Abs. 1 Satz 1 BGB); die älteste zuerst folgt der
 // Regel des § 366 Abs. 2 BGB, die sonst gälte. `null`: keine Aufrechnung.
+// #1013, Durchsicht S4a: Die Aufrechnung gegen den Anspruch auf ein Guthaben ist ausgeschlossen, wenn er unpfändbar ist
+// (§ 394 Satz 1 BGB); unpfändbar ist die Erstattung, wenn sie bei einem Bezieher von Bürgergeld die Leistungen für die
+// Unterkunft mindert (BGH, IX ZR 310/12). Mietfuchs weiß nicht, woher die Miete kommt; der Vermieter bestätigt es vor der
+// Wahl, gespeichert mit ihr.
+export const OFFSET_BENEFITS_CONFIRMATION = 'Der Mieter bezieht kein Bürgergeld und keine Sozialhilfe für die Unterkunft, und die Miete kommt nicht vom Jobcenter oder Sozialamt.'
+export const OFFSET_BENEFITS_EXCLUDED = 'Ohne diese Bestätigung lässt sich die Aufrechnung nicht wählen: Bezieht der Mieter Leistungen für die Unterkunft, ist sie ausgeschlossen (§ 394 Satz 1 BGB; BGH, IX ZR 310/12).'
+
 export function offsetOf(creditCents: number, open: readonly { month: string; cents: number }[] | undefined): LetterOffset | null {
   if (creditCents <= 0 || open === undefined) return null
   const sorted = open.filter((o) => o.cents > 0 && isMonthKey(o.month)).slice().sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0))
@@ -357,11 +367,14 @@ export const offsetMonthsText = (o: LetterOffset): string =>
 const joinWithAnd = (parts: readonly string[]): string =>
   parts.length <= 1 ? parts[0] ?? '' : `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}`
 // #1013: der Satz zum Rest. Bleibt Guthaben, wird es erstattet; bleibt Grundmiete offen, nennt der Satz den Betrag (die
-// Aufrechnung tilgt nur, soweit sich die Forderungen decken, § 389 BGB); sonst gleichen sich beide aus.
-export function offsetRestText(o: LetterOffset): string {
+// Aufrechnung tilgt nur, soweit sich die Forderungen decken, § 389 BGB); sonst gleichen sich beide aus. Durchsicht S5: nach
+// dem Auszug mit der Bankverbindung des Mieters wie `creditMovedOut`, ein offener Rest mit Frist und Konto wie `backPayment`.
+export function offsetRestText(o: LetterOffset, to: { ended?: boolean, tenantIban?: string | undefined, deadlineDays?: number, account?: string } = {}): string {
   const credit = o.creditCents - o.cents
-  if (credit > 0) return `Den verbleibenden Betrag von ${euro(credit)} erstatte ich Ihnen.`
-  if (o.openAfterCents > 0) return `Von der offenen Grundmiete bleiben danach ${euro(o.openAfterCents)} offen. Bitte überweisen Sie diesen Betrag.`
+  if (credit > 0) return to.ended === true
+    ? `Den verbleibenden Betrag von ${euro(credit)} überweise ich Ihnen; ${tenantAccountText(to.tenantIban)}`
+    : `Den verbleibenden Betrag von ${euro(credit)} erstatte ich Ihnen.`
+  if (o.openAfterCents > 0) return `Von der offenen Grundmiete bleiben danach ${euro(o.openAfterCents)} offen. Bitte überweisen Sie diesen Betrag innerhalb von ${to.deadlineDays || 30} Tagen nach Zugang dieses Schreibens${to.account ? ` ${to.account}` : ''}.`
   return 'Damit sind Ihr Guthaben und die genannte Miete ausgeglichen.'
 }
 
@@ -416,7 +429,7 @@ export function letterValues(f: LetterFacts, newCents: number | null, from: stri
     Kaution: f.depositOpen === true ? DEPOSIT_SENTENCE : '',
     Einzugskonto: f.debit === true ? debitAccountText(f.tenantIban) : '',
     Aufrechnung: f.offset ? offsetMonthsText(f.offset) : '',
-    AufrechnungRest: f.offset ? offsetRestText(f.offset) : '',
+    AufrechnungRest: f.offset ? offsetRestText(f.offset, { ended: f.ended === true, tenantIban: f.tenantIban, deadlineDays: f.paymentDeadlineDays, account: iban === '' ? '' : `auf das Konto ${iban}${landlord ? ` (${landlord})` : ''}` }) : '',
   }
 }
 
@@ -909,6 +922,7 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
         ...(ended && depositOpenOf(tenancy, src.deposits, src.property, src.asOf) ? { depositOpen: true } : {}),
         ...(debit ? { debit: true } : {}),
         ...(offset ? { offset } : {}),
+        ...(offset && ended ? { ended: true } : {}),
       },
     })
     return built

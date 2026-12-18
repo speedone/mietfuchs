@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Payment } from './types'
-import { emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, paymentChangeBody, noRentYearText, PAYMENT_BANK_LOCK_HINT, PAYMENT_KIND_OPTIONS, PAYMENT_TENANCY_FIXED_HINT, paymentBody, paymentEditNotes, paymentFormHints, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, savedText, SETTLEMENT_OFFSET_HINT } from './paymentForm'
+import { emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, paymentChangeBody, noRentYearText, PAYMENT_BANK_LOCK_HINT, PAYMENT_KIND_OPTIONS, PAYMENT_TENANCY_FIXED_HINT, paymentBody, paymentEditNotes, paymentFormHints, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, savedText, SETTLEMENT_OFFSET_HINT, offsetMissedText } from './paymentForm'
 
 const ledger = { rows: [{ tenancyId: 't1', tenantName: 'Müller', unitName: 'EG' }] } as const
 const tenancies = [
@@ -297,4 +297,11 @@ test('Zweite Durchsicht 8: Rückfrage, wenn die Zahlung den offenen Rest überst
   expect(designationDirectionQuestion(credit, { amountCents: -15000 })?.message.replace(/[\u00a0\u202f]/g, ' ')).toContain('danach schuldet Jonas Hartmann Ihnen 30,00 €')
   expect(designationDirectionQuestion(back, { amountCents: 10000 })).toBeNull()
   expect(designationDirectionQuestion(back, { amountCents: 4000 })).toBeNull()
+})
+
+// #1013, Durchsicht S2: Eine Aufrechnung gegen einen Monat, der beim Versand schon bezahlt war, nennt das Mietkonto.
+test('offsetMissedText nennt Monat und Betrag je Aufrechnung, die ins Leere ging', () => {
+  expect(offsetMissedText([])).toBe(null)
+  expect(offsetMissedText([{ month: '2026-01', cents: 60000 }])).toMatch(/^Die Aufrechnung für Januar 2026 ging ins Leere, der Monat war beim Versand schon bezahlt \(600,00\s€\)\./)
+  expect(offsetMissedText([{ month: '2026-01', cents: 60000 }, { month: '2026-02', cents: 10000 }])).toMatch(/Januar 2026 \(600,00\s€\) und Februar 2026 \(100,00\s€\)/)
 })

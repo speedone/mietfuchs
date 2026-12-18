@@ -1629,6 +1629,7 @@ test('#1013: Versanddatum mit veränderter Aufrechnung fragt nach und sendet bes
   expect(puts).toEqual([{ sentAt: `${YEAR + 1}-03-10` }])
   fireEvent.click(screen.getByRole('button', { name: 'Speichern (Versanddatum)' }))
   dialog = await screen.findByRole('alertdialog', {}, SLOW)
+  expect(within(dialog).getByRole('heading').textContent).toBe('Offene Miete hat sich geändert')
   fireEvent.click(within(dialog).getByRole('button', { name: 'Nur das Offene aufrechnen' }))
   await waitFor(() => expect(puts).toHaveLength(3), SLOW)
   expect(puts[2]).toEqual({ sentAt: `${YEAR + 1}-03-10`, confirmOffset: true })

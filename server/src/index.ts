@@ -83,7 +83,7 @@ import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
 import { DEFAULT_RENT_LETTER_TEXTS, mergeRentLetterTexts, parseRentLetterTexts } from '../../shared/rentLetterTexts.ts'
 import { saveTakenStep, savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter, readInstallationAdjustRules, readPropertyAdjustRules, saveInstallationAdjustRules, savePropertyAdjustRules } from './db/letters.ts'
-import { adjustedCents, adjustFromFor, adjustmentDefault, DEFAULT_LETTER_TEXTS, isMonthKey, isVatInvoice, lettersOf, parseLetterAdjustment, parseLetterTexts } from '../../shared/letter.ts'
+import { adjustedCents, adjustFromFor, adjustmentDefault, DEFAULT_LETTER_TEXTS, isMonthKey, isVatInvoice, lettersOf, OFFSET_BENEFITS_CONFIRMATION, OFFSET_BENEFITS_EXCLUDED, parseLetterAdjustment, parseLetterTexts } from '../../shared/letter.ts'
 import { effectiveAdjustRules, parseAdjustRules } from '../../shared/adjustRules.ts'
 import { readInstallationDesign, readPropertyDesign, referencedDesignFiles, saveInstallationDesign, savePropertyDesign } from './db/letterDesign.ts'
 import { LETTER_DESIGN_LIMITS, LIMIT_TEXT, MIME_TYPES, designFileType, isDesignFileName, letterDesignFiles } from '../../shared/letterDesign.ts'
@@ -102,7 +102,7 @@ import { CaptureQuestion, removeInterimGap, saveDistribution, saveInterimGap, Se
 import { saveHeatingInfo, saveHeatingRules } from './db/heatingInfo.ts'
 import { monthlyInfoView, saveMonthlyInfoRow } from './db/monthlyInfo.ts'
 import { bookOffsets, dropOffsetPayments, frozenOffsets, offsetChangedText, offsetChangesOf, openBaseRentOf, planOffsets, stockAsOf, type OffsetChange } from './letterOffset.ts'
-import { offsetPaymentIds, offsetPaymentsOf } from './db/letterOffsets.ts'
+import { offsetPaymentDocs, offsetPaymentIds, offsetPaymentsOf } from './db/letterOffsets.ts'
 import { createRefund, listRefunds, removeRefund, updateRefund } from './db/co2Refunds.ts'
 import type { MatchContext } from './bank/match.ts'
 import type { OpenSettlement, RentAccount } from './bank/settlementMatch.ts'
@@ -3091,7 +3091,17 @@ app.get('/api/settlement/:period', async (req, res) => {
   // #316 (S1-7.1, S1-7.2): was beim Abschluss das Ausstellen der Rechnung oder ihre Berichtigung aufhielte, schon vorher.
   const archive = await readData((db) => archivedInvoices(db, property, period.key))
   const invoicePending = pendingInvoices(stock, property, period, computed.statements, archive, today(), { closed: false })
-  res.json({ ...computed, closed: null, letters, takenConflicts, invoicePending })
+  // #1013, Durchsicht D-S3: wo die Aufrechnung heute möglich wäre (Guthaben, geführtes Mietkonto, offene Grundmiete)
+  const offsetOpen = await readData(async (db) => {
+    const without = new Set(await offsetPaymentsOf(db, letterDoc(period.key, { propertyId: property })))
+    const day = today()
+    return Object.fromEntries(computed.statements.flatMap((st) => {
+      if (st.balanceCents <= 0) return []
+      const cents = openBaseRentOf(stock, property, st.tenancyId, day, without).reduce((a, o) => a + Math.max(0, o.cents), 0)
+      return cents > 0 ? [[st.tenancyId, cents]] : []
+    }))
+  })
+  res.json({ ...computed, closed: null, letters, takenConflicts, invoicePending, offsetOpen })
 })
 
 // Export der Abrechnung als Daten (#415, Teil 3): JSON (Cent) oder CSV der Zeilen je Mieter, mit den Zahlen, die
@@ -3563,6 +3573,8 @@ const saveTenancyLetterRoute = async (req: Request, res: Response) => {
   const offset: unknown = body.offset
   if (offset !== undefined && typeof offset !== 'boolean') return res.status(400).json({ error: 'Die Wahl der Aufrechnung ist ja oder nein.' })
   if (offset === true && req.params.plant !== undefined) return res.status(400).json({ error: 'Eine Aufrechnung mit dem Guthaben gibt es nur im Anschreiben zur Abrechnung des Objekts, nicht in der getrennten Heizkostenabrechnung.' })
+  // Durchsicht S4a: Gewählt wird nur mit der Bestätigung zu Bürgergeld und Sozialhilfe (§ 394 BGB); sie steht mit der Wahl.
+  if (offset === true && body.offsetBenefitsConfirmed !== true) return res.status(400).json({ error: `${OFFSET_BENEFITS_CONFIRMATION} ${OFFSET_BENEFITS_EXCLUDED}` })
   const adjustment = parseLetterAdjustment(body.adjustment)
   if (adjustment !== null && 'error' in adjustment) {
     // #712: Die Meldung nennt den zweiten Teil so, wie die Heizanlage der Wohnung ihn führt.
@@ -3579,7 +3591,7 @@ const saveTenancyLetterRoute = async (req: Request, res: Response) => {
     const from = adjustment !== null && 'mode' in adjustment ? adjustment.from ?? null : null
     const problem = from === null ? null : stepMonthProblem(from, t.periodTo)
     if (problem) throw new RouteProblem(400, problem)
-    await saveTenancyLetter(db, tenancyId, t.doc, texts, Object.hasOwn(body, 'adjustment') ? adjustment : undefined, typeof offset === 'boolean' ? offset : undefined)
+    await saveTenancyLetter(db, tenancyId, t.doc, texts, Object.hasOwn(body, 'adjustment') ? adjustment : undefined, typeof offset === 'boolean' ? offset : undefined, today())
   })
   res.json({ ok: true })
 }
@@ -4423,7 +4435,19 @@ app.get('/api/rentledger/:year/statement/:tenancyId', async (req, res) => {
     // Zahlungen aus einer Verrechnung der Kaution tragen `fromDeposit` wie in der Liste der Zahlungen (gelesen aus dem
     // Verweis der Buchung; Berechnung und Schnappschuss sehen es nicht), damit der Auszug „aus der Kaution“ sagt.
     const bound = new Set((await readDepositEntries(db)).flatMap((e) => (e.paymentId ? [e.paymentId] : [])))
-    const mark = <P extends { paymentId: string }>(p: P): P & { fromDeposit?: true } => (bound.has(p.paymentId) ? { ...p, fromDeposit: true as const } : p)
+    // #1013, Durchsicht D-S1: Buchungen aus der Aufrechnung im Anschreiben tragen den Zeitraum der Abrechnung.
+    const offsetDocs = await offsetPaymentDocs(db)
+    const rules = rulesOf(view.stock.properties.find((p) => p.id === view.property))
+    const offsetLabel = (paymentId: string): string | null => {
+      const doc = offsetDocs.get(paymentId)
+      const key = doc === undefined ? null : parsePeriodKey(doc.slice(doc.lastIndexOf(':') + 1))
+      const period = key === null ? null : periodOfKey(rules, key)
+      return period === null ? null : periodLabel(period)
+    }
+    const mark = <P extends { paymentId: string }>(p: P): P & { fromDeposit?: true, fromOffset?: string } => {
+      const label = offsetLabel(p.paymentId)
+      return bound.has(p.paymentId) ? { ...p, fromDeposit: true as const } : label !== null ? { ...p, fromOffset: label } : p
+    }
     const marked = { ...statement, months: statement.months.map((mo) => ({ ...mo, payments: mo.payments.map(mark), laterPayments: mo.laterPayments.map(mark) })) }
     const totalCents = current?.openTotalCents ?? 0
     // Integrationsdurchsicht 0.21 S1: Was sich mit nachgezahlten Vorauszahlungen aus Abrechnungen ausgleicht (#790,

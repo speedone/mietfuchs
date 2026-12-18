@@ -1402,8 +1402,17 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   Buchungen weg (`dropOffsetPayments`) bzw. legt sie neu an. Gebundene Zahlungen ändert nur der Vermerk
   (`offsetPaymentRefusal` in repository.ts, sonst 409); das Mietkonto zeigt sie mit `fromOffset` ohne Bearbeiten.
   **Steuer**: Zufluss und Erstattung am Versanddatum (§ 11 EStG, BFH VIII R 79/91); die Miete zählt dann als Miete
-  früherer Jahre, wenn der Monat in einem früheren Jahr liegt (calc-steuer-aufrechnung.test.ts). Tests letter.test.ts,
-  rentAllocation.test.ts, api-aufrechnung.test.ts, frozen-pfade.test.ts.
+  früherer Jahre, wenn der Monat in einem früheren Jahr liegt (calc-steuer-aufrechnung.test.ts, Zeilen aus
+  `offsetBookings`). **Nach der Durchsicht** (Entwurf, Punkte 12 bis 22): Beim Buchen gemessen am Versanddatum
+  (`stockAsOf`: Zahlungen bis zu diesem Tag, ohne die eigenen Buchungen; fällig an diesem Tag), die Gegenbuchung höchstens
+  das dann noch offene Guthaben; am selben Tag tilgt die Buchung nach den Zahlungen des Mieters (`offsetLast`), ihr Rest
+  nie eine Vorauszahlung (sonst Überzahlung, `RentLedgerRow.offsetMissed`). Der Kontoauszug übergeht gebundene Buchungen.
+  Gewählt wird nur mit `offsetBenefitsConfirmed: true` (sonst 400, § 394 BGB, BGH IX ZR 310/12; Tag in
+  `benefits_confirmed_on`). `GET /api/settlement/:period` nennt offen `offsetOpen` (heute offene Grundmiete je Mieter mit
+  Guthaben, ohne die eigenen Buchungen), danach richtet sich das Angebot im Fenster. Nach dem Auszug behält der Baustein
+  Kaution und Bankverbindung (`offsetRestText` mit `ended`), ein Rest offener Grundmiete nennt Frist und Konto. Auszug
+  und Erinnerung vermerken die Buchung (`RentStatementPayment.fromOffset` mit dem Zeitraum). Tests letter.test.ts,
+  rentAllocation.test.ts, api-aufrechnung.test.ts, frozen-pfade.test.ts, invariant-aufrechnung.test.ts.
 - **Ebenen** ([db/letters.ts](db/letters.ts), Schritt 0065): `letter_texts` (Installation), `property_letter_texts`
   (fällt mit dem Objekt), `tenancy_letter_texts` und `tenancy_letter_adjustments` je Mietverhältnis und Abrechnung
   (`doc`: Zeitraum, bei Weg d `heating:<Anlage>:<Heizperiode>`; fällt mit dem Mietverhältnis). Eine fehlende Zeile

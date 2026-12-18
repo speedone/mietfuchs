@@ -68,12 +68,13 @@ Umgesetzt mit Schritt 0145. Die Entscheidungen im Einzelnen, je mit Grund:
    Baustein `creditOffset` hat eine Vorgabe und lässt sich wie jeder Baustein auf allen drei Ebenen ändern; er
    erscheint nur, wenn beim Mieter gewählt **und** Grundmiete offen ist. Nie vorgewählt: Eine Aufrechnung ist eine
    Willenserklärung des Vermieters (§ 388 BGB), die Mietfuchs nicht für ihn abgibt.
-2. **Nur gegen Grundmiete (Nettokaltmiete)**, nie gegen Vorauszahlungen, Pauschalen oder einen Stellplatz am
+2. **Nur gegen Grundmiete**, nie gegen Vorauszahlungen, Pauschalen oder einen Stellplatz am
    Mietverhältnis. Vorauszahlungen eines abgerechneten Zeitraums kann der Vermieter nach Abrechnungsreife nicht mehr
    verlangen (BGH VIII ZR 258/09 Rn. 22); die eines späteren Zeitraums wären aufrechenbar (Rn. 23), würden aber mit der
    nächsten Abrechnung wieder Gegenstand; Pauschalen und Stellplatz sind andere Bestandteile, die der Brief als
    „Grundmiete“ falsch benennen würde. Die Zahlungen tragen deshalb `designatedComponent 'baseRent'`, und die Tilgung
-   (rentAllocation.ts) setzt sie zuerst auf die Grundmiete des Monats.
+   (rentAllocation.ts) setzt sie zuerst auf die Grundmiete des Monats. Brief und Fenster sagen „Grundmiete“ ohne
+   Zusatz (Durchsicht, Kann-Befund).
 3. **Älteste Monate zuerst, jeder einzeln genannt.** Der Aufrechnende bestimmt die erlöschende Forderung (§ 396 Abs. 1
    Satz 1 BGB); ohne Bestimmung gälte § 366 Abs. 2 BGB (älteste zuerst). Mietfuchs folgt dieser Regel und nennt die
    Monate mit Betrag im Brief, damit die Bestimmung ausdrücklich ist.
@@ -98,5 +99,45 @@ Umgesetzt mit Schritt 0145. Die Entscheidungen im Einzelnen, je mit Grund:
     § 390 BGB (Einrede des Mieters) und die Wirkung auf eine Kündigung wegen Zahlungsverzugs (§ 543 Abs. 2 BGB). Das
     Fenster nennt sie, Mietfuchs prüft sie nicht.
 
-Offen bleibt, ob das Versanddatum den Zugang genau trifft (ein später Zugang verschiebt die Wirkung um Tage, über den
-Jahreswechsel auch das Steuerjahr); Kommentarliteratur ist weiter nicht eingesehen.
+### Nach der Durchsicht (18.12.2026)
+
+Zwei Durchsichten mit frischem Kontext; die Fachentscheidungen dazu:
+
+12. **Gemessen am Versanddatum** (M1, S3): Was offen ist, rechnet Mietfuchs beim Buchen mit den Zahlungen bis zum
+    Versanddatum (diesen Tag eingeschlossen) und ohne die eigenen gebundenen Buchungen der Abrechnung (`stockAsOf`);
+    fällig heißt fällig an diesem Tag. Eine spätere Zahlung ändert nicht, was beim Versand offen war (§ 389 BGB wirkt
+    auf den Zugang zurück). Am selben Tag kommt die Buchung der Aufrechnung in der Tilgung nach den Zahlungen des
+    Mieters (`offsetLast` in rentAllocation.ts; gefunden von der Invariante mit Startwert 501).
+13. **Nicht im Kontoauszug** (M2): Der Abgleich mit dem Kontoauszug übergeht die gebundenen Buchungen; sie sind kein
+    Geldeingang.
+14. **Guthaben begrenzt** (S1): Die Gegenbuchung ist höchstens das Guthaben, das am Versanddatum noch offen war; ist es
+    kleiner als im Brief, nennt die Rückfrage (409 `offsetChanged`) auch das.
+15. **Eine Buchung nur auf Grundmiete tilgt nie eine Vorauszahlung** (S2): Ihr Rest tilgt nur ältere fällige
+    Grundmiete, sonst bleibt er Überzahlung. Ging die Aufrechnung ganz oder teilweise ins Leere (Monat beim Versand schon
+    bezahlt), sagt das Mietkonto es mit Monat und Betrag (`offsetMissed`).
+16. **Bürgergeld und Sozialhilfe** (S4a): Die Aufrechnung lässt sich erst wählen, wenn der Vermieter bestätigt: „Der
+    Mieter bezieht kein Bürgergeld und keine Sozialhilfe für die Unterkunft, und die Miete kommt nicht vom Jobcenter
+    oder Sozialamt.“ Ohne Bestätigung lehnt der Server mit 400 ab; der Tag der Bestätigung steht mit der Wahl
+    (`tenancy_letter_offsets.benefits_confirmed_on`). Grund: Mindert das Guthaben bei einem Bezieher von Bürgergeld die
+    Leistungen für die Unterkunft, ist der Anspruch darauf unpfändbar (BGH, IX ZR 310/12), und gegen ihn kann nicht
+    aufgerechnet werden (§ 394 Satz 1 BGB); für die Sozialhilfe liegt dasselbe nahe.
+17. **Jahreswechsel** (S4b): Ein Versanddatum vom 20. bis 31. Dezember mit Aufrechnung bekommt beim Speichern den
+    Hinweis, dass die Aufrechnung bei Zugang im Januar steuerlich im neuen Jahr zählt und dann der Tag des Zugangs
+    einzutragen ist (`offsetYearEndHint`).
+18. **Einwendungen** (S4c): Fenster und Lexikon nennen § 390 BGB (Zurückbehaltungsrecht) und § 536 BGB (Minderung);
+    Mietfuchs kennt solche Einwände nicht.
+19. **Nach dem Auszug** (S5): Der Baustein behält Kaution und Bankverbindung des Mieters; der verbleibende Betrag wird
+    überwiesen (mit Konto des Mieters), bleibt Grundmiete offen, nennt der Brief Frist und Konto wie bei einer
+    Nachzahlung.
+20. **Vermerk in Auszug und Erinnerung** (D-S1): Die Miete aus der Aufrechnung steht dort mit „(aufgerechnet mit dem
+    Guthaben aus der Abrechnung {Zeitraum})“. `fromOffset` zählt nicht zum Inhalt eines Datensatzes (D-S2).
+21. **Angeboten nur, wo es wirkt** (D-S3): Guthaben, geführtes Mietkonto und heute fällige offene Grundmiete
+    (`Settlement.offsetOpen`); eine gespeicherte Wahl bei einer Nachzahlung sagt es mit einem Satz.
+22. **Rückfrage beim Versanddatum** heißt „Offene Miete hat sich geändert“, ohne Rat zum Wiederöffnen (der Brief ist
+    verschickt). Vor dem Speichern zeigt die Vorschau Platzhalter statt leerer Stellen.
+
+Bewusst offen: **Wer Gläubiger des Guthabens ist**, prüft Mietfuchs nicht. Ist der Anspruch abgetreten oder gepfändet
+oder steht er einem Träger zu, ist die Aufrechnung gegen den Mieter womöglich unwirksam (§§ 392, 406 BGB); die
+Bestätigung zu Bürgergeld und Sozialhilfe deckt nur den häufigsten Fall. Ebenso offen bleibt, ob das Versanddatum den
+Zugang genau trifft (ein später Zugang verschiebt die Wirkung um Tage); Kommentarliteratur ist weiter nicht eingesehen.
+Nicht umgesetzt (Kann-Befund): ein Hinweis, wenn das eingefrorene Anschreiben von der heutigen Vorschau abweicht.

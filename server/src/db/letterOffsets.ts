@@ -16,6 +16,11 @@ export async function offsetPaymentIds(db: Executor): Promise<Set<string>> {
   return new Set((await db.select({ id: letterOffsetPayments.paymentId }).from(letterOffsetPayments)).map((r) => r.id))
 }
 
+// Je gebundener Buchung das Anschreiben (`doc`), für den Vermerk im Auszug des Mietkontos (Durchsicht D-S1).
+export async function offsetPaymentDocs(db: Executor): Promise<Map<string, string>> {
+  return new Map((await db.select({ id: letterOffsetPayments.paymentId, doc: letterOffsetPayments.doc }).from(letterOffsetPayments)).map((r) => [r.id, r.doc]))
+}
+
 export async function offsetPaymentsOf(db: Executor, doc: string): Promise<string[]> {
   return (await db.select({ id: letterOffsetPayments.paymentId }).from(letterOffsetPayments).where(eq(letterOffsetPayments.doc, doc))).map((r) => r.id)
 }

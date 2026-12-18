@@ -340,6 +340,7 @@ const FIELD_LABELS: Record<string, string> = {
   // #763: die bestimmte Abrechnung einer Zahlung, wie das Feld im Mietkonto; die Antwort beim Einlesen eines Kontoauszugs
   designated_settlement: 'Für Abrechnung',
   designated_component: 'Getilgt wird',
+  benefits_confirmed_on: 'Bezug von Bürgergeld oder Sozialhilfe verneint am',
   answer_tenancy_id: 'Beim Einlesen beantwortet: Mietverhältnis',
   answer_as: 'Beim Einlesen beantwortet: Art',
   // #96 PR 2: Kopf der Anlage V am Objekt und am Mietverhältnis, wie im Formular

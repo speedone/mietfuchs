@@ -96,19 +96,28 @@ export function offsetChangedText(changes: readonly OffsetChange[]): string {
     'Gebucht wird die Aufrechnung nur, soweit Miete und Guthaben an diesem Tag noch offen waren; den Rest des Guthabens zahlen Sie aus.'
 }
 
-// Die Buchungen einer Abrechnung neu anlegen (vorher entfernt `dropOffsetPayments` die bisherigen).
-export async function bookOffsets(db: Executor, plans: readonly OffsetPlan[], target: { doc: string; designation: string; sentAt: string }, newId: () => string): Promise<void> {
+// Die Buchungen einer Abrechnung als Zeilen, ohne Datenbank (auch für die Steuer in calc-steuer-aufrechnung.test.ts):
+// je Monat eine Miete nur für die Grundmiete (`component`), dazu die Gegenbuchung der Abrechnung über die Summe.
+export type OffsetBooking = { id: string; tenancyId: string; date: string; amountCents: number; kind: 'rent' | 'settlement'; designatedMonth?: string; designatedSettlement?: string; note: string; component: 'baseRent' | null }
+export function offsetBookings(plans: readonly OffsetPlan[], target: { designation: string; sentAt: string }, newId: () => string): OffsetBooking[] {
+  const out: OffsetBooking[] = []
   for (const plan of plans) {
     const total = plan.months.reduce((a, m) => a + m.cents, 0)
     if (total <= 0) continue
     for (const m of plan.months) {
-      const id = newId()
-      await insertEntityIn(db, 'payments', id, { tenancyId: plan.tenancyId, date: target.sentAt, amountCents: m.cents, kind: 'rent', designatedMonth: m.month, note: OFFSET_RENT_NOTE })
-      await bindOffsetPayment(db, id, plan.tenancyId, target.doc, 'baseRent')
+      out.push({ id: newId(), tenancyId: plan.tenancyId, date: target.sentAt, amountCents: m.cents, kind: 'rent', designatedMonth: m.month, note: OFFSET_RENT_NOTE, component: 'baseRent' })
     }
-    const id = newId()
-    await insertEntityIn(db, 'payments', id, { tenancyId: plan.tenancyId, date: target.sentAt, amountCents: -total, kind: 'settlement', designatedSettlement: target.designation, note: OFFSET_SETTLEMENT_NOTE })
-    await bindOffsetPayment(db, id, plan.tenancyId, target.doc, null)
+    out.push({ id: newId(), tenancyId: plan.tenancyId, date: target.sentAt, amountCents: -total, kind: 'settlement', designatedSettlement: target.designation, note: OFFSET_SETTLEMENT_NOTE, component: null })
+  }
+  return out
+}
+
+// Die Buchungen einer Abrechnung neu anlegen (vorher entfernt `dropOffsetPayments` die bisherigen).
+export async function bookOffsets(db: Executor, plans: readonly OffsetPlan[], target: { doc: string; designation: string; sentAt: string }, newId: () => string): Promise<void> {
+  for (const b of offsetBookings(plans, target, newId)) {
+    const { id, component, ...row } = b
+    await insertEntityIn(db, 'payments', id, row)
+    await bindOffsetPayment(db, id, b.tenancyId, target.doc, component)
   }
 }
 

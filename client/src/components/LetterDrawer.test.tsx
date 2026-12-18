@@ -319,7 +319,7 @@ test('#947, K6: Hinweis zur Rundung nennt, was für die Schwelle maßgeblich ist
 
 // #1013: Die Aufrechnung des Guthabens gegen offene Grundmiete ist nie vorgewählt. Beim Mieter mit Guthaben steht ein
 // Kästchen; gewählt erscheint der Baustein „Guthaben mit Aufrechnung“ statt „Guthaben“, und gespeichert wird `offset`.
-function showOffset(offset: { chosen: boolean, active: boolean } | undefined, onSave: (s: unknown) => void, values = SAMPLE_LETTER_VALUES) {
+function showOffset(offset: { chosen: boolean, active: boolean, stale?: string } | undefined, onSave: (s: unknown) => void, values = SAMPLE_LETTER_VALUES) {
   render(
     <UIProvider>
       <LetterDrawer
@@ -339,6 +339,7 @@ function showOffset(offset: { chosen: boolean, active: boolean } | undefined, on
   )
 }
 const offsetBox = (): HTMLInputElement => screen.getByRole<HTMLInputElement>('checkbox', { name: /Guthaben mit offener Grundmiete aufrechnen/ })
+const benefitsBox = (): HTMLInputElement => screen.getByRole<HTMLInputElement>('checkbox', { name: /kein Bürgergeld und keine Sozialhilfe/ })
 const blockHint = (label: string) => screen.getByLabelText(label).closest('.letter-edit')?.textContent ?? ''
 
 test('#1013: ohne Angabe kein Kästchen zur Aufrechnung', () => {
@@ -352,11 +353,20 @@ test('#1013: nicht vorgewählt; gewählt erscheint der Baustein der Aufrechnung 
   expect(offsetBox().checked).toBe(false)
   expect(blockHint('Guthaben mit Aufrechnung')).toContain('(in diesem Anschreiben nicht)')
   expect(blockHint('Guthaben')).not.toContain('(in diesem Anschreiben nicht)')
+  // Durchsicht S4a: erst mit der Bestätigung zu Bürgergeld und Sozialhilfe wählbar (§ 394 BGB, BGH IX ZR 310/12)
+  expect(benefitsBox().checked).toBe(false)
+  expect(offsetBox().disabled).toBe(true)
+  expect(document.body.textContent).toContain('IX ZR 310/12')
+  fireEvent.click(benefitsBox())
+  expect(offsetBox().disabled).toBe(false)
   fireEvent.click(offsetBox())
   expect(blockHint('Guthaben mit Aufrechnung')).not.toContain('(in diesem Anschreiben nicht)')
   expect(blockHint('Guthaben')).toContain('(in diesem Anschreiben nicht)')
-  // Rechtlicher Hinweis: unpfändbare Leistungen (§ 394 BGB) und die Kündigung
+  // Rechtlicher Hinweis: unpfändbare Leistungen (§ 394 BGB), Einwendungen (§ 390 BGB) und die Kündigung
   expect(document.body.textContent).toContain('§ 394 Satz 1 BGB')
+  expect(document.body.textContent).toContain('§ 390 BGB')
+  // Vor dem Speichern steht in der Vorschau ein Platzhalter (KANN)
+  expect(blockHint('Guthaben mit Aufrechnung')).toMatch(/nach dem Speichern/)
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
   await waitFor(() => expect(saved).toHaveLength(1))
   expect(saved[0]).toMatchObject({ offset: true })
@@ -366,6 +376,7 @@ test('#1013: abwählen schickt `offset: false`, unverändert nichts', async () =
   const saved: unknown[] = []
   showOffset({ chosen: true, active: true }, (s) => saved.push(s))
   expect(offsetBox().checked).toBe(true)
+  expect(benefitsBox().checked).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
   await waitFor(() => expect(saved).toHaveLength(1))
   expect(saved[0]).not.toHaveProperty('offset')
@@ -375,6 +386,11 @@ test('#1013: abwählen schickt `offset: false`, unverändert nichts', async () =
   fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
   await waitFor(() => expect(saved).toHaveLength(2))
   expect(saved[1]).toMatchObject({ offset: false })
+})
+
+test('#1013 D-S3: gespeicherte Wahl bei einer Nachzahlung nennt den Grund', () => {
+  showOffset({ chosen: true, active: false, stale: 'Die Abrechnung ergibt jetzt kein Guthaben.' }, () => {})
+  expect(document.body.textContent).toContain('Die Abrechnung ergibt jetzt kein Guthaben.')
 })
 
 test('#1013: gewählt, aber keine Grundmiete offen: Hinweis, der Brief nennt das Guthaben wie bisher', () => {

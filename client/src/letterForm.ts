@@ -31,6 +31,8 @@ export type LetterDraft = {
   rules?: AdjustRulesDraft
   // #1013: Mieter: Aufrechnung des Guthabens gegen offene Grundmiete gewählt (nie vorgewählt)
   offset?: boolean
+  // Durchsicht S4a: Bestätigung, dass die Miete nicht aus Bürgergeld oder Sozialhilfe kommt; ohne sie keine Wahl
+  offsetConfirmed?: boolean
 }
 
 export const ownOf = (texts: LetterTexts | null | undefined): OwnTexts =>
@@ -169,16 +171,33 @@ export function offsetShown(shown: readonly LetterBlock[], saved: { chosen: bool
   return [...shown]
 }
 
-export const OFFSET_HINT = 'Mietfuchs rechnet das Guthaben gegen offene Grundmiete (Nettokaltmiete) auf, die älteste zuerst, nie gegen Vorauszahlungen auf Nebenkosten. Die Aufrechnung wirkt mit dem Zugang des Briefs; tragen Sie beim Abschluss das Versanddatum ein, bucht Mietfuchs sie im Mietkonto. Kommt die Miete vom Jobcenter oder Sozialamt, prüfen Sie vorher, ob Sie aufrechnen dürfen: Gegen eine unpfändbare Forderung ist die Aufrechnung ausgeschlossen (§ 394 Satz 1 BGB). Die Aufrechnung mindert den Rückstand; bedenken Sie das vor einer Kündigung wegen Zahlungsverzugs (§ 543 Abs. 2 BGB).'
+export const OFFSET_HINT = 'Mietfuchs rechnet das Guthaben gegen offene Grundmiete auf, die älteste zuerst, nie gegen Vorauszahlungen auf Nebenkosten. Die Aufrechnung wirkt mit dem Zugang des Briefs; tragen Sie beim Abschluss das Versanddatum ein, bucht Mietfuchs sie im Mietkonto. Gegen Miete, der ein Einwand des Mieters entgegensteht, etwa ein Zurückbehaltungsrecht wegen eines Mangels, kann nicht aufgerechnet werden (§ 390 BGB), und eine Minderung lässt die Miete insoweit gar nicht entstehen (§ 536 BGB); Mietfuchs kennt solche Einwände nicht, prüfen Sie das vorher. Gegen eine unpfändbare Forderung ist die Aufrechnung ausgeschlossen (§ 394 Satz 1 BGB). Die Aufrechnung mindert den Rückstand; bedenken Sie das vor einer Kündigung wegen Zahlungsverzugs (§ 543 Abs. 2 BGB).'
 export const OFFSET_NOTHING_OPEN = 'Zurzeit ist keine Grundmiete offen; der Brief nennt das Guthaben wie bisher. Ist beim Abschluss Grundmiete offen, rechnet er auf.'
 export const OFFSET_PREVIEW = 'Welche Monate aufgerechnet werden, zeigt die Vorschau nach dem Speichern.'
+// Durchsicht D-S3: eine gespeicherte Wahl, die jetzt auf eine Nachzahlung oder ein ausgeglichenes Ergebnis trifft
+export const OFFSET_NO_CREDIT = 'Die Abrechnung ergibt jetzt kein Guthaben; der Brief rechnet nicht auf. Sie können die Wahl abwählen.'
 
 // #1013: Wann das Fenster des Mieters die Aufrechnung anbietet: Guthaben, Anschreiben des Objekts (nicht die getrennte
-// Heizkostenabrechnung), offen, und keine offenen Vorauszahlungen dieses Zeitraums (dann entscheidet erst die Frage beim
-// Abschluss, ob überhaupt ein Guthaben bleibt; derselbe Ausschluss wie in `lettersOf`). Eine gespeicherte Wahl bleibt
-// sichtbar, damit sie sich abwählen lässt.
-export function offsetOffer(o: { balanceCents: number, heating: boolean, closed: boolean, inArrears: boolean, chosen: boolean, active: boolean }): { chosen: boolean, active: boolean } | undefined {
+// Heizkostenabrechnung), offen, keine offenen Vorauszahlungen dieses Zeitraums (dann entscheidet erst die Frage beim
+// Abschluss, ob überhaupt ein Guthaben bleibt; derselbe Ausschluss wie in `lettersOf`) und, Durchsicht D-S3, heute offene
+// Grundmiete fälliger Monate bei geführtem Mietkonto (`openCents` aus `Settlement.offsetOpen`). Eine gespeicherte Wahl
+// bleibt sichtbar, damit sie sich abwählen lässt; ergibt die Abrechnung kein Guthaben mehr, sagt es `stale`.
+export function offsetOffer(o: { balanceCents: number, heating: boolean, closed: boolean, inArrears: boolean, chosen: boolean, active: boolean, openCents: number }): { chosen: boolean, active: boolean, stale?: string } | undefined {
   if (o.heating || o.closed) return undefined
-  if (!o.chosen && (o.balanceCents <= 0 || o.inArrears)) return undefined
-  return { chosen: o.chosen, active: o.active }
+  if (!o.chosen && (o.balanceCents <= 0 || o.inArrears || o.openCents <= 0)) return undefined
+  return { chosen: o.chosen, active: o.active, ...(o.chosen && o.balanceCents <= 0 ? { stale: OFFSET_NO_CREDIT } : {}) }
+}
+
+// Durchsicht S4b: Für die Steuer fließt die aufgerechnete Miete mit dem Zugang der Erklärung zu (§ 11 EStG). Ein Brief,
+// der vom 20. Dezember an hinausgeht, kommt womöglich erst im Januar an; dann zählt die Aufrechnung im neuen Jahr.
+export function offsetYearEndHint(sentAt: string, withOffset: boolean): string | null {
+  if (!withOffset || !/^\d{4}-12-(2\d|3[01])$/.test(sentAt)) return null
+  const next = Number(sentAt.slice(0, 4)) + 1
+  return `Das Anschreiben rechnet auf. Kommt es erst im Januar an, zählt die Aufrechnung für die Steuer im Jahr ${next}, nicht in ${next - 1}. Tragen Sie dann als Versanddatum den Tag des Zugangs ein.`
+}
+
+// KANN der Durchsicht: Gewählt, aber noch nicht gespeichert (oder heute nichts offen), stehen in der Vorschau Platzhalter
+// statt leerer Stellen.
+export function offsetPreviewValues(draftChosen: boolean, active: boolean): Partial<Record<'Aufrechnung' | 'AufrechnungRest', string>> {
+  return draftChosen && !active ? { Aufrechnung: '[Monate und Beträge nach dem Speichern]', AufrechnungRest: '[Satz zum Rest nach dem Speichern]' } : {}
 }

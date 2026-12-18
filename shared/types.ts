@@ -880,6 +880,9 @@ export type RentLedgerRow = {
   closingBalanceCents: number
   // Zahlungen, deren Monat laut Verwendungszweck außerhalb des Mietverhältnisses liegt (wirkt wie keine Bestimmung).
   designatedOutside?: string[]
+  // #1013, Durchsicht S2: Aufrechnungen im Anschreiben, die ihren Monat nicht getilgt haben (er war beim Versand schon
+  // bezahlt), je Buchung mit dem Betrag, der dort ins Leere ging.
+  offsetMissed?: { month: string; cents: number }[]
   // Geführt ab (#281): Beginn des Kontos, wenn er nach dem Mietbeginn liegt. In der Regel der Monatserste der frühesten
   // erfassten Mietzahlung des Objekts; je Mietverhältnis der Folgemonat (Dauerauftrag zum Monatsende, `ledgerStartPaidOn`)
   // oder ein Monat, den eine eigene Zahlung laut Verwendungszweck nennt (`ledgerStartNamed`). Frühere Monate sind
@@ -943,7 +946,8 @@ export type RentLedger = {
 // Auszug des Mietkontos und Zahlungserinnerung für ein Mietverhältnis (#696, `rentStatement` in server/src/calc.ts).
 // Alle Zahlen kommen aus dem Mietkonto; die Oberfläche rechnet nichts nach und setzt nur den Text darum.
 // `caretakerOffset` (#830): die mit der Miete verrechnete Vergütung für Hauswarttätigkeiten, keine erfasste Zahlung.
-export type RentStatementPayment = { date: string; cents: number; paymentId: string; fromDeposit?: true; caretakerOffset?: true }
+// `fromOffset` (#1013, Durchsicht D-S1): eine Buchung aus der Aufrechnung im Anschreiben, mit dem Zeitraum der Abrechnung.
+export type RentStatementPayment = { date: string; cents: number; paymentId: string; fromDeposit?: true; caretakerOffset?: true; fromOffset?: string }
 export type RentStatementMonth = {
   month: string // 'JJJJ-MM'
   sollCents: number
@@ -2191,6 +2195,9 @@ export type Settlement = {
   // heute etwas anderes ankündigt als die schon in die Staffel übernommene Stufe dieser Abrechnung, oder deren Stufe nicht mehr
   // in der Staffel steht; der Brief nennt dann nicht den Monat der Übernahme (sonst wäre die Erhöhung rückwirkend).
   takenConflicts?: TakenConflict[]
+  // #1013, Durchsicht D-S3: nur bei einer offenen Abrechnung, nur Anzeige. Je Mieter mit Guthaben die heute offene
+  // Grundmiete fälliger Monate (Cent, über 0), wenn Mietfuchs das Mietkonto führt; danach bietet das Fenster die Aufrechnung an.
+  offsetOpen?: Record<string, number>
   // #316 (S1-7.1): Mieter mit Umsatzsteuer, deren Rechnung (noch) nicht ausgestellt ist, mit dem Grund als Hinweis
   // (`vat.invoice-data-missing`, `vat.prepayment-invoice-unknown`). Offen: was beim Abschluss fehlen würde. Nur Anzeige.
   invoicePending?: PendingInvoice[]

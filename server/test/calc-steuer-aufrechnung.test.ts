@@ -9,6 +9,7 @@ import { taxReportFor } from '../src/calc.ts'
 import type { SnapshotTenancy } from '../src/snapshot.ts'
 import { CALENDAR_RULES } from '../../shared/period.ts'
 import type { TaxSource } from '../testing/taxStock.ts'
+import { offsetBookings, planOffsets } from '../src/letterOffset.ts'
 
 type Pay = TaxSource['payments'][number]
 let seq = 0
@@ -29,12 +30,12 @@ const source = (payments: Pay[]): TaxSource => ({
 
 // 2027 hat er noch nichts gezahlt; an der Zahl ändert die Aufrechnung so nur, was sie selbst bucht.
 const base = [...monthly(2025, 12, 80000), ...monthly(2026, 11, 80000)]
-// Die Buchungen aus der Aufrechnung von 500 € am 20.01.2027 (bookOffsets in server/src/letterOffset.ts).
-const offset = [
-  pay('2027-01-20', 50000, { designatedMonth: '2026-12', designatedComponent: 'baseRent' }),
-  // Die Gegenbuchung trägt im Bestand `designatedSettlement`; die Steuer liest davon nur Art und Tag.
-  pay('2027-01-20', -50000, { kind: 'settlement' }),
-]
+// Die Buchungen aus der Aufrechnung von 500 € am 20.01.2027, gebaut wie beim Versand (Durchsicht G-S6: über
+// `offsetBookings`, die Zeilen von `bookOffsets`, nicht von Hand nachgestellt).
+const offset: Pay[] = offsetBookings(
+  planOffsets({ t: { offset: { months: [{ month: '2026-12', cents: 50000 }], cents: 50000, creditCents: 50000, openAfterCents: 30000 } } }, new Map([['t', 'Mieter t']]), () => [{ month: '2026-12', cents: 60000 }]),
+  { designation: 'objekt:objekt-1|2025-01', sentAt: '2027-01-20' }, () => `a${String(++seq).padStart(4, '0')}`,
+).map(({ component, note: _note, ...p }) => ({ ...p, ...(component ? { designatedComponent: component } : {}) }))
 
 test('#1013: Aufrechnung im Januar gegen die Grundmiete Dezember: Zufluss und Erstattung 2027, 2026 unberührt', () => {
   const without = source(base)

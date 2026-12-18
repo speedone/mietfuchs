@@ -294,7 +294,7 @@ test('#1013 M2: eine Buchung der Aufrechnung ist keine erfasste Zahlung für den
   const t = await tenancy(s, 'EG', TENANT, { start: '2024-01-01', prepayments: [{ from: '2024-01', monthlyCents: 15000 }], baseRents: [{ from: '2024-01', monthlyCents: 85000 }] })
   for (let m = 1; m <= 4; m++) await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: t.id, date: `2025-0${m}-02`, amountCents: 100000 }) })
   await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2024-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 90000, key: 'area' }) })
-  assert.equal((await json(s, 'PUT', `/api/settlement/2024/letters/${t.id}`, { texts: {}, offset: true })).status, 200)
+  assert.equal((await json(s, 'PUT', `/api/settlement/2024/letters/${t.id}`, { texts: {}, offset: true, offsetBenefitsConfirmed: true })).status, 200)
   assert.equal((await json(s, 'POST', '/api/settlement/2024/close', { sentAt: '2025-06-02' })).status, 201)
   const bound = (await s.api<(Payment & { fromOffset?: true })[]>('/api/payments')).find((p) => p.fromOffset === true && p.kind === 'rent') ?? assert.fail('keine Aufrechnung gebucht')
   assert.equal(bound.amountCents, 85000)

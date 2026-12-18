@@ -2876,16 +2876,20 @@ export const tenancyLetterTakenSteps = sqliteTable(
 )
 
 // #1013: Die Wahl „Guthaben gegen offene Grundmiete aufrechnen“ je Mietverhältnis und Abrechnung (`doc` wie die Texte).
-// Eine Zeile heißt gewählt; nie vorgewählt, ohne Zeile gilt das bisherige Verhalten.
+// Eine Zeile heißt gewählt; nie vorgewählt, ohne Zeile gilt das bisherige Verhalten. `benefitsConfirmedOn` (Durchsicht
+// S4a): der Tag, an dem der Vermieter bestätigt hat, dass die Miete nicht aus Bürgergeld oder Sozialhilfe kommt (§ 394
+// BGB, BGH IX ZR 310/12); ohne Bestätigung gibt es keine Wahl.
 export const tenancyLetterOffsets = sqliteTable(
   'tenancy_letter_offsets',
   {
     tenancyId: text('tenancy_id').notNull().references(() => tenancies.id, { onDelete: 'cascade' }),
     doc: text('doc').notNull(),
+    benefitsConfirmedOn: text('benefits_confirmed_on').notNull(),
   },
   (t) => [
     primaryKey({ columns: [t.tenancyId, t.doc] }),
     check('tenancy_letter_offsets_doc_complete', sql.raw('length("doc") > 0')),
+    check('tenancy_letter_offsets_confirmed_valid', sql.raw('length("benefits_confirmed_on") = 10')),
   ],
 )
 

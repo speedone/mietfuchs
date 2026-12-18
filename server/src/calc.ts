@@ -1696,6 +1696,14 @@ export function ledgerRows(
       const settlementYearCents = inSpan.filter((p) => !isRentPayment(p)).reduce((a, p) => a + p.amountCents, 0)
       const sollYearCents = rowMonths.reduce((a, mo) => a + mo.sollCents, 0)
       const dueSollCents = rowMonths.filter((_, k) => arrearsMonths.has(k)).reduce((a, mo) => a + mo.sollCents, 0)
+      // #1013, Durchsicht S2: Buchungen der Aufrechnung im Anschreiben (nur sie tragen `designatedComponent`), die ihren
+      // Monat nicht oder nicht ganz getilgt haben: Er war schon bezahlt, die Aufrechnung ging insoweit ins Leere.
+      const offsetMissed = inSpan.flatMap((p) => {
+        if (p.designatedComponent !== 'baseRent' || typeof p.designatedMonth !== 'string' || p.amountCents <= 0) return []
+        const month = p.designatedMonth
+        const covered = account.slices.filter((sl) => sl.paymentId === p.id && sl.month === month && sl.component === 'baseRent').reduce((a, sl) => a + sl.cents, 0)
+        return p.amountCents > covered ? [{ month, cents: p.amountCents - covered }] : []
+      })
       // Ein Monat laut Verwendungszweck, an dem das Mietverhältnis nicht besteht oder der vor dem Beginn des Mietkontos
       // liegt (`ledgerStart`), wirkt wie keine Bestimmung (#312 E2);
       // das Mietkonto nennt die Zahlung (krumm, nicht kaputt: Beginn oder Ende können sich später geändert haben).
@@ -1732,6 +1740,7 @@ export function ledgerRows(
         openingBalanceCents: account.openingBalanceCents,
         closingBalanceCents: account.closingBalanceCents,
         ...(designatedOutside.length > 0 ? { designatedOutside } : {}),
+        ...(offsetMissed.length > 0 ? { offsetMissed } : {}),
         ...(recorded.fromPayment && tracked.start !== t.start ? { ledgerStart: tracked.start } : {}),
         // Dauerauftrag zum Monatsende (rentAllocation.ts, `recordingStart`): Die erste Zahlung gilt für den Folgemonat.
         ...(recorded.fromPayment && tracked.start !== t.start && startOf.paidOn !== undefined ? { ledgerStartPaidOn: startOf.paidOn } : {}),
