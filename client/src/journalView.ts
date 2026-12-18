@@ -89,6 +89,7 @@ const TABLE_LABELS: Record<string, string> = {
   cost_item_caretaker: 'Vom Mieter als Hauswart erledigt',
   cost_item_device: 'Art der Geräte (Schlüssel nach Geräten)',
   cost_item_key_agreed: 'Schlüssel nach Geräten vereinbart',
+  cost_item_commercial_share: 'Vorwegabzug für Gewerbe',
   cost_sources: 'Aufgeteilte Rechnung',
   cost_item_meter_rest: 'Bezugszähler und Rest',
   cost_item_meter_rest_units: 'Empfänger des Rests',
@@ -418,6 +419,8 @@ const FIELD_LABELS: Record<string, string> = {
   meter_type: 'Zählertyp',
   // #801: die Art der Geräte beim Schlüssel nach Geräten (cost_item_device)
   device_kind: 'Art der Geräte',
+  // #1015: Vorwegabzug für Gewerbe (cost_item_commercial_share)
+  basis_points: 'Anteil (Hundertstel Prozent)',
   heating_part: 'Teil der Heizkosten',
   energy: 'Energieträger',
   block: 'Baustein',
@@ -521,6 +524,8 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   unit_kind_changes: { kind: asLabels(UNIT_KIND_LABELS) },
   settings: { open_with: BROWSER_LABELS },
   cost_sources: { rule: { days: 'Nach Tagen je Abrechnungszeitraum' } },
+  // #1015: Vorwegabzug für Gewerbe
+  cost_item_commercial_share: { mode: { amount: 'fester Betrag', percent: 'Prozentsatz' } },
   cost_items: { room_split: { area: 'Fläche', persons: 'Personentagen' } },
   assessments: { source: { ki: 'KI', 'e-rechnung': 'E-Rechnung' } },
   // Bezugszähler und Rest (#98): der Rest hat zusätzlich zwei Ziele beim Vermieter.
@@ -549,6 +554,7 @@ const TABLE_FIELD_LABELS: Record<string, Record<string, string>> = {
   operating_power_estimates: { period: 'Heizperiode', basis: 'Grundlage' },
   // #982: an der Kleinreparatur ist der Tag der Zahlung der des Mieters.
   cost_item_small_repair: { paid_on: 'Vom Mieter bezahlt am', paid_cents: 'Vom Mieter bezahlter Betrag' },
+  cost_item_commercial_share: { mode: 'Vorwegabzug als' },
   damages: { title: 'Titel', status: 'Stand', cause: 'Ursache', equipment_id: 'Gerät', tenancy_id: 'Mietverhältnis' },
 }
 export const fieldLabel = (column: string, table?: string): string => (table ? TABLE_FIELD_LABELS[table]?.[column] : undefined) ?? FIELD_LABELS[column] ?? column

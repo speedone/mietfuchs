@@ -63,7 +63,10 @@ export const INFORMATIONAL: ReadonlySet<string> = new Set(['basis.unit-zero', 'b
   // #316 (S1-6a.2, Spezifikation 6.6, 15.7): Wechsel von Behandlung oder Satz im Zeitraum, und das Ende einer Option mit dem
   // Satz zu § 15a. Die Zahl ist richtig, in Mietfuchs ist nichts zu beheben; das eine klärt der Vermieter mit dem
   // Steuerberater, das andere ist nur gesagt.
-  'vat.treatment-changed', 'vat.usage-left-option'])
+  'vat.treatment-changed', 'vat.usage-left-option',
+  // #1015 (Durchsicht M1): Umbau einer Einheit im Zeitraum beim Vorwegabzug für Gewerbe. Gerechnet wird nach Tagen, die Zahl
+  // stimmt; der Hinweis erklärt nur, wie.
+  'commercial-share.kind-changed'])
 
 // Die Hinweise, die das Abschließen einer Abrechnung absichern (#319): Stufe `error`, also Angaben,
 // die sich widersprechen (eine Position wird nicht verteilt, Mietverhältnisse überschneiden sich).

@@ -82,6 +82,9 @@ export const SPLIT_FIELDS = {
   // (`MERGE_IGNORED` in server/src/db/periodChange.ts); welche Notiz bleibt, sagt `rewriteCostItemFamily`.
   note: 'same',
   externalBasis: 'whole',
+  // Vorwegabzug für Gewerbe (#1015): Ein Prozentsatz gilt für jeden Teil gleich, ein fester Betrag beschreibt die ganze
+  // Rechnung; jeder Teil trägt davon den Tagesanteil seines Zeitraums (`commercialDeductionCents`).
+  commercialShare: 'whole',
   // Einzelbeträge hängen am Mieter, beim Messdienst schon nach Nutzerwechsel getrennt. Welcher davon in welchen
   // Zeitraum gehört, weiß nur dessen Abrechnung; nach Tagen geteilt fiele der Betrag eines Mieters, der im zweiten
   // Zeitraum nicht mehr wohnt, dem Vermieter zu, und der des Nachmieters ebenso im ersten.

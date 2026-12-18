@@ -600,6 +600,29 @@ export const GLOSSARY = {
     norm: 'BGH, Urteil vom 08.04.2020, XII ZR 120/18, Leitsätze a bis d, Rn. 13, 14 und 24; § 535 Abs. 1 Satz 3, § 307 Abs. 1 Satz 2 BGB; § 1 Abs. 2 Nr. 1 BetrKV',
     needed: 'Nur wenn Sie eine Einheit als Gewerbe, Stellplatz oder Lager eingetragen haben. Tragen Sie bei der Kostenposition unter „Steht nicht im Mietvertrag von:“ ein, welcher Mieter sie laut Vertrag nicht trägt. Mietfuchs erklärt hier nur die Rechtslage; im Zweifel klären Sie die Auslegung Ihres Vertrags mit einem Anwalt.',
   },
+  // #1015: Vorwegabzug für Gewerbe je Kostenposition. Fundstellen gelesen am 18.12.2026 (Entwurf
+  // docs/superpowers/specs/2026-12-18-vorwegabzug-design.md); das Beispiel rechnet calc-vorwegabzug.test.ts nach.
+  commercialPreDeduction: {
+    topic: 'costs',
+    title: 'Vorwegabzug für Gewerbe',
+    short: 'Verursacht ein Gewerbe im Haus deutlich mehr Kosten als die Wohnungen, ziehen Sie seinen Teil vorweg ab: Ein fester Betrag oder ein Prozentsatz der Rechnung geht an die Gewerbeeinheiten, der Rest wie gewohnt an die übrigen Einheiten.',
+    points: [
+      'Eintragen bei der Kostenposition unter „Vorwegabzug für Gewerbe“.',
+      'Unter mehreren Gewerbeeinheiten verteilt Mietfuchs nach Fläche, bei „nach Einheiten“ nach Einheiten.',
+      'Gemessenen Verbrauch ziehen Sie besser über einen Zwischenzähler ab.',
+    ],
+    example: 'Müllabfuhr 1.000 €, ein Laden und zwei Wohnungen mit je 50 m², 30 % vorweg auf den Laden: Der Laden trägt 300 €, die übrigen 700 € gehen nach Fläche an die Wohnungen, je 350 €.',
+    more: [
+      { heading: 'Wann er geboten ist', text: 'Bei preisfreiem Wohnraum verlangt ihn das Gesetz nicht (§ 556a Abs. 1 BGB kennt keinen). Ob er im Einzelfall geboten ist, hängt davon ab, wie stark das Gewerbe die Kosten erhöht; das entscheidet Mietfuchs nicht und warnt deshalb auch nicht, wenn er fehlt. Bei preisgebundenem Wohnraum sind Kosten, die nicht für Wohnraum entstanden sind, stets vorweg abzuziehen (§ 20 Abs. 2 Satz 2 NMV 1970).' },
+      { heading: 'Fehlt er, wo er geboten wäre', text: 'Dann ist die Abrechnung inhaltlich falsch, nicht formell unwirksam: Der Mieter kann die Zahl beanstanden, die Abrechnung bleibt eine (BGH, Urteil vom 11.08.2010, VIII ZR 45/10). Für die Grundsteuer ist er nicht nötig (BGH, Urteil vom 10.05.2017, VIII ZR 79/16).' },
+      { heading: 'Was in der Abrechnung steht', text: 'Als Gesamtkosten genügt der umgelegte Betrag; den Vorwegabzug muss die Abrechnung nicht vorrechnen (BGH, Urteil vom 20.01.2016, VIII ZR 93/15, Rn. 21). Mietfuchs zeigt ihn trotzdem im Rechenweg, damit jeder Mieter seinen Anteil nachrechnen kann.' },
+      { heading: 'Betrag brutto oder netto', text: 'Ein fester Betrag ist brutto wie die Rechnung, also einschließlich Umsatzsteuer, wenn die Rechnung sie enthält. Netto eingetragen trügen die übrigen Einheiten die Steuer auf den Teil des Gewerbes mit.' },
+      { heading: 'Umbau im Zeitraum', text: 'Ist eine Einheit nur einen Teil des Zeitraums Gewerbe, gehört sie an diesen Tagen zu den Gewerbeeinheiten und an den übrigen zu den übrigen Einheiten; gewogen wird nach Fläche mal Tagen. Ein Wohnungsmieter trägt so nie einen Teil des Vorwegabzugs.' },
+      { heading: 'Wie Sie den Betrag finden', text: 'Am genauesten ist eine getrennte Rechnung oder ein Zwischenzähler; dann ist der Abzug der gemessene Teil (BGH, Urteil vom 25.11.2009, VIII ZR 69/09). Sonst schätzen Sie nach einem nachvollziehbaren Maßstab, etwa der Zahl der Mülltonnen des Ladens, und notieren die Grundlage an der Position.' },
+    ],
+    norm: '§ 556a Abs. 1 BGB; § 20 Abs. 2 Satz 2 NMV 1970; BGH, Urteile vom 25.11.2009, VIII ZR 69/09; vom 11.08.2010, VIII ZR 45/10; vom 20.01.2016, VIII ZR 93/15; vom 10.05.2017, VIII ZR 79/16',
+    needed: 'Wenn im Haus eine Einheit als Gewerbe gewählt ist und deren Nutzung bei einer Kostenart spürbar mehr verursacht als die Wohnungen, etwa Müll eines Restaurants, Wasser eines Friseursalons oder die Versicherung wegen eines gefährlichen Betriebs. Ob ein Vorwegabzug in Ihrem Fall geboten ist, entscheidet Mietfuchs nicht; es rechnet, was Sie festlegen. Ist der Mietvertrag dazu ausdrücklich, gilt er.',
+  },
   // #830: Mieter mit Hauswarttätigkeiten. Die Hinweise `caretaker.exempt` und `caretaker.fee` verweisen hierher; das
   // Beispiel ist das aus calc-hauswart.test.ts. Wortlaut von § 1 und § 2 BetrKV gelesen am 05.12.2026
   // (gesetze-im-internet.de).

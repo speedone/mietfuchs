@@ -1744,6 +1744,29 @@ export const costItemDevice = sqliteTable('cost_item_device', {
   deviceKind: text('device_kind').notNull(),
 })
 
+// Vorwegabzug für Gewerbeeinheiten (#1015, Schritt 0147, shared/commercialShare.ts): eine Zeile je Position mit
+// Vorwegabzug, CASCADE mit ihr. `mode` 'amount' mit `amount_cents` (Vorzeichen der Position) oder 'percent' mit
+// `basis_points` (Hundertstel Prozent, 1 bis 10.000); genau eines der beiden Felder ist gesetzt. Ob Schlüssel und
+// Kostenart passen und der Betrag nicht über der Rechnung liegt, prüft das Repository (`commercialShareProblem`).
+export const costItemCommercialShare = sqliteTable(
+  'cost_item_commercial_share',
+  {
+    costItemId: text('cost_item_id')
+      .primaryKey()
+      .references(() => costItems.id, { onDelete: 'cascade' }),
+    mode: text('mode', { enum: ['amount', 'percent'] }).notNull(),
+    amountCents: integer('amount_cents'),
+    basisPoints: integer('basis_points'),
+  },
+  (t) => [
+    check('cost_item_commercial_share_mode_known', sql`${t.mode} IN ('amount', 'percent')`),
+    check(
+      'cost_item_commercial_share_complete',
+      sql`(${t.mode} = 'amount' AND ${t.amountCents} IS NOT NULL AND ${t.amountCents} <> 0 AND ${t.basisPoints} IS NULL) OR (${t.mode} = 'percent' AND ${t.basisPoints} BETWEEN 1 AND 10000 AND ${t.amountCents} IS NULL)`,
+    ),
+  ],
+)
+
 // Mietverhältnisse, deren Vertrag die Verteilung einer Position nach Geräten vorsieht (#801, Entwurf 7.3, E6). Ohne Zeile
 // warnt die Abrechnung mit dem Betrag, den der Mieter nach Fläche kürzen könnte; verteilt wird trotzdem.
 export const costItemKeyAgreed = sqliteTable(

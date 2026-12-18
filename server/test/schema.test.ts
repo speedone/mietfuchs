@@ -126,9 +126,9 @@ type _OverrideAmount = Assert<Equals<OverrideRow['amountCents'], Tenancy['prepay
 // deshalb die drei Spalten im Vergleich. Die Eigenbeträge (#104) stehen ebenfalls in einer
 // eigenen Tabelle, ebenso die Umlagevereinbarung je Mietverhältnis (#258) und die Markierung „vom Mieter als
 // Hauswart erledigt“ (#830, cost_item_caretaker), die Art der Geräte und die Vereinbarung des Schlüssels nach Geräten
-// (#801, cost_item_device, cost_item_key_agreed).
+// (#801, cost_item_device, cost_item_key_agreed), der Vorwegabzug für Gewerbe (#1015, cost_item_commercial_share).
 // Die enthaltene Steuer je Satz (#316) steht als JSON in einer Spalte.
-type CostItemColumns = Omit<CostItem, 'customShares' | 'participantUnitIds' | 'tenancyAmounts' | 'tenancyAmountsVat' | 'selfAmounts' | 'externalBasis' | 'notAgreedTenancyIds' | 'namedTenancyIds' | 'doneByCaretaker' | 'smallRepair' | 'deviceKind' | 'keyAgreedTenancyIds' | 'meterRest' | 'inputVatByRate'> & {
+type CostItemColumns = Omit<CostItem, 'customShares' | 'participantUnitIds' | 'tenancyAmounts' | 'tenancyAmountsVat' | 'selfAmounts' | 'externalBasis' | 'notAgreedTenancyIds' | 'namedTenancyIds' | 'doneByCaretaker' | 'smallRepair' | 'deviceKind' | 'keyAgreedTenancyIds' | 'commercialShare' | 'meterRest' | 'inputVatByRate'> & {
   inputVatByRate?: string | null
   externalMeasure?: ExternalBasis['measure']
   externalTotal?: ExternalBasis['total']
@@ -343,6 +343,7 @@ test('Migration lässt sich anwenden und legt alle Tabellen an', async () => {
       'co2_tenant_reliefs',
       'cost_item_amounts',
       'cost_item_caretaker',
+      'cost_item_commercial_share',
       'cost_item_contract',
       'cost_item_device',
       'cost_item_key_agreed',

@@ -32,7 +32,7 @@ import { isEquipmentKind } from '../../../shared/equipment.ts'
 import type { Executor } from './client.ts'
 import { deepFreeze, stockMarkOf } from './stockCache.ts'
 import {
-  aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemContract, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, meters, payments,
+  aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemContract, costItemCommercialShare, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, meters, payments,
   flatRates, tenancyDirectCharges, tenancyParking, parkingRents, tenancyCaretakerTasks, tenancyCaretakerFees, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingPrepaymentOverrides, heatingPrepayments, heatingSelfSpans, heatingSeparateSpans, heatingServiceValues, periodChanges, personHistory, prepaymentOverrides, prepayments, properties, readings, settings, tenancies, units,
   interimReadingGaps, heatingEstimates, heatingMonthlyInfo,
   propertyVatStatus, tenancyPrepaymentInvoiced, tenancyVat, tenancyVatConfirmations, vatStatus,
@@ -412,6 +412,8 @@ export async function readCostItems(db: Executor): Promise<CostItem[]> {
   // Fassung) fehlt, dann verteilt die Position nicht (`devices.none`).
   const deviceOf = new Map((await db.select().from(costItemDevice)).map((r) => [r.costItemId, r.deviceKind]))
   const keyAgreed = groupBy(await db.select().from(costItemKeyAgreed).orderBy(INSERTION_ORDER), (r) => r.costItemId, (r) => r.tenancyId)
+  // #1015: Vorwegabzug für Gewerbe, eine Zeile je Position mit Angabe.
+  const commercialOf = new Map((await db.select().from(costItemCommercialShare)).map((r) => [r.costItemId, r]))
   // Bezugszähler und Rest (#98): eine Zeile je Position, dazu die drei Listen.
   const restRows = new Map((await db.select().from(costItemMeterRest).orderBy(INSERTION_ORDER)).map((r) => [r.costItemId, r]))
   const restUnits = groupBy(await db.select().from(costItemMeterRestUnits).orderBy(INSERTION_ORDER), (r) => r.costItemId, (r) => r.unitId)
@@ -449,6 +451,8 @@ export async function readCostItems(db: Executor): Promise<CostItem[]> {
       ...(byCaretaker.has(c.id) ? { doneByCaretaker: true as const } : {}),
       ...(smallRepairOf.has(c.id) ? { smallRepair: smallRepairOf.get(c.id) } : {}),
       ...(c.key === 'devices' ? deviceKeyPart(deviceOf.get(c.id), keyAgreed.get(c.id)) : {}),
+      // Nur mit Zeile: Eine Position ohne Vorwegabzug liest sich wie vorher (#1015).
+      ...commercialSharePart(commercialOf.get(c.id)),
       // Nur mit Zeile: Eine Position ohne Angabe liest sich wie vorher.
       ...(c.roomSplit === null ? {} : { roomSplit: c.roomSplit }),
       ...(restRows.has(c.id) ? { meterRest: meterRestOf(restRows.get(c.id), restUnits.get(c.id), restBehind.get(c.id), restSubs.get(c.id)) } : {}),
@@ -791,6 +795,15 @@ export async function readStock(db: Executor): Promise<Stock> {
   const stock = deepFreeze(await readWholeStock(db))
   if (mark !== null) keptStocks.set(db, { mark, stock })
   return stock
+}
+
+// Vorwegabzug für Gewerbe (#1015): das Feld nur mit Zeile; die Bedingung der Tabelle sorgt dafür, dass genau eine
+// Angabe passt.
+function commercialSharePart(r: { mode: 'amount' | 'percent'; amountCents: number | null; basisPoints: number | null } | undefined): Pick<CostItem, 'commercialShare'> {
+  if (!r) return {}
+  if (r.mode === 'amount' && r.amountCents !== null) return { commercialShare: { mode: 'amount', amountCents: r.amountCents } }
+  if (r.mode === 'percent' && r.basisPoints !== null) return { commercialShare: { mode: 'percent', basisPoints: r.basisPoints } }
+  return {}
 }
 
 // Nur mit `key = 'devices'`: Art (wenn bekannt) und die vereinbarten Mietverhältnisse, auch leer.

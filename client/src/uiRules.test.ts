@@ -1022,6 +1022,7 @@ const requiredOutsideDrawer = (src: string): string[] => {
 // Ein Helfer, der Felder zeichnet, steht außerhalb des `<Drawer>`-Tags, wird aber nur darin aufgerufen; die Legende
 // zeigt dann der Drawer. Mit Grund.
 const REQUIRED_HELPERS_IN_DRAWER = new Map<string, string>([
+  ['./components/CommercialShareFields.tsx', 'Betrag oder Prozentsatz des Vorwegabzugs für Gewerbe, nur im Seitenfenster der Kostenposition (#1015)'],
   ['./components/DeviceKeyFields.tsx', 'Art der Geräte beim Schlüssel nach Geräten, nur im Seitenfenster der Kostenposition (#801)'],
   ['./components/FuelCard.tsx', 'text() zeichnet die Felder der Lieferung, aufgerufen nur im Seitenfenster (#346 Schritt 7)'],
   ['./components/HcaFields.tsx', 'Skala und Bewertungsfaktor eines Heizkostenverteilers, nur im Seitenfenster des Zählers (#723)'],

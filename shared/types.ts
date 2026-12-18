@@ -1145,6 +1145,12 @@ export type SmallRepairAssignment = {
   paidOn?: string
   paidCents?: number
 }
+// Vorwegabzug für Gewerbeeinheiten (#1015, shared/commercialShare.ts): ein fester Betrag in Cent (mit dem Vorzeichen der
+// Position) oder ein Anteil in Hundertstel Prozent (2.500 = 25 %), der vorweg auf die Einheiten entfällt, die im Zeitraum
+// als Gewerbe gewählt sind.
+export type CommercialShare =
+  | { mode: 'amount'; amountCents: number }
+  | { mode: 'percent'; basisPoints: number }
 
 export type CostItem = {
   id: string
@@ -1229,6 +1235,9 @@ export type CostItem = {
   // `cost_item_key_agreed`), nur beim Schlüssel `devices`. Fehlt ein Mietverhältnis, warnt die Berechnung mit dem
   // Betrag, den es kürzen könnte (`devices.key-unconfirmed`); fehlend heißt keine Angabe.
   keyAgreedTenancyIds?: string[] | null
+  // Vorwegabzug für Gewerbeeinheiten (#1015, Tabelle `cost_item_commercial_share`), nur bei den Schlüsseln aus
+  // `COMMERCIAL_SHARE_KEYS`; fehlend heißt kein Vorwegabzug, und alles rechnet wie vorher.
+  commercialShare?: CommercialShare
   labor35aCents?: number // Lohnanteil nach §35a EStG
   invoiceFile?: string
   // Die Heizanlage, zu der die Position gehört (Heizung PR 4), nur bei der Kostenart „Heizung und
@@ -1737,6 +1746,11 @@ export type SettlementRow = {
   // Positionen gleicher Kostenart in einer Zeile (#946): nur in `Statement.combinedRows`, die Kennungen der Positionen,
   // die diese Zeile zusammenfasst (mindestens zwei, in der Reihenfolge von `rows`). `costItemId` ist dann die erste davon.
   combines?: string[]
+  // Vorwegabzug für Gewerbe (#1015): `deductedCents` entfiel vorweg auf die Gewerbeeinheiten, der Rest auf die übrigen
+  // Einheiten. `side` sagt, aus welchem Teil diese Zeile ihren Anteil hat; `both`, wenn die Einheit im Zeitraum Gewerbe und
+  // etwas anderes war und derselbe Mieter blieb (Durchsicht M1). Fehlt ohne Vorwegabzug, also auch in jeder vorher
+  // abgeschlossenen Abrechnung.
+  commercialShare?: { side: 'commercial' | 'rest' | 'both'; deductedCents: number }
 }
 
 // Die Gründe, aus denen ein Teil einer Position beim Vermieter bleibt (#142):

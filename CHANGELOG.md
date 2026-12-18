@@ -21,6 +21,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Grenzen über dem liegen, was Gerichte gehalten haben. Gezahlter Betrag und Tag stehen an der Zuordnung; die Erstattung
   zählt in der Steuer als Einnahme im Jahr der Zahlung. Die Stammdaten zeigen je Jahr, was angerechnet, bezahlt und offen
   ist ([#982](https://github.com/speedone/mietfuchs/issues/982)).
+- Kosten: Vorwegabzug für Gewerbe. An einer Position nach Fläche, Personen, Einheiten oder Anzahl der Geräte geht ein
+  fester Betrag oder ein Prozentsatz der Rechnung vorweg an die Gewerbeeinheiten, den Rest verteilt der Schlüssel wie
+  bisher unter den übrigen Einheiten; Abrechnung, Rechenweg und Lexikon zeigen es nachvollziehbar
+  ([#1015](https://github.com/speedone/mietfuchs/issues/1015)).
 
 ### Behoben
 
