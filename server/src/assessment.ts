@@ -11,7 +11,7 @@ import { calendarPeriod, periodContext, periodLabel } from '../../shared/period.
 import { normalizedText, sameCostCandidates } from '../../shared/duplicates.ts'
 import { costItemBody, showsTaxUnitField, type CostItemDraft } from '../../shared/costItem.ts'
 import { isInvoicePart } from '../../shared/splitPart.ts'
-import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, informsOnly, invoiceSumCheck, otherPeriodReason, scorePosition } from '../../shared/assessment.ts'
+import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, chosenOtherPeriod, informsOnly, invoiceSumCheck, otherPeriodReason, scorePosition } from '../../shared/assessment.ts'
 
 // Eine Zeile, wie sie aus der KI kommt, noch ohne Nummer und ohne Buchung.
 export type NewLine = Pick<StoredAssessmentLine, 'description' | 'category' | 'categoryGuessed' | 'amountCents' | 'labor35aCents' | 'inputVatCents' | 'inputVatByRate'> & { laborGuessed?: boolean }
@@ -320,7 +320,12 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
     key: defaults.key, allocation: defaults.allocation, externalTotalCents: null,
   }
   const pool = candidatePool(others, line.amountCents, ctx.booked)
-  const { candidates, ...holders } = lineCandidates(others, a, line, ctx.booked, { own: line.reassessed ? ownItems : [], twinFiles: [...ctx.twinNames.keys()], target: target.key })
+  const { candidates: dated, ...holders } = lineCandidates(others, a, line, ctx.booked, { own: line.reassessed ? ownItems : [], twinFiles: [...ctx.twinNames.keys()], target: target.key })
+  // Positionen im gewählten Zeitraum, wenn nur das Rechnungsdatum woandershin bucht (#985, Durchsicht S1): hinter denen
+  // des Datumszeitraums, nie vorgewählt (die Zeile ist gelb); Verknüpfen damit macht ihn zum Ziel (`planBooking`).
+  const chosen = chosenOtherPeriod(rules, a, target)
+  const asChosen = chosen === null ? [] : lineCandidates(others, a, line, ctx.booked, { own: [], twinFiles: [...ctx.twinNames.keys()], target: chosen.key }).candidates
+  const candidates = [...dated, ...asChosen.filter((c) => !dated.includes(c))]
   const amount = line.amountCents ?? 0
   const score = scorePosition({
     category: line.category, description: line.description, amountCents: amount, labor35aCents: line.labor35aCents ?? 0,

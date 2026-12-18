@@ -16,7 +16,7 @@ import type {
 import type { Allocation } from '../../shared/allocation.ts'
 import { periodLabel, periodOfKey, startYearOf } from '../../shared/period.ts'
 import { amountProblem, closedPeriodNotice, costItemBody, euro, showsTaxUnitField, type CostItemBody } from '../../shared/costItem.ts'
-import { bookingPeriod, bookingTaxYear, candidateText } from '../../shared/assessment.ts'
+import { bookingPeriod, bookingTaxYear, candidateText, chosenOtherPeriod } from '../../shared/assessment.ts'
 import { sameCostCandidates } from '../../shared/duplicates.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { heatingPeriodsEndingIn } from '../../shared/heatingPeriod.ts'
@@ -57,6 +57,17 @@ export type PlanInput = {
 // Sind schon Zeilen gebucht, bindet ihr Zeitraum (#985, Durchsicht S3, `bookedPeriodOf`).
 const targetOfPlan = (input: PlanInput): BillingPeriod =>
   bookingPeriod(input.rules, { ...input.assessment, bookedPeriod: bookedPeriodOf(input.lines, input.items) })
+// Verknüpft eine Entscheidung mit einer Position im gewählten Zeitraum, obwohl das Rechnungsdatum woandershin bucht, ist
+// das die ausdrückliche Wahl des Nutzers (#985, Durchsicht S1, `chosenOtherPeriod`): Der gewählte Zeitraum wird das Ziel
+// des ganzen Plans, damit kein Beleg in zwei Zeiträumen steht; danach hält ihn die Bindung an gebuchte Zeilen.
+function targetWithDecisions(input: PlanInput, decisions: readonly LineDecision[]): BillingPeriod {
+  const base = targetOfPlan(input)
+  const chosen = chosenOtherPeriod(input.rules, { ...input.assessment, bookedPeriod: bookedPeriodOf(input.lines, input.items) }, base)
+  if (chosen === null) return base
+  const intoChosen = decisions.some((d) => d.action === 'link' &&
+    input.items.some((i) => i.id === d.costItemId && i.propertyId === input.assessment.propertyId && i.period === chosen.key))
+  return intoChosen ? chosen : base
+}
 const labelOfKey = (input: PlanInput, key: PeriodKey): string => {
   const p = periodOfKey(input.rules, key)
   return p ? periodLabel(p) : key
@@ -110,7 +121,7 @@ type Link = { assessmentId: string; idx: number; file: string; amountCents: numb
 
 export function planBooking(input: PlanInput, decisions: readonly LineDecision[], newId: () => string): Planned {
   const a = input.assessment
-  const targetPeriod = targetOfPlan(input)
+  const targetPeriod = targetWithDecisions(input, decisions)
   const vatApplies = input.vatTenancyIn?.(targetPeriod.from, targetPeriod.to) === true
   const errors: PreviewProblem[] = []
   const confirm: PreviewProblem[] = []

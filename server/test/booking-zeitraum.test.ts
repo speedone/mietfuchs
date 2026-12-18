@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { eq } from 'drizzle-orm'
-import { bookingPeriod, bookingTaxYear, invoiceDayOfAssessment, otherPeriodReason, periodForYear } from '../../shared/assessment.ts'
+import { bookingPeriod, bookingTaxYear, chosenOtherPeriod, invoiceDayOfAssessment, otherPeriodReason, periodForYear } from '../../shared/assessment.ts'
 import { CALENDAR_RULES, periodKey, periodOfService, periodsBetween, periodStartingIn, startYearOf } from '../../shared/period.ts'
 import type { BillingPeriod, CostItem, LineDecision, PeriodKey, PeriodRules, StoredAssessment } from '../../shared/types.ts'
 import { rngOf } from '../testing/revertFlows.ts'
@@ -147,6 +147,12 @@ test('Invariante (#985): zufällige Rhythmen mit Rumpf, Ziel und Ampel nach dem 
     else assert.equal(target.key, periodForYear(rules, a.year).key, where)
     const reason = otherPeriodReason(rules, a, target)
     assert.equal(reason !== null, target.key !== chosen.key, where)
+    // Durchsicht S1: Der gewählte Zeitraum steht als zweites Ziel zur Wahl genau dann, wenn nur das Rechnungsdatum
+    // woandershin bucht; nie beim Kalenderobjekt, nie nach einer gebuchten Zeile.
+    const calendar = all.every((p) => p.from.endsWith('-01-01') && p.to.endsWith('-12-31'))
+    const second = dated && !goesToChosen && !calendar
+    assert.equal(chosenOtherPeriod(rules, a, target)?.key ?? null, second ? chosen.key : null, where)
+    assert.equal(chosenOtherPeriod(rules, { ...a, bookedPeriod: booked.key }, bookingPeriod(rules, { ...a, bookedPeriod: booked.key })), null, where)
     // Der Weg aus dem Satz führt in den gewählten Zeitraum (Durchsicht M1): `placeAssessment` setzt das Jahr und behält
     // den gewählten Zeitraum, weil er in diesem Jahr beginnt; das Datum zählt dann nicht mehr.
     const back = /auf (\d{4}) ändern/.exec(reason ?? '')?.[1]
@@ -342,6 +348,60 @@ test('Gebundenes Ziel (#985, Durchsicht S3): nach einer gebuchten Zeile verschie
     assert.equal((await opened.write((db) => bookAssessment(db, 'a-zwei', rest, p2.token, { uploadDir, newId: () => 'strasse' }))).kind, 'done')
     const perioden = (await opened.read(readStock)).costItems.filter((c: CostItem) => c.invoiceFile === 'zwei.pdf').map((c: CostItem) => c.period)
     assert.deepEqual([...new Set(perioden)], ['2025-10'], 'beide Zeilen im selben Zeitraum')
+  })
+})
+
+// Durchsicht S1 (#985): Ein Nachtrag zu einem Rumpf. Gewählt ist der Rumpf 01.01.–30.06.2025, die Rechnung datiert vom
+// 10.08.2025 und gehört nach dem Datum in 2025/2026 (gelb). Verknüpft der Nutzer eine Zeile mit der Position im Rumpf, ist
+// das seine ausdrückliche Wahl: Der Rumpf wird das Ziel des ganzen Plans, und die Bindung an gebuchte Zeilen (S3) hält
+// danach auch die übrigen dort. Ohne Verknüpfen bleibt es beim Zeitraum des Datums.
+async function nachtragZumRumpf(opened: OpenedDatabase, uploadDir: string) {
+  await opened.write(async (db) => {
+    await db.insert(periodChangesTable).values([{ propertyId: 'objekt-1', fromMonth: '2025-07' }])
+    await createEntity(db, 'costItems', 'rumpf-wasser', { propertyId: 'objekt-1', period: '2025-01', category: 'Wasser/Abwasser', description: 'Frischwasser', amountCents: 30000, key: 'area', vendor: 'Stadtwerke' })
+  })
+  fs.writeFileSync(path.join(uploadDir, 'nachtrag.pdf'), '%PDF nachtrag')
+  await opened.write((db) => saveAssessment(db, {
+    file: 'nachtrag.pdf', propertyId: 'objekt-1', year: 2025, detectedYear: 2025, requestedYear: 2025, requestedPeriod: periodKey('2025-01'), vendor: 'Stadtwerke', invoiceDate: '2025-08-10',
+    totalGrossCents: null, amountsAdjusted: null, laborFromTotal: false,
+    lines: [
+      { description: 'Frischwasser', category: 'Wasser/Abwasser', categoryGuessed: false, amountCents: 32000, labor35aCents: null },
+      { description: 'Straßenreinigung', category: 'Straßenreinigung', categoryGuessed: false, amountCents: 9000, labor35aCents: null },
+    ],
+  }, { id: 'a-nachtrag', now: '2026-12-18T00:00:00Z' }))
+  return opened.read((db) => viewAssessment(db, 'a-nachtrag', uploadDir))
+}
+const STRASSE: LineDecision = { idx: 1, action: 'create', fields: { description: 'Straßenreinigung', category: 'Straßenreinigung', amountCents: 9000, labor35aCents: null, key: 'area', allocation: null, externalTotalCents: null } }
+
+test('Nachtrag zum Rumpf (#985, Durchsicht S1): Verknüpfen mit der Position im gewählten Rumpf bucht alle Zeilen dorthin', async () => {
+  await withWorld(async (opened, uploadDir) => {
+    const v = await nachtragZumRumpf(opened, uploadDir)
+    assert.deepEqual([v.requestedPeriod, v.targetPeriod], ['2025-01', '2025-07'])
+    const wasser = v.lines[0]?.suggestion ?? assert.fail('kein Vorschlag')
+    assert.equal(wasser.level, 'gelb')
+    assert.ok(wasser.reasons.some((r) => r.startsWith('Rechnungsdatum 10.08.2025')), wasser.reasons.join(' | '))
+    assert.deepEqual(wasser.candidates.map((c) => c.id), ['rumpf-wasser'], 'die Position im gewählten Rumpf steht zur Wahl')
+    assert.equal(wasser.preselected, false)
+    const decisions: LineDecision[] = [{ idx: 0, action: 'link', costItemId: 'rumpf-wasser' }, STRASSE]
+    const preview = await opened.read((db) => previewBooking(db, 'a-nachtrag', decisions, uploadDir))
+    assert.deepEqual([preview.errors, preview.confirm], [[], []])
+    assert.equal((await opened.write((db) => bookAssessment(db, 'a-nachtrag', decisions, preview.token, { uploadDir, newId: () => 'strasse' }))).kind, 'done')
+    const items = (await opened.read(readStock)).costItems.filter((c: CostItem) => c.invoiceFile === 'nachtrag.pdf' || c.id === 'rumpf-wasser')
+    assert.deepEqual(items.map((c: CostItem) => [c.id, c.period]).sort(), [['rumpf-wasser', '2025-01'], ['strasse', '2025-01']], 'kein Beleg in zwei Zeiträumen')
+    assert.equal((await opened.read((db) => viewAssessment(db, 'a-nachtrag', uploadDir))).targetPeriod, '2025-01')
+  })
+})
+
+test('Nachtrag zum Rumpf (#985, Durchsicht S1): ohne Verknüpfen bleibt es beim Zeitraum des Rechnungsdatums', async () => {
+  await withWorld(async (opened, uploadDir) => {
+    await nachtragZumRumpf(opened, uploadDir)
+    const decisions: LineDecision[] = [{ idx: 0, action: 'create', despiteCandidates: true, fields: { description: 'Frischwasser', category: 'Wasser/Abwasser', amountCents: 32000, labor35aCents: null, key: 'area', allocation: null, externalTotalCents: null } }, STRASSE]
+    const preview = await opened.read((db) => previewBooking(db, 'a-nachtrag', decisions, uploadDir))
+    assert.deepEqual(preview.errors, [])
+    let n = 0
+    assert.equal((await opened.write((db) => bookAssessment(db, 'a-nachtrag', decisions, preview.token, { uploadDir, newId: () => `neu-${n++}` }))).kind, 'done')
+    const perioden = (await opened.read(readStock)).costItems.filter((c: CostItem) => c.invoiceFile === 'nachtrag.pdf').map((c: CostItem) => c.period)
+    assert.deepEqual(perioden, ['2025-07', '2025-07'])
   })
 })
 

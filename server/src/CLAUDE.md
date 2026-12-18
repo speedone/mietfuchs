@@ -1001,7 +1001,9 @@ Schlüssel** `PeriodKey` (`'JJJJ-MM'`, Monat des Beginns, Markentyp), kein Jahr:
   im selben Jahr beginnen); der Weg im gelben Satz wird nur genannt, wenn er nachgerechnet dorthin führt. **Gebuchte Zeilen
   binden das Ziel** (`bookedPeriodOf`, `bookedPeriod` in `bookingPeriod`, Durchsicht S3): Ein später geändertes
   Rechnungsdatum (am Beleg oder durch eine erneute Auswertung) verschiebt die übrigen Zeilen nicht in einen anderen
-  Zeitraum. „Von Hand erfassen“ springt in den Zeitraum mit dem Rechnungsdatum (`receiptPeriodKey` in
+  Zeitraum. Bucht nur das Rechnungsdatum woandershin, stehen auch Positionen des gewählten Zeitraums zur Wahl
+  (`chosenOtherPeriod`, Durchsicht S1, nicht beim Kalenderobjekt); verknüpft eine Entscheidung damit, ist er das Ziel des
+  ganzen Plans (`targetWithDecisions` in bookingPlan.ts). „Von Hand erfassen“ springt in den Zeitraum mit dem Rechnungsdatum (`receiptPeriodKey` in
   client/src/belegeView.ts). Vorher galt die größte Überschneidung, und bei Oktober
   bis September oder nach einem Rumpf war der Vorgänger gewählt. Liste aller Stellen, an denen aus einem Datum ein Jahr
   wird: docs/superpowers/specs/2026-12-18-datum-zu-jahr-durchsicht.md. Gebuchte

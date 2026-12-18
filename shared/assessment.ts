@@ -232,6 +232,19 @@ export function bookingPeriod(rules: PeriodRules, a: BookingSource): BillingPeri
   return periodForYear(rules, a.year)
 }
 
+// Der gewählte Zeitraum als zweites Ziel (#985, Durchsicht S1), sonst null: Bucht die Auswertung nur wegen ihres
+// Rechnungsdatums in einen anderen Zeitraum als den gewählten (ohne Leistungszeitraum, ohne gebuchte Zeile, nicht beim
+// Kalenderobjekt), darf der Nutzer eine Zeile ausdrücklich mit einer Position im gewählten verknüpfen. Ein Nachtrag zu
+// einem Rumpf (gewählt 01.01.–30.06.2025, Rechnung vom 10.08.2025) hätte sonst keinen Weg dorthin, denn das Jahr ist
+// schon das richtige. Die Zeile bleibt gelb (`otherPeriodReason`); der Planer macht den Zeitraum zum Ziel des ganzen
+// Plans, und danach hält ihn die Bindung an gebuchte Zeilen (`bookedPeriod`).
+export function chosenOtherPeriod(rules: PeriodRules, a: BookingSource, target: BillingPeriod): BillingPeriod | null {
+  if (a.bookedPeriod != null || isCalendarRules(rules) || serviceHomeOfAssessment(rules, a) !== null) return null
+  const requested = a.requestedPeriod === null ? null : periodOfKey(rules, a.requestedPeriod)
+  if (requested === null || requested.key === target.key) return null
+  return invoiceDayOfAssessment({ year: a.year, invoiceDate: a.invoiceDate ?? null, serviceFrom: a.serviceFrom ?? null }) === null ? null : requested
+}
+
 // Der Grund für Gelb, wenn eine Auswertung nicht in den gewählten Zeitraum bucht (Schlussdurchsicht I1, #208, #985), sonst
 // null. Gebucht wird nie ungesehen in einen anderen Zeitraum: Eine Jahresrechnung vom Februar, deren Leistungszeitraum die
 // KI nicht gelesen hat, landete sonst mit „Alle grünen übernehmen“ in der Abrechnung des Folgejahres. Ohne Objekt gibt es

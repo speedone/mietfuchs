@@ -216,9 +216,17 @@ documentFilter.ts, unterlagenView.ts; Mieterhöhung rentIncrease.ts, rentIncreas
   der Zeitraum der gebuchten Zeilen das Ziel (`bookedPeriodOf` im Server, `bookedPeriod` in `bookingPeriod`), in Ansicht,
   Kandidaten, Vorschau und Buchung. Die Ampel nennt dann „Zeilen dieses Belegs sind schon in … gebucht“, wenn der
   gewählte Zeitraum ein anderer ist.
+- **S1**: Ein Nachtrag zu einem Rumpf (gewählt 01.01.–30.06.2025, Rechnung vom 10.08.2025) bucht nach dem Datum gelb
+  in 2025/2026, und es gab keinen Weg zurück: Verknüpfen mit der Position im Rumpf lehnte der Planer ab, das Jahr war schon
+  das richtige. Jetzt bekommt eine Zeile, die nur wegen des Rechnungsdatums nicht in den gewählten Zeitraum bucht, auch
+  dessen Positionen als Kandidaten (hinter denen des Datumszeitraums, nie vorgewählt, gelb bleibt sie;
+  `chosenOtherPeriod` in shared/assessment.ts). Verknüpft eine Entscheidung damit, wird der gewählte Zeitraum das Ziel des
+  ganzen Plans (`targetWithDecisions` in bookingPlan.ts), danach hält ihn die Bindung aus S3. Ohne Schemaänderung: Das
+  Verknüpfen ist die ausdrückliche Wahl. Nicht beim Kalenderobjekt, nicht mit Leistungszeitraum, nicht nach einer
+  gebuchten Zeile.
 - **K2**: Der Zufallstest zieht auch Belege ohne Rechnungsdatum, von Hand geänderte Jahre, eine schon gebuchte Zeile und
   Wechsel mitten im Jahr der Rechnung (zwei Zeiträume beginnen im selben Jahr), und schickt den Weg aus dem gelben Satz
-  durch `bookingPeriod`.
+  durch `bookingPeriod`; dazu, wann der gewählte Zeitraum als zweites Ziel zur Wahl steht (S1).
 
 ## Nicht behoben
 
@@ -238,6 +246,3 @@ documentFilter.ts, unterlagenView.ts; Mieterhöhung rentIncrease.ts, rentIncreas
 4. **Kandidaten zum Zuordnen im Eingang nach dem Jahr des Belegs** (Fund 11). Nach einer Auswertung fehlen bei
    abweichendem Rhythmus die Positionen des Zeitraums mit dem Rechnungsdatum. Abhilfe: dieselbe Regel wie
    `receiptPeriodKey`; dafür braucht `candidatesFor` das Rechnungsdatum am Beleg und die Regeln je Objekt. Keine Geldfolge.
-5. **Ausdrücklich gewählter Zeitraum gegen das Rechnungsdatum** (Durchsicht S1). Gewählt ist der Rumpf 01.01.–30.06.2025,
-   ein Nachtrag vom 10.08.2025 landet gelb in 2025/2026; Verknüpfen mit der Position im Rumpf lehnt der Planer ab, „Jahr
-   ändern“ hilft nicht (das Jahr ist schon 2025). Offen bis zur Entscheidung über den Umfang, siehe Bericht.
