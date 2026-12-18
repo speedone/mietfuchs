@@ -28,7 +28,7 @@ export type NewAssessment = Omit<StoredAssessment, 'id' | 'createdAt' | 'nextIdx
 // jedes spätere Backup lehnte das Wiederherstellen ab (Nachprüfung von #222).
 // `sent`: ein mitgeschickter Zeitraum (die Seite, von der aus ausgewertet wurde), nur wenn es ihn für das Objekt gibt und
 // er im gewählten Jahr beginnt; so bleibt der zweite Zeitraum eines Jahres gewählt, das mit einem Rumpf beginnt.
-async function requestedPeriodOf(db: Database, propertyId: string | null, requestedYear: number | null, sent: unknown = null): Promise<PeriodKey | null> {
+async function requestedPeriodOf(db: Executor, propertyId: string | null, requestedYear: number | null, sent: unknown = null): Promise<PeriodKey | null> {
   if (propertyId === null) return null
   const rules = rulesOf((await readProperties(db)).find((p) => p.id === propertyId))
   const key = parsePeriodKey(sent)
@@ -144,22 +144,44 @@ export async function forgetAssessment(db: Executor, file: string): Promise<void
 // Auswertung an Positionen zweier Objekte oder eines anderen Jahres, und ein weiteres Verknüpfen
 // mit derselben Position scheiterte an der Jahresprüfung des Planers. Ein von Hand gesetztes Jahr
 // ist zugleich das gewählte: Wer es ausdrücklich setzt, hat über die Abweichung entschieden.
-export async function placeAssessment(db: Database, id: string, change: { year?: number; propertyId?: string | null }): Promise<'ok' | 'missing' | 'booked'> {
+//
+// `period` (#1029, Nachprüfung S1): der am Beleg gewählte Zeitraum. Er wird der gewählte, wenn er zu Objekt und Jahr passt
+// (`requestedPeriodOf`), sonst gilt die Regel oben; so landet ein Beleg mit Rumpf und neuem Rhythmus im gewählten.
+export async function placeAssessment(db: Database, id: string, change: { year?: number; propertyId?: string | null; period?: PeriodKey }): Promise<'ok' | 'missing' | 'booked'> {
   const current = await readAssessment(db, id)
   if (!current) return 'missing'
   const moves = (change.propertyId !== undefined && change.propertyId !== current.assessment.propertyId) ||
     (change.year !== undefined && change.year !== current.assessment.year)
   if (moves && current.lines.some((l) => l.costItemId !== null)) return 'booked'
   if (change.year === undefined && change.propertyId === undefined) return 'ok'
+  const { period, ...placement } = change
   const propertyId = change.propertyId !== undefined ? change.propertyId : current.assessment.propertyId
   // Ein von Hand gesetztes Jahr ist zugleich das gewählte, mit oder ohne Objekt. Der gewählte
   // Zeitraum folgt aus Jahr und Objekt (#208). Beginnt der bisher gewählte im neuen Jahr und bleibt das Objekt, bleibt er
   // (#985, Durchsicht M1): Beginnen zwei Zeiträume im selben Jahr (Rumpf und neuer Rhythmus), wählte das Jahr sonst den
   // ersten, und der Weg aus dem gelben Satz („das Jahr der Buchung auf … ändern“) buchte grün in den Rumpf.
   const requestedYear = change.year !== undefined ? change.year : current.assessment.requestedYear
-  const kept = propertyId === current.assessment.propertyId ? current.assessment.requestedPeriod : null
-  await db.update(assessments).set({ ...change, requestedYear, requestedPeriod: await requestedPeriodOf(db, propertyId, requestedYear, kept) }).where(eq(assessments.id, id))
+  const kept = period ?? (propertyId === current.assessment.propertyId ? current.assessment.requestedPeriod : null)
+  await db.update(assessments).set({ ...placement, requestedYear, requestedPeriod: await requestedPeriodOf(db, propertyId, requestedYear, kept) }).where(eq(assessments.id, id))
   return 'ok'
+}
+
+// Der Zeitraum, in den die Auswertung des Belegs nach `placeAssessment` mit `change` (und einem geänderten Rechnungsdatum)
+// buchte, ohne zu schreiben (#1029, Nachprüfung S1); null ohne Auswertung, ohne Objekt oder mit gebuchter Zeile. Dieselben
+// Schritte wie `placeAssessment`, dann `bookingPeriod` wie `uploadLinks`.
+export async function periodAfterPlacing(db: Executor, file: string, change: { year?: number; propertyId?: string | null; period?: PeriodKey; invoiceDate?: string | null }): Promise<PeriodKey | null> {
+  const current = await readAssessmentOfFile(db, file)
+  if (!current || current.lines.some((l) => l.costItemId !== null)) return null
+  const a = current.assessment
+  const propertyId = change.propertyId !== undefined ? change.propertyId : a.propertyId
+  if (propertyId === null) return null
+  const moves = change.year !== undefined || change.propertyId !== undefined
+  const requestedYear = change.year !== undefined ? change.year : a.requestedYear
+  const kept = change.period ?? (propertyId === a.propertyId ? a.requestedPeriod : null)
+  const requestedPeriod = moves ? await requestedPeriodOf(db, propertyId, requestedYear, kept) : a.requestedPeriod
+  const rules = rulesOf((await readProperties(db)).find((p) => p.id === propertyId))
+  const invoiceDate = change.invoiceDate !== undefined ? change.invoiceDate : a.invoiceDate
+  return bookingPeriod(rules, { ...a, year: change.year ?? a.year, requestedPeriod, invoiceDate }).key
 }
 
 // Das Rechnungsdatum des Belegs, am Beleg korrigiert (Kostenformular, #490 PR 3, Durchsicht K3): Die Auswertung desselben

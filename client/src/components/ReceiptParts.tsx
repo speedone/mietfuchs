@@ -162,7 +162,7 @@ export function AttachPicker({ label, what, placeholder, scope, values, onSave, 
 }
 
 export const PLACEMENT_FIRST = 'Erst Objekt und Jahr speichern oder verwerfen.'
-export const PERIOD_FOLLOWS_ASSESSMENT = 'Der Zeitraum folgt der Auswertung dieses Belegs.'
+export const PERIOD_FOLLOWS_ASSESSMENT = 'Der Zeitraum folgt der Auswertung dieses Belegs. Wählbar ist ein anderer Zeitraum nur in einem anderen Jahr.'
 
 // Objekt und Jahr eines Belegs ohne Position (#309): ein Entwurf für beide Felder mit einem „Speichern“.
 // Gesendet wird nur, was sich geändert hat; der Server zieht die Auswertung desselben Belegs nach, solange
@@ -222,11 +222,15 @@ export function InboxPlacement({ upload, properties, yearOptions, rulesFor, hide
   const draftRules = rules(draft.value.propertyId)
   const periodOptions = inboxPeriodOptions(draftRules, yearOptions, keyOf(draft.value.year))
   const yearField = periodOptions === null ? 'Jahr' : 'Zeitraum'
-  // Hängt eine Auswertung am Beleg, folgt der Zeitraum ihr (Durchsicht S1): Das Feld zeigt ihn und lässt sich nicht ändern,
-  // solange das Objekt bleibt (ein anderes Objekt löst die Auswertung vom Zeitraum, der Server leert ihr Ziel).
+  // Hängt eine Auswertung am Beleg, folgt der Zeitraum ihr (Durchsicht S1 mit Nachprüfung): Das Feld zeigt ihn. Ein anderer
+  // Zeitraum, der im Jahr des Belegs beginnt, ist nicht wählbar, denn das Jahr bleibt und die Auswertung bucht weiter in
+  // ihren (der Server antwortete 409). Einer in einem anderen Jahr bleibt wählbar, mit ihm zieht die Auswertung um wie auf
+  // main. Das gilt, solange das Objekt bleibt (ein anderes löst die Auswertung vom Zeitraum, der Server leert ihr Ziel).
   const assessedKey = upload.assessment?.period ?? null
   const followsAssessment = periodOptions !== null && draft.value.propertyId === savedPid && assessedKey !== null
     && periodOfKey(draftRules, assessedKey) !== null
+  const lockedOption = (key: PeriodKey): boolean => followsAssessment && key !== assessedKey && startYearOf(key) === upload.year
+  const hasLocked = periodOptions !== null && periodOptions.some((o) => lockedOption(o.value))
   return (
     <>
       {properties.length > 1 && (
@@ -243,17 +247,17 @@ export function InboxPlacement({ upload, properties, yearOptions, rulesFor, hide
         </select>
       )}
       {!hideYear && (
-        <select aria-label={`${yearField} für ${name}`} value={draft.value.year} disabled={draft.saving || followsAssessment}
-          aria-describedby={followsAssessment ? `${upload.file}-follows` : undefined}
+        <select aria-label={`${yearField} für ${name}`} value={draft.value.year} disabled={draft.saving}
+          aria-describedby={hasLocked ? `${upload.file}-follows` : undefined}
           onChange={(e) => draft.set({ ...draft.value, year: e.target.value })}>
           <option value="">{periodOptions === null ? 'ohne Jahr' : 'ohne Zeitraum'}</option>
           {periodOptions === null
             ? [...new Set([...yearOptions, ...(upload.year === null ? [] : [upload.year]), ...(draft.value.year ? [Number(draft.value.year.slice(0, 4))] : [])])]
               .sort((a, b) => b - a).map((y) => <option key={y} value={String(y)}>{y}</option>)
-            : periodOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            : periodOptions.map((o) => <option key={o.value} value={o.value} disabled={lockedOption(o.value)}>{o.label}</option>)}
         </select>
       )}
-      {!hideYear && followsAssessment && <span id={`${upload.file}-follows`} className="muted">{PERIOD_FOLLOWS_ASSESSMENT}</span>}
+      {!hideYear && hasLocked && <span id={`${upload.file}-follows`} className="muted">{PERIOD_FOLLOWS_ASSESSMENT}</span>}
       <DraftActions draft={draft} onSave={save} what={hideYear ? `Objekt für ${name}` : properties.length > 1 ? `Objekt und ${yearField} für ${name}` : `${yearField} für ${name}`} />
       {children({
         propertyId: draft.value.propertyId || null,

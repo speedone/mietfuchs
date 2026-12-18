@@ -18,7 +18,7 @@ import { EvaluationQueueProvider } from '../evaluationQueue'
 
 // Eine E-Rechnung im PDF erkennt pdf.js; hier steht der Dateiname dafür (#189).
 vi.mock('../pdfIntake', async (importOriginal) => ({ ...(await importOriginal<typeof import('../pdfIntake')>()), hasEInvoice: async (f: File) => f.name === 'zugferd.pdf' }))
-import { PLACEMENT_FIRST } from '../components/ReceiptParts'
+import { PERIOD_FOLLOWS_ASSESSMENT, PLACEMENT_FIRST } from '../components/ReceiptParts'
 import { PeriodSelect } from '../components/PeriodSelect'
 
 const PROPS: Property[] = [
@@ -1599,8 +1599,10 @@ test('Juli bis Juni: ein Beleg ohne Objekt hat das Feld „Jahr“', async () =>
   await waitFor(() => expect(sent.find((r) => r.url === '/api/uploads/5_frei.pdf')?.body).toEqual({ year: YEAR - 1 }))
 })
 
-// Durchsicht S1: Hängt eine Auswertung am Beleg, folgt der Zeitraum ihr. Das Feld zeigt ihn und lässt sich nicht ändern.
-test('Juli bis Juni: an einem ausgewerteten Beleg zeigt das Feld den Zeitraum der Auswertung, gesperrt', async () => {
+// Durchsicht S1 mit Nachprüfung: Hängt eine Auswertung am Beleg, folgt der Zeitraum ihr. Das Feld zeigt ihn; ein anderer
+// Zeitraum im Jahr des Belegs ist nicht wählbar (der Server antwortete 409), einer in einem anderen Jahr schon, und dann
+// zieht die Auswertung mit.
+test('Juli bis Juni: an einem ausgewerteten Beleg zeigt das Feld den Zeitraum der Auswertung, im selben Jahr nur ihn', async () => {
   const rules = { startMonth: 7, changes: [] }
   propsOverride = [{ ...PROPS[0], periodRules: rules } as Property, PROPS[1] as Property]
   const before = periodKey(`${YEAR - 1}-07`)
@@ -1612,8 +1614,17 @@ test('Juli bis Juni: an einem ausgewerteten Beleg zeigt das Feld den Zeitraum de
   fireEvent.change(select, { target: { value: before } })
   const field = await screen.findByLabelText('Zeitraum für aus.pdf') as HTMLSelectElement
   expect(field.value).toBe(before)
-  expect(field.disabled).toBe(true)
-  expect(screen.getByText('Der Zeitraum folgt der Auswertung dieses Belegs.')).toBeTruthy()
+  expect(field.disabled).toBe(false)
+  const option = (key: string) => [...field.options].find((o) => o.value === key) ?? expect.fail(`Zeitraum ${key} fehlt`)
+  expect(option(periodKey(`${YEAR}-07`)).disabled).toBe(true)
+  expect(option(before).disabled).toBe(false)
+  const earlier = periodKey(`${YEAR - 2}-07`)
+  expect(option(earlier).disabled).toBe(false)
+  expect(screen.getByText(PERIOD_FOLLOWS_ASSESSMENT)).toBeTruthy()
+  fireEvent.change(field, { target: { value: earlier } })
+  expect(field.value).toBe(earlier)
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern (Objekt und Zeitraum für aus.pdf)' }))
+  await waitFor(() => expect(sent.find((r) => r.url === '/api/uploads/5_aus.pdf')?.body).toEqual({ year: YEAR - 2, period: earlier }))
 })
 
 // Durchsicht K1: Hochgeladen wird mit dem Zeitraum der Seite nur bei eigenem Rhythmus.

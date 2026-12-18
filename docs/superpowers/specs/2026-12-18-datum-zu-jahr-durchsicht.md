@@ -284,7 +284,7 @@ und Rümpfe sind dort unverändert.
   `year` ist dann dessen Beginn. Zwei Jahre am Beleg mit demselben Zeitraum ergaben vorher zwei gleiche Knöpfe.
 - **K3**: Der Knopf nennt einen Rumpf mit „(Rumpf)“ wie Seitenleiste und Feld (`inboxPeriodLabel`).
 - **S1, Zeitraum folgt der Auswertung**: Das Buchen bleibt, wie es ist (`bookingPeriod`). Hängt eine Auswertung am Beleg,
-  zeigt das Feld nur ihren Zeitraum, gesperrt, darunter „Der Zeitraum folgt der Auswertung dieses Belegs.“; mit einem
+  zeigt das Feld ihren Zeitraum (zur Sperre siehe die Nachprüfung unten); mit einem
   anderen Objekt im Entwurf ist es wieder frei (der Server löst die Auswertung dann vom Ziel). `PUT /api/uploads/:file`
   lehnt einen anderen Zeitraum bei gleichem Objekt mit 409 und Satz ab, statt ihn mit 200 still zu übergehen.
 - **S2, Beleg ohne Objekt**: Ohne Objekt gibt es keine Regeln. Das Feld heißt „Jahr“ und sendet nur `year`, auch wenn
@@ -294,3 +294,20 @@ und Rümpfe sind dort unverändert.
   kommt (`placementPeriod`), und prüft ihn dort nicht.
 - **K2, Objekt gelöscht**: `removeProperty` leert `uploads.period` der Belege des Objekts (der Fremdschlüssel setzt nur
   `property_id` auf NULL), und `knownPeriodKey` übergeht einen gespeicherten Zeitraum ohne Objekt.
+
+### Aus der Nachprüfung (Stand 47fc3bac)
+
+- **S1 enger gefasst**: Die Sperre des ganzen Feldes war zu breit. Bei Juli bis Juni ließ sich das Jahr eines
+  ausgewerteten, nicht gebuchten Belegs nicht mehr ändern, auf main zog ein anderes Jahr die Auswertung mit. **Entscheidung**:
+  Gesperrt ist nur ein anderer Zeitraum, der im Jahr der Auswertung beginnt (das Jahr bleibt, die Auswertung bucht weiter
+  in ihren). Im Feld stehen alle Zeiträume; solche sind als Option deaktiviert, und darunter steht der Satz. Ein Zeitraum
+  in einem anderen Jahr bleibt wählbar: Gesendet werden Jahr und Zeitraum, der Server nimmt beides an, und die Auswertung
+  zieht mit, in genau den gewählten Zeitraum (`placeAssessment` mit `period`; sonst landete sie bei Rumpf und neuem
+  Rhythmus im ersten Zeitraum des Jahres).
+- **Welches Jahr**: das der Auswertung, nicht der Beginn ihres Zeitraums. Bei Juli bis Juni mit Rechnung vom 01.03.2026
+  ist die Auswertung im Jahr 2026 und bucht in 2025/2026; 2026/2027 beginnt im Jahr 2026 und ist gesperrt, denn das Jahr
+  bliebe und die Auswertung bliebe in 2025/2026. Die Oberfläche nimmt das Jahr des Belegs (beide ziehen gemeinsam).
+- **Netz**: Bindet das Rechnungsdatum die Auswertung trotz anderem Jahr an einen anderen Zeitraum (zurück ins Jahr der
+  Rechnung, gewählt ein Zeitraum ohne das Datum), antwortet der Server ebenfalls 409, bevor etwas geschrieben ist
+  (`periodAfterPlacing`, dieselben Schritte wie `placeAssessment` und `bookingPeriod`). Die Oberfläche sperrt diesen
+  seltenen Fall nicht vorab; die Meldung sagt, dass nichts geändert wurde.

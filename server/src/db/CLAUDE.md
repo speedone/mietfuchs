@@ -406,7 +406,9 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
 - **Zeitraum eines Belegs im Posteingang** (#1029, Schritt 0149): Spalte `uploads.period` (`PeriodKey`), NULL heißt
   „nach Jahr und Rechnungsdatum“. Ohne Bedingung: Ob es den Zeitraum für das Objekt gibt und ob er im Jahr des Belegs
   beginnt, prüfen die Routen (`placementPeriod` in index.ts; beim Hochladen fällt ein ungültiger still weg, `PUT
-  /api/uploads/:file` antwortet 400, und 409, wenn eine Auswertung am Beleg in einen anderen Zeitraum bucht). Beim
+  /api/uploads/:file` antwortet 400, und 409, wenn eine Auswertung am Beleg in einen anderen Zeitraum bucht und
+  der gewählte im Jahr der Auswertung beginnt oder sie trotz des Jahres nicht dorthin zöge, `periodAfterPlacing`; mit
+  anderem Jahr zieht sie in genau den gewählten). Beim
   Kalenderobjekt wird keiner gespeichert. `placeUpload` leert ihn, wenn Objekt oder Jahr ohne neuen Zeitraum wechseln, die
   Route ebenso bei geändertem Rechnungsdatum, `removeProperty` mit dem Objekt. Keine Datenanweisung: ältere Belege ordnen sich nach Jahr und
   Rechnungsdatum. Journal, Rücksprung, Backup und Vorversion nehmen die Spalte mit; der eingefrorene Eingang, der

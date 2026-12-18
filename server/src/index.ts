@@ -19,7 +19,7 @@ import { BACKUP_TEMP_PREFIX, cleanBackupTempDirs, cleanRestoreLeftovers, diskFul
 import type { AiFailure, AiSettings, AiSlotName, AiStatus, AssessmentView, BrowserChoice, BrowserId, Extraction, Settings, StoredDocument, UpdateStatus, UploadEntry, UploadLinks, UpcomingDeadlines } from '../../shared/types.ts'
 import { detectedYear, linesFromExtraction } from './assessment.ts'
 import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
-import { followInvoiceDate, forgetAssessment, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
+import { followInvoiceDate, forgetAssessment, periodAfterPlacing, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
 import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAssessments, viewRecord } from './db/booking.ts'
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
 import { archivedInvoiceMaps, archivedInvoices, frozenLettersOf, transactionRemovingOnRollback, invoiceDatesOf, withArchivedInvoices, withArchivedLetters, type ArchivedInvoice, tenancyInvoices, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
@@ -5528,9 +5528,22 @@ app.put('/api/uploads/:file', async (req, res) => {
       const propertyId = changes.propertyId !== undefined ? changes.propertyId : current?.propertyId ?? null
       const period = await placementPeriod(db, propertyId, changes.year !== undefined ? changes.year : current?.year ?? null, body.period)
       if (period === false) throw new RouteProblem(400, PERIOD_INVALID)
+      // Durchsicht S1, Nachprüfung: Bucht eine Auswertung am Beleg, folgt der Zeitraum ihr. Ein anderer im selben Jahr wie
+      // die Auswertung ändert ihr Ziel nicht (das Jahr bleibt, `placeAssessment` bewegt nichts), also 409. Ein Zeitraum in
+      // einem anderen Jahr zieht sie mit wie auf main; ob sie dort ankommt, prüft der Schluss unten.
       const assessed = (await uploadLinks(db)).get(name)?.assessment
-      if (period !== null && assessed?.period != null && assessed.propertyId === propertyId && assessed.period !== period) {
+      const assessedYear = (await readAssessmentOfFile(db, name))?.assessment.year
+      if (period !== null && assessed?.period != null && assessed.propertyId === propertyId && assessed.period !== period
+        && startYearOf(period) === assessedYear) {
         throw new RouteProblem(409, PERIOD_FOLLOWS_ASSESSMENT)
+      }
+      // Bindet das Rechnungsdatum die Auswertung an einen anderen Zeitraum (Jahr der Rechnung, Zeitraum ohne das Datum),
+      // stünden Beleg und Auswertung danach in zwei Zeiträumen: auch dann 409, bevor etwas geschrieben ist.
+      if (period !== null && assessed?.propertyId === propertyId) {
+        const landing = await periodAfterPlacing(db, name, {
+          year: typeof changes.year === 'number' ? changes.year : undefined, propertyId: changes.propertyId, period, invoiceDate: changes.invoiceDate,
+        })
+        if (landing !== null && landing !== period) throw new RouteProblem(409, PERIOD_FOLLOWS_ASSESSMENT)
       }
       changes.period = period
     } else if (changes.invoiceDate !== undefined) changes.period = null
@@ -5540,9 +5553,10 @@ app.put('/api/uploads/:file', async (req, res) => {
     // lässt ihr Jahr stehen, denn eine Auswertung hat immer eines.
     const assessment = await readAssessmentOfFile(db, name)
     if (assessment) {
-      const follow: { year?: number, propertyId?: string | null } = {}
+      const follow: { year?: number, propertyId?: string | null, period?: PeriodKey } = {}
       if (typeof changes.year === 'number') follow.year = changes.year
       if (changes.propertyId !== undefined) follow.propertyId = changes.propertyId
+      if (changes.period != null) follow.period = changes.period
       await placeAssessment(db, assessment.assessment.id, follow)
       if (changes.invoiceDate !== undefined) await followInvoiceDate(db, assessment.assessment.id, changes.invoiceDate)
     }
