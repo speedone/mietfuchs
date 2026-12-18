@@ -174,7 +174,7 @@ const AI_PROVIDERS = exactly<AiProviderKind>()(['ollama', 'openai'] as const)
 const AI_JSON_MODES = exactly<AiJsonMode>()(['auto', 'schema', 'object', 'prompt'] as const)
 const AI_SLOT_NAMES = exactly<AiSlotName>()(['text', 'images'] as const)
 // Die Bausteine des Anschreibens und die Wahl der Anpassung (#415); Beschriftungen in shared/letter.ts.
-export const LETTER_BLOCKS = exactly<LetterBlock>()(['subject', 'salutation', 'intro', 'credit', 'creditMovedOut', 'backPayment', 'backPaymentDebit', 'balanced', 'adjustSuggestion', 'adjustCustom', 'receipts', 'attachments', 'closing', 'greeting', 'signature', 'paymentPurpose'] as const)
+export const LETTER_BLOCKS = exactly<LetterBlock>()(['subject', 'salutation', 'intro', 'credit', 'creditMovedOut', 'creditOffset', 'backPayment', 'backPaymentDebit', 'balanced', 'adjustSuggestion', 'adjustCustom', 'receipts', 'attachments', 'closing', 'greeting', 'signature', 'paymentPurpose'] as const)
 // Die freien Texte des Schreibens einer Mieterhöhung (#793); Beschriftungen in shared/rentLetterTexts.ts.
 export const RENT_LETTER_BLOCKS = exactly<RentLetterBlock>()(['subject', 'salutation', 'intro', 'closing', 'greeting'] as const)
 export const LETTER_ADJUSTMENT_MODES = exactly<LetterAdjustmentMode>()(['none', 'suggestion', 'custom'] as const)
@@ -1999,6 +1999,10 @@ export const payments = sqliteTable('payments', {
   // Bestand bekommt NULL, also das bisherige Verhalten. Kein Fremdschlüssel: Der Posten ist ein Abschluss, der wieder
   // geöffnet werden kann; dann gilt die Zahlung als unbestimmt.
   designatedSettlement: text('designated_settlement'),
+  // #1013: Nur an der gebundenen Buchung einer Aufrechnung im Anschreiben (`letter_offset_payments`): Sie tilgt im Monat
+  // laut `designated_month` nur die Grundmiete. NULL heißt wie bisher. Ohne Bedingung (spart den Neubau der Tabelle);
+  // geschrieben nur von server/src/db/letterOffsets.ts.
+  designatedComponent: text('designated_component', { enum: ['baseRent'] }),
 }, () => [
   oneOf('payments_kind_known', 'kind', PAYMENT_KINDS),
   // NULL GLOB … ist NULL und damit kein Verstoß: ohne Bestimmung erlaubt.
@@ -2868,6 +2872,40 @@ export const tenancyLetterTakenSteps = sqliteTable(
     check('tenancy_letter_taken_steps_doc_complete', sql.raw('length("doc") > 0')),
     periodKeyCheck('tenancy_letter_taken_steps_from_valid', 'from_month'),
     check('tenancy_letter_taken_steps_cents_valid', sql.raw(`typeof("cents") = 'integer' AND "cents" >= 0 AND ("heating_cents" IS NULL OR (typeof("heating_cents") = 'integer' AND "heating_cents" >= 0 AND "heating_cents" <= "cents"))`)),
+  ],
+)
+
+// #1013: Die Wahl „Guthaben gegen offene Grundmiete aufrechnen“ je Mietverhältnis und Abrechnung (`doc` wie die Texte).
+// Eine Zeile heißt gewählt; nie vorgewählt, ohne Zeile gilt das bisherige Verhalten. `benefitsConfirmedOn` (Durchsicht
+// S4a): der Tag, an dem der Vermieter bestätigt hat, dass die Miete nicht aus Bürgergeld oder Sozialhilfe kommt (§ 394
+// BGB, BGH IX ZR 310/12); ohne Bestätigung gibt es keine Wahl.
+export const tenancyLetterOffsets = sqliteTable(
+  'tenancy_letter_offsets',
+  {
+    tenancyId: text('tenancy_id').notNull().references(() => tenancies.id, { onDelete: 'cascade' }),
+    doc: text('doc').notNull(),
+    benefitsConfirmedOn: text('benefits_confirmed_on').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenancyId, t.doc] }),
+    check('tenancy_letter_offsets_doc_complete', sql.raw('length("doc") > 0')),
+    check('tenancy_letter_offsets_confirmed_valid', sql.raw('length("benefits_confirmed_on") = 10')),
+  ],
+)
+
+// #1013: Die gebundenen Buchungen einer Aufrechnung, die mit dem Versanddatum entstehen (Miete je Monat und die
+// Abrechnung): Sie entfallen gemeinsam, wenn das Versanddatum fällt oder die Abrechnung wieder geöffnet wird. Mit der
+// Zahlung fällt die Zeile (CASCADE), ebenso mit dem Mietverhältnis.
+export const letterOffsetPayments = sqliteTable(
+  'letter_offset_payments',
+  {
+    paymentId: text('payment_id').primaryKey().notNull().references(() => payments.id, { onDelete: 'cascade' }),
+    tenancyId: text('tenancy_id').notNull().references(() => tenancies.id, { onDelete: 'cascade' }),
+    doc: text('doc').notNull(),
+  },
+  (t) => [
+    check('letter_offset_payments_doc_complete', sql.raw('length("doc") > 0')),
+    index('letter_offset_payments_doc').on(t.doc),
   ],
 )
 

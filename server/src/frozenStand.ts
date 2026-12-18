@@ -138,6 +138,9 @@ export type FrozenExtract = {
     adjustment: { newCents: number | null; from?: string | null; heatingCents?: number | null; coversWater?: boolean; beforeCents?: number | null; heatingBeforeCents?: number | null; basis?: 'net' | 'gross'; withheld?: { reason: string; suggestedCents: number; beforeCents: number; minCents: number } }
     texts: { adjustSuggestion: string; adjustCustom: string }
     ended?: true
+    // #1013 (nur additiv): die Aufrechnung im Brief; mit dem Versanddatum entstehen daraus die gebundenen Buchungen
+    // (letterOffset.ts).
+    offset?: { months: { month: string; cents: number }[]; cents: number; creditCents: number; openAfterCents: number }
   }>
 }
 type FrozenStockValue = {
@@ -211,6 +214,7 @@ export const FROZEN_EXTRACT_PATHS = [
   'letters.*.adjustment.beforeCents', 'letters.*.adjustment.heatingBeforeCents', 'letters.*.adjustment.basis',
   'letters.*.adjustment.withheld', 'letters.*.adjustment.withheld.reason', 'letters.*.adjustment.withheld.suggestedCents', 'letters.*.adjustment.withheld.beforeCents', 'letters.*.adjustment.withheld.minCents',
   'letters.*.texts', 'letters.*.texts.adjustSuggestion', 'letters.*.texts.adjustCustom', 'letters.*.ended',
+  'letters.*.offset', 'letters.*.offset.months', 'letters.*.offset.months[].month', 'letters.*.offset.months[].cents', 'letters.*.offset.cents', 'letters.*.offset.creditCents', 'letters.*.offset.openAfterCents',
 ] as const satisfies readonly FrozenExtractPath[]
 export const FROZEN_EXTRACT_PATHS_COMPLETE: [Exclude<FrozenExtractPath, (typeof FROZEN_EXTRACT_PATHS)[number]>] extends [never] ? true : Exclude<FrozenExtractPath, (typeof FROZEN_EXTRACT_PATHS)[number]> = true
 

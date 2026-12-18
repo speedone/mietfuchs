@@ -176,6 +176,14 @@ test('Auszug eines vergangenen Jahres: Teilzahlung nach dem 31.12. mit Tag und Z
   ])
 })
 
+// #1013, Durchsicht D-S1: Eine Buchung aus der Aufrechnung im Anschreiben sagt es im Auszug und in der Erinnerung.
+test('Auszug: Zahlung aus der Aufrechnung trägt den Vermerk mit dem Zeitraum der Abrechnung', () => {
+  const v = rentStatementLetter({ ...base, claims: [], view: { ...VIEW, statement: statement({
+    months: [{ month: '2026-01', sollCents: 60000, paidCents: 50000, openCents: 10000, status: 'partial', payments: [{ date: '2026-02-24', cents: 50000, paymentId: 'a', fromOffset: '2025' }], laterPayments: [] }],
+  }) } })
+  expect(v.rows[0]?.payments.map(flat)).toEqual(['24.02.2026: 500,00 € (aufgerechnet mit dem Guthaben aus der Abrechnung 2025)'])
+})
+
 // Kann-Befund der Durchsicht: Ein Monat mit nicht mehr einzeln einforderbarer Vorauszahlung trägt in „Offen“ ein
 // Zeichen mit Fußnote, damit die Summe der Monate zum Rückstand passt.
 test('Auszug: Monat mit nicht mehr einzeln einforderbarer Vorauszahlung trägt „**“ mit Fußnote', () => {

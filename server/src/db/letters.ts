@@ -6,7 +6,7 @@
 import { and, eq, inArray, like } from 'drizzle-orm'
 import type { AdjustRulesLayer, LetterAdjustment, LetterBlock, LetterTexts, TakenStep, TenancyLetter } from '../../../shared/types.ts'
 import type { Executor } from './client.ts'
-import { closedHeatingSettlements, closedSettlements, letterAdjustRules, letterTexts, properties, propertyLetterAdjustRules, propertyLetterTexts, tenancyLetterAdjustments, tenancyLetterTakenSteps, tenancyLetterTexts } from './schema.ts'
+import { closedHeatingSettlements, closedSettlements, letterAdjustRules, letterTexts, properties, propertyLetterAdjustRules, propertyLetterTexts, tenancyLetterAdjustments, tenancyLetterOffsets, tenancyLetterTakenSteps, tenancyLetterTexts } from './schema.ts'
 import { andList } from '../../../shared/wording.ts'
 
 export type TextChanges = Partial<Record<LetterBlock, string | null>>
@@ -84,11 +84,21 @@ export async function readTenancyLetters(db: Executor, doc: string, tenancyIds: 
   const entry = (id: string): TenancyLetter => (out[id] ??= { texts: {}, adjustment: null })
   for (const r of texts) entry(r.tenancyId).texts[r.block] = r.text
   for (const r of adjustments) entry(r.tenancyId).adjustment = { mode: r.mode, cents: r.mode === 'custom' ? r.cents : null, from: r.fromMonth ?? null, ...(r.mode === 'custom' && r.heatingCents !== null ? { heatingCents: r.heatingCents } : {}) }
+  // #1013: die gewählte Aufrechnung
+  const offsets = await db.select().from(tenancyLetterOffsets).where(and(eq(tenancyLetterOffsets.doc, doc), inArray(tenancyLetterOffsets.tenancyId, [...tenancyIds])))
+  for (const r of offsets) entry(r.tenancyId).offset = true
   return out
 }
 
 // `adjustment`: `undefined` lässt sie, `null` nimmt die eigene Wahl weg (die Vorgabe gilt).
-export async function saveTenancyLetter(db: Executor, tenancyId: string, doc: string, changes: TextChanges, adjustment: LetterAdjustment | null | undefined): Promise<void> {
+// `offset` (#1013): `undefined` lässt die Wahl der Aufrechnung, `true` setzt sie, `false` nimmt sie weg.
+// `day`: der Tag der Bestätigung zu Bürgergeld und Sozialhilfe, der mit der Wahl gespeichert wird (Durchsicht S4a).
+export async function saveTenancyLetter(db: Executor, tenancyId: string, doc: string, changes: TextChanges, adjustment: LetterAdjustment | null | undefined, offset?: boolean, day?: string): Promise<void> {
+  if (offset === true) {
+    if (day === undefined) throw new Error('Die Aufrechnung braucht den Tag der Bestätigung.')
+    await db.insert(tenancyLetterOffsets).values({ tenancyId, doc, benefitsConfirmedOn: day }).onConflictDoNothing()
+  }
+  if (offset === false) await db.delete(tenancyLetterOffsets).where(and(eq(tenancyLetterOffsets.tenancyId, tenancyId), eq(tenancyLetterOffsets.doc, doc)))
   for (const [block, text] of Object.entries(changes) as [LetterBlock, string | null][]) {
     const where = and(eq(tenancyLetterTexts.tenancyId, tenancyId), eq(tenancyLetterTexts.doc, doc), eq(tenancyLetterTexts.block, block))
     if (text === null) await db.delete(tenancyLetterTexts).where(where)
@@ -143,6 +153,8 @@ export async function letterDocsWithPrefix(db: Executor, prefix: string): Promis
     ...await db.select({ doc: tenancyLetterAdjustments.doc, tenancyId: tenancyLetterAdjustments.tenancyId }).from(tenancyLetterAdjustments).where(like(tenancyLetterAdjustments.doc, `${prefix}%`)),
     // #762, Nachprüfung: auch die übernommene Stufe; sonst erbte ein neuer Zeitraum mit demselben Schlüssel die Zeile
     ...await db.select({ doc: tenancyLetterTakenSteps.doc, tenancyId: tenancyLetterTakenSteps.tenancyId }).from(tenancyLetterTakenSteps).where(like(tenancyLetterTakenSteps.doc, `${prefix}%`)),
+    // #1013: auch die gewählte Aufrechnung
+    ...await db.select({ doc: tenancyLetterOffsets.doc, tenancyId: tenancyLetterOffsets.tenancyId }).from(tenancyLetterOffsets).where(like(tenancyLetterOffsets.doc, `${prefix}%`)),
   ].filter((r) => r.doc.startsWith(prefix))
   const out = new Map<string, LetterDocRows>()
   for (const r of rows) {
@@ -158,6 +170,7 @@ export async function dropLetterDocs(db: Executor, docs: readonly string[]): Pro
   await db.delete(tenancyLetterTexts).where(inArray(tenancyLetterTexts.doc, [...docs]))
   await db.delete(tenancyLetterAdjustments).where(inArray(tenancyLetterAdjustments.doc, [...docs]))
   await db.delete(tenancyLetterTakenSteps).where(inArray(tenancyLetterTakenSteps.doc, [...docs]))
+  await db.delete(tenancyLetterOffsets).where(inArray(tenancyLetterOffsets.doc, [...docs]))
 }
 
 // Der Satz der Vorschau je entfallendem Schlüssel.
@@ -181,6 +194,7 @@ export async function dropOpenTenancyLetters(db: Executor, tenancyId: string): P
     ...(await db.select({ doc: tenancyLetterTexts.doc }).from(tenancyLetterTexts).where(eq(tenancyLetterTexts.tenancyId, tenancyId))).map((r) => r.doc),
     ...(await db.select({ doc: tenancyLetterAdjustments.doc }).from(tenancyLetterAdjustments).where(eq(tenancyLetterAdjustments.tenancyId, tenancyId))).map((r) => r.doc),
     ...(await db.select({ doc: tenancyLetterTakenSteps.doc }).from(tenancyLetterTakenSteps).where(eq(tenancyLetterTakenSteps.tenancyId, tenancyId))).map((r) => r.doc),
+    ...(await db.select({ doc: tenancyLetterOffsets.doc }).from(tenancyLetterOffsets).where(eq(tenancyLetterOffsets.tenancyId, tenancyId))).map((r) => r.doc),
   ])
   if (docs.size === 0) return
   const closed = new Set([
@@ -192,4 +206,5 @@ export async function dropOpenTenancyLetters(db: Executor, tenancyId: string): P
   await db.delete(tenancyLetterTexts).where(and(eq(tenancyLetterTexts.tenancyId, tenancyId), inArray(tenancyLetterTexts.doc, open)))
   await db.delete(tenancyLetterAdjustments).where(and(eq(tenancyLetterAdjustments.tenancyId, tenancyId), inArray(tenancyLetterAdjustments.doc, open)))
   await db.delete(tenancyLetterTakenSteps).where(and(eq(tenancyLetterTakenSteps.tenancyId, tenancyId), inArray(tenancyLetterTakenSteps.doc, open)))
+  await db.delete(tenancyLetterOffsets).where(and(eq(tenancyLetterOffsets.tenancyId, tenancyId), inArray(tenancyLetterOffsets.doc, open)))
 }

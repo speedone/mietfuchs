@@ -75,7 +75,9 @@ export type AllocationSlice = {
 // Eingabe: Zahlungen nur dieses Mietverhältnisses; die Art filtert die Funktion selbst (fehlend heißt Miete, wie
 // `isRentPayment` in calc.ts). `designatedMonth` ist die Bestimmung des Mieters (Verwendungszweck); gespeichert
 // wird sie erst mit #281, bis dahin fehlt sie.
-export type AllocationPayment = Pick<Payment, 'id' | 'date' | 'amountCents'> & Partial<Pick<Payment, 'kind'>> & { designatedMonth?: string | null; caretakerOffset?: true }
+// `designatedComponent` (#1013): Die Zahlung tilgt im bestimmten Monat nur diesen Bestandteil (die Aufrechnung im
+// Anschreiben gegen die Grundmiete); ohne die Angabe zuerst die Vorauszahlung, dann die Grundmiete des Monats.
+export type AllocationPayment = Pick<Payment, 'id' | 'date' | 'amountCents'> & Partial<Pick<Payment, 'kind' | 'designatedComponent'>> & { designatedMonth?: string | null; caretakerOffset?: true }
 
 // Was die Tilgung vom Mietverhältnis liest: Zeitraum und Staffeln (SnapshotTenancy erfüllt das).
 export type AllocationTenancy = {
@@ -375,7 +377,9 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
   const out: AllocationSlice[] = []
   // Der Stapel der Zuordnungen für Rücknahmen (zuletzt zuerst): je Zahlung, Monat und Klasse ein Eintrag mit seinen
   // noch nicht zurückgenommenen Teilen.
-  const stack: { month: number | null, components: RentComponent[], parts: number[], paidOn: string }[] = []
+  // `fixed`: Tilgung einer gebundenen Buchung der Aufrechnung (#1013); eine Rücklastschrift nimmt sie nicht zurück.
+  const stack: { month: number | null, components: RentComponent[], parts: number[], paidOn: string, fixed?: true }[] = []
+  const fixedOf = (p: AllocationPayment): { fixed?: true } => (p.designatedComponent === 'baseRent' ? { fixed: true } : {})
   const emit = (p: AllocationPayment, k: number | null, component: RentComponent, cents: number, reversesPaidOn?: string): void => {
     if (cents === 0) return
     if (k !== null && component !== 'unallocated') allocatedOf(k)[component] += cents
@@ -404,7 +408,7 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     const take = Math.min(rest, open)
     const parts = take === open ? opens : largestRemainder(take, opens.map((o) => (take * o) / open), [...comps])
     for (const [i, c] of comps.entries()) emit(p, k, c, parts[i] ?? 0)
-    stack.push({ month: k, components: [...comps], parts: comps.map((_, i) => parts[i] ?? 0), paidOn: p.date })
+    stack.push({ month: k, components: [...comps], parts: comps.map((_, i) => parts[i] ?? 0), paidOn: p.date, ...fixedOf(p) })
     return rest - take
   }
 
@@ -416,8 +420,22 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     const designated = p.designatedMonth
     if (designated && /^\d{4}-(0[1-9]|1[0-2])$/.test(designated) && monthShare(t, designated).days > 0) {
       const k = monthIndex(designated)
-      rest = payClass(p, k, CLASS_A, rest, true)
-      rest = payClass(p, k, CLASS_B, rest, true)
+      if (p.designatedComponent === 'baseRent') rest = payClass(p, k, ['baseRent'], rest, true)
+      else {
+        rest = payClass(p, k, CLASS_A, rest, true)
+        rest = payClass(p, k, CLASS_B, rest, true)
+      }
+    }
+    // #1013, Durchsicht S2: Eine Buchung, die nur die Grundmiete tilgt (Aufrechnung im Anschreiben), tilgt auch mit ihrem
+    //    Rest nie eine Vorauszahlung: nur die Grundmiete fälliger Monate, älteste zuerst, sonst bleibt sie ohne Forderung.
+    if (p.designatedComponent === 'baseRent') {
+      const dueUntil = last === null ? paidMonth : Math.min(paidMonth, last)
+      for (let k = first; k <= dueUntil && rest > 0; k++) rest = payClass(p, k, ['baseRent'], rest)
+      if (rest > 0) {
+        emit(p, null, 'unallocated', rest)
+        stack.push({ month: null, components: ['unallocated'], parts: [rest], paidOn: p.date, ...fixedOf(p) })
+      }
+      return
     }
     // 2. Fällige Monate: zuerst alle offenen A-Teile, ältester zuerst, dann alle B-Teile (Rn. 57).
     const dueLast = last === null ? paidMonth : Math.min(paidMonth, last)
@@ -440,15 +458,17 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     // 4. Ohne Forderung.
     if (rest > 0) {
       emit(p, null, 'unallocated', rest)
-      stack.push({ month: null, components: ['unallocated'], parts: [rest], paidOn: p.date })
+      stack.push({ month: null, components: ['unallocated'], parts: [rest], paidOn: p.date, ...fixedOf(p) })
     }
   }
 
-  // 5. Rücknahme: die zuletzt vorgenommenen Zuordnungen, zuletzt zuerst.
+  // 5. Rücknahme: die zuletzt vorgenommenen Zuordnungen, zuletzt zuerst. #1013 (Gegenprüfung): ohne die Tilgung einer
+  //    Aufrechnung im Anschreiben; sie bleibt auf ihrem Monat, und gewöhnliche Zahlungen werden zurückgenommen wie bisher.
   const reverse = (p: AllocationPayment): void => {
     let rest = -p.amountCents
     while (rest > 0) {
-      const top = stack.at(-1)
+      const at = stack.findLastIndex((e) => e.fixed !== true)
+      const top = at < 0 ? undefined : stack[at]
       if (!top) break
       const held = top.parts.reduce((a, b) => a + b, 0)
       const take = Math.min(rest, held)
@@ -458,7 +478,7 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
         emit(p, top.month, c, -cents, top.paidOn)
         top.parts[i] = (top.parts[i] ?? 0) - cents
       }
-      if (take === held) stack.pop()
+      if (take === held) stack.splice(at, 1)
       rest -= take
     }
     if (rest > 0) emit(p, null, 'unallocated', -rest)
@@ -466,8 +486,11 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
 
   // Nach Datum, am selben Tag die negativen zuerst (sie gehören zu einer früheren Zahlung), dann nach Kennung (Zeichen
   // für Zeichen, #70): unabhängig von der Eingabereihenfolge.
+  // #1013: Eine Buchung, die nur Grundmiete tilgt (Aufrechnung im Anschreiben), kommt am selben Tag nach den übrigen:
+  // Gemessen wurde sie nach allen Zahlungen bis zum Versanddatum, diesen Tag eingeschlossen (`stockAsOf`).
   const negativeFirst = (a: AllocationPayment, b: AllocationPayment): number => Number(b.amountCents < 0) - Number(a.amountCents < 0)
-  const ordered = payments.filter(isRent).slice().sort((a, b) => compareText(a.date, b.date) || negativeFirst(a, b) || compareText(a.id, b.id))
+  const offsetLast = (a: AllocationPayment, b: AllocationPayment): number => Number(a.designatedComponent === 'baseRent') - Number(b.designatedComponent === 'baseRent')
+  const ordered = payments.filter(isRent).slice().sort((a, b) => compareText(a.date, b.date) || negativeFirst(a, b) || offsetLast(a, b) || compareText(a.id, b.id))
   for (const p of ordered) {
     if (p.amountCents > 0) allocate(p)
     else if (p.amountCents < 0) reverse(p)

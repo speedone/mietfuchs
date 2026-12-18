@@ -151,6 +151,12 @@ for (const [seed, withClosing] of SEEDS) {
     try {
       const marks = await run(s, seed, 40, withClosing)
       assert.ok(marks.length > 40, `nur ${marks.length} Einträge`)
+      // #1013, Durchsicht D-S4: Der Lauf mit Abschluss bucht eine Aufrechnung (gebundene Buchungen und eine Miete, die nur
+      // Grundmiete tilgt); sonst prüfte der Rücksprung die beiden Tabellen und die Spalte nie.
+      if (withClosing) {
+        assert.ok(marks.some((m) => (m.after.letter_offset_payments ?? []).length >= 2), 'keine gebundene Buchung einer Aufrechnung')
+        assert.ok(marks.some((m) => (m.after.payments ?? []).some((row) => row.includes('"baseRent"'))), 'keine Zahlung mit designated_component')
+      }
       const rng = rngOf(seed + 1)
       // Ganz an den Anfang, nach dem letzten Eintrag und zwei aus der Mitte. Mehr kostet viel: Jeder Rücksprung und seine
       // Rücknahme stehen im Verlauf, und der nächste Rücksprung über sie hinweg nimmt beide mit zurück.

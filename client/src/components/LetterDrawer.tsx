@@ -4,7 +4,7 @@
 // abweichend je Objekt und einmalig je Mieter (Abrechnung).
 import { useEffect, useRef, useState } from 'react'
 import type { LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts } from '../types'
-import { ADJUSTMENT_MODES, adjustmentHint, endsBeforeHint, exceedsOnePage, fieldsFor, LETTER_BLOCKS, movedOutTexts, sameAmountHint, splitSentence, withLaterFields } from '../../../shared/letter.ts'
+import { ADJUSTMENT_MODES, adjustmentHint, endsBeforeHint, exceedsOnePage, fieldsFor, LETTER_BLOCKS, movedOutTexts, OFFSET_BENEFITS_CONFIRMATION, OFFSET_BENEFITS_EXCLUDED, sameAmountHint, splitSentence, withLaterFields } from '../../../shared/letter.ts'
 import { EPC_PURPOSE_MAX, epcText } from '../../../shared/epcQr.ts'
 import { secondPrepaymentLabel } from '../../../shared/heatingModel.ts'
 import MonthField from './MonthField'
@@ -17,7 +17,7 @@ import { useFormError } from './ErrorSummary'
 import { NoticeBox } from './Notice'
 import { useSaving } from '../useSaving'
 import {
-  adjustFromHint, CREDIT_MOVED_OUT_HINT, creditMovedOutHint, customCentsOf, customHeatingCentsOf, monthlessAdjustTexts, splitlessAdjustTexts, draftNewCents, insertField, letterProblems, ownOf, previewOf, salutationHint, setText, shownText, textChanges,
+  adjustFromHint, CREDIT_MOVED_OUT_HINT, OFFSET_HINT, OFFSET_NOTHING_OPEN, OFFSET_PREVIEW, offsetPreviewValues, offsetShown, creditMovedOutHint, customCentsOf, customHeatingCentsOf, monthlessAdjustTexts, splitlessAdjustTexts, draftNewCents, insertField, letterProblems, ownOf, previewOf, salutationHint, setText, shownText, textChanges,
   type LetterDraft, type LetterFieldKey, type LetterLevel,
 } from '../letterForm'
 import { adjustRulesBody, adjustRulesDraftOf, adjustRulesProblems, directionOptions, stepOptions, type DirectionChoice } from '../adjustRulesForm'
@@ -31,6 +31,8 @@ export type LetterSave = {
   printLetter?: boolean | null
   // #947: die Vorgaben der Anpassung dieser Ebene, nur wenn sie sich geändert haben; `null` je Angabe heißt „Ebene darüber“.
   rules?: AdjustRulesLayer
+  // #1013: die Aufrechnung mit offener Grundmiete, nur wenn sie sich geändert hat
+  offset?: boolean
 }
 
 type Props = {
@@ -63,6 +65,9 @@ type Props = {
   // #316 (Durchsicht von S1-6b, K4): die Platzhalter der Umsatzsteuer nur, wo es Umsatzsteuer gibt (`letterVatFieldsFor`,
   // `installationVatFields` in shared/letter.ts); ohne Angabe nicht.
   vatFields?: boolean
+  // #1013: Mieter mit Guthaben im Anschreiben des Objekts: die gespeicherte Wahl der Aufrechnung (`chosen`) und ob der Brief
+  // heute aufrechnet (`active`, Grundmiete offen). Fehlt es, fragt das Fenster nicht.
+  offset?: { chosen: boolean, active: boolean, stale?: string }
   // Druck (#415): die Mieter ohne eingetragene Anrede (`names`) von allen, für die das Fenster gilt (`total`); dazu, wo man sie
   // einträgt (`fix`, beim Mieter)
   salutations?: { names: string[], total: number, fix?: { label: string, onClick: () => void } | null }
@@ -85,9 +90,9 @@ const centsText = (cents: number | null): string => (cents === null ? '' : (cent
 
 const PRINT_CHOICES = [{ id: 'inherit', value: null }, { id: 'yes', value: true }, { id: 'no', value: false }] as const
 
-export default function LetterDrawer({ open, level, title, intro, base, own, values, adjust, shown, printLetter, rules, salutations, ended = false, vatFields = false, onClose, onSave }: Props) {
+export default function LetterDrawer({ open, level, title, intro, base, own, values, adjust, shown, printLetter, rules, salutations, ended = false, vatFields = false, offset, onClose, onSave }: Props) {
   const rulesLevel = level === 'property' ? 'property' : 'installation'
-  const initial = (): LetterDraft => ({ own: ownOf(own), adjust: adjust?.mode ?? 'none', adjustOwn: adjust?.own ?? true, customCents: centsText(adjust?.cents ?? null), customHeatingCents: centsText(adjust?.split?.heatingCents ?? null), adjustFrom: adjust?.from ?? null, printLetter: printLetter?.value ?? null, ...(rules ? { rules: adjustRulesDraftOf(rules.own, rulesLevel) } : {}) })
+  const initial = (): LetterDraft => ({ own: ownOf(own), adjust: adjust?.mode ?? 'none', adjustOwn: adjust?.own ?? true, customCents: centsText(adjust?.cents ?? null), customHeatingCents: centsText(adjust?.split?.heatingCents ?? null), adjustFrom: adjust?.from ?? null, printLetter: printLetter?.value ?? null, ...(offset ? { offset: offset.chosen, offsetConfirmed: offset.chosen } : {}), ...(rules ? { rules: adjustRulesDraftOf(rules.own, rulesLevel) } : {}) })
   const [draft, setDraft] = useState<LetterDraft>(initial)
   // Beim Öffnen der gespeicherte Stand; ein offenes Fenster behält seine Eingaben.
   useEffect(() => { if (open) setDraft(initial()) }, [open])
@@ -125,14 +130,16 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
   const sameHint = level === 'tenancy' && !endsHint && adjust?.currentAt && /^\d{4}-\d{2}$/.test(shownFrom) && (steady || !partsDiffer) ? sameAmountHint(draftCents, steady ? draftCents : adjust.currentAt(shownFrom), shownFrom) : null
   // #903, #897: `{BankverbindungMieter}` und `{Kaution}` stehen in den Werten nur, wo sie vom Druck ohne Angabe abweichen
   // (`withLaterFields`); sonst stünde der Platzhalter nackt in der Vorschau.
-  const previewValues = level === 'tenancy' ? { ...withLaterFields(values), ...(beforeNow === null ? {} : { VorauszahlungBisher: fmtEuro(beforeNow.cents) }), VorauszahlungNeu: draftNewCents(draft, suggested), AnpassungAb: /^\d{4}-\d{2}$/.test(shownFrom) ? monthLabel(shownFrom) : '', Aufteilung: endsHint ? '' : splitText }
+  const previewValues = level === 'tenancy' ? { ...withLaterFields(values), ...(beforeNow === null ? {} : { VorauszahlungBisher: fmtEuro(beforeNow.cents) }), VorauszahlungNeu: draftNewCents(draft, suggested), AnpassungAb: /^\d{4}-\d{2}$/.test(shownFrom) ? monthLabel(shownFrom) : '', Aufteilung: endsHint ? '' : splitText, ...offsetPreviewValues(draft.offset === true, offset?.active === true && offset.chosen) }
     // Werte einer vor #704 abgeschlossenen Abrechnung kennen „Aufteilung“ nicht; der Platzhalter stünde sonst nackt in der Vorschau.
     : withLaterFields(values)
   // #624: Der Verwendungszweck ist kein Absatz des Briefs, er steht nur im QR-Code.
+  // #1013: die Bausteine mit der Wahl der Aufrechnung im Entwurf
+  const shownNow = shown && offset ? offsetShown(shown, offset, draft.offset === true, ended) : shown
   const longLetter = exceedsOnePage(LETTER_BLOCKS
     .filter((b) => b.id !== 'paymentPurpose')
     // Ohne Mieter je Ergebnis ein Satz: das Guthaben, ohne die Fassung nach dem Auszug (#691), die nie daneben steht
-    .filter((b) => (shown ? shown.includes(b.id) : !['creditMovedOut', 'backPayment', 'backPaymentDebit', 'balanced', 'adjustSuggestion', 'adjustCustom', 'attachments'].includes(b.id)))
+    .filter((b) => (shownNow ? shownNow.includes(b.id) : !['creditMovedOut', 'creditOffset', 'backPayment', 'backPaymentDebit', 'balanced', 'adjustSuggestion', 'adjustCustom', 'attachments'].includes(b.id)))
     .map((b) => previewOf(shownText(draft, base, b.id), previewValues)))
 
   function save() {
@@ -153,9 +160,10 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
       const printChanged = printLetter !== undefined && (draft.printLetter ?? null) !== printLetter.value
       // #947: verglichen wird der Rumpf, also was gespeichert würde, mit dem des gespeicherten Stands
       const rulesSave = rules && draft.rules ? adjustRulesBody(draft.rules) : null
+      const offsetChanged = offset !== undefined && (draft.offset === true) !== offset.chosen
       const rulesChanged = rules !== undefined && rulesSave !== null && JSON.stringify(rulesSave) !== JSON.stringify(adjustRulesBody(adjustRulesDraftOf(rules.own, rulesLevel)))
       try {
-        await onSave({ texts: textChanges(ownOf(own), draft.own), ...(adjustChanged ? { adjust: adjustSave } : {}), ...(printChanged ? { printLetter: draft.printLetter ?? null } : {}), ...(rulesChanged && rulesSave ? { rules: rulesSave } : {}) })
+        await onSave({ texts: textChanges(ownOf(own), draft.own), ...(adjustChanged ? { adjust: adjustSave } : {}), ...(printChanged ? { printLetter: draft.printLetter ?? null } : {}), ...(offsetChanged ? { offset: draft.offset === true } : {}), ...(rulesChanged && rulesSave ? { rules: rulesSave } : {}) })
       } catch (e) {
         errors.set(`Nicht gespeichert: ${errorText(e)}`)
       }
@@ -256,6 +264,24 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
           </button>
         )}
       </fieldset>}
+      {offset && (
+        <div className="letter-edit">
+          {/* Durchsicht S4a: erst bestätigen, dann wählen (§ 394 BGB, BGH IX ZR 310/12); die Bestätigung geht mit der Wahl an den Server */}
+          <label className="checkline">
+            <input type="checkbox" checked={draft.offsetConfirmed === true} onChange={(e) => { const on = e.target.checked; setDraft((d) => ({ ...d, offsetConfirmed: on, ...(on ? {} : { offset: false }) })) }} />{' '}
+            {OFFSET_BENEFITS_CONFIRMATION}
+          </label>
+          {draft.offsetConfirmed !== true && <p className="muted text-s m-0">{OFFSET_BENEFITS_EXCLUDED}</p>}
+          <label className="checkline">
+            <input type="checkbox" disabled={draft.offsetConfirmed !== true} checked={draft.offset === true} onChange={(e) => setDraft((d) => ({ ...d, offset: e.target.checked }))} />{' '}
+            Guthaben mit offener Grundmiete aufrechnen
+          </label>
+          <p className="muted text-s m-0">{OFFSET_HINT}</p>
+          {offset.stale && <NoticeBox level="hint" action={offset.stale} />}
+          {draft.offset === true && offset.chosen && !offset.active && <NoticeBox level="hint" action={OFFSET_NOTHING_OPEN} />}
+          {draft.offset === true && !offset.chosen && <p className="muted text-s m-0">{OFFSET_PREVIEW}</p>}
+        </div>
+      )}
       {rules && draft.rules && <AdjustRulesFields level={rulesLevel} draft={draft.rules} inherited={rules.inherited} errors={errors} onChange={(next) => setDraft((d) => (d.rules ? { ...d, rules: { ...d.rules, ...next } } : d))} />}
       {/* K3 der Durchsicht zu PR #435: auf jeder Ebene, auch ohne Auswahl der Anpassung (Objekt) */}
       {lacksSplit && <NoticeBox level="hint" action={`Ihr Text zur Anpassung nennt die Teile für ${secondPrepaymentLabel(adjust?.split?.coversWater, 'short')} und übrige Nebenkosten nicht. Mit dem Platzhalter {Aufteilung} steht im Brief, um wie viel sich jede der beiden Vorauszahlungen ändert.`} />}
@@ -267,7 +293,7 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
         const asMovedOut = b.id === 'credit' && level === 'tenancy' && ended && effective.creditMovedOut === draft.own.credit && draft.own.creditMovedOut === null && draft.own.credit !== null
         const text = effective[b.id] ?? base[b.id]
         // #624: Der Verwendungszweck erscheint, wo die Nachzahlung erscheint (im Code neben ihrem Satz).
-        const appears = asMovedOut || (shown ? shown.includes(b.id === 'paymentPurpose' ? 'backPayment' : b.id) : true)
+        const appears = asMovedOut || (shownNow ? shownNow.includes(b.id === 'paymentPurpose' ? 'backPayment' : b.id) : true)
         // #691, Durchsicht: ein eigener Text zum Guthaben, der nach dem Auszug nicht gilt
         const movedOutHint = b.id === 'creditMovedOut' && creditMovedOutHint(draft, base, level)
         const cut = b.id === 'paymentPurpose' && [...epcText(previewOf(text, previewValues))].length > EPC_PURPOSE_MAX

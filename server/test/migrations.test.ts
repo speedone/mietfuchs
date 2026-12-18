@@ -335,6 +335,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0143_anschrift_wohnung': '380d6f730f1eef7807cb0bddabbb8f677ed83272b90f5fa2dd3dfef3e40dff5e',
   // Leistungszeitraum an der Auswertung (#983): zwei Spalten ohne Bedingung.
   '0144_leistungszeitraum_auswertung': 'da137e9af58f9c64ad1bfa902ce9ffcd09b481188b51fb944ef9d8c4abb34f2d',
+  // Aufrechnung im Anschreiben (#1013): zwei neue Tabellen (die Wahl mit dem Tag der Bestätigung), Spalte an payments ohne Bedingung, Baustein creditOffset (Neubau der drei Texttabellen).
+  '0145_aufrechnung_anschreiben': '6425a5ce0bcb2e831f992e931e11672923e966ed3514a507b179cab9fd0ec0c7',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

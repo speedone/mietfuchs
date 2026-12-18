@@ -722,13 +722,17 @@ export type Payment = {
   // (`SettlementClaim.designation`). Fehlt er, gilt die älteste Abrechnung zuerst. Nur an Zahlungen der Art
   // „Abrechnung“; `null` im Rumpf eines PUT entfernt ihn.
   designatedSettlement?: string | null
+  // #1013: Nur an der gebundenen Buchung einer Aufrechnung im Anschreiben: Sie tilgt im bestimmten Monat nur die
+  // Grundmiete (die Aufrechnung gilt ihr, § 396 Abs. 1 BGB). Wird nie aus einem Rumpf gelesen.
+  designatedComponent?: 'baseRent'
 }
 
 // Eine Zahlung, wie GET /api/payments sie liefert (#228): `fromDeposit` heißt, sie stammt aus einer Verrechnung der
 // Kaution und ist gebunden; Betrag, Datum und Art ändert nur die Kautionsbuchung. Keine Spalte, gelesen aus dem Verweis
 // der Buchung; deshalb nicht am Modell `Payment`, das die Berechnung liest.
 // `fromBank`: einem Kontoumsatz zugeordnet (#188).
-export type PaymentListItem = Payment & { fromDeposit?: true; fromBank?: true }
+// `fromOffset` (#1013): eine gebundene Buchung der Aufrechnung im Anschreiben; sie ändert sich nur mit dem Versanddatum.
+export type PaymentListItem = Payment & { fromDeposit?: true; fromBank?: true; fromOffset?: true }
 
 // ---------- Ergebnis der abgeschlossenen Abrechnung als offener Posten (#763) ----------
 
@@ -876,6 +880,9 @@ export type RentLedgerRow = {
   closingBalanceCents: number
   // Zahlungen, deren Monat laut Verwendungszweck außerhalb des Mietverhältnisses liegt (wirkt wie keine Bestimmung).
   designatedOutside?: string[]
+  // #1013, Durchsicht S2: Aufrechnungen im Anschreiben, die ihren Monat nicht getilgt haben (er war beim Versand schon
+  // bezahlt), je Buchung mit dem Betrag, der dort ins Leere ging.
+  offsetMissed?: { month: string; cents: number }[]
   // Geführt ab (#281): Beginn des Kontos, wenn er nach dem Mietbeginn liegt. In der Regel der Monatserste der frühesten
   // erfassten Mietzahlung des Objekts; je Mietverhältnis der Folgemonat (Dauerauftrag zum Monatsende, `ledgerStartPaidOn`)
   // oder ein Monat, den eine eigene Zahlung laut Verwendungszweck nennt (`ledgerStartNamed`). Frühere Monate sind
@@ -939,7 +946,8 @@ export type RentLedger = {
 // Auszug des Mietkontos und Zahlungserinnerung für ein Mietverhältnis (#696, `rentStatement` in server/src/calc.ts).
 // Alle Zahlen kommen aus dem Mietkonto; die Oberfläche rechnet nichts nach und setzt nur den Text darum.
 // `caretakerOffset` (#830): die mit der Miete verrechnete Vergütung für Hauswarttätigkeiten, keine erfasste Zahlung.
-export type RentStatementPayment = { date: string; cents: number; paymentId: string; fromDeposit?: true; caretakerOffset?: true }
+// `fromOffset` (#1013, Durchsicht D-S1): eine Buchung aus der Aufrechnung im Anschreiben, mit dem Zeitraum der Abrechnung.
+export type RentStatementPayment = { date: string; cents: number; paymentId: string; fromDeposit?: true; caretakerOffset?: true; fromOffset?: string }
 export type RentStatementMonth = {
   month: string // 'JJJJ-MM'
   sollCents: number
@@ -2187,6 +2195,9 @@ export type Settlement = {
   // heute etwas anderes ankündigt als die schon in die Staffel übernommene Stufe dieser Abrechnung, oder deren Stufe nicht mehr
   // in der Staffel steht; der Brief nennt dann nicht den Monat der Übernahme (sonst wäre die Erhöhung rückwirkend).
   takenConflicts?: TakenConflict[]
+  // #1013, Durchsicht D-S3: nur bei einer offenen Abrechnung, nur Anzeige. Je Mieter mit Guthaben die heute offene
+  // Grundmiete fälliger Monate (Cent, über 0), wenn Mietfuchs das Mietkonto führt; danach bietet das Fenster die Aufrechnung an.
+  offsetOpen?: Record<string, number>
   // #316 (S1-7.1): Mieter mit Umsatzsteuer, deren Rechnung (noch) nicht ausgestellt ist, mit dem Grund als Hinweis
   // (`vat.invoice-data-missing`, `vat.prepayment-invoice-unknown`). Offen: was beim Abschluss fehlen würde. Nur Anzeige.
   invoicePending?: PendingInvoice[]
@@ -2221,6 +2232,8 @@ export type LetterBlock =
   | 'creditMovedOut'
   // #945: Nachzahlung eines Mieters, der per SEPA-Lastschrift zahlt (kündigt den Einzug an statt um Überweisung zu bitten)
   | 'backPaymentDebit'
+  // #1013: Guthaben, mit dem der Vermieter gegen offene Grundmiete fälliger Monate aufrechnet (nur gewählt, nie vorgewählt)
+  | 'creditOffset'
   | 'adjustSuggestion' | 'adjustCustom'
   | 'receipts' | 'attachments'
   // Verwendungszweck des Zahlungs-QR-Codes (#624): kein Absatz, nur im Code und im Kasten daneben
@@ -2243,9 +2256,11 @@ export type LetterField =
   | 'Kaution'
   // #945: bei Lastschrift der Tag des Einzugs (setzt erst der Druck ein, wie `Datum`) und das Konto des Mieters (IBAN-Endung)
   | 'Einzugstag' | 'Einzugskonto'
+  // #1013: die aufgerechneten Monate mit Beträgen und der Satz zum Rest, nur im Baustein `creditOffset`
+  | 'Aufrechnung' | 'AufrechnungRest'
 // Die Platzhalter, deren Wert ein Anschreiben nur trägt, wenn er vom Druck ohne Angabe abweicht (`StatementLetter.values`).
 // `Einzugstag` (#945) trägt es nie: Ihn setzt der Druck aus dem Datum des Briefs ein.
-export type LaterLetterField = 'BankverbindungMieter' | 'Kaution' | 'Einzugstag' | 'Einzugskonto'
+export type LaterLetterField = 'BankverbindungMieter' | 'Kaution' | 'Einzugstag' | 'Einzugskonto' | 'Aufrechnung' | 'AufrechnungRest'
 // Eigene Texte einer Ebene: ein fehlender Baustein heißt „die Ebene darüber gilt“, ein leerer Text
 // „bewusst weggelassen“.
 export type LetterTexts = Partial<Record<LetterBlock, string>>
@@ -2297,6 +2312,9 @@ export type StatementLetter = {
   // #945: Der Mieter zahlt per SEPA-Lastschrift; eine Nachzahlung steht dann im Baustein `backPaymentDebit` (Einzug statt
   // Überweisung, kein Zahlungs-QR-Code). Nur gesetzt, wenn es so ist; friert mit ein, ein vorher eingefrorenes kennt es nicht.
   debit?: true
+  // #1013: Die gewählte Aufrechnung, wenn sie möglich war (Guthaben, offene Grundmiete am Tag des Briefs); das Guthaben steht
+  // dann im Baustein `creditOffset`. Friert mit ein; ein vorher eingefrorenes Anschreiben kennt es nicht.
+  offset?: LetterOffset
   // #316 (S1-7.2): Trägt der Stand eine Berichtigung (Art K), die Angaben für den festen Absatz dazu. Kein Baustein mit
   // eigenem Text und nie eingefroren: Der Server liest sie beim Lesen eines Abschlusses aus dem Archiv
   // (`withArchivedLetters`), wie die Nummer in `{Rechnungsnummer}`.
@@ -2339,7 +2357,14 @@ export type PrepaymentStepItem = {
 export type PrepaymentStepPlan = { items: PrepaymentStepItem[]; errors: string[]; sentAt: string | null; token: string }
 
 // Was ein Mieter beim Drucken einmalig abweichend festgelegt hat, für diese Abrechnung (#415).
-export type TenancyLetter = { texts: LetterTexts; adjustment: LetterAdjustment | null }
+// `offset` (#1013): Der Vermieter will ein Guthaben gegen offene Grundmiete aufrechnen (Baustein `creditOffset`); nur
+// gesetzt, wenn gewählt.
+export type TenancyLetter = { texts: LetterTexts; adjustment: LetterAdjustment | null; offset?: true }
+// #1013: Die Aufrechnung im Anschreiben, wie sie mit ihm einfriert: je Monat ('JJJJ-MM') der aufgerechnete Teil der offenen
+// Grundmiete, älteste zuerst; `cents` die Summe, `creditCents` das Guthaben, `openAfterCents` die Grundmiete fälliger Monate,
+// die danach offen bleibt. Was dem Mieter bleibt, ist `creditCents - cents`. Mit dem Versanddatum entstehen daraus die
+// gebundenen Buchungen im Mietkonto (server/src/letterOffset.ts).
+export type LetterOffset = { months: { month: string; cents: number }[]; cents: number; creditCents: number; openAfterCents: number }
 // #947: Vorgaben der Vorlage für die Anpassung der Vorauszahlung, die gelten, solange am Mieter nichts gewählt ist:
 // Erhöhungen bzw. Senkungen überhaupt vorschlagen, erst ab einer Änderung von mindestens so viel Cent im Monat, und der
 // Schritt, auf den der Vorschlag gerundet wird. Regeln und Vorgaben in shared/adjustRules.ts.

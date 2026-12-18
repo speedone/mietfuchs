@@ -1,7 +1,7 @@
 // Bearbeiten des Anschreibens und Ergebniskasten (#415), ohne DOM.
 import { expect, test } from 'vitest'
 import { DEFAULT_LETTER_TEXTS, mergeLetterTexts, SAMPLE_LETTER_VALUES, withLaterFields } from '../../shared/letter.ts'
-import { BACK_PAYMENT_DEBIT_PAGE_TEXT, CREDIT_MOVED_OUT_HINT, CREDIT_MOVED_OUT_PAGE_TEXT, creditMovedOutHint, customHeatingCentsOf, insertField, letterProblems, monthlessAdjustTexts, ownOf, previewOf, salutationHint, setText, shownText, splitlessAdjustTexts, textChanges, type LetterDraft } from './letterForm'
+import { BACK_PAYMENT_DEBIT_PAGE_TEXT, OFFSET_HINT, OFFSET_NO_CREDIT, offsetOffer, offsetPreviewValues, offsetYearEndHint, CREDIT_MOVED_OUT_HINT, CREDIT_MOVED_OUT_PAGE_TEXT, creditMovedOutHint, customHeatingCentsOf, insertField, letterProblems, monthlessAdjustTexts, ownOf, previewOf, salutationHint, setText, shownText, splitlessAdjustTexts, textChanges, type LetterDraft } from './letterForm'
 import { letterParagraphs, resultRows } from './letterView'
 import type { Statement, StatementLetter } from './types'
 
@@ -157,4 +157,40 @@ test('#945: der Hinweis zum eigenen Text zur Nachzahlung bei Lastschrift nennt d
   expect(BACK_PAYMENT_DEBIT_PAGE_TEXT).toMatch(/Ihr eigener Text zur Nachzahlung gilt nicht für Mieter, die per Lastschrift zahlen/)
   expect(BACK_PAYMENT_DEBIT_PAGE_TEXT).toMatch(/Text für „Nachzahlung bei Lastschrift“ anpassen/)
   expect(BACK_PAYMENT_DEBIT_PAGE_TEXT).toMatch(/„Anschreiben zur Abrechnung“.*„Vorlage für dieses Objekt bearbeiten“.*„Anschreiben bearbeiten“/)
+})
+
+// #1013, Durchsicht D-S3: angeboten nur bei Guthaben, im Anschreiben des Objekts, offen, ohne offene Vorauszahlungen und mit
+// heute offener Grundmiete (`openCents` aus `Settlement.offsetOpen`); eine gespeicherte Wahl bleibt sichtbar und sagt, wenn
+// die Abrechnung jetzt kein Guthaben mehr ergibt.
+test('offsetOffer: nur mit offener Grundmiete, eine gespeicherte Wahl bleibt mit Satz', () => {
+  const base = { balanceCents: 60000, heating: false, closed: false, inArrears: false, chosen: false, active: false, openCents: 70000 }
+  expect(offsetOffer(base)).toEqual({ chosen: false, active: false })
+  expect(offsetOffer({ ...base, openCents: 0 })).toBeUndefined()
+  expect(offsetOffer({ ...base, balanceCents: -100 })).toBeUndefined()
+  expect(offsetOffer({ ...base, heating: true })).toBeUndefined()
+  expect(offsetOffer({ ...base, chosen: true, active: true, balanceCents: -100, openCents: 0 })).toEqual({ chosen: true, active: true, stale: OFFSET_NO_CREDIT })
+  expect(offsetOffer({ ...base, chosen: true, openCents: 0 })).toEqual({ chosen: true, active: false })
+})
+
+// Durchsicht S4b: Versanddatum vom 20. bis 31. Dezember mit Aufrechnung: Kommt der Brief erst im Januar an, zählt sie
+// steuerlich im neuen Jahr (§ 11 EStG); eintragen sollte man dann den Tag des Zugangs.
+test('offsetYearEndHint nur vom 20. bis 31. Dezember und nur mit Aufrechnung', () => {
+  expect(offsetYearEndHint('2026-12-20', true)).toMatch(/im Januar/)
+  expect(offsetYearEndHint('2026-12-31', true)).toMatch(/Tag des Zugangs/)
+  expect(offsetYearEndHint('2026-12-19', true)).toBeNull()
+  expect(offsetYearEndHint('2027-01-02', true)).toBeNull()
+  expect(offsetYearEndHint('2026-12-22', false)).toBeNull()
+  expect(offsetYearEndHint('', true)).toBeNull()
+})
+
+test('Hinweis zur Aufrechnung nennt § 390 BGB und schreibt „Grundmiete“', () => {
+  expect(OFFSET_HINT).toMatch(/§ 390 BGB/)
+  expect(OFFSET_HINT).not.toMatch(/Nettokaltmiete/)
+})
+
+// KANN: Vor dem Speichern stehen in der Vorschau Platzhalter statt leerer Stellen.
+test('offsetPreviewValues: gewählt, aber noch nicht gerechnet, steht ein Platzhalter', () => {
+  expect(offsetPreviewValues(true, false).Aufrechnung).toMatch(/nach dem Speichern/)
+  expect(offsetPreviewValues(true, true)).toEqual({})
+  expect(offsetPreviewValues(false, false)).toEqual({})
 })

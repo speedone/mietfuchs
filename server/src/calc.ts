@@ -1696,6 +1696,14 @@ export function ledgerRows(
       const settlementYearCents = inSpan.filter((p) => !isRentPayment(p)).reduce((a, p) => a + p.amountCents, 0)
       const sollYearCents = rowMonths.reduce((a, mo) => a + mo.sollCents, 0)
       const dueSollCents = rowMonths.filter((_, k) => arrearsMonths.has(k)).reduce((a, mo) => a + mo.sollCents, 0)
+      // #1013, Durchsicht S2: Buchungen der Aufrechnung im Anschreiben (nur sie tragen `designatedComponent`), die ihren
+      // Monat nicht oder nicht ganz getilgt haben: Er war schon bezahlt, die Aufrechnung ging insoweit ins Leere.
+      const offsetMissed = inSpan.flatMap((p) => {
+        if (p.designatedComponent !== 'baseRent' || typeof p.designatedMonth !== 'string' || p.amountCents <= 0) return []
+        const month = p.designatedMonth
+        const covered = account.slices.filter((sl) => sl.paymentId === p.id && sl.month === month && sl.component === 'baseRent').reduce((a, sl) => a + sl.cents, 0)
+        return p.amountCents > covered ? [{ month, cents: p.amountCents - covered }] : []
+      })
       // Ein Monat laut Verwendungszweck, an dem das Mietverhältnis nicht besteht oder der vor dem Beginn des Mietkontos
       // liegt (`ledgerStart`), wirkt wie keine Bestimmung (#312 E2);
       // das Mietkonto nennt die Zahlung (krumm, nicht kaputt: Beginn oder Ende können sich später geändert haben).
@@ -1732,6 +1740,7 @@ export function ledgerRows(
         openingBalanceCents: account.openingBalanceCents,
         closingBalanceCents: account.closingBalanceCents,
         ...(designatedOutside.length > 0 ? { designatedOutside } : {}),
+        ...(offsetMissed.length > 0 ? { offsetMissed } : {}),
         ...(recorded.fromPayment && tracked.start !== t.start ? { ledgerStart: tracked.start } : {}),
         // Dauerauftrag zum Monatsende (rentAllocation.ts, `recordingStart`): Die erste Zahlung gilt für den Folgemonat.
         ...(recorded.fromPayment && tracked.start !== t.start && startOf.paidOn !== undefined ? { ledgerStartPaidOn: startOf.paidOn } : {}),
@@ -1970,6 +1979,29 @@ export function rentStatement(snapshot: Snapshot, tenancyId: string, options: Le
     open,
     openTotalCents: account?.arrearsCents ?? 0,
   }
+}
+
+// #1013: Die offene Grundmiete (Kaltmiete) fälliger Monate eines Mietverhältnisses zum Stand von `options.asOf`, älteste
+// zuerst: die Forderung, gegen die das Anschreiben ein Guthaben aufrechnen kann. Dieselbe Tilgung und Fälligkeit wie der
+// Rückstand im Mietkonto (`tenancyAccount`, `monthIsArrears`), nur der Bestandteil `baseRent`: Pauschale und Stellplatz
+// rechnet das Anschreiben nicht auf (es nennt die Grundmiete), Vorauszahlungen nie (nach Abrechnungsreife nicht mehr einzeln
+// zu verlangen, BGH VIII ZR 258/09). Leer, wenn es das Mietverhältnis im Schnappschuss nicht gibt.
+export function baseRentArrears(snapshot: Snapshot, tenancyId: string, options: LedgerOptions = {}): { month: string; cents: number }[] {
+  const whole = snapshot
+  snapshot = asOfSource(snapshot, options.asOf)
+  const t = snapshot.tenancies.find((x) => x.id === tenancyId)
+  if (!t) return []
+  const span = calendarYearPeriod(snapshot.year)
+  const due = dueContextOf(snapshot, options)
+  const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year, snapshot.tenancies)
+  if (t.end !== null && compareText(tracked.start, t.end) > 0) return []
+  const account = tenancyAccount(tracked, t, snapshot.payments.filter((p) => p.tenancyId === t.id), span, options, due, whole.payments.filter((p) => p.tenancyId === t.id))
+  const spanLast = periodMonths(span).at(-1) ?? span.to.slice(0, 7)
+  return [...account.coverage.values()]
+    .filter((c) => compareText(c.month, spanLast) <= 0 && monthIsArrears(t, c.month, due))
+    .map((c) => ({ month: c.month, cents: c.soll.baseRent - c.paid.baseRent }))
+    .filter((o) => o.cents > 0)
+    .sort((a, b) => compareText(a.month, b.month))
 }
 
 // ---------- §35a-Lohnanteil ----------

@@ -1386,6 +1386,33 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   optional (die Pflicht BR-DE-1 gilt nur in XRechnung); die Prüfartefakte der EN 16931 für CII prüfen bei BG-16 BR-49
   (Zahlungsart vorhanden), BR-50/BR-61 (Konto bei Überweisung 30/58) und BR-CL-16 (Liste UNTDID 4461).
   `invoicePaperKey` hängt nicht am Zahlungsweg. Tests invoice.test.ts und api-rechnung.test.ts (`#945`).
+- **Guthaben mit Aufrechnung** (#1013, Baustein `creditOffset`, Schritt 0145, [letterOffset.ts](letterOffset.ts), Entwurf
+  docs/superpowers/specs/2026-12-04-aufrechnung-anschreiben-design.md mit Abschnitt „Umsetzung“): **Nie vorgewählt**, nur
+  beim Mieter (`PUT …/letters/:tenancyId` mit `offset`, Zeile in `tenancy_letter_offsets`), nur in der Abrechnung des
+  Objekts (in der getrennten Heizkostenabrechnung 400). `openLetters` rechnet dann am Tag des Briefs die offene
+  **Grundmiete** fälliger Monate (`openBaseRentOf`, nach `monthDue`, nie Vorauszahlung, Pauschale oder Stellplatz;
+  BGH VIII ZR 258/09 Rn. 22), `offsetOf` (shared/letter.ts) nimmt die älteste zuerst (§ 396 Abs. 1 mit der Regel des
+  § 366 Abs. 2 BGB) bis das Guthaben aufgebraucht ist; ohne offene Grundmiete bleibt `credit`/`creditMovedOut`. Friert
+  als `letters[…].offset` ein (gelesen nur von `frozenOffsets`). **Gebucht wird mit dem Versanddatum** (Zugang, § 130
+  BGB): `syncLetterOffsets` in index.ts legt je Monat eine Zahlung Art Miete mit `designatedMonth` und
+  `designatedComponent 'baseRent'` und eine Zahlung Art Abrechnung über −Summe mit `designatedSettlement` an (Summe 0,
+  Rückstand und Guthaben sinken um genau den Betrag), gebunden in `letter_offset_payments`. Ist ein Monat inzwischen
+  bezahlt, antwortet `PUT …/close` 409 mit `offsetChanged` (`offsetChangesOf`, Satz `offsetChangedText`); mit
+  `confirmOffset: true` wird nur das noch Offene gebucht. Versanddatum entfernen, ändern oder Wiederöffnen nimmt die
+  Buchungen weg (`dropOffsetPayments`) bzw. legt sie neu an. Gebundene Zahlungen ändert nur der Vermerk
+  (`offsetPaymentRefusal` in repository.ts, sonst 409); das Mietkonto zeigt sie mit `fromOffset` ohne Bearbeiten.
+  **Steuer**: Zufluss und Erstattung am Versanddatum (§ 11 EStG, BFH VIII R 79/91); die Miete zählt dann als Miete
+  früherer Jahre, wenn der Monat in einem früheren Jahr liegt (calc-steuer-aufrechnung.test.ts, Zeilen aus
+  `offsetBookings`). **Nach der Durchsicht** (Entwurf, Punkte 12 bis 24): Beim Buchen gemessen am Versanddatum
+  (`stockAsOf`: Zahlungen bis zu diesem Tag, ohne die eigenen Buchungen; fällig an diesem Tag), die Gegenbuchung höchstens
+  das dann noch offene Guthaben; am selben Tag tilgt die Buchung nach den Zahlungen des Mieters (`offsetLast`), ihr Rest
+  nie eine Vorauszahlung (sonst Überzahlung, `RentLedgerRow.offsetMissed`). Der Kontoauszug übergeht gebundene Buchungen.
+  Gewählt wird nur mit `offsetBenefitsConfirmed: true` (sonst 400, § 394 BGB, BGH IX ZR 310/12; Tag in
+  `benefits_confirmed_on`). `GET /api/settlement/:period` nennt offen `offsetOpen` (heute offene Grundmiete je Mieter mit
+  Guthaben, ohne die eigenen Buchungen), danach richtet sich das Angebot im Fenster. Nach dem Auszug behält der Baustein
+  Kaution und Bankverbindung (`offsetRestText` mit `ended`), ein Rest offener Grundmiete nennt Frist und Konto. Auszug
+  und Erinnerung vermerken die Buchung (`RentStatementPayment.fromOffset` mit dem Zeitraum). Tests letter.test.ts,
+  rentAllocation.test.ts, api-aufrechnung.test.ts, frozen-pfade.test.ts, invariant-aufrechnung.test.ts.
 - **Ebenen** ([db/letters.ts](db/letters.ts), Schritt 0065): `letter_texts` (Installation), `property_letter_texts`
   (fällt mit dem Objekt), `tenancy_letter_texts` und `tenancy_letter_adjustments` je Mietverhältnis und Abrechnung
   (`doc`: Zeitraum, bei Weg d `heating:<Anlage>:<Heizperiode>`; fällt mit dem Mietverhältnis). Eine fehlende Zeile

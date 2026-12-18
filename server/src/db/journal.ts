@@ -683,6 +683,7 @@ export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
   closed_settlements: 'settlements', closed_settlement_history: 'settlements', closed_heating_settlements: 'settlements',
   closed_heating_settlement_history: 'settlements', letter_texts: 'settlements', property_letter_texts: 'settlements',
   tenancy_letter_texts: 'settlements', tenancy_letter_adjustments: 'settlements', tenancy_letter_taken_steps: 'settlements', letter_design: 'settlements',
+  tenancy_letter_offsets: 'settlements', letter_offset_payments: 'settlements',
   property_letter_designs: 'settlements', letter_adjust_rules: 'settlements', property_letter_adjust_rules: 'settlements',
   // Die Texte des Schreibens zur Mieterhöhung (#793) stehen im Bereich der Verlangen selbst (`rent_increases`: units),
   // nicht bei den Abrechnungen: Sie gehören zum Mietverhältnis und seiner Miete, nicht zu einem Abrechnungszeitraum.

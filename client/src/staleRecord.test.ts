@@ -37,3 +37,9 @@ test('staleText: Satz des Servers, was sich geändert hat, und dass die Eingabe 
   expect(staleText(new Error('Netz weg'), seen, FIELDS)).toBeNull()
   expect(isStale(stale(seen))).toBe(true)
 })
+
+// #1013, Durchsicht D-S2: `fromOffset` setzt die Liste der Zahlungen dazu, gespeichert ist es nicht; der Vergleich übergeht es.
+test('recordMark übergeht fromOffset wie fromDeposit', async () => {
+  const { recordMark } = await import('../../shared/recordMark.ts')
+  expect(recordMark({ id: 'p', amountCents: 100, fromOffset: true })).toBe(recordMark({ id: 'p', amountCents: 100 }))
+})

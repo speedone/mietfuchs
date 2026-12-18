@@ -273,7 +273,7 @@ export type SnapshotReading = Pick<Reading, 'meterId' | 'date' | 'value' | 'repl
 // `caretakerOffset` (#830): keine erfasste Zahlung, sondern die mit der Miete verrechnete Vergütung für
 // Hauswarttätigkeiten eines Monats, gebildet in `snapshotOfPeriod` (caretaker.ts). Sie tilgt wie eine Mietzahlung mit
 // Monat laut Verwendungszweck, beginnt aber nie die Erfassung des Mietkontos (`recordingStart`).
-export type SnapshotPayment = Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents'> & Partial<Pick<Payment, 'kind' | 'designatedMonth'>> & { caretakerOffset?: true }
+export type SnapshotPayment = Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents'> & Partial<Pick<Payment, 'kind' | 'designatedMonth' | 'designatedComponent'>> & { caretakerOffset?: true }
 
 // Die abgeschlossene (eingefrorene) Abrechnung des Jahres, eingedampft auf das, was die
 // Berechnung daraus liest: den Eigenanteil selbstgenutzter Wohnungen (als Summe und je Position,
