@@ -59,19 +59,38 @@ export function commercialShareProblem(
 // Der Betrag, der vorweg auf Gewerbe entfällt, in Cent, mit dem Vorzeichen der Position und nie über ihrem Betrag.
 // Ein fester Betrag beschreibt die ganze Rechnung (`whole` in SPLIT_FIELDS): Ein Teil einer aufgeteilten Rechnung (#455,
 // `sourceId`) trägt davon den Tagesanteil seines Zeitraums, wie er seinen Betrag trägt.
+//
+// **Die Teile ergeben zusammen genau den festen Betrag** (Durchsicht K1): gerundet wird fortlaufend über den
+// Leistungszeitraum, der Teil vom Tag a bis zum Tag b trägt round(B × b/N) − round(B × (a − 1)/N). Die Teile einer
+// Rechnung liegen in verschiedenen Abrechnungen und sehen einander nicht; fortlaufend gerundet braucht jeder nur seine
+// eigene Spanne, weicht wie das Restcent-Verfahren höchstens um einen Cent vom genauen Wert ab, und die Summe über alle
+// Teile ist B. Einzeln gerundet ergaben zwei Hälften von 1,01 € zusammen 1,02 €.
+//
+// `uncappedCents` ist der Betrag vor der Begrenzung auf den Betrag der Position: Ein Teil, dem nach Tagen mehr zufiele,
+// als er kostet, wird begrenzt, und die Abrechnung nennt es (`commercial-share.capped`).
+export function commercialDeduction(
+  c: Pick<CostItem, 'amountCents' | 'category' | 'serviceFrom' | 'serviceTo' | 'sourceId'>,
+  share: CommercialShare,
+  period: { from: string; to: string },
+): { cents: number; uncappedCents: number } {
+  const uncappedCents = share.mode === 'percent'
+    ? roundHalfAway((c.amountCents * share.basisPoints) / BASIS_POINTS_FULL)
+    : (() => {
+        const part = c.sourceId !== undefined ? partShare(c, period) : null
+        if (!part || c.serviceFrom === undefined) return share.amountCents
+        const from = c.serviceFrom > period.from ? c.serviceFrom : period.from
+        const before = Math.round((Date.parse(`${from}T00:00:00Z`) - Date.parse(`${c.serviceFrom}T00:00:00Z`)) / 86400000)
+        return roundHalfAway((share.amountCents * (before + part.days)) / part.of) - roundHalfAway((share.amountCents * before) / part.of)
+      })()
+  return { cents: Math.abs(uncappedCents) > Math.abs(c.amountCents) ? c.amountCents : uncappedCents, uncappedCents }
+}
+
 export function commercialDeductionCents(
   c: Pick<CostItem, 'amountCents' | 'category' | 'serviceFrom' | 'serviceTo' | 'sourceId'>,
   share: CommercialShare,
   period: { from: string; to: string },
 ): number {
-  const raw = share.mode === 'percent'
-    ? (c.amountCents * share.basisPoints) / BASIS_POINTS_FULL
-    : (() => {
-        const part = c.sourceId !== undefined ? partShare(c, period) : null
-        return part ? (share.amountCents * part.days) / part.of : share.amountCents
-      })()
-  const cents = roundHalfAway(raw)
-  return Math.abs(cents) > Math.abs(c.amountCents) ? c.amountCents : cents
+  return commercialDeduction(c, share, period).cents
 }
 
 // Ein Prozentsatz in Worten der Oberfläche: 2.500 → „25“, 1.250 → „12,5“.

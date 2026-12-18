@@ -1,6 +1,6 @@
 // Vorwegabzug für Gewerbe (#1015) im Kostenformular: Sichtbarkeit, Auswahl, Lesen, Prüfung und Vorschau.
 import { describe, expect, it } from 'vitest'
-import { COMMERCIAL_MODE_OPTIONS, commercialFormOf, commercialModeOf, commercialShareProblems, commercialSharePreview, readCommercialShare, showsCommercialShare } from './commercialShareForm'
+import { COMMERCIAL_MODE_OPTIONS, commercialFormOf, commercialValueHint, commercialModeOf, commercialShareProblems, commercialSharePreview, readCommercialShare, showsCommercialShare } from './commercialShareForm'
 
 const shop = { kind: 'gewerbe' as const }
 const flat = { kind: 'wohnung' as const }
@@ -41,6 +41,14 @@ describe('Vorwegabzug für Gewerbe im Kostenformular', () => {
     expect(commercialShareProblems({ ...base, commercialMode: 'amount', commercialValue: '1.200,00' })[0]?.text).toMatch(/höher als der Rechnungsbetrag/)
     // Bei einer Gutschrift wird ein positiver Betrag als ihr Betrag gelesen.
     expect(commercialShareProblems({ ...base, amount: '-100,00', commercialMode: 'amount', commercialValue: '40,00' })).toEqual([])
+  })
+
+  it('Hinweis am Betrag: brutto wie die Rechnung (Durchsicht S3)', () => {
+    const gross = 'brutto wie die Rechnung, also einschließlich Umsatzsteuer, wenn die Rechnung sie enthält'
+    expect(commercialValueHint({ amount: '1.000,00', commercialMode: 'amount', commercialValue: '250' })).toContain(gross)
+    expect(commercialValueHint({ amount: '', commercialMode: 'amount', commercialValue: '' })).toContain(gross)
+    expect(commercialValueHint({ amount: '1.000,00', commercialMode: 'amount', commercialValue: '250' })).toMatch(/^250,00\s€ vorweg/)
+    expect(commercialValueHint({ amount: '1.000,00', commercialMode: 'percent', commercialValue: '30' })).not.toContain('brutto')
   })
 
   it('Vorschau: Abzug und Rest in Euro', () => {

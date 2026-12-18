@@ -885,6 +885,10 @@
  },
  {
   "code": "commercial-share.kind-changed",
-  "text": "„Müllabfuhr“: Wohnung u1 ist nicht im ganzen Zeitraum als Gewerbe gewählt, zählt beim Vorwegabzug aber für den ganzen Zeitraum zu den Gewerbeeinheiten. Passt das nicht, teilen Sie die Rechnung nach Zeiträumen auf."
+  "text": "„Müllabfuhr“: Wohnung u1 und Laden g2 sind nur einen Teil des Zeitraums als Gewerbe gewählt. Beim Vorwegabzug zählen sie an den Tagen als Gewerbe zu den Gewerbeeinheiten und an den übrigen Tagen mit dem Schlüssel der Position zu den übrigen Einheiten; ein Mieter trägt vom Vorwegabzug nur, was auf seine Tage als Gewerbe entfällt."
+ },
+ {
+  "code": "commercial-share.capped",
+  "text": "„Müllabfuhr (anteilig 01.12.2024–31.12.2024)“: Nach Tagen entfallen auf diesen Teil der Rechnung 148,77 € des festen Betrags für Gewerbe, mehr als der Teil selbst kostet (100,00 €). Vorweg gehen deshalb nur 100,00 € an die Gewerbeeinheiten; das Gewerbe trägt damit 48,77 € weniger, als der feste Betrag ergäbe. Prüfen Sie den Betrag für Gewerbe und die Beträge der Teile."
  }
 ]

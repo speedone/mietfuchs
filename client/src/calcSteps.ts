@@ -31,9 +31,10 @@ export function totalNote(row: SettlementRow): string {
   if (row.key === 'external') return 'Anteil an der Gemeinschaft'
   const c = row.commercialShare
   if (!c) return ''
-  return c.side === 'commercial'
-    ? `davon ${fmtEuro(c.deductedCents)} vorweg auf Gewerbe`
-    : `abzüglich ${fmtEuro(c.deductedCents)} vorweg auf Gewerbe = ${fmtEuro(row.totalCents - c.deductedCents)}`
+  if (c.side === 'commercial') return `davon ${fmtEuro(c.deductedCents)} vorweg auf Gewerbe`
+  const rest = `abzüglich ${fmtEuro(c.deductedCents)} vorweg auf Gewerbe = ${fmtEuro(row.totalCents - c.deductedCents)}`
+  // Umbau im Zeitraum (Durchsicht M1): ein Anteil aus beiden Teilen, Gewerbe für die Tage als Gewerbe, Rest für die übrigen.
+  return c.side === 'both' ? `davon ${fmtEuro(c.deductedCents)} vorweg auf Gewerbe, ${rest} für die übrigen Einheiten` : rest
 }
 
 // Wie der Vorschlag nach § 560 Abs. 4 BGB entsteht (#134); steht in shared/letter.ts, weil das Anschreiben ihn nennt (#415).

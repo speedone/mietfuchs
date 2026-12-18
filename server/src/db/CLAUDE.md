@@ -408,6 +408,14 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   (api-kleinreparatur.test.ts vergleicht). Keine Datenanweisung. Beide Tabellen schreibt das Repository neu
   (`writeTenancyChildren`, `writeCostItemShares`); Journal (`units` bzw. `costs`), Rücksprung, Backup und Vorversion nehmen
   sie mit; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht.
+- **Vorwegabzug für Gewerbe** (#1015, Schritt 0147): neue Tabelle `cost_item_commercial_share` (eine Zeile je Position,
+  CASCADE mit ihr), `mode` `amount` oder `percent` mit `amount_cents` bzw. `basis_points`; Bedingungen `…_mode_known` und
+  `…_complete` (genau das Feld der Art, Betrag nicht 0, Prozent 1 bis 10.000 Basispunkte). Keine Zeile heißt kein Vorwegabzug.
+  Was erlaubt ist (Schlüssel, Kostenart, Vorzeichen, Betrag), prüft das Repository mit `commercialShareProblem`
+  (shared/commercialShare.ts), nicht die Datenbank; read.ts liest eine Zeile nur mit dem Feld ihrer Art. Keine
+  Datenanweisung. Journal (Gruppe der Kosten), Rücksprung, Backup und Vorversion nehmen die Tabelle mit; der eingefrorene
+  Eingang, der Validator und der Umstieg kennen sie nicht (die db.json kannte keinen Vorwegabzug). Teile einer Rechnung
+  tragen dieselbe Zeile (`whole` in SPLIT_FIELDS).
 - **Vorgaben der Anpassung der Vorauszahlung** (#947, Schritt 0142, [letters.ts](letters.ts)): zwei neue Tabellen,
   `letter_adjust_rules` (eine Zeile, `id = 1`) und `property_letter_adjust_rules` (je Objekt, CASCADE mit ihm), je mit
   `raise`, `lower`, `raise_min_cents`, `lower_min_cents`, `step_cents`; NULL je Spalte heißt „Ebene darüber“, ohne jede

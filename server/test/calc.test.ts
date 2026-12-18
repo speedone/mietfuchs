@@ -2283,6 +2283,55 @@ test('Invariante: Mieteranteile + Vermieteranteil ergeben die Gesamtkosten, je P
   }
 })
 
+// Unabhängiges Orakel nach Tagen für den Vorwegabzug (#1015, Durchsicht M1), ohne Code aus calc.ts: Eine Einheit gehört an
+// ihren Tagen als Gewerbe zur Gewerbegruppe, an den übrigen zum Rest. Kein Mieter trägt einen Teil einer Gruppe, wenn seine
+// Einheit an keinem seiner Tage dazugehört. Nach Fläche und Einheiten rechnet das Orakel den Anteil selbst: Vorwegabzug ×
+// Gewicht × Tage als Gewerbe / Σ Gewicht × Tage als Gewerbe, Rest × Gewicht × übrige Tage / Σ Gewicht × übrige Tage, je
+// Gruppe auf einen Cent genau (jede Gruppe wird für sich gerundet, Durchsicht S1).
+function commercialDayOracle(db: Db, s: ComputedSettlement, item: CostItem, deducted: number, at: string): number {
+  let converted = 0
+  const dayNo = (d: string) => Date.parse(`${d}T00:00:00Z`) / 86400000
+  const overlap = (a: [string, string], b: [string, string]) => Math.max(0, Math.min(dayNo(a[1]), dayNo(b[1])) - Math.max(dayNo(a[0]), dayNo(b[0])) + 1)
+  const year: [string, string] = ['2025-01-01', '2025-12-31']
+  // Der Generator setzt eine Art für das ganze Jahr oder einen Umbau an einem Monatsersten (Gewerbe zu Wohnung oder umgekehrt).
+  const prev = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) - 86400000).toISOString().slice(0, 10)
+  const gewerbeSpan = (u: Unit): [string, string] | null => {
+    const change = u.kindChanges?.[0]
+    if (!change) return u.kind === 'gewerbe' ? year : null
+    if (u.kind === 'gewerbe' && change.kind !== 'gewerbe') return ['2025-01-01', prev(change.from)]
+    if (u.kind !== 'gewerbe' && change.kind === 'gewerbe') return [change.from, '2025-12-31']
+    return u.kind === 'gewerbe' ? year : null
+  }
+  const gewerbeDaysOf = (u: Unit, span: [string, string]) => { const g = gewerbeSpan(u); return g ? overlap(g, span) : 0 }
+  const basis = db.units.filter((u) => u.participates || u.selfUsed)
+  const rest = item.amountCents - deducted
+  const shopArea = basis.reduce((a, u) => a + (gewerbeDaysOf(u, year) > 0 ? u.areaM2 : 0), 0)
+  // Gewicht je Tag: Fläche, bei „Einheiten“ (und beim Gewerbe ohne Fläche) eine Einheit; nach Personen rechnet das Orakel nicht.
+  const shopWeight = (u: Unit) => (item.key === 'units' || !(shopArea > 0) ? 1 : u.areaM2)
+  const restWeight = (u: Unit) => (item.key === 'units' ? 1 : u.areaM2)
+  const wShop = basis.reduce((a, u) => a + shopWeight(u) * gewerbeDaysOf(u, year), 0)
+  const wRest = basis.reduce((a, u) => a + restWeight(u) * (365 - gewerbeDaysOf(u, year)), 0)
+  for (const st of s.statements) {
+    const t = db.tenancies.find((x) => x.id === st.tenancyId)
+    const u = db.units.find((x) => x.id === t?.unitId)
+    if (!t || !u) continue
+    const span: [string, string] = [t.start > year[0] ? t.start : year[0], t.end !== null && t.end !== undefined && t.end < year[1] ? t.end : year[1]]
+    const days = overlap(span, span)
+    const gd = gewerbeDaysOf(u, span)
+    for (const r of st.rows.filter((x) => x.costItemId === item.id && x.shareCents !== 0)) {
+      const side = r.commercialShare?.side
+      if (gd === 0) assert.ok(side === 'rest', `${at}: ${t.id} ist an keinem seiner Tage Gewerbe, trägt aber Vorwegabzug (${side})`)
+      if (gd === days) assert.ok(side === 'commercial', `${at}: ${t.id} ist an allen seinen Tagen Gewerbe, steht aber im Rest (${side})`)
+      if (!['area', 'units'].includes(item.key) || !u.participates || !(wShop > 0) || (rest !== 0 && !(wRest > 0))) continue
+      const expected = (deducted * shopWeight(u) * gd) / wShop + (rest === 0 ? 0 : (rest * restWeight(u) * (days - gd)) / wRest)
+      const slack = side === 'both' ? 2 : 1
+      assert.ok(Math.abs(r.shareCents - expected) < slack, `${at}: ${t.id} trägt ${r.shareCents}, nach Tagen ${expected.toFixed(3)}`)
+      if (u.kindChanges?.length) converted++
+    }
+  }
+  return converted
+}
+
 // Vorwegabzug für Gewerbe (#1015): dieselben zufälligen Bestände, dazu Einheiten mit der Art Gewerbe (manchmal mit Umbau
 // im Zeitraum) und an vier von fünf Positionen nach Fläche, Personen oder Einheiten ein Vorwegabzug als Betrag oder Prozentsatz, aus einem eigenen Zufallsstrom.
 // Summe je Position und insgesamt, Zerlegung des Vermieteranteils mit dem Eigenanteil darin, Vorzeichen jedes Anteils,
@@ -2291,14 +2340,28 @@ test('Invariante: Mieteranteile + Vermieteranteil ergeben die Gesamtkosten, je P
 test('Invariante (#1015): mit Vorwegabzug für Gewerbe gehen Summe, Vorzeichen und Gruppen auf', () => {
   const rnd = makeRng(1015)
   let applied = 0
+  let converted = 0
   for (let i = 0; i < 500; i++) {
     const db = randomDb(rnd)
     const side = makeRng(i * 1015 + 7)
     for (const u of db.units) {
+      // Umbau an einem Monatsersten im Zeitraum (Durchsicht M1), in beide Richtungen.
+      const month = () => `2025-${String(2 + Math.floor(side() * 11)).padStart(2, '0')}-01`
       if (side() < 0.35) {
         u.kind = 'gewerbe'
-        if (side() < 0.2) u.kindChanges = [{ from: '2025-07-01', kind: 'wohnung' }]
-      } else if (side() < 0.3) u.kind = 'wohnung'
+        if (side() < 0.5) u.kindChanges = [{ from: month(), kind: 'wohnung' }]
+      } else if (side() < 0.3) {
+        u.kind = 'wohnung'
+        if (side() < 0.5) u.kindChanges = [{ from: month(), kind: 'gewerbe' }]
+      }
+    }
+    // Damit der Umbau oft genug vorkommt: in jedem zweiten Bestand eine vermietete Einheit mit Umbau.
+    const rented = db.units.filter((u) => u.participates)
+    const pick = rented[Math.floor(side() * rented.length)]
+    if (pick && side() < 0.5) {
+      const toShop = side() < 0.5
+      pick.kind = toShop ? 'wohnung' : 'gewerbe'
+      pick.kindChanges = [{ from: `2025-${String(2 + Math.floor(side() * 11)).padStart(2, '0')}-01`, kind: toShop ? 'gewerbe' : 'wohnung' }]
     }
     for (const c of db.costItems) {
       if (side() >= 0.8 || !['area', 'persons', 'units'].includes(c.key)) continue
@@ -2321,11 +2384,13 @@ test('Invariante (#1015): mit Vorwegabzug für Gewerbe gehen Summe, Vorzeichen u
       const sum = (rows: typeof tenants) => Math.abs(rows.reduce((a, r) => a + r.shareCents, 0))
       assert.ok(sum(shop) <= Math.abs(deducted), `Fall ${i}, ${item.id}: Gewerbe ${sum(shop)} über ${deducted}`)
       assert.ok(sum(rest) <= Math.abs(item.amountCents - deducted), `Fall ${i}, ${item.id}: Rest ${sum(rest)} über ${item.amountCents - deducted}`)
+      converted += commercialDayOracle(db, s, item, deducted, `Fall ${i}, ${item.id}\n${JSON.stringify(db)}`)
     }
     assertLandlordParts(s, db.tenancies.length, `Fall ${i}\n${JSON.stringify(db)}`)
     assertControlSums(s, `Fall ${i}`)
   }
   assert.ok(applied > 50, `nur ${applied} Positionen mit Vorwegabzug geprüft`)
+  assert.ok(converted > 10, `nur ${converted} Zeilen mit Umbau im Zeitraum nach Tagen nachgerechnet`)
 })
 
 // Vorher „kein Mieter trägt einen negativen Anteil“. Seit der Generator Gutschriften erzeugt, ist

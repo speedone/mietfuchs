@@ -123,7 +123,7 @@ import { knownUnit, metersByUnitText, unitLabel, unitScale, type UnitScale } fro
 import { CALENDAR_RULES, calendarYearPeriod, contextOf, formatDayRange, periodContaining, periodDays, periodLabel, periodMonths, periodOfKey, periodsBetween, previousPeriod, rulesOf, settlementDeadline, settlementPeriod, spansTwoYears, startYearOf, type PeriodContext } from '../../shared/period.ts'
 import { allowsPaidOn, paidOnSpan, paidOnYear, statedOutflowYear } from '../../shared/paidOn.ts'
 import { GEWERBE_ONLY_CATEGORY, RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY } from '../../shared/categories.ts'
-import { allowsCommercialShare, basisPointsText, commercialDeductionCents } from '../../shared/commercialShare.ts'
+import { BASIS_POINTS_FULL, allowsCommercialShare, basisPointsText, commercialDeduction, commercialDeductionCents } from '../../shared/commercialShare.ts'
 import { generatorEnergy, noCo2Supplier } from '../../shared/heatDelivery.ts'
 import { lineRoot, unitBasisValue, monthSpanText, plantRules, plantSpan, recommendedDeadline, requestMonth, sameBuilding, sameFuelLine, sameLine, sameSpan, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { heatingSnapshotFor, selfAt, snapshotFor, wayOf } from './snapshot.ts'
@@ -368,6 +368,7 @@ const noticeKinds = {
   'commercial-share.no-unit': { level: 'error', title: 'Vorwegabzug für Gewerbe ohne Gewerbeeinheit', terms: ['commercialPreDeduction'] },
   'commercial-share.no-rest': { level: 'error', title: 'Rest nach dem Vorwegabzug ohne übrige Einheiten', terms: ['commercialPreDeduction'] },
   'commercial-share.kind-changed': { level: 'hint', title: 'Vorwegabzug für Gewerbe bei einem Umbau im Zeitraum', terms: ['commercialPreDeduction'] },
+  'commercial-share.capped': { level: 'warning', title: 'Vorwegabzug für Gewerbe über dem Betrag des Teils', terms: ['commercialPreDeduction'] },
   // #316 (S1-5, Spezifikation 6.1 Nr. 3a, 6.6; Plan E21): Zuschlag nicht vereinbart; die Steuer wird aus dem Betrag
   // herausgerechnet, beziffert. Bei „Nein, sie ist enthalten“ eine Auskunft, die Zahl ist richtig (INFORMATIONAL, färbt
   // nicht; Durchsicht Geld S1-5, S3).
@@ -4202,7 +4203,11 @@ type CommunitySteps = { costsCents: number, share: string, term: TermId, applied
 // `meterRest`: die Schritte des Rests eines Bezugszählers (#98), im Rechenweg nach dem Anteil an der Verteilbasis.
 // `commercial`: beim Vorwegabzug für Gewerbe (#1015) die Gruppe des Ziels (Gewerbe oder übrige Einheiten), ihr Betrag, der
 // Schlüssel in der Gruppe und die Schritte davor; die Rechnung im Rechenweg geht vom Betrag der Gruppe aus.
-type CommercialTarget = { side: 'commercial' | 'rest', groupCents: number, deductedCents: number, key: CostKey, keyLabel: string, before: CalcStep[], vacancy: CalcStep | null }
+// Hat eine Einheit im Zeitraum beide Arten (Durchsicht M1) und bleibt der Mieter, trägt er aus beiden Gruppen (`both`); er
+// bekommt eine Zeile mit beiden Teilen (`parts`), jeder mit eigenem Rechenweg.
+type CommercialSide = 'commercial' | 'rest'
+type CommercialPart = { side: CommercialSide, groupCents: number, raw: number, basisText: string, keyLabel: string, before: CalcStep[], vacancy: CalcStep | null }
+type CommercialTarget = { side: CommercialSide | 'both', deductedCents: number, key: CostKey, keyLabel: string, parts: CommercialPart[] }
 type Target = { t: TenancyWithUnit, raw: number, basisText: string, community?: CommunitySteps, heating?: CalcStep[], meterRest?: CalcStep[], commercial?: CommercialTarget }
 
 // Verbrauch und Zähler eines Zählertyps, aufbereitet für die Verteilung. Der Wert ist bewusst
@@ -7245,7 +7250,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           self += amount * (weight(u, seg, false) / total) * (selfMeasure / segMeasure)
         }
       }
-      return { tenants, self, outside, gaps }
+      return { tenants, self, outside, gaps, poolWeight }
     }
     const partsText = (parts: { from: string, to: string, w: number, total: number }[], unitText: string) =>
       parts.map((x) => `${fmtNum(x.w)} von ${fmtNum(Math.round(x.total * 100) / 100)} ${unitText} ${formatDayRange(x.from, x.to)}`).join('; ')
@@ -7353,7 +7358,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Zimmer (`unitWeight`, wie `roomShares`), Geräte eines Zimmers zählen dort; ein Zimmer außerhalb der Basis trägt seinen
     // Teil der Geräte der Wohnung beim Vermieter. `none`: keine Gerätetage in der Basis.
     const deviceRows = (kind: EquipmentKind) => (snapshot.equipment ?? []).filter((e) => e.kind === kind && countsForDeviceKey(e)).map((e) => ({ e, ...deviceSpan(e) }))
-    const deviceRaws = (kind: EquipmentKind, amountRaw: number, basis: typeof fullBasis):
+    // `only` (#1015, Durchsicht M1): Beim Vorwegabzug mit Umbau im Zeitraum zählt eine Einheit nur an den Tagen ihrer Gruppe;
+    // `extraCuts` sind die Tage, an denen eine Art wechselt.
+    const deviceRaws = (kind: EquipmentKind, amountRaw: number, basis: typeof fullBasis, only?: (u: SnapshotUnit, day: string) => boolean, extraCuts: string[] = []):
       { targets: { t: TenancyWithUnit; raw: number; basisText: string }[]; selfRaw: number; outsideRooms: { unit: SnapshotUnit; raw: number }[]; gaps: { from: string, to: string, raw: number }[] } | { none: true } => {
       const rows = deviceRows(kind)
       const countOn = (unitId: string, day: string): number =>
@@ -7366,9 +7373,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         if (r.to !== null && r.to >= yFrom && r.to < yTo) cuts.add(dayAfter(r.to))
       }
       for (const p of segmentsOf(basis.basisUnits) ?? []) if (p.from > yFrom) cuts.add(p.from)
+      for (const d of extraCuts) if (d > yFrom && d <= yTo) cuts.add(d)
       const starts = [yFrom, ...[...cuts].sort(compareText)]
       const segs: Period[] = starts.map((from, i) => ({ from, to: i + 1 < starts.length ? dayBefore(starts[i + 1] as string) : yTo }))
       const weight = (u: SnapshotUnit, seg: Period, extra: boolean): number => {
+        if (only && !only(u, seg.from)) return 0
         const flatId = flatIdOfRoom.get(u.id)
         return (extra ? 0 : countOn(u.id, seg.from)) + (flatId === undefined ? 0 : countOn(flatId, seg.from) * unitWeight(u))
       }
@@ -7571,19 +7580,38 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       warn('devices.none', `„${item.description}“: Für den Schlüssel „${keyLabelOf(item)}“ sind in den beteiligten Wohnungen im Zeitraum keine ${plural} eingetragen, die zählen. Die Position wird nicht verteilt, der Betrag geht an den Vermieter. Tragen Sie die Geräte unter Ausstattung & Wartung ein.`, itemSubject(item))
     }
     // **Vorwegabzug für Gewerbe (#1015, Entwurf docs/superpowers/specs/2026-12-18-vorwegabzug-design.md).** Ein fester
-    // Betrag oder ein Anteil der Position entfällt vorweg auf die Einheiten der Verteilbasis, die im Zeitraum (an
-    // wenigstens einem Tag) Gewerbe sind; der Rest geht mit dem Schlüssel der Position an die übrigen Einheiten. Unter den
-    // Gewerbeeinheiten wird nach Einheiten verteilt, wenn die Position es tut, sonst nach Fläche (ohne Fläche nach
-    // Einheiten). Gerechnet wird auf Rohwerten derselben einen Verteilung (`distributeCents` unten), so bleiben Summe und
-    // Restcent wie bei jeder Position. Ohne Angabe ist `commercialPlan` null, und nichts ändert sich.
+    // Betrag oder ein Anteil der Position entfällt vorweg auf die Einheiten der Verteilbasis, die im Zeitraum Gewerbe sind;
+    // der Rest geht mit dem Schlüssel der Position an die übrigen Einheiten. Unter den Gewerbeeinheiten wird nach Einheiten
+    // verteilt, wenn die Position es tut, sonst nach Fläche (ohne Fläche nach Einheiten). Jede Gruppe wird für sich auf Cent
+    // gerundet (Durchsicht S1, `commercialSplit` unten), so trägt das Gewerbe genau den Vorwegabzug. Ohne Angabe ist
+    // `commercialPlan` null, und nichts ändert sich.
+    // Wechselt die Art einer Einheit im Zeitraum (`changing`, Durchsicht M1), gehört sie an ihren Tagen als Gewerbe zur
+    // Gewerbegruppe und an den übrigen Tagen zum Rest, beide nach Tagen gewogen (`dayKeyRaws`).
+    // Der Abzug des Betriebsstroms (Durchsicht M2) trägt selbst keinen Vorwegabzug; er folgt dem seiner Stromrechnung im
+    // selben Verhältnis (Vorwegbetrag durch Rechnungsbetrag), wie er nach Regel G-K3 ihrem Schlüssel folgt. `allocationOf`
+    // bleibt dafür unberührt, sonst merkte „Schlüssel merken“ den Vorwegabzug am Abzug mit.
     const commercialPlan = (() => {
-      const share = item.commercialShare
-      if (!share || carry || !allowsCommercialShare(item)) return null
+      if (carry) return null
+      const own = item.commercialShare && allowsCommercialShare(item) ? item.commercialShare : null
+      const general = own === null && item.operatingPower === 'deduction' && item.operatingPowerGeneralId && allowsCommercialShare({ ...item, operatingPower: null })
+        ? items.find((g) => g.id === item.operatingPowerGeneralId && g.commercialShare !== undefined && allowsCommercialShare(g))
+        : undefined
+      const share = own ?? general?.commercialShare
+      if (!share) return null
+      const period = { from: yFrom, to: yTo }
+      const of = own !== null ? commercialDeduction(item, own, period) : null
+      const generalCents = general && general.commercialShare ? commercialDeductionCents(general, general.commercialShare, period) : 0
+      const deducted = of !== null ? of.cents
+        : share.mode === 'percent' ? roundHalfAway((item.amountCents * share.basisPoints) / BASIS_POINTS_FULL)
+        : general && general.amountCents !== 0 ? roundHalfAway((item.amountCents * generalCents) / general.amountCents) : 0
+      const full = rangeOverlapDays(yFrom, yTo, yFrom, yTo)
       const shops = b.basisUnits.filter(everGewerbe)
-      const others = b.basisUnits.filter((u) => !everGewerbe(u))
-      const deducted = commercialDeductionCents(item, share, { from: yFrom, to: yTo })
-      return { share, shops, others, deducted, rest: item.amountCents - deducted }
+      const others = b.basisUnits.filter((u) => gewerbeDays(u, yFrom, yTo) < full)
+      const changing = shops.filter((u) => others.includes(u))
+      return { share, general: general ? { item: general, cents: generalCents } : null, shops, others, changing, deducted, uncapped: of?.uncappedCents ?? deducted, rest: item.amountCents - deducted }
     })()
+    // Je Gruppe, was beim Vermieter bleibt (Eigennutzung, Zimmer außerhalb, Zeit ohne Geräte), für die Rundung je Gruppe.
+    const commercialGroups: { side: CommercialSide, cents: number, selfRaw: number, outsideRaw: number, noDevicesRaw: number }[] = []
     if (isNotAllocable(item.category)) {
       // keine Verteilung
     } else if (item.category === GEWERBE_ONLY_CATEGORY && (
@@ -7601,47 +7629,131 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       forced = 'noBasis'
       warn('commercial-share.no-rest', `„${item.description}“: Nach dem Vorwegabzug für Gewerbe bleiben ${fmtCents(commercialPlan.rest)} für die übrigen Einheiten, aber an der Position ist keine andere Einheit beteiligt. Die Position wird nicht verteilt, der Betrag geht an den Vermieter. Setzen Sie den Vorwegabzug auf 100 % oder nehmen Sie die übrigen Einheiten in die Position auf.`, itemSubject(item))
     } else if (commercialPlan !== null) {
-      const { share, shops, others, deducted, rest } = commercialPlan
+      const { share, general, shops, others, changing, deducted, uncapped, rest } = commercialPlan
+      // Durchsicht K1: Fiele einem Teil einer Rechnung nach Tagen mehr vom festen Betrag zu, als er kostet, wird begrenzt und
+      // das gesagt, statt still zu kappen.
+      if (uncapped !== deducted) {
+        warn('commercial-share.capped', `„${item.description}“: Nach Tagen entfallen auf diesen Teil der Rechnung ${fmtCents(uncapped)} des festen Betrags für Gewerbe, mehr als der Teil selbst kostet (${fmtCents(item.amountCents)}). Vorweg gehen deshalb nur ${fmtCents(deducted)} an die Gewerbeeinheiten; das Gewerbe trägt damit ${fmtCents(uncapped - deducted)} weniger, als der feste Betrag ergäbe. Prüfen Sie den Betrag für Gewerbe und die Beträge der Teile.`, itemSubject(item))
+      }
       const bShops = basisOf({ ...item, participantUnitIds: shops.map((u) => u.id) })
       const bOthers = basisOf({ ...item, participantUnitIds: others.map((u) => u.id) })
       const shopKey: 'area' | 'units' = item.key === 'units' || !(bShops.basisArea > 0) ? 'units' : 'area'
+      const source = general ? `wie bei der Stromrechnung „${general.item.description}“` : ''
       const deductedText = share.mode === 'percent'
-        ? `${fmtCents(deducted)} (${basisPointsText(share.basisPoints)} % von ${fmtCents(item.amountCents)}) entfallen vorweg auf die Gewerbeeinheiten`
-        : `${fmtCents(deducted)} (fester Betrag) entfallen vorweg auf die Gewerbeeinheiten`
+        ? `${fmtCents(deducted)} (${basisPointsText(share.basisPoints)} % von ${fmtCents(item.amountCents)}${source ? `, ${source}` : ''}) entfallen vorweg auf die Gewerbeeinheiten`
+        : general
+          ? `${fmtCents(deducted)} (${source}: ${fmtCents(general.cents)} von ${fmtCents(general.item.amountCents)}) entfallen vorweg auf die Gewerbeeinheiten`
+          : `${fmtCents(deducted)} (fester Betrag) entfallen vorweg auf die Gewerbeeinheiten`
       const deductedStep: CalcStep = { label: 'Vorwegabzug Gewerbe', value: deductedText, term: 'commercialPreDeduction' }
       const shopLabel = keyLabelOf({ key: shopKey })
-      type GroupRaws = ReturnType<typeof keyRaws> | ReturnType<typeof deviceRaws>
-      const groups: { side: 'commercial' | 'rest', cents: number, key: CostKey, keyLabel: string, basis: typeof fullBasis, before: CalcStep[], raws: () => GroupRaws }[] = [
+      // Umbau im Zeitraum (Durchsicht M1): die Abschnitte gleicher Art, dazu die Grenzen von drinnen und außerhalb.
+      const isShopOn = (u: SnapshotUnit, day: string): boolean => kindOn(u, day) === 'gewerbe'
+      const inSide = (side: CommercialSide, u: SnapshotUnit, day: string): boolean => (side === 'commercial') === isShopOn(u, day)
+      const kindCutDays = [...new Set(b.basisUnits.flatMap((u) => [u, snapshot.rooms?.flatOf.get(u.id)].flatMap((x) => x?.kindChanges ?? []).map((c) => c.from)))]
+        .filter((d) => d > yFrom && d <= yTo).sort(compareText)
+      const kindSegs = (units: SnapshotUnit[]): Period[] => {
+        const cuts = new Set(kindCutDays)
+        for (const p of segmentsOf(units) ?? []) if (p.from > yFrom) cuts.add(p.from)
+        const starts = [yFrom, ...[...cuts].sort(compareText)]
+        return starts.map((from, i) => ({ from, to: i + 1 < starts.length ? dayBefore(starts[i + 1] as string) : yTo }))
+      }
+      const sideDays = (side: CommercialSide, t: TenancyWithUnit): number => kindSegs([t.unit]).filter((seg) => inSide(side, t.unit, seg.from))
+        .reduce((a, seg) => a + rangeOverlapDays(t.start, t.end, seg.from, seg.to), 0)
+      const sideText = (side: CommercialSide) => (side === 'commercial' ? 'Tage als Gewerbe' : 'Tage ohne Gewerbe')
+      type GroupRaws = { targets: { t: TenancyWithUnit; raw: number; basisText: string }[]; selfRaw: number; outsideRooms: { unit: SnapshotUnit; raw: number }[]; gaps?: { from: string, to: string, raw: number }[]; vacancies?: Vacancy[] } | { noBasis: string } | { none: true }
+      // Fläche, Einheiten oder Personen nach Tagen der Gruppe: Eine Einheit zählt in jedem Abschnitt nur, wenn sie dort zur
+      // Gruppe gehört; der Betrag geht nach Fläche mal Tagen (Flächentage), Einheiten mal Tagen oder Personentagen.
+      const dayKeyRaws = (side: CommercialSide, key: 'area' | 'units' | 'persons', amount: number, basis: typeof fullBasis): GroupRaws => {
+        const segs = kindSegs(basis.basisUnits)
+        const segsOf = (u: SnapshotUnit) => segs.filter((seg) => inSide(side, u, seg.from))
+        const daysIn = (u: SnapshotUnit, k: UnitUsage, seg: Period) => usageIn(u).spans.filter((x) => x.usage === k).reduce((a, x) => a + rangeOverlapDays(x.from, x.to, seg.from, seg.to), 0)
+        if (key === 'persons') {
+          const pd = new Map(basis.partTenancies.map((t) => [t.id, segsOf(t.unit).reduce((a, seg) => a + personDaysInPeriod(t, seg.from, seg.to), 0)]))
+          const selfPD = basis.selfUnits.reduce((a, u) => a + selfPersonsOf(u) * segsOf(u).reduce((x, seg) => x + daysIn(u, 'eigen', seg), 0), 0)
+          const vacancies: Vacancy[] = basis.vacancies.flatMap((v) => {
+            const ts = (usageIn(v.unit).phased ? costTenancies : tenancies).filter((t) => t.unitId === v.unit.id)
+            const days = segsOf(v.unit).reduce((a, seg) => a + Math.max(0, daysIn(v.unit, 'vermietet', seg) - occupiedDays(ts, seg.from, seg.to)), 0)
+            return days > 0 ? [{ ...v, days, personDays: days * v.persons }] : []
+          })
+          const occupied = [...pd.values()].reduce((a, x) => a + x, 0) + selfPD
+          const total = occupied + vacancies.reduce((a, v) => a + v.personDays, 0)
+          if (!(occupied > 0) && basis.partTenancies.length > 0) return { noBasis: 'für die vermieteten Wohnungen sind keine Personen hinterlegt' }
+          if (!(total > 0)) return { noBasis: 'für die vermieteten Wohnungen sind keine Personen hinterlegt' }
+          const vacancyNote = vacancies.length > 0 ? ` (davon ${fmtNum(vacancies.reduce((a, v) => a + v.personDays, 0))} Leerstand)` : ''
+          return {
+            targets: basis.partTenancies.map((t) => ({ t, raw: amount * ((pd.get(t.id) ?? 0) / total), basisText: `${fmtNum(pd.get(t.id) ?? 0)} von ${fmtNum(total)} Personentagen (${sideText(side)})${vacancyNote}` })),
+            selfRaw: amount * (selfPD / total),
+            outsideRooms: [],
+            vacancies,
+          }
+        }
+        const base = key === 'area' ? (u: SnapshotUnit) => u.areaM2 || 0 : unitWeight
+        const r = segmented(segs, basis.basisUnits, (u, seg) => (inSide(side, u, seg.from) ? base(u) : 0), false, amount, basis.partTenancies,
+          key === 'units' && roomsOfFlat.size > 0 ? roomsBeside : undefined, [{ from: yFrom, to: yTo }])
+        const w = [...r.poolWeight.values()].reduce((a, x) => a + x, 0)
+        if (!(w > 0)) return { noBasis: key === 'area' ? 'für keine teilnehmende Wohnung ist eine Wohnfläche hinterlegt' : 'keine teilnehmende Wohnung gehört zur Abrechnungseinheit' }
+        const num = (n: number) => fmtNum(Math.round(n * 100) / 100)
+        const word = key === 'area' ? `Flächentagen (m² × ${sideText(side)})` : `Einheitentagen (${sideText(side)})`
+        return {
+          targets: basis.partTenancies.flatMap((t) => {
+            const e = r.tenants.get(t.id)
+            if (!e) return []
+            const own = e.parts.reduce((a, x) => a + x.w * rangeOverlapDays(x.from, x.to, x.from, x.to), 0)
+            return [{ t, raw: e.raw, basisText: `${num(own)} von ${num(w)} ${word}` }]
+          }),
+          selfRaw: r.self,
+          outsideRooms: [...r.outside.values()],
+        }
+      }
+      const groups: { side: CommercialSide, cents: number, key: CostKey, keyLabel: string, basis: typeof fullBasis, before: CalcStep[], raws: () => GroupRaws }[] = [
         {
-          side: 'commercial' as const, cents: deducted, key: shopKey as CostKey, keyLabel: `Vorwegabzug Gewerbe (${shopLabel})`, basis: bShops,
-          before: [deductedStep, { label: 'Verteilt unter den Gewerbeeinheiten', value: `${fmtCents(deducted)} nach ${shopLabel}` }],
-          raws: () => keyRaws(shopKey, deducted, bShops),
+          side: 'commercial', cents: deducted, key: shopKey, keyLabel: `Vorwegabzug Gewerbe (${shopLabel})`, basis: bShops,
+          before: [deductedStep, { label: 'Verteilt unter den Gewerbeeinheiten', value: `${fmtCents(deducted)} nach ${shopLabel}${changing.length > 0 ? ', nur an den Tagen als Gewerbe' : ''}` }],
+          raws: () => (changing.length > 0 ? dayKeyRaws('commercial', shopKey, deducted, bShops) : keyRaws(shopKey, deducted, bShops)),
         },
         {
-          side: 'rest' as const, cents: rest, key: item.key, keyLabel: keyLabelOf(item), basis: bOthers,
-          before: [deductedStep, { label: 'Verbleibt für die übrigen Einheiten', value: `${fmtCents(item.amountCents)} - ${fmtCents(deducted)} = ${fmtCents(rest)}` }],
+          side: 'rest', cents: rest, key: item.key, keyLabel: keyLabelOf(item), basis: bOthers,
+          before: [deductedStep, { label: 'Verbleibt für die übrigen Einheiten', value: `${fmtCents(item.amountCents)} - ${fmtCents(deducted)} = ${fmtCents(rest)}${changing.length > 0 ? `, ${andList(changing.map((u) => u.name))} an den Tagen ohne Gewerbe` : ''}` }],
           raws: () => item.key === 'devices'
-            ? (item.deviceKind ? deviceRaws(item.deviceKind, rest, bOthers) : { none: true as const })
-            : keyRaws(item.key as 'area' | 'units' | 'persons', rest, bOthers),
+            ? (item.deviceKind ? deviceRaws(item.deviceKind, rest, bOthers, changing.length > 0 ? (u, day) => !isShopOn(u, day) : undefined, kindCutDays) : { none: true as const })
+            : changing.length > 0 ? dayKeyRaws('rest', item.key as 'area' | 'units' | 'persons', rest, bOthers) : keyRaws(item.key as 'area' | 'units' | 'persons', rest, bOthers),
         },
       ]
+      const byTenancy = new Map<string, Target>()
       for (const g of groups) {
         if (g.cents === 0 || forced !== null) continue
         const r = g.raws()
         if ('noBasis' in r) { noBasis(r.noBasis); continue }
         if ('none' in r) { devicesNone(); continue }
-        const vacancy = g.key === 'persons' && g.basis.vacancies.length > 0 ? { label: 'davon Leerstand', value: vacancyText(g.basis.vacancies), term: 'vacancy' as const } : null
-        targets.push(...r.targets.map((x) => ({ ...x, commercial: { side: g.side, groupCents: g.cents, deductedCents: deducted, key: g.key, keyLabel: g.keyLabel, before: g.before, vacancy } })))
+        const vacancies = r.vacancies ?? (g.key === 'persons' ? g.basis.vacancies : [])
+        const vacancy = g.key === 'persons' && vacancies.length > 0 ? { label: 'davon Leerstand', value: vacancyText(vacancies), term: 'vacancy' as const } : null
+        // Ein Mieter, dessen Einheit an keinem seiner Tage zur Gruppe gehört, trägt aus ihr nichts und bekommt keinen Teil.
+        for (const x of r.targets) {
+          if (changing.length > 0 && sideDays(g.side, x.t) === 0) continue
+          const part: CommercialPart = { side: g.side, groupCents: g.cents, raw: x.raw, basisText: x.basisText, keyLabel: g.keyLabel, before: g.before, vacancy }
+          const known = byTenancy.get(x.t.id)
+          if (known && known.commercial) {
+            known.raw += x.raw
+            known.basisText = `${known.basisText}; ${x.basisText}`
+            known.commercial = { ...known.commercial, side: 'both', keyLabel: `${known.commercial.keyLabel} und ${g.keyLabel}`, parts: [...known.commercial.parts, part] }
+          } else {
+            const target: Target = { ...x, commercial: { side: g.side, deductedCents: deducted, key: g.key, keyLabel: g.keyLabel, parts: [part] } }
+            byTenancy.set(x.t.id, target)
+            targets.push(target)
+          }
+        }
+        const outsideG = r.outsideRooms.reduce((a, x) => a + x.raw, 0)
         selfRaw += r.selfRaw
         for (const x of r.outsideRooms) toRoomOutside(x.unit, x.raw)
-        if ('gaps' in r) deviceGaps = r.gaps
+        const gaps = r.gaps ?? []
+        deviceGaps = [...deviceGaps, ...gaps]
+        commercialGroups.push({ side: g.side, cents: g.cents, selfRaw: r.selfRaw, outsideRaw: outsideG, noDevicesRaw: gaps.reduce((a, x) => a + x.raw, 0) })
       }
-      if (forced !== null) { targets.length = 0; selfRaw = 0; outsideRaw = 0; roomsOutside.clear(); deviceGaps = [] }
-      // Wechselt die Art einer Einheit im Zeitraum, zählt sie ganz zum Gewerbe (Durchsicht: eine Einheit liegt in genau
-      // einer Gruppe, sonst stimmte die Summe nicht). Der Vermieter erfährt es und entscheidet selbst.
-      const changed = shops.filter((u) => gewerbeDays(u, yFrom, yTo) < rangeOverlapDays(yFrom, yTo, yFrom, yTo))
-      if (forced === null && changed.length > 0) {
-        warn('commercial-share.kind-changed', `„${item.description}“: ${andList(changed.map((u) => u.name))} ${changed.length === 1 ? 'ist' : 'sind'} nicht im ganzen Zeitraum als Gewerbe gewählt, ${changed.length === 1 ? 'zählt' : 'zählen'} beim Vorwegabzug aber für den ganzen Zeitraum zu den Gewerbeeinheiten. Passt das nicht, teilen Sie die Rechnung nach Zeiträumen auf.`, itemSubject(item))
+      if (forced !== null) { targets.length = 0; selfRaw = 0; outsideRaw = 0; roomsOutside.clear(); deviceGaps = []; commercialGroups.length = 0 }
+      // Umbau im Zeitraum: eine Auskunft, wie gerechnet wird (Durchsicht M1); nichts zu beheben.
+      if (forced === null && changing.length > 0) {
+        const one = changing.length === 1
+        warn('commercial-share.kind-changed', `„${item.description}“: ${andList(changing.map((u) => u.name))} ${one ? 'ist' : 'sind'} nur einen Teil des Zeitraums als Gewerbe gewählt. Beim Vorwegabzug ${one ? 'zählt sie' : 'zählen sie'} an den Tagen als Gewerbe zu den Gewerbeeinheiten und an den übrigen Tagen mit dem Schlüssel der Position zu den übrigen Einheiten; ein Mieter trägt vom Vorwegabzug nur, was auf seine Tage als Gewerbe entfällt.`, itemSubject(item))
       }
     } else if (item.key === 'area' || item.key === 'units' || item.key === 'persons') {
       const r = keyRaws(item.key, item.amountCents, b)
@@ -8493,7 +8605,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Verordnung nennt `heating.flat-rate`.
     if (item.key === 'heatingSystem') targets.forEach((x, i) => { if (!booked[i] && statements.has(x.t.id)) selfFlat.set(x.t.id, (selfFlat.get(x.t.id) ?? 0) + x.raw) })
     const tenantLines: Recipient[] = targets.flatMap((x, i) => (booked[i] ? [{ key: String(x.t.id), landlord: false, raw: x.raw - (caretakerCut[i] ?? 0) - (kindCut[i] ?? 0) }] : []))
-    const recipients: Recipient[] = [
+    const plainRecipients: Recipient[] = [
       ...tenantLines,
       ...landlordRecipients(item, {
         selfRaw,
@@ -8511,7 +8623,46 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         bookedRaw: tenantLines.reduce((a, l) => a + l.raw, 0),
       }),
     ]
-    const cents = distributeCents(item.amountCents, recipients)
+    // Vorwegabzug (#1015, Durchsicht S1): jede Gruppe für sich gerundet, Gewerbe auf den Vorwegabzug, die übrigen auf den
+    // Rest; sonst wanderte ein Restcent über die Grenze, und das Gewerbe trüge nicht genau den gedruckten Betrag. Die
+    // Empfänger beider Gruppen werden danach je Mieter und je Grund des Vermieters zusammengezählt.
+    const commercialSplit = (): { recipients: Recipient[], cents: number[] } | null => {
+      if (commercialGroups.length === 0 || forced !== null) return null
+      const lines = tenantLines.map((l) => ({ ...l, raw: 0 }))
+      const lineCents = lines.map(() => 0)
+      const landlord = new Map<string, { raw: number, cents: number }>()
+      for (const g of commercialGroups) {
+        const partRaw = (i: number): number => (targets[i]?.commercial?.parts ?? []).filter((p) => p.side === g.side).reduce((a, p) => a + p.raw, 0)
+        const cutOf = (i: number): number => { const x = targets[i]; return x && x.raw !== 0 ? ((caretakerCut[i] ?? 0) * partRaw(i)) / x.raw : 0 }
+        const own: Recipient[] = targets.flatMap((x, i) => (booked[i] ? [{ key: String(x.t.id), landlord: false, raw: partRaw(i) - cutOf(i) }] : []))
+        const theirs = landlordRecipients({ ...item, amountCents: g.cents }, {
+          selfRaw: g.selfRaw,
+          co2ShareRaw: null,
+          notBooked: [
+            ...targets.flatMap((x, i): { reason: LandlordReason | CostModel, raw: number }[] => booked[i] || partRaw(i) === 0 ? [] : [{ reason: !statements.has(x.t.id) ? 'outsideUnit' : notAgreed.has(x.t.id) ? 'notAgreed' : modelFor(x.t, item), raw: partRaw(i) }]),
+            ...targets.flatMap((_, i) => { const c = booked[i] ? cutOf(i) : 0; return c !== 0 ? [{ reason: 'notAgreed' as const, raw: c }] : [] }),
+          ],
+          outsideRaw: g.outsideRaw,
+          customUnassignedRaw: 0,
+          mainRestRaw: 0,
+          noDevicesRaw: g.noDevicesRaw,
+          bookedRaw: own.reduce((a, l) => a + l.raw, 0),
+        })
+        const c = distributeCents(g.cents, [...own, ...theirs])
+        own.forEach((l, k) => { const line = lines[k]; if (line) line.raw += l.raw; lineCents[k] = (lineCents[k] ?? 0) + (c[k] ?? 0) })
+        theirs.forEach((l, j) => {
+          const e = landlord.get(l.key) ?? { raw: 0, cents: 0 }
+          e.raw += l.raw
+          e.cents += c[own.length + j] ?? 0
+          landlord.set(l.key, e)
+        })
+      }
+      const merged = [...landlord.entries()].map(([key, e]) => ({ key, landlord: true, raw: e.raw }))
+      return { recipients: [...lines, ...merged], cents: [...lineCents, ...[...landlord.values()].map((e) => e.cents)] }
+    }
+    const grouped = commercialSplit()
+    const recipients: Recipient[] = grouped ? grouped.recipients : plainRecipients
+    const cents = grouped ? grouped.cents : distributeCents(item.amountCents, recipients)
     // Die Zeile jedes Ziels; ein nicht zugebuchtes hat keine eigene.
     const lineOf = new Map<number, number>()
     {
@@ -8763,7 +8914,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         c
           ? { label: 'Kosten der Gemeinschaft', value: fmtCents(c.costsCents), term: 'homeownersStatement' }
           : { label: 'Rechnungsbetrag', value: fmtCents(item.amountCents) },
-        ...(cs ? cs.before : []),
+        ...(cs ? [...new Map(cs.parts.flatMap((p) => p.before).map((x) => [x.label, x])).values()] : []),
         { label: 'Umlageschlüssel', value: cs ? cs.keyLabel : keyLabelOf(item), term: 'allocationKey' },
       ]
       if (carry) steps.unshift(carry.step)
@@ -8790,21 +8941,27 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           steps.push({ label: 'Rechnung', value: `${fmtCents(item.amountCents)} × ${fmtPercent((x.raw / item.amountCents) * 100)} % = ${fmtExactEuro(x.raw)}` })
         }
       } else {
-        steps.push({ label: 'Anteil an der Verteilbasis', value: x.basisText, term: 'distributionBasis' })
+        if (!(cs && cs.parts.length > 1)) steps.push({ label: 'Anteil an der Verteilbasis', value: x.basisText, term: 'distributionBasis' })
         // Zimmer einer Wohnung (#573): die wirksame Fläche aus der eingetragenen und der Fläche der Wohnung.
         const roomStep = item.key === 'area' ? roomAreaStep(x.t.unit.id, x.t.unit.areaM2) : null
         if (roomStep) steps.push(roomStep)
         if (x.meterRest) steps.push(...x.meterRest)
         // Der Leerstand steckt in der Verteilbasis (#177); ohne diesen Schritt sähe der Mieter eine
         // Summe der Personentage, die größer ist als die der Bewohner, und niemand erklärte sie.
-        if (cs) {
-          if (cs.vacancy) steps.push(cs.vacancy)
-        } else if (item.key === 'persons' && b.vacancies.length > 0) {
+        if (!cs && item.key === 'persons' && b.vacancies.length > 0) {
           steps.push({ label: 'davon Leerstand', value: vacancyText(b.vacancies), term: 'vacancy' })
         }
-        if (cs && cs.groupCents !== 0) {
-          steps.push({ label: 'Rechnung', value: `${fmtCents(cs.groupCents)} × ${fmtPercent((x.raw / cs.groupCents) * 100)} % = ${fmtExactEuro(x.raw)}` })
-        } else if (!cs && item.amountCents !== 0) {
+        if (cs) {
+          // Vorwegabzug (#1015): je Gruppe Verteilbasis und Rechnung; mit beiden Teilen (Umbau im Zeitraum, Durchsicht M1)
+          // sagt die Beschriftung, welcher Teil gemeint ist.
+          const both = cs.parts.length > 1
+          for (const p of cs.parts) {
+            const of = !both ? '' : p.side === 'commercial' ? ' (Gewerbe)' : ' (übrige Einheiten)'
+            if (both) steps.push({ label: `Anteil an der Verteilbasis${of}`, value: p.basisText, term: 'distributionBasis' })
+            if (p.vacancy) steps.push(p.vacancy)
+            if (p.groupCents !== 0) steps.push({ label: `Rechnung${of}`, value: `${fmtCents(p.groupCents)} × ${fmtPercent((p.raw / p.groupCents) * 100)} % = ${fmtExactEuro(p.raw)}` })
+          }
+        } else if (item.amountCents !== 0) {
           steps.push({ label: 'Rechnung', value: `${fmtCents(item.amountCents)} × ${fmtPercent((x.raw / item.amountCents) * 100)} % = ${fmtExactEuro(x.raw)}` })
         }
       }

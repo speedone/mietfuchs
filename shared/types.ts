@@ -1747,9 +1747,10 @@ export type SettlementRow = {
   // die diese Zeile zusammenfasst (mindestens zwei, in der Reihenfolge von `rows`). `costItemId` ist dann die erste davon.
   combines?: string[]
   // Vorwegabzug für Gewerbe (#1015): `deductedCents` entfiel vorweg auf die Gewerbeeinheiten, der Rest auf die übrigen
-  // Einheiten. `side` sagt, aus welchem Teil diese Zeile ihren Anteil hat. Fehlt ohne Vorwegabzug, also auch in jeder
-  // vorher abgeschlossenen Abrechnung.
-  commercialShare?: { side: 'commercial' | 'rest'; deductedCents: number }
+  // Einheiten. `side` sagt, aus welchem Teil diese Zeile ihren Anteil hat; `both`, wenn die Einheit im Zeitraum Gewerbe und
+  // etwas anderes war und derselbe Mieter blieb (Durchsicht M1). Fehlt ohne Vorwegabzug, also auch in jeder vorher
+  // abgeschlossenen Abrechnung.
+  commercialShare?: { side: 'commercial' | 'rest' | 'both'; deductedCents: number }
 }
 
 // Die Gründe, aus denen ein Teil einer Position beim Vermieter bleibt (#142):

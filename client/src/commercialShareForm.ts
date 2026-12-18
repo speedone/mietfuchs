@@ -84,3 +84,13 @@ export function commercialSharePreview(form: { amount: string } & CommercialShar
   if (Math.abs(deducted) > Math.abs(amountCents) || (share.mode === 'percent' && (share.basisPoints <= 0 || share.basisPoints > BASIS_POINTS_FULL))) return null
   return `${fmtEuro(deducted)} vorweg auf die Gewerbeeinheiten, ${fmtEuro(amountCents - deducted)} verteilt der Schlüssel unter den übrigen Einheiten.`
 }
+
+// Ein fester Betrag ist brutto wie die Rechnung (Durchsicht S3): Zieht man ihn netto ab, trüge das Gewerbe die Steuer
+// darauf nicht, und die übrigen Einheiten zahlten sie mit.
+export const COMMERCIAL_AMOUNT_GROSS_HINT = 'Betrag brutto wie die Rechnung, also einschließlich Umsatzsteuer, wenn die Rechnung sie enthält.'
+
+// Hinweis am Feld des Werts: die Vorschau, sonst der allgemeine Satz; beim festen Betrag dazu der Satz zur Steuer.
+export function commercialValueHint(form: { amount: string } & CommercialShareForm): string {
+  const base = commercialSharePreview(form) ?? COMMERCIAL_SHARE_HINT
+  return form.commercialMode === 'amount' ? `${base} ${COMMERCIAL_AMOUNT_GROSS_HINT}` : base
+}
