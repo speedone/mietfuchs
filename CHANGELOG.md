@@ -6,6 +6,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Anschreiben: Ein Guthaben lässt sich beim Mieter unter „Anschreiben bearbeiten“ gegen offene Grundmiete fälliger
+  Monate aufrechnen, statt es auszuzahlen. Der Brief nennt Monate und Beträge, die älteste zuerst, und den Rest; nie
+  vorgewählt, nie gegen Vorauszahlungen. Mit dem Versanddatum bucht Mietfuchs die Aufrechnung im Mietkonto (Miete des
+  Monats und Erstattung des Guthabens, zusammen 0,00 €), ist ein Monat inzwischen bezahlt, fragt es nach; ohne
+  Versanddatum oder nach dem Wiederöffnen entfallen die Buchungen. Für die Steuer zählt beides im Jahr des Versands.
+  Wählbar erst mit der Bestätigung, dass der Mieter kein Bürgergeld und keine Sozialhilfe für die Unterkunft bezieht
+  ([#1013](https://github.com/speedone/mietfuchs/issues/1013)).
+
 ### Behoben
 
 - Belege bei abweichendem Abrechnungszeitraum: Eine Rechnung ohne Leistungszeitraum wird nach ihrem Rechnungsdatum
@@ -17,17 +27,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   auch wenn sich das Rechnungsdatum danach ändert. Ein Nachtrag zu einem Rumpf, dessen Rechnungsdatum schon im
   folgenden Zeitraum liegt, lässt sich mit der Position im gewählten Zeitraum verknüpfen; dann kommen alle Zeilen des
   Belegs dorthin, die Zeile bleibt gelb; Vorschau und gelbe Zeile nennen diesen Weg, die Vorschau nennt je Position den
-  Zeitraum, und ist er abgeschlossen, sagt sie es für jede Zeile, auch eine neu angelegte. „Von Hand erfassen“ öffnet den Zeitraum, in dem das Rechnungsdatum
-  liegt ([#985](https://github.com/speedone/mietfuchs/issues/985)).
-### Hinzugefügt
-
-- Anschreiben: Ein Guthaben lässt sich beim Mieter unter „Anschreiben bearbeiten“ gegen offene Grundmiete fälliger
-  Monate aufrechnen, statt es auszuzahlen. Der Brief nennt Monate und Beträge, die älteste zuerst, und den Rest; nie
-  vorgewählt, nie gegen Vorauszahlungen. Mit dem Versanddatum bucht Mietfuchs die Aufrechnung im Mietkonto (Miete des
-  Monats und Erstattung des Guthabens, zusammen 0,00 €), ist ein Monat inzwischen bezahlt, fragt es nach; ohne
-  Versanddatum oder nach dem Wiederöffnen entfallen die Buchungen. Für die Steuer zählt beides im Jahr des Versands.
-  Wählbar erst mit der Bestätigung, dass der Mieter kein Bürgergeld und keine Sozialhilfe für die Unterkunft bezieht
-  ([#1013](https://github.com/speedone/mietfuchs/issues/1013)).
+  Zeitraum, und ist er abgeschlossen, sagt sie es für jede Zeile, auch eine neu angelegte. „Von Hand erfassen“
+  öffnet den Zeitraum, in dem das Rechnungsdatum liegt ([#985](https://github.com/speedone/mietfuchs/issues/985)).
 
 ## [0.25.0] – 2026-12-17
 
