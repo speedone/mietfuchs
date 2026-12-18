@@ -252,3 +252,16 @@ test('Entnahme Erhaltungsrücklage: die Frage nach dem Jahr heißt wie im Formul
   const select = screen.getByRole('combobox', { name: 'Jahr, in dem die Gemeinschaft bezahlt hat (Steuer) für „Dachsanierung“ in 2025/2026' }) as HTMLSelectElement
   expect([select.value, select.selectedOptions[0]?.textContent]).toEqual(['2025', '2025'])
 })
+
+// Integrationsdurchsicht zu #982, S1: Eine Kleinreparatur wird ganz verschoben; der Satz des Servers ersetzt den zum
+// Teilen nach Tagen.
+describe('Kleinreparatur im Wechsel (#982)', () => {
+  test('nennt das Verschieben statt des Teilens', () => {
+    render(<MoveList moves={[{ costItemId: 'kr', description: 'Türgriff', amountCents: 6000, note: 'Kleinreparatur: wird nicht nach Tagen geteilt.', parts: [
+      { period: periodKey('2025-05'), label: '2025/2026', amountCents: 6000 },
+    ] }]} />)
+    const text = screen.getByText(/„Türgriff“/).textContent ?? ''
+    expect(text).toMatch(/^„Türgriff“ \(60,00\s€\): Kleinreparatur: wird nicht nach Tagen geteilt\.$/)
+    expect(text).not.toMatch(/aufgeteilt/)
+  })
+})

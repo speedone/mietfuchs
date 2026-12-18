@@ -237,6 +237,12 @@ export function incomeCsv(report: Pick<TaxReport, 'year' | 'income'>): string {
     [textField(t.unitName), textField(t.tenantName), fmtDay(t.start), t.end ? fmtDay(t.end) : '', t.relative ? 'ja' : 'nein', ...add(incomeAmounts(tenancyIncome(t), withVat))].join(';'))
   const rest = unassignedIncome(report)
   if (rest) lines.push(['ohne Mietverhältnis', '', '', '', '', ...add(incomeAmounts(rest, withVat))].join(';'))
+  // #982: Erstattungen der Mieter für Kleinreparaturen, sonstige Einnahmen; nur in der Summe des Jahres.
+  const small = report.income.received?.smallRepairCents ?? 0
+  if (small !== 0) {
+    const zero = { rentCents: 0, inclusiveRentCents: 0, unallocatedCents: 0, allocationsCents: 0, flatRateCents: 0, settlementCents: 0, formerYearsCents: 0, fromPreviousCents: 0, forwardCents: 0 }
+    lines.push(['Erstattungen für Kleinreparaturen', '', '', '', '', ...add(incomeAmounts({ ...zero, totalCents: small, paidInYearCents: small }, withVat))].join(';'))
+  }
   const total = ['Summe', '', '', '', '', ...sums.map((c) => csvField(euro(c)))].join(';')
   return `\uFEFF${[header, ...lines, total].join('\r\n')}\r\n`
 }

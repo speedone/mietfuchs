@@ -104,6 +104,7 @@ import type {
   StoredAssessment,
   UploadKind,
   StockUnit,
+  SmallRepairYearBasis,
 } from '../../../shared/types.ts'
 
 // Die Werte der Aufzählungstypen stehen hier noch einmal, weil `shared/types.ts` bewusst keinen
@@ -169,6 +170,12 @@ export const DEPOSIT_STATUS = exactly<DepositStatus>()(['offen', 'erhalten', 'te
 export const DEPOSIT_ENTRY_KINDS = exactly<DepositEntryKind>()(['received', 'interest', 'applied', 'refunded'] as const)
 export const DEPOSIT_PURPOSES = exactly<DepositPurpose>()(['rent', 'settlement', 'damage', 'other'] as const)
 export const DEPOSIT_FORMS = exactly<DepositForm>()(['account', 'pledged', 'guarantee', 'other'] as const)
+// Kleinreparaturklausel (#982): Bezug des Anteils der Jahresmiete. Die Grenzen der Eingabe stehen in shared/smallRepair.ts
+// (`SMALL_REPAIR_MAX_CENTS`, `SMALL_REPAIR_MAX_PERCENT_TENTHS`); schema.ts nimmt aus shared/ nur Typen, deshalb die Zahlen
+// hier noch einmal (api-kleinreparatur.test.ts hält beide gleich).
+export const SMALL_REPAIR_YEAR_BASES = exactly<SmallRepairYearBasis>()(['cold', 'gross'] as const)
+export const SMALL_REPAIR_MAX_CENTS = 1_000_000
+export const SMALL_REPAIR_MAX_PERCENT_TENTHS = 1000
 export const CARETAKER_TASKS = exactly<CaretakerTask>()(['Gebäudereinigung', 'Straßenreinigung', 'Gartenpflege'] as const)
 const AI_PROVIDERS = exactly<AiProviderKind>()(['ollama', 'openai'] as const)
 const AI_JSON_MODES = exactly<AiJsonMode>()(['auto', 'schema', 'object', 'prompt'] as const)
@@ -1673,6 +1680,58 @@ export const costItemCaretaker = sqliteTable('cost_item_caretaker', {
     .primaryKey()
     .references(() => costItems.id, { onDelete: 'cascade' }),
 })
+
+// Kleinreparaturklausel des Mietverhältnisses (#982, Schritt 0146, Entwurf
+// docs/superpowers/specs/2026-12-18-kleinreparatur-design.md): Grenzen, wie sie im Vertrag stehen. Eine Zeile je
+// Mietverhältnis mit Klausel, ohne Zeile keine. Eine eigene Tabelle statt Spalten an `tenancies`, damit die Bedingungen
+// ohne Neubau von `tenancies` stehen. Die Jahresgrenze darf fehlen (Klausel unwirksam, gespeichert wird sie trotzdem).
+export const tenancySmallRepair = sqliteTable(
+  'tenancy_small_repair',
+  {
+    tenancyId: text('tenancy_id')
+      .primaryKey()
+      .references(() => tenancies.id, { onDelete: 'cascade' }),
+    perRepairCents: integer('per_repair_cents').notNull(),
+    yearCents: integer('year_cents'),
+    // Anteil der Jahresmiete in Zehntelprozent (80 = 8 %).
+    yearPercentTenths: integer('year_percent_tenths'),
+    yearBasis: text('year_basis', { enum: SMALL_REPAIR_YEAR_BASES }),
+  },
+  () => [
+    check('tenancy_small_repair_per_repair_valid', sql.raw(`"per_repair_cents" BETWEEN 1 AND ${SMALL_REPAIR_MAX_CENTS}`)),
+    check('tenancy_small_repair_year_valid', sql.raw(`"year_cents" IS NULL OR "year_cents" BETWEEN 1 AND ${SMALL_REPAIR_MAX_CENTS}`)),
+    check('tenancy_small_repair_percent_valid', sql.raw(`"year_percent_tenths" IS NULL OR "year_percent_tenths" BETWEEN 1 AND ${SMALL_REPAIR_MAX_PERCENT_TENTHS}`)),
+    oneOf('tenancy_small_repair_basis_known', 'year_basis', SMALL_REPAIR_YEAR_BASES),
+    check('tenancy_small_repair_basis_valid', sql.raw('"year_basis" IS NULL OR "year_percent_tenths" IS NOT NULL')),
+  ],
+)
+
+// Eine Reparatur, die dem Mieter im Rahmen seiner Kleinreparaturklausel zugeordnet ist (#982, Schritt 0146): eine Zeile
+// je Position, CASCADE mit Position und Mietverhältnis. Was der Mieter trägt, rechnet shared/smallRepair.ts aus Klausel,
+// Betrag der Position und den übrigen Reparaturen des Jahres. `repaired_on` bestimmt das Jahr der Jahresgrenze,
+// `paid_on` und `paid_cents` sind Tag und Betrag der Zahlung des Mieters (beide leer: offen); die Steuer nimmt den
+// gezahlten Betrag, nicht den gerechneten Anteil (Durchsicht M1).
+export const costItemSmallRepair = sqliteTable(
+  'cost_item_small_repair',
+  {
+    costItemId: text('cost_item_id')
+      .primaryKey()
+      .references(() => costItems.id, { onDelete: 'cascade' }),
+    tenancyId: text('tenancy_id')
+      .notNull()
+      .references(() => tenancies.id, { onDelete: 'cascade' }),
+    repairedOn: text('repaired_on').notNull(),
+    paidOn: text('paid_on'),
+    paidCents: integer('paid_cents'),
+  },
+  (t) => [
+    index('cost_item_small_repair_tenancy_idx').on(t.tenancyId),
+    check('cost_item_small_repair_repaired_on_valid', sql.raw(`"repaired_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`)),
+    isoDate('cost_item_small_repair_paid_on_valid', 'paid_on'),
+    // Tag und Betrag der Zahlung nur zusammen (Durchsicht M1).
+    check('cost_item_small_repair_paid_valid', sql.raw(`("paid_on" IS NULL AND "paid_cents" IS NULL) OR ("paid_on" IS NOT NULL AND "paid_cents" BETWEEN 1 AND ${SMALL_REPAIR_MAX_CENTS})`)),
+  ],
+)
 
 // Schlüssel nach Anzahl der Geräte (#801, Schritt 0121, Entwurf 7): die Art der Geräte, nach der eine Position mit
 // `key = 'devices'` verteilt. Eigene Tabelle statt einer Spalte an `cost_items` wie `cost_item_caretaker` (keine neue Spalte
