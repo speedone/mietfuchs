@@ -79,7 +79,9 @@ Umgesetzt mit Schritt 0145. Die Entscheidungen im Einzelnen, je mit Grund:
    Satz 1 BGB); ohne Bestimmung gälte § 366 Abs. 2 BGB (älteste zuerst). Mietfuchs folgt dieser Regel und nennt die
    Monate mit Betrag im Brief, damit die Bestimmung ausdrücklich ist.
 4. **Fällig am Tag des Briefs** nach der Fälligkeit des Mietverhältnisses (`monthDue`, Feiertage des Objekts); ein
-   noch nicht fälliger Monat ist keine Gegenforderung (§ 387 BGB).
+   noch nicht fälliger Monat ist keine Gegenforderung (§ 387 BGB). „Fällig“ heißt hier: im Rückstand (`arrearsFrom`, der
+   Tag nach dem erwarteten Eingang, sonst die sichere Grenze). Das ist vorsichtiger als § 387 BGB, nach dem schon der
+   Fälligkeitstag genügte: Ein Monat, dessen Zahlung noch unterwegs sein kann, wird nicht aufgerechnet.
 5. **Nicht angeboten bei offenen Vorauszahlungen des Zeitraums** (Teil 1 von #790): Ob ein Guthaben bleibt, entscheidet
    erst die Frage beim Abschluss (gezahlte oder vereinbarte Vorauszahlungen). Ein gespeichertes Häkchen bleibt sichtbar.
 6. **Nur in der Abrechnung des Objekts**, nicht in der getrennten Heizkostenabrechnung (Weg d, 400): Dort wären zwei
@@ -105,7 +107,7 @@ Zwei Durchsichten mit frischem Kontext; die Fachentscheidungen dazu:
 
 12. **Gemessen am Versanddatum** (M1, S3): Was offen ist, rechnet Mietfuchs beim Buchen mit den Zahlungen bis zum
     Versanddatum (diesen Tag eingeschlossen) und ohne die eigenen gebundenen Buchungen der Abrechnung (`stockAsOf`);
-    fällig heißt fällig an diesem Tag. Eine spätere Zahlung ändert nicht, was beim Versand offen war (§ 389 BGB wirkt
+    fällig heißt im Rückstand an diesem Tag (`arrearsFrom`, vorsichtiger als § 387 BGB, siehe Punkt 4). Eine spätere Zahlung ändert nicht, was beim Versand offen war (§ 389 BGB wirkt
     auf den Zugang zurück). Am selben Tag kommt die Buchung der Aufrechnung in der Tilgung nach den Zahlungen des
     Mieters (`offsetLast` in rentAllocation.ts; gefunden von der Invariante mit Startwert 501).
 13. **Nicht im Kontoauszug** (M2): Der Abgleich mit dem Kontoauszug übergeht die gebundenen Buchungen; sie sind kein
@@ -135,6 +137,15 @@ Zwei Durchsichten mit frischem Kontext; die Fachentscheidungen dazu:
     (`Settlement.offsetOpen`); eine gespeicherte Wahl bei einer Nachzahlung sagt es mit einem Satz.
 22. **Rückfrage beim Versanddatum** heißt „Offene Miete hat sich geändert“, ohne Rat zum Wiederöffnen (der Brief ist
     verschickt). Vor dem Speichern zeigt die Vorschau Platzhalter statt leerer Stellen.
+23. **Abschluss mit Versanddatum** (Gegenprüfung N1): Wird beim Abschluss ein Versanddatum mitgegeben, rechnet das
+    Anschreiben die Aufrechnung an diesem Tag (fällig, offen), wie die Buchung; Brief und Buchung stimmen überein. Ohne
+    Versanddatum gilt heute, das spätere Setzen fragt wie bisher. Bleibt ein Unterschied (das Guthaben war am Versanddatum
+    schon zum Teil ausgezahlt; der Brief nennt das Guthaben der Abrechnung), antwortet auch der Abschluss mit der
+    Rückfrage `offsetChanged` und schreibt nichts, mit `confirmOffset` bucht er das Buchbare. Die Rückfrage vergleicht das
+    Guthaben am Versanddatum mit dem Guthaben des Briefs, nicht mit dem aufgerechneten Betrag.
+24. **Rücklastschrift** (Gegenprüfung): Eine Rücklastschrift nimmt die Tilgung einer gebundenen Buchung der Aufrechnung
+    nicht zurück; sie bleibt auf ihrem Monat. Gewöhnliche Zahlungen werden zurückgenommen wie bisher (zuletzt zuerst),
+    auf 3000 Zufallsbeständen gleich wie vorher.
 
 Bewusst offen: **Wer Gläubiger des Guthabens ist**, prüft Mietfuchs nicht. Ist der Anspruch abgetreten oder gepfändet
 oder steht er einem Träger zu, ist die Aufrechnung gegen den Mieter womöglich unwirksam (§§ 392, 406 BGB); die

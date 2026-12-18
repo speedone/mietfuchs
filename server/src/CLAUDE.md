@@ -1403,7 +1403,7 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   (`offsetPaymentRefusal` in repository.ts, sonst 409); das Mietkonto zeigt sie mit `fromOffset` ohne Bearbeiten.
   **Steuer**: Zufluss und Erstattung am Versanddatum (§ 11 EStG, BFH VIII R 79/91); die Miete zählt dann als Miete
   früherer Jahre, wenn der Monat in einem früheren Jahr liegt (calc-steuer-aufrechnung.test.ts, Zeilen aus
-  `offsetBookings`). **Nach der Durchsicht** (Entwurf, Punkte 12 bis 22): Beim Buchen gemessen am Versanddatum
+  `offsetBookings`). **Nach der Durchsicht** (Entwurf, Punkte 12 bis 24): Beim Buchen gemessen am Versanddatum
   (`stockAsOf`: Zahlungen bis zu diesem Tag, ohne die eigenen Buchungen; fällig an diesem Tag), die Gegenbuchung höchstens
   das dann noch offene Guthaben; am selben Tag tilgt die Buchung nach den Zahlungen des Mieters (`offsetLast`), ihr Rest
   nie eine Vorauszahlung (sonst Überzahlung, `RentLedgerRow.offsetMissed`). Der Kontoauszug übergeht gebundene Buchungen.

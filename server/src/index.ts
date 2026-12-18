@@ -3290,7 +3290,7 @@ app.get('/api/settlement-overview', async (req, res) => {
 // nackten Zeitraum und lieferte die Vorgabe statt der Wahl des Mieters (Durchsicht zu #317).
 // `stock`: wer den Bestand schon gelesen hat (die Übersicht über mehrere Objekte, #773), liest Mietverhältnisse, Wohnungen
 // und Positionen nicht je Objekt noch einmal (#651); es sind dieselben Leser wie in `readStock`.
-async function openLetters(db: Executor, s: Parameters<typeof lettersOf>[0], target: { propertyId: string, period: string, plantId?: string }, stock?: Stock, conflicts?: TakenConflict[]): Promise<Record<string, StatementLetter>> {
+async function openLetters(db: Executor, s: Parameters<typeof lettersOf>[0], target: { propertyId: string, period: string, plantId?: string }, stock?: Stock, conflicts?: TakenConflict[], offsetDay?: string): Promise<Record<string, StatementLetter>> {
   const { propertyId } = target
   const doc = target.plantId === undefined ? letterDoc(target.period, { propertyId }) : letterDoc(target.period, { plantId: target.plantId })
   const property = (stock?.properties ?? await listProperties(db)).find((p) => p.id === propertyId) ?? null
@@ -3300,12 +3300,14 @@ async function openLetters(db: Executor, s: Parameters<typeof lettersOf>[0], tar
   // #897: Die Kautionsbuchungen liest jeder Aufruf frisch (sie stehen nicht im Bestand, wie in `upcomingDeadlines`).
   // #1013: Die offene Grundmiete für die Aufrechnung kommt aus dem Mietkonto, nur im Anschreiben des Objekts (nicht in der
   // getrennten Heizkostenabrechnung) und nur für Mieter, die sie gewählt haben; gerechnet ohne die gebundenen Buchungen
-  // einer früheren Aufrechnung dieses Anschreibens.
+  // einer früheren Aufrechnung dieses Anschreibens. Gegenprüfung N1: Schließt der Vermieter mit Versanddatum ab, gilt für
+  // die Aufrechnung dieser Tag (`offsetDay`: fällig, offen), wie für die Buchung; sonst heute.
   const day = today()
+  const offsetAt = offsetDay ?? day
   const openBaseRent = target.plantId !== undefined ? undefined : async (ids: string[]) => {
     const whole = stock ?? await readStock(db)
     const without = new Set(await offsetPaymentsOf(db, doc))
-    return Object.fromEntries(ids.map((id) => [id, openBaseRentOf(whole, propertyId, id, day, without)]))
+    return Object.fromEntries(ids.map((id) => [id, openBaseRentOf(whole, propertyId, id, offsetAt, without)]))
   }
   const open = openBaseRent === undefined ? undefined : await (async () => {
     const own = await readTenancyLetters(db, doc, s.statements.map((st) => st.tenancyId))
@@ -4137,6 +4139,7 @@ app.post('/api/settlement/:period/close', async (req, res) => {
   if (despiteErrors === false) return res.status(400).json({ error: DESPITE_ERRORS_INVALID })
   const prepaymentAnswer = prepaymentAnswerOf(req)
   if (prepaymentAnswer === false) return res.status(400).json({ error: PREPAYMENT_CHOICE_INVALID })
+  const confirmOffset = bodyObject(req).confirmOffset === true
   // Rechnen und Einfrieren im selben Vorgang: Käme dazwischen eine Änderung an einer
   // Kostenposition durch, fröre Mietfuchs einen Stand ein, den es so nie gegeben hat.
   const invoiceRun: { outcome: IssueOutcome | null } = { outcome: null }
@@ -4147,7 +4150,7 @@ app.post('/api/settlement/:period/close', async (req, res) => {
     const property = await propertyOf(db, req)
     const period = await periodOf(db, req, property)
     const label = periodLabel(period)
-    if (await findClosedSettlement(db, property, period.key)) return { schonDa: true, label, question: null }
+    if (await findClosedSettlement(db, property, period.key)) return { schonDa: true, label, question: null, offsetChanged: null }
     checkSentAt(sentAt, null, period.to)
     const question = await closeWithFuel(
       db,
@@ -4168,7 +4171,7 @@ app.post('/api/settlement/:period/close', async (req, res) => {
         const invoiceOutcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: property, period, statements: computed.statements, at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, invoiceCharges })
         invoiceRun.outcome = invoiceOutcome
         const settlement = { ...computed, statements: invoiceOutcome.statements }
-        const frozenStand = stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }) }, APP_VERSION)
+        const frozenStand = stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }, undefined, undefined, sentAt ?? undefined) }, APP_VERSION)
         await closeSettlement(tx, {
           id: closedId, propertyId: property, period: period.key, closedAt, sentAt,
           // Mit Format und Programmversion (#759, frozenStand.ts); `stampFrozen` verlangt die Felder, die spätere Jahre lesen.
@@ -4177,20 +4180,39 @@ app.post('/api/settlement/:period/close', async (req, res) => {
         // Je Mieter ein Eintrag „von Mietfuchs“ (#802, Entwurf 14.2), im selben Vorgang wie der Abschluss. Mit den
         // Mieterzeilen des Stands (Rechnungsnummer, #316).
         await fileGeneratedSettlements(tx, 'Nebenkostenabrechnung', label, `nk=${period.key}`, closedId, closedAt, sentAt, settlement.statements)
-        // #1013: Mit dem Versanddatum entstehen die Buchungen der Aufrechnung; das Anschreiben ist eben aus demselben Stand
-        // gerechnet, eine Rückfrage kann es nicht geben.
-        if (sentAt !== null) await syncLetterOffsets(tx, property, period.key, frozenOffsets(frozenStand), sentAt, true)
+        // #1013: Mit dem Versanddatum entstehen die Buchungen der Aufrechnung. Das Anschreiben ist am Versanddatum gerechnet
+        // (Gegenprüfung N1); bleibt dennoch ein Unterschied (Guthaben an diesem Tag schon kleiner), fragt der Abschluss wie
+        // das spätere Versanddatum und schreibt nichts, nie still.
+        if (sentAt !== null) {
+          const changes = await syncLetterOffsets(tx, property, period.key, frozenOffsets(frozenStand), sentAt, confirmOffset)
+          if (changes) throw new OffsetQuestion(changes)
+        }
       },
       // #790: Wahl A setzt die Jahreskorrektur im selben Vorgang wie der Abschluss; nie eine ohne den anderen.
       { answer: prepaymentAnswer, period: period.key },
-    )
-    return { schonDa: false, label, question }
+    ).catch((e: unknown) => {
+      if (e instanceof OffsetQuestion) return e
+      throw e
+    })
+    if (question instanceof OffsetQuestion) return { schonDa: false, label, question: null, offsetChanged: question.changes }
+    return { schonDa: false, label, question, offsetChanged: null }
   })
   if (ergebnis.schonDa) return res.status(409).json({ error: `Abrechnung ${ergebnis.label} ist bereits abgeschlossen.` })
+  if (ergebnis.offsetChanged) return res.status(409).json({ error: offsetChangedText(ergebnis.offsetChanged), offsetChanged: ergebnis.offsetChanged })
   if (ergebnis.question) return res.status(409).json(closeQuestionBody(ergebnis.question))
   const outcome = invoiceRun.outcome
   res.status(201).json({ ok: true, invoices: { issued: outcome?.issued ?? [], pending: outcome?.pending ?? [] } })
 })
+
+// Gegenprüfung N1: Die Rückfrage zur Aufrechnung beim Abschluss mit Versanddatum; geworfen, damit der ganze Abschluss
+// zurückrollt (Stand, Rechnungen, Einträge).
+class OffsetQuestion extends Error {
+  changes: OffsetChange[]
+  constructor(changes: OffsetChange[]) {
+    super('offsetChanged')
+    this.changes = changes
+  }
+}
 
 // #1013: Die gebundenen Buchungen der Aufrechnung im Anschreiben zum Versanddatum: ohne Datum keine, mit Datum je Mieter
 // neu aus dem eingefrorenen Anschreiben, höchstens was heute noch offen ist. Ist ein Monat inzwischen weniger offen und

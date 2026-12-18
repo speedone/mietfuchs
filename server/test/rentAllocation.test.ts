@@ -429,3 +429,16 @@ test('#1013: am Versanddatum tilgt die Zahlung des Mieters vor der Aufrechnung',
   const together = allocateRentPayments(standard(), [own, offset]).filter((s) => s.paymentId === 'z')
   assert.deepEqual(together, alone)
 })
+
+// #1013, Gegenprüfung (Soll): Eine Rücklastschrift nimmt nur die Tilgung zurück, die nicht aus einer Aufrechnung stammt.
+// Die gebundene Buchung (nur Grundmiete) bleibt auf ihrem Monat; gewöhnliche Zahlungen werden zurückgenommen wie bisher,
+// zuletzt zuerst.
+test('#1013: eine Rücklastschrift nach der Aufrechnung nimmt die Tilgung der Aufrechnung nicht zurück', () => {
+  const own = rentPayment('z', '2025-03-02', 80000)
+  const back = rentPayment('rl', '2025-03-15', -80000)
+  const offset = rentPayment('a', '2025-03-10', 60000, { designatedMonth: '2025-02', designatedComponent: 'baseRent' })
+  const without = allocateRentPayments(standard(), [own, back])
+  const withOffset = allocateRentPayments(standard(), [own, offset, back])
+  assert.deepEqual(withOffset.filter((s) => s.paymentId !== 'a'), without, 'die Rücklastschrift nimmt genau die Tilgung ihrer Zahlung zurück')
+  assert.equal(sumOf(withOffset, 'baseRent', (s) => s.month === '2025-02'), 60000, 'der Februar bleibt durch die Aufrechnung getilgt')
+})

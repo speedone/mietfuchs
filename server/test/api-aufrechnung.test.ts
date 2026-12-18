@@ -326,3 +326,57 @@ test('#1013 G-S6: Stellplatz mit Umsatzsteuer: aufgerechnet wird brutto, Summe 0
   assert.equal(await openRent(s, t.id), openBefore - 11900)
   assert.equal((await claimOf(s, t.id)).openCents, credit + 11900)
 }))
+
+// Gegenprüfung N1: Ein Abschluss mit Versanddatum rechnet die Aufrechnung im Anschreiben am Versanddatum (Fälligkeit,
+// Offenes, Guthaben) wie die Buchung; Brief und Buchung stimmen überein. Heute ist der 20.03., versandt am 10.03.: Der
+// März ist am 10.03. noch nicht im Rückstand, der Brief rechnet ihn also nicht auf, und gebucht wird nichts.
+test('#1013 N1: zurückdatiertes Versanddatum beim Abschluss: der Brief rechnet am Versanddatum, nicht heute', () => withEnv({ NKA_TEST_TODAY: '2026-03-20' }, async (s) => {
+  const { tenancy } = await stock(s)
+  for (const month of ['01', '02']) await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: tenancy.id, date: `2026-${month}-05`, amountCents: 70000, designatedMonth: `2026-${month}` }) })
+  await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: tenancy.id, date: '2026-03-02', amountCents: 15000 }) })
+  assert.equal((await json(s, 'PUT', `/api/settlement/2025/letters/${tenancy.id}`, { texts: {}, offset: true, offsetBenefitsConfirmed: true })).status, 200)
+  // Heute ist der März offen; der offene Brief rechnet gegen ihn auf.
+  assert.deepEqual(letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id).offset?.months, [{ month: '2026-03', cents: 60000 }])
+  assert.equal((await json(s, 'POST', '/api/settlement/2025/close', { sentAt: '2026-03-10' })).status, 201)
+  assert.equal(letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id).offset, undefined, 'am 10.03. war nichts fällig: keine Aufrechnung im Brief')
+  assert.deepEqual(await offsetPayments(s), [])
+  assert.equal((await claimOf(s, tenancy.id)).openCents, -60000, 'das Guthaben ist auszuzahlen, wie der Brief sagt')
+}))
+
+// Versandt am 24.02., abgeschlossen am 10.04.: Der März war am 24.02. nicht fällig und steht nicht im Brief.
+test('#1013 N1: Versanddatum 24.02. beim Abschluss am 10.04.: der Brief nennt nur, was am 24.02. fällig war', () => withEnv({ NKA_TEST_TODAY: '2026-04-10' }, async (s) => {
+  const { tenancy } = await stock(s, 10000)
+  await s.api('/api/payments', { method: 'POST', body: JSON.stringify({ tenancyId: tenancy.id, date: '2026-03-02', amountCents: 15000 }) })
+  assert.equal((await json(s, 'PUT', `/api/settlement/2025/letters/${tenancy.id}`, { texts: {}, offset: true, offsetBenefitsConfirmed: true })).status, 200)
+  assert.ok((letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id).offset?.months ?? []).some((m) => m.month === '2026-03'), 'heute ist der März fällig')
+  assert.equal((await json(s, 'POST', '/api/settlement/2025/close', { sentAt: '2026-02-24' })).status, 201)
+  const offset = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id).offset
+  assert.deepEqual(offset?.months, [{ month: '2026-01', cents: 70000 }, { month: '2026-02', cents: 70000 }])
+  const rent = (await offsetPayments(s)).filter((p) => p.kind === 'rent')
+  assert.deepEqual(rent.map((p) => [p.designatedMonth, p.amountCents]).sort(), [['2026-01', 70000], ['2026-02', 70000]], 'gebucht, was der Brief erklärt')
+}))
+
+// Gegenprüfung N1: Bleibt beim Abschluss mit Versanddatum ein Unterschied zwischen Brief und Buchbarem (hier war ein Teil des
+// Guthabens vor dem Versand schon ausgezahlt), fragt der Abschluss wie das spätere Versanddatum und schreibt nichts.
+test('#1013 N1: Abschluss mit Versanddatum fragt bei einem Unterschied nach, nie still', () => withEnv({ NKA_TEST_TODAY: '2026-03-10' }, async (s) => {
+  const { tenancy, propertyId } = await stock(s)
+  assert.equal((await json(s, 'PUT', `/api/settlement/2025/letters/${tenancy.id}`, { texts: {}, offset: true, offsetBenefitsConfirmed: true })).status, 200)
+  // Abgeschlossen, 200 € ausgezahlt, wieder geöffnet: Die Auszahlung bleibt der Abrechnung zugeordnet.
+  assert.equal((await json(s, 'POST', '/api/settlement/2025/close', {})).status, 201)
+  const payout = await json(s, 'POST', '/api/payments', { tenancyId: tenancy.id, date: '2026-02-10', amountCents: -20000, kind: 'settlement', designatedSettlement: `objekt:${propertyId}|2025-01` })
+  assert.equal(payout.status, 201, await payout.clone().text())
+  assert.equal((await json(s, 'DELETE', '/api/settlement/2025/close')).status, 200)
+  const documentsBefore = (await s.api<unknown[]>('/api/documents')).length
+  const asked = await json(s, 'POST', '/api/settlement/2025/close', { sentAt: '2026-02-24' })
+  assert.equal(asked.status, 409)
+  const body = await asked.json() as { error: string, offsetChanged?: { credit?: { frozenCents: number, openCents: number } }[] }
+  assert.deepEqual(body.offsetChanged?.[0]?.credit, { frozenCents: 60000, openCents: 40000 })
+  assert.match(body.error, /am Versanddatum noch offen 400,00\s€/)
+  // Nichts geschrieben: nicht abgeschlossen, keine Buchung, kein Eintrag „von Mietfuchs“.
+  assert.equal((await s.api<Settlement & { closed?: unknown }>('/api/settlement/2025')).closed ?? null, null)
+  assert.deepEqual(await offsetPayments(s), [])
+  assert.equal((await s.api<unknown[]>('/api/documents')).length, documentsBefore)
+  assert.equal((await json(s, 'POST', '/api/settlement/2025/close', { sentAt: '2026-02-24', confirmOffset: true })).status, 201)
+  assert.deepEqual((await offsetPayments(s)).map((p) => p.amountCents).sort((a, b) => a - b), [-40000, 40000])
+  assert.equal((await claimOf(s, tenancy.id)).openCents, 0)
+}))

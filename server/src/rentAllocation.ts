@@ -377,7 +377,9 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
   const out: AllocationSlice[] = []
   // Der Stapel der Zuordnungen für Rücknahmen (zuletzt zuerst): je Zahlung, Monat und Klasse ein Eintrag mit seinen
   // noch nicht zurückgenommenen Teilen.
-  const stack: { month: number | null, components: RentComponent[], parts: number[], paidOn: string }[] = []
+  // `fixed`: Tilgung einer gebundenen Buchung der Aufrechnung (#1013); eine Rücklastschrift nimmt sie nicht zurück.
+  const stack: { month: number | null, components: RentComponent[], parts: number[], paidOn: string, fixed?: true }[] = []
+  const fixedOf = (p: AllocationPayment): { fixed?: true } => (p.designatedComponent === 'baseRent' ? { fixed: true } : {})
   const emit = (p: AllocationPayment, k: number | null, component: RentComponent, cents: number, reversesPaidOn?: string): void => {
     if (cents === 0) return
     if (k !== null && component !== 'unallocated') allocatedOf(k)[component] += cents
@@ -406,7 +408,7 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     const take = Math.min(rest, open)
     const parts = take === open ? opens : largestRemainder(take, opens.map((o) => (take * o) / open), [...comps])
     for (const [i, c] of comps.entries()) emit(p, k, c, parts[i] ?? 0)
-    stack.push({ month: k, components: [...comps], parts: comps.map((_, i) => parts[i] ?? 0), paidOn: p.date })
+    stack.push({ month: k, components: [...comps], parts: comps.map((_, i) => parts[i] ?? 0), paidOn: p.date, ...fixedOf(p) })
     return rest - take
   }
 
@@ -431,7 +433,7 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
       for (let k = first; k <= dueUntil && rest > 0; k++) rest = payClass(p, k, ['baseRent'], rest)
       if (rest > 0) {
         emit(p, null, 'unallocated', rest)
-        stack.push({ month: null, components: ['unallocated'], parts: [rest], paidOn: p.date })
+        stack.push({ month: null, components: ['unallocated'], parts: [rest], paidOn: p.date, ...fixedOf(p) })
       }
       return
     }
@@ -456,15 +458,17 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     // 4. Ohne Forderung.
     if (rest > 0) {
       emit(p, null, 'unallocated', rest)
-      stack.push({ month: null, components: ['unallocated'], parts: [rest], paidOn: p.date })
+      stack.push({ month: null, components: ['unallocated'], parts: [rest], paidOn: p.date, ...fixedOf(p) })
     }
   }
 
-  // 5. Rücknahme: die zuletzt vorgenommenen Zuordnungen, zuletzt zuerst.
+  // 5. Rücknahme: die zuletzt vorgenommenen Zuordnungen, zuletzt zuerst. #1013 (Gegenprüfung): ohne die Tilgung einer
+  //    Aufrechnung im Anschreiben; sie bleibt auf ihrem Monat, und gewöhnliche Zahlungen werden zurückgenommen wie bisher.
   const reverse = (p: AllocationPayment): void => {
     let rest = -p.amountCents
     while (rest > 0) {
-      const top = stack.at(-1)
+      const at = stack.findLastIndex((e) => e.fixed !== true)
+      const top = at < 0 ? undefined : stack[at]
       if (!top) break
       const held = top.parts.reduce((a, b) => a + b, 0)
       const take = Math.min(rest, held)
@@ -474,7 +478,7 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
         emit(p, top.month, c, -cents, top.paidOn)
         top.parts[i] = (top.parts[i] ?? 0) - cents
       }
-      if (take === held) stack.pop()
+      if (take === held) stack.splice(at, 1)
       rest -= take
     }
     if (rest > 0) emit(p, null, 'unallocated', -rest)

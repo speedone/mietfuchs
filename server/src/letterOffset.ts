@@ -74,7 +74,8 @@ export function planOffsets(letters: Readonly<Record<string, Pick<StatementLette
       if (cents > 0) months.push({ month: m.month, cents })
       if (now < m.cents) changed.push({ month: m.month, frozenCents: m.cents, openCents: now })
     }
-    const credit = creditNow < offset.cents ? { frozenCents: offset.creditCents, openCents: creditNow } : undefined
+    // Gegenprüfung (Kann): verglichen mit dem Guthaben des Briefs; auch ein schon ausgezahlter Rest weicht vom Brief ab.
+    const credit = creditNow < offset.creditCents ? { frozenCents: offset.creditCents, openCents: creditNow } : undefined
     out.push({ tenancyId, tenantName: tenantNames.get(tenancyId) ?? '', months, changed, ...(credit ? { credit } : {}) })
   }
   return out

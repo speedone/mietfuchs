@@ -3,6 +3,7 @@
 import test from 'node:test'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
 import { euro } from '../../shared/costItem.ts'
+import { planOffsets } from '../src/letterOffset.ts'
 import assert from 'node:assert/strict'
 import {
   adjustedCents, adjustmentHint, buildLetter, chooseLetterBlocks, DEFAULT_LETTER_TEXTS, LETTER_BLOCK_IDS, LETTER_FIELDS, mergeLetterTexts, parseLetterAdjustment,
@@ -1311,4 +1312,15 @@ test('#1013: drei Monate stehen als Aufzählung mit „und“ vor dem letzten', 
     openBaseRent: { t1: [{ month: '2025-12', cents: 30000 }, { month: '2026-01', cents: 30000 }, { month: '2026-02', cents: 30000 }] },
   }).t1 ?? assert.fail('kein Anschreiben')
   assert.equal(plain(l.values.Aufrechnung), 'für Dezember 2025 in Höhe von 300,00 €, für Januar 2026 in Höhe von 300,00 € und für Februar 2026 in Höhe von 300,00 €')
+})
+
+// #1013, Gegenprüfung (Kann): Die Rückfrage vergleicht das Guthaben beim Versand mit dem Guthaben des Briefs, nicht mit dem
+// aufgerechneten Betrag; sonst schwiege sie, wenn der Rest, den der Brief zur Auszahlung nennt, schon ausgezahlt ist.
+test('#1013: Rückfrage zum Guthaben vergleicht mit dem Guthaben im Brief', () => {
+  const letters = { t: { offset: { months: [{ month: '2026-01', cents: 30000 }], cents: 30000, creditCents: 60000, openAfterCents: 0 } } }
+  const plans = planOffsets(letters, new Map([['t', 'M']]), () => [{ month: '2026-01', cents: 30000 }], () => 40000)
+  assert.deepEqual(plans[0]?.credit, { frozenCents: 60000, openCents: 40000 })
+  assert.deepEqual(plans[0]?.months, [{ month: '2026-01', cents: 30000 }])
+  const same = planOffsets(letters, new Map([['t', 'M']]), () => [{ month: '2026-01', cents: 30000 }], () => 60000)
+  assert.equal(same[0]?.credit, undefined)
 })

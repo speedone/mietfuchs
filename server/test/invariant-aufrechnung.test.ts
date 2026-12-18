@@ -6,12 +6,14 @@
 // - Die offene Grundmiete sinkt um genau den gebuchten Betrag, je Monat und insgesamt, ebenso der Rückstand der Zeile.
 // - Kein Monat wird doppelt bezahlt: Gebucht wird je Monat höchstens, was offen war, nie unter 0.
 // - Die Gegenbuchung ist höchstens das Guthaben und genau die Summe der Mieten.
+// - Eine spätere Rücklastschrift einer gewöhnlichen Zahlung nimmt nur deren Tilgung zurück, genau wie ohne Aufrechnung;
+//   die Tilgung der Aufrechnung bleibt auf ihrem Monat (Gegenprüfung, Soll-Befund).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { baseRentArrears, rentLedger } from '../src/calc.ts'
 import { snapshotOf, type SnapshotPayment, type SnapshotSource, type SnapshotTenancy } from '../src/snapshot.ts'
 import { offsetBookings, planOffsets } from '../src/letterOffset.ts'
-import { recordingStart } from '../src/rentAllocation.ts'
+import { allocateRentPayments, recordingStart } from '../src/rentAllocation.ts'
 import { makeRng, randomRentStock } from '../testing/rentStock.ts'
 
 const FROM = Number(process.env.INV_FROM ?? 1)
@@ -25,6 +27,7 @@ const sum = (xs: readonly { cents: number }[]): number => xs.reduce((a, x) => a 
 
 test('Zufallsbestände: Aufrechnung ergibt 0, senkt Rückstand und Guthaben um genau den Betrag, nie doppelt', () => {
   let booked = 0
+  let reversed = 0
   for (let seed = FROM; seed <= TO; seed++) {
     const stock = randomRentStock(makeRng(seed))
     const { tenancy } = stock
@@ -82,6 +85,21 @@ test('Zufallsbestände: Aufrechnung ergibt 0, senkt Rückstand und Guthaben um g
     assert.equal(arrearsBefore - arrearsAfter, total, `${at}: Rückstand der Zeile sinkt um genau den Betrag`)
     assert.deepEqual(rowOf(after)?.offsetMissed, rowOf(before)?.offsetMissed, `${at}: keine Aufrechnung geht ins Leere`)
     booked += total > 0 ? 1 : 0
+
+    // Rücklastschrift einer gewöhnlichen Zahlung nach dem Versanddatum, noch im selben Jahr.
+    const ordinary = payments.filter((p) => p.amountCents > 0 && p.designatedComponent === undefined)
+    const returned = ordinary[Math.floor(rnd() * ordinary.length)]
+    if (returned !== undefined && asOf < `${year}-12-31` && total > 0) {
+      const back: SnapshotPayment = { id: 'rl', tenancyId: tenancy.id, date: `${year}-12-31`, amountCents: -returned.amountCents, kind: 'rent' }
+      const without = allocateRentPayments(tenancy, [...payments, back])
+      const withOffset = allocateRentPayments(tenancy, [...payments, ...rows, back])
+      const offsetIds = new Set(rows.map((p) => p.id))
+      const plain = allocateRentPayments(tenancy, [...payments, ...rows])
+      assert.deepEqual(withOffset.filter((x) => offsetIds.has(x.paymentId)), plain.filter((x) => offsetIds.has(x.paymentId)), `${at}: die Aufrechnung bleibt auf ihrem Monat`)
+      assert.deepEqual(withOffset.filter((x) => x.paymentId === 'rl'), without.filter((x) => x.paymentId === 'rl'), `${at}: die Rücklastschrift nimmt zurück wie ohne Aufrechnung`)
+      reversed++
+    }
   }
+  assert.ok(reversed >= 10, `nur ${reversed} Rücklastschriften geprüft`)
   assert.ok(booked >= 20, `nur ${booked} Aufrechnungen gebucht`)
 })
