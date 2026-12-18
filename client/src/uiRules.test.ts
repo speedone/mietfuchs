@@ -1432,9 +1432,13 @@ test('jeder DisclosureButton trägt Knopfklassen', () => {
 
 // Browserprüfung 0.22: „Texte des Schreibens“ stand im Fenster der Mieterhöhung in normalem Gewicht, die Felder daneben
 // fett. Die Überschriften der Gruppen im Fenster tragen deshalb `field-legend` (oder sind nur für Vorleseprogramme).
-test('Legenden im Fenster der Mieterhöhung sind wie Feldbeschriftungen ausgezeichnet', () => {
-  const src = sources['./components/RentIncreaseDrawer.tsx'] ?? ''
-  const bare = [...src.matchAll(/<legend(?![^>]*className="(?:field-legend|sr-only)")[^>]*>/g)].map((m) => m[0])
+// Sichtprüfung vor 0.26.0: ebenso die Kleinreparatur an der Kostenposition und die Karten „Gleiche Raten vorschlagen“ und
+// „Raten“ der Ratenvereinbarung (Legende normal und größer, die Felder darunter fett und kleiner).
+test('Legenden in Mieterhöhung, Kleinreparatur und Ratenvereinbarung sind wie Feldbeschriftungen ausgezeichnet', () => {
+  const bare = ['./components/RentIncreaseDrawer.tsx', './components/SmallRepairField.tsx', './components/InstallmentDrawer.tsx'].flatMap((file) => {
+    const src = sources[file] ?? expect.fail(`${file} fehlt`)
+    return [...src.matchAll(/<legend(?![^>]*className="(?:field-legend|sr-only)")[^>]*>/g)].map((m) => `${file}: ${m[0]}`)
+  })
   expect(bare).toEqual([])
 })
 

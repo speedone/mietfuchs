@@ -432,7 +432,8 @@ async function go(page, view, label) {
 
 // Mit der Tabulatortaste vom Seitenanfang bis in die Leiste des Fadens: Liegt ein fokussiertes Element in `main` ganz
 // unter der Leiste, sähe man den Fokus nicht (WCAG 2.4.11, Durchsicht von #488 PR 2, M1). WebKit erreicht Knöpfe nur mit
-// Alt+Tab. Höchstens 400 Schritte; gemeldet werden bis zu drei Elemente.
+// Alt+Tab und rollt erst beim nächsten Zeichnen zum Fokus; gemessen wird deshalb zwei Bilder nach der Taste. Höchstens
+// 400 Schritte; gemeldet werden bis zu drei Elemente.
 async function coveredByThread(page, engine) {
   await page.evaluate(() => {
     const win = /** @type {any} */ (globalThis)
@@ -443,8 +444,13 @@ async function coveredByThread(page, engine) {
   const out = []
   for (let i = 0; i < 400 && out.length < 3; i++) {
     await page.keyboard.press(engine === 'webkit' ? 'Alt+Tab' : 'Tab')
-    const r = await page.evaluate(() => {
-      const doc = /** @type {any} */ (globalThis).document
+    const r = await page.evaluate(async () => {
+      const win = /** @type {any} */ (globalThis)
+      // WebKit rollt zum Fokus erst mit dem nächsten Zeichnen (nachgemessen vor 0.26.0: unmittelbar nach der Taste
+      // lag der Knopf noch an alter Stelle unter der Leiste, zwei Bilder später über ihr). Gemessen wird deshalb, was
+      // man sieht: nach zwei Bildern.
+      await new Promise((done) => win.requestAnimationFrame(() => win.requestAnimationFrame(done)))
+      const doc = win.document
       const el = doc.activeElement
       const bar = doc.querySelector('.guide-thread-sticky')
       if (!el || !bar) return { done: true }

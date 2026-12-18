@@ -259,7 +259,7 @@ export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
       ) : (
         <>
           <fieldset className="field-group" id={errors.field('subject').id} tabIndex={-1}>
-            <legend>Worüber?</legend>
+            <legend className="field-legend">Worüber?</legend>
             {errors.field('subject').error && <FieldMessage error={errors.field('subject').error ?? ''} />}
             {options.settlements.length > 0 && (
               <label className="checkline">
@@ -289,7 +289,7 @@ export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
           )}
           {form.subject === 'arrears' && (
             <fieldset className="field-group" id={errors.field('months').id} tabIndex={-1}>
-              <legend>Monate mit offener Miete</legend>
+              <legend className="field-legend">Monate mit offener Miete</legend>
               {errors.field('months').error && <FieldMessage error={errors.field('months').error ?? ''} />}
               {options.months.map((m) => (
                 <label key={m.month} className="checkline">
@@ -308,7 +308,7 @@ export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
         <input type="date" value={form.agreedOn} onChange={(e) => setForm({ ...form, agreedOn: e.target.value })} />
       </Field>
       <fieldset className="field-group">
-        <legend>Gleiche Raten vorschlagen</legend>
+        <legend className="field-legend">Gleiche Raten vorschlagen</legend>
         <div className="field-grid">
           <Field label="Anzahl der Raten" width="s" {...errors.field('count')}>
             <input value={form.count} inputMode="numeric" onChange={(e) => setForm({ ...form, count: e.target.value })} />
@@ -321,7 +321,7 @@ export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
         <p className="muted m-0">Der Vorschlag ersetzt die Raten unten; danach lassen sich Tage und Beträge einzeln ändern.</p>
       </fieldset>
       <fieldset className="field-group" id={errors.field('rates').id} tabIndex={-1}>
-        <legend>Raten</legend>
+        <legend className="field-legend">Raten</legend>
         {errors.field('rates').error && <FieldMessage error={errors.field('rates').error ?? ''} />}
         {form.rates.length === 0 && <p className="muted m-0">Noch keine Raten. Legen Sie sie mit „Raten vorschlagen“ an.</p>}
         {form.rates.map((r, k) => (

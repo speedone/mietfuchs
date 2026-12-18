@@ -1675,3 +1675,29 @@ function renderJuly() {
     </PeriodProvider>,
   )
 }
+
+// Sichtprüfung vor 0.26.0: Bei Juli bis Juni hieß die Karte „Mappen packen · 2025“, daneben „Belegabdeckung 2025/2026“
+// und „Belegmappe für Mieter · 2025/2026“. Die Karte nennt den Zeitraum wie ihre Nachbarn; das Kalenderjahr gilt nur dem
+// ZIP für die Steuer (Anlage V) und steht dort ausdrücklich.
+test('Juli bis Juni: „Mappen packen“ nennt den Zeitraum, das ZIP für die Steuer das Kalenderjahr', async () => {
+  const rules = { startMonth: 7, changes: [] }
+  propsOverride = [{ ...PROPS[0], periodRules: rules } as Property, PROPS[1] as Property]
+  render(
+    <PeriodProvider>
+      <PropertyProvider>
+        <UIProvider>
+          <PeriodSelect />
+          <Belege {...BASE} view="ordner" renderThumb={() => Promise.resolve('')} />
+        </UIProvider>
+      </PropertyProvider>
+    </PeriodProvider>,
+  )
+  const select = await screen.findByRole('combobox', { name: 'Abrechnungszeitraum' }) as HTMLSelectElement
+  const key = periodKey(`${YEAR}-07`)
+  await waitFor(() => expect([...select.options].map((o) => o.value)).toContain(key))
+  fireEvent.change(select, { target: { value: key } })
+  const label = periodLabel(periodContaining(rules, `${YEAR}-07-01`))
+  const card = (await screen.findByRole('heading', { name: `Mappen packen · ${label}` })).closest('section') as HTMLElement
+  expect(within(card).getByText(`📎 Belegmappe für Mieter · ${label} (PDF)`)).toBeTruthy()
+  expect(within(card).getByText(new RegExp(`Alle Belege des Kalenderjahres ${YEAR} `))).toBeTruthy()
+})

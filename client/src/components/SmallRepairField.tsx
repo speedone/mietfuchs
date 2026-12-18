@@ -56,7 +56,7 @@ export default function SmallRepairField({ category, value, onChange, units, ten
   const doubleNote = value.paidOn === '' ? null : smallRepairDoubleNote(row, itemId)
   return (
     <fieldset className="field basis-full">
-      <legend>{SMALL_REPAIR_LABEL} (<Term id="smallRepairClause">Kleinreparaturklausel</Term>)</legend>
+      <legend className="field-legend">{SMALL_REPAIR_LABEL} (<Term id="smallRepairClause">Kleinreparaturklausel</Term>)</legend>
       <div className="field-grid">
         <Field label="Mieter" error={error} onFix={onFix}>
           <select value={value.tenancyId} onChange={(e) => onChange({ ...value, tenancyId: options.find((o) => o.value === e.target.value)?.value ?? '' })}>
