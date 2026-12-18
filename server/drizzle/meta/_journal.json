@@ -1016,6 +1016,13 @@
       "when": 1797306305632,
       "tag": "0144_leistungszeitraum_auswertung",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "6",
+      "when": 1797554793596,
+      "tag": "0145_aufrechnung_anschreiben",
+      "breakpoints": true
     }
   ]
 }

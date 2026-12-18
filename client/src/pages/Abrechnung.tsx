@@ -68,7 +68,7 @@ import { closeErrorsQuestion, closeMessage, closeWarnings, creditArrearsQuestion
 import { co2Block } from '../co2View'
 import { categoryLabelOf } from '../../../shared/includesWater.ts'
 import { calendarPeriod } from '../../../shared/period.ts'
-import { BACK_PAYMENT_DEBIT_PAGE_TEXT, CREDIT_MOVED_OUT_PAGE_TEXT } from '../letterForm'
+import { BACK_PAYMENT_DEBIT_PAGE_TEXT, CREDIT_MOVED_OUT_PAGE_TEXT, offsetOffer } from '../letterForm'
 import { adjustFromFor, backPaymentTextUnused, creditTextUnused, debitDateOf, mergeLetterTexts, printsLetter, renderLetterText, invoiceColumns, invoiceFooter, invoiceMark, invoiceNotes, invoiceSummary, INVOICE_COLUMN_LABELS, letterVatFieldsFor } from '../../../shared/letter.ts'
 import Card from '../components/Card'
 import TenantOverviewEntry, { TenantOverviewLauncher } from '../components/TenantOverviewEntry'
@@ -269,7 +269,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     } else {
       await api(withProperty(`${paths.load}/letters/${letterEdit.tenancyId}`, propertyId), {
         method: 'PUT',
-        body: JSON.stringify({ texts: save.texts, ...(save.adjust !== undefined ? { adjustment: save.adjust } : {}) }),
+        body: JSON.stringify({ texts: save.texts, ...(save.adjust !== undefined ? { adjustment: save.adjust } : {}), ...(save.offset !== undefined ? { offset: save.offset } : {}) }),
       })
     }
     // „mitdrucken“ steht am Objekt: Die Objekte der App laden mit, sonst kennte „Objekt bearbeiten“ einen älteren Stand.
@@ -544,7 +544,16 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     const change = sentAtChangeQuestion(data?.closed?.sentAt ?? '', value)
     if (change && !(await confirm({ ...change, defaultChoice: 'cancel' }))) return keepDraft
     if (value && !(await askSentMonth(value, 'Versanddatum speichern'))) return keepDraft
-    await api(withProperty(paths.close, propertyId), { method: 'PUT', body: JSON.stringify({ sentAt: value || null }) })
+    const put = (extra: object) => api(withProperty(paths.close, propertyId), { method: 'PUT', body: JSON.stringify({ sentAt: value || null, ...extra }) })
+    try {
+      await put({})
+    } catch (e) {
+      // #1013: Grundmiete, gegen die das Anschreiben aufrechnet, ist seitdem bezahlt; gebucht wird nur noch das Offene.
+      if (!(e instanceof ApiError && e.status === 409 && Array.isArray(e.data.offsetChanged))) throw e
+      const ok = await confirm({ title: 'Aufrechnung im Anschreiben hat sich geändert', message: e.message, confirmLabel: 'Nur das Offene aufrechnen', defaultChoice: 'cancel' })
+      if (!ok) return keepDraft
+      await put({ confirmOffset: true })
+    }
     setMarkingScope(null)
     await load()
     // Das Datum setzt die Frist (§ 556 Abs. 3 BGB): wie Abschließen und Wieder öffnen mit Rückmeldung (Bedienwege #991)
@@ -1960,6 +1969,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             base={mergeLetterTexts(templates.installation, templates.property)}
             own={own?.texts ?? {}}
             ended={!!letter.ended}
+            offset={offsetOffer({ balanceCents: st.balanceCents, heating: target !== null, closed: !!data.closed, inArrears: (data.prepaymentArrears ?? []).some((a) => a.tenancyId === st.tenancyId), chosen: own?.offset === true, active: !!letter.offset })}
             vatFields={letterVatFieldsFor(tenancies)}
             values={{ ...letter.values, Datum: fmtDate(letterDateOf(data.closed?.sentAt, letter, localToday())), Einzugstag: fmtDate(debitDateOf(letterDateOf(data.closed?.sentAt, letter, localToday()), Number(letter.values.Zahlungsfrist) || null)) }}
             adjust={{ mode: own?.adjustment?.mode ?? letter.adjustment.mode, cents: own?.adjustment?.cents ?? null, suggestedCents: stepped, own: !!own?.adjustment, defaultMode: withheldDefault ? 'none' : templates.adjustDefault, withheld: served ? withheldText(served) : null, from: own?.adjustment?.from ?? null, defaultFrom, currentAt: (month) => currentPrepaymentAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month), beforeAt: (month, target) => prepaymentBeforeAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month, target), end: tenancies.find((t) => t.id === st.tenancyId)?.end ?? null, periodTo: data.period.to, split: { suggestedHeatingCents: st.suggestedHeatingMonthlyCents ?? null, heatingCents: own?.adjustment?.heatingCents ?? null, coversWater: st.secondPrepaymentCoversWater === true, at: (month) => currentSplitAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month) } }}

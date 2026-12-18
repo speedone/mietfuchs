@@ -75,7 +75,9 @@ export type AllocationSlice = {
 // Eingabe: Zahlungen nur dieses Mietverhältnisses; die Art filtert die Funktion selbst (fehlend heißt Miete, wie
 // `isRentPayment` in calc.ts). `designatedMonth` ist die Bestimmung des Mieters (Verwendungszweck); gespeichert
 // wird sie erst mit #281, bis dahin fehlt sie.
-export type AllocationPayment = Pick<Payment, 'id' | 'date' | 'amountCents'> & Partial<Pick<Payment, 'kind'>> & { designatedMonth?: string | null; caretakerOffset?: true }
+// `designatedComponent` (#1013): Die Zahlung tilgt im bestimmten Monat nur diesen Bestandteil (die Aufrechnung im
+// Anschreiben gegen die Grundmiete); ohne die Angabe zuerst die Vorauszahlung, dann die Grundmiete des Monats.
+export type AllocationPayment = Pick<Payment, 'id' | 'date' | 'amountCents'> & Partial<Pick<Payment, 'kind' | 'designatedComponent'>> & { designatedMonth?: string | null; caretakerOffset?: true }
 
 // Was die Tilgung vom Mietverhältnis liest: Zeitraum und Staffeln (SnapshotTenancy erfüllt das).
 export type AllocationTenancy = {
@@ -416,8 +418,11 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     const designated = p.designatedMonth
     if (designated && /^\d{4}-(0[1-9]|1[0-2])$/.test(designated) && monthShare(t, designated).days > 0) {
       const k = monthIndex(designated)
-      rest = payClass(p, k, CLASS_A, rest, true)
-      rest = payClass(p, k, CLASS_B, rest, true)
+      if (p.designatedComponent === 'baseRent') rest = payClass(p, k, ['baseRent'], rest, true)
+      else {
+        rest = payClass(p, k, CLASS_A, rest, true)
+        rest = payClass(p, k, CLASS_B, rest, true)
+      }
     }
     // 2. Fällige Monate: zuerst alle offenen A-Teile, ältester zuerst, dann alle B-Teile (Rn. 57).
     const dueLast = last === null ? paidMonth : Math.min(paidMonth, last)

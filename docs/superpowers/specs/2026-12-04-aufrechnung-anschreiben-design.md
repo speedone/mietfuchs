@@ -57,3 +57,46 @@ Miete ist am Briefdatum noch nicht fällig (§§ 387, 388 BGB; die Erklärung is
   Steuer im Jahr des Versands.
 - Migration: Kette, Altbestand, Backup/Wiederherstellen, frozen-leser.
 - Client: Auswahl im Seitenfenster, Vorschau, Rückfrage beim Versanddatum.
+
+## Umsetzung (#1013, 18.12.2026)
+
+Umgesetzt mit Schritt 0145. Die Entscheidungen im Einzelnen, je mit Grund:
+
+1. **Gewählt beim Mieter, nicht als Text in den Vorlagen.** Die Wahl steht in `tenancy_letter_offsets` (Mietverhältnis
+   und Dokument), nicht als JSON mit Monaten am Anschreiben: Welche Monate offen sind, ändert sich bis zum Brief, die
+   Monate rechnet Mietfuchs deshalb am Tag des Briefs und friert sie mit dem Abschluss ein (`letters[…].offset`). Der
+   Baustein `creditOffset` hat eine Vorgabe und lässt sich wie jeder Baustein auf allen drei Ebenen ändern; er
+   erscheint nur, wenn beim Mieter gewählt **und** Grundmiete offen ist. Nie vorgewählt: Eine Aufrechnung ist eine
+   Willenserklärung des Vermieters (§ 388 BGB), die Mietfuchs nicht für ihn abgibt.
+2. **Nur gegen Grundmiete (Nettokaltmiete)**, nie gegen Vorauszahlungen, Pauschalen oder einen Stellplatz am
+   Mietverhältnis. Vorauszahlungen eines abgerechneten Zeitraums kann der Vermieter nach Abrechnungsreife nicht mehr
+   verlangen (BGH VIII ZR 258/09 Rn. 22); die eines späteren Zeitraums wären aufrechenbar (Rn. 23), würden aber mit der
+   nächsten Abrechnung wieder Gegenstand; Pauschalen und Stellplatz sind andere Bestandteile, die der Brief als
+   „Grundmiete“ falsch benennen würde. Die Zahlungen tragen deshalb `designatedComponent 'baseRent'`, und die Tilgung
+   (rentAllocation.ts) setzt sie zuerst auf die Grundmiete des Monats.
+3. **Älteste Monate zuerst, jeder einzeln genannt.** Der Aufrechnende bestimmt die erlöschende Forderung (§ 396 Abs. 1
+   Satz 1 BGB); ohne Bestimmung gälte § 366 Abs. 2 BGB (älteste zuerst). Mietfuchs folgt dieser Regel und nennt die
+   Monate mit Betrag im Brief, damit die Bestimmung ausdrücklich ist.
+4. **Fällig am Tag des Briefs** nach der Fälligkeit des Mietverhältnisses (`monthDue`, Feiertage des Objekts); ein
+   noch nicht fälliger Monat ist keine Gegenforderung (§ 387 BGB).
+5. **Nicht angeboten bei offenen Vorauszahlungen des Zeitraums** (Teil 1 von #790): Ob ein Guthaben bleibt, entscheidet
+   erst die Frage beim Abschluss (gezahlte oder vereinbarte Vorauszahlungen). Ein gespeichertes Häkchen bleibt sichtbar.
+6. **Nur in der Abrechnung des Objekts**, nicht in der getrennten Heizkostenabrechnung (Weg d, 400): Dort wären zwei
+   Briefe mit zwei Guthaben gegen dieselben Monate möglich.
+7. **Gebucht am Versanddatum** als Näherung für den Zugang (§ 130 Abs. 1 BGB), wie die übrigen Folgen des Versands. Je
+   Monat eine Zahlung Art „Miete“ mit Monat, dazu eine Zahlung Art „Abrechnung“ über −Summe für diesen Zeitraum: Summe
+   0, das Guthaben in den offenen Posten und der Rückstand sinken um genau den Betrag. Die Buchungen hängen in
+   `letter_offset_payments` an Mietverhältnis und Dokument und sind bis auf den Vermerk gesperrt.
+8. **Nur was noch offen ist.** Wurde ein Monat zwischen Abschluss und Versanddatum bezahlt, geht die Aufrechnung insoweit
+   ins Leere; Mietfuchs fragt beim Versanddatum (409 `offsetChanged`) und bucht nach Bestätigung nur den noch offenen
+   Teil. Der Brief bleibt eingefroren; wer ihn ändern will, öffnet wieder.
+9. **Versanddatum entfernen oder Wiederöffnen nimmt beide Buchungen weg**, ein geändertes Versanddatum legt sie neu an.
+10. **Steuer**: Zufluss der Miete und Abfluss des Guthabens im Zeitpunkt der Aufrechnung (§ 11 Abs. 1 EStG; BFH
+    VIII R 79/91, VI B 139/06), also im Jahr des Versanddatums. Die Miete eines Vorjahresmonats zählt als Miete früherer
+    Jahre, die Gegenbuchung als Erstattung aus der Abrechnung im selben Jahr (calc-steuer-aufrechnung.test.ts).
+11. **Grenzen, die nur der Vermieter prüft**: § 394 BGB (unpfändbare Forderung, etwa bei Leistungen des Jobcenters),
+    § 390 BGB (Einrede des Mieters) und die Wirkung auf eine Kündigung wegen Zahlungsverzugs (§ 543 Abs. 2 BGB). Das
+    Fenster nennt sie, Mietfuchs prüft sie nicht.
+
+Offen bleibt, ob das Versanddatum den Zugang genau trifft (ein später Zugang verschiebt die Wirkung um Tage, über den
+Jahreswechsel auch das Steuerjahr); Kommentarliteratur ist weiter nicht eingesehen.

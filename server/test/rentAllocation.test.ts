@@ -397,3 +397,17 @@ test('Tilgung: Vorauszahlungen im Saldo einer Abrechnung tilgt nur eine Zahlung 
   // Ohne Angabe tilgt alles wie bisher.
   assert.deepEqual(allocateRentPayments({ ...standard(), absorbedPrepayments: [] }, [...paid, ...later]).map(short), without.map(short))
 })
+
+// #1013: Die Aufrechnung im Anschreiben tilgt die Grundmiete des genannten Monats, nicht dessen Vorauszahlung (der
+// Aufrechnende bestimmt, § 396 Abs. 1 BGB). Die gebundene Buchung trägt dafür `designatedComponent: 'baseRent'`; ohne die
+// Angabe gilt wie bisher die Bestimmung des Monats (zuerst Vorauszahlung, VIII ZR 84/17 Rn. 56).
+test('#1013: eine Zahlung mit bestimmtem Bestandteil tilgt nur die Grundmiete ihres Monats, ein Rest geht wie sonst', () => {
+  const offset = allocateRentPayments(standard(), [rentPayment('a', '2025-03-10', 70000, { designatedMonth: '2025-02', designatedComponent: 'baseRent' })])
+  assert.equal(sumOf(offset, 'baseRent', (s) => s.month === '2025-02'), 60000)
+  assert.equal(sumOf(offset, 'prepayment', (s) => s.month === '2025-02'), 0)
+  // Der Rest von 100 € geht nach § 366 Abs. 2 BGB: zuerst die älteste offene Vorauszahlung (Januar)
+  assert.equal(sumOf(offset, 'prepayment', (s) => s.month === '2025-01'), 10000)
+  const plain = allocateRentPayments(standard(), [rentPayment('a', '2025-03-10', 70000, { designatedMonth: '2025-02' })])
+  assert.equal(sumOf(plain, 'prepayment', (s) => s.month === '2025-02'), 20000)
+  assert.equal(sumOf(plain, 'baseRent', (s) => s.month === '2025-02'), 50000)
+})

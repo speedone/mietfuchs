@@ -1972,6 +1972,29 @@ export function rentStatement(snapshot: Snapshot, tenancyId: string, options: Le
   }
 }
 
+// #1013: Die offene Grundmiete (Kaltmiete) fälliger Monate eines Mietverhältnisses zum Stand von `options.asOf`, älteste
+// zuerst: die Forderung, gegen die das Anschreiben ein Guthaben aufrechnen kann. Dieselbe Tilgung und Fälligkeit wie der
+// Rückstand im Mietkonto (`tenancyAccount`, `monthIsArrears`), nur der Bestandteil `baseRent`: Pauschale und Stellplatz
+// rechnet das Anschreiben nicht auf (es nennt die Grundmiete), Vorauszahlungen nie (nach Abrechnungsreife nicht mehr einzeln
+// zu verlangen, BGH VIII ZR 258/09). Leer, wenn es das Mietverhältnis im Schnappschuss nicht gibt.
+export function baseRentArrears(snapshot: Snapshot, tenancyId: string, options: LedgerOptions = {}): { month: string; cents: number }[] {
+  const whole = snapshot
+  snapshot = asOfSource(snapshot, options.asOf)
+  const t = snapshot.tenancies.find((x) => x.id === tenancyId)
+  if (!t) return []
+  const span = calendarYearPeriod(snapshot.year)
+  const due = dueContextOf(snapshot, options)
+  const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year, snapshot.tenancies)
+  if (t.end !== null && compareText(tracked.start, t.end) > 0) return []
+  const account = tenancyAccount(tracked, t, snapshot.payments.filter((p) => p.tenancyId === t.id), span, options, due, whole.payments.filter((p) => p.tenancyId === t.id))
+  const spanLast = periodMonths(span).at(-1) ?? span.to.slice(0, 7)
+  return [...account.coverage.values()]
+    .filter((c) => compareText(c.month, spanLast) <= 0 && monthIsArrears(t, c.month, due))
+    .map((c) => ({ month: c.month, cents: c.soll.baseRent - c.paid.baseRent }))
+    .filter((o) => o.cents > 0)
+    .sort((a, b) => compareText(a.month, b.month))
+}
+
 // ---------- §35a-Lohnanteil ----------
 
 // Gilt der §35a-Lohnanteil einer Position (#148)? Er muss zwischen 0 und dem Rechnungsbetrag

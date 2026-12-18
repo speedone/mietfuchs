@@ -149,7 +149,7 @@ test('S2: Absender, Rücksendeangabe und Anschrift stehen im Anschreiben und fri
 
 // Einander ausschließende Bausteine (#691 Guthaben laufend und nach dem Auszug, #945 Nachzahlung per Überweisung und per
 // Lastschrift): Nie stehen zwei aus einer Gruppe im Brief; gezählt wird je Gruppe der längere.
-const EXCLUSIVE: readonly (readonly LetterBlock[])[] = [['credit', 'creditMovedOut'], ['backPayment', 'backPaymentDebit']]
+const EXCLUSIVE: readonly (readonly LetterBlock[])[] = [['credit', 'creditMovedOut', 'creditOffset'], ['backPayment', 'backPaymentDebit']]
 function allDefaultsExceed(texts: Record<LetterBlock, string>): boolean {
   const grouped = EXCLUSIVE.flat()
   const rest = LETTER_BLOCK_IDS.filter((b) => !grouped.includes(b)).map((b) => texts[b])
@@ -1209,4 +1209,83 @@ test('#945: eigener Text zur Nachzahlung gilt bei Lastschrift nicht (backPayment
     installation: { backPayment: 'Bitte zahlen Sie {Betrag} bar.' }, propertyTexts: {}, own: { t1: { texts: { backPayment: 'Mieter zahlt bar.' }, adjustment: null } }, asOf: '2026-03-15',
   }).t1 ?? assert.fail('kein Anschreiben')
   assert.match(plain(letter.texts.backPaymentDebit), /per Lastschrift/)
+})
+
+// #1013: Aufrechnung eines Guthabens gegen offene Grundmiete im Anschreiben. Der Baustein `creditOffset` ist nie
+// vorgewählt: Er erscheint nur, wenn am Mieter die Aufrechnung gewählt ist (`TenancyLetter.offset`), die Abrechnung ein
+// Guthaben ergibt und am Tag des Briefs Grundmiete eines fälligen Monats offen ist (`LetterSource.openBaseRent`). Die
+// Monate stehen einzeln da, älteste zuerst, bis das Guthaben aufgebraucht ist (§ 396 Abs. 1 BGB: Der Aufrechnende bestimmt).
+test('#1013: Aufrechnung nur bei Wahl, Guthaben und offener Grundmiete; Monate einzeln, älteste zuerst', () => {
+  const [st] = oneStatement.statements
+  if (!st) return assert.fail('kein Mieter')
+  type Open = readonly { month: string; cents: number }[]
+  const of = (balanceCents: number, open: Open | undefined, chosen: boolean, over: { end?: string | null; prepaymentArrears?: boolean; installation?: Record<string, string> } = {}) =>
+    lettersOf({ ...oneStatement, statements: [{ ...st, balanceCents }], ...(over.prepaymentArrears ? { prepaymentArrears: [{ tenancyId: 't1', tenantName: 'Erika', unitName: 'EG', agreedCents: 1200, paidCents: 0, openCents: 1200 }] } : {}) }, {
+      settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 },
+      property: house,
+      tenancies: [{ id: 't1', end: over.end ?? null, prepayments: [], correspondenceAddress: '' }],
+      installation: over.installation ?? {}, propertyTexts: {}, own: chosen ? { t1: { texts: {}, adjustment: null, offset: true } } : {}, asOf: '2026-03-15',
+      ...(open === undefined ? {} : { openBaseRent: { t1: open } }),
+    }).t1 ?? assert.fail('kein Anschreiben')
+  const twoMonths: Open = [{ month: '2026-01', cents: 50000 }, { month: '2026-02', cents: 50000 }]
+  const blockOf = (l: ReturnType<typeof of>, balance: number) => chooseLetterBlocks(l, balance, 0).filter((b) => b.startsWith('credit'))
+
+  // Guthaben größer als die offene Grundmiete: beide Monate, der Rest wird erstattet
+  const more = of(120000, twoMonths, true)
+  assert.deepEqual(more.offset, { months: twoMonths, cents: 100000, creditCents: 120000, openAfterCents: 0 })
+  assert.deepEqual(blockOf(more, 120000), ['creditOffset'])
+  assert.deepEqual(statementBlocks(more, 120000, 0).filter((b) => b.startsWith('credit')), ['creditOffset'])
+  assert.equal(plain(more.texts.creditOffset),
+    'Es ergibt sich ein Guthaben von 1.200,00 €. Gegen Ihren Anspruch darauf rechne ich hiermit mit der offenen Grundmiete (Nettokaltmiete) für Januar 2026 in Höhe von 500,00 € und für Februar 2026 in Höhe von 500,00 € auf. Den verbleibenden Betrag von 200,00 € erstatte ich Ihnen.')
+  // Guthaben kleiner: der älteste Monat ganz, der nächste zum Teil, danach bleibt Grundmiete offen
+  const less = of(70000, twoMonths, true)
+  assert.deepEqual(less.offset, { months: [{ month: '2026-01', cents: 50000 }, { month: '2026-02', cents: 20000 }], cents: 70000, creditCents: 70000, openAfterCents: 30000 })
+  assert.match(plain(less.texts.creditOffset), /für Januar 2026 in Höhe von 500,00 € und für Februar 2026 in Höhe von 200,00 € auf\./)
+  assert.match(plain(less.texts.creditOffset), /Von der offenen Grundmiete bleiben danach 300,00 € offen\. Bitte überweisen Sie diesen Betrag\.$/)
+  // Genau gleich: ausgeglichen
+  const same = of(50000, [{ month: '2026-01', cents: 50000 }], true)
+  assert.match(plain(same.texts.creditOffset), /für Januar 2026 in Höhe von 500,00 € auf\. Damit sind Ihr Guthaben und die genannte Miete ausgeglichen\.$/)
+  // Auch nach dem Auszug: Die Aufrechnung ersetzt dann „Guthaben nach dem Auszug“
+  const moved = of(120000, twoMonths, true, { end: '2025-12-31' })
+  assert.equal(moved.ended, true)
+  assert.deepEqual(blockOf(moved, 120000), ['creditOffset'])
+
+  // Nie vorgewählt: ohne Wahl wie bisher, Werte und Texte ohne die neuen Platzhalter
+  const unchosen = of(120000, twoMonths, false)
+  assert.equal(unchosen.offset, undefined)
+  assert.deepEqual(blockOf(unchosen, 120000), ['credit'])
+  assert.equal(Object.hasOwn(unchosen.values, 'Aufrechnung'), false)
+  assert.equal(Object.hasOwn(unchosen.values, 'AufrechnungRest'), false)
+  // Gewählt, aber nicht möglich: Nachzahlung, ausgeglichen, keine offene Grundmiete, keine Angabe
+  for (const [balance, open] of [[-4000, twoMonths], [0, twoMonths], [120000, []], [120000, undefined]] as const) {
+    const l = of(balance, open, true)
+    assert.equal(l.offset, undefined, `${balance} ${JSON.stringify(open)}`)
+    assert.equal(chooseLetterBlocks(l, balance, 0).includes('creditOffset'), false)
+  }
+  // Gegenprüfung 2: Rechnet die Abrechnung offene Vorauszahlungen als gezahlt an („vereinbarte ansetzen“), steckt ein Teil des
+  // Guthabens in Geld, das der Mieter nie gezahlt hat; dann keine Aufrechnung.
+  assert.equal(of(120000, twoMonths, true, { prepaymentArrears: true }).offset, undefined)
+  // Ein vorher eingefrorenes Anschreiben kennt den Baustein nicht
+  const { offset: _o, ...frozen } = more
+  assert.deepEqual(blockOf(frozen, 120000), ['credit'])
+
+  // Platzhalter nur in diesem Baustein; ein eigener Text gilt
+  assert.deepEqual(templateProblems('creditOffset', '{Betrag} {Aufrechnung} {AufrechnungRest}'), [])
+  assert.equal(templateProblems('credit', '{Aufrechnung}').length, 1)
+  assert.equal(templateProblems('creditMovedOut', '{AufrechnungRest}').length, 1)
+  assert.equal(plain(of(120000, twoMonths, true, { installation: { creditOffset: 'Aufgerechnet {Aufrechnung}.' } }).texts.creditOffset), 'Aufgerechnet für Januar 2026 in Höhe von 500,00 € und für Februar 2026 in Höhe von 500,00 €.')
+  assert.equal(plain(resolveTemplate(DEFAULT_LETTER_TEXTS.creditOffset, SAMPLE_LETTER_VALUES)).includes('{'), false)
+  assert.equal(LETTER_BLOCK_IDS.includes('creditOffset'), true)
+})
+
+test('#1013: drei Monate stehen als Aufzählung mit „und“ vor dem letzten', () => {
+  const [st] = oneStatement.statements
+  if (!st) return assert.fail('kein Mieter')
+  const l = lettersOf({ ...oneStatement, statements: [{ ...st, balanceCents: 90000 }] }, {
+    settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 }, property: house,
+    tenancies: [{ id: 't1', end: null, prepayments: [], correspondenceAddress: '' }],
+    installation: {}, propertyTexts: {}, own: { t1: { texts: {}, adjustment: null, offset: true } }, asOf: '2026-03-15',
+    openBaseRent: { t1: [{ month: '2025-12', cents: 30000 }, { month: '2026-01', cents: 30000 }, { month: '2026-02', cents: 30000 }] },
+  }).t1 ?? assert.fail('kein Anschreiben')
+  assert.equal(plain(l.values.Aufrechnung), 'für Dezember 2025 in Höhe von 300,00 €, für Januar 2026 in Höhe von 300,00 € und für Februar 2026 in Höhe von 300,00 €')
 })

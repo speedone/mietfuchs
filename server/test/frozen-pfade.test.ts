@@ -114,6 +114,19 @@ test('Jeder Pfad des Speicherformats kommt in einem frisch abgeschlossenen Stand
         : res
       assert.equal(again.status, 201, `Übersichtshaus 2025: HTTP ${again.status} ${JSON.stringify(body).slice(0, 300)}`)
     }
+    // Ein eigenes Haus mit einem Mieter mit Guthaben und offener Grundmiete 2026, der die Aufrechnung im Anschreiben
+    // gewählt hat (#1013, `letters.*.offset`). Eigenes Haus, weil Mietzahlungen das Mietkonto des Objekts einschalten.
+    {
+      const house: { id: string } = await api.post('/api/properties', { name: 'Aufrechnungshaus 1', kind: 'mfh', address: '' })
+      const hq = `?property=${house.id}`
+      const unit: { id: string } = await api.post(`/api/units${hq}`, { name: 'EG', areaM2: 60, participates: true })
+      const t: { id: string } = await api.post(`/api/tenancies${hq}`, { unitId: unit.id, tenantName: 'Aufrechnung Arne', persons: 1, start: '2024-01-01', end: null,
+        prepayments: [{ from: '2024-01', monthlyCents: 30000 }], baseRents: [{ from: '2024-01', monthlyCents: 50000 }] })
+      for (let m = 1; m <= 12; m++) await api.post(`/api/payments${hq}`, { tenancyId: t.id, date: `2025-${String(m).padStart(2, '0')}-02`, amountCents: 80000 })
+      await api.post(`/api/costItems${hq}`, { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 120000, key: 'area' })
+      await api.put(`/api/settlement/2025/letters/${t.id}${hq}`, { texts: {}, offset: true })
+      await api.post(`/api/settlement/2025/close${hq}`, { sentAt: '2026-03-20' })
+    }
     for (const name of ['Ulmenhof 7', 'Birkenweg 3']) {
       const res = await fetch(`${s.base}/api/settlement/2025/close?property=${id(name)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sentAt: '2026-03-20' }) })
       const body: any = await res.json().catch(() => ({}))

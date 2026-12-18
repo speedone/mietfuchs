@@ -2140,6 +2140,27 @@ export const GLOSSARY = {
     ],
     needed: 'Mietfuchs wählt ihn von selbst, wenn das Mietverhältnis im abgerechneten Zeitraum oder vor dem Tag des Briefs endet. Zieht der Mieter nur innerhalb desselben Objekts in eine andere Wohnung um (ein neues Mietverhältnis mit demselben Namen, das am Tag des Briefs läuft), gilt er als nicht ausgezogen. Den Text ändern Sie in der Vorlage des Anschreibens, für alle Objekte, ein Objekt oder einen Mieter; die Platzhalter {BankverbindungMieter} und {Kaution} setzen die beiden Sätze ein. Haben Sie beim Mieter selbst einen eigenen Text zum Guthaben geschrieben, gilt dieser auch nach dem Auszug, solange es für ihn keinen eigenen zum Guthaben nach dem Auszug gibt. Ein eigener Text zum Guthaben in der Vorlage oder am Objekt gilt dagegen nicht für Ausgezogene; das Fenster „Anschreiben bearbeiten“ und die Hinweise der Seite Abrechnung sagen es. Abrechnungen, die vorher abgeschlossen wurden, behalten ihren Satz.',
   },
+  // #1013: der Baustein des Anschreibens, der ein Guthaben gegen offene Grundmiete aufrechnet
+  creditOffset: {
+    topic: 'tenants',
+    title: 'Guthaben mit Aufrechnung',
+    short: 'Statt ein Guthaben auszuzahlen, rechnen Sie es im Anschreiben gegen offene Grundmiete fälliger Monate auf. Gewählt wird das beim Mieter unter „Anschreiben bearbeiten“, nie von selbst; der Brief nennt Monate und Beträge, die älteste zuerst. Mit dem Versanddatum bucht Mietfuchs beides im Mietkonto.',
+    points: [
+      'Nur gegen Grundmiete, nie gegen Vorauszahlungen auf Nebenkosten.',
+      'Nicht gegen eine unpfändbare Forderung (§ 394 BGB).',
+    ],
+    example: 'Guthaben 700,00 €, offen ist die Grundmiete Februar 2026 mit 500,00 €. Im Brief steht: „… rechne ich hiermit mit der offenen Grundmiete (Nettokaltmiete) für Februar 2026 in Höhe von 500,00 € auf. Den verbleibenden Betrag von 200,00 € erstatte ich Ihnen.“',
+    exampleMore: [
+      'Im Mietkonto stehen danach am Versanddatum zwei Buchungen: 500,00 € Miete für Februar 2026 und −500,00 € aus der Abrechnung. Zusammen ergeben sie 0,00 €; der Rückstand sinkt um 500,00 €, das offene Guthaben ebenso.',
+    ],
+    more: [
+      { heading: 'Wann sie wirkt', text: 'Die Aufrechnung ist eine Erklärung im Brief (§ 388 BGB) und wirkt mit seinem Zugang beim Mieter (§ 130 BGB). Mietfuchs nimmt dafür das Versanddatum. Ist ein Monat bis dahin bezahlt worden, geht die Aufrechnung insoweit ins Leere; beim Speichern des Versanddatums fragt Mietfuchs dann nach und bucht nur, was noch offen ist. Entfernen Sie das Versanddatum oder öffnen Sie die Abrechnung wieder, entfallen beide Buchungen.' },
+      { heading: 'Was nicht geht', text: 'Vorauszahlungen eines abgerechneten Zeitraums kann der Vermieter nach Eintritt der Abrechnungsreife nicht mehr verlangen (BGH, VIII ZR 258/09, Rn. 22); Mietfuchs rechnet deshalb nur gegen Grundmiete auf. Hat der Mieter offene Vorauszahlungen dieses Zeitraums, bietet das Fenster die Aufrechnung nicht an, denn erst die Frage beim Abschluss entscheidet, ob ein Guthaben bleibt. In der getrennten Heizkostenabrechnung gibt es sie nicht.' },
+      { heading: 'Steuer', text: 'Für die Steuer fließt die aufgerechnete Miete mit der Aufrechnung zu, nicht im Monat, für den sie geschuldet war; das Guthaben gilt im selben Zeitpunkt als erstattet (§ 11 EStG). Geht der Brief im Januar hinaus und rechnet er gegen Dezember auf, zählt beides im neuen Jahr.' },
+    ],
+    norm: '§§ 387 bis 389, 394, 396 Abs. 1 BGB; § 130 Abs. 1 BGB; BGH, VIII ZR 258/09',
+    needed: 'Nur wenn ein Mieter mit Guthaben zugleich Grundmiete schuldet und Sie das verrechnen wollen, statt auszuzahlen und die Miete anzumahnen. Kommt die Miete vom Jobcenter oder Sozialamt, prüfen Sie vorher, ob Sie aufrechnen dürfen. Die Aufrechnung mindert den Rückstand; bedenken Sie das vor einer Kündigung wegen Zahlungsverzugs. Den Text ändern Sie in der Vorlage des Anschreibens; die Platzhalter {Aufrechnung} und {AufrechnungRest} setzen Monate, Beträge und den Satz zum Rest ein.',
+  },
   // #945: Zahlungsweg Lastschrift und der Baustein des Anschreibens für eine Nachzahlung, die eingezogen wird
   directDebit: {
     topic: 'tenants',

@@ -152,6 +152,8 @@ const TABLE_LABELS: Record<string, string> = {
   documents: 'Dokument',
   document_folders: 'Ordner der Unterlagen',
   tenancy_letter_taken_steps: 'In die Staffel übernommen',
+  tenancy_letter_offsets: 'Aufrechnung im Anschreiben gewählt',
+  letter_offset_payments: 'Buchung aus der Aufrechnung',
   letter_design: 'Briefpapier',
   property_letter_designs: 'Briefpapier (Objekt)',
   work_cost_items: 'Kostenposition einer Arbeit',
@@ -337,6 +339,7 @@ const FIELD_LABELS: Record<string, string> = {
   designated_month: 'Für Monat (laut Verwendungszweck)',
   // #763: die bestimmte Abrechnung einer Zahlung, wie das Feld im Mietkonto; die Antwort beim Einlesen eines Kontoauszugs
   designated_settlement: 'Für Abrechnung',
+  designated_component: 'Getilgt wird',
   answer_tenancy_id: 'Beim Einlesen beantwortet: Mietverhältnis',
   answer_as: 'Beim Einlesen beantwortet: Art',
   // #96 PR 2: Kopf der Anlage V am Objekt und am Mietverhältnis, wie im Formular
@@ -486,7 +489,7 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   works: { kind: asLabels(WORK_KIND_LABELS), duty_key: Object.fromEntries(Object.entries(DUTY_SPECS).map(([k, v]) => [k, v.title])) },
   // #801, PR 7: wie im Fenster „Schaden“.
   damages: { cause: asLabels(DAMAGE_CAUSE_LABELS), insurance: asLabels(DAMAGE_INSURANCE_LABELS), status: asLabels(DAMAGE_STATUS_LABELS) },
-  payments: { kind: asLabels(PAYMENT_KIND_LABELS) },
+  payments: { kind: asLabels(PAYMENT_KIND_LABELS), designated_component: { baseRent: 'Grundmiete' } },
   deposit_entries: { kind: asLabels(DEPOSIT_KIND_LABELS) },
   base_rents: { reason: asLabels(RENT_REASON_LABELS) },
   rent_increases: {

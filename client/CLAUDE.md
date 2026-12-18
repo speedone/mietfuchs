@@ -949,6 +949,14 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   (`currentPrepaymentAt`), sagt das Fenster, dass der Brief nichts ankündigt (`sameAmountHint`, `adjust.currentAt`). Die Vorschau setzt den neuen Betrag aus dem Entwurf ein (`draftNewCents`); „Anpassung auf
   Vorgabe zurücksetzen“ nimmt die eigene Wahl des Mieters weg (`adjustment: null`). Ein gesperrter Knopf nennt den
   Grund daneben.
+- **Aufrechnung im Anschreiben** (#1013, Regeln in server/src/CLAUDE.md, „Guthaben mit Aufrechnung“): Im Fenster des
+  Mieters das Häkchen „Guthaben mit offener Grundmiete aufrechnen“, nie vorgewählt; angeboten nur bei einem Guthaben, in
+  der Abrechnung des Objekts, offen und ohne offene Vorauszahlungen des Zeitraums (`offsetOffer` in letterForm.ts; ein
+  gespeichertes bleibt sichtbar). `OFFSET_HINT` nennt § 394 BGB und die Kündigung, ohne offene Grundmiete sagt
+  `OFFSET_NOTHING_OPEN`, dass der Brief beim Guthaben bleibt; die Vorschau zeigt den Baustein `creditOffset` nach dem
+  Entwurf (`offsetShown`). Geschickt wird `offset` nur bei Änderung. Beim Versanddatum fragt die Seite bei einer 409 mit
+  `offsetChanged` („Nur das Offene aufrechnen“, dann `confirmOffset: true`). Das Mietkonto zeigt die gebundenen Buchungen
+  (`fromOffset`) mit Art und Monat als Text, ohne Bearbeiten und Löschen, mit `OFFSET_PAYMENT_NOTE`.
 - **Anpassung je Teil** (#704, Regeln in docs/heizung.md): Führt das Mietverhältnis zwei Staffeln (Heizung und übrige
   Nebenkosten) und gilt der neue Betrag beiden, bekommt das Seitenfenster des Mieters `adjust.split` (`SplitInfo`: Teil des
   Vorschlags, gespeicherter eigener Teil, `at(month)` aus `currentSplitAt`). Beim Vorschlag nennt es beide Teile als Satz,

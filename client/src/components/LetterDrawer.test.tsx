@@ -316,3 +316,68 @@ test('#947, K6: Hinweis zur Rundung nennt, was für die Schwelle maßgeblich ist
   showRules('installation', {}, () => {})
   expect(screen.getByText(/Maßgeblich für die Schwelle ist der gerundete Vorschlag\./)).toBeTruthy()
 })
+
+// #1013: Die Aufrechnung des Guthabens gegen offene Grundmiete ist nie vorgewählt. Beim Mieter mit Guthaben steht ein
+// Kästchen; gewählt erscheint der Baustein „Guthaben mit Aufrechnung“ statt „Guthaben“, und gespeichert wird `offset`.
+function showOffset(offset: { chosen: boolean, active: boolean } | undefined, onSave: (s: unknown) => void, values = SAMPLE_LETTER_VALUES) {
+  render(
+    <UIProvider>
+      <LetterDrawer
+        open
+        level="tenancy"
+        title="Anschreiben"
+        intro=""
+        base={DEFAULT_LETTER_TEXTS}
+        own={{}}
+        values={values}
+        shown={TENANCY_SHOWN.map((b) => (b === 'backPayment' ? (offset?.active ? 'creditOffset' : 'credit') : b))}
+        {...(offset ? { offset } : {})}
+        onClose={() => {}}
+        onSave={async (s) => { onSave(s) }}
+      />
+    </UIProvider>,
+  )
+}
+const offsetBox = (): HTMLInputElement => screen.getByRole<HTMLInputElement>('checkbox', { name: /Guthaben mit offener Grundmiete aufrechnen/ })
+const blockHint = (label: string) => screen.getByLabelText(label).closest('.letter-edit')?.textContent ?? ''
+
+test('#1013: ohne Angabe kein Kästchen zur Aufrechnung', () => {
+  showOffset(undefined, () => {})
+  expect(screen.queryByRole('checkbox', { name: /aufrechnen/ })).toBeNull()
+})
+
+test('#1013: nicht vorgewählt; gewählt erscheint der Baustein der Aufrechnung und `offset: true` wird gespeichert', async () => {
+  const saved: unknown[] = []
+  showOffset({ chosen: false, active: false }, (s) => saved.push(s))
+  expect(offsetBox().checked).toBe(false)
+  expect(blockHint('Guthaben mit Aufrechnung')).toContain('(in diesem Anschreiben nicht)')
+  expect(blockHint('Guthaben')).not.toContain('(in diesem Anschreiben nicht)')
+  fireEvent.click(offsetBox())
+  expect(blockHint('Guthaben mit Aufrechnung')).not.toContain('(in diesem Anschreiben nicht)')
+  expect(blockHint('Guthaben')).toContain('(in diesem Anschreiben nicht)')
+  // Rechtlicher Hinweis: unpfändbare Leistungen (§ 394 BGB) und die Kündigung
+  expect(document.body.textContent).toContain('§ 394 Satz 1 BGB')
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(saved).toHaveLength(1))
+  expect(saved[0]).toMatchObject({ offset: true })
+})
+
+test('#1013: abwählen schickt `offset: false`, unverändert nichts', async () => {
+  const saved: unknown[] = []
+  showOffset({ chosen: true, active: true }, (s) => saved.push(s))
+  expect(offsetBox().checked).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(saved).toHaveLength(1))
+  expect(saved[0]).not.toHaveProperty('offset')
+  cleanup()
+  showOffset({ chosen: true, active: true }, (s) => saved.push(s))
+  fireEvent.click(offsetBox())
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(saved).toHaveLength(2))
+  expect(saved[1]).toMatchObject({ offset: false })
+})
+
+test('#1013: gewählt, aber keine Grundmiete offen: Hinweis, der Brief nennt das Guthaben wie bisher', () => {
+  showOffset({ chosen: true, active: false }, () => {})
+  expect(document.body.textContent).toContain('Zurzeit ist keine Grundmiete offen')
+})

@@ -864,7 +864,7 @@ test('Lexikon: `exampleMore` ist eine Liste nichtleerer Absätze, und das Beispi
 // und verlangt für jeden neuen Eintrag mit `exampleMore` einen Satzteil. Er fängt nicht, ob der Satzteil inhaltlich passt, nur
 // dass jemand ihn für diesen Eintrag ausgesucht hat. Dazu mindestens eine Zahl im Beispiel (bankPayer nennt nur einen Betrag).
 const EXAMPLE_RESULT = new Map<string, RegExp>([
-  ['cheapRent', /22,22 %/], ['garageVat', /steuerpflichtiger Umsatz/], ['tenantPaidCosts', /3\.000 € Einnahmen/], ['vacancy', /133,33 €/],
+  ['cheapRent', /22,22 %/], ['creditOffset', /200,00 € erstatte ich Ihnen/], ['garageVat', /steuerpflichtiger Umsatz/], ['tenantPaidCosts', /3\.000 € Einnahmen/], ['vacancy', /133,33 €/],
   ['roomOfFlat', /37,5 m²/], ['notAgreedCosts', /500 € trägt der Vermieter/], ['caretakerTenant', /500 € tragen Sie/], ['consentPeriod', /Klage bis/],
   ['rentJustification', /bei keiner der drei darunter/], ['qualifiedRentSurvey', /nennt Gutachten und Mietspiegel samt Feld und Spanne/],
   ['bankImport', /nur den Eingang einzeln/], ['bankPayer', /grün vor/], ['rentalAccount', /als „Sonstiges“ beiseite/],

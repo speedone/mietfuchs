@@ -538,6 +538,9 @@ test('Die Verschmelzung erreicht jede Spalte des Schemas', async () => {
         if (coll === 'costItems' && spalte === 'sourceId') continue
         // Das Kurzzeichen der Rechnungsnummer (#316) kommt nie aus dem Rumpf, es entsteht mit der ersten Rechnung.
         if (coll === 'tenancies' && spalte === 'code') continue
+        // Was eine Miete tilgt (#1013), setzt nur die Aufrechnung im Anschreiben (db/letterOffsets.ts), nie ein Rumpf; dass
+        // die Verschmelzung es behält, prüft api-aufrechnung.test.ts („die Notiz bleibt frei“).
+        if (coll === 'payments' && spalte === 'designatedComponent') continue
         assert.ok(
           proben.some((p) => p.coll === coll && Object.hasOwn(p.body, spalte)),
           `${coll}: Die Probe belegt die Spalte „${spalte}" nicht, der Test bewacht sie deshalb nicht`,

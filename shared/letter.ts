@@ -6,7 +6,7 @@
 // Die Vorlagen sind bewusst ohne Logik: Ein Baustein ist Text mit Platzhaltern wie `{Betrag}`, mehr
 // nicht. Welcher Baustein erscheint (Guthaben oder Nachzahlung, Anpassung oder keine), entscheidet
 // Mietfuchs in `chooseLetterBlocks`. Beträge und Daten formatiert Mietfuchs.
-import type { AdjustRules, CostItem, DepositEntry, InvoiceReason, LetterCorrection, Statement, StatementCharge, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, TakenConflict, TakenStep, Tenancy, TenancyLetter, Unit, UnitKind } from './types.ts'
+import type { AdjustRules, CostItem, DepositEntry, InvoiceReason, LetterCorrection, LetterOffset, Statement, StatementCharge, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, TakenConflict, TakenStep, Tenancy, TenancyLetter, Unit, UnitKind } from './types.ts'
 import { euro } from './costItem.ts'
 import { DEFAULT_ADJUST_RULES, steppedSuggestion, withheldInfo } from './adjustRules.ts'
 import { checkIban, formatIban } from './iban.ts'
@@ -29,6 +29,8 @@ export const LETTER_BLOCKS: readonly LetterBlockInfo[] = [
   { id: 'credit', label: 'Guthaben', when: 'nur bei einem Guthaben, solange das Mietverhältnis läuft', multiline: true },
   // #691: Nach dem Auszug gibt es keine nächste Mietzahlung, mit der sich verrechnen ließe.
   { id: 'creditMovedOut', label: 'Guthaben nach dem Auszug', when: 'nur bei einem Guthaben, wenn das Mietverhältnis im Zeitraum oder vor dem Brief endet', multiline: true },
+  // #1013: nie vorgewählt; erscheint nur, wenn beim Mieter die Aufrechnung gewählt ist und sie möglich ist.
+  { id: 'creditOffset', label: 'Guthaben mit Aufrechnung', when: 'nur bei einem Guthaben, wenn beim Mieter die Aufrechnung gewählt ist und am Tag des Briefs Grundmiete fälliger Monate offen ist', multiline: true },
   { id: 'backPayment', label: 'Nachzahlung', when: 'nur bei einer Nachzahlung', multiline: true },
   // #945: Zahlt der Mieter per SEPA-Lastschrift, kündigt dieser Baustein den Einzug an (die Abrechnung als Vorabankündigung).
   { id: 'backPaymentDebit', label: 'Nachzahlung bei Lastschrift', when: 'nur bei einer Nachzahlung, wenn der Mieter per Lastschrift zahlt (Zahlungsweg beim Mietverhältnis)', multiline: true },
@@ -123,6 +125,9 @@ export const LETTER_FIELDS: readonly LetterFieldInfo[] = [
   // #945: nur bei Lastschrift. Der Tag entsteht beim Druck aus dem Datum des Briefs (`debitDateOf`).
   { id: 'Einzugstag', label: 'Tag des Einzugs: Datum des Briefs plus Zahlungsfrist, mindestens 14 Tage', example: '14.04.2026', only: ['backPaymentDebit'] },
   { id: 'Einzugskonto', label: '„von Ihrem Konto“, mit hinterlegter IBAN des Mieters samt deren letzten vier Stellen', example: 'von Ihrem Konto mit der IBAN-Endung 3000', only: ['backPaymentDebit'] },
+  // #1013: nur bei gewählter Aufrechnung.
+  { id: 'Aufrechnung', label: 'die aufgerechneten Monate mit Beträgen, älteste zuerst', example: 'für Februar 2026 in Höhe von 500,00 €', only: ['creditOffset'] },
+  { id: 'AufrechnungRest', label: 'Satz zum Rest: was vom Guthaben erstattet wird oder was an Grundmiete offen bleibt', example: 'Den verbleibenden Betrag von 40,00 € erstatte ich Ihnen.', only: ['creditOffset'] },
 ]
 export const LETTER_FIELD_IDS: readonly LetterField[] = LETTER_FIELDS.map((f) => f.id)
 const isField = (x: string): x is LetterField => (LETTER_FIELD_IDS as readonly string[]).includes(x)
@@ -150,7 +155,7 @@ export const SAMPLE_LETTER_VALUES = { ...Object.fromEntries(LETTER_FIELDS.map((f
 // Werte eines vorher eingefrorenen Anschreibens kennen die neueren Platzhalter nicht; in einer Vorschau stünden sie sonst
 // nackt. Dann gilt, was ohne Angabe gedruckt würde.
 export const withLaterFields = (values: Partial<Record<LetterField, string>>): Partial<Record<LetterField, string>> =>
-  ({ ...values, Aufteilung: values.Aufteilung ?? '', BankverbindungMieter: values.BankverbindungMieter ?? ASK_ACCOUNT, Kaution: values.Kaution ?? '', Einzugskonto: values.Einzugskonto ?? debitAccountText(null) })
+  ({ ...values, Aufteilung: values.Aufteilung ?? '', BankverbindungMieter: values.BankverbindungMieter ?? ASK_ACCOUNT, Kaution: values.Kaution ?? '', Einzugskonto: values.Einzugskonto ?? debitAccountText(null), Aufrechnung: values.Aufrechnung ?? '', AufrechnungRest: values.AufrechnungRest ?? '' })
 
 // Die Vorgaben von Mietfuchs, gesiezt. Wo es den Satz schon vor #415 unter der Aufstellung gab, ist
 // er wortgleich übernommen (Zahlung, Frist und Konto, Erstattung, § 560 Abs. 4 BGB, Belegeinsicht);
@@ -170,6 +175,9 @@ export const DEFAULT_LETTER_TEXTS: Record<LetterBlock, string> = {
   backPayment: 'Es ergibt sich eine Nachzahlung von {Betrag}. Bitte überweisen Sie den Betrag innerhalb von {Zahlungsfrist} Tagen nach Zugang dieser Abrechnung {Konto}. {Kaution}',
   // #945: Betrag und Tag machen die Abrechnung zur Vorabankündigung des Einzugs (SEPA-Regelwerk, PT-04.02).
   backPaymentDebit: 'Es ergibt sich eine Nachzahlung von {Betrag}. Sie wird am {Einzugstag} per Lastschrift {Einzugskonto} eingezogen. Bitte melden Sie vorher eine geänderte Bankverbindung. {Kaution}',
+  // #1013: Erklärung der Aufrechnung (§ 388 BGB) mit Monat und Betrag je Monat; die Forderung des Vermieters ist nur die
+  // Grundmiete, nie eine Vorauszahlung (nach Abrechnungsreife nicht mehr einzeln zu verlangen, BGH VIII ZR 258/09).
+  creditOffset: 'Es ergibt sich ein Guthaben von {Betrag}. Gegen Ihren Anspruch darauf rechne ich hiermit mit der offenen Grundmiete (Nettokaltmiete) {Aufrechnung} auf. {AufrechnungRest}',
   balanced: 'Ihre Vorauszahlungen decken Ihre Kosten genau; es ergibt sich weder eine Nachzahlung noch ein Guthaben. {Kaution}',
   // `{Aufteilung}` (#704) ist ohne getrennte Vorauszahlung leer und nimmt dann das Leerzeichen davor mit: Der Satz bleibt wortgleich.
   adjustSuggestion: 'Auf Basis dieser Abrechnung wird die {Vorauszahlungsart} gemäß § 560 Abs. 4 BGB ab {AnpassungAb} auf {VorauszahlungNeu} angepasst ({Grundlage}). {Aufteilung}',
@@ -319,6 +327,42 @@ export type LetterFacts = {
   depositOpen?: boolean
   // #945: Der Mieter zahlt per Lastschrift; nur dann trägt das Anschreiben `{Einzugskonto}`.
   debit?: boolean
+  // #1013: die Aufrechnung, wenn gewählt und möglich (`offsetOf`); nur dann tragen `{Aufrechnung}` und `{AufrechnungRest}` Text.
+  offset?: LetterOffset
+}
+
+// #1013: Die Aufrechnung eines Guthabens gegen offene Grundmiete fälliger Monate. Nur bei einem Guthaben und offener
+// Grundmiete; die Monate älteste zuerst, je Monat höchstens die offene Grundmiete, bis das Guthaben aufgebraucht ist. Der
+// Vermieter bestimmt als Aufrechnender, welche Forderung erlischt (§ 396 Abs. 1 Satz 1 BGB); die älteste zuerst folgt der
+// Regel des § 366 Abs. 2 BGB, die sonst gälte. `null`: keine Aufrechnung.
+export function offsetOf(creditCents: number, open: readonly { month: string; cents: number }[] | undefined): LetterOffset | null {
+  if (creditCents <= 0 || open === undefined) return null
+  const sorted = open.filter((o) => o.cents > 0 && isMonthKey(o.month)).slice().sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0))
+  const months: LetterOffset['months'] = []
+  let left = creditCents
+  for (const o of sorted) {
+    if (left <= 0) break
+    const cents = Math.min(left, o.cents)
+    months.push({ month: o.month, cents })
+    left -= cents
+  }
+  if (months.length === 0) return null
+  const cents = creditCents - left
+  const openAfterCents = sorted.reduce((a, o) => a + o.cents, 0) - cents
+  return { months, cents, creditCents, openAfterCents }
+}
+// #1013: „für Januar 2026 in Höhe von 500,00 € und für Februar 2026 in Höhe von 200,00 €“
+export const offsetMonthsText = (o: LetterOffset): string =>
+  joinWithAnd(o.months.map((m) => `für ${monthName(m.month)} in Höhe von ${euro(m.cents)}`))
+const joinWithAnd = (parts: readonly string[]): string =>
+  parts.length <= 1 ? parts[0] ?? '' : `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}`
+// #1013: der Satz zum Rest. Bleibt Guthaben, wird es erstattet; bleibt Grundmiete offen, nennt der Satz den Betrag (die
+// Aufrechnung tilgt nur, soweit sich die Forderungen decken, § 389 BGB); sonst gleichen sich beide aus.
+export function offsetRestText(o: LetterOffset): string {
+  const credit = o.creditCents - o.cents
+  if (credit > 0) return `Den verbleibenden Betrag von ${euro(credit)} erstatte ich Ihnen.`
+  if (o.openAfterCents > 0) return `Von der offenen Grundmiete bleiben danach ${euro(o.openAfterCents)} offen. Bitte überweisen Sie diesen Betrag.`
+  return 'Damit sind Ihr Guthaben und die genannte Miete ausgeglichen.'
 }
 
 // Die Anrede im Brief (Teil 2): die beim Mietverhältnis eingetragene, sonst wie bisher „Guten Tag {Name},“.
@@ -371,6 +415,8 @@ export function letterValues(f: LetterFacts, newCents: number | null, from: stri
     BankverbindungMieter: tenantAccountText(f.tenantIban),
     Kaution: f.depositOpen === true ? DEPOSIT_SENTENCE : '',
     Einzugskonto: f.debit === true ? debitAccountText(f.tenantIban) : '',
+    Aufrechnung: f.offset ? offsetMonthsText(f.offset) : '',
+    AufrechnungRest: f.offset ? offsetRestText(f.offset) : '',
   }
 }
 
@@ -451,8 +497,8 @@ export function buildLetter(i: {
 // #903, #897: Die neueren Platzhalter stehen in den Werten nur, wo sie vom Druck ohne Angabe abweichen (`StatementLetter`).
 // #945: `Einzugskonto` nur bei Lastschrift, `Einzugstag` nie (setzt der Druck ein).
 function storedValues(v: Omit<Record<LetterField, string>, 'Einzugstag'>): StatementLetter['values'] {
-  const { BankverbindungMieter, Kaution, Einzugskonto, ...rest } = v
-  return { ...rest, ...(BankverbindungMieter === ASK_ACCOUNT ? {} : { BankverbindungMieter }), ...(Kaution === '' ? {} : { Kaution }), ...(Einzugskonto === '' ? {} : { Einzugskonto }) }
+  const { BankverbindungMieter, Kaution, Einzugskonto, Aufrechnung, AufrechnungRest, ...rest } = v
+  return { ...rest, ...(BankverbindungMieter === ASK_ACCOUNT ? {} : { BankverbindungMieter }), ...(Kaution === '' ? {} : { Kaution }), ...(Einzugskonto === '' ? {} : { Einzugskonto }), ...(Aufrechnung === '' ? {} : { Aufrechnung }), ...(AufrechnungRest === '' ? {} : { AufrechnungRest }) }
 }
 
 // Welche Bausteine erscheinen, in der Reihenfolge des Briefs. `attachments`: Zahl der mitgedruckten
@@ -461,8 +507,9 @@ function storedValues(v: Omit<Record<LetterField, string>, 'Einzugstag'>): State
 // eingefroren) druckt den bisherigen Satz.
 // #945: Eine Nachzahlung bei Lastschrift (`debit`) steht in `backPaymentDebit`; ohne die Angabe (Überweisung, vorher
 // eingefroren) in `backPayment`.
-export function chooseLetterBlocks(letter: Pick<StatementLetter, 'adjustment' | 'texts' | 'ended' | 'debit'>, balanceCents: number, attachments: number): LetterBlock[] {
-  const result: LetterBlock = balanceCents > 0 ? (letter.ended ? 'creditMovedOut' : 'credit') : balanceCents < 0 ? (letter.debit ? 'backPaymentDebit' : 'backPayment') : 'balanced'
+// #1013: Eine gewählte und mögliche Aufrechnung (`offset`) steht in `creditOffset`, auch nach dem Auszug.
+export function chooseLetterBlocks(letter: Pick<StatementLetter, 'adjustment' | 'texts' | 'ended' | 'debit' | 'offset'>, balanceCents: number, attachments: number): LetterBlock[] {
+  const result: LetterBlock = balanceCents > 0 ? (letter.offset ? 'creditOffset' : letter.ended ? 'creditMovedOut' : 'credit') : balanceCents < 0 ? (letter.debit ? 'backPaymentDebit' : 'backPayment') : 'balanced'
   const adjust: LetterBlock[] = letter.adjustment.newCents === null ? [] : [letter.adjustment.mode === 'custom' ? 'adjustCustom' : 'adjustSuggestion']
   const order: LetterBlock[] = ['subject', 'salutation', 'intro', result, ...adjust, attachments > 0 ? 'attachments' : 'receipts', 'closing', 'greeting', 'signature']
   return order.filter((b) => (letter.texts[b] ?? '').trim() !== '')
@@ -470,8 +517,8 @@ export function chooseLetterBlocks(letter: Pick<StatementLetter, 'adjustment' | 
 
 // Ohne Anschreiben (Teil 2) stehen diese Bausteine unter der Aufstellung, mit denselben Texten: Ergebnis mit
 // Zahlung, Frist und Konto, die Anpassung der Vorauszahlung und die Belegeinsicht.
-const STATEMENT_BLOCKS: readonly LetterBlock[] = ['credit', 'creditMovedOut', 'backPayment', 'backPaymentDebit', 'balanced', 'adjustSuggestion', 'adjustCustom', 'receipts', 'attachments']
-export function statementBlocks(letter: Pick<StatementLetter, 'adjustment' | 'texts' | 'ended' | 'debit'>, balanceCents: number, attachments: number): LetterBlock[] {
+const STATEMENT_BLOCKS: readonly LetterBlock[] = ['credit', 'creditMovedOut', 'creditOffset', 'backPayment', 'backPaymentDebit', 'balanced', 'adjustSuggestion', 'adjustCustom', 'receipts', 'attachments']
+export function statementBlocks(letter: Pick<StatementLetter, 'adjustment' | 'texts' | 'ended' | 'debit' | 'offset'>, balanceCents: number, attachments: number): LetterBlock[] {
   return chooseLetterBlocks(letter, balanceCents, attachments).filter((b) => STATEMENT_BLOCKS.includes(b))
 }
 
@@ -599,6 +646,9 @@ export type LetterSource = {
   costItems?: readonly Pick<CostItem, 'id' | 'amountCents' | 'labor35aCents'>[]
   // #947: die geltenden Vorgaben der Vorlage für die Anpassung (`effectiveAdjustRules`); ohne sie die von Mietfuchs
   adjustRules?: AdjustRules
+  // #1013: je Mietverhältnis mit gewählter Aufrechnung die offene Grundmiete fälliger Monate am Tag des Briefs, älteste
+  // zuerst (der Server aus dem Mietkonto, `baseRentArrears` in calc.ts). Ohne sie keine Aufrechnung.
+  openBaseRent?: Record<string, readonly { month: string; cents: number }[]>
 }
 
 // Die Vorgabe der Einstellungen. Der frühere Schalter „Neue Vorauszahlung vorschlagen“ war ohne
@@ -798,7 +848,7 @@ function vatIdentOf(src: Pick<LetterSource, 'settings' | 'property'>): string {
 // UStG, „DE“ und neun Ziffern), eine Steuernummer nie mit Buchstaben. Am Wert erkannt, weil das Anschreiben nur ihn trägt.
 export const vatIdentLabel = (value: string): 'USt-IdNr.' | 'Steuernummer' => (/^[A-Za-z]{2}/.test(value.trim()) ? 'USt-IdNr.' : 'Steuernummer')
 
-export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heatingPeriods' | 'scope' | 'daysInYear' | 'suggestionWithoutHeating' | 'separateHeating'>, src: LetterSource, conflicts?: TakenConflict[]): Record<string, StatementLetter> {
+export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heatingPeriods' | 'scope' | 'daysInYear' | 'suggestionWithoutHeating' | 'separateHeating'> & Partial<Pick<Settlement, 'prepaymentArrears'>>, src: LetterSource, conflicts?: TakenConflict[]): Record<string, StatementLetter> {
   const landlord = effectiveLandlord(src.property, src.settings)
   const title = settlementTitle(s)
   const separate = separateOf(s)
@@ -810,6 +860,11 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
     const ended = endedBy(tenancy, s.period.to, src)
     const debit = paysByDebit(tenancy)
     const ownTexts = own ? movedOutTexts(own.texts, ended) : undefined
+    // #1013: nur in der Abrechnung des Objekts (nicht in der getrennten Heizkostenabrechnung) und nicht, wenn die Abrechnung
+    // offene Vorauszahlungen als gezahlt ansetzt (`prepaymentArrears`): Dann steckt im Guthaben Geld, das der Mieter nie
+    // gezahlt hat (Gegenprüfung der Recherche, Punkt 2).
+    const offset = own?.offset === true && st.scope !== 'heating' && s.scope?.kind !== 'heating' && !(s.prepaymentArrears ?? []).some((a) => a.tenancyId === st.tenancyId)
+      ? offsetOf(st.balanceCents, src.openBaseRent?.[st.tenancyId]) : null
     // #947, Durchsicht M1: `applyRules` aus für den Monat einer übernommenen Stufe, die die Staffel noch trägt; Schwelle und
     // Richtung gelten nur für Vorschläge, die noch nicht in der Staffel stehen.
     const make = (from: string, applyRules = true) => {
@@ -853,6 +908,7 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
         ...(tenancy?.iban ? { tenantIban: tenancy.iban } : {}),
         ...(ended && depositOpenOf(tenancy, src.deposits, src.property, src.asOf) ? { depositOpen: true } : {}),
         ...(debit ? { debit: true } : {}),
+        ...(offset ? { offset } : {}),
       },
     })
     return built
@@ -900,6 +956,7 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
       ...(Object.keys(labor35a).length > 0 ? { labor35a } : {}),
       ...(ended ? { ended: true as const } : {}),
       ...(debit ? { debit: true as const } : {}),
+      ...(offset ? { offset } : {}),
     }
   }
   return out

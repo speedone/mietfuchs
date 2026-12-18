@@ -19,6 +19,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Belegs dorthin, die Zeile bleibt gelb; Vorschau und gelbe Zeile nennen diesen Weg, die Vorschau nennt je Position den
   Zeitraum, und ist er abgeschlossen, sagt sie es für jede Zeile, auch eine neu angelegte. „Von Hand erfassen“ öffnet den Zeitraum, in dem das Rechnungsdatum
   liegt ([#985](https://github.com/speedone/mietfuchs/issues/985)).
+### Hinzugefügt
+
+- Anschreiben: Ein Guthaben lässt sich beim Mieter unter „Anschreiben bearbeiten“ gegen offene Grundmiete fälliger
+  Monate aufrechnen, statt es auszuzahlen. Der Brief nennt Monate und Beträge, die älteste zuerst, und den Rest; nie
+  vorgewählt, nie gegen Vorauszahlungen. Mit dem Versanddatum bucht Mietfuchs die Aufrechnung im Mietkonto (Miete des
+  Monats und Erstattung des Guthabens, zusammen 0,00 €), ist ein Monat inzwischen bezahlt, fragt es nach; ohne
+  Versanddatum oder nach dem Wiederöffnen entfallen die Buchungen. Für die Steuer zählt beides im Jahr des Versands
+  ([#1013](https://github.com/speedone/mietfuchs/issues/1013)).
 
 ## [0.25.0] – 2026-12-17
 

@@ -712,6 +712,8 @@ export async function readPayments(db: Executor): Promise<Payment[]> {
     ...(p.designatedMonth !== null ? { designatedMonth: p.designatedMonth } : {}),
     // Die bestimmte Abrechnung (#763), nur wenn gesetzt.
     ...(p.designatedSettlement !== null ? { designatedSettlement: p.designatedSettlement } : {}),
+    // Der bestimmte Bestandteil einer Aufrechnung im Anschreiben (#1013), nur wenn gesetzt.
+    ...(p.designatedComponent === 'baseRent' ? { designatedComponent: 'baseRent' as const } : {}),
   }))
 }
 

@@ -329,3 +329,7 @@ export const SETTLEMENT_DESIGNATION_HINT =
 // Die Zeile einer Zahlung, deren Abrechnung nicht mehr abgeschlossen ist: Sie zählt nach der gesetzlichen Reihenfolge.
 export const STALE_DESIGNATION_TEXT =
   'Die Abrechnung, für die diese Zahlung bestimmt ist, ist nicht mehr abgeschlossen; bis zum erneuten Abschluss zählt die Zahlung für die älteste offene Abrechnung.'
+
+// #1013: Vermerk an einer gebundenen Buchung der Aufrechnung im Anschreiben (`fromOffset`); geändert wird sie nur über das
+// Versanddatum der Abrechnung.
+export const OFFSET_PAYMENT_NOTE = 'aus der Aufrechnung im Anschreiben zur Abrechnung; sie entsteht und entfällt mit dem Versanddatum der Abrechnung'

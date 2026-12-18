@@ -12,7 +12,7 @@ import { CalendarYearSelect } from '../components/PeriodSelect'
 import { useOptionalProperty, useProperty, withProperty } from '../property'
 import { parkingNotParkingNote, bookingDate, carriedText, carryText, ledgerStartText, closingLines, dueDetails, dueLine, monthDueText, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, rowStanding, shareText } from '../ledgerView'
 import { holidaysCheckedOn } from '../../../shared/holidaysChecked.ts'
-import { DESIGNATED_MONTH_HINT, designationDirectionQuestion, SETTLEMENT_DESIGNATION_HINT, settlementDesignationOptions, STALE_DESIGNATION_TEXT, emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, noRentYearText, PAYMENT_KIND_LABELS, PAYMENT_KIND_OPTIONS, paymentBody, paymentChangeBody, paymentEditNotes, paymentFormHints, PAYMENT_STALE_FIELDS, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, rentWithoutRowQuestion, savedText, type PaymentDraft, type PaymentField, type PaymentForm } from '../paymentForm'
+import { DESIGNATED_MONTH_HINT, OFFSET_PAYMENT_NOTE, designationDirectionQuestion, SETTLEMENT_DESIGNATION_HINT, settlementDesignationOptions, STALE_DESIGNATION_TEXT, emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, noRentYearText, PAYMENT_KIND_LABELS, PAYMENT_KIND_OPTIONS, paymentBody, paymentChangeBody, paymentEditNotes, paymentFormHints, PAYMENT_STALE_FIELDS, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, rentWithoutRowQuestion, savedText, type PaymentDraft, type PaymentField, type PaymentForm } from '../paymentForm'
 import { keepDraft, useDraft } from '../useDraft'
 import DraftActions from '../components/DraftActions'
 import MonthField from '../components/MonthField'
@@ -1053,7 +1053,7 @@ function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, 
       <td data-label="Art">
         {/* Der Wert ist der gezeigte; ein unbekannter stünde sonst als erster Eintrag da. */}
         {/* Eine Zahlung aus der Kaution (#228): Die Art ändert nur die Kautionsbuchung, hier steht sie als Text. */}
-        {p.fromDeposit ? <span>{PAYMENT_KIND_LABELS[p.kind]}</span> : <>
+        {p.fromDeposit || p.fromOffset ? <span>{PAYMENT_KIND_LABELS[p.kind]}</span> : <>
         <span className="print-only">{PAYMENT_KIND_LABELS[p.kind]}</span>
         <select
           className="no-print"
@@ -1069,7 +1069,8 @@ function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, 
         </>}
       </td>
       <td data-label="Für Monat">
-        {value.kind === 'rent' ? (
+        {/* #1013: Die Buchung der Aufrechnung gilt dem Monat aus dem Anschreiben; sie folgt dem Versanddatum. */}
+        {p.fromOffset ? <span>{p.kind === 'rent' ? (p.designatedMonth ? monthLabel(p.designatedMonth) : '–') : settlementLabel ? `für die ${settlementLabel}` : 'gilt dem Saldo'}</span> : value.kind === 'rent' ? (
           <>
             <span className="print-only">{p.designatedMonth ? monthLabel(p.designatedMonth) : '–'}</span>
             <MonthField className="no-print" label={<span className="sr-only">Für Monat (laut Verwendungszweck), {what}</span>}
@@ -1090,10 +1091,11 @@ function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, 
         {fmtEuro(p.amountCents)}
         {p.fromDeposit && <div><small className="muted">aus der Kaution; ändern Sie sie {DEPOSIT_WAY}</small></div>}
         {p.fromBank && <div><small className="muted">aus dem Kontoauszug</small></div>}
+        {p.fromOffset && <div><small className="muted">{OFFSET_PAYMENT_NOTE}</small></div>}
       </td>
       <td className="actions no-print">
         {/* Eine Zahlung aus der Kaution ändert die Kautionsbuchung (Betrag und Datum), nicht diese Zeile. */}
-        {!p.fromDeposit && <button className="btn small secondary" aria-label={`${what} bearbeiten`} onClick={() => onEdit(p, value, draft.discard)}>✎ Bearbeiten</button>}
+        {!p.fromDeposit && !p.fromOffset && <button className="btn small secondary" aria-label={`${what} bearbeiten`} onClick={() => onEdit(p, value, draft.discard)}>✎ Bearbeiten</button>}
         {/* Gelöscht wird im Fenster „Zahlung bearbeiten“ (#991); eine Zahlung aus der Kaution hat keins und behält den Knopf */}
         {p.fromDeposit && <button className="btn small ghost danger-ghost" aria-label={`${what} löschen`} onClick={() => onDelete(p)}>Löschen …</button>}
       </td>

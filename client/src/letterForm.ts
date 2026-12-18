@@ -29,6 +29,8 @@ export type LetterDraft = {
   printLetter?: boolean | null
   // #947: Vorgaben der Anpassung (alle Objekte, Objekt), adjustRulesForm.ts
   rules?: AdjustRulesDraft
+  // #1013: Mieter: Aufrechnung des Guthabens gegen offene Grundmiete gewählt (nie vorgewählt)
+  offset?: boolean
 }
 
 export const ownOf = (texts: LetterTexts | null | undefined): OwnTexts =>
@@ -155,4 +157,28 @@ export function salutationHint(names: readonly string[], total: number, salutati
   if (names.length === 0 || !salutationText.includes('{Anrede}')) return null
   if (names.length === 1 && total === 1) return `Für ${names[0]} ist keine Anrede eingetragen; der Brief beginnt mit „Guten Tag ${names[0]},“. ${SALUTATION_WHERE}`
   return `Für ${names.length} von ${total} Mietern (${andList(names)}) ist keine Anrede eingetragen; deren Brief beginnt mit „Guten Tag {Name},“. ${SALUTATION_WHERE}`
+}
+
+// #1013: Welche Bausteine das Anschreiben mit der Wahl im Entwurf zeigt. `active`: Der Brief rechnet heute auf (gespeichert
+// gewählt und Grundmiete offen); `chosen`: gespeichert gewählt. Wird die Aufrechnung neu gewählt, steht ihr Baustein an der
+// Stelle des Guthabens (ob Grundmiete offen ist, sagt erst der Server); abgewählt wieder das Guthaben, nach dem Auszug in
+// der Fassung dafür.
+export function offsetShown(shown: readonly LetterBlock[], saved: { chosen: boolean, active: boolean }, draftChosen: boolean, ended: boolean): LetterBlock[] {
+  if (draftChosen && !saved.chosen) return shown.map((b) => (b === 'credit' || b === 'creditMovedOut' ? 'creditOffset' : b))
+  if (!draftChosen && saved.active) return shown.map((b) => (b === 'creditOffset' ? (ended ? 'creditMovedOut' : 'credit') : b))
+  return [...shown]
+}
+
+export const OFFSET_HINT = 'Mietfuchs rechnet das Guthaben gegen offene Grundmiete (Nettokaltmiete) auf, die älteste zuerst, nie gegen Vorauszahlungen auf Nebenkosten. Die Aufrechnung wirkt mit dem Zugang des Briefs; tragen Sie beim Abschluss das Versanddatum ein, bucht Mietfuchs sie im Mietkonto. Kommt die Miete vom Jobcenter oder Sozialamt, prüfen Sie vorher, ob Sie aufrechnen dürfen: Gegen eine unpfändbare Forderung ist die Aufrechnung ausgeschlossen (§ 394 Satz 1 BGB). Die Aufrechnung mindert den Rückstand; bedenken Sie das vor einer Kündigung wegen Zahlungsverzugs (§ 543 Abs. 2 BGB).'
+export const OFFSET_NOTHING_OPEN = 'Zurzeit ist keine Grundmiete offen; der Brief nennt das Guthaben wie bisher. Ist beim Abschluss Grundmiete offen, rechnet er auf.'
+export const OFFSET_PREVIEW = 'Welche Monate aufgerechnet werden, zeigt die Vorschau nach dem Speichern.'
+
+// #1013: Wann das Fenster des Mieters die Aufrechnung anbietet: Guthaben, Anschreiben des Objekts (nicht die getrennte
+// Heizkostenabrechnung), offen, und keine offenen Vorauszahlungen dieses Zeitraums (dann entscheidet erst die Frage beim
+// Abschluss, ob überhaupt ein Guthaben bleibt; derselbe Ausschluss wie in `lettersOf`). Eine gespeicherte Wahl bleibt
+// sichtbar, damit sie sich abwählen lässt.
+export function offsetOffer(o: { balanceCents: number, heating: boolean, closed: boolean, inArrears: boolean, chosen: boolean, active: boolean }): { chosen: boolean, active: boolean } | undefined {
+  if (o.heating || o.closed) return undefined
+  if (!o.chosen && (o.balanceCents <= 0 || o.inArrears)) return undefined
+  return { chosen: o.chosen, active: o.active }
 }

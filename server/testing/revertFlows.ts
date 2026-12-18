@@ -300,8 +300,10 @@ export const STEPS: readonly Step[] = [
     run: ({ s }) => send(s, 'PUT', `/api/properties/${P}/rent-letter-texts/${rentPropertyTextTurn % 4 < 2 ? 'comparison' : 'index'}`, { texts: { intro: rentPropertyTextTurn++ % 2 === 1 ? null : `Wie besprochen, {Mieter}. (${rentPropertyTextTurn})` } }),
   },
   {
+    // #1013: manchmal mit gewählter Aufrechnung (Zeile in tenancy_letter_offsets), damit der Rücksprung sie mitnimmt;
+    // entschieden am Wort, nicht mit einem weiteren Zufallswert, damit die festen Startwerte dieselben Schritte treffen.
     name: 'Anschreiben an einen Mieter', routes: ['PUT /api/settlement/:period/letters/:tenancyId'],
-    run: async (ctx) => { const t = pick(ctx.rng, ctx.tenancies); if (t) await send(ctx.s, 'PUT', `/api/settlement/2025-01/letters/${t.id}${Q}`, { texts: { greeting: `Bis bald, ${word(ctx.rng)}` } }) },
+    run: async (ctx) => { const t = pick(ctx.rng, ctx.tenancies); if (t) { const w = word(ctx.rng); await send(ctx.s, 'PUT', `/api/settlement/2025-01/letters/${t.id}${Q}`, { texts: { greeting: `Bis bald, ${w}` }, ...(w.length % 3 === 0 ? { offset: true } : {}) }) } },
   },
   {
     name: 'Fehlende Zwischenablesung beantworten und entfernen', routes: ['PUT /api/units/:id/interim-gaps/:date', 'DELETE /api/units/:id/interim-gaps/:date'],

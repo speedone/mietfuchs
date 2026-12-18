@@ -386,6 +386,13 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   das Repository schreibt sie getrimmt als eine Zeile (`nullableLine`, leer wird NULL), read.ts lässt NULL weg. Keine
   Bedingung, keine Datenanweisung. Journal (Beschriftung „Anschrift (Eingang)“), Rücksprung, Backup und Vorversion nehmen
   die Spalte mit; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht (`NOT_IN_DB_JSON`).
+- **Aufrechnung im Anschreiben** (#1013, Schritt 0145, [letterOffsets.ts](letterOffsets.ts)): `tenancy_letter_offsets`
+  (Mietverhältnis und Dokument, eine Zeile heißt gewählt, CASCADE mit dem Mietverhältnis) und `letter_offset_payments`
+  (je gebundener Zahlung Mietverhältnis und Dokument, CASCADE mit Zahlung und Mietverhältnis), dazu
+  `payments.designated_component` (NULL oder `baseRent`) und der Baustein `creditOffset` in den drei CHECK-Listen der
+  Anschreiben. Keine Datenanweisung: ohne Zeile keine Aufrechnung, alles wie vorher. Journal (Beschriftungen in
+  client/src/journalView.ts), Rücksprung (Schritt „Anschreiben an einen Mieter“ wählt sie manchmal), Backup und
+  Vorversion nehmen die Tabellen mit; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht.
 - **Leistungszeitraum an der Auswertung** (#983, Schritt 0144): `assessments.service_from` und `service_to`, beide oder
   keiner, ohne Bedingung (geprüft in `serviceOfExtraction` in index.ts und beim Lesen in `periodOfService`). Keine
   Datenanweisung: ältere Auswertungen buchen wie vorher nach dem Jahr. Beim erneuten Auswerten zieht er mit dem Jahr, nur

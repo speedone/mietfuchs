@@ -18,11 +18,15 @@ export { letterDoc } from './db/letters.ts'
 export async function lettersFor(
   db: Executor,
   s: Parameters<typeof lettersOf>[0],
-  ctx: { settings: LetterSource['settings'], property: Property | null, tenancies: LetterSource['tenancies'], units?: LetterSource['units'], costItems?: LetterSource['costItems'], deposits?: LetterSource['deposits'], doc: string, asOf: string },
+  // `openBaseRent` (#1013): die offene Grundmiete je Mietverhältnis mit gewählter Aufrechnung; ohne sie keine Aufrechnung.
+  ctx: { settings: LetterSource['settings'], property: Property | null, tenancies: LetterSource['tenancies'], units?: LetterSource['units'], costItems?: LetterSource['costItems'], deposits?: LetterSource['deposits'], doc: string, asOf: string, openBaseRent?: (tenancyIds: string[]) => LetterSource['openBaseRent'] },
   // #762: nimmt auf, wo das Anschreiben von der übernommenen Stufe abweicht (nur für die Anzeige einer offenen Abrechnung)
   conflicts?: TakenConflict[],
 ): Promise<Record<string, StatementLetter>> {
   const ids = s.statements.map((st) => st.tenancyId)
+  const own = await readTenancyLetters(db, ctx.doc, ids)
+  const chosen = Object.entries(own).flatMap(([id, l]) => (l.offset === true ? [id] : []))
+  const openBaseRent = chosen.length > 0 ? ctx.openBaseRent?.(chosen) : undefined
   return lettersOf(s, {
     settings: ctx.settings,
     property: ctx.property,
@@ -32,10 +36,11 @@ export async function lettersFor(
     deposits: ctx.deposits,
     installation: await readInstallationLetterTexts(db),
     propertyTexts: ctx.property ? await readPropertyLetterTexts(db, ctx.property.id) : {},
-    own: await readTenancyLetters(db, ctx.doc, ids),
+    own,
     taken: await readTakenSteps(db, ctx.doc, ids),
     asOf: ctx.asOf,
     // #947: die Vorgaben der Anpassung, je Angabe das Objekt vor der Vorlage aller Objekte
     adjustRules: effectiveAdjustRules(await readInstallationAdjustRules(db), ctx.property ? await readPropertyAdjustRules(db, ctx.property.id) : null),
+    ...(openBaseRent ? { openBaseRent } : {}),
   }, conflicts)
 }

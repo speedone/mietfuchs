@@ -99,6 +99,7 @@ import { aiSlotRows, settingsRow } from './write.ts'
 import { guardRoomMeter, guardRoomRecipients, guardRooms, guardRoomsRemoval, guardRoomTenancy, roomCount, roomSplitOf, roomViolations } from './rooms.ts'
 import { dropUnitFromMeterRest, guardMeterRest, meterRestUnitLinks, meterRestUnitRefs, meterRestUsedText, meterRestUsers, meterRestViolations, MeterRestError, readMeterRest, writeMeterRest } from './meterRest.ts'
 import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
+import { offsetPaymentRefusal } from './letterOffsets.ts'
 
 export type CollectionName = 'units' | 'tenancies' | 'costItems' | 'meters' | 'readings' | 'payments'
 export type CollectionEntity = Unit | Tenancy | CostItem | Meter | Reading | Payment
@@ -1064,6 +1065,8 @@ function mergePayment(current: Payment, body: unknown): Payment {
       if (typeof v !== 'string' || !SETTLEMENT_DESIGNATION.test(v)) throw new PaymentError('Die Abrechnung, für die die Zahlung bestimmt ist, ist unbekannt. Wählen Sie sie bei „Für Abrechnung“ neu.')
       return v
     }),
+    // #1013: nie aus dem Rumpf; nur die Aufrechnung im Anschreiben setzt sie (db/letterOffsets.ts), und sie bleibt.
+    ...(current.designatedComponent === 'baseRent' ? { designatedComponent: 'baseRent' as const } : {}),
   }
 }
 const SETTLEMENT_DESIGNATION = /^(objekt|anlage):[^|]+\|\d{4}-\d{2}$/
@@ -1084,6 +1087,11 @@ async function guardPayment(db: Executor, before: Payment | null, after: Payment
   if (before !== null && (before.amountCents !== after.amountCents || before.date !== after.date || before.kind !== after.kind || before.tenancyId !== after.tenancyId)) {
     const [bound] = await db.select({ id: depositEntries.id }).from(depositEntries).where(eq(depositEntries.paymentId, before.id))
     if (bound) throw new BoundPaymentError(`Diese Zahlung stammt aus der Kaution. Ändern oder löschen Sie die Verrechnung ${DEPOSIT_WAY}.`)
+  }
+  // #1013: Eine Buchung aus der Aufrechnung im Anschreiben ändert nur das Versanddatum der Abrechnung; frei bleibt die Notiz.
+  if (before !== null && (before.amountCents !== after.amountCents || before.date !== after.date || before.kind !== after.kind || before.tenancyId !== after.tenancyId || (before.designatedMonth ?? null) !== (after.designatedMonth ?? null) || (before.designatedSettlement ?? null) !== (after.designatedSettlement ?? null))) {
+    const refusal = await offsetPaymentRefusal(db, before.id)
+    if (refusal) throw new BoundPaymentError(refusal)
   }
   // Einem Kontoumsatz zugeordnet (#188, #764): Betrag, Datum und Mietverhältnis bleiben, bis die Zuordnung gelöst ist (db/bankGuard.ts).
   if (before !== null && (before.amountCents !== after.amountCents || before.date !== after.date || before.tenancyId !== after.tenancyId)) {
@@ -3488,6 +3496,7 @@ const paymentRow = (p: Payment) => ({
   id: p.id, tenancyId: p.tenancyId, date: p.date, amountCents: p.amountCents, note: orNull(p.note), kind: p.kind,
   designatedMonth: orNull(p.designatedMonth),
   designatedSettlement: orNull(p.designatedSettlement),
+  designatedComponent: p.designatedComponent ?? null,
 })
 
 // Die Untertabellen eines Mietverhältnisses, ganz ersetzt. Siehe die Begründung am Kopf. Die Staffeln stehen nach
@@ -3795,7 +3804,12 @@ const paymentCollection: Collection<Payment> = {
   merge: mergePayment,
   insert: async (db, p) => { await db.insert(payments).values(paymentRow(p)) },
   replace: async (db, p) => { await db.update(payments).set(paymentRow(p)).where(eq(payments.id, p.id)) },
-  remove: async (db, id) => { await db.delete(payments).where(eq(payments.id, id)) },
+  remove: async (db, id) => {
+    // #1013: Die Buchungen einer Aufrechnung entstehen und entfallen nur gemeinsam (Versanddatum, Wiederöffnen).
+    const refusal = await offsetPaymentRefusal(db, id)
+    if (refusal) throw new BoundPaymentError(refusal)
+    await db.delete(payments).where(eq(payments.id, id))
+  },
 }
 
 // Der Rückruf bekommt den Deskriptor **mit seinem eigenen Typ**, nicht als Vereinigung der
