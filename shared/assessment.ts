@@ -300,9 +300,11 @@ export function bookingTaxYear(period: BillingPeriod, a: Pick<StoredAssessment, 
 // Formular (`needsSplitCheck` in client/src/costForm.ts, serviceSplit.ts): ein gültiger Leistungszeitraum, der mehr als
 // einen Zeitraum berührt, nie Heizkosten (BGH VIII ZR 156/11). Wie bei `serviceHomeOfAssessment` nur, solange das Jahr
 // der Auswertung das Jahr seines Beginns ist: Wer das Jahr von Hand ändert, hat dem Beleg widersprochen, dann bucht die
-// Zeile wie vorher ganz in den Zielzeitraum.
+// Zeile wie vorher ganz in den Zielzeitraum. Nicht umlagefähige Kosten auch nicht (Zusammenspiel mit #982): Eine
+// Kleinreparatur ordnet `guardSmallRepair` nur einer ganzen Rechnung zu, und die Abrechnung verteilt sie ohnehin nicht
+// (wie die Rückfrage zum Leistungszeitraum beim Speichern, `ServicePeriodQuestion` in server/src/db/repository.ts).
 export function serviceSplitOf(rules: PeriodRules, a: Pick<StoredAssessment, 'year'> & Partial<Pick<StoredAssessment, 'serviceFrom' | 'serviceTo'>>, category: string): BillingPeriod[] | null {
-  if (category === HEATING_CATEGORY || !a.serviceFrom || Number(a.serviceFrom.slice(0, 4)) !== a.year) return null
+  if (category === HEATING_CATEGORY || isNotAllocable(category) || !a.serviceFrom || Number(a.serviceFrom.slice(0, 4)) !== a.year) return null
   const periods = periodsOfService(rules, a.serviceFrom, a.serviceTo)
   return periods.length > 1 ? periods : null
 }
@@ -311,7 +313,7 @@ export function serviceSplitOf(rules: PeriodRules, a: Pick<StoredAssessment, 'ye
 // Vorschau, warum nicht geteilt wird. Die Regel bleibt: Wer nach Zahlung abrechnet (Abflussprinzip, BGH VIII ZR 49/07),
 // ändert das Jahr der Buchung.
 export function unsplitByYear(rules: PeriodRules, a: Pick<StoredAssessment, 'year'> & Partial<Pick<StoredAssessment, 'serviceFrom' | 'serviceTo'>>, category: string): boolean {
-  if (category === HEATING_CATEGORY || !a.serviceFrom || Number(a.serviceFrom.slice(0, 4)) === a.year) return false
+  if (category === HEATING_CATEGORY || isNotAllocable(category) || !a.serviceFrom || Number(a.serviceFrom.slice(0, 4)) === a.year) return false
   return periodsOfService(rules, a.serviceFrom, a.serviceTo).length > 1
 }
 

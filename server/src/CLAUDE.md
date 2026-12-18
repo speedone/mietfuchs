@@ -1029,7 +1029,8 @@ Schlüssel** `PeriodKey` (`'JJJJ-MM'`, Monat des Beginns, Markentyp), kein Jahr:
   Positionen bekommen den Leistungszeitraum nicht mit (Vorschlag nach § 560 und Heizhinweise blieben sonst nicht gleich),
   außer den Teilen einer geteilten Zeile. **Leistungszeitraum über mehrere Zeiträume** (#1027, Entwurf
   docs/superpowers/specs/2026-12-18-beleg-zeitraum-teilen.md): `serviceSplitOf` (shared/assessment.ts, über
-  `periodsOfService`; nicht bei Heizkosten, nicht bei von Hand geändertem Jahr) entscheidet, `createSplit` in
+  `periodsOfService`; nicht bei Heizkosten, nicht bei nicht umlagefähigen Kosten, denn eine Kleinreparatur (#982)
+  verlangt eine ganze Rechnung, nicht bei von Hand geändertem Jahr) entscheidet, `createSplit` in
   bookingPlan.ts teilt mit `splitByService` und `SPLIT_TIE` wie das Formular (centgenau gleich), eine Quelle
   (`createSource`), jeder Teil mit ganzem Leistungszeitraum, Jahr der Zahlung je Teil (`bookingTaxYear`), Umsatzsteuer
   nach Beträgen und nur mit Mietverhältnis mit Umsatzsteuer im Zeitraum des Teils, Hinweis je abgeschlossenem Teil.

@@ -9,11 +9,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { eq } from 'drizzle-orm'
 import type { CostItem, LineDecision, LineFields, PeriodRules, StoredAssessment, StoredAssessmentLine } from '../../shared/types.ts'
-import { CALENDAR_RULES, periodKey } from '../../shared/period.ts'
+import { CALENDAR_RULES, periodKey, periodOfKey } from '../../shared/period.ts'
+import { commercialDeductionCents } from '../../shared/commercialShare.ts'
 import { rngOf } from '../testing/revertFlows.ts'
 import type { OpenedDatabase } from '../src/db/open.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
-import { closeSettlement, createEntity, previewCostItemSplit, removeEntity } from '../src/db/repository.ts'
+import { closeSettlement, createEntity, previewCostItemSplit, removeEntity, updateEntity } from '../src/db/repository.ts'
 import { costSources, periodChanges as periodChangesTable, properties } from '../src/db/schema.ts'
 import { readStock } from '../src/db/read.ts'
 import { applyPeriodChange, previewPeriodChange } from '../src/db/periodChange.ts'
@@ -248,6 +249,63 @@ test('Gegenprüfung (#1027): nach einem Wechsel des Rhythmus ohne gelöschten Te
     })
   }
   assert.ok(runs > 10, `nur ${runs} Wechsel liefen`)
+})
+
+// Zusammenspiel mit #1015 (Vorwegabzug, `commercialShare` in SPLIT_FIELDS 'whole'): Eine aus dem Eingang geteilte Position
+// mit festem Vorwegabzug trägt ihn an jedem Teil; jeder Teil zieht seinen Tagesanteil ab, zusammen genau den Betrag, auch
+// nachdem eine weitere Zeile des Belegs über die Quelle hinzukommt.
+test('Zusammenspiel #1015: Vorwegabzug an einer aus dem Eingang geteilten Position, je Teil der Tagesanteil (#1027)', async () => {
+  await withWorld(async (w) => {
+    const r = await receipt(w, 'vorweg.pdf', {
+      lines: [
+        { description: 'Grundsteuer 2026', category: 'Grundsteuer', categoryGuessed: false, amountCents: 36500, labor35aCents: null },
+        { description: 'Grundsteuer Nachtrag', category: 'Grundsteuer', categoryGuessed: false, amountCents: 7300, labor35aCents: null },
+      ],
+    })
+    await book(w, r, [{ idx: 0, action: 'create', fields: fields('Grundsteuer 2026', 'Grundsteuer', 36500) }])
+    const before = await fromReceipt(w, 'vorweg.pdf')
+    assert.equal(before.length, 2)
+    const share = { mode: 'amount', amountCents: 10000 } as const
+    for (const part of before) await w.opened.write((db) => updateEntity(db, 'costItems', part.id, { commercialShare: share }))
+    const first = before[0] ?? assert.fail('kein Teil')
+    const { preview, outcome } = await book(w, r, [{ idx: 1, action: 'link', costItemId: first.id }])
+    assert.deepEqual(preview.errors, [])
+    assert.equal(outcome.kind, 'done')
+    const after = await fromReceipt(w, 'vorweg.pdf')
+    assert.deepEqual(after.map((c) => [c.period, c.amountCents, c.commercialShare]), [['2025-07', 21720, share], ['2026-07', 22080, share]])
+    const deductions = after.map((c) => {
+      const period = periodOfKey(RULES_JULY, c.period) ?? assert.fail(`kein Zeitraum ${c.period}`)
+      return commercialDeductionCents(c, share, period)
+    })
+    assert.deepEqual(deductions, [4959, 5041], 'Tagesanteil 181 und 184 von 365 Tagen')
+  })
+})
+
+// Zusammenspiel mit #982 (Kleinreparatur): `guardSmallRepair` nimmt nur eine ganze Rechnung. Eine Zeile „Nicht
+// umlagefähig“ wird beim Buchen aus dem Eingang deshalb nicht geteilt, auch nicht über zwei Zeiträume; die Abrechnung
+// verteilt sie ohnehin nicht (wie die Rückfrage zum Leistungszeitraum beim Speichern).
+test('Zusammenspiel #982: eine Zeile „Nicht umlagefähig“ wird nicht geteilt, die Kleinreparatur lässt sich zuordnen (#1027)', async () => {
+  await withWorld(async (w) => {
+    await w.opened.write(async (db) => {
+      await createEntity(db, 'tenancies', 't1', {
+        unitId: 'u1', tenantName: 'Becker', persons: 1, start: '2025-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2025-01', monthlyCents: 50000 }],
+      })
+      await updateEntity(db, 'tenancies', 't1', { smallRepair: { perRepairCents: 10000, yearPercentTenths: 10 } })
+    })
+    const r = await receipt(w, 'hahn.pdf', {
+      lines: [{ description: 'Wasserhahn', category: 'Nicht umlagefähig', categoryGuessed: false, amountCents: 8000, labor35aCents: null }],
+    })
+    const s = (await view(w, r)).lines[0]?.suggestion ?? assert.fail('kein Vorschlag')
+    assert.ok(!s.reasons.some((x) => x.includes('nach Tagen geteilt')), s.reasons.join(' | '))
+    const { preview, outcome } = await book(w, r, [{ idx: 0, action: 'create', fields: fields('Wasserhahn', 'Nicht umlagefähig', 8000) }])
+    assert.deepEqual(preview.errors, [])
+    assert.equal(outcome.kind, 'done')
+    const items = await fromReceipt(w, 'hahn.pdf')
+    assert.deepEqual(items.map((c) => [c.amountCents, c.sourceId]), [[8000, undefined]])
+    const item = items[0] ?? assert.fail('nicht gebucht')
+    const done = await w.opened.write((db) => updateEntity(db, 'costItems', item.id, { smallRepair: { tenancyId: 't1', repairedOn: '2026-03-01' } }))
+    assert.deepEqual((done as CostItem | null)?.smallRepair, { tenancyId: 't1', repairedOn: '2026-03-01' })
+  })
 })
 
 // Durchsicht S2b: Wird der Teil gelöscht, an dem die Zeilen hängen, gehen sie an den Teil im selben Zeitraum mit dem

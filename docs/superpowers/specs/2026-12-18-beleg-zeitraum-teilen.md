@@ -114,6 +114,11 @@ client booking.test.tsx):
   Gegenprüfung): Einem Zeitraum des Leistungszeitraums fehlt ein Teil, den die Teilung der Summe nach Tagen mit Betrag
   ergäbe; nicht die bloße Zahl der Zeiträume. Die Datenbank hält kein Löschen fest, das ist die vorsichtige Lesart; nach
   Wechseln des Rhythmus (auch mit abgeschlossenem Zeitraum) schlägt sie nicht an (Zufallstest).
+- **Zusammenspiel mit #982 und #1015** (nach dem Hereinholen von `main`): Zeilen „Nicht umlagefähig“ werden nicht
+  geteilt (`serviceSplitOf`, `unsplitByYear`), denn `guardSmallRepair` ordnet eine Kleinreparatur nur einer ganzen
+  Rechnung zu, und die Abrechnung verteilt sie nicht. Ein fester Vorwegabzug (`commercialShare`, `whole`) an den Teilen
+  einer aus dem Eingang geteilten Position bleibt beim Verknüpfen über die Quelle stehen; jeder Teil zieht seinen
+  Tagesanteil ab, zusammen genau den Betrag (Test „Zusammenspiel #1015“).
 - **Tests**: Die Zufallsinvariante prüft auch Jahr der Zahlung und Umsatzsteuer je Teil und ein von Hand geändertes Jahr;
   eine zweite Invariante verknüpft und löst Zeilen über die Quelle (auch nach gelöschtem Teil) gegen ein Anlegen mit der
   Summe; ein Clienttest prüft „Alle offenen Zeilen verknüpfen“ in einer geteilten Rechnung.
