@@ -3120,6 +3120,11 @@ export type UploadInfo = {
   // nichts mehr, damit es keine zweite Wahrheit gibt. `null` heißt „noch nicht zugeordnet“.
   propertyId: string | null
   year: number | null
+  // Der Abrechnungszeitraum, dem der Beleg im Posteingang zugedacht ist (#1029), nach den Regeln seines Objekts: gesetzt
+  // beim Ablegen auf einer Seite und bei der Wahl am Beleg. Er unterscheidet zwei Zeiträume, die im selben Jahr beginnen
+  // (Rumpf und neuer Rhythmus). `null` oder fehlend (älterer Server): aus Jahr und Rechnungsdatum abgeleitet
+  // (`inboxPeriodKey` in client/src/belegeView.ts).
+  period?: PeriodKey | null
   // Rechnungsdatum, wie es die KI-Auswertung gelesen hat oder jemand eingetragen hat (JJJJ-MM-TT)
   invoiceDate: string | null
   // Ein Beleg oder ein Zählerfoto aus der Schnellerfassung. Ein Zählerfoto belegt keine Kosten und
@@ -3215,7 +3220,15 @@ export type UploadLinks = {
   bookedItemIds: string[]
   // Je Position die Summe der gebuchten Zeilen dieses Belegs, in Cent (eine nicht gelesene Zeile zählt 0)
   bookedCents: Record<string, number>
-  assessment: { id: string; propertyId: string | null; open: boolean } | null
+  // `period`: der Zeitraum, in den die Auswertung bucht (`bookingPeriod`, #1029/#1030), ohne Objekt `null`. `periods`: die
+  // Zeiträume, deren Positionen beim Zuordnen in Frage kommen: dieser, der gewählte, wenn nur das Rechnungsdatum woandershin
+  // bucht (`chosenOtherPeriod`), und bei einem Leistungszeitraum über mehrere Zeiträume jeder davon (#1027). Beide fehlen
+  // bei einem älteren Server. `placement`: was die Oberfläche braucht, um wie der Server vorauszusagen, ob die Auswertung in
+  // einen am Beleg gewählten Zeitraum mitzieht (`periodAfterPlacing` in shared/assessment.ts), nur ohne gebuchte Zeile.
+  assessment: {
+    id: string; propertyId: string | null; open: boolean; period?: PeriodKey | null; periods?: PeriodKey[]
+    placement?: Pick<StoredAssessment, 'propertyId' | 'year' | 'requestedYear' | 'requestedPeriod' | 'invoiceDate' | 'serviceFrom' | 'serviceTo'>
+  } | null
 }
 export type UploadEntry = UploadInfo & UploadLinks
 

@@ -174,7 +174,15 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Warteschlange). Ein Beleg mit offener Auswertung hat seine Karte (Löschen, Objekt und Jahr, Zuordnen) an der
   Auswertung. „Per KI auswerten“ wertet am Beleg aus (`addStored`),
   „Weiter prüfen“ springt zur Auswertung (`data-assessment`). Belege ohne Position anderer Objekte oder Jahre nennt eine
-  Zeile mit Sprung (`elsewhereGroups`). **Mehrere auf einmal** (#974, Regeln in [inboxSelection.ts](src/inboxSelection.ts),
+  Zeile mit Sprung (`elsewhereGroups`). **Bei abweichendem Rhythmus nach Zeitraum** (#1029, #1030, Regeln in
+  [inboxPeriod.ts](src/inboxPeriod.ts)): Filter aus `inboxFilter` (receipts.ts; dieselbe Stelle für Eingang, Zahl am
+  Reiter und Übersicht aller Objekte), Gruppen und Sprünge nach `inboxPeriodKey`, Positionen zum Zuordnen nach
+  `attachPeriods` (auch „Aus dem Eingang …“ im Ordner), das Feld am Beleg heißt „Zeitraum für …“ und speist sich aus
+  `inboxPeriodOptions` (Wert der Schlüssel, gesendet Jahr und Zeitraum; bestimmt eine Auswertung den Zeitraum, ist ein
+  Zeitraum gesperrt (Option deaktiviert, Satz darunter), in den sie nach `periodAfterPlacing` nicht wechselte (dieselbe
+  Voraussage wie der Server, Angaben aus `assessment.placement`); ohne Objekt „Jahr“); hochgeladen wird mit dem Zeitraum der Seite. Ein anderes Objekt springt in
+  seinen eigenen Zeitraum.
+  Beim Kalenderobjekt bleibt es beim Jahr. **Mehrere auf einmal** (#974, Regeln in [inboxSelection.ts](src/inboxSelection.ts),
   Bausteine in [InboxBulk.tsx](src/components/InboxBulk.tsx), Test pages/eingangAuswahl.test.tsx): je Karte unter „Ohne
   Position“ ein Kontrollkästchen (`ReceiptItem.selection`, nicht an der Karte einer Auswertung), darüber „Alle auswählen (N)“
   mit Teilzustand (`indeterminate`; nimmt auch, was hinter „Ältere anzeigen“ steht), die Zahl als `status` für Vorleser.

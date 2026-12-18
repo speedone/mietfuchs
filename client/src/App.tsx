@@ -471,7 +471,7 @@ function Shell() {
   const toastShell = useToast()
   const [receiptStart, setReceiptStart] = useState<ReceiptStart | null>(null)
   const openNewCostItem = async (u: ReceiptStart) => {
-    const there = placeOf(u, { propertyId: properties.length > 1 ? property?.id ?? null : null, year: periodYear })
+    const there = placeOf(u, { propertyId: properties.length > 1 ? property?.id ?? null : null, year: periodYear, period: property ? { key: periodKeyNow, rules: rulesOf(property) } : null })
     const otherProperty = there?.propertyId ?? null
     const dest = properties.find((p) => p.id === (otherProperty ?? property?.id))
     // Gehört der Beleg einem Objekt, das es nicht mehr gibt, nicht still ins gewählte (Durchsicht K1)

@@ -106,12 +106,14 @@ Urteile: **G** Fehler mit Geld- oder Datenfolge, **A** Fehler nur in der Anzeige
     `startYearOf(period) === upload.year`. **Berichtigt nach der Durchsicht (S2):** Nach einer Auswertung ist
     `upload.year` das Kalenderjahr der Rechnung, bei Juli bis Juni und einer Rechnung vom März fehlen dann die Positionen
     des Zeitraums, in dem sie liegt, und die des folgenden stehen da. Zuordnen hängt nur den Beleg an eine Position, kein
-    Betrag ändert sich. **Urteil A**, siehe „Nicht behoben“ 4.
+    Betrag ändert sich. **Urteil A**, siehe „Nicht behoben“ 4. **Nachtrag: behoben mit #1030** (`attachPeriods` in
+    client/src/inboxPeriod.ts).
 
 12. **`uploads.year` statt eines Zeitraums.** Beginnen zwei Zeiträume im selben Kalenderjahr (Rumpf Januar bis Juli,
     neuer Zeitraum ab August), zeigt der Posteingang einen Beleg auf beiden Seiten, und jeder Sprung dorthin führt in den
     ersten. Nach einer Auswertung steht ein Beleg zudem unter dem Kalenderjahr der Rechnung, nicht unter dem Jahr der
     Seite, auf der er abgelegt wurde (berichtigt nach der Durchsicht, S2). **Urteil A.** Siehe „Nicht behoben“ 3.
+    **Nachtrag: behoben mit #1029** (Spalte `uploads.period`, Schritt 0149; `inboxPeriodKey` in client/src/inboxPeriod.ts).
 
 ### Zeitraum, Steuer und Heizung
 
@@ -247,3 +249,67 @@ documentFilter.ts, unterlagenView.ts; Mieterhöhung rentIncrease.ts, rentIncreas
 4. **Kandidaten zum Zuordnen im Eingang nach dem Jahr des Belegs** (Fund 11). Nach einer Auswertung fehlen bei
    abweichendem Rhythmus die Positionen des Zeitraums mit dem Rechnungsdatum. Abhilfe: dieselbe Regel wie
    `receiptPeriodKey`; dafür braucht `candidatesFor` das Rechnungsdatum am Beleg und die Regeln je Objekt. Keine Geldfolge.
+   **Nachtrag: behoben mit #1030**, siehe unten.
+
+## Nachtrag: Eingang nach Zeitraum (#1029, #1030)
+
+Entschieden für Objekte mit abweichendem Rhythmus; beim Kalenderobjekt bleibt alles beim Jahr („2026“), Filter, Felder
+und Rümpfe sind dort unverändert.
+
+- **Zeitraum am Beleg** (`uploads.period`, Schritt 0149, ohne Bedingung, geprüft in den Routen): Hochladen nimmt den
+  Zeitraum der Seite mit (`period`), ein ungültiger fällt still weg (der Beleg ist wichtiger als die Einordnung);
+  `PUT /api/uploads/:file` lehnt einen ungültigen mit 400 ab. Er gilt nur zusammen mit Objekt und Jahr: Ändert sich eines
+  ohne neuen Zeitraum, oder das Rechnungsdatum, wird er geleert, dann zählt wieder das Datum.
+- **Welcher Zeitraum ein Beleg ohne Position hat** (`inboxPeriodKey`), in dieser Reihenfolge: ohne Jahr steht er überall;
+  das Ziel seiner Auswertung (`assessment.period` aus `bookingPeriod`, vom Server in `GET /api/uploads` gerechnet, nur
+  solange keine Zeile gebucht ist), dann der gespeicherte Zeitraum, wenn er im Jahr des Belegs beginnt, dann der Zeitraum
+  mit dem Rechnungsdatum, wenn es im Jahr des Belegs liegt (wie `receiptPeriodKey`, ein von Hand geändertes Jahr gewinnt),
+  sonst der Zeitraum, der im Jahr beginnt (`periodStartingIn`, wie bisher die Seite). Gilt für Liste, Zahl am Reiter,
+  Übersicht aller Objekte, „Ohne Position an anderer Stelle“ (Gruppe je Zeitraum, mit Sprung dorthin) und die Sprünge
+  „Im Eingang zeigen“ und „Von Hand erfassen“.
+- **Kandidaten zum Zuordnen** (`attachPeriods`): die Zeiträume, in die die Auswertung buchen kann (Ziel, nach #1025 der
+  gewählte Zeitraum als zweites Ziel, nach #1032 jeder Zeitraum eines geteilten Leistungszeitraums), sonst der Zeitraum
+  des Belegs. Im Entwurf am Beleg zählt der gewählte Zeitraum. Ebenso im Ordner („Aus dem Eingang …“ an einer Position).
+- **Feld am Beleg**: bei abweichendem Rhythmus „Zeitraum für …“ mit den Zeiträumen, die in den angebotenen Jahren
+  beginnen (Wert der Schlüssel, Bezeichnung wie die Seitenleiste); gesendet werden Jahr (Beginn) und Zeitraum.
+- Keine Geldfolge: Gebucht wird weiter nach `bookingPeriod`; der Zeitraum am Beleg ordnet nur die Anzeige.
+
+### Aus der Durchsicht (Stand 2d1e31f1)
+
+- **M1, Sprung zu einem anderen Objekt**: Die Gruppe eines Belegs eines anderen Objekts mit eigenem Rhythmus trägt immer
+  den Zeitraum nach dessen Regeln (`inboxPeriodKey` mit den Regeln des Ziels). Vorher bekam sie bei gleichem Jahr keinen
+  Zeitraum, und der Sprung führte in den Zeitraum, der im Jahr der Seite beginnt (Rechnung vom 15.03.2026 nach 2026/2027
+  statt 2025/2026, null Treffer).
+- **S3, eine Zeile je Ziel**: Mit Zeitraum gruppiert „Ohne Position an anderer Stelle“ nur nach Objekt und Zeitraum;
+  `year` ist dann dessen Beginn. Zwei Jahre am Beleg mit demselben Zeitraum ergaben vorher zwei gleiche Knöpfe.
+- **K3**: Der Knopf nennt einen Rumpf mit „(Rumpf)“ wie Seitenleiste und Feld (`inboxPeriodLabel`).
+- **S1, Zeitraum folgt der Auswertung**: Das Buchen bleibt, wie es ist (`bookingPeriod`). Hängt eine Auswertung am Beleg,
+  zeigt das Feld ihren Zeitraum (zur Sperre siehe die Nachprüfung unten); mit einem
+  anderen Objekt im Entwurf ist es wieder frei (der Server löst die Auswertung dann vom Ziel). `PUT /api/uploads/:file`
+  lehnt einen anderen Zeitraum bei gleichem Objekt mit 409 und Satz ab, statt ihn mit 200 still zu übergehen.
+- **S2, Beleg ohne Objekt**: Ohne Objekt gibt es keine Regeln. Das Feld heißt „Jahr“ und sendet nur `year`, auch wenn
+  die Seite ein Objekt mit eigenem Rhythmus zeigt (vorher galten dessen Regeln, und der Server lehnte den Zeitraum mit
+  400 ab). Der Zeitraum folgt, sobald ein Objekt gewählt ist.
+- **K1, Kalenderobjekt**: Hochgeladen wird ohne `period`; der Server speichert beim Kalenderobjekt keinen, auch wenn einer
+  kommt (`placementPeriod`), und prüft ihn dort nicht.
+- **K2, Objekt gelöscht**: `removeProperty` leert `uploads.period` der Belege des Objekts (der Fremdschlüssel setzt nur
+  `property_id` auf NULL), und `knownPeriodKey` übergeht einen gespeicherten Zeitraum ohne Objekt.
+
+### Aus der Nachprüfung (Stand 47fc3bac und 72066d8e)
+
+- **S1 enger gefasst**: Die Sperre des ganzen Feldes war zu breit. Bei Juli bis Juni ließ sich das Jahr eines
+  ausgewerteten, nicht gebuchten Belegs nicht mehr ändern, auf main zog ein anderes Jahr die Auswertung mit. Die zweite
+  Fassung (72066d8e) sperrte jeden anderen Zeitraum im Jahr der Auswertung; auch das war zu streng (Rumpf, Auswertung
+  ohne Rechnungsdatum mit Ziel 2026-01: `{2026, '2026-08'}` gab 409, über den Umweg 2025 ging es).
+- **Entscheidung**: Es entscheidet allein, wohin die Auswertung nach dem Umziehen bucht (`periodAfterPlacing` in
+  shared/assessment.ts: dieselben Schritte wie `placeAssessment`, dann `bookingPeriod`). Weicht das vom gewählten
+  Zeitraum ab, antwortet `PUT /api/uploads/:file` mit 409, bevor etwas geschrieben ist, auch beim Wechsel des Objekts.
+  Sonst zieht die Auswertung in genau den gewählten Zeitraum (`placeAssessment` mit `period`; ohne landete sie bei Rumpf
+  und neuem Rhythmus im ersten Zeitraum des Jahres).
+- **Oberfläche**: Im Feld stehen alle Zeiträume; gesperrt (Option deaktiviert) ist einer, für den dieselbe Funktion
+  etwas anderes voraussagt, mit dem Satz darunter („Der Zeitraum folgt der Auswertung dieses Belegs; gesperrt sind
+  Zeiträume, in die sie nicht wechseln kann.“). Die Angaben dazu liefert `GET /api/uploads` in
+  `assessment.placement` (Jahr, gewählte Angaben, Rechnungsdatum, Leistungszeitraum), nur ohne gebuchte Zeile. Der Wert,
+  den das Feld von selbst zeigt, bleibt wählbar. Beispiele: Juli bis Juni mit Rechnung vom 01.03.2026 sperrt 2026/2027
+  (das Datum führt nach 2025/2026), Rumpf ohne Rechnungsdatum lässt den August zu, Rumpf mit Rechnung vom 01.03.2026
+  sperrt ihn.

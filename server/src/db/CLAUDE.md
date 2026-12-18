@@ -403,6 +403,16 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   Tabellen, keine Datenanweisung: ohne Zeile rechnet alles wie vorher. Journal (Bereich `payments`, Titel mit Mieter,
   Betrag und Tag), Rücksprung (fester Schritt im Generator), Backup und Vorversion nehmen die Tabellen mit; der
   eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht.
+- **Zeitraum eines Belegs im Posteingang** (#1029, Schritt 0149): Spalte `uploads.period` (`PeriodKey`), NULL heißt
+  „nach Jahr und Rechnungsdatum“. Ohne Bedingung: Ob es den Zeitraum für das Objekt gibt und ob er im Jahr des Belegs
+  beginnt, prüfen die Routen (`placementPeriod` in index.ts; beim Hochladen fällt ein ungültiger still weg, `PUT
+  /api/uploads/:file` antwortet 400, und 409, wenn eine Auswertung am Beleg danach nicht in den gewählten
+  Zeitraum buchte, `periodAfterPlacing` in shared/assessment.ts, auch beim Wechsel des Objekts; sonst zieht sie in genau
+  den gewählten). Beim
+  Kalenderobjekt wird keiner gespeichert. `placeUpload` leert ihn, wenn Objekt oder Jahr ohne neuen Zeitraum wechseln, die
+  Route ebenso bei geändertem Rechnungsdatum, `removeProperty` mit dem Objekt. Keine Datenanweisung: ältere Belege ordnen sich nach Jahr und
+  Rechnungsdatum. Journal, Rücksprung, Backup und Vorversion nehmen die Spalte mit; der eingefrorene Eingang, der
+  Validator und der Umstieg kennen sie nicht (`describeFile` setzt `null`).
 - **Leistungszeitraum an der Auswertung** (#983, Schritt 0144): `assessments.service_from` und `service_to`, beide oder
   keiner, ohne Bedingung (geprüft in `serviceOfExtraction` in index.ts und beim Lesen in `periodOfService`). Keine
   Datenanweisung: ältere Auswertungen buchen wie vorher nach dem Jahr. Beim erneuten Auswerten zieht er mit dem Jahr, nur

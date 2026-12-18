@@ -269,8 +269,8 @@ type _AiSlots = Assert<Matches<typeof schema.aiSlots.$inferSelect, AiSlotColumns
 
 // --- Angaben zu Belegen (#170) ---
 // `mtime` ist die Zeit der Datei und steht nicht in der Datenbank; sie liest die Route von der
-// Platte.
-type _Uploads = Assert<Matches<typeof schema.uploads.$inferSelect, Omit<UploadInfo, 'mtime'>>>
+// Platte. `period` (#1029) ist im Modell freiwillig (ein älterer Server kennt ihn nicht), in der Zeile immer da.
+type _Uploads = Assert<Matches<typeof schema.uploads.$inferSelect, Omit<UploadInfo, 'mtime' | 'period'> & { period: PeriodKey | null }>>
 
 // --- Belegbuchung (#170) ---
 type _Assessments = Assert<Matches<typeof schema.assessments.$inferSelect, StoredAssessment>>

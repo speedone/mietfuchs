@@ -11,7 +11,8 @@ import { useEvaluationQueue } from './evaluationQueue'
 import { inboxOpen, type InboxCounts } from './inboxReferral'
 import { useProperty } from './property'
 import { useReceiptStock } from './receiptStock'
-import { receiptCards, type FolderFilter } from './receipts'
+import { inboxFilter, receiptCards, type FolderFilter } from './receipts'
+import { parsePeriodKey, rulesOf } from '../../shared/period.ts'
 import { isFresh, useLoad } from './useLoad'
 
 export function useInboxCounts(propertyId: string | undefined, year: number, periodKey: string | undefined, stamp: unknown = null): { counts: InboxCounts; fresh: boolean } {
@@ -38,7 +39,13 @@ export function useInboxCounts(propertyId: string | undefined, year: number, per
     void stockReload()
   }, [refreshKey, seenKey, reloadOpen, stockReload])
   const cards = useMemo(() => receiptCards(stock.uploads, stock.costItems), [stock.uploads, stock.costItems])
-  const filter: FolderFilter = useMemo(() => ({ propertyId: properties.length > 1 && propertyId ? propertyId : 'all', year }), [properties.length, propertyId, year])
+  // Bei abweichendem Rhythmus nach dem Zeitraum, wie am Eingang (#1029, `inboxFilter`)
+  const filter: FolderFilter = useMemo(() => {
+    const key = parsePeriodKey(periodKey)
+    const rules = rulesOf(properties.find((p) => p.id === propertyId) ?? null)
+    return key === null ? { propertyId: properties.length > 1 && propertyId ? propertyId : 'all', year }
+      : inboxFilter({ many: properties.length > 1, propertyId, year, key, rules })
+  }, [properties, propertyId, year, periodKey])
   const fresh = isFresh(openState) && isFresh(stock.state) && openState.phase === 'ready' && openState.error === null
   const counts = inboxOpen({ queue, open: openAssessments, cards, filter, propertyId, period: periodKey })
   return useMemo(() => ({ counts, fresh }), [counts.busy, counts.total, fresh])

@@ -19,7 +19,7 @@ import { BACKUP_TEMP_PREFIX, cleanBackupTempDirs, cleanRestoreLeftovers, diskFul
 import type { AiFailure, AiSettings, AiSlotName, AiStatus, AssessmentView, BrowserChoice, BrowserId, Extraction, Settings, StoredDocument, UpdateStatus, UploadEntry, UploadLinks, UpcomingDeadlines } from '../../shared/types.ts'
 import { detectedYear, linesFromExtraction } from './assessment.ts'
 import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
-import { followInvoiceDate, forgetAssessment, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
+import { followInvoiceDate, forgetAssessment, periodAfterPlacing, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
 import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAssessments, viewRecord } from './db/booking.ts'
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
 import { archivedInvoiceMaps, archivedInvoices, frozenLettersOf, transactionRemovingOnRollback, invoiceDatesOf, withArchivedInvoices, withArchivedLetters, type ArchivedInvoice, tenancyInvoices, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
@@ -4830,6 +4830,24 @@ async function placementProperty(db: Database, value: unknown): Promise<string |
   return value
 }
 
+// Der Zeitraum eines Belegs im Posteingang (#1029): nur ein Schlüssel, der nach den Regeln des Objekts ein Zeitraum ist
+// und im Jahr des Belegs beginnt (das Jahr der Seite ist `startYearOf` ihres Zeitraums). Ohne Objekt gilt das einzige,
+// wenn es nur eines gibt. `null`: keine Angabe, `false`: keine gültige. Beim Kalenderobjekt ist der Zeitraum das Jahr; dort
+// wird keiner gespeichert, auch wenn einer kommt (Durchsicht K1).
+async function placementPeriod(db: Database, propertyId: string | null, year: number | null, value: unknown): Promise<PeriodKey | null | false> {
+  if (value === undefined || value === null || value === '') return null
+  const properties = await listProperties(db)
+  const property = propertyId !== null ? properties.find((p) => p.id === propertyId) : properties.length === 1 ? properties[0] : undefined
+  if (property && isCalendarRules(rulesOf(property))) return null
+  const key = parsePeriodKey(value)
+  if (key === null || year === null || startYearOf(key) !== year) return false
+  return property && periodOfKey(rulesOf(property), key) !== null ? key : false
+}
+const PERIOD_INVALID = 'Diesen Abrechnungszeitraum gibt es für das Objekt nicht, oder er beginnt nicht im gewählten Jahr. Bitte laden Sie die Seite neu.'
+// Hängt eine Auswertung am Beleg, folgt sein Zeitraum ihr (`UploadLinks.assessment.period`); ein anderer am Beleg wäre
+// still übergangen worden (Durchsicht S1).
+const PERIOD_FOLLOWS_ASSESSMENT = 'Der Zeitraum folgt der Auswertung dieses Belegs, und in diesen Zeitraum kann sie nicht wechseln. Geändert wurde nichts. Bitte laden Sie die Seite neu.'
+
 // Die Zeile zu einem eben hochgeladenen Beleg. **Ein Fehler der Datenbank verhindert das
 // Hochladen nicht**: Eine fehlende Zeile ist erlaubt (der Beleg wird dann aus der Datei
 // beschrieben), ein verlorener Beleg nicht. Abgelehnt wird nur eine ungültige Angabe; dann
@@ -4847,13 +4865,19 @@ async function recordNewUpload(req: Request, file: StoredUpload): Promise<void> 
     uploadedAt: uploadedAtOf(file.filename, new Date()),
     propertyId: null,
     year,
+    period: null,
     invoiceDate: null,
     kind: 'receipt',
     folderId: null,
     serial: null,
   }
   try {
-    await writeData(async (db) => recordUpload(db, { ...row, propertyId: await placementProperty(db, body.propertyId) }))
+    await writeData(async (db) => {
+      const propertyId = await placementProperty(db, body.propertyId)
+      // Ein ungültiger Zeitraum verhindert das Hochladen nicht (der Beleg zählt mehr); dann gilt das Jahr (#1029).
+      const period = await placementPeriod(db, propertyId, year, body.period)
+      await recordUpload(db, { ...row, propertyId, period: period === false ? null : period })
+    })
   } catch (err) {
     if (err instanceof RouteProblem) throw err
     console.warn(`Die Angaben zum Beleg ${file.filename} ließen sich nicht speichern: ${messageOf(err)}`)
@@ -5068,7 +5092,9 @@ async function unmarkMeterPhoto(req: Request, file: string): Promise<void> {
       const row = (await uploadRows(db)).get(file)
       if (row?.kind !== 'meterPhoto') return
       const propertyId = await placementProperty(db, body.propertyId).catch(() => null)
-      await placeUpload(db, file, { kind: 'receipt', propertyId, year: year === false ? null : year }, () => null)
+      const placedYear = year === false ? null : year
+      const period = await placementPeriod(db, propertyId, placedYear, body.period)
+      await placeUpload(db, file, { kind: 'receipt', propertyId, year: placedYear, period: period === false ? null : period }, () => null)
     })
   } catch (err) {
     console.warn(`Der Beleg ${file} ließ sich nicht wieder als Beleg kennzeichnen: ${messageOf(err)}`)
@@ -5495,15 +5521,37 @@ app.put('/api/uploads/:file', async (req, res) => {
   const sha256 = await hashFile(full)
   const row = await writeData(async (db) => {
     if (Object.hasOwn(body, 'propertyId')) changes.propertyId = await placementProperty(db, body.propertyId)
+    // Der Zeitraum (#1029) gilt für Objekt und Jahr nach dieser Änderung. Ohne ihn leert ein geändertes Jahr oder Objekt
+    // den bisherigen (`placeUpload`), ebenso ein geändertes Rechnungsdatum: Dann gilt wieder, was aus beiden folgt.
+    if (Object.hasOwn(body, 'period')) {
+      const current = (await uploadRows(db)).get(name)
+      const propertyId = changes.propertyId !== undefined ? changes.propertyId : current?.propertyId ?? null
+      const period = await placementPeriod(db, propertyId, changes.year !== undefined ? changes.year : current?.year ?? null, body.period)
+      if (period === false) throw new RouteProblem(400, PERIOD_INVALID)
+      // Durchsicht S1 mit Nachprüfung: Bucht eine Auswertung am Beleg, folgt der Zeitraum ihr. Ob ein gewählter Zeitraum
+      // geht, sagt allein, wohin sie nach dem Umziehen bucht (`periodAfterPlacing`, auch beim Wechsel des Objekts; dieselbe
+      // Regel sperrt in der Oberfläche). Weicht das ab (das Rechnungsdatum bindet sie), stünden Beleg und Auswertung in zwei
+      // Zeiträumen: 409, bevor etwas geschrieben ist.
+      const assessed = (await uploadLinks(db)).get(name)?.assessment
+      const assessedProperty = changes.propertyId !== undefined ? changes.propertyId : assessed?.propertyId
+      if (period !== null && assessed && assessedProperty === propertyId) {
+        const landing = await periodAfterPlacing(db, name, {
+          year: typeof changes.year === 'number' ? changes.year : undefined, propertyId: changes.propertyId, period, invoiceDate: changes.invoiceDate,
+        })
+        if (landing !== null && landing !== period) throw new RouteProblem(409, PERIOD_FOLLOWS_ASSESSMENT)
+      }
+      changes.period = period
+    } else if (changes.invoiceDate !== undefined) changes.period = null
     const placed = await placeUpload(db, name, changes, () => describeFile(UPLOAD_DIR, name, undefined, sha256))
     // Die Auswertung desselben Belegs zieht mit (Belegbuchung), solange keine Zeile gebucht ist;
     // ist etwas gebucht, lehnt placeAssessment ab und sie bleibt, wie sie ist. Ein geleertes Jahr
     // lässt ihr Jahr stehen, denn eine Auswertung hat immer eines.
     const assessment = await readAssessmentOfFile(db, name)
     if (assessment) {
-      const follow: { year?: number, propertyId?: string | null } = {}
+      const follow: { year?: number, propertyId?: string | null, period?: PeriodKey } = {}
       if (typeof changes.year === 'number') follow.year = changes.year
       if (changes.propertyId !== undefined) follow.propertyId = changes.propertyId
+      if (changes.period != null) follow.period = changes.period
       await placeAssessment(db, assessment.assessment.id, follow)
       if (changes.invoiceDate !== undefined) await followInvoiceDate(db, assessment.assessment.id, changes.invoiceDate)
     }

@@ -6,7 +6,8 @@ import type { PeriodKey, StoredAssessment, StoredAssessmentLine, UploadLinks } f
 import { withoutBooked, type BookedLine, type LineChange, type NewLine } from '../assessment.ts'
 import type { Database, Executor } from './client.ts'
 import { assessmentLines, assessments } from './schema.ts'
-import { parsePeriodKey, periodOfKey, periodStartingIn, rulesOf, startYearOf } from '../../../shared/period.ts'
+import { periodsOfService, rulesOf } from '../../../shared/period.ts'
+import { bookingPeriod, chosenOtherPeriod, periodAfterPlacing as predictPeriod, requestedPeriodFor, type PlacementChange } from '../../../shared/assessment.ts'
 import { readProperties } from './read.ts'
 
 export type AssessmentRecord = { assessment: StoredAssessment; lines: StoredAssessmentLine[] }
@@ -27,12 +28,9 @@ export type NewAssessment = Omit<StoredAssessment, 'id' | 'createdAt' | 'nextIdx
 // jedes spätere Backup lehnte das Wiederherstellen ab (Nachprüfung von #222).
 // `sent`: ein mitgeschickter Zeitraum (die Seite, von der aus ausgewertet wurde), nur wenn es ihn für das Objekt gibt und
 // er im gewählten Jahr beginnt; so bleibt der zweite Zeitraum eines Jahres gewählt, das mit einem Rumpf beginnt.
-async function requestedPeriodOf(db: Database, propertyId: string | null, requestedYear: number | null, sent: unknown = null): Promise<PeriodKey | null> {
+async function requestedPeriodOf(db: Executor, propertyId: string | null, requestedYear: number | null, sent: unknown = null): Promise<PeriodKey | null> {
   if (propertyId === null) return null
-  const rules = rulesOf((await readProperties(db)).find((p) => p.id === propertyId))
-  const key = parsePeriodKey(sent)
-  if (key !== null && periodOfKey(rules, key) !== null && (requestedYear === null || startYearOf(key) === requestedYear)) return key
-  return requestedYear === null ? null : periodStartingIn(rules, requestedYear).key
+  return requestedPeriodFor(rulesOf((await readProperties(db)).find((p) => p.id === propertyId)), requestedYear, sent)
 }
 
 async function linesOf(db: Executor, assessmentId: string): Promise<StoredAssessmentLine[]> {
@@ -143,22 +141,36 @@ export async function forgetAssessment(db: Executor, file: string): Promise<void
 // Auswertung an Positionen zweier Objekte oder eines anderen Jahres, und ein weiteres Verknüpfen
 // mit derselben Position scheiterte an der Jahresprüfung des Planers. Ein von Hand gesetztes Jahr
 // ist zugleich das gewählte: Wer es ausdrücklich setzt, hat über die Abweichung entschieden.
-export async function placeAssessment(db: Database, id: string, change: { year?: number; propertyId?: string | null }): Promise<'ok' | 'missing' | 'booked'> {
+//
+// `period` (#1029, Nachprüfung S1): der am Beleg gewählte Zeitraum. Er wird der gewählte, wenn er zu Objekt und Jahr passt
+// (`requestedPeriodOf`), sonst gilt die Regel oben; so landet ein Beleg mit Rumpf und neuem Rhythmus im gewählten.
+export async function placeAssessment(db: Database, id: string, change: { year?: number; propertyId?: string | null; period?: PeriodKey }): Promise<'ok' | 'missing' | 'booked'> {
   const current = await readAssessment(db, id)
   if (!current) return 'missing'
   const moves = (change.propertyId !== undefined && change.propertyId !== current.assessment.propertyId) ||
     (change.year !== undefined && change.year !== current.assessment.year)
   if (moves && current.lines.some((l) => l.costItemId !== null)) return 'booked'
   if (change.year === undefined && change.propertyId === undefined) return 'ok'
+  const { period, ...placement } = change
   const propertyId = change.propertyId !== undefined ? change.propertyId : current.assessment.propertyId
   // Ein von Hand gesetztes Jahr ist zugleich das gewählte, mit oder ohne Objekt. Der gewählte
   // Zeitraum folgt aus Jahr und Objekt (#208). Beginnt der bisher gewählte im neuen Jahr und bleibt das Objekt, bleibt er
   // (#985, Durchsicht M1): Beginnen zwei Zeiträume im selben Jahr (Rumpf und neuer Rhythmus), wählte das Jahr sonst den
   // ersten, und der Weg aus dem gelben Satz („das Jahr der Buchung auf … ändern“) buchte grün in den Rumpf.
   const requestedYear = change.year !== undefined ? change.year : current.assessment.requestedYear
-  const kept = propertyId === current.assessment.propertyId ? current.assessment.requestedPeriod : null
-  await db.update(assessments).set({ ...change, requestedYear, requestedPeriod: await requestedPeriodOf(db, propertyId, requestedYear, kept) }).where(eq(assessments.id, id))
+  const kept = period ?? (propertyId === current.assessment.propertyId ? current.assessment.requestedPeriod : null)
+  await db.update(assessments).set({ ...placement, requestedYear, requestedPeriod: await requestedPeriodOf(db, propertyId, requestedYear, kept) }).where(eq(assessments.id, id))
   return 'ok'
+}
+
+// Der Zeitraum, in den die Auswertung des Belegs nach `placeAssessment` mit `change` (und einem geänderten Rechnungsdatum)
+// buchte, ohne zu schreiben (#1029, Nachprüfung S1); null ohne Auswertung, ohne Objekt oder mit gebuchter Zeile. Die Regel
+// steht in shared/assessment.ts (`periodAfterPlacing`), die Oberfläche fragt sie mit `UploadLinks.assessment.placement`.
+export async function periodAfterPlacing(db: Executor, file: string, change: PlacementChange): Promise<PeriodKey | null> {
+  const current = await readAssessmentOfFile(db, file)
+  if (!current || current.lines.some((l) => l.costItemId !== null)) return null
+  const rules = new Map((await readProperties(db)).map((p) => [p.id, rulesOf(p)]))
+  return predictPeriod((id) => rules.get(id) ?? rulesOf(undefined), current.assessment, change)
 }
 
 // Das Rechnungsdatum des Belegs, am Beleg korrigiert (Kostenformular, #490 PR 3, Durchsicht K3): Die Auswertung desselben
@@ -170,18 +182,42 @@ export async function followInvoiceDate(db: Database, id: string, invoiceDate: s
 
 // Je Beleg mit Auswertung: die Positionen, an denen gebuchte Zeilen hängen, und ob noch eine Zeile
 // offen ist. Belege ohne Auswertung fehlen in der Liste; für sie gilt weiter `invoice_file`.
+//
+// Dazu der Zeitraum, in den die Auswertung bucht, und die Zeiträume, deren Positionen beim Zuordnen im Eingang in Frage
+// kommen (#1029, #1030; `bookingPeriod`, dieselbe Regel wie Ansicht und Planer): der Zielzeitraum, der gewählte, wenn nur
+// das Rechnungsdatum woandershin bucht (`chosenOtherPeriod`, #985 S1), und jeder Zeitraum eines Leistungszeitraums, den das
+// Buchen nach Tagen teilte (#1027; ohne Kostenart, denn der Eingang ordnet den ganzen Beleg zu). Nur ohne gebuchte Zeile:
+// Ein Beleg mit gebuchter Zeile steht nicht im Posteingang, seine Zeiträume sagen die Positionen.
 export async function uploadLinks(db: Executor): Promise<Map<string, UploadLinks>> {
   const all = await db.select().from(assessments)
   const lines = await db.select().from(assessmentLines)
+  const rules = new Map((await readProperties(db)).map((p) => [p.id, rulesOf(p)]))
   const links = new Map<string, UploadLinks>()
   for (const a of all) {
     const own = lines.filter((l) => l.assessmentId === a.id)
     const bookedCents: Record<string, number> = {}
     for (const l of own) if (l.costItemId) bookedCents[l.costItemId] = (bookedCents[l.costItemId] ?? 0) + (l.amountCents ?? 0)
+    const r = a.propertyId === null ? undefined : rules.get(a.propertyId)
+    const periods: PeriodKey[] = []
+    if (r && Object.keys(bookedCents).length === 0) {
+      const target = bookingPeriod(r, a)
+      periods.push(target.key)
+      const chosen = chosenOtherPeriod(r, a, target)
+      if (chosen) periods.push(chosen.key)
+      if (a.serviceFrom && Number(a.serviceFrom.slice(0, 4)) === a.year) {
+        for (const p of periodsOfService(r, a.serviceFrom, a.serviceTo)) if (!periods.includes(p.key)) periods.push(p.key)
+      }
+    }
     links.set(a.file, {
       bookedItemIds: Object.keys(bookedCents),
       bookedCents,
-      assessment: { id: a.id, propertyId: a.propertyId, open: own.some((l) => l.costItemId === null && !l.dismissed) },
+      assessment: {
+        id: a.id, propertyId: a.propertyId, open: own.some((l) => l.costItemId === null && !l.dismissed), period: periods[0] ?? null, periods,
+        ...(r && Object.keys(bookedCents).length === 0 ? { placement: {
+          propertyId: a.propertyId, year: a.year, requestedYear: a.requestedYear, requestedPeriod: a.requestedPeriod,
+          invoiceDate: a.invoiceDate, serviceFrom: a.serviceFrom, serviceTo: a.serviceTo,
+        } } : {}),
+      },
     })
   }
   return links

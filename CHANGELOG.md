@@ -40,6 +40,16 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Eingang bei abweichendem Abrechnungszeitraum: Belege ohne Position stehen im Abrechnungszeitraum statt im
+  Kalenderjahr. Beginnen zwei Zeiträume im selben Jahr (Rumpf und neuer Zeitraum), steht ein Beleg nur noch auf einer
+  Seite, und der Sprung dorthin trifft den richtigen; ein ausgewerteter Beleg steht im Zeitraum, in den er bucht, nicht
+  unter dem Kalenderjahr seiner Rechnung. Das Feld am Beleg heißt dann „Zeitraum“; Liste, Zahl am Reiter, die Zeile mit
+  Belegen an anderer Stelle und die Übersicht aller Objekte zählen nach Zeitraum. Beim Abrechnen im Kalenderjahr ändert
+  sich nichts ([#1029](https://github.com/speedone/mietfuchs/issues/1029)).
+- Eingang und Ordner: Zum Zuordnen stehen die Positionen des Zeitraums, in dem die Rechnung liegt oder in den ihre
+  Auswertung bucht (bei einem Leistungszeitraum über zwei Zeiträume die Positionen beider). Vorher fehlten etwa bei Juli
+  bis Juni für eine Rechnung vom März die Positionen dieses Zeitraums
+  ([#1030](https://github.com/speedone/mietfuchs/issues/1030)).
 - Belege bei abweichendem Abrechnungszeitraum: Eine Rechnung ohne Leistungszeitraum wird nach ihrem Rechnungsdatum
   gebucht. Liegt das Datum außerhalb des gewählten Zeitraums, ist die Zeile gelb und nennt den Zeitraum des Datums,
   statt grün in einen Zeitraum zu buchen, der vor der Rechnung schon zu Ende war. Ein Beleg aus dem Eingang behält den
@@ -62,8 +72,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Eingang hängt, wandert die Zeile zum Teil im selben oder im zeitlich nächsten Zeitraum; offen ist sie erst wieder mit
   dem letzten Teil, vorher sofort
   ([#1027](https://github.com/speedone/mietfuchs/issues/1027)).
-  Zeitraum, und ist er abgeschlossen, sagt sie es für jede Zeile, auch eine neu angelegte. „Von Hand erfassen“
-  öffnet den Zeitraum, in dem das Rechnungsdatum liegt ([#985](https://github.com/speedone/mietfuchs/issues/985)).
 
 ## [0.25.0] – 2026-12-17
 

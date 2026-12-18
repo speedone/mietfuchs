@@ -3525,6 +3525,8 @@ export async function removeProperty(db: Database, id: string): Promise<Property
   // setzt `property_id` auf NULL, und ein Zeitraum ohne Objekt verletzte die Prüfbedingung.
   await db.transaction(async (tx) => {
     await tx.update(assessments).set({ requestedPeriod: null }).where(eq(assessments.propertyId, id))
+    // Ebenso der Zeitraum eines Belegs im Posteingang (#1029, Durchsicht K2): Ohne Objekt gälte er nach keinen Regeln.
+    await tx.update(uploads).set({ period: null }).where(eq(uploads.propertyId, id))
     // Eine Quelle ohne Teile (krumm, etwa aus einem bearbeiteten Backup) hielte den Fremdschlüssel fest (#455).
     await tx.delete(costSources).where(eq(costSources.propertyId, id))
     // Leere eigene Ordner gehen mit (Integrationsdurchsicht 0.22; `document_folders.property_id` ist RESTRICT). Ordner mit

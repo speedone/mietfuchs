@@ -821,7 +821,7 @@ const SIDEBAR_SWITCHERS: Array<[RegExp, Set<string>]> = [
 const PERIOD_OR_PROPERTY = /\bproperties\.map\b|\bpropertyGroups\b|\bswitch(?:Period|Property|Year)\b|\bcalendarYearOptions\b|\byearOptions\b|\byears\.map\b|\b(?:view|period)\.options\b/
 const S18_EXCEPTIONS: Array<[file: string, label: string, reason: string]> = [
   ['./components/ReceiptParts.tsx', 'Objekt für', 'Objekt eines Belegs ohne Position im Eingang, eine Eigenschaft des Belegs (Entwurf mit Speichern)'],
-  ['./components/ReceiptParts.tsx', 'Jahr für', 'Jahr eines Belegs ohne Position im Eingang, eine Eigenschaft des Belegs (Entwurf mit Speichern)'],
+  ['./components/ReceiptParts.tsx', '${yearField} für', 'Jahr eines Belegs ohne Position im Eingang, bei abweichendem Rhythmus sein Zeitraum (#1029), eine Eigenschaft des Belegs (Entwurf mit Speichern)'],
   ['./components/AssessmentReview.tsx', 'Jahr der Buchung', 'In welches Jahr eine Auswertung bucht, eine Eigenschaft des Belegs, kein Filter (Spezifikation Abschnitt 2)'],
   ['./components/TaxYearSelect.tsx', 'aria-label={label}', 'Jahr der Zahlung (Steuer) einer Kostenposition'],
   ['./components/CostPeriodFields.tsx', 'value={form.taxYear}', 'Jahr der Zahlung (Steuer) einer Kostenposition im Formular'],

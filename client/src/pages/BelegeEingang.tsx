@@ -8,9 +8,10 @@
 // auswerten, als Dokument bestätigen oder löschen (#974, inboxSelection.ts, components/InboxBulk.tsx).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { JumpTarget } from '../focus'
-import type { AiStatus, AssessmentView, CostItem, Equipment, LineDecision, Reading, Settings, Tenancy, Unit, UploadInfo, Meter } from '../types'
+import type { AiStatus, AssessmentView, CostItem, Equipment, LineDecision, PeriodKey, PeriodRules, Reading, Settings, Tenancy, Unit, UploadInfo, Meter } from '../types'
 import { costDeviceKinds } from '../deviceKeyForm'
-import { calendarPeriod, periodContext, periodOfKey, rulesOf, startYearOf } from '../../../shared/period.ts'
+import { calendarPeriod, isCalendarRules, periodContext, periodOfKey, rulesOf, startYearOf } from '../../../shared/period.ts'
+import { attachPeriods, inboxPeriodLabel } from '../inboxPeriod'
 import { useLoad, combineLoads, isFresh } from '../useLoad'
 import { inboxOpen } from '../inboxReferral'
 import { useInboxCountsContext } from '../useInboxCounts'
@@ -38,17 +39,17 @@ import { useRetryFocus } from '../retryFocus'
 import { useConfirm, useToast } from '../components/feedback'
 import { renderThumbnail } from '../pdfPreview'
 import { useFocusFirstNew } from '../focusNew'
-import { attachChoices, duplicateHints, inboxOf, inboxPage, INBOX_STEP, receiptCards, receiptName, type FolderFilter, type ReceiptCard, type ReceiptUpload } from '../receipts'
-import { aiMode, BANK_FILE_NAME, discardQuestion, elsewhereGroups, periodKeyOfYear, RECEIPT_ACCEPT, splitFiles, splitForStore, withoutPosition, isBankFileError, skippedText } from '../belegeView'
+import { attachChoices, duplicateHints, inboxFilter, inboxOf, inboxPage, INBOX_STEP, receiptCards, receiptName, type FolderFilter, type ReceiptCard, type ReceiptUpload } from '../receipts'
+import { aiMode, BANK_FILE_NAME, discardQuestion, elsewhereGroups, periodKeyOfYear, type ElsewhereGroup, RECEIPT_ACCEPT, splitFiles, splitForStore, withoutPosition, isBankFileError, skippedText } from '../belegeView'
 import { hasEInvoice } from '../pdfIntake'
 import type { ReceiptStock } from '../receiptStock'
 import type { NavTarget } from '../nav'
 import type { ReceiptStart } from '../receiptForm'
-import { AmountCheckBox, AttachPicker, InboxPlacement, PLACEMENT_FIRST, ReceiptItem, useAttach, useDeleteReceipt, useHighlight } from '../components/ReceiptParts'
+import { AmountCheckBox, AttachPicker, InboxPlacement, PLACEMENT_FIRST, type PlacementChanges, ReceiptItem, useAttach, useDeleteReceipt, useHighlight } from '../components/ReceiptParts'
 import { receiptHref } from '../eInvoiceView'
 import { classifyIntake, placeKeyOf, type IntakeTenancy } from '../intakeClassify'
 import { titleFromFileName } from '../documentForm'
-import { localToday } from '../periodForm'
+import { labelOfKey, localToday } from '../periodForm'
 import { TabActions, useTabSlot } from '../components/TabActions'
 import IntakeDocuments, { type IntakeDocRow } from '../components/IntakeDocuments'
 import { BatchNotice, BulkBar, SelectAllRow } from '../components/InboxBulk'
@@ -158,6 +159,9 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
       fd.append('file', f)
       if (propertyId) fd.append('propertyId', propertyId)
       fd.append('year', String(year))
+      // Der Zeitraum der Seite (#1029): Rumpf und neuer Zeitraum können im selben Jahr beginnen; beim Kalenderobjekt
+      // ist er das Jahr (Durchsicht K1)
+      if (!calendar) fd.append('period', key)
       try {
         const { file } = await api<{ file: string }>('/api/upload', { method: 'POST', body: fd })
         setDocRows((rows) => [...rows, docRowOf(file, { name: f.name, type: f.type, relativePath: relativePathOf(f) })])
@@ -195,7 +199,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   useEffect(() => () => sweep(), [sweep])
   // Objekt und Jahr für die Auswertung (#170); ein neuer Beleg steht damit im Eingang dieses Objekts, falls er
   // ungebucht bleibt.
-  const target: QueueTarget = { propertyId, year, period: key, pageImageEdge: settings?.ai?.pageImageEdge ?? undefined }
+  const target: QueueTarget = { propertyId, year, period: key, storePeriod: calendar ? undefined : key, pageImageEdge: settings?.ai?.pageImageEdge ?? undefined }
   const queue = useMemo(() => all.filter((x) => belongsTo(x, propertyId, key)), [all, propertyId, key])
   const isReading = (x: QueueEntry) => x.status === 'fertig' && x.result?.kind === 'zaehler'
   const isInvoice = (x: QueueEntry) => x.result?.kind === 'rechnung'
@@ -461,6 +465,9 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
       fd.append('file', f)
       if (propertyId) fd.append('propertyId', propertyId)
       fd.append('year', String(year))
+      // Der Zeitraum der Seite (#1029): Rumpf und neuer Zeitraum können im selben Jahr beginnen; beim Kalenderobjekt
+      // ist er das Jahr (Durchsicht K1)
+      if (!calendar) fd.append('period', key)
       try {
         await api('/api/upload', { method: 'POST', body: fd })
         done++
@@ -514,13 +521,16 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
 
   const allCards = useMemo(() => receiptCards(stock.uploads, stock.costItems), [stock.uploads, stock.costItems])
   const hints = useMemo(() => duplicateHints(allCards), [allCards])
-  const filter: FolderFilter = useMemo(() => ({ propertyId: properties.length > 1 && propertyId ? propertyId : 'all', year }), [properties.length, propertyId, year])
+  // Bei abweichendem Rhythmus nach dem Zeitraum (#1029, `inboxFilter`), beim Kalenderobjekt nach dem Jahr
+  const filter: FolderFilter = useMemo(() => inboxFilter({ many: properties.length > 1, propertyId, year, key, rules }), [properties.length, propertyId, year, key, rules])
+  // Die Regeln eines Objekts; ohne Objekt die der Seite
+  const rulesFor = useCallback((pid: string | null): PeriodRules => rulesOf(properties.find((p) => p.id === (pid ?? propertyId)) ?? null), [properties, propertyId])
   const inbox = useMemo(() => inboxOf(allCards, filter), [allCards, filter])
   const shownAssessments = useMemo(() => new Set(assessments.filter((v) => v.open).map((v) => v.id)), [assessments])
   const { cards: freeAll, kept } = useMemo(() => withoutPosition(inbox.here, all, shownAssessments), [inbox.here, all, shownAssessments])
   // Was gerade als Dokument zur Bestätigung steht, steht nicht zugleich unter „Ohne Position“
   const freeCards = freeAll.filter((c) => !docFiles.has(c.upload.file))
-  const elsewhere = useMemo(() => elsewhereGroups(allCards, filter, shownAssessments), [allCards, filter, shownAssessments])
+  const elsewhere = useMemo(() => elsewhereGroups(allCards, filter, shownAssessments, rulesFor), [allCards, filter, shownAssessments, rulesFor])
   // Die Zahl in der Seitenleiste folgt dieser Seite, solange sie offen ist (Durchsicht Schritt 5, S1): dieselbe Rechnung
   // (`inboxOpen`) aus dem, was hier steht; ohne frische Daten keine.
   const reportCount = useInboxCountsContext()?.report
@@ -530,7 +540,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   useEffect(() => { reportCount?.(pageCount) }, [reportCount, pageCount])
   useEffect(() => () => reportCount?.(null), [reportCount])
   // Die neuesten 20, darunter „Ältere anzeigen (N)“; ein anderes Objekt oder Jahr beginnt wieder bei 20.
-  const inboxScope = `${filter.propertyId}|${filter.year}`
+  const inboxScope = `${filter.propertyId}|${filter.year}|${filter.period?.key ?? ''}`
   const [inboxCount, setInboxCount] = useState({ scope: inboxScope, count: INBOX_STEP })
   const inboxShown = inboxPage(freeCards, inboxCount.scope === inboxScope ? inboxCount.count : INBOX_STEP)
   // Nach „Ältere anzeigen“ der Fokus auf die erste neu gezeigte Karte (Durchsicht von PR #449, K3)
@@ -545,17 +555,28 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
 
   // Die Positionen, denen ein Beleg zugeordnet werden kann: die ohne Beleg im Objekt und Jahr, denen er zugedacht ist,
   // sonst in denen der Auswahl. Zugedacht ist, was die Karte gerade zeigt, auch ein noch nicht gespeicherter Entwurf
-  // (#309).
-  const candidatesFor = (u: Pick<UploadInfo, 'propertyId' | 'year'>): CostItem[] => {
-    const pid = u.propertyId ?? (filter.propertyId === 'all' ? null : filter.propertyId)
-    const y = u.year ?? year
+  // (#309). Bei abweichendem Rhythmus zählt der Zeitraum (#1030): ungeändert die Zeiträume des Belegs (`attachPeriods`:
+  // Rechnungsdatum, Ziel der Auswertung, gewählter Zeitraum, Teile eines Leistungszeitraums), im Entwurf der gewählte.
+  const candidatesFor = (u: ReceiptUpload, placement: { propertyId: string | null; year: number | null; period: PeriodKey | null; dirty: boolean }): CostItem[] => {
+    const pid = placement.propertyId ?? (filter.propertyId === 'all' ? null : filter.propertyId)
+    const y = placement.year ?? year
+    const r = rulesFor(pid)
+    const byPeriod = !isCalendarRules(r)
+    const own = placement.dirty ? [] : attachPeriods(r, u)
+    const periods = new Set<PeriodKey>(own.length > 0 ? own : [placement.period ?? (placement.year === null && (pid ?? propertyId) === propertyId ? key : periodKeyOfYear(r, y))])
     return stock.costItems
-      .filter((c) => (pid === null || c.propertyId === pid) && startYearOf(c.period) === y)
+      .filter((c) => (pid === null || c.propertyId === pid) && (byPeriod ? periods.has(c.period) : startYearOf(c.period) === y))
       .filter((c) => !c.invoiceFile || !present.has(c.invoiceFile))
       .sort((a, b) => startYearOf(b.period) - startYearOf(a.period) || a.category.localeCompare(b.category, 'de') || a.description.localeCompare(b.description, 'de'))
   }
 
-  async function place(u: UploadInfo, changes: { propertyId?: string | null; year?: number | null }) {
+  // Der Zeitraum einer Position in der Auswahl: beim Kalenderobjekt das Jahr wie bisher, sonst „2025/2026“ (#1030)
+  const periodText = (c: CostItem): string => {
+    const r = rulesFor(c.propertyId)
+    return isCalendarRules(r) ? String(startYearOf(c.period)) : labelOfKey(r, c.period)
+  }
+
+  async function place(u: UploadInfo, changes: PlacementChanges) {
     await api(`/api/uploads/${encodeURIComponent(u.file)}`, { method: 'PUT', body: JSON.stringify(changes) })
     // In ein anderes Objekt verschoben: Die Auswertung geht mit, hier ist sie erledigt (nicht „übernommen“)
     if (changes.propertyId !== undefined && changes.propertyId !== null && changes.propertyId !== propertyId) forgetFile(u.file)
@@ -798,18 +819,18 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
             onRetry={() => { focusAfterRetry(keptEntry.id); retry(keptEntry.id) }} onOpenSettings={onOpenAiSettings} />
         )}
         <div className="receipt-inbox-controls">
-          <InboxPlacement upload={upload} properties={properties} yearOptions={yearOptions} hideYear={review !== null} onSave={(changes) => place(upload, changes)}
+          <InboxPlacement upload={upload} properties={properties} yearOptions={yearOptions} rulesFor={rulesFor} hideYear={review !== null} onSave={(changes) => place(upload, changes)}
             onDirty={review ? undefined : (dirty) => markUnsaved(upload.file, dirty)}>
             {(placement) => (
               <>
-                {candidatesFor(placement).length > 0 && (() => {
+                {candidatesFor(upload, placement).length > 0 && (() => {
                   // Passt die Kostenart, die der Name des Belegs nennt, stehen diese Positionen oben
                   // (shared/duplicates.ts); sonst die Liste wie gehabt.
-                  const choices = attachChoices(upload, candidatesFor(placement))
-                  const option = (c: CostItem) => <option key={c.id} value={c.id}>{startYearOf(c.period)} · {c.category} · {c.description} · {fmtEuro(c.amountCents)}</option>
+                  const choices = attachChoices(upload, candidatesFor(upload, placement))
+                  const option = (c: CostItem) => <option key={c.id} value={c.id}>{periodText(c)} · {c.category} · {c.description} · {fmtEuro(c.amountCents)}</option>
                   return (
                     <AttachPicker label={`${receiptName(upload)} einer Position zuordnen`} what={`Position für ${receiptName(upload)}`}
-                      placeholder="Position wählen …" scope={upload.file} values={candidatesFor(placement).map((c) => c.id)}
+                      placeholder="Position wählen …" scope={upload.file} values={candidatesFor(upload, placement).map((c) => c.id)}
                       onSave={(id) => (review ? attachInstead(review, id) : attach.attachById(id, upload.file))}>
                       {choices.likely.length > 0 ? (
                         <>
@@ -865,11 +886,17 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
 
   // Der Sprung zu Belegen ohne Position eines anderen Objekts oder Jahres: dort der Zeitraum, der im Jahr des Belegs
   // beginnt
-  const jumpElsewhere = (g: { propertyId: string | null; year: number | null }) => {
+  const jumpElsewhere = (g: ElsewhereGroup) => {
     const there = g.propertyId ? properties.find((p) => p.id === g.propertyId) ?? property : property
     const y = g.year ?? year
-    // Immer mit Zeitraum, auch beim Wechsel nur des Objekts (Nachdurchsicht S-B)
-    void switchTo(g.propertyId ?? undefined, periodKeyOfYear(rulesOf(there ?? null), y))
+    // Immer mit Zeitraum, auch beim Wechsel nur des Objekts (Nachdurchsicht S-B); bei abweichendem Rhythmus der des
+    // Belegs (#1029)
+    void switchTo(g.propertyId ?? undefined, g.period ?? periodKeyOfYear(rulesOf(there ?? null), y))
+  }
+  // Wo die Zeile „Ohne Position an anderer Stelle“ hinführt: der Zeitraum in Worten, sonst das Jahr
+  const elsewhereWhen = (g: ElsewhereGroup): string | number | null => {
+    if (g.period === null) return g.year
+    return inboxPeriodLabel(rulesFor(g.propertyId), g.period)
   }
 
   // Eine Karte der Warteschlange: wartend, laufend, ein erkannter Zählerstand, ein Fehler, ein gespeicherter Beleg
@@ -1106,8 +1133,8 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
         <div className="row center no-print" role="group" aria-label="Belege ohne Position in anderen Objekten und Jahren">
           <span className="muted">Ohne Position an anderer Stelle:</span>
           {elsewhere.map((g) => (
-            <button key={`${g.propertyId ?? ''}:${g.year ?? ''}`} type="button" className="btn small ghost" onClick={() => jumpElsewhere(g)}>
-              {g.count} {plural(g.count, 'Beleg', 'Belege')} bei {[g.propertyId ? `„${propertyName(g.propertyId)}“` : null, g.year].filter(Boolean).join(', ')} →
+            <button key={`${g.propertyId ?? ''}:${g.year ?? ''}:${g.period ?? ''}`} type="button" className="btn small ghost" onClick={() => jumpElsewhere(g)}>
+              {g.count} {plural(g.count, 'Beleg', 'Belege')} bei {[g.propertyId ? `„${propertyName(g.propertyId)}“` : null, elsewhereWhen(g)].filter(Boolean).join(', ')} →
             </button>
           ))}
         </div>
