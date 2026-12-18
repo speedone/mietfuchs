@@ -4,7 +4,7 @@
 import type { QueueEntry } from './evaluationQueue'
 import { isReceipt, type FolderFilter, type ReceiptCard } from './receipts'
 import type { AiStatus, AssessmentSource, PeriodRules, UploadInfo } from './types'
-import { calendarPeriod, periodsBetween } from '../../shared/period.ts'
+import { periodStartingIn } from '../../shared/period.ts'
 
 // ---------- Ablage ----------
 
@@ -116,9 +116,10 @@ export function placeOf(u: Pick<UploadInfo, 'propertyId' | 'year'>, here: { prop
   return propertyId === null && year === null ? null : { propertyId, year }
 }
 
-// Der Zeitraum, der im Kalenderjahr beginnt (wie die Mappe des Ordners), beim Kalenderobjekt das Jahr selbst
+// Der Zeitraum, der im Kalenderjahr beginnt (wie die Mappe des Ordners und der gewählte Zeitraum einer Auswertung, eine
+// Regel in `periodStartingIn`, #985), beim Kalenderobjekt das Jahr selbst
 export function periodKeyOfYear(rules: PeriodRules, year: number): string {
-  return periodsBetween(rules, `${year}-01-01`, `${year}-12-31`).find((p) => p.from.startsWith(`${year}-`))?.key ?? calendarPeriod(year)
+  return periodStartingIn(rules, year).key
 }
 
 // ---------- Zuordnen statt Buchen ----------

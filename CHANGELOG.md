@@ -6,6 +6,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Belege bei abweichendem Abrechnungszeitraum: Eine Rechnung ohne Leistungszeitraum wird nach ihrem Rechnungsdatum
+  gebucht. Liegt das Datum außerhalb des gewählten Zeitraums, ist die Zeile gelb und nennt den Zeitraum des Datums,
+  statt grün in einen Zeitraum zu buchen, der vor der Rechnung schon zu Ende war. Ein Beleg aus dem Eingang behält den
+  Zeitraum der Seite, auch einen Rumpf oder bei Oktober bis September; vorher galt dort der vorherige Zeitraum als
+  gewählt ([#985](https://github.com/speedone/mietfuchs/issues/985)).
+
 ## [0.25.0] – 2026-12-17
 
 ### Hinzugefügt

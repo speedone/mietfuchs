@@ -4905,9 +4905,10 @@ async function rememberAssessment(req: Request, file: DocumentSource, extraction
         // ungesehen in ein anderes Jahr. Den Zeitraum bildet saveAssessment.
         requestedYear: chosen,
         // Der gewählte Zeitraum (#208): der einer früheren Auswertung, sonst der mitgeschickte (die
-        // Seite, von der aus ausgewertet wurde), solange der Beleg kein eigenes Jahr trägt. Er gilt
-        // nur, wenn es ihn für das Objekt gibt; sonst bildet saveAssessment ihn aus dem Jahr.
-        requestedPeriod: previous ? previous.assessment.requestedPeriod : row?.year == null ? parsePeriodKey(body.period) : null,
+        // Seite, von der aus ausgewertet wurde). Er gilt nur, wenn es ihn für das Objekt gibt und er im
+        // gewählten Jahr beginnt; sonst bildet saveAssessment ihn aus dem Jahr (#985: vorher fiel er
+        // weg, sobald der Beleg ein Jahr trug, und der Eingang legt jeden Beleg vorher mit Jahr ab).
+        requestedPeriod: previous ? previous.assessment.requestedPeriod : parsePeriodKey(body.period),
         ...serviceOfExtraction(extraction),
         vendor: extraction.vendor ?? null,
         invoiceDate: isDateOnly(extraction.invoiceDate) ? extraction.invoiceDate : null,

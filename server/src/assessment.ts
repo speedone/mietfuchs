@@ -7,11 +7,11 @@ import type {
   StoredAssessment, StoredAssessmentLine, Unit, VatByRate,
 } from '../../shared/types.ts'
 import { isNotAllocable, matchCategory } from '../../shared/categories.ts'
-import { calendarPeriod, periodContext, periodLabel, periodOfKey } from '../../shared/period.ts'
+import { calendarPeriod, periodContext, periodLabel } from '../../shared/period.ts'
 import { normalizedText, sameCostCandidates } from '../../shared/duplicates.ts'
 import { costItemBody, showsTaxUnitField, type CostItemDraft } from '../../shared/costItem.ts'
 import { isInvoicePart } from '../../shared/splitPart.ts'
-import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, informsOnly, invoiceSumCheck, scorePosition, serviceHomeOfAssessment } from '../../shared/assessment.ts'
+import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, informsOnly, invoiceSumCheck, otherPeriodReason, scorePosition } from '../../shared/assessment.ts'
 
 // Eine Zeile, wie sie aus der KI kommt, noch ohne Nummer und ohne Buchung.
 export type NewLine = Pick<StoredAssessmentLine, 'description' | 'category' | 'categoryGuessed' | 'amountCents' | 'labor35aCents' | 'inputVatCents' | 'inputVatByRate'> & { laborGuessed?: boolean }
@@ -314,25 +314,15 @@ function suggestLine(line: StoredAssessmentLine, a: StoredAssessment, others: re
     matchedByDesc: line.categoryGuessed, vendor, detectedYear: a.detectedYear, targetYear: a.year, targetPeriod: target.key, existingItems: pool,
     priorYearDeviationPct: categoryDeviationPct(ctx.items, line.category, at, deviation.amountCents, deviation.replacedCents),
   })
-  // Das Jahr aus dem Beleg weicht vom gewählten ab (Schlussdurchsicht, I1): Gebucht wird im Jahr
-  // des Belegs, aber nie ungesehen. Eine Jahresrechnung vom Februar, deren Leistungszeitraum die KI
-  // nicht gelesen hat, landete sonst mit „Alle grünen übernehmen“ in der Abrechnung des Folgejahres.
-  // Verglichen wird der gewählte Zeitraum mit dem, in den gebucht wird (#208); ohne Objekt gibt es
-  // keinen Zeitraum, dann das gewählte Kalenderjahr. Beim Kalenderobjekt sind es die Jahreszahlen
-  // wie bisher.
-  const requested = a.requestedPeriod === null ? null : periodOfKey(rules, a.requestedPeriod)
-  const requestedYear = a.requestedYear
-  // Folgt der Zeitraum dem Leistungszeitraum (#983) und ist das Jahr des Belegs das gewählte, ist es kein anderes Jahr: Im
-  // Rumpf 01.08.–31.12.2026 gewählt, bildet das Jahr 2026 sonst 2025/2026, und jeder richtige Beleg dort wäre gelb.
-  const byService = serviceHomeOfAssessment(rules, a) !== null && requestedYear === a.year
-  const otherYear = requested !== null ? requested.key !== target.key && !byService : requestedYear !== null && requestedYear !== a.year
+  // Gelb, wenn nicht in den gewählten Zeitraum gebucht wird; Regel und Satz in `otherPeriodReason` (shared/assessment.ts).
+  const otherReason = otherPeriodReason(rules, a, target)
   const built = costItemBody(lineDraft(fields, { vendor, invoiceFile: a.file, taxYear: bookingTaxYear(target, a) }, ctx.units), ctx.units, target.key)
   const problem = 'error' in built ? built.error : null
   let level = score.level
   const reasons = [...score.reasons]
-  if (otherYear) {
+  if (otherReason !== null) {
     if (level === 'gruen') level = 'gelb'
-    reasons.push(`Beleg aus ${a.year}, gewählt war ${requested ? periodLabel(requested) : requestedYear} - gebucht wird in ${periodLabel(target)}; sonst das Jahr der Buchung ändern`)
+    reasons.push(otherReason)
   }
   const held = holderReasons(holders, (f) => ctx.twinNames.get(f) ?? f)
   if (held.length > 0) {
@@ -399,7 +389,7 @@ function suggestLine(line: StoredAssessmentLine, a: StoredAssessment, others: re
     sameReceipt: sameReceipt.map((c) => ({ id: c.id, description: c.description, amountCents: c.amountCents, invoiceFile: c.invoiceFile ?? null, key: c.key, formOnly: false })),
     level,
     reasons,
-    preselected: ctx.twinOf === null && !otherYear && !line.laborGuessed && info.length === 0 && aiRowPreselected({ category: line.category, preselect: aiPositionPreselect(defaults), problem, level, candidates }),
+    preselected: ctx.twinOf === null && otherReason === null && !line.laborGuessed && info.length === 0 && aiRowPreselected({ category: line.category, preselect: aiPositionPreselect(defaults), problem, level, candidates }),
   }
 }
 

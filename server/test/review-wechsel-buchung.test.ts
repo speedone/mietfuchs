@@ -47,8 +47,10 @@ test('Review B2: gebuchte Rechnung, Wechsel mit den Vorschlägen, danach zweite 
     assert.ok(r && 'property' in r, JSON.stringify(r))
     const show = async () => (await opened.read(readStock)).costItems.filter((c: CostItem) => c.category === 'Grundsteuer').map((c: CostItem) => [c.id, c.period, c.amountCents, c.taxYear ?? null])
 
+    // Das Rechnungsdatum liegt im gewählten Rumpf: Läge es danach, buchte der Beleg in 2025/2026 (#985), und das Verknüpfen
+    // scheiterte schon am anderen Zeitraum, nicht an der Regel, die hier geprüft wird.
     const b = await opened.write((db) => saveAssessment(db, {
-      file: 'gs2.pdf', propertyId: 'objekt-1', year: 2025, detectedYear: 2025, requestedYear: 2025, requestedPeriod: periodKey('2025-01'), vendor: 'Stadt', invoiceDate: '2025-08-10',
+      file: 'gs2.pdf', propertyId: 'objekt-1', year: 2025, detectedYear: 2025, requestedYear: 2025, requestedPeriod: periodKey('2025-01'), vendor: 'Stadt', invoiceDate: '2025-05-10',
       totalGrossCents: null, amountsAdjusted: null, laborFromTotal: false,
       lines: [{ description: 'Grundsteuer Änderungsbescheid', category: 'Grundsteuer', categoryGuessed: false, amountCents: 5000, labor35aCents: null }],
     }, { id: 'a2', now: '2026-03-02T00:00:00Z' }))
@@ -79,8 +81,10 @@ test('Review B2 (a): Wer trotzdem teilt, kann eine weitere Zeile nicht mit einem
     })
     assert.ok(r && 'property' in r, JSON.stringify(r))
     fs.writeFileSync(path.join(uploadDir, 'gs2.pdf'), '%PDF gs2')
+    // Das Rechnungsdatum liegt im gewählten Rumpf: Läge es danach, buchte der Beleg in 2025/2026 (#985), und das Verknüpfen
+    // scheiterte schon am anderen Zeitraum, nicht an der Regel, die hier geprüft wird.
     const b = await opened.write((db) => saveAssessment(db, {
-      file: 'gs2.pdf', propertyId: 'objekt-1', year: 2025, detectedYear: 2025, requestedYear: 2025, requestedPeriod: periodKey('2025-01'), vendor: 'Stadt', invoiceDate: '2025-08-10',
+      file: 'gs2.pdf', propertyId: 'objekt-1', year: 2025, detectedYear: 2025, requestedYear: 2025, requestedPeriod: periodKey('2025-01'), vendor: 'Stadt', invoiceDate: '2025-05-10',
       totalGrossCents: null, amountsAdjusted: null, laborFromTotal: false,
       lines: [{ description: 'Grundsteuer Änderungsbescheid', category: 'Grundsteuer', categoryGuessed: false, amountCents: 5000, labor35aCents: null }],
     }, { id: 'a2', now: '2026-03-02T00:00:00Z' }))

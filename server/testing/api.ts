@@ -1129,6 +1129,8 @@ export const RECHNUNGEN: Record<string, FakeInvoice> = {
   VORJAHR: { vendor: 'Hausmeisterdienst Muster', invoiceDate: '2025-02-10', totalGrossEur: 300, positions: [{ description: 'Hausmeisterdienst', category: 'Hauswart', amountEur: 300 }] },
   // Leistungszeitraum November 2026 (#983): gehört bei August bis Juli mit Rumpf ab August 2026 in den Rumpf.
   NOVEMBER: { vendor: 'Reinigung Muster', invoiceDate: '2026-12-03', periodStart: '2026-11-01', periodEnd: '2026-11-30', totalGrossEur: 240, positions: [{ description: 'Treppenhausreinigung November', category: 'Gebäudereinigung', amountEur: 240 }] },
+  // Rechnungsdatum Dezember 2026, kein Leistungszeitraum (#985): gehört im selben Objekt ebenso in den Rumpf.
+  DEZEMBER: { vendor: 'Reinigung Muster', invoiceDate: '2026-12-03', totalGrossEur: 180, positions: [{ description: 'Treppenhausreinigung', category: 'Gebäudereinigung', amountEur: 180 }] },
 }
 
 export type Evaluated = { file: string, assessment: AssessmentView | null }

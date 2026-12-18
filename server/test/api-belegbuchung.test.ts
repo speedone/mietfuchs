@@ -883,6 +883,32 @@ test('Belegbuchung (#983): bucht nach dem Leistungszeitraum in den Rumpf, gleich
   }, { invoices: RECHNUNGEN })
 })
 
+// #985: Derselbe Fall ohne Leistungszeitraum, wie der Eingang ihn schickt: erst gespeichert mit dem Jahr der Seite
+// (2026, der Rumpf), dann ausgewertet mit dem Zeitraum der Seite. Vorher galt als gewählt der Zeitraum mit den meisten
+// Tagen in 2026 (2025/2026), und die Rechnung vom 03.12.2026 wurde grün dorthin gebucht.
+test('Belegbuchung (#985): aus dem Eingang bleibt der Rumpf gewählt, die Rechnung ohne Leistungszeitraum bucht dorthin', async () => {
+  await withOllama(async (s) => {
+    await inDatabase(s, async (db) => {
+      await db.update(propertiesTable).set({ periodStartMonth: 8 }).where(eq(propertiesTable.id, 'objekt-1'))
+      await db.insert(periodChangesTable).values([{ propertyId: 'objekt-1', fromMonth: '2027-01' }])
+    })
+    const file = await uploadBelegFile(s, `${PDF}%DEZEMBER\n`, 'dezember.pdf', { propertyId: 'objekt-1', year: '2026' })
+    const a = assessmentOf(await evaluate(s, 'DEZEMBER', { existingFile: file, propertyId: 'objekt-1', year: '2026', period: '2026-08' }))
+    assert.deepEqual([a.requestedPeriod, a.targetPeriod], ['2026-08', '2026-08'])
+    assert.deepEqual(a.lines.map((l) => l.suggestion?.level), ['gruen'], JSON.stringify(a.lines.map((l) => l.suggestion?.reasons)))
+    // Ohne mitgeschickten Zeitraum gilt der, der im Jahr des Belegs beginnt: ebenso der Rumpf.
+    const other = await uploadBelegFile(s, `${PDF}%DEZEMBER2\n`, 'dezember-2.pdf', { propertyId: 'objekt-1', year: '2026' })
+    const b = assessmentOf(await evaluate(s, 'DEZEMBER', { existingFile: other, propertyId: 'objekt-1', year: '2026' }))
+    assert.deepEqual([b.requestedPeriod, b.targetPeriod], ['2026-08', '2026-08'])
+    // Gewählt 2025/2026: Die Rechnung datiert nach dessen Ende, gelb und in den Rumpf.
+    const third = await uploadBelegFile(s, `${PDF}%DEZEMBER3\n`, 'dezember-3.pdf', { propertyId: 'objekt-1', year: '2025' })
+    const c = assessmentOf(await evaluate(s, 'DEZEMBER', { existingFile: third, propertyId: 'objekt-1', year: '2025', period: '2025-08' }))
+    assert.deepEqual([c.requestedPeriod, c.targetPeriod], ['2025-08', '2026-08'])
+    assert.deepEqual(c.lines.map((l) => l.suggestion?.level), ['gelb'])
+    assert.ok(c.lines[0]?.suggestion?.reasons.some((r) => /gebucht wird in 01\.08\.–31\.12\.2026/.test(r)), JSON.stringify(c.lines[0]?.suggestion?.reasons))
+  }, { invoices: RECHNUNGEN })
+})
+
 // #983, Formular: Eine kalte Position, deren Leistungszeitraum ganz in einem anderen Zeitraum liegt, fragt nach
 // (409, `question: 'servicePeriod'`, mit dem Zeitraum, in den sie gehört); bestätigt bleibt sie, wo sie steht.
 test('Kosten (#983): Leistungszeitraum ganz in einem anderen Zeitraum fragt nach, bestätigt wird gespeichert', async () => {

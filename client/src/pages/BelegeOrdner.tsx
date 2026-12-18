@@ -12,7 +12,7 @@ import { appFetch } from '../access'
 // Der Ordner gliedert nach Kalenderjahren, denn Belege tragen Kalenderjahre (#208, Entwurf
 // 5.2: `uploads.year` bleibt). Die Mappe für Mieter gehört dagegen zu einer Abrechnung, also zu
 // einem Zeitraum des Objekts.
-import { isCalendarRules, periodContaining, periodLabel, periodsBetween, rulesOf, startYearOf } from '../../../shared/period.ts'
+import { isCalendarRules, periodLabel, periodStartingIn, rulesOf, startYearOf } from '../../../shared/period.ts'
 import { renderInvoicePages, renderThumbnail } from '../pdfPreview'
 import { eInvoicePdfOf } from '../eInvoicePdf'
 import { buildTenantFolderPdf, isIndividualAmounts, planTenantFolder, type TenantFolderPlan } from '../tenantFolder'
@@ -78,10 +78,8 @@ async function downloadTenantFolder(plan: TenantFolderPlan, meta: FolderMeta): P
 const fileLabel = (s: string) => s.normalize('NFC').replace(/[^\w\-äöüÄÖÜß]+/g, '-').replace(/^-+|-+$/g, '') || 'objekt'
 
 // Der Abrechnungszeitraum, den die Mappe eines Kalenderjahres meint (#208): der, der im Jahr
-// beginnt; beim Kalenderobjekt das Jahr selbst.
-function packPeriod(rules: PeriodRules, year: number): BillingPeriod {
-  return periodsBetween(rules, `${year}-01-01`, `${year}-12-31`).find((p) => p.from.startsWith(`${year}-`)) ?? periodContaining(rules, `${year}-01-01`)
-}
+// beginnt; beim Kalenderobjekt das Jahr selbst. Eine Regel mit dem Eingang und der Auswertung (#985).
+const packPeriod = periodStartingIn
 
 function FolderPacks({ propertyId, propertyName, year, chosen, rules, uploads, costItems, make, openNow = false, onOpened }: {
   propertyId: string
