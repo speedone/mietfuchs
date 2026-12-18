@@ -39,7 +39,13 @@ export type ReminderView = {
 
 // Nur was der Mieter schuldet, bekommt eine Erinnerung: eine offene Nachzahlung oder, nach dem Wiederöffnen mit kleinerem
 // oder ohne Guthaben, das zu viel Ausgezahlte (Durchsicht B1). Ein Guthaben schuldet der Vermieter.
-export const remindable = (c: Pick<SettlementClaim, 'openCents'>): boolean => c.openCents > 0
+// #988: Ist die Nachzahlung in Raten vereinbart, ist der Rest bis zu den Terminen gestundet; erinnert wird nur an Raten,
+// deren Termin vorbei ist (`installmentOverdueCents` vom Server). Ohne überfällige Rate keine Erinnerung.
+export const remindable = (c: Pick<SettlementClaim, 'openCents' | 'installmentPlanId' | 'installmentOverdueCents'>): boolean =>
+  c.openCents > 0 && (c.installmentPlanId === undefined || (c.installmentOverdueCents ?? 0) > 0)
+// Der Betrag, um den die Erinnerung bittet: ohne Vereinbarung der offene Rest, mit ihr nur das Überfällige.
+const remindCents = (c: Pick<SettlementClaim, 'openCents' | 'installmentPlanId' | 'installmentOverdueCents'>): number =>
+  c.installmentPlanId === undefined ? c.openCents : Math.min(c.openCents, Math.max(0, c.installmentOverdueCents ?? 0))
 
 // Vorgabe für „Bitte zahlen bis“: zwei Wochen ab heute. Eine Vorgabe, keine Frist aus dem Gesetz; der Vermieter ändert sie.
 export function defaultPayBy(today: string): string {
@@ -102,6 +108,12 @@ export function reminderView(i: {
   const vatText = vatSplit(c.dueCents, c.dueVatCents ?? 0, 'darin')
   const vat = vatText === '' ? '' : ` (${vatText})`
   const purpose = c.invoiceNumber ? `Rechnung Nr. ${c.invoiceNumber}, ${c.unitName}` : `${c.label}, ${c.unitName}`
+  const installment = c.installmentPlanId !== undefined && !repay
+  const ask = installment ? fmtEuro(remindCents(c)) : 'den offenen Betrag'
+  // Ohne „fällig“ (Entscheidung #763: keine Begriffe, die nach Rechtsfolge klingen); gesagt wird, was vereinbart ist.
+  const installmentText = installment
+    ? ` Dafür ist eine Ratenzahlung vereinbart; aus Raten, deren Termin vorbei ist, sind ${fmtEuro(remindCents(c))} noch nicht gezahlt. Der übrige Betrag ist bis zu den vereinbarten Terminen gestundet.`
+    : ''
   const account = iban !== '' ? ` auf das Konto mit der IBAN ${formatIban(iban)}${name ? ` (${name})` : ''}` : ''
   return {
     head: {
@@ -114,11 +126,11 @@ export function reminderView(i: {
     subject: `Zahlungserinnerung: ${repay ? 'Rückzahlung' : 'Nachzahlung'} aus der ${c.label}${where ? `\n${where}` : ''}`,
     salutation: salutationOf(t.tenantName, t.letterSalutation),
     paragraphs: [
-      `aus der ${c.label}${invoice}${where ? ` für ${where}` : ''}${sent} ergab sich für Sie ${result}${vat}.${laterText} ${paid} ${repay ? 'Zurückzuzahlen sind damit' : 'Offen sind damit noch'} ${fmtEuro(c.openCents)}.`,
+      `aus der ${c.label}${invoice}${where ? ` für ${where}` : ''}${sent} ergab sich für Sie ${result}${vat}.${laterText} ${paid} ${repay ? 'Zurückzuzahlen sind damit' : 'Offen sind damit noch'} ${fmtEuro(c.openCents)}.${installmentText}`,
       // Ohne IBAN keine Überweisung „auf das Konto“ (K3), nur die Bitte um Zahlung; der Verwendungszweck gilt dann für jeden Weg.
       iban !== ''
-        ? `Bitte überweisen Sie den offenen Betrag bis zum ${fmtDate(i.payBy)}${account}. Geben Sie als Verwendungszweck bitte „${purpose}“ an.`
-        : `Bitte zahlen Sie den offenen Betrag bis zum ${fmtDate(i.payBy)}. Geben Sie dabei bitte „${purpose}“ an.`,
+        ? `Bitte überweisen Sie ${ask} bis zum ${fmtDate(i.payBy)}${account}. Geben Sie als Verwendungszweck bitte „${purpose}“ an.`
+        : `Bitte zahlen Sie ${ask} bis zum ${fmtDate(i.payBy)}. Geben Sie dabei bitte „${purpose}“ an.`,
       'Haben Sie den Betrag in den letzten Tagen schon überwiesen, ist dieses Schreiben damit erledigt. Bei Fragen zur Abrechnung melden Sie sich bitte.',
     ],
     rows: [
@@ -129,7 +141,7 @@ export function reminderView(i: {
     openCents: c.openCents,
     openLabel: repay ? 'Zurückzuzahlen' : 'Offen',
     tableLabel: c.dueCents > 0 ? 'Nachzahlung und Zahlungen' : c.dueCents < 0 ? 'Guthaben, Auszahlungen und Zahlungen' : 'Ergebnis, Auszahlungen und Zahlungen',
-    summary: `${c.label}: ${c.dueCents > 0 ? `Nachzahlung ${fmtEuro(c.dueCents)}` : c.dueCents < 0 ? `Guthaben ${fmtEuro(-c.dueCents)}` : 'Ergebnis ausgeglichen'}, ${repay ? 'zurückzuzahlen' : 'offen'} ${fmtEuro(c.openCents)}.`,
+    summary: `${c.label}: ${c.dueCents > 0 ? `Nachzahlung ${fmtEuro(c.dueCents)}` : c.dueCents < 0 ? `Guthaben ${fmtEuro(-c.dueCents)}` : 'Ergebnis ausgeglichen'}, ${repay ? 'zurückzuzahlen' : 'offen'} ${fmtEuro(c.openCents)}${installment ? `, davon aus Raten überfällig ${fmtEuro(remindCents(c))}` : ''}.`,
     greeting: 'Mit freundlichen Grüßen',
     signature: name,
   }

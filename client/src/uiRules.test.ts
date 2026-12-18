@@ -1025,6 +1025,7 @@ const REQUIRED_HELPERS_IN_DRAWER = new Map<string, string>([
   ['./components/CommercialShareFields.tsx', 'Betrag oder Prozentsatz des Vorwegabzugs für Gewerbe, nur im Seitenfenster der Kostenposition (#1015)'],
   ['./components/DeviceKeyFields.tsx', 'Art der Geräte beim Schlüssel nach Geräten, nur im Seitenfenster der Kostenposition (#801)'],
   ['./components/FuelCard.tsx', 'text() zeichnet die Felder der Lieferung, aufgerufen nur im Seitenfenster (#346 Schritt 7)'],
+  ['./components/InstallmentDrawer.tsx', 'PlanForm zeichnet die Felder einer Ratenvereinbarung, aufgerufen nur im Seitenfenster (#988)'],
   ['./components/HcaFields.tsx', 'Skala und Bewertungsfaktor eines Heizkostenverteilers, nur im Seitenfenster des Zählers (#723)'],
   ['./components/PropertyFields.tsx', 'die Felder eines Objekts, nur in den Seitenfenstern „Objekt anlegen“ und „Objekt bearbeiten“'],
   ['./components/SmallRepairField.tsx', 'Zuordnung einer Kleinreparatur zum Mieter, nur im Seitenfenster der Kostenposition (#982)'],

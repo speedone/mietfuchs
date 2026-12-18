@@ -38,6 +38,7 @@ function StatementBody({ letter: v }: { letter: RentStatementLetter }) {
         </Table>
       </div>
       {v.notDueNote && <p className="rent-letter-note">{v.notDueNote}</p>}
+      {v.deferredNote && <p className="rent-letter-note">{v.deferredNote}</p>}
       {v.notDemandableNote && <p className="rent-letter-note">{v.notDemandableNote}</p>}
       {v.claims.length > 0 && (
         <div className="rent-letter-table">

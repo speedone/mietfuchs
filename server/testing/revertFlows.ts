@@ -73,6 +73,10 @@ let rentAnswerTurn = 0
 let rentTextTurn = 0
 let rentPropertyTextTurn = 0
 let documentTurn = 0
+let installmentTurn = 0
+// Tage der Ratenvereinbarung im Generator (#988), fest wie der Tag der Mietzahlung davor.
+const INSTALLMENT_AGREED_ON = '2025-06-15'
+const INSTALLMENT_DUE_ON = '2025-07-01'
 let folderTurn = 0
 let archiveTurn = 0
 let intakeTurn = 0
@@ -439,6 +443,32 @@ export const STEPS: readonly Step[] = [
       if (!created) return
       await send(ctx.s, 'PUT', `/api/documents/${created.id}`, { text: 'Fenster getauscht' })
       if (documentTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/documents/${created.id}`)
+    },
+  },
+  // Ratenvereinbarung (#988) über einen Mietrückstand: eine Mietzahlung, dann das erste Mietverhältnis mit offenem Monat,
+  // eine Rate über den Betrag
+  // des ältesten offenen Monats, dann Notiz und Verfallklausel ändern, jedes zweite Mal löschen. Ohne Zug aus `ctx.rng`, nur
+  // im festen Teil (`fixedOnly`).
+  {
+    name: 'Ratenvereinbarung anlegen, ändern, löschen', routes: ['POST /api/payments', 'POST /api/installment-plans', 'PUT /api/installment-plans/:id', 'DELETE /api/installment-plans/:id'], fixedOnly: true,
+    run: async (ctx) => {
+      installmentTurn += 1
+      // Eine Mietzahlung, damit das Mietkonto geführt wird und offene Monate kennt.
+      const first = ctx.tenancies.find((x) => x.end === null || x.end === undefined)
+      if (first) await send(ctx.s, 'POST', '/api/payments', { tenancyId: first.id, date: '2025-01-03', amountCents: 1000, kind: 'rent' })
+      for (const t of ctx.tenancies) {
+        const q = `?property=${String(ctx.units.find((u) => u.id === t.unitId)?.propertyId ?? P)}`
+        const options = await get<{ months: { month: string, cents: number }[] }>(ctx.s, `/api/installment-plans/options${q}&tenancyId=${String(t.id)}`, { months: [] })
+        const month = options.months[0]
+        if (!month) continue
+        // Feste Tage statt der Uhr: Derselbe Startwert schickt so in jedem Lauf dieselben Rümpfe. Welche Monate offen sind,
+        // sagt der Server; der Tag der Vereinbarung prüft er nur gegen die Raten.
+        const created = await json<Row>(await send(ctx.s, 'POST', `/api/installment-plans${q}`, { tenancyId: t.id, subject: 'arrears', agreedOn: INSTALLMENT_AGREED_ON, months: [month], rates: [{ dueOn: INSTALLMENT_DUE_ON, cents: month.cents }] }))
+        if (!created) return
+        await send(ctx.s, 'PUT', `/api/installment-plans/${String(created.id)}${q}`, { note: `Absprache ${installmentTurn}`, acceleration: true })
+        if (installmentTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/installment-plans/${String(created.id)}${q}`)
+        return
+      }
     },
   },
   // Schreiben zur Freigabe der Kaution (#899): ein beendetes Mietverhältnis bekommt die Form verpfändetes Sparbuch, der

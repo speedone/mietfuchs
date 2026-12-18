@@ -1701,6 +1701,40 @@ Cockpit und Hinweis der Steuer.
   Lexikon „Einbehalt“, kein Vorschlag und keine Frist für den Einbehalt, und die mit der Kaution verrechnete
   Nachzahlung steht in der Zeile der Abrechnung.
 
+## Ratenvereinbarung (#988)
+
+Entwurf mit Rechtslage und Quellen: docs/superpowers/specs/2026-12-18-ratenzahlung-design.md. Schritt 1: Nachzahlung
+aus einer Abrechnung (`subject 'settlement'`, `designation` wie `payments.designated_settlement`) oder Mietrückstand
+bestimmter Monate (`'arrears'`, `months` mit dem beim Anlegen offenen Betrag). Kaution in Raten, sonstige Beträge und
+„Demnächst fällig“ sind Schritt 2.
+
+- **Prüfen und Schreiben** in [db/installments.ts](db/installments.ts) (`mergeInstallmentPlan`, `InstallmentError`
+  400/404/409): Summe der Raten = Betrag, Raten aufsteigend, nicht vor dem Tag der Vereinbarung; eine Nachzahlung und
+  ein Monat gehören höchstens einer Vereinbarung (409); beim Anlegen höchstens, was `/options` als offen nennt
+  (Nachzahlung: offene Posten; Monat: `rentStatement` heute, dieselbe Zahl wie die Zahlungserinnerung). Ein `PUT` ändert
+  Tag, Raten (gleiche Summe), Verfallklausel und Notiz, nie Gegenstand, Betrag oder Monate.
+- **Stand** ([installments.ts](installments.ts), rein): `planStatus` verteilt das Gezahlte der Reihe nach auf die Raten;
+  überfällig ab dem Tag nach der Fälligkeit, ohne Bankgeschäftstage. Gezahlt heißt vereinbart minus noch offen (`paidOf`,
+  `openLimitOf`: bei der Nachzahlung das Offene des Postens, beim Rückstand je Monat höchstens der vereinbarte Betrag aus
+  `rentOpenByMonth`). Raten gelten der Gesamtsumme, keinem Monat: Eine Zahlung mit Bestimmung auf einen vereinbarten
+  Monat, auch die gebundene Buchung einer Aufrechnung im Anschreiben (#1013), zählt als Rate. Die Verfallklausel nennt nur
+  `lapsedOn`; Mietfuchs stellt den Rest nie von selbst fällig.
+- **Stundung in der Tilgung** (`deferredRent` am Mietverhältnis, gesetzt in `snapshotFor` über `withDeferred`, nur mit
+  Vereinbarung über einen Rückstand): Eine Zahlung ohne Bestimmung ab dem Tag der Vereinbarung tilgt von einem Monat der
+  Vereinbarung nur die bis zu ihrem Monat fälligen Raten (§ 366 Abs. 2 BGB: die fällige zuerst); die übrigen kommen nach
+  ihrem Ratenmonat vor dessen Miete, nach dem Auszug vor „ohne Forderung“. Zahlungen davor und Zahlungen mit Monat
+  tilgen wie bisher. Ohne Vereinbarung ist `deferredRent` nicht gesetzt und jede Zahlung tilgt wie vorher
+  (invariant-ratenzahlung.test.ts gegen dieselbe Tilgung ohne Vereinbarung).
+- **Rückstand** (`tenancyAccount`): Mit Stichtag zählt vom Monat nur, was über den noch nicht überfälligen Raten liegt;
+  der Rest steht als `RentMonth.deferredCents`, Status `notDue`, wenn alles Offene gestundet ist. Ohne Stichtag (Steuer)
+  wie bisher. Offene Posten tragen `installmentPlanId` und `installmentOverdueCents` (`withInstallments` in
+  `claimsViewOf`); die Zahlungserinnerung zum Posten fordert nur Überfälliges.
+- **Aufrechnung im Anschreiben** (#1013): `baseRentArrears` nimmt von einem Monat der Vereinbarung höchstens seinen
+  Rückstand (Teil überfälliger Raten); Gestundetes ist nicht fällig und nicht aufrechenbar (§ 387 BGB).
+- **Steuer**: keine eigene Regel, Zufluss am Tag der Zahlung.
+- Tests: installments.test.ts, rentAllocation-stundung.test.ts, calc-ratenzahlung.test.ts, api-ratenzahlung.test.ts,
+  invariant-ratenzahlung.test.ts.
+
 ## Ausstattung (#801)
 
 Entwurf: Abschnitte 5, 9 und 10 von docs/superpowers/specs/2026-12-04-wartung-design.md (PR 3 Ausstattung, PR 4 Prüfungen

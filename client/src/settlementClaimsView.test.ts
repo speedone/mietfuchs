@@ -214,3 +214,16 @@ test('Nachprüfung S4: Zahlungszeile G1 und Nachzahlung 5,00 aus netto 10,00 und
   const c5 = plain(claimView(claim({ dueCents: 107100, dueVatCents: 17100, openCents: 57100, payments: [{ paymentId: 'p', date: '2026-03-05', cents: 50000, vatCents: 7983 }] })))
   expect(c5.paid).toBe('gezahlt 500,00 € (05.03.2026, davon 79,83 € Umsatzsteuer)')
 })
+
+test('#988: ein Posten in Raten sagt es, mit dem überfälligen Betrag', () => {
+  expect(plain(claimView(claim({ dueCents: 30000, openCents: 30000, installmentPlanId: 'p', installmentOverdueCents: 10000 })).installment ?? '')).toBe('In Raten vereinbart, überfällig: 100,00 €.')
+  expect(plain(claimView(claim({ dueCents: 30000, openCents: 30000, installmentPlanId: 'p', installmentOverdueCents: 0 })).installment ?? '')).toBe('In Raten vereinbart, überfällig: nichts. Eine Zahlungserinnerung gibt es erst, wenn eine Rate nicht gezahlt ist.')
+  expect(claimView(claim({ dueCents: 30000, openCents: 30000 })).installment).toBeUndefined()
+})
+
+test('#988: bei einer Nachzahlung in Raten setzt die Zahlung die fällige Rate ein, nicht den ganzen Rest', () => {
+  const c = claim({ openCents: 30000, installmentPlanId: 'r1', installmentOverdueCents: 0, installmentSuggestedCents: 10000 })
+  expect(claimPaymentForm(c, '2026-04-01')?.amount).toBe('100,00')
+  expect(claimPaymentForm(claim({ openCents: 5000, installmentPlanId: 'r1', installmentSuggestedCents: 10000 }), '2026-04-01')?.amount).toBe('50,00')
+  expect(claimPaymentForm(claim({ openCents: 30000, installmentPlanId: 'r1', installmentSuggestedCents: 0 }), '2026-04-01')?.amount).toBe('300,00')
+})

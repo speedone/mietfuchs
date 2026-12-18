@@ -148,3 +148,13 @@ test('#964: Zahlungserinnerung an die Anschrift der Wohnung, wenn der Mieter kei
   expect(v.head.recipient).toEqual(['Jonas Hartmann', 'Lindenweg 12a', '12345 Musterstadt'])
   expect(plain(v.subject)).toBe('Zahlungserinnerung: Nachzahlung aus der Abrechnung 2025\nEG rechts, Lindenweg 12a, 12345 Musterstadt')
 })
+
+test('#988: mit Ratenvereinbarung nur die überfälligen Raten; ohne überfällige keine Erinnerung', () => {
+  expect(remindable(claim({ installmentPlanId: 'p', installmentOverdueCents: 0 }))).toBe(false)
+  expect(remindable(claim({ installmentPlanId: 'p', installmentOverdueCents: 5000 }))).toBe(true)
+  const v = view({ installmentPlanId: 'p', installmentOverdueCents: 5000 })
+  expect(plain(v.paragraphs[0] ?? '')).toBe('aus der Abrechnung 2025 für EG rechts, Lindenweg 12, 12345 Musterstadt, versandt am 20.02.2026, ergab sich für Sie eine Nachzahlung von 300,00 €. Bis zum 15.05.2026 sind dazu 100,00 € verbucht. Offen sind damit noch 200,00 €. Dafür ist eine Ratenzahlung vereinbart; aus Raten, deren Termin vorbei ist, sind 50,00 € noch nicht gezahlt. Der übrige Betrag ist bis zu den vereinbarten Terminen gestundet.')
+  expect(plain(v.paragraphs[1] ?? '')).toMatch(/^Bitte überweisen Sie 50,00 € bis zum 29\.05\.2026 auf das Konto/)
+  expect(plain(v.summary)).toContain('aus Raten überfällig 50,00 €')
+  expect([v.subject, ...v.paragraphs].join(' ')).not.toMatch(/fällig/i)
+})

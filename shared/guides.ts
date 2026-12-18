@@ -645,6 +645,37 @@ const GUIDE_DATA = {
     ],
     terms: ['deposit', 'paymentOrder', 'formerYearsRent', 'separateHeatingSettlement'],
   },
+  // #988: Ratenvereinbarung (Entwurf docs/superpowers/specs/2026-12-18-ratenzahlung-design.md). Beschrieben ist nur, was das
+  // Fenster „Ratenvereinbarung“, das Mietkonto und der Ausdruck tun; kein Rat, ob Raten oder eine Verfallklausel sinnvoll sind.
+  installments: {
+    group: 'year',
+    title: 'Ratenzahlung vereinbaren',
+    applies: 'Ein Mieter kann eine Nachzahlung aus einer Abrechnung oder offene Miete nicht auf einmal zahlen, und Sie vereinbaren mit ihm Raten.',
+    steps: [
+      { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Klicken Sie in der Liste der Mietverhältnisse beim Mieter auf „Mehr“ und dann auf „Ratenvereinbarung …“. Das Fenster zeigt die Vereinbarungen dieses Mietverhältnisses; mit „+ Ratenvereinbarung anlegen“ legen Sie eine neue an.' },
+      { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Wählen Sie unter „Worüber?“ die Nachzahlung aus einer Abrechnung oder den Mietrückstand. Bei der Nachzahlung ist der offene Rest als Betrag vorbelegt, beim Rückstand sind alle offenen Monate angehakt; nehmen Sie heraus, was nicht dazugehört.' },
+      { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Tragen Sie „Anzahl der Raten“ und „Erste Rate fällig am“ ein und klicken Sie auf „Raten vorschlagen“. Die Raten stehen danach einzeln da und lassen sich in Tag und Betrag ändern; ein Satz darunter sagt, ob sie den Betrag ergeben.' },
+      { page: 'stammdaten', view: 'mietverhaeltnisse', text: 'Soll der Ausdruck eine Verfallklausel enthalten, haken Sie „Verfallklausel in den Ausdruck aufnehmen“ an; vorgewählt ist sie nie. Klicken Sie auf „Anlegen“.' },
+      { page: 'stammdaten', view: 'mietverhaeltnisse', text: '„Vereinbarung drucken“ druckt die Ratenzahlungsvereinbarung mit Platz für Ihre Unterschrift und die des Mieters. Mit „✎ Bearbeiten“ ändern Sie Tag der Vereinbarung, Raten, Klausel und Notiz; dort steht auch „Löschen …“.' },
+      { page: 'mietkonto', view: 'zahlungen', text: 'Die Raten erfassen Sie wie jede Zahlung im Mietkonto. Ist eine Rate überfällig, druckt „Zahlungserinnerung drucken …“ in der Karte „Nachzahlungen und Guthaben aus Abrechnungen“ eine Erinnerung über die überfälligen Raten.' },
+    ],
+    result: [
+      'Bis zu ihrem Tag ist jede Rate gestundet. Im Mietkonto steht ein gestundeter Monat mit „gestundet (Ratenvereinbarung)“ und zählt nicht als Rückstand; eine Zahlung ohne Angabe tilgt zuerst die fällige Miete.',
+      'Das Fenster nennt je Rate, ob sie bezahlt, teilweise bezahlt, offen oder überfällig ist. Eine Nachzahlung in Raten trägt in der Karte „Nachzahlungen und Guthaben aus Abrechnungen“ den überfälligen Betrag; ist keine Rate überfällig, gibt es keine Zahlungserinnerung.',
+      'Mit Verfallklausel und überfälliger Rate nennt das Fenster den ganzen offenen Rest, den Sie nach der Klausel verlangen können. Mietfuchs rechnet trotzdem mit den einzelnen Raten weiter.',
+    ],
+    example: 'Nachzahlung 350 € aus der Abrechnung 2026, drei Raten ab dem 01.02.2027. „Raten vorschlagen“ ergibt 116,66 €, 116,66 € und 116,68 €. Am 10.03.2027 ist nur die erste gezahlt: überfällig sind 116,66 €, offen insgesamt 233,34 €.',
+    caveats: [
+      { text: 'Bis zu ihrem Tag ist eine gestundete Rate nicht fällig; mit einem festen Tag je Rate kommt der Mieter mit einer verpassten Rate ohne Mahnung in Verzug.', norm: '§ 286 Abs. 1 und Abs. 2 Nr. 1 BGB' },
+      { text: 'Eine schon erklärte Kündigung wegen Zahlungsverzugs heilt die Vereinbarung nicht von selbst. Ob sie auf ein schon entstandenes Kündigungsrecht verzichtet, hängt vom Einzelfall ab; Mietfuchs prüft das nicht.', norm: '§ 543 Abs. 2 Satz 1 Nr. 3 und Satz 2, § 569 Abs. 3 Nr. 2 BGB' },
+      { text: 'Eine Verfallklausel darf nichts aufschlagen, eine Vertragsstrafe zugunsten des Vermieters ist unwirksam. Wer verspätete Raten ohne Widerspruch annimmt, kann sich womöglich nicht mehr auf die Klausel berufen.', norm: '§ 555 BGB' },
+    ],
+    gaps: [
+      { text: 'Die Raten stehen noch nicht in „Demnächst fällig“ und nicht im Kalender.' },
+      { text: 'Raten für die Kaution, Zinsen und eine Prüfung der Verjährung bietet Mietfuchs nicht an.' },
+    ],
+    terms: ['installmentPlan', 'settlementClaim', 'paymentOrder'],
+  },
   // #191: Mieterhöhung (Entwurf 2026-11-20). Beschrieben ist nur, was das Fenster „Mieterhöhung“ tut. Gelesen sind
   // § 558a Abs. 1 bis 3, § 557b Abs. 3 und § 126b BGB (20.11.2026); die Fristen und die Kappungsgrenze kommen aus dem
   // Register. Kein Rat, ob eine Erhöhung oder eine Klage sinnvoll ist.

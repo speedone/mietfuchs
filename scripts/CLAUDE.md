@@ -104,7 +104,7 @@ Jeder Server, den ein Skript für eine Prüfung startet, bekommt `NKA_DATA_DIR`,
   Seitenbreite), dazu jede andere Druckansicht aus [print-width-views.mjs](print-width-views.mjs): Ableseformular,
   Kaution, Auszug des Mietkontos und Zahlungserinnerung (#696; die Erinnerung läuft mit ihrem freien Zusatz über mehrere
   Seiten und ein zweites Mal mit Briefpapier, `mietkonto-erinnerung-briefpapier`; der volle Auszug des laufenden Jahres,
-  `mietkonto-auszug-laufend` und `mietkonto-auszug-briefpapier`, hält Summen, Gruß und Unterschrift auf einer Seite, `together`), monatliche Information, CO₂-Blatt, E-Rechnung, getrennte Heizkostenabrechnung (Weg d), Ableseergebnis, Steuer.
+  `mietkonto-auszug-laufend` und `mietkonto-auszug-briefpapier`, hält Summen, Gruß und Unterschrift auf einer Seite, `together`), Ratenvereinbarung mit 24 Raten (#988, Familie Yilmaz, damit die Fälle des Mietkontos ihren Rückstand ungestundet sehen), monatliche Information, CO₂-Blatt, E-Rechnung, getrennte Heizkostenabrechnung (Weg d), Ableseergebnis, Steuer.
   Die Mieterhöhung läuft dazu ein zweites Mal mit Briefpapier (`mieterhoehung-briefpapier`, Ränder oben 42 und unten
   38 mm): Das Schreiben hat mehrere Seiten, und auf jeder steht aller Text zwischen den Rändern (`band`; rot am Stand
   davor: Seite 1 bis 294,5 mm, Seite 2 ab 4 mm).

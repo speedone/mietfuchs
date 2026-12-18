@@ -464,6 +464,43 @@ export const PRINT_VIEWS = [
     },
   },
   {
+    name: 'ratenvereinbarung',
+    label: 'Ratenvereinbarung mit dem Mieter, Ausdruck mit vielen Raten (Stammdaten)',
+    // #988: Familie Yilmaz am Lindenweg; im Beispielbestand sind die Mieten des laufenden Jahres nicht erfasst, offen sind
+    // also dessen fällige Monate. Vereinbart wird der Mietrückstand dieser Monate in 24 Raten mit Verfallklausel, damit die
+    // Tabelle über die Seite läuft. Nicht Anna Becker: Jedes `setup` läuft vor dem ersten Druck, und die Fälle des
+    // Mietkontos (Auszug, Zahlungserinnerung) brauchen ihren Rückstand ungestundet.
+    async setup(api, ids) {
+      /** @type {any[]} */
+      const tenancies = await api.get(`/api/tenancies?property=${ids.haus}`)
+      const yilmaz = tenancies.find((t) => t.tenantName === 'Familie Yilmaz')
+      if (!yilmaz) throw new Error('Mietverhältnis „Familie Yilmaz“ fehlt im Beispielbestand')
+      /** @type {{ months: { month: string, cents: number }[] }} */
+      const options = await api.get(`/api/installment-plans/options?tenancyId=${yilmaz.id}&property=${ids.haus}`)
+      if (options.months.length === 0) throw new Error('Familie Yilmaz hat keinen offenen Monat; der Ausdruck der Ratenvereinbarung braucht einen')
+      const total = options.months.reduce((a, m) => a + m.cents, 0)
+      const count = 24
+      const today = new Date().toISOString().slice(0, 10)
+      const [y, m] = today.split('-').map(Number)
+      const rates = Array.from({ length: count }, (_, k) => ({
+        dueOn: new Date(Date.UTC(y ?? 2026, (m ?? 1) + k, 1)).toISOString().slice(0, 10),
+        cents: k < count - 1 ? Math.floor(total / count) : total - Math.floor(total / count) * (count - 1),
+      }))
+      await api.post(`/api/installment-plans?property=${ids.haus}`, { tenancyId: yilmaz.id, subject: 'arrears', months: options.months, agreedOn: today, rates, acceleration: true })
+    },
+    async open(page, ids) {
+      await chooseProperty(page, ids.haus, 'Lindenweg 12')
+      await navigate(page, 'Stammdaten')
+      await openTab(page, 'Mietverhältnisse')
+      const row = await shown(page.locator('tr', { hasText: 'Familie Yilmaz' }), 'Zeile „Familie Yilmaz“')
+      await menuAction(page, row, /^Ratenvereinbarung/, 'Eintrag „Ratenvereinbarung …“')
+      const win = await drawer(page, 'Ratenvereinbarung: Familie Yilmaz')
+      await clickButton(win, /^Vereinbarung drucken/, 'Knopf „Vereinbarung drucken“')
+      await untilPrinted(page, 'Ratenvereinbarung')
+      await attached(page.locator('.installment-print .letter'), 'Ausdruck der Ratenvereinbarung im Dokument')
+    },
+  },
+  {
     name: 'monatsinfo',
     label: 'Monatliche Verbrauchsinformation (Heizkosten)',
     setup: ensureUlmenweg,

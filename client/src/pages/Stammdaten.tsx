@@ -38,6 +38,7 @@ import { gapConsequence } from '../heatingSelfView'
 import PeriodCard from '../components/PeriodCard'
 import Card from '../components/Card'
 import DepositDrawer from '../components/DepositDrawer'
+import InstallmentDrawer from '../components/InstallmentDrawer'
 import { OccupancyEntry } from '../components/OccupancyDrawer'
 import NoteReader from '../components/NoteReader'
 import TenancyFileDrawer from '../components/TenancyFileDrawer'
@@ -321,6 +322,8 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
   const [noteFor, setNoteFor] = useState<string | null>(null)
   // Mieterhöhung (#191): das Seitenfenster mit der Rechnung je Mietverhältnis.
   const [rentIncreaseFor, setRentIncreaseFor] = useState<string | null>(null)
+  // Ratenvereinbarung (#988): das Seitenfenster mit den Vereinbarungen je Mietverhältnis.
+  const [installmentsFor, setInstallmentsFor] = useState<string | null>(null)
   // Umsatzsteuer (#316, S1-4.4): Beträge brutto erfasster Staffeln auf netto umstellen.
   const [vatConvertFor, setVatConvertFor] = useState<string | null>(null)
   // „Hier beheben“ im Fenster „Mieterhöhung“, wenn die Art der Miete oder die Antwort zum Ausschluss fehlt: Das Formular
@@ -844,6 +847,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
   // Das gesperrte Auswahlfeld zeigt den Stand aus den Buchungen, wie die Zeile der Liste (Durchsicht W1); gespeichert
   // wird er nicht.
   const formTenancy = tenForm?.id === undefined ? undefined : tenancies.find((t) => t.id === tenForm.id)
+  const installmentTenancy = installmentsFor === null ? undefined : tenancies.find((t) => t.id === installmentsFor)
   const depositTenancy = depositFor === null ? undefined : tenancies.find((t) => t.id === depositFor)
   const noteTenancy = noteFor === null ? undefined : tenancies.find((t) => t.id === noteFor)
   const fileTenancy = fileFor === null ? undefined : tenancies.find((t) => t.id === fileFor)
@@ -947,6 +951,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
           if (id === 'change') void plantsReady().then((ok) => { if (ok) { setWizardName(''); setWizardFor(t) } })
           else if (id === 'deposit') setDepositFor(t.id)
           else if (id === 'documents') setFileFor(t.id)
+          else if (id === 'installments') setInstallmentsFor(t.id)
           else setRentIncreaseFor(t.id)
         }} />
         </span>
@@ -1797,6 +1802,11 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
         <DepositDrawer tenancy={depositTenancy} entries={entriesOf(depositTenancy.id)} info={depositInfo.find((i) => i.tenancyId === depositTenancy.id)}
           unit={units.find((u) => u.id === depositTenancy.unitId)} units={units} property={property} settings={settings}
           onChanged={() => { setDepositVersion((v) => v + 1); void reload() }} onClose={() => setDepositFor(null)} />
+      )}
+
+      {installmentTenancy && (
+        <InstallmentDrawer key={installmentTenancy.id} tenancy={installmentTenancy} unit={units.find((u) => u.id === installmentTenancy.unitId)} units={units}
+          property={property} settings={settings} onChanged={() => void reload()} onClose={() => setInstallmentsFor(null)} />
       )}
 
       {vatConvertTenancy && (

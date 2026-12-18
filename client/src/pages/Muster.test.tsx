@@ -33,3 +33,15 @@ test('#624: das Anschreiben der Musterseite zeigt den Zahlungs-QR-Code nach dem 
   if (!sentence) throw new Error('kein Satz zur Nachzahlung')
   expect(sentence.compareDocumentPosition(img) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
+
+test('#988: die Musterseite zeigt die Ratenvereinbarung, Liste mit überfälliger Rate und Formular, ohne Server', () => {
+  const fetch = vi.fn(async () => new Response('[]', { headers: { 'content-type': 'application/json' } }))
+  vi.stubGlobal('fetch', fetch)
+  render(<UIProvider><Muster /></UIProvider>)
+  expect(screen.getByRole('heading', { name: 'Ratenvereinbarung', level: 2 })).toBeTruthy()
+  expect(screen.getByRole('table', { name: /^Raten: Mietrückstand/ })).toBeTruthy()
+  expect(screen.getAllByText('überfällig').length).toBeGreaterThan(0)
+  expect(screen.getByRole('checkbox', { name: 'Verfallklausel in den Ausdruck aufnehmen' })).toBeTruthy()
+  expect((screen.getByLabelText(/^2\. Rate €/) as HTMLInputElement).value).toBe('400,00')
+  expect(fetch).not.toHaveBeenCalled()
+})

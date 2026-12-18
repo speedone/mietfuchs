@@ -1,0 +1,275 @@
+// Ratenvereinbarung mit dem Mieter (#988): Formular, Vorschlag gleicher Raten, Prüfung und Texte des Seitenfensters, ohne
+// DOM (installmentForm.test.ts). Gerechnet wird der Stand je Rate nur vom Server (server/src/installments.ts); hier wird
+// nur eingegeben, geprüft und beschrieben. Entwurf: docs/superpowers/specs/2026-12-18-ratenzahlung-design.md.
+//
+// Mietfuchs berät nicht: Die Verfallklausel ist nie vorgewählt, und Mietfuchs rechnet nicht selbst mit ihr (Entwurf,
+// Punkt 4). Was offen ist und sich vereinbaren lässt, sagt der Server (`InstallmentOptions`).
+import { equalRates, monthAfter } from '../../shared/installments.ts'
+import { fmtDate, fmtEuro, parseEuro } from './api'
+import type { Checked, Problem } from './formProblems'
+import { monthLabel } from './monthText'
+import type { InstallmentMonth, InstallmentOptions, InstallmentPlan, InstallmentPlanView, InstallmentRateState, InstallmentSubject } from './types'
+
+export type InstallmentRateRow = { dueOn: string; amount: string }
+export type InstallmentFormState = {
+  subject: InstallmentSubject | ''
+  // Nur bei `settlement`: der Schlüssel des Postens und der vereinbarte Betrag (Vorgabe: der offene Rest).
+  designation: string
+  amount: string
+  // Nur bei `arrears`: die gewählten Monate ('JJJJ-MM').
+  months: string[]
+  agreedOn: string
+  // Vorschlag „n gleiche Raten ab“: Anzahl und erste Fälligkeit; erzeugt nur auf Knopfdruck (`suggestRates`).
+  count: string
+  firstDue: string
+  rates: InstallmentRateRow[]
+  acceleration: boolean
+  note: string
+}
+export type InstallmentField =
+  | 'subject' | 'designation' | 'amount' | 'months' | 'agreedOn' | 'count' | 'firstDue' | 'rates' | 'note'
+  | `due-${number}` | `cents-${number}`
+
+const NOTE_MAX = 500
+const MAX_RATES = 120
+const isDay = (v: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
+  const d = new Date(`${v}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v
+}
+// Betrag als Eingabe im Feld, wie die übrigen Formulare („1.234,56“).
+export const centsInput = (cents: number): string => (cents / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+// Der Erste des Folgemonats: Vorgabe der ersten Fälligkeit.
+export const nextFirst = (today: string): string => monthAfter(`${today.slice(0, 7)}-01`, 1)
+
+export const SUBJECT_LABELS: Record<InstallmentSubject, string> = {
+  settlement: 'Nachzahlung aus einer Abrechnung',
+  arrears: 'Mietrückstand',
+}
+
+// Neu: Gegenstand vorgewählt, wenn es ihn gibt (Nachzahlung vor Mietrückstand), alle offenen Monate angekreuzt, Tag der
+// Vereinbarung heute, erste Fälligkeit der Erste des Folgemonats. Keine Raten, bis der Vorschlag sie setzt.
+export function newInstallmentForm(options: InstallmentOptions, today: string): InstallmentFormState {
+  const first = options.settlements[0]
+  const subject: InstallmentSubject | '' = first ? 'settlement' : options.months.length > 0 ? 'arrears' : ''
+  return {
+    subject,
+    designation: first?.designation ?? '',
+    amount: first ? centsInput(first.openCents) : '',
+    months: options.months.map((m) => m.month),
+    agreedOn: today,
+    count: '',
+    firstDue: nextFirst(today),
+    rates: [],
+    acceleration: false,
+    note: '',
+  }
+}
+
+// Bearbeiten: Gegenstand, Abrechnung, Monate und Betrag stehen fest (der Server ändert sie nicht), geändert werden Tag,
+// Raten, Verfallklausel und Notiz.
+export function installmentFormOf(plan: Pick<InstallmentPlan, 'subject' | 'designation' | 'months' | 'agreedOn' | 'totalCents' | 'rates' | 'acceleration' | 'note'>): InstallmentFormState {
+  return {
+    subject: plan.subject,
+    designation: plan.designation ?? '',
+    amount: centsInput(plan.totalCents),
+    months: (plan.months ?? []).map((m) => m.month),
+    agreedOn: plan.agreedOn,
+    count: String(plan.rates.length),
+    firstDue: plan.rates[0]?.dueOn ?? '',
+    rates: plan.rates.map((r) => ({ dueOn: r.dueOn, amount: centsInput(r.cents) })),
+    acceleration: plan.acceleration,
+    note: plan.note ?? '',
+  }
+}
+
+// Wechsel der Abrechnung: Der Betrag folgt dem offenen Rest der neuen.
+export function withDesignation(form: InstallmentFormState, options: InstallmentOptions, designation: string): InstallmentFormState {
+  const s = options.settlements.find((x) => x.designation === designation)
+  return { ...form, designation, amount: s ? centsInput(s.openCents) : form.amount }
+}
+
+// Die gewählten Monate mit ihrem offenen Betrag, älteste zuerst.
+export const chosenMonths = (form: Pick<InstallmentFormState, 'months'>, options: InstallmentOptions): InstallmentMonth[] =>
+  options.months.filter((m) => form.months.includes(m.month)).sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0))
+
+// Der Betrag, den die Raten ergeben müssen; `null`, solange er sich nicht lesen lässt. Beim Bearbeiten der vereinbarte.
+export function targetCents(form: InstallmentFormState, options: InstallmentOptions, plan?: Pick<InstallmentPlan, 'totalCents'> | null): number | null {
+  if (plan) return plan.totalCents
+  if (form.subject === 'settlement') {
+    const c = parseEuro(form.amount)
+    return c !== null && c > 0 ? c : null
+  }
+  if (form.subject === 'arrears') {
+    const sum = chosenMonths(form, options).reduce((a, m) => a + m.cents, 0)
+    return sum > 0 ? sum : null
+  }
+  return null
+}
+
+// Summe der Raten, soweit lesbar; `null`, wenn ein Betrag fehlt oder kein Betrag ist.
+export function ratesSum(rates: readonly InstallmentRateRow[]): number | null {
+  let sum = 0
+  for (const r of rates) {
+    const c = parseEuro(r.amount)
+    if (c === null) return null
+    sum += c
+  }
+  return sum
+}
+
+// Der Satz unter den Raten: passt die Summe, oder wie viel fehlt bzw. zu viel ist.
+export function differenceText(rates: readonly InstallmentRateRow[], target: number | null): string | null {
+  if (rates.length === 0 || target === null) return null
+  const sum = ratesSum(rates)
+  if (sum === null) return 'Die Summe der Raten lässt sich erst rechnen, wenn jeder Betrag lesbar ist.'
+  if (sum === target) return `Die Raten ergeben ${fmtEuro(sum)}, wie vereinbart.`
+  return sum < target
+    ? `Die Raten ergeben ${fmtEuro(sum)}, vereinbart sind ${fmtEuro(target)}: Es fehlen ${fmtEuro(target - sum)}.`
+    : `Die Raten ergeben ${fmtEuro(sum)}, vereinbart sind ${fmtEuro(target)}: ${fmtEuro(sum - target)} zu viel.`
+}
+
+// „n gleiche Raten ab“: n Raten im Monatsabstand, Rest-Cent auf der letzten (shared/installments.ts, wie der Server).
+export function suggestRates(form: InstallmentFormState, target: number | null): Checked<InstallmentRateRow[], InstallmentField> {
+  const problems: Problem<InstallmentField>[] = []
+  const count = /^\d+$/.test(form.count.trim()) ? Number(form.count.trim()) : NaN
+  if (!Number.isInteger(count) || count < 1 || count > MAX_RATES) {
+    problems.push({ field: 'count', short: 'Anzahl prüfen', text: `Anzahl der Raten: Geben Sie eine ganze Zahl von 1 bis ${MAX_RATES} ein.` })
+  }
+  if (!isDay(form.firstDue)) problems.push({ field: 'firstDue', short: 'Datum fehlt', text: 'Erste Rate fällig am: Geben Sie den Tag ein, an dem die erste Rate fällig ist.' })
+  else if (isDay(form.agreedOn) && form.firstDue < form.agreedOn) problems.push({ field: 'firstDue', short: 'Vor der Vereinbarung', text: 'Erste Rate fällig am: Die erste Rate kann nicht vor dem Tag der Vereinbarung fällig sein.' })
+  if (target === null) problems.push({ field: form.subject === 'arrears' ? 'months' : form.subject === 'settlement' ? 'amount' : 'subject', short: 'Betrag fehlt', text: 'Für den Vorschlag fehlt der Betrag: Wählen Sie, worüber die Raten vereinbart werden.' })
+  if (problems.length > 0) return { problems }
+  try {
+    return { body: equalRates(target ?? 0, count, form.firstDue).map((r) => ({ dueOn: r.dueOn, amount: centsInput(r.cents) })) }
+  } catch {
+    return { problems: [{ field: 'count', short: 'Zu viele Raten', text: 'Anzahl der Raten: Mehr Raten als Cent gibt es nicht.' }] }
+  }
+}
+
+export type InstallmentCreateBody = {
+  tenancyId: string
+  subject: InstallmentSubject
+  designation?: string
+  months?: InstallmentMonth[]
+  agreedOn: string
+  rates: { dueOn: string; cents: number }[]
+  acceleration: boolean
+  note?: string
+}
+export type InstallmentUpdateBody = Pick<InstallmentCreateBody, 'agreedOn' | 'rates' | 'acceleration'> & { note: string }
+
+// Prüft wie der Server (db/installments.ts) und baut den Rumpf: alle Meldungen auf einmal und je mit Feld.
+// Mit `plan` der Rumpf zum Ändern (Tag, Raten, Verfallklausel, Notiz), sonst der zum Anlegen.
+export function installmentBody(form: InstallmentFormState, i: { tenancyId: string; options: InstallmentOptions; plan?: InstallmentPlan | null }): Checked<InstallmentCreateBody | InstallmentUpdateBody, InstallmentField> {
+  const problems: Problem<InstallmentField>[] = []
+  const plan = i.plan ?? null
+  if (!plan) {
+    if (form.subject === '') problems.push({ field: 'subject', short: 'Bitte wählen', text: 'Worüber: Wählen Sie die Nachzahlung oder den Mietrückstand.' })
+    if (form.subject === 'settlement') {
+      const open = i.options.settlements.find((s) => s.designation === form.designation)
+      if (!open) problems.push({ field: 'designation', short: 'Bitte wählen', text: 'Abrechnung: Wählen Sie die Abrechnung, deren Nachzahlung in Raten gezahlt wird.' })
+      const c = parseEuro(form.amount)
+      if (c === null || c <= 0) problems.push({ field: 'amount', short: 'Kein Betrag', text: 'Betrag: Geben Sie den Betrag ein, der in Raten gezahlt wird.' })
+      else if (open && c > open.openCents) problems.push({ field: 'amount', short: 'Mehr als offen', text: `Betrag: Offen sind aus dieser Abrechnung ${fmtEuro(open.openCents)}; mehr lässt sich nicht vereinbaren.` })
+    }
+    if (form.subject === 'arrears' && chosenMonths(form, i.options).length === 0) {
+      problems.push({ field: 'months', short: 'Kein Monat', text: 'Monate: Kreuzen Sie mindestens einen Monat mit offener Miete an.' })
+    }
+  }
+  if (!isDay(form.agreedOn)) problems.push({ field: 'agreedOn', short: 'Datum fehlt', text: 'Vereinbart am: Geben Sie den Tag der Vereinbarung ein.' })
+  if (form.rates.length === 0) problems.push({ field: 'rates', short: 'Keine Raten', text: 'Raten: Legen Sie die Raten an, etwa mit „Raten vorschlagen“.' })
+  if (form.rates.length > MAX_RATES) problems.push({ field: 'rates', text: `Raten: Höchstens ${MAX_RATES} Raten.` })
+  const rates: { dueOn: string; cents: number }[] = []
+  form.rates.forEach((r, k) => {
+    const n = k + 1
+    if (!isDay(r.dueOn)) problems.push({ field: `due-${k}`, short: 'Datum fehlt', text: `${n}. Rate: Geben Sie den Tag ein, an dem sie fällig ist.` })
+    else if (isDay(form.agreedOn) && r.dueOn < form.agreedOn) problems.push({ field: `due-${k}`, short: 'Vor der Vereinbarung', text: `${n}. Rate: Sie kann nicht vor dem Tag der Vereinbarung fällig sein.` })
+    else {
+      const prev = form.rates[k - 1]
+      if (prev && isDay(prev.dueOn) && r.dueOn < prev.dueOn) problems.push({ field: `due-${k}`, short: 'Reihenfolge', text: `${n}. Rate: Sie ist vor der ${k}. Rate fällig; ordnen Sie die Raten nach dem Fälligkeitstag.` })
+    }
+    const c = parseEuro(r.amount)
+    if (c === null || c <= 0) problems.push({ field: `cents-${k}`, short: 'Kein Betrag', text: `${n}. Rate: Geben Sie einen Betrag größer als 0 ein.` })
+    else rates.push({ dueOn: r.dueOn, cents: c })
+  })
+  const target = targetCents(form, i.options, plan)
+  if (problems.length === 0 && target !== null) {
+    const sum = rates.reduce((a, r) => a + r.cents, 0)
+    if (sum !== target) problems.push({ field: 'rates', short: 'Summe passt nicht', text: `Raten: Sie ergeben ${fmtEuro(sum)}, vereinbart ${sum < target ? 'sind' : 'sind nur'} ${fmtEuro(target)}. Gleichen Sie die Beträge an.` })
+  }
+  const note = form.note.trim()
+  if (note.length > NOTE_MAX) problems.push({ field: 'note', short: 'Zu lang', text: `Notiz: höchstens ${NOTE_MAX} Zeichen.` })
+  if (problems.length > 0) return { problems }
+  if (plan) return { body: { agreedOn: form.agreedOn, rates, acceleration: form.acceleration, note } }
+  const subject = form.subject === 'settlement' ? 'settlement' : 'arrears'
+  return {
+    body: {
+      tenancyId: i.tenancyId,
+      subject,
+      ...(subject === 'settlement' ? { designation: form.designation } : { months: chosenMonths(form, i.options) }),
+      agreedOn: form.agreedOn,
+      rates,
+      acceleration: form.acceleration,
+      ...(note !== '' ? { note } : {}),
+    },
+  }
+}
+
+// ---------- Anzeige ----------
+
+export const RATE_STATE_LABELS: Record<InstallmentRateState, string> = {
+  paid: 'bezahlt',
+  partial: 'teilweise bezahlt',
+  open: 'offen',
+  overdue: 'überfällig',
+}
+export const rateStateTone = (s: InstallmentRateState): 'green' | 'red' | 'neutral' => (s === 'paid' ? 'green' : s === 'overdue' ? 'red' : 'neutral')
+
+// Stand einer Vereinbarung in einem Satz.
+// Ist der vereinbarte Betrag höher als der noch offene (`capped`, Durchsicht S1), heißt offen 0,00 € nicht „Alles bezahlt“.
+export function planSummary(v: Pick<InstallmentPlanView, 'agreedOn' | 'totalCents' | 'rates' | 'paidCents' | 'openCents' | 'overdueCents' | 'capped'>): string {
+  const n = v.rates.length
+  const head = `Vereinbart am ${fmtDate(v.agreedOn)}: ${fmtEuro(v.totalCents)} in ${n === 1 ? 'einer Rate' : `${n} Raten`}.`
+  if (v.openCents === 0 && !v.capped) return `${head} Alles bezahlt.`
+  const overdue = v.overdueCents > 0 ? `, davon überfällig ${fmtEuro(v.overdueCents)}` : ''
+  return `${head} Gezahlt ${fmtEuro(v.paidCents)}, offen ${fmtEuro(v.openCents)}${overdue}.`
+}
+
+// Der Server begrenzt den Stand auf das wirklich Offene (Wiederöffnen, später eingetragene ältere Zahlung, kleinerer
+// Rückstand); der Vermieter soll die Vereinbarung dann ansehen.
+export const CAPPED_TEXT = 'Der vereinbarte Betrag ist höher als der noch offene; prüfen Sie die Vereinbarung.'
+
+// Mit Verfallklausel und überfälliger Rate: was nach der Klausel verlangt werden kann. Mietfuchs rechnet nicht damit.
+export function lapsedText(v: Pick<InstallmentPlanView, 'lapsedOn' | 'openCents'>): string | null {
+  if (!v.lapsedOn || v.openCents <= 0) return null
+  return `Die Rate vom ${fmtDate(v.lapsedOn)} ist überfällig. Nach der Verfallklausel kann der ganze offene Rest von ${fmtEuro(v.openCents)} verlangt werden. Ob Sie das tun, entscheiden Sie; Mietfuchs rechnet weiter mit den einzelnen Raten.`
+}
+
+// Die Monate eines Mietrückstands in Worten: „März 2025 (400,00 €), April 2025 (400,00 €)“.
+export const monthsText = (months: readonly InstallmentMonth[]): string => months.map((m) => `${monthLabel(m.month)} (${fmtEuro(m.cents)})`).join(', ')
+
+// Hinweis am Häkchen der Verfallklausel (Entwurf, Punkt 4: zulässig als Fälligkeitsabrede, nie vorgewählt, Mietfuchs
+// rechnet nicht selbst mit dem Verfall; die Rechtsprechung zur widerspruchslosen Annahme ist nicht im Volltext gelesen).
+export const ACCELERATION_LABEL = 'Verfallklausel in den Ausdruck aufnehmen'
+export const ACCELERATION_HINT =
+  'Mit der Klausel steht im Ausdruck: „Geraten Sie mit einer Rate ganz oder teilweise in Verzug (§ 286 BGB), wird der gesamte noch offene Betrag sofort fällig.“ ' +
+  'Mietfuchs verlangt den Rest nicht von selbst; es zeigt nur, wenn eine Rate überfällig ist. Ob die Klausel in Ihrem Fall trägt, ist rechtlich nicht abschließend geklärt; ' +
+  'wer verspätete Raten ohne Widerspruch annimmt, kann sich womöglich nicht mehr auf sie berufen.'
+
+// Entwurf, Punkt 5: Eine schon erklärte Kündigung heilt die Vereinbarung nicht von selbst; ob sie ein schon entstandenes
+// Kündigungsrecht entfallen lässt, hängt vom Einzelfall ab. Mietfuchs sagt das und prüft es nicht.
+export const ARREARS_HINT =
+  'Gestundete Beträge zählen bis zu ihrer Rate nicht als Rückstand. Eine schon erklärte Kündigung wegen Zahlungsverzugs wird durch die Vereinbarung nicht von selbst unwirksam; ' +
+  'ob sie ein schon entstandenes Recht zur Kündigung entfallen lässt, hängt vom Einzelfall ab. Mietfuchs prüft das nicht.'
+
+export const NOTHING_TO_AGREE =
+  'Für dieses Mietverhältnis ist weder eine Nachzahlung aus einer abgeschlossenen Abrechnung offen noch Miete im Rückstand, die nicht schon in einer Ratenvereinbarung steht. Eine neue Vereinbarung lässt sich deshalb nicht anlegen.'
+
+// Rückfrage vor dem Löschen.
+export function removeQuestion(v: Pick<InstallmentPlanView, 'label' | 'agreedOn' | 'totalCents'>): { title: string; message: string } {
+  return {
+    title: 'Ratenvereinbarung löschen?',
+    message: `Die Vereinbarung über ${v.label} (${fmtEuro(v.totalCents)}, vom ${fmtDate(v.agreedOn)}) wird gelöscht. Der Betrag gilt danach wieder als ganz fällig, im Mietkonto und in den offenen Posten. Gebuchte Zahlungen bleiben.`,
+  }
+}

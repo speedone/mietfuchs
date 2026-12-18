@@ -10,7 +10,7 @@ import { usePeriod } from '../period'
 import { periodSpanText } from '../periodForm'
 import { CalendarYearSelect } from '../components/PeriodSelect'
 import { useOptionalProperty, useProperty, withProperty } from '../property'
-import { parkingNotParkingNote, bookingDate, carriedText, carryText, ledgerStartText, closingLines, dueDetails, dueLine, monthDueText, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, rowStanding, shareText } from '../ledgerView'
+import { parkingNotParkingNote, bookingDate, carriedText, carryText, ledgerStartText, closingLines, dueDetails, dueLine, monthDueText, deferredText, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, rowStanding, shareText } from '../ledgerView'
 import { holidaysCheckedOn } from '../../../shared/holidaysChecked.ts'
 import { DESIGNATED_MONTH_HINT, OFFSET_PAYMENT_NOTE, offsetMissedText, designationDirectionQuestion, SETTLEMENT_DESIGNATION_HINT, settlementDesignationOptions, STALE_DESIGNATION_TEXT, emptyPaymentForm, hasSettlementPayments, kindChangeQuestion, newPaymentForm, noRentYearText, PAYMENT_KIND_LABELS, PAYMENT_KIND_OPTIONS, paymentBody, paymentChangeBody, paymentEditNotes, paymentFormHints, PAYMENT_STALE_FIELDS, paymentTenancyOptions, paymentToForm, paymentUpdateBody, rentOutsideYear, editSavedText, rentWithoutRow, rentWithoutRowQuestion, savedText, type PaymentDraft, type PaymentField, type PaymentForm } from '../paymentForm'
 import { keepDraft, useDraft } from '../useDraft'
@@ -642,7 +642,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                   return (
                     <tr key={c.key}>
                       <td data-label="Mietverhältnis">{c.tenantName} <span className="muted">· {c.unitName}</span></td>
-                      <td data-label="Abrechnung">{v.meta}{v.later && <><br /><span className="muted">{v.later}</span></>}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{v.offset && <><br /><span className="muted">{v.offset}</span></>}
+                      <td data-label="Abrechnung">{v.meta}{v.later && <><br /><span className="muted">{v.later}</span></>}{v.paid && <><br /><span className="muted">{v.paid}</span></>}{v.offset && <><br /><span className="muted">{v.offset}</span></>}{v.installment && <><br /><span className="muted">{v.installment}</span></>}
                         {/* K2 der Durchsicht: Jede Zahlung zum Posten öffnet ihr Fenster, auch wenn sie in einem anderen Jahr steht. */}
                         {c.payments.map((cp) => {
                           const pay = payments.find((x) => x.id === cp.paymentId)
@@ -777,9 +777,10 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                     // Nicht mehr einzeln einforderbar (E5): gedämpft gekennzeichnet; der Status bleibt, was die Zahlungen sagen.
                     const via = (mo.notDemandableCents ?? 0) > 0 ? 'Vorauszahlung: über die Abrechnung' : null
                     const dueText = monthDueText(mo)
+                    const deferred = deferredText(mo)
                     // Umsatzsteuer (#316, S1-5): nur bei einem Mietverhältnis mit Steuerstaffel und Steuer im Monat.
                     const vatText = (mo.sollVatCents ?? 0) !== 0 ? `davon USt ${fmtEuro(mo.sollVatCents ?? 0)}` : null
-                    const extra = [vatText, parts, later, via, dueText].filter((x) => x !== null).join(' · ')
+                    const extra = [vatText, parts, deferred, later, via, dueText].filter((x) => x !== null).join(' · ')
                     const detail = mo.sollCents === 0 ? 'kein Mietverhältnis' : notRecorded ? `Soll ${fmtEuro(mo.sollCents)} · nicht erfasst` : `Soll ${fmtEuro(mo.sollCents)}${partial ? ` (${partial})` : ''} · gezahlt ${fmtEuro(mo.paidCents)}${mo.status === 'notDue' ? ' · zählt noch nicht als Rückstand' : ''}${extra ? ` · ${extra}` : ''}`
                     const content = (
                       <>
@@ -789,6 +790,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                         {notRecorded && mo.sollCents !== 0 && <span className="m">nicht erfasst</span>}
                         {later && <span className="m">{later}</span>}
                         {via && <span className="m">über die Abrechnung</span>}
+                        {deferred && <span className="m">gestundet</span>}
                       </>
                     )
                     // Ein Monat mit offenem Rest ist ein Knopf, damit er auch per Tastatur die Zahlung
@@ -804,7 +806,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                           onClick={() => bookMonth(r.tenancyId, mo)}
                         >
                           {content}
-                          <span className="sr-only">{`: gezahlt ${fmtEuro(mo.paidCents)}${mo.status === 'notDue' ? ', zählt noch nicht als Rückstand' : ''}${parts ? `, ${parts}` : ''}${via ? `, ${via}` : ''}${dueText ? `, ${dueText}` : ''}, Zahlung anlegen`}</span>
+                          <span className="sr-only">{`: gezahlt ${fmtEuro(mo.paidCents)}${mo.status === 'notDue' ? ', zählt noch nicht als Rückstand' : ''}${parts ? `, ${parts}` : ''}${deferred ? `, ${deferred}` : ''}${via ? `, ${via}` : ''}${dueText ? `, ${dueText}` : ''}, Zahlung anlegen`}</span>
                         </button>
                       )
                     }
