@@ -58,14 +58,19 @@ export function readCommercialShare(f: CommercialShareForm): CommercialShare | n
 
 // Was am Feld steht, wenn die Eingabe nicht gespeichert werden kann; sonst keine Meldung. Die Gutschrift vorher: Der
 // Betrag folgt dem Vorzeichen der Position, ein positiver Eintrag bei einer Gutschrift wird als ihr Betrag gelesen.
+// `source`: Bearbeitet das Formular einen Teil einer geteilten Rechnung, die Summe der übrigen Teile derselben Quelle;
+// dann gilt als Grenze eines festen Betrags die ganze Rechnung (Teil im Formular plus die übrigen), wie am Server.
+export type CommercialSource = { othersCents: number }
 export function commercialShareProblems(
   form: Pick<CostItem, 'category' | 'key' | 'description'> & { operatingPower: string; amount: string } & CommercialShareForm,
+  source: CommercialSource | null = null,
 ): Problem<'commercialShare'>[] {
   const read = readCommercialShare(form)
   if (read === null) return []
   const problem = 'unreadable' in read ? read.unreadable : (() => {
     const amountCents = parseEuro(form.amount) ?? 0
-    return commercialShareProblem({ ...form, amountCents, operatingPower: form.operatingPower === '' ? null : 'included' }, signed(read, amountCents))
+    const whole = source === null ? {} : { sourceId: 'quelle', wholeCents: amountCents + source.othersCents }
+    return commercialShareProblem({ ...form, ...whole, amountCents, operatingPower: form.operatingPower === '' ? null : 'included' }, signed(read, amountCents))
   })()
   return problem === null ? [] : [{ field: 'commercialShare', short: 'Bitte prüfen', text: `Vorwegabzug für Gewerbe: ${problem}` }]
 }

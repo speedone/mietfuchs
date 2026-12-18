@@ -9,7 +9,7 @@ import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_KEYS, isReserveCategory } from '../
 import { STANDARD_ONLY, standardMisplaced } from '../../shared/meterRest.ts'
 import { BROAD_CATEGORIES, PARTICIPANT_KEYS as SHARED_PARTICIPANT_KEYS, allocationOf, comparablePrevious, previousAllocation, sameAllocation, type Allocation } from '../../shared/allocation.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
-import { commercialFormOf, commercialShareProblems, readCommercialShare, showsCommercialShare, signed, type CommercialMode } from './commercialShareForm'
+import { commercialFormOf, commercialShareProblems, readCommercialShare, showsCommercialShare, signed, type CommercialMode, type CommercialSource } from './commercialShareForm'
 import { changeLabel } from './periodForm'
 import { deductionReported, GENERAL_POWER_CATEGORY, OPERATING_PART_LABEL, OPERATING_POWER_INCLUDED_YES, OPERATING_POWER_KEPT, OPERATING_POWER_REPORTED, POWER_GENERATED } from '../../shared/operatingPower.ts'
 import { heatingKindOf, type HeatingKind } from '../../shared/heatingKind.ts'
@@ -364,6 +364,12 @@ export function othersOfSourceCents(items: readonly CostItem[], stored: CostItem
 // Quelle im Zeitraum. Ein Teil mit Quelle trägt auch ohne Tagesanteil nur einen Teil der Rechnung (Datenschritt von
 // #455, Durchsicht von Task 7, I1); die Berechnung misst ihn dann wie hier mit den übrigen Teilen zusammen. `null`:
 // weder Tagesanteil noch Quelle, die Position trägt die ganze Rechnung.
+// Die übrigen Teile derselben Quelle (#455) für die Grenze des Vorwegabzugs, oder `null` ohne Quelle.
+export function commercialSourceOf(items: readonly CostItem[], stored: CostItem | undefined): CommercialSource | null {
+  if (stored?.sourceId === undefined) return null
+  return { othersCents: items.filter((o) => o.sourceId === stored.sourceId && o.id !== stored.id).reduce((sum, o) => sum + o.amountCents, 0) }
+}
+
 export function formPartOf(items: readonly CostItem[], stored: CostItem, period: { from: string; to: string }): PartShare {
   const share = partShare(stored, period)
   if (share) return { ...share, othersCents: othersOfSourceCents(items, stored) }
@@ -966,7 +972,8 @@ function draftOf(form: ItemForm, units: Unit[], tenancies: Tenancy[] | undefined
 // Dazu der Vorwegabzug für Gewerbe (#1015): die Angabe, wo das Formular sie zeigt, sonst `null`, das eine gespeicherte
 // entfernt.
 export type FormBody = CostItemBody & Partial<Pick<CostItem, 'inputVatCents' | 'inputVatByRate' | 'invoiceDate'>> & { spreadYears: SpreadYears | null; meterRest: MeterRest | null; roomSplit: RoomSplit | null; includesWater: boolean; doneByCaretaker: boolean; smallRepair: SmallRepairAssignment | null; note: string | null; commercialShare: CommercialShare | null }
-export function buildCostItemBody(form: ItemForm, units: Unit[], period: number | BillingPeriod, tenancies?: Tenancy[], plantEnergy?: HeatingEnergy): { error: string } | { body: FormBody } | { error: string, problems: Problem<'participants' | 'meterRest' | 'inputVat' | 'smallRepair' | 'commercialShare'>[] } {
+// `commercialSource`: am Teil einer geteilten Rechnung die übrigen Teile, für die Grenze des Vorwegabzugs (`commercialShareProblems`).
+export function buildCostItemBody(form: ItemForm, units: Unit[], period: number | BillingPeriod, tenancies?: Tenancy[], plantEnergy?: HeatingEnergy, commercialSource: CommercialSource | null = null): { error: string } | { body: FormBody } | { error: string, problems: Problem<'participants' | 'meterRest' | 'inputVat' | 'smallRepair' | 'commercialShare'>[] } {
   // Eine Jahreszahl ist das Kalenderjahr (Tests, Kalenderobjekt); sonst der gewählte Zeitraum (#208).
   const p = typeof period === 'number' ? calendarYearPeriod(period) : period
   // Eine abgewählte Wohnung ohne Antwort (#258): „Speichern“ meldet es am Feld, wie jede Pflichtangabe.
@@ -978,7 +985,7 @@ export function buildCostItemBody(form: ItemForm, units: Unit[], period: number 
   const rest = meterRestProblems(form, units)
   if (rest.length > 0) return { error: rest.map((x) => x.text).join(' '), problems: rest }
   const commercialShown = showsCommercialShare(form, units)
-  const commercial = commercialShown ? commercialShareProblems(form) : []
+  const commercial = commercialShown ? commercialShareProblems(form, commercialSource) : []
   if (commercial.length > 0) return { error: commercial.map((x) => x.text).join(' '), problems: commercial }
   const result = costItemBody(draftOf(form, units, tenancies, p), units, p.key)
   const vat = 'body' in result ? inputVatBody(form, result.body.amountCents) : {}

@@ -33,7 +33,7 @@ export function allowsCommercialShare(c: Pick<CostItem, 'category' | 'key'> & { 
 
 // Warum die Angabe nicht gespeichert werden kann, oder `null`. Derselbe Satz am Feld und als 400 des Servers.
 export function commercialShareProblem(
-  c: Pick<CostItem, 'category' | 'key' | 'amountCents' | 'description'> & { operatingPower?: CostItem['operatingPower'] | null; sourceId?: string },
+  c: Pick<CostItem, 'category' | 'key' | 'amountCents' | 'description'> & { operatingPower?: CostItem['operatingPower'] | null; sourceId?: string; wholeCents?: number },
   share: CommercialShare,
 ): string | null {
   const what = `„${c.description || 'Kostenposition'}“: `
@@ -51,8 +51,11 @@ export function commercialShareProblem(
     return `${what}Der Betrag für Gewerbe hat ein anderes Vorzeichen als der Rechnungsbetrag. Bei einer Gutschrift ist auch er negativ.`
   }
   // Ein Teil einer aufgeteilten Rechnung (#455) trägt den festen Betrag der ganzen Rechnung (`whole`); gemessen wird er
-  // dort am Tagesanteil (`commercialDeductionCents`), nicht am Betrag des Teils.
+  // dort am Tagesanteil (`commercialDeductionCents`), nicht am Betrag des Teils. Die Grenze ist dann die ganze Rechnung,
+  // die Summe aller Teile der Quelle (`wholeCents`, Integrationsdurchsicht vor 0.26.0); kennt der Aufrufer sie nicht,
+  // wird nicht gemessen.
   if (c.sourceId === undefined && Math.abs(share.amountCents) > Math.abs(c.amountCents)) return `${what}Der Betrag für Gewerbe ist höher als der Rechnungsbetrag.`
+  if (c.sourceId !== undefined && c.wholeCents !== undefined && Math.abs(share.amountCents) > Math.abs(c.wholeCents)) return `${what}Der Betrag für Gewerbe ist höher als der Betrag der ganzen Rechnung.`
   return null
 }
 

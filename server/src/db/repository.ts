@@ -2151,6 +2151,12 @@ export async function syncSourceCommercialShare(tx: Executor, before: CostItem, 
   const siblings = await tx.select({ id: costItems.id, amountCents: costItems.amountCents, description: costItems.description })
     .from(costItems).where(and(eq(costItems.sourceId, after.sourceId), ne(costItems.id, after.id)))
   const share = after.commercialShare
+  // Die Grenze eines festen Betrags ist die ganze Rechnung, die Summe aller Teile der Quelle (wie im Formular).
+  if (share !== undefined) {
+    const wholeCents = siblings.reduce((sum, x) => sum + x.amountCents, after.amountCents)
+    const problem = commercialShareProblem({ ...after, wholeCents }, share)
+    if (problem !== null) throw new ContractError(problem)
+  }
   for (const sibling of siblings) {
     if (share !== undefined) {
       const problem = commercialShareProblem({ ...after, amountCents: sibling.amountCents, description: sibling.description }, share)

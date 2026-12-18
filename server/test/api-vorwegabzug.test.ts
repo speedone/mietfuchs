@@ -252,3 +252,19 @@ test('Vorwegabzug an einem Teil: ein Schritt im Verlauf, Rückgängig nimmt ihn 
     s.stop()
   }
 })
+
+// Am Teil einer geteilten Rechnung gilt die Grenze der ganzen Rechnung (Summe aller Teile der Quelle), nicht die des Teils:
+// 700,00 € am Teil über 604,93 € geht, 1.200,01 € nicht.
+test('Vorwegabzug an einem Teil: höchstens der Betrag der ganzen Rechnung', async () => {
+  const s = await startServer()
+  try {
+    await house(s)
+    const [first] = await splitStreet(s)
+    const ok = await put<CostItem>(s, `/api/costItems/${first?.id}`, { commercialShare: { mode: 'amount', amountCents: 70000 } })
+    assert.deepEqual(ok.commercialShare, { mode: 'amount', amountCents: 70000 })
+    await refused(await send(s, 'PUT', `/api/costItems/${first?.id}`, { commercialShare: { mode: 'amount', amountCents: 120001 } }), /höher als der Betrag der ganzen Rechnung/)
+    for (const p of (await items(s)).filter((c) => c.category === 'Straßenreinigung')) assert.deepEqual(p.commercialShare, { mode: 'amount', amountCents: 70000 })
+  } finally {
+    s.stop()
+  }
+})

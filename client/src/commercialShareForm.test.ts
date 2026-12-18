@@ -74,4 +74,15 @@ describe('Vorwegabzug für Gewerbe im Kostenformular', () => {
     expect(commercialSharePreview({ amount: '604,93', commercialMode: 'percent', commercialValue: '30' }, first)).toMatch(/^181,48\s€ vorweg/)
     expect(commercialSharePreview({ amount: '1.200,00', commercialMode: 'amount', commercialValue: '300' }, { item: { ...item, sourceId: undefined }, period: first.period })).toMatch(/^300,00\s€ vorweg/)
   })
+
+  // Am Teil einer geteilten Rechnung prüft das Formular gegen den Betrag der ganzen Rechnung (Teil plus die übrigen Teile
+  // derselben Quelle), wie der Server; vorher wurde ein Betrag über dem Teil, aber unter der Rechnung abgelehnt.
+  it('Prüfung am Teil einer geteilten Rechnung: gegen den Betrag der ganzen Rechnung', () => {
+    const part = { ...base, category: 'Straßenreinigung', amount: '604,93', commercialMode: 'amount' as const }
+    const source = { othersCents: 59507 }
+    expect(commercialShareProblems({ ...part, commercialValue: '700,00' }, source)).toEqual([])
+    expect(commercialShareProblems({ ...part, commercialValue: '1.200,00' }, source)).toEqual([])
+    expect(commercialShareProblems({ ...part, commercialValue: '1.200,01' }, source)[0]?.text).toMatch(/höher als der Betrag der ganzen Rechnung/)
+    expect(commercialShareProblems({ ...part, commercialValue: '700,00' })[0]?.text).toMatch(/höher als der Rechnungsbetrag/)
+  })
 })

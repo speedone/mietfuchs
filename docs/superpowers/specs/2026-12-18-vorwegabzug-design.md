@@ -168,6 +168,9 @@ Entschieden:
 - **Vorschau am Teil**: Sie rechnet mit dem Tagesanteil wie die Abrechnung (`commercialDeduction`) und nennt beide
   Beträge: „151,23 € dieses Teils, 300,00 € der ganzen Rechnung vorweg auf die Gewerbeeinheiten, 453,70 € dieses Teils
   verteilt der Schlüssel unter den übrigen Einheiten.“ Ein Prozentsatz gilt je Teil, dort bleibt die Vorschau wie bisher.
+- **Grenze am Teil**: Ein fester Betrag ist höchstens der Betrag der ganzen Rechnung, die Summe aller Teile der Quelle
+  (`wholeCents` in `commercialShareProblem`), am Server und im Formular gleich („höher als der Betrag der ganzen
+  Rechnung“); vorher lehnte das Formular einen Betrag über dem Teil ab, den der Server annahm.
 - **Keine Datenbereinigung**: 0.25.0 kannte keinen Vorwegabzug (Tabelle `cost_item_commercial_share` erst mit Schritt
   0147, #1015 unveröffentlicht); Bestände mit verschiedenen Teilen gibt es also nur aus Entwicklungsständen.
 

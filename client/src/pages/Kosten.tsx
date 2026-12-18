@@ -83,6 +83,7 @@ import {
   costMeterTypes,
   costFieldProblems,
   formPartOf,
+  commercialSourceOf,
   type CostField,
   COST_STALE_FIELDS,
  categoryChoices, settleSelfKey, takePendingSelfKey, type PendingSelfKey, type SelfKeyMemo, caretakerTenancies, showsDoneByCaretaker, doneByCaretakerHint, DONE_BY_CARETAKER_LABEL, costMeterTypeText, costMeterTypeHint, COST_NOTE_HINT, costNoteCount, costNoteProblems } from '../costForm'
@@ -753,7 +754,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     }
     const targetKey = target.key
     // Heizung PR 16: nach der Energie der Abrechnung (bei Contracting bezahlt in der Regel der Lieferant den Strom des Kessels).
-    const built = buildCostItemBody(entry, units, target, tenancies, plantOfForm ? billingEnergy(plantOfForm) : undefined)
+    const built = buildCostItemBody(entry, units, target, tenancies, plantOfForm ? billingEnergy(plantOfForm) : undefined, commercialSourceOf(items, entry.id ? items.find((i) => i.id === entry.id) : undefined))
     // Die offene Warum-Frage und „Steht nicht im Mietvertrag von:“ ohne Häkchen (#258) stehen am Feld und in der
     // Sammelmeldung, alles andere als Satz.
     const unticked = untickedChoices(entry, whyChosen, units, tenancies, target)
