@@ -1599,32 +1599,56 @@ test('Juli bis Juni: ein Beleg ohne Objekt hat das Feld „Jahr“', async () =>
   await waitFor(() => expect(sent.find((r) => r.url === '/api/uploads/5_frei.pdf')?.body).toEqual({ year: YEAR - 1 }))
 })
 
-// Durchsicht S1 mit Nachprüfung: Hängt eine Auswertung am Beleg, folgt der Zeitraum ihr. Das Feld zeigt ihn; ein anderer
-// Zeitraum im Jahr des Belegs ist nicht wählbar (der Server antwortete 409), einer in einem anderen Jahr schon, und dann
-// zieht die Auswertung mit.
-test('Juli bis Juni: an einem ausgewerteten Beleg zeigt das Feld den Zeitraum der Auswertung, im selben Jahr nur ihn', async () => {
-  const rules = { startMonth: 7, changes: [] }
-  propsOverride = [{ ...PROPS[0], periodRules: rules } as Property, PROPS[1] as Property]
-  const before = periodKey(`${YEAR - 1}-07`)
-  extraUploads = [{ ...up('5_aus.pdf'), propertyId: 'p1', year: YEAR, invoiceDate: `${YEAR}-03-15`,
-    assessment: { id: 'a9', propertyId: 'p1', open: false, period: before, periods: [before] } }]
+// Durchsicht S1 mit Nachprüfung: Hängt eine Auswertung am Beleg, folgt der Zeitraum ihr. Das Feld zeigt ihren Zeitraum;
+// gesperrt ist eine Option nur, wenn die Auswertung danach anderswo buchte (`periodAfterPlacing`, dieselben Fälle wie
+// api-eingang-zeitraum.test.ts). Gesendet werden Jahr und Zeitraum, der Server zieht die Auswertung mit.
+async function assessedField(rules: { startMonth: number; changes: string[] }, invoiceDate: string | null, target: string, otherRules?: { startMonth: number; changes: string[] }) {
+  propsOverride = [{ ...PROPS[0], periodRules: rules } as Property, { ...PROPS[1], ...(otherRules ? { periodRules: otherRules } : {}) } as Property]
+  const key = periodKey(target)
+  extraUploads = [{ ...up('5_aus.pdf'), propertyId: 'p1', year: YEAR, invoiceDate,
+    assessment: { id: 'a9', propertyId: 'p1', open: false, period: key, periods: [key],
+      placement: { propertyId: 'p1', year: YEAR, requestedYear: YEAR, requestedPeriod: key, invoiceDate, serviceFrom: null, serviceTo: null } } }]
   renderJuly()
   const select = await screen.findByRole('combobox', { name: 'Abrechnungszeitraum' }) as HTMLSelectElement
-  await waitFor(() => expect([...select.options].map((o) => o.value)).toContain(before))
-  fireEvent.change(select, { target: { value: before } })
+  await waitFor(() => expect([...select.options].map((o) => o.value)).toContain(key))
+  fireEvent.change(select, { target: { value: key } })
   const field = await screen.findByLabelText('Zeitraum für aus.pdf') as HTMLSelectElement
-  expect(field.value).toBe(before)
+  expect(field.value).toBe(key)
   expect(field.disabled).toBe(false)
-  const option = (key: string) => [...field.options].find((o) => o.value === key) ?? expect.fail(`Zeitraum ${key} fehlt`)
-  expect(option(periodKey(`${YEAR}-07`)).disabled).toBe(true)
-  expect(option(before).disabled).toBe(false)
+  return field
+}
+const optionOf = (field: HTMLSelectElement, key: string) => [...field.options].find((o) => o.value === key) ?? expect.fail(`Zeitraum ${key} fehlt`)
+
+test('Juli bis Juni: am ausgewerteten Beleg ist gesperrt, wohin die Auswertung nicht wechseln kann', async () => {
+  const field = await assessedField({ startMonth: 7, changes: [] }, `${YEAR}-03-15`, `${YEAR - 1}-07`)
+  // Das Rechnungsdatum bindet im Jahr YEAR: YEAR/YEAR+1 bucht sie nicht (Server 409), YEAR-2/YEAR-1 schon.
+  expect(optionOf(field, periodKey(`${YEAR}-07`)).disabled).toBe(true)
   const earlier = periodKey(`${YEAR - 2}-07`)
-  expect(option(earlier).disabled).toBe(false)
+  expect(optionOf(field, earlier).disabled).toBe(false)
   expect(screen.getByText(PERIOD_FOLLOWS_ASSESSMENT)).toBeTruthy()
   fireEvent.change(field, { target: { value: earlier } })
   expect(field.value).toBe(earlier)
   fireEvent.click(screen.getByRole('button', { name: 'Speichern (Objekt und Zeitraum für aus.pdf)' }))
   await waitFor(() => expect(sent.find((r) => r.url === '/api/uploads/5_aus.pdf')?.body).toEqual({ year: YEAR - 2, period: earlier }))
+})
+
+test('Rumpf ohne Rechnungsdatum: im selben Jahr in den neuen Zeitraum wählbar, mit Rechnungsdatum im Rumpf gesperrt', async () => {
+  const rumpf = { startMonth: 1, changes: [`${YEAR}-08`] }
+  const frei = await assessedField(rumpf, null, `${YEAR}-01`)
+  expect(optionOf(frei, periodKey(`${YEAR}-08`)).disabled).toBe(false)
+  expect(screen.queryByText(PERIOD_FOLLOWS_ASSESSMENT)).toBeNull()
+  cleanup()
+  const gebunden = await assessedField(rumpf, `${YEAR}-03-01`, `${YEAR}-01`)
+  expect(optionOf(gebunden, periodKey(`${YEAR}-08`)).disabled).toBe(true)
+  expect(screen.getByText(PERIOD_FOLLOWS_ASSESSMENT)).toBeTruthy()
+})
+
+test('Wechsel des Objekts: dieselbe Voraussage sperrt die Zeiträume des neuen Objekts', async () => {
+  await assessedField({ startMonth: 1, changes: [`${YEAR}-08`] }, `${YEAR}-03-01`, `${YEAR}-01`, { startMonth: 7, changes: [] })
+  fireEvent.change(screen.getByLabelText('Objekt für aus.pdf'), { target: { value: 'p2' } })
+  const field = screen.getByLabelText('Zeitraum für aus.pdf') as HTMLSelectElement
+  expect(optionOf(field, periodKey(`${YEAR}-07`)).disabled).toBe(true)
+  expect(optionOf(field, periodKey(`${YEAR - 1}-07`)).disabled).toBe(false)
 })
 
 // Durchsicht K1: Hochgeladen wird mit dem Zeitraum der Seite nur bei eigenem Rhythmus.

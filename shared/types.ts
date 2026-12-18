@@ -3223,8 +3223,12 @@ export type UploadLinks = {
   // `period`: der Zeitraum, in den die Auswertung bucht (`bookingPeriod`, #1029/#1030), ohne Objekt `null`. `periods`: die
   // Zeiträume, deren Positionen beim Zuordnen in Frage kommen: dieser, der gewählte, wenn nur das Rechnungsdatum woandershin
   // bucht (`chosenOtherPeriod`), und bei einem Leistungszeitraum über mehrere Zeiträume jeder davon (#1027). Beide fehlen
-  // bei einem älteren Server.
-  assessment: { id: string; propertyId: string | null; open: boolean; period?: PeriodKey | null; periods?: PeriodKey[] } | null
+  // bei einem älteren Server. `placement`: was die Oberfläche braucht, um wie der Server vorauszusagen, ob die Auswertung in
+  // einen am Beleg gewählten Zeitraum mitzieht (`periodAfterPlacing` in shared/assessment.ts), nur ohne gebuchte Zeile.
+  assessment: {
+    id: string; propertyId: string | null; open: boolean; period?: PeriodKey | null; periods?: PeriodKey[]
+    placement?: Pick<StoredAssessment, 'propertyId' | 'year' | 'requestedYear' | 'requestedPeriod' | 'invoiceDate' | 'serviceFrom' | 'serviceTo'>
+  } | null
 }
 export type UploadEntry = UploadInfo & UploadLinks
 

@@ -3,7 +3,7 @@
 // client/src/costForm.ts); seit der Server die Auswertung speichert und ihre Vorschläge
 // mitliefert, braucht er dieselbe Antwort. Reine Logik ohne Netz und DOM.
 import type { BillingPeriod, CostItem, ExternalMeasure, Meter, PeriodKey, PeriodRules, PropertyKind, StoredAssessment, TrafficLight, Unit } from './types.ts'
-import { calendarContext, calendarPeriod, calendarYearPeriod, formatDayRange, isCalendarRules, periodContaining, periodLabel, periodOfKey, periodOfService, periodsBetween, periodsOfService, spansTwoYears, startYearOf, type PeriodContext, paymentYear } from './period.ts'
+import { calendarContext, calendarPeriod, calendarYearPeriod, formatDayRange, isCalendarRules, periodContaining, periodLabel, periodOfKey, periodOfService, periodsBetween, periodsOfService, parsePeriodKey, periodStartingIn, spansTwoYears, startYearOf, type PeriodContext, paymentYear } from './period.ts'
 import { HEATING_CATEGORY } from './heating.ts'
 import { allocationOf, previousAllocation, type Allocation } from './allocation.ts'
 import { defaultKeyFor, isNotAllocable } from './categories.ts'
@@ -238,6 +238,34 @@ export function bookingPeriod(rules: PeriodRules, a: BookingSource): BillingPeri
   if (day !== null) return requested !== null && requested.from <= day && day <= requested.to ? requested : periodContaining(rules, day)
   if (requested !== null && overlap(requested, calendarYearPeriod(a.year)) > 0) return requested
   return periodForYear(rules, a.year)
+}
+
+// Der gewählte Zeitraum einer Auswertung aus Jahr und mitgeschicktem Schlüssel (#208, #985): der mitgeschickte, wenn es
+// ihn nach den Regeln gibt und er im Jahr beginnt, sonst der, der im Jahr beginnt; ohne Jahr keiner.
+export function requestedPeriodFor(rules: PeriodRules, requestedYear: number | null, sent: unknown): PeriodKey | null {
+  const key = parsePeriodKey(sent)
+  if (key !== null && periodOfKey(rules, key) !== null && (requestedYear === null || startYearOf(key) === requestedYear)) return key
+  return requestedYear === null ? null : periodStartingIn(rules, requestedYear).key
+}
+
+// Was eine nicht gebuchte Auswertung zum Umziehen braucht (`UploadLinks.assessment.placement`).
+export type PlacementSource = Pick<StoredAssessment, 'propertyId' | 'year' | 'requestedYear' | 'requestedPeriod' | 'invoiceDate' | 'serviceFrom' | 'serviceTo'>
+export type PlacementChange = { year?: number; propertyId?: string | null; period?: PeriodKey; invoiceDate?: string | null }
+
+// Wohin eine nicht gebuchte Auswertung bucht, nachdem Objekt, Jahr und Zeitraum am Beleg geändert sind (#1029,
+// Nachprüfung S1): dieselben Schritte wie `placeAssessment` (server/src/db/assessments.ts), dann `bookingPeriod`. Ohne Objekt
+// null. Server (409 vor dem Schreiben) und Oberfläche (gesperrte Zeiträume am Beleg) fragen diese eine Stelle; stimmt die
+// Antwort nicht mit dem gewählten Zeitraum überein, stünden Beleg und Auswertung in zwei Zeiträumen.
+export function periodAfterPlacing(rulesFor: (propertyId: string) => PeriodRules, a: PlacementSource, change: PlacementChange): PeriodKey | null {
+  const propertyId = change.propertyId !== undefined ? change.propertyId : a.propertyId
+  if (propertyId === null) return null
+  const rules = rulesFor(propertyId)
+  const moves = change.year !== undefined || change.propertyId !== undefined
+  const requestedYear = change.year !== undefined ? change.year : a.requestedYear
+  const kept = change.period ?? (propertyId === a.propertyId ? a.requestedPeriod : null)
+  const requestedPeriod = moves ? requestedPeriodFor(rules, requestedYear, kept) : a.requestedPeriod
+  const invoiceDate = change.invoiceDate !== undefined ? change.invoiceDate : a.invoiceDate
+  return bookingPeriod(rules, { ...a, year: change.year ?? a.year, requestedPeriod, invoiceDate, bookedPeriod: null }).key
 }
 
 // Der gewählte Zeitraum als zweites Ziel (#985, Durchsicht S1), sonst null: Bucht die Auswertung nur wegen ihres

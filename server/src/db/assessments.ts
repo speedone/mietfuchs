@@ -6,8 +6,8 @@ import type { PeriodKey, StoredAssessment, StoredAssessmentLine, UploadLinks } f
 import { withoutBooked, type BookedLine, type LineChange, type NewLine } from '../assessment.ts'
 import type { Database, Executor } from './client.ts'
 import { assessmentLines, assessments } from './schema.ts'
-import { parsePeriodKey, periodOfKey, periodsOfService, periodStartingIn, rulesOf, startYearOf } from '../../../shared/period.ts'
-import { bookingPeriod, chosenOtherPeriod } from '../../../shared/assessment.ts'
+import { periodsOfService, rulesOf } from '../../../shared/period.ts'
+import { bookingPeriod, chosenOtherPeriod, periodAfterPlacing as predictPeriod, requestedPeriodFor, type PlacementChange } from '../../../shared/assessment.ts'
 import { readProperties } from './read.ts'
 
 export type AssessmentRecord = { assessment: StoredAssessment; lines: StoredAssessmentLine[] }
@@ -30,10 +30,7 @@ export type NewAssessment = Omit<StoredAssessment, 'id' | 'createdAt' | 'nextIdx
 // er im gewählten Jahr beginnt; so bleibt der zweite Zeitraum eines Jahres gewählt, das mit einem Rumpf beginnt.
 async function requestedPeriodOf(db: Executor, propertyId: string | null, requestedYear: number | null, sent: unknown = null): Promise<PeriodKey | null> {
   if (propertyId === null) return null
-  const rules = rulesOf((await readProperties(db)).find((p) => p.id === propertyId))
-  const key = parsePeriodKey(sent)
-  if (key !== null && periodOfKey(rules, key) !== null && (requestedYear === null || startYearOf(key) === requestedYear)) return key
-  return requestedYear === null ? null : periodStartingIn(rules, requestedYear).key
+  return requestedPeriodFor(rulesOf((await readProperties(db)).find((p) => p.id === propertyId)), requestedYear, sent)
 }
 
 async function linesOf(db: Executor, assessmentId: string): Promise<StoredAssessmentLine[]> {
@@ -167,21 +164,13 @@ export async function placeAssessment(db: Database, id: string, change: { year?:
 }
 
 // Der Zeitraum, in den die Auswertung des Belegs nach `placeAssessment` mit `change` (und einem geänderten Rechnungsdatum)
-// buchte, ohne zu schreiben (#1029, Nachprüfung S1); null ohne Auswertung, ohne Objekt oder mit gebuchter Zeile. Dieselben
-// Schritte wie `placeAssessment`, dann `bookingPeriod` wie `uploadLinks`.
-export async function periodAfterPlacing(db: Executor, file: string, change: { year?: number; propertyId?: string | null; period?: PeriodKey; invoiceDate?: string | null }): Promise<PeriodKey | null> {
+// buchte, ohne zu schreiben (#1029, Nachprüfung S1); null ohne Auswertung, ohne Objekt oder mit gebuchter Zeile. Die Regel
+// steht in shared/assessment.ts (`periodAfterPlacing`), die Oberfläche fragt sie mit `UploadLinks.assessment.placement`.
+export async function periodAfterPlacing(db: Executor, file: string, change: PlacementChange): Promise<PeriodKey | null> {
   const current = await readAssessmentOfFile(db, file)
   if (!current || current.lines.some((l) => l.costItemId !== null)) return null
-  const a = current.assessment
-  const propertyId = change.propertyId !== undefined ? change.propertyId : a.propertyId
-  if (propertyId === null) return null
-  const moves = change.year !== undefined || change.propertyId !== undefined
-  const requestedYear = change.year !== undefined ? change.year : a.requestedYear
-  const kept = change.period ?? (propertyId === a.propertyId ? a.requestedPeriod : null)
-  const requestedPeriod = moves ? await requestedPeriodOf(db, propertyId, requestedYear, kept) : a.requestedPeriod
-  const rules = rulesOf((await readProperties(db)).find((p) => p.id === propertyId))
-  const invoiceDate = change.invoiceDate !== undefined ? change.invoiceDate : a.invoiceDate
-  return bookingPeriod(rules, { ...a, year: change.year ?? a.year, requestedPeriod, invoiceDate }).key
+  const rules = new Map((await readProperties(db)).map((p) => [p.id, rulesOf(p)]))
+  return predictPeriod((id) => rules.get(id) ?? rulesOf(undefined), current.assessment, change)
 }
 
 // Das Rechnungsdatum des Belegs, am Beleg korrigiert (Kostenformular, #490 PR 3, Durchsicht K3): Die Auswertung desselben
@@ -222,7 +211,13 @@ export async function uploadLinks(db: Executor): Promise<Map<string, UploadLinks
     links.set(a.file, {
       bookedItemIds: Object.keys(bookedCents),
       bookedCents,
-      assessment: { id: a.id, propertyId: a.propertyId, open: own.some((l) => l.costItemId === null && !l.dismissed), period: periods[0] ?? null, periods },
+      assessment: {
+        id: a.id, propertyId: a.propertyId, open: own.some((l) => l.costItemId === null && !l.dismissed), period: periods[0] ?? null, periods,
+        ...(r && Object.keys(bookedCents).length === 0 ? { placement: {
+          propertyId: a.propertyId, year: a.year, requestedYear: a.requestedYear, requestedPeriod: a.requestedPeriod,
+          invoiceDate: a.invoiceDate, serviceFrom: a.serviceFrom, serviceTo: a.serviceTo,
+        } } : {}),
+      },
     })
   }
   return links

@@ -179,7 +179,8 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Reiter und Übersicht aller Objekte), Gruppen und Sprünge nach `inboxPeriodKey`, Positionen zum Zuordnen nach
   `attachPeriods` (auch „Aus dem Eingang …“ im Ordner), das Feld am Beleg heißt „Zeitraum für …“ und speist sich aus
   `inboxPeriodOptions` (Wert der Schlüssel, gesendet Jahr und Zeitraum; bestimmt eine Auswertung den Zeitraum, ist ein
-  anderer im Jahr des Belegs nicht wählbar (Option gesperrt, Satz darunter), einer in einem anderen Jahr schon; ohne Objekt „Jahr“); hochgeladen wird mit dem Zeitraum der Seite. Ein anderes Objekt springt in
+  Zeitraum gesperrt (Option deaktiviert, Satz darunter), in den sie nach `periodAfterPlacing` nicht wechselte (dieselbe
+  Voraussage wie der Server, Angaben aus `assessment.placement`); ohne Objekt „Jahr“); hochgeladen wird mit dem Zeitraum der Seite. Ein anderes Objekt springt in
   seinen eigenen Zeitraum.
   Beim Kalenderobjekt bleibt es beim Jahr. **Mehrere auf einmal** (#974, Regeln in [inboxSelection.ts](src/inboxSelection.ts),
   Bausteine in [InboxBulk.tsx](src/components/InboxBulk.tsx), Test pages/eingangAuswahl.test.tsx): je Karte unter „Ohne

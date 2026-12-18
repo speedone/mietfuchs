@@ -10,7 +10,8 @@ import { withProperty, useOpenForm } from '../property'
 import { closedPeriodNotice } from '../../../shared/costItem.ts'
 import { closedCheckPath } from '../costPeriods'
 import { labelOfKey } from '../periodForm'
-import { CALENDAR_RULES, isCalendarRules, parsePeriodKey, periodOfKey, rulesOf, startYearOf } from '../../../shared/period.ts'
+import { CALENDAR_RULES, isCalendarRules, parsePeriodKey, rulesOf, startYearOf } from '../../../shared/period.ts'
+import { periodAfterPlacing } from '../../../shared/assessment.ts'
 import { inboxPeriodKey, inboxPeriodOptions, placementValueFor } from '../inboxPeriod'
 import { renderThumbnail } from '../pdfPreview'
 import { previewWhenVisible } from '../previewQueue'
@@ -162,7 +163,7 @@ export function AttachPicker({ label, what, placeholder, scope, values, onSave, 
 }
 
 export const PLACEMENT_FIRST = 'Erst Objekt und Jahr speichern oder verwerfen.'
-export const PERIOD_FOLLOWS_ASSESSMENT = 'Der Zeitraum folgt der Auswertung dieses Belegs. Wählbar ist ein anderer Zeitraum nur in einem anderen Jahr.'
+export const PERIOD_FOLLOWS_ASSESSMENT = 'Der Zeitraum folgt der Auswertung dieses Belegs; gesperrt sind Zeiträume, in die sie nicht wechseln kann.'
 
 // Objekt und Jahr eines Belegs ohne Position (#309): ein Entwurf für beide Felder mit einem „Speichern“.
 // Gesendet wird nur, was sich geändert hat; der Server zieht die Auswertung desselben Belegs nach, solange
@@ -222,14 +223,19 @@ export function InboxPlacement({ upload, properties, yearOptions, rulesFor, hide
   const draftRules = rules(draft.value.propertyId)
   const periodOptions = inboxPeriodOptions(draftRules, yearOptions, keyOf(draft.value.year))
   const yearField = periodOptions === null ? 'Jahr' : 'Zeitraum'
-  // Hängt eine Auswertung am Beleg, folgt der Zeitraum ihr (Durchsicht S1 mit Nachprüfung): Das Feld zeigt ihn. Ein anderer
-  // Zeitraum, der im Jahr des Belegs beginnt, ist nicht wählbar, denn das Jahr bleibt und die Auswertung bucht weiter in
-  // ihren (der Server antwortete 409). Einer in einem anderen Jahr bleibt wählbar, mit ihm zieht die Auswertung um wie auf
-  // main. Das gilt, solange das Objekt bleibt (ein anderes löst die Auswertung vom Zeitraum, der Server leert ihr Ziel).
-  const assessedKey = upload.assessment?.period ?? null
-  const followsAssessment = periodOptions !== null && draft.value.propertyId === savedPid && assessedKey !== null
-    && periodOfKey(draftRules, assessedKey) !== null
-  const lockedOption = (key: PeriodKey): boolean => followsAssessment && key !== assessedKey && startYearOf(key) === upload.year
+  // Hängt eine nicht gebuchte Auswertung am Beleg, folgt der Zeitraum ihr (Durchsicht S1 mit Nachprüfung): Das Feld zeigt
+  // ihren Zeitraum, und gesperrt ist ein Zeitraum, in den sie mit Jahr und Zeitraum (und dem Objekt im Entwurf) nicht
+  // wechselte, weil etwa das Rechnungsdatum sie bindet. Dieselbe Voraussage wie der Server (`periodAfterPlacing`), der sonst
+  // 409 antwortete. Der Wert, den das Feld von selbst zeigt, bleibt immer wählbar.
+  const placement = upload.assessment?.placement ?? null
+  const draftPid = draft.value.propertyId
+  const lockedOption = (key: PeriodKey): boolean => {
+    if (placement === null || !draftPid || key === naturalValue(draftPid)) return false
+    if (draftPid === savedPid && placement.propertyId !== savedPid) return false
+    const propertyChange = draftPid !== savedPid ? { propertyId: draftPid } : {}
+    const landing = periodAfterPlacing(rules, placement, { year: startYearOf(key), period: key, ...propertyChange })
+    return landing !== null && landing !== key
+  }
   const hasLocked = periodOptions !== null && periodOptions.some((o) => lockedOption(o.value))
   return (
     <>

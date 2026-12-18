@@ -109,9 +109,9 @@ test('Eingang (#1030): nach der Auswertung nennt der Beleg den Zeitraum der Buch
   }, { invoices: RECHNUNGEN })
 })
 
-// Nachprüfung S1: Gesperrt ist nur ein anderer Zeitraum im selben Jahr. Mit dem Jahr zieht die Auswertung in genau den
-// gewählten Zeitraum, auch wenn zwei im Jahr beginnen (Rumpf 01.01.–31.07.2026 und ab August).
-test('Eingang (#1029): mit einem anderen Jahr zieht die Auswertung in den gewählten Zeitraum, im selben Jahr 409', async () => {
+// Nachprüfung S1: Ob ein Zeitraum geht, entscheidet allein, wohin die Auswertung danach bucht (`periodAfterPlacing`). Sie
+// zieht in genau den gewählten Zeitraum, auch wenn zwei im Jahr beginnen (Rumpf 01.01.–31.07.2026 und ab August).
+test('Eingang (#1029): die Auswertung zieht in den gewählten Zeitraum, außer das Rechnungsdatum bindet sie', async () => {
   await withOllama(async (s) => {
     await rumpfUndAugust(s)
     const vorjahr = assessmentOf(await evaluate(s, 'VORJAHR', { propertyId: 'objekt-1', year: '2025', period: '2025-01' }))
@@ -120,9 +120,18 @@ test('Eingang (#1029): mit einem anderen Jahr zieht die Auswertung in den gewäh
     assert.equal(august.status, 200, await august.clone().text())
     const gezogen = await entryOf(s, vorjahr.file)
     assert.deepEqual([gezogen.year, gezogen.period ?? null, gezogen.assessment?.period], [2026, '2026-08', '2026-08'])
+    // Im selben Jahr zurück in den Rumpf: Das Rechnungsdatum (2025) bindet nicht, die Auswertung zieht mit.
     const rumpf = await putJson(s, `/api/uploads/${vorjahr.file}`, { year: 2026, period: '2026-01' })
-    assert.equal(rumpf.status, 409, await rumpf.clone().text())
-    assert.equal((await entryOf(s, vorjahr.file)).assessment?.period, '2026-08')
+    assert.equal(rumpf.status, 200, await rumpf.clone().text())
+    assert.equal((await entryOf(s, vorjahr.file)).assessment?.period, '2026-01')
+
+    // Ohne Rechnungsdatum, Ziel der Rumpf: im selben Jahr in den August (vorher 409 über das Startjahr).
+    const ohneDatum = assessmentOf(await evaluate(s, 'HAUSMEISTER', { propertyId: 'objekt-1', year: '2026', period: '2026-01' }))
+    assert.equal((await entryOf(s, ohneDatum.file)).assessment?.period, '2026-01')
+    const august2 = await putJson(s, `/api/uploads/${ohneDatum.file}`, { year: 2026, period: '2026-08' })
+    assert.equal(august2.status, 200, await august2.clone().text())
+    const gezogen2 = await entryOf(s, ohneDatum.file)
+    assert.deepEqual([gezogen2.year, gezogen2.period ?? null, gezogen2.assessment?.period], [2026, '2026-08', '2026-08'])
 
     // Bindet das Rechnungsdatum (01.03.2026 im Rumpf), führt das Jahr 2026 nicht in den August: 409, nichts geändert.
     const nachtrag = assessmentOf(await evaluate(s, 'NACHTRAG', { propertyId: 'objekt-1', year: '2026', period: '2026-01' }))
@@ -131,6 +140,24 @@ test('Eingang (#1029): mit einem anderen Jahr zieht die Auswertung in den gewäh
     assert.equal(gebunden.status, 409, await gebunden.clone().text())
     const stehen = await entryOf(s, nachtrag.file)
     assert.deepEqual([stehen.year, stehen.period ?? null, stehen.assessment?.period], [2025, '2025-01', '2025-01'])
+  }, { invoices: RECHNUNGEN })
+})
+
+// Nachprüfung S1: Mit dem Objekt wechselt die Auswertung in dessen Regeln; dieselbe Voraussage entscheidet. Rechnung vom
+// 01.03.2026, neues Objekt Juli bis Juni: 2026/2027 bucht sie nicht (das Datum führt nach 2025/2026), 2025/2026 schon.
+test('Eingang (#1029): beim Wechsel des Objekts entscheidet dieselbe Voraussage', async () => {
+  await withOllama(async (s) => {
+    const b = await s.api<{ id: string }>('/api/properties', { method: 'POST', body: JSON.stringify({ name: 'Gartenweg 3', kind: 'etw' }) })
+    await inDatabase(s, async (db) => { await db.update(propertiesTable).set({ periodStartMonth: 7 }).where(eq(propertiesTable.id, b.id)) })
+    const nachtrag = assessmentOf(await evaluate(s, 'NACHTRAG', { propertyId: 'objekt-1', year: '2026' }))
+    const falsch = await putJson(s, `/api/uploads/${nachtrag.file}`, { propertyId: b.id, year: 2026, period: '2026-07' })
+    assert.equal(falsch.status, 409, await falsch.clone().text())
+    const stehen = await entryOf(s, nachtrag.file)
+    assert.deepEqual([stehen.propertyId, stehen.year, stehen.assessment?.propertyId], ['objekt-1', 2026, 'objekt-1'])
+    const richtig = await putJson(s, `/api/uploads/${nachtrag.file}`, { propertyId: b.id, year: 2025, period: '2025-07' })
+    assert.equal(richtig.status, 200, await richtig.clone().text())
+    const gezogen = await entryOf(s, nachtrag.file)
+    assert.deepEqual([gezogen.propertyId, gezogen.period ?? null, gezogen.assessment?.propertyId, gezogen.assessment?.period], [b.id, '2025-07', b.id, '2025-07'])
   }, { invoices: RECHNUNGEN })
 })
 

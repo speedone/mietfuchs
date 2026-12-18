@@ -4846,7 +4846,7 @@ async function placementPeriod(db: Database, propertyId: string | null, year: nu
 const PERIOD_INVALID = 'Diesen Abrechnungszeitraum gibt es für das Objekt nicht, oder er beginnt nicht im gewählten Jahr. Bitte laden Sie die Seite neu.'
 // Hängt eine Auswertung am Beleg, folgt sein Zeitraum ihr (`UploadLinks.assessment.period`); ein anderer am Beleg wäre
 // still übergangen worden (Durchsicht S1).
-const PERIOD_FOLLOWS_ASSESSMENT = 'Der Zeitraum folgt der Auswertung dieses Belegs und lässt sich hier nicht ändern. Geändert wurde nichts. Bitte laden Sie die Seite neu.'
+const PERIOD_FOLLOWS_ASSESSMENT = 'Der Zeitraum folgt der Auswertung dieses Belegs, und in diesen Zeitraum kann sie nicht wechseln. Geändert wurde nichts. Bitte laden Sie die Seite neu.'
 
 // Die Zeile zu einem eben hochgeladenen Beleg. **Ein Fehler der Datenbank verhindert das
 // Hochladen nicht**: Eine fehlende Zeile ist erlaubt (der Beleg wird dann aus der Datei
@@ -5528,18 +5528,13 @@ app.put('/api/uploads/:file', async (req, res) => {
       const propertyId = changes.propertyId !== undefined ? changes.propertyId : current?.propertyId ?? null
       const period = await placementPeriod(db, propertyId, changes.year !== undefined ? changes.year : current?.year ?? null, body.period)
       if (period === false) throw new RouteProblem(400, PERIOD_INVALID)
-      // Durchsicht S1, Nachprüfung: Bucht eine Auswertung am Beleg, folgt der Zeitraum ihr. Ein anderer im selben Jahr wie
-      // die Auswertung ändert ihr Ziel nicht (das Jahr bleibt, `placeAssessment` bewegt nichts), also 409. Ein Zeitraum in
-      // einem anderen Jahr zieht sie mit wie auf main; ob sie dort ankommt, prüft der Schluss unten.
+      // Durchsicht S1 mit Nachprüfung: Bucht eine Auswertung am Beleg, folgt der Zeitraum ihr. Ob ein gewählter Zeitraum
+      // geht, sagt allein, wohin sie nach dem Umziehen bucht (`periodAfterPlacing`, auch beim Wechsel des Objekts; dieselbe
+      // Regel sperrt in der Oberfläche). Weicht das ab (das Rechnungsdatum bindet sie), stünden Beleg und Auswertung in zwei
+      // Zeiträumen: 409, bevor etwas geschrieben ist.
       const assessed = (await uploadLinks(db)).get(name)?.assessment
-      const assessedYear = (await readAssessmentOfFile(db, name))?.assessment.year
-      if (period !== null && assessed?.period != null && assessed.propertyId === propertyId && assessed.period !== period
-        && startYearOf(period) === assessedYear) {
-        throw new RouteProblem(409, PERIOD_FOLLOWS_ASSESSMENT)
-      }
-      // Bindet das Rechnungsdatum die Auswertung an einen anderen Zeitraum (Jahr der Rechnung, Zeitraum ohne das Datum),
-      // stünden Beleg und Auswertung danach in zwei Zeiträumen: auch dann 409, bevor etwas geschrieben ist.
-      if (period !== null && assessed?.propertyId === propertyId) {
+      const assessedProperty = changes.propertyId !== undefined ? changes.propertyId : assessed?.propertyId
+      if (period !== null && assessed && assessedProperty === propertyId) {
         const landing = await periodAfterPlacing(db, name, {
           year: typeof changes.year === 'number' ? changes.year : undefined, propertyId: changes.propertyId, period, invoiceDate: changes.invoiceDate,
         })

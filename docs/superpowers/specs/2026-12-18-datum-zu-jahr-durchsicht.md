@@ -295,19 +295,21 @@ und Rümpfe sind dort unverändert.
 - **K2, Objekt gelöscht**: `removeProperty` leert `uploads.period` der Belege des Objekts (der Fremdschlüssel setzt nur
   `property_id` auf NULL), und `knownPeriodKey` übergeht einen gespeicherten Zeitraum ohne Objekt.
 
-### Aus der Nachprüfung (Stand 47fc3bac)
+### Aus der Nachprüfung (Stand 47fc3bac und 72066d8e)
 
 - **S1 enger gefasst**: Die Sperre des ganzen Feldes war zu breit. Bei Juli bis Juni ließ sich das Jahr eines
-  ausgewerteten, nicht gebuchten Belegs nicht mehr ändern, auf main zog ein anderes Jahr die Auswertung mit. **Entscheidung**:
-  Gesperrt ist nur ein anderer Zeitraum, der im Jahr der Auswertung beginnt (das Jahr bleibt, die Auswertung bucht weiter
-  in ihren). Im Feld stehen alle Zeiträume; solche sind als Option deaktiviert, und darunter steht der Satz. Ein Zeitraum
-  in einem anderen Jahr bleibt wählbar: Gesendet werden Jahr und Zeitraum, der Server nimmt beides an, und die Auswertung
-  zieht mit, in genau den gewählten Zeitraum (`placeAssessment` mit `period`; sonst landete sie bei Rumpf und neuem
-  Rhythmus im ersten Zeitraum des Jahres).
-- **Welches Jahr**: das der Auswertung, nicht der Beginn ihres Zeitraums. Bei Juli bis Juni mit Rechnung vom 01.03.2026
-  ist die Auswertung im Jahr 2026 und bucht in 2025/2026; 2026/2027 beginnt im Jahr 2026 und ist gesperrt, denn das Jahr
-  bliebe und die Auswertung bliebe in 2025/2026. Die Oberfläche nimmt das Jahr des Belegs (beide ziehen gemeinsam).
-- **Netz**: Bindet das Rechnungsdatum die Auswertung trotz anderem Jahr an einen anderen Zeitraum (zurück ins Jahr der
-  Rechnung, gewählt ein Zeitraum ohne das Datum), antwortet der Server ebenfalls 409, bevor etwas geschrieben ist
-  (`periodAfterPlacing`, dieselben Schritte wie `placeAssessment` und `bookingPeriod`). Die Oberfläche sperrt diesen
-  seltenen Fall nicht vorab; die Meldung sagt, dass nichts geändert wurde.
+  ausgewerteten, nicht gebuchten Belegs nicht mehr ändern, auf main zog ein anderes Jahr die Auswertung mit. Die zweite
+  Fassung (72066d8e) sperrte jeden anderen Zeitraum im Jahr der Auswertung; auch das war zu streng (Rumpf, Auswertung
+  ohne Rechnungsdatum mit Ziel 2026-01: `{2026, '2026-08'}` gab 409, über den Umweg 2025 ging es).
+- **Entscheidung**: Es entscheidet allein, wohin die Auswertung nach dem Umziehen bucht (`periodAfterPlacing` in
+  shared/assessment.ts: dieselben Schritte wie `placeAssessment`, dann `bookingPeriod`). Weicht das vom gewählten
+  Zeitraum ab, antwortet `PUT /api/uploads/:file` mit 409, bevor etwas geschrieben ist, auch beim Wechsel des Objekts.
+  Sonst zieht die Auswertung in genau den gewählten Zeitraum (`placeAssessment` mit `period`; ohne landete sie bei Rumpf
+  und neuem Rhythmus im ersten Zeitraum des Jahres).
+- **Oberfläche**: Im Feld stehen alle Zeiträume; gesperrt (Option deaktiviert) ist einer, für den dieselbe Funktion
+  etwas anderes voraussagt, mit dem Satz darunter („Der Zeitraum folgt der Auswertung dieses Belegs; gesperrt sind
+  Zeiträume, in die sie nicht wechseln kann.“). Die Angaben dazu liefert `GET /api/uploads` in
+  `assessment.placement` (Jahr, gewählte Angaben, Rechnungsdatum, Leistungszeitraum), nur ohne gebuchte Zeile. Der Wert,
+  den das Feld von selbst zeigt, bleibt wählbar. Beispiele: Juli bis Juni mit Rechnung vom 01.03.2026 sperrt 2026/2027
+  (das Datum führt nach 2025/2026), Rumpf ohne Rechnungsdatum lässt den August zu, Rumpf mit Rechnung vom 01.03.2026
+  sperrt ihn.
