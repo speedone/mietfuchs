@@ -72,8 +72,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Eingang hängt, wandert die Zeile zum Teil im selben oder im zeitlich nächsten Zeitraum; offen ist sie erst wieder mit
   dem letzten Teil, vorher sofort
   ([#1027](https://github.com/speedone/mietfuchs/issues/1027)).
-  Zeitraum, und ist er abgeschlossen, sagt sie es für jede Zeile, auch eine neu angelegte. „Von Hand erfassen“
-  öffnet den Zeitraum, in dem das Rechnungsdatum liegt ([#985](https://github.com/speedone/mietfuchs/issues/985)).
 
 ## [0.25.0] – 2026-12-17
 

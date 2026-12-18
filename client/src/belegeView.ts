@@ -73,7 +73,8 @@ export function withoutPosition(here: readonly ReceiptCard[], queue: readonly Qu
 
 // Belege ohne Position, die einem anderen Objekt oder Jahr zugedacht sind: je Objekt und Jahr ihre Zahl, für die Zeile
 // mit dem Sprung dorthin. `null` heißt: ohne Angabe, es bleibt beim gewählten. Bei abweichendem Rhythmus (`rulesOf`)
-// gruppiert der Zeitraum (#1029, `inboxPeriodKey`): `period` ist dann das Ziel des Sprungs, `year` sein Beginn.
+// gruppiert der Zeitraum (#1029, `inboxPeriodKey`, nach den Regeln des Ziels, bei einem anderen Objekt also dessen):
+// `period` ist dann das Ziel des Sprungs, `year` sein Beginn.
 export type ElsewhereGroup = { propertyId: string | null; year: number | null; period: PeriodKey | null; count: number }
 // Was schon als Auswertung unter „Zu prüfen“ steht (`shown`), zählt nicht noch einmal.
 export function elsewhereGroups(cards: readonly ReceiptCard[], filter: FolderFilter, shown: ReadonlySet<string> = new Set(),
@@ -84,18 +85,24 @@ export function elsewhereGroups(cards: readonly ReceiptCard[], filter: FolderFil
     if (c.upload.assessment?.open && shown.has(c.upload.assessment.id)) continue
     const { propertyId, year } = c.upload
     const otherProperty = filter.propertyId !== 'all' && propertyId !== null && propertyId !== filter.propertyId
-    const pid = propertyId ?? filter.period?.propertyId ?? (filter.propertyId === 'all' ? null : filter.propertyId)
+    const pagePid = filter.period?.propertyId ?? (filter.propertyId === 'all' ? null : filter.propertyId)
+    // Die Regeln des Ziels: bei einem anderen Objekt dessen eigene (Durchsicht M1), sonst die der Seite
+    const pid = otherProperty ? propertyId : (propertyId ?? pagePid)
     const rules = pid !== null && rulesOf ? rulesOf(pid) : null
     let otherTime = filter.year !== 'all' && year !== null && year !== filter.year
     let period: PeriodKey | null = null
     if (rules !== null && !isCalendarRules(rules) && year !== null && filter.year !== 'all') {
       const key = inboxPeriodKey(rules, c.upload)
-      const page = filter.period && (propertyId === null || propertyId === filter.period.propertyId) ? filter.period.key : null
-      if (page !== null) otherTime = key !== page
-      period = otherTime ? key : null
+      if (otherProperty) period = key
+      else {
+        const page = filter.period && (propertyId === null || propertyId === filter.period.propertyId) ? filter.period.key : null
+        if (page !== null) otherTime = key !== page
+        period = otherTime ? key : null
+      }
     }
     if (!otherProperty && !otherTime) continue
-    const key = { propertyId: otherProperty ? propertyId : null, year: otherTime ? year : null, period }
+    // Mit Zeitraum gruppiert nur Objekt und Zeitraum (Durchsicht S3), `year` ist dann sein Beginn
+    const key = { propertyId: otherProperty ? propertyId : null, year: period !== null ? startYearOf(period) : otherTime ? year : null, period }
     const g = groups.find((x) => x.propertyId === key.propertyId && x.year === key.year && x.period === key.period)
     if (g) g.count++
     else groups.push({ ...key, count: 1 })

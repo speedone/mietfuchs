@@ -8,7 +8,7 @@
 import type { PeriodKey, PeriodRules, UploadInfo, UploadLinks } from '../../shared/types.ts'
 import { isCalendarRules, periodContaining, periodLabel, parsePeriodKey, periodOfKey, periodsBetween, periodStartingIn, startYearOf } from '../../shared/period.ts'
 
-export type PeriodUpload = Pick<UploadInfo, 'year'> & Partial<Pick<UploadInfo, 'invoiceDate' | 'period'>> & {
+export type PeriodUpload = Pick<UploadInfo, 'year'> & Partial<Pick<UploadInfo, 'invoiceDate' | 'period' | 'propertyId'>> & {
   assessment?: (Pick<NonNullable<UploadLinks['assessment']>, 'period' | 'periods'>) | null
 }
 
@@ -16,12 +16,14 @@ const isDay = (v: string | null | undefined): v is string => v != null && /^\d{4
 
 // Was der Beleg selbst über seinen Zeitraum weiß, nach den Regeln `rules` seines Objekts, sonst `null`:
 // 1. der Zeitraum, in den seine Auswertung bucht (`UploadLinks.assessment.period`, `bookingPeriod` im Server);
-// 2. der beim Ablegen oder am Beleg gewählte (`uploads.period`), solange er im Jahr am Beleg beginnt.
+// 2. der beim Ablegen oder am Beleg gewählte (`uploads.period`), solange er im Jahr am Beleg beginnt und der Beleg ein
+//    Objekt hat (ohne Objekt gilt er nach keinen Regeln, Durchsicht K2; `propertyId` nicht angegeben zählt als vorhanden).
 // Ein Schlüssel, den es nach den Regeln nicht (mehr) gibt (Rhythmus geändert), zählt nicht.
 export function knownPeriodKey(rules: PeriodRules, u: PeriodUpload): PeriodKey | null {
   const valid = (k: PeriodKey | null | undefined): k is PeriodKey => k != null && periodOfKey(rules, k) !== null
   const assessed = u.assessment?.period
   if (valid(assessed)) return assessed
+  if (u.propertyId === null) return null
   return valid(u.period) && u.year !== null && startYearOf(u.period) === u.year ? u.period : null
 }
 
@@ -61,9 +63,16 @@ export function inboxPeriodOptions(rules: PeriodRules, years: readonly number[],
   const wanted = new Set(all)
   const periods = periodsBetween(rules, `${Math.min(...all)}-01-01`, `${Math.max(...all)}-12-31`)
     .filter((p) => wanted.has(startYearOf(p.key)))
-  const options = periods.map((p) => ({ value: p.key, label: p.short ? `${periodLabel(p)} (Rumpf)` : periodLabel(p) }))
+  const options = periods.map((p) => ({ value: p.key, label: inboxPeriodLabel(rules, p.key) }))
   if (keep !== null && !options.some((o) => o.value === keep)) options.push({ value: keep, label: keep })
   return options.sort((a, b) => (a.value < b.value ? 1 : a.value > b.value ? -1 : 0))
+}
+
+// Ein Zeitraum in Worten wie in der Seitenleiste, ein Rumpf mit „(Rumpf)“ (Auswahl am Beleg, Sprung nach anderswo).
+export function inboxPeriodLabel(rules: PeriodRules, key: PeriodKey): string {
+  const p = periodOfKey(rules, key)
+  if (p === null) return key
+  return p.short ? `${periodLabel(p)} (Rumpf)` : periodLabel(p)
 }
 
 // Der Wert der Auswahl beim Wechsel des Objekts im Entwurf: ein Zeitraum bei abweichendem Rhythmus, sonst die Jahreszahl,

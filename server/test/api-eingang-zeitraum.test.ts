@@ -7,7 +7,7 @@ import { eq } from 'drizzle-orm'
 import { periodChanges as periodChangesTable, properties as propertiesTable } from '../src/db/schema.ts'
 import type { UploadEntry } from '../../shared/types.ts'
 import {
-  PDF, RECHNUNGEN, type Server, assessmentOf, evaluate, inDatabase, jsonOf, putJson, startServer, uploadBelegFile, withOllama,
+  PDF, RECHNUNGEN, type Server, assessmentOf, evaluate, inDatabase, jsonOf, putJson, startServer, uploadBelegFile, withOllama, withProperties,
 } from '../testing/api.ts'
 
 const entryOf = async (s: Server, file: string): Promise<UploadEntry> =>
@@ -54,15 +54,32 @@ test('Posteingang (#1029): Rumpf und neuer Zeitraum im selben Jahr, der Zeitraum
   }
 })
 
-test('Posteingang (#1029): beim Kalenderobjekt steht der Zeitraum des Jahres, wie das Jahr', async () => {
+// Durchsicht K1: Beim Kalenderobjekt ist der Zeitraum das Jahr; gespeichert wird keiner, auch wenn einer kommt.
+test('Posteingang (#1029): beim Kalenderobjekt speichert der Beleg keinen Zeitraum, nur das Jahr', async () => {
   const s = await startServer()
   try {
     const file = await uploadBelegFile(s, `${PDF}%KALENDER\n`, 'kalender.pdf', { propertyId: 'objekt-1', year: '2026', period: '2026-01' })
     const entry = await entryOf(s, file)
-    assert.deepEqual([entry.year, entry.period], [2026, '2026-01'])
+    assert.deepEqual([entry.year, entry.period ?? null], [2026, null])
+    const gesetzt = await putJson(s, `/api/uploads/${file}`, { year: 2025, period: '2025-01' })
+    assert.equal(gesetzt.status, 200, await gesetzt.clone().text())
+    const danach = await entryOf(s, file)
+    assert.deepEqual([danach.year, danach.period ?? null], [2025, null])
   } finally {
     s.stop()
   }
+})
+
+// Durchsicht K2: Mit dem Objekt geht auch der Zeitraum am Beleg; ohne Objekt gälte er nach keinen Regeln.
+test('Posteingang (#1029): ein gelöschtes Objekt nimmt den Zeitraum seiner Belege mit', async () => {
+  await withProperties(async (s, b) => {
+    await inDatabase(s, async (db) => { await db.update(propertiesTable).set({ periodStartMonth: 7 }).where(eq(propertiesTable.id, b.id)) })
+    const file = await uploadBelegFile(s, `${PDF}%WEG\n`, 'weg.pdf', { propertyId: b.id, year: '2025', period: '2025-07' })
+    assert.equal((await entryOf(s, file)).period, '2025-07')
+    assert.equal((await fetch(`${s.base}/api/properties/${b.id}`, { method: 'DELETE' })).status, 200)
+    const entry = await entryOf(s, file)
+    assert.deepEqual([entry.propertyId, entry.year, entry.period ?? null], [null, 2025, null])
+  })
 })
 
 // #1030: Juli bis Juni, abgelegt auf der Seite 2025/2026, Rechnung vom 01.03.2026. Nach der Auswertung trägt der Beleg das
@@ -78,6 +95,12 @@ test('Eingang (#1030): nach der Auswertung nennt der Beleg den Zeitraum der Buch
     assert.equal(entry.period ?? null, null, 'das geänderte Jahr leert den Zeitraum der Seite')
     assert.equal(entry.assessment?.period, '2025-07')
     assert.deepEqual(entry.assessment?.periods, ['2025-07'])
+    // Durchsicht S1: Der Zeitraum folgt der Auswertung; ein anderer am Beleg wird abgelehnt statt still übergangen.
+    const anders = await putJson(s, `/api/uploads/${file}`, { year: 2026, period: '2026-07' })
+    assert.equal(anders.status, 409, await anders.clone().text())
+    assert.match((await jsonOf<{ error: string }>(anders)).error, /folgt der Auswertung/)
+    const unveraendert = await entryOf(s, file)
+    assert.deepEqual([unveraendert.year, unveraendert.period ?? null, unveraendert.assessment?.period], [2026, null, '2025-07'])
   }, { invoices: RECHNUNGEN })
 })
 

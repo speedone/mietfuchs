@@ -178,7 +178,9 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   [inboxPeriod.ts](src/inboxPeriod.ts)): Filter aus `inboxFilter` (receipts.ts; dieselbe Stelle für Eingang, Zahl am
   Reiter und Übersicht aller Objekte), Gruppen und Sprünge nach `inboxPeriodKey`, Positionen zum Zuordnen nach
   `attachPeriods` (auch „Aus dem Eingang …“ im Ordner), das Feld am Beleg heißt „Zeitraum für …“ und speist sich aus
-  `inboxPeriodOptions` (Wert der Schlüssel, gesendet Jahr und Zeitraum); hochgeladen wird mit dem Zeitraum der Seite.
+  `inboxPeriodOptions` (Wert der Schlüssel, gesendet Jahr und Zeitraum; gesperrt mit Satz, solange eine Auswertung den
+  Zeitraum bestimmt; ohne Objekt „Jahr“); hochgeladen wird mit dem Zeitraum der Seite. Ein anderes Objekt springt in
+  seinen eigenen Zeitraum.
   Beim Kalenderobjekt bleibt es beim Jahr. **Mehrere auf einmal** (#974, Regeln in [inboxSelection.ts](src/inboxSelection.ts),
   Bausteine in [InboxBulk.tsx](src/components/InboxBulk.tsx), Test pages/eingangAuswahl.test.tsx): je Karte unter „Ohne
   Position“ ein Kontrollkästchen (`ReceiptItem.selection`, nicht an der Karte einer Auswertung), darüber „Alle auswählen (N)“

@@ -4832,16 +4832,21 @@ async function placementProperty(db: Database, value: unknown): Promise<string |
 
 // Der Zeitraum eines Belegs im Posteingang (#1029): nur ein Schlüssel, der nach den Regeln des Objekts ein Zeitraum ist
 // und im Jahr des Belegs beginnt (das Jahr der Seite ist `startYearOf` ihres Zeitraums). Ohne Objekt gilt das einzige,
-// wenn es nur eines gibt. `null`: keine Angabe, `false`: keine gültige.
+// wenn es nur eines gibt. `null`: keine Angabe, `false`: keine gültige. Beim Kalenderobjekt ist der Zeitraum das Jahr; dort
+// wird keiner gespeichert, auch wenn einer kommt (Durchsicht K1).
 async function placementPeriod(db: Database, propertyId: string | null, year: number | null, value: unknown): Promise<PeriodKey | null | false> {
   if (value === undefined || value === null || value === '') return null
-  const key = parsePeriodKey(value)
-  if (key === null || year === null || startYearOf(key) !== year) return false
   const properties = await listProperties(db)
   const property = propertyId !== null ? properties.find((p) => p.id === propertyId) : properties.length === 1 ? properties[0] : undefined
+  if (property && isCalendarRules(rulesOf(property))) return null
+  const key = parsePeriodKey(value)
+  if (key === null || year === null || startYearOf(key) !== year) return false
   return property && periodOfKey(rulesOf(property), key) !== null ? key : false
 }
 const PERIOD_INVALID = 'Diesen Abrechnungszeitraum gibt es für das Objekt nicht, oder er beginnt nicht im gewählten Jahr. Bitte laden Sie die Seite neu.'
+// Hängt eine Auswertung am Beleg, folgt sein Zeitraum ihr (`UploadLinks.assessment.period`); ein anderer am Beleg wäre
+// still übergangen worden (Durchsicht S1).
+const PERIOD_FOLLOWS_ASSESSMENT = 'Der Zeitraum folgt der Auswertung dieses Belegs und lässt sich hier nicht ändern. Geändert wurde nichts. Bitte laden Sie die Seite neu.'
 
 // Die Zeile zu einem eben hochgeladenen Beleg. **Ein Fehler der Datenbank verhindert das
 // Hochladen nicht**: Eine fehlende Zeile ist erlaubt (der Beleg wird dann aus der Datei
@@ -5520,9 +5525,13 @@ app.put('/api/uploads/:file', async (req, res) => {
     // den bisherigen (`placeUpload`), ebenso ein geändertes Rechnungsdatum: Dann gilt wieder, was aus beiden folgt.
     if (Object.hasOwn(body, 'period')) {
       const current = (await uploadRows(db)).get(name)
-      const period = await placementPeriod(db, changes.propertyId !== undefined ? changes.propertyId : current?.propertyId ?? null,
-        changes.year !== undefined ? changes.year : current?.year ?? null, body.period)
+      const propertyId = changes.propertyId !== undefined ? changes.propertyId : current?.propertyId ?? null
+      const period = await placementPeriod(db, propertyId, changes.year !== undefined ? changes.year : current?.year ?? null, body.period)
       if (period === false) throw new RouteProblem(400, PERIOD_INVALID)
+      const assessed = (await uploadLinks(db)).get(name)?.assessment
+      if (period !== null && assessed?.period != null && assessed.propertyId === propertyId && assessed.period !== period) {
+        throw new RouteProblem(409, PERIOD_FOLLOWS_ASSESSMENT)
+      }
       changes.period = period
     } else if (changes.invoiceDate !== undefined) changes.period = null
     const placed = await placeUpload(db, name, changes, () => describeFile(UPLOAD_DIR, name, undefined, sha256))

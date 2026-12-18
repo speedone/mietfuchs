@@ -273,3 +273,24 @@ und Rümpfe sind dort unverändert.
 - **Feld am Beleg**: bei abweichendem Rhythmus „Zeitraum für …“ mit den Zeiträumen, die in den angebotenen Jahren
   beginnen (Wert der Schlüssel, Bezeichnung wie die Seitenleiste); gesendet werden Jahr (Beginn) und Zeitraum.
 - Keine Geldfolge: Gebucht wird weiter nach `bookingPeriod`; der Zeitraum am Beleg ordnet nur die Anzeige.
+
+### Aus der Durchsicht (Stand 2d1e31f1)
+
+- **M1, Sprung zu einem anderen Objekt**: Die Gruppe eines Belegs eines anderen Objekts mit eigenem Rhythmus trägt immer
+  den Zeitraum nach dessen Regeln (`inboxPeriodKey` mit den Regeln des Ziels). Vorher bekam sie bei gleichem Jahr keinen
+  Zeitraum, und der Sprung führte in den Zeitraum, der im Jahr der Seite beginnt (Rechnung vom 15.03.2026 nach 2026/2027
+  statt 2025/2026, null Treffer).
+- **S3, eine Zeile je Ziel**: Mit Zeitraum gruppiert „Ohne Position an anderer Stelle“ nur nach Objekt und Zeitraum;
+  `year` ist dann dessen Beginn. Zwei Jahre am Beleg mit demselben Zeitraum ergaben vorher zwei gleiche Knöpfe.
+- **K3**: Der Knopf nennt einen Rumpf mit „(Rumpf)“ wie Seitenleiste und Feld (`inboxPeriodLabel`).
+- **S1, Zeitraum folgt der Auswertung**: Das Buchen bleibt, wie es ist (`bookingPeriod`). Hängt eine Auswertung am Beleg,
+  zeigt das Feld nur ihren Zeitraum, gesperrt, darunter „Der Zeitraum folgt der Auswertung dieses Belegs.“; mit einem
+  anderen Objekt im Entwurf ist es wieder frei (der Server löst die Auswertung dann vom Ziel). `PUT /api/uploads/:file`
+  lehnt einen anderen Zeitraum bei gleichem Objekt mit 409 und Satz ab, statt ihn mit 200 still zu übergehen.
+- **S2, Beleg ohne Objekt**: Ohne Objekt gibt es keine Regeln. Das Feld heißt „Jahr“ und sendet nur `year`, auch wenn
+  die Seite ein Objekt mit eigenem Rhythmus zeigt (vorher galten dessen Regeln, und der Server lehnte den Zeitraum mit
+  400 ab). Der Zeitraum folgt, sobald ein Objekt gewählt ist.
+- **K1, Kalenderobjekt**: Hochgeladen wird ohne `period`; der Server speichert beim Kalenderobjekt keinen, auch wenn einer
+  kommt (`placementPeriod`), und prüft ihn dort nicht.
+- **K2, Objekt gelöscht**: `removeProperty` leert `uploads.period` der Belege des Objekts (der Fremdschlüssel setzt nur
+  `property_id` auf NULL), und `knownPeriodKey` übergeht einen gespeicherten Zeitraum ohne Objekt.

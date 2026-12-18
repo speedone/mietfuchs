@@ -39,6 +39,9 @@ export type QueueTarget = {
   propertyId?: string
   year: number
   period?: string
+  // Der Zeitraum, mit dem abgelegt wird (#1029): nur bei eigenem Rhythmus des Objekts, beim Kalenderobjekt ist er das Jahr
+  // und wird nicht gespeichert (Durchsicht K1). `period` bleibt für Zuordnung zur Seite und Auswertung.
+  storePeriod?: string
   // Kantenlänge der Seitenbilder eines Scans (Einstellung „Erweitert“, #35)
   pageImageEdge?: number
   // 'rechnung': Der Beleg ist eine Rechnung, der Server fragt das Modell nicht nach der Belegart („Als Rechnung
@@ -65,6 +68,7 @@ export type QueueEntry = QueueBase & {
   propertyId?: string
   year: number
   period?: string
+  storePeriod?: string
   // die Antwort des Servers und, bei einem Zählerfoto, das Aufnahmedatum aus der Datei
   result?: IntakeResult
   exifDate?: string | null
@@ -196,7 +200,7 @@ export class EvaluationQueue {
       if (target.pageImageEdge !== undefined) this.edges.set(id, target.pageImageEdge)
       if (target.docType) this.docTypes.set(id, target.docType)
       const fileName = item.file ? item.file.name : item.fileName
-      added.push({ id, fileName, status: 'wartend', propertyId: target.propertyId, year: target.year, period: target.period, file: item.stored, data: {} })
+      added.push({ id, fileName, status: 'wartend', propertyId: target.propertyId, year: target.year, period: target.period, storePeriod: target.storePeriod, file: item.stored, data: {} })
     }
     if (added.length) this.set([...this.entries, ...added])
     return added.map((x) => x.id)
@@ -340,7 +344,7 @@ export class EvaluationQueue {
       if (entry.propertyId) fd.append('propertyId', entry.propertyId)
       fd.append('year', String(entry.year))
       // Der Zeitraum des Ablegens (#1029): Rumpf und neuer Zeitraum können im selben Jahr beginnen
-      if (entry.period) fd.append('period', entry.period)
+      if (entry.storePeriod) fd.append('period', entry.storePeriod)
       const res = await api<{ file: string }>('/api/upload', { method: 'POST', body: fd, signal: controller.signal })
       if (typeof res.file !== 'string' || res.file === '') throw new Error('Mietfuchs hat den Beleg nicht bestätigt.')
       this.storing = null

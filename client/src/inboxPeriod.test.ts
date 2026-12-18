@@ -1,6 +1,6 @@
 // Zeitraum eines Belegs ohne Position (#1029) und Zeiträume der Kandidaten beim Zuordnen (#1030).
 import { describe, expect, it } from 'vitest'
-import { attachPeriods, inboxPeriodKey } from './inboxPeriod'
+import { attachPeriods, inboxPeriodKey, inboxPeriodLabel } from './inboxPeriod'
 import { elsewhereGroups } from './belegeView'
 import { inboxFilter, inboxFor, inboxOf, receiptCards, type ReceiptUpload } from './receipts'
 import type { CostItem, PeriodKey, PeriodRules } from './types'
@@ -42,6 +42,11 @@ describe('Zeitraum im Posteingang (#1029)', () => {
     expect(inboxPeriodKey(RUMPF, up('d.pdf', { year: 2026, period: k('2026-03') }))).toBe('2026-01')
   })
 
+  // Durchsicht K2: Ein Zeitraum ohne Objekt (Objekt gelöscht, alter Stand) gilt nach keinen Regeln.
+  it('ohne Objekt zählt ein gespeicherter Zeitraum nicht', () => {
+    expect(inboxPeriodKey(RUMPF, up('a.pdf', { propertyId: null, year: 2026, period: k('2026-08') }))).toBe('2026-01')
+  })
+
   it('Kalenderobjekt: das Jahr am Beleg', () => {
     expect(inboxPeriodKey(CALENDAR_RULES, up('a.pdf', { year: 2026, invoiceDate: '2026-03-01' }))).toBe('2026-01')
     expect(inboxPeriodKey(CALENDAR_RULES, up('b.pdf', { year: 2025, invoiceDate: '2026-03-01' }))).toBe('2025-01')
@@ -75,6 +80,34 @@ describe('Zeitraum im Posteingang (#1029)', () => {
     const cards = receiptCards([up('a.pdf', { year: 2026 }), up('b.pdf', { year: 2025 })], [])
     expect(inboxOf(cards, filter).here.map((c) => c.upload.file)).toEqual(['a.pdf'])
     expect(elsewhereGroups(cards, filter, new Set(), () => CALENDAR_RULES)).toEqual([{ propertyId: null, year: 2025, period: null, count: 1 }])
+  })
+
+  // Durchsicht M1: Ein Beleg eines anderen Objekts mit eigenem Rhythmus springt in dessen Zeitraum, nicht in den, der im
+  // Jahr der Seite beginnt.
+  it('anderes Objekt Juli bis Juni: die Gruppe trägt den Zeitraum nach dessen Regeln', () => {
+    const rules = (pid: string) => (pid === 'p2' ? JULY : CALENDAR_RULES)
+    const cards = receiptCards([up('fremd.pdf', { propertyId: 'p2', year: 2026, invoiceDate: '2026-03-15' })], [])
+    const page = inboxFilter({ many: true, propertyId: 'p1', year: 2026, key: k('2026-01'), rules: CALENDAR_RULES })
+    expect(elsewhereGroups(cards, page, new Set(), rules)).toEqual([{ propertyId: 'p2', year: 2025, period: '2025-07', count: 1 }])
+    // Beide Objekte Juli bis Juni, die Seite zeigt 2026/2027
+    const july = inboxFilter({ many: true, propertyId: 'p1', year: 2026, key: k('2026-07'), rules: JULY })
+    expect(elsewhereGroups(cards, july, new Set(), () => JULY)).toEqual([{ propertyId: 'p2', year: 2025, period: '2025-07', count: 1 }])
+  })
+
+  // Durchsicht S3: Derselbe Zeitraum aus zwei Jahren am Beleg ist eine Zeile, nicht zwei gleiche Knöpfe.
+  it('ein Zeitraum, eine Gruppe, auch bei verschiedenen Jahren am Beleg', () => {
+    const cards = receiptCards([
+      up('a.pdf', { year: 2026, invoiceDate: '2026-09-01' }),
+      up('b.pdf', { year: 2027, invoiceDate: '2027-02-01' }),
+    ], [])
+    const filter = inboxFilter({ many: true, propertyId: 'p1', year: 2025, key: k('2025-07'), rules: JULY })
+    expect(elsewhereGroups(cards, filter, new Set(), () => JULY)).toEqual([{ propertyId: null, year: 2026, period: '2026-07', count: 2 }])
+  })
+
+  // Durchsicht K3: Der Knopf nennt einen Rumpf wie die Seitenleiste.
+  it('Bezeichnung eines Zeitraums nennt den Rumpf', () => {
+    expect(inboxPeriodLabel(RUMPF, k('2026-01'))).toMatch(/\(Rumpf\)$/)
+    expect(inboxPeriodLabel(RUMPF, k('2026-08'))).not.toMatch(/Rumpf/)
   })
 })
 

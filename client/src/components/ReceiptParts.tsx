@@ -10,7 +10,7 @@ import { withProperty, useOpenForm } from '../property'
 import { closedPeriodNotice } from '../../../shared/costItem.ts'
 import { closedCheckPath } from '../costPeriods'
 import { labelOfKey } from '../periodForm'
-import { CALENDAR_RULES, isCalendarRules, parsePeriodKey, rulesOf, startYearOf } from '../../../shared/period.ts'
+import { CALENDAR_RULES, isCalendarRules, parsePeriodKey, periodOfKey, rulesOf, startYearOf } from '../../../shared/period.ts'
 import { inboxPeriodKey, inboxPeriodOptions, placementValueFor } from '../inboxPeriod'
 import { renderThumbnail } from '../pdfPreview'
 import { previewWhenVisible } from '../previewQueue'
@@ -162,6 +162,7 @@ export function AttachPicker({ label, what, placeholder, scope, values, onSave, 
 }
 
 export const PLACEMENT_FIRST = 'Erst Objekt und Jahr speichern oder verwerfen.'
+export const PERIOD_FOLLOWS_ASSESSMENT = 'Der Zeitraum folgt der Auswertung dieses Belegs.'
 
 // Objekt und Jahr eines Belegs ohne Position (#309): ein Entwurf für beide Felder mit einem „Speichern“.
 // Gesendet wird nur, was sich geändert hat; der Server zieht die Auswertung desselben Belegs nach, solange
@@ -174,7 +175,8 @@ export function InboxPlacement({ upload, properties, yearOptions, rulesFor, hide
   upload: ReceiptUpload
   properties: readonly Property[]
   yearOptions: readonly number[]
-  // Die Regeln des Objekts (ohne Objekt die der Seite); ohne Angabe gilt das Kalenderjahr
+  // Die Regeln eines Objekts; ohne Angabe und für einen Beleg ohne Objekt gilt das Kalenderjahr (Durchsicht S2: ohne
+  // Objekt gibt es keine Regeln, das Feld heißt „Jahr“ und sendet nur das Jahr)
   rulesFor?: (propertyId: string | null) => PeriodRules
   // An der Karte einer Auswertung: Das Jahr bestimmt dort „Jahr der Buchung“, ein zweites Jahresfeld verwirrte
   // (Nachdurchsicht K2); gesendet wird dann nur das Objekt.
@@ -186,7 +188,7 @@ export function InboxPlacement({ upload, properties, yearOptions, rulesFor, hide
   // Rhythmus.
   children: (placement: { propertyId: string | null; year: number | null; period: PeriodKey | null; dirty: boolean }) => ReactNode
 }) {
-  const rules = (pid: string): PeriodRules => rulesFor?.(pid || null) ?? CALENDAR_RULES
+  const rules = (pid: string): PeriodRules => (pid ? rulesFor?.(pid) ?? CALENDAR_RULES : CALENDAR_RULES)
   const savedPid = upload.propertyId && properties.some((p) => p.id === upload.propertyId) ? upload.propertyId : ''
   // Was das zweite Feld für ein Objekt zeigt, ohne dass jemand es ändert: beim gespeicherten der Zeitraum des Belegs
   // (`inboxPeriodKey`), bei einem anderen der aus Jahr und Rechnungsdatum (ein gewählter Zeitraum und das Ziel der
@@ -220,6 +222,11 @@ export function InboxPlacement({ upload, properties, yearOptions, rulesFor, hide
   const draftRules = rules(draft.value.propertyId)
   const periodOptions = inboxPeriodOptions(draftRules, yearOptions, keyOf(draft.value.year))
   const yearField = periodOptions === null ? 'Jahr' : 'Zeitraum'
+  // Hängt eine Auswertung am Beleg, folgt der Zeitraum ihr (Durchsicht S1): Das Feld zeigt ihn und lässt sich nicht ändern,
+  // solange das Objekt bleibt (ein anderes Objekt löst die Auswertung vom Zeitraum, der Server leert ihr Ziel).
+  const assessedKey = upload.assessment?.period ?? null
+  const followsAssessment = periodOptions !== null && draft.value.propertyId === savedPid && assessedKey !== null
+    && periodOfKey(draftRules, assessedKey) !== null
   return (
     <>
       {properties.length > 1 && (
@@ -236,7 +243,8 @@ export function InboxPlacement({ upload, properties, yearOptions, rulesFor, hide
         </select>
       )}
       {!hideYear && (
-        <select aria-label={`${yearField} für ${name}`} value={draft.value.year} disabled={draft.saving}
+        <select aria-label={`${yearField} für ${name}`} value={draft.value.year} disabled={draft.saving || followsAssessment}
+          aria-describedby={followsAssessment ? `${upload.file}-follows` : undefined}
           onChange={(e) => draft.set({ ...draft.value, year: e.target.value })}>
           <option value="">{periodOptions === null ? 'ohne Jahr' : 'ohne Zeitraum'}</option>
           {periodOptions === null
@@ -245,6 +253,7 @@ export function InboxPlacement({ upload, properties, yearOptions, rulesFor, hide
             : periodOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       )}
+      {!hideYear && followsAssessment && <span id={`${upload.file}-follows`} className="muted">{PERIOD_FOLLOWS_ASSESSMENT}</span>}
       <DraftActions draft={draft} onSave={save} what={hideYear ? `Objekt für ${name}` : properties.length > 1 ? `Objekt und ${yearField} für ${name}` : `${yearField} für ${name}`} />
       {children({
         propertyId: draft.value.propertyId || null,

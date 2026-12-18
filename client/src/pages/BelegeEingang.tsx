@@ -11,7 +11,7 @@ import type { JumpTarget } from '../focus'
 import type { AiStatus, AssessmentView, CostItem, Equipment, LineDecision, PeriodKey, PeriodRules, Reading, Settings, Tenancy, Unit, UploadInfo, Meter } from '../types'
 import { costDeviceKinds } from '../deviceKeyForm'
 import { calendarPeriod, isCalendarRules, periodContext, periodOfKey, rulesOf, startYearOf } from '../../../shared/period.ts'
-import { attachPeriods } from '../inboxPeriod'
+import { attachPeriods, inboxPeriodLabel } from '../inboxPeriod'
 import { useLoad, combineLoads, isFresh } from '../useLoad'
 import { inboxOpen } from '../inboxReferral'
 import { useInboxCountsContext } from '../useInboxCounts'
@@ -159,8 +159,9 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
       fd.append('file', f)
       if (propertyId) fd.append('propertyId', propertyId)
       fd.append('year', String(year))
-      // Der Zeitraum der Seite (#1029): Rumpf und neuer Zeitraum können im selben Jahr beginnen
-      fd.append('period', key)
+      // Der Zeitraum der Seite (#1029): Rumpf und neuer Zeitraum können im selben Jahr beginnen; beim Kalenderobjekt
+      // ist er das Jahr (Durchsicht K1)
+      if (!calendar) fd.append('period', key)
       try {
         const { file } = await api<{ file: string }>('/api/upload', { method: 'POST', body: fd })
         setDocRows((rows) => [...rows, docRowOf(file, { name: f.name, type: f.type, relativePath: relativePathOf(f) })])
@@ -198,7 +199,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   useEffect(() => () => sweep(), [sweep])
   // Objekt und Jahr für die Auswertung (#170); ein neuer Beleg steht damit im Eingang dieses Objekts, falls er
   // ungebucht bleibt.
-  const target: QueueTarget = { propertyId, year, period: key, pageImageEdge: settings?.ai?.pageImageEdge ?? undefined }
+  const target: QueueTarget = { propertyId, year, period: key, storePeriod: calendar ? undefined : key, pageImageEdge: settings?.ai?.pageImageEdge ?? undefined }
   const queue = useMemo(() => all.filter((x) => belongsTo(x, propertyId, key)), [all, propertyId, key])
   const isReading = (x: QueueEntry) => x.status === 'fertig' && x.result?.kind === 'zaehler'
   const isInvoice = (x: QueueEntry) => x.result?.kind === 'rechnung'
@@ -464,8 +465,9 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
       fd.append('file', f)
       if (propertyId) fd.append('propertyId', propertyId)
       fd.append('year', String(year))
-      // Der Zeitraum der Seite (#1029): Rumpf und neuer Zeitraum können im selben Jahr beginnen
-      fd.append('period', key)
+      // Der Zeitraum der Seite (#1029): Rumpf und neuer Zeitraum können im selben Jahr beginnen; beim Kalenderobjekt
+      // ist er das Jahr (Durchsicht K1)
+      if (!calendar) fd.append('period', key)
       try {
         await api('/api/upload', { method: 'POST', body: fd })
         done++
@@ -894,7 +896,7 @@ export default function BelegeEingang({ stock, units, settings, onNavigate, onOp
   // Wo die Zeile „Ohne Position an anderer Stelle“ hinführt: der Zeitraum in Worten, sonst das Jahr
   const elsewhereWhen = (g: ElsewhereGroup): string | number | null => {
     if (g.period === null) return g.year
-    return labelOfKey(rulesFor(g.propertyId), g.period)
+    return inboxPeriodLabel(rulesFor(g.propertyId), g.period)
   }
 
   // Eine Karte der Warteschlange: wartend, laufend, ein erkannter Zählerstand, ein Fehler, ein gespeicherter Beleg
