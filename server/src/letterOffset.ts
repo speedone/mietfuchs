@@ -19,16 +19,25 @@ import { insertEntityIn } from './db/repository.ts'
 import { bindOffsetPayment, dropOffsetPayments } from './db/letterOffsets.ts'
 import { openFrozen } from './frozenStand.ts'
 import { euro } from '../../shared/costItem.ts'
+import { compareText } from '../../shared/apportion.ts'
 
 export const OFFSET_RENT_NOTE = 'Aufrechnung mit dem Guthaben aus der Abrechnung'
 export const OFFSET_SETTLEMENT_NOTE = 'Guthaben aufgerechnet gegen offene Grundmiete'
 
-// Die offene Grundmiete fälliger Monate eines Mietverhältnisses am Tag `day`, älteste zuerst. Ohne erfasste Mietzahlung im
-// Objekt führt Mietfuchs kein Mietkonto, dann ist nichts bekannt (leer). `without`: Zahlungen, die nicht zählen (die
-// gebundenen Buchungen einer früheren Aufrechnung derselben Abrechnung, die gleich neu entstehen).
+// Der Bestand, wie er am Tag `day` war: nur Zahlungen bis zu diesem Tag und ohne `without` (die gebundenen Buchungen
+// einer früheren Aufrechnung derselben Abrechnung, die gleich neu entstehen). Durchsicht M1: Gemessen wird am
+// Versanddatum; eine spätere Zahlung ändert nicht, was beim Versand offen war (§ 389 BGB wirkt auf den Zugang zurück).
+export function stockAsOf<S extends Pick<Stock, 'payments'>>(stock: S, day: string, without: ReadonlySet<string> = new Set()): S {
+  const payments = stock.payments.filter((p) => !without.has(p.id) && compareText(p.date, day) <= 0)
+  return payments.length === stock.payments.length ? stock : { ...stock, payments }
+}
+
+// Die offene Grundmiete fälliger Monate eines Mietverhältnisses am Tag `day`, älteste zuerst, mit den Zahlungen bis zu
+// diesem Tag (`stockAsOf`); fällig heißt fällig an diesem Tag (Durchsicht S3). Ohne erfasste Mietzahlung im Objekt führt
+// Mietfuchs kein Mietkonto, dann ist nichts bekannt (leer).
 export function openBaseRentOf(stock: Stock, propertyId: string, tenancyId: string, day: string, without: ReadonlySet<string> = new Set()): { month: string; cents: number }[] {
   const year = Number(day.slice(0, 4))
-  const source = without.size === 0 ? stock : { ...stock, payments: stock.payments.filter((p) => !without.has(p.id)) }
+  const source = stockAsOf(stock, day, without)
   try {
     const snapshot = snapshotFor(source, propertyId, calendarYearPeriod(year))
     if (!recordingStart(snapshot.payments, year).fromPayment) return []
@@ -40,39 +49,51 @@ export function openBaseRentOf(stock: Stock, propertyId: string, tenancyId: stri
 }
 
 // Je Mieter, bei dem ein Monat der Aufrechnung inzwischen weniger offen ist als im Brief: der Inhalt der Rückfrage.
-export type OffsetChange = { tenancyId: string; tenantName: string; months: { month: string; frozenCents: number; openCents: number }[] }
-export type OffsetPlan = { tenancyId: string; tenantName: string; months: { month: string; cents: number }[]; changed: OffsetChange['months'] }
+// `credit` (Durchsicht S1): Das Guthaben war beim Versand nicht mehr so hoch wie im Brief (schon ausgezahlt).
+export type OffsetChange = { tenancyId: string; tenantName: string; months: { month: string; frozenCents: number; openCents: number }[]; credit?: { frozenCents: number; openCents: number } }
+export type OffsetPlan = { tenancyId: string; tenantName: string; months: { month: string; cents: number }[]; changed: OffsetChange['months']; credit?: OffsetChange['credit'] }
 
-// Was zu buchen ist: je Monat höchstens, was heute noch offen ist (gegen eine erloschene Forderung geht die Aufrechnung
-// ins Leere, § 389 BGB; über das Offene hinaus entstünde ein Guthaben im Mietkonto, das der Brief nicht erklärt).
-export function planOffsets(letters: Readonly<Record<string, Pick<StatementLetter, 'offset'>>>, tenantNames: ReadonlyMap<string, string>, openOf: (tenancyId: string) => { month: string; cents: number }[]): OffsetPlan[] {
+// Was zu buchen ist: je Monat höchstens, was am Versanddatum offen war (gegen eine erloschene Forderung geht die
+// Aufrechnung ins Leere, § 389 BGB; über das Offene hinaus entstünde ein Guthaben im Mietkonto, das der Brief nicht
+// erklärt), und zusammen höchstens das Guthaben, das am Versanddatum noch offen war (`creditOf`, Durchsicht S1; ältester
+// Monat zuerst, wie im Brief). Ohne `creditOf` gilt das Guthaben des Briefs.
+export function planOffsets(letters: Readonly<Record<string, Pick<StatementLetter, 'offset'>>>, tenantNames: ReadonlyMap<string, string>, openOf: (tenancyId: string) => { month: string; cents: number }[], creditOf?: (tenancyId: string) => number): OffsetPlan[] {
   const out: OffsetPlan[] = []
   for (const [tenancyId, letter] of Object.entries(letters)) {
     const offset: LetterOffset | undefined = letter.offset
     if (!offset || offset.cents <= 0) continue
     const open = new Map(openOf(tenancyId).map((o) => [o.month, o.cents]))
+    const creditNow = creditOf === undefined ? offset.cents : Math.max(0, creditOf(tenancyId))
+    let room = creditNow
     const months: OffsetPlan['months'] = []
     const changed: OffsetChange['months'] = []
     for (const m of offset.months) {
       const now = Math.max(0, open.get(m.month) ?? 0)
-      const cents = Math.min(m.cents, now)
+      const cents = Math.min(m.cents, now, room)
+      room -= cents
       if (cents > 0) months.push({ month: m.month, cents })
-      if (cents < m.cents) changed.push({ month: m.month, frozenCents: m.cents, openCents: now })
+      if (now < m.cents) changed.push({ month: m.month, frozenCents: m.cents, openCents: now })
     }
-    out.push({ tenancyId, tenantName: tenantNames.get(tenancyId) ?? '', months, changed })
+    const credit = creditNow < offset.cents ? { frozenCents: offset.creditCents, openCents: creditNow } : undefined
+    out.push({ tenancyId, tenantName: tenantNames.get(tenancyId) ?? '', months, changed, ...(credit ? { credit } : {}) })
   }
   return out
 }
 
 export const offsetChangesOf = (plans: readonly OffsetPlan[]): OffsetChange[] =>
-  plans.filter((p) => p.changed.length > 0).map((p) => ({ tenancyId: p.tenancyId, tenantName: p.tenantName, months: p.changed }))
+  plans.filter((p) => p.changed.length > 0 || p.credit !== undefined)
+    .map((p) => ({ tenancyId: p.tenancyId, tenantName: p.tenantName, months: p.changed, ...(p.credit ? { credit: p.credit } : {}) }))
 
-// Der Satz der Rückfrage (409 `offsetChanged`).
+// Der Satz der Rückfrage (409 `offsetChanged`). Ohne Rat zum Wiederöffnen: Ist der Brief verschickt, hilft das nicht
+// (Durchsicht, Kann-Befund).
 export function offsetChangedText(changes: readonly OffsetChange[]): string {
-  const parts = changes.map((c) => `${c.tenantName}: ${c.months.map((m) => `${monthName(m.month)} im Brief ${euro(m.frozenCents)}, offen noch ${euro(m.openCents)}`).join('; ')}`)
-  return `Seit dem Anschreiben ist offene Grundmiete bezahlt worden, gegen die das Anschreiben aufrechnet (${parts.join(' / ')}). ` +
-    'Gebucht wird die Aufrechnung nur, soweit die Miete noch offen ist; den Rest des Guthabens zahlen Sie aus. ' +
-    'Wurde das Anschreiben noch nicht verschickt, öffnen Sie die Abrechnung wieder und schließen Sie sie neu ab.'
+  const parts = changes.map((c) => {
+    const items = c.months.map((m) => `${monthName(m.month)} im Brief ${euro(m.frozenCents)}, am Versanddatum offen ${euro(m.openCents)}`)
+    if (c.credit) items.push(`Guthaben im Brief ${euro(c.credit.frozenCents)}, am Versanddatum noch offen ${euro(c.credit.openCents)}`)
+    return `${c.tenantName}: ${items.join('; ')}`
+  })
+  return `Am Versanddatum war weniger offen, als das Anschreiben aufrechnet (${parts.join(' / ')}). ` +
+    'Gebucht wird die Aufrechnung nur, soweit Miete und Guthaben an diesem Tag noch offen waren; den Rest des Guthabens zahlen Sie aus.'
 }
 
 // Die Buchungen einer Abrechnung neu anlegen (vorher entfernt `dropOffsetPayments` die bisherigen).

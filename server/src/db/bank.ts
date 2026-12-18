@@ -16,6 +16,7 @@ import type { BankLinkView, BankNoSuggestion, BankPayerView, BankTransactionView
 import { compareText } from '../apportion.ts'
 import { retitleCurrentGroup } from './journal.ts'
 import { readDepositEntries, readPayments } from './read.ts'
+import { offsetPaymentIds } from './letterOffsets.ts'
 import { insertEntityIn } from './repository.ts'
 import { insertDepositEntriesIn, removeDepositEntry } from './deposits.ts'
 import { DEPOSIT_WAY } from '../../../shared/tenancyMenu.ts'
@@ -170,16 +171,18 @@ export type BankTransactionView = BankTransaction & SharedTransactionView
 // gerechnet.
 export async function readBankState(db: Executor, ledger: Pick<MatchContext, 'monthlySollCents' | 'monthlyParkingCents' | 'openSettlements' | 'rentAccount' | 'monthChangesNothing'>): Promise<{ ctx: MatchContext; views: BankTransactionView[] }> {
   const stock = await readBankStock(db)
-  const [tenancyRows, paymentList, deposits] = await Promise.all([
+  const [tenancyRows, paymentList, deposits, offsets] = await Promise.all([
     db.select({ id: tenancies.id, iban: tenancies.iban, start: tenancies.start, end: tenancies.end, depositCents: tenancies.depositCents, depositStatus: tenancies.depositStatus, depositForm: tenancies.depositForm }).from(tenancies).orderBy(INSERTION_ORDER),
     readPayments(db),
     readDepositEntries(db),
+    offsetPaymentIds(db),
   ])
   const paymentById = new Map(paymentList.map((p) => [p.id, p]))
   const depositById = new Map(deposits.map((d) => [d.id, d]))
   // Eine Zahlung aus einer Verrechnung der Kaution (#228) ist kein Geldeingang und nie die erfasste Zahlung eines Umsatzes
   // (Durchsicht C1): Sonst verschwände eine echte Überweisung hinter der Verrechnung.
-  const bound = new Set(deposits.flatMap((d) => (d.paymentId ? [d.paymentId] : [])))
+  // Ebenso die Buchungen der Aufrechnung im Anschreiben (#1013, Durchsicht M2): Dort fließt kein Geld.
+  const bound = new Set([...deposits.flatMap((d) => (d.paymentId ? [d.paymentId] : [])), ...offsets])
   const ctx: MatchContext = {
     tenancies: tenancyRows.map((t) => ({ id: t.id, iban: t.iban, start: t.start, end: t.end, ...(t.depositCents !== null ? { depositCents: t.depositCents } : {}), ...(t.depositStatus !== null ? { depositStatus: t.depositStatus } : {}), ...(t.depositForm !== null ? { depositForm: t.depositForm } : {}) })),
     payers: stock.payers,

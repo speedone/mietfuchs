@@ -101,7 +101,7 @@ import { MeterRestError } from './db/meterRest.ts'
 import { CaptureQuestion, removeInterimGap, saveDistribution, saveInterimGap, SelfItemsError, setUpSelf } from './db/heatingSelf.ts'
 import { saveHeatingInfo, saveHeatingRules } from './db/heatingInfo.ts'
 import { monthlyInfoView, saveMonthlyInfoRow } from './db/monthlyInfo.ts'
-import { bookOffsets, dropOffsetPayments, frozenOffsets, offsetChangedText, offsetChangesOf, openBaseRentOf, planOffsets, type OffsetChange } from './letterOffset.ts'
+import { bookOffsets, dropOffsetPayments, frozenOffsets, offsetChangedText, offsetChangesOf, openBaseRentOf, planOffsets, stockAsOf, type OffsetChange } from './letterOffset.ts'
 import { offsetPaymentIds, offsetPaymentsOf } from './db/letterOffsets.ts'
 import { createRefund, listRefunds, removeRefund, updateRefund } from './db/co2Refunds.ts'
 import type { MatchContext } from './bank/match.ts'
@@ -4191,13 +4191,19 @@ async function syncLetterOffsets(db: Executor, propertyId: string, periodKey: Pe
     if (previous.size > 0) await dropOffsetPayments(db, doc)
     return null
   }
+  // Durchsicht M1, S1, S3: gemessen am Versanddatum, mit den Zahlungen bis dahin und ohne die eigenen Buchungen; ebenso das
+  // Guthaben, das an diesem Tag noch offen war (ein schon ausgezahltes lässt sich nicht mehr aufrechnen).
   const stock = await readStock(db)
-  const day = today()
-  const plans = planOffsets(letters, new Map(stock.tenancies.map((t) => [t.id, t.tenantName])), (id) => openBaseRentOf(stock, propertyId, id, day, previous))
+  const day = sentAt ?? today()
+  const owner = `objekt:${propertyId}`
+  const asOf = stockAsOf(stock, day, previous)
+  const credits = new Map(claimsOfStock(withLaterPrepayments(asOf, day)).open
+    .filter((o) => o.key === `${owner}|${periodKey}|${o.tenancyId}`).map((o) => [o.tenancyId, -o.openCents]))
+  const plans = planOffsets(letters, new Map(stock.tenancies.map((t) => [t.id, t.tenantName])), (id) => openBaseRentOf(stock, propertyId, id, day, previous), (id) => credits.get(id) ?? 0)
   const changes = offsetChangesOf(plans)
   if (changes.length > 0 && !confirm) return changes
   if (previous.size > 0) await dropOffsetPayments(db, doc)
-  await bookOffsets(db, plans, { doc, designation: `objekt:${propertyId}|${periodKey}`, sentAt: sentAt ?? day }, newId)
+  await bookOffsets(db, plans, { doc, designation: `${owner}|${periodKey}`, sentAt: day }, newId)
   return null
 }
 
