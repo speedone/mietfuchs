@@ -63,3 +63,11 @@ test('Mietkonto: eine nicht gezahlte erste Rate ist ab dem 16.01. Rückstand, am
 test('Mietkonto: ohne Stichtag zählt alles wie bisher (Steuer, Regression)', () => {
   assert.equal(rowOf(snapshot([deferral], 2025)).arrearsCents, rowOf(snapshot([], 2025)).arrearsCents)
 })
+
+test('Kontoauszug: ein gestundeter Monat trägt den gestundeten Betrag', () => {
+  const statement = rentStatement(snapshot([deferral], 2025), 't', { asOf: '2025-12-31', holidaysChecked: () => true })
+  assert.ok(statement)
+  const november = statement.months.find((m) => m.month === '2025-11')
+  assert.equal(november?.deferredCents, 80000)
+  assert.equal(statement.months.find((m) => m.month === '2025-12')?.deferredCents, undefined)
+})

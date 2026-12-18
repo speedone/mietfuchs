@@ -191,7 +191,8 @@ export default function InstallmentDrawer({ tenancy, unit, units = [], property 
   )
 }
 
-function PlanList({ plans, canCreate, onNew, onEdit, onPrint }: {
+// Exportiert für die Musterseite (pages/Muster.tsx), die das Fenster ohne Server zeigt.
+export function PlanList({ plans, canCreate, onNew, onEdit, onPrint }: {
   plans: InstallmentPlanView[]
   canCreate: boolean
   onNew: () => void
@@ -238,7 +239,7 @@ function PlanList({ plans, canCreate, onNew, onEdit, onPrint }: {
   )
 }
 
-function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
+export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
   form: InstallmentFormState
   setForm: (f: InstallmentFormState) => void
   options: InstallmentOptions
@@ -324,10 +325,10 @@ function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
         {form.rates.length === 0 && <p className="muted m-0">Noch keine Raten. Legen Sie sie mit „Raten vorschlagen“ an.</p>}
         {form.rates.map((r, k) => (
           <div key={k} className="field-grid">
-            <Field label={`${k + 1}. Rate fällig am`} width="s" {...errors.field(`due-${k}`)}>
+            <Field label={`${k + 1}. Rate fällig am`} required width="s" {...errors.field(`due-${k}`)}>
               <input type="date" value={r.dueOn} onChange={(e) => setRate(k, { dueOn: e.target.value })} />
             </Field>
-            <Field label={`${k + 1}. Rate €`} width="s" {...errors.field(`cents-${k}`)}>
+            <Field label={`${k + 1}. Rate €`} required width="s" {...errors.field(`cents-${k}`)}>
               <input value={r.amount} inputMode="decimal" onChange={(e) => setRate(k, { amount: e.target.value })} />
             </Field>
           </div>

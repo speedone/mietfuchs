@@ -831,6 +831,8 @@ export type SettlementClaim = {
   // Raten offen ist (`installmentOverdueCents`), der Rest ist gestundet. Beide fehlen ohne Vereinbarung.
   installmentPlanId?: string
   installmentOverdueCents?: number
+  // Was eine Zahlung zum Posten einsetzt: alles bis heute Fällige, sonst die nächste Rate (0: alles bezahlt).
+  installmentSuggestedCents?: number
 }
 
 // Teile von Zahlungen der Art „Abrechnung“, die keiner abgeschlossenen Abrechnung zuzuordnen sind (die Abrechnung ist
@@ -1011,6 +1013,8 @@ export type RentStatementMonth = {
   openCents: number // Soll − getilgt, nie unter 0; ein nicht erfasster Monat 0
   status: RentMonthStatus
   dueOn?: string
+  // #988: Teil des Solls, der zum Stand des Auszugs laut Ratenvereinbarung gestundet ist (wie `RentMonth.deferredCents`).
+  deferredCents?: number
   // Die Teile der Tilgung für diesen Monat je Zahlung mit ihrem Tag bis zum 31.12. des Jahres; eine Rücknahme
   // (Rücklastschrift) negativ. `fromDeposit` setzt die Route an eine Zahlung aus einer Verrechnung der Kaution (#228).
   payments: RentStatementPayment[]

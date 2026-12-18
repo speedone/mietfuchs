@@ -128,8 +128,11 @@ const dayAfter = (iso: string): string => {
 
 export function claimPaymentForm(c: SettlementClaim, date: string): PaymentForm | null {
   // Was sich mit dem Rückstand im Mietkonto ausgleicht, wird nicht ausgezahlt (#790, vierte Durchsicht S3).
-  const cents = payoutCents(c)
-  if (cents === 0) return null
+  const open = payoutCents(c)
+  if (open === 0) return null
+  // #988: In Raten vereinbart, setzt die Zahlung die fällige Rate ein (höchstens den offenen Rest); ohne Vorschlag den Rest.
+  const rate = c.installmentPlanId !== undefined && open > 0 ? (c.installmentSuggestedCents ?? 0) : 0
+  const cents = rate > 0 ? Math.min(rate, open) : open
   return {
     tenancyId: c.tenancyId,
     date: date > c.periodTo ? date : dayAfter(c.periodTo),

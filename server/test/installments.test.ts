@@ -66,3 +66,18 @@ test('Monate: Raten verteilen sich der Reihe nach auf die Monate, älteste zuers
     { month: '2025-12', cents: 20000, dueOn: '2026-04-03' },
   ])
 })
+
+test('Offene Posten: vorgeschlagen wird die fällige Rate, sonst die nächste', async () => {
+  const { withInstallments } = await import('../src/installments.ts')
+  const c = { tenancyId: 't1', designation: 'objekt:o1|2025', payments: [] as { paymentId: string; date: string; cents: number }[] }
+  // Erste Rate (01.02.) überfällig, zweite (01.03.) heute fällig: beide zusammen.
+  assert.equal(withInstallments([c], [plan()], '2026-03-01')[0]?.installmentSuggestedCents, 60000)
+  // Vor der ersten Fälligkeit: die erste Rate.
+  assert.equal(withInstallments([c], [plan()], '2026-01-20')[0]?.installmentSuggestedCents, 30000)
+  // Erste Rate zur Hälfte bezahlt, vor dem 01.03.: der Rest der ersten.
+  const paid = { ...c, payments: [{ paymentId: 'x', date: '2026-01-15', cents: 10000 }] }
+  assert.equal(withInstallments([paid], [plan()], '2026-02-10')[0]?.installmentSuggestedCents, 20000)
+  // Alles bezahlt: nichts.
+  const all = { ...c, payments: [{ paymentId: 'x', date: '2026-01-15', cents: 90000 }] }
+  assert.equal(withInstallments([all], [plan()], '2026-02-10')[0]?.installmentSuggestedCents, 0)
+})

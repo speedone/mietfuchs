@@ -139,3 +139,15 @@ test('ohne offene Nachzahlung und ohne Rückstand kein Knopf zum Anlegen, sonder
   await screen.findByText(/noch keine Ratenvereinbarung angelegt/)
   expect(screen.queryByRole('button', { name: '+ Ratenvereinbarung anlegen' })).toBeNull()
 })
+
+test('Pflicht sind die Felder, deren Fehlen die Prüfung meldet: Tag und Betrag jeder Rate', async () => {
+  await open()
+  fireEvent.click(screen.getByRole('button', { name: '+ Ratenvereinbarung anlegen' }))
+  const form = screen.getByRole('dialog', { name: 'Neue Ratenvereinbarung: Erika Mustermann' })
+  fireEvent.change(within(form).getByLabelText('Anzahl der Raten'), { target: { value: '2' } })
+  fireEvent.click(within(form).getByRole('button', { name: 'Raten vorschlagen' }))
+  for (const label of [/^1\. Rate fällig am/, /^1\. Rate €/, /^2\. Rate fällig am/, /^2\. Rate €/, /^Vereinbart am/, /^Betrag €/]) {
+    expect((within(form).getByLabelText(label) as HTMLInputElement).required).toBe(true)
+  }
+  expect((within(form).getByLabelText('Anzahl der Raten') as HTMLInputElement).required).toBe(false)
+})

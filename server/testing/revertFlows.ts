@@ -74,6 +74,9 @@ let rentTextTurn = 0
 let rentPropertyTextTurn = 0
 let documentTurn = 0
 let installmentTurn = 0
+// Tage der Ratenvereinbarung im Generator (#988), fest wie der Tag der Mietzahlung davor.
+const INSTALLMENT_AGREED_ON = '2025-06-15'
+const INSTALLMENT_DUE_ON = '2025-07-01'
 let folderTurn = 0
 let archiveTurn = 0
 let intakeTurn = 0
@@ -458,8 +461,9 @@ export const STEPS: readonly Step[] = [
         const options = await get<{ months: { month: string, cents: number }[] }>(ctx.s, `/api/installment-plans/options${q}&tenancyId=${String(t.id)}`, { months: [] })
         const month = options.months[0]
         if (!month) continue
-        const today = new Date().toISOString().slice(0, 10)
-        const created = await json<Row>(await send(ctx.s, 'POST', `/api/installment-plans${q}`, { tenancyId: t.id, subject: 'arrears', agreedOn: today, months: [month], rates: [{ dueOn: today, cents: month.cents }] }))
+        // Feste Tage statt der Uhr: Derselbe Startwert schickt so in jedem Lauf dieselben Rümpfe. Welche Monate offen sind,
+        // sagt der Server; der Tag der Vereinbarung prüft er nur gegen die Raten.
+        const created = await json<Row>(await send(ctx.s, 'POST', `/api/installment-plans${q}`, { tenancyId: t.id, subject: 'arrears', agreedOn: INSTALLMENT_AGREED_ON, months: [month], rates: [{ dueOn: INSTALLMENT_DUE_ON, cents: month.cents }] }))
         if (!created) return
         await send(ctx.s, 'PUT', `/api/installment-plans/${String(created.id)}${q}`, { note: `Absprache ${installmentTurn}`, acceleration: true })
         if (installmentTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/installment-plans/${String(created.id)}${q}`)

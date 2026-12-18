@@ -113,14 +113,24 @@ export function planViews(plans: readonly InstallmentPlan[], ctx: {
   })
 }
 
+// Was als Nächstes zu zahlen ist: alles bis heute Fällige, sonst der Rest der nächsten Rate; 0, wenn alles bezahlt ist.
+export function suggestedCents(status: PlanStatus, today: string): number {
+  const open = (r: InstallmentRateView): number => r.cents - r.paidCents
+  const due = status.rates.filter((r) => compareText(r.dueOn, today) <= 0).reduce((a, r) => a + open(r), 0)
+  if (due > 0) return due
+  const next = status.rates.find((r) => open(r) > 0)
+  return next ? open(next) : 0
+}
+
 // Die offenen Posten mit ihrer Vereinbarung (#988): Ist eine Nachzahlung in Raten vereinbart, ist nur die überfällige Rate
-// anzumahnen (`installmentOverdueCents`); der Rest ist gestundet. Ohne Vereinbarung unverändert.
-export function withInstallments<C extends Pick<SettlementClaim, 'tenancyId' | 'designation' | 'payments'>>(claims: readonly C[], plans: readonly InstallmentPlan[], today: string): (C & { installmentPlanId?: string; installmentOverdueCents?: number })[] {
+// anzumahnen (`installmentOverdueCents`); der Rest ist gestundet. Eine Zahlung setzt `installmentSuggestedCents` ein
+// (`suggestedCents`). Ohne Vereinbarung unverändert.
+export function withInstallments<C extends Pick<SettlementClaim, 'tenancyId' | 'designation' | 'payments'>>(claims: readonly C[], plans: readonly InstallmentPlan[], today: string): (C & { installmentPlanId?: string; installmentOverdueCents?: number; installmentSuggestedCents?: number })[] {
   if (!plans.some((p) => p.subject === 'settlement')) return [...claims]
   return claims.map((c) => {
     const plan = plans.find((p) => p.subject === 'settlement' && p.tenancyId === c.tenancyId && p.designation === c.designation)
     if (!plan) return c
     const status = planStatus(plan, paidTowardSettlement(plan, c, today), today)
-    return { ...c, installmentPlanId: plan.id, installmentOverdueCents: status.overdueCents }
+    return { ...c, installmentPlanId: plan.id, installmentOverdueCents: status.overdueCents, installmentSuggestedCents: suggestedCents(status, today) }
   })
 }

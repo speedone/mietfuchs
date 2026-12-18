@@ -102,10 +102,11 @@ export function openPartsText(mo: RentMonth): string | null {
   return `offen: Vorauszahlung ${fmtEuro(mo.openPrepaymentCents)}, ${rentLabel} ${fmtEuro(mo.openRentCents)}`
 }
 
-// Zum 31.12. offen, später gedeckt: ein kleiner Zusatz (nur Auskunft).
 // #988: der Teil des Monats, den eine Ratenvereinbarung stundet; er zählt bis zur Rate nicht als Rückstand.
 export const deferredText = (mo: Pick<RentMonth, 'deferredCents'>): string | null =>
   (mo.deferredCents ?? 0) > 0 ? `gestundet (Ratenvereinbarung) ${fmtEuro(mo.deferredCents ?? 0)}` : null
+
+// Zum 31.12. offen, später gedeckt: ein kleiner Zusatz (nur Auskunft).
 
 export function paidLaterText(mo: Pick<RentMonth, 'paidLaterOn'>): string | null {
   return mo.paidLaterOn ? `bezahlt am ${fmtDate(mo.paidLaterOn)}` : null

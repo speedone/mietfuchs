@@ -1988,6 +1988,7 @@ export function rentStatement(snapshot: Snapshot, tenancyId: string, options: Le
       openCents: mo.status === 'notRecorded' ? 0 : Math.max(0, mo.sollCents - mo.paidCents),
       status: mo.status,
       ...(mo.dueOn ? { dueOn: mo.dueOn } : {}),
+      ...(mo.deferredCents ? { deferredCents: mo.deferredCents } : {}),
       payments: listed(within),
       laterPayments: listed(after),
     }
