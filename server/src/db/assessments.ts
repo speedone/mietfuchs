@@ -152,9 +152,12 @@ export async function placeAssessment(db: Database, id: string, change: { year?:
   if (change.year === undefined && change.propertyId === undefined) return 'ok'
   const propertyId = change.propertyId !== undefined ? change.propertyId : current.assessment.propertyId
   // Ein von Hand gesetztes Jahr ist zugleich das gewählte, mit oder ohne Objekt. Der gewählte
-  // Zeitraum folgt aus Jahr und Objekt (#208).
+  // Zeitraum folgt aus Jahr und Objekt (#208). Beginnt der bisher gewählte im neuen Jahr und bleibt das Objekt, bleibt er
+  // (#985, Durchsicht M1): Beginnen zwei Zeiträume im selben Jahr (Rumpf und neuer Rhythmus), wählte das Jahr sonst den
+  // ersten, und der Weg aus dem gelben Satz („das Jahr der Buchung auf … ändern“) buchte grün in den Rumpf.
   const requestedYear = change.year !== undefined ? change.year : current.assessment.requestedYear
-  await db.update(assessments).set({ ...change, requestedYear, requestedPeriod: await requestedPeriodOf(db, propertyId, requestedYear) }).where(eq(assessments.id, id))
+  const kept = propertyId === current.assessment.propertyId ? current.assessment.requestedPeriod : null
+  await db.update(assessments).set({ ...change, requestedYear, requestedPeriod: await requestedPeriodOf(db, propertyId, requestedYear, kept) }).where(eq(assessments.id, id))
   return 'ok'
 }
 

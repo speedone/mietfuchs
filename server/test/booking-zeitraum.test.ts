@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { eq } from 'drizzle-orm'
 import { bookingPeriod, bookingTaxYear, invoiceDayOfAssessment, otherPeriodReason, periodForYear } from '../../shared/assessment.ts'
-import { CALENDAR_RULES, periodKey, periodOfService, periodsBetween, periodStartingIn } from '../../shared/period.ts'
+import { CALENDAR_RULES, periodKey, periodOfService, periodsBetween, periodStartingIn, startYearOf } from '../../shared/period.ts'
 import type { BillingPeriod, CostItem, LineDecision, PeriodKey, PeriodRules, StoredAssessment } from '../../shared/types.ts'
 import { rngOf } from '../testing/revertFlows.ts'
 import type { OpenedDatabase } from '../src/db/open.ts'
@@ -16,7 +16,7 @@ import { createEntity, orphanPeriodKeys } from '../src/db/repository.ts'
 import { heatingPlants, periodChanges as periodChangesTable, properties } from '../src/db/schema.ts'
 import { createHeatingPlant } from '../src/db/heating.ts'
 import { readStock } from '../src/db/read.ts'
-import { placeAssessment, saveAssessment } from '../src/db/assessments.ts'
+import { followInvoiceDate, placeAssessment, saveAssessment } from '../src/db/assessments.ts'
 import { bookAssessment, previewBooking, viewAssessment } from '../src/db/booking.ts'
 
 const MAI: PeriodRules = { startMonth: 5, changes: [] }
@@ -109,29 +109,51 @@ test('Invariante (#985): zufällige Rhythmen mit Rumpf, Ziel und Ampel nach dem 
   const pad = (n: number): string => String(n).padStart(2, '0')
   const day = (y: number, m: number, d: number): string => `${y}-${pad(m)}-${pad(Math.min(d, 28))}`
   for (let run = 0; run < 400; run++) {
-    const changes = [...new Set(Array.from({ length: Math.floor(rng() * 3) }, () => `${2022 + Math.floor(rng() * 8)}-${pad(1 + Math.floor(rng() * 12))}`))].sort()
-    const rules: PeriodRules = rng() < 0.15 ? CALENDAR_RULES : { startMonth: 1 + Math.floor(rng() * 12), changes }
+    const year = 2021 + Math.floor(rng() * 10)
+    const changes = [...new Set(Array.from({ length: Math.floor(rng() * 3) }, () => `${2022 + Math.floor(rng() * 8)}-${pad(1 + Math.floor(rng() * 12))}`))]
+    // Zwei Zeiträume, die im selben Jahr beginnen (Durchsicht M1): ein Wechsel mitten im Jahr der Rechnung oder davor.
+    if (rng() < 0.25) changes.push(`${year - Math.floor(rng() * 2)}-${pad(2 + Math.floor(rng() * 11))}`)
+    const startMonth = 1 + Math.floor(rng() * 12)
+    const rules: PeriodRules = rng() < 0.15 ? CALENDAR_RULES : { startMonth, changes: [...new Set(changes)].sort() }
     const all = periodsBetween(rules, '2019-01-01', '2033-12-31')
     const home = (d: string): BillingPeriod => all.find((p) => p.from <= d && d <= p.to) ?? assert.fail(`kein Zeitraum zu ${d}`)
     const startingIn = (y: number): BillingPeriod => all.find((p) => p.from.startsWith(`${y}-`)) ?? assert.fail(`keiner beginnt in ${y}`)
-    const year = 2021 + Math.floor(rng() * 10)
     assert.equal(periodStartingIn(rules, year).key, startingIn(year).key, `Lauf ${run}: ${JSON.stringify(rules)} ${year}`)
-    const invoiceDate = day(year, 1 + Math.floor(rng() * 12), 1 + Math.floor(rng() * 28))
+    // Ohne Rechnungsdatum (K2) oder mit einem von Hand geänderten Jahr: Dann zählt das Datum nicht.
+    const withDate = rng() >= 0.15
+    const invoiceDate = withDate ? day(year, 1 + Math.floor(rng() * 12), 1 + Math.floor(rng() * 28)) : null
+    const handYear = rng() < 0.15 ? year + (rng() < 0.5 ? -1 : 1) : null
     const chosen = pick(all.filter((p) => Math.abs(Number(p.from.slice(0, 4)) - year) <= 1))
     const withService = rng() < 0.3
     const serviceFrom = withService ? day(Number(chosen.from.slice(0, 4)) + (rng() < 0.5 ? 0 : 1), 1 + Math.floor(rng() * 12), 1) : null
     const serviceTo = serviceFrom ? day(Number(serviceFrom.slice(0, 4)), Number(serviceFrom.slice(5, 7)), 28) : null
-    const a = draft({ year: serviceFrom ? Number(serviceFrom.slice(0, 4)) : year, invoiceDate, serviceFrom, serviceTo, requestedYear: Number(chosen.from.slice(0, 4)), requestedPeriod: chosen.key })
-    const where = `Lauf ${run}: ${JSON.stringify(rules)}, gewählt ${chosen.key}, Rechnung ${invoiceDate}, Leistung ${serviceFrom ?? '-'}`
+    const a = draft({ year: serviceFrom ? Number(serviceFrom.slice(0, 4)) : handYear ?? year, invoiceDate, serviceFrom, serviceTo, requestedYear: Number(chosen.from.slice(0, 4)), requestedPeriod: chosen.key })
+    const where = `Lauf ${run}: ${JSON.stringify(rules)}, gewählt ${chosen.key}, Rechnung ${invoiceDate ?? '-'}, Jahr ${a.year}, Leistung ${serviceFrom ?? '-'}`
     const target = bookingPeriod(rules, a)
+    // Eine schon gebuchte Zeile bindet das Ziel (Durchsicht S3), gleich was Datum und Wahl sagen.
+    const booked = pick(all)
+    assert.equal(bookingPeriod(rules, { ...a, bookedPeriod: booked.key }).key, booked.key, where)
     if (serviceFrom && serviceTo) {
       // Ein Monat liegt immer ganz in einem Zeitraum.
       assert.equal(target.key, home(serviceFrom).key, where)
       continue
     }
-    const inChosen = chosen.from <= invoiceDate && invoiceDate <= chosen.to
-    assert.equal(target.key, inChosen ? chosen.key : home(invoiceDate).key, where)
-    assert.equal(otherPeriodReason(rules, a, target) !== null, !inChosen, where)
+    const jahr = { from: `${a.year}-01-01`, to: `${a.year}-12-31` }
+    const touches = chosen.from <= jahr.to && chosen.to >= jahr.from
+    const dated = invoiceDate !== null && handYear === null
+    const goesToChosen = dated ? chosen.from <= invoiceDate && invoiceDate <= chosen.to : touches
+    if (dated) assert.equal(target.key, goesToChosen ? chosen.key : home(invoiceDate).key, where)
+    else if (touches) assert.equal(target.key, chosen.key, where)
+    else assert.equal(target.key, periodForYear(rules, a.year).key, where)
+    const reason = otherPeriodReason(rules, a, target)
+    assert.equal(reason !== null, target.key !== chosen.key, where)
+    // Der Weg aus dem Satz führt in den gewählten Zeitraum (Durchsicht M1): `placeAssessment` setzt das Jahr und behält
+    // den gewählten Zeitraum, weil er in diesem Jahr beginnt; das Datum zählt dann nicht mehr.
+    const back = /auf (\d{4}) ändern/.exec(reason ?? '')?.[1]
+    if (back !== undefined) {
+      assert.equal(startYearOf(chosen.key), Number(back), where)
+      assert.equal(bookingPeriod(rules, { ...a, year: Number(back) }).key, chosen.key, `${where}: ${reason}`)
+    }
   }
 })
 
@@ -252,6 +274,74 @@ test('Gewählter Zeitraum (#985): der, der im gewählten Jahr beginnt, oder der 
     })
     const zweiter = await save('zweiter.pdf', 2026, periodKey('2026-08'))
     assert.deepEqual([zweiter.requestedPeriod, zweiter.targetPeriod], ['2026-08', '2026-08'])
+  })
+})
+
+// Durchsicht M1 (#985): Der Satz der gelben Ampel nennt einen Weg zurück; folgt man ihm, landet die Buchung im gewählten
+// Zeitraum, auch wenn zwei Zeiträume im selben Jahr beginnen. Vorher wählte das gesetzte Jahr den ersten davon (den Rumpf),
+// und gebucht wurde grün dorthin.
+test('Weg aus dem gelben Satz (#985, Durchsicht M1): das Jahr der Buchung ändern führt in den gewählten Zeitraum', async () => {
+  const faelle: { changes: string[], chosen: string, invoiceDate: string, year: number }[] = [
+    { changes: ['2025-07'], chosen: '2025-07', invoiceDate: '2026-08-10', year: 2026 },
+    { changes: ['2026-08'], chosen: '2026-08', invoiceDate: '2027-09-03', year: 2027 },
+  ]
+  for (const [i, f] of faelle.entries()) {
+    await withWorld(async (opened, uploadDir) => {
+      await opened.write(async (db) => { await db.insert(periodChangesTable).values(f.changes.map((fromMonth) => ({ propertyId: 'objekt-1', fromMonth }))) })
+      fs.writeFileSync(path.join(uploadDir, `w${i}.pdf`), `%PDF w${i}`)
+      const chosen = periodKey(f.chosen)
+      await opened.write((db) => saveAssessment(db, {
+        file: `w${i}.pdf`, propertyId: 'objekt-1', year: f.year, detectedYear: f.year, requestedYear: Number(f.chosen.slice(0, 4)), requestedPeriod: chosen, vendor: 'Muster', invoiceDate: f.invoiceDate,
+        totalGrossCents: null, amountsAdjusted: null, laborFromTotal: false,
+        lines: [{ description: 'Reinigung', category: 'Gebäudereinigung', categoryGuessed: false, amountCents: 18000, labor35aCents: null }],
+      }, { id: `a-w${i}`, now: '2026-12-18T00:00:00Z' }))
+      const vorher = await opened.read((db) => viewAssessment(db, `a-w${i}`, uploadDir))
+      assert.equal(vorher.requestedPeriod, f.chosen)
+      assert.notEqual(vorher.targetPeriod, f.chosen, 'das Datum liegt nach dem gewählten Zeitraum')
+      const satz = vorher.lines[0]?.suggestion?.reasons.find((r) => r.startsWith('Rechnungsdatum')) ?? assert.fail('kein Satz')
+      const back = Number(/auf (\d{4}) ändern/.exec(satz)?.[1] ?? assert.fail(satz))
+      assert.equal(await opened.write((db) => placeAssessment(db, `a-w${i}`, { year: back })), 'ok')
+      const nachher = await opened.read((db) => viewAssessment(db, `a-w${i}`, uploadDir))
+      assert.deepEqual([nachher.requestedPeriod, nachher.targetPeriod], [f.chosen, f.chosen], satz)
+      // Dasselbe Objekt noch einmal gesetzt (Ordner, Eingang) ändert den gewählten Zeitraum nicht.
+      assert.equal(await opened.write((db) => placeAssessment(db, `a-w${i}`, { propertyId: 'objekt-1' })), 'ok')
+      assert.equal((await opened.read((db) => viewAssessment(db, `a-w${i}`, uploadDir))).requestedPeriod, f.chosen)
+    })
+  }
+})
+
+// Durchsicht S3 (#985): Ist eine Zeile gebucht, bleibt das Ziel der übrigen beim gebuchten Zeitraum, auch wenn das
+// Rechnungsdatum danach geändert wird (am Beleg oder durch eine erneute Auswertung). Sonst stünde ein Beleg in zwei
+// Zeiträumen, wie es `placeAssessment` beim Jahr verhindert.
+test('Gebundenes Ziel (#985, Durchsicht S3): nach einer gebuchten Zeile verschiebt ein neues Rechnungsdatum die übrigen nicht', async () => {
+  await withWorld(async (opened, uploadDir) => {
+    await opened.write(async (db) => { await db.update(properties).set({ periodStartMonth: 10 }).where(eq(properties.id, 'objekt-1')) })
+    fs.writeFileSync(path.join(uploadDir, 'zwei.pdf'), '%PDF zwei')
+    const input = {
+      file: 'zwei.pdf', propertyId: 'objekt-1', year: 2026, detectedYear: 2026, requestedYear: 2025, requestedPeriod: periodKey('2025-10'), vendor: 'Stadtwerke', invoiceDate: '2026-03-10',
+      totalGrossCents: null, amountsAdjusted: null, laborFromTotal: false,
+      lines: [
+        { description: 'Frischwasser', category: 'Wasser/Abwasser', categoryGuessed: false, amountCents: 70000, labor35aCents: null },
+        { description: 'Straßenreinigung', category: 'Straßenreinigung', categoryGuessed: false, amountCents: 9000, labor35aCents: null },
+      ],
+    }
+    await opened.write((db) => saveAssessment(db, input, { id: 'a-zwei', now: '2026-12-18T00:00:00Z' }))
+    const decisions: LineDecision[] = [{ idx: 0, action: 'create', fields: { description: 'Frischwasser', category: 'Wasser/Abwasser', amountCents: 70000, labor35aCents: null, key: 'area', allocation: null, externalTotalCents: null } }]
+    const preview = await opened.read((db) => previewBooking(db, 'a-zwei', decisions, uploadDir))
+    assert.equal((await opened.write((db) => bookAssessment(db, 'a-zwei', decisions, preview.token, { uploadDir, newId: () => 'wasser' }))).kind, 'done')
+    await opened.write((db) => followInvoiceDate(db, 'a-zwei', '2026-11-10'))
+    const nachDatum = await opened.read((db) => viewAssessment(db, 'a-zwei', uploadDir))
+    assert.equal(nachDatum.targetPeriod, '2025-10', 'das Datum am Beleg verschiebt die offene Zeile nicht')
+    assert.equal(nachDatum.invoiceDate, '2026-11-10', 'das Datum selbst gilt')
+    await opened.write((db) => saveAssessment(db, { ...input, invoiceDate: '2026-12-01' }, { id: 'a-zwei', now: '2026-12-19T00:00:00Z' }))
+    const neu = await opened.read((db) => viewAssessment(db, 'a-zwei', uploadDir))
+    assert.equal(neu.targetPeriod, '2025-10', 'eine erneute Auswertung ebenso')
+    const offen = neu.lines.find((l) => l.state === 'open') ?? assert.fail('keine offene Zeile')
+    const rest: LineDecision[] = [{ idx: offen.idx, action: 'create', despiteCandidates: true, fields: { description: 'Straßenreinigung', category: 'Straßenreinigung', amountCents: 9000, labor35aCents: null, key: 'area', allocation: null, externalTotalCents: null } }]
+    const p2 = await opened.read((db) => previewBooking(db, 'a-zwei', rest, uploadDir))
+    assert.equal((await opened.write((db) => bookAssessment(db, 'a-zwei', rest, p2.token, { uploadDir, newId: () => 'strasse' }))).kind, 'done')
+    const perioden = (await opened.read(readStock)).costItems.filter((c: CostItem) => c.invoiceFile === 'zwei.pdf').map((c: CostItem) => c.period)
+    assert.deepEqual([...new Set(perioden)], ['2025-10'], 'beide Zeilen im selben Zeitraum')
   })
 })
 

@@ -206,7 +206,10 @@ export function invoiceDayOfAssessment(a: Pick<StoredAssessment, 'year' | 'invoi
   return Number(a.invoiceDate.slice(0, 4)) === a.year ? a.invoiceDate : null
 }
 
-type BookingSource = Pick<StoredAssessment, 'year' | 'requestedPeriod'> & Partial<Pick<StoredAssessment, 'serviceFrom' | 'serviceTo' | 'invoiceDate'>>
+// `bookedPeriod`: der Zeitraum der Positionen, an denen schon Zeilen dieser Auswertung gebucht sind (#985, Durchsicht S3;
+// `bookedPeriodOf` im Server). Er bindet das Ziel der übrigen Zeilen: Ein später geändertes Rechnungsdatum (am Beleg oder
+// durch eine erneute Auswertung) setzte sonst einen Beleg in zwei Zeiträume, wie es `placeAssessment` beim Jahr verhindert.
+type BookingSource = Pick<StoredAssessment, 'year' | 'requestedPeriod'> & Partial<Pick<StoredAssessment, 'serviceFrom' | 'serviceTo' | 'invoiceDate'>> & { bookedPeriod?: PeriodKey | null }
 
 // Wohin eine Auswertung bucht (#983, #985): in den Zeitraum, in dem der Leistungszeitraum des Belegs ganz liegt
 // (`periodOfService`), gleich was gewählt ist; die Leistung gehört dorthin (Leistungsprinzip, serviceSplit.ts). Das gilt,
@@ -218,6 +221,8 @@ type BookingSource = Pick<StoredAssessment, 'year' | 'requestedPeriod'> & Partia
 // gewählten Zeitraum, wenn er das Jahr des Belegs berührt, sonst in den mit der größten Überschneidung. Beim
 // Kalenderobjekt ergibt das wie bisher das Jahr des Belegs.
 export function bookingPeriod(rules: PeriodRules, a: BookingSource): BillingPeriod {
+  const bound = a.bookedPeriod == null ? null : periodOfKey(rules, a.bookedPeriod)
+  if (bound !== null) return bound
   const home = serviceHomeOfAssessment(rules, a)
   if (home !== null) return home
   const requested = a.requestedPeriod === null ? null : periodOfKey(rules, a.requestedPeriod)
@@ -241,10 +246,16 @@ export function otherPeriodReason(rules: PeriodRules, a: BookingSource & Pick<St
   const byService = serviceHomeOfAssessment(rules, a) !== null && a.requestedYear === a.year
   const other = requested !== null ? requested.key !== target.key && !byService : a.requestedYear !== null && a.requestedYear !== a.year
   if (!other) return null
+  if (a.bookedPeriod != null && requested !== null && target.key === a.bookedPeriod) {
+    return `Zeilen dieses Belegs sind schon in ${periodLabel(target)} gebucht, gewählt war ${periodLabel(requested)} - gebucht wird in ${periodLabel(target)}; sonst verwerfen und unter Kosten in ${periodLabel(requested)} erfassen`
+  }
   const day = invoiceDayOfAssessment({ year: a.year, invoiceDate: a.invoiceDate ?? null, serviceFrom: a.serviceFrom ?? null })
   if (day !== null && requested !== null && !isCalendarRules(rules)) {
+    // Der Weg wird nur genannt, wenn er nachweislich zum gewählten Zeitraum führt (Durchsicht M1): mit dem Jahr, in dem
+    // er beginnt, und dem gewählten Zeitraum, den `placeAssessment` dann behält.
     const back = startYearOf(requested.key)
-    const way = back !== a.year ? `sonst das Jahr der Buchung auf ${back} ändern` : `sonst verwerfen und unter Kosten in ${periodLabel(requested)} erfassen`
+    const leads = back !== a.year && bookingPeriod(rules, { ...a, year: back, requestedPeriod: requested.key }).key === requested.key
+    const way = leads ? `sonst das Jahr der Buchung auf ${back} ändern` : `sonst verwerfen und unter Kosten in ${periodLabel(requested)} erfassen`
     return `Rechnungsdatum ${formatDayRange(day, day)} liegt in ${periodLabel(target)}, gewählt war ${periodLabel(requested)} - gebucht wird in ${periodLabel(target)}; ${way}`
   }
   return `Beleg aus ${a.year}, gewählt war ${requested ? periodLabel(requested) : a.requestedYear} - gebucht wird in ${periodLabel(target)}; sonst das Jahr der Buchung ändern`

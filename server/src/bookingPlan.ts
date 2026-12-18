@@ -23,7 +23,7 @@ import { heatingPeriodsEndingIn } from '../../shared/heatingPeriod.ts'
 import { paymentYear, spansTwoYears } from '../../shared/period.ts'
 import { isInvoicePart } from '../../shared/splitPart.ts'
 import { isDeviceKeyKind } from '../../shared/deviceKey.ts'
-import { attachedText, candidatePool, carriesCredit, changeOf, lineCandidates, lineDraft, lineState, ownItemIds, twinText, type BookedLine, type LineChange } from './assessment.ts'
+import { attachedText, bookedPeriodOf, candidatePool, carriesCredit, changeOf, lineCandidates, lineDraft, lineState, ownItemIds, twinText, type BookedLine, type LineChange } from './assessment.ts'
 
 export type PlanInput = {
   assessment: StoredAssessment
@@ -54,7 +54,9 @@ export type PlanInput = {
 
 // Der Zeitraum, in den eine Auswertung bucht (#208, `bookingPeriod`), und die Bezeichnung eines
 // Schlüssels nach den Regeln des Objekts.
-const targetOfPlan = (input: PlanInput): BillingPeriod => bookingPeriod(input.rules, input.assessment)
+// Sind schon Zeilen gebucht, bindet ihr Zeitraum (#985, Durchsicht S3, `bookedPeriodOf`).
+const targetOfPlan = (input: PlanInput): BillingPeriod =>
+  bookingPeriod(input.rules, { ...input.assessment, bookedPeriod: bookedPeriodOf(input.lines, input.items) })
 const labelOfKey = (input: PlanInput, key: PeriodKey): string => {
   const p = periodOfKey(input.rules, key)
   return p ? periodLabel(p) : key

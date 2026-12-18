@@ -17,10 +17,19 @@ Prüfszenarien mit abweichendem Rhythmus: Juli bis Juni (`startMonth: 7`), Oktob
 Zeitraum, der im Jahr beginnt, hat dort weniger Tage als der davor), August bis Juli mit Rumpf 01.08.–31.12.2026 und
 Kalenderjahr ab 2027 (Fall aus #983).
 
-**Zwei Bedeutungen von „Jahr“ an Belegen.** `uploads.year`, `assessments.requested_year` und das Jahresfeld der
-Oberfläche meinen das Jahr, in dem der gewählte Zeitraum beginnt (`usePeriod().year = startYearOf(period.key)`; die
-Queue schickt es so mit). `assessments.year`/`detected_year` sind das Kalenderjahr aus dem Beleg (Leistungsbeginn, sonst
-Rechnungsdatum). Beim Kalenderobjekt fallen beide zusammen, bei abweichendem Rhythmus nicht.
+**Zwei Bedeutungen von „Jahr“ an Belegen.** `assessments.requested_year` und das Jahresfeld der Oberfläche meinen das
+Jahr, in dem der gewählte Zeitraum beginnt (`usePeriod().year = startYearOf(period.key)`; die Queue schickt es so mit).
+`assessments.year`/`detected_year` sind das Kalenderjahr aus dem Beleg (Leistungsbeginn, sonst Rechnungsdatum).
+**`uploads.year` wechselt die Bedeutung** (berichtigt nach der Durchsicht, S2): Beim Hochladen ist es das Jahr der Seite,
+nach einer Auswertung setzt `rememberAssessment` (server/src/index.ts, `placeUpload(…, { year: record.assessment.year })`)
+das Kalenderjahr des Belegs, solange keine Zeile gebucht ist; ein von Hand gesetztes Jahr ersetzt beides. Beim
+Kalenderobjekt fallen alle zusammen, bei abweichendem Rhythmus nicht: Juli bis Juni, Seite 2025/2026, Rechnung vom
+15.03.2026 steht nach der Auswertung unter 2026.
+
+**Nur ein Leistungsbeginn bekannt** (K1): Ohne Ende speichert die Auswertung keinen Leistungszeitraum
+(`serviceOfExtraction` nimmt nur beide), das Jahr der Auswertung kommt aus dem Beginn. Liegt das Rechnungsdatum im
+selben Kalenderjahr, entscheidet das Rechnungsdatum über den Zeitraum (`invoiceDayOfAssessment`); sonst gilt die Regel
+ohne Tag (gewählter Zeitraum, wenn er das Jahr berührt, sonst die größte Überschneidung).
 
 ## Funde
 
@@ -79,20 +88,30 @@ Urteile: **G** Fehler mit Geld- oder Datenfolge, **A** Fehler nur in der Anzeige
 
 9. **client/src/belegeView.ts:120 `periodKeyOfYear`**, benutzt in App.tsx:482 („Von Hand erfassen“), Belege.tsx:111
    (Sprung zu einem Beleg), BelegeEingang.tsx:872 („Belege in anderem Jahr“), OverviewExtraCards.tsx:53. Aus dem Jahr
-   des Belegs wird der Zeitraum, der im Jahr beginnt. Das passt zum Filter des Posteingangs (`uploads.year` gegen
-   `startYearOf` der Seite): Der Sprung führt genau auf die Seite, die den Beleg zeigt. **OK** in sich, aber dieselbe
-   Frage wie Fund 2 nach anderer Regel; mit Fund 2 auf eine gemeinsame Funktion gebracht (`periodStartingIn`).
+   des Belegs wird der Zeitraum, der im Jahr beginnt. Für den Filter des Posteingangs (`uploads.year` gegen
+   `startYearOf` der Seite) führt der Sprung auf die Seite, die den Beleg zeigt. **Berichtigt nach der Durchsicht (S2):**
+   Nach einer Auswertung ist `uploads.year` das Kalenderjahr des Rechnungsdatums (siehe oben). „Von Hand erfassen“
+   sprang deshalb bei Juli bis Juni mit einer Rechnung vom 15.03.2026 nach 2026/2027 und füllte dort das Formular vor;
+   gespeichert hätte es in diesen Zeitraum (mit der Rückfrage zum Leistungszeitraum nur, wenn einer angegeben ist).
+   **Urteil G** für App.tsx:482, behoben: `receiptPeriodKey` (belegeView.ts) springt in den Zeitraum mit dem
+   Rechnungsdatum, sonst in den der Seite, wenn er das Jahr des Belegs berührt, sonst in den, der im Jahr beginnt. Die
+   übrigen Sprünge führen zum Beleg in Eingang oder Ordner, deren Filter nach `uploads.year` gehen; dort ist der Zeitraum,
+   der im Jahr beginnt, die Seite, die ihn zeigt. **OK.**
 
 10. **client/src/pages/BelegeOrdner.tsx:82 `packPeriod`.** Mappe eines Kalenderjahres = Zeitraum, der im Jahr beginnt
     (für ein anderes Objekt als das der Seitenleiste). Gleiche Regel wie Fund 9. **OK**, auf die gemeinsame Funktion
-    umgestellt.
+    umgestellt (`periodStartingIn` unmittelbar, ohne den Namen `packPeriod`).
 
 11. **client/src/pages/BelegeEingang.tsx:549 `candidatesFor`.** Kandidaten zum Zuordnen: Positionen mit
-    `startYearOf(period) === upload.year`. Gleiche Bedeutung des Jahres wie Fund 9. **OK.**
+    `startYearOf(period) === upload.year`. **Berichtigt nach der Durchsicht (S2):** Nach einer Auswertung ist
+    `upload.year` das Kalenderjahr der Rechnung, bei Juli bis Juni und einer Rechnung vom März fehlen dann die Positionen
+    des Zeitraums, in dem sie liegt, und die des folgenden stehen da. Zuordnen hängt nur den Beleg an eine Position, kein
+    Betrag ändert sich. **Urteil A**, siehe „Nicht behoben“ 4.
 
 12. **`uploads.year` statt eines Zeitraums.** Beginnen zwei Zeiträume im selben Kalenderjahr (Rumpf Januar bis Juli,
-    neuer Zeitraum ab August), zeigt der Posteingang einen Beleg auf beiden Seiten, und jeder Sprung führt in den ersten.
-    **Urteil A.** Siehe „Nicht behoben“ 3.
+    neuer Zeitraum ab August), zeigt der Posteingang einen Beleg auf beiden Seiten, und jeder Sprung dorthin führt in den
+    ersten. Nach einer Auswertung steht ein Beleg zudem unter dem Kalenderjahr der Rechnung, nicht unter dem Jahr der
+    Seite, auf der er abgelegt wurde (berichtigt nach der Durchsicht, S2). **Urteil A.** Siehe „Nicht behoben“ 3.
 
 ### Zeitraum, Steuer und Heizung
 
@@ -150,9 +169,9 @@ documentFilter.ts, unterlagenView.ts; Mieterhöhung rentIncrease.ts, rentIncreas
 
 | Urteil | Zahl | Funde |
 | --- | --- | --- |
-| G | 4 | 1, 2, 3, 6 |
-| A | 1 | 12 |
-| OK | 17 | 4, 5, 7, 9, 10, 11, 13 bis 22 (8 ist „Nicht behoben“ 1) |
+| G | 5 | 1, 2, 3, 6, 9 (App.tsx:482) |
+| A | 2 | 11, 12 |
+| OK | 15 | 4, 5, 7, 10, 13 bis 22 (8 ist „Nicht behoben“ 1; 9 ohne App.tsx:482) |
 
 ## Behebung
 
@@ -166,8 +185,9 @@ documentFilter.ts, unterlagenView.ts; Mieterhöhung rentIncrease.ts, rentIncreas
   darin liegt, sonst den Zeitraum mit dem Datum (`periodContaining`), wie beim Kalenderobjekt das Jahr des Belegs vor dem
   gewählten gilt. Die Zeile ist dann gelb (`otherPeriodReason`, ersetzt die Prüfung in `suggestLine`) und nennt
   Rechnungsdatum, Zeitraum und den Weg zurück: „sonst das Jahr der Buchung auf <Beginnjahr des gewählten> ändern“
-  (`placeAssessment` wählt dann den Zeitraum, der in diesem Jahr beginnt, und das Datum zählt nicht mehr), oder, wenn das
-  Beginnjahr das Jahr der Rechnung ist, „sonst verwerfen und unter Kosten in … erfassen“. Erwogen und verworfen: weiter
+  (`placeAssessment` behält dann den gewählten Zeitraum, weil er in diesem Jahr beginnt, und das Datum zählt nicht mehr),
+  oder, wenn das Beginnjahr das Jahr der Rechnung ist, „sonst verwerfen und unter Kosten in … erfassen“. Der Weg wird
+  nur genannt, wenn er nachgerechnet zum gewählten Zeitraum führt. Erwogen und verworfen: weiter
   in den gewählten Zeitraum buchen und nur gelb machen. Dann beantworteten Kalender- und andere Objekte dieselbe Frage
   nach verschiedenen Regeln, und „Alle grünen übernehmen“ hinge an einer Zeile, deren Ziel dem Datum widerspricht.
 - Szenarien als Tests (booking-zeitraum.test.ts, api-belegbuchung.test.ts): Oktober bis September, gewählt 2025/2026,
@@ -184,6 +204,22 @@ documentFilter.ts, unterlagenView.ts; Mieterhöhung rentIncrease.ts, rentIncreas
 - Test über zufällige Rhythmen mit Rumpf und festem Startwert (booking-zeitraum.test.ts): verlangt für jede gezogene
   Auswertung den fachlich richtigen Zielzeitraum und die richtige Ampel.
 
+### Nach der Durchsicht (frischer Kontext)
+
+- **M1**: `placeAssessment` wählte zum gesetzten Jahr den ersten Zeitraum, der darin beginnt. Beginnen zwei im selben
+  Jahr (Kalenderjahr bis Juni 2025, ab Juli Juli bis Juni; oder Rumpf Januar bis Juli 2026, ab August neuer Rhythmus),
+  führte der Weg aus dem gelben Satz grün in den Rumpf. Jetzt bleibt der bisher gewählte Zeitraum, wenn er im neuen Jahr
+  beginnt und das Objekt bleibt (auch über PUT /api/uploads/:file und beim erneuten Setzen desselben Objekts).
+- **S2**: „Von Hand erfassen“ springt in den Zeitraum mit dem Rechnungsdatum (Fund 9).
+- **S3**: Ein geändertes Rechnungsdatum (am Beleg, `followInvoiceDate`, oder durch eine erneute Auswertung) verschob das
+  Ziel der offenen Zeilen, auch wenn schon eine Zeile gebucht war; der Beleg stand dann in zwei Zeiträumen. Jetzt bindet
+  der Zeitraum der gebuchten Zeilen das Ziel (`bookedPeriodOf` im Server, `bookedPeriod` in `bookingPeriod`), in Ansicht,
+  Kandidaten, Vorschau und Buchung. Die Ampel nennt dann „Zeilen dieses Belegs sind schon in … gebucht“, wenn der
+  gewählte Zeitraum ein anderer ist.
+- **K2**: Der Zufallstest zieht auch Belege ohne Rechnungsdatum, von Hand geänderte Jahre, eine schon gebuchte Zeile und
+  Wechsel mitten im Jahr der Rechnung (zwei Zeiträume beginnen im selben Jahr), und schickt den Weg aus dem gelben Satz
+  durch `bookingPeriod`.
+
 ## Nicht behoben
 
 1. **Leistungszeitraum über zwei Abrechnungszeiträume beim Buchen aus dem Eingang** (Fund 8). Eine Jahresrechnung
@@ -199,3 +235,9 @@ documentFilter.ts, unterlagenView.ts; Mieterhöhung rentIncrease.ts, rentIncreas
 3. **Posteingang nach Kalenderjahr statt Zeitraum** (Fund 12). Beginnen zwei Zeiträume im selben Jahr, unterscheidet
    `uploads.year` sie nicht. Abhilfe wäre ein Zeitraum am Beleg (Schema und Migration); die Anzeige ist nur doppelt, kein
    Betrag wandert, weil die Buchung den mitgeschickten Zeitraum der Seite nimmt (behoben in Fund 2).
+4. **Kandidaten zum Zuordnen im Eingang nach dem Jahr des Belegs** (Fund 11). Nach einer Auswertung fehlen bei
+   abweichendem Rhythmus die Positionen des Zeitraums mit dem Rechnungsdatum. Abhilfe: dieselbe Regel wie
+   `receiptPeriodKey`; dafür braucht `candidatesFor` das Rechnungsdatum am Beleg und die Regeln je Objekt. Keine Geldfolge.
+5. **Ausdrücklich gewählter Zeitraum gegen das Rechnungsdatum** (Durchsicht S1). Gewählt ist der Rumpf 01.01.–30.06.2025,
+   ein Nachtrag vom 10.08.2025 landet gelb in 2025/2026; Verknüpfen mit der Position im Rumpf lehnt der Planer ab, „Jahr
+   ändern“ hilft nicht (das Jahr ist schon 2025). Offen bis zur Entscheidung über den Umfang, siehe Bericht.

@@ -77,9 +77,6 @@ async function downloadTenantFolder(plan: TenantFolderPlan, meta: FolderMeta): P
 
 const fileLabel = (s: string) => s.normalize('NFC').replace(/[^\w\-äöüÄÖÜß]+/g, '-').replace(/^-+|-+$/g, '') || 'objekt'
 
-// Der Abrechnungszeitraum, den die Mappe eines Kalenderjahres meint (#208): der, der im Jahr
-// beginnt; beim Kalenderobjekt das Jahr selbst. Eine Regel mit dem Eingang und der Auswertung (#985).
-const packPeriod = periodStartingIn
 
 function FolderPacks({ propertyId, propertyName, year, chosen, rules, uploads, costItems, make, openNow = false, onOpened }: {
   propertyId: string
@@ -112,7 +109,9 @@ function FolderPacks({ propertyId, propertyName, year, chosen, rules, uploads, c
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const toast = useToast()
-  const period = chosen ?? packPeriod(rules, year)
+  // Der Zeitraum, den die Mappe eines Kalenderjahres meint (#208): der, der im Jahr beginnt; beim Kalenderobjekt das Jahr
+  // selbst. Eine Regel mit dem Eingang und der Auswertung (#985).
+  const period = chosen ?? periodStartingIn(rules, year)
   const label = periodLabel(period)
   const param = isCalendarRules(rules) ? String(year) : period.key
 

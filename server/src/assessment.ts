@@ -114,6 +114,19 @@ export function twinText(twin: readonly Pick<CostItem, 'description' | 'invoiceF
   return `Ein Beleg mit gleichem Inhalt (${files.map((f) => `„${nameOf(f)}“`).join(', ')}) hängt schon an ${quoted(twin)}.`
 }
 
+// Der Zeitraum, in dem schon Zeilen dieser Auswertung gebucht sind (#985, Durchsicht S3), sonst null. Er bindet das Ziel
+// der übrigen (`bookingPeriod`); maßgeblich ist die zuerst gebuchte Zeile, alle hängen im selben Zeitraum.
+export function bookedPeriodOf(lines: readonly Pick<StoredAssessmentLine, 'idx' | 'costItemId'>[], items: readonly Pick<CostItem, 'id' | 'period'>[]): PeriodKey | null {
+  for (const l of [...lines].sort((x, y) => x.idx - y.idx)) {
+    const item = l.costItemId === null ? undefined : items.find((i) => i.id === l.costItemId)
+    if (item) return item.period
+  }
+  return null
+}
+type BoundAssessment = StoredAssessment & { bookedPeriod: PeriodKey | null }
+const boundOf = (record: { assessment: StoredAssessment; lines: readonly StoredAssessmentLine[] }, items: readonly CostItem[]): BoundAssessment =>
+  ({ ...record.assessment, bookedPeriod: bookedPeriodOf(record.lines, items) })
+
 // Die Positionen, die aus dieser Auswertung gebucht sind. Sie sind für ihre übrigen Zeilen keine
 // Doppelung: Frischwasser und Abwasser sind zwei Zeilen einer Rechnung.
 export const ownItemIds = (lines: readonly StoredAssessmentLine[]): string[] =>
@@ -269,7 +282,7 @@ type TargetContext = Pick<DescribeContext, 'items' | 'booked' | 'twinNames' | 'r
 
 // Die Position, die jede offene oder verworfene Zeile beim Verknüpfen ersetzte, nach Zeile.
 function targetsOf(record: { assessment: StoredAssessment; lines: readonly StoredAssessmentLine[] }, ctx: TargetContext, openOnly = false): Map<number, CostItem | null> {
-  const a = record.assessment
+  const a = boundOf(record, ctx.items)
   const target = bookingPeriod(ctx.rules, a).key
   const own = new Set(ownItemIds(record.lines))
   const others = ctx.items.filter((i) => !own.has(i.id))
@@ -296,7 +309,7 @@ export function openTargets(record: { assessment: StoredAssessment; lines: reado
 // Der Vorschlag zu einer offenen oder verworfenen Zeile: Schlüssel aus dem Vorjahr, Kandidaten
 // nach der Doppelungsregel, Ampel und ob die Zeile vorab angehakt ist. Dieselben Regeln wie
 // bisher in der Schnellerfassung, jetzt für alle drei Wege.
-function suggestLine(line: StoredAssessmentLine, a: StoredAssessment, others: readonly CostItem[], ownItems: readonly CostItem[], ctx: DescribeContext, deviation: { amountCents: number, replacedCents: number }): LineSuggestion {
+function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: readonly CostItem[], ownItems: readonly CostItem[], ctx: DescribeContext, deviation: { amountCents: number, replacedCents: number }): LineSuggestion {
   const vendor = a.vendor ?? ''
   const rules = ctx.rules
   const target = bookingPeriod(rules, a)
@@ -394,7 +407,7 @@ function suggestLine(line: StoredAssessmentLine, a: StoredAssessment, others: re
 }
 
 export function describeAssessment(record: { assessment: StoredAssessment; lines: readonly StoredAssessmentLine[] }, ctx: DescribeContext): AssessmentView {
-  const a = record.assessment
+  const a = boundOf(record, ctx.items)
   const own = new Set(ownItemIds(record.lines))
   const others = ctx.items.filter((i) => !own.has(i.id))
   const ownItems = ctx.items.filter((i) => own.has(i.id))
@@ -430,7 +443,7 @@ export function describeAssessment(record: { assessment: StoredAssessment; lines
   const sum = record.lines.reduce((s, l) => s + (l.amountCents ?? 0), 0)
   const target = bookingPeriod(ctx.rules, a)
   return {
-    ...a, originalName: ctx.originalName, lines, open: lines.some((l) => l.state === 'open'), sumWarning: invoiceSumCheck(sum, a.totalGrossCents),
+    ...record.assessment, originalName: ctx.originalName, lines, open: lines.some((l) => l.state === 'open'), sumWarning: invoiceSumCheck(sum, a.totalGrossCents),
     targetPeriod: target.key, targetLabel: periodLabel(target),
   }
 }

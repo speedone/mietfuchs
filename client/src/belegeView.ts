@@ -3,8 +3,8 @@
 // pages/BelegeOrdner.tsx). Geprüft in belegeView.test.ts. Eine gemerkte Ansicht gibt es seither nicht mehr.
 import type { QueueEntry } from './evaluationQueue'
 import { isReceipt, type FolderFilter, type ReceiptCard } from './receipts'
-import type { AiStatus, AssessmentSource, PeriodRules, UploadInfo } from './types'
-import { periodStartingIn } from '../../shared/period.ts'
+import type { AiStatus, AssessmentSource, BillingPeriod, PeriodKey, PeriodRules, UploadInfo } from './types'
+import { periodContaining, periodStartingIn } from '../../shared/period.ts'
 
 // ---------- Ablage ----------
 
@@ -120,6 +120,18 @@ export function placeOf(u: Pick<UploadInfo, 'propertyId' | 'year'>, here: { prop
 // Regel in `periodStartingIn`, #985), beim Kalenderobjekt das Jahr selbst
 export function periodKeyOfYear(rules: PeriodRules, year: number): string {
   return periodStartingIn(rules, year).key
+}
+
+// Der Zeitraum, in den „Von Hand erfassen“ springt (#985, Durchsicht S2): der mit dem Rechnungsdatum, wenn es im Jahr des
+// Belegs liegt (ein von Hand geändertes Jahr gewinnt, wie in der Belegbuchung, `invoiceDayOfAssessment`); sonst der der
+// Seite (`page`, nur im selben Objekt), wenn er das Jahr des Belegs berührt; sonst der, der im Jahr beginnt. Das Jahr am
+// Beleg ist nach einer Auswertung das Kalenderjahr des Rechnungsdatums; der Zeitraum, der darin beginnt, war bei Juli bis
+// Juni für eine Rechnung vom März der folgende. `null`: weder Jahr noch Seite.
+export function receiptPeriodKey(rules: PeriodRules, u: Pick<UploadInfo, 'year'> & { invoiceDate?: string | null }, page: BillingPeriod | null): PeriodKey | null {
+  const day = u.invoiceDate != null && /^\d{4}-\d{2}-\d{2}$/.test(u.invoiceDate) && (u.year === null || Number(u.invoiceDate.slice(0, 4)) === u.year) ? u.invoiceDate : null
+  if (day !== null) return periodContaining(rules, day).key
+  if (page !== null && (u.year === null || (page.from <= `${u.year}-12-31` && page.to >= `${u.year}-01-01`))) return page.key
+  return u.year === null ? null : periodStartingIn(rules, u.year).key
 }
 
 // ---------- Zuordnen statt Buchen ----------

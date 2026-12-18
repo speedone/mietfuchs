@@ -996,7 +996,13 @@ Schlüssel** `PeriodKey` (`'JJJJ-MM'`, Monat des Beginns, Markentyp), kein Jahr:
   gewählten führt); folgt bloß der Zeitraum dem Leistungszeitraum (`serviceHomeOfAssessment`), bleibt sie grün. **Der
   gewählte Zeitraum** ist der, der im gewählten Jahr beginnt (`periodStartingIn` in shared/period.ts, #985; das Jahr der
   Seite ist `startYearOf` ihres Zeitraums), oder der mitgeschickte der Seite, wenn er in diesem Jahr beginnt; dieselbe
-  Funktion nehmen Eingang und Ordner (`periodKeyOfYear`, Mappe). Vorher galt die größte Überschneidung, und bei Oktober
+  Funktion nehmen Eingang und Ordner (`periodKeyOfYear`, Mappe). Ein von Hand gesetztes Jahr behält den bisher gewählten
+  Zeitraum, wenn er in diesem Jahr beginnt und das Objekt bleibt (`placeAssessment`, Durchsicht M1: zwei Zeiträume können
+  im selben Jahr beginnen); der Weg im gelben Satz wird nur genannt, wenn er nachgerechnet dorthin führt. **Gebuchte Zeilen
+  binden das Ziel** (`bookedPeriodOf`, `bookedPeriod` in `bookingPeriod`, Durchsicht S3): Ein später geändertes
+  Rechnungsdatum (am Beleg oder durch eine erneute Auswertung) verschiebt die übrigen Zeilen nicht in einen anderen
+  Zeitraum. „Von Hand erfassen“ springt in den Zeitraum mit dem Rechnungsdatum (`receiptPeriodKey` in
+  client/src/belegeView.ts). Vorher galt die größte Überschneidung, und bei Oktober
   bis September oder nach einem Rumpf war der Vorgänger gewählt. Liste aller Stellen, an denen aus einem Datum ein Jahr
   wird: docs/superpowers/specs/2026-12-18-datum-zu-jahr-durchsicht.md. Gebuchte
   Positionen bekommen den Leistungszeitraum nicht mit (Vorschlag nach § 560 und Heizhinweise blieben sonst nicht gleich).
