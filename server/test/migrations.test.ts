@@ -337,6 +337,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0144_leistungszeitraum_auswertung': 'da137e9af58f9c64ad1bfa902ce9ffcd09b481188b51fb944ef9d8c4abb34f2d',
   // Aufrechnung im Anschreiben (#1013): zwei neue Tabellen (die Wahl mit dem Tag der Bestätigung), Spalte an payments ohne Bedingung, Baustein creditOffset (Neubau der drei Texttabellen).
   '0145_aufrechnung_anschreiben': '6425a5ce0bcb2e831f992e931e11672923e966ed3514a507b179cab9fd0ec0c7',
+  // Ratenvereinbarung (#988): drei neue Tabellen (Vereinbarung, Raten, Monate eines Mietrückstands), sonst nichts.
+  '0146_ratenvereinbarung': '4a32a7b7e08af0962eb1be285c88e87cc2a6d7b1b811fd4ab266e0bf129fae29',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

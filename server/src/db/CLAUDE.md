@@ -395,6 +395,13 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   client/src/journalView.ts), Rücksprung (Schritt „Anschreiben an einen Mieter“ wählt sie manchmal, „Abrechnung 2021 mit
   Aufrechnung abschließen“ bucht sicher; der Lauf mit Abschluss prüft beide Tabellen und die Spalte), Backup und
   Vorversion nehmen die Tabellen mit; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht.
+- **Ratenvereinbarung** (#988, Schritt 0146, [installments.ts](installments.ts)): drei neue Tabellen mit Bedingungen in
+  einem Schritt, `installment_plans` (Mietverhältnis CASCADE, `subject` `settlement`/`arrears`, `designation` genau bei
+  `settlement`, Betrag über 0, Tag als Datum, `acceleration` 0/1), `installment_plan_rates` (je Vereinbarung und
+  `position`, CASCADE) und `installment_plan_months` (je Vereinbarung und Monat, CASCADE). Keine Spalte an bestehenden
+  Tabellen, keine Datenanweisung: ohne Zeile rechnet alles wie vorher. Journal (Bereich `payments`, Titel mit Mieter,
+  Betrag und Tag), Rücksprung (fester Schritt im Generator), Backup und Vorversion nehmen die Tabellen mit; der
+  eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht.
 - **Leistungszeitraum an der Auswertung** (#983, Schritt 0144): `assessments.service_from` und `service_to`, beide oder
   keiner, ohne Bedingung (geprüft in `serviceOfExtraction` in index.ts und beim Lesen in `periodOfService`). Keine
   Datenanweisung: ältere Auswertungen buchen wie vorher nach dem Jahr. Beim erneuten Auswerten zieht er mit dem Jahr, nur

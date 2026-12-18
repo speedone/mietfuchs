@@ -35,6 +35,8 @@ export type ClaimView = {
   later?: string
   // #790, vierte Durchsicht S3: was sich mit dem Rückstand im Mietkonto ausgleicht (`rentArrearsOffsetCents`); fehlt ohne
   offset?: string
+  // #988: in Raten vereinbart, mit dem überfälligen Betrag; fehlt ohne Vereinbarung
+  installment?: string
   // Abzeichen: offen (rot) oder beglichen (grün)
   badge: { text: string; tone: 'red' | 'green' | 'neutral' }
   // „versandt am …“ bzw. „abgeschlossen am …, ohne Versanddatum“, dazu „ausgezogen am …“
@@ -76,6 +78,11 @@ const vatPart = (c: Pick<SettlementClaim, 'dueCents' | 'dueVatCents'>): string =
   return text === '' ? '' : text.startsWith('darin') ? `, ${text}` : ` (${text})`
 }
 
+// #988: Der Rest einer Nachzahlung in Raten ist bis zu den Terminen gestundet; erinnert wird nur an Überfälliges.
+export const installmentText = (overdueCents: number): string => overdueCents > 0
+  ? `In Raten vereinbart, überfällig: ${fmtEuro(overdueCents)}.`
+  : 'In Raten vereinbart, überfällig: nichts. Eine Zahlungserinnerung gibt es erst, wenn eine Rate nicht gezahlt ist.'
+
 export function claimView(c: SettlementClaim): ClaimView {
   // #790: Was die Abrechnung an gezahlten Vorauszahlungen nicht anrechnet, gehört zum Posten, nicht zu den Zahlungen.
   const later = c.laterPrepaymentCents ?? 0
@@ -104,6 +111,7 @@ export function claimView(c: SettlementClaim): ClaimView {
     paid,
     ...(later > 0 ? { later: `Gezahlte Vorauszahlungen, die die Abrechnung nicht anrechnet: ${fmtEuro(later)}; sie stehen dem Mieter zu` } : {}),
     ...(offset > 0 ? { offset: offsetText(offset, payout) } : {}),
+    ...(c.installmentPlanId !== undefined && c.openCents > 0 ? { installment: installmentText(c.installmentOverdueCents ?? 0) } : {}),
     badge,
     meta: `${c.label}, ${sent}${ended}`,
   }

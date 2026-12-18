@@ -100,7 +100,20 @@ export type AllocationTenancy = {
   // Umsatzsteuer (#316, S1-5): die Behandlung je Monat aus dem Schnappschuss. Mit ihr ist das Soll brutto samt Steuer
   // (`monthSoll` liest sie über `vatMonthOf`); getilgt wird brutto wie bisher (Spezifikation 5.4).
   vatMonths?: readonly MonthVat[]
+  // #988: Ratenvereinbarungen über einen Mietrückstand (`deferredRentOf` in installments.ts, gesetzt in `snapshotFor`).
+  // Fehlt es, tilgt alles wie bisher.
+  deferredRent?: readonly DeferredRent[]
 }
+
+// #988, Ratenvereinbarung über einen Mietrückstand: eine Stundung. Ab dem Tag der Vereinbarung (`agreedOn`) ist jeder Teil
+// (`parts`: Monat, Betrag, Fälligkeitstag der Rate) bis zum Monat seiner Rate nicht fällig. Eine Zahlung **ohne
+// Bestimmung** tilgt deshalb zuerst die fällige Miete (§ 366 Abs. 2 BGB, erster Halbsatz) und von einem gestundeten Monat
+// nur, was mit einer Rate im Monat der Zahlung oder früher fällig ist (dieselbe Monatsregel wie bei der Miete: fällig ab
+// dem Ersten). Unter den noch nicht fälligen Forderungen kommt ein gestundeter Teil im Monat seiner Rate vor der Miete
+// dieses Monats (er ist älter); nach dem Ende des Mietverhältnisses bzw. der Grenze der Schleife vor „ohne Forderung“.
+// Eine Zahlung mit Monat bleibt, wie sie ist (§ 366 Abs. 1 BGB), eine Zahlung vor dem Tag der Vereinbarung tilgt wie
+// bisher.
+export type DeferredRent = { agreedOn: string; parts: readonly { month: string; cents: number; dueOn: string }[] }
 
 // #790, abschließende Durchsicht S1: Rechnet eine abgeschlossene Abrechnung weniger Vorauszahlungen an als vereinbart
 // („Gezahlte ansetzen“, die Jahreskorrektur), steckt der offene Rest in ihrem Saldo und wird mit ihr gefordert; einen
@@ -393,8 +406,9 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
 
   // Tilgt aus `rest` die offenen Teile einer Klasse in einem Monat, verhältnismäßig; gibt den Rest zurück. Ohne Bestimmung
   // (`designated` falsch) und nach dem Tag des Abschlusses höchstens, was die Abrechnung noch angerechnet hat (`budgetOf`).
-  const payClass = (p: AllocationPayment, k: number, comps: readonly SollComponent[], rest: number, designated = false): number => {
-    if (rest <= 0) return rest
+  // `cap` (#988): höchstens so viel tilgt die Zahlung in diesem Monat über alle Bestandteile (der nicht gestundete Teil).
+  const payClass = (p: AllocationPayment, k: number, comps: readonly SollComponent[], rest: number, designated = false, cap = Infinity): number => {
+    if (rest <= 0 || cap <= 0) return rest
     const opens: number[] = []
     for (const c of comps) {
       // Teilen sich zwei Bestandteile eines Monats eine Abrechnung, mindert der erste das, was dem zweiten bleibt.
@@ -405,16 +419,35 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     }
     const open = opens.reduce((a, b) => a + b, 0)
     if (open <= 0) return rest
-    const take = Math.min(rest, open)
+    const take = Math.min(rest, open, cap)
     const parts = take === open ? opens : largestRemainder(take, opens.map((o) => (take * o) / open), [...comps])
     for (const [i, c] of comps.entries()) emit(p, k, c, parts[i] ?? 0)
     stack.push({ month: k, components: [...comps], parts: comps.map((_, i) => parts[i] ?? 0), paidOn: p.date, ...fixedOf(p) })
     return rest - take
   }
 
+  // #988: die gestundeten Teile, die für diese Zahlung gelten (Vereinbarung am oder vor ihrem Tag).
+  const totalOpenOf = (k: number): number => COMPONENTS.reduce((a, c) => a + openOf(k, c), 0)
+  const deferralsOf = (p: AllocationPayment): { k: number; cents: number; rateMonth: number }[] =>
+    (t.deferredRent ?? []).filter((d) => compareText(p.date, d.agreedOn) >= 0)
+      .flatMap((d) => d.parts.filter((x) => MONTH_KEY.test(x.month) && x.cents > 0).map((x) => ({ k: monthIndex(x.month), cents: x.cents, rateMonth: monthIndex(x.dueOn) })))
+  // Was im Monat k über allen Teilen liegt, die erst mit einer Rate nach dem Monat `until` fällig werden.
+  const capOf = (deferred: readonly { k: number; cents: number; rateMonth: number }[], k: number, until: number): number => {
+    if (deferred.length === 0) return Infinity
+    const held = deferred.reduce((a, x) => (x.k === k && x.rateMonth > until ? a + x.cents : a), 0)
+    return held === 0 ? Infinity : Math.max(0, totalOpenOf(k) - held)
+  }
+  // Ein gestundeter Monat in einem Zug, A vor B, höchstens bis `cap`.
+  const payCapped = (p: AllocationPayment, k: number, rest: number, cap: number): number => {
+    const before = rest
+    rest = payClass(p, k, CLASS_A, rest, false, cap)
+    return payClass(p, k, CLASS_B, rest, false, cap - (before - rest))
+  }
+
   const allocate = (p: AllocationPayment): void => {
     let rest = p.amountCents
     const paidMonth = monthIndex(p.date)
+    const deferred = deferralsOf(p)
     // 1. Bestimmung des Mieters (§ 366 Abs. 1 BGB; VIII ZR 84/17 Rn. 56). Ein Monat außerhalb des Mietverhältnisses
     //    wirkt wie keine Bestimmung (krumm, nicht kaputt; #281 nennt ihn).
     const designated = p.designatedMonth
@@ -430,7 +463,7 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     //    Rest nie eine Vorauszahlung: nur die Grundmiete fälliger Monate, älteste zuerst, sonst bleibt sie ohne Forderung.
     if (p.designatedComponent === 'baseRent') {
       const dueUntil = last === null ? paidMonth : Math.min(paidMonth, last)
-      for (let k = first; k <= dueUntil && rest > 0; k++) rest = payClass(p, k, ['baseRent'], rest)
+      for (let k = first; k <= dueUntil && rest > 0; k++) rest = payClass(p, k, ['baseRent'], rest, false, capOf(deferred, k, paidMonth))
       if (rest > 0) {
         emit(p, null, 'unallocated', rest)
         stack.push({ month: null, components: ['unallocated'], parts: [rest], paidOn: p.date, ...fixedOf(p) })
@@ -439,14 +472,29 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     }
     // 2. Fällige Monate: zuerst alle offenen A-Teile, ältester zuerst, dann alle B-Teile (Rn. 57).
     const dueLast = last === null ? paidMonth : Math.min(paidMonth, last)
+    //    #988: Von einem gestundeten Monat nur, was mit einer Rate bis zum Monat der Zahlung fällig ist. Der Deckel gilt
+    //    für beide Klassen zusammen; was A nimmt, fehlt B.
     for (const comps of [CLASS_A, CLASS_B]) {
-      for (let k = first; k <= dueLast && rest > 0; k++) rest = payClass(p, k, comps, rest)
+      for (let k = first; k <= dueLast && rest > 0; k++) rest = payClass(p, k, comps, rest, false, capOf(deferred, k, paidMonth))
     }
-    // 3. Noch nicht fällige Monate, je Monat A vor B; die Grenze nur bei offenem Ende.
+    // 3. Noch nicht fällige Monate, je Monat A vor B; die Grenze nur bei offenem Ende. #988: Im Monat einer Rate zuerst
+    //    die gestundeten Teile, die mit ihr fällig werden (ältere Forderung), dann die Miete des Monats.
     const futureLast = last ?? paidMonth + FUTURE_MONTHS
+    const rateMonths = [...new Set(deferred.map((x) => x.rateMonth))]
     for (let k = Math.max(first, paidMonth + 1); k <= futureLast && rest > 0; k++) {
+      if (rateMonths.includes(k)) {
+        for (const j of [...new Set(deferred.filter((x) => x.rateMonth === k).map((x) => x.k))].sort((a, b) => a - b)) {
+          rest = payCapped(p, j, rest, capOf(deferred, j, k))
+        }
+      }
       rest = payClass(p, k, CLASS_A, rest)
       rest = payClass(p, k, CLASS_B, rest)
+    }
+    // 3a. #988: Gestundete Teile, deren Rate nach dem Ende des Mietverhältnisses bzw. der Grenze liegt, der Reihe der Raten
+    //    nach; ohne Deckel, es gibt danach keine andere Forderung mehr.
+    for (const k of [...deferred].sort((a, b) => a.rateMonth - b.rateMonth || a.k - b.k).map((x) => x.k)) {
+      if (rest <= 0) break
+      rest = payCapped(p, k, rest, Infinity)
     }
     // 3b. Bleibt danach etwas, tilgt es die Vorauszahlungen im Saldo einer Abrechnung doch, älteste zuerst: Sie sind die
     //    einzige Forderung, die es noch gibt (sonst stünde Geld des Mieters ohne Forderung da). Was so gezahlt ist, zählt

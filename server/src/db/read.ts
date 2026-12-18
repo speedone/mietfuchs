@@ -19,8 +19,9 @@
 
 import { isSpreadYears } from '../../../shared/spread.ts'
 import { asc, eq, sql } from 'drizzle-orm'
-import type { LandlordVatStep, PrepaymentInvoicedStep, TenancyVatStep, VatByRate, VatConfirmation, AiConsent, AiSettings, AiSlot, Co2Refund, Co2Statement, CostItem, DegreeDayValue, DepositEntry, FrozenFuelCarry, FuelDelivery, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MeterRest, MeterRestTarget, MonthlyInfoRow, ParkingMode, Payment, PeriodKey, Property, Reading, RentEntry, Settings, Tenancy, Unit } from '../../../shared/types.ts'
+import type { LandlordVatStep, PrepaymentInvoicedStep, TenancyVatStep, VatByRate, VatConfirmation, AiConsent, AiSettings, AiSlot, Co2Refund, Co2Statement, CostItem, DegreeDayValue, DepositEntry, FrozenFuelCarry, FuelDelivery, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InstallmentPlan, InterimGap, LawOverride, Meter, MeterRest, MeterRestTarget, MonthlyInfoRow, ParkingMode, Payment, PeriodKey, Property, Reading, RentEntry, Settings, Tenancy, Unit } from '../../../shared/types.ts'
 import { readLawOverrides } from './lawOverrides.ts'
+import { readInstallmentPlans } from './installments.ts'
 import { readIssuedInvoices, type IssuedInvoiceRow } from './issuedInvoices.ts'
 import { asBrowserId } from '../browser.ts'
 import { periodKey } from '../../../shared/period.ts'
@@ -99,6 +100,8 @@ export type Stock = SnapshotSource & {
   landlordVatStatus?: LandlordVatStep[]
   // Die Ausstattung, soweit die Berechnung sie liest (#801, Schlüssel nach Geräten); fehlt sie, gibt es keine.
   equipment?: (SnapshotEquipment & { propertyId: string })[]
+  // #988: Ratenvereinbarungen (db/installments.ts); die über einen Mietrückstand stunden im Schnappschuss.
+  installmentPlans?: InstallmentPlan[]
   settings: MigratedSettings
 }
 
@@ -819,6 +822,7 @@ async function readWholeStock(db: Executor): Promise<Stock> {
     closedHeatingSettlements: await readClosedHeatingSettlements(db),
     issuedInvoices: await readIssuedInvoices(db),
     equipment: await readEquipmentForStock(db),
+    installmentPlans: await readInstallmentPlans(db),
     settings: await readSettings(db),
   }
 }

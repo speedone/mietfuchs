@@ -16,6 +16,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Wählbar erst mit der Bestätigung, dass der Mieter kein Bürgergeld und keine Sozialhilfe für die Unterkunft bezieht
   ([#1013](https://github.com/speedone/mietfuchs/issues/1013)).
 
+- Ratenvereinbarung: Eine Nachzahlung aus der Abrechnung oder einen Mietrückstand mit dem Mieter in Raten vereinbaren,
+  in den Stammdaten beim Mietverhältnis unter „Mehr“. Vorschlag „n gleiche Raten ab Monat“ (Rest-Cent auf der letzten),
+  Stand je Rate (bezahlt, offen, überfällig) und ein Schreiben zum Ausdrucken; eine Verfallklausel ist wählbar, nie
+  vorgewählt. Bis zu ihrer Fälligkeit gestundete Raten sind kein Rückstand: Mietkonto, offene Posten und
+  Zahlungserinnerung nennen nur, was überfällig ist. Mietzahlungen nach dem Tag der Vereinbarung tilgen zuerst die
+  laufende Miete, nicht die gestundeten Monate; ohne Vereinbarung ändert sich nichts. Für die Steuer zählt jede Rate im
+  Jahr der Zahlung ([#988](https://github.com/speedone/mietfuchs/issues/988)).
+
 ### Behoben
 
 - Belege bei abweichendem Abrechnungszeitraum: Eine Rechnung ohne Leistungszeitraum wird nach ihrem Rechnungsdatum

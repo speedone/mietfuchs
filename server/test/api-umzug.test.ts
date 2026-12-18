@@ -428,14 +428,13 @@ test('Vermerk: ein umgezogener Ordner öffnet nur lesend, Schreibrouten sagen wa
 // dort zu Recht nicht läuft. Gezeigt wird jetzt eine Kopie außerhalb des Ordners; der Ordner selbst bleibt, wie er ist,
 // auch eine Datenbank wird darin nicht migriert.
 // Der letzte Schritt der Kette (Index im Journal) und wie seine Wirkung zurückgenommen wird; siehe den Test darunter.
-const LAST_STEP_INDEX = 145
-// Der letzte Schritt (0145, Aufrechnung im Anschreiben, #1013) legt `tenancy_letter_offsets` und `letter_offset_payments`
-// an und fügt `payments.designated_component` an; erneut angewandt scheiterte er daran, deshalb nimmt `undoLastStep` sie
-// zurück. Die neu gebauten Tabellen der Anschreiben mit dem Baustein `creditOffset` baut er beim erneuten Anwenden wieder.
+const LAST_STEP_INDEX = 146
+// Der letzte Schritt (0146, Ratenvereinbarung, #988) legt `installment_plans`, `installment_plan_rates` und
+// `installment_plan_months` an; erneut angewandt scheiterte er daran, deshalb nimmt `undoLastStep` sie zurück.
 const undoLastStep = (db: { exec: (sql: string) => void }): void => {
-  db.exec('DROP TABLE letter_offset_payments')
-  db.exec('DROP TABLE tenancy_letter_offsets')
-  db.exec('ALTER TABLE payments DROP COLUMN designated_component')
+  db.exec('DROP TABLE installment_plan_months')
+  db.exec('DROP TABLE installment_plan_rates')
+  db.exec('DROP TABLE installment_plans')
 }
 
 test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner etwas ändert', async () => {
@@ -445,7 +444,7 @@ test('Vermerk: auch eine alte db.json wird angezeigt, ohne dass sich im Ordner e
     if (kind === 'database') {
       // Eine Datenbank aus einer früheren Fassung: Der letzte Schritt der Kette fehlt noch, Marke und Wirkung. Fügt ein
       // neuer letzter Schritt eine Spalte an, scheiterte er sonst an der schon vorhandenen; seine Wirkung nimmt
-      // `undoLastStep` zurück (heute 0145_aufrechnung_anschreiben: zwei Tabellen und die Spalte `payments.designated_component`).
+      // `undoLastStep` zurück (heute 0146_ratenvereinbarung: drei Tabellen).
       const { DatabaseSync } = await import('node:sqlite')
       const db = new DatabaseSync(path.join(old.data, 'mietfuchs.sqlite'))
       const last = db.prepare('SELECT max(id) AS id FROM __drizzle_migrations').get()

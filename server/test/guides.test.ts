@@ -57,6 +57,8 @@ import { SAME_PAYMENT_DAYS, suggest, type MatchContext } from '../src/bank/match
 import { exampled, visible } from '../testing/glossaryText.ts'
 import { formatSerial } from '../../shared/documents.ts'
 import { caseCOption, VAT_CASE_YEAR } from '../testing/vatCases.ts'
+import { equalRates } from '../../shared/installments.ts'
+import { planStatus } from '../src/installments.ts'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const ids = Object.keys(GUIDES) as GuideId[]
@@ -70,7 +72,7 @@ const CLOSED_ISSUES: readonly number[] = [97, 99, 210, 218]
 // ---------- Aufbau ----------
 
 test('Anleitungen: die Vermietungsarten aus #164 und der Abrechnungszeitraum (#208), jede mit allen fünf Abschnitten', () => {
-  assert.deepEqual(ids, ['firstSettlement', 'granny', 'multiFamily', 'condo', 'properties', 'garage', 'mixedUseHouse', 'vatShop', 'flatRate', 'meteringService', 'co2Costs', 'heatingSelf', 'tenantChange', 'periodMayApril', 'deposit', 'rentIncrease', 'bankStatement', 'readingImport', 'tenancyImport', 'supplierInvoice', 'stockFuel', 'heatingRenewed', 'network', 'pairing', 'backup', 'smokeAlarms', 'archive'])
+  assert.deepEqual(ids, ['firstSettlement', 'granny', 'multiFamily', 'condo', 'properties', 'garage', 'mixedUseHouse', 'vatShop', 'flatRate', 'meteringService', 'co2Costs', 'heatingSelf', 'tenantChange', 'periodMayApril', 'deposit', 'installments', 'rentIncrease', 'bankStatement', 'readingImport', 'tenancyImport', 'supplierInvoice', 'stockFuel', 'heatingRenewed', 'network', 'pairing', 'backup', 'smokeAlarms', 'archive'])
   const titles = ids.map((id) => GUIDES[id].title)
   assert.equal(new Set(titles).size, titles.length, 'doppelter Titel')
   for (const id of ids) {
@@ -688,6 +690,16 @@ const checks: Record<GuideId, () => void | Promise<void>> = {
   },
   // #191: Höchstbetrag, Kappungsgrenze und Fristen mit der Rechnung des Servers (rentIncrease.ts), der Zugang an einem
   // Tag, dessen Zustimmungsfrist an einem Werktag endet (sonst nennte die Rechnung zwei Enden, § 193 BGB).
+  // #988: der Vorschlag gleicher Raten (Rest-Cent auf der letzten) und der Stand nach der ersten Rate, mit den Funktionen von
+  // Oberfläche (shared/installments.ts) und Server (installments.ts).
+  installments: () => {
+    const rates = equalRates(35000, 3, '2027-02-01')
+    assert.deepEqual(rates.map((r) => r.dueOn), ['2027-02-01', '2027-03-01', '2027-04-01'])
+    const first = rates[0] ?? assert.fail('keine Rate')
+    const status = planStatus({ rates, totalCents: 35000, acceleration: false }, first.cents, '2027-03-10')
+    inOrder(GUIDES.installments.example, [eur(35000), ...rates.map((r) => eur(r.cents)), eur(status.overdueCents), eur(status.openCents)], 'installments')
+    assert.equal(status.overdueCents, 11666)
+  },
   rentIncrease: () => {
     const plan = planRentIncrease({
       today: '2026-10-15',

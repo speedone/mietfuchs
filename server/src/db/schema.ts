@@ -41,6 +41,7 @@ import type {
   HeatingModel,
   SelfSupplyKind,
   DepositEntryKind,
+  InstallmentSubject,
   DocumentKind,
   DepositForm,
   DepositPurpose,
@@ -2043,6 +2044,49 @@ export const depositEntries = sqliteTable('deposit_entries', {
   check('deposit_entries_purpose_valid', sql.raw(`("kind" = 'applied') = ("purpose" IS NOT NULL)`)),
   check('deposit_entries_payment_valid', sql.raw(`"payment_id" IS NULL OR "purpose" IN ('rent', 'settlement')`)),
   isoDate('deposit_entries_date_valid', 'date'),
+])
+
+// ---------- Ratenvereinbarung (#988) ----------
+// Eine Stundung über die Nachzahlung einer Abrechnung (`settlement`, `designation` ist der Schlüssel des Postens wie
+// `payments.designated_settlement`, kein Fremdschlüssel: der Abschluss kann wieder geöffnet werden) oder einen Mietrückstand
+// bestimmter Monate (`arrears`, Monate in `installment_plan_months`). Raten in `installment_plan_rates`. Ohne Zeile gilt das
+// bisherige Verhalten. Regeln (Summen, Reihenfolge, offen beim Anlegen) prüft db/installments.ts vor dem Schreiben.
+export const INSTALLMENT_SUBJECTS = exactly<InstallmentSubject>()(['settlement', 'arrears'] as const)
+export const installmentPlans = sqliteTable('installment_plans', {
+  id: text('id').primaryKey().notNull(),
+  tenancyId: text('tenancy_id').notNull().references(() => tenancies.id, { onDelete: 'cascade' }),
+  subject: text('subject', { enum: INSTALLMENT_SUBJECTS }).notNull(),
+  designation: text('designation'),
+  agreedOn: text('agreed_on').notNull(),
+  totalCents: integer('total_cents').notNull(),
+  // Verfallklausel im Ausdruck; nie vorgewählt.
+  acceleration: integer('acceleration', { mode: 'boolean' }).notNull().default(false),
+  note: text('note'),
+}, (t) => [
+  index('installment_plans_tenancy_idx').on(t.tenancyId),
+  oneOf('installment_plans_subject_known', 'subject', INSTALLMENT_SUBJECTS),
+  check('installment_plans_designation_valid', sql.raw(`("subject" = 'settlement') = ("designation" IS NOT NULL AND length("designation") > 0)`)),
+  check('installment_plans_total_positive', sql.raw('"total_cents" > 0')),
+  isoDate('installment_plans_agreed_on_valid', 'agreed_on'),
+])
+export const installmentPlanRates = sqliteTable('installment_plan_rates', {
+  planId: text('plan_id').notNull().references(() => installmentPlans.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  dueOn: text('due_on').notNull(),
+  cents: integer('cents').notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.planId, t.position] }),
+  check('installment_plan_rates_cents_positive', sql.raw('"cents" > 0')),
+  isoDate('installment_plan_rates_due_on_valid', 'due_on'),
+])
+export const installmentPlanMonths = sqliteTable('installment_plan_months', {
+  planId: text('plan_id').notNull().references(() => installmentPlans.id, { onDelete: 'cascade' }),
+  month: text('month').notNull(),
+  cents: integer('cents').notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.planId, t.month] }),
+  check('installment_plan_months_cents_positive', sql.raw('"cents" > 0')),
+  periodKeyCheck('installment_plan_months_month_valid', 'month'),
 ])
 
 // ---------- Mieterhöhungen (#191) ----------

@@ -1,0 +1,141 @@
+// @vitest-environment jsdom
+// Das Seitenfenster „Ratenvereinbarung“ (#988): Liste mit Stand je Rate, Anlegen mit Vorschlag gleicher Raten, Meldungen
+// am Feld, Verfallklausel nie vorgewählt, Bearbeiten und Löschen im Fenster mit Rückfrage.
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import InstallmentDrawer from './InstallmentDrawer'
+import { UIProvider } from './feedback'
+import type { InstallmentOptions, InstallmentPlanView } from '../types'
+
+const TENANCY = { id: 't', tenantName: 'Erika Mustermann' }
+const OPTIONS: InstallmentOptions = {
+  settlements: [{ designation: 'nk:2025', label: 'Betriebskostenabrechnung 2025', openCents: 30000 }],
+  months: [{ month: '2026-10', cents: 80000 }, { month: '2026-11', cents: 80000 }],
+}
+const PLAN: InstallmentPlanView = {
+  id: 'p1', tenancyId: 't', subject: 'settlement', designation: 'nk:2025', agreedOn: '2026-11-15', totalCents: 30000, acceleration: false,
+  rates: [
+    { dueOn: '2026-12-01', cents: 15000, paidCents: 15000, state: 'paid' },
+    { dueOn: '2027-01-01', cents: 15000, paidCents: 0, state: 'open' },
+  ],
+  tenantName: 'Erika Mustermann', unitName: 'EG links', label: 'Nachzahlung aus der Betriebskostenabrechnung 2025',
+  paidCents: 15000, openCents: 15000, overdueCents: 0,
+}
+
+let sent: { url: string; method: string; body: Record<string, unknown> }[]
+let plans: InstallmentPlanView[]
+let options: InstallmentOptions
+let reply: { status: number; body: unknown }
+beforeEach(() => {
+  sent = []
+  plans = []
+  options = OPTIONS
+  reply = { status: 201, body: { ok: true } }
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+    const u = String(url)
+    const method = init?.method ?? 'GET'
+    if (u.startsWith('/api/letter-design')) return json({})
+    if (method === 'GET' && u.startsWith('/api/installment-plans/options')) return json(options)
+    if (method === 'GET' && u.startsWith('/api/installment-plans')) return json(plans)
+    sent.push({ url: u, method, body: JSON.parse(String(init?.body ?? '{}')) })
+    return json(reply.body, reply.status)
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const nb = (s: string | null | undefined) => (s ?? '').replace(/\u00a0/g, ' ')
+
+async function open() {
+  const onChanged = vi.fn()
+  render(<UIProvider><InstallmentDrawer tenancy={TENANCY} onChanged={onChanged} onClose={vi.fn()} /></UIProvider>)
+  const drawer = screen.getByRole('dialog', { name: 'Ratenvereinbarung: Erika Mustermann' })
+  await within(drawer).findByRole('button', { name: '+ Ratenvereinbarung anlegen' })
+  return { drawer, onChanged }
+}
+
+test('legt eine Vereinbarung über die Nachzahlung mit drei gleichen Raten an, ohne Verfallklausel', async () => {
+  const { onChanged } = await open()
+  fireEvent.click(screen.getByRole('button', { name: '+ Ratenvereinbarung anlegen' }))
+  const form = screen.getByRole('dialog', { name: 'Neue Ratenvereinbarung: Erika Mustermann' })
+  expect((within(form).getByLabelText(/^Betrag €/) as HTMLInputElement).value).toBe('300,00')
+  const clause = within(form).getByRole('checkbox', { name: 'Verfallklausel in den Ausdruck aufnehmen' }) as HTMLInputElement
+  expect(clause.checked).toBe(false)
+  fireEvent.change(within(form).getByLabelText('Anzahl der Raten'), { target: { value: '3' } })
+  fireEvent.change(within(form).getByLabelText('Erste Rate fällig am'), { target: { value: '2027-01-01' } })
+  fireEvent.click(within(form).getByRole('button', { name: 'Raten vorschlagen' }))
+  expect((within(form).getByLabelText('3. Rate €') as HTMLInputElement).value).toBe('100,00')
+  expect(nb(within(form).getByText(/Die Raten ergeben/).textContent)).toBe('Die Raten ergeben 300,00 €, wie vereinbart.')
+  plans = [PLAN]
+  fireEvent.click(within(form).getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]?.method).toBe('POST')
+  expect(sent[0]?.url).toBe('/api/installment-plans')
+  expect(sent[0]?.body).toMatchObject({ tenancyId: 't', subject: 'settlement', designation: 'nk:2025', acceleration: false })
+  expect((sent[0]?.body.rates as unknown[]).length).toBe(3)
+  await waitFor(() => expect(onChanged).toHaveBeenCalled())
+  await screen.findByRole('dialog', { name: 'Ratenvereinbarung: Erika Mustermann' })
+})
+
+test('Raten, die nicht aufgehen, melden sich am Feld und gehen nicht hinaus', async () => {
+  await open()
+  fireEvent.click(screen.getByRole('button', { name: '+ Ratenvereinbarung anlegen' }))
+  const form = screen.getByRole('dialog', { name: 'Neue Ratenvereinbarung: Erika Mustermann' })
+  fireEvent.change(within(form).getByLabelText('Anzahl der Raten'), { target: { value: '2' } })
+  fireEvent.click(within(form).getByRole('button', { name: 'Raten vorschlagen' }))
+  fireEvent.change(within(form).getByLabelText('2. Rate €'), { target: { value: '100,00' } })
+  expect(nb(within(form).getByText(/Die Raten ergeben/).textContent)).toContain('Es fehlen 50,00 €')
+  fireEvent.click(within(form).getByRole('button', { name: 'Anlegen' }))
+  await within(form).findAllByText(/fehlen|ergeben/)
+  expect(sent).toHaveLength(0)
+})
+
+test('Mietrückstand: alle Monate vorgewählt, abgewählte gehen nicht mit', async () => {
+  options = { settlements: [], months: OPTIONS.months }
+  await open()
+  fireEvent.click(screen.getByRole('button', { name: '+ Ratenvereinbarung anlegen' }))
+  const form = screen.getByRole('dialog', { name: 'Neue Ratenvereinbarung: Erika Mustermann' })
+  const boxes = within(form).getAllByRole('checkbox').filter((b) => /offen/.test(b.parentElement?.textContent ?? '')) as HTMLInputElement[]
+  expect(boxes.map((b) => b.checked)).toEqual([true, true])
+  fireEvent.click(boxes[0] as HTMLInputElement)
+  fireEvent.change(within(form).getByLabelText('Anzahl der Raten'), { target: { value: '2' } })
+  fireEvent.click(within(form).getByRole('button', { name: 'Raten vorschlagen' }))
+  fireEvent.click(within(form).getByRole('button', { name: 'Anlegen' }))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]?.body).toMatchObject({ subject: 'arrears', months: [{ month: '2026-11', cents: 80000 }] })
+})
+
+test('zeigt den Stand je Rate; Bearbeiten speichert über PUT, Löschen fragt vorher', async () => {
+  plans = [PLAN]
+  await open()
+  const list = screen.getByRole('dialog', { name: 'Ratenvereinbarung: Erika Mustermann' })
+  const rows = within(list).getAllByRole('row').slice(1).map((r) => nb(r.textContent))
+  expect(rows[0]).toContain('bezahlt')
+  expect(rows[1]).toContain('offen')
+  fireEvent.click(within(list).getByRole('button', { name: /✎ Bearbeiten/ }))
+  const form = await screen.findByRole('dialog', { name: 'Ratenvereinbarung bearbeiten: Erika Mustermann' })
+  fireEvent.click(within(form).getByRole('checkbox', { name: 'Verfallklausel in den Ausdruck aufnehmen' }))
+  reply = { status: 200, body: { ok: true } }
+  fireEvent.click(within(form).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]).toMatchObject({ method: 'PUT', url: '/api/installment-plans/p1', body: { acceleration: true, agreedOn: '2026-11-15' } })
+
+  const again = await screen.findByRole('dialog', { name: 'Ratenvereinbarung: Erika Mustermann' })
+  fireEvent.click(within(again).getByRole('button', { name: /✎ Bearbeiten/ }))
+  const edit = await screen.findByRole('dialog', { name: 'Ratenvereinbarung bearbeiten: Erika Mustermann' })
+  fireEvent.click(within(edit).getByRole('button', { name: 'Löschen …' }))
+  const ask = await screen.findByRole('alertdialog', { name: 'Ratenvereinbarung löschen?' })
+  fireEvent.click(within(ask).getByRole('button', { name: 'Löschen' }))
+  await waitFor(() => expect(sent).toHaveLength(2))
+  expect(sent[1]).toMatchObject({ method: 'DELETE', url: '/api/installment-plans/p1' })
+})
+
+test('ohne offene Nachzahlung und ohne Rückstand kein Knopf zum Anlegen, sondern ein Satz', async () => {
+  options = { settlements: [], months: [] }
+  render(<UIProvider><InstallmentDrawer tenancy={TENANCY} onClose={vi.fn()} /></UIProvider>)
+  await screen.findByText(/noch keine Ratenvereinbarung angelegt/)
+  expect(screen.queryByRole('button', { name: '+ Ratenvereinbarung anlegen' })).toBeNull()
+})

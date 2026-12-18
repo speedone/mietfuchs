@@ -23,10 +23,10 @@ import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAss
 import { newId, UPLOAD_DIR, DATA_DIR } from './store.ts'
 import { archivedInvoiceMaps, archivedInvoices, frozenLettersOf, transactionRemovingOnRollback, invoiceDatesOf, withArchivedInvoices, withArchivedLetters, type ArchivedInvoice, tenancyInvoices, insertInvoiceDocument, invoiceDocuments, invoiceView, issueForSettlement, modelFingerprint, pendingInvoices, type InvoiceModel, type IssueOutcome } from './invoice.ts'
 import { readIssuedInvoices, type IssuedInvoiceRow } from './db/issuedInvoices.ts'
-import type { Statement, StatementCharge } from '../../shared/types.ts'
+import type { InstallmentOptions, InstallmentPlan, InstallmentPlanView, Statement, StatementCharge } from '../../shared/types.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
 import { compareWithFrozen } from './settlementDiff.ts'
-import { computeSettlement, consumptionOverview, rentLedger, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
+import { computeSettlement, consumptionOverview, rentLedger, rentSlicesOf, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
 import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMarkPaid, type LedgerView, type MarkPaidRequest } from './markPaid.ts'
 import { taxOverview } from './taxOverview.ts'
 import { ledgerStatementsFor } from './ledgerStatements.ts'
@@ -145,6 +145,8 @@ import { EquipmentError, insertEquipment, insertSmokeAlarms, listEquipment, NO_E
 import { createFolder, documentsOnRemovalOf, FolderError, keepDocumentsOfTenancy, keepDocumentsOfUnit, NO_FOLDER, placeDocument, readFolders, removeFolder, tenancyDocumentCounts, updateFolder, uploadFolderOf } from './db/folders.ts'
 import { allDocuments, attachGeneratedFile, DocumentError, fileGenerated, type DocumentFile, insertDocument, listDocuments, NO_DOCUMENT, prepareDocument, readDocument, removeDocument, updateDocument } from './db/documents.ts'
 import { contentDisposition, DOCUMENT_MAX_BYTES, DOCUMENT_SCRIPT_REFUSAL, documentFileName, documentFilesOnDisk, documentPath, documentResponseType, documentsDir, isDocumentFileName, refusesDocumentType } from './documents.ts'
+import { InstallmentError, mergeInstallmentPlan, NO_INSTALLMENT_PLAN, readInstallmentPlans, removeInstallmentPlan, writeInstallmentPlan } from './db/installments.ts'
+import { planViews, withInstallments } from './installments.ts'
 import { createDepositEntry, DepositError, depositStatements, listDepositEntries, type OpenClaimInfo, moveToDeposit, removeDepositEntry, updateDepositEntry, withoutBoundDeposits } from './db/deposits.ts'
 import { heatingPeriodViews, removeCo2Statement, saveCo2Statement, saveDhwTemperature, saveHotWater } from './db/co2.ts'
 import { saveServiceValues } from './db/serviceValues.ts'
@@ -4487,8 +4489,91 @@ app.get('/api/rentledger/:year/statement/:tenancyId', async (req, res) => {
 
 // Die offenen Posten eines Objekts am Tag `asOf`, eine Stelle für die Route und die Zahlungserinnerung zur Miete.
 // Der Tag gehört in den Schlüssel: Die nicht angerechneten gezahlten Vorauszahlungen zählen bis heute (#790).
+// #988: Posten mit einer Ratenvereinbarung tragen sie samt dem überfälligen Teil (`withInstallments`).
 const claimsViewOf = (stock: Stock, property: string, asOf: string): SettlementClaims =>
-  onStock(stock, `claims:${property}:${asOf}`, (): SettlementClaims => settlementClaimsView({ ...withLaterPrepayments(stock, asOf), rentArrears: ledgerFactsOfStock(stock, asOf).arrears }, property))
+  onStock(stock, `claims:${property}:${asOf}`, (): SettlementClaims => {
+    const view = settlementClaimsView({ ...withLaterPrepayments(stock, asOf), rentArrears: ledgerFactsOfStock(stock, asOf).arrears }, property)
+    return { ...view, claims: withInstallments(view.claims, stock.installmentPlans ?? [], asOf) }
+  })
+
+// ---------- Ratenvereinbarung (#988) ----------
+// Je Mietverhältnis eine Stundung über eine Nachzahlung oder einen Mietrückstand (db/installments.ts prüft, installments.ts
+// rechnet den Stand). Gelistet je Objekt, Stand heute.
+async function installmentContextOf(db: Database, req: Request): Promise<{ stock: Stock; property: string; asOf: string; snapshot: Snapshot; claims: SettlementClaims; plans: InstallmentPlan[] }> {
+  const asOf = today()
+  const stock = await readStock(db)
+  const property = await propertyOf(db, req)
+  const snapshot = snapshotFor(stock, property, calendarYearPeriod(Number(asOf.slice(0, 4))))
+  const ids = new Set(snapshot.tenancies.map((t) => t.id))
+  return { stock, property, asOf, snapshot, claims: claimsViewOf(stock, property, asOf), plans: (stock.installmentPlans ?? []).filter((p) => ids.has(p.tenancyId)) }
+}
+function installmentViewsOf(ctx: Awaited<ReturnType<typeof installmentContextOf>>): InstallmentPlanView[] {
+  return planViews(ctx.plans, {
+    today: ctx.asOf,
+    claims: ctx.claims.claims,
+    slicesOf: (id) => rentSlicesOf(ctx.snapshot, id),
+    names: (id) => {
+      const t = ctx.snapshot.tenancies.find((x) => x.id === id)
+      return { tenantName: t?.tenantName ?? '-', unitName: ctx.snapshot.units.find((u) => u.id === t?.unitId)?.name ?? '-' }
+    },
+  })
+}
+// Was sich für ein Mietverhältnis vereinbaren lässt: offene Nachzahlungen ohne Vereinbarung, Monate mit mahnfähigem
+// Rückstand heute, die in keiner Vereinbarung stehen (dieselbe Zahl wie die Zahlungserinnerung, `rentStatement`).
+async function installmentOptionsOf(db: Database, req: Request, tenancyId: string, exceptId: string | null): Promise<InstallmentOptions> {
+  const ctx = await installmentContextOf(db, req)
+  if (!ctx.snapshot.tenancies.some((t) => t.id === tenancyId)) throw new RouteProblem(404, 'Dieses Mietverhältnis gibt es in diesem Objekt nicht (mehr). Bitte laden Sie die Seite neu.')
+  const own = ctx.plans.filter((p) => p.tenancyId === tenancyId && p.id !== exceptId)
+  const ledger = await ledgerInputOf(db, req, Number(ctx.asOf.slice(0, 4)))
+  const statement = rentStatement(ledger.snapshot, tenancyId, ledger.options)
+  const taken = new Set(own.flatMap((p) => (p.months ?? []).map((m) => m.month)))
+  return {
+    settlements: ctx.claims.claims
+      .filter((c) => c.tenancyId === tenancyId && c.openCents > 0 && !own.some((p) => p.designation === c.designation))
+      .map((c) => ({ designation: c.designation, label: c.label, openCents: c.openCents })),
+    months: (statement?.open ?? []).filter((m) => m.openCents > 0 && !taken.has(m.month)).map((m) => ({ month: m.month, cents: m.openCents })),
+  }
+}
+app.get('/api/installment-plans', async (req, res) => {
+  res.json(await readData(async (db) => installmentViewsOf(await installmentContextOf(db, req))))
+})
+app.get('/api/installment-plans/options', async (req, res) => {
+  const tenancyId = typeof req.query.tenancyId === 'string' ? req.query.tenancyId : ''
+  res.json(await readData((db) => installmentOptionsOf(db, req, tenancyId, null)))
+})
+app.post('/api/installment-plans', async (req, res) => {
+  res.status(201).json(await writeData(async (db) => {
+    const body = bodyObject(req)
+    await requireReferenceInProperty(db, req, 'tenancies', body.tenancyId)
+    const tenancyId = typeof body.tenancyId === 'string' ? body.tenancyId : ''
+    const options = await installmentOptionsOf(db, req, tenancyId, null)
+    const limits = { settlements: new Map(options.settlements.map((x) => [x.designation, x.openCents])), months: new Map(options.months.map((x) => [x.month, x.cents])) }
+    const plan = mergeInstallmentPlan(null, newId(), body, await readInstallmentPlans(db), limits)
+    await writeInstallmentPlan(db, plan, true)
+    return plan
+  }))
+})
+app.put('/api/installment-plans/:id', async (req, res) => {
+  res.json(await writeData(async (db) => {
+    const all = await readInstallmentPlans(db)
+    const current = all.find((p) => p.id === req.params.id)
+    if (!current) throw new InstallmentError(404, NO_INSTALLMENT_PLAN)
+    await requireReferenceInProperty(db, req, 'tenancies', current.tenancyId)
+    const plan = mergeInstallmentPlan(current, current.id, bodyObject(req), all, { settlements: new Map(), months: new Map() })
+    await writeInstallmentPlan(db, plan, false)
+    return plan
+  }))
+})
+app.delete('/api/installment-plans/:id', async (req, res) => {
+  const removed = await writeData(async (db) => {
+    const current = (await readInstallmentPlans(db)).find((p) => p.id === req.params.id)
+    if (!current) return false
+    await requireReferenceInProperty(db, req, 'tenancies', current.tenancyId)
+    return removeInstallmentPlan(db, current.id)
+  })
+  if (!removed) return res.status(404).json({ error: NO_INSTALLMENT_PLAN })
+  res.json({ ok: true })
+})
 
 // Ergebnis der abgeschlossenen Abrechnungen als offener Posten (#763): je Mietverhältnis des Objekts Nachzahlung oder
 // Guthaben, angerechnete Zahlungen und offener Rest, aus der einen Stelle (settlementClaims.ts). Auch ausgezogene
@@ -7721,7 +7806,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (err instanceof VatDataError) return res.status(err.status).json({ error: err.message, ...(err.details ?? {}) })
   if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError || err instanceof WorkError || err instanceof DamageError) return res.status(err.status).json({ error: err.message })
   // Ablehnungen, deren Meldung schon für den Nutzer geschrieben ist (#92).
-  if (err instanceof RouteProblem || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {
+  if (err instanceof RouteProblem || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof InstallmentError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {
     return res.status(err.status).json({ error: err.message })
   }
   // **Fehler der Datenbank bekommen ihre eigene Meldung** (db/errors.ts). Ohne diese Zeile käme

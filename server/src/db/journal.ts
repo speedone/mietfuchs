@@ -610,6 +610,7 @@ const joined = (parts: (string | null)[]): string | null => {
 const TITLE_LABEL: Record<string, (image: Image, resolver: Resolver, own: Map<string, Image>) => Promise<string | null>> = {
   payments: async (r, resolver, own) => joined([text((await resolver.row('tenancies', 'id', r.tenancy_id, own))?.tenant_name), euroText(r.amount_cents), dayText(r.date)]),
   deposit_entries: async (r, resolver, own) => joined([text((await resolver.row('tenancies', 'id', r.tenancy_id, own))?.tenant_name), euroText(r.amount_cents), dayText(r.date)]),
+  installment_plans: async (r, resolver, own) => joined([text((await resolver.row('tenancies', 'id', r.tenancy_id, own))?.tenant_name), euroText(r.total_cents), dayText(r.agreed_on)]),
   readings: async (r, resolver, own) => text((await resolver.row('meters', 'id', r.meter_id, own))?.name),
   rent_increases: async (r, resolver, own) => joined([text((await resolver.row('tenancies', 'id', r.tenancy_id, own))?.tenant_name), typeof r.effective_from === 'string' ? `ab ${monthName(r.effective_from)}` : null]),
   bank_accounts: async (r) => text(r.label),
@@ -667,7 +668,7 @@ export const TABLE_KINDS: Readonly<Record<string, JournalKind>> = {
   cost_item_contract: 'costs', cost_item_caretaker: 'costs', cost_item_device: 'costs', cost_item_key_agreed: 'costs', cost_item_self_amounts: 'costs', cost_sources: 'costs',
   cost_item_meter_rest: 'costs', cost_item_meter_rest_units: 'costs', cost_item_meter_rest_behind: 'costs', cost_item_meter_rest_subs: 'costs',
   meters: 'meters', readings: 'meters', interim_reading_gaps: 'meters',
-  payments: 'payments', deposit_entries: 'payments',
+  payments: 'payments', deposit_entries: 'payments', installment_plans: 'payments', installment_plan_rates: 'payments', installment_plan_months: 'payments',
   bank_accounts: 'payments', bank_imports: 'payments', bank_days: 'payments', bank_transactions: 'payments',
   bank_transaction_links: 'payments', tenancy_payers: 'payments',
   heating_plants: 'heating', heating_plant_units: 'heating', heating_periods: 'heating', heating_period_changes: 'heating',

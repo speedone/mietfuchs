@@ -1444,6 +1444,8 @@ type TenancyAccount = {
   notDemandableByMonth: Map<string, number>
   // Der Rückstand je Monat (#696): dieselben Summanden wie `arrearsCents`, für die Zahlungserinnerung.
   arrearsByMonth: Map<string, number>
+  // #988: je Monat der gestundete Teil, der deshalb nicht im Rückstand steht.
+  deferredByMonth: Map<string, number>
   // Die Teile der Tilgung, für die Zahlungen mit Datum im Auszug (#696).
   slices: readonly AllocationSlice[]
 }
@@ -1536,12 +1538,25 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
     arrearsCents += cents
     arrearsByMonth.set(m, (arrearsByMonth.get(m) ?? 0) + cents)
   }
+  // #988: Mit Stichtag ist von einem Monat einer Ratenvereinbarung über einen Mietrückstand nicht Rückstand, was erst mit
+  // einer noch nicht überfälligen Rate fällig wird (Stundung; überfällig ab dem Tag nach dem Fälligkeitstag, wie
+  // installments.ts). Ohne Stichtag (Steuer, Regression) wie bisher.
+  const deferredByMonth = new Map<string, number>()
+  const heldAt = (m: string): number => {
+    const asOf = due.asOf
+    if (asOf === undefined) return 0
+    return (t.deferredRent ?? []).filter((d) => compareText(d.agreedOn, asOf) <= 0)
+      .reduce((a, d) => a + d.parts.reduce((b, x) => (x.month === m && compareText(asOf, x.dueOn) <= 0 ? b + x.cents : b), 0), 0)
+  }
   for (const m of months) {
     if (compareText(m, spanLast) > 0) break
     if (!monthIsArrears(contract, m, due)) continue
     const c = coverage.get(m)
     if (!c) continue
-    for (const comp of B_COMPONENTS) addArrears(m, openOf(c, comp))
+    const held = heldAt(m)
+    let monthArrears = 0
+    const addArrearsOfMonth = held === 0 ? addArrears : (_m: string, cents: number): void => { monthArrears += cents }
+    for (const comp of B_COMPONENTS) addArrearsOfMonth(m, openOf(c, comp))
     for (const comp of A_COMPONENTS) {
       const open = openOf(c, comp)
       if (open <= 0) continue
@@ -1557,10 +1572,15 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
           byStatement.set(s, (byStatement.get(s) ?? 0) + stillOpen)
           notDemandableByMonth.set(m, (notDemandableByMonth.get(m) ?? 0) + stillOpen)
         }
-        if (open > stillOpen) addArrears(m, open - stillOpen)
+        if (open > stillOpen) addArrearsOfMonth(m, open - stillOpen)
       } else {
-        addArrears(m, open)
+        addArrearsOfMonth(m, open)
       }
+    }
+    if (held > 0) {
+      const deferred = Math.min(held, Math.max(0, monthArrears))
+      if (deferred > 0) deferredByMonth.set(m, deferred)
+      addArrears(m, monthArrears - deferred)
     }
   }
   const notDemandable = statements.flatMap((s): NotDemandable[] => {
@@ -1578,6 +1598,7 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
     notDemandable,
     notDemandableByMonth,
     arrearsByMonth,
+    deferredByMonth,
     slices,
   }
 }
@@ -1656,6 +1677,7 @@ export function ledgerRows(
         // Vor dem Beginn der Erfassung (`ledgerStart`), aber im Mietverhältnis: nicht erfasst, weder bezahlt noch offen.
         const notRecorded = share.days > 0 && compareText(mm, tracked.start.slice(0, 7)) < 0
         const notDemandable = account.notDemandableByMonth.get(mm) ?? 0
+        const deferred = notRecorded ? 0 : account.deferredByMonth.get(mm) ?? 0
         const sollCents = baseRentCents + prepaymentCents + heatingPrepaymentCents + flatRateCents + parkingRentCents
         // Fälligkeit nur als Auskunft am Monat mit Soll und Erfassung (#334); ob er Rückstand ist, sagt `monthIsArrears`.
         const shown = !notRecorded && sollCents > 0 ? dueOfMonth(t, mm, due) : null
@@ -1674,7 +1696,9 @@ export function ledgerRows(
           ...(withParking ? { parkingRentCents } : {}),
           sollCents,
           paidCents: notRecorded ? 0 : paid,
-          status: notRecorded ? 'notRecorded' : covered ? 'paid' : !arrears ? 'notDue' : paid > 0 ? 'partial' : 'open',
+          // #988: ganz gestundet (Ratenvereinbarung) ist der Monat noch nicht fällig.
+          status: notRecorded ? 'notRecorded' : covered ? 'paid' : !arrears || (deferred > 0 && (account.arrearsByMonth.get(mm) ?? 0) <= 0) ? 'notDue' : paid > 0 ? 'partial' : 'open',
+          ...(deferred > 0 ? { deferredCents: deferred } : {}),
           openPrepaymentCents: c ? c.soll.prepayment - c.paid.prepayment + c.soll.heatingPrepayment - c.paid.heatingPrepayment : 0,
           openRentCents: c ? c.soll.baseRent - c.paid.baseRent + c.soll.flatRate - c.paid.flatRate + c.soll.parkingRent - c.paid.parkingRent : 0,
           ...(c?.paidLaterOn ? { paidLaterOn: c.paidLaterOn } : {}),
@@ -1979,6 +2003,15 @@ export function rentStatement(snapshot: Snapshot, tenancyId: string, options: Le
     open,
     openTotalCents: account?.arrearsCents ?? 0,
   }
+}
+
+// #988: Die Teile der Tilgung eines Mietverhältnisses über alle Zahlungen, wie das Mietkonto sie rechnet (`ledgerTenancy`,
+// `allocateRentPayments`, mit der Stundung am Schnappschuss). Für den Stand einer Ratenvereinbarung über einen Mietrückstand.
+export function rentSlicesOf(snapshot: Snapshot, tenancyId: string): AllocationSlice[] {
+  const t = snapshot.tenancies.find((x) => x.id === tenancyId)
+  if (!t) return []
+  const tracked = ledgerTenancy(t, snapshot.payments, snapshot.year, snapshot.tenancies)
+  return allocateRentPayments(tracked, snapshot.payments.filter((p) => p.tenancyId === t.id))
 }
 
 // #1013: Die offene Grundmiete (Kaltmiete) fälliger Monate eines Mietverhältnisses zum Stand von `options.asOf`, älteste

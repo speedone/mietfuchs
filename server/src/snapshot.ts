@@ -17,7 +17,7 @@
 // geschnitten und nicht neu erfunden: Was dort dazukommt, kommt hier nur an, wenn es jemand
 // bewusst aufnimmt.
 
-import type { BillingPeriod, Co2Refund, Co2Statement, CostItem, DegreeDayValue, Equipment, FrozenFuelCarry, FuelDelivery, HeatingEnergy, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MonthlyInfoRow, OperatingPowerCredit, OperatingPowerDeduction, Payment, PeriodKey, PeriodRules, Property, Reading, StockValue, Tenancy, Unit, LandlordVatStep, MonthVat } from '../../shared/types.ts'
+import type { BillingPeriod, Co2Refund, Co2Statement, CostItem, DegreeDayValue, Equipment, FrozenFuelCarry, FuelDelivery, HeatingEnergy, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InterimGap, LawOverride, Meter, MonthlyInfoRow, OperatingPowerCredit, OperatingPowerDeduction, Payment, PeriodKey, PeriodRules, Property, Reading, StockValue, Tenancy, Unit, LandlordVatStep, MonthVat, InstallmentPlan } from '../../shared/types.ts'
 import { landlordStatusAt, vatTreatmentAt } from '../../shared/vat.ts'
 import { kindAt } from '../../shared/unitKind.ts'
 import { monthsBetween } from '../../shared/monthlyInfo.ts'
@@ -28,7 +28,8 @@ import { asBilledPlant } from '../../shared/heatDelivery.ts'
 import { dayAfter, germanDate } from '../../shared/law/register.ts'
 import { openFrozen } from './frozenStand.ts'
 import { absorbedPrepaymentsOf } from './absorbedPrepayments.ts'
-import type { AbsorbedPrepayment } from './rentAllocation.ts'
+import type { AbsorbedPrepayment, DeferredRent } from './rentAllocation.ts'
+import { deferredRentOf } from './installments.ts'
 import { isFuelMarked, isStockFuelItem, readFrozenStock, settledByDefault, stockKeysOf, stockTemplateOfLine, type LayerVatSource, type PreviousFuel, type StockPeriodInput } from './fuelStock.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { roomView, type RoomView } from '../../shared/rooms.ts'
@@ -106,6 +107,8 @@ export type SnapshotTenancy = Pick<
   // Mietverhältnisses, der Art der Einheit und dem Status des Vermieters (Objekt mit eigenem Status, sonst
   // Einstellungen). Nur bei Mietverhältnissen mit Staffel; calc.ts liest keine Einstellungen.
   vatMonths?: readonly MonthVat[]
+  // #988: Ratenvereinbarungen über einen Mietrückstand (Stundung); nur `snapshotFor` setzt es (installments.ts).
+  deferredRent?: readonly DeferredRent[]
 }
 
 // Gelesen werden Kennung, Zeitraum, Kostenart, Beschreibung, Betrag, Schlüssel samt seiner Angaben
@@ -787,6 +790,16 @@ function withAbsorbed<T extends SnapshotTenancy>(
   })
 }
 
+// #988: An jedes Mietverhältnis mit einer Ratenvereinbarung über einen Mietrückstand die gestundeten Teile. Ohne solche
+// bleibt es unverändert (dieselben Objekte, Golden-Tests).
+function withDeferred<T extends SnapshotTenancy>(plans: readonly InstallmentPlan[] | undefined, tenancies: T[]): T[] {
+  if (plans === undefined || !plans.some((p) => p.subject === 'arrears')) return tenancies
+  return tenancies.map((t) => {
+    const own = deferredRentOf(plans, t.id)
+    return own.length > 0 ? { ...t, deferredRent: own } : t
+  })
+}
+
 // Grenzt einen Bestand auf ein Objekt ein, und das **nur hier**.
 //
 // Ein fehlender Filter ergibt keine Fehlermeldung, sondern eine Verteilung über zwei Häuser: Die
@@ -1223,6 +1236,8 @@ export function snapshotFor(
     equipment?: (SnapshotEquipment & { propertyId: string })[]
     // Umsatzsteuer (#316): der Status des Vermieters aus den Einstellungen.
     landlordVatStatus?: readonly LandlordVatStep[]
+    // #988: Ratenvereinbarungen; die über einen Mietrückstand stunden in der Tilgung (`deferredRent`).
+    installmentPlans?: readonly InstallmentPlan[]
   } & FuelSource,
   propertyId: string,
   period: BillingPeriod,
@@ -1239,7 +1254,7 @@ export function snapshotFor(
   const general = {
     ...narrowed,
     costItems: narrowed.costItems.filter((c) => !(c.heatingPlantId && ownIds.has(c.heatingPlantId))),
-    tenancies: withAbsorbed(narrowed.tenancies, narrowed.units, plants, objectRules, narrowed.closedSettlements, (source.closedHeatingSettlements ?? []).filter((c) => plants.some((p) => p.id === c.plantId))),
+    tenancies: withDeferred(source.installmentPlans, withAbsorbed(narrowed.tenancies, narrowed.units, plants, objectRules, narrowed.closedSettlements, (source.closedHeatingSettlements ?? []).filter((c) => plants.some((p) => p.id === c.plantId)))),
   }
   const heatingParts = own.flatMap((plant) => {
     const way = wayOf(plant)
@@ -1341,7 +1356,7 @@ export function heatingSnapshotFor(source: Parameters<typeof snapshotFor>[0], pr
   return {
     ...snapshotOfPeriod({
       ...narrowed, costItems: mine, closedSettlements: [],
-      tenancies: withAbsorbed(narrowed.tenancies, narrowed.units, plants, objectRules, narrowed.closedSettlements, (source.closedHeatingSettlements ?? []).filter((c) => plants.some((p) => p.id === c.plantId))),
+      tenancies: withDeferred(source.installmentPlans, withAbsorbed(narrowed.tenancies, narrowed.units, plants, objectRules, narrowed.closedSettlements, (source.closedHeatingSettlements ?? []).filter((c) => plants.some((p) => p.id === c.plantId)))),
     }, h, previousPeriod(rules, h)),
     propertyId,
     property: found ? { kind: found.kind, cableBuiltBeforeDec2021: found.cableBuiltBeforeDec2021 ?? null, tightMarket: found.tightMarket ?? null, tightMarketFrom: found.tightMarketFrom ?? null, tightMarketTo: found.tightMarketTo ?? null, state: found.state ?? null, ...(found.combineSameCategory === true ? { combineSameCategory: true } : {}) } : null,
