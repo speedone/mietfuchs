@@ -3,7 +3,7 @@
 // Vorwegabzug, die Abrechnung, Rücksprung und Backup.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { CostItem, Settlement, Tenancy, Unit } from '../../shared/types.ts'
+import type { CostItem, PeriodChangePreview, Settlement, Tenancy, Unit } from '../../shared/types.ts'
 import { type Server, errorFrom, restore, startServer } from '../testing/api.ts'
 import { journalOf, revert } from '../testing/revert.ts'
 
@@ -103,6 +103,64 @@ test('Vorwegabzug: Rücksprung und Backup bringen ihn zurück', async () => {
     await put<CostItem>(s, `/api/costItems/${item.id}`, { commercialShare: { mode: 'percent', basisPoints: 1000 } })
     await restore(s, zip)
     assert.deepEqual((await items(s)).find((c) => c.id === item.id)?.commercialShare, { mode: 'amount', amountCents: 25000 })
+  } finally {
+    s.stop()
+  }
+})
+
+// Zeitraumwechsel (Integrationsdurchsicht nach #982): Eine Position mit Leistungszeitraum über die neue Grenze wird nach
+// Tagen geteilt; jeder Teil trägt den Vorwegabzug der ganzen Rechnung (`commercialShare: 'whole'` in SPLIT_FIELDS). Ein
+// Prozentsatz gilt je Teil, ein fester Betrag geht fortlaufend gerundet nach Tagen auf die Teile und ergibt zusammen genau
+// den Betrag. Die Regel der Kleinreparatur (ganz verschieben) trifft eine solche Position nie: Eine Kleinreparatur ist
+// nicht umlagefähig, und dort gibt es keinen Vorwegabzug (`allowsCommercialShare`).
+// Rechnung 2025, neuer Zeitraum ab Mai: Rumpf Januar bis April (120 Tage), dann Mai 2025 bis April 2026 (245 Tage davon).
+// Fester Betrag 250,00 €: Rumpf round(25.000 × 120 / 365) = 82,19 €, danach 250,00 € − 82,19 € = 167,81 €.
+test('Vorwegabzug: beim Wechsel des Zeitraums geteilt, trägt jeder Teil seinen Anteil, zusammen genau der Betrag', async () => {
+  const s = await startServer()
+  try {
+    const { shop } = await house(s)
+    const service = { serviceFrom: '2025-01-01', serviceTo: '2025-12-31' }
+    const percent = await post<CostItem>(s, '/api/costItems', { ...base, ...service, commercialShare: { mode: 'percent', basisPoints: 3000 } })
+    const amount = await post<CostItem>(s, '/api/costItems', { ...base, ...service, category: 'Straßenreinigung', description: 'Straßenreinigung', commercialShare: { mode: 'amount', amountCents: 25000 } })
+    const rules = { startMonth: 1, changes: ['2025-05'] }
+    const preview = await post<PeriodChangePreview>(s, `/api/properties/${percent.propertyId}/period/preview`, { rules })
+    assert.deepEqual(preview.blocked, [])
+    for (const id of [percent.id, amount.id]) {
+      const move = preview.moves.find((m) => m.costItemId === id) ?? assert.fail(`${id} wird nicht geteilt`)
+      assert.equal(move.note, undefined, 'geteilt nach Tagen, nicht ganz verschoben')
+      assert.deepEqual(move.parts.map((p) => p.period), ['2025-01', '2025-05'])
+    }
+    const res = await send(s, 'PUT', `/api/properties/${percent.propertyId}/period`, { rules, answers: { groups: {}, overrides: {}, taxYears: {}, token: preview.token, understood: true } })
+    assert.equal(res.status, 200, await res.clone().text())
+
+    const all = await s.api<CostItem[]>(`/api/costItems?property=${percent.propertyId}`)
+    const partsOf = (category: string) => all.filter((c) => c.category === category && (c.period === '2025-01' || c.period === '2025-05'))
+      .sort((a, b) => (a.period < b.period ? -1 : 1))
+    const shopShare = async (period: string, category: string) => {
+      const st = await s.api<Settlement>(`/api/settlement/${period}?property=${percent.propertyId}`)
+      const rows = st.statements.find((x) => x.tenancyId === shop.id)?.rows.filter((r) => partsOf(category).some((p) => p.id === r.costItemId)) ?? []
+      assert.equal(rows.length, 1, `eine Zeile ${category} in ${period}`)
+      return rows[0] ?? assert.fail('keine Zeile')
+    }
+    // Prozent: jeder Teil trägt denselben Satz, der Abzug ist 30 % seines Betrags.
+    const pParts = partsOf('Müllbeseitigung')
+    assert.equal(pParts.length, 2)
+    assert.equal(pParts.reduce((a, p) => a + p.amountCents, 0), 100000)
+    for (const p of pParts) {
+      assert.deepEqual(p.commercialShare, { mode: 'percent', basisPoints: 3000 })
+      const row = await shopShare(p.period, 'Müllbeseitigung')
+      assert.equal(row.commercialShare?.deductedCents, Math.round(p.amountCents * 0.3))
+      assert.equal(row.shareCents, Math.round(p.amountCents * 0.3))
+    }
+    // Fester Betrag: jeder Teil nennt den Betrag der ganzen Rechnung, abgezogen wird der Anteil nach Tagen.
+    const aParts = partsOf('Straßenreinigung')
+    assert.equal(aParts.length, 2)
+    for (const p of aParts) assert.deepEqual(p.commercialShare, { mode: 'amount', amountCents: 25000 })
+    const first = await shopShare('2025-01', 'Straßenreinigung')
+    const second = await shopShare('2025-05', 'Straßenreinigung')
+    assert.equal(first.commercialShare?.deductedCents, 8219)
+    assert.equal(second.commercialShare?.deductedCents, 16781)
+    assert.equal(first.shareCents + second.shareCents, 25000, 'zusammen genau der feste Betrag')
   } finally {
     s.stop()
   }
