@@ -157,6 +157,8 @@ export type SnapshotCostItem = Pick<
   // Schlüssel nach Anzahl der Geräte (#801, Entwurf 7): die Art und wessen Vertrag ihn vorsieht.
   | 'deviceKind'
   | 'keyAgreedTenancyIds'
+  // Vorwegabzug für Gewerbe (#1015): ein Betrag oder Anteil vorweg auf die Gewerbeeinheiten; fehlend heißt wie bisher.
+  | 'commercialShare'
   | 'labor35aCents'
   // Umsatzsteuer (#316, S1-6a): die Steuer im Betrag, verteilt wie der Betrag (`inputVatCents` der Zeilen).
   | 'inputVatCents'

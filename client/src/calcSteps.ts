@@ -25,8 +25,15 @@ export function totalColumnLabel(rows: SettlementRow[]): string {
   return rows.some((r) => r.key === 'external') ? 'Gesamtkosten bzw. Anteil an der Gemeinschaft' : 'Gesamtkosten'
 }
 
+// Beim Vorwegabzug für Gewerbe (#1015) bleibt die Spalte der ganze Rechnungsbetrag (BGH VIII ZR 93/15, Rn. 21); die Zeile
+// sagt, von welchem Betrag ihr Anteil ausgeht, sonst ließe sich der Anteil aus Spalte und Verteilbasis nicht nachrechnen.
 export function totalNote(row: SettlementRow): string {
-  return row.key === 'external' ? 'Anteil an der Gemeinschaft' : ''
+  if (row.key === 'external') return 'Anteil an der Gemeinschaft'
+  const c = row.commercialShare
+  if (!c) return ''
+  return c.side === 'commercial'
+    ? `davon ${fmtEuro(c.deductedCents)} vorweg auf Gewerbe`
+    : `abzüglich ${fmtEuro(c.deductedCents)} vorweg auf Gewerbe = ${fmtEuro(row.totalCents - c.deductedCents)}`
 }
 
 // Wie der Vorschlag nach § 560 Abs. 4 BGB entsteht (#134); steht in shared/letter.ts, weil das Anschreiben ihn nennt (#415).

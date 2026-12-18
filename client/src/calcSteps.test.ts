@@ -34,6 +34,9 @@ describe('Gemeinschaftsabrechnung auf der Abrechnung (#144)', () => {
   test('die Zeile selbst sagt, dass ihr Betrag der Anteil an der Gemeinschaft ist', () => {
     expect(totalNote(zeile('external'))).toBe('Anteil an der Gemeinschaft')
     expect(totalNote(zeile('area'))).toBe('')
+    // #1015: Vorwegabzug für Gewerbe, die Spalte bleibt der Rechnungsbetrag, die Zeile nennt den Betrag ihrer Gruppe.
+    expect(totalNote({ ...zeile('area'), totalCents: 100000, commercialShare: { side: 'commercial', deductedCents: 30000 } })).toMatch(/^davon 300,00\s€ vorweg auf Gewerbe$/)
+    expect(totalNote({ ...zeile('area'), totalCents: 100000, commercialShare: { side: 'rest', deductedCents: 30000 } })).toMatch(/^abzüglich 300,00\s€ vorweg auf Gewerbe = 700,00\s€$/)
   })
   test('eine vorher abgeschlossene Zeile ohne Schritte nennt den Betrag nicht „Rechnungsbetrag“', () => {
     expect(stepsOf(zeile('external')).steps[0]?.label).toBe('Anteil an der Gemeinschaft')

@@ -339,6 +339,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0145_aufrechnung_anschreiben': '6425a5ce0bcb2e831f992e931e11672923e966ed3514a507b179cab9fd0ec0c7',
   // Kleinreparaturklausel (#982): zwei neue Tabellen mit Bedingungen, keine Datenanweisung.
   '0146_kleinreparatur': '8893b35b8911b94486eb91450a61ec5960a590724c708e77944b11f083ba7763',
+  // Vorwegabzug für Gewerbe (#1015): eine neue Tabelle mit Bedingungen, keine Datenanweisung.
+  '0147_vorwegabzug_gewerbe': '35bb188583351ea00cbd971f56cbcf2f71fabbef3454107e749f04576fb08ca2',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

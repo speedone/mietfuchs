@@ -45,7 +45,7 @@ import { selfActive, selfFromOf } from '../heating.ts'
 import { captureOf, coversPeriod, hotWaterOf } from '../hca.ts'
 import { and, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
-import type { BillingPeriod, CaretakerTaskSpan, CostItem, EquipmentKind, ExternalBasis, FederalState, HeatingPlant, HeatingPrepaymentOverride, InterimGapStatus, LocalRentEntry, Meter, MeterType, Payment, PeriodKey, PeriodRules, PersonEntry, PrepaymentEntry, Property, Reading, RentEntry, SplitPreviewPart, SpreadYears, Tenancy, Unit, UnitDependents, UnitKind, UnitKindChange, UsageChange, RentChangeReason, RentIndexValue, RentKind } from '../../../shared/types.ts'
+import type { BillingPeriod, CaretakerTaskSpan, CommercialShare, CostItem, EquipmentKind, ExternalBasis, FederalState, HeatingPlant, HeatingPrepaymentOverride, InterimGapStatus, LocalRentEntry, Meter, MeterType, Payment, PeriodKey, PeriodRules, PersonEntry, PrepaymentEntry, Property, Reading, RentEntry, SplitPreviewPart, SpreadYears, Tenancy, Unit, UnitDependents, UnitKind, UnitKindChange, UsageChange, RentChangeReason, RentIndexValue, RentKind } from '../../../shared/types.ts'
 import { usageChangesOf } from '../../../shared/unitUsage.ts'
 import { isUnitKind, kindChangesOf } from '../../../shared/unitKind.ts'
 import { hasKnownUnits, unitKey, unitLabel, unitProblem } from '../../../shared/meterUnits.ts'
@@ -58,6 +58,7 @@ import { isFederalState } from '../../../shared/states.ts'
 import { isCaretakerTask, overlappingCaretakerSpans } from '../../../shared/caretaker.ts'
 import { readSmallRepairAssignment, readSmallRepairClause, SMALL_REPAIR_CATEGORY } from '../../../shared/smallRepair.ts'
 import { isDeviceKeyKind } from '../../../shared/deviceKey.ts'
+import { allowsCommercialShare, commercialShareProblem } from '../../../shared/commercialShare.ts'
 // Steht für eine Art, die kein Text ist; `guardDeviceKey` lehnt sie mit Satz ab.
 const NOT_A_KIND = '' as EquipmentKind
 import { euro as operatingPowerEuro, GENERAL_POWER_CATEGORY, POWER_GENERATED } from '../../../shared/operatingPower.ts'
@@ -89,7 +90,7 @@ import {
 import {
   aiSlots, assessmentLines, assessments, baseRents, co2Refunds, co2Statements, depositEntries, co2TenantReliefs, heatingPeriods, closedHeatingSettlementHistory, closedHeatingSettlements, closedSettlementHistory, closedSettlements, COST_KEYS, COST_MODELS, HEATING_MODELS, RENT_CHANGE_REASONS, RENT_DUE_RULES, RENT_KINDS, SELF_SUPPLY_KINDS, costItemAmounts, costItemContract, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, costSources, DEPOSIT_FORMS, DEPOSIT_STATUS, PAYMENT_KINDS, EXTERNAL_MEASURES,
   HCA_SCALES, HEATING_PARTS, OPERATING_POWER, HEATING_ROLES, HEATING_TARGETS, INTERIM_GAP_STATUS, interimReadingGaps, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingSelfSpans, heatingPrepaymentOverrides, heatingPrepayments, heatingSeparateSpans, heatingServiceValues, heatingEstimates,
-  flatRates, tenancyDirectCharges, tenancyParking, parkingRents, PARKING_MODES, tenancyCaretakerTasks, tenancyCaretakerFees, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemDevice, costItemKeyAgreed, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
+  flatRates, tenancyDirectCharges, tenancyParking, parkingRents, PARKING_MODES, tenancyCaretakerTasks, tenancyCaretakerFees, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemCommercialShare, costItemDevice, costItemKeyAgreed, METER_TYPES, UNIT_USAGES, meters, payments, periodChanges, personHistory, prepaymentOverrides, prepaymentPaidChoices, prepayments, properties, PROPERTY_KINDS,
   readings, rentIncreases, settings, tenancies, issuedInvoices, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, units, fuelCarryFrozen, fuelDeliveries, uploads, damages, documentFolders, operatingPowerEstimates,
 } from './schema.ts'
 import { linkedPaymentRefusal } from './bankGuard.ts'
@@ -446,6 +447,20 @@ function readParticipants(value: unknown): string[] {
 function readTenancyIds(value: unknown): string[] {
   if (!Array.isArray(value)) return []
   return [...new Set(value.filter((v): v is string => typeof v === 'string' && v !== ''))]
+}
+
+// Vorwegabzug für Gewerbe (#1015): `null` entfernt ihn; eine Angabe, die sich nicht lesen lässt, ist eine 400 mit Satz und
+// wird nicht still verworfen (sonst rechnete die Abrechnung ohne den gewollten Vorwegabzug).
+function readCommercialShare(value: unknown): CommercialShare | undefined {
+  if (value === null || value === undefined) return undefined
+  const v = value as { mode?: unknown; amountCents?: unknown; basisPoints?: unknown }
+  if (typeof value === 'object' && v.mode === 'amount' && typeof v.amountCents === 'number' && Number.isInteger(v.amountCents)) {
+    return { mode: 'amount', amountCents: v.amountCents }
+  }
+  if (typeof value === 'object' && v.mode === 'percent' && typeof v.basisPoints === 'number' && Number.isInteger(v.basisPoints)) {
+    return { mode: 'percent', basisPoints: v.basisPoints }
+  }
+  throw new ContractError('Der Vorwegabzug für Gewerbe ist entweder ein Betrag in ganzen Cent oder ein Anteil in Hundertstel Prozent.')
 }
 
 // Einzelbeträge je Mietverhältnis (#94). Ganze Cent; ein negativer bleibt stehen und wird von
@@ -855,6 +870,11 @@ function mergeCostItem(current: CostItem, body: unknown): CostItem {
   // fallen beide weg (geradegerückt wie die Direktzuordnung); ob die Art passt, prüft `guardDeviceKey`.
   const deviceKind = key !== 'devices' ? undefined : merged(body, 'deviceKind', current.deviceKind, (v) => (v === null || v === undefined ? undefined : typeof v === 'string' ? v as EquipmentKind : NOT_A_KIND))
   const keyAgreed = key !== 'devices' ? undefined : merged(body, 'keyAgreedTenancyIds', current.keyAgreedTenancyIds ?? undefined, (v) => (v === null ? undefined : readTenancyIds(v)))
+  // #1015: Vorwegabzug für Gewerbe. Passt er nach einem Wechsel von Schlüssel oder Kostenart nicht mehr und nennt der Rumpf
+  // ihn nicht, fällt er weg (geradegerückt wie die Art der Geräte); ausdrücklich geschickt prüft ihn `guardCostItem`.
+  const commercial = merged(body, 'commercialShare', current.commercialShare, readCommercialShare)
+  const commercialKept = commercial !== undefined && (has(body, 'commercialShare') ||
+    allowsCommercialShare({ category, key, operatingPower: operatingPower ?? null }))
   return {
     id: current.id,
     propertyId: mergedProperty(body, current.propertyId),
@@ -883,6 +903,7 @@ function mergeCostItem(current: CostItem, body: unknown): CostItem {
     ...(smallRepair === undefined ? {} : { smallRepair }),
     ...(deviceKind === undefined ? {} : { deviceKind }),
     ...(key === 'devices' ? { keyAgreedTenancyIds: keyAgreed ?? [] } : {}),
+    ...(commercialKept ? { commercialShare: commercial } : {}),
     ...(meterRest === undefined ? {} : { meterRest }),
     ...roomSplitField(roomSplitOf(key, has(body, 'roomSplit') ? raw(body, 'roomSplit') : current.roomSplit)),
     labor35aCents: merged(body, 'labor35aCents', current.labor35aCents, asOptionalNumber),
@@ -2337,6 +2358,7 @@ async function guardCostItem(db: Executor, before: CostItem | null, after: CostI
   await guardMeterRest(db, after)
   await guardDeviceKey(db, after)
   await guardSmallRepair(db, before, after)
+  guardCommercialShare(after)
   guardAmountsVat(after)
   if (after.category === GEWERBE_ONLY_CATEGORY && !GEWERBE_ONLY_KEYS.includes(after.key)) throw new ContractError(`„${after.description || 'Kostenposition'}“: ${GEWERBE_ONLY_KEYS_TEXT}`)
   await guardRoomRecipients(db, after)
@@ -2374,6 +2396,14 @@ async function guardSmallRepair(db: Executor, before: CostItem | null, after: Co
 // Schlüssel nach Anzahl der Geräte (#801, Entwurf 7.1): nur bei umlagefähigen Kostenarten außer „Heizung und
 // Warmwasser“ (HeizkostenV), ohne Einzelbeträge und Gemeinschaftsabrechnung, mit einer Art, die an einer Wohnung steht
 // (nie „Sonstiges“, `DEVICE_KEY_KINDS`). Die vereinbarten Mietverhältnisse gehören zum Objekt der Position.
+// Vorwegabzug für Gewerbe (#1015): Schlüssel, Kostenart und Betrag nach `commercialShareProblem` (shared/commercialShare.ts),
+// dieselbe Prüfung wie im Formular.
+function guardCommercialShare(after: CostItem): void {
+  if (after.commercialShare === undefined) return
+  const problem = commercialShareProblem(after, after.commercialShare)
+  if (problem !== null) throw new ContractError(problem)
+}
+
 // Umsatzsteuer je Einzelbetrag (#316, S1-6d, Spezifikation 6.5): nur beim Schlüssel „Einzelbeträge“, nur für ein
 // Mietverhältnis mit Einzelbetrag und zwischen 0 und diesem Betrag.
 function guardAmountsVat(after: CostItem): void {
@@ -3685,6 +3715,14 @@ async function writeCostItemShares(db: Executor, c: CostItem): Promise<void> {
   await db.delete(costItemKeyAgreed).where(eq(costItemKeyAgreed.costItemId, c.id))
   const agreed = c.key === 'devices' ? [...new Set(c.keyAgreedTenancyIds ?? [])] : []
   if (agreed.length > 0) await db.insert(costItemKeyAgreed).values(agreed.map((tenancyId) => ({ costItemId: c.id, tenancyId })))
+  // #1015: Vorwegabzug für Gewerbe, ganz ersetzt.
+  await db.delete(costItemCommercialShare).where(eq(costItemCommercialShare.costItemId, c.id))
+  const share = c.commercialShare
+  if (share !== undefined) {
+    await db.insert(costItemCommercialShare).values(share.mode === 'amount'
+      ? { costItemId: c.id, mode: 'amount', amountCents: share.amountCents, basisPoints: null }
+      : { costItemId: c.id, mode: 'percent', amountCents: null, basisPoints: share.basisPoints })
+  }
 }
 
 // ---------- Ein Deskriptor je Sammlung ----------

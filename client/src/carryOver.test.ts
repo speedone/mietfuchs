@@ -442,3 +442,18 @@ test('#703: die Notiz der Vorlage kommt ins Formular und in den Rumpf der Übern
   if ('error' in plain) return expect.unreachable(plain.error)
   expect(plain.body.note).toBeNull()
 })
+
+// Vorwegabzug für Gewerbe (#1015): Ein Prozentsatz gilt weiter wie der Schlüssel; ein fester Betrag gehört zur einen
+// Rechnung, die Übernahme geht dann über das Formular, das die Art behält und den Betrag leer lässt.
+test('#1015: Prozentsatz kommt mit, fester Betrag nur über das Formular mit leerem Betrag', () => {
+  const pct = item({ period: calendarPeriod(2025), category: 'Müllabfuhr', description: 'Müll', commercialShare: { mode: 'percent', basisPoints: 3000 } })
+  const fixed = item({ period: calendarPeriod(2025), category: 'Gartenpflege', description: 'Garten', commercialShare: { mode: 'amount', amountCents: 10000 } })
+  const rows = carryOverRows([pct, fixed], 2026)
+  const built = carryOverBody(withCarryAmount(rowOf(rows, 'Müll'), '900,00'), UNITS, 2026)
+  if ('error' in built) return expect.unreachable(built.error)
+  expect(built.body.commercialShare).toEqual({ mode: 'percent', basisPoints: 3000 })
+  const row = rowOf(rows, 'Garten')
+  expect(row.formReason).toMatch(/Vorwegabzugs für Gewerbe/)
+  expect(row.inline).toBe(false)
+  expect(carryOverForm(row)).toMatchObject({ commercialMode: 'amount', commercialValue: '' })
+})

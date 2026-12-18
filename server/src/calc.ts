@@ -123,6 +123,7 @@ import { knownUnit, metersByUnitText, unitLabel, unitScale, type UnitScale } fro
 import { CALENDAR_RULES, calendarYearPeriod, contextOf, formatDayRange, periodContaining, periodDays, periodLabel, periodMonths, periodOfKey, periodsBetween, previousPeriod, rulesOf, settlementDeadline, settlementPeriod, spansTwoYears, startYearOf, type PeriodContext } from '../../shared/period.ts'
 import { allowsPaidOn, paidOnSpan, paidOnYear, statedOutflowYear } from '../../shared/paidOn.ts'
 import { GEWERBE_ONLY_CATEGORY, RESERVE_CONTRIBUTION_CATEGORY, RESERVE_WITHDRAWAL_CATEGORY } from '../../shared/categories.ts'
+import { allowsCommercialShare, basisPointsText, commercialDeductionCents } from '../../shared/commercialShare.ts'
 import { generatorEnergy, noCo2Supplier } from '../../shared/heatDelivery.ts'
 import { lineRoot, unitBasisValue, monthSpanText, plantRules, plantSpan, recommendedDeadline, requestMonth, sameBuilding, sameFuelLine, sameLine, sameSpan, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
 import { heatingSnapshotFor, selfAt, snapshotFor, wayOf } from './snapshot.ts'
@@ -363,6 +364,10 @@ const noticeKinds = {
   'gewerbe.only-kind-changed': { level: 'hint', title: 'Position nur für Gewerbe bei einem Umbau im Zeitraum', terms: ['distributionBasis'] },
   // #316 (E26): eine Position „nur Gewerbe laut Vertrag“ ohne gewählte Gewerbeeinheit unter den Beteiligten.
   'gewerbe.only-no-unit': { level: 'warning', title: 'Position nur für Gewerbe, aber kein Gewerbe beteiligt', terms: ['distributionBasis'] },
+  // Vorwegabzug für Gewerbe (#1015)
+  'commercial-share.no-unit': { level: 'error', title: 'Vorwegabzug für Gewerbe ohne Gewerbeeinheit', terms: ['commercialPreDeduction'] },
+  'commercial-share.no-rest': { level: 'error', title: 'Rest nach dem Vorwegabzug ohne übrige Einheiten', terms: ['commercialPreDeduction'] },
+  'commercial-share.kind-changed': { level: 'hint', title: 'Vorwegabzug für Gewerbe bei einem Umbau im Zeitraum', terms: ['commercialPreDeduction'] },
   // #316 (S1-5, Spezifikation 6.1 Nr. 3a, 6.6; Plan E21): Zuschlag nicht vereinbart; die Steuer wird aus dem Betrag
   // herausgerechnet, beziffert. Bei „Nein, sie ist enthalten“ eine Auskunft, die Zahl ist richtig (INFORMATIONAL, färbt
   // nicht; Durchsicht Geld S1-5, S3).
@@ -4195,7 +4200,10 @@ type CommunitySteps = { costsCents: number, share: string, term: TermId, applied
 // `heating`: bei der eigenen Heizkostenabrechnung (Heizung PR 10) die Schritte über Grund- und
 // Verbrauchskosten, Warmwasseranteil und Anteil, statt der Verteilbasis.
 // `meterRest`: die Schritte des Rests eines Bezugszählers (#98), im Rechenweg nach dem Anteil an der Verteilbasis.
-type Target = { t: TenancyWithUnit, raw: number, basisText: string, community?: CommunitySteps, heating?: CalcStep[], meterRest?: CalcStep[] }
+// `commercial`: beim Vorwegabzug für Gewerbe (#1015) die Gruppe des Ziels (Gewerbe oder übrige Einheiten), ihr Betrag, der
+// Schlüssel in der Gruppe und die Schritte davor; die Rechnung im Rechenweg geht vom Betrag der Gruppe aus.
+type CommercialTarget = { side: 'commercial' | 'rest', groupCents: number, deductedCents: number, key: CostKey, keyLabel: string, before: CalcStep[], vacancy: CalcStep | null }
+type Target = { t: TenancyWithUnit, raw: number, basisText: string, community?: CommunitySteps, heating?: CalcStep[], meterRest?: CalcStep[], commercial?: CommercialTarget }
 
 // Verbrauch und Zähler eines Zählertyps, aufbereitet für die Verteilung. Der Wert ist bewusst
 // optional (nicht `Record<string, ConsumptionByTypeEntry>`): zu einer Kostenposition mit einem
@@ -7557,6 +7565,25 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
     // Teilnehmer wirken bei den Schlüsseln, deren Basis aus Wohnungen entsteht (#94).
     const withParticipants = ['area', 'units', 'persons', 'meter', 'external', 'amounts', 'devices'].includes(item.key)
+    const devicesNone = () => {
+      forced = 'noBasis'
+      const plural = item.deviceKind ? devicePlural(item.deviceKind) : 'Geräte'
+      warn('devices.none', `„${item.description}“: Für den Schlüssel „${keyLabelOf(item)}“ sind in den beteiligten Wohnungen im Zeitraum keine ${plural} eingetragen, die zählen. Die Position wird nicht verteilt, der Betrag geht an den Vermieter. Tragen Sie die Geräte unter Ausstattung & Wartung ein.`, itemSubject(item))
+    }
+    // **Vorwegabzug für Gewerbe (#1015, Entwurf docs/superpowers/specs/2026-12-18-vorwegabzug-design.md).** Ein fester
+    // Betrag oder ein Anteil der Position entfällt vorweg auf die Einheiten der Verteilbasis, die im Zeitraum (an
+    // wenigstens einem Tag) Gewerbe sind; der Rest geht mit dem Schlüssel der Position an die übrigen Einheiten. Unter den
+    // Gewerbeeinheiten wird nach Einheiten verteilt, wenn die Position es tut, sonst nach Fläche (ohne Fläche nach
+    // Einheiten). Gerechnet wird auf Rohwerten derselben einen Verteilung (`distributeCents` unten), so bleiben Summe und
+    // Restcent wie bei jeder Position. Ohne Angabe ist `commercialPlan` null, und nichts ändert sich.
+    const commercialPlan = (() => {
+      const share = item.commercialShare
+      if (!share || carry || !allowsCommercialShare(item)) return null
+      const shops = b.basisUnits.filter(everGewerbe)
+      const others = b.basisUnits.filter((u) => !everGewerbe(u))
+      const deducted = commercialDeductionCents(item, share, { from: yFrom, to: yTo })
+      return { share, shops, others, deducted, rest: item.amountCents - deducted }
+    })()
     if (isNotAllocable(item.category)) {
       // keine Verteilung
     } else if (item.category === GEWERBE_ONLY_CATEGORY && (
@@ -7567,6 +7594,55 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       warn('gewerbe.only-no-unit', `„${item.description}“: Keine beteiligte Einheit ist im Zeitraum als Gewerbe gewählt. Kosten, die nur Ihr Gewerbemietvertrag umlegt, tragen Wohnungen nicht; der Betrag geht an den Vermieter.`, itemSubject(item))
     } else if (withParticipants && item.participantUnitIds && item.participantUnitIds.length === 0) {
       noBasis('keine Wohnung nimmt teil')
+    } else if (commercialPlan !== null && commercialPlan.shops.length === 0) {
+      forced = 'noBasis'
+      warn('commercial-share.no-unit', `„${item.description}“: Für die Position ist ein Vorwegabzug für Gewerbe eingetragen, aber keine beteiligte Einheit ist im Zeitraum als Gewerbe gewählt. Die Position wird nicht verteilt, der Betrag geht an den Vermieter. Wählen Sie in den Stammdaten bei der Einheit die Art „Gewerbe“ oder nehmen Sie den Vorwegabzug an der Position heraus.`, itemSubject(item))
+    } else if (commercialPlan !== null && commercialPlan.rest !== 0 && commercialPlan.others.length === 0) {
+      forced = 'noBasis'
+      warn('commercial-share.no-rest', `„${item.description}“: Nach dem Vorwegabzug für Gewerbe bleiben ${fmtCents(commercialPlan.rest)} für die übrigen Einheiten, aber an der Position ist keine andere Einheit beteiligt. Die Position wird nicht verteilt, der Betrag geht an den Vermieter. Setzen Sie den Vorwegabzug auf 100 % oder nehmen Sie die übrigen Einheiten in die Position auf.`, itemSubject(item))
+    } else if (commercialPlan !== null) {
+      const { share, shops, others, deducted, rest } = commercialPlan
+      const bShops = basisOf({ ...item, participantUnitIds: shops.map((u) => u.id) })
+      const bOthers = basisOf({ ...item, participantUnitIds: others.map((u) => u.id) })
+      const shopKey: 'area' | 'units' = item.key === 'units' || !(bShops.basisArea > 0) ? 'units' : 'area'
+      const deductedText = share.mode === 'percent'
+        ? `${fmtCents(deducted)} (${basisPointsText(share.basisPoints)} % von ${fmtCents(item.amountCents)}) entfallen vorweg auf die Gewerbeeinheiten`
+        : `${fmtCents(deducted)} (fester Betrag) entfallen vorweg auf die Gewerbeeinheiten`
+      const deductedStep: CalcStep = { label: 'Vorwegabzug Gewerbe', value: deductedText, term: 'commercialPreDeduction' }
+      const shopLabel = keyLabelOf({ key: shopKey })
+      type GroupRaws = ReturnType<typeof keyRaws> | ReturnType<typeof deviceRaws>
+      const groups: { side: 'commercial' | 'rest', cents: number, key: CostKey, keyLabel: string, basis: typeof fullBasis, before: CalcStep[], raws: () => GroupRaws }[] = [
+        {
+          side: 'commercial' as const, cents: deducted, key: shopKey as CostKey, keyLabel: `Vorwegabzug Gewerbe (${shopLabel})`, basis: bShops,
+          before: [deductedStep, { label: 'Verteilt unter den Gewerbeeinheiten', value: `${fmtCents(deducted)} nach ${shopLabel}` }],
+          raws: () => keyRaws(shopKey, deducted, bShops),
+        },
+        {
+          side: 'rest' as const, cents: rest, key: item.key, keyLabel: keyLabelOf(item), basis: bOthers,
+          before: [deductedStep, { label: 'Verbleibt für die übrigen Einheiten', value: `${fmtCents(item.amountCents)} - ${fmtCents(deducted)} = ${fmtCents(rest)}` }],
+          raws: () => item.key === 'devices'
+            ? (item.deviceKind ? deviceRaws(item.deviceKind, rest, bOthers) : { none: true as const })
+            : keyRaws(item.key as 'area' | 'units' | 'persons', rest, bOthers),
+        },
+      ]
+      for (const g of groups) {
+        if (g.cents === 0 || forced !== null) continue
+        const r = g.raws()
+        if ('noBasis' in r) { noBasis(r.noBasis); continue }
+        if ('none' in r) { devicesNone(); continue }
+        const vacancy = g.key === 'persons' && g.basis.vacancies.length > 0 ? { label: 'davon Leerstand', value: vacancyText(g.basis.vacancies), term: 'vacancy' as const } : null
+        targets.push(...r.targets.map((x) => ({ ...x, commercial: { side: g.side, groupCents: g.cents, deductedCents: deducted, key: g.key, keyLabel: g.keyLabel, before: g.before, vacancy } })))
+        selfRaw += r.selfRaw
+        for (const x of r.outsideRooms) toRoomOutside(x.unit, x.raw)
+        if ('gaps' in r) deviceGaps = r.gaps
+      }
+      if (forced !== null) { targets.length = 0; selfRaw = 0; outsideRaw = 0; roomsOutside.clear(); deviceGaps = [] }
+      // Wechselt die Art einer Einheit im Zeitraum, zählt sie ganz zum Gewerbe (Durchsicht: eine Einheit liegt in genau
+      // einer Gruppe, sonst stimmte die Summe nicht). Der Vermieter erfährt es und entscheidet selbst.
+      const changed = shops.filter((u) => gewerbeDays(u, yFrom, yTo) < rangeOverlapDays(yFrom, yTo, yFrom, yTo))
+      if (forced === null && changed.length > 0) {
+        warn('commercial-share.kind-changed', `„${item.description}“: ${andList(changed.map((u) => u.name))} ${changed.length === 1 ? 'ist' : 'sind'} nicht im ganzen Zeitraum als Gewerbe gewählt, ${changed.length === 1 ? 'zählt' : 'zählen'} beim Vorwegabzug aber für den ganzen Zeitraum zu den Gewerbeeinheiten. Passt das nicht, teilen Sie die Rechnung nach Zeiträumen auf.`, itemSubject(item))
+      }
     } else if (item.key === 'area' || item.key === 'units' || item.key === 'persons') {
       const r = keyRaws(item.key, item.amountCents, b)
       if ('noBasis' in r) noBasis(r.noBasis)
@@ -7580,9 +7656,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       // verteilt (`devices.none`, Fehler); der Betrag steht sichtbar beim Vermieter.
       const r = item.deviceKind ? deviceRaws(item.deviceKind, item.amountCents, b) : { none: true as const }
       if ('none' in r) {
-        forced = 'noBasis'
-        const plural = item.deviceKind ? devicePlural(item.deviceKind) : 'Geräte'
-        warn('devices.none', `„${item.description}“: Für den Schlüssel „${keyLabelOf(item)}“ sind in den beteiligten Wohnungen im Zeitraum keine ${plural} eingetragen, die zählen. Die Position wird nicht verteilt, der Betrag geht an den Vermieter. Tragen Sie die Geräte unter Ausstattung & Wartung ein.`, itemSubject(item))
+        devicesNone()
       } else {
         targets.push(...r.targets)
         selfRaw = r.selfRaw
@@ -8649,7 +8723,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       lines: recipients.map((r, k) => ({ recipient: r.key, landlord: r.landlord, exact: cleanRaw(r.raw), cents: cents[k], laborExact: laborExact[k], laborCents: laborCents[k] })),
     })
     for (const o of carry ? [] : overlaps) {
-      const e = overlapExtra(item, b, targets, booked, o)
+      // Vorwegabzug (#1015): Die Überschneidung wird mit dem Rest und der Basis der übrigen Einheiten gemessen; ein Hinweis,
+      // keine Zahl der Abrechnung.
+      const e = commercialPlan !== null && forced === null
+        ? overlapExtra({ ...item, amountCents: commercialPlan.rest }, basisOf({ ...item, participantUnitIds: commercialPlan.others.map((u) => u.id) }), targets, booked, o)
+        : overlapExtra(item, b, targets, booked, o)
       const side = item.amountCents < 0 ? 'credit' : 'cost'
       o.extra.first[side] += Math.abs(e.first)
       o.extra.second[side] += Math.abs(e.second)
@@ -8663,7 +8741,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Durchsicht Recht (M2): nur bei gleichem Leistungszeitraum, und nie, wenn er über den Abrechnungszeitraum hinausgeht
     // oder außerhalb liegt (BGH VIII ZR 93/15, Rn. 17: „mehrerer in den Abrechnungszeitraum fallenden Rechnungen“).
     const serviceOutside = (item.serviceFrom !== undefined && item.serviceFrom < yFrom) || (item.serviceTo !== undefined && item.serviceTo > yTo)
-    const distributionSignature = carry || selfBlockUsers.length > 0 || item.amountCents === 0 || item.key === 'amounts' || item.key === 'external' || serviceOutside
+    const distributionSignature = carry || selfBlockUsers.length > 0 || item.amountCents === 0 || item.key === 'amounts' || item.key === 'external' || serviceOutside || commercialPlan !== null
       ? null
       : `${item.key}|${keyLabelOf(item)}|${item.serviceFrom ?? ''}|${item.serviceTo ?? ''}|${recipients.map((r) => `${r.key}:${r.landlord ? 1 : 0}:${(r.raw / item.amountCents).toFixed(9)}`).join(',')}`
     targets.forEach((x, i) => {
@@ -8680,11 +8758,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       // der Mieter einen Cent, den ihm niemand erklärt. Das ist nicht immer die Zeile, die einen
       // Cent dazubekommt: Liegen die Reste über einem halben Cent, ist es die, die einen verliert.
       const c = x.community
+      const cs = x.commercial
       const steps: CalcStep[] = [
         c
           ? { label: 'Kosten der Gemeinschaft', value: fmtCents(c.costsCents), term: 'homeownersStatement' }
           : { label: 'Rechnungsbetrag', value: fmtCents(item.amountCents) },
-        { label: 'Umlageschlüssel', value: keyLabelOf(item), term: 'allocationKey' },
+        ...(cs ? cs.before : []),
+        { label: 'Umlageschlüssel', value: cs ? cs.keyLabel : keyLabelOf(item), term: 'allocationKey' },
       ]
       if (carry) steps.unshift(carry.step)
       // Die Grundlage der Schätzung des Betriebsstroms (Heizung PR 15, P-W1): Bestreitet ein Mieter den
@@ -8717,10 +8797,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         if (x.meterRest) steps.push(...x.meterRest)
         // Der Leerstand steckt in der Verteilbasis (#177); ohne diesen Schritt sähe der Mieter eine
         // Summe der Personentage, die größer ist als die der Bewohner, und niemand erklärte sie.
-        if (item.key === 'persons' && b.vacancies.length > 0) {
+        if (cs) {
+          if (cs.vacancy) steps.push(cs.vacancy)
+        } else if (item.key === 'persons' && b.vacancies.length > 0) {
           steps.push({ label: 'davon Leerstand', value: vacancyText(b.vacancies), term: 'vacancy' })
         }
-        if (item.amountCents !== 0) {
+        if (cs && cs.groupCents !== 0) {
+          steps.push({ label: 'Rechnung', value: `${fmtCents(cs.groupCents)} × ${fmtPercent((x.raw / cs.groupCents) * 100)} % = ${fmtExactEuro(x.raw)}` })
+        } else if (!cs && item.amountCents !== 0) {
           steps.push({ label: 'Rechnung', value: `${fmtCents(item.amountCents)} × ${fmtPercent((x.raw / item.amountCents) * 100)} % = ${fmtExactEuro(x.raw)}` })
         }
       }
@@ -8759,12 +8843,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         ...includesWaterField(item),
         description: item.description,
         totalCents: item.amountCents,
-        key: item.key,
-        keyLabel: keyLabelOf(item),
+        key: cs ? cs.key : item.key,
+        keyLabel: cs ? cs.keyLabel : keyLabelOf(item),
         basisText: x.basisText,
         shareCents: share,
         labor35aCents: labor35a,
         steps,
+        ...(cs ? { commercialShare: { side: cs.side, deductedCents: cs.deductedCents } } : {}),
       }, rowVatOf(k), { ledger: vat, source: vatSource, side: 'tenant', tenancyId: x.t.id, show: withInputVat(k) ? 'always' : 'nonZero', before: 'steps' }))
       const built = st.rows[st.rows.length - 1]
       if (built && distributionSignature !== null && !c && !x.heating) combineSignatures.set(built, distributionSignature)

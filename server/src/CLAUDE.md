@@ -492,6 +492,20 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     `gewerbe.only-kind-changed`, eigener Schritt im Rechenweg). Den Vergleich mit dem Vorjahr rechnet `keyChangeText` mit
     der Position, wie sie erfasst ist. Die Kostenart steht nur in der Auswahl, wenn eine Einheit Gewerbe ist, und nie im
     KI-Schema.
+  - **Vorwegabzug für Gewerbe** (#1015, shared/commercialShare.ts, Tabelle `cost_item_commercial_share`, Schritt 0147,
+    Entwurf docs/superpowers/specs/2026-12-18-vorwegabzug-design.md): An einer Position mit Schlüssel Fläche, Einheiten,
+    Personen oder Geräte (nicht Heizkosten, nicht umlagefähig, Rücklage, „nur Gewerbe“, Betriebsstrom; sonst 400) geht ein
+    fester Betrag oder ein Prozentsatz vorweg an die Einheiten, die im Zeitraum mindestens einen Tag Gewerbe sind, verteilt
+    nach Fläche (ohne Fläche nach Einheiten, beim Schlüssel Einheiten nach Einheiten); der Rest nach dem Schlüssel der
+    Position unter den übrigen. `commercialPlan` in calc.ts, beide Gruppen über `keyRaws`/`deviceRaws`, Leerstand je Gruppe
+    beim Vermieter. Ohne Gewerbeeinheit bzw. ohne übrige Einheit bei Rest trägt der Vermieter (`commercial-share.no-unit`,
+    `commercial-share.no-rest`, Fehler); wechselt die Art im Zeitraum, zählt die Einheit ganz als Gewerbe
+    (`commercial-share.kind-changed`, Hinweis). `totalCents` der Zeile bleibt der Rechnungsbetrag (VIII ZR 93/15),
+    `SettlementRow.commercialShare` nennt Seite und Abzug für den Druck (`totalNote`). Teile einer Rechnung tragen den
+    Abzug anteilig nach Tagen (`SPLIT_FIELDS` `whole`, `commercialDeductionCents`); eine Position mit Vorwegabzug fasst
+    #946 nicht zusammen. Ein Wechsel auf einen Schlüssel ohne Vorwegabzug entfernt ihn still, außer der Rumpf nennt ihn.
+    Übernahme aus dem Vorjahr: Prozent kommt mit, ein fester Betrag muss neu eingetragen werden. Tests
+    calc-vorwegabzug.test.ts, api-vorwegabzug.test.ts, Invariante „#1015“ in calc.test.ts.
   - **Umlagevereinbarung bei Gewerbe** (S1-9, Nachtrag zu #258): § 556 BGB und die BetrKV gelten nur für Wohnraum. Für ein
     Mietverhältnis, dessen Einheit an seinem letzten Tag im Zeitraum Gewerbe, Stellplatz oder Lager ist (`commercialTenancy`
     in calc.ts, dieselbe Regel wie `Statement.unitKind`), stehen statt `allocation.not-agreed` und

@@ -874,5 +874,17 @@
  {
   "code": "vat.prepayment-open-vat",
   "text": "Laden: Von den Vorauszahlungen ist brutto nichts offen, die Umsatzsteuer darauf liegt aber um 7,98 € unter der Steuer des Solls. Eine Gutschrift in der Staffel in einem Monat mit Umsatzsteuer gleicht einen Fehlbetrag in einem Monat ohne Umsatzsteuer aus. Die Steuer der Gutschrift mindert die Steuer des Solls, in den Zahlungen ist sie nicht enthalten. Die Rechnung setzt bei den Vorauszahlungen nur die vereinnahmte Steuer ab (§ 14 Abs. 5 Satz 2 UStG). Ist der Fehlbetrag gezahlt, erfassen Sie die Zahlung im Mietkonto."
+ },
+ {
+  "code": "commercial-share.no-unit",
+  "text": "„Müllabfuhr“: Für die Position ist ein Vorwegabzug für Gewerbe eingetragen, aber keine beteiligte Einheit ist im Zeitraum als Gewerbe gewählt. Die Position wird nicht verteilt, der Betrag geht an den Vermieter. Wählen Sie in den Stammdaten bei der Einheit die Art „Gewerbe“ oder nehmen Sie den Vorwegabzug an der Position heraus."
+ },
+ {
+  "code": "commercial-share.no-rest",
+  "text": "„Müllabfuhr“: Nach dem Vorwegabzug für Gewerbe bleiben 700,00 € für die übrigen Einheiten, aber an der Position ist keine andere Einheit beteiligt. Die Position wird nicht verteilt, der Betrag geht an den Vermieter. Setzen Sie den Vorwegabzug auf 100 % oder nehmen Sie die übrigen Einheiten in die Position auf."
+ },
+ {
+  "code": "commercial-share.kind-changed",
+  "text": "„Müllabfuhr“: Wohnung u1 ist nicht im ganzen Zeitraum als Gewerbe gewählt, zählt beim Vorwegabzug aber für den ganzen Zeitraum zu den Gewerbeeinheiten. Passt das nicht, teilen Sie die Rechnung nach Zeiträumen auf."
  }
 ]

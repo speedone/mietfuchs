@@ -2283,6 +2283,51 @@ test('Invariante: Mieteranteile + Vermieteranteil ergeben die Gesamtkosten, je P
   }
 })
 
+// Vorwegabzug für Gewerbe (#1015): dieselben zufälligen Bestände, dazu Einheiten mit der Art Gewerbe (manchmal mit Umbau
+// im Zeitraum) und an vier von fünf Positionen nach Fläche, Personen oder Einheiten ein Vorwegabzug als Betrag oder Prozentsatz, aus einem eigenen Zufallsstrom.
+// Summe je Position und insgesamt, Zerlegung des Vermieteranteils mit dem Eigenanteil darin, Vorzeichen jedes Anteils,
+// und kein Mieter einer Gruppe trägt mehr als ihr Betrag: die Gewerbezeilen zusammen höchstens den Vorwegabzug, die
+// übrigen höchstens den Rest.
+test('Invariante (#1015): mit Vorwegabzug für Gewerbe gehen Summe, Vorzeichen und Gruppen auf', () => {
+  const rnd = makeRng(1015)
+  let applied = 0
+  for (let i = 0; i < 500; i++) {
+    const db = randomDb(rnd)
+    const side = makeRng(i * 1015 + 7)
+    for (const u of db.units) {
+      if (side() < 0.35) {
+        u.kind = 'gewerbe'
+        if (side() < 0.2) u.kindChanges = [{ from: '2025-07-01', kind: 'wohnung' }]
+      } else if (side() < 0.3) u.kind = 'wohnung'
+    }
+    for (const c of db.costItems) {
+      if (side() >= 0.8 || !['area', 'persons', 'units'].includes(c.key)) continue
+      c.commercialShare = side() < 0.5
+        ? { mode: 'percent', basisPoints: 1 + Math.floor(side() * 10000) }
+        : { mode: 'amount', amountCents: Math.sign(c.amountCents) * (1 + Math.floor(side() * Math.abs(c.amountCents))) }
+    }
+    const s = computeSettlement(snapshotFromDb(db, 2025))
+    const tenantsCents = s.statements.reduce((a, x) => a + x.totalShareCents, 0)
+    assert.equal(tenantsCents + s.landlord.totalCents, s.totalCostsCents, `Fall ${i}\n${JSON.stringify(db)}`)
+    for (const item of db.costItems) {
+      const { tenants, landlord } = rowsOfItem(s, item.id)
+      assert.equal(tenants.reduce((a, r) => a + r.shareCents, 0) + landlord, item.amountCents, `Fall ${i}, ${item.id}\n${JSON.stringify(db)}`)
+      for (const r of tenants) assert.ok(r.shareCents === 0 || Math.sign(r.shareCents) === Math.sign(item.amountCents), `Fall ${i}, ${item.id}: Vorzeichen`)
+      const shop = tenants.filter((r) => r.commercialShare?.side === 'commercial')
+      const rest = tenants.filter((r) => r.commercialShare?.side === 'rest')
+      const deducted = shop[0]?.commercialShare?.deductedCents ?? rest[0]?.commercialShare?.deductedCents
+      if (deducted === undefined) continue
+      applied++
+      const sum = (rows: typeof tenants) => Math.abs(rows.reduce((a, r) => a + r.shareCents, 0))
+      assert.ok(sum(shop) <= Math.abs(deducted), `Fall ${i}, ${item.id}: Gewerbe ${sum(shop)} über ${deducted}`)
+      assert.ok(sum(rest) <= Math.abs(item.amountCents - deducted), `Fall ${i}, ${item.id}: Rest ${sum(rest)} über ${item.amountCents - deducted}`)
+    }
+    assertLandlordParts(s, db.tenancies.length, `Fall ${i}\n${JSON.stringify(db)}`)
+    assertControlSums(s, `Fall ${i}`)
+  }
+  assert.ok(applied > 50, `nur ${applied} Positionen mit Vorwegabzug geprüft`)
+})
+
 // Vorher „kein Mieter trägt einen negativen Anteil“. Seit der Generator Gutschriften erzeugt, ist
 // das die falsche Frage: Eine Gutschrift gehört anteilig dem Mieter. Richtig ist, dass ein Anteil
 // das Vorzeichen seiner Position hat (oder 0), und dass nicht umlagefähige Kostenarten nie in einer
