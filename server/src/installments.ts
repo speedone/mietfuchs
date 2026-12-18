@@ -21,17 +21,14 @@ export type PlanStatus = {
   capped?: true
 }
 
-// `openLimitCents` (Durchsicht S1): was vom Gegenstand tatsächlich noch offen ist (offener Posten der Nachzahlung bzw.
-// offener und gestundeter Betrag der Monate). Liegt es unter dem, was die Raten noch verlangen (eine ältere Zahlung wurde
-// nachgetragen, die Abrechnung neu abgeschlossen mit kleinerer Nachzahlung), gilt der Rest der Raten der Reihe nach als
-// erledigt: offen ist höchstens dieser Betrag, überfällig ebenso, und ohne offenen Betrag gibt es keinen Verfall.
-// `paidCents` bleibt das ab dem Anlegen auf die Vereinbarung Gezahlte. `capped` sagt der Oberfläche, dass die Vereinbarung
-// zu prüfen ist, aber nur, wenn das Weniger nicht durch Zahlungen ab dem gedruckten Tag erklärt ist (`explainedCents`):
-// Eine am 02.03. gezahlte Rate, erst nach dem Anlegen am 20.04. eingetragen, ist eine Rate und kein Anlass zur Prüfung.
-export function planStatus(plan: Pick<InstallmentPlan, 'rates' | 'totalCents' | 'acceleration'>, paidTowardCents: number, today: string, openLimitCents?: number, explainedCents = 0): PlanStatus {
+// `paidCents`: was auf die Vereinbarung gezahlt ist. Es ergibt sich aus dem offenen Betrag, nicht aus einzelnen Zahlungen
+// (`paidOf`): vereinbart minus heute noch offen. So zählt keine Zahlung doppelt, auch nicht eine vom Tag des Anlegens, und
+// Fenster, Mietkonto und Zahlungserinnerung rechnen mit derselben Zahl. Ohne offenen Betrag gibt es keinen Verfall.
+// `explainedCents` (Durchsicht S1): was Zahlungen seit der Vereinbarung erklären. Ist mehr erledigt (Abrechnung wieder
+// geöffnet oder kleiner neu abgeschlossen, ältere Zahlung nachgetragen), ist die Vereinbarung zu prüfen (`capped`).
+export function planStatus(plan: Pick<InstallmentPlan, 'rates' | 'totalCents' | 'acceleration'>, paidTowardCents: number, today: string, explainedCents?: number): PlanStatus {
   const paidCents = Math.max(0, Math.min(plan.totalCents, paidTowardCents))
-  const settledCents = openLimitCents === undefined ? paidCents : Math.max(paidCents, Math.min(plan.totalCents, plan.totalCents - Math.max(0, openLimitCents)))
-  let left = settledCents
+  let left = paidCents
   let overdueCents = 0
   let lapsedOn: string | undefined
   const rates = plan.rates.map((r): InstallmentRateView => {
@@ -46,11 +43,14 @@ export function planStatus(plan: Pick<InstallmentPlan, 'rates' | 'totalCents' | 
     return { dueOn: r.dueOn, cents: r.cents, paidCents: paid, state }
   })
   return {
-    rates, paidCents, openCents: plan.totalCents - settledCents, overdueCents,
+    rates, paidCents, openCents: plan.totalCents - paidCents, overdueCents,
     ...(plan.acceleration && lapsedOn !== undefined ? { lapsedOn } : {}),
-    ...(settledCents > Math.max(paidCents, explainedCents) ? { capped: true as const } : {}),
+    ...(explainedCents !== undefined && paidCents > explainedCents ? { capped: true as const } : {}),
   }
 }
+
+// Gezahlt auf die Vereinbarung: vereinbart minus noch offen, nie unter 0.
+export const paidOf = (plan: Pick<InstallmentPlan, 'totalCents'>, openCents: number): number => Math.max(0, plan.totalCents - Math.max(0, openCents))
 
 // Die Raten eines Mietrückstands der Reihe nach auf seine Monate (älteste zuerst): je Teil Monat, Betrag und der
 // Fälligkeitstag der Rate, mit der er fällig wird. Summe der Teile = Summe der Monate = Summe der Raten (beim Schreiben
@@ -82,25 +82,24 @@ export function deferredRentOf(plans: readonly InstallmentPlan[], tenancyId: str
     .map((p) => ({ from: p.createdOn, parts: deferralParts(p) }))
 }
 
-// Durchsicht M2: Auf die Vereinbarung zählen nur Zahlungen ab dem Tag, an dem sie in Mietfuchs angelegt wurde
-// (`createdOn`), nicht ab dem gedruckten Tag (`agreedOn`, darf früher liegen). Was davor gezahlt war, steckt schon nicht
-// mehr im Betrag, der beim Anlegen offen war; ab `agreedOn` gezählt, käme es zweimal an. Eine ältere Zahlung, die erst
-// nach dem Anlegen eingetragen wird, senkt den offenen Betrag des Gegenstands und deckelt den Stand (`planStatus`).
-// Was die Tilgung ab dem Anlegen bis `today` auf die Monate eines Mietrückstands gebucht hat, je Monat höchstens der
-// vereinbarte Betrag (was darüber liegt, war beim Anlegen nicht offen).
-// `from`: ab welchem Tag gezählt wird; nur für `explainedCents` (oben) der gedruckte Tag.
-export function paidTowardArrears(plan: Pick<InstallmentPlan, 'createdOn' | 'months'>, slices: readonly AllocationSlice[], today: string, from = plan.createdOn): number {
+// Nur für `capped`: was Zahlungen seit der Vereinbarung erklären, also mit Tag ab dem gedruckten (`agreedOn`) oder nach
+// dem Anlegen (`createdOn`). Eine Zahlung vom Tag des Anlegens steckt im Betrag; eine Rate, die zwischen dem gedruckten
+// Tag und dem Anlegen gezahlt und erst danach eingetragen wurde, ist eine Rate und kein Anlass zur Prüfung.
+const sinceAgreement = (plan: Pick<InstallmentPlan, 'agreedOn' | 'createdOn'>, date: string, today: string): boolean =>
+  (compareText(date, plan.agreedOn) >= 0 || compareText(date, plan.createdOn) > 0) && compareText(date, today) <= 0
+
+// Mietrückstand: was die Tilgung seit der Vereinbarung auf ihre Monate gebucht hat, je Monat höchstens der vereinbarte Betrag.
+export function explainedArrears(plan: Pick<InstallmentPlan, 'agreedOn' | 'createdOn' | 'months'>, slices: readonly AllocationSlice[], today: string): number {
   return (plan.months ?? []).reduce((sum, m) => {
-    const got = slices.filter((s) => s.month === m.month && s.component !== 'unallocated' && compareText(s.paidOn, from) >= 0 && compareText(s.paidOn, today) <= 0)
+    const got = slices.filter((s) => s.month === m.month && s.component !== 'unallocated' && sinceAgreement(plan, s.paidOn, today))
       .reduce((a, s) => a + s.cents, 0)
     return sum + Math.max(0, Math.min(m.cents, got))
   }, 0)
 }
 
-// Was ab dem Anlegen bis `today` auf den Posten einer Nachzahlung gezahlt ist (`SettlementClaim.payments`, dieselbe
-// Anrechnung wie die offenen Posten).
-export function paidTowardSettlement(plan: Pick<InstallmentPlan, 'createdOn'>, claim: Pick<SettlementClaim, 'payments'> | undefined, today: string, from = plan.createdOn): number {
-  return (claim?.payments ?? []).filter((p) => compareText(p.date, from) >= 0 && compareText(p.date, today) <= 0).reduce((a, p) => a + p.cents, 0)
+// Nachzahlung: was die offenen Posten seit der Vereinbarung diesem Posten anrechnen.
+export function explainedSettlement(plan: Pick<InstallmentPlan, 'agreedOn' | 'createdOn'>, claim: Pick<SettlementClaim, 'payments'> | undefined, today: string): number {
+  return (claim?.payments ?? []).filter((p) => sinceAgreement(plan, p.date, today)).reduce((a, p) => a + p.cents, 0)
 }
 
 // Durchsicht S1: was vom Gegenstand tatsächlich offen ist. Nachzahlung: der offene Posten (fehlt er, etwa nach dem
@@ -133,9 +132,9 @@ export function planViews(plans: readonly InstallmentPlan[], ctx: {
 }): InstallmentPlanView[] {
   return plans.map((plan) => {
     const claim = plan.subject === 'settlement' ? ctx.claims.find((c) => c.tenancyId === plan.tenancyId && c.designation === plan.designation) : undefined
-    const paidFrom = (from: string): number => plan.subject === 'settlement' ? paidTowardSettlement(plan, claim, ctx.today, from) : paidTowardArrears(plan, ctx.slicesOf(plan.tenancyId), ctx.today, from)
-    const limit = openLimitOf(plan, claim, (m) => (plan.subject === 'arrears' ? ctx.openOf(plan.tenancyId).get(m) ?? 0 : 0))
-    const status = planStatus(plan, paidFrom(plan.createdOn), ctx.today, limit, paidFrom(plan.agreedOn))
+    const open = openLimitOf(plan, claim, (m) => (plan.subject === 'arrears' ? ctx.openOf(plan.tenancyId).get(m) ?? 0 : 0))
+    const explained = plan.subject === 'settlement' ? explainedSettlement(plan, claim, ctx.today) : explainedArrears(plan, ctx.slicesOf(plan.tenancyId), ctx.today)
+    const status = planStatus(plan, paidOf(plan, open), ctx.today, explained)
     return { ...plan, ...ctx.names(plan.tenancyId), label: planLabel(plan, claim), ...status }
   })
 }
@@ -157,7 +156,7 @@ export function withInstallments<C extends Pick<SettlementClaim, 'tenancyId' | '
   return claims.map((c) => {
     const plan = plans.find((p) => p.subject === 'settlement' && p.tenancyId === c.tenancyId && p.designation === c.designation)
     if (!plan) return c
-    const status = planStatus(plan, paidTowardSettlement(plan, c, today), today, openLimitOf(plan, c, () => 0), paidTowardSettlement(plan, c, today, plan.agreedOn))
+    const status = planStatus(plan, paidOf(plan, openLimitOf(plan, c, () => 0)), today)
     return { ...c, installmentPlanId: plan.id, installmentOverdueCents: status.overdueCents, installmentSuggestedCents: suggestedCents(status, today) }
   })
 }

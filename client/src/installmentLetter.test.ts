@@ -34,6 +34,6 @@ test('Verfallklausel nur, wenn gewählt; ohne IBAN ohne Konto', () => {
   const v = installmentLetterView({ ...base, plan: { ...base.plan, acceleration: true }, landlord: { ...base.landlord, iban: '' } })
   expect(v.after).toContain(ACCELERATION_CLAUSE)
   // Durchsicht S3: Verzug (§ 286 BGB) als Schwelle, nicht der bloße Fälligkeitstag.
-  expect(ACCELERATION_CLAUSE).toBe('Gerät der Mieter mit einer Rate ganz oder teilweise in Verzug (§ 286 BGB), wird der gesamte noch offene Betrag sofort fällig.')
+  expect(ACCELERATION_CLAUSE).toBe('Geraten Sie mit einer Rate ganz oder teilweise in Verzug (§ 286 BGB), wird der gesamte noch offene Betrag sofort fällig.')
   expect(v.after[0]).not.toContain('IBAN')
 })

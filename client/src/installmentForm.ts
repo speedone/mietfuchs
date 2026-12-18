@@ -253,7 +253,7 @@ export const monthsText = (months: readonly InstallmentMonth[]): string => month
 // rechnet nicht selbst mit dem Verfall; die Rechtsprechung zur widerspruchslosen Annahme ist nicht im Volltext gelesen).
 export const ACCELERATION_LABEL = 'Verfallklausel in den Ausdruck aufnehmen'
 export const ACCELERATION_HINT =
-  'Mit der Klausel steht im Ausdruck: Gerät der Mieter mit einer Rate ganz oder teilweise in Verzug (§ 286 BGB), wird der gesamte noch offene Betrag sofort fällig. ' +
+  'Mit der Klausel steht im Ausdruck: „Geraten Sie mit einer Rate ganz oder teilweise in Verzug (§ 286 BGB), wird der gesamte noch offene Betrag sofort fällig.“ ' +
   'Mietfuchs verlangt den Rest nicht von selbst; es zeigt nur, wenn eine Rate überfällig ist. Ob die Klausel in Ihrem Fall trägt, ist rechtlich nicht abschließend geklärt; ' +
   'wer verspätete Raten ohne Widerspruch annimmt, kann sich womöglich nicht mehr auf sie berufen.'
 

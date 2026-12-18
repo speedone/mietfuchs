@@ -218,3 +218,22 @@ test('Nachzahlung in Raten: nach dem Wiederöffnen der Abrechnung ist nichts off
   assert.equal(again.capped, true)
   assert.equal(own.installmentOverdueCents, own.openCents)
 }))
+
+test('Mietrückstand in Raten: eine Zahlung vom Tag des Anlegens steckt im vereinbarten Betrag; Fenster und Mietkonto sagen dasselbe (Gegenprüfung)', () => withEnv({ NKA_TEST_TODAY: '2026-01-20' }, async (s) => {
+  const t = await tenancyOf(s)
+  await rent(s, t.id, '2025-10-02', 95000)
+  // Am 20.12. werden 300 € erfasst (Vorauszahlung November und Dezember, 100 € Kaltmiete November); offen bleiben vom
+  // November 650 €. Am selben Tag wird die Vereinbarung darüber angelegt.
+  await rent(s, t.id, '2025-12-20', 30000)
+  const november = (await s.api<InstallmentOptions>(`/api/installment-plans/options?tenancyId=${t.id}`)).months.find((m) => m.month === '2025-11')
+  assert.ok(november)
+  const half = Math.floor(november.cents / 2)
+  const plan = await post<InstallmentPlan>(s, '/api/installment-plans', { tenancyId: t.id, subject: 'arrears', agreedOn: '2025-12-20', months: [november], rates: [{ dueOn: '2026-01-15', cents: half }, { dueOn: '2026-02-15', cents: november.cents - half }] })
+  await createdOnSet(s, plan.id, '2025-12-20')
+  const [view] = await s.api<InstallmentPlanView[]>('/api/installment-plans')
+  assert.ok(view)
+  assert.equal(view.paidCents, 0)
+  assert.equal(view.overdueCents, half)
+  const { reminder } = await s.api<{ reminder: { open: { month: string; openCents: number }[] } }>(`/api/rentledger/2026/statement/${t.id}`)
+  assert.equal(reminder.open.find((m) => m.month === '2025-11')?.openCents, view.overdueCents)
+}))

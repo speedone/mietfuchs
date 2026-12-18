@@ -427,11 +427,13 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
     return rest - take
   }
 
-  // #988: die gestundeten Teile, die für diese Zahlung gelten (Vereinbarung am oder vor ihrem Tag angelegt).
+  // #988: die gestundeten Teile, die für diese Zahlung gelten: Vereinbarung **vor** ihrem Tag angelegt. Eine Zahlung vom
+  // Tag des Anlegens steckt schon im vereinbarten Betrag (er ist der beim Anlegen offene) und tilgt wie ohne Vereinbarung
+  // (Gegenprüfung nach der Durchsicht).
   type Deferred = { k: number; cents: number; dueOn: string; rateMonth: number }
   const totalOpenOf = (k: number): number => COMPONENTS.reduce((a, c) => a + openOf(k, c), 0)
   const deferralsOf = (p: AllocationPayment): Deferred[] =>
-    (t.deferredRent ?? []).filter((d) => compareText(p.date, d.from) >= 0)
+    (t.deferredRent ?? []).filter((d) => compareText(p.date, d.from) > 0)
       .flatMap((d) => d.parts.filter((x) => MONTH_KEY.test(x.month) && x.cents > 0).map((x) => ({ k: monthIndex(x.month), cents: x.cents, dueOn: x.dueOn, rateMonth: monthIndex(x.dueOn) })))
   // Was im Monat k über allen Teilen liegt, deren Rate erst nach dem Tag `until` fällig wird (Durchsicht M1: nach dem Tag;
   // für das Ende eines Monats `until` = 'JJJJ-MM-31', das als Text hinter jedem Tag des Monats steht).

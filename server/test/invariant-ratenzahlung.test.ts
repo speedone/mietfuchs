@@ -8,7 +8,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { equalRates, monthAfter } from '../../shared/installments.ts'
 import type { InstallmentPlan } from '../../shared/types.ts'
-import { deferralParts, deferredRentOf, paidTowardArrears, planStatus } from '../src/installments.ts'
+import { deferralParts, deferredRentOf, planStatus, planViews } from '../src/installments.ts'
+import { rentOpenByMonth, rentStatement } from '../src/calc.ts'
+import { snapshotOf, type SnapshotTenancy } from '../src/snapshot.ts'
 import { allocateRentPayments, monthCoverage, type AllocationPayment, type AllocationSlice, type AllocationTenancy } from '../src/rentAllocation.ts'
 import { compareText } from '../src/apportion.ts'
 import { allocateRentPayments as allocateOnMain } from '../testing/rentAllocationMain.ts'
@@ -30,13 +32,14 @@ function openByMonth(t: AllocationTenancy, slices: readonly AllocationSlice[], m
 }
 const dayBefore = (day: string): string => new Date(Date.parse(`${day}T00:00:00Z`) - 86400000).toISOString().slice(0, 10)
 
-// Eine Vereinbarung, angelegt am Tag einer Zahlung, über ein bis drei Monate, die an diesem Tag offen sind (Betrag höchstens
-// das Offene), gedruckt bis 20 Tage früher, in ein bis zwölf Raten mit einem Tag mitten im Monat.
+// Eine Vereinbarung, angelegt am Tag einer Zahlung, über ein bis drei Monate, die an diesem Tag nach seinen Zahlungen offen
+// sind (Betrag höchstens das Offene; eine Zahlung vom Tag des Anlegens steckt darin), gedruckt bis 20 Tage früher, in ein
+// bis zwölf Raten mit einem Tag mitten im Monat.
 function randomPlan(rnd: () => number, tenancy: AllocationTenancy & { id: string }, payments: readonly AllocationPayment[], createdOn: string): InstallmentPlan | null {
   const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
   const candidates = monthsBetween(tenancy.start.slice(0, 7), dayBefore(`${createdOn.slice(0, 7)}-01`).slice(0, 7))
   if (candidates.length === 0) return null
-  const open = openByMonth(tenancy, allocateOnMain(tenancy, payments), candidates, dayBefore(createdOn))
+  const open = openByMonth(tenancy, allocateOnMain(tenancy, payments), candidates, createdOn)
   const withOpen = candidates.filter((m) => (open.get(m) ?? 0) > 0)
   if (withOpen.length === 0) return null
   const picked = [...new Set(Array.from({ length: int(1, 3) }, () => withOpen[int(0, withOpen.length - 1)] ?? ''))].filter((m) => m !== '').sort()
@@ -73,7 +76,7 @@ test('Ratenvereinbarung: Raten und Teile ergeben den Betrag, je Monat genau den 
   }
 })
 
-test('Ratenvereinbarung: jede Zahlung wird ganz verteilt, Zahlungen vor dem Anlegen tilgen wie in main', () => {
+test('Ratenvereinbarung: jede Zahlung wird ganz verteilt, Zahlungen bis zum Tag des Anlegens tilgen wie in main', () => {
   for (const seed of seeds()) {
     const { tenancy, payments, plan } = caseOf(seed)
     if (!plan) continue
@@ -81,7 +84,7 @@ test('Ratenvereinbarung: jede Zahlung wird ganz verteilt, Zahlungen vor dem Anle
     const after = allocateRentPayments({ ...tenancy, deferredRent: deferredRentOf([plan], tenancy.id) }, payments)
     for (const p of payments) {
       assert.equal(sumOf(after, p.id), sumOf(main, p.id), `Startwert ${seed}, Zahlung ${p.id}`)
-      if (p.date < plan.createdOn) assert.deepEqual(ofPayment(after, p.id), ofPayment(main, p.id), `Startwert ${seed}, Zahlung ${p.id} vor dem Anlegen`)
+      if (p.date <= plan.createdOn) assert.deepEqual(ofPayment(after, p.id), ofPayment(main, p.id), `Startwert ${seed}, Zahlung ${p.id} bis zum Tag des Anlegens`)
     }
   }
 })
@@ -112,7 +115,7 @@ test('Ratenvereinbarung: eine Zahlung tilgt Gestundetes erst, wenn am Tag nichts
     const parts = deferralParts(plan)
     const ordered = [...payments].sort((a, b) => compareText(a.date, b.date) || Number(b.amountCents < 0) - Number(a.amountCents < 0) || compareText(a.id, b.id))
     for (const [i, p] of ordered.entries()) {
-      if (p.amountCents <= 0 || p.designatedMonth || p.date < plan.createdOn) continue
+      if (p.amountCents <= 0 || p.designatedMonth || p.date <= plan.createdOn) continue
       const upTo = ordered.slice(0, i + 1)
       const slices = allocateRentPayments(t, upTo)
       const months = monthsBetween(tenancy.start.slice(0, 7), p.date.slice(0, 7)).filter((m) => tenancy.end === null || m <= tenancy.end.slice(0, 7))
@@ -135,28 +138,55 @@ test('Ratenvereinbarung: eine Zahlung tilgt Gestundetes erst, wenn am Tag nichts
   assert.ok(checked > 0, 'kein Fall, in dem eine Zahlung Gestundetes tilgt')
 })
 
-// M2: Auf die Vereinbarung zählt je Monat höchstens, um wie viel der Monat seit dem Anlegen weniger offen ist; was vor dem
-// Anlegen gezahlt war, steckt schon im Betrag der Vereinbarung. S1: Der Stand verlangt nie mehr, als offen ist, und ohne
-// offenen Betrag gibt es keinen Verfall.
-test('Ratenvereinbarung: gezahlt wird nur gezählt, was seit dem Anlegen getilgt ist; offen höchstens das wirklich Offene', () => {
+// Gegenprüfung nach der Durchsicht (M2, S1): Gezahlt auf die Vereinbarung ist der vereinbarte Betrag minus dem heute noch
+// Offenen, also zählt keine Zahlung doppelt. Fenster und Mietkonto sagen dasselbe: Was das Fenster überfällig nennt, ist
+// der Rückstand der Monate der Vereinbarung im Mietkonto. Die Vereinbarung nimmt die Monate, die das Mietkonto am Tag des
+// Anlegens nach dessen Zahlungen offen nennt, ganz; dazu manchmal eine Zahlung, die am, vor oder nach diesem Tag liegt,
+// aber erst nach dem Anlegen eingetragen ist. Gerechnet mit calc.ts wie die Routen.
+const unitOf = (t: SnapshotTenancy) => ({ id: t.unitId, name: 'EG', areaM2: 50, participates: true })
+test('Ratenvereinbarung: Fenster gleich Mietkonto für Zahlungen am, vor und nach dem Tag des Anlegens', () => {
+  let compared = 0
+  let withOverdue = 0
   for (const seed of seeds()) {
-    const { rnd, tenancy, payments, plan } = caseOf(seed)
-    if (!plan) continue
-    const t = { ...tenancy, deferredRent: deferredRentOf([plan], tenancy.id) }
-    const slices = allocateRentPayments(t, payments)
-    const last = payments.map((p) => p.date).sort().at(-1) ?? plan.createdOn
-    const today = compareText(last, plan.createdOn) > 0 && rnd() < 0.7 ? last : monthAfter(plan.createdOn, 3)
-    const months = (plan.months ?? []).map((m) => m.month)
-    const before = openByMonth(t, slices, months, dayBefore(plan.createdOn))
-    const now = openByMonth(t, slices, months, today)
-    for (const m of plan.months ?? []) {
-      const paid = paidTowardArrears({ createdOn: plan.createdOn, months: [m] }, slices, today)
-      assert.ok(paid <= Math.max(0, (before.get(m.month) ?? 0) - (now.get(m.month) ?? 0)), `Startwert ${seed}, ${m.month}: ${paid} gezählt`)
+    const rnd = makeRng(seed)
+    const { tenancy, payments: stockPayments } = randomRentStock(rnd)
+    const createdOn = stockPayments[Math.floor(rnd() * stockPayments.length)]?.date
+    if (!createdOn) continue
+    const payments = [...stockPayments]
+    const snap = (t: SnapshotTenancy, list: readonly AllocationPayment[], asOf: string) =>
+      snapshotOf({ units: [unitOf(t)], tenancies: [t], costItems: [], meters: [], readings: [], payments: list.map((p) => ({ ...p, tenancyId: t.id })), closedSettlements: [] }, Number(asOf.slice(0, 4)))
+    const atCreation = rentOpenByMonth(snap(tenancy, payments, createdOn), tenancy.id, { asOf: createdOn })
+    const months = [...atCreation].filter(([m, c]) => c > 0 && compareText(m, createdOn.slice(0, 7)) < 0).sort(([a], [b]) => compareText(a, b)).slice(-3).map(([month, cents]) => ({ month, cents }))
+    const totalCents = months.reduce((a, m) => a + m.cents, 0)
+    if (totalCents === 0) continue
+    const int = (lo: number, hi: number): number => lo + Math.floor(rnd() * (hi - lo + 1))
+    const firstDue = monthAfter(createdOn, int(0, 2)).slice(0, 8) + String(int(2, 27)).padStart(2, '0')
+    const rates = equalRates(totalCents, Math.min(int(1, 12), totalCents), compareText(firstDue, createdOn) < 0 ? createdOn : firstDue)
+    const plan: InstallmentPlan = { id: 'p', tenancyId: tenancy.id, subject: 'arrears', agreedOn: rnd() < 0.5 ? dayBefore(createdOn) : createdOn, createdOn, totalCents, rates, months, acceleration: false }
+    // Nachgetragen: eine Zahlung am, vor oder nach dem Tag des Anlegens, erst nach dem Anlegen erfasst.
+    if (rnd() < 0.5) {
+      const shift = int(-1, 1)
+      const day = shift === 0 ? createdOn : shift < 0 ? dayBefore(createdOn) : monthAfter(createdOn, 0).slice(0, 8) + String(Math.min(28, Number(createdOn.slice(8, 10)) + 1)).padStart(2, '0')
+      payments.push({ id: 'nachgetragen', date: day, amountCents: int(1, totalCents) })
     }
-    const limit = (plan.months ?? []).reduce((a, m) => a + Math.min(m.cents, now.get(m.month) ?? 0), 0)
-    const status = planStatus(plan, paidTowardArrears(plan, slices, today), today, limit)
-    assert.ok(status.openCents <= limit, `Startwert ${seed}: offen ${status.openCents}, wirklich ${limit}`)
-    assert.ok(status.overdueCents <= status.openCents, `Startwert ${seed}`)
-    if (status.openCents === 0) assert.equal(status.lapsedOn, undefined, `Startwert ${seed}`)
+    const t: SnapshotTenancy = { ...tenancy, deferredRent: deferredRentOf([plan], tenancy.id) }
+    const slices = allocateRentPayments(t, payments)
+    const lastRate = plan.rates.at(-1)?.dueOn ?? createdOn
+    for (const today of [createdOn, plan.rates[0]?.dueOn ?? createdOn, monthAfter(plan.rates[0]?.dueOn ?? createdOn, 0).slice(0, 8) + '28', monthAfter(lastRate, 1)]) {
+      if (compareText(today, createdOn) < 0) continue
+      const s = snap(t, payments, today)
+      const open = rentOpenByMonth(s, t.id, { asOf: today })
+      const [view] = planViews([plan], { today, claims: [], slicesOf: () => slices, openOf: () => open, names: () => ({ tenantName: 'M', unitName: 'EG' }) })
+      if (!view) continue
+      const statement = rentStatement(s, t.id, { asOf: today })
+      const arrears = (statement?.open ?? []).filter((m) => months.some((x) => x.month === m.month)).reduce((a, m) => a + m.openCents, 0)
+      const at = `Startwert ${seed}, angelegt ${createdOn}, heute ${today}`
+      assert.equal(view.paidCents + view.openCents, totalCents, at)
+      assert.equal(view.overdueCents, arrears, `${at}: Fenster ${view.overdueCents} überfällig, Mietkonto ${arrears} Rückstand`)
+      if (view.openCents === 0) assert.equal(view.lapsedOn, undefined, at)
+      compared++
+      if (arrears > 0) withOverdue++
+    }
   }
+  assert.ok(compared > 100 && withOverdue > 10, `zu wenige Fälle: ${compared} verglichen, ${withOverdue} mit Rückstand`)
 })

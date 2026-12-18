@@ -92,3 +92,8 @@ test('Stundung, zwei Vereinbarungen: am 08.01. erst der Januar, dann beide Raten
   assert.deepEqual(byMonth(slices, 'jan'), { '2026-01': 80000, '2025-11': 40000, '2025-12': 40000 })
   assert.deepEqual(byMonth(slices, 'feb'), { '2026-02': 80000 })
 })
+
+test('Stundung: eine Zahlung am Tag des Anlegens gilt als vor der Vereinbarung, sie steckt im vereinbarten Betrag (Gegenprüfung)', () => {
+  const slices = allocateRentPayments(tenancy(), [rentPayment('dez', '2025-12-20', 80000)])
+  assert.deepEqual(byMonth(slices, 'dez'), { '2025-11': 60000, '2025-12': 20000 })
+})

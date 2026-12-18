@@ -128,6 +128,6 @@ test('Texte: Stand, Verfall, Rückfrage, Hinweis zur Klausel', () => {
   expect(nb(lapsedText({ lapsedOn: '2027-01-01', openCents: 40000 }))).toContain('ganze offene Rest von 400,00 €')
   expect(nb(removeQuestion({ label: 'Mietrückstand 11/2026', agreedOn: '2026-12-01', totalCents: 50000 }).message)).toContain('Mietrückstand 11/2026 (500,00 €, vom 01.12.2026)')
   expect(ACCELERATION_HINT).not.toContain('Im Zweifel ohne.')
-  expect(ACCELERATION_HINT).toContain('in Verzug (§ 286 BGB)')
+  expect(ACCELERATION_HINT).toContain('„Geraten Sie mit einer Rate ganz oder teilweise in Verzug (§ 286 BGB), wird der gesamte noch offene Betrag sofort fällig.“')
   expect(ACCELERATION_HINT).not.toMatch(/\b(ich|wir)\b/i)
 })

@@ -1538,24 +1538,25 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
     arrearsCents += cents
     arrearsByMonth.set(m, (arrearsByMonth.get(m) ?? 0) + cents)
   }
-  // #988: Mit Stichtag ist von einem Monat einer Ratenvereinbarung über einen Mietrückstand nicht Rückstand, was erst mit
+  // #988: Mit Stichtag ist von den Monaten einer Ratenvereinbarung über einen Mietrückstand nicht Rückstand, was erst mit
   // einer noch nicht überfälligen Rate fällig wird (Stundung; überfällig ab dem Tag nach dem Fälligkeitstag, wie
-  // installments.ts). Ohne Stichtag (Steuer, Regression) wie bisher.
+  // installments.ts). Ohne Stichtag (Steuer, Regression) wie bisher. Gegenprüfung nach der Durchsicht: je Vereinbarung,
+  // nicht je Teil. Gestundet ist höchstens, was die noch nicht überfälligen Raten verlangen, und höchstens, was von den
+  // vereinbarten Beträgen der Monate offen ist; es liegt auf den jüngsten Monaten. So ist der Rückstand der Monate genau
+  // das Überfällige im Fenster (vereinbart minus offen, der Reihe nach auf die Raten), gleich welchen Monat eine Zahlung
+  // getilgt hat.
   const deferredByMonth = new Map<string, number>()
-  const heldAt = (m: string): number => {
-    const asOf = due.asOf
-    if (asOf === undefined) return 0
-    return (t.deferredRent ?? []).filter((d) => compareText(d.from, asOf) <= 0)
-      .reduce((a, d) => a + d.parts.reduce((b, x) => (x.month === m && compareText(asOf, x.dueOn) <= 0 ? b + x.cents : b), 0), 0)
-  }
+  const deferrals = due.asOf === undefined ? [] : (t.deferredRent ?? []).filter((d) => compareText(d.from, due.asOf ?? '') <= 0)
+  const deferredMonths = new Set(deferrals.flatMap((d) => d.parts.map((x) => x.month)))
+  const pendingByMonth = new Map<string, number>()
   for (const m of months) {
     if (compareText(m, spanLast) > 0) break
     if (!monthIsArrears(contract, m, due)) continue
     const c = coverage.get(m)
     if (!c) continue
-    const held = heldAt(m)
+    const held = deferredMonths.has(m)
     let monthArrears = 0
-    const addArrearsOfMonth = held === 0 ? addArrears : (_m: string, cents: number): void => { monthArrears += cents }
+    const addArrearsOfMonth = !held ? addArrears : (_m: string, cents: number): void => { monthArrears += cents }
     for (const comp of B_COMPONENTS) addArrearsOfMonth(m, openOf(c, comp))
     for (const comp of A_COMPONENTS) {
       const open = openOf(c, comp)
@@ -1577,12 +1578,27 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
         addArrearsOfMonth(m, open)
       }
     }
-    if (held > 0) {
-      const deferred = Math.min(held, Math.max(0, monthArrears))
-      if (deferred > 0) deferredByMonth.set(m, deferred)
-      addArrears(m, monthArrears - deferred)
+    if (held) pendingByMonth.set(m, monthArrears)
+  }
+  const asOf = due.asOf
+  if (asOf !== undefined) {
+    const left = new Map([...pendingByMonth].map(([m, c]) => [m, Math.max(0, c)]))
+    for (const d of deferrals) {
+      const agreed = new Map<string, number>()
+      for (const x of d.parts) agreed.set(x.month, (agreed.get(x.month) ?? 0) + x.cents)
+      const openOfPlan = (m: string): number => Math.min(agreed.get(m) ?? 0, left.get(m) ?? 0)
+      const notDue = d.parts.filter((x) => compareText(asOf, x.dueOn) <= 0).reduce((a, x) => a + x.cents, 0)
+      let hold = Math.min(notDue, [...agreed.keys()].reduce((a, m) => a + openOfPlan(m), 0))
+      for (const m of [...agreed.keys()].sort((a, b) => compareText(b, a))) {
+        const h = Math.min(hold, openOfPlan(m))
+        if (h <= 0) continue
+        hold -= h
+        left.set(m, (left.get(m) ?? 0) - h)
+        deferredByMonth.set(m, (deferredByMonth.get(m) ?? 0) + h)
+      }
     }
   }
+  for (const [m, monthArrears] of pendingByMonth) addArrears(m, monthArrears - (deferredByMonth.get(m) ?? 0))
   const notDemandable = statements.flatMap((s): NotDemandable[] => {
     const cents = byStatement.get(s)
     const v = verdictOf(s)

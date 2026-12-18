@@ -54,27 +54,29 @@ test('Stand: mehr gezahlt als vereinbart zählt höchstens den Betrag, weniger a
   assert.equal(planStatus(plan(), -500, '2026-05-01').paidCents, 0)
 })
 
-test('Stand: offen höchstens, was vom Gegenstand noch offen ist; ohne offenen Betrag kein Verfall (Durchsicht S1)', () => {
-  // Am 02.03. ist die erste Rate überfällig; offen sind vom Gegenstand aber nur noch 300 € (Abrechnung kleiner neu abgeschlossen).
-  const capped = planStatus(plan({ acceleration: true }), 0, '2026-03-02', 30000)
+test('Stand: offen höchstens, was vom Gegenstand noch offen ist; ohne offenen Betrag kein Verfall (Durchsicht S1)', async () => {
+  const { paidOf } = await import('../src/installments.ts')
+  // Am 02.03. ist die erste Rate überfällig; offen sind vom Gegenstand aber nur noch 300 € (Abrechnung kleiner neu
+  // abgeschlossen), ohne dass seit der Vereinbarung gezahlt wurde.
+  const capped = planStatus(plan({ acceleration: true }), paidOf(plan(), 30000), '2026-03-02', 0)
   assert.equal(capped.openCents, 30000)
-  assert.equal(capped.paidCents, 0)
   assert.equal(capped.overdueCents, 0)
   assert.equal(capped.lapsedOn, undefined)
   assert.equal(capped.capped, true)
   assert.deepEqual(capped.rates.map((r) => r.state), ['paid', 'paid', 'open'])
-  const nothing = planStatus(plan({ acceleration: true }), 0, '2026-05-02', 0)
+  const nothing = planStatus(plan({ acceleration: true }), paidOf(plan(), 0), '2026-05-02', 0)
   assert.equal(nothing.openCents, 0)
   assert.equal(nothing.overdueCents, 0)
   assert.equal(nothing.lapsedOn, undefined)
   assert.equal(nothing.capped, true)
-  // Ohne Grenze oder mit mehr offen als verlangt: wie bisher, ohne Kennzeichen.
-  assert.equal(planStatus(plan({ acceleration: true }), 0, '2026-03-02', 200000).lapsedOn, '2026-02-01')
-  assert.equal(planStatus(plan(), 0, '2026-03-02', 90000).capped, undefined)
-  // Erklärt eine Zahlung ab dem gedruckten Tag das Weniger (vor dem Anlegen gezahlt, danach eingetragen), kein Kennzeichen.
-  const explained = planStatus(plan(), 0, '2026-03-02', 60000, 30000)
+  // Mehr offen als verlangt: nichts gezahlt, wie bisher, ohne Kennzeichen.
+  assert.equal(planStatus(plan({ acceleration: true }), paidOf(plan(), 200000), '2026-03-02', 0).lapsedOn, '2026-02-01')
+  assert.equal(planStatus(plan(), paidOf(plan(), 90000), '2026-03-02', 0).capped, undefined)
+  // Erklären Zahlungen seit der Vereinbarung das Weniger, kein Kennzeichen; auch nicht bei vorab gezahlten Raten.
+  const explained = planStatus(plan(), paidOf(plan(), 60000), '2026-03-02', 30000)
   assert.equal(explained.capped, undefined)
   assert.equal(explained.openCents, 60000)
+  assert.equal(planStatus(plan(), paidOf(plan(), 0), '2026-01-20', 90000).capped, undefined)
 })
 
 test('Offene Posten: die Erinnerung fordert höchstens, was vom Posten offen ist (Durchsicht S1)', async () => {
@@ -126,4 +128,15 @@ test('Zwei Vereinbarungen mit Raten an denselben Tagen: jede zählt nur, was auf
   // 1.400 € am 20.01.: November 400 (fällig, älter), Dezember 400, Januar 600.
   assert.deepEqual(views.map((v) => [v.id, v.paidCents, v.openCents, v.overdueCents]), [['a', 40000, 40000, 0], ['b', 40000, 40000, 0]])
   assert.equal(views.some((v) => v.capped), false)
+})
+
+test('Stand: gezahlt ist der vereinbarte Betrag minus dem noch Offenen; eine Zahlung vom Tag des Anlegens zählt nicht doppelt (Gegenprüfung)', async () => {
+  const { withInstallments } = await import('../src/installments.ts')
+  // Angelegt am 10.01. über die beim Anlegen offenen 900 €; die 100 € vom 10.01. sind darin schon abgezogen.
+  const c = { tenancyId: 't1', designation: 'objekt:o1|2025', openCents: 90000, payments: [{ paymentId: 'x', date: '2026-01-10', cents: 10000 }] }
+  const [x] = withInstallments([c], [plan()], '2026-03-02')
+  assert.equal(x?.installmentOverdueCents, 60000)
+  // Danach gezahlte 250 € tilgen die erste Rate fast ganz.
+  const later = { ...c, openCents: 65000, payments: [...c.payments, { paymentId: 'y', date: '2026-01-20', cents: 25000 }] }
+  assert.equal(withInstallments([later], [plan()], '2026-03-02')[0]?.installmentOverdueCents, 35000)
 })

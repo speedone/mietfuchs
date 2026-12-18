@@ -28,9 +28,9 @@ export type InstallmentLetterView = {
 
 // Der Satz der Verfallklausel im Ausdruck; dieselbe Fassung zeigt das Fenster am Häkchen (ACCELERATION_HINT). Schwelle
 // ist der Verzug (§ 286 BGB), also nicht ein Ausbleiben, das der Mieter nicht zu vertreten hat (Abs. 4); „ganz oder
-// teilweise“ wie § 498 Abs. 1 BGB. Begründung und Quellen: Entwurf 2026-12-18-ratenzahlung-design.md, Punkt 4.
+// teilweise“ wie § 498 Abs. 1 BGB. Gesiezt wie das übrige Schreiben, das den Mieter anredet. Begründung und Quellen: Entwurf 2026-12-18-ratenzahlung-design.md, Punkt 4.
 export const ACCELERATION_CLAUSE =
-  'Gerät der Mieter mit einer Rate ganz oder teilweise in Verzug (§ 286 BGB), wird der gesamte noch offene Betrag sofort fällig.'
+  'Geraten Sie mit einer Rate ganz oder teilweise in Verzug (§ 286 BGB), wird der gesamte noch offene Betrag sofort fällig.'
 
 export function installmentLetterView(i: {
   plan: Pick<InstallmentPlan, 'agreedOn' | 'totalCents' | 'rates' | 'acceleration' | 'months' | 'subject'>

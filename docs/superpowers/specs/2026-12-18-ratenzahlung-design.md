@@ -50,8 +50,9 @@ Rangfolge Gesetz, BGH, etablierte Praxis. Alle Quellen am 18.12.2026 selbst gele
    Fälligkeitstermin für die anfängliche Stundung und lässt offen, ob jede nachträgliche Aufschubvereinbarung erfasst
    ist. Mietfuchs prüft Verjährung nicht (wie bisher, § 195 BGB im Mietkonto) und sagt dazu nichts; Folgen keine.
 4. **Verfallklausel**: eine Fälligkeitsabrede, keine Vertragsstrafe, solange sie nichts aufschlägt (§ 555 BGB).
-   Mietfuchs bietet sie im Ausdruck an, **nie vorgewählt**, mit Hinweis. **Wortlaut** (Durchsicht S3): „Gerät der Mieter
-   mit einer Rate ganz oder teilweise in Verzug (§ 286 BGB), wird der gesamte noch offene Betrag sofort fällig.“
+   Mietfuchs bietet sie im Ausdruck an, **nie vorgewählt**, mit Hinweis. **Wortlaut** (Durchsicht S3): „Geraten Sie mit
+   einer Rate ganz oder teilweise in Verzug (§ 286 BGB), wird der gesamte noch offene Betrag sofort fällig.“ (gesiezt wie
+   das übrige Schreiben)
    Begründung: Der BGH (VIII ZR 242/24) hat in AGB einer Ratenvereinbarung mit einem Verbraucher sogar die strengere
    Fassung „nicht fristgerecht und vollständig“ gehalten, ohne Verzug als Voraussetzung (Rn. 55) und schon bei einer
    unvollständigen Rate. Die gewählte Fassung bleibt dahinter zurück: Sie verlangt Verzug, also kein Verfall, wenn der
@@ -121,36 +122,37 @@ Eine Stelle, rein: `server/src/installments.ts`.
 
 - **Vorschlag** `equalRates(total, n, firstDue)`: n gleiche Raten im Monatsabstand, Tag wie die erste (am Monatsende
   geklemmt), Rest-Cent auf der letzten.
-- **Stand** `planStatus(plan, paidCents, today, openLimit, explained)`: das an die Vereinbarung Gezahlte der Reihe nach
-  auf die Raten (älteste zuerst); je Rate `paid`, `partial`, `open` oder `overdue` (Tag nach dem Fälligkeitstag, ohne
+- **Stand** `planStatus(plan, paidCents, today, explained)`: das auf die Vereinbarung Gezahlte der Reihe nach auf die
+  Raten (älteste zuerst); je Rate `paid`, `partial`, `open` oder `overdue` (Tag nach dem Fälligkeitstag, ohne
   Bankgeschäftstage: vereinbart ist ein Kalendertag, § 286 Abs. 2 Nr. 1 BGB), Summen gezahlt, offen, überfällig.
-- **Gezahlt ab dem Anlegen** (Durchsicht M2): Als Rate zählt nur eine Zahlung mit Datum ab `created_on`. Vorher galt
-  `agreed_on`; ein gedruckter Tag vor dem Anlegen zählte dann eine Zahlung, die schon im vereinbarten Betrag fehlte
-  (der Betrag ist der beim Anlegen noch offene), ein zweites Mal. **Grenze**: Zahlungen tragen keinen Zeitpunkt der
-  Buchung, nur ihr Datum. Eine erst nach dem Anlegen eingetragene Zahlung mit Datum davor zählt deshalb nicht als Rate,
-  senkt aber das Offene; das fängt die Begrenzung (nächster Punkt) auf.
-  - Nachzahlung: die Zahlungen, die die offenen Posten diesem Posten anrechnen, ab `created_on` (`settlementClaims`).
-  - Mietrückstand: was die Tilgung ab `created_on` auf die Monate der Vereinbarung gebucht hat, je Monat höchstens der
-    vereinbarte Betrag (`allocateRentPayments`).
-- **Offen höchstens, was wirklich offen ist** (Durchsicht S1, `openLimitOf`): Nachzahlung der offene Betrag des Postens
-  (nach dem Wiederöffnen 0), Mietrückstand je Monat höchstens der offene Betrag des Monats (`rentOpenByMonth`:
-  Rückstand und gestundet). Als gezahlt gilt dann `max(gezahlt, Gesamt − offen)`; Raten, Überfälliges und `lapsedOn`
-  folgen daraus (ohne Offenes kein Verfall). `capped` setzt der Server nur, wenn der Abstand nicht durch Zahlungen ab dem
-  gedruckten Tag erklärt ist (eine vor dem Anlegen eingetragene Rate mit Datum zwischen `agreed_on` und `created_on`
-  ist kein Anlass); das Fenster sagt dann „Der vereinbarte Betrag ist höher als der noch offene; prüfen Sie die
-  Vereinbarung.“ Fenster, Mietkonto und Zahlungserinnerung rechnen mit derselben Zahl (api-ratenzahlung.test.ts, M2).
+- **Gezahlt = vereinbart minus noch offen** (Gegenprüfung nach der Durchsicht, ersetzt die Zählung einzelner Zahlungen ab
+  `created_on`): `paidOf` nimmt den heute (bzw. zum Stichtag) noch offenen Betrag des Gegenstands, Nachzahlung der
+  offene Posten (nach dem Wiederöffnen 0), Mietrückstand je Monat der offene und gestundete Betrag, höchstens der
+  vereinbarte (`openLimitOf`, `rentOpenByMonth`), nach unten bei 0 gedeckelt. Vorher zählte eine Zahlung vom Tag des
+  Anlegens doppelt: Sie steckte schon im vereinbarten Betrag (dem beim Anlegen offenen) und zählte noch einmal als Rate
+  (`paidOn >= createdOn`). Jetzt kann keine Zahlung doppelt zählen, und eine erst nach dem Anlegen eingetragene ältere
+  Zahlung senkt das Offene wie jede andere. Ohne Offenes gibt es keinen Verfall (`lapsedOn`).
+- **„Vereinbarung prüfen“** (`capped`): bleibt nötig, denn mit „vereinbart minus offen“ hieße eine wieder geöffnete
+  Abrechnung (offen 0) sonst „Alles bezahlt“. Regel: Es ist mehr erledigt, als Zahlungen seit der Vereinbarung erklären
+  (Tag ab dem gedruckten oder nach dem Anlegen). Die vorgeschlagene Ersatzregel „offen kleiner als die noch nicht fälligen
+  Raten“ ist verworfen: Sie schlüge bei jeder vorab gezahlten Rate an. Das Fenster sagt dann „Der vereinbarte Betrag ist
+  höher als der noch offene; prüfen Sie die Vereinbarung.“
+- **Mietkonto je Vereinbarung, nicht je Teil** (`tenancyAccount`): Gestundet ist höchstens, was die noch nicht
+  überfälligen Raten verlangen, und höchstens, was von den vereinbarten Beträgen der Monate offen ist, gelegt auf die
+  jüngsten Monate. Der Rückstand der Monate ist damit genau das Überfällige im Fenster, gleich welchen Monat eine Zahlung
+  getilgt hat (eine Zahlung ohne Bestimmung vor der Vereinbarung tilgt etwa die Vorauszahlungen aller Monate).
 - **Stundung in der Tilgung** (`deferredRent` am Mietverhältnis, gesetzt im Schnappschuss wie `absorbedPrepayments`):
-  Die Raten verteilen sich der Reihe nach auf die Monate (älteste zuerst). Eine Zahlung ohne Bestimmung ab `created_on`
-  tilgt von einem Monat der Vereinbarung nur, was **am Tag der Zahlung** nicht mehr gestundet ist (Fälligkeitstag der
+  Die Raten verteilen sich der Reihe nach auf die Monate (älteste zuerst). Eine Zahlung ohne Bestimmung **nach**
+  `created_on` tilgt von einem Monat der Vereinbarung nur, was **am Tag der Zahlung** nicht mehr gestundet ist (Fälligkeitstag der
   Rate am oder vor dem Zahlungstag; Durchsicht M1: vorher galt der Monat, und 800 € am 08.01. tilgten die erst am 15.01.
   fällige Rate vor der Januarmiete, entgegen § 366 Abs. 2 BGB). Noch nicht fällige Teile kommen in der Reihe der noch
   nicht fälligen Forderungen nach ihrem Ratenmonat, im Ratenmonat vor dessen Miete (älter); nach dem Ende des
-  Mietverhältnisses vor „ohne Forderung“. Eine Zahlung mit Monat bleibt, wie sie ist (§ 366 Abs. 1 BGB). Zahlungen vor
-  `created_on` tilgen wie bisher. Mehrere Vereinbarungen mit Raten am selben Tag: jede Rate an ihrem Tag, unter fälligen
+  Mietverhältnisses vor „ohne Forderung“. Eine Zahlung mit Monat bleibt, wie sie ist (§ 366 Abs. 1 BGB). Zahlungen bis
+  einschließlich `created_on` tilgen wie bisher: Was am Tag des Anlegens gezahlt ist, steckt im vereinbarten Betrag. Mehrere Vereinbarungen mit Raten am selben Tag: jede Rate an ihrem Tag, unter fälligen
   der ältere Monat zuerst (rentAllocation-stundung.test.ts, S7).
-- **Rückstand** (`tenancyAccount`): Mit Stichtag zählt von einem Monat der Vereinbarung nur, was über den noch nicht
-  überfälligen Raten liegt; der Rest steht als `deferredCents` an der Zeile, Status `notDue`, wenn alles Offene gestundet
-  ist. Ohne Stichtag (Steuer, Regression) wie bisher.
+- **Rückstand** (`tenancyAccount`): Mit Stichtag zählt von den Monaten der Vereinbarung nicht, was gestundet ist (oben);
+  es steht als `deferredCents` an der Zeile, Status `notDue`, wenn alles Offene gestundet ist. Ohne Stichtag (Steuer,
+  Regression) wie bisher.
 - **Steuer**: keine eigene Regel. Zufluss ist die Zahlung an ihrem Tag; welche Monatsmiete sie tilgt, sagt dieselbe
   Tilgung wie im Mietkonto. Der Monat folgt also der Tilgung; Zahlungen um den Jahreswechsel können einem anderen Monat
   zufallen als ohne Vereinbarung (Durchsicht S2; Fall in calc-ratenzahlung.test.ts: 800 € am 28.12.2025 bei
@@ -177,7 +179,10 @@ Eine Stelle, rein: `server/src/installments.ts`.
   (Durchsicht S6). Die Vereinbarungen entstehen aus den wirklich offenen Beträgen am Tag vor `created_on`, mit Raten
   zur Monatsmitte und einem gedruckten Tag bis 20 Tage vor dem Anlegen; so sind M1 (Gestundetes erst, wenn am Tag
   nichts Fälliges mehr offen ist), M2 (gezählt nur, was seit dem Anlegen getilgt ist) und S1 (offen höchstens das
-  wirklich Offene) als eigene Invarianten sichtbar; beide waren auf dem Stand vor der Durchsicht rot.
+  wirklich Offene) als eigene Invarianten sichtbar; beide waren auf dem Stand vor der Durchsicht rot. Seit der
+  Gegenprüfung: **Fenster gleich Mietkonto** über zufällige Bestände mit calc.ts wie die Routen, je Fall vier Stichtage
+  (Anlegen, erste Fälligkeit, später im Monat, nach der letzten Rate), dazu manchmal eine nachgetragene Zahlung am, vor
+  oder nach dem Tag des Anlegens; das Überfällige im Fenster ist der Rückstand der Monate im Mietkonto.
 - Golden-Tests unverändert.
 
 ## Umsetzung (Schritt 1)
