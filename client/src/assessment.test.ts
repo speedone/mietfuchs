@@ -1,7 +1,7 @@
 // Die Entscheidungen der Komponente „Auswertung prüfen“ (Belegbuchung, #170), ohne DOM.
 import { afterEach, assert, describe, expect, it, vi } from 'vitest'
 import type { AssessmentLine, AssessmentView, BookingPreview, LineCandidate, LineSuggestion, Unit } from './types'
-import { editedGreenLines, bookDecisions, openBadgeClass, categoryOptions, decisionsOf, greenDecisions, initialRow, initialRows, isAssessment, isGreen, isPreview, linkChoices, fromSameReceipt, ampelNote, combinableLines, combineStart, combineSummary, combineFirst, combineRest, combineLabor, openCredits, sameReceiptTargets, linkAllRows, type CombineDraft, noteGroups, reasonChips, yearOptions, previewLines, shownRow, withConfirmed, lineVatNote, taxUnitChoices, taxUnitPatch, fieldsOf, type RowDraft } from './assessment'
+import { editedGreenLines, bookDecisions, openBadgeClass, categoryOptions, decisionsOf, greenDecisions, initialRow, initialRows, isAssessment, isGreen, isPreview, linkChoices, fromSameReceipt, ampelNote, combinableLines, combineStart, combineSummary, combineFirst, combineRest, combineLabor, openCredits, sameReceiptTargets, linkAllRows, type CombineDraft, noteGroups, reasonChips, yearOptions, previewLines, bookingTarget, shownRow, withConfirmed, lineVatNote, taxUnitChoices, taxUnitPatch, fieldsOf, type RowDraft } from './assessment'
 import { sameDraft } from './draft'
 import { taxUnitOptions } from './costForm'
 import { CATEGORIES } from './types'
@@ -268,6 +268,25 @@ it('Vorschau in Sätzen: neu, geändert, unverändert, mit Lohnanteil', () => {
   expect(lines[0]).toMatch(/^Neu für 2025: „Restmüll“ \(Müllabfuhr\) 700,00\s€$/)
   expect(lines[1]).toMatch(/^„Gartenpflege 2025“: 1\.500,00\s€ → 1\.450,00\s€; §35a-Lohn 1\.000,00\s€ → keiner$/)
   expect(lines[2]).toMatch(/^„Wasser 2025“ bleibt bei 1\.500,00\s€$/)
+})
+
+// Gegenprüfung von PR #1025 (#985): Bei abweichendem Rhythmus nennt die Vorschau je Position den Zeitraum, und zieht eine
+// Verknüpfung den Beleg in den gewählten Zeitraum, gelten Zeitraum und Umsatzsteuer der Vorschau, nicht die der Ansicht.
+it('Vorschau mit Zeitraum (#985, Gegenprüfung): Positionen nennen den Zeitraum, das Ziel der Vorschau geht der Ansicht vor', () => {
+  const p: BookingPreview = {
+    items: [
+      { costItemId: null, lines: [1], description: 'Straßenreinigung', category: 'Straßenreinigung', year: 2025, periodLabel: '01.01.–30.06.2025', beforeCents: null, afterCents: 9000, beforeLabor35aCents: null, afterLabor35aCents: null },
+      { costItemId: 'rw', lines: [0], description: 'Wasser', category: 'Wasser/Abwasser', year: 2025, periodLabel: '01.01.–30.06.2025', beforeCents: 30000, afterCents: 32000, beforeLabor35aCents: null, afterLabor35aCents: null },
+    ],
+    notices: [], errors: [], confirm: [], token: 't', targetPeriod: periodKey('2025-01'), targetLabel: '01.01.–30.06.2025', inputVatApplies: true,
+  }
+  const lines = previewLines(p)
+  expect(lines[0]).toMatch(/^Neu für 01\.01\.–30\.06\.2025: „Straßenreinigung“/)
+  expect(lines[1]).toMatch(/^„Wasser“ \(01\.01\.–30\.06\.2025\): 300,00\s€ → 320,00\s€$/)
+  const view = { targetPeriod: periodKey('2025-07'), targetLabel: '2025/2026', inputVatApplies: undefined }
+  expect(bookingTarget(view, p)).toEqual({ targetPeriod: '2025-01', targetLabel: '01.01.–30.06.2025', inputVatApplies: true })
+  expect(bookingTarget(view, { ...p, targetPeriod: undefined, targetLabel: undefined, inputVatApplies: undefined })).toEqual(view)
+  expect(bookingTarget(view, null)).toEqual(view)
 })
 
 describe('Antwort der Buchung lesen, ohne sie zu behaupten', () => {

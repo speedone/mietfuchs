@@ -13,7 +13,7 @@ import { rngOf } from '../testing/revertFlows.ts'
 import type { OpenedDatabase } from '../src/db/open.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
 import { createEntity, orphanPeriodKeys } from '../src/db/repository.ts'
-import { heatingPlants, periodChanges as periodChangesTable, properties } from '../src/db/schema.ts'
+import { closedSettlements, heatingPlants, periodChanges as periodChangesTable, properties } from '../src/db/schema.ts'
 import { createHeatingPlant } from '../src/db/heating.ts'
 import { readStock } from '../src/db/read.ts'
 import { followInvoiceDate, placeAssessment, saveAssessment } from '../src/db/assessments.ts'
@@ -79,10 +79,10 @@ test('Ampel (#985): Rechnungsdatum außerhalb des gewählten Zeitraums ist gelb 
   const november = draft({ year: 2026, invoiceDate: '2026-11-15', requestedYear: 2025, requestedPeriod: periodKey('2025-10') })
   const target = bookingPeriod(OKTOBER, november)
   assert.equal(otherPeriodReason(OKTOBER, november, target),
-    'Rechnungsdatum 15.11.2026 liegt in 2026/2027, gewählt war 2025/2026 - gebucht wird in 2026/2027; sonst das Jahr der Buchung auf 2025 ändern')
+    'Rechnungsdatum 15.11.2026 liegt in 2026/2027, gewählt war 2025/2026 - gebucht wird in 2026/2027; sonst das Jahr der Buchung auf 2025 ändern; mit einer Position in 2025/2026 verknüpft, wird der ganze Beleg dort gebucht')
   const maerz = draft({ year: 2026, invoiceDate: '2026-03-15', requestedYear: 2026, requestedPeriod: periodKey('2026-07') })
   assert.equal(otherPeriodReason(JULI, maerz, bookingPeriod(JULI, maerz)),
-    'Rechnungsdatum 15.03.2026 liegt in 2025/2026, gewählt war 2026/2027 - gebucht wird in 2025/2026; sonst verwerfen und unter Kosten in 2026/2027 erfassen')
+    'Rechnungsdatum 15.03.2026 liegt in 2025/2026, gewählt war 2026/2027 - gebucht wird in 2025/2026; sonst verwerfen und unter Kosten in 2026/2027 erfassen; mit einer Position in 2026/2027 verknüpft, wird der ganze Beleg dort gebucht')
   const passt = draft({ year: 2026, invoiceDate: '2026-11-15', requestedYear: 2026, requestedPeriod: periodKey('2026-10') })
   assert.equal(otherPeriodReason(OKTOBER, passt, bookingPeriod(OKTOBER, passt)), null)
   // Kalenderobjekt: der Satz wie bisher.
@@ -402,6 +402,30 @@ test('Nachtrag zum Rumpf (#985, Durchsicht S1): ohne Verknüpfen bleibt es beim 
     assert.equal((await opened.write((db) => bookAssessment(db, 'a-nachtrag', decisions, preview.token, { uploadDir, newId: () => `neu-${n++}` }))).kind, 'done')
     const perioden = (await opened.read(readStock)).costItems.filter((c: CostItem) => c.invoiceFile === 'nachtrag.pdf').map((c: CostItem) => c.period)
     assert.deepEqual(perioden, ['2025-07', '2025-07'])
+  })
+})
+
+// Gegenprüfung von PR #1025 (S1, Soll 1 und 2): Ist der Rumpf abgeschlossen, sagt die Vorschau es für jede Zeile, die nach
+// den Entscheidungen dorthin geht, auch für die neu angelegte. Die Vorschau nennt den Zeitraum nach den Entscheidungen
+// (Ziel des Plans, je Position der Zeitraum), und der gelbe Satz nennt den Weg über das Verknüpfen.
+test('Nachtrag zum Rumpf (#985, Gegenprüfung): abgeschlossener Rumpf, Vorschau und Satz nennen den Zeitraum nach den Entscheidungen', async () => {
+  await withWorld(async (opened, uploadDir) => {
+    const v = await nachtragZumRumpf(opened, uploadDir)
+    const satz = v.lines[0]?.suggestion?.reasons.find((r) => r.startsWith('Rechnungsdatum')) ?? assert.fail('kein Satz')
+    assert.match(satz, /mit einer Position in 01\.01\.–30\.06\.2025 verknüpft, wird der ganze Beleg dort gebucht/, satz)
+    await opened.write(async (db) => { await db.insert(closedSettlements).values({ propertyId: 'objekt-1', id: 'abschluss-rumpf', period: periodKey('2025-01'), closedAt: '2025-09-01', settlement: {} }) })
+    const decisions: LineDecision[] = [{ idx: 0, action: 'link', costItemId: 'rumpf-wasser' }, STRASSE]
+    const preview = await opened.read((db) => previewBooking(db, 'a-nachtrag', decisions, uploadDir))
+    assert.deepEqual([preview.targetPeriod, preview.targetLabel], ['2025-01', '01.01.–30.06.2025'])
+    assert.ok(preview.notices.some((n) => n.startsWith('„Frischwasser“:') && /abgeschlossen/.test(n)), preview.notices.join(' | '))
+    assert.ok(preview.notices.some((n) => n.startsWith('„Straßenreinigung“:') && /abgeschlossen/.test(n)), preview.notices.join(' | '))
+    assert.ok(preview.notices.some((n) => /mit der verknüpften Position in 01\.01\.–30\.06\.2025 gebucht/.test(n)), preview.notices.join(' | '))
+    assert.deepEqual(preview.items.map((i) => i.periodLabel), ['01.01.–30.06.2025', '01.01.–30.06.2025'])
+    // Ohne Verknüpfen: Ziel nach dem Datum, kein Wechsel, kein Hinweis auf den Rumpf.
+    const ohne = await opened.read((db) => previewBooking(db, 'a-nachtrag', [STRASSE], uploadDir))
+    assert.equal(ohne.targetPeriod, undefined)
+    assert.ok(!ohne.notices.some((n) => /abgeschlossen|verknüpften Position/.test(n)), ohne.notices.join(' | '))
+    assert.deepEqual(ohne.items.map((i) => i.periodLabel), ['2025/2026'])
   })
 })
 

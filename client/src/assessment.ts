@@ -252,15 +252,27 @@ const laborText = (c: number | null): string => (c === null ? 'keiner' : fmtEuro
 // Die Vorschau in Sätzen, je Position eine Zeile. Eine neue Position nennt ihr Jahr: Es ist das
 // Jahr aus dem Beleg und kann vom gewählten abweichen (Schlussdurchsicht, I1); nach dem Buchen
 // stünde sie sonst nicht in der Liste, die man gerade ansieht, und niemand wüsste, wo sie ist.
+// Bei abweichendem Rhythmus nennt jede Position ihren Zeitraum (`periodLabel`, #985, Gegenprüfung): Das Jahr allein sagt
+// dort nicht, ob in den Rumpf oder den Zeitraum danach gebucht wird.
 export function previewLines(p: BookingPreview): string[] {
   return p.items.map((i) => {
     if (i.costItemId === null) {
-      return `Neu für ${i.year}: „${i.description}“ (${i.category}) ${fmtEuro(i.afterCents)}${i.afterLabor35aCents ? `, davon §35a-Lohn ${fmtEuro(i.afterLabor35aCents)}` : ''}`
+      return `Neu für ${i.periodLabel ?? i.year}: „${i.description}“ (${i.category}) ${fmtEuro(i.afterCents)}${i.afterLabor35aCents ? `, davon §35a-Lohn ${fmtEuro(i.afterLabor35aCents)}` : ''}`
     }
+    const name = `„${i.description}“${i.periodLabel ? ` (${i.periodLabel})` : ''}`
     const labor = i.beforeLabor35aCents !== i.afterLabor35aCents ? `; §35a-Lohn ${laborText(i.beforeLabor35aCents)} → ${laborText(i.afterLabor35aCents)}` : ''
-    if (i.beforeCents === i.afterCents) return `„${i.description}“ bleibt bei ${fmtEuro(i.afterCents)}${labor}`
-    return `„${i.description}“: ${fmtEuro(i.beforeCents ?? 0)} → ${fmtEuro(i.afterCents)}${labor}`
+    if (i.beforeCents === i.afterCents) return `${name} bleibt bei ${fmtEuro(i.afterCents)}${labor}`
+    return `${name}: ${fmtEuro(i.beforeCents ?? 0)} → ${fmtEuro(i.afterCents)}${labor}`
   })
+}
+
+// Wohin gebucht wird: nach der Vorschau, wenn eine Verknüpfung den Beleg in den gewählten Zeitraum zieht (#985,
+// Gegenprüfung), sonst nach der Ansicht. Hinweis auf einen abgeschlossenen Zeitraum und Umsatzsteuer der Zeilen folgen ihm,
+// so rechnen Ansicht und Buchung mit demselben Zeitraum.
+type BookingTarget = Pick<AssessmentView, 'targetPeriod' | 'targetLabel' | 'inputVatApplies'>
+export function bookingTarget(v: BookingTarget, p: BookingPreview | null): BookingTarget {
+  if (p?.targetPeriod === undefined) return { targetPeriod: v.targetPeriod, targetLabel: v.targetLabel, inputVatApplies: v.inputVatApplies }
+  return { targetPeriod: p.targetPeriod, targetLabel: p.targetLabel, inputVatApplies: p.inputVatApplies }
 }
 
 // Was nach dem Buchen als erledigt dasteht: die Sätze der Vorschau und ihre Hinweise. Eine Buchung,

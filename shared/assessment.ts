@@ -269,7 +269,9 @@ export function otherPeriodReason(rules: PeriodRules, a: BookingSource & Pick<St
     const back = startYearOf(requested.key)
     const leads = back !== a.year && bookingPeriod(rules, { ...a, year: back, requestedPeriod: requested.key }).key === requested.key
     const way = leads ? `sonst das Jahr der Buchung auf ${back} ändern` : `sonst verwerfen und unter Kosten in ${periodLabel(requested)} erfassen`
-    return `Rechnungsdatum ${formatDayRange(day, day)} liegt in ${periodLabel(target)}, gewählt war ${periodLabel(requested)} - gebucht wird in ${periodLabel(target)}; ${way}`
+    // Der Weg über das Verknüpfen (Durchsicht S1, `chosenOtherPeriod`): Er zieht den ganzen Beleg in den gewählten Zeitraum.
+    const viaLink = chosenOtherPeriod(rules, a, target) === null ? '' : `; mit einer Position in ${periodLabel(requested)} verknüpft, wird der ganze Beleg dort gebucht`
+    return `Rechnungsdatum ${formatDayRange(day, day)} liegt in ${periodLabel(target)}, gewählt war ${periodLabel(requested)} - gebucht wird in ${periodLabel(target)}; ${way}${viaLink}`
   }
   return `Beleg aus ${a.year}, gewählt war ${requested ? periodLabel(requested) : a.requestedYear} - gebucht wird in ${periodLabel(target)}; sonst das Jahr der Buchung ändern`
 }

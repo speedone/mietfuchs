@@ -16,7 +16,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   zwei Zeiträume im selben Jahr beginnen. Ist eine Zeile eines Belegs gebucht, bleiben die übrigen im selben Zeitraum,
   auch wenn sich das Rechnungsdatum danach ändert. Ein Nachtrag zu einem Rumpf, dessen Rechnungsdatum schon im
   folgenden Zeitraum liegt, lässt sich mit der Position im gewählten Zeitraum verknüpfen; dann kommen alle Zeilen des
-  Belegs dorthin, die Zeile bleibt gelb. „Von Hand erfassen“ öffnet den Zeitraum, in dem das Rechnungsdatum
+  Belegs dorthin, die Zeile bleibt gelb; Vorschau und gelbe Zeile nennen diesen Weg, die Vorschau nennt je Position den
+  Zeitraum, und ist er abgeschlossen, sagt sie es für jede Zeile, auch eine neu angelegte. „Von Hand erfassen“ öffnet den Zeitraum, in dem das Rechnungsdatum
   liegt ([#985](https://github.com/speedone/mietfuchs/issues/985)).
 
 ## [0.25.0] – 2026-12-17
