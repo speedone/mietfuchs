@@ -726,7 +726,8 @@ Jeder Server, den ein Skript für eine Prüfung startet, bekommt `NKA_DATA_DIR`,
   vergleicht den Text mit `nachdruck.txt`. **Eine Fixture wird einmal erzeugt und nie erneuert** (das Skript weigert
   sich); zu jeder Nebenversion kommt beim Release ein Ordner dazu: `node scripts/altbestand-fixture.mjs --tag v1.0.0
   --port <frei>`, dann `NACHDRUCK=diff npm --prefix client test -- nachdruck` und `nachdruck.actual.txt` als
-  `nachdruck.txt` übernehmen. **Zweiter Bestand** `--stock heizung` (#759, ab v0.19.0, Ordner `<Version>+heizung`):
+  `nachdruck.txt` übernehmen, dazu die Erwartungen der neuen eingefrorenen Stände in
+  server/test/fixtures/frozen-leser.json (`FROZEN_LESER=diff`, nur neue Schlüssel übernehmen). **Zweiter Bestand** `--stock heizung` (#759, ab v0.19.0, Ordner `<Version>+heizung`):
   statt des Beispielbestands der aus [altbestand-heizung.mjs](altbestand-heizung.mjs), über die API der Version
   (Vorlagen `ensureUlmenweg` und „heizkostenabrechnung“ aus print-width-views.mjs und der Ölkessel aus perf-stock.mjs in
   der Fassung des Tags): „Ulmenhof 7“ mit Öl, eigener Heizkostenabrechnung (Wärmezähler, fernablesbar), Lieferungen,

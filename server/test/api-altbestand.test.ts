@@ -61,6 +61,12 @@ const KNOWN: Record<string, { path: RegExp, why: string, holds?: (line: string) 
   '0.22.0': [],
   '0.21.0+heizung': [],
   '0.22.0+heizung': [],
+  '0.23.0': [],
+  '0.24.0': [],
+  '0.25.0': [],
+  '0.23.0+heizung': [],
+  '0.24.0+heizung': [],
+  '0.25.0+heizung': [],
 }
 // Was mit jeder Version wandern darf, ohne dass sich am Bestand etwas ändert. **Nur an einer offenen Abrechnung**: Eine
 // abgeschlossene ist eingefroren, an ihr wandert nichts.
