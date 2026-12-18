@@ -11,6 +11,14 @@ Vorjahr übernommenen mit geschätztem Betrag) oder verwerfen. Eine Ampel markie
 erfasst sein könnte, die Vorschau zeigt, was mit jeder Position geschieht, und „Buchen“ tut genau
 das. Doppelt klicken oder neu laden bucht nichts zweimal.
 
+**In welchen Zeitraum gebucht wird.** Eine Rechnung mit Leistungszeitraum bucht Mietfuchs in den Abrechnungszeitraum
+der Leistung, eine ohne nach ihrem Rechnungsdatum. Liegt das Datum außerhalb des gewählten Zeitraums, ist die Zeile
+gelb und nennt den Zeitraum des Datums. Reicht der Leistungszeitraum über zwei Abrechnungszeiträume, etwa die
+Grundsteuer des Kalenderjahrs, wenn du Juli bis Juni abrechnest, teilt Mietfuchs die Zeile nach Tagen auf beide, wie
+beim Erfassen von Hand; Heizkosten und nicht umlagefähige Kosten teilt er nicht. Rechnest du nach dem Jahr der Zahlung
+ab, änderst du das Jahr der Buchung, dann wird nicht geteilt. Zum Verknüpfen stehen die Positionen des Zeitraums, in
+dem die Rechnung liegt oder in den sie bucht. Beim Abrechnen im Kalenderjahr merkst du davon nichts.
+
 **E-Rechnungen brauchen keine KI.** Trägt ein PDF eine E-Rechnung (ZUGFeRD oder Factur-X, das XML steckt im PDF),
 liest Mietfuchs Betrag, Datum, Rechnungssteller und Positionen direkt daraus, ohne Modell und ohne Netz, auch wenn
 keine KI eingerichtet ist. Die Auswertung steht dann wie jede andere unter „Zu prüfen“, mit dem Satz „Aus der
