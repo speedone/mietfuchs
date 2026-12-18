@@ -6,8 +6,7 @@ import type { PeriodKey, StoredAssessment, StoredAssessmentLine, UploadLinks } f
 import { withoutBooked, type BookedLine, type LineChange, type NewLine } from '../assessment.ts'
 import type { Database, Executor } from './client.ts'
 import { assessmentLines, assessments } from './schema.ts'
-import { parsePeriodKey, periodOfKey, rulesOf } from '../../../shared/period.ts'
-import { periodForYear } from '../../../shared/assessment.ts'
+import { parsePeriodKey, periodOfKey, periodStartingIn, rulesOf, startYearOf } from '../../../shared/period.ts'
 import { readProperties } from './read.ts'
 
 export type AssessmentRecord = { assessment: StoredAssessment; lines: StoredAssessmentLine[] }
@@ -19,18 +18,21 @@ export type NewAssessment = Omit<StoredAssessment, 'id' | 'createdAt' | 'nextIdx
   & Partial<Pick<StoredAssessment, 'source' | 'invoiceNumber' | 'eInvoiceNotes' | 'serviceFrom' | 'serviceTo'>>
   & { lines: NewLine[]; requestedPeriod?: PeriodKey | null }
 
-// Der gewählte Zeitraum (#208): aus dem gewählten Kalenderjahr nach den Regeln des Objekts
-// (`periodForYear`, beim Kalenderobjekt der Kalenderzeitraum), sobald es ein Objekt gibt (G-B7).
-// Ohne Objekt keiner; das Jahr bleibt dann stehen und ergibt beim Zuordnen den Zeitraum
-// (Durchsicht von #222, I1). Ein fester 'JJJJ-01' wäre bei einem anderen Rhythmus ein verwaister
-// Schlüssel, und jedes spätere Backup lehnte das Wiederherstellen ab (Nachprüfung von #222).
-// `sent`: ein mitgeschickter Zeitraum, nur wenn es ihn für das Objekt gibt.
+// Der gewählte Zeitraum (#208): aus dem gewählten Jahr nach den Regeln des Objekts, sobald es ein Objekt gibt (G-B7).
+// Das gewählte Jahr ist das Jahr der Seite, also das, in dem ihr Zeitraum beginnt (`startYearOf`); gemeint ist deshalb der
+// Zeitraum, der darin beginnt (`periodStartingIn`, #985). Vorher galt der mit der größten Überschneidung des Jahres: Bei
+// Oktober bis September und nach einem Rumpf (01.08.–31.12.2026) war dann der Vorgänger gewählt, und eine Rechnung dafür
+// buchte grün in den falschen Zeitraum. Ohne Objekt keiner; das Jahr bleibt dann stehen und ergibt beim Zuordnen den
+// Zeitraum (Durchsicht von #222, I1). Ein fester 'JJJJ-01' wäre bei einem anderen Rhythmus ein verwaister Schlüssel, und
+// jedes spätere Backup lehnte das Wiederherstellen ab (Nachprüfung von #222).
+// `sent`: ein mitgeschickter Zeitraum (die Seite, von der aus ausgewertet wurde), nur wenn es ihn für das Objekt gibt und
+// er im gewählten Jahr beginnt; so bleibt der zweite Zeitraum eines Jahres gewählt, das mit einem Rumpf beginnt.
 async function requestedPeriodOf(db: Database, propertyId: string | null, requestedYear: number | null, sent: unknown = null): Promise<PeriodKey | null> {
   if (propertyId === null) return null
   const rules = rulesOf((await readProperties(db)).find((p) => p.id === propertyId))
   const key = parsePeriodKey(sent)
-  if (key !== null && periodOfKey(rules, key) !== null) return key
-  return requestedYear === null ? null : periodForYear(rules, requestedYear).key
+  if (key !== null && periodOfKey(rules, key) !== null && (requestedYear === null || startYearOf(key) === requestedYear)) return key
+  return requestedYear === null ? null : periodStartingIn(rules, requestedYear).key
 }
 
 async function linesOf(db: Executor, assessmentId: string): Promise<StoredAssessmentLine[]> {
@@ -150,9 +152,12 @@ export async function placeAssessment(db: Database, id: string, change: { year?:
   if (change.year === undefined && change.propertyId === undefined) return 'ok'
   const propertyId = change.propertyId !== undefined ? change.propertyId : current.assessment.propertyId
   // Ein von Hand gesetztes Jahr ist zugleich das gewählte, mit oder ohne Objekt. Der gewählte
-  // Zeitraum folgt aus Jahr und Objekt (#208).
+  // Zeitraum folgt aus Jahr und Objekt (#208). Beginnt der bisher gewählte im neuen Jahr und bleibt das Objekt, bleibt er
+  // (#985, Durchsicht M1): Beginnen zwei Zeiträume im selben Jahr (Rumpf und neuer Rhythmus), wählte das Jahr sonst den
+  // ersten, und der Weg aus dem gelben Satz („das Jahr der Buchung auf … ändern“) buchte grün in den Rumpf.
   const requestedYear = change.year !== undefined ? change.year : current.assessment.requestedYear
-  await db.update(assessments).set({ ...change, requestedYear, requestedPeriod: await requestedPeriodOf(db, propertyId, requestedYear) }).where(eq(assessments.id, id))
+  const kept = propertyId === current.assessment.propertyId ? current.assessment.requestedPeriod : null
+  await db.update(assessments).set({ ...change, requestedYear, requestedPeriod: await requestedPeriodOf(db, propertyId, requestedYear, kept) }).where(eq(assessments.id, id))
   return 'ok'
 }
 

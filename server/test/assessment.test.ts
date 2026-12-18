@@ -384,7 +384,11 @@ test('viele Zeilen: kein Ziel ist eine Gutschrift, eine Position im anderen Zeit
     energyView(items, lines, booked).lines[1]?.suggestion?.sameReceipt
   assert.deepEqual(targets([strom({ amountCents: -5000 })], stromLines({ amountCents: -5000 }), [{ costItemId: 'strom', amountCents: -5000 }]), [], 'Gutschrift-Position')
   assert.deepEqual(targets([strom()], stromLines({}, { amountCents: -1000 })), [], 'Gutschrift-Zeile')
-  assert.deepEqual(targets([strom({ period: calendarPeriod(2025) })]), [], 'anderer Zeitraum')
+  // Anderer Zeitraum: Die zuerst gebuchte Zeile bindet das Ziel (#985, Durchsicht S3); eine weitere Position desselben
+  // Belegs in einem anderen Zeitraum ist kein Ziel.
+  const anders = strom({ id: 'strom-2025', period: calendarPeriod(2025) })
+  const dreiZeilen = [...stromLines(), stored({ idx: 2, description: 'Arbeitspreis alt', category: 'Allgemeinstrom', amountCents: 5000, costItemId: 'strom-2025', booking: 'created' })]
+  assert.deepEqual(targets([strom(), anders], dreiZeilen, [{ costItemId: 'strom', amountCents: 20000 }, { costItemId: 'strom-2025', amountCents: 5000 }])?.map((c) => c.id), ['strom'], 'anderer Zeitraum')
   assert.deepEqual(targets([strom({ key: 'amounts' })]), [], 'Einzelbeträge')
   assert.deepEqual(targets([strom({ key: 'external' })]), [], 'laut Gemeinschaftsabrechnung')
   assert.deepEqual(targets([strom({ sourceId: 'q', serviceFrom: '2026-01-01', serviceTo: '2026-12-31' })]), [], 'Teil einer aufgeteilten Rechnung')

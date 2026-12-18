@@ -53,7 +53,7 @@ import Steuer from './pages/Steuer'
 import Einstellungen from './pages/Einstellungen'
 import { guideStepTarget, navFor, splitTarget, tabLabel, type NavTarget, type Tab } from './nav'
 import { nextViewJump, ViewJumpProvider, type ViewJump } from './viewJump'
-import { periodKeyOfYear, placeOf } from './belegeView'
+import { placeOf, receiptPeriodKey } from './belegeView'
 import { localToday } from './periodForm'
 import { invoicePeriod, invoicePeriodNote, invoiceTargetDay, type WorkInvoiceStart } from './workInvoice'
 import { INBOX_DROP_REFUSED } from './inboxReferral'
@@ -472,14 +472,17 @@ function Shell() {
   const [receiptStart, setReceiptStart] = useState<ReceiptStart | null>(null)
   const openNewCostItem = async (u: ReceiptStart) => {
     const there = placeOf(u, { propertyId: properties.length > 1 ? property?.id ?? null : null, year: periodYear })
-    const dest = there ? properties.find((p) => p.id === (there.propertyId ?? property?.id)) : undefined
+    const otherProperty = there?.propertyId ?? null
+    const dest = properties.find((p) => p.id === (otherProperty ?? property?.id))
     // Gehört der Beleg einem Objekt, das es nicht mehr gibt, nicht still ins gewählte (Durchsicht K1)
     if (there && !dest) {
       toastShell(`„${u.originalName || u.file}“ gehört zu einem Objekt, das es nicht mehr gibt. Ordnen Sie ihn im Eingang einem Objekt zu.`, 'error')
       return
     }
-    if (there && dest) {
-      if (!(await switchTo(there.propertyId ?? undefined, periodKeyOfYear(rulesOf(dest), there.year ?? periodYear)))) return
+    // In den Zeitraum mit dem Rechnungsdatum, sonst in den der Seite (#985, Durchsicht S2, `receiptPeriodKey`)
+    const key = dest ? receiptPeriodKey(rulesOf(dest), u, otherProperty === null ? periodNow : null) : null
+    if (dest && key !== null && (otherProperty !== null || key !== periodKeyNow)) {
+      if (!(await switchTo(otherProperty ?? undefined, key))) return
       setTab('kosten')
       setReceiptStart(u)
       return

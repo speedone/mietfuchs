@@ -9,17 +9,16 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { AssessmentView, BookingPreview, CostItem, LineDecision } from '../../../shared/types.ts'
+import type { AssessmentView, BookingPreview, CostItem, LineDecision, PeriodKey } from '../../../shared/types.ts'
 import { describeAssessment, openTargets, type BookedLine, type OpenTarget, type OtherInvoice } from '../assessment.ts'
 import { planBooking, previewWith, settle, tokenSource, type BookingOutcome, type Planned } from '../bookingPlan.ts'
 import { narrowToProperty } from '../snapshot.ts'
-import { rulesOf } from '../../../shared/period.ts'
+import { periodOfKey, rulesOf } from '../../../shared/period.ts'
 import type { Database } from './client.ts'
 import { bookedLines, invoiceNumbers, listAssessments, readAssessment, writeLine, type AssessmentRecord, type InvoiceNumberRow } from './assessments.ts'
 import { readStock, type Stock } from './read.ts'
 import { insertCostItemIn, patchCostItemIn } from './repository.ts'
 import { plantRules } from '../../../shared/heatingPeriod.ts'
-import { bookingPeriod } from '../../../shared/assessment.ts'
 import { hasVatTenancyIn } from '../../../shared/vat.ts'
 import { uploadRows, type UploadRow } from './uploads.ts'
 
@@ -86,11 +85,12 @@ const heatingRulesFor = (ctx: Context, propertyId: string | null) => {
 // Mieter mit Umsatzsteuer im Objekt (#316): Nur dann zeigt der Eingang die enthaltene Steuer der Zeilen und bucht sie.
 const vatTenancyFor = (ctx: Context, propertyId: string | null) =>
   (propertyId === null ? undefined : hasVatTenancyIn(ctx.stock.tenancies, ctx.stock.units, propertyId))
-const inputVatApplies = (ctx: Context, a: AssessmentRecord['assessment']): boolean => {
+// `targetKey`: der Zielzeitraum der Ansicht (`describeAssessment`), samt Bindung an gebuchte Zeilen.
+const inputVatApplies = (ctx: Context, a: AssessmentRecord['assessment'], targetKey: PeriodKey | undefined): boolean => {
   const within = vatTenancyFor(ctx, a.propertyId)
   if (within === undefined) return false
-  const target = bookingPeriod(rulesFor(ctx, a.propertyId), a)
-  return within(target.from, target.to)
+  const target = targetKey === undefined ? null : periodOfKey(rulesFor(ctx, a.propertyId), targetKey)
+  return target !== null && within(target.from, target.to)
 }
 
 function peersFrom(records: readonly AssessmentRecord[], ctx: Context): Peer[] {
@@ -145,7 +145,7 @@ function viewOf(record: AssessmentRecord, ctx: Context, peers: readonly Peer[]):
     rules: rulesFor(ctx, a.propertyId),
     otherInvoices: earlierInvoices(ctx, a.file),
   })
-  return inputVatApplies(ctx, a) ? { ...view, inputVatApplies: true } : view
+  return inputVatApplies(ctx, a, view.targetPeriod) ? { ...view, inputVatApplies: true } : view
 }
 
 // Die Auswertungen eines Objekts, ohne die, deren Datei nicht mehr im Belegordner liegt.

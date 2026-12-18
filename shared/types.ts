@@ -3382,6 +3382,9 @@ export type PreviewItem = {
   description: string
   category: string
   year: number
+  // Der Zeitraum der Position, nur bei abweichendem Rhythmus (#985, Gegenprüfung): Das Jahr allein sagt dort nicht, wohin
+  // gebucht wird. Beim Kalenderobjekt fehlt es, die Vorschau nennt das Jahr wie bisher.
+  periodLabel?: string
   beforeCents: number | null
   afterCents: number
   beforeLabor35aCents: number | null
@@ -3397,6 +3400,12 @@ export type BookingPreview = {
   errors: PreviewProblem[]
   confirm: PreviewProblem[]
   token: string
+  // Zieht eine Verknüpfung den Beleg in den gewählten Zeitraum (#985, Durchsicht S1), der Zeitraum nach den
+  // Entscheidungen; sonst fehlt es und es gilt `targetPeriod` der Ansicht.
+  targetPeriod?: PeriodKey
+  targetLabel?: string
+  // Ob die enthaltene Umsatzsteuer gebucht wird, nach diesem Zeitraum (wie `AssessmentView.inputVatApplies`).
+  inputVatApplies?: boolean
 }
 
 // ---------- Abrechnungszeitraum (#208) ----------

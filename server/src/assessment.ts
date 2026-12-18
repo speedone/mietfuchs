@@ -7,11 +7,11 @@ import type {
   StoredAssessment, StoredAssessmentLine, Unit, VatByRate,
 } from '../../shared/types.ts'
 import { isNotAllocable, matchCategory } from '../../shared/categories.ts'
-import { calendarPeriod, periodContext, periodLabel, periodOfKey } from '../../shared/period.ts'
+import { calendarPeriod, periodContext, periodLabel } from '../../shared/period.ts'
 import { normalizedText, sameCostCandidates } from '../../shared/duplicates.ts'
 import { costItemBody, showsTaxUnitField, type CostItemDraft } from '../../shared/costItem.ts'
 import { isInvoicePart } from '../../shared/splitPart.ts'
-import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, informsOnly, invoiceSumCheck, scorePosition, serviceHomeOfAssessment } from '../../shared/assessment.ts'
+import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, chosenOtherPeriod, informsOnly, invoiceSumCheck, otherPeriodReason, scorePosition } from '../../shared/assessment.ts'
 
 // Eine Zeile, wie sie aus der KI kommt, noch ohne Nummer und ohne Buchung.
 export type NewLine = Pick<StoredAssessmentLine, 'description' | 'category' | 'categoryGuessed' | 'amountCents' | 'labor35aCents' | 'inputVatCents' | 'inputVatByRate'> & { laborGuessed?: boolean }
@@ -113,6 +113,19 @@ export function twinText(twin: readonly Pick<CostItem, 'description' | 'invoiceF
   const files = [...new Set(twin.flatMap((i) => (i.invoiceFile ? [i.invoiceFile] : [])))]
   return `Ein Beleg mit gleichem Inhalt (${files.map((f) => `„${nameOf(f)}“`).join(', ')}) hängt schon an ${quoted(twin)}.`
 }
+
+// Der Zeitraum, in dem schon Zeilen dieser Auswertung gebucht sind (#985, Durchsicht S3), sonst null. Er bindet das Ziel
+// der übrigen (`bookingPeriod`); maßgeblich ist die zuerst gebuchte Zeile, alle hängen im selben Zeitraum.
+export function bookedPeriodOf(lines: readonly Pick<StoredAssessmentLine, 'idx' | 'costItemId'>[], items: readonly Pick<CostItem, 'id' | 'period'>[]): PeriodKey | null {
+  for (const l of [...lines].sort((x, y) => x.idx - y.idx)) {
+    const item = l.costItemId === null ? undefined : items.find((i) => i.id === l.costItemId)
+    if (item) return item.period
+  }
+  return null
+}
+type BoundAssessment = StoredAssessment & { bookedPeriod: PeriodKey | null }
+const boundOf = (record: { assessment: StoredAssessment; lines: readonly StoredAssessmentLine[] }, items: readonly CostItem[]): BoundAssessment =>
+  ({ ...record.assessment, bookedPeriod: bookedPeriodOf(record.lines, items) })
 
 // Die Positionen, die aus dieser Auswertung gebucht sind. Sie sind für ihre übrigen Zeilen keine
 // Doppelung: Frischwasser und Abwasser sind zwei Zeilen einer Rechnung.
@@ -269,7 +282,7 @@ type TargetContext = Pick<DescribeContext, 'items' | 'booked' | 'twinNames' | 'r
 
 // Die Position, die jede offene oder verworfene Zeile beim Verknüpfen ersetzte, nach Zeile.
 function targetsOf(record: { assessment: StoredAssessment; lines: readonly StoredAssessmentLine[] }, ctx: TargetContext, openOnly = false): Map<number, CostItem | null> {
-  const a = record.assessment
+  const a = boundOf(record, ctx.items)
   const target = bookingPeriod(ctx.rules, a).key
   const own = new Set(ownItemIds(record.lines))
   const others = ctx.items.filter((i) => !own.has(i.id))
@@ -296,7 +309,7 @@ export function openTargets(record: { assessment: StoredAssessment; lines: reado
 // Der Vorschlag zu einer offenen oder verworfenen Zeile: Schlüssel aus dem Vorjahr, Kandidaten
 // nach der Doppelungsregel, Ampel und ob die Zeile vorab angehakt ist. Dieselben Regeln wie
 // bisher in der Schnellerfassung, jetzt für alle drei Wege.
-function suggestLine(line: StoredAssessmentLine, a: StoredAssessment, others: readonly CostItem[], ownItems: readonly CostItem[], ctx: DescribeContext, deviation: { amountCents: number, replacedCents: number }): LineSuggestion {
+function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: readonly CostItem[], ownItems: readonly CostItem[], ctx: DescribeContext, deviation: { amountCents: number, replacedCents: number }): LineSuggestion {
   const vendor = a.vendor ?? ''
   const rules = ctx.rules
   const target = bookingPeriod(rules, a)
@@ -307,32 +320,27 @@ function suggestLine(line: StoredAssessmentLine, a: StoredAssessment, others: re
     key: defaults.key, allocation: defaults.allocation, externalTotalCents: null,
   }
   const pool = candidatePool(others, line.amountCents, ctx.booked)
-  const { candidates, ...holders } = lineCandidates(others, a, line, ctx.booked, { own: line.reassessed ? ownItems : [], twinFiles: [...ctx.twinNames.keys()], target: target.key })
+  const { candidates: dated, ...holders } = lineCandidates(others, a, line, ctx.booked, { own: line.reassessed ? ownItems : [], twinFiles: [...ctx.twinNames.keys()], target: target.key })
+  // Positionen im gewählten Zeitraum, wenn nur das Rechnungsdatum woandershin bucht (#985, Durchsicht S1): hinter denen
+  // des Datumszeitraums, nie vorgewählt (die Zeile ist gelb); Verknüpfen damit macht ihn zum Ziel (`planBooking`).
+  const chosen = chosenOtherPeriod(rules, a, target)
+  const asChosen = chosen === null ? [] : lineCandidates(others, a, line, ctx.booked, { own: [], twinFiles: [...ctx.twinNames.keys()], target: chosen.key }).candidates
+  const candidates = [...dated, ...asChosen.filter((c) => !dated.includes(c))]
   const amount = line.amountCents ?? 0
   const score = scorePosition({
     category: line.category, description: line.description, amountCents: amount, labor35aCents: line.labor35aCents ?? 0,
     matchedByDesc: line.categoryGuessed, vendor, detectedYear: a.detectedYear, targetYear: a.year, targetPeriod: target.key, existingItems: pool,
     priorYearDeviationPct: categoryDeviationPct(ctx.items, line.category, at, deviation.amountCents, deviation.replacedCents),
   })
-  // Das Jahr aus dem Beleg weicht vom gewählten ab (Schlussdurchsicht, I1): Gebucht wird im Jahr
-  // des Belegs, aber nie ungesehen. Eine Jahresrechnung vom Februar, deren Leistungszeitraum die KI
-  // nicht gelesen hat, landete sonst mit „Alle grünen übernehmen“ in der Abrechnung des Folgejahres.
-  // Verglichen wird der gewählte Zeitraum mit dem, in den gebucht wird (#208); ohne Objekt gibt es
-  // keinen Zeitraum, dann das gewählte Kalenderjahr. Beim Kalenderobjekt sind es die Jahreszahlen
-  // wie bisher.
-  const requested = a.requestedPeriod === null ? null : periodOfKey(rules, a.requestedPeriod)
-  const requestedYear = a.requestedYear
-  // Folgt der Zeitraum dem Leistungszeitraum (#983) und ist das Jahr des Belegs das gewählte, ist es kein anderes Jahr: Im
-  // Rumpf 01.08.–31.12.2026 gewählt, bildet das Jahr 2026 sonst 2025/2026, und jeder richtige Beleg dort wäre gelb.
-  const byService = serviceHomeOfAssessment(rules, a) !== null && requestedYear === a.year
-  const otherYear = requested !== null ? requested.key !== target.key && !byService : requestedYear !== null && requestedYear !== a.year
+  // Gelb, wenn nicht in den gewählten Zeitraum gebucht wird; Regel und Satz in `otherPeriodReason` (shared/assessment.ts).
+  const otherReason = otherPeriodReason(rules, a, target)
   const built = costItemBody(lineDraft(fields, { vendor, invoiceFile: a.file, taxYear: bookingTaxYear(target, a) }, ctx.units), ctx.units, target.key)
   const problem = 'error' in built ? built.error : null
   let level = score.level
   const reasons = [...score.reasons]
-  if (otherYear) {
+  if (otherReason !== null) {
     if (level === 'gruen') level = 'gelb'
-    reasons.push(`Beleg aus ${a.year}, gewählt war ${requested ? periodLabel(requested) : requestedYear} - gebucht wird in ${periodLabel(target)}; sonst das Jahr der Buchung ändern`)
+    reasons.push(otherReason)
   }
   const held = holderReasons(holders, (f) => ctx.twinNames.get(f) ?? f)
   if (held.length > 0) {
@@ -399,12 +407,12 @@ function suggestLine(line: StoredAssessmentLine, a: StoredAssessment, others: re
     sameReceipt: sameReceipt.map((c) => ({ id: c.id, description: c.description, amountCents: c.amountCents, invoiceFile: c.invoiceFile ?? null, key: c.key, formOnly: false })),
     level,
     reasons,
-    preselected: ctx.twinOf === null && !otherYear && !line.laborGuessed && info.length === 0 && aiRowPreselected({ category: line.category, preselect: aiPositionPreselect(defaults), problem, level, candidates }),
+    preselected: ctx.twinOf === null && otherReason === null && !line.laborGuessed && info.length === 0 && aiRowPreselected({ category: line.category, preselect: aiPositionPreselect(defaults), problem, level, candidates }),
   }
 }
 
 export function describeAssessment(record: { assessment: StoredAssessment; lines: readonly StoredAssessmentLine[] }, ctx: DescribeContext): AssessmentView {
-  const a = record.assessment
+  const a = boundOf(record, ctx.items)
   const own = new Set(ownItemIds(record.lines))
   const others = ctx.items.filter((i) => !own.has(i.id))
   const ownItems = ctx.items.filter((i) => own.has(i.id))
@@ -440,7 +448,7 @@ export function describeAssessment(record: { assessment: StoredAssessment; lines
   const sum = record.lines.reduce((s, l) => s + (l.amountCents ?? 0), 0)
   const target = bookingPeriod(ctx.rules, a)
   return {
-    ...a, originalName: ctx.originalName, lines, open: lines.some((l) => l.state === 'open'), sumWarning: invoiceSumCheck(sum, a.totalGrossCents),
+    ...record.assessment, originalName: ctx.originalName, lines, open: lines.some((l) => l.state === 'open'), sumWarning: invoiceSumCheck(sum, a.totalGrossCents),
     targetPeriod: target.key, targetLabel: periodLabel(target),
   }
 }

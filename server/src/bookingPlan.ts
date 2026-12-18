@@ -14,16 +14,16 @@ import type {
   AssessmentLineState, AssessmentView, BillingPeriod, BookingPreview, CostItem, CostKey, ExternalMeasure, LineDecision, LineFields, MeterType, PeriodKey, PeriodRules, PreviewItem, PreviewProblem, StoredAssessment, StoredAssessmentLine, Unit, VatByRate,
 } from '../../shared/types.ts'
 import type { Allocation } from '../../shared/allocation.ts'
-import { periodLabel, periodOfKey, startYearOf } from '../../shared/period.ts'
+import { isCalendarRules, periodLabel, periodOfKey, startYearOf } from '../../shared/period.ts'
 import { amountProblem, closedPeriodNotice, costItemBody, euro, showsTaxUnitField, type CostItemBody } from '../../shared/costItem.ts'
-import { bookingPeriod, bookingTaxYear, candidateText } from '../../shared/assessment.ts'
+import { bookingPeriod, bookingTaxYear, candidateText, chosenOtherPeriod } from '../../shared/assessment.ts'
 import { sameCostCandidates } from '../../shared/duplicates.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { heatingPeriodsEndingIn } from '../../shared/heatingPeriod.ts'
 import { paymentYear, spansTwoYears } from '../../shared/period.ts'
 import { isInvoicePart } from '../../shared/splitPart.ts'
 import { isDeviceKeyKind } from '../../shared/deviceKey.ts'
-import { attachedText, candidatePool, carriesCredit, changeOf, lineCandidates, lineDraft, lineState, ownItemIds, twinText, type BookedLine, type LineChange } from './assessment.ts'
+import { attachedText, bookedPeriodOf, candidatePool, carriesCredit, changeOf, lineCandidates, lineDraft, lineState, ownItemIds, twinText, type BookedLine, type LineChange } from './assessment.ts'
 
 export type PlanInput = {
   assessment: StoredAssessment
@@ -54,7 +54,20 @@ export type PlanInput = {
 
 // Der Zeitraum, in den eine Auswertung bucht (#208, `bookingPeriod`), und die Bezeichnung eines
 // Schlüssels nach den Regeln des Objekts.
-const targetOfPlan = (input: PlanInput): BillingPeriod => bookingPeriod(input.rules, input.assessment)
+// Sind schon Zeilen gebucht, bindet ihr Zeitraum (#985, Durchsicht S3, `bookedPeriodOf`).
+const targetOfPlan = (input: PlanInput): BillingPeriod =>
+  bookingPeriod(input.rules, { ...input.assessment, bookedPeriod: bookedPeriodOf(input.lines, input.items) })
+// Verknüpft eine Entscheidung mit einer Position im gewählten Zeitraum, obwohl das Rechnungsdatum woandershin bucht, ist
+// das die ausdrückliche Wahl des Nutzers (#985, Durchsicht S1, `chosenOtherPeriod`): Der gewählte Zeitraum wird das Ziel
+// des ganzen Plans, damit kein Beleg in zwei Zeiträumen steht; danach hält ihn die Bindung an gebuchte Zeilen.
+function targetWithDecisions(input: PlanInput, decisions: readonly LineDecision[]): BillingPeriod {
+  const base = targetOfPlan(input)
+  const chosen = chosenOtherPeriod(input.rules, { ...input.assessment, bookedPeriod: bookedPeriodOf(input.lines, input.items) }, base)
+  if (chosen === null) return base
+  const intoChosen = decisions.some((d) => d.action === 'link' &&
+    input.items.some((i) => i.id === d.costItemId && i.propertyId === input.assessment.propertyId && i.period === chosen.key))
+  return intoChosen ? chosen : base
+}
 const labelOfKey = (input: PlanInput, key: PeriodKey): string => {
   const p = periodOfKey(input.rules, key)
   return p ? periodLabel(p) : key
@@ -108,7 +121,13 @@ type Link = { assessmentId: string; idx: number; file: string; amountCents: numb
 
 export function planBooking(input: PlanInput, decisions: readonly LineDecision[], newId: () => string): Planned {
   const a = input.assessment
-  const targetPeriod = targetOfPlan(input)
+  const targetPeriod = targetWithDecisions(input, decisions)
+  // Zieht eine Verknüpfung den Beleg in den gewählten Zeitraum (#985, Gegenprüfung), nennt die Vorschau ihn; Ansicht,
+  // gelber Satz und Hinweis auf einen abgeschlossenen Zeitraum folgen dann ihm, nicht dem Rechnungsdatum.
+  const switched = targetPeriod.key !== targetOfPlan(input).key
+  const targetClosed = input.closed.some((c) => c.propertyId === a.propertyId && c.period === targetPeriod.key)
+  // Beim Kalenderobjekt sagt das Jahr alles; sonst nennt die Vorschau je Position den Zeitraum.
+  const periodLabelOf = (key: PeriodKey): { periodLabel?: string } => (isCalendarRules(input.rules) ? {} : { periodLabel: labelOfKey(input, key) })
   const vatApplies = input.vatTenancyIn?.(targetPeriod.from, targetPeriod.to) === true
   const errors: PreviewProblem[] = []
   const confirm: PreviewProblem[] = []
@@ -228,9 +247,11 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
         inputVatCents: kept?.inputVatCents ?? null, inputVatByRate: kept?.inputVatByRate ?? null,
       })
       created.push({
-        costItemId: null, lines: [d.idx], description: body.description, category: body.category, year: a.year,
+        costItemId: null, lines: [d.idx], description: body.description, category: body.category, year: a.year, ...periodLabelOf(targetPeriod.key),
         beforeCents: null, afterCents: body.amountCents, beforeLabor35aCents: null, afterLabor35aCents: body.labor35aCents ?? null,
       })
+      // Eine neue Zeile in einem abgeschlossenen Zeitraum sagt es wie eine geänderte Position (#985, Gegenprüfung S1).
+      if (targetClosed) notices.push(`${quote(body.description)}: ${closedPeriodNotice(periodLabel(targetPeriod))}`)
       continue
     }
 
@@ -350,7 +371,7 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
     if (links.length === 0) {
       notices.push(`${quote(t.description)} behält ihren Betrag von ${euro(t.amountCents)}; mit ihr ist keine Zeile eines Belegs mehr verknüpft.`)
       touchedItems.push({
-        costItemId: id, lines: [], description: t.description, category: t.category, year: startYearOf(t.period), beforeCents: t.amountCents,
+        costItemId: id, lines: [], description: t.description, category: t.category, year: startYearOf(t.period), ...periodLabelOf(t.period), beforeCents: t.amountCents,
         afterCents: t.amountCents, beforeLabor35aCents: t.labor35aCents ?? null, afterLabor35aCents: t.labor35aCents ?? null,
       })
       continue
@@ -366,7 +387,7 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
         updateWrites.push({ kind: 'updateItem', id, patch: { amountCents: t.amountCents, labor35aCents: t.labor35aCents ?? null, invoiceFile } })
       }
       touchedItems.push({
-        costItemId: id, lines: ownLines, description: t.description, category: t.category, year: startYearOf(t.period), beforeCents: t.amountCents,
+        costItemId: id, lines: ownLines, description: t.description, category: t.category, year: startYearOf(t.period), ...periodLabelOf(t.period), beforeCents: t.amountCents,
         afterCents: t.amountCents, beforeLabor35aCents: t.labor35aCents ?? null, afterLabor35aCents: t.labor35aCents ?? null,
       })
       continue
@@ -439,14 +460,19 @@ export function planBooking(input: PlanInput, decisions: readonly LineDecision[]
     }
     updateWrites.push({ kind: 'updateItem', id, patch: { amountCents: sum, labor35aCents: labor, ...(invoiceFile !== undefined ? { invoiceFile } : {}), ...vatPatch } })
     touchedItems.push({
-      costItemId: id, lines: ownLines, description: t.description, category: t.category, year: startYearOf(t.period), beforeCents: t.amountCents,
+      costItemId: id, lines: ownLines, description: t.description, category: t.category, year: startYearOf(t.period), ...periodLabelOf(t.period), beforeCents: t.amountCents,
       afterCents: sum, beforeLabor35aCents: t.labor35aCents ?? null, afterLabor35aCents: labor,
     })
   }
 
   const lineWrites: BookingWrite[] = [...after].map(([idx, change]) => ({ kind: 'line', idx, change }))
   return {
-    preview: { items: [...created, ...touchedItems], notices, errors, confirm },
+    preview: {
+      items: [...created, ...touchedItems],
+      notices: switched ? [`Der ganze Beleg wird mit der verknüpften Position in ${periodLabel(targetPeriod)} gebucht, nicht in ${periodLabel(targetOfPlan(input))} nach dem Rechnungsdatum.`, ...notices] : notices,
+      errors, confirm,
+      ...(switched ? { targetPeriod: targetPeriod.key, targetLabel: periodLabel(targetPeriod), inputVatApplies: vatApplies } : {}),
+    },
     writes: [...createWrites, ...updateWrites, ...lineWrites],
     unchanged,
     conflicts,

@@ -128,6 +128,16 @@ export function periodsBetween(rules: PeriodRules, from: string, to: string): Bi
   return result
 }
 
+// Der Zeitraum, den eine Jahreszahl der Oberfläche meint (#985): der erste, der in diesem Kalenderjahr beginnt, so wie die
+// Seitenleiste das Jahr eines Zeitraums nennt (`startYearOf`) und Belege im Eingang danach ablegt. Beginnt keiner darin
+// (nur bei einem Rhythmus, den es nicht gibt), der Zeitraum mit dem 1. Januar. **Die eine Stelle für „Jahr der Seite →
+// Zeitraum“**: gewählter Zeitraum einer Auswertung (db/assessments.ts), Sprünge und Mappen im Eingang und Ordner. Nicht
+// zu verwechseln mit `periodForYear` (größte Überschneidung eines Kalenderjahres, für das Jahr aus einem Beleg).
+export function periodStartingIn(rules: PeriodRules, year: number): BillingPeriod {
+  const first = `${year}-01-01`
+  return periodsBetween(rules, first, `${year}-12-31`).find((p) => p.from.startsWith(`${year}-`)) ?? periodContaining(rules, first)
+}
+
 // Ein Tag als 'JJJJ-MM-TT', den es im Kalender gibt.
 const isCalendarDay = (value: unknown): value is string =>
   typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value

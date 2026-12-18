@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AssessmentView, BookingPreview, EquipmentKind, MeterType, Unit } from '../types'
 import { errorText, fmtEuro } from '../api'
 import {
-  ampelNote, bookDecisions, lineVatNote, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, planDecisions, previewLines, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type RowAction, type RowDraft,
+  ampelNote, bookDecisions, lineVatNote, editedGreenLines, bookedLines, categoryOptions, combinableLines, linkAllRows, openCredits, sameReceiptTargets, changeAssessmentYear, decisionsOf, fromSameReceipt, initialRows, linesShape, linkChoices, noteGroups, planDecisions, previewLines, bookingTarget, reasonChips, shownRow, withConfirmed, yearOptions, confirmLabel, PREPAID_ADVICE, taxUnitChoices, taxUnitPatch, type RowAction, type RowDraft,
 } from '../assessment'
 import { aiPositionDefaults, type KeyContext } from '../costForm'
 import AiKeyCell from './AiKeyCell'
@@ -50,6 +50,8 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
   const confirm = useConfirm()
   const [rows, setRows] = useState<Record<number, RowDraft>>(() => initialRows(a))
   const [preview, setPreview] = useState<BookingPreview | null>(null)
+  // Zeitraum und Umsatzsteuer nach den Entscheidungen, sobald eine Vorschau sie nennt (#985, Gegenprüfung).
+  const target = bookingTarget(a, preview)
   // Die Erfolgsmeldung samt der Gestalt der Zeilen, die die Buchung hinterlassen hat
   const [booked, setBooked] = useState<{ lines: string[]; shape: string } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -231,9 +233,9 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
       {a.propertyId === null && (
         <div className="warn">Zu welchem Objekt gehört dieser Beleg? Wählen Sie es bitte am Beleg unter „Ohne Position“; gebucht wird nur innerhalb eines Objekts.</div>
       )}
-      {a.propertyId !== null && a.targetPeriod && (
-        <ClosedStandNote page="beleg" propertyId={a.propertyId} period={{ param: a.targetPeriod, label: a.targetLabel ?? a.targetPeriod }}
-          onNavigate={onOpenSettlement && a.propertyId !== null && a.targetPeriod ? () => onOpenSettlement(a.propertyId ?? '', a.targetPeriod ?? '') : undefined} />
+      {a.propertyId !== null && target.targetPeriod && (
+        <ClosedStandNote page="beleg" propertyId={a.propertyId} period={{ param: target.targetPeriod, label: target.targetLabel ?? target.targetPeriod }}
+          onNavigate={onOpenSettlement && a.propertyId !== null && target.targetPeriod ? () => onOpenSettlement(a.propertyId ?? '', target.targetPeriod ?? '') : undefined} />
       )}
       {a.sumWarning && <div className="warn">⚠ {a.sumWarning}</div>}
       {/* E-Rechnung (#189): woher die Angaben stammen und was dazu zu wissen ist */}
@@ -336,7 +338,7 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
                   </td>
                   <td className="num" data-label="Betrag €">
                     <input aria-label="Betrag €" value={row.amount} onChange={(e) => patch(line.idx, { amount: e.target.value })} className="input-num" />
-                    {lineVatNote(a, line, row) !== null && <small className="muted">{lineVatNote(a, line, row)}</small>}
+                    {lineVatNote(target, line, row) !== null && <small className="muted">{lineVatNote(target, line, row)}</small>}
                   </td>
                 </tr>
                 <tr>

@@ -2,11 +2,11 @@
 // Entscheidungslogik des Eingangs (#490, seit #802 eigene Seite): Ablage, „Ohne Position“, Zeile für anderswo
 // Offenes, Ort eines Treffers der Suche.
 import { afterEach, expect, test, vi } from 'vitest'
-import { aiMode, discardQuestion, elsewhereGroups, hitPlace, RECEIPT_ACCEPT, SKIPPED_FILES, splitFiles, splitForStore, withoutPosition, isBankFileError, skippedText, BANK_FILE_TEXT } from './belegeView'
+import { aiMode, discardQuestion, elsewhereGroups, hitPlace, receiptPeriodKey, RECEIPT_ACCEPT, SKIPPED_FILES, splitFiles, splitForStore, withoutPosition, isBankFileError, skippedText, BANK_FILE_TEXT } from './belegeView'
 import { receiptCards, type ReceiptUpload } from './receipts'
 import type { QueueEntry } from './evaluationQueue'
 import type { CostItem } from './types'
-import { calendarPeriod } from '../../shared/period.ts'
+import { CALENDAR_RULES as calendarRules, calendarPeriod, periodKey, periodOfKey } from '../../shared/period.ts'
 
 const up = (file: string, over: Partial<ReceiptUpload> = {}): ReceiptUpload => ({
   file, size: 1, mtime: '2026-01-01T00:00:00.000Z', originalName: file, mimeType: 'application/pdf', uploadedAt: '2026-01-01T00:00:00.000Z',
@@ -133,4 +133,26 @@ test('Durchsicht Teil 3, W5: übergangene Dateien eines Kontoauszugs bekommen de
   expect(skippedText([file('umsaetze.sta')])).toBe(BANK_FILE_TEXT)
   expect(skippedText([file('liste.docx')])).toBe(SKIPPED_FILES)
   expect(skippedText([file('rechnung.pdf', 'application/pdf')])).toBe('')
+})
+
+// Durchsicht S2 (#985): „Von Hand erfassen“ springt in den Zeitraum, in dem das Rechnungsdatum liegt, sonst in den der
+// Seite. Das Jahr am Beleg ist nach einer Auswertung das Kalenderjahr des Rechnungsdatums; der Zeitraum, der in ihm
+// beginnt, war bei Juli bis Juni der falsche (Rechnung 15.03.2026 unter 2026/2027 statt 2025/2026).
+test('Von Hand erfassen (#985, Durchsicht S2): Zeitraum mit dem Rechnungsdatum, sonst der der Seite', () => {
+  const juli = { startMonth: 7, changes: [] }
+  const seite = periodOfKey(juli, periodKey('2025-07')) ?? expect.fail('kein Zeitraum')
+  expect(receiptPeriodKey(juli, { year: 2026, invoiceDate: '2026-03-15' }, seite)).toBe('2025-07')
+  expect(receiptPeriodKey(juli, { year: 2026, invoiceDate: '2026-03-15' }, null)).toBe('2025-07')
+  const spaeter = periodOfKey(juli, periodKey('2026-07')) ?? expect.fail('kein Zeitraum')
+  expect(receiptPeriodKey(juli, { year: 2026, invoiceDate: '2026-03-15' }, spaeter)).toBe('2025-07') // auch wenn die Seite im Jahr des Belegs beginnt
+  // Ohne Rechnungsdatum: der Zeitraum der Seite, wenn er das Jahr des Belegs berührt, sonst der, der im Jahr beginnt.
+  expect(receiptPeriodKey(juli, { year: 2026, invoiceDate: null }, seite)).toBe('2025-07')
+  expect(receiptPeriodKey(juli, { year: 2028, invoiceDate: null }, seite)).toBe('2028-07')
+  expect(receiptPeriodKey(juli, { year: null, invoiceDate: null }, seite)).toBe('2025-07')
+  expect(receiptPeriodKey(juli, { year: null, invoiceDate: null }, null)).toBeNull()
+  // Ein von Hand geändertes Jahr gewinnt gegen das Datum, wie in der Belegbuchung (`invoiceDayOfAssessment`).
+  expect(receiptPeriodKey(juli, { year: 2025, invoiceDate: '2026-03-15' }, null)).toBe('2025-07')
+  expect(receiptPeriodKey(juli, { year: 2024, invoiceDate: '2026-03-15' }, null)).toBe('2024-07')
+  // Kalenderobjekt wie bisher.
+  expect(receiptPeriodKey(calendarRules, { year: 2026, invoiceDate: '2026-03-15' }, null)).toBe('2026-01')
 })

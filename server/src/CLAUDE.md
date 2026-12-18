@@ -987,10 +987,26 @@ Schlüssel** `PeriodKey` (`'JJJJ-MM'`, Monat des Beginns, Markentyp), kein Jahr:
 - **Belegbuchung** bucht in `bookingPeriod` (shared/assessment.ts): liegt der Leistungszeitraum des Belegs
   (`assessments.service_from`/`service_to`, Schritt 0144, aus `periodStart`/`periodEnd` der Auswertung, nur gültig und
   geordnet) ganz in einem Zeitraum und beginnt im Jahr der Auswertung, diesen (#983, `periodOfService` in
-  shared/period.ts, die eine Stelle für „wohin gehört diese Leistung“); sonst wie vorher den gewählten Zeitraum, wenn er
-  das Jahr des Belegs berührt, sonst den mit der größten Überschneidung. Ein von Hand geändertes Jahr gewinnt. Die Ampel
-  wird nur gelb, wenn das Jahr des Belegs vom gewählten abweicht; folgt bloß der Zeitraum dem Leistungszeitraum
-  (`serviceHomeOfAssessment`), bleibt sie grün. Gebuchte
+  shared/period.ts, die eine Stelle für „wohin gehört diese Leistung“). Ohne Leistungszeitraum, mit Rechnungsdatum im Jahr
+  der Auswertung (`invoiceDayOfAssessment`, #985): den gewählten Zeitraum, wenn das Datum darin liegt, sonst den Zeitraum
+  mit dem Datum (`periodContaining`), wie beim Kalenderobjekt das Jahr des Belegs vor dem gewählten gilt. Sonst wie vorher
+  den gewählten Zeitraum, wenn er das Jahr des Belegs berührt, sonst den mit der größten Überschneidung. Ein von Hand
+  geändertes Jahr gewinnt (dann zählen weder Leistungszeitraum noch Datum). Gelb wird die Ampel, wenn nicht in den
+  gewählten Zeitraum gebucht wird (`otherPeriodReason`, Satz mit dem Rechnungsdatum und dem Jahr der Buchung, das in den
+  gewählten führt); folgt bloß der Zeitraum dem Leistungszeitraum (`serviceHomeOfAssessment`), bleibt sie grün. **Der
+  gewählte Zeitraum** ist der, der im gewählten Jahr beginnt (`periodStartingIn` in shared/period.ts, #985; das Jahr der
+  Seite ist `startYearOf` ihres Zeitraums), oder der mitgeschickte der Seite, wenn er in diesem Jahr beginnt; dieselbe
+  Funktion nehmen Eingang und Ordner (`periodKeyOfYear`, Mappe). Ein von Hand gesetztes Jahr behält den bisher gewählten
+  Zeitraum, wenn er in diesem Jahr beginnt und das Objekt bleibt (`placeAssessment`, Durchsicht M1: zwei Zeiträume können
+  im selben Jahr beginnen); der Weg im gelben Satz wird nur genannt, wenn er nachgerechnet dorthin führt. **Gebuchte Zeilen
+  binden das Ziel** (`bookedPeriodOf`, `bookedPeriod` in `bookingPeriod`, Durchsicht S3): Ein später geändertes
+  Rechnungsdatum (am Beleg oder durch eine erneute Auswertung) verschiebt die übrigen Zeilen nicht in einen anderen
+  Zeitraum. Bucht nur das Rechnungsdatum woandershin, stehen auch Positionen des gewählten Zeitraums zur Wahl
+  (`chosenOtherPeriod`, Durchsicht S1, nicht beim Kalenderobjekt); verknüpft eine Entscheidung damit, ist er das Ziel des
+  ganzen Plans (`targetWithDecisions` in bookingPlan.ts); die Vorschau nennt ihn dann (`BookingPreview.targetPeriod`, `targetLabel`, `inputVatApplies`), und die Karte nimmt für den Hinweis auf einen abgeschlossenen Zeitraum und die Umsatzsteuer der Zeilen diesen statt den der Ansicht (`bookingTarget` in client/src/assessment.ts). Bei abweichendem Rhythmus trägt jede Position der Vorschau ihren Zeitraum (`PreviewItem.periodLabel`), und eine neue Zeile in einem abgeschlossenen Zeitraum bekommt den Hinweis wie eine geänderte Position. „Von Hand erfassen“ springt in den Zeitraum mit dem Rechnungsdatum (`receiptPeriodKey` in
+  client/src/belegeView.ts). Vorher galt die größte Überschneidung, und bei Oktober
+  bis September oder nach einem Rumpf war der Vorgänger gewählt. Liste aller Stellen, an denen aus einem Datum ein Jahr
+  wird: docs/superpowers/specs/2026-12-18-datum-zu-jahr-durchsicht.md. Gebuchte
   Positionen bekommen den Leistungszeitraum nicht mit (Vorschlag nach § 560 und Heizhinweise blieben sonst nicht gleich).
   **Rückfrage beim Speichern** (`ServicePeriodQuestion` in repository.ts, 409 `question: 'servicePeriod'` mit
   `servicePeriod`, bestätigt mit `confirmServicePeriod`): eine kalte Position, deren Leistungszeitraum ganz in einem
@@ -1001,7 +1017,7 @@ Schlüssel** `PeriodKey` (`'JJJJ-MM'`, Monat des Beginns, Markentyp), kein Jahr:
   Mieter oder ohne nötiges Jahr der Zahlung nur den Rat (`advice`), den anderen Zeitraum in der Seitenleiste zu wählen. Vorher meldete nur die Abrechnung
   `period.item-outside`. Hat das Formular nicht gefragt (Bestand inzwischen geändert), wird die 409 zur Rückfrage der
   Seite und geht bestätigt noch einmal hinaus (Kosten.tsx, `sendConfirmed`). Der Zeitraum einer
-  Auswertung entsteht nach den Regeln des Objekts (`periodForYear`), nie als festes `JJJJ-01`
+  Auswertung entsteht nach den Regeln des Objekts (`periodStartingIn`), nie als festes `JJJJ-01`
   (verwaister Schlüssel, und jedes spätere Backup ließe sich nicht wiederherstellen).
 
 ## Fristen und Feiertage
