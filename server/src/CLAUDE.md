@@ -2708,6 +2708,10 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   Mietzahlung desselben Mietverhältnisses in Höhe des gezahlten Betrags bis 14 Tage um den Tag der Zahlung, in deren Monat
   mehr Miete einging als geschuldet (`monthSoll`), steht als Verdacht an Position und Übersicht (`doubleCount`); der Satz
   rät zu prüfen, nicht zu löschen.
+- **Wechsel des Abrechnungszeitraums** (Integrationsdurchsicht S1, db/periodChange.ts): Eine Position mit Zuordnung wird
+  nie nach Tagen geteilt und steht in keiner Gruppe; sie geht ganz in den Zeitraum ihres Rechnungsdatums (ohne Datum: Tag
+  der Reparatur, außerhalb des bisherigen Zeitraums an dessen Rand), mit Zuordnung und Zahlung, geschrieben wie `regrows`.
+  Die Vorschau nennt sie unter `moves` mit `note` (`smallRepairMoveText`), die Oberfläche zeigt den Satz statt des Teilens.
 - **Kostenart wechseln**: Mit dem Wechsel fällt die Zuordnung weg; ist sie bezahlt, 409 mit Satz
   (`SmallRepairPaidError` in `mergeCostItem`), eine unbezahlte nennt `notes` in der Antwort von `PUT /api/costItems/:id`.
 - **Route** `GET /api/small-repairs?property=&year=`: je Mietverhältnis mit Klausel oder Reparatur im Jahr die Zeilen,

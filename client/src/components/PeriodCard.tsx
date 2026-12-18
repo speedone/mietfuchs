@@ -95,12 +95,13 @@ const renameText = (renamedTo: string, dependsOnYear: boolean): string => depend
 export function MoveList({ moves }: { moves: PeriodChangePreview['moves'] }) {
   return moves.map((m) => (
     <Fragment key={m.costItemId}>
-    <p>
+    {/* #982: Eine Kleinreparatur wird nicht geteilt, sondern ganz verschoben; der Satz des Servers sagt es. */}
+    {m.note !== undefined ? <p>„{m.description}“ ({fmtEuro(m.amountCents)}): {m.note}</p> : <p>
       „{m.description}“ ({fmtEuro(m.amountCents)}) wird nach Tagen aufgeteilt: {m.parts.map((p) => `${p.label}: ${fmtEuro(p.amountCents)}`).join(', ')}.
       {m.parts.flatMap((p) => (p.mergedInto !== undefined ? [mergeText(p.label, p.mergedInto, p.mergeDependsOnYear === true, p.mergedAs)]
         : p.mergeWithYear !== undefined ? [mergeWithYearText(p.label, p.mergeWithYear.into, p.mergeWithYear.year, p.mergeWithYear.renamedTo, p.mergeWithYear.mergedAs)] : [])).join('')}
       {m.renamedTo === undefined ? '' : renameText(m.renamedTo, m.parts.some((p) => p.mergedInto !== undefined && p.mergeDependsOnYear === true))}
-    </p>
+    </p>}
     {/* #478 (E3): Wechselt beim Teilen Geld das Steuerjahr (nur bei Teilen ohne Datum und ohne Jahr), der Satz dazu. */}
     {m.taxShift !== undefined && <div className="warn">{m.taxShift}</div>}
     </Fragment>

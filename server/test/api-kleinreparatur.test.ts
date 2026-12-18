@@ -4,11 +4,12 @@
 // angerechnet ist und was bleibt; die Steuer zählt die Erstattung als Einnahme.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { CostItem, Property, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
+import type { CostItem, PeriodChangePreview, Property, TaxReport, Tenancy, Unit } from '../../shared/types.ts'
 import type { SmallRepairOverviewRow } from '../../shared/smallRepair.ts'
 import { SMALL_REPAIR_MAX_CENTS, SMALL_REPAIR_MAX_PERCENT_TENTHS } from '../../shared/smallRepair.ts'
 import { SMALL_REPAIR_MAX_CENTS as DB_MAX_CENTS, SMALL_REPAIR_MAX_PERCENT_TENTHS as DB_MAX_PERCENT } from '../src/db/schema.ts'
 import { jsonOf, startServer } from '../testing/api.ts'
+import { dumpStock, newest, revert } from '../testing/revert.ts'
 
 test('Kleinreparatur: Grenzen der Eingabe sind in shared und in den CHECKs dieselben', () => {
   assert.equal(DB_MAX_CENTS, SMALL_REPAIR_MAX_CENTS)
@@ -169,6 +170,56 @@ test('Kleinreparatur (Gegenprüfung): Kostenart wechseln nur ohne bezahlte Zuord
     // Ohne Zuordnung kein Hinweis.
     const again = await jsonOf<CostItem & { notes?: string[] }>(await raw('PUT', `/api/costItems/${open.id}?property=${eg.propertyId}`, { category: 'Nicht umlagefähig', key: 'direct', directUnitId: eg.id }))
     assert.equal(again.notes, undefined)
+  } finally {
+    await s.stop()
+  }
+})
+
+// Integrationsdurchsicht, S1: Eine Kleinreparatur ist eine Rechnung mit einem Tag. Der Wechsel des Abrechnungszeitraums
+// teilt sie nicht nach Tagen (die Zuordnung lehnte Teile ab, und der Wechsel scheiterte erst beim Speichern), sondern
+// legt sie ganz in den Zeitraum ihres Rechnungsdatums (ohne Datum: Tag der Reparatur), mit Zuordnung und Zahlung. Die
+// Vorschau nennt das mit einem Satz; der Rücksprung im Verlauf stellt den Stand von vorher her.
+test('Kleinreparatur (Integrationsdurchsicht S1): Zeitraumwechsel verschiebt ganz, teilt nicht, Rücksprung stellt her', async () => {
+  const s = await startServer()
+  try {
+    const post = <T>(route: string, body: unknown) => s.api<T>(route, { method: 'POST', body: JSON.stringify(body) })
+    const eg = await post<Unit>('/api/units', { name: 'EG', areaM2: 50, participates: true })
+    const t = await post<Tenancy>('/api/tenancies', {
+      unitId: eg.id, tenantName: 'Becker', persons: 1, start: '2025-01-01', end: null, prepayments: [], prepaymentOverrides: {},
+      baseRents: [{ from: '2025-01', monthlyCents: 50000 }], smallRepair: { perRepairCents: 10000, yearCents: 30000 },
+    })
+    const body = { year: 2025, category: 'Nicht umlagefähig', amountCents: 8000, key: 'direct', directUnitId: eg.id }
+    const hahn = await post<CostItem>('/api/costItems', { ...body, description: 'Wasserhahn', paidOn: '2025-01-20', smallRepair: { tenancyId: t.id, repairedOn: '2025-01-15', paidOn: '2025-04-01', paidCents: 8000 } })
+    const tuer = await post<CostItem>('/api/costItems', { ...body, description: 'Türgriff', amountCents: 6000, invoiceDate: '2025-06-12', smallRepair: { tenancyId: t.id, repairedOn: '2025-06-10' } })
+    const before = await dumpStock(s.dataDir)
+
+    const rules = { startMonth: 1, changes: ['2025-05'] }
+    const preview = await post<PeriodChangePreview>(`/api/properties/${eg.propertyId}/period/preview`, { rules })
+    assert.deepEqual(preview.blocked, [])
+    const inGroups = preview.groups.flatMap((g) => g.items.map((i) => i.costItemId))
+    assert.ok(!inGroups.includes(hahn.id) && !inGroups.includes(tuer.id), 'keine Kleinreparatur in einer Gruppe zum Teilen')
+    assert.ok(!preview.moves.some((m) => m.costItemId === hahn.id), 'der Wasserhahn bleibt in seinem Zeitraum')
+    const move = preview.moves.find((m) => m.costItemId === tuer.id) ?? assert.fail('Türgriff fehlt unter den Verschiebungen')
+    assert.deepEqual(move.parts.map((p) => [p.period, p.amountCents]), [['2025-05', 6000]], 'ganz, nicht nach Tagen')
+    assert.match(move.note ?? '', /Kleinreparatur.*nicht nach Tagen.*Zuordnung/s)
+
+    const res = await fetch(`${s.base}/api/properties/${eg.propertyId}/period`, {
+      method: 'PUT', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ rules, answers: { groups: {}, overrides: {}, taxYears: {}, token: preview.token, understood: true } }),
+    })
+    assert.equal(res.status, 200, await res.clone().text())
+    const items = await s.api<CostItem[]>(`/api/costItems?property=${eg.propertyId}&period=2025-05`)
+    const moved = items.find((c) => c.id === tuer.id) ?? assert.fail('Türgriff nicht im neuen Zeitraum')
+    assert.equal(moved.period, '2025-05')
+    assert.equal(moved.amountCents, 6000)
+    assert.deepEqual(moved.smallRepair, { tenancyId: t.id, repairedOn: '2025-06-10' })
+    const stayed = (await s.api<CostItem[]>(`/api/costItems?property=${eg.propertyId}&period=2025-01`)).find((c) => c.id === hahn.id) ?? assert.fail('Wasserhahn fehlt')
+    assert.equal(stayed.period, '2025-01')
+    assert.equal(stayed.amountCents, 8000)
+    assert.deepEqual(stayed.smallRepair, { tenancyId: t.id, repairedOn: '2025-01-15', paidOn: '2025-04-01', paidCents: 8000 })
+
+    await revert(s, (await newest(s)).id)
+    assert.deepEqual(await dumpStock(s.dataDir), before, 'Rücksprung stellt den Stand vor dem Wechsel her')
   } finally {
     await s.stop()
   }

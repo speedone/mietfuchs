@@ -1317,7 +1317,9 @@ export type PeriodChangePreview = {
   // `taxShift` (#478, E3): Wechselt mit den vorbelegten Jahren Geld der Rechnung das Steuerjahr (nur Teile ohne Datum
   // und ohne Jahr), der Satz dazu mit Betrag, altem und neuem Jahr.
   moves: {
-    costItemId: string; description: string; amountCents: number; renamedTo?: string; taxShift?: string
+    // `note` (#982): Die Position wird nicht geteilt, sondern ganz verschoben (Kleinreparatur); der Satz dazu ersetzt den
+    // zum Teilen nach Tagen.
+    costItemId: string; description: string; amountCents: number; renamedTo?: string; taxShift?: string; note?: string
     parts: { period: PeriodKey; label: string; amountCents: number; mergedInto?: string; mergedAs?: string; mergeDependsOnYear?: true; mergeWithYear?: { into: string; year: number; renamedTo?: string; mergedAs?: string } }[]
   }[]
   // Je bisherigem Zeitraum eine Gruppe für kalte Kosten und eine für Heizkosten (Laienprobe B2);
