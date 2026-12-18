@@ -86,6 +86,18 @@ test('Kosten: Schlüssel nach Anzahl der Geräte, angelegt und geändert mit dem
   expect((await send<CostItem>('POST', '/api/costItems', bodyOf(buildCostItemBody(none, units, PERIOD, tenancies)))).key).toBe('devices')
 })
 
+test('Kosten: Vorwegabzug für Gewerbe (#1015) angelegt, geändert, bei einer Gutschrift und wieder ohne', async () => {
+  const form: ItemForm = { ...EMPTY_ITEM_FORM, category: 'Müllabfuhr', description: 'Müllabfuhr', amount: '1.000,00', key: 'area', commercialMode: 'percent', commercialValue: '12,5' }
+  const created = await send<CostItem>('POST', '/api/costItems', bodyOf(buildCostItemBody(form, units, PERIOD, tenancies)))
+  expect(created.commercialShare).toEqual({ mode: 'percent', basisPoints: 1250 })
+  const edited = await send<CostItem>('PUT', `/api/costItems/${created.id}`, bodyOf(buildCostItemBody({ ...itemToForm(created), description: 'Müll' }, units, PERIOD, tenancies)))
+  expect(edited.commercialShare).toEqual({ mode: 'percent', basisPoints: 1250 })
+  const credit = await send<CostItem>('POST', '/api/costItems', bodyOf(buildCostItemBody({ ...form, amount: '-100,00', commercialMode: 'amount', commercialValue: '40,00' }, units, PERIOD, tenancies)))
+  expect(credit.commercialShare).toEqual({ mode: 'amount', amountCents: -4000 })
+  const off = await send<CostItem>('PUT', `/api/costItems/${created.id}`, bodyOf(buildCostItemBody({ ...itemToForm(edited), commercialMode: '' }, units, PERIOD, tenancies)))
+  expect(off.commercialShare).toBeUndefined()
+})
+
 test('Mietverhältnis: Stellplatz und Hauswarttätigkeiten mit den Teilen des Rumpfs der Stammdaten, auch wieder ohne', async () => {
   const tenancy = tenancies[0] ?? expect.unreachable('kein Mietverhältnis')
   const parts = (parking: Parameters<typeof parkingBody>[0], tasks: Parameters<typeof buildCaretakerTasks>[0], fees: { from: string; amount: string }[]) => {

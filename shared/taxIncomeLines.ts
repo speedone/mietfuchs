@@ -64,6 +64,8 @@ export type IncomeLineAmounts = {
   formerYears: number; formerYearsAllocations: number
   // Vereinnahmte Umsatzsteuer (#884), nur mit Steuerstaffel; die Zeilen oben dann ohne sie.
   vat?: number
+  // Erstattungen für Kleinreparaturen (#982), sonstige Einnahmen; nur ≠ 0.
+  smallRepair?: number
   totalCents: number
 }
 
@@ -93,6 +95,10 @@ export function incomeLines(report: Pick<TaxReport, 'income'>): IncomeLineAmount
     out.formerYears += x.formerYearsCents
     if (x.vatCents !== undefined) out.vat = (out.vat ?? 0) + x.vatCents
     out.totalCents += x.totalCents
+  }
+  if (r.smallRepairCents) {
+    out.smallRepair = r.smallRepairCents
+    out.totalCents += r.smallRepairCents
   }
   return out
 }

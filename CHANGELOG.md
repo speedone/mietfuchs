@@ -6,6 +6,26 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Anschreiben: Ein Guthaben lässt sich beim Mieter unter „Anschreiben bearbeiten“ gegen offene Grundmiete fälliger
+  Monate aufrechnen, statt es auszuzahlen. Der Brief nennt Monate und Beträge, die älteste zuerst, und den Rest; nie
+  vorgewählt, nie gegen Vorauszahlungen. Mit dem Versanddatum bucht Mietfuchs die Aufrechnung im Mietkonto (Miete des
+  Monats und Erstattung des Guthabens, zusammen 0,00 €), ist ein Monat inzwischen bezahlt, fragt es nach; ohne
+  Versanddatum oder nach dem Wiederöffnen entfallen die Buchungen. Für die Steuer zählt beides im Jahr des Versands.
+  Wählbar erst mit der Bestätigung, dass der Mieter kein Bürgergeld und keine Sozialhilfe für die Unterkunft bezieht
+  ([#1013](https://github.com/speedone/mietfuchs/issues/1013)).
+- Kleinreparaturklausel: Am Mietverhältnis lassen sich die Grenze je Reparatur und die Jahresgrenze (Betrag oder Anteil
+  der Jahresmiete) eintragen, wie sie im Vertrag stehen. Eine nicht umlagefähige Reparatur lässt sich dem Mieter
+  zuordnen; Mietfuchs zeigt, was er davon trägt und was bis zur Jahresgrenze bleibt, und warnt mit Fundstelle, wenn die
+  Grenzen über dem liegen, was Gerichte gehalten haben. Gezahlter Betrag und Tag stehen an der Zuordnung; die Erstattung
+  zählt in der Steuer als Einnahme im Jahr der Zahlung. Die Stammdaten zeigen je Jahr, was angerechnet, bezahlt und offen
+  ist ([#982](https://github.com/speedone/mietfuchs/issues/982)).
+- Kosten: Vorwegabzug für Gewerbe. An einer Position nach Fläche, Personen, Einheiten oder Anzahl der Geräte geht ein
+  fester Betrag oder ein Prozentsatz der Rechnung vorweg an die Gewerbeeinheiten, den Rest verteilt der Schlüssel wie
+  bisher unter den übrigen Einheiten; Abrechnung, Rechenweg und Lexikon zeigen es nachvollziehbar
+  ([#1015](https://github.com/speedone/mietfuchs/issues/1015)).
+
 ### Behoben
 
 - Belege bei abweichendem Abrechnungszeitraum: Eine Rechnung ohne Leistungszeitraum wird nach ihrem Rechnungsdatum
@@ -30,6 +50,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Eingang hängt, wandert die Zeile zum Teil im selben oder im zeitlich nächsten Zeitraum; offen ist sie erst wieder mit
   dem letzten Teil, vorher sofort
   ([#1027](https://github.com/speedone/mietfuchs/issues/1027)).
+  Zeitraum, und ist er abgeschlossen, sagt sie es für jede Zeile, auch eine neu angelegte. „Von Hand erfassen“
+  öffnet den Zeitraum, in dem das Rechnungsdatum liegt ([#985](https://github.com/speedone/mietfuchs/issues/985)).
 
 ## [0.25.0] – 2026-12-17
 

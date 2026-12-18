@@ -19,6 +19,7 @@ export function needsAttention(row: RentLedgerRow, asOf: string | undefined): bo
   if (row.arrearsCents > 0) return true
   if (row.openingBalanceCents < 0) return true
   if ((row.designatedOutside?.length ?? 0) > 0) return true
+  if ((row.offsetMissed?.length ?? 0) > 0) return true
   if (notDemandableNotes(row.notDemandable ?? []).some((n) => n.level === 'warning')) return true
   return dueLine(row, asOf)?.tone === 'red'
 }

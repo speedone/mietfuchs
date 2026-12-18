@@ -28,7 +28,7 @@ export const OLD_LEASE_UNTIL = germanDate(bgbRentDueAtStart.versions.find((v) =>
 
 export type IncomeRowKey =
   | 'homes' | 'inclusive' | 'unallocated' | 'parking' | 'relatives' | 'allocations' | 'flatRate'
-  | 'settlement' | 'relativesAllocations' | 'relativesSettlement' | 'formerYears' | 'formerYearsAllocations' | 'vat'
+  | 'settlement' | 'relativesAllocations' | 'relativesSettlement' | 'formerYears' | 'formerYearsAllocations' | 'vat' | 'smallRepair'
 
 export type IncomeRow = {
   key: IncomeRowKey
@@ -104,6 +104,9 @@ export function incomeTable(report: TaxReport, basis: 'ist' | 'soll' = 'ist'): I
     make('formerYearsAllocations', 'davon Umlagen', L ? L.formerYearsAllocations : null, null, true),
     // #884: Zeile 27, nach dem Vordruck hinter den Mieten früherer Jahre (Zeilen 25, 26). Nur mit Umsatzsteuer.
     make('vat', basis === 'soll' ? 'Umsatzsteuer im Soll' : 'Vereinnahmte Umsatzsteuer', L ? L.vat ?? 0 : null, vatSollCents, false, [i?.vat]),
+    // #982: Erstattungen der Mieter für Kleinreparaturen (§ 8 Abs. 1 Satz 2 EStG). Eine Zeile des Vordrucks nennt Mietfuchs
+    // nicht: Die Anleitung zur Anlage V nennt die Erstattung nicht ausdrücklich (naheliegend sind die sonstigen Einnahmen).
+    make('smallRepair', 'Erstattungen der Mieter für Kleinreparaturen (sonstige Einnahmen)', L ? L.smallRepair ?? 0 : null, null, false),
   )
   // Zeilen mit 0 € (oder ohne Wert) in beiden Spalten entfallen, außer 15/18 und 20; mit Angehörigen bleiben 19 und 22.
   // Zeile 21 steht, sobald es eine Nachzahlung oder Erstattung gibt, auch wenn sie sich zu 0 aufheben (K5).

@@ -61,6 +61,8 @@ export const SPLIT_FIELDS = {
   category: 'same', vendor: 'same', key: 'same', directUnitId: 'same', meterType: 'same', customShares: 'same',
   participantUnitIds: 'same', notAgreedTenancyIds: 'same', namedTenancyIds: 'same',
   // Vom Mieter als Hauswart erledigt (#830): eine Angabe zur Rechnung, jeder Teil trägt sie.
+  // Kleinreparatur des Mieters (#982): nur an einer Rechnung ohne Teile (`guardSmallRepair`); ein Teil trüge sie nie.
+  smallRepair: 'same',
   doneByCaretaker: 'same', invoiceFile: 'same', deviceKind: 'same', keyAgreedTenancyIds: 'same',
   // Bezugszähler und Rest (#98): Zähler und Verteilung der Rechnung, jeder Teil trägt dieselbe Angabe.
   meterRest: 'same',
@@ -80,6 +82,9 @@ export const SPLIT_FIELDS = {
   // (`MERGE_IGNORED` in server/src/db/periodChange.ts); welche Notiz bleibt, sagt `rewriteCostItemFamily`.
   note: 'same',
   externalBasis: 'whole',
+  // Vorwegabzug für Gewerbe (#1015): Ein Prozentsatz gilt für jeden Teil gleich, ein fester Betrag beschreibt die ganze
+  // Rechnung; jeder Teil trägt davon den Tagesanteil seines Zeitraums (`commercialDeductionCents`).
+  commercialShare: 'whole',
   // Einzelbeträge hängen am Mieter, beim Messdienst schon nach Nutzerwechsel getrennt. Welcher davon in welchen
   // Zeitraum gehört, weiß nur dessen Abrechnung; nach Tagen geteilt fiele der Betrag eines Mieters, der im zweiten
   // Zeitraum nicht mehr wohnt, dem Vermieter zu, und der des Nachmieters ebenso im ersten.

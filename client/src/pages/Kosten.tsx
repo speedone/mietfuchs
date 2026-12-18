@@ -1,3 +1,5 @@
+import SmallRepairField from '../components/SmallRepairField'
+import { savedNotes } from '../smallRepairForm'
 import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_HINT } from '../../../shared/categories.ts'
 import InfoTip from '../components/InfoTip'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -112,6 +114,7 @@ import { useSaving } from '../useSaving'
 import { ifUnchanged, isStale, refreshSeen, staleText } from '../staleRecord'
 import Field from '../components/Field'
 import DeviceKeyFields from '../components/DeviceKeyFields'
+import CommercialShareFields from '../components/CommercialShareFields'
 import { costDeviceKinds } from '../deviceKeyForm'
 import { useFormError } from '../components/ErrorSummary'
 import MeterRestFields from '../components/MeterRestFields'
@@ -135,7 +138,7 @@ import { receiptName } from '../receipts'
 import { compareName } from '../../../shared/compareName.ts'
 import { receiptHref } from '../eInvoiceView'
 import InputVatField from '../components/InputVatField'
-import { CREDIT_HINT, EMPTY_INPUT_VAT_FORM, GROSS_AMOUNT_HINT, hasVatTenancyIn, NACHTRAGEN_NOTE, nachtragenRows, showsInputVat, type NachtragenRow } from '../inputVatForm'
+import { CREDIT_HINT, EMPTY_INPUT_VAT_FORM, GROSS_AMOUNT_HINT, hasVatTenancyIn, inputVatOf, NACHTRAGEN_NOTE, nachtragenRows, showsInputVat, type NachtragenRow } from '../inputVatForm'
 import UstNachtragen from '../components/UstNachtragen'
 
 // `tenancies` für die Einzelbeträge je Mietverhältnis (#94); ohne sie gibt es dort nur keine Felder.
@@ -936,6 +939,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     await load()
     // Aus dem Beleg angelegt, sagt es die Bestätigung oben (Durchsicht K6)
     if (!noted) toast(target.key !== period.key ? `„${desc}“ in ${periodLabel(target)} gespeichert.` : editing ? `„${desc}“ gespeichert.` : `„${desc}“ angelegt.`)
+    // #982, Gegenprüfung: eine mit der Kostenart weggefallene Kleinreparatur
+    for (const note of savedNotes(created.item)) toast(note)
   }
 
   // Nach dem Speichern einer Position mit Beleg (#490 PR 3): das Rechnungsdatum am Beleg, wenn es sich geändert hat (ein
@@ -1479,6 +1484,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
                 </div>
               )
             })()}
+            {/* #982: Kleinreparatur des Mieters, nur an „Nicht umlagefähig“ und nur mit einem Mieter mit Klausel. */}
+            <SmallRepairField category={form.category} value={form.smallRepair} onChange={(smallRepair) => setForm({ ...form, smallRepair })} units={units} tenancies={tenancies} propertyId={propertyId} itemId={form.id ?? null} amount={form.amount} inputVatCents={smallRepairInputVat(form.inputVat, form.amount, inputVatShown)} allUnits={allUnits} description={form.description} {...formErrors.field('smallRepair')} />
             {/* Betriebsstrom (Heizung PR 15): sichtbar ohne Aufklappen, wer ihn braucht. */}
             <OperatingPowerFields form={form} items={items} periodKey={key} plantEnergy={plantOfForm ? billingEnergy(plantOfForm) : undefined} service={serviceReceivesOperatingPower(plants, period)} onChange={setForm} />
             <details className="extra-details" open={!!(selfPlant || form.serviceFrom || form.serviceTo || form.taxYear || form.paidOn || form.heatingPart !== '' || showTaxYear || form.spreadYears !== '' || droppedSpreadText(storedItem, form))}>
@@ -1576,6 +1583,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
             )}
             {/* #801: Art der Geräte und die Frage nach der Vereinbarung im Mietvertrag. */}
             <DeviceKeyFields form={form} units={units} tenancies={tenancies} period={period} kinds={deviceKinds} onChange={setForm} />
+            {/* #1015: ein Betrag oder Anteil vorweg auf die Gewerbeeinheiten, der Rest nach dem Schlüssel. */}
+            <CommercialShareFields form={form} units={units} onChange={setForm} field={formErrors.field('commercialShare')} />
             {/* #98: Bezugszähler und verteilter Rest; ohne Wahl wie bisher („tragen Sie“). */}
             {showsMeterRest(form) && (
               <MeterRestFields form={form} meters={meters} units={units} allUnits={allUnits} onChange={setForm} field={formErrors.field('meterRest')} />
@@ -1850,4 +1859,12 @@ function CostNote({ text }: { text: string }) {
       <div className="whitespace-pre-wrap wrap-anywhere">{text}</div>
     </details>
   )
+}
+
+// Die Steuer der Kostenposition für die Vorschau der Kleinreparatur (#982, Gegenprüfung zu S2); ohne lesbare Angabe keine.
+function smallRepairInputVat(form: Parameters<typeof inputVatOf>[0] | undefined, amount: string, shown: boolean): number | null {
+  const cents = parseEuro(amount)
+  if (!shown || form === undefined || cents === null) return null
+  const v = inputVatOf(form, cents)
+  return 'problem' in v ? null : v.inputVatCents
 }

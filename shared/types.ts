@@ -314,6 +314,9 @@ export type Tenancy = {
   // Steuer als zugeflossene Miete (server/src/caretaker.ts). Umgelegt wird sie nur als Kostenposition „Hauswart“, die der
   // Vermieter erfasst (§ 2 Nr. 14 BetrKV); daran erinnert der Hinweis `caretaker.fee`. Fehlend heißt keine Vergütung.
   caretakerFees?: PrepaymentEntry[]
+  // Kleinreparaturklausel (#982): die Grenzen, wie sie im Vertrag stehen. Fehlend heißt keine Klausel, und nichts ändert
+  // sich. Gerechnet in shared/smallRepair.ts.
+  smallRepair?: SmallRepairClause
   // Umsatzsteuer (#316, Stufe 1): die Steuerstaffel ab Monat, die jährliche Bestätigung der Nutzung (Frage 3) und ob
   // über die Vorauszahlungen Rechnungen bestehen (Frage 10); fehlend heißt keine Angabe und rechnet wie bisher. Ein
   // Mieterwechsel übernimmt nichts davon (Spezifikation, Stelle 58). `code`: Kurzzeichen für die Rechnungsnummer
@@ -722,13 +725,17 @@ export type Payment = {
   // (`SettlementClaim.designation`). Fehlt er, gilt die älteste Abrechnung zuerst. Nur an Zahlungen der Art
   // „Abrechnung“; `null` im Rumpf eines PUT entfernt ihn.
   designatedSettlement?: string | null
+  // #1013: Nur an der gebundenen Buchung einer Aufrechnung im Anschreiben: Sie tilgt im bestimmten Monat nur die
+  // Grundmiete (die Aufrechnung gilt ihr, § 396 Abs. 1 BGB). Wird nie aus einem Rumpf gelesen.
+  designatedComponent?: 'baseRent'
 }
 
 // Eine Zahlung, wie GET /api/payments sie liefert (#228): `fromDeposit` heißt, sie stammt aus einer Verrechnung der
 // Kaution und ist gebunden; Betrag, Datum und Art ändert nur die Kautionsbuchung. Keine Spalte, gelesen aus dem Verweis
 // der Buchung; deshalb nicht am Modell `Payment`, das die Berechnung liest.
 // `fromBank`: einem Kontoumsatz zugeordnet (#188).
-export type PaymentListItem = Payment & { fromDeposit?: true; fromBank?: true }
+// `fromOffset` (#1013): eine gebundene Buchung der Aufrechnung im Anschreiben; sie ändert sich nur mit dem Versanddatum.
+export type PaymentListItem = Payment & { fromDeposit?: true; fromBank?: true; fromOffset?: true }
 
 // ---------- Ergebnis der abgeschlossenen Abrechnung als offener Posten (#763) ----------
 
@@ -876,6 +883,9 @@ export type RentLedgerRow = {
   closingBalanceCents: number
   // Zahlungen, deren Monat laut Verwendungszweck außerhalb des Mietverhältnisses liegt (wirkt wie keine Bestimmung).
   designatedOutside?: string[]
+  // #1013, Durchsicht S2: Aufrechnungen im Anschreiben, die ihren Monat nicht getilgt haben (er war beim Versand schon
+  // bezahlt), je Buchung mit dem Betrag, der dort ins Leere ging.
+  offsetMissed?: { month: string; cents: number }[]
   // Geführt ab (#281): Beginn des Kontos, wenn er nach dem Mietbeginn liegt. In der Regel der Monatserste der frühesten
   // erfassten Mietzahlung des Objekts; je Mietverhältnis der Folgemonat (Dauerauftrag zum Monatsende, `ledgerStartPaidOn`)
   // oder ein Monat, den eine eigene Zahlung laut Verwendungszweck nennt (`ledgerStartNamed`). Frühere Monate sind
@@ -939,7 +949,8 @@ export type RentLedger = {
 // Auszug des Mietkontos und Zahlungserinnerung für ein Mietverhältnis (#696, `rentStatement` in server/src/calc.ts).
 // Alle Zahlen kommen aus dem Mietkonto; die Oberfläche rechnet nichts nach und setzt nur den Text darum.
 // `caretakerOffset` (#830): die mit der Miete verrechnete Vergütung für Hauswarttätigkeiten, keine erfasste Zahlung.
-export type RentStatementPayment = { date: string; cents: number; paymentId: string; fromDeposit?: true; caretakerOffset?: true }
+// `fromOffset` (#1013, Durchsicht D-S1): eine Buchung aus der Aufrechnung im Anschreiben, mit dem Zeitraum der Abrechnung.
+export type RentStatementPayment = { date: string; cents: number; paymentId: string; fromDeposit?: true; caretakerOffset?: true; fromOffset?: string }
 export type RentStatementMonth = {
   month: string // 'JJJJ-MM'
   sollCents: number
@@ -1111,6 +1122,36 @@ export type HeatingPart = 'fuel' | 'operating' | 'metering'
 // Weitere Regeln (#95, #141, #262, #292) kommen in 1.x als zusätzliche Werte dazu.
 export type SourceRule = 'days'
 
+// Kleinreparaturklausel am Mietverhältnis (#982, Entwurf docs/superpowers/specs/2026-12-18-kleinreparatur-design.md):
+// Grenze je Reparatur und Jahresgrenze, so wie sie im Vertrag stehen. Die Jahresgrenze als Betrag (`yearCents`), als
+// Anteil der Jahresmiete (`yearPercentTenths` in Zehntelprozent, 80 = 8 %, mit `yearBasis`: `cold` Nettokaltmiete,
+// `gross` Miete samt Vorauszahlungen) oder beides (dann gilt der kleinere Wert). Ohne beides ist die Klausel unwirksam
+// (BGH, Urteil vom 07.06.1989, VIII ZR 91/88), gespeichert wird sie trotzdem.
+export type SmallRepairYearBasis = 'cold' | 'gross'
+export type SmallRepairClause = {
+  perRepairCents: number
+  yearCents?: number
+  yearPercentTenths?: number
+  yearBasis?: SmallRepairYearBasis
+}
+// Zuordnung einer Reparatur an den Mieter (#982): Tag der Reparatur (bestimmt das Jahr der Jahresgrenze) und, sobald der
+// Mieter gezahlt hat, Tag und Betrag der Zahlung, immer zusammen. Die Steuer nimmt ausschließlich diesen Betrag zum Tag
+// der Zahlung (§ 11 Abs. 1 EStG, Durchsicht M1), nicht den gerechneten Anteil: Der verschiebt sich, wenn später im selben
+// Jahr eine früher erledigte Reparatur dazukommt, das Zugeflossene nicht. Das Formular belegt den Betrag mit dem
+// gerechneten Anteil vor; weicht er ab (Teilzahlung), weist die Position darauf hin.
+export type SmallRepairAssignment = {
+  tenancyId: string
+  repairedOn: string
+  paidOn?: string
+  paidCents?: number
+}
+// Vorwegabzug für Gewerbeeinheiten (#1015, shared/commercialShare.ts): ein fester Betrag in Cent (mit dem Vorzeichen der
+// Position) oder ein Anteil in Hundertstel Prozent (2.500 = 25 %), der vorweg auf die Einheiten entfällt, die im Zeitraum
+// als Gewerbe gewählt sind.
+export type CommercialShare =
+  | { mode: 'amount'; amountCents: number }
+  | { mode: 'percent'; basisPoints: number }
+
 export type CostItem = {
   id: string
   propertyId: string
@@ -1179,6 +1220,10 @@ export type CostItem = {
   // passender Hauswarttätigkeit (`Tenancy.caretakerTasks`). Ein Gebührenbescheid oder eine Firma für andere Arbeiten
   // derselben Kostenart befreit ihn nicht. Fehlend heißt nicht markiert.
   doneByCaretaker?: true
+  // Kleinreparatur (#982): Die Reparatur ist dem Mieter im Rahmen seiner Kleinreparaturklausel zugeordnet. Was er davon
+  // trägt, rechnet shared/smallRepair.ts aus Klausel, Betrag und den übrigen Reparaturen des Jahres. Fehlend heißt nicht
+  // zugeordnet.
+  smallRepair?: SmallRepairAssignment
   // Bezugszähler und verteilter Rest (#98), nur beim Schlüssel `meter`; fehlend heißt wie bisher.
   meterRest?: MeterRest | null
   // Wie der Zähler einer Wohnung auf ihre Zimmer geht (#573), nur beim Schlüssel `meter`; fehlend heißt `area`.
@@ -1190,6 +1235,9 @@ export type CostItem = {
   // `cost_item_key_agreed`), nur beim Schlüssel `devices`. Fehlt ein Mietverhältnis, warnt die Berechnung mit dem
   // Betrag, den es kürzen könnte (`devices.key-unconfirmed`); fehlend heißt keine Angabe.
   keyAgreedTenancyIds?: string[] | null
+  // Vorwegabzug für Gewerbeeinheiten (#1015, Tabelle `cost_item_commercial_share`), nur bei den Schlüsseln aus
+  // `COMMERCIAL_SHARE_KEYS`; fehlend heißt kein Vorwegabzug, und alles rechnet wie vorher.
+  commercialShare?: CommercialShare
   labor35aCents?: number // Lohnanteil nach §35a EStG
   invoiceFile?: string
   // Die Heizanlage, zu der die Position gehört (Heizung PR 4), nur bei der Kostenart „Heizung und
@@ -1278,7 +1326,9 @@ export type PeriodChangePreview = {
   // `taxShift` (#478, E3): Wechselt mit den vorbelegten Jahren Geld der Rechnung das Steuerjahr (nur Teile ohne Datum
   // und ohne Jahr), der Satz dazu mit Betrag, altem und neuem Jahr.
   moves: {
-    costItemId: string; description: string; amountCents: number; renamedTo?: string; taxShift?: string
+    // `note` (#982): Die Position wird nicht geteilt, sondern ganz verschoben (Kleinreparatur); der Satz dazu ersetzt den
+    // zum Teilen nach Tagen.
+    costItemId: string; description: string; amountCents: number; renamedTo?: string; taxShift?: string; note?: string
     parts: { period: PeriodKey; label: string; amountCents: number; mergedInto?: string; mergedAs?: string; mergeDependsOnYear?: true; mergeWithYear?: { into: string; year: number; renamedTo?: string; mergedAs?: string } }[]
   }[]
   // Je bisherigem Zeitraum eine Gruppe für kalte Kosten und eine für Heizkosten (Laienprobe B2);
@@ -1696,6 +1746,11 @@ export type SettlementRow = {
   // Positionen gleicher Kostenart in einer Zeile (#946): nur in `Statement.combinedRows`, die Kennungen der Positionen,
   // die diese Zeile zusammenfasst (mindestens zwei, in der Reihenfolge von `rows`). `costItemId` ist dann die erste davon.
   combines?: string[]
+  // Vorwegabzug für Gewerbe (#1015): `deductedCents` entfiel vorweg auf die Gewerbeeinheiten, der Rest auf die übrigen
+  // Einheiten. `side` sagt, aus welchem Teil diese Zeile ihren Anteil hat; `both`, wenn die Einheit im Zeitraum Gewerbe und
+  // etwas anderes war und derselbe Mieter blieb (Durchsicht M1). Fehlt ohne Vorwegabzug, also auch in jeder vorher
+  // abgeschlossenen Abrechnung.
+  commercialShare?: { side: 'commercial' | 'rest' | 'both'; deductedCents: number }
 }
 
 // Die Gründe, aus denen ein Teil einer Position beim Vermieter bleibt (#142):
@@ -2187,6 +2242,9 @@ export type Settlement = {
   // heute etwas anderes ankündigt als die schon in die Staffel übernommene Stufe dieser Abrechnung, oder deren Stufe nicht mehr
   // in der Staffel steht; der Brief nennt dann nicht den Monat der Übernahme (sonst wäre die Erhöhung rückwirkend).
   takenConflicts?: TakenConflict[]
+  // #1013, Durchsicht D-S3: nur bei einer offenen Abrechnung, nur Anzeige. Je Mieter mit Guthaben die heute offene
+  // Grundmiete fälliger Monate (Cent, über 0), wenn Mietfuchs das Mietkonto führt; danach bietet das Fenster die Aufrechnung an.
+  offsetOpen?: Record<string, number>
   // #316 (S1-7.1): Mieter mit Umsatzsteuer, deren Rechnung (noch) nicht ausgestellt ist, mit dem Grund als Hinweis
   // (`vat.invoice-data-missing`, `vat.prepayment-invoice-unknown`). Offen: was beim Abschluss fehlen würde. Nur Anzeige.
   invoicePending?: PendingInvoice[]
@@ -2221,6 +2279,8 @@ export type LetterBlock =
   | 'creditMovedOut'
   // #945: Nachzahlung eines Mieters, der per SEPA-Lastschrift zahlt (kündigt den Einzug an statt um Überweisung zu bitten)
   | 'backPaymentDebit'
+  // #1013: Guthaben, mit dem der Vermieter gegen offene Grundmiete fälliger Monate aufrechnet (nur gewählt, nie vorgewählt)
+  | 'creditOffset'
   | 'adjustSuggestion' | 'adjustCustom'
   | 'receipts' | 'attachments'
   // Verwendungszweck des Zahlungs-QR-Codes (#624): kein Absatz, nur im Code und im Kasten daneben
@@ -2243,9 +2303,11 @@ export type LetterField =
   | 'Kaution'
   // #945: bei Lastschrift der Tag des Einzugs (setzt erst der Druck ein, wie `Datum`) und das Konto des Mieters (IBAN-Endung)
   | 'Einzugstag' | 'Einzugskonto'
+  // #1013: die aufgerechneten Monate mit Beträgen und der Satz zum Rest, nur im Baustein `creditOffset`
+  | 'Aufrechnung' | 'AufrechnungRest'
 // Die Platzhalter, deren Wert ein Anschreiben nur trägt, wenn er vom Druck ohne Angabe abweicht (`StatementLetter.values`).
 // `Einzugstag` (#945) trägt es nie: Ihn setzt der Druck aus dem Datum des Briefs ein.
-export type LaterLetterField = 'BankverbindungMieter' | 'Kaution' | 'Einzugstag' | 'Einzugskonto'
+export type LaterLetterField = 'BankverbindungMieter' | 'Kaution' | 'Einzugstag' | 'Einzugskonto' | 'Aufrechnung' | 'AufrechnungRest'
 // Eigene Texte einer Ebene: ein fehlender Baustein heißt „die Ebene darüber gilt“, ein leerer Text
 // „bewusst weggelassen“.
 export type LetterTexts = Partial<Record<LetterBlock, string>>
@@ -2297,6 +2359,9 @@ export type StatementLetter = {
   // #945: Der Mieter zahlt per SEPA-Lastschrift; eine Nachzahlung steht dann im Baustein `backPaymentDebit` (Einzug statt
   // Überweisung, kein Zahlungs-QR-Code). Nur gesetzt, wenn es so ist; friert mit ein, ein vorher eingefrorenes kennt es nicht.
   debit?: true
+  // #1013: Die gewählte Aufrechnung, wenn sie möglich war (Guthaben, offene Grundmiete am Tag des Briefs); das Guthaben steht
+  // dann im Baustein `creditOffset`. Friert mit ein; ein vorher eingefrorenes Anschreiben kennt es nicht.
+  offset?: LetterOffset
   // #316 (S1-7.2): Trägt der Stand eine Berichtigung (Art K), die Angaben für den festen Absatz dazu. Kein Baustein mit
   // eigenem Text und nie eingefroren: Der Server liest sie beim Lesen eines Abschlusses aus dem Archiv
   // (`withArchivedLetters`), wie die Nummer in `{Rechnungsnummer}`.
@@ -2339,7 +2404,14 @@ export type PrepaymentStepItem = {
 export type PrepaymentStepPlan = { items: PrepaymentStepItem[]; errors: string[]; sentAt: string | null; token: string }
 
 // Was ein Mieter beim Drucken einmalig abweichend festgelegt hat, für diese Abrechnung (#415).
-export type TenancyLetter = { texts: LetterTexts; adjustment: LetterAdjustment | null }
+// `offset` (#1013): Der Vermieter will ein Guthaben gegen offene Grundmiete aufrechnen (Baustein `creditOffset`); nur
+// gesetzt, wenn gewählt.
+export type TenancyLetter = { texts: LetterTexts; adjustment: LetterAdjustment | null; offset?: true }
+// #1013: Die Aufrechnung im Anschreiben, wie sie mit ihm einfriert: je Monat ('JJJJ-MM') der aufgerechnete Teil der offenen
+// Grundmiete, älteste zuerst; `cents` die Summe, `creditCents` das Guthaben, `openAfterCents` die Grundmiete fälliger Monate,
+// die danach offen bleibt. Was dem Mieter bleibt, ist `creditCents - cents`. Mit dem Versanddatum entstehen daraus die
+// gebundenen Buchungen im Mietkonto (server/src/letterOffset.ts).
+export type LetterOffset = { months: { month: string; cents: number }[]; cents: number; creditCents: number; openAfterCents: number }
 // #947: Vorgaben der Vorlage für die Anpassung der Vorauszahlung, die gelten, solange am Mieter nichts gewählt ist:
 // Erhöhungen bzw. Senkungen überhaupt vorschlagen, erst ab einer Änderung von mindestens so viel Cent im Monat, und der
 // Schritt, auf den der Vorschlag gerundet wird. Regeln und Vorgaben in shared/adjustRules.ts.
@@ -2565,8 +2637,11 @@ export type TaxReceived = {
   // Die Umsatzsteuer im Soll des Jahres (#884), getrennt nach Miete ohne Umlagen und Umlagen, die Angehörigen eigens
   // (wie `relatives`); sie steckt im Soll von `income`. Nur mit Steuerstaffel.
   vatSoll?: TaxVatSoll
-  // Zeile 32: die Summe der Zeilen, `paidCents` − `turnOfYear.forwardCents` + `turnOfYear.fromPreviousCents` (Durchsicht
-  // von #312 PR 3, S1: eine Quelle für die maßgebliche Summe).
+  // Erstattungen der Mieter für Kleinreparaturen (#982), zugeflossen im Jahr (Tag und Betrag der Zahlung an der
+  // Zuordnung): sonstige Einnahme nach § 8 Abs. 1 Satz 2 EStG, in `totalCents` enthalten. Nur ≠ 0.
+  smallRepairCents?: number
+  // Zeile 32: die Summe der Zeilen, `paidCents` − `turnOfYear.forwardCents` + `turnOfYear.fromPreviousCents` +
+  // `smallRepairCents` (Durchsicht von #312 PR 3, S1: eine Quelle für die maßgebliche Summe; Kleinreparaturen #982).
   totalCents: number
   // Mietzahlungen an ein Mietverhältnis, das der Schnappschuss nicht führt (in `rentCents` und `unallocatedCents`
   // enthalten, aber in keiner Zeile von `byTenancy`); nach `snapshotFor` immer 0.

@@ -949,6 +949,19 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   (`currentPrepaymentAt`), sagt das Fenster, dass der Brief nichts ankündigt (`sameAmountHint`, `adjust.currentAt`). Die Vorschau setzt den neuen Betrag aus dem Entwurf ein (`draftNewCents`); „Anpassung auf
   Vorgabe zurücksetzen“ nimmt die eigene Wahl des Mieters weg (`adjustment: null`). Ein gesperrter Knopf nennt den
   Grund daneben.
+- **Aufrechnung im Anschreiben** (#1013, Regeln in server/src/CLAUDE.md, „Guthaben mit Aufrechnung“): Im Fenster des
+  Mieters erst die Bestätigung `OFFSET_BENEFITS_CONFIRMATION` (kein Bürgergeld, keine Sozialhilfe; ohne sie sagt
+  `OFFSET_BENEFITS_EXCLUDED` den Grund), dann das Häkchen „Guthaben mit offener Grundmiete aufrechnen“, nie vorgewählt;
+  abgewählte Bestätigung nimmt die Wahl mit. Angeboten nur bei einem Guthaben, in der Abrechnung des Objekts, offen, ohne
+  offene Vorauszahlungen des Zeitraums und mit heute offener Grundmiete (`offsetOffer` in letterForm.ts mit `openCents`
+  aus `Settlement.offsetOpen`); ein gespeichertes bleibt sichtbar, bei einer Nachzahlung mit `OFFSET_NO_CREDIT`.
+  `OFFSET_HINT` nennt § 390, § 536, § 394 BGB und die Kündigung, ohne offene Grundmiete sagt `OFFSET_NOTHING_OPEN`, dass
+  der Brief beim Guthaben bleibt; die Vorschau zeigt den Baustein `creditOffset` nach dem Entwurf (`offsetShown`), vor
+  dem Speichern mit Platzhaltern (`offsetPreviewValues`). Geschickt wird `offset` nur bei Änderung, `true` mit
+  `offsetBenefitsConfirmed`. Beim Versanddatum fragt die Seite bei einer 409 mit `offsetChanged` („Offene Miete hat sich
+  geändert“, „Nur das Offene aufrechnen“, dann `confirmOffset: true`); ein Versanddatum vom 20. bis 31. Dezember sagt
+  `offsetYearEndHint`. Das Mietkonto zeigt die gebundenen Buchungen (`fromOffset`) mit Art und Monat als Text, ohne
+  Bearbeiten und Löschen, mit `OFFSET_PAYMENT_NOTE`, und eine Aufrechnung, die ins Leere ging (`offsetMissedText`).
 - **Anpassung je Teil** (#704, Regeln in docs/heizung.md): Führt das Mietverhältnis zwei Staffeln (Heizung und übrige
   Nebenkosten) und gilt der neue Betrag beiden, bekommt das Seitenfenster des Mieters `adjust.split` (`SplitInfo`: Teil des
   Vorschlags, gespeicherter eigener Teil, `at(month)` aus `currentSplitAt`). Beim Vorschlag nennt es beide Teile als Satz,

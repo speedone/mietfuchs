@@ -80,6 +80,8 @@ export type SnapshotTenancy = Pick<
   // verrechnete Vergütung (Hinweis der Abrechnung; Mietkonto und Steuer über die Verrechnung in `payments`).
   | 'caretakerTasks'
   | 'caretakerFees'
+  // Kleinreparaturklausel (#982), nur für die Einnahmen der Steuer (`smallRepairIncome`).
+  | 'smallRepair'
   // Die vereinbarte Kaution, nur für den Hinweis der Steuer auf eine als Miete erfasste Kaution (#312 PR 2, E9).
   | 'depositCents'
   // Heizstaffel und Heizkorrekturen (Heizung PR 5)
@@ -120,6 +122,8 @@ export type SnapshotCostItem = Pick<
   | 'serviceFrom'
   | 'serviceTo'
   | 'taxYear'
+  // Kleinreparatur des Mieters (#982), nur für die Einnahmen der Steuer; die Abrechnung liest es nicht.
+  | 'smallRepair'
   // Das Zahlungsdatum für die Steuer (#255, PR 3); die Abrechnung liest es nicht.
   | 'paidOn'
   // Die Verteilung nach § 82b EStDV (#262), nur für die Steuer über `deductionPlan` (outflow.ts); die Abrechnung liest
@@ -153,6 +157,8 @@ export type SnapshotCostItem = Pick<
   // Schlüssel nach Anzahl der Geräte (#801, Entwurf 7): die Art und wessen Vertrag ihn vorsieht.
   | 'deviceKind'
   | 'keyAgreedTenancyIds'
+  // Vorwegabzug für Gewerbe (#1015): ein Betrag oder Anteil vorweg auf die Gewerbeeinheiten; fehlend heißt wie bisher.
+  | 'commercialShare'
   | 'labor35aCents'
   // Umsatzsteuer (#316, S1-6a): die Steuer im Betrag, verteilt wie der Betrag (`inputVatCents` der Zeilen).
   | 'inputVatCents'
@@ -273,7 +279,7 @@ export type SnapshotReading = Pick<Reading, 'meterId' | 'date' | 'value' | 'repl
 // `caretakerOffset` (#830): keine erfasste Zahlung, sondern die mit der Miete verrechnete Vergütung für
 // Hauswarttätigkeiten eines Monats, gebildet in `snapshotOfPeriod` (caretaker.ts). Sie tilgt wie eine Mietzahlung mit
 // Monat laut Verwendungszweck, beginnt aber nie die Erfassung des Mietkontos (`recordingStart`).
-export type SnapshotPayment = Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents'> & Partial<Pick<Payment, 'kind' | 'designatedMonth'>> & { caretakerOffset?: true }
+export type SnapshotPayment = Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents'> & Partial<Pick<Payment, 'kind' | 'designatedMonth' | 'designatedComponent'>> & { caretakerOffset?: true }
 
 // Die abgeschlossene (eingefrorene) Abrechnung des Jahres, eingedampft auf das, was die
 // Berechnung daraus liest: den Eigenanteil selbstgenutzter Wohnungen (als Summe und je Position,

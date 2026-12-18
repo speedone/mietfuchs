@@ -1,3 +1,4 @@
+import { smallRepairClauseNotes, smallRepairCommercial, smallRepairCommercialOn, smallRepairDoubleCount, smallRepairOpted, smallRepairOutsideNotes, smallRepairYear, yearOfRepair, type SmallRepairOverviewRow } from '../../shared/smallRepair.ts'
 import express, { type NextFunction, type Request, type Response } from 'express'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import crypto from 'node:crypto'
@@ -83,7 +84,7 @@ import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
 import { DEFAULT_RENT_LETTER_TEXTS, mergeRentLetterTexts, parseRentLetterTexts } from '../../shared/rentLetterTexts.ts'
 import { saveTakenStep, savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter, readInstallationAdjustRules, readPropertyAdjustRules, saveInstallationAdjustRules, savePropertyAdjustRules } from './db/letters.ts'
-import { adjustedCents, adjustFromFor, adjustmentDefault, DEFAULT_LETTER_TEXTS, isMonthKey, isVatInvoice, lettersOf, parseLetterAdjustment, parseLetterTexts } from '../../shared/letter.ts'
+import { adjustedCents, adjustFromFor, adjustmentDefault, DEFAULT_LETTER_TEXTS, isMonthKey, isVatInvoice, lettersOf, OFFSET_BENEFITS_CONFIRMATION, OFFSET_BENEFITS_EXCLUDED, parseLetterAdjustment, parseLetterTexts } from '../../shared/letter.ts'
 import { effectiveAdjustRules, parseAdjustRules } from '../../shared/adjustRules.ts'
 import { readInstallationDesign, readPropertyDesign, referencedDesignFiles, saveInstallationDesign, savePropertyDesign } from './db/letterDesign.ts'
 import { LETTER_DESIGN_LIMITS, LIMIT_TEXT, MIME_TYPES, designFileType, isDesignFileName, letterDesignFiles } from '../../shared/letterDesign.ts'
@@ -92,15 +93,17 @@ import {
   closeHeatingSettlement, findClosedHeatingSettlement, heatingSettlementHistory, reopenHeatingSettlement, separateHeatingSettlements, separateHeatingSettlementsOf, setHeatingSentAt,
 } from './db/heatingSettlements.ts'
 import {
-  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, saveCostItemSplit, setCostItemsInputVat, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
+  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, smallRepairDroppedText, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, saveCostItemSplit, setCostItemsInputVat, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
   findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
-  TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, isCalendarDay, type CollectionName,
+  TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, isCalendarDay, type CollectionName, tenancySmallRepairCounts,
 } from './db/repository.ts'
 import { recordMark } from '../../shared/recordMark.ts'
 import { MeterRestError } from './db/meterRest.ts'
 import { CaptureQuestion, removeInterimGap, saveDistribution, saveInterimGap, SelfItemsError, setUpSelf } from './db/heatingSelf.ts'
 import { saveHeatingInfo, saveHeatingRules } from './db/heatingInfo.ts'
 import { monthlyInfoView, saveMonthlyInfoRow } from './db/monthlyInfo.ts'
+import { bookOffsets, dropOffsetPayments, frozenOffsets, offsetChangedText, offsetChangesOf, openBaseRentOf, planOffsets, stockAsOf, type OffsetChange } from './letterOffset.ts'
+import { offsetPaymentDocs, offsetPaymentIds, offsetPaymentsOf } from './db/letterOffsets.ts'
 import { createRefund, listRefunds, removeRefund, updateRefund } from './db/co2Refunds.ts'
 import type { MatchContext } from './bank/match.ts'
 import type { OpenSettlement, RentAccount } from './bank/settlementMatch.ts'
@@ -1028,7 +1031,9 @@ for (const coll of COLLECTIONS) {
         const bound = new Set((await readDepositEntries(db)).flatMap((e) => (e.paymentId ? [e.paymentId] : [])))
         // Einem Kontoumsatz zugeordnet (#188): Vermerk „aus dem Kontoauszug“.
         const linked = new Set((await db.select({ id: bankTransactionLinks.paymentId }).from(bankTransactionLinks)).flatMap((l) => (l.id ? [l.id] : [])))
-        return scoped.payments.map((p) => ({ ...p, ...(bound.has(p.id) ? { fromDeposit: true as const } : {}), ...(linked.has(p.id) ? { fromBank: true as const } : {}) }))
+        // #1013: gebundene Buchung einer Aufrechnung im Anschreiben
+        const offset = await offsetPaymentIds(db)
+        return scoped.payments.map((p) => ({ ...p, ...(bound.has(p.id) ? { fromDeposit: true as const } : {}), ...(linked.has(p.id) ? { fromBank: true as const } : {}), ...(offset.has(p.id) ? { fromOffset: true as const } : {}) }))
       }
       if (coll !== 'costItems' && coll !== 'tenancies') return scoped[coll]
       // Ein Tab von vor dem Update filtert die Kostenpositionen nach `year` (#208). Bei einem reinen
@@ -1057,19 +1062,27 @@ for (const coll of COLLECTIONS) {
     if (coll === 'tenancies') await refreshSettings()
   })
   app.put(`/api/${coll}/:id`, async (req, res) => {
+    const notes: string[] = []
     const item = await writeData(async (db) => {
       await requireInProperty(db, req, coll, req.params.id)
       // Ein neuer Verweis im Rumpf wie beim Anlegen (Integrationsdurchsicht): sonst hinge eine Zahlung still in ein anderes Objekt.
       await requireReferencesInProperty(db, req, coll, bodyObject(req))
-      if (coll === 'costItems') {
-        const current = await findEntity(db, 'costItems', req.params.id)
-        requireInvoiceFile(bodyObject(req), current && 'invoiceFile' in current ? current.invoiceFile : undefined)
+      if (coll !== 'costItems') return updateEntity(db, coll, req.params.id, bodyObject(req))
+      const current = await findEntity(db, 'costItems', req.params.id)
+      requireInvoiceFile(bodyObject(req), current && 'invoiceFile' in current ? current.invoiceFile : undefined)
+      const updated = await updateEntity(db, coll, req.params.id, bodyObject(req))
+      // #982, Gegenprüfung: Eine unbezahlte Kleinreparatur fällt mit dem Wechsel der Kostenart weg; die Antwort sagt es.
+      const before = current && 'category' in current && 'smallRepair' in current ? current.smallRepair : undefined
+      const after = updated && 'category' in updated ? updated : undefined
+      if (before !== undefined && 'tenancyId' in before && after !== undefined && current && 'category' in current && after.category !== current.category && after.smallRepair === undefined) {
+        const t = await findEntity(db, 'tenancies', before.tenancyId)
+        notes.push(smallRepairDroppedText(t && 'tenantName' in t ? t.tenantName : ''))
       }
-      return updateEntity(db, coll, req.params.id, bodyObject(req))
+      return updated
     })
     if (!item) return res.status(404).json({ error: GONE[coll] })
     if (coll === 'tenancies') await refreshSettings()
-    res.json(item)
+    res.json(notes.length > 0 ? { ...item, notes } : item)
   })
   app.delete(`/api/${coll}/:id`, async (req, res) => {
     // Unterlagen von Wohnung und Mietverhältnis bleiben zusammen (#802, Entwurf 5.1a): `documents` im Rumpf oder in der
@@ -1108,7 +1121,13 @@ app.get('/api/units/:id/dependents', async (req, res) => {
 })
 // Was das Löschen eines Mietverhältnisses mit seinen Unterlagen macht (#802, Entwurf 5.1a), für die Löschfrage.
 app.get('/api/tenancies/:id/dependents', async (req, res) => {
-  const counts = await readData(async (db) => ((await readTenancies(db)).some((t) => t.id === req.params.id) ? tenancyDocumentCounts(db, req.params.id, today()) : null))
+  const counts = await readData(async (db) => {
+    if (!(await readTenancies(db)).some((t) => t.id === req.params.id)) return null
+    // Durchsicht S5 zu #982: Zuordnungen von Kleinreparaturen gehen mit, die bezahlten verlassen die Steuer. Nur genannt,
+    // wenn es welche gibt (ohne bleibt die Antwort wie bisher).
+    const repairs = await tenancySmallRepairCounts(db, req.params.id)
+    return { ...(await tenancyDocumentCounts(db, req.params.id, today())), ...(repairs.smallRepairs > 0 ? repairs : {}) }
+  })
   if (!counts) return res.status(404).json({ error: 'Dieses Mietverhältnis gibt es nicht (mehr). Bitte laden Sie die Seite neu.' })
   res.json(counts)
 })
@@ -3087,7 +3106,17 @@ app.get('/api/settlement/:period', async (req, res) => {
   // #316 (S1-7.1, S1-7.2): was beim Abschluss das Ausstellen der Rechnung oder ihre Berichtigung aufhielte, schon vorher.
   const archive = await readData((db) => archivedInvoices(db, property, period.key))
   const invoicePending = pendingInvoices(stock, property, period, computed.statements, archive, today(), { closed: false })
-  res.json({ ...computed, closed: null, letters, takenConflicts, invoicePending })
+  // #1013, Durchsicht D-S3: wo die Aufrechnung heute möglich wäre (Guthaben, geführtes Mietkonto, offene Grundmiete)
+  const offsetOpen = await readData(async (db) => {
+    const without = new Set(await offsetPaymentsOf(db, letterDoc(period.key, { propertyId: property })))
+    const day = today()
+    return Object.fromEntries(computed.statements.flatMap((st) => {
+      if (st.balanceCents <= 0) return []
+      const cents = openBaseRentOf(stock, property, st.tenancyId, day, without).reduce((a, o) => a + Math.max(0, o.cents), 0)
+      return cents > 0 ? [[st.tenancyId, cents]] : []
+    }))
+  })
+  res.json({ ...computed, closed: null, letters, takenConflicts, invoicePending, offsetOpen })
 })
 
 // Export der Abrechnung als Daten (#415, Teil 3): JSON (Cent) oder CSV der Zeilen je Mieter, mit den Zahlen, die
@@ -3276,7 +3305,7 @@ app.get('/api/settlement-overview', async (req, res) => {
 // nackten Zeitraum und lieferte die Vorgabe statt der Wahl des Mieters (Durchsicht zu #317).
 // `stock`: wer den Bestand schon gelesen hat (die Übersicht über mehrere Objekte, #773), liest Mietverhältnisse, Wohnungen
 // und Positionen nicht je Objekt noch einmal (#651); es sind dieselben Leser wie in `readStock`.
-async function openLetters(db: Executor, s: Parameters<typeof lettersOf>[0], target: { propertyId: string, period: string, plantId?: string }, stock?: Stock, conflicts?: TakenConflict[]): Promise<Record<string, StatementLetter>> {
+async function openLetters(db: Executor, s: Parameters<typeof lettersOf>[0], target: { propertyId: string, period: string, plantId?: string }, stock?: Stock, conflicts?: TakenConflict[], offsetDay?: string): Promise<Record<string, StatementLetter>> {
   const { propertyId } = target
   const doc = target.plantId === undefined ? letterDoc(target.period, { propertyId }) : letterDoc(target.period, { plantId: target.plantId })
   const property = (stock?.properties ?? await listProperties(db)).find((p) => p.id === propertyId) ?? null
@@ -3284,7 +3313,23 @@ async function openLetters(db: Executor, s: Parameters<typeof lettersOf>[0], tar
   // Druck (#415): Wohnfläche und Lohnanteile nach § 35a EStG für den Kopf und die Tabelle der Aufstellung, eingefroren mit dem Anschreiben.
   // Zimmer einer Wohnung (#573): die Wohnfläche des Zimmers ist seine wirksame, wie in der Abrechnung (Sicht der Rechnung).
   // #897: Die Kautionsbuchungen liest jeder Aufruf frisch (sie stehen nicht im Bestand, wie in `upcomingDeadlines`).
-  return lettersFor(db, s, { settings: storedSettings, property, tenancies: stock?.tenancies ?? await readTenancies(db), units: roomView(stock?.units ?? await readUnits(db)).units, costItems: stock?.costItems ?? await readCostItems(db), deposits: await readDepositEntries(db), doc, asOf: today() }, conflicts)
+  // #1013: Die offene Grundmiete für die Aufrechnung kommt aus dem Mietkonto, nur im Anschreiben des Objekts (nicht in der
+  // getrennten Heizkostenabrechnung) und nur für Mieter, die sie gewählt haben; gerechnet ohne die gebundenen Buchungen
+  // einer früheren Aufrechnung dieses Anschreibens. Gegenprüfung N1: Schließt der Vermieter mit Versanddatum ab, gilt für
+  // die Aufrechnung dieser Tag (`offsetDay`: fällig, offen), wie für die Buchung; sonst heute.
+  const day = today()
+  const offsetAt = offsetDay ?? day
+  const openBaseRent = target.plantId !== undefined ? undefined : async (ids: string[]) => {
+    const whole = stock ?? await readStock(db)
+    const without = new Set(await offsetPaymentsOf(db, doc))
+    return Object.fromEntries(ids.map((id) => [id, openBaseRentOf(whole, propertyId, id, offsetAt, without)]))
+  }
+  const open = openBaseRent === undefined ? undefined : await (async () => {
+    const own = await readTenancyLetters(db, doc, s.statements.map((st) => st.tenancyId))
+    const ids = Object.entries(own).flatMap(([id, l]) => (l.offset === true ? [id] : []))
+    return ids.length === 0 ? undefined : await openBaseRent(ids)
+  })()
+  return lettersFor(db, s, { settings: storedSettings, property, tenancies: stock?.tenancies ?? await readTenancies(db), units: roomView(stock?.units ?? await readUnits(db)).units, costItems: stock?.costItems ?? await readCostItems(db), deposits: await readDepositEntries(db), doc, asOf: day, ...(open ? { openBaseRent: () => open } : {}) }, conflicts)
 }
 
 // Das Anschreiben einer abgeschlossenen Abrechnung ist das eingefrorene. Wurde sie vor #415
@@ -3541,6 +3586,12 @@ const tenancyLettersRoute = async (req: Request, res: Response) => {
 }
 const saveTenancyLetterRoute = async (req: Request, res: Response) => {
   const { body, texts } = lettersBody(req)
+  // #1013: die Aufrechnung, nur ja oder nein und nur im Anschreiben des Objekts
+  const offset: unknown = body.offset
+  if (offset !== undefined && typeof offset !== 'boolean') return res.status(400).json({ error: 'Die Wahl der Aufrechnung ist ja oder nein.' })
+  if (offset === true && req.params.plant !== undefined) return res.status(400).json({ error: 'Eine Aufrechnung mit dem Guthaben gibt es nur im Anschreiben zur Abrechnung des Objekts, nicht in der getrennten Heizkostenabrechnung.' })
+  // Durchsicht S4a: Gewählt wird nur mit der Bestätigung zu Bürgergeld und Sozialhilfe (§ 394 BGB); sie steht mit der Wahl.
+  if (offset === true && body.offsetBenefitsConfirmed !== true) return res.status(400).json({ error: `${OFFSET_BENEFITS_CONFIRMATION} ${OFFSET_BENEFITS_EXCLUDED}` })
   const adjustment = parseLetterAdjustment(body.adjustment)
   if (adjustment !== null && 'error' in adjustment) {
     // #712: Die Meldung nennt den zweiten Teil so, wie die Heizanlage der Wohnung ihn führt.
@@ -3557,7 +3608,7 @@ const saveTenancyLetterRoute = async (req: Request, res: Response) => {
     const from = adjustment !== null && 'mode' in adjustment ? adjustment.from ?? null : null
     const problem = from === null ? null : stepMonthProblem(from, t.periodTo)
     if (problem) throw new RouteProblem(400, problem)
-    await saveTenancyLetter(db, tenancyId, t.doc, texts, Object.hasOwn(body, 'adjustment') ? adjustment : undefined)
+    await saveTenancyLetter(db, tenancyId, t.doc, texts, Object.hasOwn(body, 'adjustment') ? adjustment : undefined, typeof offset === 'boolean' ? offset : undefined, today())
   })
   res.json({ ok: true })
 }
@@ -4103,6 +4154,7 @@ app.post('/api/settlement/:period/close', async (req, res) => {
   if (despiteErrors === false) return res.status(400).json({ error: DESPITE_ERRORS_INVALID })
   const prepaymentAnswer = prepaymentAnswerOf(req)
   if (prepaymentAnswer === false) return res.status(400).json({ error: PREPAYMENT_CHOICE_INVALID })
+  const confirmOffset = bodyObject(req).confirmOffset === true
   // Rechnen und Einfrieren im selben Vorgang: Käme dazwischen eine Änderung an einer
   // Kostenposition durch, fröre Mietfuchs einen Stand ein, den es so nie gegeben hat.
   const invoiceRun: { outcome: IssueOutcome | null } = { outcome: null }
@@ -4113,7 +4165,7 @@ app.post('/api/settlement/:period/close', async (req, res) => {
     const property = await propertyOf(db, req)
     const period = await periodOf(db, req, property)
     const label = periodLabel(period)
-    if (await findClosedSettlement(db, property, period.key)) return { schonDa: true, label, question: null }
+    if (await findClosedSettlement(db, property, period.key)) return { schonDa: true, label, question: null, offsetChanged: null }
     checkSentAt(sentAt, null, period.to)
     const question = await closeWithFuel(
       db,
@@ -4134,39 +4186,96 @@ app.post('/api/settlement/:period/close', async (req, res) => {
         const invoiceOutcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: property, period, statements: computed.statements, at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, invoiceCharges })
         invoiceRun.outcome = invoiceOutcome
         const settlement = { ...computed, statements: invoiceOutcome.statements }
+        const frozenStand = stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }, undefined, undefined, sentAt ?? undefined) }, APP_VERSION)
         await closeSettlement(tx, {
           id: closedId, propertyId: property, period: period.key, closedAt, sentAt,
           // Mit Format und Programmversion (#759, frozenStand.ts); `stampFrozen` verlangt die Felder, die spätere Jahre lesen.
-          settlement: stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }) }, APP_VERSION),
+          settlement: frozenStand,
         })
         // Je Mieter ein Eintrag „von Mietfuchs“ (#802, Entwurf 14.2), im selben Vorgang wie der Abschluss. Mit den
         // Mieterzeilen des Stands (Rechnungsnummer, #316).
         await fileGeneratedSettlements(tx, 'Nebenkostenabrechnung', label, `nk=${period.key}`, closedId, closedAt, sentAt, settlement.statements)
+        // #1013: Mit dem Versanddatum entstehen die Buchungen der Aufrechnung. Das Anschreiben ist am Versanddatum gerechnet
+        // (Gegenprüfung N1); bleibt dennoch ein Unterschied (Guthaben an diesem Tag schon kleiner), fragt der Abschluss wie
+        // das spätere Versanddatum und schreibt nichts, nie still.
+        if (sentAt !== null) {
+          const changes = await syncLetterOffsets(tx, property, period.key, frozenOffsets(frozenStand), sentAt, confirmOffset)
+          if (changes) throw new OffsetQuestion(changes)
+        }
       },
       // #790: Wahl A setzt die Jahreskorrektur im selben Vorgang wie der Abschluss; nie eine ohne den anderen.
       { answer: prepaymentAnswer, period: period.key },
-    )
-    return { schonDa: false, label, question }
+    ).catch((e: unknown) => {
+      if (e instanceof OffsetQuestion) return e
+      throw e
+    })
+    if (question instanceof OffsetQuestion) return { schonDa: false, label, question: null, offsetChanged: question.changes }
+    return { schonDa: false, label, question, offsetChanged: null }
   })
   if (ergebnis.schonDa) return res.status(409).json({ error: `Abrechnung ${ergebnis.label} ist bereits abgeschlossen.` })
+  if (ergebnis.offsetChanged) return res.status(409).json({ error: offsetChangedText(ergebnis.offsetChanged), offsetChanged: ergebnis.offsetChanged })
   if (ergebnis.question) return res.status(409).json(closeQuestionBody(ergebnis.question))
   const outcome = invoiceRun.outcome
   res.status(201).json({ ok: true, invoices: { issued: outcome?.issued ?? [], pending: outcome?.pending ?? [] } })
 })
 
+// Gegenprüfung N1: Die Rückfrage zur Aufrechnung beim Abschluss mit Versanddatum; geworfen, damit der ganze Abschluss
+// zurückrollt (Stand, Rechnungen, Einträge).
+class OffsetQuestion extends Error {
+  changes: OffsetChange[]
+  constructor(changes: OffsetChange[]) {
+    super('offsetChanged')
+    this.changes = changes
+  }
+}
+
+// #1013: Die gebundenen Buchungen der Aufrechnung im Anschreiben zum Versanddatum: ohne Datum keine, mit Datum je Mieter
+// neu aus dem eingefrorenen Anschreiben, höchstens was heute noch offen ist. Ist ein Monat inzwischen weniger offen und
+// fehlt `confirm`, wird nichts geschrieben und die Rückfrage zurückgegeben.
+async function syncLetterOffsets(db: Executor, propertyId: string, periodKey: PeriodKey, frozen: ReturnType<typeof frozenOffsets>, sentAt: string | null, confirm: boolean): Promise<OffsetChange[] | null> {
+  const doc = letterDoc(periodKey, { propertyId })
+  const previous = new Set(await offsetPaymentsOf(db, doc))
+  const letters = sentAt === null ? {} : frozen
+  if (Object.keys(letters).length === 0) {
+    if (previous.size > 0) await dropOffsetPayments(db, doc)
+    return null
+  }
+  // Durchsicht M1, S1, S3: gemessen am Versanddatum, mit den Zahlungen bis dahin und ohne die eigenen Buchungen; ebenso das
+  // Guthaben, das an diesem Tag noch offen war (ein schon ausgezahltes lässt sich nicht mehr aufrechnen).
+  const stock = await readStock(db)
+  const day = sentAt ?? today()
+  const owner = `objekt:${propertyId}`
+  const asOf = stockAsOf(stock, day, previous)
+  const credits = new Map(claimsOfStock(withLaterPrepayments(asOf, day)).open
+    .filter((o) => o.key === `${owner}|${periodKey}|${o.tenancyId}`).map((o) => [o.tenancyId, -o.openCents]))
+  const plans = planOffsets(letters, new Map(stock.tenancies.map((t) => [t.id, t.tenantName])), (id) => openBaseRentOf(stock, propertyId, id, day, previous), (id) => credits.get(id) ?? 0)
+  const changes = offsetChangesOf(plans)
+  if (changes.length > 0 && !confirm) return changes
+  if (previous.size > 0) await dropOffsetPayments(db, doc)
+  await bookOffsets(db, plans, { doc, designation: `${owner}|${periodKey}`, sentAt: day }, newId)
+  return null
+}
+
 // Versanddatum nachtragen (für die §556-Frist)
 app.put('/api/settlement/:period/close', async (req, res) => {
   const sentAt = sentAtOf(req)
   if (sentAt === false) return res.status(400).json({ error: SENT_AT_INVALID })
-  const gefunden = await writeData(async (db) => {
+  const confirmOffset = bodyObject(req).confirmOffset === true
+  const result = await writeData(async (db): Promise<false | true | OffsetChange[]> => {
     const property = await propertyOf(db, req)
     const period = await periodOf(db, req, property)
     const closed = await findClosedSettlement(db, property, period.key)
     if (!closed) return false
     checkSentAt(sentAt, closed.sentAt, period.to)
+    // Unverändertes Datum: auch die Buchungen bleiben, wie sie sind.
+    if (sentAt !== closed.sentAt) {
+      const changes = await syncLetterOffsets(db, property, period.key, frozenOffsets(closed.settlement), sentAt, confirmOffset)
+      if (changes) return changes
+    }
     return setSentAt(db, property, period.key, sentAt)
   })
-  if (!gefunden) return res.status(404).json({ error: 'Abrechnung ist nicht abgeschlossen.' })
+  if (result === false) return res.status(404).json({ error: 'Abrechnung ist nicht abgeschlossen.' })
+  if (Array.isArray(result)) return res.status(409).json({ error: offsetChangedText(result), offsetChanged: result })
   res.json({ ok: true })
 })
 
@@ -4293,7 +4402,12 @@ app.get('/api/settlement/:period/history', async (req, res) => {
 app.delete('/api/settlement/:period/close', async (req, res) => {
   const gefunden = await writeData(async (db) => {
     const property = await propertyOf(db, req)
-    return reopenSettlement(db, property, (await periodOf(db, req, property)).key, newId(), unfreezeFuelCarries)
+    const periodKey = (await periodOf(db, req, property)).key
+    // #1013: Mit dem Wiederöffnen fallen die Buchungen der Aufrechnung im selben Vorgang weg.
+    return reopenSettlement(db, property, periodKey, newId(), async (tx, stand) => {
+      await unfreezeFuelCarries(tx, stand)
+      await dropOffsetPayments(tx, letterDoc(periodKey, { propertyId: property }))
+    })
   })
   if (!gefunden) return res.status(404).json({ error: 'Abrechnung ist nicht abgeschlossen.' })
   res.json({ ok: true })
@@ -4358,7 +4472,19 @@ app.get('/api/rentledger/:year/statement/:tenancyId', async (req, res) => {
     // Zahlungen aus einer Verrechnung der Kaution tragen `fromDeposit` wie in der Liste der Zahlungen (gelesen aus dem
     // Verweis der Buchung; Berechnung und Schnappschuss sehen es nicht), damit der Auszug „aus der Kaution“ sagt.
     const bound = new Set((await readDepositEntries(db)).flatMap((e) => (e.paymentId ? [e.paymentId] : [])))
-    const mark = <P extends { paymentId: string }>(p: P): P & { fromDeposit?: true } => (bound.has(p.paymentId) ? { ...p, fromDeposit: true as const } : p)
+    // #1013, Durchsicht D-S1: Buchungen aus der Aufrechnung im Anschreiben tragen den Zeitraum der Abrechnung.
+    const offsetDocs = await offsetPaymentDocs(db)
+    const rules = rulesOf(view.stock.properties.find((p) => p.id === view.property))
+    const offsetLabel = (paymentId: string): string | null => {
+      const doc = offsetDocs.get(paymentId)
+      const key = doc === undefined ? null : parsePeriodKey(doc.slice(doc.lastIndexOf(':') + 1))
+      const period = key === null ? null : periodOfKey(rules, key)
+      return period === null ? null : periodLabel(period)
+    }
+    const mark = <P extends { paymentId: string }>(p: P): P & { fromDeposit?: true, fromOffset?: string } => {
+      const label = offsetLabel(p.paymentId)
+      return bound.has(p.paymentId) ? { ...p, fromDeposit: true as const } : label !== null ? { ...p, fromOffset: label } : p
+    }
     const marked = { ...statement, months: statement.months.map((mo) => ({ ...mo, payments: mo.payments.map(mark), laterPayments: mo.laterPayments.map(mark) })) }
     const totalCents = current?.openTotalCents ?? 0
     // Integrationsdurchsicht 0.21 S1: Was sich mit nachgezahlten Vorauszahlungen aus Abrechnungen ausgleicht (#790,
@@ -4504,6 +4630,44 @@ app.get('/api/costs-by-unit', async (req, res) => {
     return res.type('text/csv; charset=utf-8').send(costsByUnitCsv(result))
   }
   res.json(result)
+})
+
+// Kleinreparaturen (#982): je Mietverhältnis des Objekts mit Klausel oder zugeordneter Reparatur im Kalenderjahr, was
+// angerechnet ist und was bis zur Jahresgrenze bleibt (shared/smallRepair.ts), mit den Warnungen zur Klausel.
+app.get('/api/small-repairs', async (req, res) => {
+  const raw = req.query.year
+  const year = typeof raw === 'string' && /^\d{4}$/.test(raw) ? Number(raw) : NaN
+  if (!Number.isInteger(year)) return res.status(400).json({ error: 'Ungültiges Jahr' })
+  const rows = await readData(async (db) => {
+    const propertyId = await propertyOf(db, req)
+    const stock = await readStock(db)
+    const allUnits: readonly Unit[] = stock.units
+    const allCosts: readonly CostItem[] = stock.costItems
+    const units = new Map(allUnits.filter((u) => u.propertyId === propertyId).map((u) => [u.id, u]))
+    const items = allCosts.filter((c) => c.propertyId === propertyId)
+    return stock.tenancies
+      .filter((t) => units.has(t.unitId))
+      .filter((t) => t.smallRepair !== undefined || items.some((c) => c.smallRepair?.tenancyId === t.id && yearOfRepair(c.smallRepair.repairedOn) === year))
+      .map((t): SmallRepairOverviewRow => {
+        const unit = units.get(t.unitId)
+        const parent = unit?.parentUnitId ? allUnits.find((u) => u.id === unit.parentUnitId) : undefined
+        // Durchsicht S1/S2: Gewerbe rechnet nach dem Vertrag (am Tag der Reparatur), Option zur Umsatzsteuer bekommt ihren
+        // Hinweis; `commercial` (irgendwann im Mietverhältnis) wählt nur die Hinweise zur Klausel.
+        const commercial = unit !== undefined && smallRepairCommercial(t, unit, parent)
+        const y = smallRepairYear(t, items, year, { commercialOn: (day) => unit !== undefined && smallRepairCommercialOn(t, unit, parent, day) })
+        return {
+          ...y,
+          commercial,
+          tenantName: t.tenantName, unitName: unit?.name ?? '',
+          clause: t.smallRepair ?? null,
+          notes: [...(t.smallRepair ? smallRepairClauseNotes(t.smallRepair, { commercial, opted: smallRepairOpted(t) }) : []), ...smallRepairOutsideNotes(t, y)],
+          // Durchsicht M2: Mietzahlung in Höhe einer Erstattung kurz vor oder nach ihr.
+          doubleCount: smallRepairDoubleCount(y, stock.payments, t),
+        }
+      })
+      .sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName) || compareText(a.tenancyId, b.tenancyId))
+  })
+  res.json({ year, rows })
 })
 
 // Müllmeldung (#964): Personen je Einheit und Monat eines Objekts im Kalenderjahr, Summe je Eingang und gesamt

@@ -32,6 +32,7 @@ import { frozenStandsOf, releaseFixtures } from '../testing/frozenFixtures.ts'
 import { periodKey } from '../../shared/period.ts'
 import type { OverviewRow } from '../../shared/tenantOverview.ts'
 import { frozenOverviewOf, heatingRows, operatingRows, type RowContext } from '../src/tenantOverview.ts'
+import { frozenOffsets } from '../src/letterOffset.ts'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const EXPECTED = path.join(HERE, 'fixtures', 'frozen-leser.json')
@@ -89,6 +90,8 @@ const READERS: Record<string, (stand: unknown) => unknown> = {
     const without = (list: readonly OverviewRow[]) => list.map((r) => (r.settled ? (({ caveat: _c, ...rest }) => rest)(r) : r))
     return { ...r, operatingRows: without(operatingRows(rows, OVERVIEW_CONTEXT)), heatingRows: without(heatingRows(rows, { ...OVERVIEW_CONTEXT, kind: 'heating', scope: 'heating' })) }
   },
+  // Aufrechnung im Anschreiben (#1013): was die Buchungen zum Versanddatum aus dem Stand lesen
+  frozenOffsets: (stand) => frozenOffsets(stand),
   compareWithFrozen: (stand) => {
     const c = compareWithFrozen(stand, { statements: [] }, '2099-12-31', '2000-01-01')
     return { comparable: c.comparable, deviations: c.deviations.map((d) => [d.tenancyId, d.frozenBalanceCents]) }
@@ -145,6 +148,7 @@ const NOT_YET_FED: Record<string, string> = {
   'frozenSettlementOf.stockOpenings': 'wie openingTakenOverIn: ein übernommener Anfangsbestand steht erst in einer abgeschlossenen Folgeperiode',
   'invoiceFactsIn.vat': 'Umsatzsteuer im Saldo steht erst in Ständen ab #316 (S1-6a); keine veröffentlichte Fassung schließt mit Umsatzsteuer ab',
   'invoiceFactsIn.invoice': 'die Rechnungsnummer vergibt erst der Abschluss ab #316 S1-7',
+  'frozenOffsets': 'die Aufrechnung im Anschreiben gibt es erst ab #1013; keine veröffentlichte Fassung friert sie ein (gefüllt in frozen-pfade.test.ts und api-aufrechnung.test.ts)',
   'openingTakenOverIn.takenOver': 'wahr erst an einer abgeschlossenen Heizperiode, die ihren Anfangsbestand aus der Vorperiode übernahm; das Folgejahr bleibt in 0.19.0+heizung mit Absicht offen, damit der Server von heute es aus dem Vorjahr rechnet',
 }
 
@@ -206,7 +210,7 @@ test('Jede Datei, die den gespeicherten Stand liest, steht mit ihren Lesern im W
   // Gelesen wird nur über `openFrozen` (frozenStand.ts); wer dazukommt, nimmt seine Leser in READERS auf.
   // index.ts reicht den Stand an die Seite (GET der Abrechnung, Heizkostenabrechnung, Übernahme in die Staffel): als
   // Ganzes, wie zugestellt; was daraus gerechnet wird, liest ein Leser aus READERS.
-  const KNOWN = ['absorbedPrepayments.ts', 'db/deposits.ts', 'db/fuel.ts', 'fuelStock.ts', 'index.ts', 'prepaymentSteps.ts', 'settlementClaims.ts', 'settlementDiff.ts', 'settlementExport.ts', 'snapshot.ts', 'tenantOverview.ts']
+  const KNOWN = ['absorbedPrepayments.ts', 'db/deposits.ts', 'db/fuel.ts', 'fuelStock.ts', 'index.ts', 'letterOffset.ts', 'prepaymentSteps.ts', 'settlementClaims.ts', 'settlementDiff.ts', 'settlementExport.ts', 'snapshot.ts', 'tenantOverview.ts']
   const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(dir, e.name)) : e.name.endsWith('.ts') ? [path.join(dir, e.name)] : []))
   const callers = files(SRC).filter((f) => !f.endsWith('frozenStand.ts') && /\bopenFrozen\(/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(SRC, f).split(path.sep).join('/')).sort()
   assert.deepEqual(callers, KNOWN)
@@ -217,7 +221,7 @@ test('Jede Datei, die den gespeicherten Stand liest, steht mit ihren Lesern im W
 // der über `openFrozen` liest, oder steht hier mit Grund. Gesucht wird nach dem Muster der übrigen Quelltext-Wächter
 // zeilenweise; ein Zugriff über einen anderen Namen als `settlement` sähe der Wächter nicht (Grenze).
 test('Kein Zugriff auf einen gespeicherten Stand geht an openFrozen vorbei (#759)', () => {
-  const READER_CALL = /\b(openFrozen|frozenSettlementOf|selfClosedEndsOf|creditedByTenancy|balanceOf|balancesIn|invoiceFactsIn|frozenStockStatementIn|openingTakenOverIn|frozenExportable|compareWithFrozen|frozenStepLetters|heatingKeysOf|frozenOverviewOf)\(/
+  const READER_CALL = /\b(openFrozen|frozenSettlementOf|selfClosedEndsOf|creditedByTenancy|balanceOf|balancesIn|invoiceFactsIn|frozenStockStatementIn|openingTakenOverIn|frozenExportable|compareWithFrozen|frozenStepLetters|heatingKeysOf|frozenOverviewOf|frozenOffsets)\(/
   // Datei, ein Stück der Zeile, Grund
   const ALLOWED: [string, string, string][] = [
     ['db/fuelStock.ts', '.map((c) => c.settlement)', 'die Stände gehen in der nächsten Zeile an frozenStockStatementIn'],

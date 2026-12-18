@@ -1016,6 +1016,27 @@
       "when": 1797306305632,
       "tag": "0144_leistungszeitraum_auswertung",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "6",
+      "when": 1797565633639,
+      "tag": "0145_aufrechnung_anschreiben",
+      "breakpoints": true
+    },
+    {
+      "idx": 146,
+      "version": "6",
+      "when": 1797587971881,
+      "tag": "0146_kleinreparatur",
+      "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "6",
+      "when": 1797594145683,
+      "tag": "0147_vorwegabzug_gewerbe",
+      "breakpoints": true
     }
   ]
 }

@@ -27,6 +27,7 @@ test('ohne Rückstand und ohne Hinweis zugeklappt; mit Rückstand, ohne Kaltmiet
   expect(needsAttention(row({ openingBalanceCents: -5000 }), '2026-11-30')).toBe(true)
   expect(needsAttention(row({ openingBalanceCents: 5000 }), '2026-11-30')).toBe(false)
   expect(needsAttention(row({ designatedOutside: ['p1'] }), '2026-11-30')).toBe(true)
+  expect(needsAttention(row({ offsetMissed: [{ month: '2026-01', cents: 60000 }] }), '2026-11-30')).toBe(true)
   expect(needsAttention(row({ notDemandable: [{ reason: 'creditedAsPaid', label: '2024', cents: 100, differenceCents: 100 }] as RentLedgerRow['notDemandable'] }), '2026-11-30')).toBe(true)
   // Ein bloßer Hinweis, dass die Vorauszahlung in der Abrechnung steckt, verlangt nichts
   expect(needsAttention(row({ notDemandable: [{ reason: 'inStatement', label: '2024', cents: 100 }] as RentLedgerRow['notDemandable'] }), '2026-11-30')).toBe(false)

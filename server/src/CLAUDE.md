@@ -492,6 +492,25 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     `gewerbe.only-kind-changed`, eigener Schritt im Rechenweg). Den Vergleich mit dem Vorjahr rechnet `keyChangeText` mit
     der Position, wie sie erfasst ist. Die Kostenart steht nur in der Auswahl, wenn eine Einheit Gewerbe ist, und nie im
     KI-Schema.
+  - **Vorwegabzug für Gewerbe** (#1015, shared/commercialShare.ts, Tabelle `cost_item_commercial_share`, Schritt 0147,
+    Entwurf docs/superpowers/specs/2026-12-18-vorwegabzug-design.md): An einer Position mit Schlüssel Fläche, Einheiten,
+    Personen oder Geräte (nicht Heizkosten, nicht umlagefähig, Rücklage, „nur Gewerbe“, Betriebsstrom; sonst 400) geht ein
+    fester Betrag (brutto wie die Rechnung) oder ein Prozentsatz vorweg an die Gewerbeeinheiten, verteilt nach Fläche
+    (ohne Fläche nach Einheiten, beim Schlüssel Einheiten nach Einheiten); der Rest nach dem Schlüssel der Position unter
+    den übrigen. `commercialPlan` in calc.ts, beide Gruppen über `keyRaws`/`deviceRaws`, Leerstand je Gruppe beim
+    Vermieter, **jede Gruppe für sich gerundet** (`commercialSplit`, kein Restcent wandert über die Grenze). Wechselt die
+    Art im Zeitraum, gehört die Einheit **nach Tagen** zur Gruppe: Gewicht mal Tage als Gewerbe bzw. ohne Gewerbe, ein Topf
+    je Gruppe über den Zeitraum (`kindSegs`, `dayKeyRaws`); bleibt derselbe Mieter über den Umbau, trägt seine eine Zeile
+    beide Teile (`side: 'both'`), `commercial-share.kind-changed` erklärt es (INFORMATIONAL). Ein Abzug des Betriebsstroms
+    folgt dem Vorwegabzug seiner Stromrechnung im selben Verhältnis; `allocationOf` bleibt unberührt („Schlüssel merken“).
+    Ohne Gewerbeeinheit bzw. ohne übrige Einheit bei Rest trägt der Vermieter (`commercial-share.no-unit`,
+    `commercial-share.no-rest`, Fehler). `totalCents` der Zeile bleibt der Rechnungsbetrag (VIII ZR 93/15),
+    `SettlementRow.commercialShare` nennt Seite und Abzug für den Druck (`totalNote`). Teile einer Rechnung tragen den
+    Abzug anteilig nach Tagen, fortlaufend gerundet, damit die Teile genau den Betrag ergeben (`SPLIT_FIELDS` `whole`,
+    `commercialDeduction`); fiele einem Teil mehr zu als sein Betrag, warnt `commercial-share.capped` mit beiden Beträgen; eine Position mit Vorwegabzug fasst
+    #946 nicht zusammen. Ein Wechsel auf einen Schlüssel ohne Vorwegabzug entfernt ihn still, außer der Rumpf nennt ihn.
+    Übernahme aus dem Vorjahr: Prozent kommt mit, ein fester Betrag muss neu eingetragen werden. Tests
+    calc-vorwegabzug.test.ts, api-vorwegabzug.test.ts, Invariante „#1015“ in calc.test.ts.
   - **Umlagevereinbarung bei Gewerbe** (S1-9, Nachtrag zu #258): § 556 BGB und die BetrKV gelten nur für Wohnraum. Für ein
     Mietverhältnis, dessen Einheit an seinem letzten Tag im Zeitraum Gewerbe, Stellplatz oder Lager ist (`commercialTenancy`
     in calc.ts, dieselbe Regel wie `Statement.unitKind`), stehen statt `allocation.not-agreed` und
@@ -1406,6 +1425,33 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   optional (die Pflicht BR-DE-1 gilt nur in XRechnung); die Prüfartefakte der EN 16931 für CII prüfen bei BG-16 BR-49
   (Zahlungsart vorhanden), BR-50/BR-61 (Konto bei Überweisung 30/58) und BR-CL-16 (Liste UNTDID 4461).
   `invoicePaperKey` hängt nicht am Zahlungsweg. Tests invoice.test.ts und api-rechnung.test.ts (`#945`).
+- **Guthaben mit Aufrechnung** (#1013, Baustein `creditOffset`, Schritt 0145, [letterOffset.ts](letterOffset.ts), Entwurf
+  docs/superpowers/specs/2026-12-04-aufrechnung-anschreiben-design.md mit Abschnitt „Umsetzung“): **Nie vorgewählt**, nur
+  beim Mieter (`PUT …/letters/:tenancyId` mit `offset`, Zeile in `tenancy_letter_offsets`), nur in der Abrechnung des
+  Objekts (in der getrennten Heizkostenabrechnung 400). `openLetters` rechnet dann am Tag des Briefs die offene
+  **Grundmiete** fälliger Monate (`openBaseRentOf`, nach `monthDue`, nie Vorauszahlung, Pauschale oder Stellplatz;
+  BGH VIII ZR 258/09 Rn. 22), `offsetOf` (shared/letter.ts) nimmt die älteste zuerst (§ 396 Abs. 1 mit der Regel des
+  § 366 Abs. 2 BGB) bis das Guthaben aufgebraucht ist; ohne offene Grundmiete bleibt `credit`/`creditMovedOut`. Friert
+  als `letters[…].offset` ein (gelesen nur von `frozenOffsets`). **Gebucht wird mit dem Versanddatum** (Zugang, § 130
+  BGB): `syncLetterOffsets` in index.ts legt je Monat eine Zahlung Art Miete mit `designatedMonth` und
+  `designatedComponent 'baseRent'` und eine Zahlung Art Abrechnung über −Summe mit `designatedSettlement` an (Summe 0,
+  Rückstand und Guthaben sinken um genau den Betrag), gebunden in `letter_offset_payments`. Ist ein Monat inzwischen
+  bezahlt, antwortet `PUT …/close` 409 mit `offsetChanged` (`offsetChangesOf`, Satz `offsetChangedText`); mit
+  `confirmOffset: true` wird nur das noch Offene gebucht. Versanddatum entfernen, ändern oder Wiederöffnen nimmt die
+  Buchungen weg (`dropOffsetPayments`) bzw. legt sie neu an. Gebundene Zahlungen ändert nur der Vermerk
+  (`offsetPaymentRefusal` in repository.ts, sonst 409); das Mietkonto zeigt sie mit `fromOffset` ohne Bearbeiten.
+  **Steuer**: Zufluss und Erstattung am Versanddatum (§ 11 EStG, BFH VIII R 79/91); die Miete zählt dann als Miete
+  früherer Jahre, wenn der Monat in einem früheren Jahr liegt (calc-steuer-aufrechnung.test.ts, Zeilen aus
+  `offsetBookings`). **Nach der Durchsicht** (Entwurf, Punkte 12 bis 24): Beim Buchen gemessen am Versanddatum
+  (`stockAsOf`: Zahlungen bis zu diesem Tag, ohne die eigenen Buchungen; fällig an diesem Tag), die Gegenbuchung höchstens
+  das dann noch offene Guthaben; am selben Tag tilgt die Buchung nach den Zahlungen des Mieters (`offsetLast`), ihr Rest
+  nie eine Vorauszahlung (sonst Überzahlung, `RentLedgerRow.offsetMissed`). Der Kontoauszug übergeht gebundene Buchungen.
+  Gewählt wird nur mit `offsetBenefitsConfirmed: true` (sonst 400, § 394 BGB, BGH IX ZR 310/12; Tag in
+  `benefits_confirmed_on`). `GET /api/settlement/:period` nennt offen `offsetOpen` (heute offene Grundmiete je Mieter mit
+  Guthaben, ohne die eigenen Buchungen), danach richtet sich das Angebot im Fenster. Nach dem Auszug behält der Baustein
+  Kaution und Bankverbindung (`offsetRestText` mit `ended`), ein Rest offener Grundmiete nennt Frist und Konto. Auszug
+  und Erinnerung vermerken die Buchung (`RentStatementPayment.fromOffset` mit dem Zeitraum). Tests letter.test.ts,
+  rentAllocation.test.ts, api-aufrechnung.test.ts, frozen-pfade.test.ts, invariant-aufrechnung.test.ts.
 - **Ebenen** ([db/letters.ts](db/letters.ts), Schritt 0065): `letter_texts` (Installation), `property_letter_texts`
   (fällt mit dem Objekt), `tenancy_letter_texts` und `tenancy_letter_adjustments` je Mietverhältnis und Abrechnung
   (`doc`: Zeitraum, bei Weg d `heating:<Anlage>:<Heizperiode>`; fällt mit dem Mietverhältnis). Eine fehlende Zeile
@@ -2669,6 +2715,52 @@ vereinbarten Mietverhältnisses geht als `LandlordReason` `notAgreed` an den Ver
 bleibt im Verteilschlüssel, **der Anteil fällt nie auf die anderen Mieter** (Zufallsinvariante in
 calc.test.ts). Der Server lehnt beide Listen bei Heizung, Nicht umlagefähig und Rücklage ab.
 Hinweise: `allocation.not-agreed` (nur Info), `allocation.other-unanswered` (färbt das Cockpit).
+
+### Kleinreparaturklausel (#982)
+
+Entwurf mit Fundstellen: docs/superpowers/specs/2026-12-18-kleinreparatur-design.md. Am Mietverhältnis `smallRepair`
+(`SmallRepairClause`, wie im Vertrag), an einer Position „Nicht umlagefähig“ `smallRepair` (`SmallRepairAssignment`:
+Mietverhältnis, Tag der Reparatur, wahlweise Tag und Betrag der Zahlung, nur zusammen und nicht vor der Reparatur). Die Betriebskostenabrechnung liest beides nicht (Reparaturen
+sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich nichts.
+
+- **Rechnung** ([shared/smallRepair.ts](../../shared/smallRepair.ts), `smallRepairYear`): je Mietverhältnis und
+  Kalenderjahr des Tags der Reparatur, Reihenfolge Tag, kleinerer Betrag, Kennung (wie die Vorschau vor dem Speichern). Der
+  Nettobetrag zählt nur, wenn das zugeordnete Mietverhältnis am Tag der Reparatur steuerpflichtig vermietet ist (Stufe mit
+  Option oder Stellplatz mit Umsatzsteuer im Monat, `smallRepairTaxedOn`), sonst brutto, auch wenn die Position ihre Steuer
+  nennt (`smallRepairBase`; § 15 Abs. 2 Satz 1 Nr. 1 UStG). Gewerbe am Tag der Reparatur (steuerpflichtig oder Einheit
+  Gewerbe, Stellplatz, Lager, `smallRepairCommercialOn`; die Hinweise zur Klausel fragen `smallRepairCommercial` über das
+  ganze Mietverhältnis) rechnet nach dem Vertrag, ohne Jahresgrenze der volle Betrag bis zur Grenze je
+  Reparatur (Grund `commercial`). Über der Grenze je Reparatur trägt der Mieter nichts
+  (BGH VIII ZR 91/88, keine Beteiligung an teureren Reparaturen), sonst bis zur Jahresgrenze; ohne Jahresgrenze nichts
+  (unwirksam); Betrag und Anteil zusammen: der kleinere. Die Jahresmiete zählt nur die Monate des Mietverhältnisses
+  (`rateInMonth`), bei `gross` samt Vorauszahlungen.
+- **Wächter** (`guardSmallRepair` in repository.ts): nur „Nicht umlagefähig“, keine aufgeteilte Rechnung (`sourceId`),
+  Mietverhältnis im selben Objekt; eine neue oder geänderte Zuordnung braucht die Klausel und einen Tag innerhalb des
+  Mietverhältnisses (eine gespeicherte bleibt, auch wenn die Klausel später fällt, und trägt dann `noClause`). Eine Wohnung
+  oder ein Mietverhältnis mit zugeordneter Kleinreparatur wechselt das Objekt nicht (`guardUnit`, `guardTenancyMove`);
+  `crossPropertyViolations` prüft es beim Wiederherstellen und Rücksprung.
+- **Warnungen** (`smallRepairClauseNotes`): über `practice.small-repair-per-repair` (100 €) bzw.
+  `practice.small-repair-year-percent` (über 8 %: keine gesicherte Obergrenze, gehalten bis 8 %) mit gelesenen Fundstellen,
+  ohne Jahresgrenze unwirksam, je mit dem Zusatz zum vorformulierten Vertrag; bei Gewerbe nur der Hinweis, dass die Urteile
+  Wohnraum betreffen, bei Option zur Umsatzsteuer § 10 Abs. 1 Satz 2 UStG. Mietfuchs rechnet nach dem Vertrag und berät nicht.
+- **Doppelzählung** (`smallRepairDoubleCount`, Durchsicht M2): Der Kontoabgleich kennt kein Ziel „Kleinreparatur“; eine
+  Mietzahlung desselben Mietverhältnisses in Höhe des gezahlten Betrags bis 14 Tage um den Tag der Zahlung, in deren Monat
+  mehr Miete einging als geschuldet (`monthSoll`), steht als Verdacht an Position und Übersicht (`doubleCount`); der Satz
+  rät zu prüfen, nicht zu löschen.
+- **Wechsel des Abrechnungszeitraums** (Integrationsdurchsicht S1, db/periodChange.ts): Eine Position mit Zuordnung wird
+  nie nach Tagen geteilt und steht in keiner Gruppe; sie geht ganz in den Zeitraum ihres Rechnungsdatums (ohne Datum: Tag
+  der Reparatur, außerhalb des bisherigen Zeitraums an dessen Rand), mit Zuordnung und Zahlung, geschrieben wie `regrows`.
+  Die Vorschau nennt sie unter `moves` mit `note` (`smallRepairMoveText`), die Oberfläche zeigt den Satz statt des Teilens.
+- **Kostenart wechseln**: Mit dem Wechsel fällt die Zuordnung weg; ist sie bezahlt, 409 mit Satz
+  (`SmallRepairPaidError` in `mergeCostItem`), eine unbezahlte nennt `notes` in der Antwort von `PUT /api/costItems/:id`.
+- **Route** `GET /api/small-repairs?property=&year=`: je Mietverhältnis mit Klausel oder Reparatur im Jahr die Zeilen,
+  angerechnet, verbleibend, bezahlt und offen, mit Warnungen; die Stammdaten zeigen sie je Jahr beim Mietverhältnis.
+  `GET /api/tenancies/:id/dependents` zählt die Zuordnungen (`smallRepairs`, `smallRepairsPaid`) für die Löschfrage.
+- **Steuer** (`smallRepairIncome`, `taxReportFor`): Die Erstattung ist Einnahme in Höhe von `paidCents` im Jahr von `paidOn`, nie der gerechnete Anteil (§ 8 Abs. 1 Satz 2,
+  § 11 Abs. 1 EStG), `received.smallRepairCents`, in `totalCents` (Zeile 32) enthalten (Invariante in invariant-steuer-zufluss.test.ts); die Reparatur bleibt Werbungskosten.
+  Gesamtsicht, Einnahmen.csv und Steuerseite zeigen eine eigene Zeile ohne Nummer des Vordrucks.
+- **Nicht umgesetzt**: Forderung im Mietkonto bzw. in den offenen Posten (Entwurf, Abschnitt „Abgeschnitten“); bis
+  dahin hält `paidOn` den Eingang fest.
 
 ### Mieter mit Hauswarttätigkeiten (#830)
 

@@ -600,6 +600,29 @@ export const GLOSSARY = {
     norm: 'BGH, Urteil vom 08.04.2020, XII ZR 120/18, Leitsätze a bis d, Rn. 13, 14 und 24; § 535 Abs. 1 Satz 3, § 307 Abs. 1 Satz 2 BGB; § 1 Abs. 2 Nr. 1 BetrKV',
     needed: 'Nur wenn Sie eine Einheit als Gewerbe, Stellplatz oder Lager eingetragen haben. Tragen Sie bei der Kostenposition unter „Steht nicht im Mietvertrag von:“ ein, welcher Mieter sie laut Vertrag nicht trägt. Mietfuchs erklärt hier nur die Rechtslage; im Zweifel klären Sie die Auslegung Ihres Vertrags mit einem Anwalt.',
   },
+  // #1015: Vorwegabzug für Gewerbe je Kostenposition. Fundstellen gelesen am 18.12.2026 (Entwurf
+  // docs/superpowers/specs/2026-12-18-vorwegabzug-design.md); das Beispiel rechnet calc-vorwegabzug.test.ts nach.
+  commercialPreDeduction: {
+    topic: 'costs',
+    title: 'Vorwegabzug für Gewerbe',
+    short: 'Verursacht ein Gewerbe im Haus deutlich mehr Kosten als die Wohnungen, ziehen Sie seinen Teil vorweg ab: Ein fester Betrag oder ein Prozentsatz der Rechnung geht an die Gewerbeeinheiten, der Rest wie gewohnt an die übrigen Einheiten.',
+    points: [
+      'Eintragen bei der Kostenposition unter „Vorwegabzug für Gewerbe“.',
+      'Unter mehreren Gewerbeeinheiten verteilt Mietfuchs nach Fläche, bei „nach Einheiten“ nach Einheiten.',
+      'Gemessenen Verbrauch ziehen Sie besser über einen Zwischenzähler ab.',
+    ],
+    example: 'Müllabfuhr 1.000 €, ein Laden und zwei Wohnungen mit je 50 m², 30 % vorweg auf den Laden: Der Laden trägt 300 €, die übrigen 700 € gehen nach Fläche an die Wohnungen, je 350 €.',
+    more: [
+      { heading: 'Wann er geboten ist', text: 'Bei preisfreiem Wohnraum verlangt ihn das Gesetz nicht (§ 556a Abs. 1 BGB kennt keinen). Ob er im Einzelfall geboten ist, hängt davon ab, wie stark das Gewerbe die Kosten erhöht; das entscheidet Mietfuchs nicht und warnt deshalb auch nicht, wenn er fehlt. Bei preisgebundenem Wohnraum sind Kosten, die nicht für Wohnraum entstanden sind, stets vorweg abzuziehen (§ 20 Abs. 2 Satz 2 NMV 1970).' },
+      { heading: 'Fehlt er, wo er geboten wäre', text: 'Dann ist die Abrechnung inhaltlich falsch, nicht formell unwirksam: Der Mieter kann die Zahl beanstanden, die Abrechnung bleibt eine (BGH, Urteil vom 11.08.2010, VIII ZR 45/10). Für die Grundsteuer ist er nicht nötig (BGH, Urteil vom 10.05.2017, VIII ZR 79/16).' },
+      { heading: 'Was in der Abrechnung steht', text: 'Als Gesamtkosten genügt der umgelegte Betrag; den Vorwegabzug muss die Abrechnung nicht vorrechnen (BGH, Urteil vom 20.01.2016, VIII ZR 93/15, Rn. 21). Mietfuchs zeigt ihn trotzdem im Rechenweg, damit jeder Mieter seinen Anteil nachrechnen kann.' },
+      { heading: 'Betrag brutto oder netto', text: 'Ein fester Betrag ist brutto wie die Rechnung, also einschließlich Umsatzsteuer, wenn die Rechnung sie enthält. Netto eingetragen trügen die übrigen Einheiten die Steuer auf den Teil des Gewerbes mit.' },
+      { heading: 'Umbau im Zeitraum', text: 'Ist eine Einheit nur einen Teil des Zeitraums Gewerbe, gehört sie an diesen Tagen zu den Gewerbeeinheiten und an den übrigen zu den übrigen Einheiten; gewogen wird nach Fläche mal Tagen. Ein Wohnungsmieter trägt so nie einen Teil des Vorwegabzugs.' },
+      { heading: 'Wie Sie den Betrag finden', text: 'Am genauesten ist eine getrennte Rechnung oder ein Zwischenzähler; dann ist der Abzug der gemessene Teil (BGH, Urteil vom 25.11.2009, VIII ZR 69/09). Sonst schätzen Sie nach einem nachvollziehbaren Maßstab, etwa der Zahl der Mülltonnen des Ladens, und notieren die Grundlage an der Position.' },
+    ],
+    norm: '§ 556a Abs. 1 BGB; § 20 Abs. 2 Satz 2 NMV 1970; BGH, Urteile vom 25.11.2009, VIII ZR 69/09; vom 11.08.2010, VIII ZR 45/10; vom 20.01.2016, VIII ZR 93/15; vom 10.05.2017, VIII ZR 79/16',
+    needed: 'Wenn im Haus eine Einheit als Gewerbe gewählt ist und deren Nutzung bei einer Kostenart spürbar mehr verursacht als die Wohnungen, etwa Müll eines Restaurants, Wasser eines Friseursalons oder die Versicherung wegen eines gefährlichen Betriebs. Ob ein Vorwegabzug in Ihrem Fall geboten ist, entscheidet Mietfuchs nicht; es rechnet, was Sie festlegen. Ist der Mietvertrag dazu ausdrücklich, gilt er.',
+  },
   // #830: Mieter mit Hauswarttätigkeiten. Die Hinweise `caretaker.exempt` und `caretaker.fee` verweisen hierher; das
   // Beispiel ist das aus calc-hauswart.test.ts. Wortlaut von § 1 und § 2 BetrKV gelesen am 05.12.2026
   // (gesetze-im-internet.de).
@@ -618,6 +641,28 @@ export const GLOSSARY = {
     ],
     norm: '§ 556 Abs. 1 BGB; § 1 Abs. 1 BetrKV (nur laufend entstehende Kosten; fiktive Kosten nach Satz 2 nur für Sach- und Arbeitsleistungen des Eigentümers, BGH, Urteil vom 14.11.2012, VIII ZR 41/12); § 2 Nr. 8, 9, 10 und 14 BetrKV; zum Abzug der nicht umlagefähigen Anteile der Hauswartkosten BGH, Urteil vom 20.02.2008, VIII ZR 27/07. Dass der Anteil des Mieters beim Vermieter bleibt, ist eine Auslegung von Mietfuchs nach dem Grundsatz zum Leerstand (BGH, Urteil vom 31.05.2006, VIII ZR 159/05).',
     needed: 'Wenn ein Mieter Arbeiten im Haus selbst übernimmt oder dafür eine Vergütung erhält. Die Tätigkeit tragen Sie beim Mietverhältnis mit dem Monat ein, ab dem er sie erledigt, und wenn sie endet, mit dem letzten Monat. Bei den Kosten markieren Sie nur die Positionen als „vom Mieter als Hauswart erledigt“, die genau diese Arbeit betreffen: Gebühren der Gemeinde, Material oder eine Firma für andere Arbeiten der Kostenart trägt er wie jeder andere. Für die Monate, in denen er die Arbeit erledigt, entfällt sein Anteil nach Tagen. Die Vergütung ist umlagefähig, soweit sie nicht auf Instandhaltung, Instandsetzung, Erneuerung, Schönheitsreparaturen oder Verwaltung entfällt; diesen Teil erfassen Sie gesondert als „Nicht umlagefähig“ und können zeigen, wie Sie ihn ermittelt haben. Soweit der Hauswart Arbeiten wie Reinigung, Winterdienst oder Gartenpflege erledigt, dürfen Kosten für diese Arbeitsleistungen nicht zusätzlich angesetzt werden (§ 2 Nr. 14 BetrKV). Die eigene Arbeit des Mieters dürfen Sie nicht als Kosten ansetzen. Dass die verrechnete Vergütung steuerlich als eingenommene Miete und zugleich als Ausgabe zählt, ist eine Auslegung von Mietfuchs; ob die Tätigkeit ein Arbeitsverhältnis ist, etwa ein Minijob mit Anmeldung und Abgaben, prüft Mietfuchs nicht. Fragen Sie im Zweifel Ihre Steuerberatung.',
+  },
+  // #982: Kleinreparaturklausel (Entwurf docs/superpowers/specs/2026-12-18-kleinreparatur-design.md). BGH VIII ZR 91/88
+  // (Haufe) und VIII ZR 129/91 (dejure.org) gelesen am 18.12.2026; die Beispiele rechnet kleinreparatur.test.ts nach.
+  smallRepairClause: {
+    topic: 'costs',
+    title: 'Kleinreparaturklausel',
+    short: 'Nach dieser Klausel zahlt der Mieter kleine Reparaturen an Dingen, die er häufig benutzt, etwa Wasserhähne oder Fenstergriffe. Wirksam ist sie nur mit einer Grenze je Reparatur und einer für das Jahr.',
+    points: [
+      'Rechnung über der Grenze je Reparatur: Der Mieter zahlt nichts davon.',
+      'Jahresgrenze erreicht: Er zahlt nur den Rest bis zur Grenze.',
+      'Sie beauftragen die Handwerker; eine Pflicht des Mieters dazu ist unwirksam.',
+    ],
+    example: 'Grenze 100 € je Reparatur, 300 € im Jahr. Wasserhahn 80 €: der Mieter zahlt 80 €. Therme 450 €: er zahlt nichts. Nach 280 € im Jahr kostet ein Griff 60 €: er zahlt 20 €, Sie 40 €.',
+    norm: '§ 535 Abs. 1 Satz 2, § 307 Abs. 1, § 306 Abs. 2 BGB; BGH, Urteil vom 07.06.1989, VIII ZR 91/88; BGH, Urteil vom 06.05.1992, VIII ZR 129/91',
+    needed: 'Wenn Ihr Mietvertrag eine solche Klausel enthält und Sie eine Reparatur dem Mieter in Rechnung stellen wollen. Tragen Sie die Grenzen beim Mietverhältnis ein, wie sie im Vertrag stehen, und ordnen Sie die Reparatur auf der Seite Kosten dem Mieter zu. Ob die Reparatur einen Gegenstand des häufigen Zugriffs betrifft, prüft Mietfuchs nicht.',
+    more: [
+      { heading: 'Welche Grenzen halten', text: 'Das gilt für Wohnraum in einem vorformulierten Mietvertrag; eine einzeln ausgehandelte Vereinbarung kann anders zu beurteilen sein (§ 305 Abs. 1 Satz 3 BGB). Einen Betrag in Euro nennt der Bundesgerichtshof nicht. Je Reparatur sind 120 € umstritten: Das AG Neukölln (10 C 332/12) hat sie gehalten, das AG Bingen (25 C 19/13) verworfen und 75 bis 100 € für zulässig gehalten. Eine gesicherte Obergrenze für das Jahr fehlt; Gerichte haben bis 8 % der Jahresmiete gehalten (AG Würzburg, 13 C 670/10). Liegt eine Grenze darüber, warnt Mietfuchs, rechnet aber nach Ihrem Vertrag. Ist eine Grenze zu hoch oder fehlt die Jahresgrenze, ist die ganze Klausel unwirksam; der Mieter zahlt dann nichts, und die Klausel wird nicht auf eine zulässige Grenze gekürzt (BGH, VIII ZR 91/88).' },
+      { heading: 'Gewerbe und Umsatzsteuer', text: 'Die Urteile betreffen Wohnraum. Ist die Einheit am Tag der Reparatur Gewerbe, Stellplatz oder Lager oder ist das Mietverhältnis dann mit Umsatzsteuer vermietet, rechnet Mietfuchs nach Ihrem Vertrag, ohne Warnung zu den Grenzen. Gewerblich heißt hier also: Gewerbe, Stellplatz, Lager oder Vermietung mit Umsatzsteuer. Das ist eine andere Frage als der Vorwegabzug gewerblicher Kosten in der Betriebskostenabrechnung, der nur die Verteilung der Betriebskosten betrifft. Mit Umsatzsteuer an diesem Tag zählt der Nettobetrag der Rechnung, denn die Vorsteuer bekommen Sie vom Finanzamt zurück; die Erstattung des Mieters gehört zum steuerpflichtigen Entgelt (§ 10 Abs. 1 Satz 2 UStG). Für eine steuerfreie Wohnung zählt der Bruttobetrag, auch wenn ein anderes Mietverhältnis im Haus mit Umsatzsteuer vermietet ist: Für sie gibt es keine Vorsteuer (§ 15 Abs. 2 Satz 1 Nr. 1 UStG).' },
+      { heading: 'Zahlung im Kontoabgleich', text: 'Den gezahlten Betrag und den Tag tragen Sie an der Zuordnung der Reparatur ein. Ordnen Sie dieselbe Überweisung im Kontoabgleich nicht als Miete zu, sonst zählt sie doppelt, als Miete und als Erstattung. Findet Mietfuchs eine Mietzahlung in gleicher Höhe bis 14 Tage um den Tag der Zahlung und ging in diesem Monat mehr Miete ein als geschuldet, weist es darauf hin. Prüfen Sie dann, ob diese Zahlung die Erstattung ist; dann ordnen Sie sie im Mietkonto nicht als Miete zu.' },
+      { heading: 'Kalenderjahr oder Mietjahr', text: 'Mietfuchs rechnet die Jahresgrenze nach Kalenderjahren, gezählt nach dem Tag der Reparatur. Stehen ein Betrag und ein Anteil der Jahresmiete im Vertrag, gilt der kleinere. Die Jahresmiete zählt nur die Monate, in denen das Mietverhältnis besteht.' },
+      { heading: 'Steuer', text: 'Die Reparatur bleibt in voller Höhe Werbungskosten. Was der Mieter erstattet, ist eine Einnahme in dem Jahr, in dem das Geld eingeht (§ 8 Abs. 1 Satz 2 EStG). Tragen Sie deshalb an der Position ein, wann er gezahlt hat. In welche Zeile der Anlage V die Erstattung gehört, nennt die Anleitung nicht ausdrücklich; naheliegend sind die sonstigen Einnahmen. Fragen Sie im Zweifel Ihre Steuerberatung.' },
+    ],
   },
   // #714: Rauchwarnmelder. Beide Leitsätze gelesen am 27.11.2026 (bundesgerichtshof.de).
   smokeDetectors: {
@@ -2139,6 +2184,29 @@ export const GLOSSARY = {
       `Bei einem Mieter, der weiter wohnt, bleibt der Satz zur Verrechnung mit der nächsten Mietzahlung.`,
     ],
     needed: 'Mietfuchs wählt ihn von selbst, wenn das Mietverhältnis im abgerechneten Zeitraum oder vor dem Tag des Briefs endet. Zieht der Mieter nur innerhalb desselben Objekts in eine andere Wohnung um (ein neues Mietverhältnis mit demselben Namen, das am Tag des Briefs läuft), gilt er als nicht ausgezogen. Den Text ändern Sie in der Vorlage des Anschreibens, für alle Objekte, ein Objekt oder einen Mieter; die Platzhalter {BankverbindungMieter} und {Kaution} setzen die beiden Sätze ein. Haben Sie beim Mieter selbst einen eigenen Text zum Guthaben geschrieben, gilt dieser auch nach dem Auszug, solange es für ihn keinen eigenen zum Guthaben nach dem Auszug gibt. Ein eigener Text zum Guthaben in der Vorlage oder am Objekt gilt dagegen nicht für Ausgezogene; das Fenster „Anschreiben bearbeiten“ und die Hinweise der Seite Abrechnung sagen es. Abrechnungen, die vorher abgeschlossen wurden, behalten ihren Satz.',
+  },
+  // #1013: der Baustein des Anschreibens, der ein Guthaben gegen offene Grundmiete aufrechnet
+  creditOffset: {
+    topic: 'tenants',
+    title: 'Guthaben mit Aufrechnung',
+    short: 'Statt ein Guthaben auszuzahlen, rechnen Sie es im Anschreiben gegen offene Grundmiete fälliger Monate auf. Gewählt wird das beim Mieter unter „Anschreiben bearbeiten“, nie von selbst; der Brief nennt Monate und Beträge, die älteste zuerst. Mit dem Versanddatum bucht Mietfuchs beides im Mietkonto.',
+    points: [
+      'Nur gegen Grundmiete, nie gegen Vorauszahlungen auf Nebenkosten.',
+      'Nicht bei Bürgergeld oder Sozialhilfe für die Unterkunft (§ 394 BGB); Sie bestätigen das vorher.',
+    ],
+    example: 'Guthaben 700,00 €, offen ist die Grundmiete Februar 2026 mit 500,00 €. Im Brief steht: „… rechne ich hiermit mit der offenen Grundmiete für Februar 2026 in Höhe von 500,00 € auf. Den verbleibenden Betrag von 200,00 € erstatte ich Ihnen.“',
+    exampleMore: [
+      'Im Mietkonto stehen danach am Versanddatum zwei Buchungen: 500,00 € Miete für Februar 2026 und −500,00 € aus der Abrechnung. Zusammen ergeben sie 0,00 €; der Rückstand sinkt um 500,00 €, das offene Guthaben ebenso.',
+    ],
+    more: [
+      { heading: 'Wann sie wirkt', text: 'Die Aufrechnung ist eine Erklärung im Brief (§ 388 BGB) und wirkt mit seinem Zugang beim Mieter (§ 130 BGB). Mietfuchs nimmt dafür das Versanddatum. Ist ein Monat bis dahin bezahlt worden, geht die Aufrechnung insoweit ins Leere; beim Speichern des Versanddatums fragt Mietfuchs dann nach und bucht nur, was noch offen ist. Entfernen Sie das Versanddatum oder öffnen Sie die Abrechnung wieder, entfallen beide Buchungen.' },
+      { heading: 'Was nicht geht', text: 'Vorauszahlungen eines abgerechneten Zeitraums kann der Vermieter nach Eintritt der Abrechnungsreife nicht mehr verlangen (BGH, VIII ZR 258/09, Rn. 22); Mietfuchs rechnet deshalb nur gegen Grundmiete auf. Hat der Mieter offene Vorauszahlungen dieses Zeitraums, bietet das Fenster die Aufrechnung nicht an, denn erst die Frage beim Abschluss entscheidet, ob ein Guthaben bleibt. In der getrennten Heizkostenabrechnung gibt es sie nicht.' },
+      { heading: 'Einwände des Mieters', text: 'Aufgerechnet werden kann nur mit einer Forderung, der keine Einrede entgegensteht (§ 390 BGB). Hält der Mieter Miete wegen eines Mangels zurück, rechnen Sie insoweit nicht auf; ist die Miete gemindert, besteht sie in dieser Höhe gar nicht (§ 536 BGB). Mietfuchs kennt solche Einwände nicht und rechnet gegen die offene Grundmiete laut Mietkonto auf; prüfen Sie das vor der Wahl.' },
+      { heading: 'Bürgergeld und Sozialhilfe', text: 'Bezieht der Mieter Bürgergeld und mindert das Guthaben seine Leistungen für die Unterkunft im Folgemonat, ist der Anspruch darauf nicht pfändbar (BGH, IX ZR 310/12); dagegen kann der Vermieter nicht aufrechnen (§ 394 Satz 1 BGB). Für die Sozialhilfe liegt dasselbe nahe. Mietfuchs weiß nicht, woher die Miete kommt. Deshalb lässt sich die Aufrechnung erst wählen, wenn Sie bestätigen, dass der Mieter weder Bürgergeld noch Sozialhilfe für die Unterkunft bezieht und die Miete nicht vom Jobcenter oder Sozialamt kommt.' },
+      { heading: 'Steuer', text: 'Für die Steuer fließt die aufgerechnete Miete mit der Aufrechnung zu, nicht im Monat, für den sie geschuldet war; das Guthaben gilt im selben Zeitpunkt als erstattet (§ 11 EStG). Geht der Brief im Januar hinaus und rechnet er gegen Dezember auf, zählt beides im neuen Jahr. Tragen Sie ein Versanddatum zwischen dem 20. und 31. Dezember ein, erinnert Mietfuchs daran: Kommt der Brief erst im Januar an, ist der Tag des Zugangs das richtige Datum.' },
+    ],
+    norm: '§§ 387 bis 390, 394, 396 Abs. 1 BGB; § 130 Abs. 1 BGB; § 536 BGB; § 11 EStG; BGH, VIII ZR 258/09; BGH, IX ZR 310/12',
+    needed: 'Nur wenn ein Mieter mit Guthaben zugleich Grundmiete schuldet und Sie das verrechnen wollen, statt auszuzahlen und die Miete anzumahnen. Kommt die Miete vom Jobcenter oder Sozialamt, rechnen Sie nicht auf. Die Aufrechnung mindert den Rückstand; bedenken Sie das vor einer Kündigung wegen Zahlungsverzugs. Den Text ändern Sie in der Vorlage des Anschreibens; die Platzhalter {Aufrechnung} und {AufrechnungRest} setzen Monate, Beträge und den Satz zum Rest ein.',
   },
   // #945: Zahlungsweg Lastschrift und der Baustein des Anschreibens für eine Nachzahlung, die eingezogen wird
   directDebit: {

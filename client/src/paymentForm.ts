@@ -4,7 +4,7 @@
 import type { Payment, PaymentKind, RentLedgerRow, SettlementClaim, Tenancy } from './types'
 import type { Checked, Problem } from './formProblems'
 import { fmtEuro, parseEuro } from './api'
-import { parseMonthText } from './monthText'
+import { monthLabel, parseMonthText } from './monthText'
 import type { StaleFields } from './staleRecord'
 
 // `designatedMonth`: der Monat laut Verwendungszweck (#281), wie im Monatsfeld eingegeben; leer heißt keine Bestimmung.
@@ -329,3 +329,18 @@ export const SETTLEMENT_DESIGNATION_HINT =
 // Die Zeile einer Zahlung, deren Abrechnung nicht mehr abgeschlossen ist: Sie zählt nach der gesetzlichen Reihenfolge.
 export const STALE_DESIGNATION_TEXT =
   'Die Abrechnung, für die diese Zahlung bestimmt ist, ist nicht mehr abgeschlossen; bis zum erneuten Abschluss zählt die Zahlung für die älteste offene Abrechnung.'
+
+// #1013: Vermerk an einer gebundenen Buchung der Aufrechnung im Anschreiben (`fromOffset`); geändert wird sie nur über das
+// Versanddatum der Abrechnung.
+export const OFFSET_PAYMENT_NOTE = 'aus der Aufrechnung im Anschreiben zur Abrechnung; sie entsteht und entfällt mit dem Versanddatum der Abrechnung'
+
+// #1013, Durchsicht S2: Aufrechnungen, die ihren Monat nicht getilgt haben, weil er beim Versand schon bezahlt war
+// (`RentLedgerRow.offsetMissed`). Den Betrag rechnet die Tilgung gegen ältere offene Grundmiete an, sonst ist er Überzahlung.
+export function offsetMissedText(missed: readonly { month: string; cents: number }[]): string | null {
+  if (missed.length === 0) return null
+  const tail = ' Mietfuchs rechnet den Betrag gegen ältere offene Grundmiete an, sonst steht er als Überzahlung im Mietkonto.'
+  const [only] = missed
+  if (missed.length === 1 && only) return `Die Aufrechnung für ${monthLabel(only.month)} ging ins Leere, der Monat war beim Versand schon bezahlt (${fmtEuro(only.cents)}).${tail}`
+  const parts = missed.map((m) => `${monthLabel(m.month)} (${fmtEuro(m.cents)})`)
+  return `Die Aufrechnung für ${parts.slice(0, -1).join(', ')} und ${parts.at(-1)} ging ins Leere, die Monate waren beim Versand schon bezahlt.${tail}`
+}

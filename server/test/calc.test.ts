@@ -2283,6 +2283,135 @@ test('Invariante: Mieteranteile + Vermieteranteil ergeben die Gesamtkosten, je P
   }
 })
 
+// Unabhängiges Orakel nach Tagen für den Vorwegabzug (#1015, Durchsicht M1), ohne Code aus calc.ts: Eine Einheit gehört an
+// ihren Tagen als Gewerbe zur Gewerbegruppe, an den übrigen zum Rest. Kein Mieter trägt einen Teil einer Gruppe, wenn seine
+// Einheit an keinem seiner Tage dazugehört. Nach Fläche und Einheiten rechnet das Orakel den Anteil selbst: Vorwegabzug ×
+// Gewicht × Tage als Gewerbe / Σ Gewicht × Tage als Gewerbe, Rest × Gewicht × übrige Tage / Σ Gewicht × übrige Tage, je
+// Gruppe auf einen Cent genau (jede Gruppe wird für sich gerundet, Durchsicht S1).
+function commercialDayOracle(db: Db, s: ComputedSettlement, item: CostItem, deducted: number, at: string): { converted: number, twice: number } {
+  let converted = 0
+  let twice = 0
+  const dayNo = (d: string) => Date.parse(`${d}T00:00:00Z`) / 86400000
+  const overlap = (a: [string, string], b: [string, string]) => Math.max(0, Math.min(dayNo(a[1]), dayNo(b[1])) - Math.max(dayNo(a[0]), dayNo(b[0])) + 1)
+  const year: [string, string] = ['2025-01-01', '2025-12-31']
+  // Art an einem Tag aus allen Wechseln (der letzte, der an oder vor dem Tag beginnt), sonst die erste Stufe; gezählt
+  // wird Tag für Tag, ohne Annahme über Zahl oder Richtung der Wechsel.
+  const kindOnDay = (u: Unit, day: string) =>
+    [...(u.kindChanges ?? [])].filter((c) => c.from <= day).sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0)).at(-1)?.kind ?? u.kind
+  const isoOf = (n: number) => new Date(n * 86400000).toISOString().slice(0, 10)
+  const gewerbeDaysOf = (u: Unit, span: [string, string]) => {
+    let n = 0
+    for (let d = dayNo(span[0]); d <= dayNo(span[1]); d++) if (kindOnDay(u, isoOf(d)) === 'gewerbe') n++
+    return n
+  }
+  const basis = db.units.filter((u) => u.participates || u.selfUsed)
+  const rest = item.amountCents - deducted
+  const shopArea = basis.reduce((a, u) => a + (gewerbeDaysOf(u, year) > 0 ? u.areaM2 : 0), 0)
+  // Gewicht je Tag: Fläche, bei „Einheiten“ (und beim Gewerbe ohne Fläche) eine Einheit; nach Personen rechnet das Orakel nicht.
+  const shopWeight = (u: Unit) => (item.key === 'units' || !(shopArea > 0) ? 1 : u.areaM2)
+  const restWeight = (u: Unit) => (item.key === 'units' ? 1 : u.areaM2)
+  const wShop = basis.reduce((a, u) => a + shopWeight(u) * gewerbeDaysOf(u, year), 0)
+  const wRest = basis.reduce((a, u) => a + restWeight(u) * (365 - gewerbeDaysOf(u, year)), 0)
+  for (const st of s.statements) {
+    const t = db.tenancies.find((x) => x.id === st.tenancyId)
+    const u = db.units.find((x) => x.id === t?.unitId)
+    if (!t || !u) continue
+    const span: [string, string] = [t.start > year[0] ? t.start : year[0], t.end !== null && t.end !== undefined && t.end < year[1] ? t.end : year[1]]
+    const days = overlap(span, span)
+    const gd = gewerbeDaysOf(u, span)
+    for (const r of st.rows.filter((x) => x.costItemId === item.id && x.shareCents !== 0)) {
+      const side = r.commercialShare?.side
+      if (gd === 0) assert.ok(side === 'rest', `${at}: ${t.id} ist an keinem seiner Tage Gewerbe, trägt aber Vorwegabzug (${side})`)
+      if (gd === days) assert.ok(side === 'commercial', `${at}: ${t.id} ist an allen seinen Tagen Gewerbe, steht aber im Rest (${side})`)
+      if (!['area', 'units'].includes(item.key) || !u.participates || !(wShop > 0) || (rest !== 0 && !(wRest > 0))) continue
+      const expected = (deducted * shopWeight(u) * gd) / wShop + (rest === 0 ? 0 : (rest * restWeight(u) * (days - gd)) / wRest)
+      const slack = side === 'both' ? 2 : 1
+      assert.ok(Math.abs(r.shareCents - expected) < slack, `${at}: ${t.id} trägt ${r.shareCents}, nach Tagen ${expected.toFixed(3)}`)
+      if (u.kindChanges?.length) converted++
+      if ((u.kindChanges?.length ?? 0) > 1) twice++
+    }
+  }
+  return { converted, twice }
+}
+
+// Vorwegabzug für Gewerbe (#1015): dieselben zufälligen Bestände, dazu Einheiten mit der Art Gewerbe (manchmal mit Umbau
+// im Zeitraum) und an vier von fünf Positionen nach Fläche, Personen oder Einheiten ein Vorwegabzug als Betrag oder Prozentsatz, aus einem eigenen Zufallsstrom.
+// Summe je Position und insgesamt, Zerlegung des Vermieteranteils mit dem Eigenanteil darin, Vorzeichen jedes Anteils,
+// und kein Mieter einer Gruppe trägt mehr als ihr Betrag: die Gewerbezeilen zusammen höchstens den Vorwegabzug, die
+// übrigen höchstens den Rest.
+test('Invariante (#1015): mit Vorwegabzug für Gewerbe gehen Summe, Vorzeichen und Gruppen auf', () => {
+  const rnd = makeRng(1015)
+  let applied = 0
+  let converted = 0
+  let twice = 0
+  for (let i = 0; i < 500; i++) {
+    const db = randomDb(rnd)
+    const side = makeRng(i * 1015 + 7)
+    for (const u of db.units) {
+      // Umbau an einem Monatsersten im Zeitraum (Durchsicht M1), in beide Richtungen, bis zu zwei Wechsel je Einheit
+      // (Gewerbe, Wohnung, wieder Gewerbe und umgekehrt).
+      const month = () => 2 + Math.floor(side() * 11)
+      const changes = (first: 'gewerbe' | 'wohnung') => {
+        const months = [...new Set(Array.from({ length: side() < 0.5 ? 1 : 2 }, month))].sort((a, b) => a - b)
+        return months.map((m, k) => ({ from: `2025-${String(m).padStart(2, '0')}-01`, kind: (k % 2 === 0) === (first === 'gewerbe') ? 'wohnung' as const : 'gewerbe' as const }))
+      }
+      if (side() < 0.35) {
+        u.kind = 'gewerbe'
+        if (side() < 0.5) u.kindChanges = changes('gewerbe')
+      } else if (side() < 0.3) {
+        u.kind = 'wohnung'
+        if (side() < 0.5) u.kindChanges = changes('wohnung')
+      }
+    }
+    // Damit der Umbau oft genug vorkommt: in jedem zweiten Bestand eine vermietete Einheit mit Umbau.
+    const rented = db.units.filter((u) => u.participates)
+    const pick = rented[Math.floor(side() * rented.length)]
+    if (pick && side() < 0.5) {
+      const toShop = side() < 0.5
+      pick.kind = toShop ? 'wohnung' : 'gewerbe'
+      const first = 2 + Math.floor(side() * 10)
+      pick.kindChanges = [{ from: `2025-${String(first).padStart(2, '0')}-01`, kind: toShop ? 'gewerbe' : 'wohnung' }]
+      // Jeder zweite davon wechselt ein zweites Mal zurück.
+      if (side() < 0.5) pick.kindChanges.push({ from: `2025-${String(first + 1 + Math.floor(side() * (12 - first))).padStart(2, '0')}-01`, kind: toShop ? 'wohnung' : 'gewerbe' })
+    }
+    for (const c of db.costItems) {
+      if (side() >= 0.8 || !['area', 'persons', 'units'].includes(c.key)) continue
+      c.commercialShare = side() < 0.5
+        ? { mode: 'percent', basisPoints: 1 + Math.floor(side() * 10000) }
+        : { mode: 'amount', amountCents: Math.sign(c.amountCents) * (1 + Math.floor(side() * Math.abs(c.amountCents))) }
+    }
+    const s = computeSettlement(snapshotFromDb(db, 2025))
+    const tenantsCents = s.statements.reduce((a, x) => a + x.totalShareCents, 0)
+    assert.equal(tenantsCents + s.landlord.totalCents, s.totalCostsCents, `Fall ${i}\n${JSON.stringify(db)}`)
+    for (const item of db.costItems) {
+      const { tenants, landlord } = rowsOfItem(s, item.id)
+      assert.equal(tenants.reduce((a, r) => a + r.shareCents, 0) + landlord, item.amountCents, `Fall ${i}, ${item.id}\n${JSON.stringify(db)}`)
+      for (const r of tenants) assert.ok(r.shareCents === 0 || Math.sign(r.shareCents) === Math.sign(item.amountCents), `Fall ${i}, ${item.id}: Vorzeichen`)
+      const shop = tenants.filter((r) => r.commercialShare?.side === 'commercial')
+      const rest = tenants.filter((r) => r.commercialShare?.side === 'rest')
+      const engine = tenants.find((r) => r.commercialShare)?.commercialShare?.deductedCents
+      if (engine === undefined || item.commercialShare === undefined) continue
+      // Der Vorwegabzug unabhängig von der Engine (Gegenprüfung): Prozent kaufmännisch gerundet, sonst der feste Betrag.
+      const c = item.commercialShare
+      const raw = c.mode === 'percent' ? (item.amountCents * c.basisPoints) / 10000 : c.amountCents
+      const deducted = Math.sign(raw) * Math.round(Math.abs(raw))
+      assert.equal(engine, deducted, `Fall ${i}, ${item.id}: Vorwegabzug der Engine ${engine}, selbst gerechnet ${deducted}`)
+      applied++
+      const sum = (rows: typeof tenants) => Math.abs(rows.reduce((a, r) => a + r.shareCents, 0))
+      assert.ok(sum(shop) <= Math.abs(deducted), `Fall ${i}, ${item.id}: Gewerbe ${sum(shop)} über ${deducted}`)
+      assert.ok(sum(rest) <= Math.abs(item.amountCents - deducted), `Fall ${i}, ${item.id}: Rest ${sum(rest)} über ${item.amountCents - deducted}`)
+      const checked = commercialDayOracle(db, s, item, deducted, `Fall ${i}, ${item.id}\n${JSON.stringify(db)}`)
+      converted += checked.converted
+      twice += checked.twice
+    }
+    assertLandlordParts(s, db.tenancies.length, `Fall ${i}\n${JSON.stringify(db)}`)
+    assertControlSums(s, `Fall ${i}`)
+  }
+  assert.ok(applied > 50, `nur ${applied} Positionen mit Vorwegabzug geprüft`)
+  assert.ok(converted > 10, `nur ${converted} Zeilen mit Umbau im Zeitraum nach Tagen nachgerechnet`)
+  assert.ok(twice > 3, `nur ${twice} Zeilen mit zwei Wechseln der Art nachgerechnet`)
+})
+
 // Vorher „kein Mieter trägt einen negativen Anteil“. Seit der Generator Gutschriften erzeugt, ist
 // das die falsche Frage: Eine Gutschrift gehört anteilig dem Mieter. Richtig ist, dass ein Anteil
 // das Vorzeichen seiner Position hat (oder 0), und dass nicht umlagefähige Kostenarten nie in einer

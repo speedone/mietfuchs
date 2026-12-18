@@ -505,6 +505,9 @@ async function planPeriodChange(db: Database, propertyId: string, rawRules: unkn
   const splits: Plan['splits'] = []
   const groups: Plan['groups'] = new Map()
   const regrows: Plan['regrows'] = []
+  // Kleinreparaturen, die ganz in einen anderen Zeitraum gehen (Integrationsdurchsicht zu #982, S1); geschrieben über
+  // `regrows`, genannt in der Vorschau unter `moves` mit Satz.
+  const smallRepairMoves: { item: CostItem; target: BillingPeriod }[] = []
   // Die Teile einer Quelle (#455): Die Familie sagt allein `sourceId`, gleich in welchem Zeitraum. Teile in einem
   // Zeitraum, der bleibt oder wächst, stehen fest (ein berichtigter Betrag bleibt so an seinem Teil); die übrigen
   // gehen mit ihrer Summe und ihren Spannen (Leistungszeitraum im bisherigen Zeitraum) in `deriveSourceParts`, als
@@ -664,6 +667,20 @@ async function planPeriodChange(db: Database, propertyId: string, rawRules: unkn
     // danach über zwei Kalenderjahre, braucht jede ihr Jahr der Zahlung (M4).
     if (a.status === 'grows') {
       if (a.now !== null && spansTwoYears(a.now)) regrows.push({ item, target: a.now })
+      continue
+    }
+    // Integrationsdurchsicht zu #982, S1: Eine Kleinreparatur ist eine Rechnung mit einem Tag, die Grenze je Reparatur
+    // gilt für die ganze Rechnung, und ihre Zuordnung lehnt Teile ab (`guardSmallRepair`). Sie wird deshalb nie nach
+    // Tagen geteilt, sondern geht ganz in den Zeitraum ihres Rechnungsdatums (ohne Datum: Tag der Reparatur), mit
+    // Zuordnung und Zahlung. Ein Tag außerhalb des bisherigen Zeitraums zählt als dessen nächster Rand.
+    if (item.smallRepair !== undefined) {
+      const raw = item.invoiceDate ?? item.smallRepair.repairedOn
+      const day = raw < a.old.from ? a.old.from : raw > a.old.to ? a.old.to : raw
+      const target = periodContaining(next, day)
+      if (target.key !== item.period) {
+        regrows.push({ item, target })
+        smallRepairMoves.push({ item, target })
+      }
       continue
     }
     const general = generalOf(item)
@@ -968,11 +985,19 @@ async function planPeriodChange(db: Database, propertyId: string, rawRules: unkn
   preview.moves = sourceMoves.concat(follows.map(({ item, parts }) => ({
     costItemId: item.id, description: item.description, amountCents: item.amountCents,
     parts: parts.map((p) => ({ period: p.period.key, label: periodLabel(p.period), amountCents: p.amountCents })),
+  })), smallRepairMoves.map(({ item, target }) => ({
+    costItemId: item.id, description: item.description, amountCents: item.amountCents,
+    parts: [{ period: target.key, label: periodLabel(target), amountCents: item.amountCents }],
+    note: smallRepairMoveText(periodLabel(target)),
   })))
   preview.keptTaxYears = keptTaxYearsOf(splits, groups, regrows)
   preview.token = tokenOf(preview)
   return { preview, splits, groups, overrideRekeys, overrideAsks: [...asks.values()], assessmentMoves, letterDocs, regrows, follows, taxEntries, next, before }
 }
+
+// Der Satz zu einer Kleinreparatur in der Vorschau (Integrationsdurchsicht zu #982, S1).
+export const smallRepairMoveText = (label: string): string =>
+  `Kleinreparatur: wird nicht nach Tagen geteilt, sondern ganz in den Zeitraum ${label} verschoben, in dem ihr Rechnungsdatum (ohne Datum: der Tag der Reparatur) liegt, mit Zuordnung und Zahlung.`
 
 // Die Rechnungen mit Quelle in der Vorschau, mit `renamedTo` an denen, deren Anteil zur einzigen verbleibenden Zeile ihrer
 // Quelle kommt, wenn diese danach die ganze Rechnung trägt (#471). Ebenso am Anteil mit `mergeWithYear` (Durchsicht, M2):

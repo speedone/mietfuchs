@@ -104,6 +104,7 @@ import type {
   StoredAssessment,
   UploadKind,
   StockUnit,
+  SmallRepairYearBasis,
 } from '../../../shared/types.ts'
 
 // Die Werte der Aufzählungstypen stehen hier noch einmal, weil `shared/types.ts` bewusst keinen
@@ -169,12 +170,18 @@ export const DEPOSIT_STATUS = exactly<DepositStatus>()(['offen', 'erhalten', 'te
 export const DEPOSIT_ENTRY_KINDS = exactly<DepositEntryKind>()(['received', 'interest', 'applied', 'refunded'] as const)
 export const DEPOSIT_PURPOSES = exactly<DepositPurpose>()(['rent', 'settlement', 'damage', 'other'] as const)
 export const DEPOSIT_FORMS = exactly<DepositForm>()(['account', 'pledged', 'guarantee', 'other'] as const)
+// Kleinreparaturklausel (#982): Bezug des Anteils der Jahresmiete. Die Grenzen der Eingabe stehen in shared/smallRepair.ts
+// (`SMALL_REPAIR_MAX_CENTS`, `SMALL_REPAIR_MAX_PERCENT_TENTHS`); schema.ts nimmt aus shared/ nur Typen, deshalb die Zahlen
+// hier noch einmal (api-kleinreparatur.test.ts hält beide gleich).
+export const SMALL_REPAIR_YEAR_BASES = exactly<SmallRepairYearBasis>()(['cold', 'gross'] as const)
+export const SMALL_REPAIR_MAX_CENTS = 1_000_000
+export const SMALL_REPAIR_MAX_PERCENT_TENTHS = 1000
 export const CARETAKER_TASKS = exactly<CaretakerTask>()(['Gebäudereinigung', 'Straßenreinigung', 'Gartenpflege'] as const)
 const AI_PROVIDERS = exactly<AiProviderKind>()(['ollama', 'openai'] as const)
 const AI_JSON_MODES = exactly<AiJsonMode>()(['auto', 'schema', 'object', 'prompt'] as const)
 const AI_SLOT_NAMES = exactly<AiSlotName>()(['text', 'images'] as const)
 // Die Bausteine des Anschreibens und die Wahl der Anpassung (#415); Beschriftungen in shared/letter.ts.
-export const LETTER_BLOCKS = exactly<LetterBlock>()(['subject', 'salutation', 'intro', 'credit', 'creditMovedOut', 'backPayment', 'backPaymentDebit', 'balanced', 'adjustSuggestion', 'adjustCustom', 'receipts', 'attachments', 'closing', 'greeting', 'signature', 'paymentPurpose'] as const)
+export const LETTER_BLOCKS = exactly<LetterBlock>()(['subject', 'salutation', 'intro', 'credit', 'creditMovedOut', 'creditOffset', 'backPayment', 'backPaymentDebit', 'balanced', 'adjustSuggestion', 'adjustCustom', 'receipts', 'attachments', 'closing', 'greeting', 'signature', 'paymentPurpose'] as const)
 // Die freien Texte des Schreibens einer Mieterhöhung (#793); Beschriftungen in shared/rentLetterTexts.ts.
 export const RENT_LETTER_BLOCKS = exactly<RentLetterBlock>()(['subject', 'salutation', 'intro', 'closing', 'greeting'] as const)
 export const LETTER_ADJUSTMENT_MODES = exactly<LetterAdjustmentMode>()(['none', 'suggestion', 'custom'] as const)
@@ -1674,6 +1681,58 @@ export const costItemCaretaker = sqliteTable('cost_item_caretaker', {
     .references(() => costItems.id, { onDelete: 'cascade' }),
 })
 
+// Kleinreparaturklausel des Mietverhältnisses (#982, Schritt 0146, Entwurf
+// docs/superpowers/specs/2026-12-18-kleinreparatur-design.md): Grenzen, wie sie im Vertrag stehen. Eine Zeile je
+// Mietverhältnis mit Klausel, ohne Zeile keine. Eine eigene Tabelle statt Spalten an `tenancies`, damit die Bedingungen
+// ohne Neubau von `tenancies` stehen. Die Jahresgrenze darf fehlen (Klausel unwirksam, gespeichert wird sie trotzdem).
+export const tenancySmallRepair = sqliteTable(
+  'tenancy_small_repair',
+  {
+    tenancyId: text('tenancy_id')
+      .primaryKey()
+      .references(() => tenancies.id, { onDelete: 'cascade' }),
+    perRepairCents: integer('per_repair_cents').notNull(),
+    yearCents: integer('year_cents'),
+    // Anteil der Jahresmiete in Zehntelprozent (80 = 8 %).
+    yearPercentTenths: integer('year_percent_tenths'),
+    yearBasis: text('year_basis', { enum: SMALL_REPAIR_YEAR_BASES }),
+  },
+  () => [
+    check('tenancy_small_repair_per_repair_valid', sql.raw(`"per_repair_cents" BETWEEN 1 AND ${SMALL_REPAIR_MAX_CENTS}`)),
+    check('tenancy_small_repair_year_valid', sql.raw(`"year_cents" IS NULL OR "year_cents" BETWEEN 1 AND ${SMALL_REPAIR_MAX_CENTS}`)),
+    check('tenancy_small_repair_percent_valid', sql.raw(`"year_percent_tenths" IS NULL OR "year_percent_tenths" BETWEEN 1 AND ${SMALL_REPAIR_MAX_PERCENT_TENTHS}`)),
+    oneOf('tenancy_small_repair_basis_known', 'year_basis', SMALL_REPAIR_YEAR_BASES),
+    check('tenancy_small_repair_basis_valid', sql.raw('"year_basis" IS NULL OR "year_percent_tenths" IS NOT NULL')),
+  ],
+)
+
+// Eine Reparatur, die dem Mieter im Rahmen seiner Kleinreparaturklausel zugeordnet ist (#982, Schritt 0146): eine Zeile
+// je Position, CASCADE mit Position und Mietverhältnis. Was der Mieter trägt, rechnet shared/smallRepair.ts aus Klausel,
+// Betrag der Position und den übrigen Reparaturen des Jahres. `repaired_on` bestimmt das Jahr der Jahresgrenze,
+// `paid_on` und `paid_cents` sind Tag und Betrag der Zahlung des Mieters (beide leer: offen); die Steuer nimmt den
+// gezahlten Betrag, nicht den gerechneten Anteil (Durchsicht M1).
+export const costItemSmallRepair = sqliteTable(
+  'cost_item_small_repair',
+  {
+    costItemId: text('cost_item_id')
+      .primaryKey()
+      .references(() => costItems.id, { onDelete: 'cascade' }),
+    tenancyId: text('tenancy_id')
+      .notNull()
+      .references(() => tenancies.id, { onDelete: 'cascade' }),
+    repairedOn: text('repaired_on').notNull(),
+    paidOn: text('paid_on'),
+    paidCents: integer('paid_cents'),
+  },
+  (t) => [
+    index('cost_item_small_repair_tenancy_idx').on(t.tenancyId),
+    check('cost_item_small_repair_repaired_on_valid', sql.raw(`"repaired_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`)),
+    isoDate('cost_item_small_repair_paid_on_valid', 'paid_on'),
+    // Tag und Betrag der Zahlung nur zusammen (Durchsicht M1).
+    check('cost_item_small_repair_paid_valid', sql.raw(`("paid_on" IS NULL AND "paid_cents" IS NULL) OR ("paid_on" IS NOT NULL AND "paid_cents" BETWEEN 1 AND ${SMALL_REPAIR_MAX_CENTS})`)),
+  ],
+)
+
 // Schlüssel nach Anzahl der Geräte (#801, Schritt 0121, Entwurf 7): die Art der Geräte, nach der eine Position mit
 // `key = 'devices'` verteilt. Eigene Tabelle statt einer Spalte an `cost_items` wie `cost_item_caretaker` (keine neue Spalte
 // an einer bestehenden Tabelle mit Bedingungen); ohne CHECK auf die Art wie `equipment.kind` (Entwurf E2), geprüft im
@@ -1684,6 +1743,29 @@ export const costItemDevice = sqliteTable('cost_item_device', {
     .references(() => costItems.id, { onDelete: 'cascade' }),
   deviceKind: text('device_kind').notNull(),
 })
+
+// Vorwegabzug für Gewerbeeinheiten (#1015, Schritt 0147, shared/commercialShare.ts): eine Zeile je Position mit
+// Vorwegabzug, CASCADE mit ihr. `mode` 'amount' mit `amount_cents` (Vorzeichen der Position) oder 'percent' mit
+// `basis_points` (Hundertstel Prozent, 1 bis 10.000); genau eines der beiden Felder ist gesetzt. Ob Schlüssel und
+// Kostenart passen und der Betrag nicht über der Rechnung liegt, prüft das Repository (`commercialShareProblem`).
+export const costItemCommercialShare = sqliteTable(
+  'cost_item_commercial_share',
+  {
+    costItemId: text('cost_item_id')
+      .primaryKey()
+      .references(() => costItems.id, { onDelete: 'cascade' }),
+    mode: text('mode', { enum: ['amount', 'percent'] }).notNull(),
+    amountCents: integer('amount_cents'),
+    basisPoints: integer('basis_points'),
+  },
+  (t) => [
+    check('cost_item_commercial_share_mode_known', sql`${t.mode} IN ('amount', 'percent')`),
+    check(
+      'cost_item_commercial_share_complete',
+      sql`(${t.mode} = 'amount' AND ${t.amountCents} IS NOT NULL AND ${t.amountCents} <> 0 AND ${t.basisPoints} IS NULL) OR (${t.mode} = 'percent' AND ${t.basisPoints} BETWEEN 1 AND 10000 AND ${t.amountCents} IS NULL)`,
+    ),
+  ],
+)
 
 // Mietverhältnisse, deren Vertrag die Verteilung einer Position nach Geräten vorsieht (#801, Entwurf 7.3, E6). Ohne Zeile
 // warnt die Abrechnung mit dem Betrag, den der Mieter nach Fläche kürzen könnte; verteilt wird trotzdem.
@@ -1999,6 +2081,10 @@ export const payments = sqliteTable('payments', {
   // Bestand bekommt NULL, also das bisherige Verhalten. Kein Fremdschlüssel: Der Posten ist ein Abschluss, der wieder
   // geöffnet werden kann; dann gilt die Zahlung als unbestimmt.
   designatedSettlement: text('designated_settlement'),
+  // #1013: Nur an der gebundenen Buchung einer Aufrechnung im Anschreiben (`letter_offset_payments`): Sie tilgt im Monat
+  // laut `designated_month` nur die Grundmiete. NULL heißt wie bisher. Ohne Bedingung (spart den Neubau der Tabelle);
+  // geschrieben nur von server/src/db/letterOffsets.ts.
+  designatedComponent: text('designated_component', { enum: ['baseRent'] }),
 }, () => [
   oneOf('payments_kind_known', 'kind', PAYMENT_KINDS),
   // NULL GLOB … ist NULL und damit kein Verstoß: ohne Bestimmung erlaubt.
@@ -2868,6 +2954,40 @@ export const tenancyLetterTakenSteps = sqliteTable(
     check('tenancy_letter_taken_steps_doc_complete', sql.raw('length("doc") > 0')),
     periodKeyCheck('tenancy_letter_taken_steps_from_valid', 'from_month'),
     check('tenancy_letter_taken_steps_cents_valid', sql.raw(`typeof("cents") = 'integer' AND "cents" >= 0 AND ("heating_cents" IS NULL OR (typeof("heating_cents") = 'integer' AND "heating_cents" >= 0 AND "heating_cents" <= "cents"))`)),
+  ],
+)
+
+// #1013: Die Wahl „Guthaben gegen offene Grundmiete aufrechnen“ je Mietverhältnis und Abrechnung (`doc` wie die Texte).
+// Eine Zeile heißt gewählt; nie vorgewählt, ohne Zeile gilt das bisherige Verhalten. `benefitsConfirmedOn` (Durchsicht
+// S4a): der Tag, an dem der Vermieter bestätigt hat, dass die Miete nicht aus Bürgergeld oder Sozialhilfe kommt (§ 394
+// BGB, BGH IX ZR 310/12); ohne Bestätigung gibt es keine Wahl.
+export const tenancyLetterOffsets = sqliteTable(
+  'tenancy_letter_offsets',
+  {
+    tenancyId: text('tenancy_id').notNull().references(() => tenancies.id, { onDelete: 'cascade' }),
+    doc: text('doc').notNull(),
+    benefitsConfirmedOn: text('benefits_confirmed_on').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenancyId, t.doc] }),
+    check('tenancy_letter_offsets_doc_complete', sql.raw('length("doc") > 0')),
+    check('tenancy_letter_offsets_confirmed_valid', sql.raw('length("benefits_confirmed_on") = 10')),
+  ],
+)
+
+// #1013: Die gebundenen Buchungen einer Aufrechnung, die mit dem Versanddatum entstehen (Miete je Monat und die
+// Abrechnung): Sie entfallen gemeinsam, wenn das Versanddatum fällt oder die Abrechnung wieder geöffnet wird. Mit der
+// Zahlung fällt die Zeile (CASCADE), ebenso mit dem Mietverhältnis.
+export const letterOffsetPayments = sqliteTable(
+  'letter_offset_payments',
+  {
+    paymentId: text('payment_id').primaryKey().notNull().references(() => payments.id, { onDelete: 'cascade' }),
+    tenancyId: text('tenancy_id').notNull().references(() => tenancies.id, { onDelete: 'cascade' }),
+    doc: text('doc').notNull(),
+  },
+  (t) => [
+    check('letter_offset_payments_doc_complete', sql.raw('length("doc") > 0')),
+    index('letter_offset_payments_doc').on(t.doc),
   ],
 )
 

@@ -1596,3 +1596,41 @@ test('„Ergebnis je Mieter ansehen“ steht einmal, auch mit offenem „Mehr“
   fireEvent.click(await screen.findByRole('button', { name: 'Mehr' }, SLOW))
   expect(screen.getAllByRole('button', { name: 'Ergebnis je Mieter ansehen' })).toHaveLength(1)
 })
+
+// #1013: Ist Grundmiete, gegen die das Anschreiben aufrechnet, seitdem bezahlt, antwortet der Server beim Versanddatum mit
+// 409 `offsetChanged`. Die Seite fragt mit seinem Satz und schickt bestätigt `confirmOffset: true`; abgebrochen nichts.
+test('#1013: Versanddatum mit veränderter Aufrechnung fragt nach und sendet bestätigt noch einmal', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(YEAR + 1, 2, 10, 12))
+  settlement = { ...settlement, closed: { closedAt: `${YEAR + 1}-01-08T09:00:00.000Z`, sentAt: null } }
+  const puts: Record<string, unknown>[] = []
+  const before = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const path = url.split('?')[0] ?? url
+    if (path === `/api/settlement/${YEAR}/close` && init?.method === 'PUT') {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>
+      puts.push(body)
+      if (body.confirmOffset !== true) {
+        return new Response(JSON.stringify({ error: 'Seit dem Anschreiben ist offene Grundmiete bezahlt worden (Meier: Dezember).', offsetChanged: [{ tenancyId: 't1' }] }), { status: 409, headers: { 'content-type': 'application/json' } })
+      }
+      settlement = { ...settlement, closed: { closedAt: settlement.closed?.closedAt ?? '', sentAt: String(body.sentAt) } }
+      return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    return before(url, init)
+  })
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: 'Als versendet markieren' }, SLOW))
+  await sentAtField()
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern (Versanddatum)' }))
+  let dialog = await screen.findByRole('alertdialog', {}, SLOW)
+  expect(dialog.textContent).toContain('Seit dem Anschreiben ist offene Grundmiete bezahlt worden')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), SLOW)
+  expect(puts).toEqual([{ sentAt: `${YEAR + 1}-03-10` }])
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern (Versanddatum)' }))
+  dialog = await screen.findByRole('alertdialog', {}, SLOW)
+  expect(within(dialog).getByRole('heading').textContent).toBe('Offene Miete hat sich geändert')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Nur das Offene aufrechnen' }))
+  await waitFor(() => expect(puts).toHaveLength(3), SLOW)
+  expect(puts[2]).toEqual({ sentAt: `${YEAR + 1}-03-10`, confirmOffset: true })
+})

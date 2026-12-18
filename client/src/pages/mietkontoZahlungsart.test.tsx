@@ -297,3 +297,16 @@ test('eine Zahlung aus dem Kontoauszug trägt den Vermerk am Betrag', async () =
   const row = (await screen.findByText('Miete Dezember')).closest('tr') ?? expect.fail('keine Zeile')
   expect(within(row).getByText('aus dem Kontoauszug')).toBeTruthy()
 })
+
+// ---------- Aufrechnung im Anschreiben (#1013): gebundene Buchungen ----------
+
+test('#1013: eine Buchung aus der Aufrechnung ist fest: Art und Monat als Text, kein Bearbeiten, Vermerk mit dem Weg', async () => {
+  payments = [{ id: 'po', tenancyId: 't1', date: `${YEAR}-12-20`, amountCents: 30000, kind: 'rent', designatedMonth: `${YEAR}-11`, note: 'Aufrechnung mit dem Guthaben', fromOffset: true }]
+  shell()
+  const row = (await screen.findByText('Aufrechnung mit dem Guthaben')).closest('tr') ?? expect.fail('keine Zeile')
+  expect(within(row).queryByRole('combobox', { name: /Art der Zahlung/ })).toBeNull()
+  expect(within(row).queryByLabelText(/Für Monat/)).toBeNull()
+  expect(within(row).getByText('Miete')).toBeTruthy()
+  expect(within(row).queryByRole('button', { name: /bearbeiten|löschen/ })).toBeNull()
+  expect(within(row).getByText(/aus der Aufrechnung im Anschreiben/)).toBeTruthy()
+})

@@ -32,7 +32,7 @@ import { isEquipmentKind } from '../../../shared/equipment.ts'
 import type { Executor } from './client.ts'
 import { deepFreeze, stockMarkOf } from './stockCache.ts'
 import {
-  aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemContract, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, meters, payments,
+  aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemContract, costItemCommercialShare, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, meters, payments,
   flatRates, tenancyDirectCharges, tenancyParking, parkingRents, tenancyCaretakerTasks, tenancyCaretakerFees, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingPrepaymentOverrides, heatingPrepayments, heatingSelfSpans, heatingSeparateSpans, heatingServiceValues, periodChanges, personHistory, prepaymentOverrides, prepayments, properties, readings, settings, tenancies, units,
   interimReadingGaps, heatingEstimates, heatingMonthlyInfo,
   propertyVatStatus, tenancyPrepaymentInvoiced, tenancyVat, tenancyVatConfirmations, vatStatus,
@@ -264,6 +264,13 @@ export async function readTenancies(db: Executor): Promise<Tenancy[]> {
   const parkingSchedule = groupBy(await db.select().from(parkingRents).orderBy(asc(parkingRents.tenancyId), asc(parkingRents.from)), (r) => r.tenancyId, (r) => ({ from: r.from, monthlyCents: r.monthlyCents }))
   // Hauswarttätigkeiten und ihre Vergütung (#830), nur mit Einträgen: Ein Mietverhältnis ohne liest sich wie vorher.
   const caretakerTasks = groupBy(await db.select().from(tenancyCaretakerTasks).orderBy(asc(tenancyCaretakerTasks.tenancyId), asc(tenancyCaretakerTasks.task), asc(tenancyCaretakerTasks.from)), (r) => r.tenancyId, (r) => ({ task: r.task, from: r.from, ...(r.until === null ? {} : { until: r.until }) }))
+  // Kleinreparaturklausel (#982), nur mit Zeile: Ein Mietverhältnis ohne liest sich wie vorher.
+  const smallRepairClause = new Map((await db.select().from(tenancySmallRepair)).map((r) => [r.tenancyId, {
+    perRepairCents: r.perRepairCents,
+    ...(r.yearCents === null ? {} : { yearCents: r.yearCents }),
+    ...(r.yearPercentTenths === null ? {} : { yearPercentTenths: r.yearPercentTenths }),
+    ...(r.yearBasis === null ? {} : { yearBasis: r.yearBasis }),
+  }]))
   // Umsatzsteuer (#316): Staffel, Bestätigungen und Frage 10, nur mit Zeilen; ein Mietverhältnis ohne liest sich wie vorher.
   const vatSteps = groupBy(await db.select().from(tenancyVat).orderBy(asc(tenancyVat.tenancyId), asc(tenancyVat.from)), (r) => r.tenancyId, (r): TenancyVatStep => ({
     from: r.from, treatment: r.treatment, onTop: r.onTop, amountsBasis: r.amountsBasis, optedAreaM2: r.optedAreaM2, endReason: r.endReason, consentOn: r.consentOn,
@@ -315,6 +322,7 @@ export async function readTenancies(db: Executor): Promise<Tenancy[]> {
     ...parkingOfRow(parkingRows.get(t.id), parkingSchedule.get(t.id)),
     ...(caretakerTasks.has(t.id) ? { caretakerTasks: caretakerTasks.get(t.id) } : {}),
     ...(caretakerFees.has(t.id) ? { caretakerFees: caretakerFees.get(t.id) } : {}),
+    ...(smallRepairClause.has(t.id) ? { smallRepair: smallRepairClause.get(t.id) } : {}),
     ...(heizstaffel.has(t.id) ? { heatingPrepayments: heizstaffel.get(t.id) ?? [] } : {}),
     ...(heizkorrekturen.has(t.id) ? { heatingPrepaymentOverrides: heizkorrekturen.get(t.id) ?? [] } : {}),
     prepaymentOverrides: Object.fromEntries(overrides.get(t.id) ?? []),
@@ -396,10 +404,16 @@ export async function readCostItems(db: Executor): Promise<CostItem[]> {
   const contract = groupBy(contractRows, (r) => r.costItemId, (r): [string, boolean] => [r.tenancyId, r.inContract])
   // #830: vom Mieter als Hauswart erledigt, eine Zeile je markierter Position
   const byCaretaker = new Set((await db.select().from(costItemCaretaker)).map((r) => r.costItemId))
+  // #982: dem Mieter als Kleinreparatur zugeordnet, eine Zeile je Position
+  const smallRepairOf = new Map((await db.select().from(costItemSmallRepair)).map((r) => [r.costItemId, {
+    tenancyId: r.tenancyId, repairedOn: r.repairedOn, ...(r.paidOn === null || r.paidCents === null ? {} : { paidOn: r.paidOn, paidCents: r.paidCents }),
+  }]))
   // #801: Art der Geräte und vereinbarte Mietverhältnisse des Schlüssels nach Geräten. Eine unbekannte Art (spätere
   // Fassung) fehlt, dann verteilt die Position nicht (`devices.none`).
   const deviceOf = new Map((await db.select().from(costItemDevice)).map((r) => [r.costItemId, r.deviceKind]))
   const keyAgreed = groupBy(await db.select().from(costItemKeyAgreed).orderBy(INSERTION_ORDER), (r) => r.costItemId, (r) => r.tenancyId)
+  // #1015: Vorwegabzug für Gewerbe, eine Zeile je Position mit Angabe.
+  const commercialOf = new Map((await db.select().from(costItemCommercialShare)).map((r) => [r.costItemId, r]))
   // Bezugszähler und Rest (#98): eine Zeile je Position, dazu die drei Listen.
   const restRows = new Map((await db.select().from(costItemMeterRest).orderBy(INSERTION_ORDER)).map((r) => [r.costItemId, r]))
   const restUnits = groupBy(await db.select().from(costItemMeterRestUnits).orderBy(INSERTION_ORDER), (r) => r.costItemId, (r) => r.unitId)
@@ -435,7 +449,10 @@ export async function readCostItems(db: Executor): Promise<CostItem[]> {
         ? { notAgreedTenancyIds: vertrag.filter(([, im]) => !im).map(([id]) => id), namedTenancyIds: vertrag.filter(([, im]) => im).map(([id]) => id) }
         : {}),
       ...(byCaretaker.has(c.id) ? { doneByCaretaker: true as const } : {}),
+      ...(smallRepairOf.has(c.id) ? { smallRepair: smallRepairOf.get(c.id) } : {}),
       ...(c.key === 'devices' ? deviceKeyPart(deviceOf.get(c.id), keyAgreed.get(c.id)) : {}),
+      // Nur mit Zeile: Eine Position ohne Vorwegabzug liest sich wie vorher (#1015).
+      ...commercialSharePart(commercialOf.get(c.id)),
       // Nur mit Zeile: Eine Position ohne Angabe liest sich wie vorher.
       ...(c.roomSplit === null ? {} : { roomSplit: c.roomSplit }),
       ...(restRows.has(c.id) ? { meterRest: meterRestOf(restRows.get(c.id), restUnits.get(c.id), restBehind.get(c.id), restSubs.get(c.id)) } : {}),
@@ -712,6 +729,8 @@ export async function readPayments(db: Executor): Promise<Payment[]> {
     ...(p.designatedMonth !== null ? { designatedMonth: p.designatedMonth } : {}),
     // Die bestimmte Abrechnung (#763), nur wenn gesetzt.
     ...(p.designatedSettlement !== null ? { designatedSettlement: p.designatedSettlement } : {}),
+    // Der bestimmte Bestandteil einer Aufrechnung im Anschreiben (#1013), nur wenn gesetzt.
+    ...(p.designatedComponent === 'baseRent' ? { designatedComponent: 'baseRent' as const } : {}),
   }))
 }
 
@@ -776,6 +795,15 @@ export async function readStock(db: Executor): Promise<Stock> {
   const stock = deepFreeze(await readWholeStock(db))
   if (mark !== null) keptStocks.set(db, { mark, stock })
   return stock
+}
+
+// Vorwegabzug für Gewerbe (#1015): das Feld nur mit Zeile; die Bedingung der Tabelle sorgt dafür, dass genau eine
+// Angabe passt.
+function commercialSharePart(r: { mode: 'amount' | 'percent'; amountCents: number | null; basisPoints: number | null } | undefined): Pick<CostItem, 'commercialShare'> {
+  if (!r) return {}
+  if (r.mode === 'amount' && r.amountCents !== null) return { commercialShare: { mode: 'amount', amountCents: r.amountCents } }
+  if (r.mode === 'percent' && r.basisPoints !== null) return { commercialShare: { mode: 'percent', basisPoints: r.basisPoints } }
+  return {}
 }
 
 // Nur mit `key = 'devices'`: Art (wenn bekannt) und die vereinbarten Mietverhältnisse, auch leer.

@@ -60,7 +60,10 @@ function hasRental(report: TaxReport, sums: TaxOverviewSums): boolean {
 
 function add(a: TaxOverviewSums, b: TaxOverviewSums): TaxOverviewSums {
   const lines = { ...a.incomeLines }
-  for (const k of Object.keys(lines) as (keyof IncomeLineAmounts)[]) if (k !== 'vat') lines[k] += b.incomeLines[k]
+  for (const k of Object.keys(lines) as (keyof IncomeLineAmounts)[]) if (k !== 'vat' && k !== 'smallRepair') lines[k] += b.incomeLines[k]
+  // #982: Erstattungen für Kleinreparaturen ebenso nur, wo es sie gibt.
+  const smallRepair = (a.incomeLines.smallRepair ?? 0) + (b.incomeLines.smallRepair ?? 0)
+  if (smallRepair !== 0) lines.smallRepair = smallRepair
   // #884: Die vereinnahmte Umsatzsteuer nur, wo ein Objekt sie hat; ohne bleibt die Gesamtsicht, wie sie war.
   const vat = (a.incomeLines.vat ?? 0) + (b.incomeLines.vat ?? 0)
   if (a.incomeLines.vat !== undefined || b.incomeLines.vat !== undefined) lines.vat = vat

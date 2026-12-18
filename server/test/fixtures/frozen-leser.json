@@ -195,6 +195,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -220,6 +221,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -245,6 +247,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -270,6 +273,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -556,7 +560,8 @@
      18044
     ]
    ]
-  }
+  },
+  "frozenOffsets": {}
  },
  "0.18.1/closed_settlements/objekt-1/2025-01": {
   "frozenSettlementOf": {
@@ -759,6 +764,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -784,6 +790,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -809,6 +816,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -834,6 +842,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -1120,7 +1129,8 @@
      18044
     ]
    ]
-  }
+  },
+  "frozenOffsets": {}
  },
  "0.19.0+heizung/closed_settlements/objekt-1/2024-01": {
   "frozenSettlementOf": {
@@ -1447,6 +1457,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -1474,6 +1485,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -1626,7 +1638,8 @@
      630
     ]
    ]
-  }
+  },
+  "frozenOffsets": {}
  },
  "0.19.0+heizung/closed_settlements/000000000000013f/2024-01": {
   "frozenSettlementOf": {
@@ -1734,6 +1747,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -1759,6 +1773,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -1909,7 +1924,8 @@
      151718
     ]
    ]
-  }
+  },
+  "frozenOffsets": {}
  },
  "0.19.0+heizung/closed_settlements/00000000000001bb/2024-01": {
   "frozenSettlementOf": {
@@ -2099,6 +2115,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -2124,6 +2141,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -2274,7 +2292,8 @@
      111647
     ]
    ]
-  }
+  },
+  "frozenOffsets": {}
  },
  "0.19.0+heizung/closed_settlement_history/objekt-1/2024-01": {
   "frozenSettlementOf": {
@@ -2601,6 +2620,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -2628,6 +2648,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -2780,7 +2801,8 @@
      1145
     ]
    ]
-  }
+  },
+  "frozenOffsets": {}
  },
  "0.19.0+heizung/closed_heating_settlements/0000000000000149/2024-05": {
   "frozenSettlementOf": {
@@ -2902,6 +2924,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -2927,6 +2950,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -3077,7 +3101,8 @@
      3680
     ]
    ]
-  }
+  },
+  "frozenOffsets": {}
  },
  "0.21.0/closed_settlements/objekt-1/2025-01": {
   "frozenSettlementOf": {
@@ -3280,6 +3305,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -3306,6 +3332,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -3332,6 +3359,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -3358,6 +3386,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -3645,7 +3674,8 @@
      18044
     ]
    ]
-  }
+  },
+  "frozenOffsets": {}
  },
  "0.21.0+heizung/closed_settlements/objekt-1/2024-01": {
   "frozenSettlementOf": {
@@ -3972,6 +4002,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -4001,6 +4032,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -4155,7 +4187,8 @@
      630
     ]
    ]
-  }
+  },
+  "frozenOffsets": {}
  },
  "0.21.0+heizung/closed_settlements/000000000000013f/2024-01": {
   "frozenSettlementOf": {
@@ -4263,6 +4296,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -4289,6 +4323,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -4440,7 +4475,8 @@
      151718
     ]
    ]
-  }
+  },
+  "frozenOffsets": {}
  },
  "0.21.0+heizung/closed_settlements/00000000000001bb/2024-01": {
   "frozenSettlementOf": {
@@ -4630,6 +4666,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -4656,6 +4693,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -4807,7 +4845,8 @@
      111647
     ]
    ]
-  }
+  },
+  "frozenOffsets": {}
  },
  "0.21.0+heizung/closed_settlement_history/objekt-1/2024-01": {
   "frozenSettlementOf": {
@@ -5134,6 +5173,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -5163,6 +5203,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -5317,7 +5358,8 @@
      1145
     ]
    ]
-  }
+  },
+  "frozenOffsets": {}
  },
  "0.21.0+heizung/closed_heating_settlements/0000000000000149/2024-05": {
   "frozenSettlementOf": {
@@ -5439,6 +5481,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -5465,6 +5508,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -5616,7 +5660,8 @@
      3680
     ]
    ]
-  }
+  },
+  "frozenOffsets": {}
  },
  "0.22.0/closed_settlements/objekt-1/2025-01": {
   "frozenSettlementOf": {
@@ -5819,6 +5864,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -5845,6 +5891,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -5871,6 +5918,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -5897,6 +5945,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -6184,7 +6233,8 @@
      18044
     ]
    ]
-  }
+  },
+  "frozenOffsets": {}
  },
  "0.22.0+heizung/closed_settlements/objekt-1/2024-01": {
   "frozenSettlementOf": {
@@ -6511,6 +6561,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -6540,6 +6591,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -6694,7 +6746,8 @@
      630
     ]
    ]
-  }
+  },
+  "frozenOffsets": {}
  },
  "0.22.0+heizung/closed_settlements/0000000000000143/2024-01": {
   "frozenSettlementOf": {
@@ -6802,6 +6855,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -6828,6 +6882,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -6979,7 +7034,8 @@
      151718
     ]
    ]
-  }
+  },
+  "frozenOffsets": {}
  },
  "0.22.0+heizung/closed_settlements/00000000000001c3/2024-01": {
   "frozenSettlementOf": {
@@ -7169,6 +7225,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -7195,6 +7252,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -7346,7 +7404,8 @@
      111647
     ]
    ]
-  }
+  },
+  "frozenOffsets": {}
  },
  "0.22.0+heizung/closed_settlement_history/objekt-1/2024-01": {
   "frozenSettlementOf": {
@@ -7673,6 +7732,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -7702,6 +7762,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -7856,7 +7917,8 @@
      1145
     ]
    ]
-  }
+  },
+  "frozenOffsets": {}
  },
  "0.22.0+heizung/closed_heating_settlements/000000000000014d/2024-05": {
   "frozenSettlementOf": {
@@ -7978,6 +8040,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -8004,6 +8067,7 @@
       "intro": "",
       "credit": "",
       "creditMovedOut": "",
+      "creditOffset": "",
       "backPayment": "",
       "backPaymentDebit": "",
       "balanced": "",
@@ -8155,6 +8219,7 @@
      3680
     ]
    ]
-  }
+  },
+  "frozenOffsets": {}
  }
 }
