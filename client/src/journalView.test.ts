@@ -240,6 +240,19 @@ test('jede Tabelle des Journals hat einen Namen im Verlauf', async () => {
   expect(Object.keys(TABLE_KINDS).filter((t) => tableLabel(t) === t)).toEqual([])
 })
 
+test('#988: Ratenvereinbarung im Verlauf mit Namen, Betrag, Monat und Verfallklausel', () => {
+  expect(tableLabel('installment_plans')).toBe('Ratenvereinbarung')
+  expect(tableLabel('installment_plan_rates')).toBe('Rate einer Ratenvereinbarung')
+  expect(tableLabel('installment_plan_months')).toBe('Monat einer Ratenvereinbarung')
+  expect(fieldLabel('due_on', 'installment_plan_rates')).toBe('Fällig am')
+  expect(fieldLabel('cents', 'installment_plan_rates')).toBe('Betrag')
+  expect(fieldLabel('month', 'installment_plan_months')).toBe('Monat')
+  expect(formatValue('cents', 15000, 'installment_plan_rates').replace(/\u00a0/g, ' ')).toBe('150,00 €')
+  expect(formatValue('month', '2026-11', 'installment_plan_months')).toBe('November 2026')
+  expect(formatValue('acceleration', 0, 'installment_plans')).toBe('nein')
+  expect(formatValue('subject', 'arrears', 'installment_plans')).toBe('Mietrückstand')
+})
+
 test('Verlauf: Kleinreparatur, gezahlter Betrag und Jahresgrenze in Prozent (#982, Durchsicht)', () => {
   expect(fieldLabel('paid_cents', 'cost_item_small_repair')).toBe('Vom Mieter bezahlter Betrag')
   expect(formatValue('paid_cents', 5000, 'cost_item_small_repair')).toBe(fmtEuro(5000))

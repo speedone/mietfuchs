@@ -349,6 +349,20 @@
   .reminder-letter-table { margin: 0 0 4.2mm; }
 }
 
+/* Ratenzahlungsvereinbarung (#988, InstallmentLetter.tsx): derselbe Aufbau wie die Erinnerung zur Nachzahlung, die Raten
+   als Block zwischen den Absätzen, am Ende je eine Zeile zum Unterschreiben für beide Seiten. */
+.installment-print { display: none; }
+.installment-letter-table { margin: 0 0 var(--space-3); }
+.installment-signatures { display: flex; gap: var(--space-6); margin-top: var(--space-8); break-inside: avoid; }
+.installment-signatures > div { flex: 1; font-size: var(--text-xs); }
+.installment-signature-line { display: block; border-top: 1px solid var(--text); margin-bottom: var(--space-1); }
+@media print {
+  body.print-installment > #root { display: none !important; }
+  body.print-installment .installment-print { display: block; }
+  .installment-letter-table { margin: 0 0 4.2mm; }
+  .installment-signatures { gap: 10mm; margin-top: 15mm; }
+}
+
 /* Auszug des Mietkontos und Zahlungserinnerung zur Miete (#696, RentLetter.tsx): ein Brief wie die Erinnerung zur
    Nachzahlung. Das Blatt hängt am Ende von body und erscheint nur im Druck; beim Drucken bleibt die Oberfläche samt
    Seitenfenster weg. Die Tabellen stehen als Block zwischen den Absätzen. */

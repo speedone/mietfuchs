@@ -1149,6 +1149,26 @@ export const GLOSSARY = {
     norm: '§ 366 Abs. 1 BGB (die Zahlung gilt der Schuld, die der Schuldner bei der Leistung bestimmt); § 366 Abs. 2 BGB (ohne Bestimmung zuletzt die ältere Schuld). Dass Mietfuchs mehrere offene Abrechnungen eines Mieters ohne Bestimmung als gleichartig behandelt und die älteste zuerst ausgleicht, ist eine Auslegung. Zur Zahlungserinnerung § 286 Abs. 1 BGB (Wortlaut am 30.11.2026 gelesen).',
     needed: 'Ja, sobald Sie eine Abrechnung abschließen und Zahlungen im Mietkonto erfassen. Mietfuchs zeigt nur, was offen ist; ob und seit wann der Mieter in Verzug ist, sagt es nicht.',
   },
+  // #988: Ratenvereinbarung über eine Nachzahlung oder einen Mietrückstand (Entwurf docs/superpowers/specs/2026-12-18-ratenzahlung-design.md).
+  installmentPlan: {
+    topic: 'tenants',
+    title: 'Ratenvereinbarung',
+    short: 'Eine Nachzahlung aus einer Abrechnung oder offene Miete bestimmter Monate wird in Raten gezahlt. Bis zu ihrem Tag ist jede Rate gestundet: kein Rückstand, keine Erinnerung. Anlegen in den Stammdaten beim Mietverhältnis unter „Mehr“ bei „Ratenvereinbarung …“.',
+    points: [
+      'Erinnert wird nur an eine überfällige Rate.',
+      'Zinsen rechnet Mietfuchs nicht und bietet keine an.',
+    ],
+    example: 'Nachzahlung 300 € aus der Abrechnung 2025, drei Raten zu 100 € am 1. Januar, 1. Februar und 1. März. Am 10. Februar ist die Januarrate gezahlt, die Februarrate nicht: überfällig sind 100 €, gestundet bleiben 100 €.',
+    more: [
+      { heading: 'Was Mietfuchs zeigt', text: 'Das Fenster nennt je Rate, ob sie bezahlt, teilweise bezahlt, offen oder überfällig ist. Im Mietkonto steht ein gestundeter Monat als „gestundet (Ratenvereinbarung)“ und zählt nicht als Rückstand; ein offener Posten aus einer Abrechnung nennt, was davon überfällig ist. Eine Zahlung ohne Angabe tilgt zuerst die fällige Miete, nicht den gestundeten Monat.' },
+      { heading: 'Verfallklausel', text: 'Auf Wunsch steht im Ausdruck, dass der ganze offene Rest sofort fällig wird, wenn eine Rate nicht pünktlich kommt. Mietfuchs wählt sie nie vor und verlangt den Rest nicht von selbst; ist eine Rate überfällig, nennt es den Rest, den Sie nach der Klausel verlangen können. Wer verspätete Raten ohne Widerspruch annimmt, kann sich womöglich nicht mehr auf die Klausel berufen.' },
+      { heading: 'Kündigung', text: 'Gestundete Beträge zählen nicht zum Zahlungsverzug, solange die Stundung läuft; eine überfällige Rate eines Mietrückstands ist wieder Miete im Verzug. Eine schon erklärte Kündigung heilt die Vereinbarung nicht von selbst. Ob sie auf ein schon entstandenes Kündigungsrecht verzichtet, hängt vom Einzelfall ab; Mietfuchs prüft das nicht.' },
+      { heading: 'Verjährung', text: 'Die Vereinbarung ist in der Regel ein Anerkenntnis, ebenso jede gezahlte Rate; damit beginnt die Verjährung neu. Mietfuchs prüft Verjährung nicht.' },
+      { heading: 'Ausdruck', text: 'Der Ausdruck „Ratenzahlungsvereinbarung“ nennt Gegenstand, Betrag, die Raten mit Tag und Betrag, Ihr Konto und den Verwendungszweck und hat Platz für die Unterschriften beider Seiten. Löschen Sie die Vereinbarung, gilt der Betrag wieder als ganz fällig; gebuchte Zahlungen bleiben.' },
+    ],
+    norm: '§ 286 Abs. 1 und Abs. 2 Nr. 1 BGB (Verzug erst mit Fälligkeit, bei einem Kalendertag ohne Mahnung); § 366 Abs. 2 BGB (ohne Bestimmung zuerst die fällige Schuld); § 543 Abs. 2 Satz 1 Nr. 3 und Satz 2 BGB, § 569 Abs. 3 Nr. 2 BGB (Kündigung wegen Zahlungsverzugs); § 555 BGB (keine Vertragsstrafe); § 212 Abs. 1 Nr. 1 BGB (Neubeginn der Verjährung durch Anerkenntnis); § 506 Abs. 1 Satz 2 BGB (unentgeltliche Stundung). Dass eine Verfallklausel ohne Aufschlag keine Vertragsstrafe ist, ist eine Auslegung (Wortlaut am 18.12.2026 gelesen).',
+    needed: 'Nur, wenn ein Mieter eine Nachzahlung oder offene Miete nicht auf einmal zahlen kann und Sie Raten vereinbaren. Ohne Vereinbarung ändert sich nichts.',
+  },
   // #311: Der Hinweis „Vorauszahlung im angebrochenen Monat“ verweist hierher. Die Monatsregel ist eine
   // Auslegung von Mietfuchs (Entscheidung R-1); die Alternative 1/30 steht ausdrücklich daneben.
   partialMonth: {

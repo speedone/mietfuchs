@@ -641,6 +641,62 @@ export type DepositEntry = {
   note?: string
 }
 
+// ---------- Ratenvereinbarung (#988) ----------
+
+// Worüber die Raten vereinbart sind: die Nachzahlung aus einer abgeschlossenen Abrechnung (`settlement`, mit dem Schlüssel
+// des Postens wie `Payment.designatedSettlement`) oder ein Mietrückstand bestimmter Monate (`arrears`, mit den Monaten und
+// dem beim Anlegen offenen Betrag je Monat). Eine Stundung: Jede Rate wird an ihrem Tag fällig (Entwurf
+// docs/superpowers/specs/2026-12-18-ratenzahlung-design.md).
+export type InstallmentSubject = 'settlement' | 'arrears'
+export type InstallmentRate = { dueOn: string; cents: number }
+export type InstallmentMonth = { month: string; cents: number }
+export type InstallmentPlan = {
+  id: string
+  tenancyId: string
+  subject: InstallmentSubject
+  // Nur bei `settlement`: der Schlüssel des Postens ohne Mietverhältnis (`SettlementClaim.designation`).
+  designation?: string
+  // Tag der Vereinbarung ('JJJJ-MM-TT'), wie er im Ausdruck steht; darf vor dem Anlegen liegen.
+  agreedOn: string
+  // Tag, an dem die Vereinbarung in Mietfuchs angelegt wurde ('JJJJ-MM-TT'), vom Server gesetzt, nicht änderbar. Ab ihm
+  // zählen Zahlungen auf die Raten und stundet die Tilgung (Durchsicht M2: ab `agreedOn` kämen Zahlungen zweimal an,
+  // die schon den beim Anlegen offenen Betrag gemindert hatten).
+  createdOn: string
+  totalCents: number
+  // Aufsteigend nach Fälligkeit; Summe = `totalCents`.
+  rates: InstallmentRate[]
+  // Nur bei `arrears`: die Monate, älteste zuerst; Summe = `totalCents`.
+  months?: InstallmentMonth[]
+  // Verfallklausel im Ausdruck (nie vorgewählt); Mietfuchs rechnet nicht selbst mit dem Verfall.
+  acceleration: boolean
+  note?: string
+}
+// `overdue`: ab dem Tag nach dem Fälligkeitstag nicht ganz gezahlt; `partial`: zum Teil gezahlt und noch nicht fällig.
+export type InstallmentRateState = 'paid' | 'partial' | 'open' | 'overdue'
+export type InstallmentRateView = InstallmentRate & { paidCents: number; state: InstallmentRateState }
+// Wie GET /api/installment-plans eine Vereinbarung liefert: der Stand heute (server/src/installments.ts, `planStatus`).
+// `lapsedOn`: mit Verfallklausel der Fälligkeitstag der ersten überfälligen Rate; nach der Klausel kann der Vermieter dann den
+// ganzen offenen Rest verlangen. Fehlt sonst.
+export type InstallmentPlanView = Omit<InstallmentPlan, 'rates'> & {
+  rates: InstallmentRateView[]
+  tenantName: string
+  unitName: string
+  label: string
+  paidCents: number
+  openCents: number
+  overdueCents: number
+  lapsedOn?: string
+  // Der Gegenstand ist weniger offen, als die Raten noch verlangen (Durchsicht S1): offen und überfällig sind darauf
+  // gedeckelt, die Oberfläche bittet, die Vereinbarung zu prüfen. Fehlt sonst.
+  capped?: true
+}
+// Was sich für ein Mietverhältnis vereinbaren lässt (GET /api/installment-plans/options): offene Nachzahlungen ohne
+// Vereinbarung und die Monate mit mahnfähigem Rückstand, die in keiner Vereinbarung stehen.
+export type InstallmentOptions = {
+  settlements: { designation: string; label: string; openCents: number }[]
+  months: InstallmentMonth[]
+}
+
 // „Demnächst fällig“ im Cockpit (#190): Fristen und Erinnerungen eines Objekts, aus den Daten gerechnet
 // (server/src/upcomingDeadlines.ts, GET /api/upcoming). `date` ist der Tag, nach dem die Liste ordnet: das Fristende,
 // bei der Kaution der Tag des Auszugs (eine feste Frist gibt es dort nicht). Die Texte setzt die Oberfläche
@@ -781,6 +837,12 @@ export type SettlementClaim = {
   // Eine Zahlung ist diesem Posten zugeordnet. Ein Posten lässt sich bestimmen, wenn er ein Ergebnis hat oder dies gilt
   // (Ergebnis 0 nach dem Wiederöffnen, zweite Durchsicht 1). Fehlt sonst.
   designatedPayment?: true
+  // #988: Die Nachzahlung ist in Raten vereinbart (`InstallmentPlan.id`); anzumahnen ist dann nur, was an überfälligen
+  // Raten offen ist (`installmentOverdueCents`), der Rest ist gestundet. Beide fehlen ohne Vereinbarung.
+  installmentPlanId?: string
+  installmentOverdueCents?: number
+  // Was eine Zahlung zum Posten einsetzt: alles bis heute Fällige, sonst die nächste Rate (0: alles bezahlt).
+  installmentSuggestedCents?: number
 }
 
 // Teile von Zahlungen der Art „Abrechnung“, die keiner abgeschlossenen Abrechnung zuzuordnen sind (die Abrechnung ist
@@ -823,6 +885,9 @@ export type RentMonth = {
   paidLaterOn?: string
   // Davon nicht mehr einzeln einforderbare Vorauszahlung (Abrechnungsreife, E5), nur wenn > 0.
   notDemandableCents?: number
+  // #988: davon gestundet durch eine Ratenvereinbarung (wird erst mit einer späteren Rate fällig), nur wenn > 0. Ist alles
+  // Offene gestundet, ist der Status `notDue`.
+  deferredCents?: number
   // Fälligkeit (#334), nur mit Stichtag und Soll und ab 1995: Fälligkeitstag nach der Regel des Mietverhältnisses und den
   // Feiertagen am Ort (ohne Land der späteste aller Länder), spätester erwarteter Eingang (vierter Bankgeschäftstag danach)
   // und der Tag, ab dem der Monat Rückstand ist. `arrearsFrom` ist der Tag nach `creditExpectedBy`, solange die Feiertage
@@ -958,6 +1023,8 @@ export type RentStatementMonth = {
   openCents: number // Soll − getilgt, nie unter 0; ein nicht erfasster Monat 0
   status: RentMonthStatus
   dueOn?: string
+  // #988: Teil des Solls, der zum Stand des Auszugs laut Ratenvereinbarung gestundet ist (wie `RentMonth.deferredCents`).
+  deferredCents?: number
   // Die Teile der Tilgung für diesen Monat je Zahlung mit ihrem Tag bis zum 31.12. des Jahres; eine Rücknahme
   // (Rücklastschrift) negativ. `fromDeposit` setzt die Route an eine Zahlung aus einer Verrechnung der Kaution (#228).
   payments: RentStatementPayment[]

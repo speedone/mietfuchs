@@ -132,6 +132,16 @@ test('Auszug: je Monat Soll, Zahlungen mit Datum und offener Betrag; Monate ohne
   expect(v.notDueNote).toBe('* zählt am 20.03.2026 noch nicht als Rückstand')
 })
 
+test('#988: Auszug nennt gestundete Monate als gestundet, nicht als Rückstand oder nur „noch nicht fällig“', () => {
+  const months = statement().months.map((mo) =>
+    mo.month === '2026-03' ? { ...mo, status: 'notDue' as const, deferredCents: 60000 }
+      : mo.month === '2026-01' ? { ...mo, deferredCents: 10000 } : mo)
+  const v = rentStatementLetter({ ...base, view: { ...VIEW, statement: statement({ months }) }, claims: [] })
+  expect(v.rows.map((r) => flat(r.open))).toEqual(['400,00 € (davon gestundet 100,00 €)', '0,00 €', '600,00 € (gestundet)', '600,00 € *'])
+  expect(v.deferredNote).toBe('gestundet: laut Ratenvereinbarung erst mit den Raten fällig, zählt nicht als Rückstand')
+  expect(rentStatementLetter({ ...base, view: VIEW, claims: [] }).deferredNote).toBeNull()
+})
+
 test('Auszug im laufenden Jahr: Summen aus der Zeile des Mietkontos, am Ende der Rückstand zum Stand des Drucks', () => {
   const v = rentStatementLetter({ ...base, view: VIEW, claims: [] })
   expect(v.summary.map((l) => [l.label, flat(l.value)])).toEqual([

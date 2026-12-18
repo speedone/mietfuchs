@@ -341,6 +341,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0146_kleinreparatur': '8893b35b8911b94486eb91450a61ec5960a590724c708e77944b11f083ba7763',
   // Vorwegabzug für Gewerbe (#1015): eine neue Tabelle mit Bedingungen, keine Datenanweisung.
   '0147_vorwegabzug_gewerbe': '35bb188583351ea00cbd971f56cbcf2f71fabbef3454107e749f04576fb08ca2',
+  // Ratenvereinbarung (#988): drei neue Tabellen (Vereinbarung, Raten, Monate eines Mietrückstands), sonst nichts.
+  '0148_ratenvereinbarung': '979d0215ee50c6c0912dcb8e09be8154facaba96f45942defd5f3e7922984d4c',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

@@ -8,7 +8,7 @@ const TODAY = '2026-06-15'
 test('laufendes Mietverhältnis: Mieterwechsel, Akte, Kaution, Mieterhöhung, alle wählbar, in dieser Reihenfolge', () => {
   const a = tenancyActions({ end: null }, TODAY)
   // Gelöscht wird im Fenster „Mietverhältnis bearbeiten“ (#991), nicht im Menü
-  expect(a.map((x) => x.label)).toEqual(['Mieterwechsel', 'Akte (Dokumente)', 'Kaution führen', 'Mieterhöhung'])
+  expect(a.map((x) => x.label)).toEqual(['Mieterwechsel', 'Akte (Dokumente)', 'Kaution führen', 'Ratenvereinbarung …', 'Mieterhöhung'])
   expect(a.every((x) => x.reason === null)).toBe(true)
 })
 

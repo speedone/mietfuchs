@@ -35,7 +35,7 @@ import InputVatField from '../components/InputVatField'
 import { inputVatFormOf, type InputVatForm } from '../inputVatForm'
 import { propertyVatFormOf, type PropertyVatForm } from '../vatSettingsForm'
 import { vatFormOf, type VatForm } from '../vatForm'
-import type { Damage, Meter, Notice, Property, RentIncreasePlan, Tenancy, Unit, WorkEntry } from '../types'
+import type { Damage, Meter, Notice, Property, RentIncreasePlan, InstallmentPlanView, Tenancy, Unit, WorkEntry } from '../types'
 import Letter from '../components/Letter'
 import { PaperPreview } from '../components/LetterDesignDrawer'
 import { DEFAULT_LETTER_TEXTS, renderLetterText, resolveTemplate, SAMPLE_LETTER_VALUES } from '../../../shared/letter.ts'
@@ -46,6 +46,8 @@ import UpcomingCard, { AllUpcomingCard } from '../components/UpcomingCard'
 import CockpitTabs from '../components/CockpitTabs'
 import { upcomingRows } from '../upcomingView'
 import { RentIncreasePlanView } from '../components/RentIncreaseDrawer'
+import { PlanForm as InstallmentPlanForm, PlanList as InstallmentPlanList } from '../components/InstallmentDrawer'
+import { installmentFormOf, suggestRates, targetCents, type InstallmentField, type InstallmentFormState } from '../installmentForm'
 import { dutyGroups } from '../dutyView'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import { DutyGroupCard } from './WartungPruefungen'
@@ -162,6 +164,9 @@ export default function Muster() {
   const [propertyVat, setPropertyVat] = useState<PropertyVatForm>(() => propertyVatFormOf({ ownVatEntity: true, vatStatus: [{ from: '2026-01-01', status: 'regular' }], taxNumber: '21/815/08150' }))
   // Enthaltene Umsatzsteuer an der Kostenposition (#316): Stadtwerke aus Teilbeträgen
   const [inputVat, setInputVat] = useState<InputVatForm>(() => inputVatFormOf({ inputVatCents: 9200, inputVatByRate: [{ rate: 7, included: false, netCents: 50000, vatCents: 3500 }, { rate: 19, included: false, netCents: 30000, vatCents: 5700 }], invoiceDate: '2026-03-01' }))
+  // Ratenvereinbarung (#988): Formular einer bestehenden Vereinbarung über einen Mietrückstand, ohne Server.
+  const installmentErrors = useFormError<InstallmentField>()
+  const [installment, setInstallment] = useState<InstallmentFormState>(() => installmentFormOf(SAMPLE_INSTALLMENT))
   const [restOff, setRestOff] = useState<ItemForm>({ ...EMPTY_ITEM_FORM, category: 'Wasser/Abwasser', key: 'meter', meterType: 'kaltwasser' })
   const [restOn, setRestOn] = useState<ItemForm>({
     ...EMPTY_ITEM_FORM, category: 'Wasser/Abwasser', key: 'meter', meterType: 'kaltwasser',
@@ -431,6 +436,16 @@ export default function Muster() {
         <RentIncreasePlanView plan={SAMPLE_RENT_INCREASE} />
       </Card>
 
+      <Card title="Ratenvereinbarung">
+        <InstallmentPlanList plans={[SAMPLE_INSTALLMENT]} canCreate onNew={() => undefined} onEdit={() => undefined} onPrint={() => undefined} />
+        <InstallmentPlanForm form={installment} setForm={setInstallment} options={{ settlements: [], months: [] }} plan={SAMPLE_INSTALLMENT} errors={installmentErrors}
+          onSuggest={() => {
+            const r = suggestRates(installment, targetCents(installment, { settlements: [], months: [] }, SAMPLE_INSTALLMENT))
+            if ('problems' in r) installmentErrors.report(r.problems)
+            else setInstallment({ ...installment, rates: r.body })
+          }} />
+      </Card>
+
       <Card title="Umschalter und Leerzustand">
         <Switcher label="Wohnung" className="switcher-field width-s" value={unit} options={UNITS} onChange={setUnit} />
         {/* Der Umschalter des Objekts mit „+“, so breit wie in der Seitenleiste */}
@@ -441,6 +456,19 @@ export default function Muster() {
       </Card>
     </>
   )
+}
+
+// Mietrückstand in drei Raten, die erste bezahlt, die zweite überfällig, mit Verfallklausel (#988).
+const SAMPLE_INSTALLMENT: InstallmentPlanView = {
+  id: 'ip', tenancyId: 't1', subject: 'arrears', months: [{ month: '2026-03', cents: 60000 }, { month: '2026-04', cents: 60000 }],
+  agreedOn: '2026-05-04', createdOn: '2026-05-04', totalCents: 120000, acceleration: true, note: 'Telefonisch besprochen, Ausdruck unterschrieben zurück am 12.05.',
+  rates: [
+    { dueOn: '2026-06-01', cents: 40000, paidCents: 40000, state: 'paid' },
+    { dueOn: '2026-07-01', cents: 40000, paidCents: 10000, state: 'overdue' },
+    { dueOn: '2026-08-01', cents: 40000, paidCents: 0, state: 'open' },
+  ],
+  tenantName: 'Erika Mustermann', unitName: 'EG links', label: 'Mietrückstand März und April 2026',
+  paidCents: 50000, openCents: 70000, overdueCents: 30000, lapsedOn: '2026-07-01',
 }
 
 const SAMPLE_RENT_INCREASE: RentIncreasePlan = {

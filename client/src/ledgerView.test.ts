@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, test } from 'vitest'
 import { fmtEuro } from './api'
 import type { RentLedgerRow, RentMonth, RentMonthStatus } from './types'
-import { parkingNotParkingNote, bookingDate, carriedText, ledgerStartText, carryText, closingLines, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, dueDetails, dueLine, monthDueText, rowStanding, shareText } from './ledgerView'
+import { parkingNotParkingNote, bookingDate, carriedText, ledgerStartText, carryText, closingLines, newPaymentDate, notDemandableNotes, openPartsText, paidLaterText, dueDetails, dueLine, monthDueText, deferredText, rowStanding, shareText } from './ledgerView'
 
 const month = (m: number, sollCents: number, status: RentMonthStatus): RentMonth => ({
   month: m, baseRentCents: sollCents, prepaymentCents: 0, flatRateCents: 0, sollCents, paidCents: status === 'paid' ? sollCents : 0, status,
@@ -315,4 +315,9 @@ describe('parkingNotParkingNote', () => {
     expect(text).toMatch(/„Was ist diese Einheit\?“/)
     expect(text).toMatch(/„Keine Umsatzsteuer mehr ab \(optional\)“/)
   })
+})
+
+test('#988: ein gestundeter Teil steht als Satz am Monat, sonst nichts', () => {
+  expect(deferredText({ deferredCents: 40000 })?.replace(/\u00a0/g, ' ')).toBe('gestundet (Ratenvereinbarung) 400,00 €')
+  expect(deferredText({})).toBeNull()
 })

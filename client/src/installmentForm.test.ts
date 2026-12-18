@@ -1,0 +1,133 @@
+// Ratenvereinbarung (#988): Vorgaben, Vorschlag gleicher Raten, Prüfung wie der Server und Texte des Fensters.
+import { expect, test } from 'vitest'
+import {
+  ACCELERATION_HINT, differenceText, installmentBody, installmentFormOf, lapsedText, newInstallmentForm, planSummary, removeQuestion,
+  suggestRates, targetCents, withDesignation,
+} from './installmentForm'
+import type { InstallmentOptions, InstallmentPlan } from './types'
+
+const nb = (s: string | null) => (s ?? '').replace(/\u00a0/g, ' ')
+const OPTIONS: InstallmentOptions = {
+  settlements: [
+    { designation: 'settlement:2025', label: 'Abrechnung 2025', openCents: 60000 },
+    { designation: 'settlement:2024', label: 'Abrechnung 2024', openCents: 10000 },
+  ],
+  months: [{ month: '2026-10', cents: 80000 }, { month: '2026-11', cents: 50000 }],
+}
+
+test('neu: Nachzahlung vorgewählt, Betrag der offene Rest, alle Monate angekreuzt, Verfallklausel nie vorgewählt', () => {
+  const f = newInstallmentForm(OPTIONS, '2026-12-18')
+  expect(f.subject).toBe('settlement')
+  expect(f.designation).toBe('settlement:2025')
+  expect(f.amount).toBe('600,00')
+  expect(f.months).toEqual(['2026-10', '2026-11'])
+  expect(f.agreedOn).toBe('2026-12-18')
+  expect(f.firstDue).toBe('2027-01-01')
+  expect(f.acceleration).toBe(false)
+  expect(f.rates).toEqual([])
+  expect(newInstallmentForm({ settlements: [], months: OPTIONS.months }, '2026-12-18').subject).toBe('arrears')
+  expect(newInstallmentForm({ settlements: [], months: [] }, '2026-12-18').subject).toBe('')
+})
+
+test('Wechsel der Abrechnung übernimmt deren offenen Rest', () => {
+  const f = withDesignation(newInstallmentForm(OPTIONS, '2026-12-18'), OPTIONS, 'settlement:2024')
+  expect(f.amount).toBe('100,00')
+})
+
+test('Ziel: Betrag der Nachzahlung oder Summe der angekreuzten Monate', () => {
+  const f = newInstallmentForm(OPTIONS, '2026-12-18')
+  expect(targetCents(f, OPTIONS)).toBe(60000)
+  expect(targetCents({ ...f, subject: 'arrears' }, OPTIONS)).toBe(130000)
+  expect(targetCents({ ...f, subject: 'arrears', months: ['2026-11'] }, OPTIONS)).toBe(50000)
+  expect(targetCents({ ...f, subject: 'arrears', months: [] }, OPTIONS)).toBeNull()
+})
+
+test('Vorschlag: gleiche Raten im Monatsabstand, Rest-Cent auf der letzten', () => {
+  const f = { ...newInstallmentForm(OPTIONS, '2026-12-18'), amount: '100,00', count: '3' }
+  const r = suggestRates(f, targetCents(f, OPTIONS))
+  if (!('body' in r)) return expect.fail(JSON.stringify(r.problems))
+  expect(r.body).toEqual([
+    { dueOn: '2027-01-01', amount: '33,33' },
+    { dueOn: '2027-02-01', amount: '33,33' },
+    { dueOn: '2027-03-01', amount: '33,34' },
+  ])
+})
+
+test('Vorschlag: Anzahl und erste Fälligkeit werden geprüft', () => {
+  const f = newInstallmentForm(OPTIONS, '2026-12-18')
+  const r = suggestRates({ ...f, count: '0', firstDue: '2026-12-01' }, 60000)
+  if (!('problems' in r)) return expect.fail('Vorschlag hätte scheitern müssen')
+  expect(r.problems.map((p) => p.field)).toEqual(['count', 'firstDue'])
+  const tooMany = suggestRates({ ...f, count: '5' }, 3)
+  if (!('problems' in tooMany)) return expect.fail('mehr Raten als Cent')
+  expect(tooMany.problems[0]?.field).toBe('count')
+})
+
+test('Differenz unter den Raten', () => {
+  expect(differenceText([], 100)).toBeNull()
+  expect(nb(differenceText([{ dueOn: '2027-01-01', amount: '50' }, { dueOn: '2027-02-01', amount: '50' }], 10000))).toBe('Die Raten ergeben 100,00 €, wie vereinbart.')
+  expect(nb(differenceText([{ dueOn: '2027-01-01', amount: '40' }], 10000))).toContain('Es fehlen 60,00 €')
+  expect(nb(differenceText([{ dueOn: '2027-01-01', amount: '140' }], 10000))).toContain('40,00 € zu viel')
+})
+
+test('Anlegen: Rumpf der Nachzahlung, Notiz nur wenn ausgefüllt', () => {
+  const f = { ...newInstallmentForm(OPTIONS, '2026-12-18'), rates: [{ dueOn: '2027-01-01', amount: '300' }, { dueOn: '2027-02-01', amount: '300,00' }] }
+  expect(installmentBody(f, { tenancyId: 't', options: OPTIONS })).toEqual({
+    body: { tenancyId: 't', subject: 'settlement', designation: 'settlement:2025', agreedOn: '2026-12-18', rates: [{ dueOn: '2027-01-01', cents: 30000 }, { dueOn: '2027-02-01', cents: 30000 }], acceleration: false },
+  })
+})
+
+test('Anlegen: Mietrückstand schickt die Monate mit ihrem Betrag', () => {
+  const f = { ...newInstallmentForm(OPTIONS, '2026-12-18'), subject: 'arrears' as const, months: ['2026-11'], acceleration: true, note: ' Telefonat ', rates: [{ dueOn: '2027-01-01', amount: '500' }] }
+  expect(installmentBody(f, { tenancyId: 't', options: OPTIONS })).toEqual({
+    body: { tenancyId: 't', subject: 'arrears', months: [{ month: '2026-11', cents: 50000 }], agreedOn: '2026-12-18', rates: [{ dueOn: '2027-01-01', cents: 50000 }], acceleration: true, note: 'Telefonat' },
+  })
+})
+
+test('Prüfung: alle Meldungen auf einmal, je mit Feld', () => {
+  const f = { ...newInstallmentForm(OPTIONS, '2026-12-18'), amount: '700', rates: [{ dueOn: '2026-12-01', amount: '' }, { dueOn: '', amount: '5' }] }
+  const r = installmentBody(f, { tenancyId: 't', options: OPTIONS })
+  if (!('problems' in r)) return expect.fail('hätte scheitern müssen')
+  expect(r.problems.map((p) => p.field)).toEqual(['amount', 'due-0', 'cents-0', 'due-1'])
+  expect(nb(r.problems[0]?.text ?? '')).toContain('600,00 €')
+})
+
+test('Prüfung: Summe passt nicht, Reihenfolge, keine Raten', () => {
+  const f = newInstallmentForm(OPTIONS, '2026-12-18')
+  const none = installmentBody(f, { tenancyId: 't', options: OPTIONS })
+  if (!('problems' in none)) return expect.fail('ohne Raten')
+  expect(none.problems.map((p) => p.field)).toEqual(['rates'])
+  const sum = installmentBody({ ...f, rates: [{ dueOn: '2027-01-01', amount: '100' }] }, { tenancyId: 't', options: OPTIONS })
+  if (!('problems' in sum)) return expect.fail('Summe')
+  expect(sum.problems.map((p) => p.field)).toEqual(['rates'])
+  const order = installmentBody({ ...f, rates: [{ dueOn: '2027-02-01', amount: '300' }, { dueOn: '2027-01-01', amount: '300' }] }, { tenancyId: 't', options: OPTIONS })
+  if (!('problems' in order)) return expect.fail('Reihenfolge')
+  expect(order.problems.map((p) => p.field)).toEqual(['due-1'])
+})
+
+const PLAN: InstallmentPlan = {
+  id: 'p', tenancyId: 't', subject: 'arrears', agreedOn: '2026-12-01', createdOn: '2026-12-02', totalCents: 50000,
+  rates: [{ dueOn: '2027-01-01', cents: 25000 }, { dueOn: '2027-02-01', cents: 25000 }],
+  months: [{ month: '2026-11', cents: 50000 }], acceleration: true, note: 'per Brief',
+}
+
+test('Bearbeiten: Formular aus der Vereinbarung, Rumpf nur mit Tag, Raten, Klausel und Notiz', () => {
+  const f = installmentFormOf(PLAN)
+  expect(f.rates).toEqual([{ dueOn: '2027-01-01', amount: '250,00' }, { dueOn: '2027-02-01', amount: '250,00' }])
+  expect(f.months).toEqual(['2026-11'])
+  // Der Monat steht nicht mehr in den Optionen (er ist schon vereinbart); geprüft wird gegen den vereinbarten Betrag.
+  const r = installmentBody({ ...f, note: '' }, { tenancyId: 't', options: { settlements: [], months: [] }, plan: PLAN })
+  expect(r).toEqual({ body: { agreedOn: '2026-12-01', rates: [{ dueOn: '2027-01-01', cents: 25000 }, { dueOn: '2027-02-01', cents: 25000 }], acceleration: true, note: '' } })
+})
+
+test('Texte: Stand, Verfall, Rückfrage, Hinweis zur Klausel', () => {
+  const view = { agreedOn: '2026-12-01', totalCents: 50000, rates: [], paidCents: 10000, openCents: 40000, overdueCents: 15000 }
+  expect(nb(planSummary({ ...view, rates: [{ dueOn: '2027-01-01', cents: 25000, paidCents: 10000, state: 'overdue' }, { dueOn: '2027-02-01', cents: 25000, paidCents: 0, state: 'open' }] })))
+    .toBe('Vereinbart am 01.12.2026: 500,00 € in 2 Raten. Gezahlt 100,00 €, offen 400,00 €, davon überfällig 150,00 €.')
+  expect(lapsedText({ openCents: 40000 })).toBeNull()
+  expect(nb(lapsedText({ lapsedOn: '2027-01-01', openCents: 40000 }))).toContain('ganze offene Rest von 400,00 €')
+  expect(nb(removeQuestion({ label: 'Mietrückstand 11/2026', agreedOn: '2026-12-01', totalCents: 50000 }).message)).toContain('Mietrückstand 11/2026 (500,00 €, vom 01.12.2026)')
+  expect(ACCELERATION_HINT).not.toContain('Im Zweifel ohne.')
+  expect(ACCELERATION_HINT).toContain('„Geraten Sie mit einer Rate ganz oder teilweise in Verzug (§ 286 BGB), wird der gesamte noch offene Betrag sofort fällig.“')
+  expect(ACCELERATION_HINT).not.toMatch(/\b(ich|wir)\b/i)
+})

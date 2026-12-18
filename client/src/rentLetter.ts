@@ -50,6 +50,7 @@ export type RentStatementLetter = Frame & {
   rows: { month: string; soll: string; payments: string[]; open: string }[]
   // Erklärt das „*“ der Spalte „Offen“, nur wenn ein Monat es trägt.
   notDueNote: string | null
+  deferredNote: string | null
   // Erklärt das „**“ der Spalte „Offen“ (Monat mit nicht mehr einzeln einforderbarer Vorauszahlung), nur wenn ein Monat es trägt.
   notDemandableNote: string | null
   summary: { label: string; value: string }[]
@@ -113,7 +114,11 @@ export function rentStatementLetter(i: Input & { claims: readonly SettlementClai
   const shown = s.months.filter((mo) => mo.sollCents !== 0)
   const rows = shown.map((mo) => {
     const later = past ? paidLaterText(rowMonthOf(mo.month) ?? {}) : null
-    const mark = mo.status === 'notDue' && mo.openCents > 0 ? ' *' : mo.openCents > 0 && notDemandable(mo.month) ? ' **' : ''
+    // #988: Ein gestundeter Teil ist weder Rückstand noch bloß „noch nicht fällig“; er heißt beim Namen.
+    const deferred = Math.min(mo.deferredCents ?? 0, mo.openCents)
+    const mark = deferred > 0
+      ? (deferred >= mo.openCents ? ' (gestundet)' : ` (davon gestundet ${fmtEuro(deferred)})`)
+      : mo.status === 'notDue' && mo.openCents > 0 ? ' *' : mo.openCents > 0 && notDemandable(mo.month) ? ' **' : ''
     return {
       month: MONTH_NAMES[Number(mo.month.slice(5, 7)) - 1] ?? mo.month,
       soll: fmtEuro(mo.sollCents),
@@ -147,8 +152,11 @@ export function rentStatementLetter(i: Input & { claims: readonly SettlementClai
     subject: `Mietkonto ${s.year}: Auszug${where ? `\n${where}` : ''}`,
     intro,
     rows,
-    notDueNote: s.months.some((mo) => mo.sollCents !== 0 && mo.status === 'notDue' && mo.openCents > 0) ? `* zählt am ${fmtDate(asOf)} noch nicht als Rückstand` : null,
-    notDemandableNote: shown.some((mo) => mo.openCents > 0 && mo.status !== 'notDue' && mo.status !== 'notRecorded' && notDemandable(mo.month))
+    notDueNote: s.months.some((mo) => mo.sollCents !== 0 && mo.status === 'notDue' && mo.openCents > 0 && !(mo.deferredCents ?? 0)) ? `* zählt am ${fmtDate(asOf)} noch nicht als Rückstand` : null,
+    deferredNote: shown.some((mo) => mo.openCents > 0 && (mo.deferredCents ?? 0) > 0)
+      ? 'gestundet: laut Ratenvereinbarung erst mit den Raten fällig, zählt nicht als Rückstand'
+      : null,
+    notDemandableNote: shown.some((mo) => mo.openCents > 0 && !(mo.deferredCents ?? 0) && mo.status !== 'notDue' && mo.status !== 'notRecorded' && notDemandable(mo.month))
       ? '** darin Vorauszahlung, die nicht mehr einzeln einforderbar ist (über die Abrechnung); sie zählt nicht zum Rückstand'
       : null,
     summary,

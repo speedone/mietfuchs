@@ -169,10 +169,21 @@ const TABLE_LABELS: Record<string, string> = {
   tenancy_vat_confirmations: 'Bestätigung der Nutzung',
   tenancy_prepayment_invoiced: 'Rechnung über die Vorauszahlungen',
   issued_invoices: 'Ausgestellte Rechnung',
+  // #988: wie im Fenster „Ratenvereinbarung“
+  installment_plans: 'Ratenvereinbarung',
+  installment_plan_rates: 'Rate einer Ratenvereinbarung',
+  installment_plan_months: 'Monat einer Ratenvereinbarung',
 }
 
 // Die Beschriftungen der Felder, wie sie in den Formularen stehen.
 const FIELD_LABELS: Record<string, string> = {
+  // #988: Ratenvereinbarung, wie im Fenster
+  subject: 'Gegenstand',
+  designation: 'Abrechnung',
+  agreed_on: 'Vereinbart am',
+  total_cents: 'Betrag',
+  acceleration: 'Verfallklausel',
+  plan_id: 'Ratenvereinbarung',
   // #982: Kleinreparaturklausel und Tag der Reparatur.
   per_repair_cents: 'Grenze je Reparatur',
   year_cents: 'Jahresgrenze',
@@ -505,6 +516,7 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   damages: { cause: asLabels(DAMAGE_CAUSE_LABELS), insurance: asLabels(DAMAGE_INSURANCE_LABELS), status: asLabels(DAMAGE_STATUS_LABELS) },
   payments: { kind: asLabels(PAYMENT_KIND_LABELS), designated_component: { baseRent: 'Grundmiete' } },
   deposit_entries: { kind: asLabels(DEPOSIT_KIND_LABELS) },
+  installment_plans: { subject: { settlement: 'Nachzahlung aus einer Abrechnung', arrears: 'Mietrückstand' } },
   base_rents: { reason: asLabels(RENT_REASON_LABELS) },
   rent_increases: {
     kind: { comparison: 'Vergleichsmiete', index: 'Indexmiete' },
@@ -536,7 +548,7 @@ const TABLE_ENUM_LABELS: Record<string, Record<string, Record<string, string>>> 
   },
 }
 
-const BOOLEAN_COLUMNS = new Set(['includes_water', 'labor_guessed', 'participates', 'self_used', 'replacement', 'vision', 'participants_limited', 'units_limited', 'estimated', 'unit_ids_all', 'behind_all', 'relative', 'first_rent_at_start', 'reversal', 'created', 'rent_increase_excluded', 'rent_cap_reduced', 'second_prepayment_covers_water', 'raise', 'lower', 'tenant_reimbursed', 'optimization_needed', 'by_community'])
+const BOOLEAN_COLUMNS = new Set(['includes_water', 'labor_guessed', 'participates', 'self_used', 'replacement', 'vision', 'participants_limited', 'units_limited', 'estimated', 'unit_ids_all', 'behind_all', 'relative', 'first_rent_at_start', 'reversal', 'created', 'rent_increase_excluded', 'rent_cap_reduced', 'second_prepayment_covers_water', 'raise', 'lower', 'tenant_reimbursed', 'optimization_needed', 'by_community', 'acceleration'])
 
 export const tableLabel = (table: string): string => TABLE_LABELS[table] ?? table
 // Spalten, die je Tabelle etwas anderes bedeuten: `source` ist an der Auswertung die Herkunft (KI oder E-Rechnung, #189),
@@ -552,6 +564,9 @@ const TABLE_FIELD_LABELS: Record<string, Record<string, string>> = {
   equipment: { installed_on: 'Eingebaut seit', quantity: 'Anzahl' },
   works: { done_on: 'Am', kind: 'Art der Arbeit', equipment_id: 'Gerät' },
   operating_power_estimates: { period: 'Heizperiode', basis: 'Grundlage' },
+  // #988: `month` und `cents` nur hier beschriftet; an anderen Tabellen bedeuten sie anderes.
+  installment_plan_rates: { due_on: 'Fällig am', cents: 'Betrag' },
+  installment_plan_months: { month: 'Monat', cents: 'Offene Miete' },
   // #982: an der Kleinreparatur ist der Tag der Zahlung der des Mieters.
   cost_item_small_repair: { paid_on: 'Vom Mieter bezahlt am', paid_cents: 'Vom Mieter bezahlter Betrag' },
   cost_item_commercial_share: { mode: 'Vorwegabzug als' },
@@ -592,6 +607,9 @@ export function formatValue(column: string, value: unknown, table?: string, refs
   const ref = refs?.[`${column}=${String(value)}`]
   if (ref) return ref
   if (typeof value === 'number' && column.endsWith('_cents')) return fmtEuro(value)
+  // #988: Raten und Monate einer Ratenvereinbarung tragen ihren Betrag in `cents`, den Monat in `month`.
+  if (typeof value === 'number' && column === 'cents' && table?.startsWith('installment_plan_')) return fmtEuro(value)
+  if (typeof value === 'string' && column === 'month' && table === 'installment_plan_months' && ISO_MONTH.test(value)) return monthLabel(value)
   if (typeof value === 'number' && BOOLEAN_COLUMNS.has(column)) return value ? 'ja' : 'nein'
   // Der Indexwert einer Stufe (#191) steht in Zehnteln.
   if (typeof value === 'number' && column === 'index_tenths') return indexValueText(value / 10)
