@@ -102,13 +102,31 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Eine neue Position bekommt den Schlüssel, den dieselbe Kostenart im Vorjahr hatte, und weicht
    sie davon ab, weisen Formular und Abrechnung darauf hin. Eine Reparatur („Nicht umlagefähig“)
    lässt sich für die Steuer einer Einheit zuordnen.
+   **Kleinreparaturklausel** ([#982](https://github.com/speedone/mietfuchs/issues/982)): Enthält ein Mietvertrag eine,
+   trägst du am Mietverhältnis unter „Kleinreparaturklausel (optional)“ die Grenze je Reparatur und wahlweise die
+   Jahresgrenze ein, als Betrag oder Anteil der Jahresmiete, wie sie im Vertrag stehen. An einer Reparatur („Nicht
+   umlagefähig“) ordnest du sie unter „Kleinreparatur des Mieters“ dem Mieter zu, mit dem Tag der Reparatur und, sobald er
+   gezahlt hat, Betrag und Tag der Zahlung. Mietfuchs zeigt, was der Mieter davon trägt: nichts, wenn die Rechnung über der
+   Grenze je Reparatur liegt, und nach Erreichen der Jahresgrenze nur den Rest bis dorthin; die Jahresgrenze zählt nach
+   Kalenderjahren. Liegen die Grenzen über dem, was Gerichte gehalten haben, warnt es mit Fundstelle; ob die Reparatur
+   einen Gegenstand des häufigen Zugriffs betrifft, prüft es nicht. Am Mietverhältnis steht je Jahr, was angerechnet,
+   bezahlt und offen ist. Die Reparatur bleibt in voller Höhe Werbungskosten, die Erstattung zählt in der Steuer als
+   Einnahme im Jahr der Zahlung. In die Betriebskostenabrechnung gehört sie nicht.
 3. **Eingang** und **Unterlagen**: Auf der Seite **Eingang** legst du neue Belege ab, auch den
    ganzen Stapel mit Rechnungen und Zählerfotos gemischt. Mit KI wertet Mietfuchs jeden aus (die
    Auswertung läuft weiter, wenn du die Seite wechselst), ohne KI oder mit „Nur ablegen“ speichert er
    sie nur. **E-Rechnungen** (XRechnung als XML-Datei, ZUGFeRD oder Factur-X im PDF) liest Mietfuchs
    auch ohne KI, Betrag, Datum und Positionen kommen direkt aus der Rechnung; eine XML-Datei zeigt er
    geöffnet lesbar an und druckt sie in Belegkopien und Belegmappe mit. Einen Kontoauszug der Bank weist der
-   Eingang ab und führt in den Reiter „Kontoauszug“ des Mietkontos. Darunter steht, was zu prüfen ist, und unter „Ohne Position“ jeder gespeicherte Beleg,
+   Eingang ab und führt in den Reiter „Kontoauszug“ des Mietkontos. Rechnest du nicht im Kalenderjahr ab, stehen Belege
+   ohne Position im Abrechnungszeitraum, ein ausgewerteter in dem, in den er bucht, und das Feld am Beleg heißt
+   „Zeitraum“. Gebucht wird nach dem Leistungszeitraum der Rechnung, ohne ihn nach dem Rechnungsdatum. Reicht der
+   Leistungszeitraum über zwei Abrechnungszeiträume (etwa die Grundsteuer des Kalenderjahrs bei Juli bis Juni), teilt
+   Mietfuchs die Zeile nach Tagen auf beide, centgenau wie beim Erfassen von Hand; die Zeile ist gelb und nennt die
+   Teile. Rechnest du nach dem Jahr der Zahlung ab, änderst du das Jahr der Buchung, dann wird nicht geteilt. Heizkosten
+   und nicht umlagefähige Kosten teilt Mietfuchs nicht. Liegt das Rechnungsdatum außerhalb des gewählten Zeitraums, ist
+   die Zeile gelb und nennt den Zeitraum des Datums. Zum Zuordnen stehen die Positionen des Zeitraums, in dem die
+   Rechnung liegt oder in den sie bucht. Darunter steht, was zu prüfen ist, und unter „Ohne Position“ jeder gespeicherte Beleg,
    den du einer Position zuordnest oder per KI auswerten lässt. Mehrere Belege dieser Liste wählst du auf einmal
    aus („Alle auswählen“ nimmt alle): „Per KI auswerten“ wertet sie nacheinander aus, mit Fortschritt und „Auswertung
    abbrechen“; scheitert ein Beleg an sich, laufen die übrigen weiter, scheitert es an der KI selbst, hält der Rest an und
@@ -201,6 +219,16 @@ Kurzfassung steht im [README](../README.md#funktionen).
    trag das Versanddatum ein. Einziehen darfst du nur, wenn das Mandat die Nachzahlung umfasst. Ein eigener Text zur
    Nachzahlung gilt bei Lastschrift nicht; „Zu prüfen“ sagt es. Ein Guthaben steht wie bisher im Baustein „Guthaben“
    (erstattet oder mit der nächsten Mietzahlung verrechnet, bei Lastschrift also im nächsten Monat weniger eingezogen).
+   Schuldet ein Mieter mit Guthaben noch Grundmiete fälliger Monate, kannst du das Guthaben **aufrechnen**, statt es
+   auszuzahlen ([#1013](https://github.com/speedone/mietfuchs/issues/1013)): in seiner Vorschau unter „Anschreiben
+   bearbeiten“ mit „Guthaben mit offener Grundmiete aufrechnen“, nie vorgewählt und erst nach der Bestätigung, dass er
+   weder Bürgergeld noch Sozialhilfe für die Unterkunft bezieht (§ 394 BGB). Aufgerechnet wird nur gegen Grundmiete,
+   nie gegen Vorauszahlungen, die älteste zuerst; der Brief nennt Monate, Beträge und den Rest (Platzhalter
+   `{Aufrechnung}` und `{AufrechnungRest}`). Mit dem Versanddatum bucht Mietfuchs die Aufrechnung im Mietkonto: Miete des
+   Monats und Erstattung des Guthabens, zusammen 0,00 €. Ist ein Monat bis dahin bezahlt, fragt es nach und bucht nur,
+   was noch offen ist; ohne Versanddatum oder nach dem Wiederöffnen entfallen beide Buchungen. Für die Steuer zählt
+   beides im Jahr des Versands. Einwände des Mieters, etwa eine Minderung, kennt Mietfuchs nicht; das Lexikon unter
+   „Guthaben mit Aufrechnung“ erklärt die Lage.
    Endet das Mietverhältnis vor dem Monat, ab dem die neue Vorauszahlung gelten soll, kündigt das Anschreiben keine
    Anpassung an, auch keinen eigenen Betrag; als bisherige Vorauszahlung nennt es die Rate im Monat vor der neuen.
    Hast du beim Mieter selbst einen eigenen Text zum Guthaben, gilt er auch nach dem Auszug; einen eigenen Text in der
@@ -303,6 +331,20 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Übersicht „Ergebnis je Mieter“ ebenso.
    Rechnet die Abrechnung ein Guthaben aus, obwohl Vorauszahlungen laut Mietkonto nicht gezahlt sind, fragt die Seite
    beim Abschließen und vor dem Druck nach, bis das Versanddatum gesetzt ist.
+   Kann ein Mieter eine Nachzahlung oder offene Miete nicht auf einmal zahlen, legst du in den Stammdaten beim
+   Mietverhältnis unter „Mehr“ eine **Ratenvereinbarung** an ([#988](https://github.com/speedone/mietfuchs/issues/988)):
+   über die Nachzahlung aus einer Abrechnung oder die offenen Monate eines Rückstands. „Raten vorschlagen“ teilt den
+   Betrag in n gleiche Raten ab einem Tag (der Rest-Cent auf die letzte), jede Rate lässt sich in Tag und Betrag ändern.
+   Das Fenster zeigt je Rate, ob sie bezahlt, teilweise bezahlt, offen oder überfällig ist, und „Vereinbarung drucken“
+   druckt sie mit Platz für beide Unterschriften. Eine Verfallklausel („Geraten Sie mit einer Rate ganz oder teilweise in
+   Verzug (§ 286 BGB), wird der gesamte noch offene Betrag sofort fällig.“) ist wählbar, nie vorgewählt; Mietfuchs nennt
+   dann bei einer überfälligen Rate den ganzen offenen Rest, rechnet aber mit den einzelnen Raten weiter. Bis zu ihrem
+   Tag ist jede Rate gestundet und kein Rückstand: Mietkonto („gestundet (Ratenvereinbarung)“), offene Posten und
+   Zahlungserinnerung nennen nur, was überfällig ist. Eine Mietzahlung nach dem Tag des Anlegens tilgt zuerst, was am Tag
+   der Zahlung fällig ist, eine Rate erst ab ihrem Tag; für die Steuer folgt der Monat der Tilgung, um den Jahreswechsel
+   kann eine Zahlung deshalb einem anderen Monat zufallen als ohne Vereinbarung. Eine Aufrechnung im Anschreiben nimmt
+   gestundete Grundmiete nicht mit. Zinsen, Verjährung und die Wirkung auf eine Kündigung prüft Mietfuchs nicht; ohne
+   Vereinbarung ändert sich nichts.
 8. **Steuer (Anlage V)**: Jahresübersicht der Einkünfte aus Vermietung je Objekt: Einnahmen
    nach dem Zuflussprinzip (das vereinbarte Soll lässt sich zum Abgleich einblenden),
    Werbungskosten nach Anlage-V-Gruppen sowie der Überschuss. Wohnst du selbst im Haus, ist die
@@ -424,7 +466,7 @@ mit Einliegerwohnung, das Mehrfamilienhaus, die vermietete Eigentumswohnung mit
 Hausgeldabrechnung, mehrere Objekte, das Haus mit Laden, Praxis oder Büro, den Laden mit Umsatzsteuer, Garage oder Stellplatz, Pauschale oder Inklusivmiete, die
 fertige Abrechnung eines Messdienstes, CO₂-Kosten aufteilen, Heizkosten selbst abrechnen,
 Brennstoff mit Tank oder Lager, Kesseltausch und mehrere Heizungen, den Abrechnungszeitraum Mai
-bis April, den Mieterwechsel mit Leerstand, die Kaution vom Eingang bis zum Auszug, den Kontoauszug
+bis April, den Mieterwechsel mit Leerstand, die Kaution vom Eingang bis zum Auszug, die Ratenzahlung, den Kontoauszug
 mit dem Zuordnen der Mieteingänge, das Einlesen von Zählerständen aus einer Tabelle, die Anmeldung mit Passwort im Netz und das
 Programmfenster, das sich mit einem Mietfuchs im Heimnetz verbindet. Jede nennt, ob sie auf
 dich zutrifft, die Schritte mit einem Knopf zur passenden Seite, ein nachgerechnetes Beispiel, die
@@ -501,7 +543,8 @@ mit Pauschale oder Inklusivmiete sowie Positionen „Nicht umlagefähig" trägt 
 Beträge werden intern in Cent gerechnet und centgenau verteilt (Hare-Verfahren).
 
 Eine Kostenposition gehört zu dem Abrechnungszeitraum, dem sie beim Erfassen zugeordnet wird;
-eine Rechnung über zwei Zeiträume teilt Mietfuchs nach Tagen auf (Heizkosten ausgenommen). Für
+eine Rechnung über zwei Zeiträume teilt Mietfuchs nach Tagen auf (Heizkosten ausgenommen), von Hand
+erfasst wie aus dem Eingang gebucht. Für
 Heizung und Warmwasser gibt es eigene Wege (siehe **Heizkosten** oben): die eigene
 Heizkostenabrechnung nach der Heizkostenverordnung, die Übernahme einer fertigen
 Messdienstabrechnung als Einzelbeträge und die Aufteilung der CO₂-Kosten. Werden Heizkosten ohne
