@@ -4830,6 +4830,19 @@ async function placementProperty(db: Database, value: unknown): Promise<string |
   return value
 }
 
+// Der Zeitraum eines Belegs im Posteingang (#1029): nur ein Schlüssel, der nach den Regeln des Objekts ein Zeitraum ist
+// und im Jahr des Belegs beginnt (das Jahr der Seite ist `startYearOf` ihres Zeitraums). Ohne Objekt gilt das einzige,
+// wenn es nur eines gibt. `null`: keine Angabe, `false`: keine gültige.
+async function placementPeriod(db: Database, propertyId: string | null, year: number | null, value: unknown): Promise<PeriodKey | null | false> {
+  if (value === undefined || value === null || value === '') return null
+  const key = parsePeriodKey(value)
+  if (key === null || year === null || startYearOf(key) !== year) return false
+  const properties = await listProperties(db)
+  const property = propertyId !== null ? properties.find((p) => p.id === propertyId) : properties.length === 1 ? properties[0] : undefined
+  return property && periodOfKey(rulesOf(property), key) !== null ? key : false
+}
+const PERIOD_INVALID = 'Diesen Abrechnungszeitraum gibt es für das Objekt nicht, oder er beginnt nicht im gewählten Jahr. Bitte laden Sie die Seite neu.'
+
 // Die Zeile zu einem eben hochgeladenen Beleg. **Ein Fehler der Datenbank verhindert das
 // Hochladen nicht**: Eine fehlende Zeile ist erlaubt (der Beleg wird dann aus der Datei
 // beschrieben), ein verlorener Beleg nicht. Abgelehnt wird nur eine ungültige Angabe; dann
@@ -4847,13 +4860,19 @@ async function recordNewUpload(req: Request, file: StoredUpload): Promise<void> 
     uploadedAt: uploadedAtOf(file.filename, new Date()),
     propertyId: null,
     year,
+    period: null,
     invoiceDate: null,
     kind: 'receipt',
     folderId: null,
     serial: null,
   }
   try {
-    await writeData(async (db) => recordUpload(db, { ...row, propertyId: await placementProperty(db, body.propertyId) }))
+    await writeData(async (db) => {
+      const propertyId = await placementProperty(db, body.propertyId)
+      // Ein ungültiger Zeitraum verhindert das Hochladen nicht (der Beleg zählt mehr); dann gilt das Jahr (#1029).
+      const period = await placementPeriod(db, propertyId, year, body.period)
+      await recordUpload(db, { ...row, propertyId, period: period === false ? null : period })
+    })
   } catch (err) {
     if (err instanceof RouteProblem) throw err
     console.warn(`Die Angaben zum Beleg ${file.filename} ließen sich nicht speichern: ${messageOf(err)}`)
@@ -5068,7 +5087,9 @@ async function unmarkMeterPhoto(req: Request, file: string): Promise<void> {
       const row = (await uploadRows(db)).get(file)
       if (row?.kind !== 'meterPhoto') return
       const propertyId = await placementProperty(db, body.propertyId).catch(() => null)
-      await placeUpload(db, file, { kind: 'receipt', propertyId, year: year === false ? null : year }, () => null)
+      const placedYear = year === false ? null : year
+      const period = await placementPeriod(db, propertyId, placedYear, body.period)
+      await placeUpload(db, file, { kind: 'receipt', propertyId, year: placedYear, period: period === false ? null : period }, () => null)
     })
   } catch (err) {
     console.warn(`Der Beleg ${file} ließ sich nicht wieder als Beleg kennzeichnen: ${messageOf(err)}`)
@@ -5495,6 +5516,15 @@ app.put('/api/uploads/:file', async (req, res) => {
   const sha256 = await hashFile(full)
   const row = await writeData(async (db) => {
     if (Object.hasOwn(body, 'propertyId')) changes.propertyId = await placementProperty(db, body.propertyId)
+    // Der Zeitraum (#1029) gilt für Objekt und Jahr nach dieser Änderung. Ohne ihn leert ein geändertes Jahr oder Objekt
+    // den bisherigen (`placeUpload`), ebenso ein geändertes Rechnungsdatum: Dann gilt wieder, was aus beiden folgt.
+    if (Object.hasOwn(body, 'period')) {
+      const current = (await uploadRows(db)).get(name)
+      const period = await placementPeriod(db, changes.propertyId !== undefined ? changes.propertyId : current?.propertyId ?? null,
+        changes.year !== undefined ? changes.year : current?.year ?? null, body.period)
+      if (period === false) throw new RouteProblem(400, PERIOD_INVALID)
+      changes.period = period
+    } else if (changes.invoiceDate !== undefined) changes.period = null
     const placed = await placeUpload(db, name, changes, () => describeFile(UPLOAD_DIR, name, undefined, sha256))
     // Die Auswertung desselben Belegs zieht mit (Belegbuchung), solange keine Zeile gebucht ist;
     // ist etwas gebucht, lehnt placeAssessment ab und sie bleibt, wie sie ist. Ein geleertes Jahr

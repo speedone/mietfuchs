@@ -343,6 +343,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0147_vorwegabzug_gewerbe': '35bb188583351ea00cbd971f56cbcf2f71fabbef3454107e749f04576fb08ca2',
   // Ratenvereinbarung (#988): drei neue Tabellen (Vereinbarung, Raten, Monate eines Mietrückstands), sonst nichts.
   '0148_ratenvereinbarung': '979d0215ee50c6c0912dcb8e09be8154facaba96f45942defd5f3e7922984d4c',
+  // Zeitraum eines Belegs im Posteingang (#1029): eine Spalte an `uploads`, ohne Bedingung und ohne Datenanweisung.
+  '0149_beleg_zeitraum': '929c9fb896e794e53128ef1372213e8516f54e4e06cabeff7b8ae81769a2a2b8',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

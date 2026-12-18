@@ -1220,7 +1220,11 @@ angewandt in `groupTitle`); gespeichert bleibt der alte. Logik in
 Objekt und Jahr kommen aus der Seitenleiste; nur Objekt und Jahr eines Belegs im Posteingang sind
 Auswahlfelder. Bei abweichendem Rhythmus gilt für das Objekt der Seitenleiste der gewählte Zeitraum
 (`FolderFilter.period` in client/src/receipts.ts), denn Rumpf und neuer Zeitraum beginnen im selben Jahr;
-Register, Belegabdeckung und Belegmappe folgen ihm, der Posteingang bleibt beim Kalenderjahr des Belegs.
+Register, Belegabdeckung und Belegmappe folgen ihm, der Posteingang ebenso (#1029): Ein Beleg ohne Position steht im
+Zeitraum aus `inboxPeriodKey` (client/src/inboxPeriod.ts: Ziel der Auswertung, gespeicherter `uploads.period`,
+Rechnungsdatum im Jahr des Belegs, sonst der Zeitraum, der im Jahr beginnt), die Positionen zum Zuordnen kommen aus
+`attachPeriods` (#1030). Beim Kalenderobjekt bleibt es beim Jahr. Entscheidungen im Nachtrag von
+docs/superpowers/specs/2026-12-18-datum-zu-jahr-durchsicht.md.
 
 - **Die Datei ist der Beleg, `uploads` nur eine Beschreibung** ([db/uploads.ts](db/uploads.ts)).
   **Eine fehlende Zeile ist kein Fehler**: Ältere Belege werden aus der Datei beschrieben
@@ -1228,8 +1232,10 @@ Register, Belegabdeckung und Belegmappe folgen ihm, der Posteingang bleibt beim 
   von `cost_items.invoice_file`. `GET /api/uploads` geht auch ohne Datenbank (ohne Posteingang).
   **Die Prüfsumme wird nie synchron gerechnet**, `backfillUploads` trägt sie gestreamt nach.
 - **`kind`**: `receipt` oder `meterPhoto` (ein Zählerfoto steht nicht im Posteingang).
-- **Objekt und Jahr nur für den Posteingang**; für verknüpfte Belege ergeben sie sich aus den
-  Positionen. Hochladen nimmt `propertyId`/`year`; ein unbekanntes Objekt oder Jahr wird abgelehnt
+- **Objekt, Jahr und Zeitraum nur für den Posteingang**; für verknüpfte Belege ergeben sie sich aus den
+  Positionen. Hochladen nimmt `propertyId`/`year` und wahlweise `period` (Schritt 0149, db/CLAUDE.md); `GET /api/uploads`
+  nennt an einer offenen Auswertung ohne gebuchte Zeile ihr Ziel (`assessment.period`) und die Zeiträume, die zum
+  Zuordnen in Frage kommen (`assessment.periods`); ein unbekanntes Objekt oder Jahr wird abgelehnt
   und die Datei entfernt, ein Fehler der Datenbank verhindert das Hochladen nicht.
 - **Ein Beleg aus dem Posteingang wird nicht erneut hochgeladen**: KI-Routen nehmen `existingFile`
   (`path.basename`), ein Abbruch löscht ihn nicht. Der Eingang geht immer diesen Weg: erst `/api/upload`,

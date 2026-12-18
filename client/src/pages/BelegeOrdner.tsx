@@ -390,11 +390,11 @@ export default function BelegeOrdner({ stock, renderThumb = renderThumbnail, onO
                     #341). Die Gruppe ist auch nach einem Umbruch rechtsbündig; am breiten Bildschirm steht der Knopf zuletzt,
                     sodass sie nach links wächst, am Handy zuerst, sodass die Knöpfe darunter umbrechen (Durchsicht von N7) */}
                 <span className="receipt-attach ml-auto justify-end">
-                  {inboxFor(allCards, c).length > 0 && (
+                  {inboxFor(allCards, c, rulesOf(properties.find((p) => p.id === c.propertyId) ?? null)).length > 0 && (
                     <AttachPicker label={`Vorhandenen Beleg für ${c.description} zuordnen`} what={`Beleg für ${c.description}`}
-                      placeholder="Aus dem Eingang …" scope={c.id} values={inboxFor(allCards, c).map((u) => u.upload.file)}
+                      placeholder="Aus dem Eingang …" scope={c.id} values={inboxFor(allCards, c, rulesOf(properties.find((p) => p.id === c.propertyId) ?? null)).map((u) => u.upload.file)}
                       onSave={(file) => attach.attachExisting(c, file)}>
-                      {inboxFor(allCards, c).map((u) => <option key={u.upload.file} value={u.upload.file}>{receiptName(u.upload)}</option>)}
+                      {inboxFor(allCards, c, rulesOf(properties.find((p) => p.id === c.propertyId) ?? null)).map((u) => <option key={u.upload.file} value={u.upload.file}>{receiptName(u.upload)}</option>)}
                     </AttachPicker>
                   )}
                   <label className="btn secondary max-sm:order-first">

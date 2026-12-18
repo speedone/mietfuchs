@@ -19,7 +19,8 @@ import { fmtEuro, parseEuro } from './api'
 import { amountProblem } from './costForm'
 import { invoiceOf, sameCostCandidates } from '../../shared/duplicates.ts'
 import { andList, countOf } from '../../shared/wording.ts'
-import { periodLabel, periodsBetween, startYearOf } from '../../shared/period.ts'
+import { isCalendarRules, periodLabel, periodsBetween, startYearOf } from '../../shared/period.ts'
+import { attachPeriods, inboxPeriodKey } from './inboxPeriod'
 import { baseDescription, isInvoicePart } from '../../shared/splitPart.ts'
 
 // Ein Beleg, wie GET /api/uploads ihn liefert. Die Angaben der Belegbuchung (#170) fehlen bei
@@ -28,7 +29,19 @@ export type ReceiptUpload = UploadInfo & Partial<UploadLinks>
 
 // `period`: der in der Seitenleiste gewählte Zeitraum eines Objekts. Nach einem Wechsel des Rhythmus beginnen Rumpf und
 // neuer Zeitraum im selben Jahr; für dieses Objekt gilt dann der Zeitraum, für die übrigen weiter das Jahr (#346 Schritt 12).
-export type FolderFilter = { propertyId: string | 'all'; year: number | 'all'; period?: { propertyId: string; key: PeriodKey } | null }
+// Mit `rules` gilt der Zeitraum auch für den Posteingang (#1029, `inboxPeriodKey`): Belege dieses Objekts (oder ohne Objekt)
+// stehen im Zeitraum, nicht im Kalenderjahr am Beleg. Nur bei abweichendem Rhythmus gesetzt (`inboxFilter`).
+export type FolderFilter = { propertyId: string | 'all'; year: number | 'all'; period?: { propertyId: string; key: PeriodKey; rules?: PeriodRules } | null }
+
+// Der Filter des Posteingangs für Objekt und Zeitraum der Seitenleiste (Eingang, Zahl am Reiter, Übersicht aller Objekte).
+// `many`: mehr als ein Objekt; mit einem gilt „alle“. Beim Kalenderobjekt ohne `period`, wie vor #1029.
+export function inboxFilter(a: { many: boolean; propertyId: string | null | undefined; year: number; key: PeriodKey; rules: PeriodRules }): FolderFilter {
+  return {
+    propertyId: a.many && a.propertyId ? a.propertyId : 'all',
+    year: a.year,
+    period: a.propertyId && !isCalendarRules(a.rules) ? { propertyId: a.propertyId, key: a.key, rules: a.rules } : null,
+  }
+}
 
 export type ReceiptCard = {
   upload: ReceiptUpload
@@ -347,17 +360,31 @@ const fitsPlacement = (u: UploadInfo, propertyId: string | 'all', year: number |
   (propertyId === 'all' || u.propertyId === null || u.propertyId === propertyId) &&
   (year === 'all' || u.year === null || u.year === year)
 
+// Wie `fitsPlacement`, bei abweichendem Rhythmus des Objekts der Auswahl nach dem Zeitraum (#1029)
+const fitsInbox = (u: ReceiptUpload, f: FolderFilter): boolean => {
+  const p = f.period
+  if (!p?.rules || f.year === 'all' || (u.propertyId !== null && u.propertyId !== p.propertyId)) return fitsPlacement(u, f.propertyId, f.year)
+  if (f.propertyId !== 'all' && u.propertyId !== null && u.propertyId !== f.propertyId) return false
+  const key = inboxPeriodKey(p.rules, u)
+  return key === null || key === p.key
+}
+
 // Die Belege des Posteingangs für die Auswahl, und wie viele anderen Objekten oder Jahren
 // zugedacht sind. Ein Beleg ohne Zuordnung steht überall, denn er wartet auf genau die.
 export function inboxOf(cards: ReceiptCard[], filter: FolderFilter): { here: ReceiptCard[]; elsewhere: number } {
   const unlinked = cards.filter((c) => c.items.length === 0 && isReceipt(c))
-  const here = unlinked.filter((c) => fitsPlacement(c.upload, filter.propertyId, filter.year))
+  const here = unlinked.filter((c) => fitsInbox(c.upload, filter))
   return { here, elsewhere: unlinked.length - here.length }
 }
 
-// Welche Belege des Posteingangs für eine Position in Frage kommen.
-export function inboxFor(cards: ReceiptCard[], c: CostItem): ReceiptCard[] {
-  return cards.filter((card) => card.items.length === 0 && isReceipt(card) && fitsPlacement(card.upload, c.propertyId, startYearOf(c.period)))
+// Welche Belege des Posteingangs für eine Position in Frage kommen. `rules`: die Regeln des Objekts der Position; bei
+// abweichendem Rhythmus zählt der Zeitraum (#1030, `attachPeriods`), sonst wie bisher das Jahr.
+export function inboxFor(cards: ReceiptCard[], c: CostItem, rules?: PeriodRules): ReceiptCard[] {
+  const byPeriod = rules !== undefined && !isCalendarRules(rules)
+  return cards.filter((card) => card.items.length === 0 && isReceipt(card) && (byPeriod
+    ? (card.upload.propertyId === null || card.upload.propertyId === c.propertyId)
+      && (card.upload.year === null || attachPeriods(rules, card.upload).includes(c.period))
+    : fitsPlacement(card.upload, c.propertyId, startYearOf(c.period))))
 }
 
 // ---------- Einer Position zuordnen (Befund C) ----------

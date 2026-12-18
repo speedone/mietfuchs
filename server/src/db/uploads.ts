@@ -19,8 +19,10 @@ export async function uploadRows(db: Database): Promise<Map<string, UploadRow>> 
 // Legt die Zeile zu einem eben hochgeladenen Beleg an. Gibt es zu dem Namen schon eine (eine
 // Datei gleichen Namens, die vorher gelöscht wurde, ohne dass ihre Zeile mitging), wird sie
 // ersetzt: Die Zeile beschreibt die Datei, die jetzt dort liegt.
-export async function recordUpload(db: Database, row: UploadRow): Promise<void> {
-  await db.insert(uploads).values(row).onConflictDoUpdate({ target: uploads.file, set: { ...row } })
+// Ohne `period` (#1029) gilt keiner.
+export async function recordUpload(db: Database, row: Omit<UploadRow, 'period'> & Partial<Pick<UploadRow, 'period'>>): Promise<void> {
+  const full: UploadRow = { period: null, ...row }
+  await db.insert(uploads).values(full).onConflictDoUpdate({ target: uploads.file, set: { ...full } })
 }
 
 // Die Zeile eines Belegs, der noch keine hat (Nachtragen der Prüfsumme). Eine schon vorhandene
@@ -29,7 +31,7 @@ export async function recordIfMissing(db: Database, row: UploadRow): Promise<voi
   await db.insert(uploads).values(row).onConflictDoNothing({ target: uploads.file })
 }
 
-export type Placement = Partial<Pick<UploadRow, 'propertyId' | 'year' | 'invoiceDate' | 'kind' | 'folderId'>>
+export type Placement = Partial<Pick<UploadRow, 'propertyId' | 'year' | 'period' | 'invoiceDate' | 'kind' | 'folderId'>>
 
 // Ändert Objekt, Jahr oder Rechnungsdatum. Fehlt die Zeile, entsteht sie aus dem Rückfall, also
 // aus dem, was die Datei selbst hergibt. Verschmolzen wird nach Anwesenheit eines Schlüssels,
@@ -43,7 +45,10 @@ export async function placeUpload(db: Database, file: string, changes: Placement
   // Die Zeile für einen schon vorhandenen Beleg ist Systemarbeit (#318, `unjournaled`): Ein Rücksprung soll sie nicht
   // entfernen und die Datei dabei in den Papierkorb legen. Erfasst wird nur die Änderung danach.
   if (!current) await unjournaled(db, () => recordUpload(db, base))
-  const next: UploadRow = { ...base, ...changes }
+  // Der Zeitraum gehört zu Jahr und Objekt (#1029): Wer eines davon ändert und keinen Zeitraum nennt (ältere Tabs, die
+  // Auswertung, das Zählerfoto), leert ihn; dann gilt wieder, was aus Jahr und Rechnungsdatum folgt.
+  const moved = (changes.year !== undefined && changes.year !== base.year) || (changes.propertyId !== undefined && changes.propertyId !== base.propertyId)
+  const next: UploadRow = { ...base, ...(moved && changes.period === undefined ? { period: null } : {}), ...changes }
   await recordUpload(db, next)
   return next
 }
@@ -54,5 +59,5 @@ export async function forgetUpload(db: Database, file: string): Promise<void> {
 
 export function rowOf(info: UploadInfo): UploadRow {
   const { mtime: _mtime, ...row } = info
-  return row
+  return { ...row, period: info.period ?? null }
 }

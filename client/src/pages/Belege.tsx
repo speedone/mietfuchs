@@ -13,6 +13,7 @@ import { useProperty } from '../property'
 import { useOptionalPeriod, usePeriod, useSwitchTo } from '../period'
 import { pageContextLine } from '../propertyView'
 import { rulesOf } from '../../../shared/period.ts'
+import { inboxPeriodKey } from '../inboxPeriod'
 import { NoticeBox } from '../components/Notice'
 import { useReceiptStock } from '../receiptStock'
 import { renderThumbnail } from '../pdfPreview'
@@ -74,7 +75,7 @@ function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings,
   // Seite, statt still nichts zu tun. Ein Sprung aus der eigenen Suche („Im Eingang zeigen“) geht über `onOpenReceipt`,
   // damit er den Wechsel überlebt; ohne (Tests) hält die Seite ihn selbst.
   const { property, properties } = useProperty()
-  const { year } = usePeriod()
+  const { year, key: periodKeyNow, rules: periodRulesNow } = usePeriod()
   const period = useOptionalPeriod()
   const switchTo = useSwitchTo()
   const [ownFile, setOwnFile] = useState<string | null>(null)
@@ -97,7 +98,8 @@ function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings,
     }
     const free = card.items.length === 0 && card.upload.kind !== 'meterPhoto'
     if (free && switched.current !== target) {
-      const there = placeOf(card.upload, { propertyId: properties.length > 1 ? property?.id ?? null : null, year })
+      // Bei abweichendem Rhythmus zählt der Zeitraum des Belegs (#1029)
+      const there = placeOf(card.upload, { propertyId: properties.length > 1 ? property?.id ?? null : null, year, period: { key: periodKeyNow, rules: periodRulesNow } })
       if (there) {
         switched.current = target
         const dest = properties.find((p) => p.id === (there.propertyId ?? property?.id))
@@ -108,7 +110,7 @@ function BelegePage({ units, settings, onNavigate, onOpenItem, onOpenAiSettings,
         }
         // Immer mit Zeitraum, auch wenn nur das Objekt wechselt: Bei einem anderen Rhythmus (Mai bis April) gälte sonst der
         // Zeitraum um den bisherigen Anker, und das Jahr des Belegs wäre ein anderes (Nachdurchsicht S-B).
-        void switchTo(there.propertyId ?? undefined, periodKeyOfYear(rulesOf(dest), there.year ?? year)).then((ok) => {
+        void switchTo(there.propertyId ?? undefined, inboxPeriodKey(rulesOf(dest), card.upload) ?? periodKeyOfYear(rulesOf(dest), there.year ?? year)).then((ok) => {
           // Nach dem Wechsel noch einmal leiten (in App.tsx ist die Seite dann neu aufgestellt)
           if (ok) { routed.current = null; setAgain((n) => n + 1); return }
           setNotice(`„${receiptName(card.upload)}“ gehört zu einem anderen Objekt oder Jahr; gewechselt wurde nicht.`)

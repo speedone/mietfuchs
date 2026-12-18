@@ -6,7 +6,8 @@ import type { PeriodKey, StoredAssessment, StoredAssessmentLine, UploadLinks } f
 import { withoutBooked, type BookedLine, type LineChange, type NewLine } from '../assessment.ts'
 import type { Database, Executor } from './client.ts'
 import { assessmentLines, assessments } from './schema.ts'
-import { parsePeriodKey, periodOfKey, periodStartingIn, rulesOf, startYearOf } from '../../../shared/period.ts'
+import { parsePeriodKey, periodOfKey, periodsOfService, periodStartingIn, rulesOf, startYearOf } from '../../../shared/period.ts'
+import { bookingPeriod, chosenOtherPeriod } from '../../../shared/assessment.ts'
 import { readProperties } from './read.ts'
 
 export type AssessmentRecord = { assessment: StoredAssessment; lines: StoredAssessmentLine[] }
@@ -170,18 +171,36 @@ export async function followInvoiceDate(db: Database, id: string, invoiceDate: s
 
 // Je Beleg mit Auswertung: die Positionen, an denen gebuchte Zeilen hängen, und ob noch eine Zeile
 // offen ist. Belege ohne Auswertung fehlen in der Liste; für sie gilt weiter `invoice_file`.
+//
+// Dazu der Zeitraum, in den die Auswertung bucht, und die Zeiträume, deren Positionen beim Zuordnen im Eingang in Frage
+// kommen (#1029, #1030; `bookingPeriod`, dieselbe Regel wie Ansicht und Planer): der Zielzeitraum, der gewählte, wenn nur
+// das Rechnungsdatum woandershin bucht (`chosenOtherPeriod`, #985 S1), und jeder Zeitraum eines Leistungszeitraums, den das
+// Buchen nach Tagen teilte (#1027; ohne Kostenart, denn der Eingang ordnet den ganzen Beleg zu). Nur ohne gebuchte Zeile:
+// Ein Beleg mit gebuchter Zeile steht nicht im Posteingang, seine Zeiträume sagen die Positionen.
 export async function uploadLinks(db: Executor): Promise<Map<string, UploadLinks>> {
   const all = await db.select().from(assessments)
   const lines = await db.select().from(assessmentLines)
+  const rules = new Map((await readProperties(db)).map((p) => [p.id, rulesOf(p)]))
   const links = new Map<string, UploadLinks>()
   for (const a of all) {
     const own = lines.filter((l) => l.assessmentId === a.id)
     const bookedCents: Record<string, number> = {}
     for (const l of own) if (l.costItemId) bookedCents[l.costItemId] = (bookedCents[l.costItemId] ?? 0) + (l.amountCents ?? 0)
+    const r = a.propertyId === null ? undefined : rules.get(a.propertyId)
+    const periods: PeriodKey[] = []
+    if (r && Object.keys(bookedCents).length === 0) {
+      const target = bookingPeriod(r, a)
+      periods.push(target.key)
+      const chosen = chosenOtherPeriod(r, a, target)
+      if (chosen) periods.push(chosen.key)
+      if (a.serviceFrom && Number(a.serviceFrom.slice(0, 4)) === a.year) {
+        for (const p of periodsOfService(r, a.serviceFrom, a.serviceTo)) if (!periods.includes(p.key)) periods.push(p.key)
+      }
+    }
     links.set(a.file, {
       bookedItemIds: Object.keys(bookedCents),
       bookedCents,
-      assessment: { id: a.id, propertyId: a.propertyId, open: own.some((l) => l.costItemId === null && !l.dismissed) },
+      assessment: { id: a.id, propertyId: a.propertyId, open: own.some((l) => l.costItemId === null && !l.dismissed), period: periods[0] ?? null, periods },
     })
   }
   return links

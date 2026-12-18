@@ -339,6 +339,8 @@ export class EvaluationQueue {
       fd.append('file', file)
       if (entry.propertyId) fd.append('propertyId', entry.propertyId)
       fd.append('year', String(entry.year))
+      // Der Zeitraum des Ablegens (#1029): Rumpf und neuer Zeitraum können im selben Jahr beginnen
+      if (entry.period) fd.append('period', entry.period)
       const res = await api<{ file: string }>('/api/upload', { method: 'POST', body: fd, signal: controller.signal })
       if (typeof res.file !== 'string' || res.file === '') throw new Error('Mietfuchs hat den Beleg nicht bestätigt.')
       this.storing = null

@@ -4,7 +4,8 @@
 import type { QueueEntry } from './evaluationQueue'
 import { isReceipt, type FolderFilter, type ReceiptCard } from './receipts'
 import type { AiStatus, AssessmentSource, BillingPeriod, PeriodKey, PeriodRules, UploadInfo } from './types'
-import { periodContaining, periodStartingIn } from '../../shared/period.ts'
+import { isCalendarRules, periodContaining, periodStartingIn, startYearOf } from '../../shared/period.ts'
+import { inboxPeriodKey, knownPeriodKey, type PeriodUpload } from './inboxPeriod'
 
 // ---------- Ablage ----------
 
@@ -71,20 +72,31 @@ export function withoutPosition(here: readonly ReceiptCard[], queue: readonly Qu
 }
 
 // Belege ohne Position, die einem anderen Objekt oder Jahr zugedacht sind: je Objekt und Jahr ihre Zahl, für die Zeile
-// mit dem Sprung dorthin. `null` heißt: ohne Angabe, es bleibt beim gewählten.
-export type ElsewhereGroup = { propertyId: string | null; year: number | null; count: number }
+// mit dem Sprung dorthin. `null` heißt: ohne Angabe, es bleibt beim gewählten. Bei abweichendem Rhythmus (`rulesOf`)
+// gruppiert der Zeitraum (#1029, `inboxPeriodKey`): `period` ist dann das Ziel des Sprungs, `year` sein Beginn.
+export type ElsewhereGroup = { propertyId: string | null; year: number | null; period: PeriodKey | null; count: number }
 // Was schon als Auswertung unter „Zu prüfen“ steht (`shown`), zählt nicht noch einmal.
-export function elsewhereGroups(cards: readonly ReceiptCard[], filter: FolderFilter, shown: ReadonlySet<string> = new Set()): ElsewhereGroup[] {
+export function elsewhereGroups(cards: readonly ReceiptCard[], filter: FolderFilter, shown: ReadonlySet<string> = new Set(),
+  rulesOf?: (propertyId: string) => PeriodRules | null): ElsewhereGroup[] {
   const groups: ElsewhereGroup[] = []
   for (const c of cards) {
     if (c.items.length > 0 || !isReceipt(c)) continue
     if (c.upload.assessment?.open && shown.has(c.upload.assessment.id)) continue
     const { propertyId, year } = c.upload
     const otherProperty = filter.propertyId !== 'all' && propertyId !== null && propertyId !== filter.propertyId
-    const otherYear = filter.year !== 'all' && year !== null && year !== filter.year
-    if (!otherProperty && !otherYear) continue
-    const key = { propertyId: otherProperty ? propertyId : null, year: otherYear ? year : null }
-    const g = groups.find((x) => x.propertyId === key.propertyId && x.year === key.year)
+    const pid = propertyId ?? filter.period?.propertyId ?? (filter.propertyId === 'all' ? null : filter.propertyId)
+    const rules = pid !== null && rulesOf ? rulesOf(pid) : null
+    let otherTime = filter.year !== 'all' && year !== null && year !== filter.year
+    let period: PeriodKey | null = null
+    if (rules !== null && !isCalendarRules(rules) && year !== null && filter.year !== 'all') {
+      const key = inboxPeriodKey(rules, c.upload)
+      const page = filter.period && (propertyId === null || propertyId === filter.period.propertyId) ? filter.period.key : null
+      if (page !== null) otherTime = key !== page
+      period = otherTime ? key : null
+    }
+    if (!otherProperty && !otherTime) continue
+    const key = { propertyId: otherProperty ? propertyId : null, year: otherTime ? year : null, period }
+    const g = groups.find((x) => x.propertyId === key.propertyId && x.year === key.year && x.period === key.period)
     if (g) g.count++
     else groups.push({ ...key, count: 1 })
   }
@@ -109,16 +121,23 @@ export function hitPlace(card: ReceiptCard, nameOf: (propertyId: string) => stri
 // Wohin ein Beleg ohne Position gehört, wenn nicht ins gewählte Objekt und Jahr: das andere Objekt und/oder Jahr, `null`
 // je Teil, der passt. `null` insgesamt: Er steht im gewählten (auch ohne eigene Angabe). `here.propertyId` null heißt:
 // nur ein Objekt, das Objekt zählt nicht.
-export function placeOf(u: Pick<UploadInfo, 'propertyId' | 'year'>, here: { propertyId: string | null; year: number }):
+// `here.period`: Zeitraum und Regeln der Seite bei abweichendem Rhythmus (#1029); dann zählt im selben Objekt der Zeitraum
+// des Belegs (`inboxPeriodKey`), denn zwei Zeiträume können im selben Jahr beginnen.
+export function placeOf(u: PeriodUpload & Pick<UploadInfo, 'propertyId'>,
+  here: { propertyId: string | null; year: number; period?: { key: PeriodKey; rules: PeriodRules } | null }):
   { propertyId: string | null; year: number | null } | null {
   const propertyId = here.propertyId !== null && u.propertyId !== null && u.propertyId !== here.propertyId ? u.propertyId : null
-  const year = u.year !== null && u.year !== here.year ? u.year : null
+  let year = u.year !== null && u.year !== here.year ? u.year : null
+  if (propertyId === null && here.period && !isCalendarRules(here.period.rules)) {
+    const key = inboxPeriodKey(here.period.rules, u)
+    year = key !== null && key !== here.period.key ? startYearOf(key) : null
+  }
   return propertyId === null && year === null ? null : { propertyId, year }
 }
 
 // Der Zeitraum, der im Kalenderjahr beginnt (wie die Mappe des Ordners und der gewählte Zeitraum einer Auswertung, eine
 // Regel in `periodStartingIn`, #985), beim Kalenderobjekt das Jahr selbst
-export function periodKeyOfYear(rules: PeriodRules, year: number): string {
+export function periodKeyOfYear(rules: PeriodRules, year: number): PeriodKey {
   return periodStartingIn(rules, year).key
 }
 
@@ -127,7 +146,11 @@ export function periodKeyOfYear(rules: PeriodRules, year: number): string {
 // Seite (`page`, nur im selben Objekt), wenn er das Jahr des Belegs berührt; sonst der, der im Jahr beginnt. Das Jahr am
 // Beleg ist nach einer Auswertung das Kalenderjahr des Rechnungsdatums; der Zeitraum, der darin beginnt, war bei Juli bis
 // Juni für eine Rechnung vom März der folgende. `null`: weder Jahr noch Seite.
-export function receiptPeriodKey(rules: PeriodRules, u: Pick<UploadInfo, 'year'> & { invoiceDate?: string | null }, page: BillingPeriod | null): PeriodKey | null {
+// Bei abweichendem Rhythmus geht vor, was der Beleg selbst weiß (#1029, `knownPeriodKey`: Ziel seiner Auswertung, gewählter
+// Zeitraum).
+export function receiptPeriodKey(rules: PeriodRules, u: PeriodUpload, page: BillingPeriod | null): PeriodKey | null {
+  const known = isCalendarRules(rules) ? null : knownPeriodKey(rules, u)
+  if (known !== null) return known
   const day = u.invoiceDate != null && /^\d{4}-\d{2}-\d{2}$/.test(u.invoiceDate) && (u.year === null || Number(u.invoiceDate.slice(0, 4)) === u.year) ? u.invoiceDate : null
   if (day !== null) return periodContaining(rules, day).key
   if (page !== null && (u.year === null || (page.from <= `${u.year}-12-31` && page.to >= `${u.year}-01-01`))) return page.key

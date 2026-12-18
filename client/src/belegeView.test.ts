@@ -79,8 +79,8 @@ test('Belege für ein anderes Objekt oder Jahr: je Ziel ihre Zahl; ohne Zuordnun
     up('9_gebucht.pdf', { propertyId: 'p2' }),
   ], [item])
   expect(elsewhereGroups(cards, { propertyId: 'p1', year: 2025 })).toEqual([
-    { propertyId: 'p2', year: null, count: 2 },
-    { propertyId: null, year: 2024, count: 2 },
+    { propertyId: 'p2', year: null, period: null, count: 2 },
+    { propertyId: null, year: 2024, period: null, count: 2 },
   ])
   expect(elsewhereGroups(cards, { propertyId: 'all', year: 'all' })).toEqual([])
 })
@@ -104,7 +104,7 @@ test('anderswo: ein Beleg mit gezeigter Auswertung zählt nicht', () => {
     up('1_vorjahr.pdf', { propertyId: 'p1', year: 2024, assessment: { id: 'a1', propertyId: 'p1', open: true } }),
     up('2_vorjahr.pdf', { propertyId: 'p1', year: 2024 }),
   ], [])
-  expect(elsewhereGroups(cards, { propertyId: 'p1', year: 2025 }, new Set(['a1']))).toEqual([{ propertyId: null, year: 2024, count: 1 }])
+  expect(elsewhereGroups(cards, { propertyId: 'p1', year: 2025 }, new Set(['a1']))).toEqual([{ propertyId: null, year: 2024, period: null, count: 1 }])
 })
 
 test('ohne KI: E-Rechnungen werden ausgewertet, alles andere nur abgelegt (#189)', async () => {

@@ -4,16 +4,17 @@
 import { propertyGroups } from '../archiveForm'
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import type { CostItem, Property, Settlement, UploadInfo } from '../types'
+import type { CostItem, PeriodKey, PeriodRules, Property, Settlement, UploadInfo } from '../types'
 import { api, errorText, fmtDate, fmtEuro } from '../api'
 import { withProperty, useOpenForm } from '../property'
 import { closedPeriodNotice } from '../../../shared/costItem.ts'
 import { closedCheckPath } from '../costPeriods'
 import { labelOfKey } from '../periodForm'
-import { rulesOf, startYearOf } from '../../../shared/period.ts'
+import { CALENDAR_RULES, isCalendarRules, parsePeriodKey, rulesOf, startYearOf } from '../../../shared/period.ts'
+import { inboxPeriodKey, inboxPeriodOptions, placementValueFor } from '../inboxPeriod'
 import { renderThumbnail } from '../pdfPreview'
 import { previewWhenVisible } from '../previewQueue'
-import { amountCheckBody, amountCheckFormReason, amountCheckIsPart, amountCheckMode, receiptName, type ReceiptCard } from '../receipts'
+import { amountCheckBody, amountCheckFormReason, amountCheckIsPart, amountCheckMode, receiptName, type ReceiptCard, type ReceiptUpload } from '../receipts'
 import type { ReceiptStock } from '../receiptStock'
 import { useDraft } from '../useDraft'
 import DraftActions from './DraftActions'
@@ -164,25 +165,39 @@ export const PLACEMENT_FIRST = 'Erst Objekt und Jahr speichern oder verwerfen.'
 
 // Objekt und Jahr eines Belegs ohne Position (#309): ein Entwurf für beide Felder mit einem „Speichern“.
 // Gesendet wird nur, was sich geändert hat; der Server zieht die Auswertung desselben Belegs nach, solange
-// aus ihr nichts gebucht ist (Belegbuchung).
+// aus ihr nichts gebucht ist (Belegbuchung). Bei abweichendem Rhythmus des Objekts (`rulesFor`) ist das zweite Feld der
+// Zeitraum (#1029): Sein Wert ist der Schlüssel, gesendet werden Jahr (`startYearOf`) und Zeitraum, denn zwei Zeiträume
+// können im selben Jahr beginnen. Beim Kalenderobjekt bleibt es beim Jahr.
 type Placement = { propertyId: string; year: string }
-export function InboxPlacement({ upload, properties, yearOptions, hideYear = false, onSave, onDirty, children }: {
-  upload: UploadInfo
+export type PlacementChanges = { propertyId?: string | null; year?: number | null; period?: PeriodKey | null }
+export function InboxPlacement({ upload, properties, yearOptions, rulesFor, hideYear = false, onSave, onDirty, children }: {
+  upload: ReceiptUpload
   properties: readonly Property[]
   yearOptions: readonly number[]
+  // Die Regeln des Objekts (ohne Objekt die der Seite); ohne Angabe gilt das Kalenderjahr
+  rulesFor?: (propertyId: string | null) => PeriodRules
   // An der Karte einer Auswertung: Das Jahr bestimmt dort „Jahr der Buchung“, ein zweites Jahresfeld verwirrte
   // (Nachdurchsicht K2); gesendet wird dann nur das Objekt.
   hideYear?: boolean
-  onSave: (changes: { propertyId?: string | null; year?: number | null }) => Promise<unknown>
+  onSave: (changes: PlacementChanges) => Promise<unknown>
   // Meldet, ob Objekt oder Jahr ungespeichert sind (#974: die Auswahl übergeht solche Belege beim Auswerten)
   onDirty?: (dirty: boolean) => void
-  // `dirty`: Objekt oder Jahr sind geändert und nicht gespeichert.
-  children: (placement: { propertyId: string | null; year: number | null; dirty: boolean }) => ReactNode
+  // `dirty`: Objekt oder Jahr sind geändert und nicht gespeichert. `period`: der Zeitraum im Feld, nur bei abweichendem
+  // Rhythmus.
+  children: (placement: { propertyId: string | null; year: number | null; period: PeriodKey | null; dirty: boolean }) => ReactNode
 }) {
-  const saved: Placement = {
-    propertyId: upload.propertyId && properties.some((p) => p.id === upload.propertyId) ? upload.propertyId : '',
-    year: upload.year === null ? '' : String(upload.year),
+  const rules = (pid: string): PeriodRules => rulesFor?.(pid || null) ?? CALENDAR_RULES
+  const savedPid = upload.propertyId && properties.some((p) => p.id === upload.propertyId) ? upload.propertyId : ''
+  // Was das zweite Feld für ein Objekt zeigt, ohne dass jemand es ändert: beim gespeicherten der Zeitraum des Belegs
+  // (`inboxPeriodKey`), bei einem anderen der aus Jahr und Rechnungsdatum (ein gewählter Zeitraum und das Ziel der
+  // Auswertung gelten dort nicht, der Server leert beides beim Wechsel).
+  const naturalValue = (pid: string): string => {
+    if (upload.year === null) return ''
+    const r = rules(pid)
+    if (isCalendarRules(r)) return String(upload.year)
+    return inboxPeriodKey(r, pid === savedPid ? upload : { ...upload, period: null, assessment: null }) ?? String(upload.year)
   }
+  const saved: Placement = { propertyId: savedPid, year: naturalValue(savedPid) }
   const draft = useDraft(saved, { scope: upload.file })
   const dirty = draft.dirty || draft.saving
   useEffect(() => {
@@ -191,17 +206,28 @@ export function InboxPlacement({ upload, properties, yearOptions, hideYear = fal
     return dirty ? () => onDirty(false) : undefined
   }, [dirty])
   const name = receiptName(upload)
+  const keyOf = (v: string): PeriodKey | null => (v.length > 4 ? parsePeriodKey(v) : null)
   const save = (v: Placement) => {
-    const changes: { propertyId?: string | null; year?: number | null } = {}
+    const changes: PlacementChanges = {}
     if (v.propertyId !== saved.propertyId) changes.propertyId = v.propertyId || null
-    if (v.year !== saved.year) changes.year = v.year ? Number(v.year) : null
+    if (v.year !== naturalValue(v.propertyId)) {
+      changes.year = v.year ? Number(v.year.slice(0, 4)) : null
+      const key = keyOf(v.year)
+      if (key !== null) changes.period = key
+    }
     return onSave(changes)
   }
+  const draftRules = rules(draft.value.propertyId)
+  const periodOptions = inboxPeriodOptions(draftRules, yearOptions, keyOf(draft.value.year))
+  const yearField = periodOptions === null ? 'Jahr' : 'Zeitraum'
   return (
     <>
       {properties.length > 1 && (
         <select aria-label={`Objekt für ${name}`} value={draft.value.propertyId} disabled={draft.saving}
-          onChange={(e) => draft.set({ ...draft.value, propertyId: e.target.value })}>
+          onChange={(e) => draft.set({
+            propertyId: e.target.value,
+            year: draft.value.year === naturalValue(draft.value.propertyId) ? naturalValue(e.target.value) : placementValueFor(rules(e.target.value), draft.value.year),
+          })}>
           <option value="">ohne Objekt</option>
           {/* Archivierte Objekte (#802, Entwurf 15) unter „Archiviert“: Ein Beleg kann noch nach dem Verkauf kommen. */}
           {propertyGroups(properties, draft.value.propertyId, true).map((g) => (g.label === null
@@ -210,14 +236,22 @@ export function InboxPlacement({ upload, properties, yearOptions, hideYear = fal
         </select>
       )}
       {!hideYear && (
-        <select aria-label={`Jahr für ${name}`} value={draft.value.year} disabled={draft.saving}
+        <select aria-label={`${yearField} für ${name}`} value={draft.value.year} disabled={draft.saving}
           onChange={(e) => draft.set({ ...draft.value, year: e.target.value })}>
-          <option value="">ohne Jahr</option>
-          {[...new Set([...yearOptions, ...(upload.year === null ? [] : [upload.year])])].sort((a, b) => b - a).map((y) => <option key={y} value={String(y)}>{y}</option>)}
+          <option value="">{periodOptions === null ? 'ohne Jahr' : 'ohne Zeitraum'}</option>
+          {periodOptions === null
+            ? [...new Set([...yearOptions, ...(upload.year === null ? [] : [upload.year]), ...(draft.value.year ? [Number(draft.value.year.slice(0, 4))] : [])])]
+              .sort((a, b) => b - a).map((y) => <option key={y} value={String(y)}>{y}</option>)
+            : periodOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       )}
-      <DraftActions draft={draft} onSave={save} what={hideYear ? `Objekt für ${name}` : properties.length > 1 ? `Objekt und Jahr für ${name}` : `Jahr für ${name}`} />
-      {children({ propertyId: draft.value.propertyId || null, year: draft.value.year ? Number(draft.value.year) : null, dirty })}
+      <DraftActions draft={draft} onSave={save} what={hideYear ? `Objekt für ${name}` : properties.length > 1 ? `Objekt und ${yearField} für ${name}` : `${yearField} für ${name}`} />
+      {children({
+        propertyId: draft.value.propertyId || null,
+        year: draft.value.year ? Number(draft.value.year.slice(0, 4)) : null,
+        period: keyOf(draft.value.year),
+        dirty,
+      })}
     </>
   )
 }

@@ -2551,6 +2551,11 @@ export const uploads = sqliteTable(
     uploadedAt: text('uploaded_at').notNull(),
     propertyId: text('property_id').references(() => properties.id, { onDelete: 'set null' }),
     year: integer('year'),
+    // Der Abrechnungszeitraum, dem ein Beleg im Posteingang zugedacht ist (#1029, Schritt 0149), nach den Regeln seines
+    // Objekts; NULL heißt: aus dem Jahr (und dem Rechnungsdatum) abgeleitet. Gilt nur, solange er im Jahr `year` beginnt
+    // (client/src/belegeView.ts, `inboxPeriodKey`); wer nur das Jahr oder das Objekt ändert, leert ihn (`placeUpload`).
+    // Ohne Bedingung: Eine neue Bedingung baute die Tabelle neu, geprüft wird in den Routen.
+    period: text('period').$type<PeriodKey>(),
     invoiceDate: text('invoice_date'),
     // Zählerfotos der Schnellerfassung liegen im selben Ordner, belegen aber keine Kosten.
     kind: text('kind', { enum: UPLOAD_KINDS }).notNull().default('receipt'),

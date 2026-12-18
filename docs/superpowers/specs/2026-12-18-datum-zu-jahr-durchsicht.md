@@ -106,12 +106,14 @@ Urteile: **G** Fehler mit Geld- oder Datenfolge, **A** Fehler nur in der Anzeige
     `startYearOf(period) === upload.year`. **Berichtigt nach der Durchsicht (S2):** Nach einer Auswertung ist
     `upload.year` das Kalenderjahr der Rechnung, bei Juli bis Juni und einer Rechnung vom März fehlen dann die Positionen
     des Zeitraums, in dem sie liegt, und die des folgenden stehen da. Zuordnen hängt nur den Beleg an eine Position, kein
-    Betrag ändert sich. **Urteil A**, siehe „Nicht behoben“ 4.
+    Betrag ändert sich. **Urteil A**, siehe „Nicht behoben“ 4. **Nachtrag: behoben mit #1030** (`attachPeriods` in
+    client/src/inboxPeriod.ts).
 
 12. **`uploads.year` statt eines Zeitraums.** Beginnen zwei Zeiträume im selben Kalenderjahr (Rumpf Januar bis Juli,
     neuer Zeitraum ab August), zeigt der Posteingang einen Beleg auf beiden Seiten, und jeder Sprung dorthin führt in den
     ersten. Nach einer Auswertung steht ein Beleg zudem unter dem Kalenderjahr der Rechnung, nicht unter dem Jahr der
     Seite, auf der er abgelegt wurde (berichtigt nach der Durchsicht, S2). **Urteil A.** Siehe „Nicht behoben“ 3.
+    **Nachtrag: behoben mit #1029** (Spalte `uploads.period`, Schritt 0149; `inboxPeriodKey` in client/src/inboxPeriod.ts).
 
 ### Zeitraum, Steuer und Heizung
 
@@ -247,3 +249,27 @@ documentFilter.ts, unterlagenView.ts; Mieterhöhung rentIncrease.ts, rentIncreas
 4. **Kandidaten zum Zuordnen im Eingang nach dem Jahr des Belegs** (Fund 11). Nach einer Auswertung fehlen bei
    abweichendem Rhythmus die Positionen des Zeitraums mit dem Rechnungsdatum. Abhilfe: dieselbe Regel wie
    `receiptPeriodKey`; dafür braucht `candidatesFor` das Rechnungsdatum am Beleg und die Regeln je Objekt. Keine Geldfolge.
+   **Nachtrag: behoben mit #1030**, siehe unten.
+
+## Nachtrag: Eingang nach Zeitraum (#1029, #1030)
+
+Entschieden für Objekte mit abweichendem Rhythmus; beim Kalenderobjekt bleibt alles beim Jahr („2026“), Filter, Felder
+und Rümpfe sind dort unverändert.
+
+- **Zeitraum am Beleg** (`uploads.period`, Schritt 0149, ohne Bedingung, geprüft in den Routen): Hochladen nimmt den
+  Zeitraum der Seite mit (`period`), ein ungültiger fällt still weg (der Beleg ist wichtiger als die Einordnung);
+  `PUT /api/uploads/:file` lehnt einen ungültigen mit 400 ab. Er gilt nur zusammen mit Objekt und Jahr: Ändert sich eines
+  ohne neuen Zeitraum, oder das Rechnungsdatum, wird er geleert, dann zählt wieder das Datum.
+- **Welcher Zeitraum ein Beleg ohne Position hat** (`inboxPeriodKey`), in dieser Reihenfolge: ohne Jahr steht er überall;
+  das Ziel seiner Auswertung (`assessment.period` aus `bookingPeriod`, vom Server in `GET /api/uploads` gerechnet, nur
+  solange keine Zeile gebucht ist), dann der gespeicherte Zeitraum, wenn er im Jahr des Belegs beginnt, dann der Zeitraum
+  mit dem Rechnungsdatum, wenn es im Jahr des Belegs liegt (wie `receiptPeriodKey`, ein von Hand geändertes Jahr gewinnt),
+  sonst der Zeitraum, der im Jahr beginnt (`periodStartingIn`, wie bisher die Seite). Gilt für Liste, Zahl am Reiter,
+  Übersicht aller Objekte, „Ohne Position an anderer Stelle“ (Gruppe je Zeitraum, mit Sprung dorthin) und die Sprünge
+  „Im Eingang zeigen“ und „Von Hand erfassen“.
+- **Kandidaten zum Zuordnen** (`attachPeriods`): die Zeiträume, in die die Auswertung buchen kann (Ziel, nach #1025 der
+  gewählte Zeitraum als zweites Ziel, nach #1032 jeder Zeitraum eines geteilten Leistungszeitraums), sonst der Zeitraum
+  des Belegs. Im Entwurf am Beleg zählt der gewählte Zeitraum. Ebenso im Ordner („Aus dem Eingang …“ an einer Position).
+- **Feld am Beleg**: bei abweichendem Rhythmus „Zeitraum für …“ mit den Zeiträumen, die in den angebotenen Jahren
+  beginnen (Wert der Schlüssel, Bezeichnung wie die Seitenleiste); gesendet werden Jahr (Beginn) und Zeitraum.
+- Keine Geldfolge: Gebucht wird weiter nach `bookingPeriod`; der Zeitraum am Beleg ordnet nur die Anzeige.

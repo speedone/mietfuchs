@@ -13,7 +13,7 @@ import { localToday, periodView } from '../periodForm'
 import { usePeriodChoice } from '../period'
 import { withProperty } from '../property'
 import { useReceiptStock } from '../receiptStock'
-import { receiptCards } from '../receipts'
+import { inboxFilter, receiptCards } from '../receipts'
 import { isCalendarRules, rulesOf } from '../../../shared/period.ts'
 import { useLoad } from '../useLoad'
 import { softBreak } from '../softBreak'
@@ -108,7 +108,7 @@ export function InboxCard({ properties, onGo }: { properties: readonly Property[
     const today = localToday()
     return properties.flatMap((p) => {
       const view = periodView(rulesOf(p), choice, today)
-      const { total } = inboxOpen({ queue, open, cards, filter: { propertyId: p.id, year: view.year }, propertyId: p.id, period: view.key })
+      const { total } = inboxOpen({ queue, open, cards, filter: inboxFilter({ many: true, propertyId: p.id, year: view.year, key: view.key, rules: view.rules }), propertyId: p.id, period: view.key })
       const line = inboxLine(total)
       return line ? [{ property: p, line }] : []
     })

@@ -278,8 +278,8 @@ test('Eingang: „Nur ablegen, ohne Auswertung“ speichert mehrere Belege, mit 
   fireEvent.change(input, { target: { files: [new File(['%PDF'], 'eins.pdf', { type: 'application/pdf' }), new File(['jpg'], 'zwei.jpg', { type: 'image/jpeg' }), new File(['x'], 'drei.docx', { type: 'application/msword' })] } })
   await waitFor(() => expect(sent.filter((r) => r.url === '/api/upload').length).toBe(2))
   expect(sent.map((r) => r.body)).toEqual([
-    { file: 'eins.pdf', propertyId: 'p1', year: String(YEAR) },
-    { file: 'zwei.jpg', propertyId: 'p1', year: String(YEAR) },
+    { file: 'eins.pdf', propertyId: 'p1', year: String(YEAR), period: `${YEAR}-01` },
+    { file: 'zwei.jpg', propertyId: 'p1', year: String(YEAR), period: `${YEAR}-01` },
   ])
   // Was weder PDF noch Bild ist, fällt nicht still weg (#490: überall derselbe Satz)
   expect(screen.getByText(/Nur PDFs, Bilder und E-Rechnungen \(XML\) lassen sich als Beleg hochladen/)).toBeTruthy()
@@ -305,7 +305,7 @@ test('Eingang ohne KI: die Ablage speichert nur, „Erneut prüfen“ fragt die 
   expect(await screen.findByText(/Ohne KI-Auswertung: Mietfuchs speichert die Belege/)).toBeTruthy()
   expect(screen.queryByLabelText('Belege nur ablegen, ohne Auswertung')).toBeNull()
   dropInto(container, [new File(['%PDF'], 'eins.pdf', { type: 'application/pdf' })])
-  await waitFor(() => expect(sent).toEqual([{ url: '/api/upload', method: 'POST', body: { file: 'eins.pdf', propertyId: 'p1', year: String(YEAR) } }]))
+  await waitFor(() => expect(sent).toEqual([{ url: '/api/upload', method: 'POST', body: { file: 'eins.pdf', propertyId: 'p1', year: String(YEAR), period: `${YEAR}-01` } }]))
   expect(screen.getByRole('button', { name: 'lose.pdf per KI auswerten' })).toBeTruthy()
   // Läuft die KI wieder, genügt „Erneut prüfen“
   aiStatus = { ok: true }
@@ -336,9 +336,9 @@ test('Eingang: ein Stapel ist gespeichert, auch wenn die KI nie antwortet', asyn
   await screen.findByLabelText('Jahr für lose.pdf')
   dropInto(container, [new File(['a'], 'a.jpg', { type: 'image/jpeg' }), new File(['b'], 'b.jpg', { type: 'image/jpeg' }), new File(['c'], 'c.jpg', { type: 'image/jpeg' })])
   await waitFor(() => expect(sent.filter((r) => r.url === '/api/upload').map((r) => r.body)).toEqual([
-    { file: 'a.jpg', propertyId: 'p1', year: String(YEAR) },
-    { file: 'b.jpg', propertyId: 'p1', year: String(YEAR) },
-    { file: 'c.jpg', propertyId: 'p1', year: String(YEAR) },
+    { file: 'a.jpg', propertyId: 'p1', year: String(YEAR), period: `${YEAR}-01` },
+    { file: 'b.jpg', propertyId: 'p1', year: String(YEAR), period: `${YEAR}-01` },
+    { file: 'c.jpg', propertyId: 'p1', year: String(YEAR), period: `${YEAR}-01` },
   ]))
   // Ausgewertet wird einer, die anderen warten und sagen, dass sie gespeichert sind
   await waitFor(() => expect(sent.filter((r) => r.url === '/api/intake')).toHaveLength(1))
@@ -1165,7 +1165,7 @@ test('Eingang: Belege auf „Nur ablegen, ohne Auswertung“ gezogen werden nur 
   renderInbox()
   const target = (await screen.findByLabelText('Belege nur ablegen, ohne Auswertung')).closest('label') as HTMLElement
   fireEvent.drop(target, { dataTransfer: { files: [new File(['%PDF'], 'eins.pdf', { type: 'application/pdf' })] } })
-  await waitFor(() => expect(sent).toEqual([{ url: '/api/upload', method: 'POST', body: { file: 'eins.pdf', propertyId: 'p1', year: String(YEAR) } }]))
+  await waitFor(() => expect(sent).toEqual([{ url: '/api/upload', method: 'POST', body: { file: 'eins.pdf', propertyId: 'p1', year: String(YEAR), period: `${YEAR}-01` } }]))
 })
 
 // Durchsicht (Kann): Scheitert das Laden der Belege, sagt es auch der Eingang.
@@ -1520,4 +1520,63 @@ test('Eingang: „Ordner einlesen …“ steht oben rechts hinter „Dateien abl
     .toEqual(['P Dateien ablegen …', 'S Ordner einlesen …']))
   expect(screen.getAllByRole('button', { name: 'Ordner einlesen …' })).toHaveLength(1)
   expect(screen.getByLabelText(/Ordner übernehmen/)).toBeTruthy()
+})
+
+// #1029, #1030: Bei Juli bis Juni ordnet der Eingang nach dem Zeitraum, nicht nach dem Kalenderjahr am Beleg. Eine
+// Rechnung vom März steht im Zeitraum, der im Juli davor begann; eine vom September desselben Jahres im nächsten,
+// genannt mit seinem Zeitraum. Das Feld am Beleg zeigt den Zeitraum, der gespeichert ist, und die Positionen zum Zuordnen
+// kommen aus ihm.
+test('Juli bis Juni: Eingang nach Zeitraum, Feld „Zeitraum“ und Positionen des Rechnungsdatums', async () => {
+  const rules = { startMonth: 7, changes: [] }
+  propsOverride = [{ ...PROPS[0], periodRules: rules } as Property, PROPS[1] as Property]
+  extraUploads = [
+    { ...up('5_maerz.pdf'), propertyId: 'p1', year: YEAR, invoiceDate: `${YEAR}-03-15` },
+    { ...up('6_september.pdf'), propertyId: 'p1', year: YEAR, invoiceDate: `${YEAR}-09-01` },
+  ]
+  const before = periodKey(`${YEAR - 1}-07`)
+  const after = periodKey(`${YEAR}-07`)
+  extraItems = [
+    { id: 'alt', propertyId: 'p1', period: before, category: 'Grundsteuer', description: 'Grundsteuer alt', amountCents: 50000, key: 'area' },
+    { id: 'neu', propertyId: 'p1', period: after, category: 'Grundsteuer', description: 'Grundsteuer neu', amountCents: 51000, key: 'area' },
+  ]
+  render(
+    <PeriodProvider>
+      <PropertyProvider>
+        <PeriodSelect />
+        <Eingang {...BASE} renderThumb={() => Promise.resolve('')} />
+      </PropertyProvider>
+    </PeriodProvider>,
+  )
+  const select = await screen.findByRole('combobox', { name: 'Abrechnungszeitraum' }) as HTMLSelectElement
+  await waitFor(() => expect([...select.options].map((o) => o.value)).toContain(before))
+  fireEvent.change(select, { target: { value: before } })
+  const field = await screen.findByLabelText('Zeitraum für maerz.pdf') as HTMLSelectElement
+  // Der angezeigte Wert ist der gespeicherte Zeitraum und steht in den Optionen
+  expect(field.value).toBe(before)
+  expect(field.selectedOptions[0].textContent).toBe(periodLabel(periodContaining(rules, `${YEAR}-03-15`)))
+  expect(screen.queryByLabelText('Zeitraum für september.pdf')).toBeNull()
+  // Der Beleg vom September steht beim nächsten Zeitraum, mit Sprung dorthin
+  const label = periodLabel(periodContaining(rules, `${YEAR}-09-01`))
+  expect(screen.getByRole('button', { name: new RegExp(`1 Beleg bei ${label.replace('/', '\\/')}`) })).toBeTruthy()
+  // Zuordnen: nur Positionen des Zeitraums mit dem Rechnungsdatum
+  const picker = screen.getByLabelText('maerz.pdf einer Position zuordnen') as HTMLSelectElement
+  const choices = [...picker.options].map((o) => o.textContent ?? '')
+  expect(choices.some((t) => t.includes('Grundsteuer alt'))).toBe(true)
+  expect(choices.some((t) => t.includes('Grundsteuer neu'))).toBe(false)
+  // Ein anderer Zeitraum im Feld: gesendet werden Jahr und Zeitraum
+  fireEvent.change(field, { target: { value: after } })
+  expect(field.value).toBe(after)
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern (Objekt und Zeitraum für maerz.pdf)' }))
+  await waitFor(() => expect(sent.find((r) => r.url === '/api/uploads/5_maerz.pdf')?.body).toEqual({ year: YEAR, period: after }))
+})
+
+// #1029: Beim Kalenderobjekt bleibt alles beim Jahr; das Feld heißt weiter „Jahr“ und sendet kein `period`.
+test('Kalenderobjekt: Feld „Jahr“ wie bisher, ohne Zeitraum im Rumpf', async () => {
+  extraUploads = [{ ...up('5_maerz.pdf'), propertyId: 'p1', year: YEAR, invoiceDate: `${YEAR}-03-15` }]
+  renderInbox()
+  const field = await screen.findByLabelText('Jahr für maerz.pdf') as HTMLSelectElement
+  expect(field.value).toBe(String(YEAR))
+  fireEvent.change(field, { target: { value: String(YEAR - 1) } })
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern (Objekt und Jahr für maerz.pdf)' }))
+  await waitFor(() => expect(sent.find((r) => r.url === '/api/uploads/5_maerz.pdf')?.body).toEqual({ year: YEAR - 1 }))
 })
