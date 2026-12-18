@@ -438,15 +438,12 @@ export default function Muster() {
 
       <Card title="Ratenvereinbarung">
         <InstallmentPlanList plans={[SAMPLE_INSTALLMENT]} canCreate onNew={() => undefined} onEdit={() => undefined} onPrint={() => undefined} />
-        {/* Liste und Formular stehen nur hier untereinander (im Fenster ist es eins von beiden); `stack` hält den Abstand. */}
-        <div className="stack">
-          <InstallmentPlanForm form={installment} setForm={setInstallment} options={{ settlements: [], months: [] }} plan={SAMPLE_INSTALLMENT} errors={installmentErrors}
-            onSuggest={() => {
-              const r = suggestRates(installment, targetCents(installment, { settlements: [], months: [] }, SAMPLE_INSTALLMENT))
-              if ('problems' in r) installmentErrors.report(r.problems)
-              else setInstallment({ ...installment, rates: r.body })
-            }} />
-        </div>
+        <InstallmentPlanForm form={installment} setForm={setInstallment} options={{ settlements: [], months: [] }} plan={SAMPLE_INSTALLMENT} errors={installmentErrors}
+          onSuggest={() => {
+            const r = suggestRates(installment, targetCents(installment, { settlements: [], months: [] }, SAMPLE_INSTALLMENT))
+            if ('problems' in r) installmentErrors.report(r.problems)
+            else setInstallment({ ...installment, rates: r.body })
+          }} />
       </Card>
 
       <Card title="Umschalter und Leerzustand">

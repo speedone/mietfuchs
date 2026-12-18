@@ -1442,6 +1442,24 @@ test('Legenden in Mieterhöhung, Kleinreparatur und Ratenvereinbarung sind wie F
   expect(bare).toEqual([])
 })
 
+// Sichtprüfung vor 0.26.0: `LoadGate` legt seinen Inhalt in ein bloßes `div`, das nicht zum senkrechten Rhythmus (S1)
+// gehört; im Fenster der Ratenvereinbarung klebten Absätze und Feldgruppen deshalb aneinander. Stehen in einem
+// Seitenfenster mehrere Blöcke im `LoadGate`, stapelt sie ein `div.stack`. Ausnahmen mit Grund.
+const LOADGATE_IN_DRAWER_UNSTACKED: Record<string, string> = {
+  './components/OccupancyDrawer.tsx': 'je Objekt ein Abschnitt mit eigenem Abstand (`mb-4`)',
+  './components/TenancyFileDrawer.tsx': 'genau ein Block: der Leerzustand oder die Liste',
+}
+test('Seitenfenster: mehrere Blöcke im LoadGate stehen in einem div.stack', () => {
+  const bad = files.filter((file) => /<Drawer\b/.test(sources[file] ?? '') && !(file in LOADGATE_IN_DRAWER_UNSTACKED))
+    .flatMap((file) => [...(sources[file] ?? '').matchAll(/<Drawer\b[\s\S]*?<\/Drawer>/g)]
+      .flatMap((drawer) => [...drawer[0].matchAll(/<LoadGate\b[^>]*>\s*(<[^>]*>|\{)/g)])
+      .filter((m) => !/^<div className="stack">$/.test(m[1] ?? ''))
+      .map((m) => `${file}: ${m[0].slice(0, 120)}`))
+  expect(bad).toEqual([])
+  // Die Ausnahmen gibt es noch
+  for (const file of Object.keys(LOADGATE_IN_DRAWER_UNSTACKED)) expect(sources[file] ?? '').toMatch(/<Drawer\b[\s\S]*<LoadGate\b/)
+})
+
 // Browserprüfung 0.22: Der Hinweis zum abgeschlossenen Stand hing im Mietkonto nur 10 px über den Kennzahlen (Rand eines
 // Hinweises), sonst stehen Blöcke 24 px auseinander. Die Hülle trägt den Abstand der Kennzahlen (`mb-6`).
 test('Hinweise zum abgeschlossenen Stand halten den Abstand der Blöcke', () => {

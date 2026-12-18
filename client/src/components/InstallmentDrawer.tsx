@@ -166,22 +166,25 @@ export default function InstallmentDrawer({ tenancy, unit, units = [], property 
         onSubmit={form ? () => void saving.run(save) : undefined}
         actions={form ? <button className="btn" disabled={saving.busy} onClick={() => void saving.run(save)}>{editing ? 'Speichern' : 'Anlegen'}</button> : undefined}
         remove={editing ? { onRemove: () => void remove(editing) } : undefined}>
+        {/* LoadGate legt den Inhalt in ein bloßes div; `stack` gibt ihm den Abstand der Blöcke (Sichtprüfung vor 0.26.0) */}
         <LoadGate state={loaded.state} retry={loaded.retry} what="die Ratenvereinbarungen">
-          {data && mode.kind === 'list' && (
-            <PlanList plans={data.plans} canCreate={data.options.settlements.length > 0 || data.options.months.length > 0}
-              onNew={openNew} onEdit={openEdit} onPrint={setPrinting} />
-          )}
-          {data && form && mode.kind !== 'list' && (
-            <PlanForm form={form} setForm={setForm} options={data.options} plan={editing} errors={errors} onSuggest={suggest} />
-          )}
-          {mode.kind === 'list' && data && data.plans.length > 0 && (
-            <>
-              {linesNote && <p className="muted m-0">{linesNote}</p>}
-              {paperSkipped && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
-              {logoNote && <NoticeBox level="info" title={logoNote.title} action={logoNote.text} />}
-              {paper === false && landlord.landlordName.trim() === '' && <p className="muted">{DEPOSIT_SENDER_MISSING_TEXT}</p>}
-            </>
-          )}
+          <div className="stack">
+            {data && mode.kind === 'list' && (
+              <PlanList plans={data.plans} canCreate={data.options.settlements.length > 0 || data.options.months.length > 0}
+                onNew={openNew} onEdit={openEdit} onPrint={setPrinting} />
+            )}
+            {data && form && mode.kind !== 'list' && (
+              <PlanForm form={form} setForm={setForm} options={data.options} plan={editing} errors={errors} onSuggest={suggest} />
+            )}
+            {mode.kind === 'list' && data && data.plans.length > 0 && (
+              <>
+                {linesNote && <p className="muted">{linesNote}</p>}
+                {paperSkipped && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
+                {logoNote && <NoticeBox level="info" title={logoNote.title} action={logoNote.text} />}
+                {paper === false && landlord.landlordName.trim() === '' && <p className="muted">{DEPOSIT_SENDER_MISSING_TEXT}</p>}
+              </>
+            )}
+          </div>
         </LoadGate>
       </Drawer>
       {printing && (
@@ -203,7 +206,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint }: {
     <>
       <CardHeader level={3} title="Vereinbarungen"
         aside={canCreate ? <button className="btn small secondary" onClick={onNew}>+ Ratenvereinbarung anlegen</button> : undefined} />
-      {plans.length === 0 && <p className="m-0">Für dieses Mietverhältnis ist noch keine Ratenvereinbarung angelegt.</p>}
+      {plans.length === 0 && <p>Für dieses Mietverhältnis ist noch keine Ratenvereinbarung angelegt.</p>}
       {plans.map((p) => {
         const lapsed = lapsedText(p)
         return (
@@ -234,8 +237,8 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint }: {
           </section>
         )
       })}
-      {!canCreate && <p className="muted m-0">{NOTHING_TO_AGREE}</p>}
-      <p className="muted m-0">Der Ausdruck zeigt die Vereinbarung, wie sie gespeichert ist; beide Seiten unterschreiben ihn.</p>
+      {!canCreate && <p className="muted">{NOTHING_TO_AGREE}</p>}
+      <p className="muted">Der Ausdruck zeigt die Vereinbarung, wie sie gespeichert ist; beide Seiten unterschreiben ihn.</p>
     </>
   )
 }
@@ -255,7 +258,7 @@ export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
   return (
     <>
       {plan ? (
-        <p className="m-0"><strong>{plan.label}</strong>, zusammen {fmtEuro(plan.totalCents)}. Gegenstand und Betrag einer Vereinbarung bleiben; für etwas anderes legen Sie eine neue an.</p>
+        <p><strong>{plan.label}</strong>, zusammen {fmtEuro(plan.totalCents)}. Gegenstand und Betrag einer Vereinbarung bleiben; für etwas anderes legen Sie eine neue an.</p>
       ) : (
         <>
           <fieldset className="field-group" id={errors.field('subject').id} tabIndex={-1}>
