@@ -151,6 +151,28 @@ Spanne, weicht wie das Restcent-Verfahren höchstens um einen Cent ab, und die T
 von 1,01 € einzeln gerundet: 1,02 €). Fiele einem Teil nach Tagen mehr zu, als er kostet, wird auf seinen Betrag begrenzt
 und die Warnung `commercial-share.capped` nennt beide Beträge, statt still zu kappen.
 
+### 3.4a Vorwegabzug an einem Teil (Integrationsdurchsicht vor 0.26.0)
+
+Befund: Der Vorwegabzug stand nur am bearbeiteten Teil. Straßenreinigung 1.200,00 € (01.07.2025 bis 30.06.2026), geteilt
+in 604,93 € und 595,07 €, am Teil 2025 „fest 300 €“: Das Formular zeigte „300,00 € vorweg“, abgezogen wurden 151,23 €
+(184/365), der Teil 2026 blieb ohne Abzug, der Laden trug 349,59 € statt 300,00 €, jede Wohnung 2026 24,79 € zu wenig, und
+ein späterer Zeitraumwechsel führte die Teile still mit 300 € zusammen.
+
+Entschieden:
+
+- **Der Vorwegabzug gilt für die ganze Rechnung** (`whole` in SPLIT_FIELDS). Wird er an einem Teil gesetzt, geändert oder
+  entfernt (auch still durch einen Wechsel des Schlüssels), schreibt der Server ihn in derselben Transaktion an alle Teile
+  derselben Quelle (`syncSourceCommercialShare` in repository.ts, wie `syncSourceSpread`); jeder Teil wird dabei wie beim
+  Speichern geprüft. Ein Teil hat nie einen anderen Vorwegabzug als seine Geschwister.
+- **Rücksprung**: Das Setzen an allen Teilen ist eine Gruppe im Verlauf und wird als ein Schritt zurückgenommen.
+- **Vorschau am Teil**: Sie rechnet mit dem Tagesanteil wie die Abrechnung (`commercialDeduction`) und nennt beide
+  Beträge: „151,23 € dieses Teils, 300,00 € der ganzen Rechnung vorweg auf die Gewerbeeinheiten, 453,70 € dieses Teils
+  verteilt der Schlüssel unter den übrigen Einheiten.“ Ein Prozentsatz gilt je Teil, dort bleibt die Vorschau wie bisher.
+- **Keine Datenbereinigung**: 0.25.0 kannte keinen Vorwegabzug (Tabelle `cost_item_commercial_share` erst mit Schritt
+  0147, #1015 unveröffentlicht); Bestände mit verschiedenen Teilen gibt es also nur aus Entwicklungsständen.
+
+Tests: api-vorwegabzug.test.ts („Vorwegabzug an einem Teil …“), client commercialShareForm.test.ts.
+
 ### 3.5 Steuer
 
 Zeilen des Vermieters wie bisher je Position; der Eigenanteil stammt aus der Verteilung. Umsatzsteuer der Position

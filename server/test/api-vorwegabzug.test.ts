@@ -165,3 +165,90 @@ test('Vorwegabzug: beim Wechsel des Zeitraums geteilt, trägt jeder Teil seinen 
     s.stop()
   }
 })
+
+// Integrationsdurchsicht vor 0.26.0: Der Vorwegabzug gilt für die ganze Rechnung (`whole` in SPLIT_FIELDS). Wird er an
+// einem Teil einer geteilten Rechnung gesetzt, geändert oder entfernt, schreibt der Server ihn in derselben Transaktion an
+// alle Teile derselben Quelle. Straßenreinigung 1.200,00 € für 01.07.2025 bis 30.06.2026, geteilt in 604,93 € (184 Tage)
+// und 595,07 €; „fest 300,00 €“ am Teil 2025 ergibt 151,23 € + 148,77 € = 300,00 € für den Laden (vorher nur 151,23 €
+// plus ein Drittel des Teils 2026, zusammen 349,59 €).
+async function splitStreet(s: Server): Promise<CostItem[]> {
+  const res = await send(s, 'POST', '/api/costItems/split', {
+    period: '2025-01', category: 'Straßenreinigung', description: 'Straßenreinigung', amountCents: 120000, key: 'area',
+    serviceFrom: '2025-07-01', serviceTo: '2026-06-30',
+  })
+  assert.equal(res.status, 201, await res.clone().text())
+  const parts = (await res.json() as CostItem[]).sort((a, b) => (a.period < b.period ? -1 : 1))
+  assert.deepEqual(parts.map((p) => [p.period, p.amountCents]), [['2025-01', 60493], ['2026-01', 59507]])
+  return parts
+}
+async function streetShares(s: Server, tenancyIds: string[]): Promise<{ byTenancy: Map<string, number>, total: number }> {
+  const parts = (await items(s)).filter((c) => c.category === 'Straßenreinigung')
+  const byTenancy = new Map<string, number>()
+  let total = 0
+  for (const period of [...new Set(parts.map((p) => p.period))]) {
+    const st = await s.api<Settlement>(`/api/settlement/${period}`)
+    const ids = new Set(parts.filter((p) => p.period === period).map((p) => p.id))
+    for (const x of st.statements) {
+      const cents = x.rows.filter((r) => ids.has(r.costItemId)).reduce((sum, r) => sum + r.shareCents, 0)
+      if (tenancyIds.includes(x.tenancyId)) byTenancy.set(x.tenancyId, (byTenancy.get(x.tenancyId) ?? 0) + cents)
+      total += cents
+    }
+  }
+  return { byTenancy, total }
+}
+
+test('Vorwegabzug an einem Teil gilt für alle Teile der Rechnung: Laden genau 300,00 €, auch nach einem Zeitraumwechsel', async () => {
+  const s = await startServer()
+  try {
+    const { shop, a, b } = await house(s)
+    const [first, second] = await splitStreet(s)
+    const share = { mode: 'amount', amountCents: 30000 }
+    await put<CostItem>(s, `/api/costItems/${first?.id}`, { commercialShare: share })
+    const parts = (await items(s)).filter((c) => c.category === 'Straßenreinigung')
+    for (const p of parts) assert.deepEqual(p.commercialShare, share, `Teil ${p.period} trägt den Vorwegabzug der Rechnung`)
+    const before = await streetShares(s, [shop.id, a.id, b.id])
+    assert.equal(before.byTenancy.get(shop.id), 30000, 'Laden insgesamt genau 300,00 €')
+    assert.equal(before.total, 120000, 'alle Anteile zusammen 1.200,00 €')
+    assert.equal((before.byTenancy.get(a.id) ?? 0) + (before.byTenancy.get(b.id) ?? 0), 90000)
+
+    // Ein späterer Zeitraumwechsel ändert die Summe nicht.
+    const rules = { startMonth: 1, changes: ['2026-04'] }
+    const preview = await post<PeriodChangePreview>(s, `/api/properties/${first?.propertyId}/period/preview`, { rules })
+    const res = await send(s, 'PUT', `/api/properties/${first?.propertyId}/period`, { rules, answers: { groups: {}, overrides: {}, taxYears: {}, token: preview.token, understood: true } })
+    assert.equal(res.status, 200, await res.clone().text())
+    const after = await streetShares(s, [shop.id, a.id, b.id])
+    assert.equal(after.byTenancy.get(shop.id), 30000, 'Laden nach dem Wechsel weiter 300,00 €')
+    assert.equal(after.total, 120000)
+
+    // Geändert und entfernt an einem anderen Teil: wieder alle.
+    const others = (await items(s)).filter((c) => c.category === 'Straßenreinigung')
+    const last = others[others.length - 1] ?? assert.fail('kein Teil')
+    await put<CostItem>(s, `/api/costItems/${last.id}`, { commercialShare: { mode: 'percent', basisPoints: 2000 } })
+    for (const p of (await items(s)).filter((c) => c.category === 'Straßenreinigung')) assert.deepEqual(p.commercialShare, { mode: 'percent', basisPoints: 2000 })
+    await put<CostItem>(s, `/api/costItems/${last.id}`, { commercialShare: null })
+    for (const p of (await items(s)).filter((c) => c.category === 'Straßenreinigung')) assert.equal(p.commercialShare, undefined)
+    assert.ok(second)
+  } finally {
+    s.stop()
+  }
+})
+
+test('Vorwegabzug an einem Teil: ein Schritt im Verlauf, Rückgängig nimmt ihn an allen Teilen zurück', async () => {
+  const s = await startServer()
+  try {
+    await house(s)
+    const [first, second] = await splitStreet(s)
+    const before = await journalOf(s)
+    await put<CostItem>(s, `/api/costItems/${second?.id}`, { commercialShare: { mode: 'amount', amountCents: 30000 } })
+    const street = async () => (await items(s)).filter((c) => c.category === 'Straßenreinigung').map((p) => p.commercialShare)
+    assert.deepEqual(await street(), [{ mode: 'amount', amountCents: 30000 }, { mode: 'amount', amountCents: 30000 }])
+    const journal = await journalOf(s)
+    assert.equal(journal.length, before.length + 1, 'ein Eintrag im Verlauf')
+    const entry = journal[0] ?? assert.fail('kein Eintrag')
+    await revert(s, entry.id)
+    assert.deepEqual(await street(), [undefined, undefined], 'beide Teile ohne Vorwegabzug')
+    assert.ok(first)
+  } finally {
+    s.stop()
+  }
+})

@@ -507,7 +507,7 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     `commercial-share.no-rest`, Fehler). `totalCents` der Zeile bleibt der Rechnungsbetrag (VIII ZR 93/15),
     `SettlementRow.commercialShare` nennt Seite und Abzug für den Druck (`totalNote`). Teile einer Rechnung tragen den
     Abzug anteilig nach Tagen, fortlaufend gerundet, damit die Teile genau den Betrag ergeben (`SPLIT_FIELDS` `whole`,
-    `commercialDeduction`); fiele einem Teil mehr zu als sein Betrag, warnt `commercial-share.capped` mit beiden Beträgen; eine Position mit Vorwegabzug fasst
+    `commercialDeduction`); an einem Teil gesetzt, geändert oder entfernt, schreibt `syncSourceCommercialShare` ihn in derselben Transaktion an alle Teile der Quelle; fiele einem Teil mehr zu als sein Betrag, warnt `commercial-share.capped` mit beiden Beträgen; eine Position mit Vorwegabzug fasst
     #946 nicht zusammen. Ein Wechsel auf einen Schlüssel ohne Vorwegabzug entfernt ihn still, außer der Rumpf nennt ihn.
     Übernahme aus dem Vorjahr: Prozent kommt mit, ein fester Betrag muss neu eingetragen werden. Tests
     calc-vorwegabzug.test.ts, api-vorwegabzug.test.ts, Invariante „#1015“ in calc.test.ts.

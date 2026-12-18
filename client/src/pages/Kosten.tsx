@@ -1584,7 +1584,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
             {/* #801: Art der Geräte und die Frage nach der Vereinbarung im Mietvertrag. */}
             <DeviceKeyFields form={form} units={units} tenancies={tenancies} period={period} kinds={deviceKinds} onChange={setForm} />
             {/* #1015: ein Betrag oder Anteil vorweg auf die Gewerbeeinheiten, der Rest nach dem Schlüssel. */}
-            <CommercialShareFields form={form} units={units} onChange={setForm} field={formErrors.field('commercialShare')} />
+            <CommercialShareFields form={form} units={units} onChange={setForm} field={formErrors.field('commercialShare')} part={storedItem ? { item: storedItem, period } : null} />
             {/* #98: Bezugszähler und verteilter Rest; ohne Wahl wie bisher („tragen Sie“). */}
             {showsMeterRest(form) && (
               <MeterRestFields form={form} meters={meters} units={units} allUnits={allUnits} onChange={setForm} field={formErrors.field('meterRest')} />

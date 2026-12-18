@@ -1,7 +1,8 @@
 // Vorwegabzug für Gewerbe (#1015) im Formular der Kostenposition: wann das Feld steht, die Auswahl, das Lesen der Eingabe
 // und die Vorschau. Regel und Prüfung stehen in shared/commercialShare.ts, dieselben wie am Server; hier nur, was die
 // Oberfläche dazu braucht.
-import { BASIS_POINTS_FULL, allowsCommercialShare, basisPointsText, commercialShareProblem } from '../../shared/commercialShare.ts'
+import { BASIS_POINTS_FULL, allowsCommercialShare, basisPointsText, commercialDeduction, commercialShareProblem } from '../../shared/commercialShare.ts'
+import { partShare } from '../../shared/splitPart.ts'
 import { roundHalfAway } from '../../shared/vat.ts'
 import type { CommercialShare, CostItem, Unit } from './types'
 import { fmtEuro, parseEuro } from './api'
@@ -74,12 +75,27 @@ export function signed(share: CommercialShare, amountCents: number): CommercialS
   return share.mode === 'amount' && amountCents < 0 && share.amountCents > 0 ? { mode: 'amount', amountCents: -share.amountCents } : share
 }
 
+// Die gespeicherte Position und ihr Abrechnungszeitraum, wenn das Formular eine bearbeitet: Ist sie ein Teil einer
+// geteilten Rechnung (`sourceId`), trägt sie von einem festen Betrag nur den Tagesanteil ihres Zeitraums.
+export type CommercialPart = {
+  item: Pick<CostItem, 'category' | 'serviceFrom' | 'serviceTo' | 'sourceId'>
+  period: { from: string; to: string }
+}
+
 // Die Vorschau unter dem Feld: wie viel vorweg geht und was verteilt wird. Leer, solange nichts zu rechnen ist.
-export function commercialSharePreview(form: { amount: string } & CommercialShareForm): string | null {
+// Am Teil einer geteilten Rechnung (Integrationsdurchsicht vor 0.26.0) rechnet sie mit dem Tagesanteil wie die Abrechnung
+// (`commercialDeduction`) und nennt den Betrag dieses Teils und den der ganzen Rechnung; der Server schreibt den
+// Vorwegabzug an alle Teile derselben Rechnung.
+export function commercialSharePreview(form: { amount: string } & CommercialShareForm, part: CommercialPart | null = null): string | null {
   const read = readCommercialShare(form)
   const amountCents = parseEuro(form.amount)
   if (read === null || 'unreadable' in read || amountCents === null || amountCents === 0) return null
   const share = signed(read, amountCents)
+  if (share.mode === 'amount' && part !== null && part.item.sourceId !== undefined && partShare(part.item, part.period) !== null) {
+    if (Math.sign(share.amountCents) !== Math.sign(amountCents)) return null
+    const deducted = commercialDeduction({ ...part.item, amountCents }, share, part.period).cents
+    return `${fmtEuro(deducted)} dieses Teils, ${fmtEuro(share.amountCents)} der ganzen Rechnung vorweg auf die Gewerbeeinheiten, ${fmtEuro(amountCents - deducted)} dieses Teils verteilt der Schlüssel unter den übrigen Einheiten.`
+  }
   const deducted = share.mode === 'percent' ? roundHalfAway((amountCents * share.basisPoints) / BASIS_POINTS_FULL) : share.amountCents
   if (Math.abs(deducted) > Math.abs(amountCents) || (share.mode === 'percent' && (share.basisPoints <= 0 || share.basisPoints > BASIS_POINTS_FULL))) return null
   return `${fmtEuro(deducted)} vorweg auf die Gewerbeeinheiten, ${fmtEuro(amountCents - deducted)} verteilt der Schlüssel unter den übrigen Einheiten.`
@@ -90,7 +106,7 @@ export function commercialSharePreview(form: { amount: string } & CommercialShar
 export const COMMERCIAL_AMOUNT_GROSS_HINT = 'Betrag brutto wie die Rechnung, also einschließlich Umsatzsteuer, wenn die Rechnung sie enthält.'
 
 // Hinweis am Feld des Werts: die Vorschau, sonst der allgemeine Satz; beim festen Betrag dazu der Satz zur Steuer.
-export function commercialValueHint(form: { amount: string } & CommercialShareForm): string {
-  const base = commercialSharePreview(form) ?? COMMERCIAL_SHARE_HINT
+export function commercialValueHint(form: { amount: string } & CommercialShareForm, part: CommercialPart | null = null): string {
+  const base = commercialSharePreview(form, part) ?? COMMERCIAL_SHARE_HINT
   return form.commercialMode === 'amount' ? `${base} ${COMMERCIAL_AMOUNT_GROSS_HINT}` : base
 }

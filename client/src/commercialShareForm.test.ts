@@ -57,4 +57,21 @@ describe('Vorwegabzug für Gewerbe im Kostenformular', () => {
     expect(commercialSharePreview({ amount: '', commercialMode: 'percent', commercialValue: '30' })).toBeNull()
     expect(commercialSharePreview({ amount: '1.000,00', commercialMode: '', commercialValue: '' })).toBeNull()
   })
+
+  // Integrationsdurchsicht vor 0.26.0: Am Teil einer geteilten Rechnung rechnet die Vorschau wie die Abrechnung mit dem
+  // Tagesanteil (`commercialDeductionCents`) und nennt den Betrag dieses Teils und den der ganzen Rechnung.
+  it('Vorschau am Teil einer geteilten Rechnung: Tagesanteil dieses Teils und Betrag der ganzen Rechnung', () => {
+    const item = { category: 'Straßenreinigung', serviceFrom: '2025-07-01', serviceTo: '2026-06-30', sourceId: 'q1' }
+    const first = { item, period: { from: '2025-01-01', to: '2025-12-31' } }
+    const form = { amount: '604,93', commercialMode: 'amount' as const, commercialValue: '300' }
+    const text = commercialSharePreview(form, first) ?? ''
+    expect(text).toMatch(/^151,23\s€ dieses Teils, 300,00\s€ der ganzen Rechnung vorweg auf die Gewerbeeinheiten/)
+    expect(text).toMatch(/453,70\s€ dieses Teils verteilt der Schlüssel/)
+    const second = { item, period: { from: '2026-01-01', to: '2026-12-31' } }
+    expect(commercialSharePreview({ ...form, amount: '595,07' }, second)).toMatch(/^148,77\s€ dieses Teils, 300,00\s€ der ganzen Rechnung/)
+    expect(commercialValueHint(form, first)).toMatch(/^151,23\s€ dieses Teils/)
+    // Ein Prozentsatz gilt je Teil; ohne Quelle bleibt es bei der Vorschau der ganzen Rechnung.
+    expect(commercialSharePreview({ amount: '604,93', commercialMode: 'percent', commercialValue: '30' }, first)).toMatch(/^181,48\s€ vorweg/)
+    expect(commercialSharePreview({ amount: '1.200,00', commercialMode: 'amount', commercialValue: '300' }, { item: { ...item, sourceId: undefined }, period: first.period })).toMatch(/^300,00\s€ vorweg/)
+  })
 })

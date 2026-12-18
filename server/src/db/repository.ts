@@ -2141,6 +2141,30 @@ export async function syncSourceSpread(tx: Executor, before: CostItem, after: Co
   await tx.update(costItems).set({ spreadYears: after.spreadYears ?? null }).where(and(eq(costItems.sourceId, after.sourceId), ne(costItems.id, after.id)))
 }
 
+// Vorwegabzug für Gewerbe (#1015, Integrationsdurchsicht vor 0.26.0): Er beschreibt die ganze Rechnung (`whole` in
+// SPLIT_FIELDS). Wird er an einem Teil gesetzt, geändert oder entfernt, schreibt der Server ihn an alle Teile derselben
+// Quelle, in derselben Transaktion und damit in einer Gruppe des Verlaufs; ein Teil hat nie einen anderen als seine
+// Geschwister. Vorher stand er nur am bearbeiteten Teil: „fest 300 €“ am Teil 2025 zog dort den Tagesanteil ab, der Teil
+// 2026 blieb ohne, und der Laden trug 349,59 € statt 300,00 €. Jeder Teil wird wie beim Speichern geprüft (Vorzeichen).
+export async function syncSourceCommercialShare(tx: Executor, before: CostItem, after: CostItem): Promise<void> {
+  if (after.sourceId === undefined || JSON.stringify(before.commercialShare ?? null) === JSON.stringify(after.commercialShare ?? null)) return
+  const siblings = await tx.select({ id: costItems.id, amountCents: costItems.amountCents, description: costItems.description })
+    .from(costItems).where(and(eq(costItems.sourceId, after.sourceId), ne(costItems.id, after.id)))
+  const share = after.commercialShare
+  for (const sibling of siblings) {
+    if (share !== undefined) {
+      const problem = commercialShareProblem({ ...after, amountCents: sibling.amountCents, description: sibling.description }, share)
+      if (problem !== null) throw new ContractError(problem)
+    }
+    await tx.delete(costItemCommercialShare).where(eq(costItemCommercialShare.costItemId, sibling.id))
+    if (share !== undefined) {
+      await tx.insert(costItemCommercialShare).values(share.mode === 'amount'
+        ? { costItemId: sibling.id, mode: 'amount', amountCents: share.amountCents, basisPoints: null }
+        : { costItemId: sibling.id, mode: 'percent', amountCents: null, basisPoints: share.basisPoints })
+    }
+  }
+}
+
 // Die Jahre des Zeitraums, in dem eine Position steht, bei einer Heizposition unter eigener Heizperiode deren Jahre.
 async function yearSpanOf(db: Executor, c: CostItem): Promise<YearSpan> {
   const p = periodOfKey(await itemRules(db, c), c.period)
@@ -3844,6 +3868,7 @@ const costItemCollection: Collection<CostItem> = {
   guard: guardCostItem,
   afterReplace: async (db, before, after) => {
     await syncSourceSpread(db, before, after)
+    await syncSourceCommercialShare(db, before, after)
     // Netz unter dem Wächter beim Objektwechsel wie bei der Wohnung (#180): Was `guardCostItem` nicht kennt, rollt die
     // Transaktion zurück, statt einen Bestand zu hinterlassen, den das eigene Backup nicht mehr einspielt.
     if (before.propertyId === after.propertyId) return
@@ -4119,6 +4144,7 @@ export async function patchCostItemIn(tx: Executor, current: CostItem, body: unk
   await guardCostItem(tx, current, entity, body)
   await costItemCollection.replace(tx, entity)
   await syncSourceSpread(tx, current, entity)
+  await syncSourceCommercialShare(tx, current, entity)
 }
 
 // ---------- Eine Rechnung aufteilen (#208, Entwurf 3.4) ----------
