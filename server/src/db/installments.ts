@@ -43,6 +43,7 @@ export async function readInstallmentPlans(db: Executor): Promise<InstallmentPla
       subject: p.subject,
       ...(p.designation !== null ? { designation: p.designation } : {}),
       agreedOn: p.agreedOn,
+      createdOn: p.createdOn,
       totalCents: p.totalCents,
       rates: rates.filter((r) => r.planId === p.id).map((r) => ({ dueOn: r.dueOn, cents: r.cents })),
       ...(p.subject === 'arrears' ? { months: own } : {}),
@@ -93,8 +94,10 @@ function monthsOf(raw: unknown): InstallmentMonth[] {
 // je Abrechnung der offene Rest der Nachzahlung, je Monat der mahnfähige Rückstand am Tag der Vereinbarung.
 export type InstallmentLimits = { settlements: ReadonlyMap<string, number>; months: ReadonlyMap<string, number> }
 
-// Der Rumpf über den bisherigen Stand gelegt und geprüft. Mietverhältnis und Gegenstand wechseln nicht.
-export function mergeInstallmentPlan(current: InstallmentPlan | null, id: string, body: unknown, others: readonly InstallmentPlan[], limits: InstallmentLimits): InstallmentPlan {
+// Der Rumpf über den bisherigen Stand gelegt und geprüft. Mietverhältnis und Gegenstand wechseln nicht. `today` wird beim
+// Anlegen der Tag des Anlegens (`createdOn`); ein `createdOn` im Rumpf zählt nie, beim Ändern bleibt der gespeicherte.
+export function mergeInstallmentPlan(current: InstallmentPlan | null, id: string, body: unknown, others: readonly InstallmentPlan[], limits: InstallmentLimits, today: string): InstallmentPlan {
+  const createdOn = current?.createdOn ?? today
   const tenancy = fieldOf(body, 'tenancyId')
   const tenancyId = current?.tenancyId ?? (typeof tenancy.value === 'string' ? tenancy.value : '')
   if (tenancyId === '') throw new InstallmentError(400, 'Bitte wählen Sie das Mietverhältnis.')
@@ -161,13 +164,13 @@ export function mergeInstallmentPlan(current: InstallmentPlan | null, id: string
   if (note.length > NOTE_MAX) throw new InstallmentError(400, `Die Notiz hat höchstens ${NOTE_MAX} Zeichen.`)
 
   return {
-    id, tenancyId, subject, ...(designation !== undefined ? { designation } : {}), agreedOn, totalCents, rates,
+    id, tenancyId, subject, ...(designation !== undefined ? { designation } : {}), agreedOn, createdOn, totalCents, rates,
     ...(months !== undefined ? { months } : {}), acceleration, ...(note !== '' ? { note } : {}),
   }
 }
 
 export async function writeInstallmentPlan(db: Executor, plan: InstallmentPlan, isNew: boolean): Promise<void> {
-  const row = { tenancyId: plan.tenancyId, subject: plan.subject, designation: plan.designation ?? null, agreedOn: plan.agreedOn, totalCents: plan.totalCents, acceleration: plan.acceleration, note: plan.note ?? null }
+  const row = { tenancyId: plan.tenancyId, subject: plan.subject, designation: plan.designation ?? null, agreedOn: plan.agreedOn, createdOn: plan.createdOn, totalCents: plan.totalCents, acceleration: plan.acceleration, note: plan.note ?? null }
   if (isNew) await db.insert(installmentPlans).values({ id: plan.id, ...row })
   else await db.update(installmentPlans).set(row).where(eq(installmentPlans.id, plan.id))
   await db.delete(installmentPlanRates).where(eq(installmentPlanRates.planId, plan.id))

@@ -25,6 +25,7 @@ CREATE TABLE `installment_plans` (
 	`subject` text NOT NULL,
 	`designation` text,
 	`agreed_on` text NOT NULL,
+	`created_on` text NOT NULL,
 	`total_cents` integer NOT NULL,
 	`acceleration` integer DEFAULT false NOT NULL,
 	`note` text,
@@ -32,7 +33,8 @@ CREATE TABLE `installment_plans` (
 	CONSTRAINT "installment_plans_subject_known" CHECK("subject" IN ('settlement', 'arrears')),
 	CONSTRAINT "installment_plans_designation_valid" CHECK(("subject" = 'settlement') = ("designation" IS NOT NULL AND length("designation") > 0)),
 	CONSTRAINT "installment_plans_total_positive" CHECK("total_cents" > 0),
-	CONSTRAINT "installment_plans_agreed_on_valid" CHECK("agreed_on" IS NULL OR "agreed_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')
+	CONSTRAINT "installment_plans_agreed_on_valid" CHECK("agreed_on" IS NULL OR "agreed_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+	CONSTRAINT "installment_plans_created_on_valid" CHECK("created_on" IS NULL OR "created_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')
 );
 --> statement-breakpoint
 CREATE INDEX `installment_plans_tenancy_idx` ON `installment_plans` (`tenancy_id`);

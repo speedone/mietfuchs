@@ -2,8 +2,10 @@
 // Mietkonto (gestundeter Rückstand), offene Posten (überfällige Rate), Verlauf.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { InstallmentOptions, InstallmentPlan, InstallmentPlanView, RentLedger, SettlementClaims, Tenancy, Unit } from '../../shared/types.ts'
-import { errorFrom, withEnv, type Server } from '../testing/api.ts'
+import { eq } from 'drizzle-orm'
+import type { InstallmentOptions, InstallmentPlan, InstallmentPlanView, RentLedger, RentStatement, SettlementClaims, Tenancy, Unit } from '../../shared/types.ts'
+import { errorFrom, inDatabase, withEnv, type Server } from '../testing/api.ts'
+import { installmentPlans } from '../src/db/schema.ts'
 import { journalOf } from '../testing/revert.ts'
 
 const send = (s: Server, method: string, url: string, body?: unknown) =>
@@ -115,6 +117,104 @@ test('Nachzahlung in Raten: angelegt, offene Posten tragen die Vereinbarung, nur
   assert.ok(view)
   assert.deepEqual(view.rates.map((r) => r.state), ['paid', 'overdue', 'open'])
   assert.equal(view.label, `Nachzahlung aus der ${own.label}`)
+  // Die Rate vom 02.03. ist erst nach dem Anlegen eingetragen; ab dem gedruckten Tag gezahlt ist sie eine Rate, kein Anlass zur Prüfung.
+  assert.equal(view.capped, undefined)
   // Eine zweite Vereinbarung über dieselbe Nachzahlung: 409.
   assert.equal((await send(s, 'POST', '/api/installment-plans', { tenancyId: t.id, subject: 'settlement', designation: claim.designation, agreedOn: '2026-02-15', rates: [{ dueOn: '2026-03-01', cents: 100 }] })).status, 409)
+}))
+
+// Durchsicht M2: Der Server setzt den Tag des Anlegens (`createdOn`), der Rumpf kann ihn nicht vorgeben. Um „angelegt am
+// 20.12., angesehen am 20.01.“ zu prüfen, läuft der Server mit heute = 20.01. und der Tag des Anlegens wird danach in der
+// Datei zurückgesetzt, so wie er am 20.12. geschrieben worden wäre (der Server liest den Bestand nach einer fremden
+// Änderung neu).
+const createdOnSet = (s: Server, id: string, day: string) => inDatabase(s, async (db) => { await db.update(installmentPlans).set({ createdOn: day }).where(eq(installmentPlans.id, id)) })
+
+test('Mietrückstand in Raten: eine Zahlung vor dem Anlegen zählt nicht als Rate, auch wenn der gedruckte Tag früher liegt (Durchsicht M2)', () => withEnv({ NKA_TEST_TODAY: '2026-01-20' }, async (s) => {
+  const t = await tenancyOf(s)
+  await rent(s, t.id, '2025-10-02', 95000)
+  // November offen; am 10.12. zahlt der Mieter 500 € (ohne Bestimmung: die Vorauszahlungen von November und Dezember,
+  // dann 200 € Kaltmiete des Novembers), am 20.12. werden die übrigen 600 € des Novembers vereinbart, gedruckt mit dem 05.12.
+  await rent(s, t.id, '2025-12-10', 50000)
+  const options = await s.api<InstallmentOptions>(`/api/installment-plans/options?tenancyId=${t.id}`)
+  const november = options.months.find((m) => m.month === '2025-11')
+  assert.deepEqual(november, { month: '2025-11', cents: 60000 })
+  const plan = await post<InstallmentPlan>(s, '/api/installment-plans', { tenancyId: t.id, subject: 'arrears', agreedOn: '2025-12-05', createdOn: '2025-01-01', months: [november], rates: [{ dueOn: '2026-01-15', cents: 30000 }, { dueOn: '2026-02-15', cents: 30000 }] })
+  assert.equal(plan.createdOn, '2026-01-20', 'den Tag des Anlegens setzt der Server')
+  await createdOnSet(s, plan.id, '2025-12-20')
+  // Am 05.01. zahlt der Mieter 950 € ohne Bestimmung: Sie tilgen die fälligen Vorauszahlungen und den Dezember, nicht den
+  // gestundeten November; vom Januar bleiben 800 € offen.
+  await rent(s, t.id, '2026-01-05', 95000)
+  const [view] = await s.api<InstallmentPlanView[]>('/api/installment-plans')
+  assert.ok(view)
+  assert.equal(view.createdOn, '2025-12-20')
+  assert.equal(view.paidCents, 0, 'die 500 € vom 10.12. stecken schon im vereinbarten Betrag')
+  assert.equal(view.openCents, 60000)
+  assert.equal(view.overdueCents, 30000)
+  assert.equal(view.capped, undefined)
+  // Mietkonto und Zahlungserinnerung sagen dasselbe: November mit der überfälligen ersten Rate, dazu der Januar.
+  const { statement, reminder } = await s.api<{ statement: RentStatement; reminder: { open: { month: string; openCents: number }[]; totalCents: number } }>(`/api/rentledger/2026/statement/${t.id}`)
+  assert.equal(reminder.open.find((m) => m.month === '2025-11')?.openCents, view.overdueCents)
+  assert.equal(reminder.open.find((m) => m.month === '2025-12')?.openCents, undefined)
+  assert.equal(statement.openTotalCents, 30000 + 80000)
+  assert.equal(await arrearsOf(s, t.id), 30000 + 80000)
+}))
+
+test('Nachzahlung in Raten: eine Zahlung vor dem Anlegen zählt nicht als Rate, auch wenn der gedruckte Tag früher liegt (Durchsicht M2)', () => withEnv({ NKA_TEST_TODAY: '2026-05-10' }, async (s) => {
+  const t = await tenancyOf(s)
+  for (const m of ['10', '11', '12']) await post(s, '/api/payments', { tenancyId: t.id, date: `2025-${m}-02`, amountCents: 95000, kind: 'rent', designatedMonth: `2025-${m}` })
+  for (const m of ['01', '02', '03', '04', '05']) await post(s, '/api/payments', { tenancyId: t.id, date: `2026-${m}-02`, amountCents: 95000, kind: 'rent', designatedMonth: `2026-${m}` })
+  await post(s, '/api/costItems', { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer 2025', amountCents: 600000, key: 'area' })
+  assert.equal((await send(s, 'POST', '/api/settlement/2025-01/close', { sentAt: '2026-02-01' })).status, 201)
+  const [claim] = (await s.api<InstallmentOptions>(`/api/installment-plans/options?tenancyId=${t.id}`)).settlements
+  assert.ok(claim)
+  // Am 05.03. zahlt der Mieter 100 €; am 01.04. wird der Rest vereinbart, gedruckt mit dem 01.03.
+  await post(s, '/api/payments', { tenancyId: t.id, date: '2026-03-05', amountCents: 10000, kind: 'settlement', designatedSettlement: claim.designation })
+  const open = claim.openCents - 10000
+  const half = Math.floor(open / 2)
+  const plan = await post<InstallmentPlan>(s, '/api/installment-plans', { tenancyId: t.id, subject: 'settlement', designation: claim.designation, agreedOn: '2026-03-01', rates: [{ dueOn: '2026-05-01', cents: half }, { dueOn: '2026-06-01', cents: open - half }] })
+  await createdOnSet(s, plan.id, '2026-04-01')
+  const [view] = await s.api<InstallmentPlanView[]>('/api/installment-plans')
+  assert.ok(view)
+  assert.equal(view.paidCents, 0, 'die 100 € vom 05.03. stecken schon im vereinbarten Betrag')
+  assert.equal(view.overdueCents, half)
+  assert.equal(view.capped, undefined)
+  const own = (await s.api<SettlementClaims>('/api/settlement-claims')).claims.find((c) => c.designation === claim.designation)
+  assert.ok(own)
+  assert.equal(own.openCents, open)
+  assert.equal(own.installmentOverdueCents, view.overdueCents)
+}))
+
+test('Nachzahlung in Raten: nach dem Wiederöffnen der Abrechnung ist nichts offen und die Vereinbarung zu prüfen; neu abgeschlossen gilt sie wieder (Durchsicht S7)', () => withEnv({ NKA_TEST_TODAY: '2026-04-20' }, async (s) => {
+  const t = await tenancyOf(s)
+  for (const m of ['10', '11', '12']) await post(s, '/api/payments', { tenancyId: t.id, date: `2025-${m}-02`, amountCents: 95000, kind: 'rent', designatedMonth: `2025-${m}` })
+  for (const m of ['01', '02', '03', '04']) await post(s, '/api/payments', { tenancyId: t.id, date: `2026-${m}-02`, amountCents: 95000, kind: 'rent', designatedMonth: `2026-${m}` })
+  const item = await post<{ id: string }>(s, '/api/costItems', { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer 2025', amountCents: 600000, key: 'area' })
+  assert.equal((await send(s, 'POST', '/api/settlement/2025-01/close', { sentAt: '2026-02-01' })).status, 201)
+  const [claim] = (await s.api<InstallmentOptions>(`/api/installment-plans/options?tenancyId=${t.id}`)).settlements
+  assert.ok(claim)
+  await post(s, '/api/installment-plans', { tenancyId: t.id, subject: 'settlement', designation: claim.designation, agreedOn: '2026-02-15', acceleration: true, rates: [{ dueOn: '2026-03-01', cents: claim.openCents }] })
+  const before = (await s.api<InstallmentPlanView[]>('/api/installment-plans'))[0]
+  assert.equal(before?.lapsedOn, '2026-03-01')
+
+  assert.equal((await send(s, 'DELETE', '/api/settlement/2025-01/close')).status, 200)
+  const reopened = (await s.api<InstallmentPlanView[]>('/api/installment-plans'))[0]
+  assert.ok(reopened)
+  assert.equal(reopened.label, 'Nachzahlung aus einer Abrechnung, die nicht mehr abgeschlossen ist')
+  assert.equal(reopened.openCents, 0)
+  assert.equal(reopened.overdueCents, 0)
+  assert.equal(reopened.lapsedOn, undefined)
+  assert.equal(reopened.capped, true)
+
+  // Kleiner neu abgeschlossen: offen ist der kleinere Posten, die Vereinbarung bleibt zu prüfen.
+  assert.equal((await send(s, 'PUT', `/api/costItems/${item.id}`, { amountCents: 300000 })).status, 200)
+  assert.equal((await send(s, 'POST', '/api/settlement/2025-01/close', { sentAt: '2026-02-01' })).status, 201)
+  const own = (await s.api<SettlementClaims>('/api/settlement-claims')).claims.find((c) => c.designation === claim.designation)
+  assert.ok(own)
+  assert.ok(own.openCents < claim.openCents && own.openCents > 0)
+  const again = (await s.api<InstallmentPlanView[]>('/api/installment-plans'))[0]
+  assert.ok(again)
+  assert.equal(again.openCents, own.openCents)
+  assert.equal(again.overdueCents, own.openCents)
+  assert.equal(again.capped, true)
+  assert.equal(own.installmentOverdueCents, own.openCents)
 }))

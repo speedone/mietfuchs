@@ -227,13 +227,18 @@ export const RATE_STATE_LABELS: Record<InstallmentRateState, string> = {
 export const rateStateTone = (s: InstallmentRateState): 'green' | 'red' | 'neutral' => (s === 'paid' ? 'green' : s === 'overdue' ? 'red' : 'neutral')
 
 // Stand einer Vereinbarung in einem Satz.
-export function planSummary(v: Pick<InstallmentPlanView, 'agreedOn' | 'totalCents' | 'rates' | 'paidCents' | 'openCents' | 'overdueCents'>): string {
+// Ist der vereinbarte Betrag höher als der noch offene (`capped`, Durchsicht S1), heißt offen 0,00 € nicht „Alles bezahlt“.
+export function planSummary(v: Pick<InstallmentPlanView, 'agreedOn' | 'totalCents' | 'rates' | 'paidCents' | 'openCents' | 'overdueCents' | 'capped'>): string {
   const n = v.rates.length
   const head = `Vereinbart am ${fmtDate(v.agreedOn)}: ${fmtEuro(v.totalCents)} in ${n === 1 ? 'einer Rate' : `${n} Raten`}.`
-  if (v.openCents === 0) return `${head} Alles bezahlt.`
+  if (v.openCents === 0 && !v.capped) return `${head} Alles bezahlt.`
   const overdue = v.overdueCents > 0 ? `, davon überfällig ${fmtEuro(v.overdueCents)}` : ''
   return `${head} Gezahlt ${fmtEuro(v.paidCents)}, offen ${fmtEuro(v.openCents)}${overdue}.`
 }
+
+// Der Server begrenzt den Stand auf das wirklich Offene (Wiederöffnen, später eingetragene ältere Zahlung, kleinerer
+// Rückstand); der Vermieter soll die Vereinbarung dann ansehen.
+export const CAPPED_TEXT = 'Der vereinbarte Betrag ist höher als der noch offene; prüfen Sie die Vereinbarung.'
 
 // Mit Verfallklausel und überfälliger Rate: was nach der Klausel verlangt werden kann. Mietfuchs rechnet nicht damit.
 export function lapsedText(v: Pick<InstallmentPlanView, 'lapsedOn' | 'openCents'>): string | null {
@@ -248,9 +253,9 @@ export const monthsText = (months: readonly InstallmentMonth[]): string => month
 // rechnet nicht selbst mit dem Verfall; die Rechtsprechung zur widerspruchslosen Annahme ist nicht im Volltext gelesen).
 export const ACCELERATION_LABEL = 'Verfallklausel in den Ausdruck aufnehmen'
 export const ACCELERATION_HINT =
-  'Mit der Klausel steht im Ausdruck: Wird eine Rate nicht bis zu ihrem Fälligkeitstag vollständig gezahlt, ist der ganze dann noch offene Betrag sofort fällig. ' +
+  'Mit der Klausel steht im Ausdruck: Gerät der Mieter mit einer Rate ganz oder teilweise in Verzug (§ 286 BGB), wird der gesamte noch offene Betrag sofort fällig. ' +
   'Mietfuchs verlangt den Rest nicht von selbst; es zeigt nur, wenn eine Rate überfällig ist. Ob die Klausel in Ihrem Fall trägt, ist rechtlich nicht abschließend geklärt; ' +
-  'wer verspätete Raten ohne Widerspruch annimmt, kann sich womöglich nicht mehr auf sie berufen. Im Zweifel ohne.'
+  'wer verspätete Raten ohne Widerspruch annimmt, kann sich womöglich nicht mehr auf sie berufen.'
 
 // Entwurf, Punkt 5: Eine schon erklärte Kündigung heilt die Vereinbarung nicht von selbst; ob sie ein schon entstandenes
 // Kündigungsrecht entfallen lässt, hängt vom Einzelfall ab. Mietfuchs sagt das und prüft es nicht.

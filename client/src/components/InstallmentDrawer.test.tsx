@@ -13,7 +13,7 @@ const OPTIONS: InstallmentOptions = {
   months: [{ month: '2026-10', cents: 80000 }, { month: '2026-11', cents: 80000 }],
 }
 const PLAN: InstallmentPlanView = {
-  id: 'p1', tenancyId: 't', subject: 'settlement', designation: 'nk:2025', agreedOn: '2026-11-15', totalCents: 30000, acceleration: false,
+  id: 'p1', tenancyId: 't', subject: 'settlement', designation: 'nk:2025', agreedOn: '2026-11-15', createdOn: '2026-11-15', totalCents: 30000, acceleration: false,
   rates: [
     { dueOn: '2026-12-01', cents: 15000, paidCents: 15000, state: 'paid' },
     { dueOn: '2027-01-01', cents: 15000, paidCents: 0, state: 'open' },
@@ -150,4 +150,12 @@ test('Pflicht sind die Felder, deren Fehlen die Prüfung meldet: Tag und Betrag 
     expect((within(form).getByLabelText(label) as HTMLInputElement).required).toBe(true)
   }
   expect((within(form).getByLabelText('Anzahl der Raten') as HTMLInputElement).required).toBe(false)
+})
+
+test('vereinbart mehr als noch offen: das Fenster sagt es und meldet nicht „Alles bezahlt“ (Durchsicht S1)', async () => {
+  plans = [{ ...PLAN, paidCents: 0, openCents: 0, overdueCents: 0, capped: true, rates: PLAN.rates.map((r) => ({ ...r, paidCents: r.cents, state: 'paid' as const })) }]
+  const { drawer } = await open()
+  const notice = await within(drawer).findByText('Der vereinbarte Betrag ist höher als der noch offene; prüfen Sie die Vereinbarung.')
+  expect(notice).toBeTruthy()
+  expect(within(drawer).queryByText(/Alles bezahlt/)).toBeNull()
 })

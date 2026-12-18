@@ -20,9 +20,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   in den Stammdaten beim Mietverhältnis unter „Mehr“. Vorschlag „n gleiche Raten ab Monat“ (Rest-Cent auf der letzten),
   Stand je Rate (bezahlt, offen, überfällig) und ein Schreiben zum Ausdrucken; eine Verfallklausel ist wählbar, nie
   vorgewählt. Bis zu ihrer Fälligkeit gestundete Raten sind kein Rückstand: Mietkonto, offene Posten und
-  Zahlungserinnerung nennen nur, was überfällig ist. Mietzahlungen nach dem Tag der Vereinbarung tilgen zuerst die
-  laufende Miete, nicht die gestundeten Monate; ohne Vereinbarung ändert sich nichts. Für die Steuer zählt jede Rate im
-  Jahr der Zahlung ([#988](https://github.com/speedone/mietfuchs/issues/988)).
+  Zahlungserinnerung nennen nur, was überfällig ist. Mietzahlungen nach dem Anlegen der Vereinbarung tilgen zuerst, was
+  am Tag der Zahlung fällig ist, eine Rate erst ab ihrem Fälligkeitstag; als Rate gezählt wird nur, was seit dem Anlegen
+  gezahlt ist. Ist der vereinbarte Betrag höher als der noch offene, sagt es das Fenster. Ohne Vereinbarung ändert sich
+  nichts. Für die Steuer folgt der Monat der Tilgung; Zahlungen um den Jahreswechsel können einem anderen Monat zufallen
+  als ohne Vereinbarung ([#988](https://github.com/speedone/mietfuchs/issues/988)).
 
 ### Behoben
 

@@ -7,7 +7,7 @@ import { deferralParts, planStatus } from '../src/installments.ts'
 import type { InstallmentPlan } from '../../shared/types.ts'
 
 const plan = (over: Partial<InstallmentPlan> = {}): InstallmentPlan => ({
-  id: 'r1', tenancyId: 't1', subject: 'settlement', designation: 'objekt:o1|2025', agreedOn: '2026-01-10', totalCents: 90000,
+  id: 'r1', tenancyId: 't1', subject: 'settlement', designation: 'objekt:o1|2025', agreedOn: '2026-01-10', createdOn: '2026-01-10', totalCents: 90000,
   rates: [{ dueOn: '2026-02-01', cents: 30000 }, { dueOn: '2026-03-01', cents: 30000 }, { dueOn: '2026-04-01', cents: 30000 }],
   acceleration: false, ...over,
 })
@@ -54,6 +54,37 @@ test('Stand: mehr gezahlt als vereinbart zählt höchstens den Betrag, weniger a
   assert.equal(planStatus(plan(), -500, '2026-05-01').paidCents, 0)
 })
 
+test('Stand: offen höchstens, was vom Gegenstand noch offen ist; ohne offenen Betrag kein Verfall (Durchsicht S1)', () => {
+  // Am 02.03. ist die erste Rate überfällig; offen sind vom Gegenstand aber nur noch 300 € (Abrechnung kleiner neu abgeschlossen).
+  const capped = planStatus(plan({ acceleration: true }), 0, '2026-03-02', 30000)
+  assert.equal(capped.openCents, 30000)
+  assert.equal(capped.paidCents, 0)
+  assert.equal(capped.overdueCents, 0)
+  assert.equal(capped.lapsedOn, undefined)
+  assert.equal(capped.capped, true)
+  assert.deepEqual(capped.rates.map((r) => r.state), ['paid', 'paid', 'open'])
+  const nothing = planStatus(plan({ acceleration: true }), 0, '2026-05-02', 0)
+  assert.equal(nothing.openCents, 0)
+  assert.equal(nothing.overdueCents, 0)
+  assert.equal(nothing.lapsedOn, undefined)
+  assert.equal(nothing.capped, true)
+  // Ohne Grenze oder mit mehr offen als verlangt: wie bisher, ohne Kennzeichen.
+  assert.equal(planStatus(plan({ acceleration: true }), 0, '2026-03-02', 200000).lapsedOn, '2026-02-01')
+  assert.equal(planStatus(plan(), 0, '2026-03-02', 90000).capped, undefined)
+  // Erklärt eine Zahlung ab dem gedruckten Tag das Weniger (vor dem Anlegen gezahlt, danach eingetragen), kein Kennzeichen.
+  const explained = planStatus(plan(), 0, '2026-03-02', 60000, 30000)
+  assert.equal(explained.capped, undefined)
+  assert.equal(explained.openCents, 60000)
+})
+
+test('Offene Posten: die Erinnerung fordert höchstens, was vom Posten offen ist (Durchsicht S1)', async () => {
+  const { withInstallments } = await import('../src/installments.ts')
+  const c = { tenancyId: 't1', designation: 'objekt:o1|2025', openCents: 20000, payments: [] as { paymentId: string; date: string; cents: number }[] }
+  const [x] = withInstallments([c], [plan()], '2026-03-02')
+  assert.equal(x?.installmentOverdueCents, 0)
+  assert.equal(x?.installmentSuggestedCents, 20000)
+})
+
 test('Monate: Raten verteilen sich der Reihe nach auf die Monate, älteste zuerst', () => {
   const parts = deferralParts(plan({
     subject: 'arrears', totalCents: 120000, months: [{ month: '2025-11', cents: 80000 }, { month: '2025-12', cents: 40000 }],
@@ -69,15 +100,30 @@ test('Monate: Raten verteilen sich der Reihe nach auf die Monate, älteste zuers
 
 test('Offene Posten: vorgeschlagen wird die fällige Rate, sonst die nächste', async () => {
   const { withInstallments } = await import('../src/installments.ts')
-  const c = { tenancyId: 't1', designation: 'objekt:o1|2025', payments: [] as { paymentId: string; date: string; cents: number }[] }
+  const c = { tenancyId: 't1', designation: 'objekt:o1|2025', openCents: 90000, payments: [] as { paymentId: string; date: string; cents: number }[] }
   // Erste Rate (01.02.) überfällig, zweite (01.03.) heute fällig: beide zusammen.
   assert.equal(withInstallments([c], [plan()], '2026-03-01')[0]?.installmentSuggestedCents, 60000)
   // Vor der ersten Fälligkeit: die erste Rate.
   assert.equal(withInstallments([c], [plan()], '2026-01-20')[0]?.installmentSuggestedCents, 30000)
   // Erste Rate zur Hälfte bezahlt, vor dem 01.03.: der Rest der ersten.
-  const paid = { ...c, payments: [{ paymentId: 'x', date: '2026-01-15', cents: 10000 }] }
+  const paid = { ...c, openCents: 80000, payments: [{ paymentId: 'x', date: '2026-01-15', cents: 10000 }] }
   assert.equal(withInstallments([paid], [plan()], '2026-02-10')[0]?.installmentSuggestedCents, 20000)
   // Alles bezahlt: nichts.
-  const all = { ...c, payments: [{ paymentId: 'x', date: '2026-01-15', cents: 90000 }] }
+  const all = { ...c, openCents: 0, payments: [{ paymentId: 'x', date: '2026-01-15', cents: 90000 }] }
   assert.equal(withInstallments([all], [plan()], '2026-02-10')[0]?.installmentSuggestedCents, 0)
+})
+
+test('Zwei Vereinbarungen mit Raten an denselben Tagen: jede zählt nur, was auf ihre Monate getilgt ist (Durchsicht S7)', async () => {
+  const { planViews, deferredRentOf } = await import('../src/installments.ts')
+  const { allocateRentPayments } = await import('../src/rentAllocation.ts')
+  const { rentPayment, rentTenancy } = await import('../testing/rentStock.ts')
+  const rates = [{ dueOn: '2026-01-15', cents: 40000 }, { dueOn: '2026-02-15', cents: 40000 }]
+  const a = plan({ id: 'a', tenancyId: 't', subject: 'arrears', designation: undefined, agreedOn: '2025-12-20', createdOn: '2025-12-20', totalCents: 80000, rates, months: [{ month: '2025-11', cents: 80000 }] })
+  const b = plan({ id: 'b', tenancyId: 't', subject: 'arrears', designation: undefined, agreedOn: '2026-01-02', createdOn: '2026-01-02', totalCents: 80000, rates, months: [{ month: '2025-12', cents: 80000 }] })
+  const tenancy = rentTenancy({ id: 't', start: '2025-11-01', baseRents: [{ from: '2025-11', monthlyCents: 60000 }], prepayments: [{ from: '2025-11', monthlyCents: 20000 }], deferredRent: deferredRentOf([a, b], 't') })
+  const slices = allocateRentPayments(tenancy, [rentPayment('jan', '2026-01-20', 140000)])
+  const views = planViews([a, b], { today: '2026-01-20', claims: [], slicesOf: () => slices, openOf: () => new Map([['2025-11', 40000], ['2025-12', 40000]]), names: () => ({ tenantName: 'M', unitName: 'EG' }) })
+  // 1.400 € am 20.01.: November 400 (fällig, älter), Dezember 400, Januar 600.
+  assert.deepEqual(views.map((v) => [v.id, v.paidCents, v.openCents, v.overdueCents]), [['a', 40000, 40000, 0], ['b', 40000, 40000, 0]])
+  assert.equal(views.some((v) => v.capped), false)
 })

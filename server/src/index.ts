@@ -26,7 +26,7 @@ import { readIssuedInvoices, type IssuedInvoiceRow } from './db/issuedInvoices.t
 import type { InstallmentOptions, InstallmentPlan, InstallmentPlanView, Statement, StatementCharge } from '../../shared/types.ts'
 import { DEFAULT_SETTINGS } from './defaults.ts'
 import { compareWithFrozen } from './settlementDiff.ts'
-import { computeSettlement, consumptionOverview, rentLedger, rentSlicesOf, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
+import { computeSettlement, consumptionOverview, rentLedger, rentOpenByMonth, rentSlicesOf, rentStatement, taxPartsFor, taxReportFor, type ComputedSettlement, type LedgerOptions, type LedgerStatement, type SettlementOptions } from './calc.ts'
 import { markPaidRequestOf, markPaidTitle, markPaidToken, markPaidWrites, planMarkPaid, type LedgerView, type MarkPaidRequest } from './markPaid.ts'
 import { taxOverview } from './taxOverview.ts'
 import { ledgerStatementsFor } from './ledgerStatements.ts'
@@ -4507,11 +4507,18 @@ async function installmentContextOf(db: Database, req: Request): Promise<{ stock
   const ids = new Set(snapshot.tenancies.map((t) => t.id))
   return { stock, property, asOf, snapshot, claims: claimsViewOf(stock, property, asOf), plans: (stock.installmentPlans ?? []).filter((p) => ids.has(p.tenancyId)) }
 }
-function installmentViewsOf(ctx: Awaited<ReturnType<typeof installmentContextOf>>): InstallmentPlanView[] {
+async function installmentViewsOf(db: Database, req: Request, ctx: Awaited<ReturnType<typeof installmentContextOf>>): Promise<InstallmentPlanView[]> {
+  const ledger = await ledgerInputOf(db, req, Number(ctx.asOf.slice(0, 4)))
+  const openCache = new Map<string, Map<string, number>>()
   return planViews(ctx.plans, {
     today: ctx.asOf,
     claims: ctx.claims.claims,
     slicesOf: (id) => rentSlicesOf(ctx.snapshot, id),
+    openOf: (id) => {
+      let m = openCache.get(id)
+      if (!m) { m = rentOpenByMonth(ledger.snapshot, id, ledger.options); openCache.set(id, m) }
+      return m
+    },
     names: (id) => {
       const t = ctx.snapshot.tenancies.find((x) => x.id === id)
       return { tenantName: t?.tenantName ?? '-', unitName: ctx.snapshot.units.find((u) => u.id === t?.unitId)?.name ?? '-' }
@@ -4535,7 +4542,7 @@ async function installmentOptionsOf(db: Database, req: Request, tenancyId: strin
   }
 }
 app.get('/api/installment-plans', async (req, res) => {
-  res.json(await readData(async (db) => installmentViewsOf(await installmentContextOf(db, req))))
+  res.json(await readData(async (db) => installmentViewsOf(db, req, await installmentContextOf(db, req))))
 })
 app.get('/api/installment-plans/options', async (req, res) => {
   const tenancyId = typeof req.query.tenancyId === 'string' ? req.query.tenancyId : ''
@@ -4548,7 +4555,7 @@ app.post('/api/installment-plans', async (req, res) => {
     const tenancyId = typeof body.tenancyId === 'string' ? body.tenancyId : ''
     const options = await installmentOptionsOf(db, req, tenancyId, null)
     const limits = { settlements: new Map(options.settlements.map((x) => [x.designation, x.openCents])), months: new Map(options.months.map((x) => [x.month, x.cents])) }
-    const plan = mergeInstallmentPlan(null, newId(), body, await readInstallmentPlans(db), limits)
+    const plan = mergeInstallmentPlan(null, newId(), body, await readInstallmentPlans(db), limits, today())
     await writeInstallmentPlan(db, plan, true)
     return plan
   }))
@@ -4559,7 +4566,7 @@ app.put('/api/installment-plans/:id', async (req, res) => {
     const current = all.find((p) => p.id === req.params.id)
     if (!current) throw new InstallmentError(404, NO_INSTALLMENT_PLAN)
     await requireReferenceInProperty(db, req, 'tenancies', current.tenancyId)
-    const plan = mergeInstallmentPlan(current, current.id, bodyObject(req), all, { settlements: new Map(), months: new Map() })
+    const plan = mergeInstallmentPlan(current, current.id, bodyObject(req), all, { settlements: new Map(), months: new Map() }, today())
     await writeInstallmentPlan(db, plan, false)
     return plan
   }))

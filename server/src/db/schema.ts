@@ -2058,6 +2058,8 @@ export const installmentPlans = sqliteTable('installment_plans', {
   subject: text('subject', { enum: INSTALLMENT_SUBJECTS }).notNull(),
   designation: text('designation'),
   agreedOn: text('agreed_on').notNull(),
+  // Tag des Anlegens, vom Server gesetzt (Durchsicht M2); ab ihm zählen Zahlungen.
+  createdOn: text('created_on').notNull(),
   totalCents: integer('total_cents').notNull(),
   // Verfallklausel im Ausdruck; nie vorgewählt.
   acceleration: integer('acceleration', { mode: 'boolean' }).notNull().default(false),
@@ -2068,6 +2070,7 @@ export const installmentPlans = sqliteTable('installment_plans', {
   check('installment_plans_designation_valid', sql.raw(`("subject" = 'settlement') = ("designation" IS NOT NULL AND length("designation") > 0)`)),
   check('installment_plans_total_positive', sql.raw('"total_cents" > 0')),
   isoDate('installment_plans_agreed_on_valid', 'agreed_on'),
+  isoDate('installment_plans_created_on_valid', 'created_on'),
 ])
 export const installmentPlanRates = sqliteTable('installment_plan_rates', {
   planId: text('plan_id').notNull().references(() => installmentPlans.id, { onDelete: 'cascade' }),

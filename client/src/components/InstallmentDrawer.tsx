@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, errorText, fmtDate, fmtEuro } from '../api'
 import {
-  ACCELERATION_HINT, ACCELERATION_LABEL, ARREARS_HINT, NOTHING_TO_AGREE, RATE_STATE_LABELS, SUBJECT_LABELS, differenceText, installmentBody,
+  ACCELERATION_HINT, ACCELERATION_LABEL, ARREARS_HINT, CAPPED_TEXT, NOTHING_TO_AGREE, RATE_STATE_LABELS, SUBJECT_LABELS, differenceText, installmentBody,
   installmentFormOf, lapsedText, newInstallmentForm, planSummary, rateStateTone, removeQuestion, suggestRates, targetCents, withDesignation,
   type InstallmentField, type InstallmentFormState,
 } from '../installmentForm'
@@ -211,6 +211,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint }: {
             <h4 className="m-0">{p.label}</h4>
             <p className="m-0">{planSummary(p)}</p>
             {p.acceleration && <p className="muted m-0">Mit Verfallklausel.</p>}
+            {p.capped && <NoticeBox level="warning" title="Vereinbarung prüfen" action={CAPPED_TEXT} />}
             {lapsed && <NoticeBox level="warning" title="Rate überfällig" action={lapsed} />}
             <Table aria-label={`Raten: ${p.label}`}>
               <thead><tr><th>Fällig am</th><th className="num">Betrag</th><th className="num">Gezahlt</th><th>Stand</th></tr></thead>

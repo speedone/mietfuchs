@@ -26,9 +26,11 @@ export type InstallmentLetterView = {
   signatures: { landlord: string; tenant: string }
 }
 
-// Der Satz der Verfallklausel im Ausdruck; dieselbe Fassung zeigt das Fenster am Häkchen (ACCELERATION_HINT).
+// Der Satz der Verfallklausel im Ausdruck; dieselbe Fassung zeigt das Fenster am Häkchen (ACCELERATION_HINT). Schwelle
+// ist der Verzug (§ 286 BGB), also nicht ein Ausbleiben, das der Mieter nicht zu vertreten hat (Abs. 4); „ganz oder
+// teilweise“ wie § 498 Abs. 1 BGB. Begründung und Quellen: Entwurf 2026-12-18-ratenzahlung-design.md, Punkt 4.
 export const ACCELERATION_CLAUSE =
-  'Wird eine Rate nicht bis zu ihrem Fälligkeitstag vollständig gezahlt, ist der ganze dann noch offene Betrag sofort fällig.'
+  'Gerät der Mieter mit einer Rate ganz oder teilweise in Verzug (§ 286 BGB), wird der gesamte noch offene Betrag sofort fällig.'
 
 export function installmentLetterView(i: {
   plan: Pick<InstallmentPlan, 'agreedOn' | 'totalCents' | 'rates' | 'acceleration' | 'months' | 'subject'>
@@ -71,7 +73,7 @@ export function installmentLetterView(i: {
         ? `Bitte überweisen Sie jede Rate bis zu ihrem Fälligkeitstag auf das Konto mit der IBAN ${formatIban(iban)}${name ? ` (${name})` : ''}. Geben Sie als Verwendungszweck bitte „${purpose}“ an.`
         : `Bitte zahlen Sie jede Rate bis zu ihrem Fälligkeitstag. Geben Sie dabei bitte „${purpose}“ an.`,
       ...(p.acceleration ? [ACCELERATION_CLAUSE] : []),
-      'Zinsen werden nicht berechnet. Im Übrigen bleibt der Mietvertrag unverändert.',
+      'Für die Stundung werden keine Zinsen berechnet. Im Übrigen bleibt der Mietvertrag unverändert.',
       'Zum Zeichen des Einverständnisses unterschreiben beide Seiten.',
     ],
     greeting: 'Mit freundlichen Grüßen',

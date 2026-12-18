@@ -461,7 +461,7 @@ export default function Muster() {
 // Mietrückstand in drei Raten, die erste bezahlt, die zweite überfällig, mit Verfallklausel (#988).
 const SAMPLE_INSTALLMENT: InstallmentPlanView = {
   id: 'ip', tenancyId: 't1', subject: 'arrears', months: [{ month: '2026-03', cents: 60000 }, { month: '2026-04', cents: 60000 }],
-  agreedOn: '2026-05-04', totalCents: 120000, acceleration: true, note: 'Telefonisch besprochen, Ausdruck unterschrieben zurück am 12.05.',
+  agreedOn: '2026-05-04', createdOn: '2026-05-04', totalCents: 120000, acceleration: true, note: 'Telefonisch besprochen, Ausdruck unterschrieben zurück am 12.05.',
   rates: [
     { dueOn: '2026-06-01', cents: 40000, paidCents: 40000, state: 'paid' },
     { dueOn: '2026-07-01', cents: 40000, paidCents: 10000, state: 'overdue' },

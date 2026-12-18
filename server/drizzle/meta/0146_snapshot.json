@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "9423751a-2b18-48b6-ba8e-80fd5fb8cdd6",
+  "id": "6cd868ab-c716-4133-8d0a-f1eb6b3ca049",
   "prevId": "11870d5a-3bc5-4a7b-b0f9-19866f195a6c",
   "tables": {
     "ai_slots": {
@@ -7530,6 +7530,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "created_on": {
+          "name": "created_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "total_cents": {
           "name": "total_cents",
           "type": "integer",
@@ -7595,6 +7602,10 @@
         "installment_plans_agreed_on_valid": {
           "name": "installment_plans_agreed_on_valid",
           "value": "\"agreed_on\" IS NULL OR \"agreed_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
+        },
+        "installment_plans_created_on_valid": {
+          "name": "installment_plans_created_on_valid",
+          "value": "\"created_on\" IS NULL OR \"created_on\" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
         }
       }
     },

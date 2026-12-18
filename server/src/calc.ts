@@ -1545,7 +1545,7 @@ function tenancyAccount(t: SnapshotTenancy, contract: SnapshotTenancy, own: read
   const heldAt = (m: string): number => {
     const asOf = due.asOf
     if (asOf === undefined) return 0
-    return (t.deferredRent ?? []).filter((d) => compareText(d.agreedOn, asOf) <= 0)
+    return (t.deferredRent ?? []).filter((d) => compareText(d.from, asOf) <= 0)
       .reduce((a, d) => a + d.parts.reduce((b, x) => (x.month === m && compareText(asOf, x.dueOn) <= 0 ? b + x.cents : b), 0), 0)
   }
   for (const m of months) {
@@ -1946,9 +1946,8 @@ type StatementPayment = RentStatementMonth['payments'][number]
 const listed = (byPayment: ReadonlyMap<string, StatementPayment>): StatementPayment[] =>
   [...byPayment.values()].filter((p) => p.cents !== 0).sort((a, b) => compareText(a.date, b.date) || compareText(a.paymentId, b.paymentId))
 
-export function rentStatement(snapshot: Snapshot, tenancyId: string, options: LedgerOptions = {}): RentStatement | null {
-  const whole = snapshot
-  snapshot = asOfSource(snapshot, options.asOf)
+function statementAccountOf(whole: Snapshot, tenancyId: string, options: LedgerOptions) {
+  const snapshot = asOfSource(whole, options.asOf)
   const t = snapshot.tenancies.find((x) => x.id === tenancyId)
   if (!t) return null
   const span = calendarYearPeriod(snapshot.year)
@@ -1958,6 +1957,27 @@ export function rentStatement(snapshot: Snapshot, tenancyId: string, options: Le
   // Ohne Zeile ein Konto nur wie in `carriedOnly`: vor dem Jahr beendet und geführt.
   const kept = row !== null || (t.end !== null && compareText(t.end, span.from) < 0 && compareText(tracked.start, t.end) <= 0)
   const account = kept ? tenancyAccount(tracked, t, snapshot.payments.filter((p) => p.tenancyId === t.id), span, options, due, whole.payments.filter((p) => p.tenancyId === t.id)) : null
+  return { snapshot, t, span, due, row, account }
+}
+
+// #988, Durchsicht S1: Was von einem Monat am Stichtag tatsächlich noch offen ist, mahnfähig oder gestundet (die
+// Summanden von `arrearsByMonth` und `deferredByMonth`, dieselbe Rechnung wie `rentStatement`). Gegen diesen Betrag
+// deckelt installments.ts den Stand einer Vereinbarung über einen Mietrückstand.
+export function rentOpenByMonth(snapshot: Snapshot, tenancyId: string, options: LedgerOptions = {}): Map<string, number> {
+  const account = statementAccountOf(snapshot, tenancyId, options)?.account
+  const out = new Map<string, number>()
+  if (!account) return out
+  for (const [m, c] of account.arrearsByMonth) out.set(m, (out.get(m) ?? 0) + c)
+  for (const [m, c] of account.deferredByMonth) out.set(m, (out.get(m) ?? 0) + c)
+  return out
+}
+
+export function rentStatement(snapshot: Snapshot, tenancyId: string, options: LedgerOptions = {}): RentStatement | null {
+  const whole = snapshot
+  const base = statementAccountOf(whole, tenancyId, options)
+  if (!base) return null
+  const { t, span, due, row, account } = base
+  snapshot = base.snapshot
   const open = account === null ? [] : [...account.arrearsByMonth]
     .filter(([, cents]) => cents > 0)
     .sort(([a], [b]) => compareText(a, b))

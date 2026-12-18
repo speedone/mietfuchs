@@ -8,7 +8,7 @@ import { rentPayment, rentTenancy } from '../testing/rentStock.ts'
 
 // 600 € Kaltmiete und 200 € Vorauszahlung ab November 2025. November offen; am 20.12. vereinbart: November in zwei
 // Raten zu je 400 € am 15.01. und 15.02.2026.
-const deferral: DeferredRent = { agreedOn: '2025-12-20', parts: [{ month: '2025-11', cents: 40000, dueOn: '2026-01-15' }, { month: '2025-11', cents: 40000, dueOn: '2026-02-15' }] }
+const deferral: DeferredRent = { from: '2025-12-20', parts: [{ month: '2025-11', cents: 40000, dueOn: '2026-01-15' }, { month: '2025-11', cents: 40000, dueOn: '2026-02-15' }] }
 const tenancy = (over: Parameters<typeof rentTenancy>[0] = {}) => rentTenancy({
   start: '2025-11-01',
   baseRents: [{ from: '2025-11', monthlyCents: 60000 }],
@@ -42,9 +42,20 @@ test('Stundung: Miete und erste Rate zusammen im Januar tilgen Januar und die f�
   assert.deepEqual(byMonth(slices, 'jan'), { '2025-11': 40000, '2026-01': 80000 })
 })
 
-test('Stundung: nur die Miete im Januar geht zuerst an die fällige Rate (älter), der Januar bleibt halb offen', () => {
-  const slices = allocateRentPayments(tenancy(), [rentPayment('dez', '2025-12-22', 80000), rentPayment('jan', '2026-01-05', 80000)])
+// Durchsicht M1: Eine Rate ist erst an ihrem Tag fällig, nicht ab dem Ersten ihres Monats.
+test('Stundung: am 08.01. ohne Bestimmung gezahlte 800 € tilgen ganz den Januar; die Rate vom 15.01. ist noch nicht fällig (§ 366 Abs. 2 BGB)', () => {
+  const slices = allocateRentPayments(tenancy(), [rentPayment('dez', '2025-12-22', 80000), rentPayment('jan', '2026-01-08', 80000)])
+  assert.deepEqual(byMonth(slices, 'jan'), { '2026-01': 80000 })
+})
+
+test('Stundung: am Fälligkeitstag der Rate geht die Zahlung zuerst an sie (älter), danach an den Januar', () => {
+  const slices = allocateRentPayments(tenancy(), [rentPayment('dez', '2025-12-22', 80000), rentPayment('jan', '2026-01-15', 80000)])
   assert.deepEqual(byMonth(slices, 'jan'), { '2025-11': 40000, '2026-01': 40000 })
+})
+
+test('Stundung: was am 08.01. über den Januar hinausgeht, tilgt die Rate vom 15.01., danach im Februar die Rate (älter) vor der Februarmiete', () => {
+  const slices = allocateRentPayments(tenancy(), [rentPayment('dez', '2025-12-22', 80000), rentPayment('jan', '2026-01-08', 130000)])
+  assert.deepEqual(byMonth(slices, 'jan'), { '2026-01': 80000, '2025-11': 50000 })
 })
 
 test('Stundung: mehr als die Dezembermiete im Dezember geht an die Rate des Januar vor die Januarmiete', () => {
@@ -66,4 +77,18 @@ test('Stundung: Summe der Teile je Zahlung bleibt ihr Betrag', () => {
   const payments = [rentPayment('a', '2025-12-22', 140000), rentPayment('b', '2026-01-02', 33333), rentPayment('c', '2026-02-20', 99999)]
   const slices = allocateRentPayments(tenancy(), payments)
   for (const p of payments) assert.equal(slices.filter((s) => s.paymentId === p.id).reduce((a, s) => a + s.cents, 0), p.amountCents, p.id)
+})
+
+// Durchsicht S7: zwei Vereinbarungen mit Raten an denselben Tagen (November und Dezember je in zwei Raten zu 400 € am
+// 15.01. und 15.02.). Jede Rate ist an ihrem Tag fällig; unter fälligen geht der ältere Monat vor.
+const december: DeferredRent = { from: '2026-01-02', parts: [{ month: '2025-12', cents: 40000, dueOn: '2026-01-15' }, { month: '2025-12', cents: 40000, dueOn: '2026-02-15' }] }
+test('Stundung, zwei Vereinbarungen: am 20.01. erst die fälligen Raten, älterer Monat zuerst, dann der Januar', () => {
+  const slices = allocateRentPayments(tenancy({ deferredRent: [deferral, december] }), [rentPayment('jan', '2026-01-20', 160000)])
+  assert.deepEqual(byMonth(slices, 'jan'), { '2025-11': 40000, '2025-12': 40000, '2026-01': 80000 })
+})
+
+test('Stundung, zwei Vereinbarungen: am 08.01. erst der Januar, dann beide Raten vom 15.01.; die vom 15.02. bleiben gestundet', () => {
+  const slices = allocateRentPayments(tenancy({ deferredRent: [deferral, december] }), [rentPayment('jan', '2026-01-08', 160000), rentPayment('feb', '2026-02-03', 80000)])
+  assert.deepEqual(byMonth(slices, 'jan'), { '2026-01': 80000, '2025-11': 40000, '2025-12': 40000 })
+  assert.deepEqual(byMonth(slices, 'feb'), { '2026-02': 80000 })
 })

@@ -22,7 +22,8 @@ test('nennt Gegenstand, Betrag, Monate, Stundung, Konto und beide Unterschriften
   expect(v.after[0]).toContain('DE02 1203 0000 0000 2020 51')
   expect(v.after[0]).toContain('„Rate Mietrückstand 11/2026, EG links“')
   expect(v.after).not.toContain(ACCELERATION_CLAUSE)
-  expect(v.after.join(' ')).toContain('Zinsen werden nicht berechnet')
+  expect(v.after.join(' ')).toContain('Für die Stundung werden keine Zinsen berechnet.')
+  expect(v.after.join(' ')).not.toContain('Zinsen werden nicht berechnet')
   expect(v.signatures).toEqual({ landlord: 'Max Vermieter', tenant: 'Erika Mustermann' })
   const all = [v.subject, ...v.intro, ...v.after].join(' ')
   expect(all).not.toMatch(/\b(ich|wir|uns)\b/i)
@@ -32,5 +33,7 @@ test('nennt Gegenstand, Betrag, Monate, Stundung, Konto und beide Unterschriften
 test('Verfallklausel nur, wenn gewählt; ohne IBAN ohne Konto', () => {
   const v = installmentLetterView({ ...base, plan: { ...base.plan, acceleration: true }, landlord: { ...base.landlord, iban: '' } })
   expect(v.after).toContain(ACCELERATION_CLAUSE)
+  // Durchsicht S3: Verzug (§ 286 BGB) als Schwelle, nicht der bloße Fälligkeitstag.
+  expect(ACCELERATION_CLAUSE).toBe('Gerät der Mieter mit einer Rate ganz oder teilweise in Verzug (§ 286 BGB), wird der gesamte noch offene Betrag sofort fällig.')
   expect(v.after[0]).not.toContain('IBAN')
 })

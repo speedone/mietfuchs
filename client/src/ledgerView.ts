@@ -107,7 +107,6 @@ export const deferredText = (mo: Pick<RentMonth, 'deferredCents'>): string | nul
   (mo.deferredCents ?? 0) > 0 ? `gestundet (Ratenvereinbarung) ${fmtEuro(mo.deferredCents ?? 0)}` : null
 
 // Zum 31.12. offen, später gedeckt: ein kleiner Zusatz (nur Auskunft).
-
 export function paidLaterText(mo: Pick<RentMonth, 'paidLaterOn'>): string | null {
   return mo.paidLaterOn ? `bezahlt am ${fmtDate(mo.paidLaterOn)}` : null
 }

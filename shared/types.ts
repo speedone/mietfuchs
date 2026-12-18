@@ -653,8 +653,12 @@ export type InstallmentPlan = {
   subject: InstallmentSubject
   // Nur bei `settlement`: der Schlüssel des Postens ohne Mietverhältnis (`SettlementClaim.designation`).
   designation?: string
-  // Tag der Vereinbarung ('JJJJ-MM-TT'): Zahlungen ab diesem Tag zählen auf die Raten.
+  // Tag der Vereinbarung ('JJJJ-MM-TT'), wie er im Ausdruck steht; darf vor dem Anlegen liegen.
   agreedOn: string
+  // Tag, an dem die Vereinbarung in Mietfuchs angelegt wurde ('JJJJ-MM-TT'), vom Server gesetzt, nicht änderbar. Ab ihm
+  // zählen Zahlungen auf die Raten und stundet die Tilgung (Durchsicht M2: ab `agreedOn` kämen Zahlungen zweimal an,
+  // die schon den beim Anlegen offenen Betrag gemindert hatten).
+  createdOn: string
   totalCents: number
   // Aufsteigend nach Fälligkeit; Summe = `totalCents`.
   rates: InstallmentRate[]
@@ -679,6 +683,9 @@ export type InstallmentPlanView = Omit<InstallmentPlan, 'rates'> & {
   openCents: number
   overdueCents: number
   lapsedOn?: string
+  // Der Gegenstand ist weniger offen, als die Raten noch verlangen (Durchsicht S1): offen und überfällig sind darauf
+  // gedeckelt, die Oberfläche bittet, die Vereinbarung zu prüfen. Fehlt sonst.
+  capped?: true
 }
 // Was sich für ein Mietverhältnis vereinbaren lässt (GET /api/installment-plans/options): offene Nachzahlungen ohne
 // Vereinbarung und die Monate mit mahnfähigem Rückstand, die in keiner Vereinbarung stehen.

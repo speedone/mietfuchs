@@ -106,7 +106,7 @@ test('Prüfung: Summe passt nicht, Reihenfolge, keine Raten', () => {
 })
 
 const PLAN: InstallmentPlan = {
-  id: 'p', tenancyId: 't', subject: 'arrears', agreedOn: '2026-12-01', totalCents: 50000,
+  id: 'p', tenancyId: 't', subject: 'arrears', agreedOn: '2026-12-01', createdOn: '2026-12-02', totalCents: 50000,
   rates: [{ dueOn: '2027-01-01', cents: 25000 }, { dueOn: '2027-02-01', cents: 25000 }],
   months: [{ month: '2026-11', cents: 50000 }], acceleration: true, note: 'per Brief',
 }
@@ -127,6 +127,7 @@ test('Texte: Stand, Verfall, Rückfrage, Hinweis zur Klausel', () => {
   expect(lapsedText({ openCents: 40000 })).toBeNull()
   expect(nb(lapsedText({ lapsedOn: '2027-01-01', openCents: 40000 }))).toContain('ganze offene Rest von 400,00 €')
   expect(nb(removeQuestion({ label: 'Mietrückstand 11/2026', agreedOn: '2026-12-01', totalCents: 50000 }).message)).toContain('Mietrückstand 11/2026 (500,00 €, vom 01.12.2026)')
-  expect(ACCELERATION_HINT).toContain('Im Zweifel ohne.')
+  expect(ACCELERATION_HINT).not.toContain('Im Zweifel ohne.')
+  expect(ACCELERATION_HINT).toContain('in Verzug (§ 286 BGB)')
   expect(ACCELERATION_HINT).not.toMatch(/\b(ich|wir)\b/i)
 })
