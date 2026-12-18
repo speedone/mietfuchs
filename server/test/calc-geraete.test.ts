@@ -6,11 +6,11 @@ import assert from 'node:assert/strict'
 import { computeSettlement, type ComputedSettlement } from '../src/calc.ts'
 import { snapshotFor, type SnapshotEquipment } from '../src/snapshot.ts'
 import { CALENDAR_RULES, calendarYearPeriod, periodKey } from '../../shared/period.ts'
-import type { CostKey, PropertyKind, Unit } from '../../shared/types.ts'
+import type { CommercialShare, CostKey, PropertyKind, Unit } from '../../shared/types.ts'
 import { assertLandlordParts } from '../testing/landlordParts.ts'
 
 type Source = Parameters<typeof snapshotFor>[0]
-type ItemOver = { id?: string, description?: string, category?: string, amountCents?: number, key?: CostKey, deviceKind?: 'smokeAlarm' | 'windows', keyAgreedTenancyIds?: string[] | null, notAgreedTenancyIds?: string[], participantUnitIds?: string[] | null, namedTenancyIds?: string[] }
+type ItemOver = { id?: string, description?: string, category?: string, amountCents?: number, key?: CostKey, deviceKind?: 'smokeAlarm' | 'windows', keyAgreedTenancyIds?: string[] | null, notAgreedTenancyIds?: string[], participantUnitIds?: string[] | null, namedTenancyIds?: string[], commercialShare?: CommercialShare }
 type TenancyOver = { id: string, unitId: string, start?: string, end?: string | null, costModel?: 'flatRate' | 'inclusive' }
 type Device = Partial<SnapshotEquipment> & { unitId: string | null, quantity: number }
 
@@ -35,6 +35,7 @@ function haus(o: { units?: ReturnType<typeof U>[], tenancies?: TenancyOver[], de
       namedTenancyIds: it.namedTenancyIds ?? units.map((u) => `t${u.id}`),
       ...(it.notAgreedTenancyIds ? { notAgreedTenancyIds: it.notAgreedTenancyIds } : {}),
       ...(it.participantUnitIds !== undefined ? { participantUnitIds: it.participantUnitIds } : {}),
+      ...(it.commercialShare ? { commercialShare: it.commercialShare } : {}),
     })),
     meters: [], readings: [], payments: [], closedSettlements: [], heatingPlants: [],
     equipment: (o.devices ?? [{ unitId: 'a', quantity: 3 }, { unitId: 'b', quantity: 4 }, { unitId: 'c', quantity: 5 }]).map((d, i) => ({
@@ -381,4 +382,30 @@ test('Invariante (#801): ohne Position nach Geräten ändert die Ausstattung kei
     const without: Source = { ...src, costItems: src.costItems.filter((c) => c.key !== 'devices') }
     assert.deepEqual(settle(without), settle({ ...without, equipment: [] }), `Fall ${i}`)
   }
+})
+
+// #1015 (Gegenprüfung): Vorwegabzug an einer Position nach Geräten mit Umbau im Zeitraum. Laden G ganzjährig Gewerbe, A bis
+// 30.06. Wohnung und ab 01.07. Gewerbe, Wohnung W mit den Zimmern Z1 (20 m²) und Z2 (10 m²). 1.000 €, 30 % vorweg.
+// Gewerbegruppe nach Flächentagen: G 50 × 365 = 18.250, A 50 × 184 = 9.200, zusammen 27.450; 300 € × 18.250 / 27.450 =
+// 199,45355 → 199,45 €, A 100,54645 → 100,55 € (Restcent an den größten Rest). Rest 700 € nach Gerätetagen nur an Tagen
+// ohne Gewerbe: A 4 Melder × 181 Tage (Januar bis Juni) = 724, W 3 Melder × 365 = 1.095, davon Z1 2/3 = 730, Z2 1/3 = 365;
+// zusammen 1.819. A 700 × 724 / 1.819 = 278,61462, Z1 280,92358, Z2 140,46179; abgerundet 699,99 €, der Restcent an A.
+// A trägt also 100,55 € + 278,62 € = 379,17 € in einer Zeile mit beiden Teilen.
+test('Geräte mit Vorwegabzug und Umbau im Zeitraum (#1015): Rest nur nach Gerätetagen ohne Gewerbe, Zimmer nach Fläche', () => {
+  const units = [
+    U('g', { kind: 'gewerbe' }), U('a', { kind: 'wohnung', kindChanges: [{ from: '2025-07-01', kind: 'gewerbe' }] }),
+    U('w', { areaM2: 80, participates: false, kind: 'wohnung' }), U('z1', { areaM2: 20, parentUnitId: 'w' }), U('z2', { areaM2: 10, parentUnitId: 'w' }),
+  ]
+  const tenancies = [{ id: 'tg', unitId: 'g' }, { id: 'ta', unitId: 'a' }, { id: 't1', unitId: 'z1' }, { id: 't2', unitId: 'z2' }]
+  const s = settle(haus({
+    units, tenancies,
+    devices: [{ unitId: 'g', quantity: 2 }, { unitId: 'a', quantity: 4 }, { unitId: 'w', quantity: 3 }],
+    items: [{ amountCents: 100000, keyAgreedTenancyIds: ['tg', 'ta', 't1', 't2'], namedTenancyIds: ['tg', 'ta', 't1', 't2'], commercialShare: { mode: 'percent', basisPoints: 3000 } }],
+  }))
+  assert.deepEqual(['tg', 'ta', 't1', 't2'].map((t) => share(s, t)), [19945, 37917, 28092, 14046])
+  const row = (t: string) => s.statements.find((st) => st.tenancyId === t)?.rows.find((r) => r.costItemId === 'c0') ?? assert.fail(`keine Zeile ${t}`)
+  assert.equal(row('ta').commercialShare?.side, 'both')
+  assert.equal(row('tg').commercialShare?.side, 'commercial')
+  assert.equal(row('t1').commercialShare?.side, 'rest')
+  assert.equal(parts(s).reduce((a, p) => a + p.cents, 0), 0)
 })
