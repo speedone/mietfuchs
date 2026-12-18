@@ -30,13 +30,15 @@ export function fakeBooking(start: { items: CostItem[]; units: Unit[]; meters?: 
 
   function apply(r: Stored, writes: readonly BookingWrite[]): void {
     for (const w of writes) {
+      // Die Quelle einer geteilten Zeile (#1027) ist hier keine eigene Liste; die Teile tragen ihre Kennung.
+      if (w.kind === 'createSource') continue
       if (w.kind === 'createItem') {
         // Die Felder aus #208 stehen im Rumpf als `null`, an der Position fehlen sie dann.
         // Betriebsstrom (Heizung PR 15) setzt nur das Kostenformular; die Belegbuchung schickt ihn nicht.
         // Ebenso Rechnungssteller und Lohnanteil (#931): leer im Rumpf `null`, an der Position fehlen sie.
         const { invoiceFile, vendor, labor35aCents, serviceFrom, serviceTo, taxYear, paidOn, heatingPart, heatingTarget, operatingPower: _op, operatingPowerItemId: _opItem, operatingPowerBasis: _opBasis, operatingPowerGeneralId: _opGeneral, operatingPowerReported: _opReported, ...rest } = w.body
         items = [...items, {
-          ...rest, id: w.id, ...(invoiceFile ? { invoiceFile } : {}), ...(vendor !== null ? { vendor } : {}), ...(labor35aCents !== null ? { labor35aCents } : {}),
+          ...rest, id: w.id, ...(w.sourceId !== undefined ? { sourceId: w.sourceId } : {}), ...(invoiceFile ? { invoiceFile } : {}), ...(vendor !== null ? { vendor } : {}), ...(labor35aCents !== null ? { labor35aCents } : {}),
           ...(serviceFrom !== null && serviceTo !== null ? { serviceFrom, serviceTo } : {}),
           ...(taxYear !== null ? { taxYear } : {}), ...(paidOn !== null ? { paidOn } : {}), ...(heatingPart !== null ? { heatingPart } : {}), ...(heatingTarget !== null ? { heatingTarget } : {}),
         }]

@@ -3,7 +3,8 @@
 // client/src/costForm.ts); seit der Server die Auswertung speichert und ihre Vorschläge
 // mitliefert, braucht er dieselbe Antwort. Reine Logik ohne Netz und DOM.
 import type { BillingPeriod, CostItem, ExternalMeasure, Meter, PeriodKey, PeriodRules, PropertyKind, StoredAssessment, TrafficLight, Unit } from './types.ts'
-import { calendarContext, calendarPeriod, calendarYearPeriod, formatDayRange, isCalendarRules, periodContaining, periodLabel, periodOfKey, periodOfService, periodsBetween, spansTwoYears, startYearOf, type PeriodContext, paymentYear } from './period.ts'
+import { calendarContext, calendarPeriod, calendarYearPeriod, formatDayRange, isCalendarRules, periodContaining, periodLabel, periodOfKey, periodOfService, periodsBetween, periodsOfService, spansTwoYears, startYearOf, type PeriodContext, paymentYear } from './period.ts'
+import { HEATING_CATEGORY } from './heating.ts'
 import { allocationOf, previousAllocation, type Allocation } from './allocation.ts'
 import { defaultKeyFor, isNotAllocable } from './categories.ts'
 import { sameCostCandidates } from './duplicates.ts'
@@ -200,7 +201,8 @@ export function serviceHomeOfAssessment(rules: PeriodRules, a: Pick<StoredAssess
 // Der Tag, aus dem das Jahr einer Auswertung stammt, wenn sie keinen Leistungszeitraum hat (#985): das Rechnungsdatum,
 // solange sein Jahr das der Auswertung ist. Ein von Hand geändertes Jahr hat dem Beleg widersprochen, dann zählt nur das
 // Jahr (wie bei `serviceHomeOfAssessment`). Mit Leistungszeitraum entscheidet er; reicht er über mehrere Zeiträume, bleibt
-// es bei der Regel nach dem Jahr (Teilung nach Tagen beim Buchen gibt es nicht, Durchsicht #985, Nicht behoben 1).
+// es für den Zielzeitraum bei der Regel nach dem Jahr; die Zeile selbst wird dann nach Tagen geteilt (#1027,
+// `serviceSplitOf`), und der Zielzeitraum bestimmt nur, an welchem Teil sie hängt.
 export function invoiceDayOfAssessment(a: Pick<StoredAssessment, 'year' | 'invoiceDate'> & Partial<Pick<StoredAssessment, 'serviceFrom'>>): string | null {
   if (a.serviceFrom || a.invoiceDate == null || !/^\d{4}-\d{2}-\d{2}$/.test(a.invoiceDate)) return null
   return Number(a.invoiceDate.slice(0, 4)) === a.year ? a.invoiceDate : null
@@ -284,6 +286,19 @@ export function bookingTaxYear(period: BillingPeriod, a: Pick<StoredAssessment, 
   // Dieselbe Regel wie bei Heizpositionen (`paymentYear`, Durchsicht von #231); ohne Rechnungsdatum
   // gilt hier das Jahr des Belegs.
   return paymentYear(period, a.invoiceDate, a.year).year
+}
+
+// ---------- Ein Leistungszeitraum über mehrere Abrechnungszeiträume (#1027) ----------
+
+// Die Zeiträume, auf die das Buchen eine Zeile dieser Auswertung nach Tagen teilt, oder null. Dieselbe Regel wie das
+// Formular (`needsSplitCheck` in client/src/costForm.ts, serviceSplit.ts): ein gültiger Leistungszeitraum, der mehr als
+// einen Zeitraum berührt, nie Heizkosten (BGH VIII ZR 156/11). Wie bei `serviceHomeOfAssessment` nur, solange das Jahr
+// der Auswertung das Jahr seines Beginns ist: Wer das Jahr von Hand ändert, hat dem Beleg widersprochen, dann bucht die
+// Zeile wie vorher ganz in den Zielzeitraum.
+export function serviceSplitOf(rules: PeriodRules, a: Pick<StoredAssessment, 'year'> & Partial<Pick<StoredAssessment, 'serviceFrom' | 'serviceTo'>>, category: string): BillingPeriod[] | null {
+  if (category === HEATING_CATEGORY || !a.serviceFrom || Number(a.serviceFrom.slice(0, 4)) !== a.year) return null
+  const periods = periodsOfService(rules, a.serviceFrom, a.serviceTo)
+  return periods.length > 1 ? periods : null
 }
 
 // ---------- Notizen einer E-Rechnung (#189) ----------

@@ -517,6 +517,14 @@ test('#455: der Hinweis zu einem Teil einer aufgeteilten Rechnung nennt den Teil
   expect(screen.getByText(/verwerfen Sie diese Zeile hier danach/)).toBeTruthy()
 })
 
+// #1027: Eine Zeile, die nach Tagen geteilt wird, lässt sich nur neu anlegen; der Hinweis zur gleichnamigen Position sagt das.
+test('#1027: der Hinweis an einer geteilten Zeile sagt, dass sie mit einer anderen Position nicht verknüpft wird', () => {
+  const view = crafted({}, { candidates: [{ id: 'gs', description: 'Grundsteuer Schätzung', amountCents: 36000, invoiceFile: null, key: 'area', formOnly: true, splitLine: true }] })
+  render(<UIProvider><AssessmentReview assessment={view} units={UNITS} onChange={() => {}} onOpenItem={() => {}} /></UIProvider>)
+  expect(screen.getByText(/geteilt; mit „Grundsteuer Schätzung“ lässt sie sich deshalb nicht verknüpfen/)).toBeTruthy()
+  expect(screen.queryByText(/laut Gemeinschaftsabrechnung/)).toBeNull()
+})
+
 // ---------- Integrationsdurchsicht ----------
 
 test('H1: eine erneut ausgewertete Zeile an eine schon aus diesem Beleg gebuchte Position verknüpfen fragt mit „Trotzdem verknüpfen“ nach', async () => {

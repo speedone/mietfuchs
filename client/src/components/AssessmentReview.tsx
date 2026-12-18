@@ -415,7 +415,9 @@ export default function AssessmentReview({ assessment: a, units, keyContext, met
       </div>
       {a.lines.flatMap((l) => (l.state === 'open' ? (l.suggestion?.candidates ?? []).filter((c) => c.formOnly).map((c) => (
         <div key={`${l.idx}-${c.id}`} className="warn">
-          „{l.description}“: „{c.description}“ {c.part ? 'ist ein Teil einer aufgeteilten Rechnung' : `wird ${c.key === 'amounts' ? 'mit Einzelbeträgen je Mieter' : 'laut Gemeinschaftsabrechnung'} verteilt`}; ihren Betrag pflegen Sie im Formular. Haben Sie die Position dort aktualisiert, verwerfen Sie diese Zeile hier danach, damit der Beleg nicht offen bleibt.{' '}
+          {c.splitLine
+            ? `„${l.description}“ wird nach Tagen auf die Abrechnungszeiträume geteilt; mit „${c.description}“ lässt sie sich deshalb nicht verknüpfen. Ist „${c.description}“ dieselbe Rechnung (etwa eine Schätzung), löschen Sie sie nach dem Buchen; ist „${c.description}“ schon die ganze Rechnung, verwerfen Sie die Zeile.`
+            : `„${l.description}“: „${c.description}“ ${c.part ? 'ist ein Teil einer aufgeteilten Rechnung' : `wird ${c.key === 'amounts' ? 'mit Einzelbeträgen je Mieter' : 'laut Gemeinschaftsabrechnung'} verteilt`}; ihren Betrag pflegen Sie im Formular. Haben Sie die Position dort aktualisiert, verwerfen Sie diese Zeile hier danach, damit der Beleg nicht offen bleibt.`}{' '}
           {onOpenItem && <button className="btn small secondary" onClick={() => onOpenItem(c.id)}>Position öffnen<span className="sr-only">{` (${c.description})`}</span></button>}
         </div>
       )) : []))}

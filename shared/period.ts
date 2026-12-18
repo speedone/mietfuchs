@@ -146,9 +146,15 @@ const isCalendarDay = (value: unknown): value is string =>
 // gültiges Datum oder endet er vor dem Beginn, keiner. **Die eine Stelle für die Frage „wohin gehört diese Leistung“**:
 // Belegbuchung (`bookingPeriod`), Speichern einer Position (repository.ts) und Formular fragen hier.
 export function periodOfService(rules: PeriodRules, from: string | null | undefined, to: string | null | undefined): BillingPeriod | null {
-  if (!isCalendarDay(from) || !isCalendarDay(to) || from > to) return null
-  const touched = periodsBetween(rules, from, to)
+  const touched = periodsOfService(rules, from, to)
   return touched.length === 1 ? touched[0] ?? null : null
+}
+
+// Alle Abrechnungszeiträume, die ein Leistungszeitraum berührt (#1027), der Reihe nach; ohne gültigen Leistungszeitraum
+// keiner. Reicht er über mehrere, teilt das Buchen aus dem Eingang ihn nach Tagen wie das Formular (serviceSplit.ts).
+export function periodsOfService(rules: PeriodRules, from: string | null | undefined, to: string | null | undefined): BillingPeriod[] {
+  if (!isCalendarDay(from) || !isCalendarDay(to) || from > to) return []
+  return periodsBetween(rules, from, to)
 }
 
 // Die Rückfrage, wenn eine Position in einem Zeitraum stehen soll, ihr Leistungszeitraum aber ganz in einem anderen liegt

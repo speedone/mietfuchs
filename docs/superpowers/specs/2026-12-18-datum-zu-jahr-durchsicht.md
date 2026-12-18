@@ -236,6 +236,7 @@ documentFilter.ts, unterlagenView.ts; Mieterhöhung rentIncrease.ts, rentIncreas
    den Leistungszeitraum aber bewusst nicht mit (server/src/CLAUDE.md, Belegbuchung: Vorschlag nach § 560 und Heizhinweise
    blieben sonst nicht gleich), und Teile brauchen eine Quelle (`cost_sources`) samt Planer, Vorschau und Rücksprung. Zu
    groß für diese Durchsicht, eigenes Issue nötig. Betrifft auch das Kalenderobjekt (Rechnung Dezember bis November).
+   **Nachtrag: behoben mit #1027** ([2026-12-18-beleg-zeitraum-teilen.md](2026-12-18-beleg-zeitraum-teilen.md)).
 2. **Nur Leistungsbeginn, kein Ende** (Fund 5). Der Tag wird nicht gespeichert (`serviceOfExtraction` nimmt nur beide);
    das Jahr kommt aus ihm, der Rückfall in Fund 1 nimmt das Rechnungsdatum nur, wenn es im selben Jahr liegt. Den
    Beginn mitzuführen hieße eine Spalte mehr an `assessments` (Migration), ohne klare fachliche Regel, welcher Zeitraum

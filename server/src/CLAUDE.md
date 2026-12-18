@@ -1007,7 +1007,17 @@ Schlüssel** `PeriodKey` (`'JJJJ-MM'`, Monat des Beginns, Markentyp), kein Jahr:
   client/src/belegeView.ts). Vorher galt die größte Überschneidung, und bei Oktober
   bis September oder nach einem Rumpf war der Vorgänger gewählt. Liste aller Stellen, an denen aus einem Datum ein Jahr
   wird: docs/superpowers/specs/2026-12-18-datum-zu-jahr-durchsicht.md. Gebuchte
-  Positionen bekommen den Leistungszeitraum nicht mit (Vorschlag nach § 560 und Heizhinweise blieben sonst nicht gleich).
+  Positionen bekommen den Leistungszeitraum nicht mit (Vorschlag nach § 560 und Heizhinweise blieben sonst nicht gleich),
+  außer den Teilen einer geteilten Zeile. **Leistungszeitraum über mehrere Zeiträume** (#1027, Entwurf
+  docs/superpowers/specs/2026-12-18-beleg-zeitraum-teilen.md): `serviceSplitOf` (shared/assessment.ts, über
+  `periodsOfService`; nicht bei Heizkosten, nicht bei von Hand geändertem Jahr) entscheidet, `createSplit` in
+  bookingPlan.ts teilt mit `splitByService` und `SPLIT_TIE` wie das Formular (centgenau gleich), eine Quelle
+  (`createSource`), jeder Teil mit ganzem Leistungszeitraum, Jahr der Zahlung je Teil (`bookingTaxYear`), Umsatzsteuer
+  nach Beträgen und nur mit Mietverhältnis mit Umsatzsteuer im Zeitraum des Teils, Hinweis je abgeschlossenem Teil.
+  Verknüpfen nur mit Teilen, die derselbe Beleg geteilt angelegt hat (`receiptSourceOf`); dann gilt die Summenregel über
+  die Quelle, die Summe wird neu nach Tagen geteilt (`sumOverSource`), mit jeder anderen Position lehnt der Plan ab; Ampel gelb (`splitReason` in assessment.ts nennt die Teile), nie
+  vorab angehakt. Die Zeile zeigt auf den Teil im Zielzeitraum, sonst den ersten; wird er gelöscht, wandert sie zu einem
+  übrigen Teil (`moveBookedLines` in repository.ts). Tests booking-teilen.test.ts.
   **Rückfrage beim Speichern** (`ServicePeriodQuestion` in repository.ts, 409 `question: 'servicePeriod'` mit
   `servicePeriod`, bestätigt mit `confirmServicePeriod`): eine kalte Position, deren Leistungszeitraum ganz in einem
   anderen Zeitraum liegt (erlaubt bleibt sie mit Bestätigung, Abflussprinzip); nicht bei Heizkosten, nicht umlagefähigen

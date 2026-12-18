@@ -8,7 +8,7 @@
 // Die Restcent verteilt `largestRemainder`, der Entscheid ist die Kennung der Rechnung mit dem
 // Schlüssel des Zeitraums; der §35a-Lohnanteil folgt demselben Verhältnis. Eine Gutschrift wird mit
 // ihrem Betrag geteilt und behält in jedem Teil ihr Vorzeichen. Dieselbe Regel nutzen das Speichern
-// (repository.ts) und der Wechsel des Rhythmus (db/periodChange.ts).
+// (repository.ts), das Buchen aus dem Eingang (bookingPlan.ts, #1027) und der Wechsel des Rhythmus (db/periodChange.ts).
 
 import { largestRemainder } from './apportion.ts'
 import { formatDayRange, periodsBetween } from '../../shared/period.ts'
@@ -149,6 +149,11 @@ export function splitPoolsByDays(whole: readonly ServicePart[], pools: readonly 
     return [{ ...own, amountCents, labor35aCents: own.labor35aCents === null && !laborCents ? null : laborCents }]
   }))
 }
+
+// Der Schlüssel, nach dem eine neue Rechnung ihren Restcent verteilt (`largestRemainder`), solange sie noch keine Kennung
+// hat: im Formular (`splitBase` in db/repository.ts) wie beim Buchen aus dem Eingang (#1027, bookingPlan.ts). So ergeben
+// beide Wege dieselben Teile auf den Cent.
+export const SPLIT_TIE = 'vorschau'
 
 export function splitByService(rules: PeriodRules, item: SplitItem): ServicePart[] {
   return deriveSourceParts(rules, {

@@ -17,7 +17,7 @@ import { periodOfKey, rulesOf } from '../../../shared/period.ts'
 import type { Database } from './client.ts'
 import { bookedLines, invoiceNumbers, listAssessments, readAssessment, writeLine, type AssessmentRecord, type InvoiceNumberRow } from './assessments.ts'
 import { readStock, type Stock } from './read.ts'
-import { insertCostItemIn, patchCostItemIn } from './repository.ts'
+import { insertCostItemIn, insertCostSource, patchCostItemIn } from './repository.ts'
 import { plantRules } from '../../../shared/heatingPeriod.ts'
 import { hasVatTenancyIn } from '../../../shared/vat.ts'
 import { uploadRows, type UploadRow } from './uploads.ts'
@@ -212,8 +212,10 @@ export async function bookAssessment(
   const items = new Map(stockItems.map((i) => [i.id, i]))
   await db.transaction(async (tx) => {
     for (const w of planned.writes) {
-      if (w.kind === 'createItem') {
-        await insertCostItemIn(tx, w.id, w.body, { invoiceDate: record.assessment.invoiceDate })
+      if (w.kind === 'createSource') {
+        await insertCostSource(tx, w.propertyId, w.id)
+      } else if (w.kind === 'createItem') {
+        await insertCostItemIn(tx, w.id, w.body, { invoiceDate: record.assessment.invoiceDate, ...(w.sourceId === undefined ? {} : { sourceId: w.sourceId }) })
       } else if (w.kind === 'updateItem') {
         const current = items.get(w.id)
         if (!current) throw new BookingRefusal(409, 'Eine Position ist während der Buchung verschwunden. Bitte laden Sie die Seite neu.')

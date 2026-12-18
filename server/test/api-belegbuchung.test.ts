@@ -17,6 +17,7 @@ import type {
 import {
   type Evaluated, type FakeInvoice, type Ollama, PAUSE_MS, PDF, RECHNUNGEN, type Server, type Vorschau, assessmentOf, errorFrom, evaluate, grundsteuer, inDatabase, invoiceText, jsonOf, postJson, putJson, restore, startServer, startServerIn, uploadBelegFile, wechsel, withOllama,
 } from '../testing/api.ts'
+import { dumpStock, newest, revert } from '../testing/revert.ts'
 
 // ---------- Belegbuchung (#170): Befunde der Durchsicht zu Task 4 ----------
 
@@ -941,4 +942,28 @@ test('Kosten (#983): Leistungszeitraum ganz in einem anderen Zeitraum fragt nach
   } finally {
     s.stop()
   }
+})
+
+// #1027: Liest die KI einen Leistungszeitraum über zwei Abrechnungszeiträume, bucht der Eingang die Rechnung nach Tagen
+// geteilt wie das Formular, als eine Quelle. Ein Rücksprung im Verlauf nimmt Teile und Quelle zeilengleich zurück.
+test('Belegbuchung (#1027): Leistungszeitraum über zwei Zeiträume aus der KI, geteilt gebucht, Rücksprung stellt den Stand her', async () => {
+  await withOllama(async (s) => {
+    await inDatabase(s, async (db) => { await db.update(propertiesTable).set({ periodStartMonth: 7 }).where(eq(propertiesTable.id, 'objekt-1')) })
+    const a = assessmentOf(await evaluate(s, 'JAHRESBESCHEID', { propertyId: 'objekt-1', year: '2026', period: '2026-07' }))
+    assert.deepEqual([a.serviceFrom, a.serviceTo], ['2026-01-01', '2026-12-31'])
+    const line = a.lines[0] ?? assert.fail('keine Zeile')
+    assert.equal(line.suggestion?.level, 'gelb')
+    assert.match((line.suggestion?.reasons ?? []).join(' '), /nach Tagen geteilt: 2025\/2026: 181,00\s€, 2026\/2027: 184,00\s€/)
+    const before = await dumpStock(s.dataDir)
+    const decisions = grundsteuer(a)
+    const preview = await jsonOf<BookingPreview>(await postJson(s, `/api/assessments/${a.id}/plan`, { decisions }))
+    assert.deepEqual(preview.items.map((i) => i.afterCents), [18100, 18400])
+    assert.equal((await postJson(s, `/api/assessments/${a.id}/book`, { decisions, token: preview.token })).status, 200)
+    const parts = (await s.api<CostItem[]>('/api/costItems?property=objekt-1')).filter((i) => i.category === 'Grundsteuer')
+    assert.deepEqual(parts.map((i) => [i.period, i.amountCents]), [['2025-07', 18100], ['2026-07', 18400]])
+    assert.equal(new Set(parts.map((i) => i.sourceId)).size, 1)
+    assert.ok(parts[0]?.sourceId, 'die Teile tragen eine Quelle')
+    await revert(s, (await newest(s)).id)
+    assert.deepEqual(await dumpStock(s.dataDir), before)
+  }, { invoices: RECHNUNGEN })
 })

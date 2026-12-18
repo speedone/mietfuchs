@@ -19,6 +19,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Belegs dorthin, die Zeile bleibt gelb; Vorschau und gelbe Zeile nennen diesen Weg, die Vorschau nennt je Position den
   Zeitraum, und ist er abgeschlossen, sagt sie es für jede Zeile, auch eine neu angelegte. „Von Hand erfassen“ öffnet den Zeitraum, in dem das Rechnungsdatum
   liegt ([#985](https://github.com/speedone/mietfuchs/issues/985)).
+- Belege aus dem Eingang mit einem Leistungszeitraum über zwei Abrechnungszeiträume (etwa ein Grundsteuerbescheid für
+  das Kalenderjahr in einem Objekt, das Juli bis Juni abrechnet, oder eine Rechnung Dezember bis November) werden nach
+  Tagen geteilt gebucht, centgenau wie beim Erfassen von Hand. Vorher landete die ganze Rechnung in einem Zeitraum. Die
+  Zeile ist gelb und nennt die Teile; weitere Zeilen desselben Belegs lassen sich zu den Teilen addieren, mit einer
+  anderen Position verknüpfen lässt sie sich nicht. Heizkosten werden wie bisher
+  nicht geteilt ([#1027](https://github.com/speedone/mietfuchs/issues/1027)).
 
 ## [0.25.0] – 2026-12-17
 

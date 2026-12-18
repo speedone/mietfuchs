@@ -7,11 +7,12 @@ import type {
   StoredAssessment, StoredAssessmentLine, Unit, VatByRate,
 } from '../../shared/types.ts'
 import { isNotAllocable, matchCategory } from '../../shared/categories.ts'
-import { calendarPeriod, periodContext, periodLabel } from '../../shared/period.ts'
+import { calendarPeriod, formatDayRange, periodContext, periodLabel } from '../../shared/period.ts'
 import { normalizedText, sameCostCandidates } from '../../shared/duplicates.ts'
-import { costItemBody, showsTaxUnitField, type CostItemDraft } from '../../shared/costItem.ts'
+import { costItemBody, euro, showsTaxUnitField, type CostItemDraft } from '../../shared/costItem.ts'
 import { isInvoicePart } from '../../shared/splitPart.ts'
-import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, chosenOtherPeriod, informsOnly, invoiceSumCheck, otherPeriodReason, scorePosition } from '../../shared/assessment.ts'
+import { SPLIT_TIE, splitByService } from './serviceSplit.ts'
+import { aiPositionDefaults, aiPositionPreselect, aiRowPreselected, bookingPeriod, bookingTaxYear, categoryDeviationPct, chosenOtherPeriod, informsOnly, invoiceSumCheck, otherPeriodReason, scorePosition, serviceSplitOf } from '../../shared/assessment.ts'
 
 // Eine Zeile, wie sie aus der KI kommt, noch ohne Nummer und ohne Buchung.
 export type NewLine = Pick<StoredAssessmentLine, 'description' | 'category' | 'categoryGuessed' | 'amountCents' | 'labor35aCents' | 'inputVatCents' | 'inputVatByRate'> & { laborGuessed?: boolean }
@@ -288,6 +289,8 @@ function targetsOf(record: { assessment: StoredAssessment; lines: readonly Store
   const others = ctx.items.filter((i) => !own.has(i.id))
   const ownItems = ctx.items.filter((i) => own.has(i.id))
   return new Map(record.lines.filter((l) => lineState(l) === 'open' || (!openOnly && lineState(l) === 'dismissed')).map((l) => {
+    // Eine nach Tagen geteilte Zeile wird nie verknüpft (#1027) und ersetzt deshalb nichts.
+    if (serviceSplitOf(ctx.rules, a, l.category) !== null) return [l.idx, null] as const
     const { candidates } = lineCandidates(others, a, l, ctx.booked, { own: l.reassessed ? ownItems : [], twinFiles: [...ctx.twinNames.keys()], target })
     return [l.idx, replacedByLinking(candidates, l, target, ctx.booked, ctx.rules)] as const
   }))
@@ -333,7 +336,10 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
     priorYearDeviationPct: categoryDeviationPct(ctx.items, line.category, at, deviation.amountCents, deviation.replacedCents),
   })
   // Gelb, wenn nicht in den gewählten Zeitraum gebucht wird; Regel und Satz in `otherPeriodReason` (shared/assessment.ts).
-  const otherReason = otherPeriodReason(rules, a, target)
+  // Wird die Zeile nach Tagen geteilt (#1027), sagt der Satz das mit den Teilen; gelb ist sie dann immer und nie vorab
+  // angehakt, denn ein Teil kommt in einen anderen als den gewählten Zeitraum, und gebucht wird nie ungesehen dorthin.
+  const split = splitReason(rules, a, line)
+  const otherReason = split ?? otherPeriodReason(rules, a, target)
   const built = costItemBody(lineDraft(fields, { vendor, invoiceFile: a.file, taxYear: bookingTaxYear(target, a) }, ctx.units), ctx.units, target.key)
   const problem = 'error' in built ? built.error : null
   let level = score.level
@@ -393,22 +399,37 @@ function suggestLine(line: StoredAssessmentLine, a: BoundAssessment, others: rea
   // beiden Seiten, kein Betrag, der an weiteren Angaben hängt, kein Teil einer aufgeteilten Rechnung, keine Position, an
   // der schon ein Beleg gleichen Inhalts gebucht ist. Bei einer erneut
   // ausgewerteten Zeile sind dieselben Positionen schon Kandidaten (rot, mit Rückfrage) und stehen hier nicht noch einmal.
+  // Eine nach Tagen geteilte Zeile (#1027) addiert sich nur zu Teilen, die dieser Beleg schon geteilt angelegt hat
+  // (gleicher Leistungszeitraum, `receiptSourceOf` in bookingPlan.ts); dort gilt die Summenregel über alle Teile.
+  const ownPart = (i: CostItem): boolean => split !== null
+    ? i.sourceId !== undefined && i.serviceFrom === a.serviceFrom && i.serviceTo === a.serviceTo
+    : !isInvoicePart(rules, i)
   const sameReceipt = line.reassessed || (line.amountCents !== null && line.amountCents < 0) ? [] : ownItems.filter((i) =>
-    i.period === target.key && !carriesCredit(i, ctx.booked) && i.key !== 'amounts' && i.key !== 'external' && !isInvoicePart(rules, i) &&
+    i.period === target.key && !carriesCredit(i, ctx.booked) && i.key !== 'amounts' && i.key !== 'external' && ownPart(i) &&
     !ctx.booked.some((l) => l.costItemId === i.id && l.file !== undefined && ctx.twinNames.has(l.file)))
   return {
     fields,
     candidates: candidates.map((c) => ({
       id: c.id, description: c.description, amountCents: c.amountCents, invoiceFile: c.invoiceFile ?? null, key: c.key,
       // Auch ein Teil einer aufgeteilten Rechnung wird nur geöffnet, nicht verknüpft (Review, Runde 1).
-      formOnly: c.key === 'amounts' || c.key === 'external' || isInvoicePart(rules, c),
+      // Eine nach Tagen geteilte Zeile wird nie verknüpft (#1027, `planBooking`).
+      formOnly: c.key === 'amounts' || c.key === 'external' || isInvoicePart(rules, c) || split !== null,
       part: isInvoicePart(rules, c),
+      ...(split !== null ? { splitLine: true } : {}),
     })),
     sameReceipt: sameReceipt.map((c) => ({ id: c.id, description: c.description, amountCents: c.amountCents, invoiceFile: c.invoiceFile ?? null, key: c.key, formOnly: false })),
     level,
     reasons,
     preselected: ctx.twinOf === null && otherReason === null && !line.laborGuessed && info.length === 0 && aiRowPreselected({ category: line.category, preselect: aiPositionPreselect(defaults), problem, level, candidates }),
   }
+}
+
+// Der Satz zu einer Zeile, die das Buchen nach Tagen teilt (#1027), mit den Teilen, wie die Vorschau sie bucht
+// (`splitByService` mit dem Schlüssel des Formulars), oder null.
+function splitReason(rules: PeriodRules, a: StoredAssessment, line: StoredAssessmentLine): string | null {
+  if (serviceSplitOf(rules, a, line.category) === null || !a.serviceFrom || !a.serviceTo) return null
+  const parts = splitByService(rules, { id: SPLIT_TIE, description: line.description, amountCents: line.amountCents ?? 0, serviceFrom: a.serviceFrom, serviceTo: a.serviceTo })
+  return `Leistungszeitraum ${formatDayRange(a.serviceFrom, a.serviceTo)} reicht über ${parts.length} Abrechnungszeiträume - wird nach Tagen geteilt: ${parts.map((p) => `${periodLabel(p.period)}: ${euro(p.amountCents)}`).join(', ')}`
 }
 
 export function describeAssessment(record: { assessment: StoredAssessment; lines: readonly StoredAssessmentLine[] }, ctx: DescribeContext): AssessmentView {

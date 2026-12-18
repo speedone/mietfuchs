@@ -196,9 +196,14 @@ test('E-Rechnung mit vielen Zeilen: bezahlte Abschläge färben nicht rot, und d
     }
     const linked = rest.filter((l) => (l.amountCents ?? 0) >= 0)
     await book(linked.map((l) => ({ idx: l.idx, action: 'link', costItemId: itemId })))
-    const items = await jsonOf<{ id: string, amountCents: number }[]>(await fetch(`${s.base}/api/costItems`))
+    const items = await jsonOf<{ id: string, amountCents: number, sourceId?: string, period: string }[]>(await fetch(`${s.base}/api/costItems`))
     const sum = [first, ...linked].reduce((t, l) => t + (l.amountCents ?? 0), 0)
-    assert.deepEqual(items.filter((i) => i.id === itemId).map((i) => i.amountCents), [sum])
+    // Der Rechnungszeitraum 01.05.2018–31.01.2019 reicht über zwei Kalenderjahre (#1027): Die Position ist nach Tagen in
+    // zwei Teile einer Quelle geteilt, und die Summenregel gilt über beide.
+    const sourceId = items.find((i) => i.id === itemId)?.sourceId ?? assert.fail('die Position ist kein Teil einer Quelle')
+    const parts = items.filter((i) => i.sourceId === sourceId)
+    assert.deepEqual(parts.map((i) => i.period).sort(), ['2018-01', '2019-01'])
+    assert.equal(parts.reduce((t, i) => t + i.amountCents, 0), sum)
     if (linked.length === 13) assert.equal(sum, 80486, 'die Zeilen ergeben den Gesamtbetrag der Rechnung')
     // Durchsicht: Die zwei Schritte stehen unterscheidbar im Verlauf; „Rückgängig“ am obersten nimmt nur das Verknüpfen zurück.
     const journal = await jsonOf<JournalGroupView[]>(await fetch(`${s.base}/api/journal?limit=5`))

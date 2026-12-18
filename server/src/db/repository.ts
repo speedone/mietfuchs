@@ -70,7 +70,7 @@ import { IBAN_LABELS } from '../../../shared/iban.ts'
 import { lastPerFrom, straightenPersonHistory } from '../schedule.ts'
 import { compareText } from '../apportion.ts'
 import { openingTakenOverIn } from '../fuelStock.ts'
-import { isSplitPart, splitByService, splitInputVatParts, type InputVatPart } from '../serviceSplit.ts'
+import { isSplitPart, SPLIT_TIE, splitByService, splitInputVatParts, type InputVatPart } from '../serviceSplit.ts'
 import { splitBlocker } from '../../../shared/splitPart.ts'
 import { COST_NOTE_MAX } from '../../../shared/costItem.ts'
 import { tenancyStamp } from '../../../shared/tenancyStamp.ts'
@@ -3745,6 +3745,7 @@ const costItemCollection: Collection<CostItem> = {
     }
     const [c] = await db.select({ fuelDeliveryId: costItems.fuelDeliveryId, period: costItems.period, sourceId: costItems.sourceId }).from(costItems).where(eq(costItems.id, id))
     if (c) await guardFrozenLink(db, { id, fuelDeliveryId: c.fuelDeliveryId, period: c.period }, null)
+    if (c?.sourceId) await moveBookedLines(db, id, c.sourceId)
     await db.delete(costItems).where(eq(costItems.id, id))
     // Mit dem letzten Teil fällt seine Quelle weg (#455), im selben Vorgang.
     await dropEmptySource(db, c?.sourceId ?? undefined)
@@ -3955,12 +3956,15 @@ export async function removeEntity(db: Database, coll: CollectionName, id: strin
 // (db/booking.ts). `createEntity` und `updateEntity` öffnen jeweils eine eigene; SQLite kennt
 // keine geschachtelte. Deshalb hier dieselbe Verschmelzung, derselbe Wächter und dasselbe Schreiben,
 // nur ohne Transaktion: Ein Weg mit eigenen Regeln wäre ein zweiter, der auseinanderläuft.
-export async function insertCostItemIn(tx: Executor, id: string, body: unknown, hints: { invoiceDate?: string | null } = {}): Promise<void> {
+// `sourceId` (#1027): ein Teil einer nach Tagen geteilten Zeile. Er trägt die Quelle (ein Rumpf setzt sie nie,
+// `mergeCostItem`) und geht durch den Wächter der Teile wie beim Aufteilen im Formular (`writeCostItemParts`).
+export async function insertCostItemIn(tx: Executor, id: string, body: unknown, hints: { invoiceDate?: string | null; sourceId?: string } = {}): Promise<void> {
   const merged = mergeCostItem(emptyCostItem(id), body)
+  const sourced = hints.sourceId === undefined ? merged : { ...merged, sourceId: hints.sourceId }
   // Mit Rechnungsdatum (Belegbuchung) schon hier die Anlage und ihre Heizperiode, damit das Jahr der
   // Zahlung aus dem Beleg kommt; die Schreibprüfung sieht dann die Heizperiode.
-  const entity = hints.invoiceDate !== undefined && merged.heatingPlantId === undefined ? { ...merged, ...(await defaultHeatingPlant(tx, merged, hints.invoiceDate)) } : merged
-  await guardCostItem(tx, null, entity, body)
+  const entity = hints.invoiceDate !== undefined && sourced.heatingPlantId === undefined ? { ...sourced, ...(await defaultHeatingPlant(tx, sourced, hints.invoiceDate)) } : sourced
+  await guardCostItem(tx, null, entity, body, hints.sourceId === undefined ? {} : { splitPart: true })
   await costItemCollection.insert(tx, entity)
 }
 
@@ -3985,6 +3989,15 @@ export async function patchCostItemIn(tx: Executor, current: CostItem, body: unk
 // schreibt die Teile im selben Vorgang.
 export async function insertCostSource(tx: Executor, propertyId: string, id: string): Promise<void> {
   await tx.insert(costSources).values({ id, propertyId, rule: 'days' })
+}
+
+// Gebuchte Zeilen einer Belegauswertung an einem Teil, der gelöscht wird, wandern zu einem übrigen Teil derselben Quelle
+// (#1027), wie beim Wechsel des Rhythmus (`rewriteCostItemFamily`): Mit `SET NULL` stünde der Beleg sonst wieder offen im
+// Eingang, obwohl die übrigen Teile der Rechnung in den Kosten stehen, und ließe sich ein zweites Mal buchen (#184). Erst
+// mit dem letzten Teil ist die Zeile wieder offen.
+async function moveBookedLines(tx: Executor, id: string, sourceId: string): Promise<void> {
+  const [heir] = await tx.select({ id: costItems.id }).from(costItems).where(and(eq(costItems.sourceId, sourceId), ne(costItems.id, id))).orderBy(costItems.period).limit(1)
+  if (heir !== undefined) await tx.update(assessmentLines).set({ costItemId: heir.id }).where(eq(assessmentLines.costItemId, id))
 }
 
 // Löscht eine Quelle, auf die keine Position mehr zeigt (#455, Invariante 3). Eine mit Teilen bleibt.
@@ -4104,7 +4117,7 @@ async function splitBase(db: Database, propertyId: string | null, body: unknown,
   // Ein schon aufgeteilter Teil ist nicht die ganze Rechnung (Durchsicht von #226, C1): Ihn noch
   // einmal aufzuteilen, verteilte seinen Anteil ein zweites Mal über beide Zeiträume.
   if (current && (current.sourceId !== undefined || isSplitPart(await rulesForProperty(db, current.propertyId), current))) throw new PeriodError(splitPartMessage(current))
-  const base = mergeCostItem(current ?? emptyCostItem(currentId ?? 'vorschau'), current ? body : { ...Object(body), propertyId })
+  const base = mergeCostItem(current ?? emptyCostItem(currentId ?? SPLIT_TIE), current ? body : { ...Object(body), propertyId })
   if (base.category === HEATING_CATEGORY) {
     throw new PeriodError('Heizkosten teilt Mietfuchs nicht nach Tagen auf: Sie müssen den Verbrauch im Abrechnungszeitraum abbilden (BGH VIII ZR 156/11).')
   }
