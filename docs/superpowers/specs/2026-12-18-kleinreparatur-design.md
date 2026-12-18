@@ -100,24 +100,36 @@ Der Kontoabgleich kennt als Ziel eines Eingangs nur eine Zahlung im Mietkonto od
 Ziel hieße: neue Spalte samt CHECK, Planung, Rückfragen, Rücksprung, Backup und Leser des Kontoabgleichs für einen
 seltenen Eingang. Gewählt ist der kleinste Weg: Hinweis am Feld „Bezahlt am“ und im Lexikon (die Überweisung nicht als
 Miete zuordnen), dazu ein Verdacht auf Doppelzählung (`smallRepairDoubleCount`): eine Mietzahlung desselben
-Mietverhältnisses in genau der Höhe des gezahlten Betrags bis 14 Tage um den Tag der Zahlung, die nächste je Zuordnung.
-Er steht an der Position und in der Übersicht und nennt den Ausweg (Mietzahlung im Mietkonto löschen). Das eigene Ziel
+Mietverhältnisses in genau der Höhe des gezahlten Betrags bis 14 Tage um den Tag der Zahlung, die nächste je Zuordnung,
+und nur, wenn im Monat dieser Mietzahlung mehr Miete einging als geschuldet (`monthSoll`; Gegenprüfung, Soll 2: sonst
+warnte jede regelmäßige Miete in Höhe der Erstattung, etwa eine Garage zu 80 € neben einer Reparatur zu 80 €, und der
+Rat hätte eine echte Mietzahlung löschen lassen). Er steht an der Position und in der Übersicht und rät nur zu prüfen:
+Ist die Zahlung die Erstattung, wird sie im Mietkonto nicht als Miete zugeordnet. Das eigene Ziel
 im Kontoabgleich gehört zum Folgeschritt in Abschnitt 5.
 
 ### 2.10 Gewerbe (Durchsicht S1)
 
 Die Rechtsprechung oben betrifft Wohnraum in vorformulierten Verträgen. Gewerblich ist ein Mietverhältnis für die
-Kleinreparatur, wenn es zur Umsatzsteuer optiert hat oder seine Einheit im Mietverhältnis Tage als Gewerbe, Stellplatz
-oder Lager hat (`smallRepairCommercial`, über `daysOfKind`). Dann rechnet Mietfuchs nach dem Vertrag: keine Warnung zu
+Kleinreparatur, wenn es am Tag der Reparatur steuerpflichtig vermietet ist (2.11) oder seine Einheit an diesem Tag
+Gewerbe, Stellplatz oder Lager ist (`smallRepairCommercialOn`, über `kindAt`; Gegenprüfung: eine Umwidmung erst 2030 macht
+eine Reparatur von 2026 nicht gewerblich). Für die Hinweise zur Klausel zählt, ob das irgendwann im Mietverhältnis gilt
+(`smallRepairCommercial`). Dann rechnet Mietfuchs nach dem Vertrag: keine Warnung zu
 den Grenzen, kein „unwirksam“, ohne Jahresgrenze der volle Betrag bis zur Grenze je Reparatur (Grund `commercial`), nur
 ein Hinweis, dass die Urteile Wohnraum betreffen. Die Texte für Wohnraum tragen den Zusatz, dass sie für vorformulierte
 Verträge gelten und eine Individualvereinbarung anders zu beurteilen sein kann (§ 305 Abs. 1 Satz 3 BGB).
 
 ### 2.11 Umsatzsteuer (Durchsicht S2)
 
-Mit Vorsteuer an der Position (`inputVatCents` > 0) gelten Grenzen und Anteil für den Nettobetrag
-(`smallRepairBase`): Die Vorsteuer bekommt der Vermieter vom Finanzamt zurück, belastet ist er nur netto; auf den
-Bruttobetrag gerechnet trüge der Mieter einen Aufwand, den der Vermieter nicht hat. Bei einem optierten Mietverhältnis
+Netto gilt nur, wenn das zugeordnete Mietverhältnis am Tag der Reparatur steuerpflichtig vermietet ist: Stufe der
+Steuerstaffel im Monat des Tags mit Option oder Stellplatz mit Umsatzsteuer (`smallRepairTaxedOn`, über `vatStepAt`).
+Dann gelten Grenzen und Anteil für den Nettobetrag (`smallRepairBase`, Betrag minus `inputVatCents`): Die Vorsteuer
+bekommt der Vermieter vom Finanzamt zurück, belastet ist er nur netto. Sonst gilt der Bruttobetrag, auch wenn die
+Position ihre Steuer nennt (Gegenprüfung, Muss): Das Formular fragt die Steuer, sobald irgendein Mietverhältnis im Objekt
+optiert hat, für eine Reparatur in einer steuerfreien Wohnung gibt es aber keine Vorsteuer (§ 15 Abs. 2 Satz 1 Nr. 1
+UStG, § 4 Nr. 12 UStG). Beispiel: Laden optiert, Wohnung EG mit 100 €/300 €, Rechnung 110,00 € mit 17,56 € Steuer an die
+Wohnung: brutto über 100 €, der Mieter trägt nichts (vorher netto 92,44 €). Die Vorschau im Formular rechnet mit
+derselben Regel (Steuer aus dem Formular, Steuerstaffel des Mietverhältnisses, Art der Einheit am Tag), ebenso die
+Vorbelegung des gezahlten Betrags. Bei einem optierten Mietverhältnis
 sagt ein Hinweis, dass die Erstattung zum steuerpflichtigen Entgelt gehört (§ 10 Abs. 1 Satz 2 UStG); eine Rechnung
 darüber stellt Mietfuchs nicht aus.
 
@@ -132,6 +144,12 @@ In den Stammdaten steht beim Mietverhältnis mit Klausel eine Übersicht je Kale
 angerechnet, bezahlt, offen, Rest bis zur Jahresgrenze, je Reparatur der Grund. Ohne Klausel nichts. Die Löschfrage
 eines Mietverhältnisses nennt seine Zuordnungen (`GET /api/tenancies/:id/dependents`, `smallRepairs`,
 `smallRepairsPaid`) und, wenn welche bezahlt sind, dass die Steuerübersicht sie danach nicht mehr als Einnahme zählt.
+
+Wechselt die Kostenart einer Position, fällt ihre Zuordnung weg (eine Kleinreparatur gibt es nur bei „Nicht
+umlagefähig“). Ist sie als bezahlt eingetragen, lehnt der Server den Wechsel mit 409 und Satz ab, bis die Zahlung an der
+Kleinreparatur entfernt ist (Gegenprüfung, Soll 1): Sonst fiele die zugeflossene Erstattung still aus der Steuer. Eine
+unbezahlte fällt weg, die Antwort nennt es (`notes`), die Seite Kosten zeigt es als Mitteilung. Liegt eine Reparatur
+außerhalb des Mietverhältnisses (Ende später vorgezogen), nennt die Übersicht es (`smallRepairOutsideNotes`).
 
 ### 2.14 Verbilligte Vermietung
 
@@ -155,6 +173,12 @@ Die Reparatur bleibt in voller Höhe Werbungskosten. Die Erstattung des Mieters 
 Verpachtung im Jahr des Zuflusses (§ 8 Abs. 1 Satz 2, § 11 Abs. 1 EStG; EStH 2024 H 21.2 zu Umlagen entsprechend).
 Mietfuchs zählt nur den gezahlten Betrag mit Tag der Zahlung (`paidOn`, `paidCents`), in `received.smallRepairCents`, enthalten in der Summe (Zeile 32).
 Die Zeile des Vordrucks nennt Mietfuchs nicht: „sonstige Einnahmen“ (Zeile 30) liegt nahe, ist aber nicht amtlich belegt.
+
+**Nicht im Soll der Steuerübersicht** (Gegenprüfung, Kann): Das Soll dort ist das Soll des Mietkontos (`ledgerRows`),
+also was der Vertrag monatlich schuldet; der Vergleich Soll und vereinnahmt zeigt Rückstände. Die Erstattung ist keine
+Forderung des Mietkontos (Abschnitt 5), und ihr gerechneter Anteil kann sich nachträglich verschieben (2.8). Im Soll
+erschiene sie als Rückstand, den kein Mietkonto kennt und keine Zahlung dort tilgt. Was offen ist, nennt die Übersicht
+`GET /api/small-repairs` (`openCents`); ins Soll kommt sie mit der Forderung im Mietkonto (Abschnitt 5).
 
 ## 5. Abgeschnitten
 

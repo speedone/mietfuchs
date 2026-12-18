@@ -843,7 +843,9 @@ function mergeCostItem(current: CostItem, body: unknown): CostItem {
   const caretakerKept = category === current.category ? current.doneByCaretaker : undefined
   const doneByCaretaker = isCaretakerTask(category) && merged(body, 'doneByCaretaker', caretakerKept, (v) => (v === true ? true : undefined)) === true
   // #982: Kleinreparatur des Mieters. Wechselt die Kostenart, fällt die Zuordnung weg, außer der Rumpf nennt sie (dann
-  // prüft `guardSmallRepair` die Kostenart).
+  // prüft `guardSmallRepair` die Kostenart). Ist die Erstattung schon bezahlt, lehnt der Wechsel ab (Gegenprüfung): Mit der
+  // Zuordnung fiele die zugeflossene Erstattung still aus der Steuer. Die Route nennt eine weggefallene unbezahlte.
+  if (category !== current.category && current.smallRepair?.paidOn !== undefined) throw new SmallRepairPaidError(SMALL_REPAIR_PAID_CATEGORY)
   const smallRepair = merged(body, 'smallRepair', category === current.category ? current.smallRepair : undefined, (v) => {
     const read = readSmallRepairAssignment(v)
     if ('problem' in read) throw new LocalRentError(read.problem)
@@ -1195,6 +1197,14 @@ export async function replaceBoundPaymentIn(tx: Executor, id: string, patch: Par
 export class ContractError extends Error {
   status = 400
 }
+
+// Kostenart einer Position mit bezahlter Kleinreparatur (#982, Gegenprüfung): 409, erst die Zahlung entfernen.
+export class SmallRepairPaidError extends ContractError {
+  override status = 409
+}
+export const SMALL_REPAIR_PAID_CATEGORY = 'Die Kleinreparatur an dieser Position ist als bezahlt eingetragen. Ändern Sie die Kostenart erst, wenn Sie die Zahlung an der Kleinreparatur entfernt haben; sonst fiele die erhaltene Erstattung aus der Steuer.'
+export const smallRepairDroppedText = (tenantName: string): string =>
+  `Die Zuordnung als Kleinreparatur${tenantName !== '' ? ` (${tenantName})` : ''} ist entfernt, denn eine Kleinreparatur gibt es nur bei der Kostenart „${SMALL_REPAIR_CATEGORY}“.`
 
 // Ein frisch angelegter Datensatz ist ein leerer, in den derselbe Rumpf verschmolzen wird. Damit
 // gibt es Anlegen und Ändern nur einmal, und ein Feld, das beim Anlegen anders behandelt würde

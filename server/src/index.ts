@@ -1,4 +1,4 @@
-import { smallRepairClauseNotes, smallRepairCommercial, smallRepairDoubleCount, smallRepairOpted, smallRepairYear, yearOfRepair, type SmallRepairOverviewRow } from '../../shared/smallRepair.ts'
+import { smallRepairClauseNotes, smallRepairCommercial, smallRepairCommercialOn, smallRepairDoubleCount, smallRepairOpted, smallRepairOutsideNotes, smallRepairYear, yearOfRepair, type SmallRepairOverviewRow } from '../../shared/smallRepair.ts'
 import express, { type NextFunction, type Request, type Response } from 'express'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import crypto from 'node:crypto'
@@ -93,7 +93,7 @@ import {
   closeHeatingSettlement, findClosedHeatingSettlement, heatingSettlementHistory, reopenHeatingSettlement, separateHeatingSettlements, separateHeatingSettlementsOf, setHeatingSentAt,
 } from './db/heatingSettlements.ts'
 import {
-  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, saveCostItemSplit, setCostItemsInputVat, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
+  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, smallRepairDroppedText, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, saveCostItemSplit, setCostItemsInputVat, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
   findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
   TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, isCalendarDay, type CollectionName, tenancySmallRepairCounts,
 } from './db/repository.ts'
@@ -1062,19 +1062,27 @@ for (const coll of COLLECTIONS) {
     if (coll === 'tenancies') await refreshSettings()
   })
   app.put(`/api/${coll}/:id`, async (req, res) => {
+    const notes: string[] = []
     const item = await writeData(async (db) => {
       await requireInProperty(db, req, coll, req.params.id)
       // Ein neuer Verweis im Rumpf wie beim Anlegen (Integrationsdurchsicht): sonst hinge eine Zahlung still in ein anderes Objekt.
       await requireReferencesInProperty(db, req, coll, bodyObject(req))
-      if (coll === 'costItems') {
-        const current = await findEntity(db, 'costItems', req.params.id)
-        requireInvoiceFile(bodyObject(req), current && 'invoiceFile' in current ? current.invoiceFile : undefined)
+      if (coll !== 'costItems') return updateEntity(db, coll, req.params.id, bodyObject(req))
+      const current = await findEntity(db, 'costItems', req.params.id)
+      requireInvoiceFile(bodyObject(req), current && 'invoiceFile' in current ? current.invoiceFile : undefined)
+      const updated = await updateEntity(db, coll, req.params.id, bodyObject(req))
+      // #982, Gegenprüfung: Eine unbezahlte Kleinreparatur fällt mit dem Wechsel der Kostenart weg; die Antwort sagt es.
+      const before = current && 'category' in current && 'smallRepair' in current ? current.smallRepair : undefined
+      const after = updated && 'category' in updated ? updated : undefined
+      if (before !== undefined && 'tenancyId' in before && after !== undefined && current && 'category' in current && after.category !== current.category && after.smallRepair === undefined) {
+        const t = await findEntity(db, 'tenancies', before.tenancyId)
+        notes.push(smallRepairDroppedText(t && 'tenantName' in t ? t.tenantName : ''))
       }
-      return updateEntity(db, coll, req.params.id, bodyObject(req))
+      return updated
     })
     if (!item) return res.status(404).json({ error: GONE[coll] })
     if (coll === 'tenancies') await refreshSettings()
-    res.json(item)
+    res.json(notes.length > 0 ? { ...item, notes } : item)
   })
   app.delete(`/api/${coll}/:id`, async (req, res) => {
     // Unterlagen von Wohnung und Mietverhältnis bleiben zusammen (#802, Entwurf 5.1a): `documents` im Rumpf oder in der
@@ -4643,16 +4651,18 @@ app.get('/api/small-repairs', async (req, res) => {
       .map((t): SmallRepairOverviewRow => {
         const unit = units.get(t.unitId)
         const parent = unit?.parentUnitId ? allUnits.find((u) => u.id === unit.parentUnitId) : undefined
-        // Durchsicht S1/S2: Gewerbe rechnet nach dem Vertrag, Option zur Umsatzsteuer bekommt ihren Hinweis.
+        // Durchsicht S1/S2: Gewerbe rechnet nach dem Vertrag (am Tag der Reparatur), Option zur Umsatzsteuer bekommt ihren
+        // Hinweis; `commercial` (irgendwann im Mietverhältnis) wählt nur die Hinweise zur Klausel.
         const commercial = unit !== undefined && smallRepairCommercial(t, unit, parent)
-        const y = smallRepairYear(t, items, year, { commercial })
+        const y = smallRepairYear(t, items, year, { commercialOn: (day) => unit !== undefined && smallRepairCommercialOn(t, unit, parent, day) })
         return {
           ...y,
           commercial,
           tenantName: t.tenantName, unitName: unit?.name ?? '',
-          clause: t.smallRepair ?? null, notes: t.smallRepair ? smallRepairClauseNotes(t.smallRepair, { commercial, opted: smallRepairOpted(t) }) : [],
+          clause: t.smallRepair ?? null,
+          notes: [...(t.smallRepair ? smallRepairClauseNotes(t.smallRepair, { commercial, opted: smallRepairOpted(t) }) : []), ...smallRepairOutsideNotes(t, y)],
           // Durchsicht M2: Mietzahlung in Höhe einer Erstattung kurz vor oder nach ihr.
-          doubleCount: smallRepairDoubleCount(y, stock.payments),
+          doubleCount: smallRepairDoubleCount(y, stock.payments, t),
         }
       })
       .sort((a, b) => compareName(a.unitName, b.unitName) || compareName(a.tenantName, b.tenantName) || compareText(a.tenancyId, b.tenancyId))

@@ -3,11 +3,12 @@
 // der Auswahlfelder und Texte.
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import {
-  readSmallRepairAssignment, readSmallRepairClause, smallRepairClauseNotes, smallRepairCommercial, smallRepairDoubleText, smallRepairOpted, smallRepairYear,
+  readSmallRepairAssignment, readSmallRepairClause, smallRepairClauseNotes, smallRepairCommercial, smallRepairCommercialOn, smallRepairDoubleText, smallRepairOpted, smallRepairYear,
   SMALL_REPAIR_CATEGORY, yearOfRepair,
   type SmallRepairLine, type SmallRepairOverviewRow, type SmallRepairReason,
 } from '../../shared/smallRepair.ts'
 import type { CostItem, SmallRepairAssignment, SmallRepairClause, SmallRepairYearBasis, Tenancy, Unit } from './types'
+import type { KindUnit } from '../../shared/unitKind.ts'
 
 // ---------- Klausel am Mietverhältnis ----------
 
@@ -155,18 +156,24 @@ const REASON_TEXT: Record<SmallRepairReason, string> = {
 export const smallRepairReasonText = (reason: SmallRepairReason): string => REASON_TEXT[reason]
 
 // Was die Position nach dem Speichern ergäbe, mit den übrigen Reparaturen des Jahres aus der Route: Anteil des Mieters,
-// Grund, angerechnet und was bis zur Jahresgrenze bleibt.
+// Grund, angerechnet und was bis zur Jahresgrenze bleibt. Netto oder brutto und Gewerbe am Tag der Reparatur nach
+// denselben Regeln wie der Server (Gegenprüfung zu S2): `inputVatCents` die Steuer aus dem Formular, `unit` die Einheit
+// des Mietverhältnisses (ohne sie gilt, was der Server für das Mietverhältnis meldet).
 export function smallRepairPreview(
   form: SmallRepairAssignForm, itemId: string | null, amountCents: number | null, description: string,
   tenancy: Tenancy | undefined, row: SmallRepairOverviewRow | undefined,
+  extra: { inputVatCents?: number | null; unit?: KindUnit; parent?: Pick<KindUnit, 'kind' | 'kindChanges'> } = {},
 ): { line: SmallRepairLine; chargedCents: number; remainingCents: number | null; yearLimitCents: number | null } | null {
   if (tenancy === undefined || amountCents === null || !/^\d{4}-\d{2}-\d{2}$/.test(form.repairedOn)) return null
   const self = itemId ?? 'neu'
   const others: Pick<CostItem, 'id' | 'description' | 'amountCents' | 'smallRepair'>[] = (row?.lines ?? [])
     .filter((l) => l.costItemId !== self)
     .map((l) => ({ id: l.costItemId, description: l.description, amountCents: l.amountCents, smallRepair: { tenancyId: tenancy.id, repairedOn: l.repairedOn } }))
-  const mine = { id: self, description, amountCents, smallRepair: { tenancyId: tenancy.id, repairedOn: form.repairedOn } }
-  const y = smallRepairYear(tenancy, [...others, mine], yearOfRepair(form.repairedOn), { commercial: row?.commercial ?? false })
+  // Die Zeilen der übrigen tragen schon den gemessenen Betrag (ohne Steuer, damit er nicht noch einmal sinkt).
+  const mine = { id: self, description, amountCents, inputVatCents: extra.inputVatCents ?? null, smallRepair: { tenancyId: tenancy.id, repairedOn: form.repairedOn } }
+  const { unit, parent } = extra
+  const commercialOn = unit !== undefined ? (day: string) => smallRepairCommercialOn(tenancy, unit, parent, day) : () => row?.commercial ?? false
+  const y = smallRepairYear(tenancy, [...others, mine], yearOfRepair(form.repairedOn), { commercialOn })
   const line = y.lines.find((l) => l.costItemId === self)
   return line === undefined ? null : { line, chargedCents: y.chargedCents, remainingCents: y.remainingCents, yearLimitCents: y.yearLimitCents }
 }
@@ -213,4 +220,11 @@ export function smallRepairOverview(row: SmallRepairOverviewRow): { summary: str
       ].filter((n) => n !== ''),
     })),
   }
+}
+
+// Hinweise in der Antwort auf das Speichern einer Position (Gegenprüfung): etwa eine Kleinreparatur, die mit dem Wechsel
+// der Kostenart weggefallen ist. Die Seite zeigt sie als Mitteilung.
+export function savedNotes(answer: unknown): string[] {
+  if (typeof answer !== 'object' || answer === null || !('notes' in answer) || !Array.isArray(answer.notes)) return []
+  return answer.notes.filter((n): n is string => typeof n === 'string')
 }

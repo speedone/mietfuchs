@@ -12,11 +12,12 @@
 // Vorschau im Formular die Kennung einer neuen Position noch nicht kennt und sonst anders sortierte als der Server. Strittige Werte (Höhe der Grenzen) entscheidet Mietfuchs nicht,
 // es warnt mit Fundstelle (`smallRepairClauseNotes`).
 import { compareText } from './apportion.ts'
-import { monthSoll, rateInMonth } from './monthRate.ts'
+import { monthSoll, rateInMonth, type SollTenancy } from './monthRate.ts'
 import type { CostItem, Payment, SmallRepairAssignment, SmallRepairClause, Tenancy } from './types.ts'
 import { practiceSmallRepairPerRepair, practiceSmallRepairYearPercent } from './law/practice.ts'
 import { LAW_AS_OF, valueAt } from './law/register.ts'
-import { daysOfKind, type KindUnit } from './unitKind.ts'
+import { daysOfKind, kindAt, type KindUnit } from './unitKind.ts'
+import { vatStepAt } from './vat.ts'
 
 // Nur eine Reparatur der Kostenart „Nicht umlagefähig“ lässt sich dem Mieter zuordnen: Reparaturen sind keine
 // Betriebskosten (§ 1 Abs. 2 Nr. 2 BetrKV), und eine Entnahme aus der Erhaltungsrücklage betrifft das gemeinschaftliche
@@ -118,25 +119,43 @@ export function smallRepairCommercial(t: Pick<Tenancy, 'start' | 'end' | 'vat'>,
 
 export const smallRepairOpted = (t: Pick<Tenancy, 'vat'>): boolean => (t.vat ?? []).some((v) => v.treatment === 'opted')
 
-// Der Betrag einer Rechnung, an dem die Grenzen gemessen werden (Durchsicht S2): Wer die Vorsteuer abzieht, trägt nur den
-// Nettobetrag, und die Grenze der Klausel misst, was die Reparatur den Vermieter kostet. Ohne Vorsteuerabzug (Wohnraum,
-// steuerfrei nach § 4 Nr. 12 UStG) ist das der Bruttobetrag. Nennt die Position keine Vorsteuer, gilt der Rechnungsbetrag.
-export const smallRepairBase = (c: Pick<CostItem, 'amountCents' | 'inputVatCents'>): number =>
-  c.inputVatCents !== undefined && c.inputVatCents !== null && c.inputVatCents > 0 ? c.amountCents - c.inputVatCents : c.amountCents
+// Ob das Mietverhältnis am Tag `day` steuerpflichtig vermietet ist (Gegenprüfung zu S2): Stufe der Steuerstaffel im Monat
+// des Tags mit Option oder Stellplatz mit Umsatzsteuer. Nur dann zieht der Vermieter für eine Reparatur in diesen Räumen
+// Vorsteuer ab; für eine steuerfreie Wohnung nicht (§ 15 Abs. 2 Satz 1 Nr. 1 UStG), auch wenn ein anderes
+// Mietverhältnis im Objekt optiert hat und die Position deshalb ihre Steuer nennt.
+export function smallRepairTaxedOn(t: Pick<Tenancy, 'vat'>, day: string): boolean {
+  const treatment = vatStepAt(t.vat, day.slice(0, 7))?.treatment
+  return treatment === 'opted' || treatment === 'parking'
+}
+
+// Gewerbe am Tag der Reparatur (Gegenprüfung, Kann): steuerpflichtig vermietet oder die Einheit an diesem Tag Gewerbe,
+// Stellplatz oder Lager. Eine Umwidmung nach der Reparatur ändert nichts an ihr.
+export function smallRepairCommercialOn(t: Pick<Tenancy, 'vat'>, unit: KindUnit, parent: Pick<KindUnit, 'kind' | 'kindChanges'> | undefined, day: string): boolean {
+  if (smallRepairTaxedOn(t, day)) return true
+  const kind = kindAt(unit, day, parent)
+  return kind === 'gewerbe' || kind === 'stellplatz' || kind === 'lager'
+}
+
+// Der Betrag einer Rechnung, an dem die Grenzen gemessen werden (Durchsicht S2, Gegenprüfung): Ist das zugeordnete
+// Mietverhältnis am Tag der Reparatur steuerpflichtig vermietet (`taxed`, `smallRepairTaxedOn`), zieht der Vermieter die
+// Vorsteuer ab und trägt nur den Nettobetrag; die Grenze der Klausel misst, was die Reparatur ihn kostet. Sonst
+// (steuerfreie Wohnung, § 4 Nr. 12 UStG) gilt der Bruttobetrag, auch wenn die Position ihre Steuer nennt.
+export const smallRepairBase = (c: Pick<CostItem, 'amountCents' | 'inputVatCents'>, taxed: boolean): number =>
+  taxed && c.inputVatCents !== undefined && c.inputVatCents !== null && c.inputVatCents > 0 ? c.amountCents - c.inputVatCents : c.amountCents
 
 // Was der Mieter je zugeordneter Reparatur eines Jahres trägt. `items` darf alle Positionen enthalten; gezählt werden
-// nur die diesem Mietverhältnis zugeordneten mit Reparatur in `year`. `commercial` (`smallRepairCommercial`): ohne
-// Jahresgrenze nach dem Vertrag statt nichts.
+// nur die diesem Mietverhältnis zugeordneten mit Reparatur in `year`. `commercialOn` (`smallRepairCommercialOn`, je Tag
+// der Reparatur): ohne Jahresgrenze nach dem Vertrag statt nichts.
 export function smallRepairYear(
-  t: Pick<Tenancy, 'id' | 'start' | 'end' | 'baseRents' | 'prepayments' | 'flatRates' | 'heatingPrepayments' | 'parking' | 'parkingRents' | 'smallRepair'>,
+  t: Pick<Tenancy, 'id' | 'start' | 'end' | 'baseRents' | 'prepayments' | 'flatRates' | 'heatingPrepayments' | 'parking' | 'parkingRents' | 'smallRepair'> & Partial<Pick<Tenancy, 'vat'>>,
   items: readonly (Pick<CostItem, 'id' | 'description' | 'amountCents' | 'smallRepair'> & Partial<Pick<CostItem, 'inputVatCents'>>)[],
   year: number,
-  options: { commercial?: boolean } = {},
+  options: { commercialOn?: (day: string) => boolean } = {},
 ): SmallRepairYear {
   const clause = t.smallRepair
   const own = items
     .filter((c) => c.smallRepair?.tenancyId === t.id && yearOfRepair(c.smallRepair.repairedOn) === year)
-    .map((c) => ({ ...c, amountCents: smallRepairBase(c) }))
+    .map((c) => ({ ...c, amountCents: smallRepairBase(c, smallRepairTaxedOn(t, c.smallRepair?.repairedOn ?? '')) }))
     .sort((a, b) => compareText(a.smallRepair?.repairedOn ?? '', b.smallRepair?.repairedOn ?? '') || a.amountCents - b.amountCents || compareText(a.id, b.id))
   const { limitCents, rentCents } = clause ? smallRepairYearLimit(t, clause, year) : { limitCents: null, rentCents: null }
   let charged = 0
@@ -149,7 +168,7 @@ export function smallRepairYear(
     if (c.amountCents < 0) return line(0, 'credit')
     if (c.amountCents > clause.perRepairCents) return line(0, 'overPerRepair')
     if (limitCents === null) {
-      if (!options.commercial) return line(0, 'noYearCap')
+      if (!(options.commercialOn?.(base.repairedOn) ?? false)) return line(0, 'noYearCap')
       charged += c.amountCents
       return line(c.amountCents, 'commercial')
     }
@@ -199,8 +218,10 @@ export function smallRepairIncome(
 // (`bank_transaction_links`), keine Kleinreparatur. Ordnet der Vermieter die Überweisung der Erstattung dort dem
 // Mietverhältnis als Miete zu und trägt sie zugleich an der Reparatur ein, zählt sie in der Steuer doppelt (als Miete und
 // als Erstattung) und tilgt im Mietkonto Miete, die nicht gezahlt ist. Ein eigenes Ziel im Kontoabgleich wäre ein Umbau
-// von Verknüpfung, Vorschlag, Rückgängig und Oberfläche des Abgleichs; Mietfuchs warnt deshalb (Entwurf 2.8): eine
-// Mietzahlung desselben Mietverhältnisses in Höhe des gezahlten Betrags bis 14 Tage vor oder nach dem Tag der Zahlung.
+// von Verknüpfung, Vorschlag, Rückgängig und Oberfläche des Abgleichs; Mietfuchs warnt deshalb (Entwurf 2.9): eine
+// Mietzahlung desselben Mietverhältnisses in Höhe des gezahlten Betrags bis 14 Tage vor oder nach dem Tag der Zahlung,
+// **und** im Monat dieser Mietzahlung ging mehr Miete ein als geschuldet (Gegenprüfung, Soll 2). Ohne die Überzahlung
+// warnte jede regelmäßige Miete in Höhe der Erstattung (Garage 80 €, Reparatur 80 €).
 export const SMALL_REPAIR_DOUBLE_DAYS = 14
 
 export type SmallRepairDouble = { costItemId: string; paymentId: string; date: string; amountCents: number }
@@ -210,13 +231,20 @@ const dayNumber = (iso: string): number => Date.UTC(Number(iso.slice(0, 4)), Num
 export function smallRepairDoubleCount(
   year: Pick<SmallRepairYear, 'tenancyId' | 'lines'>,
   payments: readonly Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents' | 'kind'>[],
+  tenancy: SollTenancy,
 ): SmallRepairDouble[] {
+  const rents = payments.filter((p) => p.tenancyId === year.tenancyId && p.kind === 'rent')
+  const overpaid = (month: string): boolean => {
+    const received = rents.filter((p) => p.date.slice(0, 7) === month).reduce((sum, p) => sum + p.amountCents, 0)
+    const owed = Object.values(monthSoll(tenancy, month)).reduce((sum, c) => sum + c, 0)
+    return received > owed
+  }
   const out: SmallRepairDouble[] = []
   for (const line of year.lines) {
     if (line.paidOn === null || line.paidCents === null) continue
     const day = dayNumber(line.paidOn)
-    const hit = payments
-      .filter((p) => p.tenancyId === year.tenancyId && p.kind === 'rent' && p.amountCents === line.paidCents && Math.abs(dayNumber(p.date) - day) <= SMALL_REPAIR_DOUBLE_DAYS)
+    const hit = rents
+      .filter((p) => p.amountCents === line.paidCents && Math.abs(dayNumber(p.date) - day) <= SMALL_REPAIR_DOUBLE_DAYS && overpaid(p.date.slice(0, 7)))
       .sort((a, b) => Math.abs(dayNumber(a.date) - day) - Math.abs(dayNumber(b.date) - day) || compareText(a.date, b.date) || compareText(a.id, b.id))[0]
     if (hit) out.push({ costItemId: line.costItemId, paymentId: hit.id, date: hit.date, amountCents: hit.amountCents })
   }
@@ -226,7 +254,18 @@ export function smallRepairDoubleCount(
 const dateText = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
 
 export function smallRepairDoubleText(d: SmallRepairDouble): string {
-  return `Am ${dateText(d.date)} steht im Mietkonto eine Mietzahlung über ${euroText(d.amountCents)}, so viel, wie der Mieter für diese Reparatur gezahlt hat. Ist es dieselbe Überweisung, zählt sie doppelt: als Miete und als Erstattung. Ordnen Sie die Überweisung im Kontoabgleich dann nicht als Miete zu, sondern lassen Sie sie offen und tragen Sie die Zahlung nur hier ein; eine schon angelegte Mietzahlung löschen Sie im Mietkonto.`
+  return `Am ${dateText(d.date)} steht im Mietkonto eine Mietzahlung über ${euroText(d.amountCents)}, so viel, wie der Mieter für diese Reparatur gezahlt hat, und in diesem Monat ging mehr Miete ein als geschuldet. Ist es dieselbe Überweisung, zählt sie doppelt: als Miete und als Erstattung. Bitte prüfen Sie, ob diese Zahlung die Erstattung ist; dann ordnen Sie sie im Mietkonto nicht als Miete zu.`
+}
+
+// Eine Reparatur außerhalb des Mietverhältnisses (Gegenprüfung, Kann): Neu zuordnen lehnt der Server ab
+// (`guardSmallRepair`), aber ein später vorgezogenes Ende oder ein späterer Beginn lässt eine bestehende Zuordnung
+// stehen. Die Übersicht nennt sie, damit der Vermieter Tag oder Mietverhältnis prüft.
+export function smallRepairOutsideNotes(t: Pick<Tenancy, 'start' | 'end'>, year: Pick<SmallRepairYear, 'lines'>): string[] {
+  return year.lines.flatMap((l) => {
+    if (l.repairedOn < t.start) return [`Die Reparatur vom ${dateText(l.repairedOn)} liegt vor dem Beginn des Mietverhältnisses am ${dateText(t.start)}. Prüfen Sie den Tag der Reparatur oder die Zuordnung.`]
+    if (t.end !== null && l.repairedOn > t.end) return [`Die Reparatur vom ${dateText(l.repairedOn)} liegt nach dem Ende des Mietverhältnisses am ${dateText(t.end)}. Prüfen Sie den Tag der Reparatur oder die Zuordnung.`]
+    return []
+  })
 }
 
 // ---------- Eingabe prüfen (Server und Formular) ----------

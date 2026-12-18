@@ -5,7 +5,7 @@ import {
   smallRepairBasisOptions, SMALL_REPAIR_INCLUSIVE_HINT, smallRepairFormContext, smallRepairFormNotes, smallRepairOverview,
   smallRepairDoubleNote, smallRepairPaidNote, withPaidDefault, SMALL_REPAIR_PAID_HINT,
   EMPTY_SMALL_REPAIR_ASSIGN, EMPTY_SMALL_REPAIR_CLAUSE, showsSmallRepair, smallRepairAssignBody, smallRepairClauseBody, smallRepairClauseFormOf,
-  smallRepairClauseText, smallRepairPreview, smallRepairPreviewText, smallRepairTenancyOptions,
+  smallRepairClauseText, smallRepairPreview, smallRepairPreviewText, smallRepairTenancyOptions, savedNotes,
 } from './smallRepairForm'
 
 // fmtEuro setzt ein geschütztes Leerzeichen vor das Eurozeichen.
@@ -152,5 +152,39 @@ describe('Übersicht je Jahr (Durchsicht S6)', () => {
   })
   it('ohne Jahresgrenze ohne Satz zur Grenze', () => {
     expect(plain(smallRepairOverview({ ...row, yearLimitCents: null, remainingCents: null }).summary)).toBe('Angerechnet 150,00 €, bezahlt 50,00 €, offen 100,00 €.')
+  })
+})
+
+// Gegenprüfung, Muss zu S2: Vorschau und Vorbelegung des gezahlten Betrags rechnen wie der Server, netto nur für ein am
+// Tag der Reparatur optiertes Mietverhältnis.
+describe('Netto oder brutto in der Vorschau (Gegenprüfung S2)', () => {
+  const form = { tenancyId: 'a', repairedOn: '2026-03-10', paidOn: '', paid: '' }
+  const clause = { perRepairCents: 10000, yearCents: 30000 }
+  const step = { from: '2026-01', treatment: 'opted' as const, onTop: 'yes' as const, optedAreaM2: null, endReason: null, consentOn: null }
+  it('Wohnung ohne Option: 110,00 € mit 17,56 € Steuer liegt brutto über 100 €', () => {
+    const t = { ...tenancy('a', false), smallRepair: clause }
+    const p = smallRepairPreview(form, null, 11000, 'Hahn', t, undefined, { inputVatCents: 1756 })
+    expect([p?.line.tenantCents, p?.line.reason]).toEqual([0, 'overPerRepair'])
+  })
+  it('optiertes Mietverhältnis: netto 92,44 €', () => {
+    const t = { ...tenancy('a', false), smallRepair: clause, vat: [step] }
+    const p = smallRepairPreview(form, null, 11000, 'Hahn', t, undefined, { inputVatCents: 1756 })
+    expect([p?.line.tenantCents, p?.line.reason]).toEqual([9244, 'full'])
+  })
+  it('Gewerbe am Tag der Reparatur aus der Einheit: ohne Jahresgrenze nach dem Vertrag', () => {
+    const t = { ...tenancy('a', false), smallRepair: { perRepairCents: 10000 } }
+    const unit = { kind: 'wohnung' as const, kindChanges: [{ from: '2030-01-01', kind: 'gewerbe' as const }] }
+    expect(smallRepairPreview(form, null, 8000, 'Hahn', t, undefined, { unit })?.line.reason).toBe('noYearCap')
+    expect(smallRepairPreview({ ...form, repairedOn: '2030-03-10' }, null, 8000, 'Hahn', t, undefined, { unit })?.line.reason).toBe('commercial')
+  })
+})
+
+// Gegenprüfung, Soll 1: Die Antwort nennt eine weggefallene Kleinreparatur; die Seite zeigt den Satz.
+describe('Hinweis der Antwort nach dem Speichern', () => {
+  it('liest `notes`, sonst nichts', () => {
+    expect(savedNotes({ id: 'x', notes: ['Die Zuordnung als Kleinreparatur (Becker) ist entfernt.'] })).toEqual(['Die Zuordnung als Kleinreparatur (Becker) ist entfernt.'])
+    expect(savedNotes({ id: 'x' })).toEqual([])
+    expect(savedNotes(null)).toEqual([])
+    expect(savedNotes({ notes: [1, 'a'] })).toEqual(['a'])
   })
 })

@@ -24,12 +24,15 @@ type Props = {
   propertyId: string | undefined
   itemId: string | null
   amount: string
+  // Steuer aus dem Formular und alle Einheiten des Objekts (Art am Tag, Wohnung eines Zimmers): Vorschau wie der Server.
+  inputVatCents?: number | null
+  allUnits?: readonly Unit[]
   description: string
   error?: string
   onFix?: () => void
 }
 
-export default function SmallRepairField({ category, value, onChange, units, tenancies, propertyId, itemId, amount, description, error, onFix }: Props) {
+export default function SmallRepairField({ category, value, onChange, units, tenancies, propertyId, itemId, amount, inputVatCents, allUnits, description, error, onFix }: Props) {
   const options = smallRepairTenancyOptions(units, tenancies, value.tenancyId)
   const year = /^\d{4}-\d{2}-\d{2}$/.test(value.repairedOn) ? yearOfRepair(value.repairedOn) : null
   const [rows, setRows] = useState<{ year: number; rows: SmallRepairOverviewRow[] } | null>(null)
@@ -45,7 +48,9 @@ export default function SmallRepairField({ category, value, onChange, units, ten
   if (!shown) return null
   const tenancy = tenancies?.find((t) => t.id === value.tenancyId)
   const row = rows !== null && rows.year === year ? rows.rows.find((r) => r.tenancyId === value.tenancyId) : undefined
-  const preview = year === null ? null : smallRepairPreview(value, itemId, parseEuro(amount), description, tenancy, row)
+  const unit = tenancy ? allUnits?.find((u) => u.id === tenancy.unitId) : undefined
+  const parent = unit?.parentUnitId ? allUnits?.find((u) => u.id === unit.parentUnitId) : undefined
+  const preview = year === null ? null : smallRepairPreview(value, itemId, parseEuro(amount), description, tenancy, row, { inputVatCents: inputVatCents ?? null, ...(unit ? { unit } : {}), ...(parent ? { parent } : {}) })
   const share = preview?.line.tenantCents ?? null
   const paidNote = smallRepairPaidNote(value.paid, value.paidOn, share)
   const doubleNote = value.paidOn === '' ? null : smallRepairDoubleNote(row, itemId)

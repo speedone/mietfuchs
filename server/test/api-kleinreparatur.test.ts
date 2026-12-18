@@ -80,7 +80,9 @@ test('Kleinreparatur: Klausel und Zuordnung gespeichert, geprüft und je Jahr au
     assert.equal((await fetch(`${s.base}/api/small-repairs?year=26`)).status, 400)
 
     assert.deepEqual(row?.doubleCount, [], 'ohne Mietzahlung gleicher Höhe kein Verdacht')
-    // Dieselbe Überweisung auch als Miete erfasst (Durchsicht M2): Die Übersicht nennt den Verdacht.
+    // Dieselbe Überweisung auch als Miete erfasst (Durchsicht M2): Neben der Märzmiete gingen 50 € mehr ein als
+    // geschuldet (Gegenprüfung, Soll 2), die Übersicht nennt den Verdacht.
+    await post('/api/payments', { tenancyId: a.id, date: '2026-03-03', amountCents: 50000, kind: 'rent' })
     await post('/api/payments', { tenancyId: a.id, date: '2026-03-25', amountCents: 5000, kind: 'rent' })
     const again = await s.api<{ year: number; rows: SmallRepairOverviewRow[] }>('/api/small-repairs?year=2026')
     assert.equal(again.rows[0]?.doubleCount.length, 1)
@@ -129,6 +131,44 @@ test('Kleinreparatur (Durchsicht S1): eine Gewerbeeinheit rechnet nach dem Vertr
     assert.equal(row.lines[0]?.reason, 'commercial')
     assert.equal(row.notes.length, 1)
     assert.match(row.notes[0] ?? '', /Wohnraum/)
+  } finally {
+    await s.stop()
+  }
+})
+
+// Gegenprüfung, Soll 1: Eine bezahlte Erstattung fiele mit der Zuordnung still aus der Steuer. Solange ein Zahlungstag
+// eingetragen ist, lehnt der Server einen Wechsel der Kostenart mit 409 ab; eine unbezahlte Zuordnung fällt weg, die
+// Antwort sagt es.
+test('Kleinreparatur (Gegenprüfung): Kostenart wechseln nur ohne bezahlte Zuordnung, sonst 409 mit Satz', async () => {
+  const s = await startServer()
+  try {
+    const post = <T>(route: string, body: unknown) => s.api<T>(route, { method: 'POST', body: JSON.stringify(body) })
+    const raw = (method: string, route: string, body: unknown) => fetch(`${s.base}${route}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    const eg = await post<Unit>('/api/units', { name: 'EG', areaM2: 50, participates: true })
+    const t = await post<Tenancy>('/api/tenancies', {
+      unitId: eg.id, tenantName: 'Becker', persons: 1, start: '2025-01-01', end: null, prepayments: [], prepaymentOverrides: {},
+      baseRents: [{ from: '2025-01', monthlyCents: 50000 }], smallRepair: { perRepairCents: 10000, yearCents: 30000 },
+    })
+    const body = { year: 2026, category: 'Nicht umlagefähig', description: 'Hahn', amountCents: 8000, key: 'direct', directUnitId: eg.id, paidOn: '2026-03-10' }
+    const paid = await post<CostItem>('/api/costItems', { ...body, smallRepair: { tenancyId: t.id, repairedOn: '2026-03-01', paidOn: '2026-03-20', paidCents: 8000 } })
+    for (const change of [{ category: 'Gartenpflege', key: 'area' }, { category: 'Gartenpflege', key: 'area', smallRepair: null }]) {
+      const refused = await raw('PUT', `/api/costItems/${paid.id}?property=${eg.propertyId}`, change)
+      assert.equal(refused.status, 409)
+      assert.match((await jsonOf<{ error: string }>(refused)).error, /bezahlt.*Zahlung.*Kleinreparatur/s)
+    }
+    const kept = (await s.api<CostItem[]>('/api/costItems')).find((c) => c.id === paid.id) ?? assert.fail('Position fehlt')
+    assert.equal(kept.category, 'Nicht umlagefähig')
+    assert.equal(kept.smallRepair?.paidCents, 8000)
+
+    const open = await post<CostItem>('/api/costItems', { ...body, description: 'Spülkasten', smallRepair: { tenancyId: t.id, repairedOn: '2026-04-01' } })
+    const moved = await raw('PUT', `/api/costItems/${open.id}?property=${eg.propertyId}`, { category: 'Gartenpflege', key: 'area' })
+    assert.equal(moved.status, 200)
+    const answer = await jsonOf<CostItem & { notes?: string[] }>(moved)
+    assert.equal(answer.smallRepair, undefined)
+    assert.match((answer.notes ?? []).join(' '), /Kleinreparatur.*Becker.*entfernt/s)
+    // Ohne Zuordnung kein Hinweis.
+    const again = await jsonOf<CostItem & { notes?: string[] }>(await raw('PUT', `/api/costItems/${open.id}?property=${eg.propertyId}`, { category: 'Nicht umlagefähig', key: 'direct', directUnitId: eg.id }))
+    assert.equal(again.notes, undefined)
   } finally {
     await s.stop()
   }

@@ -2685,9 +2685,12 @@ Mietverhältnis, Tag der Reparatur, wahlweise Tag und Betrag der Zahlung, nur zu
 sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich nichts.
 
 - **Rechnung** ([shared/smallRepair.ts](../../shared/smallRepair.ts), `smallRepairYear`): je Mietverhältnis und
-  Kalenderjahr des Tags der Reparatur, Reihenfolge Tag, kleinerer Betrag, Kennung (wie die Vorschau vor dem Speichern). Mit
-  Vorsteuer an der Position zählt der Nettobetrag (`smallRepairBase`). Gewerbe (Option zur Umsatzsteuer oder Tage als Gewerbe,
-  Stellplatz, Lager, `smallRepairCommercial`) rechnet nach dem Vertrag, ohne Jahresgrenze der volle Betrag bis zur Grenze je
+  Kalenderjahr des Tags der Reparatur, Reihenfolge Tag, kleinerer Betrag, Kennung (wie die Vorschau vor dem Speichern). Der
+  Nettobetrag zählt nur, wenn das zugeordnete Mietverhältnis am Tag der Reparatur steuerpflichtig vermietet ist (Stufe mit
+  Option oder Stellplatz mit Umsatzsteuer im Monat, `smallRepairTaxedOn`), sonst brutto, auch wenn die Position ihre Steuer
+  nennt (`smallRepairBase`; § 15 Abs. 2 Satz 1 Nr. 1 UStG). Gewerbe am Tag der Reparatur (steuerpflichtig oder Einheit
+  Gewerbe, Stellplatz, Lager, `smallRepairCommercialOn`; die Hinweise zur Klausel fragen `smallRepairCommercial` über das
+  ganze Mietverhältnis) rechnet nach dem Vertrag, ohne Jahresgrenze der volle Betrag bis zur Grenze je
   Reparatur (Grund `commercial`). Über der Grenze je Reparatur trägt der Mieter nichts
   (BGH VIII ZR 91/88, keine Beteiligung an teureren Reparaturen), sonst bis zur Jahresgrenze; ohne Jahresgrenze nichts
   (unwirksam); Betrag und Anteil zusammen: der kleinere. Die Jahresmiete zählt nur die Monate des Mietverhältnisses
@@ -2702,8 +2705,11 @@ sind keine Betriebskosten, § 1 Abs. 2 Nr. 2 BetrKV); ohne Angabe ändert sich n
   ohne Jahresgrenze unwirksam, je mit dem Zusatz zum vorformulierten Vertrag; bei Gewerbe nur der Hinweis, dass die Urteile
   Wohnraum betreffen, bei Option zur Umsatzsteuer § 10 Abs. 1 Satz 2 UStG. Mietfuchs rechnet nach dem Vertrag und berät nicht.
 - **Doppelzählung** (`smallRepairDoubleCount`, Durchsicht M2): Der Kontoabgleich kennt kein Ziel „Kleinreparatur“; eine
-  Mietzahlung desselben Mietverhältnisses in Höhe des gezahlten Betrags bis 14 Tage um den Tag der Zahlung steht als
-  Verdacht an Position und Übersicht (`doubleCount`).
+  Mietzahlung desselben Mietverhältnisses in Höhe des gezahlten Betrags bis 14 Tage um den Tag der Zahlung, in deren Monat
+  mehr Miete einging als geschuldet (`monthSoll`), steht als Verdacht an Position und Übersicht (`doubleCount`); der Satz
+  rät zu prüfen, nicht zu löschen.
+- **Kostenart wechseln**: Mit dem Wechsel fällt die Zuordnung weg; ist sie bezahlt, 409 mit Satz
+  (`SmallRepairPaidError` in `mergeCostItem`), eine unbezahlte nennt `notes` in der Antwort von `PUT /api/costItems/:id`.
 - **Route** `GET /api/small-repairs?property=&year=`: je Mietverhältnis mit Klausel oder Reparatur im Jahr die Zeilen,
   angerechnet, verbleibend, bezahlt und offen, mit Warnungen; die Stammdaten zeigen sie je Jahr beim Mietverhältnis.
   `GET /api/tenancies/:id/dependents` zählt die Zuordnungen (`smallRepairs`, `smallRepairsPaid`) für die Löschfrage.
