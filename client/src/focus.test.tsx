@@ -36,3 +36,11 @@ test('Zum Eintrag scrollen: solange die Seite steht, holt der Zeitgeber den Eint
   expect(scroll).toHaveBeenCalledTimes(1)
   expect(vi.getTimerCount()).toBe(0)
 })
+
+// Durchsicht der globalen Suche (#1060): Zahlung und Gerät sind Ziele der Oberfläche, kein Eintrag des Servers.
+test('isSubject: Ziele der Suche sind keine Hinweise des Servers', async () => {
+  const { isSubject } = await import('./focus')
+  expect(isSubject({ kind: 'payment', id: 'z1' })).toBe(false)
+  expect(isSubject({ kind: 'equipment', id: 'e1' })).toBe(false)
+  expect(isSubject({ kind: 'costItem', id: 'c1' })).toBe(true)
+})

@@ -268,3 +268,22 @@ test('Schaden und Arbeit: „Löschen …“ steht links im Fuß ihres Fensters'
   expect(footOf(work)[0]).toBe('Löschen …')
   expect(within(work).queryByRole('button', { name: /^Arbeit löschen/ })).toBeNull()
 })
+
+// Globale Suche (#1060): ein Gerät öffnet Reiter „Geräte“ und sein Fenster, auch wenn es schon ausgebaut ist.
+test('Sprung aus der Suche auf ein Gerät öffnet sein Fenster, ausgebaute eingeschlossen', async () => {
+  const done = vi.fn()
+  const { unmount } = render(<UIProvider><Wartung units={units} tenancies={tenancies} focus={{ kind: 'equipment', id: 'th' }} onFocusDone={done} /></UIProvider>)
+  expect(await screen.findByRole('dialog', { name: /Gastherme/ })).toBeTruthy()
+  expect(screen.getByRole('tab', { name: 'Geräte', selected: true })).toBeTruthy()
+  await waitFor(() => expect(done).toHaveBeenCalled())
+  unmount()
+  equipment[0] = { ...equipment[0], removedOn: '2020-01-01' } as Equipment
+  try {
+    render(<UIProvider><Wartung units={units} tenancies={tenancies} focus={{ kind: 'equipment', id: 'th' }} onFocusDone={done} /></UIProvider>)
+    expect(await screen.findByRole('dialog', { name: /Gastherme/ })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: /ausgebaut/i, checked: true })).toBeTruthy()
+  } finally {
+    const { removedOn: _, ...rest } = equipment[0] as Equipment
+    equipment[0] = rest as Equipment
+  }
+})

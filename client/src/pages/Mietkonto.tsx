@@ -387,6 +387,12 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     markDirty(id, dirty)
     if (dirty) pinPayment(id)
   }, [markDirty, pinPayment])
+  // Aus der globalen Suche (#1060): wie vom bezahlten Monat, Suche und Filter zurück, die Zeile hervorgehoben mit Fokus
+  useFocusTarget(focus, 'payment', yearPayments, (p) => p.id, (p) => {
+    paymentView.reveal()
+    paymentView.pin(p.id)
+    setShownPayments((s) => ({ ids: [p.id], seq: s.seq + 1 }))
+  }, onFocusDone)
   const markPaidBlocked = ledger ? markPaidBlockedReason(ledger.rows, year, new Date()) : null
   // Die Einzelheiten zur Fälligkeit (#334): ob die Feiertage am Stichtag gelesen oder abgeglichen sind, entscheidet der Text.
   const dueChecked = ledger?.asOf ? holidaysCheckedOn(ledger.asOf) : false

@@ -129,6 +129,9 @@ import { planTaxDocuments, takesUnassignedDocuments } from './taxDocuments.ts'
 import { raiseSerialCounter, serialFloor } from './db/serials.ts'
 import { planArchiveZip, viewOf, type ArchiveView } from './archiveZip.ts'
 import type { ArchiveInput } from '../../shared/archiveTree.ts'
+import { runSearch } from './search.ts'
+import { readSearchIndex } from './searchIndex.ts'
+import { SEARCH_MAX_LENGTH } from '../../shared/search.ts'
 import { readLandlordVatSteps, readTaxIdentifier, VAT_CONVERSION, VatDataError } from './db/vatData.ts'
 import { conversionContext, planConversion, skippedReason, type ConvertPlan } from '../../shared/vatConvert.ts'
 import { requireSettingsStatusConfirmed } from './db/vatStatusGuard.ts'
@@ -2458,6 +2461,22 @@ async function archiveInputOf(db: Database): Promise<ArchiveInput> {
 // Die Seite Unterlagen (#802, Entwurf 5) baut daraus den Baum, sucht und filtert selbst; installationsweit, nur lesend.
 app.get('/api/archive', async (_req, res) => {
   res.json(await readData((db) => archiveInputOf(db)))
+})
+// Globale Suche über alle Objekte (#1060, server/src/search.ts): `q` die Anfrage, `only` grenzt auf ein Objekt ein,
+// `prefer` stellt das gewählte in derselben Stufe nach vorn. Nicht `?property=`: Die Suche gilt allen Objekten.
+// Der Index wird in Teilen gemerkt, je nachdem, woher sie lesen (searchIndex.ts): am Bestand, an den Zählern von
+// Dokumenten und Schäden, Belege je Anfrage. Nichts darin hängt am Tag.
+app.get('/api/search', async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q : ''
+  if (q.length > SEARCH_MAX_LENGTH) return res.status(400).json({ error: `Die Suche ist zu lang (höchstens ${SEARCH_MAX_LENGTH} Zeichen).` })
+  const param = (name: string): string | undefined => (typeof req.query[name] === 'string' && req.query[name] !== '' ? req.query[name] : undefined)
+  const only = param('only')
+  const prefer = param('prefer')
+  const index = await readData(async (db) => {
+    const parts = await readSearchIndex(db, UPLOAD_DIR)
+    return [parts.stock, parts.records, parts.uploads]
+  })
+  res.json(runSearch(index, q, { ...(only ? { only } : {}), ...(prefer ? { prefer } : {}) }))
 })
 // Sicht „Kann weg“ (#802, Entwurf 5.1a, shared/discard.ts): je beendetem Mietverhältnis der Tag, ab dem sein Ordner angeboten
 // wird, nur lesend. Abgerechnete Perioden sind die mit Kosten oder Abschluss, die das Mietverhältnis berühren; eine davon
