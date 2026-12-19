@@ -18,7 +18,7 @@ import { secondPrepaymentLabel } from './heatingModel.ts'
 import { addMonths, monthName } from './monthlyInfo.ts'
 import { addDays } from './holidays.ts'
 import { isNonResidential, unitNounOf } from './unitKind.ts'
-import { creditDateOf, DEFAULT_ADJUST_FROM_MONTHS, payDateOf } from './letterDates.ts'
+import { creditDateOf, DEFAULT_ADJUST_FROM_MONTHS, FALLBACK_DEADLINE_DAYS, payDateOf } from './letterDates.ts'
 
 export type LetterBlockInfo = { id: LetterBlock; label: string; when: string; multiline: boolean }
 
@@ -83,6 +83,16 @@ export const paysByDebit = (tenancy: Partial<Pick<Tenancy, 'paymentMethod'>> | n
 export function debitDateOf(letterDate: string, deadlineDays: number | null | undefined): string {
   const days = Math.max(deadlineDays && deadlineDays > 0 ? deadlineDays : 30, DEBIT_MIN_DAYS)
   return addDays(letterDate, days)
+}
+
+// #1049: Nennt das Anschreiben bei Überweisung `{Zahlungstag}`, die Zahlungsfrist in Tagen ab dem Datum des Briefs (wie
+// `payDateOf`: ohne Angabe 30), sonst `null`. Für BT-20 der Rechnung (`issueForSettlement`); der Ergebniskasten fragt
+// dieselbe Bedingung in `payOnOf` (client/src/letterView.ts) mit der Frist des Kastens. Bei Lastschrift gilt der eigene
+// Baustein, der Text der Nachzahlung wird nicht gedruckt.
+export function payDayDaysOf(letter: Partial<Pick<StatementLetter, 'texts' | 'values' | 'debit'>> | null | undefined): number | null {
+  if (!letter || letter.debit === true || letter.texts?.backPayment?.includes('{Zahlungstag}') !== true) return null
+  const days = Number(letter.values?.Zahlungsfrist)
+  return days > 0 ? days : FALLBACK_DEADLINE_DAYS
 }
 
 // Die feste Liste der Platzhalter. `only`: nur in diesen Bausteinen (der neue Betrag gibt es nur, wo
