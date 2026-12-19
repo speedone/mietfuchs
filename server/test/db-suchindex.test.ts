@@ -94,3 +94,15 @@ test('Suchindex: ein Beleg im Ordner ist sofort zu finden, auch ohne Zeile in de
     assert.deepEqual(await kinds(opened, uploadDir, 'Heizoelrechnung'), ['receipt'])
   })
 })
+
+test('Suchindex: ein Schaden an einer Wohnung nennt die Wohnung und ist über ihren Namen zu finden', async () => {
+  await withDatabase(async (opened, uploadDir) => {
+    await opened.write((db) => insertDamage(db, 'd2', 'objekt-1', { title: 'Wasserfleck', unitId: 'u', noticedOn: '2025-04-01' }, '2025-04-02'))
+    const hits = await opened.read(async (db) => {
+      const parts = await readSearchIndex(db, uploadDir)
+      return runSearch([parts.stock, parts.records, parts.uploads], 'Wasserfleck EG').groups.flatMap((g) => g.hits)
+    })
+    assert.equal(hits.length, 1, 'über den Namen der Wohnung zu finden')
+    assert.match(hits[0]?.detail ?? '', /Schaden · EG/)
+  })
+})
