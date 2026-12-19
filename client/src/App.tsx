@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CostItem, HeatingPlant, Settings, Tenancy, Unit } from './types'
 import type { JumpTarget } from './focus'
 import type { GeneratedTarget } from './documentForm'
@@ -673,7 +673,9 @@ function Shell() {
   const documentJumpDone = useCallback(() => setDocumentJump(null), [])
   const setCalendarYear = useSetCalendarYear()
   const searchable = relocation === 'none'
-  useEffect(() => {
+  // Im Layout-Effekt, also im selben Schritt, in dem die Seitenleiste erscheint: Ein passiver Effekt liefe erst danach, und
+  // ein Strg+K, sobald der Knopf zu sehen ist, ginge verloren (auf langsamen Rechnern spürbar; Befund aus der CI).
+  useLayoutEffect(() => {
     if (!searchable) return
     const onKey = (e: KeyboardEvent) => {
       const t = e.target

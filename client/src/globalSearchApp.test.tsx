@@ -78,6 +78,25 @@ test('Knopf oben in der Seitenleiste mit Tastenhinweis; Strg+K öffnet, Esc schl
   await waitFor(() => expect(dialog()).not.toBeNull())
 })
 
+// CI-Befund: Die Tasten wirkten erst, nachdem React die Effekte nachgeholt hatte; wer Strg+K drückte, sobald der Knopf
+// zu sehen war, bekam nichts. Gedrückt wird hier im selben Augenblick, in dem der Knopf ins Dokument kommt.
+test('Strg+K wirkt, sobald der Knopf „Suchen …“ zu sehen ist', async () => {
+  let pressed = false
+  const observer = new MutationObserver(() => {
+    if (pressed || !document.querySelector('nav.sidebar button[aria-keyshortcuts]')) return
+    pressed = true
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }))
+  })
+  observer.observe(document.body, { childList: true, subtree: true })
+  try {
+    render(<App />)
+    await waitFor(() => expect(pressed).toBe(true), SLOW)
+    await waitFor(() => expect(dialog()).not.toBeNull())
+  } finally {
+    observer.disconnect()
+  }
+})
+
 test('„/“ auf der Hilfe springt in deren Suchfeld, nicht in die globale Suche', async () => {
   render(<App />)
   fireEvent.click(within(await sidebar()).getByRole('button', { name: /Hilfe/ }))
