@@ -8,7 +8,7 @@ import type { Property, Tenancy, Unit } from '../types'
 import type { NavTarget } from '../nav'
 import type { JumpTarget } from '../focus'
 import { PeriodProvider } from '../period'
-import { PropertyProvider } from '../property'
+import { PropertyProvider, useProperty } from '../property'
 import { UIProvider } from '../components/feedback'
 import Stammdaten from './Stammdaten'
 
@@ -237,4 +237,33 @@ test('neue Wohnung unter aktiver Suche bleibt zu sehen', async () => {
   const row = await screen.findByText('Dachgeschoss', undefined, SLOW)
   await waitFor(() => expect(row.closest('[hidden]')).toBeNull(), SLOW)
   await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/^5 von 13/), SLOW)
+})
+
+// Durchsicht der Integrationsbefunde: Ein erledigter Sprung gilt einmal. Wechselt danach das Objekt, nimmt er die Suche
+// nicht noch einmal zurück.
+test('nach einem Sprung: Objektwechsel lässt die eigene Suche stehen', async () => {
+  properties = [property('objekt-1', 'Haus A'), property('objekt-2', 'Haus B')]
+  const many = Array.from({ length: 12 }, (_, i) => unit(`W${i + 1}`, { areaM2: 50 }))
+  function Switch() {
+    const { setPropertyId } = useProperty()
+    return <button type="button" onClick={() => setPropertyId('objekt-2')}>Wechseln</button>
+  }
+  render(
+    <PeriodProvider>
+      <PropertyProvider>
+        <UIProvider>
+          <Switch />
+          <Stammdaten units={many} tenancies={[]} settings={null} reload={async () => {}} focus={{ kind: 'unit', id: 'W3' }} onFocusDone={() => {}} />
+        </UIProvider>
+      </PropertyProvider>
+    </PeriodProvider>,
+  )
+  const dialog = await screen.findByRole('dialog', undefined, SLOW)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Schließen' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW)
+  const search = screen.getByRole('searchbox') as HTMLInputElement
+  fireEvent.change(search, { target: { value: 'W1' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Wechseln' }))
+  await new Promise((r) => setTimeout(r, 300))
+  expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('W1')
 })

@@ -105,8 +105,11 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
   const { pin, reveal } = view
   const ownId = property?.id
   const [focusRow, setFocusRow] = useState<{ id: string } | null>(null)
+  // Ein Sprung oder Speichern gilt einmal: Ein späterer Objektwechsel nimmt Suche und Filter nicht noch einmal zurück
+  const handled = useRef<typeof pinned>(null)
   useEffect(() => {
-    if (pinned === null || !ownId) return
+    if (pinned === null || !ownId || handled.current === pinned) return
+    handled.current = pinned
     if (pinned.reveal) reveal()
     pin(`${ownId}:${pinned.id}`)
     if (pinned.focus) setFocusRow({ id: pinned.id })
