@@ -192,3 +192,21 @@ test('#1050 Durchsicht: Plan der Heizkostenabrechnung weist auf einen Monat nach
     assert.ok(it.notes.some((n) => /Dezember 2026 liegt nach dem Ende des folgenden Abrechnungszeitraums am 30\.04\.2026/.test(n.replace(/ /g, ' '))), JSON.stringify(it.notes))
   })
 })
+
+// #1049: Auch die getrennte Heizkostenabrechnung nennt in BT-20 den Tag des Anschreibens, wenn dessen Text der
+// Nachzahlung `{Zahlungstag}` verwendet.
+test('#1049: Rechnung H beim Abschluss: Anschreiben mit {Zahlungstag}, BT-20 mit dem Tag des Anschreibens', async () => {
+  await withCase(yesBoth, async (c) => {
+    const text = 'Es ergibt sich eine Nachzahlung von {Betrag}. Bitte überweisen Sie den Betrag bis zum {Zahlungstag} {Konto}.'
+    assert.equal((await send(c.s, 'PUT', '/api/letter-texts', { texts: { backPayment: text } })).status, 200)
+    // Höhere Gaskosten: Der Laden zahlt nach
+    assert.equal((await send(c.s, 'PUT', `/api/costItems/${c.gas.id}`, { ...c.gas, amountCents: 1190000, inputVatCents: 190000 })).status, 200)
+    await closeHeating(c)
+    const st = (await c.s.api<Closed>(`/api/heating-settlement/${c.plant.id}/2024-05`)).statements.find((x) => x.tenancyId === c.shop.id) ?? assert.fail('Laden fehlt')
+    assert.ok(st.balanceCents < 0, 'Nachzahlung')
+    const h = (await archive(c.s)).find((r) => r.kind === 'H') ?? assert.fail('H fehlt')
+    const model = JSON.parse(h.model) as InvoiceModel
+    assert.equal(model.payDayDays, 30)
+    assert.equal(toCii(model).paymentTerms, 'Zahlbar bis zu dem Tag, den das Anschreiben der Abrechnung nennt: 30 Tage nach dem Datum des Anschreibens.')
+  })
+})

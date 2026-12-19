@@ -230,7 +230,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Zahlungsfrist) und `{Erstattungstag}` (Guthaben) steht statt der Frist in Tagen ein Datum im Brief; nennt der Text der
    Nachzahlung `{Zahlungstag}`, sagt auch der Ergebniskasten „bis zum …“. Fällig werden Nachzahlung und Guthaben mit dem
    Zugang (BGH VIII ZR 261/07); ein Datum im Brief ist ein Zahlungsziel und setzt ohne Mahnung nicht in Verzug (BGH
-   III ZR 91/07). Ohne Angabe bleibt alles wie bisher. Liegt der Monat der neuen Vorauszahlung hinter dem Ende des
+   III ZR 91/07). Ohne Angabe bleibt alles wie bisher. Stellt Mietfuchs eine Rechnung mit Umsatzsteuer aus, nennt sie bei
+   `{Zahlungstag}` dasselbe Zahlungsziel: zahlbar bis zu dem Tag, den das Anschreiben nennt, so viele Tage nach seinem
+   Datum ([#1049](https://github.com/speedone/mietfuchs/issues/1049)). Ein Datum steht in der Rechnung nicht, weil das
+   Datum des Briefs beim Ausstellen noch nicht feststeht. Liegt der Monat der neuen Vorauszahlung hinter dem Ende des
    folgenden Abrechnungszeitraums (ab dem dritten Monat danach), weisen das Fenster „Anschreiben bearbeiten“ und „In die Staffel
    übernehmen“ darauf hin ([#1050](https://github.com/speedone/mietfuchs/issues/1050)): Die nächste Abrechnung kann
    dann schon eine eigene Anpassung ab einem früheren Monat ankündigen, und ab dem späteren Monat stünde wieder der

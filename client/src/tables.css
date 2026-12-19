@@ -1,0 +1,37 @@
+/* Tabellen mit Sortierung, Suche und Filter (#1051, Entwurf docs/superpowers/specs/2026-12-19-tabellen-design.md), in der
+   Schicht `components`. Der Kopf einer sortierbaren Spalte ist ein Knopf, der wie die Überschrift aussieht; der Pfeil
+   daneben zeigt die Richtung, ohne Sortierung erst beim Überfahren und beim Fokus. Im Druck nur der Text. */
+.th-sort {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+th.num .th-sort { flex-direction: row-reverse; }
+.th-sort:hover { color: var(--text); }
+.th-sort:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-s); }
+.th-sort-arrow { color: var(--text); }
+.th-sort-arrow.idle { color: var(--muted); opacity: 0.5; }
+.th-sort:is(:hover, :focus-visible) .th-sort-arrow.idle { opacity: 1; }
+/* Das Feld „Sortieren nach“ nur, wo die Köpfe versteckt sind: dieselbe Grenze wie `table.stacked` in index.css. */
+.table-sort-narrow { display: none; }
+.table-tools { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-2); }
+.table-tools > div:first-child { margin: 0; }
+.table-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.table-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.table-status:has(> p:empty):not(:has(> button)) { display: none; }
+@media screen and (max-width: 640px) {
+  /* Am Handy ist der Kopf einer gestapelten Tabelle nur weggeclippt; seine Knöpfe dürfen dort keinen unsichtbaren Fokus
+     bekommen (WCAG 2.4.7), sortiert wird über „Sortieren nach“. */
+  table.stacked > thead .th-sort { visibility: hidden; }
+  .table-sort-narrow { display: flex; }
+}
+@media print {
+  .th-sort-arrow { display: none; }
+}
