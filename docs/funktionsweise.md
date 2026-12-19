@@ -233,7 +233,13 @@ Kurzfassung steht im [README](../README.md#funktionen).
    III ZR 91/07). Ohne Angabe bleibt alles wie bisher. Stellt Mietfuchs eine Rechnung mit Umsatzsteuer aus, nennt sie bei
    `{Zahlungstag}` dasselbe Zahlungsziel: zahlbar bis zu dem Tag, den das Anschreiben nennt, so viele Tage nach seinem
    Datum ([#1049](https://github.com/speedone/mietfuchs/issues/1049)). Ein Datum steht in der Rechnung nicht, weil das
-   Datum des Briefs beim Ausstellen noch nicht feststeht.
+   Datum des Briefs beim Ausstellen noch nicht feststeht. Liegt der Monat der neuen Vorauszahlung hinter dem Ende des
+   folgenden Abrechnungszeitraums (ab dem dritten Monat danach), weisen das Fenster „Anschreiben bearbeiten“ und „In die Staffel
+   übernehmen“ darauf hin ([#1050](https://github.com/speedone/mietfuchs/issues/1050)): Die nächste Abrechnung kann
+   dann schon eine eigene Anpassung ab einem früheren Monat ankündigen, und ab dem späteren Monat stünde wieder der
+   ältere Betrag in der Staffel. Gesperrt wird der Monat nicht, denn § 560 Abs. 4 BGB nennt keinen spätesten Monat;
+   maßgeblich sind die zu erwartenden Kosten, Ausgangspunkt die jeweils letzte Abrechnung (BGH VIII ZR 294/10, Rn. 12
+   und 15).
    Schuldet ein Mieter mit Guthaben noch Grundmiete fälliger Monate, kannst du das Guthaben **aufrechnen**, statt es
    auszuzahlen ([#1013](https://github.com/speedone/mietfuchs/issues/1013)): in seiner Vorschau unter „Anschreiben
    bearbeiten“ mit „Guthaben mit offener Grundmiete aufrechnen“, nie vorgewählt und erst nach der Bestätigung, dass er
@@ -247,7 +253,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Endet das Mietverhältnis vor dem Monat, ab dem die neue Vorauszahlung gelten soll, kündigt das Anschreiben keine
    Anpassung an, auch keinen eigenen Betrag; als bisherige Vorauszahlung nennt es die Rate im Monat vor der neuen.
    Hast du beim Mieter selbst einen eigenen Text zum Guthaben, gilt er auch nach dem Auszug; einen eigenen Text in der
-   Vorlage oder am Objekt nennen das Fenster „Anschreiben“ und die Hinweise der Seite, denn er gilt dort nicht. Dazu eine
+   Vorlage oder am Objekt nennen das Fenster „Anschreiben bearbeiten“ und die Hinweise der Seite, denn er gilt dort nicht. Dazu eine
    Erinnerung an die 12-Monats-Abrechnungsfrist (§556 BGB). Über „Drucken / PDF“ speichern.
    **Im Programmfenster** gibt es im Fenster „Drucken“ dazu „Alle als PDF speichern …“: Du wählst einmal einen Ordner,
    und Mietfuchs speichert ohne Druckdialog je Mieter eine Datei, etwa `2025_Nebenkosten_WE01_Anna Müller.pdf`, mit

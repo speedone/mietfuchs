@@ -461,3 +461,42 @@ test('#1038: „Neue Vorauszahlung ab“ am Objekt: geerbt und eigener Wert', ()
   expect(month.value).toBe('1')
   expect(month.selectedOptions[0]?.textContent).toBe('Nächster Monat nach dem Monat des Briefs')
 })
+
+// #1050: Liegt „Ab Monat“ hinter dem Ende des folgenden Abrechnungszeitraums, ein Hinweis (keine Sperre).
+test('#1050: Hinweis, wenn „Ab Monat“ nach dem folgenden Zeitraum liegt', () => {
+  const view = (from: string, nextPeriodTo?: string) => render(
+    <UIProvider>
+      <LetterDrawer open level="tenancy" title="Anschreiben" intro="" base={DEFAULT_LETTER_TEXTS} own={{}} values={SAMPLE_LETTER_VALUES}
+        adjust={{ mode: 'suggestion', cents: null, suggestedCents: 5000, from, defaultFrom: '2027-02', periodTo: '2025-12-31', ...(nextPeriodTo ? { nextPeriodTo } : {}) }}
+        onClose={() => {}} onSave={async () => {}} />
+    </UIProvider>,
+  )
+  view('2027-12', '2026-12-31')
+  expect(document.body.textContent).toMatch(/Dezember 2027 liegt nach dem Ende des folgenden Abrechnungszeitraums am 31\.12\.2026/)
+  cleanup()
+  view('2026-12', '2026-12-31')
+  expect(document.body.textContent).not.toMatch(/folgenden Abrechnungszeitraums/)
+  cleanup()
+  view('2027-12')
+  expect(document.body.textContent).not.toMatch(/folgenden Abrechnungszeitraums/)
+})
+
+// Durchsicht #1050, Befund 4: Kündigt der Brief nichts an (Mietverhältnis endet vorher, kein Vorschlag), kein Hinweis zum
+// folgenden Zeitraum. Befund 1: bis zum zweiten Monat nach dem Ende des folgenden Zeitraums keiner.
+test('#1050 Durchsicht: kein Hinweis ohne Ankündigung und bis zum zweiten Monat danach', () => {
+  const view = (over: { from: string, end?: string, suggestedCents?: number }) => render(
+    <UIProvider>
+      <LetterDrawer open level="tenancy" title="Anschreiben" intro="" base={DEFAULT_LETTER_TEXTS} own={{}} values={SAMPLE_LETTER_VALUES}
+        adjust={{ mode: 'suggestion', cents: null, suggestedCents: over.suggestedCents ?? 5000, from: over.from, defaultFrom: '2027-02', periodTo: '2025-12-31', nextPeriodTo: '2026-12-31', end: over.end ?? null }}
+        onClose={() => {}} onSave={async () => {}} />
+    </UIProvider>,
+  )
+  view({ from: '2027-12', end: '2027-06-30' })
+  expect(document.body.textContent).not.toMatch(/folgenden Abrechnungszeitraums/)
+  cleanup()
+  view({ from: '2027-12', suggestedCents: 0 })
+  expect(document.body.textContent).not.toMatch(/folgenden Abrechnungszeitraums/)
+  cleanup()
+  view({ from: '2027-02' })
+  expect(document.body.textContent).not.toMatch(/folgenden Abrechnungszeitraums/)
+})
