@@ -4,9 +4,9 @@
 // Geschrieben wird wie überall nach Anwesenheit eines Schlüssels: Ein Baustein mit Text setzt ihn, mit
 // `null` entfällt die eigene Zeile (die Ebene darüber gilt), ein fehlender Baustein bleibt, wie er war.
 import { and, eq, inArray, like } from 'drizzle-orm'
-import type { AdjustRulesLayer, LetterAdjustment, LetterBlock, LetterTexts, TakenStep, TenancyLetter } from '../../../shared/types.ts'
+import type { AdjustRulesLayer, LetterAdjustment, LetterDatesLayer, LetterBlock, LetterTexts, TakenStep, TenancyLetter } from '../../../shared/types.ts'
 import type { Executor } from './client.ts'
-import { closedHeatingSettlements, closedSettlements, letterAdjustRules, letterTexts, properties, propertyLetterAdjustRules, propertyLetterTexts, tenancyLetterAdjustments, tenancyLetterOffsets, tenancyLetterTakenSteps, tenancyLetterTexts } from './schema.ts'
+import { closedHeatingSettlements, closedSettlements, letterAdjustRules, letterDates, letterTexts, properties, propertyLetterAdjustRules, propertyLetterDates, propertyLetterTexts, tenancyLetterAdjustments, tenancyLetterOffsets, tenancyLetterTakenSteps, tenancyLetterTexts } from './schema.ts'
 import { andList } from '../../../shared/wording.ts'
 
 export type TextChanges = Partial<Record<LetterBlock, string | null>>
@@ -73,6 +73,39 @@ export async function savePropertyAdjustRules(db: Executor, propertyId: string, 
   const next = mergedRules(row, changes)
   if (emptyRules(next)) await db.delete(propertyLetterAdjustRules).where(eq(propertyLetterAdjustRules.propertyId, propertyId))
   else await db.insert(propertyLetterAdjustRules).values({ propertyId, ...next }).onConflictDoUpdate({ target: propertyLetterAdjustRules.propertyId, set: next })
+}
+
+// #1038: Termine der Vorlage je Ebene (shared/letterDates.ts), nach denselben Regeln wie die Vorgaben der Anpassung.
+type LetterDateRow = { creditDays: number | null, debitDays: number | null, adjustFromMonths: number | null }
+const LETTER_DATE_KEYS = ['creditDays', 'debitDays', 'adjustFromMonths'] as const
+const asDates = (row: LetterDateRow | undefined): LetterDatesLayer =>
+  Object.fromEntries(LETTER_DATE_KEYS.flatMap((k) => (row?.[k] == null ? [] : [[k, row[k]]])))
+const mergedDates = (row: LetterDateRow | undefined, changes: LetterDatesLayer): LetterDateRow =>
+  Object.fromEntries(LETTER_DATE_KEYS.map((k) => [k, Object.hasOwn(changes, k) ? changes[k] ?? null : row?.[k] ?? null])) as LetterDateRow
+const emptyDates = (r: LetterDateRow): boolean => LETTER_DATE_KEYS.every((k) => r[k] === null)
+
+export async function readInstallationLetterDates(db: Executor): Promise<LetterDatesLayer> {
+  const [row] = await db.select().from(letterDates)
+  return asDates(row)
+}
+
+export async function readPropertyLetterDates(db: Executor, propertyId: string): Promise<LetterDatesLayer> {
+  const [row] = await db.select().from(propertyLetterDates).where(eq(propertyLetterDates.propertyId, propertyId))
+  return asDates(row)
+}
+
+export async function saveInstallationLetterDates(db: Executor, changes: LetterDatesLayer): Promise<void> {
+  const [row] = await db.select().from(letterDates)
+  const next = mergedDates(row, changes)
+  if (emptyDates(next)) await db.delete(letterDates)
+  else await db.insert(letterDates).values({ id: 1, ...next }).onConflictDoUpdate({ target: letterDates.id, set: next })
+}
+
+export async function savePropertyLetterDates(db: Executor, propertyId: string, changes: LetterDatesLayer): Promise<void> {
+  const [row] = await db.select().from(propertyLetterDates).where(eq(propertyLetterDates.propertyId, propertyId))
+  const next = mergedDates(row, changes)
+  if (emptyDates(next)) await db.delete(propertyLetterDates).where(eq(propertyLetterDates.propertyId, propertyId))
+  else await db.insert(propertyLetterDates).values({ propertyId, ...next }).onConflictDoUpdate({ target: propertyLetterDates.propertyId, set: next })
 }
 
 // Je Mietverhältnis, was es für diese Abrechnung (`doc`) abweichend festgelegt hat; wer nichts hat, fehlt.

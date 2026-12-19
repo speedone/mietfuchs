@@ -12,6 +12,18 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Gasrechnung aber nur etwa ein Zehntel ihrer kWh ergeben (und umgekehrt). Der Hinweis führt zum Zähler und ändert
   keinen Betrag. Ein neuer Gaszähler der Heizanlage bekommt die Einheit m³ vorbelegt
   ([#1022](https://github.com/speedone/mietfuchs/issues/1022)).
+- Anschreiben: Termine in der Vorlage, für alle Objekte oder je Objekt. Wie viele Tage nach dem Brief ein Guthaben
+  erstattet und eine Nachzahlung per Lastschrift eingezogen wird (mindestens 14 Tage) und ab welchem Monat nach dem
+  Brief die neue Vorauszahlung gilt; die Wahl beim Mieter geht vor. Neue Platzhalter `{Zahlungstag}` und
+  `{Erstattungstag}` setzen statt der Frist in Tagen ein Datum ein. Ohne Angabe bleibt alles wie bisher
+  ([#1038](https://github.com/speedone/mietfuchs/issues/1038)).
+- Mieternummer auf Brief, Aufstellung und in den Exporten
+  ([#1011](https://github.com/speedone/mietfuchs/issues/1011)): Im Fenster „Drucken“ setzt „Mieternummer“ die Nummer des
+  Mietverhältnisses in den Informationsblock des Anschreibens und in den Kopf der Aufstellung (Vorgabe: aus). Neuer
+  Platzhalter `{Mieternummer}`, etwa für den Verwendungszweck. Der JSON-Export der Abrechnung trägt je Mieter
+  `tenantNumber`, die CSV-Exporte der Abrechnung und „Ergebnis je Mieter“ eine letzte Spalte `Mieternummer`, beides nur,
+  wenn ein Mieter eine Nummer hat; ohne Nummer bleiben die Dateien wie bisher. Nach dem Abschluss gilt die Nummer des
+  eingefrorenen Anschreibens.
 
 ## [0.26.0] – 2026-12-19
 

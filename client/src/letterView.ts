@@ -3,7 +3,8 @@
 import { correctionParagraph, isVatInvoice, vatIdentLabel } from '../../shared/letter.ts'
 import { chargeOf } from '../../shared/vat.ts'
 import type { LetterBlock, LetterTemplates, Property, Settings, Settlement, Statement, StatementLetter, Tenancy } from './types'
-import { chooseLetterBlocks, lettersOf, renderLetterText, statementBlocks } from '../../shared/letter.ts'
+import { chooseLetterBlocks, letterPrintDays, lettersOf, renderLetterText, statementBlocks } from '../../shared/letter.ts'
+import { payDateOf } from '../../shared/letterDates.ts'
 import { undistributedItems, type Undistributed } from './undistributed'
 import { fmtDate, fmtEuro } from './api'
 import { countOf } from '../../shared/wording.ts'
@@ -75,8 +76,9 @@ function provisionalOf(blocks: readonly LetterBlock[], letter: StatementLetter, 
       if (!paragraphs.some((p) => p.block === 'provisional')) paragraphs.push({ block: 'provisional', text: provisionalText(u) })
       return
     }
-    // #945: `{Einzugstag}` aus dem Datum des Briefs und der Zahlungsfrist des Anschreibens (abgeschlossen eingefroren).
-    paragraphs.push({ block, text: renderLetterText(letter.texts[block], { ...print, deadlineDays: Number(letter.values.Zahlungsfrist) || null }) })
+    // #945: `{Einzugstag}` aus dem Datum des Briefs und der Zahlungsfrist des Anschreibens (abgeschlossen eingefroren);
+    // #1038: dazu `{Zahlungstag}`, `{Erstattungstag}` und die eigenen Tage der Vorlage, wenn das Anschreiben sie trägt.
+    paragraphs.push({ block, text: renderLetterText(letter.texts[block], { ...print, ...letterPrintDays(letter) }) })
   })
   if (correction !== null && at < 0) paragraphs.push({ block: 'correction', text: correction })
   return paragraphs
@@ -115,7 +117,14 @@ export const printsAsInvoice = (st: Pick<Statement, 'charge'>, undistributed: Un
 
 // Der Zeitraum steht seit dem Kopf der Aufstellung (`statementHeadRows`) dort und nicht noch einmal im Kasten.
 // `debitOn` (#945): Zahlt der Mieter per Lastschrift, der Tag des Einzugs (`debitDateOf`); dann steht er statt der Frist.
-export function resultRows(st: Statement, paymentDeadlineDays: number | null | undefined, undistributed: Undistributed | null = null, debitOn: string | null = null): ResultRow[] {
+// #1038: Nennt der Text der Nachzahlung `{Zahlungstag}`, nennt der Ergebniskasten denselben Tag (Regel wie `{Aufteilung}`:
+// der Text entscheidet). `deadlineDays` wie im Kasten: abgeschlossen die eingefrorene Frist; ohne Angabe die des Anschreibens.
+export function payOnOf(letter: Pick<StatementLetter, 'texts' | 'values'> | null, letterDate: string, deadlineDays?: number | null): string | null {
+  if (!letter?.texts.backPayment?.includes('{Zahlungstag}')) return null
+  return payDateOf(letterDate, deadlineDays ?? (Number(letter.values.Zahlungsfrist) || null))
+}
+
+export function resultRows(st: Statement, paymentDeadlineDays: number | null | undefined, undistributed: Undistributed | null = null, debitOn: string | null = null, payOn: string | null = null): ResultRow[] {
   const rows: ResultRow[] = [
     // #316 (S1-6b): bei einer Rechnung mit Umsatzsteuer die Kosten samt Steuer (`charge.costsCents`), sonst wie bisher.
     printsAsInvoice(st, undistributed) ? { label: 'Ihre Kosten (mit Umsatzsteuer)', value: fmtEuro(chargeOf(st).costsCents) } : { label: 'Ihre Kosten', value: fmtEuro(st.totalShareCents) },
@@ -127,7 +136,9 @@ export function resultRows(st: Statement, paymentDeadlineDays: number | null | u
     rows.push({ label: 'Nicht verteilt', value: fmtEuro(undistributed.cents) })
   } else if (st.balanceCents < 0) {
     rows.push({ label: 'Nachzahlung', value: fmtEuro(-st.balanceCents), strong: true })
-    rows.push(debitOn !== null ? { label: 'Einzug', value: `per Lastschrift am ${fmtDate(debitOn)}` } : { label: 'Zahlbar', value: `innerhalb von ${paymentDeadlineDays || 30} Tagen nach Zugang` })
+    rows.push(debitOn !== null ? { label: 'Einzug', value: `per Lastschrift am ${fmtDate(debitOn)}` }
+      : payOn !== null ? { label: 'Zahlbar', value: `bis zum ${fmtDate(payOn)}` }
+        : { label: 'Zahlbar', value: `innerhalb von ${paymentDeadlineDays || 30} Tagen nach Zugang` })
   } else if (st.balanceCents > 0) {
     rows.push({ label: 'Guthaben', value: fmtEuro(st.balanceCents), strong: true })
   } else {
@@ -179,17 +190,29 @@ export function contactRows(contact: string | null | undefined): LabeledRow[] {
   return rows
 }
 
+// #1011: Welche Mieternummer der Druck nennt, wenn der Schalter „Mieternummer“ an ist. Offen die des Anschreibens, ohne
+// Nummer darin die beim Mietverhältnis. Abgeschlossen (`closed`) nur die eingefrorene, wie zugestellt: Ein Stand von vor
+// #1011 oder ohne Nummer druckt kein Feld, damit ein Nachdruck wortgleich bleibt (Durchsicht). Ohne Schalter oder ohne
+// Nummer `null`.
+export function tenantNumberShown(letter: Pick<StatementLetter, 'values'> | null | undefined, tenancy: { tenantNumber?: string } | null | undefined, on: boolean, closed: boolean): string | null {
+  if (!on) return null
+  const n = (letter?.values.Mieternummer ?? (closed ? '' : tenancy?.tenantNumber) ?? '').trim()
+  return n === '' ? null : n
+}
+
 // Der Ort aus der Anschrift des Vermieters („Ahornstraße 3, 12345 Musterstadt“): was nach der Postleitzahl steht.
 const placeOf = (address: string | undefined): string => (address ?? '').match(/\b\d{5}\s+([^,]+)$/)?.[1]?.trim() ?? ''
 
 // Der Informationsblock rechts neben dem Anschriftfeld (DIN 5008, 125 mm von links): Ansprechpartner, Kontakt, darunter Ort und
 // Datum. Aus dem Anschreiben, abgeschlossen also eingefroren; ein Anschreiben ohne Kontakt (vorher eingefroren) nennt nur, was
 // es kennt. Ohne Ort steht das Datum mit Beschriftung.
-export function infoRows(sender: StatementLetter['sender'] | null | undefined, date: string): LabeledRow[] {
+// #1011: `tenantNumber` (nur mit dem Schalter „Mieternummer“, `tenantNumberShown`) steht unter dem Kontakt, vor dem Datum.
+export function infoRows(sender: StatementLetter['sender'] | null | undefined, date: string, tenantNumber: string | null = null): LabeledRow[] {
   const rows: LabeledRow[] = []
   const name = (sender?.name ?? '').trim()
   if (name) rows.push({ label: 'Ansprechpartner', value: name })
   rows.push(...contactRows(sender?.contact))
+  if (tenantNumber) rows.push({ label: 'Mieternummer', value: tenantNumber })
   const place = placeOf(sender?.address)
   rows.push(place ? { label: null, value: `${place}, ${date}` } : { label: 'Datum', value: date })
   return rows
@@ -203,8 +226,10 @@ const span = (from: string, to: string): string => `${fmtDate(from)} – ${fmtDa
 // Mieter, Mietobjekt, Wohnung und Abrechnungszeitraum, ohne die sich die Abrechnung keinem Mietverhältnis und keinem Jahr
 // zuordnen ließe (§ 556 Abs. 3 Satz 1 BGB: jährlich abzurechnen), und die Größen, auf denen die Schlüssel beruhen
 // (Wohnfläche, Personen). Der eigene Nutzungszeitraum nur, wenn er vom Abrechnungszeitraum abweicht (Ein- oder Auszug).
-export function statementHeadRows(st: Statement, letter: StatementLetter | null, ctx: { period: { from: string, to: string }, persons: string | null }): LabeledRow[] {
+// #1011: `tenantNumber` (nur mit dem Schalter „Mieternummer“) steht gleich unter dem Mieter.
+export function statementHeadRows(st: Statement, letter: StatementLetter | null, ctx: { period: { from: string, to: string }, persons: string | null, tenantNumber?: string | null }): LabeledRow[] {
   const rows: LabeledRow[] = [{ label: 'Mieter', value: st.tenantName }]
+  if (ctx.tenantNumber) rows.push({ label: 'Mieternummer', value: ctx.tenantNumber })
   const premises = (letter?.premises?.address ?? '').trim() || (letter?.values.Objekt ?? '').trim()
   if (premises) rows.push({ label: 'Mietobjekt', value: premises })
   // Praxistest 0.22, Durchsicht S3: Bei Gewerbe, Stellplatz und Lager trägt der Stand die Beschriftungen (`headLabels`,

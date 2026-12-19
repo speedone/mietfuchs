@@ -217,10 +217,15 @@ const LETTER_TEXT_ROUTES: Readonly<Record<string, RouteSentence>> = {
   'PUT /api/letter-texts': s('Vorgaben zur Anpassung der Vorauszahlung geändert'),
   'PUT /api/properties/:id/letter-texts': s('Vorgaben zur Anpassung der Vorauszahlung für das Objekt geändert'),
 }
-const onlyAdjustRules = (body: object): boolean => {
+// #1038: ebenso, wenn die Anfrage nur die Termine ändert.
+const LETTER_DATE_ROUTES: Readonly<Record<string, RouteSentence>> = {
+  'PUT /api/letter-texts': s('Termine des Anschreibens geändert'),
+  'PUT /api/properties/:id/letter-texts': s('Termine des Anschreibens für das Objekt geändert'),
+}
+const onlyPart = (body: object, part: 'adjustRules' | 'letterDates'): boolean => {
   const texts: unknown = Reflect.get(body, 'texts')
   const noTexts = texts === undefined || (texts !== null && typeof texts === 'object' && Object.keys(texts).length === 0)
-  return Reflect.get(body, 'adjustRules') !== undefined && noTexts && Object.keys(body).every((k) => k === 'texts' || k === 'adjustRules')
+  return Reflect.get(body, part) !== undefined && noTexts && Object.keys(body).every((k) => k === 'texts' || k === part)
 }
 
 // `null`: Die Route hat keinen Satz und wird nicht erfasst (index.ts, `journalMeta`). `body`: der Rumpf der Anfrage, für
@@ -246,7 +251,9 @@ export function routeSentence(method: string, route: string, body?: unknown): Ro
     }
   }
   const rulesOnly = LETTER_TEXT_ROUTES[key]
-  if (rulesOnly && body !== null && typeof body === 'object' && onlyAdjustRules(body)) return rulesOnly
+  if (rulesOnly && body !== null && typeof body === 'object' && onlyPart(body, 'adjustRules')) return rulesOnly
+  const datesOnly = LETTER_DATE_ROUTES[key]
+  if (datesOnly && body !== null && typeof body === 'object' && onlyPart(body, 'letterDates')) return datesOnly
   return ROUTE_SENTENCES[key] ?? null
 }
 

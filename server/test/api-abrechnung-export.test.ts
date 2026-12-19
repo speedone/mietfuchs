@@ -471,3 +471,31 @@ test('#947: Übersicht je Mieter nur mit Guthaben bzw. nur mit Nachzahlung, auch
     s.stop()
   }
 })
+
+// #1011: Die Mieternummer steht im Export nur, wo es eine gibt; nach dem Abschluss die des eingefrorenen Anschreibens.
+test('#1011: Export und Übersicht mit Mieternummer, nach dem Abschluss die eingefrorene', async () => {
+  const s = await startServer()
+  try {
+    await s.api('/api/settings', { method: 'PUT', body: JSON.stringify({ landlordName: 'Max Vermieter' }) })
+    const unit = await s.api<Unit>('/api/units', { method: 'POST', body: JSON.stringify({ name: 'EG', areaM2: 60, participates: true }) })
+    const tenancy = await s.api<Tenancy>('/api/tenancies', { method: 'POST', body: JSON.stringify({ unitId: unit.id, tenantName: 'Erika Mustermann', tenantNumber: '4711', persons: 1, start: '2024-01-01', end: null, prepayments: [{ from: '2024-01', monthlyCents: 4000 }] }) })
+    await s.api<CostItem>('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 60000, key: 'area' }) })
+    const json = async (): Promise<SettlementExport> => (await (await fetch(`${s.base}/api/settlement/2025/export?format=json`)).json()) as SettlementExport
+    const csvHead = async (): Promise<string> => (await (await fetch(`${s.base}/api/settlement/2025/export?format=csv`)).text()).replace(/^\uFEFF/, '').split('\r\n')[0] ?? ''
+    assert.equal((await json()).statements[0]?.tenantNumber, '4711')
+    assert.ok((await csvHead()).endsWith(';Mieternummer'))
+    const overview = (await (await fetch(`${s.base}/api/settlement-overview?scope=property&period=2025&format=csv`)).text()).replace(/^\uFEFF/, '').split('\r\n')
+    assert.equal(overview[0], [...OVERVIEW_CSV_HEADER, 'Mieternummer'].join(';'))
+    assert.ok(overview[1]?.endsWith(';4711'), overview[1])
+
+    assert.equal((await fetch(`${s.base}/api/settlement/2025/close`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 201)
+    await s.api(`/api/tenancies/${tenancy.id}`, { method: 'PUT', body: JSON.stringify({ tenantNumber: '9999' }) })
+    assert.equal((await json()).statements[0]?.tenantNumber, '4711', 'eingefroren im Anschreiben')
+    const overviewNow = async (): Promise<string[]> => (await (await fetch(`${s.base}/api/settlement-overview?scope=property&period=2025&format=csv`)).text()).replace(/^\uFEFF/, '').split('\r\n')
+    assert.ok((await overviewNow())[1]?.endsWith(';4711'), 'Durchsicht: die Übersicht nimmt abgeschlossen die eingefrorene wie der Export')
+    await s.api(`/api/tenancies/${tenancy.id}`, { method: 'PUT', body: JSON.stringify({ tenantNumber: '' }) })
+    assert.equal((await json()).statements[0]?.tenantNumber, '4711')
+  } finally {
+    s.stop()
+  }
+})

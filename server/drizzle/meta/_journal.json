@@ -1051,6 +1051,20 @@
       "when": 1797613591557,
       "tag": "0149_beleg_zeitraum",
       "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "6",
+      "when": 1797643975365,
+      "tag": "0150_vorlage_termine",
+      "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "6",
+      "when": 1797648395833,
+      "tag": "0151_mieternummer_druck",
+      "breakpoints": true
     }
   ]
 }
