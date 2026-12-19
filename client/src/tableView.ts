@@ -8,7 +8,9 @@ import { searchQuery, searchText } from './searchText'
 export type SortDir = 'asc' | 'desc'
 export type TableSort = { column: string; dir: SortDir }
 // `value`: Wert zum Sortieren; `null` und leerer Text stehen immer unten.
-export type TableColumn<R> = { id: string; label: string; value: (r: R) => string | number | null }
+// `then`: zweiter Schlüssel bei Gleichstand, in derselben Richtung, leere unten in ihrer Gruppe (Zähler: Sparte, dann
+// Verbrauch; Stand, dann Name).
+export type TableColumn<R> = { id: string; label: string; value: (r: R) => string | number | null; then?: (r: R) => string | number | null }
 // Chips derselben Gruppe gelten mit „oder“, Gruppen untereinander mit „und“.
 export type TableFilter<R> = { id: string; label: string; group: string; test: (r: R) => boolean }
 export type TableSpec<R> = {
@@ -71,6 +73,7 @@ export type PreparedTable<R> = {
   keys: string[]
   texts: string[]
   values: Map<string, (string | number | null)[]>
+  thens: Map<string, (string | number | null)[]>
 }
 
 export function prepareTable<R>(rows: readonly R[], spec: TableSpec<R>): PreparedTable<R> {
@@ -80,6 +83,7 @@ export function prepareTable<R>(rows: readonly R[], spec: TableSpec<R>): Prepare
     keys: rows.map(spec.key),
     texts: rows.map((r) => foldSearch(spec.text(r))),
     values: new Map(spec.columns.map((c) => [c.id, rows.map(c.value)])),
+    thens: new Map(spec.columns.flatMap((c) => (c.then ? [[c.id, rows.map(c.then)] as const] : []))),
   }
 }
 
@@ -96,7 +100,7 @@ export type TableResult<R> = {
 // `pinned`: Zeilen, die zu sehen bleiben, obwohl sie nicht mehr passen (eben gespeichert, damit der Fokus nicht ins Leere
 // fällt; Entwurf, Gegenprüfung M8). Sie zählen nicht als Treffer.
 export function applyPrepared<R>(prepared: PreparedTable<R>, state: TableState, pinned: ReadonlySet<string> = new Set()): TableResult<R> {
-  const { rows, spec, keys, texts, values } = prepared
+  const { rows, spec, keys, texts, values, thens } = prepared
   const words = foldSearch(searchQuery(state.query)).split(/\s+/).filter((w) => w !== '')
   const chosen = (spec.filters ?? []).filter((f) => state.filters.includes(f.id))
   const groups = new Map<string, TableFilter<R>[]>()
@@ -114,16 +118,19 @@ export function applyPrepared<R>(prepared: PreparedTable<R>, state: TableState, 
   for (const k of pinned) if (known.has(k)) shown.add(k)
   const order = rows.map((_, i) => i)
   const column = state.sort ? values.get(state.sort.column) : undefined
+  const second = state.sort ? thens.get(state.sort.column) : undefined
   if (state.sort && column) {
     const sign = state.sort.dir === 'asc' ? 1 : -1
-    order.sort((i, j) => {
-      const a = column[i] ?? null
-      const b = column[j] ?? null
+    // Leere unten, sonst in der gewählten Richtung; 0 bei Gleichstand
+    const by = (list: readonly (string | number | null)[], i: number, j: number): number => {
+      const a = list[i] ?? null
+      const b = list[j] ?? null
       const ea = isEmpty(a)
       const eb = isEmpty(b)
-      if (ea || eb) return ea === eb ? i - j : ea ? 1 : -1
-      return sign * compareValues(a as string | number, b as string | number) || i - j
-    })
+      if (ea || eb) return ea === eb ? 0 : ea ? 1 : -1
+      return sign * compareValues(a as string | number, b as string | number)
+    }
+    order.sort((i, j) => by(column, i, j) || (second ? by(second, i, j) : 0) || i - j)
   }
   return {
     rows: order.map((i) => rows[i] as R),

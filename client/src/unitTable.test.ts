@@ -132,3 +132,14 @@ test('Sortieren nach: dieselben Namen wie die Spaltenköpfe', () => {
   expect(labels).toContain('Kaltmiete heute absteigend')
   expect(labels).toContain('Kaltmiete je m² absteigend')
 })
+
+// Durchsicht K6: Innerhalb desselben Stands nach Namen (natürliche Reihenfolge), nicht in der Reihenfolge der Erfassung.
+test('Stand sortiert innerhalb des Stands nach Namen', () => {
+  const rows = unitTableRows([{
+    propertyId: 'p1', propertyName: 'Haus A',
+    units: [unit('W10'), unit('W2'), unit('W1'), unit('W3')],
+    tenancies: [tenancy('a', 'W10'), tenancy('b', 'W2'), tenancy('c', 'W3', { start: '2010-01-01', end: '2019-12-31' })],
+  }], TODAY)
+  const sorted = applyTable(rows, spec, { ...EMPTY_TABLE_STATE, sort: { column: 'status', dir: 'asc' } }).rows.map((r) => r.unit.id)
+  expect(sorted).toEqual(['W2', 'W10', 'W1', 'W3'])
+})
