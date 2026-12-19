@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Reiter „Wohnungen“ als Tabelle (#1051): Mieter, Kaltmiete heute und je m², Sortierung über die Köpfe, Suche und Chips
 // erst bei großen Beständen, „Alle Objekte“ ab zwei Objekten (#1041).
+import { useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Property, Tenancy, Unit } from '../types'
@@ -25,18 +26,25 @@ let properties: Property[] = []
 let other: { units: Unit[]; tenancies: Tenancy[] } = { units: [], tenancies: [] }
 let fetched: string[] = []
 let failOther = false
+let created: Unit | null = null
 
 beforeEach(() => {
   properties = [property('objekt-1', 'Haus A')]
   other = { units: [], tenancies: [] }
   fetched = []
   failOther = false
+  created = null
   sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'wohnungen')
-  vi.stubGlobal('fetch', async (url: string) => {
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     fetched.push(url)
     const path = url.split('?')[0] ?? url
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     if (path === '/api/properties') return json(properties)
+    if (path === '/api/units' && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body)) as Partial<Unit>
+      created = unit('W-neu', { ...body, propertyId: 'objekt-1' })
+      return new Response(JSON.stringify(created), { status: 201, headers: { 'content-type': 'application/json' } })
+    }
     if (failOther && url.includes('property=objekt-2')) return new Response(JSON.stringify({ error: 'Datenbank belegt' }), { status: 500, headers: { 'content-type': 'application/json' } })
     if (path === '/api/units' && url.includes('property=objekt-2')) return json(other.units)
     if (path === '/api/tenancies' && url.includes('property=objekt-2')) return json(other.tenancies)
@@ -186,4 +194,47 @@ test('anderes Objekt scheitert: Satz mit „Erneut versuchen“, danach steht se
   fireEvent.click(retry)
   await screen.findByText('B1', undefined, SLOW)
   expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull()
+})
+
+// Integrationsdurchsicht S1: Nach dem Sprung auf eine ausgefilterte Wohnung hat ihr ✎ den Fokus, und beim Schließen des
+// Fensters kehrt er dorthin zurück (nicht auf body).
+test('Sprung auf eine ausgefilterte Wohnung: Fokus auf ihrem ✎, nach dem Schließen wieder dort', async () => {
+  localStorage.setItem('mietfuchs.tabelle.wohnungen', JSON.stringify({ v: 1, sort: null, filters: ['free'] }))
+  const many = Array.from({ length: 12 }, (_, i) => unit(`W${i + 1}`, { areaM2: 50 }))
+  page(many, many.slice(0, 10).map((u, i) => tenancy(`t${i}`, u.id, 50000)), undefined, { kind: 'unit', id: 'W3' })
+  const dialog = await screen.findByRole('dialog', undefined, SLOW)
+  const edit = screen.getByRole('button', { name: 'Wohnung bearbeiten: W3', hidden: true })
+  expect(edit.closest('[hidden]')).toBeNull()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Schließen' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW)
+  await waitFor(() => expect(document.activeElement).toBe(edit), SLOW)
+})
+
+// Integrationsdurchsicht S3: Eine neue Wohnung, die die Suche gerade ausblendete, bleibt zu sehen; sonst sähe es aus, als
+// fehle sie, und lüde zur zweiten Eingabe ein.
+test('neue Wohnung unter aktiver Suche bleibt zu sehen', async () => {
+  const many = Array.from({ length: 12 }, (_, i) => unit(`W${i + 1}`, { areaM2: 50 }))
+  function Harness() {
+    const [units, setUnits] = useState(many)
+    return (
+      <PeriodProvider>
+        <PropertyProvider>
+          <UIProvider>
+            <Stammdaten units={units} tenancies={[]} settings={null} reload={async () => { if (created) setUnits([...many, created]) }} focus={null} onFocusDone={() => {}} />
+          </UIProvider>
+        </PropertyProvider>
+      </PeriodProvider>
+    )
+  }
+  render(<Harness />)
+  fireEvent.change(await screen.findByRole('searchbox', undefined, SLOW), { target: { value: 'W1' } })
+  fireEvent.click(screen.getByRole('button', { name: /Wohnung anlegen/ }))
+  const box = screen.getByRole('dialog')
+  fireEvent.change(within(box).getByLabelText(/^Name/), { target: { value: 'Dachgeschoss' } })
+  fireEvent.change(within(box).getByLabelText(/^Wohnfläche/), { target: { value: '70' } })
+  fireEvent.click(within(box).getByRole('button', { name: /^Anlegen$/ }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW)
+  const row = await screen.findByText('Dachgeschoss', undefined, SLOW)
+  await waitFor(() => expect(row.closest('[hidden]')).toBeNull(), SLOW)
+  await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/^5 von 13/), SLOW)
 })

@@ -24,8 +24,11 @@ export type UnitTableRow = {
   tenants: string[]
   // Ein künftiges Mietverhältnis, solange keines läuft: „ab 01.02.2027: Name“
   upcoming: string | null
-  // Kaltmiete heute (laufendes Mietverhältnis, das jüngste); `null`: keines oder keine Miete erfasst
+  // Kaltmiete heute; laufen mehrere Mietverhältnisse zugleich (WG ohne Zimmer, Überschneidung #204), ihre Summe, denn
+  // die Wohnung trägt beide (Integrationsdurchsicht). `null`: keines oder keine Miete erfasst
   rentCents: number | null
+  // Die Mieten einzeln, in der Reihenfolge der Mieter; mehr als eine nur bei mehreren laufenden
+  rentParts: number[]
   rentMissing: boolean
   // Inklusiv- oder Warmmiete (`costModel`/`heatingModel` `inclusive`): enthält Nebenkosten, deshalb kein Wert je m² (Durchsicht S4)
   rentInclusive: boolean
@@ -66,9 +69,12 @@ export function unitTableRows(parts: readonly UnitTablePart[], today: string): U
       if (!unit) return []
       const current = r.tenancies.filter((t) => t.state === 'current')
       const future = r.tenancies.filter((t) => t.state === 'future').at(-1)
-      const rent = current[0]?.rentCents ?? null
-      const contract = current[0] ? tenancyById.get(current[0].id) : undefined
-      const inclusive = contract !== undefined && (contract.costModel === 'inclusive' || contract.heatingModel === 'inclusive')
+      const parts = current.flatMap((t) => (t.rentCents !== null ? [t.rentCents] : []))
+      const rent = parts.length > 0 ? parts.reduce((a, b) => a + b, 0) : null
+      const inclusive = current.some((t) => {
+        const contract = tenancyById.get(t.id)
+        return contract !== undefined && (contract.costModel === 'inclusive' || contract.heatingModel === 'inclusive')
+      })
       const area = unit.areaM2 > 0 ? unit.areaM2 : null
       const parent = r.parentId !== null ? byId.get(r.parentId) : undefined
       return [{
@@ -84,7 +90,8 @@ export function unitTableRows(parts: readonly UnitTablePart[], today: string): U
         tenants: current.map((t) => t.tenantName),
         upcoming: current.length === 0 && future ? `${future.period}: ${future.tenantName}` : null,
         rentCents: rent,
-        rentMissing: current.length > 0 && rent === null,
+        rentParts: parts,
+        rentMissing: parts.length < current.length,
         rentInclusive: inclusive,
         perM2Cents: rent !== null && area !== null && !inclusive ? rent / area : null,
         status: r.status,
@@ -140,7 +147,8 @@ export function unitTableSpec({ all, floor }: { all: boolean; floor: boolean }):
       ...(floor ? [{ id: 'floor', label: 'Lage', value: (r: UnitTableRow) => r.unit.floor ?? null }] : []),
       { id: 'area', label: 'Wohnfläche', value: (r) => (r.unit.areaM2 > 0 ? r.unit.areaM2 : null) },
       { id: 'tenant', label: 'Mieter', value: (r) => r.tenants[0] ?? null },
-      { id: 'rent', label: 'Kaltmiete heute', value: (r) => r.rentCents },
+      // Inklusiv- und Warmmieten enthalten Nebenkosten: ans Ende wie bei je m², nicht zwischen die Nettokaltmieten
+      { id: 'rent', label: 'Kaltmiete heute', value: (r) => (r.rentInclusive ? null : r.rentCents) },
       { id: 'perM2', label: 'Kaltmiete je m²', value: (r) => r.perM2Cents },
       // Durchsicht K6: innerhalb des Stands nach Namen
       { id: 'status', label: 'Stand', value: (r) => STATUS_ORDER[r.status], then: (r) => r.unit.name },

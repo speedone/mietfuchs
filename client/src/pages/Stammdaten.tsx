@@ -421,14 +421,21 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   // „Hier beheben →“ aus der Abrechnung (#142): die betroffene Wohnung oder das Mietverhältnis öffnen.
   // Vorher der Fokus auf das ✎ der Wohnung, damit er beim Schließen dorthin zurückkehrt (Durchsicht zu #554).
   // #1051: Die Zeile bleibt sichtbar, auch wenn Suche oder Filter sie gerade ausblenden (Sprung, eben gespeichert)
-  const [pinnedUnit, setPinnedUnit] = useState<{ id: string; reveal?: boolean } | null>(null)
+  const [pinnedUnit, setPinnedUnit] = useState<{ id: string; reveal?: boolean; focus?: boolean } | null>(null)
+  // Das Fenster öffnet erst, wenn die Karte das ✎ der wieder gezeigten Zeile fokussiert hat (Integrationsdurchsicht S1)
+  const jumpUnit = useRef<Unit | null>(null)
   useFocusTarget(focus, 'unit', units, (u) => u.id, (u) => {
     // Ein Sprung nimmt Suche und Filter zurück (Entwurf; Durchsicht M1), Speichern hält die Zeile nur fest
-    setPinnedUnit({ id: u.id, reveal: true })
-    focusOpener([...document.querySelectorAll<HTMLElement>('[data-unit-edit]')].find((b) => b.dataset.unitEdit === u.id))
+    jumpUnit.current = u
+    setPinnedUnit({ id: u.id, reveal: true, focus: true })
+  }, onFocusDone)
+  const openJumpedUnit = (id: string) => {
+    const u = jumpUnit.current
+    jumpUnit.current = null
+    if (u === null || u.id !== id) return
     unitErrors.clear()
     setUnitForm(unitToForm(u))
-  }, onFocusDone)
+  }
   // Laufende und künftige oben, beendete eingeklappt darunter (tenancyList.ts). Ein Sprung zu einem früheren
   // Mietverhältnis klappt den Abschnitt auf; die Zeile wird markiert und ihr ✎ bekommt den Fokus, bevor das Fenster
   // aufgeht, damit er beim Schließen dorthin zurückkehrt (`FocusTenancyRow`).
@@ -528,7 +535,12 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
     // Lehnt der Server ab (#146), bleibt der Dialog offen und zeigt seinen Satz.
     try {
       if (editing) await api(withProperty(`/api/units/${unitForm.id}`, propertyId), { method: 'PUT', body })
-      else await api(withProperty('/api/units', propertyId), { method: 'POST', body })
+      else {
+        // #1051, Integrationsdurchsicht S3: Die neue Wohnung bleibt zu sehen, auch unter Suche oder Filter.
+        const created = await api<{ id?: unknown } | null>(withProperty('/api/units', propertyId), { method: 'POST', body })
+        if (typeof created?.id === 'string') setPinnedUnit({ id: created.id })
+        else setPinnedUnit({ id: '', reveal: true })
+      }
     } catch (e) {
       unitErrors.show(staleText(e, seenUnit.current, UNIT_STALE_FIELDS) ?? errorText(e))
       // Abgelehnt, weil der Stand älter ist: Die Liste lädt neu, damit das erneut geöffnete Formular den von jetzt zeigt.
@@ -759,9 +771,12 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
         ? api(withProperty(`/api/tenancies/${tenForm.id}`, propertyId), { method: 'PUT', body })
         : api(withProperty('/api/tenancies', propertyId), { method: 'POST', body })
     }
+    // #1051, Integrationsdurchsicht S3: Ein neues Mietverhältnis bleibt zu sehen, auch wenn Suche oder Filter es
+    // ausblendeten; sonst sähe es aus, als fehle es, und lüde zur zweiten Eingabe ein.
+    let created: { id?: unknown } | null = null
     try {
       try {
-        await send({})
+        created = await send({}) as { id?: unknown } | null
       } catch (e) {
         // #890: Stellplatz mit Umsatzsteuer ohne Status. Der Server fragt „Kleinunternehmer oder regelbesteuert?“; die
         // Antwort geht als `vatStatusAnswer` mit und gilt ab dem Monat der Stufe.
@@ -773,14 +788,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
           })
           if (regular) answer.value = 'regular'
           if (answer.value === null) return
-          await send({ vatStatusAnswer: answer.value })
+          created = await send({ vatStatusAnswer: answer.value }) as { id?: unknown } | null
         } else {
           // #316, E6: Am Monat der Option gilt in den Einstellungen Kleinunternehmer. Der Server fragt nach (§ 19 Abs. 1
           // Satz 2 UStG); wer verzichtet hat, speichert mit `waiveSmallBusiness`.
           if (!(e instanceof ApiError && e.status === 409 && e.data.smallBusiness === true)) throw e
           const ok = await confirm({ title: 'Auf die Kleinunternehmerregelung verzichtet?', message: e.message, confirmLabel: 'Ja, verzichtet' })
           if (!ok) return
-          await send({ waiveSmallBusiness: true })
+          created = await send({ waiveSmallBusiness: true }) as { id?: unknown } | null
         }
       }
     } catch (e) {
@@ -788,7 +803,10 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
       return
     }
     const name = tenForm.tenantName.trim()
-    savedRef.current = tenForm.id ?? null
+    const createdId = !editing && typeof created?.id === 'string' ? created.id : null
+    if (createdId !== null) tenancyView.pin(createdId)
+    else if (!editing) tenancyView.reveal()
+    savedRef.current = tenForm.id ?? createdId
     const savedId = tenForm.id ?? ''
     setTenForm(null)
     await reload()
@@ -1048,7 +1066,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
 
       <TabPanel idPrefix="stammdaten" id="wohnungen" value={tab}>
       {/* #1051: Tabelle mit Mieter, Kaltmiete und je m², Sortierung, Suche und Filter, ab zwei Objekten über alle */}
-      <UnitsTable units={units} tenancies={tenancies} showsMeaHere={showsMea} pinned={pinnedUnit} onNavigate={onNavigate}
+      <UnitsTable units={units} tenancies={tenancies} showsMeaHere={showsMea} pinned={pinnedUnit} onFocused={openJumpedUnit} onNavigate={onNavigate}
         onEdit={(u) => { setPinnedUnit({ id: u.id }); unitErrors.clear(); setUnitForm(unitToForm(u)) }}
         cardProps={jumpAt('units')}
         empty={<div className="empty">{emptyUnitsText(property?.kind ?? 'mfh')} Oben rechts mit „+ Wohnung anlegen“.</div>}

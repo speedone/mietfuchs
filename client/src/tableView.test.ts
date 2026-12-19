@@ -210,3 +210,14 @@ describe('Leistung', () => {
   })
 
 })
+
+// Integrationsdurchsicht S2
+test('visible zählt Treffer und festgehaltene Zeilen, nicht die Wohnung nur als Rahmen', () => {
+  const rows = [{ id: 'w1', name: 'Wohnung', parent: null }, { id: 'z1', name: 'Zimmer Rot', parent: 'w1' }, { id: 'z2', name: 'Zimmer Blau', parent: 'w1' }]
+  const spec: TableSpec<(typeof rows)[number]> = { key: (r) => r.id, text: (r) => r.name, columns: [], parent: (r) => r.parent }
+  const state = { sort: null, filters: [], query: 'rot' }
+  expect(applyTable(rows, spec, state).visible).toBe(1)
+  const pinned = applyPrepared(prepareTable(rows, spec), state, new Set(['z2', 'z1']))
+  expect(pinned.visible).toBe(2)
+  expect(pinned.shown.size).toBe(3)
+})

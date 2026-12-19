@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Reiter „Mietverhältnisse“ mit Sortierung und Suche (#1051): eine Ansicht für laufende und frühere, die früheren klappen
 // bei einem Treffer auf.
+import { useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { Tenancy, Unit } from '../types'
@@ -18,12 +19,20 @@ const tenancy = (i: number, patch: Partial<Tenancy> = {}): Tenancy => ({
   start: '2020-01-01', end: null, prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2020-01', monthlyCents: 40000 + i * 1000 }], ...patch,
 })
 
+let created: Tenancy | null = null
+
 beforeEach(() => {
+  created = null
   sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'mietverhaeltnisse')
-  vi.stubGlobal('fetch', async (url: string) => {
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const path = url.split('?')[0] ?? url
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     if (path === '/api/properties') return json([{ id: 'objekt-1', name: 'Haus A', kind: 'mfh', address: '' }])
+    if (path === '/api/tenancies' && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body)) as Partial<Tenancy>
+      created = { ...tenancy(12), ...body, id: 't-neu' }
+      return json(created)
+    }
     return json([])
   })
 })
@@ -79,4 +88,33 @@ test('unter zehn keine Suche', async () => {
   page([tenancy(1), tenancy(2)])
   await screen.findByText('Mieter A', undefined, SLOW)
   expect(screen.queryByRole('searchbox')).toBeNull()
+})
+
+// Integrationsdurchsicht S3: Ein neues Mietverhältnis, das die Suche gerade ausblendete, bleibt zu sehen; sonst sähe es
+// aus, als fehle es, und lüde zur zweiten Eingabe ein.
+test('neues Mietverhältnis unter aktiver Suche bleibt zu sehen', async () => {
+  const list = Array.from({ length: 11 }, (_, i) => tenancy(i + 1))
+  function Harness() {
+    const [tenancies, setTenancies] = useState(list)
+    return (
+      <PeriodProvider>
+        <PropertyProvider>
+          <UIProvider>
+            <Stammdaten units={units} tenancies={tenancies} settings={null} reload={async () => { if (created) setTenancies([...list, created]) }} />
+          </UIProvider>
+        </PropertyProvider>
+      </PeriodProvider>
+    )
+  }
+  render(<Harness />)
+  fireEvent.change(await screen.findByRole('searchbox', { name: 'Suchen' }, SLOW), { target: { value: 'Mieter A' } })
+  fireEvent.click(screen.getByRole('button', { name: /Mietverhältnis anlegen/ }))
+  const dialog = await screen.findByRole('dialog', undefined, SLOW)
+  fireEvent.change(within(dialog).getByRole('textbox', { name: /^Mieter\W*$/ }), { target: { value: 'Neumann' } })
+  fireEvent.change(within(dialog).getByLabelText(/^Einzug/), { target: { value: '2025-03-01' } })
+  fireEvent.change(within(dialog).getByRole('textbox', { name: /^Personen/ }), { target: { value: '2' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: /^Anlegen$/ }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW)
+  const name = await screen.findByText('Neumann', undefined, SLOW)
+  await waitFor(() => expect(name.closest('[hidden]')).toBeNull(), SLOW)
 })

@@ -294,3 +294,15 @@ hat dagegen keinen Mieter; die Spalte „Stand“ sagt „frei“.
 muss vorkommen), Sortierung je Sicht (`mietfuchs.unterlagen`) und die Mehrfachauswahl (#974, `inboxSelection.ts`); die
 Werkzeugzeile darüber wäre eine zweite Suche. Der Schritt dorthin ist, deren Suche und Sortierung auf `tableView.ts` zu
 stellen (eine Regel fürs Falten und Sortieren), zusammen mit der Mehrfachauswahl in Tabellen (#1012).
+
+### Integrationsdurchsicht (#1053/#1054)
+
+- **S1** Ein Sprung auf eine ausgefilterte Wohnung fokussierte das ✎, bevor die Zeile wieder zu sehen war; das Fenster
+  merkte sich body als Auslöser. Die Karte fokussiert jetzt in einem Layout-Effekt, sobald die Zeile gezeigt ist, und
+  meldet es; erst dann öffnet die Seite das Fenster (wie `FocusTenancyRow`).
+- **S2** Festgehaltene Zeilen fehlten in „n von m“ und im Druckvermerk: gezählt wird `visible` (Treffer und
+  festgehaltene Zeilen, ohne die Wohnung, die nur als Rahmen ihrer Zimmer steht).
+- **S3** Neu Angelegtes verschwand unter Suche oder Filter und lud zur zweiten Eingabe ein: Die Seiten halten die
+  Kennung aus der Antwort des Servers fest; fehlt sie, nehmen sie Suche und Filter zurück.
+- Inklusiv- und Warmmieten sortieren auch in „Kaltmiete heute“ ans Ende. Laufen zwei Mietverhältnisse zugleich, zählt
+  die Wohnung ihre Summe (Kaltmiete und je m²), darunter die Mieten einzeln.

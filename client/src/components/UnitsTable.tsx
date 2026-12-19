@@ -37,13 +37,16 @@ const SCOPES = ['property', 'all'] as const
 type Loaded = { parts: UnitTablePart[]; errors: { name: string; error: string }[] }
 const NOTHING_LOADED: Loaded = { parts: [], errors: [] }
 
-export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onEdit, onNavigate, empty, after, cardProps }: {
+export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onFocused, onEdit, onNavigate, empty, after, cardProps }: {
   units: readonly Unit[]
   tenancies: readonly Tenancy[]
   // Bei einer Eigentumswohnung immer, sonst sobald eine Wohnung Anteile hat (wie bisher)
   showsMeaHere: boolean
   // Eine Einheit des gewählten Objekts, die sichtbar bleiben soll (eben gespeichert, Ziel eines Sprungs)
-  pinned: { id: string; reveal?: boolean } | null
+  // `focus`: Sprung (Integrationsdurchsicht S1). Die Karte fokussiert das ✎, sobald die Zeile zu sehen ist, und meldet es
+  // mit `onFocused`; erst dann öffnet die Seite das Fenster, damit es sich das ✎ als Auslöser merkt.
+  pinned: { id: string; reveal?: boolean; focus?: boolean } | null
+  onFocused?: (id: string) => void
   onEdit: (u: Unit) => void
   onNavigate?: (tab: NavTarget, focus?: JumpTarget) => void
   // Ohne Einheit im gewählten Objekt: der Leerzustand der Seite
@@ -101,11 +104,26 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onE
   // Ein neues Objekt je Sprung oder Öffnen, damit dieselbe Wohnung ein zweites Mal festgehalten wird
   const { pin, reveal } = view
   const ownId = property?.id
+  const [focusRow, setFocusRow] = useState<{ id: string } | null>(null)
   useEffect(() => {
     if (pinned === null || !ownId) return
     if (pinned.reveal) reveal()
     pin(`${ownId}:${pinned.id}`)
+    if (pinned.focus) setFocusRow({ id: pinned.id })
   }, [pinned, ownId, pin, reveal])
+  // Erst fokussieren, wenn die Zeile zu sehen ist: Ein ✎ in einer ausgeblendeten Zeile nimmt keinen Fokus, und das
+  // Fenster merkte sich sonst body als Auslöser (Integrationsdurchsicht S1, wie `FocusTenancyRow`).
+  const onFocusedRef = useRef(onFocused)
+  onFocusedRef.current = onFocused
+  const { isShown } = view
+  useLayoutEffect(() => {
+    if (focusRow === null) return
+    const key = `${ownId}:${focusRow.id}`
+    if (rows.some((r) => r.key === key) && !isShown(key)) return
+    setFocusRow(null)
+    ;[...document.querySelectorAll<HTMLElement>('[data-unit-edit]')].find((b) => b.dataset.unitEdit === focusRow.id)?.focus({ preventScroll: true })
+    onFocusedRef.current?.(focusRow.id)
+  }, [focusRow, ownId, rows, isShown])
 
   // Zimmer und ihre Wohnung je Objekt, für die Kostenverteilung
   const unitsOf = useMemo(() => new Map(parts.map((p) => [p.propertyId, p.units])), [parts])
@@ -153,6 +171,10 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onE
         <td className="num" data-label="Kaltmiete heute">
           {r.rentCents !== null ? fmtEuro(r.rentCents) : r.rentMissing ? <span className="muted">nicht erfasst</span> : ''}
           {r.rentCents !== null && r.rentInclusive && <div className="muted cell-sub">{INCLUSIVE_NOTE}</div>}
+          {/* Mehrere laufende Mietverhältnisse: die Summe oben, die Mieten einzeln darunter (Integrationsdurchsicht) */}
+          {r.rentCents !== null && (r.rentParts.length > 1 || r.rentMissing) && (
+            <div className="muted cell-sub">{`${r.tenants.length} Mietverhältnisse: ${[...r.rentParts.map(fmtEuro), ...(r.rentMissing ? ['nicht erfasst'] : [])].join(' + ')}`}</div>
+          )}
         </td>
         <td className="num" data-label="Kaltmiete je m²">{perM2Text(r.perM2Cents)}</td>
         <td data-label="Stand">
