@@ -21,6 +21,7 @@ const EXCEPTIONS: Record<string, string> = {
   './components/Database.tsx':'Nur die Wahl der Backup-Datei im Hinweis bei geschlossener Datenbank, die sofort eingespielt wird; kein ungespeicherter Stand.',
   './components/LoginDialog.tsx': 'Nur das Passwort der Anmeldung (#528); es ist kein Stand der Seite, und unter dem modalen Dialog gibt es keinen Seitenwechsel.',
   './components/ServiceImportReview.tsx': 'Teil von ServiceImportCard, die sich anmeldet, solange der Vorschlag offen ist.',
+  './components/UnitsTable.tsx': 'Nur die Wahl „Alle Objekte“ der Tabelle der Wohnungen (#1051), eine Ansicht ohne gespeicherten Wert; `api(` lädt die übrigen Objekte.',
   './components/SmallRepairField.tsx': 'Feldteil im Seitenfenster der Kostenposition (#982), dessen `value` die Zuordnung umfasst; `api(` holt nur die Vorschau des Jahres.',
   './pages/BelegeOrdner.tsx': 'Suche und Umfang („Belege aller … zeigen“) sind keine gespeicherten Werte; „Aus dem Eingang …“ und „Betrag prüfen“ melden sich in ReceiptParts.tsx (`useDraft`, `useAttach`).',
   './pages/Wartung.tsx': 'Nur der Filter „Ausgebaute zeigen“, kein ungespeicherter Stand; angelegt und bearbeitet wird im Seitenfenster.',

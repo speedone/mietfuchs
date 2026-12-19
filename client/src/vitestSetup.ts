@@ -21,5 +21,9 @@ if (typeof window !== 'undefined' && 'HTMLDialogElement' in window) {
 if (typeof window !== 'undefined') {
   beforeEach(() => {
     try { sessionStorage.clear() } catch { /* ohne Speicher nichts zu räumen */ }
+    // Die gemerkte Ansicht der Tabellen (#1051) liegt in localStorage; sie soll den nächsten Test nicht sortiert beginnen lassen.
+    try {
+      for (const key of Object.keys(localStorage)) if (key.startsWith('mietfuchs.tabelle.')) localStorage.removeItem(key)
+    } catch { /* ohne Speicher nichts zu räumen */ }
   })
 }
