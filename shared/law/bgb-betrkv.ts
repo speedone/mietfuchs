@@ -357,6 +357,39 @@ export const bgbTenantFixturesExcluded: LawParam<boolean, 'eventDate'> = {
   describe: (v) => (v ? 'vom Mieter auf eigene Kosten geschaffene Ausstattung bleibt außer Betracht' : 'vom Mieter geschaffene Ausstattung zählt mit'),
 }
 
+// Angaben zu Vergleichswohnungen im Mieterhöhungsverlangen (#1041, Entwurf
+// docs/superpowers/specs/2026-12-19-vergleichswohnungen-design.md). § 558a Abs. 2 Nr. 4 BGB: „entsprechende Entgelte für
+// einzelne vergleichbare Wohnungen; hierbei genügt die Benennung von drei Wohnungen“ (Wortlaut am 19.12.2026 gelesen).
+// - BGH, Urteil vom 18.12.2002, VIII ZR 72/02, Rn. 14 f.: Die Wohnungen müssen so genau bezeichnet sein, „daß der Mieter
+//   sie ohne nennenswerte Schwierigkeiten auffinden kann“; bei mehreren Wohnungen im Geschoss über Anschrift und Geschoss
+//   hinaus die Lage im Geschoss, eine von außen erkennbare Wohnungsnummer oder der Name des Mieters. Ausstattung, Größe oder
+//   andere Wohnwertmerkmale verlangt die Entscheidung nicht. Rn. 16 mit BVerfGE 79, 80, 85: gefordert sind „jedenfalls
+//   diejenigen Angaben, die für die Identifizierbarkeit der Vergleichswohnungen erforderlich sind“.
+// - BVerfG, Beschluss vom 10.10.1978, 1 BvR 180/77 (Vergleichsmiete II), BVerfGE 49, 244, 249 bis 251: Kennt der Mieter Name des
+//   Inhabers, Anschrift, Geschoss und Quadratmeterpreis, muss der Vermieter nicht „formelhaft“ sämtliche Merkmale der
+//   Vergleichbarkeit (Art, Größe, Ausstattung, Lage) belegen; ein Verlangen darf nicht deshalb scheitern, weil Lage in der
+//   Etage und Größe fehlen.
+// - BGH, Urteil vom 18.12.2019, VIII ZR 236/18, Rn. 15 f., 20 f.: Die Benennung soll den Mieter in die Lage versetzen,
+//   der Berechtigung des Verlangens nachzugehen und durch eigene Nachforschungen die Wohnmerkmale der Vergleichswohnungen
+//   (§ 558 Abs. 2 Satz 1 BGB) zu prüfen; sie dient nicht dem Nachweis der Vergleichsmiete. Ebenso VIII ZR 216/13
+//   (Beschluss vom 08.04.2014), Rn. 1, 3: großzügiger Maßstab, keine Übereinstimmung in allen Merkmalen.
+// Gelesen am 19.12.2026 im Volltext (VIII ZR 72/02 bei lexetius.com, VIII ZR 236/18 und VIII ZR 216/13 bei gesetze.co,
+// BVerfGE 49, 244 bei servat.unibe.ch); das Rechtsprechungsportal des BGH war an dem Tag nicht erreichbar.
+// `equipmentRequired`: die Ausstattung der Vergleichswohnungen ist Pflichtangabe; `identifiable`: Angaben zum Auffinden
+// (Anschrift, Geschoss, Lage) sind Pflicht. Mietfuchs verlangt das Zweite und bietet das Erste freiwillig an.
+export const bgbRentComparablesEquipment: LawParam<{ equipmentRequired: boolean; identifiable: boolean }, 'eventDate'> = {
+  id: 'bgb.rent-comparables-equipment',
+  title: 'Angaben zu Vergleichswohnungen im Mieterhöhungsverlangen',
+  norm: '§ 558a Abs. 2 Nr. 4 BGB',
+  timing: 'eventDate',
+  versions: [{
+    value: { equipmentRequired: false, identifiable: true },
+    source: { rank: 'court', cite: 'BGH, Urteil vom 18.12.2002, VIII ZR 72/02, Rn. 14 f.; BGH, Urteil vom 18.12.2019, VIII ZR 236/18, Rn. 20 f.; BVerfGE 49, 244, 249 bis 251; § 558a Abs. 2 Nr. 4 BGB', url: 'https://lexetius.com/2002,3024', retrieved: '2026-12-19', checked: 'checked' },
+    enacted: 'Rechtsprechung seit BVerfGE 49, 244 (1978)',
+  }],
+  describe: (v) => `${v.identifiable ? 'Vergleichswohnungen müssen auffindbar bezeichnet sein' : 'keine Angaben zum Auffinden verlangt'}; ${v.equipmentRequired ? 'ihre Ausstattung ist zu nennen' : 'ihre Ausstattung muss das Schreiben nicht nennen'}`,
+}
+
 // **Sicht „Kann weg“** (#802, Rechtsgrundlagen 2026-12-05 Abschnitte 5 und 6, Wortlaut am 05.12.2026 gelesen). Regelmäßige
 // Verjährung drei Jahre (§ 195 BGB), Beginn mit Schluss des Jahres der Entstehung (§ 199 Abs. 1 BGB); Nachforderung und
 // Guthaben aus der Abrechnung entstehen mit Zugang. `eventDate`: der Tag, an dem der Anspruch entsteht.

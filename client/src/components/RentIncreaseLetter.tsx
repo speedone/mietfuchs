@@ -48,6 +48,18 @@ export function RentIncreaseLetterSheet({ increase, design = null }: { increase:
                   </tbody>
                 </Table>
               )}
+              {/* #1041: die Aufschlüsselung des Monatsbetrags, nur eingeschaltet */}
+              {v.breakdown && v.breakdown.after === i && (
+                <Table aria-label="Aufschlüsselung im Monat" className="rent-increase-comparables">
+                  <thead><tr>{v.breakdown.head.map((h, j) => <th key={j} className={j > 0 ? 'num' : undefined}>{h}</th>)}</tr></thead>
+                  <tbody>
+                    {v.breakdown.rows.map((r, j) => (
+                      <tr key={j} className={r.total ? 'subtotal' : undefined}><td>{r.label}</td><td className="num">{r.before}</td><td className="num">{r.after}</td></tr>
+                    ))}
+                  </tbody>
+                </Table>
+              )}
+              {v.breakdown && v.breakdown.after === i && v.breakdown.note && <p>{v.breakdown.note}</p>}
             </div>
           ))}
           <p className="letter-greeting">{v.greeting}</p>

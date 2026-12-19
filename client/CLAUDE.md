@@ -1312,7 +1312,12 @@ Chromium und Firefox schaltete die feste Breite die Skalierung des Druckdialogs 
   eine in einer anderen Vergleichswohnung gewählte steht nicht zur Wahl, die gespeicherte immer (auch nicht mehr angeboten).
   Jede Option nennt Objekt, Anschrift (Gemeinde, § 558 Abs. 2 BGB) und „seit MM.JJJJ“; der Hinweis `COMPARABLES_STOCK_HINT`
   folgt dem Wortlaut von § 558a Abs. 2 Nr. 4 und § 558 Abs. 2 Satz 1 und 2 BGB (Lexikon `rentJustification` gleichlautend).
-  `unitId` geht nicht an den Server. Ohne weitere vermietete Wohnung steht ein Satz statt der Auswahl. Das Fenster öffnet
+  `unitId` geht seit #1041 mit an den Server (nie gedruckt; `comparableUses` erkennt daran die Verwendung), dazu je Wohnung
+  `equipment` (freiwillig, vorbelegt aus `RentComparableCandidate.equipment`, Hinweis `COMPARABLES_EQUIPMENT_HINT`) und der
+  Schalter `breakdown` (Aufschlüsselung, `BREAKDOWN_HINT`). Oben im Fenster `comparableUseNote` (aus
+  `GET …/rent-increase/comparable-uses`) und bei offenem Entwurf `DRAFT_FROZEN_NOTE`; eine Option des Bestands mit eigenem
+  offenen Verlangen trägt „· eigene Mieterhöhung offen“. Neue Angaben im Schreiben sind optional in der Ansicht
+  (`breakdown?`), Wächter rentIncreaseLetter.frozen.test.ts. Ohne weitere vermietete Wohnung steht ein Satz statt der Auswahl. Das Fenster öffnet
   außer über „Mehr“ und „Demnächst fällig“ ein Knopf unter der Kaltmiete der Stammdaten (`rentIncreaseOpen`, dieselbe
   Regel wie im Menü). Die Eingaben des Schreibens (`value` des Fensters umfasst sie; Meldungen am Feld über den
   Pfad im Rumpf, etwa `survey.name`, dieselbe Prüfung wie der Server) und „Schreiben als Entwurf anlegen“ mit der Marke des
