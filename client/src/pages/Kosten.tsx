@@ -1348,7 +1348,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
         {yearItems.length === 0 && <div className="empty">Noch keine Kosten für {label} erfasst. Legen Sie oben rechts mit „+ Kostenposition anlegen“ eine an, oder legen Sie mit „Dateien ablegen …“ Ihre Rechnungen in den Eingang.</div>}
         {yearItems.length > 0 && (
           <>
-          <TableTools view={costView} noun={{ one: 'Position', many: 'Positionen', none: 'Keine Position' }} placeholder="Kostenart, Beschreibung, Rechnungssteller, Betrag" />
+          <TableTools view={costView} noun={{ one: 'Position', many: 'Positionen', none: 'Keine Position' }} searchIn="Kostenart, Beschreibung, Rechnungssteller, Betrag" />
           {/* Durchsicht Schritt 2, K3: Ohne Treffer ist die Tabelle samt Fuß weg; die Summe aller bleibt zu lesen */}
           {costView.noMatch && <p className="muted">{`Summe aller Positionen${yearItems.some(inRunningPeriod) ? ' (ohne laufende Heizperiode)' : ''}: ${fmtEuro(totalCents)}`}</p>}
           <div hidden={costView.noMatch}>

@@ -1010,7 +1010,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
         ) : (
           <>
           {/* #1051: Suche und Chips gleich unter dem Kopf der Karte wie auf den anderen Seiten */}
-          <TableTools view={paymentView} noun={{ one: 'Zahlung', many: 'Zahlungen', none: 'Keine Zahlung' }} placeholder="Mieter, Notiz, Betrag, Monat" />
+          <TableTools view={paymentView} noun={{ one: 'Zahlung', many: 'Zahlungen', none: 'Keine Zahlung' }} searchIn="Mieter, Notiz, Betrag, Monat" />
           {/* „Für Monat“ (#281): leer heißt nach gesetzlicher Reihenfolge; die Hilfe steht einmal über der Tabelle. */}
           <p className="muted">{`Für Monat: ${DESIGNATED_MONTH_HINT} Leer heißt: nach gesetzlicher Reihenfolge.`}</p>
           <div hidden={paymentView.noMatch}>

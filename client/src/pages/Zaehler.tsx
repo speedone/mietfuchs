@@ -349,7 +349,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
         {meters.length > 0 && (
           <>
           {/* #1051: ab zehn Zählern Suche und Chip „Sparte“; die Köpfe sortieren immer */}
-          <TableTools view={meterView} noun={{ one: 'Zähler', many: 'Zähler', none: 'Kein Zähler' }} placeholder="Name, Zählernummer, Zuordnung" />
+          <TableTools view={meterView} noun={{ one: 'Zähler', many: 'Zähler', none: 'Kein Zähler' }} searchIn="Name, Zählernummer, Zuordnung" />
           <div hidden={meterView.noMatch}>
           <Table className="stacked">
             <thead>
