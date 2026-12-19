@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+// Reiter „Wohnungen“ als Tabelle (#1051): Mieter, Kaltmiete heute und je m², Sortierung über die Köpfe, Suche und Chips
+// erst bei großen Beständen, „Alle Objekte“ ab zwei Objekten (#1041).
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { Property, Tenancy, Unit } from '../types'
+import type { NavTarget } from '../nav'
+import type { JumpTarget } from '../focus'
+import { PeriodProvider } from '../period'
+import { PropertyProvider } from '../property'
+import { UIProvider } from '../components/feedback'
+import Stammdaten from './Stammdaten'
+
+vi.setConfig({ testTimeout: 20000 })
+const SLOW = { timeout: 5000 }
+
+const unit = (id: string, patch: Partial<Unit> = {}): Unit => ({ id, propertyId: 'objekt-1', name: id, areaM2: 50, participates: true, ...patch })
+const tenancy = (id: string, unitId: string, rent: number, patch: Partial<Tenancy> = {}): Tenancy => ({
+  id, unitId, tenantName: `Mieter ${id}`, persons: 1, personHistory: [{ from: '2020-01-01', persons: 1 }], start: '2020-01-01', end: null,
+  prepayments: [], prepaymentOverrides: {}, baseRents: [{ from: '2020-01', monthlyCents: rent }], ...patch,
+})
+const property = (id: string, name: string): Property => ({ id, name, kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null } as unknown as Property)
+
+let properties: Property[] = []
+let other: { units: Unit[]; tenancies: Tenancy[] } = { units: [], tenancies: [] }
+let fetched: string[] = []
+
+beforeEach(() => {
+  properties = [property('objekt-1', 'Haus A')]
+  other = { units: [], tenancies: [] }
+  fetched = []
+  sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'wohnungen')
+  vi.stubGlobal('fetch', async (url: string) => {
+    fetched.push(url)
+    const path = url.split('?')[0] ?? url
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+    if (path === '/api/properties') return json(properties)
+    if (path === '/api/units' && url.includes('property=objekt-2')) return json(other.units)
+    if (path === '/api/tenancies' && url.includes('property=objekt-2')) return json(other.tenancies)
+    return json([])
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  localStorage.clear()
+})
+
+const page = (units: Unit[], tenancies: Tenancy[], onNavigate?: (tab: NavTarget, focus?: JumpTarget) => void) => render(
+  <PeriodProvider>
+    <PropertyProvider>
+      <UIProvider>
+        <Stammdaten units={units} tenancies={tenancies} settings={null} reload={async () => {}} onNavigate={onNavigate} />
+      </UIProvider>
+    </PropertyProvider>
+  </PeriodProvider>,
+)
+const names = () => screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0]?.textContent ?? '')
+
+test('kleiner Bestand: Mieter, Kaltmiete und je m² in der Zeile, keine Suche, Sortieren über den Kopf', async () => {
+  page([unit('EG', { areaM2: 80 }), unit('OG', { areaM2: 50 }), unit('DG', { areaM2: 40 })], [tenancy('t1', 'EG', 80000), tenancy('t2', 'OG', 60000)])
+  await screen.findByText('EG', undefined, SLOW)
+  const eg = within(screen.getByText('EG').closest('tr') as HTMLElement)
+  expect(eg.getByText('Mieter t1')).toBeTruthy()
+  expect(eg.getByText(/^800,00\s€$/)).toBeTruthy()
+  expect(eg.getByText(/^10,00\s€$/)).toBeTruthy()
+  expect(eg.getByText('vermietet seit 01.01.2020')).toBeTruthy()
+  expect(screen.queryByRole('searchbox')).toBeNull()
+  expect(screen.queryByRole('search')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Kaltmiete je m²' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Kaltmiete je m²' }))
+  expect(screen.getByRole('button', { name: 'Kaltmiete je m²' }).closest('th')?.getAttribute('aria-sort')).toBe('descending')
+  // OG 12,00 €, EG 10,00 €, DG ohne Miete unten
+  expect(names()).toEqual(['OG', 'EG', 'DG'])
+})
+
+test('großer Bestand: Chip Größe und je m² absteigend (#1041), Leerstand als Chip', async () => {
+  const units = Array.from({ length: 12 }, (_, i) => unit(`W${i + 1}`, { areaM2: 40 + i * 5 }))
+  const tenancies = units.slice(0, 10).map((u, i) => tenancy(`t${i + 1}`, u.id, 50000 + ((i * 7919) % 30000)))
+  page(units, tenancies)
+  await screen.findByText('W1', undefined, SLOW)
+  fireEvent.click(screen.getByRole('button', { name: /^60 bis unter 80 m²/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Kaltmiete je m²' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Kaltmiete je m²' }))
+  const visible = screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0]?.textContent)
+  // 60 bis unter 80 m²: W5 (60), W6 (65), W7 (70), W8 (75)
+  expect([...visible].sort()).toEqual(['W5', 'W6', 'W7', 'W8'])
+  const perM2 = screen.getAllByRole('row').slice(1).map((r) => {
+    const t = within(r).getAllByRole("cell")[4]?.textContent ?? ''
+    return Number(t.replace(/[^\d,]/g, '').replace(',', '.'))
+  })
+  expect(perM2).toEqual([...perM2].sort((a, b) => b - a))
+  fireEvent.click(screen.getByRole('button', { name: /^60 bis unter 80 m²/ }))
+  fireEvent.click(screen.getByRole('button', { name: /^Frei/ }))
+  expect([...screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0]?.textContent)].sort()).toEqual(['W11', 'W12'])
+})
+
+test('ab zwei Objekten: „Alle Objekte“ lädt das andere Objekt, dessen Zeile wechselt beim Bearbeiten', async () => {
+  properties = [property('objekt-1', 'Haus A'), property('objekt-2', 'Haus B')]
+  other = { units: [unit('B1', { propertyId: 'objekt-2', areaM2: 70 })], tenancies: [tenancy('tb', 'B1', 70000)] }
+  const navigate = vi.fn()
+  page([unit('A1')], [], navigate)
+  await screen.findByText('A1', undefined, SLOW)
+  const scope = await screen.findByRole('combobox', { name: 'Objekte' }, SLOW) as HTMLSelectElement
+  expect(scope.value).toBe('property')
+  expect(screen.queryByText('B1')).toBeNull()
+  fireEvent.change(scope, { target: { value: 'all' } })
+  await screen.findByText('B1', undefined, SLOW)
+  expect(screen.getByRole('heading', { name: 'Wohnungen aller Objekte' })).toBeTruthy()
+  expect(fetched.some((u) => u.startsWith('/api/units') && u.includes('property=objekt-2'))).toBe(true)
+  const b1 = within(screen.getByText('B1').closest('tr') as HTMLElement)
+  expect(b1.getByText('Haus B')).toBeTruthy()
+  expect(b1.getByText('Mieter tb')).toBeTruthy()
+  fireEvent.click(b1.getByRole('button', { name: /bearbeiten: B1, wechselt zu „Haus B“/ }))
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'unit', id: 'B1' }), SLOW)
+  // Gemerkt: „Alle Objekte“ bleibt beim nächsten Öffnen
+  expect(JSON.parse(localStorage.getItem('mietfuchs.tabelle.wohnungen') ?? '{}').scope).toBe('all')
+})
+
+test('mit einem Objekt kein Feld „Objekte“ und keine Spalte Objekt', async () => {
+  page([unit('A1')], [])
+  await screen.findByText('A1', undefined, SLOW)
+  expect(screen.queryByRole('combobox', { name: 'Objekte' })).toBeNull()
+  expect(screen.queryByRole('columnheader', { name: 'Objekt' })).toBeNull()
+})
+
+test('ein Geschoss steht als Spalte Lage, nicht doppelt in der Unterzeile', async () => {
+  page([unit('A1', { floor: '1. OG', notes: 'links' }), unit('A2')], [])
+  await screen.findByText('A1', undefined, SLOW)
+  expect(screen.getByRole('columnheader', { name: 'Lage' })).toBeTruthy()
+  const a1 = within(screen.getByText('A1').closest('tr') as HTMLElement)
+  expect(a1.getAllByText(/1\. OG/)).toHaveLength(1)
+  expect(a1.getByText('links')).toBeTruthy()
+})

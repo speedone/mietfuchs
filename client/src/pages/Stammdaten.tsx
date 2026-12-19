@@ -61,8 +61,13 @@ import SmallRepairYearView from '../components/SmallRepairYearView'
 import { useToast, useConfirm } from '../components/feedback'
 import MonthField from '../components/MonthField'
 import Table from '../components/Table'
+import UnitsTable from '../components/UnitsTable'
+import TableTools, { SortHeader } from '../components/TableTools'
+import { useTableView } from '../useTableView'
+import { tenancyTableSpec } from '../tenancyTable'
+import type { NavTarget } from '../nav'
 import HeatingCard from '../components/HeatingCard'
-import { focusOpener, useFocusTarget, useNewTarget, useScrollToFocus, useSectionJump, type FocusProps } from '../focus'
+import { focusOpener, useFocusTarget, useNewTarget, useScrollToFocus, useSectionJump, type FocusProps, type JumpTarget } from '../focus'
 import { splitTenancies } from '../tenancyList'
 import { tenancyStamp } from '../../../shared/tenancyStamp.ts'
 import { ifUnchanged, isStale, staleText, useSeenRecord, type StaleFields } from '../staleRecord'
@@ -80,6 +85,8 @@ type Props = {
   tenancies: Tenancy[]
   settings: Settings | null
   reload: () => Promise<void>
+  // Sprung in die Wohnung eines anderen Objekts aus „Wohnungen aller Objekte“ (#1051)
+  onNavigate?: (tab: NavTarget, focus?: JumpTarget) => void
 } & FocusProps
 
 type TenancyForm = ParkingForm & {
@@ -171,10 +178,6 @@ const EMPTY_TENANCY_EXTRA = {
   rentIncreaseExcluded: '' as ExclusionChoice,
 }
 
-// Der Tag davor, für „bis …“ in der Liste der Wohnungen (#259).
-const dayBeforeIso = (iso: string): string => (iso ? new Date(Date.parse(`${iso}T00:00:00Z`) - 86400000).toISOString().slice(0, 10) : '')
-// Kurz für die Liste der Wohnungen (#259).
-const USAGE_SHORT: Record<UnitUsage, string> = { vermietet: 'vermietet', eigen: 'Eigennutzung', ausgenommen: 'nicht beteiligt' }
 
 // Heute als JJJJ-MM-TT, örtlich: „läuft noch“ ist eine Frage an den Kalender des Nutzers.
 const localToday = (): string => {
@@ -245,7 +248,7 @@ function tenancyToForm(t: Tenancy): TenancyForm {
 // Die Karten der Seite, zu denen ein Sprung führen kann (#554)
 const STAMMDATEN_SECTIONS = ['units', 'tenancies'] as const
 
-export default function Stammdaten({ units, tenancies, settings, reload, focus: jumpFocus, onFocusDone }: Props) {
+export default function Stammdaten({ units, tenancies, settings, reload, onNavigate, focus: jumpFocus, onFocusDone }: Props) {
   // Reiter (#991, Schritt 3). Ohne Wohnung beginnt die Seite beim Objekt, sonst bei den Mietverhältnissen. Ein Sprung
   // öffnet erst den Reiter seines Ziels; die Empfänger bekommen ihn erst, wenn er offen ist (sonst rollten sie in ein
   // verborgenes Panel oder verbrauchten ihn, bevor es eingehängt ist).
@@ -417,7 +420,10 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
   }
   // „Hier beheben →“ aus der Abrechnung (#142): die betroffene Wohnung oder das Mietverhältnis öffnen.
   // Vorher der Fokus auf das ✎ der Wohnung, damit er beim Schließen dorthin zurückkehrt (Durchsicht zu #554).
+  // #1051: Die Zeile bleibt sichtbar, auch wenn Suche oder Filter sie gerade ausblenden (Sprung, eben gespeichert)
+  const [pinnedUnit, setPinnedUnit] = useState<{ id: string } | null>(null)
   useFocusTarget(focus, 'unit', units, (u) => u.id, (u) => {
+    setPinnedUnit({ id: u.id })
     focusOpener([...document.querySelectorAll<HTMLElement>('[data-unit-edit]')].find((b) => b.dataset.unitEdit === u.id))
     unitErrors.clear()
     setUnitForm(unitToForm(u))
@@ -427,6 +433,24 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
   // aufgeht, damit er beim Schließen dorthin zurückkehrt (`FocusTenancyRow`).
   const { current: currentTenancies, former: formerTenancies } = useMemo(() => splitTenancies(tenancies, localToday()), [tenancies])
   const [formerOpen, setFormerOpen] = useState(false)
+  // #1051: Sortierung und Suche für beide Tabellen; ohne Sortierung die Reihenfolge aus tenancyList.ts
+  const tenancySpec = useMemo(() => tenancyTableSpec(units, localToday()), [units])
+  const tenancyView = useTableView({ id: 'mietverhaeltnisse', rows: tenancies, spec: tenancySpec })
+  const inViewOrder = (list: Tenancy[]): Tenancy[] => {
+    if (tenancyView.state.sort === null) return list
+    const ids = new Set(list.map((t) => t.id))
+    return tenancyView.rows.filter((t) => ids.has(t.id))
+  }
+  const currentShown = currentTenancies.filter((t) => tenancyView.isShown(t.id)).length
+  const formerShown = formerTenancies.filter((t) => tenancyView.isShown(t.id)).length
+  // Ein Treffer unter den früheren klappt sie auf, einmal je Suche: Wer von Hand zuklappt, behält das bis zur nächsten.
+  const openedFor = useRef('')
+  const tenancyQuery = tenancyView.state.query.trim()
+  useEffect(() => {
+    if (tenancyQuery === '' || tenancyQuery === openedFor.current || formerShown === 0) return
+    openedFor.current = tenancyQuery
+    setFormerOpen(true)
+  }, [tenancyQuery, formerShown])
   const [jump, setJump] = useState<{ id: string } | null>(null)
   const scrollToFocus = useScrollToFocus()
   // Nach dem Speichern oder einem Mieterwechsel (Durchsicht K3): Wandert die Zeile unter „Frühere“, wird sie neu
@@ -446,6 +470,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
     if (active === null || active === document.body) focusTenancyEdit(id)
   }, [formerTenancies])
   const openTenancy = (t: Tenancy) => {
+    tenancyView.pin(t.id)
     if (formerTenancies.some((f) => f.id === t.id)) setFormerOpen(true)
     setJump({ id: t.id })
     scrollToFocus()
@@ -813,13 +838,9 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
 
   // In irgendeiner Stufe der Staffel vermietet (#259); sonst wäre die Abrechnung leer.
   const participating = units.filter(everRented)
-  // Zimmer einer Wohnung (#573): Wohnungen mit Zimmern, die Liste mit den Zimmern unter ihrer Wohnung, und was die Wohnung
+  // Zimmer einer Wohnung (#573): Wohnungen mit Zimmern (die Liste mit den Zimmern unter ihrer Wohnung baut UnitsTable), und was die Wohnung
   // mit Zimmern nicht hat (Mietverhältnis, Nutzung, Wärmezähler: sie hängen an den Zimmern).
   const flats = useMemo(() => flatIdsWithRooms(units), [units])
-  const listedUnits = useMemo(() => {
-    const roomsOf = (id: string) => units.filter((u) => u.parentUnitId === id)
-    return units.flatMap((u) => (u.parentUnitId && flats.has(u.parentUnitId) ? [] : [u, ...roomsOf(u.id)]))
-  }, [units, flats])
   const unitHasRooms = unitForm?.id !== undefined && flats.has(unitForm.id)
   const parentChoices = unitForm ? parentUnitOptions(units, tenancies, objectMeters, unitForm.id ?? '', unitForm.parentUnitId, objectCosts) : []
   // Objekt einer Wohnung (#180): nur beim Bearbeiten und ab zwei Objekten. Zimmer und Wohnungen mit Zimmern wechseln nicht.
@@ -842,7 +863,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
   const showsMea = property?.kind === 'etw' || units.some((u) => u.mea != null)
 
   // Kaution (#228): die Buchungen je Mietverhältnis, und ob das Formular eines mit Buchungen zeigt.
-  const entriesOf = (tenancyId: string): DepositEntry[] => depositEntries.filter((e) => e.tenancyId === tenancyId)
+  // Je Mietverhältnis einmal gesammelt, nicht je Zeile gefiltert (#1051: 500 Zeilen)
+  const entriesBy = useMemo(() => {
+    const map = new Map<string, DepositEntry[]>()
+    for (const e of depositEntries) map.set(e.tenancyId, [...(map.get(e.tenancyId) ?? []), e])
+    return map
+  }, [depositEntries])
+  const entriesOf = (tenancyId: string): DepositEntry[] => entriesBy.get(tenancyId) ?? []
+  const unitById = useMemo(() => new Map(units.map((u) => [u.id, u])), [units])
   const hasDepositEntries = tenForm?.id !== undefined && entriesOf(tenForm.id).length > 0
   // Das gesperrte Auswahlfeld zeigt den Stand aus den Buchungen, wie die Zeile der Liste (Durchsicht W1); gespeichert
   // wird er nicht.
@@ -863,7 +891,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
 
   // Eine Zeile der Tabelle der Mietverhältnisse, für laufende und frühere gleich.
   const tenancyRow = (t: Tenancy) => (
-    <tr key={t.id} data-tenancy-id={t.id} className={jump?.id === t.id ? 'focus-target' : undefined}>
+    <tr key={t.id} data-tenancy-id={t.id} {...tenancyView.rowProps(t.id, jump?.id === t.id ? 'focus-target' : undefined)}>
       <td data-label="Mieter">
         {t.tenantName}
         {tenantNumberLine(t) !== null && <div className="muted cell-sub">{tenantNumberLine(t)}</div>}
@@ -897,7 +925,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
           </div>
         )}
       </td>
-      <td data-label="Wohnung">{units.find((u) => u.id === t.unitId)?.name ?? '-'}</td>
+      <td data-label="Wohnung">{unitById.get(t.unitId)?.name ?? '-'}</td>
       {/* #991 Schritt 3: heutiger Wert (beendet: am Auszug) und die nächste Änderung; die Staffel steht im Fenster */}
       <td className="num" data-label="Personen">
         <span className="nowrap">{scheduleText(t.personHistory ?? [], scheduleDay(t, localToday()), (p) => String(p.persons), 'day', t.end) ?? '-'}</span>
@@ -940,13 +968,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
         <button className="btn small secondary" data-tenancy-edit
           aria-label={`Mietverhältnis bearbeiten: ${t.tenantName}`}
           onClick={() => {
+            tenancyView.pin(t.id)
             tenErrors.clear()
             setTenForm(tenancyToForm(t))
           }}
         >
           ✎ Bearbeiten
         </button>
-        <ActionMenu context={`${t.tenantName} (${units.find((u) => u.id === t.unitId)?.name ?? '-'})`} items={tenancyActions(t, todayIso())} onSelect={(id) => {
+        <ActionMenu context={`${t.tenantName} (${unitById.get(t.unitId)?.name ?? '-'})`} items={tenancyActions(t, todayIso())} onSelect={(id) => {
           // Der Mieterwechsel wartet auf die Heizanlagen (#758, `plantsReady`), wie vorher sein Knopf
           if (id === 'change') void plantsReady().then((ok) => { if (ok) { setWizardName(''); setWizardFor(t) } })
           else if (id === 'deposit') setDepositFor(t.id)
@@ -963,16 +992,16 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
     <Table className="tenancy-table stacked">
       <thead>
         <tr>
-          <th>Mieter</th>
-          <th>Wohnung</th>
-          <th className="num">Personen</th>
-          <th>Zeitraum</th>
-          <th className="num">Kaltmiete je Monat</th>
-          <th className="num">Voraus{'\u00ad'}zahlung je Monat</th>
+          <SortHeader view={tenancyView} column="tenant">Mieter</SortHeader>
+          <SortHeader view={tenancyView} column="unit">Wohnung</SortHeader>
+          <SortHeader view={tenancyView} column="persons" className="num">Personen</SortHeader>
+          <SortHeader view={tenancyView} column="start">Zeitraum</SortHeader>
+          <SortHeader view={tenancyView} column="rent" className="num">Kaltmiete je Monat</SortHeader>
+          <SortHeader view={tenancyView} column="prepayment" className="num">Voraus{'\u00ad'}zahlung je Monat</SortHeader>
           <th className="no-print"></th>
         </tr>
       </thead>
-      <tbody>{rows.map(tenancyRow)}</tbody>
+      <tbody>{inViewOrder(rows).map(tenancyRow)}</tbody>
     </Table>
   )
   const tabDefs: TabDef<StammdatenTab>[] = STAMMDATEN_TABS.map((id) => ({
@@ -1017,71 +1046,14 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
       </TabPanel>
 
       <TabPanel idPrefix="stammdaten" id="wohnungen" value={tab}>
-      <Card title="Wohnungen" {...jumpAt('units')}>
-        {units.length === 0 && <div className="empty">{emptyUnitsText(property?.kind ?? 'mfh')} Oben rechts mit „+ Wohnung anlegen“.</div>}
-        {units.length > 0 && (
-          <Table className="stacked">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th className="num">Wohnfläche</th>
-                {showsMea && <th className="num"><Term id="mea">MEA</Term></th>}
-                <th>Kostenverteilung</th>
-                <th className="no-print"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {listedUnits.map((u) => (
-                <tr key={u.id}>
-                  <td data-label="Name" className={u.parentUnitId && flats.has(u.parentUnitId) ? 'pl-6' : undefined}>
-                    {u.parentUnitId && flats.has(u.parentUnitId) && <span aria-hidden="true">↳ </span>}
-                    {u.name}
-                    {flats.has(u.id) && <span className="badge gray badge-next">{roomCountOf(units, u.id)} Zimmer</span>}
-                    {(u.rooms != null || u.floor || u.notes) && (
-                      <div className="muted cell-sub">
-                        {[u.floor, u.rooms != null ? `${u.rooms.toLocaleString('de-DE')} Zi.` : null, u.notes].filter(Boolean).join(' · ')}
-                      </div>
-                    )}
-                  </td>
-                  <td className="num" data-label="Wohnfläche">{u.areaM2.toLocaleString('de-DE')} m²</td>
-                  {showsMea && <td className="num" data-label="MEA">{u.mea != null ? u.mea.toLocaleString('de-DE') : '-'}</td>}
-                  <td data-label="Kostenverteilung">
-                    {flats.has(u.id) && <span className="badge gray" title="Die Wohnung wird über ihre Zimmer vermietet; die Zimmer nehmen an der Verteilung teil">über die Zimmer</span>}
-                    {!flats.has(u.id) && usageOf(u) === 'vermietet' && <span className="badge accent">beteiligt</span>}
-                    {!flats.has(u.id) && usageOf(u) === 'eigen' && (
-                      <span className="badge gray" title="In der Verteilbasis, Anteil trägt der Vermieter">
-                        Eigennutzung - Eigenanteil
-                      </span>
-                    )}
-                    {!flats.has(u.id) && usageOf(u) === 'ausgenommen' && (
-                      <span className="badge gray" title="Bleibt vollständig außen vor">nicht beteiligt</span>
-                    )}
-                    {/* Nutzungswechsel (#259) stehen unter der Angabe, mit dem Tag. */}
-                    {(u.usageChanges ?? []).length > 0 && (
-                      <div className="muted cell-sub">
-                        {[`${USAGE_SHORT[usageOf(u)]} bis ${fmtDate(dayBeforeIso((u.usageChanges ?? [])[0]?.from ?? ''))}`, ...(u.usageChanges ?? []).map((c) => `ab ${fmtDate(c.from)} ${USAGE_SHORT[c.usage]}`)].join(' · ')}
-                      </div>
-                    )}
-                    {/* Eine Einheit ohne Anschluss (#117, #142) soll man in der Liste sehen. */}
-                    {connectionSummary(u.noConnection ?? []) && (
-                      <span className="badge gray badge-next">{connectionSummary(u.noConnection ?? [])}</span>
-                    )}
-                  </td>
-                  <td className="actions no-print">
-                    <span className="nowrap">
-                    <button className="btn small secondary" data-unit-edit={u.id} aria-label={`${unitWordAt(units, u, localToday()).noun} bearbeiten: ${u.name}`} onClick={() => { unitErrors.clear(); setUnitForm(unitToForm(u)) }}>✎ Bearbeiten</button>
-                    {/* Gelöscht wird im Fenster „Bearbeiten“ (#991); sonst hat die Wohnung keine seltene Aktion, also kein Menü */}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        )}
-        {units.length > 0 && participating.length === 0 && (
+      {/* #1051: Tabelle mit Mieter, Kaltmiete und je m², Sortierung, Suche und Filter, ab zwei Objekten über alle */}
+      <UnitsTable units={units} tenancies={tenancies} showsMeaHere={showsMea} pinned={pinnedUnit} onNavigate={onNavigate}
+        onEdit={(u) => { setPinnedUnit({ id: u.id }); unitErrors.clear(); setUnitForm(unitToForm(u)) }}
+        cardProps={jumpAt('units')}
+        empty={<div className="empty">{emptyUnitsText(property?.kind ?? 'mfh')} Oben rechts mit „+ Wohnung anlegen“.</div>}
+        after={units.length > 0 && participating.length === 0 && (
           <NoticeBox level="warning" action={<>Keine Wohnung ist an der Kostenverteilung beteiligt - die Abrechnung wäre leer.</>} />
-        )}
-      </Card>
+        )} />
       </TabPanel>
 
       {/* Heizung PR 4: optional, nach den Wohnungen, weil Schritt 4 nach ihnen fragt. */}
@@ -1120,14 +1092,21 @@ export default function Stammdaten({ units, tenancies, settings, reload, focus: 
           // dürfen Kopfzeilen, Staffeln und die Aktionen umbrechen, jeweils nur an einer sinnvollen
           // Stelle (zwischen „ab …:“ und dem Wert, zwischen Knopf und Symbolen).
           <>
-            {currentTenancies.length > 0 ? tenancyTable(currentTenancies) : <div className="empty">Kein laufendes Mietverhältnis.</div>}
-            {/* Beendete Mietverhältnisse eingeklappt, neueste zuerst (tenancyList.ts); ein Sprung dorthin klappt auf. */}
+            {/* #1051: eine Werkzeugzeile für beide Tabellen (ab zehn Mietverhältnissen), sortiert über die Köpfe */}
+            <TableTools view={tenancyView} noun={{ one: 'Mietverhältnis', many: 'Mietverhältnisse', none: 'Kein Mietverhältnis' }} placeholder="Mieter, Wohnung, Mieternummer, E-Mail" />
+            <div hidden={tenancyView.noMatch}>
+            {currentTenancies.length === 0 && <div className="empty">Kein laufendes Mietverhältnis.</div>}
+            {currentTenancies.length > 0 && currentShown === 0 && <div className="empty">Kein laufendes Mietverhältnis passt zur Suche.</div>}
+            {currentTenancies.length > 0 && <div hidden={currentShown === 0}>{tenancyTable(currentTenancies)}</div>}
+            {/* Beendete Mietverhältnisse eingeklappt, neueste zuerst (tenancyList.ts); ein Sprung dorthin klappt auf, ein Treffer
+                der Suche einmal je Suche. */}
             {formerTenancies.length > 0 && (
               <details className="mt-4" open={formerOpen} onToggle={(e) => setFormerOpen(e.currentTarget.open)}>
-                <summary>{`Frühere Mietverhältnisse (${formerTenancies.length})`}</summary>
+                <summary>{`Frühere Mietverhältnisse (${tenancyView.result.narrowed ? `${formerShown} von ${formerTenancies.length}` : formerTenancies.length})`}</summary>
                 {tenancyTable(formerTenancies)}
               </details>
             )}
+            </div>
           </>
         )}
         {/* Übersicht der Kautionen (#886): je Mietverhältnis Ein- und Auszahlungen und Stand, Summe je Objekt */}

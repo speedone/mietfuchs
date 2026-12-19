@@ -40,6 +40,16 @@ export function foldSearch(text: string): string {
   return searchText(text).normalize('NFD').replace(/\p{M}/gu, '').replace(/ß/g, 'ss').replace(/([aou])e/g, '$1')
 }
 
+// Ein Betrag im Suchtext in deutscher und technischer Schreibweise, damit „1234“, „1.234,56“ und „1234.56“ ihn finden.
+export function centsSearchText(cents: number): string {
+  const sign = cents < 0 ? '-' : ''
+  const abs = Math.abs(cents)
+  const whole = Math.floor(abs / 100)
+  const frac = String(abs % 100).padStart(2, '0')
+  const grouped = String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  return `${sign}${grouped},${frac} ${sign}${whole},${frac} ${sign}${whole}.${frac}`
+}
+
 const isEmpty = (v: string | number | null): boolean => v === null || (typeof v === 'string' && (v.trim() === '' || v.trim() === '-'))
 
 function compareValues(a: string | number, b: string | number): number {

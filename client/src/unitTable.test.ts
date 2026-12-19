@@ -1,0 +1,108 @@
+// Die Tabelle der Wohnungen (#1051): Werte je Einheit aus der Belegung, Größenklassen, Sortierung nach je m² (#1041).
+import { describe, expect, test } from 'vitest'
+import type { Tenancy, Unit } from '../../shared/types.ts'
+import { applyTable, EMPTY_TABLE_STATE } from './tableView'
+import { perM2Text, unitTableRows, unitTableSpec } from './unitTable'
+
+const TODAY = '2026-12-19'
+const unit = (id: string, patch: Partial<Unit> = {}): Unit => ({ id, propertyId: 'p1', name: id, areaM2: 50, participates: true, ...patch })
+const tenancy = (id: string, unitId: string, patch: Partial<Tenancy> = {}): Tenancy => ({
+  id, unitId, tenantName: `Mieter ${id}`, persons: 1, personHistory: [{ from: '2020-01-01', persons: 1 }], start: '2020-01-01', end: null, prepayments: [], prepaymentOverrides: {},
+  baseRents: [{ from: '2020-01', monthlyCents: 50000 }], ...patch,
+})
+const spec = unitTableSpec({ all: false, floor: false })
+
+describe('Werte je Einheit', () => {
+  const rows = unitTableRows([{
+    propertyId: 'p1', propertyName: 'Haus A',
+    units: [unit('w1', { areaM2: 62.5 }), unit('w2'), unit('w3', { areaM2: 0, kind: 'stellplatz' }), unit('w4')],
+    tenancies: [
+      tenancy('t1', 'w1', { baseRents: [{ from: '2020-01', monthlyCents: 85000 }] }),
+      tenancy('t2', 'w2', { start: '2010-01-01', end: '2019-12-31' }),
+      tenancy('t3', 'w3', { baseRents: [] }),
+      tenancy('t4', 'w4', { start: '2027-02-01' }),
+    ],
+  }], TODAY)
+  const byId = (id: string) => rows.find((r) => r.unit.id === id) ?? expect.fail(`keine Zeile ${id}`)
+  test('vermietet: Mieter, Kaltmiete heute, je m², Stand ohne Namen', () => {
+    const r = byId('w1')
+    expect(r.key).toBe('p1:w1')
+    expect(r.tenants).toEqual(['Mieter t1'])
+    expect(r.rentCents).toBe(85000)
+    expect(r.perM2Cents).toBe(1360)
+    expect(perM2Text(r.perM2Cents)).toMatch(/^13,60\s€$/)
+    expect(r.statusText).toBe('vermietet seit 01.01.2020')
+    expect(r.statusText).not.toContain('Mieter')
+  })
+  test('frei seit dem Tag nach dem Auszug, ohne Mieter und Miete', () => {
+    const r = byId('w2')
+    expect(r.tenants).toEqual([])
+    expect(r.rentCents).toBeNull()
+    expect(r.rentMissing).toBe(false)
+    expect(r.free).toBe(true)
+    expect(r.statusText).toBe('frei seit 01.01.2020')
+  })
+  test('ohne Fläche kein Wert je m², ohne erfasste Miete „nicht erfasst“', () => {
+    const r = byId('w3')
+    expect(r.perM2Cents).toBeNull()
+    expect(r.rentMissing).toBe(true)
+  })
+  test('künftig vermietet: frei, mit dem künftigen Mieter', () => {
+    const r = byId('w4')
+    expect(r.free).toBe(true)
+    expect(r.upcoming).toBe('ab 01.02.2027: Mieter t4')
+    expect(r.statusText).toBe('vermietet ab 01.02.2027')
+  })
+})
+
+describe('Filter und Sortierung', () => {
+  const units = [
+    unit('klein', { areaM2: 38 }), unit('a', { areaM2: 65 }), unit('b', { areaM2: 70 }), unit('c', { areaM2: 75 }),
+    unit('gross', { areaM2: 120 }), unit('garage', { areaM2: 15, kind: 'stellplatz' }), unit('flat', { areaM2: 90 }),
+    unit('zimmer', { areaM2: 18, parentUnitId: 'flat' }),
+  ]
+  const rows = unitTableRows([{
+    propertyId: 'p1', propertyName: 'Haus A', units,
+    tenancies: [
+      tenancy('ta', 'a', { baseRents: [{ from: '2020-01', monthlyCents: 65000 }] }),
+      tenancy('tb', 'b', { baseRents: [{ from: '2020-01', monthlyCents: 84000 }] }),
+      tenancy('tc', 'c', { baseRents: [{ from: '2020-01', monthlyCents: 72000 }] }),
+      tenancy('tz', 'zimmer', { baseRents: [{ from: '2020-01', monthlyCents: 40000 }] }),
+    ],
+  }], TODAY)
+  const shown = (state: Partial<typeof EMPTY_TABLE_STATE>) => {
+    const r = applyTable(rows, spec, { ...EMPTY_TABLE_STATE, ...state })
+    return r.rows.filter((x) => r.shown.has(x.key)).map((x) => x.unit.id)
+  }
+  test('#1041: Größenklasse 60 bis unter 80 m², dann je m² absteigend', () => {
+    expect(shown({ filters: ['size-80'], sort: { column: 'perM2', dir: 'desc' } })).toEqual(['b', 'a', 'c'])
+  })
+  test('Stellplätze und Zimmer gehören zu keiner Größenklasse', () => {
+    expect(shown({ filters: ['size-40'] })).toEqual(['klein'])
+  })
+  test('passt ein Zimmer, bleibt seine Wohnung stehen; über die Zimmer vermietet zählt als vermietet', () => {
+    expect(shown({ filters: ['rented'] })).toEqual(['a', 'b', 'c', 'flat', 'zimmer'])
+    expect(shown({ query: 'mieter tz' })).toEqual(['flat', 'zimmer'])
+  })
+  test('Leerstand: frei', () => {
+    expect(shown({ filters: ['free'] })).toEqual(['klein', 'gross', 'garage'])
+  })
+  test('Suche über Betrag und Objekt', () => {
+    expect(shown({ query: '840' })).toEqual(['b'])
+    expect(shown({ query: 'haus a 650,00' })).toEqual(['a'])
+  })
+})
+
+describe('Spalten', () => {
+  test('Objekt und Lage nur, wenn gezeigt', () => {
+    expect(unitTableSpec({ all: false, floor: false }).columns.map((c) => c.id)).toEqual(['name', 'area', 'tenant', 'rent', 'perM2', 'status'])
+    expect(unitTableSpec({ all: true, floor: true }).columns.map((c) => c.id)).toEqual(['property', 'name', 'floor', 'area', 'tenant', 'rent', 'perM2', 'status'])
+  })
+  test('über alle Objekte sind Schlüssel je Objekt eindeutig', () => {
+    const rows = unitTableRows([
+      { propertyId: 'p1', propertyName: 'A', units: [unit('w1')], tenancies: [] },
+      { propertyId: 'p2', propertyName: 'B', units: [unit('w1', { propertyId: 'p2' })], tenancies: [] },
+    ], TODAY)
+    expect(rows.map((r) => r.key)).toEqual(['p1:w1', 'p2:w1'])
+  })
+})

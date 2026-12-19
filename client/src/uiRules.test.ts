@@ -1844,3 +1844,10 @@ test('Kein Text nennt „kein Anschluss: …“ (#991)', () => {
     src.split('\n').some((l) => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(l) && l.includes('„kein Anschluss:')))
   expect(found.map(([f]) => f)).toEqual([])
 })
+
+// #1051: Sortierbare Tabellen nur über den Baustein (TableTools.tsx: SortHeader mit Knopf und aria-sort, Werkzeugzeile).
+// Eine Seite mit eigenem aria-sort oder eigenem Sortierknopf liefe an Tastatur, Handy und gemerkter Ansicht vorbei.
+test('S50: Sortierung von Tabellen nur über den Baustein', () => {
+  expect(offenders(/aria-sort/g).filter((o) => !o.startsWith('./components/TableTools.tsx'))).toEqual([])
+  expect(offenders(/className="th-sort"/g).filter((o) => !o.startsWith('./components/TableTools.tsx'))).toEqual([])
+})
