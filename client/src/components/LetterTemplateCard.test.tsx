@@ -69,3 +69,24 @@ test('#947, K5: die Karte trennt Texte und Vorgaben der Anpassung', async () => 
   expect(text).toContain('keine Erhöhungen, jede Senkung, gerundet auf 5,00 €')
   expect(screen.queryByText(/Es gelten die Vorgaben von Mietfuchs/)).toBeNull()
 })
+
+// #1038: Termine der Vorlage; gesendet nur bei Änderung, ein Einzug unter 14 Tagen ist eine Meldung am Feld.
+test('#1038: Termine im Anschreiben', async () => {
+  render(<UIProvider><LetterTemplateCard reload={async () => {}} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Anschreiben zur Abrechnung' }, SLOW))
+  const dialog = await screen.findByRole('dialog', {}, SLOW)
+  const month = within(dialog).getByRole('combobox', { name: /Neue Vorauszahlung ab/ }) as HTMLSelectElement
+  // Der angezeigte Wert ist der gespeicherte: ohne Angabe die Vorgabe
+  expect(month.value).toBe('2')
+  expect(month.selectedOptions[0]?.textContent).toBe('Übernächster Monat nach dem Brief (Vorgabe)')
+  fireEvent.change(within(dialog).getByRole('textbox', { name: /Einzug per Lastschrift nach Tagen/ }), { target: { value: '7' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  expect(await within(dialog).findAllByText(/14 Kalendertage/, {}, SLOW)).not.toHaveLength(0)
+  expect(puts).toHaveLength(0)
+  fireEvent.change(within(dialog).getByRole('textbox', { name: /Einzug per Lastschrift nach Tagen/ }), { target: { value: '21' } })
+  fireEvent.change(within(dialog).getByRole('textbox', { name: /Erstattung nach Tagen/ }), { target: { value: '10' } })
+  fireEvent.change(month, { target: { value: '1' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+  await waitFor(() => expect(puts).toHaveLength(1), SLOW)
+  expect(puts[0]).toEqual({ url: '/api/letter-texts', body: { texts: {}, letterDates: { creditDays: 10, debitDays: 21, adjustFromMonths: 1 } } })
+})

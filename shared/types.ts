@@ -2372,9 +2372,12 @@ export type LetterField =
   | 'Einzugstag' | 'Einzugskonto'
   // #1013: die aufgerechneten Monate mit Beträgen und der Satz zum Rest, nur im Baustein `creditOffset`
   | 'Aufrechnung' | 'AufrechnungRest'
+  // #1038: Tag der Zahlung einer Nachzahlung und Tag der Erstattung eines Guthabens; setzt erst der Druck ein, wie `Datum`
+  | 'Zahlungstag' | 'Erstattungstag'
 // Die Platzhalter, deren Wert ein Anschreiben nur trägt, wenn er vom Druck ohne Angabe abweicht (`StatementLetter.values`).
 // `Einzugstag` (#945) trägt es nie: Ihn setzt der Druck aus dem Datum des Briefs ein.
-export type LaterLetterField = 'BankverbindungMieter' | 'Kaution' | 'Einzugstag' | 'Einzugskonto' | 'Aufrechnung' | 'AufrechnungRest'
+// `Zahlungstag` und `Erstattungstag` (#1038) ebenso nie.
+export type LaterLetterField = 'BankverbindungMieter' | 'Kaution' | 'Einzugstag' | 'Einzugskonto' | 'Aufrechnung' | 'AufrechnungRest' | 'Zahlungstag' | 'Erstattungstag'
 // Eigene Texte einer Ebene: ein fehlender Baustein heißt „die Ebene darüber gilt“, ein leerer Text
 // „bewusst weggelassen“.
 export type LetterTexts = Partial<Record<LetterBlock, string>>
@@ -2429,6 +2432,9 @@ export type StatementLetter = {
   // #1013: Die gewählte Aufrechnung, wenn sie möglich war (Guthaben, offene Grundmiete am Tag des Briefs); das Guthaben steht
   // dann im Baustein `creditOffset`. Friert mit ein; ein vorher eingefrorenes Anschreiben kennt es nicht.
   offset?: LetterOffset
+  // #1038: die Tage bis zur Erstattung und bis zum Einzug, wenn die Vorlage sie festlegt (`LetterDates`); fehlt eine Angabe,
+  // gilt wie bisher die Zahlungsfrist (`values.Zahlungsfrist`). Friert mit ein; ein vorher eingefrorenes kennt es nicht.
+  dates?: { creditDays?: number; debitDays?: number }
   // #316 (S1-7.2): Trägt der Stand eine Berichtigung (Art K), die Angaben für den festen Absatz dazu. Kein Baustein mit
   // eigenem Text und nie eingefroren: Der Server liest sie beim Lesen eines Abschlusses aus dem Archiv
   // (`withArchivedLetters`), wie die Nummer in `{Rechnungsnummer}`.
@@ -2485,6 +2491,12 @@ export type LetterOffset = { months: { month: string; cents: number }[]; cents: 
 export type AdjustRules = { raise: boolean; lower: boolean; raiseMinCents: number; lowerMinCents: number; stepCents: number }
 // Eine Ebene (alle Objekte, Objekt): `null` oder fehlend heißt „die Ebene darüber gilt“.
 export type AdjustRulesLayer = { [K in keyof AdjustRules]?: AdjustRules[K] | null }
+// #1038: Termine der Vorlage des Anschreibens (shared/letterDates.ts): Tage vom Datum des Briefs bis zur Erstattung eines
+// Guthabens (`{Erstattungstag}`) und bis zum Einzug per Lastschrift (`{Einzugstag}`, mindestens 14), je `null` heißt „wie
+// die Zahlungsfrist“; Monate vom Brief bis zur neuen Vorauszahlung (Vorgabe 2, der übernächste Monat).
+export type LetterDates = { creditDays: number | null; debitDays: number | null; adjustFromMonths: number }
+// Eine Ebene (alle Objekte, Objekt): `null` oder fehlend heißt „die Ebene darüber gilt“.
+export type LetterDatesLayer = { creditDays?: number | null; debitDays?: number | null; adjustFromMonths?: number | null }
 // Warum die Vorgabe den Vorschlag zurückhält (`withheldBy`), und am Brief (`StatementLetter.adjustment.withheld`, nur dann)
 // mit dem gerundeten Vorschlag, dem „bisher“ und der Schwelle der Richtung: Seitenfenster, Tabelle der Seite Abrechnung und
 // „Ergebnis je Mieter“ nennen so die Entscheidung des Servers, statt sie nachzurechnen. Friert mit dem Brief ein.
@@ -2504,6 +2516,8 @@ export type LetterTemplates = {
   // #947: die Vorgaben der Anpassung je Ebene und was für die gefragte Ebene gilt. Optional, weil ein älterer Server sie
   // nicht kennt; dann gelten die Vorgaben von Mietfuchs.
   adjustRules?: { installation: AdjustRulesLayer; property: AdjustRulesLayer | null; effective: AdjustRules }
+  // #1038: die Termine je Ebene und was für die gefragte Ebene gilt; optional wie `adjustRules`.
+  letterDates?: { installation: LetterDatesLayer; property: LetterDatesLayer | null; effective: LetterDates }
 }
 
 // Teil 2b von #415: Logo und Briefpapier. Die Dateien liegen im Datenordner (`briefpapier/`), Namen vergibt der Server

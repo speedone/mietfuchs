@@ -5,6 +5,7 @@ import type { LetterTemplates } from '../types'
 import { ADJUSTMENT_MODES, LETTER_BLOCK_IDS, SAMPLE_LETTER_VALUES } from '../../../shared/letter.ts'
 import { api, errorText } from '../api'
 import { adjustRulesSummary, DEFAULT_ADJUST_RULES } from '../../../shared/adjustRules.ts'
+import { effectiveLetterDates, letterDatesSummary } from '../../../shared/letterDates.ts'
 import TemplateRow from './TemplateRow'
 import { asTemplates } from '../letterView'
 import LetterDrawer, { type LetterSave } from './LetterDrawer'
@@ -25,7 +26,7 @@ export default function LetterTemplateCard({ reload, vatFields = false }: { relo
   useEffect(() => { void load() }, [load])
 
   async function save(s: LetterSave) {
-    await api('/api/letter-texts', { method: 'PUT', body: JSON.stringify({ texts: s.texts, ...(s.adjust ? { adjustDefault: s.adjust.mode } : {}), ...(typeof s.printLetter === 'boolean' ? { printLetter: s.printLetter } : {}), ...(s.rules ? { adjustRules: s.rules } : {}) }) })
+    await api('/api/letter-texts', { method: 'PUT', body: JSON.stringify({ texts: s.texts, ...(s.adjust ? { adjustDefault: s.adjust.mode } : {}), ...(typeof s.printLetter === 'boolean' ? { printLetter: s.printLetter } : {}), ...(s.rules ? { adjustRules: s.rules } : {}), ...(s.dates ? { letterDates: s.dates } : {}) }) })
     setOpen(false)
     await Promise.all([load(), reload()])
     toast('Vorlage des Anschreibens gespeichert.')
@@ -39,6 +40,7 @@ export default function LetterTemplateCard({ reload, vatFields = false }: { relo
           {own === 0 ? 'Die Texte sind die von Mietfuchs.' : `${own} von ${LETTER_BLOCK_IDS.length} Bausteinen mit eigenem Text.`}
           {' '}Vorgabe für die Vorauszahlung: {adjustLabel}
           {templates.adjustDefault === 'suggestion' ? ` (${adjustRulesSummary(templates.adjustRules?.effective ?? DEFAULT_ADJUST_RULES)})` : ''}.
+          {templates.letterDates && letterDatesSummary(templates.letterDates.effective) ? ` Termine: ${letterDatesSummary(templates.letterDates.effective)}.` : ''}
           {' '}{templates.printLetter === false ? 'Das Anschreiben wird nicht mitgedruckt.' : 'Das Anschreiben wird mitgedruckt.'}
         </>
       )}>
@@ -54,6 +56,7 @@ export default function LetterTemplateCard({ reload, vatFields = false }: { relo
           adjust={{ mode: templates.adjustDefault, cents: null }}
           printLetter={{ value: templates.printLetter ?? true }}
           rules={{ own: templates.adjustRules?.installation ?? {}, inherited: DEFAULT_ADJUST_RULES }}
+          dates={{ own: templates.letterDates?.installation ?? {}, inherited: effectiveLetterDates(null, null) }}
           vatFields={vatFields}
           onClose={() => setOpen(false)}
           onSave={save}

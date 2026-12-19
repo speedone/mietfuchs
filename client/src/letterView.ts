@@ -3,7 +3,8 @@
 import { correctionParagraph, isVatInvoice, vatIdentLabel } from '../../shared/letter.ts'
 import { chargeOf } from '../../shared/vat.ts'
 import type { LetterBlock, LetterTemplates, Property, Settings, Settlement, Statement, StatementLetter, Tenancy } from './types'
-import { chooseLetterBlocks, lettersOf, renderLetterText, statementBlocks } from '../../shared/letter.ts'
+import { chooseLetterBlocks, letterPrintDays, lettersOf, renderLetterText, statementBlocks } from '../../shared/letter.ts'
+import { payDateOf } from '../../shared/letterDates.ts'
 import { undistributedItems, type Undistributed } from './undistributed'
 import { fmtDate, fmtEuro } from './api'
 import { countOf } from '../../shared/wording.ts'
@@ -75,8 +76,9 @@ function provisionalOf(blocks: readonly LetterBlock[], letter: StatementLetter, 
       if (!paragraphs.some((p) => p.block === 'provisional')) paragraphs.push({ block: 'provisional', text: provisionalText(u) })
       return
     }
-    // #945: `{Einzugstag}` aus dem Datum des Briefs und der Zahlungsfrist des Anschreibens (abgeschlossen eingefroren).
-    paragraphs.push({ block, text: renderLetterText(letter.texts[block], { ...print, deadlineDays: Number(letter.values.Zahlungsfrist) || null }) })
+    // #945: `{Einzugstag}` aus dem Datum des Briefs und der Zahlungsfrist des Anschreibens (abgeschlossen eingefroren);
+    // #1038: dazu `{Zahlungstag}`, `{Erstattungstag}` und die eigenen Tage der Vorlage, wenn das Anschreiben sie trägt.
+    paragraphs.push({ block, text: renderLetterText(letter.texts[block], { ...print, ...letterPrintDays(letter) }) })
   })
   if (correction !== null && at < 0) paragraphs.push({ block: 'correction', text: correction })
   return paragraphs
@@ -115,7 +117,14 @@ export const printsAsInvoice = (st: Pick<Statement, 'charge'>, undistributed: Un
 
 // Der Zeitraum steht seit dem Kopf der Aufstellung (`statementHeadRows`) dort und nicht noch einmal im Kasten.
 // `debitOn` (#945): Zahlt der Mieter per Lastschrift, der Tag des Einzugs (`debitDateOf`); dann steht er statt der Frist.
-export function resultRows(st: Statement, paymentDeadlineDays: number | null | undefined, undistributed: Undistributed | null = null, debitOn: string | null = null): ResultRow[] {
+// #1038: Nennt der Text der Nachzahlung `{Zahlungstag}`, nennt der Ergebniskasten denselben Tag (Regel wie `{Aufteilung}`:
+// der Text entscheidet). `deadlineDays` wie im Kasten: abgeschlossen die eingefrorene Frist; ohne Angabe die des Anschreibens.
+export function payOnOf(letter: Pick<StatementLetter, 'texts' | 'values'> | null, letterDate: string, deadlineDays?: number | null): string | null {
+  if (!letter?.texts.backPayment?.includes('{Zahlungstag}')) return null
+  return payDateOf(letterDate, deadlineDays ?? (Number(letter.values.Zahlungsfrist) || null))
+}
+
+export function resultRows(st: Statement, paymentDeadlineDays: number | null | undefined, undistributed: Undistributed | null = null, debitOn: string | null = null, payOn: string | null = null): ResultRow[] {
   const rows: ResultRow[] = [
     // #316 (S1-6b): bei einer Rechnung mit Umsatzsteuer die Kosten samt Steuer (`charge.costsCents`), sonst wie bisher.
     printsAsInvoice(st, undistributed) ? { label: 'Ihre Kosten (mit Umsatzsteuer)', value: fmtEuro(chargeOf(st).costsCents) } : { label: 'Ihre Kosten', value: fmtEuro(st.totalShareCents) },
@@ -127,7 +136,9 @@ export function resultRows(st: Statement, paymentDeadlineDays: number | null | u
     rows.push({ label: 'Nicht verteilt', value: fmtEuro(undistributed.cents) })
   } else if (st.balanceCents < 0) {
     rows.push({ label: 'Nachzahlung', value: fmtEuro(-st.balanceCents), strong: true })
-    rows.push(debitOn !== null ? { label: 'Einzug', value: `per Lastschrift am ${fmtDate(debitOn)}` } : { label: 'Zahlbar', value: `innerhalb von ${paymentDeadlineDays || 30} Tagen nach Zugang` })
+    rows.push(debitOn !== null ? { label: 'Einzug', value: `per Lastschrift am ${fmtDate(debitOn)}` }
+      : payOn !== null ? { label: 'Zahlbar', value: `bis zum ${fmtDate(payOn)}` }
+        : { label: 'Zahlbar', value: `innerhalb von ${paymentDeadlineDays || 30} Tagen nach Zugang` })
   } else if (st.balanceCents > 0) {
     rows.push({ label: 'Guthaben', value: fmtEuro(st.balanceCents), strong: true })
   } else {

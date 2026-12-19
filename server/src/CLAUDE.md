@@ -1465,6 +1465,23 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   heißt „Ebene darüber gilt“, ein leerer Text „weglassen“. `PUT` nach Anwesenheit des Schlüssels, `null` entfernt.
   Die Vorgabe der Anpassung ist die Spalte `print_adjust_suggestion` (der frühere Schalter, ohne Umbenennung, sein
   Wert gilt weiter); `print_fold_marks` ist die Druckeinstellung der Falzmarken.
+- **Termine der Vorlage** (#1038, [shared/letterDates.ts](../../shared/letterDates.ts), Schritt 0150, Entwurf
+  docs/superpowers/specs/2026-12-19-vorlage-daten-design.md mit der Rechtslage): Je Ebene (alle Objekte, Objekt) Tage bis
+  zur Erstattung (`creditDays`, 1 bis 365) und bis zum Einzug per Lastschrift (`debitDays`, 14 bis 365) und Monate bis zur
+  neuen Vorauszahlung (`adjustFromMonths`, 1 bis 12, Vorgabe 2). `effectiveLetterDates`: Objekt vor Installation vor
+  Vorgabe, je Angabe. Rumpf `letterDates` an beiden `PUT …/letter-texts` (`parseLetterDates`, 400 mit Satz, `null`
+  nimmt die Angabe), `GET /api/letter-texts` nennt `letterDates: { installation, property, effective }`. Gerechnet wird
+  ab dem Datum des Briefs (Versand, sonst Druck): `{Zahlungstag}` (nur `backPayment`) = Brief + Zahlungsfrist,
+  `{Erstattungstag}` (nur `credit`, `creditMovedOut`) = Brief + `creditDays`, sonst Zahlungsfrist, `{Einzugstag}` mit
+  `debitDays` vor der Zahlungsfrist, nie unter 14 Tagen. Beide neuen Platzhalter sind `RENDER_FIELDS` (setzt der Druck
+  ein, `printFieldValues`). `lettersOf` legt die gesetzten Tage als `StatementLetter.dates` an jeden Brief (friert mit ein,
+  additiv; ein Stand ohne druckt nach der Zahlungsfrist wie vorher, `letterPrintDays`) und nimmt `adjustFromMonths` für
+  den Monat der Vorgabe (`adjustFromFor`; die Wahl am Mieter geht vor, nie im abgerechneten Zeitraum); ebenso
+  `tenancyEndsOf` der Übersicht und die Seite Abrechnung. Der Ergebniskasten nennt „Zahlbar bis zum …“, wenn der Text der
+  Nachzahlung `{Zahlungstag}` nennt (`payOnOf`). Bewusst nicht: ein festes Kalenderdatum in der Vorlage (es läge nach
+  einem späten Brief davor), die Belehrung nach § 286 Abs. 3 BGB, das Verschieben auf einen Bankarbeitstag. Die
+  Vorgaben ergeben das Verhalten vor #1038 (Golden-Tests unverändert). Tests letter-dates.test.ts,
+  api-anschreiben.test.ts (`#1038`), client letterDatesForm.test.ts, LetterTemplateCard.test.tsx.
 - **Je Mieter gespeichert, nicht nur für den Druck**: Druckte der Vermieter einen angepassten Text und schlösse
   danach ab, fröre sonst ein anderer Text ein als der, der beim Mieter liegt. Gespeichert wird nur, solange die
   Abrechnung offen ist (409 danach); beim Wiederöffnen gilt die gespeicherte Anpassung wieder.

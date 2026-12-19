@@ -83,9 +83,10 @@ import { readClosedHeatingSettlements, readClosedSettlements, readCostItems, rea
 import { lettersFor, letterDoc } from './letter.ts'
 import { readInstallationRentLetterTexts, readPropertyRentLetterTexts, saveInstallationRentLetterTexts, savePropertyRentLetterTexts } from './db/rentLetterTexts.ts'
 import { DEFAULT_RENT_LETTER_TEXTS, mergeRentLetterTexts, parseRentLetterTexts } from '../../shared/rentLetterTexts.ts'
-import { saveTakenStep, savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter, readInstallationAdjustRules, readPropertyAdjustRules, saveInstallationAdjustRules, savePropertyAdjustRules } from './db/letters.ts'
+import { saveTakenStep, savePropertyPrintLetter, readInstallationLetterTexts, readPropertyLetterTexts, readTenancyLetters, saveInstallationLetterTexts, savePropertyLetterTexts, saveTenancyLetter, readInstallationAdjustRules, readPropertyAdjustRules, saveInstallationAdjustRules, savePropertyAdjustRules, readInstallationLetterDates, readPropertyLetterDates, saveInstallationLetterDates, savePropertyLetterDates } from './db/letters.ts'
 import { adjustedCents, adjustFromFor, adjustmentDefault, DEFAULT_LETTER_TEXTS, isMonthKey, isVatInvoice, lettersOf, OFFSET_BENEFITS_CONFIRMATION, OFFSET_BENEFITS_EXCLUDED, parseLetterAdjustment, parseLetterTexts } from '../../shared/letter.ts'
 import { effectiveAdjustRules, parseAdjustRules } from '../../shared/adjustRules.ts'
+import { effectiveLetterDates, parseLetterDates } from '../../shared/letterDates.ts'
 import { readInstallationDesign, readPropertyDesign, referencedDesignFiles, saveInstallationDesign, savePropertyDesign } from './db/letterDesign.ts'
 import { LETTER_DESIGN_LIMITS, LIMIT_TEXT, MIME_TYPES, designFileType, isDesignFileName, letterDesignFiles } from '../../shared/letterDesign.ts'
 import { LetterDesignError, archivedDesignProblem, designDir, designFilePath, designFilesOnDisk, nextDesign, parseDesignRequest, prepareDesignFiles, presentDesign, removeUnreferenced, writeDesignFiles } from './letterDesign.ts'
@@ -3163,16 +3164,18 @@ app.get('/api/settlement/:period/export', async (req, res) => {
 // #762, Nachtrag Punkt 4: je Mietverhältnis das Ende laut Stammdaten und, offen, der Monat, den das Anschreiben für die
 // gewählte Anpassung nähme (dieselben Angaben wie `lettersOf`: eigene Wahl, sonst die Vorgabe; eigener Monat, sonst
 // `adjustFromFor`). Abgeschlossen (`doc` null) nur das Ende; die Übersicht nennt es dann als Tatsache.
-async function tenancyEndsOf(db: Executor, tenancies: readonly Pick<Tenancy, 'id' | 'end'>[], statements: readonly { tenancyId: string, suggestedMonthlyCents?: number }[], open: { doc: string, periodTo: string, day: string } | null): Promise<Record<string, TenancyEnd>> {
+async function tenancyEndsOf(db: Executor, tenancies: readonly Pick<Tenancy, 'id' | 'end'>[], statements: readonly { tenancyId: string, suggestedMonthlyCents?: number }[], open: { doc: string, periodTo: string, day: string, propertyId: string } | null): Promise<Record<string, TenancyEnd>> {
   const own = open === null ? {} : await readTenancyLetters(db, open.doc, statements.map((st) => st.tenancyId))
   const out: Record<string, TenancyEnd> = {}
+  // #1038: der Monat nach den Terminen der Vorlage, wie im Anschreiben
+  const months = open === null ? undefined : effectiveLetterDates(await readInstallationLetterDates(db), await readPropertyLetterDates(db, open.propertyId)).adjustFromMonths
   for (const st of statements) {
     const end = tenancies.find((t) => t.id === st.tenancyId)?.end ?? null
     if (end === null) continue
     if (open === null) { out[st.tenancyId] = { end, from: null }; continue }
     const mine = own[st.tenancyId]?.adjustment ?? null
     const chosen = adjustedCents(mine ?? adjustmentDefault(storedSettings), st.suggestedMonthlyCents ?? 0)
-    out[st.tenancyId] = { end, from: chosen === null ? null : mine?.from ?? adjustFromFor(open.day, open.periodTo) }
+    out[st.tenancyId] = { end, from: chosen === null ? null : mine?.from ?? adjustFromFor(open.day, open.periodTo, months) }
   }
   return out
 }
@@ -3257,7 +3260,7 @@ app.get('/api/settlement-overview', async (req, res) => {
           return { c, letters: await openLetters(db, c, { propertyId: property.id, period: period.key }, stock) }
         })
         if (computed) operating = operatingRows({ statements: computed.c.statements, letters: computed.letters, notSettled: computed.c.notSettled }, { ...ctx, scope: computed.c.suggestionWithoutHeating ?? (computed.c.separateHeating ?? []).length > 0 ? 'withoutHeating' : 'all', undistributed: (computed.c.undistributed ?? []).flatMap((u) => u.tenancyIds) },
-          await tenancyEndsOf(db, stock.tenancies, computed.c.statements, { doc: letterDoc(period.key, { propertyId: property.id }), periodTo: period.to, day }))
+          await tenancyEndsOf(db, stock.tenancies, computed.c.statements, { doc: letterDoc(period.key, { propertyId: property.id }), periodTo: period.to, day, propertyId: property.id }))
       }
       const heating: OverviewSettledRow[] = []
       // Dieselbe Zuordnung wie die Seite Abrechnung: die Heizperiode, die im Zeitraum des Objekts endet (heatingChoices)
@@ -3284,7 +3287,7 @@ app.get('/api/settlement-overview', async (req, res) => {
           // Eine Heizperiode, die noch läuft, hat kein Ergebnis (wie im Cockpit, das erst beendete führt); eine mit Fehlern ist vorläufig.
           const caveat = blockingErrors(computed?.c.notices ?? []).length > 0 ? 'errors' as const : null
           if (computed) heating.push(...heatingRows({ statements: computed.c.statements, letters: computed.letters }, { ...hCtx, caveat, undistributed: (computed.c.undistributed ?? []).flatMap((u) => u.tenancyIds) },
-            await tenancyEndsOf(db, stock.tenancies, computed.c.statements, { doc: letterDoc(h.period.key, { plantId: plant.id }), periodTo: h.period.to, day })))
+            await tenancyEndsOf(db, stock.tenancies, computed.c.statements, { doc: letterDoc(h.period.key, { plantId: plant.id }), periodTo: h.period.to, day, propertyId: property.id })))
         }
       }
       parts.push(overviewPart(who, label, state, mergeRows(operating, heating), { problems, deviation }))
@@ -3357,7 +3360,10 @@ const lettersBody = (req: Request) => {
   // #947: Vorgaben der Anpassung, nur wenn der Rumpf sie nennt; geprüft wird vor jedem Schreiben.
   const rules = body.adjustRules === undefined ? undefined : parseAdjustRules(body.adjustRules)
   if (rules && 'error' in rules) throw new RouteProblem(400, rules.error)
-  return { body, texts: texts.texts, adjustRules: rules?.rules }
+  // #1038: Termine der Vorlage, ebenso nur wenn genannt
+  const dates = body.letterDates === undefined ? undefined : parseLetterDates(body.letterDates)
+  if (dates && 'error' in dates) throw new RouteProblem(400, dates.error)
+  return { body, texts: texts.texts, adjustRules: rules?.rules, letterDates: dates?.dates }
 }
 
 app.get('/api/letter-texts', async (req, res) => {
@@ -3378,6 +3384,12 @@ app.get('/api/letter-texts', async (req, res) => {
         const own = property === null ? null : await readPropertyAdjustRules(db, property)
         return { installation, property: own, effective: effectiveAdjustRules(installation, own) }
       })(),
+      // #1038: Termine je Ebene und was für die gefragte gilt
+      letterDates: await (async () => {
+        const installation = await readInstallationLetterDates(db)
+        const own = property === null ? null : await readPropertyLetterDates(db, property)
+        return { installation, property: own, effective: effectiveLetterDates(installation, own) }
+      })(),
     }
   })
   res.json(result)
@@ -3386,7 +3398,7 @@ app.get('/api/letter-texts', async (req, res) => {
 // Die Vorlage der Installation, dazu die Vorgabe für die Anpassung der Vorauszahlung (früher der
 // Schalter „Neue Vorauszahlung vorschlagen“, `printAdjustSuggestion`). Erst wird alles geprüft.
 app.put('/api/letter-texts', async (req, res) => {
-  const { body, texts, adjustRules } = lettersBody(req)
+  const { body, texts, adjustRules, letterDates } = lettersBody(req)
   const adjust: unknown = body.adjustDefault
   if (adjust !== undefined && adjust !== 'none' && adjust !== 'suggestion') return res.status(400).json({ error: 'Die Vorgabe für die Anpassung der Vorauszahlung ist „keine“ oder „Vorschlag“.' })
   // Teil 2: „Anschreiben mitdrucken“ als Vorgabe der Installation; hier gibt es kein „wie die Vorgabe“.
@@ -3398,6 +3410,7 @@ app.put('/api/letter-texts', async (req, res) => {
   await writeData((db) => db.transaction(async (tx) => {
     await saveInstallationLetterTexts(tx, texts)
     if (adjustRules) await saveInstallationAdjustRules(tx, adjustRules)
+    if (letterDates) await saveInstallationLetterDates(tx, letterDates)
     if (!changesSettings) return
     const next = {
       ...await readSettings(tx),
@@ -3411,7 +3424,7 @@ app.put('/api/letter-texts', async (req, res) => {
 })
 
 app.put('/api/properties/:id/letter-texts', async (req, res) => {
-  const { body, texts, adjustRules } = lettersBody(req)
+  const { body, texts, adjustRules, letterDates } = lettersBody(req)
   // Teil 2: „Anschreiben mitdrucken“ am Objekt, `null` heißt „wie die Vorgabe“; mit den Texten in einer Transaktion.
   const printLetter = Object.hasOwn(body, 'printLetter') ? nullableBoolean(body.printLetter, '„Anschreiben mitdrucken“') : undefined
   await writeData((db) => db.transaction(async (tx) => {
@@ -3419,6 +3432,7 @@ app.put('/api/properties/:id/letter-texts', async (req, res) => {
     await savePropertyLetterTexts(tx, req.params.id, texts)
     if (printLetter !== undefined) await savePropertyPrintLetter(tx, req.params.id, printLetter)
     if (adjustRules) await savePropertyAdjustRules(tx, req.params.id, adjustRules)
+    if (letterDates) await savePropertyLetterDates(tx, req.params.id, letterDates)
   }))
   res.json({ ok: true })
 })

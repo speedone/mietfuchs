@@ -21,7 +21,8 @@ import {
   type LetterDraft, type LetterFieldKey, type LetterLevel,
 } from '../letterForm'
 import { adjustRulesBody, adjustRulesDraftOf, adjustRulesProblems, directionOptions, stepOptions, type DirectionChoice } from '../adjustRulesForm'
-import type { AdjustRules, AdjustRulesLayer } from '../../../shared/types.ts'
+import type { AdjustRules, AdjustRulesLayer, LetterDates, LetterDatesLayer } from '../../../shared/types.ts'
+import { letterDatesBody, letterDatesDraftOf, letterDatesProblems, monthOptions } from '../letterDatesForm'
 
 export type LetterSave = {
   texts: Partial<Record<LetterBlock, string | null>>
@@ -31,6 +32,8 @@ export type LetterSave = {
   printLetter?: boolean | null
   // #947: die Vorgaben der Anpassung dieser Ebene, nur wenn sie sich geändert haben; `null` je Angabe heißt „Ebene darüber“.
   rules?: AdjustRulesLayer
+  // #1038: die Termine dieser Ebene, nur wenn sie sich geändert haben; `null` je Angabe heißt „Ebene darüber“.
+  dates?: LetterDatesLayer
   // #1013: die Aufrechnung mit offener Grundmiete, nur wenn sie sich geändert hat
   offset?: boolean
 }
@@ -59,6 +62,9 @@ type Props = {
   // #947: Vorgaben der Anpassung (alle Objekte, Objekt): was diese Ebene festlegt (`own`) und was ohne sie gilt (`inherited`:
   // bei allen Objekten die Vorgaben von Mietfuchs, am Objekt die Vorlage aller Objekte). Fehlt es, fragt das Fenster nicht.
   rules?: { own: AdjustRulesLayer, inherited: AdjustRules }
+  // #1038: Termine der Vorlage (alle Objekte, Objekt): was diese Ebene festlegt und was ohne sie gilt. Fehlt es, fragt
+  // das Fenster nicht.
+  dates?: { own: LetterDatesLayer, inherited: LetterDates }
   // #691: Das Mietverhältnis ist beendet; ein eigener Text des Mieters zum Guthaben druckt dann als „Guthaben nach dem
   // Auszug“ (`movedOutTexts`, dieselbe Regel wie der Brief)
   ended?: boolean
@@ -90,9 +96,9 @@ const centsText = (cents: number | null): string => (cents === null ? '' : (cent
 
 const PRINT_CHOICES = [{ id: 'inherit', value: null }, { id: 'yes', value: true }, { id: 'no', value: false }] as const
 
-export default function LetterDrawer({ open, level, title, intro, base, own, values, adjust, shown, printLetter, rules, salutations, ended = false, vatFields = false, offset, onClose, onSave }: Props) {
+export default function LetterDrawer({ open, level, title, intro, base, own, values, adjust, shown, printLetter, rules, dates, salutations, ended = false, vatFields = false, offset, onClose, onSave }: Props) {
   const rulesLevel = level === 'property' ? 'property' : 'installation'
-  const initial = (): LetterDraft => ({ own: ownOf(own), adjust: adjust?.mode ?? 'none', adjustOwn: adjust?.own ?? true, customCents: centsText(adjust?.cents ?? null), customHeatingCents: centsText(adjust?.split?.heatingCents ?? null), adjustFrom: adjust?.from ?? null, printLetter: printLetter?.value ?? null, ...(offset ? { offset: offset.chosen, offsetConfirmed: offset.chosen } : {}), ...(rules ? { rules: adjustRulesDraftOf(rules.own, rulesLevel) } : {}) })
+  const initial = (): LetterDraft => ({ own: ownOf(own), adjust: adjust?.mode ?? 'none', adjustOwn: adjust?.own ?? true, customCents: centsText(adjust?.cents ?? null), customHeatingCents: centsText(adjust?.split?.heatingCents ?? null), adjustFrom: adjust?.from ?? null, printLetter: printLetter?.value ?? null, ...(offset ? { offset: offset.chosen, offsetConfirmed: offset.chosen } : {}), ...(rules ? { rules: adjustRulesDraftOf(rules.own, rulesLevel) } : {}), ...(dates ? { dates: letterDatesDraftOf(dates.own, rulesLevel) } : {}) })
   const [draft, setDraft] = useState<LetterDraft>(initial)
   // Beim Öffnen der gespeicherte Stand; ein offenes Fenster behält seine Eingaben.
   useEffect(() => { if (open) setDraft(initial()) }, [open])
@@ -144,7 +150,7 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
 
   function save() {
     void run(async () => {
-      const problems = [...letterProblems(draft, base, level, { split: !!splitNow, coversWater: adjust?.split?.coversWater === true }), ...(draft.rules ? adjustRulesProblems(draft.rules) : [])]
+      const problems = [...letterProblems(draft, base, level, { split: !!splitNow, coversWater: adjust?.split?.coversWater === true }), ...(draft.rules ? adjustRulesProblems(draft.rules) : []), ...(draft.dates ? letterDatesProblems(draft.dates) : [])]
       if (problems.length > 0) {
         errors.report(problems)
         return
@@ -162,8 +168,10 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
       const rulesSave = rules && draft.rules ? adjustRulesBody(draft.rules) : null
       const offsetChanged = offset !== undefined && (draft.offset === true) !== offset.chosen
       const rulesChanged = rules !== undefined && rulesSave !== null && JSON.stringify(rulesSave) !== JSON.stringify(adjustRulesBody(adjustRulesDraftOf(rules.own, rulesLevel)))
+      const datesSave = dates && draft.dates ? letterDatesBody(draft.dates, rulesLevel) : null
+      const datesChanged = dates !== undefined && datesSave !== null && JSON.stringify(datesSave) !== JSON.stringify(letterDatesBody(letterDatesDraftOf(dates.own, rulesLevel), rulesLevel))
       try {
-        await onSave({ texts: textChanges(ownOf(own), draft.own), ...(adjustChanged ? { adjust: adjustSave } : {}), ...(printChanged ? { printLetter: draft.printLetter ?? null } : {}), ...(offsetChanged ? { offset: draft.offset === true } : {}), ...(rulesChanged && rulesSave ? { rules: rulesSave } : {}) })
+        await onSave({ texts: textChanges(ownOf(own), draft.own), ...(adjustChanged ? { adjust: adjustSave } : {}), ...(printChanged ? { printLetter: draft.printLetter ?? null } : {}), ...(offsetChanged ? { offset: draft.offset === true } : {}), ...(rulesChanged && rulesSave ? { rules: rulesSave } : {}), ...(datesChanged && datesSave ? { dates: datesSave } : {}) })
       } catch (e) {
         errors.set(`Nicht gespeichert: ${errorText(e)}`)
       }
@@ -283,6 +291,7 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
         </div>
       )}
       {rules && draft.rules && <AdjustRulesFields level={rulesLevel} draft={draft.rules} inherited={rules.inherited} errors={errors} onChange={(next) => setDraft((d) => (d.rules ? { ...d, rules: { ...d.rules, ...next } } : d))} />}
+      {dates && draft.dates && <LetterDatesFields level={rulesLevel} draft={draft.dates} inherited={dates.inherited} errors={errors} onChange={(next) => setDraft((d) => (d.dates ? { ...d, dates: { ...d.dates, ...next } } : d))} />}
       {/* K3 der Durchsicht zu PR #435: auf jeder Ebene, auch ohne Auswahl der Anpassung (Objekt) */}
       {lacksSplit && <NoticeBox level="hint" action={`Ihr Text zur Anpassung nennt die Teile für ${secondPrepaymentLabel(adjust?.split?.coversWater, 'short')} und übrige Nebenkosten nicht. Mit dem Platzhalter {Aufteilung} steht im Brief, um wie viel sich jede der beiden Vorauszahlungen ändert.`} />}
       {lacksMonth && <NoticeBox level="hint" action={`Ihr Text zur Anpassung nennt den Monat nicht. Mit dem Platzhalter {AnpassungAb} steht ${level === 'tenancy' && /^\d{4}-\d{2}$/.test(shownFrom) ? monthLabel(shownFrom) : 'der Monat'} im Brief, und „In die Staffel übernehmen“ nimmt nach dem Abschluss denselben Monat.`} />}
@@ -333,6 +342,39 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
         )
       })}
     </Drawer>
+  )
+}
+
+// #1038: Termine im Anschreiben; leer gilt die Ebene darüber, zuletzt die Zahlungsfrist bzw. der übernächste Monat.
+function LetterDatesFields({ level, draft, inherited, errors, onChange }: {
+  level: 'installation' | 'property'
+  draft: NonNullable<LetterDraft['dates']>
+  inherited: LetterDates
+  errors: ReturnType<typeof useFormError<LetterFieldKey>>
+  onChange: (next: Partial<NonNullable<LetterDraft['dates']>>) => void
+}) {
+  const daysHint = (days: number | null) => (level === 'property' && days !== null ? `Leer: wie in der Vorlage, ${days} Tage nach dem Brief.` : 'Leer: nach der Zahlungsfrist.')
+  return (
+    <fieldset className="no-connection">
+      <legend className="field-legend">Termine im Anschreiben</legend>
+      <p className="muted text-s m-0">
+        Gerechnet wird ab dem Datum des Briefs. Die Platzhalter {'{Zahlungstag}'} und {'{Erstattungstag}'} setzen den Tag ein.
+        Eine Wahl am einzelnen Mieter geht beim Monat der neuen Vorauszahlung vor.
+      </p>
+      <div className="field-grid">
+        <Field label="Erstattung nach Tagen" width="s" hint={daysHint(inherited.creditDays)} {...errors.field('creditDays')}>
+          <input inputMode="numeric" value={draft.creditDays} onChange={(e) => onChange({ creditDays: e.target.value })} />
+        </Field>
+        <Field label="Einzug per Lastschrift nach Tagen" width="s" hint={`${daysHint(inherited.debitDays)} Mindestens 14 Tage.`} {...errors.field('debitDays')}>
+          <input inputMode="numeric" value={draft.debitDays} onChange={(e) => onChange({ debitDays: e.target.value })} />
+        </Field>
+      </div>
+      <Field label="Neue Vorauszahlung ab" width="l" hint="Nie ein Monat im abgerechneten Zeitraum.">
+        <select value={draft.adjustFromMonths} onChange={(e) => onChange({ adjustFromMonths: e.target.value })}>
+          {monthOptions(level, inherited.adjustFromMonths).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      </Field>
+    </fieldset>
   )
 }
 

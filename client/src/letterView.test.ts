@@ -2,7 +2,7 @@
 // § 35a EStG, ohne DOM geprüft. Die Werte kommen aus dem Anschreiben (abgeschlossen also eingefroren) und der Abrechnung.
 import { describe, expect, test } from 'vitest'
 import type { Statement, StatementLetter } from './types'
-import { balanceLabel, contactRows, correctionLine, letterDateOf, footnoteText, infoRows, labor35aTable, labor35aNotApplicable, letterParagraphs, resultRows, statementHeadRows, statementParagraphs, senderMissing, ibanMissing, printsAsInvoice } from './letterView'
+import { balanceLabel, contactRows, correctionLine, letterDateOf, footnoteText, infoRows, labor35aTable, labor35aNotApplicable, letterParagraphs, resultRows, statementHeadRows, statementParagraphs, senderMissing, ibanMissing, printsAsInvoice, payOnOf } from './letterView'
 
 const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ')
 
@@ -92,6 +92,17 @@ test('Fußvermerk je Seite: Abrechnung, Objekt und Wohnung, ohne Namen des Miete
 
 test('Ergebniskasten ohne Zeitraum: der steht im Kopf der Abrechnung', () => {
   expect(resultRows(st(), 30).map((r) => r.label)).toEqual(['Ihre Kosten', 'Ihre Vorauszahlungen', 'Nachzahlung', 'Zahlbar'])
+})
+
+// #1038: Nennt der Text der Nachzahlung {Zahlungstag}, nennt der Ergebniskasten denselben Tag statt der Frist nach Zugang.
+test('#1038: Zahlungstag im Ergebniskasten nur, wenn der Text ihn nennt', () => {
+  const withDay = letter({ texts: { backPayment: 'Bitte zahlen Sie bis zum {Zahlungstag}.' } as StatementLetter['texts'], values: { ...values, Zahlungsfrist: '30' } })
+  expect(payOnOf(withDay, '2026-03-15')).toBe('2026-04-14')
+  expect(payOnOf(letter({ texts: { backPayment: 'Innerhalb von {Zahlungsfrist} Tagen.' } as StatementLetter['texts'] }), '2026-03-15')).toBe(null)
+  expect(payOnOf(withDay, '2026-03-15', 14)).toBe('2026-03-29')
+  expect(resultRows(st(), 30, null, null, '2026-04-14').map((r) => [r.label, plain(r.value)]).at(-1)).toEqual(['Zahlbar', 'bis zum 14.04.2026'])
+  // Die Lastschrift geht vor
+  expect(resultRows(st(), 30, null, '2026-04-20', '2026-04-14').map((r) => r.label).at(-1)).toBe('Einzug')
 })
 
 test('§ 35a EStG als Tabelle: Leistung, Gesamtbetrag, Lohnanteil, Ihr Anteil', () => {
