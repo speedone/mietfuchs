@@ -590,7 +590,7 @@ app.use((req, res, next) => {
 // fehlende Zahlungsfrist die Voreinstellung von 30 Tagen, ein fehlender Druckschalter „aus“.
 const SHOWN_DEFAULTS: Record<string, unknown> = {
   paymentDeadlineDays: DEFAULT_SETTINGS.paymentDeadlineDays,
-  printFoldMarks: false, printAttachments: false, printFooter: false, printPaymentQr: false,
+  printFoldMarks: false, printAttachments: false, printFooter: false, printPaymentQr: false, printTenantNumber: false,
 }
 // Im gesehenen Stand nur für mitgeschickte Schlüssel (verglichen wird nur, was die Karte nennt), im Stand von jetzt auch
 // für fehlende: Ein nie gespeicherter Schalter steht dort gar nicht.
@@ -633,7 +633,7 @@ app.put('/api/settings', async (req, res) => {
       for (const [key, label] of [['landlordAddress', 'Die Anschrift des Vermieters'], ['landlordContact', 'Der Kontakt des Vermieters']] as const) {
         if (Object.hasOwn(changes, key)) changes[key] = nullableLine(changes[key], label) ?? ''
       }
-      for (const [key, label] of [['printLetter', '„Anschreiben mitdrucken“'], ['printFooter', '„Fußzeile mit Kontakt und Bank“'], ['printPaymentQr', '„QR-Code zum Bezahlen bei Nachzahlung“']] as const) {
+      for (const [key, label] of [['printLetter', '„Anschreiben mitdrucken“'], ['printFooter', '„Fußzeile mit Kontakt und Bank“'], ['printPaymentQr', '„QR-Code zum Bezahlen bei Nachzahlung“'], ['printTenantNumber', '„Mieternummer“']] as const) {
         if (Object.hasOwn(changes, key) && changes[key] !== null && typeof changes[key] !== 'boolean') throw new LetterInputError(`${label} ist ja oder nein.`)
       }
       // Womit sich Mietfuchs öffnet (#735): nur eine Kennung eines hier gefundenen Browsers, nie ein Pfad oder Befehl, und
@@ -3160,9 +3160,11 @@ app.get('/api/settlement/:period/export', async (req, res) => {
     const computed = settlementOf(stock, property, period)
     data = { ...computed, closed: null, letters: await readData((db) => openLetters(db, computed, { propertyId: property, period: period.key })) }
   }
+  // #1011: die Mieternummer von heute, wo das Anschreiben keine trägt (settlementExport.ts)
+  const tenantNumbers = new Map((stock.tenancies as readonly Tenancy[]).flatMap((t) => (t.tenantNumber ? [[t.id, t.tenantNumber] as const] : [])))
   res.attachment(exportFilename(propertyName, frame.period.label, format))
-  if (format === 'csv') return res.type('text/csv; charset=utf-8').send(settlementExportCsv(data))
-  res.json(settlementExportJson(data, { id: property, name: propertyName }))
+  if (format === 'csv') return res.type('text/csv; charset=utf-8').send(settlementExportCsv(data, tenantNumbers))
+  res.json(settlementExportJson(data, { id: property, name: propertyName }, tenantNumbers))
 })
 
 
@@ -3310,7 +3312,9 @@ app.get('/api/settlement-overview', async (req, res) => {
   const result = only === 'all' ? complete : filterOverview(complete, only)
   if (format === 'csv') {
     res.attachment(overviewFilename(result, result.parts[0]?.propertyName ?? ''))
-    return res.type('text/csv; charset=utf-8').send(overviewCsv(result))
+    // #1011: die Mieternummer von heute als letzte Spalte, nur mit Nummer (tenantOverview.ts)
+    const numbers = await readData(async (db) => new Map(((await readStock(db)).tenancies as readonly Tenancy[]).flatMap((t) => (t.tenantNumber ? [[t.id, t.tenantNumber] as const] : []))))
+    return res.type('text/csv; charset=utf-8').send(overviewCsv(result, numbers))
   }
   res.json(result)
 })

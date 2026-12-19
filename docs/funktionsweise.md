@@ -33,7 +33,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    (Abrechnung, Rechnung, Kaution, Mietkonto, Mieterhöhung). „Notiz lesen“ in der Zeile öffnet die Notiz zum Mietverhältnis
    ohne Formular, ebenso bei einer Notiz in den Unterlagen; „Bearbeiten“ führt ins Formular. Eine eigene
    **Mieternummer** (wahlfrei, nach deinem Muster) steht unter dem Namen, die Suche der Unterlagen findet darüber
-   Mietverhältnis und Dokumente; dieselbe Nummer an einem zweiten Mietverhältnis sagt das Feld an. Personenzahl, Vorauszahlung, Kaltmiete und Pauschale werden als
+   Mietverhältnis und Dokumente; dieselbe Nummer an einem zweiten Mietverhältnis sagt das Feld an. Auf Brief und
+   Aufstellung steht sie, wenn du im Fenster „Drucken“ „Mieternummer“ anhakst; der Platzhalter `{Mieternummer}` setzt sie
+   in jeden Text des Anschreibens, etwa in den Verwendungszweck. Mit dem Abschluss friert sie im Anschreiben ein. Beim
+   Mieterwechsel beginnt der Nachmieter ohne Nummer ([#1011](https://github.com/speedone/mietfuchs/issues/1011)). Personenzahl, Vorauszahlung, Kaltmiete und Pauschale werden als
    **Staffel** geführt („ab X gilt Y“): Geburt, Auszug einzelner Personen oder
    Vorauszahlungs-Erhöhungen brauchen kein neues Mietverhältnis. Führst du deine Mieter in einer
    Tabelle, liest „Mietverhältnisse einlesen“ sie aus einer CSV-Datei ein (Spalten Wohnung, Mieter,

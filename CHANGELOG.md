@@ -17,6 +17,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   E-Rechnung dieses Zahlungsziel (zahlbar bis zu dem Tag, den das Anschreiben nennt, so viele Tage nach seinem Datum)
   statt „innerhalb von 30 Tagen nach Zugang“. Ohne den Platzhalter bleibt die Rechnung wortgleich
   ([#1049](https://github.com/speedone/mietfuchs/issues/1049)).
+- Mieternummer auf Brief, Aufstellung und in den Exporten
+  ([#1011](https://github.com/speedone/mietfuchs/issues/1011)): Im Fenster „Drucken“ setzt „Mieternummer“ die Nummer des
+  Mietverhältnisses in den Informationsblock des Anschreibens und in den Kopf der Aufstellung (Vorgabe: aus). Neuer
+  Platzhalter `{Mieternummer}`, etwa für den Verwendungszweck. Der JSON-Export der Abrechnung trägt je Mieter
+  `tenantNumber`, die CSV-Exporte der Abrechnung und „Ergebnis je Mieter“ eine letzte Spalte `Mieternummer`, beides nur,
+  wenn ein Mieter eine Nummer hat; ohne Nummer bleiben die Dateien wie bisher. Nach dem Abschluss gilt die Nummer des
+  eingefrorenen Anschreibens.
 
 ## [0.26.0] – 2026-12-19
 

@@ -1594,6 +1594,7 @@ export type Settings = {
   printLetter?: boolean // das Anschreiben mitdrucken (#415, Teil 2, Standard: ja); am Objekt abweichend
   printFooter?: boolean // Fußzeile mit Kontakt und Bank (#415, Teil 2, Standard: nein)
   printPaymentQr?: boolean // QR-Code zum Bezahlen bei Nachzahlung (#624, Standard: nein); nur Druck, nicht eingefroren
+  printTenantNumber?: boolean // Mieternummer auf Brief und Aufstellung (#1011, Standard: nein); nur Druck, nicht eingefroren
   // Anschrift („Straße, PLZ Ort“) und Kontakt (Telefon, E-Mail) des Vermieters (#415, Teil 2): Rücksendeangabe
   // und Fußzeile des Briefs. Ohne Anschrift steht dort wie bisher die Adresse des Objekts.
   landlordAddress?: string
@@ -2374,10 +2375,12 @@ export type LetterField =
   | 'Aufrechnung' | 'AufrechnungRest'
   // #1038: Tag der Zahlung einer Nachzahlung und Tag der Erstattung eines Guthabens; setzt erst der Druck ein, wie `Datum`
   | 'Zahlungstag' | 'Erstattungstag'
+  // #1011: die Mieternummer beim Mietverhältnis, leer ohne
+  | 'Mieternummer'
 // Die Platzhalter, deren Wert ein Anschreiben nur trägt, wenn er vom Druck ohne Angabe abweicht (`StatementLetter.values`).
 // `Einzugstag` (#945) trägt es nie: Ihn setzt der Druck aus dem Datum des Briefs ein.
 // `Zahlungstag` und `Erstattungstag` (#1038) ebenso nie.
-export type LaterLetterField = 'BankverbindungMieter' | 'Kaution' | 'Einzugstag' | 'Einzugskonto' | 'Aufrechnung' | 'AufrechnungRest' | 'Zahlungstag' | 'Erstattungstag'
+export type LaterLetterField = 'BankverbindungMieter' | 'Kaution' | 'Einzugstag' | 'Einzugskonto' | 'Aufrechnung' | 'AufrechnungRest' | 'Zahlungstag' | 'Erstattungstag' | 'Mieternummer'
 // Eigene Texte einer Ebene: ein fehlender Baustein heißt „die Ebene darüber gilt“, ein leerer Text
 // „bewusst weggelassen“.
 export type LetterTexts = Partial<Record<LetterBlock, string>>
