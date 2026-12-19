@@ -23,7 +23,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ist ([#982](https://github.com/speedone/mietfuchs/issues/982)).
 - Kosten: Vorwegabzug für Gewerbe. An einer Position nach Fläche, Personen, Einheiten oder Anzahl der Geräte geht ein
   fester Betrag oder ein Prozentsatz der Rechnung vorweg an die Gewerbeeinheiten, den Rest verteilt der Schlüssel wie
-  bisher unter den übrigen Einheiten; Abrechnung, Rechenweg und Lexikon zeigen es nachvollziehbar
+  bisher unter den übrigen Einheiten; bei einer auf mehrere Zeiträume geteilten Rechnung gilt er für alle Teile;
+  Abrechnung, Rechenweg und Lexikon zeigen es nachvollziehbar
   ([#1015](https://github.com/speedone/mietfuchs/issues/1015)).
 
 - Ratenvereinbarung: Eine Nachzahlung aus der Abrechnung oder einen Mietrückstand mit dem Mieter in Raten vereinbaren,

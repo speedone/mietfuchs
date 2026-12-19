@@ -58,7 +58,7 @@ import { isFederalState } from '../../../shared/states.ts'
 import { isCaretakerTask, overlappingCaretakerSpans } from '../../../shared/caretaker.ts'
 import { readSmallRepairAssignment, readSmallRepairClause, SMALL_REPAIR_CATEGORY } from '../../../shared/smallRepair.ts'
 import { isDeviceKeyKind } from '../../../shared/deviceKey.ts'
-import { allowsCommercialShare, commercialShareProblem } from '../../../shared/commercialShare.ts'
+import { allowsCommercialShare, commercialChangingParts, commercialClosedPartText, type CommercialClosedPart, commercialShareProblem } from '../../../shared/commercialShare.ts'
 // Steht für eine Art, die kein Text ist; `guardDeviceKey` lehnt sie mit Satz ab.
 const NOT_A_KIND = '' as EquipmentKind
 import { euro as operatingPowerEuro, GENERAL_POWER_CATEGORY, POWER_GENERATED } from '../../../shared/operatingPower.ts'
@@ -2141,6 +2141,106 @@ export async function syncSourceSpread(tx: Executor, before: CostItem, after: Co
   await tx.update(costItems).set({ spreadYears: after.spreadYears ?? null }).where(and(eq(costItems.sourceId, after.sourceId), ne(costItems.id, after.id)))
 }
 
+// Vorwegabzug für Gewerbe (#1015, Integrationsdurchsicht vor 0.26.0): Er beschreibt die ganze Rechnung (`whole` in
+// SPLIT_FIELDS). Wird er an einem Teil gesetzt, geändert oder entfernt, schreibt der Server ihn an alle Teile derselben
+// Quelle, in derselben Transaktion und damit in einer Gruppe des Verlaufs. Vorher stand er nur am bearbeiteten Teil:
+// „fest 300 €“ am Teil 2025 zog dort den Tagesanteil ab, der Teil 2026 blieb ohne, und der Laden trug 349,59 € statt 300,00 €.
+// Durchsicht des Zweigs (M1, S1, S2):
+// - Übertragen wird nur, wenn der Rumpf `commercialShare` ausdrücklich nennt und der Wert sich gegenüber dem gespeicherten
+//   ändert. Fällt die Angabe still weg, weil sich am Teil Schlüssel oder Kostenart geändert haben, gilt das nur für ihn.
+//   Ebenso ein `null` an einem Teil, der keinen Vorwegabzug tragen kann (das Formular zeigt das Feld dort nicht).
+// - Jeder übrige Teil wird mit seinem eigenen Schlüssel und seiner Kostenart geprüft; kann er keinen Vorwegabzug tragen,
+//   wird er übersprungen und bleibt ohne.
+// - Liegt ein Teil, an dem sich etwas änderte, in einer abgeschlossenen Abrechnung, lehnt der Server ab (409), statt still
+//   in den eingefrorenen Zeitraum durchzugreifen.
+// - Die Grenze eines festen Betrags ist die ganze Rechnung, die Summe der vorhandenen Teile der Quelle (`cost_sources`
+//   hält keinen ursprünglichen Betrag); geprüft nur bei geänderter Angabe, wie im Formular.
+export async function syncSourceCommercialShare(tx: Executor, before: CostItem, after: CostItem, body: unknown): Promise<void> {
+  if (after.sourceId === undefined || !has(body, 'commercialShare')) return
+  const share = after.commercialShare
+  const siblings = await tx.select({
+    id: costItems.id, amountCents: costItems.amountCents, description: costItems.description, category: costItems.category, key: costItems.key,
+    operatingPower: costItems.operatingPower, period: costItems.period, propertyId: costItems.propertyId, heatingPlantId: costItems.heatingPlantId,
+  }).from(costItems).where(and(eq(costItems.sourceId, after.sourceId), ne(costItems.id, after.id))).orderBy(costItems.period)
+  const stored = await storedCommercialShares(tx, siblings.map((x) => x.id))
+  // Dritte Durchsicht, S1: Welche Teile sich ändern, entscheidet eine Regel für Server und Formular (shared/commercialShare.ts).
+  const ownCarries = allowsCommercialShare({ ...after, operatingPower: after.operatingPower ?? null })
+  const parts = [
+    { own: true, carries: ownCarries, share: before.commercialShare ?? null, row: null },
+    ...siblings.map((row) => ({
+      own: false, carries: allowsCommercialShare({ category: row.category, key: row.key, operatingPower: row.operatingPower ?? null }),
+      share: stored.get(row.id) ?? null, row,
+    })),
+  ]
+  const changing = commercialChangingParts({ share: before.commercialShare ?? null, carries: ownCarries }, parts, share ?? null)
+  if (changing.length === 0) return
+  if (share !== undefined) {
+    const wholeCents = siblings.reduce((sum, x) => sum + x.amountCents, after.amountCents)
+    const problem = commercialShareProblem({ ...after, wholeCents }, share)
+    if (problem !== null) throw new ContractError(problem)
+  }
+  const rules = await rulesForProperty(tx, after.propertyId)
+  // Zweite Durchsicht, S1: Auch der bearbeitete Teil selbst. Liegt er in einer abgeschlossenen Abrechnung, wanderte der neue
+  // Wert sonst in die offenen Teile, und der eigene eingefrorene Zeitraum wiche ab.
+  for (const part of changing) {
+    const label = commercialPartLabel(rules, part.row?.period ?? after.period)
+    const closed = part.row === null ? await itemPeriodClosed(tx, after) : await itemPeriodClosed(tx, { ...part.row, heatingPlantId: part.row.heatingPlantId ?? undefined })
+    if (closed) throw new PeriodConflict(commercialClosedPartText(label))
+  }
+  for (const part of changing) {
+    const sibling = part.row
+    if (sibling === null) continue
+    const next = share !== undefined && part.carries ? share : undefined
+    if (next !== undefined) {
+      const problem = commercialShareProblem({ ...sibling, operatingPower: sibling.operatingPower ?? null, sourceId: after.sourceId }, next)
+      if (problem !== null) throw new ContractError(`Der Vorwegabzug gilt für die ganze Rechnung, auch für ihren Teil in der Abrechnung ${commercialPartLabel(rules, sibling.period)}. ${problem}`)
+    }
+    await tx.delete(costItemCommercialShare).where(eq(costItemCommercialShare.costItemId, sibling.id))
+    if (next !== undefined) {
+      await tx.insert(costItemCommercialShare).values(next.mode === 'amount'
+        ? { costItemId: sibling.id, mode: 'amount', amountCents: next.amountCents, basisPoints: null }
+        : { costItemId: sibling.id, mode: 'percent', amountCents: null, basisPoints: next.basisPoints })
+    }
+  }
+}
+
+// Für den Hinweis im Formular (Durchsicht S1, zweite Durchsicht S1): die Teile derselben Quelle in einer abgeschlossenen
+// Abrechnung, der bearbeitete eingeschlossen, mit Vorwegabzug und ob sie einen tragen können. Welche davon eine Änderung
+// sperren, entscheidet `commercialChangingParts` (shared/commercialShare.ts) für beide. `null`: Die
+// Position gibt es nicht. Ohne Quelle eine leere Liste, eine einzelne Position bleibt, wie sie war.
+export async function closedCommercialParts(db: Executor, id: string): Promise<CommercialClosedPart[] | null> {
+  const [item] = await db.select({ sourceId: costItems.sourceId, propertyId: costItems.propertyId }).from(costItems).where(eq(costItems.id, id))
+  if (item === undefined) return null
+  if (item.sourceId === null) return []
+  const parts = await db.select({
+    id: costItems.id, category: costItems.category, key: costItems.key, operatingPower: costItems.operatingPower,
+    period: costItems.period, propertyId: costItems.propertyId, heatingPlantId: costItems.heatingPlantId,
+  }).from(costItems).where(eq(costItems.sourceId, item.sourceId)).orderBy(costItems.period, costItems.id)
+  const stored = await storedCommercialShares(db, parts.map((x) => x.id))
+  const rules = await rulesForProperty(db, item.propertyId)
+  const closed: CommercialClosedPart[] = []
+  for (const part of parts) {
+    if (!await itemPeriodClosed(db, { ...part, heatingPlantId: part.heatingPlantId ?? undefined })) continue
+    closed.push({
+      id: part.id, label: commercialPartLabel(rules, part.period), own: part.id === id,
+      carries: allowsCommercialShare({ category: part.category, key: part.key, operatingPower: part.operatingPower ?? null }),
+      share: stored.get(part.id) ?? null,
+    })
+  }
+  return closed
+}
+
+async function storedCommercialShares(db: Executor, ids: readonly string[]): Promise<Map<string, CommercialShare>> {
+  if (ids.length === 0) return new Map()
+  const rows = await db.select().from(costItemCommercialShare).where(inArray(costItemCommercialShare.costItemId, [...ids]))
+  return new Map(rows.map((r) => [r.costItemId, r.mode === 'amount' ? { mode: 'amount' as const, amountCents: r.amountCents ?? 0 } : { mode: 'percent' as const, basisPoints: r.basisPoints ?? 0 }]))
+}
+
+function commercialPartLabel(rules: PeriodRules, period: PeriodKey): string {
+  const p = periodOfKey(rules, period)
+  return p === null ? period : periodLabel(p)
+}
+
 // Die Jahre des Zeitraums, in dem eine Position steht, bei einer Heizposition unter eigener Heizperiode deren Jahre.
 async function yearSpanOf(db: Executor, c: CostItem): Promise<YearSpan> {
   const p = periodOfKey(await itemRules(db, c), c.period)
@@ -3750,7 +3850,7 @@ type Collection<T extends CollectionEntity> = {
   remove: (db: Executor, id: string) => Promise<void>
   // Was nach dem Ändern an anderen Zeilen mitgeht, in derselben Transaktion (#262: die Wahl der Verteilung an allen
   // Teilen einer Quelle).
-  afterReplace?: (db: Executor, before: T, after: T) => Promise<void>
+  afterReplace?: (db: Executor, before: T, after: T, body: unknown) => Promise<void>
 }
 
 async function writeUnitChildren(db: Executor, u: Unit): Promise<void> {
@@ -3842,8 +3942,9 @@ const tenancyCollection: Collection<Tenancy> = {
 
 const costItemCollection: Collection<CostItem> = {
   guard: guardCostItem,
-  afterReplace: async (db, before, after) => {
+  afterReplace: async (db, before, after, body) => {
     await syncSourceSpread(db, before, after)
+    await syncSourceCommercialShare(db, before, after, body)
     // Netz unter dem Wächter beim Objektwechsel wie bei der Wohnung (#180): Was `guardCostItem` nicht kennt, rollt die
     // Transaktion zurück, statt einen Bestand zu hinterlassen, den das eigene Backup nicht mehr einspielt.
     if (before.propertyId === after.propertyId) return
@@ -4027,7 +4128,7 @@ export async function updateEntity(db: Database, coll: CollectionName, id: strin
     await db.transaction(async (tx) => {
       await c.guard(tx, current, entity, body)
       await c.replace(tx, entity)
-      await c.afterReplace?.(tx, current, entity)
+      await c.afterReplace?.(tx, current, entity, body)
     })
     return true
   })
@@ -4119,6 +4220,7 @@ export async function patchCostItemIn(tx: Executor, current: CostItem, body: unk
   await guardCostItem(tx, current, entity, body)
   await costItemCollection.replace(tx, entity)
   await syncSourceSpread(tx, current, entity)
+  await syncSourceCommercialShare(tx, current, entity, body)
 }
 
 // ---------- Eine Rechnung aufteilen (#208, Entwurf 3.4) ----------

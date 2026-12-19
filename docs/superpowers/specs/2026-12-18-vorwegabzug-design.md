@@ -151,6 +151,70 @@ Spanne, weicht wie das Restcent-Verfahren höchstens um einen Cent ab, und die T
 von 1,01 € einzeln gerundet: 1,02 €). Fiele einem Teil nach Tagen mehr zu, als er kostet, wird auf seinen Betrag begrenzt
 und die Warnung `commercial-share.capped` nennt beide Beträge, statt still zu kappen.
 
+### 3.4a Vorwegabzug an einem Teil (Integrationsdurchsicht vor 0.26.0)
+
+Befund: Der Vorwegabzug stand nur am bearbeiteten Teil. Straßenreinigung 1.200,00 € (01.07.2025 bis 30.06.2026), geteilt
+in 604,93 € und 595,07 €, am Teil 2025 „fest 300 €“: Das Formular zeigte „300,00 € vorweg“, abgezogen wurden 151,23 €
+(184/365), der Teil 2026 blieb ohne Abzug, der Laden trug 349,59 € statt 300,00 €, jede Wohnung 2026 24,79 € zu wenig, und
+ein späterer Zeitraumwechsel führte die Teile still mit 300 € zusammen.
+
+Entschieden:
+
+- **Der Vorwegabzug gilt für die ganze Rechnung** (`whole` in SPLIT_FIELDS). Wird er an einem Teil gesetzt, geändert oder
+  entfernt, schreibt der Server ihn in derselben Transaktion an alle Teile derselben Quelle
+  (`syncSourceCommercialShare` in repository.ts, wie `syncSourceSpread`).
+- **Nur eine ausdrückliche Änderung wandert** (Durchsicht des Zweigs, M1): Übertragen wird nur, wenn der Rumpf
+  `commercialShare` nennt und der Wert vom gespeicherten abweicht. Eine Notiz oder ein anderes Feld am Teil berührt die
+  übrigen nicht. Fällt die Angabe still weg, weil Schlüssel oder Kostenart des Teils keinen Vorwegabzug mehr zulassen, gilt
+  das nur für diesen Teil; ebenso ein `commercialShare: null`, das das Formular an einem solchen Teil schickt.
+- **Jeder Teil mit seinem eigenen Schlüssel** (M1): Ein übriger Teil, der nach Schlüssel oder Kostenart keinen
+  Vorwegabzug tragen kann, wird übersprungen und bleibt ohne; ein Teil, der einen trägt, wird mit seinen Angaben geprüft,
+  eine Ablehnung nennt seinen Zeitraum („auch für ihren Teil in der Abrechnung 2026“, K2).
+- **Abgeschlossener Teil** (S1): Liegt ein Teil, dessen Vorwegabzug sich ändern würde, in einer abgeschlossenen
+  Abrechnung, antwortet der Server 409 mit `commercialClosedPartText` (shared/commercialShare.ts: „Die Abrechnung 2025 ist
+  abgeschlossen und bleibt, wie sie verschickt wurde; …“) und schreibt nichts; ein stilles Durchgreifen in einen
+  eingefrorenen Zeitraum wäre eine Abweichung zum zugestellten Stand. `syncSourceSpread` kannte keine solche Regel, deshalb
+  eine eigene. **Auch der bearbeitete Teil selbst** (zweite Durchsicht, S1): Liegt er in einer abgeschlossenen
+  Abrechnung, lehnt der Server jede Änderung des Vorwegabzugs mit demselben Satz ab; sonst wanderte der neue Wert über den
+  eingefrorenen Teil in die offenen. Eine Position ohne Quelle bleibt, wie sie war. Das Formular fragt beim Öffnen eines
+  Teils `GET /api/costItems/:id/commercial-closed` (404 für eine unbekannte Position, Objekt geprüft wie die
+  Nachbarrouten): die abgeschlossenen Teile der Quelle samt dem bearbeiteten (`own`), je mit Vorwegabzug und ob er einen
+  tragen kann. Server und Warnung (`commercialClosedNotice`) entscheiden mit derselben Funktion, welche Teile sich ändern
+  (`commercialChangingParts`, shared/commercialShare.ts; dritte Durchsicht, S1): Gleicht die Eingabe dem gespeicherten
+  Wert des bearbeiteten Teils, ändert sich nichts, und der Server speichert, auch wenn ein abgeschlossener Teil, der einen
+  tragen könnte, einen anderen Wert hat (er bleibt, wie er war). Sonst steht die Warnung nur, wenn sich an einem
+  abgeschlossenen Teil etwas ändern würde; trägt er schon den eingegebenen Wert, gibt es keine (zweite Durchsicht, Kann). Scheitert die Frage, fehlt nur die Warnung; die 409 steht beim Speichern im Fuß des Fensters.
+- **Geprüft wird nur eine Änderung** (S2): Server und Formular messen die Grenze nur, wenn sich die Angabe ändert. Nach dem
+  Löschen eines Teils ist die Summe der Teile kleiner als ein gespeicherter fester Betrag; jedes Speichern des Teils wäre
+  sonst gesperrt.
+- **Rücksprung**: Das Setzen an allen Teilen ist eine Gruppe im Verlauf und wird als ein Schritt zurückgenommen.
+- **Vorschau am Teil**: Sie rechnet mit dem Tagesanteil wie die Abrechnung (`commercialDeduction`) und nennt beide
+  Beträge: „151,23 € dieses Teils, 300,00 € der ganzen Rechnung vorweg auf die Gewerbeeinheiten, 453,70 € dieses Teils
+  verteilt der Schlüssel unter den übrigen Einheiten.“ Ein Prozentsatz gilt je Teil, dort bleibt die Vorschau wie bisher.
+  **Ein Teil ohne Vorwegabzug** (zweite Durchsicht, S2): Kann ein anderer Teil ihn nach Schlüssel oder Kostenart nicht
+  tragen, bleibt er dort ohne, und abgezogen wird weniger als der feste Betrag. Die Vorschau nennt dann statt der ganzen
+  Rechnung die Summe über die Teile, die ihn tragen („zusammen 151,23 € über die Teile, die ihn tragen,“), und sagt, welcher
+  Teil keinen trägt („Der Teil 2026 (Schlüssel „Direktzuordnung“) trägt keinen Vorwegabzug.“). Die Teile mit Zeitraum und
+  Schlüssel liefert `commercialSourceOf` aus den Positionen des Objekts (die Seite lädt alle Zeiträume). Die Abrechnung
+  hat dafür keinen eigenen Hinweis: Der Teil ohne Vorwegabzug rechnet wie jede Position ohne. **Gezählt nach dem
+  gespeicherten Wert** (dritte Durchsicht, K1): Ohne Änderung am Teil zählen nur übrige Teile, die den Abzug tragen und
+  denselben Wert gespeichert haben; ein abweichender steht mit „Der Teil 2025 hat keinen Vorwegabzug.“ (bzw. „einen
+  anderen“) da. Bei einer Änderung gleicht der Server alle tragenden Teile an, dann zählen sie alle. **Gekappte Beträge**
+  (K2): Die Summe ist immer die Summe der Beträge nach der Kappung je Teil, auch wenn alle Teile tragen („595,89 € der
+  ganzen Rechnung“ statt des festen Betrags 1.000,00 €). Ohne Angaben zu den übrigen Teilen bleibt der feste Betrag.
+- **Grenze am Teil**: Ein fester Betrag ist höchstens der Betrag der ganzen Rechnung, die Summe aller Teile der Quelle
+  (`wholeCents` in `commercialShareProblem`), am Server und im Formular gleich („höher als der Betrag der ganzen
+  Rechnung“). `cost_sources` hält keinen ursprünglichen Betrag, die Grenze ist also die Summe der vorhandenen Teile;
+  vorher lehnte das Formular einen Betrag über dem Teil ab, den der Server annahm.
+- **Kappung in der Vorschau** (K1): Fiele dem Teil nach Tagen mehr zu, als er kostet, nennt die Vorschau beide Beträge
+  („nach Tagen 504,11 €, begrenzt auf den Betrag des Teils …“), wie die Warnung `commercial-share.capped`.
+- **Drei Teile**: Ein fester Betrag über drei Teile ergibt zusammen genau den Betrag (1.000,01 € mit 333,33 €: genau
+  333,33 €), ein Prozentsatz gilt je Teil.
+- **Keine Datenbereinigung**: 0.25.0 kannte keinen Vorwegabzug (Tabelle `cost_item_commercial_share` erst mit Schritt
+  0147, #1015 unveröffentlicht); Bestände mit verschiedenen Teilen gibt es also nur aus Entwicklungsständen.
+
+Tests: api-vorwegabzug.test.ts („Vorwegabzug an einem Teil …“), client commercialShareForm.test.ts.
+
 ### 3.5 Steuer
 
 Zeilen des Vermieters wie bisher je Position; der Eigenanteil stammt aus der Verteilung. Umsatzsteuer der Position
