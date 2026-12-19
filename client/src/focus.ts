@@ -43,6 +43,8 @@ export type JumpTarget =
   // `group`: zur Gruppe „Datum der letzten Prüfung fehlt“ (Sammelzeile des Cockpits, Durchsicht S1).
   | { kind: 'duties'; group?: 'missingDate' }
   | { kind: 'dutyDone'; ids: string[] }
+  // Die offenen Meldungen im Reiter „Anstehend“ (#893, Sammelzeile des Cockpits)
+  | { kind: 'requests' }
   // „Aus {Vorjahr} übernehmen …“ der Seite Kosten mit dem Fokus auf dem Betrag einer Kostenart, die nur im Vorjahr steht
   // (#1004, aus dem Vergleich zum Vorjahr und der Zeile „Plausibilität zum Vorjahr“ des Cockpits)
   | { kind: 'carryOver'; category: string }

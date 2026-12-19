@@ -2,7 +2,7 @@
 // Versicherung und Stand mit Beschriftung (höchstens etwa 30 Zeichen, sie stehen in Auswahlfeldern) und die Grenzen.
 // Geld steht nie am Schaden (E4, E30): Kosten sind die Positionen seiner Arbeiten, eine Erstattung der Versicherung ist
 // eine Gutschrift auf demselben Weg.
-import type { DamageCause, DamageInsurance, DamageStatus } from './types.ts'
+import type { Damage, DamageCause, DamageInsurance, DamageKind, DamageStatus } from './types.ts'
 
 export const DAMAGE_CAUSES: readonly DamageCause[] = ['unknown', 'wear', 'tenant', 'thirdParty', 'chance']
 export const isDamageCause = (v: unknown): v is DamageCause => typeof v === 'string' && (DAMAGE_CAUSES as readonly string[]).includes(v)
@@ -23,13 +23,17 @@ export const DAMAGE_INSURANCE_LABELS: Readonly<Record<DamageInsurance, string>> 
   refused: 'abgelehnt',
 }
 
-export const DAMAGE_STATUSES: readonly DamageStatus[] = ['open', 'commissioned', 'done']
+export const DAMAGE_STATUSES: readonly DamageStatus[] = ['open', 'commissioned', 'done', 'declined']
 export const isDamageStatus = (v: unknown): v is DamageStatus => typeof v === 'string' && (DAMAGE_STATUSES as readonly string[]).includes(v)
 export const DAMAGE_STATUS_LABELS: Readonly<Record<DamageStatus, string>> = {
   open: 'offen',
   commissioned: 'beauftragt',
   done: 'erledigt',
+  // #893 (Durchsicht des Entwurfs, M3): ein abgelehnter Wunsch, eine zurückgezogene Meldung; ohne Tag.
+  declined: 'abgelehnt oder zurückgezogen',
 }
+// Erledigt oder abgelehnt: nicht mehr offen (Liste „Nur offene“, Cockpit, Auswahl an der Arbeit).
+export const isDamageClosed = (status: DamageStatus): boolean => status === 'done' || status === 'declined'
 
 // Ursachen, deren Kosten bei der 15-%-Grenze nur bei Nachweis ausgenommen sind (BMF-Schreiben vom 26.01.2026, IV C 1 -
 // S 2253/00082/001/064, Rn. 61: Substanzschaden, der nachweislich erst nach der Anschaffung durch das schuldhafte
@@ -46,3 +50,11 @@ export const TENANT_USE_NOT_CULPABLE = 'Abnutzung durch den vertragsgemäßen Ge
 export const DAMAGE_TITLE_MAX = 120
 export const DAMAGE_DESCRIPTION_MAX = 2000
 export const DAMAGE_REPORTED_BY_MAX = 120
+
+// Meldung (#893, Entwurf 2026-12-19-meldungen-design.md, E1, E2): ein offenes Anliegen des Mieters, gespeichert wie ein
+// Schaden mit `kind: 'request'`. Sie hat keine Ursache (`unknown`) und keine Versicherung; wer beides festhalten will,
+// führt sie als Schaden.
+export const isDamageKind = (v: unknown): v is DamageKind => v === 'request'
+export const isRequest = (d: Pick<Damage, 'kind'>): boolean => d.kind === 'request'
+// Das Wort für den Eintrag in Sätzen und Überschriften.
+export const damageNoun = (d: Pick<Damage, 'kind'>): 'Meldung' | 'Schaden' => (isRequest(d) ? 'Meldung' : 'Schaden')

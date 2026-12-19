@@ -1035,6 +1035,34 @@ const GUIDE_DATA = {
     ],
     terms: ['smokeDetectors', 'equipment', 'inspectionDuty', 'deviceKey', 'work'],
   },
+  // #893 (Entwurf 2026-12-19-meldungen-design.md): vom Anruf des Mieters bis zur erledigten Meldung.
+  tenantRequests: {
+    group: 'operation',
+    title: 'Meldungen der Mieter erledigen',
+    applies: 'Ihre Mieter melden Ihnen Anliegen, etwa einen tropfenden Hahn, eine defekte Klingel oder den Wunsch nach einem Nachschlüssel. Sie möchten sehen, was noch offen ist, und festhalten, wann und womit es erledigt wurde.',
+    steps: [
+      { page: 'wartung', view: 'anstehend', text: 'Klicken Sie auf der Seite „Ausstattung & Wartung“ im Reiter „Anstehend“ auf „+ Meldung anlegen“. Tragen Sie unter „Was wurde gemeldet“ das Anliegen ein, den Tag unter „Gemeldet am“, den Ort unter „Wo“ und, wer gemeldet hat. Dann „Anlegen“.' },
+      { page: 'wartung', view: 'anstehend', text: 'Die Meldung steht nun oben in der Karte „Offene Meldungen“, die älteste zuerst, und im Cockpit unter „Demnächst fällig“. Haben Sie einen Handwerker beauftragt, setzen Sie unter „Bearbeiten“ den Stand auf „beauftragt“ und notieren ihn in der Beschreibung.' },
+      { page: 'wartung', view: 'anstehend', text: 'Ist die Arbeit getan, wählen Sie im Menü „Mehr“ der Meldung „Erledigte Arbeit eintragen“. Das Fenster „Arbeit“ ist vorbelegt, „Meldung damit erledigt“ ist angehakt. Tragen Sie Tag und Ausführenden ein und klicken Sie auf „Anlegen“. Liegt eine Rechnung vor, klicken Sie stattdessen auf „Speichern und Kostenposition anlegen“.' },
+      { page: 'wartung', view: 'anstehend', text: 'Eine Kleinigkeit ohne Rechnung, etwa einen übergebenen Schlüssel, tragen Sie mit „Heute erledigt“ im Menü „Mehr“ ein: Die Meldung gilt ab heute als erledigt.' },
+      { page: 'wartung', view: 'erledigt', text: 'Erledigte Meldungen stehen im Reiter „Erledigt & Schäden“ mit der Art „Meldung“, die Arbeit darüber (die neueste steht oben). Lehnen Sie ein Anliegen ab, setzen Sie den Stand dort unter „Bearbeiten“ auf „abgelehnt oder zurückgezogen“.' },
+    ],
+    result: [
+      'Im Reiter „Anstehend“ die Karte „Offene Meldungen“ mit Tag, Ort, Mieter und Stand; ohne offene Meldung fehlt sie.',
+      'Im Cockpit unter „Demnächst fällig“ eine Zeile mit der Zahl der offenen Meldungen und dem Tag der ältesten.',
+      'Die Meldung steht in den Unterlagen unter „Meldungen“ bei der Wohnung und beim Mieter, mit Fotos und Schreiben.',
+    ],
+    example: 'Am 02.11.2026 meldet die Mieterin, dass der Abfluss im Bad verstopft ist. Der Installateur kommt am 05.11.2026; Sie tragen seine Arbeit mit „Meldung damit erledigt“ ein. Ergebnis: Die Meldung steht auf erledigt am 05.11.2026, nach 3 Tagen.',
+    caveats: [
+      { text: 'Ist die Meldung ein Mangel, ist die Miete gemindert, solange er besteht; kommen Sie mit der Beseitigung in Verzug, darf der Mieter ihn selbst beheben lassen und die Kosten verlangen. Ein Wunsch wie ein Nachschlüssel ist kein Mangel.', norm: '§§ 536, 536a Abs. 2 BGB' },
+      { text: 'Verlangen Sie vom Mieter Ersatz oder zahlt eine Versicherung, führen Sie das Anliegen als Schaden: Unter „Art“ im Fenster der Meldung wählen Sie „Schaden“ und tragen dann die Ursache ein.' },
+    ],
+    gaps: [
+      { text: 'Einen künftigen Termin mit dem Handwerker kennt die Meldung nicht; einen eigenen Termin legen Sie mit „+ Termin anlegen“ an.' },
+      { text: 'Ein Brief an den Mieter zur Meldung entsteht nicht; ein Schreiben legen Sie als Dokument an der Meldung ab.' },
+    ],
+    terms: ['tenantRequest', 'damage', 'work'],
+  },
   // #802 (Entwurf 2026-12-05 Abschnitte 4 bis 6): die Seite „Unterlagen“ vom Ablegen bis zum ZIP für die Steuerberatung.
   archive: {
     group: 'operation',

@@ -647,7 +647,14 @@ export async function groupTitle(stored: string, subjectTable: string | null, ro
   }
   const titleLabel = TITLE_LABEL[subjectTable]
   const name = image ? (titleLabel ? await titleLabel(image, resolver, own) : null) ?? await rowLabel(subjectTable, image, resolver, own) : null
-  return name ? `${description}: ${name}` : description
+  const said = image ? renamedSubject(subjectTable, image, description) : description
+  return name ? `${said}: ${name}` : said
+}
+
+// Eine Meldung (#893) steht in der Tabelle der Schäden, die Routen sagen „Schaden …“; der Titel nennt sie, wie sie ist.
+function renamedSubject(table: string, image: Image, description: string): string {
+  if (table === 'damages' && image.kind === 'request' && description.startsWith('Schaden ')) return `Meldung ${description.slice('Schaden '.length)}`
+  return description
 }
 
 const PAGE_SCAN = 200

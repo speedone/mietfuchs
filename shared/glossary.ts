@@ -749,7 +749,7 @@ export const GLOSSARY = {
     title: 'Schaden',
     short: 'Ein Schaden an Haus, Wohnung oder Gerät: wann bemerkt, wer ihn gemeldet hat, Ursache und Stand bis erledigt. Kosten stehen nicht am Schaden, sondern an den Arbeiten, die ihn beseitigen, und deren Kostenpositionen.',
     points: [
-      'Fotos und Meldungen hängen Sie mit „Dokument anlegen“ an.',
+      'Fotos und Schreiben hängen Sie mit „Dokument anlegen“ an.',
       'Verursacht ihn der Mieter, führt „Zur Kaution“ in die Kaution.',
       'Eine Erstattung der Versicherung erfassen Sie als Gutschrift.',
     ],
@@ -758,6 +758,28 @@ export const GLOSSARY = {
     more: [
       { heading: 'Steuer nach dem Kauf', text: `Haben Sie das Gebäude in den letzten ${ACQ_YEARS} Jahren gekauft, zählt die Beseitigung eines Substanzschadens nicht zu den anschaffungsnahen Herstellungskosten, wenn Sie nachweisen, dass er ${SUBSTANCE_DAMAGE_CONDITION} (BMF-Schreiben vom 26.01.2026, Rn. 61). ${TENANT_USE_NOT_CULPABLE} Mietfuchs nennt den Betrag dieser Schäden in der Steuerübersicht, zieht ihn aber nicht ab; ob ein Schaden des Mieters dazu zählt, ist Auslegung.` },
       { heading: 'Versicherung', text: 'Eine Erstattung mindert die Summe zur Grenze (Rn. 67) und die Werbungskosten, wenn Sie sie als Gutschrift auf der Seite Kosten erfassen und mit der Arbeit zum Schaden verknüpfen.' },
+    ],
+  },
+  // #893 (Entwurf 2026-12-19-meldungen-design.md): Anliegen des Mieters, erledigt durch eine Arbeit. Keine Pflicht
+  // unterstellen (Durchsicht S6): Ein Wunsch ist kein Mangel.
+  tenantRequest: {
+    topic: 'operation',
+    title: 'Meldung',
+    short: 'Ein Anliegen des Mieters, etwa ein verstopfter Abfluss: wann gemeldet, von wem und ob erledigt. Offen steht sie im Reiter „Anstehend“ und im Cockpit.',
+    points: [
+      'Anlegen mit „+ Meldung anlegen“ auf der Seite „Ausstattung & Wartung“.',
+      'Erledigt mit einer Arbeit und „Meldung damit erledigt“, Kleinigkeiten mit „Heute erledigt“.',
+      'Abgelehnt oder zurückgezogen: Stand „abgelehnt oder zurückgezogen“.',
+      'Spielen Ursache oder Versicherung eine Rolle, führen Sie sie als Schaden.',
+    ],
+    example: 'Am 02.11.2026 meldet die Mieterin, dass der Abfluss im Bad verstopft ist. Der Installateur kommt am 05.11.2026; seine Arbeit tragen Sie mit „Meldung damit erledigt“ ein. Ergebnis: Die Meldung steht auf erledigt am 05.11.2026, offen war sie 3 Tage.',
+    norm: '§§ 535 Abs. 1 Satz 2, 536, 536a, 536c BGB',
+    needed: 'Wenn Sie den Überblick behalten wollen, welche Anliegen Ihrer Mieter noch offen sind. Für die Abrechnung brauchen Sie es nicht.',
+    more: [
+      { heading: 'Warum es zählt', text: 'Ist die Meldung ein Mangel der Wohnung, ist die Miete gemindert, solange er besteht (§ 536 BGB). Kommen Sie mit der Beseitigung in Verzug, darf der Mieter ihn selbst beheben lassen und die Kosten verlangen (§ 536a Abs. 2 BGB). Der Tag der Meldung und der Tag der Erledigung halten fest, wie lange das war.' },
+      { heading: 'Wunsch oder Mangel', text: 'Nicht jede Meldung ist ein Mangel: Ein Nachschlüssel oder ein neues Bad ist ein Wunsch, den Sie nicht erfüllen müssen. Lehnen Sie ab, setzen Sie den Stand auf „abgelehnt oder zurückgezogen“; die Meldung zählt dann nicht mehr als offen.' },
+      { heading: 'Meldung oder Schaden', text: 'Beide stehen in der Liste „Erledigt & Schäden“. Ein Schaden hat zusätzlich Ursache und Versicherung, etwa wenn Sie vom Mieter Ersatz verlangen. Unter „Art“ im Fenster lässt sich eine Meldung zum Schaden machen und umgekehrt, solange die Ursache „unbekannt“ und die Versicherung leer ist.' },
+      { heading: 'Ein Gerät tauschen', text: 'Wird für eine Meldung ein Gerät ersetzt, tragen Sie die Arbeit „Erneuerung“ am Gerät ein; „Gerät erneuern“ im Fenster der Arbeit führt in das Fenster, in dem Sie das neue Gerät anlegen.' },
     ],
   },
   // #801, PR 8 (Entwurf 2026-12-04-wartung-design.md, 9.3, 9.4): Kalenderdatei und Abo-Adresse.
