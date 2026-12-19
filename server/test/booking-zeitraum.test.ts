@@ -16,7 +16,7 @@ import { createEntity, orphanPeriodKeys } from '../src/db/repository.ts'
 import { closedSettlements, heatingPlants, periodChanges as periodChangesTable, properties } from '../src/db/schema.ts'
 import { createHeatingPlant } from '../src/db/heating.ts'
 import { readStock } from '../src/db/read.ts'
-import { followInvoiceDate, placeAssessment, saveAssessment } from '../src/db/assessments.ts'
+import { followInvoiceDate, placeAssessment, saveAssessment, uploadLinks } from '../src/db/assessments.ts'
 import { bookAssessment, previewBooking, viewAssessment } from '../src/db/booking.ts'
 
 const MAI: PeriodRules = { startMonth: 5, changes: [] }
@@ -89,6 +89,78 @@ test('Ampel (#985): Rechnungsdatum außerhalb des gewählten Zeitraums ist gelb 
   const kalender = draft({ year: 2026, invoiceDate: '2026-03-15', requestedYear: 2025, requestedPeriod: periodKey('2025-01') })
   assert.equal(otherPeriodReason(CALENDAR_RULES, kalender, bookingPeriod(CALENDAR_RULES, kalender)),
     'Beleg aus 2026, gewählt war 2025 - gebucht wird in 2026; sonst das Jahr der Buchung ändern')
+})
+
+// #1028: Liest die Auswertung nur einen Leistungsbeginn, wird er mitgeführt (`serviceStart`). Die Leistung beginnt an
+// diesem Tag; wie weit sie reicht, ist unbekannt. Stimmen die Zeiträume von Beginn und Rechnungsdatum überein (oder fehlt
+// das Datum), entscheidet der Beginn wie sonst das Rechnungsdatum. Weichen sie ab (Durchsicht S1, S2), bucht Mietfuchs in
+// den gewählten Zeitraum, wenn einer der beiden Tage darin liegt, sonst in den des Beginns, und die Ampel ist gelb.
+const startPeriodOf = (rules: PeriodRules, day: string) => periodsBetween(rules, day, day)[0]?.key ?? assert.fail(`kein Zeitraum für ${day}`)
+test('Zielzeitraum (#1028): ein Leistungsbeginn ohne Ende, allein oder neben dem Rechnungsdatum', () => {
+  const juni = { ...draft({ year: 2026, invoiceDate: null, requestedYear: 2026, requestedPeriod: periodKey('2026-07') }), serviceStart: '2026-06-01' }
+  assert.equal(bookingPeriod(JULI, juni).key, '2025-07', 'ohne Rechnungsdatum der Zeitraum des Beginns')
+  assert.equal(otherPeriodReason(JULI, juni, bookingPeriod(JULI, juni)),
+    'Leistungsbeginn 01.06.2026 liegt in 2025/2026, gewählt war 2026/2027 - gebucht wird in 2025/2026; sonst verwerfen und unter Kosten in 2026/2027 erfassen; mit einer Position in 2026/2027 verknüpft, wird der ganze Beleg dort gebucht')
+  const imGewaehlten = { ...juni, requestedYear: 2025, requestedPeriod: periodKey('2025-07') }
+  assert.equal(bookingPeriod(JULI, imGewaehlten).key, '2025-07')
+  assert.equal(otherPeriodReason(JULI, imGewaehlten, bookingPeriod(JULI, imGewaehlten)), null)
+  // Beginn und Rechnungsdatum im selben Zeitraum: wie bisher grün
+  const gleich = { ...imGewaehlten, invoiceDate: '2026-06-20' }
+  assert.equal(otherPeriodReason(JULI, gleich, bookingPeriod(JULI, gleich)), null)
+  // S1: Beginn im gewählten, Rechnung im nächsten: der gewählte, aber gelb
+  const s1 = { ...imGewaehlten, invoiceDate: '2026-08-10' }
+  assert.equal(bookingPeriod(JULI, s1).key, '2025-07')
+  assert.equal(otherPeriodReason(JULI, s1, bookingPeriod(JULI, s1)),
+    'Leistungsbeginn 01.06.2026 liegt in 2025/2026, Rechnungsdatum 10.08.2026 in 2026/2027 - gebucht wird in 2025/2026; sonst verwerfen und unter Kosten im Zeitraum der Leistung erfassen')
+  // S2: Jahresrechnung März bis Februar, Ende nicht gelesen, Rhythmus Mai bis April: die Rechnung liegt im gewählten
+  const s2 = { ...draft({ year: 2025, invoiceDate: '2026-03-15', requestedYear: 2025, requestedPeriod: periodKey('2025-05') }), serviceStart: '2025-03-01' }
+  assert.equal(bookingPeriod(MAI, s2).key, '2025-05', 'nicht in 2024/2025, wohin nur zwei Monate gehören')
+  assert.match(otherPeriodReason(MAI, s2, bookingPeriod(MAI, s2)) ?? '', /^Leistungsbeginn 01\.03\.2025 liegt in 2024\/2025, Rechnungsdatum 15\.03\.2026 in 2025\/2026/)
+  // Keiner der beiden Tage im gewählten: der Zeitraum des Beginns, gelb
+  const keiner = { ...s2, requestedPeriod: periodKey('2023-05') }
+  assert.equal(bookingPeriod(MAI, keiner).key, '2024-05')
+  assert.notEqual(otherPeriodReason(MAI, keiner, bookingPeriod(MAI, keiner)), null)
+  // Ein von Hand geändertes Jahr gewinnt: Der Beginn zählt dann nicht, wie das Rechnungsdatum.
+  assert.equal(bookingPeriod(JULI, { ...juni, year: 2027, requestedPeriod: periodKey('2027-07') }).key, '2027-07')
+  // Ein ganzer Leistungszeitraum geht vor (beide Angaben kommen nie zusammen, die Regel sagt es trotzdem).
+  assert.equal(bookingPeriod(JULI, { ...juni, serviceFrom: '2026-08-01', serviceTo: '2026-08-31' }).key, '2026-07')
+  // Ohne Beginn wie bisher nach dem Rechnungsdatum
+  assert.equal(bookingPeriod(JULI, { ...s1, serviceStart: null }).key, '2026-07')
+  // Kalenderobjekt: das Jahr des Beginns, wie bisher das Jahr des Belegs, ohne neuen gelben Satz
+  const kalender = { ...s2, requestedPeriod: periodKey('2025-01') }
+  assert.equal(bookingPeriod(CALENDAR_RULES, kalender).key, '2025-01')
+  assert.equal(otherPeriodReason(CALENDAR_RULES, kalender, bookingPeriod(CALENDAR_RULES, kalender)), null)
+})
+
+// Durchsicht S3: zufällige Rhythmen mit Rumpf, fester Startwert. Erwartung aus der Liste der Zeiträume, nicht aus den
+// geprüften Funktionen: Ziel nach der Regel oben, gelb genau dann, wenn der gewählte übergangen wird oder Beginn und
+// Rechnungsdatum in verschiedenen Zeiträumen liegen (nicht beim Kalenderobjekt).
+test('Invariante (#1028): Leistungsbeginn und Rechnungsdatum über zufällige Rhythmen', () => {
+  const rng = rngOf(1028)
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rng() * xs.length)] ?? assert.fail('leere Auswahl')
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  for (let run = 0; run < 400; run++) {
+    const rules: PeriodRules = pick([CALENDAR_RULES, MAI, JULI, OKTOBER, RUMPF, { startMonth: 4, changes: ['2026-10'] }])
+    const year = pick([2025, 2026])
+    const start = `${year}-${pad(1 + Math.floor(rng() * 12))}-${pad(1 + Math.floor(rng() * 28))}`
+    const invoiceDate = rng() < 0.25 ? null : `${pick([year, year + 1])}-${pad(1 + Math.floor(rng() * 12))}-${pad(1 + Math.floor(rng() * 28))}`
+    const requestedPeriod = pick(periodsBetween(rules, `${year - 1}-01-01`, `${year + 1}-12-31`)).key
+    const a = { ...draft({ year, invoiceDate, requestedYear: year, requestedPeriod }), serviceStart: start }
+    const sp = startPeriodOf(rules, start)
+    const ip = invoiceDate === null ? null : startPeriodOf(rules, invoiceDate)
+    const req = periodsBetween(rules, `${year - 1}-01-01`, `${year + 1}-12-31`).find((p) => p.key === requestedPeriod) ?? assert.fail('gewählt')
+    const inReq = (d: string | null) => d !== null && req.from <= d && d <= req.to
+    const differ = ip !== null && ip !== sp
+    const expected = inReq(start) || (differ && inReq(invoiceDate)) ? requestedPeriod : sp
+    const target = bookingPeriod(rules, a)
+    const calendar = rules === CALENDAR_RULES
+    if (!calendar) {
+      assert.equal(target.key, expected, `Lauf ${run}: ${JSON.stringify({ rules, start, invoiceDate, requestedPeriod })}`)
+      assert.equal(otherPeriodReason(rules, a, target) !== null, target.key !== requestedPeriod || differ, `Ampel, Lauf ${run}`)
+    } else {
+      assert.equal(target.key, sp, `Kalenderobjekt: das Jahr des Beginns, Lauf ${run}`)
+    }
+  }
 })
 
 test('Zeitraum zu einer Jahreszahl der Oberfläche (#985): der erste, der im Jahr beginnt', () => {
@@ -481,5 +553,31 @@ test('Objekt Juli bis Juni, Heizperiode Mai bis April, ohne Rechnungsdatum: Vors
     const item = (await opened.read(readStock)).costItems.find((c: CostItem) => c.id === 'neu-jj') ?? assert.fail('keine Position')
     assert.deepEqual([item.period, item.taxYear], ['2025-05', Number(vorschau)])
     assert.equal(vorschau, '2026', 'ohne Rechnungsdatum das Jahr des Endes der Heizperiode')
+  })
+})
+
+// #1028: Der Leistungsbeginn ohne Ende wird an der Auswertung gespeichert, bestimmt ihr Ziel und Ampel, zieht beim erneuten
+// Auswerten mit, solange nichts gebucht ist, und steht in `placement` für die Oberfläche.
+test('Leistungsbeginn ohne Ende (#1028): gespeichert, bestimmt das Ziel, zieht beim erneuten Auswerten mit', async () => {
+  await withWorld(async (opened, uploadDir) => {
+    await opened.write(async (db) => { await db.update(properties).set({ periodStartMonth: 7 }).where(eq(properties.id, 'objekt-1')) })
+    fs.writeFileSync(path.join(uploadDir, 'beginn.pdf'), '%PDF beginn')
+    const save = (serviceStart: string | null, id = 'a-beginn') => opened.write((db) => saveAssessment(db, {
+      file: 'beginn.pdf', propertyId: 'objekt-1', year: 2026, detectedYear: 2026, requestedYear: 2026, requestedPeriod: periodKey('2026-07'), vendor: 'Gärtner', invoiceDate: null,
+      serviceStart, totalGrossCents: null, amountsAdjusted: null, laborFromTotal: false,
+      lines: [{ description: 'Gartenpflege', category: 'Gartenpflege', categoryGuessed: false, amountCents: 30000, labor35aCents: null }],
+    }, { id, now: '2026-12-18T00:00:00Z' }))
+    const r = await save('2026-06-01')
+    assert.equal(r.assessment.serviceStart, '2026-06-01')
+    const v = await opened.read((db) => viewAssessment(db, r.assessment.id, uploadDir))
+    assert.equal(v.targetPeriod, '2025-07', 'die Leistung beginnt in 2025/2026')
+    // Durchsicht S4: Die Oberfläche rechnet den Umzug mit `placement`; ohne den Beginn sagte sie einen anderen Zeitraum voraus.
+    const link = (await opened.read(uploadLinks)).get('beginn.pdf')?.assessment ?? assert.fail('keine Auswertung am Beleg')
+    assert.equal(link.placement?.serviceStart, '2026-06-01')
+    assert.equal(link.period, '2025-07')
+    // Erneut ausgewertet ohne Beginn: Er fällt weg, es entscheidet wieder das Rechnungsdatum.
+    await save(null)
+    const again = await opened.read((db) => viewAssessment(db, r.assessment.id, uploadDir))
+    assert.equal(again.targetPeriod, '2026-07')
   })
 })

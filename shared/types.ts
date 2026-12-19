@@ -3227,7 +3227,7 @@ export type UploadLinks = {
   // einen am Beleg gewählten Zeitraum mitzieht (`periodAfterPlacing` in shared/assessment.ts), nur ohne gebuchte Zeile.
   assessment: {
     id: string; propertyId: string | null; open: boolean; period?: PeriodKey | null; periods?: PeriodKey[]
-    placement?: Pick<StoredAssessment, 'propertyId' | 'year' | 'requestedYear' | 'requestedPeriod' | 'invoiceDate' | 'serviceFrom' | 'serviceTo'>
+    placement?: Pick<StoredAssessment, 'propertyId' | 'year' | 'requestedYear' | 'requestedPeriod' | 'invoiceDate' | 'serviceFrom' | 'serviceTo'> & Partial<Pick<StoredAssessment, 'serviceStart'>>
   } | null
 }
 export type UploadEntry = UploadInfo & UploadLinks
@@ -3421,6 +3421,9 @@ export type StoredAssessment = {
   // keiner, je 'JJJJ-MM-TT'. Er entscheidet über den Zielzeitraum (`bookingPeriod`); vorher galt nur das Jahr.
   serviceFrom: string | null
   serviceTo: string | null
+  // Der Leistungsbeginn, wenn die Auswertung nur ihn und kein Ende gelesen hat (#1028), sonst null. Er entscheidet über
+  // den Zielzeitraum statt des Rechnungsdatums (`dayOfAssessment`).
+  serviceStart: string | null
   vendor: string | null
   invoiceDate: string | null
   totalGrossCents: number | null

@@ -2,7 +2,7 @@
 // Zeilen wird und in welchem Zustand eine Zeile ist.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { describeAssessment, detectedYear, replacedByLinking, lineDraft, lineState, linesFromExtraction, openTargets, withoutBooked, type DescribeContext, type NewLine } from '../src/assessment.ts'
+import { describeAssessment, detectedYear, serviceOfExtraction, replacedByLinking, lineDraft, lineState, linesFromExtraction, openTargets, withoutBooked, type DescribeContext, type NewLine } from '../src/assessment.ts'
 import { categoryDeviationPct, informsOnly } from '../../shared/assessment.ts'
 import type { CostItem, StoredAssessment, StoredAssessmentLine, Unit } from '../../shared/types.ts'
 import type { Allocation } from '../../shared/allocation.ts'
@@ -104,7 +104,7 @@ test('Entwurf einer KI-Zeile „Nicht umlagefähig“: ein gemerkter Schlüssel 
 // ---------- Abweichung zum Vorjahr beim Verknüpfen mit einer Schätzung ----------
 
 const assessmentOf = (patch: Partial<StoredAssessment> = {}): StoredAssessment => ({
-  id: 'a1', file: 'grundsteuer.pdf', propertyId: 'objekt-1', year: 2026, detectedYear: 2026, requestedYear: 2026, requestedPeriod: calendarPeriod(2026), serviceFrom: null, serviceTo: null, vendor: 'Stadt Musterstadt',
+  id: 'a1', file: 'grundsteuer.pdf', propertyId: 'objekt-1', year: 2026, detectedYear: 2026, requestedYear: 2026, requestedPeriod: calendarPeriod(2026), serviceFrom: null, serviceTo: null, serviceStart: null, vendor: 'Stadt Musterstadt',
   invoiceDate: '2026-02-15', totalGrossCents: 51240, amountsAdjusted: null, laborFromTotal: false, source: 'ki', invoiceNumber: null, eInvoiceNotes: [], nextIdx: 1, createdAt: '2026-02-20T10:00:00Z', ...patch,
 })
 const grundsteuer = (patch: Partial<CostItem>): CostItem => ({
@@ -439,4 +439,17 @@ test('Entwurf einer KI-Zeile (#801): ein gemerkter Schlüssel nach Geräten brin
   assert.equal(built.body.deviceKind, 'smokeAlarm')
   const ohne = costItemBody(lineDraft(fieldsOf('Wartung RWM', 'Sonstige Betriebskosten', 4000, 'devices', null), { vendor: 'Firma', invoiceFile: 'r.pdf' }, UNITS3), UNITS3, calendarPeriod(2026))
   assert.match('error' in ohne ? ohne.error : '', /Art der Geräte/)
+})
+
+// #983, #1028: Der Leistungszeitraum aus dem Beleg, beide Tage gültig und in der richtigen Reihenfolge. Liest die
+// Auswertung nur einen Beginn, wird er als `serviceStart` mitgeführt; ein Ende allein oder ein ungültiges Ende nicht.
+test('Leistungszeitraum aus der Auswertung: beide Tage, sonst nur ein Beginn ohne Ende', () => {
+  assert.deepEqual(serviceOfExtraction({ periodStart: '2026-01-01', periodEnd: '2026-12-31' }), { serviceFrom: '2026-01-01', serviceTo: '2026-12-31', serviceStart: null })
+  assert.deepEqual(serviceOfExtraction({ periodStart: '2026-06-01', periodEnd: null }), { serviceFrom: null, serviceTo: null, serviceStart: '2026-06-01' })
+  assert.deepEqual(serviceOfExtraction({ periodStart: '2026-06-01' }), { serviceFrom: null, serviceTo: null, serviceStart: '2026-06-01' })
+  assert.deepEqual(serviceOfExtraction({ periodStart: null, periodEnd: '2026-06-30' }), { serviceFrom: null, serviceTo: null, serviceStart: null })
+  // Ein Ende, das nicht passt (vor dem Beginn, kein Tag), macht auch den Beginn zweifelhaft
+  assert.deepEqual(serviceOfExtraction({ periodStart: '2026-06-01', periodEnd: '2026-05-01' }), { serviceFrom: null, serviceTo: null, serviceStart: null })
+  assert.deepEqual(serviceOfExtraction({ periodStart: '2026-06-01', periodEnd: '2026-02-30' }), { serviceFrom: null, serviceTo: null, serviceStart: null })
+  assert.deepEqual(serviceOfExtraction({ periodStart: '2026-02-30', periodEnd: null }), { serviceFrom: null, serviceTo: null, serviceStart: null })
 })

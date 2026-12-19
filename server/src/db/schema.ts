@@ -2610,9 +2610,12 @@ export const assessments = sqliteTable(
     // gibt. Nur mit Objekt (G-B7): Ein Zeitraum ist nur am Objekt bestimmt.
     requestedPeriod: text('requested_period').$type<PeriodKey>(),
     // Der Leistungszeitraum aus dem Beleg (#983), beide oder keiner; ohne Bedingung (sie bräuchte einen Neubau der
-    // Tabelle), geprüft beim Speichern (`serviceOfExtraction` in index.ts) und beim Lesen (`periodOfService`).
+    // Tabelle), geprüft beim Speichern (`serviceOfExtraction` in assessment.ts) und beim Lesen (`periodOfService`).
     serviceFrom: text('service_from'),
     serviceTo: text('service_to'),
+    // Der Leistungsbeginn, wenn die Auswertung nur ihn und kein Ende gelesen hat (#1028); nie zusammen mit dem
+    // Leistungszeitraum (`serviceOfExtraction` in assessment.ts). Ohne Bedingung wie die beiden davor.
+    serviceStart: text('service_start'),
     vendor: text('vendor'),
     invoiceDate: text('invoice_date'),
     totalGrossCents: integer('total_gross_cents'),

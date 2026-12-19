@@ -6,6 +6,14 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- Eingang: Liest die Auswertung eines Belegs nur den Beginn der Leistung und kein Ende, merkt sich Mietfuchs den Beginn.
+  Er bestimmt statt des Rechnungsdatums, in welchen Abrechnungszeitraum gebucht wird; liegt er nicht im gewählten, ist
+  die Ampel gelb und nennt den Leistungsbeginn; liegen Beginn und Rechnungsdatum in verschiedenen Zeiträumen, ist sie
+  immer gelb. Bestehende Auswertungen buchen wie bisher; wer will, wertet den Beleg
+  erneut aus ([#1028](https://github.com/speedone/mietfuchs/issues/1028)).
+
 ## [0.26.0] – 2026-12-19
 
 ### Hinzugefügt

@@ -1051,6 +1051,13 @@
       "when": 1797613591557,
       "tag": "0149_beleg_zeitraum",
       "breakpoints": true
+    },
+    {
+      "idx": 150,
+      "version": "6",
+      "when": 1797669946791,
+      "tag": "0150_leistungsbeginn_auswertung",
+      "breakpoints": true
     }
   ]
 }
