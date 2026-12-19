@@ -6,32 +6,7 @@ import { rentIncreaseLetterView } from './rentIncreaseLetter'
 import { monthSoll } from '../../shared/monthRate.ts'
 import { fmtEuro } from './api'
 
-const PLAN: RentIncreasePlan = {
-  kind: 'comparison', state: 'possible', reasons: [], refusals: [], warnings: [], needs: [], currentCents: 50000, currentSince: '2020-01-01',
-  receivedOn: '2026-11-20', today: '2026-11-20', capBaseDay: '2024-02-01', earliestReceivedOn: '2026-11-20', effectiveFrom: '2027-02', earliestEffectiveFrom: '2027-02',
-  consent: { consentEnd: '2027-01-31', consentEndOnWorkday: '2027-02-01', suitFrom: '2027-02-02', suitEnd: '2027-04-30' },
-  cap: { capDate: '2024-02-01', baseDay: '2024-02-01', baseCents: 50000, baseSource: 'schedule', percent: 20, reduced: false, modernizationCents: 0, limitCents: 60000 },
-  comparison: { centsPerM2: 1000, areaM2: 60, rentCents: 60000, operatingCostsCents: null, limitCents: 60000 },
-  index: null, maxCents: 60000, newCents: 58000, steps: [], staggered: null, legalValues: [],
-}
-const QUALIFIED = { name: 'Qualifizierter Mietspiegel Musterstadt 2025', asOf: '2025-04', field: 'Baujahr 1950 bis 1964, mittlere Lage', rangeLowCentsPerM2: 850, rangeHighCentsPerM2: 1100, availableAt: 'www.musterstadt.de/mietspiegel' }
-const BASIS: RentIncreaseBasis = {
-  version: 1, letterDate: '2026-11-20', request: { kind: 'comparison' }, plan: PLAN,
-  letter: {
-    justification: 'comparables', survey: null, expert: null, database: null,
-    comparables: [
-      { address: 'Ahornweg 3, 12345 Musterstadt', location: '1. OG links', areaM2: 58, centsPerM2: 1020 },
-      { address: 'Ahornweg 5, 12345 Musterstadt', location: 'EG rechts', areaM2: 62, centsPerM2: 1010 },
-      { address: 'Birkenstraße 8, 12345 Musterstadt', location: '2. OG Mitte', areaM2: 60, centsPerM2: 1050 },
-    ],
-    qualifiedSurvey: 'yes', qualified: QUALIFIED, recipientName: 'Anna und Ben Becker', severalLandlords: false, allLandlordsNamed: true, allTenantsNamed: true, extraParagraph: 'Für Rückfragen bin ich gern erreichbar.',
-  },
-  rentCap: { answer: 'no', answeredOn: '2026-11-20' },
-  sender: { name: 'Max Vermieter', address: 'Ahornstraße 3, 12345 Musterstadt', contact: 'Tel. 0123 456', returnLine: 'Max Vermieter · Ahornstraße 3, 12345 Musterstadt', footer: '' },
-  recipient: ['Anna und Ben Becker', 'Lindenweg 12', '12345 Musterstadt'], salutation: 'Guten Tag Anna und Ben Becker,',
-  premises: { propertyName: 'Haus', address: 'Lindenweg 12, 12345 Musterstadt', unitName: 'EG', areaM2: 60 }, inclusive: false,
-  prepayments: { operatingCents: 15000, heatingCents: 6000, flatRateCents: 0 }, sentPlan: null,
-}
+import { BASIS, PLAN, QUALIFIED } from './testing/rentIncreaseBasis'
 const text = (b: RentIncreaseBasis): string => {
   const v = rentIncreaseLetterView(b)
   return [v.subject, v.salutation, ...v.paragraphs, v.greeting, v.signature].join('\n').replace(/\u00a0/g, ' ')
@@ -388,25 +363,32 @@ test('#1041 Aufschlüsselung: Weg d mit Ankündigung der Heizkostenabrechnung', 
   expect(cold.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen'))).toMatch(/übrigen Betriebskosten von 170,00 € ab Januar 2027 habe ich Ihnen mit der Betriebskostenabrechnung mitgeteilt\. Die Vorauszahlung auf die Heiz- und Warmwasserkosten von 60,00 € bleibt unverändert\.$/)
 })
 
-// Durchsicht 4 zu #1041, S1: Kündigt die Betriebskostenabrechnung die ganze Vorauszahlung samt Heizung an, gilt eine
-// Ankündigung der Heizkostenabrechnung daneben nicht; Satz und Summe folgen dem Betrag, den die Übernahme in die Staffel
-// ergibt (monthSoll danach: 230,00 € statt 60,00 € + 150,00 €).
-test('#1041 Ankündigung samt Heizung schlägt die der Heizkostenabrechnung', () => {
-  const pre = { operatingCents: 15000, heatingCents: 6000, flatRateCents: 0, announced: { cents: 23000, from: '2027-01', coversHeating: true }, announcedHeating: { cents: 7500, from: '2025-01' } }
+// Durchsicht 5 zu #1041: Welche Ankündigung für den Heizteil gilt, entscheidet der Server (die jüngste Erklärung) und
+// rechnet die Vorauszahlungen nach Übernahme aller Ankündigungen (`takeover`); die Aufschlüsselung nimmt dann nur diese,
+// gesperrt eine Zeile „Vorauszahlungen insgesamt“ mit dem Betrag der sperrenden Ankündigung.
+test('#1041 Aufschlüsselung nach der Übernahme aller Ankündigungen', () => {
+  const pre = { operatingCents: 15000, heatingCents: 6000, flatRateCents: 0, announced: { cents: 23000, from: '2027-05', heatingCents: 6000, coversHeating: true }, announcedHeating: { cents: 8000, from: '2028-05' }, takeover: { operatingCents: 17000, heatingCents: 8000 } }
   const v = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: pre }))
-  const sentence = v.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen')) ?? ''
-  expect(sentence).not.toMatch(/Heizkostenabrechnung/)
-  // Übernommen: 170,00 € auf die übrigen Betriebskosten, die Heizstaffel bleibt (Ankündigung der ganzen Vorauszahlung).
-  const soll = monthSoll({ start: '2020-01-01', end: null, baseRents: [{ from: '2020-01', monthlyCents: 50000 }], prepayments: [{ from: '2020-01', monthlyCents: 15000 }, { from: '2027-01', monthlyCents: 17000 }], heatingPrepayments: [{ from: '2020-01', monthlyCents: 6000 }] }, '2027-02')
-  expect(v.breakdown?.rows.at(-1)?.before).toBe(fmtEuro(soll.baseRent + soll.prepayment + soll.heatingPrepayment).replace(/\u00a0/g, ' '))
-  expect(v.breakdown?.rows.map((r) => r.label)).not.toContain('Vorauszahlung auf die Heiz- und Warmwasserkosten')
+  expect(v.breakdown?.rows.slice(1)).toEqual([
+    { label: 'Vorauszahlung auf die Betriebskosten', before: '170,00 €', after: '170,00 €' },
+    { label: 'Vorauszahlung auf die Heiz- und Warmwasserkosten', before: '80,00 €', after: '80,00 €' },
+    { label: 'Summe im Monat', before: '750,00 €', after: '830,00 €', total: true },
+  ])
+  const blocked = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: { ...pre, takeover: { blocked: true as const, cents: 23000 } } }))
+  expect(blocked.breakdown?.rows.slice(1)).toEqual([
+    { label: 'Vorauszahlungen insgesamt', before: '230,00 €', after: '230,00 €' },
+    { label: 'Summe im Monat', before: '730,00 €', after: '810,00 €', total: true },
+  ])
 })
 
 // Durchsicht 4 zu #1041, K2: Übernimmt die Heizstaffel die Ankündigung erst nach dem Wirksamwerden, nennt der Satz auch
 // die Heizvorauszahlung von jetzt.
 test('#1041 neutrale Heizankündigung ohne Ankündigung der Betriebskosten', () => {
   const v = plain(rentIncreaseLetterView({ ...BASIS, prepayments: { operatingCents: 15000, heatingCents: 6000, flatRateCents: 0, announcedHeating: { neutral: true } } }))
-  expect(v.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen'))).toBe('Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht. Die Vorauszahlung auf die Betriebskosten von 150,00 € bleibt unverändert. Die Vorauszahlung auf die Heiz- und Warmwasserkosten von 60,00 € ändert dieses Schreiben nicht.')
+  expect(v.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen'))).toBe('Die monatlichen Vorauszahlungen auf die Betriebskosten von 150,00 € und auf die Heiz- und Warmwasserkosten von 60,00 € ändert dieses Schreiben nicht.')
+  // Ohne Betriebskostenvorauszahlung bleibt es beim Satz zur Heizvorauszahlung.
+  const only = plain(rentIncreaseLetterView({ ...BASIS, prepayments: { operatingCents: 0, heatingCents: 6000, flatRateCents: 0, announcedHeating: { neutral: true } } }))
+  expect(only.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen'))).toBe('Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht. Die Vorauszahlung auf die Heiz- und Warmwasserkosten von 60,00 € ändert dieses Schreiben nicht.')
 })
 
 // Durchsicht 4 zu #1041, K1: Gilt der Teil auch Wasser/Abwasser (#712), heißen Satz und Zeile so.
@@ -415,4 +397,7 @@ test('#1041 angekündigter Teil auch für Wasser', () => {
   const v = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: pre }))
   expect(v.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen'))).toMatch(/, davon 65,00 € auf Heizung, Warmwasser und Wasser\/Abwasser, habe ich/)
   expect(v.breakdown?.rows.map((r) => r.label)).toContain('Vorauszahlung für Heizung, Warmwasser und Wasser/Abwasser')
+  // Durchsicht 5, K-c: auch wenn die Ankündigung erst nach dem Wirksamwerden gilt (Zeile mit dem Betrag von jetzt)
+  const later = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: { ...pre, announced: { ...pre.announced, from: '2027-06' } } }))
+  expect(later.breakdown?.rows).toContainEqual({ label: 'Vorauszahlung für Heizung, Warmwasser und Wasser/Abwasser', before: '60,00 €', after: '60,00 €' })
 })

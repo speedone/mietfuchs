@@ -2114,10 +2114,17 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   „Ohne Heizung“ gilt nur, wenn eine Anlage der Wohnung getrennt abrechnet (`otherPlantOnly` in prepaymentSteps.ts, eine
   Regel mit der Übernahme; `heatingSeparateAtOf` in index.ts). Die Ankündigung der getrennten Heizkostenabrechnung der
   Anlagen der Wohnung friert als `prepayments.announcedHeating` ein (`announcedHeatingPrepayment`, gemessen an der
-  Heizstaffel), nur wenn eine Anlage der Wohnung im angekündigten Monat getrennt abrechnet und nie neben einer Ankündigung
-  der ganzen Vorauszahlung samt Heizung (Durchsicht 4). Gilt die Ankündigung der Betriebskostenabrechnung nur der übrigen
-  Vorauszahlung (Weg d), übernimmt sie nur eine Stufe von `prepayments`, keine der Heizstaffel. Deckt der angekündigte
-  Teil auch Wasser/Abwasser, trägt sie `coversWater` (#712).
+  Heizstaffel), nur wenn eine Anlage der Wohnung im angekündigten Monat getrennt abrechnet. **Für den Heizteil gilt die
+  jüngste Erklärung** (Durchsicht 5, `prepaymentAnnouncements`): die jüngste Heizkostenabrechnung (erst gewählt, dann
+  geprüft; eine ältere rückt nie nach) oder die jüngste Betriebskostenabrechnung, wenn ihre Ankündigung die Heizung
+  einschließt (`coveringSentAt`), nach `sentAt`. Ohne Monat (vor #317) ist ein Schreiben keine Ankündigung. Gilt die
+  Ankündigung der Betriebskostenabrechnung nur der übrigen Vorauszahlung (Weg d), übernimmt sie nur eine Stufe von
+  `prepayments`, keine der Heizstaffel. Deckt der angekündigte Teil auch Wasser/Abwasser, trägt sie `coversWater` (#712).
+  **Die Aufschlüsselung rechnet der Server** (`prepayments.takeover`, nur neue Grundlagen): alle versandten Ankündigungen
+  der Wohnung in der Reihenfolge ihres Versands mit `planPrepaymentSteps` und `stepWrites` in die Staffeln übernommen,
+  dann die Vorauszahlungen im Monat des Wirksamwerden; die Summe „mit Erhöhung“ ist damit das Soll des Mietkontos nach der
+  Übernahme. Sperrt die Übernahme einer Ankündigung, die im Monat noch gilt, steht ihr Betrag als „Vorauszahlungen
+  insgesamt“. Invariante über Zufallsbestände: client/src/rentIncreaseLetter.takeover.test.ts.
   Sortiert: dasselbe Objekt zuerst, dann nach Abstand der Fläche, dann `compareName`. Ob eine Wohnung vergleichbar ist
   (§ 558 Abs. 2 BGB), entscheidet der Vermieter; der Server prüft es nicht. Tests: rent-comparables.test.ts,
   api-mieterhoehung.test.ts.

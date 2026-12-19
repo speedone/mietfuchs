@@ -41,7 +41,7 @@ import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type Prepaymen
 import { euro } from '../../shared/operatingPower.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
 import { comparableUses, rentComparablesOf } from './rentComparables.ts'
-import { announcedHeatingPrepayment, announcedPrepayment, buildBasis, decided as decidedRentIncrease, decisionProblem, sentOf as sentRentIncrease, DECISION_TITLES as RENT_INCREASE_DECISION_TITLES, undoOf as undoRentIncrease, draftOf as draftOfRentIncrease, draftProblem, increaseToken as rentIncreaseToken, isDecision as isRentIncreaseDecision, isOpen as isOpenRentIncrease, planToken, RentIncreaseError, sendProblem, sendRequest, stepOf as rentIncreaseStepOf, stepWritten as rentStepWritten, viewOf as rentIncreaseViewOf, withoutStep, withStep, writesStep } from './rentIncreaseSave.ts'
+import { buildBasis, prepaymentAnnouncements, decided as decidedRentIncrease, decisionProblem, sentOf as sentRentIncrease, DECISION_TITLES as RENT_INCREASE_DECISION_TITLES, undoOf as undoRentIncrease, draftOf as draftOfRentIncrease, draftProblem, increaseToken as rentIncreaseToken, isDecision as isRentIncreaseDecision, isOpen as isOpenRentIncrease, planToken, RentIncreaseError, sendProblem, sendRequest, stepOf as rentIncreaseStepOf, stepWritten as rentStepWritten, viewOf as rentIncreaseViewOf, withoutStep, withStep, writesStep } from './rentIncreaseSave.ts'
 import { deleteRentIncrease, insertRentIncrease, readRentIncrease, readRentIncreases, readRentIncreasesOf, replaceRentIncrease } from './db/rentIncreases.ts'
 import { rentIncreaseBasisProblem, rentIncreaseLetterOf, rentSenderWarning } from '../../shared/rentIncreaseLetter.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
@@ -3916,19 +3916,26 @@ app.post('/api/tenancies/:id/rent-increases', async (req: Request, res: Response
     // Anschreiben der jüngsten versendeten Abrechnung des Objekts; das Schreiben nennt sie statt „bleiben unverändert“.
     // Durchsicht 3 zu #1041: mit Ende des Zeitraums und den Anlagen der Wohnung, damit „ohne Heizung“ nur gilt, wo ihre
     // eigene Anlage getrennt abrechnet; dazu die Ankündigung der getrennten Heizkostenabrechnung (Weg d).
+    // Durchsicht 5 zu #1041: alle versandten Abrechnungen des Objekts und die Heizkostenabrechnungen der Anlagen der Wohnung,
+    // für die Ankündigungen im Schreiben und die Aufschlüsselung nach Übernahme in die Staffeln (`prepaymentAnnouncements`).
     const property = ctx.property
     const separateAt = property ? await heatingSeparateAtOf(db, property.id) : undefined
     const rules = rulesOf(property ?? undefined)
-    const sentLetters = (await readClosedSettlements(db)).filter((c) => c.propertyId === property?.id).map((c) => {
-      const span = separateAt ? periodOfKey(rules, c.period) : null
-      return { sentAt: c.sentAt, letters: frozenStepLetters(c.settlement), withoutHeating: frozenWithoutHeating(c.settlement), ...(span && separateAt ? { periodTo: span.to, heatingSeparateAt: separateAt } : {}) }
+    const operating = (await readClosedSettlements(db)).filter((c) => c.propertyId === property?.id).flatMap((c) => {
+      const span = periodOfKey(rules, c.period)
+      return span ? [{ scope: 'all' as const, sentAt: c.sentAt, closedAt: c.closedAt, periodTo: span.to, letters: frozenStepLetters(c.settlement), withoutHeating: frozenWithoutHeating(c.settlement) }] : []
     })
-    const effective = plan.effectiveFrom ?? day.slice(0, 7)
-    const announced = announcedPrepayment(sentLetters, ctx.tenancy, effective)
-    const serving = new Set((await readHeatingPlants(db)).filter((p) => p.propertyId === ctx.unit.propertyId && servesUnit(p, ctx.unit)).map((p) => p.id))
-    const heatingSent = (await readClosedHeatingSettlements(db)).filter((c) => serving.has(c.plantId)).map((c) => ({ sentAt: c.sentAt, letters: frozenStepLetters(c.settlement) }))
-    const announcedHeating = announcedHeatingPrepayment(heatingSent, ctx.tenancy, effective, { ...(separateAt ? { separateAt } : {}), announced })
-    const basis = buildBasis({ today: day, request, plan, letter: letter.letter, ...ctx, settings, texts, announced, announcedHeating })
+    const plants = (await readHeatingPlants(db)).filter((p) => p.propertyId === ctx.unit.propertyId && servesUnit(p, ctx.unit))
+    const heating = (await readClosedHeatingSettlements(db)).flatMap((c) => {
+      const plantOf = plants.find((p) => p.id === c.plantId)
+      const span = plantOf ? periodOfKey(plantRules(plantOf, rules), c.period) : null
+      return span ? [{ scope: 'heating' as const, sentAt: c.sentAt, closedAt: c.closedAt, periodTo: span.to, letters: frozenStepLetters(c.settlement) }] : []
+    })
+    const { announced, announcedHeating, takeover } = prepaymentAnnouncements({
+      operating, heating, tenancy: ctx.tenancy, month: plan.effectiveFrom ?? day.slice(0, 7), today: day,
+      ...(separateAt ? { separateAt } : {}), vatAt: await vatAtOf(db, [ctx.tenancy]),
+    })
+    const basis = buildBasis({ today: day, request, plan, letter: letter.letter, ...ctx, settings, texts, announced, announcedHeating, takeover })
     const draft = draftOfRentIncrease({ id: newId(), tenancyId: ctx.tenancy.id, today: day, basis })
     await db.transaction(async (tx) => insertRentIncrease(tx, draft))
     return { created: rentIncreaseViewOf(draft, ctx.tenancy) }

@@ -263,20 +263,24 @@ function breakdownRows(b: RentIncreaseBasis, current: number, next: number, effe
   // Durchsicht 2 zu #1041, M1: Gilt der angekündigte Betrag der ganzen Vorauszahlung, ohne die Teile zu nennen, oder ist
   // unbekannt, ob er die Heizung enthält, wird nichts verteilt: eine Zeile „Vorauszahlungen insgesamt“. Nur wenn er die
   // Heizung sicher nicht enthält (`coversHeating: false`), bleibt die Heizvorauszahlung daneben stehen.
-  const whole = takesAnnounced && a.heatingCents === undefined && a.coversHeating !== false && pre.heatingCents > 0
-  const operating = whole ? 0 : takesAnnounced ? a.cents - (a.heatingCents ?? 0) : pre.operatingCents
-  // Durchsicht 3 zu #1041, S: die Ankündigung der getrennten Heizkostenabrechnung (Weg d), wenn sie bis zum Wirksamwerden
-  // beginnt.
-  const h = heatingAnnouncementOf(pre)
+  // Durchsicht 5 zu #1041: Neue Grundlagen tragen die Vorauszahlungen nach Übernahme aller Ankündigungen (`takeover`, vom
+  // Server mit den Regeln der Übernahme gerechnet); dann gilt nur das, gesperrt eine Zeile „Vorauszahlungen insgesamt“.
+  const take = pre.takeover
+  const blockedCents = take !== undefined && 'blocked' in take ? take.cents : null
+  const whole = take !== undefined ? blockedCents !== null : takesAnnounced && a.heatingCents === undefined && a.coversHeating !== false && pre.heatingCents > 0
+  const wholeCents = blockedCents ?? (takesAnnounced ? a.cents : 0)
+  const h = pre.announcedHeating
   const takesHeating = h !== undefined && !('neutral' in h) && h.from <= effective
   const announcedPart = takesAnnounced && a.heatingCents !== undefined
-  const heating = whole ? 0 : takesHeating ? h.cents : announcedPart ? a.heatingCents ?? 0 : pre.heatingCents
-  // Durchsicht 4 zu #1041, K1: Deckt der angekündigte Teil auch Wasser/Abwasser (#712), heißt die Zeile so.
-  const heatingLabel = announcedPart && a.coversWater === true ? secondPrepaymentLabel(true, 'prepayment') : 'Vorauszahlung auf die Heiz- und Warmwasserkosten'
+  const operating = whole ? 0 : take !== undefined && !('blocked' in take) ? take.operatingCents : takesAnnounced ? a.cents - (a.heatingCents ?? 0) : pre.operatingCents
+  const heating = whole ? 0 : take !== undefined && !('blocked' in take) ? take.heatingCents : takesHeating ? h.cents : announcedPart ? a.heatingCents ?? 0 : pre.heatingCents
+  // Durchsicht 4 und 5 zu #1041 (K1, K-c): Deckt der zweite Teil laut der Ankündigung auch Wasser/Abwasser (#712), heißt
+  // die Zeile so, auch wenn die Ankündigung erst nach dem Wirksamwerden gilt; derselbe Name wie im Satz.
+  const heatingLabel = coversWaterOf(pre) ? secondPrepaymentLabel(true, 'prepayment') : 'Vorauszahlung auf die Heiz- und Warmwasserkosten'
   const fixed: [string, number][] = [
     ...(pre.parkingCents !== undefined ? [[`Stellplatz${pre.parkingLabel ? ` (${pre.parkingLabel})` : ''}`, pre.parkingCents] as [string, number]] : []),
     ...(pre.flatRateCents > 0 ? [[flatRateName(pre.flatRateCovers), pre.flatRateCents] as [string, number]] : []),
-    ...(whole ? [['Vorauszahlungen insgesamt', a.cents] as [string, number]] : []),
+    ...(whole ? [['Vorauszahlungen insgesamt', wholeCents] as [string, number]] : []),
     ...(operating > 0 ? [['Vorauszahlung auf die Betriebskosten', operating] as [string, number]] : []),
     ...(heating > 0 ? [[heatingLabel, heating] as [string, number]] : []),
   ]
@@ -328,17 +332,14 @@ export { surveyStale } from '../../shared/rentIncreaseLetter.ts'
 
 // Der Satz zu angekündigten Anpassungen. Neue Grundlagen (sie sagen, ob der Betrag die Heizung enthält, oder tragen die
 // Ankündigung der Heizkostenabrechnung) bekommen `currentAnnouncedSentence`, ältere den Satz von vorher (wortgleich).
-// Durchsicht 4 zu #1041, S1: Neben einer Ankündigung der ganzen Vorauszahlung samt Heizung gilt die der
-// Heizkostenabrechnung nicht (die Übernahme in die Staffel folgt der Betriebskostenabrechnung).
-function heatingAnnouncementOf(pre: RentIncreaseBasis['prepayments']): AnnouncedPrepayment | undefined {
+// Durchsicht 5 zu #1041 (K-c, K-a): ob der zweite Teil laut der Ankündigung der Betriebskostenabrechnung auch
+// Wasser/Abwasser deckt (#712), und sein Name im Satz.
+function coversWaterOf(pre: RentIncreaseBasis['prepayments']): boolean {
   const a = pre.announced
-  if (a !== undefined && !('neutral' in a) && (a.coversHeating === true || a.heatingCents !== undefined)) return undefined
-  return pre.announcedHeating
+  return a !== undefined && !('neutral' in a) && a.coversWater === true
 }
-
-// Der zweite Teil der Vorauszahlung im Satz: mit Wasser/Abwasser nach `secondPrepaymentLabel` (#712), sonst wie bisher.
-function secondPartName(a: AnnouncedPrepayment): string {
-  return !('neutral' in a) && a.coversWater === true ? `für ${secondPrepaymentLabel(true)}` : 'auf die Heiz- und Warmwasserkosten'
+function heatingPartName(pre: RentIncreaseBasis['prepayments']): string {
+  return coversWaterOf(pre) ? secondPrepaymentLabel(true) : 'die Heiz- und Warmwasserkosten'
 }
 
 function announcedText(pre: RentIncreaseBasis['prepayments'], we: boolean): string {
@@ -354,27 +355,31 @@ function announcedText(pre: RentIncreaseBasis['prepayments'], we: boolean): stri
 function currentAnnouncedSentence(pre: RentIncreaseBasis['prepayments'], we: boolean): string {
   const told = we ? 'haben wir Ihnen' : 'habe ich Ihnen'
   const a = pre.announced
-  const h = heatingAnnouncementOf(pre)
-  const out = ['Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht.']
+  const h = pre.announcedHeating
+  const partName = heatingPartName(pre)
+  const head = 'Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht.'
+  // Durchsicht 5 zu #1041, K-b: keine Ankündigung der Betriebskostenabrechnung, die der Heizkostenabrechnung erst nach dem
+  // Wirksamwerden übernommen: ein Satz für beide Vorauszahlungen.
+  if (a === undefined && h !== undefined && 'neutral' in h && pre.operatingCents > 0 && pre.heatingCents > 0) {
+    return `Die monatlichen Vorauszahlungen auf die Betriebskosten von ${fmtEuro(pre.operatingCents)} und auf ${partName} von ${fmtEuro(pre.heatingCents)} ändert dieses Schreiben nicht.`
+  }
+  const out = [head]
   if (a !== undefined && !('neutral' in a)) {
-    const partName = a.coversWater === true ? secondPrepaymentLabel(true) : 'die Heiz- und Warmwasserkosten'
     const part = a.heatingCents !== undefined ? `, davon ${fmtEuro(a.heatingCents)} auf ${partName},` : ''
     // Durchsicht 4 zu #1041, K4: „Ihre neue Vorauszahlung … von“ statt „Ihre Anpassung der Vorauszahlung … auf“
     const what = a.coversHeating === false ? `Ihre neue Vorauszahlung auf die übrigen Betriebskosten von ${fmtEuro(a.cents)}` : `Ihre Anpassung auf ${fmtEuro(a.cents)}`
     out.push(`${what} ab ${monthLabel(a.from)}${part} ${told} mit der Betriebskostenabrechnung mitgeteilt.`)
-    if (a.coversHeating !== false && a.heatingCents === undefined && pre.heatingCents > 0) out.push('Der Betrag gilt Ihren Vorauszahlungen insgesamt, einschließlich der Heiz- und Warmwasserkosten.')
+    if (a.coversHeating !== false && a.heatingCents === undefined && pre.heatingCents > 0) out.push(`Der Betrag gilt Ihren Vorauszahlungen insgesamt, einschließlich der ${coversWaterOf(pre) ? secondPrepaymentLabel(true) : 'Heiz- und Warmwasserkosten'}.`)
   } else if (a === undefined && pre.operatingCents > 0) {
     out.push(`Die Vorauszahlung auf die Betriebskosten von ${fmtEuro(pre.operatingCents)} bleibt unverändert.`)
   }
   if (h !== undefined && !('neutral' in h)) {
-    out.push(`Ihre neue Vorauszahlung auf die Heiz- und Warmwasserkosten von ${fmtEuro(h.cents)} ab ${monthLabel(h.from)} ${told} mit der Heizkostenabrechnung mitgeteilt.`)
+    out.push(`Ihre neue Vorauszahlung auf ${partName} von ${fmtEuro(h.cents)} ab ${monthLabel(h.from)} ${told} mit der Heizkostenabrechnung mitgeteilt.`)
   } else if (h !== undefined && a === undefined && pre.heatingCents > 0) {
-    // Durchsicht 4 zu #1041, K2: neutrale Ankündigung der Heizkostenabrechnung, keine der Betriebskostenabrechnung. Die
-    // Heizvorauszahlung ändert sich später (übernommen nach dem Wirksamwerden), deshalb nicht „bleibt unverändert“; der
-    // Name des Teils nach #712 (`secondPrepaymentLabel`).
-    out.push(`Die Vorauszahlung ${secondPartName(h)} von ${fmtEuro(pre.heatingCents)} ändert dieses Schreiben nicht.`)
+    // Durchsicht 4 zu #1041, K2: Die Heizvorauszahlung ändert sich erst nach dem Wirksamwerden, deshalb nicht „bleibt unverändert“.
+    out.push(`Die Vorauszahlung auf ${partName} von ${fmtEuro(pre.heatingCents)} ändert dieses Schreiben nicht.`)
   } else if (h === undefined && a !== undefined && !('neutral' in a) && a.coversHeating === false && pre.heatingCents > 0) {
-    out.push(`Die Vorauszahlung auf die Heiz- und Warmwasserkosten von ${fmtEuro(pre.heatingCents)} bleibt unverändert.`)
+    out.push(`Die Vorauszahlung auf ${partName} von ${fmtEuro(pre.heatingCents)} bleibt unverändert.`)
   }
   return out.join(' ')
 }

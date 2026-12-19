@@ -219,9 +219,21 @@ test('#1041 angekündigte Heizvorauszahlung: nur bei getrennter Abrechnung', asy
   const endedBefore = (month: string): boolean => month < '2025-01'
   assert.equal(announcedHeatingPrepayment(sent, t, '2027-02', { separateAt: endedBefore }), null)
   assert.deepEqual(announcedHeatingPrepayment(sent, t, '2027-02', { separateAt: () => true }), { cents: 7500, from: '2025-01' })
-  const whole = { cents: 23000, from: '2027-01', coversHeating: true }
-  assert.equal(announcedHeatingPrepayment(sent, t, '2027-02', { separateAt: () => true, announced: whole }), null)
-  assert.deepEqual(announcedHeatingPrepayment(sent, t, '2027-02', { separateAt: () => true, announced: { ...whole, cents: 17000, coversHeating: false } }), { cents: 7500, from: '2025-01' })
+  // Durchsicht 5: Eine später versandte Betriebskostenabrechnung, die die Heizung einschließt, ist die jüngere Erklärung.
+  assert.equal(announcedHeatingPrepayment(sent, t, '2027-02', { separateAt: () => true, coveringSentAt: '2026-12-01' }), null)
+  assert.deepEqual(announcedHeatingPrepayment(sent, t, '2027-02', { separateAt: () => true, coveringSentAt: '2024-06-01' }), { cents: 7500, from: '2025-01' })
+})
+
+// Durchsicht 5 zu #1041, M2: erst die jüngste Heizkostenabrechnung wählen, dann prüfen; eine ältere rückt nicht nach.
+// Ohne Monat (vor #317) ist sie keine Ankündigung (K-d).
+test('#1041 Heizvorauszahlung: die jüngste Heizkostenabrechnung zählt', async () => {
+  const { announcedHeatingPrepayment } = await import('../src/rentIncreaseSave.ts')
+  const t = { id: 't1', prepayments: [{ from: '2020-01', monthlyCents: 15000 }], heatingPrepayments: [{ from: '2020-01', monthlyCents: 6000 }] }
+  const old: StepLetter = { tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG', cents: 9000, from: '2025-09' }
+  const late: StepLetter = { ...old, cents: 8000, from: '2026-09' }
+  const separateAt = (month: string): boolean => month <= '2025-12'
+  assert.equal(announcedHeatingPrepayment([{ sentAt: '2025-06-15', letters: [old] }, { sentAt: '2026-06-15', letters: [late] }], t, '2027-02', { separateAt }), null)
+  assert.equal(announcedHeatingPrepayment([{ sentAt: '2025-06-15', letters: [old] }, { sentAt: '2026-06-15', letters: [{ ...late, from: null }] }], t, '2027-02', { separateAt: () => true }), null)
 })
 
 // Durchsicht 4 zu #1041, K1: Deckt der Teil für die Heizung auch Wasser/Abwasser, steht das in der Grundlage.

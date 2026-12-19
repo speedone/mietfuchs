@@ -74,6 +74,14 @@ Volltextfassung war nicht auffindbar).
    einer Ankündigung der ganzen Vorauszahlung samt Heizung (Server und Schreiben). Ist sie neutral und kündigt die
    Betriebskostenabrechnung nichts an, nennt der Satz auch die Heizvorauszahlung. Deckt der angekündigte Teil Wasser/Abwasser
    (`coversWater`, #712), heißen Satz und Zeile „Heizung, Warmwasser und Wasser/Abwasser“.
+   **Durchsicht 5**: Für den Heizteil gilt die jüngste Erklärung nach Versanddatum, die jüngste Heizkostenabrechnung
+   unter Weg d oder die jüngste Betriebskostenabrechnung, deren Ankündigung die Heizung einschließt; eine ältere rückt
+   nicht nach, ein Schreiben ohne Monat ist keine Ankündigung. Die Beträge der Aufschlüsselung friert der Server ein
+   (`prepayments.takeover`): die Vorauszahlungen im Monat des Wirksamwerdens, wenn alle versandten Ankündigungen nach den
+   Regeln von „In die Staffel übernehmen“ übernommen sind; gesperrt eine Zeile „Vorauszahlungen insgesamt“. Ohne
+   Ankündigung der Betriebskostenabrechnung und mit neutraler der Heizkostenabrechnung nennt ein Satz beide
+   Vorauszahlungen („Die monatlichen Vorauszahlungen auf die Betriebskosten von … und auf die Heiz- und
+   Warmwasserkosten von … ändert dieses Schreiben nicht.“).
 5. **Vergütung als Hauswart**: Es gibt einen Betrag (`Tenancy.caretakerFees`, #830, mit der Miete verrechnet). `buildBasis`
    friert ihn im Monat des Wirksamwerdens als `prepayments.caretakerCents` ein (nur über 0); die Aufschlüsselung zeigt
    „Abzüglich Ihrer Vergütung als Hauswart“ und „Zu zahlen im Monat“. Verrechnet wird höchstens der Monatsbetrag, wie im
