@@ -95,7 +95,7 @@ import {
   closeHeatingSettlement, findClosedHeatingSettlement, heatingSettlementHistory, reopenHeatingSettlement, separateHeatingSettlements, separateHeatingSettlementsOf, setHeatingSentAt,
 } from './db/heatingSettlements.ts'
 import {
-  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, smallRepairDroppedText, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, closedCommercialParts, saveCostItemSplit, setCostItemsInputVat, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
+  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, smallRepairDroppedText, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, closedCommercialParts, saveCostItemSplit, setCostItemsInputVat, bulkCostItems, deleteCostItems, CostBulkError, COST_BULK_MAX, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
   findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
   TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, isCalendarDay, type CollectionName, tenancySmallRepairCounts,
 } from './db/repository.ts'
@@ -299,6 +299,8 @@ app.use((req, res, next) => {
 // Mehrere Belege auf einmal löschen (#974) nennt bis zu 1000 Namen; lange Namen sind dann mehr als die 100 kB, die
 // express.json() sonst annimmt. Nur diese Route bekommt mehr, an derselben Stelle wie das allgemeine Lesen.
 app.use('/api/uploads/delete', express.json({ limit: '1mb' }))
+// Ebenso mehrere Kostenpositionen (#1012): bis zu 1000 Kennungen mit ihrem Stand als Prüfwert.
+app.use(['/api/cost-items/bulk', '/api/cost-items/delete'], express.json({ limit: '1mb' }))
 app.use(express.json())
 
 // Die laufende Anfrage, für das Änderungsjournal (#318): `writeData` nimmt daraus Route und Satz
@@ -870,6 +872,29 @@ app.put('/api/cost-items/input-vat', async (req, res) => {
     return setCostItemsInputVat(db, body)
   }))
 })
+// Mehrere Positionen gemeinsam ändern oder löschen (#1012): ganz oder gar nicht, ein Eintrag im Verlauf. Das Objekt ist
+// Pflicht (`propertyOf`), jede Position muss dazu gehören (`requireInProperty` nennt dann beide Objekte).
+app.put('/api/cost-items/bulk', async (req, res) => {
+  res.json(await writeData(async (db) => {
+    await requireBulkInProperty(db, req)
+    return bulkCostItems(db, await propertyOf(db, req), bodyObject(req))
+  }))
+})
+app.post('/api/cost-items/delete', async (req, res) => {
+  res.json(await writeData(async (db) => {
+    await requireBulkInProperty(db, req)
+    return { deleted: await deleteCostItems(db, await propertyOf(db, req), bodyObject(req)) }
+  }))
+})
+async function requireBulkInProperty(db: Database, req: Request): Promise<void> {
+  const rows = bodyObject(req).items
+  // Die Obergrenze prüft `bulkSelection`; vorher keine Nachschlage je Kennung (Durchsicht K8)
+  if (!Array.isArray(rows) || rows.length > COST_BULK_MAX) return
+  for (const row of rows) {
+    const id = typeof row === 'object' && row !== null ? Reflect.get(row, 'id') : undefined
+    if (typeof id === 'string') await requireInProperty(db, req, 'costItems', id)
+  }
+}
 app.post('/api/costItems/split/preview', async (req, res) => {
   res.json(await readData(async (db) => ({ parts: await previewCostItemSplit(db, await propertyOf(db, req, true), bodyObject(req), null) })))
 })
@@ -7998,6 +8023,7 @@ app.use('/api', (err: unknown, req: Request, res: Response, next: NextFunction) 
   if (err instanceof FolderError) return res.status(err.status).json({ error: err.message, ...(err.subjectChange ? { subjectChange: err.subjectChange } : {}) })
   // Umsatzsteuer (#316): bei einer Rückfrage mit Liste (E6).
   if (err instanceof VatDataError) return res.status(err.status).json({ error: err.message, ...(err.details ?? {}) })
+  if (err instanceof CostBulkError) return res.status(err.status).json({ error: err.message })
   if (err instanceof EquipmentError || err instanceof DutySettingError || err instanceof ReminderError || err instanceof WorkError || err instanceof DamageError) return res.status(err.status).json({ error: err.message })
   // Ablehnungen, deren Meldung schon für den Nutzer geschrieben ist (#92).
   if (err instanceof RouteProblem || err instanceof CrossPropertyError || err instanceof PeriodError || err instanceof PeriodConflict || err instanceof TenantChangeError || err instanceof BookingRefusal || err instanceof HeatingError || err instanceof DepositError || err instanceof InstallmentError || err instanceof BankError || err instanceof DepositHoldError || err instanceof LetterInputError || err instanceof LetterDesignError || err instanceof StaleTenancyError || err instanceof LawOverrideError || err instanceof IbanRefusal || err instanceof PaymentError || err instanceof ContractError || err instanceof MeterRestError || err instanceof LocalRentError || err instanceof RentDataError || err instanceof RentIncreaseError || err instanceof TenancyStartMissing || err instanceof ClosedAtUnreadable || err instanceof NewerFrozenFormat) {

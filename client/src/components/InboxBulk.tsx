@@ -4,8 +4,12 @@
 import { useEffect, useId, useRef } from 'react'
 import { batchDone, batchProgressText, selectAllLabel, selectedCountText, type BatchStatus, type SelectionState } from '../inboxSelection'
 
-export function SelectAllRow({ count, state, onToggle, note, selected }: {
+// Auch auf der Seite Kosten (#1012): dort mit „Position“ statt „Beleg“ (`countText`).
+export function SelectAllRow({ count, state, onToggle, note, selected, countText = selectedCountText, disabled = false }: {
   count: number
+  // Gesperrt, solange eine Aktion für die Auswahl läuft (Kosten, #1012)
+  disabled?: boolean
+  countText?: (n: number) => string
   state: SelectionState
   onToggle: () => void
   // Was eine Aktion übergangen hat (schon ausgewertete Belege)
@@ -16,13 +20,13 @@ export function SelectAllRow({ count, state, onToggle, note, selected }: {
   // Der Teilzustand ist keine Eigenschaft von HTML, nur von DOM: Vorleser sagen ihn als „teilweise“ an.
   useEffect(() => { if (ref.current) ref.current.indeterminate = state === 'some' }, [state])
   return (
-    <div className="row center">
+    <div className="row center no-print">
       <label className="row center">
-        <input ref={ref} type="checkbox" data-select-all checked={state === 'all'} onChange={onToggle} />
+        <input ref={ref} type="checkbox" data-select-all checked={state === 'all'} disabled={disabled} onChange={onToggle} />
         {selectAllLabel(count)}
       </label>
       {/* Die Zahl der Auswahl für Vorleser; sichtbar steht sie in der Leiste */}
-      <span className="sr-only" role="status">{selected > 0 ? selectedCountText(selected) : ''}</span>
+      <span className="sr-only" role="status">{selected > 0 ? countText(selected) : ''}</span>
       {/* Immer da, damit Vorleser den Satz ansagen, sobald er erscheint */}
       <span className="muted" role="status">{note}</span>
     </div>

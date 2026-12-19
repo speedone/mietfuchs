@@ -33,6 +33,8 @@ export const ROUTE_SENTENCES: Readonly<Record<string, RouteSentence>> = {
   'POST /api/costItems/split': s('Kostenposition aufgeteilt angelegt', 'cost_items'),
   'PUT /api/costItems/:id/split': s('Kostenposition aufgeteilt', 'cost_items'),
   'PUT /api/cost-items/input-vat': s('Umsatzsteuer nachgetragen', 'cost_items'),
+  'PUT /api/cost-items/bulk': s('Kostenpositionen gemeinsam geändert', 'cost_items'),
+  'POST /api/cost-items/delete': s('Kostenpositionen gelöscht', 'cost_items'),
   'POST /api/tenancies/:id/change': s('Mieterwechsel', 'tenancies'),
   'PUT /api/tenancies/:id/vat-convert': s('Beträge auf netto umgestellt', 'tenancies'),
   'POST /api/properties': s('Objekt angelegt', 'properties'),
