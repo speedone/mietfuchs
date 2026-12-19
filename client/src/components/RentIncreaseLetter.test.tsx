@@ -73,3 +73,27 @@ test('Mieterhöhung, Druck: die Erklärung zur Indexmiete hat keine Zustimmungse
   await waitFor(() => expect(document.body.classList.contains('print-rent-increase')).toBe(true))
   expect(document.head.querySelector('style[data-page-numbers]')).toBeNull()
 })
+
+// #1041: Die Aufschlüsselung steht als Tabelle nach ihrem Absatz; ohne sie keine Tabelle.
+test('#1041 Aufschlüsselung: Tabelle mit Spaltenköpfen nach ihrem Absatz, Summenzeilen hervorgehoben', () => {
+  const { container, unmount } = render(<RentIncreaseLetterSheet increase={{ basis: { ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: { operatingCents: 15000, heatingCents: 0, flatRateCents: 0 } } }} />)
+  const table = container.querySelector('table[aria-label="Aufschlüsselung im Monat"]')
+  if (!table) return expect.unreachable('keine Tabelle')
+  expect(table.closest('.letter-body > div')?.querySelector('p')?.textContent).toMatch(/^Zur Übersicht, was Sie ab Februar 2027 im Monat zahlen/)
+  expect([...table.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual(['', 'Ohne Erhöhung', 'Mit Erhöhung'])
+  expect([...table.querySelectorAll('tbody tr')].map((tr) => tr.textContent?.replace(/\u00a0/g, ' '))).toEqual([
+    'Nettokaltmiete500,00 €600,00 €', 'Vorauszahlung auf die Betriebskosten150,00 €150,00 €', 'Summe im Monat650,00 €750,00 €',
+  ])
+  expect(table.querySelectorAll('tbody tr.subtotal').length).toBe(1)
+  unmount()
+  const plain = render(<RentIncreaseLetterSheet increase={{ basis: BASIS }} />)
+  expect(plain.container.querySelector('table')).toBeNull()
+})
+
+// Durchsicht #1041 S1: Übersteigt die Vergütung als Hauswart den Monatsbetrag, steht der Satz zum Rest unter der Tabelle.
+test('#1041 Aufschlüsselung: der Satz zum getrennt gezahlten Rest steht unter der Tabelle', () => {
+  const { container } = render(<RentIncreaseLetterSheet increase={{ basis: { ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: { operatingCents: 0, heatingCents: 0, flatRateCents: 0, caretakerCents: 55000 } } }} />)
+  const table = container.querySelector('table[aria-label="Aufschlüsselung im Monat"]')
+  const after = table?.closest('.table-scroll')?.nextElementSibling
+  expect(after?.textContent?.replace(/\u00a0/g, ' ')).toBe('Den Rest Ihrer Vergütung als Hauswart, ohne die Erhöhung 50,00 € im Monat, erhalten Sie getrennt.')
+})

@@ -180,6 +180,8 @@ const SHIPPED: readonly string[] = [
   'practice.vpi-series|||{"table":"61111-0002","base":2020}',
   'bgb.rent-survey-update-years|||2',
   'bgb.tenant-fixtures-excluded|||true',
+  // Vergleichswohnungen (#1041)
+  'bgb.rent-comparables-equipment|||{"equipmentRequired":false,"identifiable":true}',
   // Prüfpflichten der Ausstattung (#801)
   'trinkwv.legionella|||{"storageLitres":400,"pipeLitres":3,"maxUnitsExempt":2,"intervalMonths":36,"firstFromMonths":3,"firstToMonths":12}',
   'trinkwv.record-retention|||{"years":10}',

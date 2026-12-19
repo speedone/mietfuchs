@@ -738,6 +738,33 @@ test('#829 Mieterhöhung: das Schreiben hält die Stellplatzmiete im Monat des W
   assert.equal('parkingCents' in enthalten.prepayments, false)
 })
 
+// Durchsicht 7 zu #1041, K3: Die Grundlage merkt sich, ob eine Staffel nach dem Monat von heute und bis zum Wirksamwerden
+// eine Stufe führt; ohne solche Stufe fehlt die Angabe (Grundlage wie vorher).
+test('#1041 Mieterhöhung: Stufe zwischen heute und dem Wirksamwerden', () => {
+  const base = tenancyOf({})
+  const full: Tenancy = { ...base, unitId: 'w', tenantName: 'Becker', persons: 1, personHistory: [], prepayments: [{ from: '2020-01', monthlyCents: 15000 }], prepaymentOverrides: {} }
+  const p = plan(comparison({ receivedOn: '2026-11-20' }), base)
+  assert.equal(p.effectiveFrom, '2027-02')
+  const letter = {
+    justification: 'expert' as const, survey: null, expert: { name: 'Muster', date: '2026-10-01' }, database: null, comparables: [],
+    qualifiedSurvey: 'no' as const, qualified: null, recipientName: 'Becker', severalLandlords: false, allLandlordsNamed: true, allTenantsNamed: true, extraParagraph: '',
+  }
+  const property: Property = { id: 'o', name: 'Haus', kind: 'mfh', address: '', landlordName: null, iban: null, paymentDeadlineDays: null, rentCapReduced: false, state: 'BY', tightMarket: null }
+  const settings = { landlordName: 'Vera', iban: '', paymentDeadlineDays: 14, landlordAddress: '', landlordContact: '' }
+  const input = { today: '2026-11-20', request: comparison({ receivedOn: '2026-11-20' }), plan: p, letter, unit: { name: 'EG', areaM2: 60 }, property, settings }
+  const flag = (t: Tenancy): boolean | undefined => buildBasis({ ...input, tenancy: t }).prepayments.stepsUntilEffective
+  assert.equal(flag(full), undefined)
+  assert.equal(flag({ ...full, prepayments: [...full.prepayments, { from: '2027-01', monthlyCents: 16000 }] }), true)
+  assert.equal(flag({ ...full, prepayments: [...full.prepayments, { from: '2027-02', monthlyCents: 16000 }] }), true)
+  // Im Monat von heute oder nach dem Wirksamwerden: keine Angabe.
+  assert.equal(flag({ ...full, prepayments: [...full.prepayments, { from: '2026-11', monthlyCents: 16000 }] }), undefined)
+  assert.equal(flag({ ...full, prepayments: [...full.prepayments, { from: '2027-03', monthlyCents: 16000 }] }), undefined)
+  assert.equal(flag({ ...full, heatingPrepayments: [{ from: '2026-12', monthlyCents: 6000 }] }), true)
+  assert.equal(flag({ ...full, flatRates: [{ from: '2027-01', monthlyCents: 3000 }] }), true)
+  assert.equal(flag({ ...full, parking: 'separate', parkingRents: [{ from: '2027-01', monthlyCents: 3000 }] }), true)
+  assert.equal(flag({ ...full, parking: 'included', parkingRents: [{ from: '2027-01', monthlyCents: 3000 }] }), undefined)
+})
+
 test('#829 Mieterhöhung: beginnt die Stellplatzmiete erst nach dem Wirksamwerden, nennt der Satz sie mit ihrem Beginn, nicht 0,00 €', () => {
   const p = plan(comparison({ receivedOn: '2026-11-20' }), tenancyOf({ parking: 'separate', parkingRents: [{ from: '2027-06', monthlyCents: 5000 }] }))
   assert.equal(p.effectiveFrom, '2027-02')

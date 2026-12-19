@@ -3,7 +3,7 @@
 // Konstanten, die hier fehlen.
 import type { LawParam, Timing } from './register.ts'
 import type { LawValue } from '../types.ts'
-import { bgbIndexRent, bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths, bgbRentSurveyUpdateYears, bgbStaggeredRent, bgbTenantFixturesExcluded, bgbRegularLimitationYears, bgbReturnClaimsMonths } from './bgb-betrkv.ts'
+import { bgbIndexRent, bgbRentCap, bgbRentIncreaseConsent, bgbRentIncreaseLockMonths, bgbRentIncreaseWaitMonths, bgbRentSurveyUpdateYears, bgbStaggeredRent, bgbTenantFixturesExcluded, bgbRentComparablesEquipment, bgbRegularLimitationYears, bgbReturnClaimsMonths } from './bgb-betrkv.ts'
 import { aoAssessmentStartLatestYears, aoAssessmentYears } from './ao.ts'
 import { betrkvGenerationPower, betrkvTvSignal, bgbDeadlineMonths, bgbDepositMaxMonths, bgbDeadlineOnWorkday, bgbHeatDeliverySwitch, bgbMaxPeriodMonths, bgbObjectionMonths, bgbRentDueAtStart, bgbRentDueSaturday, bgbRentDueWorkday, bgbTransferExecutionDays } from './bgb-betrkv.ts'
 import { HOLIDAY_PARAMS } from './feiertagsgesetze.ts'
@@ -125,6 +125,7 @@ export const LAW_PARAMS: readonly LawParam<LawValue, Timing>[] = [
   practiceVpiSeries,
   bgbRentSurveyUpdateYears,
   bgbTenantFixturesExcluded,
+  bgbRentComparablesEquipment,
   // Prüfpflichten der Ausstattung (#801)
   trinkwvLegionella,
   trinkwvRecordRetention,

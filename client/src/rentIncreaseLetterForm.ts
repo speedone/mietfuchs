@@ -2,7 +2,7 @@
 // Hier stehen der Zustand als Texte, Vorgaben, Auswahllisten, das Lesen der Beträge und Monate und die Hinweise, die nichts
 // sperren. Geprüft wird mit derselben Funktion wie auf dem Server (shared/rentIncreaseLetter.ts); ihre Sätze stehen am Feld,
 // dessen Schlüssel der Pfad im Rumpf ist („survey.name“, „comparables.1.address“).
-import type { RentComparableCandidate, RentIncrease, RentIncreaseBasis, RentIncreaseDecision, RentIncreaseKind, RentIncreaseLetterInput, RentIncreasePlan, RentIncreaseStatus, RentJustification, RentQualifiedSurveyAnswer, Tenancy } from './types'
+import type { RentComparableCandidate, RentComparableUse, RentIncrease, RentIncreaseBasis, RentIncreaseDecision, RentIncreaseKind, RentIncreaseLetterInput, RentIncreasePlan, RentIncreaseStatus, RentJustification, RentQualifiedSurveyAnswer, Tenancy } from './types'
 import type { Checked, Problem } from './formProblems'
 import { fmtDate, fmtEuro, parseEuro } from './api'
 import { parseNumberDe } from './numbers'
@@ -12,8 +12,9 @@ import { RENT_COMPARABLES, SENDER_MISSING_SEND, rentIncreaseLetterOf, surveyStal
 
 export type RentSurveyValue = { name: string; asOf: string; field: string; low: string; high: string; availableAt: string }
 // `unitId`: die Wohnung des eigenen Bestands, aus der die Angaben übernommen sind (#793), '' heißt von Hand eingegeben.
-// Nur für die Auswahl im Fenster; an den Server geht sie nicht, das Schreiben nennt Anschrift, Lage, Fläche und Miete.
-export type RentComparableValue = { unitId: string; address: string; location: string; area: string; perM2: string }
+// Sie geht seit #1041 mit an den Server (nie gedruckt), damit Mietfuchs erkennt, wenn die Wohnung selbst erhöht werden soll.
+// `equipment` (#1041): Ausstattung der Wohnung, freiwillig, aus „Ausstattung & Wartung“ vorbelegt.
+export type RentComparableValue = { unitId: string; address: string; location: string; area: string; perM2: string; equipment: string }
 export type RentLetterValue = {
   justification: RentJustification
   survey: RentSurveyValue
@@ -29,6 +30,8 @@ export type RentLetterValue = {
   allLandlordsNamed: boolean
   allTenantsNamed: boolean
   extraParagraph: string
+  // #1041: Aufschlüsselung des Monatsbetrags ohne und mit Erhöhung im Schreiben, Voreinstellung aus.
+  breakdown: boolean
   // #793: eigene Texte nur für dieses Schreiben (`null` je Baustein: es gilt die Vorlage), rentLetterTextsForm.ts.
   texts: RentOwnTexts
 }
@@ -41,8 +44,8 @@ export function rentLetterStart(t: Pick<Tenancy, 'tenantName'>, range: RentRange
   return {
     justification: 'survey', survey: emptySurvey(range), qualifiedSurvey: '', qualified: emptySurvey(range),
     expertName: '', expertDate: '', databaseName: '', databaseDate: '',
-    comparables: Array.from({ length: RENT_COMPARABLES }, () => ({ unitId: '', address: '', location: '', area: '', perM2: '' })),
-    recipientName: t.tenantName, severalLandlords: false, allLandlordsNamed: false, allTenantsNamed: false, extraParagraph: '',
+    comparables: Array.from({ length: RENT_COMPARABLES }, () => ({ unitId: '', address: '', location: '', area: '', perM2: '', equipment: '' })),
+    recipientName: t.tenantName, severalLandlords: false, allLandlordsNamed: false, allTenantsNamed: false, extraParagraph: '', breakdown: false,
     texts: emptyRentTexts(),
   }
 }
@@ -118,13 +121,14 @@ export function rentLetterInput(v: RentLetterValue, kind: RentIncreaseKind, send
     comparables: v.justification === 'comparables' ? v.comparables.map((c, i) => {
       const area = c.area.trim() === '' ? 0 : parseNumberDe(c.area)
       if (area === null) problems.push({ field: `comparables.${i}.areaM2`, short: 'Keine Fläche', text: `Vergleichswohnung ${i + 1}: Geben Sie die Wohnfläche in m² ein, etwa „61,5“.` })
-      return { address: c.address, location: c.location, areaM2: area ?? 0, centsPerM2: cents(`comparables.${i}.centsPerM2`, c.perM2) ?? 0 }
+      return { address: c.address, location: c.location, areaM2: area ?? 0, centsPerM2: cents(`comparables.${i}.centsPerM2`, c.perM2) ?? 0, equipment: c.equipment, unitId: c.unitId }
     }) : [],
     recipientName: v.recipientName,
     severalLandlords: v.severalLandlords,
     allLandlordsNamed: v.allLandlordsNamed && !senderMissing,
     allTenantsNamed: v.allTenantsNamed,
     extraParagraph: v.extraParagraph,
+    ...(v.breakdown ? { breakdown: true } : {}),
     // #793: nur, wenn eigene Texte gelten; ohne bleibt der Rumpf wie vorher.
     ...(Object.keys(ownRentTextsBody(v.texts)).length > 0 ? { texts: ownRentTextsBody(v.texts) } : {}),
   }
@@ -275,13 +279,56 @@ export function comparableUnitOptions(offer: readonly RentComparableCandidate[] 
     if (taken.has(c.unitId) && c.unitId !== own) continue
     // Der Ort steht dabei (Gemeinde, § 558 Abs. 2 BGB), und seit wann die Miete gilt (letzte sechs Jahre); Durchsicht S2, S5.
     const where = [c.sameProperty ? 'dieses Objekt' : c.propertyName, c.address === '' ? 'ohne Anschrift' : c.address].filter((x) => x !== '').join(', ')
-    out.push({ value: c.unitId, label: `${c.unitName} (${where}): ${areaText(c.areaM2)} m², ${fmtEuro(c.centsPerM2)} je m² seit ${sinceText(c.rentSince)}` })
+    // #1041: Ist für die Wohnung selbst ein Verlangen offen, sagt es die Option.
+    out.push({ value: c.unitId, label: `${c.unitName} (${where}): ${areaText(c.areaM2)} m², ${fmtEuro(c.centsPerM2)} je m² seit ${sinceText(c.rentSince)}${c.increaseOpen ? ' · eigene Mieterhöhung offen' : ''}` })
   }
   return out
 }
 // Die Angaben einer Wohnung des Bestands in der Schreibweise der Felder; danach lassen sie sich ändern.
 export function takeComparable(c: RentComparableCandidate): RentComparableValue {
-  return { unitId: c.unitId, address: c.address, location: c.location, area: areaText(c.areaM2), perM2: centsText(c.centsPerM2) }
+  return { unitId: c.unitId, address: c.address, location: c.location, area: areaText(c.areaM2), perM2: centsText(c.centsPerM2), equipment: c.equipment }
+}
+
+// #1041: Die Ausstattung ist keine Pflichtangabe (Register bgb.rent-comparables-equipment). Gelesen: BGH, Urteil vom
+// 18.12.2002, VIII ZR 72/02, Rn. 14 f. (auffindbar bezeichnen genügt) und Urteil vom 18.12.2019, VIII ZR 236/18,
+// Rn. 20 f. (der Mieter prüft die Wohnmerkmale selbst nach).
+export const COMPARABLES_EQUIPMENT_HINT = 'Freiwillig. Das Gesetz verlangt nur, die Vergleichswohnungen so zu bezeichnen, dass der Mieter sie ohne nennenswerte Schwierigkeiten auffinden kann (BGH VIII ZR 72/02). Die Ausstattung prüft der Mieter selbst nach (BGH VIII ZR 236/18). Eingetragen steht sie in einem Absatz nach der Tabelle. Aus Ihrem Bestand ist sie aus „Ausstattung & Wartung“ vorbelegt; prüfen Sie sie.'
+// #1041: Aufschlüsselung, was der Mieter im Monat zahlt. Sie ändert nichts am Vertrag (BGH, Urteil vom 16.12.2020,
+// VIII ZR 108/20, Rn. 18 f.: ein Erhöhungsverlangen ist kein Angebot, die Mietstruktur zu ändern); das sagt ein Satz im Schreiben.
+export const BREAKDOWN_HINT = 'Eine Tabelle mit Kaltmiete, Stellplatz, Vorauszahlungen und einer mit der Miete verrechneten Vergütung als Hauswart, ohne und mit der Erhöhung; die Vorauszahlungen, wie Ihre Staffeln sie im Monat der Erhöhung führen. Ein Satz darüber sagt, dass das Schreiben die Vorauszahlungen und übrigen Vereinbarungen nicht ändert, und nennt eine mit einer Abrechnung mitgeteilte Vorauszahlung, die Ihre Staffeln bis dahin noch nicht führen.'
+// Durchsicht #1041 K5: der Schalter in den Worten der Art des Schreibens.
+export const breakdownLabel = (kind: RentIncreaseKind): string => `Aufschlüsselung des Monatsbetrags ohne und mit ${kind === 'index' ? 'Anpassung' : 'Erhöhung'} ins Schreiben`
+
+// Durchsicht #1041 K4: Eine Änderung von Hand an einer Vergleichswohnung. Weichen Anschrift oder Lage ab, ist es nicht mehr
+// die übernommene Wohnung des Bestands (`unitId` leer, sonst meldete `comparableUses` eine falsche Verwendung); Fläche,
+// Miete und Ausstattung zu berichtigen lässt sie stehen.
+export function editComparable(c: RentComparableValue, key: keyof Omit<RentComparableValue, 'unitId'>, value: string): RentComparableValue {
+  const next = { ...c, [key]: value }
+  return key === 'address' || key === 'location' ? { ...next, unitId: '' } : next
+}
+
+// #1041, Aufgabe 1: Der Entwurf druckt aus seiner eingefrorenen Grundlage.
+export const DRAFT_FROZEN_NOTE = 'Ein angelegter Entwurf übernimmt spätere Änderungen an Merkmalen, Ausstattung und Texten nicht, ebenso wenig an Vorauszahlungen, Pauschale, Stellplatz und Vergütung als Hauswart im Satz zu den Vorauszahlungen und in der Aufschlüsselung. Soll das Schreiben sie zeigen, löschen Sie den Entwurf und legen ihn neu an.'
+export function draftFrozenNote(increases: readonly Pick<RentIncrease, 'status'>[]): string | null {
+  return increases.some((x) => x.status === 'draft') ? DRAFT_FROZEN_NOTE : null
+}
+
+// #1041: Die Wohnung dient in offenen Verlangen anderer Mietverhältnisse als Vergleichswohnung. Das Gesetz verbietet es
+// nicht, sie selbst zu erhöhen; der Mieter dort kann sie aber besichtigen und ihre Miete erfragen.
+export function comparableUseNote(uses: readonly RentComparableUse[]): string | null {
+  if (uses.length === 0) return null
+  const one = (u: RentComparableUse) => `${u.status === 'draft' ? 'im Entwurf' : 'im versandten Verlangen'} an ${u.tenantName} (${u.label})`
+  const list = uses.map(one)
+  const joined = list.length === 1 ? list[0] : `${list.slice(0, -1).join(', ')} und ${list.at(-1)}`
+  // Durchsicht #1041 K7: Für ein zugegangenes Verlangen zählt die Miete beim Zugang; nur ein Entwurf wird durch eine
+  // spätere Erhöhung unrichtig.
+  const drafts = uses.some((u) => u.status === 'draft')
+  const sent = uses.some((u) => u.status === 'sent')
+  return [
+    `Diese Wohnung dient als Vergleichswohnung ${joined}. Eine Erhöhung ihrer Miete ist dadurch nicht verboten.`,
+    drafts ? 'Ändert sich ihre Miete vor dem Versand, stimmt die Angabe im Entwurf nicht mehr; legen Sie ihn dann neu an.' : '',
+    sent ? 'Für ein versandtes Verlangen ist die Miete beim Zugang maßgeblich; eine spätere Erhöhung ändert daran nichts.' : '',
+  ].filter((x) => x !== '').join(' ')
 }
 
 // Ob das Feld gerade den Wert aus den Vergleichswohnungen trägt (für den Hinweis am Feld).
