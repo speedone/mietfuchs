@@ -187,8 +187,9 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     // Durchsicht B2: Eine zugeordnete Zahlung zählt ganz bei ihrem Posten; gegen dessen offenen Rest fragt es vorher.
     if (!(await designationConfirmed(built.body))) return
     // Lehnt der Server ab (#146), bleibt der Dialog offen und zeigt seinen Satz.
+    let created: unknown = null
     try {
-      await api(withProperty('/api/payments', propertyId), {
+      created = await api<unknown>(withProperty('/api/payments', propertyId), {
         method: 'POST',
         body: JSON.stringify(built.body),
       })
@@ -196,9 +197,19 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       formErrors.show(errorText(e))
       return
     }
+    keepCreated([idOf(created)])
     setForm(null)
     await load()
     toast(savedText(built.body, year))
+  }
+
+  // #1051, Integrationsdurchsicht S3: Neu Angelegtes bleibt zu sehen, auch wenn Suche oder Filter es ausblendeten; sonst
+  // sähe es aus, als fehle es, und lüde zur zweiten Eingabe ein. Ohne Kennung in der Antwort gehen Suche und Filter zurück.
+  function keepCreated(ids: (string | null)[]) {
+    if (ids.every((id) => id !== null)) { for (const id of ids) if (id !== null) paymentView.pin(id); return }
+    if (!paymentView.result.narrowed) return
+    paymentView.reveal()
+    toast('Suche und Filter sind zurückgesetzt, damit Sie die neuen Zahlungen sehen.')
   }
 
   async function saveEdit() {
@@ -326,11 +337,12 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     let count = 0
     let groupId: number | null = null
     try {
-      const done = await api<{ count: number, groupId?: number | null }>(withProperty(`/api/rentledger/${year}/mark-paid`, propertyId), {
+      const done = await api<{ count: number, groupId?: number | null, payments?: unknown[] }>(withProperty(`/api/rentledger/${year}/mark-paid`, propertyId), {
         method: 'POST', body: JSON.stringify({ ...built.body, token: markPaidPlan.token }),
       })
       count = done.count
       groupId = done.groupId ?? null
+      if (count > 0) keepCreated(Array.isArray(done.payments) && done.payments.length === count ? done.payments.map(idOf) : [null])
     } catch (e) {
       // 409: Der Stand hat sich seit der Vorschau geändert; die neue Vorschau steht dann da, angelegt ist nichts.
       if (e instanceof ApiError && e.status === 409 && e.data.plan) {
@@ -997,9 +1009,10 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           <div className="empty">Noch keine Zahlungen für {year} erfasst. Oben rechts mit „+ Zahlung anlegen“; zahlen die Mieter pünktlich, alle Monate mit „Monate als bezahlt erfassen …“ in einem Schritt.</div>
         ) : (
           <>
+          {/* #1051: Suche und Chips gleich unter dem Kopf der Karte wie auf den anderen Seiten */}
+          <TableTools view={paymentView} noun={{ one: 'Zahlung', many: 'Zahlungen', none: 'Keine Zahlung' }} placeholder="Mieter, Notiz, Betrag, Monat" />
           {/* „Für Monat“ (#281): leer heißt nach gesetzlicher Reihenfolge; die Hilfe steht einmal über der Tabelle. */}
           <p className="muted">{`Für Monat: ${DESIGNATED_MONTH_HINT} Leer heißt: nach gesetzlicher Reihenfolge.`}</p>
-          <TableTools view={paymentView} noun={{ one: 'Zahlung', many: 'Zahlungen', none: 'Keine Zahlung' }} placeholder="Mieter, Notiz, Betrag, Monat" />
           <div hidden={paymentView.noMatch}>
           <Table className="stacked">
             <thead>
@@ -1138,3 +1151,5 @@ function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, 
     </tr>
   )
 }
+
+const idOf = (saved: unknown): string | null => (typeof saved === 'object' && saved !== null && 'id' in saved && typeof saved.id === 'string' && saved.id !== '' ? saved.id : null)

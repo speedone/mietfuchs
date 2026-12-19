@@ -176,7 +176,14 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
     // Lehnt der Server ab (#146), bleibt der Dialog offen und zeigt seinen Satz.
     try {
       if (editing) await api(withProperty(`/api/meters/${meterForm.id}`, propertyId), { method: 'PUT', body })
-      else await api(withProperty('/api/meters', propertyId), { method: 'POST', body })
+      else {
+        // #1051, Integrationsdurchsicht S3: Der neue Zähler bleibt zu sehen, auch unter Suche oder Filter; sonst sähe es
+        // aus, als fehle er. Ohne Kennung in der Antwort gehen Suche und Filter zurück.
+        const created = await api<unknown>(withProperty('/api/meters', propertyId), { method: 'POST', body })
+        const id = typeof created === 'object' && created !== null && 'id' in created && typeof created.id === 'string' ? created.id : null
+        if (id !== null) meterView.pin(id)
+        else if (meterView.result.narrowed) { meterView.reveal(); toast('Suche und Filter sind zurückgesetzt, damit Sie den neuen Zähler sehen.') }
+      }
     } catch (e) {
       meterErrors.show(staleText(e, seenMeter.current, METER_STALE_FIELDS) ?? errorText(e))
       // Abgelehnt, weil der Stand älter ist: Die Liste lädt neu, damit das erneut geöffnete Formular den von jetzt zeigt.

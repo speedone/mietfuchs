@@ -141,3 +141,49 @@ test('gespeicherte Zeile, die nicht mehr zum Chip passt, bleibt zu sehen', async
   await new Promise((r) => setTimeout(r, 100))
   expect((section.querySelector('tr[data-payment="a3"]') as HTMLElement).hidden).toBe(false)
 })
+
+// Integrationsdurchsicht S3: Eine neue Zahlung bleibt zu sehen, auch wenn der Chip sie ausblendete; sonst sähe es aus,
+// als fehle sie, und lüde zur zweiten Eingabe ein.
+test('neue Zahlung unter aktivem Filter bleibt zu sehen', async () => {
+  PAYMENTS = [...Array.from({ length: 10 }, (_, i) => pay(`a${i + 1}`, 't1', i + 1, 80000)), pay('s1', 't2', 6, -12000, { kind: 'settlement' })]
+  localStorage.setItem('mietfuchs.tabelle.zahlungen', JSON.stringify({ v: 1, sort: null, filters: ['kind-settlement'] }))
+  shell()
+  const section = await card()
+  await waitFor(() => expect(shownIds(section)).toEqual(['s1']))
+  const albers = (await screen.findAllByText(/^Albers/)).map((e) => e.closest('section')).find((x) => x !== null && x !== section) ?? expect.fail('keine Karte')
+  fireEvent.click(within(albers).getByRole('button', { name: /^Dez/ }))
+  const form = await screen.findByRole('dialog', { name: 'Zahlung anlegen' })
+  PAYMENTS = [...PAYMENTS, pay('neu', 't1', 12, 80000)]
+  fireEvent.click(within(form).getByRole('button', { name: /^Anlegen$/ }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Zahlung anlegen' })).toBeNull())
+  await waitFor(() => expect(shownIds(section)).toEqual(['neu', 's1']))
+})
+
+// Integrationsdurchsicht S3: ebenso, was „Monate als bezahlt erfassen“ anlegt (Kennungen aus der Antwort)
+test('als bezahlt erfasste Monate bleiben unter aktivem Filter zu sehen', async () => {
+  PAYMENTS = [...Array.from({ length: 10 }, (_, i) => pay(`a${i + 1}`, 't1', i + 1, 80000)), pay('s1', 't2', 6, -12000, { kind: 'settlement' })]
+  localStorage.setItem('mietfuchs.tabelle.zahlungen', JSON.stringify({ v: 1, sort: null, filters: ['kind-settlement'] }))
+  createReply = () => json({ ok: true, count: 2, groupId: null, payments: [{ id: 'm3' }, { id: 'm4' }] })
+  shell()
+  const section = await card()
+  await waitFor(() => expect(shownIds(section)).toEqual(['s1']))
+  const open = await screen.findByRole('button', { name: /^Monate als bezahlt erfassen …/ })
+  await waitFor(() => expect((open as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(open)
+  const d = await screen.findByRole('dialog', { name: 'Monate als bezahlt erfassen' })
+  await within(d).findByRole('table')
+  PAYMENTS = [...PAYMENTS, pay('m3', 't1', 3, 50000), pay('m4', 't1', 4, 80000)]
+  fireEvent.click(within(d).getByRole('button', { name: /^Anlegen$/ }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Monate als bezahlt erfassen' })).toBeNull())
+  await waitFor(() => expect(shownIds(section)).toEqual(['s1', 'm4', 'm3']))
+})
+
+// Integrationsdurchsicht, Kann: Suche und Chips stehen wie auf den anderen Seiten gleich unter dem Kopf der Karte.
+test('Werkzeugzeile steht gleich unter dem Kopf der Karte', async () => {
+  PAYMENTS = Array.from({ length: 11 }, (_, i) => pay(`a${i + 1}`, 't1', (i % 12) + 1, 80000))
+  shell()
+  const section = await card()
+  const tools = await within(section).findByRole('search')
+  const hint = within(section).getByText(/^Für Monat:/)
+  expect(tools.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})

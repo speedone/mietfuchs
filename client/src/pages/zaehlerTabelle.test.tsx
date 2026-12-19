@@ -16,9 +16,15 @@ let METERS: Meter[] = []
 let CONSUMPTION: { meterId: string; readingCount: number; consumption: number; warnings: string[] }[] = []
 
 beforeEach(() => {
-  vi.stubGlobal('fetch', async (url: string) => {
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     const path = url.split('?')[0] ?? ''
+    // Anlegen wie der Server: der Zähler mit Kennung zurück, beim nächsten Laden in der Liste
+    if (path === '/api/meters' && init?.method === 'POST') {
+      const created = { ...(JSON.parse(String(init.body)) as Partial<Meter>), id: 'neu', propertyId: 'objekt-1' } as Meter
+      METERS = [...METERS, created]
+      return json(created)
+    }
     if (path === '/api/properties') return json([{ id: 'objekt-1', name: 'A', kind: 'mfh', address: '' }])
     if (path === '/api/meters') return json(METERS)
     if (path.startsWith('/api/consumption/')) return json(CONSUMPTION)
@@ -77,4 +83,20 @@ test('Sprung auf einen ausgefilterten Zähler nimmt den gemerkten Filter zurück
   const heading = await screen.findByRole('heading', { name: 'Ablesungen Wasser 3' }, SLOW)
   await waitFor(() => expect(heading.closest('tr')?.hidden).toBe(false))
   expect(screen.getByText('Wasser 3').closest('tr')?.hidden).toBe(false)
+})
+
+// Integrationsdurchsicht S3: Ein neuer Zähler bleibt zu sehen, auch wenn die Suche ihn ausblendete; sonst sähe es aus,
+// als fehle er, und lüde zur zweiten Eingabe ein.
+test('neuer Zähler unter aktiver Suche bleibt zu sehen', async () => {
+  METERS = Array.from({ length: 11 }, (_, i) => meter(i + 1))
+  CONSUMPTION = []
+  page()
+  await screen.findByText('Wasser 3', undefined, SLOW)
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Wasser 11' } })
+  await waitFor(() => expect(firstCells()).toEqual(['Wasser 11']))
+  fireEvent.click(screen.getByRole('button', { name: /Zähler anlegen/i }))
+  fireEvent.change(screen.getByLabelText(/^Name/i), { target: { value: 'Hauptwasser' } })
+  fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/i }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), SLOW)
+  await waitFor(() => expect(firstCells()).toEqual(['Wasser 11', 'Hauptwasser']), SLOW)
 })

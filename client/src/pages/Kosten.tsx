@@ -2,7 +2,7 @@ import SmallRepairField from '../components/SmallRepairField'
 import { savedNotes } from '../smallRepairForm'
 import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_HINT } from '../../../shared/categories.ts'
 import InfoTip from '../components/InfoTip'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CostItem, CostKey, Equipment, ExternalMeasure, HeatingPlant, Meter, MeterType, Settlement, Settings, SplitPreviewPart, Tenancy, Unit, UploadEntry } from '../types'
 import { ClosedStandNote } from '../components/ClosedStandNote'
 import HeatingPeriodSelect from '../components/HeatingPeriodSelect'
@@ -467,11 +467,13 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   // „Hier beheben →“ aus der Abrechnung (#142): die betroffene Position zum Bearbeiten öffnen.
   // Vorher der Fokus auf das ✎ der Position bzw. „+ Kostenposition anlegen“, damit er beim Schließen dorthin
   // zurückkehrt (Durchsicht zu #554).
+  const [costJump, setCostJump] = useState<{ id: string } | null>(null)
   useFocusTarget(focus, 'costItem', items, (i) => i.id, (i) => {
     // #1051: Suche und Filter zurück, die Position bleibt zu sehen (`costView` steht unten)
     costView.reveal()
     costView.pin(i.id)
-    focusOpener([...document.querySelectorAll<HTMLElement>('tr[data-item]')].find((r) => r.dataset.item === i.id)?.querySelector<HTMLElement>('[aria-label^="Kostenposition bearbeiten"]'))
+    // Den Fokus setzt `FocusCostRow`, wenn die Zeile wieder zu sehen ist (Integrationsdurchsicht S1)
+    setCostJump({ id: i.id })
     setError('')
     setForm(itemToForm(i))
   }, onFocusDone)
@@ -637,8 +639,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   const costSpec = useMemo(() => costTableSpec(units), [units])
   const costView = useTableView({ id: 'kosten', rows: listedItems, spec: costSpec })
   const flat = costView.state.sort !== null || costView.result.narrowed
-  // Nur die Treffer, wie „n von m“ darüber (Durchsicht Schritt 2, S1)
-  const shown = shownSum(listedItems, costView.result.matched, inRunningPeriod)
+  // Was zu sehen ist, eben gespeicherte eingeschlossen, wie „n von m“ darüber (Integrationsdurchsicht S2)
+  const shown = shownSum(listedItems, costView.result.shown, inRunningPeriod)
 
   // Die Vorlagen gehören zum gewählten Jahr und Objekt; wechselt eines davon, schließt die Liste.
   useEffect(() => { setCarry(null) }, [key, propertyId])
@@ -695,8 +697,9 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
       const built = carryOverBody(row, units, period, tenancies)
       if ('error' in built) continue
       try {
-        await api(withProperty('/api/costItems', propertyId), { method: 'POST', body: JSON.stringify(built.body) })
+        const saved = await api<unknown>(withProperty('/api/costItems', propertyId), { method: 'POST', body: JSON.stringify(built.body) })
         done.add(row.source.id)
+        keepCreated(idOf(saved))
       } catch (e) {
         setError(`„${row.description}“ wurde nicht übernommen: ${errorText(e)}`)
         break
@@ -705,6 +708,14 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     removeCarried(done)
     await load()
     if (done.size > 0) toast(`${done.size} ${done.size === 1 ? 'Position' : 'Positionen'} aus ${at.previousLabel} für ${label} angelegt.`)
+  }
+  // #1051, Integrationsdurchsicht S3: Neu Angelegtes bleibt zu sehen, auch wenn Suche oder Filter es ausblendeten; sonst
+  // sähe es aus, als fehle es, und lüde zur zweiten Eingabe ein. Ohne Kennung in der Antwort gehen Suche und Filter zurück.
+  function keepCreated(id: string | null) {
+    if (id !== null) { costView.pin(id); return }
+    if (!costView.result.narrowed) return
+    costView.reveal()
+    toast('Suche und Filter sind zurückgesetzt, damit Sie die neue Position sehen.')
   }
   // Angelegte Zeilen verschwinden aus der Liste, gleich auf welchem Weg (Knopf oder Formular).
   function removeCarried(ids: Set<string>) {
@@ -924,6 +935,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
           return
         }
         const desc = form.description.trim()
+        if (partIds.length > 0) for (const id of partIds) costView.pin(id)
+        else if (!editing) keepCreated(null)
         const noted = await afterSaved(form, editing, null, partIds)
         setForm(null)
         await load()
@@ -965,7 +978,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
     }
     const desc = form.description.trim()
     if (!editing && formCarryId) removeCarried(new Set([formCarryId]))
-    const createdId = typeof created.item === 'object' && created.item !== null && 'id' in created.item && typeof created.item.id === 'string' ? created.item.id : null
+    const createdId = idOf(created.item)
+    if (!editing) keepCreated(createdId)
     const noted = await afterSaved(form, editing, createdId)
     setForm(null)
     await load()
@@ -1396,6 +1410,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
       {tenancies.some((t) => t.heatingModel === 'selfSupply') && (
         <Co2RefundsCard propertyId={property?.id ?? null} period={{ key: view.key, label: view.label }} tenancies={tenancies} units={units} />
       )}
+
+      <FocusCostRow jump={costJump} />
 
       {form && (
         <Drawer
@@ -1903,6 +1919,20 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
 }
 
 // Die Notiz an der Kostenposition (#703) in Liste und Übernahme: eingeklappt, Zeilenumbrüche wie eingetippt.
+// Das ✎ der angesprungenen Position fokussieren, sobald ihre Zeile zu sehen ist (Integrationsdurchsicht S1). Steht im
+// Baum vor dem Seitenfenster: Dessen `useLayoutEffect` merkt sich das fokussierte Element als Auslöser, Effekte laufen in
+// Baumreihenfolge (wie `FocusTenancyRow` in Stammdaten.tsx).
+function FocusCostRow({ jump }: { jump: { id: string } | null }) {
+  useLayoutEffect(() => {
+    if (jump === null) return
+    const row = [...document.querySelectorAll<HTMLElement>('tr[data-item]')].find((r) => r.dataset.item === jump.id)
+    row?.querySelector<HTMLElement>('[aria-label^="Kostenposition bearbeiten"]')?.focus({ preventScroll: true })
+  }, [jump])
+  return null
+}
+
+const idOf = (saved: unknown): string | null => (typeof saved === 'object' && saved !== null && 'id' in saved && typeof saved.id === 'string' ? saved.id : null)
+
 function CostNote({ text }: { text: string }) {
   return (
     <details className="mt-1">
