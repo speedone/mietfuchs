@@ -2158,6 +2158,42 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   und Einheiten ohne Fläche, vermietet ohne Personen (wie `isGarageLike`). Gewerbe und preisgebundenen Wohnraum kennt das
   Modell nicht; das sagt der Hinweis im Fenster. Inklusivmiete (`costModel` oder `heatingModel`), fehlende Wohnfläche oder
   fehlende Kaltmiete stehen mit Grund unter `skipped`.
+  #1041: Jede Wohnung trägt `equipment` (Vorschlag aus „Ausstattung & Wartung“, `comparableEquipmentText`: nur Geräte der
+  Wohnung, heute eingebaut, nur wohnwertbildende Arten aus `COMPARABLE_EQUIPMENT_KINDS`, ohne vom Mieter auf eigene Kosten
+  Eingebautes, höchstens 300 Zeichen)
+  und `increaseOpen` (für die Wohnung selbst ist ein Verlangen offen). `GET /api/tenancies/:id/rent-increase/comparable-uses`
+  (`comparableUses`, nur lesend) nennt die offenen Verlangen anderer Mietverhältnisse, deren `basis.letter.comparables` die
+  Wohnung über `unitId` nennen (von Hand eingegebene erkennt Mietfuchs nicht). Rechtslage im Register
+  `bgb.rent-comparables-equipment`: Ausstattung keine Pflichtangabe. `buildBasis` friert `prepayments.caretakerCents` ein
+  (Vergütung als Hauswart im Monat des Wirksamwerdens, nur über 0) für die Aufschlüsselung (`letter.breakdown`); verrechnet
+  wird dort höchstens der Monatsbetrag wie in `caretakerFeeInMonth`. Mit Pauschale friert es `prepayments.flatRateCovers`
+  ein (`operating`, `heating`, `both`): Nur Grundlagen damit nennen bei gemischtem Modell jede Rate mit Namen, ältere
+  drucken wortgleich wie vorher. Eine angekündigte Vorauszahlung trägt `coversHeating` (Durchsicht 2 zu #1041; aus
+  `frozenWithoutHeating` des Abschlusses, dieselbe Regel wie `separate` in `stepInputOf`); nur mit Merkmal ändert sich der Satz.
+  „Ohne Heizung“ gilt nur, wenn eine Anlage der Wohnung getrennt abrechnet (`otherPlantOnly` in prepaymentSteps.ts, eine
+  Regel mit der Übernahme; `heatingSeparateAtOf` in index.ts). Die Ankündigung der getrennten Heizkostenabrechnung der
+  Anlagen der Wohnung friert als `prepayments.announcedHeating` ein (`announcedHeatingPrepayment`, gemessen an der
+  Heizstaffel), nur wenn eine Anlage der Wohnung im angekündigten Monat getrennt abrechnet. **Für den Heizteil gilt die
+  jüngste Erklärung** (Durchsicht 5, `prepaymentAnnouncements`): die jüngste Heizkostenabrechnung (erst gewählt, dann
+  geprüft; eine ältere rückt nie nach) oder die jüngste Betriebskostenabrechnung, wenn ihre Ankündigung die Heizung
+  einschließt (`coveringSentAt`), nach `sentAt`. Ohne Monat (vor #317) ist ein Schreiben keine Ankündigung. Gilt die
+  Ankündigung der Betriebskostenabrechnung übernimmt nur eine Stufe von `prepayments`, nie eine der Heizstaffel
+  (Durchsicht 7: dorthin schreibt die Übernahme). Deckt der angekündigte Teil auch Wasser/Abwasser, trägt sie `coversWater` (#712).
+  **Die Beträge der Aufschlüsselung sind die der Staffeln** im Monat des Wirksamwerdens (`operatingCents`, `heatingCents`,
+  `flatRateCents` …, Durchsicht 6), in beiden Spalten dieselben; das Soll, das das Mietkonto führt. Die Ankündigungen
+  ändern die Tabelle nie (das Nachspielen der Übernahme aus Durchsicht 5 überschrieb von Hand geänderte Staffeln und ist
+  entfallen). **Übernommen** heißt, weil eine Übernahme kein Merkmal hinterlässt: eine Stufe höchstens zwei Monate vor
+  oder nach dem angekündigten Monat, gleich welcher Betrag, in der Staffel, in die die Übernahme schreibt, und nicht die
+  erste Stufe des Mietverhältnisses (Monat des Beginns; `announcedPrepayment`, Durchsicht 7); dann nennt das Schreiben
+  keinen Betrag der Ankündigung. **Bekannte Grenzen**: Eine Übernahme, deren Monat mehr als zwei Monate verschoben wurde,
+  gilt als nicht übernommen (der Satz nennt dann die Ankündigung neben der Tabelle); eine Stufe aus anderem Grund im
+  Fenster gilt als Übernahme (der Satz schweigt zur Ankündigung). Führt eine Staffel zwischen dem Monat des Anlegens und
+  dem Wirksamwerden eine Stufe, trägt die Grundlage `stepsUntilEffective`, und die Sätze sagen statt „bleibt unverändert“
+  „ab {Monat} ändert dieses Schreiben nicht“ (Durchsicht 7, K3; ältere Grundlagen wortgleich). Sonst nennt der Satz über der Tabelle die Ankündigung, wenn sie bis zum Wirksamwerden gilt
+  („… ist in dieser Übersicht noch nicht berücksichtigt“, `notInBreakdown` in client/src/rentIncreaseLetter.ts). Jeder
+  Betrag eines Satzes „bleibt unverändert“ bzw. „ändert dieses Schreiben nicht“ steht so in der Tabelle. Invariante über
+  von Hand bearbeitete Zufallsbestände mit eigenem Orakel: client/src/rentIncreaseLetter.schedule.test.ts; über die Route
+  api-mieterhoehung-schreiben.test.ts („Ankündigung nur aus versandter Abrechnung“).
   Sortiert: dasselbe Objekt zuerst, dann nach Abstand der Fläche, dann `compareName`. Ob eine Wohnung vergleichbar ist
   (§ 558 Abs. 2 BGB), entscheidet der Vermieter; der Server prüft es nicht. Tests: rent-comparables.test.ts,
   api-mieterhoehung.test.ts.

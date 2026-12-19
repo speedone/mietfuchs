@@ -78,7 +78,11 @@ function comparablesOf(raw: unknown, problems: RentLetterProblem[]): RentCompara
     if (location === '' || location.length > LETTER_TEXT_MAX) problems.push({ field: `comparables.${i}.location`, text: `Vergleichswohnung ${n}: Bitte geben Sie Geschoss und Lage im Haus an, etwa „2. OG links“. Ohne sie kann der Mieter die Wohnung nicht finden.` })
     if (areaM2 <= 0) problems.push({ field: `comparables.${i}.areaM2`, text: `Vergleichswohnung ${n}: Bitte geben Sie die Wohnfläche in m² an.` })
     if (centsPerM2 <= 0) problems.push({ field: `comparables.${i}.centsPerM2`, text: `Vergleichswohnung ${n}: Bitte geben Sie die Nettokaltmiete je m² an.` })
-    return { address, location, areaM2, centsPerM2 }
+    // #1041: freiwillig, nur mit Angabe im Rumpf (ohne bleibt die Grundlage wie vorher).
+    const equipment = text(o.equipment)
+    if (equipment.length > LETTER_TEXT_MAX) problems.push({ field: `comparables.${i}.equipment`, text: `Vergleichswohnung ${n}: Bitte fassen Sie die Ausstattung kürzer (höchstens ${LETTER_TEXT_MAX} Zeichen).` })
+    const unitId = text(o.unitId).slice(0, 100)
+    return { address, location, areaM2, centsPerM2, ...(equipment !== '' ? { equipment } : {}), ...(unitId !== '' ? { unitId } : {}) }
   })
 }
 
@@ -100,7 +104,8 @@ export function rentIncreaseLetterOf(raw: unknown, kind: RentIncreaseKind, optio
   if (extraParagraph.length > EXTRA_PARAGRAPH_MAX) problems.push({ field: 'extraParagraph', text: `Bitte fassen Sie den Zusatzabsatz kürzer (höchstens ${EXTRA_PARAGRAPH_MAX} Zeichen).` })
   // #793: eigene Texte nur, wenn welche gelten; ohne bleibt der Rumpf wie vorher.
   const texts = rentLetterOwnTexts(o.texts, problems)
-  const common = { recipientName, severalLandlords, allLandlordsNamed, allTenantsNamed, extraParagraph, ...(Object.keys(texts).length > 0 ? { texts } : {}) }
+  // #1041: die Aufschlüsselung nur eingeschaltet im Rumpf.
+  const common = { recipientName, severalLandlords, allLandlordsNamed, allTenantsNamed, extraParagraph, ...(o.breakdown === true ? { breakdown: true as const } : {}), ...(Object.keys(texts).length > 0 ? { texts } : {}) }
   if (kind === 'index') {
     const letter: RentIncreaseLetterInput = { justification: null, survey: null, expert: null, database: null, comparables: [], qualifiedSurvey: null, qualified: null, ...common }
     return problems.length > 0 ? { problems } : { letter }

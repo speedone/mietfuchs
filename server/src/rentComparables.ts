@@ -16,7 +16,9 @@
 //   ist unbekannt; ein Stellplatz als eigener Posten stört nicht), keine Wohnfläche, keine Kaltmiete im laufenden Monat.
 // Sortiert: zuerst das Objekt der Wohnung, dann nach dem Abstand der Fläche, dann nach Namen. Die Reihenfolge ist ein
 // Angebot, keine Aussage über die Vergleichbarkeit.
-import type { Property, RentComparableCandidate, RentComparableOffer, RentComparableSkipped, Tenancy, Unit } from '../../shared/types.ts'
+import type { Equipment, EquipmentKind, Property, RentComparableCandidate, RentComparableOffer, RentComparableSkipped, RentComparableUse, RentIncrease, Tenancy, Unit } from '../../shared/types.ts'
+import { LETTER_TEXT_MAX } from '../../shared/rentIncreaseLetter.ts'
+import { isRemoved, startOf } from '../../shared/equipment.ts'
 import { compareName } from '../../shared/compareName.ts'
 import { compareText } from './apportion.ts'
 import { entranceOf, unitAddress } from '../../shared/landlord.ts'
@@ -27,6 +29,36 @@ export type RentComparablesInput = {
   properties: readonly Pick<Property, 'id' | 'name' | 'kind' | 'address'>[]
   units: readonly Pick<Unit, 'id' | 'propertyId' | 'name' | 'areaM2' | 'floor' | 'parentUnitId' | 'address'>[]
   tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'start' | 'end' | 'persons' | 'baseRents' | 'costModel' | 'heatingModel' | 'parking'>[]
+  // #1041: die Ausstattung aller Objekte (Vorschlag für das freie Feld) und die Mietverhältnisse mit offenem Verlangen
+  equipment?: readonly Pick<Equipment, 'unitId' | 'kind' | 'label' | 'quantity' | 'installedOn' | 'removedOn' | 'ownership' | 'tenantReimbursed'>[]
+  openIncreaseTenancyIds?: ReadonlySet<string>
+}
+
+// #1041: Die Ausstattung einer Vergleichswohnung als Vorschlag, wie sie das Fenster in das freie Feld übernimmt: was heute
+// in der Wohnung eingebaut ist, mit Stückzahl, in der Reihenfolge von „Ausstattung & Wartung“. Nicht darin: Ausgebautes,
+// erst später Eingebautes, was der Mieter auf eigene Kosten eingebaut hat (der Vermieter stellt es nicht; VIII ZR 52/18,
+// Register bgb.tenant-fixtures-excluded) und Rauchwarnmelder (gesetzliche Pflicht, kein Wohnwertmerkmal). Höchstens so
+// viel, wie das Feld fasst; der Vermieter prüft und ändert den Text.
+// Durchsicht #1041 S3: Nur Arten, die den Wohnwert bilden (§ 558 Abs. 2 BGB: Art, Ausstattung, Beschaffenheit), kommen in
+// den Vorschlag; Technik mit Prüfpflicht (Rauchwarnmelder, Elektroanlage, Gasleitung, Feuerlöscher, Trinkwasser, Blitzschutz
+// …) und das Gebäude als Ganzes (Dach, Fassade, Aufzug, Spielplatz) nicht. Abgeglichen mit `EquipmentKind` (shared/types.ts).
+export const COMPARABLE_EQUIPMENT_KINDS: ReadonlySet<EquipmentKind> = new Set<EquipmentKind>(['kitchen', 'bathroom', 'flooring', 'windows', 'doors', 'heating', 'gasHeater', 'heatPump', 'stove', 'hotWater', 'other'])
+
+export function comparableEquipmentText(equipment: NonNullable<RentComparablesInput['equipment']>, unitId: string, today: string): string {
+  const parts: string[] = []
+  let length = 0
+  for (const e of equipment) {
+    if (e.unitId !== unitId || !COMPARABLE_EQUIPMENT_KINDS.has(e.kind) || isRemoved(e, today)) continue
+    if (e.installedOn && startOf(e.installedOn) > today) continue
+    if (e.ownership === 'tenant' && e.tenantReimbursed !== true) continue
+    const part = `${e.label.trim()}${e.quantity > 1 ? ` (${e.quantity})` : ''}`
+    if (part === '') continue
+    const next = length + (parts.length > 0 ? 2 : 0) + part.length
+    if (next > LETTER_TEXT_MAX) break
+    parts.push(part)
+    length = next
+  }
+  return parts.join(', ')
 }
 
 // Mehrzeilige Anschrift des Objekts als eine Zeile, wie sie im Schreiben steht.
@@ -83,9 +115,42 @@ export function rentComparablesOf(input: RentComparablesInput): RentComparableOf
       areaM2: u.areaM2,
       centsPerM2: Math.floor((step.monthlyCents * 100) / hundredths(u.areaM2)),
       rentSince: step.from,
+      equipment: comparableEquipmentText(input.equipment ?? [], u.id, input.today),
+      increaseOpen: input.openIncreaseTenancyIds?.has(t.id) === true,
     })
   }
   const distance = (c: RentComparableCandidate): number => Math.abs(hundredths(c.areaM2) - hundredths(ownUnit.areaM2))
   candidates.sort((a, b) => Number(b.sameProperty) - Number(a.sameProperty) || distance(a) - distance(b) || compareName(a.propertyName, b.propertyName) || compareName(a.unitName, b.unitName))
   return { candidates, skipped }
+}
+
+// #1041: Wo dient die Wohnung des Mietverhältnisses als Vergleichswohnung? Gesucht wird in den offenen Verlangen der übrigen
+// Mietverhältnisse (Entwurf oder versandt ohne Antwort, wie `isOpen` in rentIncreaseSave.ts) nach der Wohnung, aus der eine
+// Vergleichswohnung „Aus Ihrem Bestand“ übernommen ist (`RentComparable.unitId`). Von Hand eingegebene Wohnungen erkennt
+// Mietfuchs nicht. Eine Grundlage, die sich nicht lesen lässt (andere Fassung), zählt nicht. Das Fenster „Mieterhöhung“
+// zeigt daraus einen Hinweis, nichts wird gesperrt: Das Gesetz verbietet die Erhöhung einer Vergleichswohnung nicht.
+export function comparableUses(input: {
+  tenancyId: string
+  units: readonly Pick<Unit, 'id' | 'propertyId' | 'name'>[]
+  properties: readonly Pick<Property, 'id' | 'name'>[]
+  tenancies: readonly Pick<Tenancy, 'id' | 'unitId' | 'tenantName'>[]
+  increases: readonly RentIncrease[]
+}): RentComparableUse[] {
+  const own = input.tenancies.find((t) => t.id === input.tenancyId)
+  if (!own) return []
+  const out: RentComparableUse[] = []
+  for (const x of input.increases) {
+    if (x.tenancyId === own.id || x.kind !== 'comparison' || (x.status !== 'draft' && x.status !== 'sent')) continue
+    const letter: unknown = (x.basis as { letter?: unknown } | null)?.letter
+    const list: unknown = letter && typeof letter === 'object' ? (letter as { comparables?: unknown }).comparables : null
+    if (!Array.isArray(list) || !list.some((c: unknown) => typeof c === 'object' && c !== null && (c as { unitId?: unknown }).unitId === own.unitId)) continue
+    const t = input.tenancies.find((y) => y.id === x.tenancyId)
+    const u = t ? input.units.find((y) => y.id === t.unitId) : undefined
+    const propertyName = u ? input.properties.find((p) => p.id === u.propertyId)?.name ?? '' : ''
+    out.push({
+      increaseId: x.id, tenancyId: x.tenancyId, tenantName: t?.tenantName ?? '',
+      label: [propertyName, u?.name ?? ''].filter((s) => s !== '').join(', '), status: x.status, effectiveFrom: x.effectiveFrom,
+    })
+  }
+  return out
 }

@@ -99,6 +99,24 @@ test('Mieterhöhung, Schreiben: Entwurf anlegen mit Marke, eingefrorener Grundla
   }
 })
 
+// #1041: Die Aufschlüsselung ist eine Angabe des Schreibens; die Vergütung als Hauswart im Monat des Wirksamwerdens friert
+// mit den Vorauszahlungen ein, nur wenn es eine gibt. Ausstattung und Wohnung des Bestands je Vergleichswohnung ebenso.
+test('#1041 Schreiben: Aufschlüsselung, Vergütung als Hauswart und Ausstattung der Vergleichswohnungen eingefroren', async () => {
+  const c = await setup([{ from: '2020-01', monthlyCents: 50000 }], { caretakerFees: [{ from: '2024-01', monthlyCents: 8000 }] })
+  try {
+    const [first, ...rest] = LETTER.comparables
+    if (!first) return assert.fail('keine Vergleichswohnung')
+    const letter: RentIncreaseLetterInput = { ...LETTER, breakdown: true, comparables: [{ ...first, equipment: 'Balkon', unitId: c.u.id }, ...rest] }
+    const res = await c.create(COMPARISON, letter)
+    assert.equal(res.status, 201, await res.clone().text())
+    const b = (await jsonOf<RentIncreaseView>(res)).basis
+    assert.deepEqual(b.letter, letter)
+    assert.deepEqual(b.prepayments, { operatingCents: 15000, heatingCents: 0, flatRateCents: 0, caretakerCents: 8000 })
+  } finally {
+    c.s.stop()
+  }
+})
+
 test('Mieterhöhung, Merkmale (#831): Zu- und Abschläge über Plan, Entwurf und Versand, vom Mieter Geschaffenes außer Betracht', async () => {
   const c = await setup()
   try {
@@ -850,5 +868,59 @@ test('#793 Eigene Texte: nach dem Zurückspielen eines Backups von vor den Texte
     assert.equal((await jsonOf<RentIncreaseView>(res)).basis.texts?.greeting, 'Viele Grüße')
   } finally {
     c.s.stop()
+  }
+})
+
+// Durchsicht #1041 M1: Neue Grundlagen sagen, wofür die Pauschale gilt (`flatRateCovers`), damit Schreiben und
+// Aufschlüsselung bei gemischtem Modell jede Rate mit ihrem Namen nennen; ohne Pauschale fehlt die Angabe.
+test('#1041 Schreiben: die Grundlage nennt, wofür die Pauschale gilt', async () => {
+  const c = await setup([{ from: '2020-01', monthlyCents: 50000 }], { costModel: 'settlement', heatingModel: 'flatRate', flatRates: [{ from: '2020-01', monthlyCents: 7000 }] })
+  try {
+    const res = await c.create()
+    assert.equal(res.status, 201, await res.clone().text())
+    const b = (await jsonOf<RentIncreaseView>(res)).basis
+    assert.deepEqual(b.prepayments, { operatingCents: 15000, heatingCents: 0, flatRateCents: 7000, flatRateCovers: 'heating' })
+  } finally {
+    c.s.stop()
+  }
+})
+
+// Durchsicht 6 zu #1041, S2: vom Bestand über die Route bis zur eingefrorenen Grundlage. Eine abgeschlossene und versandte
+// Abrechnung kündigt 50 € ab Mai 2026 an (Grundsteuer 600 €), die Staffel trägt 40 €. Das Schreiben (wirksam ab Juni 2026)
+// friert die Staffel ein und nennt die Ankündigung; nach der Übernahme in die Staffel friert ein neues Schreiben 50 € ein und
+// nennt keine Ankündigung mehr. Eine nicht versandte Abrechnung kündigt nichts an.
+test('#1041 Schreiben: Vorauszahlungen aus der Staffel, Ankündigung nur aus versandter Abrechnung', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-'))
+  const s = await startServerIn(dataDir, { NKA_TEST_TODAY: '2026-03-10' })
+  try {
+    const p = await post<Property>(s, '/api/properties', { name: 'Haus', kind: 'mfh', address: 'Lindenweg 12, 12345 Musterstadt', rentCapReduced: false, state: 'BY' })
+    const u = await post<Unit>(s, `/api/units?property=${p.id}`, { name: 'EG', areaM2: 60, participates: true })
+    const t = await post<Tenancy>(s, `/api/tenancies?property=${p.id}`, { ...BASE, prepayments: [{ from: '2024-01', monthlyCents: 4000 }], unitId: u.id, tenantName: 'Becker', persons: 2, start: '2024-01-01', rentKind: 'free', rentIncreaseExcluded: false, baseRents: [{ from: '2024-01', monthlyCents: 50000 }] })
+    await post(s, `/api/costItems?property=${p.id}`, { period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 60000, key: 'area' })
+    const draft = async (): Promise<RentIncreaseView> => {
+      const plan = await post<RentIncreasePlanView>(s, `/api/tenancies/${t.id}/rent-increase/plan`, COMPARISON)
+      assert.equal(plan.effectiveFrom, '2026-06', plan.reasons.join(' '))
+      const res = await send(s, 'POST', `/api/tenancies/${t.id}/rent-increases`, { request: COMPARISON, letter: { ...LETTER, breakdown: true }, token: plan.token })
+      assert.equal(res.status, 201, await res.clone().text())
+      return jsonOf<RentIncreaseView>(res)
+    }
+    const drop = async (x: RentIncreaseView) => assert.equal((await send(s, 'DELETE', `/api/rent-increases/${x.id}?property=${p.id}`, { token: x.token })).status, 200)
+    // Abgeschlossen, nicht versandt: keine Ankündigung.
+    assert.equal((await send(s, 'POST', `/api/settlement/2025/close?property=${p.id}`, {})).status, 201)
+    let x = await draft()
+    assert.deepEqual(x.basis.prepayments, { operatingCents: 4000, heatingCents: 0, flatRateCents: 0 })
+    await drop(x)
+    // Versandt: die Ankündigung, die Beträge weiter aus der Staffel.
+    assert.equal((await send(s, 'PUT', `/api/settlement/2025/close?property=${p.id}`, { sentAt: '2026-03-09' })).status, 200)
+    x = await draft()
+    assert.deepEqual(x.basis.prepayments, { operatingCents: 4000, heatingCents: 0, flatRateCents: 0, announced: { cents: 5000, from: '2026-05', coversHeating: true } })
+    await drop(x)
+    // Übernommen: 50 € aus der Staffel, keine Ankündigung mehr; die Stufe ab Mai liegt vor dem Wirksamwerden (Durchsicht 7, K3).
+    const stepPlan = await post<{ token: string }>(s, `/api/settlement/2025/prepayment-steps/plan?property=${p.id}`, { months: {} })
+    assert.equal((await send(s, 'POST', `/api/settlement/2025/prepayment-steps?property=${p.id}`, { tenancyIds: [t.id], token: stepPlan.token })).status, 200)
+    x = await draft()
+    assert.deepEqual(x.basis.prepayments, { operatingCents: 5000, heatingCents: 0, flatRateCents: 0, stepsUntilEffective: true })
+  } finally {
+    s.stop()
   }
 })
