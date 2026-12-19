@@ -243,3 +243,27 @@ Beträge in drei Schreibweisen, Umfang gemerkt (begründet), Geschoss nicht dopp
 Frühere klappen einmal je Suche auf, Map statt `find`, localStorage zwischen Tests geräumt. Kann übernommen: Doppelpfeil
 dauerhaft blass, ae/oe/ue, Verbrauch nach Sparte. Nicht übernommen: „je m²“ bei brutto erfassten Staffeln kennzeichnen
 (selten, das Fenster der Umstellung nennt es); die Belegung bleibt als Mieterverlauf je Einheit.
+
+## Durchsicht vor dem PR (19.12.) und was daraus wurde
+
+Durchsicht mit frischem Kontext über `origin/main..feat/tabellen` (Laien, Einheitlichkeit, Barrierefreiheit, Korrektheit,
+500 Einheiten). Jeder Befund mit einem vorher roten Test:
+
+- **M1** Festgehaltene Zeile verschwand, wenn sonst nichts passte (`noMatch` zählte nur Treffer): `noMatch` hängt jetzt an
+  den gezeigten Zeilen; Sprünge („Hier beheben →“, aus der Objektkarte) nehmen Suche und Filter zurück (`reveal`).
+- **S1** Gemerkte Sortierung nach „Objekt“/„Lage“ ging beim Neuladen verloren, weil die Spalte erst nach dem Laden
+  erscheint: Gemerkt wird der Zustand, wie gewählt (`readStoredTable`); was davon gilt, rechnet `effectiveTable` je Render.
+- **S2** Leerzustand eines leeren Objekts fehlte unter „Alle Objekte“: steht jetzt über der Tabelle.
+- **S3** Eigenes Laden statt `useLoad`: jetzt `useLoad` mit „Erneut versuchen“ je Objekt, verzögerter Ladesatz in einer
+  stets eingehängten Statusregion, frisch beim Zurückkommen in den Reiter (`useTabRevisit`).
+- **S4** Inklusiv- und Warmmieten standen je m² zwischen Nettokaltmieten: gekennzeichnet „inkl. Nebenkosten“ (auch
+  suchbar), ohne Wert je m², sortieren also unten. Damit ist der im Entwurf verworfene Punkt doch umgesetzt.
+- **S5** Ein Tastendruck in der Suche der Mietverhältnisse renderte alle Wohnungszeilen zweimal: Ergebnis hängt nur an
+  Sortierung, Filter und nachlaufender Suche; der Zeilenbaum der Wohnungen ist gemerkt.
+- **K1** „Sortieren nach“ nennt die Spalten wie ihre Köpfe; **K2** der Satz „… passt zu Suche und Filter.“ steht sofort,
+  nur die Ansage wartet; **K4** „800 €“ findet 800,00 €.
+
+Offen gelassen: K3 (leere Zellen statt „-“; die bestehenden Tests verlangen leere Zellen, „-“ steht nur für fehlende
+MEA), K5 (Stellplätze unter je m²: der Chip „Art“ grenzt ein), K6 (zweiter Schlüssel bei „Stand“), K7 (Kaltmiete im
+Einzugsmonat zwischen Belegung und Mietverhältnis; eigene Prüfung mit der Regel aus occupancy.ts nötig). Die Zeilen der
+Mietverhältnisse rendern je Tastendruck weiter mit (Stammdaten hält ihren Zustand); nicht im Browser mit 500 Mietverhältnissen gemessen.

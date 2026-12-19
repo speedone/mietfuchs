@@ -27,6 +27,8 @@ export type UnitTableRow = {
   // Kaltmiete heute (laufendes Mietverhältnis, das jüngste); `null`: keines oder keine Miete erfasst
   rentCents: number | null
   rentMissing: boolean
+  // Inklusiv- oder Warmmiete (`costModel`/`heatingModel` `inclusive`): enthält Nebenkosten, deshalb kein Wert je m² (Durchsicht S4)
+  rentInclusive: boolean
   // Kaltmiete je m² in Cent (ungerundet zum Sortieren); `null` ohne Miete oder Fläche
   perM2Cents: number | null
   status: OccupancyStatus
@@ -58,12 +60,15 @@ function shortStatus(r: OccupancyRow): string {
 export function unitTableRows(parts: readonly UnitTablePart[], today: string): UnitTableRow[] {
   return parts.flatMap((part) => {
     const byId = new Map(part.units.map((u) => [u.id, u]))
+    const tenancyById = new Map(part.tenancies.map((t) => [t.id, t]))
     return occupancyRows(part.units, part.tenancies, today).flatMap((r): UnitTableRow[] => {
       const unit = byId.get(r.unitId)
       if (!unit) return []
       const current = r.tenancies.filter((t) => t.state === 'current')
       const future = r.tenancies.filter((t) => t.state === 'future').at(-1)
       const rent = current[0]?.rentCents ?? null
+      const contract = current[0] ? tenancyById.get(current[0].id) : undefined
+      const inclusive = contract !== undefined && (contract.costModel === 'inclusive' || contract.heatingModel === 'inclusive')
       const area = unit.areaM2 > 0 ? unit.areaM2 : null
       const parent = r.parentId !== null ? byId.get(r.parentId) : undefined
       return [{
@@ -80,7 +85,8 @@ export function unitTableRows(parts: readonly UnitTablePart[], today: string): U
         upcoming: current.length === 0 && future ? `${future.period}: ${future.tenantName}` : null,
         rentCents: rent,
         rentMissing: current.length > 0 && rent === null,
-        perM2Cents: rent !== null && area !== null ? rent / area : null,
+        rentInclusive: inclusive,
+        perM2Cents: rent !== null && area !== null && !inclusive ? rent / area : null,
         status: r.status,
         statusText: shortStatus(r),
         statusNotes: r.notes,
@@ -90,6 +96,7 @@ export function unitTableRows(parts: readonly UnitTablePart[], today: string): U
   })
 }
 
+export const INCLUSIVE_NOTE = 'inkl. Nebenkosten'
 export const perM2Text = (cents: number | null): string => (cents === null ? '' : fmtEuro(Math.round(cents)))
 
 // Größenklassen, wie Mietspiegel sie oft bilden (#1041: Vergleichswohnungen innerhalb einer Größe). Klassiert werden nur
@@ -125,14 +132,15 @@ export function unitTableSpec({ all, floor }: { all: boolean; floor: boolean }):
     text: (r) => [
       r.propertyName, r.unit.name, r.unit.floor ?? '', r.unit.notes ?? '', r.kind ? UNIT_KIND_LABELS[r.kind] : '',
       ...r.tenants, r.upcoming ?? '', r.statusText, r.rentCents !== null ? centsSearchText(r.rentCents) : '',
+      r.rentInclusive ? INCLUSIVE_NOTE : '',
     ].join(' '),
     columns: [
       ...(all ? [{ id: 'property', label: 'Objekt', value: (r: UnitTableRow) => r.propertyName }] : []),
-      { id: 'name', label: 'Wohnung', value: (r) => r.unit.name },
+      { id: 'name', label: 'Name', value: (r) => r.unit.name },
       ...(floor ? [{ id: 'floor', label: 'Lage', value: (r: UnitTableRow) => r.unit.floor ?? null }] : []),
       { id: 'area', label: 'Wohnfläche', value: (r) => (r.unit.areaM2 > 0 ? r.unit.areaM2 : null) },
       { id: 'tenant', label: 'Mieter', value: (r) => r.tenants[0] ?? null },
-      { id: 'rent', label: 'Kaltmiete', value: (r) => r.rentCents },
+      { id: 'rent', label: 'Kaltmiete heute', value: (r) => r.rentCents },
       { id: 'perM2', label: 'Kaltmiete je m²', value: (r) => r.perM2Cents },
       { id: 'status', label: 'Stand', value: (r) => STATUS_ORDER[r.status] },
     ],

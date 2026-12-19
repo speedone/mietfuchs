@@ -37,7 +37,8 @@ export function compareLabel(a: string, b: string): number {
 // a, o, u, damit „muller“ und „mueller“ „Müller“ finden und „strasse“ „Straße“. Beide Seiten gehen hier durch, deshalb
 // stört es nicht, dass dabei auch „Steuer“ zu „steur“ wird.
 export function foldSearch(text: string): string {
-  return searchText(text).normalize('NFD').replace(/\p{M}/gu, '').replace(/ß/g, 'ss').replace(/([aou])e/g, '$1')
+  // Das Eurozeichen trennt nur (Durchsicht K4: „800 €“)
+  return searchText(text).replace(/€/g, ' ').normalize('NFD').replace(/\p{M}/gu, '').replace(/ß/g, 'ss').replace(/([aou])e/g, '$1')
 }
 
 // Ein Betrag im Suchtext in deutscher und technischer Schreibweise, damit „1234“, „1.234,56“ und „1234.56“ ihn finden.
@@ -180,18 +181,30 @@ export function serializeTable(state: TableState): string {
   return JSON.stringify({ v: 1, sort: state.sort, filters: state.filters, ...(state.scope !== undefined ? { scope: state.scope } : {}) })
 }
 
-export function parseStoredTable<R>(raw: string | null, spec: TableSpec<R>, scopes: readonly string[]): TableState {
+// Der gemerkte Zustand, nur nach seiner Form geprüft: Spalten und Umfang, die die Seite gerade (noch) nicht anbietet,
+// bleiben erhalten (Durchsicht S1: „Objekt“ gibt es erst, wenn die übrigen Objekte geladen sind). Was gilt, sagt
+// `effectiveTable`.
+export function readStoredTable(raw: string | null): TableState {
   if (raw === null) return EMPTY_TABLE_STATE
   let data: unknown
   try { data = JSON.parse(raw) } catch { return EMPTY_TABLE_STATE }
   if (typeof data !== 'object' || data === null || (data as { v?: unknown }).v !== 1) return EMPTY_TABLE_STATE
   const d = data as { sort?: unknown; filters?: unknown; scope?: unknown }
   const s = d.sort as { column?: unknown; dir?: unknown } | null | undefined
-  const sort: TableSort | null = s && typeof s.column === 'string' && (s.dir === 'asc' || s.dir === 'desc') && spec.columns.some((c) => c.id === s.column)
-    ? { column: s.column, dir: s.dir }
-    : null
+  const sort: TableSort | null = s && typeof s.column === 'string' && (s.dir === 'asc' || s.dir === 'desc') ? { column: s.column, dir: s.dir } : null
+  const filters = Array.isArray(d.filters) ? d.filters.filter((f): f is string => typeof f === 'string') : []
+  return { sort, query: '', filters, ...(typeof d.scope === 'string' ? { scope: d.scope } : {}) }
+}
+// Was davon für die Seite gilt: unbekannte Spalte ohne Sortierung, unbekannte Filter weg, ein Umfang nur, wenn angeboten.
+export function effectiveTable<R>(state: TableState, spec: TableSpec<R>, scopes: readonly string[], defaultScope?: string): TableState {
+  const sort = state.sort && spec.columns.some((c) => c.id === state.sort?.column) ? state.sort : null
   const known = new Set((spec.filters ?? []).map((f) => f.id))
-  const filters = Array.isArray(d.filters) ? d.filters.filter((f): f is string => typeof f === 'string' && known.has(f)) : []
-  const scope = typeof d.scope === 'string' && scopes.includes(d.scope) ? d.scope : undefined
-  return { sort, query: '', filters, ...(scope !== undefined ? { scope } : {}) }
+  const filters = state.filters.every((f) => known.has(f)) ? state.filters : state.filters.filter((f) => known.has(f))
+  const scope = state.scope !== undefined && scopes.includes(state.scope) ? state.scope : defaultScope
+  if (sort === state.sort && filters === state.filters && scope === state.scope) return state
+  const { scope: _drop, ...rest } = state
+  return { ...rest, sort, filters, ...(scope !== undefined ? { scope } : {}) }
+}
+export function parseStoredTable<R>(raw: string | null, spec: TableSpec<R>, scopes: readonly string[]): TableState {
+  return effectiveTable(readStoredTable(raw), spec, scopes)
 }

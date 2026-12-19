@@ -196,3 +196,37 @@ test('pin hält eine eben gespeicherte Zeile sichtbar, bis Suche oder Filter sic
   fireEvent.click(screen.getByRole('button', { name: /^Vermietet/ }))
   expect(two()).toBe(true)
 })
+
+// Durchsicht M1: Passt außer der festgehaltenen Zeile nichts, bleibt die Tabelle mit ihr stehen; sonst fiele der Fokus
+// nach dem Speichern in einen ausgeblendeten Bereich.
+test('pin: die festgehaltene Zeile bleibt zu sehen, auch wenn sonst nichts passt', async () => {
+  let view: ReturnType<typeof useTableView<Row>> | null = null
+  function WithPin() {
+    const v = useTableView({ id: 'demo', rows: make(12), spec })
+    view = v
+    return (
+      <>
+        <TableTools view={v} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} placeholder="Wohnung" />
+        <div hidden={v.noMatch} data-testid="box"><ul>{v.rows.map((r) => <li key={r.id} {...v.rowProps(r.id)}>{r.name}</li>)}</ul></div>
+      </>
+    )
+  }
+  render(<WithPin />)
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Suchen' }), { target: { value: 'Wohnung 2' } })
+  await waitFor(() => expect(screen.getByText('Wohnung 2').hidden).toBe(false))
+  act(() => view?.pin('u2'))
+  // Die Zeile heißt jetzt anders und passt nicht mehr zur Suche
+  act(() => view?.setQuery('Wohnung 2x'))
+  act(() => view?.pin('u2'))
+  await waitFor(() => expect(view?.result.matching).toBe(0))
+  expect(screen.getByTestId('box').hidden).toBe(false)
+  expect(screen.getByText('Wohnung 2').hidden).toBe(false)
+})
+
+// Durchsicht K2: Die Tabelle verschwindet sofort; der Satz an ihrer Stelle muss ebenso sofort stehen, nur die Ansage für
+// Vorleser wartet die Pause im Tippen ab.
+test('nichts passt: der Satz steht sofort da, nicht erst nach der Pause', async () => {
+  render(<Demo rows={make(12)} />)
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Suchen' }), { target: { value: 'gibtsnicht' } })
+  await screen.findByText('Keine Wohnung passt zu Suche und Filter.', { selector: 'p:not([role=status])' }, { timeout: 250 })
+})

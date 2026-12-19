@@ -3,7 +3,7 @@
 // je m², Stand, auf Wunsch über alle Objekte (#1041: Vergleichswohnungen innerhalb einer Größe nach je m² wählen). Werte
 // aus unitTable.ts, Stand und Miete aus occupancy.ts. Die Wohnungen des gewählten Objekts kommen aus dem Bestand der App
 // (ein Speichern ist sofort zu sehen), die übrigen Objekte lädt die Karte selbst über die vorhandenen Routen.
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, fmtDate, fmtEuro, loadErrorText } from '../api'
 import { localToday } from '../periodForm'
 import { useProperty, withProperty } from '../property'
@@ -12,13 +12,16 @@ import { isArchived } from '../../../shared/archive.ts'
 import { usageOf, type Tenancy, type Unit, type UnitUsage } from '../types'
 import { connectionSummary, flatIdsWithRooms, roomCountOf } from '../unitForm'
 import { unitWordAt } from '../unitWord'
-import { perM2Text, unitTableRows, unitTableSpec, type UnitTablePart, type UnitTableRow } from '../unitTable'
+import { INCLUSIVE_NOTE, perM2Text, unitTableRows, unitTableSpec, type UnitTablePart, type UnitTableRow } from '../unitTable'
 import { useTableView } from '../useTableView'
 import type { NavTarget } from '../nav'
 import type { JumpTarget } from '../focus'
 import Card from './Card'
 import Field from './Field'
 import { NoticeBox } from './Notice'
+import { useAfterDelay } from './LoadGate'
+import { useTabRevisit } from './Tabs'
+import { useLoad } from '../useLoad'
 import Table from './Table'
 import TableTools, { SortHeader } from './TableTools'
 import Term from './Term'
@@ -31,7 +34,8 @@ const USAGE_SHORT: Record<UnitUsage, string> = { vermietet: 'vermietet', eigen: 
 const SCOPES = ['property', 'all'] as const
 
 // Was je Objekt geladen ist (übrige Objekte unter „Alle Objekte“); `error`: Satz des Servers, die übrigen bleiben.
-type Loaded = { parts: UnitTablePart[]; errors: { name: string; error: string }[]; loading: boolean }
+type Loaded = { parts: UnitTablePart[]; errors: { name: string; error: string }[] }
+const NOTHING_LOADED: Loaded = { parts: [], errors: [] }
 
 export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onEdit, onNavigate, empty, after, cardProps }: {
   units: readonly Unit[]
@@ -39,7 +43,7 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onE
   // Bei einer Eigentumswohnung immer, sonst sobald eine Wohnung Anteile hat (wie bisher)
   showsMeaHere: boolean
   // Eine Einheit des gewählten Objekts, die sichtbar bleiben soll (eben gespeichert, Ziel eines Sprungs)
-  pinned: { id: string } | null
+  pinned: { id: string; reveal?: boolean } | null
   onEdit: (u: Unit) => void
   onNavigate?: (tab: NavTarget, focus?: JumpTarget) => void
   // Ohne Einheit im gewählten Objekt: der Leerzustand der Seite
@@ -51,7 +55,7 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onE
   const switchTo = useSwitchTo()
   const toast = useToast()
   const several = properties.filter((p) => !isArchived(p)).length >= 2
-  const [loaded, setLoaded] = useState<Loaded>({ parts: [], errors: [], loading: false })
+  const [loaded, setLoaded] = useState<Loaded>(NOTHING_LOADED)
 
   const own: UnitTablePart = useMemo(() => ({ propertyId: property?.id ?? '', propertyName: property?.name ?? '', units, tenancies }), [property?.id, property?.name, units, tenancies])
   const today = localToday()
@@ -66,54 +70,67 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onE
   // Der Umfang lebt im gemerkten Zustand der Tabelle; die Zeilen hängen an ihm, deshalb hier gespiegelt.
   useEffect(() => { setScopeState(view.state.scope ?? 'property') }, [view.state.scope])
 
-  // Die übrigen nicht archivierten Objekte, nur unter „Alle Objekte“, je Objekt für sich (wie die Belegung)
+  // Die übrigen nicht archivierten Objekte, nur unter „Alle Objekte“, je Objekt für sich (wie die Belegung). Geladen wie
+  // überall über useLoad (Durchsicht S3): ein Abbruch je neuem Lauf, „Erneut versuchen“, frisch beim Zurückkommen.
   const others = useMemo(() => (all ? properties.filter((p) => !isArchived(p) && p.id !== property?.id) : []), [all, properties, property?.id])
-  useEffect(() => {
-    if (others.length === 0) { setLoaded({ parts: [], errors: [], loading: false }); return }
-    const ctl = new AbortController()
-    setLoaded((l) => ({ ...l, loading: true }))
-    void Promise.all(others.map(async (p) => {
+  const load = useCallback(async (signal: AbortSignal) => {
+    if (others.length === 0) { setLoaded(NOTHING_LOADED); return }
+    const list = await Promise.all(others.map(async (p) => {
       try {
         const [u, t] = await Promise.all([
-          api<Unit[]>(withProperty('/api/units', p.id), { signal: ctl.signal }),
-          api<Tenancy[]>(withProperty('/api/tenancies', p.id), { signal: ctl.signal }),
+          api<Unit[]>(withProperty('/api/units', p.id), { signal }),
+          api<Tenancy[]>(withProperty('/api/tenancies', p.id), { signal }),
         ])
         return { part: { propertyId: p.id, propertyName: p.name, units: u, tenancies: t } }
       } catch (e) {
+        if (signal.aborted) throw e
         return { error: { name: p.name, error: loadErrorText(e) } }
       }
-    })).then((list) => {
-      if (ctl.signal.aborted) return
-      setLoaded({
-        parts: list.flatMap((x) => ('part' in x && x.part ? [x.part] : [])),
-        errors: list.flatMap((x) => ('error' in x && x.error ? [x.error] : [])),
-        loading: false,
-      })
+    }))
+    if (signal.aborted) return
+    setLoaded({
+      parts: list.flatMap((x) => ('part' in x && x.part ? [x.part] : [])),
+      errors: list.flatMap((x) => ('error' in x && x.error ? [x.error] : [])),
     })
-    return () => ctl.abort()
   }, [others])
+  const { state: loadState, retry, reload } = useLoad(load)
+  useTabRevisit(() => reload().catch(() => {}))
+  const loading = loadState.phase === 'loading' || (loadState.phase === 'ready' && loadState.loading)
+  const late = useAfterDelay(all && loading)
 
   // Ein neues Objekt je Sprung oder Öffnen, damit dieselbe Wohnung ein zweites Mal festgehalten wird
-  const { pin } = view
+  const { pin, reveal } = view
   const ownId = property?.id
-  useEffect(() => { if (pinned !== null && ownId) pin(`${ownId}:${pinned.id}`) }, [pinned, ownId, pin])
+  useEffect(() => {
+    if (pinned === null || !ownId) return
+    if (pinned.reveal) reveal()
+    pin(`${ownId}:${pinned.id}`)
+  }, [pinned, ownId, pin, reveal])
 
   // Zimmer und ihre Wohnung je Objekt, für die Kostenverteilung
   const unitsOf = useMemo(() => new Map(parts.map((p) => [p.propertyId, p.units])), [parts])
   const flatsOf = useMemo(() => new Map(parts.map((p) => [p.propertyId, flatIdsWithRooms(p.units)])), [parts])
   const sorted = view.state.sort !== null
 
-  async function editElsewhere(r: UnitTableRow) {
-    if (!(await switchTo(r.propertyId, undefined))) return
-    toast(`Objekt gewechselt: „${r.propertyName}“`, 'info')
-    onNavigate?.('stammdaten', { kind: 'unit', id: r.unit.id })
-  }
+  // Die Handgriffe der Zeilen über eine Referenz, damit der Zeilenbaum nur von den Daten abhängt (Durchsicht S5: eine
+  // Suche im Reiter Mietverhältnisse rendert Stammdaten neu, die Wohnungszeilen aber nicht)
+  const actions = useRef({ onEdit, editElsewhere: async (r: UnitTableRow) => {} })
+  useLayoutEffect(() => {
+    actions.current = {
+      onEdit,
+      editElsewhere: async (r: UnitTableRow) => {
+        if (!(await switchTo(r.propertyId, undefined))) return
+        toast(`Objekt gewechselt: „${r.propertyName}“`, 'info')
+        onNavigate?.('stammdaten', { kind: 'unit', id: r.unit.id })
+      },
+    }
+  })
 
   const row = (r: UnitTableRow) => {
     const u = r.unit
     const list = unitsOf.get(r.propertyId) ?? []
     const flats = flatsOf.get(r.propertyId) ?? new Set<string>()
-    const here = r.propertyId === property?.id
+    const here = r.propertyId === ownPropertyId
     const indent = r.room && !sorted
     const sub = [!floor ? u.floor : null, u.rooms != null ? `${u.rooms.toLocaleString('de-DE')} Zi.` : null, u.notes].filter(Boolean).join(' · ')
     return (
@@ -135,6 +152,7 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onE
         </td>
         <td className="num" data-label="Kaltmiete heute">
           {r.rentCents !== null ? fmtEuro(r.rentCents) : r.rentMissing ? <span className="muted">nicht erfasst</span> : ''}
+          {r.rentCents !== null && r.rentInclusive && <div className="muted cell-sub">{INCLUSIVE_NOTE}</div>}
         </td>
         <td className="num" data-label="Kaltmiete je m²">{perM2Text(r.perM2Cents)}</td>
         <td data-label="Stand">
@@ -166,12 +184,12 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onE
         <td className="actions no-print">
           {here ? (
             <span className="nowrap">
-              <button className="btn small secondary" data-unit-edit={u.id} aria-label={`${unitWordAt(list, u, today).noun} bearbeiten: ${u.name}`} onClick={() => onEdit(u)}>✎ Bearbeiten</button>
+              <button className="btn small secondary" data-unit-edit={u.id} aria-label={`${unitWordAt(list, u, today).noun} bearbeiten: ${u.name}`} onClick={() => actions.current.onEdit(u)}>✎ Bearbeiten</button>
               {/* Gelöscht wird im Fenster „Bearbeiten“ (#991); sonst hat die Wohnung keine seltene Aktion, also kein Menü */}
             </span>
           ) : (
             <>
-              <button className="btn small secondary" aria-label={`${unitWordAt(list, u, today).noun} bearbeiten: ${u.name}, wechselt zu „${r.propertyName}“`} onClick={() => void editElsewhere(r)}>✎ Bearbeiten</button>
+              <button className="btn small secondary" aria-label={`${unitWordAt(list, u, today).noun} bearbeiten: ${u.name}, wechselt zu „${r.propertyName}“`} onClick={() => void actions.current.editElsewhere(r)}>✎ Bearbeiten</button>
               <div className="muted cell-sub whitespace-normal">wechselt das Objekt</div>
             </>
           )}
@@ -179,6 +197,10 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onE
       </tr>
     )
   }
+  const { rowProps } = view
+  const ownPropertyId = property?.id
+  // Der Zeilenbaum hängt nur an Daten und Ansicht; `row` liest sonst nur Konstanten und `actions` (siehe oben).
+  const body = useMemo(() => view.rows.map(row), [view.rows, rowProps, all, floor, mea, sorted, unitsOf, flatsOf, ownPropertyId, today])
 
   const scopeField = several ? (
     <Field label="Objekte">
@@ -194,9 +216,11 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onE
       {units.length === 0 && !all ? empty : (
         <>
           <TableTools view={view} noun={{ one: 'Einheit', many: 'Einheiten', none: 'Keine Einheit' }} placeholder="Wohnung, Mieter, Lage, Objekt" scope={scopeField} />
-          {all && loaded.loading && <p className="muted" role="status">Lade die übrigen Objekte …</p>}
-          {all && loaded.errors.map((e) => <NoticeBox key={e.name} level="error" action={`Nicht geladen: ${e.name}. ${e.error}`} />)}
-          {units.length === 0 && all && <p className="muted">{`Im Objekt „${property?.name ?? ''}“ sind noch keine Wohnungen angelegt.`}</p>}
+          {/* Im Baum, solange „Alle Objekte“ gilt (Vorleser); der Satz erst nach der Verzögerung wie in LoadGate */}
+          {all && <p className="muted m-0" role="status">{loading && late ? <><span className="spinner" />Lade die übrigen Objekte …</> : null}</p>}
+          {all && !loading && loaded.errors.map((e) => <NoticeBox key={e.name} level="error" title={`Nicht geladen: ${e.name}`} action={e.error} fix={{ label: 'Erneut versuchen', onClick: retry }} />)}
+          {/* Durchsicht S2: der gewohnte Leerzustand mit dem Weg zum Anlegen, damit fremde Wohnungen nicht als eigene gelten */}
+          {units.length === 0 && all && empty}
           <div hidden={view.noMatch}>
             <Table className="stacked">
               <thead>
@@ -215,7 +239,7 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onE
                   <th className="no-print"></th>
                 </tr>
               </thead>
-              <tbody>{view.rows.map(row)}</tbody>
+              <tbody>{body}</tbody>
             </Table>
           </div>
         </>

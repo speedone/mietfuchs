@@ -88,6 +88,9 @@ describe('Suche', () => {
   test('Beträge in deutscher und technischer Schreibweise', () => {
     expect(centsSearchText(123456)).toBe('1.234,56 1234,56 1234.56')
     expect(centsSearchText(-5)).toBe('-0,05 -0,05 -0.05')
+    // Durchsicht K4: „800 €“ und „800€“ finden 800,00 €
+    expect(foldSearch('800 €').trim()).toBe(foldSearch('800'))
+    expect(foldSearch('800€').trim()).toBe(foldSearch('800'))
     expect(foldSearch(centsSearchText(123456)).includes(foldSearch('1234'))).toBe(true)
   })
   test('die Suche ändert die Reihenfolge nicht', () => {

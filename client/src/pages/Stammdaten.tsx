@@ -421,9 +421,10 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
   // „Hier beheben →“ aus der Abrechnung (#142): die betroffene Wohnung oder das Mietverhältnis öffnen.
   // Vorher der Fokus auf das ✎ der Wohnung, damit er beim Schließen dorthin zurückkehrt (Durchsicht zu #554).
   // #1051: Die Zeile bleibt sichtbar, auch wenn Suche oder Filter sie gerade ausblenden (Sprung, eben gespeichert)
-  const [pinnedUnit, setPinnedUnit] = useState<{ id: string } | null>(null)
+  const [pinnedUnit, setPinnedUnit] = useState<{ id: string; reveal?: boolean } | null>(null)
   useFocusTarget(focus, 'unit', units, (u) => u.id, (u) => {
-    setPinnedUnit({ id: u.id })
+    // Ein Sprung nimmt Suche und Filter zurück (Entwurf; Durchsicht M1), Speichern hält die Zeile nur fest
+    setPinnedUnit({ id: u.id, reveal: true })
     focusOpener([...document.querySelectorAll<HTMLElement>('[data-unit-edit]')].find((b) => b.dataset.unitEdit === u.id))
     unitErrors.clear()
     setUnitForm(unitToForm(u))
@@ -477,7 +478,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
     tenErrors.clear()
     setTenForm(tenancyToForm(t))
   }
-  useFocusTarget(focus, 'tenancy', tenancies, (t) => t.id, openTenancy, onFocusDone)
+  useFocusTarget(focus, 'tenancy', tenancies, (t) => t.id, (t) => { tenancyView.reveal(); openTenancy(t) }, onFocusDone)
   // „Wohnung anlegen“ und „Mietverhältnis anlegen“ aus Cockpit, Abrechnung und Leerzustand (#554): dasselbe Formular wie
   // der Knopf der Karte. Ohne Wohnung bleibt das Mietverhältnis gesperrt wie dort; die Karte nennt dann den Grund.
   const newUnit = () => { unitErrors.clear(); setUnitForm({ ...EMPTY_UNIT }) }
@@ -1040,7 +1041,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
       <Tabs label="Bereich der Stammdaten" idPrefix="stammdaten" tabs={tabDefs} value={tab} onChange={setTab} />
 
       <TabPanel idPrefix="stammdaten" id="objekt" value={tab}>
-        <PropertyCard focus={focus} onFocusDone={onFocusDone} onEditTenancy={(id) => { const t = tenancies.find((x) => x.id === id); if (t) openTenancy(t) }} />
+        <PropertyCard focus={focus} onFocusDone={onFocusDone} onEditTenancy={(id) => { const t = tenancies.find((x) => x.id === id); if (t) { tenancyView.reveal(); openTenancy(t) } }} />
         <OtherPropertiesCard />
         <PeriodCard onChanged={afterHeatingOrPeriodChange} />
       </TabPanel>

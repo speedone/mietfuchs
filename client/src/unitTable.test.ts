@@ -1,7 +1,7 @@
 // Die Tabelle der Wohnungen (#1051): Werte je Einheit aus der Belegung, Größenklassen, Sortierung nach je m² (#1041).
 import { describe, expect, test } from 'vitest'
 import type { Tenancy, Unit } from '../../shared/types.ts'
-import { applyTable, EMPTY_TABLE_STATE } from './tableView'
+import { applyTable, EMPTY_TABLE_STATE, sortOptions } from './tableView'
 import { perM2Text, unitTableRows, unitTableSpec } from './unitTable'
 
 const TODAY = '2026-12-19'
@@ -55,6 +55,24 @@ describe('Werte je Einheit', () => {
   })
 })
 
+// Durchsicht S4: Eine Inklusiv- oder Warmmiete enthält Nebenkosten; je m² neben Nettokaltmieten verfälschte den
+// Vergleich (#1041). Die Zeile zeigt die Miete gekennzeichnet, je m² bleibt leer und sortiert unten.
+test('Inklusivmiete: gekennzeichnet, ohne Wert je m², findbar', () => {
+  const rows = unitTableRows([{
+    propertyId: 'p1', propertyName: 'Haus A',
+    units: [unit('w1'), unit('w2')],
+    tenancies: [
+      tenancy('t1', 'w1', { costModel: 'inclusive', baseRents: [{ from: '2020-01', monthlyCents: 90000 }] }),
+      tenancy('t2', 'w2', { heatingModel: 'inclusive', baseRents: [{ from: '2020-01', monthlyCents: 70000 }] }),
+    ],
+  }], TODAY)
+  for (const r of rows) {
+    expect(r.rentInclusive).toBe(true)
+    expect(r.perM2Cents).toBeNull()
+  }
+  expect(applyTable(rows, spec, { ...EMPTY_TABLE_STATE, query: 'inkl nebenkosten' }).matching).toBe(2)
+})
+
 describe('Filter und Sortierung', () => {
   const units = [
     unit('klein', { areaM2: 38 }), unit('a', { areaM2: 65 }), unit('b', { areaM2: 70 }), unit('c', { areaM2: 75 }),
@@ -105,4 +123,12 @@ describe('Spalten', () => {
     ], TODAY)
     expect(rows.map((r) => r.key)).toEqual(['p1:w1', 'p2:w1'])
   })
+})
+
+// Durchsicht K1: Das Feld „Sortieren nach“ (am Handy) nennt die Spalten wie ihre Köpfe.
+test('Sortieren nach: dieselben Namen wie die Spaltenköpfe', () => {
+  const labels = sortOptions(unitTableSpec({ all: true, floor: true }).columns).map((o) => o.label)
+  expect(labels).toContain('Name aufsteigend')
+  expect(labels).toContain('Kaltmiete heute absteigend')
+  expect(labels).toContain('Kaltmiete je m² absteigend')
 })

@@ -32,8 +32,8 @@ export function tenancyTableSpec(units: readonly Unit[], today: string): TableSp
       { id: 'unit', label: 'Wohnung', value: (t) => unitName.get(t.unitId) ?? null },
       { id: 'persons', label: 'Personen', value: (t) => personsAt(t, today) },
       { id: 'start', label: 'Zeitraum', value: (t) => t.start },
-      { id: 'rent', label: 'Kaltmiete', value: (t) => tenancyRentAt(t, today) },
-      { id: 'prepayment', label: 'Vorauszahlung', value: (t) => tenancyPrepaymentAt(t, today) },
+      { id: 'rent', label: 'Kaltmiete je Monat', value: (t) => tenancyRentAt(t, today) },
+      { id: 'prepayment', label: 'Vorauszahlung je Monat', value: (t) => tenancyPrepaymentAt(t, today) },
     ],
   }
 }

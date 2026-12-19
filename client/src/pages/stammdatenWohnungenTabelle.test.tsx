@@ -24,17 +24,20 @@ const property = (id: string, name: string): Property => ({ id, name, kind: 'mfh
 let properties: Property[] = []
 let other: { units: Unit[]; tenancies: Tenancy[] } = { units: [], tenancies: [] }
 let fetched: string[] = []
+let failOther = false
 
 beforeEach(() => {
   properties = [property('objekt-1', 'Haus A')]
   other = { units: [], tenancies: [] }
   fetched = []
+  failOther = false
   sessionStorage.setItem('mietfuchs.stammdaten.reiter', 'wohnungen')
   vi.stubGlobal('fetch', async (url: string) => {
     fetched.push(url)
     const path = url.split('?')[0] ?? url
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
     if (path === '/api/properties') return json(properties)
+    if (failOther && url.includes('property=objekt-2')) return new Response(JSON.stringify({ error: 'Datenbank belegt' }), { status: 500, headers: { 'content-type': 'application/json' } })
     if (path === '/api/units' && url.includes('property=objekt-2')) return json(other.units)
     if (path === '/api/tenancies' && url.includes('property=objekt-2')) return json(other.tenancies)
     return json([])
@@ -46,11 +49,11 @@ afterEach(() => {
   localStorage.clear()
 })
 
-const page = (units: Unit[], tenancies: Tenancy[], onNavigate?: (tab: NavTarget, focus?: JumpTarget) => void) => render(
+const page = (units: Unit[], tenancies: Tenancy[], onNavigate?: (tab: NavTarget, focus?: JumpTarget) => void, focus?: JumpTarget) => render(
   <PeriodProvider>
     <PropertyProvider>
       <UIProvider>
-        <Stammdaten units={units} tenancies={tenancies} settings={null} reload={async () => {}} onNavigate={onNavigate} />
+        <Stammdaten units={units} tenancies={tenancies} settings={null} reload={async () => {}} onNavigate={onNavigate} focus={focus ?? null} onFocusDone={() => {}} />
       </UIProvider>
     </PropertyProvider>
   </PeriodProvider>,
@@ -133,4 +136,54 @@ test('ein Geschoss steht als Spalte Lage, nicht doppelt in der Unterzeile', asyn
   const a1 = within(screen.getByText('A1').closest('tr') as HTMLElement)
   expect(a1.getAllByText(/1\. OG/)).toHaveLength(1)
   expect(a1.getByText('links')).toBeTruthy()
+})
+
+// Durchsicht M1: Ein Sprung („Hier beheben →“) auf eine Wohnung, die ein gemerkter Chip ausblendet, nimmt Suche und
+// Filter zurück; die Zeile und ihr ✎ sind zu sehen.
+test('Sprung auf eine ausgefilterte Wohnung nimmt den gemerkten Filter zurück', async () => {
+  localStorage.setItem('mietfuchs.tabelle.wohnungen', JSON.stringify({ v: 1, sort: null, filters: ['free'] }))
+  const many = Array.from({ length: 12 }, (_, i) => unit(`W${i + 1}`, { areaM2: 50 }))
+  page(many, many.slice(0, 10).map((u, i) => tenancy(`t${i}`, u.id, 50000)), undefined, { kind: 'unit', id: 'W3' })
+  const edit = await screen.findByRole('button', { name: 'Wohnung bearbeiten: W3', hidden: true }, SLOW)
+  await waitFor(() => expect(edit.closest('[hidden]')).toBeNull())
+  expect(screen.getByRole('button', { name: /^Frei/ }).getAttribute('aria-pressed')).toBe('false')
+})
+
+// Durchsicht S1: Die gemerkte Sortierung nach „Objekt“ übersteht das Neuladen, obwohl die Spalte erst erscheint, wenn
+// die Objekte geladen sind.
+test('gemerkte Sortierung nach Objekt unter „Alle Objekte“ bleibt nach dem Neuladen', async () => {
+  properties = [property('objekt-1', 'Haus A'), property('objekt-2', 'Haus B')]
+  other = { units: [unit('B1', { propertyId: 'objekt-2' })], tenancies: [] }
+  localStorage.setItem('mietfuchs.tabelle.wohnungen', JSON.stringify({ v: 1, sort: { column: 'property', dir: 'desc' }, filters: [], scope: 'all' }))
+  page([unit('A1')], [])
+  await screen.findByText('B1', undefined, SLOW)
+  const head = screen.getByRole('button', { name: 'Objekt' }).closest('th')
+  expect(head?.getAttribute('aria-sort')).toBe('descending')
+  expect(names()).toEqual(['Haus B', 'Haus A'])
+  expect(JSON.parse(localStorage.getItem('mietfuchs.tabelle.wohnungen') ?? '{}').sort).toEqual({ column: 'property', dir: 'desc' })
+})
+
+// Durchsicht S2: Ein neues, leeres Objekt zeigt seinen Leerzustand auch, wenn „Alle Objekte“ gemerkt ist.
+test('leeres Objekt unter „Alle Objekte“: der Leerzustand mit dem Weg zum Anlegen steht da', async () => {
+  properties = [property('objekt-1', 'Haus A'), property('objekt-2', 'Haus B')]
+  other = { units: [unit('B1', { propertyId: 'objekt-2' })], tenancies: [] }
+  localStorage.setItem('mietfuchs.tabelle.wohnungen', JSON.stringify({ v: 1, sort: null, filters: [], scope: 'all' }))
+  page([], [])
+  await screen.findByText('B1', undefined, SLOW)
+  expect(screen.getByText(/\+ Wohnung anlegen“/, { selector: '.empty' })).toBeTruthy()
+})
+
+// Durchsicht S3: Laden wie überall (useLoad): Ein Objekt, das sich nicht laden lässt, steht mit „Erneut versuchen“ da.
+test('anderes Objekt scheitert: Satz mit „Erneut versuchen“, danach steht seine Wohnung da', async () => {
+  properties = [property('objekt-1', 'Haus A'), property('objekt-2', 'Haus B')]
+  other = { units: [unit('B1', { propertyId: 'objekt-2' })], tenancies: [] }
+  failOther = true
+  localStorage.setItem('mietfuchs.tabelle.wohnungen', JSON.stringify({ v: 1, sort: null, filters: [], scope: 'all' }))
+  page([unit('A1')], [])
+  const retry = await screen.findByRole('button', { name: 'Erneut versuchen' }, SLOW)
+  expect(screen.getByText('A1')).toBeTruthy()
+  failOther = false
+  fireEvent.click(retry)
+  await screen.findByText('B1', undefined, SLOW)
+  expect(screen.queryByRole('button', { name: 'Erneut versuchen' })).toBeNull()
 })

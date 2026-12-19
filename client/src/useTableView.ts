@@ -3,17 +3,17 @@
 // `rowProps`; ausgeblendet wird, nicht ausgehängt, damit Entwürfe und Aufgeklapptes je Zeile erhalten bleiben.
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import {
-  applyPrepared, nextSort, parseStoredTable, prepareTable, serializeTable, showsTools,
+  applyPrepared, effectiveTable, nextSort, prepareTable, readStoredTable, serializeTable, showsTools,
   type TableResult, type TableSort, type TableSpec, type TableState,
 } from './tableView'
 
 export const tableStorageKey = (id: string): string => `mietfuchs.tabelle.${id}`
 
-function readStored<R>(id: string, spec: TableSpec<R>, scopes: readonly string[]): TableState {
+function readStored(id: string): TableState {
   try {
-    return parseStoredTable(localStorage.getItem(tableStorageKey(id)), spec, scopes)
+    return readStoredTable(localStorage.getItem(tableStorageKey(id)))
   } catch {
-    return parseStoredTable(null, spec, scopes)
+    return readStoredTable(null)
   }
 }
 
@@ -49,12 +49,14 @@ export function useTableView<R>({ id, rows, spec, scopes = [], defaultScope }: {
   scopes?: readonly string[]
   defaultScope?: string
 }): TableView<R> {
-  const [state, setState] = useState<TableState>(() => {
-    const stored = readStored(id, spec, scopes)
-    return stored.scope === undefined && defaultScope !== undefined ? { ...stored, scope: defaultScope } : stored
-  })
+  // `raw`: wie gemerkt und gewählt; `state`: was davon gilt (Spalten, Filter, Umfang der Seite gerade). Gemerkt wird
+  // `raw`, damit eine Spalte, die erst nach dem Laden erscheint, ihre Sortierung behält (Durchsicht S1).
+  const [raw, setState] = useState<TableState>(() => readStored(id))
+  const scopeKey = scopes.join('|')
+  // Die Umfänge als Schlüssel, damit ein neues Feld je Render nichts neu rechnet
+  const state = useMemo(() => effectiveTable(raw, spec, scopeKey === '' ? [] : scopeKey.split('|'), defaultScope), [raw, spec, scopeKey, defaultScope])
   // Gemerkt wird, was die Ansicht ausmacht; die Suche bleibt bei der offenen Seite.
-  const stored = serializeTable(state)
+  const stored = serializeTable(raw)
   useEffect(() => {
     try { localStorage.setItem(tableStorageKey(id), stored) } catch { /* ohne Speicher bleibt die Wahl bis zum Neuladen */ }
   }, [id, stored])
@@ -64,7 +66,10 @@ export function useTableView<R>({ id, rows, spec, scopes = [], defaultScope }: {
   // Eben gespeicherte Zeilen bleiben zu sehen, bis Suche oder Filter sich ändern (Gegenprüfung M8): Sonst gäbe das
   // Seitenfenster den Fokus an ein ✎ in einer ausgeblendeten Zeile zurück.
   const [pinned, setPinned] = useState<ReadonlySet<string>>(new Set())
-  const result = useMemo(() => applyPrepared(prepared, { ...state, query }, pinned), [prepared, state, query, pinned])
+  // Nur Sortierung, Filter und nachlaufende Suche zählen: Jeder Tastendruck ändert `state`, das Ergebnis (und damit
+  // `rowProps`) bleibt bis zur Pause dasselbe Objekt, und gemerkte Zeilenbäume der Seiten bleiben gültig (Durchsicht S5).
+  const { sort, filters, scope } = state
+  const result = useMemo(() => applyPrepared(prepared, { sort, filters, scope, query }, pinned), [prepared, sort, filters, scope, query, pinned])
   const unpin = () => setPinned((p) => (p.size === 0 ? p : new Set()))
   const setQuery = useCallback((q: string) => { unpin(); setState((s) => ({ ...s, query: q })) }, [])
   const toggleFilter = useCallback((f: string) => { unpin(); setState((s) => ({ ...s, filters: s.filters.includes(f) ? s.filters.filter((x) => x !== f) : [...s.filters, f] })) }, [])
@@ -83,7 +88,8 @@ export function useTableView<R>({ id, rows, spec, scopes = [], defaultScope }: {
     state,
     result,
     rows: result.rows,
-    noMatch: result.narrowed && result.matching === 0 && result.total > 0,
+    // Festgehaltene Zeilen zählen als sichtbar, nicht als Treffer (Durchsicht M1)
+    noMatch: result.narrowed && result.shown.size === 0 && result.total > 0,
     tools: showsTools(rows.length, state, scopes.length > 1),
     setQuery, toggleFilter, setSort, clickSort, setScope, reveal, pin, isShown, rowProps,
   }

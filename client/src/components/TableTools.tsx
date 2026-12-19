@@ -86,7 +86,10 @@ export default function TableTools<R>({ view, noun, placeholder, scope, label }:
       {/* Immer im Baum, damit Vorleser die Änderung hören; der Text kommt erst nach einer Pause im Tippen, sonst sagte
           der Vorleser jeden Zwischenstand an. Passt nichts, ersetzt der Satz die Zahl; der Knopf steht nur einmal da. */}
       <div className="table-status no-print">
-        <p role="status" className={view.noMatch ? 'empty m-0' : 'muted text-s m-0'}>{announced}</p>
+        {/* Passt nichts, steht der Satz sofort sichtbar da (die Tabelle ist schon weg, Durchsicht K2); die Ansage bleibt
+            verzögert und dann nur für Vorleser. */}
+        {view.noMatch && <p aria-hidden="true" className="empty m-0">{statusText}</p>}
+        <p role="status" className={view.noMatch ? 'sr-only' : 'muted text-s m-0'}>{announced}</p>
         {result.narrowed && <button type="button" className="btn small ghost" onClick={view.reveal}>Suche und Filter zurücksetzen</button>}
       </div>
       {result.narrowed && <p className="print-only muted">{`Gezeigt: ${result.matching} von ${countText(result.total, noun)} (${printNote})`}</p>}
