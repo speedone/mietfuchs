@@ -64,6 +64,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - 🗓️ **Belegung auf einen Blick:** welche Einheit heute frei oder vermietet ist, an wen und seit wann, je Einheit mit allen früheren Mietern
 - 🗑️ **Müllmeldung** je Objekt und Jahr für die Abfallgebühr: Personen je Wohnung und Monat aus den Mietverhältnissen, Summe je Eingang, zum Drucken und als CSV; bei Häusern mit mehreren Hausnummern trägst du an der Wohnung die „Anschrift des Eingangs“ ein
 - 🚗 **Stellplatz oder Garage am Mietverhältnis:** im selben Vertrag, in der Kaltmiete enthalten oder als eigener Posten mit eigener Staffel
+- 🔩 **Kleinreparaturklausel:** Grenzen wie im Vertrag am Mietverhältnis, eine Reparatur dem Mieter zuordnen; Mietfuchs zeigt seinen Anteil bis zur Jahresgrenze, was er erstattet hat, und warnt mit Fundstelle bei Grenzen über dem, was Gerichte gehalten haben
 - 🧹 **Mieter mit Hauswarttätigkeiten:** Kosten für das, was er selbst erledigt, trägt er nicht mit, eine Vergütung wird mit der Miete verrechnet
 - 📦 **Objekte archivieren:** ein verkauftes oder selbst bezogenes Objekt aus dem Alltag nehmen, mit Prüfung, was vor dem Übergang offen ist; Abrechnung und Steuer bleiben unverändert
 - 🔐 **Kaution führen:** Eingänge auch in Raten, Zinsen, Verrechnung und Rückzahlung je Mietverhältnis, alle Kautionen in einer Übersicht; nach dem Auszug eine druckbare Aufstellung mit dem, was auszuzahlen bleibt, bei verpfändetem Sparbuch oder Bürgschaft ein Schreiben zur Freigabe
@@ -74,7 +75,8 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - ✂️ **Eine Rechnung, mehrere Positionen** mit eigenem Umlageschlüssel; die Verteilbasis lässt sich je Position eingrenzen (z. B. Aufzug nur für die oberen Etagen)
 - 🔁 **Kosten aus dem Vorjahr übernehmen:** Positionen samt Umlageschlüssel und Notiz übernehmen, nur den neuen Betrag eintragen; den Schlüssel merkt sich Mietfuchs je Kostenart
 - 🛠️ **§35a-Lohnanteil, Gutschriften, Erhaltungsrücklage** und Reparaturen, die sich für die Steuer einer Einheit zuordnen lassen
-- 📆 **Leerstand und Zeiträume:** Leerstand trägt der Vermieter, eine Rechnung über zwei Zeiträume teilt Mietfuchs nach Tagen auf
+- ➗ **Vorwegabzug für Gewerbe:** ein fester Betrag oder Prozentsatz einer Rechnung vorweg an Laden, Praxis oder Büro, den Rest verteilt der Schlüssel unter den übrigen Einheiten, nachvollziehbar im Rechenweg
+- 📆 **Leerstand und Zeiträume:** Leerstand trägt der Vermieter, eine Rechnung über zwei Zeiträume teilt Mietfuchs nach Tagen auf, auch beim Buchen aus dem Eingang
 - 📏 **Zähler** mit Jahres- und Zwischenablesung beim Mieterwechsel, Zählerwechsel, geschätzter Ablesung mit Begründung, Plausibilitäts- und Eichfrist-Warnung; die Stände aller Zähler zu einem Stichtag in einem Fenster, mit Rückgängig; Zählerstände und Mietverhältnisse aus einer Tabelle (CSV) einlesen, mit eingerichteter KI auch die Ableseliste des Messdienstes als PDF oder Foto, jeweils mit Vorschau und in einem Schritt rückgängig zu machen
 - 💧 **Allgemeinverbrauch am Hauptzähler** (Treppenhaus, Garten, Messdifferenz) nach Zählern, Fläche, Personen oder Einheiten verteilen, auch über Zähler für einen Teil des Hauses wie den Allgemeinstrom
 
@@ -93,6 +95,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 - ⏰ **Fristen im Blick:** „Demnächst fällig“ im Cockpit mit Abrechnungs- und Einwendungsfrist (§556 BGB), Kaution nach Auszug, Eichfristen und den Fristen der Mieterhöhung; ab dem zweiten Objekt im Reiter „Alle Objekte“ des Cockpits, das Dringendste zuerst, mit dem Stand jeder Abrechnung, Mietrückständen und Belegen im Eingang je Objekt
 - 📈 **Mieterhöhung:** bis zur Vergleichsmiete mit Kappungsgrenze (§558 BGB), auf Wunsch mit Zu- und Abschlägen für Merkmale der Wohnung, oder als Indexanpassung (§557b BGB) gerechnet, mit Schreiben zum Drucken (Betreff, Anrede und eigene Absätze auf Wunsch selbst formuliert) und Vergleichswohnungen aus dem eigenen Bestand; nach Zustimmung bzw. bei der Indexmiete mit dem Versand landet die neue Miete in der Staffel
 - 🏦 **Kontoauszug einlesen:** camt oder MT940 der Bank, Mieteingänge per IBAN vorgeschlagen und mit einer Bestätigung gebucht; auf einem Mischkonto bleibt Privates nur Tagessumme, und Kontoauszüge gehen nie an eine KI
+- 🤝 **Aufrechnen und Raten:** ein Guthaben im Anschreiben gegen offene Grundmiete aufrechnen, gebucht mit dem Versand; eine Nachzahlung oder einen Mietrückstand in Raten vereinbaren, mit Stand je Rate und Schreiben zum Ausdrucken, gestundete Raten zählen nicht als Rückstand
 - 💶 **Mietkonto:** Soll/Ist je Monat, Rückstand erst ab dem Fälligkeitstag je Mietverhältnis (nach Gesetz oder Vertrag, mit den Feiertagen des Bundeslands am Objekt), pünktliche Mieten mit „Monate als bezahlt erfassen“ in einem Schritt, auch rückwirkend, und mit „Rückgängig …“ ebenso zurück; Ein- und Auszug im Lauf eines Monats nach Kalendertagen; Auszug und Zahlungserinnerung je Mieter als Brief; bei Rückstand fragt das Abschließen, ob gezahlte oder vereinbarte Vorauszahlungen gelten
 - 🏪 **Gewerbe mit Umsatzsteuer:** Laden, Praxis oder Büro mit Option abrechnen, netto mit Umsatzsteuer, als Rechnung mit Nummer und über 250 € als E-Rechnung; ein getrennt vermieteter Stellplatz auf Wunsch mit Umsatzsteuer; wer nur Wohnungen vermietet, merkt davon nichts
 - 🧾 **Steuer-Übersicht (Anlage V):** Einnahmen nach Zufluss (vereinnahmte Umsatzsteuer in eigener Zeile), Werbungskosten und Überschuss aufs Jahr; wohnst du selbst im Haus, ist jede Position in abziehbar und privat aufgeteilt
@@ -101,7 +104,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 
 - 📥 **Eingang für jede Datei:** den ganzen Stapel ablegen, Rechnungen, Zählerfotos und Dokumente gemischt; Verträge, Protokolle und Nachweise schlägt Mietfuchs für die Unterlagen vor, ganze Ordner samt Unterordnern lassen sich einlesen; mehrere Belege wählst du auf einmal aus und lässt sie nacheinander per KI auswerten, als „keine Rechnung“ markieren oder löschen
 - 🧾 **E-Rechnungen ohne KI:** XRechnung, ZUGFeRD und Factur-X liest Mietfuchs direkt aus der Rechnung, eine XML-Datei zeigt er lesbar an
-- 🗂️ **Ordner** je Objekt, Jahr und Kostenart, mit Suche über alle Jahre und Belegabdeckung („85 % der Kosten belegt“); denselben Beleg erkennt Mietfuchs am Inhalt
+- 🗂️ **Ordner** je Objekt, Jahr (bei abweichendem Abrechnungszeitraum je Zeitraum) und Kostenart, mit Suche über alle Jahre und Belegabdeckung („85 % der Kosten belegt“); denselben Beleg erkennt Mietfuchs am Inhalt
 - 📦 **Belegmappe für Mieter** als PDF (Belegeinsicht nach § 556 Abs. 4 BGB) und alle Belege für die Steuer als ZIP
 - 🧷 **Eine Rechnung landet genau einmal in den Kosten:** jede Zeile neu anlegen, verknüpfen oder verwerfen, mit Vorschau vor dem Buchen
 - 🗄️ **Unterlagen:** ein Baum je Objekt mit Haus, Wohnungen, Mietverhältnissen und Ausstattung, eigene Ordner, Dauerunterlagen wie Mietvertrag oder Kaufvertrag, Ansichten nach Jahr und Art; jedes Dokument und jeder Beleg bekommt eine fortlaufende Belegnummer, jeder Ordner und jede Ansicht geht als ZIP mit Inhaltsverzeichnis an den Steuerberater
@@ -118,7 +121,7 @@ unter [Funktionsweise](docs/funktionsweise.md#ansichten).</sub>
 **Hilfe und Betrieb**
 
 - 💡 **Hinweise statt Rätselraten:** Mietfuchs erklärt, was auffällt, mit Rechtsgrundlage, wo es eine gibt, und mit einem Lexikon der Fachbegriffe
-- 🧭 **Anleitungen je Vermietungsart:** vom Haus mit Einliegerwohnung über die vermietete Eigentumswohnung und den Laden mit Umsatzsteuer bis zum Mieterwechsel mit Leerstand, zur Kaution, zum Kontoauszug und zu den Rauchwarnmeldern
+- 🧭 **Anleitungen je Vermietungsart:** vom Haus mit Einliegerwohnung über die vermietete Eigentumswohnung und den Laden mit Umsatzsteuer bis zum Mieterwechsel mit Leerstand, zur Kaution, zur Ratenzahlung, zum Kontoauszug und zu den Rauchwarnmeldern
 - 🔒 **100 % lokal:** keine Cloud, kein Tracking, kein externer Dienst (außer der Update-Prüfung, wenn du sie erlaubst)
 - 🔑 **Passwort im Heimnetz:** Sobald andere Geräte Mietfuchs erreichen, fragt es nach einem Passwort; auf dem eigenen Rechner allein nicht
 - 🪟 **Eigenes Programm für Windows und macOS** mit eigenem Fenster, auf Wunsch verschlüsselt verbunden mit einem Mietfuchs auf NAS oder Raspberry Pi (direkt oder über Caddy); unter Linux, auf dem Raspberry Pi und in Docker im Browser

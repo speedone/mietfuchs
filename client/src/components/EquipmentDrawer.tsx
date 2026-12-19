@@ -128,7 +128,7 @@ export default function EquipmentDrawer({ propertyId, propertyKind, units, tenan
         </Field>
         {spec.questions.length > 0 && (
           <fieldset className="field-group">
-            <legend>Angaben, die über Prüfungen entscheiden</legend>
+            <legend className="field-legend">Angaben, die über Prüfungen entscheiden</legend>
         {spec.questions.map((q) => {
           const options = answerOptions(q, stock)
           const value = form.answers[q] ?? ''

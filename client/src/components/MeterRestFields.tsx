@@ -38,7 +38,7 @@ export default function MeterRestFields({ form, meters, units, allUnits, onChang
   const recipients = restUnitChoices(form, units, rest?.unitIds ?? null)
   return (
     <fieldset className="basis-full grid gap-2" aria-describedby={errorId}>
-      <legend className="font-strong"><Term id="meterRest">Verbrauch ohne eigenen Zähler</Term></legend>
+      <legend className="field-legend"><Term id="meterRest">Verbrauch ohne eigenen Zähler</Term></legend>
       <small className="muted">
         Was der Hauptzähler mehr misst als die Zähler der Wohnungen (Treppenhaus, Außenhahn, Messdifferenz, Wohnungen ohne
         Zähler). „wie bisher“: Haben alle bewohnten Wohnungen einen Zähler, geht diese Differenz im Verhältnis ihrer Zähler
@@ -73,7 +73,7 @@ export default function MeterRestFields({ form, meters, units, allUnits, onChang
           )}
           {rest.referenceMeterId !== null && (
             <fieldset className="grid gap-1">
-              <legend>Zähler hinter dem Bezugszähler</legend>
+              <legend className="field-legend">Zähler hinter dem Bezugszähler</legend>
               <small className="muted">Nur die Zähler, deren Verbrauch der Bezugszähler mitmisst. Die Wohnungsstromzähler der Mieter hängen meist nicht am Allgemeinstrom.</small>
               {behind.length === 0 && <small className="muted">Keine Zähler an Wohnungen in dieser Sparte.</small>}
               {behind.map((o) => (

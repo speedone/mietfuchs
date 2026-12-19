@@ -153,10 +153,12 @@ function FolderPacks({ propertyId, propertyName, year, chosen, rules, uploads, c
   }
 
   return (
-    <Card title={<>Mappen packen · {year}</>} className="no-print receipt-packs">
+    // Die Karte nennt den Zeitraum wie Belegabdeckung und Belegmappe (Sichtprüfung vor 0.26.0); das ZIP für die Steuer gilt
+    // dem Kalenderjahr (Anlage V), bei Juli bis Juni also dem Jahr, in dem der Zeitraum beginnt, und sagt es.
+    <Card title={<>Mappen packen · {label}</>} className="no-print receipt-packs">
       <div className="row receipt-filters">
         <a className="btn secondary" href={withProperty(`/api/receipts/tax/${year}`, propertyId)} download>🧾 Belege für die Steuer (ZIP)</a>
-        <span className="muted">Alle Belege des Jahres nach den Gruppen der Anlage V, auch die nicht umlagefähigen, mit einer Übersicht.</span>
+        <span className="muted">Alle Belege des Kalenderjahres {year} nach den Gruppen der Anlage V, auch die nicht umlagefähigen, mit einer Übersicht.</span>
       </div>
       <details ref={details} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
         <summary>📎 Belegmappe für Mieter · {label} (PDF)</summary>

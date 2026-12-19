@@ -222,7 +222,7 @@ export function PreviewAnswers({ preview, answers, onChange }: { preview: Period
       ))}
       {preview.overrides.map((o) => (
         <fieldset key={o.tenancyId} className="field">
-          <legend>
+          <legend className="field-legend">
             {o.tenantName}: <Term id="prepayment">tatsächlich gezahlte Vorauszahlungen</Term> neu erfassen
             (bisher {o.from.map((f) => `${fmtEuro(f.cents)} für ${f.label}`).join(', ')})
           </legend>

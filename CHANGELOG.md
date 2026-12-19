@@ -41,6 +41,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Behoben
 
+- Unterlagen, Ansicht „Nach Kostenart“: Bei einem Abrechnungszeitraum wie Juli bis Juni hieß die Karte „Mappen packen“
+  nach dem Kalenderjahr, während Belegabdeckung und Belegmappe den Zeitraum nannten. Sie nennt jetzt den Zeitraum; das
+  Kalenderjahr steht beim ZIP für die Steuer, für das es gilt.
 - Eingang bei abweichendem Abrechnungszeitraum: Belege ohne Position stehen im Abrechnungszeitraum statt im
   Kalenderjahr. Beginnen zwei Zeiträume im selben Jahr (Rumpf und neuer Zeitraum), steht ein Beleg nur noch auf einer
   Seite, und der Sprung dorthin trifft den richtigen; ein ausgewerteter Beleg steht im Zeitraum, in den er bucht, nicht
