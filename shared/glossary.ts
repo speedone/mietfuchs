@@ -2252,7 +2252,7 @@ export const GLOSSARY = {
     topic: 'tenants',
     title: 'Termine im Anschreiben',
     short: 'In der Vorlage des Anschreibens legen Sie fest, wie viele Tage nach dem Brief ein Guthaben erstattet und eine Nachzahlung per Lastschrift eingezogen wird und ab welchem Monat die neue Vorauszahlung gilt. Die Platzhalter {Zahlungstag} und {Erstattungstag} setzen den Tag als Datum ein. Ohne Angabe gilt wie bisher die Zahlungsfrist.',
-    example: 'Brief vom 15.03.2026, Zahlungsfrist 30 Tage, Erstattung nach 10 Tagen: {Zahlungstag} ergibt 14.04.2026, {Erstattungstag} 25.03.2026. Die neue Vorauszahlung gilt ohne Angabe ab Mai 2026, mit „Nächster Monat nach dem Brief“ ab April 2026.',
+    example: 'Brief vom 15.03.2026, Zahlungsfrist 30 Tage, Erstattung nach 10 Tagen: {Zahlungstag} ergibt 14.04.2026, {Erstattungstag} 25.03.2026. Die neue Vorauszahlung gilt ohne Angabe ab Mai 2026, mit „Nächster Monat nach dem Monat des Briefs“ ab April 2026.',
     exampleMore: [
       'Mit „Einzug per Lastschrift nach Tagen“ 21 steht im Brief vom 15.03.2026 als {Einzugstag} der 05.04.2026; weniger als 14 Tage nimmt Mietfuchs nicht an.',
     ],
