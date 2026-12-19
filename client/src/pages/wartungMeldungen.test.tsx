@@ -107,3 +107,19 @@ test('„Heute erledigt“ scheitert (409): Fehlermeldung, keine Erfolgsmeldung'
   expect((await screen.findByText(/inzwischen geändert/)).closest('.toast')?.classList.contains('error')).toBe(true)
   expect(screen.queryByText(/„Abfluss verstopft“ erledigt\./)).toBeNull()
 })
+
+// Nachgang #893: Der Sprung aus dem Cockpit führt zur Karte „Offene Meldungen“, mit Fokus auf ihrer Überschrift.
+test('Sprung aus dem Cockpit: Fokus und Scroll auf die Karte „Offene Meldungen“', async () => {
+  const scrolled = vi.fn()
+  Element.prototype.scrollIntoView = scrolled
+  try {
+    const done = vi.fn()
+    render(<UIProvider><Wartung units={units} tenancies={tenancies} focus={{ kind: 'requests' }} onFocusDone={done} /></UIProvider>)
+    const heading = await screen.findByRole('heading', { name: 'Offene Meldungen (1)' })
+    await waitFor(() => expect(document.activeElement).toBe(heading))
+    expect(scrolled).toHaveBeenCalled()
+    expect(done).toHaveBeenCalled()
+  } finally {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+  }
+})

@@ -3057,14 +3057,18 @@ async function guardTenancyMove(db: Executor, before: Tenancy | null, after: Ten
   // CO₂-Beträge „vom Vermieter übernommen“ (Heizung PR 6) gehören ebenso zur Heizanlage des alten Objekts.
   const co2 = await db.select({ n: count() }).from(co2TenantReliefs).where(eq(co2TenantReliefs.tenancyId, after.id))
   // #801, PR 7: Ein Schaden des bisherigen Objekts nennt das Mietverhältnis als Verursacher bzw. Betroffenen.
-  const schaeden = await db.select({ n: count() }).from(damages).where(eq(damages.tenancyId, after.id))
+  const schaeden = await db.select({ kind: damages.kind }).from(damages).where(eq(damages.tenancyId, after.id))
   // #982: Eine Kleinreparatur ist eine Kostenposition des bisherigen Objekts.
   const kleinreparaturen = await db.select({ n: count() }).from(costItemSmallRepair).where(eq(costItemSmallRepair.tenancyId, after.id))
   if ((kleinreparaturen[0]?.n ?? 0) > 0) {
     throw new CrossPropertyError(`Das Mietverhältnis „${after.tenantName}“ kann nicht in eine Wohnung eines anderen Objekts wechseln, weil ihm Kleinreparaturen des bisherigen Objekts zugeordnet sind. Bitte lösen Sie die Zuordnung zuerst an den Kostenpositionen.`)
   }
-  if ((schaeden[0]?.n ?? 0) > 0) {
-    throw new CrossPropertyError(`Das Mietverhältnis „${after.tenantName}“ kann nicht in eine Wohnung eines anderen Objekts wechseln, weil ein Schaden des bisherigen Objekts es nennt. Bitte entfernen Sie es zuerst beim Schaden.`)
+  if (schaeden.length > 0) {
+    // Nur Meldungen (#893): Der Satz nennt die Meldung.
+    const onlyRequests = schaeden.every((d) => d.kind === 'request')
+    throw new CrossPropertyError(onlyRequests
+      ? `Das Mietverhältnis „${after.tenantName}“ kann nicht in eine Wohnung eines anderen Objekts wechseln, weil eine Meldung des bisherigen Objekts es nennt. Bitte entfernen Sie es zuerst bei der Meldung.`
+      : `Das Mietverhältnis „${after.tenantName}“ kann nicht in eine Wohnung eines anderen Objekts wechseln, weil ein Schaden des bisherigen Objekts es nennt. Bitte entfernen Sie es zuerst beim Schaden.`)
   }
   if ((betraege[0]?.n ?? 0) === 0 && (vertrag[0]?.n ?? 0) === 0 && (geraete[0]?.n ?? 0) === 0 && (co2[0]?.n ?? 0) === 0) {
     // Integrationsdurchsicht zu #415: Die offenen Anschreiben gehören zum bisherigen Haus und entfallen, im selben

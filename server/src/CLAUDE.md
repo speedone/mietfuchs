@@ -1913,7 +1913,8 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   Ursache `unknown` und keine Versicherung (400 sonst, auch beim Wechsel der Art), Sätze nennen „Meldung“, ebenso der
   Bezug der Dokumente („Meldung …“, folgt einem Wechsel der Art) und der Titel im Verlauf (`renamedSubject` in
   journal.ts). Stand `declined` („abgelehnt oder zurückgezogen“) gilt wie `done` als abgeschlossen (`isDamageClosed`),
-  ohne Tag. **Erledigt über die Arbeit**: `damageDone: true` an `POST/PUT /api/works` (nur `true`/`false`, sonst 400)
+  ohne Tag, und nur bei der Meldung (400 bei neuem Schaden, beim Wechsel zum Schaden und beim Setzen an einem Schaden;
+  ein Schaden aus älteren Daten behält ihn, die Oberfläche zeigt ihn dann als gesperrte Wahl). **Erledigt über die Arbeit**: `damageDone: true` an `POST/PUT /api/works` (nur `true`/`false`, sonst 400)
   setzt den verknüpften Eintrag auf `done` mit dem Tag der Arbeit, solange er offen oder beauftragt ist; ein Tag vor
   „bemerkt am“ ist 400, und zwar vor jedem Schreiben (`requireDamageDone`, writeData rollt nicht zurück). Ein späterer
   Wechsel des Tags der Arbeit zieht nicht nach, Löschen der Arbeit öffnet nicht wieder. In „Demnächst fällig“ eine

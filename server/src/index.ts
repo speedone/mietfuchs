@@ -960,7 +960,9 @@ async function requireInProperty(db: Database, req: Request, coll: CollectionNam
   if (actual === null || actual === wanted) return
   const properties = await listProperties(db)
   const nameOf = (propertyId: string) => properties.find((p) => p.id === propertyId)?.name || 'Ohne Namen'
-  const subject = isCollection(coll) ? ELSEWHERE[coll] : OWNED_ELSEWHERE[coll]
+  // Eine Meldung (#893) ist ein Schaden mit Art „request“ und heißt so.
+  const request = coll === 'damages' && (await db.get<[string | null]>(sql`SELECT kind FROM damages WHERE id = ${id}`))?.[0] === 'request'
+  const subject = request ? 'Diese Meldung' : isCollection(coll) ? ELSEWHERE[coll] : OWNED_ELSEWHERE[coll]
   throw new RouteProblem(409, `${subject} gehört zu „${nameOf(actual)}“, gewählt ist „${nameOf(wanted)}“. Geändert wurde nichts. ` +
     `Wechseln Sie zu „${nameOf(actual)}“ oder laden Sie die Seite neu.`)
 }

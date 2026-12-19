@@ -152,3 +152,30 @@ test('Meldungen: die Sperre beim Löschen des Objekts zählt Meldungen und Schä
     assert.match(both.blocked ?? '', /1 Meldung\b/)
   })
 })
+
+// Nachgang #893: „abgelehnt oder zurückgezogen“ gibt es nur bei der Meldung. Ein Schaden aus älteren Daten behält ihn,
+// solange weder Stand noch Art sich ändern.
+test('Meldungen: Stand „abgelehnt“ nicht für einen Schaden, ein gespeicherter bleibt', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    await refused(await send(s, 'POST', '/api/damages', { title: 'Riss', noticedOn: '2026-11-02', status: 'declined' }), 400, /nur bei einer Meldung/)
+    const request = await post<Damage>(s, '/api/damages', { kind: 'request', title: 'Nachschlüssel', noticedOn: '2026-11-02', status: 'declined' })
+    await refused(await send(s, 'PUT', `/api/damages/${request.id}`, { kind: null }), 400, /nur bei einer Meldung/)
+    const damage = await post<Damage>(s, '/api/damages', { title: 'Riss', noticedOn: '2026-11-02' })
+    await refused(await send(s, 'PUT', `/api/damages/${damage.id}`, { status: 'declined' }), 400, /nur bei einer Meldung/)
+  })
+})
+
+// Nachgang #893: Sätze über Objektgrenzen nennen die Meldung.
+test('Meldungen: 409 der Vorschaltung und Wechsel des Mietverhältnisses sagen „Meldung“', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const [first] = await s.api<{ id: string }[]>('/api/properties')
+    if (!first) return assert.fail('kein Objekt')
+    const other = await post<{ id: string }>(s, '/api/properties', { name: 'Zweites Haus' })
+    const eg = await post<Unit>(s, `/api/units?property=${first.id}`, { name: 'EG', areaM2: 80, participates: true })
+    const foreign = await post<Unit>(s, `/api/units?property=${other.id}`, { name: 'Fremd', areaM2: 50, participates: true })
+    const tenancy = await post<{ id: string }>(s, `/api/tenancies?property=${first.id}`, { unitId: eg.id, tenantName: 'Erika Muster', start: '2024-01-01', end: null, persons: 1 })
+    const request = await post<Damage>(s, `/api/damages?property=${first.id}`, { kind: 'request', unitId: eg.id, tenancyId: tenancy.id, title: 'Klingel', noticedOn: '2026-11-02' })
+    await refused(await send(s, 'PUT', `/api/damages/${request.id}?property=${other.id}`, { title: 'y' }), 409, /^Diese Meldung gehört zu/)
+    await refused(await send(s, 'PUT', `/api/tenancies/${tenancy.id}`, { unitId: foreign.id }), 400, /weil eine Meldung des bisherigen Objekts es nennt\. Bitte entfernen Sie es zuerst bei der Meldung\./)
+  })
+})

@@ -47,7 +47,13 @@ export type DamageBody = {
 type Option = { value: string; label: string }
 
 export const DAMAGE_CAUSE_OPTIONS: readonly Option[] = DAMAGE_CAUSES.map((c) => ({ value: c, label: DAMAGE_CAUSE_LABELS[c] }))
-export const DAMAGE_STATUS_OPTIONS: readonly Option[] = DAMAGE_STATUSES.map((s) => ({ value: s, label: DAMAGE_STATUS_LABELS[s] }))
+// „abgelehnt oder zurückgezogen“ (#893) nur bei der Meldung; ein Schaden aus älteren Daten zeigt den Stand, bietet ihn
+// aber nicht an (gesperrte Option, damit der angezeigte Wert dem gespeicherten entspricht).
+export function damageStatusOptions(form: Pick<DamageForm, 'kind' | 'status'>): (Option & { disabled?: true })[] {
+  return DAMAGE_STATUSES
+    .filter((s) => s !== 'declined' || form.kind === 'request' || form.status === 'declined')
+    .map((s) => (s === 'declined' && form.kind !== 'request' ? { value: s, label: DAMAGE_STATUS_LABELS[s], disabled: true as const } : { value: s, label: DAMAGE_STATUS_LABELS[s] }))
+}
 export const DAMAGE_INSURANCE_OPTIONS: readonly Option[] = [
   { value: '', label: 'Keine Angabe' },
   ...DAMAGE_INSURANCES.map((i) => ({ value: i, label: DAMAGE_INSURANCE_LABELS[i] })),
@@ -200,6 +206,9 @@ export const DAMAGE_STALE_FIELDS = {
   kind: 'Art', title: 'Titel', noticedOn: 'Bemerkt am', reportedBy: 'Gemeldet von', unitId: 'Wo', equipmentId: 'Wo', tenancyId: 'Mietverhältnis',
   description: 'Beschreibung', cause: 'Ursache', insurance: 'Versicherung', status: 'Stand', doneOn: 'Erledigt am',
 } as const
+// Bei einer Meldung (#893) heißen Titel und Tag im Fenster anders.
+export const damageStaleFields = (kind: DamageKind | null): Record<keyof typeof DAMAGE_STALE_FIELDS, string> =>
+  kind === 'request' ? { ...DAMAGE_STALE_FIELDS, title: 'Was wurde gemeldet', noticedOn: 'Gemeldet am' } : DAMAGE_STALE_FIELDS
 
 // Entwurf 8.4: Ursache „Mieter“ mit Mietverhältnis zeigt den Weg zur Kaution. Mietfuchs verrechnet nichts selbst.
 export const DEPOSIT_DAMAGE_TEXT = 'Wollen Sie den Schaden mit der Kaution verrechnen, buchen Sie das in der Kaution des Mietverhältnisses als Verrechnung mit dem Zweck „Schaden“. Eine mit Schäden verrechnete Kaution ist für die Steuer eine Einnahme; die Steuerübersicht nennt sie.'
@@ -290,10 +299,14 @@ export function damageRecordLines(
 // Feld „Art“ im Fenster: Schaden oder Meldung. Zur Meldung nur ohne Ursache und Versicherung (E2, der Server lehnt es
 // sonst ab); der Grund steht an der Wahl.
 export type KindOption = { value: '' | DamageKind; label: string; disabled: boolean; reason?: string }
-export function damageKindOptions(form: Pick<DamageForm, 'kind' | 'cause' | 'insurance'>): KindOption[] {
+export function damageKindOptions(form: Pick<DamageForm, 'kind' | 'cause' | 'insurance' | 'status'>): KindOption[] {
   const blocked = form.kind !== 'request' && (form.cause !== 'unknown' || form.insurance !== '')
+  // Den Stand „abgelehnt oder zurückgezogen“ gibt es nur bei der Meldung (Nachgang #893).
+  const declined = form.kind === 'request' && form.status === 'declined'
   return [
-    { value: '', label: 'Schaden', disabled: false },
+    declined
+      ? { value: '', label: 'Schaden', disabled: true, reason: 'Den Stand „abgelehnt oder zurückgezogen“ gibt es nur bei einer Meldung: Wählen Sie zuerst einen anderen Stand.' }
+      : { value: '', label: 'Schaden', disabled: false },
     blocked
       ? { value: 'request', label: 'Meldung', disabled: true, reason: 'Eine Meldung hat keine Ursache und keine Versicherung: Setzen Sie zuerst die Ursache auf „unbekannt“ und leeren Sie die Versicherung.' }
       : { value: 'request', label: 'Meldung', disabled: false },

@@ -1,6 +1,7 @@
 // Karte „Offene Meldungen“ im Reiter „Anstehend“ (#893, Entwurf 2026-12-19-meldungen-design.md, E7): Anliegen der Mieter,
 // die noch nicht erledigt oder abgelehnt sind, die älteste zuerst. Ohne offene Meldung fehlt die Karte; wer keine
 // Meldungen erfasst, sieht den Reiter wie bisher. Laden und Seitenfenster hält Wartung.tsx.
+import { useEffect, useRef } from 'react'
 import { fmtDate } from '../api'
 import { damageMenu, openRequests, type DamageAction } from '../damageForm'
 import { DAMAGE_STATUS_LABELS } from '../../../shared/damages.ts'
@@ -9,15 +10,30 @@ import { ActionMenu } from './ActionMenu'
 import Card from './Card'
 import Table from './Table'
 
-export default function OpenRequestsCard({ damages, units, equipment, tenancies, onEdit, onAction }: {
+export default function OpenRequestsCard({ damages, units, equipment, tenancies, onEdit, onAction, jump = false, onJumped }: {
   damages: readonly Damage[]
   units: readonly Pick<Unit, 'id' | 'name'>[]
   equipment: readonly Pick<Equipment, 'id' | 'label'>[]
   tenancies: readonly Pick<Tenancy, 'id' | 'tenantName'>[]
   onEdit: (damage: Damage) => void
   onAction: (damage: Damage, action: DamageAction) => void
+  // Sprung aus dem Cockpit: zur Überschrift der Karte, sobald sie steht (wie der Sprung zu einer Gruppe der Prüfungen)
+  jump?: boolean
+  onJumped?: () => void
 }) {
   const open = openRequests(damages)
+  const ref = useRef<HTMLElement>(null)
+  const shown = open.length > 0
+  useEffect(() => {
+    if (!jump || !shown) return
+    const heading = ref.current?.querySelector<HTMLElement>('h2, h3')
+    if (heading) {
+      heading.setAttribute('tabindex', '-1')
+      heading.scrollIntoView?.({ block: 'start' })
+      heading.focus()
+    }
+    onJumped?.()
+  }, [jump, shown, onJumped])
   if (open.length === 0) return null
   const unitName = new Map(units.map((u) => [u.id, u.name]))
   const eqLabel = new Map(equipment.map((e) => [e.id, e.label]))
@@ -27,7 +43,7 @@ export default function OpenRequestsCard({ damages, units, equipment, tenancies,
     return d.equipmentId ? `${eqLabel.get(d.equipmentId) ?? 'Gerät'}${d.unitId ? `, ${unit}` : ''}` : unit
   }
   return (
-    <Card title={`Offene Meldungen (${open.length})`}>
+    <Card ref={ref} title={`Offene Meldungen (${open.length})`}>
       <p className="muted m-0">Anliegen der Mieter, die noch nicht erledigt sind, die älteste zuerst.</p>
       <Table aria-label="Offene Meldungen" className="stacked">
         <thead>

@@ -133,6 +133,10 @@ async function prepare(db: Executor, wantedProperty: string | null, body: Body, 
   const statusValue = given(body, 'status') ? body.status : current?.status ?? 'open'
   if (!isDamageStatus(statusValue)) throw new DamageError(400, 'Bitte wählen Sie den Stand aus der Liste.')
   const status = statusValue
+  // „abgelehnt oder zurückgezogen“ nur bei der Meldung (Nachgang #893); ein Schaden aus älteren Daten behält ihn.
+  if (status === 'declined' && kind !== 'request' && !(current && current.status === 'declined' && current.kind !== 'request')) {
+    throw new DamageError(400, 'Den Stand „abgelehnt oder zurückgezogen“ gibt es nur bei einer Meldung. Bitte wählen Sie einen anderen Stand.')
+  }
 
   const noticedOn = given(body, 'noticedOn') || !current
     ? dayOf(body.noticedOn, today, kind === 'request' ? 'Der Tag der Meldung' : 'Der Tag, an dem der Schaden bemerkt wurde,')

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Damage } from '../../shared/types.ts'
 import {
-  DAMAGE_CAUSE_OPTIONS, DAMAGE_INSURANCE_OPTIONS, DAMAGE_STATUS_OPTIONS, damageBody, damageDeleteQuestion, damageFormOf, damageRows,
+  DAMAGE_CAUSE_OPTIONS, DAMAGE_INSURANCE_OPTIONS, damageStatusOptions, damageBody, damageDeleteQuestion, damageFormOf, damageRows,
   DEPOSIT_DAMAGE_TEXT, INSURANCE_REFUND_TEXT, damageRecordLines, damageTenancyOptions, depositJumpOf, insuranceHint, withDamagePlace, withDamageStatus, workDamageOptions, clipLabel,
 } from './damageForm'
 import { DEPOSIT_PURPOSE_LABELS } from './depositForm'
@@ -73,7 +73,7 @@ describe('Schaden: Formular', () => {
 
 describe('Schaden: Auswahlfelder', () => {
   it('jede Beschriftung höchstens 30 Zeichen', () => {
-    for (const o of [...DAMAGE_CAUSE_OPTIONS, ...DAMAGE_STATUS_OPTIONS, ...DAMAGE_INSURANCE_OPTIONS]) expect(o.label.length).toBeLessThanOrEqual(30)
+    for (const o of [...DAMAGE_CAUSE_OPTIONS, ...damageStatusOptions({ kind: 'request', status: 'open' }), ...DAMAGE_INSURANCE_OPTIONS]) expect(o.label.length).toBeLessThanOrEqual(30)
   })
 
   it('Mietverhältnisse der Wohnung, das gespeicherte immer', () => {

@@ -92,12 +92,14 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const [view, setView] = useStoredTab<View>('mietfuchs.wartung.reiter', MAINTENANCE_TABS, 'anstehend', { page: 'wartung', migrate: migrateTab })
   const [stamp, setStamp] = useState(0)
   const [jump, setJump] = useState<WartungFocus | null>(null)
+  // Sprung zur Karte „Offene Meldungen“ (#893), erledigt, sobald die Karte steht
+  const [requestsJump, setRequestsJump] = useState(false)
   // Sprung aus „Demnächst fällig“: in den Reiter „Anstehend“, dort öffnet die Liste den Eintrag.
   useEffect(() => {
     if (!focus || (focus.kind !== 'duty' && focus.kind !== 'reminder' && focus.kind !== 'duties' && focus.kind !== 'dutyDone' && focus.kind !== 'requests')) return
     setView('anstehend')
     // Offene Meldungen (#893): Die Karte steht oben im Reiter „Anstehend“.
-    if (focus.kind === 'requests') { onFocusDone?.(); return }
+    if (focus.kind === 'requests') { setRequestsJump(true); onFocusDone?.(); return }
     if (focus.kind === 'dutyDone') setJump({ kind: 'done', ids: focus.ids })
     else if (focus.kind === 'duties') { if (focus.group) setJump({ kind: 'group', key: focus.group }) }
     else setJump({ kind: focus.kind, id: focus.id })
@@ -269,7 +271,8 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       <Tabs label="Ansicht von Ausstattung und Wartung" idPrefix="wartung" tabs={TAB_DEFS} value={view} onChange={setView} />
       <TabPanel idPrefix="wartung" id="anstehend" value={view} keepMounted>
         <OpenRequestsCard damages={damages} units={ownUnits} equipment={all} tenancies={ownTenancies}
-          onEdit={(damage) => setEditing({ kind: 'damage', damage })} onAction={damageAction} />
+          onEdit={(damage) => setEditing({ kind: 'damage', damage })} onAction={damageAction}
+          jump={requestsJump} onJumped={() => setRequestsJump(false)} />
         <WartungPruefungen propertyId={propertyId} units={ownUnits} equipment={all} multipleProperties={multipleProperties}
           stamp={stamp} focus={jump} onFocusDone={jumpDone} onWork={workForDuty} onDocument={documentForDuty} onDone={doneForDuties}
           onEquipment={() => setView('geraete')} works={works} onOpenWork={(work) => setEditing({ kind: 'work', work })} newReminder={newReminder} />

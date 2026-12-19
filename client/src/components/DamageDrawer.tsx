@@ -14,7 +14,7 @@ import { isDamageCause, isDamageInsurance, isDamageStatus } from '../../../share
 import type { DamageKind } from '../../../shared/types.ts'
 import { useSaving } from '../useSaving'
 import {
-  DAMAGE_CAUSE_OPTIONS, DAMAGE_INSURANCE_OPTIONS, DAMAGE_KIND_HINT, DAMAGE_MONEY_HINT, REQUEST_MONEY_HINT, damageKindOptions, withDamageKind, DAMAGE_STALE_FIELDS, DAMAGE_STATUS_OPTIONS, DEPOSIT_DAMAGE_TEXT,
+  DAMAGE_CAUSE_OPTIONS, DAMAGE_INSURANCE_OPTIONS, DAMAGE_KIND_HINT, DAMAGE_MONEY_HINT, REQUEST_MONEY_HINT, damageKindOptions, withDamageKind, damageStaleFields, damageStatusOptions, DEPOSIT_DAMAGE_TEXT,
   clipLabel, damageBody, damageDeleteQuestion, damageFormOf, damageRecordLines, damageTenancyOptions, depositJumpOf, insuranceHint, unitOfPlace, withDamagePlace,
   withDamageStatus, type DamageField,
 } from '../damageForm'
@@ -84,7 +84,7 @@ export default function DamageDrawer({ propertyId, damage, kind = null, place, u
       toast(creating ? `${said} „${result.body.title}“ angelegt.` : `${said} „${result.body.title}“ gespeichert.`)
       return true
     } catch (e) {
-      errors.show(staleText(e, seen.current, DAMAGE_STALE_FIELDS) ?? errorText(e))
+      errors.show(staleText(e, seen.current, damageStaleFields(form.kind)) ?? errorText(e))
       if (isStale(e)) onStale?.()
       return false
     }
@@ -188,7 +188,7 @@ export default function DamageDrawer({ propertyId, damage, kind = null, place, u
         <div className="field-grid">
           <Field label="Stand">
             <select value={form.status} onChange={(e) => { if (isDamageStatus(e.target.value)) setForm(withDamageStatus(form, e.target.value, today)) }}>
-              {DAMAGE_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              {damageStatusOptions(form).map((o) => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
             </select>
           </Field>
           {form.status === 'done' && (

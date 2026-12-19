@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Damage, Equipment, WorkEntry } from '../../shared/types.ts'
 import {
-  damageBody, damageFormOf, damageKindOptions, damageRows, openRequests, withDamageKind, workDamageOptions,
+  damageBody, damageFormOf, damageKindOptions, damageRows, damageStaleFields, damageStatusOptions, openRequests, withDamageKind, workDamageOptions,
 } from './damageForm'
 import { damageSubjectOptions, documentKindFor } from './documentForm'
 import { historyRows } from './maintenanceView'
@@ -113,5 +113,23 @@ describe('Meldung: Anleitung gegen die Liste', () => {
     expect(rows.map((r) => r.kind)).toEqual(['work', 'damage'])
     const step = GUIDES.tenantRequests.steps.find((s) => s.view === 'erledigt')?.text ?? ''
     expect(step).toMatch(/die Arbeit darüber/)
+  })
+})
+
+// Nachgang #893: Feldnamen bei geändertem Stand wie im Fenster; „abgelehnt oder zurückgezogen“ nur bei der Meldung.
+describe('Meldung: Feldnamen und Stand', () => {
+  it('geänderter Stand nennt die Felder so, wie das Fenster der Meldung sie zeigt', () => {
+    expect(damageStaleFields('request')).toMatchObject({ title: 'Was wurde gemeldet', noticedOn: 'Gemeldet am' })
+    expect(damageStaleFields(null)).toMatchObject({ title: 'Titel', noticedOn: 'Bemerkt am' })
+  })
+  it('„abgelehnt oder zurückgezogen“ wählbar nur bei der Meldung; ein alter Schaden zeigt ihn, bietet ihn aber nicht an', () => {
+    const values = (o: { value: string; disabled?: boolean }[]) => o.filter((x) => !x.disabled).map((x) => x.value)
+    expect(values(damageStatusOptions({ kind: 'request', status: 'open' }))).toEqual(['open', 'commissioned', 'done', 'declined'])
+    expect(values(damageStatusOptions({ kind: null, status: 'open' }))).toEqual(['open', 'commissioned', 'done'])
+    const old = damageStatusOptions({ kind: null, status: 'declined' })
+    expect(old.find((o) => o.value === 'declined')).toMatchObject({ disabled: true, label: 'abgelehnt oder zurückgezogen' })
+    // Zum Schaden nur mit einem anderen Stand.
+    const kinds = damageKindOptions({ kind: 'request', cause: 'unknown', insurance: '', status: 'declined' })
+    expect(kinds.find((o) => o.value === '')).toMatchObject({ disabled: true, reason: expect.stringMatching(/Stand/) })
   })
 })
