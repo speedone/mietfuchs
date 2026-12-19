@@ -400,3 +400,17 @@ test('#1041 angekündigter Teil auch für Wasser', () => {
   const later = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: { ...pre, announced: { ...pre.announced, from: '2027-06' } } }))
   expect(later.breakdown?.rows).toContainEqual({ label: 'Vorauszahlung für Heizung, Warmwasser und Wasser/Abwasser', before: '60,00 €', after: '60,00 €' })
 })
+
+// Durchsicht 7 zu #1041, K3: Führt eine Staffel zwischen heute und dem Wirksamwerden eine Stufe (`stepsUntilEffective`),
+// ist der Betrag im Satz der des Monats der Erhöhung, nicht der von heute: dann nicht „bleibt unverändert“, sondern
+// „ab … ändert dieses Schreiben nicht“. Ältere Grundlagen ohne die Angabe bleiben wortgleich.
+test('#1041 Stufe bis zum Wirksamwerden: Satz mit dem Monat statt „unverändert“', () => {
+  const text = (pre: RentIncreaseBasis['prepayments']): string => plain(rentIncreaseLetterView({ ...BASIS, prepayments: pre })).paragraphs.filter((x) => /vorauszahlung|pauschale|stellplatz/i.test(x)).join(' | ')
+  const plainPre = { operatingCents: 15000, heatingCents: 6000, flatRateCents: 0 }
+  expect(text({ ...plainPre, stepsUntilEffective: true })).toBe('Die monatlichen Vorauszahlungen auf die Betriebskosten von 150,00 € und auf die Heiz- und Warmwasserkosten von 60,00 € ab Februar 2027 ändert dieses Schreiben nicht.')
+  expect(text(plainPre)).toBe('Die monatlichen Vorauszahlungen auf die Betriebskosten von 150,00 € und auf die Heiz- und Warmwasserkosten von 60,00 € bleiben unverändert.')
+  expect(text({ operatingCents: 0, heatingCents: 0, flatRateCents: 4000, stepsUntilEffective: true })).toBe('Die Betriebskostenpauschale von 40,00 € im Monat ab Februar 2027 ändert dieses Schreiben nicht.')
+  expect(text({ operatingCents: 15000, heatingCents: 0, flatRateCents: 4000, flatRateCovers: 'operating', stepsUntilEffective: true })).toBe('Die Betriebskostenpauschale von 40,00 € und die monatliche Vorauszahlung auf die Betriebskosten von 150,00 € ab Februar 2027 ändert dieses Schreiben nicht.')
+  expect(text({ ...plainPre, announced: { cents: 30000, from: '2027-06', coversHeating: false }, stepsUntilEffective: true })).not.toMatch(/unverändert/)
+  expect(text({ ...plainPre, parkingCents: 3000, stepsUntilEffective: true })).toMatch(/^Die Miete für den Stellplatz von 30,00 € im Monat ab Februar 2027 ändert dieses Schreiben nicht\. /)
+})

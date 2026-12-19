@@ -15,7 +15,7 @@ import { BASIS } from './testing/rentIncreaseBasis'
 
 type Letter = { tenancyId: string; tenantName: string; unitName: string; cents: number; from: string | null; heatingCents?: number; coversWater?: boolean }
 type Source = { scope: 'all' | 'heating'; sentAt: string | null; closedAt: string; periodTo: string; letters: Letter[]; withoutHeating?: boolean }
-type Tn = { id: string; end: string | null; prepayments: PrepaymentEntry[]; heatingPrepayments?: PrepaymentEntry[]; flatRates?: PrepaymentEntry[] }
+type Tn = { id: string; end: string | null; start?: string; prepayments: PrepaymentEntry[]; heatingPrepayments?: PrepaymentEntry[]; flatRates?: PrepaymentEntry[] }
 type SeparateAt = (month: string, tenancyId?: string) => boolean
 type Server = {
   prepaymentAnnouncements: (i: { operating: Source[]; heating: Source[]; tenancy: Tn; month: string; today: string; separateAt?: SeparateAt }) =>
@@ -129,11 +129,15 @@ function rng(seed: number): () => number {
 }
 const STOCKS = 400
 
-// Durchsicht 6 zu #1041, S1: unabhängiges Orakel. Die Staffeln sind von Hand bearbeitet (Stufen mit beliebigem Monat und
-// Betrag, auch 0, neben oder statt einer Übernahme), die Ankündigungen zufällig. Erwartet wird, was die Staffeln im Monat
-// tragen (eigene kleinste Funktion, nicht `rateAtMonth`), in jeder Zeile und in der Summe; jeder Betrag eines Satzes, der
-// sagt, die Vorauszahlung bleibe oder ändere sich nicht, steht in der Tabelle; eine Ankündigung mit Betrag ab einem Monat
-// bis zum Wirksamwerden nennt der Satz „noch nicht berücksichtigt“, und dann trägt die Staffel ab zwei Monaten davor keine Stufe.
+// Durchsicht 6 und 7 zu #1041: unabhängiges Orakel. Der Generator weiß, ob er eine Ankündigung übernommen hat: Er schreibt
+// die Stufe der Übernahme selbst (in die Staffel, in die die Übernahme schreibt, bis zwei Monate verschoben, mit dem
+// angekündigten oder einem berichtigten Betrag) und hält es fest. Daneben bearbeitet er die Staffeln von Hand (Stufen mit
+// beliebigem Betrag, auch 0, außerhalb des Fensters der Ankündigung) und lässt das Mietverhältnis auch im Fenster beginnen.
+// Erwartet wird, was die Staffeln im Monat tragen (eigene kleinste Funktion, nicht `rateAtMonth`), in jeder Zeile und in
+// der Summe; jeder Betrag eines Satzes, der sagt, die Vorauszahlung bleibe oder ändere sich nicht, steht in der Tabelle; der
+// Satz „noch nicht berücksichtigt“ genau dann, wenn eine Ankündigung nicht übernommen ist und bis zum Wirksamwerden gilt.
+// Bekannte Grenze (server/src/CLAUDE.md): Eine Stufe aus anderem Grund im Fenster zählt als Übernahme; solche Bestände
+// erzeugt der Generator absichtlich und lässt dort beides gelten.
 const atMonth = (entries: readonly PrepaymentEntry[], month: string): number => {
   let cents = 0
   let since = ''
@@ -146,51 +150,86 @@ test(`#1041 Invariante: Übersicht und Sätze nach den Staffeln (${STOCKS} von H
   let pendingSeen = 0
   let neutralSeen = 0
   let unchangedSeen = 0
+  let takenSeen = 0
+  let startInWindowSeen = 0
+  let ambiguousSeen = 0
   for (let seed = 1; seed <= STOCKS; seed++) {
     const r = rng(seed)
     const pick = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)] as T
     const cents = (): number => 100 * (50 + Math.floor(r() * 250))
     const month = (): string => `${pick(['2024', '2025', '2026', '2027', '2028', '2029'])}-${pick(['01', '02', '03', '05', '07', '09', '11'])}`
-    const years = ['2023', '2024', '2025', '2026', '2027']
-    const span = (): [string, string] | null => {
-      if (r() < 0.3) return null
-      const a = `${pick(years)}-${pick(['01', '07'])}`
-      const b = r() < 0.4 ? '9999-12' : `${pick(['2025', '2026', '2027', '2028'])}-${pick(['06', '12'])}`
-      return a <= b ? [a, b] : [b, a]
-    }
-    const own = span()
-    const inSpan = (s: [string, string] | null, m: string): boolean => s !== null && m >= s[0] && m <= s[1]
-    const separateAt: SeparateAt = (m) => inSpan(own, m)
-    const withHeating = own !== null || r() < 0.4
-    // Von Hand bearbeitet: null bis drei Stufen je Staffel, in beliebiger Reihenfolge eingetragen.
-    const edited = (base: number): PrepaymentEntry[] => {
-      const out = [{ from: '2020-01', monthlyCents: base }]
-      const n = Math.floor(r() * 4)
-      for (let k = 0; k < n; k++) out.push({ from: month(), monthlyCents: r() < 0.15 ? 0 : cents() })
-      return [...new Map(out.map((e) => [e.from, e])).values()].sort(() => r() - 0.5)
-    }
-    const t: Tn = {
-      id: 't1', end: null,
-      prepayments: edited(cents()),
-      heatingPrepayments: withHeating ? edited(cents()) : [],
-      flatRates: r() < 0.3 ? [{ from: '2020-01', monthlyCents: 3000 }] : [],
-    }
+    // Zwei Arten: Weg d (die eigene Anlage rechnet immer getrennt ab; Betriebskostenabrechnung ohne Heizung, dazu eine
+    // Heizkostenabrechnung) oder keine getrennte Abrechnung (Betriebskostenabrechnung samt Heizung, bei Heizstaffel mit Teil).
+    const separate = r() < 0.4
+    const separateAt: SeparateAt | undefined = separate ? () => true : undefined
+    const withHeating = separate || r() < 0.4
+    const y = pick(['2024', '2025', '2026', '2027'])
+    const next = String(Number(y) + 1)
+    const periodTo = `${y}-12-31`
+    const sentMonth = `${next}-${pick(['02', '03', '05', '08'])}`
+    type Ann = { scope: 'all' | 'heating'; from: string | null; cents: number; heatingCents?: number }
+    const anns: Ann[] = []
     const operating: Source[] = []
     const heating: Source[] = []
-    for (const y of years) {
-      const periodTo = `${y}-12-31`
-      const next = String(Number(y) + 1)
-      const sentMonth = `${next}-${pick(['02', '03', '05', '08'])}`
-      const from = r() < 0.08 ? null : addMonths(sentMonth, 2)
-      if (r() < 0.75) {
-        const withoutHeating = separateAt(`${y}-12`) || separateAt(`${next}-01`)
-        const part = !withoutHeating && withHeating && r() < 0.6
-        const water = part && r() < 0.3 ? { coversWater: true } : {}
-        operating.push({ scope: 'all', sentAt: `${sentMonth}-${pick(['01', '15'])}`, closedAt: `${next}-01-20`, periodTo, withoutHeating, letters: [letterOf(cents() + (part ? 6000 : 0), from, part ? { heatingCents: pick([4000, 6000, 8000]), ...water } : {})] })
+    if (r() < 0.85) {
+      const part = !separate && withHeating && r() < 0.6
+      const ann: Ann = { scope: 'all', from: r() < 0.08 ? null : addMonths(sentMonth, 2), cents: cents() + (part ? 6000 : 0), ...(part ? { heatingCents: pick([4000, 6000, 8000]) } : {}) }
+      anns.push(ann)
+      const water = part && r() < 0.3 ? { coversWater: true } : {}
+      operating.push({ scope: 'all', sentAt: `${sentMonth}-${pick(['01', '15'])}`, closedAt: `${next}-01-20`, periodTo, withoutHeating: separate, letters: [letterOf(ann.cents, ann.from, part ? { heatingCents: ann.heatingCents, ...water } : {})] })
+    }
+    if (separate && r() < 0.8) {
+      const hSent = addMonths(sentMonth, pick([-1, 0, 1]))
+      const ann: Ann = { scope: 'heating', from: r() < 0.08 ? null : addMonths(hSent, 2 + Math.floor(r() * 2)), cents: cents() }
+      anns.push(ann)
+      heating.push({ scope: 'heating', sentAt: `${hSent}-10`, closedAt: `${next}-01-20`, periodTo, letters: [letterOf(ann.cents, ann.from)] })
+    }
+    const windowOf = (a: Ann): [string, string] | null => a.from === null ? null : [addMonths(a.from, -2), addMonths(a.from, 2)]
+    const inWindow = (w: [string, string] | null, m: string): boolean => w !== null && m >= w[0] && m <= w[1]
+    // Beginn des Mietverhältnisses: lange davor oder im Fenster einer Ankündigung (die erste Stufe ist keine Übernahme).
+    const anchor = anns.find((a) => a.from !== null)
+    const start = anchor !== undefined && r() < 0.3 ? addMonths(anchor.from as string, pick([-2, -1, 0])) : '2020-01'
+    if (start !== '2020-01') startInWindowSeen++
+    const scheduleOf = (scope: 'all' | 'heating', s: 'prepayments' | 'heatingPrepayments'): boolean => (scope === 'all') === (s === 'prepayments')
+    const steps: Record<'prepayments' | 'heatingPrepayments', PrepaymentEntry[]> = {
+      prepayments: [{ from: start, monthlyCents: cents() }],
+      heatingPrepayments: withHeating ? [{ from: start, monthlyCents: cents() }] : [],
+    }
+    // Von Hand: null bis zwei Stufen je Staffel, außerhalb des Fensters der Ankündigung, die diese Staffel übernimmt.
+    for (const s of ['prepayments', 'heatingPrepayments'] as const) {
+      if (s === 'heatingPrepayments' && !withHeating) continue
+      const own = anns.filter((a) => scheduleOf(a.scope, s)).map(windowOf)
+      for (let k = Math.floor(r() * 3); k > 0; k--) {
+        const m = month()
+        if (m <= start || own.some((w) => inWindow(w, m))) continue
+        steps[s].push({ from: m, monthlyCents: r() < 0.15 ? 0 : cents() })
       }
-      if (inSpan(own, `${y}-12`) && r() < 0.8) {
-        heating.push({ scope: 'heating', sentAt: `${addMonths(sentMonth, pick([-1, 0, 1]))}-10`, closedAt: `${next}-01-20`, periodTo, letters: [letterOf(cents(), r() < 0.08 ? null : addMonths(sentMonth, 3))] })
+    }
+    // Übernahmen, die der Generator selbst schreibt, und absichtlich mehrdeutige Stufen aus anderem Grund im Fenster.
+    const taken = new Map<Ann, boolean>()
+    const ambiguous = new Set<Ann>()
+    for (const a of anns) {
+      if (a.from === null) continue
+      const roll = r()
+      const target = a.scope === 'all' ? 'prepayments' : 'heatingPrepayments'
+      const m = addMonths(a.from, pick([-2, -1, 0, 1, 2]))
+      if (m <= start) { taken.set(a, false); continue }
+      if (roll < 0.45) {
+        taken.set(a, true)
+        const amount = r() < 0.7 ? a.cents - (a.heatingCents ?? 0) : cents()
+        steps[target].push({ from: m, monthlyCents: amount })
+        if (a.heatingCents !== undefined) steps.heatingPrepayments.push({ from: m, monthlyCents: a.heatingCents })
+      } else {
+        taken.set(a, false)
+        if (roll > 0.9) { ambiguous.add(a); steps[target].push({ from: m, monthlyCents: cents() }) }
       }
+    }
+    const dedupe = (xs: PrepaymentEntry[]): PrepaymentEntry[] => [...new Map(xs.map((e) => [e.from, e])).values()].sort(() => r() - 0.5)
+    const t: Tn = {
+      id: 't1', end: null, start: `${start}-01`,
+      prepayments: dedupe(steps.prepayments),
+      heatingPrepayments: dedupe(steps.heatingPrepayments),
+      flatRates: r() < 0.3 ? [{ from: '2020-01', monthlyCents: 3000 }] : [],
     }
     const effective = `${pick(['2026', '2027', '2028', '2029'])}-${pick(['01', '04', '08', '11'])}`
     const basis = basisOf(t, effective, operating, heating, separateAt)
@@ -212,26 +251,33 @@ test(`#1041 Invariante: Übersicht und Sätze nach den Staffeln (${STOCKS} von H
       if (!/unverändert|ändert dieses Schreiben nicht/.test(sentence)) continue
       for (const a of sentence.match(AMOUNT) ?? []) { unchangedSeen++; expect(table.has(a), `${where}: ${sentence}`).toBe(true) }
     }
-    // Ankündigungen mit Betrag bis zum Wirksamwerden: nur, wenn die Staffel keine Stufe ab zwei Monaten davor trägt, und
-    // immer mit dem Satz „noch nicht berücksichtigt“.
+    // Der Satz „noch nicht berücksichtigt“ genau für jede nicht übernommene Ankündigung bis zum Wirksamwerden.
     const intro = v.paragraphs.find((x) => x.startsWith('Zur Übersicht')) ?? ''
-    const a = basis.prepayments.announced
-    const h = basis.prepayments.announcedHeating
-    for (const [x, schedule] of [[a, t.prepayments], [h, t.heatingPrepayments ?? []]] as const) {
-      if (x === undefined) continue
-      if ('neutral' in x) { neutralSeen++; continue }
-      expect(schedule.some((e) => e.from >= addMonths(x.from, -2)), where).toBe(false)
-      if (x.from <= effective) {
-        pendingSeen++
-        expect(intro, where).toContain(`${euro(x.cents)} ab`)
-        expect(intro, where).toMatch(/noch nicht berücksichtigt\.$/)
+    let pending = false
+    let unsure = false
+    for (const a of anns) {
+      if (a.from === null) continue
+      if (taken.get(a) === true) takenSeen++
+      if (ambiguous.has(a)) { ambiguousSeen++; unsure = true; continue }
+      const frozen = a.scope === 'all' ? basis.prepayments.announced : basis.prepayments.announcedHeating
+      if (taken.get(a) === true && a.from > effective) {
+        if (frozen !== undefined && 'neutral' in frozen) neutralSeen++
       }
+      if (taken.get(a) === true || a.from > effective) continue
+      pending = true
+      pendingSeen++
+      expect(intro, where).toContain(`${euro(a.cents)} ab`)
     }
-    const pending = [a, h].some((x) => x !== undefined && !('neutral' in x) && x.from <= effective)
-    if (!pending) expect(intro, where).not.toMatch(/berücksichtigt/)
+    if (!unsure) {
+      if (pending) expect(intro, where).toMatch(/noch nicht berücksichtigt\.$/)
+      else expect(intro, where).not.toMatch(/berücksichtigt/)
+    }
   }
   // Alle Wege kommen vor, sonst prüfte der Test nichts.
   expect(pendingSeen).toBeGreaterThan(20)
-  expect(neutralSeen).toBeGreaterThan(20)
+  expect(neutralSeen).toBeGreaterThan(10)
+  expect(takenSeen).toBeGreaterThan(50)
+  expect(startInWindowSeen).toBeGreaterThan(20)
+  expect(ambiguousSeen).toBeGreaterThan(5)
   expect(unchangedSeen).toBeGreaterThan(50)
 })

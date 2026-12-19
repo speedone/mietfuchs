@@ -3,7 +3,7 @@
 // Vergleichswohnungen, Antworten je Stand.
 import { expect, test } from 'vitest'
 import type { RentComparableCandidate, RentIncreaseBasis, RentIncreasePlan } from './types'
-import { sendQuestion, comparableUnitOptions, takeComparable, COMPARABLES_RENT_HINT, COMPARABLES_STOCK_HINT, comparablesSourceLine, comparisonFromComparables, draftUnavailable, followComparables, followPlanRange, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, senderNote, undoStep, UNDO_INTRO, DECISION_LABELS, RENT_INCREASE_STATUS_LABELS, decisionQuestion, type RentLetterValue, COMPARABLES_EQUIPMENT_HINT, comparableUseNote, draftFrozenNote, DRAFT_FROZEN_NOTE, editComparable, breakdownLabel } from './rentIncreaseLetterForm'
+import { sendQuestion, comparableUnitOptions, takeComparable, COMPARABLES_RENT_HINT, COMPARABLES_STOCK_HINT, comparablesSourceLine, comparisonFromComparables, draftUnavailable, followComparables, followPlanRange, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, senderNote, undoStep, UNDO_INTRO, DECISION_LABELS, RENT_INCREASE_STATUS_LABELS, decisionQuestion, type RentLetterValue, COMPARABLES_EQUIPMENT_HINT, comparableUseNote, draftFrozenNote, DRAFT_FROZEN_NOTE, editComparable, breakdownLabel, BREAKDOWN_HINT } from './rentIncreaseLetterForm'
 
 const start = rentLetterStart({ tenantName: 'Erika Mustermann' })
 const ready: RentLetterValue = {
@@ -376,4 +376,10 @@ test('ein frühester Zugang in der Vergangenheit heißt „sofort möglich“', 
 // Zehnte Durchsicht (#991): Die Rückfrage zum Versand bestätigt mit dem Verb ihres Knopfs, wie bei der Kaution.
 test('sendQuestion bestätigt mit „Als versendet markieren“', () => {
   expect(sendQuestion({ kind: 'comparison', toCents: 80000, effectiveFrom: '2027-03-01' }, '2026-12-16').confirmLabel).toBe('Als versendet markieren')
+})
+
+// Durchsicht 7 zu #1041, S2: Der Satz steht über der Tabelle und nennt auch eine mitgeteilte Vorauszahlung, die die Staffeln
+// bis zum Monat der Erhöhung noch nicht führen.
+test('#1041 Hinweis zur Aufschlüsselung: Satz darüber, mitgeteilte Vorauszahlung', () => {
+  expect(BREAKDOWN_HINT).toBe('Eine Tabelle mit Kaltmiete, Stellplatz, Vorauszahlungen und einer mit der Miete verrechneten Vergütung als Hauswart, ohne und mit der Erhöhung; die Vorauszahlungen, wie Ihre Staffeln sie im Monat der Erhöhung führen. Ein Satz darüber sagt, dass das Schreiben die Vorauszahlungen und übrigen Vereinbarungen nicht ändert, und nennt eine mit einer Abrechnung mitgeteilte Vorauszahlung, die Ihre Staffeln bis dahin noch nicht führen.')
 })

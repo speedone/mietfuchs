@@ -476,7 +476,10 @@ export type RentIncreaseBasis = {
   // beides); nur neue Grundlagen tragen es, und nur mit Pauschale. Ohne bleibt der Satz von vorher (Nachdruck wortgleich).
   // Durchsicht 3 zu #1041: `announcedHeating` ist die mit der getrennten Heizkostenabrechnung (Weg d) angekündigte
   // Heizvorauszahlung; nur neue Grundlagen tragen sie.
-  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number; flatRateCovers?: FlatRateCovers; parkingCents?: number; parkingLabel?: string; announced?: AnnouncedPrepayment; announcedHeating?: AnnouncedPrepayment; caretakerCents?: number }
+  // Durchsicht 7 zu #1041, K3: `stepsUntilEffective` sagt, dass eine Staffel (Vorauszahlungen, Pauschale, Stellplatz)
+  // zwischen dem Monat des Anlegens und dem Wirksamwerden eine Stufe führt; die Sätze sagen dann nicht „bleibt
+  // unverändert“, sondern nennen den Monat. Ohne die Angabe (ältere Grundlagen) die Sätze von vorher.
+  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number; flatRateCovers?: FlatRateCovers; parkingCents?: number; parkingLabel?: string; announced?: AnnouncedPrepayment; announcedHeating?: AnnouncedPrepayment; caretakerCents?: number; stepsUntilEffective?: true }
   // Die Rechnung zum tatsächlichen Zugang, eingefroren beim Versand (vorher `null`). Sie nennt dieselben Zahlen und Fristen
   // wie `plan`, sonst lehnt der Versand ab (rentIncreaseSave.ts); nur Zugang und Tag der Rechnung weichen ab.
   sentPlan: RentIncreasePlan | null

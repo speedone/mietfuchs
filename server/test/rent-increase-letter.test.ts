@@ -114,10 +114,12 @@ test('angekündigte Vorauszahlung: nur versendet, nur die jüngste, übernommen 
   assert.equal(announcedPrepayment([sent([letter])], taken, '2027-04'), null)
   // Übernommen, aber erst nach dem Wirksamwerden: neutral ohne Betrag.
   assert.deepEqual(announcedPrepayment([sent([letter])], taken, '2027-01'), { neutral: true })
-  // Durchsicht 6 zu #1041: Eine Übernahme hinterlässt kein Merkmal; auch eine spätere Stufe gilt als (verschobene)
-  // Übernahme, im Zweifel ohne Betrag. Eine Stufe mehr als zwei Monate davor ist keine.
-  const far = { ...t, prepayments: [...t.prepayments, { from: '2027-06', monthlyCents: 27300 }] }
-  assert.deepEqual(announcedPrepayment([sent([letter])], far, '2027-03'), { neutral: true })
+  // Durchsicht 7 zu #1041: Als Übernahme zählt nur eine Stufe höchstens zwei Monate um den angekündigten Monat; eine spätere
+  // oder frühere ist keine.
+  const far = { ...t, prepayments: [...t.prepayments, { from: '2027-05', monthlyCents: 27300 }] }
+  assert.deepEqual(announcedPrepayment([sent([letter])], far, '2027-03'), { cents: 27300, from: '2027-02' })
+  const edge = { ...t, prepayments: [...t.prepayments, { from: '2027-04', monthlyCents: 27300 }] }
+  assert.deepEqual(announcedPrepayment([sent([letter])], edge, '2027-03'), { neutral: true })
   const before = { ...t, prepayments: [...t.prepayments, { from: '2026-11', monthlyCents: 26000 }] }
   assert.deepEqual(announcedPrepayment([sent([letter])], before, '2027-03'), { cents: 27300, from: '2027-02' })
   // (c) Mit Teil für die Heizung: der Teil geht mit.
@@ -207,9 +209,10 @@ test('#1041 angekündigte Vorauszahlung: Weg d, eine Heizstufe ist keine Überna
   const withHeatingStep = (from: string) => ({ id: 't1', prepayments: [{ from: '2020-01', monthlyCents: 15000 }], heatingPrepayments: [{ from: '2020-01', monthlyCents: 6000 }, { from, monthlyCents: 7500 }] })
   assert.deepEqual(announcedPrepayment(sent, withHeatingStep('2027-01'), '2027-02'), { cents: 17000, from: '2027-01', coversHeating: false })
   assert.deepEqual(announcedPrepayment(sent, withHeatingStep('2027-03'), '2027-02'), { cents: 17000, from: '2027-01', coversHeating: false })
-  // Gilt der Betrag der ganzen Vorauszahlung, zählt die Heizstufe weiter als Übernahme.
+  // Durchsicht 7 zu #1041 (c): Auch für den Betrag der ganzen Vorauszahlung ist eine Heizstufe keine Übernahme; die
+  // Übernahme schreibt die Vorauszahlung.
   const whole = [{ ...sent[0], withoutHeating: false }]
-  assert.equal(announcedPrepayment(whole, withHeatingStep('2027-01'), '2027-02'), null)
+  assert.deepEqual(announcedPrepayment(whole, withHeatingStep('2027-01'), '2027-02'), { cents: 17000, from: '2027-01', coversHeating: true })
 })
 
 // Durchsicht 4 zu #1041, S1: Die Ankündigung einer Heizkostenabrechnung zählt nur, wenn die Anlage im angekündigten Monat
@@ -246,4 +249,26 @@ test('#1041 angekündigte Vorauszahlung: Teil auch für Wasser', async () => {
   const letter: StepLetter = { tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG', cents: 23000, from: '2027-01', heatingCents: 6000, coversWater: true }
   const sent = [{ sentAt: '2026-12-01', letters: [letter], withoutHeating: false }]
   assert.deepEqual(announcedPrepayment(sent, t, '2027-02'), { cents: 23000, from: '2027-01', heatingCents: 6000, coversWater: true, coversHeating: true })
+})
+
+// Durchsicht 7 zu #1041, Soll 1: Als übernommen gilt nur eine Stufe im Fenster zwei Monate um den angekündigten Monat, nur in
+// der Staffel, in die die Übernahme schreibt (Betriebskostenabrechnung: `prepayments`), und nie die erste Stufe des
+// Mietverhältnisses (Monat des Beginns). Zahlen der Geldprüfung.
+test('#1041 angekündigte Vorauszahlung: übernommen nur im Fenster, in der eigenen Staffel, nicht die erste Stufe', async () => {
+  const { announcedPrepayment } = await import('../src/rentIncreaseSave.ts')
+  const letter: StepLetter = { tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG', cents: 25000, from: '2027-01' }
+  // (a) Eine spätere Stufe aus anderem Grund ist keine Übernahme.
+  const later = { id: 't1', start: '2020-01-01', prepayments: [{ from: '2020-01', monthlyCents: 20000 }, { from: '2027-07', monthlyCents: 22000 }], heatingPrepayments: [] }
+  assert.deepEqual(announcedPrepayment([{ sentAt: '2026-11-15', letters: [letter], withoutHeating: false }], later, '2027-03'), { cents: 25000, from: '2027-01', coversHeating: true })
+  // (b) Die erste Stufe beim Einzug im Fenster ist keine Übernahme.
+  const moved = { id: 't1', start: '2025-11-01', prepayments: [{ from: '2025-11', monthlyCents: 15000 }], heatingPrepayments: [] }
+  const first: StepLetter = { ...letter, cents: 18000, from: '2026-01' }
+  assert.deepEqual(announcedPrepayment([{ sentAt: '2026-03-01', letters: [first], withoutHeating: false }], moved, '2027-03'), { cents: 18000, from: '2026-01', coversHeating: true })
+  // (c) Eine Stufe der Heizstaffel übernimmt keine Ankündigung der ganzen Vorauszahlung.
+  const heat = { id: 't1', start: '2020-01-01', prepayments: [{ from: '2020-01', monthlyCents: 20000 }], heatingPrepayments: [{ from: '2020-01', monthlyCents: 8000 }, { from: '2026-12', monthlyCents: 9000 }] }
+  const whole: StepLetter = { ...letter, cents: 30000 }
+  assert.deepEqual(announcedPrepayment([{ sentAt: '2026-11-15', letters: [whole], withoutHeating: false }], heat, '2027-03'), { cents: 30000, from: '2027-01', coversHeating: true })
+  // Eine Stufe im Fenster der eigenen Staffel ist eine Übernahme, auch mit anderem Betrag und zwei Monate später.
+  const taken = { ...later, prepayments: [...later.prepayments, { from: '2027-03', monthlyCents: 24000 }] }
+  assert.equal(announcedPrepayment([{ sentAt: '2026-11-15', letters: [letter], withoutHeating: false }], taken, '2027-03'), null)
 })

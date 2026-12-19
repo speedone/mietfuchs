@@ -915,11 +915,11 @@ test('#1041 Schreiben: Vorauszahlungen aus der Staffel, Ankündigung nur aus ver
     x = await draft()
     assert.deepEqual(x.basis.prepayments, { operatingCents: 4000, heatingCents: 0, flatRateCents: 0, announced: { cents: 5000, from: '2026-05', coversHeating: true } })
     await drop(x)
-    // Übernommen: 50 € aus der Staffel, keine Ankündigung mehr.
+    // Übernommen: 50 € aus der Staffel, keine Ankündigung mehr; die Stufe ab Mai liegt vor dem Wirksamwerden (Durchsicht 7, K3).
     const stepPlan = await post<{ token: string }>(s, `/api/settlement/2025/prepayment-steps/plan?property=${p.id}`, { months: {} })
     assert.equal((await send(s, 'POST', `/api/settlement/2025/prepayment-steps?property=${p.id}`, { tenancyIds: [t.id], token: stepPlan.token })).status, 200)
     x = await draft()
-    assert.deepEqual(x.basis.prepayments, { operatingCents: 5000, heatingCents: 0, flatRateCents: 0 })
+    assert.deepEqual(x.basis.prepayments, { operatingCents: 5000, heatingCents: 0, flatRateCents: 0, stepsUntilEffective: true })
   } finally {
     s.stop()
   }

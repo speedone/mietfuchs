@@ -94,6 +94,15 @@ Volltextfassung war nicht auffindbar).
    Monaten vor dem angekündigten Monat, auch eine viel spätere (im Zweifel kein Betrag). Beide Spalten nennen dieselben
    Vorauszahlungen, nicht die von heute in „ohne Erhöhung“: Die Spalten unterscheiden sich so nur um die Erhöhung, und
    eingefroren ist nur der Monat des Wirksamwerdens (keine neuen Pfade, alte Grundlagen drucken wortgleich).
+   **Durchsicht 7**: Die Regel „jede Stufe ab zwei Monaten davor“ unterdrückte nicht übernommene Ankündigungen (eine
+   spätere Stufe aus anderem Grund, die erste Stufe beim Einzug, eine Stufe der Heizstaffel für eine Ankündigung der
+   ganzen Vorauszahlung). Als übernommen gilt jetzt nur eine Stufe höchstens zwei Monate vor oder nach dem angekündigten
+   Monat, in der Staffel, in die die Übernahme schreibt (Betriebskostenabrechnung: Vorauszahlung; Heizkostenabrechnung:
+   Heizstaffel), und nie die erste Stufe des Mietverhältnisses. Grenzen: eine um mehr als zwei Monate verschobene
+   Übernahme gilt als nicht übernommen, eine Stufe aus anderem Grund im Fenster als übernommen. Die Invariante kennt die
+   Übernahme aus dem Generator, nicht aus der Regel. Führt eine Staffel zwischen dem Anlegen und dem Wirksamwerden eine
+   Stufe (`prepayments.stepsUntilEffective`, neu, optional), sagen die Sätze „ab {Monat} ändert dieses Schreiben nicht“
+   statt „bleibt unverändert“, denn der genannte Betrag ist nicht der von heute.
 5. **Vergütung als Hauswart**: Es gibt einen Betrag (`Tenancy.caretakerFees`, #830, mit der Miete verrechnet). `buildBasis`
    friert ihn im Monat des Wirksamwerdens als `prepayments.caretakerCents` ein (nur über 0); die Aufschlüsselung zeigt
    „Abzüglich Ihrer Vergütung als Hauswart“ und „Zu zahlen im Monat“. Verrechnet wird höchstens der Monatsbetrag, wie im

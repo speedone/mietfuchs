@@ -94,22 +94,21 @@ export type SentStepLetters = {
   periodTo?: string; heatingSeparateAt?: (month: string, tenancyId?: string) => boolean
 }
 export function announcedPrepayment(
-  settlements: readonly SentStepLetters[], t: Pick<Tenancy, 'id' | 'prepayments' | 'heatingPrepayments'>, month: string,
+  settlements: readonly SentStepLetters[], t: Pick<Tenancy, 'id' | 'prepayments' | 'heatingPrepayments'> & Partial<Pick<Tenancy, 'start'>>, month: string,
 ): AnnouncedPrepayment | null {
   const found = latestLetterOf(settlements, t.id)
   if (found === undefined || found.letter.from === null) return null
   const { source: latest, letter: last } = found
   const announcedFrom = found.letter.from
-  // Durchsicht 6 zu #1041: Eine Übernahme hinterlässt kein Merkmal (Stufen tragen keinen Tag ihres Anlegens und keinen
-  // Verweis auf das Schreiben). Als übernommen gilt deshalb jede Stufe ab zwei Monaten vor dem angekündigten Monat, auch eine
-  // spätere mit anderem Betrag: Im Zweifel nennt das Schreiben keinen Betrag, der der Staffel widersprechen könnte.
-  const near = (from: string): boolean => from >= addMonths(announcedFrom, -2)
+  // Durchsicht 6 und 7 zu #1041: Eine Übernahme hinterlässt kein Merkmal (Stufen tragen keinen Tag ihres Anlegens und keinen
+  // Verweis auf das Schreiben). Als übernommen gilt deshalb eine Stufe im Abstand von höchstens zwei Monaten zum angekündigten
+  // Monat, gleich welcher Betrag, nur in der Staffel, in die die Übernahme schreibt (die Vorauszahlung, bei einem Teil für
+  // die Heizung auch, aber nie allein, die Heizstaffel), und nie die erste Stufe des Mietverhältnisses (Monat des Beginns):
+  // Die steht beim Einzug, nicht wegen der Ankündigung. Grenzen in server/src/CLAUDE.md (Mieterhöhung).
+  const near = (from: string): boolean => from >= addMonths(announcedFrom, -2) && from <= addMonths(announcedFrom, 2)
   const ownIncluded = ownHeatingIncluded(latest, announcedFrom, t.id)
-  // Durchsicht 4 zu #1041, M1: Gilt der Vorschlag nur der übrigen Vorauszahlung (Weg d), übernimmt ihn nur eine Stufe der
-  // übrigen Vorauszahlung; eine Stufe der Heizstaffel gehört zur Heizkostenabrechnung.
-  const withoutOwnHeating = latest.withoutHeating === true && !ownIncluded && last.heatingCents == null
-  const steps = withoutOwnHeating ? t.prepayments : [...t.prepayments, ...(t.heatingPrepayments ?? [])]
-  const step = steps.map((p) => p.from).filter(near).sort()[0]
+  const startMonth = t.start?.slice(0, 7)
+  const step = t.prepayments.map((p) => p.from).filter((from) => near(from) && from !== startMonth).sort()[0]
   if (step !== undefined) return step <= month ? null : { neutral: true }
   const covers = latest.withoutHeating === undefined ? {} : { coversHeating: last.heatingCents != null || !latest.withoutHeating || ownIncluded }
   // Durchsicht 4 zu #1041, K1: deckt der Teil auch Wasser/Abwasser, wie im Anschreiben (#712)
@@ -144,7 +143,7 @@ function coversHeatingOf(s: SentStepLetters, l: StepLetter, tenancyId: string): 
 // getrennt abrechnet (`separateAt`), und nicht, wenn danach eine Betriebskostenabrechnung angekündigt hat, die die Heizung
 // einschließt (`coveringSentAt`, ihr Versanddatum): Für den Heizteil gilt die jüngste Erklärung.
 export function announcedHeatingPrepayment(
-  settlements: readonly SentStepLetters[], t: Pick<Tenancy, 'id' | 'prepayments' | 'heatingPrepayments'>, month: string,
+  settlements: readonly SentStepLetters[], t: Pick<Tenancy, 'id' | 'prepayments' | 'heatingPrepayments'> & Partial<Pick<Tenancy, 'start'>>, month: string,
   o: { separateAt?: (month: string, tenancyId?: string) => boolean; coveringSentAt?: string | null } = {},
 ): AnnouncedPrepayment | null {
   const found = latestLetterOf(settlements, t.id)
@@ -152,7 +151,7 @@ export function announcedHeatingPrepayment(
   if (o.separateAt !== undefined && !o.separateAt(found.letter.from, t.id)) return null
   if (o.coveringSentAt != null && compareText(o.coveringSentAt, found.source.sentAt) > 0) return null
   const plain = [{ sentAt: found.source.sentAt, letters: [found.letter] }]
-  return announcedPrepayment(plain, { id: t.id, prepayments: t.heatingPrepayments ?? [], heatingPrepayments: [] }, month)
+  return announcedPrepayment(plain, { id: t.id, prepayments: t.heatingPrepayments ?? [], heatingPrepayments: [], ...(t.start !== undefined ? { start: t.start } : {}) }, month)
 }
 
 // Durchsicht 5 zu #1041: eine versandte Abrechnung als Quelle einer Ankündigung: Betriebskostenabrechnung (`all`) oder
@@ -161,7 +160,7 @@ export type AnnouncementSource = SentStepLetters & { scope: 'all' | 'heating'; c
 export type AnnouncementInput = {
   operating: readonly AnnouncementSource[]
   heating: readonly AnnouncementSource[]
-  tenancy: Pick<Tenancy, 'id' | 'end' | 'prepayments' | 'heatingPrepayments'> & Partial<Pick<Tenancy, 'vat'>>
+  tenancy: Pick<Tenancy, 'id' | 'end' | 'prepayments' | 'heatingPrepayments'> & Partial<Pick<Tenancy, 'vat' | 'start'>>
   month: string
   today: string
   separateAt?: (month: string, tenancyId?: string) => boolean
@@ -231,10 +230,18 @@ export function buildBasis(i: BasisInput): RentIncreaseBasis {
       ...(i.announcedHeating ? { announcedHeating: i.announcedHeating } : {}),
       // #1041: die Vergütung als Hauswart für die Aufschlüsselung, nur wenn es eine gibt (sonst bleibt die Grundlage wie vorher)
       ...(rateAtMonth(t.caretakerFees ?? [], month) > 0 ? { caretakerCents: rateAtMonth(t.caretakerFees ?? [], month) } : {}),
+      ...(stepsUntil(t, i.today.slice(0, 7), month) ? { stepsUntilEffective: true as const } : {}),
     },
     sentPlan: null,
     texts: i.texts ?? mergeRentLetterTexts(i.letter.texts),
   }
+}
+
+// Durchsicht 7 zu #1041, K3: ob eine Staffel, die das Schreiben als gleichbleibend nennt, nach dem Monat von heute und bis
+// zum Wirksamwerden eine Stufe führt (der Betrag im Satz ist dann nicht der von heute).
+function stepsUntil(t: Tenancy, today: string, month: string): boolean {
+  const lists = [t.prepayments, t.heatingPrepayments ?? [], t.flatRates ?? [], t.parking === 'separate' ? t.parkingRents ?? [] : []]
+  return lists.some((list) => list.some((e) => e.from > today && e.from <= month))
 }
 
 export function draftOf(i: { id: string; tenancyId: string; today: string; basis: RentIncreaseBasis }): RentIncrease {

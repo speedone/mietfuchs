@@ -135,6 +135,11 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
     : pre.operatingCents > 0 || pre.heatingCents > 0
       ? `Die monatlichen Vorauszahlungen ${[pre.operatingCents > 0 ? `auf die Betriebskosten von ${fmtEuro(pre.operatingCents)}` : '', pre.heatingCents > 0 ? `auf die Heiz- und Warmwasserkosten von ${fmtEuro(pre.heatingCents)}` : ''].filter((x) => x !== '').join(' und ')} bleiben unverändert.`
       : ''
+  // Durchsicht 7 zu #1041, K3: Führt eine Staffel bis zum Wirksamwerden eine Stufe, nennt der Satz den Monat, für den der
+  // Betrag gilt, statt „unverändert“ (der Betrag von heute ist ein anderer). Ältere Grundlagen ohne die Angabe wortgleich.
+  const unchanged = (text: string): string => pre.stepsUntilEffective === true
+    ? text.replace(/ (?:bleibt|bleiben) unverändert\./g, ` ab ${monthLabel(effective)} ändert dieses Schreiben nicht.`)
+    : text
 
   if (p.kind === 'comparison') {
     const cmp = p.comparison
@@ -217,9 +222,9 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
   // Stellplatz als eigener Posten (#829): Er bleibt, wie er ist; genannt wird, was Wohnung und Stellplatz zusammen kosten.
   if (pre.parkingCents !== undefined) {
     const label = pre.parkingLabel ? ` (${pre.parkingLabel})` : ''
-    paragraphs.push(`Die Miete für den Stellplatz${label} von ${fmtEuro(pre.parkingCents)} im Monat bleibt unverändert. ${b.inclusive ? 'Miete' : 'Nettokaltmiete'} und Stellplatz zusammen ${next < current ? 'sinken' : 'steigen'} von ${fmtEuro(current + pre.parkingCents)} auf ${fmtEuro(next + pre.parkingCents)} im Monat.`)
+    paragraphs.push(unchanged(`Die Miete für den Stellplatz${label} von ${fmtEuro(pre.parkingCents)} im Monat bleibt unverändert.`) + ` ${b.inclusive ? 'Miete' : 'Nettokaltmiete'} und Stellplatz zusammen ${next < current ? 'sinken' : 'steigen'} von ${fmtEuro(current + pre.parkingCents)} auf ${fmtEuro(next + pre.parkingCents)} im Monat.`)
   }
-  if (prepaymentText) paragraphs.push(prepaymentText)
+  if (prepaymentText) paragraphs.push(unchanged(prepaymentText))
   // #1041: die Aufschlüsselung zum Einschalten, nach dem Satz zu den Vorauszahlungen.
   let breakdown: RentLetterBreakdown | undefined
   if (b.letter.breakdown === true) {

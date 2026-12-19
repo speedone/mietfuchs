@@ -2151,14 +2151,19 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   jüngste Erklärung** (Durchsicht 5, `prepaymentAnnouncements`): die jüngste Heizkostenabrechnung (erst gewählt, dann
   geprüft; eine ältere rückt nie nach) oder die jüngste Betriebskostenabrechnung, wenn ihre Ankündigung die Heizung
   einschließt (`coveringSentAt`), nach `sentAt`. Ohne Monat (vor #317) ist ein Schreiben keine Ankündigung. Gilt die
-  Ankündigung der Betriebskostenabrechnung nur der übrigen Vorauszahlung (Weg d), übernimmt sie nur eine Stufe von
-  `prepayments`, keine der Heizstaffel. Deckt der angekündigte Teil auch Wasser/Abwasser, trägt sie `coversWater` (#712).
+  Ankündigung der Betriebskostenabrechnung übernimmt nur eine Stufe von `prepayments`, nie eine der Heizstaffel
+  (Durchsicht 7: dorthin schreibt die Übernahme). Deckt der angekündigte Teil auch Wasser/Abwasser, trägt sie `coversWater` (#712).
   **Die Beträge der Aufschlüsselung sind die der Staffeln** im Monat des Wirksamwerdens (`operatingCents`, `heatingCents`,
   `flatRateCents` …, Durchsicht 6), in beiden Spalten dieselben; das Soll, das das Mietkonto führt. Die Ankündigungen
   ändern die Tabelle nie (das Nachspielen der Übernahme aus Durchsicht 5 überschrieb von Hand geänderte Staffeln und ist
-  entfallen). **Übernommen** heißt, weil eine Übernahme kein Merkmal hinterlässt: eine Stufe ab zwei Monaten vor dem
-  angekündigten Monat, gleich welcher Betrag und wie viel später (`announcedPrepayment`); dann nennt das Schreiben keinen
-  Betrag der Ankündigung. Sonst nennt der Satz über der Tabelle die Ankündigung, wenn sie bis zum Wirksamwerden gilt
+  entfallen). **Übernommen** heißt, weil eine Übernahme kein Merkmal hinterlässt: eine Stufe höchstens zwei Monate vor
+  oder nach dem angekündigten Monat, gleich welcher Betrag, in der Staffel, in die die Übernahme schreibt, und nicht die
+  erste Stufe des Mietverhältnisses (Monat des Beginns; `announcedPrepayment`, Durchsicht 7); dann nennt das Schreiben
+  keinen Betrag der Ankündigung. **Bekannte Grenzen**: Eine Übernahme, deren Monat mehr als zwei Monate verschoben wurde,
+  gilt als nicht übernommen (der Satz nennt dann die Ankündigung neben der Tabelle); eine Stufe aus anderem Grund im
+  Fenster gilt als Übernahme (der Satz schweigt zur Ankündigung). Führt eine Staffel zwischen dem Monat des Anlegens und
+  dem Wirksamwerden eine Stufe, trägt die Grundlage `stepsUntilEffective`, und die Sätze sagen statt „bleibt unverändert“
+  „ab {Monat} ändert dieses Schreiben nicht“ (Durchsicht 7, K3; ältere Grundlagen wortgleich). Sonst nennt der Satz über der Tabelle die Ankündigung, wenn sie bis zum Wirksamwerden gilt
   („… ist in dieser Übersicht noch nicht berücksichtigt“, `notInBreakdown` in client/src/rentIncreaseLetter.ts). Jeder
   Betrag eines Satzes „bleibt unverändert“ bzw. „ändert dieses Schreiben nicht“ steht so in der Tabelle. Invariante über
   von Hand bearbeitete Zufallsbestände mit eigenem Orakel: client/src/rentIncreaseLetter.schedule.test.ts; über die Route
