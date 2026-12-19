@@ -1323,6 +1323,14 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   (tenantOverview.ts: offen die von heute, abgeschlossen `OverviewSettledRow.tenantNumber` aus dem Stand) nur, wenn ein Mieter eine Nummer hat; sonst wortgleich (export-zusage,
   vat-neutral). Abgleich mit dem Kontoauszug über die Nummer im Verwendungszweck gibt es nicht: Zugeordnet wird über
   IBAN und Zahler (`tenancy_payers`); die Nummer im Verwendungszweck hilft dem Vermieter beim Lesen.
+- **`PUT /api/cost-items/bulk`** und **`POST /api/cost-items/delete`** (#1012, `bulkCostItems`/`deleteCostItems` in
+  db/repository.ts, Entwurf 2026-12-19-kosten-mehrfachauswahl-design.md): mehrere Positionen ganz oder gar nicht, eine
+  Transaktion, ein Eintrag im Verlauf. Rumpf `items: [{ id, mark }]` (`mark` = `costItemMark` der Position aus der Liste,
+  ein Prüfwert über `recordMark`, Pflicht; abweichend 409 `stale`), höchstens 1000, Grenze des Rumpfs 1 MB. Ändern nur `change: { key }` (Fläche,
+  Personen, Einheiten) oder `{ taxYear }`; welche Position das zulässt, sagt shared/costBulk.ts (dieselbe Regel wie die
+  Seite), sonst 400 mit Namen. Eine Position in einem abgeschlossenen Zeitraum (`itemPeriodClosed`) lehnt alles ab (409),
+  auch beim Löschen. Geschrieben über `mergeCostItem`, `guardCostItem`, `replace`, `afterReplace` wie `updateEntity`;
+  gelöscht über `costItemCollection.remove`, Abzüge beim Betriebsstrom zuerst.
 - `/api/restore` setzt **keinen vorhandenen Stand voraus** (auf einem frischen Rechner wird am
   häufigsten wiederhergestellt): Sicherheitskopien nur, wo es etwas zu sichern gab, den Belegordner
   legt die Route selbst an. Geprüft wird vor jedem Überschreiben (siehe db/CLAUDE.md).
