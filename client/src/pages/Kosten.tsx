@@ -118,7 +118,7 @@ import DeviceKeyFields from '../components/DeviceKeyFields'
 import CommercialShareFields from '../components/CommercialShareFields'
 import type { CommercialClosedPart } from '../../../shared/commercialShare.ts'
 import { costDeviceKinds } from '../deviceKeyForm'
-import { useFormError } from '../components/ErrorSummary'
+import { ErrorSummary, useFormError } from '../components/ErrorSummary'
 import MeterRestFields from '../components/MeterRestFields'
 import PageHeader from '../components/PageHeader'
 import Term from '../components/Term'
@@ -145,6 +145,11 @@ import { receiptHref } from '../eInvoiceView'
 import InputVatField from '../components/InputVatField'
 import { CREDIT_HINT, EMPTY_INPUT_VAT_FORM, GROSS_AMOUNT_HINT, hasVatTenancyIn, inputVatOf, NACHTRAGEN_NOTE, nachtragenRows, showsInputVat, type NachtragenRow } from '../inputVatForm'
 import UstNachtragen from '../components/UstNachtragen'
+import { CostBulkBar, CostBulkDrawer, type BulkMode } from '../components/CostBulk'
+import { SelectAllRow } from '../components/InboxBulk'
+import { keepPresent, selectionState, toggleAll, toggleFile } from '../inboxSelection'
+import { bulkDoneText, bulkRows, costDeleteQuestion, selectedPositionsText } from '../costSelection'
+import type { BulkChange, BulkKey } from '../../../shared/costBulk.ts'
 
 // `tenancies` für die Einzelbeträge je Mietverhältnis (#94); ohne sie gibt es dort nur keine Felder.
 type Props = {
@@ -642,6 +647,75 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   // Was zu sehen ist, eben gespeicherte eingeschlossen, wie „n von m“ darüber (Integrationsdurchsicht S2)
   const shown = shownSum(listedItems, costView.result.shown, inRunningPeriod)
 
+  // Mehrere Positionen gemeinsam (#1012, costSelection.ts): ab zwei Positionen ein Kästchen je Zeile. Ausgewählt werden
+  // kann nur, was zu sehen ist; was Suche oder Filter ausblenden, fällt aus der Auswahl (`keepPresent`), damit keine
+  // unsichtbare Position mitgeändert oder mitgelöscht wird.
+  const selecting = yearItems.length >= 2
+  const selectable = useMemo(() => listedItems.filter((i) => costView.result.shown.has(i.id)).map((i) => i.id), [listedItems, costView.result])
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const chosen = keepPresent(selected, selecting ? selectable : [])
+  useEffect(() => { if (chosen !== selected) setSelected(chosen) }, [chosen, selected])
+  const chosenItems = listedItems.filter((i) => chosen.has(i.id))
+  const [bulkMode, setBulkMode] = useState<BulkMode | null>(null)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  // Ablehnungen: im offenen Fenster dort (M1), sonst als Sammelmeldung über der Leiste (S6)
+  const bulkErrors = useFormError()
+  // Ist die Abrechnung des Zeitraums abgeschlossen, lehnt der Server jede gemeinsame Aktion ab; die Leiste sagt es vorher
+  // (Durchsicht S5). Heizpositionen mit eigener Heizperiode prüft weiter nur der Server.
+  const [periodClosed, setPeriodClosed] = useState(false)
+  useEffect(() => {
+    if (!selecting) return
+    const ctrl = new AbortController()
+    setPeriodClosed(false)
+    api<{ closed: unknown }>(withProperty(`/api/settlement/${param}`, propertyId), { signal: ctrl.signal })
+      .then((r) => { if (!ctrl.signal.aborted) setPeriodClosed(r.closed != null) }, () => {})
+    return () => ctrl.abort()
+  }, [selecting, param, propertyId, items])
+  // Wechselt Objekt oder Zeitraum, beginnt die Auswahl neu
+  useEffect(() => { setSelected(new Set()); setBulkMode(null) }, [key, propertyId])
+  const periodSpan2 = spansTwoYears(period) ? { startYear: Number(period.from.slice(0, 4)), endYear: Number(period.to.slice(0, 4)) } : null
+  // Nach einer Aktion: der Fokus auf „Alle auswählen“, fehlt es, auf „+ Kostenposition anlegen“ (wie `focusAfterBulk` im Eingang)
+  const focusAfterBulk = () => {
+    requestAnimationFrame(() => {
+      const all = document.querySelector<HTMLInputElement>('[data-cost-select-all] input[data-select-all]')
+      ;(all ?? newItemButton.current)?.focus()
+    })
+  }
+  async function runBulk(path: string, method: 'PUT' | 'POST', body: object, done: string) {
+    setBulkBusy(true)
+    bulkErrors.clear()
+    try {
+      await api(withProperty(path, propertyId), { method, body: JSON.stringify(body) })
+    } catch (e) {
+      bulkErrors.show(errorText(e))
+      // Geändert inzwischen (409 `stale`): neu laden, die Auswahl bleibt für den nächsten Versuch
+      if (e instanceof ApiError && e.data.stale === true) await load()
+      return false
+    } finally {
+      setBulkBusy(false)
+    }
+    setSelected(new Set())
+    setBulkMode(null)
+    await load()
+    toast(done)
+    focusAfterBulk()
+    return true
+  }
+  async function deleteChosen() {
+    const items = chosenItems
+    if (items.length === 0) return
+    const consequences = [...new Set(items.map((i) => spreadDeleteText(i, property?.spreadRestYear ?? null)).filter((t) => t !== ''))]
+    const ok = await confirm({ ...costDeleteQuestion(items, consequences), confirmLabel: 'Löschen', danger: true })
+    if (!ok) return
+    await runBulk('/api/cost-items/delete', 'POST', { items: bulkRows(items) }, bulkDoneText('delete', items.length))
+  }
+  async function applyBulk(change: BulkChange, items: CostItem[]) {
+    await runBulk('/api/cost-items/bulk', 'PUT', { items: bulkRows(items), change }, bulkDoneText(change, items.length))
+  }
+  // Der Hinweis zum vereinbarten Schlüssel wie im Formular (Gegenprüfung M2), je Position, gleiche Sätze einmal
+  const keyNotices = (list: readonly CostItem[], k: BulkKey): string[] =>
+    [...new Set(list.map((i) => keyChangeNotice({ ...itemToForm(i), key: k }, units, keyCtx)).filter((t) => t !== ''))]
+
   // Die Vorlagen gehören zum gewählten Jahr und Objekt; wechselt eines davon, schließt die Liste.
   useEffect(() => { setCarry(null) }, [key, propertyId])
   const previousCount = useMemo(() => filedItems.filter((i) => i.period === at.previous).length, [filedItems, at.previous])
@@ -1116,6 +1190,12 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   const itemRow = (i: CostItem, flat: boolean) => (
                 <tr key={i.id} data-item={i.id} tabIndex={-1} {...costView.rowProps(i.id)}>
                   <td data-label="Kostenart">
+                    {/* #1012: das Kästchen in der ersten Zelle, damit es am Handy im Titel der Karte steht (Durchsicht S3) */}
+                    {selecting && (
+                      <label className="row-select no-print">
+                        <input type="checkbox" checked={chosen.has(i.id)} disabled={bulkBusy} onChange={() => setSelected(toggleFile(chosen, i.id))} aria-label={`${i.description} (${fmtEuro(i.amountCents)}) auswählen`} />
+                      </label>
+                    )}
                     {i.category}
                     {isNotAllocable(i.category) && <span className="badge gray badge-next">Vermieter</span>}
                   </td>
@@ -1349,6 +1429,12 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
         {yearItems.length > 0 && (
           <>
           <TableTools view={costView} noun={{ one: 'Position', many: 'Positionen', none: 'Keine Position' }} searchIn="Kostenart, Beschreibung, Rechnungssteller, Betrag" />
+          {selecting && selectable.length > 0 && (
+            <div data-cost-select-all>
+              <SelectAllRow disabled={bulkBusy} count={selectable.length} state={selectionState(chosen, selectable)} selected={chosen.size} note="" countText={selectedPositionsText}
+                onToggle={() => setSelected(toggleAll(chosen, selectable))} />
+            </div>
+          )}
           {/* Durchsicht Schritt 2, K3: Ohne Treffer ist die Tabelle samt Fuß weg; die Summe aller bleibt zu lesen */}
           {costView.noMatch && <p className="muted">{`Summe aller Positionen${yearItems.some(inRunningPeriod) ? ' (ohne laufende Heizperiode)' : ''}: ${fmtEuro(totalCents)}`}</p>}
           <div hidden={costView.noMatch}>
@@ -1400,11 +1486,24 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
             </tfoot>
           </Table>
           </div>
+          {/* Eine Ablehnung beim Löschen: Sammelmeldung über der Leiste, mit Fokus und Ansage (Durchsicht S6); beim Ändern
+              steht sie im Fenster (M1) */}
+          {!bulkMode && <ErrorSummary errors={bulkErrors} className="no-print" />}
+          {chosen.size > 0 && (
+            <CostBulkBar count={chosen.size} years={periodSpan2 !== null} busy={bulkBusy}
+              blocked={periodClosed ? `Die Abrechnung ${label} ist abgeschlossen; Positionen darin ändern Sie einzeln im Fenster „Bearbeiten“.` : null}
+              onKey={() => { bulkErrors.clear(); setBulkMode('key') }} onTaxYear={() => { bulkErrors.clear(); setBulkMode('taxYear') }} onDelete={() => void deleteChosen()}
+              onClear={() => { setSelected(new Set()); bulkErrors.clear(); focusAfterBulk() }} />
+          )}
           </>
         )}
 
       </Card>
       </LoadGate>
+      {bulkMode && (
+        <CostBulkDrawer key={bulkMode} mode={bulkMode} selected={chosenItems} all={items} pageKey={key} span={periodSpan2} keyNotices={keyNotices} busy={bulkBusy} errors={bulkErrors}
+          onClose={() => { bulkErrors.clear(); setBulkMode(null) }} onApply={(change, list) => void applyBulk(change, list)} />
+      )}
 
       {/* Heizung PR 19 (#97): CO₂-Erstattung an Mieter, die selbst heizen; nur, wenn es einen gibt. */}
       {tenancies.some((t) => t.heatingModel === 'selfSupply') && (

@@ -10,6 +10,7 @@ import path from 'node:path'
 import type { Server } from './api.ts'
 import { allowsSpread, spreadRestQuestions } from '../../shared/spread.ts'
 import type { CostItem, Property } from '../../shared/types.ts'
+import { costItemMark, isBulkKey } from '../../shared/costBulk.ts'
 
 export type Rng = () => number
 
@@ -123,6 +124,17 @@ export async function refresh(ctx: Ctx): Promise<void> {
   ctx.properties = await get<Row[]>(s, '/api/properties', [])
 }
 
+// Rechnungen wie aus „Kostenposition anlegen“, umlagefähig und mit einem der drei Schlüssel; fehlen welche, legt der Schritt
+// sie an (#1012), ohne `ctx.rng`, damit die übrigen Schritte dieselben Zufallszahlen bekommen. Die Positionen der Heizung, des Betriebsstroms und der Abschlüsse brauchen spätere Schritte.
+const ownBill = (c: Row) => typeof c.description === 'string' && c.description.startsWith('Rechnung ') && c.category !== 'Nicht umlagefähig'
+  && typeof c.key === 'string' && isBulkKey(c.key) && !c.operatingPower && !c.operatingPowerItemId && !c.sourceId
+async function ownBills(ctx: Ctx, least: number): Promise<Row[]> {
+  for (let n = ctx.costItems.filter(ownBill).length; n < least; n++) {
+    await send(ctx.s, 'POST', '/api/costItems', { propertyId: P, period: '2025-01', category: 'Müllabfuhr', description: `Rechnung Sammel ${n}`, amountCents: 30000 + n * 100, key: 'area' })
+  }
+  ctx.costItems = await get<Row[]>(ctx.s, `/api/costItems${Q}`, [])
+  return ctx.costItems.filter(ownBill)
+}
 const pick = <T>(rng: Rng, list: readonly T[]): T | undefined => (list.length === 0 ? undefined : list[Math.floor(rng() * list.length)])
 const int = (rng: Rng, min: number, max: number) => min + Math.floor(rng() * (max - min + 1))
 const day = (rng: Rng, year = 2025) => `${year}-${String(int(rng, 1, 12)).padStart(2, '0')}-${String(int(rng, 1, 28)).padStart(2, '0')}`
@@ -242,6 +254,17 @@ export const STEPS: readonly Step[] = [
     const chosen = ctx.costItems.filter((c) => typeof c.amountCents === 'number' && c.amountCents >= 0).slice(0, 2)
     if (chosen.length === 0) return
     await send(ctx.s, 'PUT', `/api/cost-items/input-vat${Q}`, { items: chosen.map((c, i) => ({ id: c.id, inputVatCents: Math.round(Number(c.amountCents) * 19 / 119), inputVatByRate: null, invoiceDate: i === 0 ? '2025-03-01' : null })) })
+  } },
+  // #1012: mehrere Positionen gemeinsam (`ownBills`). Nur im festen Teil, ohne Zufallszahlen: Im Vorrat verschöben sie die
+  // Auswahl der übrigen Schritte, und eine Route mit Zufallsbedingung fiele aus der Abdeckung.
+  { name: 'Kostenpositionen gemeinsam umschlüsseln', routes: ['POST /api/costItems', 'PUT /api/cost-items/bulk'], fixedOnly: true, run: async (ctx) => {
+    const chosen = (await ownBills(ctx, 2)).filter((c) => c.category !== 'Nicht umlagefähig').slice(0, 3)
+    if (chosen.length < 2) throw new Error('Generator: keine zwei Rechnungen zum Umschlüsseln')
+    await send(ctx.s, 'PUT', `/api/cost-items/bulk${Q}`, { items: chosen.map((c) => ({ id: c.id, mark: costItemMark(c) })), change: { key: chosen[0]?.key === 'persons' ? 'units' : 'persons' } })
+  } },
+  { name: 'Kostenpositionen gemeinsam löschen', routes: ['POST /api/costItems', 'POST /api/cost-items/delete'], fixedOnly: true, run: async (ctx) => {
+    const chosen = (await ownBills(ctx, 2)).slice(-2)
+    await send(ctx.s, 'POST', `/api/cost-items/delete${Q}`, { items: chosen.map((c) => ({ id: c.id, mark: costItemMark(c) })) })
   } },
   { name: 'Kostenposition löschen', routes: ['DELETE /api/costItems/:id'], run: async (ctx) => { const c = pick(ctx.rng, ctx.costItems); if (c) await send(ctx.s, 'DELETE', `/api/costItems/${c.id}`) } },
   { name: 'Einstellungen ändern', routes: ['PUT /api/settings'], run: ({ s, rng }) => send(s, 'PUT', '/api/settings', { landlordName: `Vermieter ${word(rng)}`, paymentDeadlineDays: int(rng, 14, 30) }) },

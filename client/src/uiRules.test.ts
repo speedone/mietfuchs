@@ -1748,6 +1748,7 @@ test('S48: aria-label an „✎ Bearbeiten“ und „Löschen …“ nennt den D
 // zehnmal „Löschen“ und weiß nicht, welche Zeile. Ohne `sr-only` oder `aria-label` nur, wo das Umfeld den Datensatz nennt.
 const NAMED_BY_CONTEXT: Record<string, string> = {
   './components/InboxBulk.tsx|Löschen …': 'Leiste „Aktionen für die ausgewählten Belege“, die Zahl der Auswahl steht davor',
+  './components/CostBulk.tsx|Löschen …': 'Leiste „Aktionen für die ausgewählten Positionen“ (#1012), die Zahl der Auswahl steht davor',
   './components/NoteReader.tsx|✎ Bearbeiten': 'Fuß des Fensters, dessen Titel die Notiz nennt',
 }
 export function namelessRowButtons(src: string): string[] {
