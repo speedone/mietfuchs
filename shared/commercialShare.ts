@@ -59,6 +59,24 @@ export function commercialShareProblem(
   return null
 }
 
+// Ein Teil derselben Rechnung in einer abgeschlossenen Abrechnung (zweite Durchsicht, S1), wie ihn
+// `GET /api/costItems/:id/commercial-closed` nennt: auch der bearbeitete selbst (`own`), mit seinem Vorwegabzug und ob er
+// nach Schlüssel und Kostenart einen tragen kann.
+export type CommercialClosedPart = { id: string; label: string; own: boolean; carries: boolean; share: CommercialShare | null }
+
+// Die Zeiträume, deren Teil sich mit dem Vorwegabzug `next` am bearbeiteten Teil ändern würde; dieselbe Regel wie
+// `syncSourceCommercialShare`, die dann mit 409 ablehnt. Der eigene Teil bekommt `next`, ein übriger `next` nur, wenn er
+// ihn tragen kann, sonst keinen. Gleicht ein Teil schon `next`, ändert sich an ihm nichts.
+export function commercialClosedLabels(parts: readonly CommercialClosedPart[], next: CommercialShare | null): string[] {
+  const labels: string[] = []
+  for (const p of parts) {
+    const after = p.own || p.carries ? next : null
+    if (JSON.stringify(after) === JSON.stringify(p.share) || labels.includes(p.label)) continue
+    labels.push(p.label)
+  }
+  return labels
+}
+
 // Ein anderer Teil der Rechnung liegt in einer abgeschlossenen Abrechnung (Durchsicht von fix/vorwegabzug-teile, S1):
 // Der Vorwegabzug gilt für die ganze Rechnung, ändern ließe er sich nur mit diesem Teil. Derselbe Satz als 409 des Servers
 // und als Hinweis im Formular.

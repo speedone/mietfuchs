@@ -58,7 +58,7 @@ import { isFederalState } from '../../../shared/states.ts'
 import { isCaretakerTask, overlappingCaretakerSpans } from '../../../shared/caretaker.ts'
 import { readSmallRepairAssignment, readSmallRepairClause, SMALL_REPAIR_CATEGORY } from '../../../shared/smallRepair.ts'
 import { isDeviceKeyKind } from '../../../shared/deviceKey.ts'
-import { allowsCommercialShare, commercialClosedPartText, commercialShareProblem } from '../../../shared/commercialShare.ts'
+import { allowsCommercialShare, commercialClosedPartText, type CommercialClosedPart, commercialShareProblem } from '../../../shared/commercialShare.ts'
 // Steht für eine Art, die kein Text ist; `guardDeviceKey` lehnt sie mit Satz ab.
 const NOT_A_KIND = '' as EquipmentKind
 import { euro as operatingPowerEuro, GENERAL_POWER_CATEGORY, POWER_GENERATED } from '../../../shared/operatingPower.ts'
@@ -2168,15 +2168,16 @@ export async function syncSourceCommercialShare(tx: Executor, before: CostItem, 
     const problem = commercialShareProblem({ ...after, wholeCents }, share)
     if (problem !== null) throw new ContractError(problem)
   }
-  const storedRows = siblings.length === 0 ? [] : await tx.select().from(costItemCommercialShare).where(inArray(costItemCommercialShare.costItemId, siblings.map((x) => x.id)))
-  const stored = new Map(storedRows.map((r) => [r.costItemId, r.mode === 'amount' ? { mode: 'amount' as const, amountCents: r.amountCents ?? 0 } : { mode: 'percent' as const, basisPoints: r.basisPoints ?? 0 }]))
+  const stored = await storedCommercialShares(tx, siblings.map((x) => x.id))
   const rules = await rulesForProperty(tx, after.propertyId)
+  // Zweite Durchsicht, S1: Auch der bearbeitete Teil selbst. Liegt er in einer abgeschlossenen Abrechnung, wanderte der neue
+  // Wert sonst in die offenen Teile, und der eigene eingefrorene Zeitraum wiche ab.
+  if (await itemPeriodClosed(tx, after)) throw new PeriodConflict(commercialClosedPartText(commercialPartLabel(rules, after.period)))
   for (const sibling of siblings) {
     const carries = allowsCommercialShare({ category: sibling.category, key: sibling.key, operatingPower: sibling.operatingPower ?? null })
     const next = share !== undefined && carries ? share : undefined
     if (sameCommercialShare(stored.get(sibling.id), next)) continue
-    const p = periodOfKey(rules, sibling.period)
-    const label = p === null ? sibling.period : periodLabel(p)
+    const label = commercialPartLabel(rules, sibling.period)
     if (await itemPeriodClosed(tx, { ...sibling, heatingPlantId: sibling.heatingPlantId ?? undefined })) throw new PeriodConflict(commercialClosedPartText(label))
     if (next !== undefined) {
       const problem = commercialShareProblem({ ...sibling, operatingPower: sibling.operatingPower ?? null, sourceId: after.sourceId }, next)
@@ -2194,30 +2195,41 @@ export async function syncSourceCommercialShare(tx: Executor, before: CostItem, 
 const sameCommercialShare = (a: CommercialShare | undefined, b: CommercialShare | undefined): boolean =>
   JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
-// Für den Hinweis im Formular (Durchsicht S1): die Zeiträume der übrigen Teile derselben Quelle, die in einer
-// abgeschlossenen Abrechnung liegen und deren Vorwegabzug sich mit einer Änderung am Teil `id` ändern könnte (sie können
-// einen tragen oder tragen schon einen). Dieselbe Regel wie `syncSourceCommercialShare`, die dann mit 409 ablehnt.
-export async function closedCommercialPartLabels(db: Executor, id: string): Promise<string[]> {
+// Für den Hinweis im Formular (Durchsicht S1, zweite Durchsicht S1): die Teile derselben Quelle in einer abgeschlossenen
+// Abrechnung, der bearbeitete eingeschlossen, mit Vorwegabzug und ob sie einen tragen können. Welche davon eine Änderung
+// sperren, entscheidet `commercialClosedLabels` (shared/commercialShare.ts) wie `syncSourceCommercialShare`. `null`: Die
+// Position gibt es nicht. Ohne Quelle eine leere Liste, eine einzelne Position bleibt, wie sie war.
+export async function closedCommercialParts(db: Executor, id: string): Promise<CommercialClosedPart[] | null> {
   const [item] = await db.select({ sourceId: costItems.sourceId, propertyId: costItems.propertyId }).from(costItems).where(eq(costItems.id, id))
-  if (item?.sourceId == null) return []
-  const siblings = await db.select({
+  if (item === undefined) return null
+  if (item.sourceId === null) return []
+  const parts = await db.select({
     id: costItems.id, category: costItems.category, key: costItems.key, operatingPower: costItems.operatingPower,
     period: costItems.period, propertyId: costItems.propertyId, heatingPlantId: costItems.heatingPlantId,
-  }).from(costItems).where(and(eq(costItems.sourceId, item.sourceId), ne(costItems.id, id))).orderBy(costItems.period)
-  if (siblings.length === 0) return []
-  const withShare = new Set((await db.select({ id: costItemCommercialShare.costItemId }).from(costItemCommercialShare)
-    .where(inArray(costItemCommercialShare.costItemId, siblings.map((x) => x.id)))).map((r) => r.id))
+  }).from(costItems).where(eq(costItems.sourceId, item.sourceId)).orderBy(costItems.period, costItems.id)
+  const stored = await storedCommercialShares(db, parts.map((x) => x.id))
   const rules = await rulesForProperty(db, item.propertyId)
-  const labels: string[] = []
-  for (const sibling of siblings) {
-    const carries = allowsCommercialShare({ category: sibling.category, key: sibling.key, operatingPower: sibling.operatingPower ?? null })
-    if (!carries && !withShare.has(sibling.id)) continue
-    if (!await itemPeriodClosed(db, { ...sibling, heatingPlantId: sibling.heatingPlantId ?? undefined })) continue
-    const p = periodOfKey(rules, sibling.period)
-    const label = p === null ? sibling.period : periodLabel(p)
-    if (!labels.includes(label)) labels.push(label)
+  const closed: CommercialClosedPart[] = []
+  for (const part of parts) {
+    if (!await itemPeriodClosed(db, { ...part, heatingPlantId: part.heatingPlantId ?? undefined })) continue
+    closed.push({
+      id: part.id, label: commercialPartLabel(rules, part.period), own: part.id === id,
+      carries: allowsCommercialShare({ category: part.category, key: part.key, operatingPower: part.operatingPower ?? null }),
+      share: stored.get(part.id) ?? null,
+    })
   }
-  return labels
+  return closed
+}
+
+async function storedCommercialShares(db: Executor, ids: readonly string[]): Promise<Map<string, CommercialShare>> {
+  if (ids.length === 0) return new Map()
+  const rows = await db.select().from(costItemCommercialShare).where(inArray(costItemCommercialShare.costItemId, [...ids]))
+  return new Map(rows.map((r) => [r.costItemId, r.mode === 'amount' ? { mode: 'amount' as const, amountCents: r.amountCents ?? 0 } : { mode: 'percent' as const, basisPoints: r.basisPoints ?? 0 }]))
+}
+
+function commercialPartLabel(rules: PeriodRules, period: PeriodKey): string {
+  const p = periodOfKey(rules, period)
+  return p === null ? period : periodLabel(p)
 }
 
 // Die Jahre des Zeitraums, in dem eine Position steht, bei einer Heizposition unter eigener Heizperiode deren Jahre.

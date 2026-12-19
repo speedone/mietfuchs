@@ -116,6 +116,7 @@ import { ifUnchanged, isStale, refreshSeen, staleText } from '../staleRecord'
 import Field from '../components/Field'
 import DeviceKeyFields from '../components/DeviceKeyFields'
 import CommercialShareFields from '../components/CommercialShareFields'
+import type { CommercialClosedPart } from '../../../shared/commercialShare.ts'
 import { costDeviceKinds } from '../deviceKeyForm'
 import { useFormError } from '../components/ErrorSummary'
 import MeterRestFields from '../components/MeterRestFields'
@@ -392,19 +393,22 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   const storedItem = form?.id ? items.find((i) => i.id === form.id) : undefined
   const noteCount = form ? costNoteCount(form.note) : null
   const formPart = storedItem ? formPartOf(items, storedItem, period) : null
-  // Vorwegabzug am Teil einer geteilten Rechnung (Durchsicht von fix/vorwegabzug-teile, S1): Liegt ein anderer Teil in
-  // einer abgeschlossenen Abrechnung, lehnt der Server eine Änderung ab; die Zeiträume fragt das Formular beim Öffnen.
-  const [commercialClosed, setCommercialClosed] = useState<{ id: string; labels: string[] } | null>(null)
+  // Vorwegabzug am Teil einer geteilten Rechnung (Durchsicht von fix/vorwegabzug-teile, S1): Liegt ein Teil, auch dieser,
+  // in einer abgeschlossenen Abrechnung, lehnt der Server eine Änderung ab, die ihn träfe; die Teile mit ihren Werten
+  // fragt das Formular beim Öffnen. Scheitert die Frage, fehlt nur der Hinweis vorher: Der Server sperrt trotzdem, und die
+  // 409 steht beim Speichern in der Sammelmeldung.
+  const [commercialClosed, setCommercialClosed] = useState<{ id: string; parts: CommercialClosedPart[] } | null>(null)
   const commercialSourceId = storedItem?.sourceId
   useEffect(() => {
     if (!form?.id || commercialSourceId === undefined) return
     const id = form.id
     let gone = false
-    api<{ labels: string[] }>(`/api/costItems/${encodeURIComponent(id)}/commercial-closed`)
-      .then((r) => { if (!gone) setCommercialClosed({ id, labels: r.labels }) }, () => { if (!gone) setCommercialClosed(null) })
+    api<{ parts: CommercialClosedPart[] }>(withProperty(`/api/costItems/${encodeURIComponent(id)}/commercial-closed`, propertyId))
+      .then((r) => { if (!gone) setCommercialClosed({ id, parts: r.parts }) }, () => { if (!gone) setCommercialClosed(null) })
     return () => { gone = true }
-  }, [form?.id, commercialSourceId])
-  const commercialClosedLabels = commercialClosed !== null && commercialClosed.id === form?.id ? commercialClosed.labels : []
+  }, [form?.id, commercialSourceId, propertyId])
+  const commercialClosedParts = commercialClosed !== null && commercialClosed.id === form?.id ? commercialClosed.parts : []
+  const commercialSource = storedItem ? commercialSourceOf(items, storedItem, view.rules) : null
   // Eine Rechnung, ein Jahr des Beginns der Verteilung (Integrationsdurchsicht 0.14, S1): An einem Teil einer aufgeteilten
   // Rechnung sagt das Feld vor dem Speichern, was der Server ablehnt, mit denselben Sätzen (shared/spread.ts).
   // Nur, wenn im Formular Verteilung, Zahlungsdatum oder Jahr der Zahlung geändert sind (Durchsicht K4), wie der Server
@@ -1598,7 +1602,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
             {/* #801: Art der Geräte und die Frage nach der Vereinbarung im Mietvertrag. */}
             <DeviceKeyFields form={form} units={units} tenancies={tenancies} period={period} kinds={deviceKinds} onChange={setForm} />
             {/* #1015: ein Betrag oder Anteil vorweg auf die Gewerbeeinheiten, der Rest nach dem Schlüssel. */}
-            <CommercialShareFields form={form} units={units} onChange={setForm} field={formErrors.field('commercialShare')} part={storedItem ? { item: storedItem, period } : null} stored={storedItem?.commercialShare ?? null} closedLabels={commercialClosedLabels} />
+            <CommercialShareFields form={form} units={units} onChange={setForm} field={formErrors.field('commercialShare')} part={storedItem ? { item: storedItem, period } : null} source={commercialSource} closedParts={commercialClosedParts} />
             {/* #98: Bezugszähler und verteilter Rest; ohne Wahl wie bisher („tragen Sie“). */}
             {showsMeterRest(form) && (
               <MeterRestFields form={form} meters={meters} units={units} allUnits={allUnits} onChange={setForm} field={formErrors.field('meterRest')} />

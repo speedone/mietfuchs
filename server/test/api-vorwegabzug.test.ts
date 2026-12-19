@@ -4,6 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { CostItem, PeriodChangePreview, Settlement, Tenancy, Unit } from '../../shared/types.ts'
+import type { CommercialClosedPart } from '../../shared/commercialShare.ts'
 import { type Server, errorFrom, restore, startServer } from '../testing/api.ts'
 import { dumpStock, journalOf, revert } from '../testing/revert.ts'
 
@@ -320,20 +321,69 @@ test('Vorwegabzug an einem Teil: ein anderer Teil in einer abgeschlossenen Abrec
   try {
     await house(s)
     const [first, second] = await splitStreet(s)
-    assert.deepEqual(await s.api<{ labels: string[] }>(`/api/costItems/${second?.id}/commercial-closed`), { labels: [] }, 'vor dem Abschluss')
+    await put<CostItem>(s, `/api/costItems/${second?.id}`, { commercialShare: { mode: 'amount', amountCents: 30000 } })
+    const closedOf = async (id: string | undefined) => (await s.api<{ parts: CommercialClosedPart[] }>(`/api/costItems/${id}/commercial-closed`)).parts
+    assert.deepEqual(await closedOf(second?.id), [], 'vor dem Abschluss')
     const close = await send(s, 'POST', '/api/settlement/2025/close', {})
     assert.equal(close.status, 201, await close.clone().text())
-    // Das Formular fragt vorher, welche anderen Teile abgeschlossen sind, und nennt sie im Hinweis.
-    assert.deepEqual(await s.api<{ labels: string[] }>(`/api/costItems/${second?.id}/commercial-closed`), { labels: ['2025'] })
-    assert.deepEqual(await s.api<{ labels: string[] }>(`/api/costItems/${first?.id}/commercial-closed`), { labels: [] }, 'der übrige Teil 2026 ist offen')
-    const res = await send(s, 'PUT', `/api/costItems/${second?.id}`, { commercialShare: { mode: 'amount', amountCents: 30000 } })
+    // Das Formular fragt vorher, welche Teile abgeschlossen sind, mit ihrem Wert; der eigene Teil gehört dazu.
+    const fromSecond = await closedOf(second?.id)
+    assert.deepEqual(fromSecond, [{ id: first?.id, label: '2025', own: false, carries: true, share: { mode: 'amount', amountCents: 30000 } }])
+    assert.deepEqual(await closedOf(first?.id), [{ id: first?.id, label: '2025', own: true, carries: true, share: { mode: 'amount', amountCents: 30000 } }])
+    const res = await send(s, 'PUT', `/api/costItems/${second?.id}`, { commercialShare: { mode: 'amount', amountCents: 20000 } })
     assert.equal(res.status, 409, await res.clone().text())
     assert.match(await errorFrom(res), /Abrechnung 2025 ist abgeschlossen/)
-    for (const p of (await items(s)).filter((c) => c.category === 'Straßenreinigung')) assert.equal(p.commercialShare, undefined, 'nichts gespeichert')
-    // Eine andere Angabe am offenen Teil geht weiter.
-    const ok = await send(s, 'PUT', `/api/costItems/${second?.id}`, { note: 'geprüft', commercialShare: null })
+    const street = async () => (await items(s)).filter((c) => c.category === 'Straßenreinigung').map((c) => c.commercialShare)
+    assert.deepEqual(await street(), [{ mode: 'amount', amountCents: 30000 }, { mode: 'amount', amountCents: 30000 }], 'nichts gespeichert')
+    // Eine andere Angabe am offenen Teil geht weiter; das Formular schickt dabei den unveränderten Vorwegabzug mit.
+    const ok = await send(s, 'PUT', `/api/costItems/${second?.id}`, { note: 'geprüft', commercialShare: { mode: 'amount', amountCents: 30000 } })
     assert.equal(ok.status, 200, await ok.clone().text())
-    assert.equal(first?.period, '2025-01', 'der Teil in der abgeschlossenen Abrechnung')
+    assert.equal((await items(s)).find((c) => c.id === second?.id)?.note, 'geprüft')
+    assert.deepEqual(await street(), [{ mode: 'amount', amountCents: 30000 }, { mode: 'amount', amountCents: 30000 }])
+  } finally {
+    s.stop()
+  }
+})
+
+// Zweite Durchsicht, S1: Am abgeschlossenen Teil selbst geändert, wanderte der neue Wert sonst in den offenen Teil.
+test('Vorwegabzug an einem Teil: der abgeschlossene Teil selbst sperrt mit 409', async () => {
+  const s = await startServer()
+  try {
+    await house(s)
+    const [first] = await splitStreet(s)
+    await put<CostItem>(s, `/api/costItems/${first?.id}`, { commercialShare: { mode: 'amount', amountCents: 30000 } })
+    assert.equal((await send(s, 'POST', '/api/settlement/2025/close', {})).status, 201)
+    for (const commercialShare of [{ mode: 'amount', amountCents: 20000 }, null]) {
+      const res = await send(s, 'PUT', `/api/costItems/${first?.id}`, { commercialShare })
+      assert.equal(res.status, 409, await res.clone().text())
+      assert.match(await errorFrom(res), /Abrechnung 2025 ist abgeschlossen/)
+    }
+    const street = (await items(s)).filter((c) => c.category === 'Straßenreinigung').map((c) => c.commercialShare)
+    assert.deepEqual(street, [{ mode: 'amount', amountCents: 30000 }, { mode: 'amount', amountCents: 30000 }], 'nichts gespeichert')
+    // Ohne Änderung des Vorwegabzugs bleibt der abgeschlossene Teil bearbeitbar wie jede Position.
+    const ok = await send(s, 'PUT', `/api/costItems/${first?.id}`, { note: 'geprüft', commercialShare: { mode: 'amount', amountCents: 30000 } })
+    assert.equal(ok.status, 200, await ok.clone().text())
+  } finally {
+    s.stop()
+  }
+})
+
+test('Vorwegabzug: Positionen ohne Quelle, unbekannte Kennung und fremdes Objekt an der Route der abgeschlossenen Teile', async () => {
+  const s = await startServer()
+  try {
+    await house(s)
+    const whole = await post<CostItem>(s, '/api/costItems', { ...base, commercialShare: { mode: 'amount', amountCents: 30000 } })
+    assert.equal((await send(s, 'POST', '/api/settlement/2025/close', {})).status, 201)
+    assert.deepEqual(await s.api(`/api/costItems/${whole.id}/commercial-closed`), { parts: [] }, 'ohne Quelle wie bisher')
+    // Ohne Quelle bleibt alles wie bisher: Eine Position in einer abgeschlossenen Abrechnung lässt sich ändern.
+    assert.equal((await send(s, 'PUT', `/api/costItems/${whole.id}`, { commercialShare: { mode: 'amount', amountCents: 20000 } })).status, 200)
+    const gone = await send(s, 'GET', '/api/costItems/gibt-es-nicht/commercial-closed', undefined)
+    assert.equal(gone.status, 404, await gone.clone().text())
+    const own = whole.propertyId
+    const other = await post<{ id: string }>(s, '/api/properties', { name: 'Gartenweg 3' })
+    const wrong = await send(s, 'GET', `/api/costItems/${whole.id}/commercial-closed?property=${other.id}`, undefined)
+    assert.equal(wrong.status, 409, await wrong.clone().text())
+    assert.equal((await send(s, 'GET', `/api/costItems/${whole.id}/commercial-closed?property=${own}`, undefined)).status, 200)
   } finally {
     s.stop()
   }

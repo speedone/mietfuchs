@@ -1,5 +1,9 @@
 // Vorwegabzug für Gewerbe (#1015) im Kostenformular: Sichtbarkeit, Auswahl, Lesen, Prüfung und Vorschau.
 import { describe, expect, it } from 'vitest'
+import { CALENDAR_RULES, parsePeriodKey } from '../../shared/period.ts'
+import type { CommercialClosedPart } from '../../shared/commercialShare.ts'
+import { commercialSourceOf } from './costForm'
+import type { CostItem } from './types'
 import { COMMERCIAL_MODE_OPTIONS, commercialClosedNotice, commercialFormOf, commercialValueHint, commercialModeOf, commercialShareProblems, commercialSharePreview, readCommercialShare, showsCommercialShare } from './commercialShareForm'
 
 const shop = { kind: 'gewerbe' as const }
@@ -96,12 +100,20 @@ describe('Vorwegabzug für Gewerbe im Kostenformular', () => {
   })
 
   // S1: Liegt ein anderer Teil in einer abgeschlossenen Abrechnung, sagt das Formular vorher, was der Server ablehnt.
-  it('Hinweis am Teil: ein anderer Teil liegt in einer abgeschlossenen Abrechnung', () => {
+  it('Hinweis am Teil: ein Teil liegt in einer abgeschlossenen Abrechnung', () => {
     const form = { amount: '595,07', commercialMode: 'amount' as const, commercialValue: '300,00' }
-    expect(commercialClosedNotice(form, null, ['2025'])).toMatch(/Die Abrechnung 2025 ist abgeschlossen/)
-    expect(commercialClosedNotice(form, { mode: 'amount', amountCents: 30000 }, ['2025'])).toBeNull()
-    expect(commercialClosedNotice({ ...form, commercialMode: '', commercialValue: '' }, { mode: 'amount', amountCents: 30000 }, ['2025'])).toMatch(/2025/)
-    expect(commercialClosedNotice(form, null, [])).toBeNull()
+    const other = (share: CommercialClosedPart['share'], carries = true): CommercialClosedPart => ({ id: 't1', label: '2025', own: false, carries, share })
+    expect(commercialClosedNotice(form, [other(null)])).toMatch(/Die Abrechnung 2025 ist abgeschlossen/)
+    expect(commercialClosedNotice(form, [])).toBeNull()
+    // Zweite Durchsicht, Kann: Trägt der abgeschlossene Teil schon denselben Wert, speichert der Server; keine Warnung.
+    expect(commercialClosedNotice(form, [other({ mode: 'amount', amountCents: 30000 })])).toBeNull()
+    expect(commercialClosedNotice({ ...form, commercialMode: '', commercialValue: '' }, [other({ mode: 'amount', amountCents: 30000 })])).toMatch(/2025/)
+    // Ein abgeschlossener Teil, der keinen Vorwegabzug tragen kann, bleibt ohne und sperrt nicht.
+    expect(commercialClosedNotice(form, [other(null, false)])).toBeNull()
+    // Zweite Durchsicht, S1: Auch der bearbeitete Teil selbst.
+    const own = { ...other({ mode: 'amount', amountCents: 30000 }), own: true }
+    expect(commercialClosedNotice({ ...form, commercialValue: '200,00' }, [own])).toMatch(/Die Abrechnung 2025 ist abgeschlossen/)
+    expect(commercialClosedNotice(form, [own])).toBeNull()
   })
 
   // K1: Fiele einem Teil nach Tagen mehr zu, als er kostet, nennt die Vorschau die Kappung wie `commercial-share.capped`.
@@ -112,4 +124,42 @@ describe('Vorwegabzug für Gewerbe im Kostenformular', () => {
     expect(text).toMatch(/^100,00\s€ dieses Teils/)
     expect(text).toMatch(/nach Tagen 504,11\s€, begrenzt auf den Betrag des Teils/)
   })
+
+  // Zweite Durchsicht, S2: Kann ein anderer Teil den Abzug nicht tragen (Schlüssel direkt), bleibt er ohne; die Vorschau
+  // nennt die Summe nur über die Teile, die ihn tragen, und sagt, welcher Teil keinen trägt.
+  it('Vorschau am Teil: ein anderer Teil trägt keinen Vorwegabzug', () => {
+    const items = [street('t1', '2025-01', 60493, 'area'), street('t2', '2026-01', 59507, 'direct')]
+    const source = commercialSourceOf(items, items[0], CALENDAR_RULES)
+    const first = { item: items[0] ?? assertFail(), period: { from: '2025-01-01', to: '2025-12-31' } }
+    const text = commercialSharePreview({ amount: '604,93', commercialMode: 'amount', commercialValue: '300,00' }, first, source) ?? ''
+    expect(text).toMatch(/^151,23\s€ dieses Teils, zusammen 151,23\s€ über die Teile, die ihn tragen, vorweg/)
+    expect(text).not.toMatch(/300,00\s€ der ganzen Rechnung/)
+    expect(text).toMatch(/Der Teil 2026 \(Schlüssel „Direktzuordnung“\) trägt keinen Vorwegabzug\./)
+    // Tragen alle Teile, bleibt es bei der ganzen Rechnung.
+    const both = [street('t1', '2025-01', 60493, 'area'), street('t2', '2026-01', 59507, 'area')]
+    expect(commercialSharePreview({ amount: '604,93', commercialMode: 'amount', commercialValue: '300,00' }, first, commercialSourceOf(both, both[0], CALENDAR_RULES)))
+      .toMatch(/^151,23\s€ dieses Teils, 300,00\s€ der ganzen Rechnung vorweg/)
+  })
+
+  it('commercialSourceOf: übrige Teile mit Betrag, Zeitraum und ob sie tragen; ohne Quelle null', () => {
+    const items = [street('t1', '2025-01', 60493, 'area', { mode: 'amount', amountCents: 30000 }), street('t2', '2026-01', 59507, 'direct'), { ...street('x', '2025-01', 5000, 'area'), sourceId: 'andere' }]
+    const source = commercialSourceOf(items, items[0], CALENDAR_RULES)
+    expect(source?.othersCents).toBe(59507)
+    expect(source?.stored).toEqual({ mode: 'amount', amountCents: 30000 })
+    expect((source?.others ?? []).map((o) => [o.item.id, o.label, o.period?.from, o.carries])).toEqual([['t2', '2026', '2026-01-01', false]])
+    expect(commercialSourceOf(items, { ...street('y', '2025-01', 100, 'area'), sourceId: undefined }, CALENDAR_RULES)).toBeNull()
+    expect(commercialSourceOf(items, undefined, CALENDAR_RULES)).toBeNull()
+  })
 })
+
+function assertFail(): never {
+  throw new Error('Testdaten unvollständig')
+}
+
+function street(id: string, period: string, amountCents: number, key: 'area' | 'direct', commercialShare?: CostItem['commercialShare']): CostItem {
+  const item: CostItem = {
+    id, propertyId: 'p', period: parsePeriodKey(period) ?? assertFail(), category: 'Straßenreinigung', description: 'Straßenreinigung', amountCents, key,
+    serviceFrom: '2025-07-01', serviceTo: '2026-06-30', sourceId: 'q1',
+  }
+  return commercialShare ? { ...item, commercialShare } : item
+}

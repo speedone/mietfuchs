@@ -21,7 +21,9 @@ import { selfActive } from '../../shared/heatingPeriod.ts'
 import { rentedWithin, tenancyRentedWithin } from '../../shared/unitUsage.ts'
 import { COST_NOTE_MAX, CREDIT_WITH_AMOUNTS, NEGATIVE_AMOUNT, costItemBody, euro, type CostItemBody, inBasis, pct, showsTaxUnitField, taxUnitOf, type BuildResult, type CostItemDraft } from '../../shared/costItem.ts'
 import { etwByStatement, lastExternalBasis, type KeyContext } from '../../shared/assessment.ts'
-import { calendarContext, calendarPeriod, calendarYearPeriod, periodLabel, periodOfService, servicePeriodQuestion, spansTwoYears } from '../../shared/period.ts'
+import { calendarContext, calendarPeriod, calendarYearPeriod, periodLabel, periodOfKey, periodOfService, servicePeriodQuestion, spansTwoYears } from '../../shared/period.ts'
+import { compareText } from '../../shared/apportion.ts'
+import { allowsCommercialShare } from '../../shared/commercialShare.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { caretakerDays, isCaretakerTask } from '../../shared/caretaker.ts'
 import { allowsIncludesWater, COMBINED_LINE_RISK, INCLUDES_WATER_LABEL, waterTwiceText } from '../../shared/includesWater.ts'
@@ -361,11 +363,21 @@ export function othersOfSourceCents(items: readonly CostItem[], stored: CostItem
 
 // Die übrigen Teile derselben Quelle (#455) für die Grenze des Vorwegabzugs und der gespeicherte Vorwegabzug des Teils
 // (geprüft wird nur eine Änderung, wie am Server), oder `null` ohne Quelle.
-export function commercialSourceOf(items: readonly CostItem[], stored: CostItem | undefined): CommercialSource | null {
+// Mit `rules` dazu die übrigen Teile mit Zeitraum und ob sie einen Vorwegabzug tragen können, für die Vorschau
+// (zweite Durchsicht, S2).
+export function commercialSourceOf(items: readonly CostItem[], stored: CostItem | undefined, rules: PeriodRules | null = null): CommercialSource | null {
   if (stored?.sourceId === undefined) return null
+  const others = items.filter((o) => o.sourceId === stored.sourceId && o.id !== stored.id)
   return {
-    othersCents: items.filter((o) => o.sourceId === stored.sourceId && o.id !== stored.id).reduce((sum, o) => sum + o.amountCents, 0),
+    othersCents: others.reduce((sum, o) => sum + o.amountCents, 0),
     stored: stored.commercialShare ?? null,
+    others: rules === null ? [] : [...others].sort((a, b) => compareText(a.period, b.period)).map((o) => {
+      const p = periodOfKey(rules, o.period)
+      return {
+        item: o, period: p === null ? null : { from: p.from, to: p.to }, label: p === null ? o.period : periodLabel(p),
+        carries: allowsCommercialShare({ category: o.category, key: o.key, operatingPower: o.operatingPower ?? null }),
+      }
+    }),
   }
 }
 
@@ -374,7 +386,6 @@ export function commercialSourceOf(items: readonly CostItem[], stored: CostItem 
 // Quelle im Zeitraum. Ein Teil mit Quelle trägt auch ohne Tagesanteil nur einen Teil der Rechnung (Datenschritt von
 // #455, Durchsicht von Task 7, I1); die Berechnung misst ihn dann wie hier mit den übrigen Teilen zusammen. `null`:
 // weder Tagesanteil noch Quelle, die Position trägt die ganze Rechnung.
-
 export function formPartOf(items: readonly CostItem[], stored: CostItem, period: { from: string; to: string }): PartShare {
   const share = partShare(stored, period)
   if (share) return { ...share, othersCents: othersOfSourceCents(items, stored) }
