@@ -17,6 +17,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1010](https://github.com/speedone/mietfuchs/issues/1010)).
 ### Hinzugefügt
 
+- Kosten: mehrere Positionen auswählen und gemeinsam bearbeiten. Ein Kästchen je Zeile und „Alle auswählen“ (nur, was
+  Suche und Filter zeigen); die Leiste setzt für alle den Umlageschlüssel „nach Wohnfläche“, „nach Personenzahl“ oder
+  „nach Wohneinheiten“, bei einem Zeitraum über zwei Kalenderjahre das Jahr der Zahlung, oder löscht sie nach einer
+  Rückfrage. Positionen, für die eine Änderung nicht gilt, bleiben mit Grund außen vor. Gespeichert wird ganz oder gar
+  nicht, als ein Eintrag im Verlauf; eine Position einer abgeschlossenen Abrechnung lehnt die Aktion ab
+  ([#1012](https://github.com/speedone/mietfuchs/issues/1012)).
 - Meldungen: Anliegen der Mieter, etwa ein verstopfter Abfluss oder ein Nachschlüssel, legen Sie auf der Seite
   „Ausstattung & Wartung“ mit „+ Meldung anlegen“ an. Offene Meldungen stehen im Reiter „Anstehend“ in einer eigenen
   Karte, die älteste zuerst, und im Cockpit unter „Demnächst fällig“. Erledigt wird eine Meldung mit einer Arbeit und

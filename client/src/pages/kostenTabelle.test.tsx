@@ -147,7 +147,8 @@ test('gespeichert und nicht mehr passend: bleibt zu sehen und zählt in Summe un
   const foot = section.querySelector('tfoot') as HTMLElement
   await waitFor(() => expect(within(foot).getByText('Summe der gezeigten (2)')).toBeTruthy())
   expect([...foot.querySelectorAll('tr')][0]?.textContent).toContain(fmtEuro(42000))
-  await waitFor(() => expect(within(section).getByRole('status').textContent).toBe('2 von 11 Positionen'))
+  // Seit #1012 stehen in der Karte auch die Statusregionen von „Alle auswählen“
+  await waitFor(() => expect(within(section).getAllByRole('status').map((st) => st.textContent)).toContain('2 von 11 Positionen'))
 })
 
 // Integrationsdurchsicht S3: Eine neue Position bleibt zu sehen, auch wenn die Suche sie ausblendete; sonst lüde die
