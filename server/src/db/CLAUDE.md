@@ -63,7 +63,17 @@ es eine Meldung, abgebrochen wird nie.
 Journal der **Zwischenspeicher des Bestands** ab (#651). `readStock` gibt denselben Bestand zurück, solange die
 Marke der Verbindung gleich bleibt ([stockCache.ts](stockCache.ts), angemeldet in open.ts: eigene Schreibvorgänge,
 `data_version` für fremde Verbindungen, `total_changes()` als Absicherung; während eines Schreibvorgangs und in
-einer offenen Transaktion, etwa dem Probelauf in dryRun.ts, `null`, dann wird frisch gelesen und nichts gemerkt). Eine Transaktion oder zweite Verbindung hat keine Marke. **Der Bestand ist tief
+einer offenen Transaktion, etwa dem Probelauf in dryRun.ts, `null`, dann wird frisch gelesen und nichts gemerkt). Eine Transaktion oder zweite Verbindung hat keine Marke.
+**Nach einem Schreiben wird nur neu gelesen, was sich geändert hat**: Die Verbindung zählt je Tabelle die geänderten
+Zeilen (`ensureStockCounts`, TEMP-Tabelle `stock_counts` und je Tabelle drei TEMP-Trigger, angelegt nach dem Journal;
+auch Löschungen über `ON DELETE CASCADE` zählen, ein zurückgerollter Vorgang rollt die Zählung mit zurück). Jede
+Sammlung des Bestands (`STOCK_READERS` in read.ts) merkt sich, aus welchen Tabellen sie gelesen wurde
+(`listeningToSql` in client.ts hört das SQL mit; jedes Wort, das wie eine Tabelle heißt, zählt), und wird übernommen,
+wenn sich keine davon geändert hat. Ändert sich nichts, bleibt es derselbe Bestand samt Gemerktem. Alles neu gelesen
+wird nach dem Schreiben einer anderen Verbindung oder wenn sich der Aufbau der Datei geändert hat (`foreign` mit
+`data_version` und `schema_version`, sonst könnten Trigger fehlen). Das Journal selbst wird nicht gezählt (gilt als
+immer geändert). Eine neue Sammlung im Bestand braucht nur ihren Leser in `STOCK_READERS`; der Übersetzer verlangt
+einen für jedes Feld von `Stock`. **Der Bestand ist tief
 eingefroren**, auf jedem Weg: Wer darin sortieren, anhängen oder Felder setzen will, kopiert vorher
 (`structuredClone`, `slice`, Spread), sonst wirft es (`TypeError`). Darauf baut die gemerkte sortierte Staffel
 in `rateAtMonth` (shared/monthRate.ts): nur für eine eingefrorene Staffel, eine offene wird jedes Mal neu sortiert.

@@ -8,6 +8,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
+- Leistung: Nach dem Speichern liest der Server nur die Daten neu, die sich geändert haben (eine neue Ablesung etwa nur
+  die Ablesungen), nicht mehr den ganzen Bestand samt aller abgeschlossenen Abrechnungen. Die erste Seite nach dem
+  Speichern kommt dadurch bei großen Beständen deutlich schneller ([#651](https://github.com/speedone/mietfuchs/issues/651)).
 - Kosten: Der Reiter „Vergleich zum Vorjahr“ heißt „Überblick & Vorjahr“, denn er zeigt auch den Stand der Abrechnung
   und das Ergebnis je Mieter. „Kosten je Wohnung“ ist ein eigener Reiter mit dem Kalenderjahr in der Kontextzeile;
   der Knopf „Kosten je Wohnung“ unter Wartung, Reiter „Erledigt & Schäden“, führt dorthin

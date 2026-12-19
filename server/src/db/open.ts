@@ -21,7 +21,7 @@ import path from 'node:path'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { applyMigrations, connect, loadMigrations, type Connection, type Database, type Migration } from './client.ts'
 import { beginGroup, endGroup, ensureJournal, pruneJournal, type JournalMeta, type JournalSchema } from './journal.ts'
-import { registerStockMark } from './stockCache.ts'
+import { ensureStockCounts, readStockCounts, registerStockMark } from './stockCache.ts'
 import { numberLinkedUploads } from './serials.ts'
 import { reconcileFolders } from './folders.ts'
 import { writable } from '../paths.ts'
@@ -676,10 +676,22 @@ export async function openDatabase(options: OpenOptions): Promise<OpenedDatabase
         writes++
       }
     }
-    registerStockMark(connection.db, () => {
-      if (writing || connection.inTransaction()) return null
-      const [version, changes] = connection.rows('SELECT (SELECT data_version FROM pragma_data_version), total_changes()')[0] ?? []
-      return `${writes}:${String(version)}:${String(changes)}`
+    // Seit #651 zählt die Verbindung dazu je Tabelle die geänderten Zeilen (`ensureStockCounts`), damit nach einem
+    // Schreiben nur die Sammlungen des Bestands neu gelesen werden, deren Tabellen sich geändert haben. Das gilt nur,
+    // solange keine andere Verbindung geschrieben hat und der Aufbau der Datei derselbe ist wie beim Anlegen der Trigger
+    // (`foreign`); sonst wird alles neu gelesen.
+    ensureStockCounts(connection)
+    const countedSchema = String(connection.rows('PRAGMA main.schema_version')[0]?.[0])
+    registerStockMark(connection.db, {
+      state: () => {
+        if (writing || connection.inTransaction()) return null
+        const [version, changes, schemaVersion] = connection.rows('SELECT (SELECT data_version FROM pragma_data_version), total_changes(), (SELECT schema_version FROM pragma_schema_version)')[0] ?? []
+        const schema = String(schemaVersion)
+        // Ein geänderter Aufbau macht die Zählung unzuverlässig (verlorene Trigger): dann nie mehr Teile übernehmen.
+        const foreign = schema === countedSchema ? `${String(version)}:${schema}` : `ungezählt:${writes}:${String(version)}:${String(changes)}`
+        return { key: `${writes}:${String(version)}:${String(changes)}:${schema}`, foreign }
+      },
+      counts: () => readStockCounts(connection),
     })
     // Nach jedem gelungenen Schreibvorgang bekommen neu verknüpfte Belege ihre Nummer, und die eigenen Ordner passen zu
     // dem, was sich geändert hat (#802, serials.ts, folders.ts); im Verlauf beim selben Eintrag wie die Änderung.
