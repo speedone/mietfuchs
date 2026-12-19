@@ -1376,7 +1376,7 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   Klein und Leerraum, das Modell kennt keine Person) im selben Objekt, das am Tag des Briefs läuft. **Eigener Text zu
   `credit`** (Durchsicht): Hat das Mietverhältnis selbst einen und keinen zu `creditMovedOut`, gilt er auch nach dem
   Auszug (`movedOutTexts`, dieselbe Regel in `lettersOf` und im Fenster des Mieters, das sie so anzeigt; ohne Datenanweisung). Hat nur Vorlage oder Objekt einen und keine Ebene einen zu
-  `creditMovedOut` (`creditTextUnused`), steht die Vorgabe; das Fenster „Anschreiben“ sagt es am Baustein
+  `creditMovedOut` (`creditTextUnused`), steht die Vorgabe; das Fenster „Anschreiben bearbeiten“ sagt es am Baustein
   (`creditMovedOutHint` in client/src/letterForm.ts) und „Zu prüfen“ je ausgezogenem Mieter mit Guthaben
   (`page.credit-moved-out`, Stufe `hint`, nur offen).
 - **Nachzahlung bei Lastschrift** (#945, Baustein `backPaymentDebit`, Schritt 0141): Trägt das Mietverhältnis
@@ -1487,7 +1487,18 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   bei „Ab Monat“ die Herkunft der Vorgabe (`adjustFromSource`), beim nächsten Monat den Hinweis auf die Rückwirkung,
   Tage ohne passenden Platzhalter im Text (`datesWithoutPlaceholder`) und eine Zahlungsfrist unter 14 Tagen mit
   `{Zahlungstag}` (`shortPayDayHint`); die Vorschau rechnet die Tage ab heute (`printFieldValues`). Nicht umgesetzt: BT-20
-  der E-Rechnung mit dem Datum, ein Hinweis bei einem Monat nach dem nächsten Zeitraum. Tests letter-dates.test.ts,
+  der E-Rechnung mit dem Datum. **Monat nach dem folgenden Zeitraum** (#1050): Liegt der Monat der neuen Vorauszahlung
+  mehr als zwei Monate hinter dem Ende des folgenden Zeitraums (`nextPeriod` in shared/period.ts, Rhythmus des Objekts
+  bzw. der Anlage; beide GET-Routen der Abrechnung nennen `nextPeriodTo`, offen und abgeschlossen, nie eingefroren), sagt
+  es `afterNextPeriodHint` (shared/letter.ts) im Fenster des Mieters (nur, wenn der Brief etwas ankündigt) und als Satz im
+  Plan des Übernehmens (`StepInput.nextPeriodTo`). Die Schwelle: Die nächste Abrechnung geht frühestens am Tag nach dem
+  Ende hinaus und kündigt frühestens den nächsten Monat an; ein Monat bis dahin kann nicht überholt werden. Nur ein
+  Hinweis, keine Sperre: § 560 Abs. 4 BGB nennt keinen spätesten Monat, die Erklärung „nach einer Abrechnung“ bleibt
+  wirksam; maßgeblich sind die zu erwartenden Kosten des laufenden Jahres, Ausgangspunkt die jeweils letzte Abrechnung
+  (BGH, Urteil vom 28.09.2011, VIII ZR 294/10, Rn. 12, 15, gelesen auf lexetius.com). Was gilt, wenn zwei Erklärungen
+  sich überholen, sagen Gesetz und BGH nicht; der Hinweis nennt nur, was in der Staffel stünde. Eine Sperre träfe auch
+  gewollte Fälle (später Brief, kurzer Zeitraum). Tests `#1050` in period.test.ts, prepayment-steps.test.ts,
+  api-staffel-anpassung.test.ts, api-rechnung-heizung.test.ts, client LetterDrawer.test.tsx. Tests letter-dates.test.ts,
   prepayment-steps.test.ts, api-anschreiben.test.ts (`#1038`), client letterDatesForm.test.ts, prepaymentSteps.test.ts,
   LetterDrawer.test.tsx, LetterTemplateCard.test.tsx.
 - **Je Mieter gespeichert, nicht nur für den Druck**: Druckte der Vermieter einen angepassten Text und schlösse

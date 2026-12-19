@@ -13,6 +13,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Brief die neue Vorauszahlung gilt; die Wahl beim Mieter geht vor. Neue Platzhalter `{Zahlungstag}` und
   `{Erstattungstag}` setzen statt der Frist in Tagen ein Datum ein. Ohne Angabe bleibt alles wie bisher
   ([#1038](https://github.com/speedone/mietfuchs/issues/1038)).
+- Anschreiben: Liegt der Monat der neuen Vorauszahlung so weit hinter dem Ende des folgenden Abrechnungszeitraums, dass
+  die nächste Abrechnung vorher eine eigene Anpassung ab einem früheren Monat ankündigen kann, weisen das Fenster
+  „Anschreiben“ und „In die Staffel übernehmen“ darauf hin ([#1050](https://github.com/speedone/mietfuchs/issues/1050)).
 
 ## [0.26.0] – 2026-12-19
 
@@ -1591,7 +1594,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Auszug“, der nach der Bankverbindung fragt, statt die Verrechnung mit der nächsten Mietzahlung anzukündigen; er gilt,
   wenn das Mietverhältnis im abgerechneten Zeitraum oder vor dem Brief endet (nicht bei einem Umzug im selben Haus), und
   lässt sich wie jeder Baustein ändern; ein eigener Text zum Guthaben beim Mietverhältnis gilt weiter, einen eigenen in
-  Vorlage oder Objekt nennen das Fenster „Anschreiben“ und „Zu prüfen“ ([#691](https://github.com/speedone/mietfuchs/issues/691)).
+  Vorlage oder Objekt nennen das Fenster „Anschreiben bearbeiten“ und „Zu prüfen“ ([#691](https://github.com/speedone/mietfuchs/issues/691)).
 - Einstellungen in zwei Fenstern: Speicherte ein zweites Fenster mit altem Stand die Karte „Vermieter & Zahlung“, die
   Druckeinstellungen oder die KI-Belegauswertung, überschrieb es still, was im ersten inzwischen geändert war, etwa die
   IBAN im Brief. Jetzt lehnt Mietfuchs das Speichern ab, nennt, was inzwischen geändert wurde, mit dem Wert von jetzt,

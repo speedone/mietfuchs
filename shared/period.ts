@@ -170,6 +170,12 @@ export function previousPeriod(rules: PeriodRules, period: BillingPeriod): Billi
   return periodAt(r, startOf(r, indexOfDate(period.key) - 1))
 }
 
+// #1050: der Zeitraum nach `period`, nach demselben Rhythmus (über einen Wechsel hinweg der Rumpf).
+export function nextPeriod(rules: PeriodRules, period: BillingPeriod): BillingPeriod {
+  const r = rhythmOf(rules)
+  return periodAt(r, nextStart(r, indexOfDate(period.key)))
+}
+
 export const calendarYearPeriod = (year: number): BillingPeriod => periodAt(rhythmOf(CALENDAR_RULES), monthIndex(year, 1))
 
 // „2025“ für ein Kalenderjahr, „2025/2026“ für zwölf Monate über den Jahreswechsel, sonst die

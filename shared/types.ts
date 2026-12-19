@@ -2254,6 +2254,10 @@ export type Settlement = {
   // abgeschlossene Abrechnung kennt beide nicht; die Route ergänzt sie aus dem Zeitraum.
   period: SettlementPeriod
   deadline: string
+  // #1050: das Ende des folgenden Zeitraums (nach dem Rhythmus des Objekts bzw. der Anlage), für den Hinweis zum Monat der
+  // neuen Vorauszahlung (`afterNextPeriodHint`). Wie `period` aus der Route, nie eingefroren; optional, weil der Server
+  // `Settlement` auch ohne Route baut (calc.ts, Export, Testdaten) und dort kein folgender Zeitraum gefragt ist.
+  nextPeriodTo?: string
   // Heizung PR 5. `heatingPeriods`: die eigenen Heizperioden, deren Heizkosten in dieser Abrechnung
   // stehen (Weg b). `separateHeating`: Heizperioden, die in diesem Zeitraum enden, aber getrennt
   // abgerechnet werden (Weg d), mit ihrer Frist. `scope`: gesetzt in der Heizkostenabrechnung.
