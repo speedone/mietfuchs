@@ -48,3 +48,18 @@ test('Mieterhöhung: die Beschreibungen nennen die Zahlen in Worten des Gesetzes
   assert.equal(bgbRentIncreaseConsent.describe({ consentMonths: 2, effectiveMonth: 3, suitMonths: 3 }), 'Zustimmung bis zum Ablauf des 2. Kalendermonats nach Zugang, erhöhte Miete ab Beginn des 3., Klage binnen 3 weiterer Monate')
   assert.equal(bgbIndexRent.describe({ minMonths: 12, effectiveMonthOffset: 2 }), 'Miete mindestens 12 Monate unverändert, geänderte Miete ab Beginn des 2. Monats nach Zugang')
 })
+
+// #1041: Muss das Schreiben die Ausstattung der Vergleichswohnungen nennen? Nein: § 558a Abs. 2 Nr. 4 BGB verlangt die
+// Benennung, die Wohnungen müssen auffindbar sein (BGH VIII ZR 72/02 Rn. 14 f.), die Wohnwertmerkmale prüft der Mieter
+// selbst nach (VIII ZR 236/18 Rn. 20 f.; BVerfGE 49, 244, 250 f.). Mietfuchs bietet die Ausstattung freiwillig an.
+test('#1041 Vergleichswohnungen: Ausstattung ist keine Pflichtangabe, mit Fundstellen der Rechtsprechung', async () => {
+  const { bgbRentComparablesEquipment } = await import('../../shared/law/bgb-betrkv.ts')
+  assert.deepEqual(valueAt(bgbRentComparablesEquipment, LAW_AS_OF), { equipmentRequired: false, identifiable: true })
+  const source = bgbRentComparablesEquipment.versions[0]?.source
+  assert.equal(source?.rank, 'court')
+  assert.equal(source?.checked, 'checked')
+  assert.match(source?.cite ?? '', /VIII ZR 72\/02, Rn\. 14 f\./)
+  assert.match(source?.cite ?? '', /VIII ZR 236\/18, Rn\. 20 f\./)
+  assert.match(source?.cite ?? '', /BVerfGE 49, 244/)
+  assert.ok(LAW_PARAMS.some((p) => p.id === 'bgb.rent-comparables-equipment'))
+})

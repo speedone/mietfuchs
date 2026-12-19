@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import RentIncreaseDrawer from './RentIncreaseDrawer'
 import { UIProvider } from './feedback'
 import type { Equipment } from '../../../shared/types.ts'
-import type { Property, RentComparableCandidate, RentComparableOffer, RentIncreaseBasis, RentIncreasePlan, RentIncreaseView, Settings, Tenancy, Unit } from '../types'
+import type { Property, RentComparableCandidate, RentComparableOffer, RentComparableUse, RentIncreaseBasis, RentIncreasePlan, RentIncreaseView, Settings, Tenancy, Unit } from '../types'
 
 const TENANCY: Tenancy = {
   id: 't1', unitId: 'u1', tenantName: 'Erika Mustermann', persons: 1, personHistory: [], start: '2020-01-01', end: null,
@@ -29,6 +29,8 @@ let paper: boolean
 // Die Wohnungen des eigenen Bestands (GET …/rent-increase/comparables, #793).
 let comparables: RentComparableOffer
 let comparablesFail: boolean
+// Wo die Wohnung in offenen Verlangen als Vergleichswohnung dient (GET …/rent-increase/comparable-uses, #1041).
+let uses: RentComparableUse[]
 // Die Ausstattung des Objekts (GET /api/equipment, #801).
 let equipment: Equipment[]
 // Die Vorlagen der freien Texte je Art (GET /api/rent-letter-texts/:kind, #793); `rentTextsFail` lässt das Laden scheitern,
@@ -40,12 +42,13 @@ let rentTextsHeld: Promise<void> | null
 let releaseRentTexts: () => void
 const candidate = (unitId: string, over: Partial<RentComparableCandidate> = {}): RentComparableCandidate => ({
   unitId, propertyName: 'Haus', sameProperty: true, unitName: `Wohnung ${unitId}`, address: 'Gartenweg 1, 12345 Musterstadt',
-  location: '1. OG', areaM2: 61.5, centsPerM2: 1200, rentSince: '2022-03', ...over,
+  location: '1. OG', areaM2: 61.5, centsPerM2: 1200, rentSince: '2022-03', equipment: '', increaseOpen: false, ...over,
 })
 beforeEach(() => {
   sent = []
   comparables = { candidates: [], skipped: [] }
   comparablesFail = false
+  uses = []
   equipment = []
   rentTexts = { comparison: { installation: {}, property: {} }, index: { installation: {}, property: {} } }
   rentTextsFail = false
@@ -65,6 +68,7 @@ beforeEach(() => {
     const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'content-type': 'application/json' } })
     if (url.endsWith('/rent-increases') && method === 'GET') return json(increases)
     if (url.endsWith('/rent-increase/plan')) return json({ ...reply(body), token: 'marke-1' })
+    if (url.endsWith('/rent-increase/comparable-uses')) return json(uses)
     if (url.endsWith('/rent-increase/comparables')) {
       return comparablesFail ? new Response(JSON.stringify({ error: 'Die Datenbank ist gerade gesperrt.' }), { status: 500, headers: { 'content-type': 'application/json' } }) : json(comparables)
     }
@@ -639,11 +643,12 @@ test('Mieterhöhung, Vergleichswohnungen aus dem Bestand: die Auswahl zeigt den 
   expect((screen.getAllByLabelText(/^Miete je m² €/)[0] as HTMLInputElement).value).toBe('12,00')
   // In den übrigen Vergleichswohnungen steht die gewählte nicht mehr zur Wahl.
   expect([...(pick()[1]?.options ?? [])].map((o) => o.value)).toEqual(['', 'b'])
-  // Eine Angabe von Hand geändert: die Wahl bleibt, wie sie angezeigt wird.
-  fireEvent.change(screen.getAllByLabelText(/^Geschoss, Lage/)[0] ?? missing(), { target: { value: '1. OG links' } })
+  // Fläche von Hand geändert: die Wahl bleibt, wie sie angezeigt wird.
+  fireEvent.change(screen.getAllByLabelText(/^Fläche m²/)[0] ?? missing(), { target: { value: '61' } })
   expect(pick()[0]?.value).toBe('a')
-  // Zurück auf „Von Hand eingeben“: die Angaben bleiben stehen, die Wohnung wird wieder angeboten.
-  fireEvent.change(pick()[0] ?? missing(), { target: { value: '' } })
+  // Lage von Hand geändert (Durchsicht #1041 K4): es ist nicht mehr die Wohnung des Bestands, die Angaben bleiben stehen,
+  // die Wohnung wird wieder angeboten.
+  fireEvent.change(screen.getAllByLabelText(/^Geschoss, Lage/)[0] ?? missing(), { target: { value: '1. OG links' } })
   expect(pick()[0]?.value).toBe('')
   expect((screen.getAllByLabelText(/^Geschoss, Lage/)[0] as HTMLInputElement).value).toBe('1. OG links')
   expect([...(pick()[1]?.options ?? [])].map((o) => o.value)).toEqual(['', 'a', 'b'])
@@ -874,4 +879,53 @@ test('#793 Eigene Texte (S4): „Vorlage des Objekts entfernen“ nimmt sie weg;
   fireEvent.click(screen.getByRole('button', { name: 'Schreiben als Entwurf anlegen' }))
   await waitFor(() => expect(createPost()).toBeTruthy())
   expect((createPost()?.body.letter as { texts?: unknown }).texts).toEqual({ closing: '' })
+})
+
+// #1041: Ausstattung je Vergleichswohnung (vorbelegt aus dem Bestand, freiwillig) und die Aufschlüsselung als Schalter gehen
+// mit dem Entwurf an den Server, samt der Wohnung des Bestands; ohne beides bleibt der Rumpf wie vorher.
+test('#1041 Vergleichswohnungen: Ausstattung vorbelegt und änderbar, Aufschlüsselung als Schalter, beides im Entwurf', async () => {
+  reply = () => ({ ...PLAN, kind: 'comparison', state: 'possible', reasons: [], newCents: 55000, maxCents: 55000 })
+  comparables = { candidates: [candidate('a', { equipment: 'Einbauküche, Balkon' }), candidate('b'), candidate('c')], skipped: [] }
+  open()
+  fireEvent.change(await screen.findByLabelText('Begründungsmittel'), { target: { value: 'comparables' } })
+  await waitFor(() => expect(screen.getAllByLabelText('Aus Ihrem Bestand')).toHaveLength(3))
+  const picks = screen.getAllByLabelText('Aus Ihrem Bestand') as HTMLSelectElement[]
+  fireEvent.change(picks[0] ?? missing(), { target: { value: 'a' } })
+  fireEvent.change(screen.getAllByLabelText('Aus Ihrem Bestand')[1] ?? missing(), { target: { value: 'b' } })
+  fireEvent.change(screen.getAllByLabelText('Aus Ihrem Bestand')[2] ?? missing(), { target: { value: 'c' } })
+  const equipmentFields = () => screen.getAllByLabelText(/^Ausstattung/) as HTMLTextAreaElement[]
+  expect(equipmentFields()[0]?.value).toBe('Einbauküche, Balkon')
+  expect(screen.getAllByText(/VIII ZR 72\/02/).length).toBeGreaterThan(0)
+  fireEvent.change(equipmentFields()[0] ?? missing(), { target: { value: 'Einbauküche' } })
+  fireEvent.change(screen.getByLabelText(/qualifizierten Mietspiegel/), { target: { value: 'no' } })
+  const head = screen.getByLabelText(/alle Vermieter laut Mietvertrag/) as HTMLInputElement
+  if (!head.disabled) fireEvent.click(head)
+  fireEvent.click(screen.getByLabelText(/alle Mieter laut Mietvertrag/))
+  const breakdown = screen.getByLabelText(/Aufschlüsselung/) as HTMLInputElement
+  expect(breakdown.checked).toBe(false)
+  fireEvent.click(breakdown)
+  const create = await screen.findByRole('button', { name: 'Schreiben als Entwurf anlegen' })
+  await waitFor(() => expect((create as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(create)
+  await waitFor(() => expect(drafts()).toHaveLength(1))
+  const letter = drafts()[0]?.body.letter as { breakdown?: boolean; comparables: { equipment?: string; unitId?: string }[] }
+  expect(letter.breakdown).toBe(true)
+  expect(letter.comparables.map((c) => [c.unitId, c.equipment])).toEqual([['a', 'Einbauküche'], ['b', undefined], ['c', undefined]])
+})
+
+// #1041: Dient die Wohnung in einem offenen Verlangen als Vergleichswohnung, sagt es ein Hinweis; ein offener Entwurf trägt
+// den Satz, dass spätere Änderungen nicht übernommen werden.
+test('#1041 Hinweise: Wohnung als Vergleich in einem offenen Verlangen; Entwurf übernimmt keine späteren Änderungen', async () => {
+  uses = [{ increaseId: 'r9', tenancyId: 't9', tenantName: 'Tom Nachbar', label: 'Haus, OG', status: 'sent', effectiveFrom: '2027-03' }]
+  increases = [{ ...SENT, id: 'r2', status: 'draft', receivedOn: null, createdOn: '2026-11-18' }]
+  open()
+  expect(await screen.findByText(/Diese Wohnung dient als Vergleichswohnung im versandten Verlangen an Tom Nachbar \(Haus, OG\)\./)).toBeTruthy()
+  expect(await screen.findByText(/löschen Sie den Entwurf und legen ihn neu an/)).toBeTruthy()
+  cleanup()
+  uses = []
+  increases = [SENT]
+  open()
+  await screen.findByText('Versandt')
+  expect(screen.queryByText(/dient als Vergleichswohnung/)).toBeNull()
+  expect(screen.queryByText(/löschen Sie den Entwurf und legen ihn neu an/)).toBeNull()
 })
