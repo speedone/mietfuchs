@@ -16,12 +16,22 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Leistung: Nach dem Speichern liest der Server nur die Daten neu, die sich geändert haben (eine neue Ablesung etwa nur
   die Ablesungen), nicht mehr den ganzen Bestand samt aller abgeschlossenen Abrechnungen. Die erste Seite nach dem
   Speichern kommt dadurch bei großen Beständen deutlich schneller ([#651](https://github.com/speedone/mietfuchs/issues/651)).
+- Leistung: Abrechnung, Verbrauch und Steuer eines Objekts bleiben nach dem Speichern an einem anderen Objekt gemerkt
+  und werden nicht neu gerechnet; die Seite „Abrechnung“ rechnet die offene Grundmiete für die Aufrechnung einmal statt
+  je Mieter. Bei einem großen Bestand öffnet die Abrechnung damit in rund einer Zwanzigstelsekunde statt einer Sekunde,
+  die Steuer aller Objekte nach dem Speichern in einem Viertel der Zeit ([#651](https://github.com/speedone/mietfuchs/issues/651)).
 - Kosten: Der Reiter „Vergleich zum Vorjahr“ heißt „Überblick & Vorjahr“, denn er zeigt auch den Stand der Abrechnung
   und das Ergebnis je Mieter. „Kosten je Wohnung“ ist ein eigener Reiter mit dem Kalenderjahr in der Kontextzeile;
   der Knopf „Kosten je Wohnung“ unter Wartung, Reiter „Erledigt & Schäden“, führt dorthin
   ([#1010](https://github.com/speedone/mietfuchs/issues/1010)).
 ### Hinzugefügt
 
+- Suche über alle Objekte: „Suchen …“ oben in der Seitenleiste, Strg+K (am Mac ⌘K) oder „/“ öffnet ein Suchfenster für
+  Mietverhältnisse, Wohnungen, Objekte, Kostenpositionen, Zahlungen, Zähler, Belege, Meldungen (Schäden), Ausstattung und
+  Dokumente aller Objekte, dazu Seiten, Einstellungen, Anleitungen und Begriffe. Gefunden wird auch ohne Umlaute („mueller“ findet
+  „Müller“) und nach Beträgen und Daten („412“, „800 €“). Die Treffer stehen in Gruppen mit Objekt und Betrag; Enter
+  öffnet den Treffer an seiner Stelle und wechselt dafür bei Bedarf Objekt und Zeitraum. „Nur …“ sucht im gewählten
+  Objekt ([#1060](https://github.com/speedone/mietfuchs/issues/1060)).
 - Kosten: mehrere Positionen auswählen und gemeinsam bearbeiten. Ein Kästchen je Zeile und „Alle auswählen“ (nur, was
   Suche und Filter zeigen); die Leiste setzt für alle den Umlageschlüssel „nach Wohnfläche“, „nach Personenzahl“ oder
   „nach Wohneinheiten“, bei einem Zeitraum über zwei Kalenderjahre das Jahr der Zahlung, oder löscht sie nach einer

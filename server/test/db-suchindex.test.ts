@@ -1,0 +1,108 @@
+// Der Index der globalen Suche veraltet nie (#1060, nach #1062).
+//
+// Er besteht aus drei Teilen: Was im Bestand steht (Objekte, Wohnungen, Mieter, Kosten, Zahlungen, Zähler, Ausstattung),
+// wird am Bestand gemerkt und bleibt, solange der Bestand derselbe Gegenstand ist. Dokumente und Schäden stehen nicht im
+// Bestand; ihr Teil hängt zusätzlich an den Zählern ihrer Tabellen. Belege liegen auch auf der Platte und werden je
+// Anfrage neu gelesen. Geprüft wird, dass jedes Schreiben sofort zu finden ist und ein Schreiben außerhalb des Bestands
+// den gemerkten Teil des Bestands stehen lässt.
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import type { OpenedDatabase } from '../src/db/open.ts'
+import { createEntity } from '../src/db/repository.ts'
+import { insertDamage } from '../src/db/damages.ts'
+import { insertReminder } from '../src/db/customReminders.ts'
+import { readSearchIndex } from '../src/searchIndex.ts'
+import { runSearch } from '../src/search.ts'
+import { openFreshDatabase } from '../testing/freshDatabase.ts'
+
+async function withDatabase(work: (opened: OpenedDatabase, uploadDir: string) => Promise<void>): Promise<void> {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-suchindex-'))
+  const uploadDir = path.join(dataDir, 'uploads')
+  fs.mkdirSync(uploadDir)
+  const opened = await openFreshDatabase(dataDir)
+  try {
+    await opened.write(async (db) => {
+      await createEntity(db, 'units', 'u', { propertyId: 'objekt-1', name: 'EG', areaM2: 50, participates: true })
+      await createEntity(db, 'tenancies', 't', { unitId: 'u', tenantName: 'Mieterin Sonnenschein', persons: 1, start: '2025-01-01' })
+    })
+    await work(opened, uploadDir)
+  } finally {
+    opened.close()
+    fs.rmSync(dataDir, { recursive: true, force: true })
+  }
+}
+
+const kinds = (opened: OpenedDatabase, uploadDir: string, q: string) =>
+  opened.read(async (db) => {
+    const parts = await readSearchIndex(db, uploadDir)
+    return runSearch([parts.stock, parts.records, parts.uploads], q).groups.map((g) => g.kind)
+  })
+
+test('Suchindex: ohne Schreiben bleiben alle gemerkten Teile dieselben', async () => {
+  await withDatabase(async (opened, uploadDir) => {
+    const first = await opened.read((db) => readSearchIndex(db, uploadDir))
+    const second = await opened.read((db) => readSearchIndex(db, uploadDir))
+    assert.equal(second.stock, first.stock)
+    assert.equal(second.records, first.records)
+  })
+})
+
+test('Suchindex: eine neue Zahlung ist sofort zu finden', async () => {
+  await withDatabase(async (opened, uploadDir) => {
+    const before = await opened.read((db) => readSearchIndex(db, uploadDir))
+    assert.deepEqual(await kinds(opened, uploadDir, '987,65'), [])
+    await opened.write((db) => createEntity(db, 'payments', 'p1', { tenancyId: 't', date: '2025-03-03', amountCents: 98765 }))
+    assert.deepEqual(await kinds(opened, uploadDir, '987,65'), ['payment'])
+    const after = await opened.read((db) => readSearchIndex(db, uploadDir))
+    assert.notEqual(after.stock, before.stock)
+  })
+})
+
+test('Suchindex: ein Schaden ist sofort zu finden, der Teil des Bestands bleibt stehen', async () => {
+  await withDatabase(async (opened, uploadDir) => {
+    const before = await opened.read((db) => readSearchIndex(db, uploadDir))
+    await opened.write((db) => insertDamage(db, 'd1', 'objekt-1', { title: 'Wasserfleck im Keller', noticedOn: '2025-04-01' }, '2025-04-02'))
+    assert.deepEqual(await kinds(opened, uploadDir, 'Wasserfleck'), ['damage'])
+    const after = await opened.read((db) => readSearchIndex(db, uploadDir))
+    assert.equal(after.stock, before.stock, 'der Bestand hat sich nicht geändert')
+    assert.notEqual(after.records, before.records)
+  })
+})
+
+test('Suchindex: ein Schreiben außerhalb des Bestands und der Suche lässt den ganzen Index stehen', async () => {
+  await withDatabase(async (opened, uploadDir) => {
+    const before = await opened.read((db) => readSearchIndex(db, uploadDir))
+    await opened.write((db) => createEntity(db, 'payments', 'p0', { tenancyId: 't', date: '2025-02-03', amountCents: 100 }))
+    const mid = await opened.read((db) => readSearchIndex(db, uploadDir))
+    // Eine eigene Erinnerung steht weder im Bestand noch in der Suche.
+    await opened.write((db) => insertReminder(db, 'e1', 'objekt-1', { title: 'Dachrinne reinigen', dueOn: '2025-10-01' }))
+    const after = await opened.read((db) => readSearchIndex(db, uploadDir))
+    assert.notEqual(mid.stock, before.stock)
+    assert.equal(after.stock, mid.stock)
+    assert.equal(after.records, mid.records)
+  })
+})
+
+test('Suchindex: ein Beleg im Ordner ist sofort zu finden, auch ohne Zeile in der Datenbank', async () => {
+  await withDatabase(async (opened, uploadDir) => {
+    assert.deepEqual(await kinds(opened, uploadDir, 'Heizoelrechnung'), [])
+    fs.writeFileSync(path.join(uploadDir, 'Heizoelrechnung.pdf'), '%PDF-1.4')
+    assert.deepEqual(await kinds(opened, uploadDir, 'Heizoelrechnung'), ['receipt'])
+  })
+})
+
+test('Suchindex: ein Schaden an einer Wohnung nennt die Wohnung und ist über ihren Namen zu finden', async () => {
+  await withDatabase(async (opened, uploadDir) => {
+    await opened.write((db) => insertDamage(db, 'd2', 'objekt-1', { title: 'Wasserfleck', unitId: 'u', noticedOn: '2025-04-01' }, '2025-04-02'))
+    const hits = await opened.read(async (db) => {
+      const parts = await readSearchIndex(db, uploadDir)
+      return runSearch([parts.stock, parts.records, parts.uploads], 'Wasserfleck EG').groups.flatMap((g) => g.hits)
+    })
+    assert.equal(hits.length, 1, 'über den Namen der Wohnung zu finden')
+    assert.match(hits[0]?.detail ?? '', /Schaden · EG/)
+  })
+})

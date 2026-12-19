@@ -27,7 +27,7 @@ export const OFFSET_SETTLEMENT_NOTE = 'Guthaben aufgerechnet gegen offene Grundm
 // Der Bestand, wie er am Tag `day` war: nur Zahlungen bis zu diesem Tag und ohne `without` (die gebundenen Buchungen
 // einer früheren Aufrechnung derselben Abrechnung, die gleich neu entstehen). Durchsicht M1: Gemessen wird am
 // Versanddatum; eine spätere Zahlung ändert nicht, was beim Versand offen war (§ 389 BGB wirkt auf den Zugang zurück).
-export function stockAsOf<S extends Pick<Stock, 'payments'>>(stock: S, day: string, without: ReadonlySet<string> = new Set()): S {
+export function stockAsOf<P extends { id: string, date: string }, S extends { payments: P[] }>(stock: S, day: string, without: ReadonlySet<string> = new Set()): S {
   const payments = stock.payments.filter((p) => !without.has(p.id) && compareText(p.date, day) <= 0)
   return payments.length === stock.payments.length ? stock : { ...stock, payments }
 }
@@ -35,16 +35,35 @@ export function stockAsOf<S extends Pick<Stock, 'payments'>>(stock: S, day: stri
 // Die offene Grundmiete fälliger Monate eines Mietverhältnisses am Tag `day`, älteste zuerst, mit den Zahlungen bis zu
 // diesem Tag (`stockAsOf`); fällig heißt fällig an diesem Tag (Durchsicht S3). Ohne erfasste Mietzahlung im Objekt führt
 // Mietfuchs kein Mietkonto, dann ist nichts bekannt (leer).
-export function openBaseRentOf(stock: Stock, propertyId: string, tenancyId: string, day: string, without: ReadonlySet<string> = new Set()): { month: string; cents: number }[] {
+export function openBaseRentOf(stock: Parameters<typeof snapshotFor>[0], propertyId: string, tenancyId: string, day: string, without: ReadonlySet<string> = new Set()): { month: string; cents: number }[] {
+  return openBaseRentReader(stock, propertyId, day, without)(tenancyId)
+}
+
+// Dasselbe für mehrere Mietverhältnisse desselben Objekts am selben Tag (#651): Der Schnappschuss entsteht einmal, beim
+// ersten Aufruf, statt je Mieter (bei einem großen Bestand rund 75 ms je Schnappschuss).
+export function openBaseRentReader<S extends Parameters<typeof snapshotFor>[0]>(stock: S, propertyId: string, day: string, without: ReadonlySet<string> = new Set()): (tenancyId: string) => { month: string; cents: number }[] {
   const year = Number(day.slice(0, 4))
-  const source = stockAsOf(stock, day, without)
-  try {
-    const snapshot = snapshotFor(source, propertyId, calendarYearPeriod(year))
-    if (!recordingStart(snapshot.payments, year).fromPayment) return []
-    return baseRentArrears(snapshot, tenancyId, { asOf: day })
-  } catch (e) {
-    if (e instanceof TenancyStartMissing) return []
-    throw e
+  let snapshot: ReturnType<typeof snapshotFor> | null | undefined
+  const snapshotOnce = (): ReturnType<typeof snapshotFor> | null => {
+    if (snapshot !== undefined) return snapshot
+    try {
+      const made = snapshotFor(stockAsOf(stock, day, without), propertyId, calendarYearPeriod(year))
+      snapshot = recordingStart(made.payments, year).fromPayment ? made : null
+    } catch (e) {
+      if (!(e instanceof TenancyStartMissing)) throw e
+      snapshot = null
+    }
+    return snapshot
+  }
+  return (tenancyId) => {
+    const made = snapshotOnce()
+    if (made === null) return []
+    try {
+      return baseRentArrears(made, tenancyId, { asOf: day })
+    } catch (e) {
+      if (e instanceof TenancyStartMissing) return []
+      throw e
+    }
   }
 }
 

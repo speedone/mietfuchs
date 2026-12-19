@@ -86,6 +86,13 @@ woran das Ergebnis hängt**: Objekt, Zeitraum mit Beginn und Ende oder Jahr, den
 Schlüssel und `asOf`). Gemerkt wird am selben Bestand, aus dem gerechnet wurde, nie an einem zweiten `readStock`.
 Was nach dem Rechnen aus der Datenbank dazukommt (Anschreiben, Kautionen in der Steuer), gehört nicht hinein. Ein
 offener Bestand wird nie gemerkt, ein Fehler nicht, das Ergebnis ist eingefroren.
+**Abrechnung, Verbrauch, Steuer und die offene Grundmiete der Aufrechnung merkt [propertyMemo.ts](../propertyMemo.ts)
+am Ausschnitt des Objekts** (`onProperty`, `propertySliceOf`): die sieben Sammlungen von `narrowToProperty` eingegrenzt,
+alles andere ganz, dazu die Mietverhältnisse anderer Objekte, die eine Kleinreparatur einer Position nennt. Gleicht der
+Ausschnitt eines neuen Bestands dem vorigen Feld für Feld, ist es derselbe Gegenstand, und ein Schreiben an einem
+anderen Objekt lässt das Gemerkte stehen. Gerechnet wird aus dem Ausschnitt, nie aus dem ganzen Bestand; wer eine
+Berechnung dorthin holt, prüft, was sie außerhalb des Schnappschusses liest, und nimmt sie in den Zufallstest
+(stock-memo-objekt.test.ts) auf, der jedes Gemerkte nach zufälligen Schreibvorgängen mit dem frisch Gerechneten vergleicht.
 
 **Eine zweite Verbindung auf die Datei gibt es nur in Tests**, und die Schlange ordnet sie nicht.
 Ohne WAL und ohne `busy_timeout` scheitert ein Schreiben dort sofort mit „database is locked“, wenn

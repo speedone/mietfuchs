@@ -2381,6 +2381,19 @@ export const GLOSSARY = {
     norm: '§ 566 Abs. 1, § 873 Abs. 1 BGB; BGH, Urteil vom 03.12.2003, VIII ZR 168/03; BGH, Urteil vom 04.04.2007, VIII ZR 219/06, Rn. 13',
     needed: 'Beim Archivieren eines verkauften Objekts.',
   },
+  // #1060 (Entwurf 2026-12-19-globale-suche-design.md): die Suche über alle Objekte, oben in der Seitenleiste.
+  globalSearch: {
+    topic: 'operation',
+    title: 'Suche über alle Objekte',
+    short: 'Findet Mieter, Wohnungen, Objekte, Kostenpositionen, Zahlungen, Zähler, Belege, Meldungen über Schäden, Ausstattung und Dokumente in allen Objekten, dazu Seiten und Begriffe. Sie öffnen sie mit „Suchen …“ oben in der Seitenleiste, mit Strg+K (am Mac ⌘K) oder mit der Taste „/“.',
+    points: [
+      'Umlaute dürfen fehlen: „mueller“ findet „Müller“.',
+      'Beträge und Daten zählen mit, etwa „412“, „800 €“ oder „03.2025“.',
+      'Enter öffnet den Treffer an seiner Stelle, auch in einem anderen Objekt.',
+    ],
+    example: 'Sie tippen „412“: Unter „Kostenpositionen“ steht die Grundsteuer über 412,00 € aus Lindenweg 12. Enter wechselt in dieses Objekt und in den Zeitraum 2026 und zeigt die Position auf der Seite Kosten.',
+    needed: 'Wenn Sie etwas suchen, ohne zu wissen, auf welcher Seite oder in welchem Objekt es steht. Mit „Nur …“ suchen Sie nur im gewählten Objekt.',
+  },
 } satisfies Record<string, Term>
 
 export type TermId = keyof typeof GLOSSARY
