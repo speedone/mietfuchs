@@ -5,7 +5,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DEFAULT_LETTER_TEXTS, LETTER_FIELDS, RENDER_FIELDS, adjustFromFor, lettersOf, renderLetterText, templateProblems, letterPrintDays } from '../../shared/letter.ts'
-import { ADJUST_FROM_MONTHS_MAX, CREDIT_DAYS_MAX, DEFAULT_ADJUST_FROM_MONTHS, effectiveLetterDates, parseLetterDates, payDateOf, creditDateOf } from '../../shared/letterDates.ts'
+import { ADJUST_FROM_MONTHS_MAX, CREDIT_DAYS_MAX, DEFAULT_ADJUST_FROM_MONTHS, effectiveLetterDates, parseLetterDates, payDateOf, creditDateOf, letterDatesLabel } from '../../shared/letterDates.ts'
+import { GLOSSARY } from '../../shared/glossary.ts'
+import { GUIDES } from '../../shared/guides.ts'
 import type { LetterDates, Property, TenancyLetter } from '../../shared/types.ts'
 import { calendarYearPeriod, settlementPeriod } from '../../shared/period.ts'
 
@@ -102,4 +104,22 @@ test('#1038: eigene Tage frieren mit dem Anschreiben ein und gehen in den Druck'
   assert.deepEqual(letter.dates, { creditDays: 10, debitDays: 21 })
   assert.deepEqual(letterPrintDays(letter), { deadlineDays: 30, creditDays: 10, debitDays: 21 })
   assert.deepEqual(letterWith({ creditDays: 10, debitDays: null, adjustFromMonths: 2 }).dates, { creditDays: 10 })
+})
+
+// Durchsicht #1038, K2: Die Meldungen nennen die Felder so, wie sie im Fenster heißen.
+test('#1038: Beschriftungen der Meldungen wie die Felder', () => {
+  assert.equal(letterDatesLabel('debitDays'), 'Einzug per Lastschrift nach Tagen')
+  assert.equal(letterDatesLabel('adjustFromMonths'), 'Neue Vorauszahlung ab')
+  assert.equal(letterDatesLabel('creditDays'), 'Erstattung nach Tagen')
+})
+
+// Durchsicht #1038, K1: „nicht ohne Mahnung in Verzug“ gilt so nur bei einem Verbraucher; bei einem gewerblichen Mieter
+// tritt Verzug spätestens 30 Tage nach Fälligkeit und Zugang ein (§ 286 Abs. 3 BGB). Lexikon und Anleitung sagen beides.
+test('#1038: Verzug nach § 286 Abs. 3 BGB bei gewerblichen Mietern in Lexikon und Anleitung', () => {
+  const glossary = JSON.stringify(GLOSSARY.letterDates)
+  const guides = JSON.stringify(GUIDES)
+  for (const text of [glossary, guides.slice(guides.indexOf('{Zahlungstag}), rechnet Mietfuchs'), guides.indexOf('{Zahlungstag}), rechnet Mietfuchs') + 1200)]) {
+    assert.match(text, /gewerblich/, 'nennt den gewerblichen Mieter')
+    assert.match(text, /§ 286 Abs\. 3 BGB/)
+  }
 })

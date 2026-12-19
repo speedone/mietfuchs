@@ -455,7 +455,7 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   (`TABLE_KINDS` `settlements`, Beschriftungen in client/src/journalView.ts, eigener Verlaufssatz in journalRoutes.ts),
   Rücksprung (revertFlows.ts schickt Termine in beiden Läufen der Texte mit, ohne zusätzliche Ziehung), Backup und
   Vorversion nehmen beide Tabellen mit; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht (ohne
-  Zeile gilt das Verhalten vor #1038). Was ein Anschreiben davon nutzt, friert als `letters.*.dates` mit dem Stand ein.
+  Zeile gilt das Verhalten vor #1038). Was ein Anschreiben davon nutzt, friert als `letters.*.dates` mit dem Stand ein (im Auszug `FrozenExtract` auch `dates.adjustFromMonths`, gelesen von `frozenStepLetters`).
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt

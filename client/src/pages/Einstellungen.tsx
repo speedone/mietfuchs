@@ -313,7 +313,7 @@ export default function Einstellungen({ settings, reload, update, onReverted, on
       {/* Eine Liste statt vier Karten (#991): je Vorlage Stand und „Bearbeiten“, die Erklärung im Fenster */}
       <Card title="Vorlagen für Schreiben">
         <ul className="list-none m-0 p-0">
-          <LetterTemplateCard reload={reload} vatFields={installationVatFields(settings, properties)} />
+          <LetterTemplateCard reload={reload} vatFields={installationVatFields(settings, properties)} paymentDeadlineDays={settings.paymentDeadlineDays} />
           <RentLetterTemplateCard kind="comparison" />
           <RentLetterTemplateCard kind="index" />
           <LetterDesignCard />

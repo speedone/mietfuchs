@@ -201,8 +201,8 @@ const FIELD_LABELS: Record<string, string> = {
   step_cents: 'Vorschlag runden auf',
   // #1038: Termine des Anschreibens, wie in der Vorlage
   credit_days: 'Erstattung nach Tagen',
-  debit_days: 'Einzug nach Tagen',
-  adjust_from_months: 'Neue Vorauszahlung nach Monaten',
+  debit_days: 'Einzug per Lastschrift nach Tagen',
+  adjust_from_months: 'Neue Vorauszahlung ab',
   // Umsatzsteuer (#316, S1-4), wie in den Formularen
   tax_number: 'Steuernummer',
   vat_id: 'USt-IdNr.',
