@@ -659,6 +659,26 @@ export const STEPS: readonly Step[] = [
       if (damageTurn % 2 === 0) await send(ctx.s, 'DELETE', `/api/damages/${damage.id}`)
     },
   },
+  // Meldungen (#893): eine Meldung, erledigt über die Arbeit (`damageDone`, eine Gruppe über Arbeit und Meldung), eine
+  // zweite abgelehnt. Hin- und Rückweg der Spalte `kind` und des Stands `declined`.
+  {
+    name: 'Meldung erfassen, über die Arbeit erledigen, ablehnen',
+    routes: ['POST /api/damages', 'PUT /api/damages/:id', 'POST /api/works'],
+    fixedOnly: true,
+    run: async (ctx) => {
+      const u = ctx.units[0]
+      if (!u) return
+      const property = String(u.propertyId)
+      const tenancy = ctx.tenancies.find((t) => t.unitId === u.id)
+      const request = await json<Row>(await send(ctx.s, 'POST', `/api/damages?property=${property}`, {
+        kind: 'request', unitId: u.id, tenancyId: tenancy?.id ?? null, title: 'Abfluss verstopft', noticedOn: '2024-03-01', reportedBy: 'Mieter',
+      }))
+      if (!request) return
+      await send(ctx.s, 'POST', `/api/works?property=${property}`, { unitId: u.id, kind: 'repair', doneOn: '2024-03-04', damageId: request.id, damageDone: true })
+      const wish = await json<Row>(await send(ctx.s, 'POST', `/api/damages?property=${property}`, { kind: 'request', unitId: u.id, title: 'Nachschlüssel', noticedOn: '2024-03-02' }))
+      if (wish) await send(ctx.s, 'PUT', `/api/damages/${wish.id}`, { status: 'declined' })
+    },
+  },
   {
     name: 'Mietzahlung als Kaution umbuchen', routes: ['POST /api/deposit-entries/from-payment/:paymentId'],
     run: async (ctx) => {

@@ -51,7 +51,8 @@ import { dayAfter, dayBefore, shiftMonths, valueAt } from '../../shared/law/regi
 import { ustgInvoiceDueMonths } from '../../shared/law/ustg.ts'
 import { objectionDeadline, periodLabel, periodOfKey, periodsBetween, settlementDeadline } from '../../shared/period.ts'
 import type { DutyListItem } from '../../shared/maintenance/duties.ts'
-import type { ArchiveReason, BillingPeriod, CostItem, CustomReminder, DepositEntry, FederalState, HeatingPlant, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, Unit, UnitKind, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
+import { isDamageClosed, isRequest } from '../../shared/damages.ts'
+import type { ArchiveReason, BillingPeriod, CostItem, CustomReminder, Damage, DepositEntry, FederalState, HeatingPlant, Meter, PeriodKey, PeriodRules, Reading, RentIncrease, Tenancy, Unit, UnitKind, UpcomingDeadline, UpcomingDeadlines } from '../../shared/types.ts'
 import { compareText } from './apportion.ts'
 import { nextRentEvents } from './rentIncrease.ts'
 import { isNonResidential, kindAt, type KindUnit } from '../../shared/unitKind.ts'
@@ -90,6 +91,8 @@ export type UpcomingInput = {
   // samt denen für alle Objekte; ohne Angabe keine.
   duties?: readonly DutyListItem[]
   reminders?: readonly CustomReminder[]
+  // Schäden und Meldungen des Objekts (#893, E9); gezählt werden nur offene Meldungen. Ohne Angabe keine.
+  damages?: readonly Pick<Damage, 'kind' | 'status' | 'noticedOn'>[]
   // Archiviert (#802, Entwurf 15): Übergang von Nutzen und Lasten. Erinnerungen und Pflichten, die danach fällig sind,
   // entfallen (`endsWithTransfer`); Fristen der Abrechnung, Einwendung, Kaution und Mieterhöhung richten sich nach den Daten.
   archivedOn?: string | null
@@ -124,7 +127,7 @@ function vatInPeriod(t: UpcomingTenancy, from: string, to: string): boolean {
 }
 
 // Was mit dem Übergang endet: Prüfungen, eigene Termine, Eichfrist, Stufen und Zugang einer Mieterhöhung
-const ENDS_WITH_TRANSFER: ReadonlySet<UpcomingDeadline['kind']> = new Set(['duty', 'dutiesMissingDate', 'custom', 'calibration', 'rentStep', 'rentIncrease'])
+const ENDS_WITH_TRANSFER: ReadonlySet<UpcomingDeadline['kind']> = new Set(['duty', 'dutiesMissingDate', 'requestsOpen', 'custom', 'calibration', 'rentStep', 'rentIncrease'])
 
 
 const addDays = (date: string, days: number): string => {
@@ -236,6 +239,7 @@ export function upcomingDeadlines(input: UpcomingInput, today: string, horizonDa
   rentItems(input, today, until, items)
   dutyItems(input.duties ?? [], today, until, calendar, items)
   reminderItems(input, until, items)
+  if (!calendar) requestItems(input, today, items)
 
   items.sort((a, b) => compareText(a.date, b.date) || compareText(a.kind, b.kind) || compareText(a.id, b.id))
   const kept = input.archivedOn ? items.filter((i) => !(ENDS_WITH_TRANSFER.has(i.kind) && endsWithTransfer(i.date, input.archivedOn))) : items
@@ -343,6 +347,16 @@ function dutyItems(duties: readonly DutyListItem[], today: string, until: string
   }
   // Die Sammelzeile hat keinen Termin (`date` ist heute) und ist deshalb kein Ereignis der Kalenderdatei.
   if (missing > 0 && !calendar) items.push({ kind: 'dutiesMissingDate', id: 'dutiesMissingDate', date: today, count: missing })
+}
+
+// Offene Meldungen (#893, E9): eine Sammelzeile mit Zahl und ältestem Tag. Das Gesetz nennt keine Frist zur Beseitigung
+// (§ 535 Abs. 1 Satz 2 BGB), aber Verzug kostet (§ 536a BGB); deshalb erinnert das Cockpit, ohne einen Termin zu
+// behaupten. Nie in der Kalenderdatei (die Route ruft sie dort nicht).
+function requestItems(input: UpcomingInput, today: string, items: UpcomingDeadline[]): void {
+  const open = (input.damages ?? []).filter((d) => isRequest(d) && !isDamageClosed(d.status))
+  if (open.length === 0) return
+  const oldest = open.map((d) => d.noticedOn).reduce((a, b) => (compareText(b, a) < 0 ? b : a))
+  items.push({ kind: 'requestsOpen', id: 'requestsOpen', date: today, count: open.length, oldest })
 }
 
 // Eigene Termine (Entwurf 9.2): solange nicht erledigt, überfällig oder im Fenster.

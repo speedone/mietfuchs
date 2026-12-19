@@ -3,6 +3,7 @@
 // Schäden, Kosten je Wohnung) leiten weiter; „Kosten je Wohnung“ ist seitdem auf der Seite Kosten (seit #1010 ein eigener Reiter).
 import type { DamageRow } from './damageForm'
 import { PAGE_VIEWS } from './nav'
+import { isDamageClosed } from '../../shared/damages.ts'
 import type { DutyGroup, DutyGroupKey } from './dutyView'
 import type { WorkRow } from './workForm'
 
@@ -59,7 +60,7 @@ export type HistoryRow = { kind: 'work'; on: string; row: WorkRow } | { kind: 'd
 export function historyRows(works: readonly WorkRow[], damages: readonly DamageRow[], filter: HistoryFilter): HistoryRow[] {
   const rows: HistoryRow[] = [
     ...(filter.onlyDamages || filter.onlyOpen ? [] : works.map((row): HistoryRow => ({ kind: 'work', on: row.work.doneOn, row }))),
-    ...damages.filter((d) => !filter.onlyOpen || d.damage.status !== 'done').map((row): HistoryRow => ({ kind: 'damage', on: row.damage.noticedOn, row })),
+    ...damages.filter((d) => !filter.onlyOpen || !isDamageClosed(d.damage.status)).map((row): HistoryRow => ({ kind: 'damage', on: row.damage.noticedOn, row })),
   ]
   const id = (r: HistoryRow) => (r.kind === 'work' ? r.row.work.id : r.row.damage.id)
   return rows.sort((a, b) => (a.on !== b.on ? (a.on < b.on ? 1 : -1) : a.kind !== b.kind ? (a.kind === 'damage' ? -1 : 1) : id(a) < id(b) ? -1 : 1))

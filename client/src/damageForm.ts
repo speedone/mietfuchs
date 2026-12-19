@@ -9,13 +9,15 @@ import type { Checked, Problem } from './formProblems'
 import { isFullDay } from '../../shared/equipment.ts'
 import {
   DAMAGE_CAUSE_LABELS, DAMAGE_CAUSES, DAMAGE_DESCRIPTION_MAX, DAMAGE_INSURANCE_LABELS, DAMAGE_INSURANCES, DAMAGE_REPORTED_BY_MAX,
-  DAMAGE_STATUS_LABELS, DAMAGE_STATUSES, DAMAGE_TITLE_MAX, isDamageCause, isDamageInsurance, isDamageStatus,
+  DAMAGE_STATUS_LABELS, DAMAGE_STATUSES, DAMAGE_TITLE_MAX, damageNoun, isDamageCause, isDamageClosed, isDamageInsurance, isDamageStatus, isRequest,
 } from '../../shared/damages.ts'
-import type { CostItem, Damage, DamageCause, DamageInsurance, DamageStatus, Equipment, StoredDocument, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
+import type { CostItem, Damage, DamageCause, DamageInsurance, DamageKind, DamageStatus, Equipment, StoredDocument, Tenancy, Unit, WorkEntry } from '../../shared/types.ts'
 import { WORK_KIND_LABELS } from '../../shared/works.ts'
 
 export type DamageField = 'title' | 'noticedOn' | 'reportedBy' | 'description' | 'doneOn'
 export type DamageForm = {
+  // Meldung (#893) oder Schaden (`null`)
+  kind: DamageKind | null
   title: string
   noticedOn: string
   reportedBy: string
@@ -29,6 +31,7 @@ export type DamageForm = {
   doneOn: string
 }
 export type DamageBody = {
+  kind: DamageKind | null
   title: string
   noticedOn: string
   reportedBy: string | null
@@ -44,7 +47,13 @@ export type DamageBody = {
 type Option = { value: string; label: string }
 
 export const DAMAGE_CAUSE_OPTIONS: readonly Option[] = DAMAGE_CAUSES.map((c) => ({ value: c, label: DAMAGE_CAUSE_LABELS[c] }))
-export const DAMAGE_STATUS_OPTIONS: readonly Option[] = DAMAGE_STATUSES.map((s) => ({ value: s, label: DAMAGE_STATUS_LABELS[s] }))
+// „abgelehnt oder zurückgezogen“ (#893) nur bei der Meldung; ein Schaden aus älteren Daten zeigt den Stand, bietet ihn
+// aber nicht an (gesperrte Option, damit der angezeigte Wert dem gespeicherten entspricht).
+export function damageStatusOptions(form: Pick<DamageForm, 'kind' | 'status'>): (Option & { disabled?: true })[] {
+  return DAMAGE_STATUSES
+    .filter((s) => s !== 'declined' || form.kind === 'request' || form.status === 'declined')
+    .map((s) => (s === 'declined' && form.kind !== 'request' ? { value: s, label: DAMAGE_STATUS_LABELS[s], disabled: true as const } : { value: s, label: DAMAGE_STATUS_LABELS[s] }))
+}
 export const DAMAGE_INSURANCE_OPTIONS: readonly Option[] = [
   { value: '', label: 'Keine Angabe' },
   ...DAMAGE_INSURANCES.map((i) => ({ value: i, label: DAMAGE_INSURANCE_LABELS[i] })),
@@ -53,12 +62,13 @@ export const DAMAGE_INSURANCE_OPTIONS: readonly Option[] = [
 export const placeOfDamage = (d: Pick<Damage, 'unitId' | 'equipmentId'>): string =>
   d.equipmentId ? `equipment:${d.equipmentId}` : d.unitId ? `unit:${d.unitId}` : ''
 
-export function damageFormOf(damage: Damage | null, today: string, place = '', equipment: readonly Pick<Equipment, 'id' | 'unitId'>[] = [], tenancies: readonly PlaceTenancy[] = []): DamageForm {
+export function damageFormOf(damage: Damage | null, today: string, place = '', equipment: readonly Pick<Equipment, 'id' | 'unitId'>[] = [], tenancies: readonly PlaceTenancy[] = [], kind: DamageKind | null = null): DamageForm {
   if (!damage) {
-    const blank: DamageForm = { title: '', noticedOn: today, reportedBy: '', place: '', tenancyId: '', description: '', cause: 'unknown', insurance: '', status: 'open', doneOn: '' }
+    const blank: DamageForm = { kind, title: '', noticedOn: today, reportedBy: '', place: '', tenancyId: '', description: '', cause: 'unknown', insurance: '', status: 'open', doneOn: '' }
     return place === '' ? blank : withDamagePlace(blank, place, equipment, tenancies)
   }
   return {
+    kind: damage.kind ?? null,
     title: damage.title,
     noticedOn: damage.noticedOn,
     reportedBy: damage.reportedBy ?? '',
@@ -142,31 +152,40 @@ export function withDamagePlace(form: DamageForm, place: string, equipment: read
 export const withDamageStatus = (form: DamageForm, status: DamageStatus, today: string): DamageForm =>
   ({ ...form, status, doneOn: status === 'done' ? form.doneOn || today : '' })
 
-const textOf = (value: string, max: number, field: DamageField, what: string, problems: Problem<DamageField>[]): string | null => {
+const textOf = (value: string, max: number, field: DamageField, what: string, problems: Problem<DamageField>[], noun: string): string | null => {
   const t = value.trim()
-  if (t.length > max) problems.push({ field, short: 'Zu lang', text: `Schaden: ${what} ist zu lang (höchstens ${max.toLocaleString('de-DE')} Zeichen).` })
+  if (t.length > max) problems.push({ field, short: 'Zu lang', text: `${noun}: ${what} ist zu lang (höchstens ${max.toLocaleString('de-DE')} Zeichen).` })
   return t === '' ? null : t
 }
 
 export function damageBody(form: DamageForm, today: string): Checked<DamageBody, DamageField> {
   const problems: Problem<DamageField>[] = []
-  const title = textOf(form.title, DAMAGE_TITLE_MAX, 'title', 'Der Titel', problems)
-  if (title === null) problems.push({ field: 'title', short: 'Titel fehlt', text: 'Schaden: Geben Sie dem Schaden einen Titel, etwa „Balkontür beschädigt“.' })
-  if (!isFullDay(form.noticedOn)) problems.push({ field: 'noticedOn', short: 'Tag fehlt', text: 'Schaden: Wählen Sie im Kalender, wann er bemerkt oder gemeldet wurde.' })
-  else if (form.noticedOn > today) problems.push({ field: 'noticedOn', short: 'In der Zukunft', text: 'Schaden: Der Tag liegt in der Zukunft.' })
-  const reportedBy = textOf(form.reportedBy, DAMAGE_REPORTED_BY_MAX, 'reportedBy', '„Gemeldet von“', problems)
-  const description = textOf(form.description, DAMAGE_DESCRIPTION_MAX, 'description', 'Die Beschreibung', problems)
+  const request = form.kind === 'request'
+  const noun = request ? 'Meldung' : 'Schaden'
+  const title = textOf(form.title, DAMAGE_TITLE_MAX, 'title', 'Der Titel', problems, noun)
+  if (title === null) {
+    problems.push({ field: 'title', short: 'Titel fehlt', text: request
+      ? 'Meldung: Sagen Sie im Titel, was gemeldet wurde, etwa „Abfluss im Bad verstopft“.'
+      : 'Schaden: Geben Sie dem Schaden einen Titel, etwa „Balkontür beschädigt“.' })
+  }
+  if (!isFullDay(form.noticedOn)) problems.push({ field: 'noticedOn', short: 'Tag fehlt', text: request ? 'Meldung: Wählen Sie im Kalender, wann gemeldet wurde.' : 'Schaden: Wählen Sie im Kalender, wann er bemerkt oder gemeldet wurde.' })
+  else if (form.noticedOn > today) problems.push({ field: 'noticedOn', short: 'In der Zukunft', text: `${noun}: Der Tag liegt in der Zukunft.` })
+  const reportedBy = textOf(form.reportedBy, DAMAGE_REPORTED_BY_MAX, 'reportedBy', '„Gemeldet von“', problems, noun)
+  const description = textOf(form.description, DAMAGE_DESCRIPTION_MAX, 'description', 'Die Beschreibung', problems, noun)
   let doneOn: string | null = null
   if (form.status === 'done' && form.doneOn !== '') {
-    if (!isFullDay(form.doneOn)) problems.push({ field: 'doneOn', short: 'Kein Tag', text: 'Schaden: Wählen Sie „Erledigt am“ im Kalender oder lassen Sie es leer.' })
-    else if (form.doneOn > today) problems.push({ field: 'doneOn', short: 'In der Zukunft', text: 'Schaden: „Erledigt am“ liegt in der Zukunft.' })
-    else if (isFullDay(form.noticedOn) && form.doneOn < form.noticedOn) problems.push({ field: 'doneOn', short: 'Vor dem Schaden', text: 'Schaden: „Erledigt am“ liegt vor dem Tag, an dem er bemerkt wurde.' })
+    if (!isFullDay(form.doneOn)) problems.push({ field: 'doneOn', short: 'Kein Tag', text: `${noun}: Wählen Sie „Erledigt am“ im Kalender oder lassen Sie es leer.` })
+    else if (form.doneOn > today) problems.push({ field: 'doneOn', short: 'In der Zukunft', text: `${noun}: „Erledigt am“ liegt in der Zukunft.` })
+    else if (isFullDay(form.noticedOn) && form.doneOn < form.noticedOn) {
+      problems.push({ field: 'doneOn', short: request ? 'Vor der Meldung' : 'Vor dem Schaden', text: request ? 'Meldung: „Erledigt am“ liegt vor dem Tag der Meldung.' : 'Schaden: „Erledigt am“ liegt vor dem Tag, an dem er bemerkt wurde.' })
+    }
     else doneOn = form.doneOn
   }
   if (problems.length > 0 || title === null || !isDamageCause(form.cause) || !isDamageStatus(form.status)) return { problems }
   const [where, id] = form.place.split(':')
   return {
     body: {
+      kind: request ? 'request' : null,
       title,
       noticedOn: form.noticedOn,
       reportedBy,
@@ -174,8 +193,9 @@ export function damageBody(form: DamageForm, today: string): Checked<DamageBody,
       equipmentId: where === 'equipment' && id ? id : null,
       tenancyId: form.tenancyId === '' ? null : form.tenancyId,
       description,
-      cause: form.cause,
-      insurance: isDamageInsurance(form.insurance) ? form.insurance : null,
+      // Eine Meldung hat keine Ursache und keine Versicherung (E2); was im Formular stehen blieb, geht nicht mit.
+      cause: request ? 'unknown' : form.cause,
+      insurance: !request && isDamageInsurance(form.insurance) ? form.insurance : null,
       status: form.status,
       doneOn,
     },
@@ -183,9 +203,12 @@ export function damageBody(form: DamageForm, today: string): Checked<DamageBody,
 }
 
 export const DAMAGE_STALE_FIELDS = {
-  title: 'Titel', noticedOn: 'Bemerkt am', reportedBy: 'Gemeldet von', unitId: 'Wo', equipmentId: 'Wo', tenancyId: 'Mietverhältnis',
+  kind: 'Art', title: 'Titel', noticedOn: 'Bemerkt am', reportedBy: 'Gemeldet von', unitId: 'Wo', equipmentId: 'Wo', tenancyId: 'Mietverhältnis',
   description: 'Beschreibung', cause: 'Ursache', insurance: 'Versicherung', status: 'Stand', doneOn: 'Erledigt am',
 } as const
+// Bei einer Meldung (#893) heißen Titel und Tag im Fenster anders.
+export const damageStaleFields = (kind: DamageKind | null): Record<keyof typeof DAMAGE_STALE_FIELDS, string> =>
+  kind === 'request' ? { ...DAMAGE_STALE_FIELDS, title: 'Was wurde gemeldet', noticedOn: 'Gemeldet am' } : DAMAGE_STALE_FIELDS
 
 // Entwurf 8.4: Ursache „Mieter“ mit Mietverhältnis zeigt den Weg zur Kaution. Mietfuchs verrechnet nichts selbst.
 export const DEPOSIT_DAMAGE_TEXT = 'Wollen Sie den Schaden mit der Kaution verrechnen, buchen Sie das in der Kaution des Mietverhältnisses als Verrechnung mit dem Zweck „Schaden“. Eine mit Schäden verrechnete Kaution ist für die Steuer eine Einnahme; die Steuerübersicht nennt sie.'
@@ -196,10 +219,12 @@ export const INSURANCE_REFUND_TEXT = 'Die Gutschrift der Versicherung anlegen Si
 export const insuranceHint = (d: Pick<DamageForm, 'insurance'>): string | null => (d.insurance === 'paid' ? INSURANCE_REFUND_TEXT : null)
 
 export const DAMAGE_MONEY_HINT = 'Kosten tragen Sie als Arbeit zu diesem Schaden ein und verknüpfen dort die Kostenposition. Der Schaden selbst hat keinen Betrag.'
+// #893 (E4, E5): Erledigt wird über die Arbeit („damit erledigt“) oder bei Kleinigkeiten über den Stand.
+export const REQUEST_MONEY_HINT = 'Ist die Meldung erledigt, tragen Sie die Arbeit dazu ein; mit „Meldung damit erledigt“ steht sie dann auf erledigt. Kleinigkeiten ohne Rechnung setzen Sie hier unter „Stand“ auf erledigt. Die Meldung selbst hat keinen Betrag.'
 
 // ---------- Liste ----------
 
-export type DamageRow = { damage: Damage; date: string; where: string; status: string; cause: string; works: number; costCents: number; costCount: number }
+export type DamageRow = { damage: Damage; kindLabel: 'Meldung' | 'Schaden'; date: string; where: string; status: string; cause: string; works: number; costCents: number; costCount: number }
 export function damageRows(
   damages: readonly Damage[],
   units: readonly Pick<Unit, 'id' | 'name'>[],
@@ -211,7 +236,7 @@ export function damageRows(
   const eqLabel = new Map(equipment.map((e) => [e.id, e.label]))
   const amount = new Map(costs.map((c) => [c.id, c.amountCents]))
   // Offene zuerst, darin der jüngste zuerst; am selben Tag nach Kennung.
-  const rank = (d: Damage) => (d.status === 'done' ? 1 : 0)
+  const rank = (d: Damage) => (isDamageClosed(d.status) ? 1 : 0)
   return damages
     .slice()
     .sort((a, b) => rank(a) - rank(b) || (a.noticedOn === b.noticedOn ? (a.id < b.id ? -1 : 1) : a.noticedOn < b.noticedOn ? 1 : -1))
@@ -222,6 +247,7 @@ export function damageRows(
       const ids = [...new Set(own.flatMap((w) => w.costItemIds))]
       return {
         damage: d,
+        kindLabel: damageNoun(d),
         date: fmtDate(d.noticedOn),
         where,
         status: d.status === 'done' && d.doneOn ? `erledigt am ${fmtDate(d.doneOn)}` : DAMAGE_STATUS_LABELS[d.status],
@@ -234,22 +260,23 @@ export function damageRows(
 }
 
 // Die Auswahl „Zum Schaden“ im Fenster „Arbeit“: offene zuerst, der gespeicherte immer.
-export function workDamageOptions(damages: readonly Pick<Damage, 'id' | 'title' | 'noticedOn' | 'status'>[], current: string): Option[] {
+// Eine Meldung (#893) mit „Meldung:“ davor; erledigte und abgelehnte nur, wenn gespeichert.
+export function workDamageOptions(damages: readonly Pick<Damage, 'id' | 'title' | 'noticedOn' | 'status' | 'kind'>[], current: string): Option[] {
   const options: Option[] = [
     { value: '', label: 'Keinem' },
     ...damages
-      .filter((d) => d.status !== 'done' || d.id === current)
-      .map((d) => ({ value: d.id, label: `${clipLabel(d.title, 18)}, ${fmtDate(d.noticedOn)}` })),
+      .filter((d) => !isDamageClosed(d.status) || d.id === current)
+      .map((d) => ({ value: d.id, label: isRequest(d) ? `Meldung: ${clipLabel(d.title, 9)}, ${fmtDate(d.noticedOn)}` : `${clipLabel(d.title, 18)}, ${fmtDate(d.noticedOn)}` })),
   ]
   if (current !== '' && !options.some((o) => o.value === current)) options.push({ value: current, label: 'Nicht mehr vorhanden' })
   return options
 }
 
-export const damageDeleteQuestion = (works: number): string =>
+export const damageDeleteQuestion = (works: number, request = false): string =>
   [
-    'Der Schaden verschwindet aus der Liste.',
+    request ? 'Die Meldung verschwindet aus der Liste.' : 'Der Schaden verschwindet aus der Liste.',
     works > 0 ? `${works === 1 ? 'Die Arbeit dazu bleibt' : `Die ${works} Arbeiten dazu bleiben`} mit ihren Kosten stehen, nur ohne Verweis.` : null,
-    'Dokumente dazu bleiben am Objekt bzw. an der Wohnung. Über den Verlauf lässt er sich zurückholen.',
+    `Dokumente dazu bleiben am Objekt bzw. an der Wohnung. Über den Verlauf lässt ${request ? 'sie' : 'er'} sich zurückholen.`,
   ].filter(Boolean).join(' ')
 
 // Was am Schaden hängt (Entwurf 10.4, Durchsicht K5): seine Arbeiten und Dokumente als Zeilen im Fenster, das jüngste
@@ -266,3 +293,46 @@ export function damageRecordLines(
     ...newest(documents, (d) => d.date).map((d) => ({ key: `d:${d.id}`, text: `Dokument: ${d.title}, ${fmtDate(d.date)}` })),
   ]
 }
+
+// ---------- Meldungen (#893) ----------
+
+// Feld „Art“ im Fenster: Schaden oder Meldung. Zur Meldung nur ohne Ursache und Versicherung (E2, der Server lehnt es
+// sonst ab); der Grund steht an der Wahl.
+export type KindOption = { value: '' | DamageKind; label: string; disabled: boolean; reason?: string }
+export function damageKindOptions(form: Pick<DamageForm, 'kind' | 'cause' | 'insurance' | 'status'>): KindOption[] {
+  const blocked = form.kind !== 'request' && (form.cause !== 'unknown' || form.insurance !== '')
+  // Den Stand „abgelehnt oder zurückgezogen“ gibt es nur bei der Meldung (Nachgang #893).
+  const declined = form.kind === 'request' && form.status === 'declined'
+  return [
+    declined
+      ? { value: '', label: 'Schaden', disabled: true, reason: 'Den Stand „abgelehnt oder zurückgezogen“ gibt es nur bei einer Meldung: Wählen Sie zuerst einen anderen Stand.' }
+      : { value: '', label: 'Schaden', disabled: false },
+    blocked
+      ? { value: 'request', label: 'Meldung', disabled: true, reason: 'Eine Meldung hat keine Ursache und keine Versicherung: Setzen Sie zuerst die Ursache auf „unbekannt“ und leeren Sie die Versicherung.' }
+      : { value: 'request', label: 'Meldung', disabled: false },
+  ]
+}
+export const withDamageKind = (form: DamageForm, value: '' | DamageKind): DamageForm => ({ ...form, kind: value === 'request' ? 'request' : null })
+export const DAMAGE_KIND_HINT = 'Meldung: ein Anliegen des Mieters, das Sie erledigen. Schaden: wenn die Ursache, eine Versicherung oder eine Forderung an den Mieter eine Rolle spielt.'
+
+// Offene Meldungen (Reiter „Anstehend“, E7): nicht erledigt und nicht abgelehnt, die älteste zuerst (wer am längsten wartet).
+export function openRequests<T extends Pick<Damage, 'id' | 'kind' | 'status' | 'noticedOn'>>(damages: readonly T[]): T[] {
+  return damages
+    .filter((d) => isRequest(d) && !isDamageClosed(d.status))
+    .slice()
+    .sort((a, b) => (a.noticedOn === b.noticedOn ? (a.id < b.id ? -1 : 1) : a.noticedOn < b.noticedOn ? -1 : 1))
+}
+
+export type DamageAction = 'work' | 'done' | 'document'
+
+// Menü an einem Schaden oder einer Meldung (#893): an einer Meldung „Erledigte Arbeit eintragen“ (eine Arbeit ist immer
+// erledigt, Durchsicht M1) und, solange sie offen ist, „Heute erledigt“ für Kleinigkeiten ohne Rechnung (E5).
+export function damageMenu(d: Pick<Damage, 'kind' | 'status'>): { id: DamageAction; label: string; reason: null }[] {
+  const request = isRequest(d)
+  return [
+    { id: 'work', label: request ? 'Erledigte Arbeit eintragen' : 'Arbeit anlegen', reason: null },
+    ...(request && !isDamageClosed(d.status) ? [{ id: 'done' as const, label: 'Heute erledigt', reason: null }] : []),
+    { id: 'document', label: 'Dokument anlegen', reason: null },
+  ]
+}
+
