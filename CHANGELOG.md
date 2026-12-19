@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+## [0.26.0] – 2026-12-19
+
 ### Hinzugefügt
 
 - Anschreiben: Termine in der Vorlage, für alle Objekte oder je Objekt. Wie viele Tage nach dem Brief ein Guthaben
@@ -28,9 +30,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ist ([#982](https://github.com/speedone/mietfuchs/issues/982)).
 - Kosten: Vorwegabzug für Gewerbe. An einer Position nach Fläche, Personen, Einheiten oder Anzahl der Geräte geht ein
   fester Betrag oder ein Prozentsatz der Rechnung vorweg an die Gewerbeeinheiten, den Rest verteilt der Schlüssel wie
-  bisher unter den übrigen Einheiten; Abrechnung, Rechenweg und Lexikon zeigen es nachvollziehbar
+  bisher unter den übrigen Einheiten; bei einer auf mehrere Zeiträume geteilten Rechnung gilt er für alle Teile;
+  Abrechnung, Rechenweg und Lexikon zeigen es nachvollziehbar
   ([#1015](https://github.com/speedone/mietfuchs/issues/1015)).
-
 - Ratenvereinbarung: Eine Nachzahlung aus der Abrechnung oder einen Mietrückstand mit dem Mieter in Raten vereinbaren,
   in den Stammdaten beim Mietverhältnis unter „Mehr“. Vorschlag „n gleiche Raten ab Monat“ (Rest-Cent auf der letzten),
   Stand je Rate (bezahlt, offen, überfällig) und ein Schreiben zum Ausdrucken; eine Verfallklausel ist wählbar, nie
@@ -5507,7 +5509,8 @@ Verteilung nach Wohnfläche, Personenzahl, Wohneinheiten, Verbrauch oder Direktz
 druckfertige Abrechnung je Mieter, Mietkonto, Steuerübersicht für die Anlage V, optionale
 KI-Belegauswertung gegen eine lokale Ollama-Instanz, Backup und Wiederherstellung.
 
-[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.25.0...HEAD
+[Unveröffentlicht]: https://github.com/speedone/mietfuchs/compare/v0.26.0...HEAD
+[0.26.0]: https://github.com/speedone/mietfuchs/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/speedone/mietfuchs/compare/v0.24.1...v0.25.0
 [0.24.1]: https://github.com/speedone/mietfuchs/compare/v0.24.0...v0.24.1
 [0.24.0]: https://github.com/speedone/mietfuchs/compare/v0.23.0...v0.24.0
