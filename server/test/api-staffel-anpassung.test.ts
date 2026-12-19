@@ -491,3 +491,24 @@ for (const [name, rules] of [['Erhöhungen aus', { raise: false }], ['Schwelle d
     }
   })
 }
+
+// #1050: Die Abrechnung nennt das Ende des folgenden Zeitraums (`nextPeriodTo`, für den Hinweis im Fenster), und der Plan
+// des Übernehmens weist auf einen Monat dahinter hin, ohne zu sperren.
+test('#1050: Monat nach dem folgenden Zeitraum: Ende in der Abrechnung, Hinweis im Plan', async () => {
+  const s = await start()
+  try {
+    const t = await house(s)
+    assert.equal((await s.api<Settlement>('/api/settlement/2025')).nextPeriodTo, '2026-12-31')
+    assert.equal((await send(s, `/api/settlement/2025/letters/${t.id}`, 'PUT', { adjustment: { mode: 'suggestion', from: '2027-06' } })).status, 200)
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', { sentAt: '2026-03-11' })).status, 201)
+    assert.equal((await s.api<Settlement>('/api/settlement/2025')).nextPeriodTo, '2026-12-31', 'auch abgeschlossen')
+    const it = (await plan(s)).items[0] ?? assert.fail('kein Eintrag')
+    assert.equal(it.state, 'pending')
+    assert.ok(it.notes.some((n) => /Juni 2027 liegt nach dem Ende des folgenden Abrechnungszeitraums am 31\.12\.2026/.test(plain(n))), JSON.stringify(it.notes))
+    // Im folgenden Zeitraum kein Hinweis
+    const inside = (await plan(s, { [t.id]: '2026-12' })).items[0] ?? assert.fail('kein Eintrag')
+    assert.ok(!inside.notes.some((n) => n.includes('folgenden Abrechnungszeitraums')))
+  } finally {
+    s.stop()
+  }
+})

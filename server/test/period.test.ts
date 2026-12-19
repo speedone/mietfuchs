@@ -9,7 +9,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   CALENDAR_RULES, calendarContext, calendarPeriod, calendarYearPeriod, contextOf, isCalendarRules, parsePeriodKey, periodContaining,
-  periodContext, periodDays, periodKey, periodLabel, periodMonths, periodOfKey, periodsBetween, previousPeriod,
+  periodContext, periodDays, periodKey, periodLabel, periodMonths, periodOfKey, periodsBetween, previousPeriod, nextPeriod,
   resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf,
 } from '../../shared/period.ts'
 import type { BillingPeriod, PeriodRules } from '../../shared/types.ts'
@@ -214,4 +214,14 @@ test('Wache: die Frist rechnet nur noch settlementDeadline (#208)', () => {
     const text = fs.readFileSync(path.join(root, file), 'utf8')
     assert.doesNotMatch(text, /-12-31|year \+ 1\b|Date\.UTC\(year/, `${file} rechnet die Frist selbst`)
   }
+})
+
+// #1050: der folgende Zeitraum, für den Hinweis zum Monat der neuen Vorauszahlung; über einen Wechsel des Rhythmus hinweg
+// der Rumpf.
+test('#1050: nextPeriod: Kalenderjahr, Mai bis April und Wechsel mit Rumpf', () => {
+  assert.deepEqual(nextPeriod(CALENDAR_RULES, calendarYearPeriod(2025)), calendarYearPeriod(2026))
+  assert.deepEqual(nextPeriod(MAI, of(MAI, '2025-05')), of(MAI, '2026-05'))
+  const rules: PeriodRules = { startMonth: 1, changes: ['2025-05'] }
+  assert.deepEqual(nextPeriod(rules, calendarYearPeriod(2024)), of(rules, '2025-01'))
+  assert.deepEqual(nextPeriod(rules, of(rules, '2025-01')), of(rules, '2025-05'))
 })

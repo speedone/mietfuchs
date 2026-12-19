@@ -4,7 +4,7 @@
 // abweichend je Objekt und einmalig je Mieter (Abrechnung).
 import { useEffect, useRef, useState } from 'react'
 import type { LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts } from '../types'
-import { ADJUSTMENT_MODES, adjustmentHint, endsBeforeHint, exceedsOnePage, fieldsFor, LETTER_BLOCKS, movedOutTexts, OFFSET_BENEFITS_CONFIRMATION, OFFSET_BENEFITS_EXCLUDED, printFieldValues, sameAmountHint, splitSentence, withLaterFields } from '../../../shared/letter.ts'
+import { ADJUSTMENT_MODES, adjustmentHint, afterNextPeriodHint, endsBeforeHint, exceedsOnePage, fieldsFor, LETTER_BLOCKS, movedOutTexts, OFFSET_BENEFITS_CONFIRMATION, OFFSET_BENEFITS_EXCLUDED, printFieldValues, sameAmountHint, splitSentence, withLaterFields } from '../../../shared/letter.ts'
 import { EPC_PURPOSE_MAX, epcText } from '../../../shared/epcQr.ts'
 import { secondPrepaymentLabel } from '../../../shared/heatingModel.ts'
 import MonthField from './MonthField'
@@ -53,7 +53,8 @@ type Props = {
   // `beforeAt` (#762): das „bisher“ des Briefs zu einem Monat der Anpassung und dem neuen Betrag samt Teil
   // (`prepaymentBeforeAt`), für Vorschau und Satz zu den Teilen; `differs: false` heißt, der Brief kündigt nichts an.
   // `end` (#762): das Ende des Mietverhältnisses; endet es vor dem Monat, kündigt der Brief nichts an (`endsBeforeHint`).
-  adjust?: { mode: LetterAdjustmentMode, cents: number | null, suggestedCents?: number, own?: boolean, defaultMode?: LetterAdjustmentMode, from?: string | null, defaultFrom?: string, currentAt?: (month: string) => number | null, periodTo?: string, beforeAt?: (month: string, target: { cents: number, heatingCents: number | null } | null) => { cents: number, heatingCents: number, differs: boolean } | null, end?: string | null, split?: SplitInfo, withheld?: string | null, fromRule?: AdjustFromRule }
+  // `nextPeriodTo` (#1050): das Ende des folgenden Abrechnungszeitraums; ein Monat dahinter bekommt einen Hinweis.
+  adjust?: { mode: LetterAdjustmentMode, cents: number | null, suggestedCents?: number, own?: boolean, defaultMode?: LetterAdjustmentMode, from?: string | null, defaultFrom?: string, currentAt?: (month: string) => number | null, periodTo?: string, beforeAt?: (month: string, target: { cents: number, heatingCents: number | null } | null) => { cents: number, heatingCents: number, differs: boolean } | null, end?: string | null, split?: SplitInfo, withheld?: string | null, fromRule?: AdjustFromRule, nextPeriodTo?: string }
   // Mieter: welche Bausteine sein Anschreiben zeigt; die übrigen tragen „erscheint hier nicht“
   shown?: readonly LetterBlock[]
   // Teil 2: „Anschreiben mitdrucken“. Installation: ja oder nein (`base` fehlt); Objekt: wie die Vorgabe (`null`,
@@ -134,6 +135,10 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
   // #762, Durchsicht M1: Gilt der Betrag bis zum Ende des Zeitraums durchgehend (`differs: false`), kündigt der Brief ebenso nichts an.
   const steady = beforeNow?.differs === false
   const sameHint = level === 'tenancy' && !endsHint && adjust?.currentAt && /^\d{4}-\d{2}$/.test(shownFrom) && (steady || !partsDiffer) ? sameAmountHint(draftCents, steady ? draftCents : adjust.currentAt(shownFrom), shownFrom) : null
+  // #1050: „Ab Monat“ hinter dem Ende des folgenden Abrechnungszeitraums; nur, wenn der Brief etwas ankündigt (Durchsicht,
+  // Befund 4: nicht neben „endet vorher“, „ohnehin“ oder ohne Betrag), wie der Plan nur offene Zeilen nennt.
+  const afterNextHint = level === 'tenancy' && draft.adjust !== 'none' && draftCents !== null && !endsHint && !sameHint
+    ? afterNextPeriodHint(/^\d{4}-\d{2}$/.test(shownFrom) ? shownFrom : null, adjust?.nextPeriodTo) : null
   // #1038, Durchsicht: die Tage, die erst der Druck kennt, als Beispiel ab heute mit den Tagen des Entwurfs (Vorlage, Objekt)
   // (beim Mieter setzt die Seite sie schon in `values`); sonst stünden {Zahlungstag}, {Erstattungstag} und {Einzugstag} nackt in der Vorschau.
   const deadlineDays = Number(values.Zahlungsfrist) || null
@@ -272,6 +277,7 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
         {level === 'tenancy' && !draft.adjustOwn && adjust?.withheld && <NoticeBox level="hint" action={adjust.withheld} />}
         {level === 'tenancy' && draft.adjust !== 'none' && adjust?.fromRule?.months === 1 && draft.adjustFrom === null && <NoticeBox level="hint" action={NEXT_MONTH_HINT} />}
         {fromHint && <NoticeBox level="hint" action={fromHint} />}
+        {afterNextHint && <NoticeBox level="hint" action={afterNextHint} />}
         {sameHint && <NoticeBox level="hint" action={sameHint} />}
         {endsHint && <NoticeBox level="warning" action={endsHint} />}
         {level === 'tenancy' && draft.adjustOwn && adjust?.defaultMode && (

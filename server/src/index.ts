@@ -35,7 +35,7 @@ import { ClosedAtUnreadable } from './absorbedPrepayments.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, type Snapshot } from './snapshot.ts'
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
-import { calendarYearPeriod, isCalendarRules, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
+import { calendarYearPeriod, isCalendarRules, nextPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
 import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
 import { euro } from '../../shared/operatingPower.ts'
@@ -2775,6 +2775,12 @@ async function heatingTargetOf(db: Database, req: Request): Promise<{ plant: Hea
   return { plant, period }
 }
 
+// #1050: das Ende der Heizperiode nach `target.period`, nach dem Rhythmus der Anlage.
+async function nextPeriodToOf(db: Executor, target: { plant: HeatingPlant, period: BillingPeriod }): Promise<string> {
+  const objectRules = rulesOf((await listProperties(db)).find((p) => p.id === target.plant.propertyId))
+  return nextPeriod(plantRules(target.plant, objectRules), target.period).to
+}
+
 function computeHeating(stock: Stock, plant: HeatingPlant, period: BillingPeriod, invoice?: Pick<SettlementOptions, 'invoiceReceiptsUntil' | 'onInvoiceCharge'>): ComputedSettlement {
   const snapshot = heatingSnapshotFor(stock, plant.propertyId, plant.id, period)
   if (!snapshot) throw new RouteProblem(404, PLANT_GONE_TEXT)
@@ -2926,6 +2932,7 @@ app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
   const frame = {
     period: settlementPeriod(target.period),
     deadline: settlementDeadline(target.period),
+    nextPeriodTo: await readData((db) => nextPeriodToOf(db, target)),
     scope: { kind: 'heating' as const, plantId: target.plant.id, plantName: target.plant.name },
   }
   if (closed) {
@@ -2945,7 +2952,7 @@ app.get('/api/heating-settlement/:plant/:period', async (req, res) => {
   const letters = await readData((db) => openLetters(db, computed, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key }, undefined, takenConflicts))
   const archive = await readData((db) => archivedInvoices(db, target.plant.propertyId, target.period.key, target.plant.id))
   const invoicePending = pendingInvoices(stock, target.plant.propertyId, target.period, computed.statements, archive, today(), { closed: false, heating: true })
-  res.json({ ...computed, closed: null, letters, takenConflicts, invoicePending })
+  res.json({ ...computed, nextPeriodTo: frame.nextPeriodTo, closed: null, letters, takenConflicts, invoicePending })
 })
 
 // Einträge „von Mietfuchs“ zu einem Abschluss (#802, Entwurf 14.2): je Mieter der Abrechnung einer, datiert auf den Versand,
@@ -3091,7 +3098,8 @@ app.get('/api/settlement/:period', async (req, res) => {
   })
   // Zeitraum und Frist (#208) stehen in jeder Antwort, auch bei einer vorher abgeschlossenen
   // Abrechnung, die sie noch nicht kennt: Die Oberfläche rechnet die Frist nicht mehr selbst.
-  const frame = { period: settlementPeriod(period), deadline: settlementDeadline(period) }
+  // #1050: dazu das Ende des folgenden Zeitraums, für den Hinweis zum Monat der neuen Vorauszahlung.
+  const frame = { period: settlementPeriod(period), deadline: settlementDeadline(period), nextPeriodTo: nextPeriod(rulesOf(stock.properties.find((p) => p.id === property)), period).to }
   // Vor dieser Version eingefrorene Snapshots kennen selfUsedShareCents noch nicht - mit 0
   // vorbelegen, damit die Antwort immer der Form in types.ts entspricht. Genau deshalb ist das
   // Feld in StoredSettlement (store.ts) optional.
@@ -3130,7 +3138,7 @@ app.get('/api/settlement/:period', async (req, res) => {
       return cents > 0 ? [[st.tenancyId, cents]] : []
     }))
   })
-  res.json({ ...computed, closed: null, letters, takenConflicts, invoicePending, offsetOpen })
+  res.json({ ...computed, nextPeriodTo: frame.nextPeriodTo, closed: null, letters, takenConflicts, invoicePending, offsetOpen })
 })
 
 // Export der Abrechnung als Daten (#415, Teil 3): JSON (Cent) oder CSV der Zeilen je Mieter, mit den Zahlen, die
@@ -3673,6 +3681,7 @@ async function stepInputOf(db: Database, req: Request): Promise<StepInput & { do
   const plantId: unknown = req.params.plant
   let closed: { closedAt: string, sentAt: string | null, settlement: unknown } | null
   let periodTo: string
+  let nextPeriodTo: string
   let scope: StepInput['scope']
   let heatingSeparateAt: StepInput['heatingSeparateAt']
   let doc: string
@@ -3682,6 +3691,7 @@ async function stepInputOf(db: Database, req: Request): Promise<StepInput & { do
     closed = (await findClosedHeatingSettlement(db, target.plant.id, target.period.key)) ?? null
     history = await heatingSettlementHistory(db, target.plant.id, target.period.key)
     periodTo = target.period.to
+    nextPeriodTo = await nextPeriodToOf(db, target)
     scope = 'heating'
     doc = letterDoc(target.period.key, { plantId: target.plant.id })
   } else {
@@ -3694,6 +3704,7 @@ async function stepInputOf(db: Database, req: Request): Promise<StepInput & { do
     doc = letterDoc(period.key, { propertyId: property })
     // Integrationsdurchsicht 0.13.0 (#435): ob die Heizung im Monat der neuen Stufe noch getrennt abgerechnet wird.
     const rules = rulesOf((await listProperties(db)).find((p) => p.id === property))
+    nextPeriodTo = nextPeriod(rules, period).to
     const plants = (await readHeatingPlants(db)).filter((p) => p.propertyId === property)
     // Je Mietverhältnis nur die Anlagen, die seine Wohnung versorgen (zwei Anlagen, von denen eine getrennt abrechnet).
     const units = await readUnits(db)
@@ -3725,6 +3736,7 @@ async function stepInputOf(db: Database, req: Request): Promise<StepInput & { do
     separate: scope === 'all' && (without === true || (Array.isArray(separateHeating) && separateHeating.length > 0)),
     heatingSeparateAt,
     periodTo,
+    nextPeriodTo,
     closedAt: closed.closedAt,
     sentAt: closed.sentAt,
     today: today(),
