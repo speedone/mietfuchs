@@ -2434,7 +2434,8 @@ export type StatementLetter = {
   offset?: LetterOffset
   // #1038: die Tage bis zur Erstattung und bis zum Einzug, wenn die Vorlage sie festlegt (`LetterDates`); fehlt eine Angabe,
   // gilt wie bisher die Zahlungsfrist (`values.Zahlungsfrist`). Friert mit ein; ein vorher eingefrorenes kennt es nicht.
-  dates?: { creditDays?: number; debitDays?: number }
+  // `adjustFromMonths` nur, wenn die Vorgabe vom übernächsten Monat abweicht: Gegen sie prüft der Versand (prepaymentSteps).
+  dates?: { creditDays?: number; debitDays?: number; adjustFromMonths?: number }
   // #316 (S1-7.2): Trägt der Stand eine Berichtigung (Art K), die Angaben für den festen Absatz dazu. Kein Baustein mit
   // eigenem Text und nie eingefroren: Der Server liest sie beim Lesen eines Abschlusses aus dem Archiv
   // (`withArchivedLetters`), wie die Nummer in `{Rechnungsnummer}`.

@@ -552,7 +552,10 @@ export type LetterPrint = { date: string; attachments: number; deadlineDays?: nu
 // #1038: die Tage eines Anschreibens für den Druck, eine Stelle für Brief, Ergebniskasten und Vorschau: die Zahlungsfrist
 // aus den Werten (eingefroren), dazu die Tage der Vorlage, wenn das Anschreiben sie trägt.
 export const letterPrintDays = (letter: Pick<StatementLetter, 'values' | 'dates'>): { deadlineDays: number | null; creditDays?: number; debitDays?: number } =>
-  ({ deadlineDays: Number(letter.values.Zahlungsfrist) || null, ...(letter.dates ?? {}) })
+  ({
+    deadlineDays: Number(letter.values.Zahlungsfrist) || null,
+    ...(letter.dates?.creditDays !== undefined ? { creditDays: letter.dates.creditDays } : {}), ...(letter.dates?.debitDays !== undefined ? { debitDays: letter.dates.debitDays } : {}),
+  })
 // Die Tage, die erst der Druck kennt, als Werte der Platzhalter (auch für die Vorschau im Seitenfenster).
 export function printFieldValues(date: string, days: Omit<LetterPrint, 'date' | 'attachments'>): Record<'Datum' | 'Einzugstag' | 'Zahlungstag' | 'Erstattungstag', string> {
   return {
@@ -890,8 +893,13 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
   const separate = separateOf(s)
   const rules = src.adjustRules ?? DEFAULT_ADJUST_RULES
   // #1038: nur die gesetzten Tage frieren mit ein; ohne Angabe bleibt das Anschreiben Wert für Wert wie vorher.
-  const dates = src.letterDates && (src.letterDates.creditDays !== null || src.letterDates.debitDays !== null)
-    ? { ...(src.letterDates.creditDays !== null ? { creditDays: src.letterDates.creditDays } : {}), ...(src.letterDates.debitDays !== null ? { debitDays: src.letterDates.debitDays } : {}) }
+  // Der Monat der neuen Vorauszahlung nur, wenn er von der Vorgabe abweicht (Durchsicht: der Versand prüft gegen ihn).
+  const months = src.letterDates?.adjustFromMonths
+  const dates = src.letterDates && (src.letterDates.creditDays !== null || src.letterDates.debitDays !== null || (months !== undefined && months !== DEFAULT_ADJUST_FROM_MONTHS))
+    ? {
+        ...(src.letterDates.creditDays !== null ? { creditDays: src.letterDates.creditDays } : {}), ...(src.letterDates.debitDays !== null ? { debitDays: src.letterDates.debitDays } : {}),
+        ...(months !== undefined && months !== DEFAULT_ADJUST_FROM_MONTHS ? { adjustFromMonths: months } : {}),
+      }
     : null
   const out: Record<string, StatementLetter> = {}
   for (const st of s.statements) {

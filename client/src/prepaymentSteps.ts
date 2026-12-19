@@ -1,5 +1,6 @@
 // „In die Staffel übernehmen“ (#317), ohne DOM prüfbar: was die Karte je Mieter zeigt und was vor dem Übernehmen zu
 // fragen ist. Den Plan rechnet der Server (server/src/prepaymentSteps.ts); hier werden nur Sätze daraus.
+import { adjustRuleText, DEFAULT_ADJUST_FROM_MONTHS } from '../../shared/letterDates.ts'
 import type { PrepaymentStepItem, PrepaymentStepPlan, Statement, StatementLetter, TakenConflict } from './types'
 import { fmtEuro } from './api'
 import { monthLabel } from './monthText'
@@ -95,7 +96,9 @@ export function sentMonthLines(letters: Readonly<Record<string, StatementLetter>
     // Nur eine rechtzeitige frühere Ankündigung zählt (Nachprüfung K2: Monat nach dem Versandmonat), wie im Plan des Servers.
     if ((earlier[st.tenancyId] ?? []).some((e) => e.from === from && e.cents === a.newCents && e.heatingCents === (a.heatingCents ?? null) && e.sentAt.slice(0, 7) < from)) return []
     if (from <= sent) return [`${st.tenantName}: Das Schreiben nennt ${monthLabel(from)}, der Monat hat am Tag des Versands schon begonnen. Eine Anpassung der Vorauszahlungen ist nur für die Zukunft möglich (BGH, VIII ZR 271/10, Leitsatz 2). ${way}`]
-    if (from < addMonths(sent, 2)) return [`${st.tenantName}: Das Schreiben nennt ${monthLabel(from)}; der Versand liegt später als die Vorgabe von Mietfuchs (übernächster Monat nach dem Versand wäre ${monthLabel(addMonths(sent, 2))}). ${way}`]
+    // #1038: gegen die Vorgabe, mit der der Brief entstand (eingefroren), ohne Angabe der übernächste Monat
+    const months = letters[st.tenancyId]?.dates?.adjustFromMonths ?? DEFAULT_ADJUST_FROM_MONTHS
+    if (from < addMonths(sent, months)) return [`${st.tenantName}: Das Schreiben nennt ${monthLabel(from)}; der Versand liegt später als ${adjustRuleText(months, monthLabel(addMonths(sent, months)))}. ${way}`]
     return []
   })
 }

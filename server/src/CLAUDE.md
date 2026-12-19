@@ -1480,8 +1480,16 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   `tenancyEndsOf` der Übersicht und die Seite Abrechnung. Der Ergebniskasten nennt „Zahlbar bis zum …“, wenn der Text der
   Nachzahlung `{Zahlungstag}` nennt (`payOnOf`). Bewusst nicht: ein festes Kalenderdatum in der Vorlage (es läge nach
   einem späten Brief davor), die Belehrung nach § 286 Abs. 3 BGB, das Verschieben auf einen Bankarbeitstag. Die
-  Vorgaben ergeben das Verhalten vor #1038 (Golden-Tests unverändert). Tests letter-dates.test.ts,
-  api-anschreiben.test.ts (`#1038`), client letterDatesForm.test.ts, LetterTemplateCard.test.tsx.
+  Vorgaben ergeben das Verhalten vor #1038 (Golden-Tests unverändert). **Monat beim Versand** (Durchsicht): Weicht
+  `adjustFromMonths` von 2 ab, friert er als `dates.adjustFromMonths` mit ein (nicht in `letterPrintDays`); die Sätze zum
+  Versand (`sentMonthLines` in client/src/prepaymentSteps.ts, `monthNotes` in prepaymentSteps.ts über
+  `StepLetter.adjustFromMonths` aus `frozenStepLetters`) prüfen gegen ihn, Wortlaut `adjustRuleText`. Das Fenster nennt
+  bei „Ab Monat“ die Herkunft der Vorgabe (`adjustFromSource`), beim nächsten Monat den Hinweis auf die Rückwirkung,
+  Tage ohne passenden Platzhalter im Text (`datesWithoutPlaceholder`) und eine Zahlungsfrist unter 14 Tagen mit
+  `{Zahlungstag}` (`shortPayDayHint`); die Vorschau rechnet die Tage ab heute (`printFieldValues`). Nicht umgesetzt: BT-20
+  der E-Rechnung mit dem Datum, ein Hinweis bei einem Monat nach dem nächsten Zeitraum. Tests letter-dates.test.ts,
+  prepayment-steps.test.ts, api-anschreiben.test.ts (`#1038`), client letterDatesForm.test.ts, prepaymentSteps.test.ts,
+  LetterDrawer.test.tsx, LetterTemplateCard.test.tsx.
 - **Je Mieter gespeichert, nicht nur für den Druck**: Druckte der Vermieter einen angepassten Text und schlösse
   danach ab, fröre sonst ein anderer Text ein als der, der beim Mieter liegt. Gespeichert wird nur, solange die
   Abrechnung offen ist (409 danach); beim Wiederöffnen gilt die gespeicherte Anpassung wieder.

@@ -835,14 +835,14 @@ test('#1038: Termine der Vorlage je Ebene, eingefroren, im Verlauf und im Backup
 
     assert.equal((await send(s, '/api/letter-texts', 'PUT', { texts: {}, letterDates: { creditDays: 10, adjustFromMonths: 4 } })).status, 200)
     assert.equal((await letter()).adjustment.from, '2026-07')
-    assert.deepEqual((await letter()).dates, { creditDays: 10 })
+    assert.deepEqual((await letter()).dates, { creditDays: 10, adjustFromMonths: 4 }, 'Durchsicht: eine abweichende Vorgabe des Monats friert mit ein')
     const latest = async () => (await jsonOf<{ description: string }[]>(await fetch(`${s.base}/api/journal`)))[0]?.description
     assert.equal(await latest(), 'Termine des Anschreibens geändert')
     assert.equal((await send(s, `/api/properties/${propertyId}/letter-texts`, 'PUT', { texts: {}, letterDates: { adjustFromMonths: 1, debitDays: 21 } })).status, 200)
     assert.equal(await latest(), 'Termine des Anschreibens für das Objekt geändert')
     assert.deepEqual((await dates()).effective, { creditDays: 10, debitDays: 21, adjustFromMonths: 1 })
     assert.equal((await letter()).adjustment.from, '2026-04')
-    assert.deepEqual((await letter()).dates, { creditDays: 10, debitDays: 21 })
+    assert.deepEqual((await letter()).dates, { creditDays: 10, debitDays: 21, adjustFromMonths: 1 })
 
     // Ungültiges: 400 und nichts gespeichert, auch die Texte nicht
     for (const url of ['/api/letter-texts', `/api/properties/${propertyId}/letter-texts`]) {

@@ -78,7 +78,7 @@ test('#1038: Termine im Anschreiben', async () => {
   const month = within(dialog).getByRole('combobox', { name: /Neue Vorauszahlung ab/ }) as HTMLSelectElement
   // Der angezeigte Wert ist der gespeicherte: ohne Angabe die Vorgabe
   expect(month.value).toBe('2')
-  expect(month.selectedOptions[0]?.textContent).toBe('Übernächster Monat nach dem Brief (Vorgabe)')
+  expect(month.selectedOptions[0]?.textContent).toBe('Übernächster Monat nach dem Monat des Briefs (Vorgabe)')
   fireEvent.change(within(dialog).getByRole('textbox', { name: /Einzug per Lastschrift nach Tagen/ }), { target: { value: '7' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
   expect(await within(dialog).findAllByText(/14 Kalendertage/, {}, SLOW)).not.toHaveLength(0)
