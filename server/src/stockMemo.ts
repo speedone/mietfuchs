@@ -1,10 +1,13 @@
 // Ergebnisse je Bestand merken (#651, Schritt 3).
 //
 // Abrechnung, Steuer und Verbrauch hängen nur am Bestand und am Tag (`asOf`). Der Bestand aus `readStock` ist tief
-// eingefroren und bleibt derselbe Gegenstand, bis geschrieben wird (db/stockCache.ts). Dieselbe Frage an denselben
+// eingefroren und bleibt derselbe Gegenstand, bis sich eine Tabelle des Bestands ändert (db/stockCache.ts); ein
+// Schreiben nur an anderen Tabellen (Kautionen, Dokumente, Belege) lässt ihn stehen. Dieselbe Frage an denselben
 // Bestand bekommt deshalb dieselbe Antwort, ohne neu zu rechnen: das Cockpit und die Seite „Abrechnung“ teilen die
 // Abrechnung, die Steuer eines Objekts und die Übersicht aller Objekte teilen die Steuer je Objekt.
 //
+// **`compute` liest nichts außerhalb des Bestands** (keine Datenbank, keine Uhr): Was nicht im Bestand steht, kann
+// sich ändern, ohne dass der Bestand ein anderer wird, und das Gemerkte bliebe dann stehen.
 // **Der Schlüssel muss alles nennen, woran das Ergebnis außer dem Bestand hängt**: Objekt, Zeitraum oder Jahr und den
 // Tag, mit dem gerechnet wird. Ein offener (nicht eingefrorener) Bestand, etwa ein Schnappschuss aus einem Test,
 // wird nie gemerkt. Ein Fehler wird nicht gemerkt. Das Ergebnis wird tief eingefroren, weil es allen folgenden

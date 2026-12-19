@@ -440,13 +440,16 @@ export const PRINT_VIEWS = [
         plan = await api.post(`/api/tenancies/${yilmaz.id}/rent-increase/plan`, request)
       }
       if (plan.state === 'blocked') throw new Error(`Mieterhöhung gesperrt: ${plan.refusals.join(' ')}`)
-      const comparable = (address, location, centsPerM2) => ({ address, location, areaM2: 80, centsPerM2 })
+      // #1041: mit Ausstattung, die als Absatz nach der Tabelle steht
+      const comparable = (address, location, centsPerM2) => ({ address, location, areaM2: 80, centsPerM2, equipment: 'Einbauküche, Balkon, Bad mit Fenster' })
       await api.post(`/api/tenancies/${yilmaz.id}/rent-increases`, {
         request, token: plan.token,
         letter: {
           justification: 'comparables', qualifiedSurvey: 'no', recipientName: 'Ayşe und Mehmet Yilmaz', allLandlordsNamed: true, allTenantsNamed: true,
           comparables: [comparable(`${LONG_WORD}straße 1, 12345 Musterstadt`, '1. OG links', 1450), comparable('Ahornweg 5, 12345 Musterstadt', 'EG rechts', 1420), comparable('Birkenstraße 8, 12345 Musterstadt', '2. OG Mitte', 1500)],
           extraParagraph: `Für Rückfragen erreichen Sie uns unter der bekannten Nummer. ${LONG_WORD}`,
+          // #1041: die Aufschlüsselung als Tabelle mit drei Spalten im Druck
+          breakdown: true,
         },
       })
     },

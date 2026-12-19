@@ -8,6 +8,9 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Geändert
 
+- Leistung: Nach dem Speichern liest der Server nur die Daten neu, die sich geändert haben (eine neue Ablesung etwa nur
+  die Ablesungen), nicht mehr den ganzen Bestand samt aller abgeschlossenen Abrechnungen. Die erste Seite nach dem
+  Speichern kommt dadurch bei großen Beständen deutlich schneller ([#651](https://github.com/speedone/mietfuchs/issues/651)).
 - Kosten: Der Reiter „Vergleich zum Vorjahr“ heißt „Überblick & Vorjahr“, denn er zeigt auch den Stand der Abrechnung
   und das Ergebnis je Mieter. „Kosten je Wohnung“ ist ein eigener Reiter mit dem Kalenderjahr in der Kontextzeile;
   der Knopf „Kosten je Wohnung“ unter Wartung, Reiter „Erledigt & Schäden“, führt dorthin
@@ -20,6 +23,15 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Rückfrage. Positionen, für die eine Änderung nicht gilt, bleiben mit Grund außen vor. Gespeichert wird ganz oder gar
   nicht, als ein Eintrag im Verlauf; eine Position einer abgeschlossenen Abrechnung lehnt die Aktion ab
   ([#1012](https://github.com/speedone/mietfuchs/issues/1012)).
+- Mieterhöhung mit Vergleichswohnungen: Je Wohnung lässt sich freiwillig die Ausstattung eintragen, aus Ihrem Bestand
+  vorgeschlagen aus „Ausstattung & Wartung“; das Schreiben nennt sie in einem Absatz nach der Tabelle. Pflicht ist sie
+  nicht (BGH VIII ZR 72/02, VIII ZR 236/18). Auf Wunsch schlüsselt das Schreiben den Monatsbetrag ohne und mit Erhöhung
+  auf (Kaltmiete, Stellplatz, Vorauszahlungen, abzüglich einer Vergütung als Hauswart), mit dem Satz, dass es
+  Vorauszahlungen und Vertrag nicht ändert. Die Vorauszahlungen darin sind die Ihrer Staffeln im Monat der Erhöhung; eine
+  angekündigte Anpassung, die noch nicht in der Staffel steht, nennt ein Satz über der Tabelle. Ändert eine Staffel
+  sich vor der Erhöhung, nennt das Schreiben den Monat, für den der Betrag gilt, statt „bleibt unverändert“. Das Fenster sagt, wenn die Wohnung in einem offenen Verlangen als
+  Vergleichswohnung dient, und dass ein angelegter Entwurf spätere Änderungen nicht übernimmt. Angelegte Schreiben
+  drucken unverändert ([#1041](https://github.com/speedone/mietfuchs/issues/1041)).
 - Heizung: Ein Hinweis fragt, ob der Gaszähler in m³ zählt, wenn er in kWh angelegt ist, seine Stände über eine
   Gasrechnung aber nur etwa ein Zehntel ihrer kWh ergeben (und umgekehrt). Der Hinweis führt zum Zähler und ändert
   keinen Betrag. Ein neuer Gaszähler der Heizanlage bekommt die Einheit m³ vorbelegt
