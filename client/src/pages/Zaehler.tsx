@@ -6,7 +6,7 @@ import YearField from '../components/YearField'
 import type { CostItem, HeatingPlant, HeatingRole, Meter, MeterType, Reading, Unit } from '../types'
 import { METER_TYPE_LABELS } from '../types'
 import { asksReplacementCalibration, buildReadingBody, buildReadingUpdate, EMPTY_READING, ESTIMATE_HELP, latestReading, newReadingForm, PREFILLED_DATE_HINT, READING_STALE_FIELDS, readingQuestion, readingToForm, replacementCalibrationHint, type ReadingField, type ReadingForm } from '../readingForm'
-import { asksCalibration, asksRemote, asksScope, CALIBRATION_MARK_HELP, MARKED_YEAR_HINT, SCOPE_HELP, SCOPE_OPTIONS, calibrationSuggestion, emptyMeterForm, FREE_UNIT_PLACEHOLDER, hasKnownUnits, HEATING_ROLE_HELP, heatingRoleLabel, heatingRoleOptions, houseLabel, meterBody, meterDeleteMessage, meterPlantId, meterScaleHint, meterToForm, SCALE_HELP, scaleRequired, meterTypeChoices, meterTypeHint, meterTypeOptionLabel, meterUnitChoices, meterUnitHint, meterUnitOptions, oldEndText, readingDigits, readingText, INSTALLED_ON_HINT, REMOTE_RULE_TEXT, withMeterType, type MeterField, type MeterForm, type RemoteAnswer } from '../meterForm'
+import { asksCalibration, asksRemote, asksScope, CALIBRATION_MARK_HELP, MARKED_YEAR_HINT, SCOPE_HELP, SCOPE_OPTIONS, calibrationSuggestion, emptyMeterForm, FREE_UNIT_PLACEHOLDER, hasKnownUnits, HEATING_ROLE_HELP, heatingRoleLabel, heatingRoleOptions, houseLabel, meterBody, meterDeleteMessage, meterPlantId, meterScaleHint, meterToForm, SCALE_HELP, scaleRequired, meterTypeChoices, meterTypeHint, meterTypeOptionLabel, meterUnitChoices, meterUnitHint, meterUnitOptions, oldEndText, readingDigits, readingText, INSTALLED_ON_HINT, REMOTE_RULE_TEXT, withHeatingPlant, withHeatingRole, withMeterType, type MeterField, type MeterForm, type RemoteAnswer } from '../meterForm'
 import { plantOptions } from '../heatingForm'
 import { api, errorText, fmtDate } from '../api'
 import { useLoad } from '../useLoad'
@@ -554,13 +554,13 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
             <Field label={<Term id="meterUnit">Einheit</Term>} required={hasKnownUnits(meterForm.type)} hint={meterUnitHint(meterForm) || undefined} {...meterErrors.field('unit')}>
               {hasKnownUnits(meterForm.type)
                 ? (
-                  <select value={meterForm.unit} onChange={(e) => setMeterForm({ ...meterForm, unit: e.target.value, unitDropped: '' })}>
+                  <select value={meterForm.unit} onChange={(e) => setMeterForm({ ...meterForm, unit: e.target.value, unitDropped: '', unitPrefilled: false })}>
                     {/* Durchsicht von #342, S2 und S6: ohne Einheit „Bitte wählen“ statt einer still eingesetzten Vorgabe. */}
                     {meterForm.unit === '' && <option value="">Bitte wählen</option>}
                     {meterUnitOptions(meterForm.type, meterForm.unit).map((u) => <option key={u} value={u}>{u}</option>)}
                   </select>
                 )
-                : <input value={meterForm.unit} placeholder={meterForm.type === 'sonstig' ? FREE_UNIT_PLACEHOLDER : undefined} onChange={(e) => setMeterForm({ ...meterForm, unit: e.target.value })} />}
+                : <input value={meterForm.unit} placeholder={meterForm.type === 'sonstig' ? FREE_UNIT_PLACEHOLDER : undefined} onChange={(e) => setMeterForm({ ...meterForm, unit: e.target.value, unitPrefilled: false })} />}
             </Field>
             {/* Heizung PR 12: Skala und Bewertungsfaktor des Heizkostenverteilers. */}
             {meterForm.type === 'hkv' && (
@@ -577,7 +577,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
             {heatingRoleOptions(meterForm, plants.length > 0).length > 0 && (
               <label className="field">
                 Gehört zur Heizanlage?
-                <select value={heatingRoleOptions(meterForm, true).includes(meterForm.heatingRole as HeatingRole) ? meterForm.heatingRole : ''} onChange={(e) => setMeterForm({ ...meterForm, heatingRole: e.target.value as HeatingRole | '' })}>
+                <select value={heatingRoleOptions(meterForm, true).includes(meterForm.heatingRole as HeatingRole) ? meterForm.heatingRole : ''} onChange={(e) => setMeterForm(withHeatingRole(meterForm, e.target.value as HeatingRole | '', plants))}>
                   <option value="">Nein</option>
                   {heatingRoleOptions(meterForm, true).map((r) => <option key={r} value={r}>{heatingRoleLabel(meterForm, r)}</option>)}
                 </select>
@@ -586,7 +586,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
             )}
             {!meterForm.unitId && meterForm.heatingRole !== '' && plantOptions(plants).length > 0 && (
               <Field label="Heizanlage" required {...meterErrors.field('heatingPlantId')}>
-                <select value={meterForm.heatingPlantId} onChange={(e) => setMeterForm({ ...meterForm, heatingPlantId: e.target.value })}>
+                <select value={meterForm.heatingPlantId} onChange={(e) => setMeterForm(withHeatingPlant(meterForm, e.target.value, plants))}>
                   <option value="">Bitte wählen</option>
                   {plantOptions(plants).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>

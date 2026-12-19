@@ -14,6 +14,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   ([#1010](https://github.com/speedone/mietfuchs/issues/1010)).
 ### Hinzugefügt
 
+- Heizung: Ein Hinweis fragt, ob der Gaszähler in m³ zählt, wenn er in kWh angelegt ist, seine Stände über eine
+  Gasrechnung aber nur etwa ein Zehntel ihrer kWh ergeben (und umgekehrt). Der Hinweis führt zum Zähler und ändert
+  keinen Betrag. Ein neuer Gaszähler der Heizanlage bekommt die Einheit m³ vorbelegt
+  ([#1022](https://github.com/speedone/mietfuchs/issues/1022)).
 - Anschreiben: Termine in der Vorlage, für alle Objekte oder je Objekt. Wie viele Tage nach dem Brief ein Guthaben
   erstattet und eine Nachzahlung per Lastschrift eingezogen wird (mindestens 14 Tage) und ab welchem Monat nach dem
   Brief die neue Vorauszahlung gilt; die Wahl beim Mieter geht vor. Neue Platzhalter `{Zahlungstag}` und
