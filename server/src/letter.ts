@@ -8,8 +8,9 @@
 import type { Property, StatementLetter, TakenConflict } from '../../shared/types.ts'
 import { lettersOf, type LetterSource } from '../../shared/letter.ts'
 import type { Executor } from './db/client.ts'
-import { readInstallationAdjustRules, readInstallationLetterTexts, readPropertyAdjustRules, readPropertyLetterTexts, readTakenSteps, readTenancyLetters } from './db/letters.ts'
+import { readInstallationAdjustRules, readInstallationLetterDates, readInstallationLetterTexts, readPropertyAdjustRules, readPropertyLetterDates, readPropertyLetterTexts, readTakenSteps, readTenancyLetters } from './db/letters.ts'
 import { effectiveAdjustRules } from '../../shared/adjustRules.ts'
+import { effectiveLetterDates } from '../../shared/letterDates.ts'
 
 // Der Schlüssel der Anpassungen je Mieter steht in db/letters.ts (`letterDoc`), eine Stelle.
 export { letterDoc } from './db/letters.ts'
@@ -41,6 +42,8 @@ export async function lettersFor(
     asOf: ctx.asOf,
     // #947: die Vorgaben der Anpassung, je Angabe das Objekt vor der Vorlage aller Objekte
     adjustRules: effectiveAdjustRules(await readInstallationAdjustRules(db), ctx.property ? await readPropertyAdjustRules(db, ctx.property.id) : null),
+    // #1038: die Termine der Vorlage, je Angabe das Objekt vor der Vorlage aller Objekte
+    letterDates: effectiveLetterDates(await readInstallationLetterDates(db), ctx.property ? await readPropertyLetterDates(db, ctx.property.id) : null),
     ...(openBaseRent ? { openBaseRent } : {}),
   }, conflicts)
 }

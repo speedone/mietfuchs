@@ -2444,6 +2444,8 @@ export const settings = sqliteTable(
     printFooter: integer('print_footer', { mode: 'boolean' }),
     // #624: QR-Code zum Bezahlen bei Nachzahlung; ohne Angabe aus.
     printPaymentQr: integer('print_payment_qr', { mode: 'boolean' }),
+    // #1011: die Mieternummer auf Brief und Aufstellung; ohne Angabe aus.
+    printTenantNumber: integer('print_tenant_number', { mode: 'boolean' }),
     landlordAddress: text('landlord_address'),
     landlordContact: text('landlord_contact'),
     // Ohne Wert wurde noch nicht gefragt; 'on' erlaubt die Abfrage bei GitHub.
@@ -2909,6 +2911,31 @@ export const propertyLetterAdjustRules = sqliteTable(
   'property_letter_adjust_rules',
   { propertyId: text('property_id').primaryKey().notNull().references(() => properties.id, { onDelete: 'cascade' }), ...adjustRuleColumns() },
   () => adjustRuleChecks('property_letter_adjust_rules'),
+)
+
+// #1038: Termine der Vorlage des Anschreibens (shared/letterDates.ts): Tage vom Brief bis zur Erstattung eines
+// Guthabens und bis zum Einzug per Lastschrift, Monate bis zur neuen Vorauszahlung. Ebenen wie die Vorgaben der
+// Anpassung; NULL je Spalte heißt „die Ebene darüber gilt“, ohne jede Angabe keine Zeile. Grenzen wie `parseLetterDates`.
+const letterDateColumns = () => ({
+  creditDays: integer('credit_days'),
+  debitDays: integer('debit_days'),
+  adjustFromMonths: integer('adjust_from_months'),
+})
+const letterDateChecks = (table: string) => [
+  check(`${table}_credit_valid`, sql.raw(`"credit_days" IS NULL OR (typeof("credit_days") = 'integer' AND "credit_days" BETWEEN 1 AND 365)`)),
+  check(`${table}_debit_valid`, sql.raw(`"debit_days" IS NULL OR (typeof("debit_days") = 'integer' AND "debit_days" BETWEEN 14 AND 365)`)),
+  check(`${table}_months_valid`, sql.raw(`"adjust_from_months" IS NULL OR (typeof("adjust_from_months") = 'integer' AND "adjust_from_months" BETWEEN 1 AND 12)`)),
+]
+export const letterDates = sqliteTable(
+  'letter_dates',
+  { id: integer('id').primaryKey().notNull(), ...letterDateColumns() },
+  (t) => [check('letter_dates_id_valid', sql`${t.id} = 1`), ...letterDateChecks('letter_dates')],
+)
+// Fällt mit dem Objekt wie seine Texte.
+export const propertyLetterDates = sqliteTable(
+  'property_letter_dates',
+  { propertyId: text('property_id').primaryKey().notNull().references(() => properties.id, { onDelete: 'cascade' }), ...letterDateColumns() },
+  () => letterDateChecks('property_letter_dates'),
 )
 
 // Die Vorlagen der freien Texte im Schreiben einer Mieterhöhung (#793), wie die des Anschreibens: eine Tabelle je

@@ -877,7 +877,7 @@ const EXAMPLE_RESULT = new Map<string, RegExp>([
   ['homeownersFee', /2\.700 € als Werbungskosten abziehbar/], ['acquisitionRelatedCosts', /32\.400 €/], ['spread82b', /3\.333,33 €/],
   ['heatingPeriod', /01\.05\.2025–30\.04\.2026/], ['separateHeatingSettlement', /Nachzahlung 24,00 €/], ['fuelStock', /5\.650 €/],
   ['perUnitHeating', /beim OG 48 €/], ['boilerSwap', /525 € bleiben bei Ihnen/], ['heatDelivery', /Heizkosten sind 7\.350 €/],
-  ['eInvoice', /59,50 €/], ['creditMovedOut', /überwiesen/], ['directDebit', /14\.04\.2026/],
+  ['eInvoice', /59,50 €/], ['creditMovedOut', /überwiesen/], ['directDebit', /14\.04\.2026/], ['letterDates', /25\.03\.2026/],
   ['prepaymentInvoice', /100 € netto und 19 € Steuer als Guthaben/], ['vatOnBackPayment', /Voranmeldung für April/],
 ])
 

@@ -4,7 +4,7 @@
 // abweichend je Objekt und einmalig je Mieter (Abrechnung).
 import { useEffect, useRef, useState } from 'react'
 import type { LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts } from '../types'
-import { ADJUSTMENT_MODES, adjustmentHint, endsBeforeHint, exceedsOnePage, fieldsFor, LETTER_BLOCKS, movedOutTexts, OFFSET_BENEFITS_CONFIRMATION, OFFSET_BENEFITS_EXCLUDED, sameAmountHint, splitSentence, withLaterFields } from '../../../shared/letter.ts'
+import { ADJUSTMENT_MODES, adjustmentHint, endsBeforeHint, exceedsOnePage, fieldsFor, LETTER_BLOCKS, movedOutTexts, OFFSET_BENEFITS_CONFIRMATION, OFFSET_BENEFITS_EXCLUDED, printFieldValues, sameAmountHint, splitSentence, withLaterFields } from '../../../shared/letter.ts'
 import { EPC_PURPOSE_MAX, epcText } from '../../../shared/epcQr.ts'
 import { secondPrepaymentLabel } from '../../../shared/heatingModel.ts'
 import MonthField from './MonthField'
@@ -21,7 +21,8 @@ import {
   type LetterDraft, type LetterFieldKey, type LetterLevel,
 } from '../letterForm'
 import { adjustRulesBody, adjustRulesDraftOf, adjustRulesProblems, directionOptions, stepOptions, type DirectionChoice } from '../adjustRulesForm'
-import type { AdjustRules, AdjustRulesLayer } from '../../../shared/types.ts'
+import type { AdjustRules, AdjustRulesLayer, LetterDates, LetterDatesLayer } from '../../../shared/types.ts'
+import { adjustFromHintText, DATES_WITHOUT_PLACEHOLDER, datesWithoutPlaceholder, draftDays, letterDatesBody, letterDatesDraftOf, letterDatesProblems, monthOptions, NEXT_MONTH_HINT, nextMonthChosen, shortPayDayHint, type AdjustFromRule } from '../letterDatesForm'
 
 export type LetterSave = {
   texts: Partial<Record<LetterBlock, string | null>>
@@ -31,6 +32,8 @@ export type LetterSave = {
   printLetter?: boolean | null
   // #947: die Vorgaben der Anpassung dieser Ebene, nur wenn sie sich geändert haben; `null` je Angabe heißt „Ebene darüber“.
   rules?: AdjustRulesLayer
+  // #1038: die Termine dieser Ebene, nur wenn sie sich geändert haben; `null` je Angabe heißt „Ebene darüber“.
+  dates?: LetterDatesLayer
   // #1013: die Aufrechnung mit offener Grundmiete, nur wenn sie sich geändert hat
   offset?: boolean
 }
@@ -50,7 +53,7 @@ type Props = {
   // `beforeAt` (#762): das „bisher“ des Briefs zu einem Monat der Anpassung und dem neuen Betrag samt Teil
   // (`prepaymentBeforeAt`), für Vorschau und Satz zu den Teilen; `differs: false` heißt, der Brief kündigt nichts an.
   // `end` (#762): das Ende des Mietverhältnisses; endet es vor dem Monat, kündigt der Brief nichts an (`endsBeforeHint`).
-  adjust?: { mode: LetterAdjustmentMode, cents: number | null, suggestedCents?: number, own?: boolean, defaultMode?: LetterAdjustmentMode, from?: string | null, defaultFrom?: string, currentAt?: (month: string) => number | null, periodTo?: string, beforeAt?: (month: string, target: { cents: number, heatingCents: number | null } | null) => { cents: number, heatingCents: number, differs: boolean } | null, end?: string | null, split?: SplitInfo, withheld?: string | null }
+  adjust?: { mode: LetterAdjustmentMode, cents: number | null, suggestedCents?: number, own?: boolean, defaultMode?: LetterAdjustmentMode, from?: string | null, defaultFrom?: string, currentAt?: (month: string) => number | null, periodTo?: string, beforeAt?: (month: string, target: { cents: number, heatingCents: number | null } | null) => { cents: number, heatingCents: number, differs: boolean } | null, end?: string | null, split?: SplitInfo, withheld?: string | null, fromRule?: AdjustFromRule }
   // Mieter: welche Bausteine sein Anschreiben zeigt; die übrigen tragen „erscheint hier nicht“
   shown?: readonly LetterBlock[]
   // Teil 2: „Anschreiben mitdrucken“. Installation: ja oder nein (`base` fehlt); Objekt: wie die Vorgabe (`null`,
@@ -59,6 +62,9 @@ type Props = {
   // #947: Vorgaben der Anpassung (alle Objekte, Objekt): was diese Ebene festlegt (`own`) und was ohne sie gilt (`inherited`:
   // bei allen Objekten die Vorgaben von Mietfuchs, am Objekt die Vorlage aller Objekte). Fehlt es, fragt das Fenster nicht.
   rules?: { own: AdjustRulesLayer, inherited: AdjustRules }
+  // #1038: Termine der Vorlage (alle Objekte, Objekt): was diese Ebene festlegt und was ohne sie gilt. Fehlt es, fragt
+  // das Fenster nicht.
+  dates?: { own: LetterDatesLayer, inherited: LetterDates }
   // #691: Das Mietverhältnis ist beendet; ein eigener Text des Mieters zum Guthaben druckt dann als „Guthaben nach dem
   // Auszug“ (`movedOutTexts`, dieselbe Regel wie der Brief)
   ended?: boolean
@@ -90,9 +96,9 @@ const centsText = (cents: number | null): string => (cents === null ? '' : (cent
 
 const PRINT_CHOICES = [{ id: 'inherit', value: null }, { id: 'yes', value: true }, { id: 'no', value: false }] as const
 
-export default function LetterDrawer({ open, level, title, intro, base, own, values, adjust, shown, printLetter, rules, salutations, ended = false, vatFields = false, offset, onClose, onSave }: Props) {
+export default function LetterDrawer({ open, level, title, intro, base, own, values, adjust, shown, printLetter, rules, dates, salutations, ended = false, vatFields = false, offset, onClose, onSave }: Props) {
   const rulesLevel = level === 'property' ? 'property' : 'installation'
-  const initial = (): LetterDraft => ({ own: ownOf(own), adjust: adjust?.mode ?? 'none', adjustOwn: adjust?.own ?? true, customCents: centsText(adjust?.cents ?? null), customHeatingCents: centsText(adjust?.split?.heatingCents ?? null), adjustFrom: adjust?.from ?? null, printLetter: printLetter?.value ?? null, ...(offset ? { offset: offset.chosen, offsetConfirmed: offset.chosen } : {}), ...(rules ? { rules: adjustRulesDraftOf(rules.own, rulesLevel) } : {}) })
+  const initial = (): LetterDraft => ({ own: ownOf(own), adjust: adjust?.mode ?? 'none', adjustOwn: adjust?.own ?? true, customCents: centsText(adjust?.cents ?? null), customHeatingCents: centsText(adjust?.split?.heatingCents ?? null), adjustFrom: adjust?.from ?? null, printLetter: printLetter?.value ?? null, ...(offset ? { offset: offset.chosen, offsetConfirmed: offset.chosen } : {}), ...(rules ? { rules: adjustRulesDraftOf(rules.own, rulesLevel) } : {}), ...(dates ? { dates: letterDatesDraftOf(dates.own, rulesLevel) } : {}) })
   const [draft, setDraft] = useState<LetterDraft>(initial)
   // Beim Öffnen der gespeicherte Stand; ein offenes Fenster behält seine Eingaben.
   useEffect(() => { if (open) setDraft(initial()) }, [open])
@@ -128,11 +134,18 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
   // #762, Durchsicht M1: Gilt der Betrag bis zum Ende des Zeitraums durchgehend (`differs: false`), kündigt der Brief ebenso nichts an.
   const steady = beforeNow?.differs === false
   const sameHint = level === 'tenancy' && !endsHint && adjust?.currentAt && /^\d{4}-\d{2}$/.test(shownFrom) && (steady || !partsDiffer) ? sameAmountHint(draftCents, steady ? draftCents : adjust.currentAt(shownFrom), shownFrom) : null
+  // #1038, Durchsicht: die Tage, die erst der Druck kennt, als Beispiel ab heute mit den Tagen des Entwurfs (Vorlage, Objekt)
+  // (beim Mieter setzt die Seite sie schon in `values`); sonst stünden {Zahlungstag}, {Erstattungstag} und {Einzugstag} nackt in der Vorschau.
+  const deadlineDays = Number(values.Zahlungsfrist) || null
+  const daysNow = dates && draft.dates ? draftDays(draft.dates, dates.inherited) : { creditDays: null, debitDays: null }
+  const printValues = printFieldValues(localToday(), { deadlineDays, ...(daysNow.creditDays !== null ? { creditDays: daysNow.creditDays } : {}), ...(daysNow.debitDays !== null ? { debitDays: daysNow.debitDays } : {}) })
+  const datesUnused = dates && draft.dates ? datesWithoutPlaceholder(daysNow, { credit: shownText(draft, base, 'credit'), creditMovedOut: shownText(draft, base, 'creditMovedOut'), backPaymentDebit: shownText(draft, base, 'backPaymentDebit') }) : []
+  const shortPay = shortPayDayHint(deadlineDays, shownText(draft, base, 'backPayment'))
   // #903, #897: `{BankverbindungMieter}` und `{Kaution}` stehen in den Werten nur, wo sie vom Druck ohne Angabe abweichen
   // (`withLaterFields`); sonst stünde der Platzhalter nackt in der Vorschau.
-  const previewValues = level === 'tenancy' ? { ...withLaterFields(values), ...(beforeNow === null ? {} : { VorauszahlungBisher: fmtEuro(beforeNow.cents) }), VorauszahlungNeu: draftNewCents(draft, suggested), AnpassungAb: /^\d{4}-\d{2}$/.test(shownFrom) ? monthLabel(shownFrom) : '', Aufteilung: endsHint ? '' : splitText, ...offsetPreviewValues(draft.offset === true, offset?.active === true && offset.chosen) }
+  const previewValues = level === 'tenancy' ? { ...printValues, ...withLaterFields(values), ...(beforeNow === null ? {} : { VorauszahlungBisher: fmtEuro(beforeNow.cents) }), VorauszahlungNeu: draftNewCents(draft, suggested), AnpassungAb: /^\d{4}-\d{2}$/.test(shownFrom) ? monthLabel(shownFrom) : '', Aufteilung: endsHint ? '' : splitText, ...offsetPreviewValues(draft.offset === true, offset?.active === true && offset.chosen) }
     // Werte einer vor #704 abgeschlossenen Abrechnung kennen „Aufteilung“ nicht; der Platzhalter stünde sonst nackt in der Vorschau.
-    : withLaterFields(values)
+    : { ...withLaterFields(values), ...printValues }
   // #624: Der Verwendungszweck ist kein Absatz des Briefs, er steht nur im QR-Code.
   // #1013: die Bausteine mit der Wahl der Aufrechnung im Entwurf
   const shownNow = shown && offset ? offsetShown(shown, offset, draft.offset === true, ended) : shown
@@ -144,7 +157,7 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
 
   function save() {
     void run(async () => {
-      const problems = [...letterProblems(draft, base, level, { split: !!splitNow, coversWater: adjust?.split?.coversWater === true }), ...(draft.rules ? adjustRulesProblems(draft.rules) : [])]
+      const problems = [...letterProblems(draft, base, level, { split: !!splitNow, coversWater: adjust?.split?.coversWater === true }), ...(draft.rules ? adjustRulesProblems(draft.rules) : []), ...(draft.dates ? letterDatesProblems(draft.dates, rulesLevel) : [])]
       if (problems.length > 0) {
         errors.report(problems)
         return
@@ -162,8 +175,10 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
       const rulesSave = rules && draft.rules ? adjustRulesBody(draft.rules) : null
       const offsetChanged = offset !== undefined && (draft.offset === true) !== offset.chosen
       const rulesChanged = rules !== undefined && rulesSave !== null && JSON.stringify(rulesSave) !== JSON.stringify(adjustRulesBody(adjustRulesDraftOf(rules.own, rulesLevel)))
+      const datesSave = dates && draft.dates ? letterDatesBody(draft.dates, rulesLevel) : null
+      const datesChanged = dates !== undefined && datesSave !== null && JSON.stringify(datesSave) !== JSON.stringify(letterDatesBody(letterDatesDraftOf(dates.own, rulesLevel), rulesLevel))
       try {
-        await onSave({ texts: textChanges(ownOf(own), draft.own), ...(adjustChanged ? { adjust: adjustSave } : {}), ...(printChanged ? { printLetter: draft.printLetter ?? null } : {}), ...(offsetChanged ? { offset: draft.offset === true } : {}), ...(rulesChanged && rulesSave ? { rules: rulesSave } : {}) })
+        await onSave({ texts: textChanges(ownOf(own), draft.own), ...(adjustChanged ? { adjust: adjustSave } : {}), ...(printChanged ? { printLetter: draft.printLetter ?? null } : {}), ...(offsetChanged ? { offset: draft.offset === true } : {}), ...(rulesChanged && rulesSave ? { rules: rulesSave } : {}), ...(datesChanged && datesSave ? { dates: datesSave } : {}) })
       } catch (e) {
         errors.set(`Nicht gespeichert: ${errorText(e)}`)
       }
@@ -249,12 +264,13 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
             width="s"
             value={shownFrom}
             today={localToday()}
-            hint="Vorgabe von Mietfuchs: der übernächste Monat nach dem Tag des Briefs. § 560 Abs. 4 BGB nennt keine Frist; früher geht nach AG Mannheim, 8 C 552/06, schon der nächste Fälligkeitstermin."
+            hint={adjustFromHintText(adjust?.fromRule ?? { months: 2, source: 'default' })}
             {...errors.field('adjustFrom')}
             onChange={(v) => setDraft((d) => ({ ...d, adjustFrom: v === adjust?.defaultFrom ? null : v, adjustOwn: true }))}
           />
         )}
         {level === 'tenancy' && !draft.adjustOwn && adjust?.withheld && <NoticeBox level="hint" action={adjust.withheld} />}
+        {level === 'tenancy' && draft.adjust !== 'none' && adjust?.fromRule?.months === 1 && draft.adjustFrom === null && <NoticeBox level="hint" action={NEXT_MONTH_HINT} />}
         {fromHint && <NoticeBox level="hint" action={fromHint} />}
         {sameHint && <NoticeBox level="hint" action={sameHint} />}
         {endsHint && <NoticeBox level="warning" action={endsHint} />}
@@ -283,8 +299,11 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
         </div>
       )}
       {rules && draft.rules && <AdjustRulesFields level={rulesLevel} draft={draft.rules} inherited={rules.inherited} errors={errors} onChange={(next) => setDraft((d) => (d.rules ? { ...d, rules: { ...d.rules, ...next } } : d))} />}
+      {dates && draft.dates && <LetterDatesFields level={rulesLevel} draft={draft.dates} inherited={dates.inherited} errors={errors} onChange={(next) => setDraft((d) => (d.dates ? { ...d, dates: { ...d.dates, ...next } } : d))} />}
       {/* K3 der Durchsicht zu PR #435: auf jeder Ebene, auch ohne Auswahl der Anpassung (Objekt) */}
       {lacksSplit && <NoticeBox level="hint" action={`Ihr Text zur Anpassung nennt die Teile für ${secondPrepaymentLabel(adjust?.split?.coversWater, 'short')} und übrige Nebenkosten nicht. Mit dem Platzhalter {Aufteilung} steht im Brief, um wie viel sich jede der beiden Vorauszahlungen ändert.`} />}
+      {datesUnused.map((k) => <NoticeBox key={k} level="hint" action={DATES_WITHOUT_PLACEHOLDER[k]} />)}
+      {shortPay && <NoticeBox level="hint" action={shortPay} />}
       {lacksMonth && <NoticeBox level="hint" action={`Ihr Text zur Anpassung nennt den Monat nicht. Mit dem Platzhalter {AnpassungAb} steht ${level === 'tenancy' && /^\d{4}-\d{2}$/.test(shownFrom) ? monthLabel(shownFrom) : 'der Monat'} im Brief, und „In die Staffel übernehmen“ nimmt nach dem Abschluss denselben Monat.`} />}
       {LETTER_BLOCKS.map((b) => {
         // #691, Nachprüfung: beim Mieter nach dem Auszug, was der Brief druckt (`movedOutTexts`)
@@ -333,6 +352,42 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
         )
       })}
     </Drawer>
+  )
+}
+
+// #1038: Termine im Anschreiben; leer gilt die Ebene darüber, zuletzt die Zahlungsfrist bzw. der übernächste Monat.
+function LetterDatesFields({ level, draft, inherited, errors, onChange }: {
+  level: 'installation' | 'property'
+  draft: NonNullable<LetterDraft['dates']>
+  inherited: LetterDates
+  errors: ReturnType<typeof useFormError<LetterFieldKey>>
+  onChange: (next: Partial<NonNullable<LetterDraft['dates']>>) => void
+}) {
+  const daysHint = (days: number | null) => (level === 'property' && days !== null ? `Leer: wie in der Vorlage, ${days} Tage nach dem Brief.` : 'Leer: nach der Zahlungsfrist.')
+  // Durchsicht: der geerbte Wert als Platzhalter, wie in den Vorgaben der Anpassung
+  const daysPlaceholder = (days: number | null) => (level === 'property' && days !== null ? `wie in der Vorlage: ${days}` : 'nach der Zahlungsfrist')
+  return (
+    <fieldset className="no-connection">
+      <legend className="field-legend">Termine im Anschreiben</legend>
+      <p className="muted text-s m-0">
+        Gerechnet wird ab dem Datum des Briefs. Die Platzhalter {'{Zahlungstag}'} und {'{Erstattungstag}'} setzen den Tag ein.
+        Eine Wahl am einzelnen Mieter geht beim Monat der neuen Vorauszahlung vor.
+      </p>
+      <div className="field-grid">
+        <Field label="Erstattung nach Tagen" width="s" hint={daysHint(inherited.creditDays)} {...errors.field('creditDays')}>
+          <input inputMode="numeric" value={draft.creditDays} placeholder={daysPlaceholder(inherited.creditDays)} onChange={(e) => onChange({ creditDays: e.target.value })} />
+        </Field>
+        <Field label="Einzug per Lastschrift nach Tagen" width="s" hint={`${daysHint(inherited.debitDays)} Mindestens 14 Tage.`} {...errors.field('debitDays')}>
+          <input inputMode="numeric" value={draft.debitDays} placeholder={daysPlaceholder(inherited.debitDays)} onChange={(e) => onChange({ debitDays: e.target.value })} />
+        </Field>
+      </div>
+      <Field label="Neue Vorauszahlung ab" width="l" hint="Nie ein Monat im abgerechneten Zeitraum.">
+        <select value={draft.adjustFromMonths} onChange={(e) => onChange({ adjustFromMonths: e.target.value })}>
+          {monthOptions(level, inherited.adjustFromMonths).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      </Field>
+      {nextMonthChosen(draft, inherited.adjustFromMonths) && <NoticeBox level="hint" action={NEXT_MONTH_HINT} />}
+    </fieldset>
   )
 }
 
