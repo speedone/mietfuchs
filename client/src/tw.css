@@ -784,10 +784,10 @@
   }
 }
 
-/* Die Tippfläche des Kontrollkästchens je Beleg im Eingang (#974): ein Label um das Kästchen, so groß wie `--target`
-   (WCAG 2.5.8, am Handy 44 px). */
+/* Die Tippfläche des Kontrollkästchens je Beleg im Eingang (#974) und je Kostenposition (#1012, `row-select`): ein Label
+   um das Kästchen, so groß wie `--target` (WCAG 2.5.8, am Handy 44 px). */
 @layer components {
-  .receipt-select {
+  .receipt-select, .row-select {
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;

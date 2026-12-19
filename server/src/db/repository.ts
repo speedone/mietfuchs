@@ -77,6 +77,7 @@ import { splitBlocker } from '../../../shared/splitPart.ts'
 import { COST_NOTE_MAX } from '../../../shared/costItem.ts'
 import { tenancyStamp } from '../../../shared/tenancyStamp.ts'
 import { recordMark } from '../../../shared/recordMark.ts'
+import { costItemMark, deductionSources, isBulkKey, keyBlocker, skipReasonText, taxYearBlocker, type BulkChange } from '../../../shared/costBulk.ts'
 import { balancesIn } from '../settlementClaims.ts'
 import { allowsSpread, isSpreadYears, spreadPartsRefusal, spreadQuestions, spreadRestQuestions } from '../../../shared/spread.ts'
 import { allowsPaidOn, isPaidOnDate, joinQuestions, paidOnQuestions, splitPaidOnQuestions, taxYearQuestions, type YearSpan } from '../../../shared/paidOn.ts'
@@ -4168,6 +4169,104 @@ export async function setCostItemsInputVat(db: Database, body: unknown): Promise
   })
   const saved = new Map((await readCostItems(db)).map((c) => [c.id, c]))
   return next.flatMap(({ entity }) => { const c = saved.get(entity.id); return c ? [c] : [] })
+}
+
+// ---------- Mehrere Positionen gemeinsam (#1012) ----------
+//
+// Entwurf docs/superpowers/specs/2026-12-19-kosten-mehrfachauswahl-design.md. Ganz oder gar nicht: Prüfen und Schreiben
+// in einer Transaktion des einen Schreibvorgangs der Route, also eine Gruppe im Verlauf. Welche Position eine Änderung
+// zulässt, sagt shared/costBulk.ts (dieselbe Regel wie die Seite); geschrieben wird über denselben Wächter wie das
+// Fenster „Bearbeiten“ (`updateEntity`). Eine Position eines abgeschlossenen Zeitraums lehnt alles ab: Wer dort ändert,
+// tut es einzeln mit den Hinweisen des Formulars.
+export class CostBulkError extends Error {
+  status: 400 | 404 | 409
+  constructor(status: 400 | 404 | 409, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+export const COST_BULK_MAX = 1000
+const quoted = (list: readonly CostItem[]): string => list.map((c) => `„${c.description}“`).join(', ')
+
+// Die Positionen der Anfrage, gegen ihren Stand aus der Liste (`mark`, Pflicht) und das Objekt geprüft.
+async function bulkSelection(db: Executor, propertyId: string, body: unknown, nothing: string): Promise<CostItem[]> {
+  const rows = raw(body, 'items')
+  if (!Array.isArray(rows) || rows.length === 0) throw new CostBulkError(400, `Es fehlt die Liste der Positionen. ${nothing}`)
+  if (rows.length > COST_BULK_MAX) throw new CostBulkError(400, `Auf einmal lassen sich höchstens ${COST_BULK_MAX} Positionen bearbeiten. Bitte wählen Sie weniger aus.`)
+  const all = new Map((await readCostItems(db)).map((c) => [c.id, c]))
+  const seen = new Set<string>()
+  const out: CostItem[] = []
+  for (const row of rows) {
+    const id = raw(row, 'id')
+    const mark = raw(row, 'mark')
+    if (typeof id !== 'string' || typeof mark !== 'string') throw new CostBulkError(400, `Zu jeder Position gehören Kennung und Stand. ${nothing}`)
+    if (seen.has(id)) throw new CostBulkError(400, `Eine Position steht doppelt in der Liste. ${nothing}`)
+    seen.add(id)
+    const current = all.get(id)
+    if (current === undefined) throw new CostBulkError(404, `Eine der Positionen gibt es nicht mehr. Bitte laden Sie die Seite neu. ${nothing}`)
+    if (current.propertyId !== propertyId) throw new CostBulkError(409, `„${current.description}“ gehört zu einem anderen Objekt. Bitte laden Sie die Seite neu. ${nothing}`)
+    if (costItemMark(current) !== mark) {
+      throw new StaleRecordError(`„${current.description}“ wurde inzwischen geändert. ${nothing} Die Liste ist neu geladen; prüfen Sie die Auswahl und versuchen Sie es erneut.`, current)
+    }
+    out.push(current)
+  }
+  const closed: CostItem[] = []
+  for (const c of out) if (await itemPeriodClosed(db, c)) closed.push(c)
+  if (closed.length > 0) {
+    throw new CostBulkError(409, `Die Abrechnung ist abgeschlossen für ${quoted(closed)}; sie bleibt, wie sie verschickt wurde. ` +
+      `Positionen darin ändern Sie einzeln im Fenster „Bearbeiten“, oder Sie öffnen die Abrechnung wieder. ${nothing}`)
+  }
+  return out
+}
+
+function bulkChangeOf(body: unknown): BulkChange {
+  const change = raw(body, 'change')
+  const key = raw(change, 'key')
+  const taxYear = raw(change, 'taxYear')
+  if (key !== undefined && taxYear === undefined) {
+    if (!isBulkKey(key)) throw new CostBulkError(400, 'Gemeinsam lässt sich nur „nach Wohnfläche“, „nach Personenzahl“ oder „nach Wohneinheiten“ setzen. Gespeichert wurde nichts.')
+    return { key }
+  }
+  if (taxYear !== undefined && key === undefined && typeof taxYear === 'number' && Number.isInteger(taxYear)) return { taxYear }
+  throw new CostBulkError(400, 'Es fehlt, was geändert werden soll. Gespeichert wurde nichts.')
+}
+
+export async function bulkCostItems(db: Database, propertyId: string, body: unknown): Promise<CostItem[]> {
+  const nothing = 'Gespeichert wurde nichts.'
+  const change = bulkChangeOf(body)
+  const patch = 'key' in change ? { key: change.key } : { taxYear: change.taxYear }
+  const ids: string[] = []
+  await db.transaction(async (tx) => {
+    const chosen = await bulkSelection(tx, propertyId, body, nothing)
+    const sources = deductionSources(await readCostItems(tx))
+    for (const current of chosen) {
+      const blocker = 'key' in change ? keyBlocker(current, sources) : taxYearBlocker(current, await yearSpanOf(tx, current), change.taxYear)
+      if (blocker !== null) throw new CostBulkError(400, `„${current.description}“ lässt sich so nicht gemeinsam ändern: ${skipReasonText(blocker)}. ${nothing}`)
+    }
+    for (const current of chosen) {
+      const entity = mergeCostItem(current, patch)
+      await guardCostItem(tx, current, entity, patch)
+      await costItemCollection.replace(tx, entity)
+      await costItemCollection.afterReplace?.(tx, current, entity, patch)
+      ids.push(current.id)
+    }
+  })
+  const saved = new Map((await readCostItems(db)).map((c) => [c.id, c]))
+  return ids.flatMap((id) => { const c = saved.get(id); return c ? [c] : [] })
+}
+
+export async function deleteCostItems(db: Database, propertyId: string, body: unknown): Promise<number> {
+  let n = 0
+  await db.transaction(async (tx) => {
+    const chosen = await bulkSelection(tx, propertyId, body, 'Gelöscht wurde nichts.')
+    // Abzüge beim Betriebsstrom zuerst (Gegenprüfung M4): Ihre Stromrechnung lässt sich erst ohne sie löschen.
+    const ordered = [...chosen.filter((c) => c.operatingPower === 'deduction'), ...chosen.filter((c) => c.operatingPower !== 'deduction')]
+    for (const c of ordered) {
+      await costItemCollection.remove(tx, c.id)
+      n++
+    }
+  })
+  return n
 }
 
 // ---------- Löschen ----------
