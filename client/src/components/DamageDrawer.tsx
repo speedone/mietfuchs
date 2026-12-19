@@ -11,9 +11,10 @@ import { useOptionalProperty, withProperty } from '../property'
 import { ifUnchanged, isStale, staleText, useSeenRecord } from '../staleRecord'
 import type { Damage, Equipment, Tenancy, Unit, WorkEntry } from '../../../shared/types.ts'
 import { isDamageCause, isDamageInsurance, isDamageStatus } from '../../../shared/damages.ts'
+import type { DamageKind } from '../../../shared/types.ts'
 import { useSaving } from '../useSaving'
 import {
-  DAMAGE_CAUSE_OPTIONS, DAMAGE_INSURANCE_OPTIONS, DAMAGE_MONEY_HINT, DAMAGE_STALE_FIELDS, DAMAGE_STATUS_OPTIONS, DEPOSIT_DAMAGE_TEXT,
+  DAMAGE_CAUSE_OPTIONS, DAMAGE_INSURANCE_OPTIONS, DAMAGE_KIND_HINT, DAMAGE_MONEY_HINT, REQUEST_MONEY_HINT, damageKindOptions, withDamageKind, DAMAGE_STALE_FIELDS, DAMAGE_STATUS_OPTIONS, DEPOSIT_DAMAGE_TEXT,
   clipLabel, damageBody, damageDeleteQuestion, damageFormOf, damageRecordLines, damageTenancyOptions, depositJumpOf, insuranceHint, unitOfPlace, withDamagePlace,
   withDamageStatus, type DamageField,
 } from '../damageForm'
@@ -25,9 +26,11 @@ import { useFormError } from './ErrorSummary'
 import { useConfirm, useToast } from './feedback'
 import Field from './Field'
 
-export default function DamageDrawer({ propertyId, damage, place, units, equipment, tenancies, works, today, onSaved, onClose, onStale, onDeposit, onOpenWork, onNewWork }: {
+export default function DamageDrawer({ propertyId, damage, kind = null, place, units, equipment, tenancies, works, today, onSaved, onClose, onStale, onDeposit, onOpenWork, onNewWork }: {
   propertyId: string | null
   damage: Damage | null
+  // Beim Anlegen: Meldung (#893) oder Schaden (`null`)
+  kind?: DamageKind | null
   // Vorbelegter Ort beim Anlegen aus einer Zeile (`unit:…`, `equipment:…`)
   place?: string
   units: readonly Pick<Unit, 'id' | 'name'>[]
@@ -45,7 +48,7 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
   onOpenWork?: (workId: string) => void
   onNewWork?: () => void
 }) {
-  const [form, setForm] = useState(() => damageFormOf(damage, today, place, equipment, tenancies))
+  const [form, setForm] = useState(() => damageFormOf(damage, today, place, equipment, tenancies, kind))
   const seen = useSeenRecord(damage?.id, damage ? [damage] : [], {
     load: () => api<Damage[]>(withProperty('/api/damages', propertyId)),
     adopt: (now) => setForm(damageFormOf(now, today)),
@@ -60,9 +63,13 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
   const deposit = depositJumpOf(form)
   const insurance = insuranceHint(form)
   const records = damageRecordLines(works, [])
+  const request = form.kind === 'request'
+  const noun = request ? 'Meldung' : 'Schaden'
+  const kinds = damageKindOptions(form)
+  const blockedKind = kinds.find((o) => o.disabled)
   const path = damage ? `/api/damages/${encodeURIComponent(damage.id)}` : '/api/damages'
   // Geändert gegen den gesehenen Stand: dann wird vor dem Sprung in eine Arbeit gespeichert (Durchsicht S5, Muster WorkDrawer)
-  const changed = creating || !sameDraft(form, damageFormOf(seen.current ?? damage, today, place, equipment, tenancies))
+  const changed = creating || !sameDraft(form, damageFormOf(seen.current ?? damage, today, place, equipment, tenancies, kind))
 
   // Speichert; `false` bei einer Meldung (sie steht dann im Fuß des Fensters).
   async function store(): Promise<boolean> {
@@ -73,7 +80,8 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
     }
     try {
       await api(withProperty(path, propertyId), { method: creating ? 'POST' : 'PUT', body: JSON.stringify(creating ? result.body : { ...result.body, ...ifUnchanged(seen.current) }) })
-      toast(creating ? `Schaden „${result.body.title}“ angelegt.` : `Schaden „${result.body.title}“ gespeichert.`)
+      const said = result.body.kind === 'request' ? 'Meldung' : 'Schaden'
+      toast(creating ? `${said} „${result.body.title}“ angelegt.` : `${said} „${result.body.title}“ gespeichert.`)
       return true
     } catch (e) {
       errors.show(staleText(e, seen.current, DAMAGE_STALE_FIELDS) ?? errorText(e))
@@ -97,11 +105,11 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
 
   async function remove() {
     if (!damage) return
-    const ok = await confirm({ title: `Schaden „${damage.title}“ löschen?`, message: damageDeleteQuestion(works.length), confirmLabel: 'Löschen', danger: true })
+    const ok = await confirm({ title: `${noun} „${damage.title}“ löschen?`, message: damageDeleteQuestion(works.length, request), confirmLabel: 'Löschen', danger: true })
     if (!ok) return
     try {
       await api(withProperty(path, propertyId), { method: 'DELETE' })
-      toast('Schaden gelöscht.')
+      toast(`${noun} gelöscht.`)
       onSaved()
     } catch (e) {
       errors.show(errorText(e))
@@ -109,16 +117,27 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
   }
 
   return (
-    <Drawer open title={damage ? 'Schaden bearbeiten' : 'Schaden anlegen'} width={560} onClose={onClose}
+    <Drawer open title={`${noun} ${damage ? 'bearbeiten' : 'anlegen'}`} width={560} onClose={onClose}
       remove={creating ? undefined : { onRemove: () => void remove() }}
       value={form} busy={saving.busy} errors={errors} onSubmit={() => void saving.run(submit)}
       actions={<button className="btn" disabled={saving.busy} onClick={() => void saving.run(submit)}>{creating ? 'Anlegen' : 'Speichern'}</button>}>
       <div className="field-group">
-        <Field label="Titel" required {...errors.field('title')} hint="Kurz, etwa „Balkontür beschädigt“ oder „Wasserfleck an der Decke“.">
+        {!creating && (
+          <Field label="Art" hint={blockedKind?.reason ?? DAMAGE_KIND_HINT}>
+            <select value={form.kind ?? ''} onChange={(e) => {
+              const v = kinds.find((o) => o.value === e.target.value && !o.disabled)?.value
+              if (v !== undefined) setForm(withDamageKind(form, v))
+            }}>
+              {kinds.map((o) => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
+            </select>
+          </Field>
+        )}
+        <Field label={request ? 'Was wurde gemeldet' : 'Titel'} required {...errors.field('title')}
+          hint={request ? 'Kurz, etwa „Abfluss im Bad verstopft“ oder „Nachschlüssel für die Haustür“.' : 'Kurz, etwa „Balkontür beschädigt“ oder „Wasserfleck an der Decke“.'}>
           <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
         </Field>
         <div className="field-grid">
-          <Field label="Bemerkt am" required width="s" {...errors.field('noticedOn')}>
+          <Field label={request ? 'Gemeldet am' : 'Bemerkt am'} required width="s" {...errors.field('noticedOn')}>
             <input type="date" value={form.noticedOn} onChange={(e) => setForm({ ...form, noticedOn: e.target.value })} />
           </Field>
           <Field label="Gemeldet von" {...errors.field('reportedBy')}>
@@ -133,7 +152,7 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
             {places.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </Field>
-        <Field label="Mietverhältnis" hint="Wer betroffen ist oder den Schaden verursacht hat.">
+        <Field label="Mietverhältnis" hint={request ? 'Wer gemeldet hat oder betroffen ist.' : 'Wer betroffen ist oder den Schaden verursacht hat.'}>
           <select value={form.tenancyId} onChange={(e) => {
             const v = tenancyChoices.find((o) => o.value === e.target.value)?.value
             if (v !== undefined) setForm({ ...form, tenancyId: v })
@@ -144,6 +163,7 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
         <Field label="Beschreibung" {...errors.field('description')}>
           <textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
         </Field>
+        {!request && (<>
         <Field label="Ursache">
           <select value={form.cause} onChange={(e) => { if (isDamageCause(e.target.value)) setForm({ ...form, cause: e.target.value }) }}>
             {DAMAGE_CAUSE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -164,6 +184,7 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
           </select>
         </Field>
         {insurance && <p className="muted m-0">{insurance}</p>}
+        </>)}
         <div className="field-grid">
           <Field label="Stand">
             <select value={form.status} onChange={(e) => { if (isDamageStatus(e.target.value)) setForm(withDamageStatus(form, e.target.value, today)) }}>
@@ -176,7 +197,7 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
             </Field>
           )}
         </div>
-        <p className="muted m-0">{DAMAGE_MONEY_HINT}</p>
+        <p className="muted m-0">{request ? REQUEST_MONEY_HINT : DAMAGE_MONEY_HINT}</p>
         {damage && (
           <section aria-label="Arbeiten" className="field-group">
             <CardHeader level={3} title={`Arbeiten (${works.length})`}
@@ -186,9 +207,9 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
                 </button>
               )} />
             {records.length === 0
-              ? <p className="muted m-0">Noch keine Arbeit. Die Rechnung des Handwerkers erfassen Sie über die Arbeit.</p>
+              ? <p className="muted m-0">{request ? 'Noch keine Arbeit. Ist die Meldung erledigt, tragen Sie die Arbeit ein; die Rechnung erfassen Sie über die Arbeit.' : 'Noch keine Arbeit. Die Rechnung des Handwerkers erfassen Sie über die Arbeit.'}</p>
               : (
-                <ul aria-label="Zu diesem Schaden" className="m-0">
+                <ul aria-label={request ? 'Zu dieser Meldung' : 'Zu diesem Schaden'} className="m-0">
                   {records.map((r) => (
                     <li key={r.key}>
                       {onOpenWork
@@ -205,7 +226,7 @@ export default function DamageDrawer({ propertyId, damage, place, units, equipme
           </section>
         )}
         {damage && (
-          <AttachedDocuments propertyId={propertyId} subject={`d:${damage.id}`} subjectLabel={`Schaden: ${clipLabel(damage.title, 21)}`} kind="foto"
+          <AttachedDocuments propertyId={propertyId} subject={`d:${damage.id}`} subjectLabel={`${noun}: ${clipLabel(damage.title, 21)}`} kind={request ? '' : 'foto'}
             date={damage.noticedOn} today={today} />
         )}
       </div>

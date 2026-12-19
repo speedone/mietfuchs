@@ -1,0 +1,101 @@
+// Meldungen (#893, Entwurf docs/superpowers/specs/2026-12-19-meldungen-design.md): Formular, Listen, Auswahlfelder und
+// Vorbelegungen ohne React. Eine Meldung ist ein Schaden mit `kind: 'request'`.
+import { describe, expect, it } from 'vitest'
+import type { Damage, Equipment, WorkEntry } from '../../shared/types.ts'
+import {
+  damageBody, damageFormOf, damageKindOptions, damageRows, openRequests, withDamageKind, workDamageOptions,
+} from './damageForm'
+import { damageSubjectOptions, documentKindFor } from './documentForm'
+import { historyRows } from './maintenanceView'
+import { renewableEquipment, workBody, workFormOf } from './workForm'
+
+const TODAY = '2026-12-05'
+const entry = (patch: Partial<Damage> = {}): Damage => ({
+  id: 'm1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-11-02', reportedBy: null,
+  title: 'Abfluss verstopft', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: 'request', ...patch,
+})
+
+describe('Meldung: Formular', () => {
+  it('neu als Meldung: Art im Rumpf, ohne Ursache und Versicherung, Sätze nennen die Meldung', () => {
+    const form = damageFormOf(null, TODAY, '', [], [], 'request')
+    expect(form.kind).toBe('request')
+    const empty = damageBody(form, TODAY)
+    expect('problems' in empty && empty.problems[0]?.text).toMatch(/^Meldung: .*was gemeldet wurde/)
+    const result = damageBody({ ...form, title: 'Nachschlüssel', cause: 'tenant', insurance: 'claimed' }, TODAY)
+    if (!('body' in result)) return expect.fail('kein Rumpf')
+    expect(result.body).toMatchObject({ kind: 'request', cause: 'unknown', insurance: null })
+  })
+  it('ein Schaden bleibt ohne Art (null), wie bisher', () => {
+    const result = damageBody({ ...damageFormOf(null, TODAY), title: 'Riss' }, TODAY)
+    if (!('body' in result)) return expect.fail('kein Rumpf')
+    expect(result.body.kind).toBeNull()
+  })
+  it('Wechsel zur Meldung nur ohne Ursache und Versicherung, mit Grund', () => {
+    const damage = damageFormOf(entry({ kind: null, cause: 'tenant' }), TODAY)
+    expect(damageKindOptions(damage)).toEqual([
+      { value: '', label: 'Schaden', disabled: false },
+      { value: 'request', label: 'Meldung', disabled: true, reason: 'Ein Schaden mit Ursache oder Versicherung lässt sich nicht als Meldung führen.' },
+    ])
+    expect(withDamageKind(damageFormOf(entry(), TODAY), '').kind).toBeNull()
+  })
+})
+
+describe('Meldung: Listen', () => {
+  it('in der Liste als „Meldung“, abgelehnt mit eigenem Stand und nicht offen', () => {
+    const rows = damageRows([entry({ id: 'a', status: 'declined' }), entry({ id: 'b' }), entry({ id: 'c', kind: null })], [{ id: 'u1', name: 'EG' }], [], [], [])
+    expect(rows.map((r) => [r.damage.id, r.kindLabel, r.status])).toEqual([
+      ['b', 'Meldung', 'offen'], ['c', 'Schaden', 'offen'], ['a', 'Meldung', 'abgelehnt oder zurückgezogen'],
+    ])
+    expect(historyRows([], rows, { onlyDamages: false, onlyOpen: true }).map((h) => (h.kind === 'damage' ? h.row.damage.id : ''))).toEqual(['b', 'c'])
+  })
+  it('offene Meldungen: nur Meldungen, nicht erledigt oder abgelehnt, die älteste zuerst', () => {
+    const list = openRequests([
+      entry({ id: 'a', noticedOn: '2026-11-10' }), entry({ id: 'b', noticedOn: '2026-10-01', status: 'commissioned' }),
+      entry({ id: 'c', status: 'done', doneOn: '2026-11-20' }), entry({ id: 'd', status: 'declined' }), entry({ id: 'e', kind: null }),
+    ])
+    expect(list.map((d) => d.id)).toEqual(['b', 'a'])
+  })
+  it('an der Arbeit: „Meldung:“ vor einer Meldung, abgelehnte nicht, der gespeicherte immer', () => {
+    const options = workDamageOptions([entry({ id: 'a' }), entry({ id: 'b', kind: null, title: 'Riss' }), entry({ id: 'c', status: 'declined' })], '')
+    expect(options.map((o) => o.label)).toEqual(['Keinem', 'Meldung: Abfluss…, 02.11.2026', 'Riss, 02.11.2026'])
+    expect(workDamageOptions([entry({ id: 'c', status: 'declined' })], 'c').map((o) => o.value)).toEqual(['', 'c'])
+  })
+  it('Dokumente: „Meldung:“ als Bezug, keine vorbelegte Art „Foto“', () => {
+    expect(damageSubjectOptions([entry()])[0]?.label).toBe('Meldung: Abfluss verstopft')
+    expect(documentKindFor('d:m1', { damages: [entry()] })).toBe('')
+    expect(documentKindFor('d:m1', { damages: [entry({ kind: null })] })).toBe('foto')
+  })
+})
+
+describe('Meldung: Arbeit', () => {
+  const work = (patch: Partial<WorkEntry> = {}): WorkEntry => ({
+    id: 'w1', propertyId: 'p1', unitId: null, equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2026-11-10', contractor: null,
+    byCommunity: false, description: null, note: null, damageId: null, costItemIds: [], dutyEquipmentIds: [], ...patch,
+  })
+  it('aus einer Meldung: „damit erledigt“ vorbelegt und im Rumpf; vor dem Tag der Meldung ein Problem', () => {
+    const form = workFormOf(null, TODAY, { kind: 'repair', damageId: 'm1', damageDone: true })
+    expect(form.damageDone).toBe(true)
+    const ok = workBody(form, TODAY, [entry()])
+    if (!('body' in ok)) return expect.fail('kein Rumpf')
+    expect(ok.body.damageDone).toBe(true)
+    const early = workBody({ ...form, doneOn: '2026-11-01' }, TODAY, [entry()])
+    expect('problems' in early && early.problems[0]).toMatchObject({ field: 'doneOn' })
+    // Ohne Haken oder ohne Verknüpfung kein Feld im Rumpf.
+    const plain = workBody({ ...form, damageDone: false }, TODAY, [entry()])
+    expect('body' in plain && 'damageDone' in plain.body).toBe(false)
+    const none = workBody({ ...form, damageId: '' }, TODAY, [entry()])
+    expect('body' in none && 'damageDone' in none.body).toBe(false)
+    expect(workFormOf(work({ damageId: 'm1' }), TODAY).damageDone).toBe(false)
+  })
+  it('„Gerät erneuern“ nur bei einer Erneuerung an einem Gerät, das noch eingebaut und nicht ersetzt ist', () => {
+    const equipment: Equipment[] = [
+      { id: 'e1', propertyId: 'p1', unitId: 'u1', kind: 'heating', label: 'Therme', quantity: 1 },
+      { id: 'e2', propertyId: 'p1', unitId: 'u1', kind: 'heating', label: 'Alt', quantity: 1, removedOn: '2026-01-01' },
+    ]
+    const form = workFormOf(null, TODAY, { kind: 'renewal', place: 'equipment:e1' })
+    expect(renewableEquipment(form, equipment, TODAY)?.id).toBe('e1')
+    expect(renewableEquipment({ ...form, kind: 'repair' }, equipment, TODAY)).toBeNull()
+    expect(renewableEquipment({ ...form, place: 'equipment:e2' }, equipment, TODAY)).toBeNull()
+    expect(renewableEquipment(form, [...equipment, { id: 'e3', propertyId: 'p1', unitId: 'u1', kind: 'heating', label: 'Neu', quantity: 1, replacesId: 'e1' }], TODAY)).toBeNull()
+  })
+})

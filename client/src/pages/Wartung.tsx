@@ -31,7 +31,10 @@ import { localToday } from '../periodForm'
 import { useOptionalProperty, withProperty } from '../property'
 import { isRemoved } from '../../../shared/equipment.ts'
 import { kindSpec } from '../../../shared/maintenance/catalog.ts'
-import type { CostItem, Damage, Equipment, HeatingPlant, Meter, WorkEntry } from '../../../shared/types.ts'
+import type { CostItem, Damage, DamageKind, Equipment, HeatingPlant, Meter, WorkEntry } from '../../../shared/types.ts'
+import OpenRequestsCard from '../components/OpenRequestsCard'
+import { ifUnchanged } from '../staleRecord'
+import type { DamageAction } from '../damageForm'
 import type { DutyListItem } from '../../../shared/maintenance/duties.ts'
 import { METER_TYPE_LABELS, type Tenancy, type Unit } from '../types'
 import { useLoad } from '../useLoad'
@@ -67,7 +70,7 @@ type Editing =
   | { kind: 'smoke' }
   | { kind: 'work'; work: WorkEntry | null; preset?: WorkPreset }
   | { kind: 'document'; subject: string; duty?: boolean }
-  | { kind: 'damage'; damage: Damage | null }
+  | { kind: 'damage'; damage: Damage | null; as?: DamageKind }
 
 type RowAction = 'work' | 'document' | 'renew' | 'remove'
 
@@ -91,8 +94,10 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   const [jump, setJump] = useState<WartungFocus | null>(null)
   // Sprung aus „Demnächst fällig“: in den Reiter „Anstehend“, dort öffnet die Liste den Eintrag.
   useEffect(() => {
-    if (!focus || (focus.kind !== 'duty' && focus.kind !== 'reminder' && focus.kind !== 'duties' && focus.kind !== 'dutyDone')) return
+    if (!focus || (focus.kind !== 'duty' && focus.kind !== 'reminder' && focus.kind !== 'duties' && focus.kind !== 'dutyDone' && focus.kind !== 'requests')) return
     setView('anstehend')
+    // Offene Meldungen (#893): Die Karte steht oben im Reiter „Anstehend“.
+    if (focus.kind === 'requests') { onFocusDone?.(); return }
     if (focus.kind === 'dutyDone') setJump({ kind: 'done', ids: focus.ids })
     else if (focus.kind === 'duties') { if (focus.group) setJump({ kind: 'group', key: focus.group }) }
     else setJump({ kind: focus.kind, id: focus.id })
@@ -211,7 +216,25 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     ...damageSubjectOptions(damages),
   ]
   const addDamage = () => setEditing({ kind: 'damage', damage: null })
-  const workForDamage = (d: Damage) => setEditing({ kind: 'work', work: null, preset: { place: placeOfDamage(d), kind: 'repair', damageId: d.id } })
+  const addRequest = () => setEditing({ kind: 'damage', damage: null, as: 'request' })
+  // An einer Meldung ist „damit erledigt“ vorbelegt (#893, E4), an einem Schaden nicht.
+  const workForDamage = (d: Damage) => setEditing({ kind: 'work', work: null, preset: { place: placeOfDamage(d), kind: 'repair', damageId: d.id, ...(d.kind === 'request' ? { damageDone: true as const } : {}) } })
+  // „Erledigt“ an der Meldung (#893, E5): Stand erledigt mit heute, auf dem gesehenen Stand.
+  async function markDone(d: Damage) {
+    try {
+      await saving.run(() => api(withProperty(`/api/damages/${encodeURIComponent(d.id)}`, propertyId), { method: 'PUT', body: JSON.stringify({ status: 'done', doneOn: today, ...ifUnchanged(d) }) }))
+      toast(`Meldung „${d.title}“ erledigt.`)
+    } catch (e) {
+      toast(errorText(e))
+    }
+    setStamp((n) => n + 1)
+    void reload()
+  }
+  const damageAction = (d: Damage, action: DamageAction) => {
+    if (action === 'work') workForDamage(d)
+    else if (action === 'done') void markDone(d)
+    else setEditing({ kind: 'document', subject: `d:${d.id}` })
+  }
   const toDeposit = (tenancyId: string) => {
     setEditing(null)
     onNavigate?.('stammdaten', { kind: 'deposit', tenancyId })
@@ -222,7 +245,10 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       <PageHeader title="Ausstattung & Wartung" context="property"
         subtitle="Was in Haus und Wohnungen eingebaut ist, seit wann, wem es gehört, und welche Prüfungen anstehen."
         actions={view === 'anstehend' ? (
-          <button className="btn" onClick={() => setNewReminder((n) => n + 1)}>+ Termin anlegen</button>
+          <>
+            <button className="btn" onClick={() => setNewReminder((n) => n + 1)}>+ Termin anlegen</button>
+            <button className="btn secondary" onClick={addRequest}>+ Meldung anlegen</button>
+          </>
         ) : view === 'geraete' ? (
           <>
             <button className="btn" onClick={() => add(null)}>+ Gerät anlegen</button>
@@ -231,11 +257,14 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
         ) : view === 'erledigt' && (
           <>
             <button className="btn" onClick={addWork}>+ Arbeit anlegen</button>
+            <button className="btn secondary" onClick={addRequest}>+ Meldung anlegen</button>
             <button className="btn secondary" onClick={addDamage}>+ Schaden anlegen</button>
           </>
         )} />
       <Tabs label="Ansicht von Ausstattung und Wartung" idPrefix="wartung" tabs={TAB_DEFS} value={view} onChange={setView} />
       <TabPanel idPrefix="wartung" id="anstehend" value={view} keepMounted>
+        <OpenRequestsCard damages={damages} units={ownUnits} equipment={all} tenancies={ownTenancies}
+          onEdit={(damage) => setEditing({ kind: 'damage', damage })} onAction={damageAction} />
         <WartungPruefungen propertyId={propertyId} units={ownUnits} equipment={all} multipleProperties={multipleProperties}
           stamp={stamp} focus={jump} onFocusDone={jumpDone} onWork={workForDuty} onDocument={documentForDuty} onDone={doneForDuties}
           onEquipment={() => setView('geraete')} works={works} onOpenWork={(work) => setEditing({ kind: 'work', work })} newReminder={newReminder} />
@@ -244,7 +273,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
         <LoadGate state={state} retry={retry} what="die Arbeiten und Schäden">
           <WartungErledigt works={works} damages={damages} units={ownUnits} equipment={all} costItems={costItems} onNewWork={addWork} onNewDamage={addDamage}
             onEditWork={(work) => setEditing({ kind: 'work', work })} onWorkDocument={(work) => setEditing({ kind: 'document', subject: `w:${work.id}` })}
-            onEditDamage={(damage) => setEditing({ kind: 'damage', damage })} onDamageWork={workForDamage}
+            onEditDamage={(damage) => setEditing({ kind: 'damage', damage })} onDamageWork={workForDamage} onDamageDone={(d) => void markDone(d)}
             onDamageDocument={(d) => setEditing({ kind: 'document', subject: `d:${d.id}` })}
             onCosts={onNavigate ? () => onNavigate('kosten', { kind: 'section', section: 'costsByUnit' }) : undefined} />
         </LoadGate>
@@ -366,10 +395,11 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
             flushSync(() => setEditing(null))
             void reload()
             onInvoice(workInvoiceStart(work, damages.find((d) => d.id === work.damageId) ?? null, refund))
-          } : undefined} />
+          } : undefined}
+          onRenew={(eq) => { setStamp((n) => n + 1); void reload(); setEditing({ kind: 'renew', eq }) }} />
       )}
       {editing?.kind === 'damage' && (
-        <DamageDrawer key={editing.damage?.id ?? 'new'} propertyId={propertyId} damage={editing.damage} units={ownUnits} equipment={all}
+        <DamageDrawer key={editing.damage?.id ?? `new-${editing.as ?? 'damage'}`} propertyId={propertyId} damage={editing.damage} kind={editing.as ?? null} units={ownUnits} equipment={all}
           tenancies={ownTenancies} works={editing.damage ? works.filter((w) => w.damageId === editing.damage?.id) : []} today={today}
           onClose={() => setEditing(null)} onSaved={done} onStale={() => void reload()} onDeposit={onNavigate ? toDeposit : undefined}
           onOpenWork={(id) => { const work = works.find((w) => w.id === id); if (work) setEditing({ kind: 'work', work }) }}
@@ -377,7 +407,7 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
       )}
       {editing?.kind === 'document' && (
         <DocumentDrawer propertyId={propertyId} subjects={documentSubjects(editing.subject)} subject={editing.subject} today={today}
-          kind={documentKindFor(editing.subject, { works, duty: editing.duty })} date={contextDateOf(editing.subject, { works, damages })}
+          kind={documentKindFor(editing.subject, { works, damages, duty: editing.duty })} date={contextDateOf(editing.subject, { works, damages })}
           onClose={() => setEditing(null)} onSaved={() => setEditing(null)} />
       )}
       {editing?.kind === 'smoke' && (

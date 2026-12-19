@@ -345,6 +345,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0148_ratenvereinbarung': '979d0215ee50c6c0912dcb8e09be8154facaba96f45942defd5f3e7922984d4c',
   // Zeitraum eines Belegs im Posteingang (#1029): eine Spalte an `uploads`, ohne Bedingung und ohne Datenanweisung.
   '0149_beleg_zeitraum': '929c9fb896e794e53128ef1372213e8516f54e4e06cabeff7b8ae81769a2a2b8',
+  '0150_meldung': 'a570310d73f4303b9c61fe61c9c1382975c97c40a3d82a212850a7a5a42cb48d',
+  '0151_meldung_bedingungen': 'c2d9a216f912635981b423d2ba3590f1e1afebd82db13e82be56c634474584be',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

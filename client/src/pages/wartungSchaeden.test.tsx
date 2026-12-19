@@ -15,7 +15,7 @@ const tenancies = [{ id: 't1', unitId: 'u1', tenantName: 'Erika Muster', start: 
 const equipment: Equipment[] = [{ id: 'th', propertyId: 'p1', unitId: 'u1', kind: 'heating', label: 'Gastherme', quantity: 1 }]
 const damage: Damage = {
   id: 's1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: 't1', noticedOn: '2026-11-02', reportedBy: 'Erika Muster',
-  title: 'Balkontür beschädigt', description: null, cause: 'tenant', insurance: 'claimed', status: 'commissioned', doneOn: null,
+  title: 'Balkontür beschädigt', description: null, cause: 'tenant', insurance: 'claimed', status: 'commissioned', doneOn: null, kind: null,
 }
 const work: WorkEntry = {
   id: 'w1', propertyId: 'p1', unitId: 'u1', equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2026-11-20',
@@ -65,7 +65,7 @@ test('Liste mit Kosten der Arbeiten; Bearbeiten zeigt den gespeicherten Stand un
   expect(within(row).getByText('420,00 €')).toBeTruthy()
   expect(within(row).getByText('beauftragt')).toBeTruthy()
   expect(table.querySelector('tr[data-work="w1"]')).toBeTruthy()
-  fireEvent.click(screen.getByLabelText('Nur Schäden'))
+  fireEvent.click(screen.getByLabelText('Nur Schäden und Meldungen'))
   expect(table.querySelector('tr[data-work="w1"]')).toBeNull()
   fireEvent.click(within(table).getByRole('button', { name: /Bearbeiten: Balkontür beschädigt/ }))
   const drawer = await screen.findByRole('dialog', { name: 'Schaden bearbeiten' })
@@ -94,7 +94,7 @@ test('„Arbeit anlegen“ am Schaden: Schaden, Ort und Reparatur vorbelegt', as
   await openTab()
   await chooseAction(screen.getByRole('button', { name: /Mehr.*Balkontür beschädigt/ }), 'Arbeit anlegen')
   const drawer = await screen.findByRole('dialog', { name: 'Arbeit anlegen' })
-  expect((within(drawer).getByLabelText(/^Zum Schaden/) as HTMLSelectElement).value).toBe('s1')
+  expect((within(drawer).getByLabelText(/^Zur Meldung oder zum Schaden/) as HTMLSelectElement).value).toBe('s1')
   expect((within(drawer).getByLabelText(/^Art/) as HTMLSelectElement).value).toBe('repair')
   expect((within(drawer).getByLabelText(/^Wo/) as HTMLSelectElement).value).toBe('unit:u1')
   fireEvent.click(within(drawer).getByRole('button', { name: 'Anlegen' }))
@@ -185,7 +185,7 @@ test('„+ Arbeit anlegen“ im Fenster des Schadens: Schaden, Ort und Reparatur
   fireEvent.click(await within(drawer).findByRole('button', { name: '+ Arbeit anlegen' }))
   const work = await screen.findByRole('dialog', { name: 'Arbeit anlegen' })
   expect((within(work).getByLabelText(/^Art/) as HTMLSelectElement).value).toBe('repair')
-  expect((within(work).getByLabelText(/^Zum Schaden/) as HTMLSelectElement).value).toBe('s1')
+  expect((within(work).getByLabelText(/^Zur Meldung oder zum Schaden/) as HTMLSelectElement).value).toBe('s1')
 })
 
 test('Durchsicht S5: geänderter Schaden wird vor dem Sprung in die Arbeit gespeichert, nicht still verworfen', async () => {

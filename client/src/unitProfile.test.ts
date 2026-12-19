@@ -22,7 +22,7 @@ const work = (patch: Partial<WorkEntry> & Pick<WorkEntry, 'id' | 'doneOn'>): Wor
 })
 const damage: Damage = {
   id: 'd1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-10-02', reportedBy: null,
-  title: 'Wasserfleck an der Decke', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null,
+  title: 'Wasserfleck an der Decke', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: null,
 }
 const cost = (id: string, amountCents: number): Pick<CostItem, 'id' | 'amountCents'> => ({ id, amountCents })
 
@@ -63,6 +63,17 @@ test('Steckbrief: drei Rauchwarnmelder, Eichfrist des Wasserzählers, Reparatur 
   ])
   expect(profile.documentsNodeId).toBe('unit:u1')
   expect(profile.documentsPath).toEqual(['property:p1', 'unit:u1'])
+})
+
+// #893 (E8): eine Meldung heißt im Steckbrief „Meldung: …“, die Arbeit dazu „(in der Meldung enthalten)“.
+test('Steckbrief: Meldung mit eigenem Wort, die Arbeit dazu in der Meldung enthalten', () => {
+  const profile = unitProfile('u1', {
+    property, units, equipment: [], duties: [],
+    works: [work({ id: 'w2', doneOn: '2026-10-05', damageId: 'd1', costItemIds: [] })],
+    damages: [{ ...damage, kind: 'request', title: 'Abfluss verstopft' }],
+    costItems: [], today: '2026-12-05',
+  })
+  expect(profile.recent.map((r) => r.label)).toEqual(['Reparatur (in der Meldung enthalten)', 'Meldung: Abfluss verstopft'])
 })
 
 // Durchsicht S6, S8, K12: Sammelarbeit über `dutyEquipmentIds`, offene Fragen und Zuständigkeit wie im Plan.

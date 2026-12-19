@@ -241,6 +241,16 @@ function rowOf(item: UpcomingDeadline, today: string): UpcomingRow {
         action: { label: 'Prüfungen öffnen', tab: 'wartung', focus: { kind: 'duties', group: 'missingDate' } },
       })
     }
+    case 'requestsOpen': {
+      // #893 (E9): Das Gesetz nennt keine Frist zur Beseitigung; die Zeile erinnert nur, dass Mieter warten.
+      const n = item.count === 1 ? '1 offene Meldung' : `${item.count} offene Meldungen`
+      return row('info', {
+        title: `${n} von Mietern`,
+        when: item.count === 1 ? `gemeldet am ${fmtDate(item.oldest)}` : `älteste vom ${fmtDate(item.oldest)}`,
+        detail: 'Noch nicht erledigt. Ist es ein Mangel, ist die Miete gemindert, solange er besteht; kommen Sie mit der Beseitigung in Verzug, darf der Mieter ihn selbst beheben lassen und die Kosten verlangen. Erledigt tragen Sie die Meldung mit einer Arbeit oder direkt an der Meldung ein.',
+        action: { label: 'Meldungen öffnen', tab: 'wartung', focus: { kind: 'requests' } },
+      })
+    }
     case 'custom': {
       const repeat = item.repeatMonths ? `, wiederholt sich ${item.repeatMonths === 1 ? 'jeden Monat' : `alle ${item.repeatMonths} Monate`}` : ''
       const scope = item.allProperties ? ' für alle Objekte' : ''
@@ -293,6 +303,6 @@ export function upcomingEntries(list: UpcomingDeadlines): { row: UpcomingRow; it
 // Der erste Satz der Karte „Demnächst fällig“: Prüfungen und eigene Termine nennt er nur, wenn welche dastehen
 // (Durchsicht K3); wer keine Ausstattung erfasst hat, liest den Satz von vorher.
 export function upcomingIntro(rows: readonly Pick<UpcomingRow, 'id'>[], until: string): string {
-  const maintenance = rows.some((r) => r.id.startsWith('duty:') || r.id.startsWith('bundle:') || r.id.startsWith('custom:') || r.id === 'dutiesMissingDate')
+  const maintenance = rows.some((r) => r.id.startsWith('duty:') || r.id.startsWith('bundle:') || r.id.startsWith('custom:') || r.id === 'dutiesMissingDate' || r.id === 'requestsOpen')
   return `Abgelaufenes und was bis zum ${fmtDate(until)} endet, Eichfristen ein Jahr vorher${maintenance ? ', dazu Prüfungen und eigene Termine' : ''}.`
 }

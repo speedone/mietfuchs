@@ -9,7 +9,7 @@ import { damageSubjectOptions } from './documentForm'
 
 const damage = (patch: Partial<Damage> = {}): Damage => ({
   id: 's1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-11-02', reportedBy: 'Mieterin',
-  title: 'Balkontür beschädigt', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, ...patch,
+  title: 'Balkontür beschädigt', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: null, ...patch,
 })
 const today = '2026-12-05'
 
@@ -18,7 +18,7 @@ describe('Schaden: Formular', () => {
     const d = damage({ tenancyId: 't1', cause: 'tenant', insurance: 'claimed', status: 'done', doneOn: '2026-11-20', description: 'Glas' })
     const checked = damageBody(damageFormOf(d, today), today)
     expect(checked).toEqual({ body: {
-      title: 'Balkontür beschädigt', noticedOn: '2026-11-02', reportedBy: 'Mieterin', unitId: 'u1', equipmentId: null, tenancyId: 't1',
+      kind: null, title: 'Balkontür beschädigt', noticedOn: '2026-11-02', reportedBy: 'Mieterin', unitId: 'u1', equipmentId: null, tenancyId: 't1',
       description: 'Glas', cause: 'tenant', insurance: 'claimed', status: 'done', doneOn: '2026-11-20',
     } })
   })

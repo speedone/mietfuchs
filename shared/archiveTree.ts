@@ -71,7 +71,8 @@ export type ArchiveInput = {
   units: Unit[]
   tenancies: Pick<Tenancy, 'id' | 'unitId' | 'tenantName' | 'start' | 'end' | 'tenantNumber'>[]
   equipment: Pick<Equipment, 'id' | 'propertyId' | 'unitId' | 'label'>[]
-  damages: Pick<Damage, 'id' | 'propertyId' | 'unitId' | 'equipmentId' | 'tenancyId' | 'title' | 'noticedOn'>[]
+  // `kind` (#893): Meldungen stehen unter „Meldungen“; fehlt es, ist es ein Schaden.
+  damages: (Pick<Damage, 'id' | 'propertyId' | 'unitId' | 'equipmentId' | 'tenancyId' | 'title' | 'noticedOn'> & Partial<Pick<Damage, 'kind'>>)[]
   works: Pick<WorkEntry, 'id' | 'propertyId' | 'unitId' | 'equipmentId' | 'damageId' | 'kind' | 'doneOn' | 'costItemIds'>[]
   folders: DocumentFolder[]
   documents: StoredDocument[]
@@ -174,6 +175,9 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
   const hideEmpty = new Set<ArchiveNode>()
   // Gruppe „Schäden“ je Mietverhältnis (#892)
   const tenancyDamages = new Map<string, ArchiveNode>()
+  // Gruppe „Meldungen“ je Mietverhältnis (#893), nur mit Inhalt
+  const tenancyRequests = new Map<string, ArchiveNode>()
+  const isReq = (d: { kind?: Damage['kind'] }): boolean => d.kind === 'request'
 
   const properties = [...input.properties].sort((a, b) => compareName(a.name, b.name) || (a.id < b.id ? -1 : 1))
   for (const p of properties) {
@@ -191,6 +195,8 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
       const devices = node(`devices:${scope}`, 'devices', 'Geräte & Prüfungen', parent.anchor, archived)
       const damages = node(`damages:${scope}`, 'damages', 'Schäden', parent.anchor, archived)
       const works = node(`works:${scope}`, 'works', 'Arbeiten', parent.anchor, archived)
+      // Meldungen (#893): eigene Gruppe, erscheint nur mit Inhalt, auch am Haus (Baum ohne Meldungen wie bisher).
+      const requests = node(`requests:${scope}`, 'damages', 'Meldungen', parent.anchor, archived)
       for (const e of input.equipment.filter((x) => x.propertyId === p.id && x.unitId === unitId).sort((a, b) => compareName(a.label, b.label))) {
         const n = register(node(`device:${e.id}`, 'device', e.label, at(p.id, { equipmentId: e.id }), archived))
         hideEmpty.add(n)
@@ -198,13 +204,14 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
       }
       for (const d of input.damages.filter((x) => x.propertyId === p.id && x.unitId === unitId && x.equipmentId === null).sort(byNoticed)) {
         const n = register(node(`damage:${d.id}`, 'damage', d.title, at(p.id, { damageId: d.id }), archived))
-        damages.children.push(n)
+        ;(isReq(d) ? requests : damages).children.push(n)
       }
       // Schäden an einem Gerät stehen beim Gerät.
       for (const d of input.damages.filter((x) => x.propertyId === p.id && x.unitId === unitId && x.equipmentId !== null).sort(byNoticed)) {
         const dev = devices.children.find((c) => c.id === `device:${d.equipmentId}`)
-        const n = register(node(`damage:${d.id}`, 'damage', d.title, at(p.id, { damageId: d.id }), archived))
-        ;(dev ?? damages).children.push(n)
+        // Am Gerät stehen Schäden und Meldungen nebeneinander; die Meldung trägt „Meldung:“ davor (Durchsicht S2).
+        const n = register(node(`damage:${d.id}`, 'damage', isReq(d) ? `Meldung: ${d.title}` : d.title, at(p.id, { damageId: d.id }), archived))
+        ;(dev ?? (isReq(d) ? requests : damages)).children.push(n)
       }
       for (const w of input.works.filter((x) => x.propertyId === p.id && x.unitId === unitId).sort((a, b) => (a.doneOn < b.doneOn ? 1 : -1))) {
         const n = register(node(`work:${w.id}`, 'work', `${WORK_KIND_LABELS[w.kind]} ${w.doneOn.split('-').reverse().join('.')}`, at(p.id, { workId: w.id }), archived))
@@ -215,7 +222,8 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
       }
       if (unitId !== null) { hideEmpty.add(devices); hideEmpty.add(damages) }
       hideEmpty.add(works)
-      parent.children.push(devices, damages, works)
+      hideEmpty.add(requests)
+      parent.children.push(devices, damages, requests, works)
     }
     addEquipmentEtc(common, null, p.id)
 
@@ -235,7 +243,10 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
         const group = node(`damages:tenancy:${t.id}`, 'damages', 'Schäden', n.anchor, archived)
         hideEmpty.add(group)
         tenancyDamages.set(t.id, group)
-        n.children.push(group)
+        const requests = node(`requests:tenancy:${t.id}`, 'damages', 'Meldungen', n.anchor, archived)
+        hideEmpty.add(requests)
+        tenancyRequests.set(t.id, requests)
+        n.children.push(group, requests)
         return n
       }
       uNode.children.push(...current.map(tNode))
@@ -317,7 +328,7 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
   const mirror = (n: ArchiveNode, prefix: string): ArchiveNode =>
     ({ ...n, id: `${prefix}${n.id}`, refOf: n.id, entries: [...n.entries], children: n.children.map((c) => mirror(c, prefix)) })
   for (const d of [...input.damages].sort(byNoticed)) {
-    const group = d.tenancyId !== null ? tenancyDamages.get(d.tenancyId) : undefined
+    const group = d.tenancyId !== null ? (isReq(d) ? tenancyRequests : tenancyDamages).get(d.tenancyId) : undefined
     const original = slots.get(slotKey(at(d.propertyId, { damageId: d.id })))
     if (group && original) group.children.push(mirror(original, `ref:${d.tenancyId}:`))
   }

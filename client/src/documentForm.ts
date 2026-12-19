@@ -62,9 +62,10 @@ export function newDocumentKindOptions(kind: DocumentKind | ''): readonly { valu
 // Art oder „Dokument anlegen“ an einer Prüfpflicht) der Prüfnachweis, in der Akte eines Mietverhältnisses der Mietvertrag,
 // solange keiner abgelegt ist. Sonst keine (die Art ist dann zu wählen). Rechnungen bietet die Ablage in 0.22 nicht an
 // (`OFFERED_DOCUMENT_KINDS`), sie gehören in den Belegeingang; deshalb bei einer Reparatur keine Vorbelegung.
-export function documentKindFor(subject: string, ctx: { works?: readonly Pick<WorkEntry, 'id' | 'kind'>[]; duty?: boolean; contractFiled?: boolean } = {}): DocumentKind | '' {
+export function documentKindFor(subject: string, ctx: { works?: readonly Pick<WorkEntry, 'id' | 'kind'>[]; damages?: readonly Pick<Damage, 'id' | 'kind'>[]; duty?: boolean; contractFiled?: boolean } = {}): DocumentKind | '' {
   const [where, id] = [subject.slice(0, 2), subject.slice(2)]
-  if (where === 'd:') return 'foto'
+  // An einer Meldung (#893) keine Vorbelegung: Ein Nachschlüssel braucht kein Foto (Durchsicht K1).
+  if (where === 'd:') return ctx.damages?.find((d) => d.id === id)?.kind === 'request' ? '' : 'foto'
   if (where === 'w:') {
     const kind = ctx.works?.find((w) => w.id === id)?.kind
     return kind === 'inspection' || kind === 'maintenance' ? 'pruefnachweis' : ''
@@ -314,11 +315,11 @@ export function workSubjectOptions(
 }
 
 // Die Schäden als Bezug (#801, PR 7), der jüngste zuerst: Titel und Tag („Balkontür beschädigt, 02.11.2026“).
-export function damageSubjectOptions(damages: readonly Pick<Damage, 'id' | 'title' | 'noticedOn'>[]): SubjectOption[] {
+export function damageSubjectOptions(damages: readonly (Pick<Damage, 'id' | 'title' | 'noticedOn'> & Partial<Pick<Damage, 'kind'>>)[]): SubjectOption[] {
   return damages
     .slice()
     .sort((a, b) => (a.noticedOn === b.noticedOn ? (a.id < b.id ? -1 : 1) : a.noticedOn < b.noticedOn ? 1 : -1))
-    .map((d) => ({ value: `d:${d.id}`, label: `Schaden: ${clipLabel(d.title, 21)}` }))
+    .map((d) => ({ value: `d:${d.id}`, label: `${d.kind === 'request' ? 'Meldung' : 'Schaden'}: ${clipLabel(d.title, 21)}` }))
 }
 
 // Die Felder des Bezugs im Rumpf.

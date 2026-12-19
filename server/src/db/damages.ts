@@ -13,7 +13,7 @@ import type { Executor } from './client.ts'
 import { damages, documents, equipment, properties, tenancies, units, works } from './schema.ts'
 import { isFullDay } from '../../../shared/equipment.ts'
 import {
-  DAMAGE_DESCRIPTION_MAX, DAMAGE_REPORTED_BY_MAX, DAMAGE_TITLE_MAX, isDamageCause, isDamageInsurance, isDamageStatus,
+  DAMAGE_DESCRIPTION_MAX, DAMAGE_REPORTED_BY_MAX, DAMAGE_TITLE_MAX, isDamageCause, isDamageClosed, isDamageInsurance, isDamageKind, isDamageStatus,
 } from '../../../shared/damages.ts'
 import type { Damage } from '../../../shared/types.ts'
 import { requireUnchanged } from './repository.ts'
@@ -31,7 +31,8 @@ export const NO_DAMAGE = 'Diesen Schaden gibt es nicht (mehr). Bitte laden Sie d
 
 // ---------- Lesen ----------
 
-const toDamage = (row: typeof damages.$inferSelect): Damage => ({ ...row })
+// Die Art nur als `request` oder `null` (Durchsicht des Entwurfs, K2).
+const toDamage = (row: typeof damages.$inferSelect): Damage => ({ ...row, kind: row.kind === 'request' ? 'request' : null })
 
 export async function readDamage(db: Executor, id: string): Promise<Damage | null> {
   const [row] = await db.select().from(damages).where(eq(damages.id, id))
@@ -74,8 +75,17 @@ async function prepare(db: Executor, wantedProperty: string | null, body: Body, 
     propertyId = wantedProperty
   }
 
+  // Meldung oder Schaden (#893, E1): `request` oder `null`; ein Rumpf ohne `kind` lässt die Art stehen.
+  const kindValue = given(body, 'kind') ? body.kind : current?.kind ?? null
+  if (kindValue !== null && kindValue !== undefined && kindValue !== '' && !isDamageKind(kindValue)) throw new DamageError(400, 'Bitte wählen Sie bei der Art „Meldung“ oder „Schaden“.')
+  const kind = isDamageKind(kindValue) ? kindValue : null
+
   const title = given(body, 'title') || !current ? textOf(body.title, DAMAGE_TITLE_MAX, 'Der Titel') : current.title
-  if (title === null) throw new DamageError(400, 'Bitte geben Sie dem Schaden einen Titel, etwa „Balkontür beschädigt“.')
+  if (title === null) {
+    throw new DamageError(400, kind === 'request'
+      ? 'Bitte sagen Sie im Titel, was gemeldet wurde, etwa „Abfluss im Bad verstopft“.'
+      : 'Bitte geben Sie dem Schaden einen Titel, etwa „Balkontür beschädigt“.')
+  }
 
   // Der Ort: Ein Gerät bestimmt die Wohnung. Ein Mietverhältnis bestimmt sie nicht (Durchsicht S3): Am Haus oder an einem
   // Gerät des Hauses darf jedes Mietverhältnis des Objekts als Verursacher stehen (Haustür, Treppenhaus), der Ort bleibt
@@ -109,18 +119,35 @@ async function prepare(db: Executor, wantedProperty: string | null, body: Body, 
   const insuranceValue = given(body, 'insurance') ? body.insurance : current?.insurance ?? null
   const insurance = insuranceValue === '' || insuranceValue === undefined ? null : insuranceValue
   if (insurance !== null && !isDamageInsurance(insurance)) throw new DamageError(400, 'Bitte wählen Sie bei der Versicherung einen Eintrag aus der Liste.')
+  // Eine Meldung hat keine Ursache und keine Versicherung (E2); wer sie festhalten will, führt sie als Schaden.
+  if (kind === 'request' && cause !== 'unknown') {
+    throw new DamageError(400, given(body, 'cause')
+      ? 'Eine Meldung hat keine Ursache. Wollen Sie die Ursache festhalten, wählen Sie bei der Art „Schaden“.'
+      : 'Dieser Schaden hat eine Ursache und lässt sich deshalb nicht als Meldung führen. Setzen Sie die Ursache vorher auf „unbekannt“.')
+  }
+  if (kind === 'request' && insurance !== null) {
+    throw new DamageError(400, given(body, 'insurance')
+      ? 'Eine Meldung hat keine Angabe zur Versicherung. Wollen Sie sie festhalten, wählen Sie bei der Art „Schaden“.'
+      : 'Dieser Schaden hat eine Angabe zur Versicherung und lässt sich deshalb nicht als Meldung führen. Leeren Sie die Angabe vorher.')
+  }
   const statusValue = given(body, 'status') ? body.status : current?.status ?? 'open'
   if (!isDamageStatus(statusValue)) throw new DamageError(400, 'Bitte wählen Sie den Stand aus der Liste.')
   const status = statusValue
 
-  const noticedOn = given(body, 'noticedOn') || !current ? dayOf(body.noticedOn, today, 'Der Tag, an dem der Schaden bemerkt wurde,') : current.noticedOn
+  const noticedOn = given(body, 'noticedOn') || !current
+    ? dayOf(body.noticedOn, today, kind === 'request' ? 'Der Tag der Meldung' : 'Der Tag, an dem der Schaden bemerkt wurde,')
+    : current.noticedOn
   // „Erledigt am“ nur beim Stand „erledigt“; ein anderer Stand nimmt den Tag mit (Bedingung damages_done_valid).
-  let doneOn = given(body, 'doneOn') ? (body.doneOn === null || body.doneOn === '' ? null : dayOf(body.doneOn, today, 'Der Tag, an dem der Schaden erledigt wurde,')) : current?.doneOn ?? null
+  let doneOn = given(body, 'doneOn') ? (body.doneOn === null || body.doneOn === '' ? null : dayOf(body.doneOn, today, kind === 'request' ? 'Der Tag, an dem die Meldung erledigt wurde,' : 'Der Tag, an dem der Schaden erledigt wurde,')) : current?.doneOn ?? null
   if (status !== 'done') {
     if (given(body, 'doneOn') && doneOn !== null) throw new DamageError(400, '„Erledigt am“ gehört nur zum Stand „erledigt“. Bitte wählen Sie diesen Stand oder leeren Sie den Tag.')
     doneOn = null
   }
-  if (doneOn !== null && doneOn < noticedOn) throw new DamageError(400, '„Erledigt am“ liegt vor dem Tag, an dem der Schaden bemerkt wurde. Bitte prüfen Sie beide Tage.')
+  if (doneOn !== null && doneOn < noticedOn) {
+    throw new DamageError(400, kind === 'request'
+      ? '„Erledigt am“ liegt vor dem Tag der Meldung. Bitte prüfen Sie beide Tage.'
+      : '„Erledigt am“ liegt vor dem Tag, an dem der Schaden bemerkt wurde. Bitte prüfen Sie beide Tage.')
+  }
 
   return {
     propertyId,
@@ -135,6 +162,7 @@ async function prepare(db: Executor, wantedProperty: string | null, body: Body, 
     insurance,
     status,
     doneOn,
+    kind,
   }
 }
 
@@ -153,9 +181,28 @@ export async function updateDamage(db: Executor, id: string, body: Body, today: 
   const next = await prepare(db, null, body, current, today)
   requireUnchanged('Der Schaden', current, { id, ...next }, body)
   await db.update(damages).set(next).where(eq(damages.id, id))
-  // Andere Wohnung, anderes Gerät oder ein anderer Titel: Die Dokumente des Schadens ziehen mit (Bezug in Worten).
-  if (next.unitId !== current.unitId || next.title !== current.title) await followDamageDocuments(db, [id])
+  // Andere Wohnung, anderes Gerät, ein anderer Titel oder eine andere Art (Meldung/Schaden, #893): Die Dokumente des Schadens ziehen mit (Bezug in Worten).
+  if (next.unitId !== current.unitId || next.title !== current.title || next.kind !== current.kind) await followDamageDocuments(db, [id])
   return readDamage(db, id)
+}
+
+// „Damit erledigt“ an der Arbeit (#893, E4): Ein Schaden oder eine Meldung, die noch nicht erledigt ist, wird mit dem Tag
+// der Arbeit erledigt, im selben Schreibvorgang. Ein schon erledigter behält seinen Tag.
+// `requireDamageDone` prüft vor jedem Schreiben (die Arbeit stünde sonst schon da), `markDamageDone` schreibt danach.
+export async function requireDamageDone(db: Executor, id: string, doneOn: string): Promise<void> {
+  const current = await readDamage(db, id)
+  if (!current || isDamageClosed(current.status)) return
+  if (doneOn < current.noticedOn) {
+    throw new DamageError(400, current.kind === 'request'
+      ? 'Die Arbeit liegt vor dem Tag der Meldung und kann sie deshalb nicht erledigen. Bitte prüfen Sie beide Tage.'
+      : 'Die Arbeit liegt vor dem Tag, an dem der Schaden bemerkt wurde, und kann ihn deshalb nicht erledigen. Bitte prüfen Sie beide Tage.')
+  }
+}
+export async function markDamageDone(db: Executor, id: string, doneOn: string): Promise<void> {
+  await requireDamageDone(db, id, doneOn)
+  const current = await readDamage(db, id)
+  if (!current || isDamageClosed(current.status)) return
+  await db.update(damages).set({ status: 'done', doneOn }).where(eq(damages.id, id))
 }
 
 // Löschen lässt Arbeiten und Dokumente des Schadens stehen; sie verlieren nur den Verweis.
