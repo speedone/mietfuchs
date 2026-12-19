@@ -6,8 +6,6 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
-## [0.26.0] – 2026-12-19
-
 ### Hinzugefügt
 
 - Mieterhöhung mit Vergleichswohnungen: Je Wohnung lässt sich freiwillig die Ausstattung eintragen, aus Ihrem Bestand
@@ -17,6 +15,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Vorauszahlungen und Vertrag nicht ändert. Das Fenster sagt, wenn die Wohnung in einem offenen Verlangen als
   Vergleichswohnung dient, und dass ein angelegter Entwurf spätere Änderungen nicht übernimmt. Angelegte Schreiben
   drucken unverändert ([#1041](https://github.com/speedone/mietfuchs/issues/1041)).
+
+## [0.26.0] – 2026-12-19
+
+### Hinzugefügt
+
 - Anschreiben: Ein Guthaben lässt sich beim Mieter unter „Anschreiben bearbeiten“ gegen offene Grundmiete fälliger
   Monate aufrechnen, statt es auszuzahlen. Der Brief nennt Monate und Beträge, die älteste zuerst, und den Rest; nie
   vorgewählt, nie gegen Vorauszahlungen. Mit dem Versanddatum bucht Mietfuchs die Aufrechnung im Mietkonto (Miete des
