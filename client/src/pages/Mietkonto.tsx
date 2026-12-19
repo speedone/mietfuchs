@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { JUMP_HIGHLIGHT_MS } from '../components/ReceiptParts'
 import { useTabRevisit } from '../components/Tabs'
 import type { MarkPaidPlan, Payment, PaymentListItem, RentLedger, RentMonth, Settings, SettlementClaim, SettlementClaims, Tenancy, Unit } from '../types'
@@ -27,6 +27,9 @@ import PageHeader from '../components/PageHeader'
 import { useToast, useConfirm } from '../components/feedback'
 import UndoRun, { type UndoableRun } from '../components/UndoRun'
 import Table from '../components/Table'
+import TableTools, { SortHeader } from '../components/TableTools'
+import { useTableView } from '../useTableView'
+import { paymentTableSpec } from '../paymentTable'
 import { useFocusTarget, useScrollToFocus, useSectionJump, type FocusProps, type JumpTarget } from '../focus'
 import EmptyState from '../components/EmptyState'
 import { ledgerStep } from '../emptyStock'
@@ -184,8 +187,9 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     // Durchsicht B2: Eine zugeordnete Zahlung zählt ganz bei ihrem Posten; gegen dessen offenen Rest fragt es vorher.
     if (!(await designationConfirmed(built.body))) return
     // Lehnt der Server ab (#146), bleibt der Dialog offen und zeigt seinen Satz.
+    let created: unknown = null
     try {
-      await api(withProperty('/api/payments', propertyId), {
+      created = await api<unknown>(withProperty('/api/payments', propertyId), {
         method: 'POST',
         body: JSON.stringify(built.body),
       })
@@ -193,9 +197,19 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
       formErrors.show(errorText(e))
       return
     }
+    keepCreated([idOf(created)])
     setForm(null)
     await load()
     toast(savedText(built.body, year))
+  }
+
+  // #1051, Integrationsdurchsicht S3: Neu Angelegtes bleibt zu sehen, auch wenn Suche oder Filter es ausblendeten; sonst
+  // sähe es aus, als fehle es, und lüde zur zweiten Eingabe ein. Ohne Kennung in der Antwort gehen Suche und Filter zurück.
+  function keepCreated(ids: (string | null)[]) {
+    if (ids.every((id) => id !== null)) { for (const id of ids) if (id !== null) paymentView.pin(id); return }
+    if (!paymentView.result.narrowed) return
+    paymentView.reveal()
+    toast('Suche und Filter sind zurückgesetzt, damit Sie die neuen Zahlungen sehen.')
   }
 
   async function saveEdit() {
@@ -323,11 +337,12 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     let count = 0
     let groupId: number | null = null
     try {
-      const done = await api<{ count: number, groupId?: number | null }>(withProperty(`/api/rentledger/${year}/mark-paid`, propertyId), {
+      const done = await api<{ count: number, groupId?: number | null, payments?: unknown[] }>(withProperty(`/api/rentledger/${year}/mark-paid`, propertyId), {
         method: 'POST', body: JSON.stringify({ ...built.body, token: markPaidPlan.token }),
       })
       count = done.count
       groupId = done.groupId ?? null
+      if (count > 0) keepCreated(Array.isArray(done.payments) && done.payments.length === count ? done.payments.map(idOf) : [null])
     } catch (e) {
       // 409: Der Stand hat sich seit der Vorschau geändert; die neue Vorschau steht dann da, angelegt ist nichts.
       if (e instanceof ApiError && e.status === 409 && e.data.plan) {
@@ -346,15 +361,32 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     else toast(createdText(count))
   }
 
-  const tenancyName = (id: string) => {
-    const t = tenancies.find((x) => x.id === id)
-    return t ? t.tenantName : '-'
-  }
+  const tenancyNames = useMemo(() => new Map(tenancies.map((t) => [t.id, t.tenantName])), [tenancies])
+  const tenancyName = (id: string) => tenancyNames.get(id) ?? '-'
 
   // Zahlungen des Jahres, neueste zuerst
-  const yearPayments = payments
+  const yearPayments = useMemo(() => payments
     .filter((p) => p.date >= `${year}-01-01` && p.date <= `${year}-12-31`)
-    .sort((a, b) => b.date.localeCompare(a.date))
+    .sort((a, b) => b.date.localeCompare(a.date)), [payments, year])
+  // #1051: Sortierung, Suche und Chip „Art“; eine Zeile mit offenem Entwurf bleibt zu sehen (`keep`), ein Sprung von
+  // einem bezahlten Monat nimmt Suche und Filter zurück.
+  const paymentSpec = useMemo(() => paymentTableSpec(tenancyNames), [tenancyNames])
+  const [dirtyPayments, setDirtyPayments] = useState<ReadonlySet<string>>(() => new Set())
+  const markDirty = useCallback((id: string, dirty: boolean) => setDirtyPayments((s) => {
+    if (s.has(id) === dirty) return s
+    const next = new Set(s)
+    if (dirty) next.add(id)
+    else next.delete(id)
+    return next
+  }), [])
+  const paymentView = useTableView({ id: 'zahlungen', rows: yearPayments, spec: paymentSpec, keep: dirtyPayments })
+  // Wer eine Zeile ändert, behält sie auch nach dem Speichern im Blick, bis sich Suche oder Filter ändern (Durchsicht
+  // Schritt 2, M1): sonst fiele der Fokus nach dem Speichern in eine ausgeblendete Zeile.
+  const pinPayment = paymentView.pin
+  const onPaymentDirty = useCallback((id: string, dirty: boolean) => {
+    markDirty(id, dirty)
+    if (dirty) pinPayment(id)
+  }, [markDirty, pinPayment])
   const markPaidBlocked = ledger ? markPaidBlockedReason(ledger.rows, year, new Date()) : null
   // Die Einzelheiten zur Fälligkeit (#334): ob die Feiertage am Stichtag gelesen oder abgeglichen sind, entscheidet der Text.
   const dueChecked = ledger?.asOf ? holidaysCheckedOn(ledger.asOf) : false
@@ -815,7 +847,7 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
                     if (listed.length > 0) {
                       return (
                         <button type="button" key={mo.month} className={`rent-month ${cls} cursor-pointer`} title={detail}
-                          onClick={() => setShownPayments((s) => ({ ids: listed, seq: s.seq + 1 }))}>
+                          onClick={() => { paymentView.reveal(); for (const id of listed) paymentView.pin(id); setShownPayments((s) => ({ ids: listed, seq: s.seq + 1 })) }}>
                           {content}
                           <span className="sr-only">{`: bezahlt${dueText ? `, ${dueText}` : ''}, zu den Zahlungen`}</span>
                         </button>
@@ -977,29 +1009,33 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
           <div className="empty">Noch keine Zahlungen für {year} erfasst. Oben rechts mit „+ Zahlung anlegen“; zahlen die Mieter pünktlich, alle Monate mit „Monate als bezahlt erfassen …“ in einem Schritt.</div>
         ) : (
           <>
+          {/* #1051: Suche und Chips gleich unter dem Kopf der Karte wie auf den anderen Seiten */}
+          <TableTools view={paymentView} noun={{ one: 'Zahlung', many: 'Zahlungen', none: 'Keine Zahlung' }} searchIn="Mieter, Notiz, Betrag, Monat" />
           {/* „Für Monat“ (#281): leer heißt nach gesetzlicher Reihenfolge; die Hilfe steht einmal über der Tabelle. */}
           <p className="muted">{`Für Monat: ${DESIGNATED_MONTH_HINT} Leer heißt: nach gesetzlicher Reihenfolge.`}</p>
+          <div hidden={paymentView.noMatch}>
           <Table className="stacked">
             <thead>
               <tr>
-                <th>Datum</th>
-                <th>Mietverhältnis</th>
-                <th>Art</th>
+                <SortHeader view={paymentView} column="date">Datum</SortHeader>
+                <SortHeader view={paymentView} column="tenancy">Mietverhältnis</SortHeader>
+                <SortHeader view={paymentView} column="kind">Art</SortHeader>
                 <th>Für Monat</th>
                 <th>Notiz</th>
-                <th className="num">Betrag</th>
+                <SortHeader view={paymentView} column="amount" className="num">Betrag</SortHeader>
                 <th className="no-print"></th>
               </tr>
             </thead>
             <tbody>
-              {yearPayments.map((p) => (
-                <PaymentRow key={p.id} payment={p} tenancyName={tenancyName(p.tenancyId)} onSaved={load} shown={shownPayments.ids.includes(p.id)}
+              {paymentView.rows.map((p) => (
+                <PaymentRow key={p.id} payment={p} hidden={!paymentView.isShown(p.id)} onDirty={onPaymentDirty} tenancyName={tenancyName(p.tenancyId)} onSaved={load} shown={shownPayments.ids.includes(p.id)}
                   settlementLabel={p.designatedSettlement ? claims?.claims.find((c) => c.designation === p.designatedSettlement && c.tenancyId === p.tenancyId)?.label ?? null : null}
-                  stale={claims?.staleDesignations.some((x) => x.paymentId === p.id) ?? false} onDelete={deletePayment} onEdit={(x, rowDraft, discardRowDraft) => { editErrors.clear(); setEdit({ payment: x, form: { ...paymentToForm(x), kind: rowDraft.kind, designatedMonth: rowDraft.month }, discardRowDraft }) }}
+                  stale={claims?.staleDesignations.some((x) => x.paymentId === p.id) ?? false} onDelete={deletePayment} onEdit={(x, rowDraft, discardRowDraft) => { paymentView.pin(x.id); editErrors.clear(); setEdit({ payment: x, form: { ...paymentToForm(x), kind: rowDraft.kind, designatedMonth: rowDraft.month }, discardRowDraft }) }}
                   outside={ledger?.rows.some((r) => r.designatedOutside?.includes(p.id)) ?? false} />
               ))}
             </tbody>
           </Table>
+          </div>
           </>
         )}
       </Card>
@@ -1012,8 +1048,12 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
 // und „Verwerfen“, wie die übrigen Auswahlfelder; nichts speichert beim Anklicken. Eine Umstellung der Art fragt vor dem
 // Speichern (kindChangeQuestion), denn sie verschiebt den Betrag zwischen den Monaten und „gesondert“. Gesendet wird nur,
 // was sich geändert hat (paymentChangeBody).
-function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, stale = false, shown = false, onSaved, onDelete, onEdit }: {
+function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, stale = false, shown = false, hidden = false, onDirty, onSaved, onDelete, onEdit }: {
   payment: PaymentListItem
+  // #1051: passt nicht zu Suche oder Filter (ausgeblendet, nicht ausgehängt: der Entwurf bleibt)
+  hidden?: boolean
+  // Meldet einen offenen Entwurf, damit die Zeile sichtbar bleibt
+  onDirty?: (id: string, dirty: boolean) => void
   // Hervorgehoben, weil ein bezahlter Monat zu ihr geführt hat (#1004)
   shown?: boolean
   tenancyName: string
@@ -1033,6 +1073,11 @@ function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, 
   const draft = useDraft(saved, { scope: p.id })
   const value = draft.value
   const what = `Zahlung vom ${fmtDate(p.date)}`
+  const dirty = draft.dirty
+  useEffect(() => {
+    onDirty?.(p.id, dirty)
+    return () => onDirty?.(p.id, false)
+  }, [onDirty, p.id, dirty])
   async function save(v: PaymentDraft): Promise<unknown> {
     const built = paymentChangeBody(p, v)
     if ('problem' in built) throw new Error(built.problem)
@@ -1051,7 +1096,7 @@ function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, 
   return (
     // Mittig, weil die Auswahl „Art“ höher ist als eine Textzeile: oben ausgerichtet stand der Text über ihrer Mitte
     // (N6 aus #341)
-    <tr className={`*:align-middle${shown ? ' focus-target' : ''}`} data-payment={p.id} tabIndex={-1}>
+    <tr className={`*:align-middle${shown ? ' focus-target' : ''}${hidden ? ' hidden' : ''}`} hidden={hidden || undefined} data-payment={p.id} tabIndex={-1}>
       <td data-label="Datum">{fmtDate(p.date)}</td>
       <td data-label="Mietverhältnis">{tenancyName}</td>
       <td data-label="Art">
@@ -1106,3 +1151,5 @@ function PaymentRow({ payment: p, tenancyName, outside, settlementLabel = null, 
     </tr>
   )
 }
+
+const idOf = (saved: unknown): string | null => (typeof saved === 'object' && saved !== null && 'id' in saved && typeof saved.id === 'string' && saved.id !== '' ? saved.id : null)

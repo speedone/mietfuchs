@@ -75,7 +75,8 @@ const monthAfter = (month: string): string => {
   return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
 }
 
-function rentIn(schedule: readonly MonthlySchedule[] | undefined, month: string, startMonth: string): number | null {
+// Auch die Sortierung der Mietverhältnisse rechnet so (tenancyTable.ts, #1051 K7).
+export function rentIn(schedule: readonly MonthlySchedule[] | undefined, month: string, startMonth: string): number | null {
   const list = schedule ?? []
   if (list.length === 0) return null
   if (list.some((e) => e.from <= month)) return rateAtMonth(list, month)

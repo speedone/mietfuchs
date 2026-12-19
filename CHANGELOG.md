@@ -24,6 +24,11 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   „Bearbeiten“ wechselt dann zum Objekt der Wohnung. So lassen sich etwa Wohnungen einer Größe nach Kaltmiete je m²
   vergleichen. Sortierung und Filter merkt sich der Browser je Seite
   ([#1051](https://github.com/speedone/mietfuchs/issues/1051)).
+- Kosten, Zahlungseingänge und Zähler: ebenso über die Spaltenköpfe sortierbar, ab zehn Einträgen mit Suche und Filtern
+  (Kosten: umlagefähig oder nicht, mit oder ohne Beleg; Zahlungen: Art; Zähler: Sparte). Die Kosten stehen ohne
+  Sortierung weiter je Beleg zusammen; eingegrenzt nennt die Liste zusätzlich die Summe der gezeigten Positionen, die
+  Summe aller bleibt darunter. Der Verbrauch der Zähler sortiert innerhalb der Sparte. Eine Zahlung mit ungespeicherter
+  Änderung bleibt bei jeder Suche zu sehen ([#1051](https://github.com/speedone/mietfuchs/issues/1051)).
 - Mieternummer auf Brief, Aufstellung und in den Exporten
   ([#1011](https://github.com/speedone/mietfuchs/issues/1011)): Im Fenster „Drucken“ setzt „Mieternummer“ die Nummer des
   Mietverhältnisses in den Informationsblock des Anschreibens und in den Kopf der Aufstellung (Vorgabe: aus). Neuer

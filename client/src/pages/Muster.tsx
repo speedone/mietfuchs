@@ -507,7 +507,7 @@ function SortableSample() {
   const view = useTableView({ id: 'muster', rows: SAMPLE_ROWS, spec: SAMPLE_SPEC })
   return (
     <Card title="Tabelle mit Sortierung und Suche">
-      <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} placeholder="Wohnung" />
+      <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} searchIn="Wohnung" />
       <div hidden={view.noMatch}>
         <Table className="stacked">
           <thead>

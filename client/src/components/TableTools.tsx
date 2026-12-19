@@ -38,11 +38,12 @@ function useSettled(text: string): string {
 
 const countText = (n: number, noun: TableNoun): string => `${n} ${n === 1 ? noun.one : noun.many}`
 
-export default function TableTools<R>({ view, noun, placeholder, scope, label }: {
+export default function TableTools<R>({ view, noun, searchIn, scope, label }: {
   view: TableView<R>
   noun: TableNoun
-  // Worin gesucht wird, als Platzhalter („Wohnung, Mieter, Objekt“)
-  placeholder: string
+  // Worin gesucht wird („Wohnung, Mieter, Objekt“), als Hinweis unter dem Feld: Als Platzhalter würde die Aufzählung
+  // im Feld abgeschnitten (Browserlauf).
+  searchIn: string
   // Ein Feld für den Umfang (Wohnungen: dieses Objekt oder alle), vor der Suche
   scope?: ReactNode
   // Name der Suchgruppe für Vorleser; Vorgabe „<Mehrzahl> durchsuchen und filtern“
@@ -64,8 +65,8 @@ export default function TableTools<R>({ view, noun, placeholder, scope, label }:
         <div role="search" aria-label={label ?? `${noun.many} durchsuchen und filtern`} className="table-tools no-print">
           <div className="field-grid">
             {scope}
-            <Field label="Suchen" width="m">
-              <input type="search" value={state.query} placeholder={placeholder} onChange={(e) => view.setQuery(e.target.value)} />
+            <Field label="Suchen" width="m" hint={`Sucht in: ${searchIn}`}>
+              <input type="search" value={state.query} onChange={(e) => view.setQuery(e.target.value)} />
             </Field>
             <Field label="Sortieren nach" className="table-sort-narrow">
               <select value={sortValue(state.sort)} onChange={(e) => view.setSort(parseSortValue(e.target.value))}>

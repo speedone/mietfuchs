@@ -70,6 +70,18 @@ describe('Sortierung', () => {
   })
 })
 
+// Zweiter Schlüssel (#1051 Schritt 2): Zähler nach Sparte, dann Verbrauch; leere zweite Werte unten in ihrer Gruppe.
+test('then: bei Gleichstand der zweite Schlüssel in derselben Richtung, leere unten', () => {
+  type M = { id: string; type: string; use: number | null }
+  const list: M[] = [
+    { id: 'a', type: 'Wasser', use: 12.5 }, { id: 'b', type: 'Strom', use: 900 }, { id: 'c', type: 'Wasser', use: null },
+    { id: 'd', type: 'Wasser', use: 12.25 }, { id: 'e', type: 'Strom', use: 80 },
+  ]
+  const s: TableSpec<M> = { key: (m) => m.id, text: (m) => m.type, columns: [{ id: 'use', label: 'Verbrauch', value: (m) => m.type, then: (m) => m.use }] }
+  expect(applyTable(list, s, { ...EMPTY_TABLE_STATE, sort: { column: 'use', dir: 'asc' } }).rows.map((m) => m.id)).toEqual(['e', 'b', 'd', 'a', 'c'])
+  expect(applyTable(list, s, { ...EMPTY_TABLE_STATE, sort: { column: 'use', dir: 'desc' } }).rows.map((m) => m.id)).toEqual(['a', 'd', 'c', 'b', 'e'])
+})
+
 describe('Suche', () => {
   test('jedes Wort muss vorkommen, ohne Groß- und Kleinschreibung', () => {
     expect(ids({ query: 'wohnung' })).toEqual(['a', 'b'])

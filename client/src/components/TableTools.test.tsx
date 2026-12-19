@@ -28,7 +28,7 @@ function Demo({ rows, id = 'demo' }: { rows: Row[]; id?: string }) {
   return (
     <div className="card">
       <h2>Wohnungen</h2>
-      <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} placeholder="Wohnung" />
+      <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} searchIn="Wohnung" />
       <div hidden={view.noMatch}>
         <Table className="stacked">
           <thead>
@@ -149,7 +149,7 @@ test('reveal nimmt Suche und Filter zurück, die Sortierung bleibt', () => {
   function WithReveal() {
     const view = useTableView({ id: 'demo', rows: make(12), spec })
     reveal = view.reveal
-    return <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} placeholder="Wohnung" />
+    return <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} searchIn="Wohnung" />
   }
   render(<WithReveal />)
   fireEvent.click(screen.getByRole('button', { name: /^Frei/ }))
@@ -181,7 +181,7 @@ test('pin hält eine eben gespeicherte Zeile sichtbar, bis Suche oder Filter sic
     pin = view.pin
     return (
       <>
-        <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} placeholder="Wohnung" />
+        <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} searchIn="Wohnung" />
         <ul>{view.rows.map((r) => <li key={r.id} {...view.rowProps(r.id)}>{r.name}</li>)}</ul>
       </>
     )
@@ -206,7 +206,7 @@ test('pin: die festgehaltene Zeile bleibt zu sehen, auch wenn sonst nichts passt
     view = v
     return (
       <>
-        <TableTools view={v} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} placeholder="Wohnung" />
+        <TableTools view={v} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} searchIn="Wohnung" />
         <div hidden={v.noMatch} data-testid="box"><ul>{v.rows.map((r) => <li key={r.id} {...v.rowProps(r.id)}>{r.name}</li>)}</ul></div>
       </>
     )
@@ -239,7 +239,7 @@ test('festgehaltene Zeile zählt in „n von m“ und im Druckvermerk mit', asyn
     view = v
     return (
       <>
-        <TableTools view={v} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} placeholder="Wohnung" />
+        <TableTools view={v} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} searchIn="Wohnung" />
         <ul>{v.rows.map((r) => <li key={r.id} {...v.rowProps(r.id)}>{r.name}</li>)}</ul>
       </>
     )
@@ -250,4 +250,14 @@ test('festgehaltene Zeile zählt in „n von m“ und im Druckvermerk mit', asyn
   expect(screen.getByText('Wohnung 2').hidden).toBe(false)
   await waitFor(() => expect(screen.getByRole('status').textContent).toBe('5 von 12 Wohnungen'))
   expect(document.querySelector('.print-only')?.textContent).toMatch(/^Gezeigt: 5 von 12 Wohnungen/)
+})
+
+// Browserlauf (#1051): Eine Aufzählung der durchsuchten Spalten als Platzhalter wird im Feld abgeschnitten; sie steht
+// deshalb als Hinweis unter dem Feld und ist dem Feld als Beschreibung zugeordnet.
+test('Suchfeld: worin gesucht wird, steht als Hinweis, nicht als Platzhalter', () => {
+  render(<Demo rows={make(12)} />)
+  const input = screen.getByRole('searchbox', { name: 'Suchen' })
+  expect(input.getAttribute('placeholder')).toBeNull()
+  const ids = (input.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
+  expect(ids.map((id) => document.getElementById(id)?.textContent).join(' ')).toBe('Sucht in: Wohnung')
 })
