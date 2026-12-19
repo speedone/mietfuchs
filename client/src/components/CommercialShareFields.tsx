@@ -24,7 +24,7 @@ type Props = {
 
 export default function CommercialShareFields({ form, units, onChange, field, part = null, source = null, closedParts = [] }: Props) {
   if (!showsCommercialShare(form, units)) return null
-  const closedNotice = commercialClosedNotice(form, closedParts)
+  const closedNotice = commercialClosedNotice(form, closedParts, source?.stored ?? null)
   return (
     <div className="field-grid basis-full">
       <label className="field">

@@ -58,7 +58,7 @@ import { isFederalState } from '../../../shared/states.ts'
 import { isCaretakerTask, overlappingCaretakerSpans } from '../../../shared/caretaker.ts'
 import { readSmallRepairAssignment, readSmallRepairClause, SMALL_REPAIR_CATEGORY } from '../../../shared/smallRepair.ts'
 import { isDeviceKeyKind } from '../../../shared/deviceKey.ts'
-import { allowsCommercialShare, commercialClosedPartText, type CommercialClosedPart, commercialShareProblem } from '../../../shared/commercialShare.ts'
+import { allowsCommercialShare, commercialChangingParts, commercialClosedPartText, type CommercialClosedPart, commercialShareProblem } from '../../../shared/commercialShare.ts'
 // Steht für eine Art, die kein Text ist; `guardDeviceKey` lehnt sie mit Satz ab.
 const NOT_A_KIND = '' as EquipmentKind
 import { euro as operatingPowerEuro, GENERAL_POWER_CATEGORY, POWER_GENERATED } from '../../../shared/operatingPower.ts'
@@ -2156,32 +2156,44 @@ export async function syncSourceSpread(tx: Executor, before: CostItem, after: Co
 // - Die Grenze eines festen Betrags ist die ganze Rechnung, die Summe der vorhandenen Teile der Quelle (`cost_sources`
 //   hält keinen ursprünglichen Betrag); geprüft nur bei geänderter Angabe, wie im Formular.
 export async function syncSourceCommercialShare(tx: Executor, before: CostItem, after: CostItem, body: unknown): Promise<void> {
-  if (after.sourceId === undefined || !has(body, 'commercialShare') || sameCommercialShare(before.commercialShare, after.commercialShare)) return
+  if (after.sourceId === undefined || !has(body, 'commercialShare')) return
   const share = after.commercialShare
-  if (share === undefined && !allowsCommercialShare({ ...after, operatingPower: after.operatingPower ?? null })) return
   const siblings = await tx.select({
     id: costItems.id, amountCents: costItems.amountCents, description: costItems.description, category: costItems.category, key: costItems.key,
     operatingPower: costItems.operatingPower, period: costItems.period, propertyId: costItems.propertyId, heatingPlantId: costItems.heatingPlantId,
   }).from(costItems).where(and(eq(costItems.sourceId, after.sourceId), ne(costItems.id, after.id))).orderBy(costItems.period)
+  const stored = await storedCommercialShares(tx, siblings.map((x) => x.id))
+  // Dritte Durchsicht, S1: Welche Teile sich ändern, entscheidet eine Regel für Server und Formular (shared/commercialShare.ts).
+  const ownCarries = allowsCommercialShare({ ...after, operatingPower: after.operatingPower ?? null })
+  const parts = [
+    { own: true, carries: ownCarries, share: before.commercialShare ?? null, row: null },
+    ...siblings.map((row) => ({
+      own: false, carries: allowsCommercialShare({ category: row.category, key: row.key, operatingPower: row.operatingPower ?? null }),
+      share: stored.get(row.id) ?? null, row,
+    })),
+  ]
+  const changing = commercialChangingParts({ share: before.commercialShare ?? null, carries: ownCarries }, parts, share ?? null)
+  if (changing.length === 0) return
   if (share !== undefined) {
     const wholeCents = siblings.reduce((sum, x) => sum + x.amountCents, after.amountCents)
     const problem = commercialShareProblem({ ...after, wholeCents }, share)
     if (problem !== null) throw new ContractError(problem)
   }
-  const stored = await storedCommercialShares(tx, siblings.map((x) => x.id))
   const rules = await rulesForProperty(tx, after.propertyId)
   // Zweite Durchsicht, S1: Auch der bearbeitete Teil selbst. Liegt er in einer abgeschlossenen Abrechnung, wanderte der neue
   // Wert sonst in die offenen Teile, und der eigene eingefrorene Zeitraum wiche ab.
-  if (await itemPeriodClosed(tx, after)) throw new PeriodConflict(commercialClosedPartText(commercialPartLabel(rules, after.period)))
-  for (const sibling of siblings) {
-    const carries = allowsCommercialShare({ category: sibling.category, key: sibling.key, operatingPower: sibling.operatingPower ?? null })
-    const next = share !== undefined && carries ? share : undefined
-    if (sameCommercialShare(stored.get(sibling.id), next)) continue
-    const label = commercialPartLabel(rules, sibling.period)
-    if (await itemPeriodClosed(tx, { ...sibling, heatingPlantId: sibling.heatingPlantId ?? undefined })) throw new PeriodConflict(commercialClosedPartText(label))
+  for (const part of changing) {
+    const label = commercialPartLabel(rules, part.row?.period ?? after.period)
+    const closed = part.row === null ? await itemPeriodClosed(tx, after) : await itemPeriodClosed(tx, { ...part.row, heatingPlantId: part.row.heatingPlantId ?? undefined })
+    if (closed) throw new PeriodConflict(commercialClosedPartText(label))
+  }
+  for (const part of changing) {
+    const sibling = part.row
+    if (sibling === null) continue
+    const next = share !== undefined && part.carries ? share : undefined
     if (next !== undefined) {
       const problem = commercialShareProblem({ ...sibling, operatingPower: sibling.operatingPower ?? null, sourceId: after.sourceId }, next)
-      if (problem !== null) throw new ContractError(`Der Vorwegabzug gilt für die ganze Rechnung, auch für ihren Teil in der Abrechnung ${label}. ${problem}`)
+      if (problem !== null) throw new ContractError(`Der Vorwegabzug gilt für die ganze Rechnung, auch für ihren Teil in der Abrechnung ${commercialPartLabel(rules, sibling.period)}. ${problem}`)
     }
     await tx.delete(costItemCommercialShare).where(eq(costItemCommercialShare.costItemId, sibling.id))
     if (next !== undefined) {
@@ -2192,12 +2204,9 @@ export async function syncSourceCommercialShare(tx: Executor, before: CostItem, 
   }
 }
 
-const sameCommercialShare = (a: CommercialShare | undefined, b: CommercialShare | undefined): boolean =>
-  JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
-
 // Für den Hinweis im Formular (Durchsicht S1, zweite Durchsicht S1): die Teile derselben Quelle in einer abgeschlossenen
 // Abrechnung, der bearbeitete eingeschlossen, mit Vorwegabzug und ob sie einen tragen können. Welche davon eine Änderung
-// sperren, entscheidet `commercialClosedLabels` (shared/commercialShare.ts) wie `syncSourceCommercialShare`. `null`: Die
+// sperren, entscheidet `commercialChangingParts` (shared/commercialShare.ts) für beide. `null`: Die
 // Position gibt es nicht. Ohne Quelle eine leere Liste, eine einzelne Position bleibt, wie sie war.
 export async function closedCommercialParts(db: Executor, id: string): Promise<CommercialClosedPart[] | null> {
   const [item] = await db.select({ sourceId: costItems.sourceId, propertyId: costItems.propertyId }).from(costItems).where(eq(costItems.id, id))

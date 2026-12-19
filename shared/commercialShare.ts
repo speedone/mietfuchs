@@ -64,17 +64,27 @@ export function commercialShareProblem(
 // nach Schlüssel und Kostenart einen tragen kann.
 export type CommercialClosedPart = { id: string; label: string; own: boolean; carries: boolean; share: CommercialShare | null }
 
-// Die Zeiträume, deren Teil sich mit dem Vorwegabzug `next` am bearbeiteten Teil ändern würde; dieselbe Regel wie
-// `syncSourceCommercialShare`, die dann mit 409 ablehnt. Der eigene Teil bekommt `next`, ein übriger `next` nur, wenn er
-// ihn tragen kann, sonst keinen. Gleicht ein Teil schon `next`, ändert sich an ihm nichts.
-export function commercialClosedLabels(parts: readonly CommercialClosedPart[], next: CommercialShare | null): string[] {
-  const labels: string[] = []
-  for (const p of parts) {
-    const after = p.own || p.carries ? next : null
-    if (JSON.stringify(after) === JSON.stringify(p.share) || labels.includes(p.label)) continue
-    labels.push(p.label)
-  }
-  return labels
+// Die Teile, deren Vorwegabzug sich ändert, wenn am bearbeiteten Teil `next` gespeichert wird; die eine Regel für
+// `syncSourceCommercialShare` (Server, schreibt sie bzw. lehnt bei einem abgeschlossenen mit 409 ab) und den Hinweis im
+// Formular (dritte Durchsicht, S1). Gleicht `next` dem gespeicherten Wert des bearbeiteten Teils (`own.share`), ändert sich
+// nichts; ebenso, wenn `next` fehlt und der Teil keinen tragen kann (die Angabe fiel still weg). Sonst bekommt der eigene
+// Teil `next`, ein übriger `next` nur, wenn er ihn tragen kann, sonst keinen; wer das schon hat, ändert sich nicht.
+export function commercialChangingParts<T extends Pick<CommercialClosedPart, 'own' | 'carries' | 'share'>>(
+  own: { share: CommercialShare | null; carries: boolean }, parts: readonly T[], next: CommercialShare | null,
+): T[] {
+  if (sameShare(own.share, next) || (next === null && !own.carries)) return []
+  return parts.filter((p) => !sameShare(p.own || p.carries ? next : null, p.share))
+}
+
+// Die Zeiträume der abgeschlossenen Teile, die sich ändern würden (`commercialChangingParts`), je einmal.
+export function commercialClosedLabels(
+  own: { share: CommercialShare | null; carries: boolean }, closedParts: readonly CommercialClosedPart[], next: CommercialShare | null,
+): string[] {
+  return [...new Set(commercialChangingParts(own, closedParts, next).map((p) => p.label))]
+}
+
+export function sameShare(a: CommercialShare | null | undefined, b: CommercialShare | null | undefined): boolean {
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 }
 
 // Ein anderer Teil der Rechnung liegt in einer abgeschlossenen Abrechnung (Durchsicht von fix/vorwegabzug-teile, S1):

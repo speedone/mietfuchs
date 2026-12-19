@@ -345,6 +345,33 @@ test('Vorwegabzug an einem Teil: ein anderer Teil in einer abgeschlossenen Abrec
   }
 })
 
+// Dritte Durchsicht, S1: Ändert sich der Vorwegabzug am bearbeiteten Teil nicht, speichert der Server, auch wenn ein
+// abgeschlossener Teil einen anderen Wert trägt; das Formular warnt dann ebenso wenig.
+test('Vorwegabzug an einem Teil: unveränderter Wert speichert trotz abweichendem abgeschlossenem Teil', async () => {
+  const s = await startServer()
+  try {
+    const { a } = await house(s)
+    const [first, second] = await splitStreet(s)
+    await put<CostItem>(s, `/api/costItems/${second?.id}`, { commercialShare: { mode: 'amount', amountCents: 30000 } })
+    const direct = await send(s, 'PUT', `/api/costItems/${first?.id}`, { key: 'direct', directUnitId: a.unitId })
+    assert.equal(direct.status, 200, await direct.clone().text())
+    assert.equal((await send(s, 'POST', '/api/settlement/2025/close', {})).status, 201)
+    const back = await send(s, 'PUT', `/api/costItems/${first?.id}`, { key: 'area', directUnitId: null })
+    assert.equal(back.status, 200, await back.clone().text())
+    const parts = (await s.api<{ parts: CommercialClosedPart[] }>(`/api/costItems/${second?.id}/commercial-closed`)).parts
+    assert.deepEqual(parts, [{ id: first?.id, label: '2025', own: false, carries: true, share: null }])
+    const ok = await send(s, 'PUT', `/api/costItems/${second?.id}`, { note: 'geprüft', commercialShare: { mode: 'amount', amountCents: 30000 } })
+    assert.equal(ok.status, 200, await ok.clone().text())
+    const street = (await items(s)).filter((c) => c.category === 'Straßenreinigung').map((c) => c.commercialShare)
+    assert.deepEqual(street, [undefined, { mode: 'amount', amountCents: 30000 }])
+    // Eine Änderung träfe den abgeschlossenen Teil, der ihn tragen kann: 409.
+    const changed = await send(s, 'PUT', `/api/costItems/${second?.id}`, { commercialShare: { mode: 'amount', amountCents: 20000 } })
+    assert.equal(changed.status, 409, await changed.clone().text())
+  } finally {
+    s.stop()
+  }
+})
+
 // Zweite Durchsicht, S1: Am abgeschlossenen Teil selbst geändert, wanderte der neue Wert sonst in den offenen Teil.
 test('Vorwegabzug an einem Teil: der abgeschlossene Teil selbst sperrt mit 409', async () => {
   const s = await startServer()

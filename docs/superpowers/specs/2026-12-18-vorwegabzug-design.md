@@ -179,10 +179,11 @@ Entschieden:
   eingefrorenen Teil in die offenen. Eine Position ohne Quelle bleibt, wie sie war. Das Formular fragt beim Öffnen eines
   Teils `GET /api/costItems/:id/commercial-closed` (404 für eine unbekannte Position, Objekt geprüft wie die
   Nachbarrouten): die abgeschlossenen Teile der Quelle samt dem bearbeiteten (`own`), je mit Vorwegabzug und ob er einen
-  tragen kann. Die Warnung (`commercialClosedNotice`) entscheidet mit derselben Regel wie der Server
-  (`commercialClosedLabels`, shared/commercialShare.ts): Sie steht nur, wenn sich an einem abgeschlossenen Teil etwas
-  ändern würde; trägt er schon den eingegebenen Wert, speichert der Server, und es gibt keine Warnung (zweite Durchsicht,
-  Kann). Scheitert die Frage, fehlt nur die Warnung; die 409 steht beim Speichern im Fuß des Fensters.
+  tragen kann. Server und Warnung (`commercialClosedNotice`) entscheiden mit derselben Funktion, welche Teile sich ändern
+  (`commercialChangingParts`, shared/commercialShare.ts; dritte Durchsicht, S1): Gleicht die Eingabe dem gespeicherten
+  Wert des bearbeiteten Teils, ändert sich nichts, und der Server speichert, auch wenn ein abgeschlossener Teil, der einen
+  tragen könnte, einen anderen Wert hat (er bleibt, wie er war). Sonst steht die Warnung nur, wenn sich an einem
+  abgeschlossenen Teil etwas ändern würde; trägt er schon den eingegebenen Wert, gibt es keine (zweite Durchsicht, Kann). Scheitert die Frage, fehlt nur die Warnung; die 409 steht beim Speichern im Fuß des Fensters.
 - **Geprüft wird nur eine Änderung** (S2): Server und Formular messen die Grenze nur, wenn sich die Angabe ändert. Nach dem
   Löschen eines Teils ist die Summe der Teile kleiner als ein gespeicherter fester Betrag; jedes Speichern des Teils wäre
   sonst gesperrt.
@@ -195,7 +196,12 @@ Entschieden:
   Rechnung die Summe über die Teile, die ihn tragen („zusammen 151,23 € über die Teile, die ihn tragen,“), und sagt, welcher
   Teil keinen trägt („Der Teil 2026 (Schlüssel „Direktzuordnung“) trägt keinen Vorwegabzug.“). Die Teile mit Zeitraum und
   Schlüssel liefert `commercialSourceOf` aus den Positionen des Objekts (die Seite lädt alle Zeiträume). Die Abrechnung
-  hat dafür keinen eigenen Hinweis: Der Teil ohne Vorwegabzug rechnet wie jede Position ohne.
+  hat dafür keinen eigenen Hinweis: Der Teil ohne Vorwegabzug rechnet wie jede Position ohne. **Gezählt nach dem
+  gespeicherten Wert** (dritte Durchsicht, K1): Ohne Änderung am Teil zählen nur übrige Teile, die den Abzug tragen und
+  denselben Wert gespeichert haben; ein abweichender steht mit „Der Teil 2025 hat keinen Vorwegabzug.“ (bzw. „einen
+  anderen“) da. Bei einer Änderung gleicht der Server alle tragenden Teile an, dann zählen sie alle. **Gekappte Beträge**
+  (K2): Die Summe ist immer die Summe der Beträge nach der Kappung je Teil, auch wenn alle Teile tragen („595,89 € der
+  ganzen Rechnung“ statt des festen Betrags 1.000,00 €). Ohne Angaben zu den übrigen Teilen bleibt der feste Betrag.
 - **Grenze am Teil**: Ein fester Betrag ist höchstens der Betrag der ganzen Rechnung, die Summe aller Teile der Quelle
   (`wholeCents` in `commercialShareProblem`), am Server und im Formular gleich („höher als der Betrag der ganzen
   Rechnung“). `cost_sources` hält keinen ursprünglichen Betrag, die Grenze ist also die Summe der vorhandenen Teile;

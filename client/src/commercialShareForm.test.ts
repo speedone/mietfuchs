@@ -103,17 +103,21 @@ describe('Vorwegabzug für Gewerbe im Kostenformular', () => {
   it('Hinweis am Teil: ein Teil liegt in einer abgeschlossenen Abrechnung', () => {
     const form = { amount: '595,07', commercialMode: 'amount' as const, commercialValue: '300,00' }
     const other = (share: CommercialClosedPart['share'], carries = true): CommercialClosedPart => ({ id: 't1', label: '2025', own: false, carries, share })
-    expect(commercialClosedNotice(form, [other(null)])).toMatch(/Die Abrechnung 2025 ist abgeschlossen/)
-    expect(commercialClosedNotice(form, [])).toBeNull()
+    const fixed = { mode: 'amount' as const, amountCents: 30000 }
+    expect(commercialClosedNotice(form, [other(null)], null)).toMatch(/Die Abrechnung 2025 ist abgeschlossen/)
+    expect(commercialClosedNotice(form, [], null)).toBeNull()
     // Zweite Durchsicht, Kann: Trägt der abgeschlossene Teil schon denselben Wert, speichert der Server; keine Warnung.
-    expect(commercialClosedNotice(form, [other({ mode: 'amount', amountCents: 30000 })])).toBeNull()
-    expect(commercialClosedNotice({ ...form, commercialMode: '', commercialValue: '' }, [other({ mode: 'amount', amountCents: 30000 })])).toMatch(/2025/)
+    expect(commercialClosedNotice(form, [other(fixed)], null)).toBeNull()
+    expect(commercialClosedNotice({ ...form, commercialMode: '', commercialValue: '' }, [other(fixed)], fixed)).toMatch(/2025/)
     // Ein abgeschlossener Teil, der keinen Vorwegabzug tragen kann, bleibt ohne und sperrt nicht.
-    expect(commercialClosedNotice(form, [other(null, false)])).toBeNull()
+    expect(commercialClosedNotice(form, [other(null, false)], null)).toBeNull()
     // Zweite Durchsicht, S1: Auch der bearbeitete Teil selbst.
-    const own = { ...other({ mode: 'amount', amountCents: 30000 }), own: true }
-    expect(commercialClosedNotice({ ...form, commercialValue: '200,00' }, [own])).toMatch(/Die Abrechnung 2025 ist abgeschlossen/)
-    expect(commercialClosedNotice(form, [own])).toBeNull()
+    const own = { ...other(fixed), own: true }
+    expect(commercialClosedNotice({ ...form, commercialValue: '200,00' }, [own], fixed)).toMatch(/Die Abrechnung 2025 ist abgeschlossen/)
+    expect(commercialClosedNotice(form, [own], fixed)).toBeNull()
+    // Dritte Durchsicht, S1: Gleicht die Eingabe dem gespeicherten Wert des bearbeiteten Teils, ändert der Server nichts
+    // (früher Ausstieg), auch wenn ein abgeschlossener Teil, der ihn tragen könnte, keinen hat.
+    expect(commercialClosedNotice(form, [other(null)], fixed)).toBeNull()
   })
 
   // K1: Fiele einem Teil nach Tagen mehr zu, als er kostet, nennt die Vorschau die Kappung wie `commercial-share.capped`.
@@ -149,6 +153,29 @@ describe('Vorwegabzug für Gewerbe im Kostenformular', () => {
     expect((source?.others ?? []).map((o) => [o.item.id, o.label, o.period?.from, o.carries])).toEqual([['t2', '2026', '2026-01-01', false]])
     expect(commercialSourceOf(items, { ...street('y', '2025-01', 100, 'area'), sourceId: undefined }, CALENDAR_RULES)).toBeNull()
     expect(commercialSourceOf(items, undefined, CALENDAR_RULES)).toBeNull()
+  })
+
+  // Dritte Durchsicht, K1: Gezählt wird nach dem gespeicherten Wert. Ohne Änderung bleibt ein anderer Teil, wie er ist.
+  it('Vorschau am Teil: ein anderer Teil hat einen anderen Wert, ohne Änderung bleibt er so', () => {
+    const fixed = { mode: 'amount' as const, amountCents: 30000 }
+    const items = [street('t1', '2025-01', 60493, 'area'), street('t2', '2026-01', 59507, 'area', fixed)]
+    const second = { item: items[1] ?? assertFail(), period: { from: '2026-01-01', to: '2026-12-31' } }
+    const form = { amount: '595,07', commercialMode: 'amount' as const, commercialValue: '300,00' }
+    const text = commercialSharePreview(form, second, commercialSourceOf(items, items[1], CALENDAR_RULES)) ?? ''
+    expect(text).toMatch(/^148,77\s€ dieses Teils, zusammen 148,77\s€ über die Teile, die ihn tragen, vorweg/)
+    expect(text).toMatch(/Der Teil 2025 hat keinen Vorwegabzug\./)
+    // Eine Änderung gleicht der Server an allen Teilen an, die ihn tragen: dann wieder die ganze Rechnung.
+    const changed = commercialSharePreview({ ...form, commercialValue: '200,00' }, second, commercialSourceOf(items, items[1], CALENDAR_RULES)) ?? ''
+    expect(changed).toMatch(/, 200,00\s€ der ganzen Rechnung vorweg/)
+  })
+
+  // Dritte Durchsicht, K2: Wird ein Teil gekappt, nennt die Vorschau die Summe der gekappten Beträge, nicht den festen Betrag.
+  it('Vorschau am Teil: gekappter anderer Teil zählt mit seinem gekappten Betrag', () => {
+    const items = [{ ...street('t1', '2025-01', 10000, 'area'), amountCents: 10000 }, street('t2', '2026-01', 110000, 'area')]
+    const second = { item: items[1] ?? assertFail(), period: { from: '2026-01-01', to: '2026-12-31' } }
+    const text = commercialSharePreview({ amount: '1.100,00', commercialMode: 'amount', commercialValue: '1.000,00' }, second, commercialSourceOf(items, items[1], CALENDAR_RULES)) ?? ''
+    // 2025 trüge nach Tagen 504,11 €, kostet aber nur 100,00 €; 2026 trägt 495,89 €.
+    expect(text).toMatch(/^495,89\s€ dieses Teils, 595,89\s€ der ganzen Rechnung vorweg/)
   })
 })
 
