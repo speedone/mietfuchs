@@ -129,6 +129,8 @@ const TABLE_LABELS: Record<string, string> = {
   property_letter_texts: 'Text des Anschreibens (Objekt)',
   letter_adjust_rules: 'Vorgaben zur Anpassung der Vorauszahlung',
   property_letter_adjust_rules: 'Vorgaben zur Anpassung der Vorauszahlung (Objekt)',
+  letter_dates: 'Termine des Anschreibens',
+  property_letter_dates: 'Termine des Anschreibens (Objekt)',
   rent_letter_texts: 'Text des Schreibens zur Mieterhöhung',
   property_rent_letter_texts: 'Text des Schreibens zur Mieterhöhung (Objekt)',
   tenancy_letter_texts: 'Text des Anschreibens (Mieter)',
@@ -197,6 +199,10 @@ const FIELD_LABELS: Record<string, string> = {
   raise_min_cents: 'Erhöhung erst ab (€ im Monat)',
   lower_min_cents: 'Senkung erst ab (€ im Monat)',
   step_cents: 'Vorschlag runden auf',
+  // #1038: Termine des Anschreibens, wie in der Vorlage
+  credit_days: 'Erstattung nach Tagen',
+  debit_days: 'Einzug per Lastschrift nach Tagen',
+  adjust_from_months: 'Neue Vorauszahlung ab',
   // Umsatzsteuer (#316, S1-4), wie in den Formularen
   tax_number: 'Steuernummer',
   vat_id: 'USt-IdNr.',
@@ -281,6 +287,7 @@ const FIELD_LABELS: Record<string, string> = {
   e_invoice_notes: 'Hinweise zur E-Rechnung',
   labor_guessed: 'Lohnanteil nur vorgeschlagen',
   print_payment_qr: 'QR-Code zum Bezahlen bei Nachzahlung',
+  print_tenant_number: 'Mieternummer auf Brief und Aufstellung',
   name: 'Bezeichnung',
   address: 'Adresse',
   kind: 'Art',

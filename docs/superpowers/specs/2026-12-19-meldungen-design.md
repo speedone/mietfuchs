@@ -68,7 +68,7 @@ der Weg zur Kaution unverändert.
 
 **E2a Stand „abgelehnt oder zurückgezogen“** (Durchsicht M3): Ein Wunsch wird abgelehnt, eine Meldung zurückgezogen.
 Neuer Stand `declined` für Meldung und Schaden, ohne Tag; nicht offen (Cockpit, „Nur offene“, Auswahl an der Arbeit).
-Eine Arbeit mit „damit erledigt“ ändert ihn nicht. Dafür baut Schritt 0151 die Tabelle neu (Bedingung des Stands); die
+Eine Arbeit mit „damit erledigt“ ändert ihn nicht. Dafür baut Schritt 0153 die Tabelle neu (Bedingung des Stands); die
 Bedingung `damages_kind_known` kommt im selben Neubau dazu (neue Spalte und Bedingung getrennt wie 0085/0086).
 
 **E3 Felder.** Titel („Was wurde gemeldet“, Beispiel „Abfluss im Bad verstopft“), Gemeldet am (Spalte `noticed_on`,
@@ -123,8 +123,8 @@ kennt weder Mieter noch Ort zuverlässig. Eine Meldung bekommt keinen Termin. Di
 
 ## 3. Daten
 
-- **Schritte `0150_meldung` und `0151_meldung_bedingungen`** (vorläufige Nummern; die offenen PRs #1047 und #1048 belegen
-  0150 und 0151, beim Mergen wird umnummeriert): 0150 `ALTER TABLE damages ADD kind text`, 0151 Neubau von `damages` mit
+- **Schritte `0152_meldung` und `0153_meldung_bedingungen`** (ursprünglich 0150/0151, nach #1047 und #1048
+  umnummeriert): 0152 `ALTER TABLE damages ADD kind text`, 0153 Neubau von `damages` mit
   `damages_status_known` samt `declined` und `damages_kind_known` (`kind IS NULL OR kind = 'request'`). Keine
   Datenanweisung: Jede bestehende Zeile ist ein Schaden. `toDamage` liest alles außer `request` als `null`.
 - **Typ**: `Damage.kind: 'request' | null`.
@@ -132,10 +132,10 @@ kennt weder Mieter noch Ort zuverlässig. Eine Meldung bekommt keinen Termin. Di
   Titel einer Gruppe nennt die Meldung als „Meldung“ (Sätze der Routen bleiben „Schaden …“, weil die Route beides
   schreibt; der Satz der Gruppe sagt „Schaden oder Meldung“ nicht, sondern der Titel aus der Zeile).
 - **Rücksprung**: nichts zu tun (Tabelle bekannt, Spalte über `PRAGMA table_info`).
-- **Backup, Vorversion, Umzug**: ganze Datenbank, die Spalte reist mit. Ein Backup von vor 0150 läuft beim Einspielen
+- **Backup, Vorversion, Umzug**: ganze Datenbank, die Spalte reist mit. Ein Backup von vor 0152 läuft beim Einspielen
   durch die Kette und kommt ohne Meldungen an. `crossPropertyViolations` unverändert (dieselben Verweise).
 - **Eingefrorener Eingang, Validator, Umstieg**: kennen `damages` nicht (die `db.json` kannte keine Schäden); nichts zu tun.
-- **Migrationstest**: Marke in `VEROEFFENTLICHT`, `LAST_STEP_INDEX` und `undoLastStep` in api-umzug.test.ts auf 0150.
+- **Migrationstest**: Marke in `VEROEFFENTLICHT`, `LAST_STEP_INDEX` und `undoLastStep` in api-umzug.test.ts auf 0153.
 - **Datenschutz**: Die Meldung kann Namen nennen; sie bleibt lokal, steht nicht in der Kalenderdatei.
 
 ## 4. Tests (vorher rot)

@@ -650,7 +650,7 @@ const openPrintSettings = async () => fireEvent.click(await screen.findByRole('b
 
 // Der Stand, auf dem der Entwurf der Druckeinstellungen steht, geht als `ifUnchanged` mit (settingsSeen.ts): wie der
 // Server ihn geliefert hat; die Einstellungen dieser Tests tragen keine der vier Angaben.
-const PRINT_SEEN = { printFoldMarks: null, printAttachments: null, printFooter: null, printPaymentQr: null }
+const PRINT_SEEN = { printFoldMarks: null, printAttachments: null, printFooter: null, printPaymentQr: null, printTenantNumber: null }
 
 test('Druckeinstellungen: Anklicken sendet nichts, „Speichern“ sendet beide genau einmal (#309)', async () => {
   const puts: unknown[] = []
@@ -670,7 +670,7 @@ test('Druckeinstellungen: Anklicken sendet nichts, „Speichern“ sendet beide 
   fireEvent.click(speichern)
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Speichern (Druckeinstellungen)' })).toBeNull(), SLOW)
   // Die Fußzeile (#415, Teil 2) gehört zu denselben Druckeinstellungen und geht unverändert mit.
-  expect(puts).toEqual([{ printFoldMarks: true, printAttachments: true, printFooter: false, printPaymentQr: false, ifUnchanged: PRINT_SEEN }])
+  expect(puts).toEqual([{ printFoldMarks: true, printAttachments: true, printFooter: false, printPaymentQr: false, printTenantNumber: false, ifUnchanged: PRINT_SEEN }])
   expect(reload).toHaveBeenCalledTimes(1)
 })
 
@@ -729,7 +729,7 @@ test('Druckeinstellungen: anderswo geändert, die Ablehnung nennt den Wert von j
   expect(alert.textContent).toMatch(/^Nicht gespeichert: Die Einstellungen wurden inzwischen geändert\./)
   expect(alert.textContent).toContain('Inzwischen geändert: Fußzeile mit Kontakt und Bank (jetzt ein).')
   expect(alert.textContent).toContain('Die Häkchen zeigen jetzt diesen Stand; was Sie hier selbst geändert haben, steht weiter da.')
-  expect(puts).toEqual([{ printFoldMarks: true, printAttachments: false, printFooter: false, printPaymentQr: false, ifUnchanged: PRINT_SEEN }])
+  expect(puts).toEqual([{ printFoldMarks: true, printAttachments: false, printFooter: false, printPaymentQr: false, printTenantNumber: false, ifUnchanged: PRINT_SEEN }])
   // Das eigene Häkchen bleibt, das von dort steht da, und die App lädt die Einstellungen neu.
   expect((await foldBox()).checked).toBe(true)
   await waitFor(() => expect((screen.getByLabelText(/Fußzeile mit Kontakt und Bank/) as HTMLInputElement).checked).toBe(true), SLOW)
@@ -744,7 +744,7 @@ test('Druckeinstellungen: anderswo geändert, die Ablehnung nennt den Wert von j
   // Erneut speichern: mit dem Stand von jetzt als gesehen, die Fußzeile von dort geht mit.
   fireEvent.click(screen.getByRole('button', { name: 'Speichern (Druckeinstellungen)' }))
   await waitFor(() => expect(puts).toHaveLength(2), SLOW)
-  expect(puts[1]).toEqual({ printFoldMarks: true, printAttachments: false, printFooter: true, printPaymentQr: false, ifUnchanged: { ...PRINT_SEEN, printFooter: true } })
+  expect(puts[1]).toEqual({ printFoldMarks: true, printAttachments: false, printFooter: true, printPaymentQr: false, printTenantNumber: false, ifUnchanged: { ...PRINT_SEEN, printFooter: true } })
 })
 
 test('Drucken: Beim Öffnen fragt das Fenster den Stand von jetzt; weicht er ab, lädt die App neu', async () => {
@@ -1107,7 +1107,7 @@ test('Drucken: nach „Speichern“ schließt „Abbrechen“ ohne Rückfrage un
   await openPrintSettings()
   fireEvent.click(attachBox())
   fireEvent.click(within(await printDrawer()).getByRole('button', { name: 'Speichern (Druckeinstellungen)' }))
-  await waitFor(() => expect(puts).toEqual([{ printFoldMarks: true, printAttachments: true, printFooter: false, printPaymentQr: false, ifUnchanged: PRINT_SEEN }]), SLOW)
+  await waitFor(() => expect(puts).toEqual([{ printFoldMarks: true, printAttachments: true, printFooter: false, printPaymentQr: false, printTenantNumber: false, ifUnchanged: PRINT_SEEN }]), SLOW)
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Speichern (Druckeinstellungen)' })).toBeNull(), SLOW)
   fireEvent.click(within(await printDrawer()).getByRole('button', { name: 'Abbrechen' }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Drucken' })).toBeNull(), SLOW)

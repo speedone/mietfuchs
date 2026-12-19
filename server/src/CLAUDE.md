@@ -1307,6 +1307,15 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   Einheit und Mieter), nur lesend und ohne `?property=`. Das Formular des Mietverhältnisses sagt damit an, wenn dieselbe
   Nummer schon an einem anderen steht; ein Verbot gibt es nicht. Der Nachmieter beim Mieterwechsel beginnt ohne Nummer
   (sie bezeichnet den Mieter, nicht die Wohnung); wer sie weiterführen will, trägt sie ein.
+  **Auf Brief, Aufstellung und in Exporten** (#1011): Platzhalter `{Mieternummer}` (shared/letter.ts, leer ohne, in
+  `storedValues` nur mit Wert, `withLaterFields` für ältere Stände) friert mit dem Anschreiben ein. Der Schalter
+  `settings.printTenantNumber` (Fenster „Drucken“, Vorgabe aus) setzt sie in den Informationsblock und den Kopf der
+  Aufstellung (`tenantNumberShown` in client/src/letterView.ts: offen die des Anschreibens vor der von heute, abgeschlossen
+  nur die eingefrorene, sonst kein Feld, damit ein Nachdruck wortgleich bleibt). JSON-Export `tenantNumber` und letzte
+  Spalte `Mieternummer` der CSV (settlementExport.ts, dieselbe Regel) und der Übersicht „Ergebnis je Mieter“
+  (tenantOverview.ts: offen die von heute, abgeschlossen `OverviewSettledRow.tenantNumber` aus dem Stand) nur, wenn ein Mieter eine Nummer hat; sonst wortgleich (export-zusage,
+  vat-neutral). Abgleich mit dem Kontoauszug über die Nummer im Verwendungszweck gibt es nicht: Zugeordnet wird über
+  IBAN und Zahler (`tenancy_payers`); die Nummer im Verwendungszweck hilft dem Vermieter beim Lesen.
 - `/api/restore` setzt **keinen vorhandenen Stand voraus** (auf einem frischen Rechner wird am
   häufigsten wiederhergestellt): Sicherheitskopien nur, wo es etwas zu sichern gab, den Belegordner
   legt die Route selbst an. Geprüft wird vor jedem Überschreiben (siehe db/CLAUDE.md).
@@ -1465,6 +1474,31 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   heißt „Ebene darüber gilt“, ein leerer Text „weglassen“. `PUT` nach Anwesenheit des Schlüssels, `null` entfernt.
   Die Vorgabe der Anpassung ist die Spalte `print_adjust_suggestion` (der frühere Schalter, ohne Umbenennung, sein
   Wert gilt weiter); `print_fold_marks` ist die Druckeinstellung der Falzmarken.
+- **Termine der Vorlage** (#1038, [shared/letterDates.ts](../../shared/letterDates.ts), Schritt 0150, Entwurf
+  docs/superpowers/specs/2026-12-19-vorlage-daten-design.md mit der Rechtslage): Je Ebene (alle Objekte, Objekt) Tage bis
+  zur Erstattung (`creditDays`, 1 bis 365) und bis zum Einzug per Lastschrift (`debitDays`, 14 bis 365) und Monate bis zur
+  neuen Vorauszahlung (`adjustFromMonths`, 1 bis 12, Vorgabe 2). `effectiveLetterDates`: Objekt vor Installation vor
+  Vorgabe, je Angabe. Rumpf `letterDates` an beiden `PUT …/letter-texts` (`parseLetterDates`, 400 mit Satz, `null`
+  nimmt die Angabe), `GET /api/letter-texts` nennt `letterDates: { installation, property, effective }`. Gerechnet wird
+  ab dem Datum des Briefs (Versand, sonst Druck): `{Zahlungstag}` (nur `backPayment`) = Brief + Zahlungsfrist,
+  `{Erstattungstag}` (nur `credit`, `creditMovedOut`) = Brief + `creditDays`, sonst Zahlungsfrist, `{Einzugstag}` mit
+  `debitDays` vor der Zahlungsfrist, nie unter 14 Tagen. Beide neuen Platzhalter sind `RENDER_FIELDS` (setzt der Druck
+  ein, `printFieldValues`). `lettersOf` legt die gesetzten Tage als `StatementLetter.dates` an jeden Brief (friert mit ein,
+  additiv; ein Stand ohne druckt nach der Zahlungsfrist wie vorher, `letterPrintDays`) und nimmt `adjustFromMonths` für
+  den Monat der Vorgabe (`adjustFromFor`; die Wahl am Mieter geht vor, nie im abgerechneten Zeitraum); ebenso
+  `tenancyEndsOf` der Übersicht und die Seite Abrechnung. Der Ergebniskasten nennt „Zahlbar bis zum …“, wenn der Text der
+  Nachzahlung `{Zahlungstag}` nennt (`payOnOf`). Bewusst nicht: ein festes Kalenderdatum in der Vorlage (es läge nach
+  einem späten Brief davor), die Belehrung nach § 286 Abs. 3 BGB, das Verschieben auf einen Bankarbeitstag. Die
+  Vorgaben ergeben das Verhalten vor #1038 (Golden-Tests unverändert). **Monat beim Versand** (Durchsicht): Weicht
+  `adjustFromMonths` von 2 ab, friert er als `dates.adjustFromMonths` mit ein (nicht in `letterPrintDays`); die Sätze zum
+  Versand (`sentMonthLines` in client/src/prepaymentSteps.ts, `monthNotes` in prepaymentSteps.ts über
+  `StepLetter.adjustFromMonths` aus `frozenStepLetters`) prüfen gegen ihn, Wortlaut `adjustRuleText`. Das Fenster nennt
+  bei „Ab Monat“ die Herkunft der Vorgabe (`adjustFromSource`), beim nächsten Monat den Hinweis auf die Rückwirkung,
+  Tage ohne passenden Platzhalter im Text (`datesWithoutPlaceholder`) und eine Zahlungsfrist unter 14 Tagen mit
+  `{Zahlungstag}` (`shortPayDayHint`); die Vorschau rechnet die Tage ab heute (`printFieldValues`). Nicht umgesetzt: BT-20
+  der E-Rechnung mit dem Datum, ein Hinweis bei einem Monat nach dem nächsten Zeitraum. Tests letter-dates.test.ts,
+  prepayment-steps.test.ts, api-anschreiben.test.ts (`#1038`), client letterDatesForm.test.ts, prepaymentSteps.test.ts,
+  LetterDrawer.test.tsx, LetterTemplateCard.test.tsx.
 - **Je Mieter gespeichert, nicht nur für den Druck**: Druckte der Vermieter einen angepassten Text und schlösse
   danach ab, fröre sonst ein anderer Text ein als der, der beim Mieter liegt. Gespeichert wird nur, solange die
   Abrechnung offen ist (409 danach); beim Wiederöffnen gilt die gespeicherte Anpassung wieder.

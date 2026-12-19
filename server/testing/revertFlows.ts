@@ -283,14 +283,14 @@ export const STEPS: readonly Step[] = [
   { name: 'Rechtswert eintragen', routes: ['PUT /api/law-overrides/:paramId/:year'], run: ({ s, rng }) => send(s, 'PUT', '/api/law-overrides/co2.price/2027', { value: int(rng, 55, 70), source: 'UBA' }) },
   { name: 'Rechtswert entfernen', routes: ['DELETE /api/law-overrides/:paramId/:year'], run: ({ s }) => send(s, 'DELETE', '/api/law-overrides/co2.price/2027') },
   { name: 'Texte des Anschreibens', routes: ['PUT /api/letter-texts'], run: ({ s, rng }) => {
-      // #947: die Vorgaben der Anpassung aus dem gezogenen Wort, ohne weitere Ziehung (sonst verschöbe sich der Lauf)
+      // #947, #1038: Vorgaben der Anpassung oder Termine aus dem gezogenen Wort, ohne weitere Ziehung (sonst verschöbe sich der Lauf)
       const w = word(rng)
-      return send(s, 'PUT', '/api/letter-texts', { texts: { greeting: `Viele Grüße aus dem ${w}` }, ...(w.length % 2 === 0 ? { adjustRules: { raiseMinCents: w.length % 3 === 0 ? null : w.length * 100, lower: w.length % 4 !== 0 } } : {}) })
+      return send(s, 'PUT', '/api/letter-texts', { texts: { greeting: `Viele Grüße aus dem ${w}` }, ...(w.length % 2 === 0 ? { adjustRules: { raiseMinCents: w.length % 3 === 0 ? null : w.length * 100, lower: w.length % 4 !== 0 } } : { letterDates: { creditDays: w.length % 3 === 0 ? null : w.length, adjustFromMonths: (w.length % 12) + 1 } }) })
     } },
   { name: 'Texte des Anschreibens am Objekt', routes: ['PUT /api/properties/:id/letter-texts'], run: ({ s, rng }) => {
-      // #947: ohne eigenen Text nimmt das Objekt Vorgaben der Anpassung weg, mit eigenem setzt es welche (ohne weitere Ziehung)
+      // #947, #1038: ohne eigenen Text nimmt das Objekt Vorgaben und Termine weg, mit eigenem setzt es welche (ohne weitere Ziehung)
       const closing = rng() < 0.5 ? null : `Danke, {Name}. ${word(rng)}`
-      return send(s, 'PUT', `/api/properties/${P}/letter-texts`, { texts: { closing }, adjustRules: closing === null ? { stepCents: null, raise: null } : { stepCents: 500, raise: closing.length % 2 === 0 } })
+      return send(s, 'PUT', `/api/properties/${P}/letter-texts`, { texts: { closing }, adjustRules: closing === null ? { stepCents: null, raise: null } : { stepCents: 500, raise: closing.length % 2 === 0 }, letterDates: closing === null ? { debitDays: null } : { debitDays: 14 + (closing.length % 20) } })
     } },
   // Texte des Schreibens zur Mieterhöhung (#793). Wie die Dokumente ohne Zug aus `ctx.rng` und nur im festen Teil
   // (`fixedOnly`): Ein neuer Schritt im zufälligen Vorrat verschöbe die Folge aller übrigen und damit, welche Routen die
