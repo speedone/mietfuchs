@@ -98,7 +98,7 @@ test('Grundlage (#793): eingefrorene Texte nur als Texte bekannter Bausteine, so
 // geht in die Grundlage des Schreibens ein. Es zählt nur die jüngste versendete Abrechnung (sentAt). Übernommen ist die
 // Ankündigung, sobald die Staffel eine Stufe im Abstand von höchstens zwei Monaten zum angekündigten Monat hat, gleich
 // welcher Betrag; beginnt sie erst nach dem Wirksamwerden, steht der Satz neutral ohne Betrag.
-test('angekündigte Vorauszahlung: nur versendet, nur die jüngste, übernommen ±2 Monate (Durchsicht S2)', async () => {
+test('angekündigte Vorauszahlung: nur versendet, nur die jüngste, übernommen ab zwei Monaten davor (Durchsicht S2, 6)', async () => {
   const { announcedPrepayment } = await import('../src/rentIncreaseSave.ts')
   const t = { id: 't1', prepayments: [{ from: '2020-01', monthlyCents: 22000 }], heatingPrepayments: [] }
   const letter: StepLetter = { tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG', cents: 27300, from: '2027-02' }
@@ -114,9 +114,12 @@ test('angekündigte Vorauszahlung: nur versendet, nur die jüngste, übernommen 
   assert.equal(announcedPrepayment([sent([letter])], taken, '2027-04'), null)
   // Übernommen, aber erst nach dem Wirksamwerden: neutral ohne Betrag.
   assert.deepEqual(announcedPrepayment([sent([letter])], taken, '2027-01'), { neutral: true })
-  // Eine Stufe drei Monate daneben ist keine Übernahme.
+  // Durchsicht 6 zu #1041: Eine Übernahme hinterlässt kein Merkmal; auch eine spätere Stufe gilt als (verschobene)
+  // Übernahme, im Zweifel ohne Betrag. Eine Stufe mehr als zwei Monate davor ist keine.
   const far = { ...t, prepayments: [...t.prepayments, { from: '2027-06', monthlyCents: 27300 }] }
-  assert.deepEqual(announcedPrepayment([sent([letter])], far, '2027-03'), { cents: 27300, from: '2027-02' })
+  assert.deepEqual(announcedPrepayment([sent([letter])], far, '2027-03'), { neutral: true })
+  const before = { ...t, prepayments: [...t.prepayments, { from: '2026-11', monthlyCents: 26000 }] }
+  assert.deepEqual(announcedPrepayment([sent([letter])], before, '2027-03'), { cents: 27300, from: '2027-02' })
   // (c) Mit Teil für die Heizung: der Teil geht mit.
   assert.deepEqual(announcedPrepayment([sent([{ ...letter, heatingCents: 7300 }])], t, '2027-03'), { cents: 27300, from: '2027-02', heatingCents: 7300 })
   // Anderer Mieter: nichts.

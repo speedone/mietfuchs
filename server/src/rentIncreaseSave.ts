@@ -14,7 +14,7 @@
 //   Kappungsgrenze, Monat, verlangte Miete, Ende der Zustimmungsfrist), wird nicht gespeichert, sondern neu angelegt.
 import { createHash } from 'node:crypto'
 import type {
-  AnnouncedPrepayment, FlatRateCovers, PrepaymentTakeover, Property, RentEntry, RentIncrease, RentIncreaseBasis, RentIncreaseDecision, RentIncreaseLetterInput, RentIncreasePlan, RentLetterBlock,
+  AnnouncedPrepayment, FlatRateCovers, Property, RentEntry, RentIncrease, RentIncreaseBasis, RentIncreaseDecision, RentIncreaseLetterInput, RentIncreasePlan, RentLetterBlock,
   RentIncreaseRequest, RentIncreaseView, Settings, Tenancy, Unit,
 } from '../../shared/types.ts'
 import { effectiveLandlord, entranceOf, footerLine, premisesOf, recipientLines, returnLine, unitAddress } from '../../shared/landlord.ts'
@@ -24,7 +24,7 @@ import { rateAtMonth } from '../../shared/monthRate.ts'
 import { germanDate } from '../../shared/law/register.ts'
 import { addMonths, monthName } from '../../shared/monthlyInfo.ts'
 import { compareText } from './apportion.ts'
-import { otherPlantOnly, planPrepaymentSteps, stepWrites, type StepInput, type StepLetter } from './prepaymentSteps.ts'
+import { otherPlantOnly, type StepLetter } from './prepaymentSteps.ts'
 
 // Eine Ablehnung, deren Satz schon für den Nutzer geschrieben ist; die Fehlerbehandlung in index.ts gibt Status und Satz
 // weiter.
@@ -75,8 +75,6 @@ export type BasisInput = {
   // Durchsicht 3 zu #1041: die mit der getrennten Heizkostenabrechnung angekündigte Heizvorauszahlung
   // (`announcedHeatingPrepayment`), sonst keine.
   announcedHeating?: AnnouncedPrepayment | null
-  // Durchsicht 5 zu #1041: die Vorauszahlungen nach Übernahme aller Ankündigungen (`prepaymentAnnouncements`)
-  takeover?: PrepaymentTakeover | null
 }
 
 // Die mit der Abrechnung angekündigte Anpassung der Vorauszahlung, die das Schreiben nennen muss (Praxistest 0.22,
@@ -102,7 +100,10 @@ export function announcedPrepayment(
   if (found === undefined || found.letter.from === null) return null
   const { source: latest, letter: last } = found
   const announcedFrom = found.letter.from
-  const near = (from: string): boolean => from >= addMonths(announcedFrom, -2) && from <= addMonths(announcedFrom, 2)
+  // Durchsicht 6 zu #1041: Eine Übernahme hinterlässt kein Merkmal (Stufen tragen keinen Tag ihres Anlegens und keinen
+  // Verweis auf das Schreiben). Als übernommen gilt deshalb jede Stufe ab zwei Monaten vor dem angekündigten Monat, auch eine
+  // spätere mit anderem Betrag: Im Zweifel nennt das Schreiben keinen Betrag, der der Staffel widersprechen könnte.
+  const near = (from: string): boolean => from >= addMonths(announcedFrom, -2)
   const ownIncluded = ownHeatingIncluded(latest, announcedFrom, t.id)
   // Durchsicht 4 zu #1041, M1: Gilt der Vorschlag nur der übrigen Vorauszahlung (Weg d), übernimmt ihn nur eine Stufe der
   // übrigen Vorauszahlung; eine Stufe der Heizstaffel gehört zur Heizkostenabrechnung.
@@ -154,8 +155,8 @@ export function announcedHeatingPrepayment(
   return announcedPrepayment(plain, { id: t.id, prepayments: t.heatingPrepayments ?? [], heatingPrepayments: [] }, month)
 }
 
-// Durchsicht 5 zu #1041: eine versandte Abrechnung als Quelle einer Ankündigung, für die Übernahme in die Staffel wie
-// `stepInputOf` (index.ts): Betriebskostenabrechnung (`all`) oder getrennte Heizkostenabrechnung (`heating`).
+// Durchsicht 5 zu #1041: eine versandte Abrechnung als Quelle einer Ankündigung: Betriebskostenabrechnung (`all`) oder
+// getrennte Heizkostenabrechnung (`heating`).
 export type AnnouncementSource = SentStepLetters & { scope: 'all' | 'heating'; closedAt: string; periodTo: string }
 export type AnnouncementInput = {
   operating: readonly AnnouncementSource[]
@@ -164,17 +165,14 @@ export type AnnouncementInput = {
   month: string
   today: string
   separateAt?: (month: string, tenancyId?: string) => boolean
-  vatAt?: StepInput['vatAt']
 }
 
-// Was das Schreiben zur Mieterhöhung über die Vorauszahlungen einfriert (Durchsicht 5 zu #1041): die Ankündigung der
-// jüngsten Betriebskostenabrechnung, die der jüngsten Heizkostenabrechnung (wenn sie die jüngste Erklärung zum Heizteil
-// ist) und, für die Aufschlüsselung, die Vorauszahlungen im Monat des Wirksamwerdens nach Übernahme aller versandten
-// Ankündigungen in der Reihenfolge ihres Versands (`planPrepaymentSteps`, `stepWrites`, dieselben Regeln wie der Knopf
-// „In die Staffel übernehmen“). Damit ist die Summe der Aufschlüsselung das Soll, das das Mietkonto nach der Übernahme
-// führt. Sperrt die Übernahme einer Ankündigung, die im Monat noch gilt (keine spätere Stufe ihrer Staffel), steht der
-// Betrag dieser Ankündigung für die Vorauszahlungen insgesamt.
-export function prepaymentAnnouncements(i: AnnouncementInput): { announced: AnnouncedPrepayment | null; announcedHeating: AnnouncedPrepayment | null; takeover: PrepaymentTakeover | null } {
+// Was das Schreiben zur Mieterhöhung über die Vorauszahlungen einfriert (Durchsicht 5 und 6 zu #1041): die Ankündigung der
+// jüngsten Betriebskostenabrechnung und die der jüngsten Heizkostenabrechnung, wenn sie die jüngste Erklärung zum Heizteil
+// ist, beide nur für den Satz im Schreiben. Die Beträge der Aufschlüsselung kommen allein aus den Staffeln im Monat des
+// Wirksamwerdens (`buildBasis`); eine Ankündigung, die die Staffel noch nicht trägt, ändert sie nicht (Durchsicht 6: das
+// Nachspielen der Übernahme überschrieb von Hand geänderte Staffeln).
+export function prepaymentAnnouncements(i: AnnouncementInput): { announced: AnnouncedPrepayment | null; announcedHeating: AnnouncedPrepayment | null } {
   const t = i.tenancy
   const withSeparate = (c: AnnouncementSource): AnnouncementSource => i.separateAt ? { ...c, heatingSeparateAt: i.separateAt } : c
   const operating = i.operating.map(withSeparate)
@@ -182,37 +180,7 @@ export function prepaymentAnnouncements(i: AnnouncementInput): { announced: Anno
   const bk = latestLetterOf(operating, t.id)
   const coveringSentAt = bk !== undefined && bk.letter.from !== null && coversHeatingOf(bk.source, bk.letter, t.id) ? bk.source.sentAt : null
   const announcedHeating = announcedHeatingPrepayment(i.heating, t, i.month, { ...(i.separateAt ? { separateAt: i.separateAt } : {}), coveringSentAt })
-  const sources = [...operating, ...i.heating]
-    .flatMap((c) => {
-      const letter = c.letters.find((l) => l.tenancyId === t.id)
-      return c.sentAt && letter && letter.from !== null ? [{ c, letter, sentAt: c.sentAt }] : []
-    })
-    .sort((a, b) => compareText(a.sentAt, b.sentAt))
-  if (sources.length === 0) return { announced, announcedHeating, takeover: null }
-  let cur: AnnouncementInput['tenancy'] = { ...t, prepayments: [...t.prepayments], heatingPrepayments: [...(t.heatingPrepayments ?? [])] }
-  const blocked: { from: string; cents: number; schedule: 'prepayments' | 'heatingPrepayments'; heatingOpen: boolean }[] = []
-  for (const { c, letter, sentAt } of sources) {
-    const plan = planPrepaymentSteps({
-      scope: c.scope, separate: c.scope === 'all' && c.withoutHeating === true, periodTo: c.periodTo, closedAt: c.closedAt, sentAt,
-      today: i.today, errors: [], letters: [letter], tenancies: [cur], months: {}, vatAt: i.vatAt ?? (() => null),
-      ...(i.separateAt ? { heatingSeparateAt: i.separateAt } : {}),
-    })
-    const item = plan.items[0]
-    if (item === undefined) continue
-    if (item.state === 'blocked') {
-      // Dieselbe Bedingung wie die Sperre nach #435 in `planPrepaymentSteps`: Weg d endet vor dem Monat, keine Heizstaffel.
-      const separate = i.separateAt ?? (() => c.withoutHeating === true)
-      const heatingOpen = c.scope === 'all' && c.withoutHeating === true && !separate(item.from) && rateAtMonth(cur.heatingPrepayments ?? [], item.from) === 0
-      blocked.push({ from: item.from, cents: letter.cents, schedule: item.schedule, heatingOpen })
-      continue
-    }
-    for (const w of stepWrites(plan, [cur], [t.id])) cur = { ...cur, [w.schedule]: w.entries }
-  }
-  const relevant = blocked.filter((b) => b.from <= i.month && !(cur[b.schedule] ?? []).some((e) => e.from > b.from && e.from <= i.month)).at(-1)
-  const takeover: PrepaymentTakeover = relevant
-    ? { blocked: true, cents: relevant.cents, ...(relevant.heatingOpen ? { heatingOpen: true as const } : {}) }
-    : { operatingCents: rateAtMonth(cur.prepayments, i.month), heatingCents: rateAtMonth(cur.heatingPrepayments ?? [], i.month) }
-  return { announced, announcedHeating, takeover }
+  return { announced, announcedHeating }
 }
 
 // Ein Plan, aus dem sich ein Schreiben machen lässt: möglich oder zu früh (der Zugang kommt beim Versand), nie gesperrt
@@ -261,7 +229,6 @@ export function buildBasis(i: BasisInput): RentIncreaseBasis {
       ...(t.parking === 'separate' ? { parkingCents: rateAtMonth(t.parkingRents ?? [], month), ...(t.parkingLabel ? { parkingLabel: t.parkingLabel } : {}) } : {}),
       ...(i.announced ? { announced: i.announced } : {}),
       ...(i.announcedHeating ? { announcedHeating: i.announcedHeating } : {}),
-      ...(i.takeover ? { takeover: i.takeover } : {}),
       // #1041: die Vergütung als Hauswart für die Aufschlüsselung, nur wenn es eine gibt (sonst bleibt die Grundlage wie vorher)
       ...(rateAtMonth(t.caretakerFees ?? [], month) > 0 ? { caretakerCents: rateAtMonth(t.caretakerFees ?? [], month) } : {}),
     },

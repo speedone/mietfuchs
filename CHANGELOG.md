@@ -12,7 +12,8 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   vorgeschlagen aus „Ausstattung & Wartung“; das Schreiben nennt sie in einem Absatz nach der Tabelle. Pflicht ist sie
   nicht (BGH VIII ZR 72/02, VIII ZR 236/18). Auf Wunsch schlüsselt das Schreiben den Monatsbetrag ohne und mit Erhöhung
   auf (Kaltmiete, Stellplatz, Vorauszahlungen, abzüglich einer Vergütung als Hauswart), mit dem Satz, dass es
-  Vorauszahlungen und Vertrag nicht ändert. Das Fenster sagt, wenn die Wohnung in einem offenen Verlangen als
+  Vorauszahlungen und Vertrag nicht ändert. Die Vorauszahlungen darin sind die Ihrer Staffeln im Monat der Erhöhung; eine
+  angekündigte Anpassung, die noch nicht in der Staffel steht, nennt ein Satz über der Tabelle. Das Fenster sagt, wenn die Wohnung in einem offenen Verlangen als
   Vergleichswohnung dient, und dass ein angelegter Entwurf spätere Änderungen nicht übernimmt. Angelegte Schreiben
   drucken unverändert ([#1041](https://github.com/speedone/mietfuchs/issues/1041)).
 - Anschreiben: Termine in der Vorlage, für alle Objekte oder je Objekt. Wie viele Tage nach dem Brief ein Guthaben

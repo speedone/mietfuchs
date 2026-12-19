@@ -227,7 +227,8 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
     // Durchsicht #1041 K2: Der zweite Satz ist tragend und deshalb kein Baustein der eigenen Texte. Ohne ihn könnte die
     // Tabelle als Angebot gelesen werden, Vorauszahlungen oder Mietstruktur zu ändern; ein Erhöhungsverlangen ist das nur,
     // wenn es das deutlich sagt (BGH, Urteil vom 16.12.2020, VIII ZR 108/20, Rn. 18 f.).
-    paragraphs.push(`Zur Übersicht, was Sie ab ${monthLabel(effective)} im Monat zahlen, ohne und mit der ${word}. Die Übersicht dient nur Ihrer Information: Die Vorauszahlungen und die übrigen Vereinbarungen des Mietvertrags ändert dieses Schreiben nicht.`)
+    const pending = notInBreakdown(b.prepayments, effective)
+    paragraphs.push(`Zur Übersicht, was Sie ab ${monthLabel(effective)} im Monat zahlen, ohne und mit der ${word}. Die Übersicht dient nur Ihrer Information: Die Vorauszahlungen und die übrigen Vereinbarungen des Mietvertrags ändert dieses Schreiben nicht.${pending ? ` ${pending}` : ''}`)
     const { rows, note } = breakdownRows(b, current, next, effective, word)
     breakdown = { after: paragraphs.length - 1, head: ['', `Ohne ${word}`, `Mit ${word}`], rows, ...(note ? { note } : {}) }
   }
@@ -258,45 +259,16 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
 // Jede Rate über 0 hat ihre eigene Zeile, auch bei gemischtem Modell (Durchsicht M1).
 function breakdownRows(b: RentIncreaseBasis, current: number, next: number, effective: string, word: string): { rows: RentLetterBreakdownRow[]; note?: string } {
   const pre = b.prepayments
-  const a = pre.announced
-  const takesAnnounced = a !== undefined && !('neutral' in a) && a.from <= effective
-  // Durchsicht 2 zu #1041, M1: Gilt der angekündigte Betrag der ganzen Vorauszahlung, ohne die Teile zu nennen, oder ist
-  // unbekannt, ob er die Heizung enthält, wird nichts verteilt: eine Zeile „Vorauszahlungen insgesamt“. Nur wenn er die
-  // Heizung sicher nicht enthält (`coversHeating: false`), bleibt die Heizvorauszahlung daneben stehen.
-  // Durchsicht 5 zu #1041: Neue Grundlagen tragen die Vorauszahlungen nach Übernahme aller Ankündigungen (`takeover`, vom
-  // Server mit den Regeln der Übernahme gerechnet); dann gilt nur das, gesperrt eine Zeile „Vorauszahlungen insgesamt“.
-  const take = pre.takeover
-  const blockedCents = take !== undefined && 'blocked' in take ? take.cents : null
-  // Offener Punkt der fünften Durchsicht: Ist die Heizvorauszahlung nach der Sperre offen, nennt die Übersicht nur den
-  // bekannten Teil und keine Summe; eine Summe ohne die Heizung wäre zu niedrig.
-  const heatingOpen = take !== undefined && 'blocked' in take && take.heatingOpen === true
-  const whole = take !== undefined ? blockedCents !== null && !heatingOpen : takesAnnounced && a.heatingCents === undefined && a.coversHeating !== false && pre.heatingCents > 0
-  const wholeCents = blockedCents ?? (takesAnnounced ? a.cents : 0)
-  const h = pre.announcedHeating
-  const takesHeating = h !== undefined && !('neutral' in h) && h.from <= effective
-  const announcedPart = takesAnnounced && a.heatingCents !== undefined
-  const operating = whole || heatingOpen ? 0 : take !== undefined && !('blocked' in take) ? take.operatingCents : takesAnnounced ? a.cents - (a.heatingCents ?? 0) : pre.operatingCents
-  const heating = whole || heatingOpen ? 0 : take !== undefined && !('blocked' in take) ? take.heatingCents : takesHeating ? h.cents : announcedPart ? a.heatingCents ?? 0 : pre.heatingCents
-  // Durchsicht 4 und 5 zu #1041 (K1, K-c): Deckt der zweite Teil laut der Ankündigung auch Wasser/Abwasser (#712), heißt
-  // die Zeile so, auch wenn die Ankündigung erst nach dem Wirksamwerden gilt; derselbe Name wie im Satz.
+  // Durchsicht 6 zu #1041: Die Beträge stehen allein in den Staffeln im Monat des Wirksamwerdens (eingefroren in
+  // `prepayments`), in beiden Spalten dieselben; das ist das Soll, das das Mietkonto führt. Eine Ankündigung, die die
+  // Staffel noch nicht trägt, ändert die Übersicht nicht, das sagt der Satz dazu (`notInBreakdown`).
   const heatingLabel = coversWaterOf(pre) ? secondPrepaymentLabel(true, 'prepayment') : 'Vorauszahlung auf die Heiz- und Warmwasserkosten'
   const fixed: [string, number][] = [
     ...(pre.parkingCents !== undefined ? [[`Stellplatz${pre.parkingLabel ? ` (${pre.parkingLabel})` : ''}`, pre.parkingCents] as [string, number]] : []),
     ...(pre.flatRateCents > 0 ? [[flatRateName(pre.flatRateCovers), pre.flatRateCents] as [string, number]] : []),
-    ...(whole ? [['Vorauszahlungen insgesamt', wholeCents] as [string, number]] : []),
-    ...(heatingOpen ? [['Vorauszahlung auf die übrigen Betriebskosten (ohne Heizung)', blockedCents ?? 0] as [string, number]] : []),
-    ...(operating > 0 ? [['Vorauszahlung auf die Betriebskosten', operating] as [string, number]] : []),
-    ...(heating > 0 ? [[heatingLabel, heating] as [string, number]] : []),
+    ...(pre.operatingCents > 0 ? [['Vorauszahlung auf die Betriebskosten', pre.operatingCents] as [string, number]] : []),
+    ...(pre.heatingCents > 0 ? [[heatingLabel, pre.heatingCents] as [string, number]] : []),
   ]
-  if (heatingOpen) {
-    return {
-      rows: [
-        { label: b.inclusive ? 'Miete (einschließlich Betriebskosten)' : 'Nettokaltmiete', before: fmtEuro(current), after: fmtEuro(next) },
-        ...fixed.map(([label, cents]) => ({ label, before: fmtEuro(cents), after: fmtEuro(cents) })),
-      ],
-      note: `Ihre Vorauszahlung für Heizung und Warmwasser ab ${monthLabel(effective)} steht noch nicht fest; deshalb nennt die Übersicht keine Summe.`,
-    }
-  }
   const others = fixed.reduce((sum, [, cents]) => sum + cents, 0)
   const rows: RentLetterBreakdownRow[] = [
     { label: b.inclusive ? 'Miete (einschließlich Betriebskosten)' : 'Nettokaltmiete', before: fmtEuro(current), after: fmtEuro(next) },
@@ -318,6 +290,20 @@ function breakdownRows(b: RentIncreaseBasis, current: number, next: number, effe
   ].filter((x) => x !== '')
   if (rest.length === 0) return { rows }
   return { rows, note: `Den Rest Ihrer Vergütung als Hauswart, ${rest.join(', ')} im Monat, erhalten Sie getrennt.` }
+}
+
+// Durchsicht 6 zu #1041: Angekündigte Vorauszahlungen, die bis zum Wirksamwerden gelten sollen, aber nicht in der Staffel
+// stehen (der Server nennt sie nur dann mit Betrag, `announcedPrepayment`), stehen nicht in der Übersicht; der Satz sagt es,
+// damit Satz und Tabelle sich nicht widersprechen. Eine, die erst danach gilt, betrifft die Übersicht nicht.
+function notInBreakdown(pre: RentIncreaseBasis['prepayments'], effective: string): string {
+  const pending = (x: AnnouncedPrepayment | undefined): x is Extract<AnnouncedPrepayment, { cents: number }> => x !== undefined && !('neutral' in x) && x.from <= effective
+  const parts = [
+    pending(pre.announced) ? `die mit der Betriebskostenabrechnung mitgeteilte Vorauszahlung von ${fmtEuro(pre.announced.cents)} ab ${monthLabel(pre.announced.from)}` : '',
+    pending(pre.announcedHeating) ? `die mit der Heizkostenabrechnung mitgeteilte Vorauszahlung auf ${heatingPartName(pre)} von ${fmtEuro(pre.announcedHeating.cents)} ab ${monthLabel(pre.announcedHeating.from)}` : '',
+  ].filter((x) => x !== '')
+  if (parts.length === 0) return ''
+  const text = parts.join(' und ')
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)} ${parts.length > 1 ? 'sind' : 'ist'} in dieser Übersicht noch nicht berücksichtigt.`
 }
 
 // Durchsicht #1041 M1: der Name der Pauschale nach dem, wofür sie gilt; ohne Angabe (ältere Grundlage) wie vorher.

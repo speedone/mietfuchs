@@ -3934,8 +3934,8 @@ app.post('/api/tenancies/:id/rent-increases', async (req: Request, res: Response
     // Anschreiben der jüngsten versendeten Abrechnung des Objekts; das Schreiben nennt sie statt „bleiben unverändert“.
     // Durchsicht 3 zu #1041: mit Ende des Zeitraums und den Anlagen der Wohnung, damit „ohne Heizung“ nur gilt, wo ihre
     // eigene Anlage getrennt abrechnet; dazu die Ankündigung der getrennten Heizkostenabrechnung (Weg d).
-    // Durchsicht 5 zu #1041: alle versandten Abrechnungen des Objekts und die Heizkostenabrechnungen der Anlagen der Wohnung,
-    // für die Ankündigungen im Schreiben und die Aufschlüsselung nach Übernahme in die Staffeln (`prepaymentAnnouncements`).
+    // Durchsicht 5 und 6 zu #1041: alle versandten Abrechnungen des Objekts und die Heizkostenabrechnungen der Anlagen der
+    // Wohnung, nur für den Satz zu den Ankündigungen (`prepaymentAnnouncements`); die Beträge kommen aus den Staffeln.
     const property = ctx.property
     const separateAt = property ? await heatingSeparateAtOf(db, property.id) : undefined
     const rules = rulesOf(property ?? undefined)
@@ -3949,11 +3949,11 @@ app.post('/api/tenancies/:id/rent-increases', async (req: Request, res: Response
       const span = plantOf ? periodOfKey(plantRules(plantOf, rules), c.period) : null
       return span ? [{ scope: 'heating' as const, sentAt: c.sentAt, closedAt: c.closedAt, periodTo: span.to, letters: frozenStepLetters(c.settlement) }] : []
     })
-    const { announced, announcedHeating, takeover } = prepaymentAnnouncements({
+    const { announced, announcedHeating } = prepaymentAnnouncements({
       operating, heating, tenancy: ctx.tenancy, month: plan.effectiveFrom ?? day.slice(0, 7), today: day,
-      ...(separateAt ? { separateAt } : {}), vatAt: await vatAtOf(db, [ctx.tenancy]),
+      ...(separateAt ? { separateAt } : {}),
     })
-    const basis = buildBasis({ today: day, request, plan, letter: letter.letter, ...ctx, settings, texts, announced, announcedHeating, takeover })
+    const basis = buildBasis({ today: day, request, plan, letter: letter.letter, ...ctx, settings, texts, announced, announcedHeating })
     const draft = draftOfRentIncrease({ id: newId(), tenancyId: ctx.tenancy.id, today: day, basis })
     await db.transaction(async (tx) => insertRentIncrease(tx, draft))
     return { created: rentIncreaseViewOf(draft, ctx.tenancy) }

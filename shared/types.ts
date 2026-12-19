@@ -447,12 +447,6 @@ export type RentLetterTemplates = {
 // tragen es; ohne bleibt der Satz von vorher (Nachdruck wortgleich).
 // Durchsicht 4 zu #1041, K1: `coversWater` nur neben `heatingCents`: Der Teil gilt auch Wasser/Abwasser (#712).
 export type AnnouncedPrepayment = { cents: number; from: string; heatingCents?: number; coversWater?: true; coversHeating?: boolean } | { neutral: true }
-// Durchsicht 5 zu #1041: die Vorauszahlungen im Monat des Wirksamwerdens, wenn alle versandten Ankündigungen
-// (Betriebs- und Heizkostenabrechnungen) in die Staffeln übernommen sind (`planPrepaymentSteps`, `stepWrites`); gesperrt mit
-// dem Betrag der sperrenden Ankündigung. Nur neue Grundlagen tragen es.
-// `heatingOpen`: Gesperrt, weil Weg d vor dem Monat endet und keine Heizstaffel steht; der Betrag gilt nur den übrigen
-// Betriebskosten, die Vorauszahlung für die Heizung steht nicht fest (keine Summe).
-export type PrepaymentTakeover = { operatingCents: number; heatingCents: number } | { blocked: true; cents: number; heatingOpen?: true }
 export type FlatRateCovers = 'operating' | 'heating' | 'both'
 export type RentIncreaseBasis = {
   version: 1
@@ -482,7 +476,7 @@ export type RentIncreaseBasis = {
   // beides); nur neue Grundlagen tragen es, und nur mit Pauschale. Ohne bleibt der Satz von vorher (Nachdruck wortgleich).
   // Durchsicht 3 zu #1041: `announcedHeating` ist die mit der getrennten Heizkostenabrechnung (Weg d) angekündigte
   // Heizvorauszahlung; nur neue Grundlagen tragen sie.
-  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number; flatRateCovers?: FlatRateCovers; parkingCents?: number; parkingLabel?: string; announced?: AnnouncedPrepayment; announcedHeating?: AnnouncedPrepayment; takeover?: PrepaymentTakeover; caretakerCents?: number }
+  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number; flatRateCovers?: FlatRateCovers; parkingCents?: number; parkingLabel?: string; announced?: AnnouncedPrepayment; announcedHeating?: AnnouncedPrepayment; caretakerCents?: number }
   // Die Rechnung zum tatsächlichen Zugang, eingefroren beim Versand (vorher `null`). Sie nennt dieselben Zahlen und Fristen
   // wie `plan`, sonst lehnt der Versand ab (rentIncreaseSave.ts); nur Zugang und Tag der Rechnung weichen ab.
   sentPlan: RentIncreasePlan | null

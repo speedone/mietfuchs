@@ -2143,8 +2143,7 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   wird dort höchstens der Monatsbetrag wie in `caretakerFeeInMonth`. Mit Pauschale friert es `prepayments.flatRateCovers`
   ein (`operating`, `heating`, `both`): Nur Grundlagen damit nennen bei gemischtem Modell jede Rate mit Namen, ältere
   drucken wortgleich wie vorher. Eine angekündigte Vorauszahlung trägt `coversHeating` (Durchsicht 2 zu #1041; aus
-  `frozenWithoutHeating` des Abschlusses, dieselbe Regel wie `separate` in `stepInputOf`): Ohne Teile und mit Heizung oder
-  ohne Merkmal zeigt die Aufschlüsselung eine Zeile „Vorauszahlungen insgesamt“; nur mit Merkmal ändert sich der Satz.
+  `frozenWithoutHeating` des Abschlusses, dieselbe Regel wie `separate` in `stepInputOf`); nur mit Merkmal ändert sich der Satz.
   „Ohne Heizung“ gilt nur, wenn eine Anlage der Wohnung getrennt abrechnet (`otherPlantOnly` in prepaymentSteps.ts, eine
   Regel mit der Übernahme; `heatingSeparateAtOf` in index.ts). Die Ankündigung der getrennten Heizkostenabrechnung der
   Anlagen der Wohnung friert als `prepayments.announcedHeating` ein (`announcedHeatingPrepayment`, gemessen an der
@@ -2154,12 +2153,16 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   einschließt (`coveringSentAt`), nach `sentAt`. Ohne Monat (vor #317) ist ein Schreiben keine Ankündigung. Gilt die
   Ankündigung der Betriebskostenabrechnung nur der übrigen Vorauszahlung (Weg d), übernimmt sie nur eine Stufe von
   `prepayments`, keine der Heizstaffel. Deckt der angekündigte Teil auch Wasser/Abwasser, trägt sie `coversWater` (#712).
-  **Die Aufschlüsselung rechnet der Server** (`prepayments.takeover`, nur neue Grundlagen): alle versandten Ankündigungen
-  der Wohnung in der Reihenfolge ihres Versands mit `planPrepaymentSteps` und `stepWrites` in die Staffeln übernommen,
-  dann die Vorauszahlungen im Monat des Wirksamwerden; die Summe „mit Erhöhung“ ist damit das Soll des Mietkontos nach der
-  Übernahme. Sperrt die Übernahme einer Ankündigung, die im Monat noch gilt, steht ihr Betrag als „Vorauszahlungen
-  insgesamt“; sperrt sie, weil Weg d vor dem Monat endet und keine Heizstaffel steht (`heatingOpen`), nennt die Übersicht
-  nur die übrigen Betriebskosten und keine Summe (die Heizvorauszahlung steht nicht fest). Invariante über Zufallsbestände: client/src/rentIncreaseLetter.takeover.test.ts.
+  **Die Beträge der Aufschlüsselung sind die der Staffeln** im Monat des Wirksamwerdens (`operatingCents`, `heatingCents`,
+  `flatRateCents` …, Durchsicht 6), in beiden Spalten dieselben; das Soll, das das Mietkonto führt. Die Ankündigungen
+  ändern die Tabelle nie (das Nachspielen der Übernahme aus Durchsicht 5 überschrieb von Hand geänderte Staffeln und ist
+  entfallen). **Übernommen** heißt, weil eine Übernahme kein Merkmal hinterlässt: eine Stufe ab zwei Monaten vor dem
+  angekündigten Monat, gleich welcher Betrag und wie viel später (`announcedPrepayment`); dann nennt das Schreiben keinen
+  Betrag der Ankündigung. Sonst nennt der Satz über der Tabelle die Ankündigung, wenn sie bis zum Wirksamwerden gilt
+  („… ist in dieser Übersicht noch nicht berücksichtigt“, `notInBreakdown` in client/src/rentIncreaseLetter.ts). Jeder
+  Betrag eines Satzes „bleibt unverändert“ bzw. „ändert dieses Schreiben nicht“ steht so in der Tabelle. Invariante über
+  von Hand bearbeitete Zufallsbestände mit eigenem Orakel: client/src/rentIncreaseLetter.schedule.test.ts; über die Route
+  api-mieterhoehung-schreiben.test.ts („Ankündigung nur aus versandter Abrechnung“).
   Sortiert: dasselbe Objekt zuerst, dann nach Abstand der Fläche, dann `compareName`. Ob eine Wohnung vergleichbar ist
   (§ 558 Abs. 2 BGB), entscheidet der Vermieter; der Server prüft es nicht. Tests: rent-comparables.test.ts,
   api-mieterhoehung.test.ts.

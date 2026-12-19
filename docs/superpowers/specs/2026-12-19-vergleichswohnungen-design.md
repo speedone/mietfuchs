@@ -84,6 +84,16 @@ Volltextfassung war nicht auffindbar).
    Ankündigung der Betriebskostenabrechnung und mit neutraler der Heizkostenabrechnung nennt ein Satz beide
    Vorauszahlungen („Die monatlichen Vorauszahlungen auf die Betriebskosten von … und auf die Heiz- und
    Warmwasserkosten von … ändert dieses Schreiben nicht.“).
+   **Durchsicht 6** (ersetzt die Übernahme aus Durchsicht 5): Das Nachspielen der Übernahme wandte eine schon übernommene
+   Ankündigung mit verschobenem Monat oder berichtigtem Betrag ein zweites Mal an und hielt eine von Hand behobene Sperre
+   für offen; Satz und Tabelle hatten verschiedene Quellen. Jetzt sind die Staffeln die einzige Quelle der Beträge: beide
+   Spalten nennen, was die Staffeln im Monat des Wirksamwerdens tragen (das Soll des Mietkontos), ohne „Vorauszahlungen
+   insgesamt“ und ohne Übersicht ohne Summe; `prepayments.takeover` entfällt (es war unveröffentlicht). Eine Ankündigung,
+   die die Staffel nicht trägt und bis zum Wirksamwerden gilt, nennt ein Satz über der Tabelle als „in dieser Übersicht
+   noch nicht berücksichtigt“. Eine Übernahme hinterlässt kein Merkmal; als übernommen gilt deshalb jede Stufe ab zwei
+   Monaten vor dem angekündigten Monat, auch eine viel spätere (im Zweifel kein Betrag). Beide Spalten nennen dieselben
+   Vorauszahlungen, nicht die von heute in „ohne Erhöhung“: Die Spalten unterscheiden sich so nur um die Erhöhung, und
+   eingefroren ist nur der Monat des Wirksamwerdens (keine neuen Pfade, alte Grundlagen drucken wortgleich).
 5. **Vergütung als Hauswart**: Es gibt einen Betrag (`Tenancy.caretakerFees`, #830, mit der Miete verrechnet). `buildBasis`
    friert ihn im Monat des Wirksamwerdens als `prepayments.caretakerCents` ein (nur über 0); die Aufschlüsselung zeigt
    „Abzüglich Ihrer Vergütung als Hauswart“ und „Zu zahlen im Monat“. Verrechnet wird höchstens der Monatsbetrag, wie im
