@@ -93,7 +93,7 @@ import {
   closeHeatingSettlement, findClosedHeatingSettlement, heatingSettlementHistory, reopenHeatingSettlement, separateHeatingSettlements, separateHeatingSettlementsOf, setHeatingSentAt,
 } from './db/heatingSettlements.ts'
 import {
-  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, smallRepairDroppedText, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, saveCostItemSplit, setCostItemsInputVat, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
+  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, smallRepairDroppedText, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, closedCommercialPartLabels, saveCostItemSplit, setCostItemsInputVat, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
   findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
   TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, isCalendarDay, type CollectionName, tenancySmallRepairCounts,
 } from './db/repository.ts'
@@ -873,6 +873,11 @@ app.post('/api/costItems/split/preview', async (req, res) => {
 })
 app.post('/api/costItems/split', async (req, res) => {
   res.status(201).json(await writeData(async (db) => saveCostItemSplit(db, await propertyOf(db, req, true), bodyObject(req), null, newId)))
+})
+// Durchsicht von fix/vorwegabzug-teile, S1: Zeiträume anderer Teile derselben Rechnung, die abgeschlossen sind; das
+// Formular nennt sie, bevor eine Änderung des Vorwegabzugs mit 409 abgelehnt würde.
+app.get('/api/costItems/:id/commercial-closed', async (req, res) => {
+  res.json(await readData(async (db) => ({ labels: await closedCommercialPartLabels(db, req.params.id) })))
 })
 app.post('/api/costItems/:id/split/preview', async (req, res) => {
   res.json(await readData(async (db) => ({ parts: await previewCostItemSplit(db, null, bodyObject(req), req.params.id) })))

@@ -1,7 +1,7 @@
 // Vorwegabzug für Gewerbe (#1015) im Formular der Kostenposition: wann das Feld steht, die Auswahl, das Lesen der Eingabe
 // und die Vorschau. Regel und Prüfung stehen in shared/commercialShare.ts, dieselben wie am Server; hier nur, was die
 // Oberfläche dazu braucht.
-import { BASIS_POINTS_FULL, allowsCommercialShare, basisPointsText, commercialDeduction, commercialShareProblem } from '../../shared/commercialShare.ts'
+import { BASIS_POINTS_FULL, allowsCommercialShare, basisPointsText, commercialClosedPartText, commercialDeduction, commercialShareProblem } from '../../shared/commercialShare.ts'
 import { partShare } from '../../shared/splitPart.ts'
 import { roundHalfAway } from '../../shared/vat.ts'
 import type { CommercialShare, CostItem, Unit } from './types'
@@ -60,7 +60,12 @@ export function readCommercialShare(f: CommercialShareForm): CommercialShare | n
 // Betrag folgt dem Vorzeichen der Position, ein positiver Eintrag bei einer Gutschrift wird als ihr Betrag gelesen.
 // `source`: Bearbeitet das Formular einen Teil einer geteilten Rechnung, die Summe der übrigen Teile derselben Quelle;
 // dann gilt als Grenze eines festen Betrags die ganze Rechnung (Teil im Formular plus die übrigen), wie am Server.
-export type CommercialSource = { othersCents: number }
+// `stored` ist der gespeicherte Vorwegabzug des Teils: Wie der Server prüft das Formular die Grenze nur, wenn sich die
+// Angabe ändert (Durchsicht S2); nach dem Löschen eines Teils ist die Summe der übrigen kleiner als ein gespeicherter
+// fester Betrag, und jedes Speichern des Teils (etwa einer Notiz) wäre sonst gesperrt.
+export type CommercialSource = { othersCents: number; stored?: CommercialShare | null }
+const sameShare = (a: CommercialShare | null | undefined, b: CommercialShare | null | undefined): boolean =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 export function commercialShareProblems(
   form: Pick<CostItem, 'category' | 'key' | 'description'> & { operatingPower: string; amount: string } & CommercialShareForm,
   source: CommercialSource | null = null,
@@ -69,8 +74,9 @@ export function commercialShareProblems(
   if (read === null) return []
   const problem = 'unreadable' in read ? read.unreadable : (() => {
     const amountCents = parseEuro(form.amount) ?? 0
-    const whole = source === null ? {} : { sourceId: 'quelle', wholeCents: amountCents + source.othersCents }
-    return commercialShareProblem({ ...form, ...whole, amountCents, operatingPower: form.operatingPower === '' ? null : 'included' }, signed(read, amountCents))
+    const share = signed(read, amountCents)
+    const whole = source === null ? {} : { sourceId: 'quelle', wholeCents: sameShare(share, source.stored) ? undefined : amountCents + source.othersCents }
+    return commercialShareProblem({ ...form, ...whole, amountCents, operatingPower: form.operatingPower === '' ? null : 'included' }, share)
   })()
   return problem === null ? [] : [{ field: 'commercialShare', short: 'Bitte prüfen', text: `Vorwegabzug für Gewerbe: ${problem}` }]
 }
@@ -98,8 +104,10 @@ export function commercialSharePreview(form: { amount: string } & CommercialShar
   const share = signed(read, amountCents)
   if (share.mode === 'amount' && part !== null && part.item.sourceId !== undefined && partShare(part.item, part.period) !== null) {
     if (Math.sign(share.amountCents) !== Math.sign(amountCents)) return null
-    const deducted = commercialDeduction({ ...part.item, amountCents }, share, part.period).cents
-    return `${fmtEuro(deducted)} dieses Teils, ${fmtEuro(share.amountCents)} der ganzen Rechnung vorweg auf die Gewerbeeinheiten, ${fmtEuro(amountCents - deducted)} dieses Teils verteilt der Schlüssel unter den übrigen Einheiten.`
+    const { cents: deducted, uncappedCents } = commercialDeduction({ ...part.item, amountCents }, share, part.period)
+    // Durchsicht K1: Fiele dem Teil nach Tagen mehr zu, als er kostet, sagt es die Vorschau wie `commercial-share.capped`.
+    const capped = uncappedCents === deducted ? '' : ` (nach Tagen ${fmtEuro(uncappedCents)}, begrenzt auf den Betrag des Teils; das Gewerbe trägt ${fmtEuro(uncappedCents - deducted)} weniger, als der feste Betrag ergäbe)`
+    return `${fmtEuro(deducted)} dieses Teils${capped}, ${fmtEuro(share.amountCents)} der ganzen Rechnung vorweg auf die Gewerbeeinheiten, ${fmtEuro(amountCents - deducted)} dieses Teils verteilt der Schlüssel unter den übrigen Einheiten.`
   }
   const deducted = share.mode === 'percent' ? roundHalfAway((amountCents * share.basisPoints) / BASIS_POINTS_FULL) : share.amountCents
   if (Math.abs(deducted) > Math.abs(amountCents) || (share.mode === 'percent' && (share.basisPoints <= 0 || share.basisPoints > BASIS_POINTS_FULL))) return null
@@ -114,4 +122,16 @@ export const COMMERCIAL_AMOUNT_GROSS_HINT = 'Betrag brutto wie die Rechnung, als
 export function commercialValueHint(form: { amount: string } & CommercialShareForm, part: CommercialPart | null = null): string {
   const base = commercialSharePreview(form, part) ?? COMMERCIAL_SHARE_HINT
   return form.commercialMode === 'amount' ? `${base} ${COMMERCIAL_AMOUNT_GROSS_HINT}` : base
+}
+
+// Durchsicht S1: Liegt ein anderer Teil derselben Rechnung in einer abgeschlossenen Abrechnung, lehnt der Server jede
+// Änderung des Vorwegabzugs ab (409); das Formular sagt es vorher mit demselben Satz, sobald die Eingabe vom gespeicherten
+// Vorwegabzug abweicht. `closedLabels`: die Zeiträume dieser Teile in Worten.
+export function commercialClosedNotice(form: { amount: string } & CommercialShareForm, stored: CommercialShare | null | undefined, closedLabels: readonly string[]): string | null {
+  if (closedLabels.length === 0) return null
+  const read = readCommercialShare(form)
+  if (read !== null && 'unreadable' in read) return null
+  const share = read === null ? null : signed(read, parseEuro(form.amount) ?? 0)
+  if (sameShare(share, stored)) return null
+  return commercialClosedPartText(closedLabels.join(', '))
 }

@@ -359,16 +359,21 @@ export function othersOfSourceCents(items: readonly CostItem[], stored: CostItem
     .reduce((a, o) => a + o.amountCents, 0)
 }
 
+// Die übrigen Teile derselben Quelle (#455) für die Grenze des Vorwegabzugs und der gespeicherte Vorwegabzug des Teils
+// (geprüft wird nur eine Änderung, wie am Server), oder `null` ohne Quelle.
+export function commercialSourceOf(items: readonly CostItem[], stored: CostItem | undefined): CommercialSource | null {
+  if (stored?.sourceId === undefined) return null
+  return {
+    othersCents: items.filter((o) => o.sourceId === stored.sourceId && o.id !== stored.id).reduce((sum, o) => sum + o.amountCents, 0),
+    stored: stored.commercialShare ?? null,
+  }
+}
+
 // Was das Formular über einen gespeicherten Teil wissen muss (`part` von `externalHint`/`externalMismatch`): den
 // Tagesanteil (`partShare`), wenn der Leistungszeitraum über den Zeitraum hinausreicht, und die übrigen Teile derselben
 // Quelle im Zeitraum. Ein Teil mit Quelle trägt auch ohne Tagesanteil nur einen Teil der Rechnung (Datenschritt von
 // #455, Durchsicht von Task 7, I1); die Berechnung misst ihn dann wie hier mit den übrigen Teilen zusammen. `null`:
 // weder Tagesanteil noch Quelle, die Position trägt die ganze Rechnung.
-// Die übrigen Teile derselben Quelle (#455) für die Grenze des Vorwegabzugs, oder `null` ohne Quelle.
-export function commercialSourceOf(items: readonly CostItem[], stored: CostItem | undefined): CommercialSource | null {
-  if (stored?.sourceId === undefined) return null
-  return { othersCents: items.filter((o) => o.sourceId === stored.sourceId && o.id !== stored.id).reduce((sum, o) => sum + o.amountCents, 0) }
-}
 
 export function formPartOf(items: readonly CostItem[], stored: CostItem, period: { from: string; to: string }): PartShare {
   const share = partShare(stored, period)

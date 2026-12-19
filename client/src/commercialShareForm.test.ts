@@ -1,6 +1,6 @@
 // Vorwegabzug für Gewerbe (#1015) im Kostenformular: Sichtbarkeit, Auswahl, Lesen, Prüfung und Vorschau.
 import { describe, expect, it } from 'vitest'
-import { COMMERCIAL_MODE_OPTIONS, commercialFormOf, commercialValueHint, commercialModeOf, commercialShareProblems, commercialSharePreview, readCommercialShare, showsCommercialShare } from './commercialShareForm'
+import { COMMERCIAL_MODE_OPTIONS, commercialClosedNotice, commercialFormOf, commercialValueHint, commercialModeOf, commercialShareProblems, commercialSharePreview, readCommercialShare, showsCommercialShare } from './commercialShareForm'
 
 const shop = { kind: 'gewerbe' as const }
 const flat = { kind: 'wohnung' as const }
@@ -84,5 +84,32 @@ describe('Vorwegabzug für Gewerbe im Kostenformular', () => {
     expect(commercialShareProblems({ ...part, commercialValue: '1.200,00' }, source)).toEqual([])
     expect(commercialShareProblems({ ...part, commercialValue: '1.200,01' }, source)[0]?.text).toMatch(/höher als der Betrag der ganzen Rechnung/)
     expect(commercialShareProblems({ ...part, commercialValue: '700,00' })[0]?.text).toMatch(/höher als der Rechnungsbetrag/)
+  })
+
+  // Durchsicht von fix/vorwegabzug-teile, S2: Nach dem Löschen eines Teils ist die Summe der Teile kleiner als ein
+  // gespeicherter fester Betrag. Wie der Server prüft das Formular die Grenze nur, wenn sich die Angabe ändert.
+  it('Prüfung am Teil: ein unveränderter Vorwegabzug wird nicht gegen die Summe der Teile geprüft', () => {
+    const part = { ...base, category: 'Straßenreinigung', amount: '604,93', commercialMode: 'amount' as const, commercialValue: '700,00' }
+    const stored = { mode: 'amount' as const, amountCents: 70000 }
+    expect(commercialShareProblems(part, { othersCents: 0, stored })).toEqual([])
+    expect(commercialShareProblems({ ...part, commercialValue: '690,00' }, { othersCents: 0, stored })[0]?.text).toMatch(/höher als der Betrag der ganzen Rechnung/)
+  })
+
+  // S1: Liegt ein anderer Teil in einer abgeschlossenen Abrechnung, sagt das Formular vorher, was der Server ablehnt.
+  it('Hinweis am Teil: ein anderer Teil liegt in einer abgeschlossenen Abrechnung', () => {
+    const form = { amount: '595,07', commercialMode: 'amount' as const, commercialValue: '300,00' }
+    expect(commercialClosedNotice(form, null, ['2025'])).toMatch(/Die Abrechnung 2025 ist abgeschlossen/)
+    expect(commercialClosedNotice(form, { mode: 'amount', amountCents: 30000 }, ['2025'])).toBeNull()
+    expect(commercialClosedNotice({ ...form, commercialMode: '', commercialValue: '' }, { mode: 'amount', amountCents: 30000 }, ['2025'])).toMatch(/2025/)
+    expect(commercialClosedNotice(form, null, [])).toBeNull()
+  })
+
+  // K1: Fiele einem Teil nach Tagen mehr zu, als er kostet, nennt die Vorschau die Kappung wie `commercial-share.capped`.
+  it('Vorschau am Teil: Kappung auf den Betrag des Teils', () => {
+    const item = { category: 'Straßenreinigung', serviceFrom: '2025-07-01', serviceTo: '2026-06-30', sourceId: 'q1' }
+    const first = { item, period: { from: '2025-01-01', to: '2025-12-31' } }
+    const text = commercialSharePreview({ amount: '100,00', commercialMode: 'amount', commercialValue: '1.000,00' }, first) ?? ''
+    expect(text).toMatch(/^100,00\s€ dieses Teils/)
+    expect(text).toMatch(/nach Tagen 504,11\s€, begrenzt auf den Betrag des Teils/)
   })
 })

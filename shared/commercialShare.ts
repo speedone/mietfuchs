@@ -59,6 +59,12 @@ export function commercialShareProblem(
   return null
 }
 
+// Ein anderer Teil der Rechnung liegt in einer abgeschlossenen Abrechnung (Durchsicht von fix/vorwegabzug-teile, S1):
+// Der Vorwegabzug gilt für die ganze Rechnung, ändern ließe er sich nur mit diesem Teil. Derselbe Satz als 409 des Servers
+// und als Hinweis im Formular.
+export const commercialClosedPartText = (label: string): string =>
+  `Die Abrechnung ${label} ist abgeschlossen und bleibt, wie sie verschickt wurde; der Vorwegabzug gilt für die ganze Rechnung, also auch für ihren Teil darin. Öffnen Sie die Abrechnung ${label} wieder oder ändern Sie den Vorwegabzug nicht.`
+
 // Der Betrag, der vorweg auf Gewerbe entfällt, in Cent, mit dem Vorzeichen der Position und nie über ihrem Betrag.
 // Ein fester Betrag beschreibt die ganze Rechnung (`whole` in SPLIT_FIELDS): Ein Teil einer aufgeteilten Rechnung (#455,
 // `sourceId`) trägt davon den Tagesanteil seines Zeitraums, wie er seinen Betrag trägt.
