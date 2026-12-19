@@ -16,8 +16,10 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { sql } from 'drizzle-orm'
+import type { Database } from '../src/db/client.ts'
 import type { OpenedDatabase } from '../src/db/open.ts'
-import { readStock } from '../src/db/read.ts'
+import { readStock, tablesIn } from '../src/db/read.ts'
 import { dryRun } from '../src/db/dryRun.ts'
 import { createEntity, insertEntityIn } from '../src/db/repository.ts'
 import { openFreshDatabase } from '../testing/freshDatabase.ts'
@@ -146,5 +148,145 @@ test('Zwischenspeicher: ein zurückgerollter Probelauf hinterlässt seinen Stand
     const seen = await opened.read((db) => dryRun(db, (tx) => insertEntityIn(tx, 'units', 'u2', unitBody('OG')), unitNames))
     assert.deepEqual(seen, ['EG', 'OG'], 'der Probelauf sieht seine Änderung')
     assert.deepEqual(unitNames(await opened.read((db) => readStock(db))), ['EG'], 'danach gilt wieder der gespeicherte Stand')
+  })
+})
+
+// ---------- Nach dem Schreiben nur neu lesen, was sich geändert hat (#651) ----------
+//
+// Nach einem Schreibvorgang las `readStock` bisher alle Tabellen der Installation neu, bei 50 Objekten jede Ablesung
+// und jede abgeschlossene Abrechnung, obwohl eine neue Ablesung nur eine Tabelle berührt. Jetzt zählt die Verbindung
+// je Tabelle die geänderten Zeilen (TEMP-Trigger), und eine Sammlung des Bestands wird nur neu gelesen, wenn eine der
+// Tabellen, aus denen sie gelesen wurde, sich geändert hat. Maßstab bleibt: Der gemerkte Bestand gleicht in jedem Fall
+// dem frisch gelesenen.
+
+// Frisch gelesen, am Zwischenspeicher vorbei: In einer Transaktion gibt es keine Marke.
+const freshStock = (opened: OpenedDatabase) => opened.read((db) => db.transaction((tx) => readStock(tx)))
+
+test('Zwischenspeicher: nach einem Schreiben wird nur die berührte Sammlung neu gelesen', async () => {
+  await withDatabase(async (opened) => {
+    await opened.write((db) => createEntity(db, 'units', 'u1', unitBody('EG')))
+    const before = await opened.read((db) => readStock(db))
+    await opened.write((db) => createEntity(db, 'units', 'u2', unitBody('OG')))
+    const after = await opened.read((db) => readStock(db))
+    assert.notEqual(after, before)
+    assert.deepEqual(unitNames(after), ['EG', 'OG'])
+    assert.equal(after.readings, before.readings, 'die Ablesungen nicht neu gelesen')
+    assert.equal(after.costItems, before.costItems, 'die Kostenpositionen nicht neu gelesen')
+    assert.equal(after.settings, before.settings, 'die Einstellungen nicht neu gelesen')
+    assert.notEqual(after.units, before.units)
+    assert.deepEqual(after, await freshStock(opened))
+  })
+})
+
+test('Zwischenspeicher: ein Schreibvorgang ohne Änderung behält denselben Bestand', async () => {
+  await withDatabase(async (opened) => {
+    await opened.write((db) => createEntity(db, 'units', 'u1', unitBody('EG')))
+    const before = await opened.read((db) => readStock(db))
+    await opened.write(async () => undefined)
+    assert.equal(await opened.read((db) => readStock(db)), before)
+  })
+})
+
+test('Zwischenspeicher: eine Löschung, die über einen Fremdschlüssel weiterläuft, erreicht auch die andere Sammlung', async () => {
+  // Löschen einer Wohnung nimmt ihre Anteile an Kostenpositionen mit (ON DELETE CASCADE auf cost_item_shares). Die
+  // Wohnungen und die Kostenpositionen sind zwei Sammlungen; die zweite muss trotzdem neu gelesen werden.
+  await withDatabase(async (opened) => {
+    await opened.write(async (db) => {
+      await createEntity(db, 'units', 'u1', unitBody('EG'))
+      await createEntity(db, 'units', 'u2', unitBody('OG'))
+      await createEntity(db, 'costItems', 'k1', { propertyId: 'objekt-1', period: '2025-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 30000, key: 'area' })
+      await db.run(sql`INSERT INTO cost_item_shares (cost_item_id, unit_id, percent) VALUES ('k1', 'u1', 40), ('k1', 'u2', 60)`)
+    })
+    const before = await opened.read((db) => readStock(db))
+    const shareCount = (stock: typeof before) => JSON.stringify(stock.costItems).split('"u2"').length - 1
+    assert.ok(shareCount(before) > 0, 'der Anteil von u2 steht in der Position')
+    await opened.write((db) => db.run(sql`DELETE FROM units WHERE id = 'u2'`))
+    const after = await opened.read((db) => readStock(db))
+    assert.equal(shareCount(after), 0, 'der Anteil ist mit der Wohnung gegangen')
+    assert.deepEqual(after, await freshStock(opened))
+  })
+})
+
+test('Zwischenspeicher: ein zurückgerollter Vorgang lässt die Sammlungen gelten', async () => {
+  // Rollt ein Vorgang zurück, rollen die Zähler der Tabellen mit (TEMP-Tabelle in derselben Transaktion); der
+  // gemerkte Bestand bleibt richtig und wird nicht verworfen.
+  await withDatabase(async (opened) => {
+    await opened.write((db) => createEntity(db, 'units', 'u1', unitBody('EG')))
+    const before = await opened.read((db) => readStock(db))
+    await assert.rejects(opened.write((db) => db.transaction(async (tx) => {
+      await insertEntityIn(tx, 'units', 'u2', unitBody('OG'))
+      throw new Error('abgebrochen')
+    })))
+    const after = await opened.read((db) => readStock(db))
+    assert.equal(after.units, before.units)
+    assert.deepEqual(after, await freshStock(opened))
+  })
+})
+
+test('Zwischenspeicher: viele Schreibvorgänge über alle Sammlungen, der Bestand gleicht immer dem frisch gelesenen', async () => {
+  await withDatabase(async (opened) => {
+    const steps: ((db: Database) => Promise<unknown>)[] = [
+      (db) => createEntity(db, 'units', 'u1', unitBody('EG')),
+      (db) => createEntity(db, 'units', 'u2', unitBody('OG')),
+      (db) => createEntity(db, 'tenancies', 't1', { unitId: 'u1', tenantName: 'Anna Muster', start: '2024-01-01', end: null, persons: 2, prepaymentMonthlyCents: 20000 }),
+      (db) => createEntity(db, 'meters', 'm1', { propertyId: 'objekt-1', unitId: 'u1', type: 'kaltwasser', label: 'KW 1' }),
+      (db) => createEntity(db, 'readings', 'r1', { meterId: 'm1', date: '2024-01-01', value: 10 }),
+      (db) => createEntity(db, 'readings', 'r2', { meterId: 'm1', date: '2024-12-31', value: 50 }),
+      (db) => createEntity(db, 'costItems', 'k1', { propertyId: 'objekt-1', period: '2024-01', category: 'Grundsteuer', description: 'Grundsteuer', amountCents: 30000, key: 'area' }),
+      (db) => createEntity(db, 'payments', 'p1', { tenancyId: 't1', date: '2024-02-01', amountCents: 20000 }),
+      (db) => db.run(sql`UPDATE readings SET value = 55 WHERE id = 'r2'`),
+      (db) => db.run(sql`UPDATE properties SET name = 'Haus Nord' WHERE id = 'objekt-1'`),
+      (db) => db.run(sql`DELETE FROM payments WHERE id = 'p1'`),
+    ]
+    for (const step of steps) {
+      await opened.read((db) => readStock(db))
+      await opened.write(step)
+      assert.deepEqual(await opened.read((db) => readStock(db)), await freshStock(opened))
+    }
+  })
+})
+
+test('Zwischenspeicher: nach einer zweiten Verbindung oder einem geänderten Aufbau wird alles neu gelesen', async () => {
+  // Die Zählung je Tabelle sieht nur, was diese Verbindung schreibt, und nur auf Tabellen, die beim Öffnen ihre Trigger
+  // bekommen haben. Eine fremde Änderung oder eine neu gebaute Tabelle lässt deshalb keine Sammlung stehen.
+  await withDatabase(async (opened, dataDir) => {
+    await opened.write((db) => createEntity(db, 'units', 'u1', unitBody('EG')))
+    const first = await opened.read((db) => readStock(db))
+    const beside = await besideServer(dataDir)
+    try {
+      beside.exec("UPDATE units SET name = 'Erdgeschoss' WHERE id = 'u1'")
+    } finally {
+      beside.close()
+    }
+    const second = await opened.read((db) => readStock(db))
+    assert.notEqual(second.readings, first.readings, 'nach fremdem Schreiben auch die Ablesungen neu gelesen')
+    assert.deepEqual(unitNames(second), ['Erdgeschoss'])
+    await opened.write((db) => db.run(sql`CREATE TABLE probe_aufbau (id TEXT)`))
+    const third = await opened.read((db) => readStock(db))
+    assert.notEqual(third.readings, second.readings, 'nach geändertem Aufbau alles neu gelesen')
+    await opened.write((db) => createEntity(db, 'units', 'u2', unitBody('OG')))
+    const fourth = await opened.read((db) => readStock(db))
+    assert.notEqual(fourth.readings, third.readings, 'und auch danach, denn die Zählung gilt nicht mehr sicher')
+    assert.deepEqual(fourth, await freshStock(opened))
+  })
+})
+
+test('Zwischenspeicher: liest eine Sammlung an den gezählten Tabellen vorbei, wird sie nie übernommen', () => {
+  // Durchsicht: Nur Tabellen von `main` haben eine Zählung. Fragt ein Leser zusätzlich eine TEMP-Tabelle, eine
+  // Pragma-Funktion oder `sqlite_master`, ließe sich eine Änderung dort nicht erkennen.
+  const counts = new Map<string, number | null>([['units', 0], ['readings', 0]])
+  assert.deepEqual(tablesIn(['select "id" from "units"'], counts), ['units'])
+  for (const extra of ['select * from temp.probe', 'select * from pragma_table_info(\'units\')', 'select name from sqlite_master', 'select * from sqlite_temp_master']) {
+    assert.ok(!tablesIn(['select "id" from "units"', extra], counts).every((t) => counts.has(t)), extra)
+  }
+})
+
+test('Zwischenspeicher: der übernommene Bestand hat die Felder in derselben Reihenfolge wie ein frisch gelesener', async () => {
+  await withDatabase(async (opened) => {
+    await opened.write((db) => createEntity(db, 'units', 'u1', unitBody('EG')))
+    await opened.read((db) => readStock(db))
+    await opened.write((db) => createEntity(db, 'units', 'u2', unitBody('OG')))
+    const after = await opened.read((db) => readStock(db))
+    assert.deepStrictEqual(Object.keys(after), Object.keys(await freshStock(opened)))
   })
 })

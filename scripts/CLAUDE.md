@@ -150,7 +150,8 @@ Jeder Server, den ein Skript für eine Prüfung startet, bekommt `NKA_DATA_DIR`,
   Journal bekäme Zehntausende Gruppen); sie stehen deshalb nicht im Verlauf. Kennungen zufällig, nicht
   `NKA_TEST_IDS=seq` (der Aufbau startet den Server zweimal).
 - **[perf-check.mjs](perf-check.mjs)** misst auf Kopien des Bestands: Start, RSS, Größe der Datenbank je Tabelle,
-  Antwortzeiten kalt und warm (Median, p95) der Rechen- und Listenrouten, Schreiben, Backup und Wiederherstellen
+  Antwortzeiten kalt und warm (Median, p95) der Rechen- und Listenrouten, die erste Anfrage nach einem Schreiben
+  (je Route nach einer Ablesung und nach einer Kostenposition, #651), Schreiben, Backup und Wiederherstellen
   (das zugleich prüft, dass der Bestand gültig ist), ein `--cpu-prof` der zwei langsamsten Routen und einen
   Chromium-Lauf durch jede Seite (1440 × 900 und 390 × 844, größtes Objekt) mit Zeit bis Inhalt und bis Ruhe,
   DOM-Knoten, API-Größe, Long Tasks, JS-Heap, typischen Aktionen (auch Filter, Rücksprung- und Sicherungsvorschau
