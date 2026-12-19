@@ -32,6 +32,8 @@ export type OverviewSettledRow = {
   periodFrom: string
   periodTo: string
   state: OverviewState
+  // #1011: Mieternummer des eingefrorenen Anschreibens, nur bei einer abgeschlossenen Abrechnung mit Nummer im Stand.
+  tenantNumber?: string
   // Eine OFFENE Abrechnung ohne Ergebnisreife hat kein Ergebnis und zählt nicht in die Summen: `running`, ihr Zeitraum bzw. die
   // Heizperiode läuft noch; `noCosts`, es sind noch keine Kosten erfasst (Kosten 0, Vorauszahlungen über 0). `errors`: eine
   // offene Heizkostenabrechnung mit Fehlern, das Ergebnis ist vorläufig. `undistributed` (#760): Ein Fehler nimmt Kosten aus

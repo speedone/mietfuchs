@@ -102,6 +102,8 @@ export const LETTER_FIELDS: readonly LetterFieldInfo[] = [
   { id: 'Vermieter', label: 'Name des Vermieters', example: 'Max Vermieter' },
   // Teil 2: die Anrede beim Mietverhältnis, ohne Angabe „Guten Tag {Name},“.
   { id: 'Anrede', label: 'Anrede beim Mietverhältnis, sonst „Guten Tag {Name},“', example: 'Guten Tag Erika Mustermann,' },
+  // #1011: die Mieternummer beim Mietverhältnis, leer ohne; etwa im Verwendungszweck, damit die Zahlung zuzuordnen ist.
+  { id: 'Mieternummer', label: 'Mieternummer beim Mietverhältnis, leer ohne', example: '4711' },
   { id: 'Vorauszahlungsart', label: 'Art der Vorauszahlung', example: 'monatliche Nebenkostenvorauszahlung', only: ['adjustSuggestion', 'adjustCustom'] },
   // #762: die Rate im Monat vor der neuen Vorauszahlung (`prepaymentBeforeFrom`), nicht die am Ende des Zeitraums
   { id: 'VorauszahlungBisher', label: 'monatliche Vorauszahlung bisher (im Monat vor der neuen)', example: '100,00 €' },
@@ -160,7 +162,7 @@ export const SAMPLE_LETTER_VALUES = { ...Object.fromEntries(LETTER_FIELDS.map((f
 // Werte eines vorher eingefrorenen Anschreibens kennen die neueren Platzhalter nicht; in einer Vorschau stünden sie sonst
 // nackt. Dann gilt, was ohne Angabe gedruckt würde.
 export const withLaterFields = (values: Partial<Record<LetterField, string>>): Partial<Record<LetterField, string>> =>
-  ({ ...values, Aufteilung: values.Aufteilung ?? '', BankverbindungMieter: values.BankverbindungMieter ?? ASK_ACCOUNT, Kaution: values.Kaution ?? '', Einzugskonto: values.Einzugskonto ?? debitAccountText(null), Aufrechnung: values.Aufrechnung ?? '', AufrechnungRest: values.AufrechnungRest ?? '' })
+  ({ ...values, Aufteilung: values.Aufteilung ?? '', BankverbindungMieter: values.BankverbindungMieter ?? ASK_ACCOUNT, Kaution: values.Kaution ?? '', Einzugskonto: values.Einzugskonto ?? debitAccountText(null), Aufrechnung: values.Aufrechnung ?? '', AufrechnungRest: values.AufrechnungRest ?? '', Mieternummer: values.Mieternummer ?? '' })
 
 // Die Vorgaben von Mietfuchs, gesiezt. Wo es den Satz schon vor #415 unter der Aufstellung gab, ist
 // er wortgleich übernommen (Zahlung, Frist und Konto, Erstattung, § 560 Abs. 4 BGB, Belegeinsicht);
@@ -329,6 +331,8 @@ export type LetterFacts = {
   taxNumber?: string
   // #903: die beim Mietverhältnis hinterlegte IBAN des Mieters; der Brief nennt nur ihre Endung.
   tenantIban?: string
+  // #1011: die Mieternummer beim Mietverhältnis (`{Mieternummer}`)
+  tenantNumber?: string
   // #897: Das Mietverhältnis ist beendet, und eine Kaution in Geld ist noch nicht abgerechnet (`depositOpen`).
   depositOpen?: boolean
   // #945: Der Mieter zahlt per Lastschrift; nur dann trägt das Anschreiben `{Einzugskonto}`.
@@ -421,6 +425,7 @@ export function letterValues(f: LetterFacts, newCents: number | null, from: stri
     Konto: iban === '' ? '' : `auf das Konto ${iban}${landlord ? ` (${landlord})` : ''}`,
     Vermieter: landlord,
     Anrede: salutationOf(f.tenantName, f.salutation),
+    Mieternummer: (f.tenantNumber ?? '').trim(),
     Vorauszahlungsart: f.prepaymentKind,
     VorauszahlungBisher: f.prepaymentBeforeCents === null ? '' : monthly(f.prepaymentBeforeCents),
     VorauszahlungNeu: newCents === null ? '' : monthly(newCents),
@@ -517,8 +522,8 @@ export function buildLetter(i: {
 // #903, #897: Die neueren Platzhalter stehen in den Werten nur, wo sie vom Druck ohne Angabe abweichen (`StatementLetter`).
 // #945: `Einzugskonto` nur bei Lastschrift, `Einzugstag` nie (setzt der Druck ein).
 function storedValues(v: Omit<Record<LetterField, string>, 'Einzugstag' | 'Zahlungstag' | 'Erstattungstag'>): StatementLetter['values'] {
-  const { BankverbindungMieter, Kaution, Einzugskonto, Aufrechnung, AufrechnungRest, ...rest } = v
-  return { ...rest, ...(BankverbindungMieter === ASK_ACCOUNT ? {} : { BankverbindungMieter }), ...(Kaution === '' ? {} : { Kaution }), ...(Einzugskonto === '' ? {} : { Einzugskonto }), ...(Aufrechnung === '' ? {} : { Aufrechnung }), ...(AufrechnungRest === '' ? {} : { AufrechnungRest }) }
+  const { BankverbindungMieter, Kaution, Einzugskonto, Aufrechnung, AufrechnungRest, Mieternummer, ...rest } = v
+  return { ...rest, ...(Mieternummer === '' ? {} : { Mieternummer }), ...(BankverbindungMieter === ASK_ACCOUNT ? {} : { BankverbindungMieter }), ...(Kaution === '' ? {} : { Kaution }), ...(Einzugskonto === '' ? {} : { Einzugskonto }), ...(Aufrechnung === '' ? {} : { Aufrechnung }), ...(AufrechnungRest === '' ? {} : { AufrechnungRest }) }
 }
 
 // Welche Bausteine erscheinen, in der Reihenfolge des Briefs. `attachments`: Zahl der mitgedruckten
@@ -664,7 +669,7 @@ export type LetterSource = {
   // allein das Ende
   // `iban` (#903), Angaben zur Kaution (#897): fehlen sie, fragt der Brief nach der Bankverbindung und schweigt zur Kaution.
   // `paymentMethod` (#945): fehlt es, gilt Überweisung.
-  tenancies: readonly (Pick<Tenancy, 'id' | 'end' | 'prepayments' | 'heatingPrepayments' | 'correspondenceAddress' | 'letterSalutation'> & Partial<Pick<Tenancy, 'tenantName' | 'start' | 'unitId' | 'iban' | 'depositCents' | 'depositStatus' | 'depositForm' | 'paymentMethod'>>)[]
+  tenancies: readonly (Pick<Tenancy, 'id' | 'end' | 'prepayments' | 'heatingPrepayments' | 'correspondenceAddress' | 'letterSalutation'> & Partial<Pick<Tenancy, 'tenantName' | 'start' | 'unitId' | 'iban' | 'depositCents' | 'depositStatus' | 'depositForm' | 'paymentMethod' | 'tenantNumber'>>)[]
   // #897: die Kautionsbuchungen. Ohne sie (die Oberfläche, wenn eine Antwort kein Anschreiben trägt) kein Satz zur Kaution,
   // denn der gespeicherte Stand allein kann veraltet sein.
   deposits?: readonly DepositEntry[]
@@ -954,6 +959,7 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
         ...(st.prepaymentBasis === 'net' ? { netBasis: true } : {}),
         ...(st.invoice ? { invoiceNumber: st.invoice.number } : {}),
         ...(tenancy?.iban ? { tenantIban: tenancy.iban } : {}),
+        ...(tenancy?.tenantNumber ? { tenantNumber: tenancy.tenantNumber } : {}),
         ...(ended && depositOpenOf(tenancy, src.deposits, src.property, src.asOf) ? { depositOpen: true } : {}),
         ...(debit ? { debit: true } : {}),
         ...(offset ? { offset } : {}),

@@ -39,6 +39,7 @@ export function settingsRow(s: MigratedSettings) {
     printLetter: orNull(s.printLetter),
     printFooter: orNull(s.printFooter),
     printPaymentQr: orNull(s.printPaymentQr),
+    printTenantNumber: orNull(s.printTenantNumber),
     landlordAddress: orNull(s.landlordAddress),
     landlordContact: orNull(s.landlordContact),
     updateCheck: orNull(s.updateCheck),

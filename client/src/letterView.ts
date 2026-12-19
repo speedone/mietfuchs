@@ -190,17 +190,29 @@ export function contactRows(contact: string | null | undefined): LabeledRow[] {
   return rows
 }
 
+// #1011: Welche Mieternummer der Druck nennt, wenn der Schalter „Mieternummer“ an ist. Offen die des Anschreibens, ohne
+// Nummer darin die beim Mietverhältnis. Abgeschlossen (`closed`) nur die eingefrorene, wie zugestellt: Ein Stand von vor
+// #1011 oder ohne Nummer druckt kein Feld, damit ein Nachdruck wortgleich bleibt (Durchsicht). Ohne Schalter oder ohne
+// Nummer `null`.
+export function tenantNumberShown(letter: Pick<StatementLetter, 'values'> | null | undefined, tenancy: { tenantNumber?: string } | null | undefined, on: boolean, closed: boolean): string | null {
+  if (!on) return null
+  const n = (letter?.values.Mieternummer ?? (closed ? '' : tenancy?.tenantNumber) ?? '').trim()
+  return n === '' ? null : n
+}
+
 // Der Ort aus der Anschrift des Vermieters („Ahornstraße 3, 12345 Musterstadt“): was nach der Postleitzahl steht.
 const placeOf = (address: string | undefined): string => (address ?? '').match(/\b\d{5}\s+([^,]+)$/)?.[1]?.trim() ?? ''
 
 // Der Informationsblock rechts neben dem Anschriftfeld (DIN 5008, 125 mm von links): Ansprechpartner, Kontakt, darunter Ort und
 // Datum. Aus dem Anschreiben, abgeschlossen also eingefroren; ein Anschreiben ohne Kontakt (vorher eingefroren) nennt nur, was
 // es kennt. Ohne Ort steht das Datum mit Beschriftung.
-export function infoRows(sender: StatementLetter['sender'] | null | undefined, date: string): LabeledRow[] {
+// #1011: `tenantNumber` (nur mit dem Schalter „Mieternummer“, `tenantNumberShown`) steht unter dem Kontakt, vor dem Datum.
+export function infoRows(sender: StatementLetter['sender'] | null | undefined, date: string, tenantNumber: string | null = null): LabeledRow[] {
   const rows: LabeledRow[] = []
   const name = (sender?.name ?? '').trim()
   if (name) rows.push({ label: 'Ansprechpartner', value: name })
   rows.push(...contactRows(sender?.contact))
+  if (tenantNumber) rows.push({ label: 'Mieternummer', value: tenantNumber })
   const place = placeOf(sender?.address)
   rows.push(place ? { label: null, value: `${place}, ${date}` } : { label: 'Datum', value: date })
   return rows
@@ -214,8 +226,10 @@ const span = (from: string, to: string): string => `${fmtDate(from)} – ${fmtDa
 // Mieter, Mietobjekt, Wohnung und Abrechnungszeitraum, ohne die sich die Abrechnung keinem Mietverhältnis und keinem Jahr
 // zuordnen ließe (§ 556 Abs. 3 Satz 1 BGB: jährlich abzurechnen), und die Größen, auf denen die Schlüssel beruhen
 // (Wohnfläche, Personen). Der eigene Nutzungszeitraum nur, wenn er vom Abrechnungszeitraum abweicht (Ein- oder Auszug).
-export function statementHeadRows(st: Statement, letter: StatementLetter | null, ctx: { period: { from: string, to: string }, persons: string | null }): LabeledRow[] {
+// #1011: `tenantNumber` (nur mit dem Schalter „Mieternummer“) steht gleich unter dem Mieter.
+export function statementHeadRows(st: Statement, letter: StatementLetter | null, ctx: { period: { from: string, to: string }, persons: string | null, tenantNumber?: string | null }): LabeledRow[] {
   const rows: LabeledRow[] = [{ label: 'Mieter', value: st.tenantName }]
+  if (ctx.tenantNumber) rows.push({ label: 'Mieternummer', value: ctx.tenantNumber })
   const premises = (letter?.premises?.address ?? '').trim() || (letter?.values.Objekt ?? '').trim()
   if (premises) rows.push({ label: 'Mietobjekt', value: premises })
   // Praxistest 0.22, Durchsicht S3: Bei Gewerbe, Stellplatz und Lager trägt der Stand die Beschriftungen (`headLabels`,

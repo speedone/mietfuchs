@@ -347,6 +347,7 @@ const VEROEFFENTLICHT: Record<string, string> = {
   '0149_beleg_zeitraum': '929c9fb896e794e53128ef1372213e8516f54e4e06cabeff7b8ae81769a2a2b8',
   // Termine der Vorlage des Anschreibens (#1038): zwei neue Tabellen mit Bedingungen, sonst nichts.
   '0150_vorlage_termine': 'ec60781e186124ca7a3575311da04763764ebc408f2955790c1d9f66e6b5a4e9',
+  '0151_mieternummer_druck': 'b093253e22558604ac6729e1124a0477a0f0a812e7bb549f84ef3f289dd7a494',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {
