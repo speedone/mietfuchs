@@ -33,7 +33,7 @@ export function allowsCommercialShare(c: Pick<CostItem, 'category' | 'key'> & { 
 
 // Warum die Angabe nicht gespeichert werden kann, oder `null`. Derselbe Satz am Feld und als 400 des Servers.
 export function commercialShareProblem(
-  c: Pick<CostItem, 'category' | 'key' | 'amountCents' | 'description'> & { operatingPower?: CostItem['operatingPower'] | null; sourceId?: string },
+  c: Pick<CostItem, 'category' | 'key' | 'amountCents' | 'description'> & { operatingPower?: CostItem['operatingPower'] | null; sourceId?: string; wholeCents?: number },
   share: CommercialShare,
 ): string | null {
   const what = `„${c.description || 'Kostenposition'}“: `
@@ -51,10 +51,47 @@ export function commercialShareProblem(
     return `${what}Der Betrag für Gewerbe hat ein anderes Vorzeichen als der Rechnungsbetrag. Bei einer Gutschrift ist auch er negativ.`
   }
   // Ein Teil einer aufgeteilten Rechnung (#455) trägt den festen Betrag der ganzen Rechnung (`whole`); gemessen wird er
-  // dort am Tagesanteil (`commercialDeductionCents`), nicht am Betrag des Teils.
+  // dort am Tagesanteil (`commercialDeductionCents`), nicht am Betrag des Teils. Die Grenze ist dann die ganze Rechnung,
+  // die Summe aller Teile der Quelle (`wholeCents`, Integrationsdurchsicht vor 0.26.0); kennt der Aufrufer sie nicht,
+  // wird nicht gemessen.
   if (c.sourceId === undefined && Math.abs(share.amountCents) > Math.abs(c.amountCents)) return `${what}Der Betrag für Gewerbe ist höher als der Rechnungsbetrag.`
+  if (c.sourceId !== undefined && c.wholeCents !== undefined && Math.abs(share.amountCents) > Math.abs(c.wholeCents)) return `${what}Der Betrag für Gewerbe ist höher als der Betrag der ganzen Rechnung.`
   return null
 }
+
+// Ein Teil derselben Rechnung in einer abgeschlossenen Abrechnung (zweite Durchsicht, S1), wie ihn
+// `GET /api/costItems/:id/commercial-closed` nennt: auch der bearbeitete selbst (`own`), mit seinem Vorwegabzug und ob er
+// nach Schlüssel und Kostenart einen tragen kann.
+export type CommercialClosedPart = { id: string; label: string; own: boolean; carries: boolean; share: CommercialShare | null }
+
+// Die Teile, deren Vorwegabzug sich ändert, wenn am bearbeiteten Teil `next` gespeichert wird; die eine Regel für
+// `syncSourceCommercialShare` (Server, schreibt sie bzw. lehnt bei einem abgeschlossenen mit 409 ab) und den Hinweis im
+// Formular (dritte Durchsicht, S1). Gleicht `next` dem gespeicherten Wert des bearbeiteten Teils (`own.share`), ändert sich
+// nichts; ebenso, wenn `next` fehlt und der Teil keinen tragen kann (die Angabe fiel still weg). Sonst bekommt der eigene
+// Teil `next`, ein übriger `next` nur, wenn er ihn tragen kann, sonst keinen; wer das schon hat, ändert sich nicht.
+export function commercialChangingParts<T extends Pick<CommercialClosedPart, 'own' | 'carries' | 'share'>>(
+  own: { share: CommercialShare | null; carries: boolean }, parts: readonly T[], next: CommercialShare | null,
+): T[] {
+  if (sameShare(own.share, next) || (next === null && !own.carries)) return []
+  return parts.filter((p) => !sameShare(p.own || p.carries ? next : null, p.share))
+}
+
+// Die Zeiträume der abgeschlossenen Teile, die sich ändern würden (`commercialChangingParts`), je einmal.
+export function commercialClosedLabels(
+  own: { share: CommercialShare | null; carries: boolean }, closedParts: readonly CommercialClosedPart[], next: CommercialShare | null,
+): string[] {
+  return [...new Set(commercialChangingParts(own, closedParts, next).map((p) => p.label))]
+}
+
+export function sameShare(a: CommercialShare | null | undefined, b: CommercialShare | null | undefined): boolean {
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+}
+
+// Ein anderer Teil der Rechnung liegt in einer abgeschlossenen Abrechnung (Durchsicht von fix/vorwegabzug-teile, S1):
+// Der Vorwegabzug gilt für die ganze Rechnung, ändern ließe er sich nur mit diesem Teil. Derselbe Satz als 409 des Servers
+// und als Hinweis im Formular.
+export const commercialClosedPartText = (label: string): string =>
+  `Die Abrechnung ${label} ist abgeschlossen und bleibt, wie sie verschickt wurde; der Vorwegabzug gilt für die ganze Rechnung, also auch für ihren Teil darin. Öffnen Sie die Abrechnung ${label} wieder oder ändern Sie den Vorwegabzug nicht.`
 
 // Der Betrag, der vorweg auf Gewerbe entfällt, in Cent, mit dem Vorzeichen der Position und nie über ihrem Betrag.
 // Ein fester Betrag beschreibt die ganze Rechnung (`whole` in SPLIT_FIELDS): Ein Teil einer aufgeteilten Rechnung (#455,

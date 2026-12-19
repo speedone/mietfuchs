@@ -9,7 +9,7 @@ import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_KEYS, isReserveCategory } from '../
 import { STANDARD_ONLY, standardMisplaced } from '../../shared/meterRest.ts'
 import { BROAD_CATEGORIES, PARTICIPANT_KEYS as SHARED_PARTICIPANT_KEYS, allocationOf, comparablePrevious, previousAllocation, sameAllocation, type Allocation } from '../../shared/allocation.ts'
 import { fmtDate, fmtEuro, parseEuro } from './api'
-import { commercialFormOf, commercialShareProblems, readCommercialShare, showsCommercialShare, signed, type CommercialMode } from './commercialShareForm'
+import { commercialFormOf, commercialShareProblems, readCommercialShare, showsCommercialShare, signed, type CommercialMode, type CommercialSource } from './commercialShareForm'
 import { changeLabel } from './periodForm'
 import { deductionReported, GENERAL_POWER_CATEGORY, OPERATING_PART_LABEL, OPERATING_POWER_INCLUDED_YES, OPERATING_POWER_KEPT, OPERATING_POWER_REPORTED, POWER_GENERATED } from '../../shared/operatingPower.ts'
 import { heatingKindOf, type HeatingKind } from '../../shared/heatingKind.ts'
@@ -21,7 +21,9 @@ import { selfActive } from '../../shared/heatingPeriod.ts'
 import { rentedWithin, tenancyRentedWithin } from '../../shared/unitUsage.ts'
 import { COST_NOTE_MAX, CREDIT_WITH_AMOUNTS, NEGATIVE_AMOUNT, costItemBody, euro, type CostItemBody, inBasis, pct, showsTaxUnitField, taxUnitOf, type BuildResult, type CostItemDraft } from '../../shared/costItem.ts'
 import { etwByStatement, lastExternalBasis, type KeyContext } from '../../shared/assessment.ts'
-import { calendarContext, calendarPeriod, calendarYearPeriod, periodLabel, periodOfService, servicePeriodQuestion, spansTwoYears } from '../../shared/period.ts'
+import { calendarContext, calendarPeriod, calendarYearPeriod, periodLabel, periodOfKey, periodOfService, servicePeriodQuestion, spansTwoYears } from '../../shared/period.ts'
+import { compareText } from '../../shared/apportion.ts'
+import { allowsCommercialShare } from '../../shared/commercialShare.ts'
 import { HEATING_CATEGORY } from '../../shared/heating.ts'
 import { caretakerDays, isCaretakerTask } from '../../shared/caretaker.ts'
 import { allowsIncludesWater, COMBINED_LINE_RISK, INCLUDES_WATER_LABEL, waterTwiceText } from '../../shared/includesWater.ts'
@@ -357,6 +359,26 @@ export function othersOfSourceCents(items: readonly CostItem[], stored: CostItem
   if (!source) return 0
   return items.filter((o) => o.id !== stored.id && o.period === stored.period && o.key === 'external' && o.sourceId === source)
     .reduce((a, o) => a + o.amountCents, 0)
+}
+
+// Die übrigen Teile derselben Quelle (#455) für die Grenze des Vorwegabzugs und der gespeicherte Vorwegabzug des Teils
+// (geprüft wird nur eine Änderung, wie am Server), oder `null` ohne Quelle.
+// Mit `rules` dazu die übrigen Teile mit Zeitraum und ob sie einen Vorwegabzug tragen können, für die Vorschau
+// (zweite Durchsicht, S2).
+export function commercialSourceOf(items: readonly CostItem[], stored: CostItem | undefined, rules: PeriodRules | null = null): CommercialSource | null {
+  if (stored?.sourceId === undefined) return null
+  const others = items.filter((o) => o.sourceId === stored.sourceId && o.id !== stored.id)
+  return {
+    othersCents: others.reduce((sum, o) => sum + o.amountCents, 0),
+    stored: stored.commercialShare ?? null,
+    others: rules === null ? [] : [...others].sort((a, b) => compareText(a.period, b.period)).map((o) => {
+      const p = periodOfKey(rules, o.period)
+      return {
+        item: o, period: p === null ? null : { from: p.from, to: p.to }, label: p === null ? o.period : periodLabel(p),
+        carries: allowsCommercialShare({ category: o.category, key: o.key, operatingPower: o.operatingPower ?? null }),
+      }
+    }),
+  }
 }
 
 // Was das Formular über einen gespeicherten Teil wissen muss (`part` von `externalHint`/`externalMismatch`): den
@@ -966,7 +988,8 @@ function draftOf(form: ItemForm, units: Unit[], tenancies: Tenancy[] | undefined
 // Dazu der Vorwegabzug für Gewerbe (#1015): die Angabe, wo das Formular sie zeigt, sonst `null`, das eine gespeicherte
 // entfernt.
 export type FormBody = CostItemBody & Partial<Pick<CostItem, 'inputVatCents' | 'inputVatByRate' | 'invoiceDate'>> & { spreadYears: SpreadYears | null; meterRest: MeterRest | null; roomSplit: RoomSplit | null; includesWater: boolean; doneByCaretaker: boolean; smallRepair: SmallRepairAssignment | null; note: string | null; commercialShare: CommercialShare | null }
-export function buildCostItemBody(form: ItemForm, units: Unit[], period: number | BillingPeriod, tenancies?: Tenancy[], plantEnergy?: HeatingEnergy): { error: string } | { body: FormBody } | { error: string, problems: Problem<'participants' | 'meterRest' | 'inputVat' | 'smallRepair' | 'commercialShare'>[] } {
+// `commercialSource`: am Teil einer geteilten Rechnung die übrigen Teile, für die Grenze des Vorwegabzugs (`commercialShareProblems`).
+export function buildCostItemBody(form: ItemForm, units: Unit[], period: number | BillingPeriod, tenancies?: Tenancy[], plantEnergy?: HeatingEnergy, commercialSource: CommercialSource | null = null): { error: string } | { body: FormBody } | { error: string, problems: Problem<'participants' | 'meterRest' | 'inputVat' | 'smallRepair' | 'commercialShare'>[] } {
   // Eine Jahreszahl ist das Kalenderjahr (Tests, Kalenderobjekt); sonst der gewählte Zeitraum (#208).
   const p = typeof period === 'number' ? calendarYearPeriod(period) : period
   // Eine abgewählte Wohnung ohne Antwort (#258): „Speichern“ meldet es am Feld, wie jede Pflichtangabe.
@@ -978,7 +1001,7 @@ export function buildCostItemBody(form: ItemForm, units: Unit[], period: number 
   const rest = meterRestProblems(form, units)
   if (rest.length > 0) return { error: rest.map((x) => x.text).join(' '), problems: rest }
   const commercialShown = showsCommercialShare(form, units)
-  const commercial = commercialShown ? commercialShareProblems(form) : []
+  const commercial = commercialShown ? commercialShareProblems(form, commercialSource) : []
   if (commercial.length > 0) return { error: commercial.map((x) => x.text).join(' '), problems: commercial }
   const result = costItemBody(draftOf(form, units, tenancies, p), units, p.key)
   const vat = 'body' in result ? inputVatBody(form, result.body.amountCents) : {}
