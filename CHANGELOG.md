@@ -6,6 +6,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Heizung: Ein Hinweis fragt, ob der Gaszähler in m³ zählt, wenn er in kWh angelegt ist, seine Stände über eine
+  Gasrechnung aber nur etwa ein Zehntel ihrer kWh ergeben (und umgekehrt). Der Hinweis führt zum Zähler und ändert
+  keinen Betrag. Ein neuer Gaszähler der Heizanlage bekommt die Einheit m³ vorbelegt
+  ([#1022](https://github.com/speedone/mietfuchs/issues/1022)).
+
 ## [0.26.0] – 2026-12-19
 
 ### Hinzugefügt
