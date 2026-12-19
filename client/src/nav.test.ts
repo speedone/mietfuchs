@@ -75,7 +75,10 @@ test('Kontoauszug und Kostenvergleich sind Reiter', () => {
   expect(ids).not.toContain('kontoauszug')
   expect(ids).not.toContain('uebersicht')
   expect(viewLabel('mietkonto', 'kontoauszug')).toBe('Kontoauszug')
-  expect(viewLabel('kosten', 'vergleich')).toBe('Vergleich zum Vorjahr')
+  // #1010: Der Reiter zeigt mehr als den Vergleich (Stand, Ergebnis je Mieter); „Kosten je Wohnung“ hat einen eigenen
+  expect(viewLabel('kosten', 'vergleich')).toBe('Überblick & Vorjahr')
+  expect(viewLabel('kosten', 'wohnungen')).toBe('Kosten je Wohnung')
+  expect(splitTarget('kosten:wohnungen')).toEqual({ tab: 'kosten', view: 'wohnungen' })
   expect(guideStepLabel({ page: 'mietkonto', view: 'kontoauszug' })).toBe('Mietkonto · Kontoauszug')
 })
 

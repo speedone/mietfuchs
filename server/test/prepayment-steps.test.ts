@@ -347,3 +347,32 @@ test('#1038: Versand gegen die Vorgabe der Vorlage, auch für einen Brief ohne M
   const stand = { mietfuchsFormat: 2, statements: [{ tenancyId: 't1', tenantName: 'Erika', unitName: 'EG' }], letters: { t1: { adjustment: { mode: 'suggestion', newCents: 5000, from: '2026-04' }, dates: { adjustFromMonths: 1 } } } }
   assert.equal(frozenStepLetters(stand)[0]?.adjustFromMonths, 1)
 })
+
+// #1050: Liegt der Monat der neuen Vorauszahlung hinter dem Ende des folgenden Abrechnungszeitraums, kann die nächste
+// Abrechnung schon eine eigene Anpassung ankündigen; die Stufen überholen sich dann. Ein Hinweis, keine Sperre.
+test('#1050: Monat nach dem Ende des folgenden Zeitraums: Hinweis beim Übernehmen, sonst keiner', () => {
+  const late = (from: string, over: Partial<StepInput> = {}) => one({ letters: [{ tenancyId: 't1', tenantName: 'Erika', unitName: 'EG', cents: 5000, from }], sentAt: '2026-12-01', today: '2026-12-05', nextPeriodTo: '2026-12-31', ...over })
+  const note = late('2027-12').notes.join(' ')
+  assert.match(note, /Dezember 2027 liegt nach dem Ende des folgenden Abrechnungszeitraums am 31\.12\.2026/)
+  assert.match(note, /§ 560 Abs\. 4 BGB/)
+  assert.match(note, /VIII ZR 294\/10/)
+  assert.equal(late('2027-12').state, 'pending', 'nur ein Hinweis, keine Sperre')
+  assert.deepEqual(late('2026-12').notes.filter((n) => n.includes('folgenden Abrechnungszeitraums')), [], 'im folgenden Zeitraum kein Hinweis')
+  assert.deepEqual(late('2027-12', { nextPeriodTo: undefined }).notes.filter((n) => n.includes('folgenden Abrechnungszeitraums')), [], 'ohne Angabe kein Hinweis')
+})
+
+// Durchsicht #1050, Befund 1: Überholen kann die nächste Abrechnung frühestens mit einem Brief am Tag nach dem Ende des
+// folgenden Zeitraums und dem nächsten Monat, also ab dem zweiten Monat danach. Bis dahin kein Hinweis, auch nicht bei der
+// Vorgabe nach einem späten Brief (20.12.2026 zu 2025: Februar 2027). Befund 2: kein „Bis dahin“, das am Ende des Zeitraums
+// hinge.
+test('#1050 Durchsicht: Hinweis erst ab dem dritten Monat nach dem folgenden Zeitraum, Wortlaut', () => {
+  const hintOf = (from: string | null, sentAt = '2026-12-20') => one({ letters: [{ tenancyId: 't1', tenantName: 'Erika', unitName: 'EG', cents: 5000, from }], sentAt, today: '2026-12-21', nextPeriodTo: '2026-12-31' }).notes.filter((n) => n.includes('folgenden Abrechnungszeitraums'))
+  assert.deepEqual(hintOf(null), [], 'Vorgabe nach spätem Brief: Februar 2027')
+  assert.deepEqual(hintOf('2027-01'), [])
+  assert.deepEqual(hintOf('2027-02'), [])
+  const [note] = hintOf('2027-03')
+  assert.ok(note, 'März 2027: Hinweis')
+  assert.doesNotMatch(note, /Bis dahin/)
+  assert.match(note, /Vor März 2027 kann die Abrechnung des folgenden Zeitraums/)
+  assert.match(note, /in der Staffel/)
+})

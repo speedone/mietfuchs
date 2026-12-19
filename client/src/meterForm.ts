@@ -1,5 +1,6 @@
 // Das Formular eines Zählers, ohne DOM prüfbar (meterForm.test.ts).
-import type { HcaScale, HeatingRole, Meter, MeterType } from './types'
+import { billingEnergy } from '../../shared/heatDelivery.ts'
+import type { HcaScale, HeatingPlant, HeatingRole, Meter, MeterType } from './types'
 import { EMPTY_HCA_FIELDS, hcaFieldsBody, hcaFieldsOf, type HcaFieldsForm } from './hcaForm'
 import { hkvRemoteReadingNewDevices, hkvRemoteReadingRetrofit } from '../../shared/law/heizkostenv.ts'
 import { dayBefore, germanDate, LAW_AS_OF, onlyVersion, valueAt } from '../../shared/law/register.ts'
@@ -21,6 +22,8 @@ export type RemoteAnswer = '' | 'yes' | 'no'
 
 export type MeterForm = {
   id?: string
+  // #1022: Die Einheit hat Mietfuchs vorbelegt (m³ am Gaszähler), sie ist eine Vorgabe und keine Angabe des Nutzers
+  unitPrefilled?: boolean
   name: string
   unitId: string
   type: MeterType
@@ -67,7 +70,10 @@ export function withMeterType(form: MeterForm, type: MeterType): MeterForm {
     const roles = rolesForType(type)
     form = { ...form, keptRole: '', heatingRole: form.heatingRole !== '' && roles.includes(form.heatingRole) ? form.heatingRole : '' }
   }
-  const unit = form.unit.trim()
+  // Eine vorbelegte Einheit (#1022) wandert wie eine Vorgabe (Durchsicht #1022, Soll 1)
+  const prefilled = form.unitPrefilled === true && form.unit === 'm³'
+  form = { ...form, unitPrefilled: false }
+  const unit = prefilled ? '' : form.unit.trim()
   // Durchsicht von #342, S6: Eine Einheit, die die neue Sparte nicht kennt (l bei Wärme), bleibt nicht still stehen und
   // wird auch nicht still eine Vorgabe. Die Auswahl steht auf „Bitte wählen“, und ein Hinweis nennt die geleerte Einheit.
   const impossible = unit !== '' && hasKnownUnits(type) && knownUnit(type, unit) === null
@@ -76,6 +82,23 @@ export function withMeterType(form: MeterForm, type: MeterType): MeterForm {
   if (unit === '' || unit === defaultMeterUnit(form.type)) return { ...form, type, unit: defaultMeterUnit(type), unitDropped: '' }
   return impossible ? { ...form, type, unit: '', unitDropped: unit } : { ...form, type, unitDropped: '' }
 }
+
+// #1022: Gaszähler zählen meist in m³ (der Versorger rechnet sie mit Zustandszahl und Brennwert in kWh um). Wird ein
+// neuer Zähler „Sonstiges“ ohne Einheit Versorgungszähler einer Gasheizung, steht m³ im Feld. Die Anlage ist die einzige
+// des Objekts oder die gewählte. Eine eingetragene Einheit und ein bestehender Zähler bleiben, wie sie sind.
+// Bei Contracting bezieht der Vermieter Wärme, nicht Gas: Es zählt `billingEnergy` (shared/heatDelivery.ts).
+type PlantEnergy = Pick<HeatingPlant, 'id' | 'energy'> & { contracting?: boolean }
+// Passt sie nicht mehr (Rolle zurück, Anlage ohne Gas), fällt eine vorbelegte Einheit wieder weg; eine eingetragene bleibt.
+function withGasUnit(form: MeterForm, plants: readonly PlantEnergy[]): MeterForm {
+  const plant = plants.length === 1 ? plants[0] : plants.find((p) => p.id === form.heatingPlantId)
+  const fits = !form.id && form.type === 'sonstig' && form.heatingRole === 'supply' && plant !== undefined && billingEnergy(plant) === 'gas'
+  if (form.unitPrefilled === true && form.unit === 'm³') return fits ? form : { ...form, unit: '', unitPrefilled: false }
+  return fits && form.unit.trim() === '' ? { ...form, unit: 'm³', unitPrefilled: true } : form
+}
+export const withHeatingRole = (form: MeterForm, heatingRole: HeatingRole | '', plants: readonly PlantEnergy[]): MeterForm =>
+  withGasUnit({ ...form, heatingRole }, plants)
+export const withHeatingPlant = (form: MeterForm, heatingPlantId: string, plants: readonly PlantEnergy[]): MeterForm =>
+  withGasUnit({ ...form, heatingPlantId }, plants)
 
 // Der Hinweis am Feld Einheit (Durchsicht von #342, S2 und S6), oder null.
 export function meterUnitHint(form: Pick<MeterForm, 'id' | 'type' | 'unit' | 'unitDropped'>): string | null {

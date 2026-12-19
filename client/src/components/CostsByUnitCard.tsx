@@ -1,5 +1,5 @@
-// „Kosten je Wohnung“ im Kostenvergleich (#801, PR 5, Entwurf 6.5, E11, E19, E29; seit dem Entwurf 2026-12-05 9.1 dort
-// statt als Reiter der Seite „Ausstattung & Wartung“): je Wohnung und „Ganzes Haus“ die im Kalenderjahr abgeflossenen
+// „Kosten je Wohnung“ (#801, PR 5, Entwurf 6.5, E11, E19, E29; nach dem Entwurf 2026-12-05 9.1 im Kostenvergleich statt
+// als Reiter der Seite „Ausstattung & Wartung“, seit #1010 der Reiter „Kosten je Wohnung“ der Kosten): je Wohnung und „Ganzes Haus“ die im Kalenderjahr abgeflossenen
 // Kosten, getrennt nach Betriebskosten und Erhaltung, davon aus Arbeiten.
 // Die Zahlen rechnet allein der Server (`GET /api/costs-by-unit`, aus dem Bericht der Steuer); die Seite zeigt sie als
 // Grafik mit Tabelle (Baustein Chart), nennt die Positionen je Einheit mit Rechnungssteller und Beleg und bietet die CSV-Datei an.
@@ -8,6 +8,7 @@ import { api, fmtDate, fmtEuro } from '../api'
 import Card from './Card'
 import Chart from './Chart'
 import LoadGate from './LoadGate'
+import { useTabRevisit } from './Tabs'
 import { CalendarYearSelect } from './PeriodSelect'
 import Table from './Table'
 import { useOptionalPeriod } from '../period'
@@ -29,13 +30,15 @@ export default function CostsByUnitCard({ propertyId, jump }: { propertyId: stri
     if (signal.aborted) return
     setReport(r)
   }, [propertyId, year])
-  const { state, retry } = useLoad(fetchReport)
+  const { state, retry, reload } = useLoad(fetchReport)
+  // Als Reiter der Kosten (#1010): zurück aus den Positionen mit deren neuem Stand (Durchsicht #1010, M1)
+  useTabRevisit(() => reload().catch(() => {}))
 
   const chart = report ? costsChartOf(report) : null
   const fromWorks = report?.rows.reduce((sum, r) => sum + r.fromWorksCents, 0) ?? 0
   const empty = report !== null && report.totalCents === 0 && report.rows.every((r) => r.items.length === 0)
   // Eine Karte mit dem Kalenderjahr im Titel; die Grafik zählt das Jahr der Zahlung wie die Steuer, nicht den
-  // Abrechnungszeitraum des Kostenvergleichs (deshalb bei abweichendem Zeitraum die eigene Wahl des Kalenderjahrs).
+  // Abrechnungszeitraum der übrigen Reiter (deshalb bei abweichendem Zeitraum die eigene Wahl des Kalenderjahrs).
   return (
     <Card title={`Kosten je Wohnung ${year}`} {...jump}
       aside={report && !empty && <a className="btn small secondary" href={withProperty(costsByUnitCsvPath(year), propertyId)} download>Als CSV exportieren</a>}>
