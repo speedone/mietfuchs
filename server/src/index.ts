@@ -2989,7 +2989,9 @@ app.post('/api/heating-settlement/:plant/:period/close', async (req, res) => {
         // Heizvorauszahlung), ausgestellt im selben Vorgang wie der Abschluss.
         const closedId = newId()
         const closedAt = new Date().toISOString()
-        const outcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: target.plant.propertyId, period: target.period, statements: computed.statements, at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, plantId: target.plant.id, invoiceCharges })
+        // #1049: BT-20 folgt dem Text der Nachzahlung, wie das Anschreiben gleich einfriert (`{Zahlungstag}`).
+        const pending = await openLetters(tx, computed, { propertyId: target.plant.propertyId, plantId: target.plant.id, period: target.period.key })
+        const outcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: target.plant.propertyId, period: target.period, statements: computed.statements, at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, plantId: target.plant.id, invoiceCharges, openLetters: pending })
         invoiceRun.outcome = outcome
         const settlement = { ...computed, statements: outcome.statements }
         await closeHeatingSettlement(tx, {
@@ -4256,7 +4258,9 @@ app.post('/api/settlement/:period/close', async (req, res) => {
         // Rechnung auf (6.3 Nr. 2). Die Nummer steht dann im eingefrorenen Stand und im Anschreiben.
         const closedId = newId()
         const closedAt = new Date().toISOString()
-        const invoiceOutcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: property, period, statements: computed.statements, at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, invoiceCharges })
+        // #1049: BT-20 folgt dem Text der Nachzahlung, wie das Anschreiben gleich einfriert (`{Zahlungstag}`).
+        const pending = await openLetters(tx, computed, { propertyId: property, period: period.key }, undefined, undefined, sentAt ?? undefined)
+        const invoiceOutcome = await issueForSettlement(tx, { stock: await readStock(tx), propertyId: property, period, statements: computed.statements, at: issueStamp(), issuedOn: today(), dataDir: DATA_DIR, newId, written, invoiceCharges, openLetters: pending })
         invoiceRun.outcome = invoiceOutcome
         const settlement = { ...computed, statements: invoiceOutcome.statements }
         const frozenStand = stampFrozen<StoredSettlement>({ ...settlement, letters: await openLetters(tx, settlement, { propertyId: property, period: period.key }, undefined, undefined, sentAt ?? undefined) }, APP_VERSION)

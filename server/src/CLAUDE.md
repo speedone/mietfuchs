@@ -1495,8 +1495,23 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   `StepLetter.adjustFromMonths` aus `frozenStepLetters`) prüfen gegen ihn, Wortlaut `adjustRuleText`. Das Fenster nennt
   bei „Ab Monat“ die Herkunft der Vorgabe (`adjustFromSource`), beim nächsten Monat den Hinweis auf die Rückwirkung,
   Tage ohne passenden Platzhalter im Text (`datesWithoutPlaceholder`) und eine Zahlungsfrist unter 14 Tagen mit
-  `{Zahlungstag}` (`shortPayDayHint`); die Vorschau rechnet die Tage ab heute (`printFieldValues`). Nicht umgesetzt: BT-20
-  der E-Rechnung mit dem Datum, ein Hinweis bei einem Monat nach dem nächsten Zeitraum. Tests letter-dates.test.ts,
+  `{Zahlungstag}` (`shortPayDayHint`); die Vorschau rechnet die Tage ab heute (`printFieldValues`). Nicht umgesetzt: ein
+  Hinweis bei einem Monat nach dem nächsten Zeitraum. **BT-20 mit dem Zahlungstag** (#1049): Nennt der Text der
+  Nachzahlung bei Überweisung `{Zahlungstag}` (`payDayDaysOf` in shared/letter.ts), trägt das Modell der Rechnung
+  `payDayDays` (die Zahlungsfrist des Anschreibens), und BT-20 lautet `payDayTerms`: „Zahlbar bis zu dem Tag, den das
+  Anschreiben der Abrechnung nennt: N Tage nach dem Datum des Anschreibens.“ Kein Datum und kein BT-9: Das Datum des
+  Briefs steht beim Ausstellen nicht fest (wie bei der Lastschrift; auch ein beim Abschluss genanntes Versanddatum lässt
+  sich nachtragen oder ändern, und „Rechnung ausstellen“ kennt es oft nicht), deshalb auf allen Wegen derselbe Wortlaut.
+  EN 16931 verlangt bei einem Zahlbetrag nur BT-9 oder BT-20 (BR-CO-25, Wortlaut im EDIFACT-Schematron der CEN-Artefakte;
+  für CII und UBL dort mit Commit „removed BR-CO-25 from CII and UBL to close #477“ vom 04.04.2026 entfernt, Release
+  validation-1.3.16, gelesen am 19.12.2026 auf github.com/ConnectingEurope/eInvoicing-EN16931); `en16931Violations` prüft
+  weiter. Eine Zeile in BT-20, die mit „#“ beginnt, läse XRechnung als Skonto (BR-DE-18, xrechnung-schematron). Quelle
+  beim Abschluss: die Anschreiben, wie sie gleich einfrieren (`IssueScope.openLetters`, `openLetters` vor
+  `issueForSettlement` in beiden Abschlussrouten, ein zweites Lesen, weil das eingefrorene Anschreiben die Nummern der
+  Rechnungen braucht); bei „Rechnung ausstellen“ die eingefrorenen (`letters`). Lastschrift, `paymentPerLetter` und
+  Guthaben gehen vor. Ein später geänderter Text berichtigt keine Rechnung (wie `paymentPerLetter`, nicht in
+  `paymentChanges`): Zahlungsbedingungen sind keine Pflichtangabe nach § 14 Abs. 4 UStG. Ohne Platzhalter fehlt der
+  Merker, die XML bleibt byte-gleich. Tests `#1049` in invoice.test.ts, api-rechnung.test.ts, api-rechnung-heizung.test.ts. Tests letter-dates.test.ts,
   prepayment-steps.test.ts, api-anschreiben.test.ts (`#1038`), client letterDatesForm.test.ts, prepaymentSteps.test.ts,
   LetterDrawer.test.tsx, LetterTemplateCard.test.tsx.
 - **Je Mieter gespeichert, nicht nur für den Druck**: Druckte der Vermieter einen angepassten Text und schlösse
