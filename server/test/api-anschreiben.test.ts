@@ -819,3 +819,85 @@ test('#947, S-b: abgeschlossen nennt „Ergebnis je Mieter“ den Grund aus dem 
     s.stop()
   }
 })
+
+// #1038: Termine der Vorlage (Erstattung, Einzug, Monat der neuen Vorauszahlung) für alle Objekte und je Objekt, geerbt je
+// Angabe; ohne Angabe wie vorher, eingefroren mit dem Abschluss, im Backup und im Verlauf.
+test('#1038: Termine der Vorlage je Ebene, eingefroren, im Verlauf und im Backup', async () => {
+  const s = await startServerIn(fs.mkdtempSync(path.join(os.tmpdir(), 'mietfuchs-test-')), { NKA_TEST_TODAY: '2026-03-10' })
+  try {
+    const { tenancy } = await house(s)
+    const propertyId = (await s.api<{ id: string }[]>('/api/properties'))[0]?.id ?? assert.fail('kein Objekt')
+    const dates = async () => (await s.api<LetterTemplates>(`/api/letter-texts?property=${propertyId}`)).letterDates ?? assert.fail('keine Termine')
+    const letter = async () => letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
+    assert.deepEqual(await dates(), { installation: {}, property: {}, effective: { creditDays: null, debitDays: null, adjustFromMonths: 2 } })
+    assert.equal((await letter()).adjustment.from, '2026-05')
+    assert.equal((await letter()).dates, undefined)
+
+    assert.equal((await send(s, '/api/letter-texts', 'PUT', { texts: {}, letterDates: { creditDays: 10, adjustFromMonths: 4 } })).status, 200)
+    assert.equal((await letter()).adjustment.from, '2026-07')
+    assert.deepEqual((await letter()).dates, { creditDays: 10, adjustFromMonths: 4 }, 'Durchsicht: eine abweichende Vorgabe des Monats friert mit ein')
+    const latest = async () => (await jsonOf<{ description: string }[]>(await fetch(`${s.base}/api/journal`)))[0]?.description
+    assert.equal(await latest(), 'Termine des Anschreibens geändert')
+    assert.equal((await send(s, `/api/properties/${propertyId}/letter-texts`, 'PUT', { texts: {}, letterDates: { adjustFromMonths: 1, debitDays: 21 } })).status, 200)
+    assert.equal(await latest(), 'Termine des Anschreibens für das Objekt geändert')
+    assert.deepEqual((await dates()).effective, { creditDays: 10, debitDays: 21, adjustFromMonths: 1 })
+    assert.equal((await letter()).adjustment.from, '2026-04')
+    assert.deepEqual((await letter()).dates, { creditDays: 10, debitDays: 21, adjustFromMonths: 1 })
+
+    // Ungültiges: 400 und nichts gespeichert, auch die Texte nicht
+    for (const url of ['/api/letter-texts', `/api/properties/${propertyId}/letter-texts`]) {
+      const res = await send(s, url, 'PUT', { texts: { greeting: 'Neu' }, letterDates: { debitDays: 7 } })
+      assert.equal(res.status, 400, url)
+      assert.match((await jsonOf<{ error: string }>(res)).error, /14 Kalendertage/)
+    }
+    assert.equal((await letter()).texts.greeting, 'Mit freundlichen Grüßen')
+
+    // Abgeschlossen: neue Termine ändern das Anschreiben nicht
+    const before = await letter()
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', {})).status, 201)
+    await send(s, `/api/properties/${propertyId}/letter-texts`, 'PUT', { texts: {}, letterDates: { adjustFromMonths: null, debitDays: null } })
+    assert.deepEqual(await letter(), before, 'der eingefrorene Brief bleibt')
+    assert.deepEqual((await dates()).property, {})
+
+    const zip = Buffer.from(await (await fetch(`${s.base}/api/backup`)).arrayBuffer())
+    const fresh = await startServer()
+    try {
+      const r = await restore(fresh, zip)
+      assert.equal(r.status, 200, JSON.stringify(r.body))
+      const back = await fresh.api<LetterTemplates>(`/api/letter-texts?property=${propertyId}`)
+      assert.deepEqual(back.letterDates?.installation, { creditDays: 10, adjustFromMonths: 4 })
+    } finally {
+      fresh.stop()
+    }
+  } finally {
+    s.stop()
+  }
+})
+
+// #1011: {Mieternummer} im Verwendungszweck ordnet die Zahlung zu; mit dem Abschluss friert die Nummer ein. Der Schalter
+// „Mieternummer“ für Brief und Aufstellung ist ab Werk aus und nur ja oder nein.
+test('#1011: Mieternummer im Anschreiben eingefroren, Schalter „Mieternummer“ ja oder nein', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await house(s)
+    assert.equal((await send(s, `/api/tenancies/${tenancy.id}`, 'PUT', { tenantNumber: 'M-4711' })).status, 200)
+    assert.equal((await send(s, '/api/letter-texts', 'PUT', { texts: { paymentPurpose: 'NK 2025 {Mieternummer}' } })).status, 200)
+    const open = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
+    assert.equal(open.texts.paymentPurpose, 'NK 2025 M-4711')
+    assert.equal(open.values.Mieternummer, 'M-4711')
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', {})).status, 201)
+    await send(s, `/api/tenancies/${tenancy.id}`, 'PUT', { tenantNumber: 'M-9999' })
+    const closed = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
+    assert.equal(closed.texts.paymentPurpose, 'NK 2025 M-4711')
+    assert.equal(closed.values.Mieternummer, 'M-4711')
+
+    assert.equal((await s.api<Settings>('/api/settings')).printTenantNumber, undefined)
+    const wrong = await send(s, '/api/settings', 'PUT', { printTenantNumber: 'ja' })
+    assert.equal(wrong.status, 400)
+    assert.equal((await jsonOf<{ error: string }>(wrong)).error, '„Mieternummer“ ist ja oder nein.')
+    assert.equal((await send(s, '/api/settings', 'PUT', { printTenantNumber: true })).status, 200)
+    assert.equal((await s.api<Settings>('/api/settings')).printTenantNumber, true)
+  } finally {
+    s.stop()
+  }
+})

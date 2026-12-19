@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "cc5ea981-ca95-437c-aa93-199fc55a9a9c",
+  "id": "0750dcdc-a0d2-4ae9-a9f7-d3d3534aa71b",
   "prevId": "87adcbcb-f2da-437a-8765-e47f3d393dd6",
   "tables": {
     "ai_slots": {
@@ -315,13 +315,6 @@
         },
         "service_to": {
           "name": "service_to",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "service_start": {
-          "name": "service_start",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -8117,6 +8110,61 @@
         }
       }
     },
+    "letter_dates": {
+      "name": "letter_dates",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "credit_days": {
+          "name": "credit_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "debit_days": {
+          "name": "debit_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "adjust_from_months": {
+          "name": "adjust_from_months",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "letter_dates_id_valid": {
+          "name": "letter_dates_id_valid",
+          "value": "\"letter_dates\".\"id\" = 1"
+        },
+        "letter_dates_credit_valid": {
+          "name": "letter_dates_credit_valid",
+          "value": "\"credit_days\" IS NULL OR (typeof(\"credit_days\") = 'integer' AND \"credit_days\" BETWEEN 1 AND 365)"
+        },
+        "letter_dates_debit_valid": {
+          "name": "letter_dates_debit_valid",
+          "value": "\"debit_days\" IS NULL OR (typeof(\"debit_days\") = 'integer' AND \"debit_days\" BETWEEN 14 AND 365)"
+        },
+        "letter_dates_months_valid": {
+          "name": "letter_dates_months_valid",
+          "value": "\"adjust_from_months\" IS NULL OR (typeof(\"adjust_from_months\") = 'integer' AND \"adjust_from_months\" BETWEEN 1 AND 12)"
+        }
+      }
+    },
     "letter_design": {
       "name": "letter_design",
       "columns": {
@@ -9602,6 +9650,71 @@
         "property_letter_adjust_rules_step_valid": {
           "name": "property_letter_adjust_rules_step_valid",
           "value": "\"step_cents\" IS NULL OR \"step_cents\" IN (100, 500, 1000, 2000, 5000)"
+        }
+      }
+    },
+    "property_letter_dates": {
+      "name": "property_letter_dates",
+      "columns": {
+        "property_id": {
+          "name": "property_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "credit_days": {
+          "name": "credit_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "debit_days": {
+          "name": "debit_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "adjust_from_months": {
+          "name": "adjust_from_months",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "property_letter_dates_property_id_properties_id_fk": {
+          "name": "property_letter_dates_property_id_properties_id_fk",
+          "tableFrom": "property_letter_dates",
+          "tableTo": "properties",
+          "columnsFrom": [
+            "property_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "property_letter_dates_credit_valid": {
+          "name": "property_letter_dates_credit_valid",
+          "value": "\"credit_days\" IS NULL OR (typeof(\"credit_days\") = 'integer' AND \"credit_days\" BETWEEN 1 AND 365)"
+        },
+        "property_letter_dates_debit_valid": {
+          "name": "property_letter_dates_debit_valid",
+          "value": "\"debit_days\" IS NULL OR (typeof(\"debit_days\") = 'integer' AND \"debit_days\" BETWEEN 14 AND 365)"
+        },
+        "property_letter_dates_months_valid": {
+          "name": "property_letter_dates_months_valid",
+          "value": "\"adjust_from_months\" IS NULL OR (typeof(\"adjust_from_months\") = 'integer' AND \"adjust_from_months\" BETWEEN 1 AND 12)"
         }
       }
     },

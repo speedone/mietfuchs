@@ -418,7 +418,7 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   Datenanweisung: ältere Auswertungen buchen wie vorher nach dem Jahr. Beim erneuten Auswerten zieht er mit dem Jahr, nur
   solange keine Zeile gebucht ist. Journal, Rücksprung, Backup und Vorversion nehmen die Spalten mit; der eingefrorene
   Eingang, der Validator und der Umstieg kennen sie nicht.
-- **Leistungsbeginn ohne Ende an der Auswertung** (#1028, Schritt 0150): `assessments.service_start`, nur gesetzt, wenn
+- **Leistungsbeginn ohne Ende an der Auswertung** (#1028, Schritt 0152): `assessments.service_start`, nur gesetzt, wenn
   die Auswertung einen gültigen Beginn und kein Ende gelesen hat, nie zusammen mit `service_from`/`service_to`; ohne
   Bedingung, geprüft in `serviceOfExtraction` (assessment.ts) und beim Lesen in `dayOfAssessment`. Keine Datenanweisung:
   ältere Auswertungen buchen wie vorher nach dem Rechnungsdatum. Beim erneuten Auswerten zieht er mit, nur solange keine
@@ -453,6 +453,20 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   Die db.json kennt kein Anschreiben, ältere Backups kommen ohne Vorgaben an, und dann gilt das Verhalten vor #947. Das
   abgeschlossene Anschreiben friert wie bisher mit dem Stand ein; die Vorgaben selbst frieren nicht ein, ihr Ergebnis steht
   im Brief (`adjustment.withheld`, additiv im Stand).
+- **Termine der Vorlage** (#1038, Schritt 0150, [letters.ts](letters.ts)): zwei neue Tabellen wie bei #947,
+  `letter_dates` (eine Zeile, `id = 1`) und `property_letter_dates` (je Objekt, CASCADE), je mit `credit_days`,
+  `debit_days`, `adjust_from_months`; NULL je Spalte heißt „Ebene darüber“, ohne jede Angabe löscht `save…LetterDates` die
+  Zeile. Bedingungen in der Tabelle (ganzzahlig, 1 bis 365, Einzug ab 14, Monate 1 bis 12), dieselben Grenzen wie
+  `parseLetterDates` (shared/letterDates.ts). Keine Datenanweisung, keine Spalte an bestehenden Tabellen. Journal
+  (`TABLE_KINDS` `settlements`, Beschriftungen in client/src/journalView.ts, eigener Verlaufssatz in journalRoutes.ts),
+  Rücksprung (revertFlows.ts schickt Termine in beiden Läufen der Texte mit, ohne zusätzliche Ziehung), Backup und
+  Vorversion nehmen beide Tabellen mit; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht (ohne
+  Zeile gilt das Verhalten vor #1038). Was ein Anschreiben davon nutzt, friert als `letters.*.dates` mit dem Stand ein (im Auszug `FrozenExtract` auch `dates.adjustFromMonths`, gelesen von `frozenStepLetters`).
+- **Mieternummer im Druck** (#1011, Schritt 0151): Spalte `settings.print_tenant_number`, NULL heißt nein (wie die
+  übrigen Schalter des Drucks); read.ts liest sie nur mit Wert, write.ts schreibt `orNull`. Ohne Bedingung, keine
+  Datenanweisung. Journal (Beschriftung in client/src/journalView.ts), Rücksprung, Backup und Vorversion nehmen die Spalte
+  mit; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht. Die Nummer selbst friert als Wert
+  `Mieternummer` im Anschreiben ein (kein Schalter darin, der Druck entscheidet).
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt

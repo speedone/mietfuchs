@@ -2,6 +2,7 @@
 // beim Speichern geschickt wird, und was die Prüfung meldet. Die Prüfung der Platzhalter ist dieselbe
 // wie beim Server (`templateProblems` in shared/letter.ts); was hier durchgeht, lehnt er nicht ab.
 import type { AdjustRulesDraft, AdjustRulesFieldKey } from './adjustRulesForm'
+import type { LetterDatesDraft, LetterDatesFieldKey } from './letterDatesForm'
 import type { LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts } from './types'
 import { blockLabel, DEFAULT_LETTER_TEXTS, LETTER_BLOCK_IDS, resolveTemplate, templateProblems, unmaskLetterText } from '../../shared/letter.ts'
 import { fmtEuro, parseEuro } from './api'
@@ -10,7 +11,7 @@ import { andList } from '../../shared/wording.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
 
 export type LetterLevel = 'installation' | 'property' | 'tenancy'
-export type LetterFieldKey = LetterBlock | 'customCents' | 'customHeatingCents' | 'adjustFrom' | AdjustRulesFieldKey
+export type LetterFieldKey = LetterBlock | 'customCents' | 'customHeatingCents' | 'adjustFrom' | AdjustRulesFieldKey | LetterDatesFieldKey
 
 // Je Baustein der eigene Text dieser Ebene oder `null`, wenn die Ebene darüber gilt.
 export type OwnTexts = Record<LetterBlock, string | null>
@@ -29,6 +30,8 @@ export type LetterDraft = {
   printLetter?: boolean | null
   // #947: Vorgaben der Anpassung (alle Objekte, Objekt), adjustRulesForm.ts
   rules?: AdjustRulesDraft
+  // #1038: Termine der Vorlage (alle Objekte, Objekt), letterDatesForm.ts
+  dates?: LetterDatesDraft
   // #1013: Mieter: Aufrechnung des Guthabens gegen offene Grundmiete gewählt (nie vorgewählt)
   offset?: boolean
   // Durchsicht S4a: Bestätigung, dass die Miete nicht aus Bürgergeld oder Sozialhilfe kommt; ohne sie keine Wahl
