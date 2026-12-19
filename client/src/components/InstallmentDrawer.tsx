@@ -166,22 +166,25 @@ export default function InstallmentDrawer({ tenancy, unit, units = [], property 
         onSubmit={form ? () => void saving.run(save) : undefined}
         actions={form ? <button className="btn" disabled={saving.busy} onClick={() => void saving.run(save)}>{editing ? 'Speichern' : 'Anlegen'}</button> : undefined}
         remove={editing ? { onRemove: () => void remove(editing) } : undefined}>
+        {/* LoadGate legt den Inhalt in ein bloßes div; `stack` gibt ihm den Abstand der Blöcke (Sichtprüfung vor 0.26.0) */}
         <LoadGate state={loaded.state} retry={loaded.retry} what="die Ratenvereinbarungen">
-          {data && mode.kind === 'list' && (
-            <PlanList plans={data.plans} canCreate={data.options.settlements.length > 0 || data.options.months.length > 0}
-              onNew={openNew} onEdit={openEdit} onPrint={setPrinting} />
-          )}
-          {data && form && mode.kind !== 'list' && (
-            <PlanForm form={form} setForm={setForm} options={data.options} plan={editing} errors={errors} onSuggest={suggest} />
-          )}
-          {mode.kind === 'list' && data && data.plans.length > 0 && (
-            <>
-              {linesNote && <p className="muted m-0">{linesNote}</p>}
-              {paperSkipped && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
-              {logoNote && <NoticeBox level="info" title={logoNote.title} action={logoNote.text} />}
-              {paper === false && landlord.landlordName.trim() === '' && <p className="muted">{DEPOSIT_SENDER_MISSING_TEXT}</p>}
-            </>
-          )}
+          <div className="stack">
+            {data && mode.kind === 'list' && (
+              <PlanList plans={data.plans} canCreate={data.options.settlements.length > 0 || data.options.months.length > 0}
+                onNew={openNew} onEdit={openEdit} onPrint={setPrinting} />
+            )}
+            {data && form && mode.kind !== 'list' && (
+              <PlanForm form={form} setForm={setForm} options={data.options} plan={editing} errors={errors} onSuggest={suggest} />
+            )}
+            {mode.kind === 'list' && data && data.plans.length > 0 && (
+              <>
+                {linesNote && <p className="muted">{linesNote}</p>}
+                {paperSkipped && <NoticeBox level="info" title="Briefpapier druckt dieser Browser nicht">{PAPER_BROWSER_NOTE}</NoticeBox>}
+                {logoNote && <NoticeBox level="info" title={logoNote.title} action={logoNote.text} />}
+                {paper === false && landlord.landlordName.trim() === '' && <p className="muted">{DEPOSIT_SENDER_MISSING_TEXT}</p>}
+              </>
+            )}
+          </div>
         </LoadGate>
       </Drawer>
       {printing && (
@@ -203,7 +206,7 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint }: {
     <>
       <CardHeader level={3} title="Vereinbarungen"
         aside={canCreate ? <button className="btn small secondary" onClick={onNew}>+ Ratenvereinbarung anlegen</button> : undefined} />
-      {plans.length === 0 && <p className="m-0">Für dieses Mietverhältnis ist noch keine Ratenvereinbarung angelegt.</p>}
+      {plans.length === 0 && <p>Für dieses Mietverhältnis ist noch keine Ratenvereinbarung angelegt.</p>}
       {plans.map((p) => {
         const lapsed = lapsedText(p)
         return (
@@ -234,8 +237,8 @@ export function PlanList({ plans, canCreate, onNew, onEdit, onPrint }: {
           </section>
         )
       })}
-      {!canCreate && <p className="muted m-0">{NOTHING_TO_AGREE}</p>}
-      <p className="muted m-0">Der Ausdruck zeigt die Vereinbarung, wie sie gespeichert ist; beide Seiten unterschreiben ihn.</p>
+      {!canCreate && <p className="muted">{NOTHING_TO_AGREE}</p>}
+      <p className="muted">Der Ausdruck zeigt die Vereinbarung, wie sie gespeichert ist; beide Seiten unterschreiben ihn.</p>
     </>
   )
 }
@@ -255,11 +258,11 @@ export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
   return (
     <>
       {plan ? (
-        <p className="m-0"><strong>{plan.label}</strong>, zusammen {fmtEuro(plan.totalCents)}. Gegenstand und Betrag einer Vereinbarung bleiben; für etwas anderes legen Sie eine neue an.</p>
+        <p><strong>{plan.label}</strong>, zusammen {fmtEuro(plan.totalCents)}. Gegenstand und Betrag einer Vereinbarung bleiben; für etwas anderes legen Sie eine neue an.</p>
       ) : (
         <>
           <fieldset className="field-group" id={errors.field('subject').id} tabIndex={-1}>
-            <legend>Worüber?</legend>
+            <legend className="field-legend">Worüber?</legend>
             {errors.field('subject').error && <FieldMessage error={errors.field('subject').error ?? ''} />}
             {options.settlements.length > 0 && (
               <label className="checkline">
@@ -289,7 +292,7 @@ export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
           )}
           {form.subject === 'arrears' && (
             <fieldset className="field-group" id={errors.field('months').id} tabIndex={-1}>
-              <legend>Monate mit offener Miete</legend>
+              <legend className="field-legend">Monate mit offener Miete</legend>
               {errors.field('months').error && <FieldMessage error={errors.field('months').error ?? ''} />}
               {options.months.map((m) => (
                 <label key={m.month} className="checkline">
@@ -299,7 +302,7 @@ export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
                   {`${monthLabel(m.month)}: offen ${fmtEuro(m.cents)}`}
                 </label>
               ))}
-              <p className="muted m-0">{ARREARS_HINT}</p>
+              <p className="muted">{ARREARS_HINT}</p>
             </fieldset>
           )}
         </>
@@ -308,7 +311,7 @@ export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
         <input type="date" value={form.agreedOn} onChange={(e) => setForm({ ...form, agreedOn: e.target.value })} />
       </Field>
       <fieldset className="field-group">
-        <legend>Gleiche Raten vorschlagen</legend>
+        <legend className="field-legend">Gleiche Raten vorschlagen</legend>
         <div className="field-grid">
           <Field label="Anzahl der Raten" width="s" {...errors.field('count')}>
             <input value={form.count} inputMode="numeric" onChange={(e) => setForm({ ...form, count: e.target.value })} />
@@ -318,12 +321,12 @@ export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
           </Field>
         </div>
         <div><button type="button" className="btn small secondary" onClick={onSuggest}>Raten vorschlagen</button></div>
-        <p className="muted m-0">Der Vorschlag ersetzt die Raten unten; danach lassen sich Tage und Beträge einzeln ändern.</p>
+        <p className="muted">Der Vorschlag ersetzt die Raten unten; danach lassen sich Tage und Beträge einzeln ändern.</p>
       </fieldset>
       <fieldset className="field-group" id={errors.field('rates').id} tabIndex={-1}>
-        <legend>Raten</legend>
+        <legend className="field-legend">Raten</legend>
         {errors.field('rates').error && <FieldMessage error={errors.field('rates').error ?? ''} />}
-        {form.rates.length === 0 && <p className="muted m-0">Noch keine Raten. Legen Sie sie mit „Raten vorschlagen“ an.</p>}
+        {form.rates.length === 0 && <p className="muted">Noch keine Raten. Legen Sie sie mit „Raten vorschlagen“ an.</p>}
         {form.rates.map((r, k) => (
           <div key={k} className="field-grid">
             <Field label={`${k + 1}. Rate fällig am`} required width="s" {...errors.field(`due-${k}`)}>
@@ -334,13 +337,13 @@ export function PlanForm({ form, setForm, options, plan, errors, onSuggest }: {
             </Field>
           </div>
         ))}
-        {diff && <p className="m-0" role="status">{diff}</p>}
+        {diff && <p role="status">{diff}</p>}
       </fieldset>
       <label className="checkline">
         <input type="checkbox" checked={form.acceleration} onChange={(e) => setForm({ ...form, acceleration: e.target.checked })} />{' '}
         {ACCELERATION_LABEL}
       </label>
-      <p className="muted m-0">{ACCELERATION_HINT}</p>
+      <p className="muted">{ACCELERATION_HINT}</p>
       <Field label="Notiz" {...errors.field('note')}>
         <textarea value={form.note} rows={2} onChange={(e) => setForm({ ...form, note: e.target.value })} />
       </Field>

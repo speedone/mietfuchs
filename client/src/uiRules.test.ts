@@ -1432,10 +1432,79 @@ test('jeder DisclosureButton trägt Knopfklassen', () => {
 
 // Browserprüfung 0.22: „Texte des Schreibens“ stand im Fenster der Mieterhöhung in normalem Gewicht, die Felder daneben
 // fett. Die Überschriften der Gruppen im Fenster tragen deshalb `field-legend` (oder sind nur für Vorleseprogramme).
-test('Legenden im Fenster der Mieterhöhung sind wie Feldbeschriftungen ausgezeichnet', () => {
-  const src = sources['./components/RentIncreaseDrawer.tsx'] ?? ''
-  const bare = [...src.matchAll(/<legend(?![^>]*className="(?:field-legend|sr-only)")[^>]*>/g)].map((m) => m[0])
+// Sichtprüfung vor 0.26.0: ebenso die Kleinreparatur an der Kostenposition und die Karten „Gleiche Raten vorschlagen“ und
+// „Raten“ der Ratenvereinbarung (Legende normal und größer, die Felder darunter fett und kleiner).
+test('Legenden in Mieterhöhung, Kleinreparatur und Ratenvereinbarung sind wie Feldbeschriftungen ausgezeichnet', () => {
+  const bare = ['./components/RentIncreaseDrawer.tsx', './components/SmallRepairField.tsx', './components/InstallmentDrawer.tsx'].flatMap((file) => {
+    const src = sources[file] ?? expect.fail(`${file} fehlt`)
+    return [...src.matchAll(/<legend(?![^>]*className="(?:field-legend|sr-only)")[^>]*>/g)].map((m) => `${file}: ${m[0]}`)
+  })
   expect(bare).toEqual([])
+})
+
+// Sichtprüfung vor 0.26.0: `LoadGate` legt seinen Inhalt in ein bloßes `div`, das nicht zum senkrechten Rhythmus (S1)
+// gehört; im Fenster der Ratenvereinbarung klebten Absätze und Feldgruppen deshalb aneinander. Stehen in einem
+// Seitenfenster mehrere Blöcke im `LoadGate`, stapelt sie ein `div.stack`. Ausnahmen mit Grund.
+const LOADGATE_IN_DRAWER_UNSTACKED: Record<string, string> = {
+  './components/OccupancyDrawer.tsx': 'je Objekt ein Abschnitt mit eigenem Abstand (`mb-4`)',
+  './components/TenancyFileDrawer.tsx': 'genau ein Block: der Leerzustand oder die Liste',
+}
+// Der Anfang eines `<LoadGate …>` bis zum schließenden `>` außerhalb von `{…}` (ein Prop mit Pfeilfunktion enthält
+// selbst ein `>`), und was danach als Erstes kommt: ein Tag oder `{`. Geklammerte Zeichenketten zählen nicht mit.
+function loadGateFirstChildren(src: string): string[] {
+  const out: string[] = []
+  for (const start of src.matchAll(/<LoadGate\b/g)) {
+    let depth = 0
+    let quote = ''
+    let i = start.index + start[0].length
+    for (; i < src.length; i++) {
+      const c = src[i] ?? ''
+      if (quote) { if (c === quote) quote = ''; continue }
+      if (c === '"' || (depth > 0 && (c === "'" || c === '`'))) quote = c
+      else if (c === '{') depth++
+      else if (c === '}') depth--
+      else if (c === '>' && depth === 0) break
+    }
+    out.push(/^\s*(<[^>]*>|\{)/.exec(src.slice(i + 1))?.[1] ?? '')
+  }
+  return out
+}
+const unstackedLoadGates = (src: string) => loadGateFirstChildren(src).filter((first) => first !== '<div className="stack">')
+test('Seitenfenster: der Wächter für LoadGate liest auch Props mit Pfeilfunktion', () => {
+  expect(unstackedLoadGates('<LoadGate render={(x) => x > 1}>\n<p>a</p><p>b</p></LoadGate>')).toEqual(['<p>'])
+  expect(unstackedLoadGates('<LoadGate render={(x) => <b>{x}</b>} q={`a>b`}>\n<div className="stack"><p>a</p></div></LoadGate>')).toEqual([])
+  expect(unstackedLoadGates('<LoadGate>{rows}</LoadGate>')).toEqual(['{'])
+})
+test('Seitenfenster: mehrere Blöcke im LoadGate stehen in einem div.stack', () => {
+  const bad = files.filter((file) => /<Drawer\b/.test(sources[file] ?? '') && !(file in LOADGATE_IN_DRAWER_UNSTACKED))
+    .flatMap((file) => [...(sources[file] ?? '').matchAll(/<Drawer\b[\s\S]*?<\/Drawer>/g)]
+      .flatMap((drawer) => unstackedLoadGates(drawer[0]))
+      .map((first) => `${file}: ${first}`))
+  expect(bad).toEqual([])
+  // Die Ausnahmen gibt es noch
+  for (const file of Object.keys(LOADGATE_IN_DRAWER_UNSTACKED)) expect(sources[file] ?? '').toMatch(/<Drawer\b[\s\S]*<LoadGate\b/)
+})
+
+// Sichtprüfung vor 0.26.0: Gruppen-Legenden standen je Seite anders (nackt, `font-strong`, `field-group-label`). Jede
+// `<legend` im Client trägt `field-legend` oder nur für Vorleseprogramme (`sr-only`); Ausnahmen mit Grund.
+const LEGEND_EXCEPTIONS: Record<string, { match: RegExp; reason: string }> = {
+  './components/AiSettings.tsx': { match: /<legend>\{SLOT_LABELS/, reason: '`.ai-slot > legend` in index.css setzt dieselbe Schrift wie `field-legend`' },
+  './components/ServiceImportReview.tsx': { match: /<legend>\s*<label className="checkline">/, reason: 'der Schalter „übernehmen“ sitzt in der Legende; sie ist Beschriftung des Kostenblocks, keine Gruppenüberschrift' },
+  './pages/Stammdaten.tsx': { match: /<legend className="field-group-label">/, reason: 'erste Überschrift in einem `.field-group`, gleich den `div.field-group-label` der Staffeln daneben (klein, gedämpft)' },
+  './components/UstNachtragen.tsx': { match: /<legend className="field-group-label">/, reason: 'Überschrift je Position in einem `.field-group`, gleich den `div.field-group-label` sonst (klein, gedämpft)' },
+}
+const LEGEND_OK = /^<legend className="(?:field-legend|sr-only)">/
+const bareLegends = (file: string, src: string) => [...src.matchAll(/<legend\b[^>]*>(?:\s*<label className="checkline">)?/g)]
+  .filter((m) => !LEGEND_OK.test(m[0]))
+  .filter((m) => !LEGEND_EXCEPTIONS[file]?.match.test(src.slice(m.index, m.index + 200)))
+  .map((m) => `${file}: ${m[0]}`)
+test('jede Legende im Client ist field-legend, sr-only oder eine begründete Ausnahme', () => {
+  expect(files.flatMap((file) => bareLegends(file, sources[file] ?? ''))).toEqual([])
+  // Die Ausnahmen gibt es noch, und ihr Grund steht da
+  for (const [file, { match, reason }] of Object.entries(LEGEND_EXCEPTIONS)) {
+    expect(reason).not.toBe('')
+    expect(sources[file] ?? '').toMatch(match)
+  }
 })
 
 // Browserprüfung 0.22: Der Hinweis zum abgeschlossenen Stand hing im Mietkonto nur 10 px über den Kennzahlen (Rand eines

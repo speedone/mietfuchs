@@ -33,7 +33,7 @@ export default function DeviceKeyFields({ form, units, tenancies, period, kinds,
       </Field>
       {own.length > 0 && (
         <fieldset className="basis-full grid gap-2">
-          <legend className="font-strong">{DEVICE_AGREEMENT_QUESTION}</legend>
+          <legend className="field-legend">{DEVICE_AGREEMENT_QUESTION}</legend>
           <small className="muted">Mehr dazu: <Term id="deviceKey">Umlage nach Anzahl der Geräte</Term></small>
           {DEVICE_AGREEMENT_OPTIONS.map((o) => (
             <label key={o.value} className="checkline">
