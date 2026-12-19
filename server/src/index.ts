@@ -35,6 +35,7 @@ import { ClosedAtUnreadable } from './absorbedPrepayments.ts'
 import { heatingSnapshotFor, narrowToProperty, requireTenancyStarts, snapshotFor, TenancyStartMissing, type Snapshot } from './snapshot.ts'
 import { NewerFrozenFormat, openFrozen, stampFrozen, type StoredSettlement } from './frozenStand.ts'
 import { onStock } from './stockMemo.ts'
+import { consumptionOfStock, offsetOpenOfStock, settlementOfStock, taxReportOfStock } from './propertyMemo.ts'
 import { calendarYearPeriod, isCalendarRules, nextPeriod, parsePeriodKey, periodContaining, periodLabel, periodOfKey, periodsBetween, resolvePeriodParam, rulesOf, settlementDeadline, settlementPeriod, startYearOf } from '../../shared/period.ts'
 import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, HeatingPlant, LetterDesigns, LetterTemplates, RentLetterTemplates, RentIncreaseKind, MarkPaidPlan, Notice, NotDemandable, SettlementClaims, PrepaymentEntry, PrepaymentStepPlan, PrepaymentStepSchedule, StatementLetter, Tenancy, Unit, RentEntry, RentIncrease, RentIncreasePlanView, RentStatementView, Property, ReadingImportPreview, TenancyImportPreview, PeriodRules, PeriodKey, PrepaymentArrear } from '../../shared/types.ts'
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
@@ -103,7 +104,7 @@ import { MeterRestError } from './db/meterRest.ts'
 import { CaptureQuestion, removeInterimGap, saveDistribution, saveInterimGap, SelfItemsError, setUpSelf } from './db/heatingSelf.ts'
 import { saveHeatingInfo, saveHeatingRules } from './db/heatingInfo.ts'
 import { monthlyInfoView, saveMonthlyInfoRow } from './db/monthlyInfo.ts'
-import { bookOffsets, dropOffsetPayments, frozenOffsets, offsetChangedText, offsetChangesOf, openBaseRentOf, planOffsets, stockAsOf, type OffsetChange } from './letterOffset.ts'
+import { bookOffsets, dropOffsetPayments, frozenOffsets, offsetChangedText, offsetChangesOf, openBaseRentReader, planOffsets, stockAsOf, type OffsetChange } from './letterOffset.ts'
 import { offsetPaymentDocs, offsetPaymentIds, offsetPaymentsOf } from './db/letterOffsets.ts'
 import { createRefund, listRefunds, removeRefund, updateRefund } from './db/co2Refunds.ts'
 import type { MatchContext } from './bank/match.ts'
@@ -3123,7 +3124,8 @@ app.get('/api/settlement/:period', async (req, res) => {
     const invoicePending = Array.isArray(statements) ? pendingInvoices(stock, property, period, statements, archive, today(), { closed: true, letters: frozenLettersOf(stand) }) : []
     return res.json({ selfUsedShareCents: 0, ...stand, ...(statements === undefined ? {} : { statements }), ...frame, closed: { closedAt: closed.closedAt, sentAt: closed.sentAt }, deviation, letters, invoicePending })
   }
-  const computed = settlementOf(stock, property, period)
+  const day = today()
+  const computed = settlementOf(stock, property, period, day)
   const takenConflicts: TakenConflict[] = []
   // Mietverhältnisse, Wohnungen und Positionen fürs Anschreiben aus demselben Bestand (#651, #700)
   const letters = await readData((db) => openLetters(db, computed, { propertyId: property, period: period.key }, stock, takenConflicts))
@@ -3131,15 +3133,8 @@ app.get('/api/settlement/:period', async (req, res) => {
   const archive = await readData((db) => archivedInvoices(db, property, period.key))
   const invoicePending = pendingInvoices(stock, property, period, computed.statements, archive, today(), { closed: false })
   // #1013, Durchsicht D-S3: wo die Aufrechnung heute möglich wäre (Guthaben, geführtes Mietkonto, offene Grundmiete)
-  const offsetOpen = await readData(async (db) => {
-    const without = new Set(await offsetPaymentsOf(db, letterDoc(period.key, { propertyId: property })))
-    const day = today()
-    return Object.fromEntries(computed.statements.flatMap((st) => {
-      if (st.balanceCents <= 0) return []
-      const cents = openBaseRentOf(stock, property, st.tenancyId, day, without).reduce((a, o) => a + Math.max(0, o.cents), 0)
-      return cents > 0 ? [[st.tenancyId, cents]] : []
-    }))
-  })
+  // #651: gemerkt am Ausschnitt des Objekts (propertyMemo.ts), mit demselben Tag wie die Abrechnung oben (Durchsicht).
+  const offsetOpen = await readData(async (db) => offsetOpenOfStock(stock, property, period, day, new Set(await offsetPaymentsOf(db, letterDoc(period.key, { propertyId: property })))))
   res.json({ ...computed, nextPeriodTo: frame.nextPeriodTo, closed: null, letters, takenConflicts, invoicePending, offsetOpen })
 })
 
@@ -3352,7 +3347,8 @@ async function openLetters(db: Executor, s: Parameters<typeof lettersOf>[0], tar
   const openBaseRent = target.plantId !== undefined ? undefined : async (ids: string[]) => {
     const whole = stock ?? await readStock(db)
     const without = new Set(await offsetPaymentsOf(db, doc))
-    return Object.fromEntries(ids.map((id) => [id, openBaseRentOf(whole, propertyId, id, offsetAt, without)]))
+    const openOf = openBaseRentReader(whole, propertyId, offsetAt, without)
+    return Object.fromEntries(ids.map((id) => [id, openOf(id)]))
   }
   const open = openBaseRent === undefined ? undefined : await (async () => {
     const own = await readTenancyLetters(db, doc, s.statements.map((st) => st.tenancyId))
@@ -4337,7 +4333,7 @@ async function syncLetterOffsets(db: Executor, propertyId: string, periodKey: Pe
   const asOf = stockAsOf(stock, day, previous)
   const credits = new Map(claimsOfStock(withLaterPrepayments(asOf, day)).open
     .filter((o) => o.key === `${owner}|${periodKey}|${o.tenancyId}`).map((o) => [o.tenancyId, -o.openCents]))
-  const plans = planOffsets(letters, new Map(stock.tenancies.map((t) => [t.id, t.tenantName])), (id) => openBaseRentOf(stock, propertyId, id, day, previous), (id) => credits.get(id) ?? 0)
+  const plans = planOffsets(letters, new Map(stock.tenancies.map((t) => [t.id, t.tenantName])), openBaseRentReader(stock, propertyId, day, previous), (id) => credits.get(id) ?? 0)
   const changes = offsetChangesOf(plans)
   if (changes.length > 0 && !confirm) return changes
   if (previous.size > 0) await dropOffsetPayments(db, doc)
@@ -4510,7 +4506,7 @@ app.get('/api/consumption/:period', async (req, res) => {
     const stock = await readStock(db)
     // Der Tag gehört in den Schlüssel: Der Hinweis auf eine Ablesung in der Zukunft hängt an heute.
     const day = today()
-    return onStock(stock, `consumption:${property}:${period.from}:${period.to}:${day}`, () => consumptionOverview(snapshotFor(stock, property, period), { asOf: day }))
+    return consumptionOfStock(stock, property, period, day)
   }))
 })
 
@@ -4733,21 +4729,20 @@ app.post('/api/rentledger/:year/mark-paid', async (req, res) => {
 // rechnet einmal. Der Schlüssel nennt alles außer dem Bestand, woran das Ergebnis hängt, auch den Tag.
 // Der Zeitraum steht mit Beginn und Ende im Schlüssel: `periodOf` liest die Regeln vor dem Bestand, und `key` allein
 // ist nur der Monat des Beginns. Der Tag wird einmal gelesen, für Schlüssel und Rechnung zugleich.
-const settlementOf = (stock: Stock, property: string, period: BillingPeriod) => {
-  const day = today()
-  return onStock(stock, `settlement:${property}:${period.from}:${period.to}:${day}`, () => computeSettlement(snapshotFor(stock, property, period), { asOf: day }))
-}
+// #651: gemerkt am Ausschnitt des Objekts (propertyMemo.ts), damit ein Schreiben an einem anderen Objekt es stehen lässt.
+const settlementOf = (stock: Stock, property: string, period: BillingPeriod, day = today()) => settlementOfStock(stock, property, period, day)
 const taxReportOf = (stock: Stock, property: string, year: number) => {
   // #830, Durchsicht M1: Verrechnungen der Hauswartvergütung nach dem heutigen Tag zählen nicht als Einnahme.
   const day = today()
-  return onStock(stock, `tax:${property}:${year}:${day}`, () => taxReportFor(stock, property, year, undefined, { asOf: day, ...settlementVatOf(stock, year, day) }))
+  return taxReportOfStock(stock, property, year, day, settlementVatOf(stock, year, day))
 }
 // Umsatzsteuer (#316, S1-6c, Durchsicht M2): die Steuer der Zahlungen aus der Abrechnung im Jahr, aus denselben Posten wie
-// `GET /api/settlement-claims` (nur mit einem Mietverhältnis mit Steuerstaffel; sonst nichts gerechnet).
-function settlementVatOf(stock: Stock, year: number, day: string): { settlementVat?: ReadonlyMap<string, number> } {
-  if (!stock.tenancies.some((t) => t.vat !== undefined && t.vat.length > 0)) return {}
-  const vat = settlementVatInYear(claimsOfStock(withLaterPrepayments(stock, day)).open, year)
-  return vat.size > 0 ? { settlementVat: vat } : {}
+// `GET /api/settlement-claims` (nur mit einem Mietverhältnis mit Steuerstaffel; sonst nichts gerechnet). Installationsweit,
+// je Bestand, Jahr und Tag gemerkt (#651); die Steuer eines Objekts nimmt daraus nur ihre Mietverhältnisse.
+function settlementVatOf(stock: Stock, year: number, day: string): ReadonlyMap<string, number> | undefined {
+  if (!stock.tenancies.some((t) => t.vat !== undefined && t.vat.length > 0)) return undefined
+  const vat = onStock(stock, `settlementVat:${year}:${day}`, () => settlementVatInYear(claimsOfStock(withLaterPrepayments(stock, day)).open, year))
+  return vat.size > 0 ? vat : undefined
 }
 
 // Steuer-Übersicht (Hilfe für die Anlage V) im Kalenderjahr: Einnahmen, Werbungskosten, Überschuss.

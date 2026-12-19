@@ -1,0 +1,155 @@
+// Gemerktes je Objekt (#651): Nach einem Schreiben bleibt, was nur andere Objekte betrifft.
+//
+// `onStock` (stockMemo.ts) merkt am Bestand, und jedes Schreiben an einer Tabelle des Bestands ergibt einen neuen. Eine
+// geänderte Ablesung in Haus A verwarf so auch Abrechnung und Steuer von Haus B. Abrechnung, Verbrauch und Steuer eines
+// Objekts rechnen deshalb aus seinem **Ausschnitt** (`propertySliceOf`): die sieben Sammlungen, die `narrowToProperty`
+// eingrenzt, auf das Objekt eingegrenzt, alles andere ganz. Gleicht der Ausschnitt eines neuen Bestands dem vorigen
+// desselben Objekts Feld für Feld, ist es **derselbe Gegenstand**, und was an ihm gemerkt ist, gilt weiter.
+//
+// **Warum das Ergebnis gleich bleibt**: `snapshotFor` liest die sieben Sammlungen nur über `narrowToProperty`, und das
+// Eingrenzen eines schon eingegrenzten Bestands ändert nichts. Was außerhalb des Schnappschusses liest, steht hier
+// ausdrücklich: `taxReportFor` kennt für die Kleinreparaturen jedes Mietverhältnis des Bestands (`smallRepairIncome`),
+// der Ausschnitt führt deshalb die Mietverhältnisse mit, die eine Position des Objekts nennt. **Wer eine weitere
+// Berechnung hierher holt, prüft das für sie** und nimmt sie in stock-memo-objekt.test.ts auf, das jedes Gemerkte über
+// zufällige Schreibvorgänge mit dem frisch Gerechneten vergleicht.
+//
+// Gleich heißt: dieselben Felder in derselben Reihenfolge und überall dieselben Werte (`sameValue`); ein Gegenstand, der
+// kein einfaches Objekt oder Feld ist (Map, Datum), gilt nur als gleich, wenn er derselbe ist. Ein offener Bestand wird
+// nie gemerkt, wie bei `onStock`.
+
+import type { BillingPeriod, TaxReport } from '../../shared/types.ts'
+import { computeSettlement, consumptionOverview, taxReportFor, type ComputedSettlement } from './calc.ts'
+import { narrowToProperty, snapshotFor } from './snapshot.ts'
+import { onStock } from './stockMemo.ts'
+import { openBaseRentReader } from './letterOffset.ts'
+
+// Was `snapshotFor` annimmt; `Stock` aus db/read.ts erfüllt es.
+export type SliceSource = Parameters<typeof snapshotFor>[0]
+
+// Je Bestand die Ausschnitte seiner Objekte; je Objekt der zuletzt gebaute, mit dem ein neuer verglichen wird. Über
+// Datenbanken hinweg geteilt ist das richtig, denn übernommen wird nur ein gleicher Ausschnitt.
+const slicesOf = new WeakMap<object, Map<string, object>>()
+const lastSlice = new Map<string, object>()
+
+// Der Ausschnitt eines eingefrorenen Bestands für ein Objekt; ein offener Bestand bleibt, wie er ist.
+export function propertySliceOf<S extends SliceSource>(stock: S, propertyId: string): S {
+  if (!Object.isFrozen(stock)) return stock
+  forgetMissing(stock)
+  let slices = slicesOf.get(stock)
+  if (!slices) slicesOf.set(stock, (slices = new Map()))
+  const known = slices.get(propertyId)
+  if (known) return known as S
+  const built = buildSlice(stock, propertyId)
+  const previous = lastSlice.get(propertyId)
+  const slice = previous !== undefined && sameValue(previous, built) ? (previous as S) : built
+  lastSlice.set(propertyId, slice)
+  slices.set(propertyId, slice)
+  return slice
+}
+
+// Durchsicht: Ein Objekt, das der Bestand nicht mehr kennt (gelöscht, eine andere Datenbank), behält keinen Ausschnitt;
+// sonst hielte jeder alte Ausschnitt seinen Bestand und bis zu `MAX_PER_STOCK` gemerkte Ergebnisse fest.
+const checkedStocks = new WeakSet<object>()
+function forgetMissing(stock: SliceSource): void {
+  if (checkedStocks.has(stock)) return
+  checkedStocks.add(stock)
+  const known = new Set((stock.properties ?? []).map((p) => p.id))
+  for (const id of lastSlice.keys()) if (!known.has(id)) lastSlice.delete(id)
+}
+
+// Für den Test: die Objekte, deren Ausschnitt behalten wird.
+export const keptSliceIds = (): string[] => [...lastSlice.keys()]
+
+function buildSlice<S extends SliceSource>(stock: S, propertyId: string): S {
+  const narrowed = narrowToProperty(stock, propertyId)
+  // Mietverhältnisse anderer Objekte, die eine Kleinreparatur einer Position des Objekts nennt (`smallRepairIncome`).
+  const own = new Set(narrowed.tenancies.map((t) => t.id))
+  const named = new Set<string>()
+  for (const c of narrowed.costItems) {
+    const id = c.smallRepair?.tenancyId
+    if (id !== undefined && !own.has(id)) named.add(id)
+  }
+  const tenancies = named.size === 0 ? narrowed.tenancies : stock.tenancies.filter((t) => own.has(t.id) || named.has(t.id))
+  // Eingefroren wie der Bestand: Der Ausschnitt lebt über Schreibvorgänge hinweg.
+  return Object.freeze({
+    ...stock,
+    units: Object.freeze(narrowed.units), tenancies: Object.freeze(tenancies), costItems: Object.freeze(narrowed.costItems), meters: Object.freeze(narrowed.meters),
+    readings: Object.freeze(narrowed.readings), payments: Object.freeze(narrowed.payments), closedSettlements: Object.freeze(narrowed.closedSettlements),
+  })
+}
+
+// Gleich nach Inhalt (siehe oben). Eingefrorene Teile, die übernommen wurden, sind derselbe Gegenstand und kosten nichts.
+export function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false
+    for (let i = 0; i < a.length; i++) if (!sameValue(a[i], b[i])) return false
+    return true
+  }
+  if (Array.isArray(b) || !isPlain(a) || !isPlain(b)) return false
+  const keysA = Object.keys(a)
+  const keysB = Object.keys(b)
+  if (keysA.length !== keysB.length) return false
+  for (let i = 0; i < keysA.length; i++) {
+    const key = keysA[i]
+    if (key === undefined || key !== keysB[i] || !sameValue(Reflect.get(a, key), Reflect.get(b, key))) return false
+  }
+  return true
+}
+const isPlain = (value: object): boolean => {
+  const proto: unknown = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+// Gemerkt am Ausschnitt des Objekts; `compute` bekommt den Ausschnitt und liest nichts sonst.
+// Nicht ausgeführt (Durchsicht): Der Ausschnitt ist kein ganzer Bestand; nur die Berechnungen hier bekommen ihn.
+function onProperty<S extends SliceSource, T>(stock: S, propertyId: string, key: string, compute: (slice: S) => T): T {
+  const slice = propertySliceOf(stock, propertyId)
+  return onStock(slice, key, () => compute(slice))
+}
+
+// ---------- Die gemerkten Berechnungen ----------
+// Der Schlüssel nennt alles außer dem Ausschnitt, woran das Ergebnis hängt: Zeitraum mit Beginn und Ende oder Jahr, den
+// Tag und, bei der Steuer, die Steuer aus Abrechnungen der eigenen Mietverhältnisse.
+
+export function settlementOfStock(stock: SliceSource, propertyId: string, period: BillingPeriod, day: string): ComputedSettlement {
+  return onProperty(stock, propertyId, `settlement:${period.from}:${period.to}:${day}`, (slice) => computeSettlement(snapshotFor(slice, propertyId, period), { asOf: day }))
+}
+
+export function consumptionOfStock(stock: SliceSource, propertyId: string, period: BillingPeriod, day: string): ReturnType<typeof consumptionOverview> {
+  return onProperty(stock, propertyId, `consumption:${period.from}:${period.to}:${day}`, (slice) => consumptionOverview(snapshotFor(slice, propertyId, period), { asOf: day }))
+}
+
+// `settlementVat` (#316): die Steuer der Zahlungen aus Abrechnungen je Mietverhältnis, installationsweit gerechnet. Die
+// Steuerübersicht liest sie nur für die Mietverhältnisse des Objekts (`withVatLines`, `vatNotYetOf`); nur diese gehen in
+// den Schlüssel und in die Rechnung, damit eine Änderung an einem anderen Objekt das Gemerkte stehen lässt.
+export function taxReportOfStock(stock: SliceSource, propertyId: string, year: number, day: string, settlementVat?: ReadonlyMap<string, number>): TaxReport {
+  const slice = propertySliceOf(stock, propertyId)
+  const own = settlementVat === undefined ? undefined : ownVat(slice, propertyId, settlementVat)
+  const vatKey = own === undefined ? '-' : [...own].map(([id, cents]) => `${id}=${cents}`).sort().join(',')
+  return onStock(slice, `tax:${year}:${day}:${vatKey}`, () => taxReportFor(slice, propertyId, year, undefined, { asOf: day, ...(own === undefined ? {} : { settlementVat: own }) }))
+}
+
+function ownVat(slice: SliceSource, propertyId: string, all: ReadonlyMap<string, number>): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const t of narrowToProperty(slice, propertyId).tenancies) {
+    const cents = all.get(t.id)
+    if (cents !== undefined) out.set(t.id, cents)
+  }
+  return out
+}
+
+// Die offene Grundmiete je Mieter mit Guthaben, für die Aufrechnung in der Seite „Abrechnung“ (#1013): ein Schnappschuss
+// für alle Mieter (`openBaseRentReader`), die Abrechnung vom selben Tag. Die gebundenen Buchungen einer früheren
+// Aufrechnung (`without`) stehen nicht im Bestand und deshalb im Schlüssel.
+export function offsetOpenOfStock(stock: SliceSource, propertyId: string, period: BillingPeriod, day: string, without: ReadonlySet<string>): Record<string, number> {
+  return onProperty(stock, propertyId, `offsetOpen:${period.from}:${period.to}:${day}:${[...without].sort().join(',')}`, (slice) => {
+    const openOf = openBaseRentReader(slice, propertyId, day, without)
+    return Object.fromEntries(settlementOfStock(slice, propertyId, period, day).statements.flatMap((st) => {
+      if (st.balanceCents <= 0) return []
+      const cents = openOf(st.tenancyId).reduce((a, o) => a + Math.max(0, o.cents), 0)
+      return cents > 0 ? [[st.tenancyId, cents]] : []
+    }))
+  })
+}
