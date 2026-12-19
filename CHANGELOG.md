@@ -33,6 +33,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Rückfrage. Positionen, für die eine Änderung nicht gilt, bleiben mit Grund außen vor. Gespeichert wird ganz oder gar
   nicht, als ein Eintrag im Verlauf; eine Position einer abgeschlossenen Abrechnung lehnt die Aktion ab
   ([#1012](https://github.com/speedone/mietfuchs/issues/1012)).
+- Mietkonto: Der Anteil eines Mieters an einer Kleinreparatur steht als Forderung unter „Sonstige Forderungen“, mit
+  Zahlungen und offenem Rest. Zahlungen darauf erfassen Sie mit der neuen Art „Forderung (Kleinreparatur)“
+  und wählen bei „Für Forderung“ die Reparatur; im Kontoauszug gibt es die Art ebenso, und ein Eingang in Höhe genau einer
+  offenen Forderung ist gelb vorgeschlagen. Eine solche Zahlung zählt nicht als Miete und nicht als Vorauszahlung; in der
+  Steuer zählt sie wie bisher als Erstattung im Jahr der Zahlung. Der bisher an der Reparatur eingetragene Tag und Betrag
+  der Zahlung wird beim Update zu einer solchen Zahlung; die Felder „Vom Mieter bezahlt am“ und „Gezahlter Betrag“
+  entfallen ([#1035](https://github.com/speedone/mietfuchs/issues/1035)).
 - Meldungen: Anliegen der Mieter, etwa ein verstopfter Abfluss oder ein Nachschlüssel, legen Sie auf der Seite
   „Ausstattung & Wartung“ mit „+ Meldung anlegen“ an. Offene Meldungen stehen im Reiter „Anstehend“ in einer eigenen
   Karte, die älteste zuerst, und im Cockpit unter „Demnächst fällig“. Erledigt wird eine Meldung mit einer Arbeit und

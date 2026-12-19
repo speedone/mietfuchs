@@ -57,6 +57,7 @@ import { GEWERBE_ONLY_CATEGORY, GEWERBE_ONLY_KEYS, GEWERBE_ONLY_KEYS_TEXT, isNot
 import { isFederalState } from '../../../shared/states.ts'
 import { isCaretakerTask, overlappingCaretakerSpans } from '../../../shared/caretaker.ts'
 import { readSmallRepairAssignment, readSmallRepairClause, SMALL_REPAIR_CATEGORY } from '../../../shared/smallRepair.ts'
+import { claimTargetOf, smallRepairDesignation } from '../../../shared/claims.ts'
 import { isDeviceKeyKind } from '../../../shared/deviceKey.ts'
 import { allowsCommercialShare, commercialChangingParts, commercialClosedPartText, type CommercialClosedPart, commercialShareProblem } from '../../../shared/commercialShare.ts'
 // Steht für eine Art, die kein Text ist; `guardDeviceKey` lehnt sie mit Satz ab.
@@ -859,9 +860,8 @@ function mergeCostItem(current: CostItem, body: unknown): CostItem {
   const caretakerKept = category === current.category ? current.doneByCaretaker : undefined
   const doneByCaretaker = isCaretakerTask(category) && merged(body, 'doneByCaretaker', caretakerKept, (v) => (v === true ? true : undefined)) === true
   // #982: Kleinreparatur des Mieters. Wechselt die Kostenart, fällt die Zuordnung weg, außer der Rumpf nennt sie (dann
-  // prüft `guardSmallRepair` die Kostenart). Ist die Erstattung schon bezahlt, lehnt der Wechsel ab (Gegenprüfung): Mit der
-  // Zuordnung fiele die zugeflossene Erstattung still aus der Steuer. Die Route nennt eine weggefallene unbezahlte.
-  if (category !== current.category && current.smallRepair?.paidOn !== undefined) throw new SmallRepairPaidError(SMALL_REPAIR_PAID_CATEGORY)
+  // prüft `guardSmallRepair` die Kostenart). Ist die Erstattung schon bezahlt, lehnt `guardSmallRepair` den Wechsel ab
+  // (Gegenprüfung; seit #1035 über die Zahlungen im Mietkonto). Die Route nennt eine weggefallene unbezahlte.
   const smallRepair = merged(body, 'smallRepair', category === current.category ? current.smallRepair : undefined, (v) => {
     const read = readSmallRepairAssignment(v)
     if ('problem' in read) throw new LocalRentError(read.problem)
@@ -1084,7 +1084,7 @@ function mergePayment(current: Payment, body: unknown): Payment {
     // als Miete verteilt rückte die Zahlung im Mietkonto einen anderen Monat auf „bezahlt“.
     kind: merged(body, 'kind', current.kind, (v) => {
       const kind = PAYMENT_KINDS.find((k) => k === v)
-      if (kind === undefined) throw new PaymentError('Unbekannte Art der Zahlung. Erlaubt sind Miete (rent) und Nachzahlung oder Guthaben aus der Abrechnung (settlement).')
+      if (kind === undefined) throw new PaymentError('Unbekannte Art der Zahlung. Erlaubt sind Miete (rent), Nachzahlung oder Guthaben aus der Abrechnung (settlement) und Forderung (tenantClaim).')
       return kind
     }),
     // Der Monat laut Verwendungszweck (#281, § 366 Abs. 1 BGB): 'JJJJ-MM'; `null` oder leer entfernt ihn. Eine andere
@@ -1102,6 +1102,13 @@ function mergePayment(current: Payment, body: unknown): Payment {
     designatedSettlement: merged(body, 'designatedSettlement', current.designatedSettlement, (v) => {
       if (v === null || v === undefined || v === '') return undefined
       if (typeof v !== 'string' || !SETTLEMENT_DESIGNATION.test(v)) throw new PaymentError('Die Abrechnung, für die die Zahlung bestimmt ist, ist unbekannt. Wählen Sie sie bei „Für Abrechnung“ neu.')
+      return v
+    }),
+    // #1035, #900: für welche Forderung eine Zahlung der Art „Forderung“ bestimmt ist (shared/claims.ts). `null` oder leer
+    // entfernt sie; eine andere Form wird abgelehnt. Ob es die Forderung beim Mietverhältnis gibt, prüft `guardClaimDesignation`.
+    designatedClaim: merged(body, 'designatedClaim', current.designatedClaim, (v) => {
+      if (v === null || v === undefined || v === '') return undefined
+      if (typeof v !== 'string' || claimTargetOf(v) === null) throw new PaymentError('Die Forderung, für die die Zahlung bestimmt ist, ist unbekannt. Wählen Sie sie bei „Für Forderung“ neu.')
       return v
     }),
     // #1013: nie aus dem Rumpf; nur die Aufrechnung im Anschreiben setzt sie (db/letterOffsets.ts), und sie bleibt.
@@ -1142,8 +1149,10 @@ async function guardPayment(db: Executor, before: Payment | null, after: Payment
 
 async function guardPaymentFields(db: Executor, before: Payment | null, after: Payment): Promise<void> {
   await guardSettlementDesignation(db, before, after)
+  await guardClaimDesignation(db, before, after)
   const month = after.designatedMonth
   if (month === undefined || month === null) return
+  if (after.kind === 'tenantClaim') throw new PaymentError('Eine Zahlung auf eine Forderung gilt der Forderung, nicht einem Monat. Entfernen Sie den Monat laut Verwendungszweck oder stellen Sie die Art auf Miete.')
   if (after.kind === 'settlement') throw new PaymentError('Eine Zahlung aus der Abrechnung gilt dem Saldo, nicht einem Monat. Entfernen Sie den Monat laut Verwendungszweck oder stellen Sie die Art auf Miete.')
   if (before !== null && before.designatedMonth === month && before.tenancyId === after.tenancyId) return
   const [t] = await db.select({ start: tenancies.start, end: tenancies.end }).from(tenancies).where(eq(tenancies.id, after.tenancyId))
@@ -1168,6 +1177,40 @@ async function guardSettlementDesignation(db: Executor, before: Payment | null, 
   if (before !== null && before.designatedSettlement === d && before.tenancyId === after.tenancyId && before.kind === after.kind) return
   const problem = await settlementDesignationProblem(db, after.tenancyId, d)
   if (problem !== null) throw new PaymentError(problem)
+}
+
+// Eine Zahlung der Art „Forderung“ (#1035, #900) braucht ihre Forderung, und die gehört zum Mietverhältnis der Zahlung.
+// Geprüft beim Anlegen und beim Wechsel von Art, Mietverhältnis oder Bestimmung. Verschwindet die Forderung später
+// (Position gelöscht, Zuordnung entfernt), bleibt die Bestimmung stehen (krumm, nicht kaputt): server/src/tenantClaims.ts
+// nennt die Zahlung dann unter `stale`, und die Steuer zählt sie weiter.
+async function guardClaimDesignation(db: Executor, before: Payment | null, after: Payment): Promise<void> {
+  const d = after.designatedClaim ?? undefined
+  if (after.kind !== 'tenantClaim') {
+    if (d !== undefined) throw new PaymentError('Nur eine Zahlung der Art „Forderung“ gilt einer Forderung. Stellen Sie die Art auf „Forderung“ oder entfernen Sie „Für Forderung“.')
+    return
+  }
+  if (d === undefined) throw new PaymentError('Wählen Sie bei „Für Forderung“, auf welche Forderung der Mieter gezahlt hat.')
+  if (before !== null && before.kind === 'tenantClaim' && (before.designatedClaim ?? undefined) === d && before.tenancyId === after.tenancyId) return
+  const problem = await claimDesignationProblem(db, after.tenancyId, d)
+  if (problem !== null) throw new PaymentError(problem)
+}
+
+// Ob es die bestimmte Forderung bei diesem Mietverhältnis gibt, als Satz oder null. Auch der Kontoauszug fragt so.
+export async function claimDesignationProblem(db: Executor, tenancyId: string, d: string): Promise<string | null> {
+  const target = claimTargetOf(d)
+  if (target === null) return 'Die Forderung, für die die Zahlung bestimmt ist, ist unbekannt. Wählen Sie sie bei „Für Forderung“ neu.'
+  if (target.kind === 'smallRepair') {
+    const [row] = await db.select({ tenancyId: costItemSmallRepair.tenancyId }).from(costItemSmallRepair).where(eq(costItemSmallRepair.costItemId, target.costItemId))
+    if (!row) return 'Diese Kleinreparatur ist keinem Mieter (mehr) zugeordnet. Wählen Sie bei „Für Forderung“ eine andere.'
+    if (row.tenancyId !== tenancyId) return 'Diese Kleinreparatur ist einem anderen Mietverhältnis zugeordnet. Wählen Sie das Mietverhältnis der Reparatur oder eine andere Forderung.'
+    return null
+  }
+  return storedClaimProblem(db, tenancyId, target.claimId)
+}
+
+// Eine gespeicherte Forderung (#900) des Mietverhältnisses.
+async function storedClaimProblem(_db: Executor, _tenancyId: string, _claimId: string): Promise<string | null> {
+  return 'Diese Forderung gibt es nicht (mehr). Wählen Sie bei „Für Forderung“ eine andere.'
 }
 
 // Ob es die bestimmte Abrechnung für dieses Mietverhältnis gibt (abgeschlossen, mit Ergebnis), als Satz oder null. Auch die
@@ -1224,7 +1267,13 @@ export class ContractError extends Error {
 export class SmallRepairPaidError extends ContractError {
   override status = 409
 }
-export const SMALL_REPAIR_PAID_CATEGORY = 'Die Kleinreparatur an dieser Position ist als bezahlt eingetragen. Ändern Sie die Kostenart erst, wenn Sie die Zahlung an der Kleinreparatur entfernt haben; sonst fiele die erhaltene Erstattung aus der Steuer.'
+export const SMALL_REPAIR_PAID_CATEGORY = 'Auf diese Kleinreparatur hat der Mieter schon gezahlt (Mietkonto, Zahlung der Art „Forderung“). Ändern Sie Kostenart, Zuordnung oder Mietverhältnis erst, wenn Sie die Zahlung dort einer anderen Forderung zugeordnet oder gelöscht haben.'
+export const SMALL_REPAIR_PAID_DELETE = 'Auf diese Kleinreparatur hat der Mieter schon gezahlt (Mietkonto, Zahlung der Art „Forderung“). Löschen Sie die Position erst, wenn Sie die Zahlung dort einer anderen Forderung zugeordnet oder gelöscht haben.'
+// Ob eine Zahlung der Art „Forderung“ für die Kleinreparatur an dieser Position bestimmt ist (#1035).
+async function smallRepairPaymentOf(db: Executor, costItemId: string): Promise<boolean> {
+  const [paid] = await db.select({ id: payments.id }).from(payments).where(and(eq(payments.kind, 'tenantClaim'), eq(payments.designatedClaim, smallRepairDesignation(costItemId)))).limit(1)
+  return paid !== undefined
+}
 export const smallRepairDroppedText = (tenantName: string): string =>
   `Die Zuordnung als Kleinreparatur${tenantName !== '' ? ` (${tenantName})` : ''} ist entfernt, denn eine Kleinreparatur gibt es nur bei der Kostenart „${SMALL_REPAIR_CATEGORY}“.`
 
@@ -2470,8 +2519,10 @@ async function guardCostItem(db: Executor, before: CostItem | null, after: CostI
 // Für die Löschfrage des Mietverhältnisses (Durchsicht S5 zu #982): wie viele Reparaturen ihm als Kleinreparatur
 // zugeordnet sind, davon bezahlt (deren Erstattung zählt in der Steuer und fehlt nach dem Löschen).
 export async function tenancySmallRepairCounts(db: Executor, tenancyId: string): Promise<{ smallRepairs: number; smallRepairsPaid: number }> {
-  const rows = await db.select({ paidOn: costItemSmallRepair.paidOn }).from(costItemSmallRepair).where(eq(costItemSmallRepair.tenancyId, tenancyId))
-  return { smallRepairs: rows.length, smallRepairsPaid: rows.filter((r) => r.paidOn !== null).length }
+  const rows = await db.select({ costItemId: costItemSmallRepair.costItemId }).from(costItemSmallRepair).where(eq(costItemSmallRepair.tenancyId, tenancyId))
+  // #1035: bezahlt heißt, eine Zahlung der Art „Forderung“ dieses Mietverhältnisses ist für die Reparatur bestimmt.
+  const paid = new Set((await db.select({ d: payments.designatedClaim }).from(payments).where(and(eq(payments.kind, 'tenantClaim'), eq(payments.tenancyId, tenancyId)))).map((r) => r.d))
+  return { smallRepairs: rows.length, smallRepairsPaid: rows.filter((r) => paid.has(smallRepairDesignation(r.costItemId))).length }
 }
 
 // Kleinreparatur des Mieters (#982): nur an einer Rechnung der Kostenart „Nicht umlagefähig“, die nicht in Teile
@@ -2479,6 +2530,13 @@ export async function tenancySmallRepairCounts(db: Executor, tenancyId: string):
 // mit anderem Mieter oder Tag nur, wenn das Mietverhältnis eine Klausel hat und am Tag der Reparatur besteht; eine
 // bestehende Zuordnung bleibt speicherbar, auch wenn die Klausel inzwischen fehlt (der Mieter trägt dann nichts).
 async function guardSmallRepair(db: Executor, before: CostItem | null, after: CostItem): Promise<void> {
+  // #1035: Hat der Mieter auf die Reparatur gezahlt (Zahlung der Art „Forderung“), bleiben Kostenart, Zuordnung und
+  // Mietverhältnis, bis die Zahlung im Mietkonto einer anderen Forderung zugeordnet oder gelöscht ist (Gegenprüfung zu
+  // #982; Durchsicht des Entwurfs S1: sonst zeigte die Zahlung des einen Mieters auf die Forderung eines anderen).
+  const b0 = before?.smallRepair
+  if (before !== null && b0 !== undefined && (after.category !== before.category || after.smallRepair === undefined || after.smallRepair.tenancyId !== b0.tenancyId)) {
+    if (await smallRepairPaymentOf(db, before.id)) throw new SmallRepairPaidError(SMALL_REPAIR_PAID_CATEGORY)
+  }
   const a = after.smallRepair
   if (a === undefined) return
   const what = `„${after.description || 'Kostenposition'}“: `
@@ -3712,6 +3770,7 @@ const paymentRow = (p: Payment) => ({
   designatedMonth: orNull(p.designatedMonth),
   designatedSettlement: orNull(p.designatedSettlement),
   designatedComponent: p.designatedComponent ?? null,
+  designatedClaim: orNull(p.designatedClaim),
 })
 
 // Die Untertabellen eines Mietverhältnisses, ganz ersetzt. Siehe die Begründung am Kopf. Die Staffeln stehen nach
@@ -3817,7 +3876,7 @@ async function writeCostItemShares(db: Executor, c: CostItem): Promise<void> {
   if (c.doneByCaretaker === true) await db.insert(costItemCaretaker).values({ costItemId: c.id })
   // #982: dem Mieter als Kleinreparatur zugeordnet.
   await db.delete(costItemSmallRepair).where(eq(costItemSmallRepair.costItemId, c.id))
-  if (c.smallRepair !== undefined) await db.insert(costItemSmallRepair).values({ costItemId: c.id, tenancyId: c.smallRepair.tenancyId, repairedOn: c.smallRepair.repairedOn, paidOn: c.smallRepair.paidOn ?? null, paidCents: c.smallRepair.paidCents ?? null })
+  if (c.smallRepair !== undefined) await db.insert(costItemSmallRepair).values({ costItemId: c.id, tenancyId: c.smallRepair.tenancyId, repairedOn: c.smallRepair.repairedOn })
   // #801: Schlüssel nach Geräten; außerhalb fallen beide Tabellen leer.
   await db.delete(costItemDevice).where(eq(costItemDevice.costItemId, c.id))
   if (c.key === 'devices' && c.deviceKind !== undefined) await db.insert(costItemDevice).values({ costItemId: c.id, deviceKind: c.deviceKind })
@@ -3977,6 +4036,10 @@ const costItemCollection: Collection<CostItem> = {
     await writeMeterRest(db, entity)
   },
   remove: async (db, id) => {
+    // #1035 (Durchsicht des Entwurfs S1): Eine Kleinreparatur, auf die der Mieter gezahlt hat, bleibt, bis die Zahlung
+    // im Mietkonto einer anderen Forderung zugeordnet oder gelöscht ist; sonst zeigte die Zahlung ins Leere. Hier und
+    // nicht in `removeEntity`, damit auch das gemeinsame Löschen und das Zusammenführen es prüfen (Durchsicht M2).
+    if (await smallRepairPaymentOf(db, id)) throw new SmallRepairPaidError(SMALL_REPAIR_PAID_DELETE)
     // Heizung PR 15: ein Satz statt des Fremdschlüssels (Review Focus 2), für den Betriebsstrom wie für die
     // Stromrechnung, aus der ein Abzug gerechnet wurde (Durchsicht von #252, G-K3).
     const abzuege = await db.select({ description: costItems.description }).from(costItems)

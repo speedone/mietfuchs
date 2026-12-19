@@ -122,8 +122,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    **Kleinreparaturklausel** ([#982](https://github.com/speedone/mietfuchs/issues/982)): Enthält ein Mietvertrag eine,
    trägst du am Mietverhältnis unter „Kleinreparaturklausel (optional)“ die Grenze je Reparatur und wahlweise die
    Jahresgrenze ein, als Betrag oder Anteil der Jahresmiete, wie sie im Vertrag stehen. An einer Reparatur („Nicht
-   umlagefähig“) ordnest du sie unter „Kleinreparatur des Mieters“ dem Mieter zu, mit dem Tag der Reparatur und, sobald er
-   gezahlt hat, Betrag und Tag der Zahlung. Mietfuchs zeigt, was der Mieter davon trägt: nichts, wenn die Rechnung über der
+   umlagefähig“) ordnest du sie unter „Kleinreparatur des Mieters“ dem Mieter zu, mit dem Tag der Reparatur. Sein Anteil steht
+   als Forderung im Mietkonto unter „Sonstige Forderungen“ ([#1035](https://github.com/speedone/mietfuchs/issues/1035)); was
+   er zahlt, erfasst du dort als Zahlung der Art „Forderung“ oder ordnest die Überweisung im Kontoauszug so zu. Diese
+   Zahlung zählt nicht als Miete und nicht als Vorauszahlung. Mietfuchs zeigt, was der Mieter davon trägt: nichts, wenn die Rechnung über der
    Grenze je Reparatur liegt, und nach Erreichen der Jahresgrenze nur den Rest bis dorthin; die Jahresgrenze zählt nach
    Kalenderjahren. Liegen die Grenzen über dem, was Gerichte gehalten haben, warnt es mit Fundstelle; ob die Reparatur
    einen Gegenstand des häufigen Zugriffs betrifft, prüft es nicht. Am Mietverhältnis steht je Jahr, was angerechnet,

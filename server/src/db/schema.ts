@@ -155,7 +155,7 @@ export const OPERATING_POWER_METHODS = exactly<OperatingPowerMethod>()(['estimat
 // Wer vor der Umstellung auf Wärmelieferung versorgte (Heizung PR 16, #213).
 export const PREVIOUS_SUPPLIES = exactly<PreviousSupply>()(['landlord', 'tenant'] as const)
 // Die Art einer Zahlung (#280): Miete oder Nachzahlung/Guthaben aus der Abrechnung.
-export const PAYMENT_KINDS = exactly<PaymentKind>()(['rent', 'settlement'] as const)
+export const PAYMENT_KINDS = exactly<PaymentKind>()(['rent', 'settlement', 'tenantClaim'] as const)
 // Die Fälligkeit der Miete laut Vertrag (#334); NULL heißt gesetzlich. Beschriftungen in client/src/tenancyModel.ts.
 export const RENT_DUE_RULES = exactly<RentDueRule>()(['startWorkday', 'dayOfMonth', 'inArrears'] as const)
 // Mieterhöhung (#191): Art einer Stufe der Kaltmiete, Art der Miete, Art und Stand eines Verlangens; Beschriftungen im Client
@@ -1722,15 +1722,13 @@ export const costItemSmallRepair = sqliteTable(
       .notNull()
       .references(() => tenancies.id, { onDelete: 'cascade' }),
     repairedOn: text('repaired_on').notNull(),
-    paidOn: text('paid_on'),
-    paidCents: integer('paid_cents'),
+    // Tag und Betrag der Zahlung des Mieters (`paid_on`, `paid_cents`) standen hier bis Schritt 0156 (#1035); seither ist
+    // die Zahlung eine Zahlung der Art `tenantClaim` mit `designated_claim = 'kleinreparatur:<Position>'`, angelegt aus den
+    // Spalten im selben Schritt.
   },
   (t) => [
     index('cost_item_small_repair_tenancy_idx').on(t.tenancyId),
     check('cost_item_small_repair_repaired_on_valid', sql.raw(`"repaired_on" GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'`)),
-    isoDate('cost_item_small_repair_paid_on_valid', 'paid_on'),
-    // Tag und Betrag der Zahlung nur zusammen (Durchsicht M1).
-    check('cost_item_small_repair_paid_valid', sql.raw(`("paid_on" IS NULL AND "paid_cents" IS NULL) OR ("paid_on" IS NOT NULL AND "paid_cents" BETWEEN 1 AND ${SMALL_REPAIR_MAX_CENTS})`)),
   ],
 )
 
@@ -2086,12 +2084,22 @@ export const payments = sqliteTable('payments', {
   // laut `designated_month` nur die Grundmiete. NULL heißt wie bisher. Ohne Bedingung (spart den Neubau der Tabelle);
   // geschrieben nur von server/src/db/letterOffsets.ts.
   designatedComponent: text('designated_component', { enum: ['baseRent'] }),
+  // #1035, #900 (Schritt 0155): für welche sonstige Forderung eine Zahlung der Art `tenantClaim` bestimmt ist,
+  // `kleinreparatur:<Kostenposition>` oder `forderung:<Forderung>` (server/src/tenantClaims.ts). Kein Fremdschlüssel wie bei
+  // `designated_settlement`: Verschwindet das Ziel, bleibt die Zahlung gebucht und gilt als nicht zugeordnet.
+  designatedClaim: text('designated_claim'),
 }, () => [
   oneOf('payments_kind_known', 'kind', PAYMENT_KINDS),
   // NULL GLOB … ist NULL und damit kein Verstoß: ohne Bestimmung erlaubt.
   periodKeyCheck('payments_designated_month_valid', 'designated_month'),
   // #763, eigener Schritt nach der Spalte: nur an einer Zahlung der Art „Abrechnung“ und nur in der Form des Schlüssels.
   check('payments_designated_settlement_valid', sql.raw(`"designated_settlement" IS NULL OR ("kind" = 'settlement' AND ("designated_settlement" GLOB 'objekt:?*|[0-9][0-9][0-9][0-9]-[0-9][0-9]' OR "designated_settlement" GLOB 'anlage:?*|[0-9][0-9][0-9][0-9]-[0-9][0-9]'))`)),
+  // #1035, #900 (Schritt 0156, Neubau getrennt von der Spalte in 0155): nur an der Art `tenantClaim` und nur in der Form des
+  // Schlüssels. Pflicht an `tenantClaim` ist sie nur im Repository (`guardClaimDesignation`), denn ein verschwundenes Ziel
+  // lässt sie stehen.
+  check('payments_designated_claim_valid', sql.raw(`"designated_claim" IS NULL OR ("kind" = 'tenantClaim' AND ("designated_claim" GLOB 'kleinreparatur:?*' OR "designated_claim" GLOB 'forderung:?*'))`)),
+  // Eine Zahlung auf eine sonstige Forderung gilt keinem Monat und keinem Bestandteil der Miete (Durchsicht des Entwurfs S9).
+  check('payments_claim_fields_valid', sql.raw(`"kind" <> 'tenantClaim' OR ("designated_month" IS NULL AND "designated_component" IS NULL)`)),
 ])
 
 // ---------- Kautionsbuchungen (#228) ----------

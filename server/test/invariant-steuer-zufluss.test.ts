@@ -50,6 +50,7 @@ function recordedLater(source: TaxSource, seed: number): TaxSource {
 // Zahlung und teils an einem Mietverhältnis, das es nicht gibt (zählt nicht). Wie `stellplatz` nie in den Prüfsummen.
 function withSmallRepairs(source: TaxSource, seed: number): TaxSource {
   const rnd = makeRng(seed * 977 + 982)
+  const claimPayments: NonNullable<TaxSource['claimPayments']>[number][] = []
   const costItems = source.costItems.map((c) => {
     const own = source.tenancies.filter((t) => source.units.some((u) => u.id === t.unitId && u.propertyId === c.propertyId))
     const t = own[Math.floor(rnd() * own.length)]
@@ -58,16 +59,18 @@ function withSmallRepairs(source: TaxSource, seed: number): TaxSource {
     const repairedOn = `${year}-03-10`
     const kind = rnd()
     const tenancyId = kind < 0.1 ? 'unbekannt' : t.id
-    const paid = kind < 0.3 ? {} : { paidOn: `${year + (rnd() < 0.3 ? 1 : 0)}-04-0${1 + Math.floor(rnd() * 9)}`, paidCents: 1 + Math.floor(rnd() * 15000) }
-    return { ...c, smallRepair: { tenancyId, repairedOn, ...paid } }
+    // #1035: Gezahlt wird im Mietkonto (Art „Forderung“), auch von einem Mietverhältnis, das es nicht gibt.
+    if (kind >= 0.3) claimPayments.push({ id: `kr-${c.id}`, tenancyId, date: `${year + (rnd() < 0.3 ? 1 : 0)}-04-0${1 + Math.floor(rnd() * 9)}`, amountCents: 1 + Math.floor(rnd() * 15000), designatedClaim: `kleinreparatur:${c.id}` })
+    return { ...c, smallRepair: { tenancyId, repairedOn } }
   })
-  return { ...source, costItems }
+  return { ...source, costItems, claimPayments }
 }
 
 // Was die Steuer als Erstattung für Kleinreparaturen zählen muss, unabhängig von shared/smallRepair.ts gerechnet.
 function smallRepairOracle(source: TaxSource, pid: string, year: number): number {
-  const known = new Set(source.tenancies.map((t) => t.id))
-  return sum(source.costItems.filter((c) => c.propertyId === pid && c.smallRepair?.paidOn?.startsWith(`${year}-`) === true && known.has(c.smallRepair.tenancyId)), (c) => c.smallRepair?.paidCents ?? 0)
+  const units = new Set(source.units.filter((u) => u.propertyId === pid).map((u) => u.id))
+  const known = new Set(source.tenancies.filter((t) => units.has(t.unitId)).map((t) => t.id))
+  return sum((source.claimPayments ?? []).filter((p) => p.date.startsWith(`${year}-`) && known.has(p.tenancyId) && p.designatedClaim?.startsWith('kleinreparatur:') === true), (p) => p.amountCents)
 }
 
 function withClosed(source: TaxSource, objects: readonly string[], seed: number): TaxSource | null {

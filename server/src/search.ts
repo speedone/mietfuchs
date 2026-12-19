@@ -31,7 +31,7 @@ export type SearchSource = {
 type Entry = { hit: Omit<SearchHit, 'tier'>; title: string; text: string }
 export type SearchIndex = { entries: Entry[] }
 
-const PAYMENT_KIND_LABELS: Record<Payment['kind'], string> = { rent: 'Miete', settlement: 'Abrechnung' }
+const PAYMENT_KIND_LABELS: Record<Payment['kind'], string> = { rent: 'Miete', settlement: 'Abrechnung', tenantClaim: 'Forderung' }
 const join = (...parts: (string | null | undefined)[]): string => parts.filter((p): p is string => typeof p === 'string' && p.trim() !== '').join(' · ')
 const monthText = (iso: string): string => `${iso.slice(5, 7)}/${iso.slice(0, 4)}`
 

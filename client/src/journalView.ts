@@ -368,6 +368,7 @@ const FIELD_LABELS: Record<string, string> = {
   designated_month: 'Für Monat (laut Verwendungszweck)',
   // #763: die bestimmte Abrechnung einer Zahlung, wie das Feld im Mietkonto; die Antwort beim Einlesen eines Kontoauszugs
   designated_settlement: 'Für Abrechnung',
+  designated_claim: 'Für Forderung',
   designated_component: 'Getilgt wird',
   benefits_confirmed_on: 'Bezug von Bürgergeld oder Sozialhilfe verneint am',
   answer_tenancy_id: 'Beim Einlesen beantwortet: Mietverhältnis',

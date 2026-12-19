@@ -18,7 +18,7 @@
 // die Abfrage bedient, kann es anders kommen.
 
 import { isSpreadYears } from '../../../shared/spread.ts'
-import { asc, eq, sql } from 'drizzle-orm'
+import { asc, eq, ne, sql } from 'drizzle-orm'
 import type { LandlordVatStep, PrepaymentInvoicedStep, TenancyVatStep, VatByRate, VatConfirmation, AiConsent, AiSettings, AiSlot, Co2Refund, Co2Statement, CostItem, DegreeDayValue, DepositEntry, FrozenFuelCarry, FuelDelivery, HeatingEstimate, HeatingPeriodData, HeatingPlant, HeatingServiceValue, InstallmentPlan, InterimGap, LawOverride, Meter, MeterRest, MeterRestTarget, MonthlyInfoRow, ParkingMode, Payment, PeriodKey, Property, Reading, RentEntry, Settings, Tenancy, Unit } from '../../../shared/types.ts'
 import { readLawOverrides } from './lawOverrides.ts'
 import { readInstallmentPlans } from './installments.ts'
@@ -62,7 +62,7 @@ export type StoredClosedSettlement = {
 
 // Der Bestand, wie er in der Datenbank liegt. Er erfüllt `SnapshotSource` (snapshot.ts), lässt
 // sich also unmittelbar zu einem Schnappschuss eines Jahres machen.
-export type Stock = SnapshotSource & {
+export type Stock = Omit<SnapshotSource, 'claimPayments'> & {
   properties: Property[]
   units: Unit[]
   tenancies: Tenancy[]
@@ -89,7 +89,9 @@ export type Stock = SnapshotSource & {
   fuelCarryFrozen: FrozenFuelCarry[]
   degreeDayValues: (DegreeDayValue & { propertyId: string })[]
   readings: Reading[]
+  // Miete und Abrechnung (`kind` `rent`, `settlement`); die Zahlungen auf sonstige Forderungen stehen in `claimPayments`.
   payments: Payment[]
+  claimPayments: Payment[]
   closedSettlements: StoredClosedSettlement[]
   closedHeatingSettlements: StoredClosedHeatingSettlement[]
   // Das Archiv der ausgestellten Rechnungen (#316, N4): Die offenen Posten nennen die geltende Rechnung daraus, nicht die
@@ -409,7 +411,7 @@ export async function readCostItems(db: Executor): Promise<CostItem[]> {
   const byCaretaker = new Set((await db.select().from(costItemCaretaker)).map((r) => r.costItemId))
   // #982: dem Mieter als Kleinreparatur zugeordnet, eine Zeile je Position
   const smallRepairOf = new Map((await db.select().from(costItemSmallRepair)).map((r) => [r.costItemId, {
-    tenancyId: r.tenancyId, repairedOn: r.repairedOn, ...(r.paidOn === null || r.paidCents === null ? {} : { paidOn: r.paidOn, paidCents: r.paidCents }),
+    tenancyId: r.tenancyId, repairedOn: r.repairedOn,
   }]))
   // #801: Art der Geräte und vereinbarte Mietverhältnisse des Schlüssels nach Geräten. Eine unbekannte Art (spätere
   // Fassung) fehlt, dann verteilt die Position nicht (`devices.none`).
@@ -719,8 +721,22 @@ export async function readDepositEntries(db: Executor): Promise<DepositEntry[]> 
   }))
 }
 
+// Alle Zahlungen, jeder Art (Repository, Liste im Mietkonto).
 export async function readPayments(db: Executor): Promise<Payment[]> {
-  const rows = await db.select().from(payments).orderBy(INSERTION_ORDER)
+  return paymentsOf(await db.select().from(payments).orderBy(INSERTION_ORDER))
+}
+
+// Der Bestand trennt die Zahlungen (#1035, #900): `payments` sind Miete und Abrechnung, die Tilgung, Mietkonto,
+// Abrechnung, Kontoauszug und Steuer lesen; die Zahlungen auf sonstige Forderungen stehen in `claimPayments` und erreichen
+// keine dieser Rechnungen (Entwurf 2.1). Die Reihenfolge ist in beiden die der Einfügung.
+async function readStockPayments(db: Executor): Promise<Payment[]> {
+  return paymentsOf(await db.select().from(payments).where(ne(payments.kind, 'tenantClaim')).orderBy(INSERTION_ORDER))
+}
+async function readClaimPayments(db: Executor): Promise<Payment[]> {
+  return paymentsOf(await db.select().from(payments).where(eq(payments.kind, 'tenantClaim')).orderBy(INSERTION_ORDER))
+}
+
+function paymentsOf(rows: (typeof payments.$inferSelect)[]): Payment[] {
   return rows.map((p) => ({
     id: p.id,
     tenancyId: p.tenancyId,
@@ -734,6 +750,8 @@ export async function readPayments(db: Executor): Promise<Payment[]> {
     ...(p.designatedSettlement !== null ? { designatedSettlement: p.designatedSettlement } : {}),
     // Der bestimmte Bestandteil einer Aufrechnung im Anschreiben (#1013), nur wenn gesetzt.
     ...(p.designatedComponent === 'baseRent' ? { designatedComponent: 'baseRent' as const } : {}),
+    // Die bestimmte Forderung (#1035, #900), nur wenn gesetzt.
+    ...(p.designatedClaim !== null ? { designatedClaim: p.designatedClaim } : {}),
   }))
 }
 
@@ -895,7 +913,8 @@ const STOCK_READERS = {
   fuelCarryFrozen: readFuelCarryFrozen,
   degreeDayValues: readDegreeDayValues,
   readings: readReadings,
-  payments: readPayments,
+  payments: readStockPayments,
+  claimPayments: readClaimPayments,
   closedSettlements: readClosedSettlements,
   closedHeatingSettlements: readClosedHeatingSettlements,
   issuedInvoices: readIssuedInvoices,

@@ -509,13 +509,21 @@ test('Die Verschmelzung erreicht jede Spalte des Schemas', async () => {
       coll: 'payments', table: payments, id: 'probe-zahlung-abrechnung',
       body: { tenancyId: 't1', date: '2025-03-05', amountCents: 1000, kind: 'settlement', designatedSettlement: 'objekt:objekt-1|2023-01' },
     },
+    // #1035: die bestimmte Forderung gibt es nur an einer Zahlung der Art „Forderung“ und nur für eine Forderung des
+    // Mietverhältnisses (die Kleinreparatur k-probe entsteht unten).
+    {
+      coll: 'payments', table: payments, id: 'probe-zahlung-forderung',
+      body: { tenancyId: 't1', date: '2025-04-05', amountCents: 5000, kind: 'tenantClaim', designatedClaim: 'kleinreparatur:k-probe' },
+    },
   ]
 
   await withDatabase(async (opened) => {
     // Die Datensätze, auf die die Fremdschlüssel zeigen.
     await opened.write(async (db) => {
       await createEntity(db, 'units', 'u1', { propertyId: 'objekt-1', name: 'EG', areaM2: 80, participates: true })
-      await createEntity(db, 'tenancies', 't1', { unitId: 'u1', tenantName: 'A', persons: 1, start: '2024-01-01' })
+      await createEntity(db, 'tenancies', 't1', { unitId: 'u1', tenantName: 'A', persons: 1, start: '2024-01-01', smallRepair: { perRepairCents: 10000, yearPercentTenths: 10 } })
+      // #1035: die Kleinreparatur, auf die die Probe „probe-zahlung-forderung“ zahlt.
+      await createEntity(db, 'costItems', 'k-probe', { propertyId: 'objekt-1', year: 2025, category: 'Nicht umlagefähig', description: 'Wasserhahn', amountCents: 8000, key: 'direct', directUnitId: 'u1', paidOn: '2025-03-10', smallRepair: { tenancyId: 't1', repairedOn: '2025-03-01' } })
       await createEntity(db, 'meters', 'm1', { propertyId: 'objekt-1', name: 'K', unitId: 'u1', type: 'kaltwasser', unit: 'm³' })
       await createHeatingPlant(db, 'hp1', 'objekt-1', { energy: 'gas' })
       await createDelivery(db, 'd1', 'hp1', { invoiceFrom: '2024-01-01', invoiceTo: '2024-12-31' })

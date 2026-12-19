@@ -792,7 +792,11 @@ export type BackupStatus = { lastDownloadAt: string | null; reminder: BackupRemi
 // Mietkonto von Januar an auf das Monats-Soll verteilt. `settlement`: Nachzahlung oder Guthaben aus
 // der Nebenkostenabrechnung, ein Guthaben negativ; das Mietkonto führt sie gesondert. Die Kaution
 // gehört nicht dazu, sie steht am Mietverhältnis (`depositCents`, `depositStatus`).
-export type PaymentKind = 'rent' | 'settlement'
+// `tenantClaim` (#1035, #900): Zahlung auf eine sonstige Forderung gegen den Mieter (Kleinreparatur, Schaden, Schlüssel,
+// Sonstiges), immer mit `designatedClaim`. Weder Miete noch Abrechnung: Der Bestand führt sie getrennt
+// (`Stock.claimPayments`), Tilgung, Mietkonto und Abrechnung sehen sie nicht (Entwurf
+// docs/superpowers/specs/2026-12-19-forderungen-design.md).
+export type PaymentKind = 'rent' | 'settlement' | 'tenantClaim'
 
 // Eine gebuchte Zahlung (Geldeingang). Pro Mietverhältnis, datiert.
 export type Payment = {
@@ -811,6 +815,10 @@ export type Payment = {
   // (`SettlementClaim.designation`). Fehlt er, gilt die älteste Abrechnung zuerst. Nur an Zahlungen der Art
   // „Abrechnung“; `null` im Rumpf eines PUT entfernt ihn.
   designatedSettlement?: string | null
+  // #1035, #900: Die Forderung, für die eine Zahlung der Art „Forderung“ bestimmt ist: `kleinreparatur:<Kostenposition>`
+  // oder `forderung:<Forderung>` (`TenantClaimView.designation`). Nur an der Art `tenantClaim`, dort Pflicht; `null` im Rumpf
+  // eines PUT entfernt sie (dann lehnt der Server ab, solange die Art `tenantClaim` ist).
+  designatedClaim?: string | null
   // #1013: Nur an der gebundenen Buchung einer Aufrechnung im Anschreiben: Sie tilgt im bestimmten Monat nur die
   // Grundmiete (die Aufrechnung gilt ihr, § 396 Abs. 1 BGB). Wird nie aus einem Rumpf gelesen.
   designatedComponent?: 'baseRent'
@@ -885,6 +893,35 @@ export type UnassignedSettlementPayment = { paymentId: string; tenancyId: string
 export type StaleSettlementDesignation = { paymentId: string; designatedSettlement: string }
 
 export type SettlementClaims = { claims: SettlementClaim[]; unassigned: UnassignedSettlementPayment[]; staleDesignations: StaleSettlementDesignation[] }
+
+// ---------- Sonstige Forderungen gegen den Mieter (#1035, #900) ----------
+
+// Woher eine Forderung stammt: die einem Mieter zugeordnete Kleinreparatur (abgeleitet, der gerechnete Anteil).
+export type TenantClaimKind = 'smallRepair'
+// Je Forderung, gerechnet in server/src/tenantClaims.ts (der einen Stelle, GET /api/tenant-claims): Betrag, die Zahlungen
+// der Art „Forderung“ mit dieser Bestimmung und der offene Rest (Betrag minus Zahlungen; unter 0 heißt zu viel gezahlt).
+// `designation` ist der Wert für `Payment.designatedClaim`. Bei der Kleinreparatur ist der Betrag der Anteil des Mieters
+// laut Klausel (`SmallRepairLine.tenantCents`); er kann sich nachträglich verschieben, wenn eine früher erledigte
+// Reparatur desselben Jahres dazukommt.
+export type TenantClaimView = {
+  designation: string
+  tenancyId: string
+  tenantName: string
+  unitName: string
+  kind: TenantClaimKind
+  label: string
+  date: string
+  amountCents: number
+  paidCents: number
+  openCents: number
+  payments: { paymentId: string; date: string; cents: number }[]
+  // Nur bei der Kleinreparatur: die Kostenposition.
+  costItemId?: string
+}
+// Zahlungen der Art „Forderung“, deren Ziel es nicht (mehr) gibt (Position gelöscht, Zuordnung entfernt). Sie bleiben
+// gebucht; die Seite bittet, sie einer Forderung zuzuordnen.
+export type StaleClaimPayment = { paymentId: string; tenancyId: string; date: string; cents: number; designatedClaim: string }
+export type TenantClaims = { claims: TenantClaimView[]; stale: StaleClaimPayment[] }
 
 // ---------- Mietkonto / Zahlungs-Tracking ----------
 
@@ -1231,16 +1268,12 @@ export type SmallRepairClause = {
   yearPercentTenths?: number
   yearBasis?: SmallRepairYearBasis
 }
-// Zuordnung einer Reparatur an den Mieter (#982): Tag der Reparatur (bestimmt das Jahr der Jahresgrenze) und, sobald der
-// Mieter gezahlt hat, Tag und Betrag der Zahlung, immer zusammen. Die Steuer nimmt ausschließlich diesen Betrag zum Tag
-// der Zahlung (§ 11 Abs. 1 EStG, Durchsicht M1), nicht den gerechneten Anteil: Der verschiebt sich, wenn später im selben
-// Jahr eine früher erledigte Reparatur dazukommt, das Zugeflossene nicht. Das Formular belegt den Betrag mit dem
-// gerechneten Anteil vor; weicht er ab (Teilzahlung), weist die Position darauf hin.
+// Zuordnung einer Reparatur an den Mieter (#982): Mietverhältnis und Tag der Reparatur (bestimmt das Jahr der
+// Jahresgrenze). Was der Mieter zahlt, ist seit #1035 eine Zahlung der Art „Forderung“ im Mietkonto mit der Bestimmung
+// `kleinreparatur:<Position>`; Tag und Betrag der Zahlung standen bis Schritt 0156 hier (`paidOn`, `paidCents`).
 export type SmallRepairAssignment = {
   tenancyId: string
   repairedOn: string
-  paidOn?: string
-  paidCents?: number
 }
 // Vorwegabzug für Gewerbeeinheiten (#1015, shared/commercialShare.ts): ein fester Betrag in Cent (mit dem Vorzeichen der
 // Position) oder ein Anteil in Hundertstel Prozent (2.500 = 25 %), der vorweg auf die Einheiten entfällt, die im Zeitraum
@@ -5093,7 +5126,8 @@ export type BankSetAside = 'transfer' | 'notRental' | 'other'
 // Zweck erkannte Monat (dann immer gelb), in der Entscheidung der vom Vermieter bestätigte oder selbst eingetragene.
 // `designatedSettlement` (#763): die Abrechnung, für die eine Zahlung der Art „Abrechnung“ bestimmt ist (`Payment.designatedSettlement`).
 export type BankLinkTarget =
-  | { type: 'newPayment'; kind: PaymentKind; designatedMonth?: string; designatedSettlement?: string }
+  // `designatedClaim` (#1035, #900): nur mit `kind: 'tenantClaim'`, die Forderung wie an der Zahlung (shared/claims.ts).
+  | { type: 'newPayment'; kind: PaymentKind; designatedMonth?: string; designatedSettlement?: string; designatedClaim?: string }
   | { type: 'existingPayment'; paymentId: string }
   | { type: 'deposit'; kind: 'received' | 'refunded' }
   | { type: 'existingDeposit'; depositEntryId: string }

@@ -6,7 +6,7 @@ import type { Problem } from './formProblems'
 import { parseMonthText } from './monthText'
 import type { BankAccountInfo, BankImportDecision, BankImportQuestion, BankLinkDecision, BankLinkTarget, BankSetAside, BankTransactionView } from './types'
 
-export type RowTarget = 'rent' | 'settlement' | 'depositReceived' | 'depositRefunded' | 'existingPayment' | 'existingDeposit'
+export type RowTarget = 'rent' | 'settlement' | 'claim' | 'depositReceived' | 'depositRefunded' | 'existingPayment' | 'existingDeposit'
 
 // Ein Teil einer Zeile: ein Umsatz lässt sich auf mehrere Mietverhältnisse aufteilen.
 // `key` ist fest je Teil (Durchsicht Teil 3, W2: ein Feld darf beim Entfernen nicht den Text eines anderen Teils
@@ -16,12 +16,14 @@ export type RowTarget = 'rent' | 'settlement' | 'depositReceived' | 'depositRefu
 // `settlement` (#763): die Abrechnung, für die der Vorschlag die Zahlung bestimmt (`designatedSettlement`); geht nur bei Art
 // „Abrechnung“ mit, gesehen und geändert wird sie danach im Fenster der Zahlung im Mietkonto.
 // `followsRest` (#791): ein mit „+ weiterer Teil“ angelegter Teil trägt den Rest, bis sein eigener Betrag geändert wird.
-export type RowPart = { key: string; tenancyId: string | null; target: RowTarget | null; refId?: string; amountCents: number; amountText?: string; month?: string; settlement?: string; followsRest?: true }
+// `claim` (#1035, #900): die sonstige Forderung einer Zahlung der Art „Forderung“ (`designatedClaim`); bei dieser Art Pflicht.
+export type RowPart = { key: string; tenancyId: string | null; target: RowTarget | null; refId?: string; amountCents: number; amountText?: string; month?: string; settlement?: string; claim?: string; followsRest?: true }
 export type BankRow = { tx: BankTransactionView; parts: RowPart[]; selected: boolean; setAside: BankSetAside | null }
 
 export const BANK_TARGET_OPTIONS: readonly { value: RowTarget; label: string }[] = [
   { value: 'rent', label: 'Miete' },
   { value: 'settlement', label: 'Nachzahlung oder Guthaben' },
+  { value: 'claim', label: 'Forderung (Kleinreparatur)' },
   { value: 'depositReceived', label: 'Kaution erhalten' },
   { value: 'depositRefunded', label: 'Kaution zurückgezahlt' },
   { value: 'existingPayment', label: 'mit erfasster Zahlung verknüpfen' },
@@ -34,9 +36,9 @@ export const SET_ASIDE_OPTIONS: readonly { value: BankSetAside; label: string }[
   { value: 'other', label: 'Sonstiges' },
 ]
 
-function rowTargetOf(target: BankLinkTarget): { target: RowTarget; refId?: string; month?: string; settlement?: string } {
+function rowTargetOf(target: BankLinkTarget): { target: RowTarget; refId?: string; month?: string; settlement?: string; claim?: string } {
   switch (target.type) {
-    case 'newPayment': return target.kind === 'settlement' ? { target: 'settlement', ...(target.designatedSettlement ? { settlement: target.designatedSettlement } : {}) } : { target: 'rent', ...(target.designatedMonth ? { month: target.designatedMonth } : {}) }
+    case 'newPayment': return target.kind === 'tenantClaim' ? { target: 'claim', ...(target.designatedClaim ? { claim: target.designatedClaim } : {}) } : target.kind === 'settlement' ? { target: 'settlement', ...(target.designatedSettlement ? { settlement: target.designatedSettlement } : {}) } : { target: 'rent', ...(target.designatedMonth ? { month: target.designatedMonth } : {}) }
     case 'deposit': return { target: target.kind === 'received' ? 'depositReceived' : 'depositRefunded' }
     case 'existingPayment': return { target: 'existingPayment', refId: target.paymentId }
     case 'existingDeposit': return { target: 'existingDeposit', refId: target.depositEntryId }
@@ -50,6 +52,7 @@ function linkTargetOf(part: RowPart): BankLinkTarget | null {
       return { type: 'newPayment', kind: 'rent', ...(month.kind === 'month' ? { designatedMonth: month.key } : {}) }
     }
     case 'settlement': return { type: 'newPayment', kind: 'settlement', ...(part.settlement ? { designatedSettlement: part.settlement } : {}) }
+    case 'claim': return part.claim ? { type: 'newPayment', kind: 'tenantClaim', designatedClaim: part.claim } : null
     case 'depositReceived': return { type: 'deposit', kind: 'received' }
     case 'depositRefunded': return { type: 'deposit', kind: 'refunded' }
     case 'existingPayment': return part.refId ? { type: 'existingPayment', paymentId: part.refId } : null
@@ -133,6 +136,7 @@ export function initialRow(tx: BankTransactionView): BankRow {
 export function rowProblem(row: BankRow): string | null {
   if (row.setAside) return null
   if (row.parts.some((p) => p.amountText !== undefined)) return 'Bitte prüfen Sie den Betrag eines Teils.'
+  if (row.parts.some((p) => p.tenancyId !== null && p.target === 'claim' && !p.claim)) return 'Bitte wählen Sie bei „Für Forderung“, auf welche Forderung der Mieter gezahlt hat.'
   if (row.parts.some((p) => p.tenancyId === null || linkTargetOf(p) === null)) return 'Bitte wählen Sie Mietverhältnis und Art.'
   if (row.parts.some((p) => p.amountCents === 0)) return 'Ein Teil über 0 € lässt sich nicht buchen.'
   // Durchsicht #791: Das Betragsfeld zeigt den Betrag ohne Vorzeichen; ein Teil gegen die Richtung des Umsatzes fiele dort
@@ -189,6 +193,8 @@ export function changePart(row: BankRow, index: number, patch: Partial<RowPart>)
   const parts = row.parts.map((p, k) => {
     if (k !== index) return p
     const next = { ...p, ...patch }
+    // Durchsicht S2 zu #1035: Die gewählte Forderung gehört zum bisherigen Mietverhältnis.
+    if ('tenancyId' in patch && patch.tenancyId !== p.tenancyId && !('claim' in patch)) delete next.claim
     if (next.amountText === undefined) delete next.amountText
     if (next.month === undefined) delete next.month
     if (ownAmount || next.followsRest === undefined) delete next.followsRest
@@ -215,7 +221,8 @@ export const greenRows = (txs: readonly BankTransactionView[]): BankTransactionV
 // Die Arten, die zur Richtung des Umsatzes passen; „verknüpfen“ nur, wenn der Server eine erfasste Buchung vorschlägt.
 // Der gewählte Wert steht immer in der Liste, sonst zeigte das Auswahlfeld etwas anderes, als gesendet wird.
 export function targetOptionsFor(tx: BankTransactionView, chosen: RowTarget | null = null): { value: RowTarget; label: string }[] {
-  const wanted = new Set<RowTarget>(['rent', 'settlement', tx.openCents > 0 ? 'depositReceived' : 'depositRefunded'])
+  // Auf eine Forderung zahlt der Mieter, also nur bei einem Eingang (#1035).
+  const wanted = new Set<RowTarget>(['rent', 'settlement', ...(tx.openCents > 0 ? ['claim' as const, 'depositReceived' as const] : ['depositRefunded' as const])])
   const t = tx.suggestion?.target.type
   if (t === 'existingPayment') wanted.add('existingPayment')
   if (t === 'existingDeposit') wanted.add('existingDeposit')

@@ -760,6 +760,9 @@ export type SnapshotSource = {
   closedSettlements: SnapshotClosedArchive[]
   // Die abgeschlossenen Heizkostenabrechnungen nach Weg d (Heizung PR 5); fehlt die Angabe, gibt es keine.
   closedHeatingSettlements?: SnapshotClosedHeatingArchive[]
+  // #1035, #900: Zahlungen auf sonstige Forderungen (Art `tenantClaim`), getrennt von `payments`, damit keine Tilgung, kein
+  // Mietkonto und keine Abrechnung sie sieht. Nur die Einnahmen der Steuer lesen sie (`claimIncome` in calc.ts).
+  claimPayments?: readonly Pick<Payment, 'id' | 'tenancyId' | 'date' | 'amountCents' | 'designatedClaim'>[]
 }
 
 // Ein Bestand, dessen Wurzeln ihr Objekt tragen (#92). db/read.ts `Stock` erfüllt ihn.
@@ -1226,6 +1229,8 @@ export function snapshotFor(
     heatingPeriodRows?: SnapshotHeatingPeriodRow[]
     // Die abgeschlossenen Heizkostenabrechnungen (Heizung PR 5), für `heatingSnapshotFor`.
     closedHeatingSettlements?: SnapshotClosedHeatingArchive[]
+    // #1035, #900: Zahlungen auf sonstige Forderungen; nur `taxReportFor` liest sie, in den Schnappschuss kommen sie nicht.
+    claimPayments?: SnapshotSource['claimPayments']
     // Antworten zu fehlenden Zwischenablesungen (Heizung PR 10).
     interimGaps?: InterimGap[]
     // Werte der Ablesedienste (Heizung PR 12).

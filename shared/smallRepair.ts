@@ -12,6 +12,7 @@
 // Vorschau im Formular die Kennung einer neuen Position noch nicht kennt und sonst anders sortierte als der Server. Strittige Werte (Höhe der Grenzen) entscheidet Mietfuchs nicht,
 // es warnt mit Fundstelle (`smallRepairClauseNotes`).
 import { compareText } from './apportion.ts'
+import { claimTargetOf } from './claims.ts'
 import { monthSoll, rateInMonth, type SollTenancy } from './monthRate.ts'
 import type { CostItem, Payment, SmallRepairAssignment, SmallRepairClause, Tenancy } from './types.ts'
 import { practiceSmallRepairPerRepair, practiceSmallRepairYearPercent } from './law/practice.ts'
@@ -56,8 +57,9 @@ export type SmallRepairLine = {
   amountCents: number
   tenantCents: number
   reason: SmallRepairReason
+  // Tag der letzten Zahlung auf die Reparatur und die Summe der Zahlungen (#1035: Zahlungen der Art „Forderung“ mit
+  // `kleinreparatur:<Position>`, `smallRepairPaid`); beide `null` ohne Zahlung.
   paidOn: string | null
-  // Der gezahlte Betrag, wie er an der Zuordnung steht; `null` ohne Zahlung.
   paidCents: number | null
   // Gezahlt, aber nicht der gerechnete Anteil (Teilzahlung oder später verschobener Anteil): Hinweis an der Position und
   // in der Übersicht (Durchsicht M1).
@@ -74,7 +76,7 @@ export type SmallRepairYear = {
   chargedCents: number
   // Was bis zur Jahresgrenze bleibt (nie unter 0); `null` ohne Jahresgrenze.
   remainingCents: number | null
-  // Gezahlt (Summe der gespeicherten Beträge) und was vom Angerechneten noch offen ist (nie unter 0).
+  // Gezahlt (Summe der Zahlungen auf die Reparaturen des Jahres) und was vom Angerechneten noch offen ist (nie unter 0).
   paidCents: number
   openCents: number
   lines: SmallRepairLine[]
@@ -150,7 +152,7 @@ export function smallRepairYear(
   t: Pick<Tenancy, 'id' | 'start' | 'end' | 'baseRents' | 'prepayments' | 'flatRates' | 'heatingPrepayments' | 'parking' | 'parkingRents' | 'smallRepair'> & Partial<Pick<Tenancy, 'vat'>>,
   items: readonly (Pick<CostItem, 'id' | 'description' | 'amountCents' | 'smallRepair'> & Partial<Pick<CostItem, 'inputVatCents'>>)[],
   year: number,
-  options: { commercialOn?: (day: string) => boolean } = {},
+  options: { commercialOn?: (day: string) => boolean; paid?: ReadonlyMap<string, SmallRepairPaid> } = {},
 ): SmallRepairYear {
   const clause = t.smallRepair
   const own = items
@@ -161,8 +163,9 @@ export function smallRepairYear(
   let charged = 0
   const lines: SmallRepairLine[] = own.map((c) => {
     const a = c.smallRepair
-    const paidCents = a?.paidOn !== undefined && a.paidCents !== undefined ? a.paidCents : null
-    const base = { costItemId: c.id, description: c.description, repairedOn: a?.repairedOn ?? '', amountCents: c.amountCents, paidOn: a?.paidOn ?? null, paidCents }
+    const paid = options.paid?.get(c.id)
+    const paidCents = paid?.cents ?? null
+    const base = { costItemId: c.id, description: c.description, repairedOn: a?.repairedOn ?? '', amountCents: c.amountCents, paidOn: paid?.lastOn ?? null, paidCents }
     const line = (tenantCents: number, reason: SmallRepairReason): SmallRepairLine => ({ ...base, tenantCents, reason, paidDiffers: paidCents !== null && paidCents !== tenantCents })
     if (!clause) return line(0, 'noClause')
     if (c.amountCents < 0) return line(0, 'credit')
@@ -192,33 +195,50 @@ export function smallRepairYear(
   }
 }
 
-// Erstattungen der Mieter für Kleinreparaturen, die im Kalenderjahr zugeflossen sind: der gespeicherte Betrag zum Tag der
-// Zahlung (Durchsicht M1), nicht der gerechnete Anteil. Steuerlich sind sie Einnahmen aus Vermietung und Verpachtung im
-// Jahr des Zuflusses (§ 8 Abs. 1 Satz 2, § 11 Abs. 1 EStG: „nachträgliche Kostenerstattungen“); die Reparatur bleibt in
-// voller Höhe Werbungskosten. Ohne Tag der Zahlung ist nichts zugeflossen. Die Mietverhältnisse braucht es nur, damit
-// eine Zuordnung an ein Mietverhältnis außerhalb des Bestands (Schnappschuss eines Objekts) nicht zählt.
+// Was der Mieter je Position gezahlt hat (#1035): Summe und Tag der letzten Zahlung der Art „Forderung“ mit der
+// Bestimmung `kleinreparatur:<Position>`, nur Zahlungen des zugeordneten Mietverhältnisses (eine Zahlung eines anderen
+// Mieters ist keine Erstattung dieser Reparatur; server/src/tenantClaims.ts nennt sie unter `stale`).
+export type SmallRepairPaid = { cents: number; lastOn: string }
+export function smallRepairPaid(
+  items: readonly Pick<CostItem, 'id' | 'smallRepair'>[],
+  claimPayments: readonly Pick<Payment, 'tenancyId' | 'date' | 'amountCents' | 'designatedClaim'>[],
+): Map<string, SmallRepairPaid> {
+  const tenancyOf = new Map(items.flatMap((c) => (c.smallRepair ? [[c.id, c.smallRepair.tenancyId] as const] : [])))
+  const out = new Map<string, SmallRepairPaid>()
+  for (const p of claimPayments) {
+    const target = p.designatedClaim ? claimTargetOf(p.designatedClaim) : null
+    if (target?.kind !== 'smallRepair' || tenancyOf.get(target.costItemId) !== p.tenancyId) continue
+    const before = out.get(target.costItemId)
+    out.set(target.costItemId, { cents: (before?.cents ?? 0) + p.amountCents, lastOn: before && compareText(before.lastOn, p.date) > 0 ? before.lastOn : p.date })
+  }
+  return out
+}
+
+// Erstattungen der Mieter für Kleinreparaturen, die im Kalenderjahr zugeflossen sind (#982, seit #1035 aus den Zahlungen
+// der Art „Forderung“): jede Zahlung mit `kleinreparatur:` im Jahr ihres Datums, nicht der gerechnete Anteil. Steuerlich
+// sind sie Einnahmen aus Vermietung und Verpachtung im Jahr des Zuflusses (§ 8 Abs. 1 Satz 2, § 11 Abs. 1 EStG:
+// „nachträgliche Kostenerstattungen“); die Reparatur bleibt in voller Höhe Werbungskosten. Gezählt wird nach der Form der
+// Bestimmung, auch wenn die Position inzwischen gelöscht oder anders zugeordnet ist (Durchsicht des Entwurfs, M3: Geld vom
+// Mieter fällt nie still aus der Steuer). Die Mietverhältnisse begrenzen auf den Bestand (Schnappschuss eines Objekts).
 export function smallRepairIncome(
   tenancies: readonly Pick<Tenancy, 'id'>[],
-  items: readonly Pick<CostItem, 'smallRepair'>[],
+  claimPayments: readonly Pick<Payment, 'tenancyId' | 'date' | 'amountCents' | 'designatedClaim'>[],
   year: number,
 ): number {
   const known = new Set(tenancies.map((t) => t.id))
   let cents = 0
-  for (const item of items) {
-    const a = item.smallRepair
-    if (a?.paidOn === undefined || a.paidCents === undefined || !known.has(a.tenancyId) || Number(a.paidOn.slice(0, 4)) !== year) continue
-    cents += a.paidCents
+  for (const p of claimPayments) {
+    if (!known.has(p.tenancyId) || Number(p.date.slice(0, 4)) !== year) continue
+    if (p.designatedClaim && claimTargetOf(p.designatedClaim)?.kind === 'smallRepair') cents += p.amountCents
   }
   return cents
 }
 
 // ---------- Verdacht auf Doppelzählung (Durchsicht M2) ----------
 
-// Der Kontoabgleich kennt als Ziel eines Eingangs nur eine Zahlung im Mietkonto oder eine Kautionsbuchung
-// (`bank_transaction_links`), keine Kleinreparatur. Ordnet der Vermieter die Überweisung der Erstattung dort dem
-// Mietverhältnis als Miete zu und trägt sie zugleich an der Reparatur ein, zählt sie in der Steuer doppelt (als Miete und
-// als Erstattung) und tilgt im Mietkonto Miete, die nicht gezahlt ist. Ein eigenes Ziel im Kontoabgleich wäre ein Umbau
-// von Verknüpfung, Vorschlag, Rückgängig und Oberfläche des Abgleichs; Mietfuchs warnt deshalb (Entwurf 2.9): eine
+// Seit #1035 hat der Kontoabgleich das Ziel „Forderung“. Erfasst der Vermieter dieselbe Überweisung zusätzlich als Miete,
+// zählt sie in der Steuer doppelt (als Miete und als Erstattung) und tilgt im Mietkonto Miete, die nicht gezahlt ist.
+// Mietfuchs warnt deshalb weiter (Entwurf #982, 2.9): eine
 // Mietzahlung desselben Mietverhältnisses in Höhe des gezahlten Betrags bis 14 Tage vor oder nach dem Tag der Zahlung,
 // **und** im Monat dieser Mietzahlung ging mehr Miete ein als geschuldet (Gegenprüfung, Soll 2). Ohne die Überzahlung
 // warnte jede regelmäßige Miete in Höhe der Erstattung (Garage 80 €, Reparatur 80 €).
@@ -304,15 +324,13 @@ export function readSmallRepairAssignment(value: unknown): { assignment: SmallRe
   const v = value as Record<string, unknown>
   if (typeof v.tenancyId !== 'string' || v.tenancyId === '') return { problem: 'Kleinreparatur: Wählen Sie den Mieter, dem die Reparatur zugeordnet ist.' }
   if (typeof v.repairedOn !== 'string' || !DAY.test(v.repairedOn)) return { problem: 'Kleinreparatur: Geben Sie den Tag der Reparatur an, etwa 15.03.2026.' }
-  const paidOn = v.paidOn ?? undefined
-  const paidCents = v.paidCents ?? undefined
-  if (paidOn !== undefined && (typeof paidOn !== 'string' || !DAY.test(paidOn))) return { problem: 'Kleinreparatur: Der Tag, an dem der Mieter gezahlt hat, fehlt in der richtigen Form.' }
-  if (paidOn === undefined && paidCents !== undefined) return { problem: 'Kleinreparatur: Geben Sie zum gezahlten Betrag den Tag an, an dem der Mieter gezahlt hat.' }
-  if (paidOn === undefined) return { assignment: { tenancyId: v.tenancyId, repairedOn: v.repairedOn } }
-  if (!isCents(paidCents, SMALL_REPAIR_MAX_CENTS)) return { problem: 'Kleinreparatur: Geben Sie zum Tag der Zahlung den gezahlten Betrag an (über 0 €, höchstens 10.000 €).' }
-  if (paidOn < v.repairedOn) return { problem: 'Kleinreparatur: Der Tag der Zahlung liegt vor dem Tag der Reparatur.' }
-  return { assignment: { tenancyId: v.tenancyId, repairedOn: v.repairedOn, paidOn, paidCents } }
+  // #1035: Die Zahlung des Mieters steht nicht mehr an der Zuordnung, sondern im Mietkonto. Ein Rumpf, der sie hier
+  // nennt (ein älterer Tab), wird abgelehnt statt still verworfen.
+  if ((v.paidOn ?? undefined) !== undefined || (v.paidCents ?? undefined) !== undefined) return { problem: SMALL_REPAIR_PAID_ELSEWHERE }
+  return { assignment: { tenancyId: v.tenancyId, repairedOn: v.repairedOn } }
 }
+
+export const SMALL_REPAIR_PAID_ELSEWHERE = 'Kleinreparatur: Was der Mieter gezahlt hat, erfassen Sie im Mietkonto als Zahlung der Art „Forderung“ für diese Reparatur. Laden Sie die Seite neu und speichern Sie erneut.'
 
 // ---------- Warnungen zur Klausel (Entwurf 3) ----------
 

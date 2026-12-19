@@ -3467,9 +3467,11 @@ export function taxReportFor(source: Parameters<typeof snapshotFor>[0], property
   const restYear = source.properties?.find((p) => p.id === propertyId)?.spreadRestYear ?? null
   const { carried, ...rest } = options
   const carriedRatesOf = carried === false ? [] : carriedRates(source, propertyId, year, all, restYear)
-  // #982: was Mieter für Kleinreparaturen erstattet haben, aus allen Positionen des Objekts (gezahlt kann in einem
-  // späteren Jahr sein als repariert).
-  const smallRepairCents = smallRepairIncome(source.tenancies, all, year)
+  // #982, #1035: was Mieter für Kleinreparaturen erstattet haben, aus den Zahlungen der Art „Forderung“ der
+  // Mietverhältnisse des Objekts (gezahlt kann in einem späteren Jahr sein als repariert).
+  const ownUnits = new Set(source.units.filter((u) => u.propertyId === propertyId).map((u) => u.id))
+  const ownTenancies = source.tenancies.filter((t) => ownUnits.has(t.unitId))
+  const smallRepairCents = smallRepairIncome(ownTenancies, source.claimPayments ?? [], year)
   return taxReport(calendar, parts, {
     ...(smallRepairCents !== 0 ? { smallRepairCents } : {}),
     linkable: all, foreignQuota: foreignHeatQuota(source, propertyId, year, all), restYear, ...(carriedRatesOf.length > 0 ? { carriedRates: carriedRatesOf } : {}), ...rest,
