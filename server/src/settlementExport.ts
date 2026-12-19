@@ -89,6 +89,9 @@ export type ExportStatement = {
   invoice: StatementInvoice | null
   // Art der Staffel, in der `suggestedMonthlyCents` steht (`net` bei „zuzüglich Umsatzsteuer“); fehlt ohne Umsatzsteuer.
   prepaymentBasis?: 'net' | 'gross'
+  // Mieternummer (#1011): die des Anschreibens, sonst die des Mietverhältnisses; fehlt ohne Nummer (kein neues Feld
+  // für Bestände ohne, die Fassung bleibt).
+  tenantNumber?: string
 }
 
 export type SettlementExport = {
@@ -115,9 +118,16 @@ const exportRow = (r: SettlementRow): ExportRow => ({
   inputVatCents: r.inputVatCents ?? null,
 })
 
+// Mieternummer (#1011): Ein Anschreiben trägt sie als Wert `Mieternummer`. Offen gilt ohne sie die des Mietverhältnisses
+// von heute (`current`, von der Route aus dem Bestand); abgeschlossen nur die eingefrorene, wie im Nachdruck (Durchsicht:
+// ein Stand ohne Nummer nennt keine). Leer heißt keine.
+export type TenantNumbers = ReadonlyMap<string, string>
+const tenantNumberOf = (s: ExportableSettlement, tenancyId: string, current: TenantNumbers | undefined): string =>
+  (s.letters?.[tenancyId]?.values?.Mieternummer ?? (s.closed ? '' : current?.get(tenancyId)) ?? '').trim()
+
 const errorsOf = (s: ExportableSettlement): Notice[] => (s.closed ? [] : blockingErrors(s.notices ?? []))
 
-export function settlementExportJson(s: ExportableSettlement, property: { id: string; name: string }): SettlementExport {
+export function settlementExportJson(s: ExportableSettlement, property: { id: string; name: string }, tenantNumbers?: TenantNumbers): SettlementExport {
   return {
     format: EXPORT_FORMAT,
     version: EXPORT_VERSION,
@@ -137,6 +147,7 @@ export function settlementExportJson(s: ExportableSettlement, property: { id: st
       scope: st.scope ?? 'all', heatingOnly: st.heatingOnly === true, recommendedDeadline: st.recommendedDeadline ?? null,
       adjustment: s.letters?.[st.tenancyId]?.adjustment ?? null,
       charge: chargeOf(st), invoice: st.invoice ?? null, ...(st.prepaymentBasis ? { prepaymentBasis: st.prepaymentBasis } : {}),
+      ...((n) => (n === '' ? {} : { tenantNumber: n }))(tenantNumberOf(s, st.tenancyId, tenantNumbers)),
     })),
     landlord: { totalCents: s.landlord.totalCents, rows: s.landlord.rows.map(exportRow) },
     heating: s.heating ?? [],
@@ -156,12 +167,17 @@ const KIND_LABELS: Record<NonNullable<SettlementRow['kind']>, string> = {
 // Wie die Seite (totalColumnLabel in client/src/calcSteps.ts): Bei Kosten der Gemeinschaft zwei Bedeutungen.
 const totalLabel = (rows: readonly SettlementRow[]): string => (rows.some((r) => r.key === 'external') ? 'Gesamtkosten bzw. Anteil an der Gemeinschaft' : 'Gesamtkosten')
 
-export function settlementExportCsv(s: ExportableSettlement): string {
+// Mieternummer (#1011): als letzte Spalte, nur wenn ein Mieter der Abrechnung eine hat; sonst bleibt die Kopfzeile
+// wortgleich (Kompatibilitätszusage, docs/daten-backup.md).
+export function settlementExportCsv(s: ExportableSettlement, tenantNumbers?: TenantNumbers): string {
   const rows: string[] = []
-  rows.push(header(totalLabel(s.statements.flatMap((st) => st.rows))).join(';'))
+  const numbers = new Map(s.statements.map((st) => [st.tenancyId, tenantNumberOf(s, st.tenancyId, tenantNumbers)]))
+  const withNumbers = [...numbers.values()].some((n) => n !== '')
+  rows.push([...header(totalLabel(s.statements.flatMap((st) => st.rows))), ...(withNumbers ? ['Mieternummer'] : [])].join(';'))
   for (const st of s.statements) {
     const head = [textField(st.tenantName), textField(st.unitName), st.periodStart, st.periodEnd]
-    const line = (kind: string, rest: string[]) => rows.push([...head, kind, ...rest].join(';'))
+    const tail = withNumbers ? [textField(numbers.get(st.tenancyId) ?? '')] : []
+    const line = (kind: string, rest: string[]) => rows.push([...head, kind, ...rest, ...tail].join(';'))
     for (const r of st.rows) {
       line(r.kind ? KIND_LABELS[r.kind] : 'Position', [
         textField(categoryLabelOf(r)), textField(r.description), csvField(euro(r.totalCents)), textField(r.keyLabel), textField(r.basisText ?? ''),

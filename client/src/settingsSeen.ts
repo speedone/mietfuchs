@@ -54,12 +54,13 @@ export function sameLandlordInput(key: string, a: string, b: string): boolean {
   return a.trim() === b.trim()
 }
 
-export const PRINT_KEYS = ['printFoldMarks', 'printAttachments', 'printFooter', 'printPaymentQr'] as const
+export const PRINT_KEYS = ['printFoldMarks', 'printAttachments', 'printFooter', 'printPaymentQr', 'printTenantNumber'] as const
 export const PRINT_STALE_FIELDS: StaleFields = {
   printFoldMarks: { label: 'Falz- und Lochmarken', now: onOff },
   printAttachments: { label: 'Belegkopien', now: onOff },
   printFooter: { label: 'Fußzeile mit Kontakt und Bank', now: onOff },
   printPaymentQr: { label: 'QR-Code zum Bezahlen', now: onOff },
+  printTenantNumber: { label: 'Mieternummer', now: onOff },
 }
 
 // „Mietfuchs öffnen mit“ (#735, Karte „Beim Start“): die Kennung eines Browsers, ohne Wert der Standardbrowser.

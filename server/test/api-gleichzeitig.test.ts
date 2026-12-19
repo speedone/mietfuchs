@@ -211,7 +211,7 @@ test('Mit dem Stand aus der Liste gespeichert: keine Sammlung und kein Objekt le
 // `ifUnchanged` nur die Schlüssel mit, die sie selbst schreibt, wie sie sie geladen hat, und nur die werden verglichen.
 const pick = (from: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> => Object.fromEntries(keys.map((key) => [key, from[key] ?? null]))
 const LANDLORD = ['landlordName', 'iban', 'paymentDeadlineDays', 'landlordAddress', 'landlordContact'] as const
-const PRINT = ['printFoldMarks', 'printAttachments', 'printFooter', 'printPaymentQr'] as const
+const PRINT = ['printFoldMarks', 'printAttachments', 'printFooter', 'printPaymentQr', 'printTenantNumber'] as const
 const settingsOf = (s: Server) => s.api<Record<string, unknown>>('/api/settings')
 // Was die KI-Karte schickt: alles außer `consent`, das nur die eigene Route ändert.
 const aiFormOf = (settings: Record<string, unknown>): Record<string, unknown> => {
