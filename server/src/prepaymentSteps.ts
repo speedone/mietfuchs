@@ -10,6 +10,7 @@ import type { PrepaymentEntry, PrepaymentStepItem, PrepaymentStepPlan, Prepaymen
 import { rateAtMonth } from '../../shared/monthRate.ts'
 import { addMonths, monthName } from '../../shared/monthlyInfo.ts'
 import { adjustFromFor, endsBefore, isMonthKey } from '../../shared/letter.ts'
+import { adjustRuleText, ADJUST_FROM_MONTHS_MAX, DEFAULT_ADJUST_FROM_MONTHS } from '../../shared/letterDates.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
 import { chargedBasis, exemptOnlyByStatus } from '../../shared/vat.ts'
 import { amountsBasisAt } from '../../shared/vatConvert.ts'
@@ -19,7 +20,9 @@ import { openFrozen } from './frozenStand.ts'
 // `heatingCents` (#704): der Teil für Heizung und Warmwasser, wenn das Schreiben die Anpassung je Teil nennt.
 // `coversWater` (#712): Die zweite Vorauszahlung gilt laut dem abgeschlossenen Stand auch Wasser/Abwasser.
 // `basis` (#316, Stelle 13): netto oder brutto wie die Staffel bei der Abrechnung; fehlt es, ist der Betrag brutto.
-export type StepLetter = { tenancyId: string, tenantName: string, unitName: string, cents: number, from: string | null, heatingCents?: number | null, coversWater?: boolean, basis?: 'net' | 'gross' }
+// `adjustFromMonths` (#1038): die Vorgabe der Vorlage, mit der das Schreiben entstand (eingefroren in `letters.*.dates`), ohne
+// Angabe der übernächste Monat.
+export type StepLetter = { tenancyId: string, tenantName: string, unitName: string, cents: number, from: string | null, heatingCents?: number | null, coversWater?: boolean, basis?: 'net' | 'gross', adjustFromMonths?: number }
 export type StepInput = {
   // `heating`: die Heizkostenabrechnung nach Weg d; ihre Anpassung gilt der Heizstaffel.
   scope: 'all' | 'heating'
@@ -63,13 +66,13 @@ export function stepMonthProblem(month: unknown, periodTo: string): string | nul
 // der Zugang beim Mieter (§ 130 Abs. 1 BGB); Mietfuchs kennt nur das Versanddatum, deshalb „prüfen Sie“.
 // Hat der Monat schon begonnen (Integrationsdurchsicht 0.13.0, #435 K1), fordert das Mietkonto nach dem Übernehmen die neue
 // Vorauszahlung ab dort als Soll, auch für Monate, die schon bezahlt sind; das gilt mit und ohne Versanddatum.
-function monthNotes(from: string, announced: string | null, sentAt: string | null, today: string, repeated?: AnnouncedBefore): string[] {
+function monthNotes(from: string, announced: string | null, sentAt: string | null, today: string, repeated?: AnnouncedBefore, months: number = DEFAULT_ADJUST_FROM_MONTHS): string[] {
   const out: string[] = []
   // #762, M3: Den Monat hat schon ein früher versendetes Schreiben angekündigt; zugestellt und damit nicht rückwirkend.
   if (repeated && announced === from) {
     return [`Das Schreiben wiederholt die schon mit dem Schreiben vom ${de(repeated.sentAt)} angekündigte Anpassung ab ${monthName(from)}.`]
   }
-  if (announced === null) out.push(`Das Schreiben nennt keinen Monat, sondern „ab dem übernächsten Monat“; vorgeschlagen ist ${monthName(from)}, der übernächste Monat nach ${sentAt ? 'dem Versand' : 'dem Abschluss'}.`)
+  if (announced === null) out.push(`Das Schreiben nennt keinen Monat, sondern „ab dem übernächsten Monat“; vorgeschlagen ist ${monthName(from)}, ${months === DEFAULT_ADJUST_FROM_MONTHS ? 'der übernächste Monat' : `der ${months}. Monat`} nach ${sentAt ? 'dem Versand' : 'dem Abschluss'}.`)
   else if (announced !== from) out.push(`Das Schreiben nennt ${monthName(announced)}, übernommen wird ab ${monthName(from)}.`)
   if (from <= today.slice(0, 7)) {
     out.push(`${monthName(from)} hat schon begonnen. Übernehmen Sie die Anpassung ab diesem Monat, fordert das Mietkonto die neue Vorauszahlung rückwirkend ab ${monthName(from)} als Soll, auch für Monate, die der Mieter schon mit dem bisherigen Betrag bezahlt hat; prüfen Sie den Monat.`)
@@ -81,8 +84,8 @@ function monthNotes(from: string, announced: string | null, sentAt: string | nul
   const sentMonth = sentAt.slice(0, 7)
   if (from <= sentMonth) {
     out.push(`Das Schreiben ging am ${de(sentAt)} hinaus, als ${monthName(from)} schon begonnen hatte. Eine Anpassung der Vorauszahlungen ist nur für die Zukunft möglich (BGH, VIII ZR 271/10, Leitsatz 2); prüfen Sie den Monat.`)
-  } else if (from < addMonths(sentMonth, 2)) {
-    out.push(`Das Schreiben ging am ${de(sentAt)} hinaus, später als die Vorgabe von Mietfuchs vorsieht (der übernächste Monat nach dem Versand wäre ${monthName(addMonths(sentMonth, 2))}). Maßgeblich ist, wann es beim Mieter ankam; prüfen Sie den Monat.`)
+  } else if (from < addMonths(sentMonth, months)) {
+    out.push(`Das Schreiben ging am ${de(sentAt)} hinaus, später als ${adjustRuleText(months, monthName(addMonths(sentMonth, months)))}. Maßgeblich ist, wann es beim Mieter ankam; prüfen Sie den Monat.`)
   }
   return out
 }
@@ -92,7 +95,7 @@ export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'tok
   const separateAt: NonNullable<StepInput['heatingSeparateAt']> = i.heatingSeparateAt ?? (() => i.separate)
   const items = i.letters.map((l): PrepaymentStepItem => {
     // Vor #317 nannte das Schreiben keinen Monat; vorgeschlagen ist dann der übernächste nach Versand bzw. Abschluss.
-    const proposed = l.from ?? adjustFromFor(i.sentAt ?? i.closedAt, i.periodTo)
+    const proposed = l.from ?? adjustFromFor(i.sentAt ?? i.closedAt, i.periodTo, l.adjustFromMonths)
     const from = i.months[l.tenancyId] ?? proposed
     const t = i.tenancies.find((x) => x.id === l.tenancyId)
     const list: readonly PrepaymentEntry[] = (t ? (schedule === 'heatingPrepayments' ? t.heatingPrepayments : t.prepayments) : undefined) ?? []
@@ -102,7 +105,7 @@ export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'tok
       currentCents, existing: list.filter((e) => e.from >= from).map((e) => ({ ...e })),
       earlier: list.filter((e) => e.from > i.periodTo.slice(0, 7) && e.from < from).map((e) => ({ ...e })),
       notes: [
-        ...monthNotes(from, l.from, i.sentAt, i.today, (i.announced?.[l.tenancyId] ?? []).find((a) => a.from === from && a.cents === l.cents && a.heatingCents === (l.heatingCents ?? null) && a.sentAt.slice(0, 7) < from)),
+        ...monthNotes(from, l.from, i.sentAt, i.today, (i.announced?.[l.tenancyId] ?? []).find((a) => a.from === from && a.cents === l.cents && a.heatingCents === (l.heatingCents ?? null) && a.sentAt.slice(0, 7) < from), l.adjustFromMonths),
         // K1: Die Heizung wird getrennt abgerechnet, ab dem Monat steht aber keine Heizstaffel; der Betrag gilt dann nur den übrigen.
         ...(schedule === 'prepayments' && i.separate && separateAt(from) && t && rateAtMonth(t.heatingPrepayments ?? [], from) === 0
           ? [`Die Heizkosten werden getrennt abgerechnet, ab ${monthName(from)} steht aber keine Heizvorauszahlung in der Staffel; der angekündigte Betrag gilt nur den übrigen Nebenkosten. Prüfen Sie die Heizvorauszahlung in den Stammdaten.`]
@@ -237,10 +240,14 @@ export function frozenStepLetters(raw: unknown): StepLetter[] {
     const coversWater = Reflect.get(adjustment, 'coversWater') === true || Reflect.get(st, 'secondPrepaymentCoversWater') === true
     // #316 (Stelle 13): netto oder brutto wie die Staffel; ein Anschreiben ohne Angabe nennt den Betrag brutto
     const basis: unknown = Reflect.get(adjustment, 'basis')
+    // #1038: die Vorgabe der Vorlage für den Monat, wenn sie abwich
+    const dates: unknown = letter !== null && typeof letter === 'object' ? Reflect.get(letter, 'dates') : undefined
+    const months: unknown = dates !== null && typeof dates === 'object' ? Reflect.get(dates, 'adjustFromMonths') : undefined
     return [{
       tenancyId, tenantName: text('tenantName'), unitName: text('unitName'), cents, from: isMonthKey(from) ? from : null,
       heatingCents: typeof heating === 'number' && Number.isInteger(heating) ? heating : null, ...(coversWater ? { coversWater: true } : {}),
       ...(basis === 'net' || basis === 'gross' ? { basis } : {}),
+      ...(typeof months === 'number' && Number.isInteger(months) && months >= 1 && months <= ADJUST_FROM_MONTHS_MAX ? { adjustFromMonths: months } : {}),
     }]
   })
 }

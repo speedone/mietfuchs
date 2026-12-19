@@ -23,6 +23,13 @@ export const FALLBACK_DEADLINE_DAYS = 30
 
 const KEYS = ['creditDays', 'debitDays', 'adjustFromMonths'] as const
 
+// Durchsicht: der Satz „später als …“ zum Versand (Server und Oberfläche), mit dem Monat, den die Vorgabe ergäbe. Die
+// Vorgabe von Mietfuchs heißt so, eine eigene heißt „Vorgabe der Vorlage“.
+export const adjustRuleText = (months: number, monthLabel: string): string =>
+  months === DEFAULT_ADJUST_FROM_MONTHS
+    ? `die Vorgabe von Mietfuchs vorsieht (der übernächste Monat nach dem Versand wäre ${monthLabel})`
+    : `die Vorgabe der Vorlage vorsieht (der ${months === 1 ? 'nächste' : `${months}.`} Monat nach dem Versand wäre ${monthLabel})`
+
 // Was gilt: je Angabe das Objekt, sonst die Vorlage aller Objekte, sonst die Vorgabe.
 export function effectiveLetterDates(installation: LetterDatesLayer | null | undefined, property: LetterDatesLayer | null | undefined): LetterDates {
   return {
@@ -80,6 +87,6 @@ export function letterDatesSummary(d: LetterDates): string | null {
   const parts: string[] = []
   if (d.creditDays !== null) parts.push(`Erstattung ${d.creditDays} Tage nach dem Brief`)
   if (d.debitDays !== null) parts.push(`Einzug ${d.debitDays} Tage nach dem Brief`)
-  if (d.adjustFromMonths !== DEFAULT_ADJUST_FROM_MONTHS) parts.push(`neue Vorauszahlung ${d.adjustFromMonths === 1 ? 'ab dem nächsten Monat' : `${d.adjustFromMonths} Monate nach dem Brief`}`)
+  if (d.adjustFromMonths !== DEFAULT_ADJUST_FROM_MONTHS) parts.push(`neue Vorauszahlung ${d.adjustFromMonths === 1 ? 'ab dem nächsten Monat' : `ab dem ${d.adjustFromMonths}. Monat nach dem Monat des Briefs`}`)
   return parts.length === 0 ? null : parts.join(', ')
 }

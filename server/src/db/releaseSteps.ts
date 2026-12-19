@@ -30,6 +30,7 @@ export const RELEASE_STEPS: readonly { version: string, steps: number }[] = [
   { version: '0.24.0', steps: 144 },
   { version: '0.24.1', steps: 145 },
   { version: '0.25.0', steps: 145 },
+  { version: '0.26.0', steps: 150 },
 ]
 
 const parts = (version: string): number[] => version.split(/[.-]/).slice(0, 3).map((p) => Number.parseInt(p, 10) || 0)

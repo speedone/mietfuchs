@@ -2252,16 +2252,18 @@ export const GLOSSARY = {
     topic: 'tenants',
     title: 'Termine im Anschreiben',
     short: 'In der Vorlage des Anschreibens legen Sie fest, wie viele Tage nach dem Brief ein Guthaben erstattet und eine Nachzahlung per Lastschrift eingezogen wird und ab welchem Monat die neue Vorauszahlung gilt. Die Platzhalter {Zahlungstag} und {Erstattungstag} setzen den Tag als Datum ein. Ohne Angabe gilt wie bisher die Zahlungsfrist.',
-    example: 'Brief vom 15.03.2026, Zahlungsfrist 30 Tage, Erstattung nach 10 Tagen: {Zahlungstag} ergibt 14.04.2026, {Erstattungstag} 25.03.2026. Die neue Vorauszahlung gilt ohne Angabe ab Mai 2026, mit „Nächster Monat nach dem Brief“ ab April 2026.',
+    example: 'Brief vom 15.03.2026, Zahlungsfrist 30 Tage, Erstattung nach 10 Tagen: {Zahlungstag} ergibt 14.04.2026, {Erstattungstag} 25.03.2026. Die neue Vorauszahlung gilt ohne Angabe ab Mai 2026, mit „Nächster Monat nach dem Monat des Briefs“ ab April 2026.',
     exampleMore: [
       'Mit „Einzug per Lastschrift nach Tagen“ 21 steht im Brief vom 15.03.2026 als {Einzugstag} der 05.04.2026; weniger als 14 Tage nimmt Mietfuchs nicht an.',
     ],
     more: [
       { heading: 'Was ein Datum im Brief bewirkt', text: 'Nachzahlung und Guthaben werden mit dem Zugang einer formell ordnungsgemäßen Abrechnung fällig. Ein Tag im Brief ist deshalb ein Zahlungsziel zugunsten des Mieters, beim Guthaben die Ankündigung, wann Sie erstatten. Ein Datum, das Sie allein im Brief bestimmen, setzt den Mieter nicht ohne Mahnung in Verzug; es wirkt also wie die Frist in Tagen. Den Zugang kennen Sie beim Schreiben nicht, deshalb rechnet Mietfuchs ab dem Datum des Briefs: So liegt jeder Tag nach dem Brief.' },
+      { heading: 'Wie lang die Fristen sein sollten', text: 'Mietfuchs rechnet ab dem Datum des Briefs, der Mieter erhält ihn aber erst einige Tage später. Bemessen Sie die Zahlungsfrist großzügig, wenn der Text {Zahlungstag} nennt, etwa 30 Tage, und verschicken Sie den Brief an seinem Datum; bei einer kurzen Frist kann der Tag kurz nach dem Zugang oder sogar davor liegen, das Fenster sagt es dann. Die Erstattung eines Guthabens dürfen Sie kurz bemessen: Je früher Sie erstatten, desto besser für den Mieter.' },
+      { heading: 'Nächster Monat', text: 'Gilt die neue Vorauszahlung schon ab dem nächsten Monat, muss der Brief dem Mieter vor der nächsten fälligen Miete zugehen. Sonst wirkt die Anpassung zurück, und das ist nicht wirksam. Wählen Sie im Zweifel den übernächsten Monat, die Vorgabe von Mietfuchs.' },
       { heading: 'Ebenen', text: 'Die Angabe für alle Objekte gilt, solange ein Objekt nichts anderes festlegt. Den Monat der neuen Vorauszahlung können Sie beim einzelnen Mieter im Fenster „Anschreiben bearbeiten“ wählen; diese Wahl geht vor. Mit dem Abschluss frieren die Tage mit dem Anschreiben ein.' },
     ],
     norm: '§ 271 Abs. 1 und 2 BGB; § 286 Abs. 1 und 2 Nr. 1 BGB; § 560 Abs. 4 BGB; BGH, Urteil vom 28.05.2008, VIII ZR 261/07; BGH, Urteil vom 25.10.2007, III ZR 91/07; SEPA Core Direct Debit Scheme Rulebook (EPC016-06), PT-04.02',
-    needed: 'Nein. Ohne Angabe bleibt alles wie bisher: Erstattung und Einzug nach der Zahlungsfrist, die neue Vorauszahlung ab dem übernächsten Monat nach dem Brief. Sie stellen die Termine in der Vorlage des Anschreibens ein, für alle Objekte oder ein Objekt, unter „Termine im Anschreiben“. Nennen Sie im Text ein Datum, schreiben Sie {Zahlungstag} oder {Erstattungstag} statt der Frist in Tagen.',
+    needed: 'Nein. Ohne Angabe bleibt alles wie bisher: Erstattung und Einzug nach der Zahlungsfrist, die neue Vorauszahlung ab dem übernächsten Monat nach dem Brief. Sie stellen die Termine in der Vorlage des Anschreibens ein, für alle Objekte oder ein Objekt, unter „Termine im Anschreiben“. Nennen Sie im Text ein Datum, schreiben Sie {Zahlungstag} oder {Erstattungstag} statt der Frist in Tagen. Legen Sie Tage fest, die kein Text nennt, sagt das Fenster es.',
   },
   // #964: Anschrift des Eingangs an der Einheit (shared/landlord.ts, `unitAddress`)
   unitAddress: {

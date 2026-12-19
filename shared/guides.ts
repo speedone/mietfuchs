@@ -126,6 +126,8 @@ const GUIDE_DATA = {
       { text: 'Mietfuchs sieht nicht, ob alle Rechnungen des Jahres erfasst sind; das wissen nur Sie. Vergleichen Sie vor dem Abschließen mit Ihrem Ordner oder dem Kontoauszug.' },
       // #945
       { text: 'Zahlt ein Mieter per Lastschrift, wählen Sie bei seinem Mietverhältnis als „Zahlungsweg“ „Lastschrift (SEPA-Mandat)“. Dann kündigt das Anschreiben eine Nachzahlung als Einzug mit Betrag und Tag an, statt um Überweisung zu bitten. Der Tag des Einzugs rechnet ab dem Datum des Briefs. Verschicken Sie den Brief an diesem Tag, oder tragen Sie das Versanddatum ein. Fällig wird die Nachzahlung mit Zugang der Abrechnung; als Vorabankündigung muss sie spätestens 14 Kalendertage vor dem Einzug hinausgehen, wenn Sie mit dem Mieter nichts anderes vereinbart haben. Einziehen dürfen Sie nur, wenn sein Mandat die Nachzahlung umfasst.', norm: 'BGH, Urteil vom 28.05.2008, VIII ZR 261/07 (Fälligkeit); SEPA Core Direct Debit Scheme Rulebook (EPC016-06), PT-04.02 (Vorabankündigung)' },
+      // #1038
+      { text: 'Nennt Ihr Anschreiben statt der Frist in Tagen ein Datum ({Zahlungstag}), rechnet Mietfuchs es ab dem Datum des Briefs. Bemessen Sie die Zahlungsfrist dann großzügig, etwa 30 Tage, und verschicken Sie den Brief an seinem Datum; die Erstattung eines Guthabens dürfen Sie kurz bemessen. Ein Datum im Brief setzt den Mieter nicht ohne Mahnung in Verzug.', norm: 'BGH, Urteil vom 28.05.2008, VIII ZR 261/07 (Fälligkeit mit Zugang); BGH, Urteil vom 25.10.2007, III ZR 91/07 (kein Verzug ohne Mahnung bei einseitig bestimmtem Tag)' },
       { text: 'Ein Backup liegt nur dort, wo Sie es ablegen. Sichern Sie nach jeder Abrechnung, und nicht nur auf demselben Rechner.' },
     ],
     gaps: [

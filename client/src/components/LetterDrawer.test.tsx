@@ -397,3 +397,48 @@ test('#1013: gewählt, aber keine Grundmiete offen: Hinweis, der Brief nennt das
   showOffset({ chosen: true, active: false }, () => {})
   expect(document.body.textContent).toContain('Zurzeit ist keine Grundmiete offen')
 })
+
+// #1038, Durchsicht: Die Vorschau rechnet die Tage mit den eingegebenen Terminen (auch am Objekt), Hinweise zu Tagen ohne
+// Platzhalter, zur kurzen Zahlungsfrist und zum nächsten Monat; beim Mieter nennt „Ab Monat“ die geltende Vorgabe.
+test('#1038: Vorschau mit Beispieltagen, Hinweise zu Terminen', () => {
+  render(
+    <UIProvider>
+      <LetterDrawer open level="property" title="Vorlage" intro="" base={DEFAULT_LETTER_TEXTS}
+        own={{ credit: 'Erstattet am {Erstattungstag}.', backPayment: 'Bitte zahlen Sie bis zum {Zahlungstag}.' }}
+        values={{ ...SAMPLE_LETTER_VALUES, Zahlungsfrist: '7' }}
+        dates={{ own: { creditDays: 10 }, inherited: { creditDays: null, debitDays: null, adjustFromMonths: 1 } }}
+        onClose={() => {}} onSave={async () => {}} />
+    </UIProvider>,
+  )
+  const text = document.body.textContent ?? ''
+  expect(text).not.toMatch(/Vorschau: Erstattet am \{Erstattungstag\}/)
+  expect(text).toMatch(/Vorschau: Erstattet am \d{2}\.\d{2}\.\d{4}\./)
+  expect(text).toMatch(/Vorschau: Bitte zahlen Sie bis zum \d{2}\.\d{2}\.\d{4}\./)
+  expect(text).toMatch(/Ihre Zahlungsfrist beträgt 7 Tage/)
+  expect(text).toMatch(/vor der nächsten fälligen Miete zugeht/)
+  // Leere Tage zeigen den geerbten Wert
+  fireEvent.change(screen.getByLabelText(/Erstattung nach Tagen/), { target: { value: '' } })
+  expect(screen.getByLabelText(/Einzug per Lastschrift nach Tagen/).getAttribute('placeholder')).toBe('nach der Zahlungsfrist')
+})
+
+test('#1038: Tage ohne Platzhalter im Text', () => {
+  render(
+    <UIProvider>
+      <LetterDrawer open level="installation" title="Vorlage" intro="" base={DEFAULT_LETTER_TEXTS} own={{}} values={SAMPLE_LETTER_VALUES}
+        dates={{ own: { creditDays: 10 }, inherited: { creditDays: null, debitDays: null, adjustFromMonths: 2 } }}
+        onClose={() => {}} onSave={async () => {}} />
+    </UIProvider>,
+  )
+  expect(document.body.textContent).toMatch(/nennt den Tag der Erstattung nicht/)
+})
+
+test('#1038: „Ab Monat“ nennt die Vorgabe der Vorlage', () => {
+  render(
+    <UIProvider>
+      <LetterDrawer open level="tenancy" title="Anschreiben" intro="" base={DEFAULT_LETTER_TEXTS} own={{}} values={SAMPLE_LETTER_VALUES}
+        adjust={{ mode: 'suggestion', cents: null, suggestedCents: 5000, defaultFrom: '2027-03', fromRule: { months: 3, source: 'installation' } }}
+        onClose={() => {}} onSave={async () => {}} />
+    </UIProvider>,
+  )
+  expect(document.body.textContent).toMatch(/Vorgabe der Vorlage: der 3\. Monat nach dem Monat des Briefs/)
+})

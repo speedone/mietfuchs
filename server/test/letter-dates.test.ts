@@ -91,6 +91,10 @@ test('#1038: der Monat der Vorlage gilt, eine Wahl am Mieter geht vor', () => {
   assert.equal(letterWith({ creditDays: null, debitDays: null, adjustFromMonths: 4 }).adjustment.from, '2026-07')
   const own = { t1: { texts: {}, adjustment: { mode: 'suggestion' as const, cents: null, from: '2026-06' } } }
   assert.equal(letterWith({ creditDays: null, debitDays: null, adjustFromMonths: 4 }, own).adjustment.from, '2026-06')
+  // Durchsicht: Eine abweichende Vorgabe friert ein (der Versand prüft gegen sie), geht aber nicht in die Tage des Drucks.
+  const four = letterWith({ creditDays: null, debitDays: null, adjustFromMonths: 4 })
+  assert.deepEqual(four.dates, { adjustFromMonths: 4 })
+  assert.deepEqual(letterPrintDays(four), { deadlineDays: 30 })
 })
 
 test('#1038: eigene Tage frieren mit dem Anschreiben ein und gehen in den Druck', () => {

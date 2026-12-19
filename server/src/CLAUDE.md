@@ -507,7 +507,7 @@ vorverteilt (#95), die Flexibilität steckt in der Kostenposition (#94).
     `commercial-share.no-rest`, Fehler). `totalCents` der Zeile bleibt der Rechnungsbetrag (VIII ZR 93/15),
     `SettlementRow.commercialShare` nennt Seite und Abzug für den Druck (`totalNote`). Teile einer Rechnung tragen den
     Abzug anteilig nach Tagen, fortlaufend gerundet, damit die Teile genau den Betrag ergeben (`SPLIT_FIELDS` `whole`,
-    `commercialDeduction`); fiele einem Teil mehr zu als sein Betrag, warnt `commercial-share.capped` mit beiden Beträgen; eine Position mit Vorwegabzug fasst
+    `commercialDeduction`); an einem Teil gesetzt, geändert oder entfernt (nur ausdrücklich im Rumpf und geändert), schreibt `syncSourceCommercialShare` ihn in derselben Transaktion an alle Teile der Quelle, die ihn nach eigenem Schlüssel tragen können (die übrigen bleiben ohne), und lehnt mit 409 ab, wenn ein solcher Teil oder der bearbeitete selbst abgeschlossen ist (`GET /api/costItems/:id/commercial-closed` nennt die abgeschlossenen Teile samt Wert vorher, welche Teile sich ändern, entscheidet für Server und Formular `commercialChangingParts` in shared/commercialShare.ts); fiele einem Teil mehr zu als sein Betrag, warnt `commercial-share.capped` mit beiden Beträgen; eine Position mit Vorwegabzug fasst
     #946 nicht zusammen. Ein Wechsel auf einen Schlüssel ohne Vorwegabzug entfernt ihn still, außer der Rumpf nennt ihn.
     Übernahme aus dem Vorjahr: Prozent kommt mit, ein fester Betrag muss neu eingetragen werden. Tests
     calc-vorwegabzug.test.ts, api-vorwegabzug.test.ts, Invariante „#1015“ in calc.test.ts.
@@ -1489,8 +1489,16 @@ das Leerzeichen davor mit (`{Konto}` ohne IBAN ergibt den bisherigen Satz ohne K
   `tenancyEndsOf` der Übersicht und die Seite Abrechnung. Der Ergebniskasten nennt „Zahlbar bis zum …“, wenn der Text der
   Nachzahlung `{Zahlungstag}` nennt (`payOnOf`). Bewusst nicht: ein festes Kalenderdatum in der Vorlage (es läge nach
   einem späten Brief davor), die Belehrung nach § 286 Abs. 3 BGB, das Verschieben auf einen Bankarbeitstag. Die
-  Vorgaben ergeben das Verhalten vor #1038 (Golden-Tests unverändert). Tests letter-dates.test.ts,
-  api-anschreiben.test.ts (`#1038`), client letterDatesForm.test.ts, LetterTemplateCard.test.tsx.
+  Vorgaben ergeben das Verhalten vor #1038 (Golden-Tests unverändert). **Monat beim Versand** (Durchsicht): Weicht
+  `adjustFromMonths` von 2 ab, friert er als `dates.adjustFromMonths` mit ein (nicht in `letterPrintDays`); die Sätze zum
+  Versand (`sentMonthLines` in client/src/prepaymentSteps.ts, `monthNotes` in prepaymentSteps.ts über
+  `StepLetter.adjustFromMonths` aus `frozenStepLetters`) prüfen gegen ihn, Wortlaut `adjustRuleText`. Das Fenster nennt
+  bei „Ab Monat“ die Herkunft der Vorgabe (`adjustFromSource`), beim nächsten Monat den Hinweis auf die Rückwirkung,
+  Tage ohne passenden Platzhalter im Text (`datesWithoutPlaceholder`) und eine Zahlungsfrist unter 14 Tagen mit
+  `{Zahlungstag}` (`shortPayDayHint`); die Vorschau rechnet die Tage ab heute (`printFieldValues`). Nicht umgesetzt: BT-20
+  der E-Rechnung mit dem Datum, ein Hinweis bei einem Monat nach dem nächsten Zeitraum. Tests letter-dates.test.ts,
+  prepayment-steps.test.ts, api-anschreiben.test.ts (`#1038`), client letterDatesForm.test.ts, prepaymentSteps.test.ts,
+  LetterDrawer.test.tsx, LetterTemplateCard.test.tsx.
 - **Je Mieter gespeichert, nicht nur für den Druck**: Druckte der Vermieter einen angepassten Text und schlösse
   danach ab, fröre sonst ein anderer Text ein als der, der beim Mieter liegt. Gespeichert wird nur, solange die
   Abrechnung offen ist (409 danach); beim Wiederöffnen gilt die gespeicherte Anpassung wieder.
