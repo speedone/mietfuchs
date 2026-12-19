@@ -121,3 +121,23 @@ test('Sprung von einem bezahlten Monat nimmt den gemerkten Filter zurück', asyn
   fireEvent.click(await within(brandt).findByRole('button', { name: /^Feb.*zu den Zahlungen$/ }))
   await waitFor(() => expect(shownIds(section)).toHaveLength(12))
 })
+
+// Durchsicht Schritt 2, M1: Nach dem Speichern passt die Zeile nicht mehr zum Chip; sie bleibt trotzdem zu sehen, bis
+// sich Suche oder Filter ändern, damit der Fokus nicht in einer ausgeblendeten Zeile landet.
+test('gespeicherte Zeile, die nicht mehr zum Chip passt, bleibt zu sehen', async () => {
+  PAYMENTS = [...Array.from({ length: 10 }, (_, i) => pay(`a${i + 1}`, 't1', i + 1, 80000)), pay('s1', 't2', 6, -12000, { kind: 'settlement' })]
+  localStorage.setItem('mietfuchs.tabelle.zahlungen', JSON.stringify({ v: 1, sort: null, filters: ['kind-rent'] }))
+  shell()
+  const section = await card()
+  await waitFor(() => expect(shownIds(section)).toHaveLength(10))
+  fireEvent.change(within(section).getByRole('combobox', { name: `Art der Zahlung vom 03.03.${YEAR}` }), { target: { value: 'settlement' } })
+  const a3 = section.querySelector('tr[data-payment="a3"]') as HTMLElement
+  fireEvent.click(within(a3).getByRole('button', { name: /^Speichern/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Art umstellen' }))
+  // Der Server hat gespeichert; die Liste lädt neu mit der neuen Art
+  PAYMENTS = PAYMENTS.map((p) => (p.id === 'a3' ? { ...p, kind: 'settlement' } : p))
+  await waitFor(() => expect(sent.some((s) => s.method === 'PUT' && s.url.endsWith('/api/payments/a3'))).toBe(true))
+  await waitFor(() => expect(within(section).getByRole('combobox', { name: `Art der Zahlung vom 03.03.${YEAR}` }).closest('tr')?.querySelector('button')?.textContent).not.toMatch(/^Speichern/))
+  await new Promise((r) => setTimeout(r, 100))
+  expect((section.querySelector('tr[data-payment="a3"]') as HTMLElement).hidden).toBe(false)
+})

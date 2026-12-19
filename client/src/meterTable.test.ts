@@ -32,3 +32,13 @@ test('Chips Sparte nur für vorhandene Sparten', () => {
   expect(groups.map((g) => [g.group, g.chips.map((c) => `${c.label} ${c.count}`)])).toEqual([['Sparte', ['Kaltwasser 3', 'Strom (Allgemein) 2']]])
   expect(applyTable(rows, meterTableSpec, { ...EMPTY_TABLE_STATE, filters: ['type-strom'] }).matching).toBe(2)
 })
+
+// Durchsicht Schritt 2, K2: In „Sonstiges“ können m³ und kWh stehen; Verbrauch vergleicht nur gleiche Einheiten.
+test('Verbrauch gruppiert innerhalb der Sparte nach Einheit', () => {
+  const mixed = [
+    row(meter('Gas', { type: 'sonstig', unit: 'm³' }), 'Haus', 900),
+    row(meter('PV', { type: 'sonstig', unit: 'kWh' }), 'Haus', 5000),
+    row(meter('Gas 2', { type: 'sonstig', unit: 'm³' }), 'Haus', 1200),
+  ]
+  expect(ids(applyTable(mixed, meterTableSpec, { ...EMPTY_TABLE_STATE, sort: { column: 'consumption', dir: 'asc' } }).rows)).toEqual(['PV', 'Gas', 'Gas 2'])
+})

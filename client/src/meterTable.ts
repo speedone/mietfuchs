@@ -19,7 +19,8 @@ export const meterTableSpec: TableSpec<MeterTableRow> = {
     { id: 'name', label: 'Zähler', value: (r) => r.meter.name },
     { id: 'place', label: 'Zuordnung', value: (r) => r.place },
     { id: 'type', label: 'Sparte', value: (r) => typeRank(r.meter), then: (r) => r.meter.name },
-    { id: 'consumption', label: 'Verbrauch', value: (r) => typeRank(r.meter), then: (r) => r.consumption },
+    // Innerhalb der Sparte nach Einheit (m³ und kWh unter „Sonstiges“, Durchsicht Schritt 2 K2); die Rangzahl ist einstellig
+    { id: 'consumption', label: 'Verbrauch', value: (r) => `${typeRank(r.meter)} ${r.meter.unit}`, then: (r) => r.consumption },
   ],
   filters: TYPES.map((t) => ({ id: `type-${t}`, label: METER_TYPE_LABELS[t], group: 'Sparte', test: (r: MeterTableRow) => r.meter.type === t })),
 }

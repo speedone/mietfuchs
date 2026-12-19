@@ -368,6 +368,13 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
     return next
   }), [])
   const paymentView = useTableView({ id: 'zahlungen', rows: yearPayments, spec: paymentSpec, keep: dirtyPayments })
+  // Wer eine Zeile ändert, behält sie auch nach dem Speichern im Blick, bis sich Suche oder Filter ändern (Durchsicht
+  // Schritt 2, M1): sonst fiele der Fokus nach dem Speichern in eine ausgeblendete Zeile.
+  const pinPayment = paymentView.pin
+  const onPaymentDirty = useCallback((id: string, dirty: boolean) => {
+    markDirty(id, dirty)
+    if (dirty) pinPayment(id)
+  }, [markDirty, pinPayment])
   const markPaidBlocked = ledger ? markPaidBlockedReason(ledger.rows, year, new Date()) : null
   // Die Einzelheiten zur Fälligkeit (#334): ob die Feiertage am Stichtag gelesen oder abgeglichen sind, entscheidet der Text.
   const dueChecked = ledger?.asOf ? holidaysCheckedOn(ledger.asOf) : false
@@ -1008,9 +1015,9 @@ export default function Mietkonto({ focus, onFocusDone, onNavigate }: FocusProps
             </thead>
             <tbody>
               {paymentView.rows.map((p) => (
-                <PaymentRow key={p.id} payment={p} hidden={!paymentView.isShown(p.id)} onDirty={markDirty} tenancyName={tenancyName(p.tenancyId)} onSaved={load} shown={shownPayments.ids.includes(p.id)}
+                <PaymentRow key={p.id} payment={p} hidden={!paymentView.isShown(p.id)} onDirty={onPaymentDirty} tenancyName={tenancyName(p.tenancyId)} onSaved={load} shown={shownPayments.ids.includes(p.id)}
                   settlementLabel={p.designatedSettlement ? claims?.claims.find((c) => c.designation === p.designatedSettlement && c.tenancyId === p.tenancyId)?.label ?? null : null}
-                  stale={claims?.staleDesignations.some((x) => x.paymentId === p.id) ?? false} onDelete={deletePayment} onEdit={(x, rowDraft, discardRowDraft) => { editErrors.clear(); setEdit({ payment: x, form: { ...paymentToForm(x), kind: rowDraft.kind, designatedMonth: rowDraft.month }, discardRowDraft }) }}
+                  stale={claims?.staleDesignations.some((x) => x.paymentId === p.id) ?? false} onDelete={deletePayment} onEdit={(x, rowDraft, discardRowDraft) => { paymentView.pin(x.id); editErrors.clear(); setEdit({ payment: x, form: { ...paymentToForm(x), kind: rowDraft.kind, designatedMonth: rowDraft.month }, discardRowDraft }) }}
                   outside={ledger?.rows.some((r) => r.designatedOutside?.includes(p.id)) ?? false} />
               ))}
             </tbody>

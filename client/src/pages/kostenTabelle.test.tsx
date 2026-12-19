@@ -77,3 +77,15 @@ test('Sprung auf eine ausgefilterte Position nimmt den gemerkten Filter zurück'
   const section = await card()
   await waitFor(() => expect(shownItems(section)).toHaveLength(11))
 })
+
+// Durchsicht Schritt 2, K3: Passt keine Position, verschwindet die Tabelle; die Summe aller bleibt zu lesen.
+test('nichts passt: die Summe aller Positionen steht weiter da', async () => {
+  costItems = [...Array.from({ length: 10 }, (_, i) => item(`b${i}`, { amountCents: 1000 })), item('o1', { amountCents: 30000 })]
+  page()
+  const section = await card()
+  await waitFor(() => expect(shownItems(section)).toHaveLength(11))
+  fireEvent.change(within(section).getByRole('searchbox', { name: 'Suchen' }), { target: { value: 'gibtsnicht' } })
+  await waitFor(() => expect(section.querySelector('table')?.closest('[hidden]')).not.toBeNull())
+  const total = within(section).getByText(/^Summe aller Positionen:/)
+  expect(total.textContent).toContain(fmtEuro(40000))
+})

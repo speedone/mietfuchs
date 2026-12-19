@@ -91,6 +91,8 @@ export type TableResult<R> = {
   // Alle Zeilen in der gewählten Reihenfolge; zu sehen sind nur die in `shown`.
   rows: R[]
   shown: Set<string>
+  // Nur die Treffer von Suche und Filter (ohne Kopfzeilen und festgehaltene); dieselben wie `matching`
+  matched: ReadonlySet<string>
   total: number
   matching: number
   // Suche oder Filter wirken
@@ -113,6 +115,7 @@ export function applyPrepared<R>(prepared: PreparedTable<R>, state: TableState, 
     shown.add(keys[i] ?? '')
   })
   const matching = shown.size
+  const matched = new Set(shown)
   const known = new Set(keys)
   if (spec.parent) rows.forEach((r, i) => { const p = spec.parent?.(r); if (p != null && shown.has(keys[i] ?? '') && known.has(p)) shown.add(p) })
   for (const k of pinned) if (known.has(k)) shown.add(k)
@@ -135,6 +138,7 @@ export function applyPrepared<R>(prepared: PreparedTable<R>, state: TableState, 
   return {
     rows: order.map((i) => rows[i] as R),
     shown,
+    matched,
     total: rows.length,
     matching,
     narrowed: words.length > 0 || groups.size > 0,

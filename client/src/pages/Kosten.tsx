@@ -637,7 +637,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
   const costSpec = useMemo(() => costTableSpec(units), [units])
   const costView = useTableView({ id: 'kosten', rows: listedItems, spec: costSpec })
   const flat = costView.state.sort !== null || costView.result.narrowed
-  const shown = shownSum(listedItems, costView.result.shown, inRunningPeriod)
+  // Nur die Treffer, wie „n von m“ darüber (Durchsicht Schritt 2, S1)
+  const shown = shownSum(listedItems, costView.result.matched, inRunningPeriod)
 
   // Die Vorlagen gehören zum gewählten Jahr und Objekt; wechselt eines davon, schließt die Liste.
   useEffect(() => { setCarry(null) }, [key, propertyId])
@@ -1334,6 +1335,8 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
         {yearItems.length > 0 && (
           <>
           <TableTools view={costView} noun={{ one: 'Position', many: 'Positionen', none: 'Keine Position' }} placeholder="Kostenart, Beschreibung, Rechnungssteller, Betrag" />
+          {/* Durchsicht Schritt 2, K3: Ohne Treffer ist die Tabelle samt Fuß weg; die Summe aller bleibt zu lesen */}
+          {costView.noMatch && <p className="muted">{`Summe aller Positionen${yearItems.some(inRunningPeriod) ? ' (ohne laufende Heizperiode)' : ''}: ${fmtEuro(totalCents)}`}</p>}
           <div hidden={costView.noMatch}>
           <Table className="stacked">
             <thead>

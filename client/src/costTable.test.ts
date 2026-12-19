@@ -3,7 +3,7 @@
 // derselben Ausnahme der laufenden Heizperiode wie die Summe.
 import { expect, test } from 'vitest'
 import type { CostItem, Unit } from '../../shared/types.ts'
-import { applyTable, EMPTY_TABLE_STATE, visibleFilters } from './tableView'
+import { applyPrepared, applyTable, EMPTY_TABLE_STATE, prepareTable, visibleFilters } from './tableView'
 import { costTableSpec, shownSum } from './costTable'
 
 const units: Unit[] = [{ id: 'u1', propertyId: 'p', name: 'EG', areaM2: 50, participates: true }]
@@ -44,4 +44,12 @@ test('Summe der gezeigten: ohne laufende Heizperiode wie die Summe', () => {
   const running = (i: CostItem) => i.id === 'w'
   expect(shownSum(items, new Set(['w', 'g']), running)).toEqual({ count: 2, cents: 25000, running: true })
   expect(shownSum(items, new Set(['g', 'r']), running)).toEqual({ count: 2, cents: 75000, running: false })
+})
+
+// Durchsicht Schritt 2, S1: Eine festgehaltene Zeile, die nicht mehr passt, zählt nicht in „Summe der gezeigten“; wie
+// die Zahl „n von m“ darüber.
+test('Summe der gezeigten zählt nur Treffer, nicht festgehaltene Zeilen', () => {
+  const result = applyPrepared(prepareTable(items, spec), { ...EMPTY_TABLE_STATE, filters: ['with-receipt'] }, new Set(['g']))
+  expect(result.shown.has('g')).toBe(true)
+  expect(shownSum(items, result.matched, () => false)).toEqual({ count: result.matching, cents: 84000, running: false })
 })

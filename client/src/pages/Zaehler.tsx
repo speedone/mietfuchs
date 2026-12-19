@@ -299,7 +299,11 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
   const consumptionOf = useMemo(() => new Map(consumption.map((c) => [c.meterId, c])), [consumption])
   const readingsOf = useMemo(() => {
     const map = new Map<string, Reading[]>()
-    for (const r of readings) map.set(r.meterId, [...(map.get(r.meterId) ?? []), r])
+    for (const r of readings) {
+      const list = map.get(r.meterId)
+      if (list) list.push(r)
+      else map.set(r.meterId, [r])
+    }
     for (const list of map.values()) list.sort((a, b) => b.date.localeCompare(a.date))
     return map
   }, [readings])
