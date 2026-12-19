@@ -1,0 +1,1 @@
+ALTER TABLE `damages` ADD `kind` text;

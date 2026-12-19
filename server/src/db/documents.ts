@@ -73,7 +73,7 @@ const unitLabel = (name: string): string => `Wohnung ${name.trim() || 'ohne Name
 export async function resolveSubject(db: Executor, wantedProperty: string | null, unitId: string | null, tenancyId: string | null, equipmentId: string | null = null, workId: string | null = null, damageId: string | null = null): Promise<Subject> {
   if (damageId !== null) {
     if (tenancyId !== null || equipmentId !== null || workId !== null) throw new DocumentError(400, 'Ein Dokument hängt an einem Schaden oder an einem anderen Bezug, nicht an beidem. Bitte wählen Sie den Bezug neu.')
-    const [d] = await db.select({ propertyId: damages.propertyId, unitId: damages.unitId, title: damages.title }).from(damages).where(eq(damages.id, damageId))
+    const [d] = await db.select({ propertyId: damages.propertyId, unitId: damages.unitId, title: damages.title, kind: damages.kind }).from(damages).where(eq(damages.id, damageId))
     if (!d) throw new DocumentError(404, 'Diesen Schaden gibt es nicht (mehr). Bitte laden Sie die Seite neu.')
     if (unitId !== null && unitId !== d.unitId) throw new DocumentError(400, 'Schaden und Wohnung passen nicht zusammen. Bitte wählen Sie den Bezug neu.')
     if (wantedProperty !== null && wantedProperty !== d.propertyId) throw new DocumentError(409, 'Dieser Schaden gehört zu einem anderen Objekt. Geändert wurde nichts.')
@@ -82,7 +82,7 @@ export async function resolveSubject(db: Executor, wantedProperty: string | null
       const [u] = await db.select({ name: units.name }).from(units).where(eq(units.id, d.unitId))
       unitPart = u ? `, ${unitLabel(u.name)}` : ''
     }
-    return { propertyId: d.propertyId, unitId: d.unitId, tenancyId: null, equipmentId: null, workId: null, damageId, subjectLabel: `Schaden ${d.title.trim()}${unitPart}` }
+    return { propertyId: d.propertyId, unitId: d.unitId, tenancyId: null, equipmentId: null, workId: null, damageId, subjectLabel: `${d.kind === 'request' ? 'Meldung' : 'Schaden'} ${d.title.trim()}${unitPart}` }
   }
   if (workId !== null || equipmentId !== null) {
     if (tenancyId !== null) throw new DocumentError(400, 'Ein Dokument hängt an einem Gerät oder an einem Mietverhältnis, nicht an beidem. Bitte wählen Sie den Bezug neu.')

@@ -1934,6 +1934,18 @@ SmokeAlarmsDrawer.tsx, RentEquipmentSection.tsx.
   Filter `damage=`). Löschen eines Schadens leert die Verweise von Arbeiten und Dokumenten; eine Wohnung mit Schäden
   lässt sich nicht verschieben, gelöscht fallen sie mit (`unitDependents.damages`); ein Objekt mit Schäden lässt sich
   nicht löschen. Abrechnung, Mietkonto und die Zahlen der Steuer lesen nichts davon. Tests: api-schaeden.test.ts.
+- **Meldungen** (#893, Entwurf docs/superpowers/specs/2026-12-19-meldungen-design.md): ein Schaden mit `kind:
+  'request'` (fehlt `kind` im Rumpf, bleibt die gespeicherte Art; neu ohne ist es ein Schaden). Eine Meldung hat
+  Ursache `unknown` und keine Versicherung (400 sonst, auch beim Wechsel der Art), Sätze nennen „Meldung“, ebenso der
+  Bezug der Dokumente („Meldung …“, folgt einem Wechsel der Art) und der Titel im Verlauf (`renamedSubject` in
+  journal.ts). Stand `declined` („abgelehnt oder zurückgezogen“) gilt wie `done` als abgeschlossen (`isDamageClosed`),
+  ohne Tag, und nur bei der Meldung (400 bei neuem Schaden, beim Wechsel zum Schaden und beim Setzen an einem Schaden;
+  ein Schaden aus älteren Daten behält ihn, die Oberfläche zeigt ihn dann als gesperrte Wahl). **Erledigt über die Arbeit**: `damageDone: true` an `POST/PUT /api/works` (nur `true`/`false`, sonst 400)
+  setzt den verknüpften Eintrag auf `done` mit dem Tag der Arbeit, solange er offen oder beauftragt ist; ein Tag vor
+  „bemerkt am“ ist 400, und zwar vor jedem Schreiben (`requireDamageDone`, writeData rollt nicht zurück). Ein späterer
+  Wechsel des Tags der Arbeit zieht nicht nach, Löschen der Arbeit öffnet nicht wieder. In „Demnächst fällig“ eine
+  Sammelzeile `requestsOpen` (Zahl, Tag der ältesten, `date` heute), nicht in der Kalenderdatei. Tests:
+  api-meldungen.test.ts.
 
 ## Dokumente (#802, #192)
 
@@ -1993,7 +2005,8 @@ components/TenancyFileDrawer.tsx (Akte).
     stellt alles her. `GET /api/tenancies/:id/dependents` und `unitDependents` nennen `documentsKeptAnyway`.
   - **Baum** (shared/archiveTree.ts, `buildArchiveTree`): abgeleitet, nie gespeichert (5.1, 5.1a, 5.2, 14.6, 15).
     Schaden und Arbeit stehen auch ohne Datei im Baum (#892); ein Schaden mit `tenancyId` steht zusätzlich als Verweis
-    unter „Schäden“ im Ordner des Mietverhältnisses (Kennungen `ref:<Mietverhältnis>:<Kennung>`, `refOf` aufs Original,
+    unter „Schäden“ (eine Meldung, #893: unter „Meldungen“, am Gerät mit „Meldung:“ davor; die Gruppe erscheint nur mit
+    Inhalt, Kennungen `requests:<Platz>` und `requests:tenancy:<Mietverhältnis>`) im Ordner des Mietverhältnisses (Kennungen `ref:<Mietverhältnis>:<Kennung>`, `refOf` aufs Original,
     kein Platz in `slots`); `planArchiveZip` nimmt einen Verweis nur, wenn sein Original nicht im selben Zweig steht.
     `GET /api/archive` liefert seine Angaben über alle Objekte in einem Abruf (`archiveInputOf`, dieselben wie das ZIP);
     die Seite „Unterlagen“ baut daraus den Baum. `POST /api/documents` nimmt `folderId` (Ordner bestimmt Objekt und

@@ -766,6 +766,9 @@ export type UpcomingDeadline =
   // zu #801): eine Sammelzeile je Objekt mit ihrer Zahl statt einer Mahnung je Gerät. `date` ist heute; kein Termin, kein
   // Ereignis für eine Kalenderdatei. Empfehlungen ohne Datum stehen nur im Reiter „Anstehend“.
   | { kind: 'dutiesMissingDate'; id: string; date: string; count: number }
+  // Offene Meldungen von Mietern (#893, Entwurf 2026-12-19-meldungen-design.md, E9): eine Sammelzeile je Objekt mit ihrer
+  // Zahl und dem Tag der ältesten (`oldest`). Das Gesetz nennt keine Frist; `date` ist heute, kein Ereignis der Kalenderdatei.
+  | { kind: 'requestsOpen'; id: string; date: string; count: number; oldest: string }
   // Eigener Termin (#801, PR 4, Entwurf 9.2), solange nicht erledigt; `allProperties`: gilt für alle Objekte und steht
   // in der Übersicht über alle Objekte nur einmal.
   | { kind: 'custom'; id: string; date: string; reminderId: string; title: string; unitName: string | null; repeatMonths: number | null; allProperties: boolean; note: string | null }
@@ -2146,7 +2149,10 @@ export type WorkEntry = Work & { costItemIds: string[], dutyEquipmentIds: string
 // selbst gibt es nicht. `cause` mit Voreinstellung `unknown`; `insurance` `null` heißt nicht angegeben.
 export type DamageCause = 'wear' | 'tenant' | 'thirdParty' | 'chance' | 'unknown'
 export type DamageInsurance = 'none' | 'claimed' | 'paid' | 'refused'
-export type DamageStatus = 'open' | 'commissioned' | 'done'
+export type DamageStatus = 'open' | 'commissioned' | 'done' | 'declined'
+// Meldung (#893, Entwurf 2026-12-19-meldungen-design.md, E1): ein offenes Anliegen des Mieters, gespeichert als Zeile der
+// Schäden mit `kind: 'request'`; `null` heißt Schaden. Eine Meldung hat keine Ursache (`unknown`) und keine Versicherung.
+export type DamageKind = 'request'
 export type Damage = {
   id: string
   propertyId: string
@@ -2161,6 +2167,7 @@ export type Damage = {
   insurance: DamageInsurance | null
   status: DamageStatus
   doneOn: string | null
+  kind: DamageKind | null
 }
 
 // Die Summe für die 15-%-Grenze nach § 6 Abs. 1 Nr. 1a EStG (#261, #801 PR 7, Entwurf 8.3), gerechnet vom Server

@@ -19,7 +19,7 @@ import { withDeviceAgreement } from './deviceKeyForm'
 import { emptyEquipmentForm, emptySmokeAlarmsForm, equipmentFormBody, formFromEquipment, lastDoneDuties, smokeAlarmsBody } from './equipmentForm'
 import { withDuty, withPlace, workBody, workFormOf } from './workForm'
 import { invoiceLinkBody, workInvoiceForm, workInvoiceStart } from './workInvoice'
-import type { Meter, WorkEntry } from '../../shared/types.ts'
+import type { Damage, Meter, WorkEntry } from '../../shared/types.ts'
 import { damageBody, damageFormOf } from './damageForm'
 import { dutySettingsBody, dutySettingsFormOf } from './dutyForm'
 import { parkingBody } from './parkingForm'
@@ -252,6 +252,20 @@ test('Arbeiten und Schäden: am Haus, an der Wohnung und am Gerät angelegt und 
     const storedWork = (await s.api<Parameters<typeof workFormOf>[0][]>('/api/works')).find((w) => w?.id === work.id) ?? null
     await send('PUT', `/api/works/${work.id}`, bodyOf(workBody({ ...workFormOf(storedWork, TODAY), note: 'geändert' }, TODAY)))
   }
+})
+
+// #893: Meldung mit dem Rumpf des Formulars, erledigt über die Arbeit mit „Meldung damit erledigt“.
+test('Meldung: angelegt, geändert und über die Arbeit erledigt, mit den Rümpfen der Formulare', async () => {
+  const unit = units[0] ?? expect.unreachable('keine Wohnung')
+  const place = `unit:${unit.id}`
+  const request = await send<Damage>('POST', '/api/damages', bodyOf(damageBody({ ...damageFormOf(null, TODAY, place, [], [], 'request'), title: 'Abfluss verstopft' }, TODAY)))
+  expect(request.kind).toBe('request')
+  await send('PUT', `/api/damages/${request.id}`, bodyOf(damageBody({ ...damageFormOf(request, TODAY), description: 'Bad' }, TODAY)))
+  const damages = await s.api<Damage[]>('/api/damages')
+  const form = workFormOf(null, TODAY, { place, kind: 'repair', damageId: request.id, damageDone: true })
+  await send('POST', '/api/works', bodyOf(workBody(form, TODAY, damages)))
+  const done = (await s.api<Damage[]>('/api/damages')).find((d) => d.id === request.id)
+  expect(done).toMatchObject({ kind: 'request', status: 'done', doneOn: TODAY })
 })
 
 test('Rechnung aus der Arbeit (Praxisrunde B): Position aus der Vorbelegung angelegt, dann über den Teilrumpf mit der Arbeit verknüpft', async () => {

@@ -300,6 +300,13 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   `crossPropertyViolations` prüft beim Wiederherstellen, dass Wohnung, Gerät, Mietverhältnis und die Verweise von Arbeit
   und Dokument im selben Objekt liegen. Journal (Bereich `equipment`), Rücksprung, Backup und Vorversion kennen die
   Tabelle; der eingefrorene Eingang, der Validator und der Umstieg nicht. Keine Datenanweisung.
+- **Meldungen** (#893, Schritte 0152 und 0153): 0152
+  `ALTER TABLE damages ADD kind` (NULL = Schaden, `'request'` = Meldung), 0153 Neubau von `damages` mit den Bedingungen
+  `damages_kind_known` und dem Stand `declined` („abgelehnt oder zurückgezogen“, ohne Tag) in `damages_status_known`;
+  Spalte und Bedingung nie im selben Schritt. Keine Datenanweisung: alle bisherigen Zeilen bleiben Schäden. `toDamage`
+  liest jeden anderen Wert als NULL. Journal, Rücksprung, Backup und Vorversion nehmen die Spalte mit; der eingefrorene
+  Eingang, der Validator und der Umstieg kennen sie nicht. `undoLastStep` in api-umzug.test.ts hat für 0153 nichts
+  zurückzunehmen.
 - **Sammelerledigung** (#801, Praxisrunde A, Schritt 0123): `work_equipment` (Arbeit und Gerät, je CASCADE): die Geräte,
   für die eine Prüfung oder Wartung am Haus ihre `duty_key` erledigt (`WorkEntry.dutyEquipmentIds`). Ein einzelnes Gerät
   steht weiter in `works.equipment_id` ohne Zeile hier; ein gelöschtes Gerät fällt aus der Arbeit, die Arbeit bleibt.

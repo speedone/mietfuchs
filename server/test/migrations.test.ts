@@ -348,6 +348,9 @@ const VEROEFFENTLICHT: Record<string, string> = {
   // Termine der Vorlage des Anschreibens (#1038): zwei neue Tabellen mit Bedingungen, sonst nichts.
   '0150_vorlage_termine': 'ec60781e186124ca7a3575311da04763764ebc408f2955790c1d9f66e6b5a4e9',
   '0151_mieternummer_druck': 'b093253e22558604ac6729e1124a0477a0f0a812e7bb549f84ef3f289dd7a494',
+  // Meldungen (#893): Spalte `damages.kind`, dann der Neubau mit ihrer Bedingung und dem Stand `declined`.
+  '0152_meldung': 'a570310d73f4303b9c61fe61c9c1382975c97c40a3d82a212850a7a5a42cb48d',
+  '0153_meldung_bedingungen': 'c2d9a216f912635981b423d2ba3590f1e1afebd82db13e82be56c634474584be',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {
