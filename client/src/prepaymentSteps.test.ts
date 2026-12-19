@@ -126,3 +126,19 @@ test('#762 K2: eine frühere Ankündigung, die selbst zu spät ging, zählt nich
   const stand = { letters: { t1: { adjustment: { mode: 'suggestion', newCents: 5000, from: '2026-05' } } } }
   expect(sentMonthLines(letters, [{ tenancyId: 't1', tenantName: 'Erika' }], '2026-08-10', announcedBefore([{ sentAt: '2026-06-15', settlement: stand }]))).toHaveLength(1)
 })
+
+// #1038, Durchsicht: Geprüft wird gegen die Vorgabe, mit der der Brief entstand (`dates.adjustFromMonths`, eingefroren), nicht
+// gegen den festen übernächsten Monat.
+test('#1038: Versanddatum gegen die Vorgabe der Vorlage', () => {
+  const letter = (from: string, months?: number) => ({ adjustment: { mode: 'suggestion', newCents: 5000, from }, ...(months ? { dates: { adjustFromMonths: months } } : {}) }) as unknown as StatementLetter
+  const st = [{ tenancyId: 't1', tenantName: 'Erika' }] as unknown as Statement[]
+  // „Nächster Monat“: April für einen Versand im März ist die Vorgabe, keine Warnung.
+  expect(sentMonthLines({ t1: letter('2026-04', 1) }, st, '2026-03-03')).toEqual([])
+  // Versand im April für Mai: weiter keine Warnung, Mai ist der nächste Monat nach dem Versand.
+  expect(sentMonthLines({ t1: letter('2026-05', 1) }, st, '2026-04-02')).toEqual([])
+  // Drei Monate: Juni für März passt, Versand im April nicht mehr; der Satz nennt die Vorlage, nicht Mietfuchs.
+  expect(sentMonthLines({ t1: letter('2026-06', 3) }, st, '2026-03-03')).toEqual([])
+  const late = plain(sentMonthLines({ t1: letter('2026-06', 3) }, st, '2026-04-02')[0] ?? '')
+  expect(late).toMatch(/später als die Vorgabe der Vorlage vorsieht \(der 3\. Monat nach dem Versand wäre Juli 2026\)/)
+  expect(late).not.toMatch(/Mietfuchs/)
+})

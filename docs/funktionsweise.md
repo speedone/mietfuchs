@@ -33,7 +33,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    (Abrechnung, Rechnung, Kaution, Mietkonto, Mieterhöhung). „Notiz lesen“ in der Zeile öffnet die Notiz zum Mietverhältnis
    ohne Formular, ebenso bei einer Notiz in den Unterlagen; „Bearbeiten“ führt ins Formular. Eine eigene
    **Mieternummer** (wahlfrei, nach deinem Muster) steht unter dem Namen, die Suche der Unterlagen findet darüber
-   Mietverhältnis und Dokumente; dieselbe Nummer an einem zweiten Mietverhältnis sagt das Feld an. Personenzahl, Vorauszahlung, Kaltmiete und Pauschale werden als
+   Mietverhältnis und Dokumente; dieselbe Nummer an einem zweiten Mietverhältnis sagt das Feld an. Auf Brief und
+   Aufstellung steht sie, wenn du im Fenster „Drucken“ „Mieternummer“ anhakst; der Platzhalter `{Mieternummer}` setzt sie
+   in jeden Text des Anschreibens, etwa in den Verwendungszweck. Mit dem Abschluss friert sie im Anschreiben ein. Beim
+   Mieterwechsel beginnt der Nachmieter ohne Nummer ([#1011](https://github.com/speedone/mietfuchs/issues/1011)). Personenzahl, Vorauszahlung, Kaltmiete und Pauschale werden als
    **Staffel** geführt („ab X gilt Y“): Geburt, Auszug einzelner Personen oder
    Vorauszahlungs-Erhöhungen brauchen kein neues Mietverhältnis. Führst du deine Mieter in einer
    Tabelle, liest „Mietverhältnisse einlesen“ sie aus einer CSV-Datei ein (Spalten Wohnung, Mieter,
@@ -219,7 +222,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    desselben Objekts (neues Mietverhältnis mit demselben Namen, das am Tag des Briefs läuft) zählt nicht als Auszug.
    Zahlt ein Mieter per Lastschrift (beim Mietverhältnis **„Zahlungsweg“** „Lastschrift (SEPA-Mandat)“, Voreinstellung
    „Überweisung“), steht bei einer Nachzahlung der Baustein „Nachzahlung bei Lastschrift“: Er kündigt den Einzug mit
-   Betrag und Tag an (`{Einzugstag}`: Datum des Briefs plus Zahlungsfrist, mindestens 14 Tage) und nennt mit hinterlegter
+   Betrag und Tag an (`{Einzugstag}`: Datum des Briefs plus Zahlungsfrist oder die Tage aus der Vorlage, mindestens 14 Tage) und nennt mit hinterlegter
    IBAN deren letzte vier Stellen (`{Einzugskonto}`); ein QR-Code zum Bezahlen entfällt, der Ergebniskasten nennt den Tag
    des Einzugs. Die Abrechnung ist so die Vorabankündigung, die nach dem SEPA-Regelwerk (EPC016-06, PT-04.02) spätestens
    14 Kalendertage vor dem Einzug hinausgehen muss, sofern nichts anderes vereinbart ist; fällig wird die Nachzahlung mit
@@ -227,6 +230,15 @@ Kurzfassung steht im [README](../README.md#funktionen).
    trag das Versanddatum ein. Einziehen darfst du nur, wenn das Mandat die Nachzahlung umfasst. Ein eigener Text zur
    Nachzahlung gilt bei Lastschrift nicht; „Zu prüfen“ sagt es. Ein Guthaben steht wie bisher im Baustein „Guthaben“
    (erstattet oder mit der nächsten Mietzahlung verrechnet, bei Lastschrift also im nächsten Monat weniger eingezogen).
+   **Termine im Anschreiben** ([#1038](https://github.com/speedone/mietfuchs/issues/1038)): In der Vorlage des
+   Anschreibens (für alle Objekte oder ein Objekt) legst du unter „Termine im Anschreiben“ fest, nach wie vielen Tagen ab
+   dem Datum des Briefs ein Guthaben erstattet und eine Nachzahlung per Lastschrift eingezogen wird (mindestens 14 Tage)
+   und ab welchem Monat nach dem Brief die neue Vorauszahlung gilt (Vorgabe: übernächster Monat; die Wahl beim Mieter geht
+   vor, nie ein Monat im abgerechneten Zeitraum). Mit den Platzhaltern `{Zahlungstag}` (Nachzahlung, Datum des Briefs plus
+   Zahlungsfrist) und `{Erstattungstag}` (Guthaben) steht statt der Frist in Tagen ein Datum im Brief; nennt der Text der
+   Nachzahlung `{Zahlungstag}`, sagt auch der Ergebniskasten „bis zum …“. Fällig werden Nachzahlung und Guthaben mit dem
+   Zugang (BGH VIII ZR 261/07); ein Datum im Brief ist ein Zahlungsziel und setzt ohne Mahnung nicht in Verzug (BGH
+   III ZR 91/07). Ohne Angabe bleibt alles wie bisher.
    Schuldet ein Mieter mit Guthaben noch Grundmiete fälliger Monate, kannst du das Guthaben **aufrechnen**, statt es
    auszuzahlen ([#1013](https://github.com/speedone/mietfuchs/issues/1013)): in seiner Vorschau unter „Anschreiben
    bearbeiten“ mit „Guthaben mit offener Grundmiete aufrechnen“, nie vorgewählt und erst nach der Bestätigung, dass er

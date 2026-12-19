@@ -333,3 +333,17 @@ test('Kann S1-6a: Stellplatz beim Kleinunternehmer, Staffel netto: Übernahme ge
   const vatAtGross = (id: string, month: string): MonthVat | null => { const t = gross.find((x) => x.id === id); return t ? vatTreatmentAt(t, 'stellplatz', 'smallBusiness', month) : null }
   assert.equal(planPrepaymentSteps(input({ letters: [shopLetter('gross')], tenancies: gross, vatAt: vatAtGross })).items[0]?.state, 'pending')
 })
+
+// #1038, Durchsicht: Die Sätze zum Versand prüfen gegen die Vorgabe, mit der der Brief entstand (`adjustFromMonths`, aus dem
+// eingefrorenen Anschreiben), nicht gegen den festen übernächsten Monat.
+test('#1038: Versand gegen die Vorgabe der Vorlage, auch für einen Brief ohne Monat', () => {
+  const next = (over: Partial<StepInput>, from: string | null = '2026-04') => one({ letters: [{ tenancyId: 't1', tenantName: 'Erika', unitName: 'EG', cents: 5000, from, adjustFromMonths: 1 }], ...over })
+  assert.deepEqual(next({}).notes, [])
+  assert.deepEqual(next({ sentAt: '2026-04-02' }, '2026-05').notes, [])
+  const three = one({ letters: [{ tenancyId: 't1', tenantName: 'Erika', unitName: 'EG', cents: 5000, from: '2026-06', adjustFromMonths: 3 }], sentAt: '2026-04-02' })
+  assert.match(three.notes.join(' '), /später als die Vorgabe der Vorlage vorsieht \(der 3\. Monat nach dem Versand wäre Juli 2026\)/)
+  assert.doesNotMatch(three.notes.join(' '), /Mietfuchs/)
+  // Eingefroren im Anschreiben
+  const stand = { mietfuchsFormat: 2, statements: [{ tenancyId: 't1', tenantName: 'Erika', unitName: 'EG' }], letters: { t1: { adjustment: { mode: 'suggestion', newCents: 5000, from: '2026-04' }, dates: { adjustFromMonths: 1 } } } }
+  assert.equal(frozenStepLetters(stand)[0]?.adjustFromMonths, 1)
+})
