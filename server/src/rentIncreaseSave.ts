@@ -132,6 +132,8 @@ export function buildBasis(i: BasisInput): RentIncreaseBasis {
       operatingCents: rateAtMonth(t.prepayments, month), heatingCents: rateAtMonth(t.heatingPrepayments ?? [], month), flatRateCents: rateAtMonth(t.flatRates ?? [], month),
       ...(t.parking === 'separate' ? { parkingCents: rateAtMonth(t.parkingRents ?? [], month), ...(t.parkingLabel ? { parkingLabel: t.parkingLabel } : {}) } : {}),
       ...(i.announced ? { announced: i.announced } : {}),
+      // #1041: die Vergütung als Hauswart für die Aufschlüsselung, nur wenn es eine gibt (sonst bleibt die Grundlage wie vorher)
+      ...(rateAtMonth(t.caretakerFees ?? [], month) > 0 ? { caretakerCents: rateAtMonth(t.caretakerFees ?? [], month) } : {}),
     },
     sentPlan: null,
     texts: i.texts ?? mergeRentLetterTexts(i.letter.texts),

@@ -122,3 +122,22 @@ test('angekündigte Vorauszahlung: nur versendet, nur die jüngste, übernommen 
   // Anderer Mieter: nichts.
   assert.equal(announcedPrepayment([sent([{ ...letter, tenancyId: 't2' }])], t, '2027-03'), null)
 })
+
+// #1041: Ausstattung je Vergleichswohnung freiwillig (keine Pflichtangabe, Register bgb.rent-comparables-equipment), die
+// Wohnung des eigenen Bestands als Kennung (für den Hinweis bei eigener Erhöhung), die Aufschlüsselung zum Einschalten.
+// Ohne die Angaben bleibt der Rumpf wie vorher: keine Felder, die vorher nicht da waren.
+test('#1041 Schreiben: Ausstattung und Wohnung des Bestands je Vergleichswohnung nur mit Angabe, Aufschlüsselung nur eingeschaltet', () => {
+  const one = { address: 'Ahornweg 3', location: '1. OG links', areaM2: 58, centsPerM2: 1020 }
+  const plain = ok(rentIncreaseLetterOf({ ...BASE, justification: 'comparables', qualifiedSurvey: 'no', comparables: [{ ...one, equipment: '  ' }, { ...one, unitId: '' }, one] }, 'comparison'))
+  assert.deepEqual(plain.comparables, [one, one, one])
+  assert.equal('breakdown' in plain, false)
+  const rich = ok(rentIncreaseLetterOf({ ...BASE, justification: 'comparables', qualifiedSurvey: 'no', breakdown: true, comparables: [{ ...one, equipment: ' Balkon, Einbauküche ', unitId: 'u7' }, one, one] }, 'comparison'))
+  assert.deepEqual(rich.comparables[0], { ...one, equipment: 'Balkon, Einbauküche', unitId: 'u7' })
+  assert.equal(rich.breakdown, true)
+  // Zu lang ist eine Meldung am Feld; bei einem anderen Begründungsmittel fällt alles weg.
+  assert.deepEqual(fields(rentIncreaseLetterOf({ ...BASE, justification: 'comparables', qualifiedSurvey: 'no', comparables: [{ ...one, equipment: 'x'.repeat(301) }, one, one] }, 'comparison')), ['comparables.0.equipment'])
+  // Bei der Indexmiete gibt es keine Vergleichswohnungen, die Aufschlüsselung aber auch.
+  const index = ok(rentIncreaseLetterOf({ ...BASE, breakdown: true }, 'index'))
+  assert.equal(index.breakdown, true)
+  assert.equal('breakdown' in ok(rentIncreaseLetterOf({ ...BASE, breakdown: false }, 'index')), false)
+})

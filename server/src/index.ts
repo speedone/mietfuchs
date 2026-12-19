@@ -40,7 +40,7 @@ import type { TakenConflict, BillingPeriod, CostItem, Meter, FuelGapQuestion, He
 import { closeWithQuestions, type CloseQuestion, type FuelAnswer, type PrepaymentAnswer } from './closeQuestion.ts'
 import { euro } from '../../shared/operatingPower.ts'
 import { planRentIncrease, rentIncreaseRequestOf } from './rentIncrease.ts'
-import { rentComparablesOf } from './rentComparables.ts'
+import { comparableUses, rentComparablesOf } from './rentComparables.ts'
 import { announcedPrepayment, buildBasis, decided as decidedRentIncrease, decisionProblem, sentOf as sentRentIncrease, DECISION_TITLES as RENT_INCREASE_DECISION_TITLES, undoOf as undoRentIncrease, draftOf as draftOfRentIncrease, draftProblem, increaseToken as rentIncreaseToken, isDecision as isRentIncreaseDecision, isOpen as isOpenRentIncrease, planToken, RentIncreaseError, sendProblem, sendRequest, stepOf as rentIncreaseStepOf, stepWritten as rentStepWritten, viewOf as rentIncreaseViewOf, withoutStep, withStep, writesStep } from './rentIncreaseSave.ts'
 import { deleteRentIncrease, insertRentIncrease, readRentIncrease, readRentIncreases, readRentIncreasesOf, replaceRentIncrease } from './db/rentIncreases.ts'
 import { rentIncreaseBasisProblem, rentIncreaseLetterOf, rentSenderWarning } from '../../shared/rentIncreaseLetter.ts'
@@ -3827,10 +3827,27 @@ app.get('/api/tenancies/:id/rent-increase/comparables', async (req, res) => {
     const units: readonly Unit[] = stock.units
     const tenancies: readonly Tenancy[] = stock.tenancies
     const properties: readonly Property[] = stock.properties
-    return rentComparablesOf({ today: today(), tenancyId: String(req.params.id), units, tenancies, properties })
+    // #1041: die Ausstattung als Vorschlag und, an welchen Wohnungen selbst ein Verlangen offen ist
+    const equipment = (await Promise.all(properties.map((p) => listEquipment(db, p.id)))).flat()
+    const open = (await readRentIncreasesOf(db, tenancies.map((t) => t.id))).filter(isOpenRentIncrease)
+    return rentComparablesOf({ today: today(), tenancyId: String(req.params.id), units, tenancies, properties, equipment, openIncreaseTenancyIds: new Set(open.map((x) => x.tenancyId)) })
   })
   if (!offer) return res.status(404).json({ error: NO_TENANCY })
   res.json(offer)
+})
+// #1041: In welchen offenen Verlangen anderer Mietverhältnisse dient die Wohnung als Vergleichswohnung (rentComparables.ts,
+// `comparableUses`)? Das Fenster „Mieterhöhung“ nennt es als Hinweis. Nur lesend, über alle Objekte.
+app.get('/api/tenancies/:id/rent-increase/comparable-uses', async (req, res) => {
+  const uses = await readData(async (db) => {
+    const stock = await readStock(db)
+    const tenancies: readonly Tenancy[] = stock.tenancies
+    const tenancyId = String(req.params.id)
+    if (!tenancies.some((t) => t.id === tenancyId)) return null
+    const increases = await readRentIncreasesOf(db, tenancies.filter((t) => t.id !== tenancyId).map((t) => t.id))
+    return comparableUses({ tenancyId, units: stock.units, properties: stock.properties, tenancies, increases })
+  })
+  if (!uses) return res.status(404).json({ error: NO_TENANCY })
+  res.json(uses)
 })
 
 // Mieterhöhung (#191, PR 3): Entwurf, Versand, Antwort, Löschen; Regeln in rentIncreaseSave.ts, Zeilen in

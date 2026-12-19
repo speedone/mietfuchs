@@ -99,6 +99,24 @@ test('Mieterhöhung, Schreiben: Entwurf anlegen mit Marke, eingefrorener Grundla
   }
 })
 
+// #1041: Die Aufschlüsselung ist eine Angabe des Schreibens; die Vergütung als Hauswart im Monat des Wirksamwerdens friert
+// mit den Vorauszahlungen ein, nur wenn es eine gibt. Ausstattung und Wohnung des Bestands je Vergleichswohnung ebenso.
+test('#1041 Schreiben: Aufschlüsselung, Vergütung als Hauswart und Ausstattung der Vergleichswohnungen eingefroren', async () => {
+  const c = await setup([{ from: '2020-01', monthlyCents: 50000 }], { caretakerFees: [{ from: '2024-01', monthlyCents: 8000 }] })
+  try {
+    const [first, ...rest] = LETTER.comparables
+    if (!first) return assert.fail('keine Vergleichswohnung')
+    const letter: RentIncreaseLetterInput = { ...LETTER, breakdown: true, comparables: [{ ...first, equipment: 'Balkon', unitId: c.u.id }, ...rest] }
+    const res = await c.create(COMPARISON, letter)
+    assert.equal(res.status, 201, await res.clone().text())
+    const b = (await jsonOf<RentIncreaseView>(res)).basis
+    assert.deepEqual(b.letter, letter)
+    assert.deepEqual(b.prepayments, { operatingCents: 15000, heatingCents: 0, flatRateCents: 0, caretakerCents: 8000 })
+  } finally {
+    c.s.stop()
+  }
+})
+
 test('Mieterhöhung, Merkmale (#831): Zu- und Abschläge über Plan, Entwurf und Versand, vom Mieter Geschaffenes außer Betracht', async () => {
   const c = await setup()
   try {

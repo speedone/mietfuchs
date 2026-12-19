@@ -3,7 +3,7 @@
 // Vergleichswohnungen, Antworten je Stand.
 import { expect, test } from 'vitest'
 import type { RentComparableCandidate, RentIncreaseBasis, RentIncreasePlan } from './types'
-import { sendQuestion, comparableUnitOptions, takeComparable, COMPARABLES_RENT_HINT, COMPARABLES_STOCK_HINT, comparablesSourceLine, comparisonFromComparables, draftUnavailable, followComparables, followPlanRange, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, senderNote, undoStep, UNDO_INTRO, DECISION_LABELS, RENT_INCREASE_STATUS_LABELS, decisionQuestion, type RentLetterValue } from './rentIncreaseLetterForm'
+import { sendQuestion, comparableUnitOptions, takeComparable, COMPARABLES_RENT_HINT, COMPARABLES_STOCK_HINT, comparablesSourceLine, comparisonFromComparables, draftUnavailable, followComparables, followPlanRange, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, senderNote, undoStep, UNDO_INTRO, DECISION_LABELS, RENT_INCREASE_STATUS_LABELS, decisionQuestion, type RentLetterValue, COMPARABLES_EQUIPMENT_HINT, comparableUseNote, draftFrozenNote } from './rentIncreaseLetterForm'
 
 const start = rentLetterStart({ tenantName: 'Erika Mustermann' })
 const ready: RentLetterValue = {
@@ -24,7 +24,7 @@ test('Rumpf: Beträge in Cent, Monat als JJJJ-MM; Meldungen am Feld', () => {
   expect(ok.body.survey).toEqual({ name: 'Mietspiegel Musterstadt', asOf: '2023-04', field: 'Baujahr 1950 bis 1964', rangeLowCentsPerM2: 850, rangeHighCentsPerM2: 1100, availableAt: 'www.musterstadt.de' })
   const bad = rentLetterInput({ ...ready, qualifiedSurvey: '', survey: { ...ready.survey, low: 'acht' } }, 'comparison')
   expect('problems' in bad && bad.problems.map((p) => p.field)).toEqual(['survey.range', 'qualifiedSurvey'])
-  const comparables = rentLetterInput({ ...ready, justification: 'comparables', comparables: start.comparables.map(() => ({ unitId: '', address: 'Ahornweg 3', location: '', area: '58', perM2: '10,20' })) }, 'comparison')
+  const comparables = rentLetterInput({ ...ready, justification: 'comparables', comparables: start.comparables.map(() => ({ unitId: '', address: 'Ahornweg 3', location: '', area: '58', perM2: '10,20', equipment: '' })) }, 'comparison')
   expect('problems' in comparables && comparables.problems.map((p) => p.field)).toEqual(['comparables.0.location', 'comparables.1.location', 'comparables.2.location'])
 })
 
@@ -178,7 +178,7 @@ test('Schreiben: bei der Vergleichsmiete auch mit fehlenden Angaben sichtbar, an
 test('Vergleichswohnungen: die niedrigste Miete je m² wird die Vergleichsmiete, eine eigene Eingabe bleibt (#793)', () => {
   const flats = (...perM2: string[]): RentLetterValue => ({
     ...start, justification: 'comparables',
-    comparables: perM2.map((p) => ({ unitId: '', address: 'Ahornweg 3', location: 'EG', area: '60', perM2: p })),
+    comparables: perM2.map((p) => ({ unitId: '', address: 'Ahornweg 3', location: 'EG', area: '60', perM2: p, equipment: '' })),
   })
   const empty = { comparison: '', comparisonAuto: '' }
   // Erst wenn alle drei eine Miete je m² haben.
@@ -208,7 +208,7 @@ test('Vergleichswohnungen: die niedrigste Miete je m² wird die Vergleichsmiete,
 
 const flatsOf = (...perM2: string[]): RentLetterValue => ({
   ...start, justification: 'comparables',
-  comparables: perM2.map((p) => ({ unitId: '', address: 'Ahornweg 3', location: 'EG', area: '60', perM2: p })),
+  comparables: perM2.map((p) => ({ unitId: '', address: 'Ahornweg 3', location: 'EG', area: '60', perM2: p, equipment: '' })),
 })
 
 test('Vergleichswohnungen: anderes Begründungsmittel nimmt den übernommenen Wert zurück, nur Änderungen der Wohnungen zählen (Durchsicht S3, K1)', () => {
@@ -243,7 +243,7 @@ test('Vergleichswohnungen: eine Zeile unter den Wohnungen sagt, welcher Wert als
 
 const candidate = (unitId: string, over: Partial<RentComparableCandidate> = {}): RentComparableCandidate => ({
   unitId, propertyName: 'Haus A', sameProperty: true, unitName: `Wohnung ${unitId}`, address: 'Gartenweg 1, 12345 Musterstadt',
-  location: '1. OG', areaM2: 61.5, centsPerM2: 1200, rentSince: '2022-03', ...over,
+  location: '1. OG', areaM2: 61.5, centsPerM2: 1200, rentSince: '2022-03', equipment: '', increaseOpen: false, ...over,
 })
 
 test('Bestand: die Auswahl je Vergleichswohnung nennt Wohnung, Objekt, Fläche und Miete je m²; schon gewählte stehen in den anderen nicht', () => {
@@ -280,11 +280,53 @@ test('Bestand: ein gewählter Wert steht immer in den Optionen, auch wenn die Wo
 
 test('Bestand: übernommen werden Anschrift, Lage, Fläche und Miete je m² in der Schreibweise der Felder; der Rumpf ist gültig', () => {
   const taken = takeComparable(candidate('a'))
-  expect(taken).toEqual({ unitId: 'a', address: 'Gartenweg 1, 12345 Musterstadt', location: '1. OG', area: '61,5', perM2: '12,00' })
+  expect(taken).toEqual({ unitId: 'a', address: 'Gartenweg 1, 12345 Musterstadt', location: '1. OG', area: '61,5', perM2: '12,00', equipment: '' })
   const letter: RentLetterValue = { ...ready, justification: 'comparables', comparables: [taken, takeComparable(candidate('b')), takeComparable(candidate('c'))] }
   const ok = rentLetterInput(letter, 'comparison')
   if (!('body' in ok)) throw new Error(ok.problems.map((p) => p.text).join(' '))
-  expect(ok.body.comparables[0]).toEqual({ address: 'Gartenweg 1, 12345 Musterstadt', location: '1. OG', areaM2: 61.5, centsPerM2: 1200 })
+  // #1041: Die Wohnung des Bestands geht mit, damit Mietfuchs sie erkennt, wenn sie selbst erhöht werden soll; gedruckt wird sie nicht.
+  expect(ok.body.comparables[0]).toEqual({ address: 'Gartenweg 1, 12345 Musterstadt', location: '1. OG', areaM2: 61.5, centsPerM2: 1200, unitId: 'a' })
+})
+
+// #1041: Ausstattung je Vergleichswohnung, aus „Ausstattung & Wartung“ vorbelegt und frei änderbar; die Aufschlüsselung
+// als Schalter. Ohne beides bleibt der Rumpf wie vorher.
+test('#1041 Ausstattung vorbelegt und frei, Aufschlüsselung als Schalter; ohne beides der Rumpf von vorher', () => {
+  expect(start.breakdown).toBe(false)
+  expect(start.comparables.every((c) => c.equipment === '')).toBe(true)
+  const taken = takeComparable(candidate('a', { equipment: 'Einbauküche, Balkon (2)' }))
+  expect(taken.equipment).toBe('Einbauküche, Balkon (2)')
+  const hand = { unitId: '', address: 'Ahornweg 3', location: 'EG', area: '60', perM2: '10,00', equipment: '' }
+  const letter: RentLetterValue = { ...ready, justification: 'comparables', breakdown: true, comparables: [{ ...taken, equipment: ' Einbauküche ' }, hand, { ...hand, location: '1. OG' }] }
+  const ok = rentLetterInput(letter, 'comparison')
+  if (!('body' in ok)) throw new Error(ok.problems.map((p) => p.text).join(' '))
+  expect(ok.body.breakdown).toBe(true)
+  expect(ok.body.comparables.map((c) => c.equipment)).toEqual(['Einbauküche', undefined, undefined])
+  const before = rentLetterInput({ ...letter, breakdown: false, comparables: [hand, hand, { ...hand, location: '1. OG' }] }, 'comparison')
+  if (!('body' in before)) throw new Error('kein Rumpf')
+  expect('breakdown' in before.body).toBe(false)
+  expect(before.body.comparables[0]).toEqual({ address: 'Ahornweg 3', location: 'EG', areaM2: 60, centsPerM2: 1000 })
+  expect(COMPARABLES_EQUIPMENT_HINT).toMatch(/VIII ZR 72\/02/)
+  expect(COMPARABLES_EQUIPMENT_HINT).toMatch(/VIII ZR 236\/18/)
+})
+
+// #1041: Eine Wohnung des Bestands mit eigenem offenen Verlangen trägt es in der Auswahl; dient die Wohnung selbst in einem
+// offenen Verlangen als Vergleich, sagt es ein Satz mit Mieter, Wohnung und Stand.
+test('#1041 offenes Verlangen an einer Vergleichswohnung und Vergleichswohnung in einem offenen Verlangen', () => {
+  const labels = comparableUnitOptions([candidate('a', { increaseOpen: true })], start.comparables, 0).map((o) => o.label)
+  expect(labels[1]).toMatch(/ · eigene Mieterhöhung offen$/)
+  expect(comparableUseNote([])).toBeNull()
+  const note = comparableUseNote([
+    { increaseId: 'r1', tenancyId: 't1', tenantName: 'Tom Eins', label: 'Haus A, OG rechts', status: 'draft', effectiveFrom: '2027-03' },
+    { increaseId: 'r2', tenancyId: 't2', tenantName: 'Uta Zwei', label: 'Haus B, Wohnung 2', status: 'sent', effectiveFrom: '2027-04' },
+  ])
+  expect(note).toMatch(/^Diese Wohnung dient als Vergleichswohnung im Entwurf an Tom Eins \(Haus A, OG rechts\) und im versandten Verlangen an Uta Zwei \(Haus B, Wohnung 2\)\./)
+  expect(note).toMatch(/nicht verboten/)
+})
+
+// #1041, Aufgabe 1: Ein angelegter Entwurf übernimmt spätere Änderungen an den Merkmalen nicht.
+test('#1041 Satz zum angelegten Entwurf nur, solange ein Entwurf besteht', () => {
+  expect(draftFrozenNote([{ status: 'sent' }])).toBeNull()
+  expect(draftFrozenNote([{ status: 'draft' }])).toMatch(/löschen Sie den Entwurf und legen ihn neu an/)
 })
 
 // Browserprüfung 0.22: Der Satz zu freien Texten stand zweimal untereinander, am Zusatzabsatz und zu Beginn der Texte des

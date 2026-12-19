@@ -2,7 +2,7 @@
 // anbietet, mit welcher Anschrift, Lage, Fläche und Kaltmiete je m², und welche es mit Grund weglässt.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Property, Tenancy, Unit } from '../../shared/types.ts'
+import type { Equipment, Property, RentIncrease, Tenancy, Unit } from '../../shared/types.ts'
 import { rentComparablesOf, type RentComparablesInput } from '../src/rentComparables.ts'
 
 const TODAY = '2026-12-04'
@@ -40,7 +40,7 @@ test('Vergleichswohnungen aus dem Bestand: andere vermietete Wohnungen mit Ansch
     unitId: 'u1', propertyName: 'Haus a', sameProperty: true, unitName: 'Wohnung u1',
     // Mit Geschoss nur das Geschoss: Der freie Name der Wohnung kann den Namen eines Mieters tragen (Durchsicht S3).
     address: 'Gartenweg a, 12345 Musterstadt', location: '1. OG links',
-    areaM2: 64, centsPerM2: 1100, rentSince: '2024-05',
+    areaM2: 64, centsPerM2: 1100, rentSince: '2024-05', equipment: '', increaseOpen: false,
   })
   const other = candidates.find((c) => c.unitId === 'u2')
   if (!other) return assert.fail('Wohnung im anderen Haus fehlt')
@@ -139,4 +139,60 @@ test('#829 Vergleichswohnungen: Kaltmiete mit Stellplatz wird mit Grund weggelas
   assert.deepEqual(candidates.map((c) => c.unitId), ['u3', 'u2'])
   assert.equal(candidates.find((c) => c.unitId === 'u2')?.centsPerM2, 975, 'ohne den eigenen Posten')
   assert.match(skipped.find((s) => s.unitId === 'u1')?.reason ?? '', /Stellplatz/)
+})
+
+// #1041: Die Ausstattung aus „Ausstattung & Wartung“ als Vorschlag für das freie Feld der Vergleichswohnung: was heute in der
+// Wohnung eingebaut ist, mit Stückzahl; ohne Ausgebautes, ohne vom Mieter auf eigene Kosten Eingebautes (es gehört nicht
+// zur Ausstattung, die der Vermieter stellt, VIII ZR 52/18) und ohne Rauchwarnmelder (gesetzliche Pflicht, kein
+// Wohnwertmerkmal). Ein offenes Verlangen der Wohnung selbst steht an ihr.
+test('#1041 Vergleichswohnungen: Ausstattung als Vorschlag, offenes Verlangen der Wohnung selbst', () => {
+  const eq = (id: string, unitId: string, label: string, over: Partial<Equipment> = {}): Equipment =>
+    ({ id, propertyId: 'a', unitId, kind: 'other', label, quantity: 1, ...over }) as Equipment
+  const { candidates } = offer({
+    equipment: [
+      eq('e1', 'u1', 'Einbauküche'),
+      eq('e2', 'u1', 'Balkon', { quantity: 2 }),
+      eq('e3', 'u1', 'Alte Therme', { removedOn: '2025-03' }),
+      eq('e4', 'u1', 'Markise', { ownership: 'tenant' }),
+      eq('e5', 'u1', 'Dusche', { ownership: 'tenant', tenantReimbursed: true }),
+      eq('e6', 'u1', 'Rauchwarnmelder', { kind: 'smokeAlarm', quantity: 3 }),
+      eq('e7', 'u1', 'Wärmepumpe', { installedOn: '2027' }),
+      eq('e8', null as unknown as string, 'Aufzug'),
+    ],
+    openIncreaseTenancyIds: new Set(['t2']),
+  })
+  const byUnit = new Map(candidates.map((c) => [c.unitId, c]))
+  assert.equal(byUnit.get('u1')?.equipment, 'Einbauküche, Balkon (2), Dusche')
+  assert.equal(byUnit.get('u3')?.equipment, '')
+  assert.equal(byUnit.get('u2')?.increaseOpen, true)
+  assert.equal(byUnit.get('u1')?.increaseOpen, false)
+})
+
+// #1041: Dient die Wohnung in einem offenen Verlangen eines anderen Mietverhältnisses als Vergleichswohnung (übernommen
+// „Aus Ihrem Bestand“), nennt das Fenster es, wenn sie selbst erhöht werden soll. Offen heißt: Entwurf oder versandt ohne
+// Antwort; ein beantwortetes, zurückgezogenes oder eigenes Verlangen zählt nicht, eine unlesbare Grundlage auch nicht.
+test('#1041 Vergleichswohnung in einem offenen Verlangen: wo die Wohnung als Vergleich dient', async () => {
+  const { comparableUses } = await import('../src/rentComparables.ts')
+  const increase = (id: string, tenancyId: string, status: RentIncrease['status'], unitIds: (string | undefined)[]): RentIncrease => ({
+    id, tenancyId, kind: 'comparison', createdOn: '2026-12-01', receivedOn: null, effectiveFrom: '2027-03', fromCents: 60000, toCents: 64000,
+    status, agreedCents: null, decidedOn: null,
+    basis: { letter: { comparables: unitIds.map((unitId) => ({ address: 'A', location: 'EG', areaM2: 60, centsPerM2: 1000, ...(unitId ? { unitId } : {}) })) } } as unknown as RentIncrease['basis'],
+  })
+  const uses = comparableUses({
+    tenancyId: 'own',
+    units: [unit('u0', 'a', 60), unit('u1', 'a', 64), unit('u2', 'b', 61.5)],
+    properties: [property('a'), property('b')],
+    tenancies: [{ ...tenancy('own', 'u0'), tenantName: 'Eva Eigen' }, { ...tenancy('t1', 'u1'), tenantName: 'Tom Eins' }, { ...tenancy('t2', 'u2'), tenantName: 'Uta Zwei' }],
+    increases: [
+      increase('r1', 't1', 'draft', ['u0', undefined, 'u2']),
+      increase('r2', 't2', 'sent', [undefined, 'u0']),
+      increase('r3', 't2', 'agreed', ['u0']),
+      increase('r4', 'own', 'draft', ['u0']),
+      { ...increase('r5', 't1', 'draft', []), basis: { version: 2 } as unknown as RentIncrease['basis'] },
+    ],
+  })
+  assert.deepEqual(uses, [
+    { increaseId: 'r1', tenancyId: 't1', tenantName: 'Tom Eins', label: 'Haus a, Wohnung u1', status: 'draft', effectiveFrom: '2027-03' },
+    { increaseId: 'r2', tenancyId: 't2', tenantName: 'Uta Zwei', label: 'Haus b, Wohnung u2', status: 'sent', effectiveFrom: '2027-03' },
+  ])
 })

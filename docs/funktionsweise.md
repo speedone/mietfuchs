@@ -73,6 +73,14 @@ Kurzfassung steht im [README](../README.md#funktionen).
    wählst du je Wohnung unter „Aus Ihrem Bestand“ eine deiner übrigen vermieteten Wohnungen, auch
    aus anderen Objekten: Mietfuchs übernimmt Anschrift, Geschoss, Fläche und die Kaltmiete je m² des
    laufenden Monats. Jede Angabe lässt sich ändern, und ob die Wohnung vergleichbar ist, entscheidest du.
+   Die Ausstattung je Vergleichswohnung ist freiwillig (das Gesetz verlangt nur, dass der Mieter die
+   Wohnung auffinden kann, BGH VIII ZR 72/02); aus deinem Bestand schlägt Mietfuchs sie aus „Ausstattung &
+   Wartung“ vor, im Schreiben steht sie in einem Absatz nach der Tabelle. Dient eine Wohnung in einem
+   offenen Verlangen als Vergleich und soll sie selbst erhöht werden, sagt es das Fenster. Auf Wunsch
+   schlüsselt das Schreiben den Monatsbetrag ohne und mit Erhöhung auf (Kaltmiete, Stellplatz,
+   Vorauszahlungen, abzüglich einer mit der Miete verrechneten Vergütung als Hauswart), mit dem Satz, dass
+   es Vorauszahlungen und Vertrag nicht ändert. Ein angelegter Entwurf übernimmt spätere Änderungen an
+   Merkmalen und Ausstattung nicht; lösche ihn und lege ihn neu an.
    Weicht die Wohnung von den Wohnungen ab, aus denen die Vergleichsmiete stammt, trägst du im
    Fenster je Merkmal einen Zu- oder Abschlag ein, in Prozent des Ausgangswerts (je Merkmal auf den
    Cent zugunsten des Mieters gerundet) oder in Euro je m² (§ 558 Abs. 2 Satz 1 BGB). Ein Merkmal,

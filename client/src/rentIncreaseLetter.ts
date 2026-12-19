@@ -25,12 +25,17 @@ import { valueAt } from '../../shared/law/register.ts'
 import { bgbRentCap, bgbRentIncreaseConsent } from '../../shared/law/bgb-betrkv.ts'
 
 export type RentLetterComparable = { address: string; location: string; area: string; perM2: string }
+// #1041: die Aufschlüsselung des Monatsbetrags als Tabelle nach dem Absatz `after`; `total` ist eine Summenzeile.
+export type RentLetterBreakdownRow = { label: string; before: string; after: string; total?: true }
+export type RentLetterBreakdown = { after: number; head: [string, string, string]; rows: RentLetterBreakdownRow[] }
 export type RentIncreaseLetterView = {
   head: { sender: string; senderAddress: string; returnLine: string; recipient: string[]; info: LabeledRow[] }
   subject: string
   salutation: string
   paragraphs: string[]
   comparables: { after: number; rows: RentLetterComparable[] } | null // Tabelle nach dem Absatz `after`
+  // #1041: nur eingeschaltet (`letter.breakdown`); ohne fehlt das Feld, und die Ansicht ist die von vorher.
+  breakdown?: RentLetterBreakdown
   greeting: string
   signature: string
   footer: string
@@ -161,6 +166,9 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
     } else if (l.justification === 'comparables') {
       paragraphs.push(`Zur Begründung ${we ? 'nennen wir' : 'nenne ich'} drei vergleichbare Wohnungen und die Nettokaltmiete, die dort je m² gezahlt wird. Danach beträgt ${based ? 'der Ausgangswert der ortsüblichen Vergleichsmiete' : 'die ortsübliche Vergleichsmiete'} ${rate} je m².`)
       comparables = { after: paragraphs.length - 1, rows: l.comparables.map((c) => ({ address: c.address, location: c.location, area: area(c.areaM2), perM2: fmtEuro(c.centsPerM2) })) }
+      // #1041: die Ausstattung nur, wo der Vermieter sie eingetragen hat (keine Pflichtangabe), als Absatz nach der Tabelle.
+      const equipped = l.comparables.filter((c) => (c.equipment ?? '') !== '')
+      if (equipped.length > 0) paragraphs.push(`Zur Ausstattung der Vergleichswohnungen: ${equipped.map((c) => `in der Wohnung ${c.address} (${c.location}) ${c.equipment ?? ''}`).join('; ')}.`)
     }
     // Merkmale mit Zu- oder Abschlag (#831): die Herleitung der Vergleichsmiete aus dem Ausgangswert, nur wenn es Merkmale
     // gibt; was der Mieter selbst geschaffen hat, nennt der Brief als außer Betracht (VIII ZR 315/09). Ohne „ich/wir“.
@@ -206,6 +214,13 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
     paragraphs.push(`Die Miete für den Stellplatz${label} von ${fmtEuro(pre.parkingCents)} im Monat bleibt unverändert. ${b.inclusive ? 'Miete' : 'Nettokaltmiete'} und Stellplatz zusammen ${next < current ? 'sinken' : 'steigen'} von ${fmtEuro(current + pre.parkingCents)} auf ${fmtEuro(next + pre.parkingCents)} im Monat.`)
   }
   if (prepaymentText) paragraphs.push(prepaymentText)
+  // #1041: die Aufschlüsselung zum Einschalten, nach dem Satz zu den Vorauszahlungen.
+  let breakdown: RentLetterBreakdown | undefined
+  if (b.letter.breakdown === true) {
+    const word = p.kind === 'comparison' ? 'Erhöhung' : 'Anpassung'
+    paragraphs.push(`Zur Übersicht, was Sie ab ${monthLabel(effective)} im Monat zahlen, ohne und mit der ${word}. Die Übersicht dient nur Ihrer Information: Die Vorauszahlungen und die übrigen Vereinbarungen des Mietvertrags ändert dieses Schreiben nicht.`)
+    breakdown = { after: paragraphs.length - 1, head: ['', `Ohne ${word}`, `Mit ${word}`], rows: breakdownRows(b, current, next, effective) }
+  }
   if (b.letter.extraParagraph !== '') paragraphs.push(b.letter.extraParagraph)
   const closing = own('closing')
   if (closing !== '') paragraphs.push(closing)
@@ -216,11 +231,43 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
     salutation: required('salutation'),
     paragraphs,
     comparables,
+    ...(breakdown ? { breakdown } : {}),
     greeting: required('greeting'),
     signature: b.sender.name,
     footer: b.sender.footer,
     consentForm,
   }
+}
+
+// #1041: die Zeilen der Aufschlüsselung, alle Beträge aus der Grundlage. Neben der Miete bleibt alles gleich: Stellplatz,
+// Pauschale und Vorauszahlungen im Monat des Wirksamwerdens. Eine mit der Abrechnung angekündigte Anpassung, die bis dahin
+// beginnt, zählt mit ihrem Betrag (wie der Satz `announcedSentence`; mit dem Teil für die Heizung, wenn die Ankündigung
+// ihn nannte, sonst bleibt eine getrennte Heizvorauszahlung). Die Vergütung als Hauswart (#830) ist mit der Miete
+// verrechnet; abgezogen ergibt sie, was zu zahlen ist.
+function breakdownRows(b: RentIncreaseBasis, current: number, next: number, effective: string): RentLetterBreakdownRow[] {
+  const pre = b.prepayments
+  const a = pre.announced
+  const takesAnnounced = a !== undefined && !('neutral' in a) && a.from <= effective
+  const operating = takesAnnounced ? a.cents - (a.heatingCents ?? 0) : pre.operatingCents
+  const heating = takesAnnounced && a.heatingCents !== undefined ? a.heatingCents : pre.heatingCents
+  const fixed: [string, number][] = [
+    ...(pre.parkingCents !== undefined ? [[`Stellplatz${pre.parkingLabel ? ` (${pre.parkingLabel})` : ''}`, pre.parkingCents] as [string, number]] : []),
+    ...(pre.flatRateCents > 0 ? [['Betriebskostenpauschale', pre.flatRateCents] as [string, number]] : []),
+    ...(pre.flatRateCents === 0 && operating > 0 ? [['Vorauszahlung auf die Betriebskosten', operating] as [string, number]] : []),
+    ...(pre.flatRateCents === 0 && heating > 0 ? [['Vorauszahlung auf die Heiz- und Warmwasserkosten', heating] as [string, number]] : []),
+  ]
+  const others = fixed.reduce((sum, [, cents]) => sum + cents, 0)
+  const rows: RentLetterBreakdownRow[] = [
+    { label: b.inclusive ? 'Miete (einschließlich Betriebskosten)' : 'Nettokaltmiete', before: fmtEuro(current), after: fmtEuro(next) },
+    ...fixed.map(([label, cents]) => ({ label, before: fmtEuro(cents), after: fmtEuro(cents) })),
+    { label: 'Summe im Monat', before: fmtEuro(current + others), after: fmtEuro(next + others), total: true },
+  ]
+  const caretaker = pre.caretakerCents ?? 0
+  if (caretaker > 0) {
+    rows.push({ label: 'Abzüglich Ihrer Vergütung als Hauswart', before: `−${fmtEuro(caretaker)}`, after: `−${fmtEuro(caretaker)}` })
+    rows.push({ label: 'Zu zahlen im Monat', before: fmtEuro(current + others - caretaker), after: fmtEuro(next + others - caretaker), total: true })
+  }
+  return rows
 }
 
 // Hinweise zum Schreiben, die nichts sperren (Gegenprüfung S5, M7): ein Mietspiegel älter als der Abstand seiner Anpassung,

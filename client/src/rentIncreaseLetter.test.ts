@@ -230,3 +230,61 @@ test('angekündigte Anpassung: neutral ohne Betrag, mit Teil oder getrennter Hei
   const wayD = text({ ...BASIS, prepayments: { ...BASIS.prepayments, operatingCents: 22000, heatingCents: 6000, announced: { cents: 27300, from: '2027-02' } } })
   expect(wayD).toMatch(/Die Vorauszahlung auf die Heiz- und Warmwasserkosten von 60,00 € bleibt unverändert\./)
 })
+
+// #1041: Die Ausstattung der Vergleichswohnungen ist keine Pflichtangabe (Register bgb.rent-comparables-equipment); wer sie
+// einträgt, findet sie in einem Absatz nach der Tabelle, je Wohnung mit Anschrift und Lage. Ohne Angabe kein Wort davon.
+test('#1041 Ausstattung der Vergleichswohnungen: ein Absatz nach der Tabelle, nur mit Angabe', () => {
+  const [a, b, c] = BASIS.letter.comparables
+  if (!a || !b || !c) return expect.unreachable()
+  const withEquipment: RentIncreaseBasis = { ...BASIS, letter: { ...BASIS.letter, comparables: [{ ...a, equipment: 'Balkon, Einbauküche', unitId: 'u1' }, b, { ...c, equipment: 'Bad mit Fenster' }] } }
+  const v = plain(rentIncreaseLetterView(withEquipment))
+  const at = v.comparables?.after ?? -1
+  expect(v.paragraphs[at + 1]).toBe('Zur Ausstattung der Vergleichswohnungen: in der Wohnung Ahornweg 3, 12345 Musterstadt (1. OG links) Balkon, Einbauküche; in der Wohnung Birkenstraße 8, 12345 Musterstadt (2. OG Mitte) Bad mit Fenster.')
+  // Die Kennung der Wohnung des Bestands steht nirgends im Schreiben.
+  expect(JSON.stringify(v)).not.toMatch(/u1/)
+  expect(text(BASIS)).not.toMatch(/Ausstattung/)
+})
+
+// #1041: Aufschlüsselung zum Einschalten: Monatsbetrag ohne und mit der Erhöhung, mit Stellplatz, Vorauszahlungen und der
+// Vergütung als Hauswart (mit der Miete verrechnet); ein Satz sagt, dass das Schreiben die Vorauszahlungen und die übrigen
+// Vereinbarungen nicht ändert (VIII ZR 108/20 Rn. 18 f.: kein Angebot zur Änderung der Mietstruktur).
+test('#1041 Aufschlüsselung: Monatsbetrag ohne und mit Erhöhung, nur eingeschaltet', () => {
+  expect(rentIncreaseLetterView(BASIS).breakdown).toBeUndefined()
+  const b: RentIncreaseBasis = { ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: { ...BASIS.prepayments, parkingCents: 5000, parkingLabel: 'Garage 3', caretakerCents: 8000 } }
+  const v = plain(rentIncreaseLetterView(b))
+  const d = v.breakdown ?? expect.unreachable()
+  expect(v.paragraphs[d.after]).toBe('Zur Übersicht, was Sie ab Februar 2027 im Monat zahlen, ohne und mit der Erhöhung. Die Übersicht dient nur Ihrer Information: Die Vorauszahlungen und die übrigen Vereinbarungen des Mietvertrags ändert dieses Schreiben nicht.')
+  expect(d.head).toEqual(['', 'Ohne Erhöhung', 'Mit Erhöhung'])
+  expect(d.rows).toEqual([
+    { label: 'Nettokaltmiete', before: '500,00 €', after: '580,00 €' },
+    { label: 'Stellplatz (Garage 3)', before: '50,00 €', after: '50,00 €' },
+    { label: 'Vorauszahlung auf die Betriebskosten', before: '150,00 €', after: '150,00 €' },
+    { label: 'Vorauszahlung auf die Heiz- und Warmwasserkosten', before: '60,00 €', after: '60,00 €' },
+    { label: 'Summe im Monat', before: '760,00 €', after: '840,00 €', total: true },
+    { label: 'Abzüglich Ihrer Vergütung als Hauswart', before: '−80,00 €', after: '−80,00 €' },
+    { label: 'Zu zahlen im Monat', before: '680,00 €', after: '760,00 €', total: true },
+  ])
+  // Die Aufschlüsselung steht nach dem Satz zu den Vorauszahlungen, vor dem Zusatzabsatz.
+  expect(v.paragraphs[d.after - 1]).toMatch(/Vorauszahlungen .* bleiben unverändert/)
+  expect(v.paragraphs[d.after + 1]).toBe('Für Rückfragen bin ich gern erreichbar.')
+})
+
+test('#1041 Aufschlüsselung: angekündigte Vorauszahlung ab dem Monat, Pauschale, Indexmiete', () => {
+  const announced = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: { operatingCents: 22000, heatingCents: 6000, flatRateCents: 0, announced: { cents: 27300, from: '2027-02', heatingCents: 7300 } } }))
+  expect(announced.breakdown?.rows.slice(1, 3)).toEqual([
+    { label: 'Vorauszahlung auf die Betriebskosten', before: '200,00 €', after: '200,00 €' },
+    { label: 'Vorauszahlung auf die Heiz- und Warmwasserkosten', before: '73,00 €', after: '73,00 €' },
+  ])
+  const later = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: { operatingCents: 22000, heatingCents: 0, flatRateCents: 0, announced: { cents: 27300, from: '2027-05' } } }))
+  expect(later.breakdown?.rows[1]).toEqual({ label: 'Vorauszahlung auf die Betriebskosten', before: '220,00 €', after: '220,00 €' })
+  const flat = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: { operatingCents: 0, heatingCents: 0, flatRateCents: 12000 } }))
+  expect(flat.breakdown?.rows).toEqual([
+    { label: 'Nettokaltmiete', before: '500,00 €', after: '580,00 €' },
+    { label: 'Betriebskostenpauschale', before: '120,00 €', after: '120,00 €' },
+    { label: 'Summe im Monat', before: '620,00 €', after: '700,00 €', total: true },
+  ])
+  const plan: RentIncreasePlan = { ...PLAN, kind: 'index', consent: null, cap: null, comparison: null, effectiveFrom: '2027-01', index: { from: { month: '2024-12', value: 106.1, base: 2020 }, to: { month: '2026-10', value: 110, base: 2020 } } }
+  const index = plain(rentIncreaseLetterView({ ...BASIS, plan, request: { kind: 'index' }, letter: { ...BASIS.letter, breakdown: true, justification: null, comparables: [], qualifiedSurvey: null, qualified: null } }))
+  expect(index.breakdown?.head).toEqual(['', 'Ohne Anpassung', 'Mit Anpassung'])
+  expect(index.paragraphs[index.breakdown?.after ?? -1]).toMatch(/^Zur Übersicht, was Sie ab Januar 2027 im Monat zahlen, ohne und mit der Anpassung\./)
+})

@@ -5,10 +5,10 @@
 // Rückfrage (server/src/rentIncreaseSave.ts schreibt). Die Formularlogik steht in rentIncreaseForm.ts und
 // rentIncreaseLetterForm.ts, der Text des Schreibens in rentIncreaseLetter.ts; hier wird nur gerendert.
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import type { Property, RentComparableOffer, RentIncreaseDecision, RentIncreaseKind, RentIncreasePlan, RentIncreasePlanView as PlanWithToken, RentIncreaseView, Settings, Tenancy, Unit } from '../types'
+import type { Property, RentComparableOffer, RentComparableUse, RentIncreaseDecision, RentIncreaseKind, RentIncreasePlan, RentIncreasePlanView as PlanWithToken, RentIncreaseView, Settings, Tenancy, Unit } from '../types'
 import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { localToday } from '../periodForm'
-import { COMPARABLES_RENT_HINT, earliestReceivedText, COMPARABLES_STOCK_HINT, comparableUnitOptions, takeComparable, DECISION_LABELS, extraParagraphHint, PAPER_BROWSER_NOTE, PARTIES_HINT, RENT_INCREASE_STATUS_LABELS, SEVERAL_LANDLORDS_LABEL, comparablesSourceLine, comparisonFromComparables, decisionQuestion, draftUnavailable, followComparables, followPlanRange, justificationOptions, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, sendQuestion, senderNote, undoStep, UNDO_INTRO, type RentLetterValue, type RentSurveyValue } from '../rentIncreaseLetterForm'
+import { BREAKDOWN_HINT, COMPARABLES_EQUIPMENT_HINT, comparableUseNote, draftFrozenNote, COMPARABLES_RENT_HINT, earliestReceivedText, COMPARABLES_STOCK_HINT, comparableUnitOptions, takeComparable, DECISION_LABELS, extraParagraphHint, PAPER_BROWSER_NOTE, PARTIES_HINT, RENT_INCREASE_STATUS_LABELS, SEVERAL_LANDLORDS_LABEL, comparablesSourceLine, comparisonFromComparables, decisionQuestion, draftUnavailable, followComparables, followPlanRange, justificationOptions, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, sendQuestion, senderNote, undoStep, UNDO_INTRO, type RentLetterValue, type RentSurveyValue } from '../rentIncreaseLetterForm'
 import { SENDER_MISSING_DRAFT, SENDER_ON_PAPER_ONLY, rentIncreaseBasisProblem, rentSenderWarning } from '../../../shared/rentIncreaseLetter.ts'
 import { asLetterDesigns, browserLinesNote, canPagePaper, logoPrintNote, pageEdges, printDesign, type LogoSpace } from '../letterDesignView'
 import { withProperty } from '../property'
@@ -179,6 +179,15 @@ export default function RentIncreaseDrawer({ tenancy, unit, units = [], property
       .catch((e: unknown) => setStockError(errorText(e)))
   }, [wantsComparables, tenancy.id, propertyId])
 
+  // #1041: Dient die Wohnung in offenen Verlangen anderer Mietverhältnisse als Vergleichswohnung? Nur ein Hinweis; scheitert
+  // das Laden, fehlt er.
+  const [comparableUses, setComparableUses] = useState<RentComparableUse[]>([])
+  useEffect(() => {
+    api<RentComparableUse[]>(withProperty(`/api/tenancies/${tenancy.id}/rent-increase/comparable-uses`, propertyId)).then(setComparableUses).catch(() => setComparableUses([]))
+  }, [tenancy.id, propertyId])
+  const useNote = comparableUseNote(comparableUses)
+  const frozenNote = draftFrozenNote(increases ?? [])
+
   const loadIncreases = useCallback(() => {
     api<RentIncreaseView[]>(withProperty(`/api/tenancies/${tenancy.id}/rent-increases`, propertyId)).then(setIncreases).catch((e: unknown) => toast(errorText(e), 'error'))
   }, [tenancy.id, propertyId])
@@ -334,6 +343,8 @@ export default function RentIncreaseDrawer({ tenancy, unit, units = [], property
           {gap.text}
         </NoticeBox>
       )}
+      {useNote && <NoticeBox level="hint" title="Wohnung dient als Vergleichswohnung">{useNote}</NoticeBox>}
+      {frozenNote && <NoticeBox level="info">{frozenNote}</NoticeBox>}
       {/* Durchsicht K7: Ein offener Entwurf unterdrückt die Erinnerung in „Demnächst fällig“ (upcomingDeadlines.ts). */}
       {increases?.filter((x) => x.status === 'draft').map((x) => (
         <NoticeBox key={x.id} level="info">
@@ -762,6 +773,10 @@ function LetterInputs({ kind, letter, setL, setLetter, errors, plan, sourceLine,
                   <Field label="Fläche m²" required {...errors.field(`comparables.${i}.areaM2`)}><input value={c.area} inputMode="decimal" onChange={(e) => setC('area', e.target.value)} /></Field>
                   <Field label="Miete je m² €" required {...errors.field(`comparables.${i}.centsPerM2`)}><input value={c.perM2} inputMode="decimal" onChange={(e) => setC('perM2', e.target.value)} /></Field>
                 </div>
+                {/* #1041: freiwillig; der Hinweis zur Rechtslage steht einmal, an der ersten Wohnung */}
+                <Field label="Ausstattung (freiwillig)" hint={i === 0 ? COMPARABLES_EQUIPMENT_HINT : undefined} {...errors.field(`comparables.${i}.equipment`)}>
+                  <textarea rows={2} value={c.equipment} placeholder="Einbauküche, Balkon" onChange={(e) => setC('equipment', e.target.value)} />
+                </Field>
               </fieldset>
             )
           })}
@@ -788,6 +803,12 @@ function LetterInputs({ kind, letter, setL, setLetter, errors, plan, sourceLine,
         <span>Als Empfänger sind alle Mieter laut Mietvertrag genannt.</span>
       </label>
       {errors.field('allTenantsNamed').error && <p className="muted">{errors.field('allTenantsNamed').error}</p>}
+      {/* #1041: Aufschlüsselung des Monatsbetrags, Voreinstellung aus */}
+      <label className="checkline">
+        <input type="checkbox" checked={letter.breakdown} aria-describedby={`${reasonId}-breakdown`} onChange={(e) => setL('breakdown', e.target.checked)} />
+        <span>Aufschlüsselung des Monatsbetrags ohne und mit Erhöhung ins Schreiben</span>
+      </label>
+      <p id={`${reasonId}-breakdown`} className="muted m-0">{BREAKDOWN_HINT}</p>
       <Field label="Zusatzabsatz" hint={extraParagraphHint(kind)} {...errors.field('extraParagraph')}>
         <textarea rows={3} value={letter.extraParagraph} onChange={(e) => setL('extraParagraph', e.target.value)} />
       </Field>
