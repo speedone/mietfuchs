@@ -22,14 +22,15 @@ const css = fs.readFileSync(new URL('./index.css', import.meta.url), 'utf8')
 const twCss = fs.readFileSync(new URL('./tw.css', import.meta.url), 'utf8')
 const fieldsCss = fs.readFileSync(new URL('./fields.css', import.meta.url), 'utf8')
 // Das Anschreiben (#415) hat eigene Regeln in der Schicht `components`; seine Klassen zählen für S4, S17 und S20 mit.
-// Dasselbe gilt für das Ableseformular (#320, reading-sheet.css) und die Übersicht „Ergebnis je Mieter“ (#773, tenant-overview.css).
-const letterCss = ['./letter.css', './reading-sheet.css', './tenant-overview.css'].map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n')
+// Dasselbe gilt für das Ableseformular (#320, reading-sheet.css), die Übersicht „Ergebnis je Mieter“ (#773, tenant-overview.css)
+// und die Tabellen mit Sortierung (#1051, tables.css).
+const letterCss = ['./letter.css', './reading-sheet.css', './tenant-overview.css', './tables.css'].map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n')
 
 // Tailwind (#346) mit dem Theme aus tw.css, ohne index.css und ohne die Einschränkungen der Suche
 // (`@source`): Gefragt wird, welche Klassennamen Tailwind als Utility kennt. Ohne die eigenen Regeldateien, auch ohne
 // measure.css: Deren Selektoren nennen Klassen aus index.css (`.muted`) und stünden sonst in jeder Ausgabe.
 const compileTw = (source: string) => compile(
-  source.replace(/@import "\.\/(?:index|fields|letter|reading-sheet|tenant-overview|measure)\.css"[^;]*;/g, '').replace(/@source[^;]*;/g, ''),
+  source.replace(/@import "\.\/(?:index|fields|letter|reading-sheet|tenant-overview|tables|measure)\.css"[^;]*;/g, '').replace(/@source[^;]*;/g, ''),
   {
     base: '.',
     loadStylesheet: async (id) => ({
@@ -1842,4 +1843,11 @@ test('Kein Text nennt „kein Anschluss: …“ (#991)', () => {
   const found = Object.entries(sources).filter(([, src]) =>
     src.split('\n').some((l) => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(l) && l.includes('„kein Anschluss:')))
   expect(found.map(([f]) => f)).toEqual([])
+})
+
+// #1051: Sortierbare Tabellen nur über den Baustein (TableTools.tsx: SortHeader mit Knopf und aria-sort, Werkzeugzeile).
+// Eine Seite mit eigenem aria-sort oder eigenem Sortierknopf liefe an Tastatur, Handy und gemerkter Ansicht vorbei.
+test('S50: Sortierung von Tabellen nur über den Baustein', () => {
+  expect(offenders(/aria-sort/g).filter((o) => !o.startsWith('./components/TableTools.tsx'))).toEqual([])
+  expect(offenders(/className="th-sort"/g).filter((o) => !o.startsWith('./components/TableTools.tsx'))).toEqual([])
 })
