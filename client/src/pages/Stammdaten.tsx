@@ -539,7 +539,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
         // #1051, Integrationsdurchsicht S3: Die neue Wohnung bleibt zu sehen, auch unter Suche oder Filter.
         const created = await api<{ id?: unknown } | null>(withProperty('/api/units', propertyId), { method: 'POST', body })
         if (typeof created?.id === 'string') setPinnedUnit({ id: created.id })
-        else setPinnedUnit({ id: '', reveal: true })
+        else { setPinnedUnit({ id: '', reveal: true }); toast('Suche und Filter sind zurückgesetzt, damit Sie die neue Einheit sehen.') }
       }
     } catch (e) {
       unitErrors.show(staleText(e, seenUnit.current, UNIT_STALE_FIELDS) ?? errorText(e))
@@ -805,7 +805,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
     const name = tenForm.tenantName.trim()
     const createdId = !editing && typeof created?.id === 'string' ? created.id : null
     if (createdId !== null) tenancyView.pin(createdId)
-    else if (!editing) tenancyView.reveal()
+    else if (!editing && tenancyView.result.narrowed) { tenancyView.reveal(); toast('Suche und Filter sind zurückgesetzt, damit Sie das neue Mietverhältnis sehen.') }
     savedRef.current = tenForm.id ?? createdId
     const savedId = tenForm.id ?? ''
     setTenForm(null)
