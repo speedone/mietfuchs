@@ -728,14 +728,14 @@ export const GLOSSARY = {
     ],
   },
   // #801, PR 5 (Entwurf 2026-12-04-wartung-design.md, 6): Arbeiten (seit Entwurf 2026-12-05 9.5 im Reiter „Erledigt & Schäden“)
-  // und „Kosten je Wohnung“ (seither eine Karte im Kostenvergleich).
+  // und „Kosten je Wohnung“ (seither eine Karte im Kostenvergleich, seit #1010 ein Reiter der Kosten).
   work: {
     topic: 'operation',
     title: 'Erledigte Arbeit',
     short: 'Eine Prüfung, Wartung, Reparatur oder Erneuerung, die erledigt ist: Tag, Ort, Ausführender und die Rechnung als verknüpfte Kostenposition. Der Betrag steht nur an der Kostenposition, so zählt er einmal.',
     points: [
       'Erledigt eine Prüfung oder Wartung eine Prüfpflicht, gilt ihr Tag als letzte Prüfung.',
-      'Verknüpfte Kosten stehen im „Vergleich zum Vorjahr“ unter „Kosten je Wohnung“ als Kosten aus Arbeiten.',
+      'Verknüpfte Kosten stehen auf der Seite Kosten im Reiter „Kosten je Wohnung“ als Kosten aus Arbeiten.',
     ],
     example: 'Wartung der Gastherme in Wohnung EG am 04.03.2026, die Rechnung über 189,00 € als Kostenposition verknüpft. Die Wartung gilt als erledigt, und die 189,00 € stehen unter „Kosten je Wohnung“ bei EG.',
     needed: 'Wenn Sie festhalten wollen, was wann an Haus und Geräten gemacht wurde. Für die Abrechnung brauchen Sie es nicht.',

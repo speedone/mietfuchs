@@ -20,21 +20,19 @@ import PageHeader from '../components/PageHeader'
 import Table from '../components/Table'
 import { NoticeBox } from '../components/Notice'
 import Card from '../components/Card'
-import CostsByUnitCard from '../components/CostsByUnitCard'
-import { useSectionJump, type JumpTarget } from '../focus'
 
 // Ab dieser Abweichung zum Vorjahr gilt eine Kostenart als auffällig.
 // Mieter dürfen Belege einsehen - größere Sprünge sollte man erklären können.
 const NOTABLE_CHANGE_PCT = 25
 
-// `embedded`: als Reiter „Vergleich zum Vorjahr“ der Seite Kosten (#991, Schritt 4), ohne eigenen Seitenkopf; der Stand
+// `embedded`: als Reiter „Überblick & Vorjahr“ der Seite Kosten (#991, Schritt 4), ohne eigenen Seitenkopf; der Stand
 // der Abrechnung steht dann als Zeile über dem Inhalt (mitgedruckt wie vorher im Untertitel).
 // `onCarryOver`: „Aus {Vorjahr} übernehmen …“ einer Kostenart, die nur im Vorjahr steht (#1004); KostenReiter.tsx öffnet
 // damit die Positionen
-type Props = { onNavigate: (tab: NavTarget) => void; focus?: JumpTarget | null; onFocusDone?: () => void; embedded?: boolean; onCarryOver?: (category: string) => void }
+type Props = { onNavigate: (tab: NavTarget) => void; embedded?: boolean; onCarryOver?: (category: string) => void }
 export const COMPARISON_SUBTITLE = 'Kosten im Blick: Jahresvergleich, Auffälligkeiten und der Stand der Abrechnung.'
 
-export default function Uebersicht({ onNavigate, focus, onFocusDone, embedded = false, onCarryOver }: Props) {
+export default function Uebersicht({ onNavigate, embedded = false, onCarryOver }: Props) {
   const { key, label, param, at, rules } = usePeriod()
   const { property } = useProperty()
   const propertyId = property?.id
@@ -56,8 +54,6 @@ export default function Uebersicht({ onNavigate, focus, onFocusDone, embedded = 
   // Als Reiter der Kosten: zurück aus den Positionen mit deren neuem Stand (Durchsicht Schritt 4, M1); ein Fehler steht
   // dann wie beim Auffrischen über dem alten Inhalt (LoadGate)
   useTabRevisit(() => reload().catch(() => {}))
-  // Sprung aus „Ausstattung & Wartung“ (Reiter „Erledigt & Schäden“) zu „Kosten je Wohnung“; die Karte lädt selbst.
-  const jumpProps = useSectionJump(focus, ['costsByUnit'], loadState.phase === 'ready', onFocusDone)
 
   // Die Kosten je Abrechnungszeitraum (#208), Heizpositionen im Zeitraum, in dem ihre Heizperiode
   // endet (E48), wie auf der Seite Kosten und in der Abrechnung.
@@ -253,10 +249,6 @@ export default function Uebersicht({ onNavigate, focus, onFocusDone, embedded = 
           </Table>
         </Card>
       )}
-
-      {/* #801 (Entwurf 2026-12-05 9.1): vorher ein Reiter der Seite „Ausstattung & Wartung“; Jahr der Zahlung wie die
-          Steuer. Erst nach dem Laden der Seite, damit ein Ladefehler einmal dasteht. */}
-      <CostsByUnitCard propertyId={propertyId ?? null} jump={jumpProps('costsByUnit')} />
       </LoadGate>
     </>
   )
