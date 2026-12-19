@@ -18,7 +18,7 @@ import yazl from 'yazl'
 import { openZip, ZipRefusal, type ZipItem, type ZipLimits, type ZipReader } from './zipRead.ts'
 import { BACKUP_TEMP_PREFIX, cleanBackupTempDirs, cleanRestoreLeftovers, diskFullMessage, exchangeName, freeBytes, moveIntoPlace, restoreSpaceNeeded, restoreUploadPath, stagedCopyName } from './restoreFiles.ts'
 import type { AiFailure, AiSettings, AiSlotName, AiStatus, AssessmentView, BrowserChoice, BrowserId, Extraction, Settings, StoredDocument, UpdateStatus, UploadEntry, UploadLinks, UpcomingDeadlines } from '../../shared/types.ts'
-import { detectedYear, linesFromExtraction } from './assessment.ts'
+import { detectedYear, linesFromExtraction, serviceOfExtraction } from './assessment.ts'
 import { bookingResponse, bookingTitle, parseDecisions } from './bookingPlan.ts'
 import { followInvoiceDate, forgetAssessment, periodAfterPlacing, placeAssessment, readAssessment, readAssessmentOfFile, saveAssessment, uploadLinks } from './db/assessments.ts'
 import { BookingRefusal, bookAssessment, previewBooking, viewAssessment, viewAssessments, viewRecord } from './db/booking.ts'
@@ -5344,13 +5344,6 @@ const ASSESSMENT_DELAY_MS = Math.max(0, Number(process.env.NKA_TEST_ASSESSMENT_D
 type AssessmentOrigin = { source: 'e-rechnung' | 'ki', invoiceNumber: string | null, eInvoiceNotes: string[], laborGuessed: boolean[], inputVat?: PositionInputVat[] }
 const refusedOrigin = (e: EInvoiceResult | null): AssessmentOrigin | undefined =>
   (e?.kind === 'refused' ? { source: 'ki', invoiceNumber: null, eInvoiceNotes: [e.reason], laborGuessed: [] } : undefined)
-// Der Leistungszeitraum aus dem Beleg (#983): beide Tage gültig und in der richtigen Reihenfolge, sonst keiner. Ein
-// einzelner Tag (nur Beginn oder nur Ende) zählt nicht; das Jahr kommt dann wie bisher aus `detectedYear`.
-function serviceOfExtraction(extraction: Pick<Extraction, 'periodStart' | 'periodEnd'>): { serviceFrom: string | null; serviceTo: string | null } {
-  const from = extraction.periodStart
-  const to = extraction.periodEnd
-  return isDateOnly(from) && isDateOnly(to) && from <= to ? { serviceFrom: from, serviceTo: to } : { serviceFrom: null, serviceTo: null }
-}
 
 async function rememberAssessment(req: Request, file: DocumentSource, extraction: Extraction, signal: AbortSignal, origin?: AssessmentOrigin): Promise<AssessmentView | null> {
   const body = bodyObject(req)

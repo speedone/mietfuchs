@@ -307,8 +307,8 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   liest jeden anderen Wert als NULL. Journal, Rücksprung, Backup und Vorversion nehmen die Spalte mit; der eingefrorene
   Eingang, der Validator und der Umstieg kennen sie nicht. `undoLastStep` in api-umzug.test.ts hat für 0153 nichts
   zurückzunehmen.
-- **Zahlung auf eine Forderung** (#1035, Schritte 0155 bis 0157; 0154 ist für #1028 vorgesehen, ändert dort
-  `payments` oder `cost_item_small_repair`, ist die Reihenfolge vor dem Merge zu klären): 0155 `ALTER TABLE payments ADD
+- **Zahlung auf eine Forderung** (#1035, Schritte 0155 bis 0157, nach 0154 aus #1028, das nur `assessments` berührt):
+  0155 `ALTER TABLE payments ADD
   designated_claim`; 0156 Neubau von `payments` mit `tenantClaim` in `payments_kind_known`, `payments_designated_claim_valid`
   (genau bei `tenantClaim`, Form `kleinreparatur:…` oder `forderung:…`) und `payments_claim_fields_valid`, danach angehängt eine
   **Datenanweisung**: Jede bezahlte Kleinreparatur (`paid_on` und `paid_cents` gesetzt) wird eine Zahlung `kleinreparatur-<Position>`
@@ -460,6 +460,12 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   Datenanweisung: ältere Auswertungen buchen wie vorher nach dem Jahr. Beim erneuten Auswerten zieht er mit dem Jahr, nur
   solange keine Zeile gebucht ist. Journal, Rücksprung, Backup und Vorversion nehmen die Spalten mit; der eingefrorene
   Eingang, der Validator und der Umstieg kennen sie nicht.
+- **Leistungsbeginn ohne Ende an der Auswertung** (#1028, Schritt 0154): `assessments.service_start`, nur gesetzt, wenn
+  die Auswertung einen gültigen Beginn und kein Ende gelesen hat, nie zusammen mit `service_from`/`service_to`; ohne
+  Bedingung, geprüft in `serviceOfExtraction` (assessment.ts) und beim Lesen in `dayOfAssessment`. Keine Datenanweisung:
+  ältere Auswertungen buchen wie vorher nach dem Rechnungsdatum. Beim erneuten Auswerten zieht er mit, nur solange keine
+  Zeile gebucht ist. Journal, Rücksprung, Backup und Vorversion nehmen die Spalte mit; der eingefrorene Eingang, der
+  Validator und der Umstieg kennen sie nicht.
 - **Kleinreparaturklausel** (#982, Schritt 0146): `tenancy_small_repair` (je Mietverhältnis höchstens eine Zeile,
   CASCADE mit ihm: Grenze je Reparatur, wahlweise Jahresgrenze in Cent und Anteil der Jahresmiete in Zehntelprozent mit
   Bezug `cold`/`gross`, mindestens eine der beiden Jahresgrenzen ist keine Pflicht, denn ein Vertrag ohne ist unwirksam und

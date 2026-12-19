@@ -168,6 +168,21 @@ export function detectedYear(ex: Pick<Extraction, 'periodStart' | 'invoiceDate'>
   return Number.isInteger(y) && y > 1990 && y < 2100 ? y : null
 }
 
+// Ein Tag als 'JJJJ-MM-TT', den es im Kalender gibt (der 31. Februar nicht).
+const isCalendarDay = (value: unknown): value is string =>
+  typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
+
+// Der Leistungszeitraum aus dem Beleg (#983): beide Tage gültig und in der richtigen Reihenfolge, sonst keiner. Liest die
+// Auswertung nur einen Beginn und kein Ende, wird er als `serviceStart` mitgeführt (#1028); er entscheidet dann statt des
+// Rechnungsdatums über den Zielzeitraum (`dayOfAssessment` in shared/assessment.ts). Ein Ende allein zählt nicht, und ein
+// Ende, das kein Tag ist oder vor dem Beginn liegt, macht auch den Beginn zweifelhaft.
+export function serviceOfExtraction(extraction: Pick<Extraction, 'periodStart' | 'periodEnd'>): { serviceFrom: string | null; serviceTo: string | null; serviceStart: string | null } {
+  const from = extraction.periodStart
+  const to = extraction.periodEnd
+  if (isCalendarDay(from) && isCalendarDay(to) && from <= to) return { serviceFrom: from, serviceTo: to, serviceStart: null }
+  return { serviceFrom: null, serviceTo: null, serviceStart: isCalendarDay(from) && (to == null || to === '') ? from : null }
+}
+
 // Beim erneuten Auswerten: Zeilen, die einer schon gebuchten gleichen (gleicher Betrag und
 // gleiche Beschreibung oder Kostenart), kommen nicht noch einmal als offene Zeile dazu. Sonst
 // stünde dieselbe Rechnungszeile ein zweites Mal zum Buchen da, und weil Positionen dieser

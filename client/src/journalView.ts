@@ -354,6 +354,7 @@ const FIELD_LABELS: Record<string, string> = {
   period: 'Abrechnungszeitraum',
   service_from: 'Leistung von',
   service_to: 'Leistung bis',
+  service_start: 'Leistungsbeginn (ohne Ende)',
   tax_year: 'Jahr der Zahlung',
   paid_on: 'Bezahlt am',
   // #262: die Verteilung nach § 82b EStDV an der Position und ihr vorzeitiges Ende am Objekt (Abs. 2)

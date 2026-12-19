@@ -393,6 +393,13 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "service_start": {
+          "name": "service_start",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {

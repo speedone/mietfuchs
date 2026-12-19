@@ -2004,7 +2004,7 @@ export const GLOSSARY = {
       // #985, #1027: Buchen aus dem Eingang nach Leistungszeitraum oder Rechnungsdatum, Teilen nach Tagen wie beim Erfassen.
       {
         heading: 'Belege aus dem Eingang',
-        text: 'Eine ausgewertete Rechnung bucht Mietfuchs in den Zeitraum ihres Leistungszeitraums, ohne ihn nach dem Rechnungsdatum; liegt das Datum außerhalb des gewählten Zeitraums, ist die Zeile gelb. Reicht der Leistungszeitraum über zwei Abrechnungszeiträume, teilt Mietfuchs kalte Betriebskosten nach Tagen wie beim Erfassen von Hand; Heizkosten und nicht umlagefähige Kosten nicht. Rechnen Sie nach dem Jahr der Zahlung ab (Abflussprinzip, BGH VIII ZR 49/07), ändern Sie das Jahr der Buchung; dann wird nicht geteilt.',
+        text: 'Eine ausgewertete Rechnung bucht Mietfuchs in den Zeitraum ihres Leistungszeitraums, ohne ihn nach dem Beginn der Leistung, wenn nur dieser dasteht, sonst nach dem Rechnungsdatum; liegt das Datum außerhalb des gewählten Zeitraums, ist die Zeile gelb. Reicht der Leistungszeitraum über zwei Abrechnungszeiträume, teilt Mietfuchs kalte Betriebskosten nach Tagen wie beim Erfassen von Hand; Heizkosten und nicht umlagefähige Kosten nicht. Rechnen Sie nach dem Jahr der Zahlung ab (Abflussprinzip, BGH VIII ZR 49/07), ändern Sie das Jahr der Buchung; dann wird nicht geteilt.',
       },
     ],
     example: 'Grundsteuer 2025 über 480 € bei einer Abrechnung von Mai bis April: 120 von 365 Tagen gehören in 2024/2025 (157,81 €), 245 Tage in 2025/2026 (322,19 €).',

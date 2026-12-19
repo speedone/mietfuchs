@@ -12,8 +12,10 @@ erfasst sein könnte, die Vorschau zeigt, was mit jeder Position geschieht, und 
 das. Doppelt klicken oder neu laden bucht nichts zweimal.
 
 **In welchen Zeitraum gebucht wird.** Eine Rechnung mit Leistungszeitraum bucht Mietfuchs in den Abrechnungszeitraum
-der Leistung, eine ohne nach ihrem Rechnungsdatum. Liegt das Datum außerhalb des gewählten Zeitraums, ist die Zeile
-gelb und nennt den Zeitraum des Datums. Reicht der Leistungszeitraum über zwei Abrechnungszeiträume, etwa die
+der Leistung, eine ohne nach ihrem Rechnungsdatum. Steht auf der Rechnung nur der Beginn der Leistung, zählt dieser
+statt des Rechnungsdatums; liegen Beginn und Rechnungsdatum in verschiedenen Abrechnungszeiträumen, ist die Zeile immer
+gelb und nennt beide. Ist der Beginn falsch gelesen, ändere das Jahr der Buchung oder werte den Beleg erneut aus. Liegt
+das Datum außerhalb des gewählten Zeitraums, ist die Zeile gelb und nennt den Zeitraum des Datums. Reicht der Leistungszeitraum über zwei Abrechnungszeiträume, etwa die
 Grundsteuer des Kalenderjahrs, wenn du Juli bis Juni abrechnest, teilt Mietfuchs die Zeile nach Tagen auf beide, wie
 beim Erfassen von Hand; Heizkosten und nicht umlagefähige Kosten teilt er nicht. Rechnest du nach dem Jahr der Zahlung
 ab, änderst du das Jahr der Buchung, dann wird nicht geteilt. Zum Verknüpfen stehen die Positionen des Zeitraums, in
