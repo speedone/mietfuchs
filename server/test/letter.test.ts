@@ -7,7 +7,7 @@ import { planOffsets } from '../src/letterOffset.ts'
 import assert from 'node:assert/strict'
 import {
   adjustedCents, adjustmentHint, buildLetter, chooseLetterBlocks, DEFAULT_LETTER_TEXTS, LETTER_BLOCK_IDS, LETTER_FIELDS, mergeLetterTexts, parseLetterAdjustment,
-  exceedsOnePage, lettersOf, tenantAccountText, ASK_ACCOUNT, prepaymentBeforeAt, parseLetterTexts, sameAmountHint, printsLetter, renderLetterText, resolveTemplate, SAMPLE_LETTER_VALUES, statementBlocks, suggestionBasis, creditTextUnused, backPaymentTextUnused, templateProblems, type LetterFacts,
+  exceedsOnePage, lettersOf, tenantAccountText, ASK_ACCOUNT, prepaymentBeforeAt, parseLetterTexts, sameAmountHint, printsLetter, renderLetterText, resolveTemplate, SAMPLE_LETTER_VALUES, statementBlocks, suggestionBasis, creditTextUnused, backPaymentTextUnused, templateProblems, withLaterFields, type LetterFacts,
 } from '../../shared/letter.ts'
 import type { LetterAdjustment, LetterBlock, Property, Settings, Tenancy } from '../../shared/types.ts'
 import { calendarYearPeriod, periodKey, settlementPeriod } from '../../shared/period.ts'
@@ -1323,4 +1323,31 @@ test('#1013: Rückfrage zum Guthaben vergleicht mit dem Guthaben im Brief', () =
   assert.deepEqual(plans[0]?.months, [{ month: '2026-01', cents: 30000 }])
   const same = planOffsets(letters, new Map([['t', 'M']]), () => [{ month: '2026-01', cents: 30000 }], () => 60000)
   assert.equal(same[0]?.credit, undefined)
+})
+
+// #1011: {Mieternummer} setzt die Nummer des Mietverhältnisses ein, in jedem Baustein (auch im Verwendungszweck). Ohne
+// Nummer leer, und dann steht sie nicht in den Werten: Ein Anschreiben ohne Nummer bleibt wortgleich wie vorher.
+test('#1011: {Mieternummer} setzt die Mieternummer ein, ohne Nummer leer und nicht in den Werten', () => {
+  const [st] = oneStatement.statements
+  if (!st) return assert.fail('kein Mieter')
+  const of = (tenantNumber: string | undefined, installation: Record<string, string> = {}) => lettersOf({ ...oneStatement, statements: [{ ...st, balanceCents: -4000 }] }, {
+    settings: { landlordName: 'Max', iban: '', paymentDeadlineDays: 30 },
+    property: house,
+    tenancies: [{ id: 't1', end: null, prepayments: [], correspondenceAddress: '', ...(tenantNumber === undefined ? {} : { tenantNumber }) }],
+    installation, propertyTexts: {}, own: {}, asOf: '2026-03-15',
+  }).t1 ?? assert.fail('kein Anschreiben')
+  const own = { paymentPurpose: 'NK 2025 {Mieternummer}', subject: 'Abrechnung, Mieternummer {Mieternummer}' }
+  const withNumber = of('M-4711', own)
+  assert.equal(withNumber.texts.paymentPurpose, 'NK 2025 M-4711')
+  assert.equal(withNumber.texts.subject, 'Abrechnung, Mieternummer M-4711')
+  assert.equal(withNumber.values.Mieternummer, 'M-4711')
+  const without = of(undefined, own)
+  assert.equal(without.texts.paymentPurpose, 'NK 2025')
+  assert.equal('Mieternummer' in without.values, false, 'ohne Nummer nicht in den Werten')
+  // Die Vorgaben nennen die Nummer nicht: ein Anschreiben mit Nummer druckt dieselben Texte wie ohne
+  assert.deepEqual(of('M-4711').texts, of(undefined).texts)
+  // In jedem Baustein erlaubt
+  for (const b of LETTER_BLOCK_IDS) assert.deepEqual(templateProblems(b, '{Mieternummer}'), [], b)
+  // Ein vorher eingefrorenes Anschreiben kennt den Platzhalter nicht: die Vorschau setzt ihn leer
+  assert.equal(withLaterFields({}).Mieternummer, '')
 })

@@ -15,7 +15,7 @@ import type { Draft } from '../useDraft'
 import { browserLinesNote, pageEdges } from '../letterDesignView'
 import { pdfProgressText } from '../pdfExport'
 
-export type PrintSettings = { printFoldMarks: boolean; printAttachments: boolean; printFooter: boolean; printPaymentQr: boolean }
+export type PrintSettings = { printFoldMarks: boolean; printAttachments: boolean; printFooter: boolean; printPaymentQr: boolean; printTenantNumber: boolean }
 // `all` druckt alle Mieter, sonst die Kennung eines Mietverhältnisses.
 export type PrintScope = 'all' | string
 // Speichern als PDF im Programmfenster (#967); `progress` während des Laufs
@@ -114,6 +114,11 @@ export default function PrintDrawer({ scope, onScope, tenants, withLetter, onLet
           QR-Code zum Bezahlen bei Nachzahlung
           {settings.printPaymentQr && qrBlocked && <span className="muted"> {qrBlocked}</span>}
         </span>
+      </label>
+      {/* #1011: die Mieternummer beim Mietverhältnis im Informationsblock des Briefs und im Kopf der Aufstellung */}
+      <label className="checkline" title="Die Mieternummer beim Mietverhältnis neben Ansprechpartner und Datum des Anschreibens und im Kopf der Aufstellung; ohne Nummer steht nichts">
+        <input type="checkbox" disabled={running} checked={settings.printTenantNumber} onChange={(e) => draft.set({ ...settings, printTenantNumber: e.target.checked })} />
+        <span>Mieternummer</span>
       </label>
       </div>
       <div className="flex flex-wrap items-center gap-2">

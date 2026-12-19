@@ -2444,6 +2444,8 @@ export const settings = sqliteTable(
     printFooter: integer('print_footer', { mode: 'boolean' }),
     // #624: QR-Code zum Bezahlen bei Nachzahlung; ohne Angabe aus.
     printPaymentQr: integer('print_payment_qr', { mode: 'boolean' }),
+    // #1011: die Mieternummer auf Brief und Aufstellung; ohne Angabe aus.
+    printTenantNumber: integer('print_tenant_number', { mode: 'boolean' }),
     landlordAddress: text('landlord_address'),
     landlordContact: text('landlord_contact'),
     // Ohne Wert wurde noch nicht gefragt; 'on' erlaubt die Abfrage bei GitHub.

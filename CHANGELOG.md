@@ -16,6 +16,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 - Anschreiben: Liegt der Monat der neuen Vorauszahlung so weit hinter dem Ende des folgenden Abrechnungszeitraums, dass
   die nächste Abrechnung vorher eine eigene Anpassung ab einem früheren Monat ankündigen kann, weisen das Fenster
   „Anschreiben“ und „In die Staffel übernehmen“ darauf hin ([#1050](https://github.com/speedone/mietfuchs/issues/1050)).
+- Mieternummer auf Brief, Aufstellung und in den Exporten
+  ([#1011](https://github.com/speedone/mietfuchs/issues/1011)): Im Fenster „Drucken“ setzt „Mieternummer“ die Nummer des
+  Mietverhältnisses in den Informationsblock des Anschreibens und in den Kopf der Aufstellung (Vorgabe: aus). Neuer
+  Platzhalter `{Mieternummer}`, etwa für den Verwendungszweck. Der JSON-Export der Abrechnung trägt je Mieter
+  `tenantNumber`, die CSV-Exporte der Abrechnung und „Ergebnis je Mieter“ eine letzte Spalte `Mieternummer`, beides nur,
+  wenn ein Mieter eine Nummer hat; ohne Nummer bleiben die Dateien wie bisher. Nach dem Abschluss gilt die Nummer des
+  eingefrorenen Anschreibens.
 
 ## [0.26.0] – 2026-12-19
 
