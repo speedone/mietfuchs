@@ -735,6 +735,31 @@ async function checkCombination(browser, base, combo, AxeBuilder, navLabels, pas
     }
   }
 
+  // Das Suchfenster der globalen Suche (#1060): geöffnet über „Suchen …“ (am Handy die Lupe im Kopf), mit Treffern;
+  // axe und Breite über dem offenen Fenster, danach schließt Esc es wieder.
+  if (PAGES === null || PAGES.includes('suche')) {
+    current = 'suche'
+    try {
+      if (view === 'mobile') await page.locator('header.mobile-head').getByRole('button', { name: 'Suchen', exact: true }).click()
+      else await page.locator('nav.sidebar').getByRole('button', { name: /^Suchen …/ }).click()
+      const search = page.locator('dialog.search-dialog')
+      await search.waitFor({ state: 'visible', timeout: 5000 })
+      await search.getByRole('combobox', { name: 'Suchen' }).fill('ab')
+      await search.locator('[role="status"]').filter({ hasText: /Treffer|Nichts gefunden/ }).waitFor({ timeout: 5000 })
+      await settle(page)
+      checkedPages++
+      const wide = await overflow(page)
+      if (wide) add('suche', 'Breite', `Seite ${wide.scroll} px breit bei ${wide.width} px Fenster${wide.elements.length ? `: ${wide.elements.join('; ')}` : ''}`)
+      reportClipped('suche', await clippedFields(page, 'dialog.search-dialog'))
+      await runAxe('suche')
+      await page.screenshot({ path: path.join(dir, 'suche.png') }).catch(() => {})
+      await page.keyboard.press('Escape')
+      await search.waitFor({ state: 'detached', timeout: 5000 })
+    } catch (err) {
+      add('suche', 'Gang', `Das Suchfenster ließ sich nicht prüfen: ${err instanceof Error ? err.message.split('\n')[0] : err}`)
+    }
+  }
+
   // Die Musterseite (`?muster`, #346 Schritt 12): alle Bausteine auf einer Seite, mit denselben Prüfungen wie jede Seite
   // der Navigation. Sie kommt ohne Server aus und ist deshalb nicht in der Navigation; `--pages muster` prüft sie allein.
   if (PAGES === null || PAGES.includes('muster')) {

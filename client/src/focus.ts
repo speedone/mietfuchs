@@ -48,15 +48,20 @@ export type JumpTarget =
   // „Aus {Vorjahr} übernehmen …“ der Seite Kosten mit dem Fokus auf dem Betrag einer Kostenart, die nur im Vorjahr steht
   // (#1004, aus dem Vergleich zum Vorjahr und der Zeile „Plausibilität zum Vorjahr“ des Cockpits)
   | { kind: 'carryOver'; category: string }
+  // Aus der globalen Suche (#1060): eine Zahlung in „Zahlungseingänge“ des Mietkontos (Suche und Filter der Tabelle zurück,
+  // hervorgehoben wie vom bezahlten Monat) und ein Gerät auf „Ausstattung & Wartung“ (Reiter „Geräte“, sein Fenster)
+  | { kind: 'payment'; id: string }
+  | { kind: 'equipment'; id: string }
 
 // Ein Eintrag des Servers, kein Ziel der Oberfläche
-export const isSubject = (t: JumpTarget): t is NoticeSubject => 'id' in t
+export const isSubject = (t: JumpTarget): t is NoticeSubject => 'id' in t && t.kind !== 'payment' && t.kind !== 'equipment'
 
 export type FocusProps = { focus?: JumpTarget | null; onFocusDone?: () => void }
 
 export function useFocusTarget<T>(
   focus: JumpTarget | null | undefined,
-  kind: NoticeSubject['kind'],
+  // Ein Eintrag mit Kennung: vom Server (`NoticeSubject`) oder ein Ziel der Oberfläche wie `payment`
+  kind: Extract<JumpTarget, { id: string }>['kind'],
   items: readonly T[] | null,
   idOf: (item: T) => string,
   open: (item: T) => void,
@@ -70,7 +75,7 @@ export function useFocusTarget<T>(
   doneRef.current = done
   idRef.current = idOf
   useEffect(() => {
-    if (!focus || !isSubject(focus) || focus.kind !== kind || !items) return
+    if (!focus || !('id' in focus) || focus.kind !== kind || !items) return
     const item = items.find((i) => idRef.current(i) === focus.id)
     if (item === undefined) return
     openRef.current(item)

@@ -168,6 +168,19 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
     }
     onFocusDone?.()
   }, [focus, onFocusDone, state, works, damages, setView])
+  // Aus der globalen Suche (#1060): ein Gerät im Reiter „Geräte“ mit seinem Fenster; ein ausgebautes blendet die
+  // ausgebauten ein, sonst stünde das Fenster über einer Liste ohne seine Zeile.
+  useEffect(() => {
+    if (focus?.kind !== 'equipment') return
+    if (state.phase === 'loading' || (state.phase === 'ready' && state.loading)) return
+    const eq = all.find((e) => e.id === focus.id)
+    setView('geraete')
+    if (eq) {
+      if (isRemoved(eq, today)) setWithRemoved(true)
+      setEditing({ kind: 'edit', eq })
+    }
+    onFocusDone?.()
+  }, [focus, onFocusDone, state, all, today, setView])
 
   // Gelöscht wird im Fenster „… bearbeiten“ (#991); eine Ablehnung zeigt das Fenster
   async function remove(eq: Equipment): Promise<boolean> {

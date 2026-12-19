@@ -86,6 +86,15 @@ async function shoot(browser, base) {
   await settle()
   await save('cockpit')
 
+  // Das Suchfenster der globalen Suche (#1060) über dem Cockpit, mit Treffern zu „lindenweg“
+  await page.locator('nav.sidebar').getByRole('button', { name: /^Suchen …/ }).click()
+  await page.locator('dialog.search-dialog').getByRole('combobox', { name: 'Suchen' }).fill('lindenweg')
+  await page.locator('dialog.search-dialog [role="option"]').first().waitFor()
+  await settle()
+  await save('suche')
+  await page.keyboard.press('Escape')
+  await page.locator('dialog.search-dialog').waitFor({ state: 'detached' })
+
   await go('Abrechnung')
   // Die Vorschau des ersten Mieters mit dem Rechenweg, oben die Aufstellung mit ihren ersten Zeilen
   await page.getByRole('button', { name: /^Ansehen/ }).first().click()

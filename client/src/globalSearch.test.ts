@@ -1,0 +1,104 @@
+// Globale Suche (#1060): Seiten und Lexikon im Client, Gruppen in fester Reihenfolge, „Alle … anzeigen“, Kontext,
+// „Öffnet: …“ und das Sprungziel je Art.
+import { describe, expect, it } from 'vitest'
+import type { SearchHit, SearchResponse } from '../../shared/search.ts'
+import { contextText, hitCount, jumpOf, listEntries, localSearch, opensSearch, searchSections, shortcutLabel, targetText, BADGES, type SearchItem } from './globalSearch'
+
+const hit = (over: Partial<SearchHit> & Pick<SearchHit, 'kind' | 'id'>): SearchHit => ({ propertyId: 'p1', propertyName: 'Lindenweg 12', title: 'Titel', detail: '', tier: 4, ...over })
+const response = (groups: SearchResponse['groups']): SearchResponse => ({ query: 'x', groups })
+
+describe('Seiten und Lexikon', () => {
+  it('findet Seiten, Reiter und Einstellungen über Stichwörter, ohne Umlaut', () => {
+    const titles = localSearch('backup', { hasHeatingPlant: false }).map((h) => h.title)
+    expect(titles).toContain('Einstellungen › Daten & Sicherung')
+    expect(localSearch('zaehler', { hasHeatingPlant: false })[0]).toMatchObject({ kind: 'page', title: 'Zähler', tier: 0 })
+    expect(localSearch('heizkosten', { hasHeatingPlant: false }).some((h) => h.kind === 'page' && h.title === 'Heizkosten')).toBe(false)
+    expect(localSearch('heizkosten', { hasHeatingPlant: true }).some((h) => h.kind === 'page' && h.title === 'Heizkosten')).toBe(true)
+  })
+  it('nimmt Anleitungen und Begriffe aus der Suche der Hilfe', () => {
+    const hits = localSearch('Umlageschlüssel', { hasHeatingPlant: false })
+    expect(hits.some((h) => h.kind === 'term')).toBe(true)
+    expect(localSearch('a', { hasHeatingPlant: false })).toEqual([])
+  })
+})
+
+describe('Gruppen', () => {
+  const local = localSearch('kosten', { hasHeatingPlant: false })
+  const sections = searchSections(response([
+    { kind: 'costItem', total: 7, hits: Array.from({ length: 7 }, (_, i) => hit({ kind: 'costItem', id: `c${i}`, tier: 4 })) },
+    { kind: 'tenancy', total: 1, hits: [hit({ kind: 'tenancy', id: 't1' })] },
+  ]), local)
+  it('in der festen Reihenfolge, Seiten und Lexikon zuletzt', () => {
+    expect(sections.map((s) => s.label)).toEqual(['Mietverhältnisse', 'Kostenpositionen', 'Seiten und Lexikon'])
+    expect(hitCount(sections)).toBe(8 + local.length)
+  })
+  it('je Gruppe fünf, dann „Alle … anzeigen“; aufgeklappt alle', () => {
+    const closed = listEntries(sections, new Set())
+    const costs = closed[1] ?? []
+    expect(costs.filter((e) => e.type === 'item')).toHaveLength(5)
+    expect(costs.at(-1)).toMatchObject({ type: 'more', count: 7, label: 'Alle 7 Kostenpositionen anzeigen' })
+    const open = listEntries(sections, new Set(['costItem']))
+    expect((open[1] ?? []).filter((e) => e.type === 'item')).toHaveLength(7)
+  })
+  it('über dem Schnitt des Servers sagt die aufgeklappte Gruppe es', () => {
+    const many = searchSections(response([{ kind: 'payment', total: 120, hits: Array.from({ length: 50 }, (_, i) => hit({ kind: 'payment', id: `z${i}` })) }]), [])
+    expect(many[0]?.note).toBe('Die ersten 50 von 120. Suchen Sie genauer.')
+    expect(listEntries(many, new Set())[0]?.at(-1)).toMatchObject({ type: 'more', label: 'Alle 120 Zahlungen anzeigen' })
+  })
+})
+
+describe('Zeile und Ziel', () => {
+  const t = hit({ kind: 'tenancy', id: 't1', title: 'Jürgen Müller', detail: 'Wohnung 3 · seit 04/2024' })
+  it('Kontext mit Objekt ab zwei Objekten, archiviert genannt', () => {
+    expect(contextText(t, true)).toBe('Wohnung 3 · Lindenweg 12 · seit 04/2024')
+    expect(contextText(t, false)).toBe('Wohnung 3 · seit 04/2024')
+    expect(contextText({ ...t, archived: true }, true)).toBe('Wohnung 3 · Lindenweg 12 (archiviert) · seit 04/2024')
+    expect(BADGES.tenancy).toBe('MV')
+  })
+  it('„Öffnet: …“ nennt Seite, Reiter, Zeitraum und Objekt', () => {
+    const label = (_p: string | null, key: string) => (key === '2026-01' ? '2026' : key)
+    expect(targetText(hit({ kind: 'costItem', id: 'c1', period: '2026-01' }), label)).toBe('Kosten › Positionen 2026 · Lindenweg 12')
+    expect(targetText(t, label)).toBe('Stammdaten › Mietverhältnisse · Lindenweg 12')
+    expect(targetText(hit({ kind: 'payment', id: 'z', calendarYear: 2025 }), label)).toBe('Mietkonto › Zahlungen 2025 · Lindenweg 12')
+    expect(targetText(hit({ kind: 'receipt', id: 'a.pdf', inInbox: true }), label)).toBe('Eingang · Lindenweg 12')
+    expect(targetText(hit({ kind: 'receipt', id: 'a.pdf' }), label)).toBe('Unterlagen › Nach Kostenart · Lindenweg 12')
+    const page = localSearch('zaehler', { hasHeatingPlant: false })[0] as SearchItem
+    expect(targetText(page, label)).toBe('Zähler')
+  })
+  it('Sprungziele: dieselben wie „Hier beheben →“, neue nur für Zahlung, Gerät und Dokument', () => {
+    expect(jumpOf(t)).toEqual({ via: 'page', propertyId: 'p1', target: 'stammdaten', focus: { kind: 'tenancy', id: 't1' } })
+    expect(jumpOf(hit({ kind: 'property', id: 'p1' }))).toEqual({ via: 'page', propertyId: 'p1', target: 'stammdaten:objekt', focus: null })
+    expect(jumpOf(hit({ kind: 'costItem', id: 'c1', period: '2026-01' }))).toEqual({ via: 'page', propertyId: 'p1', period: '2026-01', target: 'kosten', focus: { kind: 'costItem', id: 'c1' } })
+    expect(jumpOf(hit({ kind: 'payment', id: 'z1', period: '2025-01', calendarYear: 2025 }))).toEqual({ via: 'page', propertyId: 'p1', period: '2025-01', calendarYear: 2025, target: 'mietkonto:zahlungen', focus: { kind: 'payment', id: 'z1' } })
+    // Abrechnungszeitraum nur mitwechseln, wenn er das Kalenderjahr ist (Durchsicht des Entwurfs, M4)
+    expect(jumpOf(hit({ kind: 'payment', id: 'z1', period: '2025-07', calendarYear: 2025 }))).toEqual({ via: 'page', propertyId: 'p1', calendarYear: 2025, target: 'mietkonto:zahlungen', focus: { kind: 'payment', id: 'z1' } })
+    expect(jumpOf(hit({ kind: 'meter', id: 'm1' }))).toEqual({ via: 'page', propertyId: 'p1', target: 'zaehler', focus: { kind: 'meter', id: 'm1' } })
+    expect(jumpOf(hit({ kind: 'equipment', id: 'e1' }))).toEqual({ via: 'page', propertyId: 'p1', target: 'wartung', focus: { kind: 'equipment', id: 'e1' } })
+    expect(jumpOf(hit({ kind: 'damage', id: 'x1' }))).toEqual({ via: 'page', propertyId: 'p1', target: 'wartung', focus: { kind: 'damage', id: 'x1' } })
+    expect(jumpOf(hit({ kind: 'receipt', id: 'a.pdf' }))).toEqual({ via: 'receipt', file: 'a.pdf' })
+    expect(jumpOf(hit({ kind: 'document', id: 'd1' }))).toEqual({ via: 'document', id: 'd1' })
+    const term = localSearch('Umlageschlüssel', { hasHeatingPlant: false }).find((h) => h.kind === 'term') as SearchItem
+    expect(jumpOf(term)).toMatchObject({ via: 'term' })
+  })
+})
+
+describe('Tasten', () => {
+  const key = (over: Partial<Parameters<typeof opensSearch>[0]>) => ({ key: 'k', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, defaultPrevented: false, ...over })
+  it('Strg+K und ⌘K überall, „/“ nur außerhalb von Feldern; nie über einem Dialog oder wenn die Seite die Taste schon nahm', () => {
+    expect(opensSearch(key({ ctrlKey: true }), { inField: true, dialogOpen: false })).toBe(true)
+    expect(opensSearch(key({ metaKey: true, key: 'K' }), { inField: false, dialogOpen: false })).toBe(true)
+    expect(opensSearch(key({}), { inField: false, dialogOpen: false })).toBe(false)
+    expect(opensSearch(key({ key: '/' }), { inField: false, dialogOpen: false })).toBe(true)
+    expect(opensSearch(key({ key: '/' }), { inField: true, dialogOpen: false })).toBe(false)
+    expect(opensSearch(key({ ctrlKey: true }), { inField: false, dialogOpen: true })).toBe(false)
+    // Die Hilfe nimmt „/“ für ihr eigenes Suchfeld (Durchsicht des Entwurfs, M2)
+    expect(opensSearch(key({ key: '/', defaultPrevented: true }), { inField: false, dialogOpen: false })).toBe(false)
+    expect(opensSearch(key({ ctrlKey: true, shiftKey: true }), { inField: false, dialogOpen: false })).toBe(false)
+  })
+  it('Hinweis am Knopf nach Plattform', () => {
+    expect(shortcutLabel('MacIntel')).toBe('⌘ K')
+    expect(shortcutLabel('iPad')).toBe('⌘ K')
+    expect(shortcutLabel('Win32')).toBe('Strg K')
+    expect(shortcutLabel('Linux x86_64')).toBe('Strg K')
+  })
+})
