@@ -109,7 +109,7 @@ async function shoot(browser, base) {
   await save('kosten')
 
   // Seit #991 ein Reiter der Seite Kosten
-  await page.getByRole('tab', { name: 'Vergleich zum Vorjahr' }).click()
+  await page.getByRole('tab', { name: 'Überblick & Vorjahr' }).click()
   await save('kostenvergleich')
 
   // Mit Eigennutzung: Werbungskosten je Position aufgeteilt in privat und abziehbar

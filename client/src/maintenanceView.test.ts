@@ -21,7 +21,7 @@ test('drei Reiter in fester Reihenfolge mit ihren Namen', () => {
   expect(MAINTENANCE_TABS.map((t) => MAINTENANCE_TAB_LABELS[t])).toEqual(['Anstehend', 'Geräte', 'Erledigt & Schäden'])
 })
 
-test('alte Reiter leiten weiter, „Kosten je Wohnung“ in den Kostenvergleich', () => {
+test('alte Reiter leiten weiter, „Kosten je Wohnung“ in deren Reiter der Kosten', () => {
   expect(maintenanceTabFor('pruefungen')).toEqual({ tab: 'anstehend' })
   expect(maintenanceTabFor('ausstattung')).toEqual({ tab: 'geraete' })
   expect(maintenanceTabFor('arbeiten')).toEqual({ tab: 'erledigt' })

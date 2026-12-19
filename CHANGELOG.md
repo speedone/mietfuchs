@@ -6,6 +6,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- Kosten: Der Reiter „Vergleich zum Vorjahr“ heißt „Überblick & Vorjahr“, denn er zeigt auch den Stand der Abrechnung
+  und das Ergebnis je Mieter. „Kosten je Wohnung“ ist ein eigener Reiter mit dem Kalenderjahr in der Kontextzeile;
+  der Knopf „Kosten je Wohnung“ unter Wartung, Reiter „Erledigt & Schäden“, führt dorthin
+  ([#1010](https://github.com/speedone/mietfuchs/issues/1010)).
 ### Hinzugefügt
 
 - Suche über alle Objekte: „Suchen …“ oben in der Seitenleiste, Strg+K (am Mac ⌘K) oder „/“ öffnet ein Suchfenster für
@@ -14,11 +20,18 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   „Müller“) und nach Beträgen und Daten („412“, „800 €“). Die Treffer stehen in Gruppen mit Objekt und Betrag; Enter
   öffnet den Treffer an seiner Stelle und wechselt dafür bei Bedarf Objekt und Zeitraum. „Nur …“ sucht im gewählten
   Objekt ([#1060](https://github.com/speedone/mietfuchs/issues/1060)).
+- Heizung: Ein Hinweis fragt, ob der Gaszähler in m³ zählt, wenn er in kWh angelegt ist, seine Stände über eine
+  Gasrechnung aber nur etwa ein Zehntel ihrer kWh ergeben (und umgekehrt). Der Hinweis führt zum Zähler und ändert
+  keinen Betrag. Ein neuer Gaszähler der Heizanlage bekommt die Einheit m³ vorbelegt
+  ([#1022](https://github.com/speedone/mietfuchs/issues/1022)).
 - Anschreiben: Termine in der Vorlage, für alle Objekte oder je Objekt. Wie viele Tage nach dem Brief ein Guthaben
   erstattet und eine Nachzahlung per Lastschrift eingezogen wird (mindestens 14 Tage) und ab welchem Monat nach dem
   Brief die neue Vorauszahlung gilt; die Wahl beim Mieter geht vor. Neue Platzhalter `{Zahlungstag}` und
   `{Erstattungstag}` setzen statt der Frist in Tagen ein Datum ein. Ohne Angabe bleibt alles wie bisher
   ([#1038](https://github.com/speedone/mietfuchs/issues/1038)).
+- Anschreiben: Liegt der Monat der neuen Vorauszahlung so weit hinter dem Ende des folgenden Abrechnungszeitraums, dass
+  die nächste Abrechnung vorher eine eigene Anpassung ab einem früheren Monat ankündigen kann, weisen das Fenster
+  „Anschreiben“ und „In die Staffel übernehmen“ darauf hin ([#1050](https://github.com/speedone/mietfuchs/issues/1050)).
 - Rechnung zur Abrechnung: Nennt der Text der Nachzahlung im Anschreiben `{Zahlungstag}`, nennt auch die Rechnung bzw.
   E-Rechnung dieses Zahlungsziel (zahlbar bis zu dem Tag, den das Anschreiben nennt, so viele Tage nach seinem Datum)
   statt „innerhalb von 30 Tagen nach Zugang“. Ohne den Platzhalter bleibt die Rechnung wortgleich
@@ -1620,7 +1633,7 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Auszug“, der nach der Bankverbindung fragt, statt die Verrechnung mit der nächsten Mietzahlung anzukündigen; er gilt,
   wenn das Mietverhältnis im abgerechneten Zeitraum oder vor dem Brief endet (nicht bei einem Umzug im selben Haus), und
   lässt sich wie jeder Baustein ändern; ein eigener Text zum Guthaben beim Mietverhältnis gilt weiter, einen eigenen in
-  Vorlage oder Objekt nennen das Fenster „Anschreiben“ und „Zu prüfen“ ([#691](https://github.com/speedone/mietfuchs/issues/691)).
+  Vorlage oder Objekt nennen das Fenster „Anschreiben bearbeiten“ und „Zu prüfen“ ([#691](https://github.com/speedone/mietfuchs/issues/691)).
 - Einstellungen in zwei Fenstern: Speicherte ein zweites Fenster mit altem Stand die Karte „Vermieter & Zahlung“, die
   Druckeinstellungen oder die KI-Belegauswertung, überschrieb es still, was im ersten inzwischen geändert war, etwa die
   IBAN im Brief. Jetzt lehnt Mietfuchs das Speichern ab, nennt, was inzwischen geändert wurde, mit dem Wert von jetzt,

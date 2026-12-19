@@ -33,7 +33,8 @@ export const NAV: NavGroup[] = [
       // die Unterlagen in der Ansicht „Nach Kostenart“. Am Handy heißt er in der unteren Leiste ebenso (Bedienprüfung #991: zwei Namen für eine Seite).
       { id: 'eingang', label: 'Eingang', icon: 'inbox' },
       { id: 'zaehler', label: 'Zähler', icon: 'meter' },
-      // Mit den Reitern Positionen und Vergleich zum Vorjahr (#991, Schritt 4, vorher die Seite „Kostenvergleich“).
+      // Mit den Reitern Positionen, Überblick & Vorjahr (#991, Schritt 4, vorher die Seite „Kostenvergleich“) und Kosten je
+      // Wohnung (#1010, vorher eine Karte im Überblick).
       { id: 'kosten', label: 'Kosten', icon: 'receipt' },
       // Mit den Reitern Zahlungen, Kontoauszug (#188, vorher eine eigene Seite) und Kautionen (#991, Schritt 4).
       { id: 'mietkonto', label: 'Mietkonto', icon: 'wallet' },
@@ -83,7 +84,9 @@ export const PAGE_VIEWS = {
   unterlagen: { ordner: 'Nach Kostenart' },
   // Mietkonto und Kosten in Reitern (#991, Schritt 4); vorher die Seiten „Kontoauszug“ und „Kostenvergleich“.
   mietkonto: { zahlungen: 'Zahlungen', kontoauszug: 'Kontoauszug', kautionen: 'Kautionen' },
-  kosten: { positionen: 'Positionen', vergleich: 'Vergleich zum Vorjahr' },
+  // #1010: „vergleich“ hieß „Vergleich zum Vorjahr“ und trug auch „Kosten je Wohnung“; die Kennung bleibt für gemerkte
+  // Wahl und Sprünge.
+  kosten: { positionen: 'Positionen', vergleich: 'Überblick & Vorjahr', wohnungen: 'Kosten je Wohnung' },
   // Die Stammdaten in Reitern (#991, Schritt 3)
   stammdaten: { objekt: 'Objekt', wohnungen: 'Wohnungen', mietverhaeltnisse: 'Mietverhältnisse', heizung: 'Heizung' },
   // Die Einstellungen in Reitern (#991, Schritt 2); der Verlauf (#318) ist seitdem einer davon, kein Eintrag der Navigation.

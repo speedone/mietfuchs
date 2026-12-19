@@ -326,7 +326,7 @@ function PropertyCockpit({ units, tenancies, settings, updateStatus, updateDownl
               ) : (
                 <button className="btn" onClick={() => onNavigate('abrechnung')}>✓ Zur Abrechnung - abschließen & versenden</button>
               )}
-              <button className="btn ghost" onClick={() => onNavigate('kosten:vergleich')}>Vergleich zum Vorjahr</button>
+              <button className="btn ghost" onClick={() => onNavigate('kosten:vergleich')}>Überblick & Vorjahr</button>
             </div>
           </div>
 

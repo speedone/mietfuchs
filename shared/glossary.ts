@@ -728,14 +728,14 @@ export const GLOSSARY = {
     ],
   },
   // #801, PR 5 (Entwurf 2026-12-04-wartung-design.md, 6): Arbeiten (seit Entwurf 2026-12-05 9.5 im Reiter „Erledigt & Schäden“)
-  // und „Kosten je Wohnung“ (seither eine Karte im Kostenvergleich).
+  // und „Kosten je Wohnung“ (seither eine Karte im Kostenvergleich, seit #1010 ein Reiter der Kosten).
   work: {
     topic: 'operation',
     title: 'Erledigte Arbeit',
     short: 'Eine Prüfung, Wartung, Reparatur oder Erneuerung, die erledigt ist: Tag, Ort, Ausführender und die Rechnung als verknüpfte Kostenposition. Der Betrag steht nur an der Kostenposition, so zählt er einmal.',
     points: [
       'Erledigt eine Prüfung oder Wartung eine Prüfpflicht, gilt ihr Tag als letzte Prüfung.',
-      'Verknüpfte Kosten stehen im „Vergleich zum Vorjahr“ unter „Kosten je Wohnung“ als Kosten aus Arbeiten.',
+      'Verknüpfte Kosten stehen auf der Seite Kosten im Reiter „Kosten je Wohnung“ als Kosten aus Arbeiten.',
     ],
     example: 'Wartung der Gastherme in Wohnung EG am 04.03.2026, die Rechnung über 189,00 € als Kostenposition verknüpft. Die Wartung gilt als erledigt, und die 189,00 € stehen unter „Kosten je Wohnung“ bei EG.',
     needed: 'Wenn Sie festhalten wollen, was wann an Haus und Geräten gemacht wurde. Für die Abrechnung brauchen Sie es nicht.',
@@ -1709,6 +1709,7 @@ export const GLOSSARY = {
     short: `Die Einheit, in der ein Zähler seinen Stand zeigt: bei Wärme kWh, MWh oder GJ, bei Wasser m³ oder Liter, bei Strom kWh oder MWh. Stehen Zähler, die gemeinsam verteilt werden, in verschiedenen dieser Einheiten, rechnet Mietfuchs sie ineinander um.`,
     more: [
       `Eine Einheit, die Mietfuchs für die Sparte nicht kennt (etwa m³ an einem Wärmezähler), rechnet es nicht um: Es rechnet, als zeigten alle Zähler dieselbe Einheit, und warnt.`,
+      `Beim Gaszähler der Heizanlage steht m³ vor. Der Versorger rechnet m³ mit Zustandszahl und Brennwert in kWh um, rund 10 kWh je m³. Ergibt der Gaszähler über eine Rechnung etwa ein Zehntel ihrer kWh, steht aber in kWh, fragt ein Hinweis, ob er in m³ zählt.`,
     ],
     example: 'Drei Wärmezähler zeigen kWh, einer MWh: 12.000 kWh, 15.000 kWh, 9.000 kWh und 16 MWh. Mietfuchs rechnet mit 16.000 kWh und verteilt nach 52.000 kWh. Ohne Umrechnung trüge der vierte Mieter fast nichts.',
     needed: 'Wenn Sie nach Verbrauch abrechnen. Wählen Sie auf der Seite Zähler die Einheit, die auf dem Zähler steht. Gaszähler zeigen m³, die Gasrechnung nennt kWh; das sind verschiedene Größen, die Mietfuchs nicht ineinander umrechnet. Den Gaszähler legen Sie deshalb in der Sparte „Sonstiges“ an.',
@@ -2260,6 +2261,7 @@ export const GLOSSARY = {
       { heading: 'Was ein Datum im Brief bewirkt', text: 'Nachzahlung und Guthaben werden mit dem Zugang einer formell ordnungsgemäßen Abrechnung fällig. Ein Tag im Brief ist deshalb ein Zahlungsziel zugunsten des Mieters, beim Guthaben die Ankündigung, wann Sie erstatten. Ein Datum, das Sie allein im Brief bestimmen, setzt einen Wohnungsmieter nicht ohne Mahnung in Verzug; es wirkt also wie die Frist in Tagen. Ein gewerblicher Mieter kommt nach § 286 Abs. 3 BGB ohnehin spätestens 30 Tage nach Fälligkeit und Zugang der Abrechnung in Verzug, auch ohne Mahnung. Den Zugang kennen Sie beim Schreiben nicht, deshalb rechnet Mietfuchs ab dem Datum des Briefs: So liegt jeder Tag nach dem Brief.' },
       { heading: 'Wie lang die Fristen sein sollten', text: 'Mietfuchs rechnet ab dem Datum des Briefs, der Mieter erhält ihn aber erst einige Tage später. Bemessen Sie die Zahlungsfrist großzügig, wenn der Text {Zahlungstag} nennt, etwa 30 Tage, und verschicken Sie den Brief an seinem Datum; bei einer kurzen Frist kann der Tag kurz nach dem Zugang oder sogar davor liegen, das Fenster sagt es dann. Die Erstattung eines Guthabens dürfen Sie kurz bemessen: Je früher Sie erstatten, desto besser für den Mieter.' },
       { heading: 'Nächster Monat', text: 'Gilt die neue Vorauszahlung schon ab dem nächsten Monat, muss der Brief dem Mieter vor der nächsten fälligen Miete zugehen. Sonst wirkt die Anpassung zurück, und das ist nicht wirksam. Wählen Sie im Zweifel den übernächsten Monat, die Vorgabe von Mietfuchs.' },
+      { heading: 'Monat nach dem folgenden Zeitraum', text: 'Liegt der Monat der neuen Vorauszahlung hinter dem Ende des folgenden Abrechnungszeitraums, etwa Dezember 2027 im Brief zu 2025, kann die Abrechnung zu 2026 schon vorher eine eigene Anpassung ab einem früheren Monat ankündigen. Übernehmen Sie beide, stünde ab dem späteren Monat wieder der ältere Betrag in der Staffel. Das Gesetz nennt keinen spätesten Monat, Mietfuchs weist deshalb nur darauf hin, im Fenster „Anschreiben bearbeiten“ und beim Übernehmen in die Staffel, und zwar ab dem dritten Monat nach dem Ende des folgenden Zeitraums: Früher kann die nächste Abrechnung keinen früheren Monat ankündigen.' },
       { heading: 'Rechnung mit Umsatzsteuer', text: 'Stellt Mietfuchs zur Abrechnung eine Rechnung oder E-Rechnung aus und nennt der Text der Nachzahlung {Zahlungstag}, nennt auch die Rechnung dieses Zahlungsziel: zahlbar bis zu dem Tag, den das Anschreiben nennt, so viele Tage nach seinem Datum. Ein Datum steht in der Rechnung nicht, denn sie entsteht beim Abschluss, der Brief kann ein späteres Datum tragen.' },
       { heading: 'Ebenen', text: 'Die Angabe für alle Objekte gilt, solange ein Objekt nichts anderes festlegt. Den Monat der neuen Vorauszahlung können Sie beim einzelnen Mieter im Fenster „Anschreiben bearbeiten“ wählen; diese Wahl geht vor. Mit dem Abschluss frieren die Tage mit dem Anschreiben ein.' },
     ],
