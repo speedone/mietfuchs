@@ -437,3 +437,25 @@ test('Durchsicht K1/K2: Einfügen ohne doppeltes Komma, kein Zerlegen vor „Hal
   assert.deepEqual(splitAddress('Gewerbepark 12345 Halle 3 99999 Ort'), { lines: ['Gewerbepark 12345 Halle 3'], postcode: '99999', city: 'Ort', country: 'DE' })
   assert.deepEqual(splitAddress('Hauptstr. 5 12345 Frankfurt am Main'), { lines: ['Hauptstr. 5'], postcode: '12345', city: 'Frankfurt am Main', country: 'DE' })
 })
+
+// #1049: Nennt das Anschreiben `{Zahlungstag}`, trägt das Modell die Tage (`payDayDays`) und BT-20 sagt dasselbe
+// Zahlungsziel wie der Brief, ohne Datum und ohne BT-9. Ohne den Platzhalter fehlt der Merker, die XML bleibt gleich.
+test('#1049: Zahlungstag im Anschreiben: BT-20 mit den Tagen ab dem Datum des Anschreibens, kein BT-9', () => {
+  const m = modelOf(owing(shopOf()), ctxOf({ payDayDays: 21 }))
+  assert.equal(m.payDayDays, 21)
+  const cii = toCii(m)
+  assert.deepEqual(en16931Violations(cii), [])
+  assert.equal(cii.paymentTerms, 'Zahlbar bis zu dem Tag, den das Anschreiben der Abrechnung nennt: 21 Tage nach dem Datum des Anschreibens.')
+  assert.equal(cii.dueDate, null)
+  assert.equal(cii.iban, 'DE02120300000000202051')
+  assert.equal(readModel(writeCii(cii), 'cii').paymentTerms, cii.paymentTerms)
+  // ohne Platzhalter: kein Merker, XML wie bisher
+  const plain = modelOf(owing(shopOf()))
+  assert.equal('payDayDays' in plain, false)
+  assert.equal(toCii(plain).paymentTerms, 'Zahlbar innerhalb von 30 Tagen nach Zugang der Rechnung.')
+  // Lastschrift und Verweis auf das Anschreiben gehen vor; ein Guthaben bleibt beim Satz zur Erstattung
+  assert.equal(toCii(modelOf(owing(shopOf()), ctxOf({ payDayDays: 21, debit: true }))).paymentTerms, DEBIT_TERMS)
+  assert.equal('payDayDays' in modelOf(owing(shopOf()), ctxOf({ payDayDays: 21, debit: true })), false)
+  assert.equal(toCii(modelOf(openPrepayments(shopOf()), ctxOf({ payDayDays: 21 }))).paymentTerms, SEE_LETTER_TERMS)
+  assert.match(toCii(modelOf(shopOf(), ctxOf({ payDayDays: 21 }))).paymentTerms ?? '', /^Guthaben von/)
+})

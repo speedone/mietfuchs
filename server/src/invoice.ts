@@ -30,7 +30,7 @@ import { chargeOf, eInvoiceDue, invoicePayableCents, confirmationFor, landlordSt
 import { kindAt } from '../../shared/unitKind.ts'
 import { addMonths } from '../../shared/monthlyInfo.ts'
 import { effectiveLandlord, entranceOf, unitAddress } from '../../shared/landlord.ts'
-import { isVatInvoice, paysByDebit, refundSpanText } from '../../shared/letter.ts'
+import { isVatInvoice, paysByDebit, payDayDaysOf, refundSpanText } from '../../shared/letter.ts'
 import { MISSING_LANDLORD_NAME, MISSING_TAX_ID, missingLandlordAddress, splitAddress } from '../../shared/invoiceAddress.ts'
 import { defaultPermanent } from '../../shared/documents.ts'
 import type { BillingPeriod, EInvoiceAddress, EInvoiceView, PendingInvoice, InvoiceKind, InvoiceReason, LetterCorrection, LandlordVatStep, Property, Settings, Tenancy, Unit, Notice, PrepaymentInvoicedStep, Statement, StatementCharge, StatementInvoice, StatementLetter, TenancyVatStep } from '../../shared/types.ts'
@@ -76,6 +76,9 @@ export type InvoiceModel = {
   // Anschreiben, ohne Zahlungsanweisung (`toCii`). Nur beim Ausstellen gesetzt; ein älteres Modell ohne den Merker ergibt
   // dieselbe XML wie bisher (die lesbare Fassung ohne E-Rechnung entsteht bei jedem Abruf aus dem Modell, `invoiceView`).
   paymentPerLetter?: true
+  // #1049: Das Anschreiben nennt bei Überweisung `{Zahlungstag}` (Datum des Briefs plus diese Tage, `payDayDaysOf`). Dann
+  // nennt BT-20 dasselbe Zahlungsziel (`payDayTerms`). Fehlt ohne den Platzhalter, bei Lastschrift und in älteren Modellen.
+  payDayDays?: number
 }
 
 // Was die Rechnung außer der Abrechnung braucht. Vermieter nach Objekt vor Einstellungen (`effectiveLandlord`),
@@ -95,6 +98,8 @@ export type InvoiceContext = {
   parking: boolean
   // #945: Der Mieter zahlt per Lastschrift (wie das Anschreiben, `issueForSettlement`). Fehlt die Angabe, gilt Überweisung.
   debit?: boolean
+  // #1049: Das Anschreiben nennt `{Zahlungstag}`, die Tage ab seinem Datum (`payDayDaysOf`, `issueForSettlement`).
+  payDayDays?: number
 }
 
 // Gilt eine Stufe `parking` an einem Tag des Zeitraums? Eine Stufe gilt ab `from` bis vor der nächsten.
@@ -206,6 +211,7 @@ export function invoiceModelOf(st: Statement, ctx: InvoiceContext, number: strin
     ...refundMonthsOf(refund, extra.prev?.taxMonths, extra.taxMonths, charge.prepayment.vatCents),
     ...(extra.taxMonths !== undefined ? { taxMonths: [...extra.taxMonths] } : {}),
     ...(ctx.debit === true ? { debit: true as const } : {}),
+    ...(ctx.debit !== true && ctx.payDayDays !== undefined ? { payDayDays: ctx.payDayDays } : {}),
     ...(invoicePayableCents(charge) > 0 && charge.balance.grossCents >= 0 ? { paymentPerLetter: true as const } : {}),
   }
 }
@@ -598,6 +604,11 @@ const percent = (rate: number): string => `${String(rate).replace('.', ',')} %`
 // #945: BT-20 bei Lastschrift (`toCii`).
 export const DEBIT_TERMS = 'Der Betrag wird per SEPA-Lastschrift eingezogen; den Tag des Einzugs nennt Ihnen das Anschreiben der Abrechnung.'
 export const SEE_LETTER_TERMS = 'Zur Zahlung beachten Sie bitte das Anschreiben der Abrechnung.'
+// #1049: BT-20, wenn das Anschreiben bei Überweisung `{Zahlungstag}` nennt: dasselbe Zahlungsziel, ohne Datum. Das Datum
+// des Briefs (Versanddatum, sonst Druck) steht beim Ausstellen nicht fest; ein Tag in der Rechnung wiche dann vom Brief
+// ab. Aus demselben Grund kein BT-9 (Fälligkeitsdatum): EN 16931 verlangt bei einem Zahlbetrag BT-9 oder BT-20
+// (BR-CO-25), BT-20 allein genügt. Die Zeile beginnt nicht mit „#“ (XRechnung BR-DE-18 liest solche Zeilen als Skonto).
+export const payDayTerms = (days: number): string => `Zahlbar bis zu dem Tag, den das Anschreiben der Abrechnung nennt: ${days} Tage nach dem Datum des Anschreibens.`
 
 export function toCii(m: InvoiceModel): CiiInvoice {
   const c = m.charge
@@ -664,7 +675,8 @@ export function toCii(m: InvoiceModel): CiiInvoice {
     // #966: Ebenso bei Überweisung, wenn der Merker `paymentPerLetter` steht; BT-115 bleibt der Zahlbetrag der Rechnung.
     paymentTerms: payable > 0
       ? (debit ? (payable === -c.balance.grossCents ? DEBIT_TERMS : SEE_LETTER_TERMS)
-        : perLetter ? SEE_LETTER_TERMS : `Zahlbar innerhalb von ${m.paymentDeadlineDays} Tagen nach Zugang der Rechnung.`)
+        : perLetter ? SEE_LETTER_TERMS
+          : m.payDayDays !== undefined ? payDayTerms(m.payDayDays) : `Zahlbar innerhalb von ${m.paymentDeadlineDays} Tagen nach Zugang der Rechnung.`)
       : payable < 0 ? `Guthaben von ${euro(-payable)} zu Ihren Gunsten; es wird Ihnen erstattet bzw. verrechnet.` : null,
     notes,
     lines,
@@ -907,7 +919,7 @@ export function taxedMonthsOf(stock: ContextStock, propertyId: string, tenancyId
 // Was eine Rechnung an `st` außer der Abrechnung braucht, aus dem Bestand (Spezifikation 5.6, E14, E28). `heating`: die
 // getrennte Heizkostenabrechnung, Frage 10 dann für die Heizvorauszahlung (E27).
 // `debit` (#945): Der Mieter zahlt per Lastschrift, wie das Anschreiben sagt (`issueForSettlement`).
-export function invoiceContextOf(stock: ContextStock, propertyId: string, period: BillingPeriod, st: Pick<Statement, 'tenancyId' | 'tenantName' | 'unitName'>, issuedOn: string, heating = false, debit = false): InvoiceContext {
+export function invoiceContextOf(stock: ContextStock, propertyId: string, period: BillingPeriod, st: Pick<Statement, 'tenancyId' | 'tenantName' | 'unitName'>, issuedOn: string, heating = false, debit = false, payDayDays: number | null = null): InvoiceContext {
   const property = stock.properties.find((p) => p.id === propertyId) ?? null
   const tenancy = stock.tenancies.find((t) => t.id === st.tenancyId) ?? null
   // #964: Anschrift der Wohnung (bei einem Zimmer die seiner Wohnung) vor der des Objekts (ohne Einheiten im Bestand die
@@ -926,6 +938,7 @@ export function invoiceContextOf(stock: ContextStock, propertyId: string, period
     propertyCode: property?.code ?? null,
     parking: parkingIn(tenancy?.vat, period.from, period.to),
     ...(debit ? { debit: true } : {}),
+    ...(payDayDays !== null ? { payDayDays } : {}),
   }
 }
 
@@ -935,7 +948,8 @@ export type { PendingInvoice }
 // #945, Durchsicht S1: die eingefrorenen Anschreiben einer abgeschlossenen Abrechnung (nur der Zahlungsweg). Mit ihnen
 // folgt „Rechnung ausstellen“ dem Brief, nicht dem heutigen Mietverhältnis; ohne (Abschluss im selben Vorgang) gilt die
 // Regel, nach der das Anschreiben gerade einfriert (`paysByDebit`, wie `lettersOf`).
-export type FrozenLetters = Readonly<Record<string, Pick<StatementLetter, 'debit'> | undefined>>
+// #1049: dazu Text der Nachzahlung und Zahlungsfrist (`payDayDaysOf`).
+export type FrozenLetters = Readonly<Record<string, Partial<Pick<StatementLetter, 'debit' | 'texts' | 'values'>> | undefined>>
 // Auch das Lesen eines Abschlusses nimmt die Anschreiben von hier (`withArchivedLetters`).
 export const frozenLettersOf = (stand: object): FrozenLetters | undefined => {
   const letters: unknown = Reflect.get(stand, 'letters')
@@ -948,7 +962,9 @@ export type IssueOutcome = { statements: Statement[]; issued: string[]; pending:
 // `invoiceCharges`: je Mietverhältnis mit Rechnung im Archiv `charge` mit den Vorauszahlungen zum Tag dieser Rechnung
 // (`SettlementOptions.invoiceReceiptsUntil`, R3); die Berichtigung nimmt sie statt der des Stands. Fehlt sie (Ausstellen
 // aus dem eingefrorenen Stand), gilt `charge` des Stands, also die Zahlungen bis zum Abschluss.
-export type IssueScope = { stock: ContextStock; propertyId: string; period: BillingPeriod; statements: readonly Statement[]; at: string; issuedOn: string; dataDir: string; newId: () => string; only?: readonly string[]; plantId?: string | null; invoiceCharges?: ReadonlyMap<string, StatementCharge>; written?: string[]; letters?: FrozenLetters }
+// `openLetters` (#1049): beim Abschluss die Anschreiben, wie sie gleich einfrieren; nur für `{Zahlungstag}` gelesen (der
+// Zahlungsweg folgt dort weiter `paysByDebit`). Nach dem Abschluss gelten die eingefrorenen `letters` für beides.
+export type IssueScope = { stock: ContextStock; propertyId: string; period: BillingPeriod; statements: readonly Statement[]; at: string; issuedOn: string; dataDir: string; newId: () => string; only?: readonly string[]; plantId?: string | null; invoiceCharges?: ReadonlyMap<string, StatementCharge>; written?: string[]; letters?: FrozenLetters; openLetters?: FrozenLetters }
 
 // N5 (Durchsicht nach R1-D6): Die XML einer E-Rechnung entsteht im Vorgang, bevor er festgeschrieben ist. Scheitert danach
 // etwas im selben Vorgang (eine weitere Rechnung, das Einfrieren), rollt die Datenbank zurück, die Datei bliebe ohne Zeile
@@ -990,7 +1006,7 @@ export async function issueForSettlement(db: Executor, o: IssueScope): Promise<I
     }
     const asOfPrev = have ? o.invoiceCharges?.get(st.tenancyId) : undefined
     const r = await issueInvoice(db, {
-      statement: asOfPrev ? { ...st, charge: asOfPrev } : st, ctx: invoiceContextOf(o.stock, o.propertyId, o.period, st, o.issuedOn, plantId !== null, debit), at: o.at, issuedOn: o.issuedOn,
+      statement: asOfPrev ? { ...st, charge: asOfPrev } : st, ctx: invoiceContextOf(o.stock, o.propertyId, o.period, st, o.issuedOn, plantId !== null, debit, debit ? null : payDayDaysOf((o.letters ?? o.openLetters)?.[st.tenancyId])), at: o.at, issuedOn: o.issuedOn,
       propertyId: o.propertyId, periodKey: o.period.key, calendar: isCalendar(o.period), dataDir: o.dataDir, newId: o.newId, plantId,
       correction: have && plan?.action === 'issue' ? { prev: have.model, reason: plan.reason } : null, taxMonths,
       ...(o.written ? { written: o.written } : {}),
