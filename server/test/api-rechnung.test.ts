@@ -520,3 +520,83 @@ test('#945 S1 Nachprüfung: Guthaben, Wiederöffnen, Zahlungsweg gewechselt, neu
     assert.deepEqual(after.invoicePending ?? [], [], 'kein Hinweis nach dem Abschluss')
   })
 })
+
+// #1049: Nennt das Anschreiben über `{Zahlungstag}` einen Tag, nennt BT-20 dasselbe Zahlungsziel: den Tag aus dem
+// Anschreiben, gerechnet ab seinem Datum. Kein Datum in der Rechnung und kein BT-9 (Fälligkeitsdatum): Das Datum des
+// Briefs steht beim Ausstellen nicht fest (Versanddatum nachgetragen, späterer Druck).
+const PAY_DAY_TEXT = 'Es ergibt sich eine Nachzahlung von {Betrag}. Bitte überweisen Sie den Betrag bis zum {Zahlungstag} {Konto}.'
+const PAY_DAY_TERMS = 'Zahlbar bis zu dem Tag, den das Anschreiben der Abrechnung nennt: 30 Tage nach dem Datum des Anschreibens.'
+test('#1049: Anschreiben mit {Zahlungstag}: BT-20 nennt den Tag des Anschreibens, ohne Datum und ohne BT-9', async () => {
+  await withServer(async (s) => {
+    await nachzahlungShop(s, { debit: false })
+    assert.equal((await send(s, 'PUT', '/api/letter-texts', { texts: { backPayment: PAY_DAY_TEXT } })).status, 200)
+    await close(s)
+    const xml = await eInvoiceXmlOf(s)
+    const back = readModel(xml, 'cii')
+    assert.equal(back.paymentTerms, PAY_DAY_TERMS)
+    assert.equal(back.iban, 'DE02120300000000202051', 'Zahlungsanweisung bleibt')
+    assert.ok(!xml.includes('DueDateDateTime'), 'kein Fälligkeitsdatum (BT-9)')
+    assert.ok(!/\d{2}\.\d{2}\.\d{4}/.test(back.paymentTerms ?? ''), 'kein Datum in BT-20')
+  })
+})
+
+test('#1049: „Rechnung ausstellen“ nach dem Abschluss folgt dem eingefrorenen Anschreiben, nicht der heutigen Vorlage', async () => {
+  await withServer(async (s) => {
+    await nachzahlungShop(s, { taxNumber: null, debit: false })
+    assert.equal((await send(s, 'PUT', '/api/letter-texts', { texts: { backPayment: PAY_DAY_TEXT } })).status, 200)
+    await close(s)
+    assert.equal((await send(s, 'PUT', '/api/letter-texts', { texts: { backPayment: null } })).status, 200)
+    assert.equal((await send(s, 'PUT', '/api/settings', { taxNumber: '12/345/67890' })).status, 200)
+    assert.equal((await send(s, 'POST', '/api/settlement/2025/invoices')).status, 201)
+    assert.equal(readModel(await eInvoiceXmlOf(s), 'cii').paymentTerms, PAY_DAY_TERMS)
+  })
+})
+
+test('#1049 Gegenprobe: {Zahlungstag} bei Lastschrift ändert nichts (der Baustein der Lastschrift gilt)', async () => {
+  await withServer(async (s) => {
+    await nachzahlungShop(s, { debit: true })
+    assert.equal((await send(s, 'PUT', '/api/letter-texts', { texts: { backPayment: PAY_DAY_TEXT } })).status, 200)
+    await close(s)
+    assert.equal(readModel(await eInvoiceXmlOf(s), 'cii').paymentTerms, DEBIT_TERMS)
+  })
+})
+
+// Durchsicht #1049, Befund 1: die Zahlungsfrist aus dem Anschreiben (hier 14 Tage), nicht nur die Vorgabe 30.
+test('#1049 Durchsicht: Zahlungsfrist 14 Tage: BT-20 nennt 14 Tage nach dem Datum des Anschreibens', async () => {
+  await withServer(async (s) => {
+    await nachzahlungShop(s, { debit: false })
+    assert.equal((await send(s, 'PUT', '/api/settings', { paymentDeadlineDays: 14 })).status, 200)
+    assert.equal((await send(s, 'PUT', '/api/letter-texts', { texts: { backPayment: PAY_DAY_TEXT } })).status, 200)
+    await close(s)
+    assert.equal(readModel(await eInvoiceXmlOf(s), 'cii').paymentTerms, 'Zahlbar bis zu dem Tag, den das Anschreiben der Abrechnung nennt: 14 Tage nach dem Datum des Anschreibens.')
+  })
+})
+
+// Durchsicht #1049, Befund 2: Wiederöffnen. Mit geänderten Kosten trägt die Berichtigung K das Zahlungsziel des neuen
+// Anschreibens; ohne geänderten Inhalt entsteht keine K, nur weil der Text jetzt {Zahlungstag} nennt (BT-20 ist keine
+// Pflichtangabe nach § 14 Abs. 4 UStG).
+test('#1049 Durchsicht: Wiederöffnen, Text mit {Zahlungstag}: K nur bei geändertem Inhalt, dann mit dem Tag des Anschreibens', async () => {
+  await withServer(async (s) => {
+    await nachzahlungShop(s, { debit: false })
+    await close(s)
+    assert.equal((await send(s, 'DELETE', '/api/settlement/2025/close')).status, 200)
+    assert.equal((await send(s, 'PUT', '/api/letter-texts', { texts: { backPayment: PAY_DAY_TEXT } })).status, 200)
+    assert.deepEqual((await close(s)).invoices.issued, [], 'nur der Text geändert: keine Berichtigung')
+    assert.equal((await send(s, 'DELETE', '/api/settlement/2025/close')).status, 200)
+    await s.api('/api/costItems', { method: 'POST', body: JSON.stringify({ period: '2025-01', category: 'Hauswart', description: 'Nachtrag', amountCents: 119000, key: 'area', inputVatCents: 19000 }) })
+    assert.equal((await close(s)).invoices.issued.length, 1)
+    const k = (await inDatabase(s, (db) => db.select().from(issuedInvoices))).find((r) => r.kind === 'K') ?? assert.fail('K fehlt')
+    const doc = (await inDatabase(s, (db) => db.select().from(documents))).find((d) => d.kind === 'e-rechnung' && d.issuedInvoiceNumber === k.number) ?? assert.fail('E-Rechnung der K fehlt')
+    assert.equal(readModel(fs.readFileSync(documentPath(s.dataDir, doc.file ?? '') ?? assert.fail('Pfad'), 'utf8'), 'cii').paymentTerms, PAY_DAY_TERMS)
+  })
+})
+
+// Durchsicht #1049, Befund 2: Der eigene Text beim Mieter geht der Vorlage vor, auch für BT-20.
+test('#1049 Durchsicht: eigener Text des Mieters mit {Zahlungstag}', async () => {
+  await withServer(async (s) => {
+    const shop = await nachzahlungShop(s, { debit: false })
+    assert.equal((await send(s, 'PUT', `/api/settlement/2025/letters/${shop.id}`, { texts: { backPayment: PAY_DAY_TEXT } })).status, 200)
+    await close(s)
+    assert.equal(readModel(await eInvoiceXmlOf(s), 'cii').paymentTerms, PAY_DAY_TERMS)
+  })
+})

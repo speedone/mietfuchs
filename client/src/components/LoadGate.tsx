@@ -11,7 +11,7 @@ import { NoticeBox } from './Notice'
 export const LOAD_SHOW_DELAY_MS = 200
 
 // Ob ein Zustand schon so lange gilt, dass er gezeigt wird
-function useAfterDelay(active: boolean): boolean {
+export function useAfterDelay(active: boolean): boolean {
   const [late, setLate] = useState(false)
   useEffect(() => {
     if (!active) { setLate(false); return }
