@@ -129,6 +129,7 @@ import { lineRoot, unitBasisValue, monthSpanText, plantRules, plantSpan, recomme
 import { heatingSnapshotFor, selfAt, snapshotFor, wayOf } from './snapshot.ts'
 import { deductionPlan, outflowShares, paidWhollyIn, planRates, storedOutflowYear } from './outflow.ts'
 import { deliveryShare, notInvoiceDeliveries, plantFuel, rangeOf, type FuelCarry, type FuelResult, type ShareContext } from './fuel.ts'
+import { gasUnitSuspicion } from './gasMeterUnit.ts'
 import { co2Plausibility, etsExempt as etsExemptPlant, plausibilityText } from './co2Plausibility.ts'
 import { billMissingText, deductionMissingText, generationPowerText, notReportedDeductions, notReportedText, selfSupplyPowerText, missingOperatingPowerText, missingPowerFindings, operatingPowerBalance, operatingPowerFindings, operatingPowerText, unmarkedPowerCredits, type OperatingPowerBalance } from './operatingPower.ts'
 import { GENERAL_POWER_CATEGORY } from '../../shared/operatingPower.ts'
@@ -313,6 +314,9 @@ const noticeKinds = {
   'meter.calibration-overdue': { level: 'warning', title: 'Eichfrist abgelaufen', rule: 'meter-calibration', terms: ['meterCalibration', 'meterReading'] },
   // Geschätzte Ablesung (#98): eine Angabe, keine Sperre und keine andere Rechnung. Wie die Eichfrist nur auf der
   // Zähler-Seite; beim Mieter steht die Schätzung im Text seiner Zeile.
+  // #1022: Der Versorgungszähler einer Gasheizung ergibt eine Menge, die nur in der anderen Einheit zur Rechnung passt.
+  'meter.gas-unit-m3': { level: 'hint', title: 'Zählt der Gaszähler in m³?', terms: ['meterUnit', 'fuelDelivery'] },
+  'meter.gas-unit-kwh': { level: 'hint', title: 'Zählt der Gaszähler in kWh?', terms: ['meterUnit', 'fuelDelivery'] },
   'meter.reading-estimated': { level: 'hint', title: 'Ablesung geschätzt', rule: 'meter-estimate', terms: ['meterReading'] },
   // § 9a Abs. 2 HeizkostenV bei geschätzten Ablesungen (#98): Mietfuchs stellt nicht still um, sondern warnt mit der Quote;
   // umgestellt wird über die Schätzung nach § 9a auf der Seite Heizkosten. warning, weil eine Rechtsregel verletzt sein kann.
@@ -9277,6 +9281,42 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
 
   notices.splice(tvAt, 0, ...tvNotices())
 
+  // ---------- Einheit des Gaszählers (#1022) ----------
+  // Je Rechnung mit kWh, die den Abrechnungszeitraum berührt, die Menge am einzigen Versorgungszähler (Sparte „Sonstiges“,
+  // wie ein Gaszähler angelegt wird) über den Rechnungszeitraum, nur wenn seine Ablesungen ihn ganz abdecken; passt sie
+  // nur in der anderen Einheit, ein Hinweis am Zähler, höchstens einer je Zähler. Ändert keinen Betrag (gasMeterUnit.ts).
+  for (const { plant } of fuelResults.values()) {
+    if (plant.energy !== 'gas') continue
+    const supply = snapshot.meters.filter((m) => m.heatingPlantId === plant.id && m.heatingRole === 'supply')
+    const meter = supply.length === 1 ? supply[0] : undefined
+    if (!meter || meter.type !== 'sonstig') continue
+    const readings = snapshot.readings.filter((r) => r.meterId === meter.id)
+    for (const d of fuel?.deliveries ?? []) {
+      if (d.plantId !== plant.id || d.estimated) continue
+      const kwh = d.energyKwh ?? (d.quantityUnit === 'kWh' ? d.quantity ?? null : null)
+      const range = d.invoiceFrom && d.invoiceTo ? { from: d.invoiceFrom, to: d.invoiceTo } : null
+      if (kwh === null || !range || range.to < period.from || range.from > period.to) continue
+      const days = Math.round((toUTC(range.to) - toUTC(range.from)) / MS_DAY) + 1
+      if (coveredDays(readings, range.from, range.to) < days) continue
+      const quantity = consumptionInPeriod(readings, range.from, range.to)
+      const suspicion = gasUnitSuspicion(meter.unit, kwh, quantity)
+      if (!suspicion) continue
+      const unitText = (meter.unit ?? '').trim()
+      const shown = `${fmtNum(Math.round(quantity))}${unitText ? ` ${unitText}` : ''}`
+      const factor = fmtNum(Math.round((kwh / quantity) * 10) / 10)
+      const invoice = d.label ? `„${d.label}“ (${formatDayRange(range.from, range.to)})` : `vom ${formatDayRange(range.from, range.to)}`
+      warn(suspicion === 'm3' ? 'meter.gas-unit-m3' : 'meter.gas-unit-kwh',
+        suspicion === 'm3'
+          ? `Der Gaszähler „${meter.name}“ ${unitText ? `zählt laut Angabe in ${unitText}` : 'hat keine Einheit'} und ergibt für die Rechnung ${invoice} ${shown}; die Rechnung nennt ${fmtNum(kwh)} kWh, das ${factor}-Fache. ` +
+            'Gaszähler messen meist m³; der Versorger rechnet sie mit Zustandszahl und Brennwert in kWh um, rund 10 kWh je m³. ' +
+            'Zählt dieser Zähler in m³, stellen Sie seine Einheit auf der Seite Zähler auf m³. Die Abrechnung ändert der Hinweis nicht.'
+          : `Der Gaszähler „${meter.name}“ zählt laut Angabe in m³ und ergibt für die Rechnung ${invoice} ${shown}, fast so viel wie die ${fmtNum(kwh)} kWh der Rechnung. ` +
+            'In m³ wären es rund ein Zehntel, denn der Versorger rechnet m³ mit Zustandszahl und Brennwert in kWh um, rund 10 kWh je m³. ' +
+            'Stehen die Stände in kWh, etwa aus der Rechnung übernommen, stellen Sie die Einheit auf der Seite Zähler auf kWh oder tragen die Stände des Zählers in m³ ein. Die Abrechnung ändert der Hinweis nicht.',
+        { kind: 'meter', id: meter.id })
+      break
+    }
+  }
   // ---------- Hinweise zu den Lieferungen (Heizung PR 7, Entwurf 3.2, 3.3, 8.2, 10.1) ----------
   for (const { plant, result } of fuelResults.values()) {
     const where = `${plant.name ? `Heizanlage „${plant.name}“` : 'Heizanlage'}, Heizperiode ${label}`

@@ -41,8 +41,11 @@ export type TableView<R> = {
   rowProps: (key: string, className?: string) => { hidden?: true; className?: string }
 }
 
-export function useTableView<R>({ id, rows, spec, scopes = [], defaultScope }: {
+export function useTableView<R>({ id, rows, spec, scopes = [], defaultScope, keep }: {
   id: string
+  // Zeilen, die die Seite selbst sichtbar hält, solange sie es sagt (Zahlungen: ein offener Entwurf in der Zeile); anders
+  // als `pin` bleiben sie auch über neue Suche und Filter hinweg stehen.
+  keep?: ReadonlySet<string>
   rows: readonly R[]
   spec: TableSpec<R>
   // Ein Umfang, den die Seite anbietet (Wohnungen: dieses Objekt oder alle); gemerkt wie die Filter.
@@ -69,7 +72,8 @@ export function useTableView<R>({ id, rows, spec, scopes = [], defaultScope }: {
   // Nur Sortierung, Filter und nachlaufende Suche zählen: Jeder Tastendruck ändert `state`, das Ergebnis (und damit
   // `rowProps`) bleibt bis zur Pause dasselbe Objekt, und gemerkte Zeilenbäume der Seiten bleiben gültig (Durchsicht S5).
   const { sort, filters, scope } = state
-  const result = useMemo(() => applyPrepared(prepared, { sort, filters, scope, query }, pinned), [prepared, sort, filters, scope, query, pinned])
+  const held = useMemo(() => (keep === undefined || keep.size === 0 ? pinned : new Set([...pinned, ...keep])), [pinned, keep])
+  const result = useMemo(() => applyPrepared(prepared, { sort, filters, scope, query }, held), [prepared, sort, filters, scope, query, held])
   const unpin = () => setPinned((p) => (p.size === 0 ? p : new Set()))
   const setQuery = useCallback((q: string) => { unpin(); setState((s) => ({ ...s, query: q })) }, [])
   const toggleFilter = useCallback((f: string) => { unpin(); setState((s) => ({ ...s, filters: s.filters.includes(f) ? s.filters.filter((x) => x !== f) : [...s.filters, f] })) }, [])

@@ -90,13 +90,14 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   Popover über `usePopover`, Name = Frage). Seitentests wählen den Reiter vorher über sessionStorage.
 - **Mietkonto und Kosten in Reitern** (#991, Schritt 4, [mietkontoTabs.ts](src/mietkontoTabs.ts)): Gastseiten
   [MietkontoReiter.tsx](src/pages/MietkontoReiter.tsx) (Zahlungen, Kontoauszug, Kautionen) und
-  [KostenReiter.tsx](src/pages/KostenReiter.tsx) (Positionen, Vergleich zum Vorjahr); die bisherigen Seiten Mietkonto,
+  [KostenReiter.tsx](src/pages/KostenReiter.tsx) (Positionen, Überblick & Vorjahr, seit #1010 Kosten je Wohnung als eigener Reiter,
+  [KostenJeWohnung.tsx](src/pages/KostenJeWohnung.tsx), Kontextzeile im Kalenderjahr über `kostenTabContext`); die bisherigen Seiten Mietkonto,
   Kontoauszug, Kosten und Uebersicht sind der Inhalt ihres Reiters und rendern mit `embedded` keinen Seitenkopf. Titel,
   Untertitel und Kontextzeile setzt die Gastseite je Reiter (Zahlungen `calendar`, Kontoauszug `none`, Kautionen
   `property` bzw. bei „Alle Objekte“ `none`); die Knöpfe behält die eingebettete Seite samt Zustand und stellt sie mit
   [TabActions.tsx](src/components/TabActions.tsx) (Portal) in den Kopf, nur solange ihr Reiter offen ist. Alte Ziele
   `kontoauszug` und `uebersicht` leiten über `RENAMED` weiter. Ein Sprung ins Mietkonto öffnet „Zahlungen“, einer auf
-  „Kosten je Wohnung“ den Vergleich, jeder andere Sprung auf die Seite Kosten (auch `receiptStart`, `workStart`) die
+  „Kosten je Wohnung“ deren Reiter, jeder andere Sprung auf die Seite Kosten (auch `receiptStart`, `workStart`) die
   Positionen (`kostenTabOf`); nur der Reiter, in dem das Ziel liegt, bekommt `focus`. Gemerkt je Sitzung
   (`mietfuchs.mietkonto.reiter`, `mietfuchs.kosten.reiter`).
 - **Seitenleiste** (#991, Schritt 5, `NAV` in nav.ts): Cockpit, dann „Laufend“, „Jahresabschluss“, „Haus & Verträge“;
@@ -295,7 +296,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   **Drei Reiter** (Entwurf 2026-12-05 9.1, [maintenanceView.ts](src/maintenanceView.ts)): „Anstehend“ (Voreinstellung),
   „Geräte“ (die Karten je Bereich oben), „Erledigt & Schäden“; über den Baustein Tabs mit `keepMounted` (alle
   eingehängt), Wahl je Sitzung (`mietfuchs.wartung.reiter`), Sprung `wartung:<Reiter>`. Alte Kennungen leiten über `maintenanceTabFor` weiter (pruefungen → anstehend, ausstattung →
-  geraete, arbeiten und schaeden → erledigt, kosten → Karte im Reiter „Vergleich zum Vorjahr“ der Kosten). **Steckbrief je Wohnung** (9.4,
+  geraete, arbeiten und schaeden → erledigt, kosten → Reiter „Kosten je Wohnung“ der Kosten). **Steckbrief je Wohnung** (9.4,
   [unitProfile.ts](src/unitProfile.ts), [UnitProfile.tsx](src/components/UnitProfile.tsx)): in der Karte jeder Wohnung
   „Steckbrief: <Wohnung>“ (`DisclosureButton`, kein Seitenfenster: nur Anzeige) mit Ausstattung samt Stückzahl, als
   Nächstes (Termine der Pflichten der Wohnung samt Eichfrist ihrer Zähler, nach den Regeln des Plans; lädt
@@ -342,7 +343,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   pages/wartungPruefungen.test.tsx.
   **Reiter „Erledigt & Schäden“** (9.5, [WartungErledigt.tsx](src/pages/WartungErledigt.tsx), Reihenfolge `historyRows`):
   Arbeiten und Schäden in einer Liste nach Datum (am selben Tag der Schaden zuerst), Filter „Nur Schäden“ und „Nur offene
-  Schäden“ (Ansicht, speichern nichts), im Kartenkopf „Kosten je Wohnung“ in den Vergleich zum Vorjahr. **„Kosten je Wohnung“**
+  Schäden“ (Ansicht, speichern nichts), im Kartenkopf „Kosten je Wohnung“ in deren Reiter der Kosten. **„Kosten je Wohnung“**
   ist dort eine Karte ([CostsByUnitCard.tsx](src/components/CostsByUnitCard.tsx), im `LoadGate` der Seite, Sprungziel
   `section`/`costsByUnit`). Zeilen und Fenster der Arbeiten (PR 5, Logik in [workForm.ts](src/workForm.ts)): Arbeiten und
   Kostenpositionen lädt die Seite mit der Ausstattung; das Fenster „Arbeit“ ([WorkDrawer.tsx](src/components/WorkDrawer.tsx),
@@ -371,7 +372,7 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   „Speichern und Arbeit öffnen“ bzw. „Speichern und Arbeit anlegen“ und speichern vorher (wie im Fenster der Arbeit). Tests: workInvoice.test.ts, pages/kostenAusArbeit.test.tsx,
   pages/wartungSchaeden.test.tsx, Brückentest in formBodies.server.test.ts. „Dokument
   ablegen“ öffnet DocumentDrawer mit dem Gerät als Bezug (`equipmentSubjectOptions`, Wert `e:<Gerät>`). „Kosten je
-  Wohnung“ (Karte im Reiter „Vergleich zum Vorjahr“ der Kosten) lädt `GET /api/costs-by-unit` für das Kalenderjahr (`CalendarYearSelect`, Ausnahme in S18 wie Mietkonto und
+  Wohnung“ (Reiter „Kosten je Wohnung“ der Kosten, #1010) lädt `GET /api/costs-by-unit` für das Kalenderjahr (`CalendarYearSelect`, Ausnahme in S18 wie Mietkonto und
   Steuer), zeigt `Chart` gestapelt (Betriebskosten, Erhaltung) mit seiner Tabelle, die Positionen je Einheit unter
   `<details>` und „Als CSV exportieren“; gerechnet wird nichts. Eine Jahresauswahl in der Liste der Arbeiten gibt es
   nicht (S18). Tests: workForm.test.ts, pages/wartungArbeiten.test.tsx, pages/Uebersicht.test.tsx.
@@ -798,7 +799,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Wohnung ein Satz am Umlageschlüssel (`waterMeterHint` in costForm.ts), mit den Ausnahmen von
   `key.water-not-by-meter` (keine Eigentumswohnung, mindestens zwei genutzte Einheiten); die Auswahl selbst bleibt.
 - **Zwei Stände nach dem Abschluss** (#762, [ClosedStandNote.tsx](src/components/ClosedStandNote.tsx), Texte in
-  [closedStand.ts](src/closedStand.ts)): Kosten (beide Reiter), Steuer, Zähler, Mietkonto, Cockpit und `AssessmentReview`
+  [closedStand.ts](src/closedStand.ts)): Kosten (Positionen, Überblick & Vorjahr), Steuer, Zähler, Mietkonto, Cockpit und `AssessmentReview`
   (außer auf der Seite Kosten, Zeitraum der Buchung, Sprung mit `useSwitchTo`) zeigen bei abgeschlossener Abrechnung Stand,
   was die Seite zeigt, den Unterschied je Mieter (`deviationSum`, `deviation` des Servers) und einen Knopf zur Abrechnung;
   eine neue Seite mit Zahlen eines Zeitraums bekommt ihn auch. „Wieder öffnen …“ fragt mit `reopenQuestion`, Abschließen
@@ -863,7 +864,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Seitenfenster, ein Teil mit `data-autofocus` geht vor), `section` hebt eine Karte mit `data-jump` hervor
   (`useSectionJump`, `.focus-target`) und setzt den Fokus auf ihr `data-jump-focus` oder ihre Überschrift, `property`
   öffnet „Objekt bearbeiten“ mit dem Teil. Genau ein betroffener Eintrag öffnet sich selbst; ohne eindeutige Stelle
-  (Eingang, Vergleich zum Vorjahr, „Zur Abrechnung“) bleibt es bei der Seite.
+  (Eingang, Überblick & Vorjahr, „Zur Abrechnung“) bleibt es bei der Seite.
   `carryOver` (#1004) öffnet auf der Seite Kosten „Aus {Vorjahr} übernehmen“ (eine offene Liste bleibt) und setzt den Fokus
   auf das Betragsfeld der Kostenart (`data-carry-category`, ohne Betragsfeld auf „Im Formular öffnen“); der Vergleich
   zum Vorjahr setzt es über `onCarryOver` in KostenReiter.tsx (Knopf je Kostenart nur im Vorjahr, nicht abgeschlossen),

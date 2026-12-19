@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto'
 import type { PrepaymentEntry, PrepaymentStepItem, PrepaymentStepPlan, PrepaymentStepSchedule, MonthVat, Tenancy } from '../../shared/types.ts'
 import { rateAtMonth } from '../../shared/monthRate.ts'
 import { addMonths, monthName } from '../../shared/monthlyInfo.ts'
-import { adjustFromFor, endsBefore, isMonthKey } from '../../shared/letter.ts'
+import { adjustFromFor, afterNextPeriodHint, endsBefore, isMonthKey } from '../../shared/letter.ts'
 import { adjustRuleText, ADJUST_FROM_MONTHS_MAX, DEFAULT_ADJUST_FROM_MONTHS } from '../../shared/letterDates.ts'
 import { secondPrepaymentLabel } from '../../shared/heatingModel.ts'
 import { chargedBasis, exemptOnlyByStatus } from '../../shared/vat.ts'
@@ -29,6 +29,8 @@ export type StepInput = {
   // Betriebskostenabrechnung, deren Vorschlag ohne Heizung gilt (die Heizung wird getrennt abgerechnet).
   separate: boolean
   periodTo: string
+  // #1050: das Ende des folgenden Zeitraums; liegt der Monat dahinter, ein Hinweis (`afterNextPeriodHint`). Ohne Angabe keiner.
+  nextPeriodTo?: string
   closedAt: string
   sentAt: string | null
   today: string
@@ -106,6 +108,7 @@ export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'tok
       earlier: list.filter((e) => e.from > i.periodTo.slice(0, 7) && e.from < from).map((e) => ({ ...e })),
       notes: [
         ...monthNotes(from, l.from, i.sentAt, i.today, (i.announced?.[l.tenancyId] ?? []).find((a) => a.from === from && a.cents === l.cents && a.heatingCents === (l.heatingCents ?? null) && a.sentAt.slice(0, 7) < from), l.adjustFromMonths),
+        ...[afterNextPeriodHint(from, i.nextPeriodTo)].filter((n): n is string => n !== null),
         // K1: Die Heizung wird getrennt abgerechnet, ab dem Monat steht aber keine Heizstaffel; der Betrag gilt dann nur den übrigen.
         ...(schedule === 'prepayments' && i.separate && separateAt(from) && t && rateAtMonth(t.heatingPrepayments ?? [], from) === 0
           ? [`Die Heizkosten werden getrennt abgerechnet, ab ${monthName(from)} steht aber keine Heizvorauszahlung in der Staffel; der angekündigte Betrag gilt nur den übrigen Nebenkosten. Prüfen Sie die Heizvorauszahlung in den Stammdaten.`]

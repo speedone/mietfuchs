@@ -78,7 +78,7 @@ const cases = only ? CASES.filter((c) => only.includes(c.name)) : CASES
 // Texte der Oberfläche, die nie im Druck stehen dürfen: Navigation (ganze Zeile), Knöpfe und Hinweise (Teil der Zeile).
 // Nicht dabei sind Wörter, die auch die Abrechnung druckt („Abrechnung“, „Kosten“, „Heizkosten“, „Zähler“, seit #991 der
 // Eintrag der Seite Zähler).
-const UI_LINES = ['Cockpit', 'Eingang', 'Mietkonto', 'Vergleich zum Vorjahr', 'Steuer (Anlage V)', 'Stammdaten', 'Einstellungen', 'Verlauf', 'Hilfe & Begriffe', 'Laufend', 'Jahresabschluss', 'Haus & Verträge', 'Zu prüfen', 'Kontrolle', 'Ansehen', 'Mehr']
+const UI_LINES = ['Cockpit', 'Eingang', 'Mietkonto', 'Überblick & Vorjahr', 'Steuer (Anlage V)', 'Stammdaten', 'Einstellungen', 'Verlauf', 'Hilfe & Begriffe', 'Laufend', 'Jahresabschluss', 'Haus & Verträge', 'Zu prüfen', 'Kontrolle', 'Ansehen', 'Mehr']
 const UI_PARTS = ['Drucken / PDF', 'Was drucken?', 'Anschreiben mitdrucken', 'Hier beheben', 'Sicherung vor dem Update', 'Strg+S druckt', 'Rechenweg zeigen', 'Falz- und Lochmarken drucken']
 
 // ---------- Im Browser: Vorspiel und Bedienung ----------

@@ -258,7 +258,7 @@ export default function Muster() {
         onNewWork={() => toast('Arbeit anlegen geöffnet.')} onNewDamage={() => toast('Schaden anlegen geöffnet.')}
         onEditWork={() => toast('Arbeit geöffnet.')} onWorkDocument={() => toast('Dokument anlegen geöffnet.')}
         onEditDamage={() => toast('Schaden geöffnet.')} onDamageWork={() => toast('Arbeit anlegen geöffnet.')} onDamageDone={() => toast('Meldung erledigt.')}
-        onDamageDocument={() => toast('Dokument anlegen geöffnet.')} onCosts={() => toast('Vergleich zum Vorjahr geöffnet.')} />
+        onDamageDocument={() => toast('Dokument anlegen geöffnet.')} onCosts={() => toast('Kosten je Wohnung geöffnet.')} />
 
       <Card title="Seitenfenster" aside={<button className="btn secondary" onClick={() => { setDrawerForm({ name: '' }); setOpen(true) }}>+ Muster anlegen</button>}>
         <p className="muted">„+ … anlegen“ öffnet ein Seitenfenster; Esc mit Eingabe fragt nach.</p>
@@ -508,7 +508,7 @@ function SortableSample() {
   const view = useTableView({ id: 'muster', rows: SAMPLE_ROWS, spec: SAMPLE_SPEC })
   return (
     <Card title="Tabelle mit Sortierung und Suche">
-      <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} placeholder="Wohnung" />
+      <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} searchIn="Wohnung" />
       <div hidden={view.noMatch}>
         <Table className="stacked">
           <thead>

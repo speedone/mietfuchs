@@ -18,7 +18,7 @@ import { secondPrepaymentLabel } from './heatingModel.ts'
 import { addMonths, monthName } from './monthlyInfo.ts'
 import { addDays } from './holidays.ts'
 import { isNonResidential, unitNounOf } from './unitKind.ts'
-import { creditDateOf, DEFAULT_ADJUST_FROM_MONTHS, payDateOf } from './letterDates.ts'
+import { creditDateOf, DEFAULT_ADJUST_FROM_MONTHS, FALLBACK_DEADLINE_DAYS, payDateOf } from './letterDates.ts'
 
 export type LetterBlockInfo = { id: LetterBlock; label: string; when: string; multiline: boolean }
 
@@ -83,6 +83,16 @@ export const paysByDebit = (tenancy: Partial<Pick<Tenancy, 'paymentMethod'>> | n
 export function debitDateOf(letterDate: string, deadlineDays: number | null | undefined): string {
   const days = Math.max(deadlineDays && deadlineDays > 0 ? deadlineDays : 30, DEBIT_MIN_DAYS)
   return addDays(letterDate, days)
+}
+
+// #1049: Nennt das Anschreiben bei Überweisung `{Zahlungstag}`, die Zahlungsfrist in Tagen ab dem Datum des Briefs (wie
+// `payDateOf`: ohne Angabe 30), sonst `null`. Für BT-20 der Rechnung (`issueForSettlement`); der Ergebniskasten fragt
+// dieselbe Bedingung in `payOnOf` (client/src/letterView.ts) mit der Frist des Kastens. Bei Lastschrift gilt der eigene
+// Baustein, der Text der Nachzahlung wird nicht gedruckt.
+export function payDayDaysOf(letter: Partial<Pick<StatementLetter, 'texts' | 'values' | 'debit'>> | null | undefined): number | null {
+  if (!letter || letter.debit === true || letter.texts?.backPayment?.includes('{Zahlungstag}') !== true) return null
+  const days = Number(letter.values?.Zahlungsfrist)
+  return days > 0 ? days : FALLBACK_DEADLINE_DAYS
 }
 
 // Die feste Liste der Platzhalter. `only`: nur in diesen Bausteinen (der neue Betrag gibt es nur, wo
@@ -592,6 +602,20 @@ export function exceedsOnePage(paragraphs: readonly string[], extraLines = 0): b
     lines += 0.75
   }
   return lines > LETTER_PAGE_LINES
+}
+
+// #1050: Liegt der Monat der neuen Vorauszahlung so weit hinter dem Ende des folgenden Abrechnungszeitraums, dass die
+// Abrechnung dafür vorher eine Anpassung ab einem früheren Monat ankündigen kann, überholen sich die Stufen. Frühestens
+// geht dieser Brief am Tag nach dem Ende des Zeitraums hinaus und kündigt den nächsten Monat an (Vorgabe 1 bis 12), also
+// den zweiten Monat nach dem Ende; erst ein Monat danach kann überholt werden (Durchsicht, Befund 1: sonst stünde der
+// Hinweis schon bei der Vorgabe nach einem späten Brief). § 560 Abs. 4 BGB nennt keinen spätesten Monat, die Anpassung
+// „nach einer Abrechnung“ bleibt wirksam; maßgeblich sind die zu erwartenden Kosten des laufenden Jahres, Ausgangspunkt
+// die jeweils letzte Abrechnung (BGH, Urteil vom 28.09.2011, VIII ZR 294/10, Rn. 12, 15). Deshalb ein Hinweis und keine
+// Sperre. Was danach gilt, wenn zwei Erklärungen sich überholen, sagt weder Gesetz noch BGH; der Satz nennt nur, was in
+// der Staffel stünde. Für das Fenster und den Plan des Übernehmens.
+export function afterNextPeriodHint(month: string | null, nextPeriodTo: string | null | undefined): string | null {
+  if (month === null || !isMonthKey(month) || !nextPeriodTo || month <= addMonths(nextPeriodTo.slice(0, 7), 2)) return null
+  return `${monthName(month)} liegt nach dem Ende des folgenden Abrechnungszeitraums am ${fmtDate(nextPeriodTo)}. Vor ${monthName(month)} kann die Abrechnung des folgenden Zeitraums schon vorliegen und eine eigene Anpassung ab einem früheren Monat ankündigen; übernehmen Sie beide, stünde ab ${monthName(month)} wieder dieser Betrag in der Staffel, obwohl er auf der älteren Abrechnung beruht. Maßgeblich für die Anpassung sind die zu erwartenden Kosten, Ausgangspunkt ist die jeweils letzte Abrechnung (§ 560 Abs. 4 BGB, BGH VIII ZR 294/10). Wählen Sie einen früheren Monat, wenn die Anpassung im folgenden Zeitraum gelten soll.`
 }
 
 // Ein eigener Betrag über dem Vorschlag (§ 560 Abs. 4 BGB: Anpassung „auf eine angemessene Höhe“).

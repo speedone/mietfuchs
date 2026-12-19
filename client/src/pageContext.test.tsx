@@ -2,7 +2,8 @@
 // Objekt und Abrechnungszeitraum nur in der Seitenleiste (#346 Schritt 8, UI-Durchsicht #341 M13): Die Seiten
 // zeigen beides im Seitenkopf an („Haus A · Abrechnungsjahr 2025“) und haben keine zweite Auswahl. Ein Wechsel in
 // der Seitenleiste stellt die Seite auf den neuen Stand. Mietkonto und Steuer wählen bei einem Zeitraum, der vom
-// Kalenderjahr abweicht, das Kalenderjahr (eine andere Größe) auf der Seite; beim Kalenderobjekt nicht.
+// Kalenderjahr abweicht, das Kalenderjahr (eine andere Größe) auf der Seite; beim Kalenderobjekt nicht. Ebenso der
+// Reiter „Kosten je Wohnung“ der Kosten (#1010).
 // Geprüft über die ganze App, wie propertyCreate.test.tsx.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -35,6 +36,7 @@ beforeEach(() => {
     if (path === '/api/update') return json({ current: '0.9.0' })
     // Berechnungen antworten nicht: Geprüft wird der Seitenkopf, nicht der Inhalt.
     if (/^\/api\/(?:settlement|rentledger|taxreport|consumption)\//.test(path)) return new Promise<Response>(() => {})
+    if (path === '/api/costs-by-unit') return json({ year: Number(new URLSearchParams(url.split('?')[1] ?? '').get('year')), totalCents: 0, rows: [] })
     return json([])
   })
 })
@@ -76,7 +78,7 @@ test('jede Seite zeigt Objekt und Abrechnungsjahr an und wählt sie nicht noch e
 })
 
 // Durchsicht K7: Erkannt am Inhalt, nicht am Namen der Variablen. Kein Auswahlfeld im Inhalt einer Seite bietet
-// Jahreszahlen, Zeiträume oder die Objekte an, außer dem Kalenderjahr von Mietkonto und Steuer.
+// Jahreszahlen, Zeiträume oder die Objekte an, außer dem Kalenderjahr von Mietkonto, Steuer und Kosten je Wohnung.
 test('kein Auswahlfeld im Inhalt bietet Jahre, Zeiträume oder Objekte an', async () => {
   properties = [...properties, objekt('objekt-3', 'Haus C')]
   render(<App />)
@@ -150,4 +152,22 @@ test('Kontextzeile ohne DOM: je Art der Seite', () => {
   expect(pageContextLine('none', p, calendar)).toBeNull()
   expect(pageContextLine('period', { name: '  ' }, null)).toBe('Ohne Namen')
   expect(pageContextLine('period', null, null)).toBeNull()
+})
+
+// Durchsicht #1010, S2: Der Reiter „Kosten je Wohnung“ zählt das Kalenderjahr der Zahlung wie die Steuer. Seine
+// Kontextzeile nennt es, und die Auswahl des Kalenderjahrs stellt Zeile und Karte um.
+test('Kosten je Wohnung: Kontextzeile und Karte im Kalenderjahr', async () => {
+  render(<App />)
+  await screen.findByLabelText('Objekt wählen', {}, SLOW)
+  fireEvent.change(within(sidebar()).getByRole('combobox', { name: 'Objekt wählen' }), { target: { value: 'objekt-2' } })
+  await go(/Kosten$/, /^Kosten$/)
+  fireEvent.click(await screen.findByRole('tab', { name: 'Kosten je Wohnung' }, SLOW))
+  const calendarYear = await screen.findByRole('combobox', { name: 'Kalenderjahr' }, SLOW)
+  await waitFor(() => expect(context()).toBe(`Haus B · Kalenderjahr ${(calendarYear as HTMLSelectElement).value}`), SLOW)
+  fireEvent.change(calendarYear, { target: { value: String(YEAR - 2) } })
+  await waitFor(() => expect(context()).toBe(`Haus B · Kalenderjahr ${YEAR - 2}`), SLOW)
+  expect(await screen.findByRole('heading', { name: `Kosten je Wohnung ${YEAR - 2}` }, SLOW)).toBeTruthy()
+  // Zurück im Überblick gilt wieder der Abrechnungszeitraum.
+  fireEvent.click(screen.getByRole('tab', { name: 'Überblick & Vorjahr' }))
+  await waitFor(() => expect(context()).toMatch(/^Haus B · Abrechnungszeitraum \d{4}\/\d{4}$/), SLOW)
 })

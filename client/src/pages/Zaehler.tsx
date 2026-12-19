@@ -6,7 +6,7 @@ import YearField from '../components/YearField'
 import type { CostItem, HeatingPlant, HeatingRole, Meter, MeterType, Reading, Unit } from '../types'
 import { METER_TYPE_LABELS } from '../types'
 import { asksReplacementCalibration, buildReadingBody, buildReadingUpdate, EMPTY_READING, ESTIMATE_HELP, latestReading, newReadingForm, PREFILLED_DATE_HINT, READING_STALE_FIELDS, readingQuestion, readingToForm, replacementCalibrationHint, type ReadingField, type ReadingForm } from '../readingForm'
-import { asksCalibration, asksRemote, asksScope, CALIBRATION_MARK_HELP, MARKED_YEAR_HINT, SCOPE_HELP, SCOPE_OPTIONS, calibrationSuggestion, emptyMeterForm, FREE_UNIT_PLACEHOLDER, hasKnownUnits, HEATING_ROLE_HELP, heatingRoleLabel, heatingRoleOptions, houseLabel, meterBody, meterDeleteMessage, meterPlantId, meterScaleHint, meterToForm, SCALE_HELP, scaleRequired, meterTypeChoices, meterTypeHint, meterTypeOptionLabel, meterUnitChoices, meterUnitHint, meterUnitOptions, oldEndText, readingDigits, readingText, INSTALLED_ON_HINT, REMOTE_RULE_TEXT, withMeterType, type MeterField, type MeterForm, type RemoteAnswer } from '../meterForm'
+import { asksCalibration, asksRemote, asksScope, CALIBRATION_MARK_HELP, MARKED_YEAR_HINT, SCOPE_HELP, SCOPE_OPTIONS, calibrationSuggestion, emptyMeterForm, FREE_UNIT_PLACEHOLDER, hasKnownUnits, HEATING_ROLE_HELP, heatingRoleLabel, heatingRoleOptions, houseLabel, meterBody, meterDeleteMessage, meterPlantId, meterScaleHint, meterToForm, SCALE_HELP, scaleRequired, meterTypeChoices, meterTypeHint, meterTypeOptionLabel, meterUnitChoices, meterUnitHint, meterUnitOptions, oldEndText, readingDigits, readingText, INSTALLED_ON_HINT, REMOTE_RULE_TEXT, withHeatingPlant, withHeatingRole, withMeterType, type MeterField, type MeterForm, type RemoteAnswer } from '../meterForm'
 import { plantOptions } from '../heatingForm'
 import { api, errorText, fmtDate } from '../api'
 import { useLoad } from '../useLoad'
@@ -28,6 +28,9 @@ import PageHeader from '../components/PageHeader'
 import Term from '../components/Term'
 import { useToast, useConfirm } from '../components/feedback'
 import Table from '../components/Table'
+import TableTools, { SortHeader } from '../components/TableTools'
+import { useTableView } from '../useTableView'
+import { meterTableSpec, type MeterTableRow } from '../meterTable'
 import HcaFields from '../components/HcaFields'
 import CutoffReadingForm from '../components/CutoffReadingForm'
 import { hcaSummary, isCutoffReading, ratedText } from '../hcaForm'
@@ -120,16 +123,18 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
   // denn dort liegt, was ein Hinweis zu einem Zähler meint.
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const scrollToFocus = useScrollToFocus()
-  useFocusTarget(focus, 'meter', meters, (m) => m.id, (m) => { setOpenMeterId(m.id); setFocusedId(m.id); scrollToFocus() }, onFocusDone)
+  // #1051: ein Sprung nimmt Suche und Filter der Tabelle zurück und hält den Zähler fest (`meterView` steht unten)
+  useFocusTarget(focus, 'meter', meters, (m) => m.id, (m) => { meterView.reveal(); meterView.pin(m.id); setOpenMeterId(m.id); setFocusedId(m.id); scrollToFocus() }, onFocusDone)
   // #761 (Durchsicht K3): Geräte einer Anlage mit eigener Heizkostenabrechnung (`heatingDevices`): ein Gerät dieser Anlage
   // aufklappen, zuerst eines, dem etwas fehlt.
   const devicesOf = focus && isSubject(focus) && focus.kind === 'heatingDevices' && plants.length > 0 && meters.length > 0 ? focus.id : null
   const deviceMeterId = devicesOf === null ? null : heatingDeviceMeter(devicesOf, plants, units, meters, reported)
-  const deviceJump = useRef({ scrollToFocus, onFocusDone })
-  deviceJump.current = { scrollToFocus, onFocusDone }
+  const deviceJump = useRef({ scrollToFocus, onFocusDone, reveal: (_id: string) => {} })
+  deviceJump.current = { scrollToFocus, onFocusDone, reveal: (id: string) => { meterView.reveal(); meterView.pin(id) } }
   useEffect(() => {
     if (devicesOf === null) return
     if (deviceMeterId !== null) {
+      deviceJump.current.reveal(deviceMeterId)
       setOpenMeterId(deviceMeterId)
       setFocusedId(deviceMeterId)
       deviceJump.current.scrollToFocus()
@@ -171,7 +176,14 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
     // Lehnt der Server ab (#146), bleibt der Dialog offen und zeigt seinen Satz.
     try {
       if (editing) await api(withProperty(`/api/meters/${meterForm.id}`, propertyId), { method: 'PUT', body })
-      else await api(withProperty('/api/meters', propertyId), { method: 'POST', body })
+      else {
+        // #1051, Integrationsdurchsicht S3: Der neue Zähler bleibt zu sehen, auch unter Suche oder Filter; sonst sähe es
+        // aus, als fehle er. Ohne Kennung in der Antwort gehen Suche und Filter zurück.
+        const created = await api<unknown>(withProperty('/api/meters', propertyId), { method: 'POST', body })
+        const id = typeof created === 'object' && created !== null && 'id' in created && typeof created.id === 'string' ? created.id : null
+        if (id !== null) meterView.pin(id)
+        else if (meterView.result.narrowed) { meterView.reveal(); toast('Suche und Filter sind zurückgesetzt, damit Sie den neuen Zähler sehen.') }
+      }
     } catch (e) {
       meterErrors.show(staleText(e, seenMeter.current, METER_STALE_FIELDS) ?? errorText(e))
       // Abgelehnt, weil der Stand älter ist: Die Liste lädt neu, damit das erneut geöffnete Formular den von jetzt zeigt.
@@ -290,6 +302,24 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
 
   const readingMeter = readingFor === null ? null : meters.find((m) => m.id === readingFor) ?? null
   const unitName = (id: string | null, scope?: Meter['scope']) => (id ? units.find((u) => u.id === id)?.name ?? '?' : scope === 'common' ? 'Haus (Teil des Hauses)' : 'Haus (Hauptzähler)')
+  // #1051: je Zähler einmal gesammelt statt je Zeile gesucht, und die Tabelle mit Sortierung, Suche und Sparte
+  const consumptionOf = useMemo(() => new Map(consumption.map((c) => [c.meterId, c])), [consumption])
+  const readingsOf = useMemo(() => {
+    const map = new Map<string, Reading[]>()
+    for (const r of readings) {
+      const list = map.get(r.meterId)
+      if (list) list.push(r)
+      else map.set(r.meterId, [r])
+    }
+    for (const list of map.values()) list.sort((a, b) => b.date.localeCompare(a.date))
+    return map
+  }, [readings])
+  const meterRows = useMemo(() => meters.map((m): MeterTableRow => {
+    const c = consumptionOf.get(m.id)
+    return { meter: m, place: unitName(m.unitId, m.scope), consumption: c && c.readingCount >= 2 ? c.consumption : null }
+  // `unitName` liest nur `units`
+  }), [meters, consumptionOf, units])
+  const meterView = useTableView({ id: 'zaehler', rows: meterRows, spec: meterTableSpec })
 
   return (
     <>
@@ -317,25 +347,28 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
           </div>
         )}
         {meters.length > 0 && (
+          <>
+          {/* #1051: ab zehn Zählern Suche und Chip „Sparte“; die Köpfe sortieren immer */}
+          <TableTools view={meterView} noun={{ one: 'Zähler', many: 'Zähler', none: 'Kein Zähler' }} searchIn="Name, Zählernummer, Zuordnung" />
+          <div hidden={meterView.noMatch}>
           <Table className="stacked">
             <thead>
               <tr>
-                <th>Zähler</th>
-                <th>Zuordnung</th>
-                <th>Sparte</th>
-                <th className="num">Verbrauch {label}</th>
+                <SortHeader view={meterView} column="name">Zähler</SortHeader>
+                <SortHeader view={meterView} column="place">Zuordnung</SortHeader>
+                <SortHeader view={meterView} column="type">Sparte</SortHeader>
+                <SortHeader view={meterView} column="consumption" className="num">{`Verbrauch ${label}`}</SortHeader>
                 <th className="no-print"></th>
               </tr>
             </thead>
             <tbody>
-              {meters.map((m) => {
-                const c = consumption.find((x) => x.meterId === m.id)
-                const mReadings = readings
-                  .filter((r) => r.meterId === m.id)
-                  .sort((a, b) => b.date.localeCompare(a.date))
+              {meterView.rows.map(({ meter: m }) => {
+                const c = consumptionOf.get(m.id)
+                const mReadings = readingsOf.get(m.id) ?? []
                 return (
                   <FragmentRow
                     key={m.id}
+                    hidden={!meterView.isShown(m.id)}
                     meter={m}
                     cons={c}
                     gap={reported.has(m.id) ? gapNotice(c) : null}
@@ -345,8 +378,8 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
                     unitName={unitName(m.unitId, m.scope)}
                     consumptionLabel={label}
                     onToggle={() => setOpenMeterId(openMeterId === m.id ? null : m.id)}
-                    onEdit={() => { meterErrors.clear(); setMarkedYear(''); setMeterForm(meterToForm(m)) }}
-                    onNewReading={() => openReading(m.id)}
+                    onEdit={() => { meterView.pin(m.id); meterErrors.clear(); setMarkedYear(''); setMeterForm(meterToForm(m)) }}
+                    onNewReading={() => { meterView.pin(m.id); openReading(m.id) }}
                     onEditReading={openEditReading}
                     onDeleteReading={deleteReading}
                     onSaved={() => { void load(); toast('Stichtagswert gespeichert.') }}
@@ -355,6 +388,8 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
               })}
             </tbody>
           </Table>
+          </div>
+          </>
         )}
       </Card>
       </LoadGate>
@@ -519,13 +554,13 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
             <Field label={<Term id="meterUnit">Einheit</Term>} required={hasKnownUnits(meterForm.type)} hint={meterUnitHint(meterForm) || undefined} {...meterErrors.field('unit')}>
               {hasKnownUnits(meterForm.type)
                 ? (
-                  <select value={meterForm.unit} onChange={(e) => setMeterForm({ ...meterForm, unit: e.target.value, unitDropped: '' })}>
+                  <select value={meterForm.unit} onChange={(e) => setMeterForm({ ...meterForm, unit: e.target.value, unitDropped: '', unitPrefilled: false })}>
                     {/* Durchsicht von #342, S2 und S6: ohne Einheit „Bitte wählen“ statt einer still eingesetzten Vorgabe. */}
                     {meterForm.unit === '' && <option value="">Bitte wählen</option>}
                     {meterUnitOptions(meterForm.type, meterForm.unit).map((u) => <option key={u} value={u}>{u}</option>)}
                   </select>
                 )
-                : <input value={meterForm.unit} placeholder={meterForm.type === 'sonstig' ? FREE_UNIT_PLACEHOLDER : undefined} onChange={(e) => setMeterForm({ ...meterForm, unit: e.target.value })} />}
+                : <input value={meterForm.unit} placeholder={meterForm.type === 'sonstig' ? FREE_UNIT_PLACEHOLDER : undefined} onChange={(e) => setMeterForm({ ...meterForm, unit: e.target.value, unitPrefilled: false })} />}
             </Field>
             {/* Heizung PR 12: Skala und Bewertungsfaktor des Heizkostenverteilers. */}
             {meterForm.type === 'hkv' && (
@@ -542,7 +577,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
             {heatingRoleOptions(meterForm, plants.length > 0).length > 0 && (
               <label className="field">
                 Gehört zur Heizanlage?
-                <select value={heatingRoleOptions(meterForm, true).includes(meterForm.heatingRole as HeatingRole) ? meterForm.heatingRole : ''} onChange={(e) => setMeterForm({ ...meterForm, heatingRole: e.target.value as HeatingRole | '' })}>
+                <select value={heatingRoleOptions(meterForm, true).includes(meterForm.heatingRole as HeatingRole) ? meterForm.heatingRole : ''} onChange={(e) => setMeterForm(withHeatingRole(meterForm, e.target.value as HeatingRole | '', plants))}>
                   <option value="">Nein</option>
                   {heatingRoleOptions(meterForm, true).map((r) => <option key={r} value={r}>{heatingRoleLabel(meterForm, r)}</option>)}
                 </select>
@@ -551,7 +586,7 @@ export default function Zaehler({ units, focus, onFocusDone, onOpenSettlement, o
             )}
             {!meterForm.unitId && meterForm.heatingRole !== '' && plantOptions(plants).length > 0 && (
               <Field label="Heizanlage" required {...meterErrors.field('heatingPlantId')}>
-                <select value={meterForm.heatingPlantId} onChange={(e) => setMeterForm({ ...meterForm, heatingPlantId: e.target.value })}>
+                <select value={meterForm.heatingPlantId} onChange={(e) => setMeterForm(withHeatingPlant(meterForm, e.target.value, plants))}>
                   <option value="">Bitte wählen</option>
                   {plantOptions(plants).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
@@ -620,6 +655,8 @@ export function lastReadingText(meter: Pick<Meter, 'id' | 'unit'>, readings: rea
 
 function FragmentRow(props: {
   meter: Meter
+  // #1051: passt der Zähler nicht zu Suche oder Filter, sind seine Zeilen ausgeblendet (nicht ausgehängt)
+  hidden: boolean
   focused?: boolean
   cons?: Consumption
   // Der Satz zur Lücke im Zeitraum, nur an einem Zähler, den das Cockpit meldet (#693).
@@ -636,13 +673,15 @@ function FragmentRow(props: {
   onDeleteReading: (r: Reading) => void
   onSaved: () => void
 }) {
-  const { meter: m, focused, cons, gap, open, readings, unitName, consumptionLabel, onToggle, onEdit, onNewReading, onEditReading, onDeleteReading, onSaved } = props
+  const { meter: m, hidden, focused, cons, gap, open, readings, unitName, consumptionLabel, onToggle, onEdit, onNewReading, onEditReading, onDeleteReading, onSaved } = props
   const digits = readingDigits(readings)
   const panelId = useId()
   const hasNotices = (cons?.warnings.length ?? 0) > 0 || !!gap
+  // Wie `rowProps` (useTableView.ts): Attribut und Klasse, denn `table.stacked tr` ist am Handy ein Raster
+  const rowProps = (className?: string) => (hidden ? { hidden: true as const, className: className ? `${className} hidden` : 'hidden' } : className ? { className } : {})
   return (
     <>
-      <tr className={focused ? 'focus-target' : undefined}>
+      <tr {...rowProps(focused ? 'focus-target' : undefined)}>
         <td data-label="Zähler">
           {m.name}
           {m.meterNumber && <div className="muted">Nr. {m.meterNumber}</div>}
@@ -667,7 +706,7 @@ function FragmentRow(props: {
           der Karte links neben den Knöpfen (index.css, `table.stacked`); ein Hinweis darin stand fett in einer halben
           Spalte. In `tr.row-notices` steht er am Handy in voller Breite der Karte, am Rechner wie bisher unter dem Namen. */}
       {hasNotices && (
-        <tr className={focused ? 'row-notices focus-target' : 'row-notices'}>
+        <tr {...rowProps(focused ? 'row-notices focus-target' : 'row-notices')}>
           <td>
             {/* Die Stufe kommt aus der Meldung des Servers (Browserprüfung 0.16.0, M1): Eichfrist Warnung, Schätzung Hinweis. */}
             {/* Über den Baustein Notice (Durchsicht K3, S26): Stufe als Zeichen und Wort; ein Fehler steht ganz offen. */}
@@ -684,7 +723,7 @@ function FragmentRow(props: {
         </tr>
       )}
       {open && (
-        <tr id={panelId}>
+        <tr id={panelId} {...rowProps()}>
           <td colSpan={5} className="stack reading-panel">
             {/* Die Listenaktion steht oben rechts im Kopf der Liste (#346 Schritt 7b), vorher unter ihr. */}
             <CardHeader level={3} title={`Ablesungen ${m.name}`} aside={<button className="btn small secondary" onClick={onNewReading}>+ Ablesung anlegen</button>} />

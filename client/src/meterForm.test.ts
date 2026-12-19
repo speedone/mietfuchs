@@ -1,8 +1,8 @@
 // Die Einheit eines Zählers folgt seiner Sparte (#142): Ein Wärmezähler, bei dem niemand die
 // Einheit geändert hat, zeigte „m³“.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, it, test } from 'vitest'
 import { hcaFieldsBody } from './hcaForm'
-import { MARKED_YEAR_UNREADABLE, markedYearOf, SCALE_MISSING_WITH_FACTOR, FREE_UNIT_PLACEHOLDER, HEATING_ROLE_HELP, asksCalibration, asksRemote, asksScope, calibrationSuggestion, defaultMeterUnit, emptyMeterForm, heatingRoleLabel, heatingRoleOptions, houseLabel, meterBody, meterDeleteMessage, meterPlantId, meterScaleHint, scaleRequired, meterToForm, meterTypeChoices, meterTypeHint, meterTypeOptionLabel, meterUnitChoices, meterUnitHint, meterUnitOptions, oldEndText, readingDigits, readingText, withMeterType } from './meterForm'
+import { MARKED_YEAR_UNREADABLE, markedYearOf, SCALE_MISSING_WITH_FACTOR, FREE_UNIT_PLACEHOLDER, HEATING_ROLE_HELP, asksCalibration, asksRemote, asksScope, calibrationSuggestion, defaultMeterUnit, emptyMeterForm, heatingRoleLabel, heatingRoleOptions, houseLabel, meterBody, meterDeleteMessage, meterPlantId, meterScaleHint, scaleRequired, meterToForm, meterTypeChoices, meterTypeHint, meterTypeOptionLabel, meterUnitChoices, meterUnitHint, meterUnitOptions, oldEndText, readingDigits, readingText, withHeatingPlant, withHeatingRole, withMeterType } from './meterForm'
 
 test('Vorgabe der Einheit je Sparte: Wasser m³, Wärme und Strom kWh, Sonstiges leer', () => {
   expect(defaultMeterUnit('kaltwasser')).toBe('m³')
@@ -467,4 +467,47 @@ test('Durchsicht von #931: eine geleerte Zählernummer geht als null hinaus, son
   if (!('body' in result)) return expect.unreachable('Der Rumpf fehlt')
   expect(JSON.parse(JSON.stringify(result.body))).toHaveProperty('meterNumber', null)
   expect(meterBody(form, null)).toMatchObject({ body: { meterNumber: '4711' } })
+})
+
+// #1022: Gaszähler zählen meist in m³. Wird ein neuer Zähler „Sonstiges“ Versorgungszähler einer Gasheizung, steht m³
+// im leeren Feld Einheit; eine eingetragene Einheit, ein bestehender Zähler und andere Energieträger bleiben unberührt.
+describe('Gaszähler: Einheit m³ vorbelegt (#1022)', () => {
+  const gas = { id: 'hp', energy: 'gas' as const }
+  const neu = { ...emptyMeterForm(), type: 'sonstig' as const, unit: '' }
+  it('neuer Versorgungszähler einer Gasheizung: m³', () => {
+    expect(withHeatingRole(neu, 'supply', [gas]).unit).toBe('m³')
+    expect(withHeatingRole(neu, 'supply', [gas]).heatingRole).toBe('supply')
+  })
+  it('bei mehreren Anlagen zählt die gewählte', () => {
+    const plants = [{ id: 'fw', energy: 'districtHeating' as const }, gas]
+    expect(withHeatingRole(neu, 'supply', plants).unit).toBe('')
+    expect(withHeatingRole({ ...neu, heatingPlantId: 'hp' }, 'supply', plants).unit).toBe('m³')
+    expect(withHeatingPlant({ ...neu, heatingRole: 'supply' }, 'hp', plants).unit).toBe('m³')
+    expect(withHeatingPlant({ ...neu, heatingRole: 'supply' }, 'hp', plants).heatingPlantId).toBe('hp')
+  })
+  it('nichts vorbelegt: eingetragene Einheit, bestehender Zähler, andere Energie, keine Rolle', () => {
+    expect(withHeatingRole({ ...neu, unit: 'kWh' }, 'supply', [gas]).unit).toBe('kWh')
+    expect(withHeatingRole({ ...neu, id: 'm1' }, 'supply', [gas]).unit).toBe('')
+    expect(withHeatingRole(neu, 'supply', [{ id: 'hp', energy: 'oil' }]).unit).toBe('')
+    expect(withHeatingRole(neu, '', [gas]).unit).toBe('')
+    // Contracting: Der Vermieter bezieht Wärme, nicht Gas (`billingEnergy`); der Versorgungszähler misst Wärme.
+    expect(withHeatingRole(neu, 'supply', [{ ...gas, contracting: true }]).unit).toBe('')
+  })
+  // Durchsicht #1022, Soll 1: Die vorbelegte Einheit ist eine Vorgabe, keine Angabe des Nutzers. Wechselt die Sparte,
+  // wandert sie wie eine Vorgabe, statt als ungültige Einheit mit Hinweis geleert zu werden.
+  it('Sparte gewechselt: das vorbelegte m³ wird die Vorgabe der neuen Sparte, ohne Hinweis', () => {
+    const prefilled = withHeatingRole(neu, 'supply', [gas])
+    const waerme = withMeterType(prefilled, 'waerme')
+    expect([waerme.unit, waerme.unitDropped]).toEqual([defaultMeterUnit('waerme'), ''])
+    expect(meterUnitHint(waerme)).toBeNull()
+    // Selbst eingetragenes m³ bleibt eine Angabe
+    expect(withMeterType({ ...neu, heatingRole: 'supply', unit: 'm³' }, 'waerme').unitDropped).toBe('m³')
+  })
+  it('Rolle zurück oder Anlage ohne Gas: das vorbelegte m³ fällt wieder weg', () => {
+    const plants = [{ id: 'fw', energy: 'districtHeating' as const }, gas]
+    const prefilled = withHeatingRole({ ...neu, heatingPlantId: 'hp' }, 'supply', plants)
+    expect(withHeatingRole(prefilled, '', plants).unit).toBe('')
+    expect(withHeatingPlant(prefilled, 'fw', plants).unit).toBe('')
+    expect(withHeatingRole({ ...neu, heatingRole: 'supply', unit: 'm³' }, '', plants).unit).toBe('m³')
+  })
 })

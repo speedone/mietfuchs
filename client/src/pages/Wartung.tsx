@@ -3,8 +3,8 @@
 // Angabe braucht, den Rest eingeklappt, dazu eigene Termine und den Kalender. „Geräte“: was in Haus und Wohnungen
 // eingebaut ist, je Bereich eine Karte („Ganzes Haus“, dann jede Wohnung), mit „Seit“, Eigentum, Zustand und dem Verlauf
 // erneuerter Geräte; Ausgebaute erst auf Wunsch, unter jeder Wohnung die Zähler zur Ansicht (Logik in equipmentForm.ts).
-// „Erledigt & Schäden“ (WartungErledigt.tsx): Arbeiten und Schäden in einer Liste nach Datum. „Kosten je Wohnung“ steht
-// seitdem im Vergleich zum Vorjahr der Kosten (CostsByUnitCard.tsx). Alle Reiter bleiben eingehängt; der gewählte gilt je Sitzung, auch
+// „Erledigt & Schäden“ (WartungErledigt.tsx): Arbeiten und Schäden in einer Liste nach Datum. „Kosten je Wohnung“ ist
+// seitdem ein Reiter der Kosten (KostenJeWohnung.tsx, #1010). Alle Reiter bleiben eingehängt; der gewählte gilt je Sitzung, auch
 // eine Kennung der früheren fünf Reiter (`maintenanceTabFor`). Die Seitenfenster (Gerät, Arbeit, Schaden, Dokument)
 // hält diese Seite für alle Wege; an jeder Gerätezeile und jeder Prüfung „Arbeit anlegen“ und „Dokument anlegen“.
 import { useCallback, useEffect, useState } from 'react'
@@ -56,7 +56,7 @@ import { showInArchive } from '../unterlagenView'
 
 type View = MaintenanceTab
 // Die Reiter über den Baustein Tabs (#991); der gewählte gilt je Sitzung. Eine gemerkte Kennung der früheren Reiter leitet
-// weiter, „kosten“ führt auf „Anstehend“ (die Kosten je Wohnung stehen im Vergleich zum Vorjahr der Kosten).
+// weiter, „kosten“ führt auf „Anstehend“ (die Kosten je Wohnung sind ein Reiter der Kosten).
 const TAB_DEFS: TabDef<View>[] = MAINTENANCE_TABS.map((id) => ({ id, label: MAINTENANCE_TAB_LABELS[id] }))
 const migrateTab = (raw: string): View | null => {
   const target = maintenanceTabFor(raw)

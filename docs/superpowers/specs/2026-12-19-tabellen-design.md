@@ -268,6 +268,33 @@ MEA), K5 (Stellplätze unter je m²: der Chip „Art“ grenzt ein), K6 (zweiter
 Einzugsmonat zwischen Belegung und Mietverhältnis; eigene Prüfung mit der Regel aus occupancy.ts nötig). Die Zeilen der
 Mietverhältnisse rendern je Tastendruck weiter mit (Stammdaten hält ihren Zustand); nicht im Browser mit 500 Mietverhältnissen gemessen.
 
+## Schritt 2 (Zweig `feat/tabellen-listen`, 19.12.)
+
+Umgesetzt wie in den Abschnitten 3 bis 5, mit diesen Festlegungen:
+
+- **Zweiter Schlüssel** (`then` an der Spalte): bei Gleichstand in derselben Richtung, leere unten in ihrer Gruppe.
+  Zähler: „Sparte“ nach der Reihenfolge der Auswahl (Kaltwasser, Warmwasser, Strom …), dann Name; „Verbrauch“ nach
+  Sparte, dann Verbrauch. Wohnungen: „Stand“, dann Name (K6).
+- **Kosten**: ursprüngliche Reihenfolge ist die der Gruppen je Beleg. Sortiert oder eingegrenzt flach; der Beleg steht
+  dann unter der Beschreibung. Die Summe bleibt die aller Positionen, eingegrenzt kommt „Summe der gezeigten (n)“ dazu.
+- **Zahlungen**: Eine Zeile mit offenem Entwurf meldet sich (`onDirty`) und bleibt über `keep` zu sehen, auch über eine
+  neue Suche hinweg (anders als `pin`, das eine neue Suche löst).
+- **Zähler**: Hinweis- und Ablesungszeilen werden mit ihrem Zähler ausgeblendet.
+- Sprünge auf allen drei Seiten nehmen Suche und Filter zurück (`reveal`) und halten die Zeile fest.
+
+**K7 (Kaltmiete im Einzugsmonat)**: Die Belegung lässt eine erste Stufe ab dem Folgemonat schon im Einzugsmonat gelten
+(`rentIn`, occupancy.ts). Die Sortierung der Mietverhältnisse verglich die Stufe `JJJJ-MM` mit dem Tag und fand keine:
+Die Zeile zeigte „650,00 € ab 04/2026“, sortierte aber als leer ganz unten. Kein falscher Betrag in Anzeige oder
+Abrechnung, aber eine falsche Reihenfolge; behoben über die geteilte Regel.
+
+**K3 (leere Zellen statt „-“)**: bleibt. „-“ steht in der Tabelle für eine fehlende Angabe (MEA), eine freie Wohnung
+hat dagegen keinen Mieter; die Spalte „Stand“ sagt „frei“.
+
+**Belege und Dokumente**: nicht umgestellt. Eingang und Unterlagen haben schon Suche (`documentFilter.ts`, jedes Wort
+muss vorkommen), Sortierung je Sicht (`mietfuchs.unterlagen`) und die Mehrfachauswahl (#974, `inboxSelection.ts`); die
+Werkzeugzeile darüber wäre eine zweite Suche. Der Schritt dorthin ist, deren Suche und Sortierung auf `tableView.ts` zu
+stellen (eine Regel fürs Falten und Sortieren), zusammen mit der Mehrfachauswahl in Tabellen (#1012).
+
 ### Integrationsdurchsicht (#1053/#1054)
 
 - **S1** Ein Sprung auf eine ausgefilterte Wohnung fokussierte das ✎, bevor die Zeile wieder zu sehen war; das Fenster
