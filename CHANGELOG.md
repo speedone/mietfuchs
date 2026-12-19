@@ -6,6 +6,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ## [Unveröffentlicht]
 
+### Geändert
+
+- Kosten: Der Reiter „Vergleich zum Vorjahr“ heißt „Überblick & Vorjahr“, denn er zeigt auch den Stand der Abrechnung
+  und das Ergebnis je Mieter. „Kosten je Wohnung“ ist ein eigener Reiter mit dem Kalenderjahr in der Kontextzeile;
+  der Knopf „Kosten je Wohnung“ unter Wartung, Reiter „Erledigt & Schäden“, führt dorthin
+  ([#1010](https://github.com/speedone/mietfuchs/issues/1010)).
 ### Hinzugefügt
 
 - Anschreiben: Termine in der Vorlage, für alle Objekte oder je Objekt. Wie viele Tage nach dem Brief ein Guthaben

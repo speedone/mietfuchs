@@ -1,6 +1,6 @@
 // Reiter der Seite „Ausstattung & Wartung“ (#801, Entwurf 2026-12-05-archiv-und-wartung-ui-design.md, Abschnitt 9)
 // ohne React: „Anstehend“, „Geräte“, „Erledigt & Schäden“. Die früheren fünf Reiter (Ausstattung, Prüfungen, Arbeiten,
-// Schäden, Kosten je Wohnung) leiten weiter; „Kosten je Wohnung“ steht seitdem im Vergleich zum Vorjahr der Kosten.
+// Schäden, Kosten je Wohnung) leiten weiter; „Kosten je Wohnung“ ist seitdem auf der Seite Kosten (seit #1010 ein eigener Reiter).
 import type { DamageRow } from './damageForm'
 import { PAGE_VIEWS } from './nav'
 import type { DutyGroup, DutyGroupKey } from './dutyView'
