@@ -99,10 +99,10 @@ import { monthlyInfoMonths, openMonths } from './monthlyInfo.ts'
 import { MONTHLY_INFO_GAP_TEXT, monthName, monthRanges } from '../../shared/monthlyInfo.ts'
 import { heatingInfoOf, heatingRulesOf, planByConsumption, type RuleRow } from './heatingInfo.ts'
 import { co2ExemptionOf, co2OffByExemptionOf, exemptionScopeFor, exemptionText as exemptionTextOf } from './co2Exemption.ts'
-import { AGREED_FIXED_SELF_TEXT, INFO_CONTACTS, INFO_CONTACTS_CHECKED } from '../../shared/heatingInfo.ts'
+import { agreedFixedSelfText, INFO_CONTACTS, INFO_CONTACTS_CHECKED } from '../../shared/heatingInfo.ts'
 import { practiceMeterRestHigh, practiceReadingOffWarning, practiceVacancyPersons } from '../../shared/law/practice.ts'
 import { planMeterRest, selfRestShare } from './meterRest.ts'
-import { STANDARD_ONLY, standardMisplaced } from '../../shared/meterRest.ts'
+import { standardMisplaced, standardOnlyText } from '../../shared/meterRest.ts'
 import { isInvoicePart, partShare } from '../../shared/splitPart.ts'
 import { HEATING_CATEGORY, heatingByConsumption, heatingFindings, mayAgreeOtherwise, PART_OF_POT, POT_OF_PART } from '../../shared/heating.ts'
 import { dwellingsOf } from '../../shared/rooms.ts'
@@ -151,6 +151,7 @@ import { calibrationOverdue, readingsUsedFor } from './calibration.ts'
 import { estimatedReadingsUsed, estimatedSuffix } from './readingEstimate.ts'
 import { combineRows } from './combineRows.ts'
 import { adoptRows, createVatLedger, deriveVat, expectVat, itemVat, linkVat, makeRow, markVatGap, makeSyntheticItem, type BuiltItem, type BuiltRow, type RowVat, type VatGap, type VatLedger, type VatSource, type VatTrace, adoptLedger, traceOf } from './rowVat.ts'
+import { FINDING, markedParts, NOTICE_MARKS, noticePartsProblems, REASON, stripMarks, TODO } from './noticeParts.ts'
 import type { FrozenItemSelfUse, Snapshot, SnapshotCostItem, SnapshotHeatingPart, SnapshotHeatingPlant, SnapshotMeter, SnapshotPayment, SnapshotReading, SnapshotTenancy, SnapshotUnit } from './snapshot.ts'
 
 // Sparten mit Bezugszähler und verteiltem Rest (#98); dieselbe Liste prüft der Server beim Speichern (db/meterRest.ts).
@@ -731,9 +732,27 @@ type OwnFuel = {
 export type NoticeCode = keyof typeof noticeKinds
 export const NOTICE_KINDS: Readonly<Record<string, NoticeKind | undefined>> = noticeKinds
 
-function makeNotice(code: NoticeCode, text: string, subject: NoticeSubject | undefined): Notice {
+// #1014: Der Text trägt Marken an den Satzanfängen, ab denen „zu tun“ (`TODO`) oder die Begründung (`REASON`) beginnt;
+// `FINDING` kehrt zum Befund zurück (server/src/noticeParts.ts). `text` ist der Text ohne Marken, wortgleich wie vor #1014;
+// `finding`, `todo` und `reason` sind dieselben Sätze, aufgeteilt. Unter `node --test` wirft ein Hinweis, dessen
+// Gliederung nicht stimmt (`noticePartsProblems`), damit jeder Test des Servers jeden seiner Hinweise prüft; im Betrieb nie.
+// Ein Text mit Marken wird nie mit `notice.text` verglichen, ohne die Marken abzuziehen (`stripMarks`).
+export const NOTICE_PARTS_STRICT = process.env.NODE_TEST_CONTEXT !== undefined
+function makeNotice(code: NoticeCode, marked: string, subject: NoticeSubject | undefined): Notice {
   const kind: NoticeKind = noticeKinds[code]
-  return { code, level: kind.level, title: kind.title, text, ...(subject ? { subject } : {}), ...(kind.rule ? { rule: kind.rule } : {}), terms: kind.terms }
+  if (NOTICE_PARTS_STRICT) {
+    const problems = noticePartsProblems(marked)
+    if (problems.length > 0) {
+      const message = `Hinweis ${code} ist nicht richtig gegliedert (#1014): ${problems.join('; ')}`
+      console.error(message)
+      throw new Error(message)
+    }
+  }
+  const { text, finding, todo, reason } = markedParts(marked)
+  return {
+    code, level: kind.level, title: kind.title, text, finding, ...(todo ? { todo } : {}), ...(reason ? { reason } : {}),
+    ...(subject ? { subject } : {}), ...(kind.rule ? { rule: kind.rule } : {}), terms: kind.terms,
+  }
 }
 const itemSubject = (item: { id: string }): NoticeSubject => ({ kind: 'costItem', id: item.id })
 
@@ -751,16 +770,16 @@ function chimneySweepText(c: { description: string; amountCents: number; key: Co
     'Die Kosten der Reinigung der Anlage und der Messungen nach dem Bundes-Immissionsschutzgesetz gehören zum Betrieb der zentralen Heizungsanlage einschließlich der Abgasanlage (§ 7 Abs. 2 HeizkostenV). ' +
     `Kehrgebühren gehören nur dann zur Kostenart „${CHIMNEY_SWEEP_CATEGORY}“, wenn sie nicht schon bei den Heizkosten stehen (§ 2 Nr. 12 BetrKV). ` +
     (self
-      ? `Betrifft die Rechnung die zentrale Heizung, stellen Sie die Position im Kostenformular auf „${HEATING_CATEGORY}“ mit dem Teil „Betrieb, Wartung, Strom der Heizung“ um. `
+      ? `${TODO}Betrifft die Rechnung die zentrale Heizung, stellen Sie die Position im Kostenformular auf „${HEATING_CATEGORY}“ mit dem Teil „Betrieb, Wartung, Strom der Heizung“ um. `
       : 'Betrifft sie die zentrale Heizung und steht sie schon in der Abrechnung des Messdienstes, wird sie hier ein zweites Mal verteilt. ') +
-    'Für Kaminöfen, Gasthermen einzelner Wohnungen und andere Feuerstätten bleibt sie, wie sie ist.'
+    `${FINDING}Für Kaminöfen, Gasthermen einzelner Wohnungen und andere Feuerstätten bleibt sie, wie sie ist.`
 }
 // Sammelbetrag des Messdienstes (#704): Die Zeile trägt das Kennzeichen nur, wo die Angabe gilt (Kostenart „Heizung und
 // Warmwasser“ mit Einzelbeträgen); ohne sie bleibt die Zeile, wie sie war. Geändert wird damit nur die Bezeichnung.
 const includesWaterField = (item: { category: string; key: string; includesWater?: boolean }): { includesWater?: true } =>
   (item.includesWater === true && allowsIncludesWater(item) ? { includesWater: true } : {})
 // Der Ausweg, wenn einer Einheit kein Zähler fehlt, weil sie keinen Anschluss hat (#117); wörtlich wie bisher.
-const NO_CONNECTION_HINT = ' Hat eine dieser Einheiten keinen eigenen Anschluss (etwa eine Garage), entfernen Sie in den Stammdaten der Einheit unter „Weitere Angaben - Anschlüsse“ das Häkchen dieser Zählerart.'
+const NO_CONNECTION_HINT = ` ${TODO}Hat eine dieser Einheiten keinen eigenen Anschluss (etwa eine Garage), entfernen Sie in den Stammdaten der Einheit unter „Weitere Angaben - Anschlüsse“ das Häkchen dieser Zählerart.`
 
 // CO₂-Erstattung an Mieter, die selbst heizen (Heizung PR 19): Kostenart und Beschriftung der Gutschriftzeile. Eine
 // eigene Kostenart, denn die Zeile ist keine Heizkostenzeile und darf in keine Grundlage einer Kürzung fallen.
@@ -795,12 +814,12 @@ type MeterSegment = { from: string, to: string, delta: number, days: number }
 type UnitMeterRef = { id: string, type: MeterType, unit?: string | null, name?: string | null }
 function unitUnknownText(where: string, meters: readonly UnitMeterRef[]): string {
   return `${where}: Die Zähler stehen in verschiedenen Einheiten, und nicht jede kennt Mietfuchs für diese Sparte: ${metersByUnitText(meters)}. ` +
-    'Mietfuchs rechnet die Stände, als zeigten alle Zähler dieselbe Einheit, wie vor dieser Version. Stimmt das nicht, zahlen die Mieter falsch. ' +
-    'Wählen Sie auf der Seite Zähler für jeden Zähler die Einheit, die er wirklich zeigt; bekannte Einheiten rechnet Mietfuchs ineinander um.'
+    `${FINDING}Mietfuchs rechnet die Stände, als zeigten alle Zähler dieselbe Einheit, wie vor dieser Version. Stimmt das nicht, zahlen die Mieter falsch. ` +
+    `${TODO}Wählen Sie auf der Seite Zähler für jeden Zähler die Einheit, die er wirklich zeigt; bekannte Einheiten rechnet Mietfuchs ineinander um.`
 }
 function unitsMixedText(where: string, meters: readonly UnitMeterRef[], consequence: string): string {
-  return `${where}: Die Zähler stehen in Einheiten verschiedener Größen: ${metersByUnitText(meters)}. Mietfuchs rechnet sie nicht ineinander um${consequence ? `. ${consequence}` : '.'} ` +
-    'Prüfen Sie auf der Seite Zähler, welche Einheit jeder Zähler wirklich zeigt; Zähler, nach denen gemeinsam verteilt wird, brauchen dieselbe.'
+  return `${where}: Die Zähler stehen in Einheiten verschiedener Größen: ${metersByUnitText(meters)}. ${FINDING}Mietfuchs rechnet sie nicht ineinander um${consequence ? `. ${consequence}` : '.'} ` +
+    `${TODO}Prüfen Sie auf der Seite Zähler, welche Einheit jeder Zähler wirklich zeigt; Zähler, nach denen gemeinsam verteilt wird, brauchen dieselbe.`
 }
 // Kostenarten, die auch nur die Zimmer einer Wohnung tragen dürfen (#573, Entwurf „Hinweise“): Wasser, Entwässerung,
 // Heizung. Alle übrigen nur dieser Wohnung (Strom, Internet der WG) sind keine Betriebskosten (`rooms.household-cost`).
@@ -811,7 +830,7 @@ function mixedRoomsText(where: string, type: string, rooms: readonly { name: str
   const many = rooms.length > 1
   return `${where}: ${andList(rooms.map((r) => r.name))} ${many ? 'haben' : 'hat'} einen eigenen Zähler „${meterTypeLabel(type)}“, die Wohnung ${many ? 'dieser Zimmer' : 'dieses Zimmers'} aber auch einen. ` +
     `Der Zähler der Wohnung misst den Verbrauch ${many ? 'dieser Zimmer' : 'des Zimmers'} mit; auf die Zimmer geteilt, zahlte ${many ? 'ihr Mieter' : 'sein Mieter'} ihn doppelt. ` +
-    'Die Position wird nicht verteilt, der Betrag steht beim Vermieter. Erfassen Sie den Verbrauch der Zimmer entweder nur am Zähler der Wohnung oder an Zählern aller Zimmer.'
+    `Die Position wird nicht verteilt, der Betrag steht beim Vermieter. ${TODO}Erfassen Sie den Verbrauch der Zimmer entweder nur am Zähler der Wohnung oder an Zählern aller Zimmer.`
 }
 // Zum ersten Zähler, dessen Einheit nicht passt, sonst zum ersten.
 function unitProblemSubject(meters: readonly UnitMeterRef[]): NoticeSubject | undefined {
@@ -891,7 +910,7 @@ export function meterSegments(readings: SnapshotReading[]): { segments: MeterSeg
     if (r1.replacement && r1.oldEndValue == null) {
       warn('meter.replacement-without-end',
         `Zählerwechsel am ${fmtDay(r1.date)} ohne Endstand des alten Geräts - der Verbrauch bis zum ` +
-          'Wechsel lässt sich nicht bestimmen und wird nicht verteilt. Bitte den Endstand nachtragen.',
+          `Wechsel lässt sich nicht bestimmen und wird nicht verteilt. ${TODO}Bitte den Endstand nachtragen.`,
         meterSubject(r1),
       )
       continue
@@ -958,7 +977,7 @@ export function meterSegments(readings: SnapshotReading[]): { segments: MeterSeg
     warn('meter.same-day',
       `Mehrere Ablesungen am ${fmtDay(date)}: Die Stände unterscheiden sich um ${fmtMeter(Math.abs(lost))}, ` +
         'und diese Menge wird nicht verteilt, weil zwischen ihnen kein Tag liegt. ' +
-        'Bitte eine der Ablesungen prüfen.',
+        `${TODO}Bitte eine der Ablesungen prüfen.`,
       sorted[0] && meterSubject(sorted[0]),
     )
   }
@@ -1180,7 +1199,7 @@ export function consumptionOverview(snapshot: Snapshot, options: { asOf?: string
     for (const r of futureReadingsUsed(readings, { from, to }, options.asOf)) {
       const n = makeNotice('meter.reading-future',
         `Zähler „${m.name ?? m.id}“: Die Ablesung vom ${fmtDay(r.date)} liegt in der Zukunft. Mietfuchs verteilt den Unterschied zum Stand davor gleichmäßig auf alle Tage bis zu diesem Datum und rechnet dem Zeitraum nur seinen Teil davon zu. ` +
-          'Stimmt das Datum nicht, ist der Verbrauch des Zeitraums falsch. Prüfen Sie das Datum der Ablesung.',
+          `Stimmt das Datum nicht, ist der Verbrauch des Zeitraums falsch. ${TODO}Prüfen Sie das Datum der Ablesung.`,
         { kind: 'meter', id: m.id })
       notices.push(n)
       warnings.push(n.text)
@@ -1193,8 +1212,8 @@ export function consumptionOverview(snapshot: Snapshot, options: { asOf?: string
       const n = makeNotice('meter.calibration-overdue',
         `Zähler „${m.name ?? m.id}“: laut Ihrer Angabe nur bis Ende ${until} geeicht; die Ablesung vom ${fmtDay(overdue.lastDate)} stammt aus der Zeit danach. ` +
           'Nach Ablauf der Eichfrist darf der Zähler nicht ungeeicht verwendet werden, und seine Werte dürfen nicht in einer Abrechnung verwendet werden (§ 37 Abs. 1, § 33 Abs. 1 MessEG); das kann als Ordnungswidrigkeit geahndet werden. Mietfuchs rechnet mit den Werten trotzdem. ' +
-          'Bestreitet ein Mieter sie, gilt: „Den von einem nicht (mehr) geeichten Messgerät abgelesenen Verbrauchswerten kommt die Vermutung ihrer Richtigkeit nicht zu. In diesem Fall muss der Vermieter im Prozess die Richtigkeit der abgelesenen Werte zur Überzeugung des Tatrichters nachweisen.“ (BGH VIII ZR 112/10, Leitsatz c). ' +
-          'Lassen Sie den Zähler eichen oder tauschen. Hat der Messdienst oder Versorger die Eichfrist im Stichprobenverfahren verlängern lassen (§ 35 MessEV), tragen Sie das Jahr ein, bis zu dem sie verlängert ist; auf dem Zähler ist das nicht zu sehen.',
+          `Bestreitet ein Mieter sie, gilt: „Den von einem nicht (mehr) geeichten Messgerät abgelesenen Verbrauchswerten kommt die Vermutung ihrer Richtigkeit nicht zu. In diesem Fall muss der Vermieter im Prozess die Richtigkeit der abgelesenen Werte zur Überzeugung des Tatrichters nachweisen.“ ${REASON}(BGH VIII ZR 112/10, Leitsatz c). ` +
+          `${TODO}Lassen Sie den Zähler eichen oder tauschen. Hat der Messdienst oder Versorger die Eichfrist im Stichprobenverfahren verlängern lassen (§ 35 MessEV), tragen Sie das Jahr ein, bis zu dem sie verlängert ist; auf dem Zähler ist das nicht zu sehen.`,
         { kind: 'meter', id: m.id })
       notices.push(n)
       warnings.push(n.text)
@@ -1204,10 +1223,10 @@ export function consumptionOverview(snapshot: Snapshot, options: { asOf?: string
     for (const e of estimatedReadingsUsed(readings, [m.id], { from, to })) {
       const n = makeNotice('meter.reading-estimated',
         `Zähler „${m.name ?? m.id}“: Der Stand vom ${fmtDay(e.date)} ist geschätzt${e.reason ? ` („${e.reason}“)` : ''}. Mietfuchs rechnet mit dem geschätzten Stand wie mit einem abgelesenen und nennt die Schätzung mit Begründung beim Verbrauch des Mieters. ` +
-          'Für die formelle Ordnungsmäßigkeit der Abrechnung ist es ohne Bedeutung, ob die Kosten auf abgelesenen Werten oder einer Schätzung beruhen (BGH VIII ZR 112/14); ob die Schätzung inhaltlich stimmt, ist davon getrennt zu prüfen. ' +
+          `${REASON}Für die formelle Ordnungsmäßigkeit der Abrechnung ist es ohne Bedeutung, ob die Kosten auf abgelesenen Werten oder einer Schätzung beruhen (BGH VIII ZR 112/14); ob die Schätzung inhaltlich stimmt, ist davon getrennt zu prüfen. ` +
           (m.type === 'waerme' || m.type === 'warmwasser' || m.type === 'hkv'
-            ? 'Für Wärme und Warmwasser nach der Heizkostenverordnung darf nur geschätzt werden, wenn der Verbrauch wegen Geräteausfalls oder aus anderen zwingenden Gründen nicht ordnungsgemäß erfasst werden kann (§ 9a Abs. 1 HeizkostenV). Lässt sich der Stand noch ablesen, tragen Sie die Ablesung nach.'
-            : 'Lässt sich der Stand noch ablesen, tragen Sie die Ablesung nach.'),
+            ? `${FINDING}Für Wärme und Warmwasser nach der Heizkostenverordnung darf nur geschätzt werden, wenn der Verbrauch wegen Geräteausfalls oder aus anderen zwingenden Gründen nicht ordnungsgemäß erfasst werden kann (§ 9a Abs. 1 HeizkostenV). ${TODO}Lässt sich der Stand noch ablesen, tragen Sie die Ablesung nach.`
+            : `${TODO}Lässt sich der Stand noch ablesen, tragen Sie die Ablesung nach.`),
         { kind: 'meter', id: m.id })
       notices.push(n)
       warnings.push(n.text)
@@ -4261,13 +4280,13 @@ function partialMonthHint(t: TenancyWithUnit, partial: readonly PartialMonth[], 
   const onlyPartial = totalCents === partCents
   const fullText = partial.length === 1 && only ? `mit vollem ${monthWord(only.month)} ${withFull}` : `mit vollen Monaten ${withFull}`
   const withoutText = partial.length === 1 && only ? `ohne ${monthWord(only.month)} ${without}` : `ohne diese Monate ${without}`
-  const example = onlyPartial ? `Zum Beispiel: ${fullText}.` : `Zum Beispiel, wenn alle übrigen Monate voll gezahlt sind: ${fullText}, ${withoutText}.`
+  const example = onlyPartial ? `${FINDING}Zum Beispiel: ${fullText}.` : `${FINDING}Zum Beispiel, wenn alle übrigen Monate voll gezahlt sind: ${fullText}, ${withoutText}.`
   return [
     `${t.tenantName} (${t.unit.name}):${events.length > 0 ? ` ${events.join(', ')}.` : ''}`,
     credited,
     ...elsewhere,
     'Das ist eine Auslegung: Ihr Mietvertrag kann anderes vorsehen, und maßgeblich ist, was der Mieter für den Zeitraum tatsächlich gezahlt hat.',
-    `Weicht das ab, tragen Sie die gezahlte Summe bei „abzüglich geleisteter ${what}en“ mit „✎ anpassen“ ein.`,
+    `${TODO}Weicht das ab, tragen Sie die gezahlte Summe bei „abzüglich geleisteter ${what}en“ mit „✎ anpassen“ ein.`,
     example,
   ].join(' ')
 }
@@ -5132,7 +5151,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     warn('meter.negative-in-key',
       `${where}: Negativer Verbrauch am Zähler ${andList(found.map((f) => `„${f.m.name ?? f.m.id}“ vom ${fmtDay(f.from)} bis zum ${fmtDay(f.to)} (${shown(f.value)})`))}. ` +
         'So ginge er in den Verteilschlüssel ein: Er senkte den Anteil dessen, dem er zugerechnet wird, und höbe die Anteile der übrigen. Die Position wird nicht verteilt, der Betrag steht beim Vermieter. ' +
-        'Prüfen Sie die Ablesungen, oder kennzeichnen Sie einen Zählerwechsel.',
+        `${TODO}Prüfen Sie die Ablesungen, oder kennzeichnen Sie einen Zählerwechsel.`,
       { kind: 'meter', id: first.m.id })
     return true
   }
@@ -5145,7 +5164,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       for (const r of futureReadingsUsed(readingsOf(m.id), { from: yFrom, to: yTo }, options.asOf)) {
         warn('meter.reading-future',
           `${where}: Die Ablesung des Zählers „${m.name ?? m.id}“ vom ${fmtDay(r.date)} liegt in der Zukunft. Der Verbrauch des Abrechnungszeitraums ist deshalb nicht gemessen, sondern nach Tagen aus dem Unterschied zum Stand davor gerechnet. ` +
-            'Stimmt das Datum nicht, verschiebt das die Anteile aller Mieter dieser Position. Prüfen Sie das Datum der Ablesung.',
+            `Stimmt das Datum nicht, verschiebt das die Anteile aller Mieter dieser Position. ${TODO}Prüfen Sie das Datum der Ablesung.`,
           { kind: 'meter', id: m.id })
       }
     }
@@ -5207,7 +5226,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const covered = periodMonths(period).filter((m) => m >= from && m <= to)
       warn('prepayment.heating-override-pending',
         `${t.tenantName} (${t.unit.name}): Für ${monthSpanText(covered)} gilt vorläufig ${fmtCents(r.provisional.cents)}, der Rest der Korrektur der Abrechnung ${periodLabel(periodContaining(objectRules, `${from}-01`))}. ` +
-          `Erfassen Sie beim Abrechnen die tatsächlich gezahlten Heizvorauszahlungen für die ganze Heizperiode ${label} („✎ anpassen“); bis dahin bleibt diese Warnung.`,
+          `${TODO}Erfassen Sie beim Abrechnen die tatsächlich gezahlten Heizvorauszahlungen für die ganze Heizperiode ${label} („✎ anpassen“); bis dahin bleibt diese Warnung.`,
         { kind: 'tenancy', id: t.id })
     }
     return { cents: r.cents, overridden: r.overridden, heatingCents: r.cents, ...(note ? { note } : {}), ...(r.partial ? { partial: r.partial } : {}) }
@@ -5631,7 +5650,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const unlinked = mine.filter((c) => c.heatingPart === 'fuel' && !c.fuelDeliveryId && c.amountCents !== 0)
     if (unlinked.length > 0 && stockTouched(entry.chain)) {
       stockUnlinked.set(plantId, unlinked)
-      stockNotes.push({ plant: entry.plant, code: 'fuel.stock-unlinked', text: `${andList(unlinked.map((c) => `„${c.description}“`))} ${unlinked.length === 1 ? 'ist' : 'sind'} als Brennstoff gekennzeichnet, aber mit keiner Lieferung verknüpft. Die Bestandsrechnung kennt ${unlinked.length === 1 ? 'diese Rechnung' : 'diese Rechnungen'} nicht: Weder ${unlinked.length === 1 ? 'ihre Menge' : 'ihre Mengen'} noch ihr CO₂-Ausstoß zählen, und der Endbestand ist ohne sie bewertet. Verknüpfen Sie ${unlinked.length === 1 ? 'sie' : 'jede'} auf der Seite Heizkosten als Lieferung mit Lieferdatum und Menge.` })
+      stockNotes.push({ plant: entry.plant, code: 'fuel.stock-unlinked', text: `${andList(unlinked.map((c) => `„${c.description}“`))} ${unlinked.length === 1 ? 'ist' : 'sind'} als Brennstoff gekennzeichnet, aber mit keiner Lieferung verknüpft. Die Bestandsrechnung kennt ${unlinked.length === 1 ? 'diese Rechnung' : 'diese Rechnungen'} nicht: Weder ${unlinked.length === 1 ? 'ihre Menge' : 'ihre Mengen'} noch ihr CO₂-Ausstoß zählen, und der Endbestand ist ohne sie bewertet. ${TODO}Verknüpfen Sie ${unlinked.length === 1 ? 'sie' : 'jede'} auf der Seite Heizkosten als Lieferung mit Lieferdatum und Menge.` })
     }
     if (!entry.result.ok) {
       if (!ownSettlement && (stockTouched(entry.chain) || mine.length > 0)) {
@@ -5671,22 +5690,22 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // Nachprüfung von 7ce5958, Befund 1: Nur Positionen ohne Kennzeichen sprechen dafür; das kann
         // ebenso Wartung sein. Dann trüge der Vermieter den Wert still.
         const named = andList(prevFuel.loose.map((l) => `„${l.description}“ (${fmtCents(l.cents)})`))
-        stockNotes.push({ plant: entry.plant, code: 'fuel.opening-settled-assumed', text: `Mietfuchs nimmt an, dass der Anfangsbestand von ${qty}${worth} schon mit der Abrechnung der Heizperiode ${prevFuel.label} umgelegt wurde, denn dort stehen Heizpositionen ohne Kennzeichen „Brennstoff“: ${named}. Er zählt hier deshalb mit 0 €. War darin kein Brennstoff, tragen Sie ${v !== null && v > 0 ? fmtCents(v) : 'seinen Wert'} selbst; antworten Sie dann in der Karte „Vorrat“ mit „Nein“, oder kennzeichnen Sie die Positionen bei den Kosten unter „Teil der Heizkosten“.` })
+        stockNotes.push({ plant: entry.plant, code: 'fuel.opening-settled-assumed', text: `Mietfuchs nimmt an, dass der Anfangsbestand von ${qty}${worth} schon mit der Abrechnung der Heizperiode ${prevFuel.label} umgelegt wurde, denn dort stehen Heizpositionen ohne Kennzeichen „Brennstoff“: ${named}. Er zählt hier deshalb mit 0 €. ${TODO}War darin kein Brennstoff, tragen Sie ${v !== null && v > 0 ? fmtCents(v) : 'seinen Wert'} selbst; antworten Sie dann in der Karte „Vorrat“ mit „Nein“, oder kennzeichnen Sie die Positionen bei den Kosten unter „Teil der Heizkosten“.` })
       }
       // Nachprüfung N2: Angabe des Vermieters oder Vorbelegung, und dann mit Grund.
       const why = stmt.openingSettledSource === 'default' && prevFuel
-        ? `wurde nach der Vorbelegung schon mit einer früheren Abrechnung umgelegt, denn in der Heizperiode ${prevFuel.label} sind Heizkosten von ${fmtCents(prevFuel.cents)} nach Lieferung verteilt. Trifft das nicht zu, antworten Sie in der Karte „Vorrat“ mit „Nein“.`
+        ? `wurde nach der Vorbelegung schon mit einer früheren Abrechnung umgelegt, denn in der Heizperiode ${prevFuel.label} sind Heizkosten von ${fmtCents(prevFuel.cents)} nach Lieferung verteilt. ${TODO}Trifft das nicht zu, antworten Sie in der Karte „Vorrat“ mit „Nein“.`
         : 'ist nach Ihrer Angabe schon mit einer früheren Abrechnung umgelegt worden.'
-      if (stmt.openingSettledSource !== 'defaultLoose') stockNotes.push({ plant: entry.plant, code: 'fuel.opening-settled', text: `Der Anfangsbestand von ${qty}${worth} ${why} Er zählt hier deshalb mit 0 € und ohne CO₂-Kosten; seine kg zählen für die Einstufung des Gebäudes.` })
+      if (stmt.openingSettledSource !== 'defaultLoose') stockNotes.push({ plant: entry.plant, code: 'fuel.opening-settled', text: `Der Anfangsbestand von ${qty}${worth} ${why} ${FINDING}Er zählt hier deshalb mit 0 € und ohne CO₂-Kosten; seine kg zählen für die Einstufung des Gebäudes.` })
     } else if (stmt.openingSource === 'own' && prevFuel && (stmt.opening.costCents ?? 0) > 0 && entry.last.ownOpening?.settledSource !== 'entered' &&
       settledByDefault(prevFuel, stmt.opening.costCents) === null && looseCentsOf(prevFuel) > 0) {
       // Nachprüfung von 819398e: Ohne Antwort und unter der Schwelle zählt der Anfangsbestand mit seinem
       // Wert; ob in den Positionen ohne Kennzeichen doch Brennstoff steckt, weiß nur der Vermieter.
       const named = andList(prevFuel.loose.map((l) => `„${l.description}“ (${fmtCents(l.cents)})`))
-      stockNotes.push({ plant: entry.plant, code: 'fuel.opening-check-loose', text: `Der Anfangsbestand von ${qty} zählt mit ${fmtCents(stmt.opening.costCents ?? 0)}. In der Heizperiode ${prevFuel.label} stehen Heizkosten ohne Kennzeichnung über ${fmtCents(looseCentsOf(prevFuel))} (${named}). Prüfen Sie, ob Brennstoff darin war; dann wählen Sie in der Karte „Vorrat“ „Ja“.` })
+      stockNotes.push({ plant: entry.plant, code: 'fuel.opening-check-loose', text: `Der Anfangsbestand von ${qty} zählt mit ${fmtCents(stmt.opening.costCents ?? 0)}. In der Heizperiode ${prevFuel.label} stehen Heizkosten ohne Kennzeichnung über ${fmtCents(looseCentsOf(prevFuel))} (${named}). ${TODO}Prüfen Sie, ob Brennstoff darin war; dann wählen Sie in der Karte „Vorrat“ „Ja“.` })
     } else if (stmt.openingSource === 'own' && prevFuel && (stmt.opening.costCents ?? 0) > 0 && settledByDefault(prevFuel, stmt.opening.costCents) !== null) {
       // Dieselbe Schwelle wie die Vorbelegung: Eine Wartung erklärt keinen Anfangsbestand (W1n).
-      stockNotes.push({ plant: entry.plant, code: 'fuel.opening-not-settled', text: `Nach Ihrer Angabe ist der Anfangsbestand von ${qty} noch nicht umgelegt; er zählt mit ${fmtCents(stmt.opening.costCents ?? 0)}. In der Heizperiode ${prevFuel.label} sind aber Heizkosten von ${fmtCents(prevFuel.cents)} nach Lieferung verteilt. Steckt der Brennstoff des Anfangsbestands darin, tragen die Mieter ${fmtCents(stmt.opening.costCents ?? 0)} zweimal; antworten Sie dann in der Karte „Vorrat“ mit „Ja“.` })
+      stockNotes.push({ plant: entry.plant, code: 'fuel.opening-not-settled', text: `Nach Ihrer Angabe ist der Anfangsbestand von ${qty} noch nicht umgelegt; er zählt mit ${fmtCents(stmt.opening.costCents ?? 0)}. In der Heizperiode ${prevFuel.label} sind aber Heizkosten von ${fmtCents(prevFuel.cents)} nach Lieferung verteilt. ${TODO}Steckt der Brennstoff des Anfangsbestands darin, tragen die Mieter ${fmtCents(stmt.opening.costCents ?? 0)} zweimal; antworten Sie dann in der Karte „Vorrat“ mit „Ja“.` })
     }
     // Nachprüfung N1: Die Vorperiode ist ohne Vorrat abgeschlossen; ihr Endbestand zählt hier mit 0 €.
     const prevChain = entry.chain.length > 1 ? entry.chain[entry.chain.length - 2] : undefined
@@ -5736,7 +5755,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Die Folgeperiode ist ohne Vorrat abgeschlossen (I2): Den Endbestand, den diese Heizperiode
     // gutschreibt, übernimmt keine Abrechnung.
     if (entry.last.nextClosedWithoutStock && closing > 0) {
-      stockNotes.push({ plant: entry.plant, code: 'fuel.stock-not-taken-over', text: `Der Endbestand im Wert von ${fmtCents(closing)} wird von keiner Abrechnung übernommen: Die Folgeperiode ist ohne Vorrat abgeschlossen. Bis Sie ihn dort nachtragen, tragen Sie ihn selbst; öffnen Sie dafür die Abrechnung der Folgeperiode wieder und tragen Sie den Vorrat ein.` })
+      stockNotes.push({ plant: entry.plant, code: 'fuel.stock-not-taken-over', text: `Der Endbestand im Wert von ${fmtCents(closing)} wird von keiner Abrechnung übernommen: Die Folgeperiode ist ohne Vorrat abgeschlossen. ${TODO}Bis Sie ihn dort nachtragen, tragen Sie ihn selbst; öffnen Sie dafür die Abrechnung der Folgeperiode wieder und tragen Sie den Vorrat ein.` })
     }
     const net = opening - closing
     // Die Steuer der Übertragsposten, die wirklich entstehen (ein Posten mit 0 € entfällt); `null`, wenn eine fehlt.
@@ -5957,27 +5976,27 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   const basisUnitOf = (sp: Pick<SelfPlantPlan, 'input'>, p: SelfPot): 'm²' | 'm³' => (p === 'heating' && sp.input.areaBasisHeat === 'volume' ? 'm³' : 'm²')
   const selfProblemText = (p: SelfProblem, areaBasisHeat: string, capture: CaptureMethod = 'heatMeter'): string => {
     if (p.kind === 'farInterim') {
-      return `Beim Wechsel in ${p.unitName} zum ${fmtDay(p.boundary)} wurde erst am ${fmtDay(p.readingDate)} abgelesen, ${p.days} Tage daneben und über einen Wintermonat. Lässt die Ablesung wegen des Zeitpunkts keine hinreichend genaue Ermittlung zu, wird nach Gradtagen bzw. Tagen geteilt (§ 9b Abs. 3 HeizkostenV). Ob das so ist, entscheiden Sie: Wählen Sie auf der Seite Heizkosten „Ablesung verwenden“ oder „Nach § 9b Abs. 3“.`
+      return `Beim Wechsel in ${p.unitName} zum ${fmtDay(p.boundary)} wurde erst am ${fmtDay(p.readingDate)} abgelesen, ${p.days} Tage daneben und über einen Wintermonat. Lässt die Ablesung wegen des Zeitpunkts keine hinreichend genaue Ermittlung zu, wird nach Gradtagen bzw. Tagen geteilt (§ 9b Abs. 3 HeizkostenV). ${TODO}Ob das so ist, entscheiden Sie: Wählen Sie auf der Seite Heizkosten „Ablesung verwenden“ oder „Nach § 9b Abs. 3“.`
     }
     if (p.kind === 'noBasisValue') {
       return p.basis === 'volume'
-        ? `Die Grundkosten der Heizung werden nach dem umbauten Raum verteilt (§ 7 Abs. 1 Satz 5 HeizkostenV). An ${andList(p.unitNames)} fehlt der umbaute Raum in m³, und die Kosten dieser Heizanlage lassen sich nicht verteilen. Tragen Sie ihn in den Stammdaten in der Karte „Heizung“ mit „✎ Bearbeiten“ ein.`
-        : `Die Grundkosten der Heizung werden nach der beheizten Fläche verteilt (§ 7 Abs. 1 Satz 5 HeizkostenV). An ${andList(p.unitNames)} fehlt die beheizte Fläche in m², und die Kosten dieser Heizanlage lassen sich nicht verteilen. Tragen Sie sie in den Stammdaten in der Karte „Heizung“ mit „✎ Bearbeiten“ ein.`
+        ? `Die Grundkosten der Heizung werden nach dem umbauten Raum verteilt (§ 7 Abs. 1 Satz 5 HeizkostenV). An ${andList(p.unitNames)} fehlt der umbaute Raum in m³, und die Kosten dieser Heizanlage lassen sich nicht verteilen. ${TODO}Tragen Sie ihn in den Stammdaten in der Karte „Heizung“ mit „✎ Bearbeiten“ ein.`
+        : `Die Grundkosten der Heizung werden nach der beheizten Fläche verteilt (§ 7 Abs. 1 Satz 5 HeizkostenV). An ${andList(p.unitNames)} fehlt die beheizte Fläche in m², und die Kosten dieser Heizanlage lassen sich nicht verteilen. ${TODO}Tragen Sie sie in den Stammdaten in der Karte „Heizung“ mit „✎ Bearbeiten“ ein.`
     }
     if (p.kind === 'noArea') {
-      return `Für den Topf ${POT_NAME[p.pot]} ist keine Fläche hinterlegt, und die Grundkosten lassen sich nicht verteilen. Tragen Sie die Wohnfläche${p.pot === 'heating' && areaBasisHeat === 'heatedArea' ? ' bzw. die beheizte Fläche' : ''} der Wohnungen ein.`
+      return `Für den Topf ${POT_NAME[p.pot]} ist keine Fläche hinterlegt, und die Grundkosten lassen sich nicht verteilen. ${TODO}Tragen Sie die Wohnfläche${p.pot === 'heating' && areaBasisHeat === 'heatedArea' ? ' bzw. die beheizte Fläche' : ''} der Wohnungen ein.`
     }
     const meter = p.meterName ? `„${p.meterName}“ (${p.unitName})` : p.unitName
     if (p.reason === 'noMeter') {
       if (capture === 'serviceValues' && p.pot === 'heating') {
-        return `Für ${p.unitName} fehlen die Werte des Ablesedienstes, die übrigen Wohnungen haben welche. Tragen Sie sie auf der Seite Heizkosten in der Karte „Werte des Ablesedienstes“ ein.`
+        return `Für ${p.unitName} fehlen die Werte des Ablesedienstes, die übrigen Wohnungen haben welche. ${TODO}Tragen Sie sie auf der Seite Heizkosten in der Karte „Werte des Ablesedienstes“ ein.`
       }
-      return `${p.unitName} hat keinen ${p.pot === 'heating' ? 'Wärmezähler' : 'Warmwasserzähler'}, die übrigen Wohnungen schon. Legen Sie den Zähler an und tragen Sie die Stände ein.`
+      return `${p.unitName} hat keinen ${p.pot === 'heating' ? 'Wärmezähler' : 'Warmwasserzähler'}, die übrigen Wohnungen schon. ${TODO}Legen Sie den Zähler an und tragen Sie die Stände ein.`
     }
-    if (p.reason === 'noReading') return `Für ${meter} fehlt ein Stand zum ${fmtDay(p.boundary ?? yTo)}. Tragen Sie die Ablesung ein; liegt sie einige Tage daneben, gilt sie, wie sie ist.`
-    if (p.reason === 'replacement') return `Beim Zähler ${meter} fehlt zu einem Zählerwechsel der Endstand des alten Geräts. Tragen Sie ihn nach.`
+    if (p.reason === 'noReading') return `Für ${meter} fehlt ein Stand zum ${fmtDay(p.boundary ?? yTo)}. ${TODO}Tragen Sie die Ablesung ein; liegt sie einige Tage daneben, gilt sie, wie sie ist.`
+    if (p.reason === 'replacement') return `Beim Zähler ${meter} fehlt zu einem Zählerwechsel der Endstand des alten Geräts. ${TODO}Tragen Sie ihn nach.`
     if (p.reason === 'sameDay') return `Für ${meter} stehen am ${fmtDay(p.boundary ?? yTo)} zwei verschiedene Stände. Welcher stimmt, wissen nur Sie; löschen oder berichtigen Sie den falschen auf der Seite Zähler.`
-    return `Der Zähler ${meter} zeigt bis zum ${fmtDay(p.boundary ?? yTo)} weniger als vorher. Prüfen Sie die Stände oder markieren Sie einen Zählerwechsel.`
+    return `Der Zähler ${meter} zeigt bis zum ${fmtDay(p.boundary ?? yTo)} weniger als vorher. ${TODO}Prüfen Sie die Stände oder markieren Sie einen Zählerwechsel.`
   }
   const selfPlans = new Map<string, SelfPlantPlan>()
   for (const plant of fuelPlants.filter((p) => p.method === 'self')) {
@@ -6234,7 +6253,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (p.kind !== 'missing' || p.pot !== 'heating' || !(mixed?.switched ?? []).includes(p.unitId)) return ''
       const otherType = capture === 'hca' ? 'waerme' : 'hkv'
       const names = snapshot.meters.filter((m) => m.unitId === p.unitId && m.type === otherType && (m.heatingPlantId ?? null) === null).map((m) => `„${m.name || 'ohne Namen'}“`)
-      return ` An ${p.unitName} hängt in dieser Heizperiode außerdem ${names.length > 1 ? 'die' : 'der'} ${otherType === 'hkv' ? 'Heizkostenverteiler' : 'Wärmezähler'} ${andList(names)}: Das Gerät wurde gewechselt (siehe den Hinweis zu den Geräten).`
+      return ` ${FINDING}An ${p.unitName} hängt in dieser Heizperiode außerdem ${names.length > 1 ? 'die' : 'der'} ${otherType === 'hkv' ? 'Heizkostenverteiler' : 'Wärmezähler'} ${andList(names)}: Das Gerät wurde gewechselt (siehe den Hinweis zu den Geräten).`
     }
     // § 9a (Heizung PR 13): Kann der Verbrauch nicht ordnungsgemäß erfasst werden, wird geschätzt; nicht bei einer Wohnung ohne
     // Gerät (Ausstattungspflicht, Abweichung 4 des Plans) und nicht bei zwei Ständen am selben Tag (welcher
@@ -6251,30 +6270,30 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // Zwischenablesung auf der Seite Heizkosten.
         ...(p.kind === 'missing' && capture !== 'serviceValues' ? { devices: true as const } : {}),
         text: `${selfProblemText(p, plant.areaBasisHeat ?? 'area', capture)}${estimable(p)
-          ? ' Lässt sich der Verbrauch nicht ordnungsgemäß erfassen, weil das Gerät ausgefallen ist oder ein anderer zwingender Grund vorliegt, schätzen Sie den Verbrauch auf der Seite Heizkosten unter „Schätzung (§ 9a)“.'
+          ? ` ${TODO}Lässt sich der Verbrauch nicht ordnungsgemäß erfassen, weil das Gerät ausgefallen ist oder ein anderer zwingender Grund vorliegt, schätzen Sie den Verbrauch auf der Seite Heizkosten unter „Schätzung (§ 9a)“.`
           : ''}${switchedNote(p)}`,
       })
     }
     if (agreedHere === 'fixedPercent') {
-      blocked.push({ code: 'heating.self-incomplete', text: AGREED_FIXED_SELF_TEXT })
+      blocked.push({ code: 'heating.self-incomplete', text: agreedFixedSelfText(NOTICE_MARKS) })
     }
     if (shares === null) {
-      blocked.push({ code: 'heating.share-invalid', text: 'Für diese Heizperiode ist kein Anteil nach Verbrauch festgelegt. Tragen Sie auf der Seite Heizkosten ein, mit welchem Anteil Sie bisher abgerechnet haben.' })
+      blocked.push({ code: 'heating.share-invalid', text: `Für diese Heizperiode ist kein Anteil nach Verbrauch festgelegt. ${TODO}Tragen Sie auf der Seite Heizkosten ein, mit welchem Anteil Sie bisher abgerechnet haben.` })
     } else {
       const { min, max } = law(hkvConsumptionShare, { period: lawPeriod }, lawLog)
       // § 8 Abs. 1: beim Warmwasser eine eigene Wahl, nie still die der Heizung (Abweichung 14).
       if (hotWater !== 'none' && shares.water === null) {
-        blocked.push({ code: 'heating.share-invalid', text: 'Für das Warmwasser ist kein Anteil nach Verbrauch festgelegt (§ 8 Abs. 1 HeizkostenV); er darf von dem der Heizung abweichen. Tragen Sie ihn auf der Seite Heizkosten ein.' })
+        blocked.push({ code: 'heating.share-invalid', text: `Für das Warmwasser ist kein Anteil nach Verbrauch festgelegt (§ 8 Abs. 1 HeizkostenV); er darf von dem der Heizung abweichen. ${TODO}Tragen Sie ihn auf der Seite Heizkosten ein.` })
       }
       // § 10 (Heizung PR 14): über dem Höchstsatz nur mit Vereinbarung, nie über 100 %.
       if (!agreedArea && [shares.heating, ...(hotWater !== 'none' && shares.water !== null ? [shares.water] : [])].some((v) => v < min || v > 100 || (v > max && !shares.above70Agreed))) {
-        blocked.push({ code: 'heating.share-invalid', text: `Der Anteil nach Verbrauch liegt außerhalb von ${hkvConsumptionShare.describe({ min, max })}. Mehr als ${max} % gehen nur mit einer Vereinbarung (§ 10 HeizkostenV). Korrigieren Sie ihn auf der Seite Heizkosten.` })
+        blocked.push({ code: 'heating.share-invalid', text: `Der Anteil nach Verbrauch liegt außerhalb von ${hkvConsumptionShare.describe({ min, max })}. Mehr als ${max} % gehen nur mit einer Vereinbarung (§ 10 HeizkostenV). ${TODO}Korrigieren Sie ihn auf der Seite Heizkosten.` })
       }
     }
     if (!alphaResult.ok && !agreedArea && swapMissing !== null && (alphaResult.problem === 'noDhwHeat' || alphaResult.problem === 'heatPumpBasis')) {
       blocked.push({
         code: 'heating.self-incomplete',
-        text: `Die Anlage lief in dieser Heizperiode nur ${swapEnd !== null ? `bis zum ${fmtDay(swapEnd)}` : `ab dem ${fmtDay(startsOn ?? period.from)}`} (Kesseltausch). Für den Warmwasseranteil braucht es die Wärme am Warmwasserspeicher in dieser Zeit, also den Stand des Wärmezählers am Speicher am ${fmtDay(swapMissing)}. Tragen Sie ihn auf der Seite Zähler ein.`,
+        text: `Die Anlage lief in dieser Heizperiode nur ${swapEnd !== null ? `bis zum ${fmtDay(swapEnd)}` : `ab dem ${fmtDay(startsOn ?? period.from)}`} (Kesseltausch). Für den Warmwasseranteil braucht es die Wärme am Warmwasserspeicher in dieser Zeit, also den Stand des Wärmezählers am Speicher am ${fmtDay(swapMissing)}. ${TODO}Tragen Sie ihn auf der Seite Zähler ein.`,
       })
     } else if (!alphaResult.ok && !oldHeatPumpExemption && !agreedArea) {
       blocked.push({ code: alphaResult.problem === 'heatPumpBasis' ? 'heating.heat-pump-dhw-basis' : 'heating.dhw-share-invalid', text: dhwProblemText(alphaResult) })
@@ -6284,11 +6303,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const kind = stocked.result.problem.kind
       blocked.push({
         code: kind === 'missing' ? 'fuel.stock-missing-self' : 'fuel.stock-invalid',
-        text: `${problemText(stocked.result.problem)} Umzulegen sind die Kosten des verbrauchten Brennstoffs (§ 7 Abs. 2 HeizkostenV, BGH VIII ZR 156/11); ohne Bestandsrechnung verteilt Mietfuchs die Anlage nicht. Tragen Sie Anfangs- und Endbestand auf der Seite Heizkosten in der Karte „Vorrat“ ein.`,
+        text: `${problemText(stocked.result.problem)} ${REASON}Umzulegen sind die Kosten des verbrauchten Brennstoffs (§ 7 Abs. 2 HeizkostenV, BGH VIII ZR 156/11); ohne Bestandsrechnung verteilt Mietfuchs die Anlage nicht. ${TODO}Tragen Sie Anfangs- und Endbestand auf der Seite Heizkosten in der Karte „Vorrat“ ein.`,
       })
     }
     if (stockWithoutTemplate.has(plant.id)) {
-      blocked.push({ code: 'heating.self-incomplete', text: 'Für den Verbrauch aus dem Vorrat fehlt eine Brennstoffposition dieser Heizanlage, in dieser Heizperiode und in der vorigen. Erfassen Sie die Brennstoffrechnung als Position nach Heizkostenverordnung.' })
+      blocked.push({ code: 'heating.self-incomplete', text: `Für den Verbrauch aus dem Vorrat fehlt eine Brennstoffposition dieser Heizanlage, in dieser Heizperiode und in der vorigen. ${TODO}Erfassen Sie die Brennstoffrechnung als Position nach Heizkostenverordnung.` })
     }
     // Gemischte Geräte (§ 5 Abs. 7) und fehlende Skala oder Faktor verhindern die Verteilung.
     if (mixed) blocked.push({ code: 'heating.mixed-capture', text: mixedCaptureText(capture, mixed, unitNameOf) })
@@ -6304,7 +6323,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       warn('heating.pipe-heat',
         `${where}: Sind in Ihrem Haus die freiliegenden Leitungen der Wärmeverteilung überwiegend ungedämmt und erfassen die Heizkostenverteiler deswegen einen wesentlichen Anteil des Wärmeverbrauchs nicht, kann der Verbrauch der Nutzer nach anerkannten Regeln der Technik bestimmt werden (§ 7 Abs. 1 Satz 3 HeizkostenV); ein Verfahren beschreibt die Richtlinie VDI 2077 Blatt 3.5. ` +
           'Freiliegend sind nur Leitungen, die sichtbar auf der Wand verlaufen; für Leitungen unter Putz oder im Estrich gilt die Regel nicht (BGH VIII ZR 5/16). ' +
-          'Diese Bestimmung rechnet Mietfuchs nicht; verteilt wird nach den erfassten Einheiten. Lassen Sie den Verbrauch von einem Messdienst bestimmen, tragen Sie dessen Werte als „Werte eines Ablesedienstes“ ein; sie gelten dann als erfasster Verbrauch.')
+          `Diese Bestimmung rechnet Mietfuchs nicht; verteilt wird nach den erfassten Einheiten. ${TODO}Lassen Sie den Verbrauch von einem Messdienst bestimmen, tragen Sie dessen Werte als „Werte eines Ablesedienstes“ ein; sie gelten dann als erfasster Verbrauch.`)
     }
     // #218: § 5 Abs. 7 Satz 2 HeizkostenV. Pflicht (Satz 1) meldet `heating.mixed-capture`; die freie Vorerfassung bei
     // unterschiedlicher Nutzungsart ist erkennbar, wenn das Gebäude überwiegend nicht dem Wohnen dient (Merkmal der
@@ -6313,7 +6332,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       warn('heating.pre-capture',
         `${where}: Sie haben angegeben, dass das Gebäude überwiegend nicht dem Wohnen dient. Nutzen die Einheiten an dieser Anlage die Wärme verschieden, etwa ein Laden neben Wohnungen, kann der Gebäudeeigentümer bei unterschiedlichen Nutzungs- oder Gebäudearten oder aus anderen sachgerechten Gründen eine Vorerfassung nach Nutzergruppen durchführen (§ 5 Abs. 7 Satz 2 HeizkostenV). ` +
           'Vorgeschrieben ist sie, wenn der Verbrauch nicht mit gleichen Ausstattungen erfasst wird (Satz 1). Eine Vorerfassung rechnet Mietfuchs nicht; verteilt wird über alle Einheiten der Anlage zusammen. ' +
-          'Soll vorerfasst werden, lassen Sie diese Heizkosten vom Messdienst abrechnen und übernehmen Sie dessen Beträge als Einzelbeträge.')
+          `${TODO}Soll vorerfasst werden, lassen Sie diese Heizkosten vom Messdienst abrechnen und übernehmen Sie dessen Beträge als Einzelbeträge.`)
     }
     // Nicht unter einer Ausnahme nach § 11 für die Wärme oder einer Vereinbarung nach § 2 (Heizung PR 14): Dann
     // schreibt die Verordnung den Anteil nicht vor.
@@ -6321,11 +6340,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const forced = law(hkvConsumptionShareForced, { period: lawPeriod }, lawLog)
       if (shares.heating < forced) {
         warn('heating.share-forced-unsure',
-          `${where}: Ob Ihr Haus den Wärmeschutz nach dem Stand von 1994 nicht erfüllt und die Leitungen überwiegend gedämmt sind, haben Sie mit „Weiß ich nicht“ beantwortet, und von den Heizkosten gehen ${fmtNum(shares.heating)} % nach Verbrauch. Mit ${forced} % liegen Sie in jedem Fall richtig; trifft § 7 Abs. 1 Satz 2 HeizkostenV zu, sind weniger nicht zulässig. Beantworten Sie die Frage auf der Seite Heizkosten; den Pflichtwert können Sie auch in einer begonnenen Heizperiode eintragen.`,
+          `${where}: Ob Ihr Haus den Wärmeschutz nach dem Stand von 1994 nicht erfüllt und die Leitungen überwiegend gedämmt sind, haben Sie mit „Weiß ich nicht“ beantwortet, und von den Heizkosten gehen ${fmtNum(shares.heating)} % nach Verbrauch. Mit ${forced} % liegen Sie in jedem Fall richtig; trifft § 7 Abs. 1 Satz 2 HeizkostenV zu, sind weniger nicht zulässig. ${TODO}Beantworten Sie die Frage auf der Seite Heizkosten; den Pflichtwert können Sie auch in einer begonnenen Heizperiode eintragen.`,
           { kind: 'heatingCosts', id: plant.id })
       }
     }
-    for (const b of blocked) warn(b.code, `${where}: ${b.text} Bis dahin verteilt Mietfuchs die Heizkosten dieser Anlage nicht; sie stehen beim Vermieter.`, { kind: b.devices ? 'heatingDevices' : 'heatingCosts', id: plant.id })
+    for (const b of blocked) warn(b.code, `${where}: ${b.text} ${FINDING}Bis dahin verteilt Mietfuchs die Heizkosten dieser Anlage nicht; sie stehen beim Vermieter.`, { kind: b.devices ? 'heatingDevices' : 'heatingCosts', id: plant.id })
     // Einheiten (#342, Durchsicht E1, E2): unbekannte warnen, gerechnet wird mit Faktor 1; bei Umrechnung neben einer
     // Schätzung nach § 9a sagt ein Hinweis, in welcher Einheit ihre Zahl gilt.
     for (const pr of [...[...potScales.values()].flatMap((sc) => (sc.problem ? [sc.problem] : [])), ...plantUnitProblems]) {
@@ -6339,7 +6358,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const metersOfType = potMeters.filter((m) => m.type === t && coversPeriod(m.id, snapshot.readings, period)).map((m) => ({ ...m, name: m.name ?? m.id }))
       warn('heating.estimate-base-unit',
         `${where}: Die ${t === 'warmwasser' ? 'Warmwasserzähler' : 'Wärmezähler'} stehen in verschiedenen Einheiten (${metersByUnitText(metersOfType)}); Mietfuchs rechnet sie in ${sc.unit} um. ` +
-          `Die Schätzung nach § 9a für ${andList(affected.map((e) => unitNameOf(e.unitId)))} gilt deshalb in ${sc.unit}: ${andList(affected.map((e) => `${fmtNum(e.value)} ${sc.unit}`))}. Haben Sie die Zahl in der Einheit eines Zählers eingetragen (etwa MWh), berichtigen Sie sie auf der Seite Heizkosten unter „Schätzung (§ 9a)“.`,
+          `${FINDING}Die Schätzung nach § 9a für ${andList(affected.map((e) => unitNameOf(e.unitId)))} gilt deshalb in ${sc.unit}: ${andList(affected.map((e) => `${fmtNum(e.value)} ${sc.unit}`))}. ${TODO}Haben Sie die Zahl in der Einheit eines Zählers eingetragen (etwa MWh), berichtigen Sie sie auf der Seite Heizkosten unter „Schätzung (§ 9a)“.`,
         { kind: 'heatingCosts', id: plant.id })
     }
     for (const c of deviceCutoffs(capture, snapshot.meters, snapshot.readings, [...servedIds], { from: period.from, to: period.to })) {
@@ -6367,7 +6386,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         warn('heating.heating-value-from-table',
           `${where}: Die Rechnung „${v.label}“ nennt keinen Heizwert. Mietfuchs rechnet deshalb mit dem Wert der Heizkostenverordnung für ` +
             `${v.grade ? FUEL_GRADE_LABELS[v.grade] : 'diesen Brennstoff'}: ${fmtPlain(v.kwh)} kWh je ${HEATING_VALUE_UNIT_TEXT[v.per]} (§ 9 Abs. 3 HeizkostenV, hilfsweise). ` +
-            'Steht ein Heizwert auf der Rechnung, tragen Sie ihn an der Lieferung ein; er geht vor.',
+            `${TODO}Steht ein Heizwert auf der Rechnung, tragen Sie ihn an der Lieferung ein; er geht vor.`,
           plantSubjectSelf)
       }
       // Plausibilität (Entwurf 15.2 F6): kein Recht, nur ein Anlass zu prüfen.
@@ -6794,7 +6813,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (!flat || flat.areaM2 > 0) continue
     warn('unit.rooms-area',
       `Für die Wohnung ${flat.name} mit ${rooms.length} ${plural(rooms.length, 'Zimmer', 'Zimmern')} ist keine Wohnfläche hinterlegt; Mietfuchs rechnet deshalb mit den Flächen der Zimmer, wie sie eingetragen sind. ` +
-        'Fehlen darin Küche, Bad und Flur, tragen die übrigen Mieter im Haus zu viel. Tragen Sie die Wohnfläche der ganzen Wohnung in den Stammdaten ein; sie geht dann nach dem Verhältnis der Zimmerflächen auf die Zimmer.',
+        `Fehlen darin Küche, Bad und Flur, tragen die übrigen Mieter im Haus zu viel. ${TODO}Tragen Sie die Wohnfläche der ganzen Wohnung in den Stammdaten ein; sie geht dann nach dem Verhältnis der Zimmerflächen auf die Zimmer.`,
       unitSubject([{ id: flatId }]),
     )
   }
@@ -6817,7 +6836,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (zero.length > 0) {
       warn('basis.unit-zero',
         `Für ${andList(zero.map((u) => u.name))} sind 0 m² und 0 Personen eingetragen; bei ${positionsOf('area', zero.map((u) => u.id))} ${zero.length === 1 ? 'trägt sie' : 'tragen sie'} nichts, ihr Anteil verteilt sich auf die übrigen Wohnungen. ` +
-          'Ist das nicht gewollt (keine Garage, kein Stellplatz, kein Lager), tragen Sie die Wohnfläche ein.',
+          `${TODO}Ist das nicht gewollt (keine Garage, kein Stellplatz, kein Lager), tragen Sie die Wohnfläche ein.`,
         unitSubject(zero),
       )
     }
@@ -6837,14 +6856,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const one = nonResidential.length === 1
       warn('basis.tenancy-nonresidential-no-persons',
         `Für ${andList(nonResidential.map((t) => `${t.tenantName} (${t.unit.name})`))} sind keine Personen eingetragen; bei ${positionsOf('persons', nonResidential.map((t) => t.unitId))} ${one ? 'trägt die Einheit nichts, ihr' : 'tragen die Einheiten nichts, ihr'} Anteil verteilt sich auf die übrigen. ` +
-          `Soll${one ? ' sie' : 'en sie'} mittragen, verteilen Sie die Position nach Fläche oder tragen Sie eine Personenzahl ein.`,
+          `${TODO}Soll${one ? ' sie' : 'en sie'} mittragen, verteilen Sie die Position nach Fläche oder tragen Sie eine Personenzahl ein.`,
         tenancySubject(nonResidential),
       )
     }
     if (zero.length > 0) {
       warn('basis.tenancy-zero',
         `Für ${andList(zero.map((t) => `${t.tenantName} (${t.unit.name})`))} sind 0 Personen und 0 m² eingetragen; bei ${positionsOf('persons', zero.map((t) => t.unitId))} ${zero.length === 1 ? 'trägt das Mietverhältnis nichts, sein' : 'tragen die Mietverhältnisse nichts, ihr'} Anteil verteilt sich auf die übrigen. ` +
-          'Ist das nicht gewollt (keine Garage, kein Stellplatz, kein Lager), tragen Sie die Personenzahl ein.',
+          `${TODO}Ist das nicht gewollt (keine Garage, kein Stellplatz, kein Lager), tragen Sie die Personenzahl ein.`,
         tenancySubject(zero),
       )
     }
@@ -6878,7 +6897,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const noneText = !none ? ''
         : ` Für dieses Mietverhältnis entsteht deshalb keine Abrechnung${prepaid !== 0 ? `, und seine Vorauszahlungen von ${fmtCents(prepaid)} werden in keiner Abrechnung angerechnet` : ''}.`
       warn('usage.tenancy-conflict',
-        `${c.t.tenantName} (${c.t.unit.name}): ${parts.join(' ')} Für diese Tage trägt der Mieter keine Betriebskosten; sie bleiben beim Vermieter.${noneText}${heatingUser(c.t) ? ' In der eigenen Heizkostenabrechnung bleibt er dagegen Nutzer, solange das Mietverhältnis läuft.' : ''} Bitte prüfen Sie Ein- und Auszug oder den Nutzungswechsel der Einheit in den Stammdaten.`,
+        `${c.t.tenantName} (${c.t.unit.name}): ${parts.join(' ')} Für diese Tage trägt der Mieter keine Betriebskosten; sie bleiben beim Vermieter.${noneText}${heatingUser(c.t) ? ' In der eigenen Heizkostenabrechnung bleibt er dagegen Nutzer, solange das Mietverhältnis läuft.' : ''} ${TODO}Bitte prüfen Sie Ein- und Auszug oder den Nutzungswechsel der Einheit in den Stammdaten.`,
         { kind: 'tenancy', id: c.t.id })
     }
   }
@@ -6912,8 +6931,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (noArea.length > 0 && !personsBasisMissing) {
       const names = andList(noArea.map((u) => u.name))
       warn('basis.vacancy-no-area', noArea.length === 1
-        ? `${names} hat 0 m² und keine Bewohner und wird beim Personenschlüssel nicht als Leerstand angesetzt. Ist ${names} eine Wohnung, tragen Sie die Wohnfläche ein.`
-        : `${names} haben 0 m² und keine Bewohner und werden beim Personenschlüssel nicht als Leerstand angesetzt. Ist eine davon eine Wohnung, tragen Sie dort die Wohnfläche ein.`,
+        ? `${names} hat 0 m² und keine Bewohner und wird beim Personenschlüssel nicht als Leerstand angesetzt. ${TODO}Ist ${names} eine Wohnung, tragen Sie die Wohnfläche ein.`
+        : `${names} haben 0 m² und keine Bewohner und werden beim Personenschlüssel nicht als Leerstand angesetzt. ${TODO}Ist eine davon eine Wohnung, tragen Sie dort die Wohnfläche ein.`,
       unitSubject(noArea))
     }
   }
@@ -7000,11 +7019,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Nur ein wirklich umgelegter Betrag; eine Gutschrift hat den Mietern nichts aufgebürdet.
     const charged = cents > 0 ? ` Auf die Mieter umgelegt sind in dieser Abrechnung ${fmtCents(cents)}.` : ''
     if (newSystem) {
-      return [makeNotice('tv-signal.new-system', `„${item.description}“: Die Kabel- oder Antennenanlage wurde ab dem ${fmtDay(tvNewFrom)} errichtet; für sie waren die Gebühren für das TV-Signal nie umlagefähig, auch Betriebsstrom und Wartung nicht (§ 2 Satz 2 BetrKV).${charged} Umlagefähig sind allenfalls Betriebsstrom und Bereitstellungsentgelt einer reinen Glasfaser-Verteilanlage, bei der der Mieter seinen Anbieter frei wählen kann (§ 2 Nr. 15 Buchst. c BetrKV); buchen Sie den Rest bitte als „Nicht umlagefähig“.${newSystemInPeriod ? ` Für ${label} gilt das für die Kosten ab der Errichtung; was davor auf eine ältere Anlage entfiel, war umlagefähig.` : ''}`, itemSubject(item))]
+      return [makeNotice('tv-signal.new-system', `„${item.description}“: Die Kabel- oder Antennenanlage wurde ab dem ${fmtDay(tvNewFrom)} errichtet; für sie waren die Gebühren für das TV-Signal nie umlagefähig, auch Betriebsstrom und Wartung nicht (§ 2 Satz 2 BetrKV).${charged} ${TODO}Umlagefähig sind allenfalls Betriebsstrom und Bereitstellungsentgelt einer reinen Glasfaser-Verteilanlage, bei der der Mieter seinen Anbieter frei wählen kann (§ 2 Nr. 15 Buchst. c BetrKV); buchen Sie den Rest bitte als „Nicht umlagefähig“.${newSystemInPeriod ? ` ${FINDING}Für ${label} gilt das für die Kosten ab der Errichtung; was davor auf eine ältere Anlage entfiel, war umlagefähig.` : ''}`, itemSubject(item))]
     } else if (tvSignal === 'partial') {
-      return [makeNotice('tv-signal.partial-year', `„${item.description}“: Die Gebühren für das Kabelfernsehen (TV-Signal) sind nur bis zum ${fmtDay(tvUntil)} umlagefähig, danach nicht mehr (Wegfall des Nebenkostenprivilegs). Umlegen dürfen Sie ${umlegbar}, und das nur bei einer Anlage, die vor dem ${fmtDay(tvNewFrom)} errichtet wurde; danach nur noch den Betriebsstrom (bei einer Gemeinschaftsantenne des Hauses auch Prüfung und Einstellung durch eine Fachkraft). Bitte teilen Sie die Position entsprechend auf und buchen Sie den Rest als „Nicht umlagefähig“.`, itemSubject(item))]
+      return [makeNotice('tv-signal.partial-year', `„${item.description}“: Die Gebühren für das Kabelfernsehen (TV-Signal) sind nur bis zum ${fmtDay(tvUntil)} umlagefähig, danach nicht mehr (Wegfall des Nebenkostenprivilegs). Umlegen dürfen Sie ${umlegbar}, und das nur bei einer Anlage, die vor dem ${fmtDay(tvNewFrom)} errichtet wurde; danach nur noch den Betriebsstrom (bei einer Gemeinschaftsantenne des Hauses auch Prüfung und Einstellung durch eine Fachkraft). ${TODO}Bitte teilen Sie die Position entsprechend auf und buchen Sie den Rest als „Nicht umlagefähig“.`, itemSubject(item))]
     } else if (tvSignal === 'none') {
-      return [makeNotice('tv-signal.ended', `„${item.description}“: Die Gebühren für das Kabelfernsehen (TV-Signal) sind seit dem ${fmtDay(dayAfter(tvUntil))} nicht mehr umlagefähig (Wegfall des Nebenkostenprivilegs).${charged} Umlegen dürfen Sie nur noch den Betriebsstrom, und das nur bei einer Anlage, die vor dem ${fmtDay(tvNewFrom)} errichtet wurde (bei einer Gemeinschaftsantenne des Hauses auch Prüfung und Einstellung durch eine Fachkraft); buchen Sie das TV-Signal bitte als „Nicht umlagefähig“.`, itemSubject(item))]
+      return [makeNotice('tv-signal.ended', `„${item.description}“: Die Gebühren für das Kabelfernsehen (TV-Signal) sind seit dem ${fmtDay(dayAfter(tvUntil))} nicht mehr umlagefähig (Wegfall des Nebenkostenprivilegs).${charged} ${TODO}Umlegen dürfen Sie nur noch den Betriebsstrom, und das nur bei einer Anlage, die vor dem ${fmtDay(tvNewFrom)} errichtet wurde (bei einer Gemeinschaftsantenne des Hauses auch Prüfung und Einstellung durch eine Fachkraft); buchen Sie das TV-Signal bitte als „Nicht umlagefähig“.`, itemSubject(item))]
     }
     return []
   })
@@ -7081,16 +7100,16 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           ? 'Dann bitte eine der Rechnungen ohne Beleg löschen, die doppelt erfasste, mit allen ihren Teilen, auch denen in anderen Zeiträumen, nicht nur einen einzelnen' +
             (apart ? '; welche es ist, zeigt der Vergleich mit den übrigen Rechnungen, denn untereinander sind sie keine Doppelung (ihre Leistungszeiträume sind getrennt). ' : '. ')
           : 'Dann bitte die Rechnung ohne Beleg löschen, mit allen ihren Teilen, auch denen in anderen Zeiträumen, nicht nur einen einzelnen. ') +
-          `Soll sie bleiben, löschen Sie stattdessen die ${list.length === 2 ? 'andere Rechnung' : 'doppelt erfasste andere Rechnung'}${otherSourced ? ', ebenfalls mit allen ihren Teilen, auch denen in anderen Zeiträumen' : ''}. Den Betrag eines Teils auf den der ganzen Rechnung zu setzen, zählte die übrigen Teile doppelt. `
+          `${TODO}Soll sie bleiben, löschen Sie stattdessen die ${list.length === 2 ? 'andere Rechnung' : 'doppelt erfasste andere Rechnung'}${otherSourced ? ', ebenfalls mit allen ihren Teilen, auch denen in anderen Zeiträumen' : ''}. ${FINDING}Den Betrag eines Teils auf den der ganzen Rechnung zu setzen, zählte die übrigen Teile doppelt. `
         : anySourced
         ? (list.length === 2
           ? 'Dann bitte die Position ohne Beleg löschen und die aufgeteilte Rechnung mit allen ihren Teilen stehen lassen. '
           : 'Dann bitte die doppelt erfasste Position löschen, in der Regel die ohne Beleg; eine aufgeteilte Rechnung nur ganz, mit allen ihren Teilen, auch denen in anderen Zeiträumen. ') +
           'Einen ihrer Teile auf den Betrag der ganzen Rechnung zu setzen oder einzeln zu löschen, zählte die Rechnung falsch. '
         : list.length === 2
-        ? 'Dann bitte eine der beiden Positionen löschen, in der Regel die ohne Beleg. Soll die ohne Beleg bleiben, setzen Sie ihren Betrag auf den der Rechnung und löschen die andere. '
+        ? `Dann bitte eine der beiden Positionen löschen, in der Regel die ohne Beleg. ${TODO}Soll die ohne Beleg bleiben, setzen Sie ihren Betrag auf den der Rechnung und löschen die andere. `
         : 'Dann bitte die doppelt erfasste Position löschen, in der Regel die ohne Beleg. ') +
-      'Nur den Beleg zuzuordnen genügt nicht: Die Rechnung stünde weiter zweimal in der Summe. Sind es verschiedene Rechnungen, ist nichts zu tun.',
+      `${FINDING}Nur den Beleg zuzuordnen genügt nicht: Die Rechnung stünde weiter zweimal in der Summe. Sind es verschiedene Rechnungen, ist nichts zu tun.`,
       itemSubject(first))
   }
 
@@ -7142,7 +7161,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       warn('heating.change-fee',
         `„${item.description}“: Kosten der Verbrauchserfassung, die wegen des Auszugs eines Mieters vor Ablauf des Abrechnungszeitraums entstehen, sind keine umlagefähigen Betriebskosten; sie trägt der Vermieter, soweit im Mietvertrag nichts anderes vereinbart ist (BGH VIII ZR 19/07). ` +
           'Ob eine Klausel im Formularmietvertrag genügt, hat der BGH nicht entschieden; ein Amtsgericht hält sie für unwirksam (AG Berlin-Hohenschönhausen; das Aktenzeichen steht im Lexikon unter „Zwischenablesung“). Eine wirksame Vereinbarung gibt einen Anspruch gegen den ausziehenden Mieter, keine Position für alle. ' +
-          'Gehört die Position dazu, erfassen Sie sie unter „Nicht umlagefähig“.',
+          `${TODO}Gehört die Position dazu, erfassen Sie sie unter „Nicht umlagefähig“.`,
         itemSubject(item))
     }
     // #223: dieselbe Regel bei Wasser und anderen Positionen nach Zählern; der Leitsatz gilt für die Kosten der
@@ -7151,7 +7170,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       !item.id.startsWith('fuel:') && !item.id.startsWith('stock:') && /zwischenablesung|nutzerwechsel/i.test(item.description)) {
       warn('meter.change-fee',
         `„${item.description}“: Kosten der Verbrauchserfassung und Abrechnung, die wegen des Auszugs eines Mieters vor Ablauf des Abrechnungszeitraums entstehen, etwa für die Zwischenablesung der Wasserzähler, sind keine umlagefähigen Betriebskosten, sondern Verwaltungskosten; sie trägt der Vermieter, soweit im Mietvertrag nichts anderes vereinbart ist (BGH VIII ZR 19/07). ` +
-          'Eine wirksame Vereinbarung gibt einen Anspruch gegen den ausziehenden Mieter, keine Position für alle. Gehört die Position dazu, erfassen Sie sie unter „Nicht umlagefähig“.',
+          `Eine wirksame Vereinbarung gibt einen Anspruch gegen den ausziehenden Mieter, keine Position für alle. ${TODO}Gehört die Position dazu, erfassen Sie sie unter „Nicht umlagefähig“.`,
         itemSubject(item))
     }
     // § 556a Abs. 1 Satz 2 BGB (#98): Wasser nach Personen oder Fläche, obwohl jede genutzte Einheit der Position (mit
@@ -7170,7 +7189,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         warn('key.water-not-by-meter',
           `„${item.description}“: Jede genutzte Wohnung hat einen Kaltwasserzähler mit Ständen für den Zeitraum oder keinen Wasseranschluss, verteilt wird aber nach ${item.key === 'persons' ? 'Personen' : 'Wohnfläche'}. ` +
             'Kosten, die von einem erfassten Verbrauch der Mieter abhängen, sind nach einem Maßstab umzulegen, der dem unterschiedlichen Verbrauch Rechnung trägt, soweit nichts anderes vereinbart ist (§ 556a Abs. 1 Satz 2 BGB); haben alle Mietwohnungen einen Zähler, ist danach nach Verbrauch umzulegen (vgl. BGH VIII ZR 188/07 zum umgekehrten Fall). ' +
-            'Eine abweichende Vereinbarung im Mietvertrag geht vor; ob es sie gibt, weiß Mietfuchs nicht. Ist nichts anderes vereinbart, wählen Sie bei der Position den Schlüssel „nach Verbrauch“ mit den Kaltwasserzählern.',
+            `Eine abweichende Vereinbarung im Mietvertrag geht vor; ob es sie gibt, weiß Mietfuchs nicht. ${TODO}Ist nichts anderes vereinbart, wählen Sie bei der Position den Schlüssel „nach Verbrauch“ mit den Kaltwasserzählern.`,
           itemSubject(item))
       }
     }
@@ -7503,7 +7522,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const when = ranges.length === 1 ? ranges[0] : `${ranges.slice(0, -1).join(', ')} und ${ranges[ranges.length - 1]}`
         warn('devices.gap',
           `„${item.description}“: Im Zeitraum ${when} sind in den Wohnungen, die dann zur Abrechnung gehören, keine ${devicePlural(kind)} eingetragen, die zählen. ` +
-            `Den Teil dieser Zeit, ${fmtCents(gapCents)}, trägt der Vermieter. Gab es dort Geräte, tragen Sie sie unter Ausstattung & Wartung mit Einbaudatum ein.`,
+            `Den Teil dieser Zeit, ${fmtCents(gapCents)}, trägt der Vermieter. ${TODO}Gab es dort Geräte, tragen Sie sie unter Ausstattung & Wartung mit Einbaudatum ein.`,
           itemSubject(item))
       }
       const inPeriod = (r: { from: string | null; to: string | null }) => (r.from === null || r.from <= yTo) && (r.to === null || r.to >= yFrom)
@@ -7512,7 +7531,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (common.length > 0) {
         warn('devices.common',
           `„${item.description}“: ${common.reduce((a, e) => a + e.quantity, 0)} ${devicePlural(kind)} im Gemeinschaftsbereich zählen im Schlüssel nach Geräten nicht; ihre Wartung verteilt sich mit auf die Geräte der Wohnungen. ` +
-            'Wollen Sie diesen Teil nach Fläche verteilen, teilen Sie die Rechnung in zwei Positionen. Das ist eine Auslegung; eine Entscheidung dazu gibt es nicht.',
+            `${TODO}Wollen Sie diesen Teil nach Fläche verteilen, teilen Sie die Rechnung in zwei Positionen. ${FINDING}Das ist eine Auslegung; eine Entscheidung dazu gibt es nicht.`,
           itemSubject(item))
       }
       // Ein Jahr ohne Monat und Tag, das in den Zeitraum fällt: Die Zahl wechselt dann im Zeitraum, gerechnet wird ab dem
@@ -7542,7 +7561,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           ...(said.length > 0 ? [`Die Zahl der ${devicePlural(kind)} wechselt im Zeitraum, eingetragen ist aber nur das Jahr (${said.join('; ')}).`] : []),
           ...(both.length > 0 ? [`Ausbau und Einbau im selben Monat sind ohne Tag eingetragen (${both.join('; ')}).`] : []),
         ]
-        warn('devices.date-imprecise', `„${item.description}“: ${sentences.join(' ')} Tragen Sie unter Ausstattung & Wartung den Tag ein.`, itemSubject(item))
+        warn('devices.date-imprecise', `„${item.description}“: ${sentences.join(' ')} ${TODO}Tragen Sie unter Ausstattung & Wartung den Tag ein.`, itemSubject(item))
       }
       // Ohne Vereinbarung gilt die Fläche (§ 556a Abs. 1 Satz 1 BGB), bei einer vermieteten Eigentumswohnung der Maßstab
       // der Gemeinschaft (Abs. 3, E17). Beziffert wird je Mietverhältnis, was es nach Fläche weniger trüge (`keyRaws`
@@ -7570,7 +7589,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         `„${item.description}“: ${etw ? 'Ohne Vereinbarung gilt der Verteilungsmaßstab der Gemeinschaft (§ 556a Abs. 3 BGB).' : 'Ohne Vereinbarung im Mietvertrag gilt die Wohnfläche (§ 556a Abs. 1 Satz 1 BGB).'} ` +
           `Dass der Mietvertrag die Verteilung nach Anzahl der Geräte vorsieht, ist nicht angegeben für ${andList(open.map(({ x }) => who(x)))}.` +
           `${cuts.length > 0 ? ` Nach Fläche trüge weniger: ${cuts.join('; ')}.` : ''}${sum > 0 ? ` Zusammen kürzbar: ${fmtCents(sum)}.` : ''} ` +
-          'Verteilt wird trotzdem nach Geräten. Sieht der Vertrag es vor, geben Sie es bei der Position an.',
+          `Verteilt wird trotzdem nach Geräten. ${TODO}Sieht der Vertrag es vor, geben Sie es bei der Position an.`,
         itemSubject(item))
     }
     // **Der Zähler einer Wohnung auf ihre Zimmer (#573, Entwurf „Rechnung“ 2).** Die Menge `qty` (Verbrauch des Zählers
@@ -7658,7 +7677,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const devicesNone = () => {
       forced = 'noBasis'
       const plural = item.deviceKind ? devicePlural(item.deviceKind) : 'Geräte'
-      warn('devices.none', `„${item.description}“: Für den Schlüssel „${keyLabelOf(item)}“ sind in den beteiligten Wohnungen im Zeitraum keine ${plural} eingetragen, die zählen. Die Position wird nicht verteilt, der Betrag geht an den Vermieter. Tragen Sie die Geräte unter Ausstattung & Wartung ein.`, itemSubject(item))
+      warn('devices.none', `„${item.description}“: Für den Schlüssel „${keyLabelOf(item)}“ sind in den beteiligten Wohnungen im Zeitraum keine ${plural} eingetragen, die zählen. Die Position wird nicht verteilt, der Betrag geht an den Vermieter. ${TODO}Tragen Sie die Geräte unter Ausstattung & Wartung ein.`, itemSubject(item))
     }
     // **Vorwegabzug für Gewerbe (#1015, Entwurf docs/superpowers/specs/2026-12-18-vorwegabzug-design.md).** Ein fester
     // Betrag oder ein Anteil der Position entfällt vorweg auf die Einheiten der Verteilbasis, die im Zeitraum Gewerbe sind;
@@ -7705,16 +7724,16 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       noBasis('keine Wohnung nimmt teil')
     } else if (commercialPlan !== null && commercialPlan.shops.length === 0) {
       forced = 'noBasis'
-      warn('commercial-share.no-unit', `„${item.description}“: Für die Position ist ein Vorwegabzug für Gewerbe eingetragen, aber keine beteiligte Einheit ist im Zeitraum als Gewerbe gewählt. Die Position wird nicht verteilt, der Betrag geht an den Vermieter. Wählen Sie in den Stammdaten bei der Einheit die Art „Gewerbe“ oder nehmen Sie den Vorwegabzug an der Position heraus.`, itemSubject(item))
+      warn('commercial-share.no-unit', `„${item.description}“: Für die Position ist ein Vorwegabzug für Gewerbe eingetragen, aber keine beteiligte Einheit ist im Zeitraum als Gewerbe gewählt. Die Position wird nicht verteilt, der Betrag geht an den Vermieter. ${TODO}Wählen Sie in den Stammdaten bei der Einheit die Art „Gewerbe“ oder nehmen Sie den Vorwegabzug an der Position heraus.`, itemSubject(item))
     } else if (commercialPlan !== null && commercialPlan.rest !== 0 && commercialPlan.others.length === 0) {
       forced = 'noBasis'
-      warn('commercial-share.no-rest', `„${item.description}“: Nach dem Vorwegabzug für Gewerbe bleiben ${fmtCents(commercialPlan.rest)} für die übrigen Einheiten, aber an der Position ist keine andere Einheit beteiligt. Die Position wird nicht verteilt, der Betrag geht an den Vermieter. Setzen Sie den Vorwegabzug auf 100 % oder nehmen Sie die übrigen Einheiten in die Position auf.`, itemSubject(item))
+      warn('commercial-share.no-rest', `„${item.description}“: Nach dem Vorwegabzug für Gewerbe bleiben ${fmtCents(commercialPlan.rest)} für die übrigen Einheiten, aber an der Position ist keine andere Einheit beteiligt. Die Position wird nicht verteilt, der Betrag geht an den Vermieter. ${TODO}Setzen Sie den Vorwegabzug auf 100 % oder nehmen Sie die übrigen Einheiten in die Position auf.`, itemSubject(item))
     } else if (commercialPlan !== null) {
       const { share, general, shops, others, changing, deducted, uncapped, rest } = commercialPlan
       // Durchsicht K1: Fiele einem Teil einer Rechnung nach Tagen mehr vom festen Betrag zu, als er kostet, wird begrenzt und
       // das gesagt, statt still zu kappen.
       if (uncapped !== deducted) {
-        warn('commercial-share.capped', `„${item.description}“: Nach Tagen entfallen auf diesen Teil der Rechnung ${fmtCents(uncapped)} des festen Betrags für Gewerbe, mehr als der Teil selbst kostet (${fmtCents(item.amountCents)}). Vorweg gehen deshalb nur ${fmtCents(deducted)} an die Gewerbeeinheiten; das Gewerbe trägt damit ${fmtCents(uncapped - deducted)} weniger, als der feste Betrag ergäbe. Prüfen Sie den Betrag für Gewerbe und die Beträge der Teile.`, itemSubject(item))
+        warn('commercial-share.capped', `„${item.description}“: Nach Tagen entfallen auf diesen Teil der Rechnung ${fmtCents(uncapped)} des festen Betrags für Gewerbe, mehr als der Teil selbst kostet (${fmtCents(item.amountCents)}). Vorweg gehen deshalb nur ${fmtCents(deducted)} an die Gewerbeeinheiten; das Gewerbe trägt damit ${fmtCents(uncapped - deducted)} weniger, als der feste Betrag ergäbe. ${TODO}Prüfen Sie den Betrag für Gewerbe und die Beträge der Teile.`, itemSubject(item))
       }
       const bShops = basisOf({ ...item, participantUnitIds: shops.map((u) => u.id) })
       const bOthers = basisOf({ ...item, participantUnitIds: others.map((u) => u.id) })
@@ -7894,7 +7913,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
             const one = here.length === 1
             warn('rooms.zero-area',
               `„${item.description}“: ${andList(here.map((u) => u.name))} ${one ? 'hat' : 'haben'} die Zimmerfläche 0 m². Die Wohnung ${flat.name} wird nach dem Verhältnis der Zimmerflächen auf ihre Zimmer geteilt, ${one ? 'sein' : 'ihr'} Anteil geht deshalb an die übrigen Zimmer. ` +
-                `Soll ${one ? 'das Zimmer' : 'jedes dieser Zimmer'} mitzahlen, tragen Sie in den Stammdaten die Zimmerfläche ein.`,
+                `${TODO}Soll ${one ? 'das Zimmer' : 'jedes dieser Zimmer'} mitzahlen, tragen Sie in den Stammdaten die Zimmerfläche ein.`,
               unitSubject(here))
           }
           const missing = b.basisUnits.filter((u) => valueOf(u) === 0 && !zeroRoom(u) && !(eb.measure === 'area' && isGarageLike(u)))
@@ -7964,7 +7983,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         forced = 'noBasis'
         // Bis 0.13.0 teilte Mietfuchs Einzelbeträge nach Tagen und ließ die Beträge je Mieter ungekürzt in jedem Teil
         // (#454); seither nie (`splitBlocker`). Ein solcher Teil sagt, was zu tun ist.
-        const part = partShare(item, { from: yFrom, to: yTo }) ? ' Die Rechnung ist nach Tagen auf mehrere Abrechnungszeiträume aufgeteilt, die Einzelbeträge aber nicht: Tragen Sie in jedem Teil die Einzelbeträge ein, die auf diesen Zeitraum entfallen.' : ''
+        const part = partShare(item, { from: yFrom, to: yTo }) ? ` ${TODO}Die Rechnung ist nach Tagen auf mehrere Abrechnungszeiträume aufgeteilt, die Einzelbeträge aber nicht: Tragen Sie in jedem Teil die Einzelbeträge ein, die auf diesen Zeitraum entfallen.` : ''
         warn('amounts.exceed', `„${item.description}“: die Einzelbeträge ergeben zusammen ${fmtCents(sum)} und übersteigen den Rechnungsbetrag ${fmtCents(item.amountCents)} - es wird nichts verteilt, der Betrag geht an den Vermieter.${part}`, itemSubject(item))
       } else {
         const inYear = new Map(b.partTenancies.map((t) => [t.id, t]))
@@ -7991,7 +8010,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           warn('amounts.self-forfeited', `„${item.description}“: ein Eigenbetrag ist für ${andList(selfNotSelfUsed.map(([id]) => nameOf(id)))} eingetragen, die in diesem Jahr nicht selbstgenutzt ist - er zählt nicht als Eigenanteil und bleibt beim Vermieter.`, itemSubject(item))
         }
         if (selfOutsideParticipants.length > 0) {
-          warn('amounts.self-forfeited', `„${item.description}“: ein Eigenbetrag ist für ${andList(selfOutsideParticipants.map(([id]) => nameOf(id)))} eingetragen, die an dieser Position nicht teilnimmt - er zählt nicht als Eigenanteil und bleibt beim Vermieter. Nehmen Sie die Wohnung als Teilnehmerin auf, wenn die Position sie betrifft.`, itemSubject(item))
+          warn('amounts.self-forfeited', `„${item.description}“: ein Eigenbetrag ist für ${andList(selfOutsideParticipants.map(([id]) => nameOf(id)))} eingetragen, die an dieser Position nicht teilnimmt - er zählt nicht als Eigenanteil und bleibt beim Vermieter. ${TODO}Nehmen Sie die Wohnung als Teilnehmerin auf, wenn die Position sie betrifft.`, itemSubject(item))
         }
         selfRaw = selfSum
         // Vorwegabzug beim Messdienst (Heizung PR 6, #209, Entwurf 7.4): In der Position, in der L
@@ -8154,23 +8173,23 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // nicht; die Speicherprüfung lehnt es ab. Hier wird nicht still anders verteilt als ohne Angabe: Fehler, und der
         // Vermieter trägt sichtbar.
         forced = 'noBasis'
-        warn('meter.rest-unavailable', `${where}: ${STANDARD_ONLY} ${notDistributed}`, itemSubject(item))
+        warn('meter.rest-unavailable', `${where}: ${standardOnlyText(NOTICE_MARKS)} ${FINDING}${notDistributed}`, itemSubject(item))
       } else if (plan.kind === 'error') {
         forced = 'noBasis'
         const names = andList(plan.detail.map(nameOfUnit))
         const many = plan.detail.length > 1
         if (plan.code === 'meter.rest-mixed' && plan.reason === 'mixed') {
-          warn('meter.rest-mixed', `${where}: Den Allgemeinverbrauch bekommen Einheiten mit und ohne Zähler „${meterTypeLabel(type)}“ hinter dem Bezugszähler; ${names} ${many ? 'haben' : 'hat'} keinen. So zahlten die gemessenen Einheiten den Verbrauch der übrigen mit. ${notDistributed} Wählen Sie als Empfänger nur Einheiten ohne Zähler oder nur solche mit, oder erfassen Sie den fehlenden Zähler.`, unitSubject(plan.detail.map((id) => ({ id }))))
+          warn('meter.rest-mixed', `${where}: Den Allgemeinverbrauch bekommen Einheiten mit und ohne Zähler „${meterTypeLabel(type)}“ hinter dem Bezugszähler; ${names} ${many ? 'haben' : 'hat'} keinen. So zahlten die gemessenen Einheiten den Verbrauch der übrigen mit. ${notDistributed} ${TODO}Wählen Sie als Empfänger nur Einheiten ohne Zähler oder nur solche mit, oder erfassen Sie den fehlenden Zähler.`, unitSubject(plan.detail.map((id) => ({ id }))))
         } else if (plan.code === 'meter.rest-mixed' && plan.reason === 'outside') {
-          warn('meter.rest-mixed', `${where}: ${names} ${many ? 'hängen' : 'hängt'} ohne eigenen Zähler „${meterTypeLabel(type)}“ am Bezugszähler, ${many ? 'gehören' : 'gehört'} aber nicht zu den Empfängern des Allgemeinverbrauchs. Ihr Verbrauch steckt im Rest und lässt sich nicht trennen. ${notDistributed} Nehmen Sie ${many ? 'sie' : 'die Einheit'} in die Empfänger auf oder erfassen Sie einen Zähler; hat eine Einheit keinen Anschluss, entfernen Sie in den Stammdaten unter „Weitere Angaben - Anschlüsse“ das Häkchen dieser Zählerart.`, unitSubject(plan.detail.map((id) => ({ id }))))
+          warn('meter.rest-mixed', `${where}: ${names} ${many ? 'hängen' : 'hängt'} ohne eigenen Zähler „${meterTypeLabel(type)}“ am Bezugszähler, ${many ? 'gehören' : 'gehört'} aber nicht zu den Empfängern des Allgemeinverbrauchs. Ihr Verbrauch steckt im Rest und lässt sich nicht trennen. ${notDistributed} ${TODO}Nehmen Sie ${many ? 'sie' : 'die Einheit'} in die Empfänger auf oder erfassen Sie einen Zähler; hat eine Einheit keinen Anschluss, entfernen Sie in den Stammdaten unter „Weitere Angaben - Anschlüsse“ das Häkchen dieser Zählerart.`, unitSubject(plan.detail.map((id) => ({ id }))))
         } else if (plan.code === 'meter.rest-mixed') {
-          warn('meter.rest-mixed', `${where}: Im Verhältnis der Zähler lässt sich der Allgemeinverbrauch nur verteilen, wenn alle Empfänger einen Zähler „${meterTypeLabel(type)}“ hinter dem Bezugszähler haben${plan.detail.length > 0 ? `; ${names} ${many ? 'haben' : 'hat'} keinen` : ''}. ${notDistributed} Wählen Sie Fläche, Personen oder Einheiten.`, itemSubject(item))
+          warn('meter.rest-mixed', `${where}: Im Verhältnis der Zähler lässt sich der Allgemeinverbrauch nur verteilen, wenn alle Empfänger einen Zähler „${meterTypeLabel(type)}“ hinter dem Bezugszähler haben${plan.detail.length > 0 ? `; ${names} ${many ? 'haben' : 'hat'} keinen` : ''}. ${notDistributed} ${TODO}Wählen Sie Fläche, Personen oder Einheiten.`, itemSubject(item))
         } else if (plan.code === 'meter.sub-incomplete') {
-          warn('meter.sub-incomplete', `${where}: ${many ? 'Die Zwischenzähler' : 'Der Zwischenzähler'} ${andList(plan.detail.map((id) => `„${nameOfMeter(id)}“`))} ${many ? 'decken' : 'deckt'} ${label} nicht ganz ab. Ein Teilverbrauch ginge still an die falschen Empfänger. ${notDistributed} Bitte die Ablesungen zu Beginn und Ende des Zeitraums nachtragen.`, plan.detail[0] ? { kind: 'meter', id: plan.detail[0] } : itemSubject(item))
+          warn('meter.sub-incomplete', `${where}: ${many ? 'Die Zwischenzähler' : 'Der Zwischenzähler'} ${andList(plan.detail.map((id) => `„${nameOfMeter(id)}“`))} ${many ? 'decken' : 'deckt'} ${label} nicht ganz ab. Ein Teilverbrauch ginge still an die falschen Empfänger. ${notDistributed} ${TODO}Bitte die Ablesungen zu Beginn und Ende des Zeitraums nachtragen.`, plan.detail[0] ? { kind: 'meter', id: plan.detail[0] } : itemSubject(item))
         } else if (plan.reason === 'main-partial') {
-          warn('meter.rest-unavailable', `${where}: ${refGap}, und ohne ihn lässt sich der Allgemeinverbrauch nicht bilden. Weil die Empfänger keine eigenen Zähler haben, trügen nach den Zählern die gemessenen Einheiten die ganze Rechnung. ${notDistributed} Bitte die Ablesungen zu Beginn und Ende des Zeitraums nachtragen.`, refShort ? { kind: 'meter', id: refShort.id } : itemSubject(item))
+          warn('meter.rest-unavailable', `${where}: ${refGap}, und ohne ihn lässt sich der Allgemeinverbrauch nicht bilden. Weil die Empfänger keine eigenen Zähler haben, trügen nach den Zählern die gemessenen Einheiten die ganze Rechnung. ${notDistributed} ${TODO}Bitte die Ablesungen zu Beginn und Ende des Zeitraums nachtragen.`, refShort ? { kind: 'meter', id: refShort.id } : itemSubject(item))
         } else {
-          warn('meter.rest-unavailable', `${where}: Die Zähler hinter dem Bezugszähler und die Zwischenzähler zeigen zusammen mehr als ${refName} (${amount(reference ?? 0)}); der Allgemeinverbrauch wäre negativ. ${notDistributed} Bitte die Ablesungen prüfen.`, itemSubject(item))
+          warn('meter.rest-unavailable', `${where}: Die Zähler hinter dem Bezugszähler und die Zwischenzähler zeigen zusammen mehr als ${refName} (${amount(reference ?? 0)}); der Allgemeinverbrauch wäre negativ. ${notDistributed} ${TODO}Bitte die Ablesungen prüfen.`, itemSubject(item))
         }
       } else if (!(plan.total > 0) || (isStandard && mr.referenceMeterId === null && behindMeters.length === 0)) {
         // Wie bisher (#116): Ohne einen Zähler der Sparte an einer Einheit verteilt der Hauptzähler nichts.
@@ -8199,7 +8218,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         })
         if (partial.length > 0) {
           const gapGoes = restKey === 'selfUse' ? 'der deshalb beim Vermieter bleibt und nicht als Eigenanteil gilt' : restKey === 'landlord' ? 'den der Vermieter trägt' : 'und geht mit ihm an dessen Empfänger'
-          warn('meter.unit-partial', `${where}: der Zähler von ${andList(partial.map((p) => `${p.unit.name} (${p.covered} von ${p.needed} Tagen)`))} deckt nicht die ganze Zeit ab, in der dort gewohnt wurde - der Verbrauch der Lücke steckt im Allgemeinverbrauch, ${gapGoes}. Bitte die fehlenden Ablesungen nachtragen.`, unitSubject(partial.map((p) => p.unit)))
+          warn('meter.unit-partial', `${where}: der Zähler von ${andList(partial.map((p) => `${p.unit.name} (${p.covered} von ${p.needed} Tagen)`))} deckt nicht die ganze Zeit ab, in der dort gewohnt wurde - der Verbrauch der Lücke steckt im Allgemeinverbrauch, ${gapGoes}. ${TODO}Bitte die fehlenden Ablesungen nachtragen.`, unitSubject(partial.map((p) => p.unit)))
         }
         const per = item.amountCents / plan.total
         type Acc = { t: TenancyWithUnit, raw: number, restRaw: number, texts: string[] }
@@ -8315,7 +8334,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
             const without = unmeasured.filter((u) => !ownMeter(u))
             const notBehind = unmeasured.filter(ownMeter)
             if (own.notice !== null && without.length > 0) {
-              const noConnection = ' Hat eine dieser Einheiten keinen eigenen Anschluss (etwa eine Garage), entfernen Sie in den Stammdaten der Einheit unter „Weitere Angaben - Anschlüsse“ das Häkchen dieser Zählerart.'
+              const noConnection = ` ${TODO}Hat eine dieser Einheiten keinen eigenen Anschluss (etwa eine Garage), entfernen Sie in den Stammdaten der Einheit unter „Weitere Angaben - Anschlüsse“ das Häkchen dieser Zählerart.`
               const text = own.notice === 'days'
                 ? `der Allgemeinverbrauch gilt für die Tage als Eigenanteil, an denen alle Einheiten ohne Zähler selbstgenutzt sind, für die übrigen Tage geht er an den Vermieter; Mietfuchs teilt ihn nach Tagen, nimmt also gleichmäßigen Verbrauch an (eine Auslegung). Ein Zwischenzähler macht das genau.${noConnection}`
                 : `der Allgemeinverbrauch geht an den Vermieter, weil sich nicht bestimmen lässt, wie viel davon auf sie entfällt.${b.selfUnits.length > 0 ? ' Einen Eigenanteil weist Mietfuchs für ihn deshalb nicht aus.' : ''}${noConnection}`
@@ -8328,11 +8347,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
             // Immer gesagt, auch wenn kein anderer Satz kommt: Sonst bliebe still offen, warum der Rest kein Eigenanteil ist.
             if (selfElsewhere.length > 0) {
               const many = selfElsewhere.length > 1
-              warn('meter.unit-without-meter', `${where}: ${andList(selfElsewhere.map((u) => u.name))} ${many ? 'haben' : 'hat'} einen Zähler „${meterTypeLabel(type)}“, der nicht hinter dem Bezugszähler hängt. Ihr Verbrauch steckt deshalb nicht im Allgemeinverbrauch, und der Allgemeinverbrauch gilt dafür nicht als Ihr Eigenanteil. Hängt der Zähler doch hinter dem Bezugszähler, haken Sie ihn bei der Position unter „Zähler hinter dem Bezugszähler“ an; sonst wählen Sie „nur bestimmte Wohnungen beteiligen“ und nehmen nur die Wohnungen dahinter auf.`, unitSubject(selfElsewhere))
+              warn('meter.unit-without-meter', `${where}: ${andList(selfElsewhere.map((u) => u.name))} ${many ? 'haben' : 'hat'} einen Zähler „${meterTypeLabel(type)}“, der nicht hinter dem Bezugszähler hängt. Ihr Verbrauch steckt deshalb nicht im Allgemeinverbrauch, und der Allgemeinverbrauch gilt dafür nicht als Ihr Eigenanteil. ${TODO}Hängt der Zähler doch hinter dem Bezugszähler, haken Sie ihn bei der Position unter „Zähler hinter dem Bezugszähler“ an; sonst wählen Sie „nur bestimmte Wohnungen beteiligen“ und nehmen nur die Wohnungen dahinter auf.`, unitSubject(selfElsewhere))
             }
             // Bei 'standard' hat niemand einen Eigenanteil gewählt; dass der Rest beim Vermieter bleibt, ist wie bisher.
             if (own.reason === 'none-unmetered' && !isStandard) {
-              warn('meter.rest-not-self', `${where}: Alle Einheiten hinter dem Bezugszähler haben einen Zähler. Der Allgemeinverbrauch ist dann eine Messdifferenz und kein Verbrauch Ihrer eigenen Wohnung; er bleibt abziehbar beim Vermieter und gilt nicht als Eigenanteil. Soll er auf die Mieter verteilt werden, wählen Sie dafür einen Schlüssel.`, itemSubject(item))
+              warn('meter.rest-not-self', `${where}: Alle Einheiten hinter dem Bezugszähler haben einen Zähler. Der Allgemeinverbrauch ist dann eine Messdifferenz und kein Verbrauch Ihrer eigenen Wohnung; er bleibt abziehbar beim Vermieter und gilt nicht als Eigenanteil. ${TODO}Soll er auf die Mieter verteilt werden, wählen Sie dafür einen Schlüssel.`, itemSubject(item))
             }
           }
           else if (restKey === 'meter') {
@@ -8405,7 +8424,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           if (plan.rest * 100 > plan.total * limit) {
             const payers = [...accs.values()].filter((e) => bookable(e.t) && roundHalfAway(e.restRaw) !== 0)
             const list = payers.map((e) => `${e.t.tenantName} (${e.t.unit.name}) rund ${fmtCents(roundHalfAway(e.restRaw))}`)
-            warn('meter.rest-high', `${where}: Der Allgemeinverbrauch beträgt ${amount(plan.rest)} von ${amount(plan.total)} (${fmtNum(Math.round((plan.rest / plan.total) * 1000) / 10)} %), obwohl alle Empfänger Zähler haben. Eine gesetzliche Grenze gibt es nicht, nach der Rechtsprechung der Instanzgerichte ist die Umlage einer Differenz über ${limit} % aber angreifbar. So LG Braunschweig, 6 S 163/98.${list.length > 0 ? ` Davon tragen in dieser Abrechnung ${andList(list)}.` : ''} Prüfen Sie Zähler und Ablesungen; oft erklärt ein Leck, eine Zapfstelle ohne Zähler oder eine nicht angelegte Wohnung die Differenz.`, itemSubject(item))
+            warn('meter.rest-high', `${where}: Der Allgemeinverbrauch beträgt ${amount(plan.rest)} von ${amount(plan.total)} (${fmtNum(Math.round((plan.rest / plan.total) * 1000) / 10)} %), obwohl alle Empfänger Zähler haben. Eine gesetzliche Grenze gibt es nicht, nach der Rechtsprechung der Instanzgerichte ist die Umlage einer Differenz über ${limit} % aber angreifbar. ${list.length > 0 ? '' : REASON}So LG Braunschweig, 6 S 163/98.${list.length > 0 ? ` Davon tragen in dieser Abrechnung ${andList(list)}.` : ''} ${TODO}Prüfen Sie Zähler und Ablesungen; oft erklärt ein Leck, eine Zapfstelle ohne Zähler oder eine nicht angelegte Wohnung die Differenz.`, itemSubject(item))
           }
         }
       }
@@ -8440,7 +8459,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // Wer selbst einen Zähler hat, hat einen Anschluss; ein Zimmer unter dem Zähler seiner Wohnung nicht unbedingt (#117).
         const rooms = [...byMeter].some(([m, us]) => us.some((u) => u.id !== m.unitId))
         warn('meter.unit-not-read',
-          `„${item.description}“: ${many ? 'Die Zähler' : 'Der Zähler'} ${andList([...byMeter].map(([m, us]) => `„${m.name ?? m.id}“ (${andList(us.map((u) => u.name))})`))} ${many ? 'haben' : 'hat'} keine Ablesungen, die den Abrechnungszeitraum decken; es fehlt der Stand zu Beginn oder zum Ende - ${consequence(rooms ? NO_CONNECTION_HINT : '')} Tragen Sie die fehlenden Stände nach.`,
+          `„${item.description}“: ${many ? 'Die Zähler' : 'Der Zähler'} ${andList([...byMeter].map(([m, us]) => `„${m.name ?? m.id}“ (${andList(us.map((u) => u.name))})`))} ${many ? 'haben' : 'hat'} keine Ablesungen, die den Abrechnungszeitraum decken; es fehlt der Stand zu Beginn oder zum Ende - ${consequence(rooms ? NO_CONNECTION_HINT : '')} ${TODO}Tragen Sie die fehlenden Stände nach.`,
           { kind: 'meter', id: first.id })
       }
       if (data?.unitProblem?.kind === 'mixed') {
@@ -8481,18 +8500,18 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           warn('meter.sub-exceeds-main', `„${item.description}“: ${which} zeigen zusammen ${fmtMeter(data.mainBelowUnits.units)}, mehr als der Hauptzähler (${fmtMeter(data.mainBelowUnits.main)}) - bitte die Ablesungen prüfen. Verteilt wird nach den Wohnungszählern.`, itemSubject(item))
         }
         if (data.mainGap) {
-          warn('meter.main-gap', `„${item.description}“: die Wohnungszähler erfassen zusammen nur ${fmtMeter(data.mainGap.units)} von ${fmtMeter(data.mainGap.main)} des Hauptzählers. Gehört der Rest zu einer Wohnung, die nicht angelegt ist (etwa Ihrer eigenen), legen Sie sie unter Stammdaten an; dann gilt für sie der Rest des Hauptzählers. Verteilt wird nach den Wohnungszählern; die Differenz tragen damit die Wohnungen im Verhältnis ihrer Zähler mit.`, itemSubject(item))
+          warn('meter.main-gap', `„${item.description}“: die Wohnungszähler erfassen zusammen nur ${fmtMeter(data.mainGap.units)} von ${fmtMeter(data.mainGap.main)} des Hauptzählers. ${TODO}Gehört der Rest zu einer Wohnung, die nicht angelegt ist (etwa Ihrer eigenen), legen Sie sie unter Stammdaten an; dann gilt für sie der Rest des Hauptzählers. ${FINDING}Verteilt wird nach den Wohnungszählern; die Differenz tragen damit die Wohnungen im Verhältnis ihrer Zähler mit.`, itemSubject(item))
         }
         if (data.mainShared) {
           const diff = data.mainShared.main - data.mainShared.units
           warn('meter.main-rest-shared',
             `„${item.description}“: Der Hauptzähler zeigt ${fmtMeter(data.mainShared.main)}, die Wohnungszähler zusammen ${fmtMeter(data.mainShared.units)}. ` +
               `Die Differenz von ${fmtMeter(Math.round(diff * 1000) / 1000)} (${fmtNum(Math.round((diff / data.mainShared.main) * 1000) / 10)} %) verteilt Mietfuchs ohne andere Angabe im Verhältnis der Wohnungszähler; die Wohnungen tragen sie also mit. ` +
-              'Soll sie anders verteilt werden, wählen Sie bei der Position unter „Verbrauch ohne eigenen Zähler“ einen Schlüssel; ist es so gewollt, setzen Sie dort bei „wie bisher: nach den Wohnungszählern“ den Haken „So gewollt“. Mit einer Wahl entfällt dieser Hinweis, die Beträge bleiben.',
+              `${TODO}Soll sie anders verteilt werden, wählen Sie bei der Position unter „Verbrauch ohne eigenen Zähler“ einen Schlüssel; ist es so gewollt, setzen Sie dort bei „wie bisher: nach den Wohnungszählern“ den Haken „So gewollt“. ${FINDING}Mit einer Wahl entfällt dieser Hinweis, die Beträge bleiben.`,
             itemSubject(item))
         }
         if (data.main !== null && data.partial.length > 0) {
-          warn('meter.unit-partial', `„${item.description}“: der Zähler von ${andList(data.partial.map((p) => `${p.unit.name} (${p.covered} von ${p.needed} Tagen)`))} deckt nicht die ganze Zeit ab, in der dort gewohnt wurde - der Verbrauch der Lücke steckt im Rest des Hauptzählers, der deshalb beim Vermieter bleibt und nicht als Eigenanteil gilt. Bitte die fehlenden Ablesungen nachtragen.`, unitSubject(data.partial.map((p) => p.unit)))
+          warn('meter.unit-partial', `„${item.description}“: der Zähler von ${andList(data.partial.map((p) => `${p.unit.name} (${p.covered} von ${p.needed} Tagen)`))} deckt nicht die ganze Zeit ab, in der dort gewohnt wurde - der Verbrauch der Lücke steckt im Rest des Hauptzählers, der deshalb beim Vermieter bleibt und nicht als Eigenanteil gilt. ${TODO}Bitte die fehlenden Ablesungen nachtragen.`, unitSubject(data.partial.map((p) => p.unit)))
         }
         // Fehlt der Zähler nur bei selbstgenutzten Wohnungen, gibt es nichts zu melden; bleibt der
         // Rest wegen einer Lücke trotzdem beim Vermieter, sagt das die Meldung davor.
@@ -8511,7 +8530,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
             : data.hasMain
               ? 'ihr Verbrauch lässt sich nicht bestimmen und steckt in den Anteilen der übrigen Wohnungen, bis der Hauptzähler verwendbar ist (siehe den Hinweis zum Hauptzähler).'
               : data.limited
-                ? `ihr Verbrauch lässt sich nicht bestimmen und wird von den übrigen teilnehmenden Wohnungen mitgetragen. Bitte die Teilnehmer der Position prüfen.${noConnection}`
+                ? `ihr Verbrauch lässt sich nicht bestimmen und wird von den übrigen teilnehmenden Wohnungen mitgetragen. ${TODO}Bitte die Teilnehmer der Position prüfen.${noConnection}`
                 : `ihr Verbrauch lässt sich nicht bestimmen und wird von den übrigen Wohnungen mitgetragen. Mit einem Hauptzähler (Zähler ohne Wohnung) gilt für sie der Rest des Hauptzählers.${noConnection}`
           if (without.length > 0) warn('meter.unit-without-meter', `„${item.description}“: für ${names} gibt es keinen abgelesenen Zähler „${meterTypeLabel(type)}“ - ${textWith(NO_CONNECTION_HINT)}`, unitSubject(without))
           notRead(unread, textWith)
@@ -8553,7 +8572,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (!sp) {
         forced = 'noBasis'
         warn('heating.target-invalid',
-          `„${item.description}“: Die Position wird nach der Heizkostenverordnung verteilt, gehört aber in ${label} zu keiner Heizanlage mit eigener Heizkostenabrechnung - Betrag geht an den Vermieter. Wählen Sie im Kostenformular die Heizanlage oder einen anderen Schlüssel.`,
+          `„${item.description}“: Die Position wird nach der Heizkostenverordnung verteilt, gehört aber in ${label} zu keiner Heizanlage mit eigener Heizkostenabrechnung - Betrag geht an den Vermieter. ${TODO}Wählen Sie im Kostenformular die Heizanlage oder einen anderen Schlüssel.`,
           itemSubject(item))
       } else if (problem !== null || target === null) {
         forced = 'noBasis'
@@ -8657,9 +8676,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const partly = inHouse && !notParticipant
       warn('rooms.outside-basis',
         `„${item.description}“: ${unit.name} gehört ${partly ? 'zeitweise ' : ''}nicht zur Verteilbasis dieser Position. Geteilt wird trotzdem auf alle Zimmer der Wohnung${flat ? ` ${flat.name}` : ''}; der Teil dieses Zimmers von ${fmtCents(roundHalfAway(raw))} bleibt bei Ihnen und geht nicht an die übrigen Zimmer. ` +
-          (notParticipant ? 'Soll der Mieter des Zimmers ihn tragen, nehmen Sie das Zimmer in die Teilnehmer der Position auf.'
-            : partly ? 'Das Zimmer ist laut seiner Nutzung in den Stammdaten nicht den ganzen Zeitraum in der Abrechnungseinheit; stimmt das nicht, ändern Sie dort den Nutzungswechsel.'
-            : 'Gehört das Zimmer zur Abrechnungseinheit, ändern Sie seine Nutzung in den Stammdaten.'),
+          (notParticipant ? `${TODO}Soll der Mieter des Zimmers ihn tragen, nehmen Sie das Zimmer in die Teilnehmer der Position auf.`
+            : partly ? `${TODO}Das Zimmer ist laut seiner Nutzung in den Stammdaten nicht den ganzen Zeitraum in der Abrechnungseinheit; stimmt das nicht, ändern Sie dort den Nutzungswechsel.`
+            : `${TODO}Gehört das Zimmer zur Abrechnungseinheit, ändern Sie seine Nutzung in den Stammdaten.`),
         unitSubject([unit]))
     }
     const booked = targets.map((x) => bookable(x.t))
@@ -8816,15 +8835,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         warn('allocation.other-unanswered-commercial',
           `„${item.description}“: Ob der Mietvertrag diese sonstigen Betriebskosten erfasst, ist für ${andList(unansweredCommercial.map((e) => `${e.t.tenantName} (${e.t.unit.name}) mit ${fmtCents(e.cents)}`))} nicht angegeben. ` +
             'Für Mietverhältnisse über Gewerbe, Stellplatz oder Lager gelten § 556 BGB und die Betriebskostenverordnung nicht, sie regeln nur Wohnraum (BGH XII ZR 120/18, Rn. 13); der Mieter trägt Nebenkosten, soweit der Vertrag sie bestimmt oder zumindest bestimmbar umlegt (Leitsatz a). ' +
-            'Ob eine allgemeine Klausel diese Kosten erfasst, hängt von ihrem Wortlaut ab; Kosten außerhalb des Katalogs der Betriebskostenverordnung erfasst der Begriff „Betriebskosten“ regelmäßig nicht (Rn. 24). ' +
-            'Bis zu Ihrer Angabe verteilt Mietfuchs die Position wie erfasst. Geben Sie bei der Position je Mieter an, ob sein Vertrag sie erfasst; erfasst er sie nicht, trägt der Vermieter seinen Anteil.',
+            `${REASON}Ob eine allgemeine Klausel diese Kosten erfasst, hängt von ihrem Wortlaut ab; Kosten außerhalb des Katalogs der Betriebskostenverordnung erfasst der Begriff „Betriebskosten“ regelmäßig nicht (Rn. 24). ` +
+            `${FINDING}Bis zu Ihrer Angabe verteilt Mietfuchs die Position wie erfasst. ${TODO}Geben Sie bei der Position je Mieter an, ob sein Vertrag sie erfasst; erfasst er sie nicht, trägt der Vermieter seinen Anteil.`,
           itemSubject(item))
       }
       if (unanswered.length > 0) {
         warn('allocation.other-unanswered',
           `„${item.description}“: Ob der Mietvertrag diese sonstigen Betriebskosten ausdrücklich nennt, ist für ${andList(unanswered.map((e) => `${e.t.tenantName} (${e.t.unit.name}) mit ${fmtCents(e.cents)}`))} nicht angegeben. ` +
             'Sonstige Betriebskosten trägt ein Mieter nur, wenn sein Vertrag sie beim Namen nennt; ein Verweis auf die Betriebskostenverordnung genügt dafür nicht (BGH VIII ZR 167/03). ' +
-            'Bis zu Ihrer Angabe verteilt Mietfuchs die Position wie erfasst. Geben Sie bei der Position je Mieter an, ob sein Vertrag sie nennt; nennt er sie nicht, trägt der Vermieter seinen Anteil.',
+            `Bis zu Ihrer Angabe verteilt Mietfuchs die Position wie erfasst. ${TODO}Geben Sie bei der Position je Mieter an, ob sein Vertrag sie nennt; nennt er sie nicht, trägt der Vermieter seinen Anteil.`,
           itemSubject(item))
       }
     }
@@ -8841,7 +8860,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (detector !== null || rentedDetectors) {
       const tenantCents = targets.reduce((a, _x, i) => a + (booked[i] ? shareOf(i) : 0), 0)
       if (tenantCents > 0) {
-        warn(detector === 'rent' ? 'cost.smoke-detector-rent' : 'cost.smoke-detector-unclear', `„${item.description}“: ${smokeDetectorText(detector ?? 'unclear', fmtCents(tenantCents))}`, itemSubject(item))
+        warn(detector === 'rent' ? 'cost.smoke-detector-rent' : 'cost.smoke-detector-unclear', `„${item.description}“: ${smokeDetectorText(detector ?? 'unclear', fmtCents(tenantCents), NOTICE_MARKS)}`, itemSubject(item))
       }
     }
     if (item.key === 'devices' && item.deviceKind && !carry && !isNotAllocable(item.category)) devicesNotices(item.deviceKind, booked, shareOf, (() => { const k = recipients.findIndex((r) => r.key === 'noDevices'); return k < 0 ? 0 : cents[k] ?? 0 })())
@@ -8899,10 +8918,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const t = b.partTenancies.find((x) => x.id === r.key)
         return [`${t?.tenantName ?? r.key} mit ${fmtCents(v)}`]
       }))
-      warn('vat.amounts-vat-rest', `„${item.description}“: Von der Umsatzsteuer der Position (${fmtCents(inputVat)}) bleiben nach Ihren Angaben je Mieter (${named}) ${fmtCents(unplacedVat)}, die die übrigen Empfänger mit ihren Anteilen nicht tragen können. Vermutlich ist eine Angabe aus der Abrechnung des Messdienstes zu niedrig. Prüfen Sie die Beträge an der Position. Bis dahin lässt sich die Abrechnung nicht abschließen.`, itemSubject(item))
+      warn('vat.amounts-vat-rest', `„${item.description}“: Von der Umsatzsteuer der Position (${fmtCents(inputVat)}) bleiben nach Ihren Angaben je Mieter (${named}) ${fmtCents(unplacedVat)}, die die übrigen Empfänger mit ihren Anteilen nicht tragen können. Vermutlich ist eine Angabe aus der Abrechnung des Messdienstes zu niedrig. ${TODO}Prüfen Sie die Beträge an der Position. ${FINDING}Bis dahin lässt sich die Abrechnung nicht abschließen.`, itemSubject(item))
     }
     if (withOwn && item.inputVatCents != null && ownSum > item.inputVatCents) {
-      warn('vat.amounts-vat-exceeds', `„${item.description}“: Die Umsatzsteuer, die Sie je Mieter laut Abrechnung des Messdienstes eingetragen haben (zusammen ${fmtCents(ownSum)}), ist höher als die in der Position enthaltene Steuer (${fmtCents(item.inputVatCents)}). Prüfen Sie die Beträge an der Position. Bis dahin lässt sich die Abrechnung nicht abschließen.`, itemSubject(item))
+      warn('vat.amounts-vat-exceeds', `„${item.description}“: Die Umsatzsteuer, die Sie je Mieter laut Abrechnung des Messdienstes eingetragen haben (zusammen ${fmtCents(ownSum)}), ist höher als die in der Position enthaltene Steuer (${fmtCents(item.inputVatCents)}). ${TODO}Prüfen Sie die Beträge an der Position. ${FINDING}Bis dahin lässt sich die Abrechnung nicht abschließen.`, itemSubject(item))
     }
     if (withOwn) {
       recipients.forEach((r, k) => {
@@ -8912,7 +8931,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const rate = Math.max(0, ...(t?.vatMonths ?? []).filter((m) => m.month >= period.from.slice(0, 7) && m.month <= period.to.slice(0, 7)).map((m) => m.wouldBeRate))
         if (own === undefined || single === undefined || rate === 0) return
         const most = Math.round(single * rate / (100 + rate))
-        if (own > most) warn('vat.amounts-vat-high', `„${item.description}“: Für ${t?.tenantName ?? r.key} ist eine Umsatzsteuer von ${fmtCents(own)} eingetragen, mehr als ${rate} % im Einzelbetrag dieses Mietverhältnisses von ${fmtCents(single)} enthalten sein können (${fmtCents(most)}). Prüfen Sie die Angabe aus der Abrechnung des Messdienstes.`, itemSubject(item))
+        if (own > most) warn('vat.amounts-vat-high', `„${item.description}“: Für ${t?.tenantName ?? r.key} ist eine Umsatzsteuer von ${fmtCents(own)} eingetragen, mehr als ${rate} % im Einzelbetrag dieses Mietverhältnisses von ${fmtCents(single)} enthalten sein können (${fmtCents(most)}). ${TODO}Prüfen Sie die Angabe aus der Abrechnung des Messdienstes.`, itemSubject(item))
       })
     }
     const withInputVat = (k: number): boolean => inputVat !== 0 || ownVatOf(k) !== undefined
@@ -9185,7 +9204,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (capped > co2Deduction.toleranceCents + 1) {
         warn('co2.share-capped',
           `„${item.description}“: Der Rest dieser Position nach den Einzelbeträgen reicht nicht für den CO₂-Anteil des Vermieters von ${fmtCents(co2Deduction.landlordCents)}; ${fmtCents(capped)} fehlen. ` +
-            'Vermutlich steckt der Abzug in einer anderen Position des Messdienstes. Wählen Sie auf der Seite Heizkosten unter „Position mit dem CO₂-Anteil“ die Position, die die Zeile „Abzüglich CO₂-Kosten Vermieter“ enthält.',
+            `Vermutlich steckt der Abzug in einer anderen Position des Messdienstes. ${TODO}Wählen Sie auf der Seite Heizkosten unter „Position mit dem CO₂-Anteil“ die Position, die die Zeile „Abzüglich CO₂-Kosten Vermieter“ enthält.`,
           { kind: 'heatingCosts', id: item.heatingPlantId ?? '' })
       }
     }
@@ -9218,14 +9237,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         `${who} trägt laut Mietvertrag ${list.length === 1 ? 'die Position' : 'die Positionen'} ${andList(list)} nicht; ${list.length === 1 ? 'diesen Anteil' : 'diese Anteile'} trägt der Vermieter, nicht die übrigen Mieter. ` +
           (settled ? `In der Abrechnung von ${who} ${list.length === 1 ? 'fehlt sie' : 'fehlen sie'}. ` : '') +
           'Für Mietverhältnisse über Gewerbe, Stellplatz oder Lager gelten § 556 BGB und die Betriebskostenverordnung nicht; die Lasten der Mietsache trägt der Vermieter (§ 535 Abs. 1 Satz 3 BGB), soweit der Vertrag ihre Umlage nicht bestimmt oder zumindest bestimmbar vereinbart (BGH XII ZR 120/18, Rn. 13 und Leitsatz a). ' +
-          'Dass der Anteil nicht auf die übrigen Mieter übergeht, ist eine Auslegung von Mietfuchs nach dem Grundsatz zum Leerstand (BGH VIII ZR 159/05).',
+          `${REASON}Dass der Anteil nicht auf die übrigen Mieter übergeht, ist eine Auslegung von Mietfuchs nach dem Grundsatz zum Leerstand (BGH VIII ZR 159/05).`,
         { kind: 'tenancy', id: t.id })
       continue
     }
     warn('allocation.not-agreed',
       `${who} trägt laut Mietvertrag ${list.length === 1 ? 'die Position' : 'die Positionen'} ${andList(list)} nicht; ${list.length === 1 ? 'diesen Anteil' : 'diese Anteile'} trägt der Vermieter (§ 556 Abs. 1 BGB), nicht die übrigen Mieter. ` +
         (settled ? `In der Abrechnung von ${who} ${list.length === 1 ? 'fehlt sie' : 'fehlen sie'}. ` : '') +
-        'Dass der Anteil nicht auf die übrigen Mieter übergeht, ist eine Auslegung von Mietfuchs nach dem Grundsatz zum Leerstand (BGH VIII ZR 159/05).',
+        `${REASON}Dass der Anteil nicht auf die übrigen Mieter übergeht, ist eine Auslegung von Mietfuchs nach dem Grundsatz zum Leerstand (BGH VIII ZR 159/05).`,
       { kind: 'tenancy', id: t.id })
   }
   // #830: Hauswarttätigkeiten. Die Arbeit des Mieters selbst kostet nichts, und nur angefallene Kosten sind umlagefähig
@@ -9238,7 +9257,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       `${who} erledigt die Arbeit als Hauswarttätigkeit selbst und trägt deshalb ${list.length === 1 ? 'die als vom Mieter erledigt markierte Position' : 'die als vom Mieter erledigt markierten Positionen'} ${andList(list)} nicht; ${list.length === 1 ? 'diesen Anteil' : 'diese Anteile'} trägt der Vermieter, nicht die übrigen Mieter. ` +
         (settled ? `In der Abrechnung von ${who} ${list.length === 1 ? 'fehlt sie' : 'fehlen sie'}. ` : '') +
         'Die Arbeit des Mieters selbst ist kein Betrag, der umgelegt werden darf (§ 1 Abs. 1 BetrKV); umgelegt wird nur, was tatsächlich angefallen ist. ' +
-        'Ist die Position gar nicht seine Arbeit (etwa ein Gebührenbescheid oder eine Firma), nehmen Sie an der Position den Haken „vom Mieter als Hauswart erledigt“ heraus; stimmt der Zeitraum der Tätigkeit nicht, ändern Sie ihn beim Mietverhältnis.',
+        `${TODO}Ist die Position gar nicht seine Arbeit (etwa ein Gebührenbescheid oder eine Firma), nehmen Sie an der Position den Haken „vom Mieter als Hauswart erledigt“ heraus; stimmt der Zeitraum der Tätigkeit nicht, ändern Sie ihn beim Mietverhältnis.`,
       { kind: 'tenancy', id: t.id })
   }
   // #830: die mit der Miete verrechnete Vergütung im Zeitraum. Umgelegt wird sie nur als erfasste Position.
@@ -9259,14 +9278,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         (excessCents > 0
           ? `; mit der Miete verrechnet werden ${fmtCents(offsetCents)}, denn verrechnet wird höchstens die Miete eines Monats. Die übrigen ${fmtCents(excessCents)} werden getrennt ausgezahlt. `
           : ', mit der Miete verrechnet. ') +
-        'Diese Vergütung sind Kosten für den Hauswart und umlagefähig (§ 2 Nr. 14 BetrKV), soweit sie nicht auf Instandhaltung, Instandsetzung, Erneuerung, Schönheitsreparaturen oder Hausverwaltung entfällt; diesen Teil erfassen Sie gesondert als „Nicht umlagefähig“ und legen offen, wie Sie ihn ermittelt haben (BGH VIII ZR 27/07). ' +
+        `${TODO}Diese Vergütung sind Kosten für den Hauswart und umlagefähig (§ 2 Nr. 14 BetrKV), soweit sie nicht auf Instandhaltung, Instandsetzung, Erneuerung, Schönheitsreparaturen oder Hausverwaltung entfällt; diesen Teil erfassen Sie gesondert als „Nicht umlagefähig“ und legen offen, wie Sie ihn ermittelt haben (BGH VIII ZR 27/07). ` +
         (hauswartItems.length === 0
-          ? 'In diesem Zeitraum steht keine Position der Kostenart „Hauswart“: Erfassen Sie die Vergütung als Kostenposition, sonst wird sie weder umgelegt noch in der Steuerübersicht als Ausgabe gezählt. '
+          ? `In diesem Zeitraum steht keine Position der Kostenart „Hauswart“: Erfassen Sie die Vergütung als Kostenposition, sonst wird sie weder umgelegt noch in der Steuerübersicht als Ausgabe gezählt. `
           : '') +
         (doubled
-          ? 'Soweit der Hauswart Arbeiten erledigt, dürfen Kosten für Arbeitsleistungen nach den Nummern 2 bis 10 und 16 nicht zusätzlich angesetzt werden (§ 2 Nr. 14 BetrKV); prüfen Sie die Positionen der Arbeiten, die er übernimmt. '
+          ? `${TODO}Soweit der Hauswart Arbeiten erledigt, dürfen Kosten für Arbeitsleistungen nach den Nummern 2 bis 10 und 16 nicht zusätzlich angesetzt werden (§ 2 Nr. 14 BetrKV); prüfen Sie die Positionen der Arbeiten, die er übernimmt. `
           : '') +
-        'Ist die Tätigkeit ein Arbeitsverhältnis, etwa ein Minijob, kommen Anmeldung und Abgaben hinzu; das prüft Mietfuchs nicht.',
+        `${FINDING}Ist die Tätigkeit ein Arbeitsverhältnis, etwa ein Minijob, kommen Anmeldung und Abgaben hinzu; das prüft Mietfuchs nicht.`,
       { kind: 'tenancy', id: t.id })
   }
 
@@ -9309,10 +9328,10 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         suspicion === 'm3'
           ? `Der Gaszähler „${meter.name}“ ${unitText ? `zählt laut Angabe in ${unitText}` : 'hat keine Einheit'} und ergibt für die Rechnung ${invoice} ${shown}; die Rechnung nennt ${fmtNum(kwh)} kWh, das ${factor}-Fache. ` +
             'Gaszähler messen meist m³; der Versorger rechnet sie mit Zustandszahl und Brennwert in kWh um, rund 10 kWh je m³. ' +
-            'Zählt dieser Zähler in m³, stellen Sie seine Einheit auf der Seite Zähler auf m³. Die Abrechnung ändert der Hinweis nicht.'
+            `${TODO}Zählt dieser Zähler in m³, stellen Sie seine Einheit auf der Seite Zähler auf m³. ${FINDING}Die Abrechnung ändert der Hinweis nicht.`
           : `Der Gaszähler „${meter.name}“ zählt laut Angabe in m³ und ergibt für die Rechnung ${invoice} ${shown}, fast so viel wie die ${fmtNum(kwh)} kWh der Rechnung. ` +
             'In m³ wären es rund ein Zehntel, denn der Versorger rechnet m³ mit Zustandszahl und Brennwert in kWh um, rund 10 kWh je m³. ' +
-            'Stehen die Stände in kWh, etwa aus der Rechnung übernommen, stellen Sie die Einheit auf der Seite Zähler auf kWh oder tragen die Stände des Zählers in m³ ein. Die Abrechnung ändert der Hinweis nicht.',
+            `${TODO}Stehen die Stände in kWh, etwa aus der Rechnung übernommen, stellen Sie die Einheit auf der Seite Zähler auf kWh oder tragen die Stände des Zählers in m³ ein. ${FINDING}Die Abrechnung ändert der Hinweis nicht.`,
         { kind: 'meter', id: meter.id })
       break
     }
@@ -9342,7 +9361,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (!line.fixedKnown) {
         warn('fuel.fixed-unknown',
           `${where}: Für ${name} ist kein fester Preisbestandteil eingetragen. Grund-, Leistungs-, Mess- und Verrechnungspreise hängen an der Zeit und werden nach Tagen geteilt; ohne Angabe teilt Mietfuchs die ganze Rechnung nach dem Verbrauch. ` +
-            'Weist die Rechnung feste Bestandteile aus, tragen Sie ihre Summe bei der Lieferung ein.',
+            `${TODO}Weist die Rechnung feste Bestandteile aus, tragen Sie ihre Summe bei der Lieferung ein.`,
           subject)
       }
     }
@@ -9363,8 +9382,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         `${where}: Für ${formatDayRange(g.from, g.to)} (${g.days} ${g.days === 1 ? 'Tag' : 'Tage'}, ${fmtNum(Math.round(g.permille * 10) / 10)} ‰ der Gradtage) ${vorliegend}; diesen Teil verteilt Mietfuchs nicht. ` +
           // Durchsicht #277, S1: Die einzige mögliche Vorlage ist zu kurz für eine Hochrechnung.
           (g.shortTemplate ? `Einen Schätzvorschlag gibt es nicht: Die Rechnung „${g.shortTemplate}“ deckt weniger als 100 ‰ der Gradtage dieses Zeitraums ab, hochgerechnet ergäbe sie keinen belastbaren Betrag. ` : '') +
-          'Tragen Sie die Folgerechnung auf der Seite Heizkosten als Lieferung ein, sobald sie da ist. ' +
-          `Ein Zählerstand allein schließt die Lücke nicht, er macht die Aufteilung der Folgerechnung genauer: Lesen Sie ${zaehler} zum ${fmtDay(g.to)} ab und tragen Sie den Stand auf der Seite Zähler ein; nach Zählerstand teilt Mietfuchs, wenn auch Stände am Tag vor Beginn und am letzten Tag der Rechnung eingetragen sind.`,
+          `${TODO}Tragen Sie die Folgerechnung auf der Seite Heizkosten als Lieferung ein, sobald sie da ist. ` +
+          `${TODO}Ein Zählerstand allein schließt die Lücke nicht, er macht die Aufteilung der Folgerechnung genauer: Lesen Sie ${zaehler} zum ${fmtDay(g.to)} ab und tragen Sie den Stand auf der Seite Zähler ein; nach Zählerstand teilt Mietfuchs, wenn auch Stände am Tag vor Beginn und am letzten Tag der Rechnung eingetragen sind.`,
         subject)
     }
     // #722: Eine Lieferung, auf die keine Position zeigt (auch keine aus einem anderen Zeitraum), hat für Mietfuchs keinen
@@ -9406,23 +9425,23 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const hereWay = all.length > 0
           ? `In Frage ${all.length === 1 ? 'kommt die Position' : 'kommen die Positionen'} ${andList(all.map((c) => `„${c.description}“ über ${fmtCents(c.amountCents)}`))}. ` +
             (unassigned.length === 0 ? ''
-              : `${all.length === 1 ? 'Sie ist' : `${andList(unassigned.map((c) => `„${c.description}“`))} ${unassigned.length === 1 ? 'ist' : 'sind'}`} noch keiner Heizanlage zugeordnet: ` +
+              : `${TODO}${all.length === 1 ? 'Sie ist' : `${andList(unassigned.map((c) => `„${c.description}“`))} ${unassigned.length === 1 ? 'ist' : 'sind'}`} noch keiner Heizanlage zugeordnet: ` +
                 `Wählen Sie im Kostenformular bei „Heizanlage“ die Anlage ${plant.name ? `„${plant.name}“` : 'dieser Lieferung'}; erst dann steht ${unassigned.length === 1 ? 'sie' : 'jede'} in der Karte „Lieferungen“ zur Wahl. `) +
-            `Verknüpfen Sie ${all.length === 1 ? 'die' : 'jede'} Position ${link}.`
-          : `Eine Brennstoffposition ohne Lieferung gibt es in diesem Zeitraum nicht. Erfassen Sie den Rechnungsbetrag auf der Seite Kosten als Position „${HEATING_CATEGORY}“ und verknüpfen Sie sie danach ${link}. ` +
+            `${TODO}Verknüpfen Sie ${all.length === 1 ? 'die' : 'jede'} Position ${link}.`
+          : `Eine Brennstoffposition ohne Lieferung gibt es in diesem Zeitraum nicht. ${TODO}Erfassen Sie den Rechnungsbetrag auf der Seite Kosten als Position „${HEATING_CATEGORY}“ und verknüpfen Sie sie danach ${link}. ` +
             // Durchsicht S3: Die Rechnung kam spät und steht schon in einem späteren Zeitraum. Einen Zeitraum einer Position
             // ändert das Kostenformular nicht; verknüpfen lässt sie sich nur in der Heizperiode, in der die Rechnung endet.
             'Steht die Rechnung schon als Position in einem anderen Zeitraum, erfassen Sie sie nicht ein zweites Mal: Verknüpfen lässt sich nur eine Position der Heizperiode, in der die Rechnung endet. Entfernen Sie die Position dort und erfassen Sie sie in diesem Zeitraum.'
         const laterWay = [...later.values()].map(({ h, lines }) => {
           const many = lines.length > 1
           const hl = periodLabel(h)
-          return `${andList(lines.map((l) => `„${nameOf(l.deliveryId)}“`))} ${many ? 'enden' : 'endet'} erst in der Heizperiode ${hl}. ` +
-            `Die ${many ? 'Positionen' : 'Position'} dafür ${many ? 'gehören' : 'gehört'} in die Heizperiode, in der die Rechnung endet: ` +
+          return `${FINDING}${andList(lines.map((l) => `„${nameOf(l.deliveryId)}“`))} ${many ? 'enden' : 'endet'} erst in der Heizperiode ${hl}. ` +
+            `${TODO}Die ${many ? 'Positionen' : 'Position'} dafür ${many ? 'gehören' : 'gehört'} in die Heizperiode, in der die Rechnung endet: ` +
             `Verknüpfen Sie ${many ? 'jede' : 'sie'} in der Heizperiode ${hl} ${link}. ` +
-            `Den Teil für ${label} bucht Mietfuchs danach selbst in diese Heizperiode.`
+            `${FINDING}Den Teil für ${label} bucht Mietfuchs danach selbst in diese Heizperiode.`
         })
         const way = [
-          ...(here.length > 0 ? [`${later.size > 0 ? `Für ${andList(here.map((l) => `„${nameOf(l.deliveryId)}“`))}: ` : ''}${hereWay}`] : []),
+          ...(here.length > 0 ? [`${FINDING}${later.size > 0 ? `Für ${andList(here.map((l) => `„${nameOf(l.deliveryId)}“`))}: ` : ''}${hereWay}`] : []),
           ...laterWay,
         ].join(' ')
         warn('fuel.delivery-unlinked',
@@ -9433,15 +9452,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
     if (result.looseWithoutRange) {
       warn('fuel.loose-item',
-        `${where}: Neben der Lücke steht eine Heizposition dieser Anlage ohne Lieferung und ohne Leistungszeitraum. Ist die Rechnung schon als Position erfasst? Verknüpfen Sie sie auf der Seite Heizkosten mit ihrer Lieferung oder tragen Sie bei der Position den Leistungszeitraum ein. ` +
-          'Bis dahin schlägt Mietfuchs keine Schätzung vor, damit dieselbe Rechnung nicht zweimal verteilt wird.',
+        `${where}: Neben der Lücke steht eine Heizposition dieser Anlage ohne Lieferung und ohne Leistungszeitraum. Ist die Rechnung schon als Position erfasst? ${TODO}Verknüpfen Sie sie auf der Seite Heizkosten mit ihrer Lieferung oder tragen Sie bei der Position den Leistungszeitraum ein. ` +
+          `${FINDING}Bis dahin schlägt Mietfuchs keine Schätzung vor, damit dieselbe Rechnung nicht zweimal verteilt wird.`,
         subject)
     }
     for (const z of result.zeroInvoices) {
       warn('fuel.zero-invoice',
         `${where}: Die Positionen der Rechnung „${z.label}“ ergeben zusammen 0 €. Mietfuchs behandelt sie als storniert und rechnet ihren Zeitraum als nicht abgedeckt. ` +
-          'Ist es eine echte Rechnung über 0 € (etwa Kosten und eine gleich hohe Gutschrift), ist für diesen Zeitraum nichts zu verteilen: Schätzen Sie ihn dann nicht, sondern wählen Sie beim Abschließen „Ohne Schätzung abschließen“. ' +
-          'Ist sie storniert, tragen Sie die neue Rechnung als Lieferung ein, sobald sie da ist.',
+          `${TODO}Ist es eine echte Rechnung über 0 € (etwa Kosten und eine gleich hohe Gutschrift), ist für diesen Zeitraum nichts zu verteilen: Schätzen Sie ihn dann nicht, sondern wählen Sie beim Abschließen „Ohne Schätzung abschließen“. ` +
+          `${TODO}Ist sie storniert, tragen Sie die neue Rechnung als Lieferung ein, sobald sie da ist.`,
         subject)
     }
     for (const c of result.creditOnly) {
@@ -9453,7 +9472,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const lead = `${where}: Die Positionen der Lieferung „${c.label}“${span} ergeben zusammen ${fmtCents(c.cents)}. `
       // Ohne Zeitraum gilt der Tag der Gutschrift, ein Notbehelf (R-6).
       const behelf = r && r.from === r.to
-        ? 'Die Gutschrift nennt nur einen Tag; Mietfuchs ordnet sie behelfsweise der Heizperiode dieses Tages zu. Gehört sie zu den Kosten eines anderen Zeitraums, tragen Sie diesen als Rechnungszeitraum ein. '
+        ? `Die Gutschrift nennt nur einen Tag; Mietfuchs ordnet sie behelfsweise der Heizperiode dieses Tages zu. ${TODO}Gehört sie zu den Kosten eines anderen Zeitraums, tragen Sie diesen als Rechnungszeitraum ein. `
         : ''
       if (c.confirmed) {
         warn('fuel.credit-only-confirmed',
@@ -9466,13 +9485,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           'Mietfuchs rechnet ihren Zeitraum deshalb als nicht abgedeckt, nimmt sie nicht als Vorlage für Schätzungen und zählt keinen CO₂-Ausstoß für sie. ' +
           'Den Betrag verteilt Mietfuchs nach dem Verbrauch auf die Heizperioden ihres Zeitraums, damit die Gutschrift bei den Mietern ankommt (Auslegung nach dem Verbrauchsprinzip, § 7 Abs. 2 HeizkostenV). ' +
           behelf +
-          'Gehört die Gutschrift zu einer anderen Lieferung, ordnen Sie sie auf der Seite Heizkosten dort zu; steht dort der Zahlbetrag nach Abzug der Abschläge, tragen Sie stattdessen die Kosten des Abrechnungszeitraums ein.',
+          `${TODO}Gehört die Gutschrift zu einer anderen Lieferung, ordnen Sie sie auf der Seite Heizkosten dort zu; steht dort der Zahlbetrag nach Abzug der Abschläge, tragen Sie stattdessen die Kosten des Abrechnungszeitraums ein.`,
         subject)
     }
     for (const u of result.estimatesWithoutTemplate) {
       warn('fuel.estimate-undistributed',
         `${where}: Die Schätzung „${nameOf(u.deliveryId)}“ (${fmtCents(u.cents)}) verteilt Mietfuchs nicht: Es gibt keine Rechnung mit Positionen über mehr als 0 €, deren Umlageschlüssel sie übernehmen könnte. ` +
-          'Verknüpfen Sie eine Rechnung dieser Heizanlage mit ihrer Position oder entfernen Sie die Schätzung auf der Seite Heizkosten.',
+          `${TODO}Verknüpfen Sie eine Rechnung dieser Heizanlage mit ihrer Position oder entfernen Sie die Schätzung auf der Seite Heizkosten.`,
         subject)
     }
     const undistributed = new Set(result.estimatesWithoutTemplate.map((u) => u.deliveryId))
@@ -9489,7 +9508,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           (u.cancelled
             ? 'beim Abschluss ergaben ihre Positionen zusammen 0 € (storniert), deshalb ist dort nichts von ihr verteilt und hier kommt nichts dazu. Solange jene Abrechnung abgeschlossen bleibt, verteilt Mietfuchs die Rechnung nirgends. '
             : 'ihre Position war beim Abschluss noch nicht mit der Lieferung verknüpft, deshalb ist die Rechnung dort ganz verteilt und hier kommt nichts dazu. ') +
-          'Soll dieser Teil hierher, öffnen Sie jene Abrechnung wieder und schließen sie neu ab.',
+          `${TODO}Soll dieser Teil hierher, öffnen Sie jene Abrechnung wieder und schließen sie neu ab.`,
         subject)
     }
     for (const carry of result.carries) {
@@ -9499,7 +9518,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
             (carry.cancelledOut !== undefined && carry.cancelledOut !== carry.cancelled
               ? `enthält dafür ${fmtCents(carry.cancelled)}, die die Mieter zu viel getragen haben; ${fmtCents(carry.cancelledOut)} hatte sie als Anteil dieser Heizperiode hinausgebucht, hier wird davon nichts mehr verteilt. `
               : `hat ${fmtCents(carry.cancelled)} als Anteil dieser Heizperiode hinausgebucht; hier wird davon nichts mehr verteilt, und die Mieter jener Abrechnung haben ihren Teil der Rechnung zu viel getragen. `) +
-            'Öffnen Sie sie wieder und schließen Sie neu ab; ' +
+            `${TODO}Öffnen Sie sie wieder und schließen Sie neu ab; ` +
             '§ 556 Abs. 3 Satz 3 BGB schließt nach Ablauf der Frist nur eine Nachforderung durch den Vermieter aus, eine Berichtigung zugunsten der Mieter hindert er nicht.',
           subject)
         continue
@@ -9509,8 +9528,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (!other) continue
       if (carry.cancelled !== undefined) {
         warn('fuel.cancelled-after-close',
-          `${where}: Die Rechnung „${nameOf(carry.deliveryId)}“ ist storniert oder auf 0 € gesetzt. Die abgeschlossene Abrechnung ${other.label} enthält dafür ${fmtCents(carry.cancelled)}, die die Mieter zu viel getragen haben. Öffnen Sie sie wieder und schließen Sie neu ab; ` +
-            '§ 556 Abs. 3 Satz 3 BGB schließt nach Ablauf der Frist nur eine Nachforderung durch den Vermieter aus, eine Berichtigung zugunsten der Mieter hindert er nicht. Bis dahin steht der Betrag bei Ihnen.',
+          `${where}: Die Rechnung „${nameOf(carry.deliveryId)}“ ist storniert oder auf 0 € gesetzt. Die abgeschlossene Abrechnung ${other.label} enthält dafür ${fmtCents(carry.cancelled)}, die die Mieter zu viel getragen haben. ${TODO}Öffnen Sie sie wieder und schließen Sie neu ab; ` +
+            `§ 556 Abs. 3 Satz 3 BGB schließt nach Ablauf der Frist nur eine Nachforderung durch den Vermieter aus, eine Berichtigung zugunsten der Mieter hindert er nicht. ${FINDING}Bis dahin steht der Betrag bei Ihnen.`,
           subject)
         continue
       }
@@ -9525,8 +9544,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         if (frozen > today) {
           warn('fuel.reduced-after-close',
             `${where}: Die Rechnung ${name} ergibt heute ${fmtCents(carry.totalCents)}. Die abgeschlossene Abrechnung ${other.label} enthält dafür ${fmtCents(frozen)}; heute entfielen auf sie ${fmtCents(today)}. ` +
-              `Ihre Mieter haben damit ${fmtCents(frozen - today)} zu viel getragen. Öffnen Sie die Abrechnung ${other.label} wieder und schließen Sie sie neu ab. ` +
-              '§ 556 Abs. 3 Satz 3 BGB schließt nach Ablauf der Abrechnungsfrist nur Nachforderungen des Vermieters aus; eine Berichtigung zugunsten der Mieter verbietet er nicht (Umkehrschluss). Bis dahin steht der Betrag bei Ihnen.',
+              `Ihre Mieter haben damit ${fmtCents(frozen - today)} zu viel getragen. ${TODO}Öffnen Sie die Abrechnung ${other.label} wieder und schließen Sie sie neu ab. ` +
+              `${FINDING}§ 556 Abs. 3 Satz 3 BGB schließt nach Ablauf der Abrechnungsfrist nur Nachforderungen des Vermieters aus; eine Berichtigung zugunsten der Mieter verbietet er nicht (Umkehrschluss). Bis dahin steht der Betrag bei Ihnen.`,
             subject)
         } else {
           warn('fuel.closed-period-part',
@@ -9574,7 +9593,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           `${where}: Die Rechnung ${name} ist da. Für ${periodLabel(carry.other)} ${schaetzung} tatsächlich entfallen ${fmtCents(X)}. Die Differenz von ${fmtCents(diff)} steht bei Ihnen. ` +
             (past
               ? `Die Frist der Abrechnung ${other.label} ist am ${fmtDay(other.deadline)} abgelaufen. Nachfordern dürfen Sie nur, wenn Sie die Verspätung nicht zu vertreten haben (§ 556 Abs. 3 Satz 3 BGB, BGH VIII ZR 264/12), und dann alsbald, in der Regel binnen drei Monaten nach Wegfall des Hindernisses (BGH VIII ZR 220/05). Lag die Rechnung schon vor Ablauf der Frist vor, ist die Verspätung in der Regel zu vertreten.`
-              : `Nachfordern können Sie mit einer berichtigten Abrechnung ${other.label}; sie muss den Mietern bis ${fmtDay(other.deadline)} zugehen (§ 556 Abs. 3 Satz 2 und 3 BGB). Öffnen Sie die Abrechnung dafür wieder.`),
+              : `Nachfordern können Sie mit einer berichtigten Abrechnung ${other.label}; sie muss den Mietern bis ${fmtDay(other.deadline)} zugehen (§ 556 Abs. 3 Satz 2 und 3 BGB). ${TODO}Öffnen Sie die Abrechnung dafür wieder.`),
           subject)
       } else {
         // Zu hoch geschätzt (A4, B9): Ein Rückzahlungsanspruch folgt daraus nicht sicher (Einwendungsfrist,
@@ -9612,14 +9631,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const templateKeys = new Set(other.fuelRows.filter((row) => est.ids.some((id) => row.costItemId.startsWith(`fuel:${id}:`))).map((row) => keyOf(row.costItemId.split(':').at(-1) ?? '')).filter((k) => k !== undefined))
         const invoiceKeys = new Set((fuel?.items ?? []).filter((c) => c.fuelDeliveryId === carry.deliveryId && c.amountCents !== 0).map((c) => c.key))
         const mixed = list.length > 0 && templateKeys.size > 0 && invoiceKeys.size > 0 && [...invoiceKeys].some((k) => !templateKeys.has(k) || templateKeys.size > 1)
-        const naeherung = mixed ? 'Die Rechnung ist nach einem anderen Umlageschlüssel verteilt als die Schätzung; die Beträge je Mieter sind nach dem Schlüssel der Schätzung aufgeteilt und nur eine Näherung. Bitte prüfen Sie sie. ' : ''
+        const naeherung = mixed ? `Die Rechnung ist nach einem anderen Umlageschlüssel verteilt als die Schätzung; die Beträge je Mieter sind nach dem Schlüssel der Schätzung aufgeteilt und nur eine Näherung. ${TODO}Bitte prüfen Sie sie. ` : ''
         warn('fuel.estimate-overcharged',
           `${where}: Für ${periodLabel(carry.other)} ${schaetzung} tatsächlich entfallen nur ${fmtCents(X)}. ` +
             (credit === -diff
               ? `Die Mieter dieser Heizperiode haben ${fmtCents(-diff)} zu viel getragen${hier}. `
               : `Die Abweichung beträgt ${fmtCents(-diff)}; davon haben die Mieter dieser Heizperiode ${fmtCents(credit)} zu viel getragen${hier}. Der Rest lag bei Ihnen. `) +
             naeherung +
-            `Eine Gutschrift ist jederzeit zulässig und wird empfohlen. Öffnen Sie die Abrechnung ${other.label} wieder oder erfassen Sie die Gutschrift; bis dahin steht der Betrag bei Ihnen als Abweichung von der Schätzung.`,
+            `Eine Gutschrift ist jederzeit zulässig und wird empfohlen. ${TODO}Öffnen Sie die Abrechnung ${other.label} wieder oder erfassen Sie die Gutschrift; bis dahin steht der Betrag bei Ihnen als Abweichung von der Schätzung.`,
           subject)
       }
     }
@@ -9802,8 +9821,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
   // Was der Vermieter tun kann, je nach Abrechnungsweg der Anlage.
   const nextStep = (pot: Co2Pot): string =>
     pot.method !== 'service'
-      ? 'Tragen Sie auf der Seite Heizkosten die Rechnungen Ihres Versorgers als Lieferungen ein; dann teilt Mietfuchs die CO₂-Kosten selbst auf.'
-      : `Tragen Sie auf der Seite Heizkosten die CO₂-Angaben aus der Abrechnung ${pot.source === 'homeowners' ? 'der Gemeinschaft' : 'des Messdienstes'} ein.`
+      ? `${TODO}Tragen Sie auf der Seite Heizkosten die Rechnungen Ihres Versorgers als Lieferungen ein; dann teilt Mietfuchs die CO₂-Kosten selbst auf.`
+      : `${TODO}Tragen Sie auf der Seite Heizkosten die CO₂-Angaben aus der Abrechnung ${pot.source === 'homeowners' ? 'der Gemeinschaft' : 'des Messdienstes'} ein.`
   // Je Wohnung einer Etagenheizung die Zahlen für Einstufung und Abzug (Heizung PR 9, Entwurf 9.2,
   // 9.3 F8). Ausstoß und CO₂-Kosten stammen aus der Abgrenzung der Lieferungen (PR 7), Zeile für Zeile
   // der Rechnungen dieser Wohnung; A_u sind die Beträge ihrer Heizpositionen samt Überträgen, x_t die
@@ -10020,13 +10039,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const text = two.kind === 'excepted'
         ? `${intro} Das Gebäude liegt nach Ihrer Angabe in dieser Heizperiode in keinem Gebiet, das eine Verordnung nach § 556d Abs. 2 Satz 1, § 558 Abs. 3 Satz 3 oder § 577a Abs. 2 Satz 2 BGB als angespannten Wohnungsmarkt bestimmt, und Sie haben das ${andList(two.notices.map((n) => `${n.tenantName} am ${fmtDay(n.noticeOn)}`))} in Textform mitgeteilt (dass die Mitteilung auch für Abs. 3 nötig ist, ist eine Auslegung; Mietfuchs verlangt sie, damit Sie sicher gehen). ` +
           (withSettlement.length > 0
-            ? `Bei ${andList(withSettlement)} bestand der Mietvertrag schon, bevor die Voraussetzungen eintraten; dann reicht die Mitteilung bei der ersten Geltendmachung (§ 5d Abs. 4 Satz 2 CO2KostAufG); dafür genügt nach der Begründung in der Regel die Mitteilung mit dieser Abrechnung (BT-Drs. 21/7009, S. 156). Ist sie noch nicht zugegangen, legen Sie sie der Abrechnung in Textform bei. `
+            ? `Bei ${andList(withSettlement)} bestand der Mietvertrag schon, bevor die Voraussetzungen eintraten; dann reicht die Mitteilung bei der ersten Geltendmachung (§ 5d Abs. 4 Satz 2 CO2KostAufG); dafür genügt nach der Begründung in der Regel die Mitteilung mit dieser Abrechnung (BT-Drs. 21/7009, S. 156). ${TODO}Ist sie noch nicht zugegangen, legen Sie sie der Abrechnung in Textform bei. `
             : '') +
-          'Dann tragen Sie nur die CO₂-Kosten nach dem Stufenmodell und keine Netzentgelte und keinen Biobrennstoff (§ 5d Abs. 3, 4 CO2KostAufG). Jeder neue Mieter muss die Mitteilung bei Abschluss seines Mietvertrags bekommen (§ 5d Abs. 4 Satz 1).'
+          `${FINDING}Dann tragen Sie nur die CO₂-Kosten nach dem Stufenmodell und keine Netzentgelte und keinen Biobrennstoff (§ 5d Abs. 3, 4 CO2KostAufG). Jeder neue Mieter muss die Mitteilung bei Abschluss seines Mietvertrags bekommen (§ 5d Abs. 4 Satz 1).`
         : two.reason === 'tightMarket'
           ? `${intro} Das Gebäude liegt nach Ihrer Angabe in dieser Heizperiode in einem Gebiet mit angespanntem Wohnungsmarkt; die Ausnahme des § 5d Abs. 3 gilt dann nicht (Satz 2), und es wird hälftig geteilt. Gilt die Verordnung nur für einen Teil der Heizperiode, teilt Mietfuchs trotzdem für die ganze hälftig (Festlegung).`
           : two.reason === 'tightMarketUnknown'
-            ? `${intro} Ob das Gebäude in einem Gebiet liegt, das eine Verordnung zur Mietpreisbremse (§ 556d BGB), zur Kappungsgrenze (§ 558 Abs. 3 BGB) oder zur Kündigungssperrfrist (§ 577a Abs. 2 BGB) bestimmt, ist nicht angegeben; manche Verordnungen nennen nur Teile einer Gemeinde. Bis dahin teilt Mietfuchs hälftig; tragen Sie die Antwort beim Objekt ein, bei „ja“ mit der Geltung der Verordnung.`
+            ? `${intro} Ob das Gebäude in einem Gebiet liegt, das eine Verordnung zur Mietpreisbremse (§ 556d BGB), zur Kappungsgrenze (§ 558 Abs. 3 BGB) oder zur Kündigungssperrfrist (§ 577a Abs. 2 BGB) bestimmt, ist nicht angegeben; manche Verordnungen nennen nur Teile einer Gemeinde. ${TODO}Bis dahin teilt Mietfuchs hälftig; tragen Sie die Antwort beim Objekt ein, bei „ja“ mit der Geltung der Verordnung.`
             : [
               intro,
               two.missing.length > 0
@@ -10050,7 +10069,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
     const parts: string[] = [
       `${where}: ${installedText}` +
-        `Ab dem ${fmtDay(halfSplitFirstDay())} tragen Sie die Hälfte ${half.gas ? 'der Gasnetzentgelte und ' : ''}der CO₂-Kosten, ab dem ${fmtDay(halfSplitBioFirstDay())} auch die Hälfte der Kosten des Pflichtanteils an Biobrennstoff, höchstens für ${fmtNum(cap / 10)} % des verbrauchten Brennstoffs (§ 5a Abs. 3 CO2KostAufG).`,
+        `${FINDING}Ab dem ${fmtDay(halfSplitFirstDay())} tragen Sie die Hälfte ${half.gas ? 'der Gasnetzentgelte und ' : ''}der CO₂-Kosten, ab dem ${fmtDay(halfSplitBioFirstDay())} auch die Hälfte der Kosten des Pflichtanteils an Biobrennstoff, höchstens für ${fmtNum(cap / 10)} % des verbrauchten Brennstoffs (§ 5a Abs. 3 CO2KostAufG).`,
     ]
     if (byDays.length > 0) {
       // Prüfung S11: die Lesart nach Anfall mit der Gegenstimme der Begründung.
@@ -10081,12 +10100,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (pot.method === 'service' || potPlant?.source === 'homeowners') {
       // Prüfung S10: Verpflichtet ist der Vermieter (§ 7 Abs. 5 Satz 1), nicht der Messdienst.
       const cut = law(co2CutMissing, { period: hPeriod }, lawLog)
-      parts.push(`Die Hälfte ${half.gas ? 'der Netzentgelte und ' : ''}der Kosten des Biobrennstoffs müssen Sie von den Heizkosten abziehen, bevor verteilt wird (§ 7 Abs. 5 CO2KostAufG); rechnet ein Messdienst für Sie ab, prüfen Sie das in seiner Abrechnung. Fehlt es, darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 5 Satz 3, Abs. 4 CO2KostAufG)${cutsOn(ids, cut)}.`)
+      parts.push(`${TODO}Die Hälfte ${half.gas ? 'der Netzentgelte und ' : ''}der Kosten des Biobrennstoffs müssen Sie von den Heizkosten abziehen, bevor verteilt wird (§ 7 Abs. 5 CO2KostAufG); rechnet ein Messdienst für Sie ab, prüfen Sie das in seiner Abrechnung. ${FINDING}Fehlt es, darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 5 Satz 3, Abs. 4 CO2KostAufG)${cutsOn(ids, cut)}.`)
     }
     if (potPlant?.contracting) {
       // Durchsicht S2: den Biobrennstoff muss der Contractor ausweisen (§ 3 Abs. 4), die Netzentgelte nicht.
-      parts.push('Die Anlage betreibt ein Contractor; § 5a gilt auch dann (Begründung, BT-Drs. 21/6278, S. 124). ' +
-        'Den Preisbestandteil für Biobrennstoff muss der Contractor ausweisen (§ 3 Abs. 1 Nr. 6, Abs. 4 CO2KostAufG).' +
+      parts.push(`${REASON}Die Anlage betreibt ein Contractor; § 5a gilt auch dann (Begründung, BT-Drs. 21/6278, S. 124). ` +
+        `${FINDING}Den Preisbestandteil für Biobrennstoff muss der Contractor ausweisen (§ 3 Abs. 1 Nr. 6, Abs. 4 CO2KostAufG).` +
         (half.gas ? ' Die Netzentgelte seiner Gaslieferung fordern Sie bei ihm an; eine Pflicht, sie Ihnen auszuweisen, nennt das Gesetz nicht.' : ''))
     }
     // Abweichung 12 des Plans; Prüfung M10 im Wortlaut der Gegenprüfung.
@@ -10110,7 +10129,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const cut = law(co2CutMissing, { period: hPeriod }, lawLog)
       warn('co2.half-split-missing',
         `${where}: Ab dem ${fmtDay(halfSplitBioFirstDay())} tragen Sie die Hälfte der Kosten des Pflichtanteils an Biobrennstoff, höchstens für ${fmtNum(cap / 10)} % des verbrauchten Brennstoffs (§ 5a Abs. 1 Nr. 2, Abs. 3 Nr. 3 CO2KostAufG). Für Brennstoff aus dem Vorrat rechnet Mietfuchs diesen Anteil mit einer späteren Version. ` +
-          `Ermitteln Sie ihn bis dahin selbst und ziehen Sie ihn in der Abrechnung ab; sonst darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 5 Satz 3, Abs. 4 CO2KostAufG)${cutsOn(ids, cut)}. ` +
+          `${TODO}Ermitteln Sie ihn bis dahin selbst und ziehen Sie ihn in der Abrechnung ab; sonst darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 5 Satz 3, Abs. 4 CO2KostAufG)${cutsOn(ids, cut)}. ` +
           `${BIO_ZERO_TEXT} Tragen Sie die 0 dann an jeder Lieferung ab dem ${fmtDay(halfSplitBioFirstDay())} beim Biobrennstoff ein; früher gelieferter Brennstoff enthält keinen Pflichtanteil.`,
         plantSubject)
     }
@@ -10187,7 +10206,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       warn('heating.per-unit-basis',
         `${where}: Für Etagenheizungen gilt die Heizkostenverordnung nicht; sie regelt nur zentrale Anlagen und die Wärmelieferung (§ 1 Abs. 1 HeizkostenV). ` +
           'Die Betriebskostenverordnung nennt bei Etagenheizungen nur die Kosten der Reinigung und Wartung (§ 2 Nr. 4 Buchstabe d BetrKV). Ob Sie die Gaskosten selbst umlegen dürfen, wenn der Gasvertrag auf Sie läuft, ist nicht geklärt; ' +
-          'umgelegt werden dürfen Betriebskosten nur, wenn der Mietvertrag es vereinbart (§ 556 Abs. 1 Satz 1 BGB). Prüfen Sie Ihren Mietvertrag, im Zweifel mit Ihrem Haus- und Grundbesitzerverein.',
+          `umgelegt werden dürfen Betriebskosten nur, wenn der Mietvertrag es vereinbart (§ 556 Abs. 1 Satz 1 BGB). ${TODO}Prüfen Sie Ihren Mietvertrag, im Zweifel mit Ihrem Haus- und Grundbesitzerverein.`,
         plantSubject)
     }
     let etsExempt = false
@@ -10230,7 +10249,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // Je Anlage und Heizperiode gibt es einen Topf; doppelt wird ein Befund nur über die Teilabrechnungen
         // nach Weg b, und deren Hinweise führt die Zusammenführung ohnehin nur einmal (Durchsicht von #246, K5 a).
         const texts = checked.map((f) => plausibilityText(f, fmtCents))
-        co2Check.findings.push({ deliveryId: d.id, texts })
+        // Ohne die Marken der Gliederung (#1014): co2Check zeigen Karte und CO₂-Blatt, und es wird eingefroren.
+        co2Check.findings.push({ deliveryId: d.id, texts: texts.map(stripMarks) })
         for (const t of texts) warn('co2.cost-implausible', t, plantSubject)
       }
     }
@@ -10248,7 +10268,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       warn('co2.exempt-deducted',
         `${where}: Sie haben eine Ausnahme nach § 11 HeizkostenV für Wärme und Warmwasser angegeben und keine Abrechnung der Heiz- und Warmwasserkosten mit den Mietern vereinbart; dann ist das CO2KostAufG nicht anzuwenden (§ 2 Abs. 7 CO2KostAufG). ` +
           `Ihr Messdienst hat trotzdem CO₂-Kosten des Vermieters von ${fmtCents(st?.serviceLandlordCents ?? 0)} abgezogen. Mietfuchs übernimmt seine Beträge, wie sie dastehen; die Mieter tragen damit weniger, als ohne Aufteilung auf sie entfiele. ` +
-          'Den Teil, der auf Ihre selbstgenutzte Wohnung entfällt, rechnet Mietfuchs zum Eigenanteil; in der Steuerübersicht ist er privat. Klären Sie mit dem Messdienst, ob die Ausnahme gilt.',
+          `Den Teil, der auf Ihre selbstgenutzte Wohnung entfällt, rechnet Mietfuchs zum Eigenanteil; in der Steuerübersicht ist er privat. ${TODO}Klären Sie mit dem Messdienst, ob die Ausnahme gilt.`,
         plantSubject)
     }
     // Eigene Aufteilung (Heizung PR 7, Entwurf 7.6, 9): bei freien Schlüsseln aus den Lieferungen dieser
@@ -10284,11 +10304,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (problem.kind === 'missing') {
         warn('fuel.stock-missing',
           `${where}: ${problemText(problem)} Ohne Bestandsrechnung teilt Mietfuchs die CO₂-Kosten nicht selbst auf, denn aufzuteilen sind die Kosten des im Abrechnungszeitraum verursachten Ausstoßes (§ 7 Abs. 1 CO2KostAufG), also des verbrauchten und nicht des gelieferten Brennstoffs.${tail} ` +
-            'Tragen Sie Anfangs- und Endbestand auf der Seite Heizkosten in der Karte „Vorrat“ ein; die Abrechnung des Messdienstes nennt beide.',
+            `${TODO}Tragen Sie Anfangs- und Endbestand auf der Seite Heizkosten in der Karte „Vorrat“ ein; die Abrechnung des Messdienstes nennt beide.`,
           plantSubject)
       } else {
         warn('fuel.stock-invalid',
-          `${where}: ${problemText(problem)} Bis das geklärt ist, teilt Mietfuchs die CO₂-Kosten nicht auf.${tail} Bitte prüfen Sie den Vorrat und die Lieferungen auf der Seite Heizkosten.`,
+          `${where}: ${problemText(problem)} Bis das geklärt ist, teilt Mietfuchs die CO₂-Kosten nicht auf.${tail} ${TODO}Bitte prüfen Sie den Vorrat und die Lieferungen auf der Seite Heizkosten.`,
           plantSubject)
       }
     }
@@ -10317,7 +10337,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
               `${enclosedCondition(homeowners)} ` +
               `Nach § 7 Abs. 3 CO2KostAufG weisen Sie in der Heizkostenabrechnung den Anteil des Mieters an den CO₂-Kosten, die Einstufung des Gebäudes und die Berechnungsgrundlagen aus; fehlt das, darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG). ` +
               `Ob der Verweis auf die beiliegende Abrechnung ${homeowners ? 'der Gemeinschaft' : 'des Messdienstes'} dafür genügt, ist nicht entschieden.` +
-              (selfUsed ? ` ${ENCLOSED_SELF_USED}` : ''),
+              (selfUsed ? ` ${TODO}${ENCLOSED_SELF_USED}` : ''),
             plantSubject)
         }
       }
@@ -10349,7 +10369,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         for (const c of noServiceItems ? [] : pot.foreign) {
           warn('co2.pool-foreign-item',
             `${where}: „${c.description}“ gehört zur Heizanlage, ist aber keine Position mit Einzelbeträgen des Messdienstes. Die Probe der CO₂-Angaben zählt sie nicht mit; verteilt wird sie wie bisher nach ihrem Schlüssel. ` +
-              'Eine Gutschrift des Versorgers oder eine Wartung darf so daneben stehen. Gehört sie zu den Kosten, die der Messdienst verteilt hat, übernehmen Sie sie als Einzelbeträge.',
+              `Eine Gutschrift des Versorgers oder eine Wartung darf so daneben stehen. ${TODO}Gehört sie zu den Kosten, die der Messdienst verteilt hat, übernehmen Sie sie als Einzelbeträge.`,
             itemSubject(c))
         }
         // Ein geschätztes S weitet nur den Spielraum der Probe; geht sie trotzdem nicht auf, ist das
@@ -10371,8 +10391,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           const others = andList(pot.foreign.map((c) => `„${c.description}“ (${KEY_PHRASES[c.key]})`))
           const amountsKey = '„Einzelbeträge je Mieter (z. B. Messdienst)“'
           const advice = homeowners
-            ? `Übernehmen Sie an der Position den Betrag Ihrer Wohnung aus der Einzelabrechnung (Heizung) mit dem Schlüssel ${amountsKey}.`
-            : 'Übernehmen Sie an der Position die Einzelbeträge je Mieter aus der Abrechnung des Messdienstes.'
+            ? `${TODO}Übernehmen Sie an der Position den Betrag Ihrer Wohnung aus der Einzelabrechnung (Heizung) mit dem Schlüssel ${amountsKey}.`
+            : `${TODO}Übernehmen Sie an der Position die Einzelbeträge je Mieter aus der Abrechnung des Messdienstes.`
           const lines = noServiceItems
             ? `Keine Heizposition dieser Anlage ist mit dem Schlüssel ${amountsKey} erfasst; ${pot.foreign.length === 1 ? 'erfasst ist' : 'erfasst sind'} ${others}. ` +
               'Die Probe vergleicht die CO₂-Angaben nur mit Positionen, die die Einzelbeträge laut Abrechnung tragen, und kann so nicht aufgehen. ' + advice
@@ -10381,23 +10401,23 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
               (homeowners ? ' Gemeint ist der Anteil Ihrer Wohnung aus der Hausgeldabrechnung, nicht die Summe des ganzen Hauses.' : '')
           const entered = pot.probe.enteredOk
             ? ''
-            : ` Die eingetragenen Einzel- und Eigenbeträge ergeben zusammen ${fmtCents(pot.probe.enteredCents)}, mehr als ${usersName} und der Rundungsspielraum von ${fmtCents(pot.probe.toleranceCents)}; steht der CO₂-Anteil Ihrer Wohnung schon im Eigenbetrag, tragen Sie dort nur den Betrag der Abrechnung ein.`
+            : ` ${TODO}Die eingetragenen Einzel- und Eigenbeträge ergeben zusammen ${fmtCents(pot.probe.enteredCents)}, mehr als ${usersName} und der Rundungsspielraum von ${fmtCents(pot.probe.toleranceCents)}; steht der CO₂-Anteil Ihrer Wohnung schon im Eigenbetrag, tragen Sie dort nur den Betrag der Abrechnung ein.`
           const cut = law(co2CutMissing, { period: hPeriod }, lawLog)
           // #704: Steckt Wasser im Betrag einer Messdienstposition, kann die Probe nicht aufgehen; der Satz nennt den
           // Grund und die Antwort „liegt bei“. Nur in diesem Fall, sonst bleibt der Wortlaut.
           const combined = pot.serviceItems.filter((c) => c.includesWater === true)
-          const waterText = combined.length === 0 ? '' : ` ${includesWaterProbeText(andList(combined.map((c) => `„${c.description}“`)), combined.length > 1, homeowners)}`
+          const waterText = combined.length === 0 ? '' : ` ${includesWaterProbeText(andList(combined.map((c) => `„${c.description}“`)), combined.length > 1, homeowners, NOTICE_MARKS)}`
           warn('co2.sum-check',
-            `${where}: Die Probe der CO₂-Angaben geht nicht auf.${noServiceItems ? '' : approxText} ${lines}${entered}${waterText} Bis das geklärt ist, bucht Mietfuchs keine CO₂-Aufteilung, und ${noServiceItems ? 'die Heizkosten werden nach ihrem Schlüssel verteilt' : 'die Mieter tragen ihre Einzelbeträge wie eingetragen'}. ` +
+            `${where}: Die Probe der CO₂-Angaben geht nicht auf.${noServiceItems ? '' : approxText} ${lines}${entered}${waterText} ${FINDING}Bis das geklärt ist, bucht Mietfuchs keine CO₂-Aufteilung, und ${noServiceItems ? 'die Heizkosten werden nach ihrem Schlüssel verteilt' : 'die Mieter tragen ihre Einzelbeträge wie eingetragen'}. ` +
               (st.method === 'serviceShown'
-                ? `Stimmt Ihre Antwort, dass die Abrechnung die CO₂-Kosten nur ausweist, tragen die Mieter auch den CO₂-Anteil des Vermieters von ${fmtCents(L)} mit; den dürfen Sie nicht auf sie umlegen, eine Vereinbarung, nach der der Mieter mehr als seinen Anteil trägt, ist unwirksam (§ 5 Abs. 2, § 6 Abs. 1 CO2KostAufG). `
+                ? `${FINDING}Stimmt Ihre Antwort, dass die Abrechnung die CO₂-Kosten nur ausweist, tragen die Mieter auch den CO₂-Anteil des Vermieters von ${fmtCents(L)} mit; den dürfen Sie nicht auf sie umlegen, eine Vereinbarung, nach der der Mieter mehr als seinen Anteil trägt, ist unwirksam (§ 5 Abs. 2, § 6 Abs. 1 CO2KostAufG). `
                 : '') +
-              `Fehlt die Aufteilung auch in ${homeowners ? 'der Einzelabrechnung (Heizung) Ihrer Wohnung,' : 'der Abrechnung des Messdienstes, die die Mieter bekommen,'} darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(ids, cut)}. ` +
-              (noServiceItems ? '' : 'Prüfen Sie den Betrag der Position (bezahlt, also vor „Abzüglich CO₂-Kosten Vermieter“) und Ihre Antwort auf die Frage nach der Abzugszeile.'),
+              `${FINDING}Fehlt die Aufteilung auch in ${homeowners ? 'der Einzelabrechnung (Heizung) Ihrer Wohnung,' : 'der Abrechnung des Messdienstes, die die Mieter bekommen,'} darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(ids, cut)}. ` +
+              (noServiceItems ? '' : `${TODO}Prüfen Sie den Betrag der Position (bezahlt, also vor „Abzüglich CO₂-Kosten Vermieter“) und Ihre Antwort auf die Frage nach der Abzugszeile.`),
             plantSubject)
         } else if (pot.probe.ok && st.serviceUsersTotalApprox) {
           warn('co2.sum-check-approx',
-            `${where}:${approxText} Die Probe geht in diesem Spielraum auf, und Mietfuchs bucht die CO₂-Aufteilung. Bitte prüfen Sie die Beträge der leeren oder nicht eingetragenen Einheiten.`,
+            `${where}:${approxText} Die Probe geht in diesem Spielraum auf, und Mietfuchs bucht die CO₂-Aufteilung. ${TODO}Bitte prüfen Sie die Beträge der leeren oder nicht eingetragenen Einheiten.`,
             plantSubject)
         }
         booked = pot.probe.ok
@@ -10428,13 +10448,13 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
               ? `Die eingetragenen Beträge „vom Vermieter übernommen“ ergeben zusammen ${fmtCents(p.givenCents)} und damit mehr als den CO₂-Anteil des Vermieters von ${fmtCents(L)}.`
               : `Für ${nameOf(p.tenancyId)} ist „vom Vermieter übernommen“ ${fmtCents(p.givenCents)} eingetragen, ${p.shareCents > 0 ? `mehr als die Heizkosten von ${fmtCents(p.shareCents)}` : 'aber in dieser Heizperiode kein Einzelbetrag'}.`
             warn('co2.reliefs-invalid',
-              `${where}: ${why} Mietfuchs rechnet deshalb für alle Mieter nach ihrem Anteil an den Heizkosten (${fmtCents(L)} × Betrag des Mieters ÷ ${fmtCents(S)}). Bitte prüfen Sie die Beträge auf der Seite Heizkosten.`,
+              `${where}: ${why} Mietfuchs rechnet deshalb für alle Mieter nach ihrem Anteil an den Heizkosten (${fmtCents(L)} × Betrag des Mieters ÷ ${fmtCents(S)}). ${TODO}Bitte prüfen Sie die Beträge auf der Seite Heizkosten.`,
               plantSubject)
           }
           if (reliefs.missing.length > 0 && settledHere) {
             const list = reliefs.missing.map((id) => `${nameOf(id)} ${fmtCents(printed.get(id)?.cents ?? 0)}`)
             warn('co2.reliefs-missing',
-              `${where}: Für ${andList(reliefs.missing.map(nameOf))} fehlt der Betrag „vom Vermieter übernommen“. Mietfuchs ergänzt ihn nach dem Anteil an den Heizkosten (${andList(list)}); ` +
+              `${where}: Für ${andList(reliefs.missing.map(nameOf))} fehlt der Betrag „vom Vermieter übernommen“. ${TODO}Mietfuchs ergänzt ihn nach dem Anteil an den Heizkosten (${andList(list)}); ` +
                 'steht er in der Abrechnung, tragen Sie ihn auf der Seite Heizkosten ein.',
               plantSubject)
           }
@@ -10448,7 +10468,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           warn('co2.probably-deducted',
             `${where}: Sie haben angegeben, dass die Abrechnung die CO₂-Kosten nur ausweist. Die Brennstoffkosten der Abrechnung (${fmtCents(G)}) liegen aber genau um den CO₂-Anteil des Vermieters (${fmtCents(L)}) über den verteilten Brennstoffkosten (${fmtCents(V)}); ` +
               'das spricht für einen Vorwegabzug. Dann würden die Mieter doppelt entlastet: einmal in der Kostenaufstellung und einmal mit der eigenen Zeile. ' +
-              'Prüfen Sie, ob die Kostenaufstellung eine Zeile „Abzüglich CO₂-Kosten Vermieter“ enthält.',
+              `${TODO}Prüfen Sie, ob die Kostenaufstellung eine Zeile „Abzüglich CO₂-Kosten Vermieter“ enthält.`,
             plantSubject)
         }
       }
@@ -10468,7 +10488,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         warn('co2.service-unsplit',
           `${where}: Der Messdienst hat die CO₂-Kosten nicht zwischen Ihnen und den Mietern aufgeteilt. Das Gesetz verlangt die Aufteilung und ihren Ausweis in der Heizkostenabrechnung (§§ 5, 7 Abs. 3 CO2KostAufG); ` +
             `ohne sie darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(ids, cut)}. ` +
-            `${CO2_NOT_ON_TENANTS} Bitten Sie den Messdienst um eine Abrechnung mit CO₂-Aufteilung; dafür braucht er die CO₂-Angaben Ihrer Brennstoffrechnung. Oder tragen Sie die Rechnung des Versorgers auf der Seite Heizkosten als Lieferung ein; dann teilt Mietfuchs selbst auf.`,
+            `${CO2_NOT_ON_TENANTS} ${TODO}Bitten Sie den Messdienst um eine Abrechnung mit CO₂-Aufteilung; dafür braucht er die CO₂-Angaben Ihrer Brennstoffrechnung. ${FINDING}Oder tragen Sie die Rechnung des Versorgers auf der Seite Heizkosten als Lieferung ein; dann teilt Mietfuchs selbst auf.`,
           plantSubject)
       }
       if (settledHere && service && booked) {
@@ -10477,7 +10497,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           const cut = law(co2CutMissing, { period: hPeriod }, lawLog)
           warn('co2.incomplete',
             `${where}: Für den Ausweis der CO₂-Aufteilung fehlen ${andList(gaps)}. Die Heizkostenabrechnung muss den Anteil der Mieter, die Einstufung des Gebäudes und die Berechnungsgrundlagen ausweisen (§ 7 Abs. 3 CO2KostAufG); ` +
-              `fehlen sie auch in der Abrechnung des Messdienstes, darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(ids, cut)}. Stehen sie in der Abrechnung des Messdienstes, legen Sie diese den Mietern bei; tragen Sie die Angaben außerdem auf der Seite Heizkosten nach.`,
+              `fehlen sie auch in der Abrechnung des Messdienstes, darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(ids, cut)}. ${TODO}Stehen sie in der Abrechnung des Messdienstes, legen Sie diese den Mietern bei; tragen Sie die Angaben außerdem auf der Seite Heizkosten nach.`,
             plantSubject)
         }
       }
@@ -10497,7 +10517,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           : ''
         warn('co2.stage-mismatch',
           `${where}: Laut Abrechnung liegt der Ausstoß bei ${fmtNum(re.value)} kg CO₂ je m² und der Anteil des Vermieters bei ${laut} %.${stufe}${summe}${halfText} ` +
-            'Eine Abweichung kann berechtigt sein, etwa bei einem Gebäude, das überwiegend nicht zum Wohnen dient (§ 8 CO2KostAufG), oder bei Einschränkungen nach § 9 CO2KostAufG; auf diese kann sich der Vermieter nur berufen, wenn er dem Mieter die Umstände nachweist (§ 9 Abs. 3 CO2KostAufG). Bitte prüfen Sie die Angaben.',
+            `Eine Abweichung kann berechtigt sein, etwa bei einem Gebäude, das überwiegend nicht zum Wohnen dient (§ 8 CO2KostAufG), oder bei Einschränkungen nach § 9 CO2KostAufG; auf diese kann sich der Vermieter nur berufen, wenn er dem Mieter die Umstände nachweist (§ 9 Abs. 3 CO2KostAufG). ${TODO}Bitte prüfen Sie die Angaben.`,
           plantSubject)
       }
     }
@@ -10518,7 +10538,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         const cut = law(co2CutMissing, { period: hPeriod }, lawLog)
         warn('co2.fuel-unknown',
           `${where}: Mietfuchs weiß nicht, womit diese Anlage heizt. ${co2Duty('Heizt sie mit Gas, Heizöl, Flüssiggas oder Kohle oder weist Ihr Wärmelieferant CO₂-Kosten aus, sind die CO₂-Kosten')} ` +
-            `Fehlt das, darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(ids, cut)}. Tragen Sie unter Stammdaten bei der Heizung den Energieträger ein.`,
+            `Fehlt das, darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(ids, cut)}. ${TODO}Tragen Sie unter Stammdaten bei der Heizung den Energieträger ein.`,
           plantSubject)
       }
     }
@@ -10565,7 +10585,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         warn('co2.classification-incomplete',
           `${where}: In dieser Heizperiode heizt auch ${andList(unknown.map((x) => `„${x.pot.plantName}“`))} ${unknown.some((x) => x.line) ? 'als Vorgängerin oder Nachfolgerin dieser Anlage' : 'im selben Gebäude'}, aber deren CO₂-Ausstoß kennt Mietfuchs nicht. ` +
             'Eingestuft wird deshalb ohne sie; die Stufe kann zu niedrig liegen, und dann tragen die Mieter einen zu großen Teil der CO₂-Kosten (§ 5 Abs. 1 CO2KostAufG). ' +
-            'Tragen Sie dort die Rechnungen mit CO₂-Angaben oder die CO₂-Angaben des Messdienstes ein.' +
+            `${TODO}Tragen Sie dort die Rechnungen mit CO₂-Angaben oder die CO₂-Angaben des Messdienstes ein.` +
             // #704 (Durchsicht S2): Bei „liegt bei“ zeigt die Karte der Anlage daneben dafür genau dieses eine Feld.
             (unknown.some((x) => x.pot.statement?.method === 'serviceEnclosed') ? ` Liegt dort die Abrechnung des Messdienstes bei, tragen Sie in der Karte „CO₂-Kosten“ unter „${CO2_EMISSIONS_FIELD}“ den Ausstoß ein.` : ''),
           plantSubject)
@@ -10659,7 +10679,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (gaps.length > 0) {
         warn('co2.incomplete',
           `${where}: Für die Aufteilung der CO₂-Kosten fehlen ${andList(gaps)}. Die Heizkostenabrechnung muss den Anteil der Mieter, die Einstufung des Gebäudes und die Berechnungsgrundlagen ausweisen (§ 7 Abs. 3 CO2KostAufG); ` +
-            `fehlt das, darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(ids, cut)}. Tragen Sie die Angaben bei der Lieferung auf der Seite Heizkosten nach.`,
+            `fehlt das, darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(ids, cut)}. ${TODO}Tragen Sie die Angaben bei der Lieferung auf der Seite Heizkosten nach.`,
           plantSubject)
       } else if (perUnit) {
         // Je Wohnung (Entwurf 9.3): Wohnungen, deren CO₂-Kosten nicht in ihren Heizkosten aufgehen,
@@ -10670,7 +10690,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           const u = perUnit.find((x) => x.unitId === unitId)
           warn('co2.exceeds-heating',
             `${where}: Die CO₂-Kosten der Rechnungen für die Wohnung ${unitById.get(unitId)?.name ?? unitId} (${fmtCents(u?.co2Cents ?? 0)}) liegen über den Heizkosten, die ihr zugeordnet sind (${fmtCents(u?.fuelCents ?? 0)}), oder es gibt keine Heizposition für sie. ` +
-              `Für diese Wohnung zieht Mietfuchs deshalb nichts ab; ohne Aufteilung darf ihr Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG). Prüfen Sie die Rechnungen und die Positionen der Wohnung.`,
+              `Für diese Wohnung zieht Mietfuchs deshalb nichts ab; ohne Aufteilung darf ihr Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG). ${TODO}Prüfen Sie die Rechnungen und die Positionen der Wohnung.`,
             plantSubject)
         }
         // Je Wohnung nach ihren eigenen Rechnungen (§ 5 Abs. 1 Satz 2; Heizung PR 18).
@@ -10704,7 +10724,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       } else if (C > 0 && (F <= 0 || C > F)) {
         warn('co2.exceeds-heating',
           `${where}: Die CO₂-Kosten der Lieferungen (${fmtCents(C)}) sind höher als die Brennstoffkosten, die verteilt werden (${fmtCents(F)}). Das passt nicht zusammen; Mietfuchs bucht keine CO₂-Aufteilung. ` +
-            `Ohne Aufteilung darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(ids, cut)}. Prüfen Sie die CO₂-Kosten und die Beträge der Lieferungen und Positionen.`,
+            `Ohne Aufteilung darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(ids, cut)}. ${TODO}Prüfen Sie die CO₂-Kosten und die Beträge der Lieferungen und Positionen.`,
           plantSubject)
       } else {
         booked = true
@@ -10724,14 +10744,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           // 15.1 Nr. 3: Ob ein Ausweis neben der Abrechnung des Messdienstes die Kürzung heilt, ist offen.
           warn('co2.service-unsplit-healed',
             `${where}: Der Messdienst hat die CO₂-Kosten nicht aufgeteilt. Mietfuchs teilt sie aus den Rechnungen auf, die er angesetzt hat (CO₂-Kosten ${fmtCents(C)}), und zieht den Anteil des Vermieters von ${fmtExactEuro(L)} je Mieter als eigene Zeile ab. ` +
-              `Ob das die Kürzung vermeidet, ist nicht entschieden: § 7 Abs. 3 CO2KostAufG verlangt den Ausweis „in der Heizkostenabrechnung“. Jeder Mieter könnte bis zu ${cut} % kürzen${cutsOn(ids, cut)}. Geben Sie die Aufstellung von Mietfuchs zusammen mit der Abrechnung des Messdienstes heraus.`,
+              `Ob das die Kürzung vermeidet, ist nicht entschieden: § 7 Abs. 3 CO2KostAufG verlangt den Ausweis „in der Heizkostenabrechnung“. Jeder Mieter könnte bis zu ${cut} % kürzen${cutsOn(ids, cut)}. ${TODO}Geben Sie die Aufstellung von Mietfuchs zusammen mit der Abrechnung des Messdienstes heraus.`,
             plantSubject)
           const G = own.serviceGrossCents
           const V = st?.serviceFuelNetCents ?? st?.serviceFuelGrossCents ?? null
           if (G !== null && V !== null && Math.abs(G - V) > SERVICE_FUEL_TOLERANCE_CENTS) {
             warn('co2.service-fuel-mismatch',
               `${where}: Der Messdienst hat Brennstoffkosten von ${fmtCents(V)} angesetzt, die Rechnungen, die Sie als angesetzt gekennzeichnet haben, ergeben ${fmtCents(G)}. ` +
-                'Der Messdienst hat andere Brennstoffkosten angesetzt; prüfen Sie, welche Rechnungen er verwendet hat.',
+                `${TODO}Der Messdienst hat andere Brennstoffkosten angesetzt; prüfen Sie, welche Rechnungen er verwendet hat.`,
               plantSubject)
           }
           warn('co2.share-approximated',
@@ -10740,14 +10760,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         } else if (marked.length === 0) {
           warn('co2.share-approximated',
             `${where}: Keine Position der Heizanlage ist als Brennstoff gekennzeichnet oder mit einer Lieferung verknüpft. Mietfuchs verteilt den CO₂-Anteil des Vermieters deshalb nach dem Anteil an allen Heizkosten. ` +
-              'Das ist eine Näherung, denn die CO₂-Kosten folgen dem Schlüssel des Brennstoffs (§ 7 Abs. 1 Satz 2 CO2KostAufG). Verknüpfen Sie die Positionen der Versorgerrechnung mit ihrer Lieferung.',
+              `Das ist eine Näherung, denn die CO₂-Kosten folgen dem Schlüssel des Brennstoffs (§ 7 Abs. 1 Satz 2 CO2KostAufG). ${TODO}Verknüpfen Sie die Positionen der Versorgerrechnung mit ihrer Lieferung.`,
             plantSubject)
         } else {
           const keys = [...new Set(marked.filter((c) => !c.id.startsWith('fuel:')).map((c) => c.key))]
           if (keys.length > 1) {
             warn('co2.pool-keys',
               `${where}: Die Brennstoffpositionen werden nach verschiedenen Schlüsseln verteilt (${andList(keys.map((k: CostKey) => KEY_LABELS[k] || k))}). ` +
-                'Der CO₂-Anteil des Vermieters folgt jeder Position mit ihrem Schlüssel, denn die CO₂-Kosten sind Teil der Brennstoffkosten (§ 7 Abs. 1 Satz 2 CO2KostAufG). Prüfen Sie, ob die Schlüssel so gewollt sind.',
+                `Der CO₂-Anteil des Vermieters folgt jeder Position mit ihrem Schlüssel, denn die CO₂-Kosten sind Teil der Brennstoffkosten (§ 7 Abs. 1 Satz 2 CO2KostAufG). ${TODO}Prüfen Sie, ob die Schlüssel so gewollt sind.`,
               plantSubject)
           }
         }
@@ -10756,7 +10776,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (amounts.missingGrid.length > 0) {
         warn('co2.half-split-missing',
           `${where}: Für ${andList(amounts.missingGrid.map((l) => `„${l}“`))} fehlen die Netzentgelte. Ab dem ${fmtDay(halfSplitFirstDay())} tragen Sie bei dieser Heizung die Hälfte davon (§ 5a Abs. 1 Nr. 1, Abs. 3 CO2KostAufG). ` +
-            `Ohne die Angabe lässt sich Ihr Anteil nicht abziehen, und jeder Mieter darf seinen Anteil an den Heizkosten um ${cut5a} % kürzen (§ 7 Abs. 5 Satz 3, Abs. 4 CO2KostAufG)${cutsOn(ids, cut5a)}. Tragen Sie die Netzentgelte laut Gasrechnung bei der Lieferung ein.`,
+            `Ohne die Angabe lässt sich Ihr Anteil nicht abziehen, und jeder Mieter darf seinen Anteil an den Heizkosten um ${cut5a} % kürzen (§ 7 Abs. 5 Satz 3, Abs. 4 CO2KostAufG)${cutsOn(ids, cut5a)}. ${TODO}Tragen Sie die Netzentgelte laut Gasrechnung bei der Lieferung ein.`,
           plantSubject)
       }
       if (amounts.missingBio.length > 0) {
@@ -10779,17 +10799,17 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           : `Ihr Anteil an den CO₂-Kosten wird deshalb um ${fmtNum((1 - r.factor) * 100)} % gekürzt (§ 9 Abs. 1 CO2KostAufG).`
         warn('co2.restriction',
           `${where}: Nach Ihrer Angabe stehen öffentlich-rechtliche Vorgaben einer wesentlichen energetischen Verbesserung ${what} entgegen. ${effect} ` +
-            'Darauf können Sie sich nur berufen, wenn Sie den Mietern die Umstände nachweisen (§ 9 Abs. 3 CO2KostAufG); legen Sie den Nachweis der Abrechnung bei.' +
+            `${TODO}Darauf können Sie sich nur berufen, wenn Sie den Mietern die Umstände nachweisen (§ 9 Abs. 3 CO2KostAufG); legen Sie den Nachweis der Abrechnung bei.` +
             // Heizung PR 18 (Abweichung 5 des Plans, Prüfung M6 im Wortlaut der Gegenprüfung).
             (split.adjustments.includes('halfSplit')
-              ? ' Bei einer Heizung nach § 43 GModG kürzt Mietfuchs nur den Anteil nach Stufen, nicht die Hälfte nach § 5a, weil § 9 Abs. 1 CO2KostAufG den Anteil ‚nach § 5, 6, 7 oder 8‘ nennt und § 5a nicht. Das ist eine Auslegung zu Ihren Lasten. Ebenso vertretbar ist, dass § 9 auch diese Hälfte kürzt: Sie gilt ‚in Abweichung von § 5 Absatz 2‘ (§ 5a Abs. 3 Nr. 2), und § 6 Abs. 1 Satz 2 und Abs. 2 Satz 1 beziehen die Kosten nach § 5a Abs. 3 ausdrücklich ein.'
+              ? ` ${FINDING}Bei einer Heizung nach § 43 GModG kürzt Mietfuchs nur den Anteil nach Stufen, nicht die Hälfte nach § 5a, weil § 9 Abs. 1 CO2KostAufG den Anteil ‚nach § 5, 6, 7 oder 8‘ nennt und § 5a nicht. Das ist eine Auslegung zu Ihren Lasten. Ebenso vertretbar ist, dass § 9 auch diese Hälfte kürzt: Sie gilt ‚in Abweichung von § 5 Absatz 2‘ (§ 5a Abs. 3 Nr. 2), und § 6 Abs. 1 Satz 2 und Abs. 2 Satz 1 beziehen die Kosten nach § 5a Abs. 3 ausdrücklich ein.`
               : ''),
           plantSubject)
       }
       if (pot.period.short) {
         warn('co2.short-period-agreed',
           `${where}: Die Heizperiode ist kürzer als ein Jahr. Mietfuchs kürzt die Grenzen der Stufentabelle im Verhältnis der Tage (§ 5 Abs. 1 Satz 4 CO2KostAufG). ` +
-            'Das Gesetz kürzt bei einem „vereinbarten“ Abrechnungszeitraum unter einem Jahr; ob ein Rumpf, den Sie selbst gesetzt haben, vereinbart ist, ist nicht geklärt. Prüfen Sie Ihren Mietvertrag.',
+            `${TODO}Das Gesetz kürzt bei einem „vereinbarten“ Abrechnungszeitraum unter einem Jahr; ob ein Rumpf, den Sie selbst gesetzt haben, vereinbart ist, ist nicht geklärt. Prüfen Sie Ihren Mietvertrag.`,
           plantSubject)
       }
       const L = split.landlordRaw
@@ -10872,7 +10892,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
               `Weil die Wärme nach Ihrer Angabe nach § 11 HeizkostenV ausgenommen ist, nennt Mietfuchs nur ${cut} % des Anteils am Warmwasser${waterCutsOn([pot.plantId], cut)}: Gekürzt werden darf nur, „soweit“ entgegen den Vorschriften der Verordnung abgerechnet wird (§ 12 Abs. 1 Satz 1), und für die ausgenommene Wärme gelten sie nicht (§ 11 Abs. 1). Das ist eine Auslegung von Mietfuchs, entschieden ist es nicht; ` +
               `bis zum Betrag auf Wärme und Warmwasser insgesamt ist eine Kürzung deshalb nicht ausgeschlossen${cutsOn(ids, cut).replace(/^, hier( höchstens)?: /, ', das wären$1 ')}. `
             : `Sonst darf jeder Mieter seinen gesamten Anteil an den Heiz- und Warmwasserkosten um ${cut} % kürzen (§ 9 Abs. 2 Satz 1, § 12 Abs. 1 Satz 1 HeizkostenV; BGH, Urteil vom 12.01.2022, VIII ZR 151/20)${cutsOn(ids, cut)}. `) +
-          'Trifft die Voraussetzung bei Ihnen zu, bestätigen Sie das auf der Seite Heizkosten und bewahren einen Nachweis auf.',
+          `${TODO}Trifft die Voraussetzung bei Ihnen zu, bestätigen Sie das auf der Seite Heizkosten und bewahren einen Nachweis auf.`,
         plantSubject)
     }
   }
@@ -10946,7 +10966,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           subject)
       } else {
         warn('heating.estimate-stale',
-          `${head}Mietfuchs rechnet die Schätzung deshalb nicht, und ${name} gilt als nicht erfasst. Wählen Sie auf der Seite Heizkosten unter „Schätzung (§ 9a)“ bei ${name} „✎ Bearbeiten“.`,
+          `${head}Mietfuchs rechnet die Schätzung deshalb nicht, und ${name} gilt als nicht erfasst. ${TODO}Wählen Sie auf der Seite Heizkosten unter „Schätzung (§ 9a)“ bei ${name} „✎ Bearbeiten“.`,
           subject)
       }
     }
@@ -10986,14 +11006,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (device !== null && !snapshot.meters.some((m) => m.unitId === e.unitId && m.type === device && (m.heatingPlantId ?? null) === null) && line('no-device')) {
         warn('heating.estimate-no-device',
           `${where}: ${name} hat ${DEVICE_TEXT[device]} mehr, für die eine Schätzung nach § 9a ${potWord(pot)} steht. Die Schätzung zählt weiter. ` +
-            '§ 9a setzt ein Gerät voraus, das den Verbrauch nicht ordnungsgemäß erfasst hat; wurde das defekte Gerät ausgebaut, legen Sie das neue auf der Seite Zähler an. Hatte die Wohnung nie ein Gerät, ist das kein Fall des § 9a, sondern der Ausstattungspflicht (§§ 4, 5 HeizkostenV).',
+            `${TODO}§ 9a setzt ein Gerät voraus, das den Verbrauch nicht ordnungsgemäß erfasst hat; wurde das defekte Gerät ausgebaut, legen Sie das neue auf der Seite Zähler an. ${FINDING}Hatte die Wohnung nie ein Gerät, ist das kein Fall des § 9a, sondern der Ausstattungspflicht (§§ 4, 5 HeizkostenV).`,
           subject)
       }
       // Durchsicht von #242, G-M2: Die Schätzung der ganzen Heizperiode liegt unter dem, was ein Nutzer bis zum Wechsel abgelesen hat.
       if (kept.length > 0 && keptSum > e.value && line('below-measured')) {
         warn('heating.estimate-below-measured',
           `${where}: Die Schätzung ${potWord(pot)} von ${name} (${amount(e.value, unitOfPot)} für die ganze Heizperiode) ist kleiner als der Verbrauch, den ${andList(kept.map(userName))} bis zum Wechsel abgelesen ${kept.length === 1 ? 'hat' : 'haben'} (${amount(keptSum, unitOfPot)}). ` +
-            'Prüfen Sie die Schätzung; für die ganze Heizperiode der Wohnung ist sie wahrscheinlich zu niedrig.',
+            `${TODO}Prüfen Sie die Schätzung; für die ganze Heizperiode der Wohnung ist sie wahrscheinlich zu niedrig.`,
           subject)
       }
       if (!line('estimate')) continue
@@ -11012,12 +11032,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         if (e.confirmed) {
           warn('heating.estimate-complete',
             `${headOf(false)} Die Ablesungen von ${name} sind vollständig; Mietfuchs ersetzt sie durch die Schätzung, weil Sie sie als unbrauchbar markiert haben (${why}). ` +
-              'Das ist nur zulässig, wenn das Gerät den Verbrauch nicht ordnungsgemäß erfasst hat (§ 9a Abs. 1 HeizkostenV); bewahren Sie den Nachweis auf, etwa einen Prüfbericht.',
+              `${TODO}Das ist nur zulässig, wenn das Gerät den Verbrauch nicht ordnungsgemäß erfasst hat (§ 9a Abs. 1 HeizkostenV); bewahren Sie den Nachweis auf, etwa einen Prüfbericht.`,
             subject)
         } else {
           warn('heating.estimate-unconfirmed',
             `${head} Die Ablesungen von ${name} sind vollständig, und die Schätzung ist noch nicht bestätigt. Neben vollständigen Ablesungen darf nur geschätzt werden, wenn das Gerät den Verbrauch nicht ordnungsgemäß erfasst hat (§ 9a Abs. 1 HeizkostenV), etwa weil es falsch anzeigt. ` +
-              'Bestätigen Sie die Schätzung auf der Seite Heizkosten, oder entfernen Sie sie; dann gilt die Ablesung.',
+              `${TODO}Bestätigen Sie die Schätzung auf der Seite Heizkosten, oder entfernen Sie sie; dann gilt die Ablesung.`,
             subject)
         }
         continue
@@ -11026,12 +11046,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // Durchsicht von #242, R-I6: was der BGH entschieden hat, nicht als allgemeiner Leitsatz.
         warn('heating.estimate-unconfirmed',
           `${head}${split}${whole} Die Schätzung ist noch nicht bestätigt. Geschätzt werden darf nur, wenn der Verbrauch wegen Geräteausfalls oder aus einem anderen zwingenden Grund nicht ordnungsgemäß erfasst werden kann (§ 9a Abs. 1 HeizkostenV). ` +
-            'Auch ein Ablesefehler ist ein solcher Grund, wenn sich der Wert nicht mehr ermitteln lässt; im entschiedenen Fall war die Ablesung nicht nachholbar (BGH VIII ZR 373/04). Lässt sich ein Wert noch ablesen, ist er abzulesen. ' +
-            'Bestätigen Sie die Schätzung auf der Seite Heizkosten, oder tragen Sie die Ablesung nach und entfernen die Schätzung.',
+            `${REASON}Auch ein Ablesefehler ist ein solcher Grund, wenn sich der Wert nicht mehr ermitteln lässt; im entschiedenen Fall war die Ablesung nicht nachholbar (BGH VIII ZR 373/04). ${FINDING}Lässt sich ein Wert noch ablesen, ist er abzulesen. ` +
+            `${TODO}Bestätigen Sie die Schätzung auf der Seite Heizkosten, oder tragen Sie die Ablesung nach und entfernen die Schätzung.`,
           subject)
       } else {
         warn('heating.estimated',
-          `${head}${split}${whole} Lässt sich der Wert doch noch ablesen, ist er abzulesen; entfernen Sie dann die Schätzung.`,
+          `${head}${split}${whole} ${TODO}Lässt sich der Wert doch noch ablesen, ist er abzulesen; entfernen Sie dann die Schätzung.`,
           subject)
       }
     }
@@ -11076,7 +11096,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           `${where}: Der Verbrauch ${potWord(p)} beruht auf geschätzten Ablesungen bei ${andList(flagged.map((u) => u.unit.name))}${t.estimatedArea > 0 ? ` und auf Schätzungen nach § 9a für ${fmtNum(t.estimatedArea)} ${qm}` : ''}${t.unequipped.length > 0 ? `, bei ${andList(unequippedNames(sp, p))} ohne ${deviceWord(sp, p)} auf dem Durchschnitt der abgelesenen Wohnungen` : ''}; betroffen sind ${fmtNum(affected)} von ${fmtNum(t.area)} ${qm} (${fmtPercent((affected * 100) / t.area)} %). ` +
             `Das ${hkvEstimateThreshold.describe(limit)} ${raum ? 'des für die Verteilung maßgeblichen umbauten Raums' : 'der für die Verteilung maßgeblichen Fläche'}; dann sind die Kosten ${p === 'heating' ? 'der Heizung' : 'des Warmwassers'} ausschließlich nach ${raum ? 'umbautem Raum' : 'Fläche'} zu verteilen (§ 9a Abs. 2 HeizkostenV). ` +
             'Mietfuchs rechnet weiter nach Verbrauch mit den geschätzten Ständen. ' +
-            `Tragen Sie die Schätzung stattdessen auf der Seite Heizkosten unter „Schätzung (§ 9a)“ ein; dann verteilt Mietfuchs ${p === 'heating' ? 'die Heizung' : 'das Warmwasser'} nach ${raum ? 'umbautem Raum' : 'Fläche'}. Lassen sich die Stände noch ablesen, tragen Sie die Ablesungen nach.`,
+            `${TODO}Tragen Sie die Schätzung stattdessen auf der Seite Heizkosten unter „Schätzung (§ 9a)“ ein; dann verteilt Mietfuchs ${p === 'heating' ? 'die Heizung' : 'das Warmwasser'} nach ${raum ? 'umbautem Raum' : 'Fläche'}. Lassen sich die Stände noch ablesen, tragen Sie die Ablesungen nach.`,
           subject)
       }
     }
@@ -11105,8 +11125,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const renewableText = hkvRenewableExemption.describe(law(hkvRenewableExemption, { period: lawPeriod }, lawLog))
       warn('heating.heat-pump-majority-open',
         `${where}: Für diesen Abrechnungszeitraum galten die Vorschriften der Heizkostenverordnung zur Verteilung nicht für Gebäude, die überwiegend mit Wärme aus ${renewableText} versorgt werden. ` +
-          'Ob Ihr Gebäude dazu gehört, hängt davon ab, ob die Wärmepumpe mehr als die Hälfte der Wärme liefert; beantworten Sie die Frage bei der Heizanlage. ' +
-          'Bis dahin rechnet Mietfuchs, als liefere sie mehr als die Hälfte (Festlegung von Mietfuchs); die Ausnahme muss im Streit der Vermieter belegen. ' +
+          `${TODO}Ob Ihr Gebäude dazu gehört, hängt davon ab, ob die Wärmepumpe mehr als die Hälfte der Wärme liefert; beantworten Sie die Frage bei der Heizanlage. ` +
+          `${FINDING}Bis dahin rechnet Mietfuchs, als liefere sie mehr als die Hälfte (Festlegung von Mietfuchs); die Ausnahme muss im Streit der Vermieter belegen. ` +
           (notByConsumption
             ? `Galt die Verordnung doch, darf jeder Mieter seinen Anteil um ${cut} % kürzen, soweit nicht nach Verbrauch verteilt ist (§ 12 Abs. 1 Satz 1 HeizkostenV)${cutsOn(ids, cut)}. Mietfuchs zieht nichts ab.`
             : `Mietfuchs hat nach dem erfassten Verbrauch verteilt; eine Kürzung um ${cut} % nach § 12 Abs. 1 Satz 1 HeizkostenV käme nur in Betracht, soweit nicht nach Verbrauch verteilt ist.`),
@@ -11114,7 +11134,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
     // § 6a Abs. 3 HeizkostenV: seit Heizung PR 14 im Abschnitt „Pflichtangaben und Ausnahmen“ unten
     // (`heating.info-incomplete`), statt der Warnung `heating.self-6a-missing` aus der Durchsicht von #239.
-    const farText = ' Liegt im Winter ein Monat oder mehr dazwischen, gilt eine solche Abweichung nach der Kommentarliteratur grundsätzlich als nicht zulässig; lesen Sie künftig zum Stichtag ab oder nutzen Sie den Stichtagswert des Geräts (⟨Norm offen: VDI 2077⟩).'
+    const farText = ` ${TODO}Liegt im Winter ein Monat oder mehr dazwischen, gilt eine solche Abweichung nach der Kommentarliteratur grundsätzlich als nicht zulässig; lesen Sie künftig zum Stichtag ab oder nutzen Sie den Stichtagswert des Geräts (⟨Norm offen: VDI 2077⟩).`
     for (const f of sp.plan.findings) {
       if (f.kind === 'datesDiffer') {
         warn(f.far ? 'heating.reading-dates-far' : 'heating.reading-dates-differ',
@@ -11203,11 +11223,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const missingDevices = noDevicePots.length === 0
         ? ''
         : sp.capture === 'serviceValues'
-          ? ` Für ${noDevicePots.map((p) => POT_NAME[p]).join(' und ')} sind keine Werte des Ablesedienstes eingetragen. Tragen Sie sie auf der Seite „Heizkosten“ ein.`
-          : ` Für ${noDevicePots.map((p) => POT_NAME[p]).join(' und ')} ist an keiner Wohnung ein ${[...new Set(noDevicePots.map(deviceOf))].join(' bzw. ')} angelegt. Legen Sie die Geräte auf der Seite „Zähler“ an und tragen Sie dort die Ablesungen zu Beginn und Ende der Heizperiode ein.`
+          ? ` Für ${noDevicePots.map((p) => POT_NAME[p]).join(' und ')} sind keine Werte des Ablesedienstes eingetragen. ${TODO}Tragen Sie sie auf der Seite „Heizkosten“ ein.`
+          : ` Für ${noDevicePots.map((p) => POT_NAME[p]).join(' und ')} ist an keiner Wohnung ein ${[...new Set(noDevicePots.map(deviceOf))].join(' bzw. ')} angelegt. ${TODO}Legen Sie die Geräte auf der Seite „Zähler“ an und tragen Sie dort die Ablesungen zu Beginn und Ende der Heizperiode ein.`
       warn('heating.no-consumption',
         `${where}: Für ${unmeasured.map((p) => POT_NAME[p]).join(' und ')} ist kein Verbrauch erfasst; Mietfuchs verteilt ${unmeasured.length === 1 ? 'diesen Teil' : 'die Kosten'} nur nach ${unmeasured.every((p) => basisUnitOf(sp, p) === 'm³') ? 'umbautem Raum' : unmeasured.some((p) => basisUnitOf(sp, p) === 'm³') ? 'umbautem Raum bzw. Fläche' : 'Fläche'}. ` +
-          `Die Heizkostenverordnung verlangt, ${hkvConsumptionShare.describe(share)} nach dem erfassten Verbrauch zu verteilen; sonst darf jeder Mieter seinen Anteil um ${cut} % kürzen (§ 12 Abs. 1 Satz 1 HeizkostenV)${amounts}.${missingCapture}${missingDevices}`,
+          `${FINDING}Die Heizkostenverordnung verlangt, ${hkvConsumptionShare.describe(share)} nach dem erfassten Verbrauch zu verteilen; sonst darf jeder Mieter seinen Anteil um ${cut} % kürzen (§ 12 Abs. 1 Satz 1 HeizkostenV)${amounts}.${missingCapture}${missingDevices}`,
         // #761: Fehlen die Geräte, legt man sie auf der Seite Zähler an; dorthin führt dann der Knopf.
         noDevicePots.length > 0 && sp.capture !== 'serviceValues' ? { kind: 'heatingDevices', id: plant.id } : subject)
     }
@@ -11249,7 +11269,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
             `Die Mieter ${one ? 'dieser Wohnung' : 'dieser Wohnungen'} dürfen ihren Anteil an den Kosten ${potText} um ${cut} % kürzen (§ 12 Abs. 1 Satz 1 HeizkostenV)${sure.length > 0 ? `, hier${inPot}: ${andList(sure)}` : ''}. ` +
             (others.length > 0 ? `Vorsorglich, weil nicht entschieden (Auslegung), auch die übrigen: ${andList(others)}. ` : '') +
             'Mietfuchs zieht nichts ab; die Kürzung muss der Mieter erklären. ' +
-            `Legen Sie ${one ? 'das Gerät' : 'die Geräte'} auf der Seite „Zähler“ an (§ 4 Abs. 1 und 2 HeizkostenV). War eines eingebaut und ist ausgefallen, legen Sie es dort an und schätzen Sie den Verbrauch unter „Schätzung (§ 9a)“.`,
+            `${TODO}Legen Sie ${one ? 'das Gerät' : 'die Geräte'} auf der Seite „Zähler“ an (§ 4 Abs. 1 und 2 HeizkostenV). War eines eingebaut und ist ausgefallen, legen Sie es dort an und schätzen Sie den Verbrauch unter „Schätzung (§ 9a)“.`,
           { kind: 'heatingDevices', id: plant.id })
       }
     }
@@ -11264,7 +11284,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         warn('heating.water-unconnected',
           `${where}: Keine Wohnung an dieser Anlage hat einen Anschluss an das Warmwasser (Stammdaten der Wohnung, „Weitere Angaben - Anschlüsse“), die Anlage ist aber mit Warmwasser eingerichtet. ` +
             `Mietfuchs verteilt die Heizung; den Teil Warmwasser von ${fmtCents(kw)} trägt kein Mieter, er steht bei Ihnen (Festlegung von Mietfuchs). ` +
-            'Bereitet die Anlage kein Warmwasser für die Wohnungen, wählen Sie bei der Einrichtung der eigenen Heizkostenabrechnung (Stammdaten, Karte „Heizung“) auf „Bereitet diese Heizung auch das Warmwasser?“ die Antwort „Es gibt kein zentrales Warmwasser“; dann gehören diese Kosten zur Heizung. ' +
+            `${TODO}Bereitet die Anlage kein Warmwasser für die Wohnungen, wählen Sie bei der Einrichtung der eigenen Heizkostenabrechnung (Stammdaten, Karte „Heizung“) auf „Bereitet diese Heizung auch das Warmwasser?“ die Antwort „Es gibt kein zentrales Warmwasser“; dann gehören diese Kosten zur Heizung. ` +
             'Beziehen die Wohnungen ihr Warmwasser doch von dieser Anlage, setzen Sie bei ihnen den Haken „Warmwasser“.',
           subject)
       }
@@ -11290,7 +11310,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       warn('heating.heat-pump-capture',
         `${where}: Bei dieser Wärmepumpe wurde der Verbrauch am ${fmtDay(rule.capturedBy)} noch nicht erfasst. Die Heizkostenverordnung gilt für sie erst ab dem Abrechnungszeitraum, der nach dem Einbau der Erfassung beginnt (§ 12 Abs. 3 HeizkostenV)` +
           `${on ? `, also ab dem Abrechnungszeitraum, der nach dem ${fmtDay(on)} beginnt` : `; einzubauen ist sie bis zum ${fmtDay(rule.installBy)}`}. ` +
-          'Bis dahin gilt die Verteilung laut Mietvertrag, und Kürzungen nach § 12 Abs. 1 HeizkostenV entfallen. Mietfuchs verteilt nach den erfassten Werten, wie Sie es eingerichtet haben; prüfen Sie, ob der Mietvertrag das deckt.',
+          `Bis dahin gilt die Verteilung laut Mietvertrag, und Kürzungen nach § 12 Abs. 1 HeizkostenV entfallen. ${TODO}Mietfuchs verteilt nach den erfassten Werten, wie Sie es eingerichtet haben; prüfen Sie, ob der Mietvertrag das deckt.`,
         subject)
     }
     // Zeitanteilig statt nach Gradtagen und umgekehrt (§ 9b Abs. 2): beide Beträge (#314: auch für Leerstand und
@@ -11401,14 +11421,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       warn('heating.exemption',
         `${where}: Sie haben angegeben, dass die Heizkostenverordnung für diese Anlage nach § 11 HeizkostenV nicht gilt${since(rules.fromPeriod.exemption)}: ${exemptionText(rules.exemption, hPeriod)}. ` +
           'Soweit die Ausnahme reicht, gelten ihre Vorschriften zur Erfassung, zur Verteilung und zu den Informationen nach § 6a nicht, und Mietfuchs nennt dafür keine Kürzung nach § 12 HeizkostenV. ' +
-          'Verteilt wird dann nach dem Mietvertrag; ist dort nichts anderes vereinbart, nach der Wohnfläche, und Kosten, die von einem erfassten Verbrauch abhängen, nach einem Maßstab, der dem Verbrauch Rechnung trägt (§ 556a Abs. 1 BGB). Mietfuchs verteilt, wie Sie die Positionen erfasst haben. Bewahren Sie den Nachweis für die Ausnahme auf. ' +
+          `Verteilt wird dann nach dem Mietvertrag; ist dort nichts anderes vereinbart, nach der Wohnfläche, und Kosten, die von einem erfassten Verbrauch abhängen, nach einem Maßstab, der dem Verbrauch Rechnung trägt (§ 556a Abs. 1 BGB). Mietfuchs verteilt, wie Sie die Positionen erfasst haben. ${TODO}Bewahren Sie den Nachweis für die Ausnahme auf. ` +
           (scope === 'heat'
-            ? 'Die Ausnahme betrifft nach Ihrer Angabe nur die Wärme. Für das Warmwasser gilt § 11 nur „entsprechend“ (Abs. 2), also mit eigener Prüfung; Mietfuchs rechnet das Warmwasser deshalb weiter nach der Verordnung ab, mit den Angaben nach § 6a und den Kürzungsrechten, und beziffert Kürzungen nur auf den Anteil Warmwasser. ' +
-              'Die CO₂-Kosten teilt Mietfuchs weiter auf: Das CO2KostAufG gilt nach der Begründung nicht für Räume im Sinne von § 11 HeizkostenV, „in denen keine Heizkostenabrechnung durchgeführt wird“ (BT-Drs. 20/3172, S. 28, zu § 2 Abs. 6 des Entwurfs, heute § 2 Abs. 7 CO2KostAufG), und hier wird das Warmwasser nach der Verordnung abgerechnet. Dass das schon genügt, ist eine Auslegung von Mietfuchs. Betrifft die Ausnahme auch das Warmwasser, geben Sie das auf der Seite Heizkosten an. '
+            ? `${FINDING}Die Ausnahme betrifft nach Ihrer Angabe nur die Wärme. Für das Warmwasser gilt § 11 nur „entsprechend“ (Abs. 2), also mit eigener Prüfung; Mietfuchs rechnet das Warmwasser deshalb weiter nach der Verordnung ab, mit den Angaben nach § 6a und den Kürzungsrechten, und beziffert Kürzungen nur auf den Anteil Warmwasser. ` +
+              `${REASON}Die CO₂-Kosten teilt Mietfuchs weiter auf: Das CO2KostAufG gilt nach der Begründung nicht für Räume im Sinne von § 11 HeizkostenV, „in denen keine Heizkostenabrechnung durchgeführt wird“ (BT-Drs. 20/3172, S. 28, zu § 2 Abs. 6 des Entwurfs, heute § 2 Abs. 7 CO2KostAufG), und hier wird das Warmwasser nach der Verordnung abgerechnet. ${FINDING}Dass das schon genügt, ist eine Auslegung von Mietfuchs. ${TODO}Betrifft die Ausnahme auch das Warmwasser, geben Sie das auf der Seite Heizkosten an. `
             : rules.exemptionBillingAgreed
-              ? 'Weil Sie mit den Mietern eine Abrechnung der Heiz- und Warmwasserkosten vereinbart haben, teilt Mietfuchs die CO₂-Kosten nach dem CO2KostAufG auf (§ 2 Abs. 7 CO2KostAufG). '
-              : 'Die CO₂-Kosten werden in diesem Fall nicht nach dem CO2KostAufG aufgeteilt (§ 2 Abs. 7 CO2KostAufG; nach der Begründung, soweit „keine Heizkostenabrechnung durchgeführt wird“, BT-Drs. 20/3172, S. 28), außer Sie haben mit den Mietern eine Abrechnung der Heiz- und Warmwasserkosten vereinbart; das geben Sie auf der Seite Heizkosten an. ') +
-          'Die Verordnung stellt auf Räume ab; Mietfuchs wendet die Ausnahme auf die ganze Anlage an (Vereinfachung).',
+              ? `${FINDING}Weil Sie mit den Mietern eine Abrechnung der Heiz- und Warmwasserkosten vereinbart haben, teilt Mietfuchs die CO₂-Kosten nach dem CO2KostAufG auf (§ 2 Abs. 7 CO2KostAufG). `
+              : `${FINDING}Die CO₂-Kosten werden in diesem Fall nicht nach dem CO2KostAufG aufgeteilt (§ 2 Abs. 7 CO2KostAufG; nach der Begründung, soweit „keine Heizkostenabrechnung durchgeführt wird“, BT-Drs. 20/3172, S. 28), außer Sie haben mit den Mietern eine Abrechnung der Heiz- und Warmwasserkosten vereinbart; das geben Sie auf der Seite Heizkosten an. `) +
+          `${FINDING}Die Verordnung stellt auf Räume ab; Mietfuchs wendet die Ausnahme auf die ganze Anlage an (Vereinfachung).`,
         subject)
     }
     if (scope === 'both') continue
@@ -11581,15 +11601,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       }
       const incomplete = [...byGaps.values()].map((g) => `${monthRanges(g.months)} (${g.gaps.join('; ')})`)
       const cutText = (remoteIds.length > 0 || otherIds.length === 0
-        ? `Fehlt die Information oder ist sie unvollständig, darf ${mixed ? 'ein Mieter, dessen Wohnung fernablesbar ausgestattet ist,' : 'jeder betroffene Mieter'} seinen Anteil${waterWord} um ${cut} % kürzen (§ 12 Abs. 1 Satz 3 HeizkostenV)${amountsOf(remoteIds)}. `
+        ? `${FINDING}Fehlt die Information oder ist sie unvollständig, darf ${mixed ? 'ein Mieter, dessen Wohnung fernablesbar ausgestattet ist,' : 'jeder betroffene Mieter'} seinen Anteil${waterWord} um ${cut} % kürzen (§ 12 Abs. 1 Satz 3 HeizkostenV)${amountsOf(remoteIds)}. `
         : '') +
         (otherIds.length > 0
-          ? `Bei ${andList(otherIds.map(nameOf))} ist die Wohnung nicht oder nur zum Teil fernablesbar ausgestattet; auch dort ist eine Kürzung um ${cut} % möglich${amountsOf(otherIds)}. `
+          ? `${FINDING}Bei ${andList(otherIds.map(nameOf))} ist die Wohnung nicht oder nur zum Teil fernablesbar ausgestattet; auch dort ist eine Kürzung um ${cut} % möglich${amountsOf(otherIds)}. `
           : '') +
         (mixed
-          ? 'Sind im Haus nur einige Geräte fernablesbar, ist nach der Verordnungsbegründung im Einzelfall zu prüfen, ob die monatliche Information möglich und zumutbar ist (BR-Drs. 643/21, S. 18); dass Mietfuchs die Kürzung trotzdem nennt, ist eine Auslegung zu Ihren Lasten. '
+          ? `${FINDING}Sind im Haus nur einige Geräte fernablesbar, ist nach der Verordnungsbegründung im Einzelfall zu prüfen, ob die monatliche Information möglich und zumutbar ist (BR-Drs. 643/21, S. 18); dass Mietfuchs die Kürzung trotzdem nennt, ist eine Auslegung zu Ihren Lasten. `
           : '') +
-        `Ob schon ein einzelner fehlender Monat die volle Kürzung erlaubt, ist nicht höchstrichterlich geklärt; Mietfuchs rechnet vorsorglich mit den vollen ${cut} % (Auslegung). `
+        `${FINDING}Ob schon ein einzelner fehlender Monat die volle Kürzung erlaubt, ist nicht höchstrichterlich geklärt; Mietfuchs rechnet vorsorglich mit den vollen ${cut} % (Auslegung). `
       const namedHere = affected.filter((id) => named.includes(id))
       const namedText = namedHere.length === 0
         ? ''
@@ -11599,14 +11619,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const unknownPart = unknownText(unknown)
       warn('heating.monthly-info',
         `${where}: Nach Ihren Angaben sind Zähler oder Heizkostenverteiler fernablesbar. Dann steht den Mietern seit dem ${fmtDay(monthly.validFrom ?? '')} jeden Monat eine Verbrauchsinformation zu (§ 6a Abs. 1 und 2 HeizkostenV): der Verbrauch des Monats in Kilowattstunden, der Vergleich mit dem Vormonat und dem entsprechenden Monat des Vorjahres, soweit diese Daten erhoben worden sind, und der Vergleich mit einem Durchschnittsnutzer derselben Nutzerkategorie. ` +
-          'Mietfuchs verlangt sie für jeden Monat, auch außerhalb der Heizperiode: Die Verordnung sagt nur „monatlich“, das Vorblatt der Begründung nennt „während der Heizperiode“ (BR-Drs. 643/21); das ist eine vorsichtige Auslegung zu Ihren Lasten. ' +
-          (notSent.length > 0 ? `Nicht als mitgeteilt vermerkt: ${monthRanges(notSent)}. ` : '') +
-          (incomplete.length > 0 ? `Unvollständig: ${incomplete.join('; ')}. ` : '') +
+          `${REASON}Mietfuchs verlangt sie für jeden Monat, auch außerhalb der Heizperiode: Die Verordnung sagt nur „monatlich“, das Vorblatt der Begründung nennt „während der Heizperiode“ (BR-Drs. 643/21); das ist eine vorsichtige Auslegung zu Ihren Lasten. ` +
+          (notSent.length > 0 ? `${FINDING}Nicht als mitgeteilt vermerkt: ${monthRanges(notSent)}. ` : '') +
+          (incomplete.length > 0 ? `${FINDING}Unvollständig: ${incomplete.join('; ')}. ` : '') +
           cutText + namedText + (unknownPart ? `${unknownPart.trim()} ` : '') +
           'Das ist dasselbe Kürzungsrecht wie bei fehlenden Angaben zur Heizkostenabrechnung und kommt nicht hinzu: Satz 3 erfasst alle Informationen nach § 6a, und es summieren sich nur Kürzungsrechte aus verschiedenen Sätzen des § 12 Abs. 1 (BR-Drs. 643/21, S. 24 f.). ' +
           'Mietfuchs erstellt die Information aus den Zählerständen am Monatsende auf der Seite Heizkosten in der Karte „Monatliche Verbrauchsinformation“; zukommen lassen müssen Sie sie den Mietern selbst, als Brief oder E-Mail, und dort vermerken, wann. ' +
-          'Bekommen Ihre Mieter sie anders, etwa vom Messdienst als Brief oder E-Mail oder in einem Portal mit einer Nachricht jeden Monat, dass sie dort steht, bestätigen Sie das auf der Seite Heizkosten in der Karte „Ausnahmen und Vereinbarungen“. ' +
-          'Ein Portal ohne diese Nachricht genügt nach der Begründung der Verordnung nicht: Mitgeteilt ist die Information erst, wenn sie den Mieter erreicht (BR-Drs. 643/21, S. 18 f.).',
+          `${TODO}Bekommen Ihre Mieter sie anders, etwa vom Messdienst als Brief oder E-Mail oder in einem Portal mit einer Nachricht jeden Monat, dass sie dort steht, bestätigen Sie das auf der Seite Heizkosten in der Karte „Ausnahmen und Vereinbarungen“. ` +
+          `${FINDING}Ein Portal ohne diese Nachricht genügt nach der Begründung der Verordnung nicht: Mitgeteilt ist die Information erst, wenn sie den Mieter erreicht (BR-Drs. 643/21, S. 18 f.).`,
         subject)
     }
     if (monthly && monthly.coverage !== 'none' && !months) {
@@ -11622,9 +11642,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         `${where}: Nach Ihren Angaben sind Zähler oder Heizkostenverteiler fernablesbar. Dann stehen den Mietern seit dem ${fmtDay(monthly.validFrom ?? '')} monatliche Verbrauchsinformationen zu: der Verbrauch des letzten Monats in Kilowattstunden, der Vergleich mit dem Vormonat und dem entsprechenden Monat des Vorjahres, soweit diese Daten erhoben worden sind, und der Vergleich mit einem Durchschnittsnutzer (§ 6a Abs. 1 und 2 HeizkostenV). ` +
           `Fehlen sie, darf jeder Mieter seinen Anteil${waterWord} um bis zu ${cut} % kürzen (§ 12 Abs. 1 Satz 3 HeizkostenV)${rest.length === 0 ? '.' : ''}${amounts} ` +
           'Das ist dasselbe Kürzungsrecht wie bei fehlenden Angaben zur Heizkostenabrechnung und kommt nicht hinzu: Satz 3 erfasst alle Informationen nach § 6a, und es summieren sich nur Kürzungsrechte aus verschiedenen Sätzen des § 12 Abs. 1 (BR-Drs. 643/21, S. 24 f.). ' +
-          (plant.method !== 'self' ? 'Mietfuchs erstellt diese Informationen nicht. ' : captureOf(plant, key) === 'serviceValues' ? 'Bei Werten des Ablesedienstes erstellt Mietfuchs diese Informationen nicht; meist liefert sie der Ablesedienst. ' : 'Tragen Sie bei den Zählern ein, welche fernablesbar sind; dann erstellt Mietfuchs die Information. ') +
-          'Bekommen Ihre Mieter sie anders, etwa vom Messdienst als Brief oder E-Mail oder in einem Portal mit einer Nachricht jeden Monat, dass sie dort steht, bestätigen Sie das auf der Seite Heizkosten in der Karte „Ausnahmen und Vereinbarungen“. ' +
-          'Ein Portal ohne diese Nachricht genügt nach der Begründung der Verordnung nicht: Mitgeteilt ist die Information erst, wenn sie den Mieter erreicht (BR-Drs. 643/21, S. 18 f.).',
+          (plant.method !== 'self' ? 'Mietfuchs erstellt diese Informationen nicht. ' : captureOf(plant, key) === 'serviceValues' ? 'Bei Werten des Ablesedienstes erstellt Mietfuchs diese Informationen nicht; meist liefert sie der Ablesedienst. ' : `${TODO}Tragen Sie bei den Zählern ein, welche fernablesbar sind; dann erstellt Mietfuchs die Information. `) +
+          `${TODO}Bekommen Ihre Mieter sie anders, etwa vom Messdienst als Brief oder E-Mail oder in einem Portal mit einer Nachricht jeden Monat, dass sie dort steht, bestätigen Sie das auf der Seite Heizkosten in der Karte „Ausnahmen und Vereinbarungen“. ` +
+          `${FINDING}Ein Portal ohne diese Nachricht genügt nach der Begründung der Verordnung nicht: Mitgeteilt ist die Information erst, wenn sie den Mieter erreicht (BR-Drs. 643/21, S. 18 f.).`,
         subject)
     }
     if (!info) continue
@@ -11633,69 +11653,69 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (info.missing.length > 0) {
       const a = amountsFor(infoCut, cut)
       const all = infoCut.length === billed.length
-      parts.push(`Es fehlen: ${andList(info.missing.map((x) => ITEM_TEXT[x]))}${!all ? `, und zwar für ${andList(infoCut.map(nameOf))}` : ''}. ` +
+      parts.push(`${FINDING}Es fehlen: ${andList(info.missing.map((x) => ITEM_TEXT[x]))}${!all ? `, und zwar für ${andList(infoCut.map(nameOf))}` : ''}. ` +
         `Fehlt eine dieser Angaben, darf ${all ? 'jeder Mieter' : 'der Mieter, dem sie fehlt,'} seinen Anteil${waterWord} um ${cut} % kürzen (§ 12 Abs. 1 Satz 3 HeizkostenV)${cutList('hier', a.list, heatingOnCombinedLine(infoCut))}.${unknownText(a.unknown)} ${ONE_RIGHT}`)
     }
     if (info.missing.includes('1a')) {
-      if (info.mixedGeneration) parts.push('Ihre Anlage erzeugt die Wärme mit einem weiteren Erzeuger; den Anteil der Energieträger (Nr. 1 a) kennt Mietfuchs dann nicht. Legen Sie ihn der Abrechnung bei.')
-      else if (info.carriers.length > 1) parts.push('In dieser Heizperiode heizten nacheinander Anlagen mit verschiedenen Energieträgern; ihren Anteil rechnet Mietfuchs aus den Kilowattstunden der Rechnungen, und die fehlen. Tragen Sie die Kilowattstunden bei den Lieferungen ein oder legen Sie den Anteil der Abrechnung bei.')
-      else if (info.district) parts.push('Bei Fernwärme tragen Sie den Faktor der Treibhausgasemissionen und den Primärenergiefaktor laut Versorger ein; die jährliche Menge rechnet Mietfuchs aus den Kilowattstunden der Lieferungen.')
+      if (info.mixedGeneration) parts.push(`${FINDING}Ihre Anlage erzeugt die Wärme mit einem weiteren Erzeuger; den Anteil der Energieträger (Nr. 1 a) kennt Mietfuchs dann nicht. ${TODO}Legen Sie ihn der Abrechnung bei.`)
+      else if (info.carriers.length > 1) parts.push(`${FINDING}In dieser Heizperiode heizten nacheinander Anlagen mit verschiedenen Energieträgern; ihren Anteil rechnet Mietfuchs aus den Kilowattstunden der Rechnungen, und die fehlen. ${TODO}Tragen Sie die Kilowattstunden bei den Lieferungen ein oder legen Sie den Anteil der Abrechnung bei.`)
+      else if (info.district) parts.push(`${FINDING}Bei Fernwärme tragen Sie den Faktor der Treibhausgasemissionen und den Primärenergiefaktor laut Versorger ein; die jährliche Menge rechnet Mietfuchs aus den Kilowattstunden der Lieferungen.`)
     }
     if (info.uncertain.includes('1c')) {
-      parts.push('Keine Position dieser Heizanlage trägt den Teil „Messdienst, Ablesung, Geräte“; die Entgelte für Erfassung, Ablesung und Abrechnung (Nr. 1 c) druckt Mietfuchs deshalb nicht. Sind solche Kosten angefallen, etwa Gerätemiete, Eichung oder Ablesung, ordnen Sie die Position auf der Seite Kosten diesem Teil zu; sind keine angefallen, ist nichts zu tun.')
+      parts.push(`${FINDING}Keine Position dieser Heizanlage trägt den Teil „Messdienst, Ablesung, Geräte“; die Entgelte für Erfassung, Ablesung und Abrechnung (Nr. 1 c) druckt Mietfuchs deshalb nicht. ${TODO}Sind solche Kosten angefallen, etwa Gerätemiete, Eichung oder Ablesung, ordnen Sie die Position auf der Seite Kosten diesem Teil zu; sind keine angefallen, ist nichts zu tun.`)
     }
     // Nr. 4 und 5, wo Mietfuchs sie nicht rechnet (Durchsicht von #243, R-W1): offen, bis der Vermieter bestätigt, dass
     // der Vergleich des Ablesedienstes beiliegt.
     // „jeder übrige Mieter“ neben einem nach § 9a geschätzten (Runde 2, R2-N-K7).
     const anyEstimated = info.users.some((u) => u.estimated)
-    const attach = `Legt Ihr Ablesedienst einen solchen Vergleich bei, bestätigen Sie das mit seiner Quelle in der Karte „Angaben zur Abrechnung (§ 6a)“; sonst darf ${anyEstimated ? 'jeder übrige Mieter' : 'jeder Mieter'} um bis zu ${cut} % kürzen.`
+    const attach = `${TODO}Legt Ihr Ablesedienst einen solchen Vergleich bei, bestätigen Sie das mit seiner Quelle in der Karte „Angaben zur Abrechnung (§ 6a)“; sonst darf ${anyEstimated ? 'jeder übrige Mieter' : 'jeder Mieter'} um bis zu ${cut} % kürzen.`
     if (!info.comparisons && info.scope === 'full' && info.uncertain.includes('4')) {
-      parts.push(`Die Vergleiche nach Nr. 4 und 5 erstellt Mietfuchs nur bei eigener Heizkostenabrechnung. ${attach}`)
+      parts.push(`${FINDING}Die Vergleiche nach Nr. 4 und 5 erstellt Mietfuchs nur bei eigener Heizkostenabrechnung. ${attach}`)
     } else if (info.uncertain.includes('4')) {
       parts.push(`${info.heatExempt
-        ? 'Den Vergleich mit einem Durchschnittsnutzer (Nr. 4) rechnet Mietfuchs mit dem Wärmeverbrauch in kWh; für das Warmwasser allein kann es ihn nicht erstellen.'
-        : 'Heizkostenverteiler zählen Einheiten, keine Kilowattstunden; den Vergleich mit einem Durchschnittsnutzer (Nr. 4) kann Mietfuchs deshalb nicht rechnen.'} ${attach}`)
+        ? `${FINDING}Den Vergleich mit einem Durchschnittsnutzer (Nr. 4) rechnet Mietfuchs mit dem Wärmeverbrauch in kWh; für das Warmwasser allein kann es ihn nicht erstellen.`
+        : `${FINDING}Heizkostenverteiler zählen Einheiten, keine Kilowattstunden; den Vergleich mit einem Durchschnittsnutzer (Nr. 4) kann Mietfuchs deshalb nicht rechnen.`} ${attach}`)
     } else if (info.missing.includes('4')) {
       // #690 Punkt 7: Ohne Werte eines Ablesedienstes hat der Vermieter dessen Vergleichsdaten nicht; der Weg steht in
       // der Hilfe am Feld. Mit Werten eines Ablesedienstes bleibt der Satz wortgleich.
       const byService = group.some((r) => selfPlans.get(r.plantId)?.capture === 'serviceValues')
       parts.push(info.reference === null
-        ? `Für den Vergleich mit einem Durchschnittsnutzer (Nr. 4) tragen Sie einen Vergleichswert in kWh je m² Wohnfläche mit seiner Quelle ein${byService ? ', etwa aus den Vergleichsdaten Ihres Ablesedienstes.' : '. Rechnen Sie ohne Ablesedienst ab, nennt die Hilfe am Feld in der Karte „Angaben zur Abrechnung (§ 6a)“ einen Weg.'} Ein Durchschnitt aus Ihrem eigenen Haus ist kein zulässiger Vergleich: Gemeint sind nach der Begründung der Verordnung anonymisierte Verbraucher aus den Beständen der Ablesedienste (BR-Drs. 643/21, S. 19 und 21).`
-        : 'Für eine Wohnung ohne Wohnfläche lässt sich der Vergleichswert (Nr. 4) nicht umrechnen; tragen Sie die Wohnfläche in den Stammdaten ein.')
+        ? `${FINDING}Für den Vergleich mit einem Durchschnittsnutzer (Nr. 4) tragen Sie einen Vergleichswert in kWh je m² Wohnfläche mit seiner Quelle ein${byService ? ', etwa aus den Vergleichsdaten Ihres Ablesedienstes.' : '. Rechnen Sie ohne Ablesedienst ab, nennt die Hilfe am Feld in der Karte „Angaben zur Abrechnung (§ 6a)“ einen Weg.'} ${REASON}Ein Durchschnitt aus Ihrem eigenen Haus ist kein zulässiger Vergleich: Gemeint sind nach der Begründung der Verordnung anonymisierte Verbraucher aus den Beständen der Ablesedienste (BR-Drs. 643/21, S. 19 und 21).`
+        : `${TODO}Für eine Wohnung ohne Wohnfläche lässt sich der Vergleichswert (Nr. 4) nicht umrechnen; tragen Sie die Wohnfläche in den Stammdaten ein.`)
     }
     if (info.comparisons && info.missing.includes('5')) {
       const unknownPrev = info.users.filter((u) => u.prevUnknown && u.missing.includes('5'))
       // Bei Werten des Ablesedienstes deckt die Bestätigung des beigelegten Vergleichs auch Nr. 5 (Runde 2, R2-N-W1).
       const sp5 = group.some((r) => selfPlans.get(r.plantId)?.capture === 'serviceValues')
       if (unknownPrev.length > 0) {
-        parts.push(`Den Verbrauch von ${andList(unknownPrev.map((u) => nameOf(u.tenancyId)))} im vorhergehenden Abrechnungszeitraum kennt Mietfuchs nicht, weil er dort nicht vollständig oder anders erfasst ist. Legen Sie den Vergleich nach Nr. 5 der Abrechnung bei${sp5 ? ' und bestätigen Sie das mit seiner Quelle in der Karte „Angaben zur Abrechnung (§ 6a)“' : ''}.`)
+        parts.push(`${FINDING}Den Verbrauch von ${andList(unknownPrev.map((u) => nameOf(u.tenancyId)))} im vorhergehenden Abrechnungszeitraum kennt Mietfuchs nicht, weil er dort nicht vollständig oder anders erfasst ist. ${TODO}Legen Sie den Vergleich nach Nr. 5 der Abrechnung bei${sp5 ? ' und bestätigen Sie das mit seiner Quelle in der Karte „Angaben zur Abrechnung (§ 6a)“' : ''}.`)
       }
       if (info.users.some((u) => !u.firstPeriod && !u.prevUnknown && u.missing.includes('5')) && (info.climate.factor === null || info.climate.factorPrev === null)) {
-        parts.push('Für den witterungsbereinigten Vergleich (Nr. 5) tragen Sie die Klimafaktoren dieser und der vorigen Heizperiode mit ihrer Quelle ein, etwa die Klimafaktoren des Deutschen Wetterdienstes zu Ihrer Postleitzahl.')
+        parts.push(`${FINDING}Für den witterungsbereinigten Vergleich (Nr. 5) tragen Sie die Klimafaktoren dieser und der vorigen Heizperiode mit ihrer Quelle ein, etwa die Klimafaktoren des Deutschen Wetterdienstes zu Ihrer Postleitzahl.`)
       }
     }
     // § 9a (Durchsicht von #243, R-W5): Für einen Mieter mit geschätztem Verbrauch gehören die Vergleiche nicht dazu.
     const estimated = info.users.filter((u) => u.estimated)
     if (estimated.length > 0) {
-      parts.push(`Der Verbrauch von ${andList(estimated.map((u) => nameOf(u.tenancyId)))} ist nach § 9a HeizkostenV geschätzt. Abrechnungen in den Fällen des § 9a nimmt die Begründung der Verordnung von § 6a Abs. 3 aus: „Nicht darunter fallen also die Fälle des § 9a und Fälle, in denen eine Ausnahme gemäß § 11 greift“; für sie gelten mindestens die Angaben nach Abs. 5, also Nr. 2 und 3 (BR-Drs. 643/21, S. 19 und 22). ` +
+      parts.push(`${FINDING}Der Verbrauch von ${andList(estimated.map((u) => nameOf(u.tenancyId)))} ist nach § 9a HeizkostenV geschätzt. Abrechnungen in den Fällen des § 9a nimmt die Begründung der Verordnung von § 6a Abs. 3 aus: „Nicht darunter fallen also die Fälle des § 9a und Fälle, in denen eine Ausnahme gemäß § 11 greift“; für sie gelten mindestens die Angaben nach Abs. 5, also Nr. 2 und 3 (BR-Drs. 643/21, S. 19 und 22). ` +
         `Mietfuchs verlangt sie für ${estimated.length === 1 ? 'dieses Mietverhältnis' : 'diese Mietverhältnisse'} deshalb nur in diesem Umfang und nennt dafür keine Kürzung wegen der Nr. 1, 4 und 5; den Vergleich druckt es mit dem geschätzten Wert gekennzeichnet. Dass das je Mieter gilt und nicht für die ganze Abrechnung, ist eine Auslegung von Mietfuchs; der Wortlaut der Verordnung nennt § 9a nicht ausdrücklich.`)
     }
-    if (agreement !== null) parts.push('Eine Vereinbarung über die Verteilung nach § 2 HeizkostenV ersetzt die Informationspflichten nicht.')
-    if (info.uncertain.includes('1a')) parts.push(`Bei einem Fernwärmesystem ab ${law(hkvInfoDistrict, { period: hPeriod }, lawLog).thresholdMw} MW gehören Treibhausgasemissionen und Primärenergiefaktor schon in diese Abrechnung; dann bis zu ${cut} %.`)
+    if (agreement !== null) parts.push(`${FINDING}Eine Vereinbarung über die Verteilung nach § 2 HeizkostenV ersetzt die Informationspflichten nicht.`)
+    if (info.uncertain.includes('1a')) parts.push(`${FINDING}Bei einem Fernwärmesystem ab ${law(hkvInfoDistrict, { period: hPeriod }, lawLog).thresholdMw} MW gehören Treibhausgasemissionen und Primärenergiefaktor schon in diese Abrechnung; dann bis zu ${cut} %.`)
     if (info.uncertain.includes('3')) {
       // Durchsicht von #243, R-K5: beide Seiten des Verbrauchervertrags und die Liste beim Bundesamt für Justiz.
-      parts.push(`${info.scope === 'minimal' ? 'Beruht die Abrechnung nicht auf dem Verbrauch, gehören zu ihr mindestens die Kontaktinformationen, die Mietfuchs druckt, und beim Verbrauchervertrag die Information zur Streitbeilegung (§ 6a Abs. 5 HeizkostenV). ' : ''}` +
-        `Ist Ihr Mietvertrag ein Verbrauchervertrag (§ 310 Abs. 3 BGB: Sie vermieten als Unternehmer im Sinne des § 14 BGB, und der Mieter ist Verbraucher im Sinne des § 13 BGB), gehört die Information zur Streitbeilegung dazu; geben Sie an, ob das zutrifft. Fehlt sie, bis zu ${cut} %.`)
+      parts.push(`${info.scope === 'minimal' ? `${FINDING}Beruht die Abrechnung nicht auf dem Verbrauch, gehören zu ihr mindestens die Kontaktinformationen, die Mietfuchs druckt, und beim Verbrauchervertrag die Information zur Streitbeilegung (§ 6a Abs. 5 HeizkostenV). ` : ''}` +
+        `${TODO}Ist Ihr Mietvertrag ein Verbrauchervertrag (§ 310 Abs. 3 BGB: Sie vermieten als Unternehmer im Sinne des § 14 BGB, und der Mieter ist Verbraucher im Sinne des § 13 BGB), gehört die Information zur Streitbeilegung dazu; geben Sie an, ob das zutrifft. ${FINDING}Fehlt sie, bis zu ${cut} %.`)
     }
     const firsts = info.users.filter((u) => u.firstPeriod && !u.estimated)
     if (info.uncertain.includes('5') && firsts.length > 0) {
       // Wer schon oben einen Betrag hat, bekommt hier keinen zweiten: dasselbe Kürzungsrecht (Runde 2, R2-N-K4).
       const a = amountsFor(firsts.map((u) => u.tenancyId).filter((id) => !infoCut.includes(id)), cut)
-      parts.push(`${andList(firsts.map((u) => nameOf(u.tenancyId)))} ${firsts.length === 1 ? 'wohnte' : 'wohnten'} im vorhergehenden Abrechnungszeitraum noch nicht in der Wohnung; der Vergleich nach Nr. 5 ist für ${firsts.length === 1 ? 'dieses Mietverhältnis' : 'diese Mietverhältnisse'} nicht möglich. Eine Ausnahme dafür nennt die Verordnung nicht; Mietfuchs nennt deshalb bis zu ${cut} % (Auslegung von Mietfuchs)${a.list.length > 0 ? `: ${andList(a.list)}` : ''}. Das ist dasselbe Kürzungsrecht wie bei den übrigen Angaben und der monatlichen Verbrauchsinformation, nicht ein zusätzliches.`)
+      parts.push(`${FINDING}${andList(firsts.map((u) => nameOf(u.tenancyId)))} ${firsts.length === 1 ? 'wohnte' : 'wohnten'} im vorhergehenden Abrechnungszeitraum noch nicht in der Wohnung; der Vergleich nach Nr. 5 ist für ${firsts.length === 1 ? 'dieses Mietverhältnis' : 'diese Mietverhältnisse'} nicht möglich. ${FINDING}Eine Ausnahme dafür nennt die Verordnung nicht; Mietfuchs nennt deshalb bis zu ${cut} % (Auslegung von Mietfuchs)${a.list.length > 0 ? `: ${andList(a.list)}` : ''}. Das ist dasselbe Kürzungsrecht wie bei den übrigen Angaben und der monatlichen Verbrauchsinformation, nicht ein zusätzliches.`)
     }
     if (parts.length > 0) {
       warn(infoCut.length > 0 ? 'heating.info-incomplete' : 'heating.info-open',
-        `${where}: Zur Heizkostenabrechnung gehören die Informationen nach § 6a ${info.scope === 'full' ? 'Abs. 3' : 'Abs. 5'} HeizkostenV. ${parts.join(' ')} Tragen Sie die Angaben auf der Seite Heizkosten in der Karte „Angaben zur Abrechnung (§ 6a)“ ein. Mietfuchs zieht nichts ab; die Kürzung muss der Mieter erklären.`,
+        `${where}: Zur Heizkostenabrechnung gehören die Informationen nach § 6a ${info.scope === 'full' ? 'Abs. 3' : 'Abs. 5'} HeizkostenV. ${parts.join(' ')} ${TODO}Tragen Sie die Angaben auf der Seite Heizkosten in der Karte „Angaben zur Abrechnung (§ 6a)“ ein. ${FINDING}Mietfuchs zieht nichts ab; die Kürzung muss der Mieter erklären.`,
         subject)
     }
   }
@@ -11720,7 +11740,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const co2 = CO2_FUELS.includes(n.plant.energy) ? ' Auch die CO₂-Einstufung beruht dann auf den gelieferten statt den verbrauchten kg (§ 5 Abs. 1 CO2KostAufG).' : ''
     if (n.invalid) {
       warn('fuel.stock-invalid',
-        `${where}: ${n.text} Bis das geklärt ist, verteilt Mietfuchs die Brennstoffrechnungen, wie sie sind, nach ihrem Schlüssel; umzulegen sind aber die Kosten des verbrauchten Brennstoffs (§ 7 Abs. 2 HeizkostenV).${co2} Bitte prüfen Sie den Vorrat und die Lieferungen auf der Seite Heizkosten.`,
+        `${where}: ${n.text} Bis das geklärt ist, verteilt Mietfuchs die Brennstoffrechnungen, wie sie sind, nach ihrem Schlüssel; umzulegen sind aber die Kosten des verbrauchten Brennstoffs (§ 7 Abs. 2 HeizkostenV).${co2} ${TODO}Bitte prüfen Sie den Vorrat und die Lieferungen auf der Seite Heizkosten.`,
         subject)
     } else {
       // Durchsicht von #237, Recht I1: BGH VIII ZR 156/11, Leitsätze 1 und 2 (gelesen am 06.10.2026):
@@ -11732,7 +11752,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       warn('fuel.manual-by-delivery',
         `${where}: ${n.text} Mietfuchs verteilt die Brennstoffrechnungen deshalb, wie sie sind, nach ihrem Schlüssel. Umzulegen sind aber die Kosten der verbrauchten Brennstoffe und ihrer Lieferung (${norm}). ` +
           `Eine Abrechnung nach Lieferungen statt nach dem verbrauchten Brennstoff ist nach BGH VIII ZR 156/11 nicht zulässig; die Abrechnung ist insoweit falsch${cut}.${co2} ` +
-          'Tragen Sie Anfangs- und Endbestand auf der Seite Heizkosten in der Karte „Vorrat“ ein.',
+          `${TODO}Tragen Sie Anfangs- und Endbestand auf der Seite Heizkosten in der Karte „Vorrat“ ein.`,
         subject)
     }
   }
@@ -11753,9 +11773,9 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const ownUnits = plantsHere(item.heatingPlantId)
     warn('co2.item-spans-plants',
       `„${item.description}“ gehört zur Heizanlage „${own}“, wird aber auch auf Wohnungen verteilt, die an ${andList(others.map((o) => `„${o.name}“`))} hängen (${others.map((o) => named(o.unitIds)).join('; ')}). ` +
-        'Mietfuchs teilt die CO₂-Kosten je Heizanlage auf; eine Position über zwei Anlagen gehört zu keiner, deshalb mindert sie keinen CO₂-Abzug, und die Mieter tragen den CO₂-Anteil darin mit. ' +
+        `${FINDING}Mietfuchs teilt die CO₂-Kosten je Heizanlage auf; eine Position über zwei Anlagen gehört zu keiner, deshalb mindert sie keinen CO₂-Abzug, und die Mieter tragen den CO₂-Anteil darin mit. ` +
         `${CO2_NOT_ON_TENANTS} Fehlt die Aufteilung, darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(new Set([item.id]), cut)}. ` +
-        `Wählen Sie an der Position unter „Weitere Optionen: nur bestimmte Wohnungen beteiligen“ die Wohnungen von „${own}“${ownUnits ? ` (${ownUnits})` : ''}, und erfassen Sie den Teil der übrigen Wohnungen als eigene Position ihrer Anlage.`,
+        `${TODO}Wählen Sie an der Position unter „Weitere Optionen: nur bestimmte Wohnungen beteiligen“ die Wohnungen von „${own}“${ownUnits ? ` (${ownUnits})` : ''}, und erfassen Sie den Teil der übrigen Wohnungen als eigene Position ihrer Anlage.`,
       itemSubject(item))
   }
   // Heizpositionen ohne Heizanlage (Entwurf 9.1, 11.1): Mietfuchs kennt den Energieträger nicht und
@@ -11786,7 +11806,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       `${st.tenantName} (${st.unitName}) ${fmtCents(st.rows.filter((r) => r.costItemId === c.id).reduce((a, r) => a + r.shareCents, 0))}`)
     warn('heating.fuel-for-self-supply',
       `„${c.description}“ (${fmtCents(c.amountCents)}) ist eine Brennstoff- oder Energierechnung und wird auch auf Mieter verteilt, die laut Mietverhältnis selbst heizen: ${andList(shares)}. ` +
-        'Bezieht der Mieter Brennstoff oder Wärme selbst, gehört eine Brennstoffrechnung von Ihnen für seine Wohnung nicht in seine Abrechnung. Bitte prüfen Sie die Position: ' +
+        `Bezieht der Mieter Brennstoff oder Wärme selbst, gehört eine Brennstoffrechnung von Ihnen für seine Wohnung nicht in seine Abrechnung. ${TODO}Bitte prüfen Sie die Position: ` +
         'Ist sie eine alte oder versehentlich erfasste Position, löschen Sie sie auf der Seite Kosten; betrifft sie andere Wohnungen, beschränken Sie die Position unter „Weitere Optionen: nur bestimmte Wohnungen beteiligen“ auf diese. ' +
         'Heizt der Mieter nicht selbst, ändern Sie unter Stammdaten am Mietverhältnis die Angabe „Mieter heizt selbst“.',
       itemSubject(c))
@@ -11798,7 +11818,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const one = selfSupplyItems.length === 1
     warn('co2.self-supply-items',
       `${names} ${one ? 'betrifft' : 'betreffen'} eine Heizung, deren Brennstoff oder Wärme der Mieter selbst bezieht. Darin stecken keine CO₂-Kosten, die Sie aufteilen müssten; eine Kürzung nach § 7 Abs. 4 CO2KostAufG kommt dafür nicht in Betracht. ` +
-        'Ihren Anteil an den CO₂-Kosten des Mieters erstatten Sie ihm, wenn er ihn nach § 6 Abs. 2 CO2KostAufG in Textform verlangt; erfassen Sie seine Anzeige auf der Seite Kosten unter „CO₂-Erstattung“.',
+        `${TODO}Ihren Anteil an den CO₂-Kosten des Mieters erstatten Sie ihm, wenn er ihn nach § 6 Abs. 2 CO2KostAufG in Textform verlangt; erfassen Sie seine Anzeige auf der Seite Kosten unter „CO₂-Erstattung“.`,
       itemSubject(selfSupplyItems[0] ?? { id: '' }))
   }
   // Gemischt (Prüfung M3): Wer selbst heizt, trägt zugleich eine Position einer Heizanlage, deren Brennstoff oder
@@ -11829,19 +11849,19 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (!st) continue
     const served = outside.get(tenancyId)
     const selfWay = served !== undefined
-      ? `Seine Wohnung hängt nicht an dieser Heizanlage: Wählen Sie an ${new Set(descriptions).size === 1 ? 'der Position' : 'jeder dieser Positionen'} auf der Seite Kosten unter „Weitere Optionen: nur bestimmte Wohnungen beteiligen“ nur die Wohnungen der Heizanlage${served ? ` (${served})` : ''}.`
+      ? `${TODO}Seine Wohnung hängt nicht an dieser Heizanlage: Wählen Sie an ${new Set(descriptions).size === 1 ? 'der Position' : 'jeder dieser Positionen'} auf der Seite Kosten unter „Weitere Optionen: nur bestimmte Wohnungen beteiligen“ nur die Wohnungen der Heizanlage${served ? ` (${served})` : ''}.`
       : viaCentral.has(tenancyId)
       ? 'Bezieht er den Brennstoff dieser zentralen Heizung über einen eigenen Vertrag, legen Sie dafür keine Heizanlage an: Öffnen Sie die Heizanlage in den Stammdaten in der Karte „Heizung“ mit „✎ Bearbeiten“ und löschen Sie sie dort mit „Löschen …“ (die Heizpositionen bleiben, nur ohne Anlage), ' +
-        'klicken Sie dann auf „Heizung einrichten“ und wählen Sie bei „Wer hat den Liefervertrag für den Brennstoff?“ „Der Mieter, der alle angeschlossenen Wohnungen gemietet hat“. ' +
+        `klicken Sie dann auf „Heizung einrichten“ und wählen Sie bei „Wer hat den Liefervertrag für den Brennstoff?“ ${FINDING}„Der Mieter, der alle angeschlossenen Wohnungen gemietet hat“. ` +
         // #720: Die Etagenheizung mit Vertrag des Mieters ist eine andere Antwort; die Karte entfernt die Anlage dann selbst.
         // #881 (Durchsicht M1): Option und Frage nennen die Einheiten wie die Karte (shared/heatingUnitWords.ts), nach ihren
         // Arten am Ende des Zeitraums; ohne Art wortgleich wie bisher.
-        `Hat jede ${heatingWords.one} ihre eigene Therme oder Heizung mit einem Vertrag des Mieters, klicken Sie stattdessen in der Karte „Heizung“ auf „✎ Bearbeiten“, wählen Sie bei „Womit wird geheizt?“ „${perUnitHeatingLabel(heatingWords)}“ ` +
+        `${TODO}Hat jede ${heatingWords.one} ihre eigene Therme oder Heizung mit einem Vertrag des Mieters, klicken Sie stattdessen in der Karte „Heizung“ auf „✎ Bearbeiten“, wählen Sie bei „Womit wird geheizt?“ ${FINDING}„${perUnitHeatingLabel(heatingWords)}“ ` +
         `und bei „${perUnitContractQuestion(heatingWords)}“ „Der Mieter hat den Vertrag, etwa für die Gastherme“; Mietfuchs entfernt die Heizanlage dann nach einer Rückfrage.`
       : 'Bezieht er den Brennstoff selbst, nehmen Sie seine Wohnung aus der Heizanlage.'
     warn('co2.self-supply-mixed',
       `${st.tenantName} (${st.unitName}) ist in den Stammdaten auf „Mieter heizt selbst“ gestellt, trägt aber einen Anteil an ${andList([...new Set(descriptions)].map((d) => `„${d}“`))} einer Heizanlage, deren Brennstoff oder Wärme Sie beziehen. ` +
-        `Beides zugleich deckt Mietfuchs nicht ab; gerechnet wird wie erfasst, ohne CO₂-Kürzung für diesen Mieter. Heizt der Mieter über Ihre Heizanlage, stellen Sie sein Mietverhältnis unter Heizung auf „Abrechnung“. ${selfWay}`,
+        `Beides zugleich deckt Mietfuchs nicht ab; gerechnet wird wie erfasst, ohne CO₂-Kürzung für diesen Mieter. ${TODO}Heizt der Mieter über Ihre Heizanlage, stellen Sie sein Mietverhältnis unter Heizung auf „Abrechnung“. ${selfWay}`,
       { kind: 'tenancy', id: tenancyId })
   }
   const loose = items.filter((c) => c.category === HEATING_CATEGORY && c.amountCents !== 0 && !inPots.has(c.id) && !spanning.has(c.id) && !selfSupplyItems.includes(c))
@@ -11855,7 +11875,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       warn(firstYear ? 'co2.missing-first-year' : 'co2.fuel-unknown',
         `„${c.description}“ gehört zu keiner Heizanlage. Mietfuchs weiß deshalb nicht, womit für diese Position geheizt wurde, und teilt ihre CO₂-Kosten nicht auf. ` +
           `${co2Duty('Heizt die Anlage mit Gas, Heizöl, Flüssiggas oder Kohle oder weist Ihr Wärmelieferant CO₂-Kosten aus, sind die CO₂-Kosten')} ` +
-          `Fehlt das, darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(new Set([c.id]), cut)}. Ordnen Sie die Position unter Kosten einer Heizanlage zu.`,
+          `Fehlt das, darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(new Set([c.id]), cut)}. ${TODO}Ordnen Sie die Position unter Kosten einer Heizanlage zu.`,
         itemSubject(c))
     }
   }
@@ -11866,7 +11886,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const what =
       `Mietfuchs weiß nicht, womit das Haus geheizt wird. ${co2Duty('Heizen Sie mit Gas, Heizöl, Flüssiggas oder Kohle oder weist Ihr Wärmelieferant CO₂-Kosten aus, sind die CO₂-Kosten')} ` +
       `Fehlt das, darf jeder Mieter seinen Anteil an den Heizkosten um ${cut} % kürzen (§ 7 Abs. 4 CO2KostAufG)${cutsOn(new Set(looseRest.map((c) => c.id)), cut)}. ` +
-      'Richten Sie unter Stammdaten die Heizung ein; dann sagt Mietfuchs, was zu tun ist. ' +
+      `${TODO}Richten Sie unter Stammdaten die Heizung ein; dann sagt Mietfuchs, was zu tun ist. ` +
       // Heizung PR 19: Wer selbst heizt, ist von diesem Hinweis ausgenommen, sobald das Mietverhältnis es sagt.
       'Bezieht der Mieter Brennstoff oder Wärme über einen eigenen Vertrag, etwa für eine Gastherme in der Wohnung, stellen Sie sein Mietverhältnis unter Heizung auf „Mieter heizt selbst“; dann entfällt die Kürzung.'
     const setUp: NoticeSubject = { kind: 'heatingPlant', id: '' }
@@ -11941,7 +11961,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       `Spätestens seit dem ${fmtDay(retrofit.validFrom ?? '')} müssen alle Zähler und Heizkostenverteiler für Heizung und Warmwasser fernablesbar sein (§ 5 Abs. 3 HeizkostenV); ` +
         `Geräte, die nach dem ${fmtDay(retrofit.value.installedUpTo)} eingebaut wurden, müssen es in der Regel schon seit ihrem Einbau sein (§ 5 Abs. 2). Bei fernablesbaren Geräten stehen den Mietern schon seit 2022 monatliche Verbrauchsinformationen zu (§ 6a HeizkostenV). ` +
         `Fehlt das eine oder das andere, darf jeder Mieter seinen Anteil an den Heizkosten um ${remoteCut} % kürzen (§ 12 Abs. 1 HeizkostenV). ` +
-        'Mietfuchs weiß nicht, welche Geräte bei Ihnen eingebaut sind. Prüfen Sie das bitte mit Ihrem Messdienst. Ausgenommen sind Einzelfälle, in denen die Nachrüstung technisch nicht möglich ist, unangemessen aufwendig wäre oder sonst eine unbillige Härte bedeutete (§ 5 Abs. 3 Satz 2), sowie die Fälle des § 11 HeizkostenV. ' +
+        `Mietfuchs weiß nicht, welche Geräte bei Ihnen eingebaut sind. ${TODO}Prüfen Sie das bitte mit Ihrem Messdienst. ${FINDING}Ausgenommen sind Einzelfälle, in denen die Nachrüstung technisch nicht möglich ist, unangemessen aufwendig wäre oder sonst eine unbillige Härte bedeutete (§ 5 Abs. 3 Satz 2), sowie die Fälle des § 11 HeizkostenV. ` +
         'Das gilt nicht für eine Gastherme in der Wohnung mit eigenem Gasvertrag des Mieters. ' +
         'Im Haus mit höchstens zwei Wohnungen, von denen Sie eine selbst bewohnen, gilt das nur, wenn Sie nichts anderes vereinbart haben (§ 2 HeizkostenV).')
   }
@@ -11981,15 +12001,15 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       warn('heating.remote-reading-missing',
         `${which} ${rule} In diesem Zeitraum gilt das für diese Geräte. Jeder Mieter darf seinen Anteil an den Heizkosten deshalb um ${remoteCut} % kürzen (§ 12 Abs. 1 Satz 2 HeizkostenV)` +
           `${cutList('hier', cuts, remoteOnCombinedLine)}.${remoteWaterNote} Mietfuchs zieht nichts ab; die Kürzung muss der Mieter erklären. ` +
-          'Ausgenommen sind ein einzelnes Gerät, das in einem nicht fernablesbaren System ersetzt oder ergänzt wurde (§ 5 Abs. 2 Satz 4), und Fälle, in denen die Nachrüstung technisch nicht möglich ist oder eine unbillige Härte wäre (§ 5 Abs. 3 Satz 2); bewahren Sie dafür einen Nachweis auf.',
+          `${TODO}Ausgenommen sind ein einzelnes Gerät, das in einem nicht fernablesbaren System ersetzt oder ergänzt wurde (§ 5 Abs. 2 Satz 4), und Fälle, in denen die Nachrüstung technisch nicht möglich ist oder eine unbillige Härte wäre (§ 5 Abs. 3 Satz 2); bewahren Sie dafür einen Nachweis auf.`,
         subject)
     } else {
       warn('heating.remote-reading',
         `${which} ${rule} Ob das in diesem Zeitraum schon für diese Geräte gilt, hängt an ihrem Einbaudatum und daran, ob ein einzelnes Gerät in einem System ersetzt oder ergänzt wurde, dessen übrige Geräte nicht fernablesbar sind; dann gilt die Frist für die übrigen (§ 5 Abs. 2 Satz 4). Wenn ja, darf jeder Mieter seinen Anteil an den Heizkosten um bis zu ${remoteCut} % kürzen (§ 12 Abs. 1 Satz 2 HeizkostenV)` +
           `${cutList('hier bis zu', cuts, remoteOnCombinedLine)}.${remoteWaterNote} ` +
           (remote.askInstall
-            ? `Sagen Sie Mietfuchs an der Heizanlage, ob die nicht fernablesbaren Geräte, die nach dem ${fmtDay(newDevices.installedAfter)} eingebaut wurden, einzeln als Ersatz oder Ergänzung in ein bestehendes, nicht fernablesbares System kamen oder ob das System als Ganzes neu installiert wurde; dann rechnet Mietfuchs es genau.`
-            : 'Tragen Sie das Einbaudatum am Zähler oder die Angabe an der Heizanlage ein; dann rechnet Mietfuchs es genau.'),
+            ? `${TODO}Sagen Sie Mietfuchs an der Heizanlage, ob die nicht fernablesbaren Geräte, die nach dem ${fmtDay(newDevices.installedAfter)} eingebaut wurden, einzeln als Ersatz oder Ergänzung in ein bestehendes, nicht fernablesbares System kamen oder ob das System als Ganzes neu installiert wurde; dann rechnet Mietfuchs es genau.`
+            : `${TODO}Tragen Sie das Einbaudatum am Zähler oder die Angabe an der Heizanlage ein; dann rechnet Mietfuchs es genau.`),
         subject)
     }
   }
@@ -12002,7 +12022,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     warn('property.kind-mismatch',
       'Das Objekt ist als Zweifamilienhaus eingetragen, nach den angelegten Wohnungen gilt die Ausnahme des § 2 HeizkostenV aber nicht: ' +
         'Dafür darf das Gebäude höchstens zwei Wohnungen haben, von denen Sie eine selbst bewohnen. Mietfuchs richtet sich nach den Wohnungen; ' +
-        'die Heizkostenverordnung gilt hier ohne diese Ausnahme. Prüfen Sie die Art des Objekts in den Stammdaten oder ob Ihre eigene Wohnung als „Eigennutzung“ angelegt ist.')
+        `die Heizkostenverordnung gilt hier ohne diese Ausnahme. ${TODO}Prüfen Sie die Art des Objekts in den Stammdaten oder ob Ihre eigene Wohnung als „Eigennutzung“ angelegt ist.`)
   }
 
   // Nur Wohnungen, die im Jahr nicht nach Verbrauch gedeckt sind, dürfen kürzen: Eine
@@ -12035,7 +12055,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           (waterPart
             ? `Die Ausnahme nach § 11 HeizkostenV betrifft nach Ihrer Angabe nur die Wärme. Sonst darf jeder Mieter deshalb nur den Anteil Warmwasser an seinem Anteil um ${cut} % kürzen (§ 12 Abs. 1 HeizkostenV); diesen Anteil kennt Mietfuchs bei diesem Schlüssel nicht und nennt keinen Betrag. `
             : `Sonst darf jeder Mieter seinen Anteil um ${cut} % kürzen (§ 12 Abs. 1 HeizkostenV)${cutList('hier', cuts, onCombinedLine((r) => r.costItemId === item.id))}. `) +
-          `Verteilen Sie ${hkvConsumptionShare.describe(share)} nach Verbrauch (eine Position nach Verbrauch mit Wärmezählern, den Rest als eigene Position nach Fläche) oder übernehmen Sie die Abrechnung des Messdienstes als Einzelbeträge.`,
+          `${TODO}Verteilen Sie ${hkvConsumptionShare.describe(share)} nach Verbrauch (eine Position nach Verbrauch mit Wärmezählern, den Rest als eigene Position nach Fläche) oder übernehmen Sie die Abrechnung des Messdienstes als Einzelbeträge.`,
         itemSubject(item))
     } else {
       // § 2: Hier darf anderes vereinbart werden, und ob es vereinbart ist, weiß Mietfuchs nicht.
@@ -12089,7 +12109,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     // Über dem Höchstsatz nennt auch der Mischfall § 10 (Durchsicht des Zweigs); unter dem Mindestsatz bleibt der Text.
     const above = g.consumptionCents * 100 > g.totalCents * share.max
     warn('heating.consumption-share',
-      `Heizung und Warmwasser (${names}): nach Zählern verteilt werden ${fmtNum(pct)} % der Heizkosten. Die Heizkostenverordnung verlangt mindestens ${share.min} und höchstens ${share.max} % nach dem erfassten Verbrauch (§ 7 Abs. 1, § 8 Abs. 1 HeizkostenV). ${above ? `${ABOVE_MAX_SHARE} ` : ''}Bitte die Aufteilung zwischen Verbrauchs- und Grundkosten prüfen.`,
+      `Heizung und Warmwasser (${names}): nach Zählern verteilt werden ${fmtNum(pct)} % der Heizkosten. Die Heizkostenverordnung verlangt mindestens ${share.min} und höchstens ${share.max} % nach dem erfassten Verbrauch (§ 7 Abs. 1, § 8 Abs. 1 HeizkostenV). ${above ? `${ABOVE_MAX_SHARE} ` : ''}${TODO}Bitte die Aufteilung zwischen Verbrauchs- und Grundkosten prüfen.`,
       itemSubject({ id: g.itemIds[0] ?? '' }))
   }
 
@@ -12111,7 +12131,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (item.category !== HEATING_CATEGORY || item.serviceFrom !== undefined || item.serviceTo !== undefined) continue
       warn('period.short-heating-whole',
         `„${item.description}“ (${fmtCents(item.amountCents)}) steht ohne Leistungszeitraum ganz im Rumpfzeitraum ${label}. Heizkosten gehören in den Zeitraum, in dem die Wärme verbraucht wurde (BGH VIII ZR 156/11); ist es eine Jahresrechnung, zahlen die Mieter hier die Heizkosten eines ganzen Jahres gegen die Vorauszahlungen weniger Monate. ` +
-          'Tragen Sie unter „Weitere Angaben“ den Leistungszeitraum der Rechnung ein. Reicht er über den Rumpf hinaus, lassen Sie die Rechnung zum Stichtag abgrenzen (Zählerstand oder Zwischenrechnung des Versorgers).',
+          `${TODO}Tragen Sie unter „Weitere Angaben“ den Leistungszeitraum der Rechnung ein. Reicht er über den Rumpf hinaus, lassen Sie die Rechnung zum Stichtag abgrenzen (Zählerstand oder Zwischenrechnung des Versorgers).`,
         itemSubject(item))
     }
   }
@@ -12119,7 +12139,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (item.serviceFrom === undefined || item.serviceTo === undefined) continue
     const range = formatDayRange(item.serviceFrom, item.serviceTo)
     if (item.serviceTo < yFrom || item.serviceFrom > yTo) {
-      warn('period.item-outside', `„${item.description}“: Der Leistungszeitraum ${range} liegt außerhalb des Abrechnungszeitraums ${label}. Gehört die Rechnung in einen anderen Zeitraum, ordnen Sie sie dort zu.`, itemSubject(item))
+      warn('period.item-outside', `„${item.description}“: Der Leistungszeitraum ${range} liegt außerhalb des Abrechnungszeitraums ${label}. ${TODO}Gehört die Rechnung in einen anderen Zeitraum, ordnen Sie sie dort zu.`, itemSubject(item))
       continue
     }
     if (item.serviceFrom >= yFrom && item.serviceTo <= yTo) continue
@@ -12132,14 +12152,14 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (item.fuelDeliveryId) continue
       if ((plants.find((p) => p.id === item.heatingPlantId)?.method ?? 'service') !== 'service') {
         warn('fuel.manual-beyond-period',
-          `„${item.description}“: Die Rechnung reicht über die Heizperiode ${label} hinaus (Leistungszeitraum ${range}) und wird ganz verteilt. Heizkosten gehören in die Heizperiode, in der sie verbraucht wurden (BGH VIII ZR 156/11). ` +
-            'Tragen Sie die Rechnung auf der Seite Heizkosten als Lieferung ein und verknüpfen Sie die Position mit ihr; dann grenzt Mietfuchs sie ab.',
+          `„${item.description}“: Die Rechnung reicht über die Heizperiode ${label} hinaus (Leistungszeitraum ${range}) und wird ganz verteilt. ${REASON}Heizkosten gehören in die Heizperiode, in der sie verbraucht wurden (BGH VIII ZR 156/11). ` +
+            `${TODO}Tragen Sie die Rechnung auf der Seite Heizkosten als Lieferung ein und verknüpfen Sie die Position mit ihr; dann grenzt Mietfuchs sie ab.`,
           itemSubject(item))
         continue
       }
       warn('period.heating-mismatch',
         `„${item.description}“: Heizkosten gehören in den Abrechnungszeitraum, in dem sie verbraucht wurden (BGH VIII ZR 156/11). Der Leistungszeitraum ${range} reicht über ${label} hinaus, und Heizkosten teilt Mietfuchs nicht nach Tagen auf. ` +
-          'Lassen Sie die Rechnung zum Stichtag abgrenzen (Zählerstand oder Zwischenrechnung des Versorgers), oder rechnen Sie im Zeitraum Ihres Messdienstes ab.',
+          `${TODO}Lassen Sie die Rechnung zum Stichtag abgrenzen (Zählerstand oder Zwischenrechnung des Versorgers), oder rechnen Sie im Zeitraum Ihres Messdienstes ab.`,
         itemSubject(item))
     } else if (item.key === 'meter') {
       // Ein Teil einer aufgeteilten Rechnung (Task 3 trägt an jedem Teil den ganzen
@@ -12184,7 +12204,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (recommended !== null) {
         warn('period.heating-only-statement',
           `Ob eine Abrechnung nur der Heizkosten für ein Jahr, in dem ${s.tenantName} nicht mehr gewohnt hat, die Frist bis ${fmtDay(deadlineP)} hat, ist nicht entschieden. ` +
-            `Stellen Sie sie bis ${fmtDay(recommended)} zu. Fordern Sie dafür die Abrechnung des Messdienstes für ${periodLabel(part.period)} bis spätestens ${requestMonth(recommended)} an.`,
+            `${TODO}Stellen Sie sie bis ${fmtDay(recommended)} zu. Fordern Sie dafür die Abrechnung des Messdienstes für ${periodLabel(part.period)} bis spätestens ${requestMonth(recommended)} an.`,
           { kind: 'tenancy', id: s.tenancyId })
       }
     }
@@ -12207,7 +12227,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const parts = (snapshot.heatingParts ?? []).filter((x) => x.plantId === plant.id)
       if (parts.length === 0) {
         warn('period.no-heating-period',
-          `In der Abrechnung ${label} endet keine Heizperiode der Heizanlage${plant.name ? ` „${plant.name}“` : ''}. Ihre Heizkosten stehen in der Abrechnung, in der ihre Heizperiode endet; prüfen Sie den Zeitraum der Heizung unter Stammdaten.`,
+          `In der Abrechnung ${label} endet keine Heizperiode der Heizanlage${plant.name ? ` „${plant.name}“` : ''}. ${TODO}Ihre Heizkosten stehen in der Abrechnung, in der ihre Heizperiode endet; prüfen Sie den Zeitraum der Heizung unter Stammdaten.`,
           { kind: 'heatingPlant', id: plant.id })
         continue
       }
@@ -12277,7 +12297,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
     for (const { combined, water } of waterTwice.values()) {
       warn('amounts.water-twice',
-        waterTwiceText({ description: combined.description, amount: fmtCents(combined.totalCents) }, { description: water.description, amount: fmtCents(water.totalCents) }),
+        waterTwiceText({ description: combined.description, amount: fmtCents(combined.totalCents) }, { description: water.description, amount: fmtCents(water.totalCents) }, NOTICE_MARKS),
         { kind: 'costItem', id: water.costItemId })
     }
     // Hinweise zur Heizstaffel (R13, R-h), je Mietverhältnis, das eine Anlage versorgt.
@@ -12292,7 +12312,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (plant.separateSettlement === true && same !== null && sameSpan(same, period) && own.prepaymentCents > 0 && (own.heatingPrepaymentCents ?? 0) === 0 && !own.prepaymentOverridden && settlesHeating(t.heatingModel)) {
         warn('prepayment.heating-share-missing',
           `${t.tenantName} (${t.unit.name}): Für die Heizung ist eine eigene Vorauszahlung vorgesehen, die Vorauszahlung dieses Mietverhältnisses ist aber nicht aufgeteilt; die Abrechnung weist für die Heizung 0 € aus. ` +
-            'Teilen Sie die Vorauszahlung unter Stammdaten → Heizung auf („Vorauszahlung aufteilen“); an der Summe ändert sich nichts.',
+            `${TODO}Teilen Sie die Vorauszahlung unter Stammdaten → Heizung auf („Vorauszahlung aufteilen“); an der Summe ändert sich nichts.`,
           { kind: 'heatingPlant', id: plant.id })
       }
       // Weg d (Durchsicht von #231): Monate, die einer getrennt abgerechneten Heizperiode gehören, ohne
@@ -12312,7 +12332,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (ohne.length > 0) {
         warn('prepayment.heating-share-missing',
           `${t.tenantName} (${t.unit.name}): Die Heizkosten ${monthSpanText(ohne)} werden getrennt abgerechnet, für diese Monate ist aber keine Heizvorauszahlung erfasst; ` +
-            'die Heizkostenabrechnung weist dafür 0 € aus, und die ganze Vorauszahlung steht in dieser Abrechnung. Tragen Sie die Heizvorauszahlung im Mietverhältnis ein (Stammdaten); die übrige Vorauszahlung verringert sich um denselben Betrag.',
+            `die Heizkostenabrechnung weist dafür 0 € aus, und die ganze Vorauszahlung steht in dieser Abrechnung. ${TODO}Tragen Sie die Heizvorauszahlung im Mietverhältnis ein (Stammdaten); die übrige Vorauszahlung verringert sich um denselben Betrag.`,
           { kind: 'tenancy', id: t.id })
       }
       const heizstaffel = t.heatingPrepayments ?? []
@@ -12323,7 +12343,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         if (e.from <= first.from || !months.includes(e.from) || heizstaffel.some((h) => h.from === e.from)) continue
         warn('prepayment.heating-share-unchanged',
           `${t.tenantName} (${t.unit.name}): Die Vorauszahlung ändert sich ab ${monthSpanText([e.from])} auf ${fmtCents(e.monthlyCents)}, die Heizvorauszahlung nicht. ` +
-            'Gehört die Änderung ganz zu den übrigen Kosten? Sonst tragen Sie ab diesem Monat auch die Heizvorauszahlung neu ein.',
+            `${FINDING}Gehört die Änderung ganz zu den übrigen Kosten? Sonst tragen Sie ab diesem Monat auch die Heizvorauszahlung neu ein.`,
           { kind: 'tenancy', id: t.id })
       }
     }
@@ -12347,8 +12367,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const prepaid = st ? st.prepaymentCents : computePrepaymentCents(t, period).cents
     if (scope === 'all' && prepaid > 0 && (neither || (st && st.rows.length === 0))) {
       warn('model.prepayment-unsettled', neither
-        ? `Für ${t.tenantName} (${t.unit.name}) wird nichts abgerechnet, im Mietkonto stehen für ${label} aber Vorauszahlungen von ${fmtCents(prepaid)}. Ist das in Wahrheit die Pauschale, tragen Sie sie unter „Pauschale“ ein und leeren die Vorauszahlung; sonst stimmt das Mietkonto nicht.`
-        : `Für ${t.tenantName} (${t.unit.name}) gibt es ${label} keine Kosten der abgerechneten Art, die Vorauszahlung von ${fmtCents(prepaid)} wird deshalb vollständig erstattet. Ist die eingetragene Vorauszahlung in Wahrheit die Pauschale, tragen Sie sie unter „Pauschale“ ein und leeren die Vorauszahlung.`,
+        ? `Für ${t.tenantName} (${t.unit.name}) wird nichts abgerechnet, im Mietkonto stehen für ${label} aber Vorauszahlungen von ${fmtCents(prepaid)}. ${TODO}Ist das in Wahrheit die Pauschale, tragen Sie sie unter „Pauschale“ ein und leeren die Vorauszahlung; sonst stimmt das Mietkonto nicht.`
+        : `Für ${t.tenantName} (${t.unit.name}) gibt es ${label} keine Kosten der abgerechneten Art, die Vorauszahlung von ${fmtCents(prepaid)} wird deshalb vollständig erstattet. ${TODO}Ist die eingetragene Vorauszahlung in Wahrheit die Pauschale, tragen Sie sie unter „Pauschale“ ein und leeren die Vorauszahlung.`,
       { kind: 'tenancy', id: t.id })
     }
     if (neither || (st && st.rows.length === 0 && st.prepaymentCents === 0)) {
@@ -12442,8 +12462,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           warn('prepayment.override-below-paid',
             `Bei ${st.tenantName} (${st.unitName}) ist als gezahlte Vorauszahlung ${label} ${fmtCents(st.prepaymentCents)} eingetragen, ` +
               `laut Mietkonto sind ${fmtCents(paidInLedger)} gezahlt. Die Abrechnung rechnet mit dem eingetragenen Betrag. ` +
-              'Anzusetzen sind die tatsächlich geleisteten Vorauszahlungen (BGH VIII ZR 240/10, Rn. 16). ' +
-              `Tragen Sie bei „abzüglich geleisteter Vorauszahlungen“ mit „✎ anpassen“ ${fmtCents(paidInLedger)} ein, oder nehmen Sie die Anpassung zurück.`,
+              `${REASON}Anzusetzen sind die tatsächlich geleisteten Vorauszahlungen (BGH VIII ZR 240/10, Rn. 16). ` +
+              `${TODO}Tragen Sie bei „abzüglich geleisteter Vorauszahlungen“ mit „✎ anpassen“ ${fmtCents(paidInLedger)} ein, oder nehmen Sie die Anpassung zurück.`,
             { kind: 'rentLedger', id: st.tenancyId })
         }
         continue
@@ -12472,8 +12492,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         `Von den Vorauszahlungen ${label} von ${st.tenantName} (${st.unitName}) sind ${fmtCents(openCents)} nicht gezahlt. ` +
           'Zahlungen werden nach § 366 BGB zuerst auf die Vorauszahlungen angerechnet, die ältesten zuerst. ' +
           `Die Abrechnung rechnet die Vorauszahlung laut Vertrag an (${fmtCents(st.prepaymentCents)}); maßgeblich ist, was tatsächlich gezahlt wurde. ` +
-          'Fehlt nur eine Buchung, tragen Sie die Zahlung im Mietkonto nach. ' +
-          `Sonst tragen Sie bei „abzüglich geleisteter Vorauszahlungen“ mit „✎ anpassen“ ${fmtCents(paidCents)} ein. ` +
+          `${TODO}Fehlt nur eine Buchung, tragen Sie die Zahlung im Mietkonto nach. ` +
+          `${FINDING}Sonst tragen Sie bei „abzüglich geleisteter Vorauszahlungen“ mit „✎ anpassen“ ${fmtCents(paidCents)} ein. ` +
           // #790: Das Abschließen verlangt die Wahl (closeQuestion.ts). Zeitlos gesagt, denn der Hinweis wird mit
           // eingefroren und steht dann in der abgeschlossenen Abrechnung (abschließende Durchsicht S2).
           'Ob die Abrechnung die gezahlten oder die vereinbarten Vorauszahlungen ansetzt, wird beim Abschließen festgelegt.',
@@ -12507,7 +12527,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // Nicht bei einer Eigentumswohnung: In einer Anlage hilft die eigene Wohnung nicht (#121).
         // Eine Wohnung mit Zimmern ist eine angelegte Wohnung, ihre Zimmer zählen nicht (#573).
         (snapshot.units.filter((u) => !snapshot.rooms?.flatOf.has(u.id)).length === 1 && selfUnits.length === 0 && snapshot.property?.kind !== 'etw'
-          ? ' Wohnen Sie selbst im Haus und hat es nur diese beiden Wohnungen, legen Sie Ihre eigene Wohnung unter Stammdaten als selbstgenutzt an; dann gilt die Ausnahme, und die Warnung entfällt.'
+          ? ` ${TODO}Wohnen Sie selbst im Haus und hat es nur diese beiden Wohnungen, legen Sie Ihre eigene Wohnung unter Stammdaten als selbstgenutzt an; dann gilt die Ausnahme, und die Warnung entfällt.`
           : ''),
       tenancySubject(heatingFlat),
     )
@@ -12523,7 +12543,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const change = param?.checkOnly ? VALUE_CHANGE_LABEL.check : VALUE_CHANGE_LABEL.law
     const text = `${v.title} ${label}: ${v.text}, von Ihnen eingetragen (Quelle: ${v.overridden.source}), weil der amtliche Wert noch nicht im Programm steht. ` +
       `Bringt ein Update den amtlichen Wert, gilt dieser; bei einer abgeschlossenen Abrechnung nennt die Seite Abrechnung die Änderung dann als „${change}“.`
-    if (!notices.some((n) => n.code === 'law.value-overridden' && n.text === text)) warn('law.value-overridden', text)
+    if (!notices.some((n) => n.code === 'law.value-overridden' && n.text === stripMarks(text))) warn('law.value-overridden', text)
   }
 
   // Betriebsstrom im Allgemeinstrom (Heizung PR 15, #212): geprüft werden die Positionen, die diese
@@ -12548,7 +12568,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (deducted <= g.amountCents) continue
     warn('heating.operating-power-exceeds',
       `Aus der Stromrechnung „${g.description}“ (${fmtCents(g.amountCents)}) sind ${fmtCents(deducted)} abgezogen, ${fmtCents(deducted - g.amountCents)} mehr als die Rechnung. ` +
-      'Der Allgemeinstrom ist damit netto negativ; meist ist ein Betriebsstrom doppelt gebucht. Prüfen Sie die Abzüge im Kostenformular.',
+      `Der Allgemeinstrom ist damit netto negativ; meist ist ein Betriebsstrom doppelt gebucht. ${TODO}Prüfen Sie die Abzüge im Kostenformular.`,
       itemSubject(g))
   }
   for (const d of items) {
@@ -12558,7 +12578,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const how = d.key === g.key ? `beide nach „${KEY_LABELS[d.key]}“, aber mit anderen Angaben (Teilnehmer, Anteile, Zähler, Wohnung oder nicht im Mietvertrag vereinbart)` : `der Abzug nach „${KEY_LABELS[d.key]}“, die Rechnung nach „${KEY_LABELS[g.key]}“`
     warn('heating.operating-power-key',
       `„${d.description}“ (${fmtCents(-d.amountCents)}) ist anders verteilt als die Stromrechnung „${g.description}“, aus der er gerechnet wurde: ${how}. ` +
-      'Damit verschieben sich die Anteile der Mieter am Allgemeinstrom. Verteilen Sie den Abzug im Kostenformular wie die Rechnung.',
+      `Damit verschieben sich die Anteile der Mieter am Allgemeinstrom. ${TODO}Verteilen Sie den Abzug im Kostenformular wie die Rechnung.`,
       itemSubject(d))
   }
 
@@ -12670,7 +12690,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       warn('heating.unit-unserved',
         `Die Wohnung „${u.name}“ hängt an keiner Heizanlage und trägt deshalb keinen Anteil an den Heizkosten ${plantLabel}, die nach der Heizkostenverordnung verteilt werden; die übrigen Nutzer tragen ihn. ` +
           'Das kann nach einem Kesseltausch geschehen sein: Bis Version 0.12 legte der Tausch die Liste der Wohnungen fest, und eine später angelegte Wohnung kam nicht hinein. ' +
-          'Nehmen Sie die Wohnung in den Stammdaten in der Karte „Heizung“ mit „✎ Bearbeiten“ in die Liste ihrer Heizanlage auf. Hat sie keinen Anschluss an die Heizung, nehmen Sie in den Stammdaten bei der Wohnung unter den Anschlüssen das Häkchen bei Wärme heraus.',
+          `${TODO}Nehmen Sie die Wohnung in den Stammdaten in der Karte „Heizung“ mit „✎ Bearbeiten“ in die Liste ihrer Heizanlage auf. Hat sie keinen Anschluss an die Heizung, nehmen Sie in den Stammdaten bei der Wohnung unter den Anschlüssen das Häkchen bei Wärme heraus.`,
         { kind: 'heatingPlant', id: swappedSelf.id })
     }
   }
@@ -12693,7 +12713,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         if (r.settlePeriod === period.key || r.settlePeriod === null) {
           warn('co2.refund-not-self',
             `Für ${t.tenantName} ist eine CO₂-Erstattung von ${fmtCents(r.amountCents)} eingetragen, das Mietverhältnis steht unter Heizung aber nicht auf „Mieter heizt selbst“. ` +
-              'Eine Erstattung nach § 6 Abs. 2 CO2KostAufG steht nur einem Mieter zu, der sich selbst mit Wärme versorgt; Mietfuchs verrechnet sie deshalb nicht. Stellen Sie das Mietverhältnis um, wenn das zutrifft, oder löschen Sie die Erstattung.',
+              `Eine Erstattung nach § 6 Abs. 2 CO2KostAufG steht nur einem Mieter zu, der sich selbst mit Wärme versorgt; Mietfuchs verrechnet sie deshalb nicht. ${TODO}Stellen Sie das Mietverhältnis um, wenn das zutrifft, oder löschen Sie die Erstattung.`,
             tenancySubject)
         }
         continue
@@ -12736,7 +12756,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         if (proposal && proposal.excluded !== 'overYear' && proposal.cents !== r.amountCents) {
           warn('co2.refund-differs',
             `Die eingetragene CO₂-Erstattung an ${t.tenantName} (${fmtCents(r.amountCents)}) weicht von der Nachrechnung nach den eingetragenen Grundlagen ab (${fmtCents(proposal.cents)}). ` +
-              'Zu erstatten ist der Anteil, den Sie nach § 6 Abs. 2 Satz 1 CO2KostAufG zu tragen haben; gebucht ist der eingetragene Betrag. Prüfen Sie die Anzeige des Mieters und die Grundlagen.',
+              `${TODO}Zu erstatten ist der Anteil, den Sie nach § 6 Abs. 2 Satz 1 CO2KostAufG zu tragen haben; gebucht ist der eingetragene Betrag. Prüfen Sie die Anzeige des Mieters und die Grundlagen.`,
             tenancySubject)
         }
         const deadline = claimDeadline(r.supplierBilledAt, self.claimMonths)
@@ -12755,7 +12775,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // (BT-Drs. 20/3172, S. 35: bei Pauschale oder ohne Umlage ist auszuzahlen).
         if (!prepaymentAgreed(t, period)) {
           warn('co2.refund-not-next',
-            `Mit ${t.tenantName} ist für diesen Zeitraum keine Vorauszahlung auf Betriebskosten vereinbart (keine Staffel mit Vorauszahlung, oder Pauschale bzw. Inklusivmiete). Verrechnen dürfen Sie die CO₂-Erstattung nach § 6 Abs. 2 Satz 4 CO2KostAufG nur bei vereinbarter Vorauszahlung; ` +
+            `Mit ${t.tenantName} ist für diesen Zeitraum keine Vorauszahlung auf Betriebskosten vereinbart (keine Staffel mit Vorauszahlung, oder Pauschale bzw. Inklusivmiete). ${TODO}Verrechnen dürfen Sie die CO₂-Erstattung nach § 6 Abs. 2 Satz 4 CO2KostAufG nur bei vereinbarter Vorauszahlung; ` +
               `zahlen Sie sie spätestens am ${fmtDay(due)} aus (Satz 5) und tragen Sie die Auszahlung ein.`,
             tenancySubject)
         } else if (next !== period.key) {
@@ -12775,7 +12795,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
         // Schon fällig: Warnung wie bei einer offenen Erstattung; sonst ein Hinweis.
         warn(due <= period.to ? 'co2.refund-due' : 'co2.refund-not-next',
           `${t.tenantName} bekommt für ${label} keine Abrechnung; die dort zum Verrechnen eingetragene CO₂-Erstattung von ${fmtCents(r.amountCents)} verrechnet Mietfuchs deshalb nicht. ` +
-            `Zahlen Sie sie spätestens am ${fmtDay(due)} aus (§ 6 Abs. 2 Satz 5 CO2KostAufG) und tragen Sie die Auszahlung ein.`,
+            `${TODO}Zahlen Sie sie spätestens am ${fmtDay(due)} aus (§ 6 Abs. 2 Satz 5 CO2KostAufG) und tragen Sie die Auszahlung ein.`,
           tenancySubject)
         continue
       }
@@ -12783,7 +12803,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       if (open && r.claimedAt <= period.to && due <= period.to) {
         warn('co2.refund-due',
           `${t.tenantName} hat am ${fmtDay(r.claimedAt)} eine CO₂-Erstattung von ${fmtCents(r.amountCents)} geltend gemacht. Wird sie nicht verrechnet, war sie spätestens am ${fmtDay(due)} zu erstatten (§ 6 Abs. 2 Satz 5 CO2KostAufG); bei vereinbarter Vorauszahlung wird sie mit Ablauf der Frist der Abrechnung fällig, in der sie zu verrechnen ist (BT-Drs. 20/3172, S. 35). ` +
-            'Verrechnen Sie sie in dieser Abrechnung oder zahlen Sie sie aus; dann tragen Sie den Tag der Auszahlung an der Erstattung ein; die Steuerübersicht führt sie dann im Jahr der Auszahlung als Werbungskosten. Als Zahlung im Mietkonto erfassen Sie sie nicht, sonst stünde dort ein Rückstand.' +
+            `${TODO}Verrechnen Sie sie in dieser Abrechnung oder zahlen Sie sie aus; dann tragen Sie den Tag der Auszahlung an der Erstattung ein; die Steuerübersicht führt sie dann im Jahr der Auszahlung als Werbungskosten. ${FINDING}Als Zahlung im Mietkonto erfassen Sie sie nicht, sonst stünde dort ein Rückstand.` +
             (r.nonResidential
               ? ` Ob diese Frist auch im Nichtwohngebäude gilt, ist nach dem Wortlaut nicht sicher: § 8 Abs. 2 verweist auf § 6 Abs. 2 Satz 2 bis 4, und seit dem ${fmtDay(halfSplitEnactedOn())} steht die Frist in Satz 5. Nach der Begründung des Gesetzes sollen dieselben Fristen gelten (BT-Drs. 20/3172, S. 37); Mietfuchs warnt deshalb.`
               : ''),
@@ -12841,7 +12861,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const which = allItems.find((c) => c.id === id)
       if (!which) continue
       warn('prepayment.annual-assumed',
-        `„${which.description}“ hat keinen Leistungszeitraum. Für den Vorschlag der Vorauszahlung im Rumpfzeitraum ${label} nimmt Mietfuchs den Betrag als Kosten eines ganzen Jahres und rechnet ihn nicht hoch. Deckt die Rechnung nur einen Teil des Jahres ab, tragen Sie ihren Leistungszeitraum unter „Weitere Angaben“ ein.`,
+        `„${which.description}“ hat keinen Leistungszeitraum. Für den Vorschlag der Vorauszahlung im Rumpfzeitraum ${label} nimmt Mietfuchs den Betrag als Kosten eines ganzen Jahres und rechnet ihn nicht hoch. ${TODO}Deckt die Rechnung nur einen Teil des Jahres ab, tragen Sie ihren Leistungszeitraum unter „Weitere Angaben“ ein.`,
         itemSubject(which))
     }
   }
@@ -12850,11 +12870,11 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     const heizRumpf = !period.short && failedShort !== null ? failedShort : null
     if (heizRumpf) {
       warn('prepayment.no-suggestion', basis.reason === 'unmarked'
-        ? `Für die Abrechnung ${label} schlägt Mietfuchs keine neue Vorauszahlung vor: Die Heizperiode ${periodLabel(heizRumpf)} ist ein Rumpf, und keine Position der Heizkosten ist als Brennstoff gekennzeichnet. Kennzeichnen Sie die Brennstoffrechnung (Gas, Öl, Fernwärme, Strom der Wärmepumpe) unter „Weitere Angaben“ mit „Brennstoff/Energie“ und tragen Sie ihren Leistungszeitraum ein; dann rechnet Mietfuchs den Vorschlag nach Gradtagen hoch.`
+        ? `Für die Abrechnung ${label} schlägt Mietfuchs keine neue Vorauszahlung vor: Die Heizperiode ${periodLabel(heizRumpf)} ist ein Rumpf, und keine Position der Heizkosten ist als Brennstoff gekennzeichnet. ${TODO}Kennzeichnen Sie die Brennstoffrechnung (Gas, Öl, Fernwärme, Strom der Wärmepumpe) unter „Weitere Angaben“ mit „Brennstoff/Energie“ und tragen Sie ihren Leistungszeitraum ein; dann rechnet Mietfuchs den Vorschlag nach Gradtagen hoch.`
         : `Für die Abrechnung ${label} schlägt Mietfuchs keine neue Vorauszahlung vor: Die Heizperiode ${periodLabel(heizRumpf)} ist ein Rumpf, und „${which?.description ?? ''}“ ist eine Lieferung ohne Leistungszeitraum. Aus einer Lieferung lässt sich der Jahresverbrauch nicht ableiten; den Vorschlag gibt es nach der nächsten vollen Abrechnung.`,
       which ? itemSubject(which) : undefined)
     } else warn('prepayment.no-suggestion', basis.reason === 'unmarked'
-      ? `Für den Rumpfzeitraum ${label} schlägt Mietfuchs keine neue Vorauszahlung vor: Keine Position der Heizkosten ist als Brennstoff gekennzeichnet. Kennzeichnen Sie die Brennstoffrechnung (Gas, Öl, Fernwärme, Strom der Wärmepumpe) unter „Weitere Angaben“ mit „Brennstoff/Energie“ und tragen Sie ihren Leistungszeitraum ein; dann rechnet Mietfuchs den Vorschlag nach Gradtagen hoch.`
+      ? `Für den Rumpfzeitraum ${label} schlägt Mietfuchs keine neue Vorauszahlung vor: Keine Position der Heizkosten ist als Brennstoff gekennzeichnet. ${TODO}Kennzeichnen Sie die Brennstoffrechnung (Gas, Öl, Fernwärme, Strom der Wärmepumpe) unter „Weitere Angaben“ mit „Brennstoff/Energie“ und tragen Sie ihren Leistungszeitraum ein; dann rechnet Mietfuchs den Vorschlag nach Gradtagen hoch.`
       : `Für den Rumpfzeitraum ${label} schlägt Mietfuchs keine neue Vorauszahlung vor: „${which?.description ?? ''}“ ist eine Lieferung ohne Leistungszeitraum. Aus einer Lieferung lässt sich der Jahresverbrauch nicht ableiten; den Vorschlag gibt es nach der nächsten vollen Abrechnung.`,
     which ? itemSubject(which) : undefined)
   }
@@ -13225,7 +13245,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       }
       if (unknown) {
         const value = both ? fmtCents(includedIn(isUnknown)) : amount
-        warn('vat.on-top-unknown', `${st.tenantName}: Laut Ihrer Angabe wissen Sie nicht, ob im Vertrag vereinbart ist, dass die Umsatzsteuer zu den Nebenkosten hinzukommt. Ohne Vereinbarung kommt keine Steuer hinzu (BGH XII ZR 29/24): Mietfuchs rechnet die Umsatzsteuer von ${value} aus den Kosten heraus (UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag. Sehen Sie im Mietvertrag nach und tragen Sie die Antwort am Mietverhältnis ein.`, subject)
+        warn('vat.on-top-unknown', `${st.tenantName}: Laut Ihrer Angabe wissen Sie nicht, ob im Vertrag vereinbart ist, dass die Umsatzsteuer zu den Nebenkosten hinzukommt. Ohne Vereinbarung kommt keine Steuer hinzu (BGH XII ZR 29/24): Mietfuchs rechnet die Umsatzsteuer von ${value} aus den Kosten heraus (UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag. ${TODO}Sehen Sie im Mietvertrag nach und tragen Sie die Antwort am Mietverhältnis ein.`, subject)
       }
       if (!convert && !unknown) {
         warn('vat.not-agreed', `${st.tenantName}: Laut Ihrer Angabe ist im Vertrag nicht vereinbart, dass die Umsatzsteuer zu den Nebenkosten hinzukommt. Ohne Vereinbarung kommt keine Steuer hinzu (BGH XII ZR 29/24): Mietfuchs rechnet die Umsatzsteuer von ${amount} aus den Kosten heraus (UStAE 10.1 Abs. 3 Satz 4), und Sie tragen sie aus dem vereinbarten Betrag.`, subject)
@@ -13233,12 +13253,12 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
     // Ohne geführtes Mietkonto gelten die Vorauszahlungen als vereinnahmt (`statementCharge`); die Rechnung setzt sie ab.
     if (c.prepayment.invoiced && !st.prepaymentOverridden && !ledgerInUse && c.prepayment.grossCents > 0) {
-      warn('vat.prepayment-assumed', `${st.tenantName}: Mietfuchs nimmt an, dass die Vorauszahlungen von ${fmtCents(c.prepayment.grossCents)} (darin ${fmtCents(c.prepayment.vatCents)} Umsatzsteuer) gezahlt sind, weil im Mietkonto des Objekts für dieses Jahr keine Mietzahlung erfasst ist, und setzt sie in der Rechnung ab (§ 14 Abs. 5 Satz 2 UStG). Sind sie nicht gezahlt, erfassen Sie die Zahlungen im Mietkonto.`, { kind: 'rentLedger', id: t.id })
+      warn('vat.prepayment-assumed', `${st.tenantName}: Mietfuchs nimmt an, dass die Vorauszahlungen von ${fmtCents(c.prepayment.grossCents)} (darin ${fmtCents(c.prepayment.vatCents)} Umsatzsteuer) gezahlt sind, weil im Mietkonto des Objekts für dieses Jahr keine Mietzahlung erfasst ist, und setzt sie in der Rechnung ab (§ 14 Abs. 5 Satz 2 UStG). ${TODO}Sind sie nicht gezahlt, erfassen Sie die Zahlungen im Mietkonto.`, { kind: 'rentLedger', id: t.id })
     }
     // #929: Monate vor dem Beginn des Kontos dieses Mietverhältnisses, beziffert mit ihrem Teil.
     const before = assumedBeforeLedger.get(st.tenancyId)
     if (c.prepayment.invoiced && ledgerInUse && before !== undefined) {
-      warn('vat.prepayment-assumed', `${st.tenantName}: Mietfuchs nimmt an, dass die Vorauszahlungen für ${monthSpanText(before.months)} über ${fmtCents(before.grossCents)} (darin ${fmtCents(before.vatCents)} Umsatzsteuer) gezahlt sind, weil das Mietkonto dieses Mietverhältnisses erst danach beginnt, und setzt sie in der Rechnung ab (§ 14 Abs. 5 Satz 2 UStG). Sind sie nicht oder nicht ganz gezahlt, erfassen Sie die Zahlungen im Mietkonto oder tragen in der Abrechnung bei den Vorauszahlungen mit „✎ anpassen“ den im Zeitraum gezahlten Betrag ein.`, { kind: 'rentLedger', id: t.id })
+      warn('vat.prepayment-assumed', `${st.tenantName}: Mietfuchs nimmt an, dass die Vorauszahlungen für ${monthSpanText(before.months)} über ${fmtCents(before.grossCents)} (darin ${fmtCents(before.vatCents)} Umsatzsteuer) gezahlt sind, weil das Mietkonto dieses Mietverhältnisses erst danach beginnt, und setzt sie in der Rechnung ab (§ 14 Abs. 5 Satz 2 UStG). ${TODO}Sind sie nicht oder nicht ganz gezahlt, erfassen Sie die Zahlungen im Mietkonto oder tragen in der Abrechnung bei den Vorauszahlungen mit „✎ anpassen“ den im Zeitraum gezahlten Betrag ein.`, { kind: 'rentLedger', id: t.id })
     }
     fallbackNotices(st, t)
     treatmentNotices(st, t)
@@ -13246,8 +13266,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     if (c.prepayment.openGrossCents === 0 && c.prepayment.openVatCents !== 0) {
       const open = c.prepayment.openVatCents
       warn('vat.prepayment-open-vat', open > 0
-        ? `${st.tenantName}: Von den Vorauszahlungen ist brutto nichts offen, von der Umsatzsteuer darauf sind aber ${fmtCents(open)} nicht vereinnahmt. Eine Gutschrift in der Staffel in einem Monat ohne Umsatzsteuer gleicht einen Fehlbetrag in einem Monat mit Umsatzsteuer aus. Die Steuer auf diesen Fehlbetrag hat der Mieter nicht gezahlt, deshalb setzt die Rechnung sie bei den Vorauszahlungen nicht ab (§ 14 Abs. 5 Satz 2 UStG). Ist der Fehlbetrag gezahlt, erfassen Sie die Zahlung im Mietkonto.`
-        : `${st.tenantName}: Von den Vorauszahlungen ist brutto nichts offen, die Umsatzsteuer darauf liegt aber um ${fmtCents(-open)} unter der Steuer des Solls. Eine Gutschrift in der Staffel in einem Monat mit Umsatzsteuer gleicht einen Fehlbetrag in einem Monat ohne Umsatzsteuer aus. Die Steuer der Gutschrift mindert die Steuer des Solls, in den Zahlungen ist sie nicht enthalten. Die Rechnung setzt bei den Vorauszahlungen nur die vereinnahmte Steuer ab (§ 14 Abs. 5 Satz 2 UStG). Ist der Fehlbetrag gezahlt, erfassen Sie die Zahlung im Mietkonto.`,
+        ? `${st.tenantName}: Von den Vorauszahlungen ist brutto nichts offen, von der Umsatzsteuer darauf sind aber ${fmtCents(open)} nicht vereinnahmt. Eine Gutschrift in der Staffel in einem Monat ohne Umsatzsteuer gleicht einen Fehlbetrag in einem Monat mit Umsatzsteuer aus. Die Steuer auf diesen Fehlbetrag hat der Mieter nicht gezahlt, deshalb setzt die Rechnung sie bei den Vorauszahlungen nicht ab (§ 14 Abs. 5 Satz 2 UStG). ${TODO}Ist der Fehlbetrag gezahlt, erfassen Sie die Zahlung im Mietkonto.`
+        : `${st.tenantName}: Von den Vorauszahlungen ist brutto nichts offen, die Umsatzsteuer darauf liegt aber um ${fmtCents(-open)} unter der Steuer des Solls. Eine Gutschrift in der Staffel in einem Monat mit Umsatzsteuer gleicht einen Fehlbetrag in einem Monat ohne Umsatzsteuer aus. Die Steuer der Gutschrift mindert die Steuer des Solls, in den Zahlungen ist sie nicht enthalten. Die Rechnung setzt bei den Vorauszahlungen nur die vereinnahmte Steuer ab (§ 14 Abs. 5 Satz 2 UStG). ${TODO}Ist der Fehlbetrag gezahlt, erfassen Sie die Zahlung im Mietkonto.`,
         { kind: 'rentLedger', id: t.id })
     }
     if (c.prepayment.invoiced && c.prepayment.openGrossCents > 0) {
@@ -13276,22 +13296,22 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const subject: NoticeSubject = { kind: 'tenancy', id: t.id }
       switch (fallback) {
         case 'status-missing':
-          warn(code, `${name}: Laut Ihrer Angabe am Mietverhältnis ist die Miete umsatzsteuerpflichtig, für ${when} ist bei Ihnen aber kein Status zur Umsatzsteuer eingetragen. Mietfuchs rechnet diese Monate ohne Umsatzsteuer; mit Ihrer Angabe wären es ${amount} Umsatzsteuer. Tragen Sie in den Einstellungen ein, ob Sie Umsatzsteuer an das Finanzamt zahlen oder Kleinunternehmer sind (§ 19 UStG). Bis dahin lässt sich die Abrechnung nicht abschließen.`, subject)
+          warn(code, `${name}: Laut Ihrer Angabe am Mietverhältnis ist die Miete umsatzsteuerpflichtig, für ${when} ist bei Ihnen aber kein Status zur Umsatzsteuer eingetragen. Mietfuchs rechnet diese Monate ohne Umsatzsteuer; mit Ihrer Angabe wären es ${amount} Umsatzsteuer. ${TODO}Tragen Sie in den Einstellungen ein, ob Sie Umsatzsteuer an das Finanzamt zahlen oder Kleinunternehmer sind (§ 19 UStG). ${FINDING}Bis dahin lässt sich die Abrechnung nicht abschließen.`, subject)
           break
         case 'option-small-business':
-          warn(code, `${name}: Für ${when} sind Sie als Kleinunternehmer eingetragen, am Mietverhältnis steht aber eine Option zur Umsatzsteuer. Mit einer Option sind Sie kein Kleinunternehmer (§ 19 Abs. 1 Satz 2 UStG); Mietfuchs rechnet diese Monate deshalb ohne Umsatzsteuer, mit der Option wären es ${amount}. Prüfen Sie Ihren Status in den Einstellungen und die Angabe am Mietverhältnis. Weist eine Rechnung die Steuer trotzdem aus, schulden Sie sie (§ 14c Abs. 2 UStG).`, subject)
+          warn(code, `${name}: Für ${when} sind Sie als Kleinunternehmer eingetragen, am Mietverhältnis steht aber eine Option zur Umsatzsteuer. Mit einer Option sind Sie kein Kleinunternehmer (§ 19 Abs. 1 Satz 2 UStG); Mietfuchs rechnet diese Monate deshalb ohne Umsatzsteuer, mit der Option wären es ${amount}. ${TODO}Prüfen Sie Ihren Status in den Einstellungen und die Angabe am Mietverhältnis. Weist eine Rechnung die Steuer trotzdem aus, schulden Sie sie (§ 14c Abs. 2 UStG).`, subject)
           break
         case 'option-on-home':
-          warn(code, `${name}: Am Mietverhältnis steht eine Option zur Umsatzsteuer, die Einheit ist für ${when} aber nicht als Gewerbe eingetragen. Verzichten lässt sich auf die Steuerfreiheit nur, wenn der Mieter die Räume für Umsätze nutzt, die den Vorsteuerabzug nicht ausschließen (§ 9 Abs. 2 UStG); Mietfuchs rechnet diese Monate deshalb ohne Umsatzsteuer, mit der Option wären es ${amount}. Prüfen Sie die Art der Einheit und die Angabe am Mietverhältnis.`, subject)
+          warn(code, `${name}: Am Mietverhältnis steht eine Option zur Umsatzsteuer, die Einheit ist für ${when} aber nicht als Gewerbe eingetragen. Verzichten lässt sich auf die Steuerfreiheit nur, wenn der Mieter die Räume für Umsätze nutzt, die den Vorsteuerabzug nicht ausschließen (§ 9 Abs. 2 UStG); Mietfuchs rechnet diese Monate deshalb ohne Umsatzsteuer, mit der Option wären es ${amount}. ${TODO}Prüfen Sie die Art der Einheit und die Angabe am Mietverhältnis.`, subject)
           break
         case 'option-refused':
-          warn(code, `${name}: Laut Ihrer Antwort nutzt der Mieter die Räume für ${when} nicht nur für Umsätze, die den Vorsteuerabzug nicht ausschließen; die Option ist dann nicht zulässig (§ 9 Abs. 2 UStG). Mietfuchs rechnet diese Monate ohne Umsatzsteuer, mit der Option wären es ${amount}. Haben Sie für diese Zeit schon Rechnungen mit Umsatzsteuer ausgestellt, schulden Sie die ausgewiesene Steuer, bis Sie die Rechnungen berichtigen (§ 14c Abs. 1 UStG).`, subject)
+          warn(code, `${name}: Laut Ihrer Antwort nutzt der Mieter die Räume für ${when} nicht nur für Umsätze, die den Vorsteuerabzug nicht ausschließen; die Option ist dann nicht zulässig (§ 9 Abs. 2 UStG). Mietfuchs rechnet diese Monate ohne Umsatzsteuer, mit der Option wären es ${amount}. ${TODO}Haben Sie für diese Zeit schon Rechnungen mit Umsatzsteuer ausgestellt, schulden Sie die ausgewiesene Steuer, bis Sie die Rechnungen berichtigen (§ 14c Abs. 1 UStG).`, subject)
           break
         case 'parking-not-parking':
-          warn(code, `${name}: Für dieses Mietverhältnis ist ein Stellplatz mit Umsatzsteuer eingetragen, die Einheit ist für ${when} aber keine Stellplatz-Einheit. Steuerpflichtig kraft Gesetzes ist nur die Vermietung eines Stellplatzes (§ 4 Nr. 12 Satz 2 UStG); Mietfuchs rechnet diese Monate deshalb ohne Umsatzsteuer, mit der Angabe wären es ${amount}. Ist die Einheit ein Stellplatz, wählen Sie das an der Einheit bei „Was ist diese Einheit?“; sonst beenden Sie die Umsatzsteuer am Mietverhältnis.`, subject)
+          warn(code, `${name}: Für dieses Mietverhältnis ist ein Stellplatz mit Umsatzsteuer eingetragen, die Einheit ist für ${when} aber keine Stellplatz-Einheit. Steuerpflichtig kraft Gesetzes ist nur die Vermietung eines Stellplatzes (§ 4 Nr. 12 Satz 2 UStG); Mietfuchs rechnet diese Monate deshalb ohne Umsatzsteuer, mit der Angabe wären es ${amount}. ${TODO}Ist die Einheit ein Stellplatz, wählen Sie das an der Einheit bei „Was ist diese Einheit?“; sonst beenden Sie die Umsatzsteuer am Mietverhältnis.`, subject)
           break
         case 'option-partial':
-          warn(code, `${name}: Laut Ihrer Antwort nutzt der Mieter für ${when} nur einen Teil der Räume für Umsätze mit Vorsteuerabzug. Eine Option nur für einen Teil der Räume (UStAE 9.1 Abs. 6) rechnet Mietfuchs noch nicht; diese Monate stehen ohne Umsatzsteuer, für die ganze Fläche wären es ${amount}. Klären Sie diese Monate bitte mit Ihrem Steuerberater.`, subject)
+          warn(code, `${name}: Laut Ihrer Antwort nutzt der Mieter für ${when} nur einen Teil der Räume für Umsätze mit Vorsteuerabzug. Eine Option nur für einen Teil der Räume (UStAE 9.1 Abs. 6) rechnet Mietfuchs noch nicht; diese Monate stehen ohne Umsatzsteuer, für die ganze Fläche wären es ${amount}. ${TODO}Klären Sie diese Monate bitte mit Ihrem Steuerberater.`, subject)
           break
       }
     }
@@ -13309,7 +13329,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
     }
     const subject: NoticeSubject = { kind: 'tenancy', id: t.id }
     if (runs.length > 1) {
-      warn('vat.treatment-changed', `${st.tenantName}: Die Umsatzsteuer der Miete wechselt im Zeitraum: ${runs.map((r) => `${monthRanges(r.months)} ${r.label}`).join(', ')}. Mietfuchs ordnet die Nebenkosten den Monaten zu und rechnet jeden Monat mit der Behandlung und dem Satz der Miete dieses Monats (BMF-Schreiben vom 30.06.2020, Rz. 24).`, subject)
+      warn('vat.treatment-changed', `${st.tenantName}: Die Umsatzsteuer der Miete wechselt im Zeitraum: ${runs.map((r) => `${monthRanges(r.months)} ${r.label}`).join(', ')}. ${FINDING}Mietfuchs ordnet die Nebenkosten den Monaten zu und rechnet jeden Monat mit der Behandlung und dem Satz der Miete dieses Monats (BMF-Schreiben vom 30.06.2020, Rz. 24).`, subject)
     }
     // Endet im Zeitraum eine Option: ein Monat steuerpflichtig mit Option, ein späterer nicht mehr, weil die Staffel endet
     // (außer am Ende des Mietvertrags) oder die Option nicht mehr trägt (Umbau, Antwort „Nein“). 15.7 wörtlich.
@@ -13378,16 +13398,16 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
       const one = d.names.length === 1
       const stock = d.fix === 'stock'
       const where = stock
-        ? 'Tragen Sie die enthaltene Umsatzsteuer an den Brennstoffpositionen der Lieferungen ein und in der Karte „Vorrat“ die im Anfangsbestand, auch „keine“.'
-        : 'Tragen Sie die enthaltene Umsatzsteuer an den Heizpositionen dieser Anlage ein, auch „keine“.'
-      warn('vat.input-unknown', `„${d.label}“: Die darin enthaltene Umsatzsteuer lässt sich nicht bestimmen, denn ${stock ? 'eine Lieferung oder der Anfangsbestand im Vorrat nennt' : 'eine Position, aus der die Zeile folgt, nennt'} sie nicht. Die Zeile trifft auch ${one ? 'das Mietverhältnis' : 'die Mietverhältnisse'} von ${andList(d.names)}, ${one ? 'das' : 'die'} mit Umsatzsteuer abgerechnet ${one ? 'wird' : 'werden'}; ${one ? 'ihm' : 'ihnen'} werden die Kosten ohne die darin enthaltene Steuer umgelegt (BGH XII ZR 29/24 Rn. 19). ${where} Bis dahin lässt sich die Abrechnung nicht abschließen.`,
+        ? `${TODO}Tragen Sie die enthaltene Umsatzsteuer an den Brennstoffpositionen der Lieferungen ein und in der Karte „Vorrat“ die im Anfangsbestand, auch „keine“.`
+        : `${TODO}Tragen Sie die enthaltene Umsatzsteuer an den Heizpositionen dieser Anlage ein, auch „keine“.`
+      warn('vat.input-unknown', `„${d.label}“: Die darin enthaltene Umsatzsteuer lässt sich nicht bestimmen, denn ${stock ? 'eine Lieferung oder der Anfangsbestand im Vorrat nennt' : 'eine Position, aus der die Zeile folgt, nennt'} sie nicht. ${REASON}Die Zeile trifft auch ${one ? 'das Mietverhältnis' : 'die Mietverhältnisse'} von ${andList(d.names)}, ${one ? 'das' : 'die'} mit Umsatzsteuer abgerechnet ${one ? 'wird' : 'werden'}; ${one ? 'ihm' : 'ihnen'} werden die Kosten ohne die darin enthaltene Steuer umgelegt (BGH XII ZR 29/24 Rn. 19). ${where} ${FINDING}Bis dahin lässt sich die Abrechnung nicht abschließen.`,
         d.subject)
     }
     for (const [id, names] of hits) {
       const item = itemById.get(id)
       if (!item) continue
       const one = names.length === 1
-      warn('vat.input-unknown', `„${item.description}“: Die darin enthaltene Umsatzsteuer ist nicht angegeben. Die Position wird auch auf ${one ? 'das Mietverhältnis' : 'die Mietverhältnisse'} von ${andList(names)} verteilt, ${one ? 'das' : 'die'} mit Umsatzsteuer abgerechnet ${one ? 'wird' : 'werden'}; ${one ? 'ihm' : 'ihnen'} werden die Kosten ohne die darin enthaltene Steuer umgelegt (BGH XII ZR 29/24 Rn. 19), und ohne die Angabe lässt sich dieser Betrag nicht rechnen. Tragen Sie an der Position unter „Darin enthaltene Umsatzsteuer“ den Betrag ein, auch „keine“. Bis dahin lässt sich die Abrechnung nicht abschließen.`, itemSubject(item))
+      warn('vat.input-unknown', `„${item.description}“: Die darin enthaltene Umsatzsteuer ist nicht angegeben. ${REASON}Die Position wird auch auf ${one ? 'das Mietverhältnis' : 'die Mietverhältnisse'} von ${andList(names)} verteilt, ${one ? 'das' : 'die'} mit Umsatzsteuer abgerechnet ${one ? 'wird' : 'werden'}; ${one ? 'ihm' : 'ihnen'} werden die Kosten ohne die darin enthaltene Steuer umgelegt (BGH XII ZR 29/24 Rn. 19), und ohne die Angabe lässt sich dieser Betrag nicht rechnen. ${TODO}Tragen Sie an der Position unter „Darin enthaltene Umsatzsteuer“ den Betrag ein, auch „keine“. ${FINDING}Bis dahin lässt sich die Abrechnung nicht abschließen.`, itemSubject(item))
     }
   }
   inputUnknownNotices()

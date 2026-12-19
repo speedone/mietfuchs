@@ -550,10 +550,14 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
 - **Jeder Hinweis über den Baustein `Notice`** ([Notice.tsx](src/components/Notice.tsx)): Stufe als
   Zeichen und Wort, Titel, Text, „Hier beheben →“; unter „Mehr dazu“ (eingeklappt, im Druck offen)
   **nur Begründungen aus Fundstellen** (Ausnahme: der Satz des Servers zu einem gespeicherten, nicht ausgewerteten
-  Beleg, [KeptReceipt.tsx](src/components/KeptReceipt.tsx), #487; der Grund steht offen davor). Der Text des Servers wird nur in Sätze zerlegt
-  ([noticeText.ts](src/noticeText.ts)), **sichtbar bleibt grundsätzlich alles**. Eingeklappt wird nur
+  Beleg, [KeptReceipt.tsx](src/components/KeptReceipt.tsx), #487; der Grund steht offen davor). **Hinweise der Berechnung
+  kommen gegliedert** (#1014): `finding` (Befund), `todo` (zu tun) und `reason` (Begründung mit Fundstellen) neben dem
+  ungekürzten `text`; gezeigt werden Befund und „zu tun“, eingeklappt nur `reason` ([noticeParts.ts](src/noticeParts.ts)).
+  Ohne `finding` (eingefrorene Abrechnungen vor #1014, Hinweise anderer Quellen) wird der Text wie bisher in Sätze zerlegt
+  ([shared/noticeText.ts](../shared/noticeText.ts)), **sichtbar bleibt grundsätzlich alles**. Eingeklappt wird dann nur
   ein Satz, der nach Abzug seiner Fundstellen weder Prozent, Betrag, Datum, Kürzung, Aufforderung
-  noch Folge trägt (`isCitationSentence`); ein `error` steht ganz offen. Geprüft gegen echte Texte
+  noch Folge trägt (`isCitationSentence`); ein `error` steht ganz offen. Die Gliederung entsteht am Server aus Marken
+  im Text (server/src/CLAUDE.md, „Hinweise und Rechtsregister“). Geprüft gegen echte Texte
   je Code (`src/testing/noticeSamples.json`, neu erzeugen, wenn calc.ts Texte ändert). Kein Feld
   `action` am Server. Seitentexte nehmen `NoticeBox` oder `TextNotice`; Stufenklasse und -wort nur
   im Baustein (S26). Auch Ladefehler und Befunde einer Vorschau stehen als `NoticeBox level="error"`;
@@ -567,7 +571,7 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   Popover nur über `usePopover`, S12), „Zu prüfen“ (`checkList`: Fehler, Warnungen und Hinweise mit Betrag, Kürzung oder
   Aufforderung offen als `CalcNotice`, eingeklappt nur „Mehr dazu“, „Hier beheben →“ ohne Aufklappen; kein Einzelbetrag im
   Kopf, denn der erste Betrag eines Texts ist oft nur der Anteil des ersten Mieters. Nur stille Hinweise (`isQuietHint`,
-  erkannt mit `PROTECTED` und `isAction` aus noticeText.ts) stehen zusammen in `NoticeGroup`. Dazu die Prüfungen der Seite
+  erkannt am fehlenden `todo` und an `PROTECTED` aus shared/noticeText.ts, ohne Gliederung wie bisher mit `isAction`) stehen zusammen in `NoticeGroup`. Dazu die Prüfungen der Seite
   selbst, Anschrift, Länge und fehlender Absender (`senderMissing`: bis zum Versand, nicht mit Briefpapier oder eigener
   Unterschrift; offen „Hier beheben →“ in die Einstellungen, abgeschlossen „wieder öffnen“, auch in der Vorschau) und
   fehlende Bankverbindung (`ibanMissing` in letterView.ts, `page.iban`: nur bei einem Mieter mit Nachzahlung, dessen Satz

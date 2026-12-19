@@ -17,6 +17,7 @@
 //
 // Alle Rechtswerte kommen aus dem Register; diese Datei steht in `ENGINE_FILES` des Wächters
 // (law-literals.test.ts). Fehlt eine Angabe, wird nicht geraten, sondern gesagt, was fehlt.
+import { TODO } from './noticeParts.ts'
 import type {
   DhwFactorKind, DhwHeatingValue, DhwMethod, DhwStatement, FuelDelivery, FuelDeliveryPart, HeatGeneration, HeatingEnergy, HeatingValueTable, HeatingValueUnit,
 } from '../../shared/types.ts'
@@ -524,7 +525,7 @@ export function dhwProblemText(o: { problem: DhwProblem; reasons: readonly strin
     return 'Der Wärmezähler misst die Wärme für das Warmwasser, aber die gesamte Wärme der Wärmepumpe kennt Mietfuchs nicht. ' +
       'Geteilt durch den Strom ergäbe das einen etwa dreimal zu großen Warmwasseranteil, denn die Wärmepumpe macht aus einer Kilowattstunde Strom mehrere Kilowattstunden Wärme; ' +
       'bei Wärmepumpen richtet sich die Aufteilung nach dem Wärmeverbrauch (§ 9 Abs. 1 Satz 2 HeizkostenV). ' +
-      'Legen Sie einen Gesamtwärmezähler an (Rolle „Gesamtwärme“) oder tragen Sie die gemessene Gesamtwärme der Heizperiode auf der Seite Heizkosten ein, oder wählen Sie eine Formel nach § 9 Abs. 2 HeizkostenV.'
+      `${TODO}Legen Sie einen Gesamtwärmezähler an (Rolle „Gesamtwärme“) oder tragen Sie die gemessene Gesamtwärme der Heizperiode auf der Seite Heizkosten ein, oder wählen Sie eine Formel nach § 9 Abs. 2 HeizkostenV.`
   }
   return `Mietfuchs kann den Warmwasseranteil nicht bestimmen, denn ${andList(o.reasons)} (§ 9 HeizkostenV).`
 }
