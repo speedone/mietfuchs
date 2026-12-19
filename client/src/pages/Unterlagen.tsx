@@ -367,7 +367,7 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
         <a className="btn small secondary" href={zipHref({ node: node.id })} download>Als ZIP</a>
         {node.kind === 'tenancy' && <button type="button" className="btn small secondary" onClick={onPacks}>Mappe für die Abrechnung</button>}
         {record && recordProperty && onOpenRecord && (
-          <button type="button" className="btn small secondary" onClick={() => onOpenRecord(recordProperty, record)}>{record.kind === 'damage' ? 'Schaden öffnen' : 'Arbeit öffnen'}</button>
+          <button type="button" className="btn small secondary" onClick={() => onOpenRecord(recordProperty, record)}>{record.kind === 'damage' ? (node.request ? 'Meldung öffnen' : 'Schaden öffnen') : 'Arbeit öffnen'}</button>
         )}
         {/* Ein eigener Ordner wird bearbeitet wie jeder Eintrag: Name und „Löschen …“ im Fenster (#991) */}
         {node.custom && (
@@ -375,7 +375,9 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
         )}
       </div>
       {origin !== null && record?.kind === 'damage' && (
-        <p className="muted text-s mt-0">Dieser Schaden betrifft das Mietverhältnis und steht auch unter „{origin}“. Was Sie hier ablegen, liegt beim Schaden.</p>
+        <p className="muted text-s mt-0">{node.request
+          ? `Diese Meldung betrifft das Mietverhältnis und steht auch unter „${origin}“. Was Sie hier ablegen, liegt bei der Meldung.`
+          : `Dieser Schaden betrifft das Mietverhältnis und steht auch unter „${origin}“. Was Sie hier ablegen, liegt beim Schaden.`}</p>
       )}
       {holds && (
         <div data-drop-zone="" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragOver(true) } }}
@@ -401,7 +403,7 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
       )}
       {entries.length === 0 && holds && (record === null || entriesBelow(node).length === 0) && (
         <p className="muted m-0">
-          {record?.kind === 'damage' ? 'Zu diesem Schaden liegt noch kein Dokument. Beschreibung, Stand und Arbeiten finden Sie unter „Ausstattung & Wartung“.'
+          {record?.kind === 'damage' ? `${node.request ? 'Zu dieser Meldung' : 'Zu diesem Schaden'} liegt noch kein Dokument. Beschreibung, Stand und Arbeiten finden Sie unter „Ausstattung & Wartung“.`
             : record?.kind === 'work' ? 'Zu dieser Arbeit liegt noch kein Dokument. Tag, Handwerker und Rechnung finden Sie unter „Ausstattung & Wartung“.'
               : 'In diesem Ordner liegt noch nichts.'}
         </p>

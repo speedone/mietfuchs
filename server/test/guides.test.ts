@@ -72,7 +72,7 @@ const CLOSED_ISSUES: readonly number[] = [97, 99, 210, 218]
 // ---------- Aufbau ----------
 
 test('Anleitungen: die Vermietungsarten aus #164 und der Abrechnungszeitraum (#208), jede mit allen fünf Abschnitten', () => {
-  assert.deepEqual(ids, ['firstSettlement', 'granny', 'multiFamily', 'condo', 'properties', 'garage', 'mixedUseHouse', 'vatShop', 'flatRate', 'meteringService', 'co2Costs', 'heatingSelf', 'tenantChange', 'periodMayApril', 'deposit', 'installments', 'rentIncrease', 'bankStatement', 'readingImport', 'tenancyImport', 'supplierInvoice', 'stockFuel', 'heatingRenewed', 'network', 'pairing', 'backup', 'smokeAlarms', 'archive'])
+  assert.deepEqual(ids, ['firstSettlement', 'granny', 'multiFamily', 'condo', 'properties', 'garage', 'mixedUseHouse', 'vatShop', 'flatRate', 'meteringService', 'co2Costs', 'heatingSelf', 'tenantChange', 'periodMayApril', 'deposit', 'installments', 'rentIncrease', 'bankStatement', 'readingImport', 'tenancyImport', 'supplierInvoice', 'stockFuel', 'heatingRenewed', 'network', 'pairing', 'backup', 'smokeAlarms', 'tenantRequests', 'archive'])
   const titles = ids.map((id) => GUIDES[id].title)
   assert.equal(new Set(titles).size, titles.length, 'doppelter Titel')
   for (const id of ids) {
@@ -876,6 +876,11 @@ const checks: Record<GuideId, () => void | Promise<void>> = {
     inOrder(GUIDES.smokeAlarms.example, ['2 Meldern', '15.01.2026', `${insp.months} Monaten`, germanDate(d.nextDue ?? ''), `${insp.months + insp.graceMonths} Monaten`,
       germanDate(d.latestDue ?? ''), '75,00 €', '2 von 12', eur(share(r, 'ta', 'w')), `${repl.years} Jahren`], 'smokeAlarms')
     assert.deepEqual(units.map((u) => share(r, `t${u}`, 'w')), Array(6).fill(1250))
+  },
+  // Meldungen (#893): erledigt über die Arbeit mit dem Tag der Arbeit (server/test/api-meldungen.test.ts), offen 3 Tage.
+  tenantRequests: () => {
+    const days = (Date.UTC(2026, 10, 5) - Date.UTC(2026, 10, 2)) / 86_400_000
+    inOrder(GUIDES.tenantRequests.example, ['02.11.2026', '05.11.2026', 'Meldung damit erledigt', '05.11.2026', `${days} Tagen`], 'tenantRequests')
   },
   // Unterlagen (#802): die Belegnummer wird vierstellig geschrieben, die Suche findet sie mit und ohne Nullen
   // (client/src/unterlagenView.test.ts); Betrag deutsch geschrieben.

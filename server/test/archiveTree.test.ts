@@ -274,6 +274,8 @@ test('Baum (#893): Meldungen in eigener Gruppe, am Gerät mit „Meldung:“, be
   assert.deepEqual(labels(must(tree, 'requests:p1').children), ['Klingel'])
   assert.deepEqual(labels(must(tree, 'tenancy:t1').children), ['Schäden', 'Meldungen'])
   assert.equal(must(tree, 'ref:t1:damage:m1').refOf, 'damage:m1')
+  // Die Oberfläche nennt am Knoten „Meldung öffnen“ statt „Schaden öffnen“, auch am Verweis.
+  assert.deepEqual([must(tree, 'damage:m1').request, must(tree, 'ref:t1:damage:m1').request, must(tree, 'damage:d1').request], [true, true, undefined])
   assert.deepEqual(labels(must(tree, 'requests:tenancy:t1').children), ['Abfluss verstopft'])
   // Ohne Meldungen keine Gruppe, auch nicht am Haus.
   const plain = buildArchiveTree(input({ properties: [property('p1', 'Haus')], units: [unit('u1', 'p1', 'EG links')], damages: [damage('d1')] }), { today: TODAY })

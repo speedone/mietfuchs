@@ -296,7 +296,7 @@ Auf der Seite „Unterlagen“ lädt „Als ZIP“ den gewählten Ordner des Bau
 „Nach Jahr“ und „Nach Art“ alles, was die Ansicht zeigt, über alle Objekte. Die Datei heißt
 `unterlagen.zip`.
 
-- **Ein Ordner des Baums**: Seine Unterordner (Wohnungen, Mietverhältnisse, Ausstattung, Schäden, Arbeiten, eigene
+- **Ein Ordner des Baums**: Seine Unterordner (Wohnungen, Mietverhältnisse, Ausstattung, Schäden, Meldungen, Arbeiten, eigene
   Ordner) stehen als Ordner im ZIP, mit derselben Bezeichnung wie im Baum.
 - **Eine Ansicht**: gegliedert nach Art wie im Steuer-ZIP (`00 Dauerunterlagen/`, `Bescheide/`, `Rechnungen/`,
   `Abrechnungen/`, `Verträge/`, `Fotos und Nachweise/`, `Weitere Dokumente/`). „Nach Jahr“ nimmt die Dauerunterlagen,

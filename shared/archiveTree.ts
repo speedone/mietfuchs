@@ -43,6 +43,8 @@ export type ArchiveNode = {
   // Mieternummer (#902), nur am Knoten eines Mietverhältnisses mit Nummer: Die Suche findet darüber Mietverhältnis und
   // Unterlagen, die Bezeichnung des Ordners (und damit Pfade im ZIP) bleibt, wie sie war.
   tenantNumber?: string
+  // Meldung (#893): nur am Knoten einer Meldung und an seinem Verweis; die Oberfläche sagt dann „Meldung“.
+  request?: true
 }
 
 export type ArchiveEntry = {
@@ -204,6 +206,7 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
       }
       for (const d of input.damages.filter((x) => x.propertyId === p.id && x.unitId === unitId && x.equipmentId === null).sort(byNoticed)) {
         const n = register(node(`damage:${d.id}`, 'damage', d.title, at(p.id, { damageId: d.id }), archived))
+        if (isReq(d)) n.request = true
         ;(isReq(d) ? requests : damages).children.push(n)
       }
       // Schäden an einem Gerät stehen beim Gerät.
@@ -211,6 +214,7 @@ export function buildArchiveTree(input: ArchiveInput, options: ArchiveOptions): 
         const dev = devices.children.find((c) => c.id === `device:${d.equipmentId}`)
         // Am Gerät stehen Schäden und Meldungen nebeneinander; die Meldung trägt „Meldung:“ davor (Durchsicht S2).
         const n = register(node(`damage:${d.id}`, 'damage', isReq(d) ? `Meldung: ${d.title}` : d.title, at(p.id, { damageId: d.id }), archived))
+        if (isReq(d)) n.request = true
         ;(dev ?? (isReq(d) ? requests : damages)).children.push(n)
       }
       for (const w of input.works.filter((x) => x.propertyId === p.id && x.unitId === unitId).sort((a, b) => (a.doneOn < b.doneOn ? 1 : -1))) {
