@@ -13,6 +13,10 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Brief die neue Vorauszahlung gilt; die Wahl beim Mieter geht vor. Neue Platzhalter `{Zahlungstag}` und
   `{Erstattungstag}` setzen statt der Frist in Tagen ein Datum ein. Ohne Angabe bleibt alles wie bisher
   ([#1038](https://github.com/speedone/mietfuchs/issues/1038)).
+- Rechnung zur Abrechnung: Nennt der Text der Nachzahlung im Anschreiben `{Zahlungstag}`, nennt auch die Rechnung bzw.
+  E-Rechnung dieses Zahlungsziel (zahlbar bis zu dem Tag, den das Anschreiben nennt, so viele Tage nach seinem Datum)
+  statt „innerhalb von 30 Tagen nach Zugang“. Ohne den Platzhalter bleibt die Rechnung wortgleich
+  ([#1049](https://github.com/speedone/mietfuchs/issues/1049)).
 
 ## [0.26.0] – 2026-12-19
 

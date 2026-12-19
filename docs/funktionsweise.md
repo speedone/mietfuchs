@@ -227,7 +227,10 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Zahlungsfrist) und `{Erstattungstag}` (Guthaben) steht statt der Frist in Tagen ein Datum im Brief; nennt der Text der
    Nachzahlung `{Zahlungstag}`, sagt auch der Ergebniskasten „bis zum …“. Fällig werden Nachzahlung und Guthaben mit dem
    Zugang (BGH VIII ZR 261/07); ein Datum im Brief ist ein Zahlungsziel und setzt ohne Mahnung nicht in Verzug (BGH
-   III ZR 91/07). Ohne Angabe bleibt alles wie bisher.
+   III ZR 91/07). Ohne Angabe bleibt alles wie bisher. Stellt Mietfuchs eine Rechnung mit Umsatzsteuer aus, nennt sie bei
+   `{Zahlungstag}` dasselbe Zahlungsziel: zahlbar bis zu dem Tag, den das Anschreiben nennt, so viele Tage nach seinem
+   Datum ([#1049](https://github.com/speedone/mietfuchs/issues/1049)). Ein Datum steht in der Rechnung nicht, weil das
+   Datum des Briefs beim Ausstellen noch nicht feststeht.
    Schuldet ein Mieter mit Guthaben noch Grundmiete fälliger Monate, kannst du das Guthaben **aufrechnen**, statt es
    auszuzahlen ([#1013](https://github.com/speedone/mietfuchs/issues/1013)): in seiner Vorschau unter „Anschreiben
    bearbeiten“ mit „Guthaben mit offener Grundmiete aufrechnen“, nie vorgewählt und erst nach der Bestätigung, dass er
