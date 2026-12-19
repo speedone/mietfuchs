@@ -45,7 +45,7 @@ import { announcedPrepayment, buildBasis, decided as decidedRentIncrease, decisi
 import { deleteRentIncrease, insertRentIncrease, readRentIncrease, readRentIncreases, readRentIncreasesOf, replaceRentIncrease } from './db/rentIncreases.ts'
 import { rentIncreaseBasisProblem, rentIncreaseLetterOf, rentSenderWarning } from '../../shared/rentIncreaseLetter.ts'
 import { effectiveLandlord } from '../../shared/landlord.ts'
-import { frozenStepLetters, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type AnnouncedBefore, type StepInput } from './prepaymentSteps.ts'
+import { frozenStepLetters, frozenWithoutHeating, planPrepaymentSteps, stepMonthProblem, stepToken, stepWrites, type AnnouncedBefore, type StepInput } from './prepaymentSteps.ts'
 import { blockingErrors } from '../../shared/notices.ts'
 import { sentAtProblem, sentAtProblemText } from '../../shared/sentAt.ts'
 import { hasOwnRhythm, heatingChoices, plantRules, separateHeatingPlant, separateOwner, servesUnit, settledSeparately } from '../../shared/heatingPeriod.ts'
@@ -3908,7 +3908,7 @@ app.post('/api/tenancies/:id/rent-increases', async (req: Request, res: Response
     const texts = mergeRentLetterTexts(await readInstallationRentLetterTexts(db, plan.kind), ctx.property ? await readPropertyRentLetterTexts(db, ctx.property.id, plan.kind) : null, letter.letter.texts)
     // Praxistest 0.22, Durchsicht S2: eine angekündigte, noch nicht übernommene Anpassung der Vorauszahlung aus dem
     // Anschreiben der jüngsten versendeten Abrechnung des Objekts; das Schreiben nennt sie statt „bleiben unverändert“.
-    const sentLetters = (await readClosedSettlements(db)).filter((c) => c.propertyId === ctx.property?.id).map((c) => ({ sentAt: c.sentAt, letters: frozenStepLetters(c.settlement) }))
+    const sentLetters = (await readClosedSettlements(db)).filter((c) => c.propertyId === ctx.property?.id).map((c) => ({ sentAt: c.sentAt, letters: frozenStepLetters(c.settlement), withoutHeating: frozenWithoutHeating(c.settlement) }))
     const announced = announcedPrepayment(sentLetters, ctx.tenancy, plan.effectiveFrom ?? day.slice(0, 7))
     const basis = buildBasis({ today: day, request, plan, letter: letter.letter, ...ctx, settings, texts, announced })
     const draft = draftOfRentIncrease({ id: newId(), tenancyId: ctx.tenancy.id, today: day, basis })

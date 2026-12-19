@@ -2108,7 +2108,9 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   (Vergütung als Hauswart im Monat des Wirksamwerdens, nur über 0) für die Aufschlüsselung (`letter.breakdown`); verrechnet
   wird dort höchstens der Monatsbetrag wie in `caretakerFeeInMonth`. Mit Pauschale friert es `prepayments.flatRateCovers`
   ein (`operating`, `heating`, `both`): Nur Grundlagen damit nennen bei gemischtem Modell jede Rate mit Namen, ältere
-  drucken wortgleich wie vorher.
+  drucken wortgleich wie vorher. Eine angekündigte Vorauszahlung trägt `coversHeating` (Durchsicht 2 zu #1041; aus
+  `frozenWithoutHeating` des Abschlusses, dieselbe Regel wie `separate` in `stepInputOf`): Ohne Teile und mit Heizung oder
+  ohne Merkmal zeigt die Aufschlüsselung eine Zeile „Vorauszahlungen insgesamt“; nur mit Merkmal ändert sich der Satz.
   Sortiert: dasselbe Objekt zuerst, dann nach Abstand der Fläche, dann `compareName`. Ob eine Wohnung vergleichbar ist
   (§ 558 Abs. 2 BGB), entscheidet der Vermieter; der Server prüft es nicht. Tests: rent-comparables.test.ts,
   api-mieterhoehung.test.ts.

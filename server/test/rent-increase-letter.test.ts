@@ -141,3 +141,25 @@ test('#1041 Schreiben: Ausstattung und Wohnung des Bestands je Vergleichswohnung
   assert.equal(index.breakdown, true)
   assert.equal('breakdown' in ok(rentIncreaseLetterOf({ ...BASE, breakdown: false }, 'index')), false)
 })
+
+// Durchsicht 2 zu #1041, M1: Ob der angekündigte Betrag die Heizung enthält, steht in der Grundlage (`coversHeating`),
+// abgeleitet wie bei der Übernahme in die Staffel (`stepInputOf`): Eine Abrechnung mit Vorschlag ohne Heizung
+// (`suggestionWithoutHeating`, getrennte Heizung) kündigt nur die übrige Vorauszahlung an, sonst gilt der Betrag der ganzen.
+test('#1041 angekündigte Vorauszahlung: ob der Betrag die Heizung enthält', async () => {
+  const { announcedPrepayment } = await import('../src/rentIncreaseSave.ts')
+  const t = { id: 't1', prepayments: [{ from: '2020-01', monthlyCents: 15000 }], heatingPrepayments: [{ from: '2020-01', monthlyCents: 6000 }] }
+  const letter: StepLetter = { tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG', cents: 23000, from: '2027-01' }
+  const sent = (withoutHeating: boolean, l: StepLetter = letter) => [{ sentAt: '2026-12-01', letters: [l], withoutHeating }]
+  assert.deepEqual(announcedPrepayment(sent(false), t, '2027-02'), { cents: 23000, from: '2027-01', coversHeating: true })
+  assert.deepEqual(announcedPrepayment(sent(true, { ...letter, cents: 17000 }), t, '2027-02'), { cents: 17000, from: '2027-01', coversHeating: false })
+  assert.deepEqual(announcedPrepayment(sent(false, { ...letter, heatingCents: 6000 }), t, '2027-02'), { cents: 23000, from: '2027-01', heatingCents: 6000, coversHeating: true })
+})
+
+// Durchsicht 2 zu #1041 (a, b): Das Lexikon sagt wie das Fenster, dass beim versandten Verlangen die Miete beim Zugang
+// maßgeblich ist, und dass eine geänderte Anschrift oder Lage die Verbindung zur Wohnung aus dem Bestand löst.
+test('#1041 Lexikon: eigene Wohnung als Vergleich wie im Fenster', async () => {
+  const { GLOSSARY } = await import('../../shared/glossary.ts')
+  const text = JSON.stringify(GLOSSARY.rentJustification.more)
+  assert.match(text, /versandtes Verlangen ist die Miete beim Zugang maßgeblich/)
+  assert.match(text, /Ändern Sie Anschrift oder Lage, gilt die Angabe nicht mehr als Ihre Wohnung/)
+})

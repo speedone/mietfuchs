@@ -3,6 +3,8 @@
 import { expect, test } from 'vitest'
 import type { RentFeatureEffect, RentIncreaseBasis, RentIncreasePlan } from './types'
 import { rentIncreaseLetterView } from './rentIncreaseLetter'
+import { monthSoll } from '../../shared/monthRate.ts'
+import { fmtEuro } from './api'
 
 const PLAN: RentIncreasePlan = {
   kind: 'comparison', state: 'possible', reasons: [], refusals: [], warnings: [], needs: [], currentCents: 50000, currentSince: '2020-01-01',
@@ -334,4 +336,33 @@ test('#1041 Aufschlüsselung: Vergütung als Hauswart höchstens bis zum Monatsb
 test('#1041 Aufschlüsselung: der Schutzsatz bleibt auch mit eigenen Texten', () => {
   const v = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, breakdown: true }, texts: { subject: 'Betreff', salutation: 'Hallo,', intro: '', closing: '', greeting: 'Gruß' } }))
   expect(v.paragraphs[v.breakdown?.after ?? -1]).toMatch(/ändert dieses Schreiben nicht\.$/)
+})
+
+// Durchsicht 2 zu #1041, M1: Eine Gesamtabrechnung kündigt einen Betrag für die ganze Vorauszahlung an. Ohne Teile wird
+// nichts verteilt: eine Zeile „Vorauszahlungen insgesamt“, und die Summe ist die, die das Mietkonto führt, wenn die
+// Ankündigung in die Staffel übernommen ist (`monthSoll`). Der Satz sagt nicht, die Heizvorauszahlung bleibe.
+test('#1041 Aufschlüsselung: angekündigter Betrag für die ganze Vorauszahlung, ohne Teile', () => {
+  const pre = { operatingCents: 15000, heatingCents: 6000, flatRateCents: 0, announced: { cents: 23000, from: '2027-01', coversHeating: true } }
+  const v = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: pre }))
+  expect(v.breakdown?.rows).toEqual([
+    { label: 'Nettokaltmiete', before: '500,00 €', after: '580,00 €' },
+    { label: 'Vorauszahlungen insgesamt', before: '230,00 €', after: '230,00 €' },
+    { label: 'Summe im Monat', before: '730,00 €', after: '810,00 €', total: true },
+  ])
+  const soll = monthSoll({ start: '2020-01-01', end: null, baseRents: [{ from: '2020-01', monthlyCents: 50000 }], prepayments: [{ from: '2020-01', monthlyCents: 15000 }, { from: '2027-01', monthlyCents: 17000 }], heatingPrepayments: [{ from: '2020-01', monthlyCents: 6000 }] }, '2027-02')
+  expect(fmtEuro(soll.baseRent + soll.prepayment + soll.heatingPrepayment).replace(/\u00a0/g, ' ')).toBe(v.breakdown?.rows[2]?.before)
+  const sentence = v.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen')) ?? ''
+  expect(sentence).not.toMatch(/Heiz- und Warmwasserkosten von 60,00 € bleibt unverändert/)
+  expect(sentence).toMatch(/gilt Ihren Vorauszahlungen insgesamt/)
+  // Ein Vermieter: „ich“; mehrere: „wir“ (nur neue Grundlagen, die `coversHeating` tragen).
+  expect(sentence).toMatch(/habe ich Ihnen mit der Betriebskostenabrechnung mitgeteilt/)
+  const we = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, severalLandlords: true }, prepayments: pre }))
+  expect(we.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen'))).toMatch(/haben wir Ihnen/)
+  // Nur die übrige Vorauszahlung angekündigt: die Heizung bleibt mit ihrer Zeile.
+  const cold = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: { ...pre, announced: { cents: 17000, from: '2027-01', coversHeating: false } } }))
+  expect(cold.breakdown?.rows.slice(1, 4)).toEqual([
+    { label: 'Vorauszahlung auf die Betriebskosten', before: '170,00 €', after: '170,00 €' },
+    { label: 'Vorauszahlung auf die Heiz- und Warmwasserkosten', before: '60,00 €', after: '60,00 €' },
+    { label: 'Summe im Monat', before: '730,00 €', after: '810,00 €', total: true },
+  ])
 })

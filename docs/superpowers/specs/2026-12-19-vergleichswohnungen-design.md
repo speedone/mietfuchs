@@ -53,6 +53,14 @@ Volltextfassung war nicht auffindbar).
    Neue Grundlagen tragen `prepayments.flatRateCovers` (`operating`, `heating`, `both`, nur mit Pauschale); nur mit diesem
    Merkmal nennt der Satz jede Rate mit Namen. Grundlagen ohne Merkmal drucken wortgleich wie vorher (Frozen-Wächter mit
    beiden gemischten Fällen).
+   **Angekündigte Vorauszahlung, Heizung oder nicht** (Durchsicht 2): `announcedPrepayment` friert `coversHeating` ein,
+   abgeleitet wie die Übernahme in die Staffel (`stepInputOf`): Ein Abschluss mit Vorschlag ohne Heizung
+   (`suggestionWithoutHeating` oder getrennte Heizung) kündigt nur die übrige Vorauszahlung an, sonst gilt der Betrag der
+   ganzen. Nennt die Ankündigung keine Teile und enthält sie die Heizung oder ist das unbekannt (Grundlage ohne
+   Merkmal), verteilt die Aufschlüsselung nichts: eine Zeile „Vorauszahlungen insgesamt“. Mit dem Merkmal sagt der Satz
+   nicht mehr, die Heizvorauszahlung bleibe, sondern dass der Betrag den Vorauszahlungen insgesamt gilt, und spricht
+   „ich“ oder „wir“ wie das übrige Schreiben (`severalLandlords`); ohne Merkmal wortgleich wie vorher (Frozen-Fall
+   `announcedWhole`).
 5. **Vergütung als Hauswart**: Es gibt einen Betrag (`Tenancy.caretakerFees`, #830, mit der Miete verrechnet). `buildBasis`
    friert ihn im Monat des Wirksamwerdens als `prepayments.caretakerCents` ein (nur über 0); die Aufschlüsselung zeigt
    „Abzüglich Ihrer Vergütung als Hauswart“ und „Zu zahlen im Monat“. Verrechnet wird höchstens der Monatsbetrag, wie im

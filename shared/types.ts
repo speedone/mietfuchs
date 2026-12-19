@@ -442,7 +442,10 @@ export type RentLetterTemplates = {
 }
 // Die eingefrorenen Eingaben und die Rechnung eines Verlangens (JSON wie ein Abschluss), für Nachdruck und Prüfung: Das
 // Schreiben druckt nur hieraus, nie aus dem heutigen Bestand.
-export type AnnouncedPrepayment = { cents: number; from: string; heatingCents?: number } | { neutral: true }
+// Durchsicht 2 zu #1041, M1: `coversHeating` sagt, ob der angekündigte Betrag die Heizvorauszahlung enthält (abgeleitet
+// wie bei der Übernahme in die Staffel: Vorschlag ohne Heizung oder getrennte Heizung heißt nein). Nur neue Grundlagen
+// tragen es; ohne bleibt der Satz von vorher (Nachdruck wortgleich).
+export type AnnouncedPrepayment = { cents: number; from: string; heatingCents?: number; coversHeating?: boolean } | { neutral: true }
 export type FlatRateCovers = 'operating' | 'heating' | 'both'
 export type RentIncreaseBasis = {
   version: 1

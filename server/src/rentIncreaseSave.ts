@@ -81,7 +81,9 @@ export type BasisInput = {
 // Heizvorauszahlung im Abstand von höchstens zwei Monaten zum angekündigten Monat, gleich welcher Betrag. Übernommen und
 // bis zum Wirksamwerden begonnen: nichts zu nennen (die Staffel nennt den Betrag). Übernommen, aber später: der Satz neutral
 // ohne Betrag. Nicht übernommen: Betrag und Monat, mit dem Teil für die Heizung, wenn die Ankündigung ihn nannte.
-export type SentStepLetters = { sentAt: string | null; letters: readonly StepLetter[] }
+// `withoutHeating` (Durchsicht 2 zu #1041): Der Vorschlag der Abrechnung galt nur der übrigen Vorauszahlung
+// (`suggestionWithoutHeating`, sonst getrennte Heizung, `separateHeating`), wie in `stepInputOf` (index.ts).
+export type SentStepLetters = { sentAt: string | null; letters: readonly StepLetter[]; withoutHeating?: boolean }
 export function announcedPrepayment(
   settlements: readonly SentStepLetters[], t: Pick<Tenancy, 'id' | 'prepayments' | 'heatingPrepayments'>, month: string,
 ): AnnouncedPrepayment | null {
@@ -94,7 +96,8 @@ export function announcedPrepayment(
   const near = (from: string): boolean => from >= addMonths(announcedFrom, -2) && from <= addMonths(announcedFrom, 2)
   const step = [...t.prepayments, ...(t.heatingPrepayments ?? [])].map((p) => p.from).filter(near).sort()[0]
   if (step !== undefined) return step <= month ? null : { neutral: true }
-  return { cents: last.cents, from: announcedFrom, ...(last.heatingCents != null ? { heatingCents: last.heatingCents } : {}) }
+  const covers = latest?.withoutHeating === undefined ? {} : { coversHeating: last.heatingCents != null || !latest.withoutHeating }
+  return { cents: last.cents, from: announcedFrom, ...(last.heatingCents != null ? { heatingCents: last.heatingCents } : {}), ...covers }
 }
 
 // Ein Plan, aus dem sich ein Schreiben machen lässt: möglich oder zu früh (der Zugang kommt beim Versand), nie gesperrt

@@ -126,11 +126,11 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
   // Durchsicht #1041 M1: Nennt die Grundlage, wofür die Pauschale gilt (nur neue), steht jede Rate mit ihrem Namen da;
   // ohne die Angabe der Satz von vorher, damit ein Nachdruck wortgleich bleibt (rentIncreaseLetter.frozen.test.ts).
   const prepaymentText = pre.flatRateCovers !== undefined && pre.flatRateCents > 0
-    ? mixedPrepaymentSentence(pre)
+    ? mixedPrepaymentSentence(pre, b.letter.severalLandlords)
     : pre.flatRateCents > 0
     ? `Die Betriebskostenpauschale von ${fmtEuro(pre.flatRateCents)} im Monat bleibt unverändert.`
     : pre.announced !== undefined
-      ? announcedSentence(pre.announced, pre.heatingCents)
+      ? announcedSentence(pre.announced, pre.heatingCents, b.letter.severalLandlords)
     : pre.operatingCents > 0 || pre.heatingCents > 0
       ? `Die monatlichen Vorauszahlungen ${[pre.operatingCents > 0 ? `auf die Betriebskosten von ${fmtEuro(pre.operatingCents)}` : '', pre.heatingCents > 0 ? `auf die Heiz- und Warmwasserkosten von ${fmtEuro(pre.heatingCents)}` : ''].filter((x) => x !== '').join(' und ')} bleiben unverändert.`
       : ''
@@ -259,11 +259,16 @@ function breakdownRows(b: RentIncreaseBasis, current: number, next: number, effe
   const pre = b.prepayments
   const a = pre.announced
   const takesAnnounced = a !== undefined && !('neutral' in a) && a.from <= effective
-  const operating = takesAnnounced ? a.cents - (a.heatingCents ?? 0) : pre.operatingCents
-  const heating = takesAnnounced && a.heatingCents !== undefined ? a.heatingCents : pre.heatingCents
+  // Durchsicht 2 zu #1041, M1: Gilt der angekündigte Betrag der ganzen Vorauszahlung, ohne die Teile zu nennen, oder ist
+  // unbekannt, ob er die Heizung enthält, wird nichts verteilt: eine Zeile „Vorauszahlungen insgesamt“. Nur wenn er die
+  // Heizung sicher nicht enthält (`coversHeating: false`), bleibt die Heizvorauszahlung daneben stehen.
+  const whole = takesAnnounced && a.heatingCents === undefined && a.coversHeating !== false && pre.heatingCents > 0
+  const operating = whole ? 0 : takesAnnounced ? a.cents - (a.heatingCents ?? 0) : pre.operatingCents
+  const heating = whole ? 0 : takesAnnounced && a.heatingCents !== undefined ? a.heatingCents : pre.heatingCents
   const fixed: [string, number][] = [
     ...(pre.parkingCents !== undefined ? [[`Stellplatz${pre.parkingLabel ? ` (${pre.parkingLabel})` : ''}`, pre.parkingCents] as [string, number]] : []),
     ...(pre.flatRateCents > 0 ? [[flatRateName(pre.flatRateCovers), pre.flatRateCents] as [string, number]] : []),
+    ...(whole ? [['Vorauszahlungen insgesamt', a.cents] as [string, number]] : []),
     ...(operating > 0 ? [['Vorauszahlung auf die Betriebskosten', operating] as [string, number]] : []),
     ...(heating > 0 ? [['Vorauszahlung auf die Heiz- und Warmwasserkosten', heating] as [string, number]] : []),
   ]
@@ -298,9 +303,9 @@ function flatRateName(covers: FlatRateCovers | undefined): string {
 }
 // Der Satz zu Pauschale und Vorauszahlungen bei einer Grundlage mit `flatRateCovers`: jede Rate über 0 mit Namen. Eine
 // angekündigte Anpassung der Vorauszahlungen nennt ihr eigener Satz (`announcedSentence`).
-function mixedPrepaymentSentence(pre: RentIncreaseBasis['prepayments']): string {
+function mixedPrepaymentSentence(pre: RentIncreaseBasis['prepayments'], we: boolean): string {
   const flat = `Die ${flatRateName(pre.flatRateCovers)} von ${fmtEuro(pre.flatRateCents)}`
-  if (pre.announced !== undefined) return `${flat} im Monat bleibt unverändert. ${announcedSentence(pre.announced, pre.heatingCents)}`
+  if (pre.announced !== undefined) return `${flat} im Monat bleibt unverändert. ${announcedSentence(pre.announced, pre.heatingCents, we)}`
   const parts = [
     pre.operatingCents > 0 ? `auf die Betriebskosten von ${fmtEuro(pre.operatingCents)}` : '',
     pre.heatingCents > 0 ? `auf die Heiz- und Warmwasserkosten von ${fmtEuro(pre.heatingCents)}` : '',
@@ -316,9 +321,19 @@ export { surveyStale } from '../../shared/rentIncreaseLetter.ts'
 // Durchsicht S2: der Satz zur angekündigten Anpassung. Neutral ohne Betrag, wenn sie erst nach dem Wirksamwerden übernommen
 // ist; mit dem Teil für die Heizung, wenn die Ankündigung ihn nannte; ist die Heizvorauszahlung getrennt und nicht Teil der
 // Ankündigung (Weg d), nennt der Satz sie weiter als unverändert.
-function announcedSentence(a: AnnouncedPrepayment, heatingCents: number): string {
+function announcedSentence(a: AnnouncedPrepayment, heatingCents: number, we: boolean): string {
   const head = 'Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht.'
   if ('neutral' in a) return head
+  // Durchsicht 2 zu #1041: Neue Grundlagen sagen, ob der Betrag die Heizung enthält (`coversHeating`). Dann behauptet der
+  // Satz nur, was stimmt, und spricht wie der Rest des Schreibens („ich“ oder „wir“). Ohne die Angabe der Satz von vorher.
+  if (a.coversHeating !== undefined) {
+    const part = a.heatingCents !== undefined ? `, davon ${fmtEuro(a.heatingCents)} auf die Heiz- und Warmwasserkosten,` : ''
+    const told = we ? 'haben wir Ihnen' : 'habe ich Ihnen'
+    const rest = !a.coversHeating && heatingCents > 0 ? ` Die Vorauszahlung auf die Heiz- und Warmwasserkosten von ${fmtEuro(heatingCents)} bleibt unverändert.`
+      : a.coversHeating && a.heatingCents === undefined && heatingCents > 0 ? ' Der Betrag gilt Ihren Vorauszahlungen insgesamt, einschließlich der Heiz- und Warmwasserkosten.'
+      : ''
+    return `${head} Ihre Anpassung auf ${fmtEuro(a.cents)} ab ${monthLabel(a.from)}${part} ${told} mit der Betriebskostenabrechnung mitgeteilt.${rest}`
+  }
   const part = a.heatingCents !== undefined ? `, davon ${fmtEuro(a.heatingCents)} auf die Heiz- und Warmwasserkosten,` : ''
   const heating = a.heatingCents === undefined && heatingCents > 0 ? ` Die Vorauszahlung auf die Heiz- und Warmwasserkosten von ${fmtEuro(heatingCents)} bleibt unverändert.` : ''
   return `${head} Ihre Anpassung auf ${fmtEuro(a.cents)} ab ${monthLabel(a.from)}${part} haben wir Ihnen mit der Betriebskostenabrechnung mitgeteilt.${heating}`

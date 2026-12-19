@@ -3,7 +3,7 @@
 // Vergleichswohnungen, Antworten je Stand.
 import { expect, test } from 'vitest'
 import type { RentComparableCandidate, RentIncreaseBasis, RentIncreasePlan } from './types'
-import { sendQuestion, comparableUnitOptions, takeComparable, COMPARABLES_RENT_HINT, COMPARABLES_STOCK_HINT, comparablesSourceLine, comparisonFromComparables, draftUnavailable, followComparables, followPlanRange, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, senderNote, undoStep, UNDO_INTRO, DECISION_LABELS, RENT_INCREASE_STATUS_LABELS, decisionQuestion, type RentLetterValue, COMPARABLES_EQUIPMENT_HINT, comparableUseNote, draftFrozenNote, editComparable, breakdownLabel } from './rentIncreaseLetterForm'
+import { sendQuestion, comparableUnitOptions, takeComparable, COMPARABLES_RENT_HINT, COMPARABLES_STOCK_HINT, comparablesSourceLine, comparisonFromComparables, draftUnavailable, followComparables, followPlanRange, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, senderNote, undoStep, UNDO_INTRO, DECISION_LABELS, RENT_INCREASE_STATUS_LABELS, decisionQuestion, type RentLetterValue, COMPARABLES_EQUIPMENT_HINT, comparableUseNote, draftFrozenNote, DRAFT_FROZEN_NOTE, editComparable, breakdownLabel } from './rentIncreaseLetterForm'
 
 const start = rentLetterStart({ tenantName: 'Erika Mustermann' })
 const ready: RentLetterValue = {
@@ -350,6 +350,8 @@ test('#1041 Schalter der Aufschlüsselung nach Art', () => {
 test('#1041 Satz zum angelegten Entwurf nur, solange ein Entwurf besteht', () => {
   expect(draftFrozenNote([{ status: 'sent' }])).toBeNull()
   expect(draftFrozenNote([{ status: 'draft' }])).toMatch(/löschen Sie den Entwurf und legen ihn neu an/)
+  // Durchsicht 2 zu #1041 (c): auch die Beträge der Aufschlüsselung sind eingefroren.
+  expect(DRAFT_FROZEN_NOTE).toMatch(/Vorauszahlungen, Pauschale, Stellplatz und Vergütung als Hauswart/)
 })
 
 // Browserprüfung 0.22: Der Satz zu freien Texten stand zweimal untereinander, am Zusatzabsatz und zu Beginn der Texte des

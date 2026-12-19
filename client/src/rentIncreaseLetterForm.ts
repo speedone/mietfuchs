@@ -308,7 +308,7 @@ export function editComparable(c: RentComparableValue, key: keyof Omit<RentCompa
 }
 
 // #1041, Aufgabe 1: Der Entwurf druckt aus seiner eingefrorenen Grundlage.
-export const DRAFT_FROZEN_NOTE = 'Ein angelegter Entwurf übernimmt spätere Änderungen an Merkmalen, Ausstattung und Texten nicht. Soll das Schreiben sie zeigen, löschen Sie den Entwurf und legen ihn neu an.'
+export const DRAFT_FROZEN_NOTE = 'Ein angelegter Entwurf übernimmt spätere Änderungen an Merkmalen, Ausstattung und Texten nicht, ebenso wenig an Vorauszahlungen, Pauschale, Stellplatz und Vergütung als Hauswart in der Aufschlüsselung. Soll das Schreiben sie zeigen, löschen Sie den Entwurf und legen ihn neu an.'
 export function draftFrozenNote(increases: readonly Pick<RentIncrease, 'status'>[]): string | null {
   return increases.some((x) => x.status === 'draft') ? DRAFT_FROZEN_NOTE : null
 }

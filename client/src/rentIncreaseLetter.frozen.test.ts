@@ -68,6 +68,8 @@ const CASES: Record<string, RentIncreaseBasis> = {
   mixedFlatCold: { ...BASIS, prepayments: { operatingCents: 0, heatingCents: 6000, flatRateCents: 12000 } },
   mixedFlatHeating: { ...BASIS, prepayments: { operatingCents: 15000, heatingCents: 0, flatRateCents: 7000 } },
   announcedLater: { ...BASIS, prepayments: { ...BASIS.prepayments, operatingCents: 22000, heatingCents: 6000, announced: { cents: 27300, from: '2027-05', heatingCents: 7300 } } },
+  // Durchsicht 2 zu #1041, M1: Ankündigung ohne Teile bei getrennter Heizvorauszahlung, vor `coversHeating` angelegt.
+  announcedWhole: { ...BASIS, prepayments: { operatingCents: 15000, heatingCents: 6000, flatRateCents: 0, announced: { cents: 23000, from: '2027-01' } } },
   indexParking: { ...BASIS, plan: INDEX_PLAN, request: { kind: 'index' }, rentCap: null, prepayments: { ...BASIS.prepayments, parkingCents: 4000 }, letter: { ...BASIS.letter, justification: null, comparables: [], qualifiedSurvey: null, qualified: null } },
 }
 

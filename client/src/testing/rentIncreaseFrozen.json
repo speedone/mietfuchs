@@ -898,6 +898,81 @@
    ]
   }
  },
+ "announcedWhole": {
+  "head": {
+   "sender": "Max Vermieter",
+   "senderAddress": "Ahornstraße 3, 12345 Musterstadt",
+   "returnLine": "Max Vermieter · Ahornstraße 3, 12345 Musterstadt",
+   "recipient": [
+    "Anna und Ben Becker",
+    "Lindenweg 12",
+    "12345 Musterstadt"
+   ],
+   "info": [
+    {
+     "label": "Ansprechpartner",
+     "value": "Max Vermieter"
+    },
+    {
+     "label": "Telefon",
+     "value": "0123 456"
+    },
+    {
+     "label": null,
+     "value": "Musterstadt, 20.11.2026"
+    }
+   ]
+  },
+  "subject": "Mieterhöhungsverlangen nach § 558 BGB, Bitte um Zustimmung",
+  "salutation": "Guten Tag Anna und Ben Becker,",
+  "paragraphs": [
+   "Ich bitte Sie, einer Erhöhung der monatlichen Nettokaltmiete für die Wohnung EG, Lindenweg 12, 12345 Musterstadt nach § 558 BGB auf die ortsübliche Vergleichsmiete zuzustimmen.",
+   "Die Nettokaltmiete beträgt bisher 500,00 €, bei einer Wohnfläche von 60 m² also 8,33 € je m². Sie soll ab Februar 2027 580,00 € betragen, das sind 9,66 € je m² und 80,00 € mehr im Monat.",
+   "Zur Begründung nenne ich drei vergleichbare Wohnungen und die Nettokaltmiete, die dort je m² gezahlt wird. Danach beträgt die ortsübliche Vergleichsmiete 10,00 € je m².",
+   "Für die Gemeinde gibt es einen qualifizierten Mietspiegel. Nach § 558a Abs. 3 BGB teile ich Ihnen seine Angaben für die Wohnung mit: Es ist der qualifizierten Mietspiegel „Qualifizierter Mietspiegel Musterstadt 2025“ (Stand April 2025). Darin ist die Wohnung einzuordnen in: Baujahr 1950 bis 1964, mittlere Lage. Die Spanne dieses Feldes reicht von 8,50 € bis 11,00 € je m². Der Mietspiegel ist allgemein zugänglich: www.musterstadt.de/mietspiegel.",
+   "Die Kappungsgrenze ist eingehalten (§ 558 Abs. 3 BGB): Innerhalb von 3 Jahren darf die Miete um höchstens 20 % steigen. Am 01.02.2024 betrug sie 500,00 €; zulässig sind danach höchstens 600,00 €.",
+   "Bitte teilen Sie mir bis zum Ablauf des zweiten Kalendermonats nach dem Zugang dieses Schreibens mit, ob Sie der Erhöhung zustimmen, bei Zugang am 20.11.2026 also bis zum 01.02.2027. Dafür können Sie die beigefügte Erklärung unterschrieben zurücksenden. Mit Ihrer Zustimmung ist die erhöhte Miete ab dem 01.02.2027 zu zahlen.",
+   "Stimmen Sie bis dahin nicht zu, sieht das Gesetz vor, dass der Vermieter innerhalb von 3 weiteren Monaten auf Zustimmung klagen kann (§ 558b Abs. 2 BGB).",
+   "Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht. Ihre Anpassung auf 230,00 € ab Januar 2027 haben wir Ihnen mit der Betriebskostenabrechnung mitgeteilt. Die Vorauszahlung auf die Heiz- und Warmwasserkosten von 60,00 € bleibt unverändert.",
+   "Für Rückfragen bin ich gern erreichbar."
+  ],
+  "comparables": {
+   "after": 2,
+   "rows": [
+    {
+     "address": "Ahornweg 3, 12345 Musterstadt",
+     "location": "1. OG links",
+     "area": "58 m²",
+     "perM2": "10,20 €"
+    },
+    {
+     "address": "Ahornweg 5, 12345 Musterstadt",
+     "location": "EG rechts",
+     "area": "62 m²",
+     "perM2": "10,10 €"
+    },
+    {
+     "address": "Birkenstraße 8, 12345 Musterstadt",
+     "location": "2. OG Mitte",
+     "area": "60 m²",
+     "perM2": "10,50 €"
+    }
+   ]
+  },
+  "greeting": "Mit freundlichen Grüßen",
+  "signature": "Max Vermieter",
+  "footer": "",
+  "consentForm": {
+   "title": "Zustimmung zur Mieterhöhung",
+   "lines": [
+    "An: Max Vermieter, Ahornstraße 3, 12345 Musterstadt",
+    "Der Erhöhung der monatlichen Nettokaltmiete für die Wohnung EG, Lindenweg 12, 12345 Musterstadt von 500,00 € auf 580,00 € ab Februar 2027 stimme ich zu bzw. stimmen wir zu.",
+    "Mieter: Anna und Ben Becker",
+    "Ort, Datum: ______________________________",
+    "Unterschrift aller Mieter: ______________________________"
+   ]
+  }
+ },
  "indexParking": {
   "head": {
    "sender": "Max Vermieter",
