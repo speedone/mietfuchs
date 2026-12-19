@@ -288,6 +288,19 @@ test('Prüfungen ohne Datum: eine Sammelzeile zur Information, Sprung in die Gru
   expect(row?.when).not.toMatch(/\d{2}\.\d{2}\.\d{4}/)
 })
 
+// #893 (E9): offene Meldungen als Sammelzeile zur Information, ohne behauptete Frist, Sprung in den Reiter „Anstehend“.
+test('Offene Meldungen: Sammelzeile mit Zahl und ältester Meldung, Sprung zu den Meldungen', () => {
+  const [one] = upcomingRows(list({ kind: 'requestsOpen', id: 'requestsOpen', date: TODAY, count: 1, oldest: '2026-10-15' }))
+  expect(one).toMatchObject({ level: 'info', title: '1 offene Meldung von Mietern' })
+  expect(one?.when).toBe('gemeldet am 15.10.2026')
+  const [row] = upcomingRows(list({ kind: 'requestsOpen', id: 'requestsOpen', date: TODAY, count: 3, oldest: '2026-10-15' }))
+  expect(row?.title).toBe('3 offene Meldungen von Mietern')
+  expect(row?.when).toBe('älteste vom 15.10.2026')
+  expect(row?.detail).not.toMatch(/Frist/)
+  expect(row?.action).toEqual({ label: 'Meldungen öffnen', tab: 'wartung', focus: { kind: 'requests' } })
+  expect(row?.done).toBeUndefined()
+})
+
 test('Abrechnungsfrist Gewerbe (#316, E19): angemessene Frist mit Urteil, nie abgelaufen, ohne § 556', () => {
   const item = { kind: 'settlement', id: 'settlement:2024-01', date: '2025-12-31', period: calendarPeriod(2024), label: '2024', closed: false, nonResidential: true } as const
   const [row] = upcomingRows(list(item))
@@ -327,4 +340,11 @@ test('Frist der Rechnung H (#316, R4): Titel nennt Heizkosten und Anlage, Sprung
   expect(plain(row.detail)).toContain('getrennte Heizkostenabrechnung')
   expect(plain(row.detail)).toContain('§ 26a Abs. 2 Nr. 1 UStG')
   expect(row.action).toEqual({ label: 'Zur Abrechnung', tab: 'abrechnung' })
+})
+
+// Durchsicht #893 (Kann): Nur Meldungen offen, dann nennt der Satz Meldungen, keine Prüfungen.
+test('Einleitung: offene Meldungen heißen Meldungen', () => {
+  expect(upcomingIntro([{ id: 'requestsOpen' }], '2027-03-05')).toBe('Abgelaufenes und was bis zum 05.03.2027 endet, Eichfristen ein Jahr vorher, dazu offene Meldungen.')
+  expect(upcomingIntro([{ id: 'requestsOpen' }, { id: 'dutiesMissingDate' }], '2027-03-05')).toBe('Abgelaufenes und was bis zum 05.03.2027 endet, Eichfristen ein Jahr vorher, dazu Prüfungen und eigene Termine und offene Meldungen.')
+  expect(upcomingIntro([{ id: 'dutiesMissingDate' }], '2027-03-05')).toBe('Abgelaufenes und was bis zum 05.03.2027 endet, Eichfristen ein Jahr vorher, dazu Prüfungen und eigene Termine.')
 })

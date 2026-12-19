@@ -56,7 +56,7 @@ const work = (patch: Partial<WorkEntry> & Pick<WorkEntry, 'id' | 'doneOn'>): Wor
 })
 const damage = (patch: Partial<Damage> & Pick<Damage, 'id' | 'noticedOn'>): Damage => ({
   propertyId: 'p1', unitId: null, equipmentId: null, tenancyId: null, reportedBy: null, title: 'Wasserschaden', description: null,
-  cause: 'unknown', insurance: null, status: 'open', doneOn: null, ...patch,
+  cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: null, ...patch,
 })
 
 test('Erledigt & Schäden: eine Liste nach Datum, Filter „nur Schäden“ und „nur offen“', () => {

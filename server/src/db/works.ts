@@ -15,6 +15,7 @@
 // sonst am Haus.
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import type { Executor } from './client.ts'
+import { markDamageDone, requireDamageDone } from './damages.ts'
 import { costItems, damages, documents, equipment, properties, units, workCostItems, workEquipment, works } from './schema.ts'
 import { isFullDay } from '../../../shared/equipment.ts'
 import { kindSpec } from '../../../shared/maintenance/catalog.ts'
@@ -235,11 +236,22 @@ async function writeEquipmentLinks(db: Executor, workId: string, before: readonl
 
 // ---------- Schreiben ----------
 
+// „Damit erledigt“ (#893, E4): `damageDone: true` erledigt den verknüpften Schaden bzw. die Meldung mit dem Tag der
+// Arbeit. Gehört zu keiner Spalte der Arbeit; ohne Verknüpfung übergangen.
+function damageDoneOf(body: Body): boolean {
+  if (!given(body, 'damageDone') || body.damageDone === null || body.damageDone === undefined) return false
+  if (typeof body.damageDone !== 'boolean') throw new WorkError(400, '„Damit erledigt“ ist weder ja noch nein. Bitte laden Sie die Seite neu.')
+  return body.damageDone
+}
+
 export async function insertWork(db: Executor, id: string, wantedProperty: string | null, body: Body, today: string): Promise<WorkEntry> {
+  const finishes = damageDoneOf(body)
   const { costItemIds, dutyEquipmentIds, ...values } = await prepare(db, wantedProperty, body, null, today)
+  if (finishes && values.damageId !== null) await requireDamageDone(db, values.damageId, values.doneOn)
   await db.insert(works).values({ id, ...values })
   await writeLinks(db, id, [], costItemIds)
   await writeEquipmentLinks(db, id, [], dutyEquipmentIds)
+  if (finishes && values.damageId !== null) await markDamageDone(db, values.damageId, values.doneOn)
   return readWork(db, id) as Promise<WorkEntry>
 }
 
@@ -247,12 +259,15 @@ export async function insertWork(db: Executor, id: string, wantedProperty: strin
 export async function updateWork(db: Executor, id: string, body: Body, today: string): Promise<WorkEntry | null> {
   const current = await readWork(db, id)
   if (!current) return null
+  const finishes = damageDoneOf(body)
   const next = await prepare(db, null, body, current, today)
   requireUnchanged('Die Arbeit', current, { id, ...next }, body)
   const { costItemIds, dutyEquipmentIds, ...values } = next
+  if (finishes && values.damageId !== null) await requireDamageDone(db, values.damageId, values.doneOn)
   await db.update(works).set(values).where(eq(works.id, id))
   await writeLinks(db, id, current.costItemIds, costItemIds)
   await writeEquipmentLinks(db, id, current.dutyEquipmentIds, dutyEquipmentIds)
+  if (finishes && values.damageId !== null) await markDamageDone(db, values.damageId, values.doneOn)
   // Anderes Gerät, andere Wohnung oder ein anderer Tag: Die Dokumente der Arbeit ziehen mit (Bezug in Worten nennt ihn).
   if (values.equipmentId !== current.equipmentId || values.unitId !== current.unitId || values.kind !== current.kind || values.doneOn !== current.doneOn) {
     await followSubjects(db, [], [id])

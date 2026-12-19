@@ -136,8 +136,9 @@ const DUTY_SAMPLE: DutyListItem[] = [
 ]
 // Schäden und eine Arbeit für den Reiter „Erledigt & Schäden“ (#801, PR 7; Entwurf 2026-12-05 9.5)
 const DAMAGE_SAMPLE: Damage[] = [
-  { id: 's1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-11-02', reportedBy: 'Mieterin EG', title: 'Balkontür beschädigt', description: null, cause: 'tenant', insurance: 'claimed', status: 'commissioned', doneOn: null },
-  { id: 's2', propertyId: 'p1', unitId: null, equipmentId: null, tenancyId: null, noticedOn: '2026-08-14', reportedBy: null, title: 'Sturmschaden am Dach', description: null, cause: 'chance', insurance: 'paid', status: 'done', doneOn: '2026-09-01' },
+  { id: 's1', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-11-02', reportedBy: 'Mieterin EG', title: 'Balkontür beschädigt', description: null, cause: 'tenant', insurance: 'claimed', status: 'commissioned', doneOn: null, kind: null },
+  { id: 's2', propertyId: 'p1', unitId: null, equipmentId: null, tenancyId: null, noticedOn: '2026-08-14', reportedBy: null, title: 'Sturmschaden am Dach', description: null, cause: 'chance', insurance: 'paid', status: 'done', doneOn: '2026-09-01', kind: null },
+  { id: 's3', propertyId: 'p1', unitId: 'u1', equipmentId: null, tenancyId: null, noticedOn: '2026-11-20', reportedBy: 'Mieterin EG', title: 'Abfluss im Bad verstopft', description: null, cause: 'unknown', insurance: null, status: 'open', doneOn: null, kind: 'request' },
 ]
 const WORK_SAMPLE: WorkEntry[] = [
   { id: 'w1', propertyId: 'p1', unitId: 'u1', equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2026-11-20', contractor: 'Glaserei Klar', byCommunity: false, description: 'Glas der Balkontür getauscht', note: null, damageId: 's1', costItemIds: ['c1'], dutyEquipmentIds: [] },
@@ -256,7 +257,7 @@ export default function Muster() {
         works={WORK_SAMPLE} costItems={[{ id: 'c1', amountCents: 42000, vendor: 'Glaserei Klar' }]}
         onNewWork={() => toast('Arbeit anlegen geöffnet.')} onNewDamage={() => toast('Schaden anlegen geöffnet.')}
         onEditWork={() => toast('Arbeit geöffnet.')} onWorkDocument={() => toast('Dokument anlegen geöffnet.')}
-        onEditDamage={() => toast('Schaden geöffnet.')} onDamageWork={() => toast('Arbeit anlegen geöffnet.')}
+        onEditDamage={() => toast('Schaden geöffnet.')} onDamageWork={() => toast('Arbeit anlegen geöffnet.')} onDamageDone={() => toast('Meldung erledigt.')}
         onDamageDocument={() => toast('Dokument anlegen geöffnet.')} onCosts={() => toast('Vergleich zum Vorjahr geöffnet.')} />
 
       <Card title="Seitenfenster" aside={<button className="btn secondary" onClick={() => { setDrawerForm({ name: '' }); setOpen(true) }}>+ Muster anlegen</button>}>

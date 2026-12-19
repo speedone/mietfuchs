@@ -15,7 +15,9 @@ import { isFullDay } from '../../shared/equipment.ts'
 import { isNotAllocable } from '../../shared/categories.ts'
 import { DUTY_SPECS, EQUIPMENT_KINDS, kindSpec, type DutyKey } from '../../shared/maintenance/catalog.ts'
 import { mayFulfilDuty, WORK_CONTRACTOR_MAX, WORK_DESCRIPTION_MAX, WORK_KIND_LABELS, WORK_KINDS, WORK_NOTE_MAX, isWorkKind } from '../../shared/works.ts'
-import type { CostItem, CostsByUnit, Equipment, PropertyKind, Unit, WorkEntry, WorkKind } from '../../shared/types.ts'
+import { isDamageClosed } from '../../shared/damages.ts'
+import { isRemoved } from '../../shared/equipment.ts'
+import type { CostItem, CostsByUnit, Damage, Equipment, PropertyKind, Unit, WorkEntry, WorkKind } from '../../shared/types.ts'
 import { houseLabel } from './equipmentForm'
 
 export type WorkField = 'kind' | 'doneOn' | 'contractor' | 'description' | 'note' | 'dutyEquipmentIds'
@@ -33,6 +35,8 @@ export type WorkForm = {
   note: string
   // Kennung des Schadens, zu dem die Arbeit gehört (#801, PR 7), '' keiner
   damageId: string
+  // „Meldung bzw. Schaden damit erledigt“ (#893, E4): nur mit `damageId`, nur solange der Eintrag offen ist
+  damageDone: boolean
   costItemIds: string[]
 }
 export type WorkBody = {
@@ -48,6 +52,7 @@ export type WorkBody = {
   damageId: string | null
   costItemIds: string[]
   dutyEquipmentIds: string[]
+  damageDone?: true
 }
 type Option = { value: string; label: string }
 
@@ -56,13 +61,13 @@ export const workKindLabel = (kind: WorkKind): string => WORK_KIND_LABELS[kind] 
 
 // Vorbelegt aus der Zeile, an der „Arbeit anlegen“ bzw. „Erledigt eintragen“ gewählt wurde: Gerät (und Pflicht),
 // alle Geräte einer Art samt Auswahl, Wohnung oder Haus.
-export type WorkPreset = { place?: string; dutyKey?: string; kind?: WorkKind; damageId?: string; dutyEquipmentIds?: readonly string[]; done?: true }
+export type WorkPreset = { place?: string; dutyKey?: string; kind?: WorkKind; damageId?: string; damageDone?: true; dutyEquipmentIds?: readonly string[]; done?: true }
 export function workFormOf(work: WorkEntry | null, today: string, preset: WorkPreset = {}, equipment: readonly Pick<Equipment, 'id' | 'kind'>[] = []): WorkForm {
   if (!work) {
     const kind: WorkKind | '' = preset.kind ?? (preset.dutyKey ? 'inspection' : '')
     return {
       kind, doneOn: today, place: preset.place ?? '', dutyKey: preset.dutyKey ?? '', dutyEquipmentIds: [...(preset.dutyEquipmentIds ?? [])],
-      contractor: '', byCommunity: false, description: '', note: '', damageId: preset.damageId ?? '', costItemIds: [],
+      contractor: '', byCommunity: false, description: '', note: '', damageId: preset.damageId ?? '', damageDone: preset.damageDone === true && preset.damageId !== undefined, costItemIds: [],
     }
   }
   const firstKind = work.dutyEquipmentIds.length > 0 ? equipment.find((e) => work.dutyEquipmentIds.includes(e.id))?.kind : undefined
@@ -77,6 +82,7 @@ export function workFormOf(work: WorkEntry | null, today: string, preset: WorkPr
     description: work.description ?? '',
     note: work.note ?? '',
     damageId: work.damageId ?? '',
+    damageDone: false,
     costItemIds: [...work.costItemIds],
   }
 }
@@ -136,6 +142,14 @@ export function withDuty(form: WorkForm, dutyKey: string, equipment: readonly Pi
 // Entwurf 6.4: Eine Erneuerung an einem Gerät ersetzt es meist. Die Arbeit hält nur fest, dass etwas geschah; das neue
 // Gerät (Einbau, Anzahl, Hersteller) entsteht über „Erneuern“ in der Ausstattung, sonst zählt das alte weiter.
 export const RENEWAL_HINT = 'Wurde das Gerät dabei ersetzt, nutzen Sie zusätzlich „Erneuern“ in seiner Zeile unter Ausstattung. Erst dann endet das alte Gerät, und das neue zählt mit Einbautag und Anzahl.'
+// „Gerät erneuern“ (#893, E6): bei einer Erneuerung an einem Gerät, das noch eingebaut und nicht ersetzt ist.
+export function renewableEquipment<T extends Pick<Equipment, 'id' | 'removedOn' | 'replacesId'>>(form: Pick<WorkForm, 'kind' | 'place'>, equipment: readonly T[], today: string): T | null {
+  if (form.kind !== 'renewal' || !form.place.startsWith('equipment:')) return null
+  const id = form.place.slice('equipment:'.length)
+  const eq = equipment.find((e) => e.id === id)
+  if (!eq || isRemoved(eq, today) || eq.removedOn || equipment.some((e) => e.replacesId === id)) return null
+  return eq
+}
 export const renewalHint = (form: Pick<WorkForm, 'kind' | 'place'>): string | null =>
   form.kind === 'renewal' && form.place.startsWith('equipment:') ? RENEWAL_HINT : null
 
@@ -221,8 +235,14 @@ const textOf = (value: string, max: number, field: WorkField, what: string, prob
   return t === '' ? null : t
 }
 
-export function workBody(form: WorkForm, today: string): Checked<WorkBody, WorkField> {
+// `damages`: Schäden und Meldungen des Objekts, für „damit erledigt“ (der Tag der Arbeit nicht vor dem Tag der Meldung).
+export function workBody(form: WorkForm, today: string, damages: readonly Pick<Damage, 'id' | 'noticedOn' | 'status' | 'kind'>[] = []): Checked<WorkBody, WorkField> {
   const problems: Problem<WorkField>[] = []
+  const finishes = form.damageDone && form.damageId !== '' ? damages.find((d) => d.id === form.damageId) ?? null : null
+  const finishing = finishes !== null && !isDamageClosed(finishes.status)
+  if (finishing && isFullDay(form.doneOn) && form.doneOn < finishes.noticedOn) {
+    problems.push({ field: 'doneOn', short: finishes.kind === 'request' ? 'Vor der Meldung' : 'Vor dem Schaden', text: `Arbeit: Der Tag liegt vor dem Tag ${finishes.kind === 'request' ? 'der Meldung' : 'des Schadens'} und kann ${finishes.kind === 'request' ? 'sie' : 'ihn'} deshalb nicht erledigen.` })
+  }
   if (!isWorkKind(form.kind)) problems.push({ field: 'kind', short: 'Art fehlt', text: 'Arbeit: Wählen Sie die Art der Arbeit.' })
   if (!isFullDay(form.doneOn)) problems.push({ field: 'doneOn', short: 'Tag fehlt', text: 'Arbeit: Wählen Sie den Tag im Kalender.' })
   else if (form.doneOn > today) problems.push({ field: 'doneOn', short: 'In der Zukunft', text: 'Arbeit: Eingetragen werden erledigte Arbeiten. Für einen künftigen Termin legen Sie im Reiter „Anstehend“ einen eigenen Termin an.' })
@@ -250,13 +270,14 @@ export function workBody(form: WorkForm, today: string): Checked<WorkBody, WorkF
       note,
       damageId: form.damageId === '' ? null : form.damageId,
       costItemIds: [...form.costItemIds],
+      ...(form.damageDone && form.damageId !== '' ? { damageDone: true as const } : {}),
     },
   }
 }
 
 export const WORK_STALE_FIELDS = {
   kind: 'Art', doneOn: 'Am', unitId: 'Wo', equipmentId: 'Wo', dutyKey: 'Erledigt die Prüfung', contractor: 'Ausgeführt von',
-  byCommunity: 'Durch die Gemeinschaft', description: 'Was wurde gemacht', note: 'Notiz', damageId: 'Zum Schaden', costItemIds: 'Kosten',
+  byCommunity: 'Durch die Gemeinschaft', description: 'Was wurde gemacht', note: 'Notiz', damageId: 'Zur Meldung oder zum Schaden', costItemIds: 'Kosten',
   dutyEquipmentIds: 'Erledigt die Prüfung für',
 } as const
 
