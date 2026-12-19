@@ -1112,7 +1112,7 @@ export default function Stammdaten({ units, tenancies, settings, reload, onNavig
           // Stelle (zwischen „ab …:“ und dem Wert, zwischen Knopf und Symbolen).
           <>
             {/* #1051: eine Werkzeugzeile für beide Tabellen (ab zehn Mietverhältnissen), sortiert über die Köpfe */}
-            <TableTools view={tenancyView} noun={{ one: 'Mietverhältnis', many: 'Mietverhältnisse', none: 'Kein Mietverhältnis' }} placeholder="Mieter, Wohnung, E-Mail" />
+            <TableTools view={tenancyView} noun={{ one: 'Mietverhältnis', many: 'Mietverhältnisse', none: 'Kein Mietverhältnis' }} searchIn="Mieter, Wohnung, E-Mail" />
             <div hidden={tenancyView.noMatch}>
             {currentTenancies.length === 0 && <div className="empty">Kein laufendes Mietverhältnis.</div>}
             {currentTenancies.length > 0 && currentShown === 0 && <div className="empty">Kein laufendes Mietverhältnis passt zur Suche.</div>}

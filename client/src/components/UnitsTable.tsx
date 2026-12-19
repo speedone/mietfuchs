@@ -240,7 +240,7 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onF
     <Card title={all ? 'Wohnungen aller Objekte' : 'Wohnungen'} {...cardProps}>
       {units.length === 0 && !all ? empty : (
         <>
-          <TableTools view={view} noun={{ one: 'Einheit', many: 'Einheiten', none: 'Keine Einheit' }} placeholder="Wohnung, Mieter, Lage, Objekt" scope={scopeField} />
+          <TableTools view={view} noun={{ one: 'Einheit', many: 'Einheiten', none: 'Keine Einheit' }} searchIn="Wohnung, Mieter, Lage, Objekt" scope={scopeField} />
           {/* Im Baum, solange „Alle Objekte“ gilt (Vorleser); der Satz erst nach der Verzögerung wie in LoadGate */}
           {all && <p className="muted m-0" role="status">{loading && late ? <><span className="spinner" />Lade die übrigen Objekte …</> : null}</p>}
           {all && !loading && loaded.errors.map((e) => <NoticeBox key={e.name} level="error" title={`Nicht geladen: ${e.name}`} action={e.error} fix={{ label: 'Erneut versuchen', onClick: retry }} />)}

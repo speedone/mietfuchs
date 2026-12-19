@@ -5,17 +5,21 @@ import type { Tenancy, Unit } from '../../shared/types.ts'
 import { tenantNumberLine } from './tenantNumber'
 import { centsSearchText, type TableSpec } from './tableView'
 import { scheduleNow, scheduleDay } from './tenancyModel'
+import { rentIn } from './occupancy'
 
 const atDay = <T extends { from: string }>(rows: readonly T[] | undefined, day: string): T | null => scheduleNow(rows ?? [], day).current
 
-// Monatsstaffeln („JJJJ-MM“) vergleichen wie in `scheduleText` mit dem Tag. Die Kaltmiete und die Summe der Vorauszahlungen (mit Heizung und Pauschale) am Tag der Zeile; `null` ohne Staffel.
+// Monatsstaffeln wie die Belegung (`rentIn`, occupancy.ts): im Monat der Zeile, und im Einzugsmonat gilt eine erste Stufe ab
+// dem Folgemonat schon (K7: sonst sortierte eine angezeigte Miete als leer). Die Vorauszahlung ist die Summe mit
+// Heizung und Pauschale; `null` ohne Staffel.
+const monthOf = (t: Tenancy, today: string): string => scheduleDay(t, today).slice(0, 7)
 export function tenancyRentAt(t: Tenancy, today: string): number | null {
-  return atDay(t.baseRents, scheduleDay(t, today))?.monthlyCents ?? null
+  return rentIn(t.baseRents, monthOf(t, today), t.start.slice(0, 7))
 }
 export function tenancyPrepaymentAt(t: Tenancy, today: string): number | null {
-  const day = scheduleDay(t, today)
-  const parts = [atDay(t.prepayments, day), atDay(t.heatingPrepayments, day), atDay(t.flatRates, day)].filter((x) => x !== null)
-  return parts.length === 0 ? null : parts.reduce((a, b) => a + b.monthlyCents, 0)
+  const month = monthOf(t, today)
+  const parts = [t.prepayments, t.heatingPrepayments, t.flatRates].map((list) => rentIn(list, month, t.start.slice(0, 7))).filter((x) => x !== null)
+  return parts.length === 0 ? null : parts.reduce((a, b) => a + b, 0)
 }
 const personsAt = (t: Tenancy, today: string): number | null => atDay(t.personHistory, scheduleDay(t, today))?.persons ?? null
 

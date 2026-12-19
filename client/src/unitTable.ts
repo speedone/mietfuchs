@@ -150,7 +150,8 @@ export function unitTableSpec({ all, floor }: { all: boolean; floor: boolean }):
       // Inklusiv- und Warmmieten enthalten Nebenkosten: ans Ende wie bei je m², nicht zwischen die Nettokaltmieten
       { id: 'rent', label: 'Kaltmiete heute', value: (r) => (r.rentInclusive ? null : r.rentCents) },
       { id: 'perM2', label: 'Kaltmiete je m²', value: (r) => r.perM2Cents },
-      { id: 'status', label: 'Stand', value: (r) => STATUS_ORDER[r.status] },
+      // Durchsicht K6: innerhalb des Stands nach Namen
+      { id: 'status', label: 'Stand', value: (r) => STATUS_ORDER[r.status], then: (r) => r.unit.name },
     ],
     filters: FILTERS,
   }
