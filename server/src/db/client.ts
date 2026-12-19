@@ -186,8 +186,10 @@ export async function connect(file: string, { readOnly = false }: { readOnly?: b
   // steht dort.
   handle.exec('PRAGMA foreign_keys = ON')
 
+  const listeners = new Set<(sql: string) => void>()
   const db = drizzle(
     async (sql, params, method) => {
+      for (const listener of listeners) listener(sql)
       const values = params.map(toSqlValue)
       if (method === 'run') {
         handle.run(sql, values)
@@ -203,7 +205,30 @@ export async function connect(file: string, { readOnly = false }: { readOnly?: b
     { schema },
   )
 
+  sqlListeners.set(db, listeners)
   return { db, exec: handle.exec, rows: (sql) => handle.rows(sql, []), inTransaction: handle.inTransaction, close: handle.close }
+}
+
+// Wer mithört, welches SQL über Drizzle an eine Verbindung geht (#651): `readStock` merkt sich so je Sammlung des
+// Bestands, aus welchen Tabellen sie gelesen wurde, und liest sie nach einem Schreiben nur neu, wenn sich eine davon
+// geändert hat. Gehört wird alles auf der Verbindung, auch was ein anderer Teil derselben Anfrage zugleich fragt;
+// das macht die Liste der Tabellen höchstens länger, nie kürzer. Eine Transaktion hat keine eigenen Hörer (`null`).
+const sqlListeners = new WeakMap<object, Set<(sql: string) => void>>()
+
+// `statements` ist `null`, wenn sich an dieser Verbindung nicht mithören lässt (eine Transaktion, ein fremdes Objekt).
+export async function listeningToSql<T>(db: object, work: () => Promise<T>): Promise<{ result: T; statements: string[] | null }> {
+  const listeners = sqlListeners.get(db)
+  if (!listeners) return { result: await work(), statements: null }
+  const statements: string[] = []
+  const listener = (sql: string) => {
+    statements.push(sql)
+  }
+  listeners.add(listener)
+  try {
+    return { result: await work(), statements }
+  } finally {
+    listeners.delete(listener)
+  }
 }
 
 // ---------- Migrationen ----------
