@@ -26,6 +26,9 @@ const NOT_UI: Record<string, string> = {
   'server/src/ai/presets.ts: „Privacy“': 'Abschnitt auf der Seite des Anbieters',
   'shared/guides.ts: „abzüglich CO₂-Kosten Vermieter“': 'Zeile einer Messdienstabrechnung',
   'shared/guides.ts: „§ 5 Absatz 2“': 'Wortlaut des Gesetzes',
+  // #893: Wert der Auswahl „Stand“, steht als DAMAGE_STATUS_LABELS in shared/damages.ts, nicht im Quelltext von client/src
+  'shared/glossary.ts: „abgelehnt oder zurückgezogen“': 'Stand aus shared/damages.ts',
+  'shared/guides.ts: „abgelehnt oder zurückgezogen“': 'Stand aus shared/damages.ts',
 }
 
 const LEAD = /(Knopf|Schaltfläche|mit|unter|über|auf|Sie|Heizung|Karte|Seite|wählen|Feld) „([^“]+)“/g
