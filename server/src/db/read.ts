@@ -30,8 +30,8 @@ import { DEFAULT_SETTINGS } from '../defaults.ts'
 import { frozenSettlementOf, type FrozenItemSelfUse, type SnapshotEquipment, type SnapshotSource } from '../snapshot.ts'
 import { isDeviceKeyKind } from '../../../shared/deviceKey.ts'
 import { isEquipmentKind } from '../../../shared/equipment.ts'
-import type { Executor } from './client.ts'
-import { deepFreeze, stockMarkOf } from './stockCache.ts'
+import { deepFreeze, stockCountsOf, stockStateOf } from './stockCache.ts'
+import { listeningToSql, type Executor } from './client.ts'
 import {
   aiSlots, baseRents, closedHeatingSettlements, co2Refunds, co2Statements, co2TenantReliefs, degreeDayValues, fuelCarryFrozen, fuelDeliveries, fuelDeliveryParts, heatingPeriods, closedSettlements, costItemAmounts, costItemCaretaker, costItemSmallRepair, tenancySmallRepair, costItemContract, costItemCommercialShare, costItemDevice, costItemKeyAgreed, equipment, costItemMeterRest, costItemMeterRestBehind, costItemMeterRestSubs, costItemMeterRestUnits, costItemParticipants, costItemSelfAmounts, costItemShares, costItems, depositEntries, unitLocalRents, unitNoConnection, unitKindChanges, unitUsageChanges, meters, payments,
   flatRates, tenancyDirectCharges, tenancyParking, parkingRents, tenancyCaretakerTasks, tenancyCaretakerFees, heatingPeriodChanges, heatingPlants, heatingPlantUnits, heatingPrepaymentOverrides, heatingPrepayments, heatingSelfSpans, heatingSeparateSpans, heatingServiceValues, periodChanges, personHistory, prepaymentOverrides, prepayments, properties, readings, settings, tenancies, units,
@@ -789,16 +789,68 @@ export async function readMonthlyInfoRows(db: Executor): Promise<MonthlyInfoRow[
 // Anfragen; wer darin sortierte, anhängte oder ein Feld setzte, änderte deren Zahlen. So wirft der
 // Versuch sofort (`TypeError` im strikten Modus der Module), und zwar auf jedem Weg gleich, nicht
 // nur auf dem zwischengespeicherten. Wer verändern will, kopiert vorher.
-const keptStocks = new WeakMap<object, { mark: string; stock: Stock }>()
+//
+// **Nach einem Schreiben wird nur neu gelesen, was sich geändert hat** (#651): Jede Sammlung des Bestands merkt sich,
+// aus welchen Tabellen sie gelesen wurde (`listeningToSql`, client.ts), und die Verbindung zählt je Tabelle die
+// geänderten Zeilen (`ensureStockCounts`, stockCache.ts). Hat sich keine ihrer Tabellen geändert, übernimmt der neue
+// Bestand die Sammlung des alten, sonst wird sie neu gelesen. Das gilt nur, solange keine andere Verbindung
+// festgeschrieben hat (`foreign`). Ändert sich gar nichts (ein Schreibvorgang ohne Änderung, ein zurückgerollter),
+// bleibt es derselbe Bestand, samt allem, was an ihm gemerkt ist (stockMemo.ts).
+type KeptPart = { value: unknown; tables: readonly string[] | null }
+type Kept = { key: string; foreign: string; counts: ReadonlyMap<string, number | null>; stock: Stock; parts: ReadonlyMap<string, KeptPart> }
+const keptStocks = new WeakMap<object, Kept>()
 
 export async function readStock(db: Executor): Promise<Stock> {
-  const mark = stockMarkOf(db)
+  const state = stockStateOf(db)
+  if (state === null) return deepFreeze(await readWholeStock(db))
   const kept = keptStocks.get(db)
-  if (mark !== null && kept?.mark === mark) return kept.stock
-  const stock = deepFreeze(await readWholeStock(db))
-  if (mark !== null) keptStocks.set(db, { mark, stock })
+  if (kept?.key === state.key) return kept.stock
+  const counts = stockCountsOf(db) ?? new Map<string, number | null>()
+  const reusable = kept !== undefined && kept.foreign === state.foreign ? kept : null
+  const parts = new Map<string, KeptPart>()
+  let changed = reusable === null
+  for (const [name, reader] of STOCK_PARTS) {
+    const before = reusable?.parts.get(name)
+    if (before !== undefined && reusable !== null && unchanged(before.tables, reusable.counts, counts)) {
+      parts.set(name, before)
+      continue
+    }
+    changed = true
+    const { result, statements } = await listeningToSql(db, () => reader(db))
+    parts.set(name, { value: deepFreeze(result), tables: statements === null ? null : tablesIn(statements, counts) })
+  }
+  const stock = !changed && reusable !== null ? reusable.stock : Object.freeze(stockOf(parts))
+  keptStocks.set(db, { key: state.key, foreign: state.foreign, counts, stock, parts })
   return stock
 }
+
+// Ob keine der Tabellen einer Sammlung sich geändert hat. Eine Tabelle ohne Zählung (`null` oder nicht in der Liste)
+// gilt als geändert, ebenso eine Sammlung, deren Tabellen sich nicht feststellen ließen.
+function unchanged(tables: readonly string[] | null, before: ReadonlyMap<string, number | null>, now: ReadonlyMap<string, number | null>): boolean {
+  if (tables === null) return false
+  return tables.every((t) => {
+    const a = before.get(t)
+    const b = now.get(t)
+    return a !== undefined && a !== null && a === b
+  })
+}
+
+// Die Tabellen, die in den gehörten Anweisungen vorkommen: jedes Wort, das wie eine Tabelle heißt. Ein Wort zu viel
+// (eine Spalte, die wie eine Tabelle heißt) lässt nur öfter neu lesen; fehlen kann keine, denn wer eine Tabelle liest,
+// nennt sie.
+export function tablesIn(statements: readonly string[], counts: ReadonlyMap<string, number | null>): string[] {
+  const found = new Set<string>()
+  for (const statement of statements) {
+    // Eine Quelle ohne Zählung (TEMP-Tabelle, Pragma-Funktion, Katalog von SQLite) macht die Sammlung unerkennbar
+    // (Durchsicht): Eine Änderung dort sähe niemand.
+    if (/\b(temp|pragma_\w+|sqlite_\w+)\b/i.test(statement)) return [UNTRACKED]
+    for (const match of statement.matchAll(/[A-Za-z_][A-Za-z0-9_]*/g)) if (counts.has(match[0])) found.add(match[0])
+  }
+  // Eine Sammlung ohne erkannte Tabelle (alle Anweisungen an Drizzle vorbei) ließe sich nie als geändert erkennen.
+  return found.size > 0 ? [...found] : [UNTRACKED]
+}
+// Kein Name einer Tabelle, gilt also immer als geändert.
+const UNTRACKED = '(nicht erkennbar)'
 
 // Vorwegabzug für Gewerbe (#1015): das Feld nur mit Zeile; die Bedingung der Tabelle sorgt dafür, dass genau eine
 // Angabe passt.
@@ -821,36 +873,54 @@ async function readEquipmentForStock(db: Executor): Promise<(SnapshotEquipment &
     : [])
 }
 
-async function readWholeStock(db: Executor): Promise<Stock> {
-  const landlordVatStatus = await readLandlordVatStatus(db)
-  return {
-    ...(landlordVatStatus.length > 0 ? { landlordVatStatus } : {}),
-    properties: await readProperties(db),
-    units: await readUnits(db),
-    tenancies: await readTenancies(db),
-    costItems: await readCostItems(db),
-    meters: await readMeters(db),
-    heatingPlants: await readHeatingPlants(db),
-    co2Statements: await readCo2Statements(db),
-    co2Refunds: await readCo2Refunds(db),
-    heatingPeriodRows: await readHeatingPeriodRows(db),
-    interimGaps: await readInterimGaps(db),
-    heatingServiceValues: await readHeatingServiceValues(db),
-    heatingEstimates: await readHeatingEstimates(db),
-    lawOverrides: await readLawOverrides(db),
-    monthlyInfoRows: await readMonthlyInfoRows(db),
-    fuelDeliveries: await readFuelDeliveries(db),
-    fuelCarryFrozen: await readFuelCarryFrozen(db),
-    degreeDayValues: await readDegreeDayValues(db),
-    readings: await readReadings(db),
-    payments: await readPayments(db),
-    closedSettlements: await readClosedSettlements(db),
-    closedHeatingSettlements: await readClosedHeatingSettlements(db),
-    issuedInvoices: await readIssuedInvoices(db),
-    equipment: await readEquipmentForStock(db),
-    installmentPlans: await readInstallmentPlans(db),
-    settings: await readSettings(db),
+// Die Sammlungen des Bestands, je mit ihrem Leser, in der Reihenfolge, in der sie im Bestand stehen. Der Übersetzer
+// verlangt für jedes Feld von `Stock` einen Leser mit passendem Ergebnis.
+const STOCK_READERS = {
+  landlordVatStatus: readLandlordVatStatus,
+  properties: readProperties,
+  units: readUnits,
+  tenancies: readTenancies,
+  costItems: readCostItems,
+  meters: readMeters,
+  heatingPlants: readHeatingPlants,
+  co2Statements: readCo2Statements,
+  co2Refunds: readCo2Refunds,
+  heatingPeriodRows: readHeatingPeriodRows,
+  interimGaps: readInterimGaps,
+  heatingServiceValues: readHeatingServiceValues,
+  heatingEstimates: readHeatingEstimates,
+  lawOverrides: readLawOverrides,
+  monthlyInfoRows: readMonthlyInfoRows,
+  fuelDeliveries: readFuelDeliveries,
+  fuelCarryFrozen: readFuelCarryFrozen,
+  degreeDayValues: readDegreeDayValues,
+  readings: readReadings,
+  payments: readPayments,
+  closedSettlements: readClosedSettlements,
+  closedHeatingSettlements: readClosedHeatingSettlements,
+  issuedInvoices: readIssuedInvoices,
+  equipment: readEquipmentForStock,
+  installmentPlans: readInstallmentPlans,
+  settings: readSettings,
+} satisfies { [K in keyof Stock]-?: (db: Executor) => Promise<NonNullable<Stock[K]>> }
+const STOCK_PARTS: readonly (readonly [string, (db: Executor) => Promise<unknown>])[] = Object.entries(STOCK_READERS)
+
+// Setzt den Bestand aus den Sammlungen zusammen; der Status des Vermieters zur Umsatzsteuer steht nur mit Stufen darin.
+function stockOf(parts: ReadonlyMap<string, { value: unknown }>): Stock {
+  const stock: Record<string, unknown> = {}
+  for (const [name] of STOCK_PARTS) {
+    const value = parts.get(name)?.value
+    if (name === 'landlordVatStatus' && (!Array.isArray(value) || value.length === 0)) continue
+    stock[name] = value
   }
+  // Die Leser liefern je Sammlung den Typ ihres Felds in `Stock`; die Liste oben ordnet sie nur nach Namen zu.
+  return stock as Stock
+}
+
+async function readWholeStock(db: Executor): Promise<Stock> {
+  const parts = new Map<string, { value: unknown }>()
+  for (const [name, reader] of STOCK_PARTS) parts.set(name, { value: await reader(db) })
+  return stockOf(parts)
 }
 
 // Die Einstellungen samt der beiden KI-Plätze.
