@@ -47,8 +47,23 @@ export function overlapDays(aStart: string, aEnd: string | null, bStart: string,
 // tatsächlich geleistet hat (BGH VIII ZR 240/10 vom 18.05.2011, Rn. 16); dafür ist die Jahreskorrektur
 // da, und `prepayment.partial-month` weist darauf hin.
 export function monthShare(t: { start: string, end: string | null }, month: string): { days: number, of: number } {
+  // Wie `overlapDays(t.start, t.end, 'JJJJ-MM-01', 'JJJJ-MM-<letzter>')`, die Grenzen des Monats gemerkt (#651): Mietkonto,
+  // Tilgung und Steuer fragen dieselben Monate zehntausendfach.
+  const { from, to, of } = monthBounds(month)
+  const s = Math.max(toUTC(t.start), from)
+  const e = Math.min(t.end ? toUTC(t.end) : Infinity, to)
+  return { days: e < s ? 0 : Math.round((e - s) / MS_DAY) + 1, of }
+}
+const MONTH_BOUNDS = new Map<string, { from: number, to: number, of: number }>()
+function monthBounds(month: string): { from: number, to: number, of: number } {
+  const hit = MONTH_BOUNDS.get(month)
+  if (hit !== undefined) return hit
   const of = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()
-  return { days: overlapDays(t.start, t.end, `${month}-01`, `${month}-${String(of).padStart(2, '0')}`), of }
+  // Dieselben Texte wie zuvor zerlegt, damit auch ein krummer Monat dasselbe ergibt.
+  const value = { from: toUTC(`${month}-01`), to: toUTC(`${month}-${String(of).padStart(2, '0')}`), of }
+  if (MONTH_BOUNDS.size >= UTC_CACHE_MAX) MONTH_BOUNDS.clear()
+  MONTH_BOUNDS.set(month, value)
+  return value
 }
 
 // Staffelbetrag, der am Monatsersten gilt (für Kaltmiete oder Vorauszahlung).
@@ -88,9 +103,12 @@ export function rateAtMonth(schedule: readonly MonthlySchedule[], firstMonth: st
 // und kein Fehler: Jeder Mieter schuldet seinen eigenen Anteil, einen gemeinsamen Restcent wie bei
 // `distributeCents` gibt es zwischen zwei Mietverhältnissen nicht.
 export function rateInMonth(schedule: readonly MonthlySchedule[], t: { start: string, end: string | null }, month: string): number {
-  const { days, of } = monthShare(t, month)
+  return rateInShare(schedule, monthShare(t, month), month)
+}
+// Dasselbe mit dem schon bestimmten Anteil des Monats (`baseSoll` fragt fünf Staffeln desselben Monats).
+function rateInShare(schedule: readonly MonthlySchedule[], { days, of }: { days: number, of: number }, month: string): number {
   if (days === 0) return 0
-  const rate = rateAtMonth(schedule, month)
+  const rate = schedule.length === 0 ? 0 : rateAtMonth(schedule, month)
   if (days >= of) return rate
   return Math.sign(rate) * Math.round(Math.abs(rate) * days / of)
 }
@@ -149,7 +167,8 @@ export function monthSoll(t: SollTenancy, month: string, vat?: MonthVat | null):
   return baseSoll(t, month)
 }
 function baseSoll(t: SollTenancy, month: string): MonthSoll {
-  const rate = (schedule: readonly MonthlySchedule[] | undefined): number => rateInMonth(Array.isArray(schedule) ? schedule : [], t, month)
+  const share = monthShare(t, month)
+  const rate = (schedule: readonly MonthlySchedule[] | undefined): number => (Array.isArray(schedule) ? rateInShare(schedule, share, month) : 0)
   return {
     prepayment: rate(t.prepayments),
     heatingPrepayment: rate(t.heatingPrepayments),

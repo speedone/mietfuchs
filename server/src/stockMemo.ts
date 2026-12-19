@@ -12,6 +12,8 @@
 // Tag, mit dem gerechnet wird. Ein offener (nicht eingefrorener) Bestand, etwa ein Schnappschuss aus einem Test,
 // wird nie gemerkt. Ein Fehler wird nicht gemerkt. Das Ergebnis wird tief eingefroren, weil es allen folgenden
 // Anfragen gehört; wer es verändern will, kopiert.
+// Was nur an einem Objekt hängt, merkt propertyMemo.ts am Ausschnitt des Objekts; es übersteht so ein Schreiben an
+// einem anderen Objekt.
 
 import { deepFreeze } from './db/stockCache.ts'
 

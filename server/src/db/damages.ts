@@ -45,6 +45,11 @@ export async function listDamages(db: Executor, propertyId: string): Promise<Dam
   return rows.map(toDamage)
 }
 
+// Alle Schäden aller Objekte, für die globale Suche (#1060); liest nur die Tabelle `damages` (searchIndex.ts).
+export async function listDamagesOfAll(db: Executor): Promise<Damage[]> {
+  return (await db.select().from(damages).orderBy(sql`"noticed_on" DESC, rowid DESC`)).map(toDamage)
+}
+
 // ---------- Prüfen ----------
 
 type Body = Record<string, unknown>

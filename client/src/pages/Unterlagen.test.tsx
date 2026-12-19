@@ -457,3 +457,26 @@ test('Ohne gewählten Ordner: „+ Dokument anlegen“ fragt „Ablage in“ und
   await vi.waitFor(() => expect(sent.find((s) => s.method === 'POST')?.body).toMatchObject({ tenancyId: 't1', kind: 'mietvertrag' }))
   expect(sent.find((s) => s.method === 'POST')?.url).toBe('/api/documents?property=p1')
 })
+
+// Globale Suche (#1060, Durchsicht des Entwurfs M1): auch bei offener Seite wählt der Sprung den Ordner des Dokuments
+// und fokussiert seine Zeile; verbraucht wird er mit `onDocumentJumpDone`.
+test('Sprung aus der Suche auf ein Dokument wählt seinen Ordner, auch wenn die Seite schon offen ist', async () => {
+  sessionStorage.setItem(UNTERLAGEN_KEY, JSON.stringify({ ...EMPTY_UNTERLAGEN_STATE, selected: 'property:p1', expanded: ['property:p1'] }))
+  const done = vi.fn()
+  function Host() {
+    const [jump, setJump] = useState<string | null>(null)
+    return (
+      <UIProvider>
+        <button onClick={() => setJump('brief')}>springen</button>
+        <Unterlagen today="2026-12-05" documentJump={jump} onDocumentJumpDone={() => { done(); setJump(null) }} />
+      </UIProvider>
+    )
+  }
+  render(<Host />)
+  const path = await screen.findByRole('navigation', { name: 'Pfad' })
+  expect(path.textContent).toBe('Musterstr. 5')
+  fireEvent.click(screen.getByRole('button', { name: 'springen' }))
+  await waitFor(() => expect(path.textContent).toBe('Musterstr. 5 › EG links › Schulz (seit 2021) › Streit Nebenkosten 2025'))
+  await waitFor(() => expect(document.activeElement?.getAttribute('data-entry')).toBe('brief'))
+  expect(done).toHaveBeenCalledTimes(1)
+})

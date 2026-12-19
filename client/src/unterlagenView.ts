@@ -333,6 +333,18 @@ export function readUnterlagenState(): UnterlagenState {
   }
 }
 
+// Der Ordner, in dem ein Dokument steht (Sprung aus der globalen Suche, #1060); ein Verweis (#892) zeigt nur, was am
+// Original steht, und zählt nicht. `null`, wenn es das Dokument im Baum nicht (mehr) gibt.
+export function documentNodeOf(nodes: readonly ArchiveNode[], documentId: string): string | null {
+  for (const n of nodes) {
+    if (n.refOf !== null) continue
+    if (n.entries.some((e) => e.source === 'document' && e.id === documentId)) return n.id
+    const below = documentNodeOf(n.children, documentId)
+    if (below !== null) return below
+  }
+  return null
+}
+
 // Ein Sprung von außen in einen Ordner (Steckbrief einer Wohnung, #801): gewählt, Pfad aufgeklappt, Baum statt Suche
 // und Sicht; das Übrige bleibt, wie es war. Die Seite liest den Zustand beim Einhängen.
 export function showInArchive(nodeId: string, ancestors: readonly string[]): void {

@@ -122,6 +122,18 @@ test('Sprung von einem bezahlten Monat nimmt den gemerkten Filter zurück', asyn
   await waitFor(() => expect(shownIds(section)).toHaveLength(12))
 })
 
+// Globale Suche (#1060): Sprung auf eine Zahlung zeigt sie trotz gemerktem Filter, hebt sie hervor und gibt ihr den Fokus.
+test('Sprung aus der Suche auf eine Zahlung nimmt den Filter zurück, hebt hervor und fokussiert', async () => {
+  PAYMENTS = [...Array.from({ length: 10 }, (_, i) => pay(`a${i + 1}`, 't1', i + 1, 80000)), pay('z2', 't2', 2, 80000), pay('s1', 't2', 6, -12000, { kind: 'settlement' })]
+  localStorage.setItem('mietfuchs.tabelle.zahlungen', JSON.stringify({ v: 1, sort: null, filters: ['kind-settlement'] }))
+  const done = vi.fn()
+  render(<PeriodProvider><PropertyProvider><UIProvider><Mietkonto focus={{ kind: 'payment', id: 'z2' }} onFocusDone={done} /></UIProvider></PropertyProvider></PeriodProvider>)
+  const section = await card()
+  await waitFor(() => expect(shownIds(section)).toContain('z2'))
+  await waitFor(() => expect(document.activeElement?.getAttribute('data-payment')).toBe('z2'))
+  expect(done).toHaveBeenCalled()
+})
+
 // Durchsicht Schritt 2, M1: Nach dem Speichern passt die Zeile nicht mehr zum Chip; sie bleibt trotzdem zu sehen, bis
 // sich Suche oder Filter ändern, damit der Fokus nicht in einer ausgeblendeten Zeile landet.
 test('gespeicherte Zeile, die nicht mehr zum Chip passt, bleibt zu sehen', async () => {

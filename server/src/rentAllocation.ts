@@ -411,12 +411,18 @@ export function allocateRentPayments(t: AllocationTenancy, payments: readonly Al
   const payClass = (p: AllocationPayment, k: number, comps: readonly SollComponent[], rest: number, designated = false, cap = Infinity): number => {
     if (rest <= 0 || cap <= 0) return rest
     const opens: number[] = []
-    for (const c of comps) {
+    // #651: die Abrechnung je Bestandteil einmal nachgeschlagen; ohne jede Abrechnung (der übliche Fall) gar nicht.
+    const groupsHere = groupOf.size === 0 ? null : comps.map((c) => groupOf.get(`${k}|${c}`))
+    for (const [j, c] of comps.entries()) {
       // Teilen sich zwei Bestandteile eines Monats eine Abrechnung, mindert der erste das, was dem zweiten bleibt.
-      const g = groupOf.get(`${k}|${c}`)
+      const g = groupsHere?.[j]
       const free = designated || g === undefined || compareText(p.date, g.after) <= 0
-      const used = opens.reduce((sum, o, i) => (g !== undefined && groupOf.get(`${k}|${comps[i]}`) === g ? sum + o : sum), 0)
-      opens.push(free ? openOf(k, c) : Math.max(0, Math.min(openOf(k, c), budgetOf(k, c) - used)))
+      if (free) {
+        opens.push(openOf(k, c))
+        continue
+      }
+      const used = opens.reduce((sum, o, i) => (groupsHere?.[i] === g ? sum + o : sum), 0)
+      opens.push(Math.max(0, Math.min(openOf(k, c), budgetOf(k, c) - used)))
     }
     const open = opens.reduce((a, b) => a + b, 0)
     if (open <= 0) return rest

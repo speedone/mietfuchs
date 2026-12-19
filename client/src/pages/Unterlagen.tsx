@@ -27,11 +27,12 @@ import { useConfirm, useToast } from '../components/feedback'
 import { NoticeBox } from '../components/Notice'
 import { documentDeleteQuestion, documentFileUrl, generatedTarget, lockText, type GeneratedTarget } from '../documentForm'
 import { localToday } from '../periodForm'
+import { JUMP_HIGHLIGHT_MS } from '../components/ReceiptParts'
 import { useOptionalProperty, withProperty } from '../property'
 import { useLoad } from '../useLoad'
 import { useSaving } from '../useSaving'
 import {
-  canHoldFolders, createdFolderId, refOrigin, inboxWaiting, inboxWaitingText, documentPlaceBody, documentPlaces, entryKindLabel, folderContentCount, folderCreateBody, folderIdOf, kindsOf, moveTargets, nodePath, placeBody,
+  canHoldFolders, createdFolderId, documentNodeOf, refOrigin, inboxWaiting, inboxWaitingText, documentPlaceBody, documentPlaces, entryKindLabel, folderContentCount, folderCreateBody, folderIdOf, kindsOf, moveTargets, nodePath, placeBody,
   readUnterlagenState, searchArchive, searchTenancies, sortEntries, SORT_OPTIONS, VIEW_OPTIONS, viewEntries, writeUnterlagenState, yearsOf, zipHref,
   type Hit, type MoveTarget, type TenancyHit, type UnterlagenState,
 } from '../unterlagenView'
@@ -56,6 +57,10 @@ type Props = {
   // „Schaden öffnen“/„Arbeit öffnen“ am Ordner eines Schadens oder einer Arbeit (#892): App.tsx wechselt bei Bedarf das
   // Objekt und öffnet ihn auf „Ausstattung & Wartung“.
   onOpenRecord?: (propertyId: string, target: { kind: 'damage' | 'work'; id: string }) => void
+  // Ein Dokument aus der globalen Suche (#1060): sein Ordner wird gewählt und die Zeile hervorgehoben; steht an, bis die
+  // Seite es mit `onDocumentJumpDone` verbraucht hat. Auch bei offener Seite (sie liest den Zustand nur beim Einhängen).
+  documentJump?: string | null
+  onDocumentJumpDone?: () => void
 }
 
 // Unterhalb von `md` steht der Inhalt unter dem Baum (Durchsicht S4).
@@ -64,7 +69,7 @@ const narrow = (): boolean => typeof window.matchMedia === 'function' && !window
 const fileHref = (e: ArchiveEntry): string | null =>
   e.source === 'upload' ? `/uploads/${encodeURIComponent(e.id)}` : e.file !== null ? documentFileUrl(e.id) : null
 
-export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday(), categoryView, categoryJump = false, onCategoryJumpDone, onOpenPack, onOpenGenerated, onOpenRecord }: Props) {
+export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday(), categoryView, categoryJump = false, onCategoryJumpDone, onOpenPack, onOpenGenerated, onOpenRecord, documentJump = null, onDocumentJumpDone }: Props) {
   const property = useOptionalProperty()?.property ?? null
   const [input, setInput] = useState<ArchiveInput | null>(null)
   const fetchAll = useCallback(async (signal: AbortSignal) => {
@@ -96,6 +101,30 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
     ...s, selected: id, query: '', view: 'tree',
     expanded: [...new Set([...s.expanded, ...nodePath(tree, id).slice(0, -1).map((n) => n.id)])],
   }))
+
+  // Sprung zu einem Dokument (#1060): erst wenn der Baum da ist; Verweise (Schaden im Ordner des Mieters) zählen nicht.
+  const [jumpedEntry, setJumpedEntry] = useState<{ id: string; seq: number } | null>(null)
+  useEffect(() => {
+    if (documentJump === null || input === null) return
+    const nodeId = documentNodeOf(tree, documentJump)
+    if (nodeId !== null) {
+      show(nodeId)
+      setJumpedEntry((j) => ({ id: documentJump, seq: (j?.seq ?? 0) + 1 }))
+    }
+    onDocumentJumpDone?.()
+    // `show` hängt nur am Baum, der in der Liste steht
+  }, [documentJump, input, tree, onDocumentJumpDone])
+  useEffect(() => {
+    if (!jumpedEntry) return
+    const row = document.querySelector<HTMLElement>(`tr[data-entry="${CSS.escape(jumpedEntry.id)}"]`)
+    if (row) {
+      row.tabIndex = -1
+      row.scrollIntoView?.({ block: 'center' })
+      row.focus({ preventScroll: true })
+    }
+    const t = setTimeout(() => setJumpedEntry((j) => (j?.seq === jumpedEntry.seq ? null : j)), JUMP_HIGHLIGHT_MS)
+    return () => clearTimeout(t)
+  }, [jumpedEntry])
 
   const path = state.selected ? nodePath(tree, state.selected) : []
   const node = path.at(-1) ?? null
@@ -275,7 +304,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
                           onOpenRecord={onOpenRecord} origin={refOrigin(tree, node)}
                           onEdit={() => setNaming({ mode: 'edit', node })}
                           renderRows={(entries) => (
-                            <EntryRows entries={entries} today={today} busy={saving.busy} docs={docById}
+                            <EntryRows entries={entries} today={today} busy={saving.busy} docs={docById} highlighted={jumpedEntry?.id ?? null}
                               onEdit={(e) => { const d = docById.get(e.id); if (d) setEditing(d) }}
                               onRead={(e) => { const d = docById.get(e.id); if (d) setReading(d) }}
                               onMove={setMoving}
@@ -412,8 +441,10 @@ function FolderPanel({ node, path, sort, onSort, onSelect, onAdd, onPacks, onSub
   )
 }
 
-function EntryRows({ entries, today, busy, docs, onEdit, onRead, onMove, onOpenItem, onOpenGenerated, onAttach }: {
+function EntryRows({ entries, today, busy, docs, highlighted = null, onEdit, onRead, onMove, onOpenItem, onOpenGenerated, onAttach }: {
   entries: ArchiveEntry[]
+  // Die Zeile eines Sprungs aus der Suche, kurz hervorgehoben (#1060)
+  highlighted?: string | null
   today: string
   busy: boolean
   onEdit: (e: ArchiveEntry) => void
@@ -436,7 +467,7 @@ function EntryRows({ entries, today, busy, docs, onEdit, onRead, onMove, onOpenI
           const lock = doc ? lockText(doc, today) : null
           const generated = doc ? generatedTarget(doc) : null
           return (
-            <tr key={`${e.source}:${e.id}`} data-entry={e.id}>
+            <tr key={`${e.source}:${e.id}`} data-entry={e.id} className={highlighted === e.id ? 'focus-target' : undefined}>
               <td data-label="Nr.">{e.serial !== null ? formatSerial(e.serial) : '-'}</td>
               <td data-label="Datum">{fmtDate(e.date)}</td>
               <td data-label="Art">{entryKindLabel(e.kind)}{e.permanent && <span className="badge gray ml-1">dauerhaft</span>}</td>
