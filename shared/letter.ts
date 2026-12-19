@@ -6,7 +6,7 @@
 // Die Vorlagen sind bewusst ohne Logik: Ein Baustein ist Text mit Platzhaltern wie `{Betrag}`, mehr
 // nicht. Welcher Baustein erscheint (Guthaben oder Nachzahlung, Anpassung oder keine), entscheidet
 // Mietfuchs in `chooseLetterBlocks`. Beträge und Daten formatiert Mietfuchs.
-import type { AdjustRules, CostItem, DepositEntry, InvoiceReason, LetterCorrection, LetterOffset, Statement, StatementCharge, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, TakenConflict, TakenStep, Tenancy, TenancyLetter, Unit, UnitKind } from './types.ts'
+import type { AdjustRules, LetterDates, CostItem, DepositEntry, InvoiceReason, LetterCorrection, LetterOffset, Statement, StatementCharge, LetterAdjustment, LetterAdjustmentMode, LetterBlock, LetterField, LetterTexts, Property, Settings, Settlement, StatementLetter, SuggestionScaling, TakenConflict, TakenStep, Tenancy, TenancyLetter, Unit, UnitKind } from './types.ts'
 import { euro } from './costItem.ts'
 import { DEFAULT_ADJUST_RULES, steppedSuggestion, withheldInfo } from './adjustRules.ts'
 import { checkIban, formatIban } from './iban.ts'
@@ -18,6 +18,7 @@ import { secondPrepaymentLabel } from './heatingModel.ts'
 import { addMonths, monthName } from './monthlyInfo.ts'
 import { addDays } from './holidays.ts'
 import { isNonResidential, unitNounOf } from './unitKind.ts'
+import { creditDateOf, DEFAULT_ADJUST_FROM_MONTHS, payDateOf } from './letterDates.ts'
 
 export type LetterBlockInfo = { id: LetterBlock; label: string; when: string; multiline: boolean }
 
@@ -123,7 +124,10 @@ export const LETTER_FIELDS: readonly LetterFieldInfo[] = [
   // #897: nur nach dem Auszug und solange eine Kaution in Geld nicht abgerechnet ist, sonst leer.
   { id: 'Kaution', label: 'Satz zur Kaution nach dem Auszug, leer ohne Kaution in Geld, die noch nicht abgerechnet ist', example: DEPOSIT_SENTENCE, only: ['creditMovedOut', 'creditOffset', 'backPayment', 'backPaymentDebit', 'balanced'] },
   // #945: nur bei Lastschrift. Der Tag entsteht beim Druck aus dem Datum des Briefs (`debitDateOf`).
-  { id: 'Einzugstag', label: 'Tag des Einzugs: Datum des Briefs plus Zahlungsfrist, mindestens 14 Tage', example: '14.04.2026', only: ['backPaymentDebit'] },
+  { id: 'Einzugstag', label: 'Tag des Einzugs: Datum des Briefs plus Zahlungsfrist oder die Tage der Vorlage, mindestens 14 Tage', example: '14.04.2026', only: ['backPaymentDebit'] },
+  // #1038: wahlweise ein festes Datum statt der Frist nach Zugang, gerechnet vom Datum des Briefs (shared/letterDates.ts).
+  { id: 'Zahlungstag', label: 'Tag, bis zu dem die Nachzahlung zu zahlen ist: Datum des Briefs plus Zahlungsfrist', example: '14.04.2026', only: ['backPayment'] },
+  { id: 'Erstattungstag', label: 'Tag, an dem das Guthaben erstattet wird: Datum des Briefs plus die Tage der Vorlage, sonst die Zahlungsfrist', example: '14.04.2026', only: ['credit', 'creditMovedOut'] },
   { id: 'Einzugskonto', label: '„von Ihrem Konto“, mit hinterlegter IBAN des Mieters samt deren letzten vier Stellen', example: 'von Ihrem Konto mit der IBAN-Endung 3000', only: ['backPaymentDebit'] },
   // #1013: nur bei gewählter Aufrechnung.
   { id: 'Aufrechnung', label: 'die aufgerechneten Monate mit Beträgen, älteste zuerst', example: 'für Februar 2026 in Höhe von 500,00 €', only: ['creditOffset'] },
@@ -134,7 +138,8 @@ const isField = (x: string): x is LetterField => (LETTER_FIELD_IDS as readonly s
 // Diese beiden setzt erst der Druck ein: das Datum des Briefs (Versanddatum, sonst der Tag des Drucks)
 // und die Zahl der mitgedruckten Belege. Im eingefrorenen Text bleiben sie Platzhalter.
 // `Einzugstag` (#945) hängt am Datum des Briefs und entsteht deshalb ebenso erst dort.
-export const RENDER_FIELDS: readonly LetterField[] = ['Datum', 'AnzahlBelege', 'Einzugstag']
+// `Zahlungstag` und `Erstattungstag` (#1038) ebenso.
+export const RENDER_FIELDS: readonly LetterField[] = ['Datum', 'AnzahlBelege', 'Einzugstag', 'Zahlungstag', 'Erstattungstag']
 // Die vier Platzhalter der Umsatzsteuer (#316) zeigt der Vorlagen-Editor nur, wo es Umsatzsteuer gibt (Durchsicht von
 // S1-6b, K4): sonst stünden bei jedem Vermieter vier Chips, die immer leer bleiben.
 export const VAT_LETTER_FIELDS: readonly LetterField[] = ['Rechnungsnummer', 'SteuernummerVermieter', 'ErgebnisNetto', 'ErgebnisUmsatzsteuer']
@@ -394,7 +399,8 @@ export function splitSentence(newCents: number, heatingCents: number, beforeCent
   return `Davon entfallen ${euro(heatingCents)} auf ${secondPrepaymentLabel(coversWater)}${was(heatingBeforeCents)} und ${euro(newCents - heatingCents)} auf die übrigen Nebenkosten${was(restBefore)}.`
 }
 
-export function letterValues(f: LetterFacts, newCents: number | null, from: string | null = null, heatingCents: number | null = null): Omit<Record<LetterField, string>, 'Datum' | 'AnzahlBelege' | 'Einzugstag'> {
+type PrintField = 'Datum' | 'AnzahlBelege' | 'Einzugstag' | 'Zahlungstag' | 'Erstattungstag'
+export function letterValues(f: LetterFacts, newCents: number | null, from: string | null = null, heatingCents: number | null = null): Omit<Record<LetterField, string>, PrintField> {
   const iban = f.iban.trim() === '' ? '' : formatIban(f.iban)
   const landlord = f.landlordName.trim()
   // #316 (S1-6b): bei netto geführter Staffel ist jeder Betrag der Vorauszahlung netto; der Brief sagt es am Betrag.
@@ -436,10 +442,11 @@ export function letterValues(f: LetterFacts, newCents: number | null, from: stri
 // #317: Ab wann die neue Vorauszahlung gilt, wenn der Mieter nichts anderes festlegt: der übernächste Monat nach dem Tag
 // des Briefs. § 560 Abs. 4 BGB nennt keine Frist; das ist eine vorsichtige Vorgabe von Mietfuchs (wie die Frist des
 // Abs. 2), früher geht nach AG Mannheim, Urteil vom 06.02.2008, 8 C 552/06, Rn. 29 („zum nächsten Fälligkeitstermin“).
-export const defaultAdjustFrom = (asOf: string): string => addMonths(asOf.slice(0, 7), 2)
+// #1038: `months` aus den Terminen der Vorlage (`LetterDates.adjustFromMonths`), ohne Angabe 2.
+export const defaultAdjustFrom = (asOf: string, months: number = DEFAULT_ADJUST_FROM_MONTHS): string => addMonths(asOf.slice(0, 7), months)
 // Durchsicht zu PR #435, M1: nie im abgerechneten Zeitraum. Entsteht der Brief vor dessen Ende, gilt der erste Monat danach.
-export function adjustFromFor(asOf: string, periodTo: string): string {
-  const own = defaultAdjustFrom(asOf)
+export function adjustFromFor(asOf: string, periodTo: string, months: number = DEFAULT_ADJUST_FROM_MONTHS): string {
+  const own = defaultAdjustFrom(asOf, months)
   const after = addMonths(periodTo.slice(0, 7), 1)
   return own > after ? own : after
 }
@@ -509,7 +516,7 @@ export function buildLetter(i: {
 
 // #903, #897: Die neueren Platzhalter stehen in den Werten nur, wo sie vom Druck ohne Angabe abweichen (`StatementLetter`).
 // #945: `Einzugskonto` nur bei Lastschrift, `Einzugstag` nie (setzt der Druck ein).
-function storedValues(v: Omit<Record<LetterField, string>, 'Einzugstag'>): StatementLetter['values'] {
+function storedValues(v: Omit<Record<LetterField, string>, 'Einzugstag' | 'Zahlungstag' | 'Erstattungstag'>): StatementLetter['values'] {
   const { BankverbindungMieter, Kaution, Einzugskonto, Aufrechnung, AufrechnungRest, ...rest } = v
   return { ...rest, ...(BankverbindungMieter === ASK_ACCOUNT ? {} : { BankverbindungMieter }), ...(Kaution === '' ? {} : { Kaution }), ...(Einzugskonto === '' ? {} : { Einzugskonto }), ...(Aufrechnung === '' ? {} : { Aufrechnung }), ...(AufrechnungRest === '' ? {} : { AufrechnungRest }) }
 }
@@ -540,10 +547,27 @@ export const printsLetter = (property: Pick<Property, 'printLetter'> | null | un
   property?.printLetter ?? settings.printLetter ?? true
 
 // Die Werte, die erst der Druck kennt. `deadlineDays` (#945): die Zahlungsfrist des Anschreibens für `{Einzugstag}`.
-export function renderLetterText(text: string, print: { date: string; attachments: number; deadlineDays?: number | null }): string {
+// `creditDays`, `debitDays` (#1038): die Tage der Vorlage, sonst gilt die Zahlungsfrist (`letterPrintDays`).
+export type LetterPrint = { date: string; attachments: number; deadlineDays?: number | null; creditDays?: number; debitDays?: number }
+// #1038: die Tage eines Anschreibens für den Druck, eine Stelle für Brief, Ergebniskasten und Vorschau: die Zahlungsfrist
+// aus den Werten (eingefroren), dazu die Tage der Vorlage, wenn das Anschreiben sie trägt.
+export const letterPrintDays = (letter: Pick<StatementLetter, 'values' | 'dates'>): { deadlineDays: number | null; creditDays?: number; debitDays?: number } =>
+  ({
+    deadlineDays: Number(letter.values.Zahlungsfrist) || null,
+    ...(letter.dates?.creditDays !== undefined ? { creditDays: letter.dates.creditDays } : {}), ...(letter.dates?.debitDays !== undefined ? { debitDays: letter.dates.debitDays } : {}),
+  })
+// Die Tage, die erst der Druck kennt, als Werte der Platzhalter (auch für die Vorschau im Seitenfenster).
+export function printFieldValues(date: string, days: Omit<LetterPrint, 'date' | 'attachments'>): Record<'Datum' | 'Einzugstag' | 'Zahlungstag' | 'Erstattungstag', string> {
+  return {
+    Datum: fmtDate(date),
+    Einzugstag: fmtDate(debitDateOf(date, days.debitDays ?? days.deadlineDays)),
+    Zahlungstag: fmtDate(payDateOf(date, days.deadlineDays)),
+    Erstattungstag: fmtDate(creditDateOf(date, days.creditDays, days.deadlineDays)),
+  }
+}
+export function renderLetterText(text: string, print: LetterPrint): string {
   return unmaskLetterText(resolveTemplate(text, {
-    Datum: fmtDate(print.date),
-    Einzugstag: fmtDate(debitDateOf(print.date, print.deadlineDays)),
+    ...printFieldValues(print.date, print),
     AnzahlBelege: `${print.attachments} ${print.attachments === 1 ? 'Beleg' : 'Belege'}`,
   }))
 }
@@ -662,6 +686,8 @@ export type LetterSource = {
   // #1013: je Mietverhältnis mit gewählter Aufrechnung die offene Grundmiete fälliger Monate am Tag des Briefs, älteste
   // zuerst (der Server aus dem Mietkonto, `baseRentArrears` in calc.ts). Ohne sie keine Aufrechnung.
   openBaseRent?: Record<string, readonly { month: string; cents: number }[]>
+  // #1038: die geltenden Termine der Vorlage (`effectiveLetterDates`); ohne sie die Vorgaben (Verhalten vorher)
+  letterDates?: LetterDates
 }
 
 // Die Vorgabe der Einstellungen. Der frühere Schalter „Neue Vorauszahlung vorschlagen“ war ohne
@@ -866,6 +892,15 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
   const title = settlementTitle(s)
   const separate = separateOf(s)
   const rules = src.adjustRules ?? DEFAULT_ADJUST_RULES
+  // #1038: nur die gesetzten Tage frieren mit ein; ohne Angabe bleibt das Anschreiben Wert für Wert wie vorher.
+  // Der Monat der neuen Vorauszahlung nur, wenn er von der Vorgabe abweicht (Durchsicht: der Versand prüft gegen ihn).
+  const months = src.letterDates?.adjustFromMonths
+  const dates = src.letterDates && (src.letterDates.creditDays !== null || src.letterDates.debitDays !== null || (months !== undefined && months !== DEFAULT_ADJUST_FROM_MONTHS))
+    ? {
+        ...(src.letterDates.creditDays !== null ? { creditDays: src.letterDates.creditDays } : {}), ...(src.letterDates.debitDays !== null ? { debitDays: src.letterDates.debitDays } : {}),
+        ...(months !== undefined && months !== DEFAULT_ADJUST_FROM_MONTHS ? { adjustFromMonths: months } : {}),
+      }
+    : null
   const out: Record<string, StatementLetter> = {}
   for (const st of s.statements) {
     const own = src.own[st.tenancyId]
@@ -931,7 +966,7 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
     // ankündigt und die Staffel sie in diesem Monat noch trägt (Durchsicht M1: sonst wäre die Erhöhung rückwirkend). Sonst gilt
     // die Vorgabe aus dem Tag des Briefs, und `conflicts` nennt den Unterschied für „Zu prüfen“.
     const taken = own?.adjustment?.from ? undefined : src.taken?.[st.tenancyId]
-    const fallback = own?.adjustment?.from ?? adjustFromFor(src.asOf, s.period.to)
+    const fallback = own?.adjustment?.from ?? adjustFromFor(src.asOf, s.period.to, src.letterDates?.adjustFromMonths)
     let from = fallback
     let built = make(fallback)
     if (taken) {
@@ -971,6 +1006,7 @@ export function lettersOf(s: Pick<Settlement, 'statements' | 'period' | 'heating
       ...(ended ? { ended: true as const } : {}),
       ...(debit ? { debit: true as const } : {}),
       ...(offset ? { offset } : {}),
+      ...(dates ? { dates } : {}),
     }
   }
   return out

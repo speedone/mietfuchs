@@ -69,7 +69,7 @@ import { co2Block } from '../co2View'
 import { categoryLabelOf } from '../../../shared/includesWater.ts'
 import { calendarPeriod } from '../../../shared/period.ts'
 import { BACK_PAYMENT_DEBIT_PAGE_TEXT, CREDIT_MOVED_OUT_PAGE_TEXT, offsetOffer, offsetYearEndHint } from '../letterForm'
-import { adjustFromFor, backPaymentTextUnused, creditTextUnused, debitDateOf, mergeLetterTexts, printsLetter, renderLetterText, invoiceColumns, invoiceFooter, invoiceMark, invoiceNotes, invoiceSummary, INVOICE_COLUMN_LABELS, letterVatFieldsFor } from '../../../shared/letter.ts'
+import { adjustFromFor, backPaymentTextUnused, creditTextUnused, debitDateOf, letterPrintDays, mergeLetterTexts, printFieldValues, printsLetter, renderLetterText, invoiceColumns, invoiceFooter, invoiceMark, invoiceNotes, invoiceSummary, INVOICE_COLUMN_LABELS, letterVatFieldsFor } from '../../../shared/letter.ts'
 import Card from '../components/Card'
 import TenantOverviewEntry, { TenantOverviewLauncher } from '../components/TenantOverviewEntry'
 import MoreRow from '../components/MoreRow'
@@ -86,9 +86,11 @@ import { paymentQrOf, paymentQrReason } from '../paymentQr'
 import { suggestionWithoutHeating } from '../heatingSettlementView'
 import LetterDrawer, { type LetterSave } from '../components/LetterDrawer'
 import { DEFAULT_ADJUST_RULES, effectiveAdjustRules, steppedSuggestion, withheldBy, withheldText } from '../../../shared/adjustRules.ts'
+import { effectiveLetterDates } from '../../../shared/letterDates.ts'
+import { adjustFromSource } from '../letterDatesForm'
 import PrepaymentStepsCard from '../components/PrepaymentStepsCard'
 import { announcedBefore, sentMonthLines, takenConflictNotice } from '../prepaymentSteps'
-import { asTemplates, balanceLabel, correctionLine, footnoteText, letterDateOf, infoRows, labor35aTable, labor35aNotApplicable, letterOf, letterParagraphs, RETURN_LINE_MAX, resultRows, statementParagraphs, returnLineTooLong, IBAN_MISSING_CLOSED_TEXT, IBAN_MISSING_TEXT, IBAN_MISSING_TITLE, ibanMissing, SENDER_MISSING_CLOSED_TEXT, SENDER_MISSING_TEXT, senderMissing, statementHeadRows, printsAsInvoice } from '../letterView'
+import { asTemplates, balanceLabel, correctionLine, footnoteText, letterDateOf, infoRows, labor35aTable, labor35aNotApplicable, letterOf, letterParagraphs, RETURN_LINE_MAX, resultRows, statementParagraphs, returnLineTooLong, IBAN_MISSING_CLOSED_TEXT, IBAN_MISSING_TEXT, IBAN_MISSING_TITLE, ibanMissing, SENDER_MISSING_CLOSED_TEXT, SENDER_MISSING_TEXT, senderMissing, statementHeadRows, printsAsInvoice, payOnOf } from '../letterView'
 
 type Props = {
   settings: Settings | null
@@ -265,7 +267,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     if (!letterEdit) return
     if (letterEdit.kind === 'property') {
       if (!propertyId) return
-      await api(`/api/properties/${propertyId}/letter-texts`, { method: 'PUT', body: JSON.stringify({ texts: save.texts, ...(save.printLetter !== undefined ? { printLetter: save.printLetter } : {}), ...(save.rules ? { adjustRules: save.rules } : {}) }) })
+      await api(`/api/properties/${propertyId}/letter-texts`, { method: 'PUT', body: JSON.stringify({ texts: save.texts, ...(save.printLetter !== undefined ? { printLetter: save.printLetter } : {}), ...(save.rules ? { adjustRules: save.rules } : {}), ...(save.dates ? { letterDates: save.dates } : {}) }) })
     } else {
       await api(withProperty(`${paths.load}/letters/${letterEdit.tenancyId}`, propertyId), {
         method: 'PUT',
@@ -965,7 +967,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   // Gilt der gewählte Betrag schon, sagt die Zeile das (Durchsicht S1), mit derselben Regel wie `lettersOf`.
   const announced = new Map(data && !data.closed ? views.map((v) => {
     const own = tenancyLetters[v.st.tenancyId]?.adjustment
-    const from = own?.from ?? adjustFromFor(localToday(), data.period.to)
+    const from = own?.from ?? adjustFromFor(localToday(), data.period.to, templates?.letterDates?.effective.adjustFromMonths)
     // #947: der Vorschlag, wie der Brief ihn nennt: auf den Schritt der Vorlage gerundet (`steppedSuggestion` gegen das „bisher“)
     const suggested = steppedSuggestion(v.st.suggestedMonthlyCents, templates?.adjustRules?.effective.stepCents ?? DEFAULT_ADJUST_RULES.stepCents, prepaymentBeforeAt(data, v.st, v.tenancy, from, null)?.cents ?? null)
     const chosen = v.letter?.adjustment.mode === 'custom' ? own?.cents ?? null : suggested > 0 ? suggested : null
@@ -1511,7 +1513,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               </div>
               {!legacy && (
                 <dl className="result-box">
-                  {resultRows(st, paymentDays, undistributed, letter?.debit ? debitDateOf(letterDate, paymentDays) : null).map((r) => (
+                  {resultRows(st, paymentDays, undistributed, letter?.debit ? debitDateOf(letterDate, letter.dates?.debitDays ?? paymentDays) : null, payOnOf(letter, letterDate, paymentDays)).map((r) => (
                     <Fragment key={r.label}>
                       <dt className={r.strong ? 'result-strong' : undefined}>{r.label}</dt>
                       <dd className={r.strong ? 'result-strong' : undefined}>{r.value}</dd>
@@ -1940,6 +1942,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
               own={templates.property ?? {}}
               printLetter={{ value: templates.propertyPrintLetter ?? null, base: templates.printLetter ?? true }}
               rules={{ own: templates.adjustRules?.property ?? {}, inherited: effectiveAdjustRules(templates.adjustRules?.installation, null) }}
+              dates={{ own: templates.letterDates?.property ?? {}, inherited: effectiveLetterDates(templates.letterDates?.installation, null) }}
               values={first ? letterOf(data, first, { settings, property, tenancies }).values : {}}
               vatFields={letterVatFieldsFor(tenancies)}
               salutations={{ names: data.statements.filter((x) => !ownSalutation(x.tenancyId)).map((x) => x.tenantName), total: data.statements.length }}
@@ -1957,7 +1960,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
         // eigene Wahl gilt, sagt der Brief es nicht; dann rechnet das Fenster für „Auf Vorgabe zurücksetzen“ nach.
         const tenancy = tenancies.find((t) => t.id === st.tenancyId)
         const rules = templates.adjustRules?.effective ?? DEFAULT_ADJUST_RULES
-        const defaultFrom = adjustFromFor(localToday(), data.period.to)
+        const defaultFrom = adjustFromFor(localToday(), data.period.to, templates.letterDates?.effective.adjustFromMonths)
         const stepped = steppedSuggestion(st.suggestedMonthlyCents, rules.stepCents, prepaymentBeforeAt(data, st, tenancy, defaultFrom, null)?.cents ?? null)
         const served = own?.adjustment ? null : letter.adjustment.withheld ?? null
         const beforeDefault = own?.adjustment && templates.adjustDefault === 'suggestion' && stepped > 0 ? prepaymentBeforeAt(data, st, tenancy, defaultFrom, { cents: stepped, heatingCents: null }) : null
@@ -1974,8 +1977,8 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
             ended={!!letter.ended}
             offset={offsetOffer({ balanceCents: st.balanceCents, heating: target !== null, closed: !!data.closed, inArrears: (data.prepaymentArrears ?? []).some((a) => a.tenancyId === st.tenancyId), chosen: own?.offset === true, active: !!letter.offset, openCents: data.offsetOpen?.[st.tenancyId] ?? 0 })}
             vatFields={letterVatFieldsFor(tenancies)}
-            values={{ ...letter.values, Datum: fmtDate(letterDateOf(data.closed?.sentAt, letter, localToday())), Einzugstag: fmtDate(debitDateOf(letterDateOf(data.closed?.sentAt, letter, localToday()), Number(letter.values.Zahlungsfrist) || null)) }}
-            adjust={{ mode: own?.adjustment?.mode ?? letter.adjustment.mode, cents: own?.adjustment?.cents ?? null, suggestedCents: stepped, own: !!own?.adjustment, defaultMode: withheldDefault ? 'none' : templates.adjustDefault, withheld: served ? withheldText(served) : null, from: own?.adjustment?.from ?? null, defaultFrom, currentAt: (month) => currentPrepaymentAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month), beforeAt: (month, target) => prepaymentBeforeAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month, target), end: tenancies.find((t) => t.id === st.tenancyId)?.end ?? null, periodTo: data.period.to, split: { suggestedHeatingCents: st.suggestedHeatingMonthlyCents ?? null, heatingCents: own?.adjustment?.heatingCents ?? null, coversWater: st.secondPrepaymentCoversWater === true, at: (month) => currentSplitAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month) } }}
+            values={{ ...letter.values, ...printFieldValues(letterDateOf(data.closed?.sentAt, letter, localToday()), letterPrintDays(letter)) }}
+            adjust={{ mode: own?.adjustment?.mode ?? letter.adjustment.mode, cents: own?.adjustment?.cents ?? null, suggestedCents: stepped, own: !!own?.adjustment, defaultMode: withheldDefault ? 'none' : templates.adjustDefault, withheld: served ? withheldText(served) : null, from: own?.adjustment?.from ?? null, defaultFrom, currentAt: (month) => currentPrepaymentAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month), beforeAt: (month, target) => prepaymentBeforeAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month, target), end: tenancies.find((t) => t.id === st.tenancyId)?.end ?? null, periodTo: data.period.to, fromRule: adjustFromSource(templates.letterDates), split: { suggestedHeatingCents: st.suggestedHeatingMonthlyCents ?? null, heatingCents: own?.adjustment?.heatingCents ?? null, coversWater: st.secondPrepaymentCoversWater === true, at: (month) => currentSplitAt(data, st, tenancies.find((t) => t.id === st.tenancyId), month) } }}
             shown={letterParagraphs(letter, st.balanceCents, { date: localToday(), attachments: 0 }).flatMap((p) => (p.block === 'provisional' || p.block === 'correction' ? [] : [p.block]))}
             salutations={{
               names: ownSalutation(st.tenancyId) ? [] : [st.tenantName],
