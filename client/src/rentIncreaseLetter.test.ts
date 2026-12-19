@@ -406,7 +406,7 @@ test('#1041 Ankündigung samt Heizung schlägt die der Heizkostenabrechnung', ()
 // die Heizvorauszahlung von jetzt.
 test('#1041 neutrale Heizankündigung ohne Ankündigung der Betriebskosten', () => {
   const v = plain(rentIncreaseLetterView({ ...BASIS, prepayments: { operatingCents: 15000, heatingCents: 6000, flatRateCents: 0, announcedHeating: { neutral: true } } }))
-  expect(v.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen'))).toBe('Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht. Die Vorauszahlung auf die Betriebskosten von 150,00 € bleibt unverändert. Die Vorauszahlung auf die Heiz- und Warmwasserkosten von 60,00 € bleibt unverändert.')
+  expect(v.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen'))).toBe('Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht. Die Vorauszahlung auf die Betriebskosten von 150,00 € bleibt unverändert. Die Vorauszahlung auf die Heiz- und Warmwasserkosten von 60,00 € ändert dieses Schreiben nicht.')
 })
 
 // Durchsicht 4 zu #1041, K1: Gilt der Teil auch Wasser/Abwasser (#712), heißen Satz und Zeile so.
