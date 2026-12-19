@@ -442,3 +442,22 @@ test('#1038: „Ab Monat“ nennt die Vorgabe der Vorlage', () => {
   )
   expect(document.body.textContent).toMatch(/Vorgabe der Vorlage: der 3\. Monat nach dem Monat des Briefs/)
 })
+
+// #1038, Durchsicht K3: am Objekt zeigt der Select „wie in der Vorlage“ oder den eigenen gespeicherten Monat.
+test('#1038: „Neue Vorauszahlung ab“ am Objekt: geerbt und eigener Wert', () => {
+  const view = (own: { adjustFromMonths?: number }) => render(
+    <UIProvider>
+      <LetterDrawer open level="property" title="Vorlage" intro="" base={DEFAULT_LETTER_TEXTS} own={{}} values={SAMPLE_LETTER_VALUES}
+        dates={{ own, inherited: { creditDays: null, debitDays: null, adjustFromMonths: 4 } }} onClose={() => {}} onSave={async () => {}} />
+    </UIProvider>,
+  )
+  view({})
+  let month = screen.getByRole('combobox', { name: /Neue Vorauszahlung ab/ }) as HTMLSelectElement
+  expect(month.value).toBe('inherit')
+  expect(month.selectedOptions[0]?.textContent).toBe('Wie in der Vorlage (4. Monat nach dem Monat des Briefs)')
+  cleanup()
+  view({ adjustFromMonths: 1 })
+  month = screen.getByRole('combobox', { name: /Neue Vorauszahlung ab/ }) as HTMLSelectElement
+  expect(month.value).toBe('1')
+  expect(month.selectedOptions[0]?.textContent).toBe('Nächster Monat nach dem Monat des Briefs')
+})

@@ -455,7 +455,7 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   (`TABLE_KINDS` `settlements`, Beschriftungen in client/src/journalView.ts, eigener Verlaufssatz in journalRoutes.ts),
   Rücksprung (revertFlows.ts schickt Termine in beiden Läufen der Texte mit, ohne zusätzliche Ziehung), Backup und
   Vorversion nehmen beide Tabellen mit; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht (ohne
-  Zeile gilt das Verhalten vor #1038). Was ein Anschreiben davon nutzt, friert als `letters.*.dates` mit dem Stand ein.
+  Zeile gilt das Verhalten vor #1038). Was ein Anschreiben davon nutzt, friert als `letters.*.dates` mit dem Stand ein (im Auszug `FrozenExtract` auch `dates.adjustFromMonths`, gelesen von `frozenStepLetters`).
 - **Mieternummer im Druck** (#1011, Schritt 0151): Spalte `settings.print_tenant_number`, NULL heißt nein (wie die
   übrigen Schalter des Drucks); read.ts liest sie nur mit Wert, write.ts schreibt `orNull`. Ohne Bedingung, keine
   Datenanweisung. Journal (Beschriftung in client/src/journalView.ts), Rücksprung, Backup und Vorversion nehmen die Spalte

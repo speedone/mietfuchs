@@ -17,7 +17,9 @@ const LETTER_TEMPLATE_INTRO = 'Jede Abrechnung beginnt mit einem Brief an den Mi
   'Mietfuchs; Sie schreiben nur den Text. Die Vorlage gilt für alle Objekte, solange ein Objekt (Seite Abrechnung, unter ' +
   '„Mehr“) oder ein Mieter nichts anderes festlegt. Die Vorschau setzt Beispielwerte ein.'
 
-export default function LetterTemplateCard({ reload, vatFields = false }: { reload: () => Promise<void>, vatFields?: boolean }) {
+// `paymentDeadlineDays` (#1038, Durchsicht): die Zahlungsfrist der Einstellungen; die Vorschau rechnet {Zahlungstag} und den
+// Hinweis zur kurzen Frist damit, nicht mit den 30 Tagen der Beispielwerte.
+export default function LetterTemplateCard({ reload, vatFields = false, paymentDeadlineDays }: { reload: () => Promise<void>, vatFields?: boolean, paymentDeadlineDays?: number }) {
   const [templates, setTemplates] = useState<LetterTemplates | null>(null)
   const [error, setError] = useState('')
   const [open, setOpen] = useState(false)
@@ -52,7 +54,7 @@ export default function LetterTemplateCard({ reload, vatFields = false }: { relo
           intro={LETTER_TEMPLATE_INTRO}
           base={templates.defaults}
           own={templates.installation}
-          values={SAMPLE_LETTER_VALUES}
+          values={{ ...SAMPLE_LETTER_VALUES, Zahlungsfrist: String(paymentDeadlineDays || 30) }}
           adjust={{ mode: templates.adjustDefault, cents: null }}
           printLetter={{ value: templates.printLetter ?? true }}
           rules={{ own: templates.adjustRules?.installation ?? {}, inherited: DEFAULT_ADJUST_RULES }}

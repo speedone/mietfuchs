@@ -144,6 +144,9 @@ export type FrozenExtract = {
     // Die Werte der Platzhalter des Anschreibens; im Auszug nur, was ein Leser braucht. #1011 (nur additiv): die
     // Mieternummer, nur mit Nummer; die CSV der Abrechnung liest sie aus dem Stand (`tenantNumberOf` in settlementExport.ts).
     values?: { Mieternummer?: string }
+    // #1038 (nur additiv): der Monat der Vorlage für die neue Vorauszahlung, nur wenn er von 2 abweicht; die Sätze zum
+    // Versand prüfen gegen ihn (`frozenStepLetters` in prepaymentSteps.ts).
+    dates?: { adjustFromMonths?: number }
   }>
 }
 type FrozenStockValue = {
@@ -217,6 +220,7 @@ export const FROZEN_EXTRACT_PATHS = [
   'letters.*.adjustment.beforeCents', 'letters.*.adjustment.heatingBeforeCents', 'letters.*.adjustment.basis',
   'letters.*.adjustment.withheld', 'letters.*.adjustment.withheld.reason', 'letters.*.adjustment.withheld.suggestedCents', 'letters.*.adjustment.withheld.beforeCents', 'letters.*.adjustment.withheld.minCents',
   'letters.*.texts', 'letters.*.texts.adjustSuggestion', 'letters.*.texts.adjustCustom', 'letters.*.ended', 'letters.*.values', 'letters.*.values.Mieternummer',
+  'letters.*.dates', 'letters.*.dates.adjustFromMonths',
   'letters.*.offset', 'letters.*.offset.months', 'letters.*.offset.months[].month', 'letters.*.offset.months[].cents', 'letters.*.offset.cents', 'letters.*.offset.creditCents', 'letters.*.offset.openAfterCents',
 ] as const satisfies readonly FrozenExtractPath[]
 export const FROZEN_EXTRACT_PATHS_COMPLETE: [Exclude<FrozenExtractPath, (typeof FROZEN_EXTRACT_PATHS)[number]>] extends [never] ? true : Exclude<FrozenExtractPath, (typeof FROZEN_EXTRACT_PATHS)[number]> = true

@@ -4,7 +4,8 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { LetterTemplates } from '../types'
-import { DEFAULT_LETTER_TEXTS, LETTER_BLOCK_IDS } from '../../../shared/letter.ts'
+import { DEFAULT_LETTER_TEXTS, LETTER_BLOCK_IDS, printFieldValues } from '../../../shared/letter.ts'
+import { localToday } from '../periodForm'
 import { UIProvider } from './feedback'
 import LetterTemplateCard from './LetterTemplateCard'
 
@@ -89,4 +90,30 @@ test('#1038: Termine im Anschreiben', async () => {
   fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
   await waitFor(() => expect(puts).toHaveLength(1), SLOW)
   expect(puts[0]).toEqual({ url: '/api/letter-texts', body: { texts: {}, letterDates: { creditDays: 10, debitDays: 21, adjustFromMonths: 1 } } })
+})
+
+// #1038, Durchsicht Soll 1: Die Vorschau der Vorlage rechnet mit der Zahlungsfrist der Einstellungen, nicht mit 30 Tagen
+// der Beispielwerte; bei 10 Tagen und {Zahlungstag} erscheint der Hinweis zur kurzen Frist.
+test('#1038: Vorlage mit der Zahlungsfrist der Einstellungen', async () => {
+  const templates: LetterTemplates = { defaults: DEFAULT_LETTER_TEXTS, installation: { backPayment: 'Bitte zahlen Sie bis zum {Zahlungstag}.' }, property: null, adjustDefault: 'suggestion' }
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify(templates), { status: 200, headers: { 'content-type': 'application/json' } }))
+  render(<UIProvider><LetterTemplateCard reload={async () => {}} paymentDeadlineDays={10} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Anschreiben zur Abrechnung' }, SLOW))
+  const dialog = await screen.findByRole('dialog', {}, SLOW)
+  const day = printFieldValues(localToday(), { deadlineDays: 10 }).Zahlungstag
+  expect(dialog.textContent).toContain(`Vorschau: Bitte zahlen Sie bis zum ${day}.`)
+  expect(dialog.textContent).toMatch(/Ihre Zahlungsfrist beträgt 10 Tage/)
+})
+
+// #1038, Durchsicht K3: Der Select „Neue Vorauszahlung ab“ zeigt den gespeicherten Wert der Vorlage.
+test('#1038: „Neue Vorauszahlung ab“ zeigt den gespeicherten Monat der Vorlage', async () => {
+  const templates: LetterTemplates = { defaults: DEFAULT_LETTER_TEXTS, installation: {}, property: null, adjustDefault: 'suggestion',
+    letterDates: { installation: { adjustFromMonths: 3 }, property: null, effective: { creditDays: null, debitDays: null, adjustFromMonths: 3 } } }
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify(templates), { status: 200, headers: { 'content-type': 'application/json' } }))
+  render(<UIProvider><LetterTemplateCard reload={async () => {}} /></UIProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: '✎ Bearbeiten: Anschreiben zur Abrechnung' }, SLOW))
+  const dialog = await screen.findByRole('dialog', {}, SLOW)
+  const month = within(dialog).getByRole('combobox', { name: /Neue Vorauszahlung ab/ }) as HTMLSelectElement
+  expect(month.value).toBe('3')
+  expect(month.selectedOptions[0]?.textContent).toBe('3. Monat nach dem Monat des Briefs')
 })

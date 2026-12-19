@@ -145,7 +145,7 @@ export default function LetterDrawer({ open, level, title, intro, base, own, val
   // (`withLaterFields`); sonst stünde der Platzhalter nackt in der Vorschau.
   const previewValues = level === 'tenancy' ? { ...printValues, ...withLaterFields(values), ...(beforeNow === null ? {} : { VorauszahlungBisher: fmtEuro(beforeNow.cents) }), VorauszahlungNeu: draftNewCents(draft, suggested), AnpassungAb: /^\d{4}-\d{2}$/.test(shownFrom) ? monthLabel(shownFrom) : '', Aufteilung: endsHint ? '' : splitText, ...offsetPreviewValues(draft.offset === true, offset?.active === true && offset.chosen) }
     // Werte einer vor #704 abgeschlossenen Abrechnung kennen „Aufteilung“ nicht; der Platzhalter stünde sonst nackt in der Vorschau.
-    : { ...printValues, ...withLaterFields(values) }
+    : { ...withLaterFields(values), ...printValues }
   // #624: Der Verwendungszweck ist kein Absatz des Briefs, er steht nur im QR-Code.
   // #1013: die Bausteine mit der Wahl der Aufrechnung im Entwurf
   const shownNow = shown && offset ? offsetShown(shown, offset, draft.offset === true, ended) : shown

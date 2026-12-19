@@ -46,10 +46,11 @@ export const payDateOf = (letterDate: string, deadlineDays: number | null | unde
 export const creditDateOf = (letterDate: string, creditDays: number | null | undefined, deadlineDays: number | null | undefined): string =>
   addDays(letterDate, creditDays && creditDays > 0 ? creditDays : deadline(deadlineDays))
 
+// Wie die Felder im Fenster heißen (LetterDrawer.tsx), damit eine Meldung das Feld trifft (Durchsicht K2).
 const LABELS: Record<(typeof KEYS)[number], string> = {
   creditDays: 'Erstattung nach Tagen',
-  debitDays: 'Einzug nach Tagen',
-  adjustFromMonths: 'Neue Vorauszahlung nach Monaten',
+  debitDays: 'Einzug per Lastschrift nach Tagen',
+  adjustFromMonths: 'Neue Vorauszahlung ab',
 }
 const RANGES: Record<(typeof KEYS)[number], [number, number]> = {
   creditDays: [1, CREDIT_DAYS_MAX],
