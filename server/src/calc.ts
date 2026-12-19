@@ -969,7 +969,7 @@ export function meterSegments(readings: SnapshotReading[]): { segments: MeterSeg
 // interpoliert - liegt eine Ablesung genau auf der Zeitraumgrenze (z. B. Zwischenablesung
 // beim Mieterwechsel), ist die Aufteilung exakt.
 export function consumptionInPeriod(readings: SnapshotReading[], from: string, to: string): number {
-  const { segments } = meterSegments(readings)
+  const segments = segmentsOf(readings)
   let sum = 0
   const pStart = toUTC(from) - MS_DAY // Zeitraum beginnt nach Tagesende des Vortags
   const pEnd = toUTC(to)
@@ -1003,8 +1003,20 @@ function coveredDays(readings: SnapshotReading[], from: string, to: string): num
   byRange.set(key, days)
   return days
 }
+// Die Segmente einer eingefrorenen Liste gemerkt (#651), wie `coveredDays`: Verbrauch und Tagesabdeckung fragen dieselbe
+// Liste eines Zählers je Position und Mietverhältnis. Eingefroren, weil alle Aufrufer dieselben Segmente bekommen; eine
+// offene Liste wird jedes Mal neu zerlegt.
+const SEGMENTS = new WeakMap<readonly SnapshotReading[], readonly MeterSegment[]>()
+function segmentsOf(readings: SnapshotReading[]): readonly MeterSegment[] {
+  if (!Object.isFrozen(readings)) return meterSegments(readings).segments
+  const hit = SEGMENTS.get(readings)
+  if (hit) return hit
+  const segments = Object.freeze(meterSegments(readings).segments.map((seg) => Object.freeze(seg)))
+  SEGMENTS.set(readings, segments)
+  return segments
+}
 function coveredDaysOf(readings: SnapshotReading[], from: string, to: string): number {
-  return meterSegments(readings).segments.reduce(
+  return segmentsOf(readings).reduce(
     (a, seg) => a + rangeOverlapDays(new Date(toUTC(seg.from) + MS_DAY).toISOString().slice(0, 10), seg.to, from, to),
     0,
   )
@@ -8529,7 +8541,7 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
           const meters = data.meters.filter((m) => m.unitId === t.unitId)
           let c = 0
           for (const m of meters) {
-            const readings = allReadings.filter((r) => r.meterId === m.id)
+            const readings = readingsOf(m.id)
             const pFrom = t.start > yFrom ? t.start : yFrom
             const pTo = t.end && t.end < yTo ? t.end : yTo
             c += consumptionInPeriod(readings, pFrom, pTo) * data.scaleOf(m.id)
@@ -11362,7 +11374,8 @@ export function computeSettlement(snapshot: Snapshot, options: SettlementOptions
 
   // Ist ein Gerät in der Heizperiode in Betrieb? Seine Ablesungen überdecken sie (wie bei Heizkostenverteilern,
   // Durchsicht von #241, C1), oder es hat noch keine; ein ausgebautes Gerät zählt nicht.
-  const deviceInUse = (meterId: string, h: Period): boolean => !snapshot.readings.some((r) => r.meterId === meterId) || coversPeriod(meterId, snapshot.readings, h)
+  // Je Zähler aus `readingsOf` (#651) statt jedes Mal durch alle Ablesungen; dieselben Ablesungen in derselben Reihenfolge.
+  const deviceInUse = (meterId: string, h: Period): boolean => readingsOf(meterId).length === 0 || coversPeriod(meterId, readingsOf(meterId), h)
   const lineGroups = new Map<string, HeatingStatement[]>()
   for (const report of heatingStatements) {
     const plant = plants.find((p) => p.id === report.plantId)
