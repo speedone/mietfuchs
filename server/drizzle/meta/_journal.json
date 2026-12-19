@@ -1079,6 +1079,13 @@
       "when": 1797681286627,
       "tag": "0153_meldung_bedingungen",
       "breakpoints": true
+    },
+    {
+      "idx": 154,
+      "version": "6",
+      "when": 1797709617059,
+      "tag": "0154_leistungsbeginn_auswertung",
+      "breakpoints": true
     }
   ]
 }

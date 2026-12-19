@@ -371,7 +371,7 @@ function byDaysOracle(total: number, parts: readonly { key: string; days: number
 
 function assessmentOf(a: Pick<StoredAssessment, 'year' | 'serviceFrom' | 'serviceTo' | 'invoiceDate' | 'requestedPeriod' | 'requestedYear'>): StoredAssessment {
   return {
-    id: 'a', file: 'f.pdf', propertyId: 'objekt-1', detectedYear: a.year, vendor: 'Muster', totalGrossCents: null, amountsAdjusted: null, laborFromTotal: false,
+    id: 'a', file: 'f.pdf', propertyId: 'objekt-1', detectedYear: a.year, serviceStart: null, vendor: 'Muster', totalGrossCents: null, amountsAdjusted: null, laborFromTotal: false,
     source: 'ki', invoiceNumber: null, eInvoiceNotes: [], nextIdx: 1, createdAt: '2026-12-18T00:00:00Z', ...a,
   }
 }

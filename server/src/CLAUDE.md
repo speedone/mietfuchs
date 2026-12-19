@@ -1009,7 +1009,14 @@ Schlüssel** `PeriodKey` (`'JJJJ-MM'`, Monat des Beginns, Markentyp), kein Jahr:
   geordnet) ganz in einem Zeitraum und beginnt im Jahr der Auswertung, diesen (#983, `periodOfService` in
   shared/period.ts, die eine Stelle für „wohin gehört diese Leistung“). Ohne Leistungszeitraum, mit Rechnungsdatum im Jahr
   der Auswertung (`invoiceDayOfAssessment`, #985): den gewählten Zeitraum, wenn das Datum darin liegt, sonst den Zeitraum
-  mit dem Datum (`periodContaining`), wie beim Kalenderobjekt das Jahr des Belegs vor dem gewählten gilt. Sonst wie vorher
+  mit dem Datum (`periodContaining`), wie beim Kalenderobjekt das Jahr des Belegs vor dem gewählten gilt. **Liest die
+  Auswertung nur einen Leistungsbeginn** (`assessments.service_start`, Schritt 0154, #1028, `serviceOfExtraction` in
+  assessment.ts), tritt er an die Stelle des Rechnungsdatums (`dayOfAssessment`): Wie weit die Leistung reicht, ist
+  unbekannt, sicher ist nur ihr Beginn, und er sagt über den Zeitraum der Leistung mehr als das Rechnungsdatum; der gelbe
+  Satz nennt dann den Leistungsbeginn. Liegt das Rechnungsdatum in einem anderen Zeitraum als der Beginn
+  (`startAgainstInvoice`, Durchsicht #1028 S1/S2, nicht beim Kalenderobjekt), ist der Beginn nur eine Untergrenze: Der
+  gewählte Zeitraum nimmt den Beleg auch, wenn nur das Rechnungsdatum darin liegt (Jahresrechnung März bis Februar bei
+  Mai bis April), und die Ampel ist immer gelb und nennt beide Tage. Sonst wie vorher
   den gewählten Zeitraum, wenn er das Jahr des Belegs berührt, sonst den mit der größten Überschneidung. Ein von Hand
   geändertes Jahr gewinnt (dann zählen weder Leistungszeitraum noch Datum). Gelb wird die Ampel, wenn nicht in den
   gewählten Zeitraum gebucht wird (`otherPeriodReason`, Satz mit dem Rechnungsdatum und dem Jahr der Buchung, das in den
