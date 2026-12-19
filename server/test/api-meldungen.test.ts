@@ -137,3 +137,18 @@ test('Meldungen: Dokumente nennen die Meldung im Bezug und ziehen beim Wechsel d
     assert.equal((await damageOf(s, second.id)).status, 'done')
   })
 })
+
+// Durchsicht #893, Soll 3: Wer nur Meldungen erfasst, liest beim Löschen des Objekts „Meldung“, nicht „Schaden“.
+test('Meldungen: die Sperre beim Löschen des Objekts zählt Meldungen und Schäden getrennt', async () => {
+  await withEnv({ NKA_TEST_TODAY: TODAY }, async (s) => {
+    const second = await post<{ id: string }>(s, '/api/properties', { name: 'Zweites Haus' })
+    await post<Damage>(s, `/api/damages?property=${second.id}`, { kind: 'request', title: 'Klingel', noticedOn: '2026-11-02' })
+    const one = await s.api<{ blocked: string | null }>(`/api/properties/${second.id}/removal`)
+    assert.match(one.blocked ?? '', /1 Meldung\b/)
+    assert.doesNotMatch(one.blocked ?? '', /Schaden/)
+    await post<Damage>(s, `/api/damages?property=${second.id}`, { title: 'Riss', noticedOn: '2026-11-02' })
+    const both = await s.api<{ blocked: string | null }>(`/api/properties/${second.id}/removal`)
+    assert.match(both.blocked ?? '', /1 Schaden\b/)
+    assert.match(both.blocked ?? '', /1 Meldung\b/)
+  })
+})

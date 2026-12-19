@@ -154,7 +154,7 @@ export default function Unterlagen({ onOpenInbox, onOpenItem, today = localToday
     const docs = (input?.documents ?? []).filter((x) => x.tenancyId === d.tenancyId && !(x.lockedUntil && x.lockedUntil >= today) && !isRetained(x, today))
     // Schäden im Ordner des Mieters sind Verweise (#892): Ihre Unterlagen gehören zum Schaden und bleiben.
     const damages = (input?.damages ?? []).some((x) => x.tenancyId === d.tenancyId)
-      ? ' Unterlagen zu Schäden dieses Mietverhältnisses bleiben beim Schaden und werden nicht gelöscht.' : ''
+      ? ' Unterlagen zu Schäden und Meldungen dieses Mietverhältnisses bleiben dort und werden nicht gelöscht.' : ''
     const ok = await confirm({
       title: `Unterlagen von ${d.tenantName} löschen?`,
       message: `${docs.length === 1 ? '1 Dokument' : `${docs.length} Dokumente`} im Ordner „${d.tenantName}“ (${d.unitName}, ${d.propertyName}) werden gelöscht und liegen danach zwölf Monate im Papierkorb.${damages} ${DISCARD_CAVEAT}`,

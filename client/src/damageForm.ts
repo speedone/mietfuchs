@@ -295,7 +295,7 @@ export function damageKindOptions(form: Pick<DamageForm, 'kind' | 'cause' | 'ins
   return [
     { value: '', label: 'Schaden', disabled: false },
     blocked
-      ? { value: 'request', label: 'Meldung', disabled: true, reason: 'Ein Schaden mit Ursache oder Versicherung lässt sich nicht als Meldung führen.' }
+      ? { value: 'request', label: 'Meldung', disabled: true, reason: 'Eine Meldung hat keine Ursache und keine Versicherung: Setzen Sie zuerst die Ursache auf „unbekannt“ und leeren Sie die Versicherung.' }
       : { value: 'request', label: 'Meldung', disabled: false },
   ]
 }
@@ -313,12 +313,12 @@ export function openRequests<T extends Pick<Damage, 'id' | 'kind' | 'status' | '
 export type DamageAction = 'work' | 'done' | 'document'
 
 // Menü an einem Schaden oder einer Meldung (#893): an einer Meldung „Erledigte Arbeit eintragen“ (eine Arbeit ist immer
-// erledigt, Durchsicht M1) und, solange sie offen ist, „Erledigt“ für Kleinigkeiten ohne Rechnung (E5).
+// erledigt, Durchsicht M1) und, solange sie offen ist, „Heute erledigt“ für Kleinigkeiten ohne Rechnung (E5).
 export function damageMenu(d: Pick<Damage, 'kind' | 'status'>): { id: DamageAction; label: string; reason: null }[] {
   const request = isRequest(d)
   return [
     { id: 'work', label: request ? 'Erledigte Arbeit eintragen' : 'Arbeit anlegen', reason: null },
-    ...(request && !isDamageClosed(d.status) ? [{ id: 'done' as const, label: 'Erledigt', reason: null }] : []),
+    ...(request && !isDamageClosed(d.status) ? [{ id: 'done' as const, label: 'Heute erledigt', reason: null }] : []),
     { id: 'document', label: 'Dokument anlegen', reason: null },
   ]
 }

@@ -38,7 +38,7 @@ import { folderViolations, foldersOfProperty, moveFoldersWithUnit, unitDocuments
 import { countRemindersOf, countRemindersOfUnit, reminderViolations } from './customReminders.ts'
 import { countEquipmentOf, countEquipmentOfUnit, countHouseEquipmentOfTenancies, equipmentViolations } from './equipment.ts'
 import { countWorksOf, countWorksOfUnit, detachDocumentsOfUnit, workViolations, worksOfCostItemText } from './works.ts'
-import { countDamagesOf, countDamagesOfTenanciesElsewhere, countDamagesOfUnit, damageViolations, detachDamagesOfUnit } from './damages.ts'
+import { countDamagesByKind, countDamagesOfTenanciesElsewhere, countDamagesOfUnit, damageViolations, detachDamagesOfUnit } from './damages.ts'
 import type { StorableSettlement } from '../frozenStand.ts'
 import { beforeBeginText } from './selfLine.ts'
 import { selfActive, selfFromOf } from '../heating.ts'
@@ -2931,7 +2931,7 @@ async function guardUnit(db: Executor, before: Unit | null, after: Unit): Promis
   if ((await countWorksOfUnit(db, after.id)) > 0) haengt.push('erledigte Arbeiten')
   // #801, PR 7: Schäden der Wohnung können auf Geräte und Arbeiten des bisherigen Objekts zeigen; ebenso ein Schaden
   // anderswo, der ein Mietverhältnis der Wohnung als Verursacher nennt.
-  if ((await countDamagesOfUnit(db, after.id)) > 0 || (await countDamagesOfTenanciesElsewhere(db, after.id)) > 0) haengt.push('Schäden')
+  if ((await countDamagesOfUnit(db, after.id)) > 0 || (await countDamagesOfTenanciesElsewhere(db, after.id)) > 0) haengt.push('Schäden oder Meldungen')
   const ihreMietverhaeltnisse = await db.select({ id: tenancies.id, tenantName: tenancies.tenantName, start: tenancies.start, end: tenancies.end })
     .from(tenancies).where(eq(tenancies.unitId, after.id))
   const tenancyIds = ihreMietverhaeltnisse.map((t) => t.id)
@@ -3586,6 +3586,7 @@ export async function propertyContents(db: Executor, id: string): Promise<Proper
     (await db.select({ n: count() }).from(table).where(eq(table.propertyId, id)))[0]?.n ?? 0
   const mietverhaeltnisse = (await db.select({ n: count() }).from(tenancies).innerJoin(units, eq(tenancies.unitId, units.id)).where(eq(units.propertyId, id)))[0]?.n ?? 0
   const zahlungen = (await db.select({ n: count() }).from(payments).innerJoin(tenancies, eq(payments.tenancyId, tenancies.id)).innerJoin(units, eq(tenancies.unitId, units.id)).where(eq(units.propertyId, id)))[0]?.n ?? 0
+  const byKind = await countDamagesByKind(db, id)
   const teile = [
     [await zahl(units), 'Wohnung', 'Wohnungen'],
     [mietverhaeltnisse, 'Mietverhältnis', 'Mietverhältnisse'],
@@ -3599,7 +3600,8 @@ export async function propertyContents(db: Executor, id: string): Promise<Proper
     [await countEquipmentOf(db, id), 'Teil der Ausstattung', 'Teile der Ausstattung'],
     [await countRemindersOf(db, id), 'eigener Termin', 'eigene Termine'],
     [await countWorksOf(db, id), 'erledigte Arbeit', 'erledigte Arbeiten'],
-    [await countDamagesOf(db, id), 'Schaden', 'Schäden'],
+    [byKind.damages, 'Schaden', 'Schäden'],
+    [byKind.requests, 'Meldung', 'Meldungen'],
     // Integrationsdurchsicht 0.22: eigene Ordner mit Inhalt; leere gehen mit dem Objekt (`removeProperty`).
     [(await foldersOfProperty(db, id)).filled, 'Ordner mit Inhalt', 'Ordner mit Inhalt'],
   ] as const

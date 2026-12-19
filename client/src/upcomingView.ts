@@ -303,6 +303,8 @@ export function upcomingEntries(list: UpcomingDeadlines): { row: UpcomingRow; it
 // Der erste Satz der Karte „Demnächst fällig“: Prüfungen und eigene Termine nennt er nur, wenn welche dastehen
 // (Durchsicht K3); wer keine Ausstattung erfasst hat, liest den Satz von vorher.
 export function upcomingIntro(rows: readonly Pick<UpcomingRow, 'id'>[], until: string): string {
-  const maintenance = rows.some((r) => r.id.startsWith('duty:') || r.id.startsWith('bundle:') || r.id.startsWith('custom:') || r.id === 'dutiesMissingDate' || r.id === 'requestsOpen')
-  return `Abgelaufenes und was bis zum ${fmtDate(until)} endet, Eichfristen ein Jahr vorher${maintenance ? ', dazu Prüfungen und eigene Termine' : ''}.`
+  const maintenance = rows.some((r) => r.id.startsWith('duty:') || r.id.startsWith('bundle:') || r.id.startsWith('custom:') || r.id === 'dutiesMissingDate')
+  const requests = rows.some((r) => r.id === 'requestsOpen')
+  const extra = [maintenance ? 'Prüfungen und eigene Termine' : null, requests ? 'offene Meldungen' : null].filter(Boolean).join(' und ')
+  return `Abgelaufenes und was bis zum ${fmtDate(until)} endet, Eichfristen ein Jahr vorher${extra ? `, dazu ${extra}` : ''}.`
 }

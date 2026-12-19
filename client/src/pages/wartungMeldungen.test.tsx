@@ -61,7 +61,7 @@ test('„Erledigt“ an der Meldung: Stand erledigt mit heute, mit dem gesehenen
   try {
     render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
     await screen.findByRole('table', { name: 'Offene Meldungen' })
-    await chooseAction(screen.getByRole('button', { name: /Mehr.*Abfluss verstopft/ }), 'Erledigt')
+    await chooseAction(screen.getByRole('button', { name: /Mehr.*Abfluss verstopft/ }), 'Heute erledigt')
     await waitFor(() => expect(sent.some((s) => s.method === 'PUT' && s.url.startsWith('/api/damages/m1'))).toBe(true))
     expect(sent.find((s) => s.method === 'PUT')?.body).toMatchObject({ status: 'done', doneOn: '2026-12-05', ifUnchanged: { id: 'm1' } })
   } finally {
@@ -92,4 +92,18 @@ test('„Erledigt & Schäden“: die Meldung mit Art „Meldung“ und ohne Ursa
   expect(within(row).getByText('Meldung')).toBeTruthy()
   expect(within(row).queryByText(/Ursache/)).toBeNull()
   expect(screen.getByRole('button', { name: '+ Meldung anlegen' })).toBeTruthy()
+})
+
+// Durchsicht Soll 1: Ein Fehler beim Speichern erscheint als Fehler, nie als „erledigt“.
+test('„Heute erledigt“ scheitert (409): Fehlermeldung, keine Erfolgsmeldung', async () => {
+  const stub = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if ((init?.method ?? 'GET') === 'PUT') return new Response(JSON.stringify({ error: 'Die Meldung wurde inzwischen geändert.', stale: true }), { status: 409, headers: { 'content-type': 'application/json' } })
+    return stub(url, init)
+  })
+  render(<UIProvider><Wartung units={units} tenancies={tenancies} /></UIProvider>)
+  await screen.findByRole('table', { name: 'Offene Meldungen' })
+  await chooseAction(screen.getByRole('button', { name: /Mehr.*Abfluss verstopft/ }), 'Heute erledigt')
+  expect((await screen.findByText(/inzwischen geändert/)).closest('.toast')?.classList.contains('error')).toBe(true)
+  expect(screen.queryByText(/„Abfluss verstopft“ erledigt\./)).toBeNull()
 })

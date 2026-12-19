@@ -220,13 +220,18 @@ export default function Wartung({ units, tenancies, plants, focus, onFocusDone, 
   // An einer Meldung ist „damit erledigt“ vorbelegt (#893, E4), an einem Schaden nicht.
   const workForDamage = (d: Damage) => setEditing({ kind: 'work', work: null, preset: { place: placeOfDamage(d), kind: 'repair', damageId: d.id, ...(d.kind === 'request' ? { damageDone: true as const } : {}) } })
   // „Erledigt“ an der Meldung (#893, E5): Stand erledigt mit heute, auf dem gesehenen Stand.
+  // Fehler als Fehler (Durchsicht Soll 1); die Erfolgsmeldung nur, wenn wirklich gespeichert wurde.
   async function markDone(d: Damage) {
-    try {
-      await saving.run(() => api(withProperty(`/api/damages/${encodeURIComponent(d.id)}`, propertyId), { method: 'PUT', body: JSON.stringify({ status: 'done', doneOn: today, ...ifUnchanged(d) }) }))
-      toast(`Meldung „${d.title}“ erledigt.`)
-    } catch (e) {
-      toast(errorText(e))
-    }
+    let saved = false
+    await saving.run(async () => {
+      try {
+        await api(withProperty(`/api/damages/${encodeURIComponent(d.id)}`, propertyId), { method: 'PUT', body: JSON.stringify({ status: 'done', doneOn: today, ...ifUnchanged(d) }) })
+        saved = true
+      } catch (e) {
+        toast(errorText(e), 'error')
+      }
+    })
+    if (saved) toast(`Meldung „${d.title}“ erledigt.`)
     setStamp((n) => n + 1)
     void reload()
   }

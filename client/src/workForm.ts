@@ -241,7 +241,7 @@ export function workBody(form: WorkForm, today: string, damages: readonly Pick<D
   const finishes = form.damageDone && form.damageId !== '' ? damages.find((d) => d.id === form.damageId) ?? null : null
   const finishing = finishes !== null && !isDamageClosed(finishes.status)
   if (finishing && isFullDay(form.doneOn) && form.doneOn < finishes.noticedOn) {
-    problems.push({ field: 'doneOn', short: 'Vor der Meldung', text: `Arbeit: Der Tag liegt vor dem Tag ${finishes.kind === 'request' ? 'der Meldung' : 'des Schadens'} und kann ${finishes.kind === 'request' ? 'sie' : 'ihn'} deshalb nicht erledigen.` })
+    problems.push({ field: 'doneOn', short: finishes.kind === 'request' ? 'Vor der Meldung' : 'Vor dem Schaden', text: `Arbeit: Der Tag liegt vor dem Tag ${finishes.kind === 'request' ? 'der Meldung' : 'des Schadens'} und kann ${finishes.kind === 'request' ? 'sie' : 'ihn'} deshalb nicht erledigen.` })
   }
   if (!isWorkKind(form.kind)) problems.push({ field: 'kind', short: 'Art fehlt', text: 'Arbeit: Wählen Sie die Art der Arbeit.' })
   if (!isFullDay(form.doneOn)) problems.push({ field: 'doneOn', short: 'Tag fehlt', text: 'Arbeit: Wählen Sie den Tag im Kalender.' })

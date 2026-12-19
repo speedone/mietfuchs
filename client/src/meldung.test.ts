@@ -7,7 +7,8 @@ import {
 } from './damageForm'
 import { damageSubjectOptions, documentKindFor } from './documentForm'
 import { historyRows } from './maintenanceView'
-import { renewableEquipment, workBody, workFormOf } from './workForm'
+import { renewableEquipment, workBody, workFormOf, workRows } from './workForm'
+import { GUIDES } from '../../shared/guides.ts'
 
 const TODAY = '2026-12-05'
 const entry = (patch: Partial<Damage> = {}): Damage => ({
@@ -34,7 +35,7 @@ describe('Meldung: Formular', () => {
     const damage = damageFormOf(entry({ kind: null, cause: 'tenant' }), TODAY)
     expect(damageKindOptions(damage)).toEqual([
       { value: '', label: 'Schaden', disabled: false },
-      { value: 'request', label: 'Meldung', disabled: true, reason: 'Ein Schaden mit Ursache oder Versicherung lässt sich nicht als Meldung führen.' },
+      { value: 'request', label: 'Meldung', disabled: true, reason: 'Eine Meldung hat keine Ursache und keine Versicherung: Setzen Sie zuerst die Ursache auf „unbekannt“ und leeren Sie die Versicherung.' },
     ])
     expect(withDamageKind(damageFormOf(entry(), TODAY), '').kind).toBeNull()
   })
@@ -79,7 +80,9 @@ describe('Meldung: Arbeit', () => {
     if (!('body' in ok)) return expect.fail('kein Rumpf')
     expect(ok.body.damageDone).toBe(true)
     const early = workBody({ ...form, doneOn: '2026-11-01' }, TODAY, [entry()])
-    expect('problems' in early && early.problems[0]).toMatchObject({ field: 'doneOn' })
+    expect('problems' in early && early.problems[0]).toMatchObject({ field: 'doneOn', short: 'Vor der Meldung' })
+    const damageEarly = workBody({ ...form, doneOn: '2026-11-01' }, TODAY, [entry({ kind: null })])
+    expect('problems' in damageEarly && damageEarly.problems[0]).toMatchObject({ field: 'doneOn', short: 'Vor dem Schaden' })
     // Ohne Haken oder ohne Verknüpfung kein Feld im Rumpf.
     const plain = workBody({ ...form, damageDone: false }, TODAY, [entry()])
     expect('body' in plain && 'damageDone' in plain.body).toBe(false)
@@ -97,5 +100,18 @@ describe('Meldung: Arbeit', () => {
     expect(renewableEquipment({ ...form, kind: 'repair' }, equipment, TODAY)).toBeNull()
     expect(renewableEquipment({ ...form, place: 'equipment:e2' }, equipment, TODAY)).toBeNull()
     expect(renewableEquipment(form, [...equipment, { id: 'e3', propertyId: 'p1', unitId: 'u1', kind: 'heating', label: 'Neu', quantity: 1, replacesId: 'e1' }], TODAY)).toBeNull()
+  })
+})
+
+// Durchsicht Soll 2: Die Anleitung beschreibt die Liste „Erledigt & Schäden“ so, wie sie sortiert ist (neueste oben).
+describe('Meldung: Anleitung gegen die Liste', () => {
+  it('die Arbeit vom 05.11. steht über der Meldung vom 02.11., und die Anleitung sagt „darüber“', () => {
+    const request = entry({ status: 'done', doneOn: '2026-11-05' })
+    const w: WorkEntry = { id: 'w1', propertyId: 'p1', unitId: 'u1', equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2026-11-05', contractor: null,
+      byCommunity: false, description: null, note: null, damageId: 'm1', costItemIds: [], dutyEquipmentIds: [] }
+    const rows = historyRows(workRows([w], [{ id: 'u1', name: 'EG' }], [], []), damageRows([request], [{ id: 'u1', name: 'EG' }], [], [w], []), { onlyDamages: false, onlyOpen: false })
+    expect(rows.map((r) => r.kind)).toEqual(['work', 'damage'])
+    const step = GUIDES.tenantRequests.steps.find((s) => s.view === 'erledigt')?.text ?? ''
+    expect(step).toMatch(/die Arbeit darüber/)
   })
 })

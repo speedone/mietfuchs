@@ -341,3 +341,10 @@ test('Frist der Rechnung H (#316, R4): Titel nennt Heizkosten und Anlage, Sprung
   expect(plain(row.detail)).toContain('§ 26a Abs. 2 Nr. 1 UStG')
   expect(row.action).toEqual({ label: 'Zur Abrechnung', tab: 'abrechnung' })
 })
+
+// Durchsicht #893 (Kann): Nur Meldungen offen, dann nennt der Satz Meldungen, keine Prüfungen.
+test('Einleitung: offene Meldungen heißen Meldungen', () => {
+  expect(upcomingIntro([{ id: 'requestsOpen' }], '2027-03-05')).toBe('Abgelaufenes und was bis zum 05.03.2027 endet, Eichfristen ein Jahr vorher, dazu offene Meldungen.')
+  expect(upcomingIntro([{ id: 'requestsOpen' }, { id: 'dutiesMissingDate' }], '2027-03-05')).toBe('Abgelaufenes und was bis zum 05.03.2027 endet, Eichfristen ein Jahr vorher, dazu Prüfungen und eigene Termine und offene Meldungen.')
+  expect(upcomingIntro([{ id: 'dutiesMissingDate' }], '2027-03-05')).toBe('Abgelaufenes und was bis zum 05.03.2027 endet, Eichfristen ein Jahr vorher, dazu Prüfungen und eigene Termine.')
+})

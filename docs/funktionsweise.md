@@ -426,7 +426,7 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Dokumenten fest, die Rechnung als verknüpfte Kostenposition („Kostenposition anlegen“), dazu Schäden mit Ursache,
    Versicherung und Stand. Anliegen der Mieter, etwa ein verstopfter Abfluss, legst du mit „+ Meldung anlegen“ an: Offene
    Meldungen stehen im Reiter „Anstehend“ und im Cockpit, die älteste zuerst, bis du sie mit einer Arbeit („Meldung damit
-   erledigt“) oder direkt mit „Erledigt“ abschließt; ein abgelehnter Wunsch bekommt den Stand „abgelehnt oder
+   erledigt“) oder direkt mit „Heute erledigt“ abschließt; ein abgelehnter Wunsch bekommt den Stand „abgelehnt oder
    zurückgezogen“. Die Karte „Kosten je Wohnung“ im Reiter „Vergleich zum Vorjahr“ der Seite Kosten zeigt, was je Wohnung im Jahr
    bezahlt wurde, getrennt nach Betriebskosten und Erhaltung. Positionen wie die Wartung der Rauchwarnmelder lassen
    sich nach der Anzahl der Geräte umlegen (siehe [Umlageschlüssel](#umlageschlüssel)).

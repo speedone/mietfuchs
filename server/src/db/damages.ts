@@ -242,6 +242,12 @@ export async function followEquipmentDamages(db: Executor, equipmentId: string, 
 export async function countDamagesOf(db: Executor, propertyId: string): Promise<number> {
   return (await db.select({ id: damages.id }).from(damages).where(eq(damages.propertyId, propertyId))).length
 }
+// Meldungen (#893) und Schäden getrennt, für Sätze, die sie beim Namen nennen.
+export async function countDamagesByKind(db: Executor, propertyId: string): Promise<{ damages: number; requests: number }> {
+  const rows = await db.select({ kind: damages.kind }).from(damages).where(eq(damages.propertyId, propertyId))
+  const requests = rows.filter((r) => r.kind === 'request').length
+  return { damages: rows.length - requests, requests }
+}
 export async function countDamagesOfUnit(db: Executor, unitId: string): Promise<number> {
   return (await db.select({ id: damages.id }).from(damages).where(eq(damages.unitId, unitId))).length
 }

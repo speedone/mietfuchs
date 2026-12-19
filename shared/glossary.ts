@@ -768,7 +768,7 @@ export const GLOSSARY = {
     short: 'Ein Anliegen des Mieters, etwa ein verstopfter Abfluss: wann gemeldet, von wem und ob erledigt. Offen steht sie im Reiter „Anstehend“ und im Cockpit.',
     points: [
       'Anlegen mit „+ Meldung anlegen“ auf der Seite „Ausstattung & Wartung“.',
-      'Erledigt mit einer Arbeit und „Meldung damit erledigt“, Kleinigkeiten mit „Erledigt“.',
+      'Erledigt mit einer Arbeit und „Meldung damit erledigt“, Kleinigkeiten mit „Heute erledigt“.',
       'Abgelehnt oder zurückgezogen: Stand „abgelehnt oder zurückgezogen“.',
       'Spielen Ursache oder Versicherung eine Rolle, führen Sie sie als Schaden.',
     ],
@@ -778,7 +778,7 @@ export const GLOSSARY = {
     more: [
       { heading: 'Warum es zählt', text: 'Ist die Meldung ein Mangel der Wohnung, ist die Miete gemindert, solange er besteht (§ 536 BGB). Kommen Sie mit der Beseitigung in Verzug, darf der Mieter ihn selbst beheben lassen und die Kosten verlangen (§ 536a Abs. 2 BGB). Der Tag der Meldung und der Tag der Erledigung halten fest, wie lange das war.' },
       { heading: 'Wunsch oder Mangel', text: 'Nicht jede Meldung ist ein Mangel: Ein Nachschlüssel oder ein neues Bad ist ein Wunsch, den Sie nicht erfüllen müssen. Lehnen Sie ab, setzen Sie den Stand auf „abgelehnt oder zurückgezogen“; die Meldung zählt dann nicht mehr als offen.' },
-      { heading: 'Meldung oder Schaden', text: 'Beide stehen in der Liste „Erledigt & Schäden“. Ein Schaden hat zusätzlich Ursache und Versicherung, etwa wenn Sie vom Mieter Ersatz verlangen. Unter „Art“ im Fenster lässt sich eine Meldung zum Schaden machen und umgekehrt, solange Ursache und Versicherung leer sind.' },
+      { heading: 'Meldung oder Schaden', text: 'Beide stehen in der Liste „Erledigt & Schäden“. Ein Schaden hat zusätzlich Ursache und Versicherung, etwa wenn Sie vom Mieter Ersatz verlangen. Unter „Art“ im Fenster lässt sich eine Meldung zum Schaden machen und umgekehrt, solange die Ursache „unbekannt“ und die Versicherung leer ist.' },
       { heading: 'Ein Gerät tauschen', text: 'Wird für eine Meldung ein Gerät ersetzt, tragen Sie die Arbeit „Erneuerung“ am Gerät ein; „Gerät erneuern“ im Fenster der Arbeit führt in das Fenster, in dem Sie das neue Gerät anlegen.' },
     ],
   },

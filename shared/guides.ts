@@ -1038,9 +1038,9 @@ const GUIDE_DATA = {
     steps: [
       { page: 'wartung', view: 'anstehend', text: 'Klicken Sie auf der Seite „Ausstattung & Wartung“ im Reiter „Anstehend“ auf „+ Meldung anlegen“. Tragen Sie unter „Was wurde gemeldet“ das Anliegen ein, den Tag unter „Gemeldet am“, den Ort unter „Wo“ und, wer gemeldet hat. Dann „Anlegen“.' },
       { page: 'wartung', view: 'anstehend', text: 'Die Meldung steht nun oben in der Karte „Offene Meldungen“, die älteste zuerst, und im Cockpit unter „Demnächst fällig“. Haben Sie einen Handwerker beauftragt, setzen Sie unter „Bearbeiten“ den Stand auf „beauftragt“ und notieren ihn in der Beschreibung.' },
-      { page: 'wartung', view: 'anstehend', text: 'Ist die Arbeit getan, wählen Sie im Menü „Mehr“ der Meldung „Erledigte Arbeit eintragen“. Das Fenster „Arbeit“ ist vorbelegt, „Meldung damit erledigt“ ist angehakt. Tragen Sie Tag und Ausführenden ein und klicken Sie auf „Anlegen“; die Rechnung verknüpfen Sie dort mit „Kostenposition anlegen“.' },
-      { page: 'wartung', view: 'anstehend', text: 'Eine Kleinigkeit ohne Rechnung, etwa einen übergebenen Schlüssel, tragen Sie mit „Erledigt“ im Menü „Mehr“ ein: Die Meldung gilt ab heute als erledigt.' },
-      { page: 'wartung', view: 'erledigt', text: 'Erledigte Meldungen stehen im Reiter „Erledigt & Schäden“ mit der Art „Meldung“, die Arbeit darunter. Lehnen Sie ein Anliegen ab, setzen Sie den Stand dort unter „Bearbeiten“ auf „abgelehnt oder zurückgezogen“.' },
+      { page: 'wartung', view: 'anstehend', text: 'Ist die Arbeit getan, wählen Sie im Menü „Mehr“ der Meldung „Erledigte Arbeit eintragen“. Das Fenster „Arbeit“ ist vorbelegt, „Meldung damit erledigt“ ist angehakt. Tragen Sie Tag und Ausführenden ein und klicken Sie auf „Anlegen“. Liegt eine Rechnung vor, klicken Sie stattdessen auf „Speichern und Kostenposition anlegen“.' },
+      { page: 'wartung', view: 'anstehend', text: 'Eine Kleinigkeit ohne Rechnung, etwa einen übergebenen Schlüssel, tragen Sie mit „Heute erledigt“ im Menü „Mehr“ ein: Die Meldung gilt ab heute als erledigt.' },
+      { page: 'wartung', view: 'erledigt', text: 'Erledigte Meldungen stehen im Reiter „Erledigt & Schäden“ mit der Art „Meldung“, die Arbeit darüber (die neueste steht oben). Lehnen Sie ein Anliegen ab, setzen Sie den Stand dort unter „Bearbeiten“ auf „abgelehnt oder zurückgezogen“.' },
     ],
     result: [
       'Im Reiter „Anstehend“ die Karte „Offene Meldungen“ mit Tag, Ort, Mieter und Stand; ohne offene Meldung fehlt sie.',
