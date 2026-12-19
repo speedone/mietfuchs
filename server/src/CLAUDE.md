@@ -2124,7 +2124,8 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   der Wohnung in der Reihenfolge ihres Versands mit `planPrepaymentSteps` und `stepWrites` in die Staffeln übernommen,
   dann die Vorauszahlungen im Monat des Wirksamwerden; die Summe „mit Erhöhung“ ist damit das Soll des Mietkontos nach der
   Übernahme. Sperrt die Übernahme einer Ankündigung, die im Monat noch gilt, steht ihr Betrag als „Vorauszahlungen
-  insgesamt“. Invariante über Zufallsbestände: client/src/rentIncreaseLetter.takeover.test.ts.
+  insgesamt“; sperrt sie, weil Weg d vor dem Monat endet und keine Heizstaffel steht (`heatingOpen`), nennt die Übersicht
+  nur die übrigen Betriebskosten und keine Summe (die Heizvorauszahlung steht nicht fest). Invariante über Zufallsbestände: client/src/rentIncreaseLetter.takeover.test.ts.
   Sortiert: dasselbe Objekt zuerst, dann nach Abstand der Fläche, dann `compareName`. Ob eine Wohnung vergleichbar ist
   (§ 558 Abs. 2 BGB), entscheidet der Vermieter; der Server prüft es nicht. Tests: rent-comparables.test.ts,
   api-mieterhoehung.test.ts.

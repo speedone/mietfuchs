@@ -190,7 +190,7 @@ export function prepaymentAnnouncements(i: AnnouncementInput): { announced: Anno
     .sort((a, b) => compareText(a.sentAt, b.sentAt))
   if (sources.length === 0) return { announced, announcedHeating, takeover: null }
   let cur: AnnouncementInput['tenancy'] = { ...t, prepayments: [...t.prepayments], heatingPrepayments: [...(t.heatingPrepayments ?? [])] }
-  const blocked: { from: string; cents: number; schedule: 'prepayments' | 'heatingPrepayments' }[] = []
+  const blocked: { from: string; cents: number; schedule: 'prepayments' | 'heatingPrepayments'; heatingOpen: boolean }[] = []
   for (const { c, letter, sentAt } of sources) {
     const plan = planPrepaymentSteps({
       scope: c.scope, separate: c.scope === 'all' && c.withoutHeating === true, periodTo: c.periodTo, closedAt: c.closedAt, sentAt,
@@ -200,14 +200,17 @@ export function prepaymentAnnouncements(i: AnnouncementInput): { announced: Anno
     const item = plan.items[0]
     if (item === undefined) continue
     if (item.state === 'blocked') {
-      blocked.push({ from: item.from, cents: letter.cents, schedule: item.schedule })
+      // Dieselbe Bedingung wie die Sperre nach #435 in `planPrepaymentSteps`: Weg d endet vor dem Monat, keine Heizstaffel.
+      const separate = i.separateAt ?? (() => c.withoutHeating === true)
+      const heatingOpen = c.scope === 'all' && c.withoutHeating === true && !separate(item.from) && rateAtMonth(cur.heatingPrepayments ?? [], item.from) === 0
+      blocked.push({ from: item.from, cents: letter.cents, schedule: item.schedule, heatingOpen })
       continue
     }
     for (const w of stepWrites(plan, [cur], [t.id])) cur = { ...cur, [w.schedule]: w.entries }
   }
   const relevant = blocked.filter((b) => b.from <= i.month && !(cur[b.schedule] ?? []).some((e) => e.from > b.from && e.from <= i.month)).at(-1)
   const takeover: PrepaymentTakeover = relevant
-    ? { blocked: true, cents: relevant.cents }
+    ? { blocked: true, cents: relevant.cents, ...(relevant.heatingOpen ? { heatingOpen: true as const } : {}) }
     : { operatingCents: rateAtMonth(cur.prepayments, i.month), heatingCents: rateAtMonth(cur.heatingPrepayments ?? [], i.month) }
   return { announced, announcedHeating, takeover }
 }

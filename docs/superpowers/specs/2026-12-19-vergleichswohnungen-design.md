@@ -78,7 +78,9 @@ Volltextfassung war nicht auffindbar).
    unter Weg d oder die jüngste Betriebskostenabrechnung, deren Ankündigung die Heizung einschließt; eine ältere rückt
    nicht nach, ein Schreiben ohne Monat ist keine Ankündigung. Die Beträge der Aufschlüsselung friert der Server ein
    (`prepayments.takeover`): die Vorauszahlungen im Monat des Wirksamwerdens, wenn alle versandten Ankündigungen nach den
-   Regeln von „In die Staffel übernehmen“ übernommen sind; gesperrt eine Zeile „Vorauszahlungen insgesamt“. Ohne
+   Regeln von „In die Staffel übernehmen“ übernommen sind; gesperrt eine Zeile „Vorauszahlungen insgesamt“. Sperrt sie,
+   weil Weg d vor dem Monat endet und keine Heizstaffel steht, nennt die Übersicht nur die übrigen Betriebskosten und
+   keine Summe, mit dem Satz, dass die Vorauszahlung für Heizung und Warmwasser noch nicht feststeht. Ohne
    Ankündigung der Betriebskostenabrechnung und mit neutraler der Heizkostenabrechnung nennt ein Satz beide
    Vorauszahlungen („Die monatlichen Vorauszahlungen auf die Betriebskosten von … und auf die Heiz- und
    Warmwasserkosten von … ändert dieses Schreiben nicht.“).

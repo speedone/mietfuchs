@@ -72,6 +72,21 @@ test('#1041 M2: keine alte Heizankündigung nach einer Ankündigung samt Heizung
   expect(b.prepayments.announcedHeating).toBeUndefined()
 })
 
+// Offener Punkt der fünften Durchsicht: Die Übernahme sperrt, weil Weg d vor dem Monat endet und keine Heizstaffel steht. Der
+// angekündigte Betrag gilt nur den übrigen Betriebskosten, die Vorauszahlung für die Heizung steht nicht fest. Die Übersicht
+// nennt dann den bekannten Teil und keine Summe (eine zu niedrige Summe wäre falsch).
+test('#1041 gesperrt, Heizung offen: bekannter Teil, keine Summe', () => {
+  const t: Tn = { id: 't1', end: null, prepayments: [{ from: '2020-01', monthlyCents: 15000 }], heatingPrepayments: [{ from: '2020-01', monthlyCents: 6000 }, { from: '2027-01', monthlyCents: 0 }] }
+  const separateAt: SeparateAt = (m) => m <= '2026-12'
+  const bk: Source = { scope: 'all', sentAt: '2026-11-15', closedAt: '2026-11-01', periodTo: '2025-12-31', withoutHeating: true, letters: [letterOf(17000, '2027-02')] }
+  const v = plain(rentIncreaseLetterView(basisOf(t, '2027-08', [bk], [], separateAt)))
+  const labels = v.breakdown?.rows.map((r) => r.label) ?? []
+  expect(labels).not.toContain('Vorauszahlungen insgesamt')
+  expect(labels).not.toContain('Summe im Monat')
+  expect(v.breakdown?.rows).toContainEqual({ label: 'Vorauszahlung auf die übrigen Betriebskosten (ohne Heizung)', before: '170,00 €', after: '170,00 €' })
+  expect(v.breakdown?.note).toBe('Ihre Vorauszahlung für Heizung und Warmwasser ab August 2027 steht noch nicht fest; deshalb nennt die Übersicht keine Summe.')
+})
+
 // Zufallsbestände mit festem Startwert.
 function rng(seed: number): () => number {
   let a = seed >>> 0
@@ -88,6 +103,7 @@ const STOCKS = 400
 test(`#1041 Invariante: Aufschlüsselung „mit Erhöhung“ = Soll nach Übernahme aller Ankündigungen (${STOCKS} Bestände)`, () => {
   let blockedSeen = 0
   let summedSeen = 0
+  let openSeen = 0
   for (let seed = 1; seed <= STOCKS; seed++) {
     const r = rng(seed)
     const pick = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)] as T
@@ -131,9 +147,9 @@ test(`#1041 Invariante: Aufschlüsselung „mit Erhöhung“ = Soll nach Überna
       }
     }
     // Übernommen: ein Teil der Ankündigungen steht schon in der Staffel, in der Reihenfolge des Versands.
-    const replay = (start: Tn, sources: Source[], take: (s: Source) => boolean): { t: Tn; blocked: { from: string; schedule: string }[] } => {
+    const replay = (start: Tn, sources: Source[], take: (s: Source) => boolean): { t: Tn; blocked: { from: string; schedule: string; heatingOpen: boolean }[] } => {
       let cur: Tn = { ...start, prepayments: [...start.prepayments], heatingPrepayments: [...(start.heatingPrepayments ?? [])] }
-      const blocked: { from: string; schedule: string }[] = []
+      const blocked: { from: string; schedule: string; heatingOpen: boolean }[] = []
       for (const s of [...sources].sort((a, b) => (a.sentAt ?? '').localeCompare(b.sentAt ?? ''))) {
         if (!take(s) || s.letters[0]?.from === null) continue
         const plan = server.planPrepaymentSteps({
@@ -141,7 +157,8 @@ test(`#1041 Invariante: Aufschlüsselung „mit Erhöhung“ = Soll nach Überna
           today: TODAY, errors: [], letters: s.letters, tenancies: [cur], months: {}, vatAt: () => null, heatingSeparateAt: separateAt,
         })
         const item = plan.items[0]
-        if (item?.state === 'blocked') blocked.push({ from: item.from, schedule: item.schedule })
+        // Eigene Klasse: gesperrt, weil Weg d vor dem Monat endet und keine Heizstaffel steht (Heizung offen).
+        if (item?.state === 'blocked') blocked.push({ from: item.from, schedule: item.schedule, heatingOpen: s.scope === 'all' && s.withoutHeating === true && !separateAt(item.from) && rateAtMonth(cur.heatingPrepayments ?? [], item.from) === 0 })
         for (const w of server.stepWrites(plan, [cur], ['t1'])) cur = { ...cur, [w.schedule]: w.entries }
       }
       return { t: cur, blocked }
@@ -156,6 +173,14 @@ test(`#1041 Invariante: Aufschlüsselung „mit Erhöhung“ = Soll nach Überna
     const sticking = after.blocked.filter((b) => b.from <= effective && !(b.schedule === 'heatingPrepayments' ? after.t.heatingPrepayments ?? [] : after.t.prepayments).some((e) => e.from > b.from && e.from <= effective))
     const rows = plain(rentIncreaseLetterView(basis)).breakdown?.rows ?? []
     const where = `Startwert ${seed}, wirksam ${effective}`
+    const last = sticking.at(-1)
+    if (last?.heatingOpen) {
+      openSeen++
+      expect(rows.map((x) => x.label), where).not.toContain('Summe im Monat')
+      expect(rows.map((x) => x.label), where).not.toContain('Vorauszahlungen insgesamt')
+      expect(rows.map((x) => x.label), where).toContain('Vorauszahlung auf die übrigen Betriebskosten (ohne Heizung)')
+      continue
+    }
     if (sticking.length > 0) {
       blockedSeen++
       expect(rows.map((x) => x.label), where).toContain('Vorauszahlungen insgesamt')
@@ -169,4 +194,5 @@ test(`#1041 Invariante: Aufschlüsselung „mit Erhöhung“ = Soll nach Überna
   // Beide Wege kommen vor, sonst prüfte der Test nichts.
   expect(blockedSeen).toBeGreaterThan(10)
   expect(summedSeen).toBeGreaterThan(100)
+  expect(openSeen).toBeGreaterThan(0)
 })

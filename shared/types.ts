@@ -450,7 +450,9 @@ export type AnnouncedPrepayment = { cents: number; from: string; heatingCents?: 
 // Durchsicht 5 zu #1041: die Vorauszahlungen im Monat des Wirksamwerdens, wenn alle versandten Ankündigungen
 // (Betriebs- und Heizkostenabrechnungen) in die Staffeln übernommen sind (`planPrepaymentSteps`, `stepWrites`); gesperrt mit
 // dem Betrag der sperrenden Ankündigung. Nur neue Grundlagen tragen es.
-export type PrepaymentTakeover = { operatingCents: number; heatingCents: number } | { blocked: true; cents: number }
+// `heatingOpen`: Gesperrt, weil Weg d vor dem Monat endet und keine Heizstaffel steht; der Betrag gilt nur den übrigen
+// Betriebskosten, die Vorauszahlung für die Heizung steht nicht fest (keine Summe).
+export type PrepaymentTakeover = { operatingCents: number; heatingCents: number } | { blocked: true; cents: number; heatingOpen?: true }
 export type FlatRateCovers = 'operating' | 'heating' | 'both'
 export type RentIncreaseBasis = {
   version: 1

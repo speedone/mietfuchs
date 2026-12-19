@@ -267,13 +267,16 @@ function breakdownRows(b: RentIncreaseBasis, current: number, next: number, effe
   // Server mit den Regeln der Übernahme gerechnet); dann gilt nur das, gesperrt eine Zeile „Vorauszahlungen insgesamt“.
   const take = pre.takeover
   const blockedCents = take !== undefined && 'blocked' in take ? take.cents : null
-  const whole = take !== undefined ? blockedCents !== null : takesAnnounced && a.heatingCents === undefined && a.coversHeating !== false && pre.heatingCents > 0
+  // Offener Punkt der fünften Durchsicht: Ist die Heizvorauszahlung nach der Sperre offen, nennt die Übersicht nur den
+  // bekannten Teil und keine Summe; eine Summe ohne die Heizung wäre zu niedrig.
+  const heatingOpen = take !== undefined && 'blocked' in take && take.heatingOpen === true
+  const whole = take !== undefined ? blockedCents !== null && !heatingOpen : takesAnnounced && a.heatingCents === undefined && a.coversHeating !== false && pre.heatingCents > 0
   const wholeCents = blockedCents ?? (takesAnnounced ? a.cents : 0)
   const h = pre.announcedHeating
   const takesHeating = h !== undefined && !('neutral' in h) && h.from <= effective
   const announcedPart = takesAnnounced && a.heatingCents !== undefined
-  const operating = whole ? 0 : take !== undefined && !('blocked' in take) ? take.operatingCents : takesAnnounced ? a.cents - (a.heatingCents ?? 0) : pre.operatingCents
-  const heating = whole ? 0 : take !== undefined && !('blocked' in take) ? take.heatingCents : takesHeating ? h.cents : announcedPart ? a.heatingCents ?? 0 : pre.heatingCents
+  const operating = whole || heatingOpen ? 0 : take !== undefined && !('blocked' in take) ? take.operatingCents : takesAnnounced ? a.cents - (a.heatingCents ?? 0) : pre.operatingCents
+  const heating = whole || heatingOpen ? 0 : take !== undefined && !('blocked' in take) ? take.heatingCents : takesHeating ? h.cents : announcedPart ? a.heatingCents ?? 0 : pre.heatingCents
   // Durchsicht 4 und 5 zu #1041 (K1, K-c): Deckt der zweite Teil laut der Ankündigung auch Wasser/Abwasser (#712), heißt
   // die Zeile so, auch wenn die Ankündigung erst nach dem Wirksamwerden gilt; derselbe Name wie im Satz.
   const heatingLabel = coversWaterOf(pre) ? secondPrepaymentLabel(true, 'prepayment') : 'Vorauszahlung auf die Heiz- und Warmwasserkosten'
@@ -281,9 +284,19 @@ function breakdownRows(b: RentIncreaseBasis, current: number, next: number, effe
     ...(pre.parkingCents !== undefined ? [[`Stellplatz${pre.parkingLabel ? ` (${pre.parkingLabel})` : ''}`, pre.parkingCents] as [string, number]] : []),
     ...(pre.flatRateCents > 0 ? [[flatRateName(pre.flatRateCovers), pre.flatRateCents] as [string, number]] : []),
     ...(whole ? [['Vorauszahlungen insgesamt', wholeCents] as [string, number]] : []),
+    ...(heatingOpen ? [['Vorauszahlung auf die übrigen Betriebskosten (ohne Heizung)', blockedCents ?? 0] as [string, number]] : []),
     ...(operating > 0 ? [['Vorauszahlung auf die Betriebskosten', operating] as [string, number]] : []),
     ...(heating > 0 ? [[heatingLabel, heating] as [string, number]] : []),
   ]
+  if (heatingOpen) {
+    return {
+      rows: [
+        { label: b.inclusive ? 'Miete (einschließlich Betriebskosten)' : 'Nettokaltmiete', before: fmtEuro(current), after: fmtEuro(next) },
+        ...fixed.map(([label, cents]) => ({ label, before: fmtEuro(cents), after: fmtEuro(cents) })),
+      ],
+      note: `Ihre Vorauszahlung für Heizung und Warmwasser ab ${monthLabel(effective)} steht noch nicht fest; deshalb nennt die Übersicht keine Summe.`,
+    }
+  }
   const others = fixed.reduce((sum, [, cents]) => sum + cents, 0)
   const rows: RentLetterBreakdownRow[] = [
     { label: b.inclusive ? 'Miete (einschließlich Betriebskosten)' : 'Nettokaltmiete', before: fmtEuro(current), after: fmtEuro(next) },
