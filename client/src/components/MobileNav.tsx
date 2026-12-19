@@ -42,8 +42,10 @@ export function useMediaQuery(query: string): boolean {
 
 type Opened = 'menu' | 'context'
 
-export default function MobileNav({ tab, context, onNavigate, sheet }: {
+export default function MobileNav({ tab, context, onNavigate, sheet, onSearch }: {
   tab: Tab
+  // „Suchen“ im Kopf (#1060): öffnet das Suchfenster der globalen Suche
+  onSearch?: () => void
   // „Lindenweg 12 · 2025“: Objekt und Zeitraum, nur angezeigt
   context: string
   onNavigate: (tab: Tab) => void
@@ -108,6 +110,10 @@ export default function MobileNav({ tab, context, onNavigate, sheet }: {
         </div>
         <button type="button" className="context-toggle size-11 inline-flex shrink-0 items-center justify-center rounded-m text-xl leading-none text-text hover:bg-hover" aria-label={`Objekt und Zeitraum wechseln, jetzt ${context}`} aria-haspopup="dialog" aria-expanded={opened === 'context'} aria-controls={sheetId}
           onClick={(e) => open(e.currentTarget, 'context')}>⇅</button>
+        {onSearch && (
+          <button type="button" className="size-11 inline-flex shrink-0 items-center justify-center rounded-m text-text hover:bg-hover" aria-label="Suchen" aria-haspopup="dialog"
+            onClick={onSearch}><NavIcon name="search" size={20} /></button>
+        )}
       </header>
 
       <dialog

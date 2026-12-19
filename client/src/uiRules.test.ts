@@ -439,7 +439,8 @@ test('dark: gilt nicht im Druck', () => {
 // auch die Begriffserklärung) und in den Mitteilungen (feedback.tsx, `popover="manual"`); das Popover ist dort
 // ein nicht modaler Dialog (`role="dialog"`). popover.tsx nehmen nur die Bausteine, die es brauchen.
 // Seit #528 auch der Anmeldedialog (LoginDialog.tsx): ein Formular über der Seite, wenn die Sitzung abgelaufen ist.
-const DIALOG_FILES = new Set(['./components/MobileNav.tsx', './components/Drawer.tsx', './components/feedback.tsx', './components/LoginDialog.tsx'])
+// Seit #1060 das Suchfenster (SearchDialog.tsx): Enter schickt dort sein Formular ab, abgefangen wird es nicht (S13).
+const DIALOG_FILES = new Set(['./components/MobileNav.tsx', './components/Drawer.tsx', './components/feedback.tsx', './components/LoginDialog.tsx', './components/SearchDialog.tsx'])
 const POPOVER_FILES = new Set(['./components/popover.tsx', './components/feedback.tsx'])
 const POPOVER_USERS = new Set(['./components/MonthField.tsx', './components/Term.tsx', './components/ActionMenu.tsx', './components/InfoTip.tsx'])
 const dialogUses = (src: string) => [...src.matchAll(/<dialog\b|\bshowModal\s*\(|role=["'{`]+(?:alert)?dialog\b/g)].map((m) => m[0])
@@ -1262,6 +1263,7 @@ const DISCLOSURE_OWNERS = new Map<string, { count: number, why: string }>([
   ['./components/popover.tsx', { count: 2, why: 'Popover (Begriffe, Menüs) öffnen eine Ebene über der Seite und klappen nichts in ihr auf' }],
   ['./components/MobileNav.tsx', { count: 3, why: 'Menüblatt am Handy, ein <dialog> und kein Aufklapper' }],
   ['./pages/Hilfe.tsx', { count: 1, why: 'Suchfeld als combobox (#488): aria-expanded sagt, ob die Trefferliste offen ist' }],
+  ['./components/SearchDialog.tsx', { count: 1, why: 'Feld der globalen Suche als combobox (#1060): aria-expanded sagt, ob die Trefferliste offen ist' }],
   ['./components/ArchiveTree.tsx', { count: 1, why: 'Baum der Unterlagen (#802) nach dem W3C-Muster treeview: aria-expanded gehört an den treeitem; den Pfeil zeichnet .disclosure' }],
 ])
 // Ohne Kommentare: Dort darf vom Pfeil die Rede sein.

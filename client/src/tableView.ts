@@ -3,7 +3,7 @@
 // kommen nur die Reihenfolge und welche Zeilen zu sehen sind. Eigene Umsetzung statt einer Bibliothek: Gebraucht wird
 // eine Sortierspalte, eine Textsuche und Filter als Chips, nichts davon rechtfertigt eine Abhängigkeit (Begründung im
 // Entwurf).
-import { searchQuery, searchText } from './searchText'
+import { foldSearch, searchQuery } from '../../shared/search.ts'
 
 export type SortDir = 'asc' | 'desc'
 export type TableSort = { column: string; dir: SortDir }
@@ -35,23 +35,9 @@ export function compareLabel(a: string, b: string): number {
   return LABEL_COLLATOR.compare(a, b)
 }
 
-// Die Schreibweise, in der gesucht wird: wie in der Hilfe (`searchText`), dazu ohne Akzente, ß als ss und ae, oe, ue wie
-// a, o, u, damit „muller“ und „mueller“ „Müller“ finden und „strasse“ „Straße“. Beide Seiten gehen hier durch, deshalb
-// stört es nicht, dass dabei auch „Steuer“ zu „steur“ wird.
-export function foldSearch(text: string): string {
-  // Das Eurozeichen trennt nur (Durchsicht K4: „800 €“)
-  return searchText(text).replace(/€/g, ' ').normalize('NFD').replace(/\p{M}/gu, '').replace(/ß/g, 'ss').replace(/([aou])e/g, '$1')
-}
-
-// Ein Betrag im Suchtext in deutscher und technischer Schreibweise, damit „1234“, „1.234,56“ und „1234.56“ ihn finden.
-export function centsSearchText(cents: number): string {
-  const sign = cents < 0 ? '-' : ''
-  const abs = Math.abs(cents)
-  const whole = Math.floor(abs / 100)
-  const frac = String(abs % 100).padStart(2, '0')
-  const grouped = String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-  return `${sign}${grouped},${frac} ${sign}${whole},${frac} ${sign}${whole}.${frac}`
-}
+// Die Schreibweise, in der gesucht wird, und Beträge im Suchtext: seit der globalen Suche (#1060) in shared/search.ts, denn
+// der Server sucht mit derselben; hier weitergereicht.
+export { centsSearchText, foldSearch } from '../../shared/search.ts'
 
 const isEmpty = (v: string | number | null): boolean => v === null || (typeof v === 'string' && (v.trim() === '' || v.trim() === '-'))
 

@@ -8,6 +8,12 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
 
 ### Hinzugefügt
 
+- Suche über alle Objekte: „Suchen …“ oben in der Seitenleiste, Strg+K (am Mac ⌘K) oder „/“ öffnet ein Suchfenster für
+  Mietverhältnisse, Wohnungen, Objekte, Kostenpositionen, Zahlungen, Zähler, Belege, Meldungen (Schäden), Ausstattung und
+  Dokumente aller Objekte, dazu Seiten, Einstellungen, Anleitungen und Begriffe. Gefunden wird auch ohne Umlaute („mueller“ findet
+  „Müller“) und nach Beträgen und Daten („412“, „800 €“). Die Treffer stehen in Gruppen mit Objekt und Betrag; Enter
+  öffnet den Treffer an seiner Stelle und wechselt dafür bei Bedarf Objekt und Zeitraum. „Nur …“ sucht im gewählten
+  Objekt ([#1060](https://github.com/speedone/mietfuchs/issues/1060)).
 - Anschreiben: Termine in der Vorlage, für alle Objekte oder je Objekt. Wie viele Tage nach dem Brief ein Guthaben
   erstattet und eine Nachzahlung per Lastschrift eingezogen wird (mindestens 14 Tage) und ab welchem Monat nach dem
   Brief die neue Vorauszahlung gilt; die Wahl beim Mieter geht vor. Neue Platzhalter `{Zahlungstag}` und

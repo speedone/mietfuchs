@@ -476,6 +476,25 @@ Die Spalte „Gesamtkosten“ bleibt der Rechnungsbetrag, die Zeile nennt den Ab
 Vorwegabzug geboten ist, entscheidet Mietfuchs nicht; das Lexikon erklärt die Lage. Nicht bei Heizkosten (Heizkostenverordnung) und nicht nach
 Verbrauch: Gemessenes ziehst du über einen Zwischenzähler am Bezugszähler ab.
 
+## Suche über alle Objekte
+
+Oben in der Seitenleiste, unter dem Logo, öffnet **„Suchen …“** das Suchfenster, ebenso **Strg+K** (am Mac **⌘K**) von
+überall und **„/“**, wenn kein Feld den Fokus hat (auf der Seite „Hilfe & Begriffe“ springt „/“ weiter in deren eigenes
+Suchfeld). Am Handy steht dafür eine Lupe im Kopf. Gefunden werden Mietverhältnisse, Wohnungen, Objekte,
+Kostenpositionen, Zahlungen, Zähler, Belege, Schäden (Gruppe „Meldungen“), Geräte (Gruppe „Ausstattung“) und
+Dokumente aller Objekte, dazu Seiten, Einstellungen,
+Anleitungen und Begriffe des Lexikons. Umlaute dürfen fehlen („mueller“ findet „Müller“), Beträge und Daten zählen mit
+(„412“, „800 €“, „03.2025“); jedes Wort der Anfrage muss vorkommen. Eine Zahl trifft nur den Anfang einer Zahl: „800“
+findet 800,00 €, nicht 1.800,00 €.
+
+Die Treffer stehen in festen Gruppen, je Gruppe die fünf besten, darunter „Alle … anzeigen“. Jede Zeile nennt ab zwei
+Objekten ihr Objekt, eine Position oder Zahlung ihren Betrag; der Fuß sagt, wohin Enter führt („Öffnet: Kosten ›
+Positionen 2026 · Lindenweg 12“). Enter öffnet den Treffer an seiner Stelle, wie „Hier beheben →“: Liegt er in einem
+anderen Objekt oder Zeitraum, wechselt Mietfuchs dorthin (mit Rückfrage bei offenem Formular) und sagt es. Mit „Nur …“
+unter „Suche in:“ suchst du nur im gewählten Objekt. Der Server hält dafür einen Suchindex im Speicher, den er nach einem
+Speichern bei der nächsten Suche neu baut; bei 500 Wohnungen in 50 Objekten dauert eine Anfrage wenige Millisekunden
+([#1060](https://github.com/speedone/mietfuchs/issues/1060)).
+
 Wie du deine Lage anlegst, steht in Mietfuchs unter **Hilfe & Begriffe**: Anleitungen für das Haus
 mit Einliegerwohnung, das Mehrfamilienhaus, die vermietete Eigentumswohnung mit
 Hausgeldabrechnung, mehrere Objekte, das Haus mit Laden, Praxis oder Büro, den Laden mit Umsatzsteuer, Garage oder Stellplatz, Pauschale oder Inklusivmiete, die

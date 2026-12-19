@@ -903,3 +903,89 @@
     background: var(--card);
   }
 }
+
+/* Das Suchfenster der globalen Suche (#1060, SearchDialog.tsx): oben in der Mitte über der abgedunkelten Seite, am
+   Handy (unter 640 px) über die ganze Fläche. Zeilen mit getöntem Kürzel, die aktive hervorgehoben mit „Enter ↵“. */
+@layer components {
+  dialog.search-dialog {
+    margin: --spacing(18) auto auto;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    width: min(42.5rem, calc(100vw - 2 * var(--space-5)));
+    max-width: none;
+    max-height: calc(100dvh - --spacing(18) - var(--space-5));
+    overflow: visible;
+  }
+  dialog.search-dialog::backdrop {
+    background: var(--overlay);
+  }
+  .search-panel {
+    display: flex;
+    flex-direction: column;
+    max-height: inherit;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-pop);
+    overflow: hidden;
+  }
+  .search-results {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: var(--space-2);
+  }
+  .search-option {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin: 0 var(--space-2);
+    padding: var(--space-2) var(--space-2);
+    border-radius: var(--radius-m);
+    cursor: pointer;
+  }
+  .search-option[aria-selected="true"] {
+    background: var(--accent-soft);
+  }
+  .search-badge {
+    flex-shrink: 0;
+    min-width: --spacing(8);
+    padding: 2px var(--space-1);
+    border-radius: var(--radius-s);
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-bold);
+    text-align: center;
+  }
+  .search-option[aria-selected="true"] .search-badge {
+    background: var(--card);
+  }
+  .search-enter {
+    flex-shrink: 0;
+    padding: 0 var(--space-1);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-s);
+    background: var(--card);
+    color: var(--muted);
+    font-size: var(--text-xs);
+    font-family: inherit;
+  }
+  @media (max-width: 639px) {
+    dialog.search-dialog {
+      margin: 0;
+      width: 100vw;
+      height: 100dvh;
+      max-height: none;
+    }
+    dialog.search-dialog .search-panel {
+      height: 100%;
+      border: none;
+      border-radius: 0;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+  }
+}

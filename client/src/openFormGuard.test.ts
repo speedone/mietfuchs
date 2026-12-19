@@ -19,6 +19,7 @@ const EXCEPTIONS: Record<string, string> = {
   './components/CalendarCards.tsx': 'Nur die Wahl für den Download der Kalenderdatei (Objekte, Namen), die nichts speichert (#801); das Abo schaltet ein Knopf.',
   './components/DepositOverview.tsx': 'Nur die Wahl „Alle Objekte“ des Reiters „Kautionen“ (#991), eine Ansicht ohne gespeicherten Wert.',
   './components/Database.tsx':'Nur die Wahl der Backup-Datei im Hinweis bei geschlossener Datenbank, die sofort eingespielt wird; kein ungespeicherter Stand.',
+  './components/SearchDialog.tsx': 'Nur die Suchanfrage der globalen Suche (#1060), kein gespeicherter Stand; `api(` fragt nur die Treffer.',
   './components/LoginDialog.tsx': 'Nur das Passwort der Anmeldung (#528); es ist kein Stand der Seite, und unter dem modalen Dialog gibt es keinen Seitenwechsel.',
   './components/ServiceImportReview.tsx': 'Teil von ServiceImportCard, die sich anmeldet, solange der Vorschlag offen ist.',
   './components/UnitsTable.tsx': 'Nur die Wahl „Alle Objekte“ der Tabelle der Wohnungen (#1051), eine Ansicht ohne gespeicherten Wert; `api(` lädt die übrigen Objekte.',

@@ -14,6 +14,8 @@ export type Tab =
 // Die Liniensymbole der Navigation: Kennung hier, die Grafik in components/NavIcon.tsx (eigene Zeichnung, kein Paket).
 export const NAV_ICONS = [
   'gauge', 'inbox', 'meter', 'receipt', 'wallet', 'flame', 'letter', 'calculator', 'house', 'folder', 'wrench', 'gear', 'help',
+  // Kein Eintrag der Navigation: der Knopf „Suchen …“ der globalen Suche (#1060) in Seitenleiste und Kopf am Handy
+  'search',
 ] as const
 export type NavIconName = (typeof NAV_ICONS)[number]
 

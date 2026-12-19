@@ -12,7 +12,7 @@ import LoginDialog, { SessionWarning, type LoginResult } from './components/Logi
 import { watchSession, type SessionWatch } from './sessionWatch'
 import Anmeldung from './pages/Anmeldung'
 import Einrichtung from './pages/Einrichtung'
-import { PeriodProvider, usePeriod, useSwitchTo } from './period'
+import { PeriodProvider, usePeriod, useSetCalendarYear, useSwitchTo } from './period'
 import { PeriodSelect } from './components/PeriodSelect'
 import { PropertyProvider, PropertySwitcher, useProperty, useSwitchProperty, withProperty } from './property'
 import { UIProvider, useConfirm, useToast } from './components/feedback'
@@ -57,7 +57,7 @@ import { placeOf, receiptPeriodKey } from './belegeView'
 import { localToday } from './periodForm'
 import { invoicePeriod, invoicePeriodNote, invoiceTargetDay, type WorkInvoiceStart } from './workInvoice'
 import { INBOX_DROP_REFUSED } from './inboxReferral'
-import { rulesOf } from '../../shared/period.ts'
+import { parsePeriodKey, periodLabel, periodOfKey, rulesOf } from '../../shared/period.ts'
 import type { ReceiptStart } from './receiptForm'
 import MobileNav, { MOBILE_QUERY, useMediaQuery } from './components/MobileNav'
 import Heizkosten from './pages/Heizkosten'
@@ -70,6 +70,8 @@ import Muster from './pages/Muster'
 import { EvaluationQueueProvider, useEvaluationQueueStore } from './evaluationQueue'
 import { InboxCountsContext, useSharedInboxCounts } from './useInboxCounts'
 import NavIcon from './components/NavIcon'
+import SearchDialog from './components/SearchDialog'
+import { jumpOf, opensSearch, shortcutLabel, type SearchItem } from './globalSearch'
 
 // Der Faden einer Anleitung: welcher Schritt welcher Anleitung gerade befolgt wird (#488, PR 2).
 type GuideThreadState = { guide: GuideId; step: number }
@@ -504,6 +506,43 @@ function Shell() {
     }
     if (await navigate('kosten')) setWorkStart(start)
   }
+  // Ein Treffer der globalen Suche (#1060): dieselben Wege wie „Hier beheben →“ und „Position öffnen“. Liegt er in einem
+  // anderen Objekt (oder Zeitraum), wird erst gewechselt (mit Rückfrage bei offenem Formular) und der Wechsel gesagt.
+  // Der Fokus geht nicht an den Knopf „Suchen …“ zurück, sondern an das Ziel bzw. den Titel der Seite.
+  const openSearchHit = async (item: SearchItem) => {
+    // Der Knopf hat den Fokus vom Fenster zurückbekommen; ohne ihn findet `focusPageTitleIfLost` den Titel. Bricht der
+    // Wechsel ab (Rückfrage bei offenem Formular), geht er an den Knopf zurück (Durchsicht des Zweigs).
+    const trigger = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
+    trigger?.blur()
+    const done = await jumpToSearchHit(item)
+    if (!done) trigger?.focus()
+    // Auch auf der schon offenen Seite (dort zählt `navigate` keinen verlorenen Fokus)
+    else focusPageTitleIfLost()
+  }
+  const jumpToSearchHit = async (item: SearchItem): Promise<boolean> => {
+    const j = jumpOf(item)
+    if (j.via === 'receipt') { openReceipt(j.file); return true }
+    if (j.via === 'document') {
+      if (!(await navigate('unterlagen'))) return false
+      setDocumentJump(j.id)
+      return true
+    }
+    if (j.via === 'guide') { openGuide(j.id); return true }
+    if (j.via === 'term') { openHelp(j.id); return true }
+    const dest = j.propertyId ? properties.find((p) => p.id === j.propertyId) : undefined
+    if (j.propertyId && !dest) {
+      toastShell('Das Objekt dieses Treffers gibt es nicht mehr.', 'error')
+      return false
+    }
+    const other = dest && dest.id !== property?.id ? dest : null
+    const period = j.period !== undefined && (other || j.period !== periodKeyNow) ? j.period : undefined
+    if (other || period !== undefined) {
+      if (!(await switchTo(other?.id, period))) return false
+      if (other) toastShell(`Objekt gewechselt: „${propertyName(other)}“`, 'info')
+    }
+    if (j.calendarYear !== undefined) setCalendarYear(j.calendarYear)
+    return navigate(j.target, j.focus)
+  }
   const backToWork = (start: WorkInvoiceStart) => {
     void navigate('wartung', start.damageId ? { kind: 'damage', id: start.damageId } : { kind: 'work', id: start.workId })
   }
@@ -627,6 +666,34 @@ function Shell() {
     period: { from: periodNow.from, to: periodNow.to, label: periodLabelNow, calendar: periodCalendar },
   } : null), [tab, properties, property, unitsFor, plantsFor, units, tenancies, heatingPlants, periodNow, periodLabelNow, periodCalendar])
 
+  // Die globale Suche (#1060, components/SearchDialog.tsx, globalSearch.ts): Strg+K bzw. ⌘K und „/“ öffnen das Fenster,
+  // solange kein Dialog offen ist; nicht, solange der Umzug angeboten ist (dann gibt es nichts zu finden).
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [documentJump, setDocumentJump] = useState<string | null>(null)
+  const documentJumpDone = useCallback(() => setDocumentJump(null), [])
+  const setCalendarYear = useSetCalendarYear()
+  const searchable = relocation === 'none'
+  useEffect(() => {
+    if (!searchable) return
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target
+      const inField = t instanceof HTMLElement && (t.isContentEditable || t.closest('input, textarea, select') !== null)
+      const dialogOpen = document.querySelector('dialog[open]') !== null || (t instanceof HTMLElement && t.closest('[role$="dialog"]') !== null)
+      if (!opensSearch(e, { inField, dialogOpen })) return
+      e.preventDefault()
+      setSearchOpen(true)
+    }
+    // Am Fenster, nicht am Dokument: Der Lauscher der Hilfe am Dokument läuft so vorher und nimmt „/“ für ihr Feld.
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [searchable])
+  const periodLabelOf = useCallback((pid: string | null, key: string): string => {
+    const p = properties.find((x) => x.id === pid) ?? property
+    const k = parsePeriodKey(key)
+    const per = p && k ? periodOfKey(rulesOf(p), k) : null
+    return per ? periodLabel(per) : key
+  }, [properties, property])
+
   const contextLine = [property ? propertyName(property) : null, periodLabelNow].filter(Boolean).join(' · ')
 
   const clearNoticeFocus = useCallback(() => setFocusNoticeFor(null), [setFocusNoticeFor])
@@ -671,6 +738,15 @@ function Shell() {
         </div>
         {close && <button type="button" className="sheet-close" aria-label="Menü schließen" onClick={close}>✕</button>}
       </div>
+
+      {/* Die globale Suche (#1060) unter dem Logo, über der Wahl des Objekts; im Menüblatt schließt erst das Blatt */}
+      <button type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"
+        className="mx-0.5 mb-3 border border-line bg-card text-s text-muted hover:text-text"
+        onClick={() => { close?.(); setSearchOpen(true) }}>
+        <NavIcon name="search" />
+        <span className="flex-1">Suchen …</span>
+        <kbd aria-hidden="true" className="rounded-s border border-line px-1 text-xs font-normal">{shortcutLabel(typeof navigator === 'undefined' ? '' : navigator.platform)}</kbd>
+      </button>
 
       {/* Oben statt im Fuß: Der Fuß liegt auf kleinen Bildschirmen und langen Seiten
           außer Sicht. */}
@@ -747,9 +823,15 @@ function Shell() {
           </div>
         </aside>
       )) : mobile ? (
-        <MobileNav tab={tab} context={contextLine} onNavigate={(t) => void navigateFromNav(t)} sheet={(close) => <nav className="sidebar" aria-label="Hauptnavigation">{sidebar(close)}</nav>} />
+        <MobileNav tab={tab} context={contextLine} onNavigate={(t) => void navigateFromNav(t)} onSearch={() => setSearchOpen(true)} sheet={(close) => <nav className="sidebar" aria-label="Hauptnavigation">{sidebar(close)}</nav>} />
       ) : (
         <nav className="sidebar" aria-label="Hauptnavigation">{sidebar(null)}</nav>
+      )}
+      {/* Eingehängt nur, solange offen: Jedes Öffnen beginnt mit leerem Feld, und zu ist kein Dialog im Dokument */}
+      {searchable && searchOpen && (
+        <SearchDialog open property={property ? { id: property.id, name: propertyName(property) } : null}
+          multiProperty={properties.length > 1} hasHeatingPlant={hasHeatingPlant} periodLabelOf={periodLabelOf}
+          onClose={() => setSearchOpen(false)} onOpen={(item) => void openSearchHit(item)} />
       )}
       <main>
         {/* Was beim Start mit den Daten geschehen ist (#55). Auf jeder Seite, damit die Meldung
@@ -815,6 +897,7 @@ function Shell() {
           categoryJump={categoryJump} onCategoryJumpDone={categoryJumpDone} onOpenPack={(id) => void openTenantPack(id)}
           onOpenGenerated={(g) => void openGenerated(g)}
           onOpenRecord={(propertyId, f) => void goViaProperty(propertyId, 'wartung', f)}
+          documentJump={documentJump} onDocumentJumpDone={documentJumpDone}
           categoryView={(
             <Belege view="ordner" units={units} settings={settings} onNavigate={(t, f) => void navigate(t, f ?? null)} onOpenItem={(item) => void openCostItem(item)}
               focusFile={receiptFocus} onOpenReceipt={openReceipt} onElsewhere={(_, file) => toReceiptElsewhere('eingang', file)}

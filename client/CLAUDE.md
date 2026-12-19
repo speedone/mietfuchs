@@ -864,6 +864,9 @@ Regeln und Zustände stehen im Server (server/src/CLAUDE.md, „Anmeldung“); d
   (`useSectionJump`, `.focus-target`) und setzt den Fokus auf ihr `data-jump-focus` oder ihre Überschrift, `property`
   öffnet „Objekt bearbeiten“ mit dem Teil. Genau ein betroffener Eintrag öffnet sich selbst; ohne eindeutige Stelle
   (Eingang, Vergleich zum Vorjahr, „Zur Abrechnung“) bleibt es bei der Seite.
+  Die globale Suche (#1060, [globalSearch.ts](src/globalSearch.ts) `jumpOf`, App.tsx `openSearchHit`) springt über
+  dieselben Ziele; nur für sie kamen `payment` (Mietkonto › Zahlungen) und `equipment` (Fenster des Geräts) dazu, nicht in
+  `NoticeSubject`. Ein Dokument geht als `documentJump` an die Unterlagen, die den Ordner im eigenen Baum suchen.
   `carryOver` (#1004) öffnet auf der Seite Kosten „Aus {Vorjahr} übernehmen“ (eine offene Liste bleibt) und setzt den Fokus
   auf das Betragsfeld der Kostenart (`data-carry-category`, ohne Betragsfeld auf „Im Formular öffnen“); der Vergleich
   zum Vorjahr setzt es über `onCarryOver` in KostenReiter.tsx (Knopf je Kostenart nur im Vorjahr, nicht abgeschlossen),
