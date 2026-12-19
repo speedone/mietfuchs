@@ -14,7 +14,7 @@ Gelesene Quellen (Rangfolge Gesetz, BVerfG/BGH):
 
 - § 558a Abs. 2 Nr. 4 BGB (gesetze-im-internet.de): „entsprechende Entgelte für einzelne vergleichbare Wohnungen; hierbei
   genügt die Benennung von drei Wohnungen“. Von Ausstattung sagt der Wortlaut nichts.
-- BVerfG, Beschluss vom 08.11.1978, BVerfGE 49, 244, 249 bis 251: Ein formelhafter Nachweis aller Merkmale ist nicht
+- BVerfG, Beschluss vom 10.10.1978, 1 BvR 180/77, BVerfGE 49, 244 (servat.unibe.ch), 249 bis 251: Ein formelhafter Nachweis aller Merkmale ist nicht
   verlangt; ein Verlangen darf nicht an fehlender Lage in der Etage und Größe scheitern.
 - BGH, Urteil vom 18.12.2002, VIII ZR 72/02, Rn. 14 f. (lexetius.com/2002,3024): Die Wohnungen müssen „so genau
   bezeichnet“ sein, „daß der Mieter sie ohne nennenswerte Schwierigkeiten auffinden kann“; Rn. 16 mit BVerfGE 79, 80, 85:
@@ -34,23 +34,34 @@ Volltextfassung war nicht auffindbar).
 1. **Ausstattung je Vergleichswohnung, freiwillig.** `RentComparable.equipment?` (höchstens 300 Zeichen), gedruckt als
    Absatz nach der Tabelle („Zur Ausstattung der Vergleichswohnungen: …“), nicht als Spalte: Die Tabelle bleibt so breit
    wie vorher, und ohne Angabe ändert sich nichts. Vorschlag „Aus Ihrem Bestand“ aus „Ausstattung & Wartung“
-   (`comparableEquipmentText`): Geräte der Wohnung, heute eingebaut, ohne Rauchwarnmelder (Pflichtausstattung, kein
-   Wohnwertmerkmal) und ohne vom Mieter auf eigene Kosten Eingebautes (zählt nach § 558 Abs. 2 BGB nicht). Hinweis am
-   Feld nennt die Rechtslage.
+   (`comparableEquipmentText`): Geräte der Wohnung, heute eingebaut, nur wohnwertbildende Arten (Positivliste
+   `COMPARABLE_EQUIPMENT_KINDS`: kitchen, bathroom, flooring, windows, doors, heating, gasHeater, heatPump, stove,
+   hotWater, other; keine Prüftechnik wie Rauchwarnmelder, E-Check, Gasleitung, Feuerlöscher), ohne vom Mieter auf eigene
+   Kosten Eingebautes (zählt nach § 558 Abs. 2 BGB nicht). Hinweis am Feld: Die Ausstattung prüft der Mieter selbst nach.
 2. **Wohnung des Bestands im Schreiben vermerkt.** `RentComparable.unitId?` geht mit in die Grundlage, nie in den Druck.
+   Weichen Anschrift oder Lage danach von Hand ab, wird sie geleert (`editComparable`).
 3. **Hinweis „Entwurf übernimmt keine späteren Änderungen“** im Fenster, solange ein Entwurf besteht. Die Grundlage ist
    eingefroren; der einzige Weg ist Löschen und neu anlegen.
 4. **Aufschlüsselung zum Einschalten** (`letter.breakdown`, Voreinstellung aus). Tabelle „Ohne Erhöhung | Mit Erhöhung“:
    Nettokaltmiete (bei Inklusivmiete „Miete (einschließlich Betriebskosten)“), Stellplatz, Betriebskostenpauschale oder
    Vorauszahlungen (Betriebskosten, Heizung), Summe. Eine mit der Abrechnung angekündigte Vorauszahlung zählt, wenn sie
    bis zum Wirksamwerden beginnt. Davor ein Satz, dass die Übersicht nur informiert und das Schreiben Vorauszahlungen und
-   übrige Vereinbarungen nicht ändert (VIII ZR 108/20 Rn. 18 f.). Rechnet nur aus der Grundlage.
+   übrige Vereinbarungen nicht ändert (VIII ZR 108/20 Rn. 18 f.); der Satz ist tragend und kein Baustein der eigenen Texte.
+   Rechnet nur aus der Grundlage. Jede Rate über 0 hat ihre Zeile, auch bei gemischtem Modell (Pauschale für einen Teil,
+   Vorauszahlung für den anderen). Bei der Indexmiete heißt es „Anpassung“.
+   **Gemischtes Modell im Satz zu den Vorauszahlungen**: Auf main nannte der Satz bei gemischtem Modell nur die Pauschale.
+   Neue Grundlagen tragen `prepayments.flatRateCovers` (`operating`, `heating`, `both`, nur mit Pauschale); nur mit diesem
+   Merkmal nennt der Satz jede Rate mit Namen. Grundlagen ohne Merkmal drucken wortgleich wie vorher (Frozen-Wächter mit
+   beiden gemischten Fällen).
 5. **Vergütung als Hauswart**: Es gibt einen Betrag (`Tenancy.caretakerFees`, #830, mit der Miete verrechnet). `buildBasis`
    friert ihn im Monat des Wirksamwerdens als `prepayments.caretakerCents` ein (nur über 0); die Aufschlüsselung zeigt
-   „Abzüglich Ihrer Vergütung als Hauswart“ und „Zu zahlen im Monat“.
+   „Abzüglich Ihrer Vergütung als Hauswart“ und „Zu zahlen im Monat“. Verrechnet wird höchstens der Monatsbetrag, wie im
+   Mietkonto (`caretakerFeeInMonth`); „Zu zahlen“ ist nie negativ, den Rest nennt ein Satz unter der Tabelle als getrennt
+   gezahlt.
 6. **Eigene Vergleichswohnungen**: `GET /api/tenancies/:id/rent-increase/comparable-uses` nennt offene Verlangen (Entwurf,
    versandt ohne Antwort) anderer Mietverhältnisse, die die Wohnung über `unitId` nennen; das Fenster zeigt einen Hinweis.
-   Gesperrt wird nichts, das Gesetz verbietet die Erhöhung einer Vergleichswohnung nicht. In der Auswahl „Aus Ihrem
+   Gesperrt wird nichts, das Gesetz verbietet die Erhöhung einer Vergleichswohnung nicht. Bei einem versandten Verlangen
+   sagt der Hinweis, dass die Miete beim Zugang maßgeblich ist; nur ein Entwurf wird durch eine spätere Erhöhung unrichtig. In der Auswahl „Aus Ihrem
    Bestand“ trägt eine Wohnung mit eigenem offenen Verlangen „· eigene Mieterhöhung offen“. Von Hand eingegebene
    Wohnungen erkennt Mietfuchs nicht.
 7. **Gruppen von Wohnungen**: nicht gebaut, eigenes Issue #1044.
@@ -58,5 +69,6 @@ Volltextfassung war nicht auffindbar).
 ## 3. Bestand
 
 Keine Migration: alle neuen Angaben stehen im JSON der Grundlage und sind optional. Angelegte Schreiben drucken Wort für
-Wort wie vorher; der Wächter client/src/rentIncreaseLetter.frozen.test.ts vergleicht zehn Grundlagen von vor #1041 mit
-ihrer damals erzeugten Ansicht (client/src/testing/rentIncreaseFrozen.json).
+Wort wie vorher; der Wächter client/src/rentIncreaseLetter.frozen.test.ts vergleicht vierzehn Grundlagen von vor #1041 mit
+ihrer damals erzeugten Ansicht, dazu (Durchsicht) ein gezähltes Merkmal in € je m², gemischtes Modell in beiden
+Richtungen und eine angekündigte Vorauszahlung nach dem Wirksamwerden, ebenfalls mit dem Code vor der Durchsicht erzeugt (client/src/testing/rentIncreaseFrozen.json).

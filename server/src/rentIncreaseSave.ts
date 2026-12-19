@@ -14,7 +14,7 @@
 //   Kappungsgrenze, Monat, verlangte Miete, Ende der Zustimmungsfrist), wird nicht gespeichert, sondern neu angelegt.
 import { createHash } from 'node:crypto'
 import type {
-  AnnouncedPrepayment, Property, RentEntry, RentIncrease, RentIncreaseBasis, RentIncreaseDecision, RentIncreaseLetterInput, RentIncreasePlan, RentLetterBlock,
+  AnnouncedPrepayment, FlatRateCovers, Property, RentEntry, RentIncrease, RentIncreaseBasis, RentIncreaseDecision, RentIncreaseLetterInput, RentIncreasePlan, RentLetterBlock,
   RentIncreaseRequest, RentIncreaseView, Settings, Tenancy, Unit,
 } from '../../shared/types.ts'
 import { effectiveLandlord, entranceOf, footerLine, premisesOf, recipientLines, returnLine, unitAddress } from '../../shared/landlord.ts'
@@ -108,6 +108,15 @@ export function draftProblem(plan: RentIncreasePlan): string | null {
   return null
 }
 
+// Durchsicht #1041 M1: wofür die Pauschale im Monat gilt, nur wenn es eine gibt. Ohne Angabe des Modells gilt sie wie
+// bisher als Betriebskostenpauschale.
+function flatRateCoversOf(t: Tenancy, month: string): FlatRateCovers | undefined {
+  if (rateAtMonth(t.flatRates ?? [], month) <= 0) return undefined
+  const cold = t.costModel === 'flatRate'
+  const warm = t.heatingModel === 'flatRate'
+  return cold && warm ? 'both' : warm ? 'heating' : 'operating'
+}
+
 // Was das Schreiben braucht, eingefroren: Eingaben, Rechnung samt Registerstand, Absender und Empfänger zum Zeitpunkt,
 // Kappungsgrenzen-Verordnung mit Datum (S2), Vorauszahlungen im Monat des Wirksamwerdens.
 export function buildBasis(i: BasisInput): RentIncreaseBasis {
@@ -130,6 +139,7 @@ export function buildBasis(i: BasisInput): RentIncreaseBasis {
     inclusive: t.costModel === 'inclusive' || t.heatingModel === 'inclusive',
     prepayments: {
       operatingCents: rateAtMonth(t.prepayments, month), heatingCents: rateAtMonth(t.heatingPrepayments ?? [], month), flatRateCents: rateAtMonth(t.flatRates ?? [], month),
+      ...(flatRateCoversOf(t, month) ? { flatRateCovers: flatRateCoversOf(t, month) } : {}),
       ...(t.parking === 'separate' ? { parkingCents: rateAtMonth(t.parkingRents ?? [], month), ...(t.parkingLabel ? { parkingLabel: t.parkingLabel } : {}) } : {}),
       ...(i.announced ? { announced: i.announced } : {}),
       // #1041: die Vergütung als Hauswart für die Aufschlüsselung, nur wenn es eine gibt (sonst bleibt die Grundlage wie vorher)

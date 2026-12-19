@@ -16,7 +16,7 @@
 //   ist unbekannt; ein Stellplatz als eigener Posten stört nicht), keine Wohnfläche, keine Kaltmiete im laufenden Monat.
 // Sortiert: zuerst das Objekt der Wohnung, dann nach dem Abstand der Fläche, dann nach Namen. Die Reihenfolge ist ein
 // Angebot, keine Aussage über die Vergleichbarkeit.
-import type { Equipment, Property, RentComparableCandidate, RentComparableOffer, RentComparableSkipped, RentComparableUse, RentIncrease, Tenancy, Unit } from '../../shared/types.ts'
+import type { Equipment, EquipmentKind, Property, RentComparableCandidate, RentComparableOffer, RentComparableSkipped, RentComparableUse, RentIncrease, Tenancy, Unit } from '../../shared/types.ts'
 import { LETTER_TEXT_MAX } from '../../shared/rentIncreaseLetter.ts'
 import { isRemoved, startOf } from '../../shared/equipment.ts'
 import { compareName } from '../../shared/compareName.ts'
@@ -39,11 +39,16 @@ export type RentComparablesInput = {
 // erst später Eingebautes, was der Mieter auf eigene Kosten eingebaut hat (der Vermieter stellt es nicht; VIII ZR 52/18,
 // Register bgb.tenant-fixtures-excluded) und Rauchwarnmelder (gesetzliche Pflicht, kein Wohnwertmerkmal). Höchstens so
 // viel, wie das Feld fasst; der Vermieter prüft und ändert den Text.
+// Durchsicht #1041 S3: Nur Arten, die den Wohnwert bilden (§ 558 Abs. 2 BGB: Art, Ausstattung, Beschaffenheit), kommen in
+// den Vorschlag; Technik mit Prüfpflicht (Rauchwarnmelder, Elektroanlage, Gasleitung, Feuerlöscher, Trinkwasser, Blitzschutz
+// …) und das Gebäude als Ganzes (Dach, Fassade, Aufzug, Spielplatz) nicht. Abgeglichen mit `EquipmentKind` (shared/types.ts).
+export const COMPARABLE_EQUIPMENT_KINDS: ReadonlySet<EquipmentKind> = new Set<EquipmentKind>(['kitchen', 'bathroom', 'flooring', 'windows', 'doors', 'heating', 'gasHeater', 'heatPump', 'stove', 'hotWater', 'other'])
+
 export function comparableEquipmentText(equipment: NonNullable<RentComparablesInput['equipment']>, unitId: string, today: string): string {
   const parts: string[] = []
   let length = 0
   for (const e of equipment) {
-    if (e.unitId !== unitId || e.kind === 'smokeAlarm' || isRemoved(e, today)) continue
+    if (e.unitId !== unitId || !COMPARABLE_EQUIPMENT_KINDS.has(e.kind) || isRemoved(e, today)) continue
     if (e.installedOn && startOf(e.installedOn) > today) continue
     if (e.ownership === 'tenant' && e.tenantReimbursed !== true) continue
     const part = `${e.label.trim()}${e.quantity > 1 ? ` (${e.quantity})` : ''}`

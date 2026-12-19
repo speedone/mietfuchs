@@ -870,3 +870,17 @@ test('#793 Eigene Texte: nach dem Zurückspielen eines Backups von vor den Texte
     c.s.stop()
   }
 })
+
+// Durchsicht #1041 M1: Neue Grundlagen sagen, wofür die Pauschale gilt (`flatRateCovers`), damit Schreiben und
+// Aufschlüsselung bei gemischtem Modell jede Rate mit ihrem Namen nennen; ohne Pauschale fehlt die Angabe.
+test('#1041 Schreiben: die Grundlage nennt, wofür die Pauschale gilt', async () => {
+  const c = await setup([{ from: '2020-01', monthlyCents: 50000 }], { costModel: 'settlement', heatingModel: 'flatRate', flatRates: [{ from: '2020-01', monthlyCents: 7000 }] })
+  try {
+    const res = await c.create()
+    assert.equal(res.status, 201, await res.clone().text())
+    const b = (await jsonOf<RentIncreaseView>(res)).basis
+    assert.deepEqual(b.prepayments, { operatingCents: 15000, heatingCents: 0, flatRateCents: 7000, flatRateCovers: 'heating' })
+  } finally {
+    c.s.stop()
+  }
+})

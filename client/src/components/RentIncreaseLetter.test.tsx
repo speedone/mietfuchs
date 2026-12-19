@@ -89,3 +89,11 @@ test('#1041 Aufschlüsselung: Tabelle mit Spaltenköpfen nach ihrem Absatz, Summ
   const plain = render(<RentIncreaseLetterSheet increase={{ basis: BASIS }} />)
   expect(plain.container.querySelector('table')).toBeNull()
 })
+
+// Durchsicht #1041 S1: Übersteigt die Vergütung als Hauswart den Monatsbetrag, steht der Satz zum Rest unter der Tabelle.
+test('#1041 Aufschlüsselung: der Satz zum getrennt gezahlten Rest steht unter der Tabelle', () => {
+  const { container } = render(<RentIncreaseLetterSheet increase={{ basis: { ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: { operatingCents: 0, heatingCents: 0, flatRateCents: 0, caretakerCents: 55000 } } }} />)
+  const table = container.querySelector('table[aria-label="Aufschlüsselung im Monat"]')
+  const after = table?.closest('.table-scroll')?.nextElementSibling
+  expect(after?.textContent?.replace(/\u00a0/g, ' ')).toBe('Den Rest Ihrer Vergütung als Hauswart, ohne die Erhöhung 50,00 € im Monat, erhalten Sie getrennt.')
+})

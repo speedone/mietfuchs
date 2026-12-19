@@ -15,7 +15,7 @@
 // - Indexmiete (§ 557b BGB): beide Indexwerte mit Monat und Basis, bisherige und neue Miete, Änderung in Euro, ab Monat.
 // - Frei sind Betreff, Anrede, Einleitung, Schluss und Gruß (#793, shared/rentLetterTexts.ts, eingefroren in `basis.texts`,
 //   ohne die Angabe die Vorgaben) und der Zusatzabsatz (wörtlich); alle Pflichtangaben stehen fest.
-import type { AnnouncedPrepayment, RentComparisonDerivation, RentIncreaseBasis, RentSurveyInfo } from './types'
+import type { AnnouncedPrepayment, FlatRateCovers, RentComparisonDerivation, RentIncreaseBasis, RentSurveyInfo } from './types'
 import { DEFAULT_RENT_LETTER_TEXTS, mergeRentLetterTexts, resolveRentTemplate, type RentLetterField } from '../../shared/rentLetterTexts.ts'
 import type { LabeledRow } from './letterView'
 import { infoRows } from './letterView'
@@ -27,7 +27,8 @@ import { bgbRentCap, bgbRentIncreaseConsent } from '../../shared/law/bgb-betrkv.
 export type RentLetterComparable = { address: string; location: string; area: string; perM2: string }
 // #1041: die Aufschlüsselung des Monatsbetrags als Tabelle nach dem Absatz `after`; `total` ist eine Summenzeile.
 export type RentLetterBreakdownRow = { label: string; before: string; after: string; total?: true }
-export type RentLetterBreakdown = { after: number; head: [string, string, string]; rows: RentLetterBreakdownRow[] }
+// `note`: ein Satz unter der Tabelle, nur wenn die Vergütung als Hauswart den Monatsbetrag übersteigt (Durchsicht S1).
+export type RentLetterBreakdown = { after: number; head: [string, string, string]; rows: RentLetterBreakdownRow[]; note?: string }
 export type RentIncreaseLetterView = {
   head: { sender: string; senderAddress: string; returnLine: string; recipient: string[]; info: LabeledRow[] }
   subject: string
@@ -122,7 +123,11 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
   let consentForm: RentIncreaseLetterView['consentForm'] = null
 
   const pre = b.prepayments
-  const prepaymentText = pre.flatRateCents > 0
+  // Durchsicht #1041 M1: Nennt die Grundlage, wofür die Pauschale gilt (nur neue), steht jede Rate mit ihrem Namen da;
+  // ohne die Angabe der Satz von vorher, damit ein Nachdruck wortgleich bleibt (rentIncreaseLetter.frozen.test.ts).
+  const prepaymentText = pre.flatRateCovers !== undefined && pre.flatRateCents > 0
+    ? mixedPrepaymentSentence(pre)
+    : pre.flatRateCents > 0
     ? `Die Betriebskostenpauschale von ${fmtEuro(pre.flatRateCents)} im Monat bleibt unverändert.`
     : pre.announced !== undefined
       ? announcedSentence(pre.announced, pre.heatingCents)
@@ -218,8 +223,12 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
   let breakdown: RentLetterBreakdown | undefined
   if (b.letter.breakdown === true) {
     const word = p.kind === 'comparison' ? 'Erhöhung' : 'Anpassung'
+    // Durchsicht #1041 K2: Der zweite Satz ist tragend und deshalb kein Baustein der eigenen Texte. Ohne ihn könnte die
+    // Tabelle als Angebot gelesen werden, Vorauszahlungen oder Mietstruktur zu ändern; ein Erhöhungsverlangen ist das nur,
+    // wenn es das deutlich sagt (BGH, Urteil vom 16.12.2020, VIII ZR 108/20, Rn. 18 f.).
     paragraphs.push(`Zur Übersicht, was Sie ab ${monthLabel(effective)} im Monat zahlen, ohne und mit der ${word}. Die Übersicht dient nur Ihrer Information: Die Vorauszahlungen und die übrigen Vereinbarungen des Mietvertrags ändert dieses Schreiben nicht.`)
-    breakdown = { after: paragraphs.length - 1, head: ['', `Ohne ${word}`, `Mit ${word}`], rows: breakdownRows(b, current, next, effective) }
+    const { rows, note } = breakdownRows(b, current, next, effective, word)
+    breakdown = { after: paragraphs.length - 1, head: ['', `Ohne ${word}`, `Mit ${word}`], rows, ...(note ? { note } : {}) }
   }
   if (b.letter.extraParagraph !== '') paragraphs.push(b.letter.extraParagraph)
   const closing = own('closing')
@@ -243,8 +252,10 @@ export function rentIncreaseLetterView(b: RentIncreaseBasis): RentIncreaseLetter
 // Pauschale und Vorauszahlungen im Monat des Wirksamwerdens. Eine mit der Abrechnung angekündigte Anpassung, die bis dahin
 // beginnt, zählt mit ihrem Betrag (wie der Satz `announcedSentence`; mit dem Teil für die Heizung, wenn die Ankündigung
 // ihn nannte, sonst bleibt eine getrennte Heizvorauszahlung). Die Vergütung als Hauswart (#830) ist mit der Miete
-// verrechnet; abgezogen ergibt sie, was zu zahlen ist.
-function breakdownRows(b: RentIncreaseBasis, current: number, next: number, effective: string): RentLetterBreakdownRow[] {
+// verrechnet; abgezogen ergibt sie, was zu zahlen ist. Verrechnet wird höchstens der Monatsbetrag, wie im Mietkonto
+// (`caretakerFeeInMonth`, server/src/caretaker.ts); den Rest erhält der Mieter getrennt, das sagt `note` (Durchsicht S1).
+// Jede Rate über 0 hat ihre eigene Zeile, auch bei gemischtem Modell (Durchsicht M1).
+function breakdownRows(b: RentIncreaseBasis, current: number, next: number, effective: string, word: string): { rows: RentLetterBreakdownRow[]; note?: string } {
   const pre = b.prepayments
   const a = pre.announced
   const takesAnnounced = a !== undefined && !('neutral' in a) && a.from <= effective
@@ -252,9 +263,9 @@ function breakdownRows(b: RentIncreaseBasis, current: number, next: number, effe
   const heating = takesAnnounced && a.heatingCents !== undefined ? a.heatingCents : pre.heatingCents
   const fixed: [string, number][] = [
     ...(pre.parkingCents !== undefined ? [[`Stellplatz${pre.parkingLabel ? ` (${pre.parkingLabel})` : ''}`, pre.parkingCents] as [string, number]] : []),
-    ...(pre.flatRateCents > 0 ? [['Betriebskostenpauschale', pre.flatRateCents] as [string, number]] : []),
-    ...(pre.flatRateCents === 0 && operating > 0 ? [['Vorauszahlung auf die Betriebskosten', operating] as [string, number]] : []),
-    ...(pre.flatRateCents === 0 && heating > 0 ? [['Vorauszahlung auf die Heiz- und Warmwasserkosten', heating] as [string, number]] : []),
+    ...(pre.flatRateCents > 0 ? [[flatRateName(pre.flatRateCovers), pre.flatRateCents] as [string, number]] : []),
+    ...(operating > 0 ? [['Vorauszahlung auf die Betriebskosten', operating] as [string, number]] : []),
+    ...(heating > 0 ? [['Vorauszahlung auf die Heiz- und Warmwasserkosten', heating] as [string, number]] : []),
   ]
   const others = fixed.reduce((sum, [, cents]) => sum + cents, 0)
   const rows: RentLetterBreakdownRow[] = [
@@ -263,11 +274,39 @@ function breakdownRows(b: RentIncreaseBasis, current: number, next: number, effe
     { label: 'Summe im Monat', before: fmtEuro(current + others), after: fmtEuro(next + others), total: true },
   ]
   const caretaker = pre.caretakerCents ?? 0
-  if (caretaker > 0) {
-    rows.push({ label: 'Abzüglich Ihrer Vergütung als Hauswart', before: `−${fmtEuro(caretaker)}`, after: `−${fmtEuro(caretaker)}` })
-    rows.push({ label: 'Zu zahlen im Monat', before: fmtEuro(current + others - caretaker), after: fmtEuro(next + others - caretaker), total: true })
-  }
-  return rows
+  if (caretaker <= 0) return { rows }
+  const totalBefore = current + others
+  const totalAfter = next + others
+  const offsetBefore = Math.min(caretaker, Math.max(0, totalBefore))
+  const offsetAfter = Math.min(caretaker, Math.max(0, totalAfter))
+  // Minuszeichen mit Leerzeichen, wie die Zu- und Abschläge des Schreibens (`signedPerM2`).
+  rows.push({ label: 'Abzüglich Ihrer Vergütung als Hauswart', before: `− ${fmtEuro(offsetBefore)}`, after: `− ${fmtEuro(offsetAfter)}` })
+  rows.push({ label: 'Zu zahlen im Monat', before: fmtEuro(totalBefore - offsetBefore), after: fmtEuro(totalAfter - offsetAfter), total: true })
+  const rest = [
+    caretaker > offsetBefore ? `ohne die ${word} ${fmtEuro(caretaker - offsetBefore)}` : '',
+    caretaker > offsetAfter ? `mit der ${word} ${fmtEuro(caretaker - offsetAfter)}` : '',
+  ].filter((x) => x !== '')
+  if (rest.length === 0) return { rows }
+  return { rows, note: `Den Rest Ihrer Vergütung als Hauswart, ${rest.join(', ')} im Monat, erhalten Sie getrennt.` }
+}
+
+// Durchsicht #1041 M1: der Name der Pauschale nach dem, wofür sie gilt; ohne Angabe (ältere Grundlage) wie vorher.
+function flatRateName(covers: FlatRateCovers | undefined): string {
+  return covers === 'heating' ? 'Pauschale für Heizung und Warmwasser'
+    : covers === 'both' ? 'Pauschale für die Betriebskosten einschließlich Heizung und Warmwasser'
+    : 'Betriebskostenpauschale'
+}
+// Der Satz zu Pauschale und Vorauszahlungen bei einer Grundlage mit `flatRateCovers`: jede Rate über 0 mit Namen. Eine
+// angekündigte Anpassung der Vorauszahlungen nennt ihr eigener Satz (`announcedSentence`).
+function mixedPrepaymentSentence(pre: RentIncreaseBasis['prepayments']): string {
+  const flat = `Die ${flatRateName(pre.flatRateCovers)} von ${fmtEuro(pre.flatRateCents)}`
+  if (pre.announced !== undefined) return `${flat} im Monat bleibt unverändert. ${announcedSentence(pre.announced, pre.heatingCents)}`
+  const parts = [
+    pre.operatingCents > 0 ? `auf die Betriebskosten von ${fmtEuro(pre.operatingCents)}` : '',
+    pre.heatingCents > 0 ? `auf die Heiz- und Warmwasserkosten von ${fmtEuro(pre.heatingCents)}` : '',
+  ].filter((x) => x !== '')
+  if (parts.length === 0) return `${flat} im Monat bleibt unverändert.`
+  return `${flat} und die monatliche${parts.length > 1 ? 'n Vorauszahlungen' : ' Vorauszahlung'} ${parts.join(' und ')} bleiben unverändert.`
 }
 
 // Hinweise zum Schreiben, die nichts sperren (Gegenprüfung S5, M7): ein Mietspiegel älter als der Abstand seiner Anpassung,

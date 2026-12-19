@@ -292,10 +292,21 @@ export function takeComparable(c: RentComparableCandidate): RentComparableValue 
 // #1041: Die Ausstattung ist keine Pflichtangabe (Register bgb.rent-comparables-equipment). Gelesen: BGH, Urteil vom
 // 18.12.2002, VIII ZR 72/02, Rn. 14 f. (auffindbar bezeichnen genügt) und Urteil vom 18.12.2019, VIII ZR 236/18,
 // Rn. 20 f. (der Mieter prüft die Wohnmerkmale selbst nach).
-export const COMPARABLES_EQUIPMENT_HINT = 'Freiwillig. Das Gesetz verlangt nur, die Vergleichswohnungen so zu bezeichnen, dass der Mieter sie ohne nennenswerte Schwierigkeiten auffinden kann (BGH, VIII ZR 72/02); ihre Ausstattung muss das Schreiben nicht nennen (BGH, VIII ZR 236/18). Eingetragen steht sie in einem Absatz nach der Tabelle. Aus Ihrem Bestand ist sie aus „Ausstattung & Wartung“ vorbelegt; prüfen Sie sie.'
+export const COMPARABLES_EQUIPMENT_HINT = 'Freiwillig. Das Gesetz verlangt nur, die Vergleichswohnungen so zu bezeichnen, dass der Mieter sie ohne nennenswerte Schwierigkeiten auffinden kann (BGH VIII ZR 72/02). Die Ausstattung prüft der Mieter selbst nach (BGH VIII ZR 236/18). Eingetragen steht sie in einem Absatz nach der Tabelle. Aus Ihrem Bestand ist sie aus „Ausstattung & Wartung“ vorbelegt; prüfen Sie sie.'
 // #1041: Aufschlüsselung, was der Mieter im Monat zahlt. Sie ändert nichts am Vertrag (BGH, Urteil vom 16.12.2020,
 // VIII ZR 108/20, Rn. 18 f.: ein Erhöhungsverlangen ist kein Angebot, die Mietstruktur zu ändern); das sagt ein Satz im Schreiben.
 export const BREAKDOWN_HINT = 'Eine Tabelle mit Kaltmiete, Stellplatz, Vorauszahlungen und einer mit der Miete verrechneten Vergütung als Hauswart, ohne und mit der Erhöhung. Ein Satz darunter sagt, dass das Schreiben die Vorauszahlungen und übrigen Vereinbarungen nicht ändert.'
+// Durchsicht #1041 K5: der Schalter in den Worten der Art des Schreibens.
+export const breakdownLabel = (kind: RentIncreaseKind): string => `Aufschlüsselung des Monatsbetrags ohne und mit ${kind === 'index' ? 'Anpassung' : 'Erhöhung'} ins Schreiben`
+
+// Durchsicht #1041 K4: Eine Änderung von Hand an einer Vergleichswohnung. Weichen Anschrift oder Lage ab, ist es nicht mehr
+// die übernommene Wohnung des Bestands (`unitId` leer, sonst meldete `comparableUses` eine falsche Verwendung); Fläche,
+// Miete und Ausstattung zu berichtigen lässt sie stehen.
+export function editComparable(c: RentComparableValue, key: keyof Omit<RentComparableValue, 'unitId'>, value: string): RentComparableValue {
+  const next = { ...c, [key]: value }
+  return key === 'address' || key === 'location' ? { ...next, unitId: '' } : next
+}
+
 // #1041, Aufgabe 1: Der Entwurf druckt aus seiner eingefrorenen Grundlage.
 export const DRAFT_FROZEN_NOTE = 'Ein angelegter Entwurf übernimmt spätere Änderungen an Merkmalen, Ausstattung und Texten nicht. Soll das Schreiben sie zeigen, löschen Sie den Entwurf und legen ihn neu an.'
 export function draftFrozenNote(increases: readonly Pick<RentIncrease, 'status'>[]): string | null {
@@ -309,7 +320,15 @@ export function comparableUseNote(uses: readonly RentComparableUse[]): string | 
   const one = (u: RentComparableUse) => `${u.status === 'draft' ? 'im Entwurf' : 'im versandten Verlangen'} an ${u.tenantName} (${u.label})`
   const list = uses.map(one)
   const joined = list.length === 1 ? list[0] : `${list.slice(0, -1).join(', ')} und ${list.at(-1)}`
-  return `Diese Wohnung dient als Vergleichswohnung ${joined}. Eine Erhöhung ihrer Miete ist dadurch nicht verboten; ändert sich ihre Miete, stimmt die Angabe im anderen Schreiben aber nicht mehr. Prüfen Sie die Reihenfolge.`
+  // Durchsicht #1041 K7: Für ein zugegangenes Verlangen zählt die Miete beim Zugang; nur ein Entwurf wird durch eine
+  // spätere Erhöhung unrichtig.
+  const drafts = uses.some((u) => u.status === 'draft')
+  const sent = uses.some((u) => u.status === 'sent')
+  return [
+    `Diese Wohnung dient als Vergleichswohnung ${joined}. Eine Erhöhung ihrer Miete ist dadurch nicht verboten.`,
+    drafts ? 'Ändert sich ihre Miete vor dem Versand, stimmt die Angabe im Entwurf nicht mehr; legen Sie ihn dann neu an.' : '',
+    sent ? 'Für ein versandtes Verlangen ist die Miete beim Zugang maßgeblich; eine spätere Erhöhung ändert daran nichts.' : '',
+  ].filter((x) => x !== '').join(' ')
 }
 
 // Ob das Feld gerade den Wert aus den Vergleichswohnungen trägt (für den Hinweis am Feld).

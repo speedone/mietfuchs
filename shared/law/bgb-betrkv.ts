@@ -365,7 +365,7 @@ export const bgbTenantFixturesExcluded: LawParam<boolean, 'eventDate'> = {
 //   hinaus die Lage im Geschoss, eine von außen erkennbare Wohnungsnummer oder der Name des Mieters. Ausstattung, Größe oder
 //   andere Wohnwertmerkmale verlangt die Entscheidung nicht. Rn. 16 mit BVerfGE 79, 80, 85: gefordert sind „jedenfalls
 //   diejenigen Angaben, die für die Identifizierbarkeit der Vergleichswohnungen erforderlich sind“.
-// - BVerfG, Beschluss vom 12.09.1978 (Vergleichsmiete II), BVerfGE 49, 244, 249 bis 251: Kennt der Mieter Name des
+// - BVerfG, Beschluss vom 10.10.1978, 1 BvR 180/77 (Vergleichsmiete II), BVerfGE 49, 244, 249 bis 251: Kennt der Mieter Name des
 //   Inhabers, Anschrift, Geschoss und Quadratmeterpreis, muss der Vermieter nicht „formelhaft“ sämtliche Merkmale der
 //   Vergleichbarkeit (Art, Größe, Ausstattung, Lage) belegen; ein Verlangen darf nicht deshalb scheitern, weil Lage in der
 //   Etage und Größe fehlen.

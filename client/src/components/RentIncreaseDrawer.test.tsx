@@ -643,11 +643,12 @@ test('Mieterhöhung, Vergleichswohnungen aus dem Bestand: die Auswahl zeigt den 
   expect((screen.getAllByLabelText(/^Miete je m² €/)[0] as HTMLInputElement).value).toBe('12,00')
   // In den übrigen Vergleichswohnungen steht die gewählte nicht mehr zur Wahl.
   expect([...(pick()[1]?.options ?? [])].map((o) => o.value)).toEqual(['', 'b'])
-  // Eine Angabe von Hand geändert: die Wahl bleibt, wie sie angezeigt wird.
-  fireEvent.change(screen.getAllByLabelText(/^Geschoss, Lage/)[0] ?? missing(), { target: { value: '1. OG links' } })
+  // Fläche von Hand geändert: die Wahl bleibt, wie sie angezeigt wird.
+  fireEvent.change(screen.getAllByLabelText(/^Fläche m²/)[0] ?? missing(), { target: { value: '61' } })
   expect(pick()[0]?.value).toBe('a')
-  // Zurück auf „Von Hand eingeben“: die Angaben bleiben stehen, die Wohnung wird wieder angeboten.
-  fireEvent.change(pick()[0] ?? missing(), { target: { value: '' } })
+  // Lage von Hand geändert (Durchsicht #1041 K4): es ist nicht mehr die Wohnung des Bestands, die Angaben bleiben stehen,
+  // die Wohnung wird wieder angeboten.
+  fireEvent.change(screen.getAllByLabelText(/^Geschoss, Lage/)[0] ?? missing(), { target: { value: '1. OG links' } })
   expect(pick()[0]?.value).toBe('')
   expect((screen.getAllByLabelText(/^Geschoss, Lage/)[0] as HTMLInputElement).value).toBe('1. OG links')
   expect([...(pick()[1]?.options ?? [])].map((o) => o.value)).toEqual(['', 'a', 'b'])

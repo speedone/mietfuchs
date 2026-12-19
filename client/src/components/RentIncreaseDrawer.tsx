@@ -8,7 +8,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import type { Property, RentComparableOffer, RentComparableUse, RentIncreaseDecision, RentIncreaseKind, RentIncreasePlan, RentIncreasePlanView as PlanWithToken, RentIncreaseView, Settings, Tenancy, Unit } from '../types'
 import { api, errorText, fmtDate, fmtEuro, parseEuro } from '../api'
 import { localToday } from '../periodForm'
-import { BREAKDOWN_HINT, COMPARABLES_EQUIPMENT_HINT, comparableUseNote, draftFrozenNote, COMPARABLES_RENT_HINT, earliestReceivedText, COMPARABLES_STOCK_HINT, comparableUnitOptions, takeComparable, DECISION_LABELS, extraParagraphHint, PAPER_BROWSER_NOTE, PARTIES_HINT, RENT_INCREASE_STATUS_LABELS, SEVERAL_LANDLORDS_LABEL, comparablesSourceLine, comparisonFromComparables, decisionQuestion, draftUnavailable, followComparables, followPlanRange, justificationOptions, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, sendQuestion, senderNote, undoStep, UNDO_INTRO, type RentLetterValue, type RentSurveyValue } from '../rentIncreaseLetterForm'
+import { BREAKDOWN_HINT, breakdownLabel, editComparable, COMPARABLES_EQUIPMENT_HINT, comparableUseNote, draftFrozenNote, COMPARABLES_RENT_HINT, earliestReceivedText, COMPARABLES_STOCK_HINT, comparableUnitOptions, takeComparable, DECISION_LABELS, extraParagraphHint, PAPER_BROWSER_NOTE, PARTIES_HINT, RENT_INCREASE_STATUS_LABELS, SEVERAL_LANDLORDS_LABEL, comparablesSourceLine, comparisonFromComparables, decisionQuestion, draftUnavailable, followComparables, followPlanRange, justificationOptions, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, sendQuestion, senderNote, undoStep, UNDO_INTRO, type RentLetterValue, type RentSurveyValue } from '../rentIncreaseLetterForm'
 import { SENDER_MISSING_DRAFT, SENDER_ON_PAPER_ONLY, rentIncreaseBasisProblem, rentSenderWarning } from '../../../shared/rentIncreaseLetter.ts'
 import { asLetterDesigns, browserLinesNote, canPagePaper, logoPrintNote, pageEdges, printDesign, type LogoSpace } from '../letterDesignView'
 import { withProperty } from '../property'
@@ -746,7 +746,8 @@ function LetterInputs({ kind, letter, setL, setLetter, errors, plan, sourceLine,
             </>
           )}
           {letter.justification === 'comparables' && letter.comparables.map((c, i) => {
-            const setC = (k: keyof typeof c, v: string) => setLetter((old) => ({ ...old, comparables: old.comparables.map((x, j) => (j === i ? { ...x, [k]: v } : x)) }))
+            // Durchsicht #1041 K4: eigene Anschrift oder Lage lösen die Wohnung des Bestands (`editComparable`).
+            const setC = (k: Exclude<keyof typeof c, 'unitId'>, v: string) => setLetter((old) => ({ ...old, comparables: old.comparables.map((x, j) => (j === i ? editComparable(x, k, v) : x)) }))
             const options = comparableUnitOptions(stockOffer?.candidates ?? null, letter.comparables, i)
             const choose = (unitId: string) => {
               const found = stockOffer?.candidates.find((x) => x.unitId === unitId)
@@ -806,7 +807,7 @@ function LetterInputs({ kind, letter, setL, setLetter, errors, plan, sourceLine,
       {/* #1041: Aufschlüsselung des Monatsbetrags, Voreinstellung aus */}
       <label className="checkline">
         <input type="checkbox" checked={letter.breakdown} aria-describedby={`${reasonId}-breakdown`} onChange={(e) => setL('breakdown', e.target.checked)} />
-        <span>Aufschlüsselung des Monatsbetrags ohne und mit Erhöhung ins Schreiben</span>
+        <span>{breakdownLabel(kind)}</span>
       </label>
       <p id={`${reasonId}-breakdown`} className="muted m-0">{BREAKDOWN_HINT}</p>
       <Field label="Zusatzabsatz" hint={extraParagraphHint(kind)} {...errors.field('extraParagraph')}>

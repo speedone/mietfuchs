@@ -59,6 +59,7 @@ export function RentIncreaseLetterSheet({ increase, design = null }: { increase:
                   </tbody>
                 </Table>
               )}
+              {v.breakdown && v.breakdown.after === i && v.breakdown.note && <p>{v.breakdown.note}</p>}
             </div>
           ))}
           <p className="letter-greeting">{v.greeting}</p>

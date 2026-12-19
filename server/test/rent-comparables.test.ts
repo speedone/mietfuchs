@@ -196,3 +196,15 @@ test('#1041 Vergleichswohnung in einem offenen Verlangen: wo die Wohnung als Ver
     { increaseId: 'r2', tenancyId: 't2', tenantName: 'Uta Zwei', label: 'Haus b, Wohnung u2', status: 'sent', effectiveFrom: '2027-03' },
   ])
 })
+
+// Durchsicht #1041 S3: Vorgeschlagen werden nur Arten, die den Wohnwert bilden (Positivliste); Technik mit Prüfpflicht
+// (Elektroanlage, Gasleitung, Feuerlöscher, Trinkwasser …) gehört nicht in die Ausstattung einer Vergleichswohnung.
+test('#1041 Ausstattungsvorschlag nur aus wohnwertbildenden Arten', async () => {
+  const { COMPARABLE_EQUIPMENT_KINDS } = await import('../src/rentComparables.ts')
+  assert.deepEqual([...COMPARABLE_EQUIPMENT_KINDS].sort(), ['bathroom', 'doors', 'flooring', 'gasHeater', 'heatPump', 'heating', 'hotWater', 'kitchen', 'other', 'stove', 'windows'])
+  const eq = (id: string, kind: Equipment['kind'], label: string): Equipment => ({ id, propertyId: 'a', unitId: 'u1', kind, label, quantity: 1 }) as Equipment
+  const { candidates } = offer({
+    equipment: [eq('e1', 'kitchen', 'Einbauküche'), eq('e2', 'electrical', 'Elektroanlage'), eq('e3', 'gasPipe', 'Gasleitung'), eq('e4', 'extinguisher', 'Feuerlöscher'), eq('e5', 'bathroom', 'Bad mit Fenster'), eq('e6', 'drinkingWater', 'Trinkwasser')],
+  })
+  assert.equal(candidates.find((c) => c.unitId === 'u1')?.equipment, 'Einbauküche, Bad mit Fenster')
+})

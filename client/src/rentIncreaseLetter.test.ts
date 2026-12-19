@@ -261,7 +261,7 @@ test('#1041 Aufschlüsselung: Monatsbetrag ohne und mit Erhöhung, nur eingescha
     { label: 'Vorauszahlung auf die Betriebskosten', before: '150,00 €', after: '150,00 €' },
     { label: 'Vorauszahlung auf die Heiz- und Warmwasserkosten', before: '60,00 €', after: '60,00 €' },
     { label: 'Summe im Monat', before: '760,00 €', after: '840,00 €', total: true },
-    { label: 'Abzüglich Ihrer Vergütung als Hauswart', before: '−80,00 €', after: '−80,00 €' },
+    { label: 'Abzüglich Ihrer Vergütung als Hauswart', before: '− 80,00 €', after: '− 80,00 €' },
     { label: 'Zu zahlen im Monat', before: '680,00 €', after: '760,00 €', total: true },
   ])
   // Die Aufschlüsselung steht nach dem Satz zu den Vorauszahlungen, vor dem Zusatzabsatz.
@@ -287,4 +287,51 @@ test('#1041 Aufschlüsselung: angekündigte Vorauszahlung ab dem Monat, Pauschal
   const index = plain(rentIncreaseLetterView({ ...BASIS, plan, request: { kind: 'index' }, letter: { ...BASIS.letter, breakdown: true, justification: null, comparables: [], qualifiedSurvey: null, qualified: null } }))
   expect(index.breakdown?.head).toEqual(['', 'Ohne Anpassung', 'Mit Anpassung'])
   expect(index.paragraphs[index.breakdown?.after ?? -1]).toMatch(/^Zur Übersicht, was Sie ab Januar 2027 im Monat zahlen, ohne und mit der Anpassung\./)
+})
+
+// Durchsicht #1041 M1: Bei gemischtem Modell (Pauschale für einen Teil, Vorauszahlung für den anderen) steht jede Rate
+// mit ihrem Namen da, im Satz und in der Aufschlüsselung. Nur neue Grundlagen tragen `flatRateCovers`; ohne bleibt der
+// Satz von vorher (rentIncreaseLetter.frozen.test.ts).
+test('#1041 gemischtes Modell: jede Rate mit Namen, im Satz und in der Aufschlüsselung', () => {
+  const cold = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: { operatingCents: 0, heatingCents: 6000, flatRateCents: 12000, flatRateCovers: 'operating' } }))
+  expect(cold.paragraphs).toContain('Die Betriebskostenpauschale von 120,00 € und die monatliche Vorauszahlung auf die Heiz- und Warmwasserkosten von 60,00 € bleiben unverändert.')
+  expect(cold.breakdown?.rows).toEqual([
+    { label: 'Nettokaltmiete', before: '500,00 €', after: '580,00 €' },
+    { label: 'Betriebskostenpauschale', before: '120,00 €', after: '120,00 €' },
+    { label: 'Vorauszahlung auf die Heiz- und Warmwasserkosten', before: '60,00 €', after: '60,00 €' },
+    { label: 'Summe im Monat', before: '680,00 €', after: '760,00 €', total: true },
+  ])
+  const warm = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: { operatingCents: 15000, heatingCents: 0, flatRateCents: 7000, flatRateCovers: 'heating' } }))
+  expect(warm.paragraphs).toContain('Die Pauschale für Heizung und Warmwasser von 70,00 € und die monatliche Vorauszahlung auf die Betriebskosten von 150,00 € bleiben unverändert.')
+  expect(warm.breakdown?.rows.slice(1, 4)).toEqual([
+    { label: 'Pauschale für Heizung und Warmwasser', before: '70,00 €', after: '70,00 €' },
+    { label: 'Vorauszahlung auf die Betriebskosten', before: '150,00 €', after: '150,00 €' },
+    { label: 'Summe im Monat', before: '720,00 €', after: '800,00 €', total: true },
+  ])
+  const both = plain(rentIncreaseLetterView({ ...BASIS, prepayments: { operatingCents: 0, heatingCents: 0, flatRateCents: 15000, flatRateCovers: 'both' } }))
+  expect(both.paragraphs).toContain('Die Pauschale für die Betriebskosten einschließlich Heizung und Warmwasser von 150,00 € im Monat bleibt unverändert.')
+  // Ohne Merkmal (vor der Durchsicht angelegt): der Satz von vorher.
+  const old = plain(rentIncreaseLetterView({ ...BASIS, prepayments: { operatingCents: 0, heatingCents: 6000, flatRateCents: 12000 } }))
+  expect(old.paragraphs).toContain('Die Betriebskostenpauschale von 120,00 € im Monat bleibt unverändert.')
+})
+
+// Durchsicht #1041 S1: Verrechnet wird höchstens, was im Monat zu zahlen wäre (wie `caretakerFeeInMonth` im Mietkonto);
+// den Rest erhält der Mieter getrennt, das sagt ein Satz unter der Tabelle. „Zu zahlen“ ist nie negativ.
+test('#1041 Aufschlüsselung: Vergütung als Hauswart höchstens bis zum Monatsbetrag, Rest getrennt', () => {
+  const b: RentIncreaseBasis = { ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: { operatingCents: 15000, heatingCents: 0, flatRateCents: 0, caretakerCents: 70000 } }
+  const d = plain(rentIncreaseLetterView(b)).breakdown ?? expect.unreachable()
+  expect(d.rows.slice(-2)).toEqual([
+    { label: 'Abzüglich Ihrer Vergütung als Hauswart', before: '− 650,00 €', after: '− 700,00 €' },
+    { label: 'Zu zahlen im Monat', before: '0,00 €', after: '30,00 €', total: true },
+  ])
+  expect(d.note).toBe('Den Rest Ihrer Vergütung als Hauswart, ohne die Erhöhung 50,00 € im Monat, erhalten Sie getrennt.')
+  const fits = plain(rentIncreaseLetterView({ ...b, prepayments: { ...b.prepayments, caretakerCents: 8000 } })).breakdown
+  expect(fits?.note).toBeUndefined()
+})
+
+// Durchsicht #1041 K2: Der Satz, dass das Schreiben Vorauszahlungen und Vertrag nicht ändert, trägt die Aufschlüsselung
+// (VIII ZR 108/20 Rn. 19); eigene Texte nehmen ihn nicht weg.
+test('#1041 Aufschlüsselung: der Schutzsatz bleibt auch mit eigenen Texten', () => {
+  const v = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, breakdown: true }, texts: { subject: 'Betreff', salutation: 'Hallo,', intro: '', closing: '', greeting: 'Gruß' } }))
+  expect(v.paragraphs[v.breakdown?.after ?? -1]).toMatch(/ändert dieses Schreiben nicht\.$/)
 })

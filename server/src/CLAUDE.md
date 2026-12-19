@@ -2099,12 +2099,16 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   Modell nicht; das sagt der Hinweis im Fenster. Inklusivmiete (`costModel` oder `heatingModel`), fehlende Wohnfläche oder
   fehlende Kaltmiete stehen mit Grund unter `skipped`.
   #1041: Jede Wohnung trägt `equipment` (Vorschlag aus „Ausstattung & Wartung“, `comparableEquipmentText`: nur Geräte der
-  Wohnung, heute eingebaut, ohne Rauchwarnmelder und ohne vom Mieter auf eigene Kosten Eingebautes, höchstens 300 Zeichen)
+  Wohnung, heute eingebaut, nur wohnwertbildende Arten aus `COMPARABLE_EQUIPMENT_KINDS`, ohne vom Mieter auf eigene Kosten
+  Eingebautes, höchstens 300 Zeichen)
   und `increaseOpen` (für die Wohnung selbst ist ein Verlangen offen). `GET /api/tenancies/:id/rent-increase/comparable-uses`
   (`comparableUses`, nur lesend) nennt die offenen Verlangen anderer Mietverhältnisse, deren `basis.letter.comparables` die
   Wohnung über `unitId` nennen (von Hand eingegebene erkennt Mietfuchs nicht). Rechtslage im Register
   `bgb.rent-comparables-equipment`: Ausstattung keine Pflichtangabe. `buildBasis` friert `prepayments.caretakerCents` ein
-  (Vergütung als Hauswart im Monat des Wirksamwerdens, nur über 0) für die Aufschlüsselung (`letter.breakdown`).
+  (Vergütung als Hauswart im Monat des Wirksamwerdens, nur über 0) für die Aufschlüsselung (`letter.breakdown`); verrechnet
+  wird dort höchstens der Monatsbetrag wie in `caretakerFeeInMonth`. Mit Pauschale friert es `prepayments.flatRateCovers`
+  ein (`operating`, `heating`, `both`): Nur Grundlagen damit nennen bei gemischtem Modell jede Rate mit Namen, ältere
+  drucken wortgleich wie vorher.
   Sortiert: dasselbe Objekt zuerst, dann nach Abstand der Fläche, dann `compareName`. Ob eine Wohnung vergleichbar ist
   (§ 558 Abs. 2 BGB), entscheidet der Vermieter; der Server prüft es nicht. Tests: rent-comparables.test.ts,
   api-mieterhoehung.test.ts.

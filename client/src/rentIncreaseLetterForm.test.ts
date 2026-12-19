@@ -3,7 +3,7 @@
 // Vergleichswohnungen, Antworten je Stand.
 import { expect, test } from 'vitest'
 import type { RentComparableCandidate, RentIncreaseBasis, RentIncreasePlan } from './types'
-import { sendQuestion, comparableUnitOptions, takeComparable, COMPARABLES_RENT_HINT, COMPARABLES_STOCK_HINT, comparablesSourceLine, comparisonFromComparables, draftUnavailable, followComparables, followPlanRange, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, senderNote, undoStep, UNDO_INTRO, DECISION_LABELS, RENT_INCREASE_STATUS_LABELS, decisionQuestion, type RentLetterValue, COMPARABLES_EQUIPMENT_HINT, comparableUseNote, draftFrozenNote } from './rentIncreaseLetterForm'
+import { sendQuestion, comparableUnitOptions, takeComparable, COMPARABLES_RENT_HINT, COMPARABLES_STOCK_HINT, comparablesSourceLine, comparisonFromComparables, draftUnavailable, followComparables, followPlanRange, letterInputsShown, notYetNote, qualifiedSurveyOptions, rentIncreaseDecisions, rentLetterInput, rentLetterStart, rentLetterWarnings, senderNote, undoStep, UNDO_INTRO, DECISION_LABELS, RENT_INCREASE_STATUS_LABELS, decisionQuestion, type RentLetterValue, COMPARABLES_EQUIPMENT_HINT, comparableUseNote, draftFrozenNote, editComparable, breakdownLabel } from './rentIncreaseLetterForm'
 
 const start = rentLetterStart({ tenantName: 'Erika Mustermann' })
 const ready: RentLetterValue = {
@@ -307,6 +307,9 @@ test('#1041 Ausstattung vorbelegt und frei, Aufschlüsselung als Schalter; ohne 
   expect(before.body.comparables[0]).toEqual({ address: 'Ahornweg 3', location: 'EG', areaM2: 60, centsPerM2: 1000 })
   expect(COMPARABLES_EQUIPMENT_HINT).toMatch(/VIII ZR 72\/02/)
   expect(COMPARABLES_EQUIPMENT_HINT).toMatch(/VIII ZR 236\/18/)
+  // Durchsicht #1041 K1: wie im Lexikon, der Mieter prüft die Ausstattung selbst nach.
+  expect(COMPARABLES_EQUIPMENT_HINT).toContain('Die Ausstattung prüft der Mieter selbst nach (BGH VIII ZR 236/18)')
+  expect(COMPARABLES_EQUIPMENT_HINT).not.toMatch(/muss das Schreiben nicht nennen/)
 })
 
 // #1041: Eine Wohnung des Bestands mit eigenem offenen Verlangen trägt es in der Auswahl; dient die Wohnung selbst in einem
@@ -321,6 +324,26 @@ test('#1041 offenes Verlangen an einer Vergleichswohnung und Vergleichswohnung i
   ])
   expect(note).toMatch(/^Diese Wohnung dient als Vergleichswohnung im Entwurf an Tom Eins \(Haus A, OG rechts\) und im versandten Verlangen an Uta Zwei \(Haus B, Wohnung 2\)\./)
   expect(note).toMatch(/nicht verboten/)
+  // Durchsicht #1041 K7: Beim zugegangenen Verlangen zählt die Miete beim Zugang.
+  expect(comparableUseNote([{ increaseId: 'r2', tenancyId: 't2', tenantName: 'Uta Zwei', label: 'Haus B, Wohnung 2', status: 'sent', effectiveFrom: '2027-04' }])).toMatch(/die Miete beim Zugang maßgeblich/)
+  expect(comparableUseNote([{ increaseId: 'r1', tenancyId: 't1', tenantName: 'Tom Eins', label: 'Haus A', status: 'draft', effectiveFrom: '2027-03' }])).not.toMatch(/Zugang/)
+})
+
+// Durchsicht #1041 K4: Weicht Anschrift oder Lage nach „Aus Ihrem Bestand“ von Hand ab, gilt die Angabe nicht mehr als
+// diese Wohnung (`unitId` leer); Fläche, Miete und Ausstattung zu ändern lässt sie stehen.
+test('#1041 eigene Anschrift oder Lage löst die Wohnung des Bestands', () => {
+  const taken = takeComparable(candidate('a'))
+  expect(editComparable(taken, 'perM2', '13,00').unitId).toBe('a')
+  expect(editComparable(taken, 'equipment', 'Balkon').unitId).toBe('a')
+  expect(editComparable(taken, 'location', '1. OG links').unitId).toBe('')
+  expect(editComparable(taken, 'address', 'Ahornweg 3').unitId).toBe('')
+  expect(editComparable({ ...taken, unitId: '' }, 'location', 'EG').unitId).toBe('')
+})
+
+// Durchsicht #1041 K5: Bei der Indexmiete heißt es „Anpassung“.
+test('#1041 Schalter der Aufschlüsselung nach Art', () => {
+  expect(breakdownLabel('comparison')).toBe('Aufschlüsselung des Monatsbetrags ohne und mit Erhöhung ins Schreiben')
+  expect(breakdownLabel('index')).toBe('Aufschlüsselung des Monatsbetrags ohne und mit Anpassung ins Schreiben')
 })
 
 // #1041, Aufgabe 1: Ein angelegter Entwurf übernimmt spätere Änderungen an den Merkmalen nicht.

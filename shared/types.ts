@@ -443,6 +443,7 @@ export type RentLetterTemplates = {
 // Die eingefrorenen Eingaben und die Rechnung eines Verlangens (JSON wie ein Abschluss), für Nachdruck und Prüfung: Das
 // Schreiben druckt nur hieraus, nie aus dem heutigen Bestand.
 export type AnnouncedPrepayment = { cents: number; from: string; heatingCents?: number } | { neutral: true }
+export type FlatRateCovers = 'operating' | 'heating' | 'both'
 export type RentIncreaseBasis = {
   version: 1
   letterDate: string // 'JJJJ-MM-TT', der Tag des Entwurfs und Datum des Briefs
@@ -467,7 +468,9 @@ export type RentIncreaseBasis = {
   // Schreiben sie statt „bleiben unverändert“.
   // #1041: `caretakerCents` ist die Vergütung als Hauswart im Monat des Wirksamwerdens (mit der Miete verrechnet), nur über 0;
   // gedruckt nur in der Aufschlüsselung (`letter.breakdown`).
-  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number; parkingCents?: number; parkingLabel?: string; announced?: AnnouncedPrepayment; caretakerCents?: number }
+  // Durchsicht #1041 M1: `flatRateCovers` sagt, wofür die Pauschale gilt (kalte Betriebskosten, Heizung und Warmwasser oder
+  // beides); nur neue Grundlagen tragen es, und nur mit Pauschale. Ohne bleibt der Satz von vorher (Nachdruck wortgleich).
+  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number; flatRateCovers?: FlatRateCovers; parkingCents?: number; parkingLabel?: string; announced?: AnnouncedPrepayment; caretakerCents?: number }
   // Die Rechnung zum tatsächlichen Zugang, eingefroren beim Versand (vorher `null`). Sie nennt dieselben Zahlen und Fristen
   // wie `plan`, sonst lehnt der Versand ab (rentIncreaseSave.ts); nur Zugang und Tag der Rechnung weichen ab.
   sentPlan: RentIncreasePlan | null

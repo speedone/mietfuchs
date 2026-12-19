@@ -57,6 +57,17 @@ const CASES: Record<string, RentIncreaseBasis> = {
   announced: { ...BASIS, prepayments: { ...BASIS.prepayments, operatingCents: 22000, heatingCents: 6000, announced: { cents: 27300, from: '2027-02', heatingCents: 7300 } } },
   ownTexts: { ...BASIS, texts: { subject: 'Mieterhöhung {Wohnung}', salutation: 'Liebe {Mieter},', intro: 'Einleitung', closing: 'Schluss {Datum}', greeting: 'Viele Grüße' } },
   index: { ...BASIS, plan: INDEX_PLAN, request: { kind: 'index' }, rentCap: null, letter: { ...BASIS.letter, justification: null, comparables: [], qualifiedSurvey: null, qualified: null, extraParagraph: '' } },
+  // Durchsicht #1041 K3: ein gezähltes Merkmal in € je m², gemischtes Modell in beiden Richtungen, eine angekündigte
+  // Vorauszahlung, die erst nach dem Wirksamwerden beginnt.
+  perM2Feature: {
+    ...BASIS,
+    plan: { ...PLAN, comparison: { centsPerM2: 1030, areaM2: 60, rentCents: 61800, operatingCostsCents: null, limitCents: 61800, baseCentsPerM2: 1000, features: [
+      { label: 'Aufzug', kind: 'perM2', amount: 30, byTenant: false, centsPerM2: 30 },
+    ] } },
+  },
+  mixedFlatCold: { ...BASIS, prepayments: { operatingCents: 0, heatingCents: 6000, flatRateCents: 12000 } },
+  mixedFlatHeating: { ...BASIS, prepayments: { operatingCents: 15000, heatingCents: 0, flatRateCents: 7000 } },
+  announcedLater: { ...BASIS, prepayments: { ...BASIS.prepayments, operatingCents: 22000, heatingCents: 6000, announced: { cents: 27300, from: '2027-05', heatingCents: 7300 } } },
   indexParking: { ...BASIS, plan: INDEX_PLAN, request: { kind: 'index' }, rentCap: null, prepayments: { ...BASIS.prepayments, parkingCents: 4000 }, letter: { ...BASIS.letter, justification: null, comparables: [], qualifiedSurvey: null, qualified: null } },
 }
 
