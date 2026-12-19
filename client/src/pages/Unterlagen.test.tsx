@@ -389,7 +389,7 @@ test('„Kann weg“: Rückfrage nennt Schäden, deren Unterlagen beim Schaden b
   const row = within(table).getAllByRole('row')[1] ?? expect.fail('keine Zeile')
   fireEvent.click(within(row).getByRole('button', { name: /Löschen …/ }))
   const dialog = await screen.findByRole('alertdialog')
-  expect(dialog.textContent).toMatch(/Unterlagen zu Schäden dieses Mietverhältnisses bleiben beim Schaden und werden nicht gelöscht\./)
+  expect(dialog.textContent).toMatch(/Unterlagen zu Schäden und Meldungen dieses Mietverhältnisses bleiben dort und werden nicht gelöscht\./)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }))
   await vi.waitFor(() => expect(sent.filter((s) => s.method === 'DELETE').map((s) => s.url)).toEqual(['/api/documents/vertrag?property=p1']))
 })

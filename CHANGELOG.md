@@ -23,6 +23,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   Rückfrage. Positionen, für die eine Änderung nicht gilt, bleiben mit Grund außen vor. Gespeichert wird ganz oder gar
   nicht, als ein Eintrag im Verlauf; eine Position einer abgeschlossenen Abrechnung lehnt die Aktion ab
   ([#1012](https://github.com/speedone/mietfuchs/issues/1012)).
+- Meldungen: Anliegen der Mieter, etwa ein verstopfter Abfluss oder ein Nachschlüssel, legen Sie auf der Seite
+  „Ausstattung & Wartung“ mit „+ Meldung anlegen“ an. Offene Meldungen stehen im Reiter „Anstehend“ in einer eigenen
+  Karte, die älteste zuerst, und im Cockpit unter „Demnächst fällig“. Erledigt wird eine Meldung mit einer Arbeit und
+  „Meldung damit erledigt“ (Tag der Arbeit) oder bei Kleinigkeiten direkt mit „Heute erledigt“; ein abgelehnter Wunsch bekommt
+  den Stand „abgelehnt oder zurückgezogen“. In den Unterlagen steht die Meldung unter „Meldungen“ bei Wohnung und Mieter.
+  Wird für eine Meldung ein Gerät ersetzt, führt „Gerät erneuern“ im Fenster der Arbeit zum neuen Gerät. Wer keine
+  Meldungen erfasst, sieht alles wie bisher ([#893](https://github.com/speedone/mietfuchs/issues/893)).
 - Mieterhöhung mit Vergleichswohnungen: Je Wohnung lässt sich freiwillig die Ausstattung eintragen, aus Ihrem Bestand
   vorgeschlagen aus „Ausstattung & Wartung“; das Schreiben nennt sie in einem Absatz nach der Tabelle. Pflicht ist sie
   nicht (BGH VIII ZR 72/02, VIII ZR 236/18). Auf Wunsch schlüsselt das Schreiben den Monatsbetrag ohne und mit Erhöhung

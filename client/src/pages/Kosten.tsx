@@ -137,7 +137,7 @@ import { renderThumbnail } from '../pdfPreview'
 import { receiptText } from '../pdfIntake'
 import { invoiceDateFromText } from '../invoiceDateText'
 import { adoptPrevious, receiptItemForm, vendorPrevious, type ReceiptStart } from '../receiptForm'
-import { invoiceLinkBody, workInvoiceForm, workInvoiceIntro, type WorkInvoiceStart } from '../workInvoice'
+import { backToWorkLabel, invoiceLinkBody, workInvoiceForm, workInvoiceIntro, type WorkInvoiceStart } from '../workInvoice'
 import type { WorkEntry } from '../../../shared/types.ts'
 import { receiptName } from '../receipts'
 import { compareName } from '../../../shared/compareName.ts'
@@ -1276,7 +1276,7 @@ function CostsPage({ units: allUnits, settings, tenancies = [], focus, onFocusDo
         <div ref={bookedRef} className={`${bookedNote.cancelled ? 'card' : 'ok'} no-print flex flex-wrap items-center gap-2`} role="status" tabIndex={-1}>
           <span>{bookedNote.cancelled ? '' : '✓ '}{bookedNote.text}</span>
           {bookedNote.work && onBackToWork
-            ? <button type="button" className="btn small secondary" onClick={() => bookedNote.work && onBackToWork(bookedNote.work)}>{bookedNote.work.damageId ? 'Zurück zum Schaden' : 'Zurück zur Arbeit'}</button>
+            ? <button type="button" className="btn small secondary" onClick={() => bookedNote.work && onBackToWork(bookedNote.work)}>{backToWorkLabel(bookedNote.work)}</button>
             : onOpenInbox && <button type="button" className="btn small secondary" onClick={onOpenInbox}>Zum Eingang</button>}
         </div>
       )}

@@ -2,7 +2,7 @@
 // gewechselten Abrechnungsjahr und die Verknüpfung danach über die bestehende Route der Arbeit. Ohne DOM.
 import { describe, expect, it } from 'vitest'
 import type { Unit, WorkEntry } from '../../shared/types.ts'
-import { COMMUNITY_INVOICE_NOTE, invoiceLinkBody, invoicePeriod, invoiceTargetDay, invoicePeriodNote, workInvoiceForm, workInvoiceIntro, workInvoiceStart } from './workInvoice'
+import { backToWorkLabel, COMMUNITY_INVOICE_NOTE, invoiceLinkBody, invoicePeriod, invoiceTargetDay, invoicePeriodNote, workInvoiceForm, workInvoiceIntro, workInvoiceStart } from './workInvoice'
 
 const units = [{ id: 'u1', propertyId: 'p1', name: '1. OG links', areaM2: 60, participates: true }] as Unit[]
 const work = (patch: Partial<WorkEntry> = {}): WorkEntry => ({
@@ -71,5 +71,16 @@ describe('Verknüpfen', () => {
     expect(invoiceLinkBody(w, ['alt'])).toBeNull()
     // Durchsicht S1: die Teile einer aufgeteilten Rechnung in einem Rumpf
     expect(invoiceLinkBody(w, ['alt', 'teil-1', 'teil-2', 'teil-1'])).toEqual({ costItemIds: ['alt', 'teil-1', 'teil-2'], ifUnchanged: w })
+  })
+})
+
+// Nachgang #893: Aus einer Arbeit zur Meldung heißt der Rückweg „Zurück zur Meldung“.
+describe('Rückweg aus der Rechnung', () => {
+  const work = { id: 'w1', propertyId: 'p1', unitId: null, equipmentId: null, dutyKey: null, kind: 'repair', doneOn: '2026-11-05', contractor: null,
+    byCommunity: false, description: null, note: null, damageId: 'm1', costItemIds: [], dutyEquipmentIds: [] } satisfies WorkEntry
+  it('nennt Meldung, Schaden oder Arbeit', () => {
+    expect(backToWorkLabel(workInvoiceStart(work, { title: 'Abfluss', kind: 'request' }, false))).toBe('Zurück zur Meldung')
+    expect(backToWorkLabel(workInvoiceStart(work, { title: 'Riss', kind: null }, false))).toBe('Zurück zum Schaden')
+    expect(backToWorkLabel(workInvoiceStart({ ...work, damageId: null }, null, false))).toBe('Zurück zur Arbeit')
   })
 })
