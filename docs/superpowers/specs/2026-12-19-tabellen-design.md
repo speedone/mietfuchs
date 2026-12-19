@@ -267,3 +267,15 @@ Offen gelassen: K3 (leere Zellen statt „-“; die bestehenden Tests verlangen 
 MEA), K5 (Stellplätze unter je m²: der Chip „Art“ grenzt ein), K6 (zweiter Schlüssel bei „Stand“), K7 (Kaltmiete im
 Einzugsmonat zwischen Belegung und Mietverhältnis; eigene Prüfung mit der Regel aus occupancy.ts nötig). Die Zeilen der
 Mietverhältnisse rendern je Tastendruck weiter mit (Stammdaten hält ihren Zustand); nicht im Browser mit 500 Mietverhältnissen gemessen.
+
+### Integrationsdurchsicht (#1053/#1054)
+
+- **S1** Ein Sprung auf eine ausgefilterte Wohnung fokussierte das ✎, bevor die Zeile wieder zu sehen war; das Fenster
+  merkte sich body als Auslöser. Die Karte fokussiert jetzt in einem Layout-Effekt, sobald die Zeile gezeigt ist, und
+  meldet es; erst dann öffnet die Seite das Fenster (wie `FocusTenancyRow`).
+- **S2** Festgehaltene Zeilen fehlten in „n von m“ und im Druckvermerk: gezählt wird `visible` (Treffer und
+  festgehaltene Zeilen, ohne die Wohnung, die nur als Rahmen ihrer Zimmer steht).
+- **S3** Neu Angelegtes verschwand unter Suche oder Filter und lud zur zweiten Eingabe ein: Die Seiten halten die
+  Kennung aus der Antwort des Servers fest; fehlt sie, nehmen sie Suche und Filter zurück.
+- Inklusiv- und Warmmieten sortieren auch in „Kaltmiete heute“ ans Ende. Laufen zwei Mietverhältnisse zugleich, zählt
+  die Wohnung ihre Summe (Kaltmiete und je m²), darunter die Mieten einzeln.

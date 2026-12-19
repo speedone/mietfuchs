@@ -89,6 +89,9 @@ export type TableResult<R> = {
   shown: Set<string>
   total: number
   matching: number
+  // Zu sehen, festgehaltene Zeilen eingeschlossen, ohne die Wohnung, die nur als Rahmen ihrer Zimmer steht: Das zählen
+  // „n von m“, der Druckvermerk und die Summen der Seiten (Integrationsdurchsicht S2).
+  visible: number
   // Suche oder Filter wirken
   narrowed: boolean
 }
@@ -109,9 +112,15 @@ export function applyPrepared<R>(prepared: PreparedTable<R>, state: TableState, 
     shown.add(keys[i] ?? '')
   })
   const matching = shown.size
+  const matches = new Set(shown)
   const known = new Set(keys)
   if (spec.parent) rows.forEach((r, i) => { const p = spec.parent?.(r); if (p != null && shown.has(keys[i] ?? '') && known.has(p)) shown.add(p) })
-  for (const k of pinned) if (known.has(k)) shown.add(k)
+  let visible = matching
+  for (const k of pinned) {
+    if (!known.has(k)) continue
+    if (!matches.has(k)) visible++
+    shown.add(k)
+  }
   const order = rows.map((_, i) => i)
   const column = state.sort ? values.get(state.sort.column) : undefined
   if (state.sort && column) {
@@ -130,6 +139,7 @@ export function applyPrepared<R>(prepared: PreparedTable<R>, state: TableState, 
     shown,
     total: rows.length,
     matching,
+    visible,
     narrowed: words.length > 0 || groups.size > 0,
   }
 }

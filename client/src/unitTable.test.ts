@@ -132,3 +132,39 @@ test('Sortieren nach: dieselben Namen wie die Spaltenköpfe', () => {
   expect(labels).toContain('Kaltmiete heute absteigend')
   expect(labels).toContain('Kaltmiete je m² absteigend')
 })
+
+// Integrationsdurchsicht, Kann: Inklusiv- und Warmmieten sortieren in „Kaltmiete heute“ wie in „je m²“ ans Ende, in
+// beiden Richtungen, statt zwischen den Nettokaltmieten.
+test('Inklusivmiete steht beim Sortieren nach Kaltmiete am Ende', () => {
+  const rows = unitTableRows([{
+    propertyId: 'p1', propertyName: 'Haus A',
+    units: [unit('a'), unit('b'), unit('c')],
+    tenancies: [
+      tenancy('t1', 'a', { baseRents: [{ from: '2020-01', monthlyCents: 40000 }] }),
+      tenancy('t2', 'b', { costModel: 'inclusive', baseRents: [{ from: '2020-01', monthlyCents: 90000 }] }),
+      tenancy('t3', 'c', { baseRents: [{ from: '2020-01', monthlyCents: 60000 }] }),
+    ],
+  }], TODAY)
+  const order = (dir: 'asc' | 'desc') => applyTable(rows, spec, { ...EMPTY_TABLE_STATE, sort: { column: 'rent', dir } }).rows.map((r) => r.unit.id)
+  expect(order('asc')).toEqual(['a', 'c', 'b'])
+  expect(order('desc')).toEqual(['c', 'a', 'b'])
+})
+
+// Integrationsdurchsicht, Kann: Laufen zwei Mietverhältnisse zugleich (WG ohne Zimmer, Überschneidung, #204), zählt die
+// Wohnung beide Mieten: zusammen als Kaltmiete und je m², einzeln in der Reihenfolge der Mieter.
+test('zwei laufende Mietverhältnisse: beide Mieten, zusammen und einzeln', () => {
+  const [r] = unitTableRows([{
+    propertyId: 'p1', propertyName: 'Haus A',
+    units: [unit('w', { areaM2: 80 })],
+    tenancies: [
+      tenancy('t1', 'w', { baseRents: [{ from: '2020-01', monthlyCents: 40000 }] }),
+      tenancy('t2', 'w', { start: '2021-01-01', baseRents: [{ from: '2021-01', monthlyCents: 36000 }] }),
+    ],
+  }], TODAY)
+  if (!r) return expect.fail('keine Zeile')
+  expect(r.tenants).toHaveLength(2)
+  expect(r.rentCents).toBe(76000)
+  expect(r.perM2Cents).toBe(950)
+  expect(r.tenants).toEqual(['Mieter t2', 'Mieter t1'])
+  expect(r.rentParts).toEqual([36000, 40000])
+})

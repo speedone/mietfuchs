@@ -230,3 +230,24 @@ test('nichts passt: der Satz steht sofort da, nicht erst nach der Pause', async 
   fireEvent.change(screen.getByRole('searchbox', { name: 'Suchen' }), { target: { value: 'gibtsnicht' } })
   await screen.findByText('Keine Wohnung passt zu Suche und Filter.', { selector: 'p:not([role=status])' }, { timeout: 250 })
 })
+
+// Integrationsdurchsicht S2: „n von m“ und der Druckvermerk zählen, was zu sehen ist, festgehaltene Zeilen eingeschlossen.
+test('festgehaltene Zeile zählt in „n von m“ und im Druckvermerk mit', async () => {
+  let view: ReturnType<typeof useTableView<Row>> | null = null
+  function WithPin() {
+    const v = useTableView({ id: 'demo', rows: make(12), spec })
+    view = v
+    return (
+      <>
+        <TableTools view={v} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} placeholder="Wohnung" />
+        <ul>{v.rows.map((r) => <li key={r.id} {...v.rowProps(r.id)}>{r.name}</li>)}</ul>
+      </>
+    )
+  }
+  render(<WithPin />)
+  fireEvent.click(screen.getByRole('button', { name: /^Frei/ }))
+  act(() => view?.pin('u2'))
+  expect(screen.getByText('Wohnung 2').hidden).toBe(false)
+  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('5 von 12 Wohnungen'))
+  expect(document.querySelector('.print-only')?.textContent).toMatch(/^Gezeigt: 5 von 12 Wohnungen/)
+})

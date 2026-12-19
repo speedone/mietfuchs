@@ -49,7 +49,10 @@ export default function TableTools<R>({ view, noun, placeholder, scope, label }:
   label?: string
 }) {
   const { state, result } = view
-  const statusText = !result.narrowed ? '' : view.noMatch ? `${noun.none} passt zu Suche und Filter.` : `${result.matching} von ${countText(result.total, noun)}`
+  // Gezählt wird, was zu sehen ist, festgehaltene Zeilen eingeschlossen (Integrationsdurchsicht S2): „n von m“, der
+  // Druckvermerk und die Summen der Seiten nennen dieselbe Zahl.
+  const visible = result.visible
+  const statusText = !result.narrowed ? '' : view.noMatch ? `${noun.none} passt zu Suche und Filter.` : `${visible} von ${countText(result.total, noun)}`
   const announced = useSettled(statusText)
   const groups = visibleFilters(view.source, view.spec.filters ?? [], state.filters)
   const chosenLabels = (view.spec.filters ?? []).filter((f) => state.filters.includes(f.id)).map((f) => f.label)
@@ -92,7 +95,7 @@ export default function TableTools<R>({ view, noun, placeholder, scope, label }:
         <p role="status" className={view.noMatch ? 'sr-only' : 'muted text-s m-0'}>{announced}</p>
         {result.narrowed && <button type="button" className="btn small ghost" onClick={view.reveal}>Suche und Filter zurücksetzen</button>}
       </div>
-      {result.narrowed && <p className="print-only muted">{`Gezeigt: ${result.matching} von ${countText(result.total, noun)} (${printNote})`}</p>}
+      {result.narrowed && <p className="print-only muted">{`Gezeigt: ${visible} von ${countText(result.total, noun)} (${printNote})`}</p>}
     </>
   )
 }
