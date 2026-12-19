@@ -111,6 +111,8 @@ test('ab zwei Objekten: „Alle Objekte“ lädt das andere Objekt, dessen Zeile
   const b1 = within(screen.getByText('B1').closest('tr') as HTMLElement)
   expect(b1.getByText('Haus B')).toBeTruthy()
   expect(b1.getByText('Mieter tb')).toBeTruthy()
+  // Die Spalte Objekt nennt das Ziel; in der Zeile nur kurz, dass gewechselt wird (Breite bei 1280 px)
+  expect(b1.getByText('wechselt das Objekt')).toBeTruthy()
   fireEvent.click(b1.getByRole('button', { name: /bearbeiten: B1, wechselt zu „Haus B“/ }))
   await waitFor(() => expect(navigate).toHaveBeenCalledWith('stammdaten', { kind: 'unit', id: 'B1' }), SLOW)
   // Gemerkt: „Alle Objekte“ bleibt beim nächsten Öffnen

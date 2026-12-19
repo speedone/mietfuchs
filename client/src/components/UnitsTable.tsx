@@ -172,7 +172,7 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onE
           ) : (
             <>
               <button className="btn small secondary" aria-label={`${unitWordAt(list, u, today).noun} bearbeiten: ${u.name}, wechselt zu „${r.propertyName}“`} onClick={() => void editElsewhere(r)}>✎ Bearbeiten</button>
-              <div className="muted cell-sub">{`wechselt zu „${r.propertyName}“`}</div>
+              <div className="muted cell-sub whitespace-normal">wechselt das Objekt</div>
             </>
           )}
         </td>
@@ -211,7 +211,7 @@ export default function UnitsTable({ units, tenancies, showsMeaHere, pinned, onE
                   <SortHeader view={view} column="rent" className="num">Kaltmiete heute</SortHeader>
                   <SortHeader view={view} column="perM2" className="num"><span className="sr-only">Kaltmiete</span>{' '}je m²</SortHeader>
                   <SortHeader view={view} column="status">Stand</SortHeader>
-                  <th>Kostenverteilung</th>
+                  <th>Kosten{'\u00ad'}verteilung</th>
                   <th className="no-print"></th>
                 </tr>
               </thead>
