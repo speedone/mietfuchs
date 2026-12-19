@@ -128,9 +128,9 @@ import { planTaxDocuments, takesUnassignedDocuments } from './taxDocuments.ts'
 import { raiseSerialCounter, serialFloor } from './db/serials.ts'
 import { planArchiveZip, viewOf, type ArchiveView } from './archiveZip.ts'
 import type { ArchiveInput } from '../../shared/archiveTree.ts'
-import { buildSearchIndex, runSearch, type SearchIndex } from './search.ts'
+import { runSearch } from './search.ts'
+import { readSearchIndex } from './searchIndex.ts'
 import { SEARCH_MAX_LENGTH } from '../../shared/search.ts'
-import { stockMarkOf } from './db/stockCache.ts'
 import { readLandlordVatSteps, readTaxIdentifier, VAT_CONVERSION, VatDataError } from './db/vatData.ts'
 import { conversionContext, planConversion, skippedReason, type ConvertPlan } from '../../shared/vatConvert.ts'
 import { requireSettingsStatusConfirmed } from './db/vatStatusGuard.ts'
@@ -2436,10 +2436,8 @@ app.get('/api/archive', async (_req, res) => {
 })
 // Globale Suche über alle Objekte (#1060, server/src/search.ts): `q` die Anfrage, `only` grenzt auf ein Objekt ein,
 // `prefer` stellt das gewählte in derselben Stufe nach vorn. Nicht `?property=`: Die Suche gilt allen Objekten.
-// Der Index gilt, bis geschrieben wird (Marke des Bestands, db/stockCache.ts, deckt jede Tabelle); nichts darin hängt am
-// Tag. Gemerkt je Verbindung wie der Bestand (Wiederherstellen und Umstieg öffnen eine neue). Während eines
-// Schreibvorgangs (Marke `null`) wird frisch gebaut und nichts gemerkt.
-const searchIndexes = new WeakMap<object, { key: string; index: SearchIndex }>()
+// Der Index wird in Teilen gemerkt, je nachdem, woher sie lesen (searchIndex.ts): am Bestand, an den Zählern von
+// Dokumenten und Schäden, Belege je Anfrage. Nichts darin hängt am Tag.
 app.get('/api/search', async (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q : ''
   if (q.length > SEARCH_MAX_LENGTH) return res.status(400).json({ error: `Die Suche ist zu lang (höchstens ${SEARCH_MAX_LENGTH} Zeichen).` })
@@ -2447,21 +2445,8 @@ app.get('/api/search', async (req, res) => {
   const only = param('only')
   const prefer = param('prefer')
   const index = await readData(async (db) => {
-    const mark = stockMarkOf(db)
-    const key = mark === null ? null : String(mark)
-    const kept = searchIndexes.get(db)
-    if (key !== null && kept?.key === key) return kept.index
-    // Dieselben Quellen wie die Unterlagen (archiveInputOf), aber mit allen Feldern, die die Suche braucht
-    const properties = await listProperties(db)
-    const stock = await readStock(db)
-    const perProperty = async <T>(list: (db: Executor, propertyId: string) => Promise<T[]>): Promise<T[]> => (await Promise.all(properties.map((p) => list(db, p.id)))).flat()
-    const built = buildSearchIndex({
-      properties, units: stock.units, tenancies: stock.tenancies, costItems: stock.costItems, payments: stock.payments, meters: stock.meters,
-      equipment: await perProperty(listEquipment), damages: await perProperty(listDamages), documents: await allDocuments(db),
-      uploads: describeFolder(UPLOAD_DIR, await uploadRows(db)),
-    })
-    if (key !== null) searchIndexes.set(db, { key, index: built })
-    return built
+    const parts = await readSearchIndex(db, UPLOAD_DIR)
+    return [parts.stock, parts.records, parts.uploads]
   })
   res.json(runSearch(index, q, { ...(only ? { only } : {}), ...(prefer ? { prefer } : {}) }))
 })

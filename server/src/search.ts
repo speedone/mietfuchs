@@ -1,10 +1,10 @@
 // Die globale Suche über alle Objekte (#1060, Entwurf docs/superpowers/specs/2026-12-19-globale-suche-design.md).
 //
 // `buildSearchIndex` macht aus dem Bestand einmal einen Index (je Eintrag Titel und Text schon in der Schreibweise der
-// Suche), `runSearch` geht ihn je Anfrage einmal durch. Die Route in index.ts merkt den Index je Marke des Bestands
-// (db/stockCache.ts): Gebaut wird beim ersten Suchen nach einem Schreiben. Rein, ohne Datenbank, damit der Test der
-// Leistung (500 Wohnungen in 50 Objekten) ohne Server läuft. Welche Felder je Art durchsucht werden, steht im Entwurf,
-// Abschnitt 1; Seiten, Einstellungen und Lexikon sucht der Client selbst.
+// Suche), `runSearch` geht ihn je Anfrage einmal durch, auch in mehreren Teilen. Gemerkt wird er in Teilen je nach
+// Quelle (searchIndex.ts): Gebaut wird ein Teil beim ersten Suchen nach einem Schreiben an seinen Quellen. Rein, ohne
+// Datenbank, damit der Test der Leistung (500 Wohnungen in 50 Objekten) ohne Server läuft. Welche Felder je Art
+// durchsucht werden, steht im Entwurf, Abschnitt 1; Seiten, Einstellungen und Lexikon sucht der Client selbst.
 import { compareText } from '../../shared/apportion.ts'
 import type { CostItem, Damage, Equipment, Meter, Payment, Property, StoredDocument, Tenancy, UploadInfo, Unit } from '../../shared/types.ts'
 import { centsSearchText, dateSearchText, foldSearch, matchTier, SEARCH_DATA_KINDS, SEARCH_LIMIT, SEARCH_MIN_LENGTH, searchWords, type SearchDataKind, type SearchGroup, type SearchHit, type SearchResponse } from '../../shared/search.ts'
@@ -24,6 +24,8 @@ export type SearchSource = {
   documents: Pick<StoredDocument, 'id' | 'propertyId' | 'unitId' | 'tenancyId' | 'subjectLabel' | 'kind' | 'date' | 'title' | 'text'>[]
   equipment: Pick<Equipment, 'id' | 'propertyId' | 'unitId' | 'kind' | 'label'>[]
   damages: Pick<Damage, 'id' | 'propertyId' | 'unitId' | 'title' | 'description' | 'noticedOn'>[]
+  // Die Positionen, an denen Belege hängen, wenn sie nicht selbst in diesem Index stehen (Teil `uploads`, searchIndex.ts)
+  invoiceItems?: Pick<CostItem, 'propertyId' | 'category' | 'invoiceFile'>[]
 }
 
 type Entry = { hit: Omit<SearchHit, 'tier'>; title: string; text: string }
@@ -80,7 +82,7 @@ export function buildSearchIndex(src: SearchSource): SearchIndex {
     add('meter', m.id, m.propertyId, m.meterNumber?.trim() || m.name || type, join(type, m.unitId ? unitName(m.unitId) : 'Haus'), m.name)
   }
   // Ein Beleg an einer Position gehört zu deren Objekt; im Eingang zu dem, dem er zugedacht ist.
-  const itemOfFile = new Map(src.costItems.flatMap((c) => (c.invoiceFile ? [[c.invoiceFile, c] as const] : [])))
+  const itemOfFile = new Map((src.invoiceItems ?? src.costItems).flatMap((c) => (c.invoiceFile ? [[c.invoiceFile, c] as const] : [])))
   for (const r of src.uploads) {
     if (r.kind === 'meterPhoto') continue
     const item = itemOfFile.get(r.file)
@@ -100,12 +102,12 @@ const TITLE_ORDER = new Intl.Collator('de-DE', { numeric: true })
 
 // `scope.only`: nur dieses Objekt („Nur …“ im Fenster). `scope.prefer`: das gewählte Objekt; in derselben Stufe steht es
 // zuerst, und zwar vor dem Schnitt bei SEARCH_LIMIT (Durchsicht des Entwurfs, S3).
-export function runSearch(index: SearchIndex, query: string, scope: { only?: string; prefer?: string } = {}): SearchResponse {
+export function runSearch(index: SearchIndex | readonly SearchIndex[], query: string, scope: { only?: string; prefer?: string } = {}): SearchResponse {
   const propertyId = scope.only
   const words = searchWords(query)
   if (query.trim().length < SEARCH_MIN_LENGTH || words.length === 0) return { query, groups: [] }
   const found = new Map<SearchDataKind, SearchHit[]>()
-  for (const e of index.entries) {
+  for (const e of (Array.isArray(index) ? index : [index]).flatMap((part) => part.entries)) {
     if (propertyId !== undefined && e.hit.propertyId !== propertyId) continue
     const tier = matchTier(words, e.title, e.text)
     if (tier === null) continue

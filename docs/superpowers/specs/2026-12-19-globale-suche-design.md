@@ -118,10 +118,12 @@ Unter zwei Zeichen kommt `{ groups: [] }` ohne Arbeit, über 200 Zeichen eine 40
 ## 5. Leistung (500 Wohnungen, 50 Objekte)
 
 Grob: 1.500 Mietverhältnisse, 7.500 Positionen, 50.000 Zahlungen, 1.500 Zähler, 7.500 Belege, 5.000 Dokumente, 3.000
-Geräte. Der Server baut daraus **einen Index** (je Eintrag Titel und Text schon gefaltet) und merkt ihn je Verbindung
-(WeakMap wie der Bestand, sicher bei Wiederherstellen und Umstieg) mit der Marke des Bestands (`stockMarkOf`, deckt jede
-Tabelle) als Schlüssel; nichts im Index hängt am Tag. Während eines Schreibvorgangs (Marke `null`) wird frisch
-gebaut und nichts gemerkt (S7). Danach je Anfrage nur ein Durchlauf. Test: Index aus dem erzeugten Bestand unter 3 s, eine
+Geräte. Der Server baut daraus **einen Index** (je Eintrag Titel und Text schon gefaltet) in drei Teilen, je nach
+Quelle (server/src/searchIndex.ts, angepasst an das teilweise Neulesen des Bestands, #1062): Was im Bestand steht
+(Objekte bis Ausstattung), wird mit `onStock` am Bestand gemerkt; Dokumente und Schäden stehen nicht darin und hängen
+zusätzlich an den Zählern ihrer Tabellen; Belege liegen auch auf der Platte und werden je Anfrage neu gelesen. Nichts im
+Index hängt am Tag. Während eines Schreibvorgangs (kein Stand) wird frisch gebaut und nichts gemerkt (S7). Danach je
+Anfrage nur ein Durchlauf. Test: Index aus dem erzeugten Bestand unter 3 s, eine
 Suche darüber unter 300 ms. Der Client fragt nach 150 ms Pause im Tippen und bricht die überholte Anfrage ab.
 
 ## 6. Bedienung und Vorleser
