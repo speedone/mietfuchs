@@ -77,7 +77,7 @@ import { splitBlocker } from '../../../shared/splitPart.ts'
 import { COST_NOTE_MAX } from '../../../shared/costItem.ts'
 import { tenancyStamp } from '../../../shared/tenancyStamp.ts'
 import { recordMark } from '../../../shared/recordMark.ts'
-import { deductionSources, isBulkKey, keyBlocker, skipReasonText, taxYearBlocker, type BulkChange } from '../../../shared/costBulk.ts'
+import { costItemMark, deductionSources, isBulkKey, keyBlocker, skipReasonText, taxYearBlocker, type BulkChange } from '../../../shared/costBulk.ts'
 import { balancesIn } from '../settlementClaims.ts'
 import { allowsSpread, isSpreadYears, spreadPartsRefusal, spreadQuestions, spreadRestQuestions } from '../../../shared/spread.ts'
 import { allowsPaidOn, isPaidOnDate, joinQuestions, paidOnQuestions, splitPaidOnQuestions, taxYearQuestions, type YearSpan } from '../../../shared/paidOn.ts'
@@ -4199,7 +4199,7 @@ async function bulkSelection(db: Executor, propertyId: string, body: unknown, no
     const current = all.get(id)
     if (current === undefined) throw new CostBulkError(404, `Eine der Positionen gibt es nicht mehr. Bitte laden Sie die Seite neu. ${nothing}`)
     if (current.propertyId !== propertyId) throw new CostBulkError(409, `„${current.description}“ gehört zu einem anderen Objekt. Bitte laden Sie die Seite neu. ${nothing}`)
-    if (recordMark(current) !== mark) {
+    if (costItemMark(current) !== mark) {
       throw new StaleRecordError(`„${current.description}“ wurde inzwischen geändert. ${nothing} Die Liste ist neu geladen; prüfen Sie die Auswahl und versuchen Sie es erneut.`, current)
     }
     out.push(current)

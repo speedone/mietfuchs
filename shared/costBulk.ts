@@ -5,6 +5,22 @@
 import type { CostItem, CostKey } from './types.ts'
 import { HEATING_CATEGORY } from './heating.ts'
 import { isNotAllocable, isReserveCategory } from './categories.ts'
+import { recordMark } from './recordMark.ts'
+
+// Der Stand einer Position, wie die Liste sie zeigte, als kurzer Prüfwert über `recordMark` (Durchsicht S4): Der ganze
+// Inhalt je Position machte den Rumpf bei vielen Positionen mit langen Notizen größer als erlaubt. FNV-1a mit zwei
+// 32-Bit-Hälften, 16 Hexzeichen; es geht um „anders als gesehen“, nicht um Sicherheit.
+export function costItemMark(item: object): string {
+  const text = recordMark(item)
+  let a = 0x811c9dc5
+  let b = 0x01000193 ^ 0x5bd1e995
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    a = Math.imul(a ^ c, 0x01000193) >>> 0
+    b = Math.imul(b ^ c, 0x01000193 + 0x200) >>> 0
+  }
+  return a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0')
+}
 
 // Die Schlüssel ohne weitere Angabe: Teilnehmer, Vorwegabzug für Gewerbe (`COMMERCIAL_SHARE_KEYS`) und
 // Umlagevereinbarung gelten für alle drei gleich und bleiben beim Wechsel stehen.
@@ -16,7 +32,7 @@ export type BulkChange = { key: BulkKey } | { taxYear: number }
 
 // Warum eine Position außen vor bleibt. `otherPeriod` kennt nur die Seite (eine Heizposition mit eigener Heizperiode
 // steht mit ihrem eigenen Zeitraum in der Liste), `outsideSpan` nur der Server (die Seite bietet nur die zwei Jahre an).
-export type BulkSkip = 'heating' | 'notAllocable' | 'ownKey' | 'operatingPower' | 'withDeduction' | 'splitPart' | 'oneYear' | 'outsideSpan' | 'paidOn' | 'spread' | 'deduction' | 'reserve' | 'otherPeriod'
+export type BulkSkip = 'heating' | 'notAllocable' | 'ownKey' | 'operatingPower' | 'withDeduction' | 'splitPart' | 'oneYear' | 'outsideSpan' | 'paidOn' | 'spread' | 'deduction' | 'reserve' | 'otherPeriod' | 'unchanged'
 
 const SKIP_TEXT: Record<BulkSkip, string> = {
   heating: 'Heizkosten verteilt die Heizkostenverordnung',
@@ -32,6 +48,7 @@ const SKIP_TEXT: Record<BulkSkip, string> = {
   deduction: 'ein Abzug beim Betriebsstrom steht im Jahr seiner Stromrechnung',
   reserve: 'bei Rücklagen zählt das Jahr der Zuführung oder Entnahme',
   otherPeriod: 'sie gehört zu einer Heizperiode mit eigenem Zeitraum',
+  unchanged: 'sie hat diesen Wert schon',
 }
 export const skipReasonText = (r: BulkSkip): string => SKIP_TEXT[r]
 

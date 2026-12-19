@@ -233,6 +233,16 @@ darüber). Die Assets kopiert `vite-plugin-static-copy` nach `dist/pdfjs/`.
   den Reitern mit „Zu „Betrag prüfen““ (`onAmountCheck`). **Ohne KI** kann die Seite „nie eingerichtet“ nicht von „nicht
   erreichbar“ unterscheiden (der Server hat immer eine Voreinstellung); der Satz nennt beides, beschreibt das Erfassen von
   Hand als normalen Weg und führt mit „Zur Seite Kosten“ weiter. sessionStorage leert vitestSetup.ts vor jedem Test.
+- **Kosten: mehrere Positionen gemeinsam** (#1012, Entwurf docs/superpowers/specs/2026-12-19-kosten-mehrfachauswahl-design.md,
+  Regeln in [costSelection.ts](src/costSelection.ts) und shared/costBulk.ts, Bausteine in [CostBulk.tsx](src/components/CostBulk.tsx),
+  Test pages/kostenAuswahl.test.tsx): ab zwei Positionen ein Kästchen am Anfang der Zelle „Kostenart“ (`row-select`; als eigene Spalte
+  würde es am Handy zum Titel der Karte), `SelectAllRow` aus dem Eingang mit `countText`. **Auswählbar ist nur, was die Tabelle zeigt** (`result.shown`); Ausgeblendetes fällt über
+  `keepPresent` heraus. Anders als im Eingang ganz oder gar nicht (`PUT /api/cost-items/bulk`, `POST /api/cost-items/delete`,
+  je Position `mark` = `costItemMark`); bei `stale` lädt die Seite neu und behält die Auswahl. Ablehnungen im
+  offenen Fenster dort, beim Löschen als `ErrorSummary` über der Leiste; ist die Abrechnung des Zeitraums abgeschlossen, sperrt
+  die Leiste mit Grund. Fokus danach auf
+  „Alle auswählen“, sonst „+ Kostenposition anlegen“. Das Fenster „Ausgewählte Positionen ändern“ nennt, was außen vor
+  bleibt (`planSkipText`), und beim Schlüssel den Hinweis `keyChangeNotice` je Position.
 - **Ein Eingang** (#765, Punkt 5, [inboxReferral.ts](src/inboxReferral.ts)): Abgelegt und ausgewertet wird nur auf der
   Seite Eingang; die frühere Ablage der Seite Kosten (Regel 4 aus #490) ist entfallen. Der Eingang kann alles, was sie
   konnte, und mehr (offene Auswertungen vom Server, Zählerfotos, Kontoauszug, „Nur ablegen“, ohne KI nur speichern). Die

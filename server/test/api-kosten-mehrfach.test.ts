@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { CostItem, Property, Unit } from '../../shared/types.ts'
-import { recordMark } from '../../shared/recordMark.ts'
+import { costItemMark } from '../../shared/costBulk.ts'
 import { startServer, type Server } from '../testing/api.ts'
 import { journalOf, newest, revert } from '../testing/revert.ts'
 
@@ -11,7 +11,7 @@ const send = (s: Server, method: string, url: string, body?: unknown) =>
   fetch(`${s.base}${url}`, { method, headers: { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
 const post = <T>(s: Server, url: string, body: unknown) => s.api<T>(url, { method: 'POST', body: JSON.stringify(body) })
 const errorOf = async (r: Response): Promise<string> => String(((await r.json()) as { error?: string }).error)
-const seen = (list: readonly CostItem[]) => list.map((c) => ({ id: c.id, mark: recordMark(c) }))
+const seen = (list: readonly CostItem[]) => list.map((c) => ({ id: c.id, mark: costItemMark(c) }))
 const listed = (s: Server) => s.api<CostItem[]>('/api/costItems')
 const byId = async (s: Server) => new Map((await listed(s)).map((c) => [c.id, c]))
 
@@ -100,7 +100,7 @@ test('veralteter Stand: 409 stale, nichts geschrieben', async () => {
     const del = await send(s, 'POST', '/api/cost-items/delete', { items: seen([first, second]) })
     assert.equal(del.status, 409)
     assert.equal((await listed(s)).length, 3)
-    const gone = await send(s, 'POST', '/api/cost-items/delete', { items: [{ id: 'gibt-es-nicht', mark: recordMark(first) }] })
+    const gone = await send(s, 'POST', '/api/cost-items/delete', { items: [{ id: 'gibt-es-nicht', mark: costItemMark(first) }] })
     assert.equal(gone.status, 404)
     // Gegenprüfung S3: ohne Stand keine Änderung
     const blind = await send(s, 'PUT', '/api/cost-items/bulk', { items: [{ id: first.id }], change: { key: 'persons' } })
@@ -212,6 +212,36 @@ test('Jahr der Zahlung im Kalenderjahr: abgelehnt', async () => {
     const res = await send(s, 'PUT', '/api/cost-items/bulk', { items: seen(items), change: { taxYear: 2025 } })
     assert.equal(res.status, 400)
     assert.match(await errorOf(res), /Kalenderjahr/)
+  } finally {
+    s.stop()
+  }
+})
+
+// Durchsicht vor dem PR, K8: die Obergrenze, bevor eine Kennung nachgeschlagen wird
+test('mehr als 1000 Positionen: 400 mit Satz', async () => {
+  const s = await startServer()
+  try {
+    const { items } = await stock(s)
+    const many = Array.from({ length: 1001 }, (_, n) => ({ id: `x${n}`, mark: 'm' }))
+    const res = await send(s, 'POST', `/api/cost-items/delete?property=${items[0]?.propertyId ?? ''}`, { items: many })
+    assert.equal(res.status, 400)
+    assert.match(await errorOf(res), /höchstens 1000/)
+  } finally {
+    s.stop()
+  }
+})
+
+test('der Stand ist ein kurzer Prüfwert, auch bei langer Notiz', async () => {
+  const s = await startServer()
+  try {
+    const { items } = await stock(s)
+    const [first] = items
+    if (!first) assert.fail('Position fehlt')
+    const noted = await s.api<CostItem>(`/api/costItems/${first.id}`, { method: 'PUT', body: JSON.stringify({ note: 'x'.repeat(2000) }) })
+    const [row] = seen([noted])
+    assert.ok((row?.mark.length ?? 99) <= 16)
+    const res = await send(s, 'PUT', '/api/cost-items/bulk', { items: seen([noted]), change: { key: 'persons' } })
+    assert.equal(res.status, 200, await res.clone().text())
   } finally {
     s.stop()
   }

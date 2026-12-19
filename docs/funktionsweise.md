@@ -100,6 +100,12 @@ Kurzfassung steht im [README](../README.md#funktionen).
    Eigentümergemeinschaft hat eine eigene Kostenart, weil sie steuerlich erst bei Verwendung zählt.
    „Aus 2024 übernehmen …“ (oben rechts, das Vorjahr im Namen) legt die Positionen des Vorjahres mit Kostenart, Beschreibung,
    Rechnungssteller, Umlageschlüssel und Notiz neu an; du trägst je Zeile nur den neuen Betrag ein.
+   **Mehrere Positionen gemeinsam** ([#1012](https://github.com/speedone/mietfuchs/issues/1012)): Ab zwei Positionen steht
+   vor jeder Zeile ein Kästchen. Für die Auswahl setzt die Leiste den Umlageschlüssel (nur Wohnfläche, Personen oder
+   Einheiten, also Schlüssel ohne weitere Angaben), bei einem Zeitraum über zwei Kalenderjahre das Jahr der Zahlung, oder
+   löscht sie. Was nicht passt (Heizkosten, nicht umlagefähig, Direktzuordnung, Teile einer aufgeteilten Rechnung …),
+   bleibt mit Grund außen vor. Betrag, Lohnanteil und Kostenart änderst du weiter je Position. Liegt eine ausgewählte
+   Position in einer abgeschlossenen Abrechnung, ändert die Aktion nichts.
    In der **Notiz** einer Position hältst du fest, wie die Rechnung hergeleitet ist oder nächstes
    Jahr zu buchen ist; sie erscheint nicht in der Abrechnung.
    Eine neue Position bekommt den Schlüssel, den dieselbe Kostenart im Vorjahr hatte, und weicht

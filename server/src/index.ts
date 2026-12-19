@@ -94,7 +94,7 @@ import {
   closeHeatingSettlement, findClosedHeatingSettlement, heatingSettlementHistory, reopenHeatingSettlement, separateHeatingSettlements, separateHeatingSettlementsOf, setHeatingSentAt,
 } from './db/heatingSettlements.ts'
 import {
-  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, smallRepairDroppedText, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, closedCommercialParts, saveCostItemSplit, setCostItemsInputVat, bulkCostItems, deleteCostItems, CostBulkError, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
+  changeTenant, closeSettlement, createEntity, DepositHoldError, rulesForProperty, insertPayments, createProperty, createReading, ContractError, smallRepairDroppedText, CrossPropertyError, LocalRentError, LetterInputError, RentDataError, findClosedSettlement, HeatingError, PaidOnQuestion, PaymentError, ServicePeriodQuestion, SpreadQuestion, TaxYearQuestion, PeriodConflict, PeriodError, StaleRecordError, StaleTenancyError, invoiceFilesInUse, previewCostItemSplit, closedCommercialParts, saveCostItemSplit, setCostItemsInputVat, bulkCostItems, deleteCostItems, CostBulkError, COST_BULK_MAX, insertReadings, readingRefusal, insertTenancies, tenancyRefusal,
   findEntity, listProperties, patchTenancyIn, propertyContents, propertyInUseText, propertyReceiptsText, PROPERTY_LAST_TEXT, removeEntity, removeProperty, reopenSettlement, setSentAt, settlementDesignationProblem, settlementHistory, updateEntity, updateProperty, setPaidPrepayments,
   TenantChangeError, unitDependents, writeSettings, writeSettingsIn, nullableBoolean, nullableLine, seenPartChanged, isCalendarDay, type CollectionName, tenancySmallRepairCounts,
 } from './db/repository.ts'
@@ -298,7 +298,7 @@ app.use((req, res, next) => {
 // Mehrere Belege auf einmal löschen (#974) nennt bis zu 1000 Namen; lange Namen sind dann mehr als die 100 kB, die
 // express.json() sonst annimmt. Nur diese Route bekommt mehr, an derselben Stelle wie das allgemeine Lesen.
 app.use('/api/uploads/delete', express.json({ limit: '1mb' }))
-// Ebenso mehrere Kostenpositionen (#1012): bis zu 1000 Kennungen mit ihrem Stand als Text.
+// Ebenso mehrere Kostenpositionen (#1012): bis zu 1000 Kennungen mit ihrem Stand als Prüfwert.
 app.use(['/api/cost-items/bulk', '/api/cost-items/delete'], express.json({ limit: '1mb' }))
 app.use(express.json())
 
@@ -887,7 +887,8 @@ app.post('/api/cost-items/delete', async (req, res) => {
 })
 async function requireBulkInProperty(db: Database, req: Request): Promise<void> {
   const rows = bodyObject(req).items
-  if (!Array.isArray(rows)) return
+  // Die Obergrenze prüft `bulkSelection`; vorher keine Nachschlage je Kennung (Durchsicht K8)
+  if (!Array.isArray(rows) || rows.length > COST_BULK_MAX) return
   for (const row of rows) {
     const id = typeof row === 'object' && row !== null ? Reflect.get(row, 'id') : undefined
     if (typeof id === 'string') await requireInProperty(db, req, 'costItems', id)

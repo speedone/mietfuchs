@@ -76,8 +76,9 @@ Regeln im Server (`bulkCostItems`, `deleteCostItems` in db/repository.ts):
 
 1. Das Objekt ist Pflicht (`propertyOf`, beim einzigen Objekt dieses); eine Position eines anderen Objekts ist eine 409
    wie bei den Nachbarrouten. Leere Liste, mehr als 1000 Positionen, doppelte Kennungen, unbekannte Änderung: 400.
-2. **Stand**: Jede Position trägt `mark`, den Inhalt, wie die Liste ihn hatte (`recordMark` aus shared/recordMark.ts,
-   als Text, damit hunderte Positionen unter der Grenze des Rumpfs bleiben); **Pflicht**, anders als `ifUnchanged` am
+2. **Stand**: Jede Position trägt `mark`, einen kurzen Prüfwert über ihren Inhalt, wie die Liste ihn hatte
+   (`costItemMark` in shared/costBulk.ts über `recordMark`, 16 Zeichen, damit auch 1000 Positionen mit langen Notizen
+   unter der Grenze des Rumpfs bleiben); **Pflicht**, anders als `ifUnchanged` am
    Formular. Weicht er ab, 409 `stale` mit eigenem Satz („… wurde inzwischen geändert. Gespeichert wurde nichts. Die
    Liste ist neu geladen; prüfen Sie die Auswahl und versuchen Sie es erneut.“); die Seite lädt neu und behält die
    Auswahl. Eine gelöschte Position: 404 mit Satz, nichts geschrieben.
@@ -98,8 +99,9 @@ will, wählt sie ab.
 
 ## Oberfläche (Seite Kosten › Positionen)
 
-- **Auswahl nur über gezeigte Zeilen**: Eine Spalte vor „Kostenart“ mit Kästchen, `aria-label`
-  „Auswählen: ‹Beschreibung›“, ab zwei Positionen. Darüber, zwischen Werkzeugzeile und Tabelle, „Alle auswählen (n)“
+- **Auswahl nur über gezeigte Zeilen**: ab zwei Positionen ein Kästchen am Anfang der Zelle „Kostenart“ (am Handy im
+  Titel der Karte; eine eigene Spalte wäre dort zum Titel geworden), `aria-label` „‹Beschreibung› (‹Betrag›) auswählen“
+  wie im Eingang „‹Name› auswählen“, gesperrt, solange eine Aktion läuft. Darüber, zwischen Werkzeugzeile und Tabelle, „Alle auswählen (n)“
   wie im Eingang (`SelectAllRow`, Teilzustand als `indeterminate`), n ist die Zahl der gezeigten Zeilen. **Was Suche
   oder Filter ausblenden, fällt aus der Auswahl** (`keepPresent` über `result.shown`), damit keine unsichtbare Zeile
   mitgelöscht wird; die Zahl in der Leiste stimmt immer mit den sichtbaren Häkchen überein.
@@ -107,7 +109,7 @@ will, wählt sie ab.
   „3 Positionen ausgewählt“, „Umlageschlüssel ändern …“, „Jahr der Zahlung ändern …“ (nur bei einem Zeitraum über zwei
   Kalenderjahre), „Auswahl aufheben“, „Löschen …“. Die Zahl zusätzlich als `status` für Vorleser (wie im Eingang).
 - **Ändern** im Seitenfenster „Ausgewählte Positionen ändern“: ein Feld (Schlüssel als Auswahl, Jahr als zwei
-  Optionen), darunter, was geändert wird und was außen vor bleibt, Knopf „Für n Positionen übernehmen“. `value` ist das
+  Optionen), darunter, was geändert wird („Geändert werden n Positionen.“) und was außen vor bleibt, Knopf „Speichern“ (S16). `value` ist das
   Feld. **Beim Schlüssel derselbe Hinweis wie im Formular** (`keyChangeNotice`, § 556a BGB: Ein vereinbarter
   Schlüssel gilt weiter, bis er geändert ist), je Position gerechnet, gleiche Sätze einmal.
 - **Löschen** mit Rückfrage (`danger`, Startfokus „Abbrechen“): „3 Kostenpositionen löschen?“, die Summe der Beträge,
@@ -116,11 +118,12 @@ will, wählt sie ab.
 - **Danach**: Liste neu geladen, Auswahl leer, Mitteilung („3 Positionen auf „nach Personenzahl“ umgestellt.“), Fokus
   auf „Alle auswählen“, fehlt es (weniger als zwei Positionen), auf „+ Kostenposition anlegen“ (wie `focusAfterBulk` im
   Eingang). Ein Fehler steht als Meldung über der Liste, die Auswahl bleibt; bei `stale` lädt die Seite neu.
-- **Tabelle**: Die neue Spalte zieht die `colSpan` von Gruppenkopf, Zwischensumme und Fuß mit; ihr Kopf trägt
-  „Auswahl“ als `sr-only`.
 - **Druck**: Spalte, Zeile „Alle auswählen“ und Leiste `no-print`.
-- **Schmal (`stacked`)**: Das Kästchen steht als erste Zeile der Karte (Zelle mit `data-label="Auswahl"`), die
-  Tippfläche ist das Label (`--target`).
+- **Schmal (`stacked`)**: Das Kästchen steht im Titel der Karte, die Tippfläche ist das Label (`row-select`, `--target`).
+- **Abgeschlossener Zeitraum der Seite**: Die Leiste sperrt ihre Aktionen und sagt warum (`aria-describedby`); Heizpositionen
+  mit eigener Heizperiode prüft weiter der Server.
+- **Ablehnungen**: beim Ändern im offenen Fenster (Sammelmeldung im Fuß), beim Löschen als Sammelmeldung über der Leiste
+  mit Fokus und Ansage. „Auswahl aufheben“ gibt den Fokus an „Alle auswählen“.
 
 Die Regeln ohne Seite stehen in [costSelection.ts](../../../client/src/costSelection.ts) (Plan je Aktion, Sätze,
 Rückfrage); die gemeinsame Auswahllogik (`selectionState`, `toggleFile`, `toggleAll`, `keepPresent`) bleibt in
@@ -162,3 +165,21 @@ Positionen 409; (S3) Stand Pflicht, eigener Satz, Neuladen nach `stale`; (S4) St
 Kann übernommen: (K2) Rücklagen beim Jahr der Zahlung außen vor; (K3) die Rückfrage sagt, dass die Belege bleiben;
 (K4) Unterschiede zum Eingang benannt. (K1) Eine alte Position ohne Jahr der Zahlung in einem Zeitraum über zwei
 Kalenderjahre lehnt beim Schlüssel ab; der Satz des Wächters nennt sie, das genügt.
+
+## Durchsicht vor dem PR (19.12., frischer Kontext) und was daraus wurde
+
+Geld und Daten ohne Muss-Befund (Transaktion, Wächter, Stand, Objekt, abgeschlossene Zeiträume, Reihenfolge beim Löschen
+geprüft). Jeder übrige Befund mit einem vorher roten Test (kostenAuswahl.test.tsx, costSelection.test.ts):
+
+- **M1** Eine Ablehnung beim Ändern stand hinter dem offenen Fenster: jetzt im Fenster.
+- **S2** „Auswahl aufheben“ ließ den Fokus fallen: jetzt auf „Alle auswählen“.
+- **S3** Die eigene Spalte wurde am Handy zum Titel der Karte, Zwischensumme und Fuß verloren ihren: Kästchen in der
+  Zelle „Kostenart“, keine Zelle mehr.
+- **S4** Der ganze Inhalt als Stand sprengte bei langen Notizen die Grenze des Rumpfs: kurzer Prüfwert.
+- **S5** Ein abgeschlossener Zeitraum zeigte sich erst nach „Speichern“: Die Leiste sperrt vorher, mit Grund.
+- **S6** Eine Ablehnung beim Löschen stand ungesagt oben auf der Seite: Sammelmeldung mit Fokus über der Leiste.
+- **S7** Andere Benennung der Kästchen als im Eingang: „‹Beschreibung› (‹Betrag›) auswählen“.
+- **K8** Die Obergrenze gilt, bevor eine Kennung nachgeschlagen wird (Test als Wächter, war vorher schon grün).
+- **K9** Was den Wert schon trägt, zählt nicht als Änderung und wird genannt („sie hat diesen Wert schon“).
+- **K10** Die Rückfrage sagt nur bei Positionen mit Beleg, dass er bleibt.
+- **K11** Kästchen und „Alle auswählen“ sind gesperrt, solange eine Aktion läuft.
