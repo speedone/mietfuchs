@@ -367,7 +367,10 @@ export type RentSurveyInfo = {
   availableAt: string
 }
 // Eine Vergleichswohnung (Gegenprüfung M7): auffindbar mit Anschrift und Geschoss bzw. Lage im Haus.
-export type RentComparable = { address: string; location: string; areaM2: number; centsPerM2: number }
+// #1041: `equipment` ist die Ausstattung als freier Text, freiwillig (keine Pflichtangabe, Register
+// `bgb.rent-comparables-equipment`); fehlt ohne Angabe, und das Schreiben bleibt wie vorher. `unitId`: die Wohnung des
+// eigenen Bestands, aus der die Angaben übernommen sind; nie gedruckt, nur für den Hinweis, wenn sie selbst erhöht wird.
+export type RentComparable = { address: string; location: string; areaM2: number; centsPerM2: number; equipment?: string; unitId?: string }
 // Eine Wohnung des eigenen Bestands, die das Fenster „Mieterhöhung“ als Vergleichswohnung anbietet (#793,
 // `GET /api/tenancies/:id/rent-increase/comparables`, server/src/rentComparables.ts): Anschrift des Objekts, als Lage
 // das Geschoss oder ohne Geschoss der Name der Wohnung, Wohnfläche und die Kaltmiete des laufenden Monats, je m² auf den Cent abgerundet, mit dem
@@ -382,10 +385,17 @@ export type RentComparableCandidate = {
   areaM2: number
   centsPerM2: number
   rentSince: string // 'JJJJ-MM', Monat der geltenden Stufe; an der Auswahl „seit MM.JJJJ“ (§ 558 Abs. 2: letzte sechs Jahre)
+  // #1041: die Ausstattung aus „Ausstattung & Wartung“ als Vorschlag ('' ohne Einträge), übernommen in das freie Feld
+  equipment: string
+  // #1041: Für diese Wohnung ist selbst ein Verlangen offen (Entwurf oder versandt ohne Antwort).
+  increaseOpen: boolean
 }
 // Eine vermietete Wohnung, die nicht angeboten wird, mit dem Grund als Satz (Inklusivmiete, keine Fläche, keine Kaltmiete).
 export type RentComparableSkipped = { unitId: string; label: string; reason: string }
 export type RentComparableOffer = { candidates: RentComparableCandidate[]; skipped: RentComparableSkipped[] }
+// #1041: ein offenes Verlangen eines anderen Mietverhältnisses, das die Wohnung als Vergleichswohnung nennt (übernommen „Aus
+// Ihrem Bestand“), `GET /api/tenancies/:id/rent-increase/comparable-uses`. `label`: Objekt und Wohnung.
+export type RentComparableUse = { increaseId: string; tenancyId: string; tenantName: string; label: string; status: 'draft' | 'sent'; effectiveFrom: string }
 // Ein Gutachten (liegt bei) oder eine Auskunft aus einer Mietdatenbank: von wem bzw. welche, vom welchem Tag ('JJJJ-MM-TT').
 export type RentSource = { name: string; date: string }
 export type RentQualifiedSurveyAnswer = 'yes' | 'no' | 'unknown'
@@ -412,6 +422,9 @@ export type RentIncreaseLetterInput = {
   // Ein freier Absatz am Ende; er darf kein Angebot zur Änderung der Mietstruktur enthalten (VIII ZR 108/20 Rn. 18).
   // Ohne Platzhalter, wörtlich gedruckt.
   extraParagraph: string
+  // #1041: Aufschlüsselung des Monatsbetrags vorher und nachher (Kaltmiete, Stellplatz, Vorauszahlungen, Vergütung als
+  // Hauswart) zum Einschalten; fehlt ausgeschaltet, und das Schreiben bleibt wie vorher.
+  breakdown?: true
   // #793: eigene Texte nur für dieses Schreiben (Betreff, Anrede, Einleitung, Schluss, Gruß), je Baustein über der Vorlage
   // des Objekts und der für alle Objekte. Fehlt ohne eigene Texte (der Rumpf bleibt wie vor #793).
   texts?: RentLetterTexts
@@ -429,7 +442,18 @@ export type RentLetterTemplates = {
 }
 // Die eingefrorenen Eingaben und die Rechnung eines Verlangens (JSON wie ein Abschluss), für Nachdruck und Prüfung: Das
 // Schreiben druckt nur hieraus, nie aus dem heutigen Bestand.
-export type AnnouncedPrepayment = { cents: number; from: string; heatingCents?: number } | { neutral: true }
+// Durchsicht 2 zu #1041, M1: `coversHeating` sagt, ob der angekündigte Betrag die Heizvorauszahlung enthält (abgeleitet
+// wie bei der Übernahme in die Staffel: Vorschlag ohne Heizung oder getrennte Heizung heißt nein). Nur neue Grundlagen
+// tragen es; ohne bleibt der Satz von vorher (Nachdruck wortgleich).
+// Durchsicht 4 zu #1041, K1: `coversWater` nur neben `heatingCents`: Der Teil gilt auch Wasser/Abwasser (#712).
+export type AnnouncedPrepayment = { cents: number; from: string; heatingCents?: number; coversWater?: true; coversHeating?: boolean } | { neutral: true }
+// Durchsicht 5 zu #1041: die Vorauszahlungen im Monat des Wirksamwerdens, wenn alle versandten Ankündigungen
+// (Betriebs- und Heizkostenabrechnungen) in die Staffeln übernommen sind (`planPrepaymentSteps`, `stepWrites`); gesperrt mit
+// dem Betrag der sperrenden Ankündigung. Nur neue Grundlagen tragen es.
+// `heatingOpen`: Gesperrt, weil Weg d vor dem Monat endet und keine Heizstaffel steht; der Betrag gilt nur den übrigen
+// Betriebskosten, die Vorauszahlung für die Heizung steht nicht fest (keine Summe).
+export type PrepaymentTakeover = { operatingCents: number; heatingCents: number } | { blocked: true; cents: number; heatingOpen?: true }
+export type FlatRateCovers = 'operating' | 'heating' | 'both'
 export type RentIncreaseBasis = {
   version: 1
   letterDate: string // 'JJJJ-MM-TT', der Tag des Entwurfs und Datum des Briefs
@@ -452,7 +476,13 @@ export type RentIncreaseBasis = {
   // Praxistest 0.22: `announced` ist eine mit der Abrechnung angekündigte Anpassung der Vorauszahlung (Betrag insgesamt, ab
   // Monat), die beim Anlegen noch nicht in der Staffel stand oder erst nach dem Wirksamwerden beginnt; dann nennt das
   // Schreiben sie statt „bleiben unverändert“.
-  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number; parkingCents?: number; parkingLabel?: string; announced?: AnnouncedPrepayment }
+  // #1041: `caretakerCents` ist die Vergütung als Hauswart im Monat des Wirksamwerdens (mit der Miete verrechnet), nur über 0;
+  // gedruckt nur in der Aufschlüsselung (`letter.breakdown`).
+  // Durchsicht #1041 M1: `flatRateCovers` sagt, wofür die Pauschale gilt (kalte Betriebskosten, Heizung und Warmwasser oder
+  // beides); nur neue Grundlagen tragen es, und nur mit Pauschale. Ohne bleibt der Satz von vorher (Nachdruck wortgleich).
+  // Durchsicht 3 zu #1041: `announcedHeating` ist die mit der getrennten Heizkostenabrechnung (Weg d) angekündigte
+  // Heizvorauszahlung; nur neue Grundlagen tragen sie.
+  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number; flatRateCovers?: FlatRateCovers; parkingCents?: number; parkingLabel?: string; announced?: AnnouncedPrepayment; announcedHeating?: AnnouncedPrepayment; takeover?: PrepaymentTakeover; caretakerCents?: number }
   // Die Rechnung zum tatsächlichen Zugang, eingefroren beim Versand (vorher `null`). Sie nennt dieselben Zahlen und Fristen
   // wie `plan`, sonst lehnt der Versand ab (rentIncreaseSave.ts); nur Zugang und Tag der Rechnung weichen ab.
   sentPlan: RentIncreasePlan | null

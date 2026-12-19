@@ -2132,6 +2132,34 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   und Einheiten ohne Fläche, vermietet ohne Personen (wie `isGarageLike`). Gewerbe und preisgebundenen Wohnraum kennt das
   Modell nicht; das sagt der Hinweis im Fenster. Inklusivmiete (`costModel` oder `heatingModel`), fehlende Wohnfläche oder
   fehlende Kaltmiete stehen mit Grund unter `skipped`.
+  #1041: Jede Wohnung trägt `equipment` (Vorschlag aus „Ausstattung & Wartung“, `comparableEquipmentText`: nur Geräte der
+  Wohnung, heute eingebaut, nur wohnwertbildende Arten aus `COMPARABLE_EQUIPMENT_KINDS`, ohne vom Mieter auf eigene Kosten
+  Eingebautes, höchstens 300 Zeichen)
+  und `increaseOpen` (für die Wohnung selbst ist ein Verlangen offen). `GET /api/tenancies/:id/rent-increase/comparable-uses`
+  (`comparableUses`, nur lesend) nennt die offenen Verlangen anderer Mietverhältnisse, deren `basis.letter.comparables` die
+  Wohnung über `unitId` nennen (von Hand eingegebene erkennt Mietfuchs nicht). Rechtslage im Register
+  `bgb.rent-comparables-equipment`: Ausstattung keine Pflichtangabe. `buildBasis` friert `prepayments.caretakerCents` ein
+  (Vergütung als Hauswart im Monat des Wirksamwerdens, nur über 0) für die Aufschlüsselung (`letter.breakdown`); verrechnet
+  wird dort höchstens der Monatsbetrag wie in `caretakerFeeInMonth`. Mit Pauschale friert es `prepayments.flatRateCovers`
+  ein (`operating`, `heating`, `both`): Nur Grundlagen damit nennen bei gemischtem Modell jede Rate mit Namen, ältere
+  drucken wortgleich wie vorher. Eine angekündigte Vorauszahlung trägt `coversHeating` (Durchsicht 2 zu #1041; aus
+  `frozenWithoutHeating` des Abschlusses, dieselbe Regel wie `separate` in `stepInputOf`): Ohne Teile und mit Heizung oder
+  ohne Merkmal zeigt die Aufschlüsselung eine Zeile „Vorauszahlungen insgesamt“; nur mit Merkmal ändert sich der Satz.
+  „Ohne Heizung“ gilt nur, wenn eine Anlage der Wohnung getrennt abrechnet (`otherPlantOnly` in prepaymentSteps.ts, eine
+  Regel mit der Übernahme; `heatingSeparateAtOf` in index.ts). Die Ankündigung der getrennten Heizkostenabrechnung der
+  Anlagen der Wohnung friert als `prepayments.announcedHeating` ein (`announcedHeatingPrepayment`, gemessen an der
+  Heizstaffel), nur wenn eine Anlage der Wohnung im angekündigten Monat getrennt abrechnet. **Für den Heizteil gilt die
+  jüngste Erklärung** (Durchsicht 5, `prepaymentAnnouncements`): die jüngste Heizkostenabrechnung (erst gewählt, dann
+  geprüft; eine ältere rückt nie nach) oder die jüngste Betriebskostenabrechnung, wenn ihre Ankündigung die Heizung
+  einschließt (`coveringSentAt`), nach `sentAt`. Ohne Monat (vor #317) ist ein Schreiben keine Ankündigung. Gilt die
+  Ankündigung der Betriebskostenabrechnung nur der übrigen Vorauszahlung (Weg d), übernimmt sie nur eine Stufe von
+  `prepayments`, keine der Heizstaffel. Deckt der angekündigte Teil auch Wasser/Abwasser, trägt sie `coversWater` (#712).
+  **Die Aufschlüsselung rechnet der Server** (`prepayments.takeover`, nur neue Grundlagen): alle versandten Ankündigungen
+  der Wohnung in der Reihenfolge ihres Versands mit `planPrepaymentSteps` und `stepWrites` in die Staffeln übernommen,
+  dann die Vorauszahlungen im Monat des Wirksamwerden; die Summe „mit Erhöhung“ ist damit das Soll des Mietkontos nach der
+  Übernahme. Sperrt die Übernahme einer Ankündigung, die im Monat noch gilt, steht ihr Betrag als „Vorauszahlungen
+  insgesamt“; sperrt sie, weil Weg d vor dem Monat endet und keine Heizstaffel steht (`heatingOpen`), nennt die Übersicht
+  nur die übrigen Betriebskosten und keine Summe (die Heizvorauszahlung steht nicht fest). Invariante über Zufallsbestände: client/src/rentIncreaseLetter.takeover.test.ts.
   Sortiert: dasselbe Objekt zuerst, dann nach Abstand der Fläche, dann `compareName`. Ob eine Wohnung vergleichbar ist
   (§ 558 Abs. 2 BGB), entscheidet der Vermieter; der Server prüft es nicht. Tests: rent-comparables.test.ts,
   api-mieterhoehung.test.ts.
