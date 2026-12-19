@@ -873,3 +873,31 @@ test('#1038: Termine der Vorlage je Ebene, eingefroren, im Verlauf und im Backup
     s.stop()
   }
 })
+
+// #1011: {Mieternummer} im Verwendungszweck ordnet die Zahlung zu; mit dem Abschluss friert die Nummer ein. Der Schalter
+// „Mieternummer“ für Brief und Aufstellung ist ab Werk aus und nur ja oder nein.
+test('#1011: Mieternummer im Anschreiben eingefroren, Schalter „Mieternummer“ ja oder nein', async () => {
+  const s = await startServer()
+  try {
+    const { tenancy } = await house(s)
+    assert.equal((await send(s, `/api/tenancies/${tenancy.id}`, 'PUT', { tenantNumber: 'M-4711' })).status, 200)
+    assert.equal((await send(s, '/api/letter-texts', 'PUT', { texts: { paymentPurpose: 'NK 2025 {Mieternummer}' } })).status, 200)
+    const open = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
+    assert.equal(open.texts.paymentPurpose, 'NK 2025 M-4711')
+    assert.equal(open.values.Mieternummer, 'M-4711')
+    assert.equal((await send(s, '/api/settlement/2025/close', 'POST', {})).status, 201)
+    await send(s, `/api/tenancies/${tenancy.id}`, 'PUT', { tenantNumber: 'M-9999' })
+    const closed = letterOf(await s.api<Settlement>('/api/settlement/2025'), tenancy.id)
+    assert.equal(closed.texts.paymentPurpose, 'NK 2025 M-4711')
+    assert.equal(closed.values.Mieternummer, 'M-4711')
+
+    assert.equal((await s.api<Settings>('/api/settings')).printTenantNumber, undefined)
+    const wrong = await send(s, '/api/settings', 'PUT', { printTenantNumber: 'ja' })
+    assert.equal(wrong.status, 400)
+    assert.equal((await jsonOf<{ error: string }>(wrong)).error, '„Mieternummer“ ist ja oder nein.')
+    assert.equal((await send(s, '/api/settings', 'PUT', { printTenantNumber: true })).status, 200)
+    assert.equal((await s.api<Settings>('/api/settings')).printTenantNumber, true)
+  } finally {
+    s.stop()
+  }
+})

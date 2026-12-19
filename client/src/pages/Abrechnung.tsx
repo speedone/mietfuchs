@@ -89,7 +89,7 @@ import { DEFAULT_ADJUST_RULES, effectiveAdjustRules, steppedSuggestion, withheld
 import { effectiveLetterDates } from '../../../shared/letterDates.ts'
 import PrepaymentStepsCard from '../components/PrepaymentStepsCard'
 import { announcedBefore, sentMonthLines, takenConflictNotice } from '../prepaymentSteps'
-import { asTemplates, balanceLabel, correctionLine, footnoteText, letterDateOf, infoRows, labor35aTable, labor35aNotApplicable, letterOf, letterParagraphs, RETURN_LINE_MAX, resultRows, statementParagraphs, returnLineTooLong, IBAN_MISSING_CLOSED_TEXT, IBAN_MISSING_TEXT, IBAN_MISSING_TITLE, ibanMissing, SENDER_MISSING_CLOSED_TEXT, SENDER_MISSING_TEXT, senderMissing, statementHeadRows, printsAsInvoice, payOnOf } from '../letterView'
+import { asTemplates, balanceLabel, correctionLine, footnoteText, letterDateOf, infoRows, labor35aTable, labor35aNotApplicable, letterOf, letterParagraphs, RETURN_LINE_MAX, resultRows, statementParagraphs, returnLineTooLong, IBAN_MISSING_CLOSED_TEXT, IBAN_MISSING_TEXT, IBAN_MISSING_TITLE, ibanMissing, SENDER_MISSING_CLOSED_TEXT, SENDER_MISSING_TEXT, senderMissing, statementHeadRows, printsAsInvoice, payOnOf, tenantNumberShown } from '../letterView'
 
 type Props = {
   settings: Settings | null
@@ -152,7 +152,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
   const checksId = useId()
   // Das Fenster „Drucken“ und der Stand der Häkchen beim Öffnen, den „Abbrechen“ wiederherstellt.
   const [printDrawer, setPrintDrawer] = useState<{ scope: PrintScope } | null>(null)
-  const printBefore = useRef<{ letterChoice: boolean | null, settings: { printFoldMarks: boolean, printAttachments: boolean, printFooter: boolean, printPaymentQr: boolean }, dirty: boolean } | null>(null)
+  const printBefore = useRef<{ letterChoice: boolean | null, settings: { printFoldMarks: boolean, printAttachments: boolean, printFooter: boolean, printPaymentQr: boolean, printTenantNumber: boolean }, dirty: boolean } | null>(null)
   // `error` ist die Meldung am Feld (UI-Durchsicht H4): Eine ungültige Eingabe wurde vorher stumm verworfen.
   const [ppEdit, setPpEdit] = useState<{ tenancyId: string; value: string; error?: string } | null>(null)
   const ppErrorId = useId()
@@ -213,11 +213,13 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
     printAttachments: settings?.printAttachments === true, // Standard: aus
     printFooter: settings?.printFooter === true, // Teil 2: Fußzeile mit Kontakt und Bank, Standard: aus
     printPaymentQr: settings?.printPaymentQr === true, // #624: QR-Code zum Bezahlen bei Nachzahlung, Standard: aus
+    printTenantNumber: settings?.printTenantNumber === true, // #1011: Mieternummer auf Brief und Aufstellung, Standard: aus
   })
   const printFoldMarks = printDraft.value.printFoldMarks
   const printAttachments = printDraft.value.printAttachments
   const printFooter = printDraft.value.printFooter
   const printPaymentQr = printDraft.value.printPaymentQr
+  const printTenantNumber = printDraft.value.printTenantNumber
   // Das Anschreiben (#415): die Vorlagen der Ebenen und die Anpassungen je Mieter, zum Bearbeiten. Was
   // gedruckt wird, liefert der Server mit der Abrechnung (`letters`).
   const [templates, setTemplates] = useState<LetterTemplates | null>(null)
@@ -874,7 +876,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                 // Ohne eingefrorene Anschrift (Abschluss aus der ersten Fassung von #415) wie damals mit der Wohnung als Zeile.
                 recipient: letter.recipient ?? (data.closed ? formerRecipientLines(st.tenantName, st.unitName, tenancy, property) : recipientLines(st.tenantName, tenancy, premisesOf(entranceOf(units.find((u) => u.id === tenancy?.unitId), units), property))),
                 // Informationsblock nach DIN 5008 (Druck, #415): Ansprechpartner, Kontakt, Ort und Datum.
-                info: infoRows(letter.sender ?? { name: landlord?.landlordName ?? '', returnLine: '' }, fmtDate(letterDate)),
+                info: infoRows(letter.sender ?? { name: landlord?.landlordName ?? '', returnLine: '' }, fmtDate(letterDate), tenantNumberShown(letter, tenancy, printTenantNumber)),
                 foldMarks: printFoldMarks,
                 draftMark: draftMark ? DRAFT_MARK : null,
                 // Teil 2b: Logo oben rechts; mit Briefpapier entfällt der Absender von Mietfuchs (Letter.tsx).
@@ -1492,7 +1494,7 @@ export default function Abrechnung({ settings, units, tenancies, reload, onNavig
                     <div className="muted">{legacyHeadLine(st, personsText(st, tenancy))}</div>
                   ) : (
                     <dl className="statement-facts">
-                      {statementHeadRows(st, letter, { period: data?.period ?? { from: st.periodStart, to: st.periodEnd }, persons: personsText(st, tenancy) }).map((r) => (
+                      {statementHeadRows(st, letter, { period: data?.period ?? { from: st.periodStart, to: st.periodEnd }, persons: personsText(st, tenancy), tenantNumber: tenantNumberShown(letter, tenancy, printTenantNumber) }).map((r) => (
                         <Fragment key={r.label}>
                           <dt>{r.label}</dt>
                           <dd>{r.value}</dd>

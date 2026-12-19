@@ -365,8 +365,17 @@ function partLines(part: OverviewPart): string[] {
   return [...rows, ...problems]
 }
 
-export function overviewCsv(overview: SettlementOverview): string {
-  return `﻿${[OVERVIEW_CSV_HEADER.join(';'), ...overview.parts.flatMap(partLines)].join('\r\n')}\r\n`
+// Mieternummer (#1011): die des Mietverhältnisses von heute (`tenantNumbers`, von der Route aus dem Bestand) als letzte
+// Spalte, hinter denen der Umsatzsteuer, nur wenn ein Mietverhältnis der Übersicht eine hat; sonst bleibt die Datei
+// wortgleich (Kompatibilitätszusage, docs/daten-backup.md). Zeilen zu einem Objekt ohne Mietverhältnis bleiben dort leer.
+export function overviewCsv(overview: SettlementOverview, tenantNumbers?: ReadonlyMap<string, string>): string {
+  const numberOf = (id: string): string => (tenantNumbers?.get(id) ?? '').trim()
+  const withNumbers = overview.parts.some((p) => p.rows.some((r) => numberOf(r.tenancyId) !== ''))
+  const lines = overview.parts.flatMap((part) => {
+    const lines = partLines(part)
+    return withNumbers ? lines.map((l, i) => `${l};${i < part.rows.length ? textField(numberOf(part.rows[i]?.tenancyId ?? '')) : ''}`) : lines
+  })
+  return `﻿${[[...OVERVIEW_CSV_HEADER, ...(withNumbers ? ['Mieternummer'] : [])].join(';'), ...lines].join('\r\n')}\r\n`
 }
 
 // `ergebnis-je-mieter-<Objekt oder alle-Objekte>-<Zeitraum oder Jahr>.csv`, die Teile wie `exportFilename`.

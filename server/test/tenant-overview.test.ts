@@ -292,3 +292,18 @@ test('#947, S-b: `adjustment.withheld` gehört zum Auszug des eingefrorenen Stan
     assert.ok(paths.includes(`letters.*.adjustment.${p}`), p)
   }
 })
+
+// #1011: Mit einer Mieternummer kommt eine Spalte „Mieternummer“ ganz ans Ende (hinter die der Umsatzsteuer), sonst bleibt
+// die Datei wortgleich. Die Nummer ist die des Mietverhältnisses von heute.
+test('#1011: Datei mit Mieternummer als letzter Spalte, nur wenn ein Mietverhältnis eine hat', () => {
+  const plain = overviewCsv(sample())
+  assert.equal(overviewCsv(sample(), new Map()), plain)
+  assert.equal(overviewCsv(sample(), new Map([['fremd', '1']])), plain, 'eine Nummer außerhalb der Übersicht zählt nicht')
+  const lines = overviewCsv(sample(), new Map([['t1', '4711']])).slice(1).split('\r\n')
+  assert.equal(lines[0], [...OVERVIEW_CSV_HEADER, 'Mieternummer'].join(';'))
+  assert.ok(lines[1]?.startsWith(`${plain.slice(1).split('\r\n')[1]};`))
+  assert.ok(lines[1]?.endsWith(';4711') && lines[2]?.endsWith(';4711'))
+  assert.ok(lines[3]?.endsWith(';') && lines[4]?.endsWith(';'))
+  const problem = overviewOf('all', 2025, [overviewPart({ id: 'p2', name: 'Haus Zwei' }, period, DRAFT, [], { problems: ['kaputt'] })])
+  assert.equal(overviewCsv(problem, new Map([['t1', '4711']])), overviewCsv(problem))
+})

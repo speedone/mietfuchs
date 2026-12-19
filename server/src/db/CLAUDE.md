@@ -456,6 +456,11 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   Rücksprung (revertFlows.ts schickt Termine in beiden Läufen der Texte mit, ohne zusätzliche Ziehung), Backup und
   Vorversion nehmen beide Tabellen mit; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht (ohne
   Zeile gilt das Verhalten vor #1038). Was ein Anschreiben davon nutzt, friert als `letters.*.dates` mit dem Stand ein.
+- **Mieternummer im Druck** (#1011, Schritt 0151): Spalte `settings.print_tenant_number`, NULL heißt nein (wie die
+  übrigen Schalter des Drucks); read.ts liest sie nur mit Wert, write.ts schreibt `orNull`. Ohne Bedingung, keine
+  Datenanweisung. Journal (Beschriftung in client/src/journalView.ts), Rücksprung, Backup und Vorversion nehmen die Spalte
+  mit; der eingefrorene Eingang, der Validator und der Umstieg kennen sie nicht. Die Nummer selbst friert als Wert
+  `Mieternummer` im Anschreiben ein (kein Schalter darin, der Druck entscheidet).
 - **Texte des Anschreibens** (#415, [letters.ts](letters.ts)): eine Tabelle je Ebene, Zeilen je Baustein statt
   Spalten (alle Bausteine haben dieselbe Gestalt); die Datenbank sichert nur den Baustein, die Platzhalter prüft
   shared/letter.ts vor dem Schreiben. Der Schlüssel `doc` je Mieter nennt seit Schritt 0068 das Objekt

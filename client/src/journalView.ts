@@ -287,6 +287,7 @@ const FIELD_LABELS: Record<string, string> = {
   e_invoice_notes: 'Hinweise zur E-Rechnung',
   labor_guessed: 'Lohnanteil nur vorgeschlagen',
   print_payment_qr: 'QR-Code zum Bezahlen bei Nachzahlung',
+  print_tenant_number: 'Mieternummer auf Brief und Aufstellung',
   name: 'Bezeichnung',
   address: 'Adresse',
   kind: 'Art',

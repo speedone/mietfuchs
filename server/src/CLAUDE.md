@@ -1307,6 +1307,14 @@ Heizung betreffenden in docs/heizung.md. Was sich nicht aus dem Code erschließt
   Einheit und Mieter), nur lesend und ohne `?property=`. Das Formular des Mietverhältnisses sagt damit an, wenn dieselbe
   Nummer schon an einem anderen steht; ein Verbot gibt es nicht. Der Nachmieter beim Mieterwechsel beginnt ohne Nummer
   (sie bezeichnet den Mieter, nicht die Wohnung); wer sie weiterführen will, trägt sie ein.
+  **Auf Brief, Aufstellung und in Exporten** (#1011): Platzhalter `{Mieternummer}` (shared/letter.ts, leer ohne, in
+  `storedValues` nur mit Wert, `withLaterFields` für ältere Stände) friert mit dem Anschreiben ein. Der Schalter
+  `settings.printTenantNumber` (Fenster „Drucken“, Vorgabe aus) setzt sie in den Informationsblock und den Kopf der
+  Aufstellung (`tenantNumberShown` in client/src/letterView.ts: eingefroren vor der von heute). JSON-Export `tenantNumber`
+  und letzte Spalte `Mieternummer` der CSV (settlementExport.ts, dieselbe Reihenfolge) und der Übersicht „Ergebnis je
+  Mieter“ (tenantOverview.ts, Nummer von heute) nur, wenn ein Mieter eine Nummer hat; sonst wortgleich (export-zusage,
+  vat-neutral). Abgleich mit dem Kontoauszug über die Nummer im Verwendungszweck gibt es nicht: Zugeordnet wird über
+  IBAN und Zahler (`tenancy_payers`); die Nummer im Verwendungszweck hilft dem Vermieter beim Lesen.
 - `/api/restore` setzt **keinen vorhandenen Stand voraus** (auf einem frischen Rechner wird am
   häufigsten wiederhergestellt): Sicherheitskopien nur, wo es etwas zu sichern gab, den Belegordner
   legt die Route selbst an. Geprüft wird vor jedem Überschreiben (siehe db/CLAUDE.md).

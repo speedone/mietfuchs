@@ -2,7 +2,7 @@
 // § 35a EStG, ohne DOM geprüft. Die Werte kommen aus dem Anschreiben (abgeschlossen also eingefroren) und der Abrechnung.
 import { describe, expect, test } from 'vitest'
 import type { Statement, StatementLetter } from './types'
-import { balanceLabel, contactRows, correctionLine, letterDateOf, footnoteText, infoRows, labor35aTable, labor35aNotApplicable, letterParagraphs, resultRows, statementHeadRows, statementParagraphs, senderMissing, ibanMissing, printsAsInvoice, payOnOf } from './letterView'
+import { balanceLabel, contactRows, correctionLine, letterDateOf, footnoteText, infoRows, labor35aTable, labor35aNotApplicable, letterParagraphs, resultRows, statementHeadRows, statementParagraphs, senderMissing, ibanMissing, printsAsInvoice, payOnOf, tenantNumberShown } from './letterView'
 
 const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ')
 
@@ -315,4 +315,24 @@ test('#945: Lastschrift: Einzugstag im Anschreiben und im Ergebniskasten', () =>
   expect(resultRows(st(), 21, null, '2026-04-05').slice(-1)).toEqual([{ label: 'Einzug', value: 'per Lastschrift am 05.04.2026' }])
   expect(resultRows(st({ balanceCents: 4000 }), 21, null, '2026-04-05').map((r) => r.label)).toEqual(['Ihre Kosten', 'Ihre Vorauszahlungen', 'Guthaben'])
   expect(resultRows(st(), 21).slice(-1)).toEqual([{ label: 'Zahlbar', value: 'innerhalb von 21 Tagen nach Zugang' }])
+})
+
+// #1011: Mit dem Schalter „Mieternummer“ steht die Nummer im Informationsblock des Briefs und im Kopf der Aufstellung,
+// aus dem Anschreiben (abgeschlossen eingefroren), sonst vom Mietverhältnis; ohne Schalter oder ohne Nummer nichts.
+test('#1011: Mieternummer im Informationsblock und im Kopf der Aufstellung, nur mit Schalter', () => {
+  expect(tenantNumberShown(letter({ values: { ...values, Mieternummer: 'M-4711' } }), { tenantNumber: 'M-9999' }, true)).toBe('M-4711')
+  expect(tenantNumberShown(letter(), { tenantNumber: 'M-9999' }, true)).toBe('M-9999')
+  expect(tenantNumberShown(letter({ values: { ...values, Mieternummer: 'M-4711' } }), { tenantNumber: 'M-9999' }, false)).toBe(null)
+  expect(tenantNumberShown(null, {}, true)).toBe(null)
+  expect(tenantNumberShown(null, { tenantNumber: '  ' }, true)).toBe(null)
+
+  const info = infoRows(letter().sender, '24.10.2026', 'M-4711')
+  expect(info.map((r) => r.label)).toContain('Mieternummer')
+  expect(info.at(-1)?.value).toContain('24.10.2026')
+  expect(infoRows(letter().sender, '24.10.2026')).toEqual(infoRows(letter().sender, '24.10.2026', null))
+  expect(infoRows(letter().sender, '24.10.2026', null).map((r) => r.label)).not.toContain('Mieternummer')
+
+  const head = statementHeadRows(st(), letter(), { period: vatPeriod, persons: null, tenantNumber: 'M-4711' })
+  expect(head.slice(0, 2)).toEqual([{ label: 'Mieter', value: st().tenantName }, { label: 'Mieternummer', value: 'M-4711' }])
+  expect(statementHeadRows(st(), letter(), { period: vatPeriod, persons: null }).map((r) => r.label)).not.toContain('Mieternummer')
 })

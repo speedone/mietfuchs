@@ -195,6 +195,29 @@ test('CSV-Export der Abrechnung: Kopfzeile wortgleich, mit und ohne Kosten der G
     'Mieter;Wohnung;Zeitraum von;Zeitraum bis;Zeile;Kostenart;Beschreibung;Gesamtkosten bzw. Anteil an der Gemeinschaft;Schlüssel;Basis;Anteil;davon Lohnanteil § 35a', CHANGED)
 })
 
+// #1011: Die Mieternummer kommt nur hinzu, wo es eine gibt: als Feld `tenantNumber` im JSON und als letzte Spalte
+// „Mieternummer“ der CSV. Ohne Nummer bleibt beides wortgleich (Kopfzeile oben, Fixtures). Die Nummer des eingefrorenen
+// Anschreibens geht vor der des Mietverhältnisses von heute.
+test('#1011: Mieternummer im Export nur, wo es eine gibt, die des Anschreibens vor der von heute', () => {
+  const other = { ...statement, tenancyId: 't2', tenantName: 'Zweite' }
+  const two: ExportableSettlement = { ...settlement, statements: [statement, other] }
+  const numbers = new Map([['t2', ' 4712 ']])
+  const json = settlementExportJson(two, { id: 'p', name: 'H' }, numbers)
+  assert.equal('tenantNumber' in (json.statements[0] ?? assert.fail('keine Abrechnung')), false)
+  assert.equal(json.statements[1]?.tenantNumber, '4712')
+  const lines = settlementExportCsv(two, numbers).split('\r\n').filter(Boolean)
+  assert.equal(firstLine(settlementExportCsv(two, numbers)), 'Mieter;Wohnung;Zeitraum von;Zeitraum bis;Zeile;Kostenart;Beschreibung;Gesamtkosten;Schlüssel;Basis;Anteil;davon Lohnanteil § 35a;Mieternummer')
+  for (const l of lines.slice(1)) assert.equal(l.split(';').length, 13, l)
+  assert.ok(lines.filter((l) => l.startsWith('Zweite;')).every((l) => l.endsWith(';4712')))
+  assert.ok(lines.filter((l) => !l.startsWith('Zweite;') && l !== lines[0]).every((l) => l.endsWith(';')))
+  // Eingefroren im Anschreiben: geht vor der Nummer von heute
+  const frozenLetter = { values: { Mieternummer: 'A-1' } } as unknown as NonNullable<ExportableSettlement['letters']>[string]
+  const withLetter = settlementExportJson({ ...two, letters: { t2: frozenLetter } }, { id: 'p', name: 'H' }, numbers)
+  assert.equal(withLetter.statements[1]?.tenantNumber, 'A-1')
+  // Ohne jede Nummer: wie bisher
+  assert.equal(firstLine(settlementExportCsv(two, new Map())), firstLine(settlementExportCsv(settlement)))
+})
+
 test('CSV-Export der Abrechnung: die Werte der Spalte „Zeile“ für Positionen, Summen und Ergebnis', () => {
   const kinds = (s: ExportableSettlement): string[] => settlementExportCsv(s).split('\r\n').slice(1).filter(Boolean).map((l) => l.split(';')[4] ?? '')
   assert.deepEqual(kinds(settlement), ['Position', 'Summe Ihrer Kosten', 'Geleistete Vorauszahlungen', 'Guthaben'], CHANGED)
