@@ -2111,6 +2111,10 @@ fällig“ (PR 4, Abschnitt „Demnächst fällig“).
   drucken wortgleich wie vorher. Eine angekündigte Vorauszahlung trägt `coversHeating` (Durchsicht 2 zu #1041; aus
   `frozenWithoutHeating` des Abschlusses, dieselbe Regel wie `separate` in `stepInputOf`): Ohne Teile und mit Heizung oder
   ohne Merkmal zeigt die Aufschlüsselung eine Zeile „Vorauszahlungen insgesamt“; nur mit Merkmal ändert sich der Satz.
+  „Ohne Heizung“ gilt nur, wenn eine Anlage der Wohnung getrennt abrechnet (`otherPlantOnly` in prepaymentSteps.ts, eine
+  Regel mit der Übernahme; `heatingSeparateAtOf` in index.ts). Die Ankündigung der getrennten Heizkostenabrechnung der
+  Anlagen der Wohnung friert als `prepayments.announcedHeating` ein (`announcedHeatingPrepayment`, gemessen an der
+  Heizstaffel).
   Sortiert: dasselbe Objekt zuerst, dann nach Abstand der Fläche, dann `compareName`. Ob eine Wohnung vergleichbar ist
   (§ 558 Abs. 2 BGB), entscheidet der Vermieter; der Server prüft es nicht. Tests: rent-comparables.test.ts,
   api-mieterhoehung.test.ts.

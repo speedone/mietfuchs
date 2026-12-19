@@ -61,6 +61,12 @@ Volltextfassung war nicht auffindbar).
    nicht mehr, die Heizvorauszahlung bleibe, sondern dass der Betrag den Vorauszahlungen insgesamt gilt, und spricht
    „ich“ oder „wir“ wie das übrige Schreiben (`severalLandlords`); ohne Merkmal wortgleich wie vorher (Frozen-Fall
    `announcedWhole`).
+   **Zwei Anlagen und Weg d** (Durchsicht 3): „ohne Heizung“ gilt je Mietverhältnis nur, wenn eine Anlage, die seine
+   Wohnung versorgt, getrennt abrechnet (`otherPlantOnly`, dieselbe Regel wie die Übernahme in die Staffel). Was die
+   getrennte Heizkostenabrechnung für die Heizstaffel ankündigt, friert `buildBasis` als `prepayments.announcedHeating`
+   ein (dieselbe Regel für vor bzw. nach dem Wirksamwerden, gemessen an der Heizstaffel); die Aufschlüsselung nimmt den
+   neuen Betrag, der Satz nennt ihn („… mit der Heizkostenabrechnung mitgeteilt“) und bei Weg d die Anpassung „der
+   Vorauszahlung auf die übrigen Betriebskosten“. Ältere Grundlagen drucken wortgleich.
 5. **Vergütung als Hauswart**: Es gibt einen Betrag (`Tenancy.caretakerFees`, #830, mit der Miete verrechnet). `buildBasis`
    friert ihn im Monat des Wirksamwerdens als `prepayments.caretakerCents` ein (nur über 0); die Aufschlüsselung zeigt
    „Abzüglich Ihrer Vergütung als Hauswart“ und „Zu zahlen im Monat“. Verrechnet wird höchstens der Monatsbetrag, wie im

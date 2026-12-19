@@ -24,7 +24,7 @@ import { rateAtMonth } from '../../shared/monthRate.ts'
 import { germanDate } from '../../shared/law/register.ts'
 import { addMonths, monthName } from '../../shared/monthlyInfo.ts'
 import { compareText } from './apportion.ts'
-import type { StepLetter } from './prepaymentSteps.ts'
+import { otherPlantOnly, type StepLetter } from './prepaymentSteps.ts'
 
 // Eine Ablehnung, deren Satz schon für den Nutzer geschrieben ist; die Fehlerbehandlung in index.ts gibt Status und Satz
 // weiter.
@@ -72,6 +72,9 @@ export type BasisInput = {
   texts?: Record<RentLetterBlock, string>
   // Praxistest 0.22: die angekündigte Anpassung der Vorauszahlung (`announcedPrepayment`), sonst keine.
   announced?: AnnouncedPrepayment | null
+  // Durchsicht 3 zu #1041: die mit der getrennten Heizkostenabrechnung angekündigte Heizvorauszahlung
+  // (`announcedHeatingPrepayment`), sonst keine.
+  announcedHeating?: AnnouncedPrepayment | null
 }
 
 // Die mit der Abrechnung angekündigte Anpassung der Vorauszahlung, die das Schreiben nennen muss (Praxistest 0.22,
@@ -83,7 +86,13 @@ export type BasisInput = {
 // ohne Betrag. Nicht übernommen: Betrag und Monat, mit dem Teil für die Heizung, wenn die Ankündigung ihn nannte.
 // `withoutHeating` (Durchsicht 2 zu #1041): Der Vorschlag der Abrechnung galt nur der übrigen Vorauszahlung
 // (`suggestionWithoutHeating`, sonst getrennte Heizung, `separateHeating`), wie in `stepInputOf` (index.ts).
-export type SentStepLetters = { sentAt: string | null; letters: readonly StepLetter[]; withoutHeating?: boolean }
+// `periodTo` und `heatingSeparateAt` (Durchsicht 3 zu #1041): Ende des Zeitraums und ob eine Anlage im Monat getrennt
+// abrechnet (für ein Mietverhältnis: eine, die seine Wohnung versorgt), damit „ohne Heizung“ nur gilt, wo die eigene
+// Anlage getrennt abrechnet (`otherPlantOnly`, wie bei der Übernahme in die Staffel).
+export type SentStepLetters = {
+  sentAt: string | null; letters: readonly StepLetter[]; withoutHeating?: boolean
+  periodTo?: string; heatingSeparateAt?: (month: string, tenancyId?: string) => boolean
+}
 export function announcedPrepayment(
   settlements: readonly SentStepLetters[], t: Pick<Tenancy, 'id' | 'prepayments' | 'heatingPrepayments'>, month: string,
 ): AnnouncedPrepayment | null {
@@ -96,8 +105,19 @@ export function announcedPrepayment(
   const near = (from: string): boolean => from >= addMonths(announcedFrom, -2) && from <= addMonths(announcedFrom, 2)
   const step = [...t.prepayments, ...(t.heatingPrepayments ?? [])].map((p) => p.from).filter(near).sort()[0]
   if (step !== undefined) return step <= month ? null : { neutral: true }
-  const covers = latest?.withoutHeating === undefined ? {} : { coversHeating: last.heatingCents != null || !latest.withoutHeating }
+  const ownIncluded = latest?.periodTo !== undefined && latest.heatingSeparateAt !== undefined
+    && otherPlantOnly(latest.heatingSeparateAt, latest.periodTo, announcedFrom, t.id)
+  const covers = latest?.withoutHeating === undefined ? {} : { coversHeating: last.heatingCents != null || !latest.withoutHeating || ownIncluded }
   return { cents: last.cents, from: announcedFrom, ...(last.heatingCents != null ? { heatingCents: last.heatingCents } : {}), ...covers }
+}
+
+// Durchsicht 3 zu #1041, S: Was die getrennte Heizkostenabrechnung (Weg d) für die Heizvorauszahlung ankündigt. Dieselbe
+// Regel wie `announcedPrepayment`, nur gemessen an der Heizstaffel: Eine Stufe der übrigen Vorauszahlung übernimmt sie nicht.
+export function announcedHeatingPrepayment(
+  settlements: readonly SentStepLetters[], t: Pick<Tenancy, 'id' | 'prepayments' | 'heatingPrepayments'>, month: string,
+): AnnouncedPrepayment | null {
+  const plain = settlements.map((c) => ({ sentAt: c.sentAt, letters: c.letters }))
+  return announcedPrepayment(plain, { id: t.id, prepayments: t.heatingPrepayments ?? [], heatingPrepayments: [] }, month)
 }
 
 // Ein Plan, aus dem sich ein Schreiben machen lässt: möglich oder zu früh (der Zugang kommt beim Versand), nie gesperrt
@@ -145,6 +165,7 @@ export function buildBasis(i: BasisInput): RentIncreaseBasis {
       ...(flatRateCoversOf(t, month) ? { flatRateCovers: flatRateCoversOf(t, month) } : {}),
       ...(t.parking === 'separate' ? { parkingCents: rateAtMonth(t.parkingRents ?? [], month), ...(t.parkingLabel ? { parkingLabel: t.parkingLabel } : {}) } : {}),
       ...(i.announced ? { announced: i.announced } : {}),
+      ...(i.announcedHeating ? { announcedHeating: i.announcedHeating } : {}),
       // #1041: die Vergütung als Hauswart für die Aufschlüsselung, nur wenn es eine gibt (sonst bleibt die Grundlage wie vorher)
       ...(rateAtMonth(t.caretakerFees ?? [], month) > 0 ? { caretakerCents: rateAtMonth(t.caretakerFees ?? [], month) } : {}),
     },

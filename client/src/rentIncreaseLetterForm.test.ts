@@ -352,6 +352,8 @@ test('#1041 Satz zum angelegten Entwurf nur, solange ein Entwurf besteht', () =>
   expect(draftFrozenNote([{ status: 'draft' }])).toMatch(/löschen Sie den Entwurf und legen ihn neu an/)
   // Durchsicht 2 zu #1041 (c): auch die Beträge der Aufschlüsselung sind eingefroren.
   expect(DRAFT_FROZEN_NOTE).toMatch(/Vorauszahlungen, Pauschale, Stellplatz und Vergütung als Hauswart/)
+  // Durchsicht 3 zu #1041, K4: auch der Satz zu den Vorauszahlungen.
+  expect(DRAFT_FROZEN_NOTE).toMatch(/Satz zu den Vorauszahlungen/)
 })
 
 // Browserprüfung 0.22: Der Satz zu freien Texten stand zweimal untereinander, am Zusatzabsatz und zu Beginn der Texte des

@@ -87,6 +87,15 @@ function monthNotes(from: string, announced: string | null, sentAt: string | nul
   return out
 }
 
+// Integrationsdurchsicht Geld zu #704, M1: Der Vorschlag einer Gesamtabrechnung gilt nur deshalb als „ohne Heizung“,
+// weil eine andere Anlage des Objekts getrennt abrechnet; die Anlage dieses Mietverhältnisses rechnet am Ende des Zeitraums,
+// im Monat danach und im Monat der Stufe nicht getrennt ab. Der Betrag enthält dann seine Heizung. Eine Regel für die
+// Übernahme in die Staffel und das Schreiben zur Mieterhöhung (`announcedPrepayment`, Durchsicht 3 zu #1041).
+export function otherPlantOnly(separateAt: NonNullable<StepInput['heatingSeparateAt']>, periodTo: string, from: string, tenancyId: string): boolean {
+  const around = [periodTo.slice(0, 7), addMonths(periodTo.slice(0, 7), 1)]
+  return around.some((m) => separateAt(m)) && !around.some((m) => separateAt(m, tenancyId)) && !separateAt(from, tenancyId)
+}
+
 export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'token'> {
   const schedule: PrepaymentStepSchedule = i.scope === 'heating' ? 'heatingPrepayments' : 'prepayments'
   const separateAt: NonNullable<StepInput['heatingSeparateAt']> = i.heatingSeparateAt ?? (() => i.separate)
@@ -172,9 +181,7 @@ export function planPrepaymentSteps(i: StepInput): Omit<PrepaymentStepPlan, 'tok
     // dieser Wohnung aber nicht. Endete Weg d der eigenen Anlage erst danach, galt der Vorschlag wirklich ohne ihre Heizung;
     // das bleibt wie bisher (#435).
     const ownHeating = rateAtMonth(t.heatingPrepayments ?? [], from)
-    const around = [i.periodTo.slice(0, 7), addMonths(i.periodTo.slice(0, 7), 1)]
-    const otherPlantOnly = around.some((m) => separateAt(m)) && !around.some((m) => separateAt(m, t.id)) && !separateAt(from, t.id)
-    if (schedule === 'prepayments' && i.separate && ownHeating > 0 && otherPlantOnly) {
+    if (schedule === 'prepayments' && i.separate && ownHeating > 0 && otherPlantOnly(separateAt, i.periodTo, from, t.id)) {
       return blocked(`Das Schreiben nennt einen Betrag für die übrigen Nebenkosten, weil eine andere Heizanlage des Objekts getrennt abrechnet. Die Heizkosten dieser Wohnung werden aber nicht getrennt abgerechnet und stecken in dem Betrag, und das Mietverhältnis führt daneben eine Heizvorauszahlung von ${euro(ownHeating)}. Übernommen, zahlte der Mieter die Heizung doppelt. Tragen Sie die neuen Stufen bitte in den Stammdaten ein.`)
     }
     const taken = currentCents === l.cents

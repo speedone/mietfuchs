@@ -473,7 +473,9 @@ export type RentIncreaseBasis = {
   // gedruckt nur in der Aufschlüsselung (`letter.breakdown`).
   // Durchsicht #1041 M1: `flatRateCovers` sagt, wofür die Pauschale gilt (kalte Betriebskosten, Heizung und Warmwasser oder
   // beides); nur neue Grundlagen tragen es, und nur mit Pauschale. Ohne bleibt der Satz von vorher (Nachdruck wortgleich).
-  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number; flatRateCovers?: FlatRateCovers; parkingCents?: number; parkingLabel?: string; announced?: AnnouncedPrepayment; caretakerCents?: number }
+  // Durchsicht 3 zu #1041: `announcedHeating` ist die mit der getrennten Heizkostenabrechnung (Weg d) angekündigte
+  // Heizvorauszahlung; nur neue Grundlagen tragen sie.
+  prepayments: { operatingCents: number; heatingCents: number; flatRateCents: number; flatRateCovers?: FlatRateCovers; parkingCents?: number; parkingLabel?: string; announced?: AnnouncedPrepayment; announcedHeating?: AnnouncedPrepayment; caretakerCents?: number }
   // Die Rechnung zum tatsächlichen Zugang, eingefroren beim Versand (vorher `null`). Sie nennt dieselben Zahlen und Fristen
   // wie `plan`, sonst lehnt der Versand ab (rentIncreaseSave.ts); nur Zugang und Tag der Rechnung weichen ab.
   sentPlan: RentIncreasePlan | null

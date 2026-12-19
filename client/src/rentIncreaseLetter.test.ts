@@ -366,3 +366,24 @@ test('#1041 Aufschlüsselung: angekündigter Betrag für die ganze Vorauszahlung
     { label: 'Summe im Monat', before: '730,00 €', after: '810,00 €', total: true },
   ])
 })
+
+// Durchsicht 3 zu #1041, S und K2: Weg d. Die Betriebskostenabrechnung kündigt nur die übrigen Betriebskosten an, die
+// Heizkostenabrechnung die Heizvorauszahlung. Beides zählt in der Aufschlüsselung, und der Satz nennt beides.
+test('#1041 Aufschlüsselung: Weg d mit Ankündigung der Heizkostenabrechnung', () => {
+  const pre = { operatingCents: 15000, heatingCents: 6000, flatRateCents: 0, announced: { cents: 17000, from: '2027-01', coversHeating: false }, announcedHeating: { cents: 7500, from: '2027-01' } }
+  const v = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: pre }))
+  expect(v.breakdown?.rows.slice(1)).toEqual([
+    { label: 'Vorauszahlung auf die Betriebskosten', before: '170,00 €', after: '170,00 €' },
+    { label: 'Vorauszahlung auf die Heiz- und Warmwasserkosten', before: '75,00 €', after: '75,00 €' },
+    { label: 'Summe im Monat', before: '745,00 €', after: '825,00 €', total: true },
+  ])
+  const sentence = v.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen')) ?? ''
+  expect(sentence).toBe('Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht. Ihre Anpassung der Vorauszahlung auf die übrigen Betriebskosten auf 170,00 € ab Januar 2027 habe ich Ihnen mit der Betriebskostenabrechnung mitgeteilt. Ihre Anpassung der Vorauszahlung auf die Heiz- und Warmwasserkosten auf 75,00 € ab Januar 2027 habe ich Ihnen mit der Heizkostenabrechnung mitgeteilt.')
+  // Nur die Heizkostenabrechnung kündigt an.
+  const only = plain(rentIncreaseLetterView({ ...BASIS, letter: { ...BASIS.letter, breakdown: true }, prepayments: { operatingCents: 15000, heatingCents: 6000, flatRateCents: 0, announcedHeating: { cents: 7500, from: '2027-01' } } }))
+  expect(only.breakdown?.rows.at(-1)).toEqual({ label: 'Summe im Monat', before: '725,00 €', after: '805,00 €', total: true })
+  expect(only.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen'))).toBe('Die monatlichen Vorauszahlungen ändert dieses Schreiben nicht. Die Vorauszahlung auf die Betriebskosten von 150,00 € bleibt unverändert. Ihre Anpassung der Vorauszahlung auf die Heiz- und Warmwasserkosten auf 75,00 € ab Januar 2027 habe ich Ihnen mit der Heizkostenabrechnung mitgeteilt.')
+  // Weg d ohne Ankündigung der Heizung: Die Heizvorauszahlung bleibt.
+  const cold = plain(rentIncreaseLetterView({ ...BASIS, prepayments: { ...pre, announcedHeating: undefined } }))
+  expect(cold.paragraphs.find((x) => x.startsWith('Die monatlichen Vorauszahlungen'))).toMatch(/übrigen Betriebskosten auf 170,00 € ab Januar 2027 habe ich Ihnen mit der Betriebskostenabrechnung mitgeteilt\. Die Vorauszahlung auf die Heiz- und Warmwasserkosten von 60,00 € bleibt unverändert\.$/)
+})

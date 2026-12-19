@@ -161,5 +161,36 @@ test('#1041 Lexikon: eigene Wohnung als Vergleich wie im Fenster', async () => {
   const { GLOSSARY } = await import('../../shared/glossary.ts')
   const text = JSON.stringify(GLOSSARY.rentJustification.more)
   assert.match(text, /versandtes Verlangen ist die Miete beim Zugang maßgeblich/)
-  assert.match(text, /Ändern Sie Anschrift oder Lage, gilt die Angabe nicht mehr als Ihre Wohnung/)
+  // Durchsicht 3 zu #1041, K5
+  assert.match(text, /legen Sie es neu an, sobald die erhöhte Miete gilt/)
+  assert.match(text, /Ändern Sie Anschrift oder Lage, verbindet das Fenster die Angabe nicht mehr mit Ihrer Wohnung aus dem Bestand/)
+})
+
+// Durchsicht 3 zu #1041, M: Zwei Heizanlagen, nur eine rechnet getrennt ab. Der Vorschlag gilt für das Objekt als „ohne
+// Heizung“, für eine Wohnung an der anderen Anlage enthält er ihre Heizung aber (dieselbe Regel wie `otherPlantOnly` der
+// Übernahme in die Staffel).
+test('#1041 angekündigte Vorauszahlung: andere Anlage rechnet getrennt ab, die eigene nicht', async () => {
+  const { announcedPrepayment } = await import('../src/rentIncreaseSave.ts')
+  const t = { id: 't1', prepayments: [{ from: '2020-01', monthlyCents: 15000 }], heatingPrepayments: [{ from: '2020-01', monthlyCents: 6000 }] }
+  const letter: StepLetter = { tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG', cents: 23000, from: '2027-01' }
+  const separateAt = (_month: string, tenancyId?: string): boolean => tenancyId === undefined
+  const sent = [{ sentAt: '2026-12-01', letters: [letter], withoutHeating: true, periodTo: '2025-12-31', heatingSeparateAt: separateAt }]
+  assert.deepEqual(announcedPrepayment(sent, t, '2027-02'), { cents: 23000, from: '2027-01', coversHeating: true })
+  // Rechnet die eigene Anlage getrennt ab, bleibt es beim Betrag ohne Heizung.
+  const own = [{ ...sent[0], heatingSeparateAt: () => true }]
+  assert.deepEqual(announcedPrepayment(own, t, '2027-02'), { cents: 23000, from: '2027-01', coversHeating: false })
+})
+
+// Durchsicht 3 zu #1041, S: Was die getrennte Heizkostenabrechnung (Weg d) für die Heizstaffel ankündigt, mit derselben
+// Regel für übernommen vor oder nach dem Wirksamwerden, gemessen an der Heizstaffel.
+test('#1041 angekündigte Heizvorauszahlung aus der Heizkostenabrechnung', async () => {
+  const { announcedHeatingPrepayment } = await import('../src/rentIncreaseSave.ts')
+  const t = { id: 't1', prepayments: [{ from: '2020-01', monthlyCents: 15000 }], heatingPrepayments: [{ from: '2020-01', monthlyCents: 6000 }] }
+  const letter: StepLetter = { tenancyId: 't1', tenantName: 'Schulz', unitName: 'EG', cents: 7500, from: '2027-01' }
+  const sent = [{ sentAt: '2026-12-01', letters: [letter] }]
+  assert.deepEqual(announcedHeatingPrepayment(sent, t, '2027-02'), { cents: 7500, from: '2027-01' })
+  // Eine Stufe der übrigen Vorauszahlung im selben Monat ist keine Übernahme der Heizung.
+  assert.deepEqual(announcedHeatingPrepayment(sent, { ...t, prepayments: [...t.prepayments, { from: '2027-01', monthlyCents: 17000 }] }, '2027-02'), { cents: 7500, from: '2027-01' })
+  // In die Heizstaffel übernommen vor dem Wirksamwerden: nichts zu nennen.
+  assert.equal(announcedHeatingPrepayment(sent, { ...t, heatingPrepayments: [...t.heatingPrepayments, { from: '2027-01', monthlyCents: 7500 }] }, '2027-02'), null)
 })
