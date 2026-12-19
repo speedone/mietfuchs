@@ -9,6 +9,9 @@ import GuideThread from '../components/GuideThread'
 import AccessHint from '../components/AccessHint'
 import { LoginForm } from '../components/LoginDialog'
 import Table from '../components/Table'
+import TableTools, { SortHeader } from '../components/TableTools'
+import { useTableView } from '../useTableView'
+import type { TableSpec } from '../tableView'
 import Chart from '../components/Chart'
 import Drawer from '../components/Drawer'
 import DraftActions from '../components/DraftActions'
@@ -384,6 +387,9 @@ export default function Muster() {
         </Table>
       </Card>
 
+      {/* #1051: Tabelle mit Sortierung über die Köpfe, ab zehn Zeilen Suche und Chips */}
+      <SortableSample />
+
       {/* Grafik-Baustein (E29): Balken gruppiert und gestapelt, Linie; darunter immer die Tabelle derselben Zahlen */}
       <Card title="Grafik">
         <Chart kind="stacked" title="Kosten je Wohnung 2026" categoryHeader="Wohnung" categories={['Ganzes Haus', 'EG links', 'OG rechts']}
@@ -479,4 +485,49 @@ const SAMPLE_RENT_INCREASE: RentIncreasePlan = {
   steps: [{ label: 'Bisherige Miete', value: '500,00 € (ab Januar 2020)' }, { label: 'Vergleichsmiete × Fläche', value: '9,05 € je m² × 61,5 m² = 556,57 €' }],
   warnings: ['Die eingegebene Fläche von 61,5 m² weicht von der Wohnfläche der Wohnung (60 m²) ab.'],
   reasons: ['Geht das Verlangen am 20.11.2026 zu, kann der Mieter bis zum 31.01.2027 zustimmen und schuldet die erhöhte Miete ab Februar 2027.'],
+}
+
+// Muster der sortierbaren Tabelle (#1051) mit festen Werten; ab zehn Zeilen stehen Suche und Chips darüber.
+type SampleRow = { id: string; name: string; area: number; rent: number | null }
+const SAMPLE_ROWS: SampleRow[] = Array.from({ length: 12 }, (_, i) => ({ id: `w${i + 1}`, name: `Wohnung ${i + 1}`, area: 38 + i * 6, rent: i % 5 === 4 ? null : 42000 + i * 3100 }))
+const SAMPLE_SPEC: TableSpec<SampleRow> = {
+  key: (r) => r.id,
+  text: (r) => r.name,
+  columns: [
+    { id: 'name', label: 'Wohnung', value: (r) => r.name },
+    { id: 'area', label: 'Wohnfläche', value: (r) => r.area },
+    { id: 'rent', label: 'Kaltmiete', value: (r) => r.rent },
+  ],
+  filters: [
+    { id: 'rented', label: 'Vermietet', group: 'Stand', test: (r) => r.rent !== null },
+    { id: 'free', label: 'Frei', group: 'Stand', test: (r) => r.rent === null },
+  ],
+}
+function SortableSample() {
+  const view = useTableView({ id: 'muster', rows: SAMPLE_ROWS, spec: SAMPLE_SPEC })
+  return (
+    <Card title="Tabelle mit Sortierung und Suche">
+      <TableTools view={view} noun={{ one: 'Wohnung', many: 'Wohnungen', none: 'Keine Wohnung' }} placeholder="Wohnung" />
+      <div hidden={view.noMatch}>
+        <Table className="stacked">
+          <thead>
+            <tr>
+              <SortHeader view={view} column="name">Wohnung</SortHeader>
+              <SortHeader view={view} column="area" className="num">Wohnfläche</SortHeader>
+              <SortHeader view={view} column="rent" className="num">Kaltmiete</SortHeader>
+            </tr>
+          </thead>
+          <tbody>
+            {view.rows.map((r) => (
+              <tr key={r.id} {...view.rowProps(r.id)}>
+                <td data-label="Wohnung">{r.name}</td>
+                <td className="num" data-label="Wohnfläche">{r.area} m²</td>
+                <td className="num" data-label="Kaltmiete">{r.rent !== null ? `${(r.rent / 100).toLocaleString('de-DE', { minimumFractionDigits: 2 })} €` : ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </div>
+    </Card>
+  )
 }

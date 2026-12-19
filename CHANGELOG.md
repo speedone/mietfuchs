@@ -17,6 +17,13 @@ Alle nennenswerten Änderungen an Mietfuchs. Das Format orientiert sich an
   E-Rechnung dieses Zahlungsziel (zahlbar bis zu dem Tag, den das Anschreiben nennt, so viele Tage nach seinem Datum)
   statt „innerhalb von 30 Tagen nach Zugang“. Ohne den Platzhalter bleibt die Rechnung wortgleich
   ([#1049](https://github.com/speedone/mietfuchs/issues/1049)).
+- Stammdaten: Wohnungen und Mietverhältnisse lassen sich über die Spaltenköpfe sortieren (aufsteigend, absteigend,
+  zurück zur gewohnten Reihenfolge), leere Werte stehen immer unten. Die Wohnungen zeigen dazu Mieter, Kaltmiete heute,
+  Kaltmiete je m² und den Stand. Ab zehn Einträgen kommen eine Suche (auch ohne Umlaute, auch nach Beträgen) und Filter
+  nach Stand, Größe und Art dazu; ab zwei Objekten zeigt „Alle Objekte“ die Wohnungen aller Objekte in einer Tabelle,
+  „Bearbeiten“ wechselt dann zum Objekt der Wohnung. So lassen sich etwa Wohnungen einer Größe nach Kaltmiete je m²
+  vergleichen. Sortierung und Filter merkt sich der Browser je Seite
+  ([#1051](https://github.com/speedone/mietfuchs/issues/1051)).
 - Mieternummer auf Brief, Aufstellung und in den Exporten
   ([#1011](https://github.com/speedone/mietfuchs/issues/1011)): Im Fenster „Drucken“ setzt „Mieternummer“ die Nummer des
   Mietverhältnisses in den Informationsblock des Anschreibens und in den Kopf der Aufstellung (Vorgabe: aus). Neuer
