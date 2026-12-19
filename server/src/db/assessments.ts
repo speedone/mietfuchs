@@ -15,8 +15,8 @@ export type AssessmentRecord = { assessment: StoredAssessment; lines: StoredAsse
 // Zeitraum mitschicken (die Seite, von der aus ausgewertet wurde, #208); er gilt nur, wenn es ihn für
 // das Objekt gibt.
 // Herkunft, Rechnungsnummer und Notizen (#189) sind freiwillig; ohne sie ist es eine KI-Auswertung.
-export type NewAssessment = Omit<StoredAssessment, 'id' | 'createdAt' | 'nextIdx' | 'requestedPeriod' | 'source' | 'invoiceNumber' | 'eInvoiceNotes' | 'serviceFrom' | 'serviceTo'>
-  & Partial<Pick<StoredAssessment, 'source' | 'invoiceNumber' | 'eInvoiceNotes' | 'serviceFrom' | 'serviceTo'>>
+export type NewAssessment = Omit<StoredAssessment, 'id' | 'createdAt' | 'nextIdx' | 'requestedPeriod' | 'source' | 'invoiceNumber' | 'eInvoiceNotes' | 'serviceFrom' | 'serviceTo' | 'serviceStart'>
+  & Partial<Pick<StoredAssessment, 'source' | 'invoiceNumber' | 'eInvoiceNotes' | 'serviceFrom' | 'serviceTo' | 'serviceStart'>>
   & { lines: NewLine[]; requestedPeriod?: PeriodKey | null }
 
 // Der gewählte Zeitraum (#208): aus dem gewählten Jahr nach den Regeln des Objekts, sobald es ein Objekt gibt (G-B7).
@@ -83,7 +83,7 @@ export async function saveAssessment(db: Database, input: NewAssessment, ids: { 
   const { lines, requestedPeriod: sent, ...fields } = input
   const head = {
     ...fields, source: fields.source ?? 'ki', invoiceNumber: fields.invoiceNumber ?? null, eInvoiceNotes: fields.eInvoiceNotes ?? [],
-    serviceFrom: fields.serviceFrom ?? null, serviceTo: fields.serviceTo ?? null,
+    serviceFrom: fields.serviceFrom ?? null, serviceTo: fields.serviceTo ?? null, serviceStart: fields.serviceStart ?? null,
     requestedPeriod: await requestedPeriodOf(db, fields.propertyId, fields.requestedYear, sent),
   }
   const current = await readAssessmentOfFile(db, input.file)
@@ -105,8 +105,8 @@ export async function saveAssessment(db: Database, input: NewAssessment, ids: { 
     const added = withoutBooked(lines, booked)
     await insertLines(tx, id, added, next, booked.length > 0)
     // Der Leistungszeitraum bestimmt den Zielzeitraum (#983) und zieht deshalb mit dem Jahr: Sind Zeilen gebucht, bleibt er,
-    // sonst bekämen die übrigen Zeilen ein anderes Ziel als die gebuchten.
-    const placement = booked.length > 0 ? {} : { propertyId: head.propertyId, year: head.year, requestedYear: head.requestedYear, requestedPeriod: head.requestedPeriod, serviceFrom: head.serviceFrom, serviceTo: head.serviceTo }
+    // sonst bekämen die übrigen Zeilen ein anderes Ziel als die gebuchten. Ebenso ein Leistungsbeginn ohne Ende (#1028).
+    const placement = booked.length > 0 ? {} : { propertyId: head.propertyId, year: head.year, requestedYear: head.requestedYear, requestedPeriod: head.requestedPeriod, serviceFrom: head.serviceFrom, serviceTo: head.serviceTo, serviceStart: head.serviceStart }
     await tx.update(assessments).set({
       detectedYear: head.detectedYear, vendor: head.vendor, invoiceDate: head.invoiceDate, totalGrossCents: head.totalGrossCents,
       amountsAdjusted: head.amountsAdjusted, laborFromTotal: head.laborFromTotal, source: head.source, invoiceNumber: head.invoiceNumber,
@@ -215,7 +215,7 @@ export async function uploadLinks(db: Executor): Promise<Map<string, UploadLinks
         id: a.id, propertyId: a.propertyId, open: own.some((l) => l.costItemId === null && !l.dismissed), period: periods[0] ?? null, periods,
         ...(r && Object.keys(bookedCents).length === 0 ? { placement: {
           propertyId: a.propertyId, year: a.year, requestedYear: a.requestedYear, requestedPeriod: a.requestedPeriod,
-          invoiceDate: a.invoiceDate, serviceFrom: a.serviceFrom, serviceTo: a.serviceTo,
+          invoiceDate: a.invoiceDate, serviceFrom: a.serviceFrom, serviceTo: a.serviceTo, serviceStart: a.serviceStart,
         } } : {}),
       },
     })

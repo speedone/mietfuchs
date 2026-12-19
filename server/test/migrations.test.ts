@@ -351,6 +351,8 @@ const VEROEFFENTLICHT: Record<string, string> = {
   // Meldungen (#893): Spalte `damages.kind`, dann der Neubau mit ihrer Bedingung und dem Stand `declined`.
   '0152_meldung': 'a570310d73f4303b9c61fe61c9c1382975c97c40a3d82a212850a7a5a42cb48d',
   '0153_meldung_bedingungen': 'c2d9a216f912635981b423d2ba3590f1e1afebd82db13e82be56c634474584be',
+  // Leistungsbeginn ohne Ende an der Auswertung (#1028): eine Spalte an `assessments`, ohne Bedingung und ohne Datenanweisung.
+  '0154_leistungsbeginn_auswertung': '30b32ac59085f9850a8b1096c8d723c68c72b7c9686f06c7a080f0bed637456f',
 }
 
 test('ein bereits veröffentlichter Migrationsschritt ist unverändert', async () => {

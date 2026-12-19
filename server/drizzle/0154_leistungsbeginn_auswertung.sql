@@ -1,0 +1,1 @@
+ALTER TABLE `assessments` ADD `service_start` text;

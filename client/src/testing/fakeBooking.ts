@@ -68,7 +68,7 @@ export function fakeBooking(start: { items: CostItem[]; units: Unit[]; meters?: 
       const r: Stored = {
         assessment: {
           id, file, propertyId, year: detected ?? opts.year, detectedYear: detected,
-          requestedYear: opts.year, requestedPeriod: propertyId === null ? null : calendarPeriod(opts.year), serviceFrom: null, serviceTo: null, vendor: ex.vendor ?? null,
+          requestedYear: opts.year, requestedPeriod: propertyId === null ? null : calendarPeriod(opts.year), serviceFrom: null, serviceTo: null, serviceStart: null, vendor: ex.vendor ?? null,
           invoiceDate: ex.invoiceDate ?? null, totalGrossCents: typeof ex.totalGrossEur === 'number' ? Math.round(ex.totalGrossEur * 100) : null,
           amountsAdjusted: ex.amountsAdjusted ?? null, laborFromTotal: ex.laborFromTotal === true, source: 'ki', invoiceNumber: null, eInvoiceNotes: [], nextIdx: fresh.length,
           createdAt: new Date(Date.UTC(2026, 9, 2, 0, 0, next)).toISOString(),

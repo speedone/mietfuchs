@@ -442,6 +442,12 @@ beim Start, denn wer auf sie wartet, hält den Server für fertig.
   Datenanweisung: ältere Auswertungen buchen wie vorher nach dem Jahr. Beim erneuten Auswerten zieht er mit dem Jahr, nur
   solange keine Zeile gebucht ist. Journal, Rücksprung, Backup und Vorversion nehmen die Spalten mit; der eingefrorene
   Eingang, der Validator und der Umstieg kennen sie nicht.
+- **Leistungsbeginn ohne Ende an der Auswertung** (#1028, Schritt 0154): `assessments.service_start`, nur gesetzt, wenn
+  die Auswertung einen gültigen Beginn und kein Ende gelesen hat, nie zusammen mit `service_from`/`service_to`; ohne
+  Bedingung, geprüft in `serviceOfExtraction` (assessment.ts) und beim Lesen in `dayOfAssessment`. Keine Datenanweisung:
+  ältere Auswertungen buchen wie vorher nach dem Rechnungsdatum. Beim erneuten Auswerten zieht er mit, nur solange keine
+  Zeile gebucht ist. Journal, Rücksprung, Backup und Vorversion nehmen die Spalte mit; der eingefrorene Eingang, der
+  Validator und der Umstieg kennen sie nicht.
 - **Kleinreparaturklausel** (#982, Schritt 0146): `tenancy_small_repair` (je Mietverhältnis höchstens eine Zeile,
   CASCADE mit ihm: Grenze je Reparatur, wahlweise Jahresgrenze in Cent und Anteil der Jahresmiete in Zehntelprozent mit
   Bezug `cold`/`gross`, mindestens eine der beiden Jahresgrenzen ist keine Pflicht, denn ein Vertrag ohne ist unwirksam und
